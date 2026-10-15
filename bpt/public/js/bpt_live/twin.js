@@ -9,7 +9,7 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 
 const CSS = `:host{--blue:#0455b5;--blue2:#2f6fd6;--red:#e5262b;--ink:#0f1b33;--muted:#6b7a99;--line:#e4e9f3;--card:#fff;--bg:#eef2fa;
   --auto:#7ef09b;--auto-ink:#137a3a;--manual:#ffd23f;--manual-ink:#8a6400;--shadow:0 6px 24px rgba(20,40,90,.10),0 1px 3px rgba(20,40,90,.08);
-  --tb:290px}
+  --tb:clamp(170px, calc(100vh - 790px), 290px)}
 *{box-sizing:border-box}
 :host{display:block;overflow:hidden;background:var(--bg);font:13px/1.35 var(--font-stack, Inter, system-ui, sans-serif);color:var(--ink)}
 canvas#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -68,7 +68,9 @@ th{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;le
 tbody tr{cursor:pointer}tbody tr:hover{background:#f6f8fc}
 .tbody{max-height:var(--tb);overflow:auto;scrollbar-width:thin}
 #pins{position:absolute;inset:0;pointer-events:none;z-index:3}
-.pin{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center}
+.pin{position:absolute;transform:translate(-50%,-100%);pointer-events:none;cursor:pointer;display:flex;flex-direction:column;align-items:center}
+.pin .b{pointer-events:auto}
+.pin:hover,.pin.on,.pin.open{z-index:1}
 .pin .b{display:flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:3px;box-shadow:var(--shadow);font-size:11px;font-weight:600;white-space:nowrap}
 .pin .n{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:800;color:#0f1b33}
 .pin .t{display:none;padding-right:8px}
@@ -78,7 +80,6 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#f6f8fc}
 .toast{position:absolute;left:50%;top:160px;transform:translateX(-50%);width:max-content;max-width:min(560px,92vw);text-align:center;background:var(--ink);color:#fff;border-radius:10px;padding:8px 14px;font-size:12px;z-index:9;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.show{opacity:1}
 .fail{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:var(--bg);color:var(--ink);font-size:15px;z-index:20}
-@media (max-height:820px){:host{--tb:170px}}
 @media (max-width:1100px){.kpi:nth-child(n+4){display:none}.tbl{display:none}}
 @media (max-width:760px){
   .search,.contoh,.site-id small{display:none}.kpis{top:74px;left:16px;right:16px}.kpi{min-width:0;flex:1;padding:8px 10px}.kpi b{font-size:17px}.kpi:nth-child(n+3){display:none}
@@ -323,7 +324,8 @@ export function mount(host, opts = {}) {
   const PORTER = {cap: 12, v: 2.0, tick: .15, turn: 5};           // ONE troli operator does every carry, on one loop; turns at most 5 rad/s
   // loop: PAS lanes -> gudang las -> start of line 2 -> blast exit pallet -> paint staging pallet -> back to the PAS lanes.
   // The cart rides in front of the operator. At each stop he faces PARK, which keeps the cart clear of lanes, pallets, tables and the cage;
-  // `rev` segments are walked backwards (pulling the cart out of a tight spot before turning).
+  // `rev` segments are walked backwards: the whole corridor out of the gudang, and the last leg into the paint and lane stops,
+  // so he arrives already facing PARK.
   const PARK = {lanes: Math.PI, gudang: Math.PI, line: -Math.PI / 2, blast: Math.PI, paint: -Math.PI / 2};
   const WALK = {
     // y 8.12 threads the cart between the blast pallet (y ≤ 7.6), the booth pallet (y ≥ 8.75) and the gudang door (7.35..8.65)
@@ -471,6 +473,7 @@ export function mount(host, opts = {}) {
       this.inst.boundingSphere = new THREE.Sphere(V(-2, 1.5, -4), 30);
       this.group.add(this.inst); this.pick.push(this.inst);
       this.prefill();
+      { const live = this.cyl.filter(c => c.s === 'move'); this.seedCount = this.seedCount.map((v, k) => k >= 7 ? b + live.filter(c => c.next > k).length : v); }
       this.rejectAt = this.seq + 10; this.rejectHydro = false;
     }
     wall(x0, y0, x1, y1, h, m = mat.wall) {
@@ -552,7 +555,7 @@ export function mount(host, opts = {}) {
           put('ohrail', a.clone().add(b).multiplyScalar(.5).setY(2.98), yaw, .08, .08, hi - lo + .1);
           for (let s = 0; s <= hi - lo; s += 3.2) {
             const p = a.clone().addScaledVector(dir, s);
-            if (hi - lo - s < .5) continue;                                     // no post right at a corner, where the hanging cylinders swing past
+            if ((s < .5 && i > 1) || hi - lo - s < .5) continue;                // no post at a corner, where the hanging cylinders swing past
             put('ohpost', p.clone().addScaledVector(side, .55).setY(1.55), yaw, .07, 3.1, .07);
             put('ohpost', p.clone().addScaledVector(side, .28).setY(3.07), yaw, .55, .05, .05);
           }
@@ -591,7 +594,7 @@ export function mount(host, opts = {}) {
         const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48), new THREE.MeshBasicMaterial({color, transparent: !!op, opacity: op || 1}));
         m.rotation.x = -Math.PI / 2; m.position.y = .014; g.add(m);
       };
-      const col = s.auto ? COL.auto : COL.manual, rs = {9: .8, 11: .7, 14: .6}[k] ?? 1;   // smaller rings where a wall is close
+      const col = s.auto ? COL.auto : COL.manual, rs = {9: .8, 11: .7, 14: .5}[k] ?? 1;   // smaller rings where a wall is close
       if (k === 6 || k === 9) { ring((k === 6 ? 2.0 : 1.9) * rs, (k === 6 ? 2.2 : 2.1) * rs, col); } else if (k !== 12) { ring(1.35 * rs, 1.55 * rs, col); const d = new THREE.Mesh(new THREE.CircleGeometry(1.35 * rs, 40), new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: .14})); d.rotation.x = -Math.PI / 2; d.position.y = .01; g.add(d); }
       if (s.cam) ring(1.62 * rs, 1.72 * rs, COL.cam);
       const frame = (len) => {                       // the reel's yellow-green inline test frame over the chain line
@@ -630,7 +633,7 @@ export function mount(host, opts = {}) {
       else if (k === 5) {                              // PERTA PAS weighing + camera machine
         box(.3, 1.75, 1.4, mat.white, -.66, 0, 0, g);                                       // east panel
         for (const z of [-.525, .525]) box(.3, 1.75, .35, mat.white, .66, 0, z, g);          // west panel, open low in the middle: the afkir outlet
-        box(.3, 1.05, .7, mat.white, .66, .7, 0, g);
+        box(.3, .35, .7, mat.white, .66, 1.4, 0, g);
         box(1.62, .32, 1.44, mat.blue, 0, 1.75, 0, g); box(1.0, .05, .9, mat.blue2, 0, BELT - .1, 0, g);
         box(.3, .18, .18, mat.dark, 0, 2.07, .45, g);
         const led = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), mat.camLed); led.position.set(.16, 2.2, .45); g.add(led);
@@ -737,6 +740,7 @@ export function mount(host, opts = {}) {
           c.next = next; back(c, next); c.painted = next > 11;
         }
       }
+      this.hist.forEach(l => l.sort((a, b) => b.t.localeCompare(a.t)));   // per-cylinder times are random: order each list by time
       // the first reject shows within seconds: the cylinder about to enter the hydro station fails its expansion test
       const h = this.cyl.filter(c => c.s === 'move' && c.route[c.leg].p === 'A' && c.next <= 3).sort((a, b) => b.d - a.d)[0];
       if (h) h.exp = R(10.2, 12.5);
@@ -746,7 +750,7 @@ export function mount(host, opts = {}) {
       this.recentAfkir.unshift(c); this.recentAfkir.length = Math.min(this.recentAfkir.length, 6);
       // ponytail: the cage shows its last 7 in fixed slots; the oldest is carted off (scrap) instead of a scrap-forklift run
       const i = this.cageN++ % CAGE_XY.length, old = this.cage[i];
-      if (old) { old.s = 'scrap'; if (sel?.c === old) select(null); this.free(old); }
+      if (old) { old.s = 'scrap'; this.free(old); }
       this.cage[i] = c; c.pos.copy(B(...CAGE_XY[i], 0));
     }
     clear(pn, d, self) { return !this.cyl.some(o => o !== self && o.s === 'move' && o.route[o.leg].p === pn && Math.abs(o.d - d) < GAP); }
@@ -776,7 +780,10 @@ export function mount(host, opts = {}) {
       if (nx) { if (this.clear(nx.p, nx.p === 'S' ? GAP : nx.from, c)) { c.leg++; c.d = nx.from; c.si = firstStop(nx.p, nx.from); } return; }
       if (leg.end === 'truck') {
         const t = this.trucks[1];
-        if (t.st === 'dock' && t.n < 24) { t.n++; this.doneLive++; c.s = 'gone'; this.free(c); }
+        if (t.st === 'dock' && t.n < 24 && !this.loading) {           // lifted onto its bed slot; counted when it lands (see step)
+          c.s = 'load'; this.loading = c; const m = new THREE.Matrix4(); t.load.getMatrixAt(t.n, m);
+          c.pos.setFromMatrixPosition(m).applyMatrix4(t.g.matrixWorld);
+        }
       } else if (leg.end) this.toCage(c);
     }
     step(dt) {
@@ -787,6 +794,7 @@ export function mount(host, opts = {}) {
         const c = this.newCyl(false);
         if (c) {
           tin.n--; this.intakeT = 1.7 / this.speed; c.spbe = tin.spbe; c.si = firstStop('A', 0);
+          const m = new THREE.Matrix4(); tin.load.getMatrixAt(tin.n, m); c.rp = V(0, 0, 0).setFromMatrixPosition(m).applyMatrix4(tin.g.matrixWorld); c.rf = c.pf = 0;
           // demo cadence: one sure reject every 20 intakes (about 75 s), alternating PAS and hydro, so a pitch always sees the afkir lanes work
           if (this.seq >= this.rejectAt) { if (this.rejectHydro) c.exp = R(10.2, 13); else c.w0 = q10(R(4640, 4749)); this.rejectHydro = !this.rejectHydro; this.rejectAt = this.seq + 20; }
         }
@@ -825,20 +833,25 @@ export function mount(host, opts = {}) {
         }
         // hand-offs (lane -> troli -> pallet/table, hook on/off the chain, pallet re-slots) move c.pos in one step: the drawn position
         // eases over 0.4 s with a small lift (and turns over when it goes onto or off the hook)
-        const flip = hang ? Math.PI : 0, key = c.s + (c.g || '');
-        if (!c.rp) { c.rp = c.pos.clone(); c.rf = flip; }
-        else if (!c.tw && (key !== c.key || c.rf !== flip || (c.s !== 'carry' && c.rp.distanceToSquared(c.pos) > .04))) c.tw = {p: c.rp.clone(), f: c.rf, t: 0};
-        c.key = key;
+        const flip = hang ? Math.PI : 0, key = c.s + (c.g || '') + (c.s === 'carry' ? '#' + this.porter.load.indexOf(c) : ''),
+          moved = c.pp && c.pp.distanceToSquared(c.pos) > .04;
+        if (!c.rp) { c.rp = c.pos.clone(); c.rf = c.pf = flip; }
+        // a hand-off during a running one restarts from the drawn position and keeps its lift, so nothing jumps or stacks
+        else if (key !== c.key || flip !== c.pf || (c.s !== 'carry' && moved)) c.tw = {p: c.rp.clone().setY(c.rp.y - (c.hop || 0)), f: c.rf, t: 0, h: c.hop || 0};
+        c.key = key; c.pf = flip; (c.pp ||= c.pos.clone()).copy(c.pos);
         if (c.tw) {
           const k = c.tw.t = Math.min(1, c.tw.t + dt * this.speed / .4), e = k * k * (3 - 2 * k);
-          c.rp.lerpVectors(c.tw.p, c.pos, e); c.rp.y += Math.sin(Math.PI * k) * .3; c.rf = c.tw.f + (flip - c.tw.f) * e;
+          c.rp.lerpVectors(c.tw.p, c.pos, e); c.hop = Math.max(Math.sin(Math.PI * k) * .3, c.tw.h * (1 - e)); c.rp.y += c.hop; c.rf = c.tw.f + (flip - c.tw.f) * e;
           if (k >= 1) c.tw = null;
-        } else { c.rp.copy(c.pos); c.rf = flip; }
+        } else { c.rp.copy(c.pos); c.rf = flip; c.hop = 0; }
         dummy.position.copy(c.rp); dummy.rotation.set(c.rf, c.spin, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
         this.inst.setMatrixAt(c.slot, dummy.matrix);
         this.inst.setColorAt(c.slot, c.s === 'cage' || (c.s === 'move' && c.route[c.leg].p.startsWith('afkir')) ? C_AFKIR : c.painted ? C_NEW : c.next > 10 ? C_BARE : C_OLD);
       }
       this.inst.instanceMatrix.needsUpdate = true; this.inst.instanceColor.needsUpdate = true;
+      if (this.loading && !this.loading.tw) {                             // landed on the keluar truck
+        const c = this.loading; this.loading = null; this.trucks[1].n++; this.doneLive++; c.s = 'gone'; this.free(c);
+      }
       this.sealT = (this.sealT || 0) - dt;
       this.sparks.forEach((s, i) => { s.visible = !!this.gd.tables[i]; if (s.visible) s.scale.setScalar(.6 + Math.random() * .9); });
     }
@@ -917,7 +930,7 @@ export function mount(host, opts = {}) {
     crowns.castShadow = trunks.castShadow = true;
     trees.forEach(([x, z, s], i) => {
       dummy.rotation.set(0, s * 7, 0); dummy.scale.set(s, s * 1.15, s); dummy.position.set(x, 1.1 + s * .9, z); dummy.updateMatrix(); crowns.setMatrixAt(i, dummy.matrix);
-      dummy.scale.set(1, s, 1); dummy.position.set(x, .6 * s - .16, z); dummy.updateMatrix(); trunks.setMatrixAt(i, dummy.matrix);   // trunk foot on the yard
+      const th = 1.26 + .9 * s; dummy.scale.set(1, th / 1.2, 1); dummy.position.set(x, th / 2 - .16, z); dummy.updateMatrix(); trunks.setMatrixAt(i, dummy.matrix);   // yard up into the crown
     });
     dummy.scale.set(1, 1, 1); scene.add(crowns, trunks);
   }
@@ -936,8 +949,10 @@ export function mount(host, opts = {}) {
   let pins = [];
   function pin(html, cls, world, onPick) {
     const el = document.createElement('div'); el.className = 'pin ' + cls; el.innerHTML = `<div class="b">${html}</div>`;
+    let pt = '';
+    el.addEventListener('pointerdown', e => { pt = e.pointerType; });
     el.addEventListener('click', e => {             // touch has no hover: a tap opens this label and closes the others (mouse uses :hover)
-      if (e.pointerType !== 'mouse') { const open = !el.classList.contains('open'); pins.forEach(q => q.el.classList.remove('open')); el.classList.toggle('open', open); }
+      if ((e.pointerType || pt) !== 'mouse') { const open = !el.classList.contains('open'); pins.forEach(q => q.el.classList.remove('open')); el.classList.toggle('open', open); }
       onPick();
     });
     pinsEl.appendChild(el); const p = {el, world}; pins.push(p); return p;
@@ -949,7 +964,8 @@ export function mount(host, opts = {}) {
       if (st.gone) return;
       const c = st.down ? st.down.col : st.auto ? COL.auto : COL.manual;
       // pin 11 sits over the east half of the booth, off the building sign
-      st.pin = pin(`<span class="n" style="background:${c}">${k}</span><span class="t">${esc(st.n)}${st.down ? ' · ' + st.down.txt : ''}</span>`, '', at((k === 11 ? B(9, 11.45, 0) : STPOS[k].clone()).setY(s.stations[k].top)), () => select({type: 'station', k}));
+      st.pin = pin(`<span class="n" style="background:${c}">${k}</span><span class="t">${esc(st.n)}${st.down ? ' · ' + st.down.txt : ''}</span>`, '', at((k === 11 ? PIN11.clone() : STPOS[k].clone()).setY(s.stations[k].top)), () => select({type: 'station', k}));
+      st.pin.st = true;
     });
     const label = (icon, bg, text, p, msg, cls = '') => pin(`<span class="n" style="background:${bg}">${icon}</span><span class="t">${text}</span>`, cls, at(p), () => toast(msg));
     label('✕', '#ffd0d0', 'Afkir', CAGE.clone().setY(1.9), 'Satu kandang afkir: jalur dari uji hidrostatik (pengembangan > 10%) dan jalur dari PAS (butuh > 4 plat) berakhir di sini');
@@ -964,7 +980,7 @@ export function mount(host, opts = {}) {
     label('↑', '#dbe7fb', 'Keluar · ke SPBE', B(6.4, -5, 1.7), 'Pintu keluar: tabung lolos timbang akhir dimuat ke truk');
     s.trucks.forEach(t => { const tv = V(0, 0, 0); t.pin = pin(`<span class="n" style="background:#dbe7fb">⛟</span><span class="t">${t.out ? 'Truk keluar' : 'Truk masuk'} · ${t.plate}</span>`, '', () => tv.copy(t.g.position).setY(3.3), () => select({type: 'truck', t})); t.pin.truck = t; });
   }
-  const tmpV = V(0, 0, 0), placed = [];
+  const tmpV = V(0, 0, 0), placed = [], PIN11 = B(9, 11.45, 0);   // pin 11 sits over the east half of the booth, off the sign
   function placePins() {
     const w = host.clientWidth, h = host.clientHeight; placed.length = 0;
     for (const p of pins) {
@@ -974,7 +990,9 @@ export function mount(host, opts = {}) {
       if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.1 || Math.abs(tmpV.y) > 1.1) { p.el.style.display = 'none'; continue; }
       const x = (tmpV.x + 1) / 2 * w, y = (1 - tmpV.y) / 2 * h;
       let lift = 0;                                  // a pin that would cover an earlier one rises on a longer stem
-      while (placed.some(([qx, qy]) => Math.abs(qx - x) < 26 && Math.abs(qy - (y - lift)) < 36)) lift += 36;
+      const hits = l => placed.some(([qx, qy]) => Math.abs(qx - x) < 26 && Math.abs(qy - (y - l)) < 36);
+      while (lift < 72 && hits(lift)) lift += 36;
+      if (!p.st && hits(lift)) { p.el.style.display = 'none'; continue; }
       placed.push([x, y - lift]);
       p.el.style.display = ''; p.el.style.left = x + 'px'; p.el.style.top = y + 'px'; p.el.style.setProperty('--lift', lift + 'px');
     }
@@ -985,7 +1003,7 @@ export function mount(host, opts = {}) {
   function select(s) {
     sel = s;
     if (s?.type === 'cyl' && s.c.s !== 'gone' && s.c.s !== 'scrap') flyTo(s.c.pos.clone().setY(0), V(-11, 12, 15), 1.1);
-    if (s?.type === 'station') flyTo(STPOS[s.k], s.k === 6 ? V(-8, 12, 13) : V(-9, 10, 12), 1.1);
+    if (s?.type === 'station') flyTo(s.k === 11 ? PIN11 : STPOS[s.k], s.k === 6 ? V(-8, 12, 13) : V(-9, 10, 12), 1.1);
     if (s?.type === 'truck') { if (s.t.g.visible) flyTo(s.t.g.position.clone().setY(0), V(-11, 11, 14), 1.1); else toast('Truk sedang di SPBE'); }
     refreshUI(true);
   }
@@ -1051,11 +1069,16 @@ export function mount(host, opts = {}) {
     ${k === 5 && data ? `<h4>Retest terakhir · AutoERP</h4>${(data.recent || []).map(r => `<div class="li" data-open="Retest Tabung|${esc(r.name)}"><span class="mut">${esc(String(r.waktu_baca).slice(11, 19))}</span> ${esc(r.tabung)}<span class="r mut">${r.berat_aktual ? kg(r.berat_aktual * 1000) + ' kg → ' : ''}${esc(r.jalur_pas || r.alasan_afkir)}</span></div>`).join('') || '<div class="mut">Belum ada</div>'}` : ''}
     <h4>${data ? 'Alur simulasi <span class="sim">· bukan data</span>' : 'Catatan terakhir'}</h4>${s.hist[k].map(r => `<div class="li" data-cyl="${r.id}"><span class="mut">${r.t}</span> ${r.id}<span class="r mut">${r.h}</span></div>`).join('') || '<div class="mut">Menunggu tabung…</div>'}`;
   }
+  const heldAtPas = c => c.s === 'move' && c.route[c.leg].p === 'A' && c.d >= PATHS.A.len - 1e-6 && !(c.wait > 0);
+  const atUnhook = c => c.s === 'move' && c.wait > 0 && PATHS[c.route[c.leg].p].stops[c.si - 1]?.k === 'unhook';
+  const atSt = c => heldAtPas(c) ? 5 : Math.min(ST.length - 1, Math.max(1, c.wait > 0 ? c.next - 1 : c.next));
   function where(c) {
     const p = pathOf(c);
     if (p === 'cage') return 'Kandang afkir';
     if (c.s === 'scrap') return 'Diangkut dari kandang afkir';
-    if (c.s === 'move' && c.wait > 0 && PATHS[c.route[c.leg].p].stops[c.si - 1]?.k === 'unhook') return 'Turun gantungan';
+    if (atUnhook(c)) return 'Turun gantungan';
+    if (heldAtPas(c)) return 'Cek Berat · tunggu sortir';
+    if (c.s === 'load') return 'Dimuat ke truk';
     if (c.s === 'carry') return c.next >= 11 ? 'Troli → booth cat' : c.welded || plates(c.w0) <= 0 ? 'Troli → lini (stasiun 7)' : 'Troli → gudang las';
     if (c.s === 'stage') return 'Booth cat · tunggu digantung';
     if (c.s === 'bstage') return 'Sandblast selesai · tunggu troli';
@@ -1065,14 +1088,14 @@ export function mount(host, opts = {}) {
     if (p.startsWith('afkir')) return 'Ke kandang afkir';
     if (p === 'S') return 'Sortir PAS';
     if (p[0] === 'T') return `Jalur PAS ${p} · tunggu troli`;
-    return esc(ST[Math.min(ST.length - 1, Math.max(1, c.wait > 0 ? c.next - 1 : c.next))].n);
+    return esc(ST[atSt(c)].n);
   }
   function cylStatus(c) {
     if (c.s === 'cage' || c.s === 'scrap') return `<span class="chip bad">Afkir · ${c.reason}</span>`;
-    if (c.s === 'gone') return `<span class="chip ok">Selesai · dimuat ke truk</span>`;
+    if (c.s === 'gone' || c.s === 'load') return `<span class="chip ok">Selesai · dimuat ke truk</span>`;
     const p = pathOf(c);
     if (p.startsWith('afkir')) return `<span class="chip warn">${where(c)}</span>`;
-    return `<span class="chip ok">${p === 'A' || p === 'C' ? 'Di lini · stasiun ' + Math.min(ST.length - 1, Math.max(1, c.wait > 0 ? c.next - 1 : c.next)) : where(c)}</span>`;
+    return `<span class="chip ok">${(p === 'A' || p === 'C') && !heldAtPas(c) && !atUnhook(c) ? 'Di lini · stasiun ' + atSt(c) : where(c)}</span>`;
   }
   function cylPanel(c) {
     const p = plates(c.w0), done13 = !!c.log[14], due = new Date(); due.setFullYear(due.getFullYear() + 5);
@@ -1136,7 +1159,7 @@ export function mount(host, opts = {}) {
   $('home').onclick = () => { pins.forEach(q => q.el.classList.remove('open')); select(null); flyTo(CENTER, SITE_OFF, 1.2); };
   $('plan').onclick = () => { flyTo(V(5.6, 0, -4), V(0, 64, .01), 1.4); };
   const qEl = $('q');
-  qEl.addEventListener('focus', () => { qEl.placeholder = `Cari tabung (mis. ${bpt.code}-${String(bpt.seq).padStart(6, '0')}), nomor stasiun, truk…`; });
+  qEl.addEventListener('focus', () => { qEl.placeholder = `Cari tabung (mis. ${bpt.code}-${String(bpt.seq).padStart(6, '0')}), stasiun, truk…`; });
   qEl.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     const q = e.target.value.trim().toLowerCase(); if (!q) return;
