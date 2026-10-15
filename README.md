@@ -1,7 +1,7 @@
 ### BPT
 
 AutoERP app for a BPT (Bengkel Pemeliharaan Tabung, the LPG 3 kg cylinder retest workshop), built for the PERTA PAS pitch.
-It is a separate app on a clean AutoERP (ERPNext) and has nothing to do with the Palm Mill work.
+It is a separate app on a clean AutoERP (ERPNext).
 
 - **Records:** Tabung LPG (cylinder register), Retest Tabung (one per visit, RBS rules applied on save) with its
   Jejak Proses Tabung trail (stations 1–14).

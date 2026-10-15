@@ -6,7 +6,7 @@ def relax_snapshot_isolation(*args, **kwargs):
 	wait, and Frappe reads a document then updates it later in the same transaction all over
 	the place (dashboard charts, naming series). Frappe shows 1020 as "Deadlock Occurred".
 	Restore the pre-11.6 behaviour for this connection; older servers don't know the variable."""
-	# ponytail: same fix as the Palm Mill branch of the fork; move it to AutoERP main if a third app needs it
+	# ponytail: belongs in AutoERP main once a second app needs it
 	if frappe.db.db_type != "mariadb":
 		return
 	try:
