@@ -1,0 +1,26 @@
+{
+ "content": null,
+ "creation": "2026-10-15 10:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-10-15 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "bpt-live",
+ "owner": "Administrator",
+ "page_name": "bpt-live",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "BPT User"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "BPT Live"
+}

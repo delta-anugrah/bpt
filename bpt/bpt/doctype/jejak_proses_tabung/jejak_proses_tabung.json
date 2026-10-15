@@ -1,0 +1,78 @@
+{
+ "actions": [],
+ "creation": "2026-10-15 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "langkah",
+  "stasiun",
+  "waktu",
+  "sumber",
+  "hasil",
+  "status",
+  "bukti"
+ ],
+ "fields": [
+  {
+   "columns": 1,
+   "fieldname": "langkah",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Langkah"
+  },
+  {
+   "columns": 2,
+   "fieldname": "stasiun",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Stasiun"
+  },
+  {
+   "columns": 1,
+   "fieldname": "waktu",
+   "fieldtype": "Time",
+   "in_list_view": 1,
+   "label": "Jam"
+  },
+  {
+   "columns": 2,
+   "fieldname": "sumber",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Sumber Data"
+  },
+  {
+   "columns": 3,
+   "fieldname": "hasil",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Hasil"
+  },
+  {
+   "columns": 1,
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Lulus\nGagal"
+  },
+  {
+   "fieldname": "bukti",
+   "fieldtype": "Data",
+   "label": "Bukti"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-10-15 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Jejak Proses Tabung",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

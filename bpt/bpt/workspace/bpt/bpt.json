@@ -1,0 +1,73 @@
+{
+ "app": "bpt",
+ "charts": [],
+ "content": "[{\"id\":\"bpthdr01\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>BPT \\u00b7 Bengkel Pemeliharaan Tabung</b></span>\",\"col\":12}},{\"id\":\"bptcard0\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Tabung Terdaftar\",\"col\":4}},{\"id\":\"bptcard1\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Retest Tercatat\",\"col\":4}},{\"id\":\"bptcard2\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Tabung Afkir\",\"col\":4}},{\"id\":\"bptspc01\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"bptsc0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"BPT Live\",\"col\":3}},{\"id\":\"bptsc1\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Retest Tabung\",\"col\":3}},{\"id\":\"bptsc2\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Tabung LPG\",\"col\":3}},{\"id\":\"bptsc3\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"BPT (Plant Floor)\",\"col\":3}}]",
+ "creation": "2026-10-15 10:00:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "factory",
+ "idx": 0,
+ "is_hidden": 0,
+ "label": "BPT",
+ "links": [],
+ "modified": "2026-10-15 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "BPT",
+ "number_cards": [
+  {
+   "label": "Tabung Terdaftar",
+   "number_card_name": "Tabung Terdaftar"
+  },
+  {
+   "label": "Retest Tercatat",
+   "number_card_name": "Retest Tercatat"
+  },
+  {
+   "label": "Tabung Afkir",
+   "number_card_name": "Tabung Afkir"
+  }
+ ],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [],
+ "sequence_id": 1.0,
+ "shortcuts": [
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "BPT Live",
+   "link_to": "bpt-live",
+   "type": "Page"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "Retest Tabung",
+   "link_to": "Retest Tabung",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "Tabung LPG",
+   "link_to": "Tabung LPG",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "BPT (Plant Floor)",
+   "link_to": "Plant Floor",
+   "type": "DocType"
+  }
+ ],
+ "title": "BPT",
+ "type": "Workspace"
+}

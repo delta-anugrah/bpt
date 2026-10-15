@@ -1,0 +1,250 @@
+{
+ "actions": [],
+ "autoname": "RTB-.#######",
+ "creation": "2026-10-15 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tabung",
+  "plant_floor",
+  "waktu_baca",
+  "tanggal",
+  "retest_ke",
+  "col_1",
+  "status",
+  "alasan_afkir",
+  "jalur_pas",
+  "source",
+  "sec_berat",
+  "berat_tertulis",
+  "berat_aktual",
+  "col_2",
+  "jumlah_plat",
+  "berat_akhir",
+  "sec_uji",
+  "p1",
+  "p2",
+  "col_3",
+  "persen_pengembangan",
+  "sec_stempel",
+  "kode_stempel",
+  "col_4",
+  "stempel_terbaca",
+  "sec_jejak",
+  "jejak_proses"
+ ],
+ "fields": [
+  {
+   "fieldname": "tabung",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Kode Tabung",
+   "options": "Tabung LPG",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "plant_floor",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "BPT",
+   "options": "Plant Floor",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "waktu_baca",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Waktu",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "tanggal",
+   "fieldtype": "Date",
+   "in_standard_filter": 1,
+   "label": "Tanggal",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "retest_ke",
+   "fieldtype": "Int",
+   "label": "Retest Ke-",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "col_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "\nLulus\nAfkir",
+   "read_only": 1
+  },
+  {
+   "fieldname": "alasan_afkir",
+   "fieldtype": "Select",
+   "label": "Alasan Afkir",
+   "options": "\nPengembangan\nBerat",
+   "read_only": 1
+  },
+  {
+   "fieldname": "jalur_pas",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Jalur PAS",
+   "options": "\nOK\nT1\nT2\nT3\nT4\nAFKIR",
+   "read_only": 1
+  },
+  {
+   "default": "Mesin",
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Sumber",
+   "options": "Mesin\nArsip Kertas",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "sec_berat",
+   "fieldtype": "Section Break",
+   "label": "Berat dan Plat Balancer"
+  },
+  {
+   "default": "5",
+   "fieldname": "berat_tertulis",
+   "fieldtype": "Float",
+   "label": "Berat Tertulis (kg)",
+   "precision": "2",
+   "set_only_once": 1
+  },
+  {
+   "description": "Timbangan PERTA PAS, langkah 10 g",
+   "fieldname": "berat_aktual",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Berat Aktual (kg)",
+   "precision": "2",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "col_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "jumlah_plat",
+   "fieldtype": "Int",
+   "label": "Jumlah Plat",
+   "read_only": 1
+  },
+  {
+   "fieldname": "berat_akhir",
+   "fieldtype": "Float",
+   "label": "Berat Akhir (kg)",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sec_uji",
+   "fieldtype": "Section Break",
+   "label": "Uji Pengembangan"
+  },
+  {
+   "fieldname": "p1",
+   "fieldtype": "Int",
+   "label": "P1",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "p2",
+   "fieldtype": "Int",
+   "label": "P2",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "col_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "persen_pengembangan",
+   "fieldtype": "Float",
+   "label": "Pengembangan Tetap (%)",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sec_stempel",
+   "fieldtype": "Section Break",
+   "label": "Stempel Ulang"
+  },
+  {
+   "fieldname": "kode_stempel",
+   "fieldtype": "Data",
+   "label": "Kode Stempel",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "col_4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "stempel_terbaca",
+   "fieldtype": "Check",
+   "label": "Stempel Terbaca Balik",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "sec_jejak",
+   "fieldtype": "Section Break",
+   "label": "Jejak Proses"
+  },
+  {
+   "fieldname": "jejak_proses",
+   "fieldtype": "Table",
+   "label": "Jejak Proses",
+   "options": "Jejak Proses Tabung"
+  }
+ ],
+ "links": [],
+ "modified": "2026-10-15 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Retest Tabung",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "BPT User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "waktu_baca",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

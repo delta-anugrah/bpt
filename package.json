@@ -1,0 +1,8 @@
+{
+  "name": "bpt",
+  "private": true,
+  "description": "BPT Live digital twin assets",
+  "dependencies": {
+    "three": "0.160.0"
+  }
+}

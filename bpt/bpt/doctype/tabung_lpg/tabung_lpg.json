@@ -1,0 +1,132 @@
+{
+ "actions": [],
+ "autoname": "field:tabung_code",
+ "creation": "2026-10-15 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tabung_code",
+  "kode_pabrikan",
+  "no_seri",
+  "tahun_pembuatan",
+  "berat_tertulis",
+  "col_1",
+  "status",
+  "retest_terakhir",
+  "bpt_terakhir",
+  "retest_berikutnya",
+  "jumlah_retest"
+ ],
+ "fields": [
+  {
+   "fieldname": "tabung_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Kode Tabung",
+   "reqd": 1,
+   "set_only_once": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "kode_pabrikan",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Kode Pabrikan",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "no_seri",
+   "fieldtype": "Data",
+   "label": "No. Seri",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "tahun_pembuatan",
+   "fieldtype": "Int",
+   "label": "Tahun Pembuatan",
+   "set_only_once": 1
+  },
+  {
+   "default": "5",
+   "fieldname": "berat_tertulis",
+   "fieldtype": "Float",
+   "label": "Berat Tertulis (kg)",
+   "precision": "2"
+  },
+  {
+   "fieldname": "col_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Beredar",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Beredar\nDalam Retest\nAfkir"
+  },
+  {
+   "fieldname": "retest_terakhir",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Retest Terakhir"
+  },
+  {
+   "fieldname": "bpt_terakhir",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "BPT Terakhir",
+   "options": "Plant Floor"
+  },
+  {
+   "fieldname": "retest_berikutnya",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Retest Berikutnya"
+  },
+  {
+   "fieldname": "jumlah_retest",
+   "fieldtype": "Int",
+   "label": "Jumlah Retest"
+  }
+ ],
+ "links": [],
+ "modified": "2026-10-15 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Tabung LPG",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "BPT User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "no_seri,kode_pabrikan",
+ "sort_field": "retest_terakhir",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "tabung_code",
+ "track_changes": 1
+}
