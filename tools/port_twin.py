@@ -1,0 +1,199 @@
+"""Port the fixed standalone BPT Live (MotionClone/bpt-live/index.html) into the bpt app as a mountable ES module.
+
+Writes ~/Desktop/bpt/bpt/public/js/bpt_live/twin.js. Every replacement must match exactly once."""
+import os
+import re
+import sys
+
+SRC = os.path.expanduser('~/Desktop/MotionClone/bpt-live/index.html')
+OUT = os.path.expanduser('~/Desktop/bpt/bpt/public/js/bpt_live/twin.js')
+h = open(SRC).read()
+css = re.search(r'<style>\n(.*?)</style>', h, re.S).group(1)
+body = re.search(r'<body>\n(.*?)<script type="importmap">', h, re.S).group(1)
+js = re.search(r'<script type="module">\n(.*?)</script>', h, re.S).group(1)
+
+
+def sub(text, old, new, label):
+	n = text.count(old)
+	if n != 1:
+		print(f'FAIL [{label}] ({n} matches): {old[:110]!r}')
+		sys.exit(1)
+	return text.replace(old, new)
+
+
+# ---------- CSS: everything scoped to the shadow root ----------
+css = sub(css, 'html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);font:13px/1.35 Inter,system-ui,sans-serif;color:var(--ink)}',
+          ':host{display:block;overflow:hidden;background:var(--bg);font:13px/1.35 var(--font-stack, Inter, system-ui, sans-serif);color:var(--ink)}', 'css body')
+css = css.replace(':root{', ':host{').replace('position:fixed', 'position:absolute')
+css = sub(css, 'max-height:calc(100vh - var(--tb) - 160px)', 'max-height:calc(100% - var(--tb) - 160px)', 'panel height')   # --tb keeps vh (viewport)
+css += '.back{border:0;background:#f3f6fb;border-radius:10px;width:36px;height:36px;font-size:18px;line-height:1;cursor:pointer;color:var(--ink)}\n'
+css += '.back:hover{background:#e8eef9}\n.sim{color:var(--muted);font-weight:500}\n'
+assert 'position:fixed' not in css and ':root' not in css
+
+# ---------- markup ----------
+body = sub(body, '  <img src="pas-logo.png" alt="PERTA PAS">', '  <button class="back" id="back" title="Kembali" aria-label="Kembali">←</button>\n  <img id="logo" alt="PERTA PAS">', 'logo')
+body = sub(body, '<span class="contoh" title=', '<span class="contoh" id="contoh" title=', 'contoh')
+
+# ---------- JS ----------
+J = js
+J = sub(J, "import * as THREE from 'three';\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\n", '', 'imports')
+J = sub(J, 'const DAY_TARGET = 2000, OPERATORS = 10;', 'let DAY_TARGET = 2000, OPERATORS = 10;', 'consts')
+# data mode: the AutoERP snapshot (plant, stations, daily totals) is applied before the plant is built, so names and colours start right
+J = sub(J, 'function hasil(c, k) {', """// ---------- AutoERP data (BPT app): the real plant, stations and daily totals; the moving cylinders stay a simulation ----------
+let data = null, bpt = null;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
+const DOWN = {Off: {txt: 'Mati', col: '#9aa3ad'}, Problem: {txt: 'Gangguan', col: '#ff6b6b'}, Maintenance: {txt: 'Perawatan', col: '#f6a24a'}, Setup: {txt: 'Persiapan', col: '#7fb0ff'}};
+function applyData(snap) {
+  data = snap;
+  for (const w of snap.stations || []) {
+    const st = ST[w.no]; if (!st || st.gone) continue;
+    Object.assign(st, {n: w.name, auto: w.auto, ops: w.operators, down: DOWN[w.status] || null, ws: w.workstation});
+  }
+  const p = snap.plant || {};
+  Object.assign(PLANT, {name: p.name || PLANT.name, code: p.kode || PLANT.code, area: p.area || PLANT.area});
+  if (p.target) DAY_TARGET = p.target;
+  if (snap.kpis) OPERATORS = snap.kpis.operators;
+  if (bpt) Object.assign(bpt, {name: PLANT.name, code: PLANT.code, area: PLANT.area});
+}
+if (opts.snapshot) applyData(opts.snapshot);
+
+function hasil(c, k) {""", 'data')
+J = sub(J, "const canvas = document.getElementById('c');", "const canvas = byId('c');", 'canvas')
+J = sub(J, """catch (e) { document.body.insertAdjacentHTML('beforeend', '<div class="fail">Tampilan 3D butuh WebGL. Buka di Chrome, Edge atau Safari versi terbaru.</div>'); throw e; }""",
+        """catch (e) { root.innerHTML = `<style>${CSS}</style><div class="fail">Tampilan 3D butuh WebGL. Buka di Chrome, Edge atau Safari versi terbaru.</div>`; return {update() {}, pause() {}, resume() {}, dispose() {}}; }""", 'webgl')
+J = sub(J, "const logos = ['pertamina-logo.png', 'perta-logo.png'].map(src => Object.assign(new Image(), {src}));",
+        "const logos = ['pertamina-logo.png', 'perta-logo.png'].map(f => Object.assign(new Image(), {src: ASSET + f}));", 'logos')
+# a stopped station (Workstation status in AutoERP) holds its cylinder; the line backs up behind it
+J = sub(J, "        if (c.wait > 0) { c.wait -= dt * this.speed; if (c.wait <= 0 && c.after) { const f = c.after; c.after = null; f(); } continue; }",
+        """        if (c.wait > 0) {
+          const sk = P.stops[c.si - 1]?.k;
+          if (typeof sk === 'number' && ST[sk].down) continue;           // stopped station (AutoERP status): it keeps the cylinder
+          c.wait -= dt * this.speed; if (c.wait <= 0 && c.after) { const f = c.after; c.after = null; f(); } continue;
+        }""", 'hold')
+J = sub(J, "    if (k === 13 && !sampled(c)) { c.next = 14; this.count[13]++; return; }",
+        "    if (k === 13 && !sampled(c) && !ST[13].down) { c.next = 14; this.count[13]++; return; }", 'tebal down')
+J = sub(J, "    const gd = this.gd;\n", "    const gd = this.gd;\n    if (ST[6].down) return;                                             // las stopped (AutoERP status)\n", 'gudang down')
+J = sub(J, "const bpt = new Site(PLANT);", "bpt = new Site(PLANT);", 'site')
+J = sub(J, "const pinsEl = document.getElementById('pins');", "const pinsEl = byId('pins');", 'pins el')
+J = sub(J, "    const c = st.auto ? COL.auto : COL.manual;\n", "    const c = st.down ? st.down.col : st.auto ? COL.auto : COL.manual;\n", 'pin colour')
+J = sub(J, '<span class="t">${st.n}</span>`', '<span class="t">${esc(st.n)}${st.down ? \' · \' + st.down.txt : \'\'}</span>`', 'pin label')
+J = sub(J, "  const w = innerWidth, h = innerHeight; placed.length = 0;", "  const w = host.clientWidth, h = host.clientHeight; placed.length = 0;", 'pins size')
+J = sub(J, "canvas.addEventListener('pointerdown', e =>", "on(canvas, 'pointerdown', e =>", 'canvas down')
+J = sub(J, "canvas.addEventListener('pointerup', e => {", "on(canvas, 'pointerup', e => {", 'canvas up')
+J = sub(J, "const $ = id => document.getElementById(id);", "const $ = byId;                                         // lookups inside this twin's shadow root", 'dollar')
+J = sub(J, "toast.h = setTimeout(", "toast.h = timers.toast = setTimeout(", 'toast timer')
+# KPIs / panels / table read the AutoERP numbers when there are any
+J = sub(J, """function kpis() {
+  const s = bpt;
+  return [""", """function kpis() {
+  const s = bpt, D = data?.kpis;
+  if (D) return [['Tabung hari ini', num(D.processed), `data ${esc(data.date_label)}`], ['Lolos', pct(D.pass_rate) + '%', 'rentang 4,95–5,05 kg'],
+    ['Afkir', num(D.afkir), `${num(D.afkir_pengembangan)} hidro · ${num(D.afkir_berat)} berat`], ['Operator', num(D.operators), 'Shift A · tanpa identitas']];
+  return [""", 'kpis')
+J = sub(J, """function sitePanel(s) {
+  const busiest""", """function sitePanel(s) {
+  const D = data?.kpis, done = D ? D.processed : s.done + s.afkir, pass = D ? D.pass_rate : s.passRate, afk = D ? D.afkir : s.afkir;
+  const afkirList = data ? (data.recent_afkir || []).map(r => `<div class="li" data-open="Retest Tabung|${esc(r.name)}"><span class="dot" style="background:var(--red)"></span>${esc(r.tabung)}<span class="r mut">${esc(r.alasan_afkir)}</span></div>`).join('')
+    : s.recentAfkir.slice(0, 4).map(c => `<div class="li" data-cyl="${c.id}"><span class="dot" style="background:var(--red)"></span>${c.id}<span class="r mut">${c.reason}</span></div>`).join('');
+  const busiest""", 'site panel head')
+J = sub(J, '<div class="ey">Bengkel Pemeliharaan Tabung · BPT-${s.code}</div><h3>${s.name}</h3><div class="mut">${s.area}</div></div></div>',
+        '<div class="ey">Bengkel Pemeliharaan Tabung · BPT-${esc(s.code)}</div><h3>${esc(s.name)}</h3><div class="mut">${esc(s.area)}</div></div></div>', 'site panel names')
+J = sub(J, '<span class="chip">Produksi · Gudang las · Kompresor</span></div>',
+        '<span class="chip">Produksi · Gudang las · Kompresor</span>${data ? `<span class="chip">Data AutoERP · ${esc(data.date_label)}</span>` : \'\'}</div>', 'site chips')
+J = sub(J, """    <div class="st"><small>Diproses hari ini</small><b>${num(s.done + s.afkir)}</b><div class="pb"><i style="width:${Math.min(100, 100 * (s.done + s.afkir) / DAY_TARGET)}%"></i></div><small>target ${num(DAY_TARGET)}</small></div>""",
+        """    <div class="st"><small>Diproses hari ini</small><b>${num(done)}</b><div class="pb"><i style="width:${Math.min(100, 100 * done / DAY_TARGET)}%"></i></div><small>target ${num(DAY_TARGET)}</small></div>""", 'site processed')
+J = sub(J, """    <div class="st"><small>Lolos</small><b>${pct(s.passRate)}%</b></div>
+    <div class="st"><small>Afkir</small><b>${num(s.afkir)}</b></div>""", """    <div class="st"><small>Lolos</small><b>${pct(pass)}%</b></div>
+    <div class="st"><small>Afkir</small><b>${num(afk)}</b></div>""", 'site pass')
+J = sub(J, '${b.k} · ${ST[b.k].n}<span class="r mut">', '${b.k} · ${esc(ST[b.k].n)}<span class="r mut">', 'busiest names')
+J = sub(J, """  <h4>Afkir terbaru</h4>${s.recentAfkir.slice(0, 4).map(c => `<div class="li" data-cyl="${c.id}"><span class="dot" style="background:var(--red)"></span>${c.id}<span class="r mut">${c.reason}</span></div>`).join('') || '<div class="mut">Belum ada</div>'}`;""",
+        """  <h4>Afkir terbaru</h4>${afkirList || '<div class="mut">Belum ada</div>'}`;""", 'site afkir')
+J = sub(J, """  const lanes = k === 5 ? `<h4>Jalur sortir PAS hari ini</h4><div class="chips">${Object.entries(s.lanes).map(""",
+        """  const D = data?.kpis;
+  const lanes = k === 5 ? `<h4>Jalur sortir PAS hari ini</h4><div class="chips">${Object.entries(D ? D.lanes : s.lanes).map(""", 'lanes data')
+J = sub(J, "<span class=\"chip bad\">AFKIR · ${num(s.hydroAfkir)}</span>", "<span class=\"chip bad\">AFKIR · ${num(D ? D.afkir_pengembangan : s.hydroAfkir)}</span>", 'hydro data')
+J = sub(J, '<div class="ey">Stasiun ${k} · ${st.auto ? \'Otomatis\' : \'Manual\'}</div><h3>${st.n}</h3>',
+        '<div class="ey">Stasiun ${k} · ${st.auto ? \'Otomatis\' : \'Manual\'}</div><h3>${esc(st.n)}</h3>', 'station name')
+J = sub(J, """<span class="chip ${ss.held ? 'warn' : ss.busy ? 'ok' : ''}">${ss.held ? 'Tertahan' : ss.busy ? 'Memproses' : 'Siap'}</span>${st.cam ? `<span class="chip rec">${st.cam} merekam</span>` : ''}${st.auto ? '' : '<span class="chip">Operator · Shift A</span>'}</div>""",
+        """${st.down ? `<span class="chip bad">${st.down.txt}</span>` : `<span class="chip ${ss.held ? 'warn' : ss.busy ? 'ok' : ''}">${ss.held ? 'Tertahan' : ss.busy ? 'Memproses' : 'Siap'}</span>`}${st.cam ? `<span class="chip rec">${st.cam} merekam</span>` : ''}${st.ops ? `<span class="chip">${st.ops} operator · Shift A</span>` : st.auto ? '' : '<span class="chip">Operator · Shift A</span>'}</div>""", 'station chips')
+J = sub(J, "    <div class=\"st\"><small>Diproses hari ini</small><b>${num(s.processed(k))}</b></div>",
+        "    <div class=\"st\"><small>Diproses hari ini</small><b>${num(data ? data.per_station?.[k] || 0 : s.processed(k))}</b></div>", 'station processed')
+J = sub(J, """  </div>${rows}${lanes}
+  <h4>Catatan terakhir</h4>""", """  </div>${rows}${lanes}${st.ws ? `<div class="li" data-open="Workstation|${esc(st.ws)}">Buka workstation di AutoERP →</div>` : ''}
+  ${k === 5 && data ? `<h4>Retest terakhir · AutoERP</h4>${(data.recent || []).map(r => `<div class="li" data-open="Retest Tabung|${esc(r.name)}"><span class="mut">${esc(String(r.waktu_baca).slice(11, 19))}</span> ${esc(r.tabung)}<span class="r mut">${r.berat_aktual ? kg(r.berat_aktual * 1000) + ' kg → ' : ''}${esc(r.jalur_pas || r.alasan_afkir)}</span></div>`).join('') || '<div class="mut">Belum ada</div>'}` : ''}
+  <h4>${data ? 'Alur simulasi <span class="sim">· bukan data</span>' : 'Catatan terakhir'}</h4>""", 'station data lists')
+J = sub(J, "  return ST[atSt(c)].n;", "  return esc(ST[atSt(c)].n);", 'where esc')
+J = sub(J, "  <div class=\"chips\">${cylStatus(c)}", "  <div class=\"chips\">${data ? '<span class=\"chip warn\">Simulasi</span>' : ''}${cylStatus(c)}", 'cyl sim chip')
+J = sub(J, "return `<tr data-st=\"${k}\"><td>${k}</td><td>${st.n}</td>", "return `<tr data-st=\"${k}\"><td>${k}</td><td>${esc(st.n)}</td>", 'table name')
+J = sub(J, "<td>${ss.held ? '<span class=\"chip warn\">Tertahan</span>' : ss.busy",
+        "<td>${st.down ? `<span class=\"chip bad\">${st.down.txt}</span>` : ss.held ? '<span class=\"chip warn\">Tertahan</span>' : ss.busy", 'table status')
+# taps: inside the shadow root; data-open links open the AutoERP form
+J = sub(J, "const TAP = '[data-st],[data-cyl],[data-truck],[data-close],[data-tab]';", "const TAP = '[data-st],[data-cyl],[data-truck],[data-close],[data-tab],[data-open]';", 'tap sel')
+J = sub(J, "  if (d.tab) { tab = d.tab; document.querySelectorAll('.tabs button')", "  if (d.open) { const [dt, name] = d.open.split('|'); return opts.onOpen?.(dt, name); }\n  if (d.tab) { tab = d.tab; root.querySelectorAll('.tabs button')", 'tab act')
+J = sub(J, "document.addEventListener('pointerdown', e => { const el", "on(root, 'pointerdown', e => { const el", 'doc down')
+J = sub(J, "document.addEventListener('pointerup', e => { const p = press;", "on(root, 'pointerup', e => { const p = press;", 'doc up')
+J = sub(J, "document.addEventListener('pointercancel', () => { press = null; });", "on(root, 'pointercancel', () => { press = null; });", 'doc cancel')
+J = sub(J, "document.addEventListener('click', e => { const el = e.detail === 0", "on(root, 'click', e => { const el = e.detail === 0", 'doc click')
+J = sub(J, "  toast('Tidak ditemukan di ' + bpt.name);\n});", "  if (opts.onSearch) opts.onSearch(e.target.value.trim()); else toast('Tidak ditemukan di ' + bpt.name);   // records: the page opens the form\n});", 'search')
+J = sub(J, """function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+// header facts come from the data, not from hard-coded markup
+const nST = ST.filter(st => !st.gone).length;
+$('siteId').innerHTML = `<span class="tag">${PLANT.code}</span><span><b>${PLANT.name}</b><small>${nST} stasiun · 1 lini</small></span>`;
+$('tabSt').textContent = `Stasiun ${nST}`;""", """function resize() {                                  // sized by the host element; a hidden page reports 0x0 and is skipped
+  const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+const ro = new ResizeObserver(resize); ro.observe(host); resize();
+function fillHeader() {                               // header facts come from the data, not from hard-coded markup
+  const nST = ST.filter(st => !st.gone).length;
+  $('siteId').innerHTML = `<span class="tag">${esc(PLANT.code)}</span><span><b>${esc(PLANT.name)}</b><small>${nST} stasiun · 1 lini</small></span>`;
+  $('tabSt').textContent = `Stasiun ${nST}`;
+  $('contoh').style.display = data && !data.plant?.data_contoh ? 'none' : '';
+}
+fillHeader();
+$('logo').src = ASSET + 'pas-logo.png';
+if (opts.onBack) $('back').onclick = () => opts.onBack(); else $('back').remove();""", 'resize + header')
+J = sub(J, "renderer.setAnimationLoop(() => {\n  try {", "const loop = () => {\n  try {", 'loop head')
+J = sub(J, """  } catch (err) { if (!failed) { failed = true; console.error('BPT Live loop:', err); } }   // keep the loop alive; report once
+});""", """  } catch (err) { if (!failed) { failed = true; console.error('BPT Live loop:', err); } }   // keep the loop alive; report once
+};
+renderer.setAnimationLoop(loop);
+return {
+  update(snap) { applyData(snap); fillHeader(); buildPins(); refreshUI(true); },
+  pause() { renderer.setAnimationLoop(null); },
+  resume() { clk.getDelta(); renderer.setAnimationLoop(loop); },
+  dispose() {                                         // a page that is really removed releases its WebGL context and listeners
+    renderer.setAnimationLoop(null); ac.abort(); ro.disconnect(); Object.values(timers).forEach(clearTimeout); controls.dispose();
+    scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose(); m.dispose(); }); });
+    renderer.dispose(); renderer.forceContextLoss(); root.innerHTML = '';
+  },
+};""", 'loop tail')
+assert 'document.addEventListener' not in J and 'innerWidth' not in J and "document.getElementById" not in J, 'leftover globals'
+
+tl = lambda t: t.replace('\\', '\\\\').replace('`', '\\`').replace('${', '\\${')   # safe inside a JS template literal
+ind = lambda t: '\n'.join(('  ' + ln) if ln.strip() else ln for ln in t.split('\n'))
+out = f"""// BPT Live: the 3D twin of a BPT (Bengkel Pemeliharaan Tabung) for the bpt app.
+// Generated from the standalone demo (MotionClone/bpt-live/index.html) and kept as one mountable module:
+// mount(host, {{assetBase, snapshot, onBack, onOpen, onSearch}}) -> {{update, pause, resume, dispose}}.
+// It renders into a shadow root (no global CSS, no global listeners) and is sized by its host element.
+// With an AutoERP snapshot the plant, stations, operators, station status and daily totals are real;
+// the cylinders moving on the conveyors are always a simulation.
+import * as THREE from 'three';
+import {{OrbitControls}} from 'three/examples/jsm/controls/OrbitControls.js';
+
+const CSS = `{tl(css)}`;
+const HTML = `{tl(body)}`;
+
+export function mount(host, opts = {{}}) {{
+  const root = host.shadowRoot || host.attachShadow({{mode: 'open'}});
+  root.innerHTML = `<style>${{CSS}}</style>${{HTML}}`;
+  const ac = new AbortController(), on = (t, ev, fn) => t.addEventListener(ev, fn, {{signal: ac.signal}});
+  const byId = id => root.getElementById(id), ASSET = opts.assetBase || '', timers = {{}};
+
+{ind(J)}
+}}
+"""
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+open(OUT, 'w').write(out)
+print('wrote', OUT, len(out.splitlines()), 'lines')
