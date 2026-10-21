@@ -1,5 +1,5 @@
 app_name = "bpt"
-app_title = "BPT"
+app_title = "PERTA PAS"
 app_publisher = "Jesse Samuel"
 app_description = "Bengkel Pemeliharaan Tabung: LPG cylinder retest records and the BPT Live digital twin"
 app_email = "jessewidjaja@gmail.com"
@@ -7,21 +7,77 @@ app_license = "unlicensed"
 
 required_apps = ["erpnext"]
 
+# Asisten BPT: the floating read-only AI assistant on every Desk page (bpt/asisten.py).
+# brand: the PERTA PAS whitelabel (bpt/brand.py, setup._ensure_brand) and the shadcn/ui theme on Desk and /login.
+# blokir: what BPT doesn't use is unreachable (bpt/blokir.py)
+app_include_js = ["asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js"]
+app_include_css = "bpt_theme.bundle.css"
+web_include_css = "bpt_theme.bundle.css"
+extend_bootinfo = ["bpt.brand.extend_bootinfo", "bpt.blokir.boot", "bpt.peran.boot"]
+welcome_email = "bpt.brand.welcome_email"
+
 # Custom fields on Plant Floor / Workstation, workstation types and read access for BPT users.
 # Runs on install and on every migrate, so a site where bpt was installed earlier picks up changes.
 after_install = "bpt.setup.ensure_setup"
 after_migrate = "bpt.setup.ensure_setup"
 
 # MariaDB 11.6+ snapshot isolation makes Frappe's read-then-update patterns fail as "Deadlock Occurred".
-before_request = ["bpt.utils.relax_snapshot_isolation"]
+# utils.assets_segar: a rebuild's new bundle names reach Desk at once, not after 10 minutes of unstyled pages
+# brand.bahasa_tamu: guests get Indonesian, not their browser's language
+# peran.saring: no request parameter switches a user's BPT scope off (bpt/peran.py)
+before_request = [
+	"bpt.utils.relax_snapshot_isolation", "bpt.utils.assets_segar", "bpt.brand.bahasa_tamu", "bpt.blokir.tolak",
+	"bpt.peran.saring",
+]
+override_whitelisted_methods = {
+	# "Show Links" without the records of blocked modules (bpt/blokir.py)
+	"frappe.desk.form.linked_with.get": "bpt.blokir.terhubung",
+	# a Link field or filter on a doctype the user may not read gets no options instead of a 403 dialog
+	"frappe.desk.search.search_link": "bpt.blokir.cari_tautan",
+	# the scope (bpt/peran.py): a report chart from the user's own rows; ERPNext endpoints with no permission check
+	"frappe.desk.query_report.run": "bpt.peran.laporan",
+	"erpnext.manufacturing.doctype.plant_floor.plant_floor.get_stock_summary": "bpt.peran.stok_lantai",
+	"erpnext.stock.get_item_details.get_bin_details": "bpt.peran.stok_bin",
+	"erpnext.manufacturing.doctype.workstation.workstation.get_workstations": "bpt.peran.stasiun_lantai",
+	# the global search bar finds only records the user may read (Frappe checks the doctype, not the record)
+	"frappe.utils.global_search.search": "bpt.peran.cari_global",
+	# every PDF through WeasyPrint (bpt/cetak.py): wkhtmltopdf isn't installed and Frappe's Chrome gets stuck
+	"frappe.utils.print_format.download_pdf": "bpt.cetak.pdf",
+	"frappe.utils.print_format.download_multi_pdf": "bpt.cetak.pdf_banyak",
+	"frappe.utils.print_format.download_multi_pdf_async": "bpt.cetak.pdf_banyak_latar",
+	"frappe.utils.print_format.report_to_pdf": "bpt.cetak.laporan",
+	"frappe.utils.pdf.is_wkhtmltopdf_valid": "bpt.cetak.pdf_siap",
+}
+# print views and other non-Desk pages ask for /favicon.ico
+website_redirects = [{"source": "/favicon.ico", "target": "/assets/bpt/images/perta-pas-mark.svg"}]
+# a DO's print and portal page follow Desk permissions, not ERPNext's "any DO of a customer you can read"
+has_website_permission = {"Delivery Note": "bpt.peran.dn_web"}
 before_job = ["bpt.utils.relax_snapshot_isolation"]
 
 # The twin listens on its Plant Floor's realtime room; ERPNext's own event only fires on a status change.
+# peran.ubah keeps owners' and operators' User Permissions in step with new or moved stations and BPTs.
 doc_events = {
 	"Workstation": {
-		"on_update": "bpt.utils.workstation_changed",
+		"on_update": ["bpt.utils.workstation_changed", "bpt.peran.ubah"],
 		"after_rename": "bpt.utils.workstation_changed",
 		"on_trash": "bpt.utils.workstation_changed",
 	},
-	"Plant Floor": {"on_update": "bpt.utils.plant_floor_changed"},
+	"Plant Floor": {"on_update": ["bpt.utils.plant_floor_changed", "bpt.peran.ubah"]},
+	"User Permission": {"after_insert": "bpt.peran.ubah"},
+	"User": {"on_update": "bpt.peran.ubah"},  # a Pertamina MOR user's region (User.bpt_mor)
+	# DO per tabung (bpt/pengiriman.py)
+	"Delivery Note": {
+		"validate": "bpt.pengiriman.validate",
+		"on_submit": "bpt.pengiriman.on_submit",
+		"on_cancel": "bpt.pengiriman.on_cancel",
+	},
 }
+doctype_js = {
+	"Delivery Note": "public/js/delivery_note.js",
+	"Plant Floor": "public/js/plant_floor.js",
+	"Stock Entry": "public/js/stock_entry.js",
+}
+doctype_list_js = {"Warehouse": "public/js/warehouse_list.js"}
+
+# Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py)
+scheduler_events = {"daily": ["bpt.stok.tutup_kemarin"]}

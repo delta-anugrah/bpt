@@ -1,0 +1,86 @@
+// PERTA PAS whitelabel. The Desktop page hard-codes Frappe's "About" and "Frappe Support" in its avatar menu,
+// where Navbar Settings can't reach, so they are dropped from every menu here. The route help links that Frappe
+// and ERPNext ship point at frappe/erpnext docs (AutoERP emptied ERPNext's base URL, so those point nowhere).
+const HIDDEN = ["About", "Frappe Support"];
+const create_menu = frappe.ui.create_menu;
+frappe.ui.create_menu = (opts) =>
+	create_menu({ ...opts, menu_items: (opts.menu_items || []).filter((i) => !HIDDEN.includes(i.label)) });
+frappe.help.help_links = {};
+
+// Desktop tiles: bpt ships shadcn-style tiles (zinc + Lucide glyph) for the Frappe/ERPNext icons in
+// public/icons/desktop_icons/{solid,subtle}/<label>.svg. Frappe only looks in the icon's own app, so bpt goes first.
+const get_desktop_icon = frappe.utils.get_desktop_icon;
+frappe.utils.get_desktop_icon = function (label, variant) {
+	const url = `assets/bpt/icons/desktop_icons/${variant.toLowerCase()}/${frappe.scrub(label)}.svg`;
+	if (frappe.boot.desktop_icon_urls?.bpt?.[variant.toLowerCase()]?.includes(url))
+		return `/${url}?v=${frappe.boot.bpt_ikon_versi}`;
+	return get_desktop_icon.call(this, label, variant);
+};
+
+// A Tree view (Gudang) or a page picks the first sidebar that lists it, so Stock → Gudang jumped to the BPT sidebar.
+// Keep the current sidebar when it lists the route too, as Frappe already does for lists and forms.
+const set_sidebar_for_page = frappe.ui.Sidebar.prototype.set_sidebar_for_page;
+frappe.ui.Sidebar.prototype.set_sidebar_for_page = function () {
+	const route = frappe.get_route();
+	if (this.get_workspace_sidebars(route.length == 2 ? route[1] : route[0]).includes(this.sidebar_title)) return;
+	return set_sidebar_for_page.call(this);
+};
+// A screen in no sidebar the user has (Pelanggan or Company on a full page load, the own User form; System and Users
+// are only for System Managers) got an empty sidebar: fall back to BPT's.
+const set_workspace_sidebar = frappe.ui.Sidebar.prototype.set_workspace_sidebar;
+frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
+	const hasil = set_workspace_sidebar.apply(this, a);
+	if (!this.sidebar_title && frappe.boot.workspace_sidebar_item?.bpt) this.setup("BPT");
+	return hasil;
+};
+// A list's late refresh sets route_options to null after the next route is parsed, and the Sidebar's own "change"
+// handler reads route_options.sidebar unguarded. Registered before the Sidebar exists, so this one runs first.
+frappe.router.on("change", () => {
+	if (!frappe.route_options) frappe.route_options = {};
+});
+
+// Frappe's ListFilter writes the active saved filter's name into the group button it looks up by its English label,
+// "Saved Filters"; translated, it found nothing and threw on every filter clear (the x beside Filter). A hidden alias
+// takes that write; the visible group keeps "Filter Tersimpan".
+const add_inner_button = frappe.ui.Page.prototype.add_inner_button;
+frappe.ui.Page.prototype.add_inner_button = function (label, action, group, ...rest) {
+	const hasil = add_inner_button.call(this, label, action, group, ...rest);
+	if (group && group === __("Saved Filters") && group !== "Saved Filters" && !this.inner_toolbar.find('[data-label="Saved%20Filters"]').length)
+		this.inner_toolbar.append('<div class="inner-group-button" style="display:none" data-label="Saved%20Filters"><button>Saved Filters</button></div>');
+	return hasil;
+};
+
+// Search bar: Frappe labels a list or report result with the English name it matched and highlighted, then the suffix
+// ("Stock Entry Daftar"; recent pages "Retest Tabung List"). Rebuild them from the route in Indonesian order with the
+// translated name ("Daftar Entri Persediaan"); the match highlight goes.
+const sebut = (o) => {
+	if (o.type === "New" && o.value) return { ...o, label: o.value }; // "New Stock Entry" → "Entri Persediaan Baru"
+	const r = typeof o.route === "string" ? o.route.split("/") : o.route;
+	if (!Array.isArray(r) || !r[1] || (o.type && !["List", "Report"].includes(o.type))) return o;
+	const lap = r[0] === "query-report" || (r[0] === "List" && r[2] === "Report");
+	if (!lap && (r[0] !== "List" || (r.length > 2 && r[2] !== "List"))) return o; // recent pages: List/<doctype>/List
+	const n = __(lap ? r[3] || r[1] : r[1]), f = lap ? "{0} Report" : "{0} List";
+	return { ...o, label: __(f, [n.bold()]), value: __(f, [n]) };
+};
+for (const m of ["get_doctypes", "get_reports", "get_recent_pages", "get_frequent_links"]) {
+	const asli = frappe.search.utils[m];
+	frappe.search.utils[m] = function (...a) {
+		return (asli.apply(this, a) || []).map(sebut);
+	};
+}
+
+// A click on a list value filters on it, but Frappe hands the filter the raw "5.04", which the Float control reads in
+// the site's #.###,## format: 504, and the list goes empty. Rewrite it in the user's format first (capture phase,
+// before ListView's handler; ListView loads lazily, so its prototype can't be patched here).
+document.addEventListener(
+	"click",
+	(e) => {
+		const a = e.target.closest?.(".filterable[data-filter]");
+		if (!a || !window.cur_list || a.dataset.filter.includes("|")) return;
+		const [f, op, ...v] = a.dataset.filter.split(",");
+		const df = frappe.meta.get_docfield(cur_list.doctype, f);
+		if (df && ["Float", "Currency", "Percent"].includes(df.fieldtype) && v.length == 1 && v[0] !== "")
+			a.dataset.filter = [f, op, format_number(+v[0], null, df.precision || null)].join(","); // a string would be misread too
+	},
+	true
+);

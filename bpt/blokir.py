@@ -1,0 +1,707 @@
+"""Blokir: everything BPT doesn't use is unreachable, for every user including Administrator.
+
+Three layers, all re-applied on every migrate (`terapkan`, from setup.ensure_setup):
+1. Data. Blocked doctypes get `restrict_to_domain` = an inactive Domain, which drops them from every boot list
+   (search bar, New, link "create", Connections, global search, notifications) for everyone (frappe/utils/user.py).
+   Blocked reports get `disabled` (frappe/desk/query_report.py refuses them even for Administrator).
+2. Server gate (`tolak`, before_request): the Desk endpoints that open, list or write a blocked doctype, report,
+   page or workspace answer 403. Lookups ERPNext needs behind the scenes (getdoctype, link search, get_value) stay open.
+3. Client (`boot` + public/js/blokir.bundle.js): routes to blocked things show "not found", and buttons and menu items
+   named after them are never added.
+Escape hatch: `bench --site bpt.localhost set-config -p bpt_buka_semua 1` and migrate lifts all of it; remove it to block again.
+Console/API reads (frappe.client.get_list, get_value, search) stay open on purpose: ERPNext's own forms need them.
+"""
+
+import re
+from urllib.parse import unquote
+
+import frappe
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+DOMAIN = "BPT Nonaktif"
+# whole modules nobody at a BPT uses
+MODUL = (
+	# ERPNext: buying, selling, accounting, taxes, HR-ish setup, and the Manufacturing/Stock parts BPT doesn't use
+	"Accounts", "Assets", "Bulk Transaction", "Buying", "Communication", "CRM", "EDI", "ERPNext Integrations",
+	"Maintenance", "Manufacturing", "Portal", "Projects", "Quality Management", "Regional", "Selling", "Setup",
+	"Stock", "Subcontracting", "Support", "Telephony", "Utilities",
+	# Frappe admin tools (Jesse 2026-10-18: only System and Users stay)
+	"Automation", "Custom", "Integrations", "Website", "Workflow",
+)
+# sidebars (and their icons) that stay; every other sidebar's doctypes, reports, pages and workspaces are blocked
+SIDEBAR_TETAP = ("BPT", "Manufacturing", "Stock", "System", "Users")
+# never blocked, even inside a blocked module or sidebar
+BOLEH = {
+	# what BPT works with
+	"Plant Floor", "Workstation", "Workstation Type", "Downtime Entry", "Item", "Warehouse", "Stock Entry",
+	"Stock Ledger Entry", "Delivery Note", "Customer",
+	# masters behind mandatory links on those forms
+	"Company", "Currency", "Price List", "UOM", "Item Group", "Customer Group", "Territory", "Stock Entry Type",
+	"Address", "Contact", "Country", "Address Template",
+	# Desk itself: workspaces, sidebars, icons, the BPT number cards and the bell (judged per record by the gate)
+	"Workspace", "Workspace Sidebar", "Desktop Icon", "Number Card", "Notification Log",
+}
+# Frappe admin tools outside any sidebar (Core, Desk, Email, Printing): blocked too, only System and Users stay
+ADMIN = {
+	"Domain", "Domain Settings", "Document Naming Rule", "Document Naming Settings", "Package", "Package Import",
+	"Package Release", "Translation", "Navbar Settings", "Global Search Settings", "Desktop Settings", "Desktop Layout",
+	"Form Tour", "Module Onboarding", "Onboarding Step", "Custom HTML Block", "Custom Role", "Audit Trail",
+	"Prepared Report", "Submission Queue", "Success Action", "Installed Applications", "Print Style", "Print Heading",
+	"Network Printer Settings", "Print Format Field Template", "Email Rule", "Email Group", "Email Template",
+	"Email Domain", "Email Queue", "Unhandled Email", "Auto Email Report", "Document Follow", "Kanban Board",
+	"Calendar View", "List View Settings", "Data Import", "Data Export", "Bulk Update",
+	"Deleted Document", "Server Script", "Client Script", "Dashboard", "Dashboard Chart",
+	# the rest of Core, Desk, Email and Printing outside the kept sidebars (sweep 2026-10-21)
+	"Custom DocPerm", "Data Import Log", "Document Share Key", "Language", "Module Profile", "Permission Type",
+	"Role Permission for Page and Report", "Role Profile", "Role Replication", "Session Default Settings", "User Group",
+	"User Invitation", "User Type", "Console Log", "Dashboard Chart Source", "Event", "Note", "Sidebar Item Group",
+	"Email Flag Queue", "Email Group Member", "Email Unsubscribe", "Gender", "Salutation",
+}
+# Frappe infrastructure behind the kept forms (timeline, attachments, assignments, tags, saved filters, print, the
+# navigation history): their own screens are blocked, the data and the methods the forms call stay
+LAYAR = {
+	"Comment", "Version", "File", "ToDo", "Tag", "Tag Link", "DocShare", "List Filter", "Route History",
+	"Changelog Feed", "Letter Head",
+	"Dashboard Settings",  # a user's chart layout: every workspace with a chart reads (and first makes) it
+}
+LAPORAN_ADMIN = {"Database Storage Usage By Tables", "Document Share Report", "Prepared Report Analytics",
+	"Addresses And Contacts", "User Doctype Permissions", "Permitted Documents For User"}
+LAPORAN_BOLEH = {"Stock Projected Qty", "Stock Ledger", "Downtime Analysis"}
+HALAMAN_BOLEH = {"bpt-live", "desktop", "permission-manager", "print", "setup-wizard"}
+
+# fields, sections and tabs on the kept forms that belong to blocked modules (none is mandatory)
+SEMBUNYI = {
+	"Delivery Note": (
+		"accounting_dimensions_section", "cost_center", "project", "taxes_section", "tax_category", "shipping_rule",
+		"taxes_and_charges", "taxes", "sec_tax_breakup", "pricing_rule_details", "transporter_info",
+		"customer_po_details", "sales_team_section_break", "section_break1", "subscription_section", "incoterm",
+		"named_place", "inter_company_reference", "territory", "terms_tab", "tc_name", "utm_analytics_section",
+		"currency_and_price_list",  # currency and price list are mandatory but default to IDR / Standard Selling
+	),
+	"Delivery Note Item": (
+		"quality_inspection", "item_tax_template", "project", "material_request", "against_sales_order",
+		"against_sales_invoice", "expense_account", "cost_center",
+	),
+	"Stock Entry": (
+		"work_order", "inspection_required", "from_bom", "bom_no", "bom_info_section", "apply_putaway_rule",
+		"additional_costs_section", "supplier_info_tab", "accounting_dimensions_section", "project",
+		"reference_details_section", "pick_list", "purchase_order", "job_card",
+	),
+	"Stock Entry Detail": ("quality_inspection", "project", "putaway_rule", "expense_account", "cost_center"),
+	"Item": (
+		"opening_stock", "standard_rate",  # both silently create records in blocked modules
+		"is_fixed_asset", "asset_category", "brand", "allow_alternative_item", "variants_section", "accounting",
+		"purchasing_tab", "sales_details", "item_tax_section_break", "quality_tab", "manufacturing", "reorder_section",
+	),
+	"Customer": (
+		"lead_name", "opportunity_name", "prospect_name", "account_manager", "default_bank_account",
+		"default_currency", "default_price_list", "is_internal_customer", "represents_company", "companies",
+		"tax_tab", "accounting_tab", "sales_team_tab", "settings_tab", "portal_users_tab", "more_info_tab",
+		"customer_group", "territory",  # defaulted in Selling Settings below
+	),
+	"Warehouse": (
+		"account", "customer", "warehouse_type", "default_in_transit_warehouse",
+		"is_rejected_warehouse", "parent_warehouse", "is_group",  # one gudang per BPT (stok.py): no tree
+	),
+	"Company": ("accounts_tab", "accounts_closing_tab", "buying_and_selling_tab", "stock_tab"),
+	"Workstation": ("over_heads", "workstation_costs", "holiday_list", "dashboard_tab", "disabled"),  # Job Cards tab; disabled crashes ERPNext's status broadcast
+}
+
+# methods of blocked doctypes, pages and reports (`<app>.<module>.doctype|page|report.<name>.…`) the kept screens call;
+# checked by a crawl of every kept list, form and report as Administrator and each role (2026-10-21)
+METODE_BOLEH = {
+	"frappe.core.doctype.prepared_report.prepared_report.get_reports_in_queued_state",  # the query report page
+	"frappe.core.doctype.prepared_report.prepared_report.make_prepared_report",
+	"frappe.core.doctype.prepared_report.prepared_report.delete_prepared_reports",
+	"frappe.core.doctype.submission_queue.submission_queue.get_latest_submissions",  # every submittable form
+	"frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs",  # list bulk edit; judged per record
+	"frappe.integrations.doctype.google_settings.google_settings.get_file_picker_settings",  # the attach dialog
+	"frappe.integrations.doctype.geolocation_settings.geolocation_settings.autocomplete",  # address autocomplete
+	# the notifications panel's Events tab, on every Desk start; Event is blocked, so there are none and it returns []
+	"frappe.desk.doctype.event.event.get_events",
+	"frappe.core.doctype.server_script.server_script.get_autocompletion_items",  # System Console's editor (System Manager)
+	# the DO and Stock Entry forms (transaction.js, utils.js), Company and Stock Entry onload
+	"erpnext.accounts.doctype.accounting_dimension.accounting_dimension.get_dimensions",
+	"erpnext.accounts.doctype.pricing_rule.pricing_rule.apply_pricing_rule",
+	"erpnext.accounts.doctype.pricing_rule.pricing_rule.remove_pricing_rule_for_item",
+	"erpnext.accounts.doctype.pricing_rule.pricing_rule.remove_pricing_rules",
+	"erpnext.stock.doctype.stock_settings.stock_settings.get_enable_stock_uom_editing",
+	"erpnext.stock.doctype.inventory_dimension.inventory_dimension.get_inventory_dimensions",
+	"erpnext.stock.doctype.stock_reservation_entry.stock_reservation_entry.get_stock_reservation_entries_for_voucher",
+	"erpnext.manufacturing.doctype.manufacturing_settings.manufacturing_settings.is_material_consumption_enabled",
+	"erpnext.setup.doctype.transaction_deletion_record.transaction_deletion_record.is_deletion_doc_running",
+	"erpnext.setup.doctype.terms_and_conditions.terms_and_conditions.get_terms_and_conditions",
+	"erpnext.accounts.doctype.account.chart_of_accounts.chart_of_accounts.get_charts_for_country",  # Company form
+}
+# Desk writes nobody at a BPT makes (Jesse's number cards and reports are fixtures): refused for everyone
+TULIS_TOLAK = (
+	"frappe.desk.doctype.number_card.number_card.create_number_card",
+	"frappe.desk.doctype.number_card.number_card.add_card_to_dashboard",
+	"frappe.desk.reportview.save_report", "frappe.desk.reportview.delete_report",
+	"frappe.desk.listview.set_list_settings",
+)
+
+# endpoints the gate checks: exact method names, or a module when it ends in "."
+VIEW = (
+	"frappe.desk.form.load.getdoc", "frappe.desk.form.load.get_docinfo", "frappe.desk.form.save.",
+	"frappe.desk.reportview.", "frappe.desk.listview.", "frappe.desk.treeview.", "frappe.desk.calendar.get_events",
+	"frappe.desk.query_report.", "frappe.desk.desk_page.getpage", "frappe.desk.desktop.get_desktop_page",
+	"frappe.client.insert", "frappe.client.insert_many", "frappe.client.save", "frappe.client.submit", "frappe.client.cancel",
+	"frappe.client.delete", "frappe.client.set_value", "frappe.client.rename_doc", "frappe.client.bulk_update",
+	"frappe.model.rename_doc.", "run_doc_method", "runserverobj", "frappe.handler.run_doc_method",
+	"frappe.www.printview.", "frappe.utils.print_format.", "frappe.website.doctype.web_form.web_form.",
+	"frappe.www.list.", "frappe.desk.doctype.number_card.number_card.get_result", "frappe.utils.weasyprint.",
+	"frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs",
+)
+LIJST = ("frappe.desk.reportview.", "frappe.desk.listview.")  # list views: infra doctypes refused outright
+# the Desk views of a doctype (LAYAR doctypes are refused only here, their data stays reachable for the forms)
+LAYAR_VIEW = ("frappe.desk.reportview.", "frappe.desk.listview.", "frappe.desk.form.load.getdoc", "frappe.desk.calendar.",
+	"frappe.www.printview.", "frappe.utils.print_format.", "frappe.www.list.", "frappe.utils.weasyprint.")
+# portal and website pages nobody at a BPT opens (ERPNext's portal lists, Website module): refused for everyone
+WEB_TOLAK = ("/project", "/rfq", "/supplier-quotations", "/purchase-orders", "/purchase-invoices", "/quotations",
+	"/orders", "/invoices", "/shipments", "/issues", "/addresses", "/timesheets", "/material-requests", "/support",
+	"/contact", "/about", "/me", "/blog", "/newsletters", "/projects", "/third_party_apps", "/list")
+# methods that call another whitelisted method named in the request (`method`): that one is judged too
+PERANTARA = ("frappe.model.mapper.make_mapped_doc", "frappe.model.mapper.map_docs")
+INFRA = {"Workspace", "Workspace Sidebar", "Number Card", "Desktop Icon"}
+
+
+def buka() -> bool:
+	return bool(frappe.conf.get("bpt_buka_semua"))
+
+
+def _sidebar_links(tetap: bool) -> dict[str, set]:
+	"""What the kept (or the hidden) sidebars link to, by link type."""
+	op = "in" if tetap else "not in"
+	out = {"DocType": set(), "Report": set(), "Page": set(), "Workspace": set()}
+	for t, to in frappe.get_all(
+		"Workspace Sidebar Item",
+		filters={"parent": (op, SIDEBAR_TETAP), "parenttype": "Workspace Sidebar", "type": "Link"},
+		fields=["link_type", "link_to"],
+		as_list=True,
+	):
+		if t in out and to:
+			out[t].add(to)
+	return out
+
+
+def hitung() -> dict[str, list]:
+	"""The blocked doctypes, reports, pages and workspaces, from the current DB."""
+	tetap, hilang = _sidebar_links(True), _sidebar_links(False)
+	boleh = BOLEH | tetap["DocType"] | set(frappe.get_all("DocType", filters={"module": "BPT"}, pluck="name"))
+	doctype = (
+		set(frappe.get_all("DocType", filters={"module": ("in", MODUL), "istable": 0}, pluck="name"))
+		| hilang["DocType"]
+		| ADMIN
+	) - boleh
+	doctype -= set(frappe.get_all("DocType", filters={"istable": 1, "name": ("in", list(doctype) or [""])}, pluck="name"))
+	boleh_lap = LAPORAN_BOLEH | tetap["Report"]
+	# a report someone makes later is judged by its doctype only, not by the module it lands in
+	report = {
+		r.name
+		for r in frappe.get_all("Report", fields=["name", "module", "ref_doctype", "is_standard"])
+		if (r.is_standard == "Yes" and r.module in MODUL) or r.ref_doctype in doctype or r.ref_doctype in LAYAR
+		or r.name in hilang["Report"]
+	} | LAPORAN_ADMIN
+	report -= boleh_lap
+	page = (
+		set(frappe.get_all("Page", filters={"module": ("in", MODUL)}, pluck="name"))
+		| hilang["Page"]
+		| {"dashboard-view", "backups", "print-format-builder", "print-format-builder-beta", "workflow-builder"}
+	) - HALAMAN_BOLEH - tetap["Page"]
+	# public workspaces only; a user's private workspace stays theirs
+	workspace = set(frappe.get_all("Workspace", filters={"for_user": ("in", ("", None))}, pluck="name"))
+	workspace -= tetap["Workspace"] | {"BPT"}
+	sidebar = set(frappe.get_all("Workspace Sidebar", filters={"title": ("not in", SIDEBAR_TETAP)}, pluck="name"))
+	layar = LAYAR - boleh
+	return {
+		k: sorted(v)
+		for k, v in dict(doctype=doctype, report=report, page=page, workspace=workspace, sidebar=sidebar, layar=layar).items()
+	}
+
+
+def blokir() -> dict[str, list]:
+	"""The blocked set, cached; empty while bpt_buka_semua is set."""
+	if buka():
+		return {"doctype": [], "report": [], "page": [], "workspace": [], "sidebar": [], "layar": []}
+	return frappe.cache.get_value("bpt_blokir", generator=hitung)
+
+
+def _kecil() -> dict[str, set]:
+	"""blokir() lowercased: Frappe and MariaDB resolve names case-insensitively."""
+	return {k: {n.lower() for n in v} for k, v in blokir().items()}
+
+
+def terapkan():
+	"""Apply (or, with bpt_buka_semua, lift) the domain flags and report switches. Idempotent."""
+	if not frappe.db.exists("Domain", DOMAIN):
+		frappe.get_doc({"doctype": "Domain", "domain": DOMAIN}).insert(ignore_permissions=True)
+	frappe.cache.delete_value(["bpt_blokir", "bpt_blokir_skrip"])
+	b = {"doctype": [], "report": []} if buka() else hitung()
+	dt = frappe.qb.DocType("DocType")
+	frappe.qb.update(dt).set(dt.restrict_to_domain, None).where(dt.restrict_to_domain == DOMAIN).run()
+	if b["doctype"]:
+		frappe.qb.update(dt).set(dt.restrict_to_domain, DOMAIN).where(dt.name.isin(b["doctype"])).run()
+	# reports: only ever re-enable the ones we switched off
+	mati = set(frappe.parse_json(frappe.db.get_default("bpt_laporan_mati") or "[]"))
+	nyala = sorted(mati - set(b["report"]))
+	if nyala:
+		frappe.db.set_value("Report", {"name": ("in", nyala)}, "disabled", 0, update_modified=False)
+	baru = frappe.get_all("Report", filters={"name": ("in", b["report"] or [""]), "disabled": 0}, pluck="name")
+	if baru:
+		frappe.db.set_value("Report", {"name": ("in", baru)}, "disabled", 1, update_modified=False)
+	frappe.db.set_default("bpt_laporan_mati", frappe.as_json(sorted((mati - set(nyala)) | set(baru))))
+	# ticking the domain in Domain Settings would bring every blocked doctype back
+	if frappe.db.exists("Has Domain", {"parent": "Domain Settings", "domain": DOMAIN}):
+		frappe.db.delete("Has Domain", {"parent": "Domain Settings", "domain": DOMAIN})
+		frappe.cache.delete_value("active_domains")
+	# portal web forms of blocked doctypes (Issue, Task...): unpublished, and only ours republished
+	wf_mati = set(frappe.parse_json(frappe.db.get_default("bpt_webform_mati") or "[]"))
+	wf_blok = set(frappe.get_all("Web Form", filters={"doc_type": ("in", b["doctype"] or [""])}, pluck="name"))
+	for wf in wf_mati - wf_blok:
+		frappe.db.set_value("Web Form", wf, "published", 1, update_modified=False)
+	wf_baru = set(frappe.get_all("Web Form", filters={"name": ("in", list(wf_blok) or [""]), "published": 1}, pluck="name"))
+	for wf in wf_baru:
+		frappe.db.set_value("Web Form", wf, "published", 0, update_modified=False)
+	frappe.db.set_default("bpt_webform_mati", frappe.as_json(sorted((wf_mati & wf_blok) | wf_baru)))
+	frappe.cache.delete_value(["bpt_blokir", "bpt_blokir_skrip"])
+
+
+def rapikan_form():
+	"""The kept forms without the parts of blocked modules, and no background job creating records in them."""
+	for dt, fields in SEMBUNYI.items():
+		meta = frappe.get_meta(dt)
+		for f in fields:
+			if meta.get_field(f) and not meta.get_field(f).hidden:
+				make_property_setter(dt, f, "hidden", 1, "Check", validate_fields_for_doctype=False)
+	make_property_setter("Delivery Note", None, "allow_auto_repeat", 0, "Check", for_doctype=True)
+	# the timeline's "New Event" (Event is blocked)
+	if frappe.get_meta("Customer").allow_events_in_timeline:
+		make_property_setter("Customer", None, "allow_events_in_timeline", 0, "Check", for_doctype=True)
+	# hidden on Customer, so they get field defaults (Selling Settings only fills them in the form)
+	for field, value in {"customer_group": "Commercial", "territory": "Indonesia"}.items():
+		if frappe.get_meta("Customer").get_field(field).default != value:
+			make_property_setter("Customer", field, "default", value, "Text", validate_fields_for_doctype=False)
+	for doctype, values in {
+		"Selling Settings": {"customer_group": "Commercial", "territory": "Indonesia"},
+		"Stock Settings": {"auto_indent": 0},  # would create Material Requests at reorder level
+	}.items():
+		for field, value in values.items():
+			if frappe.db.get_single_value(doctype, field) != value and (
+				not isinstance(value, str) or frappe.db.exists(frappe.get_meta(doctype).get_field(field).options, value)
+			):
+				frappe.db.set_single_value(doctype, field, value)
+	# DO PDFs: wkhtmltopdf isn't installed here; Frappe's Chrome renderer is
+	if frappe.db.get_single_value("Print Settings", "pdf_generator") != "chrome":
+		frappe.db.set_single_value("Print Settings", "pdf_generator", "chrome")
+	frappe.db.set_value("Print Format", {"pdf_generator": "wkhtmltopdf"}, "pdf_generator", "chrome", update_modified=False)
+	# its "Page X of Y" footer is cloned per page and merged by index, which breaks on a DO's ~40 pages (IndexError in
+	# pdf_merge.py), so no DO could be downloaded; without it a 1,100-cylinder DO renders in about a second
+	if frappe.db.get_single_value("Print Settings", "repeat_header_footer"):
+		frappe.db.set_single_value("Print Settings", "repeat_header_footer", 0)
+	for name in ("Material Request Receipt Notification", "Notification for new fiscal year"):
+		if frappe.db.get_value("Notification", name, "enabled"):
+			frappe.db.set_value("Notification", name, "enabled", 0)
+	# a chart on a kept workspace (Users: "Login") loads a Dashboard Chart, which is blocked: a dialog on every visit
+	tutup = set(blokir()["workspace"])
+	for ws in set(frappe.get_all("Workspace Chart", filters={"parenttype": "Workspace"}, pluck="parent")) - tutup:
+		isi = [b for b in frappe.parse_json(frappe.db.get_value("Workspace", ws, "content") or "[]") if b.get("type") != "chart"]
+		frappe.db.set_value("Workspace", ws, "content", frappe.as_json(isi, indent=None), update_modified=False)
+		frappe.db.delete("Workspace Chart", {"parenttype": "Workspace", "parent": ws})
+
+
+def panggilan() -> tuple[str, str, dict]:
+	"""What this request runs, resolved the way Frappe resolves it (frappe/app.py, frappe/api), so that no spelling of
+	a path gets past the gates (sweep 2026-10-21). Returns (kind, name, args):
+	- ("method", dotted name, args): `cmd`, /api/method/…, /api/v2/method/…. v1 drops everything after a "/",
+	  v2 turns /method/<doctype>/<method> into the controller's module, and a method an override points to (our own
+	  bpt.peran.laporan, …) counts as the method it overrides.
+	- ("api", endpoint, args): the REST endpoints (document_list, read_doc, execute_doc_method, …) with their
+	  doctype, name and method; ("api", "", {}) for a path Frappe won't route either.
+	- ("web", path, {}): anything else, lowercased, without trailing slashes."""
+	fd, req = frappe.form_dict, frappe.request
+	if fd.get("cmd"):  # Frappe dispatches on cmd before the path
+		return "method", kanonik(str(fd.cmd)), {}
+	if not req.path.startswith("/api/"):
+		return "web", req.path.rstrip("/").lower() or "/", {}
+	from frappe.api import API_URL_MAP
+
+	try:
+		endpoint, args = API_URL_MAP.bind_to_environ(req.environ).match()
+	except Exception:
+		return "api", "", {}
+	nama = getattr(endpoint, "__name__", "")
+	if nama == "handle_rpc_call":
+		m = str(args.get("method") or "").split("/")[0]
+		if args.get("doctype"):
+			from frappe.modules.utils import load_doctype_module
+
+			try:
+				m = load_doctype_module(args["doctype"]).__name__ + "." + m
+			except Exception:
+				return "api", "", args  # Frappe fails on it too
+		return "method", kanonik(m), args
+	if nama == "<lambda>":  # v2 /method/run_doc_method
+		return "method", "run_doc_method", args
+	return "api", nama, args
+
+
+def kanonik(method: str) -> str:
+	"""The name a method is judged by: where its function is defined, so every alias of it (frappe.client.search_widget
+	is frappe.desk.search.search_widget, a doctype controller re-exporting a helper, …) is the same method. A method
+	an override points to counts as the one it overrides. An alias of an overridden method would run the original
+	without our checks (overrides go by name), so it becomes "!", which the gate refuses."""
+	m = method.strip()
+	ganti = frappe.get_hooks("override_whitelisted_methods") or {}
+	for asal, ke in ganti.items():
+		if m in (ke if isinstance(ke, list) else [ke]):
+			return asal
+	if "." not in m:  # Frappe's own short names (run_doc_method, runserverobj, logout, …)
+		return m
+	try:
+		fn = frappe.get_attr(m)
+	except Exception:
+		return m  # Frappe can't run it either
+	fn = getattr(fn, "__func__", fn)
+	nama = f"{getattr(fn, '__module__', None)}.{getattr(fn, '__name__', None)}"
+	if "None" in nama.split("."):
+		return m
+	return "!" if nama != m and nama in ganti else nama
+
+
+def dalam(method: str) -> str | None:
+	"""The method a go-between (`PERANTARA`) is asked to call, judged like a direct call."""
+	inner = frappe.form_dict.get("method")
+	return kanonik(str(inner)) if method in PERANTARA and inner else None
+
+
+def _docs() -> list[dict]:
+	fd = frappe.form_dict
+	doc = fd.get("doc") or fd.get("docs")
+	if isinstance(doc, str):
+		doc = frappe.parse_json(doc) if doc.lstrip()[:1] in "[{" else None
+	return [d for d in (doc if isinstance(doc, list) else [doc]) if isinstance(d, dict)]
+
+
+def _record(doctype: str, name: str | None) -> tuple[str, str | None]:
+	"""Desk records that stand for something else are judged by what they stand for."""
+	if not name:
+		return "doctype", doctype
+	if doctype == "Report":  # the report page loads its Report doc
+		return "report", name
+	if doctype == "Workspace":
+		return "workspace", name
+	if doctype == "Workspace Sidebar":
+		return "sidebar", name
+	if doctype == "Number Card":
+		return "doctype", frappe.db.get_value("Number Card", name, "document_type") or doctype
+	return "doctype", doctype
+
+
+def _target(method: str) -> list[tuple[str, str | None]]:
+	"""Every (kind, name) a Desk call is about."""
+	fd = frappe.form_dict
+	if method.startswith("frappe.desk.query_report."):
+		return [("report", fd.get("report_name"))]
+	if method == "frappe.desk.desk_page.getpage":
+		return [("page", fd.get("name"))]
+	if method == "frappe.desk.desktop.get_desktop_page":
+		return [("workspace", (frappe.parse_json(fd.get("page") or "{}") or {}).get("name"))]
+	if method.startswith("frappe.website.doctype.web_form.web_form."):
+		wf = fd.get("web_form") or fd.get("web_form_name")
+		return [("doctype", wf and frappe.db.get_value("Web Form", wf, "doc_type")), ("doctype", fd.get("doctype"))]
+	docs = _docs()
+	if method.endswith("number_card.get_result"):  # a card passed whole is judged by what it counts
+		return [("doctype", d.get("document_type")) for d in docs] + [_record(d.get("doctype"), d.get("name")) for d in docs]
+	if docs:  # the doctype inside the doc wins over any stray top-level one
+		return [_record(d.get("doctype"), d.get("name")) for d in docs]
+	doctype = fd.get("doctype") or fd.get("dt")
+	if not doctype and isinstance(fd.get("doc"), str):  # printview.get_html_and_style(doc=<doctype>, name=…)
+		doctype = fd.get("doc")
+	if isinstance(doctype, str) and doctype.lstrip().startswith("{"):  # download_multi_pdf: {doctype: [names]}
+		return [("doctype", d) for d in frappe.parse_json(doctype)]
+	if method.startswith(LIJST) and doctype in INFRA:
+		return [("doctype", "*")]
+	return [_record(doctype, fd.get("name") or fd.get("docname") or fd.get("dn"))]
+
+
+def _modul(method: str) -> list[tuple[str, str]]:
+	"""The doctype, page or report a method's module belongs to: frappe.desk.doctype.kanban_board.kanban_board.x ->
+	("doctype", "kanban_board"). Doctypes count for every app (an ERPNext helper of a blocked doctype is that
+	doctype's), pages and reports too."""
+	seg = method.split(".")
+	return [(seg[i], seg[i + 1]) for i in range(len(seg) - 2) if seg[i] in ("doctype", "page", "report")]
+
+
+def _ditolak(*_):
+	frappe.throw("Modul ini tidak dipakai di BPT.", frappe.PermissionError)
+
+
+def tolak(*args, **kwargs):
+	"""before_request: refuse Desk views, prints, exports and writes of anything blocked (403), however the request
+	spells it (`panggilan`)."""
+	if not getattr(frappe.local, "request", None) or buka():
+		return
+	kind, nama, args = panggilan()
+	b = _kecil()
+	if kind == "web":
+		if any(nama == p or nama.startswith(p + "/") for p in WEB_TOLAK):
+			from frappe.website.page_renderers.not_found_page import NotFoundPage
+			from werkzeug.exceptions import HTTPException
+
+			raise HTTPException(response=NotFoundPage(nama).render())
+		if nama != "/printview":
+			return
+		kind, nama = "method", "frappe.www.printview."
+	if kind == "api":  # REST: the doctype in the path, or in the body (v2 /method/bulk_update, bulk_delete)
+		targets = [("doctype", args.get("doctype")), ("doctype", frappe.form_dict.get("doctype"))]
+		targets += [("doctype", d.get("doctype")) for d in _docs()]
+	else:
+		targets = [("doctype", args.get("doctype"))] if args.get("doctype") else []
+		for metode in filter(None, (nama, dalam(nama))):
+			if metode == "!" or metode.startswith("frappe.automation.") or metode in TULIS_TOLAK:
+				_ditolak()  # an alias of an override; Reminder, Auto Repeat, Assignment Rule; Desk writes nobody makes
+			if metode not in METODE_BOLEH:
+				skrip = _skrip()
+				for jenis, x in _modul(metode):
+					if skrip[jenis].get(x) in b[jenis]:
+						_ditolak()
+			if any(metode == v or (v.endswith(".") and metode.startswith(v)) for v in VIEW):
+				targets += _target(metode)
+			# reportview.get_list is a data read like frappe.client.get_list (open), and every list's Saved Filters menu
+			# reads List Filter through it
+			if metode.startswith(LAYAR_VIEW) and metode != "frappe.desk.reportview.get_list":
+				for k, n in targets:
+					if k == "doctype" and n and str(n).lower() in b["layar"]:
+						_ditolak()
+	for k, n in targets:
+		if n and (n == "*" or str(n).lower() in b[k]):
+			_ditolak()
+
+
+def _skrip() -> dict[str, dict]:
+	"""scrub(name) -> lowercased name of every blocked doctype, page and report, for `_modul`."""
+	def hitung_skrip():
+		b = blokir()
+		return {k: {frappe.scrub(n): n.lower() for n in b[k]} for k in ("doctype", "page", "report")}
+
+	return frappe.cache.get_value("bpt_blokir_skrip", generator=hitung_skrip)
+
+
+@frappe.whitelist()
+def terhubung(doctype, docname):
+	"""Form menu "Show Links" without the records of blocked doctypes or of Frappe infrastructure without screens
+	(override of frappe.desk.form.linked_with.get). Filtered before the query: a blocked doctype's permlevel field
+	(Voice Call Settings.user) would otherwise abort the whole call with a permission error."""
+	from frappe.desk.form.linked_with import get_linked_docs, get_linked_doctypes
+
+	frappe.has_permission(doctype, doc=docname, throw=True)
+	b = _kecil()
+	blok = b["doctype"] | b["layar"] | {d.lower() for d in INFRA}
+	links = {k: v for k, v in get_linked_doctypes(doctype).items() if k.lower() not in blok}
+	return get_linked_docs(doctype, docname, links)
+
+
+@frappe.whitelist()
+def cari_tautan(doctype, txt, query=None, filters=None, page_length=10, searchfield=None, reference_doctype=None,
+	ignore_user_permissions=False, link_fieldname=None):
+	"""Link search (override of frappe.desk.search.search_link) that answers no options, without a message, when the
+	user may not read the doctype: a report filter or Link field pointing there (Brand on Stock Projected Qty for an
+	owner) would otherwise put Frappe's "Izin tidak cukup" dialog on a kept screen. Nothing is read either way."""
+	from frappe.desk.search import search_link
+
+	try:
+		# exactly search_link's parameters: Frappe passes an override every request argument its signature names
+		return search_link(doctype, txt, query, filters, int(page_length or 10), searchfield, reference_doctype,
+			ignore_user_permissions, link_fieldname=link_fieldname)
+	except frappe.PermissionError:
+		frappe.clear_messages()
+		frappe.local.response.pop("exc_type", None)
+		return []
+
+
+def boot(bootinfo):
+	"""extend_bootinfo: the blocked set for the client guard, and blocked things out of the boot lists.
+	Cosmetic (the gate is the lock), so it never fails Desk: an error is logged and the lists stay as they are."""
+	b = blokir()
+	bootinfo.bpt_blokir = b
+	if not any(b.values()):
+		return
+	try:
+		_pangkas(bootinfo, b)
+	except Exception:
+		frappe.log_error("BPT: blokir.boot")
+
+
+def _sasaran(route: list, halaman: set, lain: set) -> bool:
+	"""Whether a route leads to something blocked: a page is its first segment, anything else its second
+	(List/Sales Invoice, query-report/General Ledger). The view name itself (List, Report, print) never counts."""
+	r = [unquote(x).lower() for x in route if x]
+	return bool(r) and (r[0] in {h.lower() for h in halaman} or (len(r) > 1 and r[1] in lain) or (len(r) == 1 and r[0] in lain))
+
+
+def _pangkas(bootinfo, b):
+	dt, rp, pg, ws = (set(b[k]) for k in ("doctype", "report", "page", "workspace"))
+	# the search bar's "<Module> Dashboard" (Dashboard is blocked) and "<Doctype> Tree" / calendar entries
+	bootinfo.dashboards = []
+	layar = set(b.get("layar") or [])
+	for key in ("treeviews", "calendars"):
+		if bootinfo.get(key):
+			bootinfo[key] = [d for d in bootinfo[key] if d not in dt and d not in layar]
+	for p in list(bootinfo.get("page_info") or {}):
+		if p in pg:
+			bootinfo.page_info.pop(p)
+	if bootinfo.get("workspaces"):
+		bootinfo.workspaces["pages"] = [w for w in bootinfo.workspaces.get("pages") or [] if w.get("name") not in ws]
+	user = bootinfo.get("user") or {}
+	if user.get("all_reports"):
+		user["all_reports"] = {k: v for k, v in user["all_reports"].items() if k not in rp}
+	recent = user.get("recent")
+	recent = (frappe.parse_json(recent) if isinstance(recent, str) else recent) or []
+	if recent:
+		user["recent"] = frappe.as_json([r for r in recent if not (isinstance(r, list) and r and r[0] in dt)])
+	if bootinfo.get("frequently_visited_links"):  # routes like "List/Sales Invoice/List", "query-report/General Ledger"
+		naam = {n.lower() for n in dt | rp | pg | ws}
+		bootinfo.frequently_visited_links = [
+			v for v in bootinfo.frequently_visited_links
+			if not _sasaran(str(v.get("route", "")).split("/"), pg, naam - {n.lower() for n in pg})
+		]
+	sidebars = bootinfo.get("workspace_sidebar_item") or {}
+	tetap = {s.lower() for s in SIDEBAR_TETAP}
+	if "System Manager" not in frappe.get_roles():  # their User list would lead to "Tidak ada izin untuk Pengguna"
+		tetap -= {"system", "users"}
+	for key in list(sidebars):
+		if key not in tetap and (sidebars[key].get("label") or key).lower() not in tetap:
+			sidebars.pop(key)
+
+
+def _check():
+	"""Self-check: `bench --site bpt.localhost execute bpt.blokir._check` (no writes)."""
+	from werkzeug.test import EnvironBuilder
+	from werkzeug.wrappers import Request
+
+	b = hitung()
+	dt = set(b["doctype"])
+	assert not dt & BOLEH, dt & BOLEH
+	assert not frappe.get_all("DocType", filters={"name": ("in", list(dt)), "istable": 1}), "a child table is blocked"
+	for name in ("Sales Invoice", "Journal Entry", "Purchase Order", "Work Order", "BOM", "Employee", "DocType", "Web Page", "Customize Form", "System Settings"):
+		assert name in dt, name
+	assert {"General Ledger", "Accounts Receivable", "Stock Balance"} <= set(b["report"]) and not LAPORAN_BOLEH & set(b["report"])
+	assert {"Selling", "Manufacturing", "Stock", "Build"} <= set(b["workspace"]) and "BPT" not in b["workspace"]
+	assert "bpt-live" not in b["page"] and "print" not in b["page"]
+	assert {"Domain Settings", "Package", "Translation", "Kanban Board", "Dashboard"} <= dt
+	assert {"User", "Role", "Address Template", "Number Card", "Workspace"}.isdisjoint(dt)
+	assert "Database Storage Usage By Tables" in b["report"] and "Selling" in b["sidebar"] and "BPT" not in b["sidebar"]
+	if buka():
+		return "buka: nothing blocked"
+	assert frappe.db.get_value("DocType", "Sales Invoice", "restrict_to_domain") == DOMAIN
+	assert frappe.db.get_value("Report", "General Ledger", "disabled") == 1
+	assert not frappe.db.exists("Has Domain", {"parent": "Domain Settings", "domain": DOMAIN})
+	assert not frappe.get_all("Web Form", filters={"doc_type": ("in", b["doctype"]), "published": 1})
+
+	def ditolak(path, verb="GET", **form):
+		frappe.local.request = Request(EnvironBuilder(path=path, method=verb).get_environ())
+		frappe.local.form_dict = frappe._dict(form)
+		try:
+			tolak()
+			return False
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			return True
+
+	try:
+		m = "/api/method/"
+		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Sales Invoice", name="x")
+		assert ditolak(m + "frappe.desk.reportview.get", doctype="Work Order")
+		assert ditolak(m + "frappe.desk.form.save.savedocs", doc=frappe.as_json({"doctype": "Journal Entry"}), action="Save")
+		assert ditolak(m + "frappe.client.insert", doc={"doctype": "Quality Review"})
+		assert ditolak(m + "frappe.desk.query_report.run", report_name="General Ledger")
+		assert ditolak(m + "frappe.desk.desktop.get_desktop_page", page=frappe.as_json({"name": "Selling"}))
+		assert ditolak("/api/resource/Sales%20Invoice")
+		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Delivery Note", name="x")
+		assert not ditolak(m + "frappe.desk.query_report.run", report_name="Stock Ledger")
+		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Report", name="Stock Ledger")
+		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Report", name="General Ledger")
+		assert not ditolak(m + "frappe.desk.form.load.getdoctype", doctype="Cost Center")  # ERPNext forms need the meta
+		assert not ditolak(m + "frappe.client.get_value", doctype="Price List", fieldname="name")
+		assert not ditolak(m + "frappe.desk.search.search_link", doctype="Customer", txt="")
+		# the ways around the gate the review found
+		assert ditolak("/api/v1/resource/Sales Invoice")
+		assert ditolak("/api/v2/document/Sales Invoice/x")
+		assert ditolak("/api/v2/doctype/Account/count")
+		assert ditolak("/api/v2/method/Sales Invoice/make_delivery_note")
+		assert ditolak("/api/resource/Delivery Note", cmd="frappe.desk.form.load.getdoc", doctype="Sales Invoice", name="x")
+		assert ditolak(m + "frappe.client.insert", doctype="Delivery Note", doc={"doctype": "Journal Entry"})
+		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="sales invoice", name="x")
+		assert ditolak("/api/resource/sales%20invoice")
+		assert ditolak(m + "frappe.automation.doctype.reminder.reminder.create_new_reminder", remind_at="x")
+		assert ditolak("/printview", doctype="Sales Invoice", name="x")
+		assert ditolak(m + "frappe.utils.print_format.download_pdf", doctype="Journal Entry", name="x")
+		assert not ditolak(m + "frappe.utils.print_format.download_pdf", doctype="Delivery Note", name="x")
+		assert ditolak(m + "run_doc_method", docs=frappe.as_json({"doctype": "Sales Invoice", "name": "x"}), method="m")
+		assert ditolak(m + "frappe.desk.reportview.get", doctype="Number Card")
+		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Workspace", name="Selling")
+		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Workspace", name="BPT")
+		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Workspace Sidebar", name="Selling")
+		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Number Card", name="Tabung Afkir")
+		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Domain Settings", name="Domain Settings")
+		# the sweep of 2026-10-21: every spelling resolves to what Frappe runs
+		assert ditolak(m + "frappe.desk.form.load.getdoc/", doctype="Account", name="x")
+		assert ditolak(m + "frappe.desk.form.load.getdoc/x/y", doctype="Account", name="x")
+		assert ditolak("/api/v2/method/frappe.desk.form.load.getdoc", doctype="Account", name="x")
+		assert ditolak(m + "frappe.desk.desk_page.getpage/", name="backups")
+		assert ditolak("/printview/", doctype="Account", name="x")
+		assert ditolak("/PrintView", doctype="Account", name="x")
+		assert ditolak(m + "frappe.www.printview.get_html_and_style", doc="Account", name="x")
+		assert not ditolak(m + "frappe.www.printview.get_html_and_style", doc="Delivery Note", name="x")
+		assert ditolak(m + "frappe.core.doctype.data_import.data_import.download_template", doctype="Account")
+		assert ditolak(m + "frappe.core.doctype.data_export.exporter.export_data", doctype="Account")
+		assert ditolak(m + "frappe.desk.doctype.dashboard_chart.dashboard_chart.get", chart_name="x")
+		assert ditolak(m + "frappe.desk.doctype.number_card.number_card.create_number_card", args="{}")
+		assert ditolak(m + "frappe.desk.doctype.number_card.number_card.get_result",
+			doc=frappe.as_json({"doctype": "Number Card", "document_type": "Account"}))
+		assert not ditolak(m + "frappe.desk.doctype.number_card.number_card.get_result",
+			doc=frappe.as_json({"doctype": "Number Card", "name": "Tabung Afkir"}))
+		assert ditolak(m + "frappe.desk.doctype.kanban_board.kanban_board.quick_kanban_board", doctype="Retest Tabung")
+		assert ditolak(m + "frappe.desk.reportview.save_report", name="x", doctype="Retest Tabung")
+		assert ditolak(m + "frappe.desk.listview.set_list_settings", doctype="Workstation", values="{}")
+		assert ditolak(m + "frappe.desk.doctype.list_view_settings.list_view_settings.save_listview_settings", doctype="Item")
+		assert ditolak(m + "frappe.www.list.get_list_data", doctype="Account")
+		assert ditolak(m + "erpnext.selling.page.sales_funnel.sales_funnel.get_funnel_data")
+		assert ditolak("/api/v2/method/Sales Invoice/get_bank_cash_account")
+		assert ditolak(m + "frappe.desk.reportview.get", doctype="File")  # Frappe infrastructure: no screen
+		assert not ditolak(m + "frappe.desk.reportview.get_list", doctype="List Filter")  # Saved Filters on every list
+		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="ToDo", name="x")
+		assert not ditolak(m + "frappe.desk.form.load.get_docinfo", doctype="Delivery Note", name="x")
+		assert not ditolak(m + "frappe.desk.doctype.route_history.route_history.deferred_insert", routes="[]")
+		assert not ditolak(m + "erpnext.accounts.doctype.pricing_rule.pricing_rule.apply_pricing_rule", args="{}")
+		assert not ditolak(m + "frappe.core.doctype.submission_queue.submission_queue.get_latest_submissions", doctype="Delivery Note")
+		assert not ditolak(m + "frappe.desk.form.load.getdoc/", doctype="Delivery Note", name="x")
+		# the recheck: aliases, go-betweens, bulk bodies, the weasyprint PDF, portal and website pages
+		assert ditolak(m + "frappe.www.portal.get_list_data", doctype="Account")
+		assert ditolak(m + "frappe.email.inbox.set_value", doctype="Account", name="x", fieldname="x", value="x")
+		assert ditolak(m + "frappe.utils.weasyprint.download_pdf", doctype="Account", name="x")
+		assert ditolak(m + "frappe.model.mapper.make_mapped_doc", method="frappe.desk.doctype.number_card.number_card.create_number_card")
+		assert ditolak(m + "frappe.model.mapper.map_docs", method="frappe.desk.doctype.kanban_board.kanban_board.quick_kanban_board")
+		assert ditolak("/api/v2/method/bulk_update", "POST", docs=frappe.as_json([{"doctype": "Account", "name": "x"}]))
+		assert ditolak(m + "frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs", doctype="Account")
+		assert ditolak("/api/v2/method/Stock Entry/get_bin_details")  # an alias of an overridden method
+		for halaman_web in ("/support", "/orders/", "/Contact"):
+			try:
+				ditolak(halaman_web)
+				raise AssertionError(f"{halaman_web} was served")
+			except Exception as e:  # werkzeug HTTPException with Frappe's 404 page
+				assert getattr(e, "response", None) is not None and e.response.status_code == 404, (halaman_web, e)
+		assert not ditolak("/login") and not ditolak("/desk/retest-tabung")
+		assert "ToDo" in b["report"] and "Addresses And Contacts" in b["report"]
+		assert not ditolak(m + "frappe.desk.doctype.event.event.get_events", start="x", end="x")  # the bell, every page
+		assert not ditolak(m + "erpnext.accounts.doctype.account.chart_of_accounts.chart_of_accounts.get_charts_for_country",
+			country="Indonesia")  # the Company form
+		assert not _sasaran(["Report", "Delivery Note", "Report"], set(b["page"]), {n.lower() for n in dt})
+		assert _sasaran(["List", "Sales Invoice", "List"], set(b["page"]), {n.lower() for n in dt})
+	finally:
+		frappe.local.request = None
+		frappe.local.form_dict = frappe._dict()
+	links = terhubung("Company", frappe.db.get_value("Company", {}))
+	assert links and not {"Account", "Cost Center", "Bin"} & set(links), sorted(links)
+	return "ok"

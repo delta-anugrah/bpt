@@ -10,26 +10,37 @@
   "waktu_baca",
   "tanggal",
   "retest_ke",
+  "kelas",
   "col_1",
   "status",
   "alasan_afkir",
   "jalur_pas",
   "source",
+  "sec_bocor",
+  "bocor_awal",
+  "col_5",
+  "valve_diganti",
+  "sec_uji",
+  "p1",
+  "p2",
+  "col_3",
+  "persen_pengembangan",
+  "sec_tebal",
+  "tebal_plat",
   "sec_berat",
   "berat_tertulis",
   "berat_aktual",
   "col_2",
   "jumlah_plat",
   "berat_akhir",
-  "sec_uji",
-  "p1",
-  "p2",
-  "col_3",
-  "persen_pengembangan",
   "sec_stempel",
   "kode_stempel",
   "col_4",
   "stempel_terbaca",
+  "sec_akhir",
+  "tebal_cat",
+  "col_6",
+  "torsi_valve",
   "sec_jejak",
   "jejak_proses"
  ],
@@ -79,6 +90,16 @@
    "set_only_once": 1
   },
   {
+   "description": "Tabel 4.2: R1 Retest, R2 Repaint, R3 Retest-Repaint, R4 Repair Welding dan Annealing",
+   "fieldname": "kelas",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Kelas Pekerjaan",
+   "options": "\nR1\nR2\nR3\nR4",
+   "set_only_once": 1
+  },
+  {
    "fieldname": "col_1",
    "fieldtype": "Column Break"
   },
@@ -95,7 +116,7 @@
    "fieldname": "alasan_afkir",
    "fieldtype": "Select",
    "label": "Alasan Afkir",
-   "options": "\nPengembangan\nBerat",
+   "options": "\nBocor\nPengembangan\nTebal Plat\nBerat",
    "read_only": 1
   },
   {
@@ -112,52 +133,37 @@
    "fieldtype": "Select",
    "in_standard_filter": 1,
    "label": "Sumber",
-   "options": "Mesin\nArsip Kertas",
+   "options": "\nMesin\nArsip Kertas",
    "set_only_once": 1
   },
   {
-   "fieldname": "sec_berat",
+   "fieldname": "sec_bocor",
    "fieldtype": "Section Break",
-   "label": "Berat dan Plat Balancer"
+   "label": "Leakage Test dan Test Valve"
   },
   {
-   "default": "5",
-   "fieldname": "berat_tertulis",
-   "fieldtype": "Float",
-   "label": "Berat Tertulis (kg)",
-   "precision": "2",
+   "description": "Leakage Test awal, 8 kg/cm² di bak test (§7.5); bocor body = afkir",
+   "fieldname": "bocor_awal",
+   "fieldtype": "Check",
+   "label": "Bocor",
    "set_only_once": 1
   },
   {
-   "description": "Timbangan PERTA PAS, langkah 10 g",
-   "fieldname": "berat_aktual",
-   "fieldtype": "Float",
-   "in_list_view": 1,
-   "label": "Berat Aktual (kg)",
-   "precision": "2",
-   "set_only_once": 1
-  },
-  {
-   "fieldname": "col_2",
+   "fieldname": "col_5",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "jumlah_plat",
-   "fieldtype": "Int",
-   "label": "Jumlah Plat",
-   "read_only": 1
-  },
-  {
-   "fieldname": "berat_akhir",
-   "fieldtype": "Float",
-   "label": "Berat Akhir (kg)",
-   "precision": "2",
-   "read_only": 1
+   "description": "Test Valve Awal, 12 kg/cm² (§7.7); valve afkir diganti valve baru",
+   "fieldname": "valve_diganti",
+   "fieldtype": "Check",
+   "label": "Valve Diganti",
+   "set_only_once": 1
   },
   {
    "fieldname": "sec_uji",
    "fieldtype": "Section Break",
-   "label": "Uji Pengembangan"
+   "label": "Functional Test / Uji Tekan Tabung",
+   "description": "18,6 kg/cm² selama 30 detik; afkir bila pengembangan tetap di atas 10 % (§7.9)"
   },
   {
    "fieldname": "p1",
@@ -183,6 +189,58 @@
    "read_only": 1
   },
   {
+   "fieldname": "sec_tebal",
+   "fieldtype": "Section Break",
+   "label": "Pemeriksaan Ketebalan Plat Body Tabung"
+  },
+  {
+   "description": "Ultrasonik, 4 titik (§7.11); afkir di bawah 1,905 mm",
+   "fieldname": "tebal_plat",
+   "fieldtype": "Float",
+   "label": "Tebal Plat Minimum (mm)",
+   "precision": "3",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "sec_berat",
+   "fieldtype": "Section Break",
+   "label": "Berat dan Plat Balancer"
+  },
+  {
+   "default": "5",
+   "fieldname": "berat_tertulis",
+   "fieldtype": "Float",
+   "label": "Berat Tertulis (kg)",
+   "precision": "2",
+   "set_only_once": 1
+  },
+  {
+   "description": "Penimbangan Tabung (PERTA PAS), resolusi 0,002 kg (§5.14)",
+   "fieldname": "berat_aktual",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Berat Aktual (kg)",
+   "precision": "3",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "col_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "jumlah_plat",
+   "fieldtype": "Int",
+   "label": "Jumlah Plat",
+   "read_only": 1
+  },
+  {
+   "fieldname": "berat_akhir",
+   "fieldtype": "Float",
+   "label": "Berat Akhir (kg)",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
    "fieldname": "sec_stempel",
    "fieldtype": "Section Break",
    "label": "Stempel Ulang"
@@ -204,6 +262,31 @@
    "set_only_once": 1
   },
   {
+   "fieldname": "sec_akhir",
+   "fieldtype": "Section Break",
+   "label": "Pengecatan dan Pasangan Valve"
+  },
+  {
+   "description": "Minimal 40 µm (Tabel 4.2 #16); R1 hanya disablon",
+   "fieldname": "tebal_cat",
+   "fieldtype": "Int",
+   "label": "Tebal Cat (µm)",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "col_6",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "11",
+   "description": "Tabel 4.2 #19: 11 Nm",
+   "fieldname": "torsi_valve",
+   "fieldtype": "Float",
+   "label": "Torsi Valve (Nm)",
+   "precision": "1",
+   "set_only_once": 1
+  },
+  {
    "fieldname": "sec_jejak",
    "fieldtype": "Section Break",
    "label": "Jejak Proses"
@@ -216,7 +299,7 @@
   }
  ],
  "links": [],
- "modified": "2026-10-15 10:00:00.000000",
+ "modified": "2026-10-21 13:30:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Retest Tabung",
@@ -240,6 +323,24 @@
    "read": 1,
    "report": 1,
    "role": "BPT User"
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Pemilik BPT"
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina"
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina MOR"
   }
  ],
  "row_format": "Dynamic",

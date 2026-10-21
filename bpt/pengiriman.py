@@ -1,0 +1,226 @@
+"""DO per tabung: a Delivery Note lists the cylinders it ships (`bpt_tabung`, child Tabung Dikirim).
+
+Only a cylinder that is Siap Kirim (passed its latest retest, not yet shipped) and in the warehouse (its day closed,
+stok.tutup_hari) can go on a DO. Submit -> Beredar and `do_terakhir`; cancel -> back to Siap Kirim. A return DO takes
+them back to Siap Kirim. Trail: Tabung LPG -> Retest Tabung -> Delivery Note."""
+
+from collections import Counter
+
+import frappe
+
+from bpt import peran, stok
+from bpt.stok import TABUNG
+
+
+def validate(doc, method=None):
+	kode = [r.tabung for r in doc.get("bpt_tabung")]
+	baris = [i for i in doc.items if i.item_code == TABUNG]
+	if not baris and not kode:
+		return
+	qty = abs(sum(i.qty for i in baris))  # a return has negative qty
+	if qty != len(kode):
+		frappe.throw(f"Jumlah {TABUNG} ({qty:g}) harus sama dengan jumlah tabung di daftar ({len(kode)}).")
+	wh = stok.gudang(doc.company)
+	if any(i.warehouse != wh for i in baris):
+		frappe.throw(f"{TABUNG} dikirim dari (dan diretur ke) {wh}.")
+	dobel = [k for k, n in Counter(kode).items() if n > 1]
+	if dobel:
+		frappe.throw(f"Tabung tercantum dua kali: {', '.join(sorted(dobel)[:10])}")
+	tab = {
+		t.name: t
+		for t in frappe.get_all(
+			"Tabung LPG", filters={"name": ("in", kode)}, fields=["name", "status", "do_terakhir", "retest_terakhir", "bpt_terakhir"]
+		)
+	}
+	# a company ships only the cylinders its own BPTs retested (several BPT companies on one site, bpt/peran.py)
+	milik = set(peran.bpt_dari(doc.company))
+	asing = [k for k in kode if k in tab and tab[k].bpt_terakhir not in milik]
+	if asing:
+		frappe.throw(f"Tabung bukan dari BPT {doc.company}: {', '.join(asing[:10])}" + (" …" if len(asing) > 10 else ""))
+	if doc.is_return:
+		salah = [k for k in kode if not _di(tab.get(k), "Beredar", doc.return_against)]
+		pesan = f"Tabung tidak dikirim dengan {doc.return_against}"
+	else:
+		tutup = stok.tutup_terakhir(doc.company)
+		salah = [k for k in kode if not _di(tab.get(k), "Siap Kirim") or not tutup or tab[k].retest_terakhir > tutup]
+		pesan = "Tabung belum Siap Kirim (atau harinya belum ditutup, jadi belum ada di gudang)"
+	if salah:
+		frappe.throw(f"{pesan}: {', '.join(salah[:10])}" + (" …" if len(salah) > 10 else ""))
+	# latest retest per cylinder, one query
+	retest = {}
+	for name, tabung, berat in frappe.db.sql(
+		"""select name, tabung, berat_akhir from `tabRetest Tabung` where tabung in %s order by waktu_baca""",
+		(tuple(kode),),
+	):
+		retest[tabung] = (name, berat)
+	for r in doc.bpt_tabung:
+		r.retest, r.berat_akhir = retest.get(r.tabung, (None, 0))
+
+
+def _di(t, status, do=None) -> bool:
+	return bool(t) and t.status == status and (t.do_terakhir or None) == do
+
+
+def on_submit(doc, method=None):
+	if doc.is_return:  # back from the customer: shippable again
+		_pindah(doc, ("Beredar", doc.return_against), ("Siap Kirim", None), wajib=True)
+	elif doc.get("bpt_tabung"):
+		_pindah(doc, ("Siap Kirim", None), ("Beredar", doc.name), wajib=True)
+		doc.db_set({"per_billed": 100, "status": "Completed"})  # nothing to invoice: Pertamina's own cylinders
+		# ERPNext's submit already put "To Bill" on the timeline (a Label comment, in the submitter's language)
+		frappe.db.delete("Comment", {"reference_doctype": doc.doctype, "reference_name": doc.name,
+			"comment_type": "Label", "content": ("in", ["To Bill", frappe._("To Bill")])})
+
+
+def on_cancel(doc, method=None):
+	# only the cylinders still in the state this DO left them; a newer retest or DO wins
+	if doc.is_return:
+		_pindah(doc, ("Siap Kirim", None), ("Beredar", doc.return_against))
+	else:
+		_pindah(doc, ("Beredar", doc.name), ("Siap Kirim", None))
+
+
+def _pindah(doc, dari, ke, wajib=False):
+	"""Move the DO's cylinders from state `dari` to `ke` (status, do_terakhir). Locked, so two DOs can't ship one."""
+	kode = tuple(r.tabung for r in doc.get("bpt_tabung"))
+	if not kode:
+		return
+	ada = frappe.db.sql_list(
+		"""select name from `tabTabung LPG` where name in %s and status = %s and ifnull(do_terakhir, '') = %s
+		for update""",
+		(kode, dari[0], dari[1] or ""),
+	)
+	if wajib and len(ada) != len(kode):
+		frappe.throw(f"Status tabung berubah sejak DO dibuat: {', '.join(sorted(set(kode) - set(ada))[:10])}")
+	if ada:
+		frappe.db.sql(
+			"update `tabTabung LPG` set status = %s, do_terakhir = %s where name in %s", (ke[0], ke[1], tuple(ada))
+		)
+
+
+@frappe.whitelist()
+def isi(qty: int, company: str) -> list[dict]:
+	"""The `qty` oldest Siap Kirim cylinders of `company`'s BPTs whose day is closed (so they are in the warehouse),
+	for the DO button."""
+	frappe.has_permission("Tabung LPG", throw=True)
+	if not frappe.db.exists("Company", company) or not peran.boleh("Company", "read", doc=company):
+		frappe.throw("Perusahaan tidak bisa Anda lihat.", frappe.PermissionError)  # one answer: missing or another's
+	tutup = stok.tutup_terakhir(company)
+	pfs = peran.bpt_dari(company)
+	if not tutup or not pfs:
+		return []
+	return frappe.get_all(
+		"Tabung LPG",
+		filters={"status": "Siap Kirim", "retest_terakhir": ("<=", tutup), "bpt_terakhir": ("in", pfs)},
+		fields=["name as tabung"],
+		order_by="retest_terakhir asc, name asc",
+		limit=min(int(qty), 5000),
+	)
+
+
+def _check():
+	"""Self-check, rolled back: `bench --site bpt.localhost execute bpt.pengiriman._check` (after seed_demo)."""
+	from frappe.utils import getdate, nowdate
+
+	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
+	company = frappe.db.get_value("Plant Floor", pf, "company")
+	tutup = stok.tutup_terakhir(company)  # the last closed day: its passed cylinders are in the warehouse
+	try:
+		siap = frappe.get_all(
+			"Tabung LPG", filters={"bpt_terakhir": pf, "retest_terakhir": tutup, "status": "Siap Kirim"}, pluck="name", limit=3
+		)
+		afkir = frappe.db.get_value("Tabung LPG", {"status": "Afkir", "bpt_terakhir": pf})
+		assert len(siap) == 3 and afkir, "run bpt.setup.seed_demo first"
+
+		hari_ini = frappe.db.get_value("Tabung LPG", {"status": "Siap Kirim", "retest_terakhir": nowdate(), "bpt_terakhir": pf})
+		# another company's cylinder, in its warehouse and Siap Kirim: never on this company's DO
+		asing = frappe.db.get_value(
+			"Tabung LPG", {"status": "Siap Kirim", "retest_terakhir": ("<=", tutup), "bpt_terakhir": ("not in", peran.bpt_dari(company))}
+		)
+		def do(kode, qty=None, wh=stok.gudang(company)):
+			return frappe.get_doc(
+				{
+					"doctype": "Delivery Note", "customer": frappe.db.get_value("Customer", {}), "company": company,
+					"items": [{"item_code": TABUNG, "qty": len(kode) if qty is None else qty, "rate": 0,
+						"allow_zero_valuation_rate": 1, "warehouse": wh}],
+					"bpt_tabung": [{"tabung": k} for k in kode],
+				}
+			)
+
+		bad = [do(siap[:2] + siap[:1]), do([*siap[:2], afkir]), do(siap, qty=4), do([], qty=3),
+			do(siap, wh=frappe.db.get_value("Warehouse", {"company": company, "is_group": 1}))]
+		if hari_ini:
+			bad.append(do([hari_ini]))  # passed today: not in the warehouse until the day is closed
+		if asing:
+			bad.append(do([asing]))
+			assert asing not in [r["tabung"] for r in isi(5000, company)]
+		for b in bad:
+			try:
+				b.insert(ignore_permissions=True)
+				raise AssertionError(f"a bad DO was accepted: {[r.tabung for r in b.bpt_tabung]} qty {b.items[0].qty}")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+		assert hari_ini not in [r["tabung"] for r in isi(5000, company)]
+		dn = do(siap).insert(ignore_permissions=True)
+		assert dn.bpt_tabung[0].retest and dn.bpt_tabung[0].berat_akhir, "retest and weight are filled in"
+		dn.submit()
+		assert frappe.db.get_value("Delivery Note", dn.name, "status") == "Completed"
+		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, pluck="do_terakhir")) == {dn.name}
+		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, pluck="status")) == {"Beredar"}
+		try:  # a second DO for the same cylinders
+			do(siap).insert(ignore_permissions=True)
+			raise AssertionError("a shipped cylinder went on a second DO")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+
+		# return one cylinder: back to Siap Kirim; cancelling the return ships it again
+		from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_return
+
+		ret = make_sales_return(dn.name)
+		ret.items[0].qty = -1
+		ret.bpt_tabung = ret.bpt_tabung[:1]
+		ret.insert(ignore_permissions=True)
+		ret.submit()
+		assert frappe.db.get_value("Tabung LPG", siap[0], ["status", "do_terakhir"]) == ("Siap Kirim", None)
+		ret.cancel()
+		assert frappe.db.get_value("Tabung LPG", siap[0], ["status", "do_terakhir"]) == ("Beredar", dn.name)
+
+		# a cylinder retested after shipping keeps its new state when the old DO is cancelled
+		frappe.db.set_value("Tabung LPG", siap[2], {"status": "Afkir"}, update_modified=False)
+		dn.reload()
+		dn.cancel()
+		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[:2])}, pluck="status")) == {"Siap Kirim"}
+		assert not any(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[:2])}, pluck="do_terakhir"))
+		assert frappe.db.get_value("Tabung LPG", siap[2], "status") == "Afkir"
+		frappe.db.set_value("Tabung LPG", siap[2], {"status": "Siap Kirim", "do_terakhir": None}, update_modified=False)
+
+		# downtime writes itself from the station status
+		ws = frappe.get_doc("Workstation", {"plant_floor": pf, "bpt_stasiun": 6})
+		n = frappe.db.count("Downtime Entry", {"workstation": ws.name})
+		ws.status = "Problem"
+		ws.save(ignore_permissions=True)
+		assert frappe.db.get_value("Workstation", ws.name, "bpt_mati_sejak")
+		ws = frappe.get_doc("Workstation", ws.name)
+		ws.status = "Production"
+		ws.save(ignore_permissions=True)
+		assert frappe.db.count("Downtime Entry", {"workstation": ws.name}) == n + 1
+		assert not frappe.db.get_value("Workstation", ws.name, "bpt_mati_sejak")
+
+		# a closed day stays closed; stock equals the retests minus the DOs; no GL anywhere
+		jumlah = frappe.db.count("Stock Entry", {"bpt_tanggal": ("is", "set")})
+		assert stok.tutup_hari(pf, tutup).endswith("sudah ditutup")
+		assert getdate(tutup) not in stok.hari_terbuka(pf)  # the scheduler's catch-up skips closed days
+		assert frappe.db.count("Stock Entry", {"bpt_tanggal": ("is", "set")}) == jumlah
+		closed = "tanggal <= %s and plant_floor = %s"
+		lulus = frappe.db.sql(f"select count(*) from `tabRetest Tabung` where {closed} and status = 'Lulus'", (tutup, pf))[0][0]
+		afk = frappe.db.sql(f"select count(*) from `tabRetest Tabung` where {closed} and status = 'Afkir'", (tutup, pf))[0][0]
+		dikirim = frappe.db.sql(
+			"select coalesce(sum(total_qty), 0) from `tabDelivery Note` where docstatus = 1 and company = %s", company
+		)[0][0]
+		di_gudang = frappe.db.get_value("Bin", {"item_code": TABUNG, "warehouse": stok.gudang(company)}, "actual_qty")
+		assert di_gudang == lulus + afk - dikirim, (di_gudang, lulus, afk, dikirim)  # afkir stays on site
+		assert frappe.db.count("Warehouse", {"company": company, "is_group": 0}) == 1, "one BPT, one gudang"
+		assert not frappe.db.count("GL Entry"), "stock and DOs post no GL"
+	finally:
+		frappe.db.rollback()
+	return "ok"

@@ -9,6 +9,8 @@ readme = "README.md"
 dynamic = ["version"]
 dependencies = [
     # "frappe~=17.0.0" # Installed and managed by bench.
+    "anthropic~=1.15",  # Asisten BPT (bpt/asisten.py)
+    "python-pptx~=1.0",  # Asisten BPT PowerPoint reports (bpt/laporan.py)
 ]
 
 [build-system]

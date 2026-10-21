@@ -15,7 +15,8 @@
   "retest_terakhir",
   "bpt_terakhir",
   "retest_berikutnya",
-  "jumlah_retest"
+  "jumlah_retest",
+  "do_terakhir"
  ],
  "fields": [
   {
@@ -67,7 +68,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Beredar\nDalam Retest\nAfkir"
+   "options": "\nBeredar\nDalam Retest\nSiap Kirim\nAfkir"
   },
   {
    "fieldname": "retest_terakhir",
@@ -93,10 +94,19 @@
    "fieldname": "jumlah_retest",
    "fieldtype": "Int",
    "label": "Jumlah Retest"
+  },
+  {
+   "fieldname": "do_terakhir",
+   "fieldtype": "Link",
+   "label": "DO Terakhir",
+   "options": "Delivery Note",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "permlevel": 1
   }
  ],
  "links": [],
- "modified": "2026-10-15 10:00:00.000000",
+ "modified": "2026-10-20 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Tabung LPG",
@@ -120,6 +130,40 @@
    "read": 1,
    "report": 1,
    "role": "BPT User"
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Pemilik BPT"
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "BPT User"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Pemilik BPT"
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina MOR"
   }
  ],
  "row_format": "Dynamic",

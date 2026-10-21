@@ -1,0 +1,440 @@
+// Asisten BPT: the floating read-only AI assistant on every Desk page. bpt/asisten.py does the reading;
+// this is only the panel, voice in (Web Speech, id-ID) and voice out. Everything renders in a shadow root so
+// no style leaks into Desk, and key events stop at the host so typing never fires Frappe's shortcuts.
+
+// Styled after shadcn/ui's chat components (Message, Bubble, Marker, InputGroup, Button) on the Desk theme
+// tokens, which reach into the shadow root; the fallbacks are shadcn's zinc values. User turns are a "default"
+// bubble, answers a "ghost" one (full width, no surface), errors "destructive", progress a shimmering Marker.
+const CSS = `
+:host{all:initial;display:block;font:14px/1.5 var(--font-stack,system-ui,-apple-system,"Segoe UI",sans-serif);
+  --bg:var(--modal-bg,#fff);--fg:var(--text-color,#09090b);--muted:var(--surface-gray-2,#f4f4f5);
+  --muted-fg:var(--text-muted,#71717a);--border:var(--border-color,#e4e4e7);--primary:var(--btn-primary,#18181b);
+  --primary-fg:var(--fg-color,#fff);--ring:var(--ink-gray-4,#a1a1aa);--destructive:var(--red-500,#e7000b);
+  --r:var(--border-radius,8px);color:var(--fg)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer;outline:none}
+button:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent)}
+/* the PERTA PAS mark on a white disc (Jesse 2026-10-20); red with a mic while listening */
+.fab{width:60px;height:60px;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--fg);
+  box-shadow:var(--shadow-lg,0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1));display:grid;place-items:center;
+  transition:transform .15s,box-shadow .15s}
+.fab:hover{transform:translateY(-1px);box-shadow:var(--shadow-xl,0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1))}
+.fab img{width:34px;height:34px;display:block}
+.fab svg{width:24px;height:24px}
+.fab.on{background:var(--destructive);border-color:var(--destructive);color:#fff}
+/* Alt+J with the chat closed: what is heard and what the server is doing, beside the button */
+.pill{position:absolute;right:72px;bottom:14px;max-width:min(320px,calc(100vw - 100px));padding:6px 12px;border-radius:999px;
+  border:1px solid var(--border);background:var(--bg);color:var(--fg);font-size:13px;line-height:1.4;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;box-shadow:var(--shadow-lg,0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1))}
+.pill:empty,.panel.open~.pill{display:none}
+.panel{position:absolute;bottom:72px;right:var(--bpt-asisten-right,0);left:var(--bpt-asisten-left,auto);
+  width:400px;height:min(640px,calc(100vh - 124px));height:min(640px,calc(100dvh - 124px));display:none;flex-direction:column;
+  background:var(--bg);border:1px solid var(--border);border-radius:var(--border-radius-xl,14px);
+  box-shadow:var(--shadow-xl,0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1));overflow:hidden}
+.panel.open{display:flex}
+header{display:flex;align-items:center;gap:4px;padding:12px 12px 12px 16px;border-bottom:1px solid var(--border)}
+header .t{flex:1;min-width:0;font-size:14px;font-weight:600;line-height:1.3}
+header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-fg);font-size:12px}
+.ib{border:0;background:transparent;width:32px;height:32px;border-radius:var(--r);display:grid;place-items:center;
+  color:var(--muted-fg);transition:background-color .15s,color .15s}
+.ib:hover{background:var(--muted);color:var(--fg)}
+.ib svg{width:16px;height:16px}
+.log{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px;display:flex;flex-direction:column;gap:20px;
+  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent)}
+.log::after{content:"";flex:0 0 4px}
+.msg{min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.625}
+.u{align-self:flex-end;max-width:80%;padding:8px 12px;border-radius:12px;background:var(--primary);color:var(--primary-fg);white-space:pre-wrap}
+.b{align-self:stretch;max-width:100%}
+.b.err{align-self:flex-start;max-width:80%;padding:8px 12px;border-radius:12px;color:var(--alert-text-danger,#b91c1c);
+  background:color-mix(in srgb,var(--destructive) 10%,transparent)}
+.b p{margin:0 0 10px}.b p:last-child{margin-bottom:0}
+.b h1,.b h2,.b h3,.b h4{font-size:14px;font-weight:600;line-height:1.4;margin:16px 0 6px}
+.b>:first-child{margin-top:0}
+.b ul,.b ol{margin:0 0 10px;padding-left:20px}
+.b li{margin:2px 0}
+.b strong{font-weight:600}
+.b table{display:block;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent;width:fit-content;max-width:100%;margin:6px 0 12px;font-size:13px;border:1px solid var(--border);
+  border-radius:var(--r);border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.b th,.b td{padding:8px 10px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border)}
+.b th{font-weight:500;color:var(--fg)}
+.b tbody tr:hover td{background:color-mix(in srgb,var(--muted) 50%,transparent)}
+.b tr:last-child td{border-bottom:0}
+.b code{font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--muted);border-radius:4px;padding:1px 4px}
+.b svg{display:block;width:100%;height:auto;margin:6px 0;border:1px solid var(--border);border-radius:var(--r)}
+.b section{margin-top:12px}
+.b section h2{font-size:13px;margin:10px 0 4px}
+.b .catatan{color:var(--muted-fg);font-size:12px}
+.acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.acts button{height:24px;padding:0 8px;border-radius:var(--r);font-size:12px;font-weight:500;
+  border:1px solid var(--border);background:var(--bg);color:var(--fg);box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:background-color .15s}
+.acts button:hover{background:var(--muted)}
+.acts button:first-child{border-color:transparent;background:transparent;box-shadow:none;color:var(--muted-fg);margin-left:-8px}
+.acts button:first-child:hover{background:var(--muted);color:var(--fg)}
+.hint{color:var(--muted-fg);font-size:14px}
+.chips{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-top:12px}
+.chips button{border:1px solid var(--border);background:var(--bg);border-radius:var(--r);padding:8px 12px;
+  text-align:left;font-size:13px;font-weight:500;line-height:1.4;box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:background-color .15s}
+.chips button:hover{background:var(--muted)}
+.prog{padding:0 16px 8px;font-size:13px;color:var(--muted-fg)}
+.prog:empty{display:none}
+.prog:not(:empty){background:linear-gradient(90deg,var(--muted-fg) 35%,var(--fg) 50%,var(--muted-fg) 65%) 0 0/250% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:kilau 2s linear infinite}
+@keyframes kilau{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.prog:not(:empty){animation:none;background:none;color:var(--muted-fg)}}
+form{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;margin:0 12px 12px;padding:8px;
+  border:1px solid var(--border);border-radius:var(--border-radius-lg,10px);background:color-mix(in srgb,var(--muted) 30%,var(--bg));
+  box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:border-color .15s,box-shadow .15s}
+form:focus-within{border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent)}
+textarea{flex:1 1 100%;resize:none;font:inherit;font-size:14px;color:inherit;background:transparent;border:0;padding:4px 6px;
+  min-height:44px;max-height:140px;outline:none;field-sizing:content}  /* ponytail: grows in Chrome/Edge; Safari/Firefox keep 44px and scroll */
+textarea::placeholder{color:var(--muted-fg)}
+.mic.on{background:var(--destructive);color:#fff}
+.send{border-radius:999px;background:var(--primary);color:var(--primary-fg)}
+.send:hover{background:var(--primary);color:var(--primary-fg);opacity:.9}
+[disabled]{opacity:.5;cursor:default;pointer-events:none}
+@media (max-width:480px){.panel{position:fixed;left:12px;right:12px;bottom:108px;width:auto;height:calc(100vh - 134px);height:calc(100dvh - 134px)}.kb{display:none}}
+`;
+
+const ICON = {
+	mic: '<rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+	send: '<path d="M4 12l16-8-6 16-2-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+	x: '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+	baru: '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+	suara: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+	senyap: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+};
+const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
+const MARK = '<img src="/assets/bpt/images/perta-pas-mark.svg" alt="" aria-hidden="true">'; // the button's face (bpt/brand.py MARK)
+
+const CONTOH = [
+	"Berapa tabung diretest hari ini, dan berapa yang afkir?",
+	"Stasiun mana yang sedang tidak jalan?",
+	"Bandingkan jumlah afkir per alasan selama seminggu terakhir.",
+];
+
+// Option+J on a Mac is the same key (e.code KeyJ + altKey); label it the way Desk's shortcut list does
+const KEY = window.frappe?.utils?.is_mac?.() ? "⌥+J" : "Alt+J";
+
+const HTML = `
+<div class="panel" role="dialog" aria-label="Asisten BPT">
+  <header>
+    <div class="t">Asisten BPT<small>hanya membaca data<span class="kb"> · ${KEY} untuk bicara</span></small></div>
+    <button class="ib" id="mute"></button>
+    <button class="ib" id="baru" title="Percakapan baru" aria-label="Percakapan baru">${svg("baru")}</button>
+    <button class="ib" id="tutup" title="Tutup" aria-label="Tutup">${svg("x")}</button>
+  </header>
+  <div class="log" id="log" aria-live="polite"></div>
+  <div class="prog" id="prog"></div>
+  <form id="form">
+    <textarea id="q" rows="2" maxlength="8000" placeholder="Tanya data BPT…"></textarea>
+    <button class="ib mic" id="mic" type="button" title="Bicara (${KEY})" aria-label="Bicara">${svg("mic")}</button>
+    <button class="ib send" id="kirim" type="submit" title="Kirim" aria-label="Kirim">${svg("send")}</button>
+  </form>
+</div>
+<div class="pill" id="pill" aria-live="polite"></div>
+<button class="fab" id="fab" title="Asisten BPT · ${KEY} untuk bicara" aria-label="Asisten BPT">${MARK}</button>`;
+
+function mount() {
+	const host = document.createElement("div");
+	host.id = "bpt-asisten";
+	const outer = document.createElement("style");
+	outer.textContent =
+		// bottom-right everywhere, BPT Live included: in Desk the twin keeps its panels on the left (tools/port_twin.py)
+		"#bpt-asisten{position:fixed;right:20px;bottom:32px;z-index:1030}" +
+		// a minimized Frappe dialog docks bottom-right; keep its buttons clickable
+		"body:has(.modal.modal-minimize.show) #bpt-asisten{bottom:76px}" +
+		// phones: tighter to the corner, and the last rows and cards can scroll out from under the button. Desk scrolls
+		// inside these (lists, workspaces), not the body (Frappe forces body{padding-bottom:0 !important}); a list's paging
+		// bar stays pinned at the bottom, so there the button sits above it
+		"@media (max-width:480px){#bpt-asisten{right:12px;bottom:16px}.result-container,.main-section:not(:has(.result-container)){padding-bottom:88px !important}body:has(.list-paging-area:not(:empty)) #bpt-asisten{bottom:46px}}";
+	document.head.appendChild(outer);
+	document.body.appendChild(host);
+	for (const t of ["keydown", "keyup", "keypress"]) host.addEventListener(t, (e) => e.stopPropagation());
+
+	const root = host.attachShadow({ mode: "open" });
+	root.innerHTML = `<style>${CSS}</style>${HTML}`;
+	const $ = (id) => root.getElementById(id);
+	const panel = root.querySelector(".panel");
+	const log = $("log"), prog = $("prog"), q = $("q"), mic = $("mic"), mute = $("mute"), kirim = $("kirim"), fab = $("fab"), pill = $("pill");
+
+	const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+	const bisaDengar = !!SR && window.isSecureContext;
+	if (!bisaDengar) mic.hidden = true;
+
+	let history = [], busy = false, reqId = null, rec = null, muted = false;
+	try {
+		muted = localStorage.getItem("bpt-asisten-senyap") === "1";
+	} catch (e) {}
+
+	const diam = () => window.speechSynthesis && speechSynthesis.cancel();
+	const scroll = () => (log.scrollTop = log.scrollHeight);
+	const status = (t) => (prog.textContent = pill.textContent = t);
+	const dengarTampil = (on) => {
+		mic.classList.toggle("on", on);
+		fab.classList.toggle("on", on);
+		fab.innerHTML = on ? svg("mic") : MARK;
+	};
+	const showMute = () => {
+		mute.innerHTML = svg(muted ? "senyap" : "suara");
+		mute.title = muted ? "Suara mati" : "Suara hidup";
+		mute.setAttribute("aria-label", mute.title);
+	};
+
+	function bubble(cls, text) {
+		const d = document.createElement("div");
+		d.className = `msg ${cls}`;
+		d.textContent = text;
+		log.appendChild(d);
+		scroll();
+		return d;
+	}
+
+	function kosong() {
+		log.innerHTML = "";
+		const d = bubble("b", "");
+		const p = document.createElement("p");
+		p.className = "hint";
+		p.textContent = "Saya hanya membaca data BPT, produksi dan stok, sesuai izin Anda. Coba tanya:";
+		const chips = document.createElement("div");
+		chips.className = "chips";
+		for (const c of CONTOH) {
+			const b = document.createElement("button");
+			b.type = "button";
+			b.textContent = c;
+			b.onclick = () => kirimTanya(c, false);
+			chips.appendChild(b);
+		}
+		d.append(p, chips);
+	}
+
+	function jawaban(r) {
+		const d = bubble("b", "");
+		d.innerHTML = r.html; // sanitized on the server (nh3 allow-list: no links, images or styles beyond text-align)
+		const acts = document.createElement("div");
+		acts.className = "acts";
+		const salin = document.createElement("button");
+		salin.type = "button";
+		salin.textContent = "Salin";
+		salin.onclick = () => frappe.utils.copy_to_clipboard(r.markdown); // also works on a plain-http Desk
+		acts.appendChild(salin);
+		if (r.laporan) {
+			for (const [format, label] of [["xlsx", "Excel"], ["pdf", "PDF"], ["pptx", "PowerPoint"]]) {
+				const b = document.createElement("button");
+				b.type = "button";
+				b.textContent = label;
+				b.onclick = () => unduh(b, r.laporan, format);
+				acts.appendChild(b);
+			}
+		}
+		d.appendChild(acts);
+		scroll();
+		// a long answer is read from its question down, not from its end (short ones stay at the bottom)
+		const tanya = d.previousElementSibling;
+		if (tanya) log.scrollTop += tanya.getBoundingClientRect().top - log.getBoundingClientRect().top - 16;
+	}
+
+	// The file is built on the server from the same read-only queries and comes back as a download; nothing is saved.
+	async function unduh(btn, laporan, format) {
+		const label = btn.textContent;
+		btn.disabled = true;
+		btn.textContent = "Menyiapkan…";
+		try {
+			const res = await fetch("/api/method/bpt.asisten.unduh", {
+				method: "POST",
+				headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json", Accept: "application/json" },
+				body: JSON.stringify({ laporan, format }), // the server sends the spec as a string; it goes back untouched
+			});
+			if (!res.ok) throw new Error(await pesanServer(res));
+			const nama = (res.headers.get("Content-Disposition") || "").match(/filename="?([^";]+)/)?.[1] || `laporan.${format}`;
+			const a = document.createElement("a");
+			a.href = URL.createObjectURL(await res.blob());
+			a.download = nama;
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+		} catch (e) {
+			bubble("b err", e instanceof Error && e.message ? e.message : "Gagal mengunduh.");
+		} finally {
+			btn.disabled = false;
+			btn.textContent = label;
+		}
+	}
+
+	// Camera moves for BPT Live: open the page when elsewhere (on the BPT a move names), wait for its twin, then one
+	// move after another. A move with `bpt` makes the page switch to that BPT first (bpt.live.twin queues the moves).
+	async function kendaliTwin(gerak) {
+		if (frappe.get_route_str() !== "bpt-live") {
+			const pf = gerak.find((g) => g.bpt)?.bpt;
+			if (pf) frappe.route_options = { plant_floor: pf };
+			frappe.set_route("bpt-live");
+		}
+		let twin = null;
+		for (let i = 0; i < 75 && !(twin = window.bpt?.live?.twin); i++) await new Promise((ok) => setTimeout(ok, 200));
+		if (!twin) return bubble("b err", "BPT Live belum siap; coba lagi sebentar.");
+		if (!twin.perintah) return bubble("b err", "BPT Live perlu dimuat ulang: tekan Cmd+Shift+R, lalu coba lagi.");
+		gerak.forEach((g, i) => setTimeout(() => twin.perintah(g), i * 1300));
+	}
+
+	async function pesanServer(res) {
+		try {
+			const j = await res.json();
+			if (j.session_expired || res.status === 403) return "Sesi berakhir atau akses ditolak; muat ulang halaman.";
+			const m = JSON.parse(JSON.parse(j._server_messages)[0]).message;
+			// Frappe messages can carry markup; DOMParser builds an inert document, so this only reads the text
+			return (m && new DOMParser().parseFromString(m, "text/html").body.textContent.trim()) || "Gagal mengunduh.";
+		} catch (e) {
+			return "Gagal mengunduh.";
+		}
+	}
+
+	function bicara(text) {
+		if (muted || !text || !window.speechSynthesis) return;
+		diam();
+		const u = new SpeechSynthesisUtterance(text);
+		u.lang = "id-ID";
+		speechSynthesis.speak(u);
+	}
+
+	async function kirimTanya(text, suara) {
+		text = (text || "").trim();
+		if (!text || busy) return;
+		diam();
+		bubble("u", text);
+		history.push({ role: "user", content: text });
+		let h = history.slice(-12);
+		if (h[0].role !== "user") h = h.slice(1);
+		busy = true;
+		kirim.disabled = mic.disabled = true;
+		reqId = Math.random().toString(36).slice(2);
+		status("Berpikir…");
+		try {
+			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId }, "POST");
+			if (suara) buka(); // a spoken question may have been asked with the chat closed; it opens with the answer
+			if (r.error) throw new Error(r.error);
+			history.push({ role: "assistant", content: r.markdown });
+			jawaban(r);
+			if (suara) bicara(r.ucapan);
+			if (r.twin?.length) kendaliTwin(r.twin);
+		} catch (e) {
+			history.pop(); // keep the history valid: it must end with an answered question
+			if (suara) buka();
+			bubble("b err", e instanceof Error ? e.message : "Gagal menghubungi server.");
+		} finally {
+			busy = false;
+			reqId = null;
+			kirim.disabled = mic.disabled = false;
+			status("");
+		}
+	}
+
+	function dengar() {
+		if (!bisaDengar || busy) return q.focus();
+		if (rec) return rec.stop();
+		diam();
+		rec = new SR();
+		rec.lang = "id-ID";
+		rec.interimResults = true;
+		let final = false;
+		rec.onresult = (e) => {
+			q.value = pill.textContent = Array.from(e.results, (x) => x[0].transcript).join("");
+			final = Array.from(e.results).every((x) => x.isFinal);
+		};
+		const selesai = () => {
+			rec = null;
+			dengarTampil(false);
+			pill.textContent = "";
+		};
+		rec.onerror = (e) => {
+			if (e.error === "no-speech" || e.error === "aborted") return; // nothing heard, or closed: onend resets
+			selesai(); // Safari sends no "end" after a permission or service error
+			buka(); // the message shows in the chat, also when listening started with it closed
+			prog.textContent =
+				e.error === "not-allowed"
+					? "Izinkan mikrofon di browser untuk bicara. Di Mac, izinkan juga di Pengaturan Sistem → Privasi & Keamanan → Mikrofon."
+					: e.error === "service-not-allowed" // Safari: Siri and Dictation are off, or speech recognition is denied
+						? "Pengenalan suara tidak tersedia. Di Safari (Mac), nyalakan Siri atau Dikte di Pengaturan Sistem, atau pakai Chrome."
+						: "Suara tidak terbaca, coba lagi.";
+		};
+		rec.onend = () => {
+			selesai();
+			if (prog.textContent === "Mendengarkan…") prog.textContent = "";
+			const t = q.value.trim();
+			if (final && t && !busy) {
+				q.value = "";
+				kirimTanya(t, true);
+			} else if (t) buka(); // Safari may never mark it final: show the words in the box to send by hand
+		};
+		dengarTampil(true);
+		status("Mendengarkan…");
+		rec.start();
+	}
+
+	function buka() {
+		panel.classList.add("open");
+		if (!log.childElementCount) kosong();
+		q.focus();
+	}
+
+	function tutup() {
+		panel.classList.remove("open");
+		diam();
+		if (rec) {
+			q.value = ""; // closing while listening cancels; onend must not reopen the chat with the words
+			rec.abort();
+		}
+	}
+
+	$("fab").onclick = () => (panel.classList.contains("open") ? tutup() : buka());
+	$("tutup").onclick = tutup;
+	$("baru").onclick = () => {
+		if (busy) return;
+		history = [];
+		diam();
+		kosong();
+		q.focus();
+	};
+	mute.onclick = () => {
+		muted = !muted;
+		if (muted) diam();
+		try {
+			localStorage.setItem("bpt-asisten-senyap", muted ? "1" : "0");
+		} catch (e) {}
+		showMute();
+	};
+	mic.onclick = dengar;
+	$("form").onsubmit = (e) => {
+		e.preventDefault();
+		if (busy) return; // keep the typed follow-up until the answer is in
+		const t = q.value;
+		q.value = "";
+		kirimTanya(t, false);
+	};
+	q.onkeydown = (e) => {
+		if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+			e.preventDefault();
+			$("form").requestSubmit();
+		}
+	};
+	frappe.realtime.on("bpt_asisten", (m) => m && m.id === reqId && status(m.langkah));
+	// capture phase on window: runs before Frappe's Alt+letter shortcuts
+	window.addEventListener(
+		"keydown",
+		(e) => {
+			if (e.altKey && e.code === "KeyJ" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+				e.preventDefault();
+				e.stopPropagation();
+				if (e.repeat) return; // holding the keys must not toggle the mic on and off
+				// listens with the chat closed; it opens with the answer. Without speech input it opens to type.
+				if (!bisaDengar || busy) buka();
+				dengar();
+			}
+		},
+		true
+	);
+	showMute();
+}
+
+$(document).on("app_ready", () => {
+	// the same roles as bpt.asisten.PERAN; what each one reads is bpt/peran.py's scope
+	if (frappe.user.has_role(["BPT User", "Pemilik BPT", "Pertamina", "Pertamina MOR"]) && !document.getElementById("bpt-asisten")) mount();
+});

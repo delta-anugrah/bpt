@@ -1,0 +1,55 @@
+<!doctype html><html><head><meta charset="utf-8"><title>peta test</title>
+<style>html,body{margin:0;height:100%;font-family:serif}.bpt-live-host{position:fixed;inset:0;z-index:5}</style></head>
+<body><div class="bpt-live-host" id="host"></div>
+<script>
+// Stubs for what bpt.live.halaman uses from Desk: frappe.xcall (peta, twin_snapshot, find), realtime, utils.debounce,
+// set_route. ?n=0..8 BPTs the user may read (the 8 sample BPTs, one per MOR, as bpt.api.peta serves them); ?mor=3 is a
+// Pertamina MOR user (?dua=1 gives it a second BPT in MOR 3); ?pf=<name> opens on that BPT, like route_options.plant_floor.
+const P = new URLSearchParams(location.search);
+window.LOG = {xcall: [], subs: [], routes: []};
+const names = ['', 'Pengosongan Gas', 'Uji Kebocoran', 'Uji Hidrostatik', 'Cek Fisik', 'Cek Berat', 'Plat + Las', 'Lepas Katup', 'Uji Katup', 'Seal Tape Katup', 'Sandblast', 'Cat Ulang', 'Uji Kebocoran Ulang', 'Tebal Cat', 'Timbang Akhir'];
+const ops = {6: 2, 9: 2, 10: 1, 11: 2, 13: 1};
+const situs = (mor, name, kode, area, lintang, bujur, processed) => ({name, kode, area, mor, lintang, bujur, data_contoh: true, date_label: '15 Okt 2026',
+  kpis: {processed, lulus: processed - 28, afkir: 28, pass_rate: 100 * (processed - 28) / processed}});
+const SEMUA = [
+  situs(1, 'PT Mebidangro Gas', 'MBD', 'Kab. Deli Serdang, Sumatera Utara', 3.55, 98.87, 1402),
+  situs(2, 'PT Patungraya Gas', 'PTR', 'Kab. Ogan Ilir, Sumatera Selatan', -3.22, 104.65, 1288),
+  situs(3, 'PT Sumedang Indah', 'SMD', 'Kab. Sumedang, Jawa Barat', -6.86, 107.92, 1547),
+  situs(4, 'PT Kedungsepur Gas', 'KDS', 'Kab. Semarang, Jawa Tengah', -7.14, 110.40, 1371),
+  situs(5, 'PT Gerbangkertosusila Gas', 'GKS', 'Kab. Sidoarjo, Jawa Timur', -7.45, 112.70, 1455),
+  situs(6, 'PT Mahakam Gas', 'MHK', 'Kab. Kutai Kartanegara, Kalimantan Timur', -0.42, 116.99, 1312),
+  situs(7, 'PT Mamminasata Gas', 'MMS', 'Kab. Maros, Sulawesi Selatan', -5.00, 119.57, 1489),
+  situs(8, 'PT Ambon Manise Gas', 'AMB', 'Kota Ambon, Maluku', -3.70, 128.18, 1250),
+];
+const MOR = P.get('mor') ? +P.get('mor') : null;
+const SITES = MOR ? [SEMUA[2], ...(P.get('dua') ? [situs(3, 'PT Banten <b>Contoh</b>', 'BTC', 'Kab. Serang, Banten', -6.12, 106.15, 1100)] : [])]
+  : P.get('n') === '1' ? [SEMUA[2]] : SEMUA.slice(0, +(P.get('n') ?? 8));
+const snap = s => ({plant: {name: s.name, kode: s.kode, area: s.area, target: 2000, data_contoh: true},
+  stations: names.slice(1).map((n, i) => ({no: i + 1, name: n, workstation: `${s.kode}-${String(i + 1).padStart(2, '0')} ${n}`, auto: ![6, 9, 10, 11, 13, 14].includes(i + 1), operators: ops[i + 1] || 0, status: 'Production'})),
+  date: '2026-10-15', date_label: '15 Okt 2026',
+  kpis: {...s.kpis, afkir_bocor: 4, afkir_pengembangan: 9, afkir_tebal: 2, afkir_berat: s.kpis.afkir - 15, lanes: {OK: 503, T1: 201, T2: 250, T3: 249, T4: 230, AFKIR: 19}, operators: 10},
+  per_station: {1: s.kpis.processed}, recent: [], recent_afkir: []});
+let rt = null;
+window.frappe = {
+  provide(ns) { let o = window; for (const p of ns.split('.')) o = o[p] = o[p] || {}; },
+  xcall(method, args = {}) {
+    LOG.xcall.push(method + ' ' + (args.plant_floor || ''));
+    return new Promise((ok, no) => setTimeout(() => {
+      if (method === 'bpt.api.peta') return ok({sites: SITES, mor: MOR});
+      const s = SITES.find(x => x.name === args.plant_floor);
+      if (method === 'bpt.api.twin_snapshot') return s ? ok(snap(s)) : no(new Error('PermissionError'));
+      ok(null);
+    }, 50));
+  },
+  realtime: {on(ev, fn) { if (ev === 'bpt_twin') rt = fn; }, doc_subscribe(dt, name) { LOG.subs.push(dt + ' ' + name); }},
+  utils: {debounce: (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }},
+  set_route(...a) { LOG.routes.push(a.join('/')); }, show_alert() {},
+};
+window.emit = m => rt && rt(m);
+// the most WebGL canvases alive at once, sampled every frame
+window.MAXC = 0;
+(function count() { MAXC = Math.max(MAXC, [...document.querySelectorAll('.bpt-live-host')].reduce((n, h) => n + (h.shadowRoot?.querySelectorAll('canvas').length || 0), 0)); requestAnimationFrame(count); })();
+</script>
+<script src="bpt_live.bundle.js"></script>
+<script>window.ctl = bpt.live.halaman(document.getElementById('host')); ctl.tampil(P.get('pf') ? {plant_floor: P.get('pf')} : null);</script>
+</body></html>

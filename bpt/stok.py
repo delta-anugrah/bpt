@@ -1,0 +1,154 @@
+"""Persediaan BPT: cylinders in and out, consumables and spare parts, as ERPNext Stock Entries (no money).
+
+Cylinders belong to Pertamina, so everything is valued at 0 (allow_zero_valuation_rate) and the company runs without
+perpetual inventory: stock moves post no GL. A BPT has one gudang (Jesse 2026-10-20), so stock only says how many
+cylinders are on site; passed, afkir or shipped is each Tabung LPG's status. A day is closed once (`tutup_hari`), from
+its Retest Tabung records: the day's cylinders received into the gudang, that day's consumables issued from it."""
+
+import frappe
+from frappe.utils import getdate, nowdate
+
+TABUNG = "TBG-3KG"
+GUDANG = "Gudang BPT"
+# (item code, name, group, uom)
+BARANG = [
+	(TABUNG, "Tabung LPG 3 kg", "Products", "Nos"),
+	("PLAT-50G", "Plat Penyeimbang 50 g", "Consumable", "Nos"),
+	("CAT", "Cat Tabung", "Consumable", "Kg"),
+	("SEAL-TAPE", "Seal Tape Katup", "Consumable", "Meter"),
+	("PASIR-BLAST", "Pasir Sandblast", "Consumable", "Kg"),
+	("KATUP", "Katup Tabung 3 kg", "Consumable", "Nos"),
+	("SC-NOZZLE-BLAST", "Nozzle Sandblast", "Consumable", "Nos"),
+	("SC-SEAL-HIDRO", "Seal Mesin Hidrostatik", "Consumable", "Nos"),
+	("SC-ELEKTRODA-LAS", "Elektroda Las", "Consumable", "Kg"),
+]
+# DATA CONTOH: use per cylinder that passed a §7 station -> (item, station, qty per cylinder). Valves are counted from
+# the records instead (Retest Tabung.valve_diganti: valve afkir at Test Valve Awal, a new one fitted).
+PEMAKAIAN = [("PASIR-BLAST", 9, 0.5), ("CAT", 15, 0.12), ("SEAL-TAPE", 16, 0.3)]
+
+
+def gudang(company: str) -> str:
+	return f"{GUDANG} - {frappe.get_cached_value('Company', company, 'abbr')}"
+
+
+def ensure_masters(company: str):
+	"""The gudang and the items. Idempotent; runs from ensure_setup for every BPT company. Every other warehouse
+	without stock ledger (ERPNext's four defaults) is deleted: one BPT, one gudang. ponytail: one BPT per company
+	(tutup_hari's closed-day check is per company); a second BPT of one company needs a gudang and a check per plant."""
+	wh = gudang(company)
+	if not frappe.db.exists("Warehouse", wh):
+		induk = frappe.db.get_value("Warehouse", {"company": company, "is_group": 1, "parent_warehouse": ("is", "not set")})
+		frappe.get_doc(
+			{"doctype": "Warehouse", "warehouse_name": GUDANG, "company": company, "parent_warehouse": induk}
+		).insert(ignore_permissions=True)
+	for lain in frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "name": ("!=", wh)}, pluck="name"):
+		if not frappe.db.exists("Stock Ledger Entry", {"warehouse": lain}):
+			frappe.delete_doc("Warehouse", lain, ignore_permissions=True)
+	# no site-wide default gudang: it would point every company's forms at one BPT's, and other companies' users couldn't
+	# read Stock Settings at all (a Link outside their User Permissions). Each user's own gudang is their default.
+	if frappe.db.get_single_value("Stock Settings", "default_warehouse"):
+		frappe.db.set_single_value("Stock Settings", "default_warehouse", None)
+	for pf in frappe.get_all("Plant Floor", filters={"company": company, "warehouse": ("is", "not set")}, pluck="name"):
+		frappe.db.set_value("Plant Floor", pf, "warehouse", wh)
+	for code, name, group, uom in BARANG:
+		if not frappe.db.exists("Item", code):
+			frappe.get_doc(
+				{
+					"doctype": "Item", "item_code": code, "item_name": name, "item_group": group, "stock_uom": uom,
+					"is_stock_item": 1, "include_item_in_manufacturing": 0, "valuation_rate": 0,
+				}
+			).insert(ignore_permissions=True)
+
+
+def entry(company: str, purpose: str, rows: list[tuple], tanggal=None, jam="17:00:00", **extra) -> str | None:
+	"""Submit one zero-valued Material Receipt (into the gudang) or Material Issue (out of it). rows: (item, qty)."""
+	wh = gudang(company)
+	items = [
+		{
+			"item_code": item, "qty": qty, "allow_zero_valuation_rate": 1, "basic_rate": 0,
+			"s_warehouse": wh if purpose == "Material Issue" else None,
+			"t_warehouse": wh if purpose == "Material Receipt" else None,
+		}
+		for item, qty in rows
+		if qty > 0
+	]
+	if not items:
+		return None
+	se = frappe.get_doc(
+		{
+			"doctype": "Stock Entry", "stock_entry_type": purpose, "company": company, "items": items,
+			"set_posting_time": 1, "posting_date": tanggal or nowdate(), "posting_time": jam, **extra,
+		}
+	)
+	se.insert(ignore_permissions=True)
+	se.submit()
+	return se.name
+
+
+@frappe.whitelist()
+def tutup_hari(plant_floor: str, tanggal: str) -> str:
+	"""Post one day's cylinder and consumable movements from its Retest Tabung records. Once per day."""
+	frappe.only_for(("System Manager", "Stock Manager"))
+	tanggal = getdate(tanggal)
+	company = frappe.db.get_value("Plant Floor", plant_floor, "company")
+	if frappe.db.exists("Stock Entry", {"company": company, "bpt_tanggal": tanggal, "docstatus": 1}):
+		return f"{tanggal} sudah ditutup"
+	hasil = dict(
+		frappe.db.sql(
+			"select status, count(*) from `tabRetest Tabung` where plant_floor = %s and tanggal = %s group by status",
+			(plant_floor, tanggal),
+		)
+	)
+	if not hasil:
+		return f"{tanggal}: tidak ada retest"
+	plat, katup = frappe.db.sql(
+		"""select coalesce(sum(jumlah_plat), 0), coalesce(sum(valve_diganti), 0) from `tabRetest Tabung`
+		where plant_floor = %s and tanggal = %s""",
+		(plant_floor, tanggal),
+	)[0]
+	lewat = dict(
+		frappe.db.sql(
+			"""select j.langkah, count(*) from `tabJejak Proses Tabung` j join `tabRetest Tabung` r on r.name = j.parent
+			where r.plant_floor = %s and r.tanggal = %s group by j.langkah""",
+			(plant_floor, tanggal),
+		)
+	)
+	lulus, afkir = hasil.get("Lulus", 0), hasil.get("Afkir", 0)
+	kw = dict(tanggal=tanggal, bpt_tanggal=tanggal)
+	entry(company, "Material Receipt", [(TABUNG, lulus + afkir)], jam="16:00:00", **kw)
+	# ponytail: fails the whole day when a consumable runs out (no negative stock); restock and run it again
+	bahan = [("PLAT-50G", plat), ("KATUP", katup)]
+	bahan += [(item, round(lewat.get(langkah, 0) * per, 2)) for item, langkah, per in PEMAKAIAN]
+	entry(company, "Material Issue", bahan, **kw)
+	return f"{tanggal}: {lulus} lulus, {afkir} afkir, {plat} plat"
+
+
+def tutup_terakhir(company: str):
+	"""The last closed day: cylinders retested up to then are in the warehouses."""
+	return frappe.db.sql(
+		"select max(bpt_tanggal) from `tabStock Entry` where company = %s and docstatus = 1", company
+	)[0][0]
+
+
+def hari_terbuka(plant_floor: str) -> list:
+	"""Days before today with retests and no closing yet, oldest first."""
+	return frappe.db.sql_list(
+		"""select distinct r.tanggal from `tabRetest Tabung` r where r.plant_floor = %s and r.tanggal < %s
+		and not exists (select 1 from `tabStock Entry` s where s.company = %s and s.bpt_tanggal = r.tanggal
+		and s.docstatus = 1) order by r.tanggal""",
+		(plant_floor, nowdate(), frappe.db.get_value("Plant Floor", plant_floor, "company")),
+	)
+
+
+def tutup_kemarin():
+	"""Daily scheduler: close every open day before today, oldest first, per BPT plant floor. A failing day (say a
+	consumable ran out) is logged and stops that plant there, so no later day posts over the hole."""
+	for pf in frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, pluck="name"):
+		for day in hari_terbuka(pf):
+			try:
+				tutup_hari(pf, day)
+				frappe.db.commit()
+			except Exception:
+				frappe.db.rollback()
+				frappe.log_error(f"BPT: tutup hari {pf} {day} gagal")
+				break

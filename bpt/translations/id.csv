@@ -1,0 +1,192 @@
+Reload,Muat Ulang
+Toggle Full Width,Lebar Penuh
+Toggle Theme,Ganti Tema
+Switch Theme,Ganti Tema
+Automatic,Otomatis
+Theme Changed,Tema diubah
+Light,Terang
+Dark,Gelap
+System Health,Kesehatan Sistem
+Edit Profile,Ubah Profil
+Reset Desktop Layout,Atur Ulang Tata Letak Desktop
+Logout,Keluar
+Log out,Keluar
+User Settings,Pengaturan Pengguna
+Copy to Clipboard,Salin
+Clear Assignment,Hapus Penugasan,Button in list view actions menu
+Saved Filters,Filter Tersimpan
+Filters,Filter
+User Permissions,Izin Pengguna
+User Permissions,Izin Pengguna,Button in list view menu
+Show Links,Tampilkan Tautan
+Toggle Chart,Tampilkan Grafik
+Toggle Sidebar,Tampilkan Sidebar
+List View,Tampilan Daftar
+Image View,Tampilan Gambar
+PDF Settings,Pengaturan PDF
+Apply,Terapkan
+Trigger Primary Action,Jalankan Aksi Utama
+Open console,Buka konsol
+User Details,Detail Pengguna
+More Information,Informasi Lainnya
+Connections,Koneksi
+Sessions,Sesi
+Basic Info,Info Dasar
+Middle Name,Nama Tengah
+Login with Email Link,Masuk dengan Tautan Surel
+Send login link,Kirim tautan masuk
+Forgot Password,Lupa Kata Sandi
+Reset Password,Atur Ulang Kata Sandi
+Confirm Password,Konfirmasi Kata Sandi
+Show Error,Tampilkan Galat
+Hide Error,Sembunyikan Galat
+Show,Tampilkan
+Confirm,Konfirmasi
+Confirm,Konfirmasi,Title of confirmation dialog
+Home,Beranda
+Back to Home,Kembali ke Beranda
+Back to Login,Kembali ke halaman masuk
+Don't have an account?,Belum punya akun?
+Login with {0},Masuk dengan {0}
+Create a {0} Account,Buat Akun {0}
+Not Permitted,Tidak Diizinkan
+Print,Cetak
+Print,Cetak,Button in list view actions menu
+Report View,Tampilan Laporan
+Reload List,Muat Ulang Daftar
+Clear all filters,Hapus semua filter
+Select All,Pilih Semua
+Liked by me,Disukai oleh saya
+User Menu,Menu Pengguna
+Reload Report,Muat Ulang Laporan
+System,Sistem
+descending,menurun
+ascending,menaik
+Click to sort by {0},Klik untuk mengurutkan menurut {0}
+The count shown is an estimated count. Click here to see the accurate count.,Jumlah ini perkiraan. Klik untuk melihat jumlah yang tepat.
+Items,Barang
+Item Group,Grup Barang
+In Qty,Qty Masuk
+Out Qty,Qty Keluar
+Brand,Merek
+Voucher Type,Jenis Voucher
+Voucher #,No. Voucher
+Value Change,Perubahan Nilai
+Avg Rate (Balance Stock),Harga Rata-rata (Saldo Stok)
+Valuation Field Type,Jenis Kolom Penilaian
+Segregate Serial / Batch Bundle,Pisahkan Bundel Seri / Batch
+Serial and Batch Bundle,Bundel Seri dan Batch
+Time Zone,Zona Waktu
+Old Password,Kata Sandi Lama
+New Password,Kata Sandi Baru
+Please enter your old password.,Masukkan kata sandi lama Anda.
+Your new password has been set successfully.,Kata sandi baru Anda berhasil disimpan.
+New password cannot be same as old password,Kata sandi baru tidak boleh sama dengan kata sandi lama
+Search for {0},Cari {0}
+to navigate,untuk berpindah
+to select,untuk memilih
+to close,untuk menutup
+No {0} found with matching filters. Clear filters to see all {0}.,Tidak ada {0} yang cocok dengan filter. Hapus filter untuk melihat semua {0}.
+Press Alt Key to trigger additional shortcuts in Menu and Sidebar,Tekan Alt untuk pintasan tambahan di Menu dan Sidebar
+Clear Cache and Reload,Bersihkan Cache dan Muat Ulang
+Open Awesomebar,Buka Pencarian
+Assign,Tugaskan
+Share,Bagikan
+Last Edited by {0},Terakhir diubah oleh {0}
+Created By {0},Dibuat oleh {0}
+Type a reply / comment,Tulis balasan / komentar
+Followed by,Diikuti oleh
+Show all activity,Tampilkan semua aktivitas
+{0} created this,{0} membuat ini
+You created this,Anda membuat ini
+{0} last edited this,{0} terakhir mengubah ini
+You last edited this,Anda terakhir mengubah ini
+You created this document {0},Anda membuat dokumen ini {0}
+{0} submitted this document,{0} mengirim dokumen ini
+You submitted this document,Anda mengirim dokumen ini
+{0} cancelled this document,{0} membatalkan dokumen ini
+You cancelled this document,Anda membatalkan dokumen ini
+{0} changed the value of {1},{0} mengubah nilai {1}
+{0} changed the value of {1} {2},{0} mengubah nilai {1} {2}
+{0} changed the values for {1},{0} mengubah nilai {1}
+{0} changed the values for {1} {2},{0} mengubah nilai {1} {2}
+You changed the value of {0},Anda mengubah nilai {0}
+You changed the value of {0} {1},Anda mengubah nilai {0} {1}
+You changed the values for {0},Anda mengubah nilai {0}
+You changed the values for {0} {1},Anda mengubah nilai {0} {1}
+{0} from {1} to {2},{0} dari {1} menjadi {2}
+{0} from {1} to {2} in row #{3},{0} dari {1} menjadi {2} di baris #{3}
+{0} added 1 row to {1},{0} menambah 1 baris ke {1}
+{0} added {1} rows to {2},{0} menambah {1} baris ke {2}
+Undo,Urungkan
+Redo,Ulangi
+View,Lihat
+New {0},{0} Baru
+Links,Tautan
+Remind Me,Ingatkan Saya
+Previous Document,Dokumen Sebelumnya
+Next Document,Dokumen Berikutnya
+Everyone,Semua Orang
+My Device,Perangkat Saya
+Set all private,Jadikan semua pribadi
+Reporting Currency,Mata Uang Pelaporan
+Default Currency,Mata Uang Bawaan
+Get PDF,Unduh PDF
+Full Page,Halaman Penuh
+No Letterhead,Tanpa Kop Surat
+Page Size,Ukuran Halaman
+Page Height (in mm),Tinggi Halaman (mm)
+Page Width (in mm),Lebar Halaman (mm)
+Background Print (required for >25 documents),Cetak di Latar (wajib untuk >25 dokumen)
+Include filters,Sertakan filter
+Filters:,Filter:
+{0} is equal to {1},{0} sama dengan {1}
+Sr,No.
+Plant Floor,BPT
+Floor Name,Nama BPT
+Workstation,Stasiun
+Workstation Name,Nama Stasiun
+Workstation / Machine,Stasiun
+Job Capacity,Kapasitas Kerja
+Total Working Hours,Total Jam Kerja
+Stock Entry Type,Jenis Entri Persediaan
+Process Loss Qty,Qty Susut Proses
+Naming Series,Seri Penamaan
+From Time,Dari
+To Time,Sampai
+Stop Reason,Alasan Berhenti
+Machine malfunction,Kerusakan mesin
+Unplanned machine maintenance,Perawatan mesin tak terencana
+Excessive machine set up time,Penyetelan mesin terlalu lama
+On-machine press checks,Pemeriksaan di mesin
+Machine operator errors,Kesalahan operator mesin
+Electricity down,Listrik padam
+Other,Lainnya
+List,Daftar
+Lists,Daftar
+{0} List,Daftar {0}
+{0} Report,Laporan {0}
+Open {0},Buka {0}
+Recents,Terakhir Dibuka
+Desktop Icon,Ikon Desktop
+No Results found,Tidak ada hasil
+Copied {0} {1} to clipboard,{0} {1} disalin
+Most Used,Paling Sering Dipakai
+Report:,Laporan:
+Events,Acara
+What's New,Yang Baru
+No New notifications,Tidak ada pemberitahuan baru
+Looks like you haven’t received any notifications.,Belum ada pemberitahuan untuk Anda.
+Mark all as read,Tandai semua sudah dibaca
+Posting Time,Waktu Posting
+Rounded Total,Total Dibulatkan
+Customer Type,Jenis Pelanggan
+Default Source Warehouse,Gudang Asal Bawaan
+Default Target Warehouse,Gudang Tujuan Bawaan
+Default In-Transit Warehouse,Gudang Transit Bawaan
+Set Source Warehouse,Gudang Asal
+Per Transferred,% Ditransfer
+You need the '{0}' permission on {1} {2} to perform this action.,Anda tidak memiliki izin atas {1} {2}.
+Downtime Entry,Downtime
+Downtime Analysis,Analisis Downtime
+Workstation Type,Tipe Stasiun

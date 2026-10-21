@@ -4,7 +4,7 @@
  "docstatus": 0,
  "doctype": "Page",
  "idx": 0,
- "modified": "2026-10-15 10:00:00.000000",
+ "modified": "2026-10-20 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "bpt-live",
@@ -16,6 +16,15 @@
   },
   {
    "role": "BPT User"
+  },
+  {
+   "role": "Pemilik BPT"
+  },
+  {
+   "role": "Pertamina"
+  },
+  {
+   "role": "Pertamina MOR"
   }
  ],
  "script": null,

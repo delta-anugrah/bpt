@@ -1,7 +1,7 @@
 {
  "app": "bpt",
  "charts": [],
- "content": "[{\"id\":\"bpthdr01\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>BPT \\u00b7 Bengkel Pemeliharaan Tabung</b></span>\",\"col\":12}},{\"id\":\"bptcard0\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Tabung Terdaftar\",\"col\":4}},{\"id\":\"bptcard1\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Retest Tercatat\",\"col\":4}},{\"id\":\"bptcard2\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Tabung Afkir\",\"col\":4}},{\"id\":\"bptspc01\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"bptsc0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"BPT Live\",\"col\":3}},{\"id\":\"bptsc1\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Retest Tabung\",\"col\":3}},{\"id\":\"bptsc2\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Tabung LPG\",\"col\":3}},{\"id\":\"bptsc3\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"BPT (Plant Floor)\",\"col\":3}}]",
+ "content": "[{\"id\":\"bpthdr01\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>BPT \\u00b7 Bengkel Pemeliharaan Tabung</b></span>\",\"col\":12}},{\"id\":\"bptcard0\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Tabung Terdaftar\",\"col\":4}},{\"id\":\"bptcard1\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Retest Tercatat\",\"col\":4}},{\"id\":\"bptcard2\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Tabung Afkir\",\"col\":4}},{\"id\":\"bptspc01\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"bptsc0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"BPT Live\",\"col\":3}},{\"id\":\"bptsc1\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Retest Tabung\",\"col\":3}},{\"id\":\"bptsc2\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Tabung LPG\",\"col\":3}},{\"id\":\"bptsc3\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"BPT (Plant Floor)\",\"col\":3}},{\"id\":\"bptsc4\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Downtime\",\"col\":3}},{\"id\":\"bptsc5\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Stock Entry\",\"col\":3}},{\"id\":\"bptsc6\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"DO (Delivery Note)\",\"col\":3}},{\"id\":\"bptsc7\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Stok Gudang\",\"col\":3}}]",
  "creation": "2026-10-15 10:00:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -13,7 +13,7 @@
  "is_hidden": 0,
  "label": "BPT",
  "links": [],
- "modified": "2026-10-15 10:00:00.000000",
+ "modified": "2026-10-20 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "BPT",
@@ -66,6 +66,34 @@
    "label": "BPT (Plant Floor)",
    "link_to": "Plant Floor",
    "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "Downtime",
+   "link_to": "Downtime Entry",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "Stock Entry",
+   "link_to": "Stock Entry",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "DO (Delivery Note)",
+   "link_to": "Delivery Note",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "Stok Gudang",
+   "link_to": "Stock Projected Qty",
+   "type": "Report"
   }
  ],
  "title": "BPT",
