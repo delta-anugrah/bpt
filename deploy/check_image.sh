@@ -27,6 +27,9 @@ docker run --rm --entrypoint bash "$IMAGE" -c '
 		        sys.exit(f"{kunci}: {berkas}")
 	PY
 
+	# The websocket container runs apps/frappe/socketio.js: its npm deps must be in the image.
+	(cd apps/frappe && node -e "for (const m of [\"socket.io\", \"cookie\"]) require.resolve(m)") || gagal "socketio deps"
+
 	env/bin/python -c "import weasyprint; weasyprint.HTML(string=\"<p>x</p>\").write_pdf()" || gagal "weasyprint"
 
 	# File names only, never the match itself: a real token must not reach the CI log.
