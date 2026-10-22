@@ -1,4 +1,4 @@
-# The temporary BPT demo on the smagri droplet (/opt/bpt), next to AutoERP and the autograde demo, which must keep
+# The temporary BPT demo on the smagri droplet (/home/deploy/bpt), next to AutoERP and the autograde demo, which must keep
 # running. Derived from /opt/autoerp/docker-compose.prod.yml (frappe_docker's compose.yaml + MariaDB), with:
 # - its own project, MariaDB, Redis, volumes and network: nothing is shared with AutoERP;
 # - only 127.0.0.1:8090 open; the host's nginx + certbot face the internet (Cloudflare Full (strict));

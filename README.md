@@ -15,7 +15,8 @@ It is a separate app on a clean AutoERP (ERPNext), or on upstream ERPNext at Aut
 #### Setup
 
 Needs MariaDB 11.8 LTS or 12.2.x, not 12.3+ (`TO_DATE` became reserved and breaks ERPNext's tax rules).
-Going to a server: `docs/deploy-prep.md`.
+Going to a server: `docs/deploy-prep.md`. The image (`deploy/Containerfile`, built by
+`.github/workflows/image.yml` on a `vX.Y.Z` tag) and the demo stack on demo-bpt.smagri.id: `deploy/droplet/README.md`.
 
 ```bash
 bench get-app --soft-link <path to this repo>

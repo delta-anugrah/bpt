@@ -14,6 +14,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `settings.json` | Shared permissions and hooks | Every session |
 | `hooks/` | The scripts those hooks run | On every Edit/Write |
 | `../docs/deploy-prep.md` | What a server needs: pinned versions, MariaDB, Pango, site order, production, secrets | Before deploying |
+| `../deploy/droplet/README.md` | The image (`deploy/Containerfile`, `.github/workflows/image.yml`) and the demo stack on demo-bpt.smagri.id | Before tagging a release or touching the droplet |
 
 ### Rules
 

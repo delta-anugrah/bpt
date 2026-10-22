@@ -90,16 +90,19 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   stopping the stack also breaks demo-autograde, whose `ERP_URL` is demo.smagri.id.
 - **A fourth subdomain needs no downtime**: no name or port clashes.
   1. A proxied A record on Cloudflare for the new name (there is no wildcard).
-  2. bpt as its own compose project (`/opt/bpt`) with its own MariaDB 11.8 (AutoERP's is 10.6 and is production),
+  2. bpt as its own compose project (`/home/deploy/bpt`) with its own MariaDB 11.8 (AutoERP's is 10.6 and is production),
      Redis and volumes, on 127.0.0.1:8090.
   3. `mem_limit` on every container, about 1 GB in total (one gunicorn worker, one queue worker), and a high
      `oom_score_adj`, so bpt dies first, like the autograde demo.
-  4. Its own nginx file, never an edit of `smagri.conf`, named to sort after it (e.g. `smagri_bpt.conf`) so
-     app.smagri.id stays the default for unknown hosts on 443. Then `nginx -t`, `systemctl reload nginx` (graceful)
-     and `certbot --nginx -d <name>`. These need root: `deploy`'s sudo asks for a password.
+  4. A new `server` block at the end of `/etc/nginx/sites-available/smagri.conf` (sawit's rule: one file for every
+     domain; back it up first), then `nginx -t`, `systemctl reload nginx` (graceful) and `certbot --nginx -d <name>
+     --redirect` (that domain only). Cloudflare record DNS only until the certificate exists, Proxied after. These
+     need root: `deploy`'s sudo asks for a password and root SSH is refused, so Abel runs them himself.
 - **Release like autoerp does**: its `.github/workflows/deploy.yml` (a `v*.*.*` tag builds the image and pushes it to
   ghcr, then over SSH backs up, swaps the tag in `.env`, migrates, and rolls back if unhealthy) and
-  `deploy/Containerfile`. Only the first setup (site, Indonesian wizard, `install-app bpt`, seed) is done once, by
+  `deploy/Containerfile`. bpt's own: `deploy/Containerfile` and `.github/workflows/image.yml` build, check
+  (`deploy/check_image.sh`) and push only, with no deploy step; the droplet side is `deploy/droplet/README.md`.
+  Only the first setup (site, Indonesian wizard, `install-app bpt`, seed) is done once, by
   hand, inside the container.
 - **Never build the image on the droplet**: a Frappe asset build can exhaust its RAM and take production down. Build
   it in CI (autoerp's images come from `ghcr.io/delta-anugrah`) or with buildx for linux/amd64, and pull it from a

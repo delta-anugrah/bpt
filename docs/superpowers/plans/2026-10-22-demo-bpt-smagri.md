@@ -14,6 +14,10 @@ sama persis kayak tiga domain yang udah ada.
 bpt (repo ini), image dasar `frappe/build:v16.35.0` + `frappe/base:v16.35.0` (Python 3.14.7, Node 24.21, sama
 dengan image AutoERP di droplet), MariaDB `11.8.9`, Redis `6.2-alpine`, GitHub Actions, nginx + certbot, Cloudflare.
 
+> **Changed while executing (2026-10-22):** root SSH is refused, so the stack lives in `/home/deploy/bpt`, not
+> `/opt/bpt`, and Abel runs the nginx/certbot steps himself with sudo. `main` needs a PR, so the work and the tags
+> are on branch `deploy/demo-smagri`.
+
 **Spec:** percakapan 2026-10-22 dengan Abel; fakta server di `docs/deploy-prep.md` § Target server.
 
 ## Global Constraints

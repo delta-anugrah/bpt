@@ -7,15 +7,15 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 
 | File | What |
 |---|---|
-| `docker-compose.yml` | `/opt/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1 GB. |
-| `.env.example` | The shape of `/opt/bpt/.env` (chmod 600, created on the droplet, never in git). |
+| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1 GB. |
+| `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
 
 The image comes from `.github/workflows/image.yml` (tag `vX.Y.Z` → `ghcr.io/delta-anugrah/bpt:vX.Y.Z`). The droplet
 pulls it with its existing GHCR login; never `docker logout ghcr.io` there, AutoERP's deploys depend on it.
 
-## Install (as `deploy`, in `/opt/bpt`)
+## Install (as `deploy`, in `/home/deploy/bpt`)
 
-`/opt/bpt` itself needs root once: `install -d -o deploy -g deploy -m 750 /opt/bpt`.
+In `deploy`'s home, so no root is needed (root SSH is refused): `mkdir -m 750 ~/bpt`.
 
 ```bash
 umask 077
@@ -33,10 +33,10 @@ on restart, and the site dies with "Access denied" later (sawit's trap #6).
 Then, in the same `tools` container: the Indonesian wizard from `bench --site "$SITE" console`
 (`.claude/skills/setup-bench/SKILL.md`, section 3), `install-app bpt`, `migrate`,
 `set-config host_name https://demo-bpt.smagri.id`, `enable-scheduler`, Website Settings `disable_signup` 1, a base
-backup copied to `/opt/bpt/dasar/`, `execute bpt.setup.seed_demo`, and every `_check` (CLAUDE.md, Commands). Last,
+backup copied to `/home/deploy/bpt/dasar/`, `execute bpt.setup.seed_demo`, and every `_check` (CLAUDE.md, Commands). Last,
 `docker compose up -d`.
 
-The Administrator password: `grep ^ADMIN_PASSWORD /opt/bpt/.env`, read by the person who needs it, never pasted.
+The Administrator password: `grep ^ADMIN_PASSWORD /home/deploy/bpt/.env`, read by the person who needs it, never pasted.
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
 'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`.
 
@@ -54,7 +54,7 @@ Tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pul
 ## Remove after the demo (deletes the demo's data)
 
 1. Cloudflare: delete the `demo-bpt` record.
-2. Root: remove the `demo-bpt.smagri.id` server blocks from `/etc/nginx/sites-available/smagri.conf`,
+2. Abel, with sudo: remove the `demo-bpt.smagri.id` server blocks from `/etc/nginx/sites-available/smagri.conf`,
    `nginx -t && systemctl reload nginx`, `certbot delete --cert-name demo-bpt.smagri.id`.
-3. `cd /opt/bpt && docker compose --profile setup down -v`, then root: `rm -rf /opt/bpt`.
+3. `cd ~/bpt && docker compose --profile setup down -v && rm -rf ~/bpt`, as `deploy`.
 4. Check that `app.`, `demo.` and `demo-autograde.smagri.id` still answer and `docker ps` shows only their containers.
