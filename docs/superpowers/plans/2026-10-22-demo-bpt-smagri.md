@@ -19,7 +19,10 @@ dengan image AutoERP di droplet), MariaDB `11.8.9`, Redis `6.2-alpine`, GitHub A
 > are on branch `deploy/demo-smagri`. The live image is `v0.0.4` (v0.0.1 to v0.0.3 failed the checks: the checker
 > matched itself, and frappe's `node_modules`, which socketio.js needs, had been deleted). After every `up -d` or
 > `restart`: `docker compose rm -f configurator` (sawit's monitor alerts on Exited containers). Task 5 Steps 3-4 are
-> `deploy/droplet/nginx-demo-bpt.sh`.
+> `deploy/droplet/nginx-demo-bpt.sh`. Caps now: mariadb 400m, tools 1400m, always-on ±1,15 GB. Cloudflare: Proxied
+> dulu, baru certbot (port 80/443 origin cuma terbuka buat Cloudflare; DNS only bikin HTTP-01 timeout), jadi Task 5
+> Step 1/7 dibalik. Pertanyaan 1–3 terjawab: demo 23 Okt, refresh 30 hari otomatis 04:30 (`refresh-demo.sh`), login
+> Administrator + `pertamina@`/`mor3@`/`operator@example.test` (`akun_demo.py`), Asisten ikut (key dipasang Abel).
 
 **Spec:** percakapan 2026-10-22 dengan Abel; fakta server di `docs/deploy-prep.md` § Target server.
 

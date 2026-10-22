@@ -7,7 +7,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 
 | File | What |
 |---|---|
-| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1 GB. |
+| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.15 GB (always-on). |
 | `nginx-demo-bpt.sh` | Run with sudo: backs up `smagri.conf`, appends the demo-bpt block (port 8090), reloads only if `nginx -t` passes, else restores the backup. |
 | `refresh-demo.sh`, `akun_demo.py` | Fresh sample data and demo logins for the demo day (below). |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
@@ -42,10 +42,11 @@ Then, in the same `tools` container: the Indonesian wizard from `bench --site "$
 `set-config host_name https://demo-bpt.smagri.id`, `enable-scheduler`, Website Settings `disable_signup` 1, a base
 backup copied to `/home/deploy/bpt/dasar/`, `execute bpt.setup.seed_demo`, and every `_check` (CLAUDE.md, Commands). Last,
 `docker compose up -d && docker compose rm -f configurator`. `seed_demo` (7 days) takes about 20 min; its process
-peaks near 370 MB and mariadb near its 300m cap. Don't run it during an AutoERP deploy.
+peaks near 370 MB and mariadb near its 400m cap (300m then). Don't run it during an AutoERP deploy.
 
-HTTPS (Abel, with sudo): Cloudflare record `A demo-bpt` DNS only, then `sudo bash ~/bpt/nginx-demo-bpt.sh` and
-`sudo certbot --nginx -d demo-bpt.smagri.id --redirect` (that domain only), then the record to Proxied.
+HTTPS (Abel, with sudo): Cloudflare record `A demo-bpt` **Proxied** first (the origin's 80/443 are closed to the
+internet, only Cloudflare reaches them, so HTTP-01 on a DNS only record times out), then `sudo bash ~/bpt/nginx-demo-bpt.sh` and
+`sudo certbot --nginx -d demo-bpt.smagri.id --redirect` (that domain only).
 
 The Administrator password: `grep ^ADMIN_PASSWORD /home/deploy/bpt/.env`, read by the person who needs it, never pasted.
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c

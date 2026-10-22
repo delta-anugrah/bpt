@@ -58,7 +58,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 
 ## Data and users
 
-- `seed_demo` is DATA CONTOH: eight sample BPTs and demo users without passwords. Don't run it on a real site, or
+- `seed_demo` is DATA CONTOH: eight sample BPTs and demo users without passwords (on the demo server `deploy/droplet/akun_demo.py` recreates them as
+  `@example.test` with random passwords in `akun-demo.txt`). Don't run it on a real site, or
   delete the sample BPTs and the `*.test` users before go-live.
 - Real users get roles and scope through `bpt/peran.py` (`.claude/rules/peran.md`); run `peran._check` after
   loading them.
@@ -82,11 +83,11 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   - Portainer on 127.0.0.1:9443. Only 22, 80 and 443 are public.
 - **Size.** DigitalOcean Basic Regular: 2 vCPU, 3.8 GB RAM, 2 GB swap, 48 GB disk (34 GB free). The CPU idles. The
   AutoERP stack (two gunicorn workers) uses about 1.5 GB; the lowest available RAM over 2026-10-18..22 was 1.77 GB.
-  bpt at about 1 GB is the floor (reports, PDFs and Asisten may lag); about 1.5 GB is comfortable, which leaves the
+  bpt at about 1.15 GB (its caps) is the floor (reports, PDFs and Asisten may lag); about 1.5 GB is comfortable, which leaves the
   droplet almost nothing. For headroom, resize it "CPU and RAM only" to 8 GB: reversible, but it needs a power-off of
   a few minutes. Docker and nginx start at boot and every container has `restart: unless-stopped`, so all apps come
   back by themselves. Measured on the live bpt stack (2026-10-22): idle about 400 MB; during the 7-day seed (about
-  20 min) the seed process peaked near 370 MB, mariadb near its 300m cap, and the server's available RAM bottomed at
+  20 min) the seed process peaked near 370 MB, mariadb near its 300m cap (now 400m), and the server's available RAM bottomed at
   1079 MB.
 - `app.` and `demo.` are two sites on one stack, with no process of their own: switching one off frees no RAM, and
   stopping the stack also breaks demo-autograde, whose `ERP_URL` is demo.smagri.id.
@@ -94,12 +95,13 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   1. A proxied A record on Cloudflare for the new name (there is no wildcard).
   2. bpt as its own compose project (`/home/deploy/bpt`) with its own MariaDB 11.8 (AutoERP's is 10.6 and is production),
      Redis and volumes, on 127.0.0.1:8090.
-  3. `mem_limit` on every container, about 1 GB in total (one gunicorn worker, one queue worker), and a high
+  3. `mem_limit` on every container, about 1.15 GB in total (one gunicorn worker, one queue worker), and a high
      `oom_score_adj`, so bpt dies first, like the autograde demo.
   4. A new `server` block at the end of `/etc/nginx/sites-available/smagri.conf` (sawit's rule: one file for every
      domain; back it up first; `deploy/droplet/nginx-demo-bpt.sh` does this and restores the backup if the test
      fails), then `nginx -t`, `systemctl reload nginx` (graceful) and `certbot --nginx -d <name>
-     --redirect` (that domain only). Cloudflare record DNS only until the certificate exists, Proxied after. These
+     --redirect` (that domain only). Cloudflare record Proxied first, then certbot: the origin's 80/443 are closed to the internet (only Cloudflare
+     reaches them), so HTTP-01 on a DNS only record times out (sawit's older order, 2026-10-22). These
      need root: `deploy`'s sudo asks for a password and root SSH is refused, so Abel runs them himself.
 - **Release like autoerp does**: its `.github/workflows/deploy.yml` (a `v*.*.*` tag builds the image and pushes it to
   ghcr, then over SSH backs up, swaps the tag in `.env`, migrates, and rolls back if unhealthy) and
