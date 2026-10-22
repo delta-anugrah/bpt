@@ -1,0 +1,73 @@
+# syntax=docker/dockerfile:1
+# The bpt image: Frappe and ERPNext at the commits bpt is developed and checked on, plus bpt itself.
+# Built by .github/workflows/image.yml on a version tag; the droplet only pulls it (deploy/droplet/).
+# Layout follows frappe_docker's images/layered/Containerfile, so the compose of frappe_docker runs it unchanged.
+
+# The toolchain (Python 3.14.7, Node 24) of frappe/erpnext:v16.35.0, the image AutoERP runs on the same droplet.
+# Pinned by digest: a moving tag would build different images from the same commit.
+ARG BUILD_IMAGE=frappe/build:v16.35.0@sha256:1287daac854c11a0f422809e9d46f6e183609f98f6a80c81972a94b25c0c06ec
+ARG BASE_IMAGE=frappe/base:v16.35.0@sha256:e22739dbdcf1d2267711e369bc65cdd5f8ca15e4f474fe883cc9f1905cb4b023
+
+FROM ${BUILD_IMAGE} AS builder
+
+# docs/deploy-prep.md, Versions: a newer ERPNext develop doesn't build on this Frappe.
+ARG FRAPPE_SHA=2231252fe8caf420e89914b2209d510d6de5aa9f
+ARG ERPNEXT_SHA=83f5c0349474ed26b067097b749ee05fe4e59209
+
+USER frappe
+WORKDIR /home/frappe
+
+# bench clones an app from a local repo by branch (`git clone <path> --branch`), never by commit, so each pinned commit
+# becomes the branch `bpt-pin` of a one-commit local repo.
+RUN set -eux; \
+	for app in frappe:${FRAPPE_SHA} erpnext:${ERPNEXT_SHA}; do \
+		name=${app%%:*}; sha=${app#*:}; \
+		git init -q /tmp/$name; \
+		git -C /tmp/$name fetch -q --depth 1 https://github.com/frappe/$name $sha; \
+		git -C /tmp/$name checkout -q -b bpt-pin FETCH_HEAD; \
+		test "$(git -C /tmp/$name rev-parse HEAD)" = "$sha"; \
+	done; \
+	bench init --frappe-path /tmp/frappe --frappe-branch bpt-pin \
+		--no-procfile --no-backups --skip-redis-config-generation /home/frappe/frappe-bench; \
+	cd /home/frappe/frappe-bench; \
+	bench get-app --branch bpt-pin /tmp/erpnext
+
+# The build context is this repo without .git (.dockerignore), so it is committed into a local repo the same way.
+COPY --chown=frappe:0 . /tmp/bpt
+ARG BPT_SHA=unknown
+RUN set -eux; \
+	git -C /tmp/bpt init -q -b bpt-pin; \
+	git -C /tmp/bpt add -A; \
+	git -C /tmp/bpt -c user.name=build -c user.email=build@localhost commit -q -m "bpt ${BPT_SHA}"; \
+	cd /home/frappe/frappe-bench; \
+	bench get-app --branch bpt-pin /tmp/bpt; \
+	printf 'frappe %s\nerpnext %s\nbpt %s\n' "${FRAPPE_SHA}" "${ERPNEXT_SHA}" "${BPT_SHA}" > BUILD_INFO; \
+	echo "{}" > sites/common_site_config.json; \
+	find apps -mindepth 1 -path "*/.git" -prune -exec rm -rf {} +; \
+	find apps -mindepth 2 -maxdepth 2 -name node_modules -prune -exec rm -rf {} +; \
+	rm -rf /tmp/frappe /tmp/erpnext /tmp/bpt /home/frappe/.cache/yarn /home/frappe/.npm; \
+	find logs -type f -exec truncate -s 0 {} +; \
+	chmod -R g=u /home/frappe/frappe-bench
+
+FROM ${BASE_IMAGE}
+
+USER frappe
+COPY --from=builder --chown=frappe:0 /home/frappe/frappe-bench /home/frappe/frappe-bench
+WORKDIR /home/frappe/frappe-bench
+
+# Assets live in the image, not in the `sites` volume: the entrypoint links sites/assets to them on every start, so a
+# new image never serves the old bundles (the stale assets.json that hit AutoERP on 2026-09-22).
+RUN chmod g=u /home/frappe/frappe-bench && \
+	cp -r sites/assets assets && \
+	rm -rf sites/assets
+
+VOLUME ["/home/frappe/frappe-bench/sites", "/home/frappe/frappe-bench/logs"]
+
+USER root
+# frappe_docker fcc73cf55d202e68ab58885cdcc61a8616d08b51, resources/core
+ADD --chmod=755 https://raw.githubusercontent.com/frappe/frappe_docker/fcc73cf55d202e68ab58885cdcc61a8616d08b51/resources/core/main-entrypoint.sh /usr/local/bin/entrypoint.sh
+ADD --chmod=755 https://raw.githubusercontent.com/frappe/frappe_docker/fcc73cf55d202e68ab58885cdcc61a8616d08b51/resources/core/start.sh /usr/local/bin/start.sh
+
+USER frappe
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["start.sh"]
