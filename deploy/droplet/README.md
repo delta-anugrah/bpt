@@ -9,6 +9,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 |---|---|
 | `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1 GB. |
 | `nginx-demo-bpt.sh` | Run with sudo: backs up `smagri.conf`, appends the demo-bpt block (port 8090), reloads only if `nginx -t` passes, else restores the backup. |
+| `refresh-demo.sh`, `akun_demo.py` | Fresh sample data and demo logins for the demo day (below). |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
 
 The image comes from `.github/workflows/image.yml` (tag `vX.Y.Z` → `ghcr.io/delta-anugrah/bpt:vX.Y.Z`). The droplet
@@ -50,11 +51,15 @@ The Administrator password: `grep ^ADMIN_PASSWORD /home/deploy/bpt/.env`, read b
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
 'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`.
 
-## Refresh the sample data (the day before the demo)
+## Refresh the sample data (the morning of the demo)
 
-`seed_demo` counts 7 days back from the day it runs. Restore the base backup in `dasar/`, then seed again:
-`bench --site "$SITE" restore <dasar dump> --db-root-password "$MARIADB_ROOT_PASSWORD"` and
-`bench --site "$SITE" execute bpt.setup.seed_demo`, in `tools`.
+`seed_demo` counts back from the day it runs, so "today" is empty the day after a seed. `./refresh-demo.sh 30`
+(as `deploy`, in `~/bpt`) removes bpt's web containers, restores the base backup in `dasar/`, seeds 30 days (falls back
+to 7 if that fails), recreates the demo logins (`akun_demo.py`: `pertamina@`, `mor3@` and `operator@example.test`,
+fresh passwords in `akun-demo.txt`, chmod 600, with Administrator's) and brings bpt back up. A RAM guard stops the seed
+below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at 04:30:
+`nohup setsid bash -c 'sleep $(( $(date -d "tomorrow 04:30" +%s) - $(date +%s) )); ./refresh-demo.sh 30 > refresh.log 2>&1' &`.
+Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted.
 
 ## New version
 
