@@ -29,8 +29,8 @@ docker run --rm --entrypoint bash "$IMAGE" -c '
 
 	env/bin/python -c "import weasyprint; weasyprint.HTML(string=\"<p>x</p>\").write_pdf()" || gagal "weasyprint"
 
-	if grep -rqE "x-access-token:|gh[po]_[A-Za-z0-9]{20}|sk-ant-[A-Za-z0-9]" apps sites BUILD_INFO 2>/dev/null; then
-		gagal "kredensial di dalam image"
-	fi
+	# File names only, never the match itself: a real token must not reach the CI log.
+	kena=$(grep -rlE "x-access-token:|gh[po]_[A-Za-z0-9]{20}|sk-ant-[A-Za-z0-9]" apps sites BUILD_INFO 2>/dev/null || true)
+	[ -z "$kena" ] || gagal "kredensial di dalam image? $(echo "$kena" | head -20 | tr "\n" " ")"
 	echo "OK: $(tr "\n" " " < BUILD_INFO)"
 '
