@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json.schemastore.org/claude-code-settings.json",
+ "permissions": {
+  "allow": [
+   "Bash(python3.14 -m bpt.rbs)",
+   "Bash(bench --site bpt.localhost execute bpt.peran._check)",
+   "Bash(bench --site bpt.localhost execute bpt.blokir._check)",
+   "Bash(bench --site bpt.localhost execute bpt.cetak._check)",
+   "Bash(bench --site bpt.localhost execute bpt.pengiriman._check)",
+   "Bash(bench --site bpt.localhost execute bpt.asisten._check)",
+   "Bash(bench --site bpt.localhost execute bpt.setup._check_seed)",
+   "Bash(bench build --app bpt)",
+   "Bash(node tools/twintest.mjs)",
+   "Bash(node tools/petatest.mjs)",
+   "Bash(node tools/asistentest.mjs)"
+  ],
+  "deny": [
+   "Bash(bench new-site *)",
+   "Bash(bench drop-site *)",
+   "Bash(bench --site pks.localhost *)",
+   "Bash(bench --site autoerp.localhost *)",
+   "Bash(bench set-config -g developer_mode *)",
+   "Bash(bench --site bpt.localhost set-config developer_mode *)",
+   "Bash(bench --site bpt.localhost set-config -p developer_mode *)",
+   "Bash(bench --site bpt.localhost set-config anthropic_api_key *)"
+  ]
+ },
+ "hooks": {
+  "PreToolUse": [
+   {
+    "matcher": "Edit|Write|MultiEdit",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard_generated.py"
+     }
+    ]
+   }
+  ]
+ }
+}

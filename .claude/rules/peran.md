@@ -1,0 +1,59 @@
+---
+paths:
+  - "bpt/**/*.py"
+  - "bpt/bpt/doctype/**/*.json"
+  - "bpt/public/js/**"
+  - "tools/peta_desk.mjs"
+  - "tools/desk_crawl.mjs"
+  - "tools/masuk.sh"
+---
+
+# Who sees which BPT: scope and hardening (`bpt/peran.py`)
+
+The roles are in CLAUDE.md (App map, `bpt/peran.py`). Before you change a whitelisted method, an override, a
+report, a print or a permission, read this, then run `peran._check`, `blokir._check` and the `leak-hunter` agent
+on the diff.
+
+- Scope is native User Permissions that only `peran` writes (`atur`, and `atur_mor` for a MOR, both through
+  `_tulis`): Company, the company's root Warehouse, its BPT
+  Plant Floor(s) and their Workstations. Frappe filters on a doc's own Link fields only, so all four are needed (Retest
+  Tabung and Tabung LPG link a Plant Floor, Downtime Entry a Workstation, the stock reports a Warehouse).
+  `sinkron` re-derives them on migrate, on a new or moved Workstation/Plant Floor, and when a Company permission is
+  added in Desk (doc_events → `peran.ubah`). Pertamina has none.
+- A BPT User or Pemilik BPT with no Company permission, or a Pertamina MOR user with no BPT permission, would see every
+  BPT (Frappe's default), so `saring` refuses them outright (fail closed); `_check` fails on one.
+- `pengiriman.isi`/`validate` only list and ship cylinders last retested at the DO company's BPTs.
+- Hardening from a tenant leak hunt (2026-10-20), for everyone but Administrator and System Manager:
+  - `peran.saring` (before_request) strips `ignore_user_permissions` (reportview, link search), a link search's
+    custom `query` (ERPNext's run raw SQL) and a report's `user`. It holds a report's company/warehouse filter to
+    the user's own (stock reports have no Company column, so Frappe's row filter lets other companies through) and
+    refuses ERPNext portal pages, prints of records the user can't read, and doc methods without write permission.
+  - Overrides: `query_report.run` (Downtime Analysis' chart rebuilt from the user's own rows), and ERPNext's
+    unchecked `get_stock_summary`, `get_bin_details`, `get_workstations`. `has_website_permission` for Delivery Note
+    follows Desk permission (ERPNext's allows any DO of a readable customer, and the sample customer is shared).
+  - Tabung LPG `do_terakhir` is permlevel 1 (not Pertamina); Asisten refuses a Link column to a doctype the asker
+    can't read.
+  - Second round, after the MOR role (2026-10-20): only the `erpnext.*` methods in `peran.ERPNEXT_BOLEH` (what BPT's
+    screens call, crawled per role) are allowed, because many ERPNext stock helpers have no permission check;
+    `frappe.desk.treeview.*` is refused; `get_user_permissions` is pinned to the caller; the cancel-all tree needs
+    cancel permission; scoped users get no doctype-wide realtime room (their lists don't live-refresh); boot drops
+    the companies a user can't read; a scoped role with no scope is refused outright (fail closed); the Plant
+    Floor form's stock summary comes back empty for a warehouse the user can't read.
+  - Third round, a 5-angle sweep (2026-10-21): `User.bpt_mor` is permlevel 1 like `User.roles` (a MOR user could
+    re-scope itself from User Settings); `_tulis` clears the cached User Permissions again after commit (a request
+    running during a re-scope cached the old scope); a document's methods need write permission through every
+    route (`run_doc_method`, `/api/v2/document/…/method/…`, v1 `run_method`); the report override applies the
+    company/warehouse hold itself too; the mapper's method meets the same `ERPNEXT_BOLEH`. A recheck replayed all
+    22 findings and crawled every kept screen per role (no other company's name in any page or boot); `_check`
+    replays every bypass found.
+  - Final sweep (2026-10-21): the search bar's global search (`peran.cari_global`, an override) keeps only records
+    the user may read (Frappe checked the doctype only: owners saw other BPTs' DOs and gudang) and that still exist;
+    `get_open_count` on an unreadable record is a 403, not Frappe's 500; Company's `check_if_transactions_exist`
+    runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators print their own DOs.
+    A report call with no top-level `report_name` (export_query's `form_params`) is a 403, not Frappe's 500.
+  - Accepted, low: every Desk user can list User and Item names (Frappe's Desk User select), and Connections counts
+    on the shared Item/Customer count every company. The User list is "not found" for non-System-Managers (search bar
+    too); only their own User form opens.
+  - A permission check that may say no without throwing goes through `peran.boleh`: `frappe.has_permission` with a
+    doc shows the user Frappe's reason in a dialog even when nobody throws (permissions.py asks again for the
+    doctype with print_logs on).

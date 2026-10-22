@@ -1,0 +1,109 @@
+# Deploy prep: what a server needs
+
+Notes gathered while setting up a second machine (2026-10-22), for the day bpt goes onto a server. Each item says what
+breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKILL.md`.
+
+## Versions (pin them)
+
+- **Frappe** `2231252fe8caf420e89914b2209d510d6de5aa9f` and **ERPNext** `83f5c0349474ed26b067097b749ee05fe4e59209`
+  (AutoERP's upstream base), or AutoERP at a commit before the Palm Mill merge. AutoERP `main` carries the sawit
+  module since 2026-09-12; never deploy it under bpt. A newer ERPNext `develop` doesn't build on this Frappe.
+- **MariaDB 11.8 LTS** (or 12.2.x). Not 12.3+: `TO_DATE` is reserved there and ERPNext's tax rules fail (error
+  1064), so every DO breaks. Pin the image or package so an OS update can't move it.
+- **Python 3.14**, Node 24 (24.21 on the second machine), Redis.
+
+## Database
+
+- utf8mb4: `character-set-server=utf8mb4`, `collation-server=utf8mb4_unicode_ci`,
+  `character-set-client-handshake=FALSE`.
+- Reachable from the app host only, never the internet. Root password in a secret store, not in the repo.
+- Backups: `bench --site <site> backup --with-files` on a schedule, copied off the server, and a restore tested once.
+
+## System packages
+
+- **Pango** (and its GLib deps) for WeasyPrint. Without it every PDF fails: Surat Jalan, prints, Asisten reports
+  (`cetak._check`, `asisten._check`).
+
+## Site setup order
+
+1. `bench new-site <site> --install-app erpnext` (not bpt yet: its install needs the wizard's language and time zone).
+2. Setup wizard **in Indonesian**. The browser wizard only lists enabled Languages and `id` is off by default, so run
+   it from `bench console` (snippet in the setup-bench skill). An English wizard names the roots in English
+   ("All Departments") and BPT companies created later fail on "Semua Departemen".
+3. `bench --site <site> install-app bpt`, then `migrate` and `bench build --app bpt`.
+4. Never turn on `developer_mode`.
+5. Run every `_check` (CLAUDE.md, Commands) and `node tools/desk_crawl.mjs` before opening it to users.
+
+## Production processes
+
+- `bench setup production` (nginx + supervisor) instead of `bench start`, which is a dev server (Werkzeug debugger,
+  auto-reload).
+- Restart the workers after any `hooks.py` change, then `clear-cache`: old workers write the old hooks back into the
+  cache and silently drop `peran.saring` and the permission overrides (CLAUDE.md, Commands).
+- Scheduler on (`bench --site <site> enable-scheduler`): `stok.tutup_kemarin` closes each day's stock at night.
+
+## Live update (BPT Live without refresh)
+
+- The twin updates when a station's status or a retest changes, over socket.io. socket.io's Node process must reach
+  the site by its hostname. On a Mac, `*.localhost` doesn't resolve in Node, hence `127.0.0.1 bpt.localhost` in
+  `/etc/hosts`. On a server, use a real domain with DNS, and let nginx proxy `/socket.io` (`bench setup production`
+  does it). Without it the twin still loads, but only shows changes after a refresh.
+
+## Asisten BPT (Claude)
+
+- `bench --site <site> set-config anthropic_api_key <key>`. A workspace-scoped key, with a spend limit set on that
+  workspace in the Anthropic Console. Without it the app works but the assistant can't answer.
+- It reads only (four locks, `.claude/rules/asisten.md`); keep `asisten._check` green after any change near it.
+- Voice uses the browser's Web Speech API: Chrome, over HTTPS (browsers block the microphone on plain HTTP).
+
+## Data and users
+
+- `seed_demo` is DATA CONTOH: eight sample BPTs and demo users without passwords. Don't run it on a real site, or
+  delete the sample BPTs and the `*.test` users before go-live.
+- Real users get roles and scope through `bpt/peran.py` (`.claude/rules/peran.md`); run `peran._check` after
+  loading them.
+
+## Security
+
+- HTTPS only (`bench setup lets-encrypt` or the host's certificate).
+- Secrets (DB root password, Anthropic key, site `encryption_key`) outside git; site_config.json is per server.
+- Run `leak-hunter` (`.claude/agents/`) on any change to permissions, APIs, Asisten or reports before deploying it.
+
+## Target server: the smagri.id droplet
+
+Proposed home of the client demo, next to the sawit apps, which must keep running. Checked read-only on 2026-10-22
+(`ssh autoerpprod`). Don't write its IP into the repo: Cloudflare hides it.
+
+- **What runs there.** Docker only, behind the host's nginx and certbot. DNS on Cloudflare, proxied, SSL Full (strict).
+  - `app.smagri.id` and `demo.smagri.id`: one AutoERP stack (`/opt/autoerp`, Frappe/ERPNext 16.35.0, MariaDB 10.6)
+    on 127.0.0.1:8080; the Host header picks the site.
+  - `demo-autograde.smagri.id`: `/opt/autograde-demo` on 127.0.0.1:8100, capped at 700 MB and 1 CPU so it dies
+    before production does.
+  - Portainer on 127.0.0.1:9443. Only 22, 80 and 443 are public.
+- **Size.** DigitalOcean Basic Regular: 2 vCPU, 3.8 GB RAM, 2 GB swap, 48 GB disk (34 GB free). The CPU idles. The
+  AutoERP stack (two gunicorn workers) uses about 1.5 GB; the lowest available RAM over 2026-10-18..22 was 1.77 GB.
+  bpt at about 1 GB is the floor (reports, PDFs and Asisten may lag); about 1.5 GB is comfortable, which leaves the
+  droplet almost nothing. For headroom, resize it "CPU and RAM only" to 8 GB: reversible, but it needs a power-off of
+  a few minutes. Docker and nginx start at boot and every container has `restart: unless-stopped`, so all apps come
+  back by themselves.
+- `app.` and `demo.` are two sites on one stack, with no process of their own: switching one off frees no RAM, and
+  stopping the stack also breaks demo-autograde, whose `ERP_URL` is demo.smagri.id.
+- **A fourth subdomain needs no downtime**: no name or port clashes.
+  1. A proxied A record on Cloudflare for the new name (there is no wildcard).
+  2. bpt as its own compose project (`/opt/bpt`) with its own MariaDB 11.8 (AutoERP's is 10.6 and is production),
+     Redis and volumes, on 127.0.0.1:8090.
+  3. `mem_limit` on every container, about 1 GB in total (one gunicorn worker, one queue worker), and a high
+     `oom_score_adj`, so bpt dies first, like the autograde demo.
+  4. Its own nginx file, never an edit of `smagri.conf`, named to sort after it (e.g. `smagri_bpt.conf`) so
+     app.smagri.id stays the default for unknown hosts on 443. Then `nginx -t`, `systemctl reload nginx` (graceful)
+     and `certbot --nginx -d <name>`. These need root: `deploy`'s sudo asks for a password.
+- **Release like autoerp does**: its `.github/workflows/deploy.yml` (a `v*.*.*` tag builds the image and pushes it to
+  ghcr, then over SSH backs up, swaps the tag in `.env`, migrates, and rolls back if unhealthy) and
+  `deploy/Containerfile`. Only the first setup (site, Indonesian wizard, `install-app bpt`, seed) is done once, by
+  hand, inside the container.
+- **Never build the image on the droplet**: a Frappe asset build can exhaust its RAM and take production down. Build
+  it in CI (autoerp's images come from `ghcr.io/delta-anugrah`) or with buildx for linux/amd64, and pull it from a
+  registry. A `docker load`ed image is lost to the weekly `docker image prune -a` (Sunday 03:30, images unused for
+  7 days) once its containers are removed.
+- Other memory users: AutoERP's deploys (migrate), its nightly backup (02:15) and monthly restore test (03:45 on the
+  2nd), and a root `resource-check.sh` every 15 minutes (`/opt/monitor`, unreadable as `deploy`).
