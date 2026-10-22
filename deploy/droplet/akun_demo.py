@@ -35,6 +35,8 @@ for email, first, last, roles, scope in AKUN:
 	baris.append(f"{email}\t{sandi}")
 frappe.db.commit()
 
-with open(sys.argv[1], "w") as f:
+# Created 0600 from the start: the passwords never sit in a world-readable file, not even for a moment.
+with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+	os.fchmod(f.fileno(), 0o600)
 	f.write("\n".join(baris) + "\n")
 print("akun:", ", ".join(b.split("\t")[0] for b in baris))
