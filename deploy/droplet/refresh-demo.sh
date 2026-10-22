@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fresh sample data for the demo day, run as `deploy` in ~/bpt (unattended, e.g. at 04:30 the morning of the demo):
-# the base backup (dasar/, before any sample data) is restored, seed_demo runs for DAYS days ending today, the demo
+# the base backup (dasar/, before any sample data) is restored, seed_demo's steps run for DAYS days ending today (seed_panjang.py, committed per BPT), the demo
 # logins are recreated (akun_demo.py → akun-demo.txt), and bpt comes back up. If the long seed fails, it falls back
 # to 7 days, so the demo never starts empty. Sawit's apps are not touched; a RAM guard stops the seed below 300 MB.
 #   ./refresh-demo.sh 30 > refresh.log 2>&1
@@ -15,7 +15,7 @@ seed() {
 	log "restore $DUMP"
 	tools tools bash -c "bench --site \"\$SITE\" restore /dasar/$(basename "$DUMP") --db-root-password \"\$MARIADB_ROOT_PASSWORD\" --force" || return 1
 	log "seed_demo days=$1"
-	tools --name bpt-seed tools bash -c "bench --site \"\$SITE\" execute bpt.setup.seed_demo --kwargs '{\"days\": $1}'" &
+	tools --name bpt-seed tools bash -c "cd sites && ../env/bin/python /out/seed_panjang.py $1" &
 	local pid=$!
 	while kill -0 "$pid" 2>/dev/null; do
 		a=$(free -m | awk '/Mem/{print $7}')

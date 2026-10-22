@@ -1,0 +1,25 @@
+"""seed_demo for many days (refresh-demo.sh): the same steps, committed per BPT. seed_demo commits once at the end, and
+30 days of eight BPTs pass Frappe's 200,000-writes-per-transaction guard (TooManyWritesError at a DO submit,
+2026-10-22), which rolls everything back. Run inside `tools`: cd sites && ../env/bin/python /out/seed_panjang.py 30
+"""
+
+import os
+import sys
+
+import frappe
+
+frappe.init(site=os.environ["SITE"], sites_path=".")
+frappe.connect()
+
+from bpt import setup  # noqa: E402
+
+days = int(sys.argv[1])
+# one BPT's 30 days still pass 200,000 (its DOs post a ledger row per cylinder); the guard is for runaway requests
+frappe.db.MAX_WRITES_PER_TRANSACTION = 5_000_000
+setup.ensure_setup()
+frappe.db.commit()
+for s in setup.SITUS:
+	print(setup._seed_situs(s, days, 1450), flush=True)  # seed_demo's default per_day
+	frappe.db.commit()
+setup._pengguna_pertamina()
+frappe.db.commit()
