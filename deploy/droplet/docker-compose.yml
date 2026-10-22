@@ -1,0 +1,180 @@
+# The temporary BPT demo on the smagri droplet (/opt/bpt), next to AutoERP and the autograde demo, which must keep
+# running. Derived from /opt/autoerp/docker-compose.prod.yml (frappe_docker's compose.yaml + MariaDB), with:
+# - its own project, MariaDB, Redis, volumes and network: nothing is shared with AutoERP;
+# - only 127.0.0.1:8090 open; the host's nginx + certbot face the internet (Cloudflare Full (strict));
+# - a memory cap on every container and a high oom_score_adj, so when RAM runs out bpt dies, not production.
+#   The caps add up to about 1 GB; raise them (to 1.3 GB at most) only after the RAM test in deploy/droplet/README.md.
+name: bpt
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "3"
+
+x-image: &image
+  image: ${BPT_IMAGE:?BPT_IMAGE must be an exact tag, never latest}
+  logging: *logging
+  restart: unless-stopped
+  oom_score_adj: 500
+
+x-backend-env: &backend-env
+  DB_HOST: mariadb
+  DB_PORT: "3306"
+  REDIS_CACHE: redis-cache:6379
+  REDIS_QUEUE: redis-queue:6379
+  SOCKETIO_PORT: "9000"
+
+x-backend: &backend
+  <<: *image
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+  environment:
+    <<: *backend-env
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
+
+services:
+  # Writes common_site_config.json and exits; the others wait for it to finish, not just start.
+  configurator:
+    <<: *image
+    restart: "no"
+    entrypoint: ["bash", "-c"]
+    command:
+      - >
+        ls -1 apps > sites/apps.txt;
+        bench set-config -g db_host $$DB_HOST;
+        bench set-config -gp db_port $$DB_PORT;
+        bench set-config -g redis_cache "redis://$$REDIS_CACHE";
+        bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
+        bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
+        bench set-config -gp socketio_port $$SOCKETIO_PORT;
+    environment:
+      <<: *backend-env
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+    mem_limit: 256m
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+  backend:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      GUNICORN_WORKERS: "1"
+      GUNICORN_THREADS: "4"
+      GUNICORN_TIMEOUT: "120"
+    mem_limit: 300m
+    cpus: 1.0
+
+  # One worker for every queue: a demo has few jobs.
+  queue:
+    <<: *backend
+    command: bench worker --queue short,default,long
+    mem_limit: 140m
+
+  # stok.tutup_kemarin closes each day's stock at night.
+  scheduler:
+    <<: *backend
+    command: bench schedule
+    mem_limit: 130m
+
+  websocket:
+    <<: *image
+    command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+    environment:
+      <<: *backend-env
+    mem_limit: 110m
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  frontend:
+    <<: *image
+    command: ["nginx-entrypoint.sh"]
+    environment:
+      BACKEND: backend:8000
+      SOCKETIO: websocket:9000
+      # The site comes from the Host header the host's nginx passes on (demo-bpt.smagri.id).
+      FRAPPE_SITE_NAME_HEADER: $$host
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: "120"
+      CLIENT_MAX_BODY_SIZE: 50m
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+    ports:
+      - "127.0.0.1:8090:8080"
+    mem_limit: 20m
+    depends_on:
+      - backend
+      - websocket
+
+  # 11.8 LTS, as on the dev machines; never 12.3+ (TO_DATE is reserved there and ERPNext's tax rules fail).
+  mariadb:
+    image: mariadb:11.8.9
+    logging: *logging
+    restart: unless-stopped
+    oom_score_adj: 500
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --character-set-client-handshake=FALSE
+      - --skip-name-resolve
+      - --innodb-buffer-pool-size=128M
+      - --performance-schema=OFF
+      - --max-connections=60
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?set in .env}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 300m
+    cpus: 1.0
+
+  redis-cache:
+    image: redis:6.2-alpine
+    command: ["redis-server", "--maxmemory", "24mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    logging: *logging
+    restart: unless-stopped
+    oom_score_adj: 500
+    mem_limit: 32m
+
+  redis-queue:
+    image: redis:6.2-alpine
+    logging: *logging
+    restart: unless-stopped
+    oom_score_adj: 500
+    volumes:
+      - redis-queue-data:/data
+    mem_limit: 16m
+
+  # One-off bench commands (new-site, wizard, seed, _check): `docker compose run --rm tools bash -c '…'`.
+  # Its own cap, so a heavy seed can't push the running services out.
+  tools:
+    <<: *image
+    restart: "no"
+    profiles: [setup]
+    entrypoint: ["/usr/local/bin/entrypoint.sh"]
+    command: ["bash"]
+    env_file: .env
+    environment:
+      <<: *backend-env
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+    mem_limit: 1g
+
+volumes:
+  sites:
+  db-data:
+  redis-queue-data:

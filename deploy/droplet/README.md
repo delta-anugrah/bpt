@@ -1,0 +1,60 @@
+# The temporary demo on the smagri droplet
+
+`https://demo-bpt.smagri.id`, for a client demo, on the droplet that runs AutoERP (`app.` and `demo.smagri.id`) and
+the autograde demo. Those must keep running: nothing here touches `/opt/autoerp`, `/opt/autograde-demo` or their
+containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
+`docs/superpowers/plans/2026-10-22-demo-bpt-smagri.md`.
+
+| File | What |
+|---|---|
+| `docker-compose.yml` | `/opt/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1 GB. |
+| `.env.example` | The shape of `/opt/bpt/.env` (chmod 600, created on the droplet, never in git). |
+
+The image comes from `.github/workflows/image.yml` (tag `vX.Y.Z` → `ghcr.io/delta-anugrah/bpt:vX.Y.Z`). The droplet
+pulls it with its existing GHCR login; never `docker logout ghcr.io` there, AutoERP's deploys depend on it.
+
+## Install (as `deploy`, in `/opt/bpt`)
+
+`/opt/bpt` itself needs root once: `install -d -o deploy -g deploy -m 750 /opt/bpt`.
+
+```bash
+umask 077
+printf 'BPT_IMAGE=ghcr.io/delta-anugrah/bpt:v0.0.1\nSITE=demo-bpt.smagri.id\nMARIADB_ROOT_PASSWORD=%s\nADMIN_PASSWORD=%s\n' \
+  "$(openssl rand -hex 24)" "$(openssl rand -hex 12)" > .env
+docker compose pull && docker compose up -d mariadb redis-cache redis-queue configurator
+docker compose run --rm tools bash -c 'bench new-site "$SITE" --db-root-username root \
+  --db-root-password "$MARIADB_ROOT_PASSWORD" --admin-password "$ADMIN_PASSWORD" \
+  --mariadb-user-host-login-scope="%" --install-app erpnext'
+```
+
+`--mariadb-user-host-login-scope="%"`: without it the site's DB user is granted to the container's IP, which changes
+on restart, and the site dies with "Access denied" later (sawit's trap #6).
+
+Then, in the same `tools` container: the Indonesian wizard from `bench --site "$SITE" console`
+(`.claude/skills/setup-bench/SKILL.md`, section 3), `install-app bpt`, `migrate`,
+`set-config host_name https://demo-bpt.smagri.id`, `enable-scheduler`, Website Settings `disable_signup` 1, a base
+backup copied to `/opt/bpt/dasar/`, `execute bpt.setup.seed_demo`, and every `_check` (CLAUDE.md, Commands). Last,
+`docker compose up -d`.
+
+The Administrator password: `grep ^ADMIN_PASSWORD /opt/bpt/.env`, read by the person who needs it, never pasted.
+The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
+'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`.
+
+## Refresh the sample data (the day before the demo)
+
+`seed_demo` counts 7 days back from the day it runs. Restore the base backup in `dasar/`, then seed again:
+`bench --site "$SITE" restore <dasar dump> --db-root-password "$MARIADB_ROOT_PASSWORD"` and
+`bench --site "$SITE" execute bpt.setup.seed_demo`, in `tools`.
+
+## New version
+
+Tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d`, then
+`docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart.
+
+## Remove after the demo (deletes the demo's data)
+
+1. Cloudflare: delete the `demo-bpt` record.
+2. Root: remove the `demo-bpt.smagri.id` server blocks from `/etc/nginx/sites-available/smagri.conf`,
+   `nginx -t && systemctl reload nginx`, `certbot delete --cert-name demo-bpt.smagri.id`.
+3. `cd /opt/bpt && docker compose --profile setup down -v`, then root: `rm -rf /opt/bpt`.
+4. Check that `app.`, `demo.` and `demo-autograde.smagri.id` still answer and `docker ps` shows only their containers.
