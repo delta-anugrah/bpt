@@ -16,7 +16,10 @@ dengan image AutoERP di droplet), MariaDB `11.8.9`, Redis `6.2-alpine`, GitHub A
 
 > **Changed while executing (2026-10-22):** root SSH is refused, so the stack lives in `/home/deploy/bpt`, not
 > `/opt/bpt`, and Abel runs the nginx/certbot steps himself with sudo. `main` needs a PR, so the work and the tags
-> are on branch `deploy/demo-smagri`.
+> are on branch `deploy/demo-smagri`. The live image is `v0.0.4` (v0.0.1 to v0.0.3 failed the checks: the checker
+> matched itself, and frappe's `node_modules`, which socketio.js needs, had been deleted). After every `up -d` or
+> `restart`: `docker compose rm -f configurator` (sawit's monitor alerts on Exited containers). Task 5 Steps 3-4 are
+> `deploy/droplet/nginx-demo-bpt.sh`.
 
 **Spec:** percakapan 2026-10-22 dengan Abel; fakta server di `docs/deploy-prep.md` § Target server.
 

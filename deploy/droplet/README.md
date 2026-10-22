@@ -8,10 +8,16 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 | File | What |
 |---|---|
 | `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1 GB. |
+| `nginx-demo-bpt.sh` | Run with sudo: backs up `smagri.conf`, appends the demo-bpt block (port 8090), reloads only if `nginx -t` passes, else restores the backup. |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
 
 The image comes from `.github/workflows/image.yml` (tag `vX.Y.Z` → `ghcr.io/delta-anugrah/bpt:vX.Y.Z`). The droplet
-pulls it with its existing GHCR login; never `docker logout ghcr.io` there, AutoERP's deploys depend on it.
+pulls it with its GHCR login, account `supportusahaai` (AutoERP's deploys depend on it; never `docker logout ghcr.io`).
+That account needs read access to the `delta-anugrah/bpt` repo, or the pull is denied.
+
+⚠️ Sawit's monitor (`/opt/monitor/resource-check.sh`) alerts Discord on any Exited container except
+`autoerp-configurator`. `configurator` runs once and exits 0, so after every `docker compose up -d` or `restart`:
+`docker compose rm -f configurator`.
 
 ## Install (as `deploy`, in `/home/deploy/bpt`)
 
@@ -19,9 +25,9 @@ In `deploy`'s home, so no root is needed (root SSH is refused): `mkdir -m 750 ~/
 
 ```bash
 umask 077
-printf 'BPT_IMAGE=ghcr.io/delta-anugrah/bpt:v0.0.3\nSITE=demo-bpt.smagri.id\nMARIADB_ROOT_PASSWORD=%s\nADMIN_PASSWORD=%s\n' \
+printf 'BPT_IMAGE=ghcr.io/delta-anugrah/bpt:v0.0.4\nSITE=demo-bpt.smagri.id\nMARIADB_ROOT_PASSWORD=%s\nADMIN_PASSWORD=%s\n' \
   "$(openssl rand -hex 24)" "$(openssl rand -hex 12)" > .env
-docker compose pull && docker compose up -d mariadb redis-cache redis-queue configurator
+docker compose pull && docker compose up -d mariadb redis-cache redis-queue configurator && docker compose rm -f configurator
 docker compose run --rm tools bash -c 'bench new-site "$SITE" --db-root-username root \
   --db-root-password "$MARIADB_ROOT_PASSWORD" --admin-password "$ADMIN_PASSWORD" \
   --mariadb-user-host-login-scope="%" --install-app erpnext'
@@ -34,7 +40,11 @@ Then, in the same `tools` container: the Indonesian wizard from `bench --site "$
 (`.claude/skills/setup-bench/SKILL.md`, section 3), `install-app bpt`, `migrate`,
 `set-config host_name https://demo-bpt.smagri.id`, `enable-scheduler`, Website Settings `disable_signup` 1, a base
 backup copied to `/home/deploy/bpt/dasar/`, `execute bpt.setup.seed_demo`, and every `_check` (CLAUDE.md, Commands). Last,
-`docker compose up -d`.
+`docker compose up -d && docker compose rm -f configurator`. `seed_demo` (7 days) takes about 20 min; its process
+peaks near 370 MB and mariadb near its 300m cap. Don't run it during an AutoERP deploy.
+
+HTTPS (Abel, with sudo): Cloudflare record `A demo-bpt` DNS only, then `sudo bash ~/bpt/nginx-demo-bpt.sh` and
+`sudo certbot --nginx -d demo-bpt.smagri.id --redirect` (that domain only), then the record to Proxied.
 
 The Administrator password: `grep ^ADMIN_PASSWORD /home/deploy/bpt/.env`, read by the person who needs it, never pasted.
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
@@ -48,13 +58,14 @@ The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec 
 
 ## New version
 
-Tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d`, then
+Tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d && docker compose rm -f configurator`, then
 `docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart.
 
 ## Remove after the demo (deletes the demo's data)
 
 1. Cloudflare: delete the `demo-bpt` record.
-2. Abel, with sudo: remove the `demo-bpt.smagri.id` server blocks from `/etc/nginx/sites-available/smagri.conf`,
+2. Abel, with sudo: remove the `demo-bpt.smagri.id` server blocks from `/etc/nginx/sites-available/smagri.conf` (the ones
+   `nginx-demo-bpt.sh` appended; its backup is in `/root/smagri.conf.bak-*`),
    `nginx -t && systemctl reload nginx`, `certbot delete --cert-name demo-bpt.smagri.id`.
 3. `cd ~/bpt && docker compose --profile setup down -v && rm -rf ~/bpt`, as `deploy`.
 4. Check that `app.`, `demo.` and `demo-autograde.smagri.id` still answer and `docker ps` shows only their containers.

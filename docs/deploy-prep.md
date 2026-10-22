@@ -85,7 +85,9 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   bpt at about 1 GB is the floor (reports, PDFs and Asisten may lag); about 1.5 GB is comfortable, which leaves the
   droplet almost nothing. For headroom, resize it "CPU and RAM only" to 8 GB: reversible, but it needs a power-off of
   a few minutes. Docker and nginx start at boot and every container has `restart: unless-stopped`, so all apps come
-  back by themselves.
+  back by themselves. Measured on the live bpt stack (2026-10-22): idle about 400 MB; during the 7-day seed (about
+  20 min) the seed process peaked near 370 MB, mariadb near its 300m cap, and the server's available RAM bottomed at
+  1079 MB.
 - `app.` and `demo.` are two sites on one stack, with no process of their own: switching one off frees no RAM, and
   stopping the stack also breaks demo-autograde, whose `ERP_URL` is demo.smagri.id.
 - **A fourth subdomain needs no downtime**: no name or port clashes.
@@ -95,7 +97,8 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   3. `mem_limit` on every container, about 1 GB in total (one gunicorn worker, one queue worker), and a high
      `oom_score_adj`, so bpt dies first, like the autograde demo.
   4. A new `server` block at the end of `/etc/nginx/sites-available/smagri.conf` (sawit's rule: one file for every
-     domain; back it up first), then `nginx -t`, `systemctl reload nginx` (graceful) and `certbot --nginx -d <name>
+     domain; back it up first; `deploy/droplet/nginx-demo-bpt.sh` does this and restores the backup if the test
+     fails), then `nginx -t`, `systemctl reload nginx` (graceful) and `certbot --nginx -d <name>
      --redirect` (that domain only). Cloudflare record DNS only until the certificate exists, Proxied after. These
      need root: `deploy`'s sudo asks for a password and root SSH is refused, so Abel runs them himself.
 - **Release like autoerp does**: its `.github/workflows/deploy.yml` (a `v*.*.*` tag builds the image and pushes it to
@@ -109,4 +112,6 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   registry. A `docker load`ed image is lost to the weekly `docker image prune -a` (Sunday 03:30, images unused for
   7 days) once its containers are removed.
 - Other memory users: AutoERP's deploys (migrate), its nightly backup (02:15) and monthly restore test (03:45 on the
-  2nd), and a root `resource-check.sh` every 15 minutes (`/opt/monitor`, unreadable as `deploy`).
+  2nd), and a root `resource-check.sh` every 15 minutes (`/opt/monitor`, unreadable as `deploy`). It alerts Discord on any Exited container except `autoerp-configurator`,
+  so after every `docker compose up -d` or `restart` of bpt: `docker compose rm -f configurator`.
+- The droplet's GHCR login is the account `supportusahaai`; it needs read access to the bpt repo to pull its image.
