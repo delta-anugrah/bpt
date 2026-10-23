@@ -50,6 +50,11 @@ ports) or fix the script.
   form where the user may create (never saved), every report and its PDF, Pencarian and Pemberitahuan. Fails on any
   API error, error dialog or alert, JS error, server traceback or new Error Log row; the list is in
   `out/desk_crawl.json`. Don't edit `.py` files while it runs: the dev server restarts and drops its requests.
+- `node demo_tes.mjs`: load test of the live demo at https://demo-bpt.smagri.id (not the local bench): logs in as
+  Administrator and the three `@example.test` logins with the passwords in the droplet's `~/bpt/akun-demo.txt` (read over
+  `ssh autoerpprod`, never printed), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF
+  and two Asisten questions (a few Haiku calls), and fails on 4xx/5xx, a JS error, an error dialog or a screen slower than
+  15 s. Stills to `out/demo_*.jpg`. Record the droplet's RAM meanwhile (`deploy/droplet/README.md`).
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
 - `python3 port_twin.py`: see `twin.md`.
