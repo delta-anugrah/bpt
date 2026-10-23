@@ -4,11 +4,16 @@ This module only holds the switch. A site with no `bpt_mode` is standalone and b
 that is not in `MODE` fails closed (migrate refuses it, and every check compares against an exact mode).
 """
 
+import json
+import logging
+import secrets
 from contextlib import contextmanager
+from typing import NoReturn
 
 import frappe
 
 MODE = ("tunggal", "sumber", "salinan")
+PERAN = "Replikasi BPT"  # the replication client's only role (Website User, no Desk, no DocType permission)
 
 _UJI: dict = {}  # test overrides, set only by `konfig_uji` inside a `_check`
 
@@ -33,6 +38,29 @@ def pastikan_mode() -> None:
 			f"bpt_mode {mode()!r} tidak dikenal. Pakai salah satu dari {', '.join(MODE)} di site_config.json.",
 			frappe.ValidationError,
 		)
+
+
+def pengguna_replikasi(user: str) -> bool:
+	"""True for a replication client. Administrator has every role, so it is never one (its own token path stays)."""
+	if not user or user in ("Administrator", "Guest"):
+		return False
+	return PERAN in frappe.get_roles(user)
+
+
+def audit(**isi) -> None:
+	"""One JSON line per replication call or refusal in sites/<site>/logs/bpt.replikasi.log. Callers pass counts,
+	names, ids, fingerprints and IPs only: never a record, a secret or a PEM."""
+	log = frappe.logger("bpt.replikasi")
+	log.setLevel(logging.INFO)  # Frappe's default is ERROR outside the dev server
+	log.info(json.dumps(isi, separators=(",", ":"), default=str))
+
+
+def tolak(alasan: str, **info) -> NoReturn:
+	"""Refuse a replication request with one generic text for every reason; the reason goes to the audit log only,
+	under the id the caller sees."""
+	id = secrets.token_hex(8)
+	audit(hasil=f"tolak:{alasan}", id=id, **info)
+	frappe.throw(f"Ditolak. ID {id}", frappe.PermissionError)
 
 
 @contextmanager

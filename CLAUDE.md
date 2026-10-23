@@ -73,6 +73,7 @@ bench --site bpt.localhost execute bpt.replikasi.skema._check  # every field of 
 bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer: round trip, no controller side effects; rolled back
 bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits on a standalone site with an empty log, cleans up)
 bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins; OAuth provider off (real HTTP; commits a throwaway user, cleans up)
+bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5 + audit log (WSGI; commits a throwaway user, cleans up; tunggal site only)
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, including stored ones (nama_tidak_aman); rolled back
 ```
 
@@ -132,11 +133,12 @@ so use `python3.14`).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, for the map),
   `twin_snapshot(plant_floor)`, `find(q)`.
 - `bpt/replikasi/`: the hybrid cloud/on-prem split (design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`;
-  the foundation, the change log, its sequencer, the initial fill and the daily purge exist; the source endpoint and the puller are not built). Detail: `.claude/rules/replikasi.md`.
+  the foundation, the change log, its sequencer, the initial fill, the daily purge and the source endpoint's guard exist; the page building and the puller are not built). Detail: `.claude/rules/replikasi.md`.
   - `__init__.py`: site config `bpt_mode` (`tunggal` = unset, `sumber`, `salinan`), `mode()`, `pastikan_mode()` (first in
     `setup.ensure_setup`; an unknown value refuses migrate), `konfig()`/`konfig_uji()` (test overrides).
   - `skema.py`: `REPLIKA`/`ANAK` allowlist, the only fence between a record and the wire. `simpan.py`: the on-prem writer,
-    SQL upsert, no controllers. `auth.py`: the `auth_hooks` token gate `saring_token` and its `_check`.
+    SQL upsert, no controllers. `auth.py`: the `auth_hooks` token gate `saring_token` and its `_check`. `sumber.py`: the
+    cloud endpoint `tarik`, its guard `_jaga` and the client provisioning `buat_klien`.
 
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse

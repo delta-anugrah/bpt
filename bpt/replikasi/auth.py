@@ -12,11 +12,14 @@ allow_guest, so any logged-in BPT user (or a stranger) can mint a bearer for the
 The fix lives where the user is known: `auth_hooks` run inside `validate_auth`, after the key is resolved. BPT has no
 API integrations today, so the rule is simple and strict: a request that authenticated by Authorization header is
 refused unless the user is System Manager or Administrator (who are already outside the scope, `peran._bebas`). The
-hybrid branch later adds the replication user as the one allowed non-admin token caller. The OAuth provider is turned
-off in setup and blocked in `blokir`.
+replication user (role `replikasi.PERAN`) is the one non-admin token caller: layer 4b lets it call only
+`sumber.METODE`, by token, in mode sumber, and refuses every other request of it, cookie session included. The OAuth
+provider is turned off in setup and blocked in `blokir`.
 """
 
 import frappe
+
+from bpt import replikasi
 
 TOLAK = "API token tidak diizinkan di BPT."
 
@@ -31,14 +34,36 @@ def saring_token():
 	"""auth_hook (runs inside validate_auth, after the key sets the user). A token request is allowed only for users
 	already outside the BPT scope; everyone else is refused, because before_request judged them as Guest and skipped
 	saring's scope hardening."""
-	if not getattr(frappe.local, "request", None) or not _pakai_token():
+	if not getattr(frappe.local, "request", None):
 		return
 	user = frappe.session.user
 	if user in ("", "Guest"):
 		return  # not authenticated: Frappe's own validate_auth raises AuthenticationError
+	if replikasi.pengguna_replikasi(user):
+		_saring_replikasi(user)  # every request of this user, cookie session included
+		return
+	if not _pakai_token():
+		return
 	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
 		return
+	replikasi.audit(hasil="tolak:token", user=user, path=frappe.request.path)
 	frappe.throw(TOLAK, frappe.PermissionError)
+
+
+def _saring_replikasi(user: str) -> None:
+	"""Layer 4b (§6.2): the replication user may only call the replication methods, only by API token, only on the
+	cloud. A cookie session, any other path, or another mode is refused with the generic text."""
+	from bpt import blokir
+	from bpt.replikasi import sumber
+
+	info = {"user": user, "path": frappe.request.path}
+	if (frappe.get_request_header("Authorization") or "").split(" ", 1)[0].lower() != "token":
+		replikasi.tolak("4b:bukan-token", **info)
+	if replikasi.mode() != "sumber":
+		replikasi.tolak("4b:mode", **info)
+	kind, nama, _args = blokir.panggilan()
+	if kind != "method" or nama not in sumber.METODE:
+		replikasi.tolak("4b:metode", **info)
 
 
 AKUN_UJI = "cek-replikasi@contoh.invalid"

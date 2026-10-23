@@ -7,7 +7,8 @@ paths:
 
 Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`. Off by default: a site without `bpt_mode`
 behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`)
-(P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) (P2).
+(P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) and the endpoint guard
+(`sumber.py`: client, layers 4b/5, audit) (P2).
 
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
@@ -30,8 +31,19 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
 - Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check` (rolled back, needs `seed_demo`), `.auth._check`
-  (real HTTP, commits a throwaway user), `.log._check` (part 1 rolled back, part 2 commits). Any `_check` that
+  (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits a throwaway client), `.log._check` (part 1 rolled back, part 2 commits). Any `_check` that
   commits runs only on a standalone site with an empty log.
+- **Endpoint guard** (`sumber.py`, §6.2). Layer 4b (`auth.saring_token`): a user with role `replikasi.PERAN`
+  (never Administrator, `pengguna_replikasi`) may only call `sumber.METODE`, by `Authorization: token`, in mode sumber;
+  every other request of it, cookie session included, is refused. Layer 5 (`_jaga()`, first in every endpoint): mode
+  sumber; `X-BPT-Gerbang` equals config `bpt_replikasi_gerbang` (>= 32 chars, `hmac.compare_digest`); the user is in
+  `bpt_replikasi_klien = {email: {"sidik": [sha256 hex], "ip": [CIDR]}}`; `sidik(X-BPT-Sertifikat)` (nginx's escaped
+  PEM, DER hashed) is in that user's list; `X-BPT-IP` (never `X-Forwarded-For`) is in its networks; Redis rate limit
+  per fingerprint (`BATAS_PANGGIL` 120/60 s, config `bpt_replikasi_batas_panggil`) gives 429. nginx overwrites the three
+  `X-BPT-*` headers (P4). Broken config refuses. Every refusal is `replikasi.tolak`: one text "Ditolak. ID <id>", the
+  reason only in `replikasi.audit`'s JSON lines in `sites/<site>/logs/bpt.replikasi.log` (never the gate, a PEM or a
+  record). `buat_klien(email, keluar)` (mode sumber) creates or rotates the Website User and its key, written
+  `key:secret` 0600; then fill `bpt_replikasi_klien`.
 - **Writes that skip doc_events** (`db.set_value`, `bulk_insert`, raw SQL on a replicated DocType) must call
   `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and `deploy/**` and `log._check`
   fails on a new one; once logged (or proven safe), add it to `log.TULIS_TERCATAT` with the reason.
