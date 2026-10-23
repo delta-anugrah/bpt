@@ -35,10 +35,10 @@ changed files.
 | Changed | Run |
 |---|---|
 | `bpt/rbs.py` | RBS |
-| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.auth`, `peta_desk` |
-| `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl` |
+| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.auth`, `peta_desk`; `bpt/hooks.py` also `replikasi.log` |
+| `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl`; `setup.py` also `replikasi.log` |
 | `bpt/cetak.py`, `bpt/templates/` | `cetak` |
-| `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman`, `utils` |
+| `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman`, `utils`; `pengiriman.py`/`stok.py` also `replikasi.log` (they call `log.catat`) |
 | `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `blokir` |
 | `bpt/asisten.py`, `bpt/laporan.py` | `asisten`; `asisten_desk` only when the developer asks (it calls the Claude API) |
 | `public/js/asisten.bundle.js` | build, `asistentest` |

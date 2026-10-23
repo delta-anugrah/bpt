@@ -87,11 +87,9 @@ so use `python3.14`).
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
   - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
     station/BPT names: BPT Live draws them into innerHTML). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
-  - `auth_hooks` → `replikasi.auth.saring_token`: refuses API-token/OAuth-bearer requests except for admins and the
-    replication user (role `Replikasi BPT`, only for `sumber.METODE`), because `before_request` (where `peran.saring`
-    runs) is before the token sets the user (`.claude/rules/peran.md`).
-  - `doc_events` `"*"` → `replikasi.log.catat_doc` (`on_change`, `after_delete`, `after_rename`): the change log of
-    the hybrid split; writes only for `REPLIKA` DocTypes and only in mode sumber. Daily `replikasi.log.bersihkan`.
+  - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests only for admins and the replication user
+    (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
+  - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin`.
 - `bpt/setup.py`:
   - `ensure_setup` adds the custom fields, the Workstation Types Otomatis/Manual and the role permissions: BPT User and
@@ -135,15 +133,9 @@ so use `python3.14`).
   blasted, R2 skips uji tekan and stamping; no R4 without an annealing zone).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, for the map),
   `twin_snapshot(plant_floor)`, `find(q)`.
-- `bpt/replikasi/`: the hybrid cloud/on-prem split (design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`;
-  P1 and P2 are built: the foundation, the change log, the initial fill, the purge and the source endpoint `tarik`; the on-prem puller, `ringkasan`/`daftar` and copy mode (P3) are not). Detail: `.claude/rules/replikasi.md`.
-  - `__init__.py`: site config `bpt_mode` (`tunggal` = unset, `sumber`, `salinan`), `mode()`, `pastikan_mode()` (first in
-    `setup.ensure_setup`; an unknown value refuses migrate), `konfig()`/`konfig_uji()` (test overrides).
-  - `skema.py`: `REPLIKA`/`ANAK` allowlist, the only fence between a record and the wire. `simpan.py`: the on-prem writer,
-    SQL upsert, no controllers. `auth.py`: the `auth_hooks` token gate `saring_token` and its `_check`. `sumber.py`: the
-    cloud endpoint `tarik`, its guard `_jaga` and the client provisioning `buat_klien`.
-  - `log.py`: DocType **Log Replikasi** (`bpt/bpt/doctype/log_replikasi/`), the recorder `catat_doc`/`catat`, the
-    sequencer `urutkan`, `isi_awal` and the daily `bersihkan`.
+- `bpt/replikasi/`: the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set. P1 and P2 (cloud side,
+  endpoint `tarik`) are built; the on-prem puller (P3) is not. Modules, rules and checks: `.claude/rules/replikasi.md`.
+  Writes that skip doc_events (`db.set_value`, bulk insert, raw SQL) on a replicated DocType call `log.catat`.
 
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
@@ -160,6 +152,8 @@ so use `python3.14`).
   - Delivery Note `bpt_tabung` (child **Tabung Dikirim**) must match the TBG-3KG qty, ship from the gudang, and every
     cylinder must be Siap Kirim.
   - Submit → Tabung `Beredar` + `do_terakhir`, DO Completed (nothing to bill). Cancel → back to Siap Kirim.
+  - `_pindah` bumps the Tabung's `modified`/`modified_by` and calls `log.catat_banyak`, so replication sees the move
+    (`pengiriman._check` asserts the bump).
   - Tabung status: Siap Kirim (passed, `RetestTabung.after_insert`) → Beredar (shipped); Afkir.
 - Downtime (`utils.catat_downtime`): a Workstation going into Problem or Maintenance stamps `bpt_mati_sejak`. Leaving it
   files a Downtime Entry. The twin shows the same status as down.

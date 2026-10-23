@@ -49,7 +49,7 @@ Check every change against the bypass classes found so far:
 12. Request order (`replikasi/auth.py`): `before_request` (`blokir.tolak`, `peran.saring`) runs before `validate_auth`
     turns an API key or OAuth bearer into a user, so the request is Guest there and `peran._bebas` waves it through.
     `auth_hooks` → `replikasi.auth.saring_token` refuses header auth (token, bearer, Basic) for anyone but
-    Administrator and System Manager. Look for a new endpoint, hook or integration user that relies on
+    Administrator and System Manager, plus the replication user for `sumber.METODE` only (layer 4b, item 14). Look for a new endpoint, hook or integration user that relies on
     `frappe.session.user` in `before_request`; `frappe.integrations.oauth2.*` no longer refused by `blokir`; or OAuth
     dynamic registration back on (`setup` sets it off).
 13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `< > " ' & \`` in

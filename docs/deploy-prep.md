@@ -97,6 +97,7 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   Without layers 1-3 the `X-BPT-*` headers can be forged and the only guard left is the API key plus the gerbang.
 - After a cloud database restore from a backup, delete the Redis keys `bpt_replikasi_kursor:*` and plan a full
   on-prem resync: the log numbers go back, and `tarik` answers 417 "Kursor di depan sumber" to a cursor ahead.
+- After changing `bpt_mode` (either way), run `migrate`: it reapplies the `blokir` data layer for the new mode.
 - `bpt_buka_semua` is ignored in sumber and salinan.
 
 ## Target server: the smagri.id droplet

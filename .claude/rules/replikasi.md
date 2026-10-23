@@ -37,8 +37,13 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   config is mode tunggal and Log Replikasi is empty, so they never number real data. `konfig_uji` is only for these.
 - **Endpoint guard** (`sumber.py`, §6.2). Layer 4b (`auth.saring_token`): a user with role `replikasi.PERAN`
   (never Administrator, `pengguna_replikasi`) may only call `sumber.METODE`, by `Authorization: token`, in mode sumber;
-  every other request of it, cookie session included, is refused, and the token's api_key must be the user's own (Frappe keeps a cookie's user when a token header comes too, and ignores a token without `:`). Layer 5 (`_jaga()`, first in every endpoint): mode
-  sumber; `X-BPT-Gerbang` equals config `bpt_replikasi_gerbang` (>= 32 chars, `hmac.compare_digest`); the user is in
+  every other request of it is refused: a session (a `sid` cookie other than Guest, or `frappe.session.sid` that
+  is not the user, as a token login leaves it), a header that is not exactly `key:secret`, or a key that is not
+  the user's own (Frappe keeps a cookie's user when a token header comes too, and silently ignores a token that
+  does not split into `key:secret`). Layer 5 (`_jaga()`, first in every endpoint): the caller is a replication
+  user, else refused first with the same text and an audit line throttled to one per user per `JENDELA`
+  (`bpt_replikasi_tolak:<user>`, same incrby-then-expire), so a Desk user looping `tarik` cannot flush the audit
+  log; mode sumber; `X-BPT-Gerbang` equals config `bpt_replikasi_gerbang` (>= 32 chars, `hmac.compare_digest`); the user is in
   `bpt_replikasi_klien = {email: {"sidik": [sha256 hex], "ip": [CIDR]}}`; `sidik(X-BPT-Sertifikat)` (nginx's escaped
   PEM, DER hashed) is in that user's list; `X-BPT-IP` (never `X-Forwarded-For`) is in its networks; Redis rate limit
   per fingerprint (`BATAS_PANGGIL` 120/60 s, config `bpt_replikasi_batas_panggil`, not an integer refuses) gives 429; `incrby` first, then `expire` when the count is 1 or the key has no TTL, so a key never lives without one. nginx overwrites the three
@@ -82,4 +87,6 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
 - Beware child-row name collisions when two parents swap names inside one page: child rows are plain INSERTs.
 - Decide accent-only or case-only name differences with SQL (MariaDB's collation), not Python string comparison;
   `sumber._lipat` is only an approximation.
+- `simpan` skips `peran.ubah`: after any page that wrote Plant Floor or Workstation (a `bpt_mor` or company move), call
+  `peran.sinkron()` so the on-prem scope follows.
 - After a cloud restore from an old backup, `tarik` answers 417 "Kursor di depan sumber": alarm and resync in full.
