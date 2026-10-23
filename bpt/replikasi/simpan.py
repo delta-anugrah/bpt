@@ -32,13 +32,26 @@ def _nilai(baris: dict, k: str, angka: set[str]):
 	return v
 
 
-def _upsert(doctype: str, baris: list[dict], tambahan: list[str], oleh: str, ekstra: dict | None = None):
+def _upsert(
+	doctype: str,
+	baris: list[dict],
+	tambahan: list[str],
+	oleh: str,
+	ekstra: dict | None = None,
+	ganti_dulu=True,
+):
 	"""Insert-or-update `baris` into `tab<doctype>`. Columns come only from skema.kolom (backticked); values are
 	always %s parameters. `ekstra` supplies the child link columns (parent, parenttype, parentfield)."""
 	angka = _tipe_angka(doctype)
 	kolom = list(skema.kolom(doctype)) + tambahan + ["owner", "modified_by"]
 	daftar = ", ".join(f"`{k}`" for k in kolom)
-	ganti = ", ".join(f"`{k}` = values(`{k}`)" for k in kolom if k != "name")
+	# Children use a plain INSERT: they were just deleted for their parent, so a name collision means the name
+	# belongs to another parent and must fail rather than re-parent that row.
+	ganti = ""
+	if ganti_dulu:
+		ganti = " on duplicate key update " + ", ".join(
+			f"`{k}` = values(`{k}`)" for k in kolom if k != "name"
+		)
 	one = "(" + ", ".join(["%s"] * len(kolom)) + ")"
 	for i in range(0, len(baris), POTONGAN):
 		bagian = baris[i : i + POTONGAN]
@@ -47,8 +60,7 @@ def _upsert(doctype: str, baris: list[dict], tambahan: list[str], oleh: str, eks
 			sumber = {**b, **(ekstra or {}), "owner": oleh, "modified_by": oleh}
 			nilai.extend(_nilai(sumber, k, angka) for k in kolom)
 		frappe.db.sql(
-			f"insert into `tab{doctype}` ({daftar}) values {', '.join([one] * len(bagian))} "
-			f"on duplicate key update {ganti}",
+			f"insert into `tab{doctype}` ({daftar}) values {', '.join([one] * len(bagian))} {ganti}",
 			nilai,
 		)
 
@@ -63,17 +75,27 @@ def simpan(doctype: str, rekaman: list[dict], oleh: str) -> list[str]:
 		if not isinstance(r, dict) or not r.get("name") or not isinstance(r["name"], str):
 			frappe.throw("Rekaman tanpa name.", frappe.ValidationError)
 		for fieldname in anak:
-			for a in r.get(fieldname) or []:
+			if not isinstance(r.get(fieldname), list):
+				frappe.throw(f"Rekaman {r['name']} tanpa {fieldname}.", frappe.ValidationError)
+			for a in r[fieldname]:
 				if not isinstance(a, dict) or not a.get("name") or not isinstance(a["name"], str):
 					frappe.throw("Baris anak tanpa name.", frappe.ValidationError)
+	nama = [r["name"] for r in rekaman]
+	if len(set(nama)) != len(nama):
+		frappe.throw("Nama ganda dalam satu simpan.", frappe.ValidationError)
+	# A field:<x> DocType also has a unique key on <x>; ON DUPLICATE KEY would overwrite another record's row.
+	autoname = frappe.get_meta(doctype).autoname or ""
+	if autoname.startswith("field:"):
+		kunci = autoname[6:]
+		for r in rekaman:
+			if r["name"] != r.get(kunci):
+				frappe.throw(f"Rekaman {r['name']}: name harus sama dengan {kunci}.", frappe.ValidationError)
 	if not rekaman:
 		return []
 
 	_upsert(doctype, rekaman, [], oleh)
 	for fieldname, dt_anak in anak.items():
-		ada = [r for r in rekaman if fieldname in r]
-		if not ada:
-			continue
+		ada = rekaman
 		# Whole replacement per parent: rows the cloud no longer has must go.
 		frappe.db.sql(
 			f"delete from `tab{dt_anak}` where parenttype = %s and parentfield = %s and parent in %s",
@@ -81,10 +103,10 @@ def simpan(doctype: str, rekaman: list[dict], oleh: str) -> list[str]:
 		)
 		baris = []
 		for r in ada:
-			for a in r[fieldname] or []:
+			for a in r[fieldname]:
 				baris.append({**a, "parent": r["name"], "parenttype": doctype, "parentfield": fieldname})
-		_upsert(dt_anak, baris, ["parent", "parenttype", "parentfield"], oleh)
-	return [r["name"] for r in rekaman]
+		_upsert(dt_anak, baris, ["parent", "parenttype", "parentfield"], oleh, ganti_dulu=False)
+	return nama
 
 
 def _json(x):
@@ -159,12 +181,50 @@ def _check():
 		v = frappe.db.get_value("Retest Tabung", NAMA, "jumlah_plat")
 		assert v == 0, f"jumlah_plat None must be stored as 0, got {v!r}"
 
+		# 8. a child name of another parent is never taken over
+		lain = frappe.db.get_value(
+			"Retest Tabung", {"name": ["!=", NAMA], "status": "Lulus"}, "name", order_by="name"
+		)
+		milik = frappe.db.get_value(
+			"Jejak Proses Tabung", {"parent": lain}, ["name", "modified"], as_dict=True
+		)
+		assert milik, f"{lain} needs a Jejak Proses row"
+		curi = {**kirim, "jejak_proses": [{**kirim["jejak_proses"][0], "name": milik.name}]}
+		try:
+			simpan("Retest Tabung", [curi], OLEH)
+		except frappe.ValidationError:
+			raise AssertionError("a stolen child name must fail at the DB, not as ValidationError") from None
+		except Exception:
+			pass
+		else:
+			raise AssertionError("a child name owned by another parent must be refused")
+		frappe.db.rollback()
+		assert frappe.db.get_value("Jejak Proses Tabung", milik.name, "parent") == lain, (
+			"child was re-parented"
+		)
+
+		# 9. field:<x> DocTypes: name must equal the key field
+		t1 = _json(skema.baca("Tabung LPG", [asli["tabung"]]))[0]
+		t2 = frappe.db.get_value("Tabung LPG", {"name": ["!=", t1["name"]]}, "name", order_by="name")
+		kode2 = frappe.db.get_value("Tabung LPG", t2, "tabung_code")
+		for bad in ({**t1, "tabung_code": kode2}, {**t1, "name": "TBG-BARU-X"}):
+			try:
+				simpan("Tabung LPG", [bad], OLEH)
+			except frappe.ValidationError:
+				continue
+			raise AssertionError("name != tabung_code must raise frappe.ValidationError")
+		assert frappe.db.get_value("Tabung LPG", t2, "tabung_code") == kode2, (
+			"another cylinder was overwritten"
+		)
+
 		# 7. refusals
 		for dt, rek in (
 			("User", [{"name": "Administrator"}]),
 			("Jejak Proses Tabung", [{"name": "x"}]),
 			("Retest Tabung", [{**kirim, "name": ""}]),
 			("Retest Tabung", [{k: v for k, v in kirim.items() if k != "name"}]),
+			("Retest Tabung", [kirim, kirim]),
+			("Retest Tabung", [{k: v for k, v in kirim.items() if k != "jejak_proses"}]),
 		):
 			try:
 				simpan(dt, rek, OLEH)
