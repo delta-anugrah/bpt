@@ -88,7 +88,10 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   a few minutes. Docker and nginx start at boot and every container has `restart: unless-stopped`, so all apps come
   back by themselves. Measured on the live bpt stack (2026-10-22): idle about 400 MB; during the 7-day seed (about
   20 min) the seed process peaked near 370 MB, mariadb near its 300m cap (now 400m), and the server's available RAM bottomed at
-  1079 MB.
+  1079 MB. 30 days (≈310,000 retests) took 85 min. Load test 2026-10-23 (`node tools/demo_tes.mjs`): lists and forms
+  1–3 s, BPT Live 12–16 s to a rendered twin, Asisten 16–30 s, a full-day Surat Jalan (1,415 cylinders) 32–34 s
+  (CPU-bound in WeasyPrint); backend raised 300m → 450m (it sat at its cap); the server never went below 1.27 GB
+  available and the sawit apps answered 200 in about 0.15 s throughout.
 - `app.` and `demo.` are two sites on one stack, with no process of their own: switching one off frees no RAM, and
   stopping the stack also breaks demo-autograde, whose `ERP_URL` is demo.smagri.id.
 - **A fourth subdomain needs no downtime**: no name or port clashes.
