@@ -8,6 +8,8 @@ its Retest Tabung records: the day's cylinders received into the gudang, that da
 import frappe
 from frappe.utils import getdate, nowdate
 
+from bpt.replikasi import log
+
 TABUNG = "TBG-3KG"
 GUDANG = "Gudang BPT"
 # (item code, name, group, uom)
@@ -51,6 +53,7 @@ def ensure_masters(company: str):
 			frappe.delete_doc("Warehouse", lain, ignore_permissions=True)
 	for pf in frappe.get_all("Plant Floor", filters={"company": company, "warehouse": ("is", "not set")}, pluck="name"):
 		frappe.db.set_value("Plant Floor", pf, "warehouse", wh)
+		log.catat("Plant Floor", pf)
 	for code, name, group, uom in BARANG:
 		if not frappe.db.exists("Item", code):
 			frappe.get_doc(

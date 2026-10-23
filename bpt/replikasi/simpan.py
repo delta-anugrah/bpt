@@ -12,7 +12,7 @@ the cursor can move atomically with the rows) and does not validate (the puller 
 
 import frappe
 
-from bpt.replikasi import skema
+from bpt.replikasi import log, skema
 
 # Numeric columns are NOT NULL DEFAULT 0; a bare INSERT of None would fail (see setup._buat_retest).
 ANGKA = ("Int", "Long Int", "Float", "Currency", "Percent", "Check")
@@ -106,6 +106,7 @@ def simpan(doctype: str, rekaman: list[dict], oleh: str) -> list[str]:
 			for a in r[fieldname]:
 				baris.append({**a, "parent": r["name"], "parenttype": doctype, "parentfield": fieldname})
 		_upsert(dt_anak, baris, ["parent", "parenttype", "parentfield"], oleh, ganti_dulu=False)
+	log.catat_banyak(doctype, nama)  # a no-op on a copy; on a source, imported old data is recorded too
 	return nama
 
 

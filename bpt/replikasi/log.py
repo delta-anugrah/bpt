@@ -2,13 +2,16 @@
 
 Why a log and not "modified > last sync": a row's `modified` is set when the transaction starts, but the row
 becomes visible when it commits, so a slow transaction can commit a row with an older `modified` after a
-reader has moved past it. The log row is written in the same transaction as the change, and its `urutan` is
-assigned later (at commit time, in order), so a reader that follows `urutan` never skips a change.
+reader has moved past it. The log row is written in the same transaction as the change; its `urutan` is assigned
+later by the sequencer at the start of each `tarik`, under GET_LOCK (spec §6.1), so a reader that follows `urutan`
+never skips a change.
 
 Only mode `sumber` records, and only DocTypes in `skema.REPLIKA`. A child row is recorded as its parent.
 """
 
+import re
 from collections.abc import Iterable
+from pathlib import Path
 
 import frappe
 
@@ -27,12 +30,13 @@ def _aktif(doctype: str) -> bool:
 def _sisip(doctype: str, baris: list[tuple]) -> None:
 	"""One multi-row INSERT of (nama, jenis, nama_lama) rows, in the caller's transaction."""
 	user = frappe.session.user
-	satu = f"(nextval(`{_SEQ}`), %s, %s, %s, %s, NULL, NOW(6), NOW(6), %s, %s, 0, 0)"
+	now = frappe.utils.now()
+	satu = f"(nextval(`{_SEQ}`), %s, %s, %s, %s, NULL, %s, %s, %s, %s, 0, 0)"
 	for i in range(0, len(baris), _BATCH):
 		potong = baris[i : i + _BATCH]
 		nilai = []
 		for nama, jenis, lama in potong:
-			nilai += [doctype, nama, jenis, lama, user, user]
+			nilai += [doctype, nama, jenis, lama, now, now, user, user]
 		frappe.db.sql(
 			"insert into `tabLog Replikasi` (name, ref_doctype, nama, jenis, nama_lama, urutan, creation, "
 			"modified, modified_by, owner, docstatus, idx) values " + ", ".join([satu] * len(potong)),
@@ -65,8 +69,7 @@ def catat_doc(doc, method=None, *args) -> None:
 	dt, nama = doc.doctype, doc.name
 	if getattr(doc, "parenttype", None) and dt in skema.ANAK:
 		dt, nama = doc.parenttype, doc.parent
-		if method == "on_change":
-			catat(dt, nama)
+		catat(dt, nama)  # any of on_change, after_delete, after_rename changes the parent
 		return
 	if method == "on_change":
 		if not doc.flags.in_delete:
@@ -76,6 +79,75 @@ def catat_doc(doc, method=None, *args) -> None:
 	elif method == "after_rename":
 		lama, baru, gabung = args[:3]
 		catat(dt, baru, "gabung" if gabung else "ganti_nama", lama)
+
+
+# --- allowlist begin (the scanner skips this block, so its keys need no entries of their own)
+# (path relative to the repo root, matched text) -> why this write is safe without a log row.
+TULIS_TERCATAT: dict[tuple[str, str], str] = {
+	("bpt/pengiriman.py", "update `tabTabung LPG`"): "_pindah: logged by catat_banyak right after",
+	("bpt/pengiriman.py", 'frappe.db.set_value("Tabung LPG"'): "_check test setup, rolled back",
+	("bpt/setup.py", '_bulk("Tabung LPG"'): "seed: _bulk logs its rows",
+	("bpt/setup.py", '_bulk("Retest Tabung"'): "seed: _bulk logs its rows",
+	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): "seed: a child row; its parent is logged by _bulk",
+	("bpt/setup.py", "update `tabTabung LPG`"): "_seed_stok: logged by catat_banyak right after",
+	("bpt/setup.py", 'frappe.db.set_value("Plant Floor"'): "_pastikan_situs: logged by catat right after",
+	("bpt/stok.py", 'frappe.db.set_value("Plant Floor"'): "ensure_masters: logged by catat right after",
+	(
+		"bpt/asisten.py",
+		'frappe.db.set_value("Tabung LPG"',
+	): "_check probe of lock 4 (refused) and a write undone by rollback",
+	("bpt/asisten.py", "update `tabTabung LPG`"): "_check probe of lock 4: the database refuses it",
+	("bpt/utils.py", "update `tabWorkstation Type`"): "_check probe: a name past validate, rolled back",
+	("bpt/replikasi/simpan.py", "insert into `tab{"): "simpan: logged by catat_banyak at its end",
+	(
+		"bpt/replikasi/simpan.py",
+		"delete from `tab{",
+	): "simpan: children of a parent that simpan logs at its end",
+	(
+		"bpt/blokir.py",
+		"frappe.qb.update(",
+	): "writes DocType.restrict_to_domain, a DocType that is not replicated",
+	("bpt/replikasi/log.py", "update `tabRetest Tabung`"): "the scanner probe in _check: a test string",
+	(
+		"bpt/replikasi/log.py",
+		'_bulk("Workstation Type"',
+	): "_check calls setup._bulk, which logs it; asserted there",
+}
+# --- allowlist end
+
+_ALLOWLIST = re.compile(r"# --- allowlist begin.*?# --- allowlist end", re.S)
+_SQL = r"(?:update|insert\s+into|delete\s+from|replace\s+into)\s+"
+
+
+def _pola() -> re.Pattern:
+	"""One pattern for every way to write a replicated DocType (or an unknown table) behind doc_events' back."""
+	nama = "|".join(re.escape(d) for d in [*skema.REPLIKA, *skema.ANAK])
+	return re.compile(
+		rf"{_SQL}`tab(?:{nama})`"  # SQL on a known table
+		rf"|{_SQL}`tab\{{"  # SQL on a table whose name is a variable
+		rf"|frappe\.db\.(?:set_value|delete|bulk_insert)\(\s*[\"'](?:{nama})[\"']"
+		rf"|_bulk\(\s*[\"'](?:{nama})[\"']"
+		r"|frappe\.qb\.update\(",
+		re.I,
+	)
+
+
+def _pindai(teks: str) -> list[str]:
+	"""The pieces of `teks` that write a replicated DocType (or a variable table) without going through doc_events."""
+	return [re.sub(r"\s+", " ", m.group(0)) for m in _pola().finditer(teks)]
+
+
+def tulis_tak_tercatat() -> list[str]:
+	"""Writes found in bpt/**/*.py and deploy/**/*.py that are not in TULIS_TERCATAT, as "path: text"."""
+	akar = Path(__file__).resolve().parents[2]
+	hasil = []
+	for pola in ("bpt/**/*.py", "deploy/**/*.py"):
+		for f in sorted(akar.glob(pola)):
+			rel = f.relative_to(akar).as_posix()
+			for potong in sorted(set(_pindai(_ALLOWLIST.sub("", f.read_text())))):
+				if (rel, potong) not in TULIS_TERCATAT:
+					hasil.append(f"{rel}: {potong}")
+	return hasil
 
 
 def _jumlah(**filter) -> int:
@@ -156,3 +228,64 @@ def _check_bagian_1():
 		catat_banyak("Jejak Proses Tabung", ["a", "b"])
 		catat_banyak("User", ["Administrator"])
 		assert frappe.db.sql("select count(*) from `tabLog Replikasi` where name > %s", m0)[0][0] == 3
+
+		# a child deleted on its own is recorded as a change of its parent
+		anak = frappe.db.get_value("Jejak Proses Tabung", {"parent": rt_src}, "name")
+		n0 = baris("Retest Tabung", rt_src, jenis="simpan")
+		frappe.delete_doc("Jejak Proses Tabung", anak, ignore_permissions=True, force=True)
+		assert baris("Retest Tabung", rt_src, jenis="simpan") > n0, "child delete must log its parent"
+
+		_check_jalur_tanpa_hook(maks, baris)
+
+	# mode tunggal writes nothing, whatever the site config says
+	with konfig_uji(bpt_mode=None):
+		m0 = maks()
+		frappe.get_doc("Workstation", ws).save(ignore_permissions=True)
+		catat("Workstation", ws)
+		catat_banyak("Tabung LPG", nama)
+		assert maks() == m0, "mode tunggal must not write the log"
+
+
+def _check_jalur_tanpa_hook(maks, baris):
+	"""Writes that skip doc_events are recorded by hand; the scanner finds the ones nobody recorded (spec 6.1)."""
+	from bpt import pengiriman, setup
+	from bpt.replikasi import simpan
+
+	now = frappe.utils.now()
+	siap = frappe.get_all(
+		"Tabung LPG", filters={"status": "Siap Kirim"}, pluck="name", limit=2, order_by="name"
+	)
+	assert len(siap) == 2, "run bpt.setup.seed_demo first (Siap Kirim cylinders)"
+	m0 = maks()
+	pengiriman._pindah(
+		frappe._dict(bpt_tabung=[frappe._dict(tabung=t) for t in siap]),
+		("Siap Kirim", None),
+		("Beredar", "DN-CEK"),
+	)
+	rows = frappe.db.sql("select ref_doctype, nama from `tabLog Replikasi` where name > %s", m0)
+	assert sorted(rows) == sorted(("Tabung LPG", t) for t in siap), rows
+
+	m0 = maks()
+	wt = {
+		"workstation_type": "Cek Bulk",
+		"name": "Cek Bulk",
+		"creation": now,
+		"modified": now,
+		"owner": "Administrator",
+		"modified_by": "Administrator",
+		"docstatus": 0,
+	}
+	setup._bulk("Workstation Type", [wt])
+	assert baris("Workstation Type", "Cek Bulk", jenis="simpan") == 1
+
+	simpan.simpan(
+		"Workstation Type", [{**wt, "name": "Cek Simpan", "workstation_type": "Cek Simpan"}], "Administrator"
+	)
+	assert baris("Workstation Type", "Cek Simpan", jenis="simpan") == 1
+
+	# the scan bites
+	assert len(_pindai("frappe.db.sql('update `tabRetest Tabung` set a = 1')")) == 1
+	assert not tulis_tak_tercatat(), (
+		f"unlogged writes: {tulis_tak_tercatat()}. Log it with log.catat/catat_banyak, then add it to "
+		"TULIS_TERCATAT with the reason"
+	)

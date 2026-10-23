@@ -30,3 +30,6 @@ behaves as before. Built so far (P1): the mode switch, the `REPLIKA` allowlist, 
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
 - Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check` (rolled back, needs `seed_demo`), `.auth._check`
   (real HTTP, commits a throwaway user). Any `_check` that commits runs only on a standalone site with an empty log.
+- **Writes that skip doc_events** (`db.set_value`, `bulk_insert`, raw SQL on a replicated DocType) must call
+  `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and `deploy/**` and `log._check`
+  fails on a new one; once logged (or proven safe), add it to `log.TULIS_TERCATAT` with the reason.

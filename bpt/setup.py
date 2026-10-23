@@ -10,6 +10,7 @@ from frappe.utils import add_years, getdate, now_datetime, nowdate
 
 from bpt import blokir, peran, rbs, stok
 from bpt.brand import BRAND, LOGO, MARK
+from bpt.replikasi import log
 
 ROLE = "BPT User"
 OPERATOR = "operator@sumedang.test"
@@ -532,6 +533,7 @@ def _pastikan_situs(s: dict):
 		).insert(ignore_permissions=True)
 	elif frappe.db.get_value("Plant Floor", s["pf"], list(letak), as_dict=True) != letak:
 		frappe.db.set_value("Plant Floor", s["pf"], letak)
+		log.catat("Plant Floor", s["pf"])
 
 
 def _pengguna(email: str, first: str, last: str, roles: list[str]):
@@ -722,9 +724,14 @@ def _seed_stok(pf: str) -> str:
 	if not days:
 		return "no closed days to seed"
 	# seeds from before the DO flow left passed cylinders Beredar
-	frappe.db.sql(
-		"update `tabTabung LPG` set status = 'Siap Kirim' where status = 'Beredar' and do_terakhir is null and bpt_terakhir = %s", pf
+	beredar = frappe.db.sql_list(
+		"select name from `tabTabung LPG` where status = 'Beredar' and do_terakhir is null and bpt_terakhir = %s", pf
 	)
+	for i in range(0, len(beredar), 5000):
+		frappe.db.sql(
+			"update `tabTabung LPG` set status = 'Siap Kirim' where name in %s", (tuple(beredar[i : i + 5000]),)
+		)
+	log.catat_banyak("Tabung LPG", beredar)
 	# STOK_AWAL covers about 8,000 retests; scale it to the seeded days so the closing never runs out
 	kali = max(1, -(-frappe.db.count("Retest Tabung", {"plant_floor": pf, "tanggal": ("<", today)}) // 8000))
 	awal = [(i, q * kali) for i, q in STOK_AWAL]
@@ -791,3 +798,4 @@ def _bulk(doctype: str, rows: list[dict]):
 	if rows:
 		fields = list(rows[0])
 		frappe.db.bulk_insert(doctype, fields, [[r[f] for f in fields] for r in rows], chunk_size=5000)
+		log.catat_banyak(doctype, [r["name"] for r in rows])  # bulk_insert skips doc_events; children are ignored

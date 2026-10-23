@@ -9,6 +9,7 @@ from collections import Counter
 import frappe
 
 from bpt import peran, stok
+from bpt.replikasi import log
 from bpt.stok import TABUNG
 
 
@@ -100,6 +101,7 @@ def _pindah(doc, dari, ke, wajib=False):
 			where name in %s""",
 			(ke[0], ke[1], frappe.utils.now(), frappe.session.user, tuple(ada)),
 		)
+		log.catat_banyak("Tabung LPG", ada)
 
 
 @frappe.whitelist()
