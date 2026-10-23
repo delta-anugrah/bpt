@@ -1,6 +1,6 @@
 ---
 name: run-checks
-description: Runs the bpt self-checks and browser tests that cover what changed (RBS rules, peran, blokir, cetak, pengiriman, asisten, seed trails, twintest, petatest, asistentest, the Desk crawls) and reports each result with its output. Use before saying a change is done, after a migrate or seed, or when asked to test or verify the app.
+description: Runs the bpt self-checks and browser tests that cover what changed (RBS rules, peran, blokir, replikasi.auth, cetak, pengiriman, utils, asisten, seed trails, twintest, petatest, asistentest, the Desk crawls) and reports each result with its output. Use before saying a change is done, after a migrate or seed, or when asked to test or verify the app.
 argument-hint: "[changed | all | <area>]"
 ---
 
@@ -35,23 +35,25 @@ changed files.
 | Changed | Run |
 |---|---|
 | `bpt/rbs.py` | RBS |
-| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `peta_desk` |
+| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.auth`, `peta_desk` |
 | `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl` |
 | `bpt/cetak.py`, `bpt/templates/` | `cetak` |
-| `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman` |
+| `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman`, `utils` |
+| `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi.auth`, `blokir` |
 | `bpt/asisten.py`, `bpt/laporan.py` | `asisten`; `asisten_desk` only when the developer asks (it calls the Claude API) |
 | `public/js/asisten.bundle.js` | build, `asistentest` |
 | `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed` |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py` | build, `twintest`, `petatest` |
 | any other `.py` | that module's `_check` if it has one, plus `peran` |
-| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman` |
+| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `replikasi.auth` |
 
 ## 3. Commands
 
 | Check | Command |
 |---|---|
 | RBS | `python3.14 -m bpt.rbs` from the repo root (any Python 3.10+; macOS's own `python3` is 3.9 and fails) |
-| `peran`, `asisten`, `pengiriman`, `blokir`, `cetak` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.<check>._check` |
+| `peran`, `asisten`, `pengiriman`, `blokir`, `cetak`, `utils` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.<check>._check` |
+| `replikasi.auth` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.replikasi.auth._check` (in-process WSGI, no web server needed; commits a throwaway user and cleans it up) |
 | `seed` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.setup._check_seed` |
 | build | `cd "$BENCH" && bench build --app bpt` (before any test of `bpt/public/`) |
 | `twintest`, `petatest`, `asistentest` | `node tools/<name>.mjs` (built bundle, no bench needed) |

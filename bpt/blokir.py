@@ -459,8 +459,11 @@ def tolak(*args, **kwargs):
 	else:
 		targets = [("doctype", args.get("doctype"))] if args.get("doctype") else []
 		for metode in filter(None, (nama, dalam(nama))):
-			if metode == "!" or metode.startswith("frappe.automation.") or metode in TULIS_TOLAK:
-				_ditolak()  # an alias of an override; Reminder, Auto Repeat, Assignment Rule; Desk writes nobody makes
+			if metode == "!" or metode.startswith(("frappe.automation.", "frappe.integrations.oauth2.")) or metode in TULIS_TOLAK:
+				# an alias of an override; Reminder, Auto Repeat, Assignment Rule; Desk writes nobody makes; the OAuth
+				# provider (authorize, get_token, register_client: allow_guest; BPT is never a provider). NOT oauth2_logins,
+				# the SSO consumer the on-prem copy uses (a different module, so the trailing dot doesn't catch it).
+				_ditolak()
 			if metode not in METODE_BOLEH:
 				skrip = _skrip()
 				for jenis, x in _modul(metode):
@@ -635,6 +638,10 @@ def _check():
 		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="sales invoice", name="x")
 		assert ditolak("/api/resource/sales%20invoice")
 		assert ditolak(m + "frappe.automation.doctype.reminder.reminder.create_new_reminder", remind_at="x")
+		# the OAuth provider is refused (BPT is never a provider), but the SSO consumer oauth2_logins is not (on-prem)
+		assert ditolak(m + "frappe.integrations.oauth2.register_client")
+		assert ditolak(m + "frappe.integrations.oauth2.get_token")
+		assert not ditolak(m + "frappe.integrations.oauth2_logins.login_via_google", code="x", state="y")
 		assert ditolak("/printview", doctype="Sales Invoice", name="x")
 		assert ditolak(m + "frappe.utils.print_format.download_pdf", doctype="Journal Entry", name="x")
 		assert not ditolak(m + "frappe.utils.print_format.download_pdf", doctype="Delivery Note", name="x")

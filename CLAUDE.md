@@ -53,7 +53,7 @@ From the bench (`$BPT_BENCH`; `~/Desktop/bpt-bench` on the original Mac):
 bench start                                               # long-running; keep it in its own terminal tab. Restart it after
                                                           # editing hooks.py: its workers keep the old hooks in memory and
                                                           # can write them back into the cache, which silently drops
-                                                          # peran.saring and the permission overrides. Then clear-cache.
+                                                          # peran.saring, auth_hooks (the token gate) and the overrides. Then clear-cache.
                                                           # Never delete a hooked function before that: the cached hooks
                                                           # still call it and every request answers 500
 bench --site bpt.localhost migrate
@@ -68,6 +68,8 @@ bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downt
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable; no writes
 bench --site bpt.localhost execute bpt.cetak._check       # PDFs: the fetcher's limits, form, bulk and report PDFs
 bench --site bpt.localhost execute bpt.setup._check_seed  # §7 sample trails; no writes
+bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins; OAuth provider off (real HTTP; commits a throwaway user, cleans up)
+bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names (BPT Live innerHTML); rolled back
 ```
 
 From this repo: `python3 -m bpt.rbs` self-checks the RBS rules (it needs Python 3.10+; macOS's own `python3` is 3.9,
@@ -78,12 +80,16 @@ so use `python3.14`).
 - `bpt/hooks.py`:
   - `after_install` and `after_migrate` → `setup.ensure_setup`.
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
-  - Workstation and Plant Floor `doc_events` publish the realtime event `bpt_twin`.
+  - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
+    station/BPT names: BPT Live draws them into innerHTML). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
+  - `auth_hooks` → `replikasi.auth.saring_token`: refuses API-token/OAuth-bearer requests except for admins, because
+    `before_request` (where `peran.saring` runs) is before the token sets the user (`.claude/rules/peran.md`).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin`.
 - `bpt/setup.py`:
   - `ensure_setup` adds the custom fields, the Workstation Types Otomatis/Manual and the role permissions: BPT User and
     Pemilik BPT read (plus report on the stock views), Pertamina reads operations only (`BACA_PERTAMINA`). It sets up
-    every BPT company's gudang and turns its accounting off, then runs `peran.sinkron`.
+    every BPT company's gudang and turns its accounting off, then runs `peran.sinkron`. Via `_ensure_brand` it also
+    turns off two Frappe defaults: `allow_error_traceback` and OAuth dynamic client registration (`.claude/rules/brand.md`).
   - **Only BPT is used.** No buying, selling, accounting, taxes or HR. ERPNext stays installed (a DO still needs
     Customer, Company, Price List) but out of reach, for everyone including Administrator. How (desktop icons,
     sidebars, `bpt/blokir.py`'s three layers, the allow-lists, the escape hatch): `.claude/rules/blokir.md`. Every
@@ -121,6 +127,9 @@ so use `python3.14`).
   blasted, R2 skips uji tekan and stamping; no R4 without an annealing zone).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, for the map),
   `twin_snapshot(plant_floor)`, `find(q)`.
+- `bpt/replikasi/`: the hybrid cloud/on-prem split (design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`;
+  not built yet beyond the security hardening). `auth.py`: the `auth_hooks` token gate `saring_token` and its `_check`.
+
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
     without stock ledger (ERPNext's defaults), after clearing Stock Settings' default (the wizard's "Stores", whose

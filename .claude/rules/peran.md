@@ -57,3 +57,17 @@ on the diff.
   - A permission check that may say no without throwing goes through `peran.boleh`: `frappe.has_permission` with a
     doc shows the user Frappe's reason in a dialog even when nobody throws (permissions.py asks again for the
     doctype with print_logs on).
+  - **`saring`'s hardening only covers cookie-session requests.** `before_request` runs inside `init_request`, before
+    `validate_auth` turns an API key or OAuth bearer into a user, so a token request is still Guest when `saring` runs
+    and `_bebas` lets it through: saring's extra hardening is skipped for token/bearer callers (native User Permissions
+    still filter lists, and `blokir.tolak` never looks at the user, so the module block still applies). `bpt/replikasi/auth.py`
+    `saring_token` (an `auth_hook`, runs after the user is set) closes this by refusing token auth for everyone but
+    Administrator/System Manager, who are outside the scope anyway (the hybrid branch later allows the replication
+    user). The OAuth provider that could mint such a bearer is off: `setup` sets `enable_dynamic_client_registration`
+    = 0 and `blokir` refuses `frappe.integrations.oauth2.*` (not `oauth2_logins`, the SSO consumer). Self-check:
+    `bpt.replikasi.auth._check` (real HTTP, not a direct hook call). Design:
+    `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` §15 items 9-10.
+  - **Owner-to-Pertamina stored XSS.** BPT Live draws a station's or BPT's name into `innerHTML`, and some `twin.js`
+    sinks don't escape it (`.claude/rules/twin.md`). So `utils.nama_aman` refuses `< > " ' & \`` in Workstation,
+    Plant Floor and Workstation Type names, on both `validate` and `before_rename` (Frappe's own `validate_name`
+    blocks only `< >`). Don't remove it; names stored before it aren't re-checked. Self-check: `bpt.utils._check`.

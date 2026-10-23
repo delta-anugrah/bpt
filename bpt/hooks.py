@@ -54,15 +54,29 @@ website_redirects = [{"source": "/favicon.ico", "target": "/assets/bpt/images/pe
 has_website_permission = {"Delivery Note": "bpt.peran.dn_web"}
 before_job = ["bpt.utils.relax_snapshot_isolation"]
 
+# A before_request hook runs before validate_auth sets the user, so peran.saring sees an API-key/bearer request as
+# Guest and skips the scope. auth_hooks run inside validate_auth, after the user is known: refuse token auth for
+# anyone but admins (bpt.replikasi.auth, design §15 items 9-10).
+auth_hooks = ["bpt.replikasi.auth.saring_token"]
+
 # The twin listens on its Plant Floor's realtime room; ERPNext's own event only fires on a status change.
 # peran.ubah keeps owners' and operators' User Permissions in step with new or moved stations and BPTs.
 doc_events = {
 	"Workstation": {
+		# no HTML in the name: BPT Live draws it into innerHTML (§15 item 7). Both paths: validate (save) and
+		# before_rename (rename skips validate, and Frappe's validate_name blocks only < and >)
+		"validate": "bpt.utils.nama_aman",
+		"before_rename": "bpt.utils.nama_aman",
 		"on_update": ["bpt.utils.workstation_changed", "bpt.peran.ubah"],
 		"after_rename": "bpt.utils.workstation_changed",
 		"on_trash": "bpt.utils.workstation_changed",
 	},
-	"Plant Floor": {"on_update": ["bpt.utils.plant_floor_changed", "bpt.peran.ubah"]},
+	"Plant Floor": {
+		"validate": "bpt.utils.nama_aman",
+		"before_rename": "bpt.utils.nama_aman",
+		"on_update": ["bpt.utils.plant_floor_changed", "bpt.peran.ubah"],
+	},
+	"Workstation Type": {"validate": "bpt.utils.nama_aman", "before_rename": "bpt.utils.nama_aman"},
 	"User Permission": {"after_insert": "bpt.peran.ubah"},
 	"User": {"on_update": "bpt.peran.ubah"},  # a Pertamina MOR user's region (User.bpt_mor)
 	# DO per tabung (bpt/pengiriman.py)

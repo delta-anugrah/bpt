@@ -24,6 +24,7 @@ Note the method or route and the message:
 | "Modul ini tidak dipakai di BPT." | `blokir.tolak` |
 | "Tidak diizinkan untuk BPT Anda." | `peran.saring` |
 | "Akun Anda belum diberi BPT. Hubungi admin." | `peran.saring`: the user has a scoped role but no scope |
+| "API token tidak diizinkan di BPT." | `replikasi.auth.saring_token`: an API key, OAuth bearer or Basic header from anyone but Administrator / System Manager. Nothing to allow-list; use a cookie session |
 | "not found" on a route | `blokir.bundle.js` or a Page the role doesn't have |
 
 ## 2. Pick the list

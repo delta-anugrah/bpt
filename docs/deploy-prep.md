@@ -39,7 +39,7 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - `bench setup production` (nginx + supervisor) instead of `bench start`, which is a dev server (Werkzeug debugger,
   auto-reload).
 - Restart the workers after any `hooks.py` change, then `clear-cache`: old workers write the old hooks back into the
-  cache and silently drop `peran.saring` and the permission overrides (CLAUDE.md, Commands).
+  cache and silently drop `peran.saring`, `auth_hooks` (the token gate reopens) and the permission overrides (CLAUDE.md, Commands).
 - Scheduler on (`bench --site <site> enable-scheduler`): `stok.tutup_kemarin` closes each day's stock at night.
 
 ## Live update (BPT Live without refresh)
@@ -69,6 +69,10 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - HTTPS only (`bench setup lets-encrypt` or the host's certificate).
 - Secrets (DB root password, Anthropic key, site `encryption_key`) outside git; site_config.json is per server.
 - Run `leak-hunter` (`.claude/agents/`) on any change to permissions, APIs, Asisten or reports before deploying it.
+- Header auth (API key, OAuth bearer, Basic) is refused for everyone but Administrator and System Manager
+  (`replikasi.auth.saring_token`), and the OAuth provider is off. `bpt.replikasi.auth._check` confirms that gate
+  (a Guest `register_client` creates nothing; a non-admin token request is refused). Migrate also sets
+  `allow_error_traceback` 0 (no `_check` asserts it; confirm in System Settings after a deploy).
 
 ## Target server: the smagri.id droplet
 

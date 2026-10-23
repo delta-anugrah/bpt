@@ -369,7 +369,9 @@ BANTUAN_SEMBUNYI = ("About", "Frappe Support", "Documentation", "User Forum", "F
 
 
 def _ensure_brand():
-	"""Whitelabel the site as PERTA PAS: names, logos, Help menu, email footer. Idempotent; runs on every migrate."""
+	"""Whitelabel the site as PERTA PAS: names, logos, Help menu, email footer. Also two security settings: System
+	Settings allow_error_traceback off, and OAuth Settings dynamic client registration off (a separate doctype, saved on
+	its own). Idempotent; runs on every migrate."""
 	for field, value in {
 		"app_name": BRAND,
 		"app_logo": LOGO,
@@ -398,10 +400,17 @@ def _ensure_brand():
 		"disable_change_log_notification": 1,
 		"disable_product_suggestion": 1,  # "Try the new Print Designer" (frappecloud.com) on every print page
 		"login_with_email_link": 0,  # no outgoing Email Account: the link would never arrive
+		"allow_error_traceback": 0,  # default 1 shows a full traceback to any Desk user on a 500 (design §15 item 11)
 	}
 	if any(system.get(k) != v for k, v in wanted.items()):
 		system.update(wanted)
 		system.save(ignore_permissions=True)
+	# BPT is never an OAuth provider, and Frappe ships dynamic client registration on with allow_guest endpoints: a
+	# stranger could self-register an "all" scope client (bpt.replikasi.auth). Turn it off; blokir blocks the endpoints.
+	oauth = frappe.get_single("OAuth Settings")
+	if oauth.get("enable_dynamic_client_registration"):
+		oauth.enable_dynamic_client_registration = 0
+		oauth.save(ignore_permissions=True)
 	# email and boot read these two as defaults, which save() only writes when the field itself changed
 	for key in ("disable_standard_email_footer", "disable_change_log_notification"):
 		frappe.db.set_default(key, 1)

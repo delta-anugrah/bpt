@@ -74,3 +74,61 @@ def catat_downtime(doc):
 
 def plant_floor_changed(doc, method=None, *args):
 	publish(doc.name)
+
+
+# BPT Live draws station and BPT names into innerHTML. Some twin sinks (twin.js where()/cylStatus()) are not escaped,
+# and twin.js is generated from a file that lives only on the original Mac. So the names are kept HTML-safe at the
+# source: a name with these characters is refused on save, on the cloud and on the replica (design §15 item 7, T18).
+NAMA_HTML = ("<", ">", '"', "'", "&", "`")
+# fieldname that becomes the doc name, per doctype
+NAMA_FIELD = {"Workstation": "workstation_name", "Plant Floor": "floor_name", "Workstation Type": "workstation_type"}
+
+
+def _tolak_html(nilai):
+	if nilai and any(c in nilai for c in NAMA_HTML):
+		frappe.throw(f"Nama tidak boleh memakai karakter { ' '.join(NAMA_HTML) }.", title="Nama tidak valid")
+
+
+def nama_aman(doc, method=None, *args):
+	"""Refuse HTML-unsafe characters in a station's or BPT's name, so it can't carry a script into a Pertamina viewer's
+	BPT Live (the twin interpolates the name into innerHTML). Wired as `validate` (the save path) and `before_rename`
+	(the rename path, which skips validate; Frappe's own validate_name blocks only < and >). On rename the new name is
+	in `args` (before_rename(doc, method, old, new, merge))."""
+	field = NAMA_FIELD.get(doc.doctype)
+	if method == "before_rename":
+		_tolak_html(args[1] if len(args) > 1 else None)  # the new name
+	elif field:
+		_tolak_html(doc.get(field))
+
+
+def _check():
+	"""Self-check: `bench --site bpt.localhost execute bpt.utils._check`. Covers both the save path (validate) and the
+	rename path (before_rename), because Frappe's rename does not run validate and its own validate_name blocks only
+	< and > (not " ' & `). No lasting writes: the rename is rolled back."""
+	for dt, field in NAMA_FIELD.items():
+		doc = frappe.new_doc(dt)
+		doc.set(field, 'Stasiun <img src=x onerror=alert(1)>')
+		try:
+			nama_aman(doc)
+			raise AssertionError(f"{dt}: an HTML name was accepted on save")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+		# a normal name passes
+		doc.set(field, "Stasiun 1 (Seleksi)")
+		nama_aman(doc)
+
+	# the rename path: renaming to an HTML name must be refused for every one of the four characters Frappe lets through
+	contoh = {dt: frappe.get_all(dt, limit=1, pluck="name") for dt in NAMA_FIELD}
+	for dt, names in contoh.items():
+		if not names:
+			continue
+		asli = names[0]
+		for jahat in (f'{asli} "q"', f"{asli} 'q'", f"{asli} &amp", f"{asli} `x`"):
+			try:
+				frappe.rename_doc(dt, asli, jahat, force=True)
+				frappe.db.rollback()
+				raise AssertionError(f"{dt}: rename to {jahat!r} was accepted")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+	frappe.db.rollback()
+	return "ok"

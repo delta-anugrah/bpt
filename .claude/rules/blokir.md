@@ -42,7 +42,10 @@ List) but out of reach, for everyone including Administrator. To make something 
   - It refuses the Desk views, prints, exports and writes of blocked things, and every method that lives under a
     blocked doctype, page or report (`…doctype.kanban_board.…`, `…page.sales_funnel.…`), except `METODE_BOLEH`
     (what kept screens call; add to it when a crawl shows a kept screen getting "Modul ini tidak dipakai").
-    `TULIS_TOLAK` (new number cards, saved reports, list settings) and `frappe.automation.*` are refused outright.
+    `TULIS_TOLAK` (new number cards, saved reports, list settings), `frappe.automation.*` and
+    `frappe.integrations.oauth2.*` (the OAuth provider: `authorize`, `get_token`, `register_client` are `allow_guest`,
+    and BPT is never a provider; the trailing dot spares `oauth2_logins`, the SSO consumer the on-prem copy uses) are
+    refused outright.
     It compares names case-insensitively and judges Desk records by what they stand for (Workspace, Workspace
     Sidebar, Report, Number Card, a print's `doc`, the docs in a bulk request's body). `WEB_TOLAK`: ERPNext's
     portal lists and the website pages (/orders, /support, /contact, /about, /me, …) answer Frappe's 404 page for
@@ -80,4 +83,6 @@ List) but out of reach, for everyone including Administrator. To make something 
     It limits Stock Entry to Receipt/Issue (`public/js/stock_entry.js`) and turns off auto-indent and
     two Notification rules.
   - Escape hatch for maintenance: `bench --site bpt.localhost set-config -p bpt_buka_semua 1` plus a migrate lifts all
-    of it. Remove the key and migrate to block again. Self-check: `bench --site bpt.localhost execute bpt.blokir._check`.
+    of it (including the `frappe.integrations.oauth2.*` refusal, since `tolak` returns early; OAuth Settings stay off,
+    they're set in `setup`, not here). Remove the key and migrate to block again. Self-check: `bench --site
+    bpt.localhost execute bpt.blokir._check`.

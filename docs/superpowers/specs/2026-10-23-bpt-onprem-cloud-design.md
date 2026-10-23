@@ -1,0 +1,514 @@
+# BPT Hybrid: Cloud untuk Owner, On-prem untuk Pertamina (Desain)
+
+- **Tanggal:** 2026-10-23
+- **Revisi:** 1, setelah review builder dan review keamanan pada hari yang sama. Perubahan besarnya:
+  - log perubahan berurutan commit menggantikan kursor `modified` dengan overlap 30 menit;
+  - penjaga lapis 4 pindah ke `auth_hooks`;
+  - hapus jadi arsip, bukan hapus permanen;
+  - OAuth provider bawaan Frappe dimatikan;
+  - celah di app sekarang ditambah di §15.
+- **Revisi 2:** jawaban Abel (2026-10-23): celah app sekarang langsung ditambal, hapus jadi arsip, tidak ada tenggat.
+- **Branch:** `feat/bpt-onprem-cloud`, dicabang dari `deploy/demo-smagri` (PR #1 masih open; pipeline image ada di sana)
+- **Status:** draf desain. Dibangun bertahap di branch ini, fitur replikasi mati secara default. **Sudah
+  diimplementasi dan dites (2026-10-23):** perbaikan keamanan app sekarang, §15 nomor 7, 9, 10, 11, 13 (di branch
+  ini, bukan PR terpisah seperti rencana awal). Sisa §15 dan fitur replikasi belum.
+- **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
+  "penting sangat".
+- **Diagram untuk bos:** <https://claude.ai/artifact/HUEHu72uckNr9LwaeJsMky> (private; menggambarkan revisi 0)
+
+## 1. Kenapa
+
+Pemilik BPT (owner) mau aplikasi di cloud: murah dan tidak perlu tim IT. Pertamina mau server di data center sendiri
+(on-prem). Keduanya harus jalan bersama tanpa membuka jaringan Pertamina ke internet, tanpa membocorkan data bisnis
+owner ke Pertamina, dan tanpa menyimpan akun Pertamina di cloud. Kesepakatannya belum final, jadi semuanya dibangun di
+branch terpisah. Kode dan demo yang ada tidak terganggu, dan fiturnya siap saat diminta.
+
+## 2. Tujuan, bukan tujuan, anti-tujuan
+
+### Tujuan
+
+1. Server on-prem Pertamina menampilkan data operasional semua BPT (BPT Live, Retest Tabung, Tabung LPG, stasiun,
+   downtime, Analisis Downtime) dengan jeda paling lama sekitar 2 menit dalam kondisi normal.
+2. Semua koneksi dibuka dari sisi Pertamina (keluar, HTTPS 443). Cloud tidak pernah bisa membuka koneksi ke jaringan
+   Pertamina.
+3. Hanya data operasional yang keluar dari cloud, lewat daftar izin per DocType dan per field (allowlist). Data bisnis
+   owner (stok, DO, customer, biaya) tidak pernah dikirim.
+4. Tidak ada data yang hilang atau dobel tanpa ketahuan. Cloud yang dibobol atau rusak tidak bisa menghapus salinan
+   Pertamina.
+5. Keamanan setara produksi. Patokannya OWASP ASVS Level 2 dan OWASP API Security Top 10 (2023).
+6. Tahan putus. Server on-prem tetap jalan dengan data terakhir, lalu melanjutkan sendiri dari titik terakhir.
+7. Mekanisme sinkron tahan sampai skala nasional, sekitar 600 BPT (`.claude/rules/twin.md`).
+8. Bisa dioperasikan: status sinkron terlihat, ada alarm, log bisa dikirim ke SIEM Pertamina, dan ada runbook.
+
+### Bukan tujuan (untuk sekarang)
+
+- Pertamina menulis balik ke cloud (lihat §13).
+- Real-time di bawah satu detik. Per menit sudah cukup.
+- File lampiran (gambar) ikut tersalin.
+- High availability multi-region untuk cloud.
+- Memindahkan data lama BPT dari sistem lain. Jalur "simpan apa adanya" (§6.3) bisa dipakai ulang untuk itu nanti.
+
+### Anti-tujuan (dianggap gagal walaupun jalan)
+
+- Ada port masuk yang dibuka di jaringan Pertamina.
+- Data bisnis owner muncul di server Pertamina, atau akun Pertamina muncul di cloud.
+- Salinan diam-diam berbeda dengan cloud tanpa alarm, atau terhapus karena cloud bermasalah.
+- Situs tunggal yang ada sekarang (demo, `bpt.localhost`) berubah perilaku, kecuali perbaikan keamanan di §12 P1.
+- Dialog error di layar yang dipakai, atau `boot` gagal (aturan Jesse 2026-10-21, `.claude/rules/blokir.md`).
+
+## 3. Asumsi dan pertanyaan yang masih terbuka
+
+| # | Asumsi desain ini | Kalau ternyata salah |
+| --- | --- | --- |
+| A1 | Pertamina cukup punya salinan data operasional (pertanyaan 1 ke Pertamina) | Arah data berubah, lihat §13 |
+| A2 | Pertamina tidak perlu input balik ke BPT (pertanyaan 2) | Tambah endpoint tulis yang sempit, §13 |
+| A3 | SSO Pertamina memakai OIDC atau LDAP (pertanyaan 3) | SAML butuh app tambahan atau broker identitas, §13 |
+| A4 | Server cloud dan on-prem dipilih dan di-setup tim kita (Abel 2026-10-23) | - |
+| A5 | Satu server on-prem untuk Pertamina pusat. User MOR login ke server yang sama dan hanya melihat MOR-nya | Satu salinan per MOR cukup lewat konfigurasi, sumbernya sama |
+| A6 | Tahap awal (pilot) di bawah 20 BPT; sizing server ditentukan saat deal (P8) | Mekanismenya sudah dirancang sampai sekitar 600 BPT |
+| A7 | Hapus di cloud tidak menghapus salinan Pertamina; datanya masuk arsip dan hanya dihapus permanen kalau admin Pertamina setuju (diputuskan Abel 2026-10-23 untuk sekarang; dikonfirmasi lagi saat kontrak) | Kalau salinan harus ikut menghapus, arsip diganti hapus otomatis untuk koreksi saja, tetap dengan batas di §6.3 |
+
+## 4. Arsitektur
+
+```
+ BPT (owner, operator)                        CLOUD KITA (data center Indonesia)
+ browser --HTTPS + 2FA-->  app.<domain>  -->  Aplikasi BPT (bpt_mode = sumber)  <-- DB + Log Replikasi
+   (cookie saja; header Authorization ditolak)          ^
+                                                        | hanya 3 method bpt.replikasi.sumber.*
+                           replikasi.<domain>  (server block sendiri: mTLS, daftar IP, gerbang, rate limit)
+                                                        ^
+ ---------------------------- internet -----------------+---------------------------------
+                                                        | HTTPS 443, dibuka dari dalam
+ PERTAMINA (on-prem)    firewall/proxy: keluar hanya ke replikasi.<domain>, tanpa SSL inspection
+                                                        |
+                        Pengambil data (job tiap menit) --> DB salinan + arsip --> Aplikasi BPT (bpt_mode = salinan)
+                                                                                         ^
+                                                    User Pertamina (pusat, MOR) -- login SSO, intranet
+```
+
+- Satu image yang sama (`ghcr.io/delta-anugrah/bpt:vX.Y.Z`) untuk tiga mode, dipilih lewat site config `bpt_mode`:
+  - tidak diisi: **tunggal**, perilaku sekarang;
+  - `sumber`: cloud, menulis log perubahan dan menyediakan endpoint replikasi;
+  - `salinan`: on-prem, read-only, menjalankan pengambil data.
+- Kode baru di paket `bpt/replikasi/` (nama boleh diubah builder): `skema.py` (tabel izin `REPLIKA`), `log.py`,
+  `simpan.py`, `sumber.py`, `salinan.py`, `cocok.py`, dan `auth.py` (`auth_hooks`). Masing-masing punya `_check()`
+  sesuai `.claude/rules/code-style.md`.
+
+## 5. Data yang disalin (allowlist)
+
+Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-satunya sumber kebenaran untuk kedua sisi.
+
+| DocType | Field yang dikirim | Sengaja tidak dikirim |
+| --- | --- | --- |
+| Workstation Type | `workstation_type`, `description` | `hour_rate`, `workstation_costs` (biaya) |
+| Plant Floor | `floor_name`, `company` (hanya teks namanya), `bpt_kode`, `bpt_kota`, `bpt_wilayah`, `bpt_target_harian`, `bpt_operator_keliling`, `bpt_data_contoh`, `bpt_lintang`, `bpt_bujur`, `bpt_mor` | `warehouse` (stok) |
+| Workstation | `workstation_name`, `workstation_type`, `plant_floor`, `status`, `production_capacity`, `bpt_stasiun`, `bpt_jumlah_operator`, `bpt_mati_sejak` | `hour_rate`, `workstation_costs`, `working_hours`, `holiday_list`, `warehouse`, `on_status_image`, `off_status_image` (file), `disabled` |
+| Tabung LPG | `tabung_code`, `kode_pabrikan`, `no_seri`, `tahun_pembuatan`, `berat_tertulis`, `status`, `retest_terakhir`, `bpt_terakhir`, `retest_berikutnya`, `jumlah_retest` | `do_terakhir` (permlevel 1, data DO) |
+| Retest Tabung | semua field operasionalnya (`tabung` sampai `torsi_valve`) dan anak `jejak_proses` | - |
+| Jejak Proses Tabung (anak) | `idx`, `langkah`, `stasiun`, `waktu`, `sumber`, `hasil`, `status`, `bukti` | - |
+| Downtime Entry | `naming_series`, `workstation`, `from_time`, `to_time`, `downtime`, `stop_reason`, `remarks` | `operator` (Employee) |
+
+- Untuk semua DocType: `name`, `creation`, `modified`, `docstatus`, dan `idx` ikut dikirim.
+- `owner` dan `modified_by` berisi email user cloud (data pribadi), jadi **tidak** dikirim. Di on-prem keduanya diisi
+  user replikasi lokal. `_comments`, `_assign`, `_liked_by`, `_user_tags`, `_seen` juga tidak dikirim.
+- Tidak pernah disalin: User, Has Role, User Permission, Company, Warehouse, Item, semua dokumen stok, Delivery Note,
+  Customer, File, Comment, Version, Communication, log apa pun, dan pengaturan.
+- Query endpoint **dibangkitkan dari `REPLIKA`**, tidak pernah ditulis tangan dan tanpa `select *`. Izin permlevel
+  Frappe tidak berlaku di SQL mentah, jadi `REPLIKA` satu-satunya pagar. `_check` membandingkan kunci respons dengan
+  `REPLIKA` dan gagal kalau ada kunci lebih. Field terlarang (`do_terakhir`, `warehouse`, biaya, `owner`,
+  `modified_by`, `_comments`, dan lainnya) dicek tidak pernah muncul.
+- `bukti` (Jejak) berisi nama file foto kamera di langkah 8 dan 12 (`IMG-SMD-...-08-...jpg`). Teksnya ikut sebagai
+  nama saja; file-nya tidak (bukan tujuan).
+- `remarks` (Downtime Entry) teks bebas. Pertamina sudah membacanya hari ini, jadi tetap dikirim, tapi bisa memuat
+  data pribadi kalau operator menulis nama. Saat diekspor (CSV, Excel), awalan `=`, `+`, `-`, `@` dinetralkan.
+
+## 6. Cara kerja sinkron
+
+### 6.1 Log perubahan di cloud (`bpt.replikasi.log`)
+
+- Tabel append-only `Log Replikasi` (DocType tanpa layar, `autoname: autoincrement`, ditulis tangan sesuai
+  `.claude/rules/frappe-json.md`). Isinya: nomor, `urutan` (kosong saat ditulis), `doctype`, `nama`, `jenis` (`simpan`,
+  `hapus`, `ganti_nama`), `nama_lama`, dan waktu. Hanya diisi di mode sumber.
+- Baris log ditulis **di transaksi yang sama** dengan perubahannya:
+  - lewat doc_events pada DocType di `REPLIKA`: `after_insert`, `on_update`, `on_trash`, dan `after_rename`;
+  - secara eksplisit di jalur yang melewati hook: `pengiriman._pindah` (SQL mentah), bulk insert di `seed_demo` dan
+    `deploy/droplet/seed_panjang.py`;
+  - perubahan baris anak (Jejak) tercatat lewat induknya.
+- Kode baru tidak boleh menulis SQL mentah ke tabel `REPLIKA` tanpa mencatat log. Ini dijaga `_check` yang mencari SQL
+  tulis ke tabel-tabel itu di kode bpt.
+- **Pengurut (sequencer).** Di awal setiap `tarik`, di bawah kunci database bernama (`GET_LOCK`), baris yang sudah
+  commit dan belum punya `urutan` diberi nomor berurutan menurut nomornya. Baris dari transaksi yang belum commit belum
+  terlihat, jadi nanti mendapat nomor lebih besar. Hasilnya tidak ada perubahan yang terlewat, tanpa jendela tumpang
+  besar dan tanpa bergantung pada jam.
+- Kenapa bukan kursor `modified` (revisi 0): pada 600 BPT x 1.450 retest per hari, jendela tumpang 30 menit berisi
+  sekitar 48 ribu retest yang dikirim ulang setiap menit. Selain itu, tulisan dengan `modified` mundur (jam bergeser,
+  `update_modified=False`, SQL mentah) hilang permanen.
+- Log dibersihkan setelah 30 hari, tapi hanya di bawah kursor yang sudah dikonfirmasi on-prem (kursor yang dikirim
+  on-prem pada permintaan berikutnya). Kalau on-prem mati lebih dari 30 hari, jalankan sinkron ulang penuh (§6.5).
+
+### 6.2 Cloud: endpoint baca-saja (`bpt.replikasi.sumber`)
+
+- `tarik(versi, kursor, batas)`, `GET`:
+  - menjalankan pengurut, lalu membaca log dengan `urutan > kursor`, urut `urutan`;
+  - menggabungkan baris yang menunjuk dokumen yang sama, lalu mengambil keadaan terkini dokumennya (kolom dari
+    `REPLIKA`);
+  - dokumen yang sudah tidak ada dikirim sebagai `hapus`, dan `ganti_nama` membawa nama lama serta nama baru;
+  - `batas` bawaan 500, maksimum 1000;
+  - respons memuat `versi`, `waktu_server`, `rekaman`, `hapus`, `ganti_nama`, `urutan_terakhir`, dan `ada_lagi`, dan
+    di-gzip.
+- `ringkasan(dari, sampai)` dan `daftar(doctype, partisi)` dipakai untuk pencocokan (§6.4).
+
+**Penjaga endpoint.** Semua lapis wajib lolos. Gagal berarti ditolak. Urutannya dari luar ke dalam:
+
+| Lapis | Di mana | Isi |
+| --- | --- | --- |
+| 1 | Firewall cloud | Port 443 `replikasi.<domain>` hanya terbuka untuk IP keluar Pertamina |
+| 2 | nginx: server block dan file sendiri (bukan file nginx bersama) | Hanya TLS 1.3; `ssl_verify_client on` dengan CA privat kita dan CRL; `allow` IP Pertamina; `location =` persis untuk tiga method (allowlist, bukan denylist, jadi `oauth2`, `upload_file`, `ping`, dan path lain tidak pernah sampai ke app); `limit_req`; body kecil; timeout pendek |
+| 3 | nginx ke app | nginx **menimpa** `X-BPT-Gerbang` (rahasia bersama), `X-BPT-Sertifikat` (`$ssl_client_escaped_cert`), dan `X-BPT-IP` (`$remote_addr`), lalu mengosongkan `X-Forwarded-For`. vhost utama menghapus header `X-BPT-*`, menimpa `X-Forwarded-For` dengan `$remote_addr` (bukan menambah), menolak path replikasi, dan menolak header `Authorization` (browser owner memakai cookie) |
+| 4 | App, `auth_hooks` | Jalan di dalam `validate_auth`, setelah API key atau bearer berubah jadi user. (a) Login lewat header `Authorization` (token, bearer, Basic) hanya diterima untuk Administrator/System Manager sekarang dan untuk user replikasi nanti; user lain ditolak (`replikasi.auth.saring_token`). Ini sekaligus menutup celah §15 nomor 9 di app sekarang. (b) User replikasi hanya boleh memanggil tiga method replikasi, dinilai dengan `blokir.panggilan()` |
+| 5 | Awal setiap fungsi endpoint | `bpt_mode == "sumber"`; gerbang dicek constant-time; SHA-256 sertifikat klien (PEM di-unescape, lalu DER-nya di-hash) harus cocok dengan sidik yang terdaftar **untuk user itu**, jadi API key bocor tanpa sertifikat pasangannya tidak berguna; IP harus ada di `bpt_replikasi_ip`; role `Replikasi BPT`; rate limit sendiri di Redis per sidik sertifikat; parameter divalidasi |
+
+Alasan lapisan ini, dari kode Frappe yang dipakai:
+
+- Frappe menjalankan semua `before_request` di dalam `init_request`, **sebelum** `validate_auth` mengubah API key atau
+  bearer jadi user (`frappe/app.py`). Saat `before_request`, request ber-token masih dianggap Guest. Karena itu
+  penjaga lapis 4 harus di `auth_hooks`.
+- Login API key (`frappe.auth.validate_api_key_secret`) tidak menerapkan `User.restrict_ip`.
+- `frappe.local.request_ip` diambil dari entri pertama `X-Forwarded-For`, yang bisa dipalsukan klien. Jadi IP dicek
+  dari header yang ditimpa nginx.
+- `frappe.rate_limiter.rate_limit` butuh field form atau IP sebagai identitas, dan IP-nya bisa dipalsukan. Karena itu
+  rate limit dibuat sendiri, dengan kunci sidik sertifikat.
+- API secret dibandingkan dengan `==` (bukan constant-time). Ini hanya bisa diterima karena lapis 1 sampai 3 dan
+  pengikatan sertifikat dites end-to-end di P4.
+
+**OAuth.** Penyedia OAuth bawaan Frappe (`frappe.integrations.oauth2.*`, semuanya `allow_guest`, dengan registrasi
+klien dinamis menyala secara default) dimatikan di semua mode:
+
+- `enable_dynamic_client_registration = 0` diatur lewat `ensure_setup` (dan `replikasi.auth._check` membuktikan registrasi ditolak sebagai Guest);
+- endpoint-nya diblokir `blokir`. Polanya harus persis `frappe.integrations.oauth2.`, karena modul
+  `frappe.integrations.oauth2_logins` dipakai SSO dan tidak boleh ikut terblokir.
+
+BPT tidak pernah menjadi penyedia OAuth. SSO on-prem memakai Social Login Key, yaitu BPT sebagai klien, jadi tidak
+terpengaruh.
+
+User replikasi berupa Website User dengan satu role (`Replikasi BPT`), tanpa akses Desk dan tanpa izin DocType apa pun.
+API key-nya dibuat khusus, password-nya acak tanpa disimpan, dan sidik sertifikatnya didaftarkan di config. Error
+dibalas generik (kode dan request id); detailnya hanya di log server.
+
+### 6.3 On-prem: pengambil data (`bpt.replikasi.salinan`)
+
+- **Jadwal:** `scheduler_events["cron"]["* * * * *"]`, hanya jalan kalau `bpt_mode == "salinan"`. Ada kunci (lock)
+  supaya tidak ada dua putaran bersamaan. Satu putaran dibatasi sekitar 50 detik, dengan batas jumlah halaman.
+  `ada_lagi` hanya saran.
+- **Klien HTTP:**
+  - sertifikat klien dan kuncinya;
+  - `verify` hanya ke CA privat kita, bukan CA publik;
+  - timeout sambung 10 detik dan baca 60 detik;
+  - tanpa redirect dan dengan batas ukuran respons;
+  - mendukung proxy HTTPS (CONNECT) kalau jaringan Pertamina mewajibkannya;
+  - header `Authorization: token <key>:<secret>`.
+- **Kursor milik sendiri.** On-prem menghitung kursornya dari `urutan` terbesar yang benar-benar tersimpan. `urutan`
+  yang mundur atau melompat aneh ditolak.
+- **Validasi lengkap sebelum menulis.** Ini pertahanan kalau cloud dibobol, karena simpan apa adanya tidak pernah
+  menjalankan `validate`:
+  - DocType harus ada di `REPLIKA`;
+  - field di luar izin dibuang dan dicatat, supaya cloud yang lebih baru tetap kompatibel;
+  - tipe dan panjang dicek; nilai Select harus salah satu opsi field-nya di meta lokal;
+  - pola `name` per DocType dicek (misal `RTB-\d{7}`), dan nama tidak boleh berisi `< > " ' & \``;
+  - `bukti` harus kosong atau berpola `IMG-...jpg`;
+  - target Link harus ada di lokal atau datang di halaman yang sama (kalau tidak, halaman ditunda);
+  - jumlah baris anak dibatasi;
+  - satu pelanggaran membuat satu halaman ditolak utuh, tanpa tulisan setengah jadi, lalu memicu alarm.
+- **Simpan apa adanya** (`bpt.replikasi.simpan`):
+  - upsert dengan query berparameter, hanya ke tabel dan kolom di `REPLIKA`;
+  - baris anak diganti utuh per induk;
+  - `creation` dan `modified` dari cloud dipertahankan (invarian yang dites), sedangkan `owner` dan `modified_by`
+    diisi user replikasi lokal;
+  - kursor ditulis dalam transaksi yang sama, jadi kemajuan bersifat atomik.
+- Penyimpanan tidak memanggil controller atau doc_events, karena dua efek samping ini akan salah:
+  - `RetestTabung.after_insert` menambah `Tabung LPG.jumlah_retest` dan mengubah status (jadi dobel dan salah);
+  - Workstation `on_update` menjalankan `utils.workstation_changed` lalu `catat_downtime` (Downtime Entry dobel), juga
+    `peran.ubah`.
+- **Ganti nama.** Nama lama harus ada, nama baru belum ada, dan keduanya cocok dengan pola. Tidak pernah memakai merge.
+  Kalau syarat ini tidak terpenuhi, halaman ditolak dan alarm menyala. Rename dijalankan dengan
+  `frappe.flags.bpt_replikasi = True` supaya Link lokal ikut berubah.
+- **Hapus jadi arsip.** Data yang dihapus di cloud dipindah ke tabel arsip on-prem (isi lengkap, bisa dikembalikan)
+  dan keluar dari tampilan. Hapus permanen hanya lewat persetujuan admin Pertamina (A7). Kalau satu putaran akan
+  mengarsipkan lebih dari batas (jumlah atau persen per partisi), putaran berhenti tanpa menerapkan apa pun dan alarm
+  kritis menyala.
+- **Setelah commit:**
+  - bersihkan cache dokumen yang berubah;
+  - jalankan `peran.sinkron()` kalau ada Plant Floor atau Workstation yang berubah, karena izin user MOR tergantung
+    `Plant Floor.bpt_mor` dan stasiunnya;
+  - panggil `utils.publish(plant_floor)` sekali per BPT yang berubah, supaya BPT Live bergerak.
+- **Kalau gagal:** coba lagi dengan jeda bertambah (1, 2, 4, sampai maksimal 15 menit, dengan jitter). Status disimpan
+  di Single DocType (misal `Status Replikasi`): sukses terakhir, error terakhir, kursor, jeda, dan jumlah.
+- **Kalau koneksi putus:** tidak ada yang berubah di lokal. Badge di BPT Live menunjukkan jam data terakhir, dan alarm
+  menyala setelah batas.
+
+### 6.4 Pencocokan (`bpt.replikasi.cocok`)
+
+- `ringkasan` di cloud menghitung jumlah dan **hash isi** (nilai semua field `REPLIKA`, bukan hanya `modified`) per
+  partisi. Dengan begitu perubahan tanpa menaikkan `modified` tetap ketahuan. Partisinya:
+  - per (BPT, tanggal) untuk Retest Tabung dan Downtime Entry;
+  - per (BPT, ember hash nama) untuk Tabung LPG dan Workstation;
+  - total untuk Plant Floor dan Workstation Type.
+- On-prem mencocokkan 35 hari terakhir setiap malam, dan **semua partisi** seminggu sekali. Biayanya diukur di P4.
+- Data yang kurang atau berbeda di salinan diperbaiki otomatis (upsert). Data yang **lebih** di salinan tidak pernah
+  dihapus otomatis. Data itu dicatat di laporan, memicu alarm, dan diputuskan manual (arsip).
+- Kalau cloud tiba-tiba punya jauh lebih sedikit data daripada salinan, itu dianggap tanda gangguan atau serangan,
+  bukan alasan memperbaiki. Pencocokan berhenti dan alarm kritis menyala. Ini juga berlaku setelah cloud di-restore
+  dari backup lama.
+
+### 6.5 Muat awal
+
+- Skala pilot: perintah manual (`bench execute bpt.replikasi.salinan.muat_awal`) lewat endpoint yang sama dengan
+  halaman lebih besar. Commit per halaman karena pagar 200.000 tulisan Frappe (seperti
+  `deploy/droplet/seed_panjang.py`), dan bisa dilanjutkan kalau putus.
+- Riwayat besar (skala nasional): file ekspor dari cloud yang dienkripsi dan ditandatangani, dikirim lewat jalur yang
+  disetujui, lalu diimpor di on-prem lewat validasi yang sama. Setelah itu sinkron biasa lanjut dari `urutan` yang
+  tercatat di file ekspor.
+
+## 7. Mode salinan: yang berubah di aplikasi on-prem
+
+- DocType di `REPLIKA` read-only untuk semua user, termasuk Administrator:
+  - di server, doc_events `before_insert`, `validate`, `on_trash`, dan `before_rename` menolak kecuali
+    `frappe.flags.bpt_replikasi`;
+  - di klien, form dikunci (`frm.disable_form()`) tanpa tombol New, Save, Delete, Rename, atau Import. Dengan begitu
+    tidak ada dialog error di layar yang dipakai.
+- Yang dimatikan:
+  - `seed_demo` (ditolak) dan `stok.tutup_kemarin` (dilewati);
+  - layar stok dan DO;
+  - Asisten: flag di boot menyembunyikan tombolnya, dan endpoint-nya menolak;
+  - penyedia OAuth (semua mode, §6.2) dan pendaftaran user;
+  - login password. User masuk lewat SSO saja (`disable_user_pass_login = 1`); Administrator darurat lewat konsol
+    server.
+- `bpt_buka_semua` tidak berlaku di mode sumber dan salinan: `boot` mengabaikannya dan `_check` gagal kalau diisi.
+- `allow_error_traceback = 0` di semua mode (bawaan Frappe 1, yang menampilkan traceback ke user Desk saat error 500).
+- `setup.ensure_setup`: di mode salinan, loop company dari Plant Floor (`bpt_companies`) hanya untuk company default.
+  Tanpa itu `migrate` on-prem gagal, karena company BPT tidak disalin.
+- `bpt_mode` diisi sebelum `install-app bpt`, karena `after_install` juga menjalankan `ensure_setup`.
+- User hanya Pertamina dan Pertamina MOR, login lewat SSO (Social Login Key Frappe untuk OIDC, atau LDAP Settings).
+  Role dan `bpt_mor` dipetakan dari grup.
+- BPT Live menampilkan badge "Data per HH:MM" dan peringatan kalau jeda lebih dari 10 menit. Badge dipasang di
+  `bpt_live.bundle.js`; `twin.js` dibuat generator, jadi jangan diedit tangan.
+- Pemisahan hak tulis di tingkat database dievaluasi di P5: user DB aplikasi tanpa INSERT, UPDATE, dan DELETE di tabel
+  `REPLIKA`, dan user DB terpisah untuk pengambil data. Ini tidak sederhana karena Frappe memakai satu koneksi per site
+  dan `rename_doc` menulis lewat koneksi itu. Builder memutuskannya setelah spike.
+
+## 8. Ancaman dan pengendalian
+
+| # | Ancaman | Pengendalian | Dites di |
+| --- | --- | --- | --- |
+| T1 | Orang dari internet mencuri data lewat endpoint | Lapis 1 sampai 5 di §6.2 | P4: tanpa sertifikat, CA lain, IP lain, tanpa token, token user biasa, path di luar allowlist |
+| T2 | Akun owner atau operator dibobol | 2FA wajib (TOTP), aturan password, kunci setelah gagal login (berbasis IP asli, §15 nomor 5), sesi kedaluwarsa; isolasi antar-BPT (`peran`) tetap | P5, `peran._check`, leak-hunter |
+| T3 | Owner atau operator nakal menembus isolasi antar-BPT lewat token atau OAuth | Lapis 4(a): header `Authorization` cuma buat admin (sekarang) atau user replikasi (nanti); penyedia OAuth mati; vhost utama menolak header `Authorization` | P1 (request asli lewat `frappe.app.application`) |
+| T4 | API key replikasi bocor | Tidak berguna tanpa sertifikat pasangannya, IP, dan gerbang; bisa dicabut terpisah | P4 |
+| T5 | Server Pertamina dibobol (sertifikat dan kunci dicuri) | Hanya bisa membaca data operasional; tidak berguna dari IP lain; pencabutan: daftar sidik di config app jadi sumber utama dan berlaku instan, CRL nginx jadi cadangan, API key dimatikan; umur sertifikat 90 hari | P4 (diukur berapa menit), runbook |
+| T6 | Cloud dibobol lalu mengirim data jahat ke Pertamina | Validasi lengkap di on-prem (§6.3); rename tanpa merge; tidak ada eksekusi kode dari data; tidak bisa menulis User atau role | P3, P4 |
+| T7 | Cloud dibobol atau rusak lalu menghapus salinan | Hapus jadi arsip; batas per putaran; berhenti kalau data cloud anjlok; pencocokan tidak pernah menghapus | P3, P4 |
+| T8 | Penyadapan, atau proxy dengan SSL inspection | On-prem hanya percaya CA privat kita, jadi gagal tertutup dan memicu alarm; minta pengecualian domain | P4 |
+| T9 | Pemalsuan header | Server block replikasi terpisah; vhost utama menghapus `X-BPT-*`; gerbang rahasia constant-time | P4 (lewat nginx asli) |
+| T10 | Pemalsuan IP lewat `X-Forwarded-For` | App memakai `X-BPT-IP`; `X-Forwarded-For` dikosongkan di replikasi dan ditimpa di vhost utama | P4 |
+| T11 | Banjir request (DoS) | `limit_req` nginx, rate limit per sertifikat, batas halaman, timeout query; pengambil data mundur bertahap | P4 |
+| T12 | Kursor dimanipulasi atau respons diputar ulang | Kursor dihitung on-prem sendiri; `urutan` harus naik; batas halaman; opsional respons ditandatangani dengan nonce (§14) | P3, P4 |
+| T13 | Rantai pasok image | cosign (keyless, OIDC GitHub), SBOM, dan trivy (gagal kalau ada CRITICAL) di CI; base image sudah dikunci digest; on-prem memverifikasi tanda tangan sebelum deploy | P5 |
+| T14 | Rantai pasok dependensi Python dan JS | Versi dikunci; pip-audit atau osv-scanner dan `npm audit` sebagai gerbang CI | P5 |
+| T15 | Rahasia bocor | Tidak disimpan di git atau site_config polos, tapi di file Docker secret 0400 (dimuat lewat hook `extra_config` Frappe); gitleaks di CI; rotasi terjadwal | P5 |
+| T16 | Data diam-diam berbeda | Pencocokan dengan hash isi dan alarm | P3, P4 |
+| T17 | Data keluar negeri lewat Asisten | Asisten mati di on-prem; di cloud tetap dengan empat kuncinya | P3 |
+| T18 | XSS tersimpan dari nama stasiun atau BPT | **Sudah:** `utils.nama_aman` (`validate` + `before_rename`) menolak `< > " ' & \`` di nama Workstation/Plant Floor/Workstation Type, jadi titik `twin.js` yang belum di-escape (`where()`, `cylStatus()`) aman. On-prem menolak lagi saat impor. Nama lama belum dipindai; escape di `bpt_live.bundle.js` belum | P1 (sudah) |
+| T19 | Log atau ekspor membocorkan data atau menyuntik formula | Log hanya berisi jumlah, nama dokumen, dan durasi; ekspor menetralkan awalan `= + - @` | P1, P6 |
+| T20 | Orang dalam di sisi cloud (admin kita) | Hak minimal, akun admin terpisah dengan MFA di server, audit log | P5, P7 |
+| T21 | Traceback membocorkan isi sistem | `allow_error_traceback = 0` (diatur `ensure_setup`; tidak ada `_check` yang assert) | P1 |
+| T22 | Pintu darurat `bpt_buka_semua` dibuka | Tidak berlaku di mode sumber dan salinan, dan `_check` gagal kalau diisi | P1 |
+| T23 | Pengambil data rusak menulis sampah ke salinan | Validasi §6.3, kursor milik sendiri, pencocokan | P3 |
+
+## 9. Infrastruktur
+
+### Cloud
+
+- Provider dengan region Indonesia (dipilih nanti), di server sendiri, tidak menumpang droplet sawit.
+- nginx host dengan vhost utama (untuk owner) dan server block replikasi di file sendiri.
+  - Replikasi DNS-only, tidak lewat proxy Cloudflare. Kalau lewat Cloudflare, TLS diputus di Cloudflare dan
+    sertifikat klien tidak sampai ke server kita.
+  - Sertifikat server replikasi diterbitkan CA privat kita.
+  - vhost utama menimpa `X-Forwarded-For` dengan `$remote_addr`. Demo sekarang menambahkan
+    (`$proxy_add_x_forwarded_for`), jadi IP yang dipakai pelacak gagal-login Frappe bisa dipalsukan.
+- Header keamanan di vhost utama: HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, dan
+  `Permissions-Policy`. CSP dimulai dari mode report-only, karena Desk punya skrip inline. Karena CSP tidak menahan
+  apa-apa, XSS harus diselesaikan di data dan tampilan (T18). Server block replikasi memakai `default-src 'none'` dan
+  tanpa cookie.
+- Backup terenkripsi (`encrypt_backup` Frappe, kuncinya di brankas rahasia), salinan disimpan di luar server, dan
+  restore diuji bulanan.
+
+### CA privat
+
+- Root disimpan offline. Intermediate menerbitkan sertifikat server replikasi dan sertifikat klien Pertamina.
+- Umur sertifikat 90 hari. Rotasi memakai masa tumpang (dua sidik diizinkan sementara).
+- Pencabutan: daftar sidik di config app adalah sumber utama dan berlaku instan. CRL di nginx cadangan, dengan jadwal
+  pembaruan yang tertulis di runbook.
+
+### On-prem
+
+- Host Docker (Ubuntu LTS yang dikeraskan) dengan stack yang sama seperti cloud dan `bpt_mode = salinan`. MariaDB dan
+  Redis hanya bisa diakses dari dalam.
+- HTTPS intranet memakai sertifikat dari CA internal Pertamina.
+- Egress ke `replikasi.<domain>:443`, ditambah registry image (atau image dikirim sebagai file bertanda tangan).
+- NTP wajib dari sumber internal yang terpercaya, karena validitas sertifikat bergantung pada jam. Lompatan jam memicu
+  alarm.
+- Backup mengikuti kebijakan Pertamina, termasuk arsip. Data aktif juga bisa dibangun ulang dari cloud lewat muat awal.
+- Akses maintenance tim kita lewat VPN Pertamina dengan MFA, dan sesinya terekam.
+
+### Update versi
+
+- CI membangun dan menandatangani image. Cloud di-update dulu (protokolnya kompatibel mundur satu versi). Setelah itu
+  on-prem memverifikasi tanda tangan, pull, lalu migrate.
+- On-prem menolak versi protokol yang tidak dikenal (gagal tertutup dan memicu alarm).
+
+## 10. Operasional dan pemantauan
+
+- Alarm menyala kalau:
+  - jeda lebih dari 10 menit (peringatan) atau 60 menit (kritis);
+  - gagal 3 kali berturut-turut;
+  - pencocokan memperbaiki data atau menemukan data lebih di salinan;
+  - batas arsip per putaran tercapai, atau data cloud anjlok;
+  - sertifikat tinggal kurang dari 21 hari;
+  - jam server melompat;
+  - ada lonjakan penolakan di cloud (tanda serangan).
+- Log JSON per putaran (request id, sidik klien, jumlah, durasi, hasil) di kedua sisi, bisa dikirim lewat syslog ke
+  SIEM Pertamina.
+- Runbook: pasang on-prem, rotasi sertifikat dan token, cabut akses darurat, sinkron ulang penuh, persetujuan arsip,
+  restore, dan tanggap insiden.
+
+## 11. Pengujian dan uji keamanan
+
+- Setiap modul baru punya `_check`, termasuk setiap celah di §15, supaya tidak kambuh. Kebanyakan di-rollback;
+  `replikasi.auth._check` wajib commit (request WSGI buka koneksi sendiri), jadi bikin user buangan dan hapus lagi di `finally`.
+- **Uji autentikasi memakai request HTTP asli** lewat `frappe.app.application` atau server yang jalan, bukan memanggil
+  hook langsung. `_check` yang ada sekarang memanggil hook langsung (misal `peran._check`), jadi tidak bisa menangkap
+  masalah urutan seperti §15 nomor 9.
+- **Simulasi lokal (P4):** docker compose berisi site cloud, site on-prem, nginx dengan server block mTLS dan CA uji,
+  plus klien "nakal". Skenarionya:
+  - muat awal dan sinkron biasa;
+  - hapus (jadi arsip) dan ganti nama, termasuk rename jahat ke nama yang sudah ada;
+  - DO dikirim lalu dibatalkan;
+  - koneksi putus lalu lanjut;
+  - pencocokan memperbaiki selisih, dan berhenti saat data cloud anjlok;
+  - header dan `X-Forwarded-For` palsu lewat vhost utama dan vhost replikasi;
+  - path di luar allowlist (termasuk `oauth2`) ditolak nginx;
+  - versi protokol berbeda;
+  - sertifikat kedaluwarsa atau dicabut (diukur berapa menit sampai ditolak);
+  - sidik SHA-256 dari pasangan sertifikat uji yang sudah diketahui;
+  - uji beban skala pilot dan proyeksi 600 BPT.
+- Pemeriksaan lama tetap hijau di mode tunggal dan di dua mode baru: `peran._check`, `blokir._check`, `asisten._check`,
+  `pengiriman._check`, `cetak._check`, `setup._check_seed`, `/run-checks`, dan crawl Desk per role.
+- Alat uji. Di laptop ini baru ada nmap dan docker, sisanya perlu dipasang:
+  - semgrep dan bandit (kode);
+  - pip-audit atau osv-scanner dan `npm audit` (dependensi);
+  - gitleaks (rahasia);
+  - trivy dan syft (image dan SBOM);
+  - testssl.sh (konfigurasi TLS server block replikasi);
+  - OWASP ZAP baseline dan API scan dengan login, ke simulasi lokal;
+  - nmap (port yang terbuka);
+  - review dari Claude: agen `leak-hunter`, `/security-review`, dan `/code-review`.
+- Uji hanya ke sistem milik kita: simulasi lokal dan server kita sendiri. Droplet smagri adalah server produksi sawit,
+  jadi tidak dipindai tanpa koordinasi.
+- Pentest pihak ketiga bersertifikat dilakukan sebelum go-live. Hasil uji kita jadi bahan awal dan lingkupnya.
+
+## 12. Tahapan (dicicil, semua mati secara default)
+
+| Tahap | Isi | Bergantung jawaban Pertamina? |
+| --- | --- | --- |
+| P0 | Desain ini dan rencana kerja | Tidak |
+| P1 | Perbaikan keamanan app sekarang (§15 nomor 7, 9, 10, 11, 12, 13) dan fondasi: tabel `REPLIKA`, simpan apa adanya, `_pindah` mencatat perubahan | Tidak |
+| P2 | Log perubahan dan pengurut, endpoint sumber, penjaga lapis 4 dan 5, audit log | Sedikit (terbuang kalau A1 salah) |
+| P3 | Mode salinan: pengambil data, validasi lengkap, arsip, read-only, pengalih mode, badge, pencocokan | Ya (A1, A7) |
+| P4 | Simulasi lokal 2 site, nginx mTLS, uji negatif dan uji beban end-to-end | Tidak |
+| P5 | Pengerasan: 2FA, header, TLS, `X-Forwarded-For`, cosign, SBOM, trivy, dependensi, kontainer, backup terenkripsi, spike hak tulis database | Tidak |
+| P6 | Uji keamanan dengan alat di §11, leak-hunter, security-review; bereskan temuan; dokumen lingkup pentest | Tidak |
+| P7 | Runbook, alarm, format log SIEM, daftar kebutuhan ke Pertamina | Sebagian (A3) |
+| P8 | Setelah deal: pilih provider, siapkan server, SSO, pentest pihak ketiga, go-live | Ya |
+
+- Perbaikan keamanan app sekarang (§15 nomor 7, 9, 10, 11, 13) **sudah dikerjakan di branch ini** (Abel 2026-10-23;
+  rencana awal PR terpisah, tapi dikerjakan di sini), dibuktikan dengan uji lokal dulu, TDD. Nanti di-cherry-pick/PR
+  ke `main` lalu demo di-update (butuh oke Abel buat deploy). P1 sisanya: fondasi replikasi dan nomor 12.
+- Tidak ada tenggat demo (Abel 2026-10-23), jadi urutan P1 sampai P7 diikuti.
+- Aturan branch:
+  - Kode baru sebisa mungkin di file sendiri.
+  - `main` di-merge rutin ke branch ini.
+  - Setiap tahap ditutup dengan tes dan update docs (agen `docs-sync`).
+  - DocType baru ditulis tangan (`.claude/rules/frappe-json.md`), karena tidak ada `developer_mode`.
+
+## 13. Kalau jawaban Pertamina berubah
+
+- **Data sama sekali tidak boleh di cloud (A1 salah).** Operator harus menulis langsung ke sistem Pertamina, atau cloud
+  hanya menyimpan data bisnis, jadi arah data berubah. Yang tetap terpakai: P1, validasi, infrastruktur mTLS dan CA, dan
+  P4 sampai P7. Yang dirombak: P2 dan P3.
+- **Pertamina perlu input balik (A2 salah).** Tambah endpoint tulis kedua di cloud, tetap dipanggil dari sisi Pertamina
+  lewat kanal mTLS yang sama. Allowlist tulisnya sempit, memakai kunci idempotensi, dan diaudit.
+- **SSO memakai SAML (A3 salah).** Pakai app SAML tambahan, atau broker identitas (misal Keycloak) di depan Frappe.
+
+## 14. Diserahkan ke builder
+
+- Nama modul, DocType, dan fungsi; ukuran halaman, interval, dan batas arsip; mekanisme lock.
+- Bentuk tabel arsip; format file ekspor muat awal; alat CA (step-ca atau openssl); detail konfigurasi nginx; versi
+  alat di CI.
+- Rate limiter Redis per sidik sertifikat; hasil spike pemisahan hak tulis database.
+- Apakah respons ditandatangani (Ed25519, dengan kursor, waktu server, dan nonce) sebagai lapis tambahan.
+
+## 15. Celah di kode sekarang yang harus dibereskan
+
+1. `pengiriman._pindah` mengubah status Tabung LPG (Siap Kirim dan Beredar) dengan SQL mentah, tanpa hook dan tanpa
+   menaikkan `modified`. Sinkron akan melewatkan pengiriman DO dan pembatalannya. Perbaikan: catat di log perubahan dan
+   naikkan `modified`/`modified_by` di UPDATE yang sama (P1).
+2. `setup.ensure_setup` menyiapkan gudang untuk setiap company yang disebut Plant Floor. Di salinan company itu tidak
+   ada, jadi `migrate` gagal. Perbaikan: mode salinan hanya memproses company default (P3).
+3. Izin user MOR diperbarui lewat doc_events (`peran.ubah`), yang tidak jalan saat simpan apa adanya. Perbaikan:
+   panggil `peran.sinkron()` setelah halaman yang mengubah Plant Floor atau Workstation (P3).
+4. `RetestTabung.after_insert` dan Workstation `on_update` punya efek samping (jumlah retest, status, downtime).
+   Perbaikan: simpan apa adanya (P1).
+5. Login API key Frappe mengabaikan `User.restrict_ip`, dan `request_ip` dari `X-Forwarded-For` bisa dipalsukan. nginx
+   demo menambahkan `X-Forwarded-For` (`$proxy_add_x_forwarded_for`), jadi pelacak gagal-login bisa dikelabui hari
+   ini. Perbaikan: IP dicek dari header yang ditimpa nginx (P2), dan vhost utama menimpa `X-Forwarded-For` (P5).
+6. Tombol Asisten selalu dimuat (`app_include_js`). Perbaikan: flag di boot, mati di mode salinan (P3).
+7. Nama stasiun dari record masuk ke `innerHTML` tanpa escape di `twin.js` (`where()` dan `cylStatus()`, lewat panel).
+   Pin dan judul sudah di-escape. Akun owner yang menamai stasiun dengan HTML bisa menjalankan skrip di sesi penonton
+   Pertamina, di cloud hari ini maupun di on-prem nanti. File sumber twin hanya ada di Mac Jesse, jadi perbaikannya
+   menolak `< > " ' & \`` di nama Workstation, Plant Floor, dan Workstation Type lewat `utils.nama_aman` (`validate`
+   + `before_rename`; Frappe sendiri cuma blok `< >`). Escape di `bpt_live.bundle.js` dan pindai nama lama belum. **Sudah (P1).**
+8. Demo sekarang ada di belakang proxy Cloudflare. Hostname replikasi harus DNS-only (P5 dan P8).
+9. **Request ber-token melewati `peran.saring`.** `before_request` jalan sebelum autentikasi token, dan `peran._bebas`
+   menganggap Guest bebas. Akibatnya, untuk request yang login lewat API key atau OAuth bearer, pengaman isolasi
+   antar-BPT di `saring` tidak jalan sama sekali. Hari ini API key hanya bisa dibuat System Manager, tapi bearer OAuth
+   terbuka lewat nomor 10. **Sudah (P1):** `auth_hooks` `replikasi.auth.saring_token` nolak header auth kecuali admin.
+10. **Penyedia OAuth terbuka.** Registrasi klien dinamis menyala secara default, dan `register_client`, `authorize`,
+    serta `get_token` bisa dipanggil tanpa login. User yang sudah login bisa membuat bearer token untuk dirinya sendiri,
+    lalu memakai nomor 9 untuk menembus isolasi antar-BPT. Klien yang didaftarkan orang luar juga bisa dipakai untuk
+    phishing. **Sudah (P1):** `ensure_setup` matikan registrasi, `blokir` blokir endpoint penyedia; dibuktikan lewat `replikasi.auth._check` (register_client sebagai Guest nggak bikin apa-apa).
+11. `allow_error_traceback` bawaan Frappe 1, jadi traceback tampil ke user Desk saat error 500. **Sudah (P1):** 0
+    lewat `ensure_setup` (nggak ada `_check` yang assert; cek di System Settings setelah deploy).
+12. `bpt_buka_semua` membuka semua blokir dengan satu kunci config. Perbaikan: tidak berlaku di mode sumber dan
+    salinan, dan dijaga `_check` (P1).
+13. `_check` yang ada memanggil hook request langsung, jadi tidak bisa menangkap masalah urutan siklus request.
+    Perbaikan: uji request HTTP asli (`replikasi.auth._check`, sudah). Pengecualian: check ini wajib commit (request WSGI buka koneksi sendiri), jadi bersih-bersih di `finally` dengan user buangan sendiri.
+
+## 16. Keputusan
+
+- **Dari Abel (2026-10-23):** dibangun di branch `feat/bpt-onprem-cloud`, terpisah dari yang ada; server dan infra
+  ditentukan dan di-setup tim kita; rencana dulu sebelum ngoding; harus proper, best practice, sangat aman, dan
+  production grade.
+- **Dari Abel (2026-10-23, jawaban review):** celah app sekarang langsung ditambal lewat PR terpisah dan demo di-update;
+  hapus di cloud masuk arsip on-prem untuk sekarang; tidak ada tenggat.
+- **Dari Mas Samuel (2026-10-23):** owner di cloud, Pertamina on-prem; keamanannya dipelajari.
+- **Keputusan Claude (boleh dikoreksi):**
+  - model tarik (pull) keluar-saja;
+  - allowlist per field, dengan query yang dibangkitkan dari `REPLIKA`;
+  - lima lapis penjaga endpoint, dengan lapis 4 di `auth_hooks`;
+  - log perubahan berurutan commit (tahan skala nasional), plus pencocokan dengan hash isi;
+  - simpan apa adanya dengan validasi lengkap;
+  - hapus jadi arsip (A7, disetujui Abel untuk sekarang);
+  - penyedia OAuth mati di semua mode;
+  - XSS ditutup dengan menolak karakter HTML di nama, sehingga file sumber twin dari Mac Jesse tidak diperlukan;
+  - hostname replikasi DNS-only dengan CA privat;
+  - satu image dengan tiga mode lewat `bpt_mode`.

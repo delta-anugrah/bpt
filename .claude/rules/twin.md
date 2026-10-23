@@ -85,3 +85,8 @@ page script. The page script resets `frappe.route_options` to `{}`, never `null`
   `bpt_operator_keliling` is 0.
 - **Display.** Auto stations are green `#7ef09b`, manual stations yellow `#ffd23f`. Pin labels start collapsed.
   There is no tracked-cylinder card.
+- **Station and BPT names reach `innerHTML`**, and `twin.js` does not escape them everywhere (`where()`'s
+  `${ST[K.pas].n} · tunggu sortir`, `cylStatus()`); the standalone that would fix that at the generator is not in this
+  repo. So the names are kept HTML-safe at the source: `utils.nama_aman` (`validate` and `before_rename` on
+  Workstation, Plant Floor, Workstation Type) refuses `< > " ' & \`` (owner-to-Pertamina stored XSS, see `.claude/rules/peran.md`; `utils._check`). Don't remove it, names stored before it aren't re-checked, and escape or validate any
+  other record text you add to the twin.
