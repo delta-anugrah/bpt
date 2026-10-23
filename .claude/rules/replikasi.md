@@ -33,3 +33,8 @@ behaves as before. Built so far (P1): the mode switch, the `REPLIKA` allowlist, 
 - **Writes that skip doc_events** (`db.set_value`, `bulk_insert`, raw SQL on a replicated DocType) must call
   `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and `deploy/**` and `log._check`
   fails on a new one; once logged (or proven safe), add it to `log.TULIS_TERCATAT` with the reason.
+- **Sequencer** `log.urutkan()` numbers committed log rows (`urutan`) under `GET_LOCK(log.KUNCI, 0)`: busy returns 0
+  without waiting; it commits first for a fresh snapshot, reads unnumbered rows without locks, and updates them by
+  primary key only. Never `update ... where urutan is null`: that range scan waits on an open transaction's rows.
+  `log._check` part 2 proves it with a second DB connection and commits (standalone site, empty log; it deletes
+  its rows in `finally`).

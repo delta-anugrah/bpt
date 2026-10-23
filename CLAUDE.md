@@ -71,6 +71,7 @@ bench --site bpt.localhost execute bpt.setup._check_seed  # §7 sample trails; n
 bench --site bpt.localhost execute bpt.replikasi._check        # bpt_mode switch fails closed; no writes
 bench --site bpt.localhost execute bpt.replikasi.skema._check  # every field of a replicated DocType is classified; no writes
 bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer: round trip, no controller side effects; rolled back
+bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits on a standalone site with an empty log, cleans up)
 bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins; OAuth provider off (real HTTP; commits a throwaway user, cleans up)
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, including stored ones (nama_tidak_aman); rolled back
 ```
@@ -131,7 +132,7 @@ so use `python3.14`).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, for the map),
   `twin_snapshot(plant_floor)`, `find(q)`.
 - `bpt/replikasi/`: the hybrid cloud/on-prem split (design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`;
-  the foundation exists; the log, the source endpoint and the puller are not built). Detail: `.claude/rules/replikasi.md`.
+  the foundation, the change log and its sequencer exist; the source endpoint and the puller are not built). Detail: `.claude/rules/replikasi.md`.
   - `__init__.py`: site config `bpt_mode` (`tunggal` = unset, `sumber`, `salinan`), `mode()`, `pastikan_mode()` (first in
     `setup.ensure_setup`; an unknown value refuses migrate), `konfig()`/`konfig_uji()` (test overrides).
   - `skema.py`: `REPLIKA`/`ANAK` allowlist, the only fence between a record and the wire. `simpan.py`: the on-prem writer,

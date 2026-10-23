@@ -10,6 +10,7 @@ Only mode `sumber` records, and only DocTypes in `skema.REPLIKA`. A child row is
 """
 
 import re
+import time
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
@@ -28,8 +29,10 @@ def _aktif(doctype: str) -> bool:
 	return mode() == "sumber" and doctype in skema.REPLIKA
 
 
-def _sisip(doctype: str, baris: list[tuple]) -> None:
-	"""One multi-row INSERT of (nama, jenis, nama_lama) rows, in the caller's transaction."""
+def _sisip(doctype: str, baris: list[tuple], db=None) -> None:
+	"""One multi-row INSERT of (nama, jenis, nama_lama) rows, in the caller's transaction (on `db`, default
+	frappe.db; `_check` passes a second connection)."""
+	db = db or frappe.db
 	user = frappe.session.user
 	now = frappe.utils.now()
 	satu = f"(nextval(`{_SEQ}`), %s, %s, %s, %s, NULL, %s, %s, %s, %s, 0, 0)"
@@ -38,7 +41,7 @@ def _sisip(doctype: str, baris: list[tuple]) -> None:
 		nilai = []
 		for nama, jenis, lama in potong:
 			nilai += [doctype, nama, jenis, lama, now, now, user, user]
-		frappe.db.sql(
+		db.sql(
 			"insert into `tabLog Replikasi` (name, ref_doctype, nama, jenis, nama_lama, urutan, creation, "
 			"modified, modified_by, owner, docstatus, idx) values " + ", ".join([satu] * len(potong)),
 			nilai,
@@ -80,6 +83,60 @@ def catat_doc(doc, method=None, *args) -> None:
 	elif method == "after_rename":
 		lama, baru, gabung = args[:3]
 		catat(dt, baru, "gabung" if gabung else "ganti_nama", lama)
+
+
+KUNCI = "bpt_replikasi_urutan"  # the GET_LOCK name: one sequencer at a time, site-wide
+
+
+def urutan_terakhir() -> int:
+	"""The highest number given so far, 0 when none."""
+	return frappe.db.sql("select coalesce(max(urutan), 0) from `tabLog Replikasi`")[0][0]
+
+
+def _beri_urutan(maks: int = 50_000) -> int:
+	"""Number up to `maks` unnumbered rows that this transaction can see, in name order; return how many.
+
+	The rows are found by a consistent read (no lock), so a row of a transaction that has not committed is
+	simply not there yet and gets a higher number later. The UPDATE names every row by primary key: an UPDATE
+	`where urutan is null` would be a locking range scan and wait on the rows an open transaction inserted.
+	"""
+	nama = frappe.db.sql(
+		"select name from `tabLog Replikasi` where urutan is null order by name limit %s", maks, pluck=True
+	)
+	dasar = urutan_terakhir()
+	for i in range(0, len(nama), _BATCH):
+		potong = nama[i : i + _BATCH]
+		nilai = []
+		for j, n in enumerate(potong, start=dasar + i + 1):
+			nilai += [n, j]
+		frappe.db.sql(
+			"update `tabLog Replikasi` set urutan = case name "
+			+ " ".join(["when %s then %s"] * len(potong))
+			+ " end where name in ("
+			+ ", ".join(["%s"] * len(potong))
+			+ ")",
+			[*nilai, *potong],
+		)
+	return len(nama)
+
+
+def urutkan(maks: int = 50_000) -> int:
+	"""The sequencer (spec 6.1): number the committed, unnumbered log rows; return how many (0 when busy).
+
+	`get_lock(..., 0)` does not wait: if another `tarik` is numbering, this one reads what is numbered already
+	instead of queueing behind it. Under the lock, commit first so the read below starts a fresh snapshot
+	(REPEATABLE READ takes it at the first read after START TRANSACTION) that sees every row committed so far,
+	including the numbers the previous holder committed before releasing the lock.
+	"""
+	if frappe.db.sql("select get_lock(%s, 0)", KUNCI)[0][0] != 1:
+		return 0
+	try:
+		frappe.db.commit()
+		n = _beri_urutan(maks)
+		frappe.db.commit()
+		return n
+	finally:
+		frappe.db.sql("select release_lock(%s)", KUNCI)
 
 
 # --- allowlist begin (the scanner skips this block, so its keys need no entries of their own)
@@ -178,11 +235,15 @@ def _jumlah(**filter) -> int:
 
 
 def _check():
-	"""Part 1, rolled back: `bench --site bpt.localhost execute bpt.replikasi.log._check` (needs seed_demo)."""
+	"""`bench --site bpt.localhost execute bpt.replikasi.log._check` (needs seed_demo).
+
+	Part 1 is rolled back. Part 2 commits (it needs a second connection), so it runs only on a standalone site
+	with an empty log and deletes every log row it made."""
 	try:
 		_check_bagian_1()
 	finally:
 		frappe.db.rollback()
+	_check_bagian_2()
 	print("ok")
 
 
@@ -322,3 +383,82 @@ def _check_jalur_tanpa_hook(maks, baris):
 		f"unlogged writes: {tulis_tak_tercatat()}. Log it with log.catat/catat_banyak, then add it to "
 		"TULIS_TERCATAT with the reason"
 	)
+
+
+def _koneksi_kedua():
+	"""A second connection to this site's database, for the concurrency checks."""
+	c = frappe.conf
+	return frappe.database.get_db(
+		host=c.db_host, port=c.db_port, user=c.db_user, password=c.db_password, cur_db_name=c.db_name
+	)
+
+
+def _check_bagian_2():
+	"""Part 2, committed: the checks that need a second connection. Each step is a `_check_*(db2)`."""
+	# the real config, not a konfig_uji override: a committing check must never number a real log
+	tunggal = (frappe.conf.get("bpt_mode") or "tunggal") == "tunggal"
+	assert tunggal and not _jumlah(), (
+		"Log Replikasi has rows or the site is not tunggal: look before running the check"
+	)
+	from bpt.utils import relax_snapshot_isolation
+
+	relax_snapshot_isolation()  # bench execute skips before_request; match what a request sees
+	awal = frappe.db.sql(f"select nextval(`{_SEQ}`)")[0][0]  # every row made below has name > awal
+	db2 = None
+	try:
+		db2 = _koneksi_kedua()
+		db2.sql("set session innodb_snapshot_isolation = OFF")
+		_check_pengurut(db2)
+	finally:
+		# main first (its open rows would block db2's delete), then db2 (its own open row goes with it)
+		frappe.db.rollback()
+		if db2:
+			db2.sql("delete from `tabLog Replikasi` where name >= %s", awal)
+			db2.commit()
+			db2.close()
+		frappe.db.sql("delete from `tabLog Replikasi` where name >= %s", awal)
+		frappe.db.commit()
+
+
+def _check_pengurut(db2):
+	"""The sequencer numbers committed rows only, never waits for an open transaction, and never runs twice."""
+
+	def nomor(nama):
+		return frappe.db.get_value("Log Replikasi", {"nama": nama}, "urutan")
+
+	# rolled back: three rows get consecutive numbers in name order
+	with konfig_uji(bpt_mode="sumber"):
+		for n in ("CEK-URUT-1", "CEK-URUT-2", "CEK-URUT-3"):
+			catat("Workstation", n)
+	dasar = urutan_terakhir()
+	assert _beri_urutan() == 3
+	rows = frappe.db.sql(
+		"select urutan from `tabLog Replikasi` where nama like 'CEK-URUT-%%' order by name", pluck=True
+	)
+	assert rows == [dasar + 1, dasar + 2, dasar + 3], rows
+	assert _beri_urutan() == 0, "a numbered row was numbered again"
+	frappe.db.rollback()
+
+	# db2 opens a transaction with a log row and leaves it open; main commits a later row
+	with konfig_uji(bpt_mode="sumber"):
+		_sisip("Workstation", [("CEK-DB2", "simpan", None)], db=db2)
+		catat("Workstation", "CEK-UTAMA")
+	frappe.db.commit()
+	frappe.db.sql("set session innodb_lock_wait_timeout = 1")
+	mulai = time.monotonic()
+	assert urutkan() == 1, "only the committed row gets a number"
+	assert time.monotonic() - mulai < 1, "the sequencer waited for an open transaction"
+
+	# once db2 commits, its row (an older name) gets a later number
+	db2.commit()
+	assert urutkan() == 1
+	assert nomor("CEK-DB2") > nomor("CEK-UTAMA"), (nomor("CEK-DB2"), nomor("CEK-UTAMA"))
+
+	# another sequencer holds the lock: return at once, number nothing
+	assert db2.sql("select get_lock(%s, 0)", KUNCI)[0][0] == 1
+	try:
+		mulai = time.monotonic()
+		assert urutkan() == 0, "two sequencers ran at once"
+		assert time.monotonic() - mulai < 1, "the sequencer waited for the lock"
+	finally:
+		db2.sql("select release_lock(%s)", KUNCI)
