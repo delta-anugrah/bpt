@@ -101,4 +101,4 @@ doctype_js = {
 doctype_list_js = {"Warehouse": "public/js/warehouse_list.js"}
 
 # Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py)
-scheduler_events = {"daily": ["bpt.stok.tutup_kemarin"]}
+scheduler_events = {"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan"]}

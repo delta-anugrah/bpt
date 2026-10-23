@@ -7,7 +7,7 @@ paths:
 
 Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`. Off by default: a site without `bpt_mode`
 behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`)
-(P1); the change log (`log.py`: recorder, write scanner, sequencer) (P2).
+(P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) (P2).
 
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
@@ -42,3 +42,9 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   primary key only. Never `update ... where urutan is null`: that range scan waits on an open transaction's rows.
   `log._check` part 2 proves it with a second DB connection and commits (standalone site, empty log; it deletes
   its rows in `finally`).
+- **Initial fill and retention.** `log.isi_awal()` (mode sumber only) logs a `simpan` for every existing record in
+  `REPLIKA` order; run it once when the cloud switches to sumber. `log.konfirmasi(user, kursor)` keeps a client's
+  confirmed cursor in Redis (`bpt_replikasi_kursor:<user>`, never goes back; not `set_default`, which clears the whole
+  site cache). Daily `log.bersihkan()` deletes rows at or below the lowest confirmed cursor of every client in
+  `bpt_replikasi_klien` and older than `RETENSI_HARI` (30). No clients, or one without a confirmation, deletes
+  nothing. The newest numbered row is never deleted, so numbering cannot restart. It skips when the sequencer lock is busy.

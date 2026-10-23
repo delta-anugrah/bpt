@@ -132,7 +132,7 @@ so use `python3.14`).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, for the map),
   `twin_snapshot(plant_floor)`, `find(q)`.
 - `bpt/replikasi/`: the hybrid cloud/on-prem split (design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`;
-  the foundation, the change log and its sequencer exist; the source endpoint and the puller are not built). Detail: `.claude/rules/replikasi.md`.
+  the foundation, the change log, its sequencer, the initial fill and the daily purge exist; the source endpoint and the puller are not built). Detail: `.claude/rules/replikasi.md`.
   - `__init__.py`: site config `bpt_mode` (`tunggal` = unset, `sumber`, `salinan`), `mode()`, `pastikan_mode()` (first in
     `setup.ensure_setup`; an unknown value refuses migrate), `konfig()`/`konfig_uji()` (test overrides).
   - `skema.py`: `REPLIKA`/`ANAK` allowlist, the only fence between a record and the wire. `simpan.py`: the on-prem writer,

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import frappe
 
-from bpt.replikasi import konfig_uji, mode, skema
+from bpt.replikasi import konfig, konfig_uji, mode, skema
 
 JENIS = ("simpan", "hapus", "ganti_nama", "gabung")  # gabung = rename with merge
 
@@ -151,6 +151,79 @@ def urutkan(maks: int = 50_000) -> int:
 		n = _beri_urutan(maks)
 		frappe.db.commit()
 		return n
+	except BaseException:
+		frappe.db.rollback()
+		raise
+	finally:
+		frappe.db.sql("select release_lock(%s)", kunci)
+
+
+RETENSI_HARI = 30  # a numbered row is purged only after this many days (spec 6.1)
+_KURSOR = "bpt_replikasi_kursor:"  # Redis key prefix of a client's confirmed cursor
+_POTONG = 10_000
+
+
+def isi_awal(doctype: tuple[str, ...] | None = None) -> dict[str, int]:
+	"""Log a `simpan` for every existing record of each replicated DocType; run once when the cloud enters mode
+	sumber, so a puller starting from cursor 0 receives the data that existed before the log did.
+
+	DocTypes go in `REPLIKA` order (links exist before the record), names by `creation`, 10,000 per chunk with a
+	commit per chunk. `doctype` narrows it (for `_check`). Returns the count per DocType."""
+	if mode() != "sumber":
+		frappe.throw("isi_awal hanya untuk mode sumber", frappe.ValidationError)
+	hasil = {}
+	for dt in skema.REPLIKA:
+		if doctype is not None and dt not in doctype:
+			continue
+		nama = frappe.db.sql(f"select name from `tab{dt}` order by creation, name", pluck=True)
+		for i in range(0, len(nama), _POTONG):
+			catat_banyak(dt, nama[i : i + _POTONG])
+			frappe.db.commit()
+		hasil[dt] = len(nama)
+	return hasil
+
+
+def konfirmasi(user: str, kursor: int) -> None:
+	"""Remember the highest cursor `user` has confirmed (it never goes back). Kept in Redis: `set_default`
+	would clear the whole site cache. A lost key means "no confirmation", which only stops purging (safe)."""
+	lama = frappe.cache.get_value(_KURSOR + user) or 0
+	frappe.cache.set_value(_KURSOR + user, max(lama, kursor))
+
+
+def bersihkan() -> int:
+	"""Daily job: delete numbered log rows every client has confirmed and that are older than RETENSI_HARI.
+
+	The bound is the lowest confirmed cursor over `bpt_replikasi_klien`; no clients, or one that never confirmed,
+	means 0. The newest numbered row always stays (`urutan < urutan_terakhir()`) so numbering never restarts.
+	It takes the sequencer's lock without waiting and skips (0) when busy, so it never runs beside `urutkan`.
+	Returns how many rows were deleted."""
+	if mode() != "sumber":
+		return 0
+	klien = konfig("bpt_replikasi_klien") or {}
+	kursor = [frappe.cache.get_value(_KURSOR + u) for u in klien]
+	if not kursor or any(k is None for k in kursor):
+		return 0
+	kunci = _kunci()
+	if frappe.db.sql("select get_lock(%s, 0)", kunci)[0][0] != 1:
+		return 0
+	try:
+		frappe.db.commit()
+		batas = min(min(kursor), urutan_terakhir() - 1)
+		batas_waktu = frappe.utils.add_days(frappe.utils.now(), -RETENSI_HARI)
+		total = 0
+		while True:
+			nama = frappe.db.sql(
+				"select name from `tabLog Replikasi` where urutan <= %s and creation < %s order by urutan limit %s",
+				(batas, batas_waktu, _POTONG),
+				pluck=True,
+			)
+			if not nama:
+				return total
+			frappe.db.sql(
+				"delete from `tabLog Replikasi` where name in (" + ", ".join(["%s"] * len(nama)) + ")", nama
+			)
+			frappe.db.commit()
+			total += len(nama)
 	except BaseException:
 		frappe.db.rollback()
 		raise
@@ -429,6 +502,7 @@ def _check_bagian_2():
 		db2 = _koneksi_kedua()
 		db2.sql("set session innodb_snapshot_isolation = OFF")
 		_check_pengurut(db2)
+		_check_isi_dan_bersih(db2, awal)
 	finally:
 		# main first (its open rows would block db2's delete), then db2 (its own open row goes with it)
 		frappe.db.rollback()
@@ -439,6 +513,7 @@ def _check_bagian_2():
 		frappe.db.sql("delete from `tabLog Replikasi` where name >= %s", awal)
 		frappe.db.commit()
 		frappe.db.sql("set session innodb_lock_wait_timeout = %s", tunggu)
+		frappe.cache.delete_keys(_KURSOR + "cek-")
 
 
 def _check_pengurut(db2):
@@ -519,3 +594,66 @@ def _check_pengurut(db2):
 		frappe.db._disable_transaction_control -= 1
 	assert kunci_bebas(), "the refusal took the sequencer lock"
 	assert urutkan() == 1 and nomor("CEK-GAGAL"), "the sequencer did not recover"
+
+
+def _clear_rows(awal):
+	frappe.db.sql("delete from `tabLog Replikasi` where name >= %s", awal)
+	frappe.db.commit()
+
+
+def _check_isi_dan_bersih(db2, awal):
+	"""Initial fill, confirmed cursors (Redis) and retention."""
+	a, b = "cek-a@contoh.invalid", "cek-b@contoh.invalid"
+	_clear_rows(awal)
+	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien={a: {}, b: {}}):
+		# initial fill: every name once, parents in REPLIKA order
+		dt = ("Workstation Type", "Plant Floor")
+		hasil = isi_awal(dt)
+		assert hasil == {d: frappe.db.count(d) for d in dt}, hasil
+		urut = {}
+		for d in dt:
+			urut[d] = frappe.db.sql(
+				"select min(name), max(name) from `tabLog Replikasi` where ref_doctype=%s and jenis='simpan'",
+				d,
+			)[0]
+			assert _jumlah(ref_doctype=d) == hasil[d], d
+		assert urut["Workstation Type"][1] < urut["Plant Floor"][0], "REPLIKA order not kept"
+		_clear_rows(awal)
+
+		# a confirmation never goes back
+		konfirmasi(a, 5)
+		konfirmasi(a, 3)
+		assert frappe.cache.get_value(_KURSOR + a) == 5
+
+		# retention: below the lowest confirmed cursor, older than RETENSI_HARI, never the newest numbered row
+		for n in ("CEK-RET-1", "CEK-RET-2", "CEK-RET-3"):
+			catat("Workstation", n)
+		frappe.db.commit()
+		assert urutkan() == 3
+		frappe.db.sql(
+			"update `tabLog Replikasi` set creation = date_sub(now(), interval 40 day) where nama like 'CEK-RET-%%'"
+		)
+		frappe.db.commit()
+		tertinggi = urutan_terakhir()
+		konfirmasi(a, tertinggi)
+		assert bersihkan() == 0, "client b has not confirmed: nothing may be purged"
+		konfirmasi(b, tertinggi)
+		assert db2.sql("select get_lock(%s, 0)", _kunci())[0][0] == 1
+		try:
+			assert bersihkan() == 0, "bersihkan ran while the sequencer lock was held"
+		finally:
+			db2.sql("select release_lock(%s)", _kunci())
+		assert bersihkan() == 2, "the newest numbered row must stay"
+		assert _jumlah(nama="CEK-RET-3") == 1
+		catat("Workstation", "CEK-RET-4")
+		frappe.db.commit()
+		assert urutkan() == 1
+		assert frappe.db.get_value("Log Replikasi", {"nama": "CEK-RET-4"}, "urutan") > tertinggi
+
+	with konfig_uji(bpt_mode=None, bpt_replikasi_klien={a: {}}):
+		assert bersihkan() == 0
+		try:
+			isi_awal(("Plant Floor",))
+			raise AssertionError("isi_awal ran in mode tunggal")
+		except frappe.ValidationError:
+			frappe.clear_messages()
