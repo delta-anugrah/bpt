@@ -171,6 +171,8 @@ def isi_awal(doctype: tuple[str, ...] | None = None) -> dict[str, int]:
 	commit per chunk. `doctype` narrows it (for `_check`). Returns the count per DocType."""
 	if mode() != "sumber":
 		frappe.throw("isi_awal hanya untuk mode sumber", frappe.ValidationError)
+	if doctype is not None and not isinstance(doctype, (tuple, list)):
+		frappe.throw("doctype harus tuple atau list", frappe.ValidationError)
 	hasil = {}
 	for dt in skema.REPLIKA:
 		if doctype is not None and dt not in doctype:
@@ -186,6 +188,9 @@ def isi_awal(doctype: tuple[str, ...] | None = None) -> dict[str, int]:
 def konfirmasi(user: str, kursor: int) -> None:
 	"""Remember the highest cursor `user` has confirmed (it never goes back). Kept in Redis: `set_default`
 	would clear the whole site cache. A lost key means "no confirmation", which only stops purging (safe)."""
+	kursor = int(kursor)
+	if kursor < 0:
+		frappe.throw("kursor tidak boleh negatif", frappe.ValidationError)
 	lama = frappe.cache.get_value(_KURSOR + user) or 0
 	frappe.cache.set_value(_KURSOR + user, max(lama, kursor))
 
@@ -199,7 +204,11 @@ def bersihkan() -> int:
 	Returns how many rows were deleted."""
 	if mode() != "sumber":
 		return 0
-	klien = konfig("bpt_replikasi_klien") or {}
+	if frappe.db._disable_transaction_control:
+		frappe.throw("bersihkan cannot run inside a doc_event: commit is disabled there")
+	klien = konfig("bpt_replikasi_klien")
+	if not isinstance(klien, dict) or not klien:
+		return 0
 	kursor = [frappe.cache.get_value(_KURSOR + u) for u in klien]
 	if not kursor or any(k is None for k in kursor):
 		return 0
@@ -650,6 +659,31 @@ def _check_isi_dan_bersih(db2, awal):
 		assert urutkan() == 1
 		assert frappe.db.get_value("Log Replikasi", {"nama": "CEK-RET-4"}, "urutan") > tertinggi
 
+	for jelek in (1, True, ["x@y"], "x@y"):
+		with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=jelek):
+			assert bersihkan() == 0, jelek
+	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien={a: {}}):
+		for salah in (-1, "abc"):
+			try:
+				konfirmasi(a, salah)
+				raise AssertionError("konfirmasi accepted a bad cursor")
+			except frappe.ValidationError, ValueError:
+				frappe.clear_messages()
+		konfirmasi(a, "7")
+		assert frappe.cache.get_value(_KURSOR + a) >= 7
+		try:
+			isi_awal("Plant Floor")
+			raise AssertionError("isi_awal accepted a string")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+		frappe.db._disable_transaction_control += 1
+		try:
+			bersihkan()
+			raise AssertionError("bersihkan ran with transaction control disabled")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+		finally:
+			frappe.db._disable_transaction_control -= 1
 	with konfig_uji(bpt_mode=None, bpt_replikasi_klien={a: {}}):
 		assert bersihkan() == 0
 		try:
