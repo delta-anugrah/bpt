@@ -83,7 +83,7 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   - Portainer on 127.0.0.1:9443. Only 22, 80 and 443 are public.
 - **Size.** DigitalOcean Basic Regular: 2 vCPU, 3.8 GB RAM, 2 GB swap, 48 GB disk (34 GB free). The CPU idles. The
   AutoERP stack (two gunicorn workers) uses about 1.5 GB; the lowest available RAM over 2026-10-18..22 was 1.77 GB.
-  bpt at about 1.15 GB (its caps) is the floor (reports, PDFs and Asisten may lag); about 1.5 GB is comfortable, which leaves the
+  bpt at about 1.3 GB (its caps) is the floor (reports, PDFs and Asisten may lag); about 1.5 GB is comfortable, which leaves the
   droplet almost nothing. For headroom, resize it "CPU and RAM only" to 8 GB: reversible, but it needs a power-off of
   a few minutes. Docker and nginx start at boot and every container has `restart: unless-stopped`, so all apps come
   back by themselves. Measured on the live bpt stack (2026-10-22): idle about 400 MB; during the 7-day seed (about
@@ -98,7 +98,7 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   1. A proxied A record on Cloudflare for the new name (there is no wildcard).
   2. bpt as its own compose project (`/home/deploy/bpt`) with its own MariaDB 11.8 (AutoERP's is 10.6 and is production),
      Redis and volumes, on 127.0.0.1:8090.
-  3. `mem_limit` on every container, about 1.15 GB in total (one gunicorn worker, one queue worker), and a high
+  3. `mem_limit` on every container, about 1.3 GB in total (backend 450m, mariadb 400m) (one gunicorn worker, one queue worker), and a high
      `oom_score_adj`, so bpt dies first, like the autograde demo.
   4. A new `server` block at the end of `/etc/nginx/sites-available/smagri.conf` (sawit's rule: one file for every
      domain; back it up first; `deploy/droplet/nginx-demo-bpt.sh` does this and restores the backup if the test

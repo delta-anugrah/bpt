@@ -9,6 +9,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 |---|---|
 | `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). |
 | `nginx-demo-bpt.sh` | Run with sudo: backs up `smagri.conf`, appends the demo-bpt block (port 8090), reloads only if `nginx -t` passes, else restores the backup. |
+| `seed_panjang.py` | seed_demo's steps committed per BPT (30 days pass Frappe's 200,000-write guard otherwise); called by `refresh-demo.sh`. |
 | `refresh-demo.sh`, `akun_demo.py` | Fresh sample data and demo logins for the demo day (below). |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
 
@@ -57,7 +58,7 @@ The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec 
 `seed_demo` counts back from the day it runs, so "today" is empty the day after a seed. `./refresh-demo.sh 30`
 (as `deploy`, in `~/bpt`) removes bpt's web containers, restores the base backup in `dasar/`, seeds 30 days (falls back
 to 7 if that fails), recreates the demo logins (`akun_demo.py`: `pertamina@`, `mor3@` and `operator@example.test`,
-fresh passwords in `akun-demo.txt`, chmod 600, with Administrator's) and brings bpt back up. A RAM guard stops the seed
+fresh passwords in `akun-demo.txt`, chmod 600, with Administrator's) and brings bpt back up. 30 days (≈310,000 retests) took 85 min, 7 days about 20 min. A RAM guard stops the seed
 below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at 04:30:
 `nohup setsid bash -c 'sleep $(( $(date -d "tomorrow 04:30" +%s) - $(date +%s) )); ./refresh-demo.sh 30 > refresh.log 2>&1' &`.
 Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted.
