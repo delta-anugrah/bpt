@@ -84,5 +84,5 @@ List) but out of reach, for everyone including Administrator. To make something 
     two Notification rules.
   - Escape hatch for maintenance: `bench --site bpt.localhost set-config -p bpt_buka_semua 1` plus a migrate lifts all
     of it (including the `frappe.integrations.oauth2.*` refusal, since `tolak` returns early; OAuth Settings stay off,
-    they're set in `setup`, not here). Remove the key and migrate to block again. Self-check: `bench --site
+    they're set in `setup`, not here). It works only in mode tunggal (`bpt_mode` unset): in sumber/salinan it is ignored and `blokir._check` fails while the key is set. Remove the key and migrate to block again. Self-check: `bench --site
     bpt.localhost execute bpt.blokir._check`.

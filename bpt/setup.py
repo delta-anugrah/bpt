@@ -86,6 +86,9 @@ PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
 def ensure_setup():
 	"""Custom fields, workstation types and read access for BPT users. Safe to run again (install and migrate)."""
+	from bpt.replikasi import pastikan_mode
+
+	pastikan_mode()  # an unknown bpt_mode stops migrate before anything is written
 	create_custom_fields(
 		{
 			"Plant Floor": [

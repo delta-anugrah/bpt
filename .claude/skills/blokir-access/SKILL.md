@@ -59,7 +59,7 @@ override it in `hooks.py` with a wrapper that checks the record first, like `per
 - A permission check that may say no goes through `peran.boleh`, so no dialog appears.
 - No error dialog on a kept screen: what a role can't read is hidden (filter, link, menu item), not refused.
 - No `ignore_permissions` on a path a user reaches.
-- `bpt_buka_semua` is a maintenance escape hatch; never leave it set.
+- `bpt_buka_semua` is a maintenance escape hatch; never leave it set. It only works in mode tunggal; in sumber/salinan it is ignored and `blokir._check` fails if the key exists.
 
 ## 4. Apply and verify
 

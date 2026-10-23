@@ -18,6 +18,8 @@ from urllib.parse import unquote
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
+from bpt.replikasi import konfig, mode
+
 DOMAIN = "BPT Nonaktif"
 # whole modules nobody at a BPT uses
 MODUL = (
@@ -167,7 +169,8 @@ INFRA = {"Workspace", "Workspace Sidebar", "Number Card", "Desktop Icon"}
 
 
 def buka() -> bool:
-	return bool(frappe.conf.get("bpt_buka_semua"))
+	# Only on a standalone site: on a source or copy one config key would lift every block (spec §15 no. 12).
+	return bool(konfig("bpt_buka_semua")) and mode() == "tunggal"
 
 
 def _sidebar_links(tetap: bool) -> dict[str, set]:
@@ -595,6 +598,9 @@ def _check():
 	assert {"Domain Settings", "Package", "Translation", "Kanban Board", "Dashboard"} <= dt
 	assert {"User", "Role", "Address Template", "Number Card", "Workspace"}.isdisjoint(dt)
 	assert "Database Storage Usage By Tables" in b["report"] and "Selling" in b["sidebar"] and "BPT" not in b["sidebar"]
+	assert not (konfig("bpt_buka_semua") and mode() != "tunggal"), (
+		f"bpt_buka_semua has no effect in mode {mode()}: remove it from site_config.json"
+	)
 	if buka():
 		return "buka: nothing blocked"
 	assert frappe.db.get_value("DocType", "Sales Invoice", "restrict_to_domain") == DOMAIN
