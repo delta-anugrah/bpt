@@ -62,6 +62,13 @@ auth_hooks = ["bpt.replikasi.auth.saring_token"]
 # The twin listens on its Plant Floor's realtime room; ERPNext's own event only fires on a status change.
 # peran.ubah keeps owners' and operators' User Permissions in step with new or moved stations and BPTs.
 doc_events = {
+	# the change log of the hybrid split (bpt/replikasi/log.py): REPLIKA doctypes only, mode sumber only.
+	# on_change also fires on insert and doc.db_set; after_delete also when on_trash is skipped
+	"*": {
+		"on_change": "bpt.replikasi.log.catat_doc",
+		"after_delete": "bpt.replikasi.log.catat_doc",
+		"after_rename": "bpt.replikasi.log.catat_doc",
+	},
 	"Workstation": {
 		# no HTML in the name: BPT Live draws it into innerHTML (§15 item 7). Both paths: validate (save) and
 		# before_rename (rename skips validate, and Frappe's validate_name blocks only < and >)
