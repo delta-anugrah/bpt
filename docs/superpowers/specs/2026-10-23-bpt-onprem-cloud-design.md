@@ -10,8 +10,10 @@
 - **Revisi 2:** jawaban Abel (2026-10-23): celah app sekarang langsung ditambal, hapus jadi arsip, tidak ada tenggat.
 - **Branch:** `feat/bpt-onprem-cloud`, dicabang dari `deploy/demo-smagri` (PR #1 masih open; pipeline image ada di sana)
 - **Status:** draf desain. Dibangun bertahap di branch ini, fitur replikasi mati secara default. **Sudah
-  diimplementasi dan dites (2026-10-23):** perbaikan keamanan app sekarang, §15 nomor 7, 9, 10, 11, 13 (di branch
-  ini, bukan PR terpisah seperti rencana awal). Sisa §15 dan fitur replikasi belum.
+  diimplementasi dan dites (2026-10-23):** perbaikan keamanan app sekarang, §15 nomor 1 (`_pindah` menaikkan
+  `modified`; bagian log-nya P2), 7, 9, 10, 11, 12, 13 (di branch ini, bukan PR terpisah seperti rencana awal), dan
+  **fase P1 selesai:** saklar `bpt_mode` (`replikasi/__init__.py`), allowlist `REPLIKA` (`skema.py`) dan penulis
+  on-prem `simpan` (`simpan.py`). Sisa: P2 dan seterusnya.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
   "penting sangat".
 - **Diagram untuk bos:** <https://claude.ai/artifact/HUEHu72uckNr9LwaeJsMky> (private; menggambarkan revisi 0)
@@ -283,6 +285,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
   - penyedia OAuth (semua mode, §6.2) dan pendaftaran user;
   - login password. User masuk lewat SSO saja (`disable_user_pass_login = 1`); Administrator darurat lewat konsol
     server.
+- `bpt_mode` yang tidak dikenal membuat `migrate` gagal (`pastikan_mode`, pertama di `setup.ensure_setup`).
 - `bpt_buka_semua` tidak berlaku di mode sumber dan salinan: `boot` mengabaikannya dan `_check` gagal kalau diisi.
 - `allow_error_traceback = 0` di semua mode (bawaan Frappe 1, yang menampilkan traceback ke user Desk saat error 500).
 - `setup.ensure_setup`: di mode salinan, loop company dari Plant Floor (`bpt_companies`) hanya untuk company default.
@@ -317,7 +320,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 | T15 | Rahasia bocor | Tidak disimpan di git atau site_config polos, tapi di file Docker secret 0400 (dimuat lewat hook `extra_config` Frappe); gitleaks di CI; rotasi terjadwal | P5 |
 | T16 | Data diam-diam berbeda | Pencocokan dengan hash isi dan alarm | P3, P4 |
 | T17 | Data keluar negeri lewat Asisten | Asisten mati di on-prem; di cloud tetap dengan empat kuncinya | P3 |
-| T18 | XSS tersimpan dari nama stasiun atau BPT | **Sudah:** `utils.nama_aman` (`validate` + `before_rename`) menolak `< > " ' & \`` di nama Workstation/Plant Floor/Workstation Type, jadi titik `twin.js` yang belum di-escape (`where()`, `cylStatus()`) aman. On-prem menolak lagi saat impor. Nama lama belum dipindai; escape di `bpt_live.bundle.js` belum | P1 (sudah) |
+| T18 | XSS tersimpan dari nama stasiun atau BPT | **Sudah:** `utils.nama_aman` (`validate` + `before_rename`) menolak `< > " ' & \`` di nama Workstation/Plant Floor/Workstation Type, jadi titik `twin.js` yang belum di-escape (`where()`, `cylStatus()`) aman. On-prem menolak lagi saat impor. Nama lama dipindai `utils.nama_tidak_aman` (dicek di `utils._check`); escape di `bpt_live.bundle.js` belum | P1 (sudah) |
 | T19 | Log atau ekspor membocorkan data atau menyuntik formula | Log hanya berisi jumlah, nama dokumen, dan durasi; ekspor menetralkan awalan `= + - @` | P1, P6 |
 | T20 | Orang dalam di sisi cloud (admin kita) | Hak minimal, akun admin terpisah dengan MFA di server, audit log | P5, P7 |
 | T21 | Traceback membocorkan isi sistem | `allow_error_traceback = 0` (diatur `ensure_setup`; tidak ada `_check` yang assert) | P1 |
@@ -461,7 +464,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 
 1. `pengiriman._pindah` mengubah status Tabung LPG (Siap Kirim dan Beredar) dengan SQL mentah, tanpa hook dan tanpa
    menaikkan `modified`. Sinkron akan melewatkan pengiriman DO dan pembatalannya. Perbaikan: catat di log perubahan dan
-   naikkan `modified`/`modified_by` di UPDATE yang sama (P1).
+   naikkan `modified`/`modified_by` di UPDATE yang sama (P1). **Sudah:** `modified`/`modified_by` naik (P1); bagian log tetap P2.
 2. `setup.ensure_setup` menyiapkan gudang untuk setiap company yang disebut Plant Floor. Di salinan company itu tidak
    ada, jadi `migrate` gagal. Perbaikan: mode salinan hanya memproses company default (P3).
 3. Izin user MOR diperbarui lewat doc_events (`peran.ubah`), yang tidak jalan saat simpan apa adanya. Perbaikan:

@@ -70,4 +70,4 @@ on the diff.
   - **Owner-to-Pertamina stored XSS.** BPT Live draws a station's or BPT's name into `innerHTML`, and some `twin.js`
     sinks don't escape it (`.claude/rules/twin.md`). So `utils.nama_aman` refuses `< > " ' & \`` in Workstation,
     Plant Floor and Workstation Type names, on both `validate` and `before_rename` (Frappe's own `validate_name`
-    blocks only `< >`). Don't remove it; names stored before it aren't re-checked. Self-check: `bpt.utils._check`.
+    blocks only `< >`). Don't remove it; `utils.nama_tidak_aman` scans the stored names and `bpt.utils._check` fails if any has one.

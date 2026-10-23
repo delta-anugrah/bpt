@@ -8,7 +8,8 @@ Three layers, all re-applied on every migrate (`terapkan`, from setup.ensure_set
    page or workspace answer 403. Lookups ERPNext needs behind the scenes (getdoctype, link search, get_value) stay open.
 3. Client (`boot` + public/js/blokir.bundle.js): routes to blocked things show "not found", and buttons and menu items
    named after them are never added.
-Escape hatch: `bench --site bpt.localhost set-config -p bpt_buka_semua 1` and migrate lifts all of it; remove it to block again.
+Escape hatch: `bench --site bpt.localhost set-config -p bpt_buka_semua 1` and migrate lifts all of it; remove it to
+block again. It works only in mode tunggal (`bpt_mode` unset); in sumber/salinan it is ignored and `_check` fails.
 Console/API reads (frappe.client.get_list, get_value, search) stay open on purpose: ERPNext's own forms need them.
 """
 
