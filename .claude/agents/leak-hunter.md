@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, or make Asisten BPT write, checking every bypass class found in the 2026-10-20/21 leak hunts. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, laporan.py, cetak.py, pengiriman.py, stok.py, hooks.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, laporan.py, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -46,10 +46,21 @@ Check every change against the bypass classes found so far:
     back from the browser.
 11. Scope writes: only `peran.atur`, `atur_mor` and `_tulis` write User Permissions, and the cache is cleared after
     commit.
+12. Request order (`replikasi/auth.py`): `before_request` (`blokir.tolak`, `peran.saring`) runs before `validate_auth`
+    turns an API key or OAuth bearer into a user, so the request is Guest there and `peran._bebas` waves it through.
+    `auth_hooks` → `replikasi.auth.saring_token` refuses header auth (token, bearer, Basic) for anyone but
+    Administrator and System Manager. Look for a new endpoint, hook or integration user that relies on
+    `frappe.session.user` in `before_request`; `frappe.integrations.oauth2.*` no longer refused by `blokir`; or OAuth
+    dynamic registration back on (`setup` sets it off).
+13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `< > " ' & \`` in
+    Workstation/Plant Floor/Workstation Type names, on `validate` and `before_rename`); any new record text added to
+    the twin must be escaped or validated.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
-bpt.peran._check` and `bpt.blokir._check` (rolled back / no writes). `node tools/peta_desk.mjs` replays the known
-bypasses over HTTP when `bench start` runs.
+bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.auth._check` also replays the token/OAuth
+gap over real HTTP, but it COMMITS (a throwaway user it cleans up), so list it under CHECK for the developer to run
+rather than running it yourself.
 
 Output, nothing else, most severe first:
 

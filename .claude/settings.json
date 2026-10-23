@@ -9,6 +9,7 @@
    "Bash(bench --site bpt.localhost execute bpt.pengiriman._check)",
    "Bash(bench --site bpt.localhost execute bpt.asisten._check)",
    "Bash(bench --site bpt.localhost execute bpt.setup._check_seed)",
+   "Bash(bench --site bpt.localhost execute bpt.utils._check)",
    "Bash(bench build --app bpt)",
    "Bash(node tools/twintest.mjs)",
    "Bash(node tools/petatest.mjs)",

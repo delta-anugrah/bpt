@@ -18,7 +18,9 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 
 - `setup._ensure_brand` (every migrate) sets Website, Navbar and System Settings, hides the Help items in
   `BANTUAN_SEMBUNYI` (About, Frappe Support, and the four upstream ERPNext adds), turns off the "Sent via" email
-  footer, and adds `id` Translation rows for labels that name Frappe/AutoERP/ERPNext.
+  footer, and adds `id` Translation rows for labels that name Frappe/AutoERP/ERPNext. It also writes two security settings, not
+  brand: System Settings `allow_error_traceback` = 0 (Frappe's default 1 shows a full traceback to any Desk user on a
+  500), and OAuth Settings `enable_dynamic_client_registration` = 0 in a separate save (`.claude/rules/peran.md`, token auth).
 - bpt runs on AutoERP or on upstream ERPNext at AutoERP's base (`83f5c03`, 2026-02-17): AutoERP only renames
   ERPNext's brand (desktop folder "ERPNext" → "AutoERP", "ERPNext Settings", help links). `setup.IKON` and
   `TERJEMAHAN` carry both names, so a desk looks the same on either.

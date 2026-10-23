@@ -21,7 +21,8 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `bpt/cetak.py`, `bpt/templates/`, `setup._cetak`, `setup.CETAK_SEMBUNYI` | `.claude/rules/cetak.md` |
 | `pyproject.toml` `[tool.ruff]`, `.editorconfig`, `.eslintrc` | `.claude/rules/code-style.md` |
 | `bpt/peran.py`, roles, demo users | CLAUDE.md App map (`bpt/peran.py`), `.claude/rules/peran.md`, `leak-hunter` |
-| `bpt/rbs.py`, `bpt/api.py`, `bpt/stok.py`, `bpt/pengiriman.py`, `bpt/utils.py` | CLAUDE.md App map |
+| `bpt/rbs.py`, `bpt/api.py`, `bpt/stok.py`, `bpt/pengiriman.py`, `bpt/utils.py` | CLAUDE.md App map (`utils.nama_aman` also `.claude/rules/twin.md`, `peran.md`, `leak-hunter`) |
+| `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
 | `bpt/asisten.py`, `bpt/laporan.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
 | DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md` |

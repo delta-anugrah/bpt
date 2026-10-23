@@ -1,0 +1,102 @@
+"""Token and OAuth hardening for the hybrid cloud/on-prem split (design: docs/superpowers/specs/
+2026-10-23-bpt-onprem-cloud-design.md, §6.2 layer 4 and §15 items 9-10). Why this module exists:
+
+Frappe runs every `before_request` hook inside `init_request`, BEFORE `validate_auth` turns an API key or OAuth
+bearer into a user (frappe/app.py: init_request() then validate_auth()). So during `peran.saring` a token-authenticated
+request is still Guest, and `peran._bebas` treats Guest as free: the tenant scope's hardening in `saring` is skipped for
+any request that authenticates by `Authorization: token key:secret` or an OAuth bearer. (`blokir.tolak` never looks at
+the user, so the module block still applies; native User Permissions also still filter lists. What is lost is saring's
+extra hardening.) On top of that, Frappe ships OAuth dynamic client registration ON, and its oauth2 endpoints are
+allow_guest, so any logged-in BPT user (or a stranger) can mint a bearer for themselves and ride that gap.
+
+The fix lives where the user is known: `auth_hooks` run inside `validate_auth`, after the key is resolved. BPT has no
+API integrations today, so the rule is simple and strict: a request that authenticated by Authorization header is
+refused unless the user is System Manager or Administrator (who are already outside the scope, `peran._bebas`). The
+hybrid branch later adds the replication user as the one allowed non-admin token caller. The OAuth provider is turned
+off in setup and blocked in `blokir`.
+"""
+
+import frappe
+
+TOLAK = "API token tidak diizinkan di BPT."
+
+
+def _pakai_token() -> bool:
+	"""True when this request authenticated by an Authorization header (API key or OAuth bearer), not a session cookie."""
+	header = frappe.get_request_header("Authorization") or ""
+	return header.split(" ", 1)[0].lower() in ("token", "bearer", "basic")
+
+
+def saring_token():
+	"""auth_hook (runs inside validate_auth, after the key sets the user). A token request is allowed only for users
+	already outside the BPT scope; everyone else is refused, because before_request judged them as Guest and skipped
+	saring's scope hardening."""
+	if not getattr(frappe.local, "request", None) or not _pakai_token():
+		return
+	user = frappe.session.user
+	if user in ("", "Guest"):
+		return  # not authenticated: Frappe's own validate_auth raises AuthenticationError
+	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
+		return
+	frappe.throw(TOLAK, frappe.PermissionError)
+
+
+AKUN_UJI = "cek-replikasi@contoh.invalid"
+
+
+def _check():
+	"""Self-check: `bench --site bpt.localhost execute bpt.replikasi.auth._check`. Drives real HTTP requests through
+	Frappe's WSGI app (not the hooks directly), so it catches the request-lifecycle ordering a direct hook call cannot:
+	init_request (where before_request runs) precedes validate_auth (where the token sets the user and this auth_hook
+	runs). Unlike the other _check()s this one must COMMIT, because a WSGI request opens its own connection and can't see
+	an uncommitted key. It cleans up in `finally` so it leaves nothing behind: a throwaway non-admin user (not a demo
+	user, so it needs no seed) and any OAuth client the probe created are deleted."""
+	import frappe.app
+	from werkzeug.test import Client
+
+	app = frappe.app.application
+	site = frappe.local.site
+
+	def call(path, method="GET", auth=None, **json_body):
+		env = {"HTTP_HOST": site, "HTTP_X_FORWARDED_FOR": "127.0.0.1"}
+		if auth:
+			env["HTTP_AUTHORIZATION"] = auth
+		kw = {"method": method, "environ_overrides": env}
+		if json_body:
+			kw["json"] = json_body
+		resp = Client(app).open(path, **kw)
+		try:
+			data = frappe.parse_json(resp.get_data(as_text=True))
+		except Exception:
+			data = {}
+		return resp.status_code, data
+
+	frappe.set_user("Administrator")
+	m = "/api/method/"
+
+	# 1. OAuth dynamic client registration must be refused for an anonymous caller.
+	call(m + "frappe.integrations.oauth2.register_client", "POST", client_name="cek-replikasi",
+		redirect_uris=["https://x.invalid/cb"], grant_types=["authorization_code"], response_types=["code"])
+	created = frappe.get_all("OAuth Client", filters={"app_name": "cek-replikasi"}, pluck="name")
+	for name in created:
+		frappe.delete_doc("OAuth Client", name, force=True, ignore_permissions=True)
+	frappe.db.commit()
+	assert not created, "OAuth dynamic client registration created a client as Guest; run migrate after the fix"
+
+	# 2. A non-admin's API key must not work: the token request is refused, so the before_request scope gate it skipped
+	#    can never be reached. Use a throwaway System User (no scope, no System Manager), created and deleted here.
+	if frappe.db.exists("User", AKUN_UJI):
+		frappe.delete_doc("User", AKUN_UJI, force=True, ignore_permissions=True)
+	key, secret = frappe.generate_hash(length=15), frappe.generate_hash(length=15)
+	user = frappe.get_doc(doctype="User", email=AKUN_UJI, first_name="Cek Replikasi", user_type="System User",
+		api_key=key, api_secret=secret).insert(ignore_permissions=True)
+	frappe.db.commit()
+	try:
+		code, data = call(m + "frappe.client.get_list", "GET", auth=f"token {key}:{secret}", doctype="Tabung LPG")
+		refused = code in (401, 403) or (isinstance(data, dict) and data.get("exc_type") in ("PermissionError", "AuthenticationError"))
+		assert refused, f"token request for a non-admin was not refused (status {code}): {str(data)[:200]}"
+	finally:
+		frappe.delete_doc("User", user.name, force=True, ignore_permissions=True)
+		frappe.db.commit()
+
+	return "ok"

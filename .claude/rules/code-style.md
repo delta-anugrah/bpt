@@ -22,7 +22,9 @@ Match the code around you. What it does today:
   change the table, not a special case in the code.
 - A server module that guards something has a `_check()`, run with
   `bench --site bpt.localhost execute bpt.<module>._check`. It asserts with a message that says how to fix the
-  setup ("run bpt.setup.seed_demo first") and rolls back what it writes. When you fix a bug or close a bypass,
+  setup ("run bpt.setup.seed_demo first") and rolls back what it writes. Exception: a check that drives a real
+  HTTP request through the WSGI app must commit (the request opens its own DB connection), so it creates a
+  throwaway user and cleans up in `finally` instead (`bpt.replikasi.auth._check`). When you fix a bug or close a bypass,
   add it to that `_check` so it is replayed, and list a new `_check` in CLAUDE.md's Commands.
 - Client code: bundles are `bpt/public/js/*.bundle.js` (built by `bench build --app bpt`); per-doctype scripts
   are `bpt/public/js/<doctype>.js`, wired in `hooks.py` (`doctype_js`, `doctype_list_js`).
