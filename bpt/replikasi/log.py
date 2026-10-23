@@ -85,7 +85,14 @@ def catat_doc(doc, method=None, *args) -> None:
 		catat(dt, baru, "gabung" if gabung else "ganti_nama", lama)
 
 
-KUNCI = "bpt_replikasi_urutan"  # the GET_LOCK name: one sequencer at a time, site-wide
+KUNCI = (
+	"bpt_replikasi_urutan"  # GET_LOCK name prefix; `_kunci()` adds the database (lock names are server-wide)
+)
+
+
+def _kunci() -> str:
+	"""This site's sequencer lock: one sequencer per database, not one for every site on the server."""
+	return f"{KUNCI}:{frappe.conf.db_name}"
 
 
 def urutan_terakhir() -> int:
@@ -123,20 +130,32 @@ def _beri_urutan(maks: int = 50_000) -> int:
 def urutkan(maks: int = 50_000) -> int:
 	"""The sequencer (spec 6.1): number the committed, unnumbered log rows; return how many (0 when busy).
 
+	It COMMITS the caller's transaction, twice: call it only at the start of a request (`tarik`), never from a
+	doc_event or with work of your own open. Inside a hook Frappe turns `commit()` into a silent no-op, so the
+	numbers would be released with the lock uncommitted; it refuses there. On any error it rolls back before
+	releasing the lock, so no uncommitted number outlives the lock (`urutan` is not unique; a second sequencer
+	would hand out the same numbers again).
+
 	`get_lock(..., 0)` does not wait: if another `tarik` is numbering, this one reads what is numbered already
 	instead of queueing behind it. Under the lock, commit first so the read below starts a fresh snapshot
 	(REPEATABLE READ takes it at the first read after START TRANSACTION) that sees every row committed so far,
 	including the numbers the previous holder committed before releasing the lock.
 	"""
-	if frappe.db.sql("select get_lock(%s, 0)", KUNCI)[0][0] != 1:
+	if frappe.db._disable_transaction_control:
+		frappe.throw("urutkan cannot run inside a doc_event: commit is disabled there")
+	kunci = _kunci()
+	if frappe.db.sql("select get_lock(%s, 0)", kunci)[0][0] != 1:
 		return 0
 	try:
 		frappe.db.commit()
 		n = _beri_urutan(maks)
 		frappe.db.commit()
 		return n
+	except BaseException:
+		frappe.db.rollback()
+		raise
 	finally:
-		frappe.db.sql("select release_lock(%s)", KUNCI)
+		frappe.db.sql("select release_lock(%s)", kunci)
 
 
 # --- allowlist begin (the scanner skips this block, so its keys need no entries of their own)
@@ -404,6 +423,7 @@ def _check_bagian_2():
 
 	relax_snapshot_isolation()  # bench execute skips before_request; match what a request sees
 	awal = frappe.db.sql(f"select nextval(`{_SEQ}`)")[0][0]  # every row made below has name > awal
+	tunggu = frappe.db.sql("select @@session.innodb_lock_wait_timeout")[0][0]
 	db2 = None
 	try:
 		db2 = _koneksi_kedua()
@@ -418,6 +438,7 @@ def _check_bagian_2():
 			db2.close()
 		frappe.db.sql("delete from `tabLog Replikasi` where name >= %s", awal)
 		frappe.db.commit()
+		frappe.db.sql("set session innodb_lock_wait_timeout = %s", tunggu)
 
 
 def _check_pengurut(db2):
@@ -455,10 +476,46 @@ def _check_pengurut(db2):
 	assert nomor("CEK-DB2") > nomor("CEK-UTAMA"), (nomor("CEK-DB2"), nomor("CEK-UTAMA"))
 
 	# another sequencer holds the lock: return at once, number nothing
-	assert db2.sql("select get_lock(%s, 0)", KUNCI)[0][0] == 1
+	assert db2.sql("select get_lock(%s, 0)", _kunci())[0][0] == 1
 	try:
 		mulai = time.monotonic()
 		assert urutkan() == 0, "two sequencers ran at once"
 		assert time.monotonic() - mulai < 1, "the sequencer waited for the lock"
 	finally:
-		db2.sql("select release_lock(%s)", KUNCI)
+		db2.sql("select release_lock(%s)", _kunci())
+
+	def kunci_bebas():
+		return db2.sql("select is_free_lock(%s)", _kunci())[0][0] == 1
+
+	# an error after numbering: the numbers are rolled back before the lock is released
+	with konfig_uji(bpt_mode="sumber"):
+		catat("Workstation", "CEK-GAGAL")
+	frappe.db.commit()
+	asli = globals()["_beri_urutan"]
+
+	def gagal(maks):
+		asli(maks)
+		raise RuntimeError("cek")
+
+	globals()["_beri_urutan"] = gagal
+	try:
+		urutkan()
+		raise AssertionError("urutkan swallowed an error")
+	except RuntimeError:
+		pass
+	finally:
+		globals()["_beri_urutan"] = asli
+	assert nomor("CEK-GAGAL") is None, "an error left a number behind"
+	assert kunci_bebas(), "an error kept the sequencer lock"
+
+	# inside a doc_event commit is a no-op: refuse, and leave the lock free
+	frappe.db._disable_transaction_control += 1
+	try:
+		urutkan()
+		raise AssertionError("urutkan ran with transaction control disabled")
+	except frappe.ValidationError:
+		frappe.clear_messages()
+	finally:
+		frappe.db._disable_transaction_control -= 1
+	assert kunci_bebas(), "the refusal took the sequencer lock"
+	assert urutkan() == 1 and nomor("CEK-GAGAL"), "the sequencer did not recover"

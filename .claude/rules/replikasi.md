@@ -6,7 +6,8 @@ paths:
 # Replication (hybrid cloud / on-prem)
 
 Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`. Off by default: a site without `bpt_mode`
-behaves as before. Built so far (P1): the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`).
+behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`)
+(P1); the change log (`log.py`: recorder, write scanner, sequencer) (P2).
 
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
@@ -29,12 +30,15 @@ behaves as before. Built so far (P1): the mode switch, the `REPLIKA` allowlist, 
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
 - Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check` (rolled back, needs `seed_demo`), `.auth._check`
-  (real HTTP, commits a throwaway user). Any `_check` that commits runs only on a standalone site with an empty log.
+  (real HTTP, commits a throwaway user), `.log._check` (part 1 rolled back, part 2 commits). Any `_check` that
+  commits runs only on a standalone site with an empty log.
 - **Writes that skip doc_events** (`db.set_value`, `bulk_insert`, raw SQL on a replicated DocType) must call
   `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and `deploy/**` and `log._check`
   fails on a new one; once logged (or proven safe), add it to `log.TULIS_TERCATAT` with the reason.
-- **Sequencer** `log.urutkan()` numbers committed log rows (`urutan`) under `GET_LOCK(log.KUNCI, 0)`: busy returns 0
-  without waiting; it commits first for a fresh snapshot, reads unnumbered rows without locks, and updates them by
+- **Sequencer** `log.urutkan()` numbers committed log rows (`urutan`) under a per-database `GET_LOCK(log._kunci(), 0)`:
+  busy returns 0 without waiting. It commits the caller's transaction (twice), so call it only at the start of
+  `tarik`; it refuses inside a doc_event (commit is a no-op there) and rolls back before releasing the lock on any
+  error. It commits first for a fresh snapshot, reads unnumbered rows without locks, and updates them by
   primary key only. Never `update ... where urutan is null`: that range scan waits on an open transaction's rows.
   `log._check` part 2 proves it with a second DB connection and commits (standalone site, empty log; it deletes
   its rows in `finally`).
