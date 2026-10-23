@@ -13,8 +13,9 @@ The fix lives where the user is known: `auth_hooks` run inside `validate_auth`, 
 API integrations today, so the rule is simple and strict: a request that authenticated by Authorization header is
 refused unless the user is System Manager or Administrator (who are already outside the scope, `peran._bebas`). The
 replication user (role `replikasi.PERAN`) is the one non-admin token caller: layer 4b lets it call only
-`sumber.METODE`, by token, in mode sumber, and refuses every other request of it, cookie session included. The OAuth
-provider is turned off in setup and blocked in `blokir`.
+`sumber.METODE`, by token, in mode sumber, and refuses every other request of it: a session (cookie or `sid`), a
+header that is not exactly key:secret, or another user's key. The OAuth provider is turned off in setup and blocked
+in `blokir`.
 """
 
 import hmac
@@ -63,11 +64,18 @@ def _saring_replikasi(user: str) -> None:
 	if cara.lower() != "token":
 		replikasi.tolak("4b:bukan-token", **info)
 	# Frappe keeps a cookie session's user even when a token header comes too (auth.validate_api_key_secret sets
-	# the user only for Guest), and silently ignores a token without ":". So the token must be this user's own key:
-	# a session cookie plus any "token x" header is not a token login.
-	key = token.strip().partition(":")[0]
+	# the user only for Guest), and silently ignores a token that does not split into exactly key:secret. So a
+	# session (cookie, or a `sid` form field) is refused outright, the header must be exactly key:secret, and the
+	# key must be this user's own. A token login leaves session.sid = the user (frappe.set_user), never a hash.
+	kue = frappe.request.cookies.get("sid") or "Guest"
+	if kue != "Guest" or frappe.session.sid not in ("Guest", user):
+		replikasi.tolak("4b:sesi", **info)
+	bagian = token.strip().split(":")
+	if len(bagian) != 2 or not all(bagian):
+		replikasi.tolak("4b:bentuk-token", **info)
+	key = bagian[0]
 	sendiri = frappe.db.get_value("User", user, "api_key")
-	if not key or not sendiri or not hmac.compare_digest(key.encode(), sendiri.encode()):
+	if not sendiri or not hmac.compare_digest(key.encode(), sendiri.encode()):
 		replikasi.tolak("4b:kunci-lain", **info)
 	if replikasi.mode() != "sumber":
 		replikasi.tolak("4b:mode", **info)

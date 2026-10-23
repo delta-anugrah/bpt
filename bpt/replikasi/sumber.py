@@ -12,10 +12,12 @@ Five layers must all pass, outside in. Each exists because of how Frappe and ngi
 4. `auth_hooks` (`replikasi.auth.saring_token`): Frappe runs `before_request` BEFORE `validate_auth` turns an API key
    into a user, so a token request is still Guest there; the hook runs after. (a) only admins and the replication
    user may log in by `Authorization`; (b) the replication user may only call `METODE`, by token, in mode sumber,
-   judged by `blokir.panggilan()` (every spelling of a path), and never with a cookie session.
-5. `_jaga()`, first in every endpoint: mode sumber; the gate compared in constant time; the user is a registered
-   client; the SHA-256 of its client certificate (PEM unescaped, DER hashed) is registered FOR THAT USER, so a leaked
-   API key is useless without its certificate; `X-BPT-IP` in that client's networks (Frappe takes
+   judged by `blokir.panggilan()` (every spelling of a path), never with a session, and only as exactly key:secret.
+5. `_jaga()`, first in every endpoint: the caller is a replication user (any other logged-in user is refused first,
+   its audit line throttled to one per user per minute so a loop cannot flush the log); mode sumber; the gate
+   compared in constant time; the user is a registered client; the SHA-256 of its client certificate (PEM
+   unescaped, DER hashed) is registered FOR THAT USER, so a leaked API key is useless without its certificate;
+   `X-BPT-IP` in that client's networks (Frappe takes
    `request_ip` from the first `X-Forwarded-For` entry, which a client can forge, and API-key login ignores
    `User.restrict_ip`); our own Redis rate limit per certificate fingerprint (`frappe.rate_limiter.rate_limit` keys on
    a form field or the forgeable IP).
@@ -33,6 +35,7 @@ import os
 import secrets
 import ssl
 import time
+from typing import NoReturn
 from urllib.parse import unquote
 
 import frappe
@@ -61,6 +64,23 @@ def _kunci_batas(s: str) -> str:
 	return frappe.cache.make_key(f"bpt_replikasi_batas:{s}")
 
 
+def _kunci_tolak(user: str) -> str:
+	return frappe.cache.make_key(f"bpt_replikasi_tolak:{user}")
+
+
+def _tolak_bukan_klien(info: dict) -> NoReturn:
+	"""Refuse a caller who is not a replication user (any logged-in Desk user can reach `tarik`), with the same text
+	as every refusal, but log at most one line per user per JENDELA: a loop of calls would otherwise flush the
+	rotated audit log before any rate limit. Same incrby-then-expire pattern as the rate limit in `_jaga`."""
+	kunci = _kunci_tolak(info["user"])
+	n = frappe.cache.incrby(kunci, 1)
+	if n == 1 or frappe.cache.ttl(kunci) == -1:
+		frappe.cache.expire(kunci, JENDELA)
+	if n == 1:
+		replikasi.tolak("bukan-klien", **info)
+	frappe.throw(f"Ditolak. ID {secrets.token_hex(8)}", frappe.PermissionError)
+
+
 def _daftar(nilai) -> list[str] | None:
 	"""A config list of non-empty strings, else None (a broken config refuses)."""
 	if isinstance(nilai, list) and nilai and all(isinstance(x, str) and x for x in nilai):
@@ -73,6 +93,8 @@ def _jaga() -> frappe._dict:
 	user = frappe.session.user
 	ip = (frappe.get_request_header("X-BPT-IP") or "")[:64]
 	info = {"user": user, "ip": ip}
+	if not replikasi.pengguna_replikasi(user):
+		_tolak_bukan_klien(info)
 	if replikasi.mode() != "sumber":
 		replikasi.tolak("mode", **info)
 
@@ -296,6 +318,7 @@ def buat_klien(email: str, keluar: str) -> str:
 
 AKUN_UJI = "cek-sumber@contoh.invalid"
 AKUN_LAIN = "cek-sumber-lain@contoh.invalid"  # a real account buat_klien must not take over
+AKUN_DESK = "cek-sumber-desk@contoh.invalid"  # a Desk user who is not a replication client
 
 
 def _check_halaman():
@@ -559,6 +582,14 @@ def _check():
 			code, _, body = call(tarik_url, client=c, headers=h)
 			assert code == 403 and id_dari(body), f"cookie plus a foreign token header: {code} {body[:200]}"
 			id_kunci = id_dari(body)
+			# the cookie plus the user's OWN key with no secret, or with extra parts: Frappe's split(":") fails, it
+			# swallows the error and keeps the cookie's user, so a key-only test would let both through
+			kunci_sendiri = token.partition(":")[0]
+			id_sesi_kunci = []
+			for t in (kunci_sendiri, f"{kunci_sendiri}:x:y"):
+				code, _, body = call(tarik_url, client=c, headers=lengkap(t))
+				assert code == 403 and id_dari(body), f"cookie plus token {t[:6]}…: {code} {body[:200]}"
+				id_sesi_kunci.append(id_dari(body))
 
 			# 7. rate limit per fingerprint
 			frappe.cache.delete(kunci_rl)
@@ -646,6 +677,37 @@ def _check():
 				f"confirmed cursor: {frappe.cache.get_value(log._KURSOR + AKUN_UJI)} != {akhir}"
 			)
 
+			# 12. a Desk user (cookie session, every X-BPT-* header right) is refused before anything else, and a
+			# loop of calls writes at most one audit line per minute (it must not flush the rotated audit log)
+			frappe.get_doc(
+				doctype="User", email=AKUN_DESK, first_name="Cek Desk", user_type="System User"
+			).insert(ignore_permissions=True)
+			pw_desk = secrets.token_urlsafe(24) + "aA1!"
+			update_password(AKUN_DESK, pw_desk)
+			frappe.db.commit()
+			frappe.cache.delete(_kunci_tolak(AKUN_DESK))
+			d = Client(app)
+			code, _, body = call("/api/method/login", client=d, method="POST", usr=AKUN_DESK, pwd=pw_desk)
+			assert code == 200, f"login of the throwaway Desk user: {code} {body[:200]}"
+			id_desk = []
+			for _i in range(3):
+				code, _, body = call(tarik_url, client=d, headers=lengkap("x", Authorization=None))
+				assert code == 403 and id_dari(body), f"Desk user on tarik: {code} {body[:200]}"
+				id_desk.append(id_dari(body))
+				badan[f"desk {_i}"] = body
+			bersih = {n: re.sub(r"[0-9a-f]{16}|[0-9a-f]{8}", "", b) for n, b in badan.items()}
+			assert len(set(bersih.values())) == 1, f"the Desk user's refusal differs: {bersih}"
+			for path in (
+				"/api/method/frappe.client.get_list?doctype=Log%20Replikasi",
+				"/api/method/frappe.desk.reportview.get?doctype=Log%20Replikasi&fields=%5B%22name%22%5D",
+			):
+				code, data, body = call(path, client=d)
+				m = data.get("message") or {}
+				rows = m.get("values") if isinstance(m, dict) else m
+				assert code == 403 or (code == 200 and not rows), (
+					f"Desk user read Log Replikasi via {path}: {code} {body[:200]}"
+				)
+
 		# 9. the audit log: a success and a refusal, each with "hasil"; never the gate or a PEM
 		# rotated files too (bpt.replikasi.log.1, ...): the id may sit in any of them
 		isi = "".join(open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")))
@@ -655,14 +717,23 @@ def _check():
 		assert any(id_sesi in b and AKUN_UJI in b and "bukan-token" in b for b in isi.splitlines()), (
 			"the cookie-session refusal was not the replication user's gate"
 		)
-		assert any(id_kunci in b and "4b:kunci-lain" in b for b in isi.splitlines()), (
-			"cookie plus a foreign token was not refused by 4b's own-key test"
+		assert any(id_kunci in b and '"tolak:4b:' in b for b in isi.splitlines()), (
+			"cookie plus a foreign token was not refused by 4b"
 		)
+		baris_desk = [b for b in isi.splitlines() if any(i in b for i in id_desk)]
+		assert len(baris_desk) == 1 and AKUN_DESK in baris_desk[0] and '"tolak:' in baris_desk[0], (
+			f"3 refused calls of a Desk user wrote {len(baris_desk)} audit lines, want 1: {baris_desk}"
+		)
+		for i in id_sesi_kunci:
+			assert any(i in b and '"tolak:4b:' in b for b in isi.splitlines()), (
+				f"cookie plus the own key ({i}) was not refused by 4b"
+			)
 		assert gerbang not in isi and "BEGIN CERTIFICATE" not in isi, "the audit log holds a secret or a PEM"
 	finally:
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
-		for u in (AKUN_UJI, AKUN_LAIN):
+		frappe.cache.delete(_kunci_tolak(AKUN_DESK))
+		for u in (AKUN_UJI, AKUN_LAIN, AKUN_DESK):
 			if frappe.db.exists("User", u):
 				frappe.delete_doc("User", u, force=True, ignore_permissions=True)
 		frappe.db.sql("delete from `tabLog Replikasi`")  # empty before the check (asserted at the top)
