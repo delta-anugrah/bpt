@@ -17,6 +17,8 @@ replication user (role `replikasi.PERAN`) is the one non-admin token caller: lay
 provider is turned off in setup and blocked in `blokir`.
 """
 
+import hmac
+
 import frappe
 
 from bpt import replikasi
@@ -57,8 +59,16 @@ def _saring_replikasi(user: str) -> None:
 	from bpt.replikasi import sumber
 
 	info = {"user": user, "path": frappe.request.path}
-	if (frappe.get_request_header("Authorization") or "").split(" ", 1)[0].lower() != "token":
+	cara, _, token = (frappe.get_request_header("Authorization") or "").partition(" ")
+	if cara.lower() != "token":
 		replikasi.tolak("4b:bukan-token", **info)
+	# Frappe keeps a cookie session's user even when a token header comes too (auth.validate_api_key_secret sets
+	# the user only for Guest), and silently ignores a token without ":". So the token must be this user's own key:
+	# a session cookie plus any "token x" header is not a token login.
+	key = token.strip().partition(":")[0]
+	sendiri = frappe.db.get_value("User", user, "api_key")
+	if not key or not sendiri or not hmac.compare_digest(key.encode(), sendiri.encode()):
+		replikasi.tolak("4b:kunci-lain", **info)
 	if replikasi.mode() != "sumber":
 		replikasi.tolak("4b:mode", **info)
 	kind, nama, _args = blokir.panggilan()

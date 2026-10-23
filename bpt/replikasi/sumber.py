@@ -1,5 +1,5 @@
 """The cloud's read-only replication endpoint (mode `sumber`; design §6.2). Pertamina's on-prem copy pulls the change
-log through `tarik`; this module decides who may call it, and Task 12's page building sits behind that.
+log through `tarik`; this module decides who may call it and builds the pages it serves (`halaman`).
 
 Five layers must all pass, outside in. Each exists because of how Frappe and nginx behave:
 1. Cloud firewall: port 443 of the replication host is open to Pertamina's egress IPs only.
@@ -32,16 +32,19 @@ import ipaddress
 import os
 import secrets
 import ssl
+import time
 from urllib.parse import unquote
 
 import frappe
 
 from bpt import replikasi
+from bpt.replikasi import skema
 
 METODE = ("bpt.replikasi.sumber.tarik",)  # what the replication user may call (layer 4b)
 VERSI = 1  # wire format version
 BATAS_PANGGIL = 120  # calls per JENDELA s per certificate; config bpt_replikasi_batas_panggil overrides
 JENDELA = 60
+BATAS_HALAMAN = 1000  # most log rows per tarik page
 
 
 def sidik(pem_escaped: str | None) -> str:
@@ -102,11 +105,15 @@ def _jaga() -> frappe._dict:
 		replikasi.tolak("ip", **info)
 
 	# our own limit per certificate (frappe/rate_limiter.py's pattern): the IP-keyed one can be forged
-	batas = replikasi.konfig("bpt_replikasi_batas_panggil", BATAS_PANGGIL)
+	try:
+		batas = int(replikasi.konfig("bpt_replikasi_batas_panggil", BATAS_PANGGIL))
+	except TypeError, ValueError:
+		replikasi.tolak("batas-config", **info)
 	kunci = _kunci_batas(s)
-	if frappe.cache.get(kunci) is None:
-		frappe.cache.setex(kunci, JENDELA, 0)
-	if frappe.cache.incrby(kunci, 1) > int(batas):
+	# create with its TTL in one atomic step (NX), then count: a key can never live without a TTL, which a
+	# get-then-setex could leave behind when two calls race (or the window ends between the two)
+	frappe.cache.set(kunci, 0, ex=JENDELA, nx=True)
+	if frappe.cache.incrby(kunci, 1) > batas:
 		id = secrets.token_hex(8)
 		replikasi.audit(hasil="tolak:batas", id=id, **info)
 		frappe.throw(f"Ditolak. ID {id}", frappe.RateLimitExceededError)
@@ -116,11 +123,114 @@ def _jaga() -> frappe._dict:
 	return frappe._dict(user=user, sidik=s, ip=ip, id=id)
 
 
+_GANTI = ("ganti_nama", "gabung")
+
+
+def _halaman(kursor: int, batas: int) -> tuple[dict, int]:
+	"""`halaman` plus the number of log rows the page covered (for the audit line)."""
+	baris = frappe.db.sql(
+		"select `ref_doctype`, `nama`, `jenis`, `nama_lama`, `urutan` from `tabLog Replikasi` "
+		"where `urutan` > %s order by `urutan` limit %s",
+		(kursor, batas + 1),
+		as_dict=True,
+	)
+	ada_lagi = len(baris) > batas
+	baris = baris[:batas]
+	urutan_akhir = baris[-1]["urutan"] if baris else kursor
+
+	sentuh: dict[str, dict[str, int]] = {}  # doctype -> name -> last urutan in this page
+	ganti = []
+	for b in baris:
+		dt = b["ref_doctype"]
+		if dt not in skema.REPLIKA:
+			continue  # the allowlist holds on the way out too
+		sentuh.setdefault(dt, {})[b["nama"]] = b["urutan"]
+		if b["jenis"] in _GANTI:
+			ganti.append(
+				{"doctype": dt, "lama": b["nama_lama"], "baru": b["nama"], "gabung": b["jenis"] == "gabung"}
+			)
+
+	rekaman, hapus = {}, []
+	for dt in skema.REPLIKA:  # dependency order: on-prem writes links before the records that use them
+		nama = sentuh.get(dt)
+		if not nama:
+			continue
+		ada = skema.baca(dt, list(nama))
+		if ada:
+			rekaman[dt] = ada
+		hilang = set(nama) - {d["name"] for d in ada}
+		if not hilang:
+			continue
+		# a name renamed away after its last touch here is not deleted: the page holding that rename carries the
+		# new state (a rename not numbered yet counts too)
+		pindah = frappe.db.sql(
+			"select `nama_lama`, `urutan` from `tabLog Replikasi` where `ref_doctype` = %s and `jenis` in %s "
+			"and `nama_lama` in %s",
+			(dt, _GANTI, list(hilang)),
+			as_dict=True,
+		)
+		lewat = {p["nama_lama"] for p in pindah if p["urutan"] is None or p["urutan"] > nama[p["nama_lama"]]}
+		hapus += [{"doctype": dt, "nama": n} for n in sorted(hilang - lewat, key=lambda n: nama[n])]
+	hasil = {
+		"rekaman": rekaman,
+		"hapus": hapus,
+		"ganti_nama": ganti,
+		"urutan_terakhir": urutan_akhir,
+		"ada_lagi": ada_lagi,
+	}
+	return hasil, len(baris)
+
+
+def halaman(kursor: int, batas: int) -> dict:
+	"""One page of the change log after `kursor`: read only, no auth (`tarik` guards it), one snapshot.
+
+	`ganti_nama` (in `urutan` order) is applied first on-prem, then `rekaman` (current rows, children nested) in
+	`REPLIKA` order, then `hapus`. A name the page touched is sent as its current row if it exists; if it is gone
+	because it was renamed after its last touch here, it is skipped (the rename's page carries the new name);
+	otherwise it is a `hapus`. Log rows of a DocType outside `REPLIKA` are skipped but still move the cursor."""
+	return _halaman(kursor, batas)[0]
+
+
 @frappe.whitelist(methods=["GET"])
-def tarik(versi: int, kursor: int, batas: int = 500) -> dict:
-	"""One page of the change log after `kursor` (Task 12 fills the page; for now only the guard runs)."""
+def tarik(versi: int | str, kursor: int | str, batas: int | str = 500) -> dict:
+	"""One page of the change log after `kursor` for the on-prem copy (§6.2). The parameters are typed loosely so
+	Frappe's own type check (whose error names the argument) never answers before `_jaga`."""
+	from bpt.replikasi import log
+
+	mulai = time.monotonic()
 	jaga = _jaga()
-	return {"versi": VERSI, "id": jaga.id}
+	info = {"id": jaga.id, "user": jaga.user}
+	try:
+		versi, kursor, batas = int(versi), int(kursor), int(batas)
+		if versi != VERSI or kursor < 0 or not 1 <= batas <= BATAS_HALAMAN:
+			raise ValueError
+	except TypeError, ValueError:
+		replikasi.audit(hasil="tolak:parameter", **info)
+		frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
+
+	frappe.db.sql("set session max_statement_time = 30")
+	if not log.urutkan():
+		frappe.db.commit()  # the sequencer was busy: still read from a fresh snapshot (a GET writes nothing)
+	# every read from here on shares one snapshot (REPEATABLE READ, taken at the first read)
+	if kursor > log.urutan_terakhir():
+		# the cloud was restored from an older backup: on-prem must alarm and resync in full (§6.5). Checked
+		# before konfirmasi, so a cursor from the future never lets bersihkan purge rows
+		replikasi.audit(hasil="kursor_di_depan", kursor=kursor, **info)
+		frappe.throw(f"Kursor di depan sumber. ID {jaga.id}", frappe.ValidationError)
+	log.konfirmasi(jaga.user, kursor)
+	hasil, baris = _halaman(kursor, batas)
+	replikasi.audit(
+		hasil="ok",
+		kursor=kursor,
+		batas=batas,
+		baris=baris,
+		rekaman=sum(len(v) for v in hasil["rekaman"].values()),
+		hapus=len(hasil["hapus"]),
+		ganti_nama=len(hasil["ganti_nama"]),
+		ms=round((time.monotonic() - mulai) * 1000),
+		**info,
+	)
+	return {"versi": VERSI, "id": jaga.id, "waktu_server": frappe.utils.now(), **hasil}
 
 
 def buat_klien(email: str, keluar: str) -> str:
@@ -134,6 +244,14 @@ def buat_klien(email: str, keluar: str) -> str:
 			ignore_permissions=True
 		)
 	if frappe.db.exists("User", email):
+		lain = frappe.get_all(
+			"Has Role",
+			filters={"parent": email, "parenttype": "User", "role": ("!=", replikasi.PERAN)},
+			pluck="role",
+		)
+		if lain:
+			# rotating would strip these roles: never turn a real account into the replication client
+			frappe.throw(f"{email} sudah dipakai akun lain, pilih email baru.", frappe.ValidationError)
 		user = frappe.get_doc("User", email)
 	else:
 		user = frappe.new_doc("User")
@@ -159,6 +277,70 @@ def buat_klien(email: str, keluar: str) -> str:
 
 
 AKUN_UJI = "cek-sumber@contoh.invalid"
+AKUN_LAIN = "cek-sumber-lain@contoh.invalid"  # a real account buat_klien must not take over
+
+
+def _check_halaman():
+	"""Part 1 of `_check`, rolled back: the page builder, called directly."""
+	from bpt.replikasi import log
+	from bpt.replikasi.skema import TERLARANG, kolom
+
+	r = frappe.db.get_value("Retest Tabung", {}, "name", order_by="name")
+	assert r, "run bpt.setup.seed_demo first"
+
+	def kunci_terlarang(x):
+		if isinstance(x, dict):
+			return set(x) & set(TERLARANG) | {k for v in x.values() for k in kunci_terlarang(v)}
+		if isinstance(x, list):
+			return {k for v in x for k in kunci_terlarang(v)}
+		return set()
+
+	try:
+		with replikasi.konfig_uji(bpt_mode="sumber"):
+			k0 = log.urutan_terakhir()
+			for n in ("Cek Halaman A", "Cek Halaman C"):
+				frappe.get_doc({"doctype": "Workstation Type", "workstation_type": n}).insert(
+					ignore_permissions=True
+				)
+			frappe.rename_doc("Workstation Type", "Cek Halaman A", "Cek Halaman B", force=True)
+			frappe.delete_doc("Workstation Type", "Cek Halaman C", ignore_permissions=True)
+			log.catat("Retest Tabung", r)
+			log._beri_urutan()
+
+			h = halaman(k0, 1)  # only "simpan A": A is gone, renamed on a later page
+			assert h["ganti_nama"] == [] and h["hapus"] == [] and h["rekaman"] == {}, h
+			assert h["ada_lagi"] and h["urutan_terakhir"] == k0 + 1, h
+			h = halaman(k0, 1000)
+			assert h["ganti_nama"] == [
+				{
+					"doctype": "Workstation Type",
+					"lama": "Cek Halaman A",
+					"baru": "Cek Halaman B",
+					"gabung": False,
+				}
+			], h["ganti_nama"]
+			assert [d["name"] for d in h["rekaman"]["Workstation Type"]] == ["Cek Halaman B"], h["rekaman"]
+			assert h["hapus"] == [{"doctype": "Workstation Type", "nama": "Cek Halaman C"}], h["hapus"]
+			assert not h["ada_lagi"] and h["urutan_terakhir"] == log.urutan_terakhir()
+			assert list(h["rekaman"]) == [dt for dt in skema.REPLIKA if dt in h["rekaman"]], (
+				"not in REPLIKA order"
+			)
+			rt = [d for d in h["rekaman"]["Retest Tabung"] if d["name"] == r]
+			assert rt and rt[0]["jejak_proses"], f"{r} came without its Jejak Proses"
+			assert all(set(b) == set(kolom("Jejak Proses Tabung")) for b in rt[0]["jejak_proses"])
+			assert not kunci_terlarang(h), f"a forbidden key on the wire: {kunci_terlarang(h)}"
+
+			k = log.urutan_terakhir()
+			h = halaman(k, 10)
+			assert h == {
+				"rekaman": {},
+				"hapus": [],
+				"ganti_nama": [],
+				"urutan_terakhir": k,
+				"ada_lagi": False,
+			}, h
+	finally:
+		frappe.db.rollback()
 
 
 def _check():
@@ -182,13 +364,14 @@ def _check():
 	from werkzeug.test import Client, EnvironBuilder
 	from werkzeug.wrappers import Request
 
-	from bpt.replikasi import auth
+	from bpt.replikasi import auth, log
 
 	# the real config, not a konfig_uji override: a committing check must never touch a real log
 	tunggal = (frappe.conf.get("bpt_mode") or "tunggal") == "tunggal"
 	assert tunggal and not frappe.db.count("Log Replikasi"), (
 		"Log Replikasi has rows or the site is not tunggal: look before running the check"
 	)
+	_check_halaman()
 
 	def sertifikat(cn):
 		kunci = ec.generate_private_key(ec.SECP256R1())
@@ -234,7 +417,8 @@ def _check():
 	os.close(fd)
 	os.unlink(keluar)  # buat_klien creates it 0600 itself
 	kunci_rl = _kunci_batas(sidik_a)
-	tarik_url = "/api/method/bpt.replikasi.sumber.tarik?versi=1&kursor=0"
+	tarik_pfx = "/api/method/bpt.replikasi.sumber.tarik?"
+	tarik_url = tarik_pfx + "versi=1&kursor=0"
 
 	def call(path, client=None, method="GET", headers=None, **form):
 		kw = {"method": method, "headers": headers or {}, "base_url": f"http://{site}/"}
@@ -340,6 +524,13 @@ def _check():
 			code, _, body = call("/api/method/frappe.auth.get_logged_user", client=c)
 			assert code == 403, f"cookie session of the replication user: {code} {body[:200]}"
 			id_sesi = id_dari(body)
+			# 5b. the session cookie plus a token header that is not the user's own key: Frappe keeps the cookie's
+			# user and ignores a token without ":", so only 4b's own-key test stops it
+			h = lengkap("x")
+			code, _, body = call(tarik_url, client=c, headers=h)
+			assert code == 403 and id_dari(body), f"cookie plus a foreign token header: {code} {body[:200]}"
+			id_kunci = id_dari(body)
+
 			# 7. rate limit per fingerprint
 			frappe.cache.delete(kunci_rl)
 			with replikasi.konfig_uji(bpt_replikasi_batas_panggil=6):
@@ -349,6 +540,9 @@ def _check():
 				code, _, body = call(tarik_url, headers=lengkap(token))
 				assert code == 429, f"call 7 of 6: {code} {body[:200]}"
 			frappe.cache.delete(kunci_rl)
+			with replikasi.konfig_uji(bpt_replikasi_batas_panggil="banyak"):
+				code, _, body = call(tarik_url, headers=lengkap(token))
+				assert code == 403 and id_dari(body), f"a non-integer rate limit: {code} {body[:200]}"
 
 			# 8. running buat_klien again rotates the key
 			buat_klien(AKUN_UJI, keluar)
@@ -365,6 +559,57 @@ def _check():
 			assert frappe.db.get_value("User", AKUN_UJI, "user_type") == "Website User"
 			assert os.stat(keluar).st_mode & 0o777 == 0o600, oct(os.stat(keluar).st_mode)
 
+			# 10. buat_klien never takes over an account that has another role
+			frappe.get_doc(
+				doctype="User", email=AKUN_LAIN, first_name="Cek Lain", roles=[{"role": "BPT User"}]
+			).insert(ignore_permissions=True)
+			frappe.db.commit()
+			try:
+				buat_klien(AKUN_LAIN, keluar)
+				raise AssertionError("buat_klien took over a user with another role")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+			peran = frappe.get_all(
+				"Has Role", filters={"parent": AKUN_LAIN, "parenttype": "User"}, pluck="role"
+			)
+			assert peran == ["BPT User"], f"buat_klien changed a real account's roles: {peran}"
+			assert open(keluar).read().strip() == baru, "buat_klien rewrote the key file for a refused user"
+
+			# 11. tarik: pages of current records, numbered and committed by the request itself
+			for dt in ("Workstation Type", "Plant Floor"):
+				log.catat(dt, frappe.db.get_value(dt, {}, "name", order_by="name"))
+			frappe.db.commit()
+			k0 = 0
+			code, data, body = call(f"{tarik_pfx}versi=1&kursor={k0}", headers=lengkap(baru))
+			assert code == 200, f"tarik: {code} {body[:200]}"
+			m = data["message"]
+			assert {"Workstation Type", "Plant Floor"} <= set(m["rekaman"]), m["rekaman"].keys()
+			assert m["waktu_server"] and m["id"] and m["versi"] == 1
+			frappe.db.rollback()  # a fresh snapshot: the numbers must have been committed by the request
+			akhir = log.urutan_terakhir()
+			assert akhir and m["urutan_terakhir"] == akhir, f"{m['urutan_terakhir']} != {akhir}"
+			code, data, body = call(f"{tarik_pfx}versi=1&kursor={akhir}", headers=lengkap(baru))
+			m = data.get("message", {})
+			assert code == 200 and m["rekaman"] == {} and m["urutan_terakhir"] == akhir, (
+				f"{code} {body[:200]}"
+			)
+			code, _, body = call(f"{tarik_pfx}versi=1&kursor={akhir + 1000}", headers=lengkap(baru))
+			assert code == 417 and "Kursor di depan sumber" in body and id_dari(body), f"{code} {body[:200]}"
+			for q in (
+				"versi=2&kursor=0",
+				"versi=1&kursor=0&batas=5000",
+				"versi=1&kursor=-1",
+				"versi=x&kursor=0",
+			):
+				code, _, body = call(tarik_pfx + q, headers=lengkap(baru))
+				assert code == 417 and "Parameter tidak valid" in body and id_dari(body), (
+					f"{q}: {code} {body[:200]}"
+				)
+			frappe.local.cache = {}
+			assert frappe.cache.get_value(log._KURSOR + AKUN_UJI) == akhir, (
+				f"confirmed cursor: {frappe.cache.get_value(log._KURSOR + AKUN_UJI)} != {akhir}"
+			)
+
 		# 9. the audit log: a success and a refusal, each with "hasil"; never the gate or a PEM
 		isi = open(frappe.get_site_path("logs", "bpt.replikasi.log")).read()
 		for i in (id_ok, id_tolak):
@@ -373,11 +618,18 @@ def _check():
 		assert any(id_sesi in b and AKUN_UJI in b and "bukan-token" in b for b in isi.splitlines()), (
 			"the cookie-session refusal was not the replication user's gate"
 		)
+		assert any(id_kunci in b and "4b:kunci-lain" in b for b in isi.splitlines()), (
+			"cookie plus a foreign token was not refused by 4b's own-key test"
+		)
 		assert gerbang not in isi and "BEGIN CERTIFICATE" not in isi, "the audit log holds a secret or a PEM"
 	finally:
 		frappe.set_user("Administrator")
-		if frappe.db.exists("User", AKUN_UJI):
-			frappe.delete_doc("User", AKUN_UJI, force=True, ignore_permissions=True)
+		frappe.db.rollback()
+		for u in (AKUN_UJI, AKUN_LAIN):
+			if frappe.db.exists("User", u):
+				frappe.delete_doc("User", u, force=True, ignore_permissions=True)
+		frappe.db.sql("delete from `tabLog Replikasi`")  # empty before the check (asserted at the top)
+		frappe.cache.delete_value(log._KURSOR + AKUN_UJI)
 		if not peran_ada and frappe.db.exists("Role", replikasi.PERAN):
 			frappe.delete_doc("Role", replikasi.PERAN, force=True, ignore_permissions=True)
 		if os.path.exists(keluar):

@@ -8,7 +8,7 @@ paths:
 Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`. Off by default: a site without `bpt_mode`
 behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`)
 (P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) and the endpoint guard
-(`sumber.py`: client, layers 4b/5, audit) (P2).
+(`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2).
 
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
@@ -35,15 +35,15 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   commits runs only on a standalone site with an empty log.
 - **Endpoint guard** (`sumber.py`, §6.2). Layer 4b (`auth.saring_token`): a user with role `replikasi.PERAN`
   (never Administrator, `pengguna_replikasi`) may only call `sumber.METODE`, by `Authorization: token`, in mode sumber;
-  every other request of it, cookie session included, is refused. Layer 5 (`_jaga()`, first in every endpoint): mode
+  every other request of it, cookie session included, is refused, and the token's api_key must be the user's own (Frappe keeps a cookie's user when a token header comes too, and ignores a token without `:`). Layer 5 (`_jaga()`, first in every endpoint): mode
   sumber; `X-BPT-Gerbang` equals config `bpt_replikasi_gerbang` (>= 32 chars, `hmac.compare_digest`); the user is in
   `bpt_replikasi_klien = {email: {"sidik": [sha256 hex], "ip": [CIDR]}}`; `sidik(X-BPT-Sertifikat)` (nginx's escaped
   PEM, DER hashed) is in that user's list; `X-BPT-IP` (never `X-Forwarded-For`) is in its networks; Redis rate limit
-  per fingerprint (`BATAS_PANGGIL` 120/60 s, config `bpt_replikasi_batas_panggil`) gives 429. nginx overwrites the three
+  per fingerprint (`BATAS_PANGGIL` 120/60 s, config `bpt_replikasi_batas_panggil`, not an integer refuses) gives 429; the key is created with its TTL atomically (`set nx ex`, then `incrby`). nginx overwrites the three
   `X-BPT-*` headers (P4). Broken config refuses. Every refusal is `replikasi.tolak`: one text "Ditolak. ID <id>", the
   reason only in `replikasi.audit`'s JSON lines in `sites/<site>/logs/bpt.replikasi.log` (never the gate, a PEM or a
   record). `buat_klien(email, keluar)` (mode sumber) creates or rotates the Website User and its key, written
-  `key:secret` 0600; then fill `bpt_replikasi_klien`.
+  `key:secret` 0600; then fill `bpt_replikasi_klien`. It refuses an existing user with any other role (never demotes a real account).
 - **Writes that skip doc_events** (`db.set_value`, `bulk_insert`, raw SQL on a replicated DocType) must call
   `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and `deploy/**` and `log._check`
   fails on a new one; once logged (or proven safe), add it to `log.TULIS_TERCATAT` with the reason.
@@ -60,3 +60,13 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   site cache). Daily `log.bersihkan()` deletes rows at or below the lowest confirmed cursor of every client in
   `bpt_replikasi_klien` and older than `RETENSI_HARI` (30). No clients, or one without a confirmation, deletes
   nothing. The newest numbered row is never deleted, so numbering cannot restart. It skips when the sequencer lock is busy.
+- **`tarik(versi, kursor, batas=500)`** (§6.2): `_jaga()`, parameters (`versi == VERSI`, `kursor >= 0`,
+  `1 <= batas <= BATAS_HALAMAN` 1000) else 417 "Parameter tidak valid. ID"; `max_statement_time = 30`; `urutkan()`
+  (commits; a GET is rolled back at the end, so the numbers must be committed there), then every read shares one
+  snapshot. `kursor > urutan_terakhir()` is 417 "Kursor di depan sumber" (cloud restored from an old backup: on-prem
+  alarms and resyncs in full), checked before `konfirmasi` so a future cursor never lets `bersihkan` purge.
+  `halaman(kursor, batas)` (no auth, tested directly): log rows `urutan > kursor`, `batas + 1` read for `ada_lagi`;
+  rows of a DocType outside `REPLIKA` are skipped but move the cursor. `ganti_nama` (applied first on-prem, `urutan`
+  order), then `rekaman` (current rows via `skema.baca`) in `REPLIKA` order, then `hapus`. A touched name that is
+  gone because a later (or not yet numbered) rename moved it away is skipped, not deleted: the rename's page carries
+  the new name. `urutan_terakhir` is the page's last row, or `kursor` when empty.
