@@ -54,6 +54,14 @@ def _check():
 	import frappe.app
 	from werkzeug.test import Client
 
+	# first, before any write: these two defaults must stay off (a regression guard)
+	assert not frappe.db.get_single_value("System Settings", "allow_error_traceback"), (
+		"run migrate: setup._ensure_brand turns it off"
+	)
+	assert not frappe.db.get_single_value("OAuth Settings", "enable_dynamic_client_registration"), (
+		"run migrate: setup._ensure_brand turns it off"
+	)
+
 	app = frappe.app.application
 	site = frappe.local.site
 

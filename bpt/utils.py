@@ -101,6 +101,17 @@ def nama_aman(doc, method=None, *args):
 		_tolak_html(doc.get(field))
 
 
+def nama_tidak_aman() -> list[tuple[str, str]]:
+	"""(doctype, name) of every Workstation, Plant Floor and Workstation Type whose name or name field holds an
+	HTML character: names stored before `nama_aman` existed (or written past it) that BPT Live would still draw."""
+	hasil = []
+	for dt, field in NAMA_FIELD.items():
+		for name, nilai in frappe.get_all(dt, fields=["name", field], as_list=True):
+			if any(c in (x or "") for x in (name, nilai) for c in NAMA_HTML):
+				hasil.append((dt, name))
+	return hasil
+
+
 def _check():
 	"""Self-check: `bench --site bpt.localhost execute bpt.utils._check`. Covers both the save path (validate) and the
 	rename path (before_rename), because Frappe's rename does not run validate and its own validate_name blocks only
@@ -130,5 +141,10 @@ def _check():
 				raise AssertionError(f"{dt}: rename to {jahat!r} was accepted")
 			except frappe.ValidationError:
 				frappe.clear_messages()
+	assert not nama_tidak_aman(), f"stored names with HTML characters: {nama_tidak_aman()[:5]}; rename them"
+	# the scan bites: a name written past validate, as data stored before nama_aman would be
+	wt = frappe.get_all("Workstation Type", limit=1, pluck="name")[0]
+	frappe.db.sql("update `tabWorkstation Type` set workstation_type = %s where name = %s", ("A<b>", wt))
+	assert ("Workstation Type", wt) in nama_tidak_aman()
 	frappe.db.rollback()
 	return "ok"
