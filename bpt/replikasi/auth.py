@@ -49,7 +49,8 @@ def saring_token():
 		return
 	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
 		return
-	replikasi.audit(hasil="tolak:token", user=user, path=frappe.request.path)
+	# any Desk user can send a token header with its cookie in a loop: one line per minute, so it can't flush the log
+	replikasi.audit_terbatas("token", user, hasil="tolak:token", user=user, path=replikasi.jalur())
 	frappe.throw(TOLAK, frappe.PermissionError)
 
 
@@ -59,7 +60,7 @@ def _saring_replikasi(user: str) -> None:
 	from bpt import blokir
 	from bpt.replikasi import sumber
 
-	info = {"user": user, "path": frappe.request.path}
+	info = {"user": user, "path": replikasi.jalur()}
 	cara, _, token = (frappe.get_request_header("Authorization") or "").partition(" ")
 	if cara.lower() != "token":
 		replikasi.tolak("4b:bukan-token", **info)
@@ -94,6 +95,8 @@ def _check():
 	runs). Unlike the other _check()s this one must COMMIT, because a WSGI request opens its own connection and can't see
 	an uncommitted key. It cleans up in `finally` so it leaves nothing behind: a throwaway non-admin user (not a demo
 	user, so it needs no seed) and any OAuth client the probe created are deleted."""
+	import glob
+
 	import frappe.app
 	from werkzeug.test import Client
 
@@ -108,14 +111,16 @@ def _check():
 	app = frappe.app.application
 	site = frappe.local.site
 
-	def call(path, method="GET", auth=None, **json_body):
+	def call(path, method="GET", auth=None, client=None, form=None, **json_body):
 		env = {"HTTP_HOST": site, "HTTP_X_FORWARDED_FOR": "127.0.0.1"}
 		if auth:
 			env["HTTP_AUTHORIZATION"] = auth
 		kw = {"method": method, "environ_overrides": env}
 		if json_body:
 			kw["json"] = json_body
-		resp = Client(app).open(path, **kw)
+		if form:
+			kw["data"] = form
+		resp = (client or Client(app)).open(path, **kw)
 		try:
 			data = frappe.parse_json(resp.get_data(as_text=True))
 		except Exception:
@@ -146,7 +151,42 @@ def _check():
 		code, data = call(m + "frappe.client.get_list", "GET", auth=f"token {key}:{secret}", doctype="Tabung LPG")
 		refused = code in (401, 403) or (isinstance(data, dict) and data.get("exc_type") in ("PermissionError", "AuthenticationError"))
 		assert refused, f"token request for a non-admin was not refused (status {code}): {str(data)[:200]}"
+
+		# 3. a cookie session that also sends a token header is refused every time, but a loop of such calls writes
+		#    at most one audit line per minute (it must not flush the rotated audit log), and the path is cut short
+		from frappe.utils.password import update_password
+
+		pw = frappe.generate_hash(length=24) + "aA1!"
+		update_password(AKUN_UJI, pw)
+		frappe.db.commit()
+		frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_UJI))
+		c = Client(app)
+		code, _ = call(m + "login", "POST", client=c, form={"usr": AKUN_UJI, "pwd": pw})
+		assert code == 200, f"login of the throwaway user: {code}"
+		frappe.set_user("Administrator")
+
+		def baris_token():
+			isi = "".join(
+				open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*"))
+			)
+			return [b for b in isi.splitlines() if '"tolak:token"' in b and AKUN_UJI in b]
+
+		sebelum = set(baris_token())
+		panjang = m + "frappe.auth.get_logged_user" + "x" * 500
+		for i in range(3):
+			code, data = call(panjang, auth="token x", client=c)
+			frappe.set_user("Administrator")
+			assert code == 403 and TOLAK in str(data), (
+				f"cookie plus token header, call {i + 1}: {code} {data}"
+			)
+		baru = [b for b in baris_token() if b not in sebelum]
+		assert len(baru) <= 1, f"3 refused token calls wrote {len(baru)} audit lines, want at most 1: {baru}"
+		assert all(len(frappe.parse_json(b[b.index("{") :])["path"]) <= 200 for b in baru), (
+			"audit path not cut"
+		)
 	finally:
+		frappe.set_user("Administrator")
+		frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_UJI))
 		frappe.delete_doc("User", user.name, force=True, ignore_permissions=True)
 		frappe.db.commit()
 

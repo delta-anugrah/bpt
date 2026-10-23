@@ -56,6 +56,34 @@ def audit(**isi) -> None:
 	log.info(json.dumps(isi, separators=(",", ":"), default=str))
 
 
+JENDELA_TOLAK = 60  # seconds: at most one throttled audit line per user and kind in this window
+PANJANG_JALUR = 200  # a path in an audit line is cut to this many characters
+
+
+def jalur() -> str:
+	"""This request's path for an audit line, cut short: a caller picks the path, and a long one bloats the log."""
+	return (frappe.request.path or "")[:PANJANG_JALUR]
+
+
+def kunci_tolak(jenis: str, user: str) -> str:
+	return frappe.cache.make_key(f"bpt_replikasi_tolak:{jenis}:{user}")
+
+
+def audit_terbatas(jenis: str, user: str, /, **isi) -> bool:
+	"""`audit`, but at most one line per `user` and `jenis` per JENDELA_TOLAK; True when it wrote. For refusals
+	any logged-in user can trigger in a loop: one line each would flush the rotated audit log before any rate
+	limit. Count first, then give the window (INCRBY creates a missing key without a TTL): whoever sees 1, or a
+	key with no TTL (-1), sets it, so a key never lives without one."""
+	kunci = kunci_tolak(jenis, user)
+	n = frappe.cache.incrby(kunci, 1)
+	if n == 1 or frappe.cache.ttl(kunci) == -1:
+		frappe.cache.expire(kunci, JENDELA_TOLAK)
+	if n == 1:
+		audit(**isi)
+		return True
+	return False
+
+
 def tolak(alasan: str, **info) -> NoReturn:
 	"""Refuse a replication request with one generic text for every reason; the reason goes to the audit log only,
 	under the id the caller sees."""

@@ -176,7 +176,9 @@ def _check():
 		for name, modified, oleh in frappe.get_all(
 			"Tabung LPG", filters={"name": ("in", siap)}, fields=["name", "modified", "modified_by"], as_list=True
 		):
-			assert modified > sebelum[name] and oleh == "Administrator", "shipping must touch modified (design §15 item 1)"
+			assert modified > sebelum[name] and oleh == "Administrator", (
+				"shipping must touch modified (design §15 item 1)"
+			)
 		assert frappe.db.get_value("Delivery Note", dn.name, "status") == "Completed"
 		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, pluck="do_terakhir")) == {dn.name}
 		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, pluck="status")) == {"Beredar"}

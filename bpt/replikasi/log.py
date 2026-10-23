@@ -100,6 +100,11 @@ def urutan_terakhir() -> int:
 	return frappe.db.sql("select coalesce(max(urutan), 0) from `tabLog Replikasi`")[0][0]
 
 
+def urutan_terendah() -> int:
+	"""The lowest number still in the log (rows below it were purged), 0 when none is numbered."""
+	return frappe.db.sql("select coalesce(min(urutan), 0) from `tabLog Replikasi`")[0][0]
+
+
 def _beri_urutan(maks: int = 50_000) -> int:
 	"""Number up to `maks` unnumbered rows that this transaction can see, in name order; return how many.
 
@@ -359,10 +364,11 @@ def _check_bagian_1():
 	def baris(dt, nama=None, **kw):
 		return _jumlah(ref_doctype=dt, **({"nama": nama} if nama else {}), **kw)
 
-	# standalone: nothing recorded
-	sebelum = maks()
-	frappe.get_doc("Workstation", ws).save(ignore_permissions=True)
-	assert maks() == sebelum, "standalone mode must not write the log"
+	# standalone: nothing recorded (an override, not the real config: this part must hold on any site)
+	with konfig_uji(bpt_mode=None):
+		sebelum = maks()
+		frappe.get_doc("Workstation", ws).save(ignore_permissions=True)
+		assert maks() == sebelum, "standalone mode must not write the log"
 
 	with konfig_uji(bpt_mode="sumber"):
 		# a status change on a Workstation

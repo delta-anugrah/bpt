@@ -64,21 +64,13 @@ def _kunci_batas(s: str) -> str:
 	return frappe.cache.make_key(f"bpt_replikasi_batas:{s}")
 
 
-def _kunci_tolak(user: str) -> str:
-	return frappe.cache.make_key(f"bpt_replikasi_tolak:{user}")
-
-
 def _tolak_bukan_klien(info: dict) -> NoReturn:
 	"""Refuse a caller who is not a replication user (any logged-in Desk user can reach `tarik`), with the same text
-	as every refusal, but log at most one line per user per JENDELA: a loop of calls would otherwise flush the
-	rotated audit log before any rate limit. Same incrby-then-expire pattern as the rate limit in `_jaga`."""
-	kunci = _kunci_tolak(info["user"])
-	n = frappe.cache.incrby(kunci, 1)
-	if n == 1 or frappe.cache.ttl(kunci) == -1:
-		frappe.cache.expire(kunci, JENDELA)
-	if n == 1:
-		replikasi.tolak("bukan-klien", **info)
-	frappe.throw(f"Ditolak. ID {secrets.token_hex(8)}", frappe.PermissionError)
+	as every refusal, but log at most one line per user per minute (`replikasi.audit_terbatas`): a loop of calls
+	would otherwise flush the rotated audit log before any rate limit."""
+	id = secrets.token_hex(8)
+	replikasi.audit_terbatas("bukan-klien", info["user"], hasil="tolak:bukan-klien", id=id, **info)
+	frappe.throw(f"Ditolak. ID {id}", frappe.PermissionError)
 
 
 def _daftar(nilai) -> list[str] | None:
@@ -107,7 +99,7 @@ def _jaga() -> frappe._dict:
 
 	klien = replikasi.konfig("bpt_replikasi_klien")
 	data = klien.get(user) if isinstance(klien, dict) else None
-	if not replikasi.pengguna_replikasi(user) or not isinstance(data, dict):
+	if not isinstance(data, dict):
 		replikasi.tolak("klien", **info)
 	daftar_sidik, daftar_ip = _daftar(data.get("sidik")), _daftar(data.get("ip"))
 	if not daftar_sidik or not daftar_ip:
@@ -145,7 +137,7 @@ def _jaga() -> frappe._dict:
 
 	id = secrets.token_hex(8)
 	# "lolos", not "ok": the endpoint writes the one "ok" line per call, with its counts
-	replikasi.audit(hasil="lolos", id=id, path=frappe.request.path, **info)
+	replikasi.audit(hasil="lolos", id=id, path=replikasi.jalur(), **info)
 	return frappe._dict(user=user, sidik=s, ip=ip, id=id)
 
 
@@ -257,6 +249,11 @@ def tarik(versi: int | str, kursor: int | str, batas: int | str = 500) -> dict:
 		# before konfirmasi, so a cursor from the future never lets bersihkan purge rows
 		replikasi.audit(hasil="kursor_di_depan", kursor=kursor, **info)
 		frappe.throw(f"Kursor di depan sumber. ID {jaga.id}", frappe.ValidationError)
+	if kursor < log.urutan_terendah() - 1:
+		# the rows after this cursor are purged already (a client added after a purge, or on-prem restored to an old
+		# cursor): a page from here would silently miss them. Re-run isi_awal and start from a newer cursor
+		replikasi.audit(hasil="kursor_terlalu_lama", kursor=kursor, **info)
+		frappe.throw(f"Kursor terlalu lama. ID {jaga.id}", frappe.ValidationError)
 	log.konfirmasi(jaga.user, kursor)
 	hasil, baris = _halaman(kursor, batas)
 	replikasi.audit(
@@ -677,6 +674,27 @@ def _check():
 				f"confirmed cursor: {frappe.cache.get_value(log._KURSOR + AKUN_UJI)} != {akhir}"
 			)
 
+			# 11b. a cursor below the purge line (a client added after a purge, or on-prem restored to an old
+			# cursor) would silently miss the purged rows: 417, never a page
+			log.catat(
+				"Workstation Type", frappe.db.get_value("Workstation Type", {}, "name", order_by="name")
+			)
+			frappe.db.commit()
+			code, _, body = call(f"{tarik_pfx}versi=1&kursor={akhir}", headers=lengkap(baru))
+			assert code == 200, f"tarik numbering a third row: {code} {body[:200]}"
+			frappe.db.rollback()
+			akhir = log.urutan_terakhir()
+			assert akhir >= 3, f"want 3 numbered rows, have {akhir}"
+			frappe.db.sql("delete from `tabLog Replikasi` where `urutan` < %s", akhir)  # a purge
+			frappe.db.commit()
+			code, _, body = call(f"{tarik_pfx}versi=1&kursor=0", headers=lengkap(baru))
+			assert code == 417 and "Kursor terlalu lama" in body and id_dari(body), (
+				f"a cursor below the purge line: {code} {body[:200]}"
+			)
+			id_lama = id_dari(body)
+			code, _, body = call(f"{tarik_pfx}versi=1&kursor={akhir - 1}", headers=lengkap(baru))
+			assert code == 200, f"the cursor just below the oldest row: {code} {body[:200]}"
+
 			# 12. a Desk user (cookie session, every X-BPT-* header right) is refused before anything else, and a
 			# loop of calls writes at most one audit line per minute (it must not flush the rotated audit log)
 			frappe.get_doc(
@@ -685,7 +703,7 @@ def _check():
 			pw_desk = secrets.token_urlsafe(24) + "aA1!"
 			update_password(AKUN_DESK, pw_desk)
 			frappe.db.commit()
-			frappe.cache.delete(_kunci_tolak(AKUN_DESK))
+			frappe.cache.delete(replikasi.kunci_tolak("bukan-klien", AKUN_DESK))
 			d = Client(app)
 			code, _, body = call("/api/method/login", client=d, method="POST", usr=AKUN_DESK, pwd=pw_desk)
 			assert code == 200, f"login of the throwaway Desk user: {code} {body[:200]}"
@@ -724,6 +742,9 @@ def _check():
 		assert len(baris_desk) == 1 and AKUN_DESK in baris_desk[0] and '"tolak:' in baris_desk[0], (
 			f"3 refused calls of a Desk user wrote {len(baris_desk)} audit lines, want 1: {baris_desk}"
 		)
+		assert any(id_lama in b and '"kursor_terlalu_lama"' in b for b in isi.splitlines()), (
+			"the cursor below the purge line has no audit line"
+		)
 		for i in id_sesi_kunci:
 			assert any(i in b and '"tolak:4b:' in b for b in isi.splitlines()), (
 				f"cookie plus the own key ({i}) was not refused by 4b"
@@ -732,7 +753,7 @@ def _check():
 	finally:
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
-		frappe.cache.delete(_kunci_tolak(AKUN_DESK))
+		frappe.cache.delete(replikasi.kunci_tolak("bukan-klien", AKUN_DESK))
 		for u in (AKUN_UJI, AKUN_LAIN, AKUN_DESK):
 			if frappe.db.exists("User", u):
 				frappe.delete_doc("User", u, force=True, ignore_permissions=True)
