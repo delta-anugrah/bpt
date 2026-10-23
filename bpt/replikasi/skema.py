@@ -1,0 +1,234 @@
+"""The allowlist of what the cloud site may copy to an on-prem site (design: docs/superpowers/specs/
+2026-10-23-bpt-onprem-cloud-design.md, §5). Why this module exists:
+
+`REPLIKA` is the single source of truth for both sides of the replication: the cloud `tarik` endpoint builds its SQL
+from it and the on-prem writer (`simpan.py`) accepts only the columns it lists. Frappe's permlevel does not apply to
+raw SQL, so this table is the ONLY fence between a record and the wire. Whatever is not listed is not sent. Queries
+name their columns from `kolom()` (backticked) and pass values as `%s` parameters; there is no `select *`.
+
+Adding a field to a replicated DocType (or an ERPNext/custom field appearing on the site) makes `_check` fail until
+the field is classified here: `field` (sent) or `tidak` (deliberately not sent). When unsure, choose `tidak`.
+"""
+
+import frappe
+
+# Sent for every DocType, parent and child.
+STANDAR = ("name", "creation", "modified", "docstatus", "idx")
+
+# Ordered by dependency (a record's links exist before the record). "tidak" lists the meta fields deliberately not sent.
+REPLIKA = {
+	"Workstation Type": {
+		"field": ("workstation_type", "description"),
+		"tidak": ("hour_rate", "workstation_costs"),
+	},
+	"Plant Floor": {
+		"field": (
+			"floor_name",
+			"company",
+			"bpt_kode",
+			"bpt_kota",
+			"bpt_wilayah",
+			"bpt_target_harian",
+			"bpt_operator_keliling",
+			"bpt_data_contoh",
+			"bpt_lintang",
+			"bpt_bujur",
+			"bpt_mor",
+		),
+		"tidak": ("warehouse",),
+	},
+	"Workstation": {
+		"field": (
+			"workstation_name",
+			"workstation_type",
+			"plant_floor",
+			"status",
+			"production_capacity",
+			"bpt_stasiun",
+			"bpt_jumlah_operator",
+			"bpt_mati_sejak",
+		),
+		# description is free text and total_working_hours is working time; BPT Live uses neither.
+		"tidak": (
+			"description",
+			"hour_rate",
+			"working_hours",
+			"holiday_list",
+			"on_status_image",
+			"off_status_image",
+			"warehouse",
+			"total_working_hours",
+			"disabled",
+			"workstation_costs",
+		),
+	},
+	"Tabung LPG": {
+		"field": (
+			"tabung_code",
+			"kode_pabrikan",
+			"no_seri",
+			"tahun_pembuatan",
+			"berat_tertulis",
+			"status",
+			"retest_terakhir",
+			"bpt_terakhir",
+			"retest_berikutnya",
+			"jumlah_retest",
+		),
+		"tidak": ("do_terakhir",),
+	},
+	"Retest Tabung": {
+		"field": (
+			"tabung",
+			"plant_floor",
+			"waktu_baca",
+			"tanggal",
+			"retest_ke",
+			"kelas",
+			"status",
+			"alasan_afkir",
+			"jalur_pas",
+			"source",
+			"bocor_awal",
+			"valve_diganti",
+			"p1",
+			"p2",
+			"persen_pengembangan",
+			"tebal_plat",
+			"berat_tertulis",
+			"berat_aktual",
+			"jumlah_plat",
+			"berat_akhir",
+			"kode_stempel",
+			"stempel_terbaca",
+			"tebal_cat",
+			"torsi_valve",
+		),
+		"anak": {"jejak_proses": "Jejak Proses Tabung"},
+		"tidak": (),
+	},
+	"Downtime Entry": {
+		"field": (
+			"naming_series",
+			"workstation",
+			"from_time",
+			"to_time",
+			"downtime",
+			"stop_reason",
+			"remarks",
+		),
+		"tidak": ("operator",),
+	},
+}
+ANAK = {
+	"Jejak Proses Tabung": {
+		"field": ("langkah", "stasiun", "waktu", "sumber", "hasil", "status", "bukti"),
+		"tidak": (),
+	}
+}
+# Keys that must never appear in any kolom(): personal data (owner, modified_by), Frappe's social columns, stock links, costs.
+TERLARANG = (
+	"owner",
+	"modified_by",
+	"_comments",
+	"_assign",
+	"_liked_by",
+	"_user_tags",
+	"_seen",
+	"do_terakhir",
+	"warehouse",
+	"hour_rate",
+	"workstation_costs",
+	"operator",
+)
+
+
+def kolom(doctype: str) -> tuple[str, ...]:
+	"""STANDAR plus the sent fields of a parent or child DocType."""
+	spek = REPLIKA.get(doctype) or ANAK.get(doctype)
+	if not spek:
+		frappe.throw(f"DocType {doctype} tidak direplikasi.", frappe.ValidationError)
+	return STANDAR + tuple(spek["field"])
+
+
+def _pilih(doctype: str, where: str) -> str:
+	# Column names come only from the REPLIKA/ANAK tables (backticked); values always go through %s.
+	return f"select {', '.join(f'`{k}`' for k in kolom(doctype))} from `tab{doctype}` where {where}"
+
+
+def baca(doctype: str, nama: list[str]) -> list[dict]:
+	"""Current state of the named parent documents, ordered by name, children nested under their fieldname ordered by
+	idx. Missing names are skipped. Values are raw DB values; JSON serialisation is the caller's job."""
+	if doctype not in REPLIKA:
+		frappe.throw(f"DocType {doctype} tidak direplikasi.", frappe.ValidationError)
+	nama = list(nama)
+	if not nama:
+		return []
+	induk = frappe.db.sql(_pilih(doctype, "name in %s order by name"), (nama,), as_dict=True)
+	for fieldname, dt_anak in REPLIKA[doctype].get("anak", {}).items():
+		anak = frappe.db.sql(
+			_pilih(dt_anak, "parenttype = %s and parentfield = %s and parent in %s").replace(
+				" from ", ", `parent` from ", 1
+			)
+			+ " order by parent, idx",
+			(doctype, fieldname, [d["name"] for d in induk] or [""]),
+			as_dict=True,
+		)
+		per_induk: dict[str, list[dict]] = {}
+		for baris in anak:
+			per_induk.setdefault(baris.pop("parent"), []).append(baris)
+		for d in induk:
+			d[fieldname] = per_induk.get(d["name"], [])
+	return induk
+
+
+def _check():
+	"""Read-only. Every meta field is classified, nothing forbidden is exposed, and `baca` returns exactly `kolom`."""
+	from frappe.model import display_fieldtypes
+
+	for dt, spek in {**REPLIKA, **ANAK}.items():
+		meta = frappe.get_meta(dt)
+		kolom_meta = {f.fieldname: f for f in meta.fields}
+		anak = spek.get("anak", {})
+		for f in spek["field"]:
+			assert f in kolom_meta, f"{dt}.{f} in skema.REPLIKA is not a field of the DocType"
+		assert not set(spek["field"]) & set(spek["tidak"]), f"{dt}: field and tidak overlap"
+		for f in meta.fields:
+			if f.fieldtype in display_fieldtypes:
+				continue
+			assert f.fieldname in spek["field"] or f.fieldname in anak or f.fieldname in spek["tidak"], (
+				f"classify {dt}.{f.fieldname} in skema.REPLIKA (field or tidak)"
+			)
+		for nama, dt_anak in anak.items():
+			assert nama in kolom_meta and kolom_meta[nama].fieldtype == "Table", (
+				f"{dt}.{nama} is not a Table field"
+			)
+			assert kolom_meta[nama].options == dt_anak and dt_anak in ANAK, (
+				f"{dt}.{nama} must point at an ANAK DocType"
+			)
+		assert not set(TERLARANG) & set(kolom(dt)), f"{dt}: kolom() exposes a forbidden key"
+
+	nama = frappe.db.get_value("Retest Tabung", {}, "name", order_by="name")
+	assert nama, "run bpt.setup.seed_demo first"
+	hasil = baca("Retest Tabung", [nama])
+	assert len(hasil) == 1, "baca returned the wrong number of documents"
+	r = hasil[0]
+	assert set(r) == set(kolom("Retest Tabung")) | {"jejak_proses"}, (
+		f"keys differ: {set(r) ^ set(kolom('Retest Tabung'))}"
+	)
+	assert r["jejak_proses"], f"{nama} has no Jejak Proses rows to check"
+	for baris in r["jejak_proses"]:
+		assert set(baris) == set(kolom("Jejak Proses Tabung")), "child keys differ from kolom()"
+	idx = [b["idx"] for b in r["jejak_proses"]]
+	assert idx == sorted(idx), "child rows are not in idx order"
+	assert r["tanggal"] == frappe.db.get_value("Retest Tabung", nama, "tanggal"), (
+		"tanggal differs from the DB"
+	)
+	assert baca("Retest Tabung", ["RTB-TIDAK-ADA"]) == [], "a missing name must be skipped"
+	for dt in ("User", "Jejak Proses Tabung"):
+		try:
+			baca(dt, [nama])
+		except frappe.ValidationError:
+			continue
+		raise AssertionError(f"baca({dt!r}) must raise frappe.ValidationError")
+	print("ok")
