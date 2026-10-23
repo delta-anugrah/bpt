@@ -50,7 +50,8 @@ def pengguna_replikasi(user: str) -> bool:
 def audit(**isi) -> None:
 	"""One JSON line per replication call or refusal in sites/<site>/logs/bpt.replikasi.log. Callers pass counts,
 	names, ids, fingerprints and IPs only: never a record, a secret or a PEM."""
-	log = frappe.logger("bpt.replikasi")
+	# Frappe's default (100 KB x 20) keeps only hours of calls; 10 MB x 10 keeps weeks
+	log = frappe.logger("bpt.replikasi", max_size=10_000_000, file_count=10)
 	log.setLevel(logging.INFO)  # Frappe's default is ERROR outside the dev server
 	log.info(json.dumps(isi, separators=(",", ":"), default=str))
 

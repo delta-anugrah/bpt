@@ -39,10 +39,10 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   sumber; `X-BPT-Gerbang` equals config `bpt_replikasi_gerbang` (>= 32 chars, `hmac.compare_digest`); the user is in
   `bpt_replikasi_klien = {email: {"sidik": [sha256 hex], "ip": [CIDR]}}`; `sidik(X-BPT-Sertifikat)` (nginx's escaped
   PEM, DER hashed) is in that user's list; `X-BPT-IP` (never `X-Forwarded-For`) is in its networks; Redis rate limit
-  per fingerprint (`BATAS_PANGGIL` 120/60 s, config `bpt_replikasi_batas_panggil`, not an integer refuses) gives 429; the key is created with its TTL atomically (`set nx ex`, then `incrby`). nginx overwrites the three
+  per fingerprint (`BATAS_PANGGIL` 120/60 s, config `bpt_replikasi_batas_panggil`, not an integer refuses) gives 429; `incrby` first, then `expire` when the count is 1 or the key has no TTL, so a key never lives without one. nginx overwrites the three
   `X-BPT-*` headers (P4). Broken config refuses. Every refusal is `replikasi.tolak`: one text "Ditolak. ID <id>", the
-  reason only in `replikasi.audit`'s JSON lines in `sites/<site>/logs/bpt.replikasi.log` (never the gate, a PEM or a
-  record). `buat_klien(email, keluar)` (mode sumber) creates or rotates the Website User and its key, written
+  reason only in `replikasi.audit`'s JSON lines in `sites/<site>/logs/bpt.replikasi.log*` (10 MB x 10 rotated files; never the gate, a PEM or a
+  record). `_jaga` logs `lolos`, the endpoint the one `ok` line per call. `buat_klien(email, keluar)` (mode sumber) creates or rotates the Website User and its key, written
   `key:secret` 0600; then fill `bpt_replikasi_klien`. It refuses an existing user with any other role (never demotes a real account).
 - **Writes that skip doc_events** (`db.set_value`, `bulk_insert`, raw SQL on a replicated DocType) must call
   `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and `deploy/**` and `log._check`
@@ -69,4 +69,5 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   rows of a DocType outside `REPLIKA` are skipped but move the cursor. `ganti_nama` (applied first on-prem, `urutan`
   order), then `rekaman` (current rows via `skema.baca`) in `REPLIKA` order, then `hapus`. A touched name that is
   gone because a later (or not yet numbered) rename moved it away is skipped, not deleted: the rename's page carries
-  the new name. `urutan_terakhir` is the page's last row, or `kursor` when empty.
+  the new name. `urutan_terakhir` is the page's last row, or `kursor` when empty. Names are compared folded
+  (`_lipat`: casefold, trailing spaces dropped) like MariaDB's collation, because Frappe logs a rename's `old` as typed.

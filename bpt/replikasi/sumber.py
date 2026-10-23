@@ -110,20 +110,29 @@ def _jaga() -> frappe._dict:
 	except TypeError, ValueError:
 		replikasi.tolak("batas-config", **info)
 	kunci = _kunci_batas(s)
-	# create with its TTL in one atomic step (NX), then count: a key can never live without a TTL, which a
-	# get-then-setex could leave behind when two calls race (or the window ends between the two)
-	frappe.cache.set(kunci, 0, ex=JENDELA, nx=True)
-	if frappe.cache.incrby(kunci, 1) > batas:
+	# count first, then give the window: INCRBY creates a missing key without a TTL (a first call, or a key that
+	# expired between two commands), and such a key would 429 this certificate forever. So whoever sees 1, or a key
+	# with no TTL (-1), sets it; no read-then-write window is left in which a key can stay without a TTL.
+	n = frappe.cache.incrby(kunci, 1)
+	if n == 1 or frappe.cache.ttl(kunci) == -1:
+		frappe.cache.expire(kunci, JENDELA)
+	if n > batas:
 		id = secrets.token_hex(8)
 		replikasi.audit(hasil="tolak:batas", id=id, **info)
 		frappe.throw(f"Ditolak. ID {id}", frappe.RateLimitExceededError)
 
 	id = secrets.token_hex(8)
-	replikasi.audit(hasil="ok", id=id, path=frappe.request.path, **info)
+	# "lolos", not "ok": the endpoint writes the one "ok" line per call, with its counts
+	replikasi.audit(hasil="lolos", id=id, path=frappe.request.path, **info)
 	return frappe._dict(user=user, sidik=s, ip=ip, id=id)
 
 
 _GANTI = ("ganti_nama", "gabung")
+
+
+def _lipat(nama: str) -> str:
+	"""A name as MariaDB's case-insensitive, space-padding collation compares it."""
+	return nama.casefold().rstrip(" ")
 
 
 def _halaman(kursor: int, batas: int) -> tuple[dict, int]:
@@ -138,13 +147,16 @@ def _halaman(kursor: int, batas: int) -> tuple[dict, int]:
 	baris = baris[:batas]
 	urutan_akhir = baris[-1]["urutan"] if baris else kursor
 
-	sentuh: dict[str, dict[str, int]] = {}  # doctype -> name -> last urutan in this page
+	# doctype -> folded name -> (spelling as logged, last urutan in this page). Names are compared folded: MariaDB's
+	# collation is case-insensitive (and pads trailing spaces), and Frappe logs a rename's `old` as the caller spelled
+	# it, so an exact-match dict would miss (KeyError: the page 500s forever) or delete a record that exists
+	sentuh: dict[str, dict[str, tuple[str, int]]] = {}
 	ganti = []
 	for b in baris:
 		dt = b["ref_doctype"]
 		if dt not in skema.REPLIKA:
 			continue  # the allowlist holds on the way out too
-		sentuh.setdefault(dt, {})[b["nama"]] = b["urutan"]
+		sentuh.setdefault(dt, {})[_lipat(b["nama"])] = (b["nama"], b["urutan"])
 		if b["jenis"] in _GANTI:
 			ganti.append(
 				{"doctype": dt, "lama": b["nama_lama"], "baru": b["nama"], "gabung": b["jenis"] == "gabung"}
@@ -155,10 +167,10 @@ def _halaman(kursor: int, batas: int) -> tuple[dict, int]:
 		nama = sentuh.get(dt)
 		if not nama:
 			continue
-		ada = skema.baca(dt, list(nama))
+		ada = skema.baca(dt, [n for n, _ in nama.values()])
 		if ada:
 			rekaman[dt] = ada
-		hilang = set(nama) - {d["name"] for d in ada}
+		hilang = set(nama) - {_lipat(d["name"]) for d in ada}
 		if not hilang:
 			continue
 		# a name renamed away after its last touch here is not deleted: the page holding that rename carries the
@@ -166,11 +178,17 @@ def _halaman(kursor: int, batas: int) -> tuple[dict, int]:
 		pindah = frappe.db.sql(
 			"select `nama_lama`, `urutan` from `tabLog Replikasi` where `ref_doctype` = %s and `jenis` in %s "
 			"and `nama_lama` in %s",
-			(dt, _GANTI, list(hilang)),
+			(dt, _GANTI, [nama[k][0] for k in hilang]),
 			as_dict=True,
 		)
-		lewat = {p["nama_lama"] for p in pindah if p["urutan"] is None or p["urutan"] > nama[p["nama_lama"]]}
-		hapus += [{"doctype": dt, "nama": n} for n in sorted(hilang - lewat, key=lambda n: nama[n])]
+		lewat = set()
+		for p in pindah:
+			k = _lipat(p["nama_lama"] or "")
+			if k in hilang and (p["urutan"] is None or p["urutan"] > nama[k][1]):
+				lewat.add(k)
+		hapus += [
+			{"doctype": dt, "nama": nama[k][0]} for k in sorted(hilang - lewat, key=lambda k: nama[k][1])
+		]
 	hasil = {
 		"rekaman": rekaman,
 		"hapus": hapus,
@@ -339,6 +357,16 @@ def _check_halaman():
 				"urutan_terakhir": k,
 				"ada_lagi": False,
 			}, h
+
+			# names differ only in case from what the log holds (MariaDB compares case-insensitively; Frappe logs a
+			# rename's `old` as the caller typed it): no KeyError, no hapus for a record that exists
+			log.catat("Workstation Type", "cek halaman b")  # exists as "Cek Halaman B"
+			log.catat("Workstation Type", "Cek Halaman Z")  # gone, renamed away below under another casing
+			log.catat("Workstation Type", "Cek Halaman Y", "ganti_nama", "cek halaman z")
+			log._beri_urutan()
+			h = halaman(k, 100)
+			assert [d["name"] for d in h["rekaman"]["Workstation Type"]] == ["Cek Halaman B"], h["rekaman"]
+			assert h["hapus"] == [{"doctype": "Workstation Type", "nama": "Cek Halaman Y"}], h["hapus"]
 	finally:
 		frappe.db.rollback()
 
@@ -349,6 +377,7 @@ def _check():
 	Real HTTP through Frappe's WSGI app, like `auth._check`, so it COMMITS: it runs only on a standalone site (real
 	config) with an empty Log Replikasi table, and deletes its throwaway user, key file and rate-limit key in
 	`finally`."""
+	import glob
 	import os
 	import re
 	import secrets
@@ -540,6 +569,13 @@ def _check():
 				code, _, body = call(tarik_url, headers=lengkap(token))
 				assert code == 429, f"call 7 of 6: {code} {body[:200]}"
 			frappe.cache.delete(kunci_rl)
+			# a counter left without a TTL (expired between two commands) gets one on the next call
+			frappe.cache.set(kunci_rl, 0)
+			code, _, body = call(tarik_url, headers=lengkap(token))
+			assert code == 200 and 0 < frappe.cache.ttl(kunci_rl) <= JENDELA, (
+				f"rate-limit key without a TTL: {code} ttl {frappe.cache.ttl(kunci_rl)}"
+			)
+			frappe.cache.delete(kunci_rl)
 			with replikasi.konfig_uji(bpt_replikasi_batas_panggil="banyak"):
 				code, _, body = call(tarik_url, headers=lengkap(token))
 				assert code == 403 and id_dari(body), f"a non-integer rate limit: {code} {body[:200]}"
@@ -611,7 +647,8 @@ def _check():
 			)
 
 		# 9. the audit log: a success and a refusal, each with "hasil"; never the gate or a PEM
-		isi = open(frappe.get_site_path("logs", "bpt.replikasi.log")).read()
+		# rotated files too (bpt.replikasi.log.1, ...): the id may sit in any of them
+		isi = "".join(open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")))
 		for i in (id_ok, id_tolak):
 			baris = [b for b in isi.splitlines() if i in b]
 			assert baris and all('"hasil"' in b for b in baris), f"audit line for {i}: {baris}"
