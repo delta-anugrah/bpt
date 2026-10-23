@@ -10,6 +10,7 @@ Only mode `sumber` records, and only DocTypes in `skema.REPLIKA`. A child row is
 """
 
 import re
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -82,39 +83,48 @@ def catat_doc(doc, method=None, *args) -> None:
 
 
 # --- allowlist begin (the scanner skips this block, so its keys need no entries of their own)
-# (path relative to the repo root, matched text) -> why this write is safe without a log row.
-TULIS_TERCATAT: dict[tuple[str, str], str] = {
-	("bpt/pengiriman.py", "update `tabTabung LPG`"): "_pindah: logged by catat_banyak right after",
-	("bpt/pengiriman.py", 'frappe.db.set_value("Tabung LPG"'): "_check test setup, rolled back",
-	("bpt/setup.py", '_bulk("Tabung LPG"'): "seed: _bulk logs its rows",
-	("bpt/setup.py", '_bulk("Retest Tabung"'): "seed: _bulk logs its rows",
-	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): "seed: a child row; its parent is logged by _bulk",
-	("bpt/setup.py", "update `tabTabung LPG`"): "_seed_stok: logged by catat_banyak right after",
-	("bpt/setup.py", 'frappe.db.set_value("Plant Floor"'): "_pastikan_situs: logged by catat right after",
-	("bpt/stok.py", 'frappe.db.set_value("Plant Floor"'): "ensure_masters: logged by catat right after",
+# (path relative to the repo root, matched text) -> (how many times it occurs there, why it is safe without a
+# log row). A different count is reported, so a new copy of the same text cannot hide behind an entry.
+TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
+	("bpt/pengiriman.py", "update `tabTabung LPG`"): (1, "_pindah: logged by catat_banyak right after"),
+	("bpt/pengiriman.py", 'frappe.db.set_value("Tabung LPG"'): (2, "_check test setup, rolled back"),
+	("bpt/setup.py", '_bulk("Tabung LPG"'): (1, "seed: _bulk logs its rows"),
+	("bpt/setup.py", '_bulk("Retest Tabung"'): (1, "seed: _bulk logs its rows"),
+	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): (1, "seed: a child row; its parent is logged by _bulk"),
+	("bpt/setup.py", "update `tabTabung LPG`"): (1, "_seed_stok: logged by catat_banyak right after"),
+	("bpt/setup.py", 'frappe.db.set_value("Plant Floor"'): (
+		1,
+		"_pastikan_situs: logged by catat right after",
+	),
+	("bpt/stok.py", 'frappe.db.set_value("Plant Floor"'): (1, "ensure_masters: logged by catat right after"),
 	(
 		"bpt/asisten.py",
 		'frappe.db.set_value("Tabung LPG"',
-	): "_check probe of lock 4 (refused) and a write undone by rollback",
-	("bpt/asisten.py", "update `tabTabung LPG`"): "_check probe of lock 4: the database refuses it",
-	("bpt/utils.py", "update `tabWorkstation Type`"): "_check probe: a name past validate, rolled back",
-	("bpt/replikasi/simpan.py", "insert into `tab{"): "simpan: logged by catat_banyak at its end",
+	): (2, "_check probe of lock 4 (refused) and a write undone by rollback"),
+	("bpt/asisten.py", "update `tabTabung LPG`"): (1, "_check probe of lock 4: the database refuses it"),
+	("bpt/utils.py", "update `tabWorkstation Type`"): (1, "_check probe: a name past validate, rolled back"),
+	("bpt/replikasi/simpan.py", "insert into `tab{"): (1, "simpan: logged by catat_banyak at its end"),
 	(
 		"bpt/replikasi/simpan.py",
 		"delete from `tab{",
-	): "simpan: children of a parent that simpan logs at its end",
+	): (1, "simpan: children of a parent that simpan logs at its end"),
 	(
 		"bpt/blokir.py",
 		"frappe.qb.update(",
-	): "writes DocType.restrict_to_domain, a DocType that is not replicated",
-	("bpt/replikasi/log.py", "update `tabRetest Tabung`"): "the scanner probe in _check: a test string",
+	): (2, "writes DocType.restrict_to_domain, a DocType that is not replicated"),
+	("bpt/replikasi/log.py", 'frappe.db.set_value("Tabung LPG"'): (
+		1,
+		"the scanner probe in _check: a test string",
+	),
+	("bpt/replikasi/log.py", "update `tabRetest Tabung`"): (1, "the scanner probe in _check: a test string"),
 	(
 		"bpt/replikasi/log.py",
 		'_bulk("Workstation Type"',
-	): "_check calls setup._bulk, which logs it; asserted there",
+	): (1, "_check calls setup._bulk, which logs it; asserted there"),
 }
 # --- allowlist end
 
+_SENDIRI = "bpt/replikasi/log.py"  # only this file may hide a block from the scanner
 _ALLOWLIST = re.compile(r"# --- allowlist begin.*?# --- allowlist end", re.S)
 _SQL = r"(?:update|insert\s+into|delete\s+from|replace\s+into)\s+"
 
@@ -137,16 +147,29 @@ def _pindai(teks: str) -> list[str]:
 	return [re.sub(r"\s+", " ", m.group(0)) for m in _pola().finditer(teks)]
 
 
+def _ganjil(rel: str, teks: str) -> list[str]:
+	"""Findings of one file's text: matches whose count differs from the allowlist, as "path: text (n, expected m)"."""
+	if rel == _SENDIRI:
+		teks = _ALLOWLIST.sub("", teks)
+	hasil = []
+	for potong, n in sorted(Counter(_pindai(teks)).items()):
+		harap = TULIS_TERCATAT.get((rel, potong), (0, ""))[0]
+		if n != harap:
+			hasil.append(f"{rel}: {potong} (found {n}, allowed {harap})")
+	return hasil
+
+
 def tulis_tak_tercatat() -> list[str]:
-	"""Writes found in bpt/**/*.py and deploy/**/*.py that are not in TULIS_TERCATAT, as "path: text"."""
+	"""Writes found in bpt/**/*.py and deploy/**/*.py that TULIS_TERCATAT does not cover, as "path: text"."""
 	akar = Path(__file__).resolve().parents[2]
 	hasil = []
 	for pola in ("bpt/**/*.py", "deploy/**/*.py"):
 		for f in sorted(akar.glob(pola)):
-			rel = f.relative_to(akar).as_posix()
-			for potong in sorted(set(_pindai(_ALLOWLIST.sub("", f.read_text())))):
-				if (rel, potong) not in TULIS_TERCATAT:
-					hasil.append(f"{rel}: {potong}")
+			hasil += _ganjil(f.relative_to(akar).as_posix(), f.read_text())
+	# an allowlist entry whose text is gone is stale
+	for (rel, potong), (n, _) in TULIS_TERCATAT.items():
+		if n and not (akar / rel).exists():
+			hasil.append(f"{rel}: {potong} (file missing)")
 	return hasil
 
 
@@ -285,6 +308,16 @@ def _check_jalur_tanpa_hook(maks, baris):
 
 	# the scan bites
 	assert len(_pindai("frappe.db.sql('update `tabRetest Tabung` set a = 1')")) == 1
+	# an extra copy of an allowed text is reported, and so is text in a file with no entry
+	un = 'frappe.db.set_value("Tabung LPG", x, "status", 1)\n'
+	assert not _ganjil("bpt/pengiriman.py", un * 2), "the allowed count must pass"
+	assert _ganjil("bpt/pengiriman.py", un * 3), "a third copy must be reported"
+	assert _ganjil("bpt/lain.py", un), "an unlisted file must be reported"
+	trap = "# --- allowlist begin\n" + un + "# --- allowlist end\n"
+	assert _ganjil("bpt/lain.py", trap), "markers outside log.py must not hide a write"
+	own = Path(__file__).read_text()
+	marks = [ln for ln in own.splitlines() if ln.startswith("# --- allowlist ")]
+	assert [m.split()[3] for m in marks] == ["begin", "end"], "log.py needs exactly one allowlist block"
 	assert not tulis_tak_tercatat(), (
 		f"unlogged writes: {tulis_tak_tercatat()}. Log it with log.catat/catat_banyak, then add it to "
 		"TULIS_TERCATAT with the reason"
