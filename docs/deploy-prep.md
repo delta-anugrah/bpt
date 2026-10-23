@@ -74,6 +74,31 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   (a Guest `register_client` creates nothing; a non-admin token request is refused). Migrate also sets
   `allow_error_traceback` 0 (no `_check` asserts it; confirm in System Settings after a deploy).
 
+## Replication (hybrid cloud / on-prem, P2 cloud side)
+
+Off unless site config `bpt_mode` is set; a site without it behaves as before. Design and rules:
+`docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`, `.claude/rules/replikasi.md`.
+
+- Config keys: `bpt_mode` (`sumber`, `salinan` or unset = tunggal; anything else makes migrate fail),
+  `bpt_replikasi_gerbang` (shared secret, at least 32 characters, nginx sends it as `X-BPT-Gerbang`),
+  `bpt_replikasi_klien` (`{email: {"sidik": [sha256 hex of the client certificate DER], "ip": [CIDR]}}`),
+  `bpt_replikasi_batas_panggil` (optional, calls per minute per certificate, default 120; must be an integer).
+- Order to turn the cloud on:
+  1. Deploy this code, restart the workers (the new `doc_events`, the scheduler entry and the logger settings load
+     at start), then `migrate`. The first migrate creates the table `tabLog Replikasi`; switch to sumber only after
+     a migrate with this code.
+  2. `set-config bpt_mode sumber` and `set-config bpt_replikasi_gerbang <random 32+ chars>`.
+  3. `bench --site <site> execute bpt.replikasi.log.isi_awal` (logs every existing record, so the first on-prem
+     load can go through `tarik`).
+  4. `bench --site <site> execute bpt.replikasi.sumber.buat_klien --kwargs "{'email': '<email>', 'keluar': '<file>'}"` (creates the
+     replication user and writes its `key:secret` to a 0600 file).
+  5. Fill `bpt_replikasi_klien` for that user.
+- **Do not turn on sumber on an internet-facing host before the nginx replication server block exists (P4/P5).**
+  Without layers 1-3 the `X-BPT-*` headers can be forged and the only guard left is the API key plus the gerbang.
+- After a cloud database restore from a backup, delete the Redis keys `bpt_replikasi_kursor:*` and plan a full
+  on-prem resync: the log numbers go back, and `tarik` answers 417 "Kursor di depan sumber" to a cursor ahead.
+- `bpt_buka_semua` is ignored in sumber and salinan.
+
 ## Target server: the smagri.id droplet
 
 Proposed home of the client demo, next to the sawit apps, which must keep running. Checked read-only on 2026-10-22

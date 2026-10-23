@@ -55,12 +55,19 @@ Check every change against the bypass classes found so far:
 13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `< > " ' & \`` in
     Workstation/Plant Floor/Workstation Type names, on `validate` and `before_rename`); any new record text added to
     the twin must be escaped or validated.
+14. Replication endpoint (`replikasi/sumber.py`, `auth.py`, `skema.py`): anything reachable by the replication user
+    beyond `sumber.METODE` (cookie session, another method, Basic auth); a first line of an endpoint that is not
+    `_jaga()`; a header trusted without nginx overwriting it (`X-BPT-Gerbang`, `X-BPT-Sertifikat`, `X-BPT-IP`; never
+    `X-Forwarded-For`); a DocType or field outside the `REPLIKA` allowlist (or a `TERLARANG` key) reaching the wire; SQL
+    built from anything but `kolom()` and `%s`; an error text that tells more than "Ditolak. ID <id>"; a write to a
+    `REPLIKA` DocType that skips `log.catat`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.auth._check` also replays the token/OAuth
-gap over real HTTP, but it COMMITS (a throwaway user it cleans up), so list it under CHECK for the developer to run
-rather than running it yourself.
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check` and `bpt.replikasi.log._check` (part 2) also replay
+bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
+they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to
+run rather than running them yourself.
 
 Output, nothing else, most severe first:
 

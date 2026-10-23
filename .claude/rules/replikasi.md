@@ -5,7 +5,8 @@ paths:
 
 # Replication (hybrid cloud / on-prem)
 
-Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`. Off by default: a site without `bpt_mode`
+Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`; plan of P1 and P2:
+`docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`. Off by default: a site without `bpt_mode`
 behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`)
 (P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) and the endpoint guard
 (`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2).
@@ -31,8 +32,9 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
 - Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check` (rolled back, needs `seed_demo`), `.auth._check`
-  (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits a throwaway client), `.log._check` (part 1 rolled back, part 2 commits). Any `_check` that
-  commits runs only on a standalone site with an empty log.
+  (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits a throwaway client), `.log._check` (part 1 rolled back, part 2 commits). The committing checks
+  (`log`, `sumber`, `auth`) clean up after themselves; `log` and `sumber` also refuse to run (assert) unless the real
+  config is mode tunggal and Log Replikasi is empty, so they never number real data. `konfig_uji` is only for these.
 - **Endpoint guard** (`sumber.py`, §6.2). Layer 4b (`auth.saring_token`): a user with role `replikasi.PERAN`
   (never Administrator, `pengguna_replikasi`) may only call `sumber.METODE`, by `Authorization: token`, in mode sumber;
   every other request of it, cookie session included, is refused, and the token's api_key must be the user's own (Frappe keeps a cookie's user when a token header comes too, and ignores a token without `:`). Layer 5 (`_jaga()`, first in every endpoint): mode
@@ -71,3 +73,13 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   gone because a later (or not yet numbered) rename moved it away is skipped, not deleted: the rename's page carries
   the new name. `urutan_terakhir` is the page's last row, or `kursor` when empty. Names are compared folded
   (`_lipat`: casefold, trailing spaces dropped) like MariaDB's collation, because Frappe logs a rename's `old` as typed.
+
+## Notes for P3 (the on-prem puller)
+
+- Skip a `simpan` whose record no longer exists on-prem or in the page; do not fail the page for it.
+- Roll back the whole page on any `simpan` exception (it never commits and may leave a parent written with its children
+  deleted), and do not move the cursor.
+- Beware child-row name collisions when two parents swap names inside one page: child rows are plain INSERTs.
+- Decide accent-only or case-only name differences with SQL (MariaDB's collation), not Python string comparison;
+  `sumber._lipat` is only an approximation.
+- After a cloud restore from an old backup, `tarik` answers 417 "Kursor di depan sumber": alarm and resync in full.

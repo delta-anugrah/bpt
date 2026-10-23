@@ -10,10 +10,11 @@
 - **Revisi 2:** jawaban Abel (2026-10-23): celah app sekarang langsung ditambal, hapus jadi arsip, tidak ada tenggat.
 - **Branch:** `feat/bpt-onprem-cloud`, dicabang dari `deploy/demo-smagri` (PR #1 masih open; pipeline image ada di sana)
 - **Status:** draf desain. Dibangun bertahap di branch ini, fitur replikasi mati secara default. **Sudah
-  diimplementasi dan dites (2026-10-23):** perbaikan keamanan app sekarang, §15 nomor 1 (`_pindah` menaikkan
-  `modified`; bagian log-nya P2), 7, 9, 10, 11, 12, 13 (di branch ini, bukan PR terpisah seperti rencana awal), dan
-  **fase P1 selesai:** saklar `bpt_mode` (`replikasi/__init__.py`), allowlist `REPLIKA` (`skema.py`) dan penulis
-  on-prem `simpan` (`simpan.py`). Sisa: P2 dan seterusnya.
+  diimplementasi dan dites (2026-10-23):** perbaikan keamanan app sekarang, §15 nomor 1, 7, 9, 10, 11, 12, 13 (di
+  branch ini, bukan PR terpisah seperti rencana awal); **fase P1 selesai** (saklar `bpt_mode`, allowlist `REPLIKA`,
+  penulis on-prem `simpan`, `_pindah` menaikkan `modified`); **fase P2 selesai** (log perubahan dan pengurut, isi awal,
+  pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. Sisa: P3
+  dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
   "penting sangat".
 - **Diagram untuk bos:** <https://claude.ai/artifact/HUEHu72uckNr9LwaeJsMky> (private; menggambarkan revisi 0)
@@ -130,23 +131,33 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 
 - Tabel append-only `Log Replikasi` (DocType tanpa layar, `autoname: autoincrement`, ditulis tangan sesuai
   `.claude/rules/frappe-json.md`). Isinya: nomor, `urutan` (kosong saat ditulis), `doctype`, `nama`, `jenis` (`simpan`,
-  `hapus`, `ganti_nama`), `nama_lama`, dan waktu. Hanya diisi di mode sumber.
+  `hapus`, `ganti_nama`, `gabung`), `nama_lama`, dan waktu. Hanya diisi di mode sumber.
 - Baris log ditulis **di transaksi yang sama** dengan perubahannya:
-  - lewat doc_events pada DocType di `REPLIKA`: `after_insert`, `on_update`, `on_trash`, dan `after_rename`;
-  - secara eksplisit di jalur yang melewati hook: `pengiriman._pindah` (SQL mentah), bulk insert di `seed_demo` dan
-    `deploy/droplet/seed_panjang.py`;
+  - lewat satu doc_events `"*"` (hanya DocType di `REPLIKA`, hanya mode sumber): `on_change`, `after_delete`, dan
+    `after_rename`. Di Frappe 2231252 `on_change` jalan juga saat insert dan `doc.db_set`, dan `after_delete` tetap
+    jalan saat `on_trash` dilewati; `"*"` membuat `REPLIKA` satu-satunya daftar. (Spec revisi 2 menulis
+    `after_insert`, `on_update`, `on_trash`, `after_rename` per DocType.) Rename dengan gabung dicatat sebagai `gabung`;
+  - secara eksplisit di jalur yang melewati hook (`log.catat`/`catat_banyak`): `pengiriman._pindah` (SQL mentah),
+    bulk insert di `seed_demo` dan `deploy/droplet/seed_panjang.py`;
   - perubahan baris anak (Jejak) tercatat lewat induknya.
 - Kode baru tidak boleh menulis SQL mentah ke tabel `REPLIKA` tanpa mencatat log. Ini dijaga `_check` yang mencari SQL
   tulis ke tabel-tabel itu di kode bpt.
 - **Pengurut (sequencer).** Di awal setiap `tarik`, di bawah kunci database bernama (`GET_LOCK`), baris yang sudah
   commit dan belum punya `urutan` diberi nomor berurutan menurut nomornya. Baris dari transaksi yang belum commit belum
   terlihat, jadi nanti mendapat nomor lebih besar. Hasilnya tidak ada perubahan yang terlewat, tanpa jendela tumpang
-  besar dan tanpa bergantung pada jam.
+  besar dan tanpa bergantung pada jam. Pengurut hanya memakai primary key (tanpa range scan yang menunggu transaksi
+  terbuka), memakai `GET_LOCK(..., 0)` (sibuk berarti kembali tanpa menunggu), dan commit eksplisit di awal `tarik`
+  (GET di-rollback di ujung, nomor harus sudah commit).
 - Kenapa bukan kursor `modified` (revisi 0): pada 600 BPT x 1.450 retest per hari, jendela tumpang 30 menit berisi
   sekitar 48 ribu retest yang dikirim ulang setiap menit. Selain itu, tulisan dengan `modified` mundur (jam bergeser,
   `update_modified=False`, SQL mentah) hilang permanen.
 - Log dibersihkan setelah 30 hari, tapi hanya di bawah kursor yang sudah dikonfirmasi on-prem (kursor yang dikirim
   on-prem pada permintaan berikutnya). Kalau on-prem mati lebih dari 30 hari, jalankan sinkron ulang penuh (§6.5).
+  Kursor terkonfirmasi disimpan di Redis (`bpt_replikasi_kursor:<user>`), bukan DB: `frappe.db.set_default`
+  mengosongkan seluruh cache situs dan kursor ditulis tiap menit. Kalau Redis kosong, pembersihan cuma menunda sampai
+  tarikan berikutnya. Pembersihan tidak pernah menghapus baris bernomor terbaru, supaya `urutan` tidak mundur.
+- `log.isi_awal()` (hanya mode sumber) mencatat `simpan` untuk semua record yang sudah ada saat cloud masuk mode
+  sumber, jadi muat awal on-prem (§6.5) cukup lewat `tarik`.
 
 ### 6.2 Cloud: endpoint baca-saja (`bpt.replikasi.sumber`)
 
@@ -158,7 +169,11 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
   - `batas` bawaan 500, maksimum 1000;
   - respons memuat `versi`, `waktu_server`, `rekaman`, `hapus`, `ganti_nama`, `urutan_terakhir`, dan `ada_lagi`, dan
     di-gzip.
-- `ringkasan(dari, sampai)` dan `daftar(doctype, partisi)` dipakai untuk pencocokan (§6.4).
+- `ringkasan(dari, sampai)` dan `daftar(doctype, partisi)` dipakai untuk pencocokan (§6.4). **Pindah ke P3**, dibangun
+  bareng pemakainya (bentuk partisi ditentukan cara mencocokkan, biayanya baru diukur di P4). Di P2 `METODE` cuma
+  `tarik`.
+- `tarik` menolak `kursor` lebih besar dari nomor terakhir sumber (417 "Kursor di depan sumber"): tanda cloud
+  di-restore dari backup lama, on-prem harus alarm dan sinkron ulang penuh. Dicek sebelum kursor dikonfirmasi.
 
 **Penjaga endpoint.** Semua lapis wajib lolos. Gagal berarti ditolak. Urutannya dari luar ke dalam:
 
@@ -168,7 +183,7 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 | 2 | nginx: server block dan file sendiri (bukan file nginx bersama) | Hanya TLS 1.3; `ssl_verify_client on` dengan CA privat kita dan CRL; `allow` IP Pertamina; `location =` persis untuk tiga method (allowlist, bukan denylist, jadi `oauth2`, `upload_file`, `ping`, dan path lain tidak pernah sampai ke app); `limit_req`; body kecil; timeout pendek |
 | 3 | nginx ke app | nginx **menimpa** `X-BPT-Gerbang` (rahasia bersama), `X-BPT-Sertifikat` (`$ssl_client_escaped_cert`), dan `X-BPT-IP` (`$remote_addr`), lalu mengosongkan `X-Forwarded-For`. vhost utama menghapus header `X-BPT-*`, menimpa `X-Forwarded-For` dengan `$remote_addr` (bukan menambah), menolak path replikasi, dan menolak header `Authorization` (browser owner memakai cookie) |
 | 4 | App, `auth_hooks` | Jalan di dalam `validate_auth`, setelah API key atau bearer berubah jadi user. (a) Login lewat header `Authorization` (token, bearer, Basic) hanya diterima untuk Administrator/System Manager sekarang dan untuk user replikasi nanti; user lain ditolak (`replikasi.auth.saring_token`). Ini sekaligus menutup celah §15 nomor 9 di app sekarang. (b) User replikasi hanya boleh memanggil tiga method replikasi, dinilai dengan `blokir.panggilan()` |
-| 5 | Awal setiap fungsi endpoint | `bpt_mode == "sumber"`; gerbang dicek constant-time; SHA-256 sertifikat klien (PEM di-unescape, lalu DER-nya di-hash) harus cocok dengan sidik yang terdaftar **untuk user itu**, jadi API key bocor tanpa sertifikat pasangannya tidak berguna; IP harus ada di `bpt_replikasi_ip`; role `Replikasi BPT`; rate limit sendiri di Redis per sidik sertifikat; parameter divalidasi |
+| 5 | Awal setiap fungsi endpoint | `bpt_mode == "sumber"`; gerbang dicek constant-time; SHA-256 sertifikat klien (PEM di-unescape, lalu DER-nya di-hash) harus cocok dengan sidik yang terdaftar **untuk user itu**, jadi API key bocor tanpa sertifikat pasangannya tidak berguna; IP (`X-BPT-IP`) harus ada di jaringan klien itu di `bpt_replikasi_klien`; role `Replikasi BPT`; rate limit sendiri di Redis per sidik sertifikat; parameter divalidasi |
 
 Alasan lapisan ini, dari kode Frappe yang dipakai:
 
@@ -194,7 +209,10 @@ BPT tidak pernah menjadi penyedia OAuth. SSO on-prem memakai Social Login Key, y
 terpengaruh.
 
 User replikasi berupa Website User dengan satu role (`Replikasi BPT`), tanpa akses Desk dan tanpa izin DocType apa pun.
-API key-nya dibuat khusus, password-nya acak tanpa disimpan, dan sidik sertifikatnya didaftarkan di config. Error
+API key-nya dibuat khusus (`sumber.buat_klien`), tanpa password sama sekali (spec revisi 2: password acak tanpa
+disimpan; efeknya sama, dan lapis 4 menolak sesi cookie user itu). Sidik sertifikat dan IP-nya didaftarkan per user di
+satu kunci config `bpt_replikasi_klien` (`{email: {"sidik": [sha256 hex], "ip": [CIDR]}}`), bukan `bpt_replikasi_ip`
+datar, karena tiap salinan (pusat, MOR) punya IP sendiri. Error
 dibalas generik (kode dan request id); detailnya hanya di log server.
 
 ### 6.3 On-prem: pengambil data (`bpt.replikasi.salinan`)
@@ -264,6 +282,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 
 ### 6.5 Muat awal
 
+- Sisi cloud: `log.isi_awal()` mencatat semua record yang ada, jadi muat awal cukup lewat `tarik` dari kursor 0.
 - Skala pilot: perintah manual (`bench execute bpt.replikasi.salinan.muat_awal`) lewat endpoint yang sama dengan
   halaman lebih besar. Commit per halaman karena pagar 200.000 tulisan Frappe (seperti
   `deploy/droplet/seed_panjang.py`), dan bisa dilanjutkan kalau putus.
@@ -424,18 +443,18 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 | Tahap | Isi | Bergantung jawaban Pertamina? |
 | --- | --- | --- |
 | P0 | Desain ini dan rencana kerja | Tidak |
-| P1 | Perbaikan keamanan app sekarang (§15 nomor 7, 9, 10, 11, 12, 13) dan fondasi: tabel `REPLIKA`, simpan apa adanya, `_pindah` mencatat perubahan | Tidak |
-| P2 | Log perubahan dan pengurut, endpoint sumber, penjaga lapis 4 dan 5, audit log | Sedikit (terbuang kalau A1 salah) |
-| P3 | Mode salinan: pengambil data, validasi lengkap, arsip, read-only, pengalih mode, badge, pencocokan | Ya (A1, A7) |
+| P1 (selesai) | Perbaikan keamanan app sekarang (§15 nomor 7, 9, 10, 11, 12, 13) dan fondasi: tabel `REPLIKA`, simpan apa adanya, `_pindah` menaikkan `modified` (pencatatannya di P2) | Tidak |
+| P2 (selesai) | Log perubahan dan pengurut, isi awal, pembersihan, endpoint sumber `tarik`, penjaga lapis 4 dan 5, audit log (`ringkasan`/`daftar` pindah ke P3) | Sedikit (terbuang kalau A1 salah) |
+| P3 | Mode salinan: pengambil data, `ringkasan`/`daftar`, validasi lengkap, arsip, read-only, pengalih mode, badge, pencocokan | Ya (A1, A7) |
 | P4 | Simulasi lokal 2 site, nginx mTLS, uji negatif dan uji beban end-to-end | Tidak |
 | P5 | Pengerasan: 2FA, header, TLS, `X-Forwarded-For`, cosign, SBOM, trivy, dependensi, kontainer, backup terenkripsi, spike hak tulis database | Tidak |
 | P6 | Uji keamanan dengan alat di §11, leak-hunter, security-review; bereskan temuan; dokumen lingkup pentest | Tidak |
 | P7 | Runbook, alarm, format log SIEM, daftar kebutuhan ke Pertamina | Sebagian (A3) |
 | P8 | Setelah deal: pilih provider, siapkan server, SSO, pentest pihak ketiga, go-live | Ya |
 
-- Perbaikan keamanan app sekarang (§15 nomor 7, 9, 10, 11, 13) **sudah dikerjakan di branch ini** (Abel 2026-10-23;
+- Perbaikan keamanan app sekarang (§15 nomor 7, 9, 10, 11, 12, 13) **sudah dikerjakan di branch ini** (Abel 2026-10-23;
   rencana awal PR terpisah, tapi dikerjakan di sini), dibuktikan dengan uji lokal dulu, TDD. Nanti di-cherry-pick/PR
-  ke `main` lalu demo di-update (butuh oke Abel buat deploy). P1 sisanya: fondasi replikasi dan nomor 12.
+  ke `main` lalu demo di-update (butuh oke Abel buat deploy). P1 dan P2 sudah selesai di branch ini (rencana: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`).
 - Tidak ada tenggat demo (Abel 2026-10-23), jadi urutan P1 sampai P7 diikuti.
 - Aturan branch:
   - Kode baru sebisa mungkin di file sendiri.
@@ -457,7 +476,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 - Nama modul, DocType, dan fungsi; ukuran halaman, interval, dan batas arsip; mekanisme lock.
 - Bentuk tabel arsip; format file ekspor muat awal; alat CA (step-ca atau openssl); detail konfigurasi nginx; versi
   alat di CI.
-- Rate limiter Redis per sidik sertifikat; hasil spike pemisahan hak tulis database.
+- Rate limiter Redis per sidik sertifikat (**sudah**, P2: `incrby` lalu `expire`); hasil spike pemisahan hak tulis database.
 - Apakah respons ditandatangani (Ed25519, dengan kursor, waktu server, dan nonce) sebagai lapis tambahan.
 
 ## 15. Celah di kode sekarang yang harus dibereskan

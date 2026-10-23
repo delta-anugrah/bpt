@@ -1,6 +1,6 @@
 ---
 name: run-checks
-description: Runs the bpt self-checks and browser tests that cover what changed (RBS rules, peran, blokir, replikasi, replikasi.skema, replikasi.simpan, replikasi.auth, cetak, pengiriman, utils, asisten, seed trails, twintest, petatest, asistentest, the Desk crawls) and reports each result with its output. Use before saying a change is done, after a migrate or seed, or when asked to test or verify the app.
+description: Runs the bpt self-checks and browser tests that cover what changed (RBS rules, peran, blokir, replikasi, replikasi.skema, replikasi.simpan, replikasi.log, replikasi.sumber, replikasi.auth, cetak, pengiriman, utils, asisten, seed trails, twintest, petatest, asistentest, the Desk crawls) and reports each result with its output. Use before saying a change is done, after a migrate or seed, or when asked to test or verify the app.
 argument-hint: "[changed | all | <area>]"
 ---
 
@@ -39,13 +39,13 @@ changed files.
 | `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl` |
 | `bpt/cetak.py`, `bpt/templates/` | `cetak` |
 | `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman`, `utils` |
-| `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.auth`, `blokir` |
+| `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `blokir` |
 | `bpt/asisten.py`, `bpt/laporan.py` | `asisten`; `asisten_desk` only when the developer asks (it calls the Claude API) |
 | `public/js/asisten.bundle.js` | build, `asistentest` |
 | `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed`, `replikasi` |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py` | build, `twintest`, `petatest` |
 | any other `.py` | that module's `_check` if it has one, plus `peran` |
-| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `replikasi`, `replikasi.auth` |
+| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `replikasi`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth` |
 
 ## 3. Commands
 
@@ -53,6 +53,7 @@ changed files.
 |---|---|
 | RBS | `python3.14 -m bpt.rbs` from the repo root (any Python 3.10+; macOS's own `python3` is 3.9 and fails) |
 | `peran`, `asisten`, `pengiriman`, `blokir`, `cetak`, `utils`, `replikasi`, `replikasi.skema`, `replikasi.simpan` (no HTTP; `replikasi.simpan` needs the seeded demo) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.<check>._check` |
+| `replikasi.log`, `replikasi.sumber` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.replikasi.<log or sumber>._check` (no web server needed; both commit and clean up after themselves; they refuse to run unless the real config is mode tunggal and Log Replikasi is empty, so never on a site that has run in sumber) |
 | `replikasi.auth` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.replikasi.auth._check` (in-process WSGI, no web server needed; commits a throwaway user and cleans it up) |
 | `seed` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.setup._check_seed` |
 | build | `cd "$BENCH" && bench build --app bpt` (before any test of `bpt/public/`) |

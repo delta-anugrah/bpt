@@ -71,9 +71,9 @@ bench --site bpt.localhost execute bpt.setup._check_seed  # §7 sample trails; n
 bench --site bpt.localhost execute bpt.replikasi._check        # bpt_mode switch fails closed; no writes
 bench --site bpt.localhost execute bpt.replikasi.skema._check  # every field of a replicated DocType is classified; no writes
 bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer: round trip, no controller side effects; rolled back
-bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits on a standalone site with an empty log, cleans up)
+bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins; OAuth provider off (real HTTP; commits a throwaway user, cleans up)
-bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5 + audit log (WSGI; commits a throwaway user, cleans up; tunggal site only)
+bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5 + audit log (WSGI; commits a throwaway client, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, including stored ones (nama_tidak_aman); rolled back
 ```
 
@@ -87,8 +87,11 @@ so use `python3.14`).
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
   - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
     station/BPT names: BPT Live draws them into innerHTML). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
-  - `auth_hooks` → `replikasi.auth.saring_token`: refuses API-token/OAuth-bearer requests except for admins, because
-    `before_request` (where `peran.saring` runs) is before the token sets the user (`.claude/rules/peran.md`).
+  - `auth_hooks` → `replikasi.auth.saring_token`: refuses API-token/OAuth-bearer requests except for admins and the
+    replication user (role `Replikasi BPT`, only for `sumber.METODE`), because `before_request` (where `peran.saring`
+    runs) is before the token sets the user (`.claude/rules/peran.md`).
+  - `doc_events` `"*"` → `replikasi.log.catat_doc` (`on_change`, `after_delete`, `after_rename`): the change log of
+    the hybrid split; writes only for `REPLIKA` DocTypes and only in mode sumber. Daily `replikasi.log.bersihkan`.
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin`.
 - `bpt/setup.py`:
   - `ensure_setup` adds the custom fields, the Workstation Types Otomatis/Manual and the role permissions: BPT User and
@@ -133,12 +136,14 @@ so use `python3.14`).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, for the map),
   `twin_snapshot(plant_floor)`, `find(q)`.
 - `bpt/replikasi/`: the hybrid cloud/on-prem split (design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`;
-  the foundation, the change log, its sequencer, the initial fill, the daily purge and the source endpoint's guard exist; the page building and the puller are not built). Detail: `.claude/rules/replikasi.md`.
+  P1 and P2 are built: the foundation, the change log, the initial fill, the purge and the source endpoint `tarik`; the on-prem puller, `ringkasan`/`daftar` and copy mode (P3) are not). Detail: `.claude/rules/replikasi.md`.
   - `__init__.py`: site config `bpt_mode` (`tunggal` = unset, `sumber`, `salinan`), `mode()`, `pastikan_mode()` (first in
     `setup.ensure_setup`; an unknown value refuses migrate), `konfig()`/`konfig_uji()` (test overrides).
   - `skema.py`: `REPLIKA`/`ANAK` allowlist, the only fence between a record and the wire. `simpan.py`: the on-prem writer,
     SQL upsert, no controllers. `auth.py`: the `auth_hooks` token gate `saring_token` and its `_check`. `sumber.py`: the
     cloud endpoint `tarik`, its guard `_jaga` and the client provisioning `buat_klien`.
+  - `log.py`: DocType **Log Replikasi** (`bpt/bpt/doctype/log_replikasi/`), the recorder `catat_doc`/`catat`, the
+    sequencer `urutkan`, `isi_awal` and the daily `bersihkan`.
 
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
