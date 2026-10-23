@@ -93,8 +93,12 @@ def _pindah(doc, dari, ke, wajib=False):
 	if wajib and len(ada) != len(kode):
 		frappe.throw(f"Status tabung berubah sejak DO dibuat: {', '.join(sorted(set(kode) - set(ada))[:10])}")
 	if ada:
+		# Bump modified/modified_by too: without it, replication sync and matching never see a DO's shipping or
+		# its cancellation (design §15 item 1).
 		frappe.db.sql(
-			"update `tabTabung LPG` set status = %s, do_terakhir = %s where name in %s", (ke[0], ke[1], tuple(ada))
+			"""update `tabTabung LPG` set status = %s, do_terakhir = %s, modified = %s, modified_by = %s
+			where name in %s""",
+			(ke[0], ke[1], frappe.utils.now(), frappe.session.user, tuple(ada)),
 		)
 
 
@@ -163,7 +167,14 @@ def _check():
 		assert hari_ini not in [r["tabung"] for r in isi(5000, company)]
 		dn = do(siap).insert(ignore_permissions=True)
 		assert dn.bpt_tabung[0].retest and dn.bpt_tabung[0].berat_akhir, "retest and weight are filled in"
+		sebelum = dict(
+			frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, fields=["name", "modified"], as_list=True)
+		)
 		dn.submit()
+		for name, modified, oleh in frappe.get_all(
+			"Tabung LPG", filters={"name": ("in", siap)}, fields=["name", "modified", "modified_by"], as_list=True
+		):
+			assert modified > sebelum[name] and oleh == "Administrator", "shipping must touch modified (design §15 item 1)"
 		assert frappe.db.get_value("Delivery Note", dn.name, "status") == "Completed"
 		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, pluck="do_terakhir")) == {dn.name}
 		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, pluck="status")) == {"Beredar"}
