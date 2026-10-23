@@ -1,0 +1,24 @@
+---
+paths:
+  - "bpt/cetak.py"
+  - "bpt/templates/**"
+  - "bpt/setup.py"
+  - "bpt/public/js/delivery_note.js"
+---
+
+# PDFs and the Surat Jalan (`bpt/cetak.py`, `setup._cetak`)
+
+- Every PDF goes through WeasyPrint, `bpt/cetak.py` (overrides of `download_pdf`, `download_multi_pdf`, its
+  `_async` "Background Print", `report_to_pdf` and `is_wkhtmltopdf_valid`). wkhtmltopdf isn't installed, and
+  Frappe's Chrome generator shares one browser in the web process: a dead request left every later PDF an empty
+  reply (sweep 2026-10-21), bulk print crashed on the merge, and each job left a Chrome running. It renders
+  Frappe's own print HTML and reads only data: URIs and this site's /assets and public /files, from disk (a
+  report's HTML comes from the browser). Background Print is built in the request and its link comes back in a
+  dialog (the realtime notice needs socket.io). Self-check: `bench --site bpt.localhost execute bpt.cetak._check`.
+- A DO prints as "Surat Jalan BPT" (`bpt/templates/surat_jalan.html`, installed by `setup._cetak`, the DO's
+  default format): its cylinders 90 to a page in blocks (72 under the header), because WeasyPrint re-lays out a
+  table it splits across pages (one 1,100-row table took a minute; now ~14 pages in seconds); every page's top
+  margin reads "<DO> · Halaman n dari N". ERPNext's money columns are print_hide, report_hide and off the list
+  (`setup.CETAK_SEMBUNYI`), its DN formats and sample letterheads (they print `doc.company`) disabled, no Report
+  pre-fills a letterhead ("Gadgets International"), the print
+  font Inter (Frappe's "Default" stack has a stray quote). Print Settings' repeat header/footer is off.

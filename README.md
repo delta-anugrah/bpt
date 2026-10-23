@@ -1,10 +1,11 @@
 ### BPT
 
 AutoERP app for a BPT (Bengkel Pemeliharaan Tabung, the LPG 3 kg cylinder retest workshop), built for the PERTA PAS pitch.
-It is a separate app on a clean AutoERP (ERPNext).
+It is a separate app on a clean AutoERP (ERPNext), or on upstream ERPNext at AutoERP's base (`83f5c03`, with Frappe
+`2231252`); the setup steps for both are in `.claude/skills/setup-bench/SKILL.md`.
 
 - **Records:** Tabung LPG (cylinder register), Retest Tabung (one per visit, RBS rules applied on save) with its
-  Jejak Proses Tabung trail (stations 1–14).
+  Jejak Proses Tabung trail (the 18 stations of Panduan BPT 2025; PT Sumedang Indah's twin still draws its 14).
 - **Factory and stations:** ERPNext's own Plant Floor (one per BPT) and Workstation (one per station), with a few `bpt_`
   custom fields.
 - **BPT Live** (`/desk/bpt-live`): the 3D digital twin. Plant, stations, operators, station status and the daily totals
@@ -13,10 +14,17 @@ It is a separate app on a clean AutoERP (ERPNext).
 
 #### Setup
 
+Needs MariaDB 11.8 LTS or 12.2.x, not 12.3+ (`TO_DATE` became reserved and breaks ERPNext's tax rules).
+Going to a server: `docs/deploy-prep.md`. The image (`deploy/Containerfile`, built by
+`.github/workflows/image.yml` on a `vX.Y.Z` tag) and the demo stack on demo-bpt.smagri.id: `deploy/droplet/README.md`.
+
 ```bash
-bench get-app --soft-link ~/Desktop/bpt
-bench --site bpt.localhost install-app bpt
-bench --site bpt.localhost execute bpt.setup.seed_demo   # sample BPT "PT Sumedang Indah" (DATA CONTOH)
+bench get-app --soft-link <path to this repo>
+bench --site bpt.localhost install-app bpt               # after the site's setup wizard (.claude/skills/setup-bench/SKILL.md)
+bench --site bpt.localhost execute bpt.setup.seed_demo   # eight sample BPTs, one per Pertamina MOR (DATA CONTOH)
 ```
 
-`python -m bpt.rbs` self-checks the RBS rules (grams; same rule engine as the client's `gtm-os/lib/lpg/retest.py`).
+`python3.14 -m bpt.rbs` self-checks the RBS rules (grams; the weight rules are the client's
+`gtm-os/lib/lpg/retest.py`, the rest is Panduan BPT 2025).
+
+Working on it with Claude Code: `CLAUDE.md` and `.claude/README.md`.

@@ -7,3 +7,6 @@ node_modules
 __pycache__
 bpt/public/dist
 tools/out
+# Claude Code: personal files (the shared setup in .claude/ is committed)
+.claude/settings.local.json
+CLAUDE.local.md

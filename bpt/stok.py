@@ -41,13 +41,14 @@ def ensure_masters(company: str):
 		frappe.get_doc(
 			{"doctype": "Warehouse", "warehouse_name": GUDANG, "company": company, "parent_warehouse": induk}
 		).insert(ignore_permissions=True)
+	# no site-wide default gudang: it would point every company's forms at one BPT's, and other companies' users couldn't
+	# read Stock Settings at all (a Link outside their User Permissions). Each user's own gudang is their default.
+	# Cleared before the deletes: on a fresh site the wizard points it at "Stores", which then can't be deleted.
+	if frappe.db.get_single_value("Stock Settings", "default_warehouse"):
+		frappe.db.set_single_value("Stock Settings", "default_warehouse", None)
 	for lain in frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "name": ("!=", wh)}, pluck="name"):
 		if not frappe.db.exists("Stock Ledger Entry", {"warehouse": lain}):
 			frappe.delete_doc("Warehouse", lain, ignore_permissions=True)
-	# no site-wide default gudang: it would point every company's forms at one BPT's, and other companies' users couldn't
-	# read Stock Settings at all (a Link outside their User Permissions). Each user's own gudang is their default.
-	if frappe.db.get_single_value("Stock Settings", "default_warehouse"):
-		frappe.db.set_single_value("Stock Settings", "default_warehouse", None)
 	for pf in frappe.get_all("Plant Floor", filters={"company": company, "warehouse": ("is", "not set")}, pluck="name"):
 		frappe.db.set_value("Plant Floor", pf, "warehouse", wh)
 	for code, name, group, uom in BARANG:

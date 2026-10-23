@@ -1,0 +1,14 @@
+# The image build context (deploy/Containerfile) is this repo minus what isn't the app.
+.git
+.claude
+.remember
+.superpowers
+docs
+tools/out
+**/node_modules
+**/__pycache__
+**/*.pyc
+bpt/public/dist
+# Build and deploy files, not the app (and check_image.sh would match its own credential patterns)
+deploy
+.github

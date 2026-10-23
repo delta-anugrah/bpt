@@ -1,0 +1,68 @@
+---
+name: run-checks
+description: Runs the bpt self-checks and browser tests that cover what changed (RBS rules, peran, blokir, cetak, pengiriman, asisten, seed trails, twintest, petatest, asistentest, the Desk crawls) and reports each result with its output. Use before saying a change is done, after a migrate or seed, or when asked to test or verify the app.
+argument-hint: "[changed | all | <area>]"
+---
+
+# Run the checks
+
+Pick the checks from what changed, run them, report what they printed. A check you could not run is "not run",
+with the reason, never "passed".
+
+## 1. Where things are
+
+From the repo root:
+
+```bash
+BENCH="${BPT_BENCH:-$HOME/Desktop/bpt-bench}"
+test -d "$BENCH/sites/bpt.localhost" && echo "bench: $BENCH" || echo "no bench at $BENCH"
+curl -s -o /dev/null -w "desk: %{http_code}\n" -H "Host: bpt.localhost" http://127.0.0.1:8001/api/method/ping
+git status --porcelain; git diff --name-only HEAD
+```
+
+- No bench: say so, run only what needs none (RBS, and the built-bundle tests if `bpt/public/dist` exists), and
+  point to `/setup-bench`.
+- Desk not answering 200: the Desk tests can't run. `bench start` is the developer's, in their own terminal; ask
+  them to start it rather than starting it yourself.
+- The Desk tests also need the tools' machine paths (Chromium `chromium-1228`, `~/Desktop/bpt-bench`): see
+  `.claude/rules/tools.md`. If they are missing, those tests are "not run".
+
+## 2. Choose
+
+`$ARGUMENTS`: `all` runs every row; an area name runs its row; empty or `changed` picks the rows that match the
+changed files.
+
+| Changed | Run |
+|---|---|
+| `bpt/rbs.py` | RBS |
+| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `peta_desk` |
+| `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl` |
+| `bpt/cetak.py`, `bpt/templates/` | `cetak` |
+| `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman` |
+| `bpt/asisten.py`, `bpt/laporan.py` | `asisten`; `asisten_desk` only when the developer asks (it calls the Claude API) |
+| `public/js/asisten.bundle.js` | build, `asistentest` |
+| `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed` |
+| `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py` | build, `twintest`, `petatest` |
+| any other `.py` | that module's `_check` if it has one, plus `peran` |
+| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman` |
+
+## 3. Commands
+
+| Check | Command |
+|---|---|
+| RBS | `python3.14 -m bpt.rbs` from the repo root (any Python 3.10+; macOS's own `python3` is 3.9 and fails) |
+| `peran`, `asisten`, `pengiriman`, `blokir`, `cetak` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.<check>._check` |
+| `seed` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.setup._check_seed` |
+| build | `cd "$BENCH" && bench build --app bpt` (before any test of `bpt/public/`) |
+| `twintest`, `petatest`, `asistentest` | `node tools/<name>.mjs` (built bundle, no bench needed) |
+| `peta_desk`, `desk_crawl`, `asisten_desk` | `node tools/<name>.mjs` (needs `bench start` and the seeded demo users; `desk_crawl` takes users as arguments) |
+
+A `_check` passes when the command exits 0 with no traceback; a failure ends in an `AssertionError` whose message
+says what is wrong (often "run bpt.setup.seed_demo first"). Don't edit `.py` files while a Desk test runs: the dev
+server restarts and drops its requests.
+
+## 4. Report
+
+A table: check, result (pass / FAIL / not run), and for a failure or skip the first relevant line of output. If a
+failure comes from this session's change, fix it and run that check again; otherwise report it and say what it
+points at.

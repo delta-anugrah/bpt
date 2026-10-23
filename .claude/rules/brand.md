@@ -1,0 +1,43 @@
+---
+paths:
+  - "bpt/brand.py"
+  - "bpt/setup.py"
+  - "bpt/public/css/**"
+  - "bpt/public/js/brand.bundle.js"
+  - "bpt/public/js/asisten.bundle.js"
+  - "bpt/public/icons/**"
+  - "bpt/public/images/**"
+  - "bpt/translations/**"
+  - "bpt/templates/**"
+  - "tools/desktop_icons.py"
+---
+
+# Whitelabel "PERTA PAS" (PT Perta Solusi Energi)
+
+No Frappe/ERPNext/AutoERP names or logos in the UI:
+
+- `setup._ensure_brand` (every migrate) sets Website, Navbar and System Settings, hides the Help items in
+  `BANTUAN_SEMBUNYI` (About, Frappe Support, and the four upstream ERPNext adds), turns off the "Sent via" email
+  footer, and adds `id` Translation rows for labels that name Frappe/AutoERP/ERPNext.
+- bpt runs on AutoERP or on upstream ERPNext at AutoERP's base (`83f5c03`, 2026-02-17): AutoERP only renames
+  ERPNext's brand (desktop folder "ERPNext" → "AutoERP", "ERPNext Settings", help links). `setup.IKON` and
+  `TERJEMAHAN` carry both names, so a desk looks the same on either.
+- `bpt/translations/id.csv`: Indonesian for Frappe strings its own `id` file leaves English or translates
+  literally (menus, theme dialog, list/report menus, login, 403/404). bpt loads last, so its rows win; a row with a
+  third column only matches calls with that context. Needs `bench clear-cache`. `brand.bahasa_tamu`
+  (`before_request`) gives guests the site language instead of their browser's.
+- `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
+  About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
+  `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System and Users are PERTA blue like BPT.
+  `python3 tools/desktop_icons.py` regenerates them (`BLUE` picks the blue ones); new files need `bench clear-cache`.
+  Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
+- Logos: `public/images/perta-pas-mark.svg` (the P; Desk, favicon, splash) and `perta-pas-logo.svg` (P + PAS, black
+  letters, light surfaces only: login, website, email). Don't set `app_logo_url` in hooks: with three apps,
+  `get_app_logo()` falls back to Frappe's logo.
+- Theme: `public/css/bpt_theme.bundle.css`, shadcn/ui zinc colours, radius and shadows on Frappe's CSS variables only,
+  for Desk and /login, light and dark. Its selectors are stronger than Frappe's on purpose (login.bundle.css loads
+  after it). Fields are white with an inset 1px ring (`--bpt-input-bg`), grid cells keep Frappe's look. The twin
+  keeps its own palette.
+- Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`
+  variables mapped to the Desk tokens; new panel styling should use those variables, never fixed colours.

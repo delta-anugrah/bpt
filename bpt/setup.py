@@ -282,6 +282,7 @@ IKON = {
 	"Manufacturing": (0, OPS),
 	"Stock": (0, SEMUA),
 	"AutoERP": (1, OPS),  # the folder of Manufacturing and Stock: a child whose parent isn't permitted is dropped
+	"ERPNext": (1, OPS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
 # desktop order after BPT (idx 0): the work first, the admin icons on the right (Jesse 2026-10-18)
 URUTAN = {"Manufacturing": 1, "Stock": 2, "System": 3, "Users": 4}
@@ -311,9 +312,9 @@ def _izinkan_laporan(report: str, role: str = ROLE):
 	have = {r.role for r in doc.roles}
 	if not name:
 		have_report = frappe.get_all("Has Role", filters={"parent": report, "parenttype": "Report"}, pluck="role")
-		for role in have_report:
-			doc.append("roles", {"role": role})
-			have.add(role)
+		for ada in have_report:  # not `role`: shadowing it skipped the save below on every fresh site
+			doc.append("roles", {"role": ada})
+			have.add(ada)
 	if role not in have:
 		doc.append("roles", {"role": role})
 		doc.save(ignore_permissions=True)
@@ -354,12 +355,17 @@ TERJEMAHAN = {
 	"Frappe Framework": BRAND,
 	"AutoERP": BRAND,
 	"AutoERP Settings": "Pengaturan Sistem",
+	"ERPNext": BRAND,  # upstream ERPNext's names for the same labels
+	"ERPNext Settings": "Pengaturan Sistem",
 	"Login to {0}": "Masuk ke {0}",
 	"Collapse": "Ciutkan",  # Frappe's id file says "Jatuh" (fall) on the sidebar toggle
 	"Stock": "Persediaan",  # ERPNext's id file has it lowercase: the Stock sidebar header and desktop tile
 	"Warehouse": "Gudang",  # the id file leaves it in English: Gudang's list title and "Tambah Gudang"
 	"[Important] [AutoERP] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
+	"[Important] [ERPNext] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
 }
+# Help menu items hidden on every site: Frappe's own, and the four upstream ERPNext adds (AutoERP ships none)
+BANTUAN_SEMBUNYI = ("About", "Frappe Support", "Documentation", "User Forum", "Frappe School", "Report an Issue")
 
 
 def _ensure_brand():
@@ -379,7 +385,7 @@ def _ensure_brand():
 	changed = navbar.app_logo != MARK
 	navbar.app_logo = MARK
 	for item in navbar.help_dropdown:
-		if item.item_label in ("About", "Frappe Support") and not item.hidden:
+		if item.item_label in BANTUAN_SEMBUNYI and not item.hidden:
 			item.hidden = changed = 1
 	if changed:
 		navbar.save(ignore_permissions=True)

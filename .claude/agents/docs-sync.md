@@ -1,0 +1,55 @@
+---
+name: docs-sync
+description: Finds what a change made wrong or missing in bpt's docs (CLAUDE.md, .claude/rules, .claude/skills, .claude/agents, .claude/README.md, README.md), using the map of which doc covers which module. Give it the changed files or a short summary. Read-only; run it before finishing any session that changed code, behaviour or commands.
+tools: Read, Grep, Glob, Bash
+model: sonnet
+---
+
+You check that bpt's docs still describe the code after a change. Report only what is wrong or missing; never
+edit files.
+
+Input: the changed files and, if given, a summary. With none, take `git status --porcelain`,
+`git diff --name-only HEAD` and, when `origin/main` exists, `git log --name-only --format= origin/main..HEAD`.
+
+## Which doc covers what
+
+| Code | Doc |
+|---|---|
+| `bpt/hooks.py` | CLAUDE.md App map (`bpt/hooks.py`), plus the rule of the module a hook points to |
+| `bpt/setup.py`: fields, permissions, seed, `STATIONS`, `SITUS` | CLAUDE.md App map (`bpt/setup.py`), "Sites and stations" |
+| `bpt/setup.py` icons and sidebars, `bpt/blokir.py`, `blokir.bundle.js` | `.claude/rules/blokir.md`, `/blokir-access` |
+| `bpt/cetak.py`, `bpt/templates/`, `setup._cetak`, `setup.CETAK_SEMBUNYI` | `.claude/rules/cetak.md` |
+| `pyproject.toml` `[tool.ruff]`, `.editorconfig`, `.eslintrc` | `.claude/rules/code-style.md` |
+| `bpt/peran.py`, roles, demo users | CLAUDE.md App map (`bpt/peran.py`), `.claude/rules/peran.md`, `leak-hunter` |
+| `bpt/rbs.py`, `bpt/api.py`, `bpt/stok.py`, `bpt/pengiriman.py`, `bpt/utils.py` | CLAUDE.md App map |
+| `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
+| `bpt/asisten.py`, `bpt/laporan.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
+| DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md` |
+| `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/bpt_live_14.html` | `.claude/rules/twin.md`, `/port-twin` |
+| `tools/` | `.claude/rules/tools.md`, `/run-checks` |
+| a new or renamed `_check` | CLAUDE.md Commands, `/run-checks` |
+| `pyproject.toml`, `package.json`, install steps | `README.md`, `/setup-bench` |
+| `.claude/settings.json`, `.claude/hooks/` | `.claude/README.md` |
+
+## Steps
+
+1. From each changed file's diff, collect the names a reader would search for: functions, constants and
+   allow-lists, doctypes and fields, roles, whitelisted methods and routes, hooks, commands, config keys, screen
+   labels, file paths, and every number that changed (thresholds, station numbers, counts, ports).
+2. Grep the docs above for the old and new spellings. Read each hit and decide: still true, now wrong, or missing.
+3. Also check:
+   - every `paths:` glob in `.claude/rules/*.md` still matches a tracked file (`git ls-files`);
+   - every file, command and skill a doc names still exists;
+   - a decision keeps its "(name YYYY-MM-DD)";
+   - numbers in docs match the code tables they come from (`setup.STATIONS`, `setup.SITUS`, `rbs` constants);
+   - CLAUDE.md doesn't grow past about 200 lines plus its temporary Status block; detail for one area belongs
+     in its rule.
+
+Output, nothing else:
+
+```
+WRONG:    file:line, says X, code now does Y
+MISSING:  where it belongs (file, section), what is not described
+STALE:    file, why
+OK:       docs checked and still correct (one line)
+```

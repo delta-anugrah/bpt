@@ -1,0 +1,99 @@
+# Claude Code in this repo
+
+Everything in `.claude/` is shared through git, so every teammate's Claude Code sessions follow the same rules, run
+the same checks and know the same traps. Personal settings stay out of git.
+
+## What's here
+
+| Path | What | Loaded |
+|---|---|---|
+| `../CLAUDE.md` | The brief: what BPT is, where things are, the hard rules, commands, the app map | Every session |
+| `rules/*.md` | Each area's detail | When Claude reads or edits a file the rule's `paths:` covers |
+| `skills/<name>/SKILL.md` | Workflows you run as `/<name>`; Claude also uses them when a task fits | When used |
+| `agents/<name>.md` | Reviewers that work in their own context | When asked, or when Claude delegates |
+| `settings.json` | Shared permissions and hooks | Every session |
+| `hooks/` | The scripts those hooks run | On every Edit/Write |
+| `../docs/deploy-prep.md` | What a server needs: pinned versions, MariaDB, Pango, site order, production, secrets | Before deploying |
+| `../deploy/droplet/README.md` | The image (`deploy/Containerfile`, `.github/workflows/image.yml`) and the demo stack on demo-bpt.smagri.id | Before tagging a release or touching the droplet |
+
+### Rules
+
+| File | Area |
+|---|---|
+| `blokir.md` | What is unreachable and how: desktop icons, sidebars, `blokir.py`'s three layers, the allow-lists, "no error dialog" |
+| `cetak.md` | Every PDF through WeasyPrint; the Surat Jalan |
+| `peran.md` | Tenant scope (User Permissions) and every hardening from the leak hunts |
+| `brand.md` | The PERTA PAS whitelabel: settings, translations, icons, logos, theme |
+| `asisten.md` | Asisten BPT: tools, the four read-only locks, reports, camera |
+| `twin.md` | BPT Live: the generated twin, the map, the Desk layout, caching, layout rules |
+| `tools.md` | What each script in `tools/` checks and needs |
+| `frappe-json.md` | Editing DocType, workspace, sidebar and icon JSON by hand |
+| `code-style.md` | How the code is written |
+
+### Skills
+
+| Command | Use it when |
+|---|---|
+| `/run-checks [changed \| all \| <area>]` | Before calling a change done: runs the self-checks and tests that cover it |
+| `/port-twin` | Changing the 3D twin (the only way that lasts) |
+| `/blokir-access` | A screen, report or method must become reachable or blocked for a role |
+| `/setup-bench` | A machine with no bench yet (runs only when you type it) |
+
+### Agents
+
+| Agent | Use it when |
+|---|---|
+| `docs-sync` | After a change: which docs are now wrong or missing. Read-only. |
+| `leak-hunter` | After touching permissions, APIs, Asisten, reports or prints: can any role see another BPT's data? Read-only, runs on Opus. |
+
+### Settings and hooks
+
+- `permissions.allow`: the self-checks, the build and the bundle tests run without asking (once you accept the
+  folder trust dialog).
+- `permissions.deny`: `bench new-site` and `drop-site` (they ask for the MariaDB root password, so you run them),
+  the sawit sites, turning on `developer_mode`, and setting the Anthropic key. Deny rules match command text only:
+  a guard rail, not a security boundary.
+- `hooks/guard_generated.py` refuses Edit/Write on `twin.js` and `twin14.js`, which are generated. Hooks run
+  commands on your machine, so review changes to `settings.json` and `hooks/` in pull requests.
+
+## First time on your machine
+
+1. The docs' paths are the original dev Mac's. Tell Claude where yours are in `.claude/settings.local.json` (git
+   ignores it):
+
+   ```json
+   {
+     "env": {
+       "BPT_BENCH": "/Users/you/bpt-bench",
+       "BPT_MOTIONCLONE": "/Users/you/MotionClone"
+     },
+     "permissions": {
+       "additionalDirectories": ["/Users/you/bpt-bench"]
+     }
+   }
+   ```
+
+   `BPT_MOTIONCLONE` is the folder with the standalone twin (`bpt-live/index.html`), which is not in this repo:
+   without it nobody can change `twin.js`. `additionalDirectories` lets Claude read the bench's logs and config.
+2. No bench yet: type `/setup-bench`.
+3. Personal notes for Claude: `CLAUDE.local.md` at the repo root (git ignores it).
+
+Known gaps on a machine other than the original (2026-10-22):
+
+- `tools/*.mjs` look for `~/Desktop/bpt-bench` and Playwright's `chromium-1228` (Apple Silicon); symlink or fix them.
+- `tools/port_twin*.py` write to `~/Desktop/bpt/…`; `/port-twin` runs them under a throwaway HOME that points here.
+- macOS's own `python3` is 3.9; the app needs 3.14 (`python3.14 -m bpt.rbs`).
+- AutoERP `main` now carries the Palm Mill module (merged 2026-09-12). A bench that must stay sawit-free uses
+  upstream ERPNext pinned to AutoERP's base, `83f5c03` (`/setup-bench`).
+
+## Keeping it right
+
+- A rule is the one place its area is described: change it in the same commit as the code, and run `docs-sync`
+  before you finish.
+- Keep CLAUDE.md at about 200 lines plus its temporary Status block. A new area gets `rules/<area>.md` with
+  `paths:` and one line in CLAUDE.md's App map.
+- Write decisions down with who and when: "(Jesse 2026-10-20)".
+- A workflow you keep repeating becomes `skills/<name>/SKILL.md`, whose `description` says when to use it. A new
+  reviewer becomes `agents/<name>.md` with a short `tools:` list.
+- Commit `CLAUDE.md` and `.claude/`, except `settings.local.json`. Auto memory and `CLAUDE.local.md` stay on your
+  machine.
