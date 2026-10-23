@@ -174,15 +174,19 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
   `tarik`.
 - `tarik` menolak `kursor` lebih besar dari nomor terakhir sumber (417 "Kursor di depan sumber"): tanda cloud
   di-restore dari backup lama, on-prem harus alarm dan sinkron ulang penuh. Dicek sebelum kursor dikonfirmasi.
+- `tarik` juga menolak `kursor` di bawah garis pembersihan (`kursor < urutan terendah - 1`, 417 "Kursor terlalu
+  lama"): baris sesudah kursor itu sudah dihapus `bersihkan`, jadi halamannya diam-diam bolong. Terjadi kalau klien
+  baru ditambah sesudah pembersihan pertama, atau on-prem di-restore ke kursor lama. Jalankan `isi_awal` lagi, lalu
+  mulai dari kursor yang lebih baru.
 
 **Penjaga endpoint.** Semua lapis wajib lolos. Gagal berarti ditolak. Urutannya dari luar ke dalam:
 
 | Lapis | Di mana | Isi |
 | --- | --- | --- |
 | 1 | Firewall cloud | Port 443 `replikasi.<domain>` hanya terbuka untuk IP keluar Pertamina |
-| 2 | nginx: server block dan file sendiri (bukan file nginx bersama) | Hanya TLS 1.3; `ssl_verify_client on` dengan CA privat kita dan CRL; `allow` IP Pertamina; `location =` persis untuk tiga method (allowlist, bukan denylist, jadi `oauth2`, `upload_file`, `ping`, dan path lain tidak pernah sampai ke app); `limit_req`; body kecil; timeout pendek |
+| 2 | nginx: server block dan file sendiri (bukan file nginx bersama) | Hanya TLS 1.3; `ssl_verify_client on` dengan CA privat kita dan CRL; `allow` IP Pertamina; `location =` persis untuk method di `sumber.METODE` (di P2 cuma `tarik`; allowlist, bukan denylist, jadi `oauth2`, `upload_file`, `ping`, dan path lain tidak pernah sampai ke app); `limit_req`; body kecil; timeout pendek |
 | 3 | nginx ke app | nginx **menimpa** `X-BPT-Gerbang` (rahasia bersama), `X-BPT-Sertifikat` (`$ssl_client_escaped_cert`), dan `X-BPT-IP` (`$remote_addr`), lalu mengosongkan `X-Forwarded-For`. vhost utama menghapus header `X-BPT-*`, menimpa `X-Forwarded-For` dengan `$remote_addr` (bukan menambah), menolak path replikasi, dan menolak header `Authorization` (browser owner memakai cookie) |
-| 4 | App, `auth_hooks` | Jalan di dalam `validate_auth`, setelah API key atau bearer berubah jadi user. (a) Login lewat header `Authorization` (token, bearer, Basic) hanya diterima untuk Administrator/System Manager sekarang dan untuk user replikasi nanti; user lain ditolak (`replikasi.auth.saring_token`). Ini sekaligus menutup celah §15 nomor 9 di app sekarang. (b) User replikasi hanya boleh memanggil tiga method replikasi, dinilai dengan `blokir.panggilan()` |
+| 4 | App, `auth_hooks` | Jalan di dalam `validate_auth`, setelah API key atau bearer berubah jadi user. (a) Login lewat header `Authorization` (token, bearer, Basic) hanya diterima untuk Administrator/System Manager dan user replikasi (dibangun di P2); user lain ditolak (`replikasi.auth.saring_token`), dengan baris audit yang dibatasi satu per user per menit. Ini sekaligus menutup celah §15 nomor 9 di app sekarang. (b) User replikasi hanya boleh memanggil `sumber.METODE` (di P2 cuma `tarik`), dinilai dengan `blokir.panggilan()` |
 | 5 | Awal setiap fungsi endpoint | `bpt_mode == "sumber"`; gerbang dicek constant-time; SHA-256 sertifikat klien (PEM di-unescape, lalu DER-nya di-hash) harus cocok dengan sidik yang terdaftar **untuk user itu**, jadi API key bocor tanpa sertifikat pasangannya tidak berguna; IP (`X-BPT-IP`) harus ada di jaringan klien itu di `bpt_replikasi_klien`; role `Replikasi BPT`; rate limit sendiri di Redis per sidik sertifikat; parameter divalidasi |
 
 Alasan lapisan ini, dari kode Frappe yang dipakai:

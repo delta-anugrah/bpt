@@ -87,7 +87,9 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   1. Deploy this code, restart the workers (the new `doc_events`, the scheduler entry and the logger settings load
      at start), then `migrate`. The first migrate creates the table `tabLog Replikasi`; switch to sumber only after
      a migrate with this code.
-  2. `set-config bpt_mode sumber` and `set-config bpt_replikasi_gerbang <random 32+ chars>`.
+  2. `set-config bpt_mode sumber` and `set-config bpt_replikasi_gerbang <random 32+ chars>`, then `migrate` again
+     (it reapplies the `blokir` data layer for the new mode). Then wait 60 s or restart the workers: Frappe caches
+     site_config for 60 s (`frappe/config.py`), and a worker still reading the old mode writes no log rows.
   3. `bench --site <site> execute bpt.replikasi.log.isi_awal` (logs every existing record, so the first on-prem
      load can go through `tarik`).
   4. `bench --site <site> execute bpt.replikasi.sumber.buat_klien --kwargs "{'email': '<email>', 'keluar': '<file>'}"` (creates the
@@ -97,7 +99,11 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   Without layers 1-3 the `X-BPT-*` headers can be forged and the only guard left is the API key plus the gerbang.
 - After a cloud database restore from a backup, delete the Redis keys `bpt_replikasi_kursor:*` and plan a full
   on-prem resync: the log numbers go back, and `tarik` answers 417 "Kursor di depan sumber" to a cursor ahead.
-- After changing `bpt_mode` (either way), run `migrate`: it reapplies the `blokir` data layer for the new mode.
+- After changing `bpt_mode` (either way), run `migrate` (it reapplies the `blokir` data layer for the new mode),
+  then wait 60 s or restart the workers (site_config is cached for 60 s).
+- Adding a client after the first purge (`log.bersihkan`, rows older than 30 days): note
+  `log.urutan_terakhir()`, run `log.isi_awal()` again, and let the new client start from that number, not 0.
+  `tarik` answers 417 "Kursor terlalu lama" to a cursor below the purge line, because that page would miss rows.
 - `bpt_buka_semua` is ignored in sumber and salinan.
 
 ## Target server: the smagri.id droplet

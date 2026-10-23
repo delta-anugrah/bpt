@@ -41,9 +41,9 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   is not the user, as a token login leaves it), a header that is not exactly `key:secret`, or a key that is not
   the user's own (Frappe keeps a cookie's user when a token header comes too, and silently ignores a token that
   does not split into `key:secret`). Layer 5 (`_jaga()`, first in every endpoint): the caller is a replication
-  user, else refused first with the same text and an audit line throttled to one per user per `JENDELA`
-  (`bpt_replikasi_tolak:<user>`, same incrby-then-expire), so a Desk user looping `tarik` cannot flush the audit
-  log; mode sumber; `X-BPT-Gerbang` equals config `bpt_replikasi_gerbang` (>= 32 chars, `hmac.compare_digest`); the user is in
+  user, else refused first with the same text and an audit line throttled to one per user per minute
+  (`replikasi.audit_terbatas`, key `bpt_replikasi_tolak:<jenis>:<user>`, same incrby-then-expire), so a Desk user
+  looping `tarik` cannot flush the audit log; mode sumber; `X-BPT-Gerbang` equals config `bpt_replikasi_gerbang` (>= 32 chars, `hmac.compare_digest`); the user is in
   `bpt_replikasi_klien = {email: {"sidik": [sha256 hex], "ip": [CIDR]}}`; `sidik(X-BPT-Sertifikat)` (nginx's escaped
   PEM, DER hashed) is in that user's list; `X-BPT-IP` (never `X-Forwarded-For`) is in its networks; Redis rate limit
   per fingerprint (`BATAS_PANGGIL` 120/60 s, config `bpt_replikasi_batas_panggil`, not an integer refuses) gives 429; `incrby` first, then `expire` when the count is 1 or the key has no TTL, so a key never lives without one. nginx overwrites the three
@@ -51,6 +51,9 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   reason only in `replikasi.audit`'s JSON lines in `sites/<site>/logs/bpt.replikasi.log*` (10 MB x 10 rotated files; never the gate, a PEM or a
   record). `_jaga` logs `lolos`, the endpoint the one `ok` line per call. `buat_klien(email, keluar)` (mode sumber) creates or rotates the Website User and its key, written
   `key:secret` 0600; then fill `bpt_replikasi_klien`. It refuses an existing user with any other role (never demotes a real account).
+  The token gate's refusal of any other non-admin token caller (text `auth.TOLAK`, unchanged) logs through
+  `audit_terbatas` too (jenis `token`): a Desk user can send a token header with its cookie in a loop. Every audit
+  `path` is `replikasi.jalur()`, cut to 200 characters (the caller picks the path).
 - **Writes that skip doc_events** (`db.set_value`, `bulk_insert`, raw SQL on a replicated DocType) must call
   `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and `deploy/**` and `log._check`
   fails on a new one; once logged (or proven safe), add it to `log.TULIS_TERCATAT` with the reason.
@@ -72,6 +75,8 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   (commits; a GET is rolled back at the end, so the numbers must be committed there), then every read shares one
   snapshot. `kursor > urutan_terakhir()` is 417 "Kursor di depan sumber" (cloud restored from an old backup: on-prem
   alarms and resyncs in full), checked before `konfirmasi` so a future cursor never lets `bersihkan` purge.
+  `kursor < log.urutan_terendah() - 1` is 417 "Kursor terlalu lama" with an audit line: the rows after it are
+  purged (a client added after a purge, or on-prem restored to an old cursor), so the page would silently miss them.
   `halaman(kursor, batas)` (no auth, tested directly): log rows `urutan > kursor`, `batas + 1` read for `ada_lagi`;
   rows of a DocType outside `REPLIKA` are skipped but move the cursor. `ganti_nama` (applied first on-prem, `urutan`
   order), then `rekaman` (current rows via `skema.baca`) in `REPLIKA` order, then `hapus`. A touched name that is
@@ -90,3 +95,7 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
 - `simpan` skips `peran.ubah`: after any page that wrote Plant Floor or Workstation (a `bpt_mor` or company move), call
   `peran.sinkron()` so the on-prem scope follows.
 - After a cloud restore from an old backup, `tarik` answers 417 "Kursor di depan sumber": alarm and resync in full.
+  417 "Kursor terlalu lama" means the cursor is below the purge line: ask for `isi_awal` and a newer cursor.
+- ERPNext's Job Card writes `frappe.db.set_value("Workstation", ..., "status", ...)` (`job_card.py` around lines 1335,
+  1409, 1412). That skips doc_events, so no log row, and it is in ERPNext, outside the write scanner's `bpt/**`.
+  Reconciliation (§6.4) must cover Workstation status for that reason.
