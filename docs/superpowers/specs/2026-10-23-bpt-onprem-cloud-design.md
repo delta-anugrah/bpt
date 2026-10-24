@@ -130,7 +130,7 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 ### 6.1 Log perubahan di cloud (`bpt.replikasi.log`)
 
 - Tabel append-only `Log Replikasi` (DocType tanpa layar, `autoname: autoincrement`, ditulis tangan sesuai
-  `.claude/rules/frappe-json.md`). Isinya: nomor, `urutan` (kosong saat ditulis), `doctype`, `nama`, `jenis` (`simpan`,
+  `.claude/rules/frappe-json.md`). Isinya: nomor, `urutan` (kosong saat ditulis), `ref_doctype`, `nama`, `jenis` (`simpan`,
   `hapus`, `ganti_nama`, `gabung`), `nama_lama`, dan waktu. Hanya diisi di mode sumber.
 - Baris log ditulis **di transaksi yang sama** dengan perubahannya:
   - lewat satu doc_events `"*"` (hanya DocType di `REPLIKA`, hanya mode sumber): `on_change`, `after_delete`, dan
@@ -487,7 +487,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 
 1. `pengiriman._pindah` mengubah status Tabung LPG (Siap Kirim dan Beredar) dengan SQL mentah, tanpa hook dan tanpa
    menaikkan `modified`. Sinkron akan melewatkan pengiriman DO dan pembatalannya. Perbaikan: catat di log perubahan dan
-   naikkan `modified`/`modified_by` di UPDATE yang sama (P1). **Sudah:** `modified`/`modified_by` naik (P1); bagian log tetap P2.
+   naikkan `modified`/`modified_by` di UPDATE yang sama (P1). **Sudah:** `modified`/`modified_by` naik (P1) dan `log.catat_banyak` mencatatnya (P2).
 2. `setup.ensure_setup` menyiapkan gudang untuk setiap company yang disebut Plant Floor. Di salinan company itu tidak
    ada, jadi `migrate` gagal. Perbaikan: mode salinan hanya memproses company default (P3).
 3. Izin user MOR diperbarui lewat doc_events (`peran.ubah`), yang tidak jalan saat simpan apa adanya. Perbaikan:
@@ -502,7 +502,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
    Pin dan judul sudah di-escape. Akun owner yang menamai stasiun dengan HTML bisa menjalankan skrip di sesi penonton
    Pertamina, di cloud hari ini maupun di on-prem nanti. File sumber twin hanya ada di Mac Jesse, jadi perbaikannya
    menolak `< > " ' & \`` di nama Workstation, Plant Floor, dan Workstation Type lewat `utils.nama_aman` (`validate`
-   + `before_rename`; Frappe sendiri cuma blok `< >`). Escape di `bpt_live.bundle.js` dan pindai nama lama belum. **Sudah (P1).**
+   + `before_rename`; Frappe sendiri cuma blok `< >`). Nama lama dipindai oleh `utils.nama_tidak_aman` (dicek di `utils._check`); escape di `bpt_live.bundle.js` belum. **Sudah (P1).**
 8. Demo sekarang ada di belakang proxy Cloudflare. Hostname replikasi harus DNS-only (P5 dan P8).
 9. **Request ber-token melewati `peran.saring`.** `before_request` jalan sebelum autentikasi token, dan `peran._bebas`
    menganggap Guest bebas. Akibatnya, untuk request yang login lewat API key atau OAuth bearer, pengaman isolasi
@@ -515,7 +515,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 11. `allow_error_traceback` bawaan Frappe 1, jadi traceback tampil ke user Desk saat error 500. **Sudah (P1):** 0
     lewat `ensure_setup` (nggak ada `_check` yang assert; cek di System Settings setelah deploy).
 12. `bpt_buka_semua` membuka semua blokir dengan satu kunci config. Perbaikan: tidak berlaku di mode sumber dan
-    salinan, dan dijaga `_check` (P1).
+    salinan, dan dijaga `_check` (P1). **Sudah (P1).**
 13. `_check` yang ada memanggil hook request langsung, jadi tidak bisa menangkap masalah urutan siklus request.
     Perbaikan: uji request HTTP asli (`replikasi.auth._check`, sudah). Pengecualian: check ini wajib commit (request WSGI buka koneksi sendiri), jadi bersih-bersih di `finally` dengan user buangan sendiri.
 

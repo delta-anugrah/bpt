@@ -29,6 +29,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `tools.md` | What each script in `tools/` checks and needs |
 | `frappe-json.md` | Editing DocType, workspace, sidebar and icon JSON by hand |
 | `code-style.md` | How the code is written |
+| `replikasi.md` | Hybrid cloud/on-prem: `bpt_mode`, the `REPLIKA` allowlist, `simpan`, the change log and sequencer, the `tarik` endpoint and its guard layers |
 
 ### Skills
 
@@ -49,8 +50,9 @@ the same checks and know the same traps. Personal settings stay out of git.
 ### Settings and hooks
 
 - `permissions.allow`: the self-checks, the build and the bundle tests run without asking (once you accept the
-  folder trust dialog). `bpt.replikasi.auth._check` is kept OUT of the allow-list on purpose: it drives real HTTP and
-  commits a throwaway user (cleaned up in `finally`), so it prompts.
+  folder trust dialog). The checks that commit are kept OUT of the allow-list on purpose, so they prompt:
+  `bpt.replikasi.auth._check` and `bpt.replikasi.sumber._check` drive real HTTP with a throwaway user, and
+  `bpt.replikasi.log._check` (part 2) commits test log rows; all clean up in `finally`.
 - `permissions.deny`: `bench new-site` and `drop-site` (they ask for the MariaDB root password, so you run them),
   the sawit sites, turning on `developer_mode`, and setting the Anthropic key. Deny rules match command text only:
   a guard rail, not a security boundary.

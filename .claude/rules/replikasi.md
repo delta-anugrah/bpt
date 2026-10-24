@@ -32,7 +32,7 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
 - Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check` (rolled back, needs `seed_demo`), `.auth._check`
-  (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits a throwaway client), `.log._check` (part 1 rolled back, part 2 commits). The committing checks
+  (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.log._check` (part 1 rolled back, part 2 commits). The committing checks
   (`log`, `sumber`, `auth`) clean up after themselves; `log` and `sumber` also refuse to run (assert) unless the real
   config is mode tunggal and Log Replikasi is empty, so they never number real data. `konfig_uji` is only for these.
 - **Endpoint guard** (`sumber.py`, §6.2). Layer 4b (`auth.saring_token`): a user with role `replikasi.PERAN`

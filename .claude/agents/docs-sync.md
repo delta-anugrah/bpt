@@ -22,7 +22,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `pyproject.toml` `[tool.ruff]`, `.editorconfig`, `.eslintrc` | `.claude/rules/code-style.md` |
 | `bpt/peran.py`, roles, demo users | CLAUDE.md App map (`bpt/peran.py`), `.claude/rules/peran.md`, `leak-hunter` |
 | `bpt/rbs.py`, `bpt/api.py`, `bpt/stok.py`, `bpt/pengiriman.py`, `bpt/utils.py` | CLAUDE.md App map (`utils.nama_aman` also `.claude/rules/twin.md`, `peran.md`, `leak-hunter`) |
-| `bpt/replikasi/` (mode, skema, simpan) | `.claude/rules/replikasi.md`, CLAUDE.md App map and Commands, `/run-checks`, design spec Status |
+| `bpt/replikasi/` (mode, skema, simpan, log, sumber) | `.claude/rules/replikasi.md`, CLAUDE.md App map and Commands, `/run-checks`, design spec Status |
 | `auth_hooks`, `bpt/replikasi/auth.py`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
 | `bpt/asisten.py`, `bpt/laporan.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |

@@ -1,5 +1,9 @@
 # BPT Hybrid P1 (sisa) + P2: Implementation Plan
 
+> **Status: selesai (2026-10-23/24).** P1 sisa dan P2 sudah dikerjakan dan dites di branch `feat/bpt-onprem-cloud`.
+> Kotak di bawah tidak dicentang ulang; baca ini sebagai rencana awal. Kalau beda dengan kode, yang berlaku kode dan
+> `.claude/rules/replikasi.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fondasi replikasi (pengalih mode, tabel izin `REPLIKA`, simpan apa adanya) plus seluruh sisi cloud (log
