@@ -3,7 +3,8 @@
 # Built by .github/workflows/image.yml on a version tag; the droplet only pulls it (deploy/droplet/).
 # Layout follows frappe_docker's images/layered/Containerfile, so the compose of frappe_docker runs it unchanged.
 
-# The toolchain (Python 3.14.7, Node 24) of frappe/erpnext:v16.35.0, the image AutoERP runs on the same droplet.
+# The toolchain (Python 3.14.7, Node 24) of frappe/erpnext:v16.35.0, the image AutoERP runs on the same droplet; the
+# final stage swaps its Node for 24.22.1 (below).
 # Pinned by digest: a moving tag would build different images from the same commit.
 ARG BUILD_IMAGE=frappe/build:v16.35.0@sha256:1287daac854c11a0f422809e9d46f6e183609f98f6a80c81972a94b25c0c06ec
 ARG BASE_IMAGE=frappe/base:v16.35.0@sha256:e22739dbdcf1d2267711e369bc65cdd5f8ca15e4f474fe883cc9f1905cb4b023
@@ -51,6 +52,22 @@ RUN set -eux; \
 	chmod -R g=u /home/frappe/frappe-bench
 
 FROM ${BASE_IMAGE}
+
+# The base ships Node 24.21.0, open to CVE-2026-111497 (Brotli decoder RCE, 2026-10-21). A newer frappe/base moves to
+# Debian 13 and another Python, so only Node is replaced, the way the base installs it (as root, yarn 1.22.22, pnpm).
+ARG NODE_VERSION=24.22.1
+RUN set -eux; \
+	. "${NVM_DIR}/nvm.sh"; \
+	nvm install "${NODE_VERSION}"; \
+	nvm use "${NODE_VERSION}"; \
+	npm install -g yarn@1.22.22; \
+	corepack enable pnpm; \
+	nvm alias default "${NODE_VERSION}"; \
+	nvm uninstall 24.21.0; \
+	rm -rf "${NVM_DIR}/.cache" /root/.npm; \
+	test "$(ls "${NVM_DIR}/versions/node")" = "v${NODE_VERSION}"; \
+	test "$(readlink -f "${NVM_DIR}/current")" = "${NVM_DIR}/versions/node/v${NODE_VERSION}"; \
+	test "$(node -v)" = "v${NODE_VERSION}"
 
 USER frappe
 COPY --from=builder --chown=frappe:0 /home/frappe/frappe-bench /home/frappe/frappe-bench
