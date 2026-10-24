@@ -10,7 +10,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   module since 2026-09-12; never deploy it under bpt. A newer ERPNext `develop` doesn't build on this Frappe.
 - **MariaDB 11.8 LTS** (or 12.2.x). Not 12.3+: `TO_DATE` is reserved there and ERPNext's tax rules fail (error
   1064), so every DO breaks. Pin the image or package so an OS update can't move it.
-- **Python 3.14**, Node 24 (24.21 on the second machine), Redis.
+- **Python 3.14**, Node 24 at **24.22.1 or newer** on a host (CVE-2026-111497, 2026-10-21); the image is pinned to
+  exactly 24.22.1 in `deploy/Containerfile`, and `deploy/check_image.sh` fails on any other version. Redis.
 
 ## Database
 
