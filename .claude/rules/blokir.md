@@ -63,8 +63,9 @@ List) but out of reach, for everyone including Administrator. To make something 
     - create_menu dropdowns (sidebar header, Desktop avatar) drop Session Defaults, Reset/Edit Layout and, for
       non-System-Managers, System Health; Frappe's `has_role` answers false, not undefined, so role-gated menu
       items (a report's Edit, User Permissions) really hide; read-only roles get no bulk Edit/Assign/Tag;
-    - a route Frappe would hand to a Page the user doesn't have (a typed /desk/company for Pertamina) and every
-      blocked route show "not found"; refused website pages answer Frappe's 404 page, not a 403 with a traceback;
+    - a route Frappe would hand to a Page the user doesn't have (a typed /desk/company for Pertamina), a query
+      report not in `boot.user.all_reports` (`laporanAsing`: Frappe's get_script answered 403 with a blank page)
+      and every blocked route show "not found"; refused website pages answer Frappe's 404 page, not a 403 with a traceback;
     - the System and Users sidebars are only for System Managers; Show Links filters blocked and LAYAR doctypes
       before querying; a form's Connections drop LAYAR doctypes; exports offer no "Export in Background".
     Check after a change: a browser crawl of every kept list, report and form per role, typing into every filter

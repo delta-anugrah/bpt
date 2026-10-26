@@ -18,10 +18,11 @@ on the diff.
   `_tulis`): Company, the company's root Warehouse, its BPT
   Plant Floor(s) and their Workstations. Frappe filters on a doc's own Link fields only, so all four are needed (Retest
   Tabung and Tabung LPG link a Plant Floor, Downtime Entry a Workstation, the stock reports a Warehouse).
-  `sinkron` re-derives them on migrate, on a new or moved Workstation/Plant Floor, and when a Company permission is
-  added in Desk (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`).
+  `sinkron` re-derives them on migrate, on a new or moved Workstation/Plant Floor, when a Company permission is
+  added in Desk, and when a company's package (`Company.bpt_paket`) changes, which also gives or takes Paket Max
+  (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`).
   Pertamina has none.
-- A BPT User or Pemilik BPT with no Company permission, or a Pertamina MOR user with no BPT permission, would see every
+- A BPT User, Pemilik BPT or Paket Max holder with no Company permission, or a Pertamina MOR user with no BPT permission, would see every
   BPT (Frappe's default), so `saring` refuses them outright (fail closed); `_check` fails on one.
 - `pengiriman.isi`/`validate` only list and ship cylinders last retested at the DO company's BPTs.
 - Hardening from a tenant leak hunt (2026-10-20), for everyone but Administrator and System Manager:
@@ -32,7 +33,8 @@ on the diff.
   - Overrides: `query_report.run` (Downtime Analysis' chart rebuilt from the user's own rows), and ERPNext's
     unchecked `get_stock_summary`, `get_bin_details`, `get_workstations`. `has_website_permission` for Delivery Note
     follows Desk permission (ERPNext's allows any DO of a readable customer, and the sample customer is shared).
-  - Tabung LPG `do_terakhir` is permlevel 1 (not Pertamina); Asisten refuses a Link column to a doctype the asker
+  - Tabung LPG `do_terakhir` is permlevel 1 (read only by Paket Max and System Manager: not Pertamina, not the Pro
+    package); Asisten refuses a Link column to a doctype the asker
     can't read.
   - Second round, after the MOR role (2026-10-20): only the `erpnext.*` methods in `peran.ERPNEXT_BOLEH` (what BPT's
     screens call, crawled per role) are allowed, because many ERPNext stock helpers have no permission check;
@@ -50,7 +52,7 @@ on the diff.
   - Final sweep (2026-10-21): the search bar's global search (`peran.cari_global`, an override) keeps only records
     the user may read (Frappe checked the doctype only: owners saw other BPTs' DOs and gudang) and that still exist;
     `get_open_count` on an unreadable record is a 403, not Frappe's 500; Company's `check_if_transactions_exist`
-    runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators print their own DOs.
+    runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators on Max print their own DOs (Delivery Note is in `BACA`).
     A report call with no top-level `report_name` (export_query's `form_params`) is a 403, not Frappe's 500.
   - Accepted, low: every Desk user can list User and Item names (Frappe's Desk User select), and Connections counts
     on the shared Item/Customer count every company. The User list is "not found" for non-System-Managers (search bar
@@ -70,7 +72,7 @@ on the diff.
     `bpt.replikasi.auth._check` (real HTTP, not a direct hook call). Design:
     `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` §15 items 9-10.
   - **Owner-to-Pertamina stored XSS.** BPT Live draws a station's or BPT's name into `innerHTML`, and some `twin.js`
-    sinks don't escape it (`.claude/rules/twin.md`). So `utils.nama_aman` refuses `< > " ' & \`` in Workstation,
+    sinks don't escape it (`.claude/rules/twin.md`). So `utils.nama_aman` refuses `` < > " ' & ` `` in Workstation,
     Plant Floor and Workstation Type names, on both `validate` and `before_rename` (Frappe's own `validate_name`
     blocks only `< >`). Don't remove it; `utils.nama_tidak_aman` scans the stored names and `bpt.utils._check` fails if any has one.
   - Pre-PR audit (2026-10-26): Pertamina's registered BPT list was in the public bundle (`/assets` is readable by anyone,
@@ -80,3 +82,9 @@ on the diff.
     was a dialog on a kept screen). `kendali_twin` reads station counts and names without the asker's permissions,
     through a BPT from `_nama_sah`, this answer's moves or `tanya`'s `terbuka` (checked against the asker's BPTs), and
     refuses when there is none. Replayed by `peran._check`, `asisten._check` and `petatest`.
+  - Alokasi Tabung's scope is two hooks of its own (`hooks.py`: `permission_query_conditions` → `alokasi.kondisi`,
+    `has_permission` → `alokasi.boleh`): Frappe's User Permission filter lets a row with an empty `plant_floor`
+    through, and Pertamina's registered BPTs have none, so without them owners and operators would list those rows.
+    Pertamina reads and writes every row, a MOR user its MOR's, an owner or operator reads its own BPT's row only
+    (`alokasi._lingkup`). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
+    replays it.

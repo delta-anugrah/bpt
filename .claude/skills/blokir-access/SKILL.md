@@ -37,11 +37,11 @@ Note the method or route and the message:
 | a method under a blocked doctype, page or report that a kept screen calls | `bpt/blokir.py` | `METODE_BOLEH` |
 | an `erpnext.*` method a BPT screen calls, for the scoped roles | `bpt/peran.py` | `ERPNEXT_BOLEH` |
 | a whole sidebar (workspace) | `bpt/blokir.py` | `SIDEBAR_TETAP` |
-| read on a doctype or report for a role | `bpt/setup.py` | `BACA`, `LAPORAN`, `BACA_PERTAMINA`, `LAPORAN_PERTAMINA` |
+| read on a doctype or report for a role | `bpt/setup.py` | `BACA_PRO` (owners and operators, both packages), `BACA` and `LAPORAN` (Paket Max), `BACA_PERTAMINA`; our own DocTypes, reports and pages carry their roles in their JSON |
 
 The two gates are separate: an `erpnext.*` method that lives under a blocked module (say
 `…pricing_rule.apply_pricing_rule`) needs `METODE_BOLEH` for everyone and also `ERPNEXT_BOLEH` for the scoped roles
-(Pemilik BPT, BPT User, Pertamina, Pertamina MOR).
+(Pemilik BPT, BPT User, Paket Max, Pertamina, Pertamina MOR).
 
 | To block | File | List |
 |---|---|---|

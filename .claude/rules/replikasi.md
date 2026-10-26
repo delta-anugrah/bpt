@@ -1,6 +1,12 @@
 ---
 paths:
   - "bpt/replikasi/**"
+  - "bpt/bpt/doctype/retest_tabung/**"
+  - "bpt/bpt/doctype/tabung_lpg/**"
+  - "bpt/bpt/doctype/jejak_proses_tabung/**"
+  - "bpt/setup.py"
+  - "bpt/pengiriman.py"
+  - "bpt/stok.py"
 ---
 
 # Replication (hybrid cloud / on-prem)
@@ -20,7 +26,9 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   a new field fails `skema._check` until classified. When unsure, `tidak`. `TERLARANG` keys (owner, modified_by,
   `_comments`, `do_terakhir`, `warehouse`, costs, `operator`, ...) can never appear in `kolom()`.
 - SQL is generated: column names only from `kolom()` (backticked), values only as `%s` parameters, no `select *`.
-  `REPLIKA` is in dependency order (links exist before the record).
+  `REPLIKA` is in dependency order (links exist before the record). Replicated: Workstation Type, Plant Floor,
+  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung), Downtime Entry. Not: Alokasi Tabung (Pertamina
+  writes it; which side owns it is open, design §3 A2 note) and Company (`bpt_paket`).
 - **`simpan(doctype, rekaman, oleh)`** is the on-prem writer: parameterised SQL upsert, never a Document. A controller
   or doc_event would repeat what the cloud already did (`RetestTabung.after_insert`, `utils.workstation_changed` ->
   `catat_downtime`, `peran.ubah`). It keeps the source's `creation`/`modified`, sets `owner`/`modified_by` to `oleh`,
@@ -54,9 +62,12 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   The token gate's refusal of any other non-admin token caller (text `auth.TOLAK`, unchanged) logs through
   `audit_terbatas` too (jenis `token`): a Desk user can send a token header with its cookie in a loop. Every audit
   `path` is `replikasi.jalur()`, cut to 200 characters (the caller picks the path).
-- **Writes that skip doc_events** (`db.set_value`, `bulk_insert`, raw SQL on a replicated DocType) must call
-  `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and `deploy/**` and `log._check`
-  fails on a new one; once logged (or proven safe), add it to `log.TULIS_TERCATAT` with the reason.
+- **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated
+  DocType) must call `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and
+  `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a
+  named or variable table; `log._check` fails on a new one. Once logged (or proven to touch no replicated DocType),
+  add it to `log.TULIS_TERCATAT` with its count and the reason (`setup.isi_proses_contoh` was missed until
+  2026-10-26).
 - **Sequencer** `log.urutkan()` numbers committed log rows (`urutan`) under a per-database `GET_LOCK(log._kunci(), 0)`:
   busy returns 0 without waiting. It commits the caller's transaction (twice), so call it only at the start of
   `tarik`; it refuses inside a doc_event (commit is a no-op there) and rolls back before releasing the lock on any
@@ -93,7 +104,8 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
 - Decide accent-only or case-only name differences with SQL (MariaDB's collation), not Python string comparison;
   `sumber._lipat` is only an approximation.
 - `simpan` skips `peran.ubah`: after any page that wrote Plant Floor or Workstation (a `bpt_mor` or company move), call
-  `peran.sinkron()` so the on-prem scope follows.
+  `peran.sinkron()` so the on-prem scope follows, and `alokasi.sinkron()` (a new or moved BPT's Alokasi row and MOR;
+  `peran.ubah` does both on the cloud since PR #5).
 - After a cloud restore from an old backup, `tarik` answers 417 "Kursor di depan sumber": alarm and resync in full.
   417 "Kursor terlalu lama" means the cursor is below the purge line: ask for `isi_awal` and a newer cursor.
 - ERPNext's Job Card writes `frappe.db.set_value("Workstation", ..., "status", ...)` (`job_card.py` around lines 1335,

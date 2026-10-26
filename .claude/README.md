@@ -24,12 +24,12 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `cetak.md` | Every PDF through WeasyPrint; the Surat Jalan |
 | `peran.md` | Tenant scope (User Permissions) and every hardening from the leak hunts |
 | `brand.md` | The PERTA PAS whitelabel: settings, translations, icons, logos, theme |
-| `asisten.md` | Asisten BPT: tools, the four read-only locks, reports, camera |
+| `asisten.md` | Asisten BPT: tools, the four read-only locks, reports, the screens it opens, camera |
 | `twin.md` | BPT Live: the generated twin, the map, the Desk layout, caching, layout rules |
 | `tools.md` | What each script in `tools/` checks and needs |
-| `frappe-json.md` | Editing DocType, workspace, sidebar and icon JSON by hand |
+| `frappe-json.md` | Editing DocType, page, report, workspace, sidebar, icon and number card JSON by hand |
 | `code-style.md` | How the code is written |
-| `replikasi.md` | Hybrid cloud/on-prem: `bpt_mode`, the `REPLIKA` allowlist, `simpan`, the change log and sequencer, the `tarik` endpoint and its guard layers |
+| `replikasi.md` | Hybrid cloud/on-prem: `bpt_mode`, the `REPLIKA` allowlist, `simpan`, the change log, its write scanner and sequencer, the `tarik` endpoint and its guard layers |
 
 ### Skills
 

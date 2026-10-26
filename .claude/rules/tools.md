@@ -60,5 +60,5 @@ ports) or fix the script.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
 - `python3 port_twin.py`: see `twin.md`.
-- `python3 peta_satelit.py`: rebuilds the map's two satellite textures (`twin.md`). Its downloads (~130 MB) are cached in
+- `python3 peta_satelit.py`: rebuilds the map's two satellite textures (`twin.md`). Its downloads (~125 MB) are cached in
   `tools/out/peta_data`, and NOAA's server sometimes answers 503; the script retries.

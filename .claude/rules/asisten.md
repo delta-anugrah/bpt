@@ -72,7 +72,8 @@ final; the panel handles both). Firefox has none yet.
     decimals go as text in that format (`_desimal`); dates as YYYY-MM-DD; a Datetime report filter gets a full
     `YYYY-MM-DD HH:MM:SS` (a date alone sent Desk's Datetime control into a stack overflow);
   - reports: `laporan_boleh()` (module allow-list, not disabled or blocked, `is_permitted`, doctype readable with
-    report permission); their filters (`filter_laporan`) are read from the report script, minus Links to doctypes the
+    report permission); their filters (`filter_laporan`) are read from the report script by regex (keep plain filter objects, `fieldname`
+    first, as Rekap Harian and Status Stasiun do), minus Links to doctypes the
     asker can't read or that are blocked (blokir hides those); the context message lists both. Link and
     MultiSelectList values go through `_nama_sah` (another BPT's gudang made `peran._filter_laporan` answer 403 in a
     dialog), Select values must be options;

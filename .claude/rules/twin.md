@@ -127,6 +127,6 @@ page script. The page script resets `frappe.route_options` to `{}`, never `null`
 - **Station and BPT names reach `innerHTML`**, and `twin.js` does not escape them everywhere (`where()`'s
   `${ST[K.pas].n} · tunggu sortir`, `cylStatus()`); the standalone that would fix that at the generator is not in this
   repo. So the names are kept HTML-safe at the source: `utils.nama_aman` (`validate` and `before_rename` on
-  Workstation, Plant Floor, Workstation Type) refuses `< > " ' & \`` (owner-to-Pertamina stored XSS, see `.claude/rules/peran.md`; `utils._check`). Don't remove it, names stored before it aren't re-checked, and escape or validate any
+  Workstation, Plant Floor, Workstation Type) refuses `` < > " ' & ` `` (owner-to-Pertamina stored XSS, see `.claude/rules/peran.md`; `utils._check`). Don't remove it (`utils.nama_tidak_aman` scans the stored names and `utils._check` fails on one), and escape or validate any
   other record text you add to the twin. `frappe.show_alert` and `msgprint` render HTML too: escape anything from the URL
   (`route_options.plant_floor`) or a record with `frappe.utils.escape_html` (a reflected XSS, audit 2026-10-26).

@@ -8,13 +8,15 @@
   - OAuth provider bawaan Frappe dimatikan;
   - celah di app sekarang ditambah di §15.
 - **Revisi 2:** jawaban Abel (2026-10-23): celah app sekarang langsung ditambal, hapus jadi arsip, tidak ada tenggat.
-- **Branch:** `feat/bpt-onprem-cloud`, dicabang dari `deploy/demo-smagri` (PR #1 masih open; pipeline image ada di sana)
+- **Branch:** `feat/bpt-onprem-cloud`, dicabang dari `deploy/demo-smagri` (PR #1 sudah di-merge ke `main`; PR #5 `feat/alokasi-laporan-paket` dari Jesse di-merge ke branch ini 2026-10-26)
 - **Status:** draf desain. Dibangun bertahap di branch ini, fitur replikasi mati secara default. **Sudah
   diimplementasi dan dites (2026-10-23):** perbaikan keamanan app sekarang, §15 nomor 1, 7, 9, 10, 11, 12, 13 (di
   branch ini, bukan PR terpisah seperti rencana awal); **fase P1 selesai** (saklar `bpt_mode`, allowlist `REPLIKA`,
   penulis on-prem `simpan`, `_pindah` menaikkan `modified`); **fase P2 selesai** (log perubahan dan pengurut, isi awal,
   pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. Sisa: P3
   dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
+- **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
+  yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; desainnya belum diubah.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
   "penting sangat".
 - **Diagram untuk bos:** <https://claude.ai/artifact/HUEHu72uckNr9LwaeJsMky> (private; menggambarkan revisi 0)
@@ -32,6 +34,11 @@ branch terpisah. Kode dan demo yang ada tidak terganggu, dan fiturnya siap saat 
 
 1. Server on-prem Pertamina menampilkan data operasional semua BPT (BPT Live, Retest Tabung, Tabung LPG, stasiun,
    downtime, Analisis Downtime) dengan jeda paling lama sekitar 2 menit dalam kondisi normal.
+   *Catatan 2026-10-26:* sejak keputusan Jesse 2026-10-22 Pertamina tidak lagi punya layar stasiun, downtime, atau
+   Analisis Downtime (`setup.BACA_PERTAMINA` = Plant Floor saja). Yang Pertamina pakai: BPT Live, Laporan (Dasbor
+   Proses, Rekap Harian, Status Stasiun), Alokasi, dan Asisten. Laporan hanya membaca field yang sudah ada di
+   `REPLIKA` (`gas_dibuang` masuk 2026-10-26). Pertanyaan terbuka: tujuan ini disesuaikan, dan apakah Downtime Entry
+   masih perlu disalin (di on-prem tidak ada lagi yang membacanya).
 2. Semua koneksi dibuka dari sisi Pertamina (keluar, HTTPS 443). Cloud tidak pernah bisa membuka koneksi ke jaringan
    Pertamina.
 3. Hanya data operasional yang keluar dari cloud, lewat daftar izin per DocType dan per field (allowlist). Data bisnis
@@ -71,6 +78,12 @@ branch terpisah. Kode dan demo yang ada tidak terganggu, dan fiturnya siap saat 
 | A6 | Tahap awal (pilot) di bawah 20 BPT; sizing server ditentukan saat deal (P8) | Mekanismenya sudah dirancang sampai sekitar 600 BPT |
 | A7 | Hapus di cloud tidak menghapus salinan Pertamina; datanya masuk arsip dan hanya dihapus permanen kalau admin Pertamina setuju (diputuskan Abel 2026-10-23 untuk sekarang; dikonfirmasi lagi saat kontrak) | Kalau salinan harus ikut menghapus, arsip diganti hapus otomatis untuk koreksi saja, tetap dengan batas di §6.3 |
 
+*Catatan A2, 2026-10-26:* Alokasi Tabung (Jesse 2026-10-22) diisi Pertamina (semua baris; user MOR baris MOR-nya) dan
+dibaca owner/operator untuk BPT-nya sendiri, jadi A2 tidak lagi berlaku penuh. DocType ini tidak ada di `REPLIKA`.
+Daftar BPT terdaftar Pertamina (`bpt/terdaftar.json`, 106 BPT MOR 3) ikut di image, jadi ada juga di cloud.
+Pertanyaan terbuka: Alokasi diisi di mana (di on-prem lalu dikirim ke cloud lewat endpoint tulis sempit §13, atau di
+cloud, yang berarti akun Pertamina di cloud, anti-tujuan §2), dan boleh tidaknya daftar terdaftar ada di cloud.
+
 ## 4. Arsitektur
 
 ```
@@ -105,7 +118,7 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 | --- | --- | --- |
 | Workstation Type | `workstation_type`, `description` | `hour_rate`, `workstation_costs` (biaya) |
 | Plant Floor | `floor_name`, `company` (hanya teks namanya), `bpt_kode`, `bpt_kota`, `bpt_wilayah`, `bpt_target_harian`, `bpt_operator_keliling`, `bpt_data_contoh`, `bpt_lintang`, `bpt_bujur`, `bpt_mor` | `warehouse` (stok) |
-| Workstation | `workstation_name`, `workstation_type`, `plant_floor`, `status`, `production_capacity`, `bpt_stasiun`, `bpt_jumlah_operator`, `bpt_mati_sejak` | `hour_rate`, `workstation_costs`, `working_hours`, `holiday_list`, `warehouse`, `on_status_image`, `off_status_image` (file), `disabled` |
+| Workstation | `workstation_name`, `workstation_type`, `plant_floor`, `status`, `production_capacity`, `bpt_stasiun`, `bpt_jumlah_operator`, `bpt_mati_sejak` | `hour_rate`, `workstation_costs`, `working_hours`, `holiday_list`, `warehouse`, `on_status_image`, `off_status_image` (file), `disabled`, `description` (teks bebas), `total_working_hours` |
 | Tabung LPG | `tabung_code`, `kode_pabrikan`, `no_seri`, `tahun_pembuatan`, `berat_tertulis`, `status`, `retest_terakhir`, `bpt_terakhir`, `retest_berikutnya`, `jumlah_retest` | `do_terakhir` (permlevel 1, data DO) |
 | Retest Tabung | semua field operasionalnya (`tabung` sampai `torsi_valve`) dan anak `jejak_proses` | - |
 | Jejak Proses Tabung (anak) | `idx`, `langkah`, `stasiun`, `waktu`, `sumber`, `hasil`, `status`, `bukti` | - |
@@ -115,15 +128,18 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 - `owner` dan `modified_by` berisi email user cloud (data pribadi), jadi **tidak** dikirim. Di on-prem keduanya diisi
   user replikasi lokal. `_comments`, `_assign`, `_liked_by`, `_user_tags`, `_seen` juga tidak dikirim.
 - Tidak pernah disalin: User, Has Role, User Permission, Company, Warehouse, Item, semua dokumen stok, Delivery Note,
-  Customer, File, Comment, Version, Communication, log apa pun, dan pengaturan.
+  Customer, File, Comment, Version, Communication, log apa pun, dan pengaturan. Alokasi Tabung juga belum disalin
+  (arahnya Pertamina ke owner; catatan A2, 2026-10-26).
 - Query endpoint **dibangkitkan dari `REPLIKA`**, tidak pernah ditulis tangan dan tanpa `select *`. Izin permlevel
   Frappe tidak berlaku di SQL mentah, jadi `REPLIKA` satu-satunya pagar. `_check` membandingkan kunci respons dengan
   `REPLIKA` dan gagal kalau ada kunci lebih. Field terlarang (`do_terakhir`, `warehouse`, biaya, `owner`,
   `modified_by`, `_comments`, dan lainnya) dicek tidak pernah muncul.
 - `bukti` (Jejak) berisi nama file foto kamera di langkah 8 dan 12 (`IMG-SMD-...-08-...jpg`). Teksnya ikut sebagai
   nama saja; file-nya tidak (bukan tujuan).
-- `remarks` (Downtime Entry) teks bebas. Pertamina sudah membacanya hari ini, jadi tetap dikirim, tapi bisa memuat
-  data pribadi kalau operator menulis nama. Saat diekspor (CSV, Excel), awalan `=`, `+`, `-`, `@` dinetralkan.
+- `remarks` (Downtime Entry) teks bebas, bisa memuat data pribadi kalau operator menulis nama. Saat diekspor (CSV,
+  Excel), awalan `=`, `+`, `-`, `@` dinetralkan. *Catatan 2026-10-26:* alasan lama "Pertamina sudah membacanya" tidak
+  berlaku lagi (sejak Jesse 2026-10-22 Pertamina tidak membaca Downtime Entry). Pertanyaan terbuka: Downtime Entry,
+  atau `remarks`-nya, tetap disalin atau pindah ke `tidak`.
 
 ## 6. Cara kerja sinkron
 
@@ -138,10 +154,13 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
     jalan saat `on_trash` dilewati; `"*"` membuat `REPLIKA` satu-satunya daftar. (Spec revisi 2 menulis
     `after_insert`, `on_update`, `on_trash`, `after_rename` per DocType.) Rename dengan gabung dicatat sebagai `gabung`;
   - secara eksplisit di jalur yang melewati hook (`log.catat`/`catat_banyak`): `pengiriman._pindah` (SQL mentah),
-    bulk insert di `seed_demo` dan `deploy/droplet/seed_panjang.py`;
+    bulk insert di `seed_demo` dan `deploy/droplet/seed_panjang.py`, dan `setup.isi_proses_contoh` (`bulk_update`,
+    2026-10-26);
   - perubahan baris anak (Jejak) tercatat lewat induknya.
-- Kode baru tidak boleh menulis SQL mentah ke tabel `REPLIKA` tanpa mencatat log. Ini dijaga `_check` yang mencari SQL
-  tulis ke tabel-tabel itu di kode bpt.
+- Kode baru tidak boleh menulis ke tabel `REPLIKA` tanpa mencatat log: SQL mentah, `frappe.db.set_value`/`delete`/
+  `bulk_insert`/`bulk_update` (nama DocType berupa teks atau variabel), `_bulk` dan `frappe.qb.update`. Ini dijaga
+  `log._check`, yang memindai `bpt/**/*.py` dan `deploy/**/*.py`; yang aman masuk `log.TULIS_TERCATAT` dengan
+  alasannya.
 - **Pengurut (sequencer).** Di awal setiap `tarik`, di bawah kunci database bernama (`GET_LOCK`), baris yang sudah
   commit dan belum punya `urutan` diberi nomor berurutan menurut nomornya. Baris dari transaksi yang belum commit belum
   terlihat, jadi nanti mendapat nomor lebih besar. Hasilnya tidak ada perubahan yang terlewat, tanpa jendela tumpang
@@ -238,7 +257,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
   - DocType harus ada di `REPLIKA`;
   - field di luar izin dibuang dan dicatat, supaya cloud yang lebih baru tetap kompatibel;
   - tipe dan panjang dicek; nilai Select harus salah satu opsi field-nya di meta lokal;
-  - pola `name` per DocType dicek (misal `RTB-\d{7}`), dan nama tidak boleh berisi `< > " ' & \``;
+  - pola `name` per DocType dicek (misal `RTB-\d{7}`), dan nama tidak boleh berisi `` < > " ' & ` ``;
   - `bukti` harus kosong atau berpola `IMG-...jpg`;
   - target Link harus ada di lokal atau datang di halaman yang sama (kalau tidak, halaman ditunda);
   - jumlah baris anak dibatasi;
@@ -262,8 +281,8 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
   kritis menyala.
 - **Setelah commit:**
   - bersihkan cache dokumen yang berubah;
-  - jalankan `peran.sinkron()` kalau ada Plant Floor atau Workstation yang berubah, karena izin user MOR tergantung
-    `Plant Floor.bpt_mor` dan stasiunnya;
+  - jalankan `peran.sinkron()` dan `alokasi.sinkron()` kalau ada Plant Floor atau Workstation yang berubah (izin user
+    MOR tergantung `Plant Floor.bpt_mor` dan stasiunnya; baris Alokasi Tabung BPT baru atau pindah ikut);
   - panggil `utils.publish(plant_floor)` sekali per BPT yang berubah, supaya BPT Live bergerak.
 - **Kalau gagal:** coba lagi dengan jeda bertambah (1, 2, 4, sampai maksimal 15 menit, dengan jitter). Status disimpan
   di Single DocType (misal `Status Replikasi`): sukses terakhir, error terakhir, kursor, jeda, dan jumlah.
@@ -304,7 +323,9 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 - Yang dimatikan:
   - `seed_demo` (ditolak) dan `stok.tutup_kemarin` (dilewati);
   - layar stok dan DO;
-  - Asisten: flag di boot menyembunyikan tombolnya, dan endpoint-nya menolak;
+  - Asisten: flag di boot menyembunyikan tombolnya, dan endpoint-nya menolak (*catatan 2026-10-26:* paket Pertamina,
+    Jesse 2026-10-22, memuat Asisten. Mati di on-prem berarti Pertamina kehilangan Asisten; nyala berarti butuh egress
+    ke API Anthropic di luar `replikasi.<domain>`, data Pertamina ke luar negeri, T17. Pertanyaan terbuka);
   - penyedia OAuth (semua mode, §6.2) dan pendaftaran user;
   - login password. User masuk lewat SSO saja (`disable_user_pass_login = 1`); Administrator darurat lewat konsol
     server.
@@ -343,10 +364,10 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 | T15 | Rahasia bocor | Tidak disimpan di git atau site_config polos, tapi di file Docker secret 0400 (dimuat lewat hook `extra_config` Frappe); gitleaks di CI; rotasi terjadwal | P5 |
 | T16 | Data diam-diam berbeda | Pencocokan dengan hash isi dan alarm | P3, P4 |
 | T17 | Data keluar negeri lewat Asisten | Asisten mati di on-prem; di cloud tetap dengan empat kuncinya | P3 |
-| T18 | XSS tersimpan dari nama stasiun atau BPT | **Sudah:** `utils.nama_aman` (`validate` + `before_rename`) menolak `< > " ' & \`` di nama Workstation/Plant Floor/Workstation Type, jadi titik `twin.js` yang belum di-escape (`where()`, `cylStatus()`) aman. On-prem menolak lagi saat impor. Nama lama dipindai `utils.nama_tidak_aman` (dicek di `utils._check`); escape di `bpt_live.bundle.js` belum | P1 (sudah) |
+| T18 | XSS tersimpan dari nama stasiun atau BPT | **Sudah:** `utils.nama_aman` (`validate` + `before_rename`) menolak `` < > " ' & ` `` di nama Workstation/Plant Floor/Workstation Type, jadi titik `twin.js` yang belum di-escape (`where()`, `cylStatus()`) aman. On-prem menolak lagi saat impor. Nama lama dipindai `utils.nama_tidak_aman` (dicek di `utils._check`); escape di `bpt_live.bundle.js` belum | P1 (sudah) |
 | T19 | Log atau ekspor membocorkan data atau menyuntik formula | Log hanya berisi jumlah, nama dokumen, dan durasi; ekspor menetralkan awalan `= + - @` | P1, P6 |
 | T20 | Orang dalam di sisi cloud (admin kita) | Hak minimal, akun admin terpisah dengan MFA di server, audit log | P5, P7 |
-| T21 | Traceback membocorkan isi sistem | `allow_error_traceback = 0` (diatur `ensure_setup`; tidak ada `_check` yang assert) | P1 |
+| T21 | Traceback membocorkan isi sistem | `allow_error_traceback = 0` (diatur `ensure_setup`; `replikasi.auth._check` meng-assert-nya) | P1 |
 | T22 | Pintu darurat `bpt_buka_semua` dibuka | Tidak berlaku di mode sumber dan salinan, dan `_check` gagal kalau diisi | P1 |
 | T23 | Pengambil data rusak menulis sampah ke salinan | Validasi §6.3, kursor milik sendiri, pencocokan | P3 |
 
@@ -457,8 +478,8 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 | P8 | Setelah deal: pilih provider, siapkan server, SSO, pentest pihak ketiga, go-live | Ya |
 
 - Perbaikan keamanan app sekarang (§15 nomor 7, 9, 10, 11, 12, 13) **sudah dikerjakan di branch ini** (Abel 2026-10-23;
-  rencana awal PR terpisah, tapi dikerjakan di sini), dibuktikan dengan uji lokal dulu, TDD. Nanti di-cherry-pick/PR
-  ke `main` lalu demo di-update (butuh oke Abel buat deploy). P1 dan P2 sudah selesai di branch ini (rencana: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`).
+  rencana awal PR terpisah, tapi dikerjakan di sini), dibuktikan dengan uji lokal dulu, TDD. Nomor 7, 9, 10, 11, 13
+  sudah masuk `main` lewat PR #2 (`fix/keamanan-token-oauth`, 913c049); nomor 12 masih di branch ini. P1 dan P2 sudah selesai di branch ini (rencana: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`).
 - Tidak ada tenggat demo (Abel 2026-10-23), jadi urutan P1 sampai P7 diikuti.
 - Aturan branch:
   - Kode baru sebisa mungkin di file sendiri.
@@ -491,7 +512,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 2. `setup.ensure_setup` menyiapkan gudang untuk setiap company yang disebut Plant Floor. Di salinan company itu tidak
    ada, jadi `migrate` gagal. Perbaikan: mode salinan hanya memproses company default (P3).
 3. Izin user MOR diperbarui lewat doc_events (`peran.ubah`), yang tidak jalan saat simpan apa adanya. Perbaikan:
-   panggil `peran.sinkron()` setelah halaman yang mengubah Plant Floor atau Workstation (P3).
+   panggil `peran.sinkron()` dan `alokasi.sinkron()` setelah halaman yang mengubah Plant Floor atau Workstation (P3).
 4. `RetestTabung.after_insert` dan Workstation `on_update` punya efek samping (jumlah retest, status, downtime).
    Perbaikan: simpan apa adanya (P1).
 5. Login API key Frappe mengabaikan `User.restrict_ip`, dan `request_ip` dari `X-Forwarded-For` bisa dipalsukan. nginx
@@ -501,7 +522,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 7. Nama stasiun dari record masuk ke `innerHTML` tanpa escape di `twin.js` (`where()` dan `cylStatus()`, lewat panel).
    Pin dan judul sudah di-escape. Akun owner yang menamai stasiun dengan HTML bisa menjalankan skrip di sesi penonton
    Pertamina, di cloud hari ini maupun di on-prem nanti. File sumber twin hanya ada di Mac Jesse, jadi perbaikannya
-   menolak `< > " ' & \`` di nama Workstation, Plant Floor, dan Workstation Type lewat `utils.nama_aman` (`validate`
+   menolak `` < > " ' & ` `` di nama Workstation, Plant Floor, dan Workstation Type lewat `utils.nama_aman` (`validate`
    + `before_rename`; Frappe sendiri cuma blok `< >`). Nama lama dipindai oleh `utils.nama_tidak_aman` (dicek di `utils._check`); escape di `bpt_live.bundle.js` belum. **Sudah (P1).**
 8. Demo sekarang ada di belakang proxy Cloudflare. Hostname replikasi harus DNS-only (P5 dan P8).
 9. **Request ber-token melewati `peran.saring`.** `before_request` jalan sebelum autentikasi token, dan `peran._bebas`
@@ -513,7 +534,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
     lalu memakai nomor 9 untuk menembus isolasi antar-BPT. Klien yang didaftarkan orang luar juga bisa dipakai untuk
     phishing. **Sudah (P1):** `ensure_setup` matikan registrasi, `blokir` blokir endpoint penyedia; dibuktikan lewat `replikasi.auth._check` (register_client sebagai Guest nggak bikin apa-apa).
 11. `allow_error_traceback` bawaan Frappe 1, jadi traceback tampil ke user Desk saat error 500. **Sudah (P1):** 0
-    lewat `ensure_setup` (nggak ada `_check` yang assert; cek di System Settings setelah deploy).
+    lewat `ensure_setup`; `replikasi.auth._check` meng-assert-nya (registrasi klien OAuth juga mati).
 12. `bpt_buka_semua` membuka semua blokir dengan satu kunci config. Perbaikan: tidak berlaku di mode sumber dan
     salinan, dan dijaga `_check` (P1). **Sudah (P1).**
 13. `_check` yang ada memanggil hook request langsung, jadi tidak bisa menangkap masalah urutan siklus request.

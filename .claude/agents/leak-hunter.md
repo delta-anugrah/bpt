@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, laporan.py, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, laporan.py, alokasi.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -10,9 +10,13 @@ You hunt tenant leaks in the bpt Frappe app. You never edit files and never writ
 
 A leak is any request through which a role gets data outside its scope (`.claude/rules/peran.md`):
 
-- BPT User (operator): one BPT. Pemilik BPT (owner): its company's BPTs.
-- Pertamina MOR: the BPTs of one MOR, operations only. Pertamina: every BPT, operations only (no stock, DOs or
-  customers).
+- BPT User (operator): one BPT. Pemilik BPT (owner): its company's BPTs. Without the role Paket Max (company on
+  Pro) neither may reach BPT Live, the Asisten, stations, downtime, stock or DOs (CLAUDE.md, Packages).
+- Pertamina MOR: the BPTs of one MOR. Pertamina: every BPT. Both read retests, cylinders, BPT Live, Laporan and the
+  Asisten, write Alokasi (Pertamina every row, a MOR user its MOR's), and read no stock, DOs, customers, station or
+  downtime screens (stations only through a BPT: `api.twin_snapshot`, Status Stasiun, `kendali_twin`). Owners and
+  operators read only their own BPT's Alokasi row; Pertamina's registered list (`bpt/terdaftar.json`) goes only to
+  Pertamina, a MOR user (its MOR) and System Managers.
 
 Also a leak: reaching a blocked module (`.claude/rules/blokir.md`), Asisten BPT writing anything
 (`.claude/rules/asisten.md`), or an error, dialog or 500 that shows another company's data.
@@ -54,7 +58,7 @@ Check every change against the bypass classes found so far:
     for a new endpoint, hook or integration user that relies on
     `frappe.session.user` in `before_request`; `frappe.integrations.oauth2.*` no longer refused by `blokir`; or OAuth
     dynamic registration back on (`setup` sets it off).
-13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `< > " ' & \`` in
+13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `` < > " ' & ` `` in
     Workstation/Plant Floor/Workstation Type names, on `validate` and `before_rename`); any new record text added to
     the twin must be escaped or validated. Reflected HTML too: a URL or route-option value (`?plant_floor=`) passed to
     `frappe.show_alert` or `msgprint`, which render HTML.

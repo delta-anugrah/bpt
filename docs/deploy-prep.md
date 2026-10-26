@@ -40,7 +40,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - `bench setup production` (nginx + supervisor) instead of `bench start`, which is a dev server (Werkzeug debugger,
   auto-reload).
 - Restart the workers after any `hooks.py` change, then `clear-cache`: old workers write the old hooks back into the
-  cache and silently drop `peran.saring`, `auth_hooks` (the token gate reopens) and the permission overrides (CLAUDE.md, Commands).
+  cache and silently drop `peran.saring`, `auth_hooks` (the token gate reopens), Alokasi Tabung's scope hooks (owners
+  and operators would list Pertamina's registered rows) and the permission overrides (CLAUDE.md, Commands).
 - Scheduler on (`bench --site <site> enable-scheduler`): `stok.tutup_kemarin` closes each day's stock at night.
 
 ## Live update (BPT Live without refresh)
@@ -63,6 +64,10 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   config key `bpt_demo_sandi`, never a deployed site; on the demo server `deploy/droplet/akun_demo.py` recreates them as
   `@example.test` with random passwords in `akun-demo.txt`). Don't run it on a real site, or
   delete the sample BPTs and the `*.test` users before go-live.
+- `seed_demo` (and `seed_panjang.py`) also writes sample allocations (`alokasi.contoh`, DATA CONTOH) onto every
+  Alokasi Tabung row, including the 106 real BPTs of Pertamina's registered list (`bpt/terdaftar.json`), whose rows
+  `alokasi.sinkron` creates on every migrate of every site. On a seeded site, reset `alokasi_harian` and `annealing`
+  before go-live, or never seed it.
 - Real users get roles and scope through `bpt/peran.py` (`.claude/rules/peran.md`); run `peran._check` after
   loading them.
 
@@ -71,10 +76,11 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - HTTPS only (`bench setup lets-encrypt` or the host's certificate).
 - Secrets (DB root password, Anthropic key, site `encryption_key`) outside git; site_config.json is per server.
 - Run `leak-hunter` (`.claude/agents/`) on any change to permissions, APIs, Asisten or reports before deploying it.
-- Header auth (API key, OAuth bearer, Basic) is refused for everyone but Administrator and System Manager
-  (`replikasi.auth.saring_token`), and the OAuth provider is off. `bpt.replikasi.auth._check` confirms that gate
+- Header auth (API key, OAuth bearer, Basic) is refused for everyone but Administrator and System Manager, plus the
+  replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) (`replikasi.auth.saring_token`),
+  and the OAuth provider is off. `bpt.replikasi.auth._check` confirms that gate
   (a Guest `register_client` creates nothing; a non-admin token request is refused). Migrate also sets
-  `allow_error_traceback` 0 (no `_check` asserts it; confirm in System Settings after a deploy).
+  `allow_error_traceback` 0 (`bpt.replikasi.auth._check` asserts it).
 
 ## Replication (hybrid cloud / on-prem, P2 cloud side)
 

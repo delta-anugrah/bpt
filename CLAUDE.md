@@ -52,7 +52,9 @@ From the bench (`$BPT_BENCH`; `~/Desktop/bpt-bench` on the original Mac):
 bench start                                               # long-running; keep it in its own terminal tab. Restart it after
                                                           # editing hooks.py: its workers keep the old hooks in memory and
                                                           # can write them back into the cache, which silently drops
-                                                          # peran.saring, auth_hooks (the token gate) and the overrides. Then clear-cache.
+                                                          # peran.saring, auth_hooks (the token gate), the overrides, Alokasi
+                                                          # Tabung's scope hooks (owners would list Pertamina's registered rows)
+                                                          # and the Company package hook. Then clear-cache.
                                                           # Never delete a hooked function before that: the cached hooks
                                                           # still call it and every request answers 500
 bench --site bpt.localhost migrate
@@ -61,7 +63,7 @@ bench build --app bpt                                     # utils.assets_segar (
                                                           # deleted CSS for up to 10 minutes after every build
 bench --site bpt.localhost execute bpt.setup.seed_demo    # sample BPTs (setup.SITUS); seeds only a BPT with no records
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
-bench --site bpt.localhost execute bpt.peran._check       # each role sees only its BPTs (lists, reports, APIs); rolled back
+bench --site bpt.localhost execute bpt.peran._check       # each role sees only its BPTs (lists, reports, Laporan, Alokasi, APIs) and Pro loses Max; rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # Asisten BPT's read-only locks; no API call
 bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downtime log, stock closing; rolled back
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable; bpt_buka_semua refused outside mode tunggal; no writes
@@ -90,12 +92,14 @@ so use `python3.14`).
     (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin`.
+  - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`; Company
+    `on_update` → `peran.ubah` (the package).
 - `bpt/setup.py`:
   - `ensure_setup` first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then adds the custom
     fields, the Workstation Types Otomatis/Manual and the role permissions: BPT User and
     Pemilik BPT read Plant Floor and Company (`BACA_PRO`), Paket Max reads the rest (`BACA`: stations, downtime, stock,
     DOs, plus report on the stock views; it takes them off BPT User and Pemilik BPT on every migrate), Pertamina reads
-    the BPT only (`BACA_PERTAMINA`; no station or downtime screens, 2026-10-22). It sets up
+    the BPT only (`BACA_PERTAMINA`; no station or downtime screens, Jesse 2026-10-22). It sets up
     every BPT company's gudang and turns its accounting off, then runs `peran.sinkron`. Via `_ensure_brand` it also
     turns off two Frappe defaults: `allow_error_traceback` and OAuth dynamic client registration (`.claude/rules/brand.md`).
   - **Only BPT is used.** No buying, selling, accounting, taxes or HR. ERPNext stays installed (a DO still needs
@@ -103,7 +107,8 @@ so use `python3.14`).
     sidebars, `bpt/blokir.py`'s three layers, the allow-lists, the escape hatch): `.claude/rules/blokir.md`. Every
     PDF and the Surat Jalan: `.claude/rules/cetak.md`.
     - Perpetual inventory is off, so stock posts no GL.
-    - Everything BPT uses sits in the BPT sidebar (Produksi, Mesin, Persediaan, Pengiriman). Frappe keeps that
+    - Everything BPT uses sits in the BPT sidebar (Produksi, Mesin, Persediaan, Pengiriman) or in Laporan's and
+      Alokasi's own sidebars; which ones a role gets: Packages. Frappe keeps the current
       sidebar while the target is in it; a direct URL to a stock doctype shows ERPNext's Stock sidebar.
       Manufacturing and Stock use the BPT sidebar's names and icons (`LABEL`, `IKON_MENU`; keep them in step with
       `workspace_sidebar/bpt.json`). Frappe's `set_sidebar_for_page` jumped to the first sidebar for Tree views
@@ -115,8 +120,9 @@ so use `python3.14`).
     users. Each retest gets `gas_dibuang` (`gas_contoh`, fixed per name: ~10 % empty, else 0.02–0.8 kg; station 3's
     trail row says how much). `setup.isi_proses_contoh()` filled the records seeded before the processes were charted
     (2026-10-22: gas, kelas R1 ~25 % else R3 with R1's Sandblast row dropped, paint on Lulus non-R1, ~40 % of Pengembangan
-    afkirs made Bocor with their trail cut at the leak test, only on records with no job class); it only touches empty values,
-    so a rerun changes nothing. Those records' paint thickness doesn't match their old trail's Tebal Cat row (known gap until
+    afkirs made Bocor with their trail cut at the leak test, only on records with no job class); every change is guarded by an empty value or an empty job class,
+    so a rerun changes nothing. It writes with `bulk_update`/`db.delete`/`db.set_value`, so it logs the retests it rewrites for
+    replication itself (`log.catat_banyak`). Those records' paint thickness doesn't match their old trail's Tebal Cat row (known gap until
     the planned wipe and reseed, Status 0).
     Those records have no Tebal Plat afkir (the new seed does).
 - **Packages (Jesse 2026-10-22, priced per BPT per month in the pricing doc):** `Company.bpt_paket`, Pro or Max (blank
@@ -144,8 +150,8 @@ so use `python3.14`).
   - A Beranda shortcut the user may not open renders an empty block; the theme hides it (`.ce-block:has(…:empty)`).
 - `bpt/peran.py`: who sees which BPT (Jesse 2026-10-20). Roles:
   - **Pertamina** reads every BPT: retests, cylinders, BPT Live, Asisten (one plan, above). No stock, DOs or customers, and no
-    station or downtime screens or Manufacturing icon (Jesse 2026-10-22: never used). BPT Live and the Asisten's
-    station moves read stations through the BPT (`api.twin_snapshot`, `asisten.kendali_twin`: `get_all` after the
+    station or downtime screens or Manufacturing icon (Jesse 2026-10-22: never used). BPT Live, Laporan's Status
+    Stasiun and the Asisten's station moves read stations through the BPT (`api.twin_snapshot`, `asisten.kendali_twin`: `get_all` after the
     Plant Floor check).
   - **Pertamina MOR** reads the same for one of Pertamina's 8 regions (`MOR`): `User.bpt_mor` names the region,
     `Plant Floor.bpt_mor` each BPT's; `atur_mor` writes Plant Floor and Workstation permissions for that MOR's BPTs.
@@ -218,7 +224,8 @@ so use `python3.14`).
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
 - `bpt/replikasi/`: the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set. P1 and P2 (cloud side,
   endpoint `tarik`) are built; the on-prem puller (P3) is not. Modules, rules and checks: `.claude/rules/replikasi.md`.
-  Writes that skip doc_events (`db.set_value`, bulk insert, raw SQL) on a replicated DocType call `log.catat`.
+  Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
+  `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.
 
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
@@ -252,6 +259,7 @@ so use `python3.14`).
   - **Jejak Proses Tabung**, a child table of steps 1–18 (§7; a job class skips some, `rbs.TANPA`).
   - **Tabung Dikirim**, the Delivery Note's child table of shipped cylinders (`bpt/pengiriman.py`).
   - **Log Replikasi**, the change log of mode sumber (no screen, hand-written JSON, `bpt/replikasi/log.py`).
+  - **Alokasi Tabung**, Pertamina's daily allocation per BPT, named by the BPT (`bpt/alokasi.py`; Alokasi, above).
 - Plant Floor and Workstation:
   - A factory is a Plant Floor; a station is a Workstation (`bpt_stasiun` 1–18).
   - Never set a Workstation `disabled`: ERPNext's status broadcast crashes on it. Use the status Off, Problem or Maintenance instead.
@@ -260,7 +268,8 @@ so use `python3.14`).
   because subscribes are throttled.
 - Navigation:
   - `desktop_icon/bpt.json` and `workspace_sidebar/bpt.json`. BPT Live is first in the sidebar because the icon opens the
-    first item. Laporan: `desktop_icon/laporan.json`, `workspace_sidebar/laporan.json`. Both icons' roles are in their
+    first item. Laporan: `desktop_icon/laporan.json`, `workspace_sidebar/laporan.json` (Dasbor Proses first); Alokasi:
+    `desktop_icon/alokasi.json`, `workspace_sidebar/alokasi.json`. The three icons' roles are in their
     JSON (BPT: System Manager, Paket Max, Pertamina, Pertamina MOR; its workspace Beranda: System Manager, Paket Max;
     Laporan and Alokasi: System Manager, BPT User, Pemilik BPT, Pertamina, Pertamina MOR).
   - Workspace `bpt` and 3 number cards.
