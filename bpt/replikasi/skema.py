@@ -89,6 +89,7 @@ REPLIKA = {
 			"alasan_afkir",
 			"jalur_pas",
 			"source",
+			"gas_dibuang",
 			"bocor_awal",
 			"valve_diganti",
 			"p1",

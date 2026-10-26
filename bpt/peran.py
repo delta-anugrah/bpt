@@ -543,7 +543,8 @@ def _check():
 				"Workstation Type", "Downtime Entry"):
 			assert not frappe.has_permission(dt, "read"), f"Pertamina reads {dt}"
 		roles = set(frappe.get_roles())
-		assert not any({r.role for r in frappe.get_doc("Desktop Icon", i).roles} & roles for i in ("Manufacturing", "Stock", "AutoERP"))
+		assert not any({r.role for r in frappe.get_doc("Desktop Icon", i).roles} & roles for i in ("Manufacturing", "Stock", "AutoERP", "ERPNext")
+			if frappe.db.exists("Desktop Icon", i))
 		ditolak(lambda: run("Downtime Analysis", {"from_date": "2000-01-01", "to_date": "2100-01-01"}), "Pertamina")
 		assert stasiun_lantai(plant_floor=semua[0]) == [], "Pertamina sees the station board"
 		# its plan (Jesse 2026-10-22): the twin, Laporan, Alokasi and the Asisten; BPT's sidebar is BPT Live alone, no Beranda
