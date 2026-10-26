@@ -871,6 +871,8 @@ def isi_proses_contoh() -> str:
 		lewat = [b.name for b in baris if b.idx > uji.idx]
 		if lewat:
 			frappe.db.delete(J, {"name": ("in", lewat)})
+	# bulk_update and the trail edits skip doc_events: log every retest whose figures or trail changed (mode sumber)
+	log.catat_banyak("Retest Tabung", list(ubah))
 	frappe.db.commit()
 	return f"{len(ubah)} retests filled: {len(r1)} set R1, {len(bocor)} Pengembangan afkirs made Bocor"
 

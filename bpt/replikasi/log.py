@@ -284,6 +284,25 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"the scanner probe in _check: a test string",
 	),
 	("bpt/replikasi/log.py", "update `tabRetest Tabung`"): (1, "the scanner probe in _check: a test string"),
+	("bpt/replikasi/log.py", 'frappe.db.bulk_update("Retest Tabung"'): (
+		1,
+		"the scanner probe in _check: a test string",
+	),
+	("bpt/replikasi/log.py", "frappe.db.set_value(dt,"): (1, "the scanner probe in _check: a test string"),
+	("bpt/alokasi.py", "frappe.db.set_value(DT,"): (2, "Alokasi Tabung, which is not replicated"),
+	("bpt/setup.py", "frappe.db.bulk_insert(doctype,"): (1, "_bulk: logs its rows right after"),
+	("bpt/setup.py", 'frappe.db.bulk_update("Retest Tabung"'): (
+		1,
+		"isi_proses_contoh: logged by catat_banyak at its end",
+	),
+	("bpt/setup.py", "frappe.db.delete(J,"): (
+		2,
+		"isi_proses_contoh: Jejak rows of retests it logs at its end",
+	),
+	("bpt/setup.py", "frappe.db.set_value(J,"): (
+		1,
+		"isi_proses_contoh: Jejak rows of retests it logs at its end",
+	),
 	(
 		"bpt/replikasi/log.py",
 		'_bulk("Workstation Type"',
@@ -302,7 +321,9 @@ def _pola() -> re.Pattern:
 	return re.compile(
 		rf"{_SQL}`tab(?:{nama})`"  # SQL on a known table
 		rf"|{_SQL}`tab\{{"  # SQL on a table whose name is a variable
-		rf"|frappe\.db\.(?:set_value|delete|bulk_insert)\(\s*[\"'](?:{nama})[\"']"
+		rf"|frappe\.db\.(?:set_value|delete|bulk_insert|bulk_update)\(\s*[\"'](?:{nama})[\"']"
+		# a doctype in a variable may be a replicated one at run time: every such write must be accounted for
+		r"|frappe\.db\.(?:set_value|delete|bulk_insert|bulk_update)\(\s*[A-Za-z_][\w.]*\s*,"
 		rf"|_bulk\(\s*[\"'](?:{nama})[\"']"
 		r"|frappe\.qb\.update\(",
 		re.I,
@@ -480,6 +501,8 @@ def _check_jalur_tanpa_hook(maks, baris):
 
 	# the scan bites
 	assert len(_pindai("frappe.db.sql('update `tabRetest Tabung` set a = 1')")) == 1
+	assert len(_pindai('frappe.db.bulk_update("Retest Tabung", rows)')) == 1, "bulk_update must be seen"
+	assert len(_pindai("frappe.db.set_value(dt, name, values)")) == 1, "a doctype in a variable must be seen"
 	# an extra copy of an allowed text is reported, and so is text in a file with no entry
 	un = 'frappe.db.set_value("Tabung LPG", x, "status", 1)\n'
 	assert not _ganjil("bpt/pengiriman.py", un * 2), "the allowed count must pass"
