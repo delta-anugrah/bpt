@@ -189,6 +189,11 @@ html:root,
 .report-footer .col-md-12 .pull-right {
 	visibility: visible;
 }
+/* a report view's "Tambahkan Grup" (Frappe's Group By): not wanted (Jesse 2026-10-22), and its tooltip read "Results are
+   Grouped by undefined" in English. Hidden, not removed: the report view still calls the control on every refresh. */
+.group-by-selector {
+	display: none !important;
+}
 /* /login styles its fields with (0,4,1) selectors on --control-bg; swapping the token there is shorter */
 .page-card {
 	--control-bg: var(--bpt-input-bg);
@@ -226,4 +231,10 @@ input[type="checkbox"]:not(:checked):not(:disabled):not(:focus):not(.disabled-de
    anyway (setup._sembunyikan_ikon); the right-click "Edit Layout" stays for admins. */
 .desktop-edit {
 	display: none !important;
+}
+
+/* A workspace shortcut the user may not open (BPT Live on the Pro package, stock for Pertamina) renders as an empty
+   block; hidden, the visible shortcuts close up from the left instead of leaving a gap (2026-10-22). */
+.ce-block:has(> .ce-block__content > div:empty:only-child) {
+	display: none;
 }

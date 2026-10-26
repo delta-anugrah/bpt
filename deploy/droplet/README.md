@@ -27,7 +27,7 @@ In `deploy`'s home, so no root is needed (root SSH is refused): `mkdir -m 750 ~/
 
 ```bash
 umask 077
-printf 'BPT_IMAGE=ghcr.io/delta-anugrah/bpt:v0.0.4\nSITE=demo-bpt.smagri.id\nMARIADB_ROOT_PASSWORD=%s\nADMIN_PASSWORD=%s\n' \
+printf 'BPT_IMAGE=ghcr.io/delta-anugrah/bpt:v0.0.6\nSITE=demo-bpt.smagri.id\nMARIADB_ROOT_PASSWORD=%s\nADMIN_PASSWORD=%s\n' \
   "$(openssl rand -hex 24)" "$(openssl rand -hex 12)" > .env
 docker compose pull && docker compose up -d mariadb redis-cache redis-queue configurator && docker compose rm -f configurator
 docker compose run --rm tools bash -c 'bench new-site "$SITE" --db-root-username root \
@@ -56,12 +56,13 @@ The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec 
 ## Refresh the sample data (the morning of the demo)
 
 `seed_demo` counts back from the day it runs, so "today" is empty the day after a seed. `./refresh-demo.sh 30`
-(as `deploy`, in `~/bpt`) removes bpt's web containers, restores the base backup in `dasar/`, seeds 30 days (falls back
+(as `deploy`, in `~/bpt`) removes bpt's web containers, restores the base backup in `dasar/` and migrates it to the image's version, seeds 30 days (falls back
 to 7 if that fails), recreates the demo logins (`akun_demo.py`: `pertamina@`, `mor3@` and `operator@example.test`,
 fresh passwords in `akun-demo.txt`, chmod 600, with Administrator's) and brings bpt back up. 30 days (≈310,000 retests) took 85 min, 7 days about 20 min. A RAM guard stops the seed
 below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at 04:30:
 `nohup setsid bash -c 'sleep $(( $(date -d "tomorrow 04:30" +%s) - $(date +%s) )); ./refresh-demo.sh 30 > refresh.log 2>&1' &`.
-Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted.
+Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted. Never set `bpt_demo_sandi` here
+(site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
 ## New version
 

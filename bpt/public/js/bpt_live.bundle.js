@@ -6,6 +6,63 @@ import { mountPeta } from "./bpt_live/peta.js";
 frappe.provide("bpt.live");
 // BPTs that keep the 14-station twin (tools/port_twin14.py), by BPT code; the rest get the 18-station one (Jesse 2026-10-21)
 const TWIN_14 = new Set(["SMD"]);
+// Pertamina's list of registered BPTs is Pertamina's view of its network: bpt.api.peta sends it only to its roles (and
+// System Managers; a MOR user only its MOR's rows), never in this bundle, which anyone can download (audit 2026-10-26)
+// Map copies (Jesse 2026-10-22): a registered BPT with coordinates and no records of its own is a site too, a copy of its
+// MOR's real BPT (the template) with the numbers scaled by a factor fixed per name (0.55-1.45) and the pass rate moved by up
+// to 0.6 points. No records: only the map and the twin know them (not the Asisten, Laporan or lists), and nothing in a
+// copy's twin links to the template's records. `maya` holds the template's name.
+const acak = (nama) => [...nama].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261022) >>> 0;
+const faktor = (nama) => 0.55 + ((acak(nama) % 1000) / 1000) * 0.9;
+function skala(k = {}, nama) {
+	const f = faktor(nama), geser = (((acak(nama) >>> 10) % 121) - 60) / 100;
+	const p = Math.round((k.processed || 0) * f), rate = Math.min(99.8, Math.max(80, (k.processed ? (100 * k.lulus) / k.processed : 97) + geser));
+	const l = Math.round((p * rate) / 100), bagi = (n) => Math.floor((n || 0) * ((p - l) / (k.afkir || 1)));
+	const out = { ...k, processed: p, lulus: l, afkir: p - l, pass_rate: p ? Math.round((1000 * l) / p) / 10 : 0, functional_test: Math.round((k.functional_test || 0) * f) };
+	// the reasons add up to afkir (what floor() left over goes to the biggest), the pass lanes to lulus (rest on OK), and
+	// the PAS AFKIR lane is the Berat afkir, as in a real snapshot
+	const R = ["afkir_pengembangan", "afkir_berat", "afkir_bocor", "afkir_tebal"].filter((a) => a in k);
+	R.forEach((a) => (out[a] = bagi(k[a])));
+	const top = R.reduce((m, a) => ((k[a] || 0) > (k[m] || 0) ? a : m), R[0]);
+	if (top) out[top] += out.afkir - R.reduce((t, a) => t + out[a], 0);
+	if (k.lanes) {
+		out.lanes = Object.fromEntries(Object.entries(k.lanes).filter(([j]) => j !== "AFKIR").map(([j, n]) => [j, Math.floor((n * l) / (k.lulus || 1))]));
+		out.lanes.OK = (out.lanes.OK || 0) + l - Object.values(out.lanes).reduce((a, b) => a + b, 0);
+		if ("AFKIR" in k.lanes) out.lanes.AFKIR = out.afkir_berat ?? 0;
+	}
+	return out;
+}
+// a copy's code: its initials (without PT/CV), 3 characters, unique among the codes already in use
+function kodeDari(nama, pakai) {
+	const huruf = nama.replace(/^(PT|CV)\.?\s+/i, "").replace(/[^A-Za-z0-9 ]/g, "").toUpperCase();
+	let kode = (huruf.split(/\s+/).map((w) => w[0] || "").join("") + huruf.replace(/\s+/g, "")).slice(0, 3);
+	for (let n = 2; pakai.has(kode); n++) kode = kode.slice(0, 2) + n;
+	pakai.add(kode);
+	return kode;
+}
+// sites (bpt.api.peta) plus the copies a user with Pertamina's list may see: a Pertamina MOR user only its own MOR's
+function denganSalinan(real, mor, terdaftar = []) {
+	const ada = new Set(real.map((s) => String(s.name).toUpperCase())), pakai = new Set(real.map((s) => s.kode));
+	const salinan = terdaftar
+		.filter((t) => t.lat != null && t.lon != null && (!mor || t.mor === +mor) && !ada.has(t.nama.toUpperCase()))
+		.flatMap((t) => {
+			const pola = real.find((s) => +s.mor === t.mor) || real[0];
+			return pola ? [{ name: t.nama, kode: kodeDari(t.nama, pakai), area: t.kota, mor: t.mor, lintang: t.lat, bujur: t.lon,
+				date_label: pola.date_label, data_contoh: pola.data_contoh, kpis: skala(pola.kpis, t.nama), maya: pola.name }] : [];
+		});
+	return [...real, ...salinan];
+}
+// a copy's twin: the template's snapshot under the copy's name, its numbers scaled like its pin's, no links to records
+const salin = (snap, s) => ({
+	...snap,
+	plant: { ...snap.plant, name: s.name, kode: s.kode, area: s.area },
+	// the stations run: the template's live faults are its own, not every copy's
+	stations: (snap.stations || []).map((st) => ({ ...st, workstation: null, status: "Production", berhenti_sejak: null })),
+	kpis: skala(snap.kpis, s.name),
+	per_station: Object.fromEntries(Object.entries(snap.per_station || {}).map(([n, v]) => [n, Math.round(v * faktor(s.name))])),
+	recent: [],
+	recent_afkir: [],
+});
 // The last mounted twin is bpt.live.twin, so Asisten BPT can move its camera (twin.perintah). This lives here, not in
 // the page script: Desk caches page scripts in localStorage until `bench clear-cache`, while this bundle is hashed.
 bpt.live.mount = (...args) => (bpt.live.twin = mount(...args));
@@ -34,12 +91,16 @@ const AWAN_CSS = `:host{position:absolute;inset:0;pointer-events:none;overflow:h
 .msg{position:absolute;left:0;right:0;top:calc(50% + 108px);text-align:center;font-weight:500;font-size:13px;color:#5d6b85;opacity:0;transition:opacity .2s}
 .msg.on{opacity:1}
 @media (prefers-reduced-motion:reduce){.logo,.awan.tutup .logo{transform:none;animation:none}}
-/* Beranda: its own card at the top-left, the height of the headers beside it (the twin's bar, the map's header) */
-.rumah{position:absolute;top:12px;left:16px;width:54px;height:54px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;
+/* Kembali: its own card at the top-left, the height of the headers beside it (the twin's bar, the map's header) */
+.kembali{position:absolute;top:12px;left:16px;width:54px;height:54px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;
   border:1px solid rgb(15 23 42/.08);border-radius:14px;background:#fff;color:#0f1b33;box-shadow:0 4px 16px rgb(15 23 42/.12);transition:opacity .2s,background .15s}
-.rumah:hover{background:#eef3fc;color:#0455b5}
-.rumah svg{width:22px;height:22px}
-.awan.tutup ~ .rumah,.awan.lewat ~ .rumah{opacity:0;pointer-events:none}
+.kembali:hover{background:#eef3fc;color:#0455b5}
+/* over the map (satellite photo, peta.js) Kembali is frosted white glass like the map's header, no white rim (Jesse 2026-10-22) */
+.kembali.gelap{background:rgb(255 255 255/.45);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+  border-color:transparent;box-shadow:0 10px 30px rgb(2 10 13/.32)}
+.kembali.gelap:hover{background:rgb(255 255 255/.65)}
+.kembali svg{width:22px;height:22px}
+.awan.tutup ~ .kembali,.awan.lewat ~ .kembali{opacity:0;pointer-events:none}
 /* the pill at the bottom: Peta, on a twin when there are 2+ BPTs */
 .aksi{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto;transition:opacity .2s}
 .awan.tutup ~ .aksi,.awan.lewat ~ .aksi{opacity:0;pointer-events:none}
@@ -50,7 +111,7 @@ const AWAN_CSS = `:host{position:absolute;inset:0;pointer-events:none;overflow:h
 .aksi button[hidden]{display:none}
 .aksi svg{width:18px;height:18px}
 .kosong{position:absolute;inset:0;display:grid;place-items:center;color:#5d6b85;font-size:14px;pointer-events:auto;background:#eef2fa}`;
-const BERANDA_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>';
+const KEMBALI_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
 const PETA_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>';
 
 // BPT Live with every BPT the user may read: the map (Indonesia's 8 MORs, then a MOR's BPTs; 2+ BPTs) and one twin at a
@@ -68,6 +129,9 @@ bpt.live.halaman = (host) => {
 	};
 	const petaHost = sibling(), ui = sibling(6);
 	petaHost.style.display = "none";
+	// Frappe's window shortcuts (shift+t, shift+/) take the shadow host as document.activeElement, so they ate a T or ? typed in
+	// the map's search box: keys typed in an input under BPT Live stay there
+	for (const el of [host, petaHost]) el.addEventListener("keydown", (e) => e.composedPath()[0].matches?.("input, textarea") && e.stopPropagation());
 	const r = ui.attachShadow({ mode: "open" });
 	r.innerHTML = `<style>${AWAN_CSS}</style><div class="awan"><div class="layar"></div><div class="logo"></div><div class="muat"></div><div class="msg"></div></div>`;
 	const awan = r.querySelector(".awan"), msg = r.querySelector(".msg");
@@ -76,22 +140,23 @@ bpt.live.halaman = (host) => {
 	aksi.innerHTML = `<button type="button" class="peta" title="Peta Pertamina: semua BPT" hidden>${PETA_SVG}<span>Peta</span></button>`;
 	r.append(aksi);
 	const tombol = aksi.querySelector(".peta");
-	// Beranda: one button of its own at the top-left, on the map and on a twin alike. It goes straight to the main map
-	// (Indonesia, or a MOR user's region) from a twin or a MOR, and from there to the Desk home (no route = /desk).
+	// Kembali: one button of its own at the top-left, on the map and on a twin alike. One level up: a twin to its MOR,
+	// a MOR to Indonesia, and from the home level (Indonesia, a MOR user's region, a single BPT's twin) out of BPT Live,
+	// to the previous Desk page or, opened directly, the Desk home (no route = /desk).
 	// The twin's header bar moves right to make room for it (a style added to the twin's open shadow root on mount).
-	const rumah = document.createElement("button");
-	rumah.className = "rumah";
-	rumah.type = "button";
-	rumah.title = "Beranda";
-	rumah.setAttribute("aria-label", "Beranda");
-	rumah.innerHTML = BERANDA_SVG;
-	rumah.onclick = () => {
+	const kembali = document.createElement("button");
+	kembali.className = "kembali";
+	kembali.type = "button";
+	kembali.title = "Kembali";
+	kembali.setAttribute("aria-label", "Kembali");
+	kembali.innerHTML = KEMBALI_SVG;
+	kembali.onclick = () => {
 		if (busy) return;
-		if (twin && sites.length >= 2) return keMap(true);
+		if (twin && sites.length >= 2) return keMap("mor");
 		if (!twin && peta?.beranda()) return;
-		frappe.set_route();
+		frappe.get_prev_route().length ? history.back() : frappe.set_route();
 	};
-	r.append(rumah);
+	r.append(kembali);
 	const geser = () => {
 		const st = document.createElement("style");
 		// phones: the logo makes room for the BPT's name (the search and DATA CONTOH already hide); up to 900px the
@@ -109,7 +174,9 @@ bpt.live.halaman = (host) => {
 		el.style.transform = dalam ? "scale(1.08)" : "";
 		el.style.filter = dalam ? "blur(5px)" : "";
 	};
-	const tutup = (view) => (kamera(view, true), awan.classList.remove("lewat"), awan.classList.add("tutup"), wait(1000));
+	// already covered (the first load): nothing to wait for
+	const tutup = (view) =>
+		awan.classList.contains("tutup") ? Promise.resolve() : (kamera(view, true), awan.classList.remove("lewat"), awan.classList.add("tutup"), wait(1000));
 	const buka = async (view) => {
 		// the new view only sharpens: no scale back from 1.08, which read as a zoom out before the twin's own dive in
 		if (!tenang && view) {
@@ -123,14 +190,16 @@ bpt.live.halaman = (host) => {
 		awan.classList.remove("lewat");
 	};
 	const pesan = (t) => ((msg.textContent = t || ""), msg.classList.toggle("on", !!t));
+	// the map's photos and height maps have loaded (peta.siap); ponytail: 15 s cap, so a stalled download never leaves the mark up
+	const petaSiap = () => Promise.race([peta.siap, wait(15000)]);
 
-	let sites = [], mor = null, twin = null, aktif = null, last = null, peta = null, busy = false, siap = null;
+	let sites = [], mor = null, terdaftar = [], twin = null, aktif = null, last = null, peta = null, busy = false, siap = null;
 	const opsi = {
-		assetBase: ASSET,   // no onBack: the twin drops its own ← button; Beranda is the controller's (below)
+		assetBase: ASSET,   // no onBack: the twin drops its own ← button; Kembali is the controller's (above)
 		onOpen: (doctype, name) => frappe.set_route("Form", doctype, name),
 		onSearch: (q) =>
 			frappe.xcall("bpt.api.find", { q }, "GET").then((hit) =>
-				hit ? frappe.set_route("Form", hit.doctype, hit.name) : frappe.show_alert({ message: `Tidak ditemukan: ${q}`, indicator: "orange" })
+				hit ? frappe.set_route("Form", hit.doctype, hit.name) : frappe.show_alert({ message: `Tidak ditemukan: ${frappe.utils.escape_html(String(q))}`, indicator: "orange" })
 			),
 	};
 	const tampilTombol = () => (tombol.hidden = !(twin && sites.length >= 2));
@@ -145,7 +214,8 @@ bpt.live.halaman = (host) => {
 
 	// only BPTs this user may read (bpt.api.peta); a link or a move to another one stays where it is, without the server's 403
 	const boleh = (pf) => sites.some((s) => s.name === pf);
-	const tolak = (pf) => frappe.show_alert({ message: `BPT tidak ditemukan: ${pf}`, indicator: "orange" });
+	// show_alert renders HTML, and pf may come from the URL (?plant_floor=)
+	const tolak = (pf) => frappe.show_alert({ message: `BPT tidak ditemukan: ${frappe.utils.escape_html(String(pf))}`, indicator: "orange" });
 
 	// one BPT at a time: dispose the old twin before mounting the next, so contexts never pile up
 	async function masuk(pf) {
@@ -159,8 +229,10 @@ bpt.live.halaman = (host) => {
 			}
 			await tutup(twin ? host : petaHost);
 			let snapshot;
+			const salinan = sites.find((s) => s.name === pf && s.maya);
 			try {
-				snapshot = await frappe.xcall("bpt.api.twin_snapshot", { plant_floor: pf }, "GET");
+				snapshot = await frappe.xcall("bpt.api.twin_snapshot", { plant_floor: salinan ? salinan.maya : pf }, "GET");
+				if (salinan) snapshot = salin(snapshot, salinan);
 			} catch (e) {
 				pesan("");
 				return;           // Desk already showed the server's message; stay where we were
@@ -170,10 +242,12 @@ bpt.live.halaman = (host) => {
 			peta?.pause();
 			petaHost.style.display = "none";
 			host.style.display = "";
+			kembali.classList.remove("gelap");
 			kosong("");
 			// each BPT's simulated cylinders move their own way (seed from its name); scrolling out past the limit opens the map
 			const seed = [...pf].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261013);
-			twin = (TWIN_14.has(snapshot.plant.kode) ? mount14 : mount)(host, { ...opsi, snapshot, seed, onPeta: sites.length >= 2 ? keMap : undefined });   // its own intro is the dive from high above
+			// a copy gets the 18-station twin whatever its initials spell
+			twin = (!salinan && TWIN_14.has(snapshot.plant.kode) ? mount14 : mount)(host, { ...opsi, snapshot, seed, onPeta: sites.length >= 2 ? keMap : undefined });   // its own intro is the dive from high above
 			twin.pause();     // ...held under the logo, so the dive in starts the moment the logo goes
 			geser();
 			aktif = last = snapshot.plant.name;
@@ -185,8 +259,9 @@ bpt.live.halaman = (host) => {
 		}
 	}
 
-	// langsung (Beranda): open on the home level, not on the BPT's MOR pulling back
-	async function keMap(langsung) {
+	// ke: true (Asisten) the home level at once; "mor" (Kembali) the BPT's MOR, pulling back from its pin; else (Peta) from
+	// its pin all the way back to the home level
+	async function keMap(ke) {
 		if (busy || !twin || sites.length < 2) return;
 		busy = true;
 		try {
@@ -198,9 +273,11 @@ bpt.live.halaman = (host) => {
 			aktif = null;
 			host.style.display = "none";
 			petaHost.style.display = "";
-			if (!peta) peta = mountPeta(petaHost, { sites, mor, assetBase: ASSET, onEnter: masuk });
-			peta.show(langsung === true ? null : last);
+			kembali.classList.add("gelap");
+			if (!peta) peta = mountPeta(petaHost, { sites, mor, assetBase: ASSET, onEnter: masuk, terdaftar });
+			peta.show(ke === true ? null : last, ke === "mor");
 			tampilTombol();
+			await petaSiap();     // the first time from a twin, the map loads under the mark
 			await wait(60);
 		} finally {
 			busy = false;     // free as soon as the clouds start to part: a tap during the reveal counts
@@ -209,12 +286,15 @@ bpt.live.halaman = (host) => {
 	}
 	tombol.onclick = keMap;
 
-	function petaAwal() {
+	async function petaAwal() {
 		host.style.display = "none";
 		petaHost.style.display = "";
-		peta = mountPeta(petaHost, { sites, mor, assetBase: ASSET, onEnter: masuk });
+		kembali.classList.add("gelap");
+		peta = mountPeta(petaHost, { sites, mor, assetBase: ASSET, onEnter: masuk, terdaftar });
 		peta.show(null);
 		tampilTombol();
+		await petaSiap();
+		await buka(petaHost);
 	}
 
 	// live refresh: bpt publishes "bpt_twin" to a plant floor's room after every relevant commit
@@ -223,7 +303,7 @@ bpt.live.halaman = (host) => {
 		if (pf) frappe.xcall("bpt.api.twin_snapshot", { plant_floor: pf }, "GET").then((s) => pf === aktif && twin?.update(s));
 	}, 400);
 	const segarPeta = frappe.utils.debounce(
-		() => frappe.xcall("bpt.api.peta", {}, "GET").then((d) => ((sites = d.sites || []), peta?.update(sites))),
+		() => frappe.xcall("bpt.api.peta", {}, "GET").then((d) => ((sites = denganSalinan(d.sites || [], mor, terdaftar)), peta?.update(sites))),
 		400
 	);
 	frappe.realtime.on("bpt_twin", (m) => {
@@ -231,17 +311,38 @@ bpt.live.halaman = (host) => {
 		if (twin && m.plant_floor === aktif) segarTwin();
 		else if (!twin && peta) segarPeta();
 	});
-	// every visible BPT's room once; subscribe calls are throttled (1/s), so each goes out twice, 1.1 s apart
+	// every visible BPT's room once (not the copies': no Plant Floor); subscribe calls are throttled (1/s), so each goes out
+	// twice, 1.1 s apart
 	const langganan = () =>
-		sites.forEach((s, i) =>
+		sites.filter((s) => !s.maya).forEach((s, i) =>
 			[0, 1].forEach((n) => setTimeout(() => frappe.realtime.doc_subscribe("Plant Floor", s.name), (2 * i + n) * 1100))
 		);
+
+	// Asisten's map moves: {aksi: "peta"} the home level (Indonesia or a MOR user's region), {aksi: "mor", mor} into a MOR
+	async function gerakPeta({ aksi, mor: m }) {
+		const alert = (message) => frappe.show_alert({ message, indicator: "orange" });
+		if (sites.length < 2) return alert("Peta hanya untuk lebih dari satu BPT");
+		m = +m;
+		if (aksi === "mor" && (!m || (mor && m !== +mor))) return alert(`MOR tidak ditemukan: ${m || "-"}`);   // the current view stays
+		if (twin) await keMap(true);
+		if (!peta) return;
+		if (aksi === "mor") peta.keMor(m);
+		else peta.beranda();
+	}
 
 	// Asisten BPT moves the camera through bpt.live.twin: commands queue, and wait for (or trigger) the right BPT
 	let antre = Promise.resolve();
 	const proxy = {
 		perintah(cmd = {}) {
 			const { bpt: pf, ...rest } = cmd;
+			if (rest.aksi === "peta" || rest.aksi === "mor") {
+				antre = antre.then(async () => {
+					await siap;
+					while (busy) await wait(100);
+					return gerakPeta(rest);
+				});
+				return true;
+			}
 			if (twin && !busy && (!pf || pf === aktif)) return twin.perintah(rest);
 			antre = antre.then(async () => {
 				await siap;
@@ -253,6 +354,12 @@ bpt.live.halaman = (host) => {
 			});
 			return true;
 		},
+		// where a move without `bpt` runs (as above): the Asisten names and counts that BPT's stations (bpt.asisten.tanya
+		// `terbuka`); a map copy has its template's stations
+		terbuka() {
+			const n = twin ? aktif : last || sites[0]?.name;
+			return sites.find((s) => s.name === n)?.maya || n || "";
+		},
 	};
 	bpt.live.twin = proxy;
 
@@ -261,9 +368,12 @@ bpt.live.halaman = (host) => {
 			bpt.live.twin = proxy;
 			const pf = ro?.plant_floor;
 			if (!siap) {
+				// the first view loads under the same mark as a dive into a BPT (Jesse 2026-10-22); masuk and petaAwal open it
+				awan.classList.add("tutup");
 				siap = frappe.xcall("bpt.api.peta", {}, "GET").then((d) => {
-					sites = d.sites || [];
 					mor = d.mor || null;
+					terdaftar = d.terdaftar || [];
+					sites = denganSalinan(d.sites || [], mor, terdaftar);
 					langganan();
 					if (pf && boleh(pf)) return masuk(pf);
 					if (pf) tolak(pf);          // a link to someone else's BPT: their own view instead, not a blank page
@@ -272,6 +382,8 @@ bpt.live.halaman = (host) => {
 					host.style.display = "none";
 					kosong("Belum ada BPT yang bisa Anda lihat.");
 				});
+				// no BPT, or bpt.api.peta failed (Desk shows its message): never leave the mark up
+				siap.finally(() => awan.classList.contains("tutup") && buka()).catch(() => {});
 				return siap;
 			}
 			return siap.then(() => {

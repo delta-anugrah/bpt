@@ -106,7 +106,7 @@
   }
  ],
  "links": [],
- "modified": "2026-10-20 18:00:00.000000",
+ "modified": "2026-10-26 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Tabung LPG",
@@ -150,14 +150,13 @@
    "write": 1
   },
   {
-   "permlevel": 1,
    "read": 1,
-   "role": "BPT User"
+   "role": "Paket Max"
   },
   {
    "permlevel": 1,
    "read": 1,
-   "role": "Pemilik BPT"
+   "role": "Paket Max"
   },
   {
    "print": 1,

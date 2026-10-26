@@ -19,7 +19,8 @@ on the diff.
   Plant Floor(s) and their Workstations. Frappe filters on a doc's own Link fields only, so all four are needed (Retest
   Tabung and Tabung LPG link a Plant Floor, Downtime Entry a Workstation, the stock reports a Warehouse).
   `sinkron` re-derives them on migrate, on a new or moved Workstation/Plant Floor, and when a Company permission is
-  added in Desk (doc_events → `peran.ubah`). Pertamina has none.
+  added in Desk (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`).
+  Pertamina has none.
 - A BPT User or Pemilik BPT with no Company permission, or a Pertamina MOR user with no BPT permission, would see every
   BPT (Frappe's default), so `saring` refuses them outright (fail closed); `_check` fails on one.
 - `pengiriman.isi`/`validate` only list and ship cylinders last retested at the DO company's BPTs.
@@ -72,3 +73,10 @@ on the diff.
     sinks don't escape it (`.claude/rules/twin.md`). So `utils.nama_aman` refuses `< > " ' & \`` in Workstation,
     Plant Floor and Workstation Type names, on both `validate` and `before_rename` (Frappe's own `validate_name`
     blocks only `< >`). Don't remove it; `utils.nama_tidak_aman` scans the stored names and `bpt.utils._check` fails if any has one.
+  - Pre-PR audit (2026-10-26): Pertamina's registered BPT list was in the public bundle (`/assets` is readable by anyone,
+    the role check was client-side); it is `bpt/terdaftar.json`, sent only by `api.peta` (`alokasi.terdaftar_terlihat`:
+    Pertamina and System Managers, a MOR user its MOR's, never Guest). BPT Live put `?plant_floor=` into `show_alert`
+    unescaped (reflected XSS). Alokasi's BPT and MOR are permlevel 1 with `read_only_depends_on` (a validate that threw
+    was a dialog on a kept screen). `kendali_twin` reads station counts and names without the asker's permissions,
+    through a BPT from `_nama_sah`, this answer's moves or `tanya`'s `terbuka` (checked against the asker's BPTs), and
+    refuses when there is none. Replayed by `peran._check`, `asisten._check` and `petatest`.

@@ -29,6 +29,9 @@ before_request = [
 	"bpt.utils.relax_snapshot_isolation", "bpt.utils.assets_segar", "bpt.brand.bahasa_tamu", "bpt.blokir.tolak",
 	"bpt.peran.saring",
 ]
+# Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through
+permission_query_conditions = {"Alokasi Tabung": "bpt.alokasi.kondisi"}
+has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh"}
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
 	"frappe.desk.form.linked_with.get": "bpt.blokir.terhubung",
@@ -86,6 +89,7 @@ doc_events = {
 	"Workstation Type": {"validate": "bpt.utils.nama_aman", "before_rename": "bpt.utils.nama_aman"},
 	"User Permission": {"after_insert": "bpt.peran.ubah"},
 	"User": {"on_update": "bpt.peran.ubah"},  # a Pertamina MOR user's region (User.bpt_mor)
+	"Company": {"on_update": "bpt.peran.ubah"},  # its package (bpt_paket): owners and operators gain or lose Paket Max
 	# DO per tabung (bpt/pengiriman.py)
 	"Delivery Note": {
 		"validate": "bpt.pengiriman.validate",

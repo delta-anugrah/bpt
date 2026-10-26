@@ -4,15 +4,19 @@
 <script>
 // Stubs for what the bundle uses from Desk: $(document).on, frappe.user/xcall/realtime; plus fake speech in/out.
 const P = new URLSearchParams(location.search);
-window.LOG = {calls: [], spoken: [], copied: [], keysAtWindow: [], recStarted: 0, route: 'List/Retest Tabung', routes: [], twin: []};
+window.LOG = {calls: [], spoken: [], copied: [], keysAtWindow: [], recStarted: 0, recStopped: 0, route: 'List/Retest Tabung', routes: [], twin: [], ro: [], answersAtRoute: []};
 const ready = [];
 window.$ = () => ({on: (ev, fn) => ev === 'app_ready' && ready.push(fn)});
 let onRealtime = () => {};
 window.frappe = {
   csrf_token: 'tok-123',
   get_route_str: () => LOG.route,
-  set_route: (r) => { LOG.routes.push(r); LOG.route = r; setTimeout(() => { window.bpt = {live: {twin: {perintah: (c) => (LOG.twin.push(c), true)}}}; }, 400); },
-  user: {has_role: (r) => P.get('role') !== 'none' && [].concat(r).includes('BPT User')},  // Frappe takes a role or a list
+  // Frappe's set_route takes the parts as arguments; route_options are what the next view reads (then null again)
+  set_route: (...r) => { const s = r.join('/'); LOG.routes.push(s); LOG.ro.push(frappe.route_options); frappe.route_options = null; LOG.route = s;
+    LOG.answersAtRoute.push(document.getElementById('bpt-asisten').shadowRoot.querySelectorAll('.msg.b').length);
+    if (s === 'bpt-live') setTimeout(() => { window.bpt = {live: {twin: {perintah: (c) => (LOG.twin.push(c), true)}}}; }, 400); },
+  route_options: null,
+  user: {has_role: (r) => P.get('role') !== 'none' && [].concat(r).includes('Paket Max')},  // Frappe takes a role or a list
   utils: {copy_to_clipboard: (t) => LOG.copied.push(t), is_mac: () => P.get('mac') === '1'},
   realtime: {on: (ev, fn) => ev === 'bpt_asisten' && (onRealtime = fn)},
   xcall(method, args, type) {
@@ -22,6 +26,13 @@ window.frappe = {
       onRealtime({id: 'someone-else', langkah: 'WRONG'});
       onRealtime({id: args.request_id, langkah: 'Mencari di Retest Tabung…'});
       const laporan = msgs.at(-1).content.includes('laporan');
+      const nav = {  // buka_halaman and the map moves, as bpt.asisten.tanya returns them
+        daftar: {buka: {route: ['List', 'Retest Tabung'], route_options: {status: ['=', 'Afkir'], berat_aktual: ['<', '4,95']}}},
+        dokumen: {buka: {route: ['Form', 'Retest Tabung', 'RTB-0000001']}},
+        MOR: {twin: [{aksi: 'mor', mor: 3}]}, peta: {twin: [{aksi: 'peta'}]},
+      };
+      const k = Object.keys(nav).find(k => msgs.at(-1).content.includes(k));
+      if (k) return setTimeout(() => res({markdown: 'Dibuka.', ucapan: 'Dibuka.', html: '<p>Dibuka.</p>', ...nav[k]}), 300);
       if (msgs.at(-1).content.includes('stasiun')) return setTimeout(() => res({markdown: 'Menuju stasiun 5.', ucapan: 'Menuju stasiun 5.',
         html: '<p>Menuju stasiun 5.</p>', twin: [{aksi: 'stasiun', stasiun: 5}, {aksi: 'zoom_masuk', kali: 2}]}), 300);
       setTimeout(() => res(msgs.at(-1).content.includes('ERROR') ? {error: 'Layanan AI sedang tidak bisa dihubungi.'} : laporan ? {
@@ -39,11 +50,16 @@ window.frappe = {
 if (P.get('voice') !== '1') { window.webkitSpeechRecognition = undefined; window.SpeechRecognition = undefined; }   // a browser without speech input
 else {
   window.SpeechRecognition = class {
-    // ?sr=error: Safari with Siri and Dictation off (an error, and no "end" after it); ?sr=nofinal: Safari never marking the result final
-    start() { LOG.recStarted++; setTimeout(() => {
+    // ?sr=error: Safari with Siri and Dictation off (an error, and no "end" after it); ?sr=nofinal: Safari never marking the result
+    // final; ?sr=sunyi: nothing said. Continuous, like the panel asks: the words come once, then it keeps listening until stop()
+    start() { LOG.recStarted++; setTimeout(() => this.onstart?.()); setTimeout(() => {
       if (P.get('sr') === 'error') return this.onerror?.({error: 'service-not-allowed'});
-      this.onresult?.({results: [Object.assign([{transcript: 'berapa tabung hari ini'}], {isFinal: P.get('sr') !== 'nofinal'})]}); this.onend?.(); }, 100); }
-    stop() { this.onend?.(); } abort() { this.onend?.(); }
+      if (P.get('sr') === 'sunyi') return;
+      if (P.get('sr') === 'neterr') { this.onresult?.({results: [Object.assign([{transcript: 'berapa tabung'}], {isFinal: false})]});
+        this.onerror?.({error: 'network'}); return this.onend?.(); }   // Chrome: an error, then its end
+      this.onresult?.({results: [Object.assign([{transcript: window.UCAP || 'berapa tabung hari ini'}], {isFinal: P.get('sr') !== 'nofinal'})]});
+      if (!this.continuous) this.onend?.(); }, 100); }
+    stop() { LOG.recStopped++; this.onend?.(); } abort() { this.onend?.(); }
   };
 }
 Object.defineProperty(window, 'speechSynthesis', {configurable: true, value: {speak: (u) => LOG.spoken.push(u.text + '|' + u.lang), cancel() {}}});

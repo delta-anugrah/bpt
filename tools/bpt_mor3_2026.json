@@ -1,0 +1,1437 @@
+[
+ {
+  "area": "Bandung",
+  "bpt": [
+   {
+    "no": 1,
+    "nama": "PT BUDI GAS UTAMA",
+    "alamat": "XPRC+2G9, Sumbersari, Kec. Ciparay, Kabupaten Bandung 40381",
+    "kota": "Kabupaten Bandung, Jawa Barat",
+    "lat": -7.0099559,
+    "lon": 107.7213711,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+BUDI+GAS+UTAMA/@-7.0099559,107.7213711,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68c10071d0e25d:0x5c98be09866893b3!8m2!3d-7.0099559!4d107.7213711",
+     "https://companieshouse.id/budi-gas-utama"
+    ],
+    "catatan": "Google Maps listing 'PT. BUDI GAS UTAMA' (Ciparay). Registry (AHU via companieshouse.id): Kp. Bojongkoang, Kab. Bandung."
+   },
+   {
+    "no": 2,
+    "nama": "PT CAKRAWALA MEGA LEMBAYUNG",
+    "alamat": "WHR2+6WW, Cangkuang Cikalong, Cikalong, Kec. Cangkuang, Kabupaten Bandung 40238",
+    "kota": "Kabupaten Bandung, Jawa Barat",
+    "lat": -7.0593976,
+    "lon": 107.5523198,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+Cakrawala+Mega+Lembayung/@-7.0593976,107.5523198,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68ed0028bd1e49:0xaf1e746e3d646020!8m2!3d-7.0593976!4d107.5523198",
+     "https://companieshouse.id/cakrawala-mega-lembayung"
+    ],
+    "catatan": "Google Maps listing for the company (category Kantor Perusahaan) in Cangkuang; not explicitly labelled retester. Registered address is Ds. Blaru, Pati (Jawa Tengah), i.e. head office, not the workshop."
+   },
+   {
+    "no": 3,
+    "nama": "PT DHARMA SANGKURINDO RAHARJA",
+    "alamat": "Jalan Raya Nagreg, Nagreg, Kabupaten Bandung 40395 (reverse-geocoded from the pin)",
+    "kota": "Kabupaten Bandung, Jawa Barat",
+    "lat": -7.0120032,
+    "lon": 107.8730252,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/RETESTER+NPSO+PT.+DHARMA+SANGKURINDO+RAHARJA/data=!4m7!3m6!1s0x2e68c9355be8ecfd:0x7e62ea2070aec386!8m2!3d-7.0120032!4d107.8730252",
+     "https://companieshouse.id/dharma-sangkurindo-raharja",
+     "https://www.worldenergynews.com/companies/company/dharma-sangkurindo-raharja-pt-242250"
+    ],
+    "catatan": "Google Maps listing 'RETESTER NPSO PT. DHARMA SANGKURINDO RAHARJA' at Nagreg. Registry: KP. Tugaran, Kab. Bandung. A directory also lists an office at Jl. Banteng, Bekasi (head office)."
+   },
+   {
+    "no": 4,
+    "nama": "PT HAYAKO PRIMA INDONESIA",
+    "alamat": "Jl. Industri II, RT.03/RW.04, Laksanamekar, Kec. Padalarang, Kabupaten Bandung Barat 40553",
+    "kota": "Kabupaten Bandung Barat, Jawa Barat",
+    "lat": -6.8845202,
+    "lon": 107.4938327,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+HAYAKO+PRIMA+INDONESIA/@-6.8845202,107.4938327,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68e57e5c59761d:0xe5577b56ab6aef29!8m2!3d-6.8845202!4d107.4938327",
+     "https://companieshouse.id/hayako-prima-indonesia"
+    ],
+    "catatan": "Google Maps listing (Layanan reparasi) in Padalarang; registry also gives JL. Industri II, West Bandung. A 2020 news report (galamedia, page blocked when opened) said its old BPT was demolished for the Jakarta-Bandung HSR and it was moving to Padalarang."
+   },
+   {
+    "no": 5,
+    "nama": "PT INDOGAS CIPTA ABADI",
+    "alamat": "Jl. Panyawungan No.9, RT.01/RW.03, Cileunyi Wetan, Kec. Cileunyi, Kabupaten Bandung 40622",
+    "kota": "Kabupaten Bandung, Jawa Barat",
+    "lat": -6.946391,
+    "lon": 107.7529422,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Indogas+Cipta+Abadi/data=!4m7!3m6!1s0x2e68c3fe8968ae97:0xad8cf013365eb54d!8m2!3d-6.946391!4d107.7529422",
+     "https://companieshouse.id/indogas-cipta-abadi"
+    ],
+    "catatan": "Google Maps listing (Perusahaan Gas); a second listing 'Indogas Cipta Abadi Pt.' sits ~40 m away. Matches registry address Jl. Panyaungan, Cileunyi Wetan."
+   },
+   {
+    "no": 6,
+    "nama": "PT KIARA PUTRA GAS",
+    "alamat": "M44W+J72, Cikunir, Kec. Singaparna, Kabupaten Tasikmalaya 46418",
+    "kota": "Kabupaten Tasikmalaya, Jawa Barat",
+    "lat": -7.3433727,
+    "lon": 108.1456903,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Kiara+Putra+Gas/@-7.3433727,108.1456903,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6f57007fa5f795:0xe0a0502c8a26390f!8m2!3d-7.3433727!4d108.1456903",
+     "https://companieshouse.id/kiara-putra-gas"
+    ],
+    "catatan": "Google Maps listing 'PT. Kiara Putra Gas' in Singaparna (no category). Registered office is Jl. Kol. Sugiono 128, Kemandungan, Tegal (head office)."
+   },
+   {
+    "no": 7,
+    "nama": "PT KULSUM PURI NUSANTARA",
+    "alamat": "Sirnagalih, Kec. Bayongbong, Kabupaten Garut 44162",
+    "kota": "Kabupaten Garut, Jawa Barat",
+    "lat": -7.252699,
+    "lon": 107.872152,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Kulsum+Puri+Nusantara/@-7.252699,107.872152,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68afe33ce74957:0x6a39631972bce482!8m2!3d-7.252699!4d107.872152",
+     "https://companieshouse.id/kulsum-puri-nusantara"
+    ],
+    "catatan": "Google Maps company listing in Bayongbong; registry gives Kampung Padarek, Garut."
+   },
+   {
+    "no": 8,
+    "nama": "PT LIMAGAS",
+    "alamat": "Jalan Raya Tasik - Karangnunggal, Dusun Baitulawang, Desa Setiawaras, Kabupaten Tasikmalaya",
+    "kota": "Kabupaten Tasikmalaya, Jawa Barat",
+    "lat": -7.556727,
+    "lon": 108.1800495,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+LIMAGAS/data=!4m7!3m6!1s0x2e65fbf12e171119:0x3200cc03a98a95c7!8m2!3d-7.556727!4d108.1800495",
+     "https://photon.komoot.io/reverse?lon=108.1800495&lat=-7.556727&limit=1",
+     "https://companieshouse.id/limagas"
+    ],
+    "catatan": "Google Maps listing 'PT. LIMAGAS'; OpenStreetMap also has 'PT LIMA GAS' at this point (Jl. Raya Tasik-Karangnunggal, Setiawaras). Registered office: Jl. Tebet Barat XC No.3, Jakarta Selatan (head office)."
+   },
+   {
+    "no": 9,
+    "nama": "PT LINGGAKARYA ANUGRAH SEJAHTERA",
+    "alamat": "near Jalan Golf Raya, Cisaranten Bina Harapan, Kec. Arcamanik, Kota Bandung (reverse-geocoded)",
+    "kota": "Kota Bandung, Jawa Barat",
+    "lat": -6.9182297,
+    "lon": 107.6889113,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Pt+Linggakarya+anugerah+sejahtera/data=!4m7!3m6!1s0x2e68dd00221e9ed1:0xfb4257a71f36d663!8m2!3d-6.9182297!4d107.6889113",
+     "https://www.google.com/maps/place/Pt+Linggakarya+anugerah+sejahtera/data=!4m7!3m6!1s0x2e68dd006f4fbf73:0x6d564eea0d86dcf0!8m2!3d-6.9220049!4d107.6864983",
+     "https://companieshouse.id/linggakarya-anugrah-sejahtera"
+    ],
+    "catatan": "Two user-made Google Maps listings 'Pt Linggakarya anugerah sejahtera' ~500 m apart (other at -6.9220049, 107.6864983); not labelled as workshop. Registry gives only city Bandung. Moderate confidence that this is the BPT."
+   },
+   {
+    "no": 10,
+    "nama": "PT MAHANA ENERGY",
+    "alamat": "Jalan Raya By Pass Bandung-Garut KM 25, Desa Cilame, Tenjolaya, Kec. Cicalengka, Kabupaten Bandung 40395",
+    "kota": "Kabupaten Bandung, Jawa Barat",
+    "lat": -6.971574,
+    "lon": 107.8359307,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+PT.+Mahana+Energi/@-6.971574,107.8359307,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68c597eb5be239:0xc3d2b01666fdad64!8m2!3d-6.971574!4d107.8359307",
+     "https://companieshouse.id/mahana-energy"
+    ],
+    "catatan": "Google Maps listing 'Retester PT. Mahana Energi'; matches registry address (Jl. Raya By Pas KM 25 Bandung-Garut, Kampung Cilame)."
+   },
+   {
+    "no": 11,
+    "nama": "PT MAJALENGKA SEJAHTERA",
+    "alamat": "Jl. Raya Bantarwaru, Bantarwaru, Kec. Ligung, Kabupaten Majalengka 45456",
+    "kota": "Kabupaten Majalengka, Jawa Barat",
+    "lat": -6.6530886,
+    "lon": 108.2949584,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/BPT+PT+MAJALENGKA+SEJAHTERA+BERSAMA/@-6.6530886,108.2949584,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6edb0014b0ce89:0xb7992cb2f1ed1551!8m2!3d-6.6530886!4d108.2949584",
+     "https://companieshouse.id/majalengka-sejahtera-bersama"
+    ],
+    "catatan": "Pin is the Google Maps listing 'BPT PT MAJALENGKA SEJAHTERA BERSAMA' (name adds 'Bersama'; no registry entry for plain 'Majalengka Sejahtera'). Registry for PT Majalengka Sejahtera Bersama: Blok Jum'at, Majalengka. Likely the same BPT."
+   },
+   {
+    "no": 12,
+    "nama": "PT MISTERON PRIMA SURYA",
+    "alamat": "Jl. Industri Cimareme I No.19, Cipeundeuy, Kec. Padalarang, Kabupaten Bandung Barat 40553",
+    "kota": "Kabupaten Bandung Barat, Jawa Barat",
+    "lat": -6.8629271,
+    "lon": 107.4906553,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Misteron+Prima+Surya/data=!4m7!3m6!1s0x2e68e4bc66257bab:0xc4546a33be695f49!8m2!3d-6.8629271!4d107.4906553",
+     "https://companieshouse.id/misteron-prima-surya"
+    ],
+    "catatan": "Google Maps company listing in Cimareme industrial area (plant). Registered/head office: Jl. Pangeran Jayakarta No.113-H, Jakarta Pusat (also on Maps)."
+   },
+   {
+    "no": 13,
+    "nama": "PT MULYA CIPTA KUSUMAH",
+    "alamat": "Jl. Cimerang, Cimerang, Kec. Padalarang, Kabupaten Bandung Barat 40553",
+    "kota": "Kabupaten Bandung Barat, Jawa Barat",
+    "lat": -6.8719996,
+    "lon": 107.4950191,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+PT.+Mulya+Cipta+Kusumah/@-6.8719996,107.4950191,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68e4b8afac285b:0xb7f8667b97102c98!8m2!3d-6.8719996!4d107.4950191",
+     "https://companieshouse.id/mulya-cipta-kusumah"
+    ],
+    "catatan": "Google Maps listing 'Retester PT. Mulya Cipta Kusumah'; registry Jl. Cimerang No.4, West Bandung."
+   },
+   {
+    "no": 14,
+    "nama": "PT PATRA DINAMIKA ENERGI",
+    "alamat": "near Jalan Jenderal Sudirman, Suci Kaler, Kec. Karangpawitan, Kabupaten Garut (reverse-geocoded)",
+    "kota": "Kabupaten Garut, Jawa Barat",
+    "lat": -7.2013401,
+    "lon": 107.9141115,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+PT.+Patra+Dinamika/data=!4m7!3m6!1s0x2e68b106f31c6099:0x31aec18034e308c2!8m2!3d-7.2013401!4d107.9141115",
+     "https://companieshouse.id/patra-dinamika-energi"
+    ],
+    "catatan": "Pin is Google Maps listing 'Retester PT. Patra Dinamika' in Garut (name lacks 'Energi'). Registered office of PT Patra Dinamika Energi is Jl. Sipelem No.2, Tegal (Jateng, also on Maps at -6.868, 109.121), outside MOR 3, so the Garut retester is taken as the BPT. Medium confidence."
+   },
+   {
+    "no": 15,
+    "nama": "PT PATRA TRADING UJUNG BERUNG",
+    "alamat": "Jl. Soekarno-Hatta No.728, Babakan Penghulu, Kec. Cinambo, Kota Bandung 40295",
+    "kota": "Kota Bandung, Jawa Barat",
+    "lat": -6.9413644,
+    "lon": 107.6932519,
+    "presisi": "alamat",
+    "sumber": [
+     "https://www.google.com/maps/place/SPBE+Patra+Trading+Ujungberung/@-6.9413644,107.6932519,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68c2c0a4c78a7b:0x40f079f0af926216!8m2!3d-6.9413644!4d107.6932519"
+    ],
+    "catatan": "No listing for the BPT itself. Point is the Google Maps pin of 'SPBE Patra Trading Ujungberung' (next to TBBM Ujungberung). Patra Trading's other retesters sit inside its SPBE (Plumpang), so the BPT is assumed to be on this site."
+   },
+   {
+    "no": 16,
+    "nama": "PT PERTALUGAS REKA TAMA",
+    "alamat": "Jl. Ladar, Laksanamekar, Kec. Padalarang, Kabupaten Bandung Barat 40553",
+    "kota": "Kabupaten Bandung Barat, Jawa Barat",
+    "lat": -6.8847067,
+    "lon": 107.5074334,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+PERTALUGAS+REKATAMA./@-6.8847067,107.5074334,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68e50087abc5b1:0xe465ee753bd787b1!8m2!3d-6.8847067!4d107.5074334",
+     "https://companieshouse.id/pertalugas-reka-tama"
+    ],
+    "catatan": "Google Maps company listing in Padalarang (site). Registered office Jl. Arcamanik Endah No.40, Bandung (same as PT Retabtama's)."
+   },
+   {
+    "no": 17,
+    "nama": "PT PERTAMINA MAINTENANCE AND CONSTURCTION - TASIKMALAYA",
+    "alamat": "Jl. Perum Kotabaru, Sumelap, Kec. Tamansari, Kota Tasikmalaya 46196",
+    "kota": "Kota Tasikmalaya, Jawa Barat",
+    "lat": -7.3669268,
+    "lon": 108.2450934,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+Pertamina+Maintenance+%26+Contruction/@-7.3669268,108.2450934,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6f59005c04431f:0xcc57c97c2eb0bbc2!8m2!3d-7.3669268!4d108.2450934"
+    ],
+    "catatan": "Google Maps listing 'PT Pertamina Maintenance & Contruction' in Tamansari, Tasikmalaya; the only PMC listing in Tasikmalaya, taken as the BPT site."
+   },
+   {
+    "no": 18,
+    "nama": "PT PRIMA MULYA",
+    "alamat": "JCXH+JJX, Bojongmengger, Kec. Cijeungjing, Kabupaten Ciamis 46271",
+    "kota": "Kabupaten Ciamis, Jawa Barat",
+    "lat": -7.3508823,
+    "lon": 108.4291029,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+PT+Prima+Mulya/@-7.3508823,108.4291029,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6f61d7921a6dd1:0x4559a50b91f23f4c!8m2!3d-7.3508823!4d108.4291029",
+     "https://companieshouse.id/prima-mulya"
+    ],
+    "catatan": "Google Maps listing 'Retester PT Prima Mulya'; registry Desa Kedung Wuluh, Ciamis."
+   },
+   {
+    "no": 19,
+    "nama": "PT PRIMAKARYA SENTOSA MAKMUR",
+    "alamat": "Jl. Wisma Peringkra No.8, RT.11/RW.5, Pejaten Timur, Pasar Minggu, Kota Jakarta Selatan 12510",
+    "kota": "Kota Jakarta Selatan, DKI Jakarta",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+PRIMAKARYA+SENTOSA+MAKMUR/@-6.2718249,106.847381,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69f34310eabec1:0xe78d30611d39e2f!8m2!3d-6.2718249!4d106.847381",
+     "https://companieshouse.id/primakarya-sentosa-makmur"
+    ],
+    "catatan": "HEAD OFFICE only (Jakarta), not the workshop; the Bandung-area BPT was not found. Re-check before using as the BPT location."
+   },
+   {
+    "no": 20,
+    "nama": "PT REPELITA JAYA BERSAMA",
+    "alamat": "Jl. Raya Cipatat-Cipeundeuy, Rajamandala Kulon, Kec. Cipatat, Kabupaten Bandung Barat 40554",
+    "kota": "Kabupaten Bandung Barat, Jawa Barat",
+    "lat": -6.8177529,
+    "lon": 107.3508351,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+REPELITA+JAYA+BERSAMA/@-6.8177529,107.3508351,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68ff8aad88d009:0xff784a472ef1e27d!8m2!3d-6.8177529!4d107.3508351",
+     "https://companieshouse.id/repelita-jaya-bersama"
+    ],
+    "catatan": "Google Maps company listing in Cipatat (site). Registered office Jl. Raya Cibeureum No.44, Bandung."
+   },
+   {
+    "no": 21,
+    "nama": "PT RETABINDO DINAMIKA PERKASA",
+    "alamat": "Jl. Raya Majalaya - Rancaekek KM 3, Rancaekek Wetan, Kec. Rancaekek, Kabupaten Bandung 40394",
+    "kota": "Kabupaten Bandung, Jawa Barat",
+    "lat": -6.9814131,
+    "lon": 107.7499864,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Retabindo+Dinamika+Perkasa/@-6.9814131,107.7499864,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68c3925cb26af5:0x5a985f55b2188e92!8m2!3d-6.9814131!4d107.7499864",
+     "https://companieshouse.id/retabindo-dinamika-perkasa"
+    ],
+    "catatan": "Google Maps listing; matches registry (Jl. Raya Rancaekek-Majalaya). Same pin as PT Retabtama (shared site)."
+   },
+   {
+    "no": 22,
+    "nama": "PT RETABTAMA",
+    "alamat": "Jl. Raya Majalaya - Rancaekek KM 3, Rancaekek Wetan, Kec. Rancaekek, Kabupaten Bandung 40394",
+    "kota": "Kabupaten Bandung, Jawa Barat",
+    "lat": -6.9814131,
+    "lon": 107.7499864,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+Retabtama/@-6.9814131,107.7499864,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68c3925cb26af5:0x8f115077d4891b7a!8m2!3d-6.9814131!4d107.7499864",
+     "https://companieshouse.id/retabtama"
+    ],
+    "catatan": "Own Google Maps listing 'PT Retabtama' at exactly the same point as PT Retabindo Dinamika Perkasa (shared site; markers will overlap). Registered office Jl. Arcamanik Endah No.40, Sukamiskin, Bandung."
+   },
+   {
+    "no": 23,
+    "nama": "PT SARANA JABAR REKATAMA",
+    "alamat": "M5PV+Q54, Sukamulya, Kec. Bungursari, Kota Tasikmalaya 46151",
+    "kota": "Kota Tasikmalaya, Jawa Barat",
+    "lat": -7.313109,
+    "lon": 108.192949,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+SARANA+JABAR+REKATAMA/@-7.313109,108.192949,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6f514b33385e43:0x2f88293f5aac0135!8m2!3d-7.313109!4d108.192949",
+     "https://companieshouse.id/sarana-jabar-rekatama"
+    ],
+    "catatan": "Google Maps company listing (category Layanan Transportasi) in Bungursari; registry Jalan Manangga, Tasikmalaya. Not explicitly labelled retester."
+   },
+   {
+    "no": 24,
+    "nama": "PT SETIA GAS JAYA",
+    "alamat": "Jl. Siliwangi No.51, Baleendah, Kec. Baleendah, Kabupaten Bandung 40375",
+    "kota": "Kabupaten Bandung, Jawa Barat",
+    "lat": -6.9984551,
+    "lon": 107.6281002,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+PT.+Setia+Gas+Jaya/@-6.9984551,107.6281002,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68e9aead8190f3:0x470467db62a31ff!8m2!3d-6.9984551!4d107.6281002",
+     "https://companieshouse.id/setia-gas-jaya"
+    ],
+    "catatan": "Google Maps listing 'Retester PT. Setia Gas Jaya'; matches registry (Jl. Siliwangi No.51)."
+   },
+   {
+    "no": 25,
+    "nama": "PT SUMEDANG INDAH",
+    "alamat": "Jl. Simpang Parakan Muncang KM 20, Gunungmanik, Kec. Tanjungsari, Kabupaten Sumedang 45362",
+    "kota": "Kabupaten Sumedang, Jawa Barat",
+    "lat": -6.9084751,
+    "lon": 107.8292517,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+Tabung+LPG+3kg+PT.+SUMEDANG+INDAH/@-6.9084751,107.8292517,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68dac608273f71:0xd92b396088717739!8m2!3d-6.9084751!4d107.8292517",
+     "https://www.google.com/maps/place/Retester+PT+Sumedang+Indah/data=!4m7!3m6!1s0x2e68dac608223f85:0xea32c3a8cd31d710!8m2!3d-6.9088275!4d107.8287979",
+     "https://companieshouse.id/sumedang-indah"
+    ],
+    "catatan": "Google Maps listing 'Retester Tabung LPG 3kg PT. SUMEDANG INDAH'; a second retester listing sits ~60 m away. Registry entry (Perkumpulan Sumedang Indah) also at Jl. Simpang Parakan Muncang, Dusun Genteng, Sumedang."
+   },
+   {
+    "no": 26,
+    "nama": "PT TRANS ENERGI TERBARU",
+    "alamat": "58CJ+468, Mandalawangi, Kec. Cipatat, Kabupaten Bandung Barat 40554",
+    "kota": "Kabupaten Bandung Barat, Jawa Barat",
+    "lat": -6.8297227,
+    "lon": 107.3305902,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+Trans+Energi+Terbaru/@-6.8297227,107.3305902,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68ff8c3bdf92c9:0x9134c24480b32fe3!8m2!3d-6.8297227!4d107.3305902",
+     "https://companieshouse.id/trans-energi-terbaru"
+    ],
+    "catatan": "Google Maps company listing; matches registry (Mandalawangi, West Bandung)."
+   },
+   {
+    "no": 27,
+    "nama": "PT TRI INSAN JAYA ABADI",
+    "alamat": "P5XQ+FM3, Mekarwangi, Kec. Cisayong, Kabupaten Tasikmalaya 46153",
+    "kota": "Kabupaten Tasikmalaya, Jawa Barat",
+    "lat": -7.2513518,
+    "lon": 108.1891601,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+Tri+insan+Jaya+abadi/@-7.2513518,108.1891601,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6f51fb197555cf:0xc809feb1ee6e1d55!8m2!3d-7.2513518!4d108.1891601",
+     "https://companieshouse.id/tri-insan-jaya-abadi"
+    ],
+    "catatan": "Google Maps company listing; matches registry (Desa Mekarwangi, Kec. Cisayong, Kab. Tasikmalaya)."
+   },
+   {
+    "no": 28,
+    "nama": "PT WIRA PIJAR ABADI",
+    "alamat": "Jl. Cipamokolan No.190, Kec. Rancasari, Kota Bandung (registry; pin near Mekarjaya)",
+    "kota": "Kota Bandung, Jawa Barat",
+    "lat": -6.9602202,
+    "lon": 107.678345,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Wira+Pijar+Abadi+Pt./data=!4m7!3m6!1s0x2e68c285b7adaac9:0x7887dfef6686b400!8m2!3d-6.9602202!4d107.678345",
+     "https://companieshouse.id/wira-pijar-abadi"
+    ],
+    "catatan": "Several user-made Google Maps listings 'Wira Pijar Abadi' cluster within ~100 m in Cipamokolan; this is one of them, consistent with registry Jl. Cipamokolan No.190, Bandung."
+   }
+  ]
+ },
+ {
+  "area": "Jabode",
+  "bpt": [
+   {
+    "no": 1,
+    "nama": "PT ADHI PETROGAS SARANA",
+    "alamat": "Jl. Sentul - Citeureup (FVR4+88V), Leuwinutug, Kec. Citeureup, Kabupaten Bogor 16810",
+    "kota": "Kabupaten Bogor, Jawa Barat",
+    "lat": -6.5091416,
+    "lon": 106.855803,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Adhi+Petrogas+Sarana"
+    ],
+    "catatan": "Google Maps pin named 'BPT Adhi Petrogas Sarana', so this is the workshop itself."
+   },
+   {
+    "no": 2,
+    "nama": "PT ANEKA ENERGI INDONESIA",
+    "alamat": "Gg. Telkom, Kampung Dukuh, Pasir Muncang, Kec. Caringin, Kabupaten Bogor 16730",
+    "kota": "Kabupaten Bogor, Jawa Barat",
+    "lat": -6.7208024,
+    "lon": 106.8241379,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Aneka+Energi+Indonesia"
+    ],
+    "catatan": "Google Maps pin 'PT. ANEKA ENERGI INDONESIA' (category: company office). No web page confirms it is the BPT, but it is the only listing and it fits the Bogor part of Jabode."
+   },
+   {
+    "no": 3,
+    "nama": "PT CIAWINDO PUTRA KHARISMA (L)",
+    "alamat": "Jl. Rorotan-Marunda No.9, RT.9/RW.5, Rorotan, Kec. Cilincing, Jakarta Utara 14140",
+    "kota": "Kota Jakarta Utara, DKI Jakarta",
+    "lat": -6.1341913,
+    "lon": 106.9551467,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Ciawindo+Putra+Kharisma"
+    ],
+    "catatan": "Google Maps has 3 Ciawindo pins: '(Luar)' at Rorotan, '(Relokasi)' at Jl. Sungai Tiram Marunda, and one at Jl. Mantang 30, Lagoa, Koja, which looks like an office in a residential street. I matched (L) to the '(Luar)' pin. '(L)' could also mean 'Lama', which would be the Koja pin (-6.1163271, 106.9081855). Needs confirmation."
+   },
+   {
+    "no": 4,
+    "nama": "PT CIAWINDO PUTRA KHARISMA (R)",
+    "alamat": "Jl. Sungai Tiram No.169, RT.7/RW.6, Marunda, Kec. Cilincing, Jakarta Utara 14150",
+    "kota": "Kota Jakarta Utara, DKI Jakarta",
+    "lat": -6.123661,
+    "lon": 106.9574909,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Ciawindo+Putra+Kharisma"
+    ],
+    "catatan": "Google Maps pin 'PT CIAWINDO PUTRA KHARISMA (Relokasi)' (category: warehouse). I take (R) to mean Relokasi."
+   },
+   {
+    "no": 5,
+    "nama": "PT DIAN TRANS ENERGI",
+    "alamat": "Jl. Gandaria No.29, RT.10/RW.2, Pekayon, Kec. Pasar Rebo, Jakarta Timur 13710",
+    "kota": "Kota Jakarta Timur, DKI Jakarta",
+    "lat": -6.3445135,
+    "lon": 106.8657412,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Dian+Trans+Energi"
+    ],
+    "catatan": "Google Maps pin 'PT. Dian Trans Energi' (category: company office). PT Mar Ina Samudera is listed at No.39 on the same street, so this may be a shared office or workshop compound. No separate workshop pin found."
+   },
+   {
+    "no": 6,
+    "nama": "PT DINAMIKA ADHI SELARAS",
+    "alamat": "Jl. Lap. Tembak, Ciaruteun Ilir, Kec. Cibungbulang, Kabupaten Bogor 16630",
+    "kota": "Kabupaten Bogor, Jawa Barat",
+    "lat": -6.5424073,
+    "lon": 106.6822573,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Dinamika+Adhi+Selaras"
+    ],
+    "catatan": "Google Maps pin 'PT Dinamika Adhi Selaras'. Its category is wrong ('Pabrik Desalinasi', a desalination plant), but the name matches exactly and it is the only listing."
+   },
+   {
+    "no": 7,
+    "nama": "PT GLOBAL CATUR GASINDO",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Not found on Google Maps (several spellings) or in web searches. Hits like 'Catur Global Sukses' and 'Catur Putra Gasindo' (Cianjur) are different companies."
+   },
+   {
+    "no": 8,
+    "nama": "PT HARUN TABUNG GASINDO",
+    "alamat": "8VR4+GCV, Bendungan, Kec. Ciawi, Kabupaten Bogor 16720",
+    "kota": "Kabupaten Bogor, Jawa Barat",
+    "lat": -6.6586303,
+    "lon": 106.8560499,
+    "presisi": "titik",
+    "sumber": [
+     "https://harungroupisls.com/memberof/htg.php",
+     "https://www.google.com/maps/search/PT+Harun+Tabung+Gasindo"
+    ],
+    "catatan": "The company site describes a 3 kg cylinder repair, retest and repaint workshop in Ciawi and embeds a Google Maps place for it. The head office is Jl. Kramat 2 No.67, Kwitang, Jakarta Pusat. The coordinates are the workshop's."
+   },
+   {
+    "no": 9,
+    "nama": "PT KUWERA PANDU KARYA",
+    "alamat": "Jl. Raya Kedep (GWX7+54C), Tlajung Udik, Kec. Gunung Putri, Kabupaten Bogor 16962",
+    "kota": "Kabupaten Bogor, Jawa Barat",
+    "lat": -6.4520581,
+    "lon": 106.9127553,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Kuwera+Pandu+Karya"
+    ],
+    "catatan": "Google Maps has 2 pins: this one (category: warehouse, which I take as the plant) and an office at Jl. Tlajung Udik No.6 (-6.4480782, 106.9152125), about 500 m away."
+   },
+   {
+    "no": 10,
+    "nama": "PT LINTAS PRIMANUSA GAS",
+    "alamat": "Jalan Desa No.48, Sawangan, Kec. Sawangan, Kota Depok 16517",
+    "kota": "Kota Depok, Jawa Barat",
+    "lat": -6.384765,
+    "lon": 106.7596769,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Lintas+Primanusa+Gas"
+    ],
+    "catatan": "Google Maps pin 'Retester Lintas Primanusa Gas'. A second pin, 'PT. Lintas Primanusa Gas (Retester)', is at Jl. Anggrek No.95, Sawangan (-6.3961174, 106.7559403), about 1.3 km away. I used the first one."
+   },
+   {
+    "no": 11,
+    "nama": "PT MAR INA SAMUDRA",
+    "alamat": "Jl. Gandaria No.39, RT.10/RW.2, Pekayon, Kec. Pasar Rebo, Jakarta Timur 13710",
+    "kota": "Kota Jakarta Timur, DKI Jakarta",
+    "lat": -6.3438869,
+    "lon": 106.8660481,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Mar+Ina+Samudra"
+    ],
+    "catatan": "Google Maps pin 'PT. Mar Ina Samudera' (category: company office), on the same street as PT Dian Trans Energi. It may be an office rather than the workshop."
+   },
+   {
+    "no": 12,
+    "nama": "PT MEDIA NUSANTARA INTERNATIONAL",
+    "alamat": "HP7R+5J6, Duren Seribu, Kec. Bojongsari, Kota Depok 16518",
+    "kota": "Kota Depok, Jawa Barat",
+    "lat": -6.4370872,
+    "lon": 106.7415176,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Media+Nusantara+International",
+     "https://www.google.com/maps/search/bengkel+pemeliharaan+tabung"
+    ],
+    "catatan": "Google Maps pin 'PT. Media Nusantara International'. A pin named 'Bengkel Pemeliharaan Tabung Gas' (HP7R+3MV) is a few metres away, which confirms the workshop."
+   },
+   {
+    "no": 13,
+    "nama": "PT MEGA SINAR GAS",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Not found on Google Maps or in web searches. Only similar names turned up (PT Putra Sinar Gas, Tangerang), and they are not this company."
+   },
+   {
+    "no": 14,
+    "nama": "PT MITRA SETIA PERSADA",
+    "alamat": "Ruko Taman Semanan Indah Blok G No.11, RT.4/RW.10, Semanan, Kec. Kalideres, Jakarta Barat 11850",
+    "kota": "Kota Jakarta Barat, DKI Jakarta",
+    "lat": -6.1638468,
+    "lon": 106.7078716,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/Mitra+Setia+Persada+Semanan+tabung",
+     "https://www.google.com/maps/search/PT+Mitra+Setia+Persada"
+    ],
+    "catatan": "Google Maps pin 'BPT Mitra Setia Persada'. The company office pin is beside it at Jl. Semanan II No.7. A third pin at Kelapa Gading is probably an office of a same-name company."
+   },
+   {
+    "no": 15,
+    "nama": "PT MULTIGUNA ELPINDO",
+    "alamat": "Jl. Raya Kayu Tinggi No.42, RT.1/RW.11, Cakung Timur, Kec. Cakung, Jakarta Timur 13910",
+    "kota": "Kota Jakarta Timur, DKI Jakarta",
+    "lat": -6.1839097,
+    "lon": 106.945446,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Multiguna+Elpindo"
+    ],
+    "catatan": "Google Maps pin 'Multi Guna Elpindo' (no category), in the Kayu Tinggi industrial area. It is the only listing."
+   },
+   {
+    "no": 16,
+    "nama": "PT MULTINIAGA MITRA ANUGRAH",
+    "alamat": "Jl. Ciledug Raya, RT.5/RW.6, Petukangan Selatan, Kec. Pesanggrahan, Jakarta Selatan 12270",
+    "kota": "Kota Jakarta Selatan, DKI Jakarta",
+    "lat": -6.2375948,
+    "lon": 106.7596409,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Multiniaga+Mitra+Anugrah"
+    ],
+    "catatan": "The Google Maps pin's website is karindagroup.com/2022/02/21/retester-pt-multiniaga-mitra-anugrah/, which marks it as a retester. That page now returns 404."
+   },
+   {
+    "no": 17,
+    "nama": "PT PANCADARMA PUSPAWIRA PUTRA",
+    "alamat": "RMRQ+8FF, RT.11/RW.6, Kalideres, Kec. Kalideres, Jakarta Barat 11840",
+    "kota": "Kota Jakarta Barat, DKI Jakarta",
+    "lat": -6.1591912,
+    "lon": 106.6886689,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Pancadarma+Puspawira+Putra"
+    ],
+    "catatan": "Google Maps pin 'PT. Pancadarma Puspawira Putra' (category: warehouse)."
+   },
+   {
+    "no": 18,
+    "nama": "PT PATRA TRADING PLUMPANG 2",
+    "alamat": "Rawa Badak Selatan, Kec. Koja, Jakarta Utara 14230",
+    "kota": "Kota Jakarta Utara, DKI Jakarta",
+    "lat": -6.1310038,
+    "lon": 106.8994683,
+    "presisi": "kecamatan",
+    "sumber": [
+     "https://www.google.com/maps/search/Patra+Trading+Plumpang+2",
+     "https://photon.komoot.io/api/?q=Rawa%20Badak%20Selatan%20Koja%20Jakarta&limit=3&lang=en"
+    ],
+    "catatan": "No pin for Plumpang II. Patra Trading's 'Retester Plumpang I' (-6.1373183, 106.8975695) and 'Retester Plumpang 3' (Jl. Yos Sudarso Jembatan III No.1, -6.1366094, 106.8943851) are next to each other in Rawabadak Selatan RW.4, so Plumpang 2 is almost certainly in the same compound. The point is the Photon geocode of the Rawa Badak Selatan locality; it is not a pin. Patratrading.com, which has a page per retester, was down (HTTP 523)."
+   },
+   {
+    "no": 19,
+    "nama": "PT PATRIA MIGAS",
+    "alamat": "VXV3+837, RW.2, Cilincing, Kec. Cilincing, Jakarta Utara 14120",
+    "kota": "Kota Jakarta Utara, DKI Jakarta",
+    "lat": -6.1067218,
+    "lon": 106.952657,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Patria+Migas"
+    ],
+    "catatan": "Google Maps pin 'PT. Patria Migas (Retester Tabung LPG)'."
+   },
+   {
+    "no": 20,
+    "nama": "PT PERTAMINA MAINTENANCE AND CONSTURCTION - CINANGKA",
+    "alamat": "JPGV+RQC, Serua, Kec. Bojongsari, Kota Depok 16517 (on the border with Cinangka, Kec. Sawangan)",
+    "kota": "Kota Depok, Jawa Barat",
+    "lat": -6.3729294,
+    "lon": 106.7443882,
+    "presisi": "titik",
+    "sumber": [
+     "https://pertamc.com/operation-maintenance-om",
+     "https://www.google.com/maps/search/Pertamina+Maintenance+and+Construction+Cinangka"
+    ],
+    "catatan": "PertaMC's site lists a Cinangka retester and a 3 kg cylinder maintenance contract with Pertamina Patra Niaga for Cinangka. The only PMC pin in the area is 'PT. PERTAMINA MAINTENANCE and CONSTRUCTION' at Serua, beside Cinangka in Depok, which fits Jabode. I did not use Kec. Cinangka in Serang, Banten."
+   },
+   {
+    "no": 21,
+    "nama": "PT PETRO DHARMA PRATAMA",
+    "alamat": "Jl. Lodan Raya No.6B, RT.4/RW.1, Ancol, Kec. Pademangan, Jakarta Utara 14430",
+    "kota": "Kota Jakarta Utara, DKI Jakarta",
+    "lat": -6.1276855,
+    "lon": 106.8130563,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/Petro+Dharma+Pratama+retester",
+     "https://www.google.com/maps/search/PT+Petro+Dharma+Pratama"
+    ],
+    "catatan": "Google Maps pin 'Retester PT. Petro Dharma Pratama'. The company's SPBE is nearby at Jl. Ancol Barat I No.1."
+   },
+   {
+    "no": 22,
+    "nama": "PT RAMA MANGGALA PARUNG",
+    "alamat": "Jl. Intan 1 No.3C, Curug, Kec. Gunung Sindur, Kabupaten Bogor 16340",
+    "kota": "Kabupaten Bogor, Jawa Barat",
+    "lat": -6.4111362,
+    "lon": 106.7258397,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Rama+Manggala+Parung"
+    ],
+    "catatan": "Google Maps pin 'PT Rama Manggala Parung' (category: gas company). It is the only listing."
+   },
+   {
+    "no": 23,
+    "nama": "PT SARANA GAS NUSARAYA",
+    "alamat": "Jl. H. Raya Kp. Banjaran Pucung No.64, RT.01/RW.10, Cilangkap, Kec. Tapos, Kota Depok 16458",
+    "kota": "Kota Depok, Jawa Barat",
+    "lat": -6.4295317,
+    "lon": 106.8746392,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Sarana+Gas+Nusaraya"
+    ],
+    "catatan": "Google Maps pin 'PT. SARANA GAS NUSARAYA' (category: manufacturer)."
+   },
+   {
+    "no": 24,
+    "nama": "PT SINAR EMPAT BINTANG",
+    "alamat": "Jl. Swadaya PLN, RT.1/RW.2, Jatinegara, Kec. Cakung, Jakarta Timur 13930",
+    "kota": "Kota Jakarta Timur, DKI Jakarta",
+    "lat": -6.2119998,
+    "lon": 106.9071921,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/PT+Sinar+Empat+Bintang"
+    ],
+    "catatan": "Google Maps pin 'PT SINAR EMPAT BINTANG' (category: company office). It is the only listing; the workshop is not separately confirmed."
+   }
+  ]
+ },
+ {
+  "area": "Karawang",
+  "bpt": [
+   {
+    "no": 1,
+    "nama": "PT ANDALAS KRISNA UTAMA",
+    "alamat": "Jl. Jababeka VII Blok K No.5B, Harja Mekar, Kec. Cikarang Utara, Kabupaten Bekasi, Jawa Barat 17530",
+    "kota": "Kabupaten Bekasi, Jawa Barat",
+    "lat": -6.2808119,
+    "lon": 107.1263159,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Andalas+Krisna+Utama+PT/@-6.2808119,107.1263159,17z/data=!3m1!4b1!4m6!3m5!1s0x2e698537b7e0a037:0x1bded8dcc5c07653!8m2!3d-6.2808119!4d107.1263159!16s%2Fg%2F11c1g60v3x"
+    ],
+    "catatan": "Google Maps pin 'Andalas Krisna Utama PT' (kategori Pabrik Logam) in Kawasan Industri Jababeka. Not labelled as a retester, but it is the only site of this company found; assumed to be the BPT workshop."
+   },
+   {
+    "no": 2,
+    "nama": "PT ANDHIRA MANDALA PRATAMA",
+    "alamat": "Jl. Armed - Pangkalan V No. 27, Tambelang, RT.005/RW.004, Cikiwul, Kec. Bantar Gebang, Kota Bekasi, Jawa Barat 17152",
+    "kota": "Kota Bekasi, Jawa Barat",
+    "lat": -6.3412961,
+    "lon": 106.9894995,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+PT.+Andhira+Mandala+Pratama/@-6.3412961,106.9894995,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6993cecee8743b:0x41d388d0c29f758a!8m2!3d-6.3412961!4d106.9894995!16s%2Fg%2F11f343pmwt"
+    ],
+    "catatan": "Google Maps pin named 'Retester PT. Andhira Mandala Pratama', so this is the workshop itself."
+   },
+   {
+    "no": 3,
+    "nama": "PT ANUGERAH SETIA GAS",
+    "alamat": "JC59+RPF, Purwasari, Kec. Purwasari, Karawang, Jawa Barat 41373",
+    "kota": "Kabupaten Karawang, Jawa Barat",
+    "lat": -6.3904382,
+    "lon": 107.4192873,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/BPT+LPG+PT.+Anugerah+Setia+Gas/@-6.3904382,107.4192873,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6973e7be56419f:0x6fe14cbff22a6c68!8m2!3d-6.3904382!4d107.4192873!16s%2Fg%2F11rwq1kjfj"
+    ],
+    "catatan": "Google Maps pin named 'BPT LPG PT. Anugerah Setia Gas' (address given only as a plus code)."
+   },
+   {
+    "no": 4,
+    "nama": "PT ANUGERAH SITUBOLON",
+    "alamat": "Nagrak, Kec. Darangdan, Kabupaten Purwakarta, Jawa Barat 41163",
+    "kota": "Kabupaten Purwakarta, Jawa Barat",
+    "lat": -6.65188,
+    "lon": 107.411163,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+PSO+PT+Anugerah+Situbolon/@-6.65188,107.411163,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69044a34079873:0x4c92fea219239d9e!8m2!3d-6.65188!4d107.411163!16s%2Fg%2F11f121lg_f"
+    ],
+    "catatan": "Google Maps pin named 'Retester PSO PT Anugerah Situbolon'."
+   },
+   {
+    "no": 5,
+    "nama": "PT BEJANA AGUNG WAJATAMA",
+    "alamat": "Unnamed Road, Pantai Makmur, Kec. Tarumajaya, Kabupaten Bekasi, Jawa Barat 17212",
+    "kota": "Kabupaten Bekasi, Jawa Barat",
+    "lat": -6.1011582,
+    "lon": 106.9968666,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.Bejana+Agung+Wajatama/@-6.1011582,106.9968666,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6a20cfbaa9b9d5:0x6100dd0a173603a!8m2!3d-6.1011582!4d106.9968666!16s%2Fg%2F11f3__yr8y"
+    ],
+    "catatan": "Google Maps company pin (Kantor Perusahaan, with reviews) in Tarumajaya, plus a second unreviewed pin 15 m away. A search snippet from a Scribd list of Kab. Bekasi companies gives 'Jl Raya Serang Cibarusah, Desa Serang', but I did not open it. The workshop may be there instead. Not labelled as a retester."
+   },
+   {
+    "no": 6,
+    "nama": "PT BINA TERA JASINDO",
+    "alamat": "Jl. Raya Pabuaran No.4, RT.001/RW.002, Jatiranggon, Kec. Jatisampurna, Kota Bekasi, Jawa Barat 17432",
+    "kota": "Kota Bekasi, Jawa Barat",
+    "lat": -6.3390718,
+    "lon": 106.9313348,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Bina+Tera+Jasindo/@-6.3390718,106.9313348,17z/data=!3m1!4b1!4m6!3m5!1s0x2e699321206c9fb3:0x18ab8926eff7de6e!8m2!3d-6.3390718!4d106.9313348!16s%2Fg%2F11f344zqxg"
+    ],
+    "catatan": "Google Maps company pin (Kantor Perusahaan). Not labelled as a retester; assumed to be the workshop."
+   },
+   {
+    "no": 7,
+    "nama": "PT BUANA MULTI TEHNIK",
+    "alamat": "Karangligar, Kec. Telukjambe Barat, Karawang, Jawa Barat 41361",
+    "kota": "Kabupaten Karawang, Jawa Barat",
+    "lat": -6.3240905,
+    "lon": 107.2556049,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Buana+Multi+Tehnik/data=!4m7!3m6!1s0xa5abf37196c6ba3f:0x4ed3d24e0e86facd!8m2!3d-6.3240905!4d107.2556049!16s%2Fg%2F11shjrgmw4!19sChIJP7rGlnHzq6URzfqGDk7S004",
+     "https://photon.komoot.io/reverse?lat=-6.3240905&lon=107.2556049&lang=en"
+    ],
+    "catatan": "Google Maps pin 'PT. Buana Multi Tehnik' (spelled 'Tehnik', kategori Layanan reparasi). It has no street address, so the village comes from a Photon reverse geocode. The similarly named Buana Multi Teknik pins in Jakarta Barat (AC services) and Surabaya are other companies."
+   },
+   {
+    "no": 8,
+    "nama": "PT CAHAYA GAS GEMILANG ABADI",
+    "alamat": "Jl. Raya Warung Kadu No.99, KM 4, Parung, Kec. Subang, Kabupaten Subang, Jawa Barat 41211",
+    "kota": "Kabupaten Subang, Jawa Barat",
+    "lat": -6.5945906,
+    "lon": 107.7346698,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+PT.+Cahaya+Gas+Gemilang+Abadi/@-6.5945906,107.7346698,17z/data=!3m1!4b1!4m6!3m5!1s0x2e693ccb51f7a129:0xc5026c523de4623e!8m2!3d-6.5945906!4d107.7346698!16s%2Fg%2F11f38f_dk4"
+    ],
+    "catatan": "Google Maps pin named 'Retester PT. Cahaya Gas Gemilang Abadi', beside the company's SPBE at Warung Kadu."
+   },
+   {
+    "no": 9,
+    "nama": "PT CITA LESTARI ABADI SEJAHTERA",
+    "alamat": "Jl. Sirih Prada, RT.004/RW.003, Cimuning, Kec. Mustika Jaya, Kota Bekasi, Jawa Barat 17155",
+    "kota": "Kota Bekasi, Jawa Barat",
+    "lat": -6.3205471,
+    "lon": 107.0248106,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+Cita+Lestari+Abadi+Sejahtera/@-6.3205471,107.0248106,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6991ea11659629:0x4d8c1e90ae3fb93d!8m2!3d-6.3205471!4d107.0248106!16s%2Fg%2F11f6xk9vjn"
+    ],
+    "catatan": "Google Maps company pin. It sits about 50 m from the PT Prima Thomas Sejahtera pins (no. 16), so the two may share a site. Not labelled as a retester."
+   },
+   {
+    "no": 10,
+    "nama": "PT KARTIKA GAS JAYA",
+    "alamat": "RT.007/RW.005, Jatiranggon, Kec. Jatisampurna, Kota Bekasi, Jawa Barat 17432",
+    "kota": "Kota Bekasi, Jawa Barat",
+    "lat": -6.3460895,
+    "lon": 106.9259979,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Kartika+Gas+Jaya/@-6.3460895,106.9259979,17z/data=!3m1!4b1!4m6!3m5!1s0x2e699385805eb8b5:0xf7846bb7293ac05d!8m2!3d-6.3460895!4d106.9259979!16s%2Fg%2F11vd3m4fhl"
+    ],
+    "catatan": "Google Maps company pin (kategori Produsen). Not labelled as a retester; assumed to be the workshop."
+   },
+   {
+    "no": 11,
+    "nama": "PT LADANG USAHA BERJAYA",
+    "alamat": "R8R6+Q29, Jl. Raya Rengasdengklok, Kutakarya, Kec. Kutawaluya, Karawang, Jawa Barat 41358",
+    "kota": "Kabupaten Karawang, Jawa Barat",
+    "lat": -6.1580978,
+    "lon": 107.3101096,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/BPTL+PT.+Ladang+Usaha+Berjaya/@-6.1580978,107.3101096,17z/data=!3m1!4b1!4m6!3m5!1s0x2e697f2b3d13817f:0xa208eb8b19d3082f!8m2!3d-6.1580978!4d107.3101096!16s%2Fg%2F11fm4zv3h8"
+    ],
+    "catatan": "Google Maps pin named 'BPTL PT. Ladang Usaha Berjaya'. A second pin in Jakarta Selatan (Jl. Warung Jati Barat) is marked permanently closed, probably the old office."
+   },
+   {
+    "no": 12,
+    "nama": "PT LIMAS PERDANA",
+    "alamat": "M2C3+HHQ, Jl. Telkom 1, RT.004/RW.005, Padurenan, Kec. Mustika Jaya, Kota Bekasi, Jawa Barat 16340",
+    "kota": "Kota Bekasi, Jawa Barat",
+    "lat": -6.3285287,
+    "lon": 107.0039794,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+Limas+Perdana/@-6.3285287,107.0039794,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69922749d7a07b:0xb78ea8102e3e4276!8m2!3d-6.3285287!4d107.0039794!16s%2Fg%2F11c6pt6__q"
+    ],
+    "catatan": "Google Maps company pin (Kantor Perusahaan). Not labelled as a retester; assumed to be the workshop."
+   },
+   {
+    "no": 13,
+    "nama": "PT PACIFIC SETIA PERSADA",
+    "alamat": "Jl. Cikopo - Tj. Garut, Cikopo, Kec. Bungursari, Kabupaten Purwakarta, Jawa Barat 41181",
+    "kota": "Kabupaten Purwakarta, Jawa Barat",
+    "lat": -6.4314451,
+    "lon": 107.4973731,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Pacific+Setia+Persada/@-6.4314451,107.4973731,17z/data=!3m1!4b1!4m6!3m5!1s0x2e696d4f332cfddd:0xab7d8c63c5f8cdd4!8m2!3d-6.4314451!4d107.4973731!16s%2Fg%2F11c74kvjts"
+    ],
+    "catatan": "Google Maps company pin (kategori Pemasok Perlengkapan Pabrik). Not labelled as a retester. The 'Pacific Setia Persada Abadi' pin in Jakarta Utara is a different, permanently closed company."
+   },
+   {
+    "no": 14,
+    "nama": "PT PACIFIC SUMBER SEGARA",
+    "alamat": "Mustikasari, Kec. Mustika Jaya, Kota Bekasi, Jawa Barat",
+    "kota": "Kota Bekasi, Jawa Barat",
+    "lat": -6.2896178,
+    "lon": 107.0049041,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Pacific+Sumber+Segara+Pt./data=!4m7!3m6!1s0x2e698dfe46b8e4ed:0x897a9f2610e3115e!8m2!3d-6.2896178!4d107.0049041!16s%2Fg%2F11qh317kml!19sChIJ7eS4Rv6NaS4RXhHjECafeok",
+     "https://www.google.com/maps/place/Mess+Gas+PT+PACIFIC+SUMBER+SEGARA/@-6.289711,107.0062794,17z/data=!3m1!4b1!4m6!3m5!1s0x2e698d0060560021:0x358e979ab5c001a9!8m2!3d-6.289711!4d107.0062794!16s%2Fg%2F11zzfny0kl",
+     "https://photon.komoot.io/reverse?lat=-6.2896178&lon=107.0049041&lang=en"
+    ],
+    "catatan": "Google Maps company pin with no street address. It falls on an OSM industrial area tagged 'SPBE', so the BPT is probably on the company's LPG filling plant site. The company's 'Mess Gas' staff housing is 150 m east."
+   },
+   {
+    "no": 15,
+    "nama": "PT PERTAMINA MAINTENANCE AND CONSTURCTION - CIKARANG",
+    "alamat": "Jl. Industri Selatan No.10 Blok HH, Pasirsari, Kec. Cikarang Selatan, Kabupaten Bekasi, Jawa Barat 17530",
+    "kota": "Kabupaten Bekasi, Jawa Barat",
+    "lat": -6.312468,
+    "lon": 107.158924,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/BPT+Pertamina+Maintenance+%26+Contruction/@-6.312468,107.158924,17z/data=!3m1!4b1!4m6!3m5!1s0x2e699b0065cb5eb5:0x7364ea5476f3e187!8m2!3d-6.312468!4d107.158924!16s%2Fg%2F11y300sv_1"
+    ],
+    "catatan": "Google Maps pin named 'BPT Pertamina Maintenance & Contruction' in the Jababeka industrial area, Cikarang."
+   },
+   {
+    "no": 16,
+    "nama": "PT PRIMA THOMAS SEJAHTERA",
+    "alamat": "Cimuning, Kec. Mustika Jaya, Kota Bekasi, Jawa Barat 17155",
+    "kota": "Kota Bekasi, Jawa Barat",
+    "lat": -6.3200273,
+    "lon": 107.0246477,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Prima+Thomas+Sejahtera+Pt./data=!4m7!3m6!1s0x2e699196d244b955:0xfa880c353f9c4705!8m2!3d-6.3200273!4d107.0246477!16s%2Fg%2F11rxpfv6v_!19sChIJVblE0paRaS4RBUecPzUMiPo",
+     "https://photon.komoot.io/reverse?lat=-6.3200273&lon=107.0246477&lang=en"
+    ],
+    "catatan": "Two Google Maps pins about 25 m apart in Cimuning, both without a street address. Photon puts them near Jl. Sirih Prada III. This is next to PT Cita Lestari Abadi Sejahtera (no. 9), so the two may share a site. Not labelled as a retester."
+   },
+   {
+    "no": 17,
+    "nama": "PT PURWASUKA JAYA GAS",
+    "alamat": "Jl. Raya Batangsari Km. 8, Batangsari, Kec. Pamanukan, Kabupaten Subang, Jawa Barat 41254",
+    "kota": "Kabupaten Subang, Jawa Barat",
+    "lat": -6.2987825,
+    "lon": 107.7574116,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Purwasuka+Jaya+Gas/@-6.2987825,107.7574116,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6945187eb40077:0xbe92b3f950763801!8m2!3d-6.2987825!4d107.7574116!16s%2Fg%2F1pzx8stym"
+    ],
+    "catatan": "Google Maps company pin. Per a search snippet, the company runs a Pertamina SPPBE there, which I did not open. A search for a separate retester pin found none, so the BPT is assumed to be on this site."
+   },
+   {
+    "no": 18,
+    "nama": "PT PUSPITA EMAS",
+    "alamat": "P959+HP3, Jl. Raya Ciranggon, Ciranggon, Kec. Majalaya, Karawang, Jawa Barat 41371",
+    "kota": "Kabupaten Karawang, Jawa Barat",
+    "lat": -6.2911002,
+    "lon": 107.3692866,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Puspita+Emas/@-6.2911002,107.3692866,17z/data=!3m1!4b1!4m6!3m5!1s0x2e697744cd3f9a13:0x4826c92f3c2bf060!8m2!3d-6.2911002!4d107.3692866!16s%2Fg%2F11g8nwl9n5"
+    ],
+    "catatan": "Google Maps company pin (Kantor Perusahaan). Not labelled as a retester; assumed to be the workshop."
+   },
+   {
+    "no": 19,
+    "nama": "PT RETESTERINDO SARANAMIGAS ABADI",
+    "alamat": "Jl. Cikunir Raya, Jl. H. Nipan No.74, RT.003/RW.011, Jatimekar, Kec. Jatiasih, Kota Bekasi, Jawa Barat 17422",
+    "kota": "Kota Bekasi, Jawa Barat",
+    "lat": -6.2848234,
+    "lon": 106.9582745,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retesterindo+Sarana+Migas+Bekasi/@-6.2848234,106.9582745,17z/data=!3m1!4b1!4m6!3m5!1s0x2e698d0abf707dad:0x19b8cbeba4c608ae!8m2!3d-6.2848234!4d106.9582745!16s%2Fg%2F11h_smkm39"
+    ],
+    "catatan": "Google Maps pin 'Retesterindo Sarana Migas Bekasi'. A search snippet I did not open suggests the legal entity is registered in Jakarta Timur; this pin is the Bekasi workshop."
+   },
+   {
+    "no": 20,
+    "nama": "PT TRI ALUKI REPAIRINDO",
+    "alamat": "RT.001/RW.011, Jatimakmur, Kec. Pondok Gede, Kota Bekasi, Jawa Barat 17413",
+    "kota": "Kota Bekasi, Jawa Barat",
+    "lat": -6.2743685,
+    "lon": 106.935059,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+Tri+Aluki+Repairindo/@-6.2743685,106.935059,17z/data=!3m1!4b1!4m6!3m5!1s0x2e698dccf191f69f:0xf020cce64e173525!8m2!3d-6.2743685!4d106.935059!16s%2Fg%2F11qs64_h90"
+    ],
+    "catatan": "Google Maps company pin (kategori Gudang). Not labelled as a retester; assumed to be the workshop."
+   }
+  ]
+ },
+ {
+  "area": "Banten",
+  "bpt": [
+   {
+    "no": 1,
+    "nama": "PT BERKAT SUKSES GASINDO",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Not found. There is no Google Maps listing under this name; Maps returns only PT Sinergi Berkat Gasindo, an industrial gas supplier in Jakarta and on Daan Mogot, and PT Berkat Energi Gasindo, a warehouse in Kp. Kandang marked closed permanently. Neither is shown to be a BPT. Web search found only a registry stub (iditrix) with an inconsistent Batam/Boyolali address. No Migas list mentions it either."
+   },
+   {
+    "no": 2,
+    "nama": "PT BIONXY SUKSES MAKMUR",
+    "alamat": "Jl. Jombang Raya No.18B, Jombang, Kec. Ciputat, Kota Tangerang Selatan, Banten 15414",
+    "kota": "Kota Tangerang Selatan, Banten",
+    "lat": -6.2922382,
+    "lon": 106.7059435,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Bionxy+Sukses+Makmur/@-6.2922382,106.7059435,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69fab992bdc1b1:0x124b36b2b0684587!8m2!3d-6.2922382!4d106.7059435!16s%2Fg%2F11ggphz514"
+    ],
+    "catatan": "Google Maps pin under this exact name. Its category is Kantor Perusahaan, and a review calls it 'bengkel pemeliharaan tabun[g]', so the pin is the workshop."
+   },
+   {
+    "no": 3,
+    "nama": "PT CIPUTAT MABRUR REPAIRINDO",
+    "alamat": "Jl. Merpati No.152, Sawah Lama, Kec. Ciputat, Kota Tangerang Selatan, Banten 15413",
+    "kota": "Kota Tangerang Selatan, Banten",
+    "lat": -6.3002871,
+    "lon": 106.7312212,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Ciputat+Mabrur+Repairindo/@-6.3002871,106.7312212,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69f195293c0383:0x6dbdf2f8b33141ae!8m2!3d-6.3002871!4d106.7312212!16s%2Fg%2F11m89qgd9h"
+    ],
+    "catatan": "Google Maps pin under this exact name, phone (021) 74700732. The listing's category is Pom bensin/SPBU, but the name ('Repairindo') points to the cylinder repair workshop."
+   },
+   {
+    "no": 4,
+    "nama": "PT DELTA RAYA PERKASA",
+    "alamat": "Jl. Raya Puspitek No.1, Setu, Kota Tangerang Selatan, Banten 15310",
+    "kota": "Kota Tangerang Selatan, Banten",
+    "lat": -6.346627,
+    "lon": 106.6830651,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Retester+LPG+NPSO/@-6.346627,106.6830651,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69e5544915b4f5:0x572f5edb07c3c7c6!8m2!3d-6.346627!4d106.6830651!16s%2Fg%2F11kzqnst4r"
+    ],
+    "catatan": "UNCERTAIN. Three Google Maps searches for 'PT Delta Raya Perkasa' open the same place, but it is titled 'Retester LPG NPSO' (a gas company at Puspitek, Setu). The company name does not appear in the visible listing. No web source confirms the link. The pin is a retester; confirm with the owner before relying on it."
+   },
+   {
+    "no": 5,
+    "nama": "PT DUYUNG UTAMA NESA",
+    "alamat": "MHVH+4F9, Kemuning, Kec. Legok, Kabupaten Tangerang, Banten 15820",
+    "kota": "Kabupaten Tangerang, Banten",
+    "lat": -6.3072195,
+    "lon": 106.5787272,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+DUYUNG+UTAMA+NESA/@-6.3072195,106.5787272,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69e357af00712f:0xc3b078d3d3eeb36f!8m2!3d-6.3072195!4d106.5787272!16s%2Fg%2F11f5pr14h4"
+    ],
+    "catatan": "Google Maps pin under this exact name (Kantor Perusahaan). The address is only a plus code with no street. It lies next to PT Mitra Usaha Muliagas in Legok."
+   },
+   {
+    "no": 6,
+    "nama": "PT GASBUMI SARANA KARYA",
+    "alamat": "Jl. Syech Moh. Nawawi, Banjaragung, Kec. Cipocok Jaya, Kota Serang, Banten 42122 (V6C2+JJC)",
+    "kota": "Kota Serang, Banten",
+    "lat": -6.1284346,
+    "lon": 106.2015134,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Gasbumi+Sarana+Karya/@-6.1284346,106.2015134,17z/data=!3m1!4b1!4m6!3m5!1s0x2e41f509730dcf8b:0xb1a63330cb81a67d!8m2!3d-6.1284346!4d106.2015134!16s%2Fg%2F1pzs423p5"
+    ],
+    "catatan": "Google Maps pin under this exact name, phone (0254) 280906. A review reads 'perbengkelan tabung gas 3 kg', which confirms this is the workshop."
+   },
+   {
+    "no": 7,
+    "nama": "PT GERAI TERPADU INDONESIA",
+    "alamat": "Jl. Raya Ahmad Yani Km 5,5, Ds. Mekaragung, Kaduagung Barat, Kec. Cibadak, Kabupaten Lebak, Banten 42318",
+    "kota": "Kabupaten Lebak, Banten",
+    "lat": -6.3475673,
+    "lon": 106.2103925,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+BUMI+KARYA+ARTHA+-+PT+GERAI+TERPADU+INDONESIA/data=!4m7!3m6!1s0x2e421708d0c76c67:0x2a8ce0b4c6e93cd!8m2!3d-6.3475673!4d106.2103925!16s%2Fg%2F11b7p_2y1m"
+    ],
+    "catatan": "Google Maps lists this site as 'PT BUMI KARYA ARTHA - PT GERAI TERPADU INDONESIA', two companies at one site in Cibadak, Lebak. Maps also shows a 'PT. Gerai Terpadu Indonesia' office in Gedung Ventura, Jl. R.A. Kartini 26, Jakarta, marked closed permanently; that was not used."
+   },
+   {
+    "no": 8,
+    "nama": "PT MACAN KUMBANG JAYA MAKMUR",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Not found. Google Maps searches (with and without 'Banten' or 'retester') return no matching place, Photon/OSM has none, and web search turns up only an army battalion's nickname and unrelated 'Jaya Makmur' firms."
+   },
+   {
+    "no": 9,
+    "nama": "PT MADHANI SUKSES MAKMUR",
+    "alamat": "Jl. Curug Wetan No.32, Curug Wetan, Kec. Curug, Kabupaten Tangerang, Banten 15810",
+    "kota": "Kabupaten Tangerang, Banten",
+    "lat": -6.2651147,
+    "lon": 106.5688521,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Madhani+Sukses+Makmur/@-6.2651147,106.5688521,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69fda7eae8f7e7:0xdb5ac068ed3f2a47!8m2!3d-6.2651147!4d106.5688521!16s%2Fg%2F11cky81c26"
+    ],
+    "catatan": "Google Maps pin under this exact name. A review reads 'Tempat Pemeliharaan Tabung Gas LPG', which confirms this is the workshop."
+   },
+   {
+    "no": 10,
+    "nama": "PT MITRA USAHA MULIAGAS",
+    "alamat": "Gg. Kubur Bungaok, Caringin, Kec. Legok, Kabupaten Tangerang, Banten 15820",
+    "kota": "Kabupaten Tangerang, Banten",
+    "lat": -6.307002,
+    "lon": 106.5762795,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Mitra+Usaha+Muliagas/data=!4m7!3m6!1s0x2e69e3f83507000f:0x5848dc45df4893c5!8m2!3d-6.307002!4d106.5762795!16s%2Fg%2F11q2q397tn"
+    ],
+    "catatan": "Google Maps pin under this exact name (Kantor Perusahaan), phone (021) 54282381. It sits about 250 m from PT Duyung Utama Nesa."
+   },
+   {
+    "no": 11,
+    "nama": "PT PERTAMINA MAINTENANCE AND CONSTURCTION - TANGERANG",
+    "alamat": "Bitung, Kabupaten Tangerang (BPTL Retester Bitung; street address not published)",
+    "kota": "Kabupaten Tangerang, Banten",
+    "lat": -6.2286367,
+    "lon": 106.5425454,
+    "presisi": "kecamatan",
+    "sumber": [
+     "https://pertamc.com/pertamc-pastikan-kesiapan-layanan-pemeliharaan-tabung-lpg-3-kg-di-bptl-retester-bitung-jelang-ramadan-20266",
+     "https://photon.komoot.io/api/?q=Bitung%20Jaya%20Cikupa%20Tangerang&limit=3&lang=en"
+    ],
+    "catatan": "PertaMC's own news (Feb 2026) places its Tangerang 3 kg workshop at 'BPTL Retester Bitung, Tangerang' but gives no street. The point is the Photon centre of Bitung Jaya (Kec. Cikupa). Google Maps also has a 'PT Pertamina Maintenance and Construction' pin at Serua, Bojongsari, Depok (-6.3729294, 106.7443882), not used because it is not in Tangerang. The head office (Graha PertaMC, Tebet, Jakarta) is not the workshop."
+   },
+   {
+    "no": 12,
+    "nama": "PT RAKKA ABADI JAYA",
+    "alamat": "Jl. Kampung Kebon Awi, Cibodas, Kec. Banjar, Kabupaten Pandeglang, Banten 42252 (J482+VR2)",
+    "kota": "Kabupaten Pandeglang, Banten",
+    "lat": -6.3828586,
+    "lon": 106.102028,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Rakka+Abadi+Jaya/@-6.3828586,106.102028,17z/data=!3m1!4b1!4m6!3m5!1s0x2e423defb981f945:0xd52bc33451a78c7e!8m2!3d-6.3828586!4d106.102028!16s%2Fg%2F11fjxz1bms"
+    ],
+    "catatan": "Google Maps pin under this exact name. Reviews read 'Retester PSO pertamina' and 'tempat terbaik untuk retest', which confirms this is the workshop."
+   },
+   {
+    "no": 13,
+    "nama": "PT SAMUDERA INDONESIA TERBARU",
+    "alamat": "MFFX+66Q, Cibodas, Kec. Jambe, Kabupaten Tangerang, Banten",
+    "kota": "Kabupaten Tangerang, Banten",
+    "lat": -6.3269037,
+    "lon": 106.4981248,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+SAMUDERA+INDONESIA+TERBARU/data=!4m7!3m6!1s0x2e4209e12ad3c643:0xd6ace782329c10b7!8m2!3d-6.3269037!4d106.4981248!16s%2Fg%2F11lq2vcsf5"
+    ],
+    "catatan": "Listed as 'OT' (a typo for PT). Google Maps pin 'PT. SAMUDERA INDONESIA TERBARU' (Kantor Perusahaan) in Cibodas, Jambe, about 1.2 km from PT Sarana Sesama Sahabat. It is not the shipping group PT Samudera Indonesia Tbk."
+   },
+   {
+    "no": 14,
+    "nama": "PT SARANA SESAMA SAHABAT",
+    "alamat": "Jl. Sarwani No.10, Tipar Raya, Kec. Jambe, Kabupaten Tangerang, Banten 15720",
+    "kota": "Kabupaten Tangerang, Banten",
+    "lat": -6.3316848,
+    "lon": 106.4876699,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Sarana+Sesama+Sahabat/@-6.3316848,106.4876699,17z/data=!3m1!4b1!4m6!3m5!1s0x2e420889a572333d:0x1f15590dc6a2755d!8m2!3d-6.3316848!4d106.4876699!16s%2Fg%2F11g8xg1shv"
+    ],
+    "catatan": "Google Maps pin under this exact name, phone (021) 5991941. Reviews mention ISO 9001 and HSE."
+   },
+   {
+    "no": 15,
+    "nama": "PT SATCOM TERA PERKASA",
+    "alamat": "VH79+CV9, Mekar Jaya, Kec. Sepatan, Kabupaten Tangerang, Banten 15520 (Jl. Karet Jaya, Mekar Jaya industrial area per directories)",
+    "kota": "Kabupaten Tangerang, Banten",
+    "lat": -6.13643,
+    "lon": 106.56941,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/VH79%2BCV9+Satcom+Tera+Perkasa+Pt.,+Mekar+Jaya,+Kec.+Sepatan,+Kabupaten+Tangerang,+Banten+15520/@-6.13643,106.56941,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6a00259b4f5a0b:0xc56fef8c6fdaf87d!8m2!3d-6.13643!4d106.56941!16s%2Fg%2F11w7q1wg20"
+    ],
+    "catatan": "Google Maps pin 'Satcom Tera Perkasa Pt.' (Bangunan). Directory pages (companieshouse.id, semuabis) blocked fetching; search snippets placed it on Jl. Karet Jaya, Mekar Jaya, Tangerang Regency, phone (021) 59373126, which matches the pin."
+   },
+   {
+    "no": 16,
+    "nama": "PT TANGSEL REKA UTAMA",
+    "alamat": "Jl. Rimpak Wetan, Sindangasih, Kec. Sindang Jaya, Kabupaten Tangerang, Banten 15560 (RFJV+QC9)",
+    "kota": "Kabupaten Tangerang, Banten",
+    "lat": -6.168077,
+    "lon": 106.4936095,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+TANGSEL+REKA+UTAMA/@-6.168077,106.4936095,17z/data=!3m1!4b1!4m6!3m5!1s0x2e420131d6c89e01:0xbd1fb2941f919f67!8m2!3d-6.168077!4d106.4936095!16s%2Fg%2F11jnn2gyh0"
+    ],
+    "catatan": "Google Maps pin under this exact name. A review reads 'Pabrik untuk renovasi tabung gas', which confirms this is the workshop."
+   }
+  ]
+ },
+ {
+  "area": "Sukabumi",
+  "bpt": [
+   {
+    "no": 1,
+    "nama": "PT ADAM JAYA ABADI",
+    "alamat": "Jl. Pelabuhan II, Cikembar, Kec. Cikembar, Kabupaten Sukabumi, Jawa Barat 43157 (Plus Code 2QQM+838)",
+    "kota": "Kabupaten Sukabumi, Jawa Barat",
+    "lat": -6.9617171,
+    "lon": 106.7826908,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+Adam+Jaya+Abadi/@-6.9617171,106.7826908,17z/data=!3m1!4b1!4m6!3m5!1s0x2e683a777fbd40d3:0xa69b159c7bd5d9cc!8m2!3d-6.9617171!4d106.7826908!16s%2Fg%2F11c30sqk7_"
+    ],
+    "catatan": "Google Maps lists a place named 'PT. Adam Jaya Abadi' (category Kantor Perusahaan) on Jl. Pelabuhan II in Cikembar, in the Sukabumi sales area. The listing does not say it is a retester; the match is by name and area. No web page found that links the company to LPG cylinder retesting."
+   },
+   {
+    "no": 2,
+    "nama": "PT ARKANA SAPUTRA MANDIRI",
+    "alamat": "Ciherang, Kec. Pacet, Kabupaten Cianjur, Jawa Barat 43253 (Plus Code 63Q2+26M)",
+    "kota": "Kabupaten Cianjur, Jawa Barat",
+    "lat": -6.7624239,
+    "lon": 107.0505617,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+ARKANA+SAPUTRA+MANDIRI/@-6.7624239,107.0505617,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69b3006ccb27ff:0x38efecdc90638e0c!8m2!3d-6.7624239!4d107.0505617!16s%2Fg%2F11zf3ghpnt",
+     "https://www.jabarnews.com/daerah/pt-narend-pt-arkana-bpt-retester-lpg-cianjur/",
+     "https://jabarekspres.com/berita/2025/09/03/pt-narend-dan-pt-arkana-komitmen-perkuat-kualitas-tabung-gas-lpg/"
+    ],
+    "catatan": "News from September 2025 reports that PT Narend Global Utama and 'PT Arkana' opened a BPT Retester in Ciherang, Kabupaten Cianjur. A Google Maps pin named 'PT. ARKANA SAPUTRA MANDIRI' sits in Ciherang, Kec. Pacet, which fits. Cianjur is served by the Sukabumi sales area."
+   },
+   {
+    "no": 3,
+    "nama": "PT BUMI ZIDANE",
+    "alamat": "Sindangraja, Kec. Sukaluyu, Kabupaten Cianjur, Jawa Barat 43284 (Plus Code 669P+3W)",
+    "kota": "Kabupaten Cianjur, Jawa Barat",
+    "lat": -6.7823623,
+    "lon": 107.2373153,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT+Bumi+Zidane/@-6.7823623,107.2373153,17z/data=!3m1!4b1!4m6!3m5!1s0x2e6854d401f25fa3:0xdb92073dcdd22659!8m2!3d-6.7823623!4d107.2373153!16s%2Fg%2F11g7zdvbhl",
+     "https://id.jobstreet.com/id/profiles/ronamega-yumimustika-fwdkcmk2yd"
+    ],
+    "catatan": "Google Maps has a place named 'PT Bumi Zidane' (Kantor Perusahaan) in Sindangraja, Sukaluyu, Cianjur. A JobStreet profile lists a 'Ka. Plant' (plant head) at PT. Bumi Zidane. Neither source names the business as a retester; the match is by its unusual name and area."
+   },
+   {
+    "no": 4,
+    "nama": "PT NUSANTARA SOLUSI TEKNIK",
+    "alamat": "Jl. Nasional III, Cimanggu, Kec. Cikembar, Kabupaten Sukabumi, Jawa Barat 43157 (Plus Code 2QW7+WH7)",
+    "kota": "Kabupaten Sukabumi, Jawa Barat",
+    "lat": -6.9519535,
+    "lon": 106.7645701,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/PT.+NUSANTARA+SOLUSI+TEKNIK/@-6.9519535,106.7645701,17z/data=!3m1!4b1!4m6!3m5!1s0x2e68316208fcb431:0x5b2dca5f9da66776!8m2!3d-6.9519535!4d106.7645701!16s%2Fg%2F11krhy1q4s"
+    ],
+    "catatan": "Google Maps has a place named 'PT. NUSANTARA SOLUSI TEKNIK' (category Gudang) in Cimanggu, Cikembar, Sukabumi. Retesting is not stated; the match is by name and area. No web page found."
+   },
+   {
+    "no": 5,
+    "nama": "PT PERTAMINA MAINTENANCE AND CONSTURCTION - SUKABUMI",
+    "alamat": "Jl. Raya Sukabumi - Cianjur, Titisan, Kec. Sukalarang, Kabupaten Sukabumi, Jawa Barat 43191 (Plus Code 42HG+VXG; at the SPBE Cimangkok compound, Jl. Raya Sukabumi-Cianjur Km 13,6)",
+    "kota": "Kabupaten Sukabumi, Jawa Barat",
+    "lat": -6.870306,
+    "lon": 107.0274623,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/search/Retester%20PT.%20Patra%20Badak%20Arun%20Solusi%20Sukabumi?hl=id",
+     "https://pertamc.com/operation-maintenance-indo-",
+     "https://pertamc.com/operation-maintenance-om"
+    ],
+    "catatan": "The pin is the Google Maps listing 'Retester PT. Patra Badak Arun Solusi Sukabumi'. Patra Badak Arun Solusi is PertaMC's former name. PertaMC's own site lists the project 'Perjanjian Jasa Pemeliharaan Tabung LPG Ukuran 3 Kg CIMANGKOK' for Pertamina Patra Niaga (2019-2024). The pin is next to SPBE Cimangkok (-6.8701, 107.0276). This is the workshop, not the Jakarta head office (Graha PertaMC, Tebet)."
+   },
+   {
+    "no": 6,
+    "nama": "PT PRIMA GASARI UTAMA",
+    "alamat": "Jl. Semplak-Cipurut, Sukalarang, Kec. Sukalarang, Kabupaten Sukabumi, Jawa Barat 43191 (Plus Code 4245+555)",
+    "kota": "Kabupaten Sukabumi, Jawa Barat",
+    "lat": -6.8955582,
+    "lon": 107.0077517,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/Prima+gasari+utama+retester/@-6.8955582,107.0077517,17z/data=!3m1!4b1!4m6!3m5!1s0x2e684f11a0dc307b:0xf0e4c0523b5db6e7!8m2!3d-6.8955582!4d107.0077517!16s%2Fg%2F11s3b_cjk5"
+    ],
+    "catatan": "The Google Maps place is named 'Prima gasari utama retester', so the listing identifies it as the retester workshop."
+   },
+   {
+    "no": 7,
+    "nama": "PT RETES ENERGI SUKABUMI",
+    "alamat": "Kp. Sugeman RT.002/RW.003, Sukaharja, Kec. Warungkiara, Kabupaten Sukabumi, Jawa Barat 43362 (Plus Code 2PJP+3HH)",
+    "kota": "Kabupaten Sukabumi, Jawa Barat",
+    "lat": -6.96975,
+    "lon": 106.7355833,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/BPT+PSO+LPG+3KG+PT+RETES+ENERGI+SUKABUMI/@-6.96975,106.7355833,17z/data=!3m1!4b1!4m6!3m5!1s0x2e683b004bd3bcb9:0xda5e4a8f9f45569f!8m2!3d-6.96975!4d106.7355833!16s%2Fg%2F11zdq75stq"
+    ],
+    "catatan": "The Google Maps place is named 'BPT PSO LPG 3KG PT RETES ENERGI SUKABUMI', so it is the BPT itself."
+   },
+   {
+    "no": 8,
+    "nama": "PT SURYA KENCANA ABADI JAYA",
+    "alamat": "Jl. Aria Wiratanudatar, Kp. Walahar Hilir, Jamali, Kec. Mande, Kabupaten Cianjur, Jawa Barat 43292 (Plus Code 65JR+8HX)",
+    "kota": "Kabupaten Cianjur, Jawa Barat",
+    "lat": -6.7691472,
+    "lon": 107.191488,
+    "presisi": "titik",
+    "sumber": [
+     "https://www.google.com/maps/place/RETESTER+PT+SURYA+KENCANA+AJ/@-6.7691472,107.191488,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69aca898d60f75:0x463ce72bc07c520e!8m2!3d-6.7691472!4d107.191488!16s%2Fg%2F11f121nhr5",
+     "https://www.carilokercianjur.com/2023/03/lowongan-kerja-pt-surya-kencana-abadi.html"
+    ],
+    "catatan": "The Google Maps place is named 'RETESTER PT SURYA KENCANA AJ' and sits on Jl. Aria Witanu Datar, Jamali, Mande, Cianjur. A Cianjur job ad describes the company as doing cylinder repair ('reparasi tabung'). A registry listing (companieshouse.id, which blocked fetching) gives Kp. Walahar Hilir, Jl. Aria Wiratanudatar, Cianjur; that part of the address comes from the search snippet only."
+   },
+   {
+    "no": 9,
+    "nama": "PT GLOBAL ENERGI TEKNIK",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Not found. Web searches and Google Maps searches for the company alone and with Sukabumi, Cianjur, retester or BPT gave only unrelated firms: PT Global Energi Kita (Bogor), PT Global Energi Lestari, and a permanently closed 'Global teknik' in Gekbrong, Cianjur. None of these were used. It may be a new BPT that is not on the web or the map yet."
+   }
+  ]
+ },
+ {
+  "area": "Cirebon",
+  "bpt": [
+   {
+    "no": 1,
+    "nama": "PT ANEKA ENERGI",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [
+     "https://www.facebook.com/PT.AnekaEnergi/"
+    ],
+    "catatan": "No BPT workshop found for this name. The Facebook page 'PT Aneka Energi' gives no address or activity. ESDM's Jan 2026 LPG distributor list has PT. CIPTA ANEKA ENERGI at Jl. Raden Dewi Sartika Blok Karyawan, Desa Waled, Kab. Cirebon. That is a different name and a 3 kg agent, not a confirmed BPT, so it is not used."
+   },
+   {
+    "no": 2,
+    "nama": "PT CENTRAL GAS ABADI JAYA",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Nothing found under this name in web search, OSM/Photon or the ESDM Jan 2026 LPG distributor list."
+   },
+   {
+    "no": 3,
+    "nama": "PT CIAYUMAJAKUNING GAS",
+    "alamat": "SPBE Kosan, Jl. Raya Kanci, Desa Kanci, Kec. Astanajapura, Kab. Cirebon, Jawa Barat 45181",
+    "kota": "Kabupaten Cirebon, Jawa Barat",
+    "lat": -6.7832445,
+    "lon": 108.6244551,
+    "presisi": "alamat",
+    "sumber": [
+     "https://www.waze.com/live-map/directions/id/jawa-barat/spbe-kosan-pt-ciayumajakuning-gas?to=place.ChIJ4bubljYDby4RfX0GRLnp7dQ"
+    ],
+    "catatan": "The coordinates are the Waze/Google place pin for the company's SPBE (LPG filling plant) 'SPBE Kosan - PT Ciayumajakuning Gas' at Kanci, Astanajapura. A search snippet from the company registry also gives Jalan Raya Kanci (the page itself returned 403). No source confirms that the BPT is on the same site. It is the company's only known plant, so the point is likely but unverified for the BPT."
+   },
+   {
+    "no": 4,
+    "nama": "PT ENERGI BIRU PERKASA",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Nothing found under this name (only unrelated PT Maharaksa Biru Energi, Jakarta)."
+   },
+   {
+    "no": 5,
+    "nama": "PT GEOTHERMAL INDONESIA",
+    "alamat": "Bengkel pemeliharaan tabung LPG 3 kg, jalur Pantura, Desa Legok, Kec. Lohbener, Kab. Indramayu",
+    "kota": "Kabupaten Indramayu, Jawa Barat",
+    "lat": -6.4265909,
+    "lon": 108.2830951,
+    "presisi": "kecamatan",
+    "sumber": [
+     "https://cirebon.tribunnews.com/2024/10/25/viral-kebakaran-spbe-di-lohhbener-indramayu-ini-penjelasan-damkar-dan-polisi",
+     "https://enamplus.liputan6.com/hot/read/5763812/video-detik-detik-kebakaran-bengkel-pemeliharaan-tabung-lpg-3-di-indramayu",
+     "https://www.kompas.tv/regional/548603/diduga-korsleting-bengkel-tabung-gas-elpiji-3-kg-di-indramayu-terbakar"
+    ],
+    "catatan": "A Tribun Cirebon article (25 Oct 2024, read via curl because WebFetch got a 403) quotes Damkar Indramayu: the burned 'bengkel pemeliharaan tabung LPG 3 kilogram' in Desa Legok, Kec. Lohbener 'milik PT Geothermal Indonesia'. Kompas TV places it on the Pantura route. The point is the OSM village node for Legok from Photon, accurate to the desa only. The street address is unknown."
+   },
+   {
+    "no": 6,
+    "nama": "PT KUNINGAN GAS",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Nothing found under this name in web search, OSM/Photon or the ESDM distributor list. The name suggests Kab. Kuningan, but nothing confirms it."
+   },
+   {
+    "no": 7,
+    "nama": "PT RAKA NENA MULIA",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Nothing found under this name."
+   },
+   {
+    "no": 8,
+    "nama": "PT SEJAHTERA MULIA DUA",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "Nothing found under this name."
+   },
+   {
+    "no": 9,
+    "nama": "PT MAJALENGKA",
+    "alamat": "",
+    "kota": "",
+    "lat": null,
+    "lon": null,
+    "presisi": "tidak_ditemukan",
+    "sumber": [],
+    "catatan": "The name looks truncated. ESDM lists PT. MAJALENGKA SUGIH MUKTI (Blok Kramat, Desa Nanggerang, Kec. Leuwimunding, Kab. Majalengka) as an LPG 3 kg agent. Nothing ties it to a BPT, so it is not used. A full company name is needed."
+   }
+  ]
+ }
+]

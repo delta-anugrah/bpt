@@ -4,6 +4,8 @@ paths:
   - "bpt/public/js/bpt_live.bundle.js"
   - "bpt/bpt/page/bpt_live/**"
   - "bpt/api.py"
+  - "bpt/alokasi.py"
+  - "bpt/terdaftar.json"
   - "bpt/public/images/**"
   - "tools/port_twin*.py"
   - "tools/bpt_live_14.html"
@@ -12,7 +14,7 @@ paths:
   - "tools/probe*.mjs"
   - "tools/stills.mjs"
   - "tools/rec.mjs"
-  - "tools/pertamina_probe.mjs"
+  - "tools/peta_satelit.py"
 ---
 
 # The twin (BPT Live)
@@ -21,8 +23,8 @@ To change the twin, follow the `/port-twin` skill. A hook (`.claude/hooks/guard_
 to `twin.js` and `twin14.js`.
 
 `twin.js` is generated. `python3 tools/port_twin.py` ports the standalone demo into it, adding the Shadow DOM, data mode
-(from `twin_snapshot`), escaping, a per-BPT sim `seed`, `onPeta` (three wheel notches past the zoom-out limit, as in
-`MotionClone/pertamina-live`) and, in data mode, a name board drawn with the BPT's own name and area (`board_bpt.png` is
+(from `twin_snapshot`), escaping, a per-BPT sim `seed`, `onPeta` (three wheel notches past the zoom-out limit) and,
+in data mode, a name board drawn with the BPT's own name and area (`board_bpt.png` is
 painted for SMD). The twin's textures are copied into `public/images/`; copy them again when the standalone's change.
 Make changes in the standalone and re-port; a hand edit to `twin.js` is lost on the next port.
 
@@ -46,27 +48,62 @@ handlers. `bpt.live.mount` registers the last mounted twin as `bpt.live.twin` (t
 
 **Several BPTs (`bpt.live.halaman` in `bpt_live.bundle.js`, the map in `bpt_live/peta.js`).** The page shows every
 BPT the user may read (`api.peta`). With 2 or more and no `route_options.plant_floor` it opens on a three.js map of
-Indonesia: every province coloured by its MOR, a sea card per MOR (colour edge, BPTs and totals, a leader line to the
-region) and the network total; no pins at this level (about 600 BPTs would bury the map). Tapping a MOR (card or region,
-or zooming in) flies the camera into it: other regions mute, a Pertamina-blue lollipop pin with its code appears at each
-of its BPTs (`bpt_lintang`/`bpt_bujur`) with its card; Beranda or scrolling out flies back. Tapping a pin or card dives into that BPT through the PERTA PAS mark
+Indonesia as a satellite photo in 3D (Jesse 2026-10-22, after his Cannes route-planning reference), its cards, header,
+clock and pins frosted white glass with PERTA blue (the same day: dark glass, then opaque white, then "glass UI, keep the
+colors", then without the glass's white rim and inner highlight: "the glass UI white shadow thing looks so ugly",
+then slightly more transparent (45% white); no red-to-blue rule, the Pertamina logo without a plate; Kembali matches over the map). The ground is
+two tiles: the photos `public/images/peta_satelit_{barat,timur}.jpg` (lon 90-118 and 118-148, under 4096 px each) on
+grids raised by the height maps `peta_tinggi_*.png` (relief 16x, `RELIEF`), all made by `python3 tools/peta_satelit.py`
+from NASA Blue Marble NG (colour) and NOAA ETOPO1 (hillshade, sea depth, height), both public domain. The MOR highlights
+are drawn in the ground's shader from a MOR mask (canvas, red = MOR x 30) so they follow the relief: the other MORs darken
+while one is in view, and hovering a MOR card or region lightens and outlines it. The provinces themselves are flat and
+unseen, for picking. Pins and leader ends sit on the relief (the height maps read back on the CPU). The map has a sea
+card per MOR (white, blue MOR tag, BPTs and totals, a dashed leader to the region), the network total in a white header, no
+pins at this level (about 600 BPTs would bury the map), and a clock top-right (after "Planet Clock"): big thin digits,
+date and UTC badge for one of WIB, WITA and WIT, plus all three. It shows WIB by default (Jesse 2026-10-22); hovering a
+region (the province's zone, `zonaProv`) or a MOR card shows that zone. Tapping a MOR
+(card or region, or zooming in) flies the camera into it: only its BPTs show (`bpt_lintang`/`bpt_bujur`), every one the same
+solid blue dot in a white ring (the code sits in a hidden `<b>` the tests read). Hovering a dot shows its card above it
+(name, area, date, tabung, lolos, afkir; no button, `pointer-events:none`); a click on the dot enters (Jesse 2026-10-22: no
+permanent card, "make it all the same"). Kembali or scrolling out flies back. The map header has a name search
+(`.cari`, hidden at ≤760 px): up to 8 matching pins (a MOR user: its own MOR), ↑/↓/Enter/Esc, and picking one dives into its
+twin; the header is a static shell so the search keeps its text (`isi()` writes only `.t` and `.ks`).
+**Map copies** (Jesse 2026-10-22): Pertamina's registered BPTs (`bpt/terdaftar.json`; MOR 3's 106 from "LIST BPT
+TERBARU TAHUN 2026"; `api.peta` sends them only to Pertamina roles and System Managers, a MOR user its MOR's, never in the
+public bundle) that have coordinates and no records are sites too (`denganSalinan`, client-side only): a copy of their MOR's real BPT (the
+template, Sumedang for MOR 3) with its numbers scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
+moved by up to 0.6 points, so MOR 3's tabung total is the sum of ~93 BPTs. Entering a copy reads the template's
+`twin_snapshot` and `salin` puts it under the copy's name on the 18-station twin, without record links (recent lists empty,
+no Workstation link). They are not records: the Asisten, Laporan and lists don't know them, and nothing subscribes to
+them. Real company names carry invented numbers and no mark (Jesse chose "no mark"). A Pertamina MOR user gets only its own
+MOR's copies; mor3 now lands on the MOR 3 map. The 13 without coordinates only count: a MOR's BPT count is the larger of
+its registered BPTs and its sites. Locations were researched (93 of 106 found; PRIMAKARYA's is only a Jakarta head office); each one's sources and precision are in
+`tools/bpt_mor3_2026.json`. Tapping a pin dives into that BPT through the PERTA PAS mark
 (the view zooms and blurs into white, the mark breathes while it loads, then the mark and the white fade out together
-as the BPT sharpens); Beranda (from a twin or a MOR straight to the home level, Indonesia or a MOR user's region; from there to the Desk home, `frappe.set_route()`) is its own component in the controller's overlay: a house card at the
+as the BPT sharpens). The first view loads under the same mark (Jesse 2026-10-22): the map lifts it when its photos and
+height maps have loaded and been drawn (`peta.siap`; at most 15 s), a BPT when its snapshot is in. Kembali (one level up: a twin to its MOR, a MOR to Indonesia, the home level or a single BPT's twin to the previous Desk page, or the Desk home when BPT Live was opened directly) is its own component in the controller's overlay: a ← card at the
 top-left, the height of the headers, on the map and on a twin. The twin gets no `onBack` (so no ← of its own), and the
-controller adds `.top{left:78px}` to its shadow root on mount so its header bar starts beside Beranda; the map's
-header sits beside it too and copies that bar (card, height, red-to-blue rule, code tag box, yellow DATA CONTOH). A "Peta" pill at the bottom (2+ BPTs;
+controller adds `.top{left:78px}` to its shadow root on mount so its header bar starts beside Kembali; the map's
+header sits beside it too and copies that bar (height, code tag), as glass and without the twin's rule, the box around
+its title or a DATA CONTOH badge. Neither the map nor the Desk twin shows DATA CONTOH (Jesse 2026-10-22; the twin keeps
+a hidden `#contoh`, the standalone demo still shows it); the data itself is still sample data, and Asisten's report
+covers still say so. A "Peta" pill at the bottom (2+ BPTs;
 or scrolling out past the limit) comes back out over its MOR and pulls back to Indonesia. A Pertamina MOR
 user (`api.peta` → `mor`) starts in its MOR and can't leave it. One twin at a
 time: the old one is disposed before the next mounts, so there are at most two WebGL contexts (map + twin). The
 twin's own intro is the dive. `bpt.live.twin` is then a proxy that queues Asisten's moves and switches BPT for a
-move with `bpt`. Each BPT's sim seed comes from its name (`bpt_live.bundle.js`). Province outlines © OpenStreetMap contributors (ODbL)
-via geoBoundaries, credited on the map.
+move with `bpt`, and answers `terbuka()` (where a move without `bpt` runs; a copy's template) for the Asisten. Each BPT's sim seed comes from its name (`bpt_live.bundle.js`). Province outlines © OpenStreetMap contributors (ODbL)
+via geoBoundaries; they and the imagery (NASA, NOAA) are credited on the map header's tooltip. Over the map Kembali is frosted white glass
+like the map header (`.kembali.gelap`: 45% white, backdrop blur, no rim); on a twin, the white card.
 
-In Desk, Asisten BPT's chat sits bottom-right. Above 760 px wide, `port_twin.py` mirrors the twin's layout (side
+In Desk, Asisten BPT's chat sits bottom-right. Opening or closing it never moves the map, the twin or their cards (Jesse 2026-10-22). Above 760 px wide, `port_twin.py` mirrors the twin's layout (side
 panel, zoom tools and table on the left, KPIs on the right) and biases the camera centre left (`CENTER`). The
-standalone demo and its films keep the original layout. Also Desk-only: the station table's name column wraps
+standalone demo and its films keep the original layout. Also Desk-only: the header bar has no red-to-blue rule, no
+search box (kept invisible so the BPT's name stays right) and no DATA CONTOH, and its PAS logo is
+`pas-logo-transparan.png` (the white paper made transparent; the name board keeps `pas-logo.png`) (Jesse 2026-10-22);
+the station table's name column wraps
 (Panduan 2025's long names), a wheel over a station pin is passed to the canvas (pins take pointer events), the KPIs
-start right of the zoom tools (fewer at 761–1000 and 1101–1160 px), and on phones the overview (`ikhtisar`) frames
+start right of the zoom tools (fewer at 761–1000, 1101–1199 and 1200–1379 px, so the row never wraps), and on phones the overview (`ikhtisar`) frames
 the whole plant and the site sheet starts folded to its heading.
 
 Desk caches page scripts (`bpt_live.js`) in the browser's localStorage until `bench clear-cache`, and a hard reload
@@ -85,8 +122,11 @@ page script. The page script resets `frappe.route_options` to `{}`, never `null`
   `bpt_operator_keliling` is 0.
 - **Display.** Auto stations are green `#7ef09b`, manual stations yellow `#ffd23f`. Pin labels start collapsed.
   There is no tracked-cylinder card.
+- **No cycle time.** The station panel shows no Siklus (seconds per cylinder) in any twin, Desk or standalone (Jesse
+  2026-10-22); "Di stasiun" spans its row instead.
 - **Station and BPT names reach `innerHTML`**, and `twin.js` does not escape them everywhere (`where()`'s
   `${ST[K.pas].n} · tunggu sortir`, `cylStatus()`); the standalone that would fix that at the generator is not in this
   repo. So the names are kept HTML-safe at the source: `utils.nama_aman` (`validate` and `before_rename` on
   Workstation, Plant Floor, Workstation Type) refuses `< > " ' & \`` (owner-to-Pertamina stored XSS, see `.claude/rules/peran.md`; `utils._check`). Don't remove it, names stored before it aren't re-checked, and escape or validate any
-  other record text you add to the twin.
+  other record text you add to the twin. `frappe.show_alert` and `msgprint` render HTML too: escape anything from the URL
+  (`route_options.plant_floor`) or a record with `frappe.utils.escape_html` (a reflected XSS, audit 2026-10-26).

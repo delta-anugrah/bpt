@@ -34,6 +34,8 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System and Users are PERTA blue like BPT.
   `python3 tools/desktop_icons.py` regenerates them (`BLUE` picks the blue ones); new files need `bench clear-cache`.
   Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
+  `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never
+  destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.
 - Logos: `public/images/perta-pas-mark.svg` (the P; Desk, favicon, splash) and `perta-pas-logo.svg` (P + PAS, black
   letters, light surfaces only: login, website, email). Don't set `app_logo_url` in hooks: with three apps,
   `get_app_logo()` falls back to Frappe's logo.

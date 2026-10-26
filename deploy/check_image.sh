@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks a built bpt image before it is pushed: the apps and their pinned commits, Python, the bundles Desk loads,
+# Checks a built bpt image before it is pushed: the apps and their pinned commits, Python, Node 24.22.1, the bundles Desk loads,
 # PDFs (WeasyPrint needs Pango) and no credentials baked in. Each of these fails silently on the droplet otherwise.
 #
 #   deploy/check_image.sh ghcr.io/delta-anugrah/bpt:v0.0.1
@@ -16,6 +16,8 @@ docker run --rm --entrypoint bash "$IMAGE" -c '
 	grep -qx "frappe 2231252fe8caf420e89914b2209d510d6de5aa9f" BUILD_INFO || gagal "frappe commit: $(cat BUILD_INFO)"
 	grep -qx "erpnext 83f5c0349474ed26b067097b749ee05fe4e59209" BUILD_INFO || gagal "erpnext commit: $(cat BUILD_INFO)"
 	env/bin/python --version | grep -q "^Python 3\.14\." || gagal "python: $(env/bin/python --version)"
+	# 24.22.1 fixes CVE-2026-111497 (Brotli RCE); the Containerfile replaces 24.21.0 from the base image.
+	[ "$(node -v)" = "v24.22.1" ] || gagal "node: $(node -v)"
 
 	# assets/ is what the entrypoint links sites/assets to; every bundle hooks.py loads must be there.
 	env/bin/python - <<-PY || gagal "bundles"

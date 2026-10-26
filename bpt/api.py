@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import formatdate
 
-from bpt import peran
+from bpt import alokasi, peran
 
 LANES = ("OK", "T1", "T2", "T3", "T4", "AFKIR")
 
@@ -18,10 +18,11 @@ def bpt_terlihat() -> list[str]:
 
 
 def _hari(pf: str):
-	"""The latest day with retests at `pf`, and that day's counts by status, reject reason and PAS lane."""
+	"""The latest day with retests at `pf`, and that day's counts by status, reject reason and PAS lane. `functional_test`:
+	the cylinders that went through station 8's pressure test (p1 is read only there: R2 and a Bocor afkir skip it)."""
 	day = frappe.db.sql("select max(tanggal) from `tabRetest Tabung` where plant_floor = %s", pf)[0][0]
 	rows = frappe.db.sql(
-		"""select status, alasan_afkir, jalur_pas, count(*) n from `tabRetest Tabung`
+		"""select status, alasan_afkir, jalur_pas, count(*) n, sum(p1 > 0) uji from `tabRetest Tabung`
 		where plant_floor = %s and tanggal = %s group by status, alasan_afkir, jalur_pas""",
 		(pf, day),
 		as_dict=True,
@@ -33,6 +34,7 @@ def _hari(pf: str):
 		"lulus": lulus,
 		"afkir": processed - lulus,
 		"pass_rate": round(100 * lulus / processed, 1) if processed else 0,
+		"functional_test": int(sum(r.uji or 0 for r in rows)),
 	}
 	return day, rows, kpis
 
@@ -65,7 +67,8 @@ def peta() -> dict:
 		)
 	# a Pertamina MOR user's map opens on its region (bpt/peran.py)
 	mor = frappe.db.get_value("User", frappe.session.user, "bpt_mor") if peran.PERTAMINA_MOR in frappe.get_roles() else None
-	return {"sites": out, "mor": int(mor.split()[-1]) if mor else None}
+	# Pertamina's registered list for the map copies, only to whom may see it (never in the public bundle)
+	return {"sites": out, "mor": int(mor.split()[-1]) if mor else None, "terdaftar": alokasi.terdaftar_terlihat()}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -87,7 +90,7 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 	stations = frappe.get_all(
 		"Workstation",
 		filters={"plant_floor": pf, "bpt_stasiun": [">", 0]},
-		fields=["name", "workstation_name", "workstation_type", "bpt_stasiun", "bpt_jumlah_operator", "status"],
+		fields=["name", "workstation_name", "workstation_type", "bpt_stasiun", "bpt_jumlah_operator", "status", "bpt_mati_sejak"],
 		order_by="bpt_stasiun asc",
 	)
 	day, rows, totals = _hari(pf)
@@ -100,6 +103,7 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 	)
 	lanes = {lane: sum(r.n for r in rows if r.jalur_pas == lane) for lane in LANES}
 	recent_fields = ["name", "tabung", "waktu_baca", "berat_aktual", "jumlah_plat", "jalur_pas", "status", "alasan_afkir"]
+	buka_ws = peran.boleh("Workstation")
 	return {
 		"plant": {
 			"name": plant.name,
@@ -112,10 +116,12 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 			{
 				"no": s.bpt_stasiun,
 				"name": s.workstation_name.split(" ", 1)[-1] if s.workstation_name.startswith(f"{plant.bpt_kode}-") else s.workstation_name,
-				"workstation": s.name,
+				# the twin's "Buka workstation" link: only for who may open it (not Pertamina, not the Pro package)
+				"workstation": s.name if buka_ws else None,
 				"auto": s.workstation_type != "Manual",
 				"operators": s.bpt_jumlah_operator or 0,
 				"status": s.status or "Production",
+				"berhenti_sejak": s.bpt_mati_sejak,  # Laporan's Status Stasiun; the twin doesn't show it
 			}
 			for s in stations
 		],

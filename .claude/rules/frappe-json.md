@@ -20,7 +20,11 @@ card JSON is written by hand, never exported from Desk. When you change one:
 - `workspace_sidebar/` and `desktop_icon/` hold JSON only: migrate parses every file in them. BPT Live stays first
   in `workspace_sidebar/bpt.json` (the icon opens the first item), and the Manufacturing and Stock sidebars reuse its
   names and icons (`setup.LABEL`, `setup.IKON_MENU`): change both together.
+- A DocPerm row at permlevel 1 or more needs a permlevel-0 row for the same role, or Role Permission Manager refuses
+  every later change (Tabung LPG's Paket Max row, 2026-10-26). A field only some roles may change goes on permlevel 1,
+  with read-only level-1 rows for the rest, plus `read_only_depends_on` for the Report grid, which ignores permlevel
+  (Alokasi Tabung's `bpt`, `mor`); a `validate` that throws shows an error dialog on a kept screen.
 - A field on an ERPNext doctype is a `bpt_` custom field in `setup.ensure_setup`, not a JSON edit.
-- A new DocType needs its folder with `__init__.py`, `<name>.json` and `<name>.py`, like the four in `bpt/bpt/doctype/`.
+- A new DocType needs its folder with `__init__.py`, `<name>.json` and `<name>.py`, like the five in `bpt/bpt/doctype/`.
 - Then `bench --site bpt.localhost migrate` (plus `bench clear-cache` if Desk still shows the old one) and open the
   form or list in Desk.

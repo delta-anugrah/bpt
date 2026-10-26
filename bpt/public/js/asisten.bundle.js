@@ -23,10 +23,12 @@ button:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,tran
 .fab img{width:34px;height:34px;display:block}
 .fab svg{width:24px;height:24px}
 .fab.on{background:var(--destructive);border-color:var(--destructive);color:#fff}
-/* Alt+J with the chat closed: what is heard and what the server is doing, beside the button */
+/* voice with the chat closed: what is heard and what the server is doing, beside the button */
 .pill{position:absolute;right:72px;bottom:14px;max-width:min(320px,calc(100vw - 100px));padding:6px 12px;border-radius:999px;
   border:1px solid var(--border);background:var(--bg);color:var(--fg);font-size:13px;line-height:1.4;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;box-shadow:var(--shadow-lg,0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1))}
+/* a spoken answer with the chat closed: up to two lines, for a few seconds */
+.pill.jawab{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;border-radius:14px}
 .pill:empty,.panel.open~.pill{display:none}
 .panel{position:absolute;bottom:72px;right:var(--bpt-asisten-right,0);left:var(--bpt-asisten-left,auto);
   width:400px;height:min(640px,calc(100vh - 124px));height:min(640px,calc(100dvh - 124px));display:none;flex-direction:column;
@@ -113,8 +115,8 @@ const CONTOH = [
 	"Bandingkan jumlah afkir per alasan selama seminggu terakhir.",
 ];
 
-// Option+J on a Mac is the same key (e.code KeyJ + altKey); label it the way Desk's shortcut list does
-const KEY = window.frappe?.utils?.is_mac?.() ? "⌥+J" : "Alt+J";
+// voice: a tap of the right Option key (right Alt elsewhere) on its own, labelled with the key's own symbol on a Mac
+const KEY = window.frappe?.utils?.is_mac?.() ? "ketuk ⌥ kanan" : "ketuk Alt kanan";
 
 const HTML = `
 <div class="panel" role="dialog" aria-label="Asisten BPT">
@@ -169,7 +171,7 @@ function mount() {
 
 	const diam = () => window.speechSynthesis && speechSynthesis.cancel();
 	const scroll = () => (log.scrollTop = log.scrollHeight);
-	const status = (t) => (prog.textContent = pill.textContent = t);
+	const status = (t) => (pill.classList.remove("jawab"), (prog.textContent = pill.textContent = t));
 	const dengarTampil = (on) => {
 		mic.classList.toggle("on", on);
 		fab.classList.toggle("on", on);
@@ -270,9 +272,20 @@ function mount() {
 		}
 		let twin = null;
 		for (let i = 0; i < 75 && !(twin = window.bpt?.live?.twin); i++) await new Promise((ok) => setTimeout(ok, 200));
-		if (!twin) return bubble("b err", "BPT Live belum siap; coba lagi sebentar.");
-		if (!twin.perintah) return bubble("b err", "BPT Live perlu dimuat ulang: tekan Cmd+Shift+R, lalu coba lagi.");
+		// the chat may be closed (a spoken move): it opens so the failure is seen
+		const gagal = (t) => (bubble("b err", t), buka());
+		if (!twin) return gagal("BPT Live belum siap; coba lagi sebentar.");
+		if (!twin.perintah) return gagal("BPT Live perlu dimuat ulang: tekan Cmd+Shift+R, lalu coba lagi.");
 		gerak.forEach((g, i) => setTimeout(() => twin.perintah(g), i * 1300));
+	}
+
+	// buka_halaman: a list with filters, a query report with filter values or a record's form, all checked on the server
+	// as this user (bpt.asisten.buka_halaman). Desk's list and report views read frappe.route_options when they show.
+	// set_route also re-shows the screen already open when there are options: it drops the URL query the list or report
+	// wrote (which they would read before route_options)
+	function bukaHalaman(b) {
+		if (Object.keys(b.route_options || {}).length) frappe.route_options = b.route_options;
+		frappe.set_route(...b.route);
 	}
 
 	async function pesanServer(res) {
@@ -298,6 +311,10 @@ function mount() {
 	async function kirimTanya(text, suara) {
 		text = (text || "").trim();
 		if (!text || busy) return;
+		if (rec) {
+			q.value = ""; // sent by hand (Enter, a chip) while listening: stop, and send nothing more
+			rec.abort();
+		}
 		diam();
 		bubble("u", text);
 		history.push({ role: "user", content: text });
@@ -307,14 +324,21 @@ function mount() {
 		kirim.disabled = mic.disabled = true;
 		reqId = Math.random().toString(36).slice(2);
 		status("Berpikir…");
+		let sekilas = "";
 		try {
-			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId }, "POST");
-			if (suara) buka(); // a spoken question may have been asked with the chat closed; it opens with the answer
+			// the BPT open in BPT Live: a station move without a BPT runs there, so its names and count come from there
+			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
+			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka }, "POST");
+			// a spoken question, maybe asked with the chat closed: it opens only for something to read (an error, a report,
+			// a table or chart). A move, a screen or a plain answer is spoken, and the pill shows it for a few seconds.
+			if (suara && (r.error || r.laporan || /<table|<svg/.test(r.html || ""))) buka();
+			else if (suara && !panel.classList.contains("open")) sekilas = r.ucapan || "";
 			if (r.error) throw new Error(r.error);
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
 			if (suara) bicara(r.ucapan);
 			if (r.twin?.length) kendaliTwin(r.twin);
+			if (r.buka?.route) bukaHalaman(r.buka);
 		} catch (e) {
 			history.pop(); // keep the history valid: it must end with an answered question
 			if (suara) buka();
@@ -324,22 +348,36 @@ function mount() {
 			reqId = null;
 			kirim.disabled = mic.disabled = false;
 			status("");
+			if (sekilas) {
+				pill.textContent = sekilas;
+				pill.classList.add("jawab");
+				setTimeout(() => pill.textContent === sekilas && status(""), 6000);
+			}
 		}
 	}
 
+	// Listens until the speaker pauses for HENING ms (or taps the key again), then sends what was heard. Continuous, so the
+	// browser doesn't end it at the first short pause; nothing heard for SEPI ms ends it unsent.
+	const HENING = 2000, SEPI = 8000;
+	let jeda = null;
 	function dengar() {
-		if (!bisaDengar || busy) return q.focus();
 		if (rec) return rec.stop();
+		if (!bisaDengar || busy) return q.focus();
 		diam();
 		rec = new SR();
 		rec.lang = "id-ID";
 		rec.interimResults = true;
-		let final = false;
+		rec.continuous = true;
+		const r0 = rec;
+		let terdengar = false; // only words heard are sent: a typed draft in the box stays there
+		const tunggu = (ms) => (clearTimeout(jeda), (jeda = setTimeout(() => rec === r0 && r0.stop(), ms)));
 		rec.onresult = (e) => {
 			q.value = pill.textContent = Array.from(e.results, (x) => x[0].transcript).join("");
-			final = Array.from(e.results).every((x) => x.isFinal);
+			terdengar = true;
+			tunggu(HENING);
 		};
 		const selesai = () => {
+			clearTimeout(jeda);
 			rec = null;
 			dengarTampil(false);
 			pill.textContent = "";
@@ -356,16 +394,19 @@ function mount() {
 						: "Suara tidak terbaca, coba lagi.";
 		};
 		rec.onend = () => {
+			if (rec !== r0) return; // Chrome ends after an error too: onerror already reset, and its hint stays
 			selesai();
 			if (prog.textContent === "Mendengarkan…") prog.textContent = "";
 			const t = q.value.trim();
-			if (final && t && !busy) {
+			// sent as heard, final or not: Safari may never mark a result final
+			if (terdengar && t && !busy) {
 				q.value = "";
 				kirimTanya(t, true);
-			} else if (t) buka(); // Safari may never mark it final: show the words in the box to send by hand
+			} else if (t) buka();
 		};
 		dengarTampil(true);
 		status("Mendengarkan…");
+		rec.onstart = () => tunggu(SEPI); // from when it listens: a first-use mic prompt can take longer
 		rec.start();
 	}
 
@@ -416,18 +457,32 @@ function mount() {
 		}
 	};
 	frappe.realtime.on("bpt_asisten", (m) => m && m.id === reqId && status(m.langkah));
-	// capture phase on window: runs before Frappe's Alt+letter shortcuts
+	// Voice: tap the right Option/Alt key on its own to start listening, tap again to stop (it also stops by itself after
+	// a pause). Only a tap counts: another key or a click while it is down (⌥ shortcuts, ⌥+e accents), or holding it
+	// longer than a second, doesn't. Listens with the chat closed; it opens for an answer to read (see kirimTanya).
+	// Without speech input it opens to type. Capture phase on window, so it sees keys before Frappe's handlers.
+	// ponytail: AltGr layouts (right Alt is AltGraph, or sends Ctrl too) don't get the tap; add another key if one is ever used
+	let ketuk = 0;
 	window.addEventListener(
 		"keydown",
 		(e) => {
-			if (e.altKey && e.code === "KeyJ" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-				e.preventDefault();
-				e.stopPropagation();
-				if (e.repeat) return; // holding the keys must not toggle the mic on and off
-				// listens with the chat closed; it opens with the answer. Without speech input it opens to type.
-				if (!bisaDengar || busy) buka();
-				dengar();
-			}
+			if (e.code === "AltRight" && e.key === "Alt" && !e.isComposing && !e.repeat && !e.ctrlKey && !e.metaKey && !e.shiftKey) ketuk = e.timeStamp;
+			else if (!e.repeat || e.code !== "AltRight") ketuk = 0;
+		},
+		true
+	);
+	window.addEventListener("pointerdown", () => (ketuk = 0), true);
+	window.addEventListener("blur", () => (ketuk = 0));
+	window.addEventListener(
+		"keyup",
+		(e) => {
+			if (e.code !== "AltRight") return;
+			const tap = ketuk && e.timeStamp - ketuk < 1000;
+			ketuk = 0;
+			if (!tap) return;
+			e.preventDefault(); // Windows: a lone Alt tap would focus the browser's menu
+			if (!bisaDengar || busy) buka();
+			dengar();
 		},
 		true
 	);
@@ -435,6 +490,6 @@ function mount() {
 }
 
 $(document).on("app_ready", () => {
-	// the same roles as bpt.asisten.PERAN; what each one reads is bpt/peran.py's scope
-	if (frappe.user.has_role(["BPT User", "Pemilik BPT", "Pertamina", "Pertamina MOR"]) && !document.getElementById("bpt-asisten")) mount();
+	// the same roles as bpt.asisten.PERAN (owners and operators on the Max package); what each reads is bpt/peran.py's scope
+	if (frappe.user.has_role(["Paket Max", "Pertamina", "Pertamina MOR"]) && !document.getElementById("bpt-asisten")) mount();
 });

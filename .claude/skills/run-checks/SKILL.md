@@ -44,6 +44,7 @@ changed files.
 | `public/js/asisten.bundle.js` | build, `asistentest` |
 | `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed`, `replikasi` |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py` | build, `twintest`, `petatest` |
+| `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, the Alokasi Tabung JSON | `peran`, `asisten`, build, `petatest` |
 | any other `.py` | that module's `_check` if it has one, plus `peran` |
 | after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `replikasi`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth` |
 

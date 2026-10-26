@@ -89,7 +89,8 @@ tbody tr{cursor:pointer}tbody tr:hover{background:#f6f8fc}
 .back:hover{background:#e8eef9}
 .sim{color:var(--muted);font-weight:500}
 @media (min-width:761px){.panel{right:auto;left:16px}.tools{right:auto;left:356px}.tbl{right:auto;left:16px}.kpis{left:416px;right:16px;flex-wrap:wrap;justify-content:flex-end}}
-@media (min-width:761px) and (max-width:1000px){.kpi:nth-child(n+3){display:none}}@media (min-width:1101px) and (max-width:1160px){.kpi:nth-child(n+4){display:none}}
+@media (min-width:761px) and (max-width:1000px){.kpi:nth-child(n+3){display:none}}@media (min-width:1101px) and (max-width:1199px){.kpi:nth-child(n+4){display:none}}.top::after{display:none}.top .search{visibility:hidden}
+@media (min-width:1200px) and (max-width:1379px){.kpi:nth-child(n+5){display:none}}
 @media (max-width:760px){.panel.lipat:not(:has([data-close]))>:not(.ph){display:none}.panel:not(:has([data-close])) .ph{cursor:pointer}.panel:not(:has([data-close])) .ph::after{content:"▾";margin-left:auto;align-self:center;font-size:18px;color:var(--muted)}.panel.lipat:not(:has([data-close])) .ph::after{content:"▴"}}
 .tbl td:nth-child(2){white-space:normal}
 `;
@@ -1196,7 +1197,8 @@ export function mount(host, opts = {}) {
 
   function kpis() {
     const s = bpt, D = data?.kpis;
-    if (D) return [['Tabung hari ini', num(D.processed), `data ${esc(data.date_label)}`], ['Lolos', pct(D.pass_rate) + '%', 'rentang 4,950–5,050 kg'],
+    if (D) return [['Tabung hari ini', num(D.processed), `data ${esc(data.date_label)}`],
+      ['Functional Test', num(D.functional_test), `uji tekan · ${num(D.afkir_pengembangan)} afkir`], ['Lolos', pct(D.pass_rate) + '%', 'rentang 4,950–5,050 kg'],
       ['Afkir', num(D.afkir), `${num(D.afkir_bocor)} bocor · ${num(D.afkir_pengembangan)} uji tekan · ${num(D.afkir_tebal)} tebal · ${num(D.afkir_berat)} berat`],
       ['Operator', num(D.operators), 'Shift A · tanpa identitas']];
     return [['Tabung hari ini', num(s.done + s.afkir), `<em>▲ ${num(s.doneLive + s.afkirLive)}</em> sejak dibuka`], ['Lolos', pct(s.passRate) + '%', 'rentang 4,950–5,050 kg'],
@@ -1228,9 +1230,8 @@ export function mount(host, opts = {}) {
     <div class="chips"><span class="chip ${st.auto ? 'auto' : 'man'}">${st.auto ? 'Auto' : 'Manual'}</span>${st.down ? `<span class="chip bad">${st.down.txt}</span>` : `<span class="chip ${ss.held ? 'warn' : ss.busy ? 'ok' : ''}">${ss.held ? 'Tertahan' : ss.busy ? 'Memproses' : 'Siap'}</span>`}${st.cam ? `<span class="chip rec">${st.cam} merekam</span>` : ''}${st.ops ? `<span class="chip">${st.ops} operator · Shift A</span>` : ''}</div>
     <div class="grid">
       <div class="st"><small>Diproses hari ini</small><b>${num(data ? data.per_station?.[k] || 0 : s.processed(k))}</b></div>
-      <div class="st"><small>Siklus</small><b>${k === K.las ? pct(st.dwell) + ' dtk/plat' : pct(st.dwell / s.speed) + ' dtk'}</b></div>
       <div class="st"><small>Antrian</small><b>${ss.queue}</b></div>
-      <div class="st"><small>Di stasiun</small><b style="font-size:13px">${ss.cur ? `<span class="li" data-cyl="${ss.cur.id}" style="padding:0">${ss.cur.id}</span>` : '—'}</b></div>
+      <div class="st" style="grid-column:1/-1"><small>Di stasiun</small><b style="font-size:13px">${ss.cur ? `<span class="li" data-cyl="${ss.cur.id}" style="padding:0">${ss.cur.id}</span>` : '—'}</b></div>
     </div>${rows}${lanes}${st.ws ? `<div class="li" data-open="Workstation|${esc(st.ws)}">Buka workstation di PERTA PAS →</div>` : ''}
     ${k === K.pas && data ? `<h4>Retest terakhir · PERTA PAS</h4>${(data.recent || []).map(r => `<div class="li" data-open="Retest Tabung|${esc(r.name)}"><span class="mut">${esc(String(r.waktu_baca).slice(11, 19))}</span> ${esc(r.tabung)}<span class="r mut">${r.berat_aktual ? kg(r.berat_aktual * 1000) + ' kg → ' : ''}${esc(r.jalur_pas || r.alasan_afkir)}</span></div>`).join('') || '<div class="mut">Belum ada</div>'}` : ''}
     <h4>${data ? 'Alur simulasi <span class="sim">· bukan data</span>' : 'Catatan terakhir'}</h4>${s.hist[k].map(r => `<div class="li" data-cyl="${r.id}"><span class="mut">${r.t}</span> ${r.id}<span class="r mut">${r.h}</span></div>`).join('') || '<div class="mut">Menunggu tabung…</div>'}`;
@@ -1350,10 +1351,10 @@ export function mount(host, opts = {}) {
     const nST = ST.filter(st => !st.gone).length;
     $('siteId').innerHTML = `<span class="tag">${esc(PLANT.code)}</span><span><b>${esc(PLANT.name)}</b><small>${nST} stasiun · 1 lini</small></span>`;
     $('tabSt').textContent = `Stasiun ${nST}`;
-    $('contoh').style.display = data && !data.plant?.data_contoh ? 'none' : '';
+    $('contoh').style.display = data ? 'none' : '';  // no DATA CONTOH badge in Desk (Jesse 2026-10-22); the standalone keeps it
   }
   fillHeader();
-  $('logo').src = ASSET + 'pas-logo.png';
+  $('logo').src = ASSET + 'pas-logo-transparan.png';  // the header's logo without its white paper (Jesse 2026-10-22)
   if (opts.onBack) $('back').onclick = () => opts.onBack(); else $('back').remove();
   sun.position.set(-26, 46, 22);                         // light, pins and panels are ready on the first frame; the intro flight starts at once
   camera.position.copy(CENTER).add(INTRO_OFF); controls.target.copy(CENTER);

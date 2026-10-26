@@ -10,11 +10,24 @@
  "label": "BPT",
  "link_to": "BPT",
  "link_type": "Workspace Sidebar",
- "modified": "2026-10-15 10:00:00.000000",
+ "modified": "2026-10-22 18:00:00.000000",
  "modified_by": "Administrator",
  "name": "BPT",
  "owner": "Administrator",
  "restrict_removal": 0,
- "roles": [],
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Paket Max"
+  },
+  {
+   "role": "Pertamina"
+  },
+  {
+   "role": "Pertamina MOR"
+  }
+ ],
  "standard": 1
 }

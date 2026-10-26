@@ -8,7 +8,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from frappe.permissions import add_permission, update_permission_property
 from frappe.utils import add_years, getdate, now_datetime, nowdate
 
-from bpt import blokir, peran, rbs, stok
+from bpt import alokasi, blokir, peran, rbs, stok
 from bpt.brand import BRAND, LOGO, MARK
 from bpt.replikasi import log
 
@@ -158,24 +158,38 @@ def ensure_setup():
 				dict(fieldname="bpt_sec", fieldtype="Section Break", label="Tabung Dikirim", insert_after="items"),
 				dict(fieldname="bpt_tabung", fieldtype="Table", options="Tabung Dikirim", label="Tabung", insert_after="bpt_sec"),
 			],
+			# the package an owner pays for, per company (Jesse 2026-10-22); peran.atur turns it into the Paket Max role
+			"Company": [
+				dict(fieldname="bpt_paket", fieldtype="Select", label="Paket PERTA PAS", options="\nPro\nMax", default="Max",
+					insert_after="abbr", description="Pro: tanpa BPT Live, Asisten BPT, Manufacturing dan Stock."),
+			],
 		},
 		update=True,
 	)
+	frappe.db.sql("update tabCompany set bpt_paket = 'Max' where ifnull(bpt_paket, '') = ''")  # existing BPTs keep everything
 	for wtype in ("Otomatis", "Manual"):
 		if not frappe.db.exists("Workstation Type", wtype):
 			frappe.get_doc({"doctype": "Workstation Type", "workstation_type": wtype}).insert(ignore_permissions=True)
-	# the twin reads its plant floor and stations; ERPNext only grants these to System / Manufacturing roles.
-	# The rest is what the BPT sidebar shows: maintenance, stock and DOs. Read only; Administrator writes.
-	# Pemilik BPT reads the same, scoped to its company; Pertamina reads operations only (bpt/peran.py).
-	for role in (peran.PEMILIK, peran.PERTAMINA, peran.PERTAMINA_MOR):
+	# Read only; Administrator writes. ERPNext grants these doctypes only to its own roles. Owners and operators read
+	# stations, downtime, stock and DOs on the Max package (Paket Max), the BPT itself on both; Pertamina reads the BPT
+	# (bpt/peran.py). BPT Live and the Asisten read stations through their BPT (api.twin_snapshot, kendali_twin).
+	for role in (peran.PEMILIK, peran.PERTAMINA, peran.PERTAMINA_MOR, peran.MAX):
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(ignore_permissions=True)
 	for role, baca, laporan in (
-		(ROLE, BACA, LAPORAN), (peran.PEMILIK, BACA, LAPORAN), (peran.PERTAMINA, BACA_PERTAMINA, LAPORAN_PERTAMINA),
-		(peran.PERTAMINA_MOR, BACA_PERTAMINA, LAPORAN_PERTAMINA),
+		(ROLE, BACA_PRO, ()), (peran.PEMILIK, BACA_PRO, ()), (peran.MAX, BACA, LAPORAN),
+		(peran.PERTAMINA, BACA_PERTAMINA, ()), (peran.PERTAMINA_MOR, BACA_PERTAMINA, ()),
 	):
 		if not frappe.db.exists("Role", role):
 			continue
+		# what a role held before (packages, and Pertamina's stations and downtime, 2026-10-22): taken off again
+		lepas = sorted(set(BACA) - set(baca))
+		if lepas and frappe.db.exists("Custom DocPerm", {"role": role, "parent": ("in", lepas)}):
+			frappe.db.delete("Custom DocPerm", {"role": role, "parent": ("in", lepas)})
+			for dt in lepas:
+				frappe.clear_cache(doctype=dt)
+		for report in set(LAPORAN) - set(laporan):
+			_cabut_laporan(report, role)
 		for dt in baca:
 			if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": role, "permlevel": 0}):
 				add_permission(dt, role)
@@ -202,9 +216,11 @@ def ensure_setup():
 		stok.ensure_masters(company)
 	_cetak()
 	_sembunyikan_ikon()
+	alokasi.sinkron()   # a row per BPT in Pertamina's network (bpt/alokasi.py)
 	blokir.rapikan_form()
 	blokir.terapkan()
 	_ensure_brand()
+	_login_demo()
 	peran.sinkron()
 
 
@@ -266,30 +282,32 @@ def _tanpa_akuntansi(company: str):
 		frappe.db.set_value("Company", company, "enable_perpetual_inventory", 0)
 
 
-# Read access for BPT User beyond its own doctypes
+# Read access for owners and operators beyond their own doctypes: BACA_PRO on every package (Retest Tabung links its
+# BPT), BACA on Max (role peran.MAX)
+BACA_PRO = ("Plant Floor", "Company")
 BACA = (
 	"Plant Floor", "Workstation", "Workstation Type", "Downtime Entry",
 	"Item", "Warehouse", "Stock Entry", "Stock Ledger Entry", "Delivery Note", "Customer", "Company",
 	"Stock Settings",  # the Stock Entry form reads it on load (a 403 dialog without)
 )
 LAPORAN = ("Stock Projected Qty", "Stock Ledger", "Downtime Analysis")  # Stock Balance is a background (prepared) report
-# Pertamina: operations only, no stock, DOs or customers (Jesse 2026-10-20). Retest Tabung and Tabung LPG grant it in
-# their own JSON.
-BACA_PERTAMINA = ("Plant Floor", "Workstation", "Workstation Type", "Downtime Entry")
-LAPORAN_PERTAMINA = ("Downtime Analysis",)
+# Pertamina: the BPTs, their retests and cylinders (Retest Tabung and Tabung LPG grant it in their own JSON), BPT Live,
+# Laporan and the Asisten. No stock, DOs or customers (Jesse 2026-10-20), no station or downtime screens (2026-10-22).
+BACA_PERTAMINA = ("Plant Floor",)
 # Desktop icons besides bpt's own that stay: label -> (hidden, roles). Every other one is hidden, System Manager only.
-ADMIN, SEMUA = ("System Manager",), ("System Manager", ROLE, peran.PEMILIK)
-OPS = (*SEMUA, peran.PERTAMINA, peran.PERTAMINA_MOR)
+# Manufacturing and Stock: owners and operators on Max only (Jesse 2026-10-22), not Pertamina.
+ADMIN, MAKS = ("System Manager",), ("System Manager", peran.MAX)
 IKON = {
 	"Users": (0, ADMIN),
 	"System": (0, ADMIN),
-	"Manufacturing": (0, OPS),
-	"Stock": (0, SEMUA),
-	"AutoERP": (1, OPS),  # the folder of Manufacturing and Stock: a child whose parent isn't permitted is dropped
-	"ERPNext": (1, OPS),  # the same folder on upstream ERPNext, which AutoERP renamed
+	"Manufacturing": (0, MAKS),
+	"Stock": (0, MAKS),
+	"AutoERP": (1, MAKS),  # the folder of Manufacturing and Stock: a child whose parent isn't permitted is dropped
+	"ERPNext": (1, MAKS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
-# desktop order after BPT (idx 0): the work first, the admin icons on the right (Jesse 2026-10-18)
-URUTAN = {"Manufacturing": 1, "Stock": 2, "System": 3, "Users": 4}
+# desktop order after BPT (idx 0), Laporan (1) and Alokasi (2) (their desktop_icon/*.json): the work first, the admin
+# icons on the right (Jesse 2026-10-18)
+URUTAN = {"Manufacturing": 3, "Stock": 4, "System": 5, "Users": 6}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
 	"Manufacturing": ("Workstation", "Plant Floor", "Downtime Entry", "Downtime Analysis", "Workstation Type"),
@@ -321,6 +339,15 @@ def _izinkan_laporan(report: str, role: str = ROLE):
 			have.add(ada)
 	if role not in have:
 		doc.append("roles", {"role": role})
+		doc.save(ignore_permissions=True)
+
+
+def _cabut_laporan(report: str, role: str):
+	"""Take `role` off a report's Custom Role (see _izinkan_laporan)."""
+	name = frappe.db.get_value("Custom Role", {"report": report})
+	doc = frappe.get_doc("Custom Role", name) if name else None
+	if doc and any(r.role == role for r in doc.roles):
+		doc.set("roles", [r for r in doc.roles if r.role != role])
 		doc.save(ignore_permissions=True)
 
 
@@ -453,6 +480,9 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 	ensure_setup()
 	out = [_seed_situs(s, days, per_day) for s in SITUS]
 	_pengguna_pertamina()
+	_login_demo()  # the new users' logins now, not at the next migrate (only where bpt_demo_sandi opts in)
+	alokasi.sinkron()
+	out.append(alokasi.contoh())   # Pertamina's sample allocations (bpt/alokasi.py)
 	frappe.db.commit()
 	return "; ".join(out)
 
@@ -537,7 +567,7 @@ def _pastikan_situs(s: dict):
 
 
 def _pengguna(email: str, first: str, last: str, roles: list[str]):
-	"""A demo user without a password (open BPT Live as it with tools/masuk.sh <email>)."""
+	"""A demo user; its username and password come from _login_demo (or open BPT Live as it with tools/masuk.sh <email>)."""
 	if not frappe.db.exists("User", email):
 		frappe.get_doc(
 			{"doctype": "User", "email": email, "first_name": first, "last_name": last, "send_welcome_email": 0,
@@ -545,6 +575,36 @@ def _pengguna(email: str, first: str, last: str, roles: list[str]):
 		).insert(ignore_permissions=True)
 	else:
 		frappe.get_doc("User", email).add_roles(*roles)
+
+
+# Demo logins on /login (Jesse 2026-10-22): a username per demo user and one shared password, set only where a user has
+# none, so a changed password stays. Only on a site that opts in with its own password in site config (`bpt_demo_sandi`,
+# set by the developer on a dev site): a password in the code reached every site that migrates, the internet-facing demo
+# too (audit 2026-10-26), whose logins are deploy/droplet/akun_demo.py's random ones.
+def _login_demo():
+	# the site's own file: frappe.conf also merges common_site_config, where one key would opt in every site on the bench
+	sandi = frappe.get_file_json(frappe.get_site_path("site_config.json")).get("bpt_demo_sandi")
+	if not sandi:
+		return
+	nama = {PERTAMINA_USER: "pertamina", MOR_USER: "mor3"} | {
+		u: f"{peran_}.{s['kode'].lower()}" for s in SITUS for peran_, u in (("pemilik", s["pemilik"]), ("operator", s["operator"])) if u
+	}
+	nama = {u: n for u, n in nama.items() if frappe.db.exists("User", u)}
+	if not nama:
+		return
+	from frappe.utils.password import update_password
+
+	berpw = set(frappe.db.sql(
+		"select name from `__Auth` where doctype='User' and fieldname='password' and name in %s", [list(nama)], pluck=True
+	))
+	for u, n in nama.items():
+		if frappe.db.get_value("User", u, "username") != n:
+			frappe.db.set_value("User", {"username": n, "name": ("!=", u)}, "username", None)  # usernames are unique
+			frappe.db.set_value("User", u, "username", n)
+		if u not in berpw:
+			update_password(u, sandi)
+	if not frappe.db.get_single_value("System Settings", "allow_login_using_user_name"):
+		frappe.db.set_single_value("System Settings", "allow_login_using_user_name", 1)
 
 
 def _pengguna_situs(s: dict):
@@ -587,12 +647,15 @@ def _buat_retest(
 				code = f"{pabrik}-{seri}"
 			used.add(code)
 			kelas = rng.choices([k for k, _ in KELAS], [w for _, w in KELAS])[0]
+			gas = gas_contoh(name)
 			uji_tekan = kelas != "R2"  # R2 (repaint only) skips the functional test (§7.9)
 			# the checks in §7 order; a cylinder that fails one never reaches the next
 			bocor = rng.random() < 0.005
 			p1, p2 = (rng.randint(30, 36), rng.randint(0, 2)) if uji_tekan else (None, None)
 			if uji_tekan and not bocor and rng.random() < 0.0065:
 				p2 = rng.randint(4, 5)
+			if bocor:  # afkir at the leak test (4): never reaches uji tekan (8), so no readings (api functional_test)
+				p1 = p2 = None
 			tebal = round(rng.uniform(1.80, 1.90) if rng.random() < 0.003 else rng.uniform(1.95, 2.30), 3)
 			alasan = rbs.alasan_afkir(None, p1, p2, bocor, tebal)
 			g = None
@@ -609,7 +672,7 @@ def _buat_retest(
 				{
 					**std, "name": name, "tabung": code, "plant_floor": pf, "waktu_baca": waktu, "tanggal": day, "retest_ke": 1,
 					"kelas": kelas, "status": "Afkir" if alasan else "Lulus", "alasan_afkir": alasan or "", "jalur_pas": lane,
-					"source": "Mesin",
+					"source": "Mesin", "gas_dibuang": gas,
 					# numeric columns are NOT NULL DEFAULT 0 and bulk_insert skips the None -> 0 a normal insert does
 					"bocor_awal": int(bocor), "valve_diganti": int(valve), "tebal_plat": 0 if alasan in ("Bocor", "Pengembangan") else tebal,
 					"berat_tertulis": 5.0, "berat_aktual": g / 1000 if g else 0, "jumlah_plat": plat or 0,
@@ -628,7 +691,7 @@ def _buat_retest(
 			)
 			last = rbs.LANGKAH_AFKIR[alasan] if alasan else len(STATIONS)
 			awal = 2 * round(rng.uniform(5100, 5300) / 2)  # at Seleksi: still with its valve and some gas
-			r = dict(awal=awal, kelas=kelas, g=g, plat=plat, akhir=akhir, p1=p1, p2=p2, tebal=tebal, cat=cat, valve=valve, stempel=stempel)
+			r = dict(awal=awal, kelas=kelas, g=g, plat=plat, akhir=akhir, p1=p1, p2=p2, tebal=tebal, cat=cat, valve=valve, stempel=stempel, gas=gas)
 			idx = 0
 			for k in range(1, last + 1):
 				if k in rbs.TANPA[kelas] or (k == 13 and not plat):  # no plates needed: no welding
@@ -661,6 +724,7 @@ def _check_seed():
 		assert nomor == sorted(nomor) and nomor[0] == 1 and all(h for _, _, h in jalan), r["name"]
 		assert not set(nomor) & rbs.TANPA[r["kelas"]], (r["name"], r["kelas"], nomor)
 		assert (13 in nomor) == bool(r["jumlah_plat"]) or r["status"] == "Afkir", r["name"]
+		assert not (r["alasan_afkir"] == "Bocor" and (r["p1"] or r["p2"])), (r["name"], "a Bocor afkir has uji tekan readings")
 		if r["status"] == "Afkir":
 			assert nomor[-1] == rbs.LANGKAH_AFKIR[r["alasan_afkir"]] and jalan[-1][1] == "Gagal", (r["name"], nomor)
 			assert [s for _, s, _ in jalan].count("Gagal") == 1
@@ -674,6 +738,9 @@ def _check_seed():
 	alasan = Counter(r["alasan_afkir"] for r in retest if r["alasan_afkir"])
 	assert set(alasan) == set(rbs.LANGKAH_AFKIR), alasan  # every reject reason shows up in the sample
 	assert len(tabung) == len(retest) and len(STATIONS) == max(SUMBER) == max(MENIT) == 18
+	# Dasbor Proses' purging: about 10 % come in empty, the rest 0.02-0.8 kg, and station 3's trail row says how much
+	assert all(0 <= r["gas_dibuang"] <= 0.8 for r in retest) and 0.03 < sum(not r["gas_dibuang"] for r in retest) / len(retest) < 0.2
+	assert all(("kg dibuang" in h) == bool(r["gas_dibuang"]) for r in retest for k, _, h in langkah[r["name"]] if k == 3)
 	assert sum(s[3] for s in STATIONS) == 17, "the twin's ST.ops total"
 	return f"ok: {len(retest)} retests, afkir {dict(alasan)}, kelas {dict(Counter(r['kelas'] for r in retest))}"
 
@@ -757,6 +824,57 @@ def _seed_stok(pf: str) -> str:
 	return f"stock: {len(days)} days closed, {len(days) - 1} DOs"
 
 
+def gas_contoh(name: str) -> float:
+	"""Residual LPG evacuated at station 3, kg (DATA CONTOH), fixed per retest: ~10 % come in empty, 70 % with
+	0,02-0,25 kg, 20 % with 0,25-0,8 kg."""
+	rng = random.Random(name + ":gas")
+	u = rng.random()
+	return 0.0 if u < 0.10 else round(rng.uniform(0.02, 0.25) if u < 0.80 else rng.uniform(0.25, 0.8), 3)
+
+
+def isi_proses_contoh() -> str:
+	"""Fills the process figures the sample retests seeded before 2026-10-22 lack, for Laporan's Dasbor Proses (Jesse
+	2026-10-22): gas dibuang, the job class (R1 ~25 %, else R3; R2 would change uji tekan and stamping), paint thickness
+	on passed cylinders (48-85 µm; R1 is only screen-printed) and leak-test afkirs (~40 % of the Pengembangan afkirs
+	become Bocor: they never reach uji tekan, their trail ends at the leak test; only records with no job class, the ones seeded
+	before). Idempotent and fixed per retest name; only empty values are filled. The afkir totals and the cylinders' statuses don't change.
+	`bench --site bpt.localhost execute bpt.setup.isi_proses_contoh`"""
+	ubah, r1, bocor = {}, [], []
+	for r in frappe.db.sql(
+		"select name, status, alasan_afkir, kelas, gas_dibuang, tebal_cat from `tabRetest Tabung`", as_dict=True
+	):
+		u = {}
+		if not r.gas_dibuang and (g := gas_contoh(r.name)):
+			u["gas_dibuang"] = g
+		kelas = r.kelas
+		if not kelas:
+			kelas = u["kelas"] = "R1" if random.Random(r.name + ":kelas").random() < 0.25 else "R3"
+			if kelas == "R1":
+				r1.append(r.name)
+		if r.status == "Lulus" and not r.tebal_cat and kelas != "R1":
+			u["tebal_cat"] = random.Random(r.name + ":cat").randint(48, 85)
+		if r.alasan_afkir == "Pengembangan" and not r.kelas and random.Random(r.name + ":bocor").random() < 0.4:
+			u.update(alasan_afkir="Bocor", bocor_awal=1, p1=0, p2=0, persen_pengembangan=0)
+			bocor.append(r.name)
+		if u:
+			ubah[r.name] = u
+	frappe.db.bulk_update("Retest Tabung", ubah, chunk_size=1000, update_modified=False)
+	J = "Jejak Proses Tabung"
+	for i in range(0, len(r1), 1000):   # R1 isn't blasted (rbs.TANPA): its trail loses the sandblast step
+		frappe.db.delete(J, {"parenttype": "Retest Tabung", "parent": ("in", r1[i:i + 1000]), "stasiun": ("like", "Sandblast%")})
+	for name in bocor:                  # the trail stops at the (first) leak test, which failed
+		baris = frappe.get_all(J, filters={"parenttype": "Retest Tabung", "parent": name}, fields=["name", "idx", "stasiun"], order_by="idx")
+		uji = next((b for b in baris if b.stasiun in ("Uji Kebocoran", "Leakage Test")), None)
+		if not uji:
+			continue
+		frappe.db.set_value(J, uji.name, {"status": "Gagal", "hasil": f"{rbs.UJI_BOCOR} kg/cm² · bocor body → afkir"}, update_modified=False)
+		lewat = [b.name for b in baris if b.idx > uji.idx]
+		if lewat:
+			frappe.db.delete(J, {"name": ("in", lewat)})
+	frappe.db.commit()
+	return f"{len(ubah)} retests filled: {len(r1)} set R1, {len(bocor)} Pengembangan afkirs made Bocor"
+
+
 def _kg(g: int) -> str:
 	return f"{g / 1000:.3f}".replace(".", ",")
 
@@ -765,6 +883,8 @@ def _hasil(k: int, r: dict, gagal: bool) -> str:
 	"""The trail's result text per station, with the standard's numbers (rbs.py)."""
 	if k == 2:
 		return f"Kelas {r['kelas']} · seri terbaca · {_kg(r['awal'])} kg"
+	if k == 3:
+		return "Manometer 0 · " + (f"{_kg(r['gas'] * 1000)} kg dibuang" if r.get("gas") else "kosong")
 	if k == 4:
 		return f"{rbs.UJI_BOCOR} kg/cm² · " + ("bocor body → afkir" if gagal else "tanpa bocor")
 	if k == 6:
@@ -790,7 +910,7 @@ def _hasil(k: int, r: dict, gagal: bool) -> str:
 		return f"{rbs.UJI_BOCOR} kg/cm² · tanpa bocor"
 	if k == 18:
 		return f"{_kg(r['akhir'])} kg" + (f" · cat {r['cat']} µm" if r["cat"] else "")
-	return {1: "Diterima dari SPBE", 3: "Manometer 0", 5: "Valve dilepas", 7: "Sesuai standar", 9: "Bersih",
+	return {1: "Diterima dari SPBE", 5: "Valve dilepas", 7: "Sesuai standar", 9: "Bersih",
 		11: "Bersih"}[k]
 
 

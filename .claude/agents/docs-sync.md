@@ -26,6 +26,8 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `auth_hooks`, `bpt/replikasi/auth.py`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
 | `bpt/asisten.py`, `bpt/laporan.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
+| `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, `bpt/bpt/report/` | CLAUDE.md App map (Alokasi, Laporan), `.claude/rules/twin.md` (map copies), `peran.md` |
+| `deploy/` | `deploy/droplet/README.md`, `docs/deploy-prep.md` |
 | DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md` |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/bpt_live_14.html` | `.claude/rules/twin.md`, `/port-twin` |
 | `tools/` | `.claude/rules/tools.md`, `/run-checks` |

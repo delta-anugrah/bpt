@@ -1,0 +1,134 @@
+{
+ "actions": [],
+ "autoname": "field:bpt",
+ "creation": "2026-10-22 21:00:00.000000",
+ "default_view": "Report",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "bpt",
+  "mor",
+  "alokasi_harian",
+  "annealing",
+  "plant_floor"
+ ],
+ "fields": [
+  {
+   "fieldname": "bpt",
+   "fieldtype": "Data",
+   "label": "BPT",
+   "reqd": 1,
+   "unique": 1,
+   "permlevel": 1,
+   "read_only_depends_on": "eval:!frappe.user.has_role('System Manager')"
+  },
+  {
+   "fieldname": "mor",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "MOR",
+   "options": "\nMOR 1\nMOR 2\nMOR 3\nMOR 4\nMOR 5\nMOR 6\nMOR 7\nMOR 8",
+   "permlevel": 1,
+   "read_only_depends_on": "eval:!frappe.user.has_role('System Manager')"
+  },
+  {
+   "description": "Tabung per hari yang dialokasikan Pertamina ke BPT ini",
+   "fieldname": "alokasi_harian",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Alokasi (tabung/hari)",
+   "non_negative": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "annealing",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Annealing"
+  },
+  {
+   "fieldname": "plant_floor",
+   "fieldtype": "Link",
+   "label": "BPT (data PERTA PAS)",
+   "options": "Plant Floor",
+   "read_only": 1,
+   "permlevel": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-10-26 12:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Alokasi Tabung",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina MOR",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pemilik BPT"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "BPT User"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Pertamina"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Pertamina MOR"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Pemilik BPT"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "BPT User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "bpt",
+ "sort_order": "ASC",
+ "states": [],
+ "track_changes": 1
+}

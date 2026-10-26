@@ -1025,9 +1025,8 @@ function stationPanel(k) {
   <div class="chips"><span class="chip ${st.auto ? 'auto' : 'man'}">${st.auto ? 'Auto' : 'Manual'}</span><span class="chip ${ss.held ? 'warn' : ss.busy ? 'ok' : ''}">${ss.held ? 'Tertahan' : ss.busy ? 'Memproses' : 'Siap'}</span>${st.cam ? `<span class="chip rec">${st.cam} merekam</span>` : ''}${st.auto ? '' : '<span class="chip">Operator · Shift A</span>'}</div>
   <div class="grid">
     <div class="st"><small>Diproses hari ini</small><b>${num(s.processed(k))}</b></div>
-    <div class="st"><small>Siklus</small><b>${k === 6 ? '1,4 dtk/plat' : pct(st.dwell / s.speed) + ' dtk'}</b></div>
     <div class="st"><small>Antrian</small><b>${ss.queue}</b></div>
-    <div class="st"><small>Di stasiun</small><b style="font-size:13px">${ss.cur ? `<span class="li" data-cyl="${ss.cur.id}" style="padding:0">${ss.cur.id}</span>` : '—'}</b></div>
+    <div class="st" style="grid-column:1/-1"><small>Di stasiun</small><b style="font-size:13px">${ss.cur ? `<span class="li" data-cyl="${ss.cur.id}" style="padding:0">${ss.cur.id}</span>` : '—'}</b></div>
   </div>${rows}${lanes}
   <h4>Catatan terakhir</h4>${s.hist[k].map(r => `<div class="li" data-cyl="${r.id}"><span class="mut">${r.t}</span> ${r.id}<span class="r mut">${r.h}</span></div>`).join('') || '<div class="mut">Menunggu tabung…</div>'}`;
 }
