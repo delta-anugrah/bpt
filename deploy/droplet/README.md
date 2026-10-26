@@ -27,7 +27,7 @@ In `deploy`'s home, so no root is needed (root SSH is refused): `mkdir -m 750 ~/
 
 ```bash
 umask 077
-printf 'BPT_IMAGE=ghcr.io/delta-anugrah/bpt:v0.0.4\nSITE=demo-bpt.smagri.id\nMARIADB_ROOT_PASSWORD=%s\nADMIN_PASSWORD=%s\n' \
+printf 'BPT_IMAGE=ghcr.io/delta-anugrah/bpt:v0.0.6\nSITE=demo-bpt.smagri.id\nMARIADB_ROOT_PASSWORD=%s\nADMIN_PASSWORD=%s\n' \
   "$(openssl rand -hex 24)" "$(openssl rand -hex 12)" > .env
 docker compose pull && docker compose up -d mariadb redis-cache redis-queue configurator && docker compose rm -f configurator
 docker compose run --rm tools bash -c 'bench new-site "$SITE" --db-root-username root \
