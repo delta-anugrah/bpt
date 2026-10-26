@@ -166,7 +166,7 @@ Semua sebagai `deploy` kecuali Step 1.
   `email` `admin@contoh.test`), `install-app bpt`, `migrate`, `set-config host_name https://demo-bpt.smagri.id`,
   `enable-scheduler`, dan `Website Settings.disable_signup = 1`.
 - [ ] **Step 6:** Backup dasar sebelum data contoh (buat refresh H-1 demo): `bench --site $SITE backup`, salin dump ke
-  `/opt/bpt/dasar/`. Refresh nanti = `restore` dump itu + `seed_demo`.
+  `/opt/bpt/dasar/`. Refresh nanti = `restore` dump itu + `migrate` + `seed_panjang.py` (`deploy/droplet/refresh-demo.sh`).
 - [ ] **Step 7:** Data contoh: `bench --site $SITE execute bpt.setup.seed_demo` di `tools`. Pantau
   `free -m` tiap 5 detik selama jalan; batal kalau sisa RAM server < 300 MB.
 - [ ] **Step 8:** Semua `_check` di `tools`: `bpt.peran._check`, `bpt.asisten._check`, `bpt.pengiriman._check`,

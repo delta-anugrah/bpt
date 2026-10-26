@@ -3,7 +3,7 @@
 //   Pertamina: Indonesia with 8 MOR cards and no pins, MOR 1 shows PT Mebidangro Gas, its card dives into the twin,
 //     Peta goes back out to Indonesia, MOR 3 into PT Sumedang Indah, Peta again, MOR 1 and the MBD pin into its twin;
 //     stock and DOs are refused; never more than 2 WebGL canvases.
-//   Pertamina MOR (mor3): only MOR 3's BPT, no stock, other MORs' twins refused.
+//   Pertamina MOR (mor3): only MOR 3 (Sumedang and the map copies), no stock, other MORs' twins refused; the search into a copy.
 //   Pemilik MBD: straight into its own BPT, no Peta button, one BPT from bpt.api.peta, Sumedang's twin refused.
 //   Operator SMD: straight into Sumedang.
 //   Pemilik SMD and Pertamina against the paths the tenant leak hunt found (2026-10-20, bpt/peran.py `saring`): Frappe's
@@ -34,7 +34,7 @@ const state = page => page.evaluate(() => {
   const twin = hosts.find(h => h.shadowRoot?.getElementById('siteId'));
   const peta = ui?.shadowRoot.querySelector('.peta');
   return {
-    map: vis(map) ? {mor: kartu(map, 'mor'), bpt: kartu(map, 'bpt')} : null,
+    map: vis(map) ? {mor: kartu(map, 'mor'), bpt: [...map.shadowRoot.querySelectorAll('.pin')].filter(p => p.style.display !== 'none').map(p => p.querySelector('.nama').textContent)} : null,
     site: vis(twin) ? twin.shadowRoot.getElementById('siteId').textContent : null,
     peta: !!peta && !peta.hidden && getComputedStyle(peta).display !== 'none',
     clouds: !!ui?.shadowRoot.querySelector('.awan.tutup'),
@@ -58,12 +58,14 @@ async function open(user) {
   await page.goto(`${SITE}/desk/bpt-live`);
   return page;
 }
-const tapCard = (page, name) => page.evaluate(n => {   // a MOR card ("MOR 1") or a BPT card, whichever is showing
+const tapCard = (page, name) => page.evaluate(n => {   // a MOR card ("MOR 1") or a BPT's pin (its card shows on hover only)
   const map = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.cards'));
-  [...map.shadowRoot.querySelectorAll('.kartu')].find(k => k.style.display !== 'none' && k.querySelector('b.n').textContent === n).click();
+  [...map.shadowRoot.querySelectorAll('.kartu.mor, .pin')].find(k => k.style.display !== 'none' && (k.querySelector('b.n') || k.querySelector('.nama')).textContent === n).click();
 }, name);
+// 'mor:MOR 1' waits for that MOR card (Indonesia), 'bpt:<name>' for that BPT's pin (inside its MOR)
 const level = (page, want) => until(page, `(() => { const m = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.cards'));
-  return m && getComputedStyle(m).display !== 'none' && [...m.shadowRoot.querySelectorAll('.kartu.${want.split(':')[0]}')].some(k => k.style.display !== 'none' && k.querySelector('b.n').textContent === ${JSON.stringify(want.split(':')[1])}); })()`, 'map level ' + want);
+  const [sel, nama] = ${JSON.stringify(want.startsWith('bpt:') ? ['.pin', '.nama'] : ['.kartu.mor', 'b.n'])};
+  return m && getComputedStyle(m).display !== 'none' && [...m.shadowRoot.querySelectorAll(sel)].some(k => k.style.display !== 'none' && k.querySelector(nama).textContent === ${JSON.stringify(want.split(':')[1])}); })()`, 'map level ' + want);
 
 try {
   // Pertamina: Indonesia -> MOR 1 -> Mebidangro -> Peta -> Indonesia -> MOR 3 -> Sumedang
@@ -73,7 +75,7 @@ try {
   await page.waitForTimeout(2500);
   let s = await state(page);
   check(s.map?.mor.length === 8 && !s.map.bpt.length && !s.site && !s.peta, 'Pertamina opens on Indonesia with 8 MOR cards: ' + JSON.stringify(s));
-  check(await page.evaluate(() => { const b = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.rumah'))?.shadowRoot.querySelector('.rumah'); return !!b && getComputedStyle(b).display !== 'none'; }), 'Beranda, its own button, on the map');
+  check(await page.evaluate(() => { const b = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.kembali'))?.shadowRoot.querySelector('.kembali'); return !!b && getComputedStyle(b).display !== 'none'; }), 'Kembali, its own button, on the map');
   await page.screenshot({path: OUT + 'peta_desk_indonesia.jpg', type: 'jpeg', quality: 85});
   const pins = await page.evaluate(() => [...[...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.cards')).shadowRoot.querySelectorAll('.pin')]
     .filter(p => p.style.display !== 'none').map(p => p.querySelector('b').textContent).sort().join());
@@ -90,7 +92,7 @@ try {
   await page.waitForTimeout(2500);
   s = await state(page);
   check(s.site?.includes(MBD) && !s.map && s.peta && s.canvases <= 2, 'a card dives into Mebidangro: ' + JSON.stringify(s));
-  check(await page.evaluate(() => !document.querySelector('.bpt-live-host').shadowRoot?.getElementById('back') && !![...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.rumah'))?.shadowRoot.querySelector('.rumah')), 'on a twin: Beranda is its own button, the twin keeps no ← of its own');
+  check(await page.evaluate(() => !document.querySelector('.bpt-live-host').shadowRoot?.getElementById('back') && !![...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.kembali'))?.shadowRoot.querySelector('.kembali')), 'on a twin: Kembali is its own button, the twin keeps no ← of its own');
   await page.screenshot({path: OUT + 'peta_desk_mbd.jpg', type: 'jpeg', quality: 85});
   await page.evaluate(() => [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.peta')).shadowRoot.querySelector('.peta').click());
   await level(page, 'mor:MOR 3');                          // Peta lands at the BPT's MOR and pulls back out to Indonesia
@@ -126,12 +128,30 @@ try {
   check(!page.errs.length, 'no console errors (Pertamina): ' + page.errs.join(' | ').slice(0, 300));
   await page.context().close();
 
-  // Pertamina MOR 3: only Sumedang (one BPT, so straight in), no stock, other MORs refused
+  // Pertamina MOR 3: its MOR's map (Sumedang and the map copies of Pertamina's registered BPTs, Jesse 2026-10-22), no way out
+  // to Indonesia; the server still serves only Sumedang; no stock, other MORs refused
   page = await open('mor3@contoh.test');
-  await until(page, `(() => { const t = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')); return t && t.shadowRoot.getElementById('siteId').textContent.includes(${JSON.stringify(SMD)}); })()`, 'mor3 twin');
+  await level(page, `bpt:${SMD}`);
+  await until(page, settled, 'clouds open on MOR 3');
+  await page.waitForTimeout(2000);
   s = await state(page);
   const pm = await apiJson(page, 'bpt.api.peta');
-  check(s.site?.includes(SMD) && !s.peta && pm.message?.mor === 3 && pm.message.sites.map(x => x.name).join() === SMD, 'mor3 sees only MOR 3: ' + JSON.stringify([s, pm.message?.mor]));
+  check(!s.site && !s.map?.mor.length && s.map?.bpt.includes(SMD) && s.map.bpt.length > 80 && pm.message?.mor === 3 && pm.message.sites.map(x => x.name).join() === SMD,
+    'mor3: its MOR 3 map, Sumedang and the copies; the server serves only Sumedang: ' + JSON.stringify([s.map?.bpt.length, s.site, pm.message?.mor]));
+  await page.screenshot({path: OUT + 'peta_desk_mor3.jpg', type: 'jpeg', quality: 85});
+  // the header's search into a copy: its 18-station twin under its own name, Sumedang's numbers scaled, no record links
+  const cari = page.locator('.cari input');
+  await cari.fill('kuwera'); await page.waitForTimeout(300);
+  await cari.press('Enter');
+  await until(page, `(() => { const t = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')); return t && getComputedStyle(t).display !== 'none' && t.shadowRoot.getElementById('siteId').textContent.includes('PT KUWERA PANDU KARYA'); })()`, 'a copy\'s twin from the search');
+  await until(page, settled, 'clouds part over the copy');
+  await page.waitForTimeout(2000);
+  s = await state(page);
+  const salinan = await page.evaluate(() => { const r = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')).shadowRoot;
+    return {tab: r.getElementById('tabSt')?.textContent, links: r.querySelectorAll('[data-open]').length}; });
+  check(s.site?.includes('PT KUWERA PANDU KARYA') && /18/.test(salinan.tab) && !salinan.links && s.canvases <= 2,
+    'the search dives into a copy: 18 stations, no record links: ' + JSON.stringify([s, salinan]));
+  await page.screenshot({path: OUT + 'peta_desk_salinan.jpg', type: 'jpeg', quality: 85});
   check(await api(page, 'bpt.api.twin_snapshot', {plant_floor: MBD}) === 403 && await api(page, 'frappe.client.get_list', {doctype: 'Stock Entry'}) === 403, 'mor3: another MOR and stock are refused');
   // the MOR leak hunt's paths (2026-10-20)
   check(await api(page, 'erpnext.stock.utils.get_latest_stock_qty', {item_code: 'TBG-3KG'}) === 403, 'mor3: ERPNext stock helpers are refused');
@@ -166,12 +186,12 @@ try {
   s = await state(page);
   check(s.site?.includes(SMD) && !s.peta, 'Operator SMD lands on Sumedang: ' + JSON.stringify(s));
   check(await api(page, 'bpt.api.twin_snapshot', {plant_floor: MBD}) === 403, "Mebidangro's twin is refused");
-  // one BPT, so no Peta: Beranda (its own button, top-left) is the way out, to the Desk home
-  const rumah = await page.evaluate(() => { const b = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.rumah'))?.shadowRoot.querySelector('.rumah'); return b ? {title: b.title, shown: getComputedStyle(b).display !== 'none'} : null; });
-  check(rumah?.title === 'Beranda' && rumah.shown && !s.peta, 'a single-BPT user gets Beranda, not Peta: ' + JSON.stringify(rumah));
-  await page.evaluate(() => [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.rumah'))?.shadowRoot.querySelector('.rumah').click());
+  // one BPT, so no Peta: Kembali (its own button, top-left) is the way out, to the Desk home (opened directly: no previous page)
+  const tombol = await page.evaluate(() => { const b = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.kembali'))?.shadowRoot.querySelector('.kembali'); return b ? {title: b.title, shown: getComputedStyle(b).display !== 'none'} : null; });
+  check(tombol?.title === 'Kembali' && tombol.shown && !s.peta, 'a single-BPT user gets Kembali, not Peta: ' + JSON.stringify(tombol));
+  await page.evaluate(() => [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.kembali'))?.shadowRoot.querySelector('.kembali').click());
   await page.waitForURL(u => new URL(u).pathname === '/desk', {timeout: 10000}).catch(() => {});
-  check(new URL(page.url()).pathname === '/desk', 'Beranda goes to the Desk home: ' + page.url());
+  check(new URL(page.url()).pathname === '/desk', 'Kembali goes to the Desk home: ' + page.url());
   await page.context().close();
 
   // Pemilik SMD against the leak hunt's paths
@@ -193,6 +213,14 @@ try {
   }
   const da = await apiJson(page, 'frappe.desk.query_report.run', {report_name: 'Downtime Analysis', filters: JSON.stringify({from_date: '2000-01-01', to_date: '2100-01-01'})});
   check(da.status === 200 && (da.message?.chart?.data?.labels || []).every(l => l.startsWith('SMD-')), 'Downtime Analysis chart shows only its own stations: ' + JSON.stringify(da.message?.chart?.data?.labels));
+  // Laporan (both packages): its own BPT only, asked with no filter and with another BPT's
+  for (const rep of ['Rekap Harian', 'Status Stasiun']) {
+    const own = await apiJson(page, 'frappe.desk.query_report.run', {report_name: rep, filters: JSON.stringify({from_date: '2000-01-01', to_date: '2100-01-01'})});
+    const lain = await apiJson(page, 'frappe.desk.query_report.run', {report_name: rep, filters: JSON.stringify({from_date: '2000-01-01', to_date: '2100-01-01', plant_floor: MBD})});
+    const bpt = [...new Set((own.message?.result || []).map(x => x.plant_floor).filter(Boolean))];
+    check(own.status === 200 && (own.message?.result || []).length && bpt.every(b => b === 'PT Sumedang Indah'), rep + ' shows only its own BPT: ' + bpt);
+    check(lain.status !== 200 || !(lain.message?.result || []).length, rep + " shows nothing of another BPT: " + JSON.stringify(lain).slice(0, 160));
+  }
   const ss = await apiJson(page, 'erpnext.manufacturing.doctype.plant_floor.plant_floor.get_stock_summary', {warehouse: 'Gudang BPT - MBD'});
   check(ss.status === 200 && !(ss.message || []).length, "another BPT's stock summary comes back empty: " + JSON.stringify(ss).slice(0, 120));
   check(await api(page, 'erpnext.stock.get_item_details.get_bin_details', {item_code: 'TBG-3KG', warehouse: 'Gudang BPT - MBD'}) === 403, "another BPT's bin is refused");

@@ -39,7 +39,7 @@ try {
   page = await open();
   const host = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('bpt-asisten')); return [s.position, s.right, s.bottom, s.zIndex]; });
   check(host.join() === 'fixed,20px,32px,1030', 'host fixed bottom-right (32px up) z 1030: ' + host);
-  check((await S(page, `return r.querySelector('.kb').textContent`)) === ' · Alt+J untuk bicara', 'Windows/Linux shows Alt+J');
+  check((await S(page, `return r.querySelector('.kb').textContent`)) === ' · ketuk Alt kanan untuk bicara', 'Windows/Linux shows the right Alt tap');
   check(await S(page, `return getComputedStyle(r.getElementById('mic')).display === 'none'`), 'mic hidden without SpeechRecognition');
   await page.locator('#fab').click();
   check(await S(page, `return r.querySelector('.panel').classList.contains('open') && r.querySelectorAll('.chips button').length === 3`), 'panel opens with 3 examples');
@@ -133,56 +133,129 @@ try {
   check(!page.errs.length, 'no console errors (chat): ' + page.errs);
   await page.close();
 
-  // voice: Alt+J listens with the chat closed (the button and a pill show it), the final transcript is sent,
-  // the chat opens with the answer and it is spoken; mute silences it
+  // map moves go to bpt.live.twin.perintah like camera moves (BPT Live opens on its map); buka_halaman sets
+  // frappe.route_options and routes after the answer shows, and leaves route_options alone without filters
+  page = await open();
+  await page.locator('#fab').click();
+  const ask = async (q, n) => { await page.locator('#q').fill(q); await page.keyboard.press('Enter'); await idle(page, n); };
+  await ask('tunjukkan MOR 3', 1);
+  await page.waitForFunction(() => LOG.twin.length === 1, null, {timeout: 6000}).catch(() => {});
+  await ask('kembali ke peta', 2);
+  await page.waitForFunction(() => LOG.twin.length === 2, null, {timeout: 6000}).catch(() => {});
+  const peta = await page.evaluate(() => ({routes: LOG.routes, twin: LOG.twin, ro: LOG.ro}));
+  check(peta.routes.join() === 'bpt-live' && peta.ro[0] === null && JSON.stringify(peta.twin) === '[{"aksi":"mor","mor":3},{"aksi":"peta"}]',
+    'map moves open BPT Live without a BPT and reach perintah: ' + JSON.stringify(peta));
+  await ask('buka daftar retest afkir', 3);
+  await ask('buka dokumen RTB-0000001', 4);
+  const nav = await page.evaluate(() => ({routes: LOG.routes.slice(1), ro: LOG.ro.slice(1), at: LOG.answersAtRoute.slice(1), twin: LOG.twin.length}));
+  check(nav.routes.join() === 'List/Retest Tabung,Form/Retest Tabung/RTB-0000001', 'buka_halaman routes there: ' + nav.routes);
+  check(JSON.stringify(nav.ro) === '[{"status":["=","Afkir"],"berat_aktual":["<","4,95"]},null]', 'route_options set for the list only: ' + JSON.stringify(nav.ro));
+  check(nav.at.join() === '4,5' && nav.twin === 2, 'it routes after the answer shows, and moves no camera: ' + JSON.stringify(nav));
+  check(!page.errs.length, 'no console errors (navigation): ' + page.errs);
+  await page.close();
+
+  // voice: a tap of right ⌥ listens with the chat closed (the button and a pill show it), what is heard is sent after a 2 s
+  // pause, an answer with a table opens the chat and it is spoken; mute silences it
   page = await open('?voice=1&mac=1');
-  check((await S(page, `return r.querySelector('.kb').textContent + '|' + r.getElementById('fab').title`)) === ' · ⌥+J untuk bicara|Asisten BPT · ⌥+J untuk bicara', 'a Mac shows ⌥+J');
+  check((await S(page, `return r.querySelector('.kb').textContent + '|' + r.getElementById('fab').title`)) === ' · ketuk ⌥ kanan untuk bicara|Asisten BPT · ketuk ⌥ kanan untuk bicara', 'a Mac shows the right ⌥ tap');
   check(!(await S(page, `return getComputedStyle(r.getElementById('mic')).display === 'none'`)), 'mic shown with SpeechRecognition on a secure origin');
   const closed = `const p = r.getElementById('pill'); return {open: r.querySelector('.panel').classList.contains('open'), on: r.getElementById('fab').classList.contains('on'), pill: getComputedStyle(p).display === 'none' ? '' : p.textContent}`;
-  await page.keyboard.press('Alt+KeyJ');
+  // only a lone tap of the right ⌥ counts: not the left one, not a ⌥ combination (shortcuts, ⌥+e accents), not a long hold
+  await page.keyboard.press('AltLeft');
+  await page.keyboard.down('AltRight'); await page.keyboard.press('KeyE'); await page.keyboard.up('AltRight');
+  await page.keyboard.down('AltRight'); await page.mouse.click(5, 5); await page.keyboard.up('AltRight');
+  await page.keyboard.down('AltRight'); await page.waitForTimeout(1100); await page.keyboard.up('AltRight');
+  check((await page.evaluate(() => LOG.recStarted)) === 0, 'left ⌥, a ⌥ combination, ⌥ with a click and a long hold do not listen');
+  await page.keyboard.press('AltRight');
   const v0 = await S(page, closed);
-  check(!v0.open && v0.on && v0.pill === 'Mendengarkan…', 'Alt+J listens with the chat closed: ' + JSON.stringify(v0));
-  await page.waitForTimeout(350);
+  check(!v0.open && v0.on && v0.pill === 'Mendengarkan…', 'a tap of right ⌥ listens with the chat closed: ' + JSON.stringify(v0));
+  await page.waitForTimeout(1500);
   const v1 = await S(page, closed);
-  check(!v1.open && !v1.on && v1.pill === 'Mencari di Retest Tabung…', 'the pill follows the request, chat still closed: ' + JSON.stringify(v1));
+  check(!v1.open && v1.on && v1.pill === 'berapa tabung hari ini' && !(await page.evaluate(() => LOG.calls.length)), 'it keeps listening through a short pause, the pill shows the words: ' + JSON.stringify(v1));
+  await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.getElementById('pill').textContent === 'Mencari di Retest Tabung…', null, {timeout: 2000});
+  const v1b = await S(page, closed);
+  check(!v1b.open && !v1b.on && (await page.evaluate(() => LOG.recStopped)) === 1, 'after about 2 s of silence it stops and sends, chat still closed: ' + JSON.stringify(v1b));
   await page.screenshot({path: OUT + 'asisten_voice.jpg', type: 'jpeg', quality: 85, clip: {x: 1040, y: 760, width: 400, height: 100}});
   await idle(page, 1);
   const v2 = await S(page, closed);
   const vl = await S(page, `return [...r.querySelectorAll('.msg')].map(m => m.className.replace('msg ', '')).join()`);
-  check(v2.open && !v2.on && v2.pill === '' && vl === 'u,b', 'the chat opens with the question and answer: ' + JSON.stringify(v2) + ' ' + vl);
-  const v = await page.evaluate(() => ({rec: LOG.recStarted, last: LOG.calls.at(-1)?.last, spoken: LOG.spoken, keys: LOG.keysAtWindow}));
-  check(v.rec === 1 && v.last === 'berapa tabung hari ini', 'Alt+J listens and sends the transcript: ' + JSON.stringify(v));
+  check(v2.open && !v2.on && v2.pill === '' && vl === 'u,b', 'an answer with a table opens the chat with the question and answer: ' + JSON.stringify(v2) + ' ' + vl);
+  const v = await page.evaluate(() => ({rec: LOG.recStarted, last: LOG.calls.at(-1)?.last, spoken: LOG.spoken}));
+  check(v.rec === 1 && v.last === 'berapa tabung hari ini', 'one tap listens and sends the transcript: ' + JSON.stringify(v));
   check(v.spoken[0] === '1.452 tabung diretest, 28 afkir.|id-ID', 'voice question answered aloud in id-ID');
-  check(!v.keys.includes('j') && !v.keys.includes('∆'), 'Alt+J does not reach Frappe’s Alt shortcuts');
+  // a second tap stops at once and sends, without waiting for the pause
+  await S(page, `r.getElementById('tutup')?.click()`);
+  await page.keyboard.press('AltRight'); await page.waitForTimeout(300); await page.keyboard.press('AltRight');
+  await page.waitForFunction(() => LOG.calls.length === 2, null, {timeout: 700}).catch(() => {});
+  check((await page.evaluate(() => [LOG.calls.length, LOG.recStopped])).join() === '2,2', 'a second tap stops listening and sends right away');
+  await idle(page, 2);
   await S(page, `r.getElementById('mute').click()`);
   await S(page, `r.getElementById('mic').click()`);
-  await idle(page, 2);
-  check((await page.evaluate(() => [LOG.spoken.length, localStorage.getItem('bpt-asisten-senyap')])).join() === '1,1', 'mute silences the next answer and is remembered');
+  await idle(page, 3);
+  check((await page.evaluate(() => [LOG.spoken.length, localStorage.getItem('bpt-asisten-senyap')])).join() === '2,1', 'mute silences the next answer and is remembered');
+  // Enter while listening sends the words once: the recognizer is dropped, so its late result is no second question
+  await S(page, `r.getElementById('mic').click()`); await page.waitForTimeout(300);
+  await S(page, `r.getElementById('q').focus()`); await page.keyboard.press('Enter');
+  await page.waitForTimeout(2600);
+  check((await page.evaluate(() => [LOG.calls.length, LOG.calls.at(-1).last])).join() === '4,berapa tabung hari ini' && !(await S(page, closed)).on, 'Enter while listening sends once and stops listening');
   check(!page.errs.length, 'no console errors (voice): ' + page.errs);
   await page.close();
 
-  // Safari quirks: an error with no "end" must not leave the mic stuck; a result never marked final is shown, not lost
+  // spoken moves, screens and plain answers keep the chat closed (spoken, and the pill shows the answer); a report opens it
+  page = await open('?voice=1');
+  const lisan = async (u, n) => { await page.evaluate(u => (window.UCAP = u), u); await page.keyboard.press('AltRight'); await idle(page, n); return S(page, closed); };
+  let w = await lisan('ke stasiun 5', 1);
+  check(!w.open && w.pill === 'Menuju stasiun 5.', 'a spoken camera move keeps the chat closed, the pill shows the answer: ' + JSON.stringify(w));
+  await page.waitForFunction(() => LOG.twin.length >= 2, null, {timeout: 5000}).catch(() => {});
+  check((await page.evaluate(() => [LOG.twin.length, LOG.spoken.at(-1)])).join() === '2,Menuju stasiun 5.|id-ID', 'the move runs and is spoken');
+  w = await lisan('buka daftar afkir', 2);
+  check(!w.open && w.pill === 'Dibuka.' && (await page.evaluate(() => LOG.routes.at(-1))) === 'List/Retest Tabung', 'a spoken screen opens it with the chat closed: ' + JSON.stringify(w));
+  w = await lisan('buat laporan afkir', 3);
+  const lap = await S(page, `return [...[...r.querySelectorAll('.msg.b')].at(-1).querySelectorAll('.acts button')].map(b => b.textContent).join()`);
+  check(w.open && w.pill === '' && lap === 'Salin,Excel,PDF,PowerPoint', 'a spoken report opens the chat with its buttons: ' + JSON.stringify(w) + ' ' + lap);
+  check(!page.errs.length, 'no console errors (voice, closed): ' + page.errs);
+  await page.close();
+
+  // Safari quirks: an error with no "end" must not leave the mic stuck; a result never marked final is still sent
   page = await open('?voice=1&sr=error');
-  await page.keyboard.press('Alt+KeyJ');
+  await page.keyboard.press('AltRight');
   await page.waitForTimeout(250);
   const se = await S(page, `return {open: r.querySelector('.panel').classList.contains('open'), on: r.getElementById('fab').classList.contains('on'), prog: r.getElementById('prog').textContent}`);
   check(se.open && !se.on && se.prog.includes('Siri atau Dikte'), 'Safari service error: chat opens with the Siri/Dikte hint, mic reset: ' + JSON.stringify(se));
-  await page.keyboard.press('Alt+KeyJ');
-  check((await page.evaluate(() => LOG.recStarted)) === 2, 'after an error with no end, Alt+J listens again');
+  await page.keyboard.press('AltRight');
+  check((await page.evaluate(() => LOG.recStarted)) === 2, 'after an error with no end, a tap listens again');
   await page.close();
   page = await open('?voice=1&sr=nofinal');
-  await page.keyboard.press('Alt+KeyJ');
-  await page.waitForTimeout(250);
-  const sn = await S(page, `return {open: r.querySelector('.panel').classList.contains('open'), q: r.getElementById('q').value}`);
-  check(sn.open && sn.q === 'berapa tabung hari ini' && !(await page.evaluate(() => LOG.calls.length)), 'a result never marked final opens the chat with the words, unsent: ' + JSON.stringify(sn));
+  await page.keyboard.press('AltRight');
+  await page.waitForFunction(() => LOG.calls.length === 1, null, {timeout: 3500}).catch(() => {});
+  check((await page.evaluate(() => LOG.calls[0]?.last)) === 'berapa tabung hari ini', 'a result never marked final is sent after the pause');
+  await page.close();
+  // Chrome's end after an error sends nothing: the words stay in the box and the hint stays
+  page = await open('?voice=1&sr=neterr');
+  await page.keyboard.press('AltRight');
+  await page.waitForTimeout(2600);
+  const ne = await S(page, `return {open: r.querySelector('.panel').classList.contains('open'), q: r.getElementById('q').value, prog: r.getElementById('prog').textContent}`);
+  check(ne.open && ne.q === 'berapa tabung' && ne.prog === 'Suara tidak terbaca, coba lagi.' && !(await page.evaluate(() => LOG.calls.length)), 'an error then end: nothing sent, words and hint kept: ' + JSON.stringify(ne));
+  await page.close();
+  // nothing said: it stops by itself after about 8 s, sends nothing and leaves the chat closed; a typed draft is not sent
+  page = await open('?voice=1&sr=sunyi');
+  await page.keyboard.press('AltRight');
+  await page.waitForTimeout(8300);
+  const ss = await S(page, closed);
+  check(!ss.open && !ss.on && ss.pill === '' && !(await page.evaluate(() => LOG.calls.length)), 'silence: it stops listening, sends nothing, chat closed: ' + JSON.stringify(ss));
+  await S(page, `r.getElementById('q').value = 'draf belum dikirim'`);
+  await page.keyboard.press('AltRight');
+  await page.waitForTimeout(8300);
+  const sd = await S(page, `return {open: r.querySelector('.panel').classList.contains('open'), q: r.getElementById('q').value}`);
+  check(sd.open && sd.q === 'draf belum dikirim' && !(await page.evaluate(() => LOG.calls.length)), 'silence keeps a typed draft in the box, unsent: ' + JSON.stringify(sd));
   check(!page.errs.length, 'no console errors (Safari quirks): ' + page.errs);
   await page.close();
 
   // insecure origin (a LAN IP): no mic even with SpeechRecognition
   page = await open('?voice=1', undefined, 'http://asisten.test');
   check(await S(page, `return getComputedStyle(r.getElementById('mic')).display === 'none'`), 'mic hidden on an insecure origin');
-  await page.keyboard.press('Alt+KeyJ');
-  check(await S(page, `return r.querySelector('.panel').classList.contains('open') && r.activeElement === r.getElementById('q')`), 'without speech input Alt+J opens the chat to type');
+  await page.keyboard.press('AltRight');
+  check(await S(page, `return r.querySelector('.panel').classList.contains('open') && r.activeElement === r.getElementById('q')`), 'without speech input the tap opens the chat to type');
   await page.close();
 
   // BPT Live: the chat stays bottom-right there too (the twin moves its own panels left); phone width: the panel fits

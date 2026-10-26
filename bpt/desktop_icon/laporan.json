@@ -1,0 +1,36 @@
+{
+ "app": "bpt",
+ "creation": "2026-10-22 15:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon": "chart-column",
+ "icon_type": "Link",
+ "idx": 1,
+ "label": "Laporan",
+ "link_to": "Laporan",
+ "link_type": "Workspace Sidebar",
+ "modified": "2026-10-22 21:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "Laporan",
+ "owner": "Administrator",
+ "restrict_removal": 0,
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "BPT User"
+  },
+  {
+   "role": "Pemilik BPT"
+  },
+  {
+   "role": "Pertamina"
+  },
+  {
+   "role": "Pertamina MOR"
+  }
+ ],
+ "standard": 1
+}

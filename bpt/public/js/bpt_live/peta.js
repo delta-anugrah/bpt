@@ -1,7 +1,7 @@
 // Peta Pertamina: Indonesia with Pertamina's 8 MOR regions, and inside a MOR a lollipop pin at each BPT the user may read, for the
 // cloud-zoom switch in BPT Live. Two levels on one map: Indonesia (a sea label per MOR) and a MOR (its BPTs with their
 // cards); the camera flies between them, clouds only cover the dive into a BPT (bpt.live.halaman).
-// mountPeta(host, {sites, mor, onEnter, assetBase}) -> {update, show, dive, beranda, pause, resume, dispose}. `mor` is a Pertamina
+// mountPeta(host, {sites, mor, onEnter, assetBase}) -> {update, show, dive, beranda, keMor, pause, resume, dispose}. `mor` is a Pertamina
 // MOR user's region: the map stays on it. Like the twin it renders into a shadow root, is sized by its host and adds no
 // global listeners.
 import * as THREE from 'three';
@@ -14,86 +14,135 @@ const PROV = [{"m":5,"n":"Bali","r":[[115.49,-8.76,115.59,-8.82,115.63,-8.77,115
 // for the MOR (by hand: Kepri's Natuna islands would stretch MOR 1's); pusat: where its label's leader ends on land (lat,
 // lon); kartu: where the label sits in the sea, a north row (utara: the label above the point) and a south row below.
 const MOR = {
-  1: {nama: 'Sumatera Bagian Utara', warna: '#e9875f', kotak: [94.8, -2.6, 104.6, 6.2], pusat: [2.4, 99.6], kartu: [7.4, 96.4], utara: true},
-  2: {nama: 'Sumatera Bagian Selatan', warna: '#f0b45a', kotak: [100.6, -6.3, 108.9, -0.6], pusat: [-2.6, 103.0], kartu: [-8.4, 98.4]},
-  3: {nama: 'DKI Jakarta, Jawa Barat, Banten', warna: '#3fb39a', kotak: [104.9, -8.1, 109.1, -5.6], pusat: [-7.1, 106.6], kartu: [-9.6, 104.8]},
-  4: {nama: 'Jawa Tengah dan DIY', warna: '#8cc06a', kotak: [108.4, -8.4, 111.9, -5.6], pusat: [-7.5, 109.6], kartu: [-10.4, 111.3]},
-  5: {nama: 'Jawa Timur, Bali, Nusa Tenggara', warna: '#e2c55c', kotak: [110.9, -11.2, 125.3, -5.0], pusat: [-8.1, 113.6], kartu: [-11.4, 118.0]},
-  6: {nama: 'Kalimantan', warna: '#5f9fd6', kotak: [108.6, -4.4, 119.4, 4.6], pusat: [0.8, 113.4], kartu: [6.2, 112.8], utara: true},
-  7: {nama: 'Sulawesi', warna: '#c48aa0', kotak: [118.6, -6.6, 125.9, 2.2], pusat: [-1.6, 121.2], kartu: [5.0, 122.6], utara: true},
-  8: {nama: 'Maluku dan Papua', warna: '#9b8ac4', kotak: [124.0, -9.2, 141.2, 3.2], pusat: [-4.4, 138.2], kartu: [3.2, 134.4], utara: true},
+  1: {nama: 'Sumatera Bagian Utara', kotak: [94.8, -2.6, 104.6, 6.2], pusat: [2.4, 99.6], kartu: [7.4, 96.4], utara: true},
+  2: {nama: 'Sumatera Bagian Selatan', kotak: [100.6, -6.3, 108.9, -0.6], pusat: [-2.6, 103.0], kartu: [-8.4, 98.4]},
+  3: {nama: 'DKI Jakarta, Jawa Barat, Banten', kotak: [104.9, -8.1, 109.1, -5.6], pusat: [-7.1, 106.6], kartu: [-9.6, 104.8]},
+  4: {nama: 'Jawa Tengah dan DIY', kotak: [108.4, -8.4, 111.9, -5.6], pusat: [-7.5, 109.6], kartu: [-10.4, 111.3]},
+  5: {nama: 'Jawa Timur, Bali, Nusa Tenggara', kotak: [110.9, -11.2, 125.3, -5.0], pusat: [-8.1, 113.6], kartu: [-11.4, 118.0]},
+  6: {nama: 'Kalimantan', kotak: [108.6, -4.4, 119.4, 4.6], pusat: [0.8, 113.4], kartu: [6.2, 112.8], utara: true},
+  7: {nama: 'Sulawesi', kotak: [118.6, -6.6, 125.9, 2.2], pusat: [-1.6, 121.2], kartu: [5.0, 122.6], utara: true},
+  8: {nama: 'Maluku dan Papua', kotak: [124.0, -9.2, 141.2, 3.2], pusat: [-4.4, 138.2], kartu: [3.2, 134.4], utara: true},
 };
 const INDONESIA = [92.0, -16.2, 143.8, 11.0];   // all eight regions and their labels
 
-// One card family for the header, the pills and the labels (sea cards per MOR, a card above each BPT's pin). Lollipop pins
-// after Uber Base Web / Google's 3D HTML markers; sea labels with leaders after election maps (Jesse's picks 2026-10-20).
-const CSS = `:host{display:block;overflow:hidden;background:#9bd6ef;font:13px/1.4 var(--font-stack, Inter, system-ui, sans-serif);color:#16213a;
-  --blue:#0068B4;--blue-tua:#004f8a;--muted:#5d6b85;--line:#dfe6f2;--kartu:rgb(255 255 255/.94);--tepi:1px solid rgb(15 23 42/.08);
-  --bayang:0 4px 16px rgb(15 23 42/.12)}
+// White and PERTA blue over a satellite photo (Jesse 2026-10-22: "use white blue", after the dark-glass first pass): white
+// cards and header like the twin's bar, blue for MOR tags, pins and the one action. Sea labels with leaders after election maps.
+const CSS = `:host{display:block;overflow:hidden;background:#04181d;font:13px/1.4 var(--font-stack, Inter, system-ui, sans-serif);color:#0f1b33;
+  --biru:#0455b5;--ink:#0f1b33;--muted:#475673;--line:rgb(15 27 51/.10);--kartu:rgb(255 255 255/.45);--isi:rgb(255 255 255/.3);
+  --tepi:1px solid transparent;--bayang:0 10px 30px rgb(2 10 13/.32);--kaca:blur(18px) saturate(1.6)}
 *{box-sizing:border-box}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-/* the header follows the twin's bar (.top): same card, height, rule and pills, right of Beranda (bpt_live.bundle.js) */
-.net{position:absolute;top:12px;left:78px;right:16px;height:54px;display:flex;align-items:center;gap:14px;padding:0 14px;background:#fff;
-  border-radius:14px;box-shadow:0 6px 24px rgba(20,40,90,.10),0 1px 3px rgba(20,40,90,.08);white-space:nowrap;z-index:200000}
-.net::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:3px;border-radius:3px;background:linear-gradient(90deg,#e5262b,#0455b5)}
-.net img{height:26px;flex:none}
+/* frosted white glass over the photo, PERTA blue accents, without a white rim or inner highlight (Jesse 2026-10-22: "the glass
+   UI white shadow thing" looked bad). The header follows the twin's bar (.top):
+   same height and pills, right of Kembali (bpt_live.bundle.js); no red-to-blue rule, the logo without a plate */
+.net{position:absolute;top:12px;left:78px;right:16px;height:54px;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);
+  border:var(--tepi);border-radius:14px;box-shadow:var(--bayang);white-space:nowrap;z-index:200000}
+.net img{height:24px;flex:none}
 .net .sp{flex:1}
-
-.net .t{min-width:0;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:5px 10px}
+.net .t{min-width:0;display:flex;align-items:center;gap:10px}
 .net .t>div{min-width:0}.net .t b,.net .t small{display:block;overflow:hidden;text-overflow:ellipsis}
-.net .t b{font-size:13px}.net .t small{color:var(--muted);font-size:11px}
-.net .id{flex:none;background:#0455b5;color:#fff;border-radius:6px;font-size:10px;font-weight:700;padding:3px 6px;letter-spacing:.02em}
+.net .t b{font-size:13px;color:var(--ink)}.net .t small{color:var(--muted);font-size:11px}
+.net .id{flex:none;background:var(--biru);color:#fff;border-radius:6px;font-size:10px;font-weight:700;padding:3px 6px;letter-spacing:.02em}
 .net .k{flex:none;border-left:1px solid var(--line);padding-left:14px}.net .k small{display:block;color:var(--muted);font-size:11px}
-.net .k b{font-size:16px;font-variant-numeric:tabular-nums}
-.tag{flex:none;font-size:11px;font-weight:700;letter-spacing:.04em;color:#8a6400;background:#fff4d1;border-radius:999px;padding:4px 10px}
-.kartu{position:absolute;left:0;top:0;width:178px;padding:8px 10px 9px 11px;background:var(--kartu);border:var(--tepi);
-  border-left:3px solid var(--c, var(--blue));border-radius:10px;box-shadow:var(--bayang);cursor:pointer;transition:box-shadow .15s;z-index:100000}
-.kartu:hover,.kartu.hot{box-shadow:0 0 0 2px var(--c, var(--blue)),var(--bayang)}
-.kartu .h{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--c)}
+.net .k b{font-size:16px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.net .ks{display:contents}
+/* the name search (Jesse 2026-10-22): every BPT pin's name, a list under the box, picking one dives into its twin */
+.cari{position:relative;flex:0 1 300px;min-width:150px;display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;
+  background:var(--isi);color:var(--muted)}
+.cari svg{width:15px;height:15px;flex:none}
+.cari input{flex:1;min-width:0;border:0;background:none;outline:none;font:inherit;color:var(--ink)}
+.cari input::placeholder{color:var(--muted)}
+.hasil{position:absolute;top:calc(100% + 8px);left:0;width:min(380px,calc(100vw - 220px));max-height:340px;overflow:auto;margin:0;padding:6px;list-style:none;
+  background:rgb(255 255 255/.92);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);border-radius:12px;box-shadow:var(--bayang)}
+.hasil li{display:block;padding:7px 10px;border-radius:8px;cursor:pointer;white-space:normal}
+.hasil li.on,.hasil li:hover{background:rgb(4 85 181/.1)}
+.hasil li b{display:block;font-size:13px;font-weight:600;color:var(--ink)}.hasil li small{display:block;font-size:11.5px;color:var(--muted)}
+.hasil li.kosong{cursor:default;color:var(--muted)}.hasil li.kosong:hover{background:none}
+.kartu{position:absolute;left:0;top:0;width:178px;padding:9px 11px 10px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);
+  border:var(--tepi);border-radius:12px;box-shadow:var(--bayang);cursor:pointer;transition:box-shadow .15s,border-color .15s;z-index:100000}
+.kartu:hover,.kartu.hot{border-color:rgb(4 85 181/.5);box-shadow:0 0 0 1px rgb(4 85 181/.3),var(--bayang)}
+.kartu .h{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--biru)}
+.kartu .h::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--biru);box-shadow:0 0 0 3px rgb(4 85 181/.16)}
 .kartu .h b.n{font-weight:700}
-.kartu .w{font-size:12.5px;font-weight:600;line-height:1.25;color:#16213a;margin-top:1px}
+.kartu .w{font-size:12.5px;font-weight:600;line-height:1.25;color:var(--ink);margin-top:2px}
 .kartu .g{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:7px;padding-top:6px;border-top:1px solid var(--line)}
 .kartu.bpt .g{grid-template-columns:repeat(3,1fr)}
-.kartu .g b{display:block;font-size:14.5px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums;color:#16213a}
+.kartu .g b{display:block;font-size:14.5px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--ink)}
 .kartu .g small{display:block;font-size:10px;line-height:1.2;color:var(--muted)}
-.kartu.bpt{width:224px}
-.kartu.bpt b.n{display:block;font-size:14px;font-weight:600;line-height:1.3}
+.kartu.bpt{width:224px;pointer-events:none}   /* a hover card: the dot under it takes the click */
+.kartu.bpt b.n{display:block;font-size:14px;font-weight:600;line-height:1.3;color:var(--ink)}
 .kartu.bpt>small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kartu button{margin-top:8px;width:100%;height:28px;border:0;border-radius:7px;background:var(--blue);color:#fff;
-  font:600 12.5px var(--font-stack, Inter, system-ui, sans-serif);cursor:pointer}
-.kartu button:hover{background:var(--blue-tua)}
-svg.pemandu{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.pemandu line{stroke:rgb(71 85 105/.6);stroke-width:1}
-.pemandu circle{fill:#475569;stroke:#fff;stroke-width:1.5}
+/* the vignette rides on the leaders' layer (full size, no pointer events) */
+svg.pemandu{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+  background:radial-gradient(ellipse 78% 72% at 50% 52%,transparent 50%,rgb(2 10 13/.62) 100%)}
+.pemandu line{stroke:rgb(255 255 255/.6);stroke-width:1;stroke-dasharray:2 3}
+.pemandu circle{fill:none;stroke:rgb(255 255 255/.8);stroke-width:1}
+.pemandu g.hot line{stroke:#fff;stroke-dasharray:none;stroke-width:1.5}.pemandu g.hot circle{fill:#fff;stroke-width:4;stroke:rgb(4 85 181/.5)}
+/* a BPT with records is a solid blue dot in a white ring, the same size as a registered BPT's white dot with a blue
+   centre (.titik), so the two read as one family yet differ (Jesse 2026-10-22: no code badge, "make it all look the same,
+   but distinguishable"). The dot's half hangs below the box, so the box's bottom is the point. The code stays in a hidden
+   <b> (petatest and peta_desk read it) */
 .pin{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;cursor:pointer}
-.pin .tiang{display:flex;flex-direction:column;align-items:center;transition:transform .15s ease}
-.pin b{display:block;padding:3px 8px;border-radius:999px;background:var(--blue);color:#fff;font-size:11px;font-weight:700;letter-spacing:.04em;
-  line-height:1.3;box-shadow:0 0 0 2px #fff,0 2px 6px rgb(0 0 0/.25)}
-.pin i{display:block;width:2px;height:12px;background:var(--blue-tua)}
-.pin::after{content:"";position:absolute;left:50%;bottom:0;width:10px;height:4px;margin:0 0 -2px -5px;border-radius:50%;
-  background:rgb(15 23 42/.4);filter:blur(1.5px)}
-.pin:hover .tiang,.pin.hot .tiang{transform:translateY(-4px)}
-.pin .nama{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:2px 8px;border-radius:6px;background:#0f172a;color:#fff;
-  font-size:12px;font-weight:500;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
+.pin .tiang{display:flex;flex-direction:column;align-items:center;gap:6px;transition:transform .15s ease}
+.pin b{display:none;padding:2px 8px;border-radius:999px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);border:var(--tepi);color:var(--biru);font-size:11px;font-weight:700;
+  letter-spacing:.05em;line-height:1.4;box-shadow:0 2px 8px rgb(0 0 0/.3)}
+.pin i{display:block;width:16px;height:16px;margin-bottom:-8px;border-radius:50%;border:2.5px solid #fff;background:var(--biru);
+  box-shadow:0 2px 8px rgb(0 0 0/.45);transition:transform .15s ease}
+.pin:hover i,.pin.hot i{transform:scale(1.35)}
+.pin .nama{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);padding:3px 9px;border-radius:7px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);
+  border:var(--tepi);color:var(--ink);font-size:12px;font-weight:500;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;
+  box-shadow:0 4px 14px rgb(0 0 0/.3)}
 .pin:hover .nama{opacity:1}
-.pin.besar b{font-size:13px;padding:4px 10px}.pin.besar i{height:16px}.pin.besar .nama{display:none}
-/* narrower screens drop the header's extras before its title; DATA CONTOH always stays. Phones: the sea cards shrink to
+.pin.besar .nama{display:none}
+/* a registered BPT without records: a small white dot with a blue centre, its name on hover */
+.titik{position:absolute;left:0;top:0;width:16px;height:16px;cursor:default}
+.titik i{position:absolute;inset:0;border-radius:50%;border:2.5px solid #fff;background:radial-gradient(circle,var(--biru) 0 2.5px,#fff 3.5px);
+  box-shadow:0 2px 8px rgb(0 0 0/.45);transition:transform .15s}
+.titik:hover i{transform:scale(1.35)}
+.titik .nama{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:5px 10px;border-radius:8px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);
+  border:var(--tepi);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;z-index:2;box-shadow:0 4px 14px rgb(0 0 0/.3)}
+.titik .nama b{display:block;font-size:12px;font-weight:600;color:var(--ink)}.titik .nama small{display:block;font-size:11px;color:var(--muted)}
+.titik:hover .nama{opacity:1}.titik:hover{z-index:99999}
+/* the clock (after Planet Clock's big thin digits and UTC badge): top-right under the header, white with a blue badge */
+.jam{position:absolute;top:78px;right:16px;width:232px;padding:12px 14px 12px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);
+  border:var(--tepi);border-radius:16px;box-shadow:var(--bayang);color:var(--ink);z-index:150000;pointer-events:none}
+.jam .zh{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted)}
+.jam .zh b{flex:none;font-size:11px;font-weight:700;color:#fff;background:var(--biru);border-radius:999px;padding:2px 8px}
+.jam .angka{font-size:54px;font-weight:200;line-height:1.02;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:4px 0 0}
+.jam .angka i{font-style:normal;transition:opacity .3s}.jam .angka i.redup{opacity:.25}
+.jam small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.jam .zona{display:flex;gap:6px;margin-top:10px}
+.jam .zona span{flex:1;display:flex;flex-direction:column;align-items:center;padding:5px 0 6px;border-radius:10px;border:1px solid var(--line);
+  background:var(--isi);font-size:12px;font-variant-numeric:tabular-nums;color:var(--ink);transition:background .2s,border-color .2s}
+.jam .zona span b{font-size:9.5px;letter-spacing:.08em;color:var(--muted)}
+.jam .zona span.on{background:rgb(4 85 181/.1);border-color:rgb(4 85 181/.45);color:var(--biru)}.jam .zona span.on b{color:var(--biru)}
+/* narrower screens drop the header's extras before its title (no sample-data badge and no box around the title: Jesse
+   2026-10-22). Phones: the sea cards shrink to
    "MOR n" labels so a row of four fits */
 @media (max-width:1100px){.net .k.x{display:none}}
+@media (max-width:760px){.jam,.cari{display:none}}
 @media (max-width:760px){.net{gap:10px}.net img,.net .k,.net .t small{display:none}
   .net .t b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:12px;line-height:1.2}
-  .net .tag{font-size:10px;padding:3px 8px;letter-spacing:.02em}
   .kartu.mor{width:auto;padding:5px 9px}.kartu.mor .w,.kartu.mor .g{display:none}}`;
 
 const LON0 = 118, LAT0 = -2.5, K = 11.1;            // 1 unit ≈ 10 km, north up (-z), centred on Indonesia
-const TANAH = .8, LAUT = .3, PUTAR = V3(0, 1, .85).normalize();   // land height, sea level, the camera's tilt
+const TANAH = .15, PUTAR = V3(0, 1, .85).normalize();   // the pins' height over the ground, the camera's tilt
+// relief: the height maps' 255 is TINGGI_MAX metres (tools/peta_satelit.py); 1 unit is ~10 km, raised 16x so mountains read
+const TINGGI_MAX = 5000, RELIEF = TINGGI_MAX / 10000 * 16;
+// Indonesia's time zones; a province's by name (geoBoundaries' English names), the sea's by longitude
+const ZONA = {WIB: {nama: 'Waktu Indonesia Barat', tz: 'Asia/Jakarta', utc: 7}, WITA: {nama: 'Waktu Indonesia Tengah', tz: 'Asia/Makassar', utc: 8},
+  WIT: {nama: 'Waktu Indonesia Timur', tz: 'Asia/Jayapura', utc: 9}};
+const WITA = new Set(['Bali', 'West Nusa Tenggara', 'East Nusa Tenggara', 'East Kalimantan', 'North Kalimantan', 'South Kalimantan', 'North Sulawesi',
+  'Central Sulawesi', 'South Sulawesi', 'Southeast Sulawesi', 'West Sulawesi', 'Gorontalo']);
+const WIT = new Set(['Maluku', 'North Maluku', 'Papua', 'West Papua']);
+const zonaProv = n => WIT.has(n) ? 'WIT' : WITA.has(n) ? 'WITA' : 'WIB';
+const MOR_ZONA = {1: 'WIB', 2: 'WIB', 3: 'WIB', 4: 'WIB', 5: 'WIB', 6: 'WIB', 7: 'WITA', 8: 'WIT'};   // where each MOR's label points
 function V3(x, y, z) { return new THREE.Vector3(x, y, z); }
 const P = (lon, lat, h = 0) => V3((lon - LON0) * K, h, -(lat - LAT0) * K);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
 const num = n => Math.round(n).toLocaleString('id-ID');
 const pct = x => x.toFixed(1).replace('.', ',');
 const easeIO = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2, easeIn = t => t * t, easeOut = t => 1 - (1 - t) ** 3;
-const ABU = new THREE.Color('#cfd6cc');
 const totals = list => list.reduce((a, s) => ({n: a.n + 1, p: a.p + (s.kpis?.processed || 0), l: a.l + (s.kpis?.lulus || 0), f: a.f + (s.kpis?.afkir || 0)}), {n: 0, p: 0, l: 0, f: 0});
 
 // each level's frame in plan units: a MOR's box, or all of Indonesia (0)
@@ -104,8 +153,8 @@ const KOTAK = Object.fromEntries([[0, INDONESIA], ...Object.entries(MOR).map(([m
 
 export function mountPeta(host, opts = {}) {
   const root = host.shadowRoot || host.attachShadow({mode: 'open'});
-  root.innerHTML = `<style>${CSS}</style><canvas></canvas><svg class="pemandu"></svg><div class="pins"></div><div class="cards"></div>` +
-    `<div class="net"></div>`;
+  root.innerHTML = `<style>${CSS}</style><canvas></canvas><svg class="pemandu"></svg><div class="titik-lapis"></div><div class="pins"></div><div class="cards"></div>` +
+    `<div class="net"></div><div class="jam" aria-live="off"></div>`;
   const ac = new AbortController(), on = (t, ev, fn, o = {}) => t.addEventListener(ev, fn, {signal: ac.signal, ...o});
   const ASSET = opts.assetBase || '', onEnter = opts.onEnter || (() => {});
   const RUMAH = MOR[opts.mor] ? +opts.mor : 0;      // a Pertamina MOR user's region, or Indonesia
@@ -114,96 +163,218 @@ export function mountPeta(host, opts = {}) {
   const canvas = root.querySelector('canvas');
   let renderer;
   try { renderer = new THREE.WebGLRenderer({canvas, antialias: true}); }
-  catch (e) { root.innerHTML = `<style>${CSS}</style><div class="net">Peta butuh WebGL. Buka di Chrome, Edge atau Safari versi terbaru.</div>`; return {update() {}, show() {}, dive: () => Promise.resolve(), pause() {}, resume() {}, dispose() {}}; }
+  catch (e) { root.innerHTML = `<style>${CSS}</style><div class="net">Peta butuh WebGL. Buka di Chrome, Edge atau Safari versi terbaru.</div>`; return {siap: Promise.resolve(), update() {}, show() {}, dive: () => Promise.resolve(), beranda: () => false, keMor: () => false, pause() {}, resume() {}, dispose() {}}; }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#9bd6ef');
-  scene.fog = new THREE.Fog('#b9e2f3', 1400, 3600);
+  const DALAM = '#04181d';                          // the deep sea beyond the photo (tools/peta_satelit.py DEEP)
+  scene.background = new THREE.Color(DALAM);
   const camera = new THREE.PerspectiveCamera(35, 1, 1, 6000);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true; controls.maxPolarAngle = 1.15;
   controls.zoomToCursor = true;                     // zooming in heads for what the user points at, not the screen centre
-  scene.add(new THREE.HemisphereLight('#ffffff', '#6d8f66', 1.6));
-  const sun = new THREE.DirectionalLight('#fff6e2', 2.4);
-  sun.position.set(-1, 2.2, 1.3);                   // only its direction counts: no shadows on the map
-  scene.add(sun);
-  const mat = c => new THREE.MeshLambertMaterial({color: c});
 
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), mat('#4fb4e0'));
-  sea.position.y = LAUT; scene.add(sea);
-
-  // ---------- land: provinces coloured by MOR; a MOR's colour fades to grey while another MOR is in view ----------
-  const warna = {}, atas = {}, sisi = {}, daratan = [];
-  for (const m of Object.keys(MOR)) {
-    warna[m] = new THREE.Color(MOR[m].warna);
-    atas[m] = mat(warna[m]); sisi[m] = mat(warna[m].clone().multiplyScalar(.72));
+  // ---------- ground: Indonesia as a satellite photo in 3D (tools/peta_satelit.py; NASA Blue Marble NG, NOAA ETOPO1): two
+  // tiles meeting at 118°E (one would pass 4096 px, the smallest common WebGL limit), each a grid raised by its height map;
+  // the deep sea beyond. The MOR highlights are drawn in the ground's own shader from a MOR mask, so they follow the
+  // relief: the other MORs darken while one is in view, a hovered MOR lightens and gets a white outline ----------
+  const tekstur = [], tunggu = [];                // tunggu: the photos and height maps; the map is `siap` when all have loaded (or failed)
+  const muat = file => {
+    let t;
+    tunggu.push(new Promise(ok => { t = new THREE.TextureLoader().load(ASSET + file, ok, undefined, ok); }));
+    tekstur.push(t);
+    return t;
+  };
+  const sudut0 = P(90, 16), sudut1 = P(148, -21);
+  const topeng = document.createElement('canvas');
+  topeng.width = 4096; topeng.height = 2612;                 // lon 90-148, lat 16 to -21 (~1.5 km a pixel); red = MOR x 30
+  const tc = topeng.getContext('2d');
+  for (const p of PROV) {
+    tc.fillStyle = `rgb(${p.m * 30},0,0)`;
+    for (const r of p.r) {
+      tc.beginPath();
+      for (let i = 0; i < r.length; i += 2) tc.lineTo((r[i] - 90) / 58 * topeng.width, (16 - r[i + 1]) / 37 * topeng.height);
+      tc.fill();
+    }
   }
-  const garis = new THREE.LineBasicMaterial({color: '#ffffff', transparent: true, opacity: .45});
+  const topengT = new THREE.CanvasTexture(topeng);
+  topengT.magFilter = topengT.minFilter = THREE.NearestFilter; topengT.generateMipmaps = false; tekstur.push(topengT);
+  const U = {uTopeng: {value: topengT}, uMin: {value: new THREE.Vector2(sudut0.x, sudut0.z)},
+    uUkuran: {value: new THREE.Vector2(sudut1.x - sudut0.x, sudut1.z - sudut0.z)}, uTexel: {value: new THREE.Vector2(1 / topeng.width, 1 / topeng.height)},
+    uGelap: {value: new Array(9).fill(0)}, uTerang: {value: new Array(9).fill(0)}, uHot: {value: 0}, uTepi: {value: 0}};
+  const tanah = (lon0, lon1, foto, tinggi) => {
+    const map = muat(foto);
+    map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const mat = new THREE.MeshLambertMaterial({map, displacementMap: muat(tinggi), displacementScale: RELIEF});
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = 'uniform vec2 uMin, uUkuran;\nvarying vec2 vTopeng;\n' + sh.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\n  vec4 wpT = modelMatrix * vec4(transformed, 1.0);\n  vTopeng = vec2((wpT.x - uMin.x) / uUkuran.x, 1.0 - (wpT.z - uMin.y) / uUkuran.y);');
+      sh.fragmentShader = 'uniform sampler2D uTopeng;\nuniform vec2 uTexel;\nuniform float uGelap[9];\nuniform float uTerang[9];\nuniform float uHot;\n' +
+        'uniform float uTepi;\nvarying vec2 vTopeng;\nfloat idMor(vec2 p) { return floor(texture2D(uTopeng, p).r * 8.5 + .5); }\n' +
+        sh.fragmentShader.replace('#include <dithering_fragment>', `
+  float id = idMor(vTopeng);
+  // each veil interpolated between the four nearest mask pixels, so a MOR's edge isn't a staircase up close
+  vec2 tp = vTopeng / uTexel - .5, fr = fract(tp), b0 = (floor(tp) + .5) * uTexel;
+  int a0 = int(idMor(b0)), a1 = int(idMor(b0 + vec2(uTexel.x, 0.))), a2 = int(idMor(b0 + vec2(0., uTexel.y))), a3 = int(idMor(b0 + uTexel));
+  float vg = mix(mix(uGelap[a0], uGelap[a1], fr.x), mix(uGelap[a2], uGelap[a3], fr.x), fr.y);
+  float vt = mix(mix(uTerang[a0], uTerang[a1], fr.x), mix(uTerang[a2], uTerang[a3], fr.x), fr.y);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.008, .04, .047), vg) + vec3(vt);
+  vec2 o = uTexel * 1.5;
+  float lain = max(max(float(idMor(vTopeng + vec2(o.x, 0.)) != uHot), float(idMor(vTopeng - vec2(o.x, 0.)) != uHot)),
+    max(float(idMor(vTopeng + vec2(0., o.y)) != uHot), float(idMor(vTopeng - vec2(0., o.y)) != uHot)));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.), .85 * uTepi * lain * float(id == uHot));
+  #include <dithering_fragment>`);
+    };
+    const a = P(lon0, 16), b = P(lon1, -21), w = b.x - a.x, h = b.z - a.z;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h, Math.round(w / .72), Math.round(h / .72)).rotateX(-Math.PI / 2), mat);
+    m.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2); scene.add(m);
+  };
+  tanah(90, 118, 'peta_satelit_barat.jpg', 'peta_tinggi_barat.png');
+  tanah(118, 148, 'peta_satelit_timur.jpg', 'peta_tinggi_timur.png');
+  scene.add(new THREE.AmbientLight('#ffffff', Math.PI));   // the photo's own colours (its hillshade is baked in)
+  const laut = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({color: DALAM}));
+  laut.position.y = -.5; scene.add(laut);
+  // the same heights on the CPU, for the pins and the leaders' ends (0 until the maps have loaded)
+  const lapis = [];
+  let naikkan = () => {};
+  for (const [file, lon0, lon1] of [['peta_tinggi_barat.png', 90, 118], ['peta_tinggi_timur.png', 118, 148]]) {
+    const img = new Image();
+    tunggu.push(new Promise(ok => {
+      img.onload = () => {
+        const c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently: true});
+        c.width = img.width; c.height = img.height; x.drawImage(img, 0, 0);
+        lapis.push({lon0, lon1, w: img.width, h: img.height, data: x.getImageData(0, 0, img.width, img.height).data});
+        naikkan();
+        ok();
+      };
+      img.onerror = ok;
+    }));
+    img.src = ASSET + file;
+  }
+  // two frames after the last load, so the photos have reached the GPU and been drawn
+  const siap = Promise.all(tunggu).then(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  const tinggi = (lon, lat) => {
+    const t = lapis.find(t => lon >= t.lon0 && lon < t.lon1);
+    if (!t) return 0;
+    const x = Math.max(0, Math.min(t.w - 1, Math.floor((lon - t.lon0) * 60))), y = Math.max(0, Math.min(t.h - 1, Math.floor((16 - lat) * 60)));
+    return t.data[(y * t.w + x) * 4] / 255 * RELIEF;
+  };
+  const atas = (lon, lat) => P(lon, lat, tinggi(lon, lat) + TANAH);
+
+  // ---------- regions: the provinces, flat and unseen, for picking (a MOR, and the time zone under the pointer) ----------
+  const tak = new THREE.MeshBasicMaterial({visible: false}), daratan = [];
   for (const p of PROV) {
     for (const r of p.r) {
       const pts = [];
       for (let i = 0; i < r.length; i += 2) pts.push(new THREE.Vector2((r[i] - LON0) * K, (r[i + 1] - LAT0) * K));
-      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts), {depth: TANAH, bevelEnabled: false, curveSegments: 1})
-        .rotateX(-Math.PI / 2), [atas[p.m], sisi[p.m]]);
-      m.userData.m = p.m; scene.add(m); daratan.push(m);
-      scene.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(v => V3(v.x, TANAH + .02, -v.y))), garis));
+      const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)).rotateX(-Math.PI / 2), tak);
+      m.userData = {m: p.m, zona: zonaProv(p.n)}; scene.add(m); daratan.push(m);
     }
   }
 
   // ---------- overlays: leaders (SVG), a lollipop pin per BPT, the labels and the header ----------
   const svg = root.querySelector('.pemandu'), pinsEl = root.querySelector('.pins'), cardsEl = root.querySelector('.cards');
   const netEl = root.querySelector('.net');
-  netEl.title = 'Batas wilayah © OpenStreetMap contributors (ODbL), lewat geoBoundaries';   // the ODbL credit, on hover (Jesse 2026-10-20)
+  netEl.title = 'Citra: NASA Blue Marble NG; relief: NOAA ETOPO1. Batas wilayah © OpenStreetMap contributors (ODbL), lewat geoBoundaries';   // the credits, on hover
+  // built once: isi() rewrites only the title (.t) and the totals (.ks), so the search keeps its text and focus
+  netEl.innerHTML = `<img src="${esc(ASSET)}pertamina-logo.png" alt="Pertamina"><div class="t"></div>` +
+    `<div class="cari" title=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>` +
+    `<input type="search" placeholder="Cari BPT…" aria-label="Cari BPT" autocomplete="off" spellcheck="false"><ul class="hasil" hidden></ul></div>` +
+    `<span class="sp"></span><div class="ks"></div>`;
   svg.innerHTML = Object.keys(MOR).map(m => `<g data-mor="${m}"><line/><circle r="3"/></g>`).join('');
   const pemandu = [...svg.querySelectorAll('g')];
   let hotMor = 0, hotPin = -1;
   const kartuMor = Object.keys(MOR).map(m => {
     const d = document.createElement('div');
-    d.className = 'kartu mor'; d.style.setProperty('--c', MOR[m].warna); d.dataset.mor = m;
+    d.className = 'kartu mor'; d.dataset.mor = m;
     on(d, 'click', () => keMor(+m));
+    on(d, 'pointerenter', () => { hotMor = +m; zonaHover = MOR_ZONA[m]; jam(); });   // a card lights its region, like hovering it
+    on(d, 'pointerleave', () => { if (hotMor === +m) hotMor = 0; zonaHover = ''; jam(); });
     cardsEl.append(d);
     return d;
   });
-  // a pin per BPT with coordinates and a MOR; its card shows inside that MOR, above the pin
+  // a pin per BPT with coordinates and a MOR (one with records or a map copy, bpt_live.bundle.js: they look the same,
+  // Jesse 2026-10-22); its card shows above it only while it is hovered, and a click on the dot enters its twin
   const pins = sites.filter(s => s.lintang != null && s.bujur != null && +s.mor).map((s, i) => {
     const el = document.createElement('div'), k = document.createElement('div');
     el.className = 'pin';
     el.innerHTML = `<span class="nama">${esc(s.name)}</span><span class="tiang"><b>${esc(s.kode)}</b><i></i></span>`;
     k.className = 'kartu bpt';
-    for (const d of [el, k]) {
-      on(d, 'click', () => onEnter(s.name));
-      on(d, 'pointerenter', () => (hotPin = i));
-      on(d, 'pointerleave', () => hotPin === i && (hotPin = -1));
-    }
+    on(el, 'click', () => onEnter(s.name));
+    on(el, 'pointerenter', () => (hotPin = i));
+    on(el, 'pointerleave', () => hotPin === i && (hotPin = -1));
     pinsEl.append(el); cardsEl.append(k);
-    return {name: s.name, mor: +s.mor, pos: P(s.bujur, s.lintang, TANAH), el, k, sx: 0, sy: 0, lihat: false};
+    return {name: s.name, area: s.area, mor: +s.mor, lon: +s.bujur, lat: +s.lintang, pos: atas(s.bujur, s.lintang), el, k, sx: 0, sy: 0, lihat: false};
   });
+  // registered BPTs without records (opts.terdaftar, e.g. Pertamina's MOR 3 list from bpt.api.peta): inside their MOR a small
+  // glass dot each, name, sales area and town on hover; not clickable, there is no twin. A BPT that has records keeps
+  // its own pin.
+  const terdaftar = opts.terdaftar || [], titikEl = root.querySelector('.titik-lapis');
+  const punya = new Set(sites.map(s => String(s.name).toUpperCase()));
+  const daftar = terdaftar.filter(t => t.lat != null && t.lon != null && !punya.has(t.nama.toUpperCase())).map(t => {
+    const el = document.createElement('div');
+    el.className = 'titik';
+    const kira = t.presisi === 'kota' || t.presisi === 'kecamatan' ? ' · lokasi perkiraan' : '';
+    el.innerHTML = `<span class="nama"><b>${esc(t.nama)}</b><small>Sales Area ${esc(t.area)} · ${esc(t.kota)}${kira}</small></span><i></i>`;
+    titikEl.append(el);
+    return {mor: +t.mor, lon: +t.lon, lat: +t.lat, pos: atas(t.lon, t.lat), el};
+  });
+  const nDaftar = m => terdaftar.filter(t => +t.mor === m).length;      // registered, with or without coordinates
+  const jumlah = m => Math.max(nDaftar(m), sites.filter(s => +s.mor === m).length);
+  naikkan = () => [...pins, ...daftar].forEach(p => p.pos.copy(atas(p.lon, p.lat)));
+  naikkan();
   const idx = x => typeof x === 'number' ? x : pins.findIndex(p => p.name === x);
+  const cariIn = netEl.querySelector('.cari input'), hasilEl = netEl.querySelector('.hasil');
+  let temuan = [], pilih = 0;
+  const daftarHasil = () => {
+    const q = cariIn.value.trim().toLowerCase();
+    temuan = q ? pins.filter(p => (!RUMAH || p.mor === RUMAH) && p.name.toLowerCase().includes(q)).slice(0, 8) : [];
+    pilih = Math.min(pilih, Math.max(temuan.length - 1, 0));
+    hasilEl.hidden = !q;
+    hasilEl.innerHTML = temuan.length
+      ? temuan.map((p, i) => `<li data-i="${i}"${i === pilih ? ' class="on"' : ''}><b>${esc(p.name)}</b><small>MOR ${p.mor} · ${esc((p.area || '').split(',')[0])}</small></li>`).join('')
+      : '<li class="kosong">Tidak ada BPT dengan nama itu</li>';
+  };
+  const bukaHasil = p => { if (!p) return; cariIn.value = ''; hasilEl.hidden = true; cariIn.blur(); onEnter(p.name); };
+  on(cariIn, 'input', () => { pilih = 0; daftarHasil(); });
+  on(cariIn, 'focus', daftarHasil);
+  on(cariIn, 'blur', () => setTimeout(() => (hasilEl.hidden = true), 120));
+  on(cariIn, 'keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); pilih = (pilih + (e.key === 'ArrowDown' ? 1 : -1) + temuan.length) % (temuan.length || 1); daftarHasil();
+      hasilEl.querySelector('li.on')?.scrollIntoView({block: 'nearest'});
+    }
+    else if (e.key === 'Enter') { e.preventDefault(); bukaHasil(temuan[pilih]); }
+    else if (e.key === 'Escape') { cariIn.value = ''; hasilEl.hidden = true; cariIn.blur(); }
+  });
+  // a click picks (a touch drag only scrolls the list); mousedown keeps the focus, so blur doesn't hide the list first
+  on(hasilEl, 'mousedown', e => e.preventDefault());
+  on(hasilEl, 'click', e => { const li = e.target.closest('li[data-i]'); if (li) bukaHasil(temuan[+li.dataset.i]); });
   function isi() {
     const by = Object.fromEntries(sites.map(s => [s.name, s]));
     pins.forEach(p => {
       const s = by[p.name] || {}, k = s.kpis || {};
       p.k.innerHTML = `<b class="n">${esc(s.name)}</b><small>${esc((s.area || '').split(',')[0])} · ${esc(s.date_label)}</small>` +
         `<div class="g"><span><b>${num(k.processed || 0)}</b><small>tabung</small></span><span><b>${pct(k.pass_rate || 0)}%</b><small>lolos</small></span>` +
-        `<span><b>${num(k.afkir || 0)}</b><small>afkir</small></span></div>` +
-        `<button type="button">Masuk ▸</button>`;
+        `<span><b>${num(k.afkir || 0)}</b><small>afkir</small></span></div>`;
     });
     kartuMor.forEach(d => {
-      const m = +d.dataset.mor, t = totals(sites.filter(s => +s.mor === m));
+      const m = +d.dataset.mor, t = {...totals(sites.filter(s => +s.mor === m)), n: jumlah(m)};
       d.innerHTML = `<div class="h"><b class="n">MOR ${m}</b></div><div class="w">${esc(MOR[m].nama)}</div>` +
         `<div class="g"><span><b>${t.n}</b><small>BPT</small></span><span><b>${num(t.p)}</b><small>tabung</small></span>` +
         `<span><b>${pct(t.p ? 100 * t.l / t.p : 0)}%</b><small>lolos</small></span><span><b>${num(t.f)}</b><small>afkir</small></span></div>`;
     });
-    const t = totals(level ? sites.filter(s => +s.mor === level) : sites);
+    const t = {...totals(level ? sites.filter(s => +s.mor === level) : sites),
+      n: level ? jumlah(level) : Object.keys(MOR).reduce((a, m) => a + jumlah(+m), 0)};
     const judul = level ? `<span class="id">MOR ${level}</span><div><b>${esc(MOR[level].nama)}</b><small>Pengawasan BPT</small></div>`
       : '<span class="id">ID</span><div><b>Pengawasan BPT</b><small>Indonesia · 8 MOR</small></div>';
-    netEl.innerHTML = `<img src="${esc(ASSET)}pertamina-logo.png" alt="Pertamina"><div class="t">${judul}</div><span class="sp"></span>` +
-      `<div class="k"><small>BPT</small><b>${t.n}</b></div><div class="k x"><small>Tabung diproses</small><b>${num(t.p)}</b></div>` +
-      `<div class="k x"><small>Lolos</small><b>${pct(t.p ? 100 * t.l / t.p : 0)}%</b></div><div class="k x"><small>Afkir</small><b>${num(t.f)}</b></div>` +
-      (sites.some(s => s.data_contoh) ? '<span class="tag">DATA CONTOH</span>' : '');
+    netEl.querySelector('.t').innerHTML = judul;
+    netEl.querySelector('.ks').innerHTML = `<div class="k"><small>BPT</small><b>${t.n}</b></div><div class="k x"><small>Tabung diproses</small><b>${num(t.p)}</b></div>` +
+      `<div class="k x"><small>Lolos</small><b>${pct(t.p ? 100 * t.l / t.p : 0)}%</b></div><div class="k x"><small>Afkir</small><b>${num(t.f)}</b></div>`;
   }
 
   // ---------- camera: a frame per level, flights between them ----------
+  // Asisten's chat opening or closing never moves the map (Jesse 2026-10-22): nothing here reads it
   let W = 1, H = 1;
   const bingkai = m => {             // the camera that shows MOR m (0: all of Indonesia) with a margin
     const b = KOTAK[m], c = V3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2 - (m ? (b.z1 - b.z0) * .18 : 0));   // a MOR: aim a little north, room for cards
@@ -247,14 +418,16 @@ export function mountPeta(host, opts = {}) {
   // ---------- picking: a region on the canvas (pins and cards take their own clicks); scrolling past a level's zoom changes it ----------
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
   let down = null, hits = [];
+  const kena = (nx, ny) => (ptr.set(nx, ny), ray.setFromCamera(ptr, camera), ray.intersectObjects(daratan, false)[0]?.object.userData);
   const sorot = (x, y) => {
-    const r = canvas.getBoundingClientRect();
-    ptr.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
-    ray.setFromCamera(ptr, camera);
-    const m = ray.intersectObjects(daratan, false)[0]?.object.userData.m || 0;
+    const r = canvas.getBoundingClientRect(), u = kena((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
+    const m = u?.m || 0;
     return RUMAH && m !== RUMAH ? 0 : m;
   };
+  on(canvas, 'pointerleave', () => { zonaHover = ''; jam(); });
   on(canvas, 'pointermove', e => {
+    const r = canvas.getBoundingClientRect(), z = kena((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1)?.zona || '';
+    if (z !== zonaHover) { zonaHover = z; jam(); }
     const m = sorot(e.clientX, e.clientY);
     hotMor = m !== level ? m : 0;
     canvas.style.cursor = hotMor ? 'pointer' : '';
@@ -273,7 +446,7 @@ export function mountPeta(host, opts = {}) {
   const dekatMor = e => {
     const r = canvas.getBoundingClientRect(), cx = e.clientX - r.left, cy = e.clientY - r.top;
     return +Object.keys(MOR).filter(k => !RUMAH || +k === RUMAH)
-      .map(k => [k, layar(P(MOR[k].pusat[1], MOR[k].pusat[0], TANAH))]).filter(a => a[1])
+      .map(k => [k, layar(atas(MOR[k].pusat[1], MOR[k].pusat[0]))]).filter(a => a[1])
       .sort((a, b) => Math.hypot(a[1][0] - cx, a[1][1] - cy) - Math.hypot(b[1][0] - cx, b[1][1] - cy))[0]?.[0] || 0;
   };
   const dekatKursor = e => {
@@ -304,7 +477,7 @@ export function mountPeta(host, opts = {}) {
   // pins and cards sit over the canvas and take pointer events: a wheel over them still zooms (as in the twin)
   // dari: the card or pin the wheel came from, so the limit enters what it stands for, not the sea under it
   let dari = null;
-  for (const el of [pinsEl, cardsEl]) on(el, 'wheel', e => {
+  for (const el of [pinsEl, cardsEl, titikEl]) on(el, 'wheel', e => {
     dari = e.target.closest('.kartu, .pin');
     canvas.dispatchEvent(new WheelEvent('wheel', e));
     dari = null;
@@ -323,7 +496,7 @@ export function mountPeta(host, opts = {}) {
   ro.observe(host);
   W = host.clientWidth || 1; H = host.clientHeight || 1; camera.aspect = W / H; camera.updateProjectionMatrix();
   setLevel(level); place(bingkai(level));
-  const clk = new THREE.Clock(), pv = new THREE.Vector3(), tmp = new THREE.Color();
+  const clk = new THREE.Clock(), pv = new THREE.Vector3();
   // a ground point on screen (px), or null when off screen
   const layar = v => (pv.copy(v).project(camera), pv.z < 1 && Math.abs(pv.x) < 1.15 && Math.abs(pv.y) < 1.15 ? [(pv.x + 1) / 2 * W, (1 - pv.y) / 2 * H] : null);
   const px = ([x, y]) => `${x.toFixed(1)}px,${y.toFixed(1)}px`;
@@ -336,27 +509,32 @@ export function mountPeta(host, opts = {}) {
       if (k >= 1) { const f = fly; fly = null; controls.enabled = true; f.done(); }
     }
     controls.update();
-    for (const m of Object.keys(MOR)) {           // the MOR in view keeps its colour; a hovered one brightens
-      const sasaran = level && +m !== level ? tmp.copy(warna[m]).lerp(ABU, .72) : +m === hotMor ? tmp.copy(warna[m]).offsetHSL(0, .05, .08) : tmp.copy(warna[m]);
-      atas[m].color.lerp(sasaran, .15); sisi[m].color.lerp(tmp.multiplyScalar(.72), .15);
+    for (const m of Object.keys(MOR)) {           // the other MORs darken while one is in view; a hovered one lightens
+      // and, on the Indonesia level, the rest dim a little so it stands out
+      const g = level && +m !== level ? .58 : !level && hotMor && +m !== hotMor ? .35 : 0, t = +m === hotMor ? .09 : 0;
+      U.uGelap.value[m] += (g - U.uGelap.value[m]) * .15; U.uTerang.value[m] += (t - U.uTerang.value[m]) * .15;
     }
+    if (hotMor) U.uHot.value = hotMor;               // the outline fades on the region it was on
+    U.uTepi.value += ((hotMor ? 1 : 0) - U.uTepi.value) * .15;
     renderer.render(scene, camera);
     // Indonesia level: a sea label per MOR and its leader from the label's edge to a dot on the region
     // Each row (north, south) is spread so its labels never overlap or leave the screen (below the header, 76 px); the
     // leader starts at the label's edge nearest its sea point.
     const baris = {utara: [], selatan: []};
     kartuMor.forEach((d, j) => {
-      const m = +d.dataset.mor, a = !level && layar(P(MOR[m].kartu[1], MOR[m].kartu[0], TANAH)), b = a && layar(P(MOR[m].pusat[1], MOR[m].pusat[0], TANAH));
+      const m = +d.dataset.mor, a = !level && layar(P(MOR[m].kartu[1], MOR[m].kartu[0], TANAH)), b = a && layar(atas(MOR[m].pusat[1], MOR[m].pusat[0]));
       d.style.display = a ? '' : 'none';
       pemandu[j].style.display = a && b ? '' : 'none';
       d.classList.toggle('hot', m === hotMor);
+      pemandu[j].classList.toggle('hot', m === hotMor);
       if (a) baris[MOR[m].utara ? 'utara' : 'selatan'].push({d, j, m, a, b, w: d.offsetWidth, h: d.offsetHeight});
     });
-    for (const row of Object.values(baris)) {
+    const jamW = jamEl.offsetWidth ? jamEl.offsetWidth + 16 : 0;     // the clock sits top-right, beside the north row
+    for (const [nama, row] of Object.entries(baris)) {
       row.sort((p, q) => p.a[0] - q.a[0]);
       let x = 8;
       for (const c of row) { c.x = Math.max(c.a[0] - c.w / 2, x); x = c.x + c.w + 8; }
-      x = W - 8;
+      x = W - 8 - (nama === 'utara' ? jamW : 0);
       for (const c of [...row].reverse()) { c.x = Math.min(c.x, x - c.w); x = c.x - 8; }
       for (const c of row) {
         const atas = MOR[c.m].utara, y = atas ? Math.max(c.a[1], 76 + c.h) : Math.min(c.a[1], H - 8 - c.h);
@@ -367,39 +545,63 @@ export function mountPeta(host, opts = {}) {
         dot.setAttribute('cx', c.b[0]); dot.setAttribute('cy', c.b[1]);
       }
     }
-    // pins only inside a MOR, each with its card above it: at the Indonesia level ~600 BPTs would bury the map (Jesse
-    // 2026-10-20); nearer pins on top
+    // pins only inside a MOR, the hovered one with its card above it: at the Indonesia level ~600 BPTs would bury the map
+    // (Jesse 2026-10-20, again 2026-10-22); nearer pins on top
+    for (const t of daftar) {
+      const s = level && t.mor === level && layar(t.pos);
+      t.el.style.display = s ? '' : 'none';
+      if (s) t.el.style.transform = `translate(${px(s)}) translate(-50%,-50%)`;
+    }
     pins.forEach((p, i) => {
       const s = level && p.mor === level && layar(p.pos);
       p.lihat = !!s;
       p.el.style.display = s ? '' : 'none';
-      p.k.style.display = s && level ? '' : 'none';
+      p.k.style.display = s && level && i === hotPin ? '' : 'none';
       if (!s) return;
       [p.sx, p.sy] = s;
       p.el.classList.toggle('besar', !!level);
       p.el.classList.toggle('hot', i === hotPin);
       p.el.style.transform = `translate(${px(s)}) translate(-50%,-100%)`;
       p.el.style.zIndex = Math.round(s[1]);
-      if (level) {
+      if (level && i === hotPin) {   // only the hovered pin's card shows: one layout read a frame, not one per pin
         p.k.style.transform = `translate(${px(s)}) translate(-50%,calc(-100% - ${p.el.offsetHeight + 10}px))`;
         p.k.classList.toggle('hot', i === hotPin);
       }
     });
   };
-  const resume = () => { clk.getDelta(); renderer.setAnimationLoop(loop); };
+  // ---------- the clock: Indonesia's three time zones; the big one is WIB unless a region or MOR card is hovered (Jesse
+  // 2026-10-22: "make default WIB"; it used to follow the land at the screen's centre) ----------
+  const jamEl = root.querySelector('.jam');
+  const fJam = {}, fTgl = {};
+  for (const [k, z] of Object.entries(ZONA)) {
+    fJam[k] = new Intl.DateTimeFormat('id-ID', {timeZone: z.tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+    fTgl[k] = new Intl.DateTimeFormat('id-ID', {timeZone: z.tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+  }
+  const zona = 'WIB';
+  let zonaHover = '', tikJam = null;
+  function jam() {
+    const now = new Date(), z = zonaHover || zona, [hh, mm] = fJam[z].format(now).split(/[.:]/);
+    jamEl.innerHTML = `<div class="zh"><span>${ZONA[z].nama}</span><b>UTC +${ZONA[z].utc}</b></div>` +
+      `<div class="angka">${hh}<i${now.getSeconds() % 2 ? ' class="redup"' : ''}>:</i>${mm}</div><small>${fTgl[z].format(now)}</small>` +
+      `<div class="zona">${Object.keys(ZONA).map(k => `<span${k === z ? ' class="on"' : ''}><b>${k}</b>${fJam[k].format(now).replace('.', ':')}</span>`).join('')}</div>`;
+  }
+  const jalankanJam = () => { clearInterval(tikJam); jam(); tikJam = setInterval(jam, 1000); };
+  const resume = () => { clk.getDelta(); renderer.setAnimationLoop(loop); jalankanJam(); };
   resume();
 
   return {
+    siap,                                                     // resolves once the ground has loaded (bpt_live.bundle.js waits under its mark)
     update(next) { sites = next || []; isi(); },             // ponytail: figures only; a BPT added later needs a remount
-    // from a BPT (name): start close above its pin, inside its MOR, then pull back to the user's home level; without one,
-    // the home level at once
-    show(from) {
+    // from a BPT (name): start close above its pin, inside its MOR, then pull back to the user's home level (diMor: only to
+    // its MOR, the back button); without one, the home level at once
+    show(from, diMor) {
       const i = from == null ? -1 : idx(from);
       if (i >= 0) {
+        const ke = diMor ? pins[i].mor : RUMAH;
         setLevel(pins[i].mor);
         place(near(i));
         const n = ++jalan;
-        flyTo(bingkai(RUMAH), 2.2, easeOut).then(() => { if (n === jalan) { setLevel(RUMAH); batas(); } });
+        flyTo(bingkai(ke), diMor ? 1.6 : 2.2, easeOut).then(() => { if (n === jalan) { setLevel(ke); batas(); } });
       } else { setLevel(RUMAH); place(bingkai(RUMAH)); }
       resume();
     },
@@ -411,13 +613,16 @@ export function mountPeta(host, opts = {}) {
       if (level !== pins[i].mor) setLevel(pins[i].mor);
       return flyTo(near(i), 1.1, easeIn);
     },
-    // Beranda on the map: from a MOR back to Indonesia; false when already on the home level
+    // the back button (and Asisten's "peta") on the map: from a MOR back to Indonesia; false when already on the home level
     beranda() { if (level === RUMAH) return false; keIndonesia(); return true; },
-    pause() { renderer.setAnimationLoop(null); },
+    // into a MOR, as tapping its card (Asisten); false for a MOR this map doesn't show
+    keMor(m) { if (!MOR[m] || (RUMAH && m !== RUMAH)) return false; keMor(m); return true; },
+    pause() { renderer.setAnimationLoop(null); clearInterval(tikJam); },
     resume,
     dispose() {
       renderer.setAnimationLoop(null); ac.abort(); ro.disconnect(); controls.dispose();
       scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => m.dispose()); });
+      tekstur.forEach(t => t.dispose()); clearInterval(tikJam);
       renderer.dispose(); renderer.forceContextLoss(); root.innerHTML = '';
     },
   };

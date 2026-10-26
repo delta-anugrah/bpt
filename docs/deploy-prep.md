@@ -59,7 +59,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 
 ## Data and users
 
-- `seed_demo` is DATA CONTOH: eight sample BPTs and demo users without passwords (on the demo server `deploy/droplet/akun_demo.py` recreates them as
+- `seed_demo` is DATA CONTOH: eight sample BPTs and demo users without passwords (a dev site may give them one shared password with its own site
+  config key `bpt_demo_sandi`, never a deployed site; on the demo server `deploy/droplet/akun_demo.py` recreates them as
   `@example.test` with random passwords in `akun-demo.txt`). Don't run it on a real site, or
   delete the sample BPTs and the `*.test` users before go-live.
 - Real users get roles and scope through `bpt/peran.py` (`.claude/rules/peran.md`); run `peran._check` after

@@ -101,6 +101,10 @@ bench --site bpt.localhost execute bpt.setup.seed_demo
 bench build --app bpt
 ```
 
+The demo users have no password unless the developer opts this dev site in, before `seed_demo`:
+`bench --site bpt.localhost set-config bpt_demo_sandi <password>` (their own choice, never committed). Otherwise
+`tools/masuk.sh <email>` opens BPT Live as one.
+
 Then `/run-checks all`. Asisten BPT needs an Anthropic key that the site's owner sets:
 `bench --site bpt.localhost set-config anthropic_api_key …`.
 

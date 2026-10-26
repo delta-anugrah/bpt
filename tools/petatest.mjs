@@ -1,7 +1,8 @@
 // Test BPT Live's map + cloud switch (bpt.live.halaman) from the built bundle, outside Frappe, with stubbed xcall/realtime:
 // Pertamina opens on Indonesia with a sea label per MOR and no pins (~600 BPTs would bury it); a MOR label flies into that
-// MOR and shows only its pins, each with its card; a pin dives into its BPT; a BPT card dives into the twin; Peta brings back Indonesia; Beranda goes from a MOR or a twin straight to Indonesia, and from there to Desk; Asisten's camera commands enter (or switch to) the
-// right BPT from any level; route options switch sites; a Pertamina MOR user stays on its MOR; 1 BPT has no map; at most
+// MOR and shows only its pins (a card on hover); a pin dives into its BPT; with Pertamina's registered list every MOR 3 BPT
+// is a pin, a map copy of Sumedang with its own numbers, and the header's search finds one by name and dives in; Peta brings back Indonesia; Kembali goes one level up (a twin to its MOR, a MOR to Indonesia, Indonesia to Desk); Asisten's camera commands enter (or switch to) the
+// right BPT from any level, and its map moves (peta, mor) leave a twin or fly the map; route options switch sites; a Pertamina MOR user stays on its MOR; 1 BPT has no map; at most
 // 2 WebGL canvases at once; the clouds always end open. Run `bench build --app bpt` first. Stills to out/peta_*.jpg.
 import {chromium} from 'playwright-core';
 import {existsSync, mkdirSync, readdirSync, statSync} from 'fs';
@@ -9,9 +10,10 @@ import {existsSync, mkdirSync, readdirSync, statSync} from 'fs';
 const APP = new URL('../bpt/public/', import.meta.url).pathname, OUT = new URL('out/', import.meta.url).pathname;
 const BUNDLE = readdirSync(APP + 'dist/js').filter(f => /^bpt_live\.bundle\.[^.]+\.js$/.test(f)).map(f => APP + 'dist/js/' + f)
   .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
-const serve = route => {   // petatest.html as index.html, the newest built bundle, the app's images under /assets/bpt/
+const serve = route => {   // petatest.html as index.html, the newest built bundle, the registered list, the app's images under /assets/bpt/
   const f = new URL(route.request().url()).pathname.slice(1);
-  const p = f === 'index.html' ? new URL('petatest.html', import.meta.url).pathname : f === 'bpt_live.bundle.js' ? BUNDLE : APP + f.replace(/^assets\/bpt\//, '');
+  const p = f === 'index.html' ? new URL('petatest.html', import.meta.url).pathname : f === 'bpt_live.bundle.js' ? BUNDLE
+    : f === 'terdaftar.json' ? new URL('../bpt/terdaftar.json', import.meta.url).pathname : APP + f.replace(/^assets\/bpt\//, '');
   return existsSync(p) ? route.fulfill({path: p}) : route.fulfill({status: 404});
 };
 const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
@@ -35,7 +37,8 @@ const state = page => page.evaluate(() => {
   const vis = sel => [...(pt.shadowRoot?.querySelectorAll(sel) || [])].filter(d => d.style.display !== 'none').map(d => d.querySelector('b.n').textContent);
   return {
     twin: shown(tw) && !!tw.shadowRoot?.getElementById('siteId'), site: tw.shadowRoot?.getElementById('siteId')?.innerText.replace(/\s+/g, ' ') || '',
-    map: shown(pt) && !!pt.shadowRoot, mors: vis('.kartu.mor'), bpts: vis('.kartu.bpt'),
+    map: shown(pt) && !!pt.shadowRoot, mors: vis('.kartu.mor'),
+    bpts: [...(pt.shadowRoot?.querySelectorAll('.pin') || [])].filter(d => d.style.display !== 'none').map(d => d.querySelector('.nama').textContent),
     pins: [...(pt.shadowRoot?.querySelectorAll('.pin') || [])].filter(d => d.style.display !== 'none').map(d => d.querySelector('b').textContent).sort(),
     judul: pt.shadowRoot?.querySelector('.net .id')?.textContent || '', routes: LOG.routes.length,
     peta: getComputedStyle(ui.shadowRoot.querySelector('.peta')).display !== 'none', clouds: ui.shadowRoot.querySelector('.awan').classList.contains('tutup'),
@@ -45,12 +48,12 @@ const state = page => page.evaluate(() => {
 const settle = (page, fn, ms = 9000) => page.waitForFunction(fn, null, {timeout: ms}).catch(() => {});
 const onTwin = (page, name) => settle(page, `(() => { const [tw,,ui] = document.querySelectorAll('.bpt-live-host'); return tw.style.display !== 'none' && (tw.shadowRoot?.getElementById('siteId')?.textContent || '').includes(${JSON.stringify(name)}) && !ui.shadowRoot.querySelector('.awan').classList.contains('tutup'); })()`);
 const onMap = page => settle(page, `(() => { const [tw, pt, ui] = document.querySelectorAll('.bpt-live-host'); return pt.style.display !== 'none' && tw.style.display === 'none' && !ui.shadowRoot.querySelector('.awan').classList.contains('tutup'); })()`);
-// a level has settled when its cards are on screen: Indonesia shows MOR cards, a MOR its BPT cards
+// a level has settled when it is on screen: Indonesia shows MOR cards, a MOR its BPT pins
 const onLevel = (page, mor) => settle(page, `(() => { const pt = document.querySelectorAll('.bpt-live-host')[1].shadowRoot; const v = s => [...pt.querySelectorAll(s)].some(d => d.style.display !== 'none');
-  return ${mor ? `pt.querySelector('.net .id').textContent === 'MOR ${mor}' && v('.kartu.bpt') && !v('.kartu.mor')` : `v('.kartu.mor') && !v('.kartu.bpt')`}; })()`);
+  return ${mor ? `pt.querySelector('.net .id').textContent === 'MOR ${mor}' && v('.pin') && !v('.kartu.mor')` : `v('.kartu.mor') && !v('.pin')`}; })()`);
 const tap = (page, sel, text) => page.evaluate(([sel, text]) => [...document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelectorAll(sel)]
-  .find(d => d.querySelector('b.n')?.textContent === text).click(), [sel, text]);
-const beranda = page => page.evaluate(() => document.querySelectorAll('.bpt-live-host')[2].shadowRoot.querySelector('.rumah').click());
+  .find(d => (d.querySelector('b.n') || d.querySelector('.nama'))?.textContent === text).click(), [sel, text]);
+const kembali = page => page.evaluate(() => document.querySelectorAll('.bpt-live-host')[2].shadowRoot.querySelector('.kembali').click());
 const petaPill = page => page.evaluate(() => document.querySelectorAll('.bpt-live-host')[2].shadowRoot.querySelector('.peta').click());
 
 try {
@@ -61,6 +64,10 @@ try {
   check(s.map && !s.twin && s.mors.join() === 'MOR 1,MOR 2,MOR 3,MOR 4,MOR 5,MOR 6,MOR 7,MOR 8' && !s.bpts.length && s.judul === 'ID' && !s.peta && !s.clouds,
     'Indonesia first: 8 MOR cards, no BPT cards, no pills: ' + JSON.stringify(s));
   check(!s.pins.length, 'Indonesia: no pins, only the MOR labels: ' + s.pins);
+  // the clock: three zones, one of them on, its UTC offset in the badge
+  const jam = await page.evaluate(() => { const j = document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelector('.jam');
+    return {utc: j.querySelector('.zh b')?.textContent, on: j.querySelector('.zona .on b')?.textContent, n: j.querySelectorAll('.zona span').length, angka: j.querySelector('.angka')?.textContent}; });
+  check(jam.n === 3 && /^UTC \+[789]$/.test(jam.utc) && ['WIB', 'WITA', 'WIT'].includes(jam.on) && /^\d\d:\d\d$/.test(jam.angka), 'clock: ' + JSON.stringify(jam));
   await page.screenshot({path: OUT + 'peta_indonesia.jpg', type: 'jpeg', quality: 85});
 
   // MOR 1's card flies into MOR 1: its one BPT
@@ -70,7 +77,7 @@ try {
   await page.screenshot({path: OUT + 'peta_mor1.jpg', type: 'jpeg', quality: 85});
 
   // its card dives into the twin
-  await tap(page, '.kartu.bpt', MBD); await onTwin(page, MBD);
+  await tap(page, '.pin', MBD); await onTwin(page, MBD);
   s = await state(page);
   check(s.twin && !s.map && s.site.includes(MBD) && s.peta, 'card → twin, Peta pill shown: ' + JSON.stringify(s));
   const nan = await page.evaluate(() => document.querySelector('.bpt-live-host').shadowRoot.textContent.match(/.{0,30}\b(NaN|undefined)\b.{0,30}/)?.[0]);
@@ -86,22 +93,24 @@ try {
   s = await state(page);
   check(s.map && !s.twin && !s.peta && s.mors.length === 8 && !s.bpts.length, 'Peta → back to Indonesia: ' + JSON.stringify(s));
 
-  // Beranda inside a MOR flies back out to Indonesia, and stays in BPT Live
+  // Kembali inside a MOR flies back out to Indonesia, and stays in BPT Live
   await tap(page, '.kartu.mor', 'MOR 3'); await onLevel(page, 3);
   check((await state(page)).bpts.join() === SMD, 'MOR 3 shows Sumedang');
-  await beranda(page); await onLevel(page, 0);
+  await kembali(page); await onLevel(page, 0);
   s = await state(page);
-  check(s.mors.length === 8 && s.judul === 'ID' && !s.routes, 'Beranda in a MOR flies back out to Indonesia: ' + JSON.stringify(s));
+  check(s.mors.length === 8 && s.judul === 'ID' && !s.routes, 'Kembali in a MOR flies back out to Indonesia: ' + JSON.stringify(s));
 
-  // Beranda on a twin opens Indonesia at once, not the BPT's MOR pulling back
+  // Kembali on a twin goes back to its MOR, then to Indonesia, then to Desk
   await tap(page, '.kartu.mor', 'MOR 3'); await onLevel(page, 3); await page.waitForTimeout(1800);
-  await tap(page, '.kartu.bpt', SMD); await onTwin(page, SMD);
-  await beranda(page); await onMap(page);
+  await tap(page, '.pin', SMD); await onTwin(page, SMD);
+  await kembali(page); await onMap(page); await onLevel(page, 3);
   s = await state(page);
-  check(s.judul === 'ID' && s.mors.length === 8 && !s.routes, 'Beranda on a twin lands straight on Indonesia: ' + JSON.stringify(s));
-  // and on Indonesia, Beranda leaves for the Desk home
-  await beranda(page); await page.waitForTimeout(100);
-  check((await state(page)).routes === 1, 'Beranda on Indonesia goes to Desk');
+  check(s.bpts.join() === SMD && !s.routes, 'Kembali on a twin lands on its MOR: ' + JSON.stringify(s));
+  await kembali(page); await onLevel(page, 0);
+  s = await state(page);
+  check(s.judul === 'ID' && s.mors.length === 8 && !s.routes, 'Kembali on the MOR goes to Indonesia: ' + JSON.stringify(s));
+  await kembali(page); await page.waitForTimeout(100);
+  check((await state(page)).routes === 1, 'Kembali on Indonesia goes to Desk');
 
   // inside MOR 5, its pin dives into its BPT; Peta comes back out
   await tap(page, '.kartu.mor', 'MOR 5'); await onLevel(page, 5); await page.waitForTimeout(1800);
@@ -125,6 +134,24 @@ try {
   await page.evaluate(() => bpt.live.twin.perintah({aksi: 'stasiun', stasiun: 5}));
   await onTwin(page, SMD);
   check((await state(page)).site.includes(SMD), 'perintah on the map enters the last BPT');
+
+  // Asisten's map moves: {aksi: 'mor'} from a twin leaves it and flies into that MOR; on the map too; {aksi: 'peta'} goes home
+  const gerak = (page, cmd) => page.evaluate(c => bpt.live.twin.perintah(c), cmd);
+  await gerak(page, {aksi: 'mor', mor: 5}); await onMap(page); await onLevel(page, 5); await page.waitForTimeout(1800);
+  s = await state(page);
+  check(!s.twin && s.judul === 'MOR 5' && s.pins.join() === 'GKS' && s.bpts.join() === 'PT Gerbangkertosusila Gas', 'mor from a twin: MOR 5, its pin and card: ' + JSON.stringify(s));
+  await gerak(page, {aksi: 'mor', mor: 1}); await onLevel(page, 1); await page.waitForTimeout(1800);
+  s = await state(page);
+  check(s.judul === 'MOR 1' && s.pins.join() === 'MBD', 'mor on the map flies to MOR 1: ' + JSON.stringify(s));
+  await gerak(page, {aksi: 'peta'}); await onLevel(page, 0);
+  s = await state(page);
+  check(s.judul === 'ID' && s.mors.length === 8 && !s.bpts.length, 'peta on the map: Indonesia: ' + JSON.stringify(s));
+  await gerak(page, {aksi: 'stasiun', stasiun: 2, bpt: MBD}); await onTwin(page, MBD);
+  await gerak(page, {aksi: 'peta'}); await onMap(page); await onLevel(page, 0);
+  s = await state(page);
+  check(!s.twin && s.judul === 'ID' && s.mors.length === 8 && !s.peta, 'peta from a twin: Indonesia: ' + JSON.stringify(s));
+  check(!(await page.evaluate(() => LOG.alerts.length)), 'map moves: no alert: ' + (await page.evaluate(() => LOG.alerts)));
+  await gerak(page, {aksi: 'stasiun', stasiun: 5, bpt: SMD}); await onTwin(page, SMD);
 
   // route options switch sites; an unreadable BPT changes nothing
   await page.evaluate(n => ctl.tampil({plant_floor: n}), MBD);
@@ -150,6 +177,45 @@ try {
   check(!page.errs.length, 'no console errors (Pertamina): ' + page.errs.slice(0, 4));
   await page.close();
 
+  // Pertamina with its registered list (bpt/terdaftar.json, via bpt.api.peta): every MOR 3 BPT with coordinates is a pin, a map copy of Sumedang with
+  // its own numbers (Jesse 2026-10-22); hovering a pin shows its card; the header's search finds one by name and dives into
+  // its 18-station twin, which links to none of Sumedang's records
+  page = await open('?roles=Pertamina');
+  await onMap(page); await onLevel(page, 0); await page.waitForTimeout(800);
+  const tabung3 = await page.evaluate(() => +document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelector('.kartu.mor[data-mor="3"] .g span:nth-child(2) b').textContent.replace(/\./g, ''));
+  check(tabung3 > 60000, 'MOR 3 card: the copies add up (tabung): ' + tabung3);
+  await tap(page, '.kartu.mor', 'MOR 3'); await onLevel(page, 3); await page.waitForTimeout(1800);
+  s = await state(page);
+  check(s.bpts.length > 80 && s.bpts.includes(SMD) && s.bpts.includes('PT BUDI GAS UTAMA') && s.bpts.includes('PT KUWERA PANDU KARYA'),
+    'MOR 3: Sumedang and the copies as pins: ' + s.bpts.length);
+  const kartuBpt = () => page.evaluate(() => [...document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelectorAll('.kartu.bpt')].filter(d => d.style.display !== 'none').map(d => d.querySelector('b.n').textContent));
+  check(!(await kartuBpt()).length, 'no BPT card until a pin is hovered');
+  const titik = await page.evaluate(n => { const p = [...document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelectorAll('.pin')].find(d => d.querySelector('.nama').textContent === n);
+    const r = p.querySelector('i').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, SMD);
+  await page.mouse.move(...titik); await page.waitForTimeout(300);
+  check((await kartuBpt()).length === 1, 'hovering a pin shows one card: ' + (await kartuBpt()));
+  await page.mouse.move(700, 840); await page.waitForTimeout(300);
+  check(!(await kartuBpt()).length, 'moving off hides it again');
+  await page.screenshot({path: OUT + 'peta_salinan.jpg', type: 'jpeg', quality: 85});
+  const cari = page.locator('.cari input');
+  await cari.fill('budi'); await page.waitForTimeout(200);
+  const hasil = await page.evaluate(() => [...document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelectorAll('.hasil li b')].map(b => b.textContent));
+  check(hasil.includes('PT BUDI GAS UTAMA'), 'search "budi" lists PT BUDI GAS UTAMA: ' + hasil);
+  await page.screenshot({path: OUT + 'peta_cari.jpg', type: 'jpeg', quality: 85});
+  const xBefore = await page.evaluate(() => LOG.xcall.length);
+  await cari.press('Enter');
+  await onTwin(page, 'PT BUDI GAS UTAMA'); await page.waitForTimeout(1200);
+  const tw = await page.evaluate(() => { const r = document.querySelector('.bpt-live-host').shadowRoot;
+    return {site: r.getElementById('siteId').innerText, tab: r.getElementById('tabSt')?.textContent, kpi: r.querySelector('.kpi b')?.textContent, links: r.querySelectorAll('[data-open]').length}; });
+  check(/Stasiun 18/.test(tw.tab) && tw.kpi && tw.kpi !== '1.547' && !tw.links,
+    'a copy: the 18-station twin, its own numbers, no links to Sumedang\'s records: ' + JSON.stringify(tw));
+  check((await page.evaluate(n => LOG.xcall.slice(n), xBefore)).join() === 'bpt.api.twin_snapshot ' + SMD, 'a copy reads its template\'s snapshot');
+  check((await page.evaluate(() => LOG.subs)).every(x => !x.includes('BUDI')), 'copies are not subscribed to (no Plant Floor)');
+  await kembali(page); await onMap(page); await onLevel(page, 3);
+  check((await state(page)).judul === 'MOR 3', 'Kembali on a copy lands on MOR 3');
+  check(!page.errs.length, 'no console errors (copies): ' + page.errs.slice(0, 4));
+  await page.close();
+
   // a Pertamina MOR user with 2 BPTs in MOR 3: starts inside MOR 3, no way out to Indonesia, no MOR cards
   page = await open('?mor=3&dua=1');
   await onMap(page); await onLevel(page, 3); await page.waitForTimeout(800);
@@ -157,10 +223,20 @@ try {
   check(s.map && s.judul === 'MOR 3' && s.bpts.sort().join('|') === [BTC, SMD].sort().join('|') && !s.mors.length,
     'MOR user: its MOR, both BPTs (escaped), no MOR cards: ' + JSON.stringify(s));
   await page.screenshot({path: OUT + 'peta_mor3_user.jpg', type: 'jpeg', quality: 85});
-  await tap(page, '.kartu.bpt', SMD); await onTwin(page, SMD);
+  await tap(page, '.pin', SMD); await onTwin(page, SMD);
   await petaPill(page); await onMap(page); await onLevel(page, 3);
   s = await state(page);
   check(s.judul === 'MOR 3' && !s.mors.length, 'MOR user: Peta returns to its MOR, not Indonesia: ' + JSON.stringify(s));
+  // another MOR is refused with an alert, on the map and on a twin; its own MOR is fine
+  await page.evaluate(() => bpt.live.twin.perintah({aksi: 'mor', mor: 5})); await page.waitForTimeout(1800);
+  s = await state(page);
+  check(s.judul === 'MOR 3' && (await page.evaluate(() => LOG.alerts)).join() === 'MOR tidak ditemukan: 5', 'MOR user: MOR 5 refused on the map: ' + JSON.stringify(s));
+  await tap(page, '.pin', SMD); await onTwin(page, SMD);
+  await page.evaluate(() => bpt.live.twin.perintah({aksi: 'mor', mor: 1})); await page.waitForTimeout(1500);
+  s = await state(page);
+  check(s.twin && s.site.includes(SMD) && (await page.evaluate(() => LOG.alerts.length)) === 2, 'MOR user: MOR 1 refused on a twin, twin stays: ' + JSON.stringify(s));
+  await page.evaluate(() => bpt.live.twin.perintah({aksi: 'mor', mor: 3})); await onMap(page); await onLevel(page, 3);
+  check((await state(page)).judul === 'MOR 3', 'MOR user: its own MOR from a twin');
   check(!page.errs.length, 'no console errors (MOR user): ' + page.errs.slice(0, 4));
   await page.close();
 
@@ -170,9 +246,30 @@ try {
     await onTwin(page, SMD); await page.waitForTimeout(800);
     s = await state(page);
     check(s.twin && !s.map && !s.peta && !s.bpts.length, `${q}: its twin, no map, no Peta: ` + JSON.stringify(s));
+    // Asisten's map moves do nothing but say why
+    await page.evaluate(() => { bpt.live.twin.perintah({aksi: 'peta'}); bpt.live.twin.perintah({aksi: 'mor', mor: 3}); }); await page.waitForTimeout(1200);
+    s = await state(page);
+    const al = await page.evaluate(() => LOG.alerts);
+    check(s.twin && !s.map && al.length === 2 && al.every(a => a === 'Peta hanya untuk lebih dari satu BPT'), `${q}: map moves only alert: ` + JSON.stringify({s, al}));
     check(!page.errs.length, `no console errors (${q}): ` + page.errs.slice(0, 4));
     await page.close();
   }
+
+  // Asisten's chat opening (a stand-in #bpt-asisten, 400 px at the right) moves nothing on the map
+  page = await open('');
+  await onMap(page); await onLevel(page, 0); await page.waitForTimeout(1500);
+  const letak = () => page.evaluate(() => [...document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelectorAll('.kartu, .pin')]
+    .filter(d => d.style.display !== 'none').map(d => d.getBoundingClientRect()).map(r => Math.round(r.left) + ',' + Math.round(r.top)).join(' '));
+  const sebelum = await letak();
+  await page.evaluate(() => {
+    const h = document.createElement('div'); h.id = 'bpt-asisten'; document.body.append(h);
+    h.attachShadow({mode: 'open'}).innerHTML = '<div class="panel open" style="position:fixed;right:20px;bottom:104px;width:400px;height:640px;z-index:9"></div>';
+  });
+  await page.waitForTimeout(1500);
+  check(sebelum && (await letak()) === sebelum, 'chat open: the map and its cards stay where they were');
+  await page.screenshot({path: OUT + 'peta_asisten.jpg', type: 'jpeg', quality: 85});
+  check(!page.errs.length, 'no console errors (chat open): ' + page.errs.slice(0, 4));
+  await page.close();
 
   // a route option opens that BPT directly; none readable: a plain message
   page = await open('?pf=' + encodeURIComponent(AMB));

@@ -206,9 +206,12 @@
 		if (!r0 || (route[1] && frappe.views[frappe.utils.to_title_case(r0) + "Factory"])) return false;
 		return !(frappe.standard_pages?.[r0] || frappe.boot.page_info?.[r0] || locals.Page?.[r0] || r0 === window.page_name);
 	};
+	// a report this user may not run, typed or from history (Laporan's for Pertamina, 2026-10-22): Frappe's get_script
+	// answered 403 and left a blank page with a JS error. boot.user.all_reports is what the user may run
+	const laporanAsing = (route) => route?.[0] === "query-report" && route[1] && !frappe.boot.user?.all_reports?.[route[1]];
 	const render = frappe.router.render;
 	frappe.router.render = function (...args) {
-		if (diblok(this.current_route) || halamanAsing(this.current_route))
+		if (diblok(this.current_route) || halamanAsing(this.current_route) || laporanAsing(this.current_route))
 			return frappe.show_not_found((this.current_route || []).join("/"));
 		return render.apply(this, args);
 	};

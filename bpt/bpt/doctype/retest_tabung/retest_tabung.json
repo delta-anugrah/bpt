@@ -16,6 +16,8 @@
   "alasan_afkir",
   "jalur_pas",
   "source",
+  "sec_gas",
+  "gas_dibuang",
   "sec_bocor",
   "bocor_awal",
   "col_5",
@@ -135,6 +137,19 @@
    "label": "Sumber",
    "options": "\nMesin\nArsip Kertas",
    "set_only_once": 1
+  },
+  {
+   "fieldname": "sec_gas",
+   "fieldtype": "Section Break",
+   "label": "Evakuasi Gas"
+  },
+  {
+   "description": "Sisa LPG yang dievakuasi di stasiun 3 (Evakuasi Gas)",
+   "fieldname": "gas_dibuang",
+   "fieldtype": "Float",
+   "label": "Gas Dibuang (kg)",
+   "non_negative": 1,
+   "precision": "3"
   },
   {
    "fieldname": "sec_bocor",
@@ -299,7 +314,7 @@
   }
  ],
  "links": [],
- "modified": "2026-10-21 13:30:00.000000",
+ "modified": "2026-10-22 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Retest Tabung",
@@ -319,24 +334,28 @@
    "write": 1
   },
   {
+   "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "BPT User"
   },
   {
+   "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "Pemilik BPT"
   },
   {
+   "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "Pertamina"
   },
   {
+   "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
