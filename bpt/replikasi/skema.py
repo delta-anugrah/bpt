@@ -106,7 +106,8 @@ REPLIKA = {
 			"torsi_valve",
 		),
 		"anak": {"jejak_proses": "Jejak Proses Tabung"},
-		"tidak": (),
+		# the machine's idempotency key is cloud-side bookkeeping; the copy gets the retests, not the key
+		"tidak": ("id_mesin",),
 	},
 }
 ANAK = {

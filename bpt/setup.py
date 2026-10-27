@@ -87,10 +87,12 @@ PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
 def ensure_setup():
 	"""Custom fields, workstation types and read access for BPT users. Safe to run again (install and migrate)."""
+	from bpt import mesin
 	from bpt.replikasi import akun, pastikan_mode
 
 	pastikan_mode()  # an unknown bpt_mode stops migrate before anything is written
 	akun.pastikan()  # the role Admin Pertamina; on a copy also 2FA for Pertamina's roles (replikasi/akun.py)
+	mesin.pastikan()  # the role Mesin BPT (bpt/mesin.py)
 	create_custom_fields(
 		{
 			"Plant Floor": [
@@ -123,6 +125,10 @@ def ensure_setup():
 				# read only: the user can't clear it by saving its own record; only `akun.ganti_sandi` does
 				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="bpt_mor",
 					permlevel=1, read_only=1, hidden=1, no_copy=1, print_hide=1, report_hide=1),
+				# the BPT a machine account (role Mesin BPT) posts for; the endpoint takes the BPT from here, never from
+				# the payload (bpt/mesin.py). Permlevel 1 and read only: nobody re-points it from User Settings
+				dict(fieldname="bpt_mesin_bpt", fieldtype="Link", label="BPT Mesin", options="Plant Floor",
+					insert_after="bpt_mor", permlevel=1, read_only=1, no_copy=1, print_hide=1, report_hide=1),
 			],
 			"Workstation": [
 				dict(
