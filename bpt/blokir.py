@@ -558,6 +558,28 @@ def cari_tautan(doctype, txt, query=None, filters=None, page_length=10, searchfi
 		return []
 
 
+@frappe.whitelist()
+@frappe.read_only()
+def beranda(page):
+	"""Override of frappe.desk.desktop.get_desktop_page: a workspace's shortcuts to a doctype this server shuts (the
+	copy's stock and DOs, `SALINAN_TUTUP`) are left out. Desk counts a doctype shortcut with a call the gate refuses,
+	which put an error dialog on Beranda for Administrator, the one user who sees it on the copy. The blocks of the
+	workspace's content that lose their shortcut render empty and the theme hides them."""
+	from frappe.desk.desktop import get_desktop_page
+
+	hasil = get_desktop_page(page)
+	if isinstance(hasil, dict) and salinan_atau_asing():
+		tutup = {n.lower() for n in blokir()["doctype"]}
+		baris = hasil.get("shortcuts")
+		if isinstance(baris, dict) and isinstance(baris.get("items"), list):
+			baris["items"] = [
+				i
+				for i in baris["items"]
+				if not (i.get("type") == "DocType" and str(i.get("link_to") or "").lower() in tutup)
+			]
+	return hasil
+
+
 def boot(bootinfo):
 	"""extend_bootinfo: the blocked set for the client guard, and blocked things out of the boot lists.
 	Cosmetic (the gate is the lock), so it never fails Desk: an error is logged and the lists stay as they are."""
@@ -710,6 +732,16 @@ def _check():
 				boot_uji = frappe._dict(desktop_icons=[{"label": "Pengguna"}, {"label": "BPT"}])
 				_pangkas(boot_uji, blokir())
 				assert [i["label"] for i in boot_uji.desktop_icons] == ikut, (mode_uji, boot_uji.desktop_icons)
+		# Beranda: a copy leaves out the shortcuts to the doctypes it shuts (their count call is refused by the gate and
+		# would put an error dialog on the page), a standalone site keeps them
+		frappe.set_user("Administrator")
+		asli_pf = frappe.local.form_dict
+		for mode_uji, ada in (("tunggal", True), ("salinan", False)):
+			with konfig_uji(bpt_mode=mode_uji):
+				link = {i.get("link_to") for i in beranda(frappe.as_json({"name": "BPT"}))["shortcuts"]["items"]}
+				assert ("Stock Entry" in link and "Delivery Note" in link) == ada, (mode_uji, link)
+				assert "Retest Tabung" in link and "Tabung LPG" in link, (mode_uji, link)
+		frappe.local.form_dict = asli_pf
 		assert ditolak("/printview/", doctype="Account", name="x")
 		assert ditolak("/PrintView", doctype="Account", name="x")
 		assert ditolak(m + "frappe.www.printview.get_html_and_style", doc="Account", name="x")

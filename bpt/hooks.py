@@ -39,6 +39,8 @@ override_whitelisted_methods = {
 	"frappe.desk.form.linked_with.get": "bpt.blokir.terhubung",
 	# a Link field or filter on a doctype the user may not read gets no options instead of a 403 dialog
 	"frappe.desk.search.search_link": "bpt.blokir.cari_tautan",
+	# Beranda without the shortcuts to the doctypes a copy shuts (stock, DOs): their count call is refused by the gate
+	"frappe.desk.desktop.get_desktop_page": "bpt.blokir.beranda",
 	# the scope (bpt/peran.py): a report chart from the user's own rows; ERPNext endpoints with no permission check
 	"frappe.desk.query_report.run": "bpt.peran.laporan",
 	"erpnext.manufacturing.doctype.plant_floor.plant_floor.get_stock_summary": "bpt.peran.stok_lantai",
