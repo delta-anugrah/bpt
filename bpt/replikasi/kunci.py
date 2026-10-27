@@ -8,7 +8,10 @@ writes on the client first (`blokir.bundle.js`, `frappe.boot.bpt_hanya_baca`), s
 screen. `simpan` and `arsip` write with SQL and never reach it.
 """
 
+import os
+
 import frappe
+from frappe.core.doctype.file.file import File
 
 from bpt.replikasi import mode, skema
 
@@ -26,10 +29,24 @@ def tolak_tulis(doc, method=None, *args, **kwargs):
 	if mode() != "salinan" or frappe.flags.bpt_replikasi:
 		return
 	dt = doc.doctype
-	if dt == "File":  # an attachment is a write to the row it hangs on (is_private toggles it with SQL)
-		dt = doc.get("attached_to_doctype")
+	if dt == "File":
+		# an attachment is a write to the row it hangs on (is_private toggles it with SQL): refuse a File that is
+		# attached to a replicated row now, or was before (a retarget moves it off that row)
+		lama = None if doc.is_new() else frappe.db.get_value("File", doc.name, "attached_to_doctype")
+		if any(x in skema.REPLIKA or x in skema.ANAK for x in (doc.get("attached_to_doctype"), lama)):
+			frappe.throw(TOLAK, frappe.PermissionError)
+		return
 	if dt in skema.REPLIKA or dt in skema.ANAK:
 		frappe.throw(TOLAK, frappe.PermissionError)
+
+
+class BerkasKunci(File):
+	"""`override_doctype_class` of File: Frappe has no `before_delete` event, and File's own `on_trash` removes the
+	file from disk before any `doc_events` hook runs (a rollback does not bring it back). Refuse first."""
+
+	def on_trash(self):
+		tolak_tulis(self, "on_trash")
+		super().on_trash()
 
 
 def hanya_baca() -> list[str]:
@@ -60,6 +77,7 @@ def _check():
 		assert HOOK in (hooks.get(ev) or []), (
 			f"doc_events * {ev} lacks {HOOK}: edit hooks.py, restart bench start, then clear-cache"
 		)
+	berkas_jalur = []
 	lama_user, lama_flag = frappe.session.user, frappe.flags.bpt_replikasi
 	lama_req, lama_form = getattr(frappe.local, "request", None), getattr(frappe.local, "form_dict", None)
 
@@ -149,6 +167,7 @@ def _check():
 			).insert(
 				ignore_permissions=True
 			)  # made under the flag (a copy's own import); then the flag is off
+			berkas_jalur.append(berkas.get_full_path())
 			frappe.flags.bpt_replikasi = False
 			assert ditolak(
 				lambda: frappe.get_doc(
@@ -167,6 +186,17 @@ def _check():
 				"is_private passed"
 			)
 			frappe.db.rollback(save_point="cek_berkas")
+			# a File moved OFF a replicated row (retarget) is refused too, and so is deleting one: its file stays
+			berkas.reload()
+			berkas.attached_to_doctype = "Alokasi Tabung"
+			berkas.attached_to_name = "x"
+			assert ditolak(berkas.save), "retarget off a replicated row passed"
+			berkas.reload()
+			assert berkas.attached_to_doctype == "Workstation Type"
+			assert ditolak(lambda: frappe.delete_doc("File", berkas.name, ignore_permissions=True)), (
+				"File delete passed"
+			)
+			assert os.path.exists(berkas.get_full_path()), "the refused delete removed the file"
 			assert frappe.db.get_value("Workstation Type", "Cek Kunci", "description") == "asli", (
 				"File changed the row"
 			)
@@ -262,10 +292,14 @@ def _check():
 		with konfig_uji(bpt_mode="sumber"):
 			wt("Cek Sumber").insert().delete()  # the cloud writes as always
 	finally:
+		for j in berkas_jalur:  # a rollback does not remove files
+			if os.path.exists(j):
+				os.remove(j)
 		frappe.flags.bpt_replikasi = lama_flag
 		frappe.local.request, frappe.local.form_dict = lama_req, lama_form
 		frappe.db.rollback()
 		frappe.set_user(lama_user)
+	assert not any(os.path.exists(j) for j in berkas_jalur), "the check left its file on disk"
 	sesudah = {t: frappe.db.count(t) for t in tabel}
 	assert sebelum == sesudah, (sebelum, sesudah)
 	return f"ok, rows before == after: {sesudah}"

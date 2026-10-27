@@ -62,6 +62,10 @@ before_job = ["bpt.utils.relax_snapshot_isolation"]
 # anyone but admins (bpt.replikasi.auth, design §15 items 9-10).
 auth_hooks = ["bpt.replikasi.auth.saring_token"]
 
+# File.on_trash removes the file on disk before any doc_events hook runs, and a rollback does not bring it back:
+# the copy's read-only fence (replikasi/kunci.py) goes first
+override_doctype_class = {"File": "bpt.replikasi.kunci.BerkasKunci"}
+
 # The twin listens on its Plant Floor's realtime room; ERPNext's own event only fires on a status change.
 # peran.ubah keeps owners' and operators' User Permissions in step with new or moved stations and BPTs.
 doc_events = {
