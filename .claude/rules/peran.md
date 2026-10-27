@@ -72,7 +72,8 @@ on the diff.
     and `_bebas` lets it through: saring's extra hardening is skipped for token/bearer callers (native User Permissions
     still filter lists, and `blokir.tolak` never looks at the user, so the module block still applies). `bpt/replikasi/auth.py`
     `saring_token` (an `auth_hook`, runs after the user is set) closes this by refusing token auth for everyone but
-    Administrator/System Manager, who are outside the scope anyway. The replication user (role `Replikasi BPT`)
+    Administrator/System Manager, who are outside the scope anyway; on the copy (or an unknown mode) for everyone,
+    Administrator included, since a token skips the copy's 2FA. The replication user (role `Replikasi BPT`)
     may use a token too, but only for `replikasi.sumber.METODE`, only in mode sumber; any other request of it,
     cookie session included, is refused (layer 4b). The OAuth provider that could mint such a bearer is off: `setup` sets `enable_dynamic_client_registration`
     = 0 and `blokir` refuses `frappe.integrations.oauth2.*` (not `oauth2_logins`, the SSO consumer). Self-check:

@@ -83,7 +83,7 @@ bench --site bpt.localhost execute bpt.replikasi.cocok._check_salinan  # on-prem
 bench --site bpt.localhost execute bpt.replikasi.periksa._check # page validation on the copy: types, lengths, allowlist, child shape, HTML; rolled back
 bench --site bpt.localhost execute bpt.replikasi.arsip._check   # the copy's archive: archive, brake, restore, permanent delete; rolled back
 bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
-bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins; OAuth provider off; a looped cookie+token refusal writes at most one audit line per minute, path cut to 200 (real HTTP; commits a throwaway user, cleans up)
+bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins, and for everyone on the copy; OAuth provider off; a looped cookie+token refusal writes at most one audit line per minute, path cut to 200 (real HTTP; commits a throwaway user, cleans up)
 bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5, audit log, tarik pages, cursor ahead of the source or below the purge line → 417, ringkasan/daftar/ambil, the alokasi push (WSGI; commits throwaway users and two Alokasi rows' figures, puts them back; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.akun._check  # accounts per mode: Pertamina roles refused on the cloud, owner roles on the copy, 2FA on the copy; part 1 rolled back, part 2 real sign-ins, resets and tokens (commits throwaway users, briefly switches 2FA on as a copy and restores it; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pertamina's methods in a faked copy: refusals (Administrator, System Manager, replication user, owner by SQL, other roles, self-deactivation), the temporary-password marker and its gate, 24 h expiry, password change, 2FA reset, audit log without passwords; rolled back, needs migrate and seed_demo
@@ -101,8 +101,8 @@ so use `python3.14`).
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
   - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
     station/BPT names: BPT Live draws them into innerHTML). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
-  - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests only for admins and the replication user
-    (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
+  - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests only for admins and the replication user,
+    and for nobody on the copy (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.kunci.tolak_tulis` (before_insert, before_validate, validate, on_update, on_trash, before_rename; mode salinan only: the copy's read-only fence).
   - `on_session_creation` → `replikasi.akun.cek_login`, `before_request` → `akun.tolak_sesi`, User `validate`/`on_update` → `akun.cek_user`, Has Role `before_insert`/`validate` → `akun.cek_peran_baru`: no Pertamina role on the cloud, no owner/operator role on the copy (`.claude/rules/replikasi.md`). `tolak_sesi` is also the copy's temporary-password gate.
   - Page `pengguna-pertamina` (icon Pengguna, role Admin Pertamina, mode salinan only) → `akun.daftar`/`simpan_user`/`sandi_sementara`/`reset_2fa`/`ganti_sandi`; `akun.buat_admin` is bench only.

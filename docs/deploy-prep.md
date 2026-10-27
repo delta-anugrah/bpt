@@ -79,8 +79,10 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - Run `leak-hunter` (`.claude/agents/`) on any change to permissions, APIs, Asisten or reports before deploying it.
 - Header auth (API key, OAuth bearer, Basic) is refused for everyone but Administrator and System Manager, plus the
   replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) (`replikasi.auth.saring_token`),
-  and the OAuth provider is off. `bpt.replikasi.auth._check` confirms that gate
-  (a Guest `register_client` creates nothing; a non-admin token request is refused). Migrate also sets
+  and the OAuth provider is off. On the on-prem copy header auth is refused for everyone, Administrator included (a
+  token skips the copy's 2FA): automate the copy with `bench execute`, never an API key. `bpt.replikasi.auth._check`
+  confirms that gate (a Guest `register_client` creates nothing; a non-admin token request is refused; a System
+  Manager's key works in tunggal and sumber and is refused on the copy). Migrate also sets
   `allow_error_traceback` 0 (`bpt.replikasi.auth._check` asserts it).
 
 ## Replication (hybrid cloud / on-prem, P2 cloud side)
