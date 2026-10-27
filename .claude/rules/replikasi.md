@@ -144,7 +144,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   another row, decided by SQL, so a case- or accent-only rename of the same row passes (`ganti-nama`; also when `rename_doc` returns another
   name). A rename whose old name is missing locally is always skipped as a no-op: `sumber` sends every rename, also
   of a record created, renamed (and maybe deleted, or renamed again in a later page) between two pulls; the record,
-  if it still exists, arrives in `rekaman`. The archive brake counts only `hapus` names the copy holds; then `arsipkan` for `hapus` (before
+  if it still exists, arrives in `rekaman`. The archive brake counts only `hapus` names the copy holds, once before any write and again
+  (authoritative) right before each `arsipkan`, after the renames: rename A -> B plus hapus B is counted; then `arsipkan` for `hapus` (before
   the upserts, a deviation from the spec's order: `hapus` and `rekaman` never share a name, and a deleted parent's
   child names are free before a new record reuses them); a child name held by a local parent the page does not
   rewrite is refused (`anak-bentrok:<child doctype>`) instead of failing at the DB; `simpan` per DocType in `REPLIKA`

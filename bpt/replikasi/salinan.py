@@ -193,7 +193,9 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	for x in p["hapus"]:
 		hapus.setdefault(x["doctype"], []).append(x["nama"])
 	for dt, nama in hapus.items():
-		# only names the copy holds count: a record created and deleted between two pulls archives nothing
+		# early, before any write: only names the copy holds count (a record created and deleted between two pulls
+		# archives nothing). Renames can still move names into `hapus`, so the brake runs again right before
+		# archiving, on what will really be archived
 		if arsip.lewat_batas(dt, len(_ada(dt, nama))):
 			_tolak(f"batas-arsip:{dt}")
 
@@ -212,6 +214,8 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 		nama = _ada(dt, hapus.get(dt, []))
 		if not nama:
 			continue
+		if arsip.lewat_batas(dt, len(nama)):
+			_tolak(f"batas-arsip:{dt}")  # renamed A -> B, then hapus B: the early count saw no B
 		hasil.plant_floor |= _plant_floor(dt, nama)
 		arsip.arsipkan(dt, nama, p["urutan_terakhir"])
 		hasil.hapus += [{"doctype": dt, "nama": n} for n in nama]
@@ -529,6 +533,22 @@ def _cek_terapkan():
 		k,
 		"ganti-nama",
 		tanpa_tulis=True,
+	)
+	# the brake counts what will really be archived: rename A -> G then hapus G in one page (Workstation Types are
+	# few here, so one row is over BATAS_PERSEN)
+	assert arsip.lewat_batas("Workstation Type", 1), "Workstation Type has too many rows for this case"
+	tolak(
+		"rename then delete",
+		halaman(
+			k,
+			hapus=[{"doctype": "Workstation Type", "nama": "Cek Salinan G"}],
+			ganti=[{"doctype": "Workstation Type", "lama": _WT_A, "baru": "Cek Salinan G"}],
+		),
+		k,
+		"batas-arsip:Workstation Type",
+	)
+	assert frappe.db.exists("Workstation Type", _WT_A) and not frappe.db.exists(
+		"Workstation Type", "Cek Salinan G"
 	)
 	# a rename of a record this copy never had is a no-op: (a) created, renamed and deleted between two pulls;
 	# (b) the first link of a chain whose next rename is in a later page (no rekaman for the new name here)
