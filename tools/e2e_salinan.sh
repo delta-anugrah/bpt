@@ -3,7 +3,7 @@
 # §6.6, §11 in part; the real nginx and the negative tests are P4). DEV SITES ONLY: it writes on both sites.
 #
 #   tools/e2e_salinan.sh siapkan <folder>   once: prepares both sites (below)
-#   tools/e2e_salinan.sh uji <folder>       the seven checks; stops at the first that fails (exit 1)
+#   tools/e2e_salinan.sh uji <folder>       the eight checks; stops at the first that fails (exit 1)
 #
 # <folder> (or env E2E_DIR) holds what tools/ca_dev.sh wrote (CA, server and client certificates, the gate secret)
 # plus the replication token and a state file; keep it outside any git repo. Env: BPT_BENCH (the bench folder,
@@ -33,6 +33,12 @@
 #      417, not a logout): the "Data per" badge shows, the Asisten button does not.
 #      The account is removed afterwards (also on failure); its temporary password and OTP secret pass through a
 #      0600 file in <folder>, never an environment variable.
+#   8. the machine path (mesin.py): a machine account for SMD on the cloud (key in <folder>/mesin.key, 0600), site
+#      config bpt_mesin 1; tools/mesin_tiruan.py posts 50 new retests straight to the cloud's `kirim`, then 1 new plus
+#      10 resent (`sudah`); putaran -> the copy holds the 51 (found by name: id_mesin is never replicated, source
+#      Mesin, trail rows), cocokkan today repairs 0, and Dasbor Proses on the copy counts the day's retests as SQL
+#      does. Afterwards the account is deleted, bpt_mesin 0 and the key and state files removed; the retests stay
+#      (each run has a new seed in id_mesin, so a rerun sends new ones).
 #
 # CLOUD and ONPREM must be two different *.localhost sites and never bpt.localhost; `siapkan` checks both modes
 # before it writes anything, and writes the gate secret into site config from its file (never on a command line).
@@ -585,4 +591,79 @@ JS
 trap gerbang_turun EXIT
 hapus_admin
 fi
-printf '\nE2E LULUS: checks %s-7 passed\n' "$MULAI"
+# --------------------------------------------------------------------------------------------------------------
+if ikut 8; then
+langkah "8. machine path: tiruan machine -> cloud kirim -> putaran -> the copy has the retests, cocokkan 0, Dasbor Proses"
+MESIN_KUNCI="$E/mesin.key"  # key:secret of the machine account: a 0600 file, never an env var or argument
+SEED=$(date +%s)
+hapus_mesin() {
+	rm -f "$MESIN_KUNCI" "$MESIN_KUNCI.keadaan.json"
+	py "$CLOUD" <<'PY'
+from frappe.installer import update_site_config
+from bpt import mesin
+update_site_config("bpt_mesin", 0)
+pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
+email = mesin._email(frappe.db.get_value("Plant Floor", pf, "bpt_kode"), "e2e-tiruan")
+if frappe.db.exists("User", email):
+	from frappe.sessions import clear_sessions
+	clear_sessions(email, force=True)
+	frappe.delete_doc("User", email, ignore_permissions=True, force=True)
+frappe.db.commit()
+print("machine account removed, bpt_mesin 0")
+PY
+}
+trap 'gerbang_turun; hapus_mesin' EXIT
+py "$CLOUD" <<PY
+from frappe.installer import update_site_config
+from bpt import mesin
+pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
+cek(pf, "no SMD Plant Floor on the cloud")
+print(mesin.buat_mesin(pf, "e2e-tiruan", "$MESIN_KUNCI"))
+update_site_config("bpt_mesin", 1)
+frappe.db.commit()
+PY
+[ "$(stat -f %Lp "$MESIN_KUNCI" 2>/dev/null || stat -c %a "$MESIN_KUNCI")" = 600 ] || { echo "GAGAL: key file is not 0600"; exit 1; }
+# the machine posts straight to the cloud (not through the replication gate): run 1 sends 50 new retests, run 2 one
+# more and resends 20 % of run 1's, which the cloud must answer `sudah`
+KIRIM1=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --n 50 --seed "$SEED" | tee /dev/stderr)
+KIRIM2=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --n 1 --ulang 0.2 --seed "$SEED" | tee /dev/stderr)
+echo "$KIRIM1" | grep -q 'baru 50' || { echo "GAGAL: run 1 did not answer baru 50"; exit 1; }
+echo "$KIRIM2" | grep -q 'baru 1' || { echo "GAGAL: run 2 did not answer baru 1"; exit 1; }
+echo "$KIRIM2" | grep -q 'sudah 10' || { echo "GAGAL: run 2 did not answer sudah 10"; exit 1; }
+py "$CLOUD" <<PY
+n = frappe.db.sql("select count(*) from \`tabRetest Tabung\` where locate('TIRUAN-$SEED-', id_mesin) > 0")[0][0]
+cek(n == 51, f"the cloud holds {n} TIRUAN-$SEED retests, want 51")
+# id_mesin is cloud-side bookkeeping and never replicated (skema `tidak`): the copy's rows are found by name
+nama = frappe.db.sql("select name from \`tabRetest Tabung\` where locate('TIRUAN-$SEED-', id_mesin) > 0 order by name", pluck=True)
+simpan("mesin_nama", nama)
+print("cloud:", n, "retests TIRUAN-$SEED, e.g.", nama[:2])
+PY
+putaran
+py "$ONPREM" <<PY
+from frappe.utils import add_days, getdate, nowdate
+from bpt import dasbor
+from bpt.replikasi import cocok, salinan
+nama = keadaan()["mesin_nama"]
+rt = frappe.get_all("Retest Tabung", filters={"name": ("in", nama)}, fields=["name", "source", "plant_floor", "tanggal", "id_mesin"])
+cek(len(rt) == 51, f"the copy holds {len(rt)} of the machine's 51 retests")
+cek(all(r.source == "Mesin" and not r.id_mesin for r in rt), "a copied machine retest has the wrong source or carries id_mesin")
+j = frappe.db.count("Jejak Proses Tabung", {"parent": ("in", nama)})
+print("on-prem:", len(rt), "retests,", j, "trail rows")
+cek(j > 0, "the copy has no trail rows of the machine's retests")
+h = cocok.cocokkan(salinan.Klien(), getdate(add_days(nowdate(), -1)), getdate(nowdate()))
+print("cocokkan:", {k: v for k, v in h.items() if k != "lebih"}, "lebih", h["lebih"][:5])
+cek(h["hasil"] == "ok" and h["selesai"], f"cocokkan {h['hasil']} {h['alasan']}")
+cek(h["diperbaiki"] == 0 and h["lebih"] == [] and not h["ditolak"], "the copy's machine retests differ from the cloud's")
+# Dasbor Proses on the copy counts them: today's retests in the SMD BPT (Administrator sees all BPTs)
+pf, tgl = rt[0].plant_floor, rt[0].tanggal
+d = dasbor.data(str(tgl), str(tgl), pf)
+g = next(x for x in d["grafik"] if x["judul"] == "Lolos dan afkir per hari")
+hari = int(sum(sum(ds["values"]) for ds in g["data"]["datasets"]))
+sql = frappe.db.count("Retest Tabung", {"plant_floor": pf, "tanggal": tgl})
+print("Dasbor Proses (on-prem):", pf, tgl, "chart total", hari, "SQL", sql, "ada", d.get("ada"))
+cek(d.get("ada") and hari == sql and hari >= 51, f"Dasbor Proses counts {hari}, SQL {sql}, want equal and at least 51")
+PY
+trap gerbang_turun EXIT
+hapus_mesin
+fi
+printf '\nE2E LULUS: checks %s-8 passed\n' "$MULAI"
