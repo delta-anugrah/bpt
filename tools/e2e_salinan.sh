@@ -4,6 +4,7 @@
 #
 #   tools/e2e_salinan.sh siapkan <folder>   once: prepares both sites (below)
 #   tools/e2e_salinan.sh uji <folder>       the eight checks; stops at the first that fails (exit 1)
+#   tools/e2e_salinan.sh crawl <folder>     Desk on the copy as Pertamina, Pertamina MOR and Administrator (below)
 #
 # <folder> (or env E2E_DIR) holds what tools/ca_dev.sh wrote (CA, server and client certificates, the gate secret)
 # plus the replication token and a state file; keep it outside any git repo. Env: BPT_BENCH (the bench folder,
@@ -34,18 +35,19 @@
 #      The account is removed afterwards (also on failure); its temporary password and OTP secret pass through a
 #      0600 file in <folder>, never an environment variable.
 #   8. the machine path (mesin.py): a machine account for SMD on the cloud (key in <folder>/mesin.key, 0600), site
-#      config bpt_mesin 1; tools/mesin_tiruan.py posts 50 new retests straight to the cloud's `kirim`, then 1 new plus
+#      config bpt_mesin 1 and bpt_mesin_gerbang (the cloud requires it; a 0600 file in <folder>, sent by
+#      `--gerbang-file`); tools/mesin_tiruan.py posts 50 new retests straight to the cloud's `kirim`, then 1 new plus
 #      10 resent (`sudah`); putaran -> the copy holds the 51 (found by name: id_mesin is never replicated, source
 #      Mesin, trail rows), cocokkan today repairs 0, and Dasbor Proses on the copy counts the day's retests as SQL
-#      does. Afterwards the account is deleted, bpt_mesin 0 and the key and state files removed; the retests stay
+#      does. Afterwards the account is deleted, bpt_mesin 0, bpt_mesin_gerbang removed and the key, secret and state files removed; the retests stay
 #      (each run has a new seed in id_mesin, so a rerun sends new ones).
 #
 # CLOUD and ONPREM must be two different *.localhost sites and never bpt.localhost; `siapkan` checks both modes
 # before it writes anything, and writes the gate secret into site config from its file (never on a command line).
 set -euo pipefail
 
-aksi=${1:?usage: tools/e2e_salinan.sh siapkan|uji <folder>}
-E=${2:-${E2E_DIR:?usage: tools/e2e_salinan.sh siapkan|uji <folder>}}
+aksi=${1:?usage: tools/e2e_salinan.sh siapkan|uji|crawl <folder>}
+E=${2:-${E2E_DIR:?usage: tools/e2e_salinan.sh siapkan|uji|crawl <folder>}}
 E=$(cd "$E" && pwd -P)
 REPO=$(cd "$(dirname "$0")/.." && pwd -P)
 BENCH=${BPT_BENCH:-$HOME/Desktop/bpt-bench}
@@ -168,7 +170,65 @@ PY
 	echo "siap. Next: tools/e2e_salinan.sh uji $E"
 	exit 0
 fi
-[ "$aksi" = uji ] || { echo "usage: tools/e2e_salinan.sh siapkan|uji <folder>" >&2; exit 2; }
+if [ "$aksi" = crawl ]; then
+	# Desk on the copy, as a real Pertamina user, a Pertamina MOR user (both signed in with password + OTP and the
+	# temporary password changed) and Administrator: tools/desk_crawl.mjs with CRAWL_SITE. Read-only on the screens;
+	# the three throwaway accounts are made through the copy's own accounts path (akun) and removed afterwards (also on
+	# failure); their temporary passwords and OTP secrets pass through a 0600 file, never an env var or argument.
+	mode_ok
+	CRAWL_RAHASIA="$E/crawl_rahasia.json"
+	CRAWL_PERT=pertamina.crawl@pertamina.invalid
+	CRAWL_MOR=mor.crawl@pertamina.invalid
+	hapus_crawl() {
+		rm -f "$CRAWL_RAHASIA"
+		py "$ONPREM" <<'PY'
+from frappe.sessions import clear_sessions
+from frappe.twofactor import clear_default
+for EMAIL in ("admin.crawl@pertamina.invalid", "pertamina.crawl@pertamina.invalid", "mor.crawl@pertamina.invalid"):
+	if frappe.db.exists("User", EMAIL):
+		clear_sessions(EMAIL, force=True)
+		frappe.db.delete("Has Role", {"parent": EMAIL})
+		frappe.delete_doc("User", EMAIL, ignore_permissions=True, force=True)
+	clear_default(f"{EMAIL}_otplogin")
+	clear_default(f"{EMAIL}_otpsecret")
+	cek(not frappe.db.exists("User", EMAIL), f"{EMAIL} was not removed")
+frappe.db.commit()
+print("crawl accounts removed")
+PY
+	}
+	trap hapus_crawl EXIT
+	langkah "crawl: Desk on $ONPREM as Pertamina, Pertamina MOR and Administrator"
+	py "$ONPREM" <<'PY'
+from frappe.twofactor import get_otpsecret_for_, set_default
+from bpt.replikasi import akun
+ADMIN, PERT, MOR = "admin.crawl@pertamina.invalid", "pertamina.crawl@pertamina.invalid", "mor.crawl@pertamina.invalid"
+if frappe.db.exists("User", ADMIN):
+	akun.sandi_sementara(ADMIN)
+else:
+	akun.buat_admin(ADMIN)
+frappe.set_user(ADMIN)  # the accounts path wants an Admin Pertamina
+akun.simpan_user(PERT, "Crawl Pertamina", "Pertamina")
+akun.simpan_user(MOR, "Crawl MOR", "Pertamina MOR", mor="MOR 3")
+frappe.set_user("Administrator")
+rahasia = {}
+frappe.set_user(ADMIN)
+for EMAIL in (PERT, MOR):
+	rahasia[EMAIL] = {"pw": akun.sandi_sementara(EMAIL)}
+frappe.set_user("Administrator")
+for EMAIL in (PERT, MOR):
+	set_default(f"{EMAIL}_otplogin", 1)  # enrolled: no QR e-mail (the copy has no outgoing mail)
+	rahasia[EMAIL]["otp"] = get_otpsecret_for_(EMAIL)
+frappe.db.commit()
+with os.fdopen(os.open(os.path.join(E, "crawl_rahasia.json"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+	os.fchmod(f.fileno(), 0o600)
+	json.dump(rahasia, f)
+print("accounts:", list(rahasia))
+PY
+	(cd "$REPO/tools" && BPT_BENCH="$BENCH" CRAWL_SITE="$ONPREM" CRAWL_RAHASIA_FILE="$CRAWL_RAHASIA" node desk_crawl.mjs "$CRAWL_PERT" "$CRAWL_MOR" Administrator)
+	printf '\nCRAWL LULUS\n'
+	exit 0
+fi
+[ "$aksi" = uji ] || { echo "usage: tools/e2e_salinan.sh siapkan|uji|crawl <folder>" >&2; exit 2; }
 
 GPID=""
 gerbang_naik() {
@@ -595,13 +655,15 @@ fi
 if ikut 8; then
 langkah "8. machine path: tiruan machine -> cloud kirim -> putaran -> the copy has the retests, cocokkan 0, Dasbor Proses"
 MESIN_KUNCI="$E/mesin.key"  # key:secret of the machine account: a 0600 file, never an env var or argument
+MESIN_GERBANG="$E/gerbang_mesin"  # the cloud requires bpt_mesin_gerbang while machines are on; also a 0600 file
 SEED=$(date +%s)
 hapus_mesin() {
-	rm -f "$MESIN_KUNCI" "$MESIN_KUNCI.keadaan.json"
+	rm -f "$MESIN_KUNCI" "$MESIN_KUNCI.keadaan.json" "$MESIN_GERBANG"
 	py "$CLOUD" <<'PY'
 from frappe.installer import update_site_config
 from bpt import mesin
 update_site_config("bpt_mesin", 0)
+update_site_config("bpt_mesin_gerbang", "None")  # "None" removes the key
 pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
 email = mesin._email(frappe.db.get_value("Plant Floor", pf, "bpt_kode"), "e2e-tiruan")
 if frappe.db.exists("User", email):
@@ -613,27 +675,34 @@ print("machine account removed, bpt_mesin 0")
 PY
 }
 trap 'gerbang_turun; hapus_mesin' EXIT
-py "$CLOUD" <<PY
+# the paths are built inside Python from the folder (E2E_DIR), nothing is pasted into the source
+py "$CLOUD" <<'PY'
+import secrets
 from frappe.installer import update_site_config
 from bpt import mesin
 pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
 cek(pf, "no SMD Plant Floor on the cloud")
-print(mesin.buat_mesin(pf, "e2e-tiruan", "$MESIN_KUNCI"))
+print(mesin.buat_mesin(pf, "e2e-tiruan", os.path.join(E, "mesin.key")))
+rahasia = secrets.token_urlsafe(40)
+with os.fdopen(os.open(os.path.join(E, "gerbang_mesin"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+	os.fchmod(f.fileno(), 0o600)
+	f.write(rahasia)
+update_site_config("bpt_mesin_gerbang", rahasia)  # mode sumber: kirim's gate refuses without it
 update_site_config("bpt_mesin", 1)
 frappe.db.commit()
 PY
 [ "$(stat -f %Lp "$MESIN_KUNCI" 2>/dev/null || stat -c %a "$MESIN_KUNCI")" = 600 ] || { echo "GAGAL: key file is not 0600"; exit 1; }
 # the machine posts straight to the cloud (not through the replication gate): run 1 sends 50 new retests, run 2 one
 # more and resends 20 % of run 1's, which the cloud must answer `sudah`
-KIRIM1=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --n 50 --seed "$SEED" | tee /dev/stderr)
-KIRIM2=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --n 1 --ulang 0.2 --seed "$SEED" | tee /dev/stderr)
-echo "$KIRIM1" | grep -q 'baru 50' || { echo "GAGAL: run 1 did not answer baru 50"; exit 1; }
-echo "$KIRIM2" | grep -q 'baru 1' || { echo "GAGAL: run 2 did not answer baru 1"; exit 1; }
-echo "$KIRIM2" | grep -q 'sudah 10' || { echo "GAGAL: run 2 did not answer sudah 10"; exit 1; }
+KIRIM1=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --gerbang-file "$MESIN_GERBANG" --n 50 --seed "$SEED" | tee /dev/stderr)
+KIRIM2=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --gerbang-file "$MESIN_GERBANG" --n 1 --ulang 0.2 --seed "$SEED" | tee /dev/stderr)
+echo "$KIRIM1" | grep -q 'baru 50,' || { echo "GAGAL: run 1 did not answer baru 50"; exit 1; }
+echo "$KIRIM2" | grep -q 'baru 1,' || { echo "GAGAL: run 2 did not answer baru 1"; exit 1; }
+echo "$KIRIM2" | grep -q 'sudah 10,' || { echo "GAGAL: run 2 did not answer sudah 10"; exit 1; }
 py "$CLOUD" <<PY
 n = frappe.db.sql("select count(*) from \`tabRetest Tabung\` where locate('TIRUAN-$SEED-', id_mesin) > 0")[0][0]
 cek(n == 51, f"the cloud holds {n} TIRUAN-$SEED retests, want 51")
-# id_mesin is cloud-side bookkeeping and never replicated (skema `tidak`): the copy's rows are found by name
+# id_mesin is cloud-side bookkeeping and never replicated (skema "tidak"): the copy's rows are found by name
 nama = frappe.db.sql("select name from \`tabRetest Tabung\` where locate('TIRUAN-$SEED-', id_mesin) > 0 order by name", pluck=True)
 simpan("mesin_nama", nama)
 print("cloud:", n, "retests TIRUAN-$SEED, e.g.", nama[:2])
@@ -654,13 +723,15 @@ h = cocok.cocokkan(salinan.Klien(), getdate(add_days(nowdate(), -1)), getdate(no
 print("cocokkan:", {k: v for k, v in h.items() if k != "lebih"}, "lebih", h["lebih"][:5])
 cek(h["hasil"] == "ok" and h["selesai"], f"cocokkan {h['hasil']} {h['alasan']}")
 cek(h["diperbaiki"] == 0 and h["lebih"] == [] and not h["ditolak"], "the copy's machine retests differ from the cloud's")
-# Dasbor Proses on the copy counts them: today's retests in the SMD BPT (Administrator sees all BPTs)
-pf, tgl = rt[0].plant_floor, rt[0].tanggal
-d = dasbor.data(str(tgl), str(tgl), pf)
+# Dasbor Proses on the copy counts them: the retests' BPT over the days they fall on (a run across midnight
+# spans two), its chart total equal to SQL's and at least all 51 (Administrator sees every BPT)
+pf = rt[0].plant_floor
+dari, sampai = min(r.tanggal for r in rt), max(r.tanggal for r in rt)
+d = dasbor.data(str(dari), str(sampai), pf)
 g = next(x for x in d["grafik"] if x["judul"] == "Lolos dan afkir per hari")
 hari = int(sum(sum(ds["values"]) for ds in g["data"]["datasets"]))
-sql = frappe.db.count("Retest Tabung", {"plant_floor": pf, "tanggal": tgl})
-print("Dasbor Proses (on-prem):", pf, tgl, "chart total", hari, "SQL", sql, "ada", d.get("ada"))
+sql = frappe.db.count("Retest Tabung", {"plant_floor": pf, "tanggal": ("between", [dari, sampai])})
+print("Dasbor Proses (on-prem):", pf, dari, sampai, "chart total", hari, "SQL", sql, "ada", d.get("ada"))
 cek(d.get("ada") and hari == sql and hari >= 51, f"Dasbor Proses counts {hari}, SQL {sql}, want equal and at least 51")
 PY
 trap gerbang_turun EXIT
