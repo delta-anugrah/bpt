@@ -18,12 +18,17 @@ is Pertamina's, read-only, and has no BPT companies).
 Administrator and Guest are never refused: Administrator holds every role, so a naive role check would lock it out.
 Roles are read from the user's own Has Role rows, never from `frappe.get_roles`.
 
-On the copy `pastikan` also turns on 2FA (OTP app) for the three copy roles and System Manager (Administrator is
-exempt by Frappe: nobody should use it day to day on a copy). Frappe's sign-in has side doors that skip the OTP
-(a password reset key, social/OAuth/LDAP, impersonation, a role flag or an IP bypass that turns 2FA off), so on the
-copy `cek_login` also refuses those users unless the session comes from the one request that proves the OTP: a
-POST of /api/method/login that reached post_login with 2FA on for the user (`login()` stops before that unless the
-OTP was verified). `force_user_to_reset_password` stays 0 there: Frappe checks password age BEFORE 2FA and answers
+On the copy `pastikan` also turns on 2FA (OTP app) for every user: Role.two_factor_auth on the three copy roles,
+System Manager and the automatic role "All" (Frappe's `two_factor_is_enabled_for_` counts it for every user, Website
+Users included; there are none on a copy, sign-up is off). Administrator is exempt by Frappe: nobody should use it
+day to day on a copy. Frappe's sign-in has side doors that skip the OTP (a password reset key, login by e-mailed
+key, social/OAuth/LDAP, impersonation, a role flag or an IP bypass that turns 2FA off), so on the copy `cek_login`
+refuses EVERY user but Administrator unless the session comes from the one request that proves the OTP: the POST of
+/api/method/login with a verified OTP (it reached post_login with 2FA on for the user; `login()` stops before that
+unless the OTP was verified; no method check). A refused reset-key `update_password` has already committed the new
+password (Session.start commits before this hook), so `cek_login` clears the reset key (no reuse) and the user signs
+in again, with the OTP. When `pastikan` turns 2FA on, every session of a user but Administrator ends: a session
+opened by password before that has no OTP behind it. `force_user_to_reset_password` stays 0 there: Frappe checks password age BEFORE 2FA and answers
 with a reset key whose `update_password` signs in without an OTP. Other modes keep their 2FA settings.
 Pastikan also creates the role Admin Pertamina, which Task 10's screen needs, and lets it read the copy's archive
 and status (never Status Replikasi for Pertamina or Pertamina MOR).
@@ -38,7 +43,8 @@ ADMIN = "Admin Pertamina"
 PERAN_SALINAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, ADMIN)
 PERAN_CLOUD = (peran.PEMILIK, peran.OPERATOR, peran.MAX)
 SYSMAN = "System Manager"
-PERLU_2FA = (*PERAN_SALINAN, SYSMAN)  # on the copy these sign in only with a verified OTP
+SEMUA = "All"  # the automatic role of every user, Website Users too: its flag turns 2FA on for everyone
+PERLU_2FA = (*PERAN_SALINAN, SYSMAN, SEMUA)  # the roles whose 2FA flag the copy turns on
 TOLAK = "Peran ini tidak dipakai di server ini."
 GENERIK = "Invalid login credentials"  # Frappe's own wording: a refused sign-in is no oracle for the password
 BEBAS = ("Administrator", "Guest", "")
@@ -123,10 +129,11 @@ def _gagal():
 
 
 def _otp_lolos(user: str) -> bool:
-	"""True when this session comes from a POST of /api/method/login (the only request on which `LoginManager`
-	runs `login()`) with 2FA on for the user. `login()` then stops unless the OTP was verified (without an OTP it
-	returns before post_login), so reaching `make_session` proves it. Reset keys, social/OAuth/LDAP, impersonation
-	and invitations call `post_login`/`login_as` from other paths and never pass; form fields can't spoof the path."""
+	"""True when this session comes from /api/method/login with a verified OTP: the only request on which
+	`LoginManager` runs `login()`, with 2FA on for the user. `login()` then stops unless the OTP was verified
+	(without an OTP it returns before post_login), so reaching `make_session` proves it. Reset keys, e-mailed login
+	keys, social/OAuth/LDAP, impersonation and invitations call `post_login`/`login_as` from other paths and never
+	pass; form fields can't spoof the path."""
 	from frappe.twofactor import should_run_2fa
 
 	req = getattr(frappe.local, "request", None)
@@ -137,11 +144,19 @@ def _otp_lolos(user: str) -> bool:
 	return bool(should_run_2fa(user))
 
 
+def _hapus_kunci(user: str):
+	"""A refused reset-key `update_password` has already changed the password; its key must not be reusable."""
+	if frappe.db.get_value("User", user, "reset_password_key"):
+		frappe.db.set_value("User", user, "reset_password_key", "", update_modified=False)
+		frappe.db.commit()
+
+
 def cek_login(login_manager=None, *args, **kwargs):
 	"""on_session_creation: a sign-in of a user who holds a forbidden role makes no session. Password, OTP, OAuth and
-	social logins all reach `make_session`, so this is the one place for all of them. On the copy a user of
-	`PERLU_2FA` also needs the verified-OTP request (`_otp_lolos`), whatever Frappe's own settings say now. The
-	answer is Frappe's generic one, the reason only in the audit log."""
+	social logins all reach `make_session`, so this is the one place for all of them. On the copy every user but
+	Administrator also needs the verified-OTP request (`_otp_lolos`), whatever Frappe's own settings say now. The
+	answer is Frappe's generic one, the reason only in the audit log. A refusal clears the user's reset key and
+	commits that (the request's rollback would undo it; Session.start has already committed the new password)."""
 	user = getattr(login_manager, "user", None) or ""
 	if user in BEBAS or mode() == "tunggal":
 		return
@@ -149,9 +164,11 @@ def cek_login(login_manager=None, *args, **kwargs):
 	ini = terlarang(peran_ini)
 	if ini:
 		_tolak_user(user, "akun-login", ini)
+		_hapus_kunci(user)
 		_gagal()
-	if mode() == "salinan" and peran_ini & set(PERLU_2FA) and not _otp_lolos(user):
-		_tolak_user(user, "akun-2fa", peran_ini & set(PERLU_2FA), "akun-2fa")
+	if mode() == "salinan" and not _otp_lolos(user):
+		_tolak_user(user, "akun-2fa", set(), "akun-2fa")
+		_hapus_kunci(user)
 		_gagal()
 
 
@@ -177,8 +194,9 @@ def _peran_ada(nama: str):
 
 def pastikan():
 	"""Called by `setup.ensure_setup` right after `pastikan_mode`. Every mode: the role Admin Pertamina exists and
-	reads the copy's archive and status. On the copy also: 2FA by OTP app on the three copy roles. Idempotent; the
-	other modes' 2FA settings are never touched (P5 turns 2FA on for owners on the cloud)."""
+	reads the copy's archive and status. On the copy also: 2FA by OTP app for every user (`PERLU_2FA`), and when
+	that changes anything every session of a user but Administrator ends. Idempotent; the other modes' 2FA settings
+	are never touched (P5 turns 2FA on for owners on the cloud)."""
 	from frappe.permissions import add_permission
 
 	_peran_ada(ADMIN)
@@ -215,9 +233,22 @@ def pastikan():
 			berubah = True
 	if berubah:
 		frappe.clear_cache()
+		_akhiri_sesi()
 
 
-AKUN_UJI = tuple(f"cek-akun-{x}@contoh.invalid" for x in "abcde")
+def _akhiri_sesi(pengguna=None):
+	"""End the sessions of `pengguna` (default: everyone but Administrator and Guest): one opened by password before
+	the copy had 2FA has no OTP behind it. No commit (migrate commits); the cached copies go with the rows."""
+	if pengguna:
+		sid = frappe.db.sql_list("select sid from `tabSessions` where user in %s", [tuple(pengguna)])
+	else:
+		sid = frappe.db.sql_list("select sid from `tabSessions` where user not in ('Administrator', 'Guest')")
+	for x in sid:
+		frappe.db.sql("delete from `tabSessions` where sid = %s", [x])
+		frappe.cache.hdel("session", x)
+
+
+AKUN_UJI = tuple(f"cek-akun-{x}@contoh.invalid" for x in "abcdefgh")
 PROFIL_UJI = "Cek Akun Profil"
 SQL_PERAN = (
 	"insert into `tabHas Role` (name, parent, parenttype, parentfield, role, creation, modified) "
@@ -407,6 +438,7 @@ def _check():
 			assert mor.name == AKUN_UJI[0]
 			assert _ditolak(lambda: mor.add_roles(peran.PEMILIK)), "add_roles gave Pemilik BPT on the copy"
 			sysman = _user_uji(AKUN_UJI[1], SYSMAN)
+			stok = _user_uji(AKUN_UJI[2], "Stock User")  # a desk user with no Pertamina role at all
 			lm = frappe._dict(user=mor.name)
 			_peran_sql(mor.name, peran.PEMILIK)
 			assert _ditolak(lambda: cek_login(lm), frappe.AuthenticationError, login=True), (
@@ -418,7 +450,19 @@ def _check():
 			from frappe.twofactor import two_factor_is_enabled_for_
 
 			assert not two_factor_is_enabled_for_(mor.name), "2FA is on before pastikan"
-			pastikan()
+			# pastikan ends the sessions opened before 2FA existed, once (a recorder stands in: a real call would
+			# also drop the developer's own session from the cache)
+			import bpt.replikasi.akun as modul
+
+			asli, dipanggil = modul._akhiri_sesi, []
+			modul._akhiri_sesi = lambda *a, **k: dipanggil.append(1)
+			try:
+				pastikan()
+				assert dipanggil == [1], "pastikan did not end the old sessions when it turned 2FA on"
+				pastikan()
+				assert dipanggil == [1], "pastikan ended sessions again with nothing to change"
+			finally:
+				modul._akhiri_sesi = asli
 			assert _pengaturan() == DUA_FAKTOR, _pengaturan()
 			assert DUA_FAKTOR["force_user_to_reset_password"] == 0, "a reset key would sign in without an OTP"
 			frappe.clear_cache()
@@ -426,6 +470,7 @@ def _check():
 				assert frappe.db.get_value("Role", r, "two_factor_auth") == 1, r
 			assert two_factor_is_enabled_for_(mor.name), "2FA is off for a Pertamina MOR user after pastikan"
 			assert two_factor_is_enabled_for_(sysman.name), "2FA is off for a System Manager on the copy"
+			assert two_factor_is_enabled_for_(stok.name), "2FA is off for an ordinary desk user on the copy"
 			assert not two_factor_is_enabled_for_("Administrator")
 			assert frappe.db.get_value("Role", peran.PEMILIK, "two_factor_auth") in (0, None), (
 				"2FA turned on for owners on the copy"
@@ -433,7 +478,7 @@ def _check():
 			pastikan()  # idempotent
 			assert _pengaturan() == DUA_FAKTOR
 			# the sign-in itself: only the request that verified an OTP may make a session of a 2FA user
-			for u in (mor, sysman):
+			for u in (mor, sysman, stok):
 				frappe.local.request, frappe.local.form_dict = None, frappe._dict()
 				assert _ditolak(
 					lambda u=u: cek_login(frappe._dict(user=u.name)), frappe.AuthenticationError, login=True
@@ -462,14 +507,14 @@ def _check():
 				frappe.local.form_dict = frappe._dict(otp="123456", tmp_id="abc")
 				cek_login(frappe._dict(user=u.name))  # the OTP request: fine
 				# 2FA turned off by hand (role flag): fail closed
-				for r in u.roles:
-					frappe.db.set_value("Role", r.role, "two_factor_auth", 0)
+				for r in (*(x.role for x in u.roles), SEMUA):
+					frappe.db.set_value("Role", r, "two_factor_auth", 0)
 				assert not two_factor_is_enabled_for_(u.name)
 				assert _ditolak(
 					lambda u=u: cek_login(frappe._dict(user=u.name)), frappe.AuthenticationError, login=True
 				), f"{u.name} signed in with 2FA off for its role"
-				for r in u.roles:
-					frappe.db.set_value("Role", r.role, "two_factor_auth", 1)
+				for r in (*(x.role for x in u.roles), SEMUA):
+					frappe.db.set_value("Role", r, "two_factor_auth", 1)
 			cek_login(frappe._dict(user="Administrator"))  # exempt by Frappe, never refused
 			frappe.local.request, frappe.local.form_dict = None, frappe._dict()
 			# seed_demo refuses on a copy before it creates any user
@@ -576,7 +621,7 @@ def _check_http():
 	frappe.set_user("Administrator")
 	relax_snapshot_isolation()  # this connection already holds a snapshot while the requests write to the same rows
 	pw = frappe.generate_hash(length=24) + "aA1!"
-	a, b, c, d, e = AKUN_UJI
+	a, b, c, d, e, f, g, h = AKUN_UJI
 	flag_awal = {r: frappe.db.get_value("Role", r, "two_factor_auth") for r in PERLU_2FA}
 	setelan_awal = _pengaturan()
 	try:
@@ -609,19 +654,39 @@ def _check_http():
 					f"the refusal is an oracle: {isi.get('message')!r} vs {salah.get('message')!r}"
 				)
 
-		# 2. a copy: the OTP is the only way in for Pertamina's roles and the admin
+		# 2. a copy: the OTP is the only way in for every user but Administrator
+		import bpt.replikasi.akun as modul
+
 		segar()
-		for email, role in ((c, peran.PERTAMINA), (d, SYSMAN)):
+		for email, role in (
+			(c, peran.PERTAMINA),
+			(d, SYSMAN),
+			(f, "Stock User"),
+			(g, peran.PERTAMINA),
+			(h, peran.PERTAMINA),
+		):
 			_user_uji(email, role)
 			update_password(email, pw)
-			set_default(
-				f"{email}_otplogin", 1
-			)  # enrolled: step 1 sends no QR e-mail (a copy has no outgoing mail)
+			# enrolled: step 1 sends no QR e-mail (a copy has no outgoing mail)
+			set_default(f"{email}_otplogin", 1)
 		frappe.db.set_value("User", c, "last_password_reset_date", "2000-01-01", update_modified=False)
-		with konfig_uji(bpt_mode="salinan"):
-			pastikan()
+		frappe.db.commit()
+		# sessions opened by password before the copy had 2FA (a standalone site here): pastikan ends them
+		for email in (c, d):
+			code, sid, _ = masuk(email, pw)
+			assert sid and sesi_ada(email), f"control: a password session of {email} before 2FA: {code}"
+		asli = (
+			modul._akhiri_sesi
+		)  # only the throwaway users: a real call would end the developer's session too
+		modul._akhiri_sesi = lambda pengguna=None: asli(AKUN_UJI)
+		try:
+			with konfig_uji(bpt_mode="salinan"):
+				pastikan()
+		finally:
+			modul._akhiri_sesi = asli
 		frappe.db.commit()
 		frappe.clear_cache()
+		assert not sesi_ada(c) and not sesi_ada(d), "pastikan left the sessions opened before 2FA"
 		with konfig_uji(bpt_mode="salinan"):
 			# an old password does not turn into a reset key that signs in without the OTP
 			code, sid, isi = masuk(c, pw)
@@ -630,19 +695,21 @@ def _check_http():
 			)
 			assert not isi.get("redirect_to") and "Reset" not in str(isi.get("message")), isi
 			assert not sesi_ada(c)
-			# the OTP sign-in works for both: no lockout
-			for email in (c, d):
+			# the OTP sign-in works for an ordinary desk user too (Role All carries the flag): no lockout
+			for email in (c, d, f):
 				code, sid, isi = masuk_otp(email, pw)
 				assert code == 200 and sid, f"OTP sign-in of {email} on the copy: {code} {str(isi)[:200]}"
 				assert halaman(sid) == 200, f"{email}'s OTP session was refused"
-			# a reset key (Frappe's update_password signs in with no OTP): control on a standalone site, then the copy
+			# a reset key (Frappe's update_password signs in with no OTP): control on a standalone site, then the
+			# copy. The refused call has already committed the new password (Session.start commits before the
+			# hook): no session, the key cleared, so a second use is refused too
 			for mode_uji in ("tunggal", "salinan"):
 				segar()
-				frappe.db.delete("Sessions", {"user": c})
+				frappe.db.delete("Sessions", {"user": g})
 				kunci = frappe.generate_hash(length=32)
 				frappe.db.set_value(
 					"User",
-					c,
+					g,
 					{
 						"reset_password_key": sha256_hash(kunci),
 						"last_reset_password_key_generated_on": now_datetime(),
@@ -651,32 +718,78 @@ def _check_http():
 				)
 				frappe.db.commit()
 				with konfig_uji(bpt_mode=mode_uji):
-					code, sid, isi = minta(
-						"/api/method/frappe.core.doctype.user.user.update_password",
-						{"new_password": pw + "x", "key": kunci},
-					)
+					url = "/api/method/frappe.core.doctype.user.user.update_password"
+					code, sid, isi = minta(url, {"new_password": pw + "x", "key": kunci})
+					if mode_uji == "salinan":
+						segar()
+						assert not frappe.db.get_value("User", g, "reset_password_key"), (
+							"the reset key stayed"
+						)
+						code2, sid2, _ = minta(url, {"new_password": pw + "y", "key": kunci})
+						assert code2 == 410 and not sid2, (
+							f"a refused reset key was usable again: {code2} {sid2}"
+						)
 				if mode_uji == "tunggal":
 					assert sid, (
 						f"control: a reset key makes a session on a standalone site: {code} {str(isi)[:200]}"
 					)
 				else:
-					assert not sid and not sesi_ada(c), f"a reset key signed in on the copy: {code} {sid}"
+					assert not sid and not sesi_ada(g), f"a reset key signed in on the copy: {code} {sid}"
 					assert code in (401, 403), code
-			# 2FA turned off for the role by hand: a password alone must not sign in
-			for email, role in ((c, peran.PERTAMINA), (d, SYSMAN)):
+			# the e-mailed one-time login link (login_as, no OTP): control standalone, then the copy
+			for mode_uji in ("tunggal", "salinan"):
+				segar()
+				frappe.db.delete("Sessions", {"user": h})
+				frappe.db.commit()
+				kunci = frappe.generate_hash(length=32)
+				frappe.cache.set_value(f"one_time_login_key:{kunci}", h, expires_in_sec=300)
+				with konfig_uji(bpt_mode=mode_uji):
+					code, sid, isi = minta(
+						f"/api/method/frappe.www.login.login_via_key?key={kunci}", method="GET"
+					)
+				frappe.cache.delete_value(f"one_time_login_key:{kunci}")
+				if mode_uji == "tunggal":
+					assert sid, (
+						f"control: login_via_key makes a session on a standalone site: {code} {str(isi)[:200]}"
+					)
+				else:
+					assert not sid and not sesi_ada(h), f"login_via_key signed in on the copy: {code} {sid}"
+			# 2FA turned off by hand (every flag the user's roles carry): a password alone must not sign in
+			for email, roles in ((c, (peran.PERTAMINA, SEMUA)), (d, (SYSMAN, SEMUA)), (f, (SEMUA,))):
 				segar()
 				frappe.db.delete("Sessions", {"user": email})  # the OTP sessions above
-				frappe.db.set_value("Role", role, "two_factor_auth", 0)
+				for r in roles:
+					frappe.db.set_value("Role", r, "two_factor_auth", 0)
 				frappe.db.commit()
 				frappe.clear_cache()
-				code, sid, isi = masuk(email, pw + "x" if email == c else pw)
-				assert not sid and not sesi_ada(email), (
-					f"{email} signed in with 2FA off for {role}: {code} {sid}"
-				)
+				code, sid, isi = masuk(email, pw)
+				assert not sid and not sesi_ada(email), f"{email} signed in with 2FA off: {code} {sid}"
 				segar()
-				frappe.db.set_value("Role", role, "two_factor_auth", 1)
+				for r in roles:
+					frappe.db.set_value("Role", r, "two_factor_auth", 1)
 				frappe.db.commit()
 				frappe.clear_cache()
+			# replays against the 2FA login: only the right code from this password step makes a session
+			segar()
+			frappe.db.delete("Sessions", {"user": h})
+			frappe.db.commit()
+			code, _, isi = masuk(h, pw)
+			tmp = isi.get("tmp_id")
+			assert code == 200 and tmp, f"step 1 for the replays: {code} {str(isi)[:200]}"
+			segar()
+			bagus = pyotp.TOTP(get_otpsecret_for_(h)).now()
+			# a right code and tmp_id on a path that is not /api/method/login (v2)
+			code, sid, _ = minta("/api/v2/method/login", {"usr": h, "pwd": pw, "otp": bagus, "tmp_id": tmp})
+			assert not sid and not sesi_ada(h), f"/api/v2/method/login signed in: {code} {sid}"
+			# the password with a made-up code and tmp_id
+			code, sid, _ = minta(
+				"/api/method/login", {"usr": h, "pwd": pw, "otp": "123456", "tmp_id": "abcdefgh"}
+			)
+			assert not sid and not sesi_ada(h), f"a made-up OTP signed in: {code} {sid}"
+			# the right tmp_id with a wrong code (last: it counts as a failed attempt)
+			salah = f"{(int(bagus) + 1) % 1000000:06d}"
+			code, sid, _ = minta("/api/method/login", {"otp": salah, "tmp_id": tmp})
+			assert not sid and not sesi_ada(h), f"a wrong OTP signed in: {code} {sid}"
 
 		# 3. the cloud: a System Manager with a Pertamina role written by SQL has no token
 		segar()
