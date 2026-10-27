@@ -20,7 +20,9 @@ import frappe
 from bpt import utils
 from bpt.replikasi import skema, sumber
 
-POLA_NAMA = {"Retest Tabung": r"^RTB-\d{7}$", "Jejak Proses Tabung": r"^RTB-\d{7}-\d{2}$"}
+# autoname RTB-.####### pads to 7 digits and grows past them after RTB-9999999 (Task 13 leak hunt: a 7-digit-only
+# pattern would stop the copy for every BPT the day the series reaches RTB-10000000)
+POLA_NAMA = {"Retest Tabung": r"^RTB-\d{7,12}$", "Jejak Proses Tabung": r"^RTB-\d{7,12}-\d{2}$"}
 POLA_NAMA_HASH = r"^[a-z0-9]{10}$"  # Frappe's own name for a child row inserted through a controller
 POLA_BUKTI = r"^(IMG-[A-Za-z0-9-]{1,80}\.jpg)?$"
 
@@ -402,6 +404,18 @@ def _check():
 
 	def pola(h):
 		rt(h)["name"] = "RTB-1<script>"
+
+	# the series past 7 digits: RTB-10000000 and its trail rows RTB-10000000-NN pass; 13 digits do not
+	def delapan(h, nama="RTB-10000000"):
+		rt(h)["name"] = nama
+		for i, b in enumerate(rt(h)["jejak_proses"], 1):
+			b.update(name=f"{nama}-{i:02d}", parent=nama)
+		return h
+
+	panjang = halaman(delapan(copy.deepcopy(asli)), k, sumber.VERSI)
+	assert panjang["rekaman"]["Retest Tabung"][0]["name"] == "RTB-10000000"
+	assert panjang["rekaman"]["Retest Tabung"][0]["jejak_proses"][0]["name"] == "RTB-10000000-01"
+	tolak("nama 13 digit", delapan(copy.deepcopy(asli), "RTB-1000000000000"), "pola-nama:Retest Tabung")
 
 	tolak("nama", ubah(pola), "pola-nama:Retest Tabung")
 	tolak("nama int", ubah(lambda h: rt(h).update(name=1)), "pola-nama:Retest Tabung")

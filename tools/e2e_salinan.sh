@@ -31,6 +31,11 @@
 #      signing in on the cloud (same) are refused; the throwaway users are deleted afterwards.
 #   7. BPT Live on the copy as an Admin Pertamina (temporary password, OTP, ganti_sandi; a wrong old password is a
 #      417, not a logout): the "Data per" badge shows, the Asisten button does not.
+#      The account is removed afterwards (also on failure); its temporary password and OTP secret pass through a
+#      0600 file in <folder>, never an environment variable.
+#
+# CLOUD and ONPREM must be two different *.localhost sites and never bpt.localhost; `siapkan` checks both modes
+# before it writes anything, and writes the gate secret into site config from its file (never on a command line).
 set -euo pipefail
 
 aksi=${1:?usage: tools/e2e_salinan.sh siapkan|uji <folder>}
@@ -43,6 +48,15 @@ ONPREM=${ONPREM:-onprem.localhost}
 WEB=${WEB:-http://127.0.0.1:8001}
 PORT=${PORT:-8443}
 export E2E_DIR=$E E2E_WEB=$WEB E2E_CLOUD=$CLOUD E2E_ONPREM=$ONPREM
+# test sites only: it writes on both (DOs, a deleted retest, users, site config). Never the developer's main site.
+for s in "$CLOUD" "$ONPREM"; do
+	case "$s" in
+		bpt.localhost) echo "refused: $s is the developer's main site" >&2; exit 2 ;;
+		*.localhost) ;;
+		*) echo "refused: $s is not a *.localhost test site" >&2; exit 2 ;;
+	esac
+done
+[ "$CLOUD" != "$ONPREM" ] || { echo "refused: CLOUD and ONPREM are the same site" >&2; exit 2; }
 
 for f in ca.crt server.crt server.key klien.crt klien.key gerbang; do
 	[ -f "$E/$f" ] || { echo "missing $E/$f: run tools/ca_dev.sh $E first" >&2; exit 2; }
@@ -88,25 +102,24 @@ py() {
 	(cd "$BENCH/sites" && E2E_SITE="$1" "$BENCH/env/bin/python" -c "$PRELUDE")
 }
 
+# mode_ok [jadwal]: each site's exact bpt_mode; with `jadwal`, also its scheduler off
 mode_ok() {
-	py "$CLOUD" <<'PY'
-from bpt.replikasi import mode
-cek(mode() == "sumber", f"{frappe.local.site} must be bpt_mode sumber, is {mode()!r}")
-from frappe.utils.scheduler import is_scheduler_disabled
-cek(is_scheduler_disabled(), f"{frappe.local.site}: scheduler on (run siapkan, or bench disable-scheduler)")
-PY
-	py "$ONPREM" <<'PY'
-from bpt.replikasi import mode
-cek(mode() == "salinan", f"{frappe.local.site} must be bpt_mode salinan, is {mode()!r}")
-from frappe.utils.scheduler import is_scheduler_disabled
-cek(is_scheduler_disabled(), f"{frappe.local.site}: scheduler on (run siapkan, or bench disable-scheduler)")
-PY
+	E2E_HARUS=sumber E2E_JADWAL=${1:-} py "$CLOUD" <<<"$CEK_MODE"
+	E2E_HARUS=salinan E2E_JADWAL=${1:-} py "$ONPREM" <<<"$CEK_MODE"
 }
+CEK_MODE='
+from bpt.replikasi import mode
+harus = os.environ["E2E_HARUS"]
+cek(mode() == harus, f"{frappe.local.site} must be bpt_mode {harus}, is {mode()!r}")
+if os.environ.get("E2E_JADWAL"):
+	from frappe.utils.scheduler import is_scheduler_disabled
+	cek(is_scheduler_disabled(), f"{frappe.local.site}: scheduler on (run siapkan, or bench disable-scheduler)")
+'
 
 if [ "$aksi" = siapkan ]; then
+	mode_ok  # before anything is written: both sites are what the script thinks they are
 	# only this script runs putaran: a cron round would race it for the lock (`sibuk`) and pull its changes first
 	(cd "$BENCH" && bench --site "$CLOUD" disable-scheduler && bench --site "$ONPREM" disable-scheduler)
-	mode_ok
 	langkah "siapkan: cloud data, change log, replication client"
 	py "$CLOUD" <<'PY'
 from frappe.utils import nowdate
@@ -130,12 +143,17 @@ if not stok.tutup_terakhir(company) or stok.tutup_terakhir(company) < hari:
 	n = frappe.db.count("Retest Tabung", {"plant_floor": pf, "tanggal": hari})
 	stok.entry(company, "Material Receipt", [(stok.TABUNG, n)], tanggal=hari, jam="00:00:02", bpt_tanggal=hari)
 frappe.db.commit()
+# site config read from the 0600 files, never on a command line (ps shows arguments)
+import hashlib, ssl
+from frappe.installer import update_site_config
+with open(os.path.join(E, "gerbang")) as f:
+	update_site_config("bpt_replikasi_gerbang", f.read().strip())
+with open(os.path.join(E, "klien.crt")) as f:
+	sidik = hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
+update_site_config("bpt_replikasi_klien", {KLIEN: {"sidik": [sidik], "ip": ["127.0.0.1/32"]}})
+print("bpt_replikasi_klien sidik", sidik)
 PY
-	SIDIK=$(openssl x509 -in "$E/klien.crt" -outform DER | shasum -a 256 | cut -d' ' -f1)
 	cd "$BENCH"
-	bench --site "$CLOUD" set-config bpt_replikasi_gerbang "$(cat "$E/gerbang")"
-	bench --site "$CLOUD" set-config -p bpt_replikasi_klien \
-		"{\"replikasi@onprem.invalid\": {\"sidik\": [\"$SIDIK\"], \"ip\": [\"127.0.0.1/32\"]}}"
 	bench --site "$ONPREM" set-config bpt_salinan_url "https://localhost:$PORT"
 	bench --site "$ONPREM" set-config bpt_salinan_token_file "$E/token"
 	bench --site "$ONPREM" set-config bpt_salinan_sertifikat "$E/klien.crt"
@@ -173,7 +191,7 @@ if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then
 	echo "port $PORT is in use: stop the other gate first (this script runs its own)" >&2
 	exit 2
 fi
-mode_ok
+mode_ok jadwal
 gerbang_naik
 
 PUTARAN='
@@ -458,7 +476,26 @@ fi
 if ikut 7; then
 langkah "7. BPT Live on the copy as Admin Pertamina: 'Data per' badge, no Asisten button"
 ADMIN=admin.e2e@pertamina.invalid
-RAHASIA_ADMIN=$(py "$ONPREM" <<PY | tail -1
+RAHASIA="$E/admin_e2e.json"  # the temporary password and OTP secret: a 0600 file, never an env var or argument
+hapus_admin() {
+	rm -f "$RAHASIA"
+	py "$ONPREM" <<PY
+from frappe.sessions import clear_sessions
+from frappe.twofactor import clear_default
+EMAIL = "$ADMIN"
+if frappe.db.exists("User", EMAIL):
+	clear_sessions(EMAIL, force=True)
+	frappe.db.delete("Has Role", {"parent": EMAIL})
+	frappe.delete_doc("User", EMAIL, ignore_permissions=True, force=True)
+clear_default(f"{EMAIL}_otplogin")
+clear_default(f"{EMAIL}_otpsecret")
+frappe.db.commit()
+cek(not frappe.db.exists("User", EMAIL), "the e2e admin was not removed")
+print("removed", EMAIL)
+PY
+}
+trap 'gerbang_turun; hapus_admin' EXIT
+py "$ONPREM" <<PY
 from frappe.twofactor import get_otpsecret_for_, set_default
 from bpt.replikasi import akun
 EMAIL = "$ADMIN"
@@ -466,14 +503,17 @@ pw = akun.sandi_sementara(EMAIL) if frappe.db.exists("User", EMAIL) else akun.bu
 set_default(f"{EMAIL}_otplogin", 1)  # enrolled: no QR e-mail (the copy has no outgoing mail)
 rahasia = get_otpsecret_for_(EMAIL)
 frappe.db.commit()
-print(json.dumps({"pw": pw, "otp": rahasia}))
+with os.fdopen(os.open("$RAHASIA", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+	os.fchmod(f.fileno(), 0o600)
+	json.dump({"pw": pw, "otp": rahasia}, f)
 PY
-)
-(cd "$REPO/tools" && E2E_ADMIN=$ADMIN E2E_RAHASIA="$RAHASIA_ADMIN" node --input-type=module - <<'JS')
+(cd "$REPO/tools" && E2E_ADMIN=$ADMIN E2E_RAHASIA_FILE="$RAHASIA" node --input-type=module - <<'JS')
 import {chromium} from 'playwright-core';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 
-const {pw, otp} = JSON.parse(process.env.E2E_RAHASIA);
+const {pw, otp} = JSON.parse(fs.readFileSync(process.env.E2E_RAHASIA_FILE, 'utf8'));
+fs.rmSync(process.env.E2E_RAHASIA_FILE);  // read once; the shell removes it again on exit
 const base = `http://${process.env.E2E_ONPREM}:8001`.replace(':8001', ':' + new URL(process.env.E2E_WEB).port);
 const totp = (rahasia) => {  // RFC 6238, as pyotp: base32 secret, SHA-1, 30 s, 6 digits
   const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -542,5 +582,7 @@ try {
   await browser.close();
 }
 JS
+trap gerbang_turun EXIT
+hapus_admin
 fi
 printf '\nE2E LULUS: checks %s-7 passed\n' "$MULAI"

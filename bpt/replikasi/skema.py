@@ -172,6 +172,24 @@ def baca(doctype: str, nama: list[str]) -> list[dict]:
 	return induk
 
 
+TIPE_TEKS = ("Data", "Link", "Select", "Small Text", "Text", "Long Text", "Text Editor", "Code")
+
+
+def sudut_tersimpan() -> list[tuple[str, str, int]]:
+	"""Read only: (DocType, field, rows) for every sent text column (name included) of REPLIKA/ANAK whose stored
+	values hold "<" or ">". The copy's `periksa` refuses such a value and stops pulling, so a site that will become
+	(or is) the cloud must have none (Task 13: the seed's old "< 1,905" trail text)."""
+	hasil = []
+	for dt in (*REPLIKA, *ANAK):
+		tipe = {f.fieldname: f.fieldtype for f in frappe.get_meta(dt).fields}
+		for k in kolom(dt):
+			if k == "name" or tipe.get(k) in TIPE_TEKS:
+				n = frappe.db.sql(f"select count(*) from `tab{dt}` where `{k}` regexp '[<>]'")[0][0]
+				if n:
+					hasil.append((dt, k, n))
+	return hasil
+
+
 def _check():
 	"""Read-only. Every meta field is classified, nothing forbidden is exposed, and `baca` returns exactly `kolom`."""
 	from frappe.model import display_fieldtypes
@@ -222,6 +240,11 @@ def _check():
 		"tanggal differs from the DB"
 	)
 	assert baca("Retest Tabung", ["RTB-TIDAK-ADA"]) == [], "a missing name must be skipped"
+	sudut = sudut_tersimpan()
+	assert not sudut, (
+		f"stored replicated values with '<' or '>' (the copy refuses them): {sudut}; "
+		"migrate runs bpt.patches.jejak_tanpa_sudut for the old seed text, fix any other value by hand on the cloud"
+	)
 	for dt in ("User", "Jejak Proses Tabung"):
 		try:
 			baca(dt, [nama])

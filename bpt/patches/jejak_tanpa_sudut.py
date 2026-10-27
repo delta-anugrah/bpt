@@ -2,18 +2,21 @@
 and ">" in every replicated value (replikasi/periksa.py: `simpan` writes raw SQL, so Frappe's sanitizing never runs),
 so the first page with such a row stopped the puller for good (tahap Berhenti, `html:Jejak Proses Tabung.hasil`;
 found by Task 13's two-site run). This rewrites the stored text to setup.TEBAL_AFKIR's words and logs the retests
-for replication (a no-op outside mode sumber). Not on a copy: its rows come from the cloud."""
+for replication (a no-op outside mode sumber). Not on a copy: its rows come from the cloud. An unknown `bpt_mode`
+throws (`pastikan_mode`) instead of returning, so Frappe does not log the patch as done and it runs again once the
+mode is fixed (patches run before after_migrate's own mode check)."""
 
 import frappe
 
-from bpt.replikasi import log, salinan_atau_asing
+from bpt.replikasi import log, mode, pastikan_mode
 
 LAMA = " < 1,905 → afkir"
 BARU = " di bawah 1,905 → afkir"
 
 
 def execute():
-	if salinan_atau_asing():
+	pastikan_mode()
+	if mode() == "salinan":
 		return
 	induk = frappe.db.sql_list(
 		"select distinct parent from `tabJejak Proses Tabung` where hasil like %s", (f"%{LAMA}",)
