@@ -6,6 +6,7 @@ the single role `PERAN`, no Desk and no DocType permission; its BPT is `User.bpt
 machine sends. `Retest Tabung.id_mesin` is the idempotency key, so a resent batch never enters twice.
 """
 
+import hashlib
 import ipaddress
 import json
 import logging
@@ -536,6 +537,29 @@ TRIES = 4  # attempts per retest after a unique clash or a deadlock
 KUNCI_TUNGGU = 5  # seconds a batch waits for its BPT's lock before it answers `sibuk`
 
 
+def nama_kunci(plant_floor: str, db_name: str | None = None) -> str:
+	"""The BPT's GET_LOCK name. Lock names are server-wide: the database's name keeps two sites on one MariaDB (the
+	dev bench's bpt.localhost and cloud.localhost seed the same Plant Floors) from blocking each other's batches, and a
+	hash keeps two long Plant Floor names from merging under MariaDB's 64-character cap (like log._kunci())."""
+	db = frappe.conf.db_name if db_name is None else db_name
+	return "bpt_mesin:" + hashlib.sha1(f"{db}:{plant_floor}".encode()).hexdigest()[:40]
+
+
+GALAT_INDEKS = 1176  # MariaDB ER_KEY_DOES_NOT_EXIST: FORCE INDEX on an index a migrate has not made yet
+
+
+def _kode_galat(e: BaseException) -> str:
+	"""The audit's `galat` of an unexpected error: "indeks" for a missing index (MariaDB 1176, between a deploy and
+	its migrate), else the exception class name. Never the message."""
+	x = e
+	while x is not None:
+		args = getattr(x, "args", ())
+		if args and args[0] == GALAT_INDEKS:
+			return "indeks"
+		x = x.__cause__
+	return type(e).__name__
+
+
 def _ambil_kunci(nama: str) -> bool:
 	"""MariaDB's named lock (GET_LOCK): True when this connection holds it. NULL (an error) counts as not held."""
 	return frappe.db.sql("select get_lock(%s, %s)", (nama, KUNCI_TUNGGU))[0][0] == 1
@@ -657,9 +681,14 @@ def kirim(versi=None, retest=None, **kwargs):
 	if not _kiriman_sah(versi, retest):
 		audit(hasil="tolak:parameter", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor)
 		frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
-	nama_kunci, kunci_dipegang = f"bpt_mesin:{jaga.plant_floor}"[:64], False
+	# the batch lives on in `retest` only: Frappe's deadlock and timeout paths (database.sql) call log_error, which
+	# stores the request's form_dict in Error Log (a deferred insert our rollback cannot undo) and sends it to Sentry
+	cmd = (getattr(frappe.local, "form_dict", None) or {}).get("cmd")
+	frappe.local.form_dict = frappe._dict(cmd=cmd) if cmd else frappe._dict()
+	kunci, kunci_dipegang = nama_kunci(jaga.plant_floor), False
+	hasil = [None] * len(retest)
 	try:
-		hasil, siap, dilihat = [None] * len(retest), [], set()
+		siap, dilihat = [], set()
 		for i, r in enumerate(retest):
 			data, alasan = periksa_retest(r, jaga.plant_floor)
 			if alasan:
@@ -681,7 +710,7 @@ def kirim(versi=None, retest=None, **kwargs):
 			# connection. Committed first (nothing is written yet), so the counts read what the last batch of this
 			# BPT committed; the batch is committed again before the lock is released.
 			frappe.db.commit()
-			if not _ambil_kunci(nama_kunci):
+			if not _ambil_kunci(kunci):
 				kunci_dipegang = False
 				replikasi.audit_terbatas(
 					"mesin-sibuk",
@@ -699,14 +728,22 @@ def kirim(versi=None, retest=None, **kwargs):
 		if kunci_dipegang:
 			frappe.db.commit()  # before the lock is released: the next batch of this BPT counts these
 	except Exception as e:
-		# never Frappe's 500 (its error log keeps the request form): all of it rolled back, the class name only
+		# never Frappe's 500 (its error log keeps the request form). The retest in flight is rolled back; the ones
+		# before it were committed one by one and stay (a resend answers `sudah` for them): `baru` counts them
 		frappe.db.rollback()
 		frappe.clear_messages()
-		audit(hasil="galat", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor, galat=type(e).__name__)
+		audit(
+			hasil="galat",
+			id=jaga.id,
+			user=jaga.user,
+			plant_floor=jaga.plant_floor,
+			galat=_kode_galat(e),
+			baru=sum(1 for h in hasil if h and h.get("hasil") == "baru"),
+		)
 		frappe.throw(f"Gagal memproses. ID {jaga.id}", frappe.ValidationError)
 	finally:
 		if kunci_dipegang:
-			_lepas_kunci(nama_kunci)  # also on an error: the named lock must never outlive the batch
+			_lepas_kunci(kunci)  # also on an error: the named lock must never outlive the batch
 	frappe.clear_messages()
 	jumlah = {k: sum(h["hasil"] == k for h in hasil) for k in ("baru", "sudah", "tolak")}
 	ms = round((time.monotonic() - mulai) * 1000)
@@ -1163,7 +1200,7 @@ def _check_wsgi():
 					hasil_utas[nama] = (r.status_code, r.get_data(as_text=True))
 
 				def kunci_dipakai(pf_):
-					return frappe.db.sql("select is_used_lock(%s)", f"bpt_mesin:{pf_}")[0][0] is not None
+					return frappe.db.sql("select is_used_lock(%s)", nama_kunci(pf_))[0][0] is not None
 
 				frappe.db.commit()
 				ini.KUNCI_TUNGGU = 1
@@ -2183,6 +2220,8 @@ def _uji_kirim(akun: list):
 		)
 		assert satu(kirim_oleh(m1, [contoh(kunci_ras)]))["hasil"] == "sudah"
 
+		_uji_galat(m1, pf, contoh, kirim_oleh, retest_dari)
+
 		# the cap's two counts read the composite indexes of INDEKS (a day's rows or the table's tail are never
 		# scanned: a count over them must not make a Desk save of another BPT wait)
 		for per_tanggal, kolom in ((False, "creation"), (True, "tanggal")):
@@ -2273,6 +2312,140 @@ def _uji_kirim(akun: list):
 			assert satu(kirim_oleh(m1, [contoh(waktu_baca=iso(60 * 24 * 5))]))["hasil"] == "baru", (
 				"another tanggal is not capped"
 			)
+
+
+def _uji_galat(m1, pf, contoh, kirim_oleh, retest_dari):
+	"""Final review RISK H, I, J (inside `_uji_kirim`, rolled back with it). `kirim`'s own commits and rollbacks are
+	turned into a savepoint here, as in production they end or undo the retest in flight only."""
+	import pymysql
+	from frappe.utils.error import get_error_metadata
+
+	import bpt.mesin as ini
+	from bpt.replikasi import konfig_uji, log
+
+	sp = "cek_kirim_galat"
+	asli = (
+		frappe.db.commit,
+		frappe.db.rollback,
+		frappe.db.execute_query,
+		frappe.log_error,
+		ini.audit,
+		ini._tulis,
+	)
+	asli_rb = asli[1]
+	dicatat, diaudit, kesalahan = [], [], {}
+
+	def log_palsu(title=None, *a, **kw):
+		# what Frappe's log_error would store (and send to Sentry), never inserted here
+		dicatat.append((title, get_error_metadata(), json.dumps(dict(frappe.local.form_dict), default=str)))
+
+	def exec_palsu(query, values=None, *a, **kw):
+		q = query.lstrip().lower()
+		for (awal, tabel), kode in list(kesalahan.items()):
+			if q.startswith(awal) and f"`tab{tabel}`" in q:
+				del kesalahan[(awal, tabel)]
+				raise pymysql.err.OperationalError(kode, "uji")
+		return asli[2](query, values, *a, **kw)
+
+	def rollback(*, save_point=None, chain=False):
+		asli_rb(save_point=save_point or sp)
+
+	frappe.db.savepoint(sp)
+	frappe.db.commit = lambda *a, **k: frappe.db.savepoint(sp)
+	frappe.db.rollback = rollback
+	frappe.db.execute_query = exec_palsu
+	frappe.log_error = log_palsu
+	ini.audit = lambda **isi: diaudit.append(isi)
+	db2 = None
+	try:
+		# RISK I: a deadlock on the retest's insert. Frappe logs "Query deadlocked" with the request's form_dict;
+		# kirim cleared it once the batch passed _kiriman_sah, so neither Error Log nor Sentry gets the batch
+		r = contoh()
+		kesalahan[("insert into", "retest tabung")] = 1213
+		frappe.set_user(m1)  # before the form: set_user clears form_dict
+		try:
+			frappe.local.form_dict = frappe._dict(cmd="bpt.mesin.kirim", versi=1, retest=[r])
+			h = kirim(versi=1, retest=[r])
+			form_nanti = dict(frappe.local.form_dict)
+		finally:
+			frappe.set_user("Administrator")
+		assert h["hasil"][0]["hasil"] == "baru" and retest_dari(m1, r["id_mesin"]), f"not stored once: {h}"
+		assert dicatat and dicatat[0][0] == "Query deadlocked", (
+			"the forced deadlock did not reach Frappe's log"
+		)
+		for title, meta, form in dicatat:
+			for rahasia in (r["id_mesin"], r["kode"]):
+				assert rahasia not in meta and rahasia not in form, (
+					f"the batch reached Frappe's {title!r} log"
+				)
+		assert form_nanti == {"cmd": "bpt.mesin.kirim"}, (
+			f"kirim left the batch in form_dict: {list(form_nanti)}"
+		)
+		assert not kesalahan
+
+		# RISK J: the second retest fails with an unexpected error: the first stays (with its cylinder and its log
+		# row), the answer is 417, the audit line counts what was stored, a resend answers sudah then baru
+		with konfig_uji(bpt_mode="sumber"):
+			r1, r2 = contoh(), contoh()  # the same waktu_baca: stored in the batch's order
+			n_log = frappe.db.count("Log Replikasi")
+			panggil = [0]
+
+			def tulis_rusak(*a, **kw):
+				panggil[0] += 1
+				if panggil[0] == 2:
+					raise RuntimeError("uji")
+				return asli[5](*a, **kw)
+
+			ini._tulis = tulis_rusak
+			try:
+				kirim_oleh(m1, [r1, r2])
+				raise AssertionError("an unexpected error was answered as a success")
+			except frappe.ValidationError as e:
+				frappe.clear_messages()
+				assert "Gagal memproses. ID" in str(e), str(e)
+			finally:
+				ini._tulis = asli[5]
+			assert diaudit[-1]["hasil"] == "galat" and diaudit[-1]["baru"] == 1, diaudit[-1]
+			assert diaudit[-1]["galat"] == "RuntimeError", diaudit[-1]
+			d1 = retest_dari(m1, r1["id_mesin"])
+			assert d1 and frappe.db.exists("Tabung LPG", r1["kode"]) and not retest_dari(m1, r2["id_mesin"])
+			assert frappe.db.count("Log Replikasi") > n_log, "the stored retest has no log row"
+			h = kirim_oleh(m1, [r1, r2])
+			assert [x["hasil"] for x in h["hasil"]] == ["sudah", "baru"], h
+
+		# a missing index (MariaDB 1176: FORCE INDEX between a deploy and its migrate): 417 with galat "indeks"
+		kesalahan[("select count(*)", "retest tabung")] = GALAT_INDEKS
+		try:
+			kirim_oleh(m1, [contoh()])
+			raise AssertionError("a missing index was answered as a success")
+		except frappe.ValidationError as e:
+			frappe.clear_messages()
+			assert "Gagal memproses. ID" in str(e), str(e)
+		assert diaudit[-1]["galat"] == "indeks" and diaudit[-1]["baru"] == 0, diaudit[-1]
+
+		# RISK H: the lock name carries the database; a lock of the same BPT on another database blocks nothing
+		assert nama_kunci(pf) != nama_kunci(pf, "db_lain") and len(nama_kunci("x" * 200)) <= 64
+		assert nama_kunci("x" * 60 + "A") != nama_kunci("x" * 60 + "B"), "long names share a lock"
+		db2 = log._koneksi_kedua()
+		assert db2.sql("select get_lock(%s, 0)", nama_kunci(pf, "db_lain"))[0][0] == 1
+		assert (
+			db2.sql("select get_lock(%s, 0)", f"bpt_mesin:{pf}"[:64])[0][0] == 1
+		)  # the old, server-wide name
+		h = kirim_oleh(m1, [contoh()])
+		assert h["hasil"][0]["hasil"] == "baru", f"another database's lock made kirim wait: {h}"
+		# the same database's lock still serialises one BPT's batches
+		assert db2.sql("select get_lock(%s, 0)", nama_kunci(pf))[0][0] == 1
+		h = kirim_oleh(m1, [contoh()])
+		assert h.get("kode") == "sibuk", h
+	finally:
+		frappe.db.commit, frappe.db.rollback, frappe.db.execute_query = asli[0], asli[1], asli[2]
+		frappe.log_error, ini.audit, ini._tulis = asli[3], asli[4], asli[5]
+		frappe.local.form_dict = frappe._dict()
+		frappe.local.response.pop("http_status_code", None)
+		frappe.cache.delete(replikasi.kunci_tolak("mesin-sibuk", m1))
+		if db2:
+			db2.sql("select release_all_locks()")
+			db2.close()
 
 
 _HAPUS = object()  # a test marker: drop this key from the sample retest
