@@ -27,9 +27,9 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   `_comments`, `do_terakhir`, `warehouse`, costs, `operator`, ...) can never appear in `kolom()`.
 - SQL is generated: column names only from `kolom()` (backticked), values only as `%s` parameters, no `select *`.
   `REPLIKA` is in dependency order (links exist before the record). Replicated: Workstation Type, Plant Floor,
-  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung), Downtime Entry. Not: Alokasi Tabung (the copy
-  owns it and pushes it to the cloud, design §6.6, planned in P3) and Company (`bpt_paket`). Design revision 3
-  (2026-10-27) drops Downtime Entry from `REPLIKA`; until P3 Task 1 lands, the code still sends it.
+  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung). Not: Downtime Entry (design rev 3: the copy has no downtime screen; the
+  Workstation's `status` and `bpt_mati_sejak` still replicate), Alokasi Tabung (the
+  copy owns it and pushes it to the cloud, design §6.6, planned in P3) and Company (`bpt_paket`).
 - **`simpan(doctype, rekaman, oleh)`** is the on-prem writer: parameterised SQL upsert, never a Document. A controller
   or doc_event would repeat what the cloud already did (`RetestTabung.after_insert`, `utils.workstation_changed` ->
   `catat_downtime`, `peran.ubah`). It keeps the source's `creation`/`modified`, sets `owner`/`modified_by` to `oleh`,

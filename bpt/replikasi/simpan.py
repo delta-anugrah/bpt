@@ -4,7 +4,8 @@
 The on-prem copy must hold the cloud's records exactly as they are, so `simpan` writes rows with parameterised SQL
 and never builds a document. A controller or doc_event would double the side effects the cloud already ran:
 `RetestTabung.after_insert` would bump `Tabung LPG.jumlah_retest` and the status a second time, and a Workstation
-`on_update` would run `utils.workstation_changed` -> `catat_downtime` (a duplicate Downtime Entry) and `peran.ubah`.
+`on_update` would run `utils.workstation_changed` -> `catat_downtime` (a Downtime Entry the copy must not have)
+and `peran.ubah`.
 Only the tables and columns in `skema.REPLIKA`/`ANAK` are touched; `creation` and `modified` of the source are kept,
 `owner` and `modified_by` become the local replication user. It does not commit (the caller owns the transaction, so
 the cursor can move atomically with the rows) and does not validate (the puller does, P3).
@@ -144,7 +145,7 @@ def _check():
 			== tabung
 		), "simpan changed the Tabung LPG (a controller ran)"
 
-		# 3. no workstation side effects
+		# 3. no workstation side effects (Downtime Entry is not replicated; its count only proves the hook did not run)
 		ws = frappe.db.get_value(
 			"Workstation", {"status": "Production", "plant_floor": ["is", "set"]}, "name", order_by="name"
 		)

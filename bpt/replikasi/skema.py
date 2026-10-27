@@ -108,18 +108,6 @@ REPLIKA = {
 		"anak": {"jejak_proses": "Jejak Proses Tabung"},
 		"tidak": (),
 	},
-	"Downtime Entry": {
-		"field": (
-			"naming_series",
-			"workstation",
-			"from_time",
-			"to_time",
-			"downtime",
-			"stop_reason",
-			"remarks",
-		),
-		"tidak": ("operator",),
-	},
 }
 ANAK = {
 	"Jejak Proses Tabung": {
@@ -208,6 +196,13 @@ def _check():
 				f"{dt}.{nama} must point at an ANAK DocType"
 			)
 		assert not set(TERLARANG) & set(kolom(dt)), f"{dt}: kolom() exposes a forbidden key"
+
+	# Downtime Entry is not replicated (design rev 3 §5): the on-prem copy has no downtime screen.
+	assert "Downtime Entry" not in REPLIKA, "Downtime Entry must not be in REPLIKA"
+	from bpt.replikasi import konfig_uji, log
+
+	with konfig_uji(bpt_mode="sumber"):
+		assert not log._aktif("Downtime Entry"), "the change log must not log Downtime Entry"
 
 	nama = frappe.db.get_value("Retest Tabung", {}, "name", order_by="name")
 	assert nama, "run bpt.setup.seed_demo first"
