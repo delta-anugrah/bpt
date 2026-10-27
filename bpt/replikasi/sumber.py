@@ -31,13 +31,15 @@ Every refusal is the same generic text with a request id (`replikasi.tolak`); th
 import hashlib
 import hmac
 import ipaddress
+import json
 import os
+import re
 import secrets
 import ssl
 import time
 from contextlib import contextmanager
-from datetime import date
-from typing import NoReturn
+from datetime import date, datetime, timedelta
+from typing import Any, NoReturn
 from urllib.parse import unquote
 
 import frappe
@@ -51,6 +53,7 @@ METODE = (
 	"bpt.replikasi.sumber.ringkasan",
 	"bpt.replikasi.sumber.daftar",
 	"bpt.replikasi.sumber.ambil",
+	"bpt.replikasi.sumber.alokasi",
 )
 VERSI = 1  # wire format version
 BATAS_PANGGIL = 120  # calls per JENDELA s per certificate; config bpt_replikasi_batas_panggil overrides
@@ -59,6 +62,12 @@ BATAS_HALAMAN = 1000  # most log rows per tarik page
 BATAS_DETIK = 30  # one request's time budget, and max_statement_time of every endpoint's queries
 RENTANG_MAKS = 400  # most days one ringkasan covers
 AMBIL_MAKS = 500  # most names one ambil returns
+ALOKASI_BARIS = 1000  # most Alokasi rows one push carries (§6.6)
+ALOKASI_BYTE = 400_000  # most bytes of its JSON, checked before parsing (a row is at most ~250)
+ALOKASI_DEPAN = 300  # seconds a row's `diubah` may be ahead of the cloud's clock
+ALOKASI_TIDAK_ADA = 50  # names not found here sent back at most
+_KUNCI_ALOKASI = frozenset(("bpt", "alokasi_harian", "annealing", "diubah"))
+_POLA_DIUBAH = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?")
 
 
 def sidik(pem_escaped: str | None) -> str:
@@ -434,6 +443,114 @@ def ambil(versi: int | str | None = None, doctype: str | None = None, nama: str 
 	return {"versi": VERSI, "id": jaga.id, "waktu_server": frappe.utils.now(), "rekaman": hasil}
 
 
+def _baris_alokasi(baris) -> list[tuple[str, int, int, datetime]]:
+	"""The pushed rows, whole or not at all (§6.6): a JSON list of at most ALOKASI_BARIS dicts with exactly `bpt`
+	(1-140 characters, no control character), `alokasi_harian` (an int 0..ALOKASI_MAKS, never a bool, float or
+	string), `annealing` (0 or 1, the same) and `diubah` (`YYYY-MM-DD HH:MM:SS[.ffffff]`, at most ALOKASI_DEPAN
+	seconds ahead of this server's clock), each BPT once (as MariaDB compares names). Anything else: ValueError."""
+	from bpt.alokasi import ALOKASI_MAKS
+
+	if not isinstance(baris, str) or len(baris.encode()) > ALOKASI_BYTE:
+		raise ValueError
+	daftar_baris = json.loads(baris)
+	if not isinstance(daftar_baris, list) or len(daftar_baris) > ALOKASI_BARIS:
+		raise ValueError
+	batas_depan = frappe.utils.now_datetime() + timedelta(seconds=ALOKASI_DEPAN)
+	hasil, dilihat = [], set()
+	for b in daftar_baris:
+		if not isinstance(b, dict) or set(b) != _KUNCI_ALOKASI:
+			raise ValueError
+		bpt, n, an, diubah = b["bpt"], b["alokasi_harian"], b["annealing"], b["diubah"]
+		if (
+			not isinstance(bpt, str)
+			or not 0 < len(bpt) <= 140
+			or any(ord(c) < 32 or c == "\x7f" for c in bpt)
+		):
+			raise ValueError
+		if type(n) is not int or not 0 <= n <= ALOKASI_MAKS or type(an) is not int or an not in (0, 1):
+			raise ValueError
+		if not isinstance(diubah, str) or not _POLA_DIUBAH.fullmatch(diubah):
+			raise ValueError
+		waktu = datetime.fromisoformat(diubah)
+		if waktu > batas_depan:
+			raise ValueError
+		lipat = _lipat(bpt)
+		if lipat in dilihat:
+			raise ValueError
+		dilihat.add(lipat)
+		hasil.append((bpt, n, an, waktu))
+	return hasil
+
+
+@frappe.whitelist(methods=["POST"])
+def alokasi(versi: int | str | None = None, baris: Any = None) -> dict:
+	"""The copy pushes its Alokasi Tabung figures (§6.6, T25): the one write path from the copy to the cloud. `baris`
+	is validated whole first (`_baris_alokasi`; one bad row refuses the call, 417). A row is applied only when its
+	`diubah` (the copy's `modified`) is newer than the stored `diubah_salinan`, so a replay or a push that arrives
+	late never overwrites newer figures (Review Focus 2); the rows are read `for update`, so two pushes at once
+	apply in order. Names the cloud does not have are skipped and returned (at most ALOKASI_TIDAK_ADA). Written
+	with `db.set_value(update_modified=False)` and `frappe.flags.bpt_replikasi` (past `alokasi.cek_tulis`); Alokasi
+	Tabung is not in `REPLIKA`, so there is no change log row to write. `baris` is untyped so Frappe's own argument
+	check (whose error names the argument) never answers before `_jaga`."""
+	from bpt.alokasi import DT
+
+	mulai = time.monotonic()
+	jaga = _jaga()
+	_versi(jaga, versi)
+	try:
+		daftar_baris = _baris_alokasi(baris)
+	except TypeError, ValueError, RecursionError:
+		_tolak_parameter(jaga, metode="alokasi")
+
+	diterima, lewat, tidak_ada = 0, 0, []
+	with _batas_waktu(jaga, "alokasi"):
+		ada = {}
+		nama = [b[0] for b in daftar_baris]
+		for i in range(0, len(nama), 500):
+			potong = nama[i : i + 500]
+			for n, d in frappe.db.sql(
+				f"select `name`, `diubah_salinan` from `tab{DT}` where `name` in ({', '.join(['%s'] * len(potong))}) "
+				"for update",
+				potong,
+			):
+				ada[_lipat(n)] = (n, d)
+		lama_flag = frappe.flags.bpt_replikasi
+		frappe.flags.bpt_replikasi = True
+		try:
+			for bpt, n, an, waktu in daftar_baris:
+				simpan = ada.get(_lipat(bpt))
+				if simpan is None:
+					tidak_ada.append(bpt)
+				elif simpan[1] and waktu <= frappe.utils.get_datetime(simpan[1]):
+					lewat += 1
+				else:
+					frappe.db.set_value(
+						DT,
+						simpan[0],
+						{"alokasi_harian": n, "annealing": an, "diubah_salinan": waktu},
+						update_modified=False,
+					)
+					diterima += 1
+		finally:
+			frappe.flags.bpt_replikasi = lama_flag
+	_ok(
+		jaga,
+		"alokasi",
+		mulai,
+		baris=len(daftar_baris),
+		diterima=diterima,
+		lewat=lewat,
+		tidak_ada=len(tidak_ada),
+	)
+	return {
+		"versi": VERSI,
+		"id": jaga.id,
+		"diterima": diterima,
+		"lewat": lewat,
+		"tidak_ada": tidak_ada[:ALOKASI_TIDAK_ADA],
+	}
+
+
 def buat_klien(email: str, keluar: str) -> str:
 	"""Create or rotate the replication client (mode sumber only): a Website User whose only role is `PERAN`, no
 	password, a fresh API key and secret (the old key stops working) written as `key:secret` to `keluar`, 0600 from
@@ -568,7 +685,7 @@ def _check():
 	import secrets
 	import tempfile
 	from datetime import UTC, datetime, timedelta
-	from urllib.parse import quote
+	from urllib.parse import quote, urlencode
 
 	import frappe.app
 	from cryptography import x509
@@ -698,6 +815,7 @@ def _check():
 
 	klien = {AKUN_UJI: {"sidik": [sidik_a], "ip": ["203.0.113.0/24"]}}
 	peran_ada = frappe.db.exists("Role", replikasi.PERAN)  # leave a real one alone
+	alokasi_asli = {}  # Alokasi Tabung rows the push changes, restored in finally
 	try:
 		with replikasi.konfig_uji(
 			bpt_mode="sumber", bpt_replikasi_gerbang=gerbang, bpt_replikasi_klien=klien
@@ -1027,6 +1145,143 @@ def _check():
 					f"Desk user read Log Replikasi via {path}: {code} {body[:200]}"
 				)
 
+			# 13. alokasi (§6.6, T25, Review Focus 2): the copy's push, the one write path to the cloud
+			from bpt import alokasi as al
+
+			frappe.cache.delete(kunci_rl)
+			url_al = f"{pfx}alokasi"
+			dua = frappe.get_all(
+				al.DT, filters={"plant_floor": ("is", "set")}, pluck="name", order_by="name", limit=2
+			)
+			assert len(dua) == 2, "want two Alokasi rows of seeded BPTs: run bpt.setup.seed_demo first"
+			for n in dua:
+				alokasi_asli[n] = frappe.db.get_value(al.DT, n, [*al.DIJAGA, "modified"], as_dict=True)
+
+			def baca_al():
+				frappe.db.rollback()  # a fresh snapshot: the request committed on its own connection
+				return {n: frappe.db.get_value(al.DT, n, [*al.DIJAGA, "modified"], as_dict=True) for n in dua}
+
+			def dorong(isi, token=baru, metode="POST", **ganti):
+				form = {"versi": "1", "baris": isi if isinstance(isi, str) else frappe.as_json(isi)}
+				form.update(ganti)
+				form = {k: v for k, v in form.items() if v is not None}
+				if metode == "GET":
+					return call(f"{url_al}?{urlencode(form)}", headers=lengkap(token))
+				return call(url_al, method=metode, headers=lengkap(token), **form)
+
+			sekarang = frappe.utils.now_datetime()
+			t1 = str(sekarang - timedelta(minutes=1))
+			baris_ok = [
+				{"bpt": dua[0], "alokasi_harian": 1234, "annealing": 1, "diubah": t1},
+				{"bpt": dua[1], "alokasi_harian": 0, "annealing": 0, "diubah": t1},
+			]
+			code, data, body = dorong(baris_ok)
+			m = data.get("message") or {}
+			assert code == 200 and m.get("diterima") == 2 and m.get("lewat") == 0, (
+				f"alokasi: {code} {body[:300]}"
+			)
+			assert m["tidak_ada"] == [] and m["versi"] == VERSI and m["id"], m
+			id_al = m["id"]
+			sesudah = baca_al()
+			for n, b in zip(dua, baris_ok, strict=True):
+				assert (sesudah[n].alokasi_harian, sesudah[n].annealing) == (
+					b["alokasi_harian"],
+					b["annealing"],
+				)
+				assert sesudah[n].modified == alokasi_asli[n].modified, "the push moved modified"
+				assert sesudah[n].diubah_salinan == frappe.utils.get_datetime(t1), sesudah[n].diubah_salinan
+			# a replay: skipped
+			code, data, body = dorong(baris_ok)
+			m = data.get("message") or {}
+			assert code == 200 and (m.get("diterima"), m.get("lewat")) == (0, 2), (
+				f"replay: {code} {body[:300]}"
+			)
+			# a push that arrives late (or a copy restored from an old backup): skipped, the figures never go back
+			lama_baris = [
+				{
+					**baris_ok[0],
+					"alokasi_harian": 9,
+					"annealing": 0,
+					"diubah": str(sekarang - timedelta(hours=1)),
+				}
+			]
+			code, data, body = dorong(lama_baris)
+			m = data.get("message") or {}
+			assert code == 200 and (m.get("diterima"), m.get("lewat")) == (0, 1), (
+				f"late push: {code} {body[:300]}"
+			)
+			assert baca_al() == sesudah, "a late push changed the figures"
+			# names the cloud does not have (HTML included: only looked up): reported, nothing written
+			asing = ["BPT Tidak Ada Cek", "<img src=x onerror=alert(1)>"]
+			code, data, body = dorong([{**baris_ok[1], "bpt": x, "diubah": str(sekarang)} for x in asing])
+			m = data.get("message") or {}
+			assert code == 200 and m.get("tidak_ada") == asing and m.get("diterima") == 0, (
+				f"{code} {body[:300]}"
+			)
+			assert baca_al() == sesudah
+
+			# one bad row refuses the whole call, before anything is written
+			t2 = str(sekarang)
+			baik = {"bpt": dua[1], "alokasi_harian": 77, "annealing": 1, "diubah": t2}
+			buruk = {
+				"negatif": {"alokasi_harian": -1},
+				"di atas batas": {"alokasi_harian": al.ALOKASI_MAKS + 1},
+				"annealing 2": {"annealing": 2},
+				"annealing bool": {"annealing": True},
+				"alokasi bool": {"alokasi_harian": True},
+				"alokasi string": {"alokasi_harian": "5"},
+				"alokasi float": {"alokasi_harian": 5.0},
+				"alokasi null": {"alokasi_harian": None},
+				"diubah satu jam di depan": {"diubah": str(sekarang + timedelta(hours=1))},
+				"diubah bentuk lain": {"diubah": sekarang.isoformat()},
+				"diubah bukan tanggal": {"diubah": "2026-13-45 99:99:99"},
+				"diubah angka": {"diubah": 1730000000},
+				"bpt kosong": {"bpt": ""},
+				"bpt angka": {"bpt": 5},
+				"bpt panjang": {"bpt": "x" * 141},
+				"bpt kontrol": {"bpt": dua[0] + "\n"},
+			}
+			kasus_al = {n: [{**baris_ok[0], "diubah": t2, **g}, baik] for n, g in buruk.items()}
+			kasus_al["kunci kurang"] = [{k: v for k, v in baik.items() if k != "diubah"}]
+			kasus_al["kunci lebih"] = [{**baik, "mor": "MOR 1"}]
+			kasus_al["bpt ganda"] = [baik, {**baik, "bpt": dua[1].upper()}]
+			kasus_al["1001 baris"] = [{**baik, "bpt": f"Cek {i}"} for i in range(ALOKASI_BARIS + 1)]
+			kasus_al["bukan list"] = baik
+			kasus_al["baris bukan dict"] = [[dua[1], 77, 1, t2]]
+			kasus_al["bukan JSON"] = "bukan-json"
+			kasus_al["terlalu besar"] = "[" + " " * ALOKASI_BYTE + "]"
+			kasus_al["bersarang"] = "[" * 100_000 + "]" * 100_000
+			for nama, isi in kasus_al.items():
+				code, _, body = dorong(isi)
+				assert code == 417 and "Parameter tidak valid" in body and id_dari(body), (
+					f"alokasi {nama}: {code} {body[:200]}"
+				)
+			for nama, ganti in (("versi 2", {"versi": "2"}), ("tanpa baris", {"baris": None})):
+				code, _, body = dorong([baik], **ganti)
+				assert code == 417 and "Parameter tidak valid" in body, f"alokasi {nama}: {code} {body[:200]}"
+			assert baca_al() == sesudah, "a refused push wrote"
+			frappe.cache.delete(kunci_rl)
+
+			# who may call it: GET, a Desk user's token, a Desk user's session are refused, nothing written
+			code, _, body = dorong([baik], metode="GET")
+			assert code in (403, 405), f"alokasi by GET: {code} {body[:200]}"
+			code, _, body = dorong([baik], token=token_desk)
+			assert code == 403, f"a Desk user's token on alokasi: {code} {body[:200]}"
+			code, _, body = call(
+				url_al,
+				client=d,
+				method="POST",
+				headers=lengkap("x", Authorization=None),
+				versi="1",
+				baris=frappe.as_json([baik]),
+			)
+			assert code == 403, f"a Desk session on alokasi: {code} {body[:200]}"
+			assert baca_al() == sesudah, "a refused caller wrote"
+			# and the good row still goes through afterwards
+			code, data, body = dorong([baik])
+			assert code == 200 and data["message"]["diterima"] == 1, f"{code} {body[:200]}"
+			assert baca_al()[dua[1]].alokasi_harian == 77
+
 		# 9. the audit log: a success and a refusal, each with "hasil"; never the gate or a PEM
 		# rotated files too (bpt.replikasi.log.1, ...): the id may sit in any of them
 		isi = "".join(open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")))
@@ -1062,10 +1317,21 @@ def _check():
 			assert any(i in b and '"hasil":"ok"' in b and '"metode"' in b for b in isi.splitlines()), (
 				f"no ok audit line for reconciliation call {i}"
 			)
+		assert any(
+			id_al in b and '"hasil":"ok"' in b and '"metode":"alokasi"' in b and '"diterima":2' in b
+			for b in isi.splitlines()
+		), "no ok audit line with counts for the alokasi push"
 		assert gerbang not in isi and "BEGIN CERTIFICATE" not in isi, "the audit log holds a secret or a PEM"
 	finally:
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+		from bpt.alokasi import DT as DT_ALOKASI
+
+		for (
+			n,
+			v,
+		) in alokasi_asli.items():  # the rows the alokasi push changed, as they were (modified included)
+			frappe.db.set_value(DT_ALOKASI, n, dict(v), update_modified=False)
 		frappe.cache.delete(replikasi.kunci_tolak("bukan-klien", AKUN_DESK))
 		for u in (AKUN_UJI, AKUN_LAIN, AKUN_DESK, AKUN_TOKEN):
 			if frappe.db.exists("User", u):

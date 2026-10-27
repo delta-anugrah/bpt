@@ -493,10 +493,70 @@ def _nilai(field: str):
 	return frappe.db.get_single_value(STATUS, field, cache=False)
 
 
+def _jawaban_alokasi(j) -> bool:
+	"""The shape of `sumber.alokasi`'s answer: counts as ints (never bools) and at most ALOKASI_TIDAK_ADA names."""
+	return (
+		all(type(j.get(k)) is int and j[k] >= 0 for k in ("diterima", "lewat"))
+		and isinstance(j.get("tidak_ada"), list)
+		and len(j["tidak_ada"]) <= sumber.ALOKASI_TIDAK_ADA
+		and all(isinstance(n, str) for n in j["tidak_ada"])
+	)
+
+
 def dorong_alokasi(klien) -> dict:
-	"""Push the copy's changed Alokasi Tabung rows to the cloud (§6.6). Task 11 fills it; until then it sends
-	nothing."""
-	return {}
+	"""Push the copy's Alokasi Tabung figures to the cloud (§6.6), from the puller after a round that pulled in
+	time. Rows whose `modified` is after `Status Replikasi.alokasi_terkirim` (the newest `modified` the cloud
+	accepted), or every row once a day (`alokasi_penuh` is not today: a cloud restored from an old backup gets
+	everything back, and so does a row whose save committed after a push read past its `modified`), oldest first,
+	at most `sumber.ALOKASI_BARIS` per call. `>` rather than the spec's `>=`: `>=` would resend the newest row
+	every minute, and the one case it adds (another save in the same microsecond, committed after the push) is a
+	case of that late commit, which the daily full push covers anyway. Each row is exactly
+	`{bpt, alokasi_harian, annealing, diubah}`; `diubah` is the row's `modified`. A row the cloud would refuse (written past the controller, e.g. by SQL) is
+	left out and counted, so it cannot hold up the others. Any failure raises: the puller records alasan
+	`alokasi-gagal` and the next round sends the same rows again (the watermark moves only after every call
+	succeeded). Commits the new watermark."""
+	from bpt.alokasi import ALOKASI_MAKS, DT
+
+	if mode() != "salinan":
+		frappe.throw("Hanya untuk bpt_mode salinan.", frappe.ValidationError)
+	hari = frappe.utils.getdate(frappe.utils.nowdate())
+	terkirim = _nilai("alokasi_terkirim")
+	penuh = _nilai("alokasi_penuh")
+	semua = not terkirim or not penuh or frappe.utils.getdate(penuh) != hari
+	syarat, nilai = ("", ()) if semua else ("where `modified` > %s", (frappe.utils.get_datetime(terkirim),))
+	rows = frappe.db.sql(
+		f"select `name`, `alokasi_harian`, `annealing`, `modified` from `tab{DT}` {syarat} "
+		"order by `modified`, `name`",
+		nilai,
+	)
+	kirim, tidak_sah = [], 0
+	for nama, n, an, diubah in rows:
+		n, an = n or 0, an or 0
+		if not (0 <= n <= ALOKASI_MAKS and an in (0, 1) and 0 < len(nama) <= 140 and diubah):
+			tidak_sah += 1
+			continue
+		kirim.append({"bpt": nama, "alokasi_harian": int(n), "annealing": int(an), "diubah": str(diubah)})
+	hasil = frappe._dict(
+		dikirim=len(kirim), diterima=0, lewat=0, tidak_ada=0, tidak_sah=tidak_sah, penuh=semua
+	)
+	for i in range(0, len(kirim), sumber.ALOKASI_BARIS):
+		j = klien.alokasi(kirim[i : i + sumber.ALOKASI_BARIS])
+		if not _jawaban_alokasi(j):
+			raise GagalSumber(200, "json")
+		hasil.diterima += j["diterima"]
+		hasil.lewat += j["lewat"]
+		hasil.tidak_ada += len(j["tidak_ada"])
+	baru = {}
+	if rows:
+		baru["alokasi_terkirim"] = max(r[3] for r in rows)
+	if semua:
+		baru["alokasi_penuh"] = hari
+	if baru:
+		tulis_status(baru)
+		frappe.db.commit()
+	if kirim or tidak_sah:
+		replikasi.audit(hasil="ok", metode="dorong_alokasi", **hasil)
+	return hasil
 
 
 def putaran(klien: "Klien | None" = None) -> str:
@@ -1114,6 +1174,11 @@ class _KlienPalsu:
 			raise x
 		return x(kursor)
 
+	def alokasi(self, baris):
+		"""The cloud accepting every pushed row (`alokasi_dikirim` records each call)."""
+		self.__dict__.setdefault("alokasi_dikirim", []).append(baris)
+		return {"versi": sumber.VERSI, "id": "cek", "diterima": len(baris), "lewat": 0, "tidak_ada": []}
+
 
 class _Jawaban:
 	"""A fake `requests.Response` for Klien's reader."""
@@ -1355,7 +1420,11 @@ def _cek_putaran(db2):
 		assert s.tahap == "Normal" and s.alasan == "alokasi-gagal", s
 	finally:
 		modul["dorong_alokasi"] = asli_dorong
-	assert asli_dorong(_KlienPalsu()) == {}
+	# a round that pulled in time pushes Alokasi through the same client (salinan._check_alokasi tests the push)
+	tulis_status({"alokasi_penuh": None})
+	palsu = _KlienPalsu([hal()])
+	assert putaran(palsu) == "ok" and palsu.__dict__.get("alokasi_dikirim"), "the round pushed no Alokasi"
+	assert _status().alasan in (None, ""), _status()
 
 	# 9. putaran_terjadwal never raises: missing config is Gagal config-salinan; an unexpected error is "galat"
 	kosong = {
@@ -1509,3 +1578,153 @@ def _cek_putaran(db2):
 			else:
 				raise AssertionError(f"Klien accepted {kasus}")
 			assert j.ditutup, f"{kasus}: the response was not closed"
+
+
+# --- self-check: the Alokasi push ----------------------------------------------------------------------------------
+
+
+class _KlienAlokasi:
+	"""Records every `alokasi` call; answers `jawab(baris)` (default: all accepted) or raises it."""
+
+	def __init__(self, jawab=None):
+		self.kiriman = []
+		self.jawab = jawab
+
+	def alokasi(self, baris):
+		self.kiriman.append(baris)
+		if isinstance(self.jawab, BaseException):
+			raise self.jawab
+		if self.jawab is not None:
+			return self.jawab(baris)
+		return {"versi": sumber.VERSI, "id": "cek", "diterima": len(baris), "lewat": 0, "tidak_ada": []}
+
+
+def _check_alokasi():
+	"""`bench --site bpt.localhost execute bpt.replikasi.salinan._check_alokasi`. Rolled back: `_commit_semu` turns
+	the push's commit into a savepoint; a fake client records what would be sent. Asserts Alokasi Tabung and the
+	touched tables are unchanged afterwards."""
+	from bpt import alokasi
+	from bpt.replikasi import konfig_uji
+
+	assert frappe.db.count(alokasi.DT), "no Alokasi Tabung row: run bpt.setup.seed_demo first"
+	awal, jejak = _hitung(), alokasi._jejak()
+	try:
+		with konfig_uji(bpt_mode="salinan"), _commit_semu():
+			_cek_alokasi()
+		with konfig_uji(bpt_mode="sumber"):
+			try:
+				dorong_alokasi(_KlienAlokasi())
+				raise AssertionError("dorong_alokasi ran outside mode salinan")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		frappe.clear_cache(doctype=alokasi.DT)
+	assert _hitung() == awal, f"the check left rows behind: {awal} -> {_hitung()}"
+	assert alokasi._jejak() == jejak, "the check left Alokasi Tabung changed"
+	print("ok")
+
+
+def _cek_alokasi():
+	from bpt import alokasi
+
+	DT = alokasi.DT
+	KUNCI = {"bpt", "alokasi_harian", "annealing", "diubah"}
+	hari = frappe.utils.getdate(frappe.utils.nowdate())
+	semua = frappe.db.count(DT)
+
+	def kirim(klien):
+		return [b for k in klien.kiriman for b in k]
+
+	# 1. never pushed (or a new day): every row, oldest first, exactly the four keys; then the watermark
+	tulis_status({"alokasi_terkirim": None, "alokasi_penuh": None})
+	k = _KlienAlokasi()
+	h = dorong_alokasi(k)
+	b = kirim(k)
+	assert len(b) == semua and h.penuh and h.diterima == semua, (len(b), semua, h)
+	assert all(set(x) == KUNCI for x in b), "a pushed row has other keys"
+	assert all(type(x["alokasi_harian"]) is int and x["annealing"] in (0, 1) for x in b)
+	maks = frappe.db.sql(f"select max(`modified`) from `tab{DT}`")[0][0]
+	s = _status()
+	assert frappe.utils.get_datetime(s.alokasi_terkirim) == maks, (s.alokasi_terkirim, maks)
+	assert frappe.utils.getdate(s.alokasi_penuh) == hari, s.alokasi_penuh
+	diubah = dict(frappe.db.sql(f"select `name`, `modified` from `tab{DT}`"))
+	assert all(frappe.utils.get_datetime(x["diubah"]) == diubah[x["bpt"]] for x in b), (
+		"diubah is not modified"
+	)
+
+	# 2. nothing changed since: nothing sent, no call
+	k = _KlienAlokasi()
+	h = dorong_alokasi(k)
+	assert k.kiriman == [] and h.dikirim == 0, (k.kiriman, h)
+
+	# 3. Pertamina edits one row on the copy: exactly that row goes, with exactly its figures
+	nama = frappe.db.get_value(DT, {}, "name", order_by="name")
+	doc = frappe.get_doc(DT, nama)
+	doc.alokasi_harian = (doc.alokasi_harian or 0) + 50
+	doc.annealing = 1 - (doc.annealing or 0)
+	doc.save(ignore_permissions=True)
+	doc.reload()
+	k = _KlienAlokasi()
+	dorong_alokasi(k)
+	assert kirim(k) == [
+		{
+			"bpt": nama,
+			"alokasi_harian": doc.alokasi_harian,
+			"annealing": doc.annealing,
+			"diubah": str(doc.modified),
+		}
+	], kirim(k)
+	assert frappe.utils.get_datetime(_status().alokasi_terkirim) == frappe.utils.get_datetime(doc.modified)
+
+	# 4. the cloud failing or answering nonsense: raises, the watermark stays, the same row goes next time
+	terkirim = _status().alokasi_terkirim
+	doc.alokasi_harian += 50
+	doc.save(ignore_permissions=True)
+	for jawab, galat in (
+		(requests.ConnectionError("x"), requests.ConnectionError),
+		(GagalSumber(417, "parameter"), GagalSumber),
+		(lambda baris: {"versi": 1, "diterima": True, "lewat": 0, "tidak_ada": []}, GagalSumber),
+		(lambda baris: {"versi": 1, "diterima": 1, "lewat": 0, "tidak_ada": ["x"] * 51}, GagalSumber),
+		(lambda baris: {"versi": 1, "lewat": 0, "tidak_ada": []}, GagalSumber),
+	):
+		k = _KlienAlokasi(jawab)
+		try:
+			dorong_alokasi(k)
+			raise AssertionError(f"{jawab!r} was taken as a success")
+		except galat:
+			pass
+		assert _status().alokasi_terkirim == terkirim, "the watermark moved on a failed push"
+		assert [x["bpt"] for x in kirim(k)] == [nama], kirim(k)
+	k = _KlienAlokasi()
+	dorong_alokasi(k)
+	assert [x["bpt"] for x in kirim(k)] == [nama], "the row was not sent again after the failure"
+
+	# 5. a row written past the controller with a figure the cloud refuses is left out, the rest still go
+	lain = frappe.db.get_value(DT, {"name": ("!=", nama)}, "name", order_by="name")
+	frappe.db.set_value("Alokasi Tabung", lain, "alokasi_harian", alokasi.ALOKASI_MAKS + 1)
+	doc.alokasi_harian += 50
+	doc.save(ignore_permissions=True)
+	k = _KlienAlokasi()
+	h = dorong_alokasi(k)
+	assert [x["bpt"] for x in kirim(k)] == [nama] and h.tidak_sah == 1, (kirim(k), h)
+
+	# 6. yesterday's full push: every row again (a cloud restored from an old backup gets them back)
+	tulis_status({"alokasi_penuh": frappe.utils.add_days(hari, -1)})
+	k = _KlienAlokasi()
+	h = dorong_alokasi(k)
+	assert len(kirim(k)) == semua - 1 and h.penuh, (len(kirim(k)), semua)
+	assert frappe.utils.getdate(_status().alokasi_penuh) == hari
+
+	# 7. more than one call's worth: split at sumber.ALOKASI_BARIS
+	lama = sumber.ALOKASI_BARIS
+	sumber.ALOKASI_BARIS = 50
+	try:
+		tulis_status({"alokasi_penuh": None})
+		k = _KlienAlokasi()
+		dorong_alokasi(k)
+		n = [len(x) for x in k.kiriman]
+		assert len(n) == -(-(semua - 1) // 50) and max(n) == 50 and sum(n) == semua - 1, n
+	finally:
+		sumber.ALOKASI_BARIS = lama

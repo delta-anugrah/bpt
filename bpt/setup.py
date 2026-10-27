@@ -227,6 +227,7 @@ def ensure_setup():
 	_cetak()
 	_sembunyikan_ikon()
 	alokasi.sinkron()   # a row per BPT in Pertamina's network (bpt/alokasi.py)
+	alokasi.baca_saja_cloud()  # on the cloud the figures are the copy's, read-only (§6.6)
 	blokir.rapikan_form()
 	blokir.terapkan()
 	_ensure_brand()
@@ -511,7 +512,8 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 	_pengguna_pertamina()
 	_login_demo()  # the new users' logins now, not at the next migrate (only where bpt_demo_sandi opts in)
 	alokasi.sinkron()
-	out.append(alokasi.contoh())   # Pertamina's sample allocations (bpt/alokasi.py)
+	if mode() != "sumber":  # on the cloud the figures come from the copy (§6.6)
+		out.append(alokasi.contoh())   # Pertamina's sample allocations (bpt/alokasi.py)
 	frappe.db.commit()
 	return "; ".join(out)
 

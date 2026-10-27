@@ -10,7 +10,8 @@
   "mor",
   "alokasi_harian",
   "annealing",
-  "plant_floor"
+  "plant_floor",
+  "diubah_salinan"
  ],
  "fields": [
   {
@@ -54,10 +55,20 @@
    "options": "Plant Floor",
    "read_only": 1,
    "permlevel": 1
+  },
+  {
+   "description": "Waktu ubah baris di salinan on-prem yang terakhir diterima cloud (replikasi, §6.6)",
+   "fieldname": "diubah_salinan",
+   "fieldtype": "Datetime",
+   "label": "Diubah di salinan",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "permlevel": 1
   }
  ],
  "links": [],
- "modified": "2026-10-26 12:30:00.000000",
+ "modified": "2026-10-27 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Alokasi Tabung",

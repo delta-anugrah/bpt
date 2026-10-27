@@ -323,6 +323,14 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	),
 	("bpt/replikasi/log.py", "frappe.db.set_value(dt,"): (1, "the scanner probe in _check: a test string"),
 	("bpt/alokasi.py", "frappe.db.set_value(DT,"): (2, "Alokasi Tabung, which is not replicated"),
+	("bpt/replikasi/sumber.py", "frappe.db.set_value( DT,"): (
+		1,
+		"alokasi: the copy's push on the cloud; Alokasi Tabung tidak di REPLIKA (design §6.6)",
+	),
+	("bpt/replikasi/sumber.py", "frappe.db.set_value(DT_ALOKASI,"): (
+		1,
+		"_check puts back the Alokasi Tabung rows its push changed; Alokasi Tabung tidak di REPLIKA",
+	),
 	("bpt/setup.py", "frappe.db.bulk_insert(doctype,"): (1, "_bulk: logs its rows right after"),
 	("bpt/setup.py", 'frappe.db.bulk_update("Retest Tabung"'): (
 		1,

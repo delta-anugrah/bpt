@@ -112,6 +112,9 @@ doc_events = {
 		"validate": "bpt.replikasi.akun.cek_peran_baru",
 	},
 	"Company": {"on_update": "bpt.peran.ubah"},  # its package (bpt_paket): owners and operators gain or lose Paket Max
+	# on the cloud the copy owns the figures (§6.6): only the replication push changes them (on_update too:
+	# `ignore_validate` skips validate)
+	"Alokasi Tabung": {"validate": "bpt.alokasi.cek_tulis", "on_update": "bpt.alokasi.cek_tulis"},
 	# DO per tabung (bpt/pengiriman.py)
 	"Delivery Note": {
 		"validate": "bpt.pengiriman.validate",
