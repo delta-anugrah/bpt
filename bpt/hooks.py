@@ -105,10 +105,11 @@ doctype_js = {
 doctype_list_js = {"Warehouse": "public/js/warehouse_list.js"}
 
 # Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py). Every minute the on-prem
-# copy pulls from the cloud (bpt/replikasi/salinan.py); daily and weekly it reconciles with it
-# (bpt/replikasi/cocok.py). Both are no-ops unless bpt_mode is salinan
+# copy pulls from the cloud (bpt/replikasi/salinan.py); daily and weekly it reconciles with it on
+# the long queue (bpt/replikasi/cocok.py). Both are no-ops unless bpt_mode is salinan
 scheduler_events = {
-	"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan", "bpt.replikasi.cocok.malam"],
-	"weekly": ["bpt.replikasi.cocok.penuh"],
+	"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan"],
+	"daily_long": ["bpt.replikasi.cocok.malam"],
+	"weekly_long": ["bpt.replikasi.cocok.penuh"],
 	"cron": {"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal"]},
 }

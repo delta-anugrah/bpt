@@ -22,6 +22,7 @@ The formulas, which both sides must match exactly:
   and day `"<plant_floor>|<YYYY-MM-DD>"` for Retest Tabung. A NULL plant_floor counts as "".
 """
 
+import json
 import re
 import time
 from datetime import date
@@ -120,12 +121,17 @@ def _anak(doctype: str) -> list[tuple[str, str]]:
 	return list(skema.REPLIKA[doctype].get("anak", {}).items())
 
 
-def ringkasan(dari: date, sampai: date, tenggat: float | None = None) -> dict[str, dict[str, list]]:
+def ringkasan(
+	dari: date, sampai: date, tenggat: float | None = None, hanya: tuple[str, ...] | None = None
+) -> dict[str, dict[str, list]]:
 	"""Per replicated DocType, partition key -> `[jumlah, hash_hex16]`. Retest Tabung only for `tanggal` in
 	`[dari, sampai]`; the other DocTypes always whole. A total-only DocType always has its "" key, [0, "0"*16] when
-	empty, so an empty cloud reads as empty, not as missing. `tenggat`: see `_jatah`."""
+	empty, so an empty cloud reads as empty, not as missing. `tenggat`: see `_jatah`. `hanya`: these DocTypes only
+	(the copy's later windows of `penuh` compare Retest Tabung alone)."""
 	hasil = {}
 	for dt in skema.REPLIKA:
+		if hanya is not None and dt not in hanya:
+			continue
 		if dt == "Retest Tabung":
 			where, param = "a.`tanggal` between %s and %s", (dari, sampai)
 		else:
@@ -300,18 +306,33 @@ def _check():
 
 
 # --- the on-prem matcher (P3 Task 7, §6.4, T16) -------------------------------------------------------------------
-# Nothing here is whitelisted: the scheduler (`malam` daily, `penuh` weekly) and `bench execute` are the callers.
+# Nothing here is whitelisted: the scheduler (`malam` daily_long, `penuh` weekly_long) and `bench execute` call it.
 
-AMBIL_POTONGAN = 100  # names per `ambil`: they go in a GET query string, and nginx's header buffer is 8 KB
-HARI_MALAM = 35  # days of Retest Tabung the nightly run compares
-DETIK_COCOK = 120  # a scheduled run starts no new partition after this many seconds (RQ's 300 s job timeout:
-# 120 + one request at worst salinan.WAKTU_PERMINTAAN 160 s + applying one partition stays under it)
-# Review Focus 4: a cloud with far fewer rows than the copy is a failed restore or an attack, not a reason to repair
-ANJLOK_PERSEN = 50  # cloud total of a DocType below this share of the copy's ...
-ANJLOK_MIN = (
-	20  # ... once the copy holds at least this many rows; an empty cloud under a non-empty copy always
+AMBIL_POTONGAN = 100  # names per `ambil` at most ...
+AMBIL_BYTE = (
+	6000  # ... and at most this many bytes of encoded query: the names go in a GET (nginx's 8 KB buffer)
 )
+HARI_MALAM = 35  # days of Retest Tabung per window: the nightly run's span and `penuh`'s step (a 400-day
+# ringkasan would pass the cloud's 30 s budget at pilot scale)
+JENDELA_KOSONG = 3  # `penuh` stops after this many windows in a row with no Retest Tabung on either side ...
+TAHUN_MAKS = 10  # ... and never goes back further than this
+TUNGGU_KUNCI = 120  # seconds a scheduled run waits for the puller's lock (a manual cocokkan does not wait)
+# Budgets of the scheduled runs, which run on the long queue (RQ timeout 1500 s). A run checks the deadline before
+# each window, each request and each partition, so after it passes at most one request (salinan.WAKTU_PERMINTAAN,
+# 160 s) and the apply of one partition (TULIS_DETIK) still run. The lock wait is spent inside the budget.
+DETIK_MALAM = 600
+DETIK_PENUH = 1200
+TULIS_DETIK = 60
+BATAS_JOB_PANJANG = 1440  # the bound the arithmetic must keep (asserted in _check_salinan), under RQ's 1500 s
+RINGKASAN_LOKAL_DETIK = 180  # the copy's own ringkasan in a manual run without a deadline (statement limits)
+# Review Focus 4: a cloud with far fewer rows than the copy is a failed restore or an attack, not a reason to repair.
+# A DocType collapsed when its cloud total is below ANJLOK_PERSEN % of the copy's while the copy holds at least
+# ANJLOK_MIN rows, or when the cloud has none while the copy has any.
+ANJLOK_PERSEN = 50
+ANJLOK_MIN = 20
 _HEX16 = re.compile(r"[0-9a-f]{16}")
+_UTUH = tuple(skema.REPLIKA)
+_RETEST = ("Retest Tabung",)
 
 
 class _Tolak(Exception):
@@ -322,10 +343,20 @@ class _Tolak(Exception):
 		self.alasan = alasan
 
 
-def _ringkasan_awan(pesan, dari: date, sampai: date) -> dict[str, dict[str, list]]:
+class _Habis(Exception):
+	"""The run's deadline passed: stop before the next request, keep what is committed."""
+
+
+def _cek_waktu(tenggat: float | None) -> None:
+	if tenggat is not None and time.monotonic() >= tenggat:
+		raise _Habis
+
+
+def _ringkasan_awan(pesan, dari: date, sampai: date, hanya: tuple[str, ...]) -> dict[str, dict[str, list]]:
 	"""The cloud's summary, checked for shape: only `REPLIKA` DocTypes, keys of each DocType's partition shape
 	(Retest Tabung's day inside [dari, sampai]), values `[count >= 0, 16 lowercase hex]`. A missing DocType counts
-	as empty (so the collapse rule sees it). Anything else raises `_Tolak("ringkasan-bentuk")`."""
+	as empty (so the collapse rule sees it). Anything else raises `_Tolak("ringkasan-bentuk")`. Returns the
+	DocTypes in `hanya` only."""
 	r = pesan.get("ringkasan") if isinstance(pesan, dict) else None
 	if not isinstance(r, dict):
 		raise _Tolak("ringkasan-bentuk")
@@ -351,9 +382,7 @@ def _ringkasan_awan(pesan, dari: date, sampai: date) -> dict[str, dict[str, list
 			):
 				raise _Tolak("ringkasan-bentuk")
 		hasil[dt] = per
-	for dt in skema.REPLIKA:
-		hasil.setdefault(dt, {})
-	return hasil
+	return {dt: hasil.get(dt, {}) for dt in hanya}
 
 
 def _daftar_awan(pesan) -> dict[str, str]:
@@ -372,8 +401,8 @@ def _daftar_awan(pesan) -> dict[str, str]:
 
 
 def _anjlok(awan: dict, lokal: dict) -> str | None:
-	"""The first DocType whose cloud total collapsed against the copy's, or None."""
-	for dt in skema.REPLIKA:
+	"""The first compared DocType whose cloud total collapsed against the copy's, or None."""
+	for dt in lokal:
 		n_awan = sum(n for n, _ in awan[dt].values())
 		n_lokal = sum(n for n, _ in lokal[dt].values())
 		if n_lokal and not n_awan:
@@ -383,17 +412,36 @@ def _anjlok(awan: dict, lokal: dict) -> str | None:
 	return None
 
 
-def _ambil(klien, dt: str, nama: list[str]) -> dict:
-	"""The cloud's current rows of `nama`, `AMBIL_POTONGAN` names per request, each answer validated with the very
-	rules a `tarik` page meets (`periksa.halaman`, so reconciliation is no way around them). Returns the cleaned
-	rows; a name the cloud no longer has is left out. A row the copy did not ask for is refused."""
+def potong(nama: list[str]) -> list[list[str]]:
+	"""`nama` in batches for `ambil`: at most AMBIL_POTONGAN names and AMBIL_BYTE bytes of encoded query each (the
+	JSON list as `requests` sends it)."""
+	from urllib.parse import urlencode
+
+	hasil, kini = [], []
+	for n in nama:
+		coba = [*kini, n]
+		if kini and (len(coba) > AMBIL_POTONGAN or len(urlencode({"nama": json.dumps(coba)})) > AMBIL_BYTE):
+			hasil.append(kini)
+			coba = [n]
+		kini = coba
+	if kini:
+		hasil.append(kini)
+	return hasil
+
+
+def _ambil(klien, dt: str, nama: list[str], tenggat: float | None) -> dict:
+	"""The cloud's current rows of `nama`, in `potong` batches, each answer validated with the very rules a `tarik`
+	page meets (`periksa.halaman`, so reconciliation is no way around them). Returns the cleaned rows; a name the
+	cloud no longer has is left out. A row the copy did not ask for, or a parent or child name twice across the
+	batches (periksa sees one batch at a time; the DB would refuse the second INSERT), refuses the partition."""
 	from bpt.replikasi import periksa, sumber
 
 	diminta = {periksa._lipat(n) for n in nama}
 	baris = []
-	for i in range(0, len(nama), AMBIL_POTONGAN):
-		rows = klien.ambil(dt, nama[i : i + AMBIL_POTONGAN])
-		if not isinstance(rows, list) or len(rows) > AMBIL_POTONGAN:
+	for bagian in potong(nama):
+		_cek_waktu(tenggat)
+		rows = klien.ambil(dt, bagian)
+		if not isinstance(rows, list) or len(rows) > len(bagian):
 			raise _Tolak("ambil-bentuk")
 		h = {
 			"versi": sumber.VERSI,
@@ -414,12 +462,18 @@ def _ambil(klien, dt: str, nama: list[str]) -> dict:
 		baris += bersih
 	if len({periksa._lipat(r["name"]) for r in baris}) != len(baris):
 		raise _Tolak(f"nama-ganda:{dt}")
+	for fieldname, dt_anak in skema.REPLIKA[dt].get("anak", {}).items():
+		anak = [periksa._lipat(a["name"]) for r in baris for a in r[fieldname]]
+		if len(set(anak)) != len(anak):
+			raise _Tolak(f"nama-ganda:{dt_anak}")
 	return {dt: baris} if baris else {}
 
 
-def _partisi(klien, dt: str, k: str, ada_awan: bool, hasil: dict) -> None:
+def _partisi(klien, dt: str, k: str, ada_awan: bool, hasil: dict, tenggat: float | None) -> None:
 	"""Compare one partition name by name and repair it in its own transaction (the caller commits). Names only
 	the copy has go to `hasil["lebih"]`; nothing is ever deleted."""
+	import pymysql
+
 	from bpt.replikasi import periksa, salinan
 
 	try:
@@ -427,6 +481,7 @@ def _partisi(klien, dt: str, k: str, ada_awan: bool, hasil: dict) -> None:
 	except PartisiBesar:
 		frappe.clear_messages()
 		raise _Tolak("partisi-besar-lokal") from None
+	_cek_waktu(tenggat)
 	d_awan = _daftar_awan(klien.daftar(dt, k)) if ada_awan else {}
 	awan_lipat = {periksa._lipat(n) for n in d_awan}
 	hasil["lebih"] += [
@@ -435,7 +490,7 @@ def _partisi(klien, dt: str, k: str, ada_awan: bool, hasil: dict) -> None:
 	perlu = sorted(n for n, x in d_awan.items() if d_lokal.get(n) != x)
 	if not perlu:
 		return
-	rekaman = _ambil(klien, dt, perlu)
+	rekaman = _ambil(klien, dt, perlu, tenggat)
 	if not rekaman:
 		return
 	tulis = frappe._dict(rekaman={}, hapus=[], ganti_nama=[], plant_floor=set(), struktur=False)
@@ -443,6 +498,8 @@ def _partisi(klien, dt: str, k: str, ada_awan: bool, hasil: dict) -> None:
 		salinan.tulis_rekaman(rekaman, tulis)
 	except periksa.HalamanDitolak as e:
 		raise _Tolak(e.alasan) from None
+	except pymysql.err.IntegrityError, pymysql.err.DataError:
+		raise _Tolak("db") from None  # what the checks above missed: refuse this partition, not the run
 	if tulis.struktur:
 		# as in salinan.terapkan: in the same transaction, so a move of a BPT's MOR or company never leaves the old
 		# User Permission open (fail closed)
@@ -451,25 +508,32 @@ def _partisi(klien, dt: str, k: str, ada_awan: bool, hasil: dict) -> None:
 		peran.sinkron()
 		alokasi.sinkron()
 	hasil["diperbaiki"] += len(rekaman[dt])
+	hasil["_diperbaiki"] |= {(dt, periksa._lipat(r["name"])) for r in rekaman[dt]}
 	hasil["_tulis"] = tulis
 
 
-def cocokkan(klien, dari: date, sampai: date, tenggat: float | None = None) -> dict:
+def cocokkan(
+	klien, dari: date, sampai: date, tenggat: float | None = None, utuh: bool = True, tunggu: int = 0
+) -> dict:
 	"""Reconcile the copy with the cloud (§6.4): compare the per-partition content hashes (Retest Tabung for
-	`dari`..`sampai`, the rest whole), then for every partition that differs compare names and row hashes, fetch
-	what is missing or different (`ambil`, validated like a page) and upsert it (`simpan`), one transaction per
-	partition, committed. Names only the copy has are reported in `lebih`, never deleted.
+	`dari`..`sampai`; with `utuh` the other DocTypes whole too), then for every partition that differs compare
+	names and row hashes, fetch what is missing or different (`ambil`, validated like a page) and upsert it
+	(`simpan`), one transaction per partition, committed. Names only the copy has are reported in `lebih`, never
+	deleted.
 
-	Before any repair: a cloud total of a DocType that collapsed against the copy's (`_anjlok`) or a malformed
-	summary stops everything: `Status Replikasi` tahap Berhenti, alasan `cloud-anjlok`/`ringkasan-bentuk`, until
-	`salinan.lanjutkan`. A refused partition (a record periksa refuses, a name not asked for, a broken name list) is
-	rolled back, reported in `ditolak` with a code, and the run goes on. Holds the puller's lock the whole time, so
-	no page is applied while repairing; busy returns at once. Runs only in mode salinan; it commits, so never call
-	it in a transaction you mean to roll back. `tenggat` (time.monotonic()): no new partition after it.
+	Holds the puller's lock the whole time (no page applied while repairing); waits `tunggu` seconds for it, then
+	`sibuk`. Repairs only while `Status Replikasi.tahap` is Normal (Berhenti → `berhenti`, anything else → `lewat`).
+	Before any repair: a probe `klien.tarik(stored cursor, 1)` (its page is never applied); a cloud restored from an
+	old backup answers KursorDitolak → tahap Berhenti with the puller's code. Then a cloud total that collapsed
+	against the copy's (`_anjlok`) or a malformed summary stops everything: tahap Berhenti, alasan `cloud-anjlok` /
+	`ringkasan-bentuk`, until `salinan.lanjutkan`. A refused partition (periksa's code, a name not asked for, a name
+	twice, a broken name list, the DB) is rolled back, reported in `ditolak`, and the run goes on. Mode salinan only;
+	it commits, so never call it in a transaction you mean to roll back. `tenggat` (time.monotonic()): checked
+	before each request and partition; past it the partition in flight is rolled back and `selesai` is False.
 
-	Returns `hasil` (ok, gagal, berhenti, sibuk, bukan-salinan), `alasan` (a code or ""), `diperbaiki` (records
-	written), `lebih` ([{doctype, nama}]), `partisi_beda`, `ditolak` ([{doctype, partisi, alasan}]), `selesai`
-	(False when `tenggat` cut it short)."""
+	Returns `hasil` (ok, gagal, berhenti, lewat, sibuk, bukan-salinan), `alasan` (a code or ""), `diperbaiki`
+	(records written), `lebih` ([{doctype, nama}], minus names repaired anywhere in the run), `partisi_beda`,
+	`ditolak` ([{doctype, partisi, alasan}]), `selesai`, `retest` (Retest Tabung partitions on either side)."""
 	import requests
 
 	from bpt import replikasi
@@ -483,9 +547,21 @@ def cocokkan(klien, dari: date, sampai: date, tenggat: float | None = None) -> d
 		"partisi_beda": 0,
 		"ditolak": [],
 		"selesai": True,
+		"retest": 0,
+		"_diperbaiki": set(),
 	}
+
+	def keluar(h):
+		h = dict(h)
+		repaired = h.pop("_diperbaiki")
+		h.pop("_tulis", None)
+		from bpt.replikasi import periksa
+
+		h["lebih"] = [x for x in h["lebih"] if (x["doctype"], periksa._lipat(x["nama"])) not in repaired]
+		return h
+
 	if replikasi.mode() != "salinan":
-		return {**hasil, "hasil": "bukan-salinan"}
+		return keluar({**hasil, "hasil": "bukan-salinan"})
 	if (
 		not isinstance(dari, date)
 		or not isinstance(sampai, date)
@@ -493,13 +569,22 @@ def cocokkan(klien, dari: date, sampai: date, tenggat: float | None = None) -> d
 	):
 		frappe.throw("Rentang tanggal tidak valid.", frappe.ValidationError)
 	kunci = salinan._kunci()
-	if frappe.db.sql("select get_lock(%s, 0)", kunci)[0][0] != 1:
+	if frappe.db.sql("select get_lock(%s, %s)", (kunci, tunggu))[0][0] != 1:
 		replikasi.audit_terbatas("sibuk", "cocok", hasil="sibuk", metode="cocok")
-		return {**hasil, "hasil": "sibuk"}
+		return keluar({**hasil, "hasil": "sibuk"})
 	mulai = time.monotonic()
 	try:
 		frappe.db.commit()  # a fresh snapshot after the lock: a round that just finished moved data
-		hasil = _cocokkan(klien, dari, sampai, tenggat, hasil)
+		hasil = _cocokkan(klien, dari, sampai, tenggat, utuh, hasil)
+	except _Habis:
+		frappe.db.rollback()
+		hasil["selesai"] = False
+	except salinan.KursorDitolak as e:
+		# the cloud is older than what the copy already holds: repairing would roll newer data back
+		frappe.db.rollback()
+		salinan.tulis_status({"tahap": "Berhenti", "alasan": e.kode, "gagal_terakhir": frappe.utils.now()})
+		frappe.db.commit()
+		hasil.update(hasil="berhenti", alasan=salinan.alasan_aman(e.kode))
 	except salinan.GagalSumber as e:
 		frappe.db.rollback()
 		hasil.update(hasil="gagal", alasan=salinan.alasan_aman(f"sumber:{e.status} {e.kode}"))
@@ -514,12 +599,14 @@ def cocokkan(klien, dari: date, sampai: date, tenggat: float | None = None) -> d
 		raise
 	finally:
 		frappe.db.sql("select release_lock(%s)", kunci)
+	hasil = keluar(hasil)
 	replikasi.audit(
 		hasil=hasil["hasil"],
 		metode="cocok",
 		alasan=hasil["alasan"],
 		dari=dari,
 		sampai=sampai,
+		utuh=utuh,
 		partisi_beda=hasil["partisi_beda"],
 		diperbaiki=hasil["diperbaiki"],
 		lebih=len(hasil["lebih"]),
@@ -530,14 +617,45 @@ def cocokkan(klien, dari: date, sampai: date, tenggat: float | None = None) -> d
 	return hasil
 
 
-def _cocokkan(klien, dari: date, sampai: date, tenggat, hasil: dict) -> dict:
+def _ringkasan_lokal(dari: date, sampai: date, tenggat: float | None, hanya: tuple[str, ...]) -> dict:
+	"""The copy's own summary under statement limits (`_jatah`); the connection's max_statement_time is put back.
+	A spent deadline is `_Habis`; a statement killed by the limit without one is `_Tolak("waktu-habis-lokal")`."""
+	from bpt.replikasi import sumber
+
+	batas = tenggat if tenggat is not None else time.monotonic() + RINGKASAN_LOKAL_DETIK
+	lama = frappe.db.sql("select @@session.max_statement_time")[0][0]
+	try:
+		return ringkasan(dari, sampai, batas, hanya)
+	except WaktuHabis:
+		raise _Habis from None
+	except Exception as e:
+		if sumber._waktu_kueri_habis(e):
+			_cek_waktu(tenggat)
+			raise _Tolak("waktu-habis-lokal") from None
+		raise
+	finally:
+		frappe.db.sql("set session max_statement_time = %s", (lama,))
+
+
+def _cocokkan(klien, dari: date, sampai: date, tenggat, utuh: bool, hasil: dict) -> dict:
 	from bpt.replikasi import salinan
 
-	if frappe.db.get_single_value(salinan.STATUS, "tahap", cache=False) == "Berhenti":
+	tahap = frappe.db.get_single_value(salinan.STATUS, "tahap", cache=False)
+	if tahap == "Berhenti":
 		return {**hasil, "hasil": "berhenti"}
+	if tahap != "Normal":
+		return {**hasil, "hasil": "lewat"}  # backing off (Gagal) or never synced: the pull decides first
+	hanya = _UTUH if utuh else _RETEST
+	_cek_waktu(tenggat)
+	# a cloud restored from an old backup answers 417 here (salinan.KursorDitolak); the page itself is not applied
+	klien.tarik(int(frappe.db.get_single_value(salinan.STATUS, "kursor", cache=False) or 0), 1)
+	_cek_waktu(tenggat)
 	try:
-		awan = _ringkasan_awan(klien.ringkasan(dari.isoformat(), sampai.isoformat()), dari, sampai)
-		lokal = ringkasan(dari, sampai)
+		awan = _ringkasan_awan(klien.ringkasan(dari.isoformat(), sampai.isoformat()), dari, sampai, hanya)
+		try:
+			lokal = _ringkasan_lokal(dari, sampai, tenggat, hanya)
+		except _Tolak as e:
+			return {**hasil, "hasil": "gagal", "alasan": e.alasan}
 		if _anjlok(awan, lokal):
 			raise _Tolak("cloud-anjlok")
 	except _Tolak as e:
@@ -546,31 +664,30 @@ def _cocokkan(klien, dari: date, sampai: date, tenggat, hasil: dict) -> dict:
 		salinan.tulis_status({"tahap": "Berhenti", "alasan": e.alasan, "gagal_terakhir": frappe.utils.now()})
 		frappe.db.commit()
 		return {**hasil, "hasil": "berhenti", "alasan": e.alasan}
+	hasil["retest"] = len(set(awan["Retest Tabung"]) | set(lokal["Retest Tabung"]))
 
-	for dt in skema.REPLIKA:
+	for dt in hanya:
 		for k in sorted(set(awan[dt]) | set(lokal[dt])):
 			if awan[dt].get(k) == lokal[dt].get(k):
 				continue
-			if tenggat is not None and time.monotonic() >= tenggat:
-				return {**hasil, "selesai": False}
+			_cek_waktu(tenggat)
 			hasil["partisi_beda"] += 1
-			sebelum = (hasil["diperbaiki"], len(hasil["lebih"]))
+			sebelum = (hasil["diperbaiki"], len(hasil["lebih"]), set(hasil["_diperbaiki"]))
 			try:
-				_partisi(klien, dt, k, k in awan[dt], hasil)
-			except _Tolak as e:
-				frappe.db.rollback()
-				hasil["diperbaiki"] = sebelum[0]
-				del hasil["lebih"][sebelum[1] :]
-				hasil["ditolak"].append(
-					{"doctype": dt, "partisi": k, "alasan": salinan.alasan_aman(e.alasan)}
-				)
-				continue
-			except salinan.GagalSumber as e:
-				if e.kode != "partisi-besar":
+				_partisi(klien, dt, k, k in awan[dt], hasil, tenggat)
+			except (_Tolak, salinan.GagalSumber) as e:
+				if isinstance(e, salinan.GagalSumber) and e.kode != "partisi-besar":
 					raise
 				frappe.db.rollback()
-				hasil["ditolak"].append({"doctype": dt, "partisi": k, "alasan": "partisi-besar"})
+				hasil["diperbaiki"], hasil["_diperbaiki"] = sebelum[0], sebelum[2]
+				del hasil["lebih"][sebelum[1] :]
+				alasan = e.alasan if isinstance(e, _Tolak) else "partisi-besar"
+				hasil["ditolak"].append({"doctype": dt, "partisi": k, "alasan": salinan.alasan_aman(alasan)})
 				continue
+			except _Habis:
+				hasil["diperbaiki"], hasil["_diperbaiki"] = sebelum[0], sebelum[2]
+				del hasil["lebih"][sebelum[1] :]
+				raise
 			frappe.db.commit()
 			tulis = hasil.pop("_tulis", None)
 			if tulis:
@@ -579,10 +696,10 @@ def _cocokkan(klien, dari: date, sampai: date, tenggat, hasil: dict) -> dict:
 	return hasil
 
 
-def _terjadwal(klien, rentang: list[tuple[date, date]], metode: str) -> str:
-	"""A scheduled run over `rentang` (newest first) inside one time budget. Mode salinan only; skipped while the
-	copy is stopped (Berhenti). Never raises to the scheduler: an error is rolled back and audited (class name
-	only). Returns the first result other than ok, else ok."""
+def _terjadwal(klien, metode: str, detik: int, jalan) -> str:
+	"""A scheduled run: mode salinan only, skipped while the copy is stopped, `jalan(klien, tenggat)` inside one
+	budget of `detik` seconds. Never raises to the scheduler: an error is rolled back and audited (class name
+	only)."""
 	from bpt import replikasi
 	from bpt.replikasi import salinan
 
@@ -592,14 +709,10 @@ def _terjadwal(klien, rentang: list[tuple[date, date]], metode: str) -> str:
 		frappe.db.commit()  # a fresh snapshot: the puller may just have stopped the copy
 		if frappe.db.get_single_value(salinan.STATUS, "tahap", cache=False) == "Berhenti":
 			return "berhenti"
+		tenggat = time.monotonic() + detik
 		if klien is None:
 			klien = salinan.Klien()
-		tenggat = time.monotonic() + DETIK_COCOK
-		for dari, sampai in rentang:
-			h = cocokkan(klien, dari, sampai, tenggat)
-			if h["hasil"] != "ok" or not h["selesai"]:
-				return h["hasil"]
-		return "ok"
+		return jalan(klien, tenggat)
 	except Exception as e:
 		try:
 			frappe.db.rollback()
@@ -609,28 +722,50 @@ def _terjadwal(klien, rentang: list[tuple[date, date]], metode: str) -> str:
 		return "galat"
 
 
+def _hasil(h: dict) -> str:
+	return h["hasil"] if h["selesai"] or h["hasil"] != "ok" else "belum-selesai"
+
+
 def malam(klien=None) -> str:
-	"""Daily (scheduler): reconcile the last HARI_MALAM days of Retest Tabung and every other DocType whole."""
-	hari = frappe.utils.getdate()
-	return _terjadwal(klien, [(frappe.utils.add_days(hari, -(HARI_MALAM - 1)), hari)], "cocok-malam")
+	"""Daily (long queue): the last HARI_MALAM days of Retest Tabung and every other DocType whole."""
+
+	def jalan(klien, tenggat):
+		hari = frappe.utils.getdate()
+		dari = frappe.utils.add_days(hari, -(HARI_MALAM - 1))
+		return _hasil(cocokkan(klien, dari, hari, tenggat, utuh=True, tunggu=TUNGGU_KUNCI))
+
+	return _terjadwal(klien, "cocok-malam", DETIK_MALAM, jalan)
+
+
+def jendela_penuh(hari: date):
+	"""`penuh`'s windows of HARI_MALAM days, newest first, from `hari` back to TAHUN_MAKS years before it."""
+	batas = frappe.utils.add_years(hari, -TAHUN_MAKS)
+	sampai = hari
+	while sampai >= batas:
+		dari = max(frappe.utils.add_days(sampai, -(HARI_MALAM - 1)), batas)
+		yield dari, sampai
+		sampai = frappe.utils.add_days(dari, -1)
 
 
 def penuh(klien=None) -> str:
-	"""Weekly (scheduler): reconcile every partition, Retest Tabung in windows of at most sumber.RENTANG_MAKS days
-	from today back to the copy's oldest retest, newest first, inside one time budget."""
-	from bpt.replikasi import sumber
+	"""Weekly (long queue): every partition (§6.4 "semua partisi"). Windows of HARI_MALAM days from today back,
+	the whole DocTypes in the first window only; it stops after JENDELA_KOSONG windows in a row with no Retest Tabung
+	on either side, or at TAHUN_MAKS years, so a cloud retest older than every local one is still compared."""
 
-	hari = frappe.utils.getdate()
-	tertua = frappe.db.sql("select min(`tanggal`) from `tabRetest Tabung`")[0][0] or hari
-	rentang = []
-	sampai = hari
-	while True:
-		dari = frappe.utils.add_days(sampai, -(sumber.RENTANG_MAKS - 1))
-		rentang.append((dari, sampai))
-		if dari <= tertua:
-			break
-		sampai = frappe.utils.add_days(dari, -1)
-	return _terjadwal(klien, rentang, "cocok-penuh")
+	def jalan(klien, tenggat):
+		kosong = 0
+		for i, (dari, sampai) in enumerate(jendela_penuh(frappe.utils.getdate())):
+			if time.monotonic() >= tenggat:
+				return "belum-selesai"
+			h = cocokkan(klien, dari, sampai, tenggat, utuh=i == 0, tunggu=TUNGGU_KUNCI)
+			if h["hasil"] != "ok" or not h["selesai"]:
+				return _hasil(h)
+			kosong = 0 if h["retest"] else kosong + 1
+			if kosong >= JENDELA_KOSONG:
+				break
+		return "ok"
+
+	return _terjadwal(klien, "cocok-penuh", DETIK_PENUH, jalan)
 
 
 # --- self-check of the on-prem matcher ----------------------------------------------------------------------------
@@ -639,9 +774,11 @@ _LEBIH = "RTB-9900011"  # a retest only the copy has
 
 
 class _AwanPalsu:
-	"""A fake `salinan.Klien` for `_check_salinan`. `rekam()` freezes "the cloud" from the local data before the
-	check breaks it: the summary, the name lists of every partition but Tabung LPG's (asked live: the check never
-	touches it) and the rows of the named records. `hidup=True` answers everything live (cloud == copy)."""
+	"""A fake `salinan.Klien` for `_check_salinan`. Without `isi` it freezes "the cloud" from the local data before
+	the check breaks it: the summary of [dari, sampai], the name lists of every partition but Tabung LPG's (asked
+	live: the check never touches it) and, through `rekam()`, the rows of named records. `isi` is a summary to
+	answer as it is. `hidup=True` answers everything live (cloud == copy), except what `timpa()` overlays.
+	`tarik` answers an empty page, or raises `tarik_galat`."""
 
 	def __init__(self, dari, sampai, isi=None, hidup=False):
 		from bpt.replikasi import salinan
@@ -655,7 +792,10 @@ class _AwanPalsu:
 					for k in per:
 						self.d[(dt, k)] = daftar(dt, k)
 		self.rek: dict[str, dict] = {}
+		self.timpaan: dict[str, list] = {}  # hidup: Retest Tabung partitions answered from a snapshot
 		self.panggil = []
+		self.tarik_galat = None
+		self.setelah_ambil = None  # called after every ambil (the clock test)
 
 	def rekam(self, dt, nama):
 		from bpt.replikasi import salinan
@@ -663,53 +803,99 @@ class _AwanPalsu:
 		for row in salinan._json(skema.baca(dt, nama)):
 			self.rek.setdefault(dt, {})[row["name"]] = row
 
-	def ringkasan(self, dari, sampai):
+	def timpa(self, kunci):
+		"""Freeze one Retest Tabung partition (summary, names, rows) for a `hidup` cloud."""
+		from bpt.replikasi import salinan
+
+		hari = date.fromisoformat(kunci[-10:])
+		self.timpaan[kunci] = salinan._json(ringkasan(hari, hari, hanya=_RETEST))["Retest Tabung"][kunci]
+		self.d[("Retest Tabung", kunci)] = daftar("Retest Tabung", kunci)
+		self.rekam("Retest Tabung", list(self.d[("Retest Tabung", kunci)]))
+
+	def tarik(self, kursor, batas):
 		from bpt.replikasi import sumber
 
-		self.panggil.append(("ringkasan", dari, sampai))
-		if self.hidup:
-			from bpt.replikasi import salinan
+		self.panggil.append(("tarik", kursor, batas))
+		if self.tarik_galat:
+			raise self.tarik_galat
+		return {"versi": sumber.VERSI, "rekaman": {}, "hapus": [], "ganti_nama": [], "ada_lagi": False}
 
-			r = salinan._json(ringkasan(date.fromisoformat(dari), date.fromisoformat(sampai)))
-		else:
-			r = self.r
+	def ringkasan(self, dari, sampai):
+		from bpt.replikasi import salinan, sumber
+
+		self.panggil.append(("ringkasan", dari, sampai))
+		if not self.hidup:
+			return {"versi": sumber.VERSI, "ringkasan": self.r}
+		d, s = date.fromisoformat(dari), date.fromisoformat(sampai)
+		r = salinan._json(ringkasan(d, s))
+		for k, v in self.timpaan.items():
+			if d <= date.fromisoformat(k[-10:]) <= s:
+				r["Retest Tabung"][k] = v
 		return {"versi": sumber.VERSI, "ringkasan": r}
 
 	def daftar(self, doctype, partisi):
 		from bpt.replikasi import sumber
 
 		self.panggil.append(("daftar", doctype, partisi))
-		d = self.d.get((doctype, partisi)) if (doctype, partisi) in self.d else daftar(doctype, partisi)
+		d = self.d[(doctype, partisi)] if (doctype, partisi) in self.d else daftar(doctype, partisi)
 		return {"versi": sumber.VERSI, "daftar": d}
 
 	def ambil(self, doctype, nama):
 		import copy
 
+		from bpt.replikasi import salinan
+
 		self.panggil.append(("ambil", doctype, list(nama)))
 		assert len(nama) <= AMBIL_POTONGAN, f"ambil asked {len(nama)} names at once"
+		simpanan = self.rek.get(doctype, {})
 		if self.hidup:
-			from bpt.replikasi import salinan
-
-			return salinan._json(skema.baca(doctype, list(nama)))
-		return [copy.deepcopy(self.rek[doctype][n]) for n in nama if n in self.rek.get(doctype, {})]
+			hidup = salinan._json(skema.baca(doctype, [n for n in nama if n not in simpanan]))
+			hasil = hidup + [copy.deepcopy(simpanan[n]) for n in nama if n in simpanan]
+		else:
+			hasil = [copy.deepcopy(simpanan[n]) for n in nama if n in simpanan]
+		if self.setelah_ambil:
+			self.setelah_ambil(doctype)
+		return hasil
 
 	def jenis(self, j):
 		return [p for p in self.panggil if p[0] == j]
 
 
+class _Jam:
+	"""Stands in for the module's `time` inside the check: `monotonic()` plus `geser` seconds."""
+
+	def __init__(self):
+		self.geser = 0.0
+
+	def monotonic(self):
+		import time as t
+
+		return t.monotonic() + self.geser
+
+	def sleep(self, n):
+		import time as t
+
+		t.sleep(n)
+
+
 def _check_salinan():
 	"""`bench --site bpt.localhost execute bpt.replikasi.cocok._check_salinan` (needs seed_demo). Rolled back:
 	`salinan._commit_semu` turns every commit into a savepoint, the end rolls back and asserts every touched table's
-	row count is what it was. A second DB connection holds the puller's lock for the "sibuk" case."""
+	row count is what it was. A second DB connection holds the puller's lock for the "sibuk" cases."""
 	from bpt.replikasi import konfig_uji, log, salinan
 
 	awal = salinan._hitung()
 	db2 = None
+	modul = globals()
+	asli = {k: modul[k] for k in ("time", "TUNGGU_KUNCI")}
+	asli_tulis = salinan.tulis_rekaman
 	try:
 		db2 = log._koneksi_kedua()
 		with konfig_uji(bpt_mode="salinan"), salinan._commit_semu():
 			_cek_salinan(db2)
 	finally:
+		modul.update(asli)
+		salinan.tulis_rekaman = asli_tulis
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 		if db2:
@@ -722,40 +908,73 @@ def _check_salinan():
 
 
 def _cek_salinan(db2):
+	import pymysql
+
 	from bpt import hooks
 	from bpt.replikasi import konfig_uji, salinan
 
+	modul = globals()
+	RT, JEJAK = "Retest Tabung", "jejak_proses"
 	# nothing here is reachable over HTTP but the cloud's own endpoints in sumber.py; the scheduler is the caller
-	for nama, x in list(globals().items()):
+	for nama, x in list(modul.items()):
 		assert not (callable(x) and x in frappe.whitelisted), f"cocok.{nama} is whitelisted"
-	assert "bpt.replikasi.cocok.malam" in hooks.scheduler_events["daily"]
-	assert hooks.scheduler_events["weekly"] == ["bpt.replikasi.cocok.penuh"]
-	assert AMBIL_POTONGAN == 100, "ambil sends names in a GET query: at most 100 (nginx's 8 KB header buffer)"
+	ev = hooks.scheduler_events
+	assert ev["daily_long"] == ["bpt.replikasi.cocok.malam"] and ev["weekly_long"] == [
+		"bpt.replikasi.cocok.penuh"
+	]
+	assert not any("cocok" in j for q in ("daily", "weekly") for j in ev.get(q, [])), (
+		"cocok on the short queue"
+	)
+	# after the deadline at most one request and one partition's apply run; the long queue kills a job at 1500 s
+	for detik in (DETIK_MALAM, DETIK_PENUH):
+		assert detik + salinan.WAKTU_PERMINTAAN + TULIS_DETIK <= BATAS_JOB_PANJANG < 1500, detik
+	assert AMBIL_POTONGAN == 100 and AMBIL_BYTE <= 6000
+	# ambil batches: by count, and by encoded bytes for long names
+	from urllib.parse import urlencode
+
+	assert [len(x) for x in potong([f"RTB-{i:07d}" for i in range(250)])] == [100, 100, 50]
+	panjang = potong(["x" * 140 for _ in range(100)])
+	assert len(panjang) > 1 and all(len(urlencode({"nama": json.dumps(x)})) <= AMBIL_BYTE for x in panjang)
+	assert sum(len(x) for x in panjang) == 100
+	# penuh's windows: contiguous, HARI_MALAM days, down to TAHUN_MAKS years and no further
+	hari = frappe.utils.getdate()
+	jendela = list(jendela_penuh(hari))
+	assert jendela[0][1] == hari and jendela[-1][0] == frappe.utils.add_years(hari, -TAHUN_MAKS), jendela[-1]
+	assert all(0 <= (s - d).days < HARI_MALAM for d, s in jendela)
+	assert all(jendela[i + 1][1] == frappe.utils.add_days(jendela[i][0], -1) for i in range(len(jendela) - 1))
 
 	def status():
-		return frappe.db.get_single_value(salinan.STATUS, "tahap"), frappe.db.get_single_value(
-			salinan.STATUS, "alasan"
+		return (
+			frappe.db.get_single_value(salinan.STATUS, "tahap", cache=False),
+			frappe.db.get_single_value(salinan.STATUS, "alasan", cache=False) or "",
 		)
 
 	def normal():
 		salinan.tulis_status({"tahap": "Normal", "alasan": ""})
 
+	def rusak(*nama):
+		frappe.db.sql(
+			"update `tabRetest Tabung` set `tebal_cat` = `tebal_cat` + 7 where `name` in %s", (nama,)
+		)
+
 	h = frappe.db.sql("select max(`tanggal`) from `tabRetest Tabung`")[0][0]
 	assert h, "run bpt.setup.seed_demo first"
-	assert not frappe.db.exists("Retest Tabung", _LEBIH), f"{_LEBIH} exists; remove it first"
+	assert not frappe.db.exists(RT, _LEBIH), f"{_LEBIH} exists; remove it first"
 	pf = frappe.db.sql(
 		"select `plant_floor` from `tabRetest Tabung` where `tanggal` = %s and ifnull(`plant_floor`, '') != '' "
-		"group by `plant_floor` having count(*) >= 3 order by `plant_floor` limit 1",
+		"group by `plant_floor` having count(*) >= 110 order by `plant_floor` limit 1",
 		h,
 	)[0][0]
 	kunci = f"{pf}|{h.isoformat()}"
-	nama = frappe.get_all(
-		"Retest Tabung", filters={"tanggal": h, "plant_floor": pf}, pluck="name", order_by="name"
-	)
+	nama = frappe.get_all(RT, filters={"tanggal": h, "plant_floor": pf}, pluck="name", order_by="name")
 	a, b = nama[0], nama[1]
 	ws, ws_status = frappe.db.sql(
 		"select `name`, `status` from `tabWorkstation` where `plant_floor` = %s order by `name` limit 1", pf
 	)[0]
+
+	def ws_rusak(nilai):
+		frappe.db.sql("update `tabWorkstation` set `status` = %s where `name` = %s", (nilai, ws))
+
 	normal()
 
 	# 1. another mode: home at once, nothing asked
@@ -765,31 +984,33 @@ def _cek_salinan(db2):
 			assert cocokkan(awan, h, h)["hasil"] == "bukan-salinan" and not awan.panggil, m
 			assert malam(awan) == "bukan-salinan" and penuh(awan) == "bukan-salinan" and not awan.panggil, m
 
-	# 2. the puller's lock is held elsewhere: home at once, nothing asked or written
+	# 2. the puller's lock is held elsewhere: a manual run goes home at once, a scheduled one waits TUNGGU_KUNCI
 	assert db2.sql("select get_lock(%s, 0)", salinan._kunci())[0][0] == 1
 	try:
 		awan = _AwanPalsu(h, h, isi={})
 		sebelum = (salinan._hitung(), status())
 		assert cocokkan(awan, h, h)["hasil"] == "sibuk" and not awan.panggil
+		modul["TUNGGU_KUNCI"] = 1
+		mulai = time.monotonic()
+		assert malam(awan) == "sibuk" and not awan.panggil
+		assert time.monotonic() - mulai >= 0.9, "a scheduled run did not wait for the lock"
+		modul["TUNGGU_KUNCI"] = 120
 		assert (salinan._hitung(), status()) == sebelum
 	finally:
 		db2.sql("select release_lock(%s)", salinan._kunci())
 
 	# 3. the cloud as it is now; then the copy drifts the ways the change log can miss
 	awan = _AwanPalsu(h, h)
-	awan.rekam("Retest Tabung", nama)
+	awan.rekam(RT, nama)
 	awan.rekam("Workstation", frappe.get_all("Workstation", pluck="name"))
-	d_awan = awan.d[("Retest Tabung", kunci)]
+	d_awan = awan.d[(RT, kunci)]
 	ws_awan = awan.d[("Workstation", pf)]
 	jejak_b = frappe.db.count("Jejak Proses Tabung", {"parent": b})
-	frappe.db.sql("update `tabRetest Tabung` set `tebal_cat` = `tebal_cat` + 7 where `name` = %s", a)
+	rusak(a)
 	frappe.db.sql("delete from `tabJejak Proses Tabung` where `parent` = %s", b)
 	frappe.db.sql("delete from `tabRetest Tabung` where `name` = %s", b)
 	# ERPNext's Job Card sets a Workstation's status with db.set_value: no doc_event, no log row
-	frappe.db.sql(
-		"update `tabWorkstation` set `status` = %s where `name` = %s",
-		("Problem" if ws_status != "Problem" else "Off", ws),
-	)
+	ws_rusak("Problem" if ws_status != "Problem" else "Off")
 	frappe.db.sql(
 		"insert into `tabRetest Tabung` (`name`, `plant_floor`, `tanggal`, `creation`, `modified`) "
 		"values (%s, %s, %s, now(), now())",
@@ -797,55 +1018,140 @@ def _cek_salinan(db2):
 	)
 	hasil = cocokkan(awan, h, h)
 	assert hasil["hasil"] == "ok", hasil
+	assert awan.jenis("tarik") == [("tarik", int(salinan._nilai("kursor") or 0), 1)], "no probe of the cursor"
 	assert hasil["diperbaiki"] == 3, hasil  # a, b and the Workstation
 	assert hasil["partisi_beda"] == 2, hasil
-	assert hasil["lebih"] == [{"doctype": "Retest Tabung", "nama": _LEBIH}], hasil["lebih"]
+	assert hasil["lebih"] == [{"doctype": RT, "nama": _LEBIH}], hasil["lebih"]
 	assert not hasil["ditolak"], hasil["ditolak"]
-	d = daftar("Retest Tabung", kunci)
+	d = daftar(RT, kunci)
 	assert {k: v for k, v in d.items() if k != _LEBIH} == d_awan, (
 		"the repaired partition differs from the cloud"
 	)
 	assert daftar("Workstation", pf) == ws_awan, "the Workstation status was not repaired"
-	assert frappe.db.exists("Retest Tabung", _LEBIH), "a row only the copy has was deleted"
+	assert frappe.db.exists(RT, _LEBIH), "a row only the copy has was deleted"
 	assert frappe.db.count("Jejak Proses Tabung", {"parent": b}) == jejak_b, "b's trail was not restored"
 	assert sorted(n for p in awan.jenis("ambil") for n in p[2]) == sorted([a, b, ws]), awan.jenis("ambil")
-	assert status() == ("Normal", None) or status() == ("Normal", ""), status()
+	assert status() == ("Normal", ""), status()
 
 	# 4. again: nothing left to repair, the extra row still reported
 	awan.panggil.clear()
 	hasil = cocokkan(awan, h, h)
 	assert hasil["diperbaiki"] == 0 and hasil["partisi_beda"] == 1 and not awan.jenis("ambil"), hasil
-	assert hasil["lebih"] == [{"doctype": "Retest Tabung", "nama": _LEBIH}]
+	assert hasil["lebih"] == [{"doctype": RT, "nama": _LEBIH}]
 
 	# 5. a hostile record from the cloud: refused with a code, its partition left as it is, the run goes on
-	frappe.db.sql("update `tabRetest Tabung` set `tebal_cat` = `tebal_cat` + 7 where `name` = %s", a)
-	frappe.db.sql("update `tabWorkstation` set `status` = %s where `name` = %s", ("Maintenance", ws))
-	cat_lokal = frappe.db.get_value("Retest Tabung", a, "tebal_cat")
-	asli = awan.rek["Retest Tabung"][a]
-	awan.rek["Retest Tabung"][a] = {**asli, "tebal_cat": "<b>x</b>"}
+	rusak(a)
+	ws_rusak("Maintenance")
+	cat_lokal = frappe.db.get_value(RT, a, "tebal_cat")
+	asli = awan.rek[RT][a]
+	awan.rek[RT][a] = {**asli, "tebal_cat": "<b>x</b>"}
 	hasil = cocokkan(awan, h, h)
 	assert hasil["ditolak"] == [
-		{"doctype": "Retest Tabung", "partisi": kunci, "alasan": "tipe:Retest Tabung.tebal_cat"}
+		{"doctype": RT, "partisi": kunci, "alasan": "tipe:Retest Tabung.tebal_cat"}
 	], hasil["ditolak"]
-	assert frappe.db.get_value("Retest Tabung", a, "tebal_cat") == cat_lokal, "a refused record was written"
+	assert frappe.db.get_value(RT, a, "tebal_cat") == cat_lokal, "a refused record was written"
 	assert daftar("Workstation", pf) == ws_awan, "a refused partition stopped the rest of the run"
 	assert status()[0] == "Normal", status()
 	# a record the copy did not ask for is refused too
-	awan.rek["Retest Tabung"][a] = {**asli, "name": nama[2]}
+	awan.rek[RT][a] = {**asli, "name": nama[2]}
 	hasil = cocokkan(awan, h, h)
 	assert [x["alasan"] for x in hasil["ditolak"]] == ["ambil-asing"], hasil["ditolak"]
-	awan.rek["Retest Tabung"][a] = asli
+	awan.rek[RT][a] = asli
 	assert cocokkan(awan, h, h)["diperbaiki"] == 1
 	# a broken name list from the cloud: refused for that partition only
-	awan.d[("Retest Tabung", kunci)] = {a: 5}
-	frappe.db.sql("update `tabRetest Tabung` set `tebal_cat` = `tebal_cat` + 7 where `name` = %s", a)
+	awan.d[(RT, kunci)] = {a: 5}
+	rusak(a)
 	hasil = cocokkan(awan, h, h)
 	assert [x["alasan"] for x in hasil["ditolak"]] == ["daftar-bentuk"], hasil["ditolak"]
-	awan.d[("Retest Tabung", kunci)] = d_awan
+	awan.d[(RT, kunci)] = d_awan
 	assert cocokkan(awan, h, h)["diperbaiki"] == 1
 
-	# 6. Review Focus 4: an empty cloud, or one with far fewer rows, stops before repairing anything
-	frappe.db.sql("update `tabRetest Tabung` set `tebal_cat` = `tebal_cat` + 7 where `name` = %s", a)
+	# 6. leak-hunter: the same Jejak name in two ambil batches (each passes periksa alone) refuses that partition
+	# with a code; the run goes on and is not galat
+	seratus = nama[:102]
+	rusak(*seratus)
+	ws_rusak("Maintenance")
+	ganda = awan.rek[RT][seratus[101]]
+	asli_jejak = ganda[JEJAK][0]["name"]
+	ganda[JEJAK][0]["name"] = awan.rek[RT][seratus[0]][JEJAK][0]["name"]
+	hasil = cocokkan(awan, h, h)
+	assert hasil["hasil"] == "ok", hasil
+	assert [x["alasan"] for x in hasil["ditolak"]] == ["nama-ganda:Jejak Proses Tabung"], hasil["ditolak"]
+	assert [len(p[2]) for p in awan.jenis("ambil") if p[1] == RT][-2:] == [100, 2], "not two batches"
+	assert daftar("Workstation", pf) == ws_awan, "the other partition was not repaired"
+	ganda[JEJAK][0]["name"] = asli_jejak
+	# what the checks miss and the database refuses: that partition only, code "db"
+	ws_rusak("Maintenance")
+
+	def tulis_gagal(rekaman, tulis):
+		if RT in rekaman:
+			raise pymysql.err.IntegrityError(1062, "duplicate")
+		return asli_tulis(rekaman, tulis)
+
+	asli_tulis = salinan.tulis_rekaman
+	salinan.tulis_rekaman = tulis_gagal
+	try:
+		hasil = cocokkan(awan, h, h)
+	finally:
+		salinan.tulis_rekaman = asli_tulis
+	assert hasil["hasil"] == "ok" and [x["alasan"] for x in hasil["ditolak"]] == ["db"], hasil
+	assert daftar("Workstation", pf) == ws_awan
+
+	# 7. the budget: checked before each ambil batch; the partition in flight is rolled back, earlier ones stay
+	jam = _Jam()
+	modul["time"] = jam
+	ws_rusak("Maintenance")
+	awan.panggil.clear()
+
+	def lompat(dt):
+		if dt == RT:
+			jam.geser = 10_000.0
+
+	awan.setelah_ambil = lompat
+	try:
+		hasil = cocokkan(awan, h, h, tenggat=jam.monotonic() + 600)
+	finally:
+		awan.setelah_ambil = None
+		modul["time"] = time
+	assert hasil["hasil"] == "ok" and hasil["selesai"] is False, hasil
+	assert daftar("Workstation", pf) == ws_awan, "the partition before the deadline was not kept"
+	assert len([p for p in awan.jenis("ambil") if p[1] == RT]) == 1, "a batch after the deadline was asked"
+	assert frappe.db.get_value(RT, seratus[0], "tebal_cat") != awan.rek[RT][seratus[0]]["tebal_cat"]
+	awan.panggil.clear()
+	hasil = cocokkan(awan, h, h, tenggat=time.monotonic() - 1)
+	assert hasil["selesai"] is False and not awan.panggil, "a spent deadline still asked the cloud"
+	hasil = cocokkan(awan, h, h)
+	assert hasil["diperbaiki"] == 102 and not hasil["ditolak"], hasil
+	assert {k: v for k, v in daftar(RT, kunci).items() if k != _LEBIH} == d_awan
+
+	# 8. lebih leaves out a name repaired elsewhere in the run (a retest whose day moved on the copy)
+	kemarin = frappe.utils.add_days(h, -1)
+	dua = _AwanPalsu(kemarin, h)
+	dua.rekam(RT, [a])
+	frappe.db.sql("update `tabRetest Tabung` set `tanggal` = %s where `name` = %s", (kemarin, a))
+	hasil = cocokkan(dua, kemarin, h)
+	# this frozen cloud has _LEBIH too; `a` sits in yesterday's partition only on the copy, then moves back
+	assert hasil["diperbaiki"] == 1 and hasil["partisi_beda"] == 2 and hasil["lebih"] == [], hasil
+	assert frappe.db.get_value(RT, a, "tanggal") == h
+
+	# 9. only while Normal: Gagal (backing off) skips without asking or writing
+	rusak(a)
+	salinan.tulis_status({"tahap": "Gagal", "alasan": "jaringan"})
+	awan.panggil.clear()
+	assert cocokkan(awan, h, h)["hasil"] == "lewat" and not awan.panggil
+	assert frappe.db.get_value(RT, a, "tebal_cat") != asli["tebal_cat"]
+	# an old cloud backup (the probe's cursor is refused): stop with the puller's code, nothing repaired
+	for kode in ("kursor-di-depan", "kursor-terlalu-lama"):
+		normal()
+		awan.tarik_galat = salinan.KursorDitolak(417, kode)
+		awan.panggil.clear()
+		hasil = cocokkan(awan, h, h)
+		assert (hasil["hasil"], hasil["alasan"]) == ("berhenti", kode), hasil
+		assert [p[0] for p in awan.panggil] == ["tarik"] and status() == ("Berhenti", kode), status()
+		assert frappe.db.get_value(RT, a, "tebal_cat") != asli["tebal_cat"], "an old cloud repaired the copy"
+	awan.tarik_galat = None
+
+	# 10. Review Focus 4: an empty cloud, or one with far fewer rows, stops before repairing anything
 	tabung = awan.r["Tabung LPG"]
 	separuh = dict(list(tabung.items())[: len(tabung) // 3])
 	for isi in ({}, {dt: {} for dt in skema.REPLIKA}, {**awan.r, "Tabung LPG": separuh}):
@@ -862,11 +1168,11 @@ def _cek_salinan(db2):
 	assert malam(palsu) == "berhenti" and penuh(palsu) == "berhenti" and not palsu.panggil
 	assert cocokkan(palsu, h, h)["hasil"] == "berhenti" and not palsu.panggil
 
-	# 7. a malformed summary: stop, nothing written
+	# 11. a malformed summary: stop, nothing written
 	for isi in (
 		{"User": {"": [1, "0" * 16]}},
-		{**awan.r, "Retest Tabung": {"x' or 1=1": [1, "0" * 16]}},
-		{**awan.r, "Retest Tabung": {f"{pf}|2001-01-01": [1, "0" * 16]}},  # outside the asked range
+		{**awan.r, RT: {"x' or 1=1": [1, "0" * 16]}},
+		{**awan.r, RT: {f"{pf}|2001-01-01": [1, "0" * 16]}},  # outside the asked range
 		{**awan.r, "Plant Floor": {"": [1, "xyz"]}},
 		{**awan.r, "Plant Floor": {"": [True, "0" * 16]}},
 		{**awan.r, "Plant Floor": []},
@@ -877,24 +1183,37 @@ def _cek_salinan(db2):
 		assert hasil["hasil"] == "berhenti" and hasil["alasan"] == "ringkasan-bentuk", (isi.keys(), hasil)
 		assert not palsu.jenis("daftar") and status() == ("Berhenti", "ringkasan-bentuk")
 
-	# 8. the scheduled runs: malam asks the last 35 days; penuh every window of at most RENTANG_MAKS days down to
-	# the oldest local retest; neither ever raises
+	# 12. the scheduled runs. malam asks the last 35 days. penuh sweeps back in 35-day windows, the whole DocTypes
+	# in the first only, until JENDELA_KOSONG empty windows: a cloud retest older than every local one is repaired
 	from bpt.replikasi import sumber
 
 	normal()
 	hidup = _AwanPalsu(h, h, hidup=True)
 	assert malam(hidup) == "ok", "malam"
-	hari = frappe.utils.getdate()
 	assert hidup.jenis("ringkasan") == [
-		("ringkasan", frappe.utils.add_days(hari, -34).isoformat(), hari.isoformat())
+		("ringkasan", frappe.utils.add_days(hari, -(HARI_MALAM - 1)).isoformat(), hari.isoformat())
 	], hidup.jenis("ringkasan")
-	hidup.panggil.clear()
-	assert penuh(hidup) == "ok", "penuh"
-	jendela = [(date.fromisoformat(p[1]), date.fromisoformat(p[2])) for p in hidup.jenis("ringkasan")]
+
 	tertua = frappe.db.sql("select min(`tanggal`) from `tabRetest Tabung`")[0][0]
-	assert jendela[0][1] == hari and jendela[-1][0] <= tertua, jendela
-	assert all(0 <= (s - d).days < sumber.RENTANG_MAKS for d, s in jendela), jendela
-	assert all(jendela[i + 1][1] == frappe.utils.add_days(jendela[i][0], -1) for i in range(len(jendela) - 1))
+	tua = frappe.utils.add_days(tertua, -50)
+	r_tua = nama[-1]
+	frappe.db.sql("update `tabRetest Tabung` set `tanggal` = %s where `name` = %s", (tua, r_tua))
+	kunci_tua = f"{pf}|{tua.isoformat()}"
+	hidup = _AwanPalsu(h, h, hidup=True)
+	hidup.timpa(kunci_tua)
+	d_tua = hidup.d[(RT, kunci_tua)]
+	frappe.db.sql("delete from `tabJejak Proses Tabung` where `parent` = %s", r_tua)
+	frappe.db.sql("delete from `tabRetest Tabung` where `name` = %s", r_tua)
+	assert frappe.db.sql("select min(`tanggal`) from `tabRetest Tabung`")[0][0] > tua
+	assert penuh(hidup) == "ok", "penuh"
+	assert daftar(RT, kunci_tua) == d_tua, "penuh did not repair a cloud retest older than every local one"
+	jendela = [(date.fromisoformat(p[1]), date.fromisoformat(p[2])) for p in hidup.jenis("ringkasan")]
+	assert jendela == list(jendela_penuh(hari))[: len(jendela)], jendela
+	assert all((s - d).days < min(HARI_MALAM, sumber.RENTANG_MAKS) for d, s in jendela)
+	i_tua = next(i for i, (d, s) in enumerate(jendela) if d <= tua <= s)
+	assert len(jendela) == i_tua + 1 + JENDELA_KOSONG, (len(jendela), i_tua)
+	daftar_utuh = {p[1] for p in hidup.jenis("daftar")}
+	assert daftar_utuh <= {RT}, f"whole DocTypes compared after the first window: {daftar_utuh}"
 
 	class _Rusak(_AwanPalsu):
 		def ringkasan(self, dari, sampai):

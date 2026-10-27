@@ -75,7 +75,7 @@ bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer:
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_terapkan # page applier on the copy: renames, archive, upsert, cursor, MOR scope; rolled back
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_putaran  # the puller: pages, stop, backoff, lock, Klien config and limits; rolled back
 bench --site bpt.localhost execute bpt.replikasi.cocok._check  # content hashes per partition see a raw edit, a Jejak edit; daftar's cap; rolled back
-bench --site bpt.localhost execute bpt.replikasi.cocok._check_salinan  # on-prem reconciliation: repairs drift, reports extras, stops on a collapsed or malformed cloud; rolled back
+bench --site bpt.localhost execute bpt.replikasi.cocok._check_salinan  # on-prem reconciliation: repairs drift, reports extras, stops on a collapsed, malformed or restored-old cloud, budget, penuh's sweep; rolled back
 bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins; OAuth provider off; a looped cookie+token refusal writes at most one audit line per minute, path cut to 200 (real HTTP; commits a throwaway user, cleans up)
 bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5, audit log, tarik pages, cursor ahead of the source or below the purge line → 417, ringkasan/daftar/ambil (WSGI; commits throwaway users, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
@@ -96,7 +96,7 @@ so use `python3.14`).
     (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - cron `* * * * *` → `replikasi.salinan.putaran_terjadwal`: the on-prem puller (mode salinan only; a no-op elsewhere).
-  - daily `replikasi.cocok.malam`, weekly `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only).
+  - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin`.
   - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`; Company
     `on_update` → `peran.ubah` (the package).

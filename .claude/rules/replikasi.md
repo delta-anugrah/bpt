@@ -211,34 +211,51 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
 
 - **Reconciliation on the copy** (`cocok.py`, §6.4, T16; nothing whitelisted, `_check_salinan` asserts it). The
   safety net for writes the change log misses (ERPNext's Job Card `db.set_value` on Workstation status, a lost page,
-  a hand edit). `cocokkan(klien, dari, sampai, tenggat=None)`: mode salinan only (else `bukan-salinan`); takes the
-  puller's `GET_LOCK` (`salinan._kunci()`) for the whole run, busy returns `sibuk` at once (throttled audit, jenis
-  `sibuk`, user `cocok`); commits for a fresh snapshot; tahap Berhenti returns `berhenti`. Then the cloud's
-  `ringkasan` is checked for shape (`REPLIKA` DocTypes only, keys that `urai` accepts, Retest Tabung days inside the
-  asked range, `[int >= 0, 16 hex]`; a missing DocType counts as empty) and compared with the local one. **Collapse
-  rule (Review Focus 4)**, before any repair: a DocType whose cloud total is below `ANJLOK_PERSEN` 50 % of the
-  copy's (copy >= `ANJLOK_MIN` 20), or 0 while the copy has rows, stops everything: tahap Berhenti, alasan
-  `cloud-anjlok` (a malformed summary: `ringkasan-bentuk`), until `salinan.lanjutkan`. Each partition whose
-  `[jumlah, hash]` differs: `daftar` on both sides (the cloud's checked: <= `DAFTAR_MAKS`, names <= 140, 16 hex),
-  names missing or with another hash fetched by `ambil`, at most `AMBIL_POTONGAN` 100 names per request (a GET
-  query; nginx's 8 KB header buffer), every answer validated by `periksa.halaman` wrapped as a page (no way around
-  the page rules) and holding only names asked for (`ambil-asing`); written by `salinan.tulis_rekaman` (shared with
-  `terapkan`: child-name check, `simpan`, link check), `peran.sinkron` + `alokasi.sinkron` in the same transaction
-  when a Plant Floor or Workstation was written; one transaction per partition, committed, then
-  `salinan.setelah_commit`. Names only the copy has go to `lebih` and are never deleted. A refused partition
-  (periksa's code, `ambil-asing`, `daftar-bentuk`, the cloud's or the copy's `partisi-besar`) is rolled back,
-  reported in `ditolak` with its code, and the run goes on. A cloud failure (`GagalSumber`, network, config) rolls
-  back the partition in flight and returns `gagal` with the code; the puller's status is not touched. Returns
-  `hasil`, `alasan`, `diperbaiki`, `lebih`, `partisi_beda`, `ditolak`, `selesai`; one `replikasi.audit` line with
-  counts only (`metode` cocok). Scheduled: daily `malam()` (the last `HARI_MALAM` 35 days), weekly `penuh()` (windows
-  of at most `sumber.RENTANG_MAKS` days, newest first, down to the copy's oldest retest); mode salinan only, skipped
-  while Berhenti, one `DETIK_COCOK` 120 s budget (no new partition after it, so a run fits RQ's 300 s timeout:
-  `selesai` False), never raise (rolled back, audit `galat` with the class name). `cocokkan` commits: never call it
-  in a transaction you mean to roll back (`_check_salinan` runs it under `salinan._commit_semu`).
+  a hand edit). `cocokkan(klien, dari, sampai, tenggat=None, utuh=True, tunggu=0)`: mode salinan only (else
+  `bukan-salinan`); takes the puller's `GET_LOCK` (`salinan._kunci()`) for the whole run, waiting `tunggu` seconds
+  (manual 0, scheduled `TUNGGU_KUNCI` 120), else `sibuk` (throttled audit, jenis `sibuk`, user `cocok`); commits for
+  a fresh snapshot. It repairs only while tahap is **Normal** (Berhenti → `berhenti`, Gagal or empty → `lewat`, no
+  request, no write). Then a **probe** `klien.tarik(stored kursor, 1)` (the page is never applied): an old cloud
+  backup answers `KursorDitolak` → tahap Berhenti with the puller's code (`kursor-di-depan`/`kursor-terlalu-lama`),
+  nothing repaired (§6.4 restore clause: similar counts would otherwise roll newer copy data back). Then the
+  cloud's `ringkasan` is checked for shape (`REPLIKA` DocTypes only, keys that `urai` accepts, Retest Tabung days
+  inside the asked range, `[int >= 0, 16 hex]`; a missing DocType counts as empty) and compared with the local one
+  (`_ringkasan_lokal`: under `_jatah` statement limits, the connection's max_statement_time put back; a killed
+  statement is `gagal`/`waktu-habis-lokal`). `utuh=False` compares Retest Tabung only (`ringkasan(..., hanya=)`).
+  **Collapse rule (Review Focus 4)**, before any repair: a compared DocType whose cloud total is below
+  `ANJLOK_PERSEN` 50 % of the copy's (copy >= `ANJLOK_MIN` 20), or 0 while the copy has rows, stops everything: tahap
+  Berhenti, alasan `cloud-anjlok` (a malformed summary: `ringkasan-bentuk`), until `salinan.lanjutkan`. Each
+  partition whose `[jumlah, hash]` differs: `daftar` on both sides (the cloud's checked: <= `DAFTAR_MAKS`, names
+  <= 140, 16 hex), names missing or with another hash fetched by `ambil` in `potong` batches (at most
+  `AMBIL_POTONGAN` 100 names and `AMBIL_BYTE` 6000 bytes of encoded query: a GET, nginx's 8 KB buffer), every
+  answer validated by `periksa.halaman` wrapped as a page (no way around the page rules), holding only names asked
+  for (`ambil-asing`), and no parent or child name twice across the batches (`nama-ganda:<doctype>`: periksa sees
+  one batch); written by `salinan.tulis_rekaman` (shared with `terapkan`: child-name check, `simpan`, link check),
+  `peran.sinkron` + `alokasi.sinkron` in the same transaction when a Plant Floor or Workstation was written; one
+  transaction per partition, committed, then `salinan.setelah_commit`. Names only the copy has go to `lebih`
+  (minus names repaired anywhere in the run) and are never deleted. A refused partition (periksa's code,
+  `ambil-asing`, `nama-ganda`, `daftar-bentuk`, the cloud's or the copy's `partisi-besar`, an IntegrityError or
+  DataError as `db`) is rolled back, reported in `ditolak` with its code, and the run goes on. A cloud failure
+  (`GagalSumber`, network, config) rolls back the partition in flight and returns `gagal` with the code; the
+  puller's status is not touched. `tenggat` is checked before the probe, the summary, each partition, each `daftar`
+  and each `ambil` batch: past it the partition in flight is rolled back, earlier ones stay, `selesai` False.
+  Returns `hasil`, `alasan`, `diperbaiki`, `lebih`, `partisi_beda`, `ditolak`, `selesai`, `retest` (Retest Tabung
+  partitions on either side); one `replikasi.audit` line with counts only (`metode` cocok). `cocokkan` commits:
+  never call it in a transaction you mean to roll back (`_check_salinan` runs it under `salinan._commit_semu`).
+- Scheduled reconciliation runs on the **long queue** (`daily_long` → `cocok.malam`, `weekly_long` → `cocok.penuh`;
+  RQ timeout 1500 s), so the on-prem bench needs a worker that serves `long` (the dev Procfile's `bench worker` serves
+  every queue; a production supervisor config must keep its long worker). Both run in mode salinan only, skip while
+  Berhenti, never raise (rolled back, audit `galat` with the class name). `malam` (budget `DETIK_MALAM` 600 s): the
+  last `HARI_MALAM` 35 days, whole DocTypes too. `penuh` (`DETIK_PENUH` 1200 s): `jendela_penuh`, 35-day windows from
+  today back (a 400-day `ringkasan` would pass the cloud's 30 s budget at pilot scale), whole DocTypes in the first
+  window only, until `JENDELA_KOSONG` 3 windows in a row with no Retest Tabung on either side or `TAHUN_MAKS` 10
+  years, so a cloud retest older than every local one is still compared. After the deadline at most one request
+  (`salinan.WAKTU_PERMINTAAN` 160 s) and one partition's apply (`TULIS_DETIK` 60) run: budget + 220 <=
+  `BATAS_JOB_PANJANG` 1440 < 1500 (asserted). A run cut short returns `belum-selesai`.
 - Known gaps (P4) of reconciliation: the `lebih` names reach only the return value and the audit count (no screen or
-  alarm yet, Task 12); `penuh` starts at the copy's oldest retest, so a cloud retest older than every local one is
-  never compared; a full run larger than `DETIK_COCOK` stops part way each week, newest windows first (measure the
-  cost and split in P4); 100 names of 140 characters would pass 8 KB (replicated names today are far shorter).
+  alarm yet, Task 12); a `penuh` larger than its budget stops part way each week, newest windows first (measure the
+  cost at pilot scale); the cloud's `ringkasan` always sends the whole DocTypes, so `penuh`'s later windows still
+  cost the cloud those scans (the copy ignores them).
 
 ## Notes for P3 (the on-prem puller)
 

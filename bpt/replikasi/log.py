@@ -289,20 +289,20 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"frappe.qb.update(",
 	): (2, "writes DocType.restrict_to_domain, a DocType that is not replicated"),
 	("bpt/replikasi/cocok.py", "update `tabRetest Tabung`"): (
-		6,
+		5,
 		"_check and _check_salinan: drift that skips the log on purpose (the hash must see it), rolled back",
 	),
 	("bpt/replikasi/cocok.py", "update `tabWorkstation`"): (
-		2,
+		1,
 		"_check_salinan: a status set like ERPNext's Job Card (no log row), rolled back",
 	),
 	("bpt/replikasi/cocok.py", "delete from `tabRetest Tabung`"): (
-		1,
-		"_check_salinan: a record lost on the copy, to be repaired; rolled back",
+		2,
+		"_check_salinan: records lost on the copy (one older than every other), to be repaired; rolled back",
 	),
 	("bpt/replikasi/cocok.py", "delete from `tabJejak Proses Tabung`"): (
-		1,
-		"_check_salinan: the lost record's trail, to be repaired; rolled back",
+		2,
+		"_check_salinan: the lost records' trails, to be repaired; rolled back",
 	),
 	("bpt/replikasi/cocok.py", "insert into `tabRetest Tabung`"): (
 		1,
