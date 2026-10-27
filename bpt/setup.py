@@ -10,7 +10,7 @@ from frappe.utils import add_years, getdate, now_datetime, nowdate
 
 from bpt import alokasi, blokir, peran, rbs, stok
 from bpt.brand import BRAND, LOGO, MARK
-from bpt.replikasi import log, mode
+from bpt.replikasi import log, mode, salinan_atau_asing
 
 ROLE = "BPT User"
 OPERATOR = "operator@sumedang.test"
@@ -505,7 +505,7 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 	Explicit only (never on install). Idempotent: companies, plants, stations and users are created once and records
 	are only seeded for a plant that has none. Bulk-inserted, so the RBS rules are applied here (same functions as
 	validate). Refused on a copy: its data comes from the cloud."""
-	if mode() == "salinan":
+	if salinan_atau_asing():  # an unknown mode counts as a copy (seed_demo runs without migrate's mode check)
 		frappe.throw("seed_demo tidak jalan di mode salinan: datanya dari cloud.", frappe.ValidationError)
 	ensure_setup()
 	out = [_seed_situs(s, days, per_day) for s in SITUS]

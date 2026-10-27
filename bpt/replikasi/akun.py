@@ -14,7 +14,7 @@ is Pertamina's, read-only, and has no BPT companies).
   in `LoginManager.make_session`;
 - `tolak_sesi` (before_request) ends a session that was already open when the user became forbidden (the mode was
   set later). A token request is not a session: `auth.saring_token` already lets only admins and the replication
-  user in by token.
+  user in by token, and nobody at all on the copy.
 Administrator and Guest are never refused: Administrator holds every role, so a naive role check would lock it out.
 Roles are read from the user's own Has Role rows, never from `frappe.get_roles`.
 
@@ -55,7 +55,7 @@ import frappe
 from frappe.utils import get_datetime, now_datetime
 
 from bpt import peran, replikasi
-from bpt.replikasi import mode
+from bpt.replikasi import mode, salinan_atau_asing
 
 ADMIN = "Admin Pertamina"
 PERAN_SALINAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, ADMIN)
@@ -92,8 +92,9 @@ SANDI_MIN = 10
 SKOR_MIN = 2  # zxcvbn score (0-4) a new password needs at least, whatever the System Settings say
 DAFTAR_MAKS = 1000
 GANTI = "bpt.replikasi.akun.ganti_sandi"
-# what a marked account may still call: the change and logging out (Frappe's short name and the dotted one)
-METODE_SANDI = {GANTI, "frappe.auth.logout", "logout"}
+# what a marked account may still call: the change and logging out (Frappe's short name and the dotted one), and
+# the sign-in itself: its OTP step runs after the session exists, and Desk then shows the change-password dialog
+METODE_SANDI = {GANTI, "frappe.auth.logout", "logout", "login"}
 # the Desk shell that draws the dialog (HTML, boot included) and the static files it loads; no data comes with them
 HALAMAN_SANDI = ("/desk", "/app")
 HALAMAN_SANDI_PERSIS = ("/", "/login")
@@ -210,11 +211,11 @@ def cek_login(login_manager=None, *args, **kwargs):
 		_tolak_user(user, "akun-login", ini)
 		_hapus_kunci(user)
 		_gagal()
-	if mode() == "salinan" and not _otp_lolos(user):
+	if salinan_atau_asing() and not _otp_lolos(user):  # an unknown mode counts as a copy
 		_tolak_user(user, "akun-2fa", set(), "akun-2fa")
 		_hapus_kunci(user)
 		_gagal()
-	if mode() == "salinan" and _kedaluwarsa(_tanda(user)):
+	if salinan_atau_asing() and _kedaluwarsa(_tanda(user)):
 		_tolak_user(user, "akun-sandi", set(), "akun-sandi-kedaluwarsa")
 		_gagal()
 
@@ -230,7 +231,7 @@ def tolak_sesi(*args, **kwargs):
 	if ini:
 		_tolak_user(user, "akun-sesi", ini)
 		frappe.throw(TOLAK, frappe.AuthenticationError)
-	if mode() == "salinan" and user not in BEBAS:
+	if salinan_atau_asing() and user not in BEBAS:  # an unknown mode counts as a copy
 		_gerbang_sandi(user)
 
 
@@ -316,8 +317,9 @@ def _kedaluwarsa(tanda) -> bool:
 
 
 def perlu_ganti(user: str) -> bool:
-	"""Boot's flag: the account has a temporary password that is still valid, so Desk shows the dialog."""
-	if mode() != "salinan" or user in BEBAS:
+	"""Boot's flag: the account has a temporary password that is still valid, so Desk shows the dialog. Asks the
+	same question as the gate (`tolak_sesi`), so the dialog is up wherever the gate is."""
+	if not salinan_atau_asing() or user in BEBAS:
 		return False
 	tanda = _tanda(user)
 	return bool(tanda) and not _kedaluwarsa(tanda)
@@ -719,7 +721,7 @@ def ganti_sandi(pwd_lama: str, pwd_baru: str) -> None:
 	from frappe.utils.password_strength import test_password_strength
 
 	user = frappe.session.user
-	if mode() != "salinan" or user in BEBAS:
+	if not salinan_atau_asing() or user in BEBAS:  # wherever the gate is up, its one way out works
 		_tidak("ganti_sandi", user, "mode")
 	if not isinstance(pwd_lama, str) or not isinstance(pwd_baru, str) or not pwd_lama:
 		frappe.throw("Sandi tidak valid.", frappe.ValidationError)
@@ -1075,6 +1077,7 @@ def _check_http():
 	from bpt.utils import relax_snapshot_isolation
 
 	app, site = frappe.app.application, frappe.local.site
+	GANTI_URL = f"/api/method/{GANTI}"
 
 	jar: dict = {}
 
@@ -1209,6 +1212,23 @@ def _check_http():
 				code, sid, isi = masuk_otp(email, pw)
 				assert code == 200 and sid, f"OTP sign-in of {email} on the copy: {code} {str(isi)[:200]}"
 				assert halaman(sid) == 200, f"{email}'s OTP session was refused"
+			# a temporary password (Task 10): the OTP sign-in itself gets through the gate (Frappe signs in inside
+			# init_request, so before_request already sees the marked user on /api/method/login), then every Desk
+			# call is refused until ganti_sandi, which lifts the gate for the same session
+			segar()
+			frappe.db.delete("Sessions", {"user": c})
+			frappe.db.set_value("User", c, FIELD_SANDI, now_datetime(), update_modified=False)
+			frappe.db.commit()
+			code, sid, isi = masuk_otp(c, pw)
+			assert code == 200 and sid, f"a marked user's OTP sign-in: {code} {str(isi)[:200]}"
+			assert halaman(sid) == 403, "a marked user's Desk call passed the gate"
+			code, _, isi = minta(GANTI_URL, {"pwd_lama": pw, "pwd_baru": pw + "Zq9!"}, sid=sid)
+			assert code == 200, f"ganti_sandi of a marked user: {code} {str(isi)[:200]}"
+			segar()
+			assert not frappe.db.get_value("User", c, FIELD_SANDI), "ganti_sandi left the marker"
+			assert halaman(sid) == 200, "the gate stayed after ganti_sandi"
+			update_password(c, pw)  # the cases below sign in with pw
+			frappe.db.commit()
 			# a reset key (Frappe's update_password signs in with no OTP): control on a standalone site, then the
 			# copy. The refused call has already committed the new password (Session.start commits before the
 			# hook): no session, the key cleared, so a second use is refused too

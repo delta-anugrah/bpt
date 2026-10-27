@@ -31,6 +31,14 @@ def mode() -> str:
 	return konfig("bpt_mode") or "tunggal"
 
 
+def salinan_atau_asing() -> bool:
+	"""True on a copy and on any unknown mode: every copy fence (write lock, read-only Desk, the Asisten off, the
+	temporary-password gate, no token sign-in) asks this, so a typo like "Salinan" or "salinan " in site_config.json
+	on a copy that has not run migrate yet keeps the fences up. Standalone (unset or empty) and the source answer
+	False. The source's own endpoints stay on `mode() == "sumber"` exactly: a typo turns them off."""
+	return mode() not in ("tunggal", "sumber")
+
+
 def pastikan_mode() -> None:
 	"""Refuse an unknown `bpt_mode` (a typo must not become a standalone site)."""
 	if mode() not in MODE:
@@ -121,6 +129,13 @@ def _check():
 			raise AssertionError("an unknown bpt_mode passed pastikan_mode")
 		except frappe.ValidationError:
 			frappe.clear_messages()
+	# the copy fences fail closed on a typo; standalone (unset or empty) and the source keep them down
+	for m in ("salinan", "Salinan", "salinan ", "sumbr", "Tunggal"):
+		with konfig_uji(bpt_mode=m):
+			assert salinan_atau_asing(), f"mode {m!r} dropped the copy fences"
+	for m in (None, "", "tunggal", "sumber"):
+		with konfig_uji(bpt_mode=m):
+			assert not salinan_atau_asing(), f"mode {m!r} raised the copy fences"
 	with konfig_uji(bpt_buka_semua=1, bpt_mode=None):
 		assert blokir.buka()
 		for m in ("sumber", "salinan"):

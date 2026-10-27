@@ -1000,7 +1000,11 @@ def _check():
 
 			# 10. buat_klien never takes over an account that has another role
 			frappe.get_doc(
-				doctype="User", email=AKUN_LAIN, first_name="Cek Lain", roles=[{"role": "BPT User"}]
+				doctype="User",
+				email=AKUN_LAIN,
+				first_name="Cek Lain",
+				roles=[{"role": "BPT User"}],
+				send_welcome_email=0,
 			).insert(ignore_permissions=True)
 			frappe.db.commit()
 			try:
@@ -1157,7 +1161,11 @@ def _check():
 
 			# an ordinary Desk user's own API key, every X-BPT-* header right: the token gate refuses it
 			u = frappe.get_doc(
-				doctype="User", email=AKUN_TOKEN, first_name="Cek Token", user_type="System User"
+				doctype="User",
+				email=AKUN_TOKEN,
+				first_name="Cek Token",
+				user_type="System User",
+				send_welcome_email=0,
 			)
 			u.api_key, u.api_secret = secrets.token_hex(8), secrets.token_hex(16)
 			u.insert(ignore_permissions=True)
@@ -1174,7 +1182,11 @@ def _check():
 			# 12. a Desk user (cookie session, every X-BPT-* header right) is refused before anything else, and a
 			# loop of calls writes at most one audit line per minute (it must not flush the rotated audit log)
 			frappe.get_doc(
-				doctype="User", email=AKUN_DESK, first_name="Cek Desk", user_type="System User"
+				doctype="User",
+				email=AKUN_DESK,
+				first_name="Cek Desk",
+				user_type="System User",
+				send_welcome_email=0,
 			).insert(ignore_permissions=True)
 			pw_desk = secrets.token_urlsafe(24) + "aA1!"
 			update_password(AKUN_DESK, pw_desk)

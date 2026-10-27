@@ -30,7 +30,7 @@ from frappe.utils.xlsxutils import ILLEGAL_CHARACTERS_RE
 from bpt import blokir, peran
 from bpt import laporan as berkas  # report files; `unduh` takes an argument named laporan
 from bpt.api import bpt_terlihat, default_plant_floor, twin_snapshot
-from bpt.replikasi import mode
+from bpt.replikasi import salinan_atau_asing
 
 MODEL = "claude-haiku-5-5"  # Jesse 2026-10-16: cheapest current model; "claude-opus-5-5" if answers fall short
 MODULES = ("BPT", "Manufacturing", "Stock")  # Jesse 2026-10-16: BPT + production; no HR, accounts, users, settings
@@ -1338,8 +1338,9 @@ def _ucapan(text: str) -> str:
 
 def aktif() -> bool:
 	"""False on the on-prem copy: the Asisten needs egress to the Anthropic API and would carry Pertamina's data
-	abroad (spec §7, T17). Boot hides its button (`bpt_asisten`) and both endpoints refuse."""
-	return mode() != "salinan"
+	abroad (spec §7, T17). An unknown mode counts as a copy (fail closed). Boot hides its button (`bpt_asisten`)
+	and both endpoints refuse."""
+	return not salinan_atau_asing()
 
 
 def _wajib_aktif():

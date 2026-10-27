@@ -19,7 +19,7 @@ from urllib.parse import unquote
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from bpt.replikasi import konfig, mode
+from bpt.replikasi import konfig, mode, salinan_atau_asing
 
 DOMAIN = "BPT Nonaktif"
 # whole modules nobody at a BPT uses
@@ -233,14 +233,17 @@ def hitung() -> dict[str, list]:
 
 
 def _salinan(b: dict[str, list]) -> dict[str, list]:
-	"""`b` plus what a copy shuts. Applied on top of the cached set, so a mode change never needs a cache clear."""
+	"""`b` plus what a copy shuts. Applied on top of the cached set, so a mode change never needs a cache clear. An
+	unknown mode fails closed: it shuts what a copy shuts AND keeps the copy-only screen (Pengguna) blocked."""
 	if mode() != "salinan":
-		return {
+		b = {
 			**b,
 			"page": sorted(set(b["page"]) | HALAMAN_SALINAN),
 			"sidebar": sorted(set(b["sidebar"]) | SIDEBAR_SALINAN),
 		}
-	return {**b, "doctype": sorted(set(b["doctype"]) | set(SALINAN_TUTUP))}
+	if salinan_atau_asing():
+		b = {**b, "doctype": sorted(set(b["doctype"]) | set(SALINAN_TUTUP))}
+	return b
 
 
 def blokir() -> dict[str, list]:
@@ -487,7 +490,7 @@ def tolak(*args, **kwargs):
 				# provider (authorize, get_token, register_client: allow_guest; BPT is never a provider). NOT oauth2_logins,
 				# the SSO consumer the on-prem copy uses (a different module, so the trailing dot doesn't catch it).
 				_ditolak()
-			if metode in SALINAN_METODE and mode() == "salinan":
+			if metode in SALINAN_METODE and salinan_atau_asing():
 				_ditolak()
 			if metode not in METODE_BOLEH:
 				skrip = _skrip()

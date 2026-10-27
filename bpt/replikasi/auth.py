@@ -16,6 +16,10 @@ replication user (role `replikasi.PERAN`) is the one non-admin token caller: lay
 `sumber.METODE`, by token, in mode sumber, and refuses every other request of it: a session (cookie or `sid`), a
 header that is not exactly key:secret, or another user's key. The OAuth provider is turned off in setup and blocked
 in `blokir`.
+
+On the copy (`replikasi.salinan_atau_asing`, an unknown mode included) no request may authenticate by header at all,
+Administrator included: an API key or bearer skips the OTP, and the copy requires 2FA for every user but
+Administrator (`akun.py`). The copy pulls from the cloud; nothing calls into it by token.
 """
 
 import hmac
@@ -51,6 +55,10 @@ def saring_token():
 		replikasi.audit_terbatas(
 			"token", user, hasil="tolak:akun-mode", user=user, peran=sorted(ini), path=replikasi.jalur()
 		)
+		frappe.throw(TOLAK, frappe.PermissionError)
+	if _pakai_token() and replikasi.salinan_atau_asing():
+		# the copy: a token or bearer skips the OTP, so nobody signs in by header there, Administrator included
+		replikasi.audit_terbatas("token", user, hasil="tolak:token-salinan", user=user, path=replikasi.jalur())
 		frappe.throw(TOLAK, frappe.PermissionError)
 	if replikasi.pengguna_replikasi(user):
 		_saring_replikasi(user)  # every request of this user, cookie session included
@@ -96,6 +104,7 @@ def _saring_replikasi(user: str) -> None:
 
 
 AKUN_UJI = "cek-replikasi@contoh.invalid"
+AKUN_ADMIN = "cek-replikasi-admin@contoh.invalid"  # a throwaway System Manager with its own API key
 
 
 def _check():
@@ -155,7 +164,7 @@ def _check():
 		frappe.delete_doc("User", AKUN_UJI, force=True, ignore_permissions=True)
 	key, secret = frappe.generate_hash(length=15), frappe.generate_hash(length=15)
 	user = frappe.get_doc(doctype="User", email=AKUN_UJI, first_name="Cek Replikasi", user_type="System User",
-		api_key=key, api_secret=secret).insert(ignore_permissions=True)
+		api_key=key, api_secret=secret, send_welcome_email=0).insert(ignore_permissions=True)
 	frappe.db.commit()
 	try:
 		code, data = call(m + "frappe.client.get_list", "GET", auth=f"token {key}:{secret}", doctype="Tabung LPG")
@@ -194,10 +203,42 @@ def _check():
 		assert all(len(frappe.parse_json(b[b.index("{") :])["path"]) <= 200 for b in baru), (
 			"audit path not cut"
 		)
+
+		# 4. the copy: no header sign-in at all, a System Manager's key and the same key as Basic included (a token
+		#    skips the OTP the copy requires); standalone and the source still take it. An unknown mode is a copy.
+		import base64
+
+		from bpt.replikasi import konfig_uji
+
+		if frappe.db.exists("User", AKUN_ADMIN):
+			frappe.delete_doc("User", AKUN_ADMIN, force=True, ignore_permissions=True)
+		k2, s2 = frappe.generate_hash(length=15), frappe.generate_hash(length=15)
+		frappe.get_doc(doctype="User", email=AKUN_ADMIN, first_name="Cek Admin", user_type="System User",
+			roles=[{"role": "System Manager"}], api_key=k2, api_secret=s2, send_welcome_email=0,
+		).insert(ignore_permissions=True)
+		frappe.db.commit()
+		basic = "Basic " + base64.b64encode(f"{k2}:{s2}".encode()).decode()
+		for mode_uji, boleh in (("tunggal", True), ("sumber", True), ("salinan", False), ("Salinan", False)):
+			for cara in (f"token {k2}:{s2}", basic):
+				frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_ADMIN))
+				with konfig_uji(bpt_mode=mode_uji):
+					code, data = call(m + "frappe.auth.get_logged_user", auth=cara)
+				frappe.set_user("Administrator")
+				if boleh:
+					assert code == 200 and data.get("message") == AKUN_ADMIN, (
+						f"control: a System Manager's {cara.split()[0]} in mode {mode_uji}: {code} {str(data)[:200]}"
+					)
+				else:
+					assert code == 403 and TOLAK in str(data), (
+						f"a System Manager's {cara.split()[0]} worked on the copy ({mode_uji!r}): {code} {str(data)[:200]}"
+					)
 	finally:
 		frappe.set_user("Administrator")
 		frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_UJI))
+		frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_ADMIN))
 		frappe.delete_doc("User", user.name, force=True, ignore_permissions=True)
+		if frappe.db.exists("User", AKUN_ADMIN):
+			frappe.delete_doc("User", AKUN_ADMIN, force=True, ignore_permissions=True)
 		frappe.db.commit()
 
 	return "ok"

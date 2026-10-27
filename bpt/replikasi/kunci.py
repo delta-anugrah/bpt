@@ -15,7 +15,7 @@ from unittest.mock import patch
 import frappe
 from frappe.core.doctype.file.file import File
 
-from bpt.replikasi import mode, skema
+from bpt.replikasi import salinan_atau_asing, skema
 
 TOLAK = "Data ini salinan dari cloud dan tidak bisa diubah di sini."
 # `on_update` beside the four of the spec: `doc.flags.ignore_validate` skips `validate`, and `on_update` still runs
@@ -28,7 +28,7 @@ HOOK = "bpt.replikasi.kunci.tolak_tulis"
 def tolak_tulis(doc, method=None, *args, **kwargs):
 	"""doc_events `*`: refuse a write to a replicated DocType (or its child) on a copy, unless the replication sets
 	`frappe.flags.bpt_replikasi`."""
-	if mode() != "salinan" or frappe.flags.bpt_replikasi:
+	if not salinan_atau_asing() or frappe.flags.bpt_replikasi:  # an unknown mode counts as a copy
 		return
 	dt = doc.doctype
 	if dt == "File":
@@ -52,8 +52,9 @@ class BerkasKunci(File):
 
 
 def hanya_baca() -> list[str]:
-	"""The DocTypes Desk must lock (boot `bpt_hanya_baca`): the replicated ones on a copy, none elsewhere."""
-	return list(skema.REPLIKA) if mode() == "salinan" else []
+	"""The DocTypes Desk must lock (boot `bpt_hanya_baca`): the replicated ones on a copy (or an unknown mode), none
+	elsewhere."""
+	return list(skema.REPLIKA) if salinan_atau_asing() else []
 
 
 def _check():
@@ -64,6 +65,16 @@ def _check():
 
 	from bpt import api, asisten, blokir, peran, setup, stok
 	from bpt.replikasi import arsip, konfig_uji, salinan, simpan
+
+	SALINAN_TUTUP_UJI = (
+		"Delivery Note",
+		"Stock Entry",
+		"Warehouse",
+		"Customer",
+		"Item",
+		"Bin",
+		"Stock Ledger Entry",
+	)
 
 	tabel = (
 		"Workstation Type",
@@ -339,6 +350,48 @@ def _check():
 			assert set(setup._perusahaan_setup("X-Default")) <= {"X-Default"}
 		with konfig_uji(bpt_mode="sumber"):
 			wt("Cek Sumber").insert().delete()  # the cloud writes as always
+			assert asisten.aktif() and hanya_baca() == [] and not salinan_atau_asing()
+		# a mistyped mode on a copy that has not run migrate yet fails closed: every copy fence stays up, and the
+		# source's own paths stay off (they compare `mode() == "sumber"` exactly)
+		from bpt.replikasi import akun
+		from bpt.replikasi import log as log_replikasi
+
+		for m in ("Salinan", "salinan "):
+			with konfig_uji(bpt_mode=m):
+				assert salinan_atau_asing(), m
+				assert ditolak(wt("Cek Kunci 4").insert), f"insert passed in mode {m!r}"
+				b = frappe._dict()
+				peran.boot(b)
+				assert b.bpt_hanya_baca == list(skema.REPLIKA) and b.bpt_asisten is False, (m, b)
+				assert not asisten.aktif() and ditolak(lambda: asisten.tanya("[]")), f"Asisten on in {m!r}"
+				tutup = blokir.blokir()
+				assert set(SALINAN_TUTUP_UJI) <= set(tutup["doctype"]), f"stock open in mode {m!r}"
+				assert "pengguna-pertamina" in tutup["page"], f"the copy-only screen opened in mode {m!r}"
+				assert tolak_jalan("/api/method/frappe.core.doctype.user.user.sign_up", email="a@b.id"), m
+				assert ditolak(setup.seed_demo, frappe.ValidationError), f"seed_demo ran in mode {m!r}"
+				stok.hari_terbuka = jangan
+				try:
+					stok.tutup_kemarin()
+				finally:
+					stok.hari_terbuka = asli
+				assert not log_replikasi._aktif("Retest Tabung"), f"the change log ran in mode {m!r}"
+				# the temporary-password gate and its dialog are up; the sign-in and the change get through
+				with patch.object(akun, "_tanda", return_value=frappe.utils.now_datetime()):
+					assert akun.perlu_ganti(biasa.name), f"no change-password dialog in mode {m!r}"
+					frappe.set_user(biasa.name)
+					try:
+						for jalan, boleh in (
+							("/api/method/frappe.client.get_list", False),
+							("/api/method/login", True),
+							(f"/api/method/{akun.GANTI}", True),
+						):
+							frappe.local.request = Request(
+								EnvironBuilder(path=jalan, method="POST").get_environ()
+							)
+							frappe.local.form_dict = frappe._dict()
+							assert ditolak(akun.tolak_sesi) is not boleh, f"gate {jalan} in mode {m!r}"
+					finally:
+						frappe.set_user("Administrator")
 	finally:
 		for j in berkas_jalur:  # a rollback does not remove files
 			if os.path.exists(j):

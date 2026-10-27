@@ -158,12 +158,12 @@ def status_salinan() -> dict | None:
 	Status Replikasi is System Manager read only, so it is read here with no permission check, and only these three
 	derived values leave: `data_per` ("HH:MM" in the site's time zone, "" when never pulled), `jeda_menit` (whole
 	minutes since then, 0 when never pulled) and `tahap`. Never the cursor, the reason code or any error."""
-	from bpt.replikasi import mode
+	from bpt.replikasi import salinan_atau_asing
 	from bpt.replikasi.salinan import STATUS
 
 	if frappe.session.user == "Guest":
 		raise frappe.PermissionError
-	if mode() != "salinan":
+	if not salinan_atau_asing():  # an unknown mode counts as a copy
 		return None
 	try:  # a copy not yet migrated has no Status Replikasi table: the badge stays silent, never a 500
 		if not frappe.get_cached_doc("Page", "bpt-live").is_permitted():
