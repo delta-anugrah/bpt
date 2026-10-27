@@ -21,8 +21,10 @@ when every kiriman answered HTTP 200 with no `tolak`; exit 1 on any `tolak`, HTT
 answer; exit 2 on bad arguments or an unreadable key file.
 
 `--gerbang-file` sends the gate secret (site config `bpt_mesin_gerbang`) as `X-BPT-Gerbang-Mesin`, which nginx adds in
-production: the cloud (bpt_mode sumber) requires it while `bpt_mesin` is on, so a bench reached directly needs it.
-The site needs `bench --site <site> set-config bpt_mesin 1` while it runs (and set it back to 0 afterwards).
+production: the site requires it whenever `bpt_mesin` is on (tunggal and sumber alike, no opt-out), so a bench reached
+directly needs it. Keep the file 0600.
+The site needs `bench --site <site> set-config bpt_mesin 1` and a `bpt_mesin_gerbang` (a random 32+ character secret,
+the same one as in the file) while it runs; set bpt_mesin back to 0 afterwards.
 
 Clean up a test run, DEV SITES ONLY: never on a site in mode `sumber` or `salinan`, because raw SQL skips the
 replication change log (the copy would keep the rows). Do it the same day (the stock closing books yesterday's

@@ -97,8 +97,8 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   rotates on a rerun (the old key dies). Hand the file to the machine's vendor over a safe channel.
 - `bpt_mesin_ip` (optional): `{"<machine email>": ["<CIDR>", ...]}`. A machine with an entry must call from inside it,
   read from `X-BPT-IP`. That header is trusted only together with `bpt_mesin_gerbang`.
-- `bpt_mesin_gerbang` (a random secret, at least 32 characters; **required on the cloud (bpt_mode sumber) while
-  `bpt_mesin` is 1**, else every machine call is refused `mesin:gerbang-config`): nginx's `mesin.<domain>` server block must overwrite
+- `bpt_mesin_gerbang` (a random secret, at least 32 characters; **required whenever `bpt_mesin` is 1, in tunggal
+  and sumber alike, with no opt-out**, else every machine call is refused `mesin:gerbang-config`): nginx's `mesin.<domain>` server block must overwrite
   `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (P4). When it is set, every machine call must carry
   it; when a machine has an IP list and it is not set, or it is malformed (not a string of 32+), machine calls are
   refused (fail closed). The main vhost must not forward either header, and must keep refusing `Authorization`.
@@ -109,10 +109,13 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   `client_max_body_size 1m`. The main vhost never serves `kirim` to machines. The machine path stays off until
   `bpt_mesin` is `1`; set it on the cloud (tunggal or sumber) site only, never on the copy. Dev check:
   `tools/e2e_salinan.sh uji` step 8.
-- `bpt_mesin_batas_harian` (optional, default 4000): retests stored from machines per BPT and day (every account of the
-  BPT counts, a resend does not), below the copy's reconciliation limit of 5000 rows per BPT-day. Past it a retest is
-  refused `batas-harian` before any write; a bad value (not a positive integer or its digits) refuses every call.
-- A refused call writes at most one audit line per machine and minute to `bpt.replikasi.log`; the batch line in
+- `bpt_mesin_batas_harian` (optional, default 4000): retests stored from machines per BPT and per insertion day (every account of the
+  BPT counts, a resend does not, and a back-dated `waktu_baca` does not buy more), and also per claimed day (`tanggal`),
+  below the copy's reconciliation limit of 5000 rows per BPT-day. Past it a retest is refused `batas-harian` before
+  any write. A parallel batch waits for the BPT's lock, so the cap is never overshot. A bad value (not a positive
+  integer or its digits) or one above 4000 (`cocok.DAFTAR_MAKS` minus 1000) refuses every call.
+- A refused call writes at most one audit line per machine, reason and minute to `bpt.replikasi.log` (the next line
+  of that reason says `ditahan`: how many were held back); the batch line in
   `bpt.mesin.log` also counts `tabung_baru` (new cylinders). `Retest Tabung.id_mesin` is stored only by `kirim`.
 - Limits: at most 200 retests per batch and a 1 MB body (`mesin.BODY_MAKS`); nginx's `mesin.<domain>` block needs
   `client_max_body_size 1m` too (P4), because Frappe parses the body before `kirim` sees its size.
