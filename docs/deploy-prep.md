@@ -143,7 +143,7 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   Pertamina MOR (with its MOR) and other admins on the Pengguna screen, and gives each a temporary password. An admin
   holds Admin Pertamina and Pertamina, so it reads the BPTs at Pertamina level. Admins can disable, change and reset
   each other (password, 2FA; audited as `peer`), but never themselves (no temporary password, no deactivating); an
-  admin never gets System Manager. The copy also pins the password policy (zxcvbn score 2 or more); on an existing copy the first `migrate` that adds
+  admin never gets System Manager. Keep Frappe's Recorder (Desk > Recorder) off on the copy: it stores each request's raw form, passwords included, unsanitized. The copy also pins the password policy (zxcvbn score 2 or more); on an existing copy the first `migrate` that adds
   the policy keys ends every session once (everyone signs in again with the OTP). Every action writes a
   JSON line to `sites/<site>/logs/bpt.akun.log` (no passwords).
 - Pertamina accounts exist only on the copy, owner and operator accounts only on the cloud: a user holding the other

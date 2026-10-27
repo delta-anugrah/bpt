@@ -89,7 +89,6 @@ STATUS_SANDI = (
 )
 JAM_SEMENTARA = 24  # a temporary password older than this no longer signs in
 SANDI_MIN = 10
-SCAN_MAKS = 5000  # matching keys `_lupa_login_otp` looks at, at most
 SKOR_MIN = 2  # zxcvbn score (0-4) a new password needs at least, whatever the System Settings say
 DAFTAR_MAKS = 1000
 GANTI = "bpt.replikasi.akun.ganti_sandi"
@@ -419,13 +418,14 @@ def _bersih_boot(user: str):
 
 def _lupa_login_otp(user: str):
 	"""Drop the user's in-progress OTP sign-ins: Frappe keeps `<tmp_id>_usr/_pwd/_otp_secret/_token` (raw keys, tmp_id
-	8 characters) for a few minutes, and one started before a reset or a new password must not finish. The keys carry no
-	site name and the cache Redis may be shared by a bench's sites, so a site with the same e-mail loses its in-progress
-	sign-in too (the user just signs in again): accepted. The scan is bounded to `SCAN_MAKS` keys (one SCAN pass over
-	the cache database, a few ms per thousand keys; this runs only on an admin's click)."""
-	for n, kunci in enumerate(frappe.cache.scan_iter(match="????????_usr", count=1000)):
-		if n >= SCAN_MAKS:
-			break
+	8 characters) for a few minutes, and one started before a reset or a new password must not finish. The whole cache
+	keyspace is scanned (SCAN in batches of 1000, a few ms per thousand keys; it runs only on an admin's click or a
+	password change), never cut short: an error propagates, and the callers run under `_tertutup`, so the action
+	fails and rolls back instead of reporting a revocation that stopped halfway. A per-user "invalid before" time
+	checked at sign-in would not need the scan, but Frappe does not keep when the password step started (only the
+	keys, which expire), so the scan stays. The keys carry no site name and the cache Redis may be shared by a bench's
+	sites, so a site with the same e-mail loses an in-progress sign-in too (the user just signs in again): accepted."""
+	for kunci in frappe.cache.scan_iter(match="????????_usr", count=1000):
 		if frappe.safe_decode(frappe.cache.get(kunci)) == user:
 			dasar = frappe.safe_decode(kunci)[: -len("_usr")]
 			for akhiran in ("_usr", "_pwd", "_otp_secret", "_token"):
@@ -659,6 +659,7 @@ def sandi_sementara(email: str) -> str:
 
 
 @frappe.whitelist(methods=["POST"])
+@_tertutup("reset_2fa")
 def reset_2fa(email: str) -> None:
 	"""Forget the account's OTP enrolment: its next sign-in e-mails a new QR link (the copy needs outgoing mail). Its
 	sessions and any OTP sign-in in progress end."""
@@ -1981,6 +1982,29 @@ def _check_admin():
 			assert frappe.cache.get("yy33bb44_usr") and frappe.cache.get("yy33bb44_otp_secret"), (
 				"another user's sign-in dropped"
 			)
+
+			# a failing scan fails the action: nothing is half revoked
+			set_default(f"{c}_otplogin", 1)
+			set_default(f"{c}_otpsecret", "rahasia")
+			frappe.db.sql(
+				"insert into `tabSessions` (sid, user, lastupdate, sessiondata) values ('cekadmin5', %s, now(), '{}')",
+				c,
+			)
+
+			def pindai_gagal(*x, **k):
+				raise ConnectionError("redis hilang")
+
+			frappe.cache.scan_iter = pindai_gagal
+			try:
+				assert ditolak(lambda: reset_2fa(c), frappe.ValidationError), (
+					"reset_2fa reported success after a scan error"
+				)
+			finally:
+				del frappe.cache.scan_iter
+			assert get_default(f"{c}_otplogin") == "1" and get_default(f"{c}_otpsecret"), (
+				"a failed reset left it half done"
+			)
+			assert frappe.db.count("Sessions", {"user": c}), "a failed reset ended the sessions"
 
 			# no temporary password for oneself (it would only lock the admin out: it has ganti_sandi)
 			assert ditolak(lambda: sandi_sementara(a), frappe.PermissionError)
