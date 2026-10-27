@@ -54,7 +54,9 @@ bench start                                               # long-running; keep i
                                                           # can write them back into the cache, which silently drops
                                                           # peran.saring, auth_hooks (the token gate), the overrides, Alokasi
                                                           # Tabung's scope hooks (owners would list Pertamina's registered rows)
-                                                          # and the Company package hook. Then clear-cache.
+                                                          # the Company package hook, the copy's File fence (override_doctype_class
+                                                          # File -> kunci.BerkasKunci) and the sign-in refusal (on_session_creation
+                                                          # akun.cek_login). Then clear-cache.
                                                           # Never delete a hooked function before that: the cached hooks
                                                           # still call it and every request answers 500
 bench --site bpt.localhost migrate
@@ -81,6 +83,7 @@ bench --site bpt.localhost execute bpt.replikasi.arsip._check   # the copy's arc
 bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins; OAuth provider off; a looped cookie+token refusal writes at most one audit line per minute, path cut to 200 (real HTTP; commits a throwaway user, cleans up)
 bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5, audit log, tarik pages, cursor ahead of the source or below the purge line → 417, ringkasan/daftar/ambil (WSGI; commits throwaway users, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
+bench --site bpt.localhost execute bpt.replikasi.akun._check  # accounts per mode: Pertamina roles refused on the cloud, owner roles on the copy, 2FA on the copy; part 1 rolled back, part 2 real sign-ins (commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, including stored ones (nama_tidak_aman); rolled back
 ```
@@ -98,6 +101,7 @@ so use `python3.14`).
   - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests only for admins and the replication user
     (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.kunci.tolak_tulis` (before_insert, before_validate, validate, on_update, on_trash, before_rename; mode salinan only: the copy's read-only fence).
+  - `on_session_creation` → `replikasi.akun.cek_login`, `before_request` → `akun.tolak_sesi`, User `validate` → `akun.cek_user`, Has Role `before_insert`/`validate` → `akun.cek_peran_baru`: no Pertamina role on the cloud, no owner/operator role on the copy (`.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - cron `* * * * *` → `replikasi.salinan.putaran_terjadwal`: the on-prem puller (mode salinan only; a no-op elsewhere).
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
@@ -105,7 +109,7 @@ so use `python3.14`).
   - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`; Company
     `on_update` → `peran.ubah` (the package).
 - `bpt/setup.py`:
-  - `ensure_setup` (mode salinan: the default company only, sign-up off) first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then adds the custom
+  - `ensure_setup` (mode salinan: the default company only, sign-up off) first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then `akun.pastikan` (role Admin Pertamina; on a copy 2FA by OTP app), then adds the custom
     fields, the Workstation Types Otomatis/Manual and the role permissions: BPT User and
     Pemilik BPT read Plant Floor and Company (`BACA_PRO`), Paket Max reads the rest (`BACA`: stations, downtime, stock,
     DOs, plus report on the stock views; it takes them off BPT User and Pemilik BPT on every migrate), Pertamina reads
@@ -233,7 +237,7 @@ so use `python3.14`).
   `twin_snapshot(plant_floor)`, `find(q)`. The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
 - `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set. P1 and P2 (cloud side,
-  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`); on-prem (P3, in progress): `periksa.py` (page validation), `arsip.py` (the archive), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). Modules, rules and checks: `.claude/rules/replikasi.md`.
+  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`); on-prem (P3, in progress): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode and 2FA), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). Modules, rules and checks: `.claude/rules/replikasi.md`.
   Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
   `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.
 

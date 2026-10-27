@@ -22,6 +22,10 @@ on the diff.
   added in Desk, and when a company's package (`Company.bpt_paket`) changes, which also gives or takes Paket Max
   (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`).
   Pertamina has none.
+- Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
+  Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User or Paket Max: not saved, not signed
+  in, an open session ended. `peran.atur` leaves the Paket Max of such a user alone (migrate must not fail). Tunggal
+  has no limit.
 - A BPT User, Pemilik BPT or Paket Max holder with no Company permission, or a Pertamina MOR user with no BPT permission, would see every
   BPT (Frappe's default), so `saring` refuses them outright (fail closed); `_check` fails on one.
 - `pengiriman.isi`/`validate` only list and ship cylinders last retested at the DO company's BPTs.

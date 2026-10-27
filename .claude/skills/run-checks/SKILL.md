@@ -35,11 +35,11 @@ changed files.
 | Changed | Run |
 |---|---|
 | `bpt/rbs.py` | RBS |
-| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.kunci`, `replikasi.auth`, `peta_desk`; `bpt/hooks.py` also `replikasi.log` |
+| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.kunci`, `replikasi.auth`, `replikasi.akun`, `peta_desk`; `bpt/hooks.py` also `replikasi.log` |
 | `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl`; `setup.py` also `replikasi.log` |
 | `bpt/cetak.py`, `bpt/templates/` | `cetak` |
 | `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman`, `utils`, `replikasi.kunci` (stok); `pengiriman.py`/`stok.py` also `replikasi.log` (they call `log.catat`) |
-| `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `blokir` |
+| `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun`, `blokir` |
 | `bpt/asisten.py`, `bpt/laporan.py` | `asisten`, `replikasi.kunci`; `asisten_desk` only when the developer asks (it calls the Claude API) |
 | `public/js/asisten.bundle.js` | build, `asistentest` |
 | `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log` |

@@ -117,6 +117,12 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   Asisten, stock, DO or sign-up (Website Settings `disable_signup` is set by migrate); `seed_demo` is refused. After
   editing `hooks.py` restart the workers (the fence is a `doc_events` entry); after setting `bpt_mode salinan` run
   `migrate`.
+- **2FA on the copy:** `migrate` in mode salinan turns on 2FA by OTP app (issuer "PERTA PAS", password reset every 90
+  days) for Pertamina, Pertamina MOR and Admin Pertamina; Administrator is exempt (Frappe never asks it). Each user
+  scans the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy) at the first
+  sign-in; a lost phone needs Admin Pertamina's 2FA reset. Pertamina accounts exist only on the copy, owner and
+  operator accounts only on the cloud: a user holding the other mode's role is refused at sign-in and an open
+  session ends. Setting a mode on a site that already has such users does not delete them: they just can't get in.
 
 ## Target server: the smagri.id droplet
 
