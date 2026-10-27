@@ -8,6 +8,16 @@
   - OAuth provider bawaan Frappe dimatikan;
   - celah di app sekarang ditambah di §15.
 - **Revisi 2:** jawaban Abel (2026-10-23): celah app sekarang langsung ditambal, hapus jadi arsip, tidak ada tenggat.
+- **Revisi 3 (2026-10-27):** keputusan Abel + Samuel. Perubahan besarnya:
+  - owner di cloud dengan fitur lengkap, termasuk melihat Alokasi BPT-nya;
+  - Pertamina di on-prem: BPT Live, Laporan, Alokasi, dan manajemen user sendiri;
+  - Alokasi diisi di on-prem lalu **didorong on-prem ke cloud** (§6.6), satu-satunya arah balik;
+  - akun Pertamina hanya di on-prem: akun lokal yang diatur Admin Pertamina, wajib 2FA; SSO menyusul (§7.1);
+  - Downtime Entry keluar dari `REPLIKA`; Asisten mati di on-prem (sudah diputuskan, bukan pertanyaan lagi);
+  - jalur mesin: API masuk di cloud plus mesin tiruan yang mengirim JSON contoh, supaya mesin → cloud → on-prem bisa
+    dites ujung ke ujung (§6.7).
+  Rencana kerja: `docs/superpowers/plans/2026-10-27-bpt-onprem-p3.md` (P3) dan
+  `docs/superpowers/plans/2026-10-27-bpt-mesin-api.md` (jalur mesin).
 - **Branch:** `feat/bpt-onprem-cloud`, dicabang dari `deploy/demo-smagri` (PR #1 sudah di-merge ke `main`; PR #5 `feat/alokasi-laporan-paket` dari Jesse di-merge ke branch ini 2026-10-26)
 - **Status:** draf desain. Dibangun bertahap di branch ini, fitur replikasi mati secara default. **Sudah
   diimplementasi dan dites (2026-10-23):** perbaikan keamanan app sekarang, §15 nomor 1, 7, 9, 10, 11, 12, 13 (di
@@ -16,7 +26,7 @@
   pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. Sisa: P3
   dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
-  yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; desainnya belum diubah.
+  yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; pertanyaan terbukanya dijawab di revisi 3.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
   "penting sangat".
 - **Diagram untuk bos:** <https://claude.ai/artifact/HUEHu72uckNr9LwaeJsMky> (private; menggambarkan revisi 0)
@@ -32,13 +42,15 @@ branch terpisah. Kode dan demo yang ada tidak terganggu, dan fiturnya siap saat 
 
 ### Tujuan
 
-1. Server on-prem Pertamina menampilkan data operasional semua BPT (BPT Live, Retest Tabung, Tabung LPG, stasiun,
-   downtime, Analisis Downtime) dengan jeda paling lama sekitar 2 menit dalam kondisi normal.
-   *Catatan 2026-10-26:* sejak keputusan Jesse 2026-10-22 Pertamina tidak lagi punya layar stasiun, downtime, atau
-   Analisis Downtime (`setup.BACA_PERTAMINA` = Plant Floor saja). Yang Pertamina pakai: BPT Live, Laporan (Dasbor
-   Proses, Rekap Harian, Status Stasiun), Alokasi, dan Asisten. Laporan hanya membaca field yang sudah ada di
-   `REPLIKA` (`gas_dibuang` masuk 2026-10-26). Pertanyaan terbuka: tujuan ini disesuaikan, dan apakah Downtime Entry
-   masih perlu disalin (di on-prem tidak ada lagi yang membacanya).
+1. Server on-prem Pertamina menampilkan data operasional semua BPT (BPT Live, Laporan: Dasbor Proses, Rekap Harian,
+   Status Stasiun, data Retest Tabung dan Tabung LPG) dengan jeda paling lama sekitar 2 menit dalam kondisi normal.
+   Pertamina mengisi Alokasi di on-prem dan mengatur user-nya sendiri di sana. Tanpa Asisten (revisi 3).
+   *Catatan 2026-10-26, dijawab revisi 3:* Pertamina tidak punya layar stasiun atau downtime sejak Jesse 2026-10-22,
+   jadi Downtime Entry tidak disalin lagi. Laporan hanya membaca field yang ada di `REPLIKA`.
+1a. Owner dan operator BPT di cloud memakai fitur lengkap paketnya, dan melihat Alokasi BPT-nya yang diisi Pertamina
+   di on-prem (jeda sama, sekitar 2 menit).
+1b. Data retest bisa masuk dari mesin BPT ke cloud lewat API, lalu ikut tersalin ke on-prem tanpa kode tambahan di
+   jalur replikasi (§6.7).
 2. Semua koneksi dibuka dari sisi Pertamina (keluar, HTTPS 443). Cloud tidak pernah bisa membuka koneksi ke jaringan
    Pertamina.
 3. Hanya data operasional yang keluar dari cloud, lewat daftar izin per DocType dan per field (allowlist). Data bisnis
@@ -52,7 +64,10 @@ branch terpisah. Kode dan demo yang ada tidak terganggu, dan fiturnya siap saat 
 
 ### Bukan tujuan (untuk sekarang)
 
-- Pertamina menulis balik ke cloud (lihat §13).
+- Pertamina menulis balik ke cloud, **kecuali Alokasi** (revisi 3, §6.6). Tidak ada tulisan balik lain.
+- SSO Pertamina di tahap ini. Menyusul begitu IT Pertamina siap; menu user management tetap sama (§7.1).
+- Integrasi mesin sungguhan. Jalur mesin dibangun dengan mesin tiruan; protokol dan format diselaraskan dengan vendor
+  mesin saat sudah ada (§6.7).
 - Real-time di bawah satu detik. Per menit sudah cukup.
 - File lampiran (gambar) ikut tersalin.
 - High availability multi-region untuk cloud.
@@ -71,35 +86,37 @@ branch terpisah. Kode dan demo yang ada tidak terganggu, dan fiturnya siap saat 
 | # | Asumsi desain ini | Kalau ternyata salah |
 | --- | --- | --- |
 | A1 | Pertamina cukup punya salinan data operasional (pertanyaan 1 ke Pertamina) | Arah data berubah, lihat §13 |
-| A2 | Pertamina tidak perlu input balik ke BPT (pertanyaan 2) | Tambah endpoint tulis yang sempit, §13 |
-| A3 | SSO Pertamina memakai OIDC atau LDAP (pertanyaan 3) | SAML butuh app tambahan atau broker identitas, §13 |
+| A2 | Input balik Pertamina ke BPT hanya Alokasi (revisi 3; dulu: tidak ada sama sekali) | Input lain lewat pola yang sama dengan §6.6: dorong dari on-prem, allowlist field sempit, diaudit |
+| A3 | Akun Pertamina lokal dulu (diatur Admin Pertamina, wajib 2FA). SSO nanti memakai OIDC atau LDAP | SAML butuh app tambahan atau broker identitas, §13 |
 | A4 | Server cloud dan on-prem dipilih dan di-setup tim kita (Abel 2026-10-23) | - |
 | A5 | Satu server on-prem untuk Pertamina pusat. User MOR login ke server yang sama dan hanya melihat MOR-nya | Satu salinan per MOR cukup lewat konfigurasi, sumbernya sama |
 | A6 | Tahap awal (pilot) di bawah 20 BPT; sizing server ditentukan saat deal (P8) | Mekanismenya sudah dirancang sampai sekitar 600 BPT |
 | A7 | Hapus di cloud tidak menghapus salinan Pertamina; datanya masuk arsip dan hanya dihapus permanen kalau admin Pertamina setuju (diputuskan Abel 2026-10-23 untuk sekarang; dikonfirmasi lagi saat kontrak) | Kalau salinan harus ikut menghapus, arsip diganti hapus otomatis untuk koreksi saja, tetap dengan batas di §6.3 |
+| A8 | Mesin BPT nanti bisa mengirim HTTPS + JSON dengan token per mesin (revisi 3) | Kalau mesin hanya bisa file atau protokol lain (Modbus, OPC UA), pasang gateway kecil di BPT yang menerjemahkan ke API yang sama, §6.7 |
 
-*Catatan A2, 2026-10-26:* Alokasi Tabung (Jesse 2026-10-22) diisi Pertamina (semua baris; user MOR baris MOR-nya) dan
-dibaca owner/operator untuk BPT-nya sendiri, jadi A2 tidak lagi berlaku penuh. DocType ini tidak ada di `REPLIKA`.
-Daftar BPT terdaftar Pertamina (`bpt/terdaftar.json`, 106 BPT MOR 3) ikut di image, jadi ada juga di cloud.
-Pertanyaan terbuka: Alokasi diisi di mana (di on-prem lalu dikirim ke cloud lewat endpoint tulis sempit §13, atau di
-cloud, yang berarti akun Pertamina di cloud, anti-tujuan §2), dan boleh tidaknya daftar terdaftar ada di cloud.
+*Catatan A2, 2026-10-26, dijawab revisi 3:* Alokasi Tabung diisi Pertamina di on-prem dan dibaca owner/operator di
+cloud untuk BPT-nya sendiri. On-prem mendorong dua field-nya (`alokasi_harian`, `annealing`) ke cloud lewat kanal mTLS
+yang sama, tetap koneksi keluar dari Pertamina (§6.6). Daftar BPT terdaftar (`bpt/terdaftar.json`) tetap ikut di image:
+cloud memakainya untuk membuat baris Alokasi, dan di cloud hanya System Manager yang bisa membacanya
+(`alokasi.terdaftar_terlihat`), karena user Pertamina tidak ada di cloud.
 
 ## 4. Arsitektur
 
-```
+```text
  BPT (owner, operator)                        CLOUD KITA (data center Indonesia)
  browser --HTTPS + 2FA-->  app.<domain>  -->  Aplikasi BPT (bpt_mode = sumber)  <-- DB + Log Replikasi
-   (cookie saja; header Authorization ditolak)          ^
-                                                        | hanya 3 method bpt.replikasi.sumber.*
+   (cookie saja; header Authorization ditolak)       ^              ^
+ Mesin BPT --HTTPS + token mesin--> mesin.<domain> --+              | hanya bpt.replikasi.sumber.METODE
+   (server block sendiri: 1 path, rate limit; §6.7)                 | (tarik, ringkasan, daftar, ambil, alokasi)
                            replikasi.<domain>  (server block sendiri: mTLS, daftar IP, gerbang, rate limit)
-                                                        ^
- ---------------------------- internet -----------------+---------------------------------
-                                                        | HTTPS 443, dibuka dari dalam
+                                                                    ^
+ ---------------------------- internet -----------------------------+---------------------
+                                                                    | HTTPS 443, dibuka dari dalam
  PERTAMINA (on-prem)    firewall/proxy: keluar hanya ke replikasi.<domain>, tanpa SSL inspection
-                                                        |
-                        Pengambil data (job tiap menit) --> DB salinan + arsip --> Aplikasi BPT (bpt_mode = salinan)
-                                                                                         ^
-                                                    User Pertamina (pusat, MOR) -- login SSO, intranet
+                                                                    |
+                        Pengambil data (tiap menit): tarik --> DB salinan + arsip --> Aplikasi BPT (bpt_mode = salinan)
+                                                     dorong Alokasi <-- Alokasi Tabung       ^
+                                  User Pertamina (pusat, MOR, Admin Pertamina) -- akun lokal + 2FA, intranet
 ```
 
 - Satu image yang sama (`ghcr.io/delta-anugrah/bpt:vX.Y.Z`) untuk tiga mode, dipilih lewat site config `bpt_mode`:
@@ -122,24 +139,23 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 | Tabung LPG | `tabung_code`, `kode_pabrikan`, `no_seri`, `tahun_pembuatan`, `berat_tertulis`, `status`, `retest_terakhir`, `bpt_terakhir`, `retest_berikutnya`, `jumlah_retest` | `do_terakhir` (permlevel 1, data DO) |
 | Retest Tabung | semua field operasionalnya (`tabung` sampai `torsi_valve`) dan anak `jejak_proses` | - |
 | Jejak Proses Tabung (anak) | `idx`, `langkah`, `stasiun`, `waktu`, `sumber`, `hasil`, `status`, `bukti` | - |
-| Downtime Entry | `naming_series`, `workstation`, `from_time`, `to_time`, `downtime`, `stop_reason`, `remarks` | `operator` (Employee) |
 
 - Untuk semua DocType: `name`, `creation`, `modified`, `docstatus`, dan `idx` ikut dikirim.
 - `owner` dan `modified_by` berisi email user cloud (data pribadi), jadi **tidak** dikirim. Di on-prem keduanya diisi
   user replikasi lokal. `_comments`, `_assign`, `_liked_by`, `_user_tags`, `_seen` juga tidak dikirim.
 - Tidak pernah disalin: User, Has Role, User Permission, Company, Warehouse, Item, semua dokumen stok, Delivery Note,
-  Customer, File, Comment, Version, Communication, log apa pun, dan pengaturan. Alokasi Tabung juga belum disalin
-  (arahnya Pertamina ke owner; catatan A2, 2026-10-26).
+  Customer, File, Comment, Version, Communication, log apa pun, dan pengaturan. Downtime Entry juga tidak lagi
+  (revisi 3: tidak ada yang membacanya di on-prem; `Workstation.bpt_mati_sejak` tetap disalin, jadi BPT Live masih
+  menunjukkan stasiun mati). Alokasi Tabung tidak ada di `REPLIKA`: arahnya terbalik, on-prem ke cloud (§6.6).
 - Query endpoint **dibangkitkan dari `REPLIKA`**, tidak pernah ditulis tangan dan tanpa `select *`. Izin permlevel
   Frappe tidak berlaku di SQL mentah, jadi `REPLIKA` satu-satunya pagar. `_check` membandingkan kunci respons dengan
   `REPLIKA` dan gagal kalau ada kunci lebih. Field terlarang (`do_terakhir`, `warehouse`, biaya, `owner`,
   `modified_by`, `_comments`, dan lainnya) dicek tidak pernah muncul.
 - `bukti` (Jejak) berisi nama file foto kamera di langkah 8 dan 12 (`IMG-SMD-...-08-...jpg`). Teksnya ikut sebagai
   nama saja; file-nya tidak (bukan tujuan).
-- `remarks` (Downtime Entry) teks bebas, bisa memuat data pribadi kalau operator menulis nama. Saat diekspor (CSV,
-  Excel), awalan `=`, `+`, `-`, `@` dinetralkan. *Catatan 2026-10-26:* alasan lama "Pertamina sudah membacanya" tidak
-  berlaku lagi (sejak Jesse 2026-10-22 Pertamina tidak membaca Downtime Entry). Pertanyaan terbuka: Downtime Entry,
-  atau `remarks`-nya, tetap disalin atau pindah ke `tidak`.
+- Field baru `Retest Tabung.id_mesin` (kunci idempotensi jalur mesin, §6.7) masuk `tidak`: on-prem tidak memakainya.
+- Baris log lama untuk Downtime Entry yang masih ada di cloud dilewati `tarik` (DocType di luar `REPLIKA` sudah
+  dilewati sejak P2). Belum ada site on-prem, jadi tidak ada salinan Downtime Entry yang perlu dibersihkan.
 
 ## 6. Cara kerja sinkron
 
@@ -188,9 +204,9 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
   - `batas` bawaan 500, maksimum 1000;
   - respons memuat `versi`, `waktu_server`, `rekaman`, `hapus`, `ganti_nama`, `urutan_terakhir`, dan `ada_lagi`, dan
     di-gzip.
-- `ringkasan(dari, sampai)` dan `daftar(doctype, partisi)` dipakai untuk pencocokan (§6.4). **Pindah ke P3**, dibangun
-  bareng pemakainya (bentuk partisi ditentukan cara mencocokkan, biayanya baru diukur di P4). Di P2 `METODE` cuma
-  `tarik`.
+- `ringkasan(versi, dari, sampai)`, `daftar(versi, doctype, partisi)` dan `ambil(versi, doctype, nama)` dipakai untuk
+  pencocokan (§6.4), dibangun di P3 bareng pemakainya (biayanya diukur di P4). `alokasi` (POST) menerima Alokasi dari
+  on-prem (§6.6). Semua lewat penjaga yang sama; `METODE` di P3 jadi lima method itu.
 - `tarik` menolak `kursor` lebih besar dari nomor terakhir sumber (417 "Kursor di depan sumber"): tanda cloud
   di-restore dari backup lama, on-prem harus alarm dan sinkron ulang penuh. Dicek sebelum kursor dikonfirmasi.
 - `tarik` juga menolak `kursor` di bawah garis pembersihan (`kursor < urutan terendah - 1`, 417 "Kursor terlalu
@@ -292,10 +308,15 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 ### 6.4 Pencocokan (`bpt.replikasi.cocok`)
 
 - `ringkasan` di cloud menghitung jumlah dan **hash isi** (nilai semua field `REPLIKA`, bukan hanya `modified`) per
-  partisi. Dengan begitu perubahan tanpa menaikkan `modified` tetap ketahuan. Partisinya:
-  - per (BPT, tanggal) untuk Retest Tabung dan Downtime Entry;
-  - per (BPT, ember hash nama) untuk Tabung LPG dan Workstation;
+  partisi. Dengan begitu perubahan tanpa menaikkan `modified` tetap ketahuan. Hash dihitung di MariaDB, sama persis di
+  kedua sisi (revisi 3): `BIT_XOR` dari 64 bit pertama `MD5(CONCAT_WS(0x1f, kolom...))` per baris, sehingga urutan baris
+  tidak berpengaruh dan tidak ada data yang ditarik ke Python. Partisinya:
+  - per (BPT, tanggal) untuk Retest Tabung, dengan baris Jejak dihitung ikut induknya;
+  - per ember `CRC32(name) % 64` untuk Tabung LPG;
+  - per BPT untuk Workstation;
   - total untuk Plant Floor dan Workstation Type.
+- `daftar` mengirim nama dan hash per baris satu partisi; `ambil` mengirim keadaan terkini nama yang diminta (bentuk
+  `skema.baca`, paling banyak 500 nama). Baris yang kurang atau beda diambil lewat `ambil` lalu ditulis `simpan`.
 - On-prem mencocokkan 35 hari terakhir setiap malam, dan **semua partisi** seminggu sekali. Biayanya diukur di P4.
 - Data yang kurang atau berbeda di salinan diperbaiki otomatis (upsert). Data yang **lebih** di salinan tidak pernah
   dihapus otomatis. Data itu dicatat di laporan, memicu alarm, dan diputuskan manual (arsip).
@@ -313,6 +334,69 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
   disetujui, lalu diimpor di on-prem lewat validasi yang sama. Setelah itu sinkron biasa lanjut dari `urutan` yang
   tercatat di file ekspor.
 
+### 6.6 Alokasi: on-prem mendorong ke cloud (revisi 3)
+
+Satu-satunya data yang mengalir balik. Arah koneksi tetap dari dalam Pertamina (tujuan 2), lewat kanal dan penjaga yang
+sama dengan `tarik`.
+
+- **Pemilik data.** On-prem. Di cloud, `alokasi_harian` dan `annealing` read-only untuk semua user, termasuk System
+  Manager: Property Setter `read_only` di mode sumber (jadi layar tidak pernah memunculkan dialog error), dengan
+  `validate` Alokasi Tabung sebagai pagar terakhir kecuali `frappe.flags.bpt_replikasi`. `alokasi.contoh()` ditolak di
+  mode sumber. Baris Alokasi tetap dibuat kedua sisi sendiri-sendiri (`alokasi.sinkron`), dengan nama yang sama (nama
+  BPT).
+- **Yang dikirim** cuma `bpt` (nama baris), `alokasi_harian`, `annealing`, dan `diubah` (`modified` baris on-prem).
+  `mor` dan `plant_floor` diturunkan tiap sisi dari Plant Floor-nya. `owner`/`modified_by` tidak dikirim.
+- **Kapan.** Di akhir tiap putaran pengambil data: baris yang `modified`-nya `>=` tanda air terakhir yang diterima
+  cloud (`Status Replikasi.alokasi_terkirim`), dan sekali sehari semua baris (menutup kasus cloud di-restore dari
+  backup lama). Paling banyak 1000 baris per panggilan.
+- **Di cloud** (`sumber.alokasi`, POST, `METODE`): penjaga lapis 1 sampai 5; validasi utuh dulu (versi, jumlah baris,
+  `alokasi_harian` bilangan bulat 0 sampai 100.000, `annealing` 0 atau 1, `diubah` datetime yang tidak lebih dari 5
+  menit di depan jam server); satu pelanggaran menolak seluruh panggilan. Baris diterapkan hanya kalau `diubah` lebih
+  baru dari `Alokasi Tabung.diubah_salinan` yang tersimpan, jadi kiriman ulang atau yang datang terlambat tidak menimpa
+  yang lebih baru. Nama yang tidak ada di cloud dilewati dan dicatat. Respons: jumlah diterima, dilewati, tidak ada.
+  Audit satu baris per panggilan.
+- Alokasi Tabung tidak di `REPLIKA`, jadi tidak ada log perubahan untuknya di cloud. Tulisan di cloud memakai
+  `frappe.db.set_value(..., update_modified=False)` dan masuk `log.TULIS_TERCATAT` dengan alasan itu.
+
+### 6.7 Jalur mesin: mesin BPT → cloud (revisi 3)
+
+Mesin di BPT mengirim hasil retest ke cloud. Begitu jadi Retest Tabung di cloud, perubahan itu tercatat di log
+(doc_events biasa) dan ikut ditarik on-prem, tanpa kode tambahan di jalur replikasi. Mesin sungguhan belum ada, jadi
+API-nya dibangun sekarang dan diuji dengan mesin tiruan.
+
+- **Endpoint:** `bpt.mesin.kirim` (POST, JSON), hanya di mode tunggal dan sumber, dan hanya kalau site config
+  `bpt_mesin = 1`. Mode salinan selalu menolak.
+- **Akun mesin:** satu Website User per mesin, role `Mesin BPT`, tanpa password dan tanpa Desk, API key dibuat
+  `mesin.buat_mesin(plant_floor, nama, keluar)` (pola `sumber.buat_klien`: rotasi = key lama mati, file 0600). BPT-nya
+  tersimpan di `User.bpt_mesin_bpt` (permlevel 1). **BPT diambil dari akun, tidak pernah dari isi kiriman**, jadi
+  mesin satu BPT tidak bisa menulis data BPT lain.
+- **Gerbang token** (`auth.saring_token`): user role `Mesin BPT` hanya boleh memanggil `mesin.METODE`, lewat header
+  `token` yang persis `key:secret` miliknya, tanpa sesi cookie. Polanya sama dengan lapis 4b user replikasi.
+- **Transport:** hostname sendiri `mesin.<domain>` dengan server block yang hanya meneruskan path endpoint itu, TLS 1.2+,
+  `limit_req`, body maksimal 1 MB. vhost utama tetap menolak header `Authorization`. mTLS per mesin dan daftar IP per
+  BPT diputuskan saat vendor mesin jelas (§14); kodenya sudah menyediakan daftar IP opsional per mesin.
+- **Isi kiriman (versi 1):** `{"versi": 1, "retest": [...]}`, paling banyak 200 retest. Tiap retest: `id_mesin`
+  (unik per kejadian di mesin itu), `waktu_baca` (ISO 8601 dengan zona waktu), `kelas`, data tabung (`kode`,
+  `kode_pabrikan`, `no_seri`, `tahun_pembuatan`, `berat_tertulis`), hasil ukur (`gas_dibuang`, `bocor_awal`,
+  `valve_diganti`, `p1`, `p2`, `tebal_plat`, `berat_aktual`, `tebal_cat`, `torsi_valve`, `kode_stempel`,
+  `stempel_terbaca`) dan `jejak` (langkah 1 sampai 18: `langkah`, `waktu`, `hasil`, `status`, `bukti`).
+- **Di cloud:** validasi tipe dan rentang per field; nilai turunan (status, alasan afkir, plat, jalur PAS, berat akhir,
+  persen pengembangan) **tidak diterima dari mesin**, dihitung controller `RetestTabung.validate` dengan aturan
+  `bpt/rbs.py`. `plant_floor` dari akun, `source = "Mesin"`, `retest_ke` dari jumlah retest tabung + 1, nama stasiun
+  Jejak dari Workstation BPT itu. Tabung LPG dibuat kalau belum ada. Satu retest satu savepoint: retest yang gagal
+  validasi ditolak sendiri, sisanya tetap masuk.
+- **Idempotensi:** `Retest Tabung.id_mesin` unik (`<akun mesin>:<id_mesin>`, `id_mesin` paling panjang 64 karakter). Kiriman ulang yang sama dijawab `sudah`
+  dengan nama retest yang ada, tidak dobel. Mesin boleh mengirim ulang sampai dapat jawaban.
+- **Jawaban:** per retest `{"id_mesin", "hasil": "baru" | "sudah" | "tolak", "nama" | "alasan"}`; alasan berupa kode
+  pendek (misal `p1-rentang`), tidak pernah traceback.
+- **Batas:** rate limit Redis per akun mesin (`BATAS_PANGGIL_MESIN` 60 per menit), audit satu baris per panggilan di
+  `logs/bpt.mesin.log` (akun, BPT, jumlah per hasil, durasi; tidak pernah isi retest).
+- **Mesin tiruan:** `tools/mesin_tiruan.py`, Python standar tanpa dependensi, membaca file `key:secret`, membangkitkan
+  retest contoh dengan sebaran seperti `seed_demo`, mengirim sekali atau terus-menerus dengan jeda, dan mengirim ulang
+  sebagian kiriman untuk membuktikan idempotensi.
+- **Uji ujung ke ujung:** mesin tiruan → site cloud → pengambil data → site on-prem; retest baru harus muncul di on-prem
+  dalam satu putaran, lalu Alokasi yang diubah di on-prem muncul di cloud.
+
 ## 7. Mode salinan: yang berubah di aplikasi on-prem
 
 - DocType di `REPLIKA` read-only untuk semua user, termasuk Administrator:
@@ -323,25 +407,47 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 - Yang dimatikan:
   - `seed_demo` (ditolak) dan `stok.tutup_kemarin` (dilewati);
   - layar stok dan DO;
-  - Asisten: flag di boot menyembunyikan tombolnya, dan endpoint-nya menolak (*catatan 2026-10-26:* paket Pertamina,
-    Jesse 2026-10-22, memuat Asisten. Mati di on-prem berarti Pertamina kehilangan Asisten; nyala berarti butuh egress
-    ke API Anthropic di luar `replikasi.<domain>`, data Pertamina ke luar negeri, T17. Pertanyaan terbuka);
-  - penyedia OAuth (semua mode, §6.2) dan pendaftaran user;
-  - login password. User masuk lewat SSO saja (`disable_user_pass_login = 1`); Administrator darurat lewat konsol
-    server.
+  - Asisten: flag di boot menyembunyikan tombolnya, dan setiap endpoint-nya menolak. Diputuskan revisi 3: Pertamina
+    tidak memakai Asisten di on-prem (menyalakannya butuh egress ke API Anthropic di luar `replikasi.<domain>`, data
+    Pertamina ke luar negeri, T17). Owner di cloud tetap punya Asisten sesuai paketnya;
+  - penyedia OAuth (semua mode, §6.2) dan pendaftaran user.
 - `bpt_mode` yang tidak dikenal membuat `migrate` gagal (`pastikan_mode`, pertama di `setup.ensure_setup`).
 - `bpt_buka_semua` tidak berlaku di mode sumber dan salinan: `boot` mengabaikannya dan `_check` gagal kalau diisi.
 - `allow_error_traceback = 0` di semua mode (bawaan Frappe 1, yang menampilkan traceback ke user Desk saat error 500).
 - `setup.ensure_setup`: di mode salinan, loop company dari Plant Floor (`bpt_companies`) hanya untuk company default.
   Tanpa itu `migrate` on-prem gagal, karena company BPT tidak disalin.
 - `bpt_mode` diisi sebelum `install-app bpt`, karena `after_install` juga menjalankan `ensure_setup`.
-- User hanya Pertamina dan Pertamina MOR, login lewat SSO (Social Login Key Frappe untuk OIDC, atau LDAP Settings).
-  Role dan `bpt_mor` dipetakan dari grup.
+- User hanya Pertamina, Pertamina MOR, dan Admin Pertamina (§7.1). Akun owner atau operator tidak bisa dibuat atau
+  login di on-prem.
 - BPT Live menampilkan badge "Data per HH:MM" dan peringatan kalau jeda lebih dari 10 menit. Badge dipasang di
   `bpt_live.bundle.js`; `twin.js` dibuat generator, jadi jangan diedit tangan.
 - Pemisahan hak tulis di tingkat database dievaluasi di P5: user DB aplikasi tanpa INSERT, UPDATE, dan DELETE di tabel
   `REPLIKA`, dan user DB terpisah untuk pengambil data. Ini tidak sederhana karena Frappe memakai satu koneksi per site
   dan `rename_doc` menulis lewat koneksi itu. Builder memutuskannya setelah spike.
+
+### 7.1 Akun dan manajemen user (revisi 3)
+
+- **Akun Pertamina hanya di on-prem.** Di mode sumber, user yang memegang role Pertamina, Pertamina MOR, atau Admin
+  Pertamina tidak bisa disimpan (`validate` User) dan tidak bisa login (`on_session_creation`), dan user demo Pertamina
+  (`pertamina`, `mor3`) tidak dibuat. Di mode salinan kebalikannya untuk Pemilik BPT, BPT User, dan Paket Max.
+- **Admin Pertamina** (role baru, hanya bermakna di mode salinan) mengatur user Pertamina lewat satu layar sendiri,
+  Page `pengguna-pertamina`, bukan form User Frappe. Isinya: daftar user, buat/ubah (nama, email, peran Pertamina atau
+  Pertamina MOR atau Admin Pertamina, MOR untuk user MOR, aktif/nonaktif), sandi sementara, dan reset 2FA.
+  - Admin Pertamina **bukan** System Manager: System Manager lolos semua pagar (`peran._bebas`). Method layar itu
+    (`bpt.replikasi.akun.*`) mengecek role Admin Pertamina, hanya menyentuh user yang semua role BPT-nya termasuk tiga
+    role di atas, tidak pernah Administrator, System Manager, atau user replikasi, dan tidak bisa menonaktifkan dirinya
+    sendiri.
+  - Sandi sementara dibangkitkan server (acak, 16 karakter), ditampilkan sekali ke admin, tidak disimpan polos, dan user
+    wajib menggantinya saat login pertama (kalau mekanisme Frappe untuk itu terbukti jalan di spike P3; kalau tidak,
+    dicatat di runbook).
+  - Tiap perubahan dicatat satu baris JSON di `logs/bpt.akun.log` (siapa, aksi, target, field yang berubah; tanpa
+    sandi), selain Version Frappe di User.
+  - Admin Pertamina pertama dibuat tim kita lewat perintah server `bpt.replikasi.akun.buat_admin(email)`.
+- **2FA wajib** di mode salinan untuk tiga role itu: `ensure_setup` menyalakan 2FA Frappe (metode OTP App) dan
+  `two_factor_auth` di role-nya. Login password tetap ada (tidak lagi `disable_user_pass_login`), dengan aturan password
+  Frappe dan kunci setelah gagal login. Administrator darurat lewat konsol server.
+- **SSO nanti.** Begitu IT Pertamina siap: Social Login Key Frappe (OIDC) atau LDAP Settings, role dan `bpt_mor`
+  dipetakan dari grup, lalu login password dimatikan. Layar `pengguna-pertamina` tetap dipakai untuk peran dan MOR.
 
 ## 8. Ancaman dan pengendalian
 
@@ -370,6 +476,10 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 | T21 | Traceback membocorkan isi sistem | `allow_error_traceback = 0` (diatur `ensure_setup`; `replikasi.auth._check` meng-assert-nya) | P1 |
 | T22 | Pintu darurat `bpt_buka_semua` dibuka | Tidak berlaku di mode sumber dan salinan, dan `_check` gagal kalau diisi | P1 |
 | T23 | Pengambil data rusak menulis sampah ke salinan | Validasi §6.3, kursor milik sendiri, pencocokan | P3 |
+| T24 | Token mesin bocor, atau mesin satu BPT menulis data BPT lain | BPT dari akun, bukan dari kiriman; token hanya untuk `mesin.METODE`; nilai turunan dihitung server; rate limit; rotasi lewat `buat_mesin`; daftar IP opsional per mesin | Rencana mesin |
+| T25 | Kiriman Alokasi dari on-prem dipalsukan atau diputar ulang | Penjaga lapis 1 sampai 5 (mTLS, sidik per user); validasi utuh; `diubah` harus lebih baru dari yang tersimpan; hanya dua field | P3 |
+| T26 | Admin Pertamina menaikkan haknya sendiri atau mengambil alih akun lain | Layar sendiri, bukan form User; hanya tiga role Pertamina; tidak menyentuh Administrator, System Manager, user replikasi; audit `bpt.akun` | P3 |
+| T27 | Akun Pertamina dibuat di cloud | `validate` User dan `on_session_creation` menolak role Pertamina di mode sumber; user demo Pertamina tidak dibuat | P3 |
 
 ## 9. Infrastruktur
 
@@ -470,7 +580,8 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 | P0 | Desain ini dan rencana kerja | Tidak |
 | P1 (selesai) | Perbaikan keamanan app sekarang (§15 nomor 7, 9, 10, 11, 12, 13) dan fondasi: tabel `REPLIKA`, simpan apa adanya, `_pindah` menaikkan `modified` (pencatatannya di P2) | Tidak |
 | P2 (selesai) | Log perubahan dan pengurut, isi awal, pembersihan, endpoint sumber `tarik`, penjaga lapis 4 dan 5, audit log (`ringkasan`/`daftar` pindah ke P3) | Sedikit (terbuang kalau A1 salah) |
-| P3 | Mode salinan: pengambil data, `ringkasan`/`daftar`, validasi lengkap, arsip, read-only, pengalih mode, badge, pencocokan | Ya (A1, A7) |
+| P3 | Mode salinan: pengambil data, validasi lengkap, arsip, read-only, badge, pencocokan (`ringkasan`/`daftar`/`ambil`), Downtime Entry keluar dari `REPLIKA`, Asisten mati, akun Pertamina hanya on-prem + Admin Pertamina + 2FA, dorong Alokasi (§6.6) | Ya (A1, A7) |
+| PM | Jalur mesin (§6.7): `bpt.mesin.kirim`, akun mesin, mesin tiruan, uji ujung ke ujung bersama P3. Bisa dikerjakan sejajar P3 kecuali uji ujung ke ujungnya | Tidak (A8 menentukan bentuk akhir) |
 | P4 | Simulasi lokal 2 site, nginx mTLS, uji negatif dan uji beban end-to-end | Tidak |
 | P5 | Pengerasan: 2FA, header, TLS, `X-Forwarded-For`, cosign, SBOM, trivy, dependensi, kontainer, backup terenkripsi, spike hak tulis database | Tidak |
 | P6 | Uji keamanan dengan alat di §11, leak-hunter, security-review; bereskan temuan; dokumen lingkup pentest | Tidak |
@@ -492,8 +603,8 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 - **Data sama sekali tidak boleh di cloud (A1 salah).** Operator harus menulis langsung ke sistem Pertamina, atau cloud
   hanya menyimpan data bisnis, jadi arah data berubah. Yang tetap terpakai: P1, validasi, infrastruktur mTLS dan CA, dan
   P4 sampai P7. Yang dirombak: P2 dan P3.
-- **Pertamina perlu input balik (A2 salah).** Tambah endpoint tulis kedua di cloud, tetap dipanggil dari sisi Pertamina
-  lewat kanal mTLS yang sama. Allowlist tulisnya sempit, memakai kunci idempotensi, dan diaudit.
+- **Pertamina perlu input balik selain Alokasi.** Ikuti pola §6.6: endpoint tulis di cloud yang dipanggil dari sisi
+  Pertamina lewat kanal mTLS yang sama, allowlist field sempit, `diubah` sebagai penjaga urutan, dan audit.
 - **SSO memakai SAML (A3 salah).** Pakai app SAML tambahan, atau broker identitas (misal Keycloak) di depan Frappe.
 
 ## 14. Diserahkan ke builder
@@ -503,6 +614,8 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
   alat di CI.
 - Rate limiter Redis per sidik sertifikat (**sudah**, P2: `incrby` lalu `expire`); hasil spike pemisahan hak tulis database.
 - Apakah respons ditandatangani (Ed25519, dengan kursor, waktu server, dan nonce) sebagai lapis tambahan.
+- Jalur mesin: mTLS per mesin dan daftar IP per BPT (begitu vendor mesin jelas), bentuk akhir isi kiriman, dan apakah
+  perlu gateway di BPT (A8).
 
 ## 15. Celah di kode sekarang yang harus dibereskan
 
@@ -548,6 +661,10 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
 - **Dari Abel (2026-10-23, jawaban review):** celah app sekarang langsung ditambal lewat PR terpisah dan demo di-update;
   hapus di cloud masuk arsip on-prem untuk sekarang; tidak ada tenggat.
 - **Dari Mas Samuel (2026-10-23):** owner di cloud, Pertamina on-prem; keamanannya dipelajari.
+- **Dari Abel + Samuel (2026-10-27, revisi 3):** owner di cloud dengan semua fitur, termasuk melihat Alokasi;
+  Pertamina on-prem dengan digital twin, report, alokasi, dan user management; Alokasi didorong on-prem ke cloud;
+  user Pertamina hanya di on-prem, akun lokal diatur admin dengan 2FA, SSO nanti; Downtime Entry keluar dari
+  `REPLIKA`; Asisten mati di on-prem; jalur mesin dibangun sekarang dengan API masuk di cloud dan mesin tiruan.
 - **Keputusan Claude (boleh dikoreksi):**
   - model tarik (pull) keluar-saja;
   - allowlist per field, dengan query yang dibangkitkan dari `REPLIKA`;

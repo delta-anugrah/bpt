@@ -27,8 +27,9 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   `_comments`, `do_terakhir`, `warehouse`, costs, `operator`, ...) can never appear in `kolom()`.
 - SQL is generated: column names only from `kolom()` (backticked), values only as `%s` parameters, no `select *`.
   `REPLIKA` is in dependency order (links exist before the record). Replicated: Workstation Type, Plant Floor,
-  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung), Downtime Entry. Not: Alokasi Tabung (Pertamina
-  writes it; which side owns it is open, design §3 A2 note) and Company (`bpt_paket`).
+  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung), Downtime Entry. Not: Alokasi Tabung (the copy
+  owns it and pushes it to the cloud, design §6.6, planned in P3) and Company (`bpt_paket`). Design revision 3
+  (2026-10-27) drops Downtime Entry from `REPLIKA`; until P3 Task 1 lands, the code still sends it.
 - **`simpan(doctype, rekaman, oleh)`** is the on-prem writer: parameterised SQL upsert, never a Document. A controller
   or doc_event would repeat what the cloud already did (`RetestTabung.after_insert`, `utils.workstation_changed` ->
   `catat_downtime`, `peran.ubah`). It keeps the source's `creation`/`modified`, sets `owner`/`modified_by` to `oleh`,
@@ -96,6 +97,10 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   (`_lipat`: casefold, trailing spaces dropped) like MariaDB's collation, because Frappe logs a rename's `old` as typed.
 
 ## Notes for P3 (the on-prem puller)
+
+Plans: `docs/superpowers/plans/2026-10-27-bpt-onprem-p3.md` (P3) and `docs/superpowers/plans/2026-10-27-bpt-mesin-api.md`
+(machine ingestion).
+
 
 - Skip a `simpan` whose record no longer exists on-prem or in the page; do not fail the page for it.
 - Roll back the whole page on any `simpan` exception (it never commits and may leave a parent written with its children
