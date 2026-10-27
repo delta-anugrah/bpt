@@ -290,11 +290,16 @@
 					args: { sandi_lama: v.lama, sandi_baru: v.baru },
 					silent: true,
 					callback: () => window.location.reload(),
-					error: (xhr) => {
+					error: (r) => {
+						// the parsed body of a 417 (or an xhr): the server's reason, never a 401 (it would log the user out)
 						let t = "Gagal mengganti sandi. Periksa sandi sementara dan coba lagi.";
 						try {
-							const m = JSON.parse(JSON.parse(xhr.responseText)._server_messages || "[]")[0];
-							if (m) t = frappe.utils.html2text(JSON.parse(m).message) || t;
+							let o = typeof r === "string" ? JSON.parse(r) : r;
+							let pesan = o?._server_messages || o?.responseJSON?._server_messages;
+							if (!pesan && o?.responseText) pesan = JSON.parse(o.responseText)._server_messages;
+							const m = JSON.parse(pesan || "[]")[0];
+							const x = m && frappe.utils.html2text(JSON.parse(m).message);
+							if (x) t = x;
 						} catch (e) {}
 						galat(t);
 						d.get_primary_btn().prop("disabled", false);

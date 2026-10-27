@@ -18,6 +18,22 @@ const CSS = `
 @media (max-width:767px){.bpt-pengguna{overflow-x:auto}}`;
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
 
+// Frappe's error callback gets the parsed body of a 417, an xhr for some other statuses and nothing for a 403: read the
+// server's message from whichever it is
+function teksGalat(r, bawaan) {
+	try {
+		let o = r;
+		if (typeof o === "string") o = JSON.parse(o);
+		let pesan = o?._server_messages || o?.responseJSON?._server_messages;
+		if (!pesan && o?.responseText) pesan = JSON.parse(o.responseText)._server_messages;
+		const m = JSON.parse(pesan || "[]")[0];
+		const t = m && frappe.utils.html2text(JSON.parse(m).message);
+		if (t) return t;
+	} catch (e) {}
+	return bawaan;
+}
+bpt.pengguna.teksGalat = teksGalat;
+
 function panggil(metode, args, tipe = "POST") {
 	return new Promise((selesai, gagal) =>
 		frappe.call({
@@ -26,14 +42,7 @@ function panggil(metode, args, tipe = "POST") {
 			args,
 			silent: true, // the screen says what went wrong itself
 			callback: (r) => selesai(r.message),
-			error: (xhr) => {
-				let teks = "Gagal. Coba lagi.";
-				try {
-					const m = JSON.parse(JSON.parse(xhr.responseText)._server_messages || "[]")[0];
-					if (m) teks = frappe.utils.html2text(JSON.parse(m).message) || teks;
-				} catch (e) {}
-				gagal(new Error(teks));
-			},
+			error: (r) => gagal(new Error(teksGalat(r, "Tidak berhasil. Coba lagi."))),
 		})
 	);
 }

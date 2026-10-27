@@ -189,7 +189,8 @@ def saring(*args, **kwargs):
 	kind, nama, args = panggilan()  # resolved as Frappe will run it: no spelling of the path slips past
 	method = nama if kind == "method" else ""
 	path = nama if kind == "web" else frappe.request.path
-	if method in ("logout", "frappe.auth.logout", "login") or kind == "web":
+	# ganti_sandi: a marked account (temporary password) must reach it even when its scope is empty
+	if method in ("logout", "frappe.auth.logout", "login", "bpt.replikasi.akun.ganti_sandi") or kind == "web":
 		pass
 	elif _tanpa_cakupan_saya(user):  # a scoped role with no scope would see every BPT: refuse instead
 		frappe.throw("Akun Anda belum diberi BPT. Hubungi admin.", frappe.PermissionError)
