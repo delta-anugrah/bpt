@@ -274,7 +274,8 @@ so use `python3.14`).
     cylinder must be Siap Kirim.
   - Submit → Tabung `Beredar` + `do_terakhir`, DO Completed (nothing to bill). Cancel → back to Siap Kirim.
   - `_pindah` bumps the Tabung's `modified`/`modified_by` and calls `log.catat_banyak`, so replication sees the move
-    (`pengiriman._check` asserts the bump).
+    (`pengiriman._check` asserts the bump). It moves only cylinders whose `bpt_terakhir` is one of the DO company's BPTs
+    (`peran.bpt_dari`), both ways: a return DO's cancel must not take back a cylinder another company's machine retested.
   - Tabung status: Siap Kirim (passed, `RetestTabung.after_insert`) → Beredar (shipped); Afkir.
 - Downtime (`utils.catat_downtime`): a Workstation going into Problem or Maintenance stamps `bpt_mati_sejak`. Leaving it
   files a Downtime Entry. The twin shows the same status as down.

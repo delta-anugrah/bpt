@@ -59,7 +59,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   that differs from `<x>`. Child rows are plain INSERTs, so a child name owned by another parent fails at the DB.
 - `simpan` does not commit or validate. The caller owns the transaction and must roll back all of it on any
   exception: the parent may already be written while its children are deleted.
-- `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
+- `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO. It also moves only cylinders still at the DO company's BPTs (`bpt_terakhir in peran.bpt_dari(company)`): `mesin.kirim` lets another company's machine take a Beredar cylinder, which a return DO's cancel would otherwise pull back (leak hunt, mesin Task 3).
 - Checks: `bpt.replikasi._check`, `.kunci._check`, `.skema._check`, `.simpan._check`, `.periksa._check`, `.arsip._check`, `.cocok._check`,
   `.cocok._check_salinan`, `.salinan._check_terapkan`, `.salinan._check_putaran`, `.salinan._check_alokasi` (all rolled back; the last three are
   function names, not `._check`; `periksa`, `arsip`, `cocok` and `salinan` ones need `seed_demo`), `.auth._check`
