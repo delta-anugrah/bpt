@@ -252,7 +252,19 @@ def _tanpa_cakupan_saya(user: str) -> bool:
 
 def boot(bootinfo):
 	"""extend_bootinfo: ERPNext's boot lists every company (name, abbreviation, default accounts); keep the ones this
-	user may read."""
+	user may read. First the copy's flags (every user, Administrator too), which never fail Desk."""
+	try:
+		from bpt import asisten
+		from bpt.replikasi import kunci, mode
+
+		bootinfo.bpt_mode = mode()
+		bootinfo.bpt_hanya_baca = kunci.hanya_baca()
+		bootinfo.bpt_asisten = asisten.aktif()
+	except Exception:
+		frappe.log_error("BPT: peran.boot kunci")
+		# no Asisten button when the flags are unknown (fail closed); the server fence answers any write anyway
+		bootinfo.setdefault("bpt_asisten", False)
+		bootinfo.setdefault("bpt_hanya_baca", [])
 	if _bebas(frappe.session.user):
 		return
 	# Frappe lists a module's sidebar for anyone reading one doctype in it, and a page picks the first sidebar that lists

@@ -67,7 +67,13 @@ auth_hooks = ["bpt.replikasi.auth.saring_token"]
 doc_events = {
 	# the change log of the hybrid split (bpt/replikasi/log.py): REPLIKA doctypes only, mode sumber only.
 	# on_change also fires on insert and doc.db_set; after_delete also when on_trash is skipped
+	# the copy's read-only fence (bpt/replikasi/kunci.py): refuses a write to a replicated DocType in mode salinan
 	"*": {
+		"before_insert": "bpt.replikasi.kunci.tolak_tulis",
+		"validate": "bpt.replikasi.kunci.tolak_tulis",
+		"on_update": "bpt.replikasi.kunci.tolak_tulis",
+		"on_trash": "bpt.replikasi.kunci.tolak_tulis",
+		"before_rename": "bpt.replikasi.kunci.tolak_tulis",
 		"on_change": "bpt.replikasi.log.catat_doc",
 		"after_delete": "bpt.replikasi.log.catat_doc",
 		"after_rename": "bpt.replikasi.log.catat_doc",

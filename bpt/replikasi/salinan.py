@@ -788,9 +788,11 @@ def _cek_terapkan():
 		{"doctype": "Workstation Type", "lama": _WT_E, "baru": _WT_F, "gabung": False}
 	], h0["ganti_nama"]
 	assert [r["name"] for r in h0["rekaman"]["Workstation Type"]] == [_WT_F]
-	frappe.delete_doc(
-		"Workstation Type", _WT_F, ignore_permissions=True, force=True
-	)  # the copy never had E/F
+	frappe.flags.bpt_replikasi = True  # the fixture's own removal, not Desk (replikasi/kunci.py)
+	try:
+		frappe.delete_doc("Workstation Type", _WT_F, ignore_permissions=True, force=True)  # the copy never had E/F
+	finally:
+		frappe.flags.bpt_replikasi = False
 	assert not frappe.db.exists("Workstation Type", _WT_E) and not frappe.db.exists("Workstation Type", _WT_F)
 	tulis_status({"kursor": k_log})
 	hasil = terapkan(h0, k_log)

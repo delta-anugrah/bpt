@@ -30,6 +30,7 @@ from frappe.utils.xlsxutils import ILLEGAL_CHARACTERS_RE
 from bpt import blokir, peran
 from bpt import laporan as berkas  # report files; `unduh` takes an argument named laporan
 from bpt.api import bpt_terlihat, default_plant_floor, twin_snapshot
+from bpt.replikasi import mode
 
 MODEL = "claude-haiku-5-5"  # Jesse 2026-10-16: cheapest current model; "claude-opus-5-5" if answers fall short
 MODULES = ("BPT", "Manufacturing", "Stock")  # Jesse 2026-10-16: BPT + production; no HR, accounts, users, settings
@@ -1335,9 +1336,21 @@ def _ucapan(text: str) -> str:
 	return re.sub(r"\s+", " ", plain).strip()[:300]
 
 
+def aktif() -> bool:
+	"""False on the on-prem copy: the Asisten needs egress to the Anthropic API and would carry Pertamina's data
+	abroad (spec §7, T17). Boot hides its button (`bpt_asisten`) and both endpoints refuse."""
+	return mode() != "salinan"
+
+
+def _wajib_aktif():
+	if not aktif():
+		frappe.throw("Asisten tidak tersedia di server ini.", frappe.PermissionError)
+
+
 @frappe.whitelist(methods=["POST"])
 def tanya(messages: str, request_id: str | None = None, terbuka: str | None = None) -> dict:
 	"""Answer the last question in `messages` (JSON list of {role, content}) from the ERP data, read-only."""
+	_wajib_aktif()
 	# ponytail: no per-user rate limit (frappe.rate_limiter keys by IP); set a spend limit on the Anthropic key
 	# ponytail: synchronous; production gunicorn cuts requests at 120 s -> frappe.enqueue + realtime if answers get long
 	frappe.only_for(PERAN)
@@ -1441,6 +1454,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 def unduh(laporan: str, format: str):
 	"""Download a report the panel got from `tanya` as xlsx, pdf or pptx. The spec comes back from the browser, so it
 	is checked and filled again as the user, read-only; the file is built in memory and never saved."""
+	_wajib_aktif()
 	frappe.only_for(PERAN)
 	if format not in ("xlsx", "pdf", "pptx"):
 		frappe.throw("Format harus xlsx, pdf atau pptx.")

@@ -232,3 +232,29 @@
 		};
 	}
 })();
+
+// The on-prem copy (bpt_mode salinan) holds the cloud's records read-only (bpt/replikasi/kunci.py, the server's last
+// fence). Desk stops the same writes first, so nobody sees its error: the replicated doctypes have no New, Save,
+// Delete or Rename, and their forms are disabled (frappe.boot.bpt_hanya_baca; empty everywhere else).
+(() => {
+	const baca = new Set((frappe.boot.bpt_hanya_baca || []).map((d) => d.toLowerCase()));
+	if (!baca.size) return;
+	const kunci = (dt) => baca.has(String(dt || "").toLowerCase());
+	// no create, write or delete: Frappe then draws no New button, no Save, no Delete and no bulk edit/delete,
+	// and opens a doc disabled
+	for (const fn of ["can_create", "can_write", "can_delete", "can_submit", "can_cancel", "can_import"]) {
+		const asli = frappe.model[fn];
+		if (typeof asli !== "function") continue;
+		frappe.model[fn] = function (doctype, ...rest) {
+			return kunci(doctype) ? false : asli.call(this, doctype, ...rest);
+		};
+	}
+	$(document).on("form-refresh", (e, frm) => {
+		if (!frm || !kunci(frm.doctype)) return;
+		frm.disable_form();
+		frm.page.clear_primary_action?.();
+		frm.page.clear_actions_menu?.();
+		for (const m of ["Rename", "Delete", "Duplicate", "Import", "Copy to Clipboard"])
+			frm.page.menu?.find(`[data-label="${encodeURIComponent(__(m))}"]`).parent().hide();
+	});
+})();

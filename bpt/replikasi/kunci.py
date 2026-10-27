@@ -1,0 +1,217 @@
+"""Read-only fence of the on-prem copy (design: docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md, §7).
+Why this module exists:
+
+On a copy (`bpt_mode = salinan`) the cloud owns every replicated record. `tolak_tulis` refuses a write to a
+`skema.REPLIKA` or `skema.ANAK` DocType from any user, Administrator included, unless the writer sets
+`frappe.flags.bpt_replikasi` (the page applier's renames do). The fence is the last one: Desk prevents the same
+writes on the client first (`blokir.bundle.js`, `frappe.boot.bpt_hanya_baca`), so nobody sees this error on a kept
+screen. `simpan` and `arsip` write with SQL and never reach it.
+"""
+
+import frappe
+
+from bpt.replikasi import mode, skema
+
+TOLAK = "Data ini salinan dari cloud dan tidak bisa diubah di sini."
+# `on_update` beside the four of the spec: `doc.flags.ignore_validate` skips `validate`, and `on_update` still runs
+# (the exception rolls the request back)
+EVENT = ("before_insert", "validate", "on_update", "on_trash", "before_rename")
+HOOK = "bpt.replikasi.kunci.tolak_tulis"
+
+
+def tolak_tulis(doc, method=None, *args, **kwargs):
+	"""doc_events `*`: refuse a write to a replicated DocType (or its child) on a copy, unless the replication sets
+	`frappe.flags.bpt_replikasi`."""
+	if mode() != "salinan" or frappe.flags.bpt_replikasi:
+		return
+	if doc.doctype in skema.REPLIKA or doc.doctype in skema.ANAK:
+		frappe.throw(TOLAK, frappe.PermissionError)
+
+
+def hanya_baca() -> list[str]:
+	"""The DocTypes Desk must lock (boot `bpt_hanya_baca`): the replicated ones on a copy, none elsewhere."""
+	return list(skema.REPLIKA) if mode() == "salinan" else []
+
+
+def _check():
+	"""Rolled back; compares row counts before and after. `bench --site bpt.localhost execute
+	bpt.replikasi.kunci._check`. Run `clear-cache` after editing hooks.py: a stale hooks cache fails the first assert."""
+	from werkzeug.test import EnvironBuilder
+	from werkzeug.wrappers import Request
+
+	from bpt import asisten, blokir, peran, setup, stok
+	from bpt.replikasi import arsip, konfig_uji, salinan, simpan
+
+	tabel = (
+		"Workstation Type",
+		"Alokasi Tabung",
+		"Stock Entry",
+		"Arsip Replikasi",
+		"Plant Floor",
+		"Workstation",
+	)
+	sebelum = {t: frappe.db.count(t) for t in tabel}
+	hooks = frappe.get_hooks("doc_events").get("*", {})
+	for ev in EVENT:
+		assert HOOK in (hooks.get(ev) or []), (
+			f"doc_events * {ev} lacks {HOOK}: edit hooks.py, restart bench start, then clear-cache"
+		)
+	lama_user, lama_flag = frappe.session.user, frappe.flags.bpt_replikasi
+	lama_req, lama_form = getattr(frappe.local, "request", None), getattr(frappe.local, "form_dict", None)
+
+	def ditolak(fn, galat=frappe.PermissionError):
+		try:
+			fn()
+		except galat:
+			frappe.clear_messages()
+			return True
+		return False
+
+	def wt(nama="Cek Kunci"):
+		return frappe.get_doc({"doctype": "Workstation Type", "workstation_type": nama})
+
+	def tolak_jalan(path, **form):
+		frappe.local.request = Request(EnvironBuilder(path=path, method="POST").get_environ())
+		frappe.local.form_dict = frappe._dict(form)
+		return ditolak(blokir.tolak)
+
+	try:
+		frappe.set_user("Administrator")
+		frappe.flags.bpt_replikasi = False
+		with konfig_uji(bpt_mode=None):  # standalone: nothing changes
+			wt().insert().delete()
+			b = frappe._dict()
+			peran.boot(b)
+			assert b.bpt_mode == "tunggal" and b.bpt_hanya_baca == [] and b.bpt_asisten is True, b
+			assert asisten.aktif() and hanya_baca() == []
+			assert "Delivery Note" not in blokir.blokir()["doctype"]
+			assert not tolak_jalan("/api/method/frappe.core.doctype.user.user.sign_up")
+		with konfig_uji(bpt_mode="salinan"):
+			# every write path refuses, Administrator included
+			with_flag = wt()
+			frappe.flags.bpt_replikasi = True
+			with_flag.insert()  # the replication's own writes pass
+			frappe.flags.bpt_replikasi = False
+			assert ditolak(wt("Cek Kunci 2").insert), "insert passed"
+			doc = frappe.get_doc("Workstation Type", "Cek Kunci")
+			doc.description = "x"
+			assert ditolak(doc.save), "save passed"
+			doc = frappe.get_doc("Workstation Type", "Cek Kunci")
+			doc.description = "y"
+			doc.flags.ignore_validate = True  # skips validate: on_update still refuses
+			frappe.db.savepoint("cek_kunci")
+			assert ditolak(doc.save), "save with ignore_validate passed"
+			frappe.db.rollback(
+				save_point="cek_kunci"
+			)  # on_update refuses after the row is written: a request rolls back
+			assert ditolak(lambda: frappe.delete_doc("Workstation Type", "Cek Kunci")), "delete_doc passed"
+			assert ditolak(lambda: frappe.rename_doc("Workstation Type", "Cek Kunci", "Cek Kunci 3")), (
+				"rename passed"
+			)
+			assert ditolak(lambda: frappe.client.rename_doc("Workstation Type", "Cek Kunci", "Cek Kunci 3"))
+			assert ditolak(
+				lambda: frappe.client.set_value("Workstation Type", "Cek Kunci", "description", "z")
+			)
+			assert ditolak(lambda: frappe.client.delete("Workstation Type", "Cek Kunci"))
+			assert frappe.db.get_value("Workstation Type", "Cek Kunci", "description") in (None, ""), (
+				"a write landed"
+			)
+			assert ditolak(lambda: tolak_tulis(frappe._dict(doctype="Jejak Proses Tabung"), "validate")), (
+				"child passed"
+			)
+			for dt in skema.REPLIKA:
+				assert ditolak(lambda dt=dt: tolak_tulis(frappe._dict(doctype=dt), "validate")), dt
+			tolak_tulis(frappe._dict(doctype="Alokasi Tabung"), "validate")  # not replicated
+			# with the flag the same operations pass (the applier's renames)
+			frappe.flags.bpt_replikasi = True
+			doc = frappe.get_doc("Workstation Type", "Cek Kunci")
+			doc.description = "ok"
+			doc.save()
+			frappe.rename_doc("Workstation Type", "Cek Kunci", "Cek Kunci 3", force=True)
+			frappe.delete_doc("Workstation Type", "Cek Kunci 3", force=True)
+			frappe.flags.bpt_replikasi = False
+			# the real replication paths run without the fence tripping: simpan (SQL), a rename of the puller, the archive
+			ts = frappe.utils.now_datetime()
+			simpan.simpan(
+				"Workstation Type",
+				[
+					{
+						"name": "Cek Salinan",
+						"workstation_type": "Cek Salinan",
+						"description": "d",
+						"creation": ts,
+						"modified": ts,
+						"docstatus": 0,
+						"idx": 0,
+					}
+				],
+				"Administrator",
+			)
+			assert frappe.db.exists("Workstation Type", "Cek Salinan"), "simpan did not write on a copy"
+			assert salinan._ganti_nama(
+				{"doctype": "Workstation Type", "lama": "Cek Salinan", "baru": "Cek Salinan 2"}
+			)
+			assert frappe.db.exists("Workstation Type", "Cek Salinan 2") and not frappe.flags.bpt_replikasi
+			assert arsip.arsipkan("Workstation Type", ["Cek Salinan 2"], 1) == 1
+			assert not frappe.db.exists("Workstation Type", "Cek Salinan 2")
+			# what is not replicated still saves: Alokasi Tabung
+			baris = frappe.get_all("Alokasi Tabung", limit=1, pluck="name")
+			assert baris, "no Alokasi Tabung row: run bpt.setup.seed_demo first"
+			al = frappe.get_doc("Alokasi Tabung", baris[0])
+			al.save(ignore_permissions=True)
+			# boot: every user, administrator too
+			b = frappe._dict()
+			peran.boot(b)
+			assert b.bpt_mode == "salinan" and b.bpt_hanya_baca == list(skema.REPLIKA), b
+			assert b.bpt_asisten is False, b
+			demo = "pertamina@contoh.test"
+			if frappe.db.exists("User", demo):
+				frappe.set_user(demo)
+				b = frappe._dict()
+				peran.boot(b)
+				assert b.bpt_hanya_baca == list(skema.REPLIKA) and b.bpt_asisten is False, b
+				frappe.set_user("Administrator")
+			# the Asisten refuses before it reads or calls anything
+			assert not asisten.aktif()
+			assert ditolak(lambda: asisten.tanya("[]")), "tanya answered on a copy"
+			assert ditolak(lambda: asisten.unduh("{}", "xlsx")), "unduh answered on a copy"
+			# no demo seed, no stock closing
+			assert ditolak(setup.seed_demo, frappe.ValidationError), "seed_demo ran on a copy"
+			asli = stok.hari_terbuka
+
+			def jangan(*_):
+				raise AssertionError("tutup_kemarin looked at the days on a copy")
+
+			stok.hari_terbuka = jangan
+			try:
+				stok.tutup_kemarin()
+			finally:
+				stok.hari_terbuka = asli
+			# stock, DO and sign-up are shut
+			tutup = set(blokir.blokir()["doctype"])
+			for dt in (
+				"Delivery Note",
+				"Stock Entry",
+				"Warehouse",
+				"Customer",
+				"Item",
+				"Bin",
+				"Stock Ledger Entry",
+			):
+				assert dt in tutup, f"{dt} is open on a copy"
+			assert tolak_jalan("/api/method/frappe.core.doctype.user.user.sign_up", email="a@b.id"), (
+				"sign_up open"
+			)
+			assert tolak_jalan("/api/method/frappe.desk.form.load.getdoc", doctype="Delivery Note", name="x")
+			# ensure_setup's company loop: the default company at most (the BPT companies are not copied)
+			assert set(setup._perusahaan_setup("X-Default")) <= {"X-Default"}
+		with konfig_uji(bpt_mode="sumber"):
+			wt("Cek Sumber").insert().delete()  # the cloud writes as always
+	finally:
+		frappe.flags.bpt_replikasi = lama_flag
+		frappe.local.request, frappe.local.form_dict = lama_req, lama_form
+		frappe.db.rollback()
+		frappe.set_user(lama_user)
+	sesudah = {t: frappe.db.count(t) for t in tabel}
+	assert sebelum == sesudah, (sebelum, sesudah)
+	return f"ok, rows before == after: {sesudah}"

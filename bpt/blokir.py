@@ -166,6 +166,9 @@ WEB_TOLAK = ("/project", "/rfq", "/supplier-quotations", "/purchase-orders", "/p
 	"/contact", "/about", "/me", "/blog", "/newsletters", "/projects", "/third_party_apps", "/list")
 # methods that call another whitelisted method named in the request (`method`): that one is judged too
 PERANTARA = ("frappe.model.mapper.make_mapped_doc", "frappe.model.mapper.map_docs")
+# On the on-prem copy (mode salinan) stock, DOs and their masters are shut too: nothing there writes them (spec §7)
+SALINAN_TUTUP = ("Delivery Note", "Stock Entry", "Warehouse", "Customer", "Item", "Bin", "Stock Ledger Entry")
+SALINAN_METODE = ("frappe.core.doctype.user.user.sign_up",)  # no sign-up: accounts are made by Admin Pertamina
 INFRA = {"Workspace", "Workspace Sidebar", "Number Card", "Desktop Icon"}
 
 
@@ -224,11 +227,18 @@ def hitung() -> dict[str, list]:
 	}
 
 
+def _salinan(b: dict[str, list]) -> dict[str, list]:
+	"""`b` plus what a copy shuts. Applied on top of the cached set, so a mode change never needs a cache clear."""
+	if mode() != "salinan":
+		return b
+	return {**b, "doctype": sorted(set(b["doctype"]) | set(SALINAN_TUTUP))}
+
+
 def blokir() -> dict[str, list]:
 	"""The blocked set, cached; empty while bpt_buka_semua is set."""
 	if buka():
 		return {"doctype": [], "report": [], "page": [], "workspace": [], "sidebar": [], "layar": []}
-	return frappe.cache.get_value("bpt_blokir", generator=hitung)
+	return _salinan(frappe.cache.get_value("bpt_blokir", generator=hitung))
 
 
 def _kecil() -> dict[str, set]:
@@ -241,7 +251,7 @@ def terapkan():
 	if not frappe.db.exists("Domain", DOMAIN):
 		frappe.get_doc({"doctype": "Domain", "domain": DOMAIN}).insert(ignore_permissions=True)
 	frappe.cache.delete_value(["bpt_blokir", "bpt_blokir_skrip"])
-	b = {"doctype": [], "report": []} if buka() else hitung()
+	b = {"doctype": [], "report": []} if buka() else _salinan(hitung())
 	dt = frappe.qb.DocType("DocType")
 	frappe.qb.update(dt).set(dt.restrict_to_domain, None).where(dt.restrict_to_domain == DOMAIN).run()
 	if b["doctype"]:
@@ -467,6 +477,8 @@ def tolak(*args, **kwargs):
 				# an alias of an override; Reminder, Auto Repeat, Assignment Rule; Desk writes nobody makes; the OAuth
 				# provider (authorize, get_token, register_client: allow_guest; BPT is never a provider). NOT oauth2_logins,
 				# the SSO consumer the on-prem copy uses (a different module, so the trailing dot doesn't catch it).
+				_ditolak()
+			if metode in SALINAN_METODE and mode() == "salinan":
 				_ditolak()
 			if metode not in METODE_BOLEH:
 				skrip = _skrip()

@@ -10,7 +10,7 @@ from frappe.utils import add_years, getdate, now_datetime, nowdate
 
 from bpt import alokasi, blokir, peran, rbs, stok
 from bpt.brand import BRAND, LOGO, MARK
-from bpt.replikasi import log
+from bpt.replikasi import log, mode
 
 ROLE = "BPT User"
 OPERATOR = "operator@sumedang.test"
@@ -169,7 +169,12 @@ def ensure_setup():
 	frappe.db.sql("update tabCompany set bpt_paket = 'Max' where ifnull(bpt_paket, '') = ''")  # existing BPTs keep everything
 	for wtype in ("Otomatis", "Manual"):
 		if not frappe.db.exists("Workstation Type", wtype):
-			frappe.get_doc({"doctype": "Workstation Type", "workstation_type": wtype}).insert(ignore_permissions=True)
+			# a copy refuses writes to replicated DocTypes (replikasi/kunci.py); the cloud's rows replace these by name
+			frappe.flags.bpt_replikasi = True
+			try:
+				frappe.get_doc({"doctype": "Workstation Type", "workstation_type": wtype}).insert(ignore_permissions=True)
+			finally:
+				frappe.flags.bpt_replikasi = False
 	# Read only; Administrator writes. ERPNext grants these doctypes only to its own roles. Owners and operators read
 	# stations, downtime, stock and DOs on the Max package (Paket Max), the BPT itself on both; Pertamina reads the BPT
 	# (bpt/peran.py). BPT Live and the Asisten read stations through their BPT (api.twin_snapshot, kendali_twin).
@@ -210,8 +215,7 @@ def ensure_setup():
 	for field in ("account", "is_group"):  # accounting, and the root folder the list hides anyway
 		make_property_setter("Warehouse", field, "in_list_view", 0, "Check", validate_fields_for_doctype=False)
 	default = frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")
-	bpt_companies = set(frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set"), "company": ("is", "set")}, pluck="company"))
-	for company in sorted(bpt_companies | ({default} if default else set())):  # after the setup wizard
+	for company in _perusahaan_setup(default):  # after the setup wizard
 		_tanpa_akuntansi(company)
 		stok.ensure_masters(company)
 	_cetak()
@@ -222,6 +226,15 @@ def ensure_setup():
 	_ensure_brand()
 	_login_demo()
 	peran.sinkron()
+
+
+def _perusahaan_setup(default) -> list[str]:
+	"""The companies `ensure_setup` sets up: every BPT's and the default one. A copy has only the default: the BPT
+	companies are not replicated (spec §15 item 2), so setting them up would fail migrate."""
+	if mode() == "salinan":
+		return [default] if default else []
+	bpt_companies = set(frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set"), "company": ("is", "set")}, pluck="company"))
+	return sorted(bpt_companies | ({default} if default else set()))
 
 
 CETAK_SEMBUNYI = {
@@ -476,7 +489,9 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 
 	Explicit only (never on install). Idempotent: companies, plants, stations and users are created once and records
 	are only seeded for a plant that has none. Bulk-inserted, so the RBS rules are applied here (same functions as
-	validate)."""
+	validate). Refused on a copy: its data comes from the cloud."""
+	if mode() == "salinan":
+		frappe.throw("seed_demo tidak jalan di mode salinan: datanya dari cloud.", frappe.ValidationError)
 	ensure_setup()
 	out = [_seed_situs(s, days, per_day) for s in SITUS]
 	_pengguna_pertamina()
