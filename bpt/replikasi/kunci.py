@@ -10,6 +10,7 @@ screen. `simpan` and `arsip` write with SQL and never reach it.
 
 import os
 import re
+from unittest.mock import patch
 
 import frappe
 from frappe.core.doctype.file.file import File
@@ -288,9 +289,18 @@ def _check():
 			).insert(ignore_permissions=True)  # a Desk user with no page role; rolled back below
 			frappe.set_user(biasa.name)
 			assert api.status_salinan() is None, "a user outside the page's roles got the badge"
-			if frappe.db.exists("User", demo):
-				frappe.set_user(demo)
-				assert set(api.status_salinan()) == {"data_per", "jeda_menit", "tahap"}
+			# a Pro owner or operator (no Paket Max) is outside the page's roles too
+			for peran_pro in (peran.PEMILIK, peran.OPERATOR):
+				with patch("frappe.get_roles", return_value=[peran_pro, "All", "Desk User"]):
+					assert api.status_salinan() is None, f"a Pro {peran_pro} got the badge"
+			# a failed read (a copy not yet migrated) is silence, not a 500
+			frappe.set_user("Administrator")
+			with patch("frappe.db.get_single_value", side_effect=Exception("tabel hilang")):
+				assert api.status_salinan() is None, "a failed read raised or answered"
+			frappe.set_user(biasa.name)
+			assert frappe.db.exists("User", demo), f"{demo} is missing: run seed_demo first"
+			frappe.set_user(demo)
+			assert set(api.status_salinan()) == {"data_per", "jeda_menit", "tahap"}
 			frappe.set_user("Administrator")
 			salinan.tulis_status({k: v for k, v in dulu.items() if k != "alasan"})
 			# the Asisten refuses before it reads or calls anything

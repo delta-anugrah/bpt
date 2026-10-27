@@ -306,7 +306,7 @@ bpt.live.halaman = (host) => {
 	// "Data per HH:MM" badge, on the on-prem copy only (bpt.api.status_salinan answers null elsewhere). Polled every
 	// 60 s while the page shows; leaving it (jeda) clears the interval and removes the badge, so coming back never stacks
 	// intervals. A failed poll is silent (no dialog on a kept screen): the badge stays as it was, or never appears.
-	let lencana = null, denyut = null;
+	let lencana = null, denyut = null, putaran = 0;  // putaran: a poll answering after jeda() is ignored
 	const pasangLencana = (d) => {
 		if (!d || typeof d !== "object") return lencana?.remove(), (lencana = null);
 		if (!lencana) {
@@ -317,14 +317,17 @@ bpt.live.halaman = (host) => {
 		lencana.className = "data-per" + (tunda || !d.data_per ? " peringatan" : "");
 		lencana.textContent = !d.data_per ? "Data belum tersedia" : tunda ? `Data tertunda · Data per ${d.data_per}` : `Data per ${d.data_per}`;
 	};
-	const segarLencana = () =>
-		frappe.call({ method: "bpt.api.status_salinan", type: "GET", silent: true, freeze: false, callback: (x) => denyut && pasangLencana(x?.message), error: () => {} });
+	const segarLencana = () => {
+		const ini = putaran;
+		frappe.call({ method: "bpt.api.status_salinan", type: "GET", silent: true, freeze: false, callback: (x) => ini === putaran && denyut && pasangLencana(x?.message), error: () => {} });
+	};
 	const mulaiLencana = () => {
 		if (denyut) return;
 		denyut = setInterval(segarLencana, 60000);
 		segarLencana();
 	};
 	const hentiLencana = () => {
+		putaran++;
 		clearInterval(denyut);
 		denyut = null;
 		lencana?.remove();

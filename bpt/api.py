@@ -163,10 +163,16 @@ def status_salinan() -> dict | None:
 
 	if frappe.session.user == "Guest":
 		raise frappe.PermissionError
-	if mode() != "salinan" or not frappe.get_cached_doc("Page", "bpt-live").is_permitted():
+	if mode() != "salinan":
 		return None
-	terakhir = frappe.db.get_single_value(STATUS, "data_per")
-	tahap = frappe.db.get_single_value(STATUS, "tahap")
+	try:  # a copy not yet migrated has no Status Replikasi table: the badge stays silent, never a 500
+		if not frappe.get_cached_doc("Page", "bpt-live").is_permitted():
+			return None
+		terakhir = frappe.db.get_single_value(STATUS, "data_per")
+		tahap = frappe.db.get_single_value(STATUS, "tahap")
+	except Exception:
+		frappe.clear_last_message()
+		return None
 	hasil = {"data_per": "", "jeda_menit": 0, "tahap": tahap if tahap in ("Normal", "Gagal", "Berhenti") else ""}
 	waktu = get_datetime(terakhir) if terakhir else None
 	if waktu and waktu.year > 2000:  # a cleared Datetime can read back as 0001-01-01
