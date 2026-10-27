@@ -15,7 +15,8 @@ Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`; plan of 
 `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`. Off by default: a site without `bpt_mode`
 behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`)
 (P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) and the endpoint guard
-(`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2).
+(`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2); content hashes per partition (`cocok.py`) and the
+reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side).
 
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
@@ -40,7 +41,7 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
 - `simpan` does not commit or validate. The caller owns the transaction and must roll back all of it on any
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
-- Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check` (rolled back, needs `seed_demo`), `.auth._check`
+- Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check`, `.cocok._check` (rolled back, need `seed_demo`), `.auth._check`
   (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.log._check` (part 1 rolled back, part 2 commits). The committing checks
   (`log`, `sumber`, `auth`) clean up after themselves; `log` and `sumber` also refuse to run (assert) unless the real
   config is mode tunggal and Log Replikasi is empty, so they never number real data. `konfig_uji` is only for these.
@@ -95,6 +96,25 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
   gone because a later (or not yet numbered) rename moved it away is skipped, not deleted: the rename's page carries
   the new name. `urutan_terakhir` is the page's last row, or `kursor` when empty. Names are compared folded
   (`_lipat`: casefold, trailing spaces dropped) like MariaDB's collation, because Frappe logs a rename's `old` as typed.
+- Every endpoint runs its queries under `max_statement_time = BATAS_DETIK` (30) through `sumber._batas_waktu()`,
+  which puts the connection's old value back afterwards. A broken parameter is 417 "Parameter tidak valid. ID"
+  (`_tolak_parameter`, audit `tolak:parameter`, nothing echoed back); every success writes one `ok` audit line with
+  `metode` and counts. `METODE` is `tarik`, `ringkasan`, `daftar`, `ambil` (nginx's `location =` list must match, P4).
+- **Content hashes** (`cocok.py`, §6.4): computed in MariaDB, the same SQL on both sides, no rows pulled into Python.
+  Row hash = `CAST(CONV(LEFT(MD5(CONCAT_WS(0x1f, IFNULL(col, '')...)), 16), 16, 10) AS UNSIGNED)` over
+  `skema.kolom()` in order (IFNULL: CONCAT_WS skips NULLs); a Jejak row hashes its `kolom()` plus `parent` and is
+  XORed into its parent's. Partition = `BIT_XOR` of its rows (order-free), sent as `[jumlah, 16 hex]`, `jumlah`
+  counting parents. Partitions (`PARTISI`, exactly `REPLIKA`): total `""` for Workstation Type and Plant Floor (always
+  present, `[0, "000…"]` when empty), `"<plant_floor>"` for Workstation, `"<MOD(CRC32(name), 64)>"` (`EMBER`) for
+  Tabung LPG, `"<plant_floor>|<YYYY-MM-DD>"` for Retest Tabung; a NULL plant_floor is "". Changing a formula, a
+  column in `kolom()` or `EMBER` changes every hash: cloud and copy must upgrade together. `cocok.urai` parses a
+  partition key into a WHERE with `%s` only (ValueError on a key not of the DocType's shape).
+- **`ringkasan(versi, dari, sampai)`**: `cocok.ringkasan`, Retest Tabung only for `tanggal` in `[dari, sampai]`
+  (YYYY-MM-DD, at most `RENTANG_MAKS` 400 days), the rest whole. On the seed site (72k retests, 1.2M Jejak rows,
+  72k cylinders) 35 days take about 6 s; at 600 BPTs it would pass the 30 s limit (measure and split in P4).
+  **`daftar(versi, doctype, partisi)`**: name -> row hash of one partition, at most `cocok.DAFTAR_MAKS` 5000 rows,
+  more is 417 "Partisi terlalu besar. ID". **`ambil(versi, doctype, nama)`**: `skema.baca` of a JSON list of at most
+  `AMBIL_MAKS` 500 names (each a string, <= 140 characters); missing names are left out.
 
 ## Notes for P3 (the on-prem puller)
 

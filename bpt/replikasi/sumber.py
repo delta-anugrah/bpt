@@ -35,6 +35,8 @@ import os
 import secrets
 import ssl
 import time
+from contextlib import contextmanager
+from datetime import date
 from typing import NoReturn
 from urllib.parse import unquote
 
@@ -43,11 +45,20 @@ import frappe
 from bpt import replikasi
 from bpt.replikasi import skema
 
-METODE = ("bpt.replikasi.sumber.tarik",)  # what the replication user may call (layer 4b)
+# what the replication user may call (layer 4b); nginx's `location =` list must match (P4)
+METODE = (
+	"bpt.replikasi.sumber.tarik",
+	"bpt.replikasi.sumber.ringkasan",
+	"bpt.replikasi.sumber.daftar",
+	"bpt.replikasi.sumber.ambil",
+)
 VERSI = 1  # wire format version
 BATAS_PANGGIL = 120  # calls per JENDELA s per certificate; config bpt_replikasi_batas_panggil overrides
 JENDELA = 60
 BATAS_HALAMAN = 1000  # most log rows per tarik page
+BATAS_DETIK = 30  # max_statement_time of every endpoint's queries
+RENTANG_MAKS = 400  # most days one ringkasan covers
+AMBIL_MAKS = 500  # most names one ambil returns
 
 
 def sidik(pem_escaped: str | None) -> str:
@@ -223,12 +234,56 @@ def halaman(kursor: int, batas: int) -> dict:
 	return _halaman(kursor, batas)[0]
 
 
+@contextmanager
+def _batas_waktu():
+	"""`max_statement_time` for this request's queries only: put back what the connection had, so a connection that
+	outlives the request (a worker, a console) keeps its own limit."""
+	lama = frappe.db.sql("select @@session.max_statement_time")[0][0]
+	frappe.db.sql("set session max_statement_time = %s", (BATAS_DETIK,))
+	try:
+		yield
+	finally:
+		try:
+			frappe.db.sql("set session max_statement_time = %s", (lama,))
+		except Exception:
+			pass  # a dead connection is not reused; never hide the endpoint's own error behind this one
+
+
+def _tolak_parameter(jaga: frappe._dict, **isi) -> NoReturn:
+	"""417 for a broken parameter, generic text plus the request id; what was wrong is not echoed back."""
+	replikasi.audit(hasil="tolak:parameter", id=jaga.id, user=jaga.user, **isi)
+	frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
+
+
+def _versi(jaga: frappe._dict, versi) -> None:
+	try:
+		if int(versi) != VERSI:
+			raise ValueError
+	except TypeError, ValueError:
+		_tolak_parameter(jaga)
+
+
+def _ok(jaga: frappe._dict, metode: str, mulai: float, **isi) -> None:
+	replikasi.audit(
+		hasil="ok",
+		metode=metode,
+		ms=round((time.monotonic() - mulai) * 1000),
+		id=jaga.id,
+		user=jaga.user,
+		**isi,
+	)
+
+
+def _tanggal(x) -> date:
+	if not isinstance(x, str) or len(x) != 10:
+		raise ValueError
+	return date.fromisoformat(x)
+
+
 @frappe.whitelist(methods=["GET"])
 def tarik(versi: int | str, kursor: int | str, batas: int | str = 500) -> dict:
 	"""One page of the change log after `kursor` for the on-prem copy (§6.2). The parameters are typed loosely so
 	Frappe's own type check (whose error names the argument) never answers before `_jaga`."""
-	from bpt.replikasi import log
-
 	mulai = time.monotonic()
 	jaga = _jaga()
 	info = {"id": jaga.id, "user": jaga.user}
@@ -237,10 +292,15 @@ def tarik(versi: int | str, kursor: int | str, batas: int | str = 500) -> dict:
 		if versi != VERSI or kursor < 0 or not 1 <= batas <= BATAS_HALAMAN:
 			raise ValueError
 	except TypeError, ValueError:
-		replikasi.audit(hasil="tolak:parameter", **info)
-		frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
+		_tolak_parameter(jaga)
 
-	frappe.db.sql("set session max_statement_time = 30")
+	with _batas_waktu():
+		return _tarik(jaga, info, kursor, batas, mulai)
+
+
+def _tarik(jaga: frappe._dict, info: dict, kursor: int, batas: int, mulai: float) -> dict:
+	from bpt.replikasi import log
+
 	if not log.urutkan():
 		frappe.db.commit()  # the sequencer was busy: still read from a fresh snapshot (a GET writes nothing)
 	# every read from here on shares one snapshot (REPEATABLE READ, taken at the first read)
@@ -268,6 +328,83 @@ def tarik(versi: int | str, kursor: int | str, batas: int | str = 500) -> dict:
 		**info,
 	)
 	return {"versi": VERSI, "id": jaga.id, "waktu_server": frappe.utils.now(), **hasil}
+
+
+@frappe.whitelist(methods=["GET"])
+def ringkasan(versi: int | str | None = None, dari: str | None = None, sampai: str | None = None) -> dict:
+	"""Content hashes per partition (`cocok.ringkasan`) for reconciliation (§6.4): Retest Tabung for `dari`..`sampai`
+	(YYYY-MM-DD, at most RENTANG_MAKS days), the other DocTypes whole. Parameters typed loosely and optional, like
+	`tarik`, so Frappe's own argument check never answers before `_jaga`."""
+	from bpt.replikasi import cocok
+
+	mulai = time.monotonic()
+	jaga = _jaga()
+	_versi(jaga, versi)
+	try:
+		d, s = _tanggal(dari), _tanggal(sampai)
+		if not 0 <= (s - d).days < RENTANG_MAKS:
+			raise ValueError
+	except TypeError, ValueError:
+		_tolak_parameter(jaga)
+	with _batas_waktu():
+		hasil = cocok.ringkasan(d, s)
+	_ok(
+		jaga,
+		"ringkasan",
+		mulai,
+		dari=d,
+		sampai=s,
+		partisi=sum(len(v) for v in hasil.values()),
+		baris=sum(n for v in hasil.values() for n, _ in v.values()),
+	)
+	return {"versi": VERSI, "id": jaga.id, "waktu_server": frappe.utils.now(), "ringkasan": hasil}
+
+
+@frappe.whitelist(methods=["GET"])
+def daftar(versi: int | str | None = None, doctype: str | None = None, partisi: str | None = None) -> dict:
+	"""Name -> row hash of one partition (`cocok.daftar`). A partition over `cocok.DAFTAR_MAKS` rows is 417
+	"Partisi terlalu besar": the copy then knows to fetch it another way, not that its parameters are wrong."""
+	from bpt.replikasi import cocok
+
+	mulai = time.monotonic()
+	jaga = _jaga()
+	_versi(jaga, versi)
+	try:
+		cocok.urai(doctype, partisi)
+	except ValueError:
+		_tolak_parameter(jaga)
+	with _batas_waktu():
+		try:
+			hasil = cocok.daftar(doctype, partisi)
+		except frappe.ValidationError:
+			frappe.clear_messages()
+			replikasi.audit(hasil="tolak:partisi-besar", id=jaga.id, user=jaga.user, doctype=doctype)
+			frappe.throw(f"Partisi terlalu besar. ID {jaga.id}", frappe.ValidationError)
+	_ok(jaga, "daftar", mulai, doctype=doctype, baris=len(hasil))
+	return {"versi": VERSI, "id": jaga.id, "waktu_server": frappe.utils.now(), "daftar": hasil}
+
+
+@frappe.whitelist(methods=["GET"])
+def ambil(versi: int | str | None = None, doctype: str | None = None, nama: str | None = None) -> dict:
+	"""Current rows (`skema.baca`, children nested) of the named records, `nama` a JSON list of at most AMBIL_MAKS
+	names. Names that do not exist are left out: the copy compares what it asked with what came."""
+	mulai = time.monotonic()
+	jaga = _jaga()
+	_versi(jaga, versi)
+	try:
+		if not isinstance(doctype, str) or doctype not in skema.REPLIKA or not isinstance(nama, str):
+			raise ValueError
+		daftar_nama = frappe.parse_json(nama)
+		if not isinstance(daftar_nama, list) or len(daftar_nama) > AMBIL_MAKS:
+			raise ValueError
+		if not all(isinstance(n, str) and 0 < len(n) <= 140 for n in daftar_nama):
+			raise ValueError
+	except TypeError, ValueError:
+		_tolak_parameter(jaga)
+	with _batas_waktu():
+		hasil = skema.baca(doctype, daftar_nama)
+	_ok(jaga, "ambil", mulai, doctype=doctype, diminta=len(daftar_nama), baris=len(hasil))
+	return {"versi": VERSI, "id": jaga.id, "waktu_server": frappe.utils.now(), "rekaman": hasil}
 
 
 def buat_klien(email: str, keluar: str) -> str:
@@ -316,6 +453,7 @@ def buat_klien(email: str, keluar: str) -> str:
 AKUN_UJI = "cek-sumber@contoh.invalid"
 AKUN_LAIN = "cek-sumber-lain@contoh.invalid"  # a real account buat_klien must not take over
 AKUN_DESK = "cek-sumber-desk@contoh.invalid"  # a Desk user who is not a replication client
+AKUN_TOKEN = "cek-sumber-token@contoh.invalid"  # a Desk user with its own API key
 
 
 def _check_halaman():
@@ -421,6 +559,18 @@ def _check():
 		"Log Replikasi has rows or the site is not tunggal: look before running the check"
 	)
 	_check_halaman()
+
+	# the statement limit is this request's only: the connection gets its old value back, even on an error
+	lama_batas = frappe.db.sql("select @@session.max_statement_time")[0][0]
+	try:
+		with _batas_waktu():
+			assert float(frappe.db.sql("select @@session.max_statement_time")[0][0]) == BATAS_DETIK
+			raise KeyError
+	except KeyError:
+		pass
+	assert frappe.db.sql("select @@session.max_statement_time")[0][0] == lama_batas, (
+		"max_statement_time left set"
+	)
 
 	def sertifikat(cn):
 		kunci = ec.generate_private_key(ec.SECP256R1())
@@ -695,6 +845,88 @@ def _check():
 			code, _, body = call(f"{tarik_pfx}versi=1&kursor={akhir - 1}", headers=lengkap(baru))
 			assert code == 200, f"the cursor just below the oldest row: {code} {body[:200]}"
 
+			# 11c. the reconciliation endpoints (§6.4): through the same guard, parameters checked, counts audited
+			from bpt.replikasi import cocok
+
+			pfx = "/api/method/bpt.replikasi.sumber."
+			hari = frappe.db.sql("select max(`tanggal`) from `tabRetest Tabung`")[0][0].isoformat()
+			code, data, body = call(
+				f"{pfx}ringkasan?versi=1&dari={hari}&sampai={hari}", headers=lengkap(baru)
+			)
+			assert code == 200, f"ringkasan: {code} {body[:200]}"
+			rk = data["message"]["ringkasan"]
+			assert set(rk) == set(skema.REPLIKA) and rk["Retest Tabung"], rk.keys()
+			id_cocok = [data["message"]["id"]]
+			kunci_rt, (n_rt, _h) = next(iter(rk["Retest Tabung"].items()))
+			q = f"versi=1&doctype=Retest%20Tabung&partisi={quote(kunci_rt)}"
+			code, data, body = call(f"{pfx}daftar?{q}", headers=lengkap(baru))
+			assert code == 200 and len(data["message"]["daftar"]) == n_rt, f"daftar: {code} {body[:200]}"
+			id_cocok.append(data["message"]["id"])
+			nama_rt = sorted(data["message"]["daftar"])[:2]
+			code, data, body = call(
+				f"{pfx}ambil?versi=1&doctype=Retest%20Tabung&nama="
+				+ quote(frappe.as_json([*nama_rt, "RTB-TIDAK-ADA"])),
+				headers=lengkap(baru),
+			)
+			rek = data.get("message", {}).get("rekaman") or []
+			assert code == 200 and [d["name"] for d in rek] == nama_rt, f"ambil: {code} {body[:200]}"
+			assert all(d["jejak_proses"] for d in rek), "ambil sent a retest without its Jejak Proses"
+			assert (
+				not set().union(*(set(d) for d in rek)) - set(skema.kolom("Retest Tabung")) - {"jejak_proses"}
+			)
+			id_cocok.append(data["message"]["id"])
+
+			lama_maks = cocok.DAFTAR_MAKS
+			cocok.DAFTAR_MAKS = 1  # the WSGI app runs in this process
+			try:
+				code, _, body = call(f"{pfx}daftar?{q}", headers=lengkap(baru))
+			finally:
+				cocok.DAFTAR_MAKS = lama_maks
+			assert code == 417 and "Partisi terlalu besar" in body and id_dari(body), f"{code} {body[:200]}"
+
+			besar = quote(frappe.as_json([f"RTB-{i}" for i in range(AMBIL_MAKS + 1)]))
+			for q in (
+				f"ringkasan?versi=2&dari={hari}&sampai={hari}",
+				f"ringkasan?versi=1&dari={hari}",
+				"ringkasan?versi=1&dari=2025-01-01&sampai=2026-02-05",  # 401 days
+				f"ringkasan?versi=1&dari={hari}&sampai=2020-01-01",
+				f"ringkasan?versi=1&dari=20261022&sampai={hari}",
+				"daftar?versi=1&doctype=User&partisi=",
+				"daftar?versi=1&doctype=Jejak%20Proses%20Tabung&partisi=",
+				"daftar?versi=1&doctype=Tabung%20LPG&partisi=64",
+				f"daftar?versi=1&doctype=Retest%20Tabung&partisi={quote(kunci_rt + chr(39) + ' or 1=1')}",
+				"daftar?versi=1&doctype=Plant%20Floor",
+				f"ambil?versi=1&doctype=Retest%20Tabung&nama={besar}",
+				"ambil?versi=1&doctype=User&nama=%5B%22Administrator%22%5D",
+				"ambil?versi=1&doctype=Retest%20Tabung&nama=bukan-json",
+				"ambil?versi=1&doctype=Retest%20Tabung&nama=%7B%22a%22%3A1%7D",
+				"ambil?versi=1&doctype=Retest%20Tabung&nama=%5B1%5D",
+			):
+				code, _, body = call(pfx + q, headers=lengkap(baru))
+				assert code == 417 and "Parameter tidak valid" in body and id_dari(body), (
+					f"{q[:80]}: {code} {body[:200]}"
+				)
+			code, _, body = call(
+				f"{pfx}ringkasan?versi=1&dari=2025-01-01&sampai=2026-02-04", headers=lengkap(baru)
+			)
+			assert code == 200, f"a 400-day ringkasan: {code} {body[:200]}"
+
+			# an ordinary Desk user's own API key, every X-BPT-* header right: the token gate refuses it
+			u = frappe.get_doc(
+				doctype="User", email=AKUN_TOKEN, first_name="Cek Token", user_type="System User"
+			)
+			u.api_key, u.api_secret = secrets.token_hex(8), secrets.token_hex(16)
+			u.insert(ignore_permissions=True)
+			frappe.db.commit()
+			token_desk = f"{u.api_key}:{u.get_password('api_secret')}"
+			for q in (
+				f"ringkasan?versi=1&dari={hari}&sampai={hari}",
+				"daftar?versi=1&doctype=Plant%20Floor&partisi=",
+				"ambil?versi=1&doctype=Plant%20Floor&nama=%5B%5D",
+			):
+				code, _, body = call(pfx + q, headers=lengkap(token_desk))
+				assert code == 403, f"a Desk user's token on {q[:20]}: {code} {body[:200]}"
+
 			# 12. a Desk user (cookie session, every X-BPT-* header right) is refused before anything else, and a
 			# loop of calls writes at most one audit line per minute (it must not flush the rotated audit log)
 			frappe.get_doc(
@@ -749,12 +981,16 @@ def _check():
 			assert any(i in b and '"tolak:4b:' in b for b in isi.splitlines()), (
 				f"cookie plus the own key ({i}) was not refused by 4b"
 			)
+		for i in id_cocok:
+			assert any(i in b and '"hasil":"ok"' in b and '"metode"' in b for b in isi.splitlines()), (
+				f"no ok audit line for reconciliation call {i}"
+			)
 		assert gerbang not in isi and "BEGIN CERTIFICATE" not in isi, "the audit log holds a secret or a PEM"
 	finally:
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 		frappe.cache.delete(replikasi.kunci_tolak("bukan-klien", AKUN_DESK))
-		for u in (AKUN_UJI, AKUN_LAIN, AKUN_DESK):
+		for u in (AKUN_UJI, AKUN_LAIN, AKUN_DESK, AKUN_TOKEN):
 			if frappe.db.exists("User", u):
 				frappe.delete_doc("User", u, force=True, ignore_permissions=True)
 		frappe.db.sql("delete from `tabLog Replikasi`")  # empty before the check (asserted at the top)

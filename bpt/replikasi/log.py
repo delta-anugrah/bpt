@@ -279,6 +279,14 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"bpt/blokir.py",
 		"frappe.qb.update(",
 	): (2, "writes DocType.restrict_to_domain, a DocType that is not replicated"),
+	("bpt/replikasi/cocok.py", "update `tabRetest Tabung`"): (
+		2,
+		"_check: a change that skips the log on purpose (the hash must see it), rolled back",
+	),
+	("bpt/replikasi/cocok.py", "update `tabJejak Proses Tabung`"): (
+		1,
+		"_check: a child change that skips the log on purpose (the hash must see it), rolled back",
+	),
 	("bpt/replikasi/log.py", 'frappe.db.set_value("Tabung LPG"'): (
 		1,
 		"the scanner probe in _check: a test string",
