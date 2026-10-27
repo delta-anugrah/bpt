@@ -25,8 +25,8 @@
   penulis on-prem `simpan`, `_pindah` menaikkan `modified`); **fase P2 selesai** (log perubahan dan pengurut, isi awal,
   pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. **P3 tugas 1-10
   sudah diimplementasi di branch `feat/bpt-onprem-cloud`** (Downtime Entry keluar dari `REPLIKA`; endpoint `ringkasan`,
-  `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add; akun per mode dan 2FA `akun.py`, T27, tugas 9; layar Admin Pertamina `pengguna-pertamina`, T26, tugas 10: sandi sementara lewat penanda server + gerbang, bukan reset paksa Frappe; reset 2FA oleh Admin Pertamina; dorong Alokasi on-prem → cloud §6.6, tugas 11: `sumber.alokasi` + `salinan.dorong_alokasi`, dicocokkan per Plant Floor, angka cloud read-only); tugas 12-14 belum. Sisa: P3
-  tugas 12-14 dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
+  `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add; akun per mode dan 2FA `akun.py`, T27, tugas 9; layar Admin Pertamina `pengguna-pertamina`, T26, tugas 10: sandi sementara lewat penanda server + gerbang, bukan reset paksa Frappe; reset 2FA oleh Admin Pertamina; dorong Alokasi on-prem → cloud §6.6, tugas 11: `sumber.alokasi` + `salinan.dorong_alokasi`, dicocokkan per Plant Floor, angka cloud read-only); tugas 12 selesai (`salinan._check_alokasi`, `alokasi._check_mode`; DocType Arsip Replikasi dan Status Replikasi),
+  tugas 13 (e2e dua site) belum, tugas 14 (penutupan docs) berjalan. Sisa: P3 tugas 13 dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
   yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; pertanyaan terbukanya dijawab di revisi 3.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
@@ -221,9 +221,9 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 | Lapis | Di mana | Isi |
 | --- | --- | --- |
 | 1 | Firewall cloud | Port 443 `replikasi.<domain>` hanya terbuka untuk IP keluar Pertamina |
-| 2 | nginx: server block dan file sendiri (bukan file nginx bersama) | Hanya TLS 1.3; `ssl_verify_client on` dengan CA privat kita dan CRL; `allow` IP Pertamina; `location =` persis untuk method di `sumber.METODE` (di P2 cuma `tarik`; allowlist, bukan denylist, jadi `oauth2`, `upload_file`, `ping`, dan path lain tidak pernah sampai ke app); `limit_req`; body kecil; timeout pendek |
+| 2 | nginx: server block dan file sendiri (bukan file nginx bersama) | Hanya TLS 1.3; `ssl_verify_client on` dengan CA privat kita dan CRL; `allow` IP Pertamina; `location =` persis untuk kelima method di `sumber.METODE`: `tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi` (allowlist, bukan denylist, jadi `oauth2`, `upload_file`, `ping`, dan path lain tidak pernah sampai ke app); `limit_req`; body kecil; timeout pendek |
 | 3 | nginx ke app | nginx **menimpa** `X-BPT-Gerbang` (rahasia bersama), `X-BPT-Sertifikat` (`$ssl_client_escaped_cert`), dan `X-BPT-IP` (`$remote_addr`), lalu mengosongkan `X-Forwarded-For`. vhost utama menghapus header `X-BPT-*`, menimpa `X-Forwarded-For` dengan `$remote_addr` (bukan menambah), menolak path replikasi, dan menolak header `Authorization` (browser owner memakai cookie) |
-| 4 | App, `auth_hooks` | Jalan di dalam `validate_auth`, setelah API key atau bearer berubah jadi user. (a) Login lewat header `Authorization` (token, bearer, Basic) hanya diterima untuk Administrator/System Manager dan user replikasi (dibangun di P2); user lain ditolak (`replikasi.auth.saring_token`), dengan baris audit yang dibatasi satu per user per menit. Ini sekaligus menutup celah §15 nomor 9 di app sekarang. (b) User replikasi hanya boleh memanggil `sumber.METODE` (di P2 cuma `tarik`), dinilai dengan `blokir.panggilan()` |
+| 4 | App, `auth_hooks` | Jalan di dalam `validate_auth`, setelah API key atau bearer berubah jadi user. (a) Login lewat header `Authorization` (token, bearer, Basic) hanya diterima untuk Administrator/System Manager dan user replikasi di cloud; di salinan (dan mode tak dikenal) ditolak untuk semua, Administrator juga. User lain ditolak (`replikasi.auth.saring_token`), dengan baris audit yang dibatasi satu per user per menit. Ini sekaligus menutup celah §15 nomor 9 di app sekarang. (b) User replikasi hanya boleh memanggil `sumber.METODE` (`tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi`), dinilai dengan `blokir.panggilan()` |
 | 5 | Awal setiap fungsi endpoint | `bpt_mode == "sumber"`; gerbang dicek constant-time; SHA-256 sertifikat klien (PEM di-unescape, lalu DER-nya di-hash) harus cocok dengan sidik yang terdaftar **untuk user itu**, jadi API key bocor tanpa sertifikat pasangannya tidak berguna; IP (`X-BPT-IP`) harus ada di jaringan klien itu di `bpt_replikasi_klien`; role `Replikasi BPT`; rate limit sendiri di Redis per sidik sertifikat; parameter divalidasi |
 
 Alasan lapisan ini, dari kode Frappe yang dipakai:
@@ -421,7 +421,9 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
     `disable_signup` di Website Settings supaya login SSO tidak membuat Website User).
 - Task 13 harus menjalankan crawl layar yang dipakai sebagai Pertamina, MOR, dan Administrator di salinan sungguhan: tautan ke
   Item, Customer, Warehouse, dan Delivery Note yang kini diblokir tidak boleh menampilkan "not found" atau dialog.
-- `bpt_mode` yang tidak dikenal membuat `migrate` gagal (`pastikan_mode`, pertama di `setup.ensure_setup`).
+- `bpt_mode` yang tidak dikenal membuat `migrate` gagal (`pastikan_mode`, pertama di `setup.ensure_setup`). Saat runtime, nilai
+  tak kosong yang tak dikenal dianggap salinan oleh semua pagar (`salinan_atau_asing()`, fail closed); endpoint sumber, penarik,
+  rekonsiliasi, dan dorong Alokasi tetap mati.
 - `bpt_buka_semua` tidak berlaku di mode sumber dan salinan: `boot` mengabaikannya dan `_check` gagal kalau diisi.
 - `allow_error_traceback = 0` di semua mode (bawaan Frappe 1, yang menampilkan traceback ke user Desk saat error 500).
 - `setup.ensure_setup`: di mode salinan, loop company dari Plant Floor (`bpt_companies`) hanya untuk company default.
@@ -440,7 +442,7 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
 - **Akun Pertamina hanya di on-prem.** Di mode sumber, user yang memegang role Pertamina, Pertamina MOR, atau Admin
   Pertamina tidak bisa disimpan (`validate` User) dan tidak bisa login (`on_session_creation`), dan user demo Pertamina
   (`pertamina`, `mor3`) tidak dibuat. Di mode salinan kebalikannya untuk Pemilik BPT, BPT User, dan Paket Max.
-- **Admin Pertamina** (role baru, hanya bermakna di mode salinan) mengatur user Pertamina lewat satu layar sendiri,
+- **Admin Pertamina** (role baru, hanya bermakna di mode salinan; juga memegang role Pertamina, jadi membaca semua BPT) mengatur user Pertamina lewat satu layar sendiri,
   Page `pengguna-pertamina`, bukan form User Frappe. Isinya: daftar user, buat/ubah (nama, email, peran Pertamina atau
   Pertamina MOR atau Admin Pertamina, MOR untuk user MOR, aktif/nonaktif), sandi sementara, dan reset 2FA.
   - Admin Pertamina **bukan** System Manager: System Manager lolos semua pagar (`peran._bebas`). Method layar itu
@@ -448,13 +450,13 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
     role di atas, tidak pernah Administrator, System Manager, atau user replikasi, dan tidak bisa menonaktifkan dirinya
     sendiri.
   - Sandi sementara dibangkitkan server (acak, 16 karakter), ditampilkan sekali ke admin, tidak disimpan polos, dan user
-    wajib menggantinya saat login pertama (kalau mekanisme Frappe untuk itu terbukti jalan di spike P3; kalau tidak,
-    dicatat di runbook).
+    wajib menggantinya saat login pertama. Diputuskan (R10-a): bukan `force_user_to_reset_password` Frappe, tapi penanda
+    di server plus gerbang `before_request` (`akun.tolak_sesi`) yang menolak semua request selain ganti sandi; kedaluwarsa 24 jam.
   - Tiap perubahan dicatat satu baris JSON di `logs/bpt.akun.log` (siapa, aksi, target, field yang berubah; tanpa
     sandi), selain Version Frappe di User.
   - Admin Pertamina pertama dibuat tim kita lewat perintah server `bpt.replikasi.akun.buat_admin(email)`.
 - **2FA wajib** di mode salinan untuk tiga role itu: `ensure_setup` menyalakan 2FA Frappe (metode OTP App) dan
-  `two_factor_auth` di role-nya. Login password tetap ada (tidak lagi `disable_user_pass_login`), dengan aturan password
+  `two_factor_auth` di role `All`, jadi System Manager dan semua user desk ikut kena (Administrator dikecualikan oleh Frappe). Login password tetap ada (tidak lagi `disable_user_pass_login`), dengan aturan password
   Frappe dan kunci setelah gagal login. Administrator darurat lewat konsol server.
 - **SSO nanti.** Begitu IT Pertamina siap: Social Login Key Frappe (OIDC) atau LDAP Settings, role dan `bpt_mor`
   dipetakan dari grup, lalu login password dimatikan. Layar `pengguna-pertamina` tetap dipakai untuk peran dan MOR.
@@ -626,6 +628,27 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
 - Apakah respons ditandatangani (Ed25519, dengan kursor, waktu server, dan nonce) sebagai lapis tambahan.
 - Jalur mesin: mTLS per mesin dan daftar IP per BPT (begitu vendor mesin jelas), bentuk akhir isi kiriman, dan apakah
   perlu gateway di BPT (A8).
+
+### Keputusan builder yang beda dari spec (P3)
+
+Satu baris tiap keputusan, dengan harganya.
+
+1. Status Replikasi di salinan hanya dibaca System Manager dan Admin Pertamina; Pertamina/MOR lewat `api.status_salinan`. Harga: satu endpoint tambahan.
+2. `peran.sinkron` dan `alokasi.sinkron` jalan di dalam transaksi halaman, bukan `setelah_commit`. Harga: halaman sedikit lebih lama menahan lock.
+3. Rename yang nama lamanya tidak ada dilewati. Harga: baris baru muncul lewat upsert, bukan rename.
+4. Nama child Jejak menerima hash 10 karakter Frappe. Harga: aturan nama lebih longgar.
+5. `<` dan `>` ditolak di semua string, plus `utils.NAMA_HTML` di nama. Harga: nilai sah berisi tanda itu ditolak.
+6. Jam menerima 1-2 digit; `gabung: True` ditolak. Harga: format waktu dari cloud harus cocok.
+7. `force_user_to_reset_password` 0 di salinan (diganti penanda server). Harga: mekanisme sendiri yang harus dirawat.
+8. Cek role memakai role yang di-assign eksplisit (Administrator dan Guest tidak pernah ditolak). Harga: Administrator tidak terkena aturan per mode.
+9. Sesi `PERAN_SALINAN` harus dari login yang OTP-nya terkonfirmasi. Harga: reset key, undangan, dan SSO tidak langsung jadi sesi.
+10. System Manager juga kena 2FA. Harga: akun System Manager di salinan harus bisa enrol OTP.
+11. Admin Pertamina = ADMIN + Pertamina; sesama admin boleh menonaktifkan/mereset (diaudit `peer`), diri sendiri tidak. Harga: admin saling punya kuasa.
+12. Dorong Alokasi mencocokkan per `plant_floor`, `modified` > watermark (spec: `>=` dan per nama); baris cloud baru dengan angka bukan nol ditolak; BPT terdaftar tanpa Plant Floor tidak didorong. Harga: BPT tanpa Plant Floor belum bisa diisi dari salinan.
+13. Penolakan token di salinan mencakup Administrator. Harga: Administrator darurat lewat konsol server saja.
+14. Mode tak dikenal = salinan. Harga: salah ketik membuat site terkunci, bukan terbuka.
+15. Rekonsiliasi memperbaiki hanya saat tahap Normal dan setelah probe `tarik(kursor, 1)`; `penuh` menyapu mundur per jendela 35 hari sampai 3 kosong (batas bawah 10 tahun); `malam` di `daily_long`, `penuh` di `weekly_long`, tunggu lock 120 s, anggaran 600/1200 s. Harga: butuh worker long queue.
+16. `ringkasan` 5,8 s per 35 hari pada seed; Tabung LPG melebihi `DAFTAR_MAKS` pada skala nasional (P4). Harga: perlu dioptimasi sebelum skala nasional.
 
 ## 15. Celah di kode sekarang yang harus dibereskan
 

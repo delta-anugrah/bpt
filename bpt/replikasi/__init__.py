@@ -1,7 +1,8 @@
 """Replication: one image, three roles (standalone, source, copy), picked by the site config key `bpt_mode`.
 
 This module only holds the switch. A site with no `bpt_mode` is standalone and behaves as before; any value
-that is not in `MODE` fails closed (migrate refuses it, and every check compares against an exact mode).
+that is not in `MODE` fails closed (migrate refuses it; the copy's fences ask `salinan_atau_asing()`, so an unknown
+value counts as the copy, while the source's endpoints compare against the exact mode `sumber`).
 """
 
 import json

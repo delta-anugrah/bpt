@@ -63,7 +63,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
 - Checks: `bpt.replikasi._check`, `.kunci._check`, `.skema._check`, `.simpan._check`, `.periksa._check`, `.arsip._check`, `.cocok._check`,
   `.cocok._check_salinan`, `.salinan._check_terapkan`, `.salinan._check_putaran`, `.salinan._check_alokasi` (all rolled back; the last three are
   function names, not `._check`; `periksa`, `arsip`, `cocok` and `salinan` ones need `seed_demo`), `.auth._check`
-  (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.log._check` (part 1 rolled back, part 2 commits), `.akun._check` (part 1 rolled back, part 2 real sign-ins, commits throwaway users). The committing checks
+  (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.log._check` (part 1 rolled back, part 2 commits), `.akun._check` (part 1 rolled back, part 2 real sign-ins, commits throwaway users), `.akun._check_admin` (function name; rolled back; needs migrate and seed_demo). The committing checks
   (`log`, `sumber`, `auth`, `akun`) clean up after themselves; `log`, `sumber` and `akun` also refuse to run (assert) unless the real
   config is mode tunggal and Log Replikasi is empty, so they never number real data. `konfig_uji` is only for checks: the
   committing ones above plus `periksa`, `arsip`, `cocok._check_salinan`, `salinan._check_terapkan` and `._check_putaran`.

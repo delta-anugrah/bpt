@@ -90,7 +90,7 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 Off unless site config `bpt_mode` is set; a site without it behaves as before. Design and rules:
 `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`, `.claude/rules/replikasi.md`.
 
-- Config keys: `bpt_mode` (`sumber`, `salinan` or unset = tunggal; anything else makes migrate fail),
+- Config keys: `bpt_mode` (`sumber`, `salinan` or unset = tunggal; anything else makes migrate fail, and at runtime every fence treats an unknown value as the copy),
   `bpt_replikasi_gerbang` (shared secret, at least 32 characters, nginx sends it as `X-BPT-Gerbang`),
   `bpt_replikasi_klien` (`{email: {"sidik": [sha256 hex of the client certificate DER], "ip": [CIDR]}}`),
   `bpt_replikasi_batas_panggil` (optional, calls per minute per certificate, default 120; must be an integer).
@@ -119,6 +119,15 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   `log.urutan_terakhir()`, run `log.isi_awal()` again, and let the new client start from that number, not 0.
   `tarik` answers 417 "Kursor terlalu lama" to a cursor below the purge line, because that page would miss rows.
 - `bpt_buka_semua` is ignored in sumber and salinan.
+- **Copy (salinan) config keys** (paths only, in site config): `bpt_mode` `salinan`; `bpt_salinan_url` (https only);
+  `bpt_salinan_token_file` (file with `key:secret`, mode 0400/0600); `bpt_salinan_sertifikat` (client certificate);
+  `bpt_salinan_kunci_privat` (its private key, 0400/0600); `bpt_salinan_ca` (our private CA, the only trust anchor);
+  optional `bpt_salinan_proxy` (`http(s)://host:port`). A missing or loose-permission file stops the puller ("config-salinan").
+- **Copy processes:** the scheduler must run (`putaran_terjadwal` fires every minute) and a worker must serve the
+  `long` queue (`cocok.malam` daily, `cocok.penuh` weekly).
+- **Copy egress:** the only outbound traffic is mTLS HTTPS to the cloud replication host (through the optional proxy), which
+  must allow exactly the 5 methods `tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi`. No Anthropic egress (the Asisten is off
+  on the copy). The only other outbound is the internal SMTP for OTP enrolment.
 - **Salinan (on-prem copy):** the replicated DocTypes are read-only for everyone (`replikasi.kunci`), and there is no
   Asisten, stock, DO or sign-up (Website Settings `disable_signup` is set by migrate); `seed_demo` is refused. After
   editing `hooks.py` restart the workers (the fence is a `doc_events` entry); after setting `bpt_mode salinan` run

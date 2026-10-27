@@ -54,7 +54,8 @@ Check every change against the bypass classes found so far:
 12. Request order (`replikasi/auth.py`): `before_request` (`blokir.tolak`, `peran.saring`) runs before `validate_auth`
     turns an API key or OAuth bearer into a user, so the request is Guest there and `peran._bebas` waves it through.
     `auth_hooks` → `replikasi.auth.saring_token` refuses header auth (token, bearer, Basic) for anyone but
-    Administrator and System Manager, plus the replication user for `sumber.METODE` only (layer 4b, item 15). Look
+    Administrator and System Manager on the cloud and standalone, for everyone (Administrator included) on the copy and on an
+    unknown mode, plus the replication user for `sumber.METODE` only (layer 4b, item 15). Look
     for a new endpoint, hook or integration user that relies on
     `frappe.session.user` in `before_request`; `frappe.integrations.oauth2.*` no longer refused by `blokir`; or OAuth
     dynamic registration back on (`setup` sets it off).
@@ -71,10 +72,19 @@ Check every change against the bypass classes found so far:
     `X-Forwarded-For`); a DocType or field outside the `REPLIKA` allowlist (or a `TERLARANG` key) reaching the wire; SQL
     built from anything but `kolom()` and `%s`; an error text that tells more than "Ditolak. ID <id>"; a write to a
     `REPLIKA` DocType that skips `log.catat`.
+16. Copy fence (`replikasi/kunci.py`): a write path that skips `kunci.tolak_tulis` events (`doc_events` `"*"`, all six),
+    a File attach that bypasses `BerkasKunci`, `flags.ignore_validate` or `ignore_permissions` reaching a replicated DocType,
+    the Asisten or stock/DO reachable on the copy.
+17. Unknown `bpt_mode` fails closed: a fence written as `mode() == "salinan"` (or `!= "sumber"` used the wrong way) instead
+    of `salinan_atau_asing()`; a typo in site_config must leave every copy fence up. Sumber endpoints stay on the exact mode.
+18. Account and session gates (`replikasi/akun.py`): `cek_login`, `tolak_sesi` and its temporary-password gate (24 h expiry,
+    server marker), a session of a 2FA user that did not come from an OTP-confirmed login, roles per mode, Admin Pertamina
+    targets never Administrator, System Manager or the replication user, self-disable refused, `_lupa_login_otp` full scan.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check` and `bpt.replikasi.log._check` (part 2) also replay
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back) (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi`) are also worth
+running. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.akun._check` and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to
 run rather than running them yourself.
