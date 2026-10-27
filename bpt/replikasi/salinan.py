@@ -284,7 +284,15 @@ JEDA_AWAL = 60  # seconds after the first failure; doubles per failure in a row
 JEDA_MAKS = 900
 JITTER = 0.2  # +-20 % on every backoff, so many copies do not retry in step
 WAKTU_SAMBUNG_BACA = (10, 60)  # requests' (connect, read) timeout; read is per socket read
-WAKTU_TOTAL = 180  # seconds for a whole response body: a slow drip under the read timeout still ends
+WAKTU_TOTAL = 30  # seconds for a whole response body, checked between chunks: a slow drip still ends
+# A cron job runs on the default queue under RQ's 300 s timeout; a killed round would leave its page uncommitted
+# but its audit/status unwritten. Worst case of one request: connect 10 + headers 60 + body WAKTU_TOTAL 30 + one
+# last stalled read 60 = 160 s (WAKTU_PERMINTAAN). A round starts no page after DETIK_PUTARAN 50 s, so its last
+# page ends by 50 + 160 + applying it (500 rows, ~30 s) = 240 s. dorong_alokasi (one more request) runs only
+# when the pull ended before DETIK_PUTARAN: at most 50 + 160 = 210 s. Both stay under 300 s with room.
+WAKTU_PERMINTAAN = WAKTU_SAMBUNG_BACA[0] + WAKTU_SAMBUNG_BACA[1] + WAKTU_TOTAL + WAKTU_SAMBUNG_BACA[1]
+BATAS_JOB = 240  # the bound the arithmetic above must keep (asserted in _check_putaran)
+TOKEN_MAKS = 1024  # bytes of the token file; a longer file is refused, never cut
 UKURAN_MAKS = 20 * 1024 * 1024  # bytes of a response body, refused before JSON parsing
 KUNCI_PUTARAN = "bpt_salinan"  # GET_LOCK prefix; `_kunci()` adds the database (lock names are server-wide)
 METODE_SUMBER = "/api/method/bpt.replikasi.sumber."
@@ -349,7 +357,11 @@ def _file(jalur, rahasia: bool = False) -> str:
 
 
 def _baca(r) -> bytes:
-	"""The body of a streamed response, at most UKURAN_MAKS bytes and WAKTU_TOTAL seconds."""
+	"""The body of a streamed response, at most UKURAN_MAKS bytes and WAKTU_TOTAL seconds. Only an uncompressed body
+	is read (the session asks for `identity`): the cap counts decoded bytes, so a compressed one could inflate far
+	past it inside a single chunk if the decoder ever stops bounding its output."""
+	if (r.headers.get("Content-Encoding") or "identity").strip().lower() != "identity":
+		raise GagalSumber(r.status_code, "terkompresi")
 	panjang = r.headers.get("Content-Length")
 	if panjang and panjang.strip().isdigit() and int(panjang) > UKURAN_MAKS:
 		raise GagalSumber(r.status_code, "terlalu-besar")
@@ -380,9 +392,12 @@ class Klien:
 		self._dasar = url.rstrip("/")
 		try:
 			with open(_file(konfig("bpt_salinan_token_file"), rahasia=True)) as f:
-				token = f.read(1024).strip()
+				token = f.read(TOKEN_MAKS + 1)
 		except OSError:
 			raise ConfigSalinan() from None
+		if len(token) > TOKEN_MAKS:
+			raise ConfigSalinan()
+		token = token.strip()
 		if not re.fullmatch(r"[^\s:]+:[^\s:]+", token):
 			raise ConfigSalinan()
 		sertifikat = _file(konfig("bpt_salinan_sertifikat"))
@@ -399,7 +414,9 @@ class Klien:
 		sesi.max_redirects = 0
 		if proxy:
 			sesi.proxies = {"https": proxy}
-		sesi.headers.update({"Authorization": f"token {token}", "Accept": "application/json"})
+		sesi.headers.update(
+			{"Authorization": f"token {token}", "Accept": "application/json", "Accept-Encoding": "identity"}
+		)
 		self._sesi = sesi
 
 	def __repr__(self) -> str:
@@ -481,7 +498,10 @@ def putaran(klien: "Klien | None" = None) -> str:
 	stopped (`Berhenti`, until `lanjutkan`) or backing off. Pulls pages from the stored cursor and applies each in
 	its own transaction (`terapkan`, commit, `setelah_commit`, commit), until the cloud has no more, after
 	HALAMAN_MAKS_PUTARAN pages, or once DETIK_PUTARAN seconds passed; then pushes Alokasi. Returns a code:
-	ok, bukan-salinan, sibuk, berhenti, jeda, ditolak (now Berhenti), gagal (now Gagal, backing off)."""
+	ok, bukan-salinan, sibuk, berhenti, jeda, ditolak (now Berhenti), gagal (now Gagal, backing off).
+
+	It commits whatever the caller has pending (right after taking the lock, for a fresh snapshot, and per page):
+	never call it inside a transaction you expect to roll back."""
 	return _putaran(klien, HALAMAN, DETIK_PUTARAN, HALAMAN_MAKS_PUTARAN, abaikan_jeda=False)
 
 
@@ -533,6 +553,8 @@ def _putaran(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
 		return "bukan-salinan"
 	kunci = _kunci()
 	if frappe.db.sql("select get_lock(%s, 0)", kunci)[0][0] != 1:
+		# at most one line a minute: a long muat_awal makes every cron round busy
+		replikasi.audit_terbatas("sibuk", "putaran", hasil="sibuk", metode="putaran")
 		return "sibuk"
 	try:
 		# a fresh snapshot after the lock: a round that just finished committed a cursor this transaction may not see
@@ -603,6 +625,8 @@ def _jalan(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
 	)
 	frappe.db.commit()
 	replikasi.audit(hasil="ok", metode="putaran", **info())
+	if detik is not None and time.monotonic() - mulai >= detik:
+		return "ok"  # no time left for another request inside the job timeout; Alokasi goes next round
 	try:
 		dorong_alokasi(klien)
 	except Exception as e:
@@ -1085,9 +1109,11 @@ class _KlienPalsu:
 class _Jawaban:
 	"""A fake `requests.Response` for Klien's reader."""
 
-	def __init__(self, status=200, isi=b"", panjang=None, potongan=None):
+	def __init__(self, status=200, isi=b"", panjang=None, potongan=None, kode_isi=None):
 		self.status_code = status
 		self.headers = {} if panjang is None else {"Content-Length": str(panjang)}
+		if kode_isi:
+			self.headers["Content-Encoding"] = kode_isi
 		self._potongan = potongan if potongan is not None else [isi]
 		self.ditutup = False
 
@@ -1188,14 +1214,26 @@ def _cek_putaran(db2):
 			assert putaran(palsu) == "bukan-salinan" and not palsu.panggil, m
 
 	# 2. another puller holds the lock (Review Focus 5): home at once, no tarik, no write
+	# it leaves one rate-limited audit line (replikasi.audit_terbatas), not one per round
+	kunci_audit = replikasi.kunci_tolak("sibuk", "putaran")
+	frappe.cache.delete(kunci_audit)
 	assert db2.sql("select get_lock(%s, 0)", _kunci())[0][0] == 1
 	try:
 		palsu = _KlienPalsu([hal(_WT_PUTARAN[0])])
 		sebelum = (_hitung(), _status())
 		assert putaran(palsu) == "sibuk" and not palsu.panggil
+		assert putaran(palsu) == "sibuk" and not palsu.panggil
 		assert (_hitung(), _status()) == sebelum, "a busy puller wrote"
+		assert int(frappe.cache.get(kunci_audit) or 0) == 2, "sibuk was not counted for the throttled audit"
+		assert 0 < frappe.cache.ttl(kunci_audit) <= replikasi.JENDELA_TOLAK, (
+			"the sibuk audit key has no window"
+		)
 	finally:
 		db2.sql("select release_lock(%s)", _kunci())
+		frappe.cache.delete(kunci_audit)
+
+	# a round, its last request and its push fit RQ's 300 s job timeout (see WAKTU_PERMINTAAN)
+	assert DETIK_PUTARAN + WAKTU_PERMINTAAN + 30 <= BATAS_JOB < 300, (DETIK_PUTARAN, WAKTU_PERMINTAAN)
 
 	# 3. three pages: each applied and committed, cursor = the third page's urutan_terakhir
 	total = int(frappe.db.get_single_value(STATUS, "rekaman_total") or 0)
@@ -1390,6 +1428,7 @@ def _cek_putaran(db2):
 		assert sesi.cert == (jalur["crt"], jalur["key"]) and sesi.verify == jalur["ca"]
 		assert sesi.trust_env is False and not sesi.proxies
 		assert sesi.headers["Authorization"] == "token kunci123:rahasia456"
+		assert sesi.headers["Accept-Encoding"] == "identity", "the session may receive compressed bodies"
 		assert "rahasia456" not in repr(kl) and "rahasia456" not in str(vars(kl).keys())
 		with konfig_uji(**{**benar, "bpt_salinan_proxy": "http://proxy.pertamina.test:3128"}):
 			assert Klien()._sesi.proxies == {"https": "http://proxy.pertamina.test:3128"}
@@ -1402,6 +1441,9 @@ def _cek_putaran(db2):
 			salah(f"{n} {oct(mode_)}")
 			os.chmod(jalur[n], 0o600)
 		assert st.S_IMODE(os.stat(jalur["token"]).st_mode) == 0o600
+		with open(jalur["token"], "w") as f:
+			f.write("a:" + "b" * TOKEN_MAKS)
+		salah("a token file over TOKEN_MAKS")
 		with open(jalur["token"], "w") as f:
 			f.write("tanpa-titik-dua")
 		salah("a token without key:secret")
@@ -1439,6 +1481,8 @@ def _cek_putaran(db2):
 			("Content-Length over the cap", _Jawaban(panjang=UKURAN_MAKS + 1), 200, "terlalu-besar"),
 			("chunks over the cap", _Jawaban(potongan=[b"x" * 1_048_576] * 21), 200, "terlalu-besar"),
 			("a redirect", _Jawaban(status=302), 302, "alih"),
+			("a gzip body", _Jawaban(isi=b"x", kode_isi="gzip"), 200, "terkompresi"),
+			("a br body", _Jawaban(status=417, isi=b"x", kode_isi="br"), 417, "terkompresi"),
 			("not JSON", _Jawaban(isi=b"<html>"), 200, "json"),
 			("another wire version", _Jawaban(isi=b'{"message": {"versi": 2}}'), 200, "versi"),
 			(

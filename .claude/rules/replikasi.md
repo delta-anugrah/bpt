@@ -177,8 +177,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   Every path must be a regular file; the token file and the private key must not be readable by group or others
   (0400/0600). Anything wrong raises `ConfigSalinan`, a ValidationError whose text is `config-salinan`. One
   `requests.Session`: `cert`, `verify` = our CA (never off, never a public bundle), `trust_env = False` (no environment
-  proxy, CA bundle or netrc), `max_redirects = 0`, header `Authorization: token key:secret` (`__repr__` hides it). Each
-  call: `allow_redirects=False`, timeout (10, 60), streamed, body at most `UKURAN_MAKS` 20 MB and `WAKTU_TOTAL` 180 s,
+  proxy, CA bundle or netrc), `max_redirects = 0`, headers `Authorization: token key:secret` (`__repr__` hides it) and `Accept-Encoding:
+  identity`; a body with any other `Content-Encoding` is refused (`terkompresi`: the size cap counts decoded bytes). The
+  token file is at most `TOKEN_MAKS` 1024 bytes (longer is refused, never cut). Each
+  call: `allow_redirects=False`, timeout (10, 60), streamed, body at most `UKURAN_MAKS` 20 MB and `WAKTU_TOTAL` 30 s,
   checked before JSON parsing; the answer's `message` must be a dict with `versi == sumber.VERSI`. A non-200 is
   `GagalSumber(status, kode)` with a fixed code from `_galat` (the body is searched for the cloud's texts, never
   kept): `kursor-di-depan`/`kursor-terlalu-lama` (417, as `KursorDitolak`), `waktu-habis`, `parameter`,
@@ -186,12 +188,15 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   `json` or `versi`, an oversize body `terlalu-besar`. Methods `tarik`, `ringkasan`, `daftar`, `ambil` (GET; `ambil`
   sends the names as a JSON list in the query) and `alokasi` (POST, the cloud side is Task 11).
 - `putaran(klien=None)` (cron `* * * * *` → `putaran_terjadwal`, which never raises): `mode() == "salinan"` else
-  `bukan-salinan`; `GET_LOCK("bpt_salinan:<db>", 0)` held elsewhere → `sibuk` (no wait, no write; released in
-  `finally`); then a commit for a fresh snapshot (a round that just finished moved the cursor); `tahap Berhenti` →
+  `bukan-salinan`; `GET_LOCK("bpt_salinan:<db>", 0)` held elsewhere → `sibuk` (no wait, no write but one
+  `audit_terbatas` line a minute, jenis `sibuk`; released in `finally`); then a commit for a fresh snapshot (a round that just finished moved the cursor); `tahap Berhenti` →
   `berhenti`; `now < jalan_lagi` → `jeda`. Then pages from the stored cursor (`HALAMAN` 500): `tarik` → `terapkan` →
   `rekaman_total` += records → commit → `setelah_commit` → commit, until `ada_lagi` is false, `HALAMAN_MAKS_PUTARAN`
   20 pages or `DETIK_PUTARAN` 50 s. Success: tahap Normal, alasan empty, `gagal_berturut` 0, `sukses_terakhir`;
-  then `dorong_alokasi(klien)` (a stub until Task 11; a failure only sets alasan `alokasi-gagal`). On any exception
+  then `dorong_alokasi(klien)` only when the pull ended before `DETIK_PUTARAN` (a stub until Task 11; a failure
+  only sets alasan `alokasi-gagal`). Job timeout: a cron job runs under RQ's 300 s; one request is at most
+  `WAKTU_PERMINTAAN` 160 s (10 + 60 + 30 + 60), so a round ends by 50 + 160 + ~30 s apply = `BATAS_JOB` 240 s
+  (asserted). `putaran` commits whatever the caller has pending: never call it in a transaction you mean to roll back. On any exception
   a full `frappe.db.rollback()` (the page in flight; earlier pages stay committed), then the status in a fresh
   transaction, committed: `HalamanDitolak` and `KursorDitolak` → tahap Berhenti, alasan the code, return `ditolak`;
   `GagalSumber` → Gagal `sumber:<status> <kode>`, `requests.RequestException` → `jaringan`, `ConfigSalinan` →
