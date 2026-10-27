@@ -24,7 +24,9 @@ class RetestTabung(Document):
 		self.jalur_pas = rbs.jalur(g, self.p1, self.p2)
 
 	def after_insert(self):
-		tabung = frappe.get_doc("Tabung LPG", self.tabung)
+		# a locking read: a plain one sees this transaction's snapshot, so two retests of one cylinder committed
+		# side by side (two machine batches) would both write the same jumlah_retest + 1
+		tabung = frappe.get_doc("Tabung LPG", self.tabung, for_update=True)
 		tabung.retest_terakhir = self.tanggal
 		tabung.bpt_terakhir = self.plant_floor
 		tabung.jumlah_retest = (tabung.jumlah_retest or 0) + 1

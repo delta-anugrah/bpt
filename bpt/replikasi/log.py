@@ -251,6 +251,7 @@ def bersihkan() -> int:
 TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/pengiriman.py", "update `tabTabung LPG`"): (1, "_pindah: logged by catat_banyak right after"),
 	("bpt/pengiriman.py", 'frappe.db.set_value("Tabung LPG"'): (2, "_check test setup, rolled back"),
+	("bpt/mesin.py", 'frappe.db.set_value("Plant Floor"'): (1, "_check_buat: a long bpt_kode, rolled back"),
 	("bpt/setup.py", '_bulk("Tabung LPG"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Retest Tabung"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): (1, "seed: a child row; its parent is logged by _bulk"),

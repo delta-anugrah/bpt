@@ -7,16 +7,21 @@ machine sends. `Retest Tabung.id_mesin` is the idempotency key, so a resent batc
 """
 
 import ipaddress
+import json
+import logging
+import math
 import os
 import re
 import secrets
+import time
+from datetime import datetime, timedelta
 
 import frappe
 
-from bpt import replikasi
+from bpt import replikasi, utils
 
 PERAN = "Mesin BPT"  # the machine account's only role (Website User, no Desk, no DocType permission)
-METODE = ("bpt.mesin.kirim",)  # the only method a machine account may call (the endpoint comes with Task 3)
+METODE = ("bpt.mesin.kirim",)  # the only method a machine account may call
 VERSI = 1  # wire version of a batch
 BATAS_RETEST = 200  # retests per batch
 BATAS_PANGGIL_MESIN = 60  # calls per 60 s per account (site config `bpt_mesin_batas_panggil`)
@@ -39,7 +44,7 @@ def pastikan() -> None:
 
 DOMAIN = "mesin.invalid"  # a machine's e-mail domain: reserved, never delivered
 PANJANG_SLUG = 32  # cap on each slug of the e-mail
-ID_MESIN_MAKS = 64  # a machine's own id per retest (Task 3)
+ID_MESIN_MAKS = 64  # a machine's own id per retest
 # the idempotency key `<email>:<id_mesin>` lives in Retest Tabung.id_mesin (Data 140)
 EMAIL_MAKS = 140 - 1 - ID_MESIN_MAKS
 MODE_MESIN = ("tunggal", "sumber")  # where machine accounts exist and work; the copy refuses them
@@ -122,10 +127,14 @@ def buat_mesin(plant_floor: str, nama: str, keluar: str, ip: str | None = None) 
 	return pesan
 
 
+def _kunci_batas(user: str) -> str:
+	return frappe.cache.make_key(f"bpt_mesin_batas:{user}")
+
+
 def _jaga_mesin() -> frappe._dict:
-	"""First in `kirim`: the caller is a machine account, the mode is tunggal or sumber, and `bpt_mesin = 1`. The
-	token gate (`auth._saring_mesin`) has already checked the header, the method and the IP list. The reason goes
-	to the audit log only, the caller sees `Ditolak. ID <id>`."""
+	"""First in `kirim`: the caller is a machine account, under its rate limit, the mode is tunggal or sumber,
+	`bpt_mesin = 1`, and its BPT exists. The token gate (`auth._saring_mesin`) has already checked the header, the
+	method and the IP list. The reason goes to the audit log only, the caller sees `Ditolak. ID <id>`."""
 	user = frappe.session.user
 	info = {"user": user, "path": replikasi.jalur()}
 	if not pengguna_mesin(user):
@@ -133,18 +142,461 @@ def _jaga_mesin() -> frappe._dict:
 		id = secrets.token_hex(8)
 		replikasi.audit_terbatas("bukan-mesin", user, hasil="tolak:mesin:bukan-mesin", id=id, **info)
 		frappe.throw(f"Ditolak. ID {id}", frappe.PermissionError)
+	# the per-account limit before anything else (sumber._jaga's pattern): count first, then give the window, so a
+	# key never lives without a TTL; a refusal over the limit logs once a minute, not once per call
+	try:
+		batas = int(replikasi.konfig("bpt_mesin_batas_panggil", BATAS_PANGGIL_MESIN))
+		if batas < 1:
+			raise ValueError
+	except TypeError, ValueError:
+		replikasi.tolak("mesin:batas-config", **info)
+	kunci = _kunci_batas(user)
+	n = frappe.cache.incrby(kunci, 1)
+	if n == 1 or frappe.cache.ttl(kunci) == -1:
+		frappe.cache.expire(kunci, JENDELA_BATAS)
+	if n > batas:
+		id = secrets.token_hex(8)
+		replikasi.audit_terbatas("mesin-batas", user, hasil="tolak:mesin:batas", id=id, **info)
+		frappe.throw(f"Ditolak. ID {id}", frappe.RateLimitExceededError)
 	if replikasi.mode() not in MODE_MESIN:
 		replikasi.tolak("mesin:mode", **info)
 	if replikasi.konfig("bpt_mesin") not in (1, "1"):  # `bench set-config` stores "1" without --parse
 		replikasi.tolak("mesin:mati", **info)
-	return frappe._dict(user=user, plant_floor=frappe.db.get_value("User", user, "bpt_mesin_bpt"))
+	pf = frappe.db.get_value("User", user, "bpt_mesin_bpt")
+	if not pf or not frappe.db.exists("Plant Floor", pf):
+		replikasi.tolak("mesin:bpt", **info)
+	return frappe._dict(user=user, plant_floor=pf, id=secrets.token_hex(8))
+
+
+# The batch (spec §6.7, versi 1). Every value is checked by type and range before anything is written; a retest
+# that fails is answered `tolak` with a short code, never the value or an exception's text.
+JENDELA_BATAS = 60  # seconds of the per-account limit's window
+BODY_MAKS = 1_000_000  # bytes of one request (nginx's mesin block caps it too, P4)
+JEJAK_MAKS = 18
+TEKS_MAKS = 140
+HARI_MUNDUR = 30  # waktu_baca at most this many days old ...
+MENIT_MAJU = 5  # ... and at most this many minutes ahead of the cloud's clock
+KELAS = ("R1", "R2", "R3", "R4")
+STATUS_JEJAK = ("Lulus", "Gagal")
+POLA_ID = re.compile(r"[A-Za-z0-9._:-]{1,64}", re.ASCII)  # fullmatch
+POLA_KODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", re.ASCII)  # a cylinder's code is its record name
+POLA_JAM = re.compile(r"([01]\d|2[0-3]):[0-5]\d:[0-5]\d", re.ASCII)
+_KONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+DIABAIKAN = ("plant_floor", "bpt")  # the BPT is the account's, never the batch's (Global Constraints)
+# derived by RetestTabung.validate (rbs.py) or by kirim itself: a machine sending one is told so
+TURUNAN = (
+	"status",
+	"alasan_afkir",
+	"jumlah_plat",
+	"berat_akhir",
+	"jalur_pas",
+	"persen_pengembangan",
+	"tanggal",
+	"retest_ke",
+	"source",
+)
+TURUNAN_JEJAK = ("stasiun", "sumber")  # from the BPT's Workstation and setup.SUMBER
+# measured values: (kind, low, high); None or a missing key leaves the field empty
+UKUR = {
+	"gas_dibuang": ("float", 0, 3),
+	"bocor_awal": ("cek",),
+	"valve_diganti": ("cek",),
+	"p1": ("int", 1, 100),
+	"p2": ("int", 0, 100),
+	"tebal_plat": ("float", 0, 5),
+	"berat_aktual": ("float", 3, 7),
+	"tebal_cat": ("int", 0, 500),
+	"torsi_valve": ("float", 0, 30),
+	"kode_stempel": ("teks",),
+	"stempel_terbaca": ("cek",),
+}
+TABUNG = {  # the cylinder's identity: used only when kirim creates it, never written over an existing one
+	"kode": ("kode",),
+	"kode_pabrikan": ("teks",),
+	"no_seri": ("teks",),
+	"tahun_pembuatan": ("int", 1970, None),  # None: this year
+	"berat_tertulis": ("float", 4, 6),
+}
+TABUNG_WAJIB = ("kode", "kode_pabrikan", "no_seri")  # Tabung LPG's mandatory fields
+KUNCI_RETEST = frozenset(("id_mesin", "waktu_baca", "kelas", "tabung", "jejak", *UKUR))
+KUNCI_JEJAK = frozenset(("langkah", "waktu", "hasil", "status", "bukti"))
+
+
+class _Tolak(Exception):
+	"""One retest refused with a short code (`<field>-tipe`, `<field>-rentang`, ...)."""
+
+	def __init__(self, kode: str):
+		super().__init__(kode)
+		self.kode = kode
+
+
+def _nilai(nama: str, x, spek: tuple):
+	"""A checked value or None (empty); raises _Tolak. Exact JSON types only: a bool is not a number, a string is
+	not a number, 35.0 is not an Int; NaN and infinities are refused."""
+	jenis = spek[0]
+	if x is None:
+		return None
+	if jenis in ("int", "float"):
+		if type(x) is bool or type(x) not in ((int,) if jenis == "int" else (int, float)):
+			raise _Tolak(f"{nama}-tipe")
+		if type(x) is float and not math.isfinite(x):
+			raise _Tolak(f"{nama}-tipe")
+		lo, hi = spek[1], spek[2] if spek[2] is not None else frappe.utils.now_datetime().year
+		if not lo <= x <= hi:
+			raise _Tolak(f"{nama}-rentang")
+		return x if jenis == "int" else float(x) + 0.0  # + 0.0 turns -0.0 into 0.0
+	if jenis == "cek":
+		if type(x) is bool:
+			return int(x)
+		if type(x) is not int:
+			raise _Tolak(f"{nama}-tipe")
+		if x not in (0, 1):
+			raise _Tolak(f"{nama}-rentang")
+		return x
+	if type(x) is not str:
+		raise _Tolak(f"{nama}-tipe")
+	if jenis == "kode":
+		if not POLA_KODE.fullmatch(x):
+			raise _Tolak(f"{nama}-rentang")
+		return x
+	# text: at most 140, no HTML characters (Desk and BPT Live show it), no control characters, valid UTF-8
+	if len(x) > TEKS_MAKS or any(c in x for c in utils.NAMA_HTML) or _KONTROL.search(x) or not _utf8(x):
+		raise _Tolak(f"{nama}-rentang")
+	return x or None
+
+
+def _utf8(x: str) -> bool:
+	try:
+		x.encode("utf-8")
+	except UnicodeEncodeError:  # a lone surrogate from a JSON "\ud800"
+		return False
+	return True
+
+
+def _waktu_baca(x) -> datetime:
+	"""ISO 8601 with a time zone, turned into the site's time zone (naive, like every Datetime in Frappe)."""
+	from zoneinfo import ZoneInfo
+
+	if x is None:
+		raise _Tolak("waktu_baca-wajib")
+	if type(x) is not str or len(x) > 40:
+		raise _Tolak("waktu_baca-tipe")
+	try:
+		t = datetime.fromisoformat(x)
+	except ValueError:
+		raise _Tolak("waktu_baca-tipe") from None
+	if t.tzinfo is None:
+		raise _Tolak("waktu_baca-tipe")
+	try:
+		t = t.astimezone(ZoneInfo(frappe.utils.get_system_timezone())).replace(tzinfo=None)
+	except OverflowError, ValueError:
+		raise _Tolak("waktu_baca-rentang") from None
+	sekarang = frappe.utils.now_datetime()
+	if not sekarang - timedelta(days=HARI_MUNDUR) <= t <= sekarang + timedelta(minutes=MENIT_MAJU):
+		raise _Tolak("waktu_baca-rentang")
+	return t
+
+
+def _jejak(x) -> list[dict]:
+	from bpt.replikasi.periksa import POLA_BUKTI
+
+	if x is None:
+		return []
+	if type(x) is not list:
+		raise _Tolak("jejak-tipe")
+	if len(x) > JEJAK_MAKS:
+		raise _Tolak("jejak-rentang")
+	baris, langkah = [], set()
+	for j in x:
+		if type(j) is not dict:
+			raise _Tolak("jejak-tipe")
+		if any(k in TURUNAN_JEJAK for k in j):
+			raise _Tolak("field-turunan")
+		if not KUNCI_JEJAK.issuperset(j):
+			raise _Tolak("field-asing")
+		k = _nilai("langkah", j.get("langkah"), ("int", 1, JEJAK_MAKS))
+		if k is None or k in langkah:
+			raise _Tolak("langkah-rentang")
+		langkah.add(k)
+		waktu = j.get("waktu")
+		if waktu is not None and type(waktu) is not str:
+			raise _Tolak("waktu-tipe")
+		if waktu is not None and not POLA_JAM.fullmatch(waktu):
+			raise _Tolak("waktu-rentang")
+		status = j.get("status")
+		if status is not None and status not in STATUS_JEJAK:
+			raise _Tolak("status-rentang" if type(status) is str else "status-tipe")
+		bukti = j.get("bukti")
+		if bukti is not None and (type(bukti) is not str or not re.fullmatch(POLA_BUKTI, bukti, re.ASCII)):
+			raise _Tolak("bukti-rentang" if type(bukti) is str else "bukti-tipe")
+		baris.append(
+			{
+				"langkah": k,
+				"waktu": waktu,
+				"hasil": _nilai("hasil", j.get("hasil"), ("teks",)),
+				"status": status or "",
+				"bukti": bukti or "",
+			}
+		)
+	return sorted(baris, key=lambda b: b["langkah"])
+
+
+def _annealing(plant_floor: str) -> bool:
+	return bool(frappe.db.get_value("Alokasi Tabung", {"plant_floor": plant_floor}, "annealing"))
+
+
+def periksa_retest(r: dict, plant_floor: str) -> tuple[dict | None, str | None]:
+	"""One retest of a batch: (data ready for `_tulis`, None) or (None, the refusal's code). Writes nothing."""
+	try:
+		return _periksa(r, plant_floor), None
+	except _Tolak as e:
+		return None, e.kode
+
+
+def _periksa(r: dict, plant_floor: str) -> dict:
+	if type(r) is not dict:
+		raise _Tolak("retest-tipe")
+	kunci = [k for k in r if k not in DIABAIKAN]
+	if any(k in TURUNAN for k in kunci):
+		raise _Tolak("field-turunan")
+	# versi 1 knows these keys only; a later version may add some (a seal per retest, spec §6.7 open question)
+	if not KUNCI_RETEST.issuperset(kunci):
+		raise _Tolak("field-asing")
+	id_mesin = r.get("id_mesin")
+	if id_mesin is None:
+		raise _Tolak("id_mesin-wajib")
+	if type(id_mesin) is not str:
+		raise _Tolak("id_mesin-tipe")
+	if not POLA_ID.fullmatch(id_mesin):
+		raise _Tolak("id_mesin-rentang")
+	data = {"id_mesin": id_mesin, "waktu_baca": _waktu_baca(r.get("waktu_baca"))}
+
+	kelas = r.get("kelas")
+	if kelas is None:
+		raise _Tolak("kelas-wajib")
+	if type(kelas) is not str:
+		raise _Tolak("kelas-tipe")
+	if kelas not in KELAS:
+		raise _Tolak("kelas-rentang")
+	data["kelas"] = kelas
+
+	t = r.get("tabung")
+	if t is None:
+		raise _Tolak("tabung-wajib")
+	if type(t) is not dict:
+		raise _Tolak("tabung-tipe")
+	if not set(TABUNG).issuperset(t):
+		raise _Tolak("field-asing")
+	data["tabung"] = {k: _nilai(k, t.get(k), spek) for k, spek in TABUNG.items()}
+	for k in TABUNG_WAJIB:
+		if not data["tabung"][k]:
+			raise _Tolak(f"{k}-wajib")
+
+	for k, spek in UKUR.items():
+		data[k] = _nilai(k, r.get(k), spek)
+	# uji tekan readings: both or neither, neither only for R2 (no uji tekan) or a leak (afkir before station 8)
+	p1, p2 = data["p1"], data["p2"]
+	if (p1 is None) != (p2 is None):
+		raise _Tolak("p1-wajib" if p1 is None else "p2-wajib")
+	if p1 is None and kelas != "R2" and not data["bocor_awal"]:
+		raise _Tolak("p1-wajib")
+	if p1 is not None and p2 > p1:
+		raise _Tolak("p2-rentang")
+	data["jejak"] = _jejak(r.get("jejak"))
+	if kelas == "R4" and not _annealing(plant_floor):  # R4 needs an annealing zone (rbs.TANPA)
+		raise _Tolak("kelas-annealing")
+	return data
+
+
+def _kiriman_sah(versi, retest) -> bool:
+	if not ((type(versi) is int and versi == VERSI) or versi == str(VERSI)):
+		return False
+	if type(retest) is not list or not 1 <= len(retest) <= BATAS_RETEST:
+		return False
+	if any(type(r) is not dict for r in retest):
+		return False
+	req = getattr(frappe.local, "request", None)
+	if req is not None and (
+		(req.content_length or 0) > BODY_MAKS or len(req.get_data(cache=True) or b"") > BODY_MAKS
+	):
+		return False
+	return True
+
+
+def _cari_kunci(kunci: str, kunci_baca: bool = False) -> str | None:
+	"""The retest stored under this idempotency key. `kunci_baca`: a locking read, which sees a row another
+	transaction committed after ours began (a plain read in REPEATABLE READ would not). MariaDB compares the key
+	case-insensitively; a stored key that differs only in case is another retest (`id_mesin-bentrok`)."""
+	sql = "select name, id_mesin from `tabRetest Tabung` where id_mesin = %s"
+	baris = frappe.db.sql(sql + (" lock in share mode" if kunci_baca else ""), kunci, as_dict=True)
+	if not baris:
+		return None
+	if baris[0].id_mesin != kunci:
+		raise _Tolak("id_mesin-bentrok")
+	return baris[0].name
+
+
+def _stasiun(plant_floor: str) -> dict[int, str]:
+	"""Station number -> the name of this BPT's Workstation (the first by name when two share a number)."""
+	hasil = {}
+	for no, nama in frappe.get_all(
+		"Workstation",
+		filters={"plant_floor": plant_floor, "bpt_stasiun": ("between", [1, JEJAK_MAKS])},
+		fields=["bpt_stasiun", "name"],
+		order_by="name desc",
+		as_list=True,
+	):
+		hasil[no] = nama
+	return hasil
+
+
+def _tulis(jaga: frappe._dict, data: dict, kunci: str, stasiun: dict[int, str]) -> str:
+	"""Insert one retest (and its cylinder when new) through the controller. Runs inside a savepoint."""
+	from bpt import setup
+
+	t = data["tabung"]
+	# the cylinder row locked first: two retests of one cylinder (two batches at once) take turns, and
+	# retest_ke and jumlah_retest are read from the latest committed row
+	ada = frappe.db.sql(
+		"select name, status, bpt_terakhir, jumlah_retest from `tabTabung LPG` where name = %s for update",
+		t["kode"],
+		as_dict=True,
+	)
+	if ada:
+		b = ada[0]
+		# a cylinder that sits at another BPT (not shipped back into circulation) is not this machine's to
+		# retest: it would take the cylinder out of that BPT's stock and DOs (pengiriman.isi)
+		if b.bpt_terakhir and b.bpt_terakhir != jaga.plant_floor and b.status != "Beredar":
+			raise _Tolak("tabung-bpt-lain")
+		nama_tabung, ke = b.name, (b.jumlah_retest or 0) + 1
+	else:
+		frappe.get_doc(
+			{
+				"doctype": "Tabung LPG",
+				"tabung_code": t["kode"],
+				"kode_pabrikan": t["kode_pabrikan"],
+				"no_seri": t["no_seri"],
+				"tahun_pembuatan": t["tahun_pembuatan"],
+				"berat_tertulis": t["berat_tertulis"],
+				"status": "Dalam Retest",
+				"bpt_terakhir": jaga.plant_floor,
+			}
+		).insert(ignore_permissions=True)
+		nama_tabung, ke = t["kode"], 1
+	doc = frappe.get_doc(
+		{
+			"doctype": "Retest Tabung",
+			"tabung": nama_tabung,
+			"plant_floor": jaga.plant_floor,
+			"waktu_baca": data["waktu_baca"],
+			"kelas": data["kelas"],
+			"source": "Mesin",
+			"retest_ke": ke,
+			"id_mesin": kunci,
+			"berat_tertulis": t["berat_tertulis"],
+			**{k: data[k] for k in UKUR},
+			"jejak_proses": [
+				{
+					**j,
+					"stasiun": stasiun.get(j["langkah"]) or setup.STATIONS[j["langkah"] - 1][1],
+					"sumber": setup.SUMBER[j["langkah"]],
+				}
+				for j in data["jejak"]
+			],
+		}
+	)
+	doc.insert(ignore_permissions=True)
+	return doc.name
+
+
+def _simpan(jaga: frappe._dict, data: dict, stasiun: dict[int, str]) -> dict:
+	"""One retest: `sudah` when its key is stored, else insert it in a savepoint. A unique clash (the same batch
+	committed by a parallel request between our lookup and our insert, or a new cylinder created at the same
+	moment) rolls the savepoint back, then the key is looked up with a locking read: `sudah`, else one retry."""
+	hasil = {"id_mesin": data["id_mesin"]}
+	kunci = f"{jaga.user}:{data['id_mesin']}"
+	if len(kunci) > 140:  # Retest Tabung.id_mesin is Data 140; buat_mesin keeps e-mails short enough (M6)
+		return {**hasil, "hasil": "tolak", "alasan": "id_mesin-rentang"}
+	try:
+		nama = _cari_kunci(kunci)
+		if nama:
+			return {**hasil, "hasil": "sudah", "nama": nama}
+		for coba in (1, 2):
+			sp = f"bpt_mesin_{secrets.token_hex(6)}"
+			frappe.db.savepoint(sp)
+			try:
+				nama = _tulis(jaga, data, kunci, stasiun)
+			except frappe.UniqueValidationError, frappe.DuplicateEntryError:
+				frappe.db.rollback(save_point=sp)
+				frappe.clear_messages()
+				nama = _cari_kunci(kunci, kunci_baca=True)
+				if nama:
+					return {**hasil, "hasil": "sudah", "nama": nama}
+				if coba == 2:
+					return {**hasil, "hasil": "tolak", "alasan": "bentrok"}
+				continue
+			except _Tolak:
+				frappe.db.rollback(save_point=sp)
+				raise
+			except frappe.ValidationError:
+				# Frappe's own checks (a link, a mandatory field): the code only, never its message
+				frappe.db.rollback(save_point=sp)
+				frappe.clear_messages()
+				return {**hasil, "hasil": "tolak", "alasan": "validasi"}
+			frappe.db.release_savepoint(sp)
+			return {**hasil, "hasil": "baru", "nama": nama}
+	except _Tolak as e:
+		return {**hasil, "hasil": "tolak", "alasan": e.kode}
+
+
+def audit(**isi) -> None:
+	"""One JSON line per batch in sites/<site>/logs/bpt.mesin.log: counts, user, BPT, ms; never a retest."""
+	log = frappe.logger("bpt.mesin", max_size=10_000_000, file_count=10)
+	log.setLevel(logging.INFO)
+	log.info(json.dumps(isi, separators=(",", ":"), default=str))
 
 
 @frappe.whitelist(methods=["POST"])
-def kirim(**kwargs):
-	"""A machine posts a batch of retests (Task 3 fills this in). For now: the guard, then the wire version."""
-	_jaga_mesin()
-	return {"versi": VERSI}
+def kirim(versi=None, retest=None, **kwargs):
+	"""A BPT machine posts a batch of retests (spec §6.7): `{"versi": 1, "retest": [...]}`, 1..200 retests. Each
+	is checked, then stored oldest `waktu_baca` first (so `retest_ke` follows time) at the account's BPT, one
+	savepoint each: a refused retest leaves nothing, the others go in. Answer: `{versi, id, hasil}` with one
+	`{id_mesin, hasil: baru|sudah|tolak, nama|alasan}` per retest, in the batch's order. The parameters are untyped
+	so Frappe's own type check (whose error names the argument) never answers before `_jaga_mesin`."""
+	mulai = time.monotonic()
+	jaga = _jaga_mesin()
+	if not _kiriman_sah(versi, retest):
+		audit(hasil="tolak:parameter", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor)
+		frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
+	try:
+		hasil, siap, dilihat = [None] * len(retest), [], set()
+		for i, r in enumerate(retest):
+			data, alasan = periksa_retest(r, jaga.plant_floor)
+			if alasan:
+				idm = r.get("id_mesin")
+				echo = idm if type(idm) is str and POLA_ID.fullmatch(idm) else None
+				hasil[i] = {"id_mesin": echo, "hasil": "tolak", "alasan": alasan}
+			elif (
+				data["id_mesin"].casefold() in dilihat
+			):  # the same key twice in one batch (MariaDB folds case)
+				hasil[i] = {"id_mesin": data["id_mesin"], "hasil": "tolak", "alasan": "id_mesin-ganda"}
+			else:
+				dilihat.add(data["id_mesin"].casefold())
+				siap.append((data["waktu_baca"], i, data))
+		stasiun = _stasiun(jaga.plant_floor) if siap else {}
+		for _, i, data in sorted(siap, key=lambda x: (x[0], x[1])):
+			hasil[i] = _simpan(jaga, data, stasiun)
+	except Exception as e:
+		# never Frappe's 500 (its error log keeps the request form): all of it rolled back, the class name only
+		frappe.db.rollback()
+		frappe.clear_messages()
+		audit(hasil="galat", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor, galat=type(e).__name__)
+		frappe.throw(f"Gagal memproses. ID {jaga.id}", frappe.ValidationError)
+	frappe.clear_messages()
+	jumlah = {k: sum(h["hasil"] == k for h in hasil) for k in ("baru", "sudah", "tolak")}
+	ms = round((time.monotonic() - mulai) * 1000)
+	audit(hasil="ok", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor, **jumlah, ms=ms)
+	return {"versi": VERSI, "id": jaga.id, "hasil": hasil}
 
 
 def _check():
@@ -314,6 +766,16 @@ def _check_wsgi():
 			data = {}
 		return resp.status_code, data if isinstance(data, dict) else {}
 
+	def baris_parameter(user):
+		import glob
+
+		isi = "".join(open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.mesin.log*")))
+		return [b for b in isi.splitlines() if '"hasil":"tolak:parameter"' in b and f'"user":"{user}"' in b]
+
+	def sampai(code) -> bool:
+		"""kirim itself answered: the gate let the call through and the empty batch was refused as a parameter."""
+		return code == 417 and "Parameter tidak valid. ID" in terakhir["teks"]
+
 	def baca(path):
 		k, s = open(path).read().strip().split(":")
 		return k, s
@@ -356,18 +818,29 @@ def _check_wsgi():
 		# off by default: the gate lets the machine reach kirim, kirim's own guard refuses without bpt_mesin
 		code, data = call(kirim_url, auth=tok, versi=1, retest=[])
 		assert code == 403 and "Ditolak. ID" in str(data), f"kirim with bpt_mesin off: {code} {data}"
-		for nilai, boleh in (("1", 200), (0, 403), (2, 403), ("ya", 403)):
+		for nilai, boleh in (("1", 417), (0, 403), (2, 403), ("ya", 403)):
 			with konfig_uji(bpt_mesin=nilai):
 				code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
 			assert code == boleh, f"bpt_mesin = {nilai!r}: {code}, want {boleh}"
-		with konfig_uji(bpt_mesin=1):
+		with konfig_uji(bpt_mesin=1, bpt_mesin_batas_panggil=100_000):
 			code, data = call(kirim_url, auth=tok, versi=1, retest=[])
-			assert code == 200 and data.get("message") == {"versi": VERSI}, (
-				f"machine token to kirim: {code} {data}"
-			)
+			assert sampai(code), f"machine token to kirim: {code} {data}"
+			# the JSON body reaches kirim as a list of dicts: a retest refused on its own is a 200 with its code
+			code, data = call(kirim_url, auth=tok, versi=1, retest=[{"id_mesin": "cek-1", "status": "Lulus"}])
+			hasil = (data.get("message") or {}).get("hasil")
+			assert code == 200 and hasil == [
+				{"id_mesin": "cek-1", "hasil": "tolak", "alasan": "field-turunan"}
+			], f"a JSON batch over HTTP: {code} {terakhir['teks'][:200]}"
+			# the per-account limit answers 429 over real HTTP
+			frappe.cache.delete(_kunci_batas(email))
+			with konfig_uji(bpt_mesin_batas_panggil=1):
+				call(kirim_url, auth=tok, versi=1, retest=[])
+				code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
+				assert code == 429, f"over the per-machine limit: {code}"
+			frappe.cache.delete(_kunci_batas(email))
 			with konfig_uji(bpt_mode="sumber"):
 				code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
-				assert code == 200, f"control: kirim in mode sumber {code}"
+				assert sampai(code), f"control: kirim in mode sumber {code}"
 			# the token reaches nothing else: REST, insert, the replication endpoint, a whoami, a GET of kirim
 			for path, cara in (
 				("/api/resource/Retest Tabung", "GET"),
@@ -383,9 +856,7 @@ def _check_wsgi():
 				assert code == 403, f"machine token on {cara} {path}: {code} {str(data)[:200]}"
 			# `cmd` wins over the path in Frappe (app.py) and in blokir.panggilan alike: the gate judges what runs
 			code, data = call(m + "frappe.client.insert", auth=tok, form={"cmd": "bpt.mesin.kirim"})
-			assert code == 200 and data.get("message") == {"versi": VERSI}, (
-				f"cmd=kirim ran something else: {data}"
-			)
+			assert sampai(code), f"cmd=kirim ran something else: {data}"
 			code, _ = call(kirim_url, auth=tok, form={"cmd": "frappe.client.insert"})
 			assert code == 403, f"cmd=frappe.client.insert on the kirim path: {code}"
 			# the header must be exactly key:secret; Basic with the same pair is refused too
@@ -420,7 +891,7 @@ def _check_wsgi():
 					code, _ = call(kirim_url, auth=tok, ip=ip, gerbang=GERBANG_UJI)
 					assert code == 403, f"IP {ip!r} outside the list: {code}"
 				code, _ = call(kirim_url, auth=tok, ip="203.0.113.5", gerbang=GERBANG_UJI)
-				assert code == 200, f"control: IP inside the list, right secret {code}"
+				assert sampai(code), f"control: IP inside the list, right secret {code}"
 			for rusak in ({email: "203.0.113.0/24"}, {email: []}, {email: ["x"]}, "203.0.113.0/24"):
 				with konfig_uji(bpt_mesin_ip=rusak, bpt_mesin_gerbang=GERBANG_UJI):
 					code, _ = call(kirim_url, auth=tok, ip="203.0.113.5", gerbang=GERBANG_UJI)
@@ -434,16 +905,16 @@ def _check_wsgi():
 				code, _ = call(kirim_url, auth=tok)
 				assert code == 403, f"bpt_mesin_gerbang set, no header: {code}"
 				code, _ = call(kirim_url, auth=tok, gerbang=GERBANG_UJI)
-				assert code == 200, f"control: bpt_mesin_gerbang set, right header, no IP list {code}"
+				assert sampai(code), f"control: bpt_mesin_gerbang set, right header, no IP list {code}"
 			with konfig_uji(bpt_mesin_ip={"lain@mesin.invalid": ["203.0.113.0/24"]}):
 				code, _ = call(kirim_url, auth=tok)
-				assert code == 200, f"control: another machine's IP list does not bind this one {code}"
+				assert sampai(code), f"control: another machine's IP list does not bind this one {code}"
 			# Frappe-Authorization-Source: the key is looked up in another DocType; never with a machine token
 			for asal in ("Email Account", "Push Notification Settings", "user"):
 				code, _ = call(kirim_url, auth=tok, sumber_auth=asal)
 				assert code in (401, 403), f"Frappe-Authorization-Source {asal!r}: {code}"
 			code, _ = call(kirim_url, auth=tok, sumber_auth="User")
-			assert code == 200, f"control: Frappe-Authorization-Source User {code}"
+			assert sampai(code), f"control: Frappe-Authorization-Source User {code}"
 			# socket.io's user info (the realtime server asks it with the caller's credentials)
 			code, _ = call(m + "frappe.realtime.get_user_info", "GET", auth=tok)
 			assert code == 403, f"machine token on frappe.realtime.get_user_info: {code}"
@@ -454,8 +925,12 @@ def _check_wsgi():
 			berkas_uji = save_file("cek-mesin.txt", rahasia.encode(), "", "", is_private=1)
 			frappe.db.commit()
 			for path in (berkas_uji.file_url, "/app", "/app/retest-tabung"):
+				sebelum_p = baris_parameter(email)
 				code, data = call(path, auth=tok, form={"cmd": "bpt.mesin.kirim"})
-				assert code == 200 and data.get("message") == {"versi": VERSI}, f"cmd=kirim on {path}: {code}"
+				# a non-API path answers Frappe's HTML error page, without the text: kirim's own audit line proves it ran
+				assert code == 417 and len(baris_parameter(email)) == len(sebelum_p) + 1, (
+					f"cmd=kirim on {path}: {code}"
+				)
 				code, data = call(path, "GET", auth=tok)
 				assert code == 403, f"machine token GET {path}: {code}"
 				assert rahasia not in terakhir["teks"], f"{path} served the private file"
@@ -484,7 +959,7 @@ def _check_wsgi():
 			k, s = baca(f3)
 			tok = f"token {k}:{s}"
 			code, _ = call(kirim_url, auth=tok)
-			assert code == 200, f"the new key: {code}"
+			assert sampai(code), f"the new key: {code}"
 			# a rotation never moves a machine to another BPT
 			lain = frappe.db.get_value("Plant Floor", {"bpt_kode": ("not in", [SITUS_UJI, ""])}, "name")
 			assert lain, "a second BPT with a bpt_kode is needed: run bpt.setup.seed_demo"
@@ -588,15 +1063,16 @@ def _check_wsgi():
 			assert code in (401, 403), f"Guest reached kirim: {code}"
 			# the second machine's own token works (control for the other-key case above)
 			code, _ = call(kirim_url, auth=f"token {k2}:{s2}")
-			assert code == 200, f"control: the second machine {code}"
+			assert sampai(code), f"control: the second machine {code}"
 	finally:
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 		for u in akun_uji:
 			if frappe.db.exists("User", u):
 				frappe.delete_doc("User", u, force=True, ignore_permissions=True)
-			for jenis in ("token", "akun-login", "bukan-mesin"):
+			for jenis in ("token", "akun-login", "bukan-mesin", "mesin-batas"):
 				frappe.cache.delete(replikasi.kunci_tolak(jenis, u))
+			frappe.cache.delete(_kunci_batas(u))
 		if berkas_uji and frappe.db.exists("File", berkas_uji.name):
 			frappe.delete_doc("File", berkas_uji.name, force=True, ignore_permissions=True)
 		for r in peran_baru:
@@ -608,3 +1084,554 @@ def _check_wsgi():
 	sesudah = {t: frappe.db.count(t) for t in tabel}
 	assert sesudah == sebelum, f"row counts changed: {sebelum} -> {sesudah}"
 	return {"ok": True, "sebelum": sebelum, "sesudah": sesudah}
+
+
+def _check_kirim():
+	"""`bench --site bpt.localhost execute bpt.mesin._check_kirim`: `kirim` called directly as throwaway machine
+	accounts (a fake `frappe.local.request`, like blokir._check). Rolled back: it never commits (frappe.db.commit is
+	a no-op inside it), and the row counts of every table it touches must be the same afterwards. Needs seed_demo."""
+	from bpt.replikasi import log
+
+	tabel = ("Retest Tabung", "Jejak Proses Tabung", "Tabung LPG", "User", "Has Role", "Log Replikasi")
+	sebelum = {t: frappe.db.count(t) for t in tabel}
+	commit_asli = frappe.db.commit
+	req_asli = getattr(frappe.local, "request", None)
+	akun = []
+	frappe.db.commit = lambda *a, **k: None  # nothing reached from here may commit
+	try:
+		_uji_kirim(akun)
+	finally:
+		frappe.db.commit = commit_asli
+		frappe.set_user("Administrator")
+		frappe.local.request = req_asli
+		frappe.db.rollback()
+		for u in akun:
+			frappe.cache.delete(_kunci_batas(u))
+			for jenis in ("bukan-mesin", "mesin-batas"):
+				frappe.cache.delete(replikasi.kunci_tolak(jenis, u))
+			frappe.clear_cache(user=u)
+	sesudah = {t: frappe.db.count(t) for t in tabel}
+	assert sesudah == sebelum, f"row counts changed: {sebelum} -> {sesudah}"
+	assert not log.tulis_tak_tercatat(), log.tulis_tak_tercatat()
+	return {"ok": True, "sebelum": sebelum, "sesudah": sesudah}
+
+
+def _uji_kirim(akun: list):
+	import glob
+	import json
+	from datetime import UTC, datetime, timedelta, timezone
+
+	from werkzeug.test import EnvironBuilder
+	from werkzeug.wrappers import Request
+
+	import bpt.mesin as ini
+	from bpt import rbs, setup
+	from bpt.replikasi import konfig_uji
+
+	pf = _lantai_uji()
+	pf2 = frappe.db.get_value(
+		"Plant Floor", {"bpt_kode": ("not in", [SITUS_UJI, ""]), "name": ("!=", pf)}, "name"
+	)
+	assert pf2, "a second BPT with a bpt_kode is needed: run bpt.setup.seed_demo"
+
+	def akun_uji(lantai):
+		kode = frappe.db.get_value("Plant Floor", lantai, "bpt_kode")
+		email = _email(kode, "cek-kirim")
+		assert not frappe.db.exists("User", email), f"{email} exists: delete the leftover test machine"
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "Cek Kirim",
+				"user_type": "Website User",
+				"send_welcome_email": 0,
+				"roles": [{"role": PERAN}],
+				"bpt_mesin_bpt": lantai,
+			}
+		).insert(ignore_permissions=True)
+		akun.append(email)
+		return email
+
+	m1, m2 = akun_uji(pf), akun_uji(pf2)
+
+	def permintaan(data=b""):
+		frappe.local.request = Request(
+			EnvironBuilder(path="/api/method/bpt.mesin.kirim", method="POST", data=data).get_environ()
+		)
+
+	permintaan()
+	acak = frappe.generate_hash(length=6).upper()
+	n = iter(range(10_000))
+
+	def kode():
+		return f"CEK{acak}-{next(n):04d}"
+
+	def idm():
+		return f"cek-{acak}-{next(n)}"
+
+	sekarang = datetime.now(UTC)
+
+	def iso(menit_lalu=60, zona=timezone(timedelta(hours=7))):
+		return (sekarang - timedelta(minutes=menit_lalu)).astimezone(zona).isoformat()
+
+	def jejak(kelas="R3"):
+		return [
+			{
+				"langkah": k,
+				"waktu": f"08:{k:02d}:00",
+				"hasil": "ok · 8 kg/cm²",
+				"status": "Lulus",
+				"bukti": f"IMG-SMD-{k:02d}-080000.jpg" if k in (8, 12) else "",
+			}
+			for k in range(1, 19)
+			if k not in rbs.TANPA[kelas]
+		]
+
+	def contoh(id_mesin=None, kode_tabung=None, **ubah):
+		r = {
+			"id_mesin": id_mesin or idm(),
+			"waktu_baca": iso(),
+			"kelas": "R3",
+			"tabung": {
+				"kode": kode_tabung or kode(),
+				"kode_pabrikan": "DLC",
+				"no_seri": "1234567",
+				"tahun_pembuatan": 2015,
+				"berat_tertulis": 5.0,
+			},
+			"gas_dibuang": 0.2,
+			"bocor_awal": 0,
+			"valve_diganti": False,
+			"p1": 35,
+			"p2": 2,
+			"tebal_plat": 2.1,
+			"berat_aktual": 4.88,
+			"tebal_cat": 60,
+			"torsi_valve": 11,
+			"kode_stempel": "1031-SMD",
+			"stempel_terbaca": 1,
+			"jejak": jejak(ubah["kelas"] if ubah.get("kelas") in KELAS else "R3"),
+		}
+		for k, v in ubah.items():
+			if v is _HAPUS:
+				r.pop(k, None)
+			else:
+				r[k] = v
+		return r
+
+	def kirim_oleh(user, retest, versi=1):
+		frappe.set_user(user)
+		try:
+			return kirim(versi=versi, retest=retest)
+		finally:
+			frappe.set_user("Administrator")
+
+	def ditolak_param(fn) -> bool:
+		try:
+			fn()
+		except frappe.ValidationError as e:
+			frappe.clear_messages()
+			return "Parameter tidak valid. ID" in str(e)
+		return False
+
+	def retest_dari(user, id_mesin):
+		return frappe.db.get_value("Retest Tabung", {"id_mesin": f"{user}:{id_mesin}"}, "*", as_dict=True)
+
+	def satu(hasil, i=0):
+		return hasil["hasil"][i]
+
+	with konfig_uji(bpt_mesin=1, bpt_mesin_batas_panggil=100_000):
+		# 1. one valid retest -> baru; the account's BPT, not the one sent; derived fields from rbs; the change log
+		id1, k1 = idm(), kode()
+		with konfig_uji(bpt_mode="sumber"):
+			log_sebelum = frappe.db.count("Log Replikasi")
+			h = kirim_oleh(m1, [contoh(id1, k1, plant_floor=pf2, bpt=pf2)])
+			assert h["versi"] == VERSI and h["id"] and len(h["hasil"]) == 1, h
+			assert satu(h)["hasil"] == "baru" and satu(h)["id_mesin"] == id1, h
+			r = retest_dari(m1, id1)
+			assert r and r.name == satu(h)["nama"], "the retest was not stored under the idempotency key"
+			assert r.plant_floor == pf, f"stored at {r.plant_floor}, not the account's BPT {pf}"
+			assert (r.status, r.jalur_pas, r.jumlah_plat, r.source, r.retest_ke, r.kelas) == (
+				"Lulus",
+				"T2",
+				2,
+				"Mesin",
+				1,
+				"R3",
+			), r
+			assert abs(r.berat_akhir - 4.98) < 1e-9 and r.persen_pengembangan == round(200 / 35, 2)
+			t = frappe.db.get_value("Tabung LPG", k1, "*", as_dict=True)
+			assert t and (t.status, t.jumlah_retest, t.bpt_terakhir, t.kode_pabrikan) == (
+				"Siap Kirim",
+				1,
+				pf,
+				"DLC",
+			), t
+			jj = frappe.get_all(
+				"Jejak Proses Tabung",
+				filters={"parent": r.name},
+				fields=["langkah", "stasiun", "sumber", "waktu", "idx"],
+				order_by="idx",
+			)
+			assert [j.langkah for j in jj] == list(range(1, 19)), [j.langkah for j in jj]
+			ws1 = frappe.db.get_value("Workstation", {"plant_floor": pf, "bpt_stasiun": 1}, "name")
+			assert jj[0].stasiun == (ws1 or setup.STATIONS[0][1]) and jj[0].sumber == setup.SUMBER[1], jj[0]
+			for dt, nama in (("Retest Tabung", r.name), ("Tabung LPG", k1)):
+				assert frappe.db.count("Log Replikasi", {"ref_doctype": dt, "nama": nama}), (
+					f"no log row for {dt}"
+				)
+			assert frappe.db.count("Log Replikasi") > log_sebelum
+		# the audit line: counts, user, BPT, ms; never a retest's content
+		baris = []
+		for f in glob.glob(frappe.get_site_path("logs", "bpt.mesin.log*")):
+			baris += [b for b in open(f).read().splitlines() if h["id"] in b]
+		assert len(baris) == 1, f"want one audit line for this call, got {len(baris)}"
+		isi = json.loads(baris[0][baris[0].index("{") :])
+		assert set(isi) == {"hasil", "id", "user", "plant_floor", "baru", "sudah", "tolak", "ms"}, isi
+		assert id1 not in baris[0] and k1 not in baris[0]
+
+		# 2. the same batch again (first answer lost) -> sudah, same name, nothing doubled (Review Focus 1)
+		jumlah = frappe.db.count("Retest Tabung")
+		h2 = kirim_oleh(m1, [contoh(id1, k1)])
+		assert satu(h2) == {"id_mesin": id1, "hasil": "sudah", "nama": r.name}, h2
+		assert frappe.db.count("Retest Tabung") == jumlah
+		assert frappe.db.get_value("Tabung LPG", k1, "jumlah_retest") == 1
+
+		# ... and when the first copy commits between our lookup and our insert (two identical batches at once):
+		# the unique index refuses, the savepoint is rolled back, the answer is still sudah
+		asli = ini._cari_kunci
+		dilewati = []
+
+		def cari_lewat(kunci, kunci_baca=False):
+			if not kunci_baca and not dilewati:
+				dilewati.append(kunci)
+				return None
+			return asli(kunci, kunci_baca)
+
+		ini._cari_kunci = cari_lewat
+		try:
+			h2 = kirim_oleh(m1, [contoh(id1, k1)])
+		finally:
+			ini._cari_kunci = asli
+		assert dilewati and satu(h2) == {"id_mesin": id1, "hasil": "sudah", "nama": r.name}, h2
+		assert frappe.db.count("Retest Tabung") == jumlah
+		assert frappe.db.get_value("Tabung LPG", k1, "jumlah_retest") == 1
+		assert not frappe.local.message_log, "the unique error's message would reach the machine"
+
+		# 3. one bad retest in the middle: the others go in, no half retest (Review Focus 2)
+		jejak_sebelum = frappe.db.count("Jejak Proses Tabung")
+		a, b, c = contoh(), contoh(p1="x"), contoh()
+		h3 = kirim_oleh(m1, [a, b, c])
+		assert [x["hasil"] for x in h3["hasil"]] == ["baru", "tolak", "baru"], h3
+		assert h3["hasil"][1] == {"id_mesin": b["id_mesin"], "hasil": "tolak", "alasan": "p1-tipe"}, h3
+		assert not retest_dari(m1, b["id_mesin"]) and not frappe.db.exists("Tabung LPG", b["tabung"]["kode"])
+		assert frappe.db.count("Jejak Proses Tabung") == jejak_sebelum + 36
+
+		# 4. a derived value sent by the machine -> field-turunan; an unknown key -> field-asing
+		turunan = [
+			contoh(**{k: v})
+			for k, v in (
+				("status", "Lulus"),
+				("alasan_afkir", ""),
+				("jumlah_plat", 0),
+				("berat_akhir", 5.0),
+				("jalur_pas", "OK"),
+				("persen_pengembangan", 1.0),
+				("tanggal", "2026-10-27"),
+				("retest_ke", 1),
+				("source", "Arsip Kertas"),
+			)
+		]
+		h4 = kirim_oleh(m1, [*turunan, contoh(segel="abc"), contoh(name="RTB-0000001")])
+		alasan = [x.get("alasan") for x in h4["hasil"]]
+		assert alasan == ["field-turunan"] * 9 + ["field-asing", "field-asing"], alasan
+
+		# 5. another BPT's machine with the same id_mesin -> baru (the key is per account, Review Focus 4)
+		h5 = kirim_oleh(m2, [contoh(id1)])
+		assert satu(h5)["hasil"] == "baru" and satu(h5)["nama"] != r.name, h5
+		assert retest_dari(m2, id1).plant_floor == pf2
+
+		# 6. one cylinder twice in a batch, newest first: retest_ke follows waktu_baca (Review Focus 5)
+		k6, baru6, lama6 = kode(), contoh(waktu_baca=iso(10)), contoh(waktu_baca=iso(50))
+		baru6["tabung"]["kode"] = lama6["tabung"]["kode"] = k6
+		h6 = kirim_oleh(m1, [baru6, lama6])
+		assert [x["hasil"] for x in h6["hasil"]] == ["baru", "baru"], h6
+		assert retest_dari(m1, lama6["id_mesin"]).retest_ke == 1
+		assert retest_dari(m1, baru6["id_mesin"]).retest_ke == 2
+		assert frappe.db.get_value("Tabung LPG", k6, "jumlah_retest") == 2
+
+		# 7. R4 without annealing, a leak, an old reading, a batch too big
+		alokasi = frappe.db.get_value("Alokasi Tabung", {"plant_floor": pf}, "name")
+		assert alokasi, "no Alokasi Tabung row for the test BPT: run migrate (alokasi.sinkron)"
+		d = frappe.get_doc("Alokasi Tabung", alokasi)
+		d.annealing = 0
+		d.save(ignore_permissions=True)
+		h7 = kirim_oleh(
+			m1, [contoh(kelas="R4"), contoh(bocor_awal=1, p1=_HAPUS, p2=_HAPUS, berat_aktual=None)]
+		)
+		assert h7["hasil"][0]["alasan"] == "kelas-annealing", h7
+		r7 = retest_dari(m1, h7["hasil"][1]["id_mesin"])
+		assert (r7.status, r7.alasan_afkir) == ("Afkir", "Bocor"), r7
+		assert frappe.db.get_value("Tabung LPG", r7.tabung, "status") == "Afkir"
+		d = frappe.get_doc("Alokasi Tabung", alokasi)
+		d.annealing = 1
+		d.save(ignore_permissions=True)
+		assert satu(kirim_oleh(m1, [contoh(kelas="R4")]))["hasil"] == "baru"
+		h7 = kirim_oleh(m1, [contoh(waktu_baca=iso(31 * 24 * 60)), contoh(waktu_baca=iso(-10))])
+		assert [x["alasan"] for x in h7["hasil"]] == ["waktu_baca-rentang"] * 2, h7
+		jumlah = frappe.db.count("Retest Tabung")
+		assert ditolak_param(lambda: kirim_oleh(m1, [contoh() for _ in range(BATAS_RETEST + 1)]))
+		assert frappe.db.count("Retest Tabung") == jumlah, "a refused batch wrote something"
+		assert satu(kirim_oleh(m1, [contoh() for _ in range(1)]))["hasil"] == "baru"
+		# the batch's shape: versi, a list of 1..200 dicts, the body at most 1 MB
+		for versi, retest in (
+			(2, [contoh()]),
+			(True, [contoh()]),
+			("1.0", [contoh()]),
+			(None, [contoh()]),
+			(1, []),
+			(1, None),
+			(1, "[]"),
+			(1, {"a": 1}),
+			(1, [contoh(), "x"]),
+			(1, [contoh(), None]),
+		):
+			assert ditolak_param(lambda versi=versi, retest=retest: kirim_oleh(m1, retest, versi)), (
+				f"versi {versi!r} retest {str(retest)[:40]} passed"
+			)
+		permintaan(b"x" * (BODY_MAKS + 1))
+		assert ditolak_param(lambda: kirim_oleh(m1, [contoh()])), "a body over 1 MB passed"
+		permintaan()
+		assert frappe.db.count("Retest Tabung") == jumlah + 1
+
+		# 8. bpt_mesin off -> "Ditolak. ID"
+		with konfig_uji(bpt_mesin=None):
+			try:
+				kirim_oleh(m1, [contoh()])
+				raise AssertionError("kirim ran with bpt_mesin off")
+			except frappe.PermissionError as e:
+				frappe.clear_messages()
+				assert "Ditolak. ID" in str(e)
+
+		# security: type confusion, ranges, text, keys, trail, id_mesin
+		def bersarang(kunci, nilai):
+			r = contoh()
+			r["tabung"][kunci] = nilai
+			return r
+
+		def jejak_ubah(fn):
+			r = contoh()
+			fn(r["jejak"])
+			return r
+
+		kasus = [
+			(contoh(p1=True), "p1-tipe"),
+			(contoh(p1=35.0), "p1-tipe"),
+			(contoh(p1="35"), "p1-tipe"),
+			(contoh(p1=101), "p1-rentang"),
+			(contoh(p1=0), "p1-rentang"),
+			(contoh(p2=36), "p2-rentang"),
+			(contoh(p2=-1), "p2-rentang"),
+			(contoh(p1=_HAPUS), "p1-wajib"),
+			(contoh(p2=None), "p2-wajib"),
+			(contoh(p1=None, p2=None), "p1-wajib"),
+			(contoh(berat_aktual="4.88"), "berat_aktual-tipe"),
+			(contoh(berat_aktual=float("nan")), "berat_aktual-tipe"),
+			(contoh(berat_aktual=float("inf")), "berat_aktual-tipe"),
+			(contoh(berat_aktual={"x": 1}), "berat_aktual-tipe"),
+			(contoh(berat_aktual=[4.88]), "berat_aktual-tipe"),
+			(contoh(berat_aktual=7.01), "berat_aktual-rentang"),
+			(contoh(berat_aktual=10**400), "berat_aktual-rentang"),
+			(contoh(gas_dibuang=3.01), "gas_dibuang-rentang"),
+			(contoh(tebal_plat=5.1), "tebal_plat-rentang"),
+			(contoh(tebal_cat=501), "tebal_cat-rentang"),
+			(contoh(tebal_cat=60.5), "tebal_cat-tipe"),
+			(contoh(torsi_valve=30.5), "torsi_valve-rentang"),
+			(contoh(bocor_awal=2), "bocor_awal-rentang"),
+			(contoh(bocor_awal="1"), "bocor_awal-tipe"),
+			(contoh(stempel_terbaca=1.0), "stempel_terbaca-tipe"),
+			(contoh(kelas="R5"), "kelas-rentang"),
+			(contoh(kelas="r3"), "kelas-rentang"),
+			(contoh(kelas=["R3"]), "kelas-tipe"),
+			(contoh(kelas=_HAPUS), "kelas-wajib"),
+			(contoh(kode_stempel="<b>x</b>"), "kode_stempel-rentang"),
+			(contoh(kode_stempel="a`b"), "kode_stempel-rentang"),
+			(contoh(kode_stempel="a" * 141), "kode_stempel-rentang"),
+			(contoh(kode_stempel="a\x00b"), "kode_stempel-rentang"),
+			(contoh(kode_stempel="a\u2028b"), "kode_stempel-rentang"),
+			(contoh(kode_stempel="a\ud800b"), "kode_stempel-rentang"),
+			(contoh(kode_stempel=5), "kode_stempel-tipe"),
+			(contoh(waktu_baca=iso(60, None).replace("+00:00", "")[:19]), "waktu_baca-tipe"),
+			(contoh(waktu_baca="kemarin"), "waktu_baca-tipe"),
+			(contoh(waktu_baca=1730000000), "waktu_baca-tipe"),
+			(contoh(waktu_baca="0001-01-01T00:00:00+14:00"), "waktu_baca-rentang"),
+			(contoh(waktu_baca=_HAPUS), "waktu_baca-wajib"),
+			(contoh(tabung="DLC-1"), "tabung-tipe"),
+			(contoh(tabung=_HAPUS), "tabung-wajib"),
+			(bersarang("kode", "A/B"), "kode-rentang"),
+			(bersarang("kode", "A B"), "kode-rentang"),
+			(bersarang("kode", "a" * 65), "kode-rentang"),
+			(bersarang("kode", 12345), "kode-tipe"),
+			(bersarang("kode_pabrikan", ""), "kode_pabrikan-wajib"),
+			(bersarang("no_seri", "<x>"), "no_seri-rentang"),
+			(bersarang("tahun_pembuatan", 1969), "tahun_pembuatan-rentang"),
+			(bersarang("tahun_pembuatan", datetime.now().year + 1), "tahun_pembuatan-rentang"),
+			(bersarang("berat_tertulis", 6.5), "berat_tertulis-rentang"),
+			(bersarang("plant_floor", pf2), "field-asing"),
+			(contoh(jejak="x"), "jejak-tipe"),
+			(contoh(jejak=[1]), "jejak-tipe"),
+			(jejak_ubah(lambda j: j.__setitem__(1, dict(j[0]))), "langkah-rentang"),
+			(jejak_ubah(lambda j: j[0].update(langkah=0)), "langkah-rentang"),
+			(jejak_ubah(lambda j: j[0].update(langkah="1")), "langkah-tipe"),
+			(jejak_ubah(lambda j: j[0].update(waktu="25:00:00")), "waktu-rentang"),
+			(jejak_ubah(lambda j: j[0].update(waktu="8:00")), "waktu-rentang"),
+			(jejak_ubah(lambda j: j[0].update(status="OK")), "status-rentang"),
+			(jejak_ubah(lambda j: j[0].update(bukti="x.png")), "bukti-rentang"),
+			(jejak_ubah(lambda j: j[0].update(hasil="<img src=x>")), "hasil-rentang"),
+			(jejak_ubah(lambda j: j[0].update(stasiun="Lain")), "field-turunan"),
+			(jejak_ubah(lambda j: j[0].update(sumber="Lain")), "field-turunan"),
+			(jejak_ubah(lambda j: j[0].update(segel="x")), "field-asing"),
+			(contoh(jejak=[dict(jejak()[0], langkah=k) for k in range(1, 20)]), "jejak-rentang"),
+		]
+		h8 = kirim_oleh(m1, [r for r, _ in kasus])
+		for (r, harap), x in zip(kasus, h8["hasil"], strict=True):
+			assert x == {"id_mesin": r["id_mesin"], "hasil": "tolak", "alasan": harap}, (harap, x)
+		teks = json.dumps(h8)
+		assert "<b>" not in teks and "<img" not in teks and "Traceback" not in teks
+		assert not frappe.local.message_log, "a refusal left a message for the machine"
+
+		# accepted edge values: -0.0, R2 without uji tekan, bools for checks, no trail, the ignored BPT keys
+		ok = [
+			contoh(gas_dibuang=-0.0),
+			contoh(kelas="R2", p1=None, p2=None),
+			contoh(bocor_awal=False, valve_diganti=True, stempel_terbaca=True),
+			contoh(jejak=_HAPUS),
+			contoh(jejak=[]),
+			contoh(id_mesin="A.b_c:d-9" + "x" * 55),
+			contoh(waktu_baca=iso(30, UTC).replace("+00:00", "Z")),
+		]
+		h9 = kirim_oleh(m1, ok)
+		assert [x["hasil"] for x in h9["hasil"]] == ["baru"] * len(ok), h9
+		assert retest_dari(m1, ok[0]["id_mesin"]).gas_dibuang == 0
+
+		# id_mesin: shape refused without echo; twice in one batch (case folded like MariaDB) -> id_mesin-ganda
+		for salah in ("a b", "", "x" * 65, 5, None, "é", "<x>"):
+			r = contoh()
+			r["id_mesin"] = salah
+			x = satu(kirim_oleh(m1, [r]))
+			assert x["hasil"] == "tolak" and x["id_mesin"] is None, (salah, x)
+			assert x["alasan"] in ("id_mesin-tipe", "id_mesin-rentang", "id_mesin-wajib"), x
+		dup = idm()
+		h10 = kirim_oleh(m1, [contoh(dup), contoh(dup.upper()), contoh(dup)])
+		assert [x.get("alasan") for x in h10["hasil"]] == [None, "id_mesin-ganda", "id_mesin-ganda"], h10
+		# a case-only variant of a stored key is refused, never answered with the other retest
+		x = satu(kirim_oleh(m1, [contoh(id1.upper())]))
+		assert x == {"id_mesin": id1.upper(), "hasil": "tolak", "alasan": "id_mesin-bentrok"}, x
+
+		# another BPT's cylinder: refused while it sits at that BPT (any case of its code), taken once shipped;
+		# a machine never rewrites a cylinder's identity
+		x = satu(kirim_oleh(m2, [contoh(kode_tabung=k1)]))
+		assert x["alasan"] == "tabung-bpt-lain", x
+		x = satu(kirim_oleh(m2, [contoh(kode_tabung=k1.lower())]))
+		assert x["alasan"] == "tabung-bpt-lain", x
+		t = frappe.get_doc("Tabung LPG", k1)
+		assert (t.jumlah_retest, t.bpt_terakhir) == (1, pf)
+		t.status = "Beredar"
+		t.save(ignore_permissions=True)
+		lain = contoh(kode_tabung=k1)
+		lain["tabung"].update(kode_pabrikan="XXX", no_seri="999", tahun_pembuatan=2001)
+		x = satu(kirim_oleh(m2, [lain]))
+		assert x["hasil"] == "baru", x
+		t = frappe.db.get_value("Tabung LPG", k1, "*", as_dict=True)
+		assert (t.jumlah_retest, t.bpt_terakhir, t.kode_pabrikan, t.no_seri, t.tahun_pembuatan) == (
+			2,
+			pf2,
+			"DLC",
+			"1234567",
+			2015,
+		), t
+		assert retest_dari(m2, lain["id_mesin"]).retest_ke == 2
+		# the account's own afkir cylinder may be retested again; k1 is now pf2's, refused for m1
+		assert satu(kirim_oleh(m1, [contoh(kode_tabung=r7.tabung, bocor_awal=0)]))["hasil"] == "baru"
+		assert satu(kirim_oleh(m1, [contoh(kode_tabung=k1)]))["alasan"] == "tabung-bpt-lain"
+
+		# a machine whose BPT is gone or empty is refused before anything is read
+		frappe.db.set_value("User", m2, "bpt_mesin_bpt", None, update_modified=False)
+		try:
+			kirim_oleh(m2, [contoh()])
+			raise AssertionError("a machine without bpt_mesin_bpt reached the batch")
+		except frappe.PermissionError:
+			frappe.clear_messages()
+		frappe.db.set_value("User", m2, "bpt_mesin_bpt", pf2, update_modified=False)
+
+		# per-account rate limit, first for a machine (leak-hunter RISK 3): 429 past the limit, nothing written,
+		# one audit line a minute however often it is hit
+		frappe.cache.delete(_kunci_batas(m1))
+		frappe.cache.delete(replikasi.kunci_tolak("mesin-batas", m1))
+		jumlah = frappe.db.count("Retest Tabung")
+
+		def baris_batas():
+			isi = "".join(
+				open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*"))
+			)
+			return [
+				b for b in isi.splitlines() if '"hasil":"tolak:mesin:batas"' in b and f'"user":"{m1}"' in b
+			]
+
+		lama = set(baris_batas())
+		with konfig_uji(bpt_mesin_batas_panggil=2):
+			for _ in range(2):
+				assert ditolak_param(lambda: kirim_oleh(m1, [], 1))
+			for _ in range(4):
+				try:
+					kirim_oleh(m1, [contoh()])
+					raise AssertionError("over the limit, kirim still ran")
+				except frappe.RateLimitExceededError as e:
+					frappe.clear_messages()
+					assert "Ditolak. ID" in str(e)
+			assert frappe.db.count("Retest Tabung") == jumlah
+			assert len(set(baris_batas()) - lama) == 1, "a refusal over the limit must log once a minute"
+		assert frappe.cache.ttl(_kunci_batas(m1)) > 0, "the limit's counter must expire"
+		for rusak in ("x", 0, -1, None):
+			frappe.cache.delete(_kunci_batas(m1))
+			with konfig_uji(bpt_mesin_batas_panggil=rusak):
+				try:
+					kirim_oleh(m1, [contoh()])
+					ok_ = rusak is None  # unset falls back to BATAS_PANGGIL_MESIN
+				except frappe.PermissionError:
+					frappe.clear_messages()
+					ok_ = rusak is not None
+				assert ok_, f"bpt_mesin_batas_panggil {rusak!r}"
+
+	# Task 1 carry-over: Desk-style retests store id_mesin NULL, never '', so the unique index never collides
+	frappe.set_user("Administrator")
+	kd = kode()
+	frappe.get_doc(
+		{
+			"doctype": "Tabung LPG",
+			"tabung_code": kd,
+			"kode_pabrikan": "DLC",
+			"no_seri": "1",
+			"status": "Dalam Retest",
+		}
+	).insert(ignore_permissions=True)
+	nama = []
+	for _ in range(2):
+		d = frappe.get_doc(
+			{
+				"doctype": "Retest Tabung",
+				"tabung": kd,
+				"plant_floor": pf,
+				"waktu_baca": frappe.utils.now_datetime(),
+			}
+		).insert(ignore_permissions=True)
+		nama.append(d.name)
+	assert (
+		frappe.db.sql(
+			"select count(*) from `tabRetest Tabung` where name in %s and id_mesin is null", [nama]
+		)[0][0]
+		== 2
+	), "a Desk retest stored id_mesin as '' instead of NULL"
+
+
+_HAPUS = object()  # a test marker: drop this key from the sample retest
