@@ -144,11 +144,12 @@ def _jaga_mesin() -> frappe._dict:
 		frappe.throw(f"Ditolak. ID {id}", frappe.PermissionError)
 	# the per-account limit before anything else (sumber._jaga's pattern): count first, then give the window, so a
 	# key never lives without a TTL; a refusal over the limit logs once a minute, not once per call
-	try:
-		batas = int(replikasi.konfig("bpt_mesin_batas_panggil", BATAS_PANGGIL_MESIN))
-		if batas < 1:
-			raise ValueError
-	except TypeError, ValueError:
+	# a positive int, or its digits as a string (`bench set-config` without --parse); a bool, a float or
+	# anything else fails closed
+	batas = replikasi.konfig("bpt_mesin_batas_panggil", BATAS_PANGGIL_MESIN)
+	if type(batas) is str and batas.isascii() and batas.isdigit():
+		batas = int(batas)
+	if type(batas) is not int or batas < 1:
 		replikasi.tolak("mesin:batas-config", **info)
 	kunci = _kunci_batas(user)
 	n = frappe.cache.incrby(kunci, 1)
@@ -218,7 +219,7 @@ TABUNG = {  # the cylinder's identity: used only when kirim creates it, never wr
 	"berat_tertulis": ("float", 4, 6),
 }
 TABUNG_WAJIB = ("kode", "kode_pabrikan", "no_seri")  # Tabung LPG's mandatory fields
-KUNCI_RETEST = frozenset(("id_mesin", "waktu_baca", "kelas", "tabung", "jejak", *UKUR))
+KUNCI_RETEST = frozenset(("id_mesin", "waktu_baca", "kelas", "jejak", *TABUNG, *UKUR))  # flat, spec §6.7
 KUNCI_JEJAK = frozenset(("langkah", "waktu", "hasil", "status", "bukti"))
 
 
@@ -380,14 +381,7 @@ def _periksa(r: dict, plant_floor: str) -> dict:
 		raise _Tolak("kelas-rentang")
 	data["kelas"] = kelas
 
-	t = r.get("tabung")
-	if t is None:
-		raise _Tolak("tabung-wajib")
-	if type(t) is not dict:
-		raise _Tolak("tabung-tipe")
-	if not set(TABUNG).issuperset(t):
-		raise _Tolak("field-asing")
-	data["tabung"] = {k: _nilai(k, t.get(k), spek) for k, spek in TABUNG.items()}
+	data["tabung"] = {k: _nilai(k, r.get(k), spek) for k, spek in TABUNG.items()}
 	for k in TABUNG_WAJIB:
 		if not data["tabung"][k]:
 			raise _Tolak(f"{k}-wajib")
@@ -458,16 +452,23 @@ def _tulis(jaga: frappe._dict, data: dict, kunci: str, stasiun: dict[int, str]) 
 	# the cylinder row locked first: two retests of one cylinder (two batches at once) take turns, and
 	# retest_ke and jumlah_retest are read from the latest committed row
 	ada = frappe.db.sql(
-		"select name, status, bpt_terakhir, jumlah_retest from `tabTabung LPG` where name = %s for update",
+		"select name, status, bpt_terakhir, jumlah_retest, do_terakhir from `tabTabung LPG` where name = %s for update",
 		t["kode"],
 		as_dict=True,
 	)
 	if ada:
 		b = ada[0]
-		# a cylinder that sits at another BPT (not shipped back into circulation) is not this machine's to
-		# retest: it would take the cylinder out of that BPT's stock and DOs (pengiriman.isi)
-		if b.bpt_terakhir and b.bpt_terakhir != jaga.plant_floor and b.status != "Beredar":
+		# fail closed: an existing cylinder is this machine's only when its last BPT is this one, or when it was
+		# shipped back into circulation (Beredar: it may come to any BPT). Anything else, an empty bpt_terakhir
+		# included, would let a machine take a cylinder out of another BPT's stock and DOs (pengiriman.isi)
+		if b.bpt_terakhir != jaga.plant_floor and b.status != "Beredar":
 			raise _Tolak("tabung-bpt-lain")
+		if b.bpt_terakhir != jaga.plant_floor and b.do_terakhir:
+			# the last DO is another company's: Tabung LPG.do_terakhir would make it readable here (Paket Max).
+			# A document save, so the change log records it
+			tabung = frappe.get_doc("Tabung LPG", b.name, for_update=True)
+			tabung.do_terakhir = None
+			tabung.save(ignore_permissions=True)
 		nama_tabung, ke = b.name, (b.jumlah_retest or 0) + 1
 	else:
 		frappe.get_doc(
@@ -638,7 +639,8 @@ SESI_UJI = "cek-mesin-sesi@contoh.invalid"  # signs in as a plain Website User, 
 DESK_UJI = "cek-mesin-desk@contoh.invalid"  # a Desk user with its own API key
 GANDA_UJI = "cek-mesin-ganda@contoh.invalid"  # a replication user that also holds Mesin BPT
 GERBANG_UJI = "cek-gerbang-mesin-" + "x" * 32  # a test secret for bpt_mesin_gerbang (>= 32 characters)
-PEMILIK_DEMO = "pemilik@sumedang.test"  # a real account buat_mesin must never take over
+PEMILIK_DEMO = "pemilik@sumedang.test"
+OPERATOR_2 = "operator@mebidangro.test"  # a demo operator of a second BPT (_check_kirim)  # a real account buat_mesin must never take over
 
 
 def _lantai_uji() -> str:
@@ -1129,10 +1131,11 @@ def _uji_kirim(akun: list):
 	from bpt.replikasi import konfig_uji
 
 	pf = _lantai_uji()
-	pf2 = frappe.db.get_value(
-		"Plant Floor", {"bpt_kode": ("not in", [SITUS_UJI, ""]), "name": ("!=", pf)}, "name"
+	# the second BPT is the demo operator's, so api.find can be asked as a reader of that BPT
+	pf2 = frappe.db.get_value("User Permission", {"user": OPERATOR_2, "allow": "Plant Floor"}, "for_value")
+	assert pf2 and pf2 != pf and frappe.db.get_value("Plant Floor", pf2, "bpt_kode"), (
+		f"{OPERATOR_2} with one BPT that has a bpt_kode is needed: run bpt.setup.seed_demo"
 	)
-	assert pf2, "a second BPT with a bpt_kode is needed: run bpt.setup.seed_demo"
 
 	def akun_uji(lantai):
 		kode = frappe.db.get_value("Plant Floor", lantai, "bpt_kode")
@@ -1192,13 +1195,11 @@ def _uji_kirim(akun: list):
 			"id_mesin": id_mesin or idm(),
 			"waktu_baca": iso(),
 			"kelas": "R3",
-			"tabung": {
-				"kode": kode_tabung or kode(),
-				"kode_pabrikan": "DLC",
-				"no_seri": "1234567",
-				"tahun_pembuatan": 2015,
-				"berat_tertulis": 5.0,
-			},
+			"kode": kode_tabung or kode(),
+			"kode_pabrikan": "DLC",
+			"no_seri": "1234567",
+			"tahun_pembuatan": 2015,
+			"berat_tertulis": 5.0,
 			"gas_dibuang": 0.2,
 			"bocor_awal": 0,
 			"valve_diganti": False,
@@ -1324,7 +1325,7 @@ def _uji_kirim(akun: list):
 		h3 = kirim_oleh(m1, [a, b, c])
 		assert [x["hasil"] for x in h3["hasil"]] == ["baru", "tolak", "baru"], h3
 		assert h3["hasil"][1] == {"id_mesin": b["id_mesin"], "hasil": "tolak", "alasan": "p1-tipe"}, h3
-		assert not retest_dari(m1, b["id_mesin"]) and not frappe.db.exists("Tabung LPG", b["tabung"]["kode"])
+		assert not retest_dari(m1, b["id_mesin"]) and not frappe.db.exists("Tabung LPG", b["kode"])
 		assert frappe.db.count("Jejak Proses Tabung") == jejak_sebelum + 36
 
 		# 4. a derived value sent by the machine -> field-turunan; an unknown key -> field-asing
@@ -1353,7 +1354,7 @@ def _uji_kirim(akun: list):
 
 		# 6. one cylinder twice in a batch, newest first: retest_ke follows waktu_baca (Review Focus 5)
 		k6, baru6, lama6 = kode(), contoh(waktu_baca=iso(10)), contoh(waktu_baca=iso(50))
-		baru6["tabung"]["kode"] = lama6["tabung"]["kode"] = k6
+		baru6["kode"] = lama6["kode"] = k6
 		h6 = kirim_oleh(m1, [baru6, lama6])
 		assert [x["hasil"] for x in h6["hasil"]] == ["baru", "baru"], h6
 		assert retest_dari(m1, lama6["id_mesin"]).retest_ke == 1
@@ -1415,9 +1416,7 @@ def _uji_kirim(akun: list):
 
 		# security: type confusion, ranges, text, keys, trail, id_mesin
 		def bersarang(kunci, nilai):
-			r = contoh()
-			r["tabung"][kunci] = nilai
-			return r
+			return contoh(**{kunci: nilai})
 
 		def jejak_ubah(fn):
 			r = contoh()
@@ -1466,8 +1465,9 @@ def _uji_kirim(akun: list):
 			(contoh(waktu_baca=1730000000), "waktu_baca-tipe"),
 			(contoh(waktu_baca="0001-01-01T00:00:00+14:00"), "waktu_baca-rentang"),
 			(contoh(waktu_baca=_HAPUS), "waktu_baca-wajib"),
-			(contoh(tabung="DLC-1"), "tabung-tipe"),
-			(contoh(tabung=_HAPUS), "tabung-wajib"),
+			(contoh(tabung="DLC-1"), "field-asing"),
+			(contoh(kode=_HAPUS), "kode-wajib"),
+			(contoh(kode_pabrikan=_HAPUS), "kode_pabrikan-wajib"),
 			(bersarang("kode", "A/B"), "kode-rentang"),
 			(bersarang("kode", "A B"), "kode-rentang"),
 			(bersarang("kode", "a" * 65), "kode-rentang"),
@@ -1477,7 +1477,7 @@ def _uji_kirim(akun: list):
 			(bersarang("tahun_pembuatan", 1969), "tahun_pembuatan-rentang"),
 			(bersarang("tahun_pembuatan", datetime.now().year + 1), "tahun_pembuatan-rentang"),
 			(bersarang("berat_tertulis", 6.5), "berat_tertulis-rentang"),
-			(bersarang("plant_floor", pf2), "field-asing"),
+			(contoh(tabung={"kode": "X"}), "field-asing"),
 			(contoh(jejak="x"), "jejak-tipe"),
 			(contoh(jejak=[1]), "jejak-tipe"),
 			(jejak_ubah(lambda j: j.__setitem__(1, dict(j[0]))), "langkah-rentang"),
@@ -1539,7 +1539,7 @@ def _uji_kirim(akun: list):
 		t.status = "Beredar"
 		t.save(ignore_permissions=True)
 		lain = contoh(kode_tabung=k1)
-		lain["tabung"].update(kode_pabrikan="XXX", no_seri="999", tahun_pembuatan=2001)
+		lain.update(kode_pabrikan="XXX", no_seri="999", tahun_pembuatan=2001)
 		x = satu(kirim_oleh(m2, [lain]))
 		assert x["hasil"] == "baru", x
 		t = frappe.db.get_value("Tabung LPG", k1, "*", as_dict=True)
@@ -1554,6 +1554,51 @@ def _uji_kirim(akun: list):
 		# the account's own afkir cylinder may be retested again; k1 is now pf2's, refused for m1
 		assert satu(kirim_oleh(m1, [contoh(kode_tabung=r7.tabung, bocor_awal=0)]))["hasil"] == "baru"
 		assert satu(kirim_oleh(m1, [contoh(kode_tabung=k1)]))["alasan"] == "tabung-bpt-lain"
+
+		# fail closed: a cylinder with no last BPT that is not Beredar (made in Desk, say) is nobody's to take
+		kosong = kode()
+		frappe.get_doc(
+			{
+				"doctype": "Tabung LPG",
+				"tabung_code": kosong,
+				"kode_pabrikan": "DLC",
+				"no_seri": "1",
+				"status": "Dalam Retest",
+			}
+		).insert(ignore_permissions=True)
+		x = satu(kirim_oleh(m1, [contoh(kode_tabung=kosong)]))
+		assert x["alasan"] == "tabung-bpt-lain", x
+
+		# a Beredar cylinder that comes from another BPT loses that BPT's DO link (another company's DO must not
+		# become readable here), through a logged save
+		dn = frappe.db.get_value("Delivery Note", {"docstatus": 1}, "name")
+		assert dn, "a submitted Delivery Note is needed: run bpt.setup.seed_demo"
+		kb = kode()
+		assert satu(kirim_oleh(m2, [contoh(kode_tabung=kb)]))["hasil"] == "baru"
+		t = frappe.get_doc("Tabung LPG", kb)
+		t.status, t.do_terakhir = "Beredar", dn
+		t.save(ignore_permissions=True)
+		with konfig_uji(bpt_mode="sumber"):
+			log_tabung = frappe.db.count("Log Replikasi", {"ref_doctype": "Tabung LPG", "nama": kb})
+			assert satu(kirim_oleh(m1, [contoh(kode_tabung=kb)]))["hasil"] == "baru"
+			t = frappe.db.get_value("Tabung LPG", kb, ["bpt_terakhir", "do_terakhir"], as_dict=True)
+			assert (t.bpt_terakhir, t.do_terakhir) == (pf, None), t
+			assert frappe.db.count("Log Replikasi", {"ref_doctype": "Tabung LPG", "nama": kb}) > log_tabung
+
+		# api.find by serial: a machine creating a cylinder with another BPT's serial must not hide that one
+		from bpt import api
+
+		seri = "SERI" + acak
+		k_asli = kode()
+		r_asli = contoh(kode_tabung=k_asli, no_seri=seri, waktu_baca=iso(40))
+		assert satu(kirim_oleh(m2, [r_asli]))["hasil"] == "baru"
+		assert satu(kirim_oleh(m1, [contoh(no_seri=seri, waktu_baca=iso(20))]))["hasil"] == "baru"
+		frappe.set_user(OPERATOR_2)
+		try:
+			ketemu = api.find(seri)
+		finally:
+			frappe.set_user("Administrator")
+		assert ketemu == {"doctype": "Tabung LPG", "name": k_asli}, ketemu
 
 		# a machine whose BPT is gone or empty is refused before anything is read
 		frappe.db.set_value("User", m2, "bpt_mesin_bpt", None, update_modified=False)
@@ -1592,15 +1637,15 @@ def _uji_kirim(akun: list):
 			assert frappe.db.count("Retest Tabung") == jumlah
 			assert len(set(baris_batas()) - lama) == 1, "a refusal over the limit must log once a minute"
 		assert frappe.cache.ttl(_kunci_batas(m1)) > 0, "the limit's counter must expire"
-		for rusak in ("x", 0, -1, None):
+		for rusak in ("x", 0, -1, True, 1.5, "1.5", " 6", None, "60"):
 			frappe.cache.delete(_kunci_batas(m1))
 			with konfig_uji(bpt_mesin_batas_panggil=rusak):
 				try:
 					kirim_oleh(m1, [contoh()])
-					ok_ = rusak is None  # unset falls back to BATAS_PANGGIL_MESIN
+					ok_ = rusak in (None, "60")  # unset falls back to BATAS_PANGGIL_MESIN
 				except frappe.PermissionError:
 					frappe.clear_messages()
-					ok_ = rusak is not None
+					ok_ = rusak not in (None, "60")
 				assert ok_, f"bpt_mesin_batas_panggil {rusak!r}"
 
 	# Task 1 carry-over: Desk-style retests store id_mesin NULL, never '', so the unique index never collides

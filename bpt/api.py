@@ -188,7 +188,10 @@ def find(q: str) -> dict | None:
 	for doctype in ("Retest Tabung", "Tabung LPG"):
 		if frappe.db.exists(doctype, q) and peran.boleh(doctype, "read", doc=q):
 			return {"doctype": doctype, "name": q}
-	name = frappe.db.get_value("Tabung LPG", {"no_seri": q}, "name")
-	if name and peran.boleh("Tabung LPG", "read", doc=name):
-		return {"doctype": "Tabung LPG", "name": name}
+	# a serial is not unique (a machine can create a cylinder with another BPT's serial): the first match the
+	# user may read, never the first match overall checked afterwards, which would hide the user's own cylinder
+	if q and peran.boleh("Tabung LPG", "read"):
+		for name in frappe.get_list("Tabung LPG", filters={"no_seri": q}, pluck="name", limit=20):
+			if peran.boleh("Tabung LPG", "read", doc=name):
+				return {"doctype": "Tabung LPG", "name": name}
 	return None
