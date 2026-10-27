@@ -87,7 +87,7 @@ bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refus
 bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5, audit log, tarik pages, cursor ahead of the source or below the purge line → 417, ringkasan/daftar/ambil, the alokasi push (WSGI; commits throwaway users and two Alokasi rows' figures, puts them back; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.akun._check  # accounts per mode: Pertamina roles refused on the cloud, owner roles on the copy, 2FA on the copy; part 1 rolled back, part 2 real sign-ins, resets and tokens (commits throwaway users, briefly switches 2FA on as a copy and restores it; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pertamina's methods in a faked copy: refusals (Administrator, System Manager, replication user, owner by SQL, other roles, self-deactivation), the temporary-password marker and its gate, 24 h expiry, password change, 2FA reset, audit log without passwords; rolled back, needs migrate and seed_demo
-bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up in a faked salinan; rolled back
+bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, including stored ones (nama_tidak_aman); rolled back
 ```
 
@@ -244,7 +244,7 @@ so use `python3.14`).
   read-only for everyone (Property Setter from `alokasi.baca_saja_cloud`; `alokasi.cek_tulis` refuses a change, or a
   new row with figures, without `frappe.flags.bpt_replikasi`) and `contoh()` is refused (`seed_demo` skips it).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, the user's MOR and the registered list `terdaftar`, for the map),
-  `twin_snapshot(plant_floor)`, `find(q)`. The day's `kpis` include `functional_test`, the cylinders through
+  `twin_snapshot(plant_floor)`, `find(q)`, `status_salinan()` (the copy's "Data per HH:MM" badge: `{data_per, jeda_menit, tahap}` from Status Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
 - `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set. P1 and P2 (cloud side,
   endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi push (`sumber.alokasi` ← `salinan.dorong_alokasi`); on-prem (P3, in progress): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). Modules, rules and checks: `.claude/rules/replikasi.md`.
