@@ -86,10 +86,17 @@ def _pindah(doc, dari, ke, wajib=False):
 	kode = tuple(r.tabung for r in doc.get("bpt_tabung"))
 	if not kode:
 		return
-	ada = frappe.db.sql_list(
-		"""select name from `tabTabung LPG` where name in %s and status = %s and ifnull(do_terakhir, '') = %s
-		for update""",
-		(kode, dari[0], dari[1] or ""),
+	# only cylinders still at this company's BPTs, both directions: a return DO's cancel matches (Siap Kirim, no DO),
+	# which a cylinder another company's machine has since retested also is (mesin.kirim takes Beredar cylinders)
+	milik = tuple(peran.bpt_dari(doc.company))
+	ada = (
+		frappe.db.sql_list(
+			"""select name from `tabTabung LPG` where name in %s and status = %s and ifnull(do_terakhir, '') = %s
+			and bpt_terakhir in %s for update""",
+			(kode, dari[0], dari[1] or "", milik),
+		)
+		if milik
+		else []
 	)
 	if wajib and len(ada) != len(kode):
 		frappe.throw(f"Status tabung berubah sejak DO dibuat: {', '.join(sorted(set(kode) - set(ada))[:10])}")
@@ -192,19 +199,34 @@ def _check():
 		from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_return
 
 		ret = make_sales_return(dn.name)
-		ret.items[0].qty = -1
-		ret.bpt_tabung = ret.bpt_tabung[:1]
+		ret.items[0].qty = -2
+		ret.bpt_tabung = ret.bpt_tabung[:2]
 		ret.insert(ignore_permissions=True)
 		ret.submit()
 		assert frappe.db.get_value("Tabung LPG", siap[0], ["status", "do_terakhir"]) == ("Siap Kirim", None)
+		# siap[1] leaves: shipped again and retested by another company's machine (mesin.kirim takes a Beredar
+		# cylinder), so it is (Siap Kirim, no DO) at that BPT. Cancelling the return must not pull it back
+		lain = frappe.db.get_value(
+			"Plant Floor", {"company": ("!=", company), "bpt_kode": ("is", "set")}, "name"
+		)
+		assert lain, "a second company's BPT is needed: run bpt.setup.seed_demo"
+		t = frappe.get_doc("Tabung LPG", siap[1])
+		t.bpt_terakhir = lain
+		t.save(ignore_permissions=True)
 		ret.cancel()
 		assert frappe.db.get_value("Tabung LPG", siap[0], ["status", "do_terakhir"]) == ("Beredar", dn.name)
+		assert frappe.db.get_value("Tabung LPG", siap[1], ["status", "do_terakhir", "bpt_terakhir"]) == (
+			"Siap Kirim",
+			None,
+			lain,
+		), "a return DO's cancel took back another company's cylinder"
 
 		# a cylinder retested after shipping keeps its new state when the old DO is cancelled
 		frappe.db.set_value("Tabung LPG", siap[2], {"status": "Afkir"}, update_modified=False)
 		dn.reload()
 		dn.cancel()
 		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[:2])}, pluck="status")) == {"Siap Kirim"}
+		assert frappe.db.get_value("Tabung LPG", siap[1], "bpt_terakhir") == lain
 		assert not any(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[:2])}, pluck="do_terakhir"))
 		assert frappe.db.get_value("Tabung LPG", siap[2], "status") == "Afkir"
 		frappe.db.set_value("Tabung LPG", siap[2], {"status": "Siap Kirim", "do_terakhir": None}, update_modified=False)

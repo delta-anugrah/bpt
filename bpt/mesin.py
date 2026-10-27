@@ -640,7 +640,7 @@ DESK_UJI = "cek-mesin-desk@contoh.invalid"  # a Desk user with its own API key
 GANDA_UJI = "cek-mesin-ganda@contoh.invalid"  # a replication user that also holds Mesin BPT
 GERBANG_UJI = "cek-gerbang-mesin-" + "x" * 32  # a test secret for bpt_mesin_gerbang (>= 32 characters)
 PEMILIK_DEMO = "pemilik@sumedang.test"
-OPERATOR_2 = "operator@mebidangro.test"  # a demo operator of a second BPT (_check_kirim)  # a real account buat_mesin must never take over
+OPERATOR_2 = "operator@mebidangro.test"  # _check_kirim: its BPT is the second machine's, and api.find runs as it  # a real account buat_mesin must never take over
 
 
 def _lantai_uji() -> str:

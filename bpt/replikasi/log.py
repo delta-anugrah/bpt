@@ -518,13 +518,21 @@ def _check_jalur_tanpa_hook(maks, baris):
 	from bpt.replikasi import simpan
 
 	now = frappe.utils.now()
+	pf = frappe.db.get_value("Tabung LPG", {"status": "Siap Kirim"}, "bpt_terakhir", order_by="name")
 	siap = frappe.get_all(
-		"Tabung LPG", filters={"status": "Siap Kirim"}, pluck="name", limit=2, order_by="name"
+		"Tabung LPG",
+		filters={"status": "Siap Kirim", "bpt_terakhir": pf},
+		pluck="name",
+		limit=2,
+		order_by="name",
 	)
-	assert len(siap) == 2, "run bpt.setup.seed_demo first (Siap Kirim cylinders)"
+	assert pf and len(siap) == 2, "run bpt.setup.seed_demo first (Siap Kirim cylinders)"
 	m0 = maks()
-	pengiriman._pindah(
-		frappe._dict(bpt_tabung=[frappe._dict(tabung=t) for t in siap]),
+	pengiriman._pindah(  # _pindah moves only cylinders at the DO company's BPTs
+		frappe._dict(
+			company=frappe.db.get_value("Plant Floor", pf, "company"),
+			bpt_tabung=[frappe._dict(tabung=t) for t in siap],
+		),
 		("Siap Kirim", None),
 		("Beredar", "DN-CEK"),
 	)
