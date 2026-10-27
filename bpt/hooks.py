@@ -70,6 +70,7 @@ doc_events = {
 	# the copy's read-only fence (bpt/replikasi/kunci.py): refuses a write to a replicated DocType in mode salinan
 	"*": {
 		"before_insert": "bpt.replikasi.kunci.tolak_tulis",
+		"before_validate": "bpt.replikasi.kunci.tolak_tulis",
 		"validate": "bpt.replikasi.kunci.tolak_tulis",
 		"on_update": "bpt.replikasi.kunci.tolak_tulis",
 		"on_trash": "bpt.replikasi.kunci.tolak_tulis",

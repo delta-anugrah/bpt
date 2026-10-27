@@ -261,7 +261,10 @@ def boot(bootinfo):
 		bootinfo.bpt_hanya_baca = kunci.hanya_baca()
 		bootinfo.bpt_asisten = asisten.aktif()
 	except Exception:
-		frappe.log_error("BPT: peran.boot kunci")
+		try:
+			frappe.log_error("BPT: peran.boot kunci")
+		except Exception:  # boot must never fail, not even in its error path
+			pass
 		# no Asisten button when the flags are unknown (fail closed); the server fence answers any write anyway
 		bootinfo.setdefault("bpt_asisten", False)
 		bootinfo.setdefault("bpt_hanya_baca", [])

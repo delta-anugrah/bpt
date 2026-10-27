@@ -170,11 +170,12 @@ def ensure_setup():
 	for wtype in ("Otomatis", "Manual"):
 		if not frappe.db.exists("Workstation Type", wtype):
 			# a copy refuses writes to replicated DocTypes (replikasi/kunci.py); the cloud's rows replace these by name
+			lama = frappe.flags.bpt_replikasi
 			frappe.flags.bpt_replikasi = True
 			try:
 				frappe.get_doc({"doctype": "Workstation Type", "workstation_type": wtype}).insert(ignore_permissions=True)
 			finally:
-				frappe.flags.bpt_replikasi = False
+				frappe.flags.bpt_replikasi = lama
 	# Read only; Administrator writes. ERPNext grants these doctypes only to its own roles. Owners and operators read
 	# stations, downtime, stock and DOs on the Max package (Paket Max), the BPT itself on both; Pertamina reads the BPT
 	# (bpt/peran.py). BPT Live and the Asisten read stations through their BPT (api.twin_snapshot, kendali_twin).
@@ -412,10 +413,18 @@ TERJEMAHAN = {
 BANTUAN_SEMBUNYI = ("About", "Frappe Support", "Documentation", "User Forum", "Frappe School", "Report an Issue")
 
 
+def _tanpa_daftar():
+	"""A copy takes no sign-up and no account made by SSO (`oauth2_logins` creates Website Users while sign-up is
+	on): accounts are Admin Pertamina's. Server-side `blokir.SALINAN_METODE` refuses `sign_up` too."""
+	if mode() == "salinan" and not frappe.db.get_single_value("Website Settings", "disable_signup"):
+		frappe.db.set_single_value("Website Settings", "disable_signup", 1)
+
+
 def _ensure_brand():
 	"""Whitelabel the site as PERTA PAS: names, logos, Help menu, email footer. Also two security settings: System
 	Settings allow_error_traceback off, and OAuth Settings dynamic client registration off (a separate doctype, saved on
-	its own). Idempotent; runs on every migrate."""
+	its own). Idempotent; runs on every migrate. On a copy also Website Settings disable_signup."""
+	_tanpa_daftar()
 	for field, value in {
 		"app_name": BRAND,
 		"app_logo": LOGO,

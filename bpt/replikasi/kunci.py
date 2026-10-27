@@ -14,8 +14,9 @@ from bpt.replikasi import mode, skema
 
 TOLAK = "Data ini salinan dari cloud dan tidak bisa diubah di sini."
 # `on_update` beside the four of the spec: `doc.flags.ignore_validate` skips `validate`, and `on_update` still runs
-# (the exception rolls the request back)
-EVENT = ("before_insert", "validate", "on_update", "on_trash", "before_rename")
+# (the exception rolls the request back). `before_validate` runs before File's controller `validate`, whose
+# `handle_is_private_changed` does `db.set_value` on the attached-to row
+EVENT = ("before_insert", "before_validate", "validate", "on_update", "on_trash", "before_rename")
 HOOK = "bpt.replikasi.kunci.tolak_tulis"
 
 
@@ -24,7 +25,10 @@ def tolak_tulis(doc, method=None, *args, **kwargs):
 	`frappe.flags.bpt_replikasi`."""
 	if mode() != "salinan" or frappe.flags.bpt_replikasi:
 		return
-	if doc.doctype in skema.REPLIKA or doc.doctype in skema.ANAK:
+	dt = doc.doctype
+	if dt == "File":  # an attachment is a write to the row it hangs on (is_private toggles it with SQL)
+		dt = doc.get("attached_to_doctype")
+	if dt in skema.REPLIKA or dt in skema.ANAK:
 		frappe.throw(TOLAK, frappe.PermissionError)
 
 
@@ -79,6 +83,11 @@ def _check():
 		frappe.set_user("Administrator")
 		frappe.flags.bpt_replikasi = False
 		with konfig_uji(bpt_mode=None):  # standalone: nothing changes
+			frappe.db.set_single_value("Website Settings", "disable_signup", 0)
+			setup._tanpa_daftar()
+			assert not frappe.db.get_single_value("Website Settings", "disable_signup"), (
+				"tunggal lost its sign-up"
+			)
 			wt().insert().delete()
 			b = frappe._dict()
 			peran.boot(b)
@@ -122,6 +131,51 @@ def _check():
 			for dt in skema.REPLIKA:
 				assert ditolak(lambda dt=dt: tolak_tulis(frappe._dict(doctype=dt), "validate")), dt
 			tolak_tulis(frappe._dict(doctype="Alokasi Tabung"), "validate")  # not replicated
+			# an attachment to a replicated row: refused, and the is_private toggle can't touch the row
+			frappe.flags.bpt_replikasi = True
+			frappe.get_doc("Workstation Type", "Cek Kunci").db_set(
+				"description", "asli", update_modified=False
+			)
+			berkas = frappe.get_doc(
+				{
+					"doctype": "File",
+					"file_name": "cek.txt",
+					"content": "x",
+					"attached_to_doctype": "Workstation Type",
+					"attached_to_name": "Cek Kunci",
+					"attached_to_field": "description",
+					"is_private": 0,
+				}
+			).insert(
+				ignore_permissions=True
+			)  # made under the flag (a copy's own import); then the flag is off
+			frappe.flags.bpt_replikasi = False
+			assert ditolak(
+				lambda: frappe.get_doc(
+					{
+						"doctype": "File",
+						"file_name": "cek2.txt",
+						"content": "x",
+						"attached_to_doctype": "Workstation Type",
+						"attached_to_name": "Cek Kunci",
+						"attached_to_field": "description",
+					}
+				).insert(ignore_permissions=True)
+			), "File insert on a replicated row passed"
+			frappe.db.savepoint("cek_berkas")
+			assert ditolak(lambda: frappe.client.set_value("File", berkas.name, "is_private", 1)), (
+				"is_private passed"
+			)
+			frappe.db.rollback(save_point="cek_berkas")
+			assert frappe.db.get_value("Workstation Type", "Cek Kunci", "description") == "asli", (
+				"File changed the row"
+			)
+			# sign-up and SSO account creation off in the Website Settings (client-first; oauth2_logins makes Website Users)
+			frappe.db.set_single_value("Website Settings", "disable_signup", 0)
+			setup._tanpa_daftar()
+			assert frappe.db.get_single_value("Website Settings", "disable_signup") == 1, (
+				"sign-up left on a copy"
+			)
 			# with the flag the same operations pass (the applier's renames)
 			frappe.flags.bpt_replikasi = True
 			doc = frappe.get_doc("Workstation Type", "Cek Kunci")
