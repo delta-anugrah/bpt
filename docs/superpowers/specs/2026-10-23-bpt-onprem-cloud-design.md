@@ -26,7 +26,7 @@
   pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. **P3 tugas 1-10
   sudah diimplementasi di branch `feat/bpt-onprem-cloud`** (Downtime Entry keluar dari `REPLIKA`; endpoint `ringkasan`,
   `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add; akun per mode dan 2FA `akun.py`, T27, tugas 9; layar Admin Pertamina `pengguna-pertamina`, T26, tugas 10: sandi sementara lewat penanda server + gerbang, bukan reset paksa Frappe; reset 2FA oleh Admin Pertamina; dorong Alokasi on-prem → cloud §6.6, tugas 11: `sumber.alokasi` + `salinan.dorong_alokasi`, dicocokkan per Plant Floor, angka cloud read-only); tugas 12 selesai (`salinan._check_alokasi`, `alokasi._check_mode`; DocType Arsip Replikasi dan Status Replikasi),
-  tugas 13 (e2e dua site) belum, tugas 14 (penutupan docs) berjalan. Sisa: P3 tugas 13 dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
+  tugas 13 (e2e dua site) belum, tugas 14 (penutupan docs) berjalan. Jalur mesin (§6.7) tugas 1-4 sudah diimplementasi (akun mesin + gerbang token, `kirim`, `tools/mesin_tiruan.py`); tugas 5 (ujung ke ujung) menunggu P3 tugas 13 (dua site). Sisa: P3 tugas 13 dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
   yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; pertanyaan terbukanya dijawab di revisi 3.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,

@@ -257,7 +257,7 @@ so use `python3.14`).
   (`{"versi": 1, "retest": [...]}`, at most 200; each retest checked by type and range, stored through the controller at the
   account's BPT, answered `baru`/`sudah`/`tolak` with a code), `Retest Tabung.id_mesin` (idempotency key `<account>:<id_mesin>`);
   one audit line per batch in `logs/bpt.mesin.log`; gate, payload and config (`bpt_mesin`, `bpt_mesin_ip`, `bpt_mesin_gerbang`,
-  `bpt_mesin_batas_panggil`): `.claude/rules/replikasi.md`.
+  `bpt_mesin_batas_panggil`): `.claude/rules/replikasi.md`; the fake machine: `tools/mesin_tiruan.py` (`.claude/rules/tools.md`).
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
     without stock ledger (ERPNext's defaults), after clearing Stock Settings' default (the wizard's "Stores", whose
