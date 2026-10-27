@@ -112,7 +112,7 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
 - `bpt_mesin_batas_harian` (optional, default 4000): retests stored from machines per BPT and per insertion day (every account of the
   BPT counts, a resend does not, and a back-dated `waktu_baca` does not buy more), and also per claimed day (`tanggal`),
   below the copy's reconciliation limit of 5000 rows per BPT-day. Past it a retest is refused `batas-harian` before
-  any write. A parallel batch waits for the BPT's lock, so the cap is never overshot. A bad value (not a positive
+  any write. A parallel batch of the same BPT waits up to 5 s for the BPT's named lock (`GET_LOCK`), so the cap is never overshot; past that it answers HTTP 503 `sibuk` (nothing written, resend later). `migrate` adds two composite indexes on `tabRetest Tabung` for the counts. A bad value (not a positive
   integer or its digits) or one above 4000 (`cocok.DAFTAR_MAKS` minus 1000) refuses every call.
 - A refused call writes at most one audit line per machine, reason and minute to `bpt.replikasi.log` (the next line
   of that reason says `ditahan`: how many were held back); the batch line in
