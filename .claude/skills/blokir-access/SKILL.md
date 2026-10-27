@@ -24,7 +24,7 @@ Note the method or route and the message:
 | "Modul ini tidak dipakai di BPT." | `blokir.tolak` |
 | "Tidak diizinkan untuk BPT Anda." | `peran.saring` |
 | "Akun Anda belum diberi BPT. Hubungi admin." | `peran.saring`: the user has a scoped role but no scope |
-| "API token tidak diizinkan di BPT." | `replikasi.auth.saring_token`: an API key, OAuth bearer or Basic header from anyone but Administrator / System Manager. Nothing to allow-list; use a cookie session. One exception: the replication user (role `Replikasi BPT`) may call `replikasi.sumber.METODE` by token in mode sumber, and nothing else (`.claude/rules/replikasi.md`) |
+| "API token tidak diizinkan di BPT." | `replikasi.auth.saring_token`: an API key, OAuth bearer or Basic header from anyone but Administrator / System Manager. Nothing to allow-list; use a cookie session. Two exceptions: the replication user (role `Replikasi BPT`) may call `replikasi.sumber.METODE` by token in mode sumber, and a machine account (role `Mesin BPT`) `mesin.METODE` (`bpt.mesin.kirim`) by its own token in tunggal or sumber; nothing else (`.claude/rules/replikasi.md`). A `Frappe-Authorization-Source` header other than `User` gets "Modul ini tidak dipakai di BPT." from `blokir.tolak` |
 | "not found" on a route | `blokir.bundle.js` or a Page the role doesn't have |
 
 ## 2. Pick the list

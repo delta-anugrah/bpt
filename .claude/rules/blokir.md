@@ -46,7 +46,9 @@ List) but out of reach, for everyone including Administrator. To make something 
     `TULIS_TOLAK` (new number cards, saved reports, list settings), `frappe.automation.*` and
     `frappe.integrations.oauth2.*` (the OAuth provider: `authorize`, `get_token`, `register_client` are `allow_guest`,
     and BPT is never a provider; the trailing dot spares `oauth2_logins`, the SSO consumer the on-prem copy uses) are
-    refused outright.
+    refused outright. First of all, before the escape hatch and in every mode, a `Frappe-Authorization-Source`
+    header other than `User` is refused (Frappe would look an API key up in another DocType and take its `user`, or
+    answer 500 for one without `api_key`; replayed by `bpt.mesin._check`).
     It compares names case-insensitively and judges Desk records by what they stand for (Workspace, Workspace
     Sidebar, Report, Number Card, a print's `doc`, the docs in a bulk request's body). `WEB_TOLAK`: ERPNext's
     portal lists and the website pages (/orders, /support, /contact, /about, /me, …) answer Frappe's 404 page for

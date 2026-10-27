@@ -109,7 +109,7 @@ cloud memakainya untuk membuat baris Alokasi, dan di cloud hanya System Manager 
  browser --HTTPS + 2FA-->  app.<domain>  -->  Aplikasi BPT (bpt_mode = sumber)  <-- DB + Log Replikasi
    (cookie saja; header Authorization ditolak)       ^              ^
  Mesin BPT --HTTPS + token mesin--> mesin.<domain> --+              | hanya bpt.replikasi.sumber.METODE
-   (server block sendiri: 1 path, rate limit; §6.7)                 | (tarik, ringkasan, daftar, ambil, alokasi)
+   (server block sendiri: 1 path bpt.mesin.kirim, rate limit; §6.7)                 | (tarik, ringkasan, daftar, ambil, alokasi)
                            replikasi.<domain>  (server block sendiri: mTLS, daftar IP, gerbang, rate limit)
                                                                     ^
  ---------------------------- internet -----------------------------+---------------------
@@ -139,7 +139,7 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 | Plant Floor | `floor_name`, `company` (hanya teks namanya), `bpt_kode`, `bpt_kota`, `bpt_wilayah`, `bpt_target_harian`, `bpt_operator_keliling`, `bpt_data_contoh`, `bpt_lintang`, `bpt_bujur`, `bpt_mor` | `warehouse` (stok) |
 | Workstation | `workstation_name`, `workstation_type`, `plant_floor`, `status`, `production_capacity`, `bpt_stasiun`, `bpt_jumlah_operator`, `bpt_mati_sejak` | `hour_rate`, `workstation_costs`, `working_hours`, `holiday_list`, `warehouse`, `on_status_image`, `off_status_image` (file), `disabled`, `description` (teks bebas), `total_working_hours` |
 | Tabung LPG | `tabung_code`, `kode_pabrikan`, `no_seri`, `tahun_pembuatan`, `berat_tertulis`, `status`, `retest_terakhir`, `bpt_terakhir`, `retest_berikutnya`, `jumlah_retest` | `do_terakhir` (permlevel 1, data DO) |
-| Retest Tabung | semua field operasionalnya (`tabung` sampai `torsi_valve`) dan anak `jejak_proses` | - |
+| Retest Tabung | semua field operasionalnya (`tabung` sampai `torsi_valve`) dan anak `jejak_proses` | `id_mesin` (kunci idempotensi jalur mesin, §6.7; `REPLIKA` `tidak`) |
 | Jejak Proses Tabung (anak) | `idx`, `langkah`, `stasiun`, `waktu`, `sumber`, `hasil`, `status`, `bukti` | - |
 
 - Untuk semua DocType: `name`, `creation`, `modified`, `docstatus`, dan `idx` ikut dikirim.

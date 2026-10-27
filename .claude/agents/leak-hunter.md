@@ -55,7 +55,8 @@ Check every change against the bypass classes found so far:
     turns an API key or OAuth bearer into a user, so the request is Guest there and `peran._bebas` waves it through.
     `auth_hooks` → `replikasi.auth.saring_token` refuses header auth (token, bearer, Basic) for anyone but
     Administrator and System Manager on the cloud and standalone, for everyone (Administrator included) on the copy and on an
-    unknown mode, plus the replication user for `sumber.METODE` only (layer 4b, item 15). Look
+    unknown mode, plus the replication user for `sumber.METODE` only (layer 4b, item 15) and machine accounts for
+    `mesin.METODE` only (`auth._saring_mesin`, item 19). Look
     for a new endpoint, hook or integration user that relies on
     `frappe.session.user` in `before_request`; `frappe.integrations.oauth2.*` no longer refused by `blokir`; or OAuth
     dynamic registration back on (`setup` sets it off).
@@ -80,11 +81,18 @@ Check every change against the bypass classes found so far:
 18. Account and session gates (`replikasi/akun.py`): `cek_login`, `tolak_sesi` and its temporary-password gate (24 h expiry,
     server marker), a session of a 2FA user that did not come from an OTP-confirmed login, roles per mode, Admin Pertamina
     targets never Administrator, System Manager or the replication user, self-disable refused, `_lupa_login_otp` full scan.
+19. Machine accounts (`bpt/mesin.py`, `auth._saring_mesin`): anything a Mesin BPT token reaches beyond
+    `bpt.mesin.kirim` (another method, REST, a page or file, `cmd` spellings); a cookie session, Basic, another user's
+    key or a `Frappe-Authorization-Source` other than User (`blokir.tolak` refuses that header for everyone); a machine
+    holding any role besides Mesin BPT; `X-BPT-IP` trusted without the `X-BPT-Gerbang-Mesin` secret
+    (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block overwrites; `buat_mesin` whitelisted or taking over a
+    real account; a refusal any user can loop that writes an unthrottled audit line; the BPT taken from the payload
+    instead of `User.bpt_mesin_bpt`; a machine working on the copy.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
 replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back) (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi`) are also worth
-running. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.akun._check` and `bpt.replikasi.log._check` (part 2) also replay
+running. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to
 run rather than running them yourself.

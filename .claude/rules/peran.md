@@ -22,9 +22,11 @@ on the diff.
   added in Desk, and when a company's package (`Company.bpt_paket`) changes, which also gives or takes Paket Max
   (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`).
   Pertamina has none.
+- Mesin BPT (a BPT machine's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`) is not a
+  reading role: `.claude/rules/replikasi.md`, Machine ingestion.
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
-  Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User or Paket Max: not saved, not signed
-  in, an open session ended. `peran.atur` leaves the Paket Max of such a user alone (migrate must not fail). Tunggal
+  Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User, Paket Max or Mesin BPT: not saved,
+  not signed in, an open session ended. `peran.atur` leaves the Paket Max of such a user alone (migrate must not fail). Tunggal
   has no limit.
 - Admin Pertamina (Task 10, `replikasi/akun.py`) also holds Pertamina, so it reads every BPT like Pertamina (not scoped to one); on the Pengguna screen it manages
   Pertamina, Pertamina MOR and Admin Pertamina accounts on the copy only (`.claude/rules/replikasi.md`); `simpan_user` clears a user's

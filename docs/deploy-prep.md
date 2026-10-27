@@ -78,12 +78,29 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - Secrets (DB root password, Anthropic key, site `encryption_key`) outside git; site_config.json is per server.
 - Run `leak-hunter` (`.claude/agents/`) on any change to permissions, APIs, Asisten or reports before deploying it.
 - Header auth (API key, OAuth bearer, Basic) is refused for everyone but Administrator and System Manager, plus the
-  replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) (`replikasi.auth.saring_token`),
-  and the OAuth provider is off. On the on-prem copy header auth is refused for everyone, Administrator included (a
+  replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) and machine accounts for
+  `bpt.mesin.kirim` in tunggal or sumber (Machine ingestion, below) (`replikasi.auth.saring_token`),
+  and the OAuth provider is off. A `Frappe-Authorization-Source` header other than `User` is refused for everyone
+  (`blokir.tolak`). On the on-prem copy header auth is refused for everyone, Administrator included (a
   token skips the copy's 2FA): automate the copy with `bench execute`, never an API key. `bpt.replikasi.auth._check`
   confirms that gate (a Guest `register_client` creates nothing; a non-admin token request is refused; a System
   Manager's key works in tunggal and sumber and is refused on the copy). Migrate also sets
   `allow_error_traceback` 0 (`bpt.replikasi.auth._check` asserts it).
+
+## Machine ingestion (BPT machines post retests to the cloud)
+
+Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" is accepted too). Rules:
+`.claude/rules/replikasi.md` (Machine ingestion); design §6.7.
+
+- Accounts: `bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar':
+  ...}"` (tunggal or sumber only; never over HTTP). It writes `key:secret` to `keluar` (0600, no symlink) and
+  rotates on a rerun (the old key dies). Hand the file to the machine's vendor over a safe channel.
+- `bpt_mesin_ip` (optional): `{"<machine email>": ["<CIDR>", ...]}`. A machine with an entry must call from inside it,
+  read from `X-BPT-IP`. That header is trusted only together with `bpt_mesin_gerbang`.
+- `bpt_mesin_gerbang` (a random secret, at least 32 characters): nginx's `mesin.<domain>` server block must overwrite
+  `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (P4). When it is set, every machine call must carry
+  it; when a machine has an IP list and it is not set, or it is malformed (not a string of 32+), machine calls are
+  refused (fail closed). The main vhost must not forward either header, and must keep refusing `Authorization`.
 
 ## Replication (hybrid cloud / on-prem, P2 cloud side)
 
