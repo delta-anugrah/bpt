@@ -104,6 +104,10 @@ def _token_sendiri(user: str, cara: str, token: str, lapis: str, info: dict) -> 
 	key must be this user's own. A token login leaves session.sid = the user (frappe.set_user), never a hash."""
 	if cara.lower() != "token":
 		replikasi.tolak(f"{lapis}:bukan-token", **info)
+	# Frappe-Authorization-Source makes Frappe look the key up in another DocType and take its `user` field
+	sumber_auth = frappe.get_request_header("Frappe-Authorization-Source")
+	if sumber_auth and sumber_auth != "User":
+		replikasi.tolak(f"{lapis}:sumber-auth", **info)
 	kue = frappe.request.cookies.get("sid") or "Guest"
 	if kue != "Guest" or frappe.session.sid not in ("Guest", user):
 		replikasi.tolak(f"{lapis}:sesi", **info)
@@ -118,8 +122,11 @@ def _token_sendiri(user: str, cara: str, token: str, lapis: str, info: dict) -> 
 def _saring_mesin(user: str) -> None:
 	"""A machine account (role `mesin.PERAN`, §6.7, T24): only `mesin.METODE`, only by its own API token, only in
 	tunggal or sumber, only while `Mesin BPT` is its one role, and from an address on its IP list when site config
-	`bpt_mesin_ip` has one for it (`X-BPT-IP`, which nginx's `mesin.<domain>` block overwrites). Anything else is
-	refused with the generic text; the reason goes to the audit log as `mesin:<alasan>`."""
+	`bpt_mesin_ip` has one for it (`X-BPT-IP`, which nginx's `mesin.<domain>` block overwrites). `X-BPT-IP` is trusted
+	only behind the gate secret (like `sumber._jaga`): when site config `bpt_mesin_gerbang` is set, or the machine has
+	an IP list, `X-BPT-Gerbang-Mesin` (overwritten by the same nginx block) must equal it (>= 32 characters); a list
+	without the secret, or a malformed secret, fails closed. Anything else is refused with the generic text; the
+	reason goes to the audit log as `mesin:<alasan>`."""
 	import ipaddress
 
 	from bpt import blokir, mesin
@@ -136,11 +143,18 @@ def _saring_mesin(user: str) -> None:
 	if kind != "method" or nama not in mesin.METODE:
 		replikasi.tolak("mesin:metode", **info)
 	daftar_ip = replikasi.konfig("bpt_mesin_ip")
-	if daftar_ip is None:
-		return
-	if not isinstance(daftar_ip, dict):
+	if daftar_ip is not None and not isinstance(daftar_ip, dict):
 		replikasi.tolak("mesin:ip-config", **info)  # a malformed list fails closed for every machine
-	if user not in daftar_ip:
+	ada_ip = daftar_ip is not None and user in daftar_ip
+	gerbang = replikasi.konfig("bpt_mesin_gerbang")
+	if gerbang is not None or ada_ip:
+		# without the secret nginx adds, X-BPT-IP is whatever the caller wrote (the demo vhost passes headers on)
+		kiriman = frappe.get_request_header("X-BPT-Gerbang-Mesin") or ""
+		if not isinstance(gerbang, str) or len(gerbang) < 32:
+			replikasi.tolak("mesin:gerbang-config", **info)
+		if not hmac.compare_digest(gerbang.encode(), kiriman.encode("utf-8", "replace")):
+			replikasi.tolak("mesin:gerbang", **info)
+	if not ada_ip:
 		return
 	ip = (frappe.get_request_header("X-BPT-IP") or "")[:64]
 	info["ip"] = ip

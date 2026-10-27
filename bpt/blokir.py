@@ -466,7 +466,14 @@ def _ditolak(*_):
 def tolak(*args, **kwargs):
 	"""before_request: refuse Desk views, prints, exports and writes of anything blocked (403), however the request
 	spells it (`panggilan`)."""
-	if not getattr(frappe.local, "request", None) or buka():
+	if not getattr(frappe.local, "request", None):
+		return
+	# Frappe-Authorization-Source makes validate_auth look an API key up in another DocType (and take its `user`);
+	# a DocType without api_key answers 500. BPT keeps keys on User only, so refuse it first, in every mode and
+	# before the escape hatch (`buka`): this runs before validate_auth.
+	if (frappe.get_request_header("Frappe-Authorization-Source") or "User") != "User":
+		_ditolak()
+	if buka():
 		return
 	kind, nama, args = panggilan()
 	b = _kecil()
