@@ -109,7 +109,7 @@ so use `python3.14`).
   - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`; Company
     `on_update` → `peran.ubah` (the package).
 - `bpt/setup.py`:
-  - `ensure_setup` (mode salinan: the default company only, sign-up off) first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then `akun.pastikan` (role Admin Pertamina; on a copy 2FA by OTP app, also for System Manager), then adds the custom
+  - `ensure_setup` (mode salinan: the default company only, sign-up off) first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then `akun.pastikan` (role Admin Pertamina; on a copy 2FA by OTP app for every user, ends old sessions), then adds the custom
     fields, the Workstation Types Otomatis/Manual and the role permissions: BPT User and
     Pemilik BPT read Plant Floor and Company (`BACA_PRO`), Paket Max reads the rest (`BACA`: stations, downtime, stock,
     DOs, plus report on the stock views; it takes them off BPT User and Pemilik BPT on every migrate), Pertamina reads

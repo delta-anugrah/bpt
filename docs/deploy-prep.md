@@ -117,12 +117,15 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   Asisten, stock, DO or sign-up (Website Settings `disable_signup` is set by migrate); `seed_demo` is refused. After
   editing `hooks.py` restart the workers (the fence is a `doc_events` entry); after setting `bpt_mode salinan` run
   `migrate`.
-- **2FA on the copy:** `migrate` in mode salinan turns on 2FA by OTP app (issuer "PERTA PAS") for Pertamina, Pertamina
-  MOR, Admin Pertamina and System Manager (a password reset after N days stays off: Frappe checks the password age
+- **2FA on the copy:** `migrate` in mode salinan turns on 2FA by OTP app (issuer "PERTA PAS") for every user
+  (Pertamina, Pertamina MOR, Admin Pertamina, System Manager and any desk user a System Manager adds: the flag is on
+  Role "All"; a password reset after N days stays off: Frappe checks the password age
   before the OTP and answers with a reset key that signs in without one). Administrator is exempt (Frappe never asks
   it): use a named System Manager account on the copy, not Administrator, for day-to-day work. On top of Frappe's
   own check, the copy refuses any session of these users that did not come from a verified-OTP sign-in (reset key,
-  invitation, social/OAuth/LDAP, impersonation, or 2FA switched off later).
+  invitation, e-mailed login link, social/OAuth/LDAP, impersonation, or 2FA switched off later). The first `migrate`
+  that turns 2FA on ends every session of a user but Administrator. A reset-key page still changes the password
+  (no session, the key is cleared): the user then signs in normally with the OTP.
   - **Needs outgoing e-mail.** A user's first sign-in e-mails a link to the QR code (Frappe's OTP App enrolment).
     The copy has no Email Account, and without a default outgoing one Frappe raises "Please setup default outgoing
     Email Account" and the sign-in fails: nobody can enrol. Before creating users on the copy, set up an outgoing
