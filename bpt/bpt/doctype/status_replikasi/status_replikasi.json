@@ -29,13 +29,15 @@
    "fieldname": "alasan",
    "fieldtype": "Data",
    "label": "Alasan",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "kursor",
    "fieldtype": "Long Int",
    "label": "Kursor",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "data_per",
@@ -77,7 +79,8 @@
    "fieldname": "rekaman_total",
    "fieldtype": "Long Int",
    "label": "Rekaman total",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "alokasi_terkirim",
@@ -94,7 +97,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-27 14:00:00.000000",
+ "modified": "2026-10-27 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Status Replikasi",
@@ -111,6 +114,11 @@
   {
    "read": 1,
    "role": "Pertamina MOR"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager"
   }
  ],
  "read_only": 1,

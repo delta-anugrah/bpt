@@ -11,6 +11,7 @@ cloud `peran.ubah` does both from doc_events) and tell BPT Live to refetch.
 """
 
 import json
+import re
 from collections import Counter
 
 import frappe
@@ -22,6 +23,27 @@ PENGGUNA = "Administrator"  # `oleh` for simpan: the copy has no replication use
 STATUS = "Status Replikasi"
 POTONGAN = 500  # names per IN (...) query
 STRUKTUR = ("Plant Floor", "Workstation")  # a change here moves a MOR user's scope or an Alokasi row
+# Status Replikasi.alasan holds a short code only (a HalamanDitolak.alasan or a fixed code), never exception text:
+# Pertamina's badge may show it, and an exception can carry record content or a path
+POLA_ALASAN = re.compile(r"^[a-z-]+(:[A-Za-z .]+)?$")
+ALASAN_LAIN = "galat"  # stored instead of anything that is not a code
+ALASAN_MAKS = 140
+
+
+def alasan_aman(alasan) -> str:
+	"""`alasan` when it is a short code, else `ALASAN_LAIN`."""
+	if isinstance(alasan, str) and len(alasan) <= ALASAN_MAKS and POLA_ALASAN.fullmatch(alasan):
+		return alasan
+	return ALASAN_LAIN
+
+
+def tulis_status(nilai: dict) -> None:
+	"""Write fields of `Status Replikasi` in the caller's transaction (no controller save). Every writer goes
+	through here so `alasan` is always a code."""
+	nilai = dict(nilai)
+	if nilai.get("alasan") not in (None, ""):  # empty clears it
+		nilai["alasan"] = alasan_aman(nilai["alasan"])
+	frappe.db.set_single_value(STATUS, nilai)
 
 
 def _tolak(alasan: str):
@@ -92,14 +114,23 @@ def _plant_floor(dt: str, nama: list[str]) -> set[str]:
 	return hasil
 
 
-def _ganti_nama(g: dict) -> str:
+def _ganti_nama(g: dict, nanti: set[str]) -> str | None:
 	"""One rename: the old name must exist, the new one must not (a case- or accent-only rename of the same row is
-	fine; MariaDB's collation decides). Never a merge. Returns the stored old name."""
+	fine; MariaDB's collation decides). Never a merge. Returns the stored old name, or None when skipped.
+
+	A record created and renamed between two pulls reaches a copy that never had the old name: `sumber` still sends
+	the rename, plus the record under its new name (or a later rename of it). `nanti` holds the folded names this
+	page writes as `rekaman` or renames again later; a missing old name whose new name is in it is skipped, since
+	that later step carries the record. Any other missing old name refuses the page."""
 	dt, lama, baru = g["doctype"], g["lama"], g["baru"]
+	if lama == baru:
+		_tolak("ganti-nama")
 	baris_lama = frappe.db.sql(
 		f"select `name` from `tab{dt}` where `name` = %s for update", (lama,), pluck=True
 	)
-	if not baris_lama or lama == baru:
+	if not baris_lama:
+		if (dt, periksa._lipat(baru)) in nanti:
+			return None
 		_tolak("ganti-nama")
 	baris_baru = frappe.db.sql(f"select `name` from `tab{dt}` where `name` = %s", (baru,), pluck=True)
 	if baris_baru and baris_baru[0] != baris_lama[0]:
@@ -109,7 +140,7 @@ def _ganti_nama(g: dict) -> str:
 	try:
 		# rename_doc moves every local Link to the new name, as the cloud's rename did. The model's function (what
 		# frappe.rename_doc calls) takes ignore_permissions: the puller is not a Desk user's request
-		rename_doc(
+		jadi = rename_doc(
 			doctype=dt,
 			old=baris_lama[0],
 			new=baru,
@@ -121,6 +152,8 @@ def _ganti_nama(g: dict) -> str:
 		)
 	finally:
 		frappe.flags.bpt_replikasi = sebelumnya
+	if jadi != baru:
+		_tolak("ganti-nama")  # a before_rename hook changed the name: the copy would drift from the cloud
 	return baris_lama[0]
 
 
@@ -147,7 +180,8 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	carries a child name another local parent holds. `kursor` must be the copy's own stored cursor.
 
 	Order: validate; the archive brake (before any write); renames (`urutan` order); archives (`hapus`); upserts in
-	`REPLIKA` order; the link check; then `Status Replikasi.kursor` and `data_per`. Archives go before the upserts
+	`REPLIKA` order; the link check; `peran.sinkron` and `alokasi.sinkron` when a Plant Floor or Workstation changed;
+	then `Status Replikasi.kursor` and `data_per`. Archives go before the upserts
 	(the spec lists them last): `hapus` and `rekaman` never share a name (periksa), so the result is the same, and a
 	deleted parent's child names are free before a new record reuses them.
 
@@ -163,10 +197,14 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 			_tolak(f"batas-arsip:{dt}")
 
 	hasil = frappe._dict(rekaman={}, hapus=[], ganti_nama=[], plant_floor=set(), struktur=False)
-	for g in p["ganti_nama"]:
+	tulis = {(dt, periksa._lipat(r["name"])) for dt, daftar in p["rekaman"].items() for r in daftar}
+	for i, g in enumerate(p["ganti_nama"]):
 		dt = g["doctype"]
+		nanti = tulis | {(x["doctype"], periksa._lipat(x["lama"])) for x in p["ganti_nama"][i + 1 :]}
 		hasil.plant_floor |= _plant_floor(dt, [g["lama"]])
-		lama = _ganti_nama(g)
+		lama = _ganti_nama(g, nanti)
+		if lama is None:
+			continue
 		hasil.ganti_nama.append({"doctype": dt, "lama": lama, "baru": g["baru"]})
 		hasil.plant_floor |= _plant_floor(dt, [g["baru"]])
 		hasil.struktur |= dt in STRUKTUR
@@ -196,16 +234,23 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 		hasil.rekaman[dt] = nama
 		hasil.struktur |= dt in STRUKTUR
 	_cek_link(rekaman)
+	if hasil.struktur:
+		# in the page's transaction: a crash between this commit and a later one must not leave an old MOR or
+		# company User Permission open (fail closed). simpan skips peran.ubah, which does this on the cloud
+		from bpt import alokasi, peran
 
-	frappe.db.set_single_value(STATUS, {"kursor": p["urutan_terakhir"], "data_per": p["waktu_server"]})
+		peran.sinkron()
+		alokasi.sinkron()
+
+	tulis_status({"kursor": p["urutan_terakhir"], "data_per": p["waktu_server"]})
 	return hasil
 
 
 def setelah_commit(hasil: frappe._dict) -> None:
-	"""After the page's commit: drop cached documents, re-derive the MOR scope and Alokasi rows when a Plant Floor
-	or Workstation changed (`simpan` skips `peran.ubah`), and tell BPT Live to refetch once per BPT. `sinkron`
-	writes User Permissions and Alokasi rows: the caller commits again afterwards."""
-	from bpt import alokasi, peran, utils
+	"""After the page's commit: drop cached documents and tell BPT Live to refetch once per BPT. Writes nothing;
+	`utils.publish` is sent at the next commit (after_commit), so the caller's next commit or the job's end
+	delivers it."""
+	from bpt import utils
 
 	for dt, nama in hasil.rekaman.items():
 		for n in nama:
@@ -215,9 +260,6 @@ def setelah_commit(hasil: frappe._dict) -> None:
 	for g in hasil.ganti_nama:
 		frappe.clear_document_cache(g["doctype"], g["lama"])
 		frappe.clear_document_cache(g["doctype"], g["baru"])
-	if hasil.struktur:
-		peran.sinkron()
-		alokasi.sinkron()
 	for pf in sorted(hasil.plant_floor):
 		utils.publish(pf)
 
@@ -225,6 +267,7 @@ def setelah_commit(hasil: frappe._dict) -> None:
 # --- self-check ---------------------------------------------------------------------------------------------------
 
 _WT_A, _WT_B, _WT_C = "Cek Salinan A", "Cek Salinan B", "Cek Salinan C"
+_WT_E, _WT_F = "Cek Salinan E", "Cek Salinan F"
 _PF, _WS = "Cek Salinan PF", "Cek Salinan WS"
 _X, _Y, _T, _Z, _W = "RTB-9900001", "RTB-9900002", "RTB-9900003", "RTB-9900004", "RTB-9900005"
 _MOR3 = "mor3@contoh.test"
@@ -239,6 +282,7 @@ _DIHITUNG = (
 	"User Permission",
 	"Alokasi Tabung",
 	"Comment",
+	"Log Replikasi",
 )
 
 
@@ -268,6 +312,8 @@ def _check_terapkan():
 		for dt, n in (
 			("Workstation Type", _WT_A),
 			("Workstation Type", _WT_B),
+			("Workstation Type", _WT_E),
+			("Workstation Type", _WT_F),
 			("Plant Floor", _PF),
 			("Workstation", _WS),
 			*(("Retest Tabung", r) for r in (_X, _Y, _T, _Z, _W)),
@@ -280,7 +326,7 @@ def _check_terapkan():
 
 def _cek_terapkan():
 	from bpt import peran
-	from bpt.replikasi import konfig_uji
+	from bpt.replikasi import konfig_uji, log
 
 	src = frappe.db.get_value("Retest Tabung", {"status": "Lulus"}, "name", order_by="name")
 	ws_src = frappe.db.get_value("Workstation", {"plant_floor": ("is", "set")}, "name", order_by="name")
@@ -291,6 +337,8 @@ def _cek_terapkan():
 	for dt, n in (
 		("Workstation Type", _WT_A),
 		("Workstation Type", _WT_B),
+		("Workstation Type", _WT_E),
+		("Workstation Type", _WT_F),
 		("Plant Floor", _PF),
 		("Workstation", _WS),
 		*(("Retest Tabung", r) for r in (_X, _Y, _T, _Z, _W)),
@@ -300,8 +348,51 @@ def _cek_terapkan():
 	contoh = _json(skema.baca("Retest Tabung", [src]))[0]
 	tabung = contoh["tabung"]
 	jumlah = frappe.db.get_value("Tabung LPG", tabung, "jumlah_retest")
-	k0 = int(frappe.db.get_single_value(STATUS, "kursor") or 0)
 	WAKTU = "2026-10-27 09:15:00.123456"
+
+	# 0. a record created and renamed between two pulls: the real page builder sends the rename (E -> F) and the
+	# record as F; a copy that never had E skips the rename and writes F
+	with konfig_uji(bpt_mode="sumber"):
+		k_log = log.urutan_terakhir()
+		frappe.get_doc(
+			{"doctype": "Workstation Type", "workstation_type": _WT_E, "description": "dibuat"}
+		).insert(ignore_permissions=True)
+		frappe.rename_doc(
+			"Workstation Type", _WT_E, _WT_F, force=True, show_alert=False, rebuild_search=False
+		)
+		log._beri_urutan()
+		h0 = _json({"versi": sumber.VERSI, "id": "cek", "waktu_server": WAKTU} | sumber.halaman(k_log, 1000))
+	assert h0["ganti_nama"] == [
+		{"doctype": "Workstation Type", "lama": _WT_E, "baru": _WT_F, "gabung": False}
+	], h0["ganti_nama"]
+	assert [r["name"] for r in h0["rekaman"]["Workstation Type"]] == [_WT_F]
+	frappe.delete_doc(
+		"Workstation Type", _WT_F, ignore_permissions=True, force=True
+	)  # the copy never had E/F
+	assert not frappe.db.exists("Workstation Type", _WT_E) and not frappe.db.exists("Workstation Type", _WT_F)
+	tulis_status({"kursor": k_log})
+	hasil = terapkan(h0, k_log)
+	assert hasil.ganti_nama == [] and hasil.rekaman == {"Workstation Type": [_WT_F]}, hasil
+	assert frappe.db.get_value("Workstation Type", _WT_F, "description") == "dibuat"
+	assert not frappe.db.exists("Workstation Type", _WT_E)
+	k0 = int(frappe.db.get_single_value(STATUS, "kursor"))
+	assert k0 == h0["urutan_terakhir"]
+
+	# the status keeps codes only, and the cursor-like fields are permlevel 1 (System Manager)
+	for masuk, simpanan in (
+		("link:Retest Tabung.tabung", "link:Retest Tabung.tabung"),
+		("Traceback (most recent call last): <b>x</b>", ALASAN_LAIN),
+		("x" * 200, ALASAN_LAIN),
+		(12, ALASAN_LAIN),
+	):
+		tulis_status({"alasan": masuk})
+		assert frappe.db.get_single_value(STATUS, "alasan") == simpanan, f"alasan {masuk!r:.40} stored as is"
+	meta = frappe.get_meta(STATUS)
+	for fn in ("kursor", "rekaman_total", "alasan"):
+		assert meta.get_field(fn).permlevel == 1, f"{STATUS}.{fn} must be permlevel 1"
+	assert meta.get_field("data_per").permlevel == 0
+	for user in ("pertamina@contoh.test", _MOR3):
+		assert meta.get_permlevel_access("read", user=user) == [0], f"{user} reads permlevel 1 of {STATUS}"
 	DIUBAH = "2026-01-02 03:04:05.123456"
 
 	def halaman(kursor, rekaman=None, hapus=(), ganti=()):
@@ -338,13 +429,18 @@ def _cek_terapkan():
 		"modified": DIUBAH,
 	}
 
-	def tolak(kasus, h, kursor, alasan):
+	def tolak(kasus, h, kursor, alasan, tanpa_tulis=False):
+		"""`tanpa_tulis`: refused before any write, so the counts match even before the rollback."""
 		frappe.db.savepoint("cek_salinan")
 		sebelum = (_hitung(), frappe.db.get_single_value(STATUS, "kursor"))
 		try:
 			terapkan(h, kursor)
 		except periksa.HalamanDitolak as e:
 			assert e.alasan == alasan, f"{kasus}: alasan {e.alasan!r}, expected {alasan!r}"
+			if tanpa_tulis:
+				assert (_hitung(), frappe.db.get_single_value(STATUS, "kursor")) == sebelum, (
+					f"{kasus}: wrote before refusing"
+				)
 		else:
 			raise AssertionError(f"{kasus}: the page was applied")
 		finally:
@@ -422,12 +518,14 @@ def _cek_terapkan():
 		halaman(k, ganti=[{"doctype": "Workstation Type", "lama": _WT_A, "baru": _WT_B}]),
 		k,
 		"ganti-nama",
+		tanpa_tulis=True,
 	)
 	tolak(
 		"rename a missing name",
 		halaman(k, ganti=[{"doctype": "Workstation Type", "lama": _WT_C, "baru": "Cek Salinan D"}]),
 		k,
 		"ganti-nama",
+		tanpa_tulis=True,
 	)
 	# 4. the archive brake
 	seratus = frappe.get_all("Retest Tabung", pluck="name", order_by="name", limit=101)
@@ -437,6 +535,7 @@ def _cek_terapkan():
 		halaman(k, hapus=[{"doctype": "Retest Tabung", "nama": n} for n in seratus]),
 		k,
 		"batas-arsip:Retest Tabung",
+		tanpa_tulis=True,
 	)
 	# 5. a link to nothing
 	tolak(
@@ -449,7 +548,7 @@ def _cek_terapkan():
 	h = halaman(k, {"Retest Tabung": [retest(_T, "T")]})
 	h["rekaman"]["Retest Tabung"][0]["jejak_proses"][0]["name"] = lain
 	tolak("a child name of another parent", h, k, "anak-bentrok:Jejak Proses Tabung")
-	tolak("a stale cursor", halaman(k - 1), k - 1, "kursor-lokal")
+	tolak("a stale cursor", halaman(k - 1), k - 1, "kursor-lokal", tanpa_tulis=True)
 	with konfig_uji(bpt_mode="tunggal"):
 		try:
 			terapkan(halaman(k), k)
@@ -460,14 +559,36 @@ def _cek_terapkan():
 		else:
 			raise AssertionError("terapkan ran outside mode salinan")
 
-	# 6. a BPT moved to MOR 3: after the commit a MOR 3 user reads it (§15 item 3)
-	hasil = terapkan(halaman(k, {"Plant Floor": [{**pf, "bpt_mor": "MOR 3"}]}), k)
-	assert hasil.struktur and hasil.plant_floor == {_PF}
+	# 6. a BPT moved to MOR 3 (§15 item 3). The scope sync is part of the page: when it fails the page fails
+	pindah = halaman(k, {"Plant Floor": [{**pf, "bpt_mor": "MOR 3"}]})
+	asli_sinkron = peran.sinkron
+
+	def sinkron_rusak(*a, **kw):
+		raise RuntimeError("sinkron rusak")
+
+	frappe.db.savepoint("cek_salinan")
+	sebelum = (_hitung(), frappe.db.get_single_value(STATUS, "kursor"))
+	peran.sinkron = sinkron_rusak
+	try:
+		terapkan(pindah, k)
+	except RuntimeError:
+		pass
+	else:
+		raise AssertionError("terapkan ignored a failing peran.sinkron")
+	finally:
+		peran.sinkron = asli_sinkron
+		frappe.db.rollback(save_point="cek_salinan")
+	assert (_hitung(), frappe.db.get_single_value(STATUS, "kursor")) == sebelum, "a failed sync left rows"
+	assert frappe.db.get_value("Plant Floor", _PF, "bpt_mor") == "MOR 1", "a failed sync left the page"
 	assert not peran.boleh("Plant Floor", "read", doc=_PF, user=_MOR3)
-	setelah_commit(hasil)
+
+	# ... and when it works, the scope is right before any commit
+	hasil = terapkan(pindah, k)
+	assert hasil.struktur and hasil.plant_floor == {_PF}
 	assert peran.boleh("Plant Floor", "read", doc=_PF, user=_MOR3), (
-		"setelah_commit did not give the MOR 3 user the moved BPT"
+		"terapkan did not give the MOR 3 user the moved BPT inside the page"
 	)
+	setelah_commit(hasil)
 	assert frappe.db.get_value("Alokasi Tabung", {"plant_floor": _PF}, "mor") == "MOR 3", (
 		"Alokasi did not follow"
 	)
