@@ -271,6 +271,15 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_check probe on Alokasi Tabung, which is not replicated; rolled back",
 	),
 	("bpt/replikasi/simpan.py", "insert into `tab{"): (1, "simpan: logged by catat_banyak at its end"),
+	("bpt/replikasi/arsip.py", "delete from `tab{"): (
+		2,
+		"arsipkan moves parents and children into Arsip Replikasi: runs only in mode salinan, "
+		"where the change log is off",
+	),
+	("bpt/replikasi/arsip.py", "insert into `tab{"): (
+		1,
+		"_sisip (pulihkan) puts archived rows back: runs only in mode salinan, where the change log is off",
+	),
 	(
 		"bpt/replikasi/simpan.py",
 		"delete from `tab{",

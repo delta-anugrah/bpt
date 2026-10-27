@@ -16,7 +16,8 @@ Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`; plan of 
 behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`)
 (P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) and the endpoint guard
 (`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2); content hashes per partition (`cocok.py`) and the
-reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side).
+reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The copy's archive (`arsip.py`, DocType
+`Arsip Replikasi`) is built (P3, Task 4).
 
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
@@ -123,6 +124,17 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side).
 - Known gaps (P4): Retest Tabung rows with a NULL `tanggal` are in no ringkasan range and `cocok.urai` refuses a key
   without a date, so they are never reconciled (the controller always sets `tanggal` today). `BATAS_PANGGIL` counts
   a `ringkasan` (seconds of scans) the same as a `tarik` or `ambil`: its cost per call is not weighted.
+
+- **Archive instead of delete** (`arsip.py`, §6.3, A7). The copy never deletes what the cloud deleted: `arsipkan(doctype,
+  nama, urutan)` (mode salinan only, `REPLIKA` DocTypes only, no commit) copies each parent and its children, every
+  local column as JSON, into `Arsip Replikasi` (status Diarsip) and then deletes them with SQL; a missing name is
+  skipped. `lewat_batas(doctype, n)` is the brake the puller checks first: more than `BATAS_JUMLAH` 100 rows, or more
+  than `BATAS_PERSEN` 5 % of the DocType's local rows, stops the page. `pulihkan(arsip)` and `hapus_permanen(arsip)` are
+  bench commands (not whitelisted) for System Managers on Pertamina's written approval; they commit and audit names
+  only. `pulihkan` refuses when the name exists again and checks every archived column against the real table;
+  `hapus_permanen` empties `isi` and keeps the row (status Dihapus). The DocType is read-only for System Manager;
+  Admin Pertamina's read is added in code in Task 9 (its Role does not exist before). Its raw SQL deletes/inserts are in
+  `log.TULIS_TERCATAT` (mode salinan has no change log). Check: `bpt.replikasi.arsip._check`.
 
 ## Notes for P3 (the on-prem puller)
 
