@@ -288,13 +288,21 @@ def boot(bootinfo):
 	if MAX not in roles:
 		for s in ("manufacturing", "stock"):
 			sidebar.pop(s, None)
-		if roles & {OPERATOR, PEMILIK} and not roles & {PERTAMINA, PERTAMINA_MOR}:
-			sidebar.pop("bpt", None)
-		elif roles & {PERTAMINA, PERTAMINA_MOR} and not roles & {OPERATOR, PEMILIK}:
-			# Pertamina's plan (Jesse 2026-10-22): the twin, Laporan, Alokasi and the Asisten. BPT's sidebar is BPT Live alone:
-			# the records are Laporan's (its Data section)
-			if sidebar.get("bpt"):
-				sidebar["bpt"] = {**sidebar["bpt"], "items": [i for i in sidebar["bpt"]["items"] if i.get("link_to") == "bpt-live"]}
+		try:  # boot must never fail: a sidebar entry of an unexpected shape loses the BPT sidebar, nothing more
+			if roles & {OPERATOR, PEMILIK} and not roles & {PERTAMINA, PERTAMINA_MOR}:
+				sidebar.pop("bpt", None)
+			elif roles & {PERTAMINA, PERTAMINA_MOR} and not roles & {OPERATOR, PEMILIK}:
+				# Pertamina's plan (Jesse 2026-10-22): the twin, Laporan, Alokasi and the Asisten. BPT's sidebar is BPT Live alone:
+				# the records are Laporan's (its Data section)
+				if sidebar.get("bpt"):
+					items = sidebar["bpt"].get("items") or []
+					sidebar["bpt"] = {**sidebar["bpt"], "items": [i for i in items if i.get("link_to") == "bpt-live"]}
+		except Exception:
+			sidebar.pop("bpt", None)  # fail closed: no sidebar rather than one with more than the plan allows
+			try:
+				frappe.log_error("BPT: peran.boot sidebar")
+			except Exception:
+				pass
 	bootinfo.docs = [
 		d for d in bootinfo.get("docs") or []
 		if d.get("doctype") != ":Company" or boleh("Company", "read", doc=d.get("name"))
@@ -578,6 +586,18 @@ def _check():
 		bi = frappe._dict(workspace_sidebar_item={"bpt": {"items": bpt_items}, "laporan": {}, "alokasi": {}, "manufacturing": {}, "stock": {}}, docs=[])
 		boot(bi)
 		assert bi.workspace_sidebar_item == {"bpt": {"items": [{"link_to": "bpt-live"}]}, "laporan": {}, "alokasi": {}}, bi.workspace_sidebar_item
+		# boot never fails: a BPT sidebar without items, or with an item of another shape (the second drops it)
+		bi = frappe._dict(workspace_sidebar_item={"bpt": {"label": "BPT"}, "laporan": {}}, docs=[])
+		boot(bi)
+		assert bi.workspace_sidebar_item == {"bpt": {"label": "BPT", "items": []}, "laporan": {}}, bi.workspace_sidebar_item
+		bi = frappe._dict(workspace_sidebar_item={"bpt": {"items": [1, {"link_to": "bpt-live"}]}, "laporan": {}}, docs=[])
+		log_asli = frappe.log_error
+		frappe.log_error = lambda *a, **k: None  # nothing written to Error Log by the check
+		try:
+			boot(bi)
+		finally:
+			frappe.log_error = log_asli
+		assert bi.workspace_sidebar_item == {"laporan": {}}, bi.workspace_sidebar_item
 		assert not {r.role for r in frappe.get_doc("Workspace", "BPT").roles} & roles, "Pertamina has Beranda"
 		for ikon in ("BPT", "Laporan", "Alokasi"):
 			assert {r.role for r in frappe.get_doc("Desktop Icon", ikon).roles} & roles, f"Pertamina lost the {ikon} icon"
