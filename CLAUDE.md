@@ -88,6 +88,7 @@ bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication en
 bench --site bpt.localhost execute bpt.replikasi.akun._check  # accounts per mode: Pertamina roles refused on the cloud, owner roles on the copy, 2FA on the copy; part 1 rolled back, part 2 real sign-ins, resets and tokens (commits throwaway users, briefly switches 2FA on as a copy and restores it; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pertamina's methods in a faked copy: refusals (Administrator, System Manager, replication user, owner by SQL, other roles, self-deactivation), the temporary-password marker and its gate, 24 h expiry, password change, 2FA reset, audit log without passwords; rolled back, needs migrate and seed_demo
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
+bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, including stored ones (nama_tidak_aman); rolled back
 ```
 
@@ -101,7 +102,7 @@ so use `python3.14`).
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
   - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
     station/BPT names: BPT Live draws them into innerHTML). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
-  - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests only for admins and the replication user,
+  - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests only for admins, the replication user and machine accounts (`mesin.py`, only `bpt.mesin.kirim`),
     and for nobody on the copy (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.kunci.tolak_tulis` (before_insert, before_validate, validate, on_update, on_trash, before_rename; mode salinan only: the copy's read-only fence).
   - `on_session_creation` → `replikasi.akun.cek_login`, `before_request` → `akun.tolak_sesi`, User `validate`/`on_update` → `akun.cek_user`, Has Role `before_insert`/`validate` → `akun.cek_peran_baru`: no Pertamina role on the cloud, no owner/operator role on the copy (`.claude/rules/replikasi.md`). `tolak_sesi` is also the copy's temporary-password gate.
