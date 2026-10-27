@@ -12,10 +12,11 @@ allow_guest, so any logged-in BPT user (or a stranger) can mint a bearer for the
 The fix lives where the user is known: `auth_hooks` run inside `validate_auth`, after the key is resolved. BPT has no
 API integrations today, so the rule is simple and strict: a request that authenticated by Authorization header is
 refused unless the user is System Manager or Administrator (who are already outside the scope, `peran._bebas`). The
-replication user (role `replikasi.PERAN`) is the one non-admin token caller: layer 4b lets it call only
+replication user (role `replikasi.PERAN`) is one non-admin token caller: layer 4b lets it call only
 `sumber.METODE`, by token, in mode sumber, and refuses every other request of it: a session (cookie or `sid`), a
-header that is not exactly key:secret, or another user's key. The OAuth provider is turned off in setup and blocked
-in `blokir`.
+header that is not exactly key:secret, or another user's key. A machine account (role `mesin.PERAN`, `_saring_mesin`)
+is the other one: only `mesin.METODE`, by its own token, in tunggal or sumber, with `Mesin BPT` as its only role and
+from its IP list when it has one. The OAuth provider is turned off in setup and blocked in `blokir`.
 
 On the copy (`replikasi.salinan_atau_asing`, an unknown mode included) no request may authenticate by header at all,
 Administrator included: an API key or bearer skips the OTP, and the copy requires 2FA for every user but
@@ -58,8 +59,15 @@ def saring_token():
 		frappe.throw(TOLAK, frappe.PermissionError)
 	if _pakai_token() and replikasi.salinan_atau_asing():
 		# the copy: a token or bearer skips the OTP, so nobody signs in by header there, Administrator included
-		replikasi.audit_terbatas("token", user, hasil="tolak:token-salinan", user=user, path=replikasi.jalur())
+		replikasi.audit_terbatas(
+			"token", user, hasil="tolak:token-salinan", user=user, path=replikasi.jalur()
+		)
 		frappe.throw(TOLAK, frappe.PermissionError)
+	from bpt import mesin
+
+	if mesin.pengguna_mesin(user):
+		_saring_mesin(user)  # every request of a machine account, cookie session included
+		return
 	if replikasi.pengguna_replikasi(user):
 		_saring_replikasi(user)  # every request of this user, cookie session included
 		return
@@ -80,27 +88,75 @@ def _saring_replikasi(user: str) -> None:
 
 	info = {"user": user, "path": replikasi.jalur()}
 	cara, _, token = (frappe.get_request_header("Authorization") or "").partition(" ")
-	if cara.lower() != "token":
-		replikasi.tolak("4b:bukan-token", **info)
-	# Frappe keeps a cookie session's user even when a token header comes too (auth.validate_api_key_secret sets
-	# the user only for Guest), and silently ignores a token that does not split into exactly key:secret. So a
-	# session (cookie, or a `sid` form field) is refused outright, the header must be exactly key:secret, and the
-	# key must be this user's own. A token login leaves session.sid = the user (frappe.set_user), never a hash.
-	kue = frappe.request.cookies.get("sid") or "Guest"
-	if kue != "Guest" or frappe.session.sid not in ("Guest", user):
-		replikasi.tolak("4b:sesi", **info)
-	bagian = token.strip().split(":")
-	if len(bagian) != 2 or not all(bagian):
-		replikasi.tolak("4b:bentuk-token", **info)
-	key = bagian[0]
-	sendiri = frappe.db.get_value("User", user, "api_key")
-	if not sendiri or not hmac.compare_digest(key.encode(), sendiri.encode()):
-		replikasi.tolak("4b:kunci-lain", **info)
+	_token_sendiri(user, cara, token, "4b", info)
 	if replikasi.mode() != "sumber":
 		replikasi.tolak("4b:mode", **info)
 	kind, nama, _args = blokir.panggilan()
 	if kind != "method" or nama not in sumber.METODE:
 		replikasi.tolak("4b:metode", **info)
+
+
+def _token_sendiri(user: str, cara: str, token: str, lapis: str, info: dict) -> None:
+	"""The request authenticated by `Authorization: token` with exactly this user's own key:secret and no session.
+	Frappe keeps a cookie session's user even when a token header comes too (auth.validate_api_key_secret sets
+	the user only for Guest), and silently ignores a token that does not split into exactly key:secret. So a
+	session (cookie, or a `sid` form field) is refused outright, the header must be exactly key:secret, and the
+	key must be this user's own. A token login leaves session.sid = the user (frappe.set_user), never a hash."""
+	if cara.lower() != "token":
+		replikasi.tolak(f"{lapis}:bukan-token", **info)
+	kue = frappe.request.cookies.get("sid") or "Guest"
+	if kue != "Guest" or frappe.session.sid not in ("Guest", user):
+		replikasi.tolak(f"{lapis}:sesi", **info)
+	bagian = token.strip().split(":")
+	if len(bagian) != 2 or not all(bagian):
+		replikasi.tolak(f"{lapis}:bentuk-token", **info)
+	sendiri = frappe.db.get_value("User", user, "api_key")
+	if not sendiri or not hmac.compare_digest(bagian[0].encode(), sendiri.encode()):
+		replikasi.tolak(f"{lapis}:kunci-lain", **info)
+
+
+def _saring_mesin(user: str) -> None:
+	"""A machine account (role `mesin.PERAN`, §6.7, T24): only `mesin.METODE`, only by its own API token, only in
+	tunggal or sumber, only while `Mesin BPT` is its one role, and from an address on its IP list when site config
+	`bpt_mesin_ip` has one for it (`X-BPT-IP`, which nginx's `mesin.<domain>` block overwrites). Anything else is
+	refused with the generic text; the reason goes to the audit log as `mesin:<alasan>`."""
+	import ipaddress
+
+	from bpt import blokir, mesin
+	from bpt.replikasi import akun
+
+	info = {"user": user, "path": replikasi.jalur()}
+	cara, _, token = (frappe.get_request_header("Authorization") or "").partition(" ")
+	_token_sendiri(user, cara, token, "mesin", info)
+	if replikasi.mode() not in ("tunggal", "sumber"):
+		replikasi.tolak("mesin:mode", **info)
+	if akun.peran_user(user) != {mesin.PERAN}:
+		replikasi.tolak("mesin:peran", **info)  # a machine holds exactly one role (buat_mesin)
+	kind, nama, _args = blokir.panggilan()
+	if kind != "method" or nama not in mesin.METODE:
+		replikasi.tolak("mesin:metode", **info)
+	daftar_ip = replikasi.konfig("bpt_mesin_ip")
+	if daftar_ip is None:
+		return
+	if not isinstance(daftar_ip, dict):
+		replikasi.tolak("mesin:ip-config", **info)  # a malformed list fails closed for every machine
+	if user not in daftar_ip:
+		return
+	ip = (frappe.get_request_header("X-BPT-IP") or "")[:64]
+	info["ip"] = ip
+	jaringan = daftar_ip[user]
+	if not isinstance(jaringan, list) or not jaringan:
+		replikasi.tolak("mesin:ip-config", **info)
+	try:
+		jaringan = [ipaddress.ip_network(str(x), strict=False) for x in jaringan]
+	except ValueError:
+		replikasi.tolak("mesin:ip-config", **info)
+	try:
+		alamat = ipaddress.ip_address(ip.strip())
+	except ValueError:
+		replikasi.tolak("mesin:ip-rusak", **info)
+	if not any(alamat in j for j in jaringan):
+		replikasi.tolak("mesin:ip", **info)
 
 
 AKUN_UJI = "cek-replikasi@contoh.invalid"
@@ -150,25 +206,44 @@ def _check():
 	m = "/api/method/"
 
 	# 1. OAuth dynamic client registration must be refused for an anonymous caller.
-	call(m + "frappe.integrations.oauth2.register_client", "POST", client_name="cek-replikasi",
-		redirect_uris=["https://x.invalid/cb"], grant_types=["authorization_code"], response_types=["code"])
+	call(
+		m + "frappe.integrations.oauth2.register_client",
+		"POST",
+		client_name="cek-replikasi",
+		redirect_uris=["https://x.invalid/cb"],
+		grant_types=["authorization_code"],
+		response_types=["code"],
+	)
 	created = frappe.get_all("OAuth Client", filters={"app_name": "cek-replikasi"}, pluck="name")
 	for name in created:
 		frappe.delete_doc("OAuth Client", name, force=True, ignore_permissions=True)
 	frappe.db.commit()
-	assert not created, "OAuth dynamic client registration created a client as Guest; run migrate after the fix"
+	assert not created, (
+		"OAuth dynamic client registration created a client as Guest; run migrate after the fix"
+	)
 
 	# 2. A non-admin's API key must not work: the token request is refused, so the before_request scope gate it skipped
 	#    can never be reached. Use a throwaway System User (no scope, no System Manager), created and deleted here.
 	if frappe.db.exists("User", AKUN_UJI):
 		frappe.delete_doc("User", AKUN_UJI, force=True, ignore_permissions=True)
 	key, secret = frappe.generate_hash(length=15), frappe.generate_hash(length=15)
-	user = frappe.get_doc(doctype="User", email=AKUN_UJI, first_name="Cek Replikasi", user_type="System User",
-		api_key=key, api_secret=secret, send_welcome_email=0).insert(ignore_permissions=True)
+	user = frappe.get_doc(
+		doctype="User",
+		email=AKUN_UJI,
+		first_name="Cek Replikasi",
+		user_type="System User",
+		api_key=key,
+		api_secret=secret,
+		send_welcome_email=0,
+	).insert(ignore_permissions=True)
 	frappe.db.commit()
 	try:
-		code, data = call(m + "frappe.client.get_list", "GET", auth=f"token {key}:{secret}", doctype="Tabung LPG")
-		refused = code in (401, 403) or (isinstance(data, dict) and data.get("exc_type") in ("PermissionError", "AuthenticationError"))
+		code, data = call(
+			m + "frappe.client.get_list", "GET", auth=f"token {key}:{secret}", doctype="Tabung LPG"
+		)
+		refused = code in (401, 403) or (
+			isinstance(data, dict) and data.get("exc_type") in ("PermissionError", "AuthenticationError")
+		)
 		assert refused, f"token request for a non-admin was not refused (status {code}): {str(data)[:200]}"
 
 		# 3. a cookie session that also sends a token header is refused every time, but a loop of such calls writes
@@ -213,8 +288,15 @@ def _check():
 		if frappe.db.exists("User", AKUN_ADMIN):
 			frappe.delete_doc("User", AKUN_ADMIN, force=True, ignore_permissions=True)
 		k2, s2 = frappe.generate_hash(length=15), frappe.generate_hash(length=15)
-		frappe.get_doc(doctype="User", email=AKUN_ADMIN, first_name="Cek Admin", user_type="System User",
-			roles=[{"role": "System Manager"}], api_key=k2, api_secret=s2, send_welcome_email=0,
+		frappe.get_doc(
+			doctype="User",
+			email=AKUN_ADMIN,
+			first_name="Cek Admin",
+			user_type="System User",
+			roles=[{"role": "System Manager"}],
+			api_key=k2,
+			api_secret=s2,
+			send_welcome_email=0,
 		).insert(ignore_permissions=True)
 		frappe.db.commit()
 		basic = "Basic " + base64.b64encode(f"{k2}:{s2}".encode()).decode()

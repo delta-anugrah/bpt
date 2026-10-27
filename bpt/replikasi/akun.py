@@ -2,9 +2,9 @@
 2026-10-23-bpt-onprem-cloud-design.md, §7.1 and T27). Why this module exists:
 
 Pertamina's people (Pertamina, Pertamina MOR, Admin Pertamina) have accounts only on the on-prem copy, and the BPT
-owners and operators (Pemilik BPT, BPT User, Paket Max) only on the cloud. On the cloud nobody at Pertamina may hold
-an account (their credentials would sit on a server Pertamina does not run); on the copy nobody else may (the copy
-is Pertamina's, read-only, and has no BPT companies).
+owners, operators and machines (Pemilik BPT, BPT User, Paket Max, Mesin BPT) only on the cloud. On the cloud nobody
+at Pertamina may hold an account (their credentials would sit on a server Pertamina does not run); on the copy
+nobody else may (the copy is Pertamina's, read-only, and has no BPT companies).
 
 `terlarang` is the one rule. It is enforced at four places so that no single bypass opens it:
 - `cek_user` (User validate, after Frappe has applied the Role Profiles) and `cek_peran_baru` (a Has Role row
@@ -13,8 +13,8 @@ is Pertamina's, read-only, and has no BPT companies).
   held before the mode was set). That covers password, OTP, OAuth, social, LDAP and key-link logins: every one ends
   in `LoginManager.make_session`;
 - `tolak_sesi` (before_request) ends a session that was already open when the user became forbidden (the mode was
-  set later). A token request is not a session: `auth.saring_token` already lets only admins and the replication
-  user in by token, and nobody at all on the copy.
+  set later). A token request is not a session: `auth.saring_token` already lets only admins, the replication
+  user and machine accounts in by token, and nobody at all on the copy.
 Administrator and Guest are never refused: Administrator holds every role, so a naive role check would lock it out.
 Roles are read from the user's own Has Role rows, never from `frappe.get_roles`.
 
@@ -54,12 +54,13 @@ from datetime import timedelta
 import frappe
 from frappe.utils import get_datetime, now_datetime
 
-from bpt import peran, replikasi
+from bpt import mesin, peran, replikasi
 from bpt.replikasi import mode, salinan_atau_asing
 
 ADMIN = "Admin Pertamina"
 PERAN_SALINAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, ADMIN)
-PERAN_CLOUD = (peran.PEMILIK, peran.OPERATOR, peran.MAX)
+# Mesin BPT: a machine posts to the cloud only (bpt/mesin.py), so the copy refuses it like an owner
+PERAN_CLOUD = (peran.PEMILIK, peran.OPERATOR, peran.MAX, mesin.PERAN)
 SYSMAN = "System Manager"
 SEMUA = "All"  # the automatic role of every user, Website Users too: its flag turns 2FA on for everyone
 PERLU_2FA = (*PERAN_SALINAN, SYSMAN, SEMUA)  # the roles whose 2FA flag the copy turns on
@@ -203,9 +204,15 @@ def cek_login(login_manager=None, *args, **kwargs):
 	answer is Frappe's generic one, the reason only in the audit log. A refusal clears the user's reset key and
 	commits that (the request's rollback would undo it; Session.start has already committed the new password)."""
 	user = getattr(login_manager, "user", None) or ""
-	if user in BEBAS or mode() == "tunggal":
+	if user in BEBAS:
 		return
 	peran_ini = peran_user(user)
+	if mesin.PERAN in peran_ini:  # a machine signs in by token only, in every mode (auth._saring_mesin)
+		_tolak_user(user, "akun-login", {mesin.PERAN}, "akun-mesin")
+		_hapus_kunci(user)
+		_gagal()
+	if mode() == "tunggal":
+		return
 	ini = terlarang(peran_ini)
 	if ini:
 		_tolak_user(user, "akun-login", ini)
