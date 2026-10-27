@@ -40,6 +40,8 @@ _HASH = re.compile(POLA_NAMA_HASH, re.ASCII)
 _BERBAHAYA = re.compile(r"[<>\"'&]")
 _TANGGAL = re.compile(r"\d{4}-\d{2}-\d{2}")
 _WAKTU_TGL = re.compile(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(\.\d{1,6})?")
+# a cursor fingerprint (log.tanda): the log row's autoincrement name and its creation to the microsecond
+_TANDA = re.compile(r"[1-9]\d{0,19}:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}", re.ASCII)
 # Frappe writes a time without a leading zero on the hour ("6:37:33")
 _WAKTU = re.compile(r"(\d{1,2}:\d{2}:\d{2})(\.\d{1,6})?")
 _POLA = {dt: re.compile(p, re.ASCII) for dt, p in POLA_NAMA.items()}
@@ -229,6 +231,9 @@ def halaman(h: dict, kursor: int, versi: int) -> dict:
 		not isinstance(id_, str) or len(id_) > 60 or _KONTROL.search(id_) or _SUDUT.search(id_)
 	):
 		_tolak("id")
+	tanda = h.get("tanda")
+	if tanda is not None and (not isinstance(tanda, str) or (tanda and not _TANDA.fullmatch(tanda))):
+		_tolak("tanda")
 	akhir = h["urutan_terakhir"]
 	if not isinstance(akhir, int) or isinstance(akhir, bool):
 		_tolak("urutan-tipe")
@@ -299,6 +304,8 @@ def halaman(h: dict, kursor: int, versi: int) -> dict:
 	ekstra = {"waktu_server": ws}
 	if id_ is not None:
 		ekstra["id"] = id_
+	if tanda is not None:
+		ekstra["tanda"] = tanda
 	return {
 		**ekstra,
 		"rekaman": hasil_rekaman,
@@ -580,6 +587,11 @@ def _check():
 	tolak("ganti lama", ubah(lambda h: h["ganti_nama"][0].update(lama=None)), "pola-nama:Workstation Type")
 	tolak("ganti doctype", ubah(lambda h: h["ganti_nama"][0].update(doctype="User")), "doctype-asing")
 	tolak("ganti kunci", ubah(lambda h: h["ganti_nama"][0].pop("gabung")), "bentuk:ganti-nama")
+	# the cursor fingerprint (optional; the cloud refuses a missing one at the next tarik): only log.tanda's shape
+	assert halaman(ubah(lambda h: h.update(tanda="12:2026-10-27 09:15:00.123456")), k, sumber.VERSI)["tanda"]
+	assert halaman(ubah(lambda h: h.update(tanda="")), k, sumber.VERSI)["tanda"] == ""
+	for salah in (1, ["x"], "12:2026-10-27 09:15:00", "0:2026-10-27 09:15:00.123456", "12:<b>", "x" * 40):
+		tolak(f"tanda {salah!r}", ubah(lambda h, salah=salah: h.update(tanda=salah)), "tanda")
 	tolak("urutan mundur", ubah(lambda h: h.update(urutan_terakhir=k - 1)), "urutan-mundur")
 	tolak("urutan bool", ubah(lambda h: h.update(urutan_terakhir=True)), "urutan-tipe")
 	tolak("urutan str", ubah(lambda h: h.update(urutan_terakhir=str(k + 5))), "urutan-tipe")

@@ -7,6 +7,7 @@
   "tahap",
   "alasan",
   "kursor",
+  "tanda_kursor",
   "data_per",
   "sukses_terakhir",
   "gagal_terakhir",
@@ -15,7 +16,8 @@
   "jalan_lagi",
   "rekaman_total",
   "alokasi_terkirim",
-  "alokasi_penuh"
+  "alokasi_penuh",
+  "izin_arsip"
  ],
  "fields": [
   {
@@ -35,6 +37,12 @@
    "fieldname": "kursor",
    "fieldtype": "Long Int",
    "label": "Kursor",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tanda_kursor",
+   "fieldtype": "Data",
+   "label": "Tanda kursor",
    "read_only": 1
   },
   {
@@ -90,11 +98,17 @@
    "fieldtype": "Date",
    "label": "Alokasi penuh",
    "read_only": 1
+  },
+  {
+   "fieldname": "izin_arsip",
+   "fieldtype": "Small Text",
+   "label": "Izin arsip",
+   "read_only": 1
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-27 18:00:00.000000",
+ "modified": "2026-10-28 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Status Replikasi",

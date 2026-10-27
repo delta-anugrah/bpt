@@ -59,6 +59,7 @@ VERSI = 1  # wire format version
 BATAS_PANGGIL = 120  # calls per JENDELA s per certificate; config bpt_replikasi_batas_panggil overrides
 JENDELA = 60
 BATAS_HALAMAN = 1000  # most log rows per tarik page
+TANDA_MAKS = 64  # characters of a cursor fingerprint (log.tanda: "<name>:<creation to the microsecond>")
 BATAS_DETIK = 30  # one request's time budget, and max_statement_time of every endpoint's queries
 RENTANG_MAKS = 400  # most days one ringkasan covers
 AMBIL_MAKS = 500  # most names one ambil returns
@@ -315,9 +316,11 @@ def _tanggal(x) -> date:
 
 
 @frappe.whitelist(methods=["GET"])
-def tarik(versi: int | str, kursor: int | str, batas: int | str = 500) -> dict:
-	"""One page of the change log after `kursor` for the on-prem copy (§6.2). The parameters are typed loosely so
-	Frappe's own type check (whose error names the argument) never answers before `_jaga`."""
+def tarik(versi: int | str, kursor: int | str, batas: int | str = 500, tanda: str | None = None) -> dict:
+	"""One page of the change log after `kursor` for the on-prem copy (§6.2). `tanda` is the fingerprint of the log
+	row at `kursor` (`log.tanda`) that the previous page sent; the answer carries the one of its `urutan_terakhir`.
+	The parameters are typed loosely so Frappe's own type check (whose error names the argument) never answers
+	before `_jaga`."""
 	mulai = time.monotonic()
 	jaga = _jaga()
 	info = {"id": jaga.id, "user": jaga.user}
@@ -325,14 +328,17 @@ def tarik(versi: int | str, kursor: int | str, batas: int | str = 500) -> dict:
 		versi, kursor, batas = int(versi), int(kursor), int(batas)
 		if versi != VERSI or kursor < 0 or not 1 <= batas <= BATAS_HALAMAN:
 			raise ValueError
+		tanda = "" if tanda is None else tanda
+		if not isinstance(tanda, str) or len(tanda) > TANDA_MAKS:
+			raise ValueError
 	except TypeError, ValueError:
 		_tolak_parameter(jaga)
 
 	with _batas_waktu(jaga, "tarik"):
-		return _tarik(jaga, info, kursor, batas, mulai)
+		return _tarik(jaga, info, kursor, batas, mulai, tanda)
 
 
-def _tarik(jaga: frappe._dict, info: dict, kursor: int, batas: int, mulai: float) -> dict:
+def _tarik(jaga: frappe._dict, info: dict, kursor: int, batas: int, mulai: float, tanda: str = "") -> dict:
 	from bpt.replikasi import log
 
 	if not log.urutkan():
@@ -343,13 +349,25 @@ def _tarik(jaga: frappe._dict, info: dict, kursor: int, batas: int, mulai: float
 		# before konfirmasi, so a cursor from the future never lets bersihkan purge rows
 		replikasi.audit(hasil="kursor_di_depan", kursor=kursor, **info)
 		frappe.throw(f"Kursor di depan sumber. ID {jaga.id}", frappe.ValidationError)
-	if kursor < log.urutan_terendah() - 1:
+	terendah = log.urutan_terendah()
+	if kursor < terendah - 1 or (kursor and kursor < terendah):
 		# the rows after this cursor are purged already (a client added after a purge, or on-prem restored to an old
-		# cursor): a page from here would silently miss them. Re-run isi_awal and start from a newer cursor
+		# cursor): a page from here would silently miss them, and the row at the cursor can no longer be checked.
+		# Set the copy to a newer cursor (runbook: log.tanda_kursor, isi_awal, salinan.setel_kursor)
 		replikasi.audit(hasil="kursor_terlalu_lama", kursor=kursor, **info)
 		frappe.throw(f"Kursor terlalu lama. ID {jaga.id}", frappe.ValidationError)
+	sekarang = log.tanda(kursor)
+	if kursor and (
+		not sekarang or not hmac.compare_digest(sekarang.encode(), tanda.encode("utf-8", "replace"))
+	):
+		# the row at the copy's cursor is not the one the copy pulled: a cloud restored from a backup that has
+		# numbered past the copy's cursor again (the check above misses it), or a copy whose cursor was set by hand
+		# without its fingerprint. Same answer as a cursor ahead: stop and resync (§6.2)
+		replikasi.audit(hasil="kursor_tanda", kursor=kursor, **info)
+		frappe.throw(f"Kursor di depan sumber. ID {jaga.id}", frappe.ValidationError)
 	log.konfirmasi(jaga.user, kursor)
 	hasil, baris = _halaman(kursor, batas)
+	hasil["tanda"] = sekarang if hasil["urutan_terakhir"] == kursor else log.tanda(hasil["urutan_terakhir"])
 	replikasi.audit(
 		hasil="ok",
 		kursor=kursor,
@@ -1074,11 +1092,53 @@ def _check():
 			frappe.db.rollback()  # a fresh snapshot: the numbers must have been committed by the request
 			akhir = log.urutan_terakhir()
 			assert akhir and m["urutan_terakhir"] == akhir, f"{m['urutan_terakhir']} != {akhir}"
-			code, data, body = call(f"{tarik_pfx}versi=1&kursor={akhir}", headers=lengkap(baru))
+			# the page carries the fingerprint of its last row; the next tarik must echo it (§6.2, restore check)
+			tanda = m["tanda"]
+			assert tanda and tanda == log.tanda(akhir), (tanda, log.tanda(akhir))
+			code, data, body = call(
+				f"{tarik_pfx}versi=1&kursor={akhir}&tanda={quote(tanda)}", headers=lengkap(baru)
+			)
 			m = data.get("message", {})
 			assert code == 200 and m["rekaman"] == {} and m["urutan_terakhir"] == akhir, (
 				f"{code} {body[:200]}"
 			)
+			assert m["tanda"] == tanda, "an empty page changed the fingerprint"
+			# a cursor whose fingerprint is missing or another row's: the cloud was restored from a backup and
+			# numbered past the copy's cursor again (or the cursor was set by hand): 417, never a page
+			nama_log = frappe.db.get_value("Log Replikasi", {"urutan": akhir}, "name")
+			for salah in ("", "1:2026-01-01 00:00:00.000000", tanda + "0", "x" * TANDA_MAKS):
+				code, _, body = call(
+					f"{tarik_pfx}versi=1&kursor={akhir}&tanda={quote(salah)}", headers=lengkap(baru)
+				)
+				assert code == 417 and "Kursor di depan sumber" in body and id_dari(body), (
+					f"tanda {salah!r}: {code} {body[:200]}"
+				)
+			code, _, body = call(f"{tarik_pfx}versi=1&kursor={akhir}", headers=lengkap(baru))
+			assert code == 417 and "Kursor di depan sumber" in body, f"no tanda: {code} {body[:200]}"
+			code, _, body = call(
+				f"{tarik_pfx}versi=1&kursor={akhir}&tanda={'x' * (TANDA_MAKS + 1)}", headers=lengkap(baru)
+			)
+			assert code == 417 and "Parameter tidak valid" in body, f"a long tanda: {code} {body[:200]}"
+			# a restore: the same urutan and name, another creation (the restored cloud logged anew)
+			asli_creation = frappe.db.get_value("Log Replikasi", nama_log, "creation")
+			frappe.db.sql(
+				"update `tabLog Replikasi` set `creation` = %s where `name` = %s",
+				(asli_creation + timedelta(microseconds=1), nama_log),
+			)
+			frappe.db.commit()
+			try:
+				code, _, body = call(
+					f"{tarik_pfx}versi=1&kursor={akhir}&tanda={quote(tanda)}", headers=lengkap(baru)
+				)
+				assert code == 417 and "Kursor di depan sumber" in body, (
+					f"a restored row: {code} {body[:200]}"
+				)
+			finally:
+				frappe.db.sql(
+					"update `tabLog Replikasi` set `creation` = %s where `name` = %s",
+					(asli_creation, nama_log),
+				)
+				frappe.db.commit()
 			code, _, body = call(f"{tarik_pfx}versi=1&kursor={akhir + 1000}", headers=lengkap(baru))
 			assert code == 417 and "Kursor di depan sumber" in body and id_dari(body), f"{code} {body[:200]}"
 			for q in (
@@ -1102,7 +1162,9 @@ def _check():
 				"Workstation Type", frappe.db.get_value("Workstation Type", {}, "name", order_by="name")
 			)
 			frappe.db.commit()
-			code, _, body = call(f"{tarik_pfx}versi=1&kursor={akhir}", headers=lengkap(baru))
+			code, _, body = call(
+				f"{tarik_pfx}versi=1&kursor={akhir}&tanda={quote(log.tanda(akhir))}", headers=lengkap(baru)
+			)
 			assert code == 200, f"tarik numbering a third row: {code} {body[:200]}"
 			frappe.db.rollback()
 			akhir = log.urutan_terakhir()
@@ -1114,8 +1176,14 @@ def _check():
 				f"a cursor below the purge line: {code} {body[:200]}"
 			)
 			id_lama = id_dari(body)
+			# the cursor just below the oldest row: its own row is purged, so it cannot be checked (bersihkan keeps
+			# the row at every confirmed cursor; only a copy restored to an old cursor gets here)
 			code, _, body = call(f"{tarik_pfx}versi=1&kursor={akhir - 1}", headers=lengkap(baru))
-			assert code == 200, f"the cursor just below the oldest row: {code} {body[:200]}"
+			assert code == 417 and "Kursor terlalu lama" in body, f"below the oldest row: {code} {body[:200]}"
+			code, _, body = call(
+				f"{tarik_pfx}versi=1&kursor={akhir}&tanda={quote(log.tanda(akhir))}", headers=lengkap(baru)
+			)
+			assert code == 200, f"the oldest row's own cursor: {code} {body[:200]}"
 
 			# 11c. the reconciliation endpoints (§6.4): through the same guard, parameters checked, counts audited
 			from bpt.replikasi import cocok

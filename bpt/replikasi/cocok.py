@@ -647,8 +647,13 @@ def _cocokkan(klien, dari: date, sampai: date, tenggat, utuh: bool, hasil: dict)
 		return {**hasil, "hasil": "lewat"}  # backing off (Gagal) or never synced: the pull decides first
 	hanya = _UTUH if utuh else _RETEST
 	_cek_waktu(tenggat)
-	# a cloud restored from an old backup answers 417 here (salinan.KursorDitolak); the page itself is not applied
-	klien.tarik(int(frappe.db.get_single_value(salinan.STATUS, "kursor", cache=False) or 0), 1)
+	# a cloud restored from an old backup answers 417 here (salinan.KursorDitolak: the cursor is ahead of the cloud,
+	# or the log row at it is not the one the copy pulled, by its fingerprint); the page itself is not applied
+	klien.tarik(
+		int(frappe.db.get_single_value(salinan.STATUS, "kursor", cache=False) or 0),
+		1,
+		frappe.db.get_single_value(salinan.STATUS, "tanda_kursor", cache=False) or "",
+	)
 	_cek_waktu(tenggat)
 	try:
 		awan = _ringkasan_awan(klien.ringkasan(dari.isoformat(), sampai.isoformat()), dari, sampai, hanya)
@@ -812,10 +817,11 @@ class _AwanPalsu:
 		self.d[("Retest Tabung", kunci)] = daftar("Retest Tabung", kunci)
 		self.rekam("Retest Tabung", list(self.d[("Retest Tabung", kunci)]))
 
-	def tarik(self, kursor, batas):
+	def tarik(self, kursor, batas, tanda=""):
 		from bpt.replikasi import sumber
 
 		self.panggil.append(("tarik", kursor, batas))
+		self.tanda = tanda
 		if self.tarik_galat:
 			raise self.tarik_galat
 		return {"versi": sumber.VERSI, "rekaman": {}, "hapus": [], "ganti_nama": [], "ada_lagi": False}
@@ -1016,9 +1022,11 @@ def _cek_salinan(db2):
 		"values (%s, %s, %s, now(), now())",
 		(_LEBIH, pf, h),
 	)
+	salinan.tulis_status({"tanda_kursor": "7:2026-10-27 09:15:00.123456"})
 	hasil = cocokkan(awan, h, h)
 	assert hasil["hasil"] == "ok", hasil
 	assert awan.jenis("tarik") == [("tarik", int(salinan._nilai("kursor") or 0), 1)], "no probe of the cursor"
+	assert awan.tanda == "7:2026-10-27 09:15:00.123456", "the probe did not send the cursor's fingerprint"
 	assert hasil["diperbaiki"] == 3, hasil  # a, b and the Workstation
 	assert hasil["partisi_beda"] == 2, hasil
 	assert hasil["lebih"] == [{"doctype": RT, "nama": _LEBIH}], hasil["lebih"]

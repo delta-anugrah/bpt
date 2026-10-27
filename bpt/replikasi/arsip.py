@@ -4,7 +4,9 @@ The cloud deleting a record must never delete Pertamina's copy (a breached or br
 The puller (Task 5) calls `arsipkan` for a delete in a page: the parent row and its children move whole into
 `Arsip Replikasi` (a JSON of every local column) and leave the tables the screens read. `lewat_batas` is its brake:
 a page that would archive more than `BATAS_JUMLAH` rows, or more than `BATAS_PERSEN` percent of what the copy holds,
-is stopped before anything is applied.
+is stopped before anything is applied. Up to `BATAS_LANTAI` rows always pass (one ordinary delete at pilot scale:
+1 of 18 stations is already over 5 %). A held page goes through only on our team's decision: `setujui` (bench only,
+audited, one shot) lets the next page archive up to the approved number of rows of a DocType.
 
 Getting a record back (`pulihkan`) or removing it for good (`hapus_permanen`) is a bench command run by our team on
 Pertamina's written approval (A7), System Manager only, never a whitelisted method. Both audit through
@@ -21,19 +23,85 @@ from bpt.replikasi import audit, mode, skema
 
 BATAS_JUMLAH = 100  # most rows one page may archive
 BATAS_PERSEN = 5  # most percent of the local rows of a DocType one page may archive
+BATAS_LANTAI = 2  # rows of a DocType one page may always archive, whatever the percentage
+IZIN_MAKS = 1000  # most rows one approval lets through (a page carries at most sumber.BATAS_HALAMAN deletes)
 MAKS_NAMA = 140
 
 
 def _lewat(n: int, lokal: int) -> bool:
-	"""True when archiving `n` of `lokal` local rows is over either limit (exactly at a limit is allowed)."""
-	if n <= 0:
+	"""True when archiving `n` of `lokal` local rows is over either limit (exactly at a limit is allowed). Up to
+	`BATAS_LANTAI` rows are never over."""
+	if n <= BATAS_LANTAI:
 		return False
 	return n > BATAS_JUMLAH or n * 100 > BATAS_PERSEN * lokal
 
 
-def lewat_batas(doctype: str, n: int) -> bool:
-	"""True when archiving `n` rows of `doctype` is more than a page may do. Counts the local rows."""
-	return _lewat(int(n), frappe.db.count(doctype))
+def lewat_batas(doctype: str, n: int, izin: dict | None = None) -> bool:
+	"""True when archiving `n` rows of `doctype` is more than a page may do. Counts the local rows. `izin` is the
+	approval for this page (`izin()`): up to its number of rows of `doctype` pass."""
+	n = int(n)
+	if not _lewat(n, frappe.db.count(doctype)):
+		return False
+	return not (izin and n <= izin.get(doctype, 0))
+
+
+def _baca_izin() -> dict | None:
+	"""The stored approval `{"kursor": int, "doctype": {doctype: rows}}`, or None when there is none or it is broken
+	(a broken one approves nothing)."""
+	teks = frappe.db.get_single_value("Status Replikasi", "izin_arsip", cache=False)
+	try:
+		x = json.loads(teks) if teks else None
+	except ValueError:
+		return None
+	if not isinstance(x, dict) or type(x.get("kursor")) is not int or not isinstance(x.get("doctype"), dict):
+		return None
+	if not all(
+		dt in skema.REPLIKA and type(n) is int and 0 < n <= IZIN_MAKS for dt, n in x["doctype"].items()
+	):
+		return None
+	return x
+
+
+def izin(kursor: int) -> dict[str, int]:
+	"""{doctype: rows} that `setujui` approved for the page after `kursor` (the copy's stored cursor), else {}. An
+	approval given at another cursor approves nothing: it was for another page."""
+	x = _baca_izin()
+	return dict(x["doctype"]) if x and x["kursor"] == int(kursor) else {}
+
+
+def setujui(doctype: str, jumlah: int, commit: bool = True) -> dict:
+	"""Bench only, our team, on a decision about a page the brake held (`batas-arsip:<doctype>`, tahap Berhenti):
+	`bench --site <copy> execute bpt.replikasi.arsip.setujui --kwargs "{'doctype': 'Workstation', 'jumlah': 18}"`.
+	Lets the next page, the one after the current cursor, archive up to `jumlah` rows of `doctype`; approvals of
+	several DocTypes for the same page add up. One shot: the next applied page spends it, and an approval for an
+	older cursor approves nothing. Also clears the stop (as `salinan.lanjutkan`). System Manager, mode salinan,
+	audited, never a whitelisted method. Commits unless `commit` is False (only the checks)."""
+	from bpt.replikasi import salinan
+
+	_pastikan_admin()
+	_pastikan_salinan()
+	_pastikan_replika(doctype)
+	if isinstance(jumlah, bool) or not isinstance(jumlah, int) or not 1 <= jumlah <= IZIN_MAKS:
+		frappe.throw(f"jumlah harus bilangan bulat 1 sampai {IZIN_MAKS}.", frappe.ValidationError)
+	kursor = int(frappe.db.get_single_value(salinan.STATUS, "kursor", cache=False) or 0)
+	lama = _baca_izin()
+	daftar = dict(lama["doctype"]) if lama and lama["kursor"] == kursor else {}
+	daftar[doctype] = jumlah
+	isi = {"kursor": kursor, "doctype": daftar}
+	salinan.tulis_status(
+		{
+			"izin_arsip": json.dumps(isi, separators=(",", ":")),
+			"tahap": "Normal",
+			"alasan": "",
+			"jalan_lagi": None,
+			"gagal_berturut": 0,
+			"jeda_detik": 0,
+		}
+	)
+	if commit:
+		frappe.db.commit()
+	audit(hasil="arsip:setujui", doctype=doctype, jumlah=jumlah, kursor=kursor, oleh=frappe.session.user)
+	return isi
 
 
 def _nilai(v):
@@ -255,10 +323,41 @@ def _cek(DT, nama, konfig_uji):
 	# limits
 	assert lewat_batas(DT, 101), "101 rows is over the count limit"
 	assert not _lewat(0, 0) and not _lewat(-1, 10)
-	assert _lewat(1, 10) and not _lewat(1, 20) and _lewat(2, 20) and _lewat(1, 0)
+	assert _lewat(3, 20) and not _lewat(3, 60) and _lewat(4, 60) and _lewat(3, 0)
 	assert not _lewat(5, 100) and _lewat(6, 100) and not _lewat(100, 5000) and _lewat(101, 10**6)
-	lokal = frappe.db.count("Workstation Type")
-	assert lewat_batas("Workstation Type", 1) == (lokal < 20), "1 row of Workstation Type vs 5 percent"
+	# the floor: one ordinary delete at pilot scale passes (1 of 18 stations, 1 of 8 BPTs, 1 of 2 Workstation Types)
+	assert BATAS_LANTAI == 2
+	for n, lokal in ((1, 18), (1, 8), (1, 2), (2, 2), (2, 0)):
+		assert not _lewat(n, lokal), f"{n} of {lokal} rows tripped the brake"
+	assert not lewat_batas("Workstation Type", 1), "1 row of Workstation Type tripped the brake"
+
+	# the approval: bench only (not whitelisted, System Manager, mode salinan), one page, adds up per DocType
+	with konfig_uji(bpt_mode="tunggal"):
+		_tolak(setujui, DT, 5, commit=False)
+	with konfig_uji(bpt_mode="salinan"):
+		for salah in ((DT, 0), (DT, IZIN_MAKS + 1), (DT, True), (DT, "5"), ("User", 5), (None, 5)):
+			_tolak(setujui, *salah, commit=False)
+		kursor = int(frappe.db.get_single_value("Status Replikasi", "kursor", cache=False) or 0)
+		assert izin(kursor) == {}, "an approval exists before the check gave one"
+		assert setujui(DT, 150, commit=False) == {"kursor": kursor, "doctype": {DT: 150}}
+		setujui("Workstation", 18, commit=False)
+		assert izin(kursor) == {DT: 150, "Workstation": 18}, izin(kursor)
+		assert izin(kursor + 1) == {}, "an approval for another page approved this one"
+		z = izin(kursor)
+		assert lewat_batas(DT, 101) and not lewat_batas(DT, 101, z) and not lewat_batas(DT, 150, z)
+		assert lewat_batas(DT, 151, z), "an approval let more rows through than approved"
+		assert lewat_batas("Plant Floor", 10**6, z), "an approval of one DocType let another through"
+		for rusak in ("{", '{"kursor": "1", "doctype": {}}', '{"kursor": 1, "doctype": {"User": 5}}'):
+			frappe.db.set_single_value("Status Replikasi", "izin_arsip", rusak)
+			frappe.db.value_cache.pop("Status Replikasi", None)
+			assert izin(1) == {} and izin(kursor) == {}, f"a broken approval {rusak!r} approved something"
+		for user in ("pemilik@sumedang.test", "pertamina@contoh.test"):
+			frappe.set_user(user)
+			try:
+				_tolak(setujui, DT, 5, commit=False, galat=frappe.PermissionError)
+			finally:
+				frappe.set_user("Administrator")
+	assert setujui not in frappe.whitelisted
 
 	# locks: nothing here is a whitelisted method, and no BPT role or Guest can read the archive
 	import sys

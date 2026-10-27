@@ -123,25 +123,34 @@ def _plant_floor(dt: str, nama: list[str]) -> set[str]:
 	return hasil
 
 
-def _ganti_nama(g: dict) -> str | None:
-	"""One rename. Never a merge. Returns the stored old name, or None when skipped.
+def _ganti_nama(g: dict, urutan: int, sebelum_arsip=None) -> tuple[str | None, list[str]]:
+	"""One rename. Never a merge. Returns (the stored old name, or None when skipped; the names archived to free the
+	new one).
 
 	An old name missing locally is always skipped (a no-op): `sumber` sends every rename, also of a record created,
 	renamed (and maybe deleted, or renamed again in a later page) between two pulls, which this copy never had.
-	The record, if it still exists, arrives in `rekaman` of this page or a later one. When the old name exists, the
-	new one must not belong to another row (a case- or accent-only rename of the same row is fine; MariaDB's
-	collation decides), else the page is refused."""
+	The record, if it still exists, arrives in `rekaman` of this page or a later one. When the new name belongs to
+	another local row (a case- or accent-only rename of the same row is fine; MariaDB's collation decides), that
+	row is archived first (`arsip.arsipkan`, log number `urutan`), never lost: the cloud deleted it before renaming
+	onto its name between two pulls, or `cocok` inserted the renamed record from the cloud before this rename
+	arrived. The page carries the current state of the new name. `sebelum_arsip(doctype)` runs before that archive
+	(the page's brake)."""
 	dt, lama, baru = g["doctype"], g["lama"], g["baru"]
 	baris_lama = frappe.db.sql(
 		f"select `name` from `tab{dt}` where `name` = %s for update", (lama,), pluck=True
 	)
 	if not baris_lama:
-		return None
+		return None, []
 	if lama == baru:
 		_tolak("ganti-nama")
-	baris_baru = frappe.db.sql(f"select `name` from `tab{dt}` where `name` = %s", (baru,), pluck=True)
-	if baris_baru and baris_baru[0] != baris_lama[0]:
-		_tolak("ganti-nama")
+	baris_baru = frappe.db.sql(
+		f"select `name` from `tab{dt}` where `name` = %s for update", (baru,), pluck=True
+	)
+	ditimpa = [n for n in baris_baru if n != baris_lama[0]]
+	if ditimpa:
+		if sebelum_arsip:
+			sebelum_arsip(dt, len(ditimpa))
+		arsip.arsipkan(dt, ditimpa, urutan)
 	sebelumnya = frappe.flags.bpt_replikasi
 	frappe.flags.bpt_replikasi = True
 	try:
@@ -161,7 +170,7 @@ def _ganti_nama(g: dict) -> str | None:
 		frappe.flags.bpt_replikasi = sebelumnya
 	if jadi != baru:
 		_tolak("ganti-nama")  # a before_rename hook changed the name: the copy would drift from the cloud
-	return baris_lama[0]
+	return baris_lama[0], ditimpa
 
 
 def _cek_anak(rekaman: dict) -> None:
@@ -210,30 +219,45 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	(the spec lists them last): `hapus` and `rekaman` never share a name (periksa), so the result is the same, and a
 	deleted parent's child names are free before a new record reuses them.
 
-	Returns `rekaman` ({doctype: [names]}), `hapus` ([{doctype, nama}] archived), `ganti_nama` ([{doctype, lama,
-	baru}]), `plant_floor` (the BPTs to publish) and `struktur` (a Plant Floor or Workstation changed)."""
+	Returns `rekaman` ({doctype: [names]}), `hapus` ([{doctype, nama}] archived, also a row archived to free a
+	rename's new name), `ganti_nama` ([{doctype, lama, baru}]), `plant_floor` (the BPTs to publish) and `struktur`
+	(a Plant Floor or Workstation changed).
+
+	The archive brake (`arsip.lewat_batas`) counts every row the page archives per DocType, deletes and rename
+	collisions together; `arsip.setujui` (bench) approves more for this page only, and an applied page spends it."""
 	if mode() != "salinan":
 		frappe.throw("Penerap halaman hanya jalan di mode salinan.", frappe.ValidationError)
 	p = periksa.halaman(h, kursor, sumber.VERSI)
 	if kursor != int(frappe.db.get_single_value(STATUS, "kursor") or 0):
 		_tolak("kursor-lokal")  # the copy computes its cursor itself; a caller with another one is stale
+	izin = arsip.izin(kursor)
 	hapus: dict[str, list[str]] = {}
 	for x in p["hapus"]:
 		hapus.setdefault(x["doctype"], []).append(x["nama"])
+	awal: dict[str, int] = {}
 	for dt, nama in hapus.items():
 		# early, before any write: only names the copy holds count (a record created and deleted between two pulls
 		# archives nothing). Renames can still move names into `hapus`, so the brake runs again right before
 		# archiving, on what will really be archived
-		if arsip.lewat_batas(dt, len(_ada(dt, nama))):
+		awal[dt] = len(_ada(dt, nama))
+		if arsip.lewat_batas(dt, awal[dt], izin):
+			_tolak(f"batas-arsip:{dt}")
+
+	tabrak: dict[str, int] = {}  # rows archived to free a rename's new name, per DocType
+
+	def rem_tabrak(dt: str, n: int) -> None:
+		tabrak[dt] = tabrak.get(dt, 0) + n
+		if arsip.lewat_batas(dt, awal.get(dt, 0) + tabrak[dt], izin):
 			_tolak(f"batas-arsip:{dt}")
 
 	hasil = frappe._dict(rekaman={}, hapus=[], ganti_nama=[], plant_floor=set(), struktur=False)
 	for g in p["ganti_nama"]:
 		dt = g["doctype"]
-		hasil.plant_floor |= _plant_floor(dt, [g["lama"]])
-		lama = _ganti_nama(g)
+		hasil.plant_floor |= _plant_floor(dt, [g["lama"], g["baru"]])
+		lama, ditimpa = _ganti_nama(g, p["urutan_terakhir"], rem_tabrak)
 		if lama is None:
 			continue
+		hasil.hapus += [{"doctype": dt, "nama": n} for n in ditimpa]
 		hasil.ganti_nama.append({"doctype": dt, "lama": lama, "baru": g["baru"]})
 		hasil.plant_floor |= _plant_floor(dt, [g["baru"]])
 		hasil.struktur |= dt in STRUKTUR
@@ -242,7 +266,7 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 		nama = _ada(dt, hapus.get(dt, []))
 		if not nama:
 			continue
-		if arsip.lewat_batas(dt, len(nama)):
+		if arsip.lewat_batas(dt, len(nama) + tabrak.get(dt, 0), izin):
 			_tolak(f"batas-arsip:{dt}")  # renamed A -> B, then hapus B: the early count saw no B
 		hasil.plant_floor |= _plant_floor(dt, nama)
 		arsip.arsipkan(dt, nama, p["urutan_terakhir"])
@@ -258,7 +282,14 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 		peran.sinkron()
 		alokasi.sinkron()
 
-	tulis_status({"kursor": p["urutan_terakhir"], "data_per": p["waktu_server"]})
+	status = {
+		"kursor": p["urutan_terakhir"],
+		"data_per": p["waktu_server"],
+		"tanda_kursor": p.get("tanda") or "",
+	}
+	if frappe.db.get_single_value(STATUS, "izin_arsip", cache=False):
+		status["izin_arsip"] = ""  # one shot: an approval never outlives the page it was given for
+	tulis_status(status)
 	return hasil
 
 
@@ -457,8 +488,11 @@ class Klien:
 			raise GagalSumber(200, "versi")
 		return pesan
 
-	def tarik(self, kursor: int, batas: int) -> dict:
-		return self._minta("GET", "tarik", {"versi": sumber.VERSI, "kursor": kursor, "batas": batas})
+	def tarik(self, kursor: int, batas: int, tanda: str = "") -> dict:
+		"""`tanda`: the fingerprint of the log row at `kursor` that the last applied page sent (`tanda_kursor`)."""
+		return self._minta(
+			"GET", "tarik", {"versi": sumber.VERSI, "kursor": kursor, "batas": batas, "tanda": tanda}
+		)
 
 	def ringkasan(self, dari: str, sampai: str) -> dict:
 		return self._minta("GET", "ringkasan", {"versi": sumber.VERSI, "dari": dari, "sampai": sampai})
@@ -586,8 +620,10 @@ def dorong_alokasi(klien) -> dict:
 		hasil.lewat += j["lewat"]
 		hasil.tidak_ada += len(j["tidak_ada"])
 	baru = {}
-	if rows:
-		baru["alokasi_terkirim"] = max(r[3] for r in rows)
+	if kirim:
+		# over the rows sent, never a refused one: a `modified` in the future (the clock jumped forward, then
+		# back) would hold every later edit back until the next daily full push
+		baru["alokasi_terkirim"] = frappe.utils.get_datetime(max(b["diubah"] for b in kirim))
 	if semua:
 		baru["alokasi_penuh"] = hari
 	if hasil.tidak_ada:
@@ -646,6 +682,50 @@ def lanjutkan() -> str:
 	return "Normal"
 
 
+def setel_kursor(kursor: int, tanda: str = "", commit: bool = True) -> dict:
+	"""Bench only, our team (System Manager, mode salinan, audited): set the copy's cursor for a documented recovery
+	(runbook in .claude/rules/replikasi.md): 417 "Kursor terlalu lama", or a cloud restored from a backup
+	("Kursor di depan sumber"). `kursor` and `tanda` come from the cloud's `log.tanda_kursor` (taken before its
+	`isi_awal`); cursor 0 has no fingerprint. Clears the stop, the backoff and any archive approval; the next round
+	pulls from there. Refused while a round runs (the puller's lock). Commits unless `commit` is False (only the
+	checks)."""
+	_wajib_admin()
+	if isinstance(kursor, bool) or not isinstance(kursor, int) or kursor < 0:
+		frappe.throw("kursor harus bilangan bulat >= 0.", frappe.ValidationError)
+	if (
+		not isinstance(tanda, str)
+		or (kursor == 0) != (tanda == "")
+		or (tanda and not periksa._TANDA.fullmatch(tanda))
+	):
+		frappe.throw(
+			"tanda harus dari log.tanda_kursor di cloud (kosong hanya untuk kursor 0).",
+			frappe.ValidationError,
+		)
+	kunci = _kunci()
+	if frappe.db.sql("select get_lock(%s, 0)", kunci)[0][0] != 1:
+		frappe.throw("Penarik sedang jalan; coba lagi sebentar.", frappe.ValidationError)
+	try:
+		lama = int(_nilai("kursor") or 0)
+		tulis_status(
+			{
+				"kursor": kursor,
+				"tanda_kursor": tanda,
+				"izin_arsip": "",
+				"tahap": "Normal",
+				"alasan": "",
+				"jalan_lagi": None,
+				"gagal_berturut": 0,
+				"jeda_detik": 0,
+			}
+		)
+		if commit:
+			frappe.db.commit()
+	finally:
+		frappe.db.sql("select release_lock(%s)", kunci)
+	replikasi.audit(hasil="setel_kursor", lama=lama, kursor=kursor, user=frappe.session.user)
+	return {"kursor": kursor, "tanda": tanda, "lama": lama}
+
+
 def muat_awal(batas: int = 1000) -> str:
 	"""Bench only, our team (§6.5): the initial load from the cloud's `isi_awal`, through the same `tarik` with
 	bigger pages and no time or page limit, until the cloud has no more. One commit per page (Frappe's write
@@ -694,7 +774,7 @@ def _jalan(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
 			klien = Klien()
 		while True:
 			kursor = int(_nilai("kursor") or 0)
-			h = klien.tarik(kursor, batas)
+			h = klien.tarik(kursor, batas, _nilai("tanda_kursor") or "")
 			hasil = terapkan(h, kursor)
 			n = sum(len(v) for v in hasil.rekaman.values())
 			tulis_status({"rekaman_total": int(_nilai("rekaman_total") or 0) + n})
@@ -895,7 +975,9 @@ def _cek_terapkan():
 	lama_flag = frappe.flags.bpt_replikasi
 	frappe.flags.bpt_replikasi = True  # the fixture's own removal, not Desk (replikasi/kunci.py)
 	try:
-		frappe.delete_doc("Workstation Type", _WT_F, ignore_permissions=True, force=True)  # the copy never had E/F
+		frappe.delete_doc(
+			"Workstation Type", _WT_F, ignore_permissions=True, force=True
+		)  # the copy never had E/F
 	finally:
 		frappe.flags.bpt_replikasi = lama_flag
 	assert not frappe.db.exists("Workstation Type", _WT_E) and not frappe.db.exists("Workstation Type", _WT_F)
@@ -1049,30 +1131,86 @@ def _cek_terapkan():
 	assert frappe.db.exists("Arsip Replikasi", {"ref_doctype": "Retest Tabung", "nama": _Z}), "Z not archived"
 	assert int(frappe.db.get_single_value(STATUS, "kursor")) == k + 10
 
-	# 3. refused pages change nothing
+	# 3. a rename onto a name the copy holds (final review I1): the holder is archived, never lost, then the rename
+	# goes on and the page's rekaman brings the current state. (a) the cloud deleted B, then renamed A -> B,
+	# between two pulls: the page has no hapus B (B exists on the cloud); the cursor moves, nothing stops
 	k += 10
+	frappe.db.savepoint("cek_tabrak")
+	h = halaman(
+		k,
+		{"Workstation Type": [wt(_WT_B, "dari A")]},
+		ganti=[{"doctype": "Workstation Type", "lama": _WT_A, "baru": _WT_B}],
+	)
+	h["tanda"] = "42:2026-10-27 09:15:00.123456"
+	hasil = terapkan(h, k)
+	assert hasil.ganti_nama == [{"doctype": "Workstation Type", "lama": _WT_A, "baru": _WT_B}], hasil
+	assert hasil.hapus == [{"doctype": "Workstation Type", "nama": _WT_B}], hasil
+	assert not frappe.db.exists("Workstation Type", _WT_A)
+	assert frappe.db.get_value("Workstation Type", _WT_B, "description") == "dari A"
+	isi = frappe.db.get_value("Arsip Replikasi", {"ref_doctype": "Workstation Type", "nama": _WT_B}, "isi")
+	assert isi and json.loads(isi)["baris"]["description"] == "lama", "the old B was not archived whole"
+	assert int(frappe.db.get_single_value(STATUS, "kursor")) == k + 10
+	# the page's fingerprint is kept beside the cursor: the next tarik echoes it (restore check, §6.2)
+	assert frappe.db.get_single_value(STATUS, "tanda_kursor") == "42:2026-10-27 09:15:00.123456"
+	frappe.db.rollback(save_point="cek_tabrak")
+
+	# (b) cocok inserted the renamed record from the cloud (tulis_rekaman, its write path) before the rename X -> T
+	# arrived; X still holds the old name here
+	frappe.db.savepoint("cek_tabrak")
+	tulis_rekaman(
+		periksa.halaman(halaman(k, {"Retest Tabung": [retest(_T, "XT")]}), k, sumber.VERSI)["rekaman"],
+		frappe._dict(rekaman={}, plant_floor=set(), struktur=False),
+	)
+	assert frappe.db.exists("Retest Tabung", _X) and frappe.db.exists("Retest Tabung", _T)
+	hasil = terapkan(
+		halaman(
+			k,
+			{"Retest Tabung": [retest(_T, "XT")]},
+			ganti=[{"doctype": "Retest Tabung", "lama": _X, "baru": _T}],
+		),
+		k,
+	)
+	assert hasil.hapus == [{"doctype": "Retest Tabung", "nama": _T}] and len(hasil.ganti_nama) == 1, hasil
+	assert not frappe.db.exists("Retest Tabung", _X)
+	assert frappe.db.get_value("Retest Tabung", _T, "kode_stempel") == "XT"
+	assert anak(_T) == [f"{_T}-0{i}" for i in (1, 2, 3)], anak(_T)
+	assert frappe.db.exists("Arsip Replikasi", {"ref_doctype": "Retest Tabung", "nama": _T})
+	frappe.db.rollback(save_point="cek_tabrak")
+
+	# a rename collision is an archive: the brake counts it (the floor off, so one row of few is over 5 %)
+	lantai = arsip.BATAS_LANTAI
+	arsip.BATAS_LANTAI = 0
+	try:
+		assert arsip.lewat_batas("Workstation Type", 1), "Workstation Type has too many rows for this case"
+		tolak(
+			"rename onto a taken name over the brake",
+			halaman(k, ganti=[{"doctype": "Workstation Type", "lama": _WT_A, "baru": _WT_B}]),
+			k,
+			"batas-arsip:Workstation Type",
+		)
+		# the brake counts what will really be archived: rename A -> G then hapus G in one page
+		tolak(
+			"rename then delete",
+			halaman(
+				k,
+				hapus=[{"doctype": "Workstation Type", "nama": "Cek Salinan G"}],
+				ganti=[{"doctype": "Workstation Type", "lama": _WT_A, "baru": "Cek Salinan G"}],
+			),
+			k,
+			"batas-arsip:Workstation Type",
+		)
+	finally:
+		arsip.BATAS_LANTAI = lantai
+	assert frappe.db.exists("Workstation Type", _WT_A) and not frappe.db.exists(
+		"Workstation Type", "Cek Salinan G"
+	)
+	# 3b. refused pages change nothing
 	tolak(
-		"rename onto a taken name",
-		halaman(k, ganti=[{"doctype": "Workstation Type", "lama": _WT_A, "baru": _WT_B}]),
+		"rename onto itself",
+		halaman(k, ganti=[{"doctype": "Workstation Type", "lama": _WT_A, "baru": _WT_A}]),
 		k,
 		"ganti-nama",
 		tanpa_tulis=True,
-	)
-	# the brake counts what will really be archived: rename A -> G then hapus G in one page (Workstation Types are
-	# few here, so one row is over BATAS_PERSEN)
-	assert arsip.lewat_batas("Workstation Type", 1), "Workstation Type has too many rows for this case"
-	tolak(
-		"rename then delete",
-		halaman(
-			k,
-			hapus=[{"doctype": "Workstation Type", "nama": "Cek Salinan G"}],
-			ganti=[{"doctype": "Workstation Type", "lama": _WT_A, "baru": "Cek Salinan G"}],
-		),
-		k,
-		"batas-arsip:Workstation Type",
-	)
-	assert frappe.db.exists("Workstation Type", _WT_A) and not frappe.db.exists(
-		"Workstation Type", "Cek Salinan G"
 	)
 	# a rename of a record this copy never had is a no-op: (a) created, renamed and deleted between two pulls;
 	# (b) the first link of a chain whose next rename is in a later page (no rekaman for the new name here)
@@ -1108,6 +1246,26 @@ def _cek_terapkan():
 		"batas-arsip:Retest Tabung",
 		tanpa_tulis=True,
 	)
+	# our team's approval (arsip.setujui, bench) lets exactly that page through, and only up to its number; an
+	# applied page spends it
+	frappe.db.savepoint("cek_izin")
+	arsip.setujui("Retest Tabung", 100, commit=False)
+	tolak(
+		"101 deletes, 100 approved",
+		halaman(k, hapus=[{"doctype": "Retest Tabung", "nama": n} for n in seratus]),
+		k,
+		"batas-arsip:Retest Tabung",
+		tanpa_tulis=True,
+	)
+	arsip.setujui("Retest Tabung", 101, commit=False)
+	arsip.setujui("Workstation Type", 1, commit=False)  # approvals for the same page add up
+	assert arsip.izin(k) == {"Retest Tabung": 101, "Workstation Type": 1}, arsip.izin(k)
+	hasil = terapkan(halaman(k, hapus=[{"doctype": "Retest Tabung", "nama": n} for n in seratus]), k)
+	assert len(hasil.hapus) == 101 and not any(frappe.db.exists("Retest Tabung", n) for n in seratus)
+	assert not frappe.db.get_single_value(STATUS, "izin_arsip"), "an applied page did not spend the approval"
+	assert arsip.izin(k + 10) == {}
+	frappe.db.rollback(save_point="cek_izin")
+	assert all(frappe.db.exists("Retest Tabung", n) for n in seratus)
 	# 5. a link to nothing
 	tolak(
 		"missing tabung",
@@ -1210,9 +1368,11 @@ class _KlienPalsu:
 	def __init__(self, isi=()):
 		self.isi = list(isi)
 		self.panggil = []
+		self.tanda = []  # the fingerprint sent with each tarik
 
-	def tarik(self, kursor, batas):
+	def tarik(self, kursor, batas, tanda=""):
 		self.panggil.append((kursor, batas))
+		self.tanda.append(tanda)
 		x = self.isi.pop(0)
 		if isinstance(x, BaseException):
 			raise x
@@ -1301,6 +1461,7 @@ def _cek_putaran(db2):
 					"ganti_nama": [],
 					"urutan_terakhir": kursor + 10,
 					"ada_lagi": ada_lagi,
+					"tanda": f"{kursor + 10}:2026-10-27 10:00:00.123456",
 				}
 			)
 
@@ -1366,6 +1527,12 @@ def _cek_putaran(db2):
 	assert int(s.rekaman_total) == total + 3, "rekaman_total did not count the three records"
 	assert all(frappe.db.exists("Workstation Type", n) for n in (a, b, c))
 	assert kunci_bebas(), "putaran kept its lock"
+	# each tarik echoes the fingerprint the last applied page sent (the restore check, §6.2)
+	assert palsu.tanda[1:] == [
+		f"{k0 + 10}:2026-10-27 10:00:00.123456",
+		f"{k0 + 20}:2026-10-27 10:00:00.123456",
+	], palsu.tanda
+	assert _nilai("tanda_kursor") == f"{k0 + 30}:2026-10-27 10:00:00.123456"
 
 	# 4. a round stops at HALAMAN_MAKS_PUTARAN pages, or after DETIK_PUTARAN seconds
 	k = kursor()
@@ -1522,6 +1689,60 @@ def _cek_putaran(db2):
 		else:
 			raise AssertionError(f"muat_awal accepted batas {salah!r}")
 
+	# 11a. setel_kursor (bench, recovery runbook): System Manager, mode salinan, a fingerprint for every cursor but 0,
+	# not while a round runs; it clears the stop and the next round pulls from there with that fingerprint
+	tanda_baru = "77:2026-10-27 10:00:00.123456"
+	with konfig_uji(bpt_mode="sumber"):
+		try:
+			setel_kursor(77, tanda_baru)
+			raise AssertionError("setel_kursor ran outside mode salinan")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+	frappe.set_user("pertamina@contoh.test")
+	try:
+		setel_kursor(77, tanda_baru)
+		raise AssertionError("setel_kursor ran for a user without System Manager")
+	except frappe.PermissionError:
+		frappe.clear_messages()
+	finally:
+		frappe.set_user("Administrator")
+	for salah in (
+		(-1, ""),
+		(True, ""),
+		("77", tanda_baru),
+		(77, ""),
+		(0, tanda_baru),
+		(77, "77:kemarin"),
+		(77, None),
+	):
+		try:
+			setel_kursor(*salah)
+			raise AssertionError(f"setel_kursor accepted {salah!r}")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+	assert db2.sql("select get_lock(%s, 0)", _kunci())[0][0] == 1
+	try:
+		setel_kursor(77, tanda_baru)
+		raise AssertionError("setel_kursor ran while a round held the lock")
+	except frappe.ValidationError:
+		frappe.clear_messages()
+	finally:
+		db2.sql("select release_lock(%s)", _kunci())
+	tulis_status(
+		{"tahap": "Berhenti", "alasan": "kursor-di-depan", "izin_arsip": '{"kursor":1,"doctype":{}}'}
+	)
+	assert setel_kursor(77, tanda_baru)["kursor"] == 77
+	s = _status()
+	assert int(s.kursor) == 77 and s.tanda_kursor == tanda_baru and s.tahap == "Normal" and not s.alasan, s
+	assert not s.izin_arsip, "setel_kursor kept an archive approval"
+	palsu = _KlienPalsu([hal()])
+	assert putaran(palsu) == "ok" and palsu.panggil == [(77, HALAMAN)] and palsu.tanda == [tanda_baru], (
+		palsu.panggil,
+		palsu.tanda,
+	)
+	assert setel_kursor(0)["kursor"] == 0 and not _nilai("tanda_kursor")
+	assert kunci_bebas(), "setel_kursor kept the lock"
+
 	# 11. Klien: config files, the session, the request, the size cap
 	with tempfile.TemporaryDirectory() as d:
 		jalur = {n: os.path.join(d, n) for n in ("token", "crt", "key", "ca")}
@@ -1601,8 +1822,13 @@ def _cek_putaran(db2):
 		assert rekam[-1][2]["params"]["nama"] == '["x"]'
 		jawab[0] = _Jawaban(isi=frappe.as_json({"message": {"versi": sumber.VERSI, "diterima": 1}}).encode())
 		assert kl.alokasi([{"bpt": "x"}])["diterima"] == 1 and rekam[-1][0] == "POST"
-		kl.tarik(5, 500)
-		assert rekam[-1][2]["params"] == {"versi": sumber.VERSI, "kursor": 5, "batas": 500}
+		kl.tarik(5, 500, "5:2026-10-27 10:00:00.123456")
+		assert rekam[-1][2]["params"] == {
+			"versi": sumber.VERSI,
+			"kursor": 5,
+			"batas": 500,
+			"tanda": "5:2026-10-27 10:00:00.123456",
+		}
 		for kasus, j, status, kode in (
 			("Content-Length over the cap", _Jawaban(panjang=UKURAN_MAKS + 1), 200, "terlalu-besar"),
 			("chunks over the cap", _Jawaban(potongan=[b"x" * 1_048_576] * 21), 200, "terlalu-besar"),

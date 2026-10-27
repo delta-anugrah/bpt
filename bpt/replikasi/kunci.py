@@ -247,8 +247,8 @@ def _check():
 			)
 			assert frappe.db.exists("Workstation Type", "Cek Salinan"), "simpan did not write on a copy"
 			assert salinan._ganti_nama(
-				{"doctype": "Workstation Type", "lama": "Cek Salinan", "baru": "Cek Salinan 2"}
-			)
+				{"doctype": "Workstation Type", "lama": "Cek Salinan", "baru": "Cek Salinan 2"}, 1
+			) == ("Cek Salinan", [])
 			assert frappe.db.exists("Workstation Type", "Cek Salinan 2") and not frappe.flags.bpt_replikasi
 			assert arsip.arsipkan("Workstation Type", ["Cek Salinan 2"], 1) == 1
 			assert not frappe.db.exists("Workstation Type", "Cek Salinan 2")

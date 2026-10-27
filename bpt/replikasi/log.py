@@ -85,6 +85,22 @@ def catat_doc(doc, method=None, *args) -> None:
 		catat(dt, baru, "gabung" if gabung else "ganti_nama", lama)
 
 
+def tolak_gabung(doc, method=None, lama=None, baru=None, gabung=False, *args, **kwargs) -> None:
+	"""doc_events "*" before_rename: no merge of a replicated record outside mode tunggal. The copy never merges
+	(`periksa` refuses a `gabung` row), so a merge on the cloud would stop it for good; Desk's rename dialog offers
+	"merge with existing" for Workstation, Workstation Type and Plant Floor. An unknown mode refuses too (fail
+	closed, like the copy's fences); a standalone site is unaffected."""
+	if mode() == "tunggal" or doc.doctype not in skema.REPLIKA:
+		return
+	if isinstance(gabung, str):
+		gabung = gabung.strip().lower() not in ("", "0", "false")
+	if gabung:
+		frappe.throw(
+			"Menggabungkan data tidak diizinkan: salinan on-prem tidak bisa mengikutinya. Ganti nama saja.",
+			frappe.ValidationError,
+		)
+
+
 KUNCI = (
 	"bpt_replikasi_urutan"  # GET_LOCK name prefix; `_kunci()` adds the database (lock names are server-wide)
 )
@@ -103,6 +119,40 @@ def urutan_terakhir() -> int:
 def urutan_terendah() -> int:
 	"""The lowest number still in the log (rows below it were purged), 0 when none is numbered."""
 	return frappe.db.sql("select coalesce(min(urutan), 0) from `tabLog Replikasi`")[0][0]
+
+
+def tanda(urutan: int) -> str:
+	"""The fingerprint of the log row numbered `urutan` (spec §6.2): its name (autoincrement) and its `creation` to
+	the microsecond. "" for 0 or a number no row holds. A cloud restored from a backup numbers new rows again from
+	its old maximum and reuses autoincrement names, but their `creation` differs: the copy's cursor then no longer
+	matches the row at its number."""
+	if not urutan:
+		return ""
+	baris = frappe.db.sql(
+		"select `name`, `creation` from `tabLog Replikasi` where `urutan` = %s", (int(urutan),), as_dict=True
+	)
+	if len(baris) != 1 or not baris[0].creation:
+		return ""
+	return f"{baris[0].name}:{baris[0].creation:%Y-%m-%d %H:%M:%S.%f}"
+
+
+def tanda_kursor(urutan: int | None = None) -> dict:
+	"""Bench only, on the cloud (mode sumber, System Manager): the cursor and fingerprint a copy is set to with
+	`salinan.setel_kursor` (recovery from "Kursor terlalu lama" or a restored cloud; runbook in
+	.claude/rules/replikasi.md). Numbers pending rows first; `urutan` None means the newest numbered row."""
+	if mode() != "sumber":
+		frappe.throw("tanda_kursor hanya untuk mode sumber", frappe.ValidationError)
+	if "System Manager" not in frappe.get_roles():
+		frappe.throw("Hanya untuk System Manager.", frappe.PermissionError)
+	urutkan()
+	if urutan is None:
+		urutan = urutan_terakhir()
+	if isinstance(urutan, bool) or not isinstance(urutan, int) or urutan < 0:
+		frappe.throw("urutan harus bilangan bulat >= 0", frappe.ValidationError)
+	t = tanda(urutan)
+	if urutan and not t:
+		frappe.throw("Tidak ada baris log dengan urutan itu.", frappe.ValidationError)
+	return {"kursor": urutan, "tanda": t}
 
 
 def _beri_urutan(maks: int = 50_000) -> int:
@@ -204,7 +254,8 @@ def bersihkan() -> int:
 	"""Daily job: delete numbered log rows every client has confirmed and that are older than RETENSI_HARI.
 
 	The bound is the lowest confirmed cursor over `bpt_replikasi_klien`; no clients, or one that never confirmed,
-	means 0. The newest numbered row always stays (`urutan < urutan_terakhir()`) so numbering never restarts.
+	means 0. Only rows below it go: the row AT a confirmed cursor stays, since `tarik` checks the copy's cursor
+	against that row's fingerprint (`tanda`). The newest numbered row always stays too, so numbering never restarts.
 	It takes the sequencer's lock without waiting and skips (0) when busy, so it never runs beside `urutkan`.
 	Returns how many rows were deleted."""
 	if mode() != "sumber":
@@ -222,12 +273,12 @@ def bersihkan() -> int:
 		return 0
 	try:
 		frappe.db.commit()
-		batas = min(min(kursor), urutan_terakhir() - 1)
+		batas = min(min(kursor), urutan_terakhir())
 		batas_waktu = frappe.utils.add_days(frappe.utils.now(), -RETENSI_HARI)
 		total = 0
 		while True:
 			nama = frappe.db.sql(
-				"select name from `tabLog Replikasi` where urutan <= %s and creation < %s order by urutan limit %s",
+				"select name from `tabLog Replikasi` where urutan < %s and creation < %s order by urutan limit %s",
 				(batas, batas_waktu, _POTONG),
 				pluck=True,
 			)
@@ -483,6 +534,39 @@ def _check_bagian_1():
 		assert baris("Workstation Type", "Cek Log B", jenis="hapus") == 1
 		assert baris("Workstation Type", "Cek Log B", jenis="simpan") == 0, "delete must not log simpan"
 
+		# a merge of a replicated record is refused on the cloud (the copy could never follow it); a plain rename
+		# goes on. Through the real doc_event: a stale hooks cache (clear-cache, restart bench start) fails here
+		for n in ("Cek Log C", "Cek Log D"):
+			frappe.get_doc({"doctype": "Workstation Type", "workstation_type": n}).insert(
+				ignore_permissions=True
+			)
+		m0 = maks()
+		for gabung in (True, 1, "1"):
+			try:
+				frappe.rename_doc("Workstation Type", "Cek Log C", "Cek Log D", force=True, merge=gabung)
+				raise AssertionError(f"a merge (merge={gabung!r}) of a replicated record went through")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+		assert frappe.db.exists("Workstation Type", "Cek Log C") and maks() == m0, (
+			"a refused merge left a trace"
+		)
+		assert not baris("Workstation Type", "Cek Log D", jenis="gabung")
+		tolak_gabung(
+			frappe._dict(doctype="ToDo"), "before_rename", "a", "b", True
+		)  # not replicated: may merge
+		tolak_gabung(frappe._dict(doctype="Workstation Type"), "before_rename", "a", "b", "0")
+	for m in ("sumbr", "salinan"):  # fail closed on an unknown mode
+		with konfig_uji(bpt_mode=m):
+			try:
+				tolak_gabung(frappe._dict(doctype="Plant Floor"), "before_rename", "a", "b", True)
+				raise AssertionError(f"a merge in mode {m!r} was not refused")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+	with konfig_uji(bpt_mode=None):
+		tolak_gabung(
+			frappe._dict(doctype="Plant Floor"), "before_rename", "a", "b", True
+		)  # tunggal: unaffected
+	with konfig_uji(bpt_mode="sumber"):
 		# a child row recorded as its parent
 		rt = frappe.get_doc("Retest Tabung", rt_src)
 		n0 = baris("Retest Tabung", rt_src, jenis="simpan")
@@ -745,16 +829,29 @@ def _check_isi_dan_bersih(db2, awal):
 		)
 		frappe.db.commit()
 		tertinggi = urutan_terakhir()
-		konfirmasi(a, tertinggi)
-		assert bersihkan() == 0, "client b has not confirmed: nothing may be purged"
-		konfirmasi(b, tertinggi)
-		assert db2.sql("select get_lock(%s, 0)", _kunci())[0][0] == 1
-		try:
-			assert bersihkan() == 0, "bersihkan ran while the sequencer lock was held"
-		finally:
-			db2.sql("select release_lock(%s)", _kunci())
-		assert bersihkan() == 2, "the newest numbered row must stay"
-		assert _jumlah(nama="CEK-RET-3") == 1
+		# fresh clients (a's confirmation above never goes back); their keys go with the check's "cek-" cleanup
+		c, d = "cek-c@contoh.invalid", "cek-d@contoh.invalid"
+		with konfig_uji(bpt_replikasi_klien={c: {}, d: {}}):
+			konfirmasi(c, tertinggi - 1)
+			assert bersihkan() == 0, "client d has not confirmed: nothing may be purged"
+			konfirmasi(d, tertinggi)
+			assert db2.sql("select get_lock(%s, 0)", _kunci())[0][0] == 1
+			try:
+				assert bersihkan() == 0, "bersihkan ran while the sequencer lock was held"
+			finally:
+				db2.sql("select release_lock(%s)", _kunci())
+			# the row at the lowest confirmed cursor stays: tarik checks the cursor against its fingerprint (tanda)
+			assert bersihkan() == 1, "only the row below c's cursor may go"
+			assert _jumlah(nama="CEK-RET-2") == 1 and tanda(tertinggi - 1), (
+				"the row at a confirmed cursor was purged"
+			)
+			konfirmasi(c, tertinggi)
+			assert bersihkan() == 1, "the newest numbered row must stay"
+		assert _jumlah(nama="CEK-RET-3") == 1 and not _jumlah(nama="CEK-RET-2")
+		t = tanda(tertinggi)
+		assert t.startswith(f"{frappe.db.get_value('Log Replikasi', {'urutan': tertinggi}, 'name')}:"), t
+		assert tanda(0) == "" and tanda(tertinggi + 10**6) == ""
+		assert tanda_kursor() == {"kursor": tertinggi, "tanda": t}
 		catat("Workstation", "CEK-RET-4")
 		frappe.db.commit()
 		assert urutkan() == 1
