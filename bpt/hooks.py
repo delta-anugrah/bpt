@@ -27,8 +27,10 @@ after_migrate = "bpt.setup.ensure_setup"
 # peran.saring: no request parameter switches a user's BPT scope off (bpt/peran.py)
 before_request = [
 	"bpt.utils.relax_snapshot_isolation", "bpt.utils.assets_segar", "bpt.brand.bahasa_tamu", "bpt.blokir.tolak",
-	"bpt.peran.saring",
+	"bpt.replikasi.akun.tolak_sesi", "bpt.peran.saring",
 ]
+# A sign-in of a user holding a role this server's mode forbids makes no session (bpt/replikasi/akun.py, §7.1)
+on_session_creation = ["bpt.replikasi.akun.cek_login"]
 # Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through
 permission_query_conditions = {"Alokasi Tabung": "bpt.alokasi.kondisi"}
 has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh"}
@@ -99,7 +101,12 @@ doc_events = {
 	},
 	"Workstation Type": {"validate": "bpt.utils.nama_aman", "before_rename": "bpt.utils.nama_aman"},
 	"User Permission": {"after_insert": "bpt.peran.ubah"},
-	"User": {"on_update": "bpt.peran.ubah"},  # a Pertamina MOR user's region (User.bpt_mor)
+	# a Pertamina MOR user's region (User.bpt_mor); validate: no role of the other mode (replikasi/akun.py)
+	"User": {"validate": "bpt.replikasi.akun.cek_user", "on_update": "bpt.peran.ubah"},
+	"Has Role": {
+		"before_insert": "bpt.replikasi.akun.cek_peran_baru",
+		"validate": "bpt.replikasi.akun.cek_peran_baru",
+	},
 	"Company": {"on_update": "bpt.peran.ubah"},  # its package (bpt_paket): owners and operators gain or lose Paket Max
 	# DO per tabung (bpt/pengiriman.py)
 	"Delivery Note": {

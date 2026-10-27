@@ -58,7 +58,11 @@ def atur(user: str, company: str, plant_floor: str | list | None = None):
 		ingin |= {("Workstation", ws) for ws in frappe.get_all("Workstation", filters={"plant_floor": ("in", pfs)}, pluck="name")}
 	_tulis(user, ingin)
 	maks = frappe.db.get_value("Company", company, "bpt_paket") != "Pro"
-	if maks != (MAX in frappe.get_roles(user)):
+	from bpt.replikasi import akun
+
+	# a user holding a role this mode forbids can't be saved (akun.cek_user); it can't sign in either, so skip it
+	# instead of failing migrate
+	if maks != (MAX in frappe.get_roles(user)) and not akun.terlarang(akun.peran_user(user) | {MAX}):
 		frappe.flags.bpt_peran = True  # the User save must not run sinkron again
 		try:
 			u = frappe.get_doc("User", user)

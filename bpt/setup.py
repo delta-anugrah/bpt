@@ -87,9 +87,10 @@ PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
 def ensure_setup():
 	"""Custom fields, workstation types and read access for BPT users. Safe to run again (install and migrate)."""
-	from bpt.replikasi import pastikan_mode
+	from bpt.replikasi import akun, pastikan_mode
 
 	pastikan_mode()  # an unknown bpt_mode stops migrate before anything is written
+	akun.pastikan()  # the role Admin Pertamina; on a copy also 2FA for Pertamina's roles (replikasi/akun.py)
 	create_custom_fields(
 		{
 			"Plant Floor": [
@@ -614,6 +615,10 @@ def _login_demo():
 		u: f"{peran_}.{s['kode'].lower()}" for s in SITUS for peran_, u in (("pemilik", s["pemilik"]), ("operator", s["operator"])) if u
 	}
 	nama = {u: n for u, n in nama.items() if frappe.db.exists("User", u)}
+	if mode() == "salinan":
+		return  # a copy has no demo users at all
+	if mode() == "sumber":  # Pertamina's accounts live on the copy only
+		nama = {u: n for u, n in nama.items() if u not in (PERTAMINA_USER, MOR_USER)}
 	if not nama:
 		return
 	from frappe.utils.password import update_password
@@ -643,7 +648,10 @@ def _pengguna_situs(s: dict):
 
 
 def _pengguna_pertamina():
-	"""Pertamina (every BPT) and a Pertamina MOR user (MOR 3), operations only (bpt/peran.py)."""
+	"""Pertamina (every BPT) and a Pertamina MOR user (MOR 3), operations only (bpt/peran.py). Not on the cloud:
+	Pertamina's accounts live on the copy (replikasi/akun.py)."""
+	if mode() == "sumber":
+		return
 	_pengguna(PERTAMINA_USER, "Pengawas", "Pertamina", [peran.PERTAMINA])
 	_pengguna(MOR_USER, "Pengawas", "MOR 3", [peran.PERTAMINA_MOR])
 	if frappe.db.get_value("User", MOR_USER, "bpt_mor") != "MOR 3":
