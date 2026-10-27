@@ -287,7 +287,7 @@
 				frappe.call({
 					method: "bpt.replikasi.akun.ganti_sandi",
 					type: "POST",
-					args: { sandi_lama: v.lama, sandi_baru: v.baru },
+					args: { pwd_lama: v.lama, pwd_baru: v.baru }, // "pwd" in the names: Frappe masks them in its logs
 					silent: true,
 					callback: () => window.location.reload(),
 					error: (r) => {

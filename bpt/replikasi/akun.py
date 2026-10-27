@@ -80,8 +80,16 @@ BACA_ADMIN = ("Arsip Replikasi", "Status Replikasi")
 FIELD_SANDI = (
 	"bpt_sandi_sementara"  # User field (Datetime, permlevel 1): when the temporary password was issued
 )
+# what simpan_user puts back from the locked row before save() (a stale document must not undo a password reset)
+STATUS_SANDI = (
+	FIELD_SANDI,
+	"reset_password_key",
+	"last_password_reset_date",
+	"last_reset_password_key_generated_on",
+)
 JAM_SEMENTARA = 24  # a temporary password older than this no longer signs in
 SANDI_MIN = 10
+SCAN_MAKS = 5000  # matching keys `_lupa_login_otp` looks at, at most
 SKOR_MIN = 2  # zxcvbn score (0-4) a new password needs at least, whatever the System Settings say
 DAFTAR_MAKS = 1000
 GANTI = "bpt.replikasi.akun.ganti_sandi"
@@ -345,7 +353,7 @@ def _gerbang_sandi(user: str):
 
 def audit(aksi: str, target: str, **isi) -> None:
 	"""One JSON line per action in sites/<site>/logs/bpt.akun.log: who, what, on whom, never a password."""
-	if {"sandi", "pwd", "password", "sandi_baru", "sandi_lama"} & set(isi):
+	if {"sandi", "pwd", "password", "pwd_baru", "pwd_lama", "sandi_baru", "sandi_lama"} & set(isi):
 		raise ValueError("a password in an audit line")  # a real check: asserts vanish under python -O
 	log = frappe.logger("bpt.akun", max_size=10_000_000, file_count=10)
 	log.setLevel(logging.INFO)
@@ -372,9 +380,11 @@ def _tidak(aksi: str, target, alasan: str):
 
 
 def _tertutup(aksi: str):
-	"""Wrap a method whose arguments or locals hold a password. Frappe's error snapshot would copy them into the Error
-	Log on an unexpected error (its name filter doesn't know them): the error is cut to its class name and the client
-	gets a 417 with a generic text. Our own refusals pass untouched; the method's writes are undone (savepoint)."""
+	"""Wrap a method whose arguments or locals hold a password. `frappe.log_error` would store the request's form (and
+	Sentry the raw one) and Frappe's error snapshot the locals, so nothing here calls it: the error is cut to its class
+	name, written to bpt.akun.log, and the client gets a 417 with a generic text. Our own refusals pass untouched; the
+	method's writes are undone (savepoint). The password arguments are also named `pwd_*`, which Frappe's log sanitizer
+	masks wherever a form dict is logged anyway."""
 
 	def hias(fn):
 		@functools.wraps(fn)
@@ -387,7 +397,7 @@ def _tertutup(aksi: str):
 			except Exception as e:
 				nama = type(e).__name__
 			frappe.db.rollback(save_point="akun_aksi")
-			frappe.log_error(f"akun: {aksi}", message=nama, defer_insert=True)
+			audit("galat", aksi, jenis=nama)
 			frappe.throw("Gagal memproses. Coba lagi.", frappe.ValidationError)
 
 		return bungkus
@@ -409,8 +419,13 @@ def _bersih_boot(user: str):
 
 def _lupa_login_otp(user: str):
 	"""Drop the user's in-progress OTP sign-ins: Frappe keeps `<tmp_id>_usr/_pwd/_otp_secret/_token` (raw keys, tmp_id
-	8 characters) for a few minutes, and one started before a reset or a new password must not finish."""
-	for kunci in frappe.cache.scan_iter(match="????????_usr", count=1000):
+	8 characters) for a few minutes, and one started before a reset or a new password must not finish. The keys carry no
+	site name and the cache Redis may be shared by a bench's sites, so a site with the same e-mail loses its in-progress
+	sign-in too (the user just signs in again): accepted. The scan is bounded to `SCAN_MAKS` keys (one SCAN pass over
+	the cache database, a few ms per thousand keys; this runs only on an admin's click)."""
+	for n, kunci in enumerate(frappe.cache.scan_iter(match="????????_usr", count=1000)):
+		if n >= SCAN_MAKS:
+			break
 		if frappe.safe_decode(frappe.cache.get(kunci)) == user:
 			dasar = frappe.safe_decode(kunci)[: -len("_usr")]
 			for akhiran in ("_usr", "_pwd", "_otp_secret", "_token"):
@@ -595,7 +610,7 @@ def simpan_user(email: str, nama: str, peran: str, mor: str | None = None, aktif
 		doc.role_profile_name = None
 		# save() writes every column: the marker is not this method's, so put back what the database holds under the
 		# lock (a sandi_sementara that ran after the document was read must not be undone)
-		doc.set(FIELD_SANDI, frappe.db.get_value("User", ada, FIELD_SANDI, for_update=True))
+		doc.update(frappe.db.get_value("User", ada, STATUS_SANDI, for_update=True, as_dict=True))
 	else:
 		doc = frappe.new_doc("User")
 		doc.email = email
@@ -692,7 +707,7 @@ def _skor_minimal() -> int:
 
 @frappe.whitelist(methods=["POST"])
 @_tertutup("ganti_sandi")
-def ganti_sandi(sandi_lama: str, sandi_baru: str) -> None:
+def ganti_sandi(pwd_lama: str, pwd_baru: str) -> None:
 	"""The signed-in user changes its own password (the old one is required). The only call, with logout, that a
 	marked account may make; clears the marker and ends the user's other sessions. Frappe's own `update_password`
 	signs in again, which the copy refuses without an OTP. Every refusal is a 417, never a 401: a 401 would log the
@@ -705,29 +720,29 @@ def ganti_sandi(sandi_lama: str, sandi_baru: str) -> None:
 	user = frappe.session.user
 	if mode() != "salinan" or user in BEBAS:
 		_tidak("ganti_sandi", user, "mode")
-	if not isinstance(sandi_lama, str) or not isinstance(sandi_baru, str) or not sandi_lama:
+	if not isinstance(pwd_lama, str) or not isinstance(pwd_baru, str) or not pwd_lama:
 		frappe.throw("Sandi tidak valid.", frappe.ValidationError)
-	if not SANDI_MIN <= len(sandi_baru) <= MAX_PASSWORD_SIZE:
+	if not SANDI_MIN <= len(pwd_baru) <= MAX_PASSWORD_SIZE:
 		frappe.throw(f"Sandi baru minimal {SANDI_MIN} karakter.", frappe.ValidationError)
-	if sandi_baru == sandi_lama:
+	if pwd_baru == pwd_lama:
 		frappe.throw("Sandi baru harus berbeda dari yang lama.", frappe.ValidationError)
 	kunci = frappe.cache.make_key(f"bpt_ganti_sandi:{user}")
 	if int(frappe.cache.get(kunci) or 0) >= 10:  # ten wrong old passwords in ten minutes
 		frappe.throw("Terlalu banyak percobaan. Coba lagi nanti.", frappe.ValidationError)
 	try:
-		check_password(user, sandi_lama)
+		check_password(user, pwd_lama)
 	except frappe.AuthenticationError:
 		if frappe.cache.incrby(kunci, 1) == 1 or frappe.cache.ttl(kunci) == -1:
 			frappe.cache.expire(kunci, 600)
 		frappe.throw("Sandi sementara salah.", frappe.ValidationError)
 	# the strength is judged here, whatever the System Settings say (pastikan also pins the policy on)
 	dasar = [user, *(frappe.db.get_value("User", user, ["first_name", "last_name"]) or ())]
-	if test_password_strength(sandi_baru, [x for x in dasar if x]).get("score", 0) < _skor_minimal():
+	if test_password_strength(pwd_baru, [x for x in dasar if x]).get("score", 0) < _skor_minimal():
 		frappe.throw(
 			"Sandi terlalu mudah ditebak. Pakai campuran huruf, angka, dan simbol.", frappe.ValidationError
 		)
 	_kunci_user(user)
-	update_password(user, sandi_baru)
+	update_password(user, pwd_baru)
 	frappe.db.set_value(
 		"User",
 		user,
@@ -1647,7 +1662,7 @@ def _check_admin():
 				minta(path, verb, **form)
 				assert ditolak(tolak_sesi, frappe.PermissionError), f"the gate let {verb} {path} through"
 			for path, verb, form in (
-				("/api/method/bpt.replikasi.akun.ganti_sandi", "POST", dict(sandi_lama="x", sandi_baru="y")),
+				("/api/method/bpt.replikasi.akun.ganti_sandi", "POST", dict(pwd_lama="x", pwd_baru="y")),
 				("/api/method/logout", "POST", {}),
 				("/api/method/frappe.auth.logout", "POST", {}),
 				("/desk", "GET", {}),
@@ -1840,16 +1855,24 @@ def _check_admin():
 			frappe.db.set_single_value("System Settings", "enable_password_policy", 1)
 			frappe.clear_cache()
 
-			# an unexpected error never reaches the Error Log with a password: class name only, a 417, nothing written
+			# an unexpected error never reaches the Error Log (its metadata holds the request's form) or Sentry: nothing
+			# calls log_error, the class name goes to bpt.akun.log, the client gets a 417
 			dicatat, asli_log, asli_update = [], frappe.log_error, modul_pw.update_password
+			n_galat = frappe.db.count("Error Log")
 
 			def meledak(user, pwd, *x, **k):
 				raise RuntimeError(f"boom {pwd}")
 
-			frappe.log_error = lambda *x, **k: dicatat.append((x, k))
+			def catat_asli(*x, **k):
+				dicatat.append((x, k))
+				return asli_log(*x, **k)
+
+			frappe.log_error = catat_asli
 			modul_pw.update_password = meledak
+			baru5 = "Kopi-Hitam-8842-Siang!"
 			try:
-				baru5 = "Kopi-Hitam-8842-Siang!"
+				# the request carries both passwords in its form, as a real call does
+				minta("/api/method/bpt.replikasi.akun.ganti_sandi", "POST", pwd_lama=pwc, pwd_baru=baru5)
 				assert ditolak(lambda: ganti_sandi(pwc, baru5), frappe.ValidationError), (
 					"a 5xx escaped ganti_sandi"
 				)
@@ -1867,12 +1890,17 @@ def _check_admin():
 				)
 			finally:
 				frappe.log_error, modul_pw.update_password = asli_log, asli_update
-			assert len(dicatat) == 3 and all("RuntimeError" in str(x) for x in dicatat), dicatat
-			assert not any(baru5 in str(x) or pwc in str(x) for x in dicatat), "a password reached log_error"
-			assert sandi_cocok(c, pwc) and not sandi_cocok(c, baru5), "a failed change changed the password"
-			assert not any(
-				rahasia in (frappe.db.get_value("Error Log", {}, "error") or "") for rahasia in (baru5, pwc)
+				tanpa_minta()
+			assert not dicatat, f"the 5xx path called log_error: {dicatat}"
+			assert frappe.db.count("Error Log") == n_galat, "the 5xx path wrote an Error Log row"
+			assert not frappe.db.exists("Error Log", {"metadata": ("like", f"%{pwc}%")}), (
+				"a password is in Error Log.metadata"
 			)
+			assert not frappe.db.exists("Error Log", {"error": ("like", f"%{baru5}%")}), (
+				"a password is in Error Log.error"
+			)
+			assert sandi_cocok(c, pwc) and not sandi_cocok(c, baru5), "a failed change changed the password"
+			frappe.set_user(c)
 
 			# the boot cache: the flag is fresh after a temporary password and after the change
 			frappe.set_user(a)
@@ -1885,8 +1913,9 @@ def _check_admin():
 
 			# the marker race: a User document read before sandi_sementara must not undo it when simpan_user saves
 			frappe.set_user(a)
+			frappe.db.set_value("User", c, "reset_password_key", "kunci-lama", update_modified=False)
 			basi = frappe.get_doc("User", c)
-			assert not basi.get(FIELD_SANDI)
+			assert not basi.get(FIELD_SANDI) and basi.reset_password_key == "kunci-lama"
 			sandi_sementara(c)
 			tanda_c = frappe.db.get_value("User", c, FIELD_SANDI)
 			basi.modified = frappe.db.get_value(
@@ -1908,13 +1937,16 @@ def _check_admin():
 			assert frappe.db.get_value("User", c, FIELD_SANDI) == tanda_c, (
 				"simpan_user wrote back a stale marker"
 			)
+			assert not frappe.db.get_value("User", c, "reset_password_key"), (
+				"simpan_user wrote back a stale reset key"
+			)
 			assert frappe.db.get_value("User", c, "first_name") == "Budi Santoso Baru"
 
 			# a marked MOR user with no BPT in its MOR: saring would refuse everything, ganti_sandi must still pass
 			frappe.db.delete("User Permission", {"user": c, "allow": ("in", modul_peran.DIATUR)})
 			frappe.cache.hdel("user_permissions", c)
 			frappe.set_user(c)
-			minta("/api/method/bpt.replikasi.akun.ganti_sandi", "POST", sandi_lama="x", sandi_baru="y")
+			minta("/api/method/bpt.replikasi.akun.ganti_sandi", "POST", pwd_lama="x", pwd_baru="y")
 			modul_peran.saring()  # must not raise
 			minta("/api/method/frappe.client.get_list", "POST", doctype="Plant Floor")
 			assert ditolak(modul_peran.saring, frappe.PermissionError), (
@@ -1979,6 +2011,6 @@ def _check_admin():
 	)
 	assert '"aksi":"tolak"' in isi and '"alasan":"target"' in isi, "no audit line for a refused attempt"
 	assert '"sebelum":{' in isi and '"berubah":[' in isi, "the audit lacks the before-values"
-	for rahasia in (pw, pw2, pw_admin, bagus, pwc, pw6, "pwd", "sandi_baru", "password"):
+	for rahasia in (pw, pw2, pw_admin, bagus, pwc, pw6, baru5, "pwd", "pwd_baru", "pwd_lama", "password"):
 		assert rahasia not in isi, f"the audit log holds {rahasia!r}"
 	return f"ok, rows before == after: {sebelum}"
