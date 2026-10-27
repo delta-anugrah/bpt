@@ -65,6 +65,7 @@ def audit(**isi) -> None:
 	log.info(json.dumps(isi, separators=(",", ":"), default=str))
 
 
+TAHAN_TTL = 600  # seconds the held-back count of a reason lives after its last hold (a check shortens it)
 JENDELA_TOLAK = 60  # seconds: at most one throttled audit line per user and kind in this window
 PANJANG_JALUR = 200  # a path in an audit line is cut to this many characters
 
@@ -90,9 +91,8 @@ def audit_terbatas(jenis: str, user: str, /, **isi) -> bool:
 	if n == 1 or frappe.cache.ttl(kunci) == -1:
 		frappe.cache.expire(kunci, JENDELA_TOLAK)
 	if n > 1:
-		t = frappe.cache.incrby(tahan, 1)
-		if t == 1 or frappe.cache.ttl(tahan) == -1:
-			frappe.cache.expire(tahan, 10 * JENDELA_TOLAK)
+		frappe.cache.incrby(tahan, 1)
+		frappe.cache.expire(tahan, TAHAN_TTL)  # renewed on every hold: a held count is never lost
 		return False
 	lalu = int(frappe.cache.get(tahan) or 0)
 	if lalu:

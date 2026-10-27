@@ -332,6 +332,30 @@ def _check():
 					assert code == 403 and TOLAK in str(data), (
 						f"a System Manager's {cara.split()[0]} worked on the copy ({mode_uji!r}): {code} {str(data)[:200]}"
 					)
+		# the held-back count of a throttled refusal keeps its TTL fresh on every hold (a short TTL here: the real one
+		# is minutes): a hold, 2 s, a hold, 2 s past the first one's expiry -> the count is still there and is carried
+		import time
+
+		jenis, wie = "tolak:cek-tahan", "cek-tahan@contoh.invalid"
+		replikasi.reset_tolak()
+		lama = replikasi.TAHAN_TTL
+		replikasi.TAHAN_TTL = 3
+		try:
+			assert replikasi.audit_terbatas(jenis, wie, hasil="cek-tahan")  # the window's line
+			assert not replikasi.audit_terbatas(jenis, wie, hasil="cek-tahan")  # hold 1 (ttl 3 s)
+			time.sleep(2)
+			assert not replikasi.audit_terbatas(jenis, wie, hasil="cek-tahan")  # hold 2 renews it
+			time.sleep(2)  # 4 s since hold 1: it would be gone without the renewal
+			tahan = replikasi.kunci_tolak(jenis + ":ditahan", wie)
+			assert int(frappe.cache.get(tahan) or 0) == 2, (
+				"the held-back count was lost before its last hold expired"
+			)
+			frappe.cache.delete(replikasi.kunci_tolak(jenis, wie))  # the window ends
+			assert replikasi.audit_terbatas(jenis, wie, hasil="cek-tahan")  # the next line carries it
+			assert not frappe.cache.get(tahan), "the held-back count was not consumed"
+		finally:
+			replikasi.TAHAN_TTL = lama
+			replikasi.reset_tolak()
 	finally:
 		frappe.set_user("Administrator")
 		frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_UJI))

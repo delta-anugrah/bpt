@@ -43,8 +43,16 @@ def pastikan() -> None:
 		frappe.get_doc({"doctype": "Role", "role_name": PERAN, "desk_access": 0}).insert(
 			ignore_permissions=True
 		)
+	# the daily caps count a BPT's machine retests by insertion day and by claimed day: composite indexes keep both
+	# counts to that BPT's rows (without them one scans a day's rows or the whole table's tail), idempotent
+	for kolom, nama in INDEKS.items():
+		frappe.db.add_index("Retest Tabung", ["plant_floor", kolom], nama)
 
 
+INDEKS = {
+	"creation": "bpt_mesin_pf_creation",
+	"tanggal": "bpt_mesin_pf_tanggal",
+}  # column -> index on (plant_floor, column)
 DOMAIN = "mesin.invalid"  # a machine's e-mail domain: reserved, never delivered
 PANJANG_SLUG = 32  # cap on each slug of the e-mail
 ID_MESIN_MAKS = 64  # a machine's own id per retest
@@ -524,23 +532,43 @@ def _tulis(jaga: frappe._dict, data: dict, kunci: str, stasiun: dict[int, str]) 
 	return doc.name, baru
 
 
+TRIES = 4  # attempts per retest after a unique clash or a deadlock
+KUNCI_TUNGGU = 5  # seconds a batch waits for its BPT's lock before it answers `sibuk`
+
+
+def _ambil_kunci(nama: str) -> bool:
+	"""MariaDB's named lock (GET_LOCK): True when this connection holds it. NULL (an error) counts as not held."""
+	return frappe.db.sql("select get_lock(%s, %s)", (nama, KUNCI_TUNGGU))[0][0] == 1
+
+
+def _lepas_kunci(nama: str) -> None:
+	try:
+		frappe.db.sql("select release_lock(%s)", nama)
+	except Exception:
+		pass  # the lock goes with the connection anyway
+
+
+def _sql_hitung(per_tanggal: bool) -> str:
+	"""The cap's count, one statement for `_hitung` and for the EXPLAIN in `_check_kirim` (it must use `INDEKS`)."""
+	kolom = "tanggal = %s" if per_tanggal else "creation >= %s"
+	return (
+		"select count(*) from `tabRetest Tabung` force index ("
+		+ INDEKS["tanggal" if per_tanggal else "creation"]
+		+ ") where plant_floor = %s and "
+		+ kolom
+		+ " and ifnull(id_mesin, '') != ''"
+	)
+
+
 def _hitung(jaga: frappe._dict, hari: dict, kunci, tanggal=None) -> int:
 	"""Retests from machines already stored for this BPT: inserted today (`tanggal` None: a machine cannot multiply
 	the cap by back-dating, `waktu_baca` may be 30 days old) or, for a day it claims, with that `tanggal` (the copy's
-	reconciliation partition). Every account of the BPT counts. A locking read, because the snapshot of this
-	transaction is older than what a parallel batch committed; `kirim` holds the BPT's lock, so only one batch of a
-	BPT counts and writes at a time. Read once per key per batch and kept up to date by `_simpan`."""
+	reconciliation partition). Every account of the BPT counts. A plain read: `kirim` committed before it took the
+	BPT's named lock, so the snapshot starts after the last batch of this BPT committed. Read once per key per batch
+	and kept up to date by `_simpan`."""
 	if kunci not in hari:
-		if tanggal is None:
-			sql, v = "creation >= %s", frappe.utils.today()
-		else:
-			sql, v = "tanggal = %s", tanggal
-		hari[kunci] = frappe.db.sql(
-			"select count(*) from `tabRetest Tabung` where plant_floor = %s and "
-			+ sql
-			+ " and ifnull(id_mesin, '') != '' lock in share mode",
-			(jaga.plant_floor, v),
-		)[0][0]
+		v = frappe.utils.today() if tanggal is None else tanggal
+		hari[kunci] = frappe.db.sql(_sql_hitung(tanggal is not None), (jaga.plant_floor, v))[0][0]
 	return hari[kunci]
 
 
@@ -564,7 +592,7 @@ def _simpan(jaga: frappe._dict, data: dict, stasiun: dict[int, str], hari: dict)
 			or _hitung(jaga, hari, tanggal, tanggal) >= jaga.harian
 		):
 			raise _Tolak("batas-harian")
-		for coba in (1, 2):
+		for coba in range(1, TRIES + 1):
 			sp = f"bpt_mesin_{secrets.token_hex(6)}"
 			frappe.db.savepoint(sp)
 			try:
@@ -575,8 +603,18 @@ def _simpan(jaga: frappe._dict, data: dict, stasiun: dict[int, str], hari: dict)
 				nama = _cari_kunci(kunci, kunci_baca=True)
 				if nama:
 					return {**hasil, "hasil": "sudah", "nama": nama}
-				if coba == 2:
+				if coba == TRIES:
 					return {**hasil, "hasil": "tolak", "alasan": "bentrok"}
+				continue
+			except frappe.QueryDeadlockError:
+				# InnoDB rolled the whole transaction back: it holds this retest only (everything before it was
+				# committed), so the retest alone is tried again; two cylinders landing in one gap of the primary
+				# key (a lookup that finds nothing locks the gap) are the usual cause
+				frappe.db.rollback()
+				frappe.clear_messages()
+				if coba == TRIES:
+					return {**hasil, "hasil": "tolak", "alasan": "bentrok"}
+				time.sleep(0.05 * coba)
 				continue
 			except _Tolak:
 				frappe.db.rollback(save_point=sp)
@@ -587,6 +625,11 @@ def _simpan(jaga: frappe._dict, data: dict, stasiun: dict[int, str], hari: dict)
 				frappe.clear_messages()
 				return {**hasil, "hasil": "tolak", "alasan": "validasi"}
 			frappe.db.release_savepoint(sp)
+			# Committed per retest: the naming series row (and the cylinder's) a retest locks would otherwise stay
+			# locked for the whole batch, and any other Retest Tabung insert on the site (a Desk save of another
+			# BPT) would wait for it. The BPT's named lock is not touched by a commit. A batch that dies half way
+			# keeps what was stored; the resend answers `sudah` for it.
+			frappe.db.commit()
 			hari["masuk"] += 1
 			hari[tanggal] += 1
 			jaga.tabung_baru += tabung_baru
@@ -614,6 +657,7 @@ def kirim(versi=None, retest=None, **kwargs):
 	if not _kiriman_sah(versi, retest):
 		audit(hasil="tolak:parameter", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor)
 		frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
+	nama_kunci, kunci_dipegang = f"bpt_mesin:{jaga.plant_floor}"[:64], False
 	try:
 		hasil, siap, dilihat = [None] * len(retest), [], set()
 		for i, r in enumerate(retest):
@@ -632,17 +676,37 @@ def kirim(versi=None, retest=None, **kwargs):
 		stasiun = _stasiun(jaga.plant_floor) if siap else {}
 		hari = {}
 		if siap:
-			# the BPT's lock, held to the commit or rollback (it cannot leak): one batch of a BPT at a time counts
-			# the cap and writes under it
-			frappe.db.sql("select name from `tabPlant Floor` where name = %s for update", jaga.plant_floor)
+			# One batch of a BPT at a time counts the cap and writes. A named lock, not a row lock: it blocks no
+			# other writer (a Desk save of the Plant Floor, another BPT's batch, a migrate), and it dies with the
+			# connection. Committed first (nothing is written yet), so the counts read what the last batch of this
+			# BPT committed; the batch is committed again before the lock is released.
+			frappe.db.commit()
+			if not _ambil_kunci(nama_kunci):
+				kunci_dipegang = False
+				replikasi.audit_terbatas(
+					"mesin-sibuk",
+					jaga.user,
+					hasil="sibuk",
+					id=jaga.id,
+					user=jaga.user,
+					plant_floor=jaga.plant_floor,
+				)
+				frappe.local.response.http_status_code = 503
+				return {"versi": VERSI, "id": jaga.id, "kode": "sibuk", "hasil": []}
+			kunci_dipegang = True
 		for _, i, data in sorted(siap, key=lambda x: (x[0], x[1])):
 			hasil[i] = _simpan(jaga, data, stasiun, hari)
+		if kunci_dipegang:
+			frappe.db.commit()  # before the lock is released: the next batch of this BPT counts these
 	except Exception as e:
 		# never Frappe's 500 (its error log keeps the request form): all of it rolled back, the class name only
 		frappe.db.rollback()
 		frappe.clear_messages()
 		audit(hasil="galat", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor, galat=type(e).__name__)
 		frappe.throw(f"Gagal memproses. ID {jaga.id}", frappe.ValidationError)
+	finally:
+		if kunci_dipegang:
+			_lepas_kunci(nama_kunci)  # also on an error: the named lock must never outlive the batch
 	frappe.clear_messages()
 	jumlah = {k: sum(h["hasil"] == k for h in hasil) for k in ("baru", "sudah", "tolak")}
 	ms = round((time.monotonic() - mulai) * 1000)
@@ -693,6 +757,7 @@ def _check_dasar():
 SITUS_UJI = "SMD"  # the seeded BPT the throwaway machines belong to
 NAMA_UJI = "cek-gerbang"  # a throwaway machine (part 3)
 NAMA_UJI_2 = "cek-gerbang-2"  # a second machine, for the other-key cases
+NAMA_UJI_3 = "cek-gerbang-3"  # a machine of another BPT (parallel batches)
 SESI_UJI = "cek-mesin-sesi@contoh.invalid"  # signs in as a plain Website User, then becomes a machine
 DESK_UJI = "cek-mesin-desk@contoh.invalid"  # a Desk user with its own API key
 GANDA_UJI = "cek-mesin-ganda@contoh.invalid"  # a replication user that also holds Mesin BPT
@@ -869,7 +934,17 @@ def _check_wsgi():
 
 	folder = tempfile.mkdtemp(prefix="cek-mesin-")
 	f1, f2, f3 = (os.path.join(folder, n) for n in ("satu", "dua", "tiga"))
-	akun_uji = [_email(SITUS_UJI, NAMA_UJI), _email(SITUS_UJI, NAMA_UJI_2), SESI_UJI, DESK_UJI, GANDA_UJI]
+	lain = frappe.db.get_value("Plant Floor", {"bpt_kode": ("not in", [SITUS_UJI, ""])}, "name")
+	assert lain, "a second BPT with a bpt_kode is needed: run bpt.setup.seed_demo"
+	email3 = _email(frappe.db.get_value("Plant Floor", lain, "bpt_kode"), NAMA_UJI_3)
+	akun_uji = [
+		_email(SITUS_UJI, NAMA_UJI),
+		_email(SITUS_UJI, NAMA_UJI_2),
+		email3,
+		SESI_UJI,
+		DESK_UJI,
+		GANDA_UJI,
+	]
 	berkas_uji = None
 	peran_baru = []  # roles this check created, deleted in `finally`
 	frappe.set_user("Administrator")
@@ -1015,6 +1090,9 @@ def _check_wsgi():
 					)
 					jawab.append((r.status_code, r.get_data(as_text=True)))
 
+				ini.KUNCI_TUNGGU = (
+					120  # let the 8 batches of one BPT queue for its lock instead of answering `sibuk`
+				)
 				with konfig_uji(bpt_mesin_batas_harian=mulai_n + 300):
 					utas = [threading.Thread(target=kirim_paralel, args=(n,)) for n in range(8)]
 					for u in utas:
@@ -1047,15 +1125,147 @@ def _check_wsgi():
 					f"back-dated: {code} {terakhir['teks'][:300]}"
 				)
 			finally:
+				ini.KUNCI_TUNGGU = 5
 				frappe.db.rollback()
-				frappe.db.sql(
-					"delete j from `tabJejak Proses Tabung` j join `tabRetest Tabung` r on j.parent = r.name "
-					"where locate(%s, r.id_mesin) = 1",
-					awalan,
-				)
-				frappe.db.sql("delete from `tabRetest Tabung` where locate(%s, id_mesin) = 1", awalan)
-				frappe.db.sql("delete from `tabTabung LPG` where locate(%s, name) = 1", f"CEKP{acak}-")
+				_hapus_uji(awalan, f"CEKP{acak}-")
+			# One BPT's batch blocks nobody else: two machines of different BPTs post 200 retests in parallel (both
+			# 200, no deadlock), meanwhile a Desk-style insert of a retest and a save of the first BPT's Plant Floor
+			# finish at once, and a second batch of the first BPT, which waits for its lock, answers `sibuk` (503,
+			# nothing written; the resend is `sudah`/`baru`)
+			f4 = os.path.join(folder, "empat")
+			buat_mesin(lain, NAMA_UJI_3, f4)
+			k3, s3 = baca(f4)
+			tok3 = f"token {k3}:{s3}"
+			acak = frappe.generate_hash(length=6).upper()
+			awalan1, awalan3 = f"{email}:cekq{acak.lower()}-", f"{email3}:cekq{acak.lower()}-"
+			hasil_utas, utas = {}, []
+			try:
+				sekarang = datetime.now(UTC) - timedelta(minutes=5)
+
+				def kirim_utas(nama, token, no):
+					batch = [
+						_retest_uji(
+							f"cekq{acak.lower()}-{no}-{i}", f"CEKQ{acak}-{no}-{i}", sekarang.isoformat()
+						)
+						for i in range(200)
+					]
+					r = Client(app).open(
+						kirim_url,
+						method="POST",
+						json={"versi": 1, "retest": batch},
+						environ_overrides={
+							"HTTP_HOST": site,
+							"HTTP_X_FORWARDED_FOR": "127.0.0.1",
+							"HTTP_AUTHORIZATION": token,
+							"HTTP_X_BPT_GERBANG_MESIN": GERBANG_UJI,
+						},
+					)
+					hasil_utas[nama] = (r.status_code, r.get_data(as_text=True))
+
+				def kunci_dipakai(pf_):
+					return frappe.db.sql("select is_used_lock(%s)", f"bpt_mesin:{pf_}")[0][0] is not None
+
 				frappe.db.commit()
+				ini.KUNCI_TUNGGU = 1
+				utas = [
+					threading.Thread(target=kirim_utas, args=("A", tok, "a")),
+					threading.Thread(target=kirim_utas, args=("B", tok3, "b")),
+				]
+				for u in utas:
+					u.start()
+				for _ in range(300):  # both batches are inside their lock
+					if kunci_dipakai(pf) and kunci_dipakai(lain):
+						break
+					time.sleep(0.1)
+				else:
+					raise AssertionError("the batches never took their locks")
+				# a Desk-style insert of a retest of the other BPT, and a save of the first BPT's Plant Floor
+				t0 = time.monotonic()
+				kd = f"CEKQ{acak}-desk"
+				ketiga = frappe.db.get_value(
+					"Plant Floor",
+					{
+						"bpt_kode": (
+							"not in",
+							[SITUS_UJI, "", frappe.db.get_value("Plant Floor", lain, "bpt_kode")],
+						)
+					},
+					"name",
+				)
+				frappe.get_doc(
+					{
+						"doctype": "Tabung LPG",
+						"tabung_code": kd,
+						"kode_pabrikan": "DLC",
+						"no_seri": "1",
+						"status": "Dalam Retest",
+					}
+				).insert(ignore_permissions=True)
+				frappe.get_doc(
+					{
+						"doctype": "Retest Tabung",
+						"tabung": kd,
+						"plant_floor": ketiga,
+						"waktu_baca": frappe.utils.now_datetime(),
+					}
+				).insert(ignore_permissions=True)
+				frappe.db.commit()
+				dt_insert = time.monotonic() - t0
+				t0 = time.monotonic()
+				frappe.get_doc("Plant Floor", pf).save(ignore_permissions=True)
+				frappe.db.commit()
+				dt_simpan = time.monotonic() - t0
+				assert dt_insert < 2, f"a Desk insert waited {dt_insert:.1f} s for a machine batch"
+				assert dt_simpan < 2, f"a save of the batch's Plant Floor waited {dt_simpan:.1f} s"
+				# a second batch of the first BPT while the first still runs: `sibuk`
+				n_sebelum = frappe.db.count("Retest Tabung")
+				code, data = call(
+					kirim_url,
+					auth=tok,
+					versi=1,
+					retest=[
+						_retest_uji(f"cekq{acak.lower()}-sibuk", f"CEKQ{acak}-sibuk", sekarang.isoformat())
+					],
+				)
+				assert code == 503 and (data.get("message") or {}).get("kode") == "sibuk", (
+					f"a second batch while the BPT's batch runs: {code} {terakhir['teks'][:200]}"
+				)
+				for u in utas:
+					u.join()
+				frappe.db.commit()
+				for nama in ("A", "B"):
+					code_u, teks_u = hasil_utas[nama]
+					assert code_u == 200, f"parallel batch {nama} (two BPTs): {code_u} {teks_u[:200]}"
+					assert teks_u.count('"hasil":"baru"') + teks_u.count('"hasil": "baru"') == 200, teks_u[
+						:200
+					]
+				assert not frappe.db.exists(
+					"Retest Tabung", {"id_mesin": f"{email}:cekq{acak.lower()}-sibuk"}
+				), "a `sibuk` batch left a retest"
+				assert n_sebelum <= frappe.db.count("Retest Tabung")
+				# the resend is accepted now
+				code, data = call(
+					kirim_url,
+					auth=tok,
+					versi=1,
+					retest=[
+						_retest_uji(f"cekq{acak.lower()}-sibuk", f"CEKQ{acak}-sibuk", sekarang.isoformat())
+					],
+				)
+				assert code == 200 and (data["message"]["hasil"][0]["hasil"] == "baru"), terakhir["teks"][
+					:200
+				]
+			finally:
+				ini.KUNCI_TUNGGU = 5
+				for u in utas:
+					u.join()
+				frappe.db.rollback()
+				for nama in frappe.get_all(
+					"Retest Tabung", filters={"tabung": f"CEKQ{acak}-desk"}, pluck="name"
+				):
+					frappe.delete_doc("Retest Tabung", nama, force=True, ignore_permissions=True)
+				_hapus_uji(awalan1, f"CEKQ{acak}-")
+				_hapus_uji(awalan3, f"CEKQ{acak}-")
 			# the token reaches nothing else: REST, insert, the replication endpoint, a whoami, a GET of kirim
 			for path, cara in (
 				("/api/resource/Retest Tabung", "GET"),
@@ -1299,6 +1509,19 @@ def _check_wsgi():
 	sesudah = {t: frappe.db.count(t) for t in tabel}
 	assert sesudah == sebelum, f"row counts changed: {sebelum} -> {sesudah}"
 	return {"ok": True, "sebelum": sebelum, "sesudah": sesudah}
+
+
+def _hapus_uji(awalan_id: str, awalan_kode: str) -> None:
+	"""Delete the retests (and their trail rows and cylinders) a check stored through `kirim`: those whose
+	`id_mesin` starts with `awalan_id`, the cylinders named `awalan_kode`*. Tunggal site only (no change log)."""
+	frappe.db.sql(
+		"delete j from `tabJejak Proses Tabung` j join `tabRetest Tabung` r on j.parent = r.name "
+		"where locate(%s, r.id_mesin) = 1",
+		awalan_id,
+	)
+	frappe.db.sql("delete from `tabRetest Tabung` where locate(%s, id_mesin) = 1", awalan_id)
+	frappe.db.sql("delete from `tabTabung LPG` where locate(%s, name) = 1", awalan_kode)
+	frappe.db.commit()
 
 
 def _retest_uji(id_mesin: str, kode: str, waktu_baca: str) -> dict:
@@ -1960,6 +2183,17 @@ def _uji_kirim(akun: list):
 		)
 		assert satu(kirim_oleh(m1, [contoh(kunci_ras)]))["hasil"] == "sudah"
 
+		# the cap's two counts read the composite indexes of INDEKS (a day's rows or the table's tail are never
+		# scanned: a count over them must not make a Desk save of another BPT wait)
+		for per_tanggal, kolom in ((False, "creation"), (True, "tanggal")):
+			baris = frappe.db.sql(
+				"explain " + _sql_hitung(per_tanggal),
+				(pf, frappe.utils.today() if not per_tanggal else _waktu_baca(iso()).date()),
+				as_dict=True,
+			)
+			assert baris and all(b["type"] != "ALL" and b["key"] == INDEKS[kolom] for b in baris), (
+				f"the cap's count by {kolom} does not use {INDEKS[kolom]}: {baris}"
+			)
 		# RISK 2/3: the daily cap per BPT (every account of the BPT counts; a resend never does; refused before any
 		# write, so a refused retest leaves no cylinder). The count is of what is already stored that day.
 		sudah_ada = frappe.db.sql(

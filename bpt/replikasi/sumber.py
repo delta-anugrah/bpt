@@ -1240,7 +1240,9 @@ def _check():
 			assert code == 200, f"login of the throwaway Desk user: {code} {body[:200]}"
 			id_desk = []
 			for _i in range(3):
-				code, _, body = call(tarik_url, client=d, headers=lengkap("x", Authorization=None), tahan=True)
+				code, _, body = call(
+					tarik_url, client=d, headers=lengkap("x", Authorization=None), tahan=True
+				)
 				assert code == 403 and id_dari(body), f"Desk user on tarik: {code} {body[:200]}"
 				id_desk.append(id_dari(body))
 				badan[f"desk {_i}"] = body
