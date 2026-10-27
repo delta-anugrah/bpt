@@ -26,13 +26,15 @@ Clean up a test run, DEV SITES ONLY: never on a site in mode `sumber` or `salina
 replication change log (the copy would keep the rows). Do it the same day (the stock closing books yesterday's
 cylinders; Version and Activity Log rows are not removed). It touches only the rows of the test machine's own
 `id_mesin` (`<e-mail>:TIRUAN-...`) and the cylinders whose only retests are those. Run it from the bench folder as a
-script file (`bash cleanup.sh`); it stops when `bpt_mode` is anything but unset or `tunggal`:
+script file (`bash cleanup.sh`); it stops unless `bpt_mode` is unset or exactly `tunggal`:
 
-    set -e
+    set -euo pipefail
     S=bpt.localhost
     K=mesin-smd-tiruan@mesin.invalid:TIRUAN-    # the machine's e-mail, then :TIRUAN-
-    MODE=$(bench --site $S execute frappe.conf.get --args "['bpt_mode']" | tail -1 | tr -d "'\" ")
-    case "$MODE" in ""|None|tunggal) ;; *) echo "refused: bpt_mode is $MODE"; exit 1;; esac
+    # fail closed: a failing bench call aborts (pipefail + set -e), and only the exact answers UNSET (the default
+    # we pass for an unset bpt_mode) or tunggal go on; anything else, empty or an error text included, is refused
+    MODE=$(bench --site $S execute frappe.conf.get --args "['bpt_mode', 'UNSET']" | tail -1 | tr -d "'\" ")
+    case "$MODE" in UNSET|tunggal) ;; *) echo "refused: bpt_mode is '$MODE'"; exit 1;; esac
     Q() { bench --site $S execute frappe.db.sql --kwargs "{'query': \"$1\"}"; }
     Q "delete t from \`tabTabung LPG\` t where exists (select 1 from \`tabRetest Tabung\` r where r.tabung = t.name and locate('$K', r.id_mesin) = 1) and not exists (select 1 from \`tabRetest Tabung\` r where r.tabung = t.name and (r.id_mesin is null or locate('$K', r.id_mesin) <> 1))"
     Q "delete j from \`tabJejak Proses Tabung\` j join \`tabRetest Tabung\` r on j.parent = r.name where locate('$K', r.id_mesin) = 1"
