@@ -17,9 +17,11 @@ from datetime import datetime
 
 import frappe
 
+from bpt import utils
 from bpt.replikasi import skema, sumber
 
 POLA_NAMA = {"Retest Tabung": r"^RTB-\d{7}$", "Jejak Proses Tabung": r"^RTB-\d{7}-\d{2}$"}
+POLA_NAMA_HASH = r"^[a-z0-9]{10}$"  # Frappe's own name for a child row inserted through a controller
 POLA_BUKTI = r"^(IMG-[A-Za-z0-9-]{1,80}\.jpg)?$"
 
 ANAK_MAKS = 40  # child rows per parent
@@ -30,10 +32,14 @@ LONG_MAKS = 2**63 - 1
 KUNCI_WAJIB = ("rekaman", "hapus", "ganti_nama", "urutan_terakhir", "ada_lagi")
 
 _KONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+_KONTROL_NILAI = re.compile("[\x00-\x08\x0a-\x1f\x7f-\x9f\u2028\u2029]")  # a tab is fine in a value
+_SUDUT = re.compile("[<>]")  # never in any value: simpan writes raw SQL, so Frappe's sanitizing does not run
+_HASH = re.compile(POLA_NAMA_HASH, re.ASCII)
 _BERBAHAYA = re.compile(r"[<>\"'&]")
 _TANGGAL = re.compile(r"\d{4}-\d{2}-\d{2}")
 _WAKTU_TGL = re.compile(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(\.\d{1,6})?")
-_WAKTU = re.compile(r"(\d{2}:\d{2}:\d{2})(\.\d{1,6})?")
+# Frappe writes a time without a leading zero on the hour ("6:37:33")
+_WAKTU = re.compile(r"(\d{1,2}:\d{2}:\d{2})(\.\d{1,6})?")
 _POLA = {dt: re.compile(p, re.ASCII) for dt, p in POLA_NAMA.items()}
 _BUKTI = re.compile(POLA_BUKTI, re.ASCII)
 _TEKS = ("Small Text", "Text", "Long Text", "Text Editor", "Markdown Editor", "HTML Editor", "Code")
@@ -64,10 +70,12 @@ def _nama(dt: str, nilai, kode: str) -> str:
 		_tolak(f"{kode}:{dt}")
 	pola = _POLA.get(dt)
 	if pola:
-		if not pola.fullmatch(nilai):
+		if not pola.fullmatch(nilai) and not (dt == "Jejak Proses Tabung" and _HASH.fullmatch(nilai)):
 			_tolak(f"{kode}:{dt}")
 	elif not (1 <= len(nilai) <= NAMA_MAKS) or _KONTROL.search(nilai) or _BERBAHAYA.search(nilai):
 		_tolak(f"{kode}:{dt}")
+	if dt in utils.NAMA_FIELD and any(c in nilai for c in utils.NAMA_HTML):
+		_tolak(f"{kode}:{dt}")  # BPT Live draws these names as HTML
 	return nilai
 
 
@@ -109,17 +117,21 @@ def _nilai(dt: str, fn: str, tipe: str, f, x):
 		if not m or not _sah("%H:%M:%S", m[1]):
 			_tolak(f"tanggal:{kode}")
 	elif tipe in ("Data", "Link", "Select"):
-		if not isinstance(x, str) or len(x) > (int(f.length or 0) or NAMA_MAKS) or _KONTROL.search(x):
+		if not isinstance(x, str) or len(x) > (int(f.length or 0) or NAMA_MAKS) or _KONTROL_NILAI.search(x):
 			_tolak(f"tipe:{kode}")
 		if tipe == "Select" and x and x not in [o for o in (f.options or "").split("\n") if o]:
 			_tolak(f"pilihan:{kode}")
-		if tipe == "Link" and (_BERBAHAYA.search(x) or len(x) > NAMA_MAKS):
+		if tipe == "Link" and len(x) > NAMA_MAKS:
 			_tolak(f"tipe:{kode}")
-		if dt in ("Workstation Type", "Plant Floor", "Workstation") and _BERBAHAYA.search(x):
-			_tolak(f"tipe:{kode}")  # shown in BPT Live as HTML
+		if _SUDUT.search(x):
+			_tolak(f"html:{kode}")
+		if fn == utils.NAMA_FIELD.get(dt) and any(c in x for c in utils.NAMA_HTML):
+			_tolak(f"html:{kode}")  # shown in BPT Live as HTML
 	elif tipe in _TEKS:
 		if not isinstance(x, str) or len(x) > TEKS_MAKS or "\x00" in x:
 			_tolak(f"tipe:{kode}")
+		if _SUDUT.search(x):
+			_tolak(f"html:{kode}")
 	else:
 		_tolak(f"tipe-tak-dikenal:{kode}")
 	return x
@@ -144,9 +156,7 @@ def _baris(dt: str, d, induk: tuple[str, str, str] | None, dibuang: list[int]) -
 		_tolak(f"kunci-hilang:{dt}.name")
 	bersih = {"name": _nama(dt, d["name"], "pola-nama")}
 	if induk:
-		# a child sits in its parent's name space, and any parent link it carries must be that parent
-		if not bersih["name"].startswith(induk[0] + "-"):
-			_tolak(f"pola-nama:{dt}")
+		# any parent link a child carries must be the parent it sits in
 		for k, v in zip(("parent", "parenttype", "parentfield"), induk, strict=True):
 			if k in d and d[k] != v:
 				_tolak(f"induk:{dt}")
@@ -168,9 +178,12 @@ def _baris(dt: str, d, induk: tuple[str, str, str] | None, dibuang: list[int]) -
 		if not f:
 			_tolak(f"meta:{dt}.{k}")
 		bersih[k] = _nilai(dt, k, f.fieldtype, f, x)
+	au = meta.autoname or ""
+	if au.startswith("field:") and bersih.get(au[6:]) != bersih["name"]:
+		_tolak(f"nama-field:{dt}")  # simpan would store the name from this field
 	for fn, dt_anak in anak.items():
 		if fn not in d:
-			continue
+			_tolak(f"kunci-hilang:{dt}.{fn}")
 		baris = d[fn]
 		if not isinstance(baris, list):
 			_tolak(f"bentuk:{dt}.{fn}")
@@ -193,13 +206,28 @@ def halaman(h: dict, kursor: int, versi: int) -> dict:
 	rejects the whole page."""
 	if not isinstance(h, dict) or not all(isinstance(k, str) for k in h):
 		_tolak("bentuk")
-	if isinstance(versi, bool) or versi != sumber.VERSI or h.get("versi", sumber.VERSI) != sumber.VERSI:
+	if isinstance(versi, bool) or versi != sumber.VERSI:
+		_tolak("versi")
+	pv = h.get("versi")
+	if isinstance(pv, bool) or not isinstance(pv, int) or pv != sumber.VERSI:
 		_tolak("versi")
 	if not isinstance(kursor, int) or isinstance(kursor, bool):
 		_tolak("kursor")
 	for k in KUNCI_WAJIB:
 		if k not in h:
 			_tolak(f"kunci-hilang:{k}")
+	ws = h.get("waktu_server")
+	if (
+		not isinstance(ws, str)
+		or not (m := _WAKTU_TGL.fullmatch(ws))
+		or not _sah("%Y-%m-%d %H:%M:%S", f"{m[1]} {m[2]}")
+	):
+		_tolak("waktu-server")
+	id_ = h.get("id")
+	if id_ is not None and (
+		not isinstance(id_, str) or len(id_) > 60 or _KONTROL.search(id_) or _SUDUT.search(id_)
+	):
+		_tolak("id")
 	akhir = h["urutan_terakhir"]
 	if not isinstance(akhir, int) or isinstance(akhir, bool):
 		_tolak("urutan-tipe")
@@ -238,7 +266,12 @@ def halaman(h: dict, kursor: int, versi: int) -> dict:
 
 	hasil_hapus = []
 	for x in hapus:
-		if not isinstance(x, dict) or set(x) != {"doctype", "nama"} or x["doctype"] not in skema.REPLIKA:
+		if (
+			not isinstance(x, dict)
+			or set(x) != {"doctype", "nama"}
+			or not isinstance(x["doctype"], str)
+			or x["doctype"] not in skema.REPLIKA
+		):
 			_tolak("bentuk:hapus")
 		nama = _nama(x["doctype"], x["nama"], "pola-nama")
 		if (x["doctype"], _lipat(nama)) in ada:
@@ -249,7 +282,7 @@ def halaman(h: dict, kursor: int, versi: int) -> dict:
 	for x in ganti:
 		if not isinstance(x, dict) or set(x) != {"doctype", "lama", "baru", "gabung"}:
 			_tolak("bentuk:ganti-nama")
-		if x["doctype"] not in skema.REPLIKA:
+		if not isinstance(x["doctype"], str) or x["doctype"] not in skema.REPLIKA:
 			_tolak("doctype-asing")
 		if x["gabung"] is not False:
 			_tolak("gabung")  # the copy never merges
@@ -261,7 +294,11 @@ def halaman(h: dict, kursor: int, versi: int) -> dict:
 				"gabung": False,
 			}
 		)
+	ekstra = {"waktu_server": ws}
+	if id_ is not None:
+		ekstra["id"] = id_
 	return {
+		**ekstra,
 		"rekaman": hasil_rekaman,
 		"hapus": hasil_hapus,
 		"ganti_nama": hasil_ganti,
@@ -271,12 +308,31 @@ def halaman(h: dict, kursor: int, versi: int) -> dict:
 	}
 
 
+def _kemas(rekaman: list[dict], kursor: int) -> dict:
+	"""A page around one Retest Tabung, as `tarik` would send it (for `_check`)."""
+	return {
+		"versi": sumber.VERSI,
+		"waktu_server": frappe.utils.now(),
+		"rekaman": {"Retest Tabung": rekaman},
+		"hapus": [],
+		"ganti_nama": [],
+		"urutan_terakhir": kursor + 1,
+		"ada_lagi": False,
+	}
+
+
 def _check():
 	"""Self-check, no writes (rolled back): `bench --site bpt.localhost execute bpt.replikasi.periksa._check`."""
 	from bpt import replikasi
 	from bpt.replikasi import log
 
-	r = frappe.db.get_value("Retest Tabung", {}, "name", order_by="name")
+	# a record whose trail has a morning time: Frappe writes it as "6:37:33" on the wire
+	r = frappe.db.get_value(
+		"Jejak Proses Tabung",
+		{"waktu": ("<", "10:00:00"), "parenttype": "Retest Tabung"},
+		"parent",
+		order_by="parent",
+	) or frappe.db.get_value("Retest Tabung", {}, "name", order_by="name")
 	assert r, "run bpt.setup.seed_demo first"
 	tbg, pf = frappe.db.get_value("Retest Tabung", r, ["tabung", "plant_floor"])
 	ws = frappe.db.get_value("Workstation", {"plant_floor": pf}, "name")
@@ -293,15 +349,28 @@ def _check():
 				("Workstation Type", wt),
 			):
 				log.catat(dt, n)
+			baru = frappe.copy_doc(frappe.get_doc("Retest Tabung", r))
+			baru.jejak_proses = baru.jejak_proses[:2]
+			baru.insert(ignore_permissions=True)  # its child rows get Frappe's hash names
+			assert all(len(b.name) == 10 for b in baru.jejak_proses), "child names are not hashes"
+			hash_page = json.loads(frappe.as_json(_kemas(skema.baca("Retest Tabung", [baru.name]), k0)))
 			log.catat("Workstation Type", "Cek Periksa Lama")
 			log.catat("Workstation Type", "Cek Periksa Baru", "ganti_nama", "Cek Periksa Lama")
 			log._beri_urutan()
 			# the wire is JSON: round-trip so values are what the on-prem side receives
-			asli = json.loads(frappe.as_json(sumber.halaman(k0, 1000)))
+			asli = json.loads(
+				frappe.as_json(
+					{"versi": sumber.VERSI, "id": "cek", "waktu_server": frappe.utils.now()}
+					| sumber.halaman(k0, 1000)
+				)
+			)
 	finally:
 		frappe.db.rollback()
 	assert set(asli["rekaman"]) == set(skema.REPLIKA), asli["rekaman"].keys()
 	assert asli["rekaman"]["Retest Tabung"][0]["jejak_proses"], "no child rows to check"
+	assert any(len(b["waktu"]) < 8 for d in asli["rekaman"]["Retest Tabung"] for b in d["jejak_proses"]), (
+		"no morning time on the real page"
+	)
 	k = k0
 
 	def ubah(fn):
@@ -315,7 +384,12 @@ def _check():
 	# a valid page passes and comes back equal, nothing dropped
 	bersih = halaman(copy.deepcopy(asli), k, sumber.VERSI)
 	assert bersih.pop("_dibuang") == 0
-	assert bersih == {x: asli[x] for x in KUNCI_WAJIB}, "a valid page changed while being cleaned"
+	assert bersih == {x: asli[x] for x in (*KUNCI_WAJIB, "waktu_server", "id")}, "a valid page changed"
+	bersih = halaman(copy.deepcopy(hash_page), k, sumber.VERSI)  # hash-named child rows
+	assert (
+		bersih["rekaman"]["Retest Tabung"][0]["jejak_proses"][1]["name"]
+		== (hash_page["rekaman"]["Retest Tabung"][0]["jejak_proses"][1]["name"])
+	)
 	assert asli["rekaman"]["Retest Tabung"][0]["tabung"] == tbg
 
 	def tolak(kasus, h, alasan, kursor=k, versi=sumber.VERSI):
@@ -337,9 +411,53 @@ def _check():
 		"pola-nama:Jejak Proses Tabung",
 	)
 	tolak(
-		"nama anak lain induk",
-		ubah(lambda h: rt(h)["jejak_proses"][0].update(name="RTB-9999999-01")),
+		"nama anak hash",
+		ubah(lambda h: rt(h)["jejak_proses"][0].update(name="ABCDEFGHIJ")),
 		"pola-nama:Jejak Proses Tabung",
+	)
+	tolak(
+		"waktu jam",
+		ubah(lambda h: rt(h)["jejak_proses"][0].update(waktu="6:37:3")),
+		"tanggal:Jejak Proses Tabung.waktu",
+	)
+	assert halaman(ubah(lambda h: rt(h)["jejak_proses"][0].update(waktu="6:37:33")), k, sumber.VERSI)
+	tolak(
+		"hapus doctype list", ubah(lambda h: h["hapus"].append({"doctype": [], "nama": "a"})), "bentuk:hapus"
+	)
+	tolak("ganti doctype dict", ubah(lambda h: h["ganti_nama"][0].update(doctype={})), "doctype-asing")
+	tolak(
+		"floor backtick",
+		ubah(lambda h: h["rekaman"]["Plant Floor"][0].update(floor_name="a`b")),
+		"html:Plant Floor.floor_name",
+	)
+	tolak(
+		"wt backtick",
+		ubah(lambda h: h["rekaman"]["Workstation Type"][0].update(name="a`b")),
+		"pola-nama:Workstation Type",
+	)
+	assert halaman(ubah(lambda h: h["rekaman"]["Plant Floor"][0].update(company="PT A & B")), k, sumber.VERSI)
+	tolak(
+		"html teks",
+		ubah(lambda h: rt(h).update(kode_stempel="<img src=x>")),
+		"html:Retest Tabung.kode_stempel",
+	)
+	tolak(
+		"html hasil",
+		ubah(lambda h: rt(h)["jejak_proses"][0].update(hasil="a<b")),
+		"html:Jejak Proses Tabung.hasil",
+	)
+	tolak("html link", ubah(lambda h: rt(h).update(tabung="a>b")), "html:Retest Tabung.tabung")
+	assert halaman(ubah(lambda h: rt(h).update(kode_stempel="a\tb")), k, sumber.VERSI)
+	tolak("tanpa versi", ubah(lambda h: h.pop("versi")), "versi")
+	tolak("versi str", ubah(lambda h: h.update(versi="1")), "versi")
+	tolak("tanpa waktu_server", ubah(lambda h: h.pop("waktu_server")), "waktu-server")
+	tolak("waktu_server", ubah(lambda h: h.update(waktu_server="kemarin")), "waktu-server")
+	tolak("id", ubah(lambda h: h.update(id="x" * 61)), "id")
+	tolak("tanpa jejak", ubah(lambda h: rt(h).pop("jejak_proses")), "kunci-hilang:Retest Tabung.jejak_proses")
+	tolak(
+		"nama-field",
+		ubah(lambda h: h["rekaman"]["Tabung LPG"][0].update(tabung_code="LAIN-1")),
+		"nama-field:Tabung LPG",
 	)
 	tolak(
 		"bukti",
@@ -373,11 +491,11 @@ def _check():
 		"tipe:Retest Tabung.kode_stempel",
 	)
 	tolak("kontrol", ubah(lambda h: rt(h).update(kode_stempel="a\nb")), "tipe:Retest Tabung.kode_stempel")
-	tolak("link", ubah(lambda h: rt(h).update(tabung="<b>x")), "tipe:Retest Tabung.tabung")
+	tolak("link", ubah(lambda h: rt(h).update(tabung="<b>x")), "html:Retest Tabung.tabung")
 	tolak(
 		"nama pf html",
 		ubah(lambda h: h["rekaman"]["Plant Floor"][0].update(floor_name="<img src=x>")),
-		"tipe:Plant Floor.floor_name",
+		"html:Plant Floor.floor_name",
 	)
 	tolak("modified", ubah(lambda h: rt(h).update(modified="kemarin")), "tanggal:Retest Tabung.modified")
 	tolak("docstatus", ubah(lambda h: rt(h).update(docstatus=1)), "tipe:Retest Tabung.docstatus")
@@ -486,7 +604,14 @@ def _check():
 	assert "modified_by" not in bersih["rekaman"]["Retest Tabung"][0]["jejak_proses"][0]
 	# a page that did not move on but has nothing more is fine, and None passes for empty values
 	assert halaman(
-		{"rekaman": {}, "hapus": [], "ganti_nama": [], "urutan_terakhir": k, "ada_lagi": False},
+		{
+			**{x: asli[x] for x in ("versi", "waktu_server")},
+			"rekaman": {},
+			"hapus": [],
+			"ganti_nama": [],
+			"urutan_terakhir": k,
+			"ada_lagi": False,
+		},
 		k,
 		sumber.VERSI,
 	)
