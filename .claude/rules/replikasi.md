@@ -1,6 +1,8 @@
 ---
 paths:
   - "bpt/replikasi/**"
+  - "bpt/public/js/pengguna.bundle.js"
+  - "bpt/bpt/page/pengguna_pertamina/**"
   - "bpt/bpt/doctype/retest_tabung/**"
   - "bpt/bpt/doctype/tabung_lpg/**"
   - "bpt/bpt/doctype/jejak_proses_tabung/**"

@@ -173,6 +173,7 @@ so use `python3.14`).
     `Plant Floor.bpt_mor` each BPT's; `atur_mor` writes Plant Floor and Workstation permissions for that MOR's BPTs.
   - **Pemilik BPT** (owner) reads all of its company's BPTs, like BPT User.
   - **BPT User** (operator) reads one BPT.
+  - **Admin Pertamina**: copy mode only, also holds Pertamina (reads like Pertamina), manages Pertamina's accounts (Pertamina, Pertamina MOR, Admin Pertamina) on the Pengguna screen (`replikasi/akun.py`, `.claude/rules/replikasi.md`).
   - **Paket Max**, beside either of them, adds the Max package (above). Only `atur` gives it; a holder with no Company
     permission is refused like an unscoped owner.
   - How the scope works (User Permissions, `sinkron`, fail closed) and every hardening from the leak hunts:
@@ -287,9 +288,10 @@ so use `python3.14`).
 - Navigation:
   - `desktop_icon/bpt.json` and `workspace_sidebar/bpt.json`. BPT Live is first in the sidebar because the icon opens the
     first item. Laporan: `desktop_icon/laporan.json`, `workspace_sidebar/laporan.json` (Dasbor Proses first); Alokasi:
-    `desktop_icon/alokasi.json`, `workspace_sidebar/alokasi.json`. The three icons' roles are in their
+    `desktop_icon/alokasi.json`, `workspace_sidebar/alokasi.json`. The first three icons' roles are in their
     JSON (BPT: System Manager, Paket Max, Pertamina, Pertamina MOR; its workspace Beranda: System Manager, Paket Max;
     Laporan and Alokasi: System Manager, BPT User, Pemilik BPT, Pertamina, Pertamina MOR).
+  - Pengguna: `desktop_icon/pengguna.json` (role Admin Pertamina), `workspace_sidebar/pengguna.json`, page `pengguna-pertamina`, `public/js/pengguna.bundle.js`; copy mode only (`.claude/rules/replikasi.md`, `blokir.md`).
   - Workspace `bpt` and 3 number cards.
   - Keep those folders JSON-only; migrate parses every file in them. Editing that JSON by hand:
     `.claude/rules/frappe-json.md`.
