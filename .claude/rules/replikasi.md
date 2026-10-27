@@ -92,7 +92,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a
   named or variable table; `log._check` fails on a new one. Once logged (or proven to touch no replicated DocType),
   add it to `log.TULIS_TERCATAT` with its count and the reason (`setup.isi_proses_contoh` was missed until
-  2026-10-26).
+  2026-10-26). Patches under `bpt/patches/` are scanned too: one that writes a replicated DocType by SQL logs it
+  and gets its entry (`jejak_tanpa_sudut`); a patch that must not run on a copy returns only for mode exactly
+  `salinan` and calls `pastikan_mode()` first, so a typo'd mode fails migrate instead of marking the patch done.
 - **Sequencer** `log.urutkan()` numbers committed log rows (`urutan`) under a per-database `GET_LOCK(log._kunci(), 0)`:
   busy returns 0 without waiting. It commits the caller's transaction (twice), so call it only at the start of
   `tarik`; it refuses inside a doc_event (commit is a no-op there) and rolls back before releasing the lock on any
@@ -335,7 +337,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   seed's trail text "< 1,905 → afkir" stopped the copy at the first page (`html:Jejak Proses Tabung.hasil`; now words,
   `setup.TEBAL_AFKIR`, the patch rewrites stored rows on the cloud and logs their retests, `setup._check_seed` asserts
   no sample value has `<` or `>`). A cloud System Manager typing `<` or `>` into a replicated field still stops the
-  copy (accepted: only System Manager writes those DocTypes; machines are refused it by `mesin.periksa_retest`).
+  copy (accepted: of the Desk roles only System Manager and Administrator have write on the replicated DocTypes;
+  no owner, operator, Paket Max or Pertamina role does, and machines are refused it by `mesin.periksa_retest`. A
+  write permission given to another role later reopens this). `skema.sudut_tersimpan()` lists stored sent text
+  columns holding `<`/`>` and `skema._check` fails on any (run it on a site before it becomes the cloud). The
+  Retest Tabung names are `RTB-` + 7 to 12 digits (`periksa.POLA_NAMA`; trail rows `-NN` or Frappe's 10-character
+  hash): autoname pads to 7 digits and grows past them after RTB-9999999, which a 7-digit-only pattern refused.
 
 ## Notes for the rest of P3 / P4
 

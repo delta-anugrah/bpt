@@ -74,8 +74,9 @@ ports) or fix the script.
   `/api/method/bpt.replikasi.sumber.<tarik|ringkasan|daftar|ambil|alokasi>` to `--ke` with `--host`, overwrites
   `X-BPT-Gerbang`, `X-BPT-Sertifikat` (escaped PEM) and `X-BPT-IP` (the peer) and drops `X-Forwarded-*`,
   `X-Real-IP` and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
-  needs the MariaDB root password): `cloud.localhost` (bpt_mode sumber) and `onprem.localhost` (salinan), erpnext +
-  bpt, wizard done (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
+  needs the MariaDB root password; `--db-host 127.0.0.1 --db-port 3307`, how: `/setup-bench` section 6):
+  `cloud.localhost` (bpt_mode sumber) and `onprem.localhost` (salinan), erpnext, the wizard WITHOUT a user
+  (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
   (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
   folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
   `uji` starts its own gate and runs the seven checks, stopping at the first failure (exit 1): initial load with equal
@@ -85,8 +86,10 @@ ports) or fix the script.
   by SQL, with a no-role control sign-in first; deleted afterwards) are refused; BPT Live on the copy as an Admin
   Pertamina (temporary password, OTP from the stored secret, `ganti_sandi` 417 on a wrong old password) shows "Data
   per HH:MM" and no Asisten button, no JS error (Playwright; still `e2e_bpt_live.png` in the folder). `MULAI=6`
-  starts at a later check. It writes on both sites (DO, a deleted retest, an Admin Pertamina `admin.e2e@...` whose
-  password it resets every run): test sites only. About 4 minutes, a minute of it the backoff.
+  starts at a later check. It writes on both sites (DO, a deleted retest, an Admin Pertamina `admin.e2e@...` removed at the end of
+  check 7, also on failure; its temporary password and OTP secret go through a 0600 file in the folder, never an env
+  var): test sites only. It refuses any site that is not `*.localhost` or is `bpt.localhost`, checks both modes before
+  `siapkan` writes anything, and writes the gate secret from its file (never on a `set-config` command line). About 4 minutes, a minute of it the backoff.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
 - `python3 port_twin.py`: see `twin.md`.

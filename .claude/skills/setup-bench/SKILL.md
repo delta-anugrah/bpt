@@ -93,6 +93,9 @@ frappe.db.commit()
 The user gets no password; the developer sets one with `bench --site bpt.localhost set-password <email>`. Then
 `bench --site bpt.localhost install-app bpt`. Never turn on `developer_mode` (CLAUDE.md, Rules).
 
+This console wizard is for bpt.localhost (mode tunggal). For a site in `bpt_mode sumber` leave out `full_name` and
+`email` (section 6): the wizard gives its user every role, and a sumber site refuses the Pertamina roles on save.
+
 ## 4. Sample data and checks
 
 ```bash
@@ -122,3 +125,30 @@ Then `/run-checks all`. Asisten BPT needs an Anthropic key that the site's owner
 ```json
 { "env": { "BPT_BENCH": "<bench>", "BPT_MOTIONCLONE": "<MotionClone folder, if you have it>" } }
 ```
+
+## 6. Two test sites for the replication test (optional)
+
+Only for `tools/e2e_salinan.sh` (`.claude/rules/tools.md`), never bpt.localhost. The developer runs `new-site` (it
+needs the MariaDB root password, which for the pinned container is in the bench folder's `chmod 600` `.env`):
+
+```bash
+bench new-site cloud.localhost  --db-host 127.0.0.1 --db-port 3307 --db-root-username root \
+  --mariadb-user-host-login-scope='%' --install-app erpnext
+bench new-site onprem.localhost --db-host 127.0.0.1 --db-port 3307 --db-root-username root \
+  --mariadb-user-host-login-scope='%' --install-app erpnext
+bench --site cloud.localhost  set-config bpt_mode sumber
+bench --site onprem.localhost set-config bpt_mode salinan
+```
+
+Then on each site the console wizard of section 3 WITHOUT `full_name` and `email` (Administrator only; the onprem
+copy used company "PT Pertamina Patra Niaga", PPN), and only after it `bench --site <site> install-app bpt` (as for
+bpt.localhost: bpt's `after_install` needs the wizard's language and time zone) and `migrate`. Then, from the repo:
+
+```bash
+tools/ca_dev.sh <folder outside any git repo>      # test CA, server and client certificates, gate secret
+tools/e2e_salinan.sh siapkan <folder>               # seed, change log, client, config, schedulers off
+tools/e2e_salinan.sh uji <folder>                   # the seven checks
+```
+
+Python 3.13+ (the bench's 3.14) refuses a certificate without an Authority Key Identifier; `ca_dev.sh` adds it, and
+a real CA's certificates need it too (`docs/deploy-prep.md`).

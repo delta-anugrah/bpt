@@ -275,7 +275,7 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
   - DocType harus ada di `REPLIKA`;
   - field di luar izin dibuang dan dicatat, supaya cloud yang lebih baru tetap kompatibel;
   - tipe dan panjang dicek; nilai Select harus salah satu opsi field-nya di meta lokal;
-  - pola `name` per DocType dicek (misal `RTB-\d{7}`), dan nama tidak boleh berisi `` < > " ' & ` ``;
+  - pola `name` per DocType dicek (misal `RTB-\d{7,12}`: seri autoname tumbuh lewat 7 digit), dan nama tidak boleh berisi `` < > " ' & ` ``;
   - `bukti` harus kosong atau berpola `IMG-...jpg`;
   - target Link harus ada di lokal atau datang di halaman yang sama (kalau tidak, halaman ditunda);
   - jumlah baris anak dibatasi;
