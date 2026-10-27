@@ -23,7 +23,8 @@ on the diff.
   (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`).
   Pertamina has none.
 - Mesin BPT (a BPT machine's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`) is not a
-  reading role: `.claude/rules/replikasi.md`, Machine ingestion.
+  reading role: `.claude/rules/replikasi.md`, Machine ingestion. The retests it stores are scoped like any other
+  (by `plant_floor`); the end-to-end test (`tools/e2e_salinan.sh` check 8) shows the copy receives them.
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
   Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User, Paket Max or Mesin BPT: not saved,
   not signed in, an open session ended. `peran.atur` leaves the Paket Max of such a user alone (migrate must not fail). Tunggal
