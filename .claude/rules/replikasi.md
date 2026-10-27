@@ -17,7 +17,8 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
 (P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) and the endpoint guard
 (`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2); content hashes per partition (`cocok.py`) and the
 reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The copy's archive (`arsip.py`, DocType
-`Arsip Replikasi`) is built (P3, Task 4), and so is the page applier (`salinan.terapkan`, Single `Status Replikasi`, Task 5).
+`Arsip Replikasi`) is built (P3, Task 4), the page applier (`salinan.terapkan`, Single `Status Replikasi`, Task 5) and the puller (`salinan.Klien`,
+`salinan.putaran`, every minute, Task 6).
 
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
@@ -165,9 +166,43 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   the doctype's read, not permlevel, so no Pertamina role reads it; BPT Live's badge gets its fields server-side
   in Task 12); nobody writes from Desk. `alasan` holds
   a code only: `tulis_status` passes it through `alasan_aman` (`POLA_ALASAN` `^[a-z-]+(:[A-Za-z0-9 ._-]+)?$`, at most
-  140 characters, else `ALASAN_LAIN` "galat"), never exception text. Admin Pertamina's read is added in code in Task 9. `terapkan` sets only `kursor` and `data_per`; the
-  puller (Task 6) owns the rest. Check: `bpt.replikasi.salinan._check_terapkan` (rolled back; savepoints only inside
+  140 characters, else `ALASAN_LAIN` "galat"), never exception text; it also drops Frappe's per-transaction value
+  cache of the Single (`set_single_value` leaves it stale). Admin Pertamina's read is added in code in Task 9. `terapkan` sets only `kursor` and `data_per`; the
+  puller owns the rest. Check: `bpt.replikasi.salinan._check_terapkan` (rolled back; savepoints only inside
   the check; asserts the touched tables' row counts are unchanged).
+
+- **Puller** (`salinan.py`, §6.3, §6.5; nothing in the module is whitelisted, `_check_putaran` asserts it).
+  `Klien()` reads `bpt_salinan_url` (https only), `bpt_salinan_token_file` (`key:secret`), `bpt_salinan_sertifikat`,
+  `bpt_salinan_kunci_privat`, `bpt_salinan_ca` and optional `bpt_salinan_proxy` (http(s) URL, used for https).
+  Every path must be a regular file; the token file and the private key must not be readable by group or others
+  (0400/0600). Anything wrong raises `ConfigSalinan`, a ValidationError whose text is `config-salinan`. One
+  `requests.Session`: `cert`, `verify` = our CA (never off, never a public bundle), `trust_env = False` (no environment
+  proxy, CA bundle or netrc), `max_redirects = 0`, header `Authorization: token key:secret` (`__repr__` hides it). Each
+  call: `allow_redirects=False`, timeout (10, 60), streamed, body at most `UKURAN_MAKS` 20 MB and `WAKTU_TOTAL` 180 s,
+  checked before JSON parsing; the answer's `message` must be a dict with `versi == sumber.VERSI`. A non-200 is
+  `GagalSumber(status, kode)` with a fixed code from `_galat` (the body is searched for the cloud's texts, never
+  kept): `kursor-di-depan`/`kursor-terlalu-lama` (417, as `KursorDitolak`), `waktu-habis`, `parameter`,
+  `partisi-besar`, `ditolak`, `alih` (3xx, body unread), `batas` (429), `http`; a usable-looking 200 that is not is
+  `json` or `versi`, an oversize body `terlalu-besar`. Methods `tarik`, `ringkasan`, `daftar`, `ambil` (GET; `ambil`
+  sends the names as a JSON list in the query) and `alokasi` (POST, the cloud side is Task 11).
+- `putaran(klien=None)` (cron `* * * * *` → `putaran_terjadwal`, which never raises): `mode() == "salinan"` else
+  `bukan-salinan`; `GET_LOCK("bpt_salinan:<db>", 0)` held elsewhere → `sibuk` (no wait, no write; released in
+  `finally`); then a commit for a fresh snapshot (a round that just finished moved the cursor); `tahap Berhenti` →
+  `berhenti`; `now < jalan_lagi` → `jeda`. Then pages from the stored cursor (`HALAMAN` 500): `tarik` → `terapkan` →
+  `rekaman_total` += records → commit → `setelah_commit` → commit, until `ada_lagi` is false, `HALAMAN_MAKS_PUTARAN`
+  20 pages or `DETIK_PUTARAN` 50 s. Success: tahap Normal, alasan empty, `gagal_berturut` 0, `sukses_terakhir`;
+  then `dorong_alokasi(klien)` (a stub until Task 11; a failure only sets alasan `alokasi-gagal`). On any exception
+  a full `frappe.db.rollback()` (the page in flight; earlier pages stay committed), then the status in a fresh
+  transaction, committed: `HalamanDitolak` and `KursorDitolak` → tahap Berhenti, alasan the code, return `ditolak`;
+  `GagalSumber` → Gagal `sumber:<status> <kode>`, `requests.RequestException` → `jaringan`, `ConfigSalinan` →
+  `config-salinan`, anything else → `galat`; Gagal adds one to `gagal_berturut` and waits `jeda_detik` = 60, 120,
+  240 ... at most `JEDA_MAKS` 900 s, ±20 % (`jalan_lagi`). Every outcome writes one `replikasi.audit` line (`hasil`,
+  `halaman`, `rekaman`, `ms`, the code; an exception's class name only, never its text, a body or a token).
+- Bench only, System Manager, mode salinan: `lanjutkan()` clears a stop or backoff (Normal, no `jalan_lagi`) after the
+  cause is fixed; `muat_awal(batas=1000)` (1 to `sumber.BATAS_HALAMAN`) is the initial load (§6.5): the same round
+  without time or page limit and ignoring a backoff (not a stop), commit per page, so Ctrl-C loses at most one page
+  and a rerun continues. Check: `bpt.replikasi.salinan._check_putaran` (rolled back: `_commit_semu` turns commits
+  into a savepoint; a second DB connection holds the lock for `sibuk`).
 
 ## Notes for P3 (the on-prem puller)
 

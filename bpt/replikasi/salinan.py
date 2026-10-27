@@ -11,12 +11,19 @@ cloud `peran.ubah` does both from doc_events) and tell BPT Live to refetch.
 """
 
 import json
+import os
+import random
 import re
+import stat
+import time
+from contextlib import contextmanager
 
 import frappe
+import requests
 from frappe.model.rename_doc import rename_doc
 
-from bpt.replikasi import arsip, mode, periksa, simpan, skema, sumber
+from bpt import replikasi
+from bpt.replikasi import arsip, konfig, mode, periksa, simpan, skema, sumber
 
 PENGGUNA = "Administrator"  # `oleh` for simpan: the copy has no replication user of its own
 STATUS = "Status Replikasi"
@@ -43,6 +50,9 @@ def tulis_status(nilai: dict) -> None:
 	if nilai.get("alasan") not in (None, ""):  # empty clears it
 		nilai["alasan"] = alasan_aman(nilai["alasan"])
 	frappe.db.set_single_value(STATUS, nilai)
+	# set_single_value leaves Frappe's per-transaction value cache as it was: a read after this write would see
+	# the old value until the next commit or rollback
+	frappe.db.value_cache.pop(STATUS, None)
 
 
 def _tolak(alasan: str):
@@ -262,6 +272,383 @@ def setelah_commit(hasil: frappe._dict) -> None:
 		frappe.clear_document_cache(g["doctype"], g["baru"])
 	for pf in sorted(hasil.plant_floor):
 		utils.publish(pf)
+
+
+# --- the puller (§6.3, §6.5) --------------------------------------------------------------------------------------
+# Nothing below is whitelisted: the cron hook, `bench execute` and the checks are the only callers.
+
+HALAMAN = 500  # log rows per tarik in a scheduled round
+HALAMAN_MAKS_PUTARAN = 20  # pages per round at most
+DETIK_PUTARAN = 50  # a round starts no new page after this many seconds (the cron fires every minute)
+JEDA_AWAL = 60  # seconds after the first failure; doubles per failure in a row
+JEDA_MAKS = 900
+JITTER = 0.2  # +-20 % on every backoff, so many copies do not retry in step
+WAKTU_SAMBUNG_BACA = (10, 60)  # requests' (connect, read) timeout; read is per socket read
+WAKTU_TOTAL = 180  # seconds for a whole response body: a slow drip under the read timeout still ends
+UKURAN_MAKS = 20 * 1024 * 1024  # bytes of a response body, refused before JSON parsing
+KUNCI_PUTARAN = "bpt_salinan"  # GET_LOCK prefix; `_kunci()` adds the database (lock names are server-wide)
+METODE_SUMBER = "/api/method/bpt.replikasi.sumber."
+_TEKS_KURSOR = (("Kursor di depan sumber", "kursor-di-depan"), ("Kursor terlalu lama", "kursor-terlalu-lama"))
+_TEKS_LAIN = (
+	("Waktu habis", "waktu-habis"),
+	("Parameter tidak valid", "parameter"),
+	("Partisi terlalu besar", "partisi-besar"),
+	("Ditolak. ID", "ditolak"),
+)
+
+
+class GagalSumber(Exception):
+	"""The cloud answered something other than a usable 200. `kode` is a short code, never the response body."""
+
+	def __init__(self, status: int, kode: str):
+		super().__init__(f"{status} {kode}")
+		self.status = status
+		self.kode = kode
+
+
+class KursorDitolak(GagalSumber):
+	"""417 "Kursor di depan sumber" (the cloud was restored from an old backup) or "Kursor terlalu lama" (our cursor
+	is below the purge line). Retrying cannot help: the puller stops (tahap Berhenti) for a full resync."""
+
+
+class ConfigSalinan(frappe.ValidationError):
+	"""The copy's client config is missing or unsafe; its text is the code `config-salinan`."""
+
+	def __init__(self):
+		super().__init__("config-salinan")
+
+
+def _galat(status: int, teks: str) -> GagalSumber:
+	"""Map a non-200 answer to an exception with a fixed code. The body is only searched for the cloud's own
+	texts (sumber.py), never kept: it could carry a path or a traceback."""
+	if status == 417:
+		for cari, kode in _TEKS_KURSOR:
+			if cari in teks:
+				return KursorDitolak(status, kode)
+	for cari, kode in _TEKS_LAIN:
+		if cari in teks:
+			return GagalSumber(status, kode)
+	if 300 <= status < 400:
+		return GagalSumber(status, "alih")
+	if status == 429:
+		return GagalSumber(status, "batas")
+	return GagalSumber(status, "http")
+
+
+def _file(jalur, rahasia: bool = False) -> str:
+	"""A config path that must be an existing regular file; a secret one must not be readable by group or others."""
+	if not isinstance(jalur, str) or not jalur:
+		raise ConfigSalinan()
+	try:
+		info = os.stat(jalur)
+	except OSError:
+		raise ConfigSalinan() from None
+	if not stat.S_ISREG(info.st_mode) or (rahasia and stat.S_IMODE(info.st_mode) & 0o077):
+		raise ConfigSalinan()
+	return jalur
+
+
+def _baca(r) -> bytes:
+	"""The body of a streamed response, at most UKURAN_MAKS bytes and WAKTU_TOTAL seconds."""
+	panjang = r.headers.get("Content-Length")
+	if panjang and panjang.strip().isdigit() and int(panjang) > UKURAN_MAKS:
+		raise GagalSumber(r.status_code, "terlalu-besar")
+	isi = bytearray()
+	akhir = time.monotonic() + WAKTU_TOTAL
+	for potongan in r.iter_content(chunk_size=65536):
+		isi += potongan
+		if len(isi) > UKURAN_MAKS:
+			raise GagalSumber(r.status_code, "terlalu-besar")
+		if time.monotonic() > akhir:
+			raise GagalSumber(r.status_code, "waktu-habis")
+	return bytes(isi)
+
+
+class Klien:
+	"""The copy's mTLS client to the cloud's replication endpoints (§6.3). Config (site config, paths only): the
+	cloud URL (https), a token file `key:secret` and the client's private key (neither readable by group or others,
+	0400/0600), the client certificate, our private CA (the only trust anchor: never a public CA, never off) and an
+	optional HTTPS proxy. Broken config raises `ConfigSalinan` ("config-salinan").
+
+	One `requests.Session`; `trust_env` off, so no environment proxy, CA bundle or netrc applies. Every call is
+	streamed with redirects off and a size cap; a non-200 raises `GagalSumber` (or `KursorDitolak`)."""
+
+	def __init__(self):
+		url = konfig("bpt_salinan_url")
+		if not isinstance(url, str) or not re.fullmatch(r"https://[^\s/?#@]+/?", url):
+			raise ConfigSalinan()
+		self._dasar = url.rstrip("/")
+		try:
+			with open(_file(konfig("bpt_salinan_token_file"), rahasia=True)) as f:
+				token = f.read(1024).strip()
+		except OSError:
+			raise ConfigSalinan() from None
+		if not re.fullmatch(r"[^\s:]+:[^\s:]+", token):
+			raise ConfigSalinan()
+		sertifikat = _file(konfig("bpt_salinan_sertifikat"))
+		kunci_privat = _file(konfig("bpt_salinan_kunci_privat"), rahasia=True)
+		ca = _file(konfig("bpt_salinan_ca"))
+		proxy = konfig("bpt_salinan_proxy")
+		if proxy is not None and (not isinstance(proxy, str) or not re.fullmatch(r"https?://\S+", proxy)):
+			raise ConfigSalinan()
+
+		sesi = requests.Session()
+		sesi.trust_env = False
+		sesi.cert = (sertifikat, kunci_privat)
+		sesi.verify = ca
+		sesi.max_redirects = 0
+		if proxy:
+			sesi.proxies = {"https": proxy}
+		sesi.headers.update({"Authorization": f"token {token}", "Accept": "application/json"})
+		self._sesi = sesi
+
+	def __repr__(self) -> str:
+		return f"<Klien {self._dasar}>"  # never the session headers (the token)
+
+	def _minta(self, metode: str, nama: str, params: dict | None = None, data: dict | None = None) -> dict:
+		r = self._sesi.request(
+			metode,
+			self._dasar + METODE_SUMBER + nama,
+			params=params,
+			data=data,
+			timeout=WAKTU_SAMBUNG_BACA,
+			stream=True,
+			allow_redirects=False,
+		)
+		try:
+			if 300 <= r.status_code < 400:
+				raise _galat(r.status_code, "")  # no body read: a redirect is never followed
+			isi = _baca(r)
+			if r.status_code != 200:
+				raise _galat(r.status_code, isi[:4096].decode("utf-8", "replace"))
+		finally:
+			r.close()
+		try:
+			pesan = json.loads(isi)["message"]
+		except ValueError, TypeError, KeyError:
+			raise GagalSumber(200, "json") from None
+		if not isinstance(pesan, dict):
+			raise GagalSumber(200, "json")
+		v = pesan.get("versi")
+		if isinstance(v, bool) or v != sumber.VERSI:
+			raise GagalSumber(200, "versi")
+		return pesan
+
+	def tarik(self, kursor: int, batas: int) -> dict:
+		return self._minta("GET", "tarik", {"versi": sumber.VERSI, "kursor": kursor, "batas": batas})
+
+	def ringkasan(self, dari: str, sampai: str) -> dict:
+		return self._minta("GET", "ringkasan", {"versi": sumber.VERSI, "dari": dari, "sampai": sampai})
+
+	def daftar(self, doctype: str, partisi: str) -> dict:
+		return self._minta("GET", "daftar", {"versi": sumber.VERSI, "doctype": doctype, "partisi": partisi})
+
+	def ambil(self, doctype: str, nama: list) -> list:
+		pesan = self._minta(
+			"GET", "ambil", {"versi": sumber.VERSI, "doctype": doctype, "nama": json.dumps(list(nama))}
+		)
+		if not isinstance(pesan.get("rekaman"), list):
+			raise GagalSumber(200, "json")
+		return pesan["rekaman"]
+
+	def alokasi(self, baris: list) -> dict:
+		return self._minta("POST", "alokasi", data={"versi": sumber.VERSI, "baris": json.dumps(baris)})
+
+
+def _kunci() -> str:
+	"""This site's puller lock: one round per database at a time (Review Focus 5)."""
+	return f"{KUNCI_PUTARAN}:{frappe.conf.db_name}"
+
+
+def _jeda(n: int) -> int:
+	"""Backoff after the n-th failure in a row: 60, 120, 240 ... at most 900 seconds, +-20 %."""
+	dasar = min(JEDA_AWAL * 2 ** (min(n, 20) - 1), JEDA_MAKS)
+	return round(dasar * random.uniform(1 - JITTER, 1 + JITTER))
+
+
+def _nilai(field: str):
+	return frappe.db.get_single_value(STATUS, field, cache=False)
+
+
+def dorong_alokasi(klien) -> dict:
+	"""Push the copy's changed Alokasi Tabung rows to the cloud (§6.6). Task 11 fills it; until then it sends
+	nothing."""
+	return {}
+
+
+def putaran(klien: "Klien | None" = None) -> str:
+	"""One scheduled round (§6.3): in mode salinan only, never two at once (GET_LOCK, does not wait), not while
+	stopped (`Berhenti`, until `lanjutkan`) or backing off. Pulls pages from the stored cursor and applies each in
+	its own transaction (`terapkan`, commit, `setelah_commit`, commit), until the cloud has no more, after
+	HALAMAN_MAKS_PUTARAN pages, or once DETIK_PUTARAN seconds passed; then pushes Alokasi. Returns a code:
+	ok, bukan-salinan, sibuk, berhenti, jeda, ditolak (now Berhenti), gagal (now Gagal, backing off)."""
+	return _putaran(klien, HALAMAN, DETIK_PUTARAN, HALAMAN_MAKS_PUTARAN, abaikan_jeda=False)
+
+
+def putaran_terjadwal() -> str:
+	"""The cron entry (every minute): `putaran` that never raises. An error the round could not record itself is
+	recorded here as Gagal `galat`; the audit line names the exception class only."""
+	try:
+		return _putaran(None, HALAMAN, DETIK_PUTARAN, HALAMAN_MAKS_PUTARAN, abaikan_jeda=False)
+	except Exception as e:
+		try:
+			frappe.db.rollback()
+			replikasi.audit(hasil="galat", sebab=type(e).__name__)
+			if mode() == "salinan":
+				_catat_gagal("galat")
+		except Exception:
+			pass
+		return "galat"
+
+
+def _wajib_admin() -> None:
+	if mode() != "salinan":
+		frappe.throw("Hanya untuk bpt_mode salinan.", frappe.ValidationError)
+	if "System Manager" not in frappe.get_roles():
+		frappe.throw("Hanya untuk System Manager.", frappe.PermissionError)
+
+
+def lanjutkan() -> str:
+	"""Bench only (System Manager): clear a stop or a backoff after the cause is fixed; the next round pulls."""
+	_wajib_admin()
+	tulis_status({"tahap": "Normal", "alasan": "", "jalan_lagi": None, "gagal_berturut": 0, "jeda_detik": 0})
+	frappe.db.commit()
+	replikasi.audit(hasil="lanjutkan", user=frappe.session.user)
+	return "Normal"
+
+
+def muat_awal(batas: int = 1000) -> str:
+	"""Bench only, our team (§6.5): the initial load from the cloud's `isi_awal`, through the same `tarik` with
+	bigger pages and no time or page limit, until the cloud has no more. One commit per page (Frappe's write
+	guard), so Ctrl-C loses at most the page in flight and a rerun continues from the stored cursor. A backoff does
+	not hold it back; a stop does (`lanjutkan` first)."""
+	_wajib_admin()
+	if isinstance(batas, bool) or not isinstance(batas, int) or not 1 <= batas <= sumber.BATAS_HALAMAN:
+		frappe.throw(f"batas harus bilangan bulat 1 sampai {sumber.BATAS_HALAMAN}.", frappe.ValidationError)
+	return _putaran(None, batas, None, None, abaikan_jeda=True)
+
+
+def _putaran(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
+	if mode() != "salinan":
+		return "bukan-salinan"
+	kunci = _kunci()
+	if frappe.db.sql("select get_lock(%s, 0)", kunci)[0][0] != 1:
+		return "sibuk"
+	try:
+		# a fresh snapshot after the lock: a round that just finished committed a cursor this transaction may not see
+		frappe.db.commit()
+		return _jalan(klien, batas, detik, halaman_maks, abaikan_jeda)
+	finally:
+		frappe.db.sql("select release_lock(%s)", kunci)
+
+
+def _jalan(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
+	if _nilai("tahap") == "Berhenti":
+		return "berhenti"
+	lagi = _nilai("jalan_lagi")
+	if not abaikan_jeda and lagi and frappe.utils.now_datetime() < frappe.utils.get_datetime(lagi):
+		return "jeda"
+	mulai = time.monotonic()
+	jumlah = frappe._dict(halaman=0, rekaman=0)
+
+	def info():
+		return {
+			"halaman": jumlah.halaman,
+			"rekaman": jumlah.rekaman,
+			"ms": round((time.monotonic() - mulai) * 1000),
+		}
+
+	try:
+		if klien is None:
+			klien = Klien()
+		while True:
+			kursor = int(_nilai("kursor") or 0)
+			h = klien.tarik(kursor, batas)
+			hasil = terapkan(h, kursor)
+			n = sum(len(v) for v in hasil.rekaman.values())
+			tulis_status({"rekaman_total": int(_nilai("rekaman_total") or 0) + n})
+			frappe.db.commit()
+			jumlah.halaman += 1
+			jumlah.rekaman += n
+			setelah_commit(hasil)
+			frappe.db.commit()  # utils.publish is sent after a commit
+			if not h["ada_lagi"]:
+				break
+			if halaman_maks is not None and jumlah.halaman >= halaman_maks:
+				break
+			if detik is not None and time.monotonic() - mulai >= detik:
+				break
+	except KursorDitolak as e:
+		return _berhenti(e.kode, info())
+	except periksa.HalamanDitolak as e:
+		return _berhenti(e.alasan, info())
+	except GagalSumber as e:
+		return _gagal(f"sumber:{e.status} {e.kode}", info())
+	except requests.RequestException:
+		return _gagal("jaringan", info())
+	except ConfigSalinan:
+		return _gagal("config-salinan", info())
+	except Exception as e:
+		return _gagal("galat", {**info(), "sebab": type(e).__name__})
+
+	tulis_status(
+		{
+			"tahap": "Normal",
+			"alasan": "",
+			"gagal_berturut": 0,
+			"jeda_detik": 0,
+			"jalan_lagi": None,
+			"sukses_terakhir": frappe.utils.now(),
+		}
+	)
+	frappe.db.commit()
+	replikasi.audit(hasil="ok", metode="putaran", **info())
+	try:
+		dorong_alokasi(klien)
+	except Exception as e:
+		# the pull is committed; Alokasi is tried again next round
+		frappe.db.rollback()
+		tulis_status({"alasan": "alokasi-gagal"})
+		frappe.db.commit()
+		replikasi.audit(hasil="alokasi-gagal", sebab=type(e).__name__)
+	return "ok"
+
+
+def _berhenti(alasan: str, info: dict) -> str:
+	"""A refused page or cursor: undo the page in flight, stop until `lanjutkan`, alarm."""
+	frappe.db.rollback()
+	alasan = alasan_aman(alasan)
+	tulis_status({"tahap": "Berhenti", "alasan": alasan, "gagal_terakhir": frappe.utils.now()})
+	frappe.db.commit()
+	replikasi.audit(hasil="berhenti", metode="putaran", alasan=alasan, **info)
+	return "ditolak"
+
+
+def _catat_gagal(alasan: str) -> int:
+	"""Tahap Gagal with the next backoff, in a fresh transaction, committed. Returns the backoff in seconds."""
+	n = int(_nilai("gagal_berturut") or 0) + 1
+	jeda = _jeda(n)
+	tulis_status(
+		{
+			"tahap": "Gagal",
+			"alasan": alasan,
+			"gagal_terakhir": frappe.utils.now(),
+			"gagal_berturut": n,
+			"jeda_detik": jeda,
+			"jalan_lagi": frappe.utils.add_to_date(frappe.utils.now_datetime(), seconds=jeda),
+		}
+	)
+	frappe.db.commit()
+	return jeda
+
+
+def _gagal(alasan: str, info: dict) -> str:
+	"""The cloud or the network failed (or a bug): undo the page in flight, back off, try again later."""
+	frappe.db.rollback()
+	alasan = alasan_aman(alasan)
+	jeda = _catat_gagal(alasan)
+	replikasi.audit(hasil="gagal", metode="putaran", alasan=alasan, jeda=jeda, **info)
+	return "gagal"
 
 
 # --- self-check ---------------------------------------------------------------------------------------------------
@@ -639,3 +1026,433 @@ def _cek_terapkan():
 	assert frappe.db.get_value("Alokasi Tabung", {"plant_floor": _PF}, "mor") == "MOR 3", (
 		"Alokasi did not follow"
 	)
+
+
+# --- self-check: the puller ---------------------------------------------------------------------------------------
+
+_WT_PUTARAN = tuple(f"Cek Putaran {c}" for c in "ABCDEF")
+_TITIK = "cek_putaran"  # the savepoint a "commit" moves to inside _check_putaran
+
+
+@contextmanager
+def _commit_semu():
+	"""Inside a check: `frappe.db.commit()` only moves a savepoint and a plain `rollback()` goes back to it, so the
+	puller's commit-per-page and rollback-on-failure behave as in production while nothing is ever committed."""
+	asli_rollback = frappe.db.rollback
+	frappe.db.savepoint(_TITIK)
+
+	def commit(*, chain=False):
+		frappe.db.savepoint(_TITIK)
+		frappe.db.value_cache.clear()  # as a real commit does
+
+	def rollback(*, save_point=None, chain=False):
+		asli_rollback(save_point=save_point or _TITIK)
+
+	frappe.db.commit, frappe.db.rollback = commit, rollback
+	try:
+		yield
+	finally:
+		del frappe.db.commit, frappe.db.rollback
+
+
+@contextmanager
+def _klien_ini(klien):
+	"""Inside a check: `Klien()` hands out `klien`."""
+	g = globals()
+	asli = g["Klien"]
+	g["Klien"] = lambda: klien
+	try:
+		yield
+	finally:
+		g["Klien"] = asli
+
+
+class _KlienPalsu:
+	"""Hands out `isi` in order: a callable(kursor) -> page, or an exception to raise. Records every tarik."""
+
+	def __init__(self, isi=()):
+		self.isi = list(isi)
+		self.panggil = []
+
+	def tarik(self, kursor, batas):
+		self.panggil.append((kursor, batas))
+		x = self.isi.pop(0)
+		if isinstance(x, BaseException):
+			raise x
+		return x(kursor)
+
+
+class _Jawaban:
+	"""A fake `requests.Response` for Klien's reader."""
+
+	def __init__(self, status=200, isi=b"", panjang=None, potongan=None):
+		self.status_code = status
+		self.headers = {} if panjang is None else {"Content-Length": str(panjang)}
+		self._potongan = potongan if potongan is not None else [isi]
+		self.ditutup = False
+
+	def iter_content(self, chunk_size=1):
+		yield from self._potongan
+
+	def close(self):
+		self.ditutup = True
+
+
+def _status() -> dict:
+	return frappe.db.get_singles_dict(STATUS)
+
+
+def _check_putaran():
+	"""`bench --site bpt.localhost execute bpt.replikasi.salinan._check_putaran`. Rolled back: `_commit_semu` turns
+	the puller's commits into savepoints, the end rolls back and asserts every touched table's row count is what it
+	was. A second DB connection holds the puller's lock for the "sibuk" case (pattern of log._check part 2)."""
+	from bpt.replikasi import konfig_uji, log
+
+	awal = _hitung()
+	db2 = None
+	try:
+		db2 = log._koneksi_kedua()
+		with konfig_uji(bpt_mode="salinan"), _commit_semu():
+			_cek_putaran(db2)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		if db2:
+			db2.sql("select release_lock(%s)", _kunci())
+			db2.close()
+		for n in _WT_PUTARAN:
+			frappe.clear_document_cache("Workstation Type", n)
+	akhir = _hitung()
+	assert akhir == awal, f"the check left rows behind: {awal} -> {akhir}"
+	print("ok")
+
+
+def _cek_putaran(db2):
+	import os
+	import stat as st
+	import tempfile
+
+	import requests
+
+	from bpt import hooks
+	from bpt.replikasi import konfig_uji
+
+	modul = globals()
+	for n in _WT_PUTARAN:
+		assert not frappe.db.exists("Workstation Type", n), f"Workstation Type {n} exists; remove it first"
+	WAKTU = "2026-10-27 10:00:00.123456"
+
+	def hal(*nama, ada_lagi=False, versi=sumber.VERSI):
+		def buat(kursor):
+			rekaman = [
+				{"name": n, "workstation_type": n, "description": "putaran", "modified": WAKTU} for n in nama
+			]
+			return _json(
+				{
+					"versi": versi,
+					"id": "cek",
+					"waktu_server": WAKTU,
+					"rekaman": {"Workstation Type": rekaman} if rekaman else {},
+					"hapus": [],
+					"ganti_nama": [],
+					"urutan_terakhir": kursor + 10,
+					"ada_lagi": ada_lagi,
+				}
+			)
+
+		return buat
+
+	def kursor():
+		return int(frappe.db.get_single_value(STATUS, "kursor") or 0)
+
+	def bersih():
+		tulis_status(
+			{"tahap": "Normal", "alasan": "", "jalan_lagi": None, "gagal_berturut": 0, "jeda_detik": 0}
+		)
+
+	def kunci_bebas():
+		return db2.sql("select is_free_lock(%s)", _kunci())[0][0] == 1
+
+	bersih()
+	k0 = kursor()
+
+	# nothing in salinan.py is reachable over HTTP; the cron hook is there
+	for nama, x in list(modul.items()):
+		assert not (callable(x) and x in frappe.whitelisted), f"salinan.{nama} is whitelisted"
+	assert hooks.scheduler_events["cron"]["* * * * *"] == ["bpt.replikasi.salinan.putaran_terjadwal"]
+
+	# 1. another mode: home at once, nothing asked
+	for m in ("sumber", "tunggal", "sumbr"):
+		palsu = _KlienPalsu([hal("x")])
+		with konfig_uji(bpt_mode=m):
+			assert putaran(palsu) == "bukan-salinan" and not palsu.panggil, m
+
+	# 2. another puller holds the lock (Review Focus 5): home at once, no tarik, no write
+	assert db2.sql("select get_lock(%s, 0)", _kunci())[0][0] == 1
+	try:
+		palsu = _KlienPalsu([hal(_WT_PUTARAN[0])])
+		sebelum = (_hitung(), _status())
+		assert putaran(palsu) == "sibuk" and not palsu.panggil
+		assert (_hitung(), _status()) == sebelum, "a busy puller wrote"
+	finally:
+		db2.sql("select release_lock(%s)", _kunci())
+
+	# 3. three pages: each applied and committed, cursor = the third page's urutan_terakhir
+	total = int(frappe.db.get_single_value(STATUS, "rekaman_total") or 0)
+	a, b, c = _WT_PUTARAN[:3]
+	palsu = _KlienPalsu([hal(a, ada_lagi=True), hal(b, ada_lagi=True), hal(c)])
+	assert putaran(palsu) == "ok"
+	assert palsu.panggil == [(k0, HALAMAN), (k0 + 10, HALAMAN), (k0 + 20, HALAMAN)], palsu.panggil
+	assert kursor() == k0 + 30, (k0, kursor(), _status())
+	assert str(frappe.db.get_single_value(STATUS, "data_per")) == WAKTU, _status()
+	s = _status()
+	assert s.tahap == "Normal" and not s.alasan and s.sukses_terakhir, s
+	assert int(s.rekaman_total) == total + 3, "rekaman_total did not count the three records"
+	assert all(frappe.db.exists("Workstation Type", n) for n in (a, b, c))
+	assert kunci_bebas(), "putaran kept its lock"
+
+	# 4. a round stops at HALAMAN_MAKS_PUTARAN pages, or after DETIK_PUTARAN seconds
+	k = kursor()
+	palsu = _KlienPalsu([hal(ada_lagi=True) for _ in range(HALAMAN_MAKS_PUTARAN + 5)])
+	assert putaran(palsu) == "ok" and len(palsu.panggil) == HALAMAN_MAKS_PUTARAN
+	assert kursor() == k + 10 * HALAMAN_MAKS_PUTARAN
+	asli_detik = modul["DETIK_PUTARAN"]
+	modul["DETIK_PUTARAN"] = 0
+	try:
+		palsu = _KlienPalsu([hal(ada_lagi=True), hal(ada_lagi=True)])
+		assert putaran(palsu) == "ok" and len(palsu.panggil) == 1, "DETIK_PUTARAN was not respected"
+	finally:
+		modul["DETIK_PUTARAN"] = asli_detik
+
+	# 5. a broken second page: the first stays, the cursor stops there, tahap Berhenti, and a stopped puller stays
+	# home until lanjutkan
+	k = kursor()
+	d = _WT_PUTARAN[3]
+	palsu = _KlienPalsu([hal(d, ada_lagi=True), hal("Cek Putaran Z", versi=99)])
+	assert putaran(palsu) == "ditolak"
+	assert kursor() == k + 10 and frappe.db.exists("Workstation Type", d)
+	assert not frappe.db.exists("Workstation Type", "Cek Putaran Z")
+	s = _status()
+	assert s.tahap == "Berhenti" and s.alasan == "versi" and s.gagal_terakhir, s
+	palsu = _KlienPalsu([hal()])
+	assert putaran(palsu) == "berhenti" and not palsu.panggil
+	assert lanjutkan() == "Normal"
+	s = _status()
+	assert s.tahap == "Normal" and not s.alasan and not s.jalan_lagi, s
+
+	# 6. the cloud fails: 60, 120, 240 s (+-20 %), up to 900; a page applied before the failure stays
+	k = kursor()
+	e = _WT_PUTARAN[4]
+	palsu = _KlienPalsu([hal(e, ada_lagi=True), GagalSumber(503, "http")])
+	assert putaran(palsu) == "gagal" and kursor() == k + 10 and frappe.db.exists("Workstation Type", e)
+	tulis_status({"jalan_lagi": None})
+	for n, jeda, galat, alasan in (
+		(2, 120, GagalSumber(503, "http"), "sumber:503 http"),
+		(3, 240, GagalSumber(417, "waktu-habis"), "sumber:417 waktu-habis"),
+		(4, 480, requests.ConnectionError("tidak tersambung"), "jaringan"),
+	):
+		sebelum = frappe.utils.now_datetime()
+		assert putaran(_KlienPalsu([galat])) == "gagal"
+		s = _status()
+		assert s.tahap == "Gagal" and s.alasan == alasan and int(s.gagal_berturut) == n, (n, s)
+		assert 0.8 * jeda <= int(s.jeda_detik) <= 1.2 * jeda, (n, s.jeda_detik)
+		assert frappe.utils.get_datetime(s.jalan_lagi) >= sebelum + frappe.utils.datetime.timedelta(
+			seconds=int(s.jeda_detik) - 1
+		)
+		if n == 3:
+			# not yet time: home without asking
+			palsu = _KlienPalsu([hal()])
+			assert putaran(palsu) == "jeda" and not palsu.panggil
+		tulis_status({"jalan_lagi": None})
+	tulis_status({"gagal_berturut": 12})
+	assert putaran(_KlienPalsu([GagalSumber(502, "http")])) == "gagal"
+	assert int(_status().jeda_detik) <= 1.2 * JEDA_MAKS, "the backoff passed JEDA_MAKS"
+	tulis_status({"jalan_lagi": None})
+	assert putaran(_KlienPalsu([hal()])) == "ok"
+	s = _status()
+	assert s.tahap == "Normal" and int(s.gagal_berturut) == 0 and not s.jalan_lagi and not s.alasan, s
+
+	# 7. the cloud refuses the cursor: tahap Berhenti with the code, never the body
+	for teks, kode in (
+		('{"exception": "ValidationError: Kursor di depan sumber. ID ab12"}', "kursor-di-depan"),
+		('{"exception": "ValidationError: Kursor terlalu lama. ID ab12"}', "kursor-terlalu-lama"),
+	):
+		g = _galat(417, teks)
+		assert isinstance(g, KursorDitolak) and g.kode == kode, (teks, g)
+		assert putaran(_KlienPalsu([g])) == "ditolak"
+		s = _status()
+		assert s.tahap == "Berhenti" and s.alasan == kode, s
+		lanjutkan()
+	for status, teks, kode in (
+		(417, "Waktu habis. ID ab", "waktu-habis"),
+		(417, "Parameter tidak valid. ID ab", "parameter"),
+		(403, "Ditolak. ID ab", "ditolak"),
+		(429, "", "batas"),
+		(302, "", "alih"),
+		(500, "<b>Traceback</b> /home/frappe/rahasia", "http"),
+	):
+		g = _galat(status, teks)
+		assert type(g) is GagalSumber and g.status == status and g.kode == kode, (status, g)
+
+	# 8. dorong_alokasi failing does not undo the pull
+	k = kursor()
+	asli_dorong = modul["dorong_alokasi"]
+
+	def dorong_rusak(klien):
+		raise RuntimeError("alokasi rusak")
+
+	modul["dorong_alokasi"] = dorong_rusak
+	try:
+		assert putaran(_KlienPalsu([hal()])) == "ok" and kursor() == k + 10
+		s = _status()
+		assert s.tahap == "Normal" and s.alasan == "alokasi-gagal", s
+	finally:
+		modul["dorong_alokasi"] = asli_dorong
+	assert asli_dorong(_KlienPalsu()) == {}
+
+	# 9. putaran_terjadwal never raises: missing config is Gagal config-salinan; an unexpected error is "galat"
+	kosong = {
+		k: None
+		for k in (
+			"bpt_salinan_url",
+			"bpt_salinan_token_file",
+			"bpt_salinan_sertifikat",
+			"bpt_salinan_kunci_privat",
+			"bpt_salinan_ca",
+			"bpt_salinan_proxy",
+		)
+	}
+	with konfig_uji(**kosong):
+		assert putaran_terjadwal() == "gagal"
+		s = _status()
+		assert s.tahap == "Gagal" and s.alasan == "config-salinan", s
+		tulis_status({"jalan_lagi": None})
+		asli = modul["_putaran"]
+
+		def rusak(*a, **kw):
+			raise RuntimeError("rusak")
+
+		modul["_putaran"] = rusak
+		try:
+			assert putaran_terjadwal() == "galat"
+		finally:
+			modul["_putaran"] = asli
+		assert _status().alasan == "galat"
+	with konfig_uji(bpt_mode="tunggal"):
+		sebelum = (_hitung(), _status())
+		assert putaran_terjadwal() == "bukan-salinan"
+		assert (_hitung(), _status()) == sebelum
+	lanjutkan()
+
+	# 10. muat_awal: no time or page limit, until ada_lagi is false; refuses a broken batas
+	k = kursor()
+	palsu = _KlienPalsu([hal(ada_lagi=True) for _ in range(HALAMAN_MAKS_PUTARAN + 3)] + [hal()])
+	with _klien_ini(palsu):
+		assert muat_awal(1000) == "ok"
+	assert len(palsu.panggil) == HALAMAN_MAKS_PUTARAN + 4 and palsu.panggil[0] == (k, 1000)
+	for salah in (0, 1001, "500", True, None):
+		try:
+			muat_awal(salah)
+		except frappe.ValidationError:
+			frappe.clear_messages()
+		else:
+			raise AssertionError(f"muat_awal accepted batas {salah!r}")
+
+	# 11. Klien: config files, the session, the request, the size cap
+	with tempfile.TemporaryDirectory() as d:
+		jalur = {n: os.path.join(d, n) for n in ("token", "crt", "key", "ca")}
+		for n, isi in (("token", "kunci123:rahasia456\n"), ("crt", "C"), ("key", "K"), ("ca", "A")):
+			with open(jalur[n], "w") as f:
+				f.write(isi)
+		os.chmod(jalur["token"], 0o600)
+		os.chmod(jalur["key"], 0o400)
+		benar = {
+			"bpt_salinan_url": "https://cloud.contoh.test/",
+			"bpt_salinan_token_file": jalur["token"],
+			"bpt_salinan_sertifikat": jalur["crt"],
+			"bpt_salinan_kunci_privat": jalur["key"],
+			"bpt_salinan_ca": jalur["ca"],
+			"bpt_salinan_proxy": None,
+		}
+
+		def salah(kasus, **ganti):
+			with konfig_uji(**{**benar, **ganti}):
+				try:
+					Klien()
+				except frappe.ValidationError as e:
+					assert str(e) == "config-salinan", (kasus, str(e))
+				else:
+					raise AssertionError(f"Klien accepted {kasus}")
+
+		with konfig_uji(**benar):
+			kl = Klien()
+		sesi = kl._sesi
+		assert sesi.cert == (jalur["crt"], jalur["key"]) and sesi.verify == jalur["ca"]
+		assert sesi.trust_env is False and not sesi.proxies
+		assert sesi.headers["Authorization"] == "token kunci123:rahasia456"
+		assert "rahasia456" not in repr(kl) and "rahasia456" not in str(vars(kl).keys())
+		with konfig_uji(**{**benar, "bpt_salinan_proxy": "http://proxy.pertamina.test:3128"}):
+			assert Klien()._sesi.proxies == {"https": "http://proxy.pertamina.test:3128"}
+		salah("http url", bpt_salinan_url="http://cloud.contoh.test")
+		salah("no ca", bpt_salinan_ca=os.path.join(d, "tidak-ada"))
+		salah("a directory as cert", bpt_salinan_sertifikat=d)
+		salah("a proxy that is not a URL", bpt_salinan_proxy="proxy:3128")
+		for n, mode_ in (("token", 0o644), ("token", 0o640), ("key", 0o644)):
+			os.chmod(jalur[n], mode_)
+			salah(f"{n} {oct(mode_)}")
+			os.chmod(jalur[n], 0o600)
+		assert st.S_IMODE(os.stat(jalur["token"]).st_mode) == 0o600
+		with open(jalur["token"], "w") as f:
+			f.write("tanpa-titik-dua")
+		salah("a token without key:secret")
+
+		# the request: no redirects, the timeouts, streamed; the answer's message comes back
+		rekam = []
+		jawab = [None]
+
+		def minta(method, url, **kw):
+			rekam.append((method, url, kw))
+			return jawab[0]
+
+		kl._sesi.request = minta
+		jawab[0] = _Jawaban(
+			isi=frappe.as_json({"message": {"versi": sumber.VERSI, "ringkasan": {}}}).encode()
+		)
+		assert kl.ringkasan("2026-10-01", "2026-10-27") == {"versi": sumber.VERSI, "ringkasan": {}}
+		method, url, kw = rekam[-1]
+		assert (
+			method == "GET" and url == "https://cloud.contoh.test/api/method/bpt.replikasi.sumber.ringkasan"
+		)
+		assert kw["allow_redirects"] is False and kw["stream"] is True and kw["timeout"] == (10, 60), kw
+		assert kw["params"] == {"versi": sumber.VERSI, "dari": "2026-10-01", "sampai": "2026-10-27"}
+		assert jawab[0].ditutup, "the response was not closed"
+		jawab[0] = _Jawaban(
+			isi=frappe.as_json({"message": {"versi": sumber.VERSI, "rekaman": [{"name": "x"}]}}).encode()
+		)
+		assert kl.ambil("Workstation Type", ["x"]) == [{"name": "x"}]
+		assert rekam[-1][2]["params"]["nama"] == '["x"]'
+		jawab[0] = _Jawaban(isi=frappe.as_json({"message": {"versi": sumber.VERSI, "diterima": 1}}).encode())
+		assert kl.alokasi([{"bpt": "x"}])["diterima"] == 1 and rekam[-1][0] == "POST"
+		kl.tarik(5, 500)
+		assert rekam[-1][2]["params"] == {"versi": sumber.VERSI, "kursor": 5, "batas": 500}
+		for kasus, j, status, kode in (
+			("Content-Length over the cap", _Jawaban(panjang=UKURAN_MAKS + 1), 200, "terlalu-besar"),
+			("chunks over the cap", _Jawaban(potongan=[b"x" * 1_048_576] * 21), 200, "terlalu-besar"),
+			("a redirect", _Jawaban(status=302), 302, "alih"),
+			("not JSON", _Jawaban(isi=b"<html>"), 200, "json"),
+			("another wire version", _Jawaban(isi=b'{"message": {"versi": 2}}'), 200, "versi"),
+			(
+				"a 417 cursor",
+				_Jawaban(status=417, isi=b"Kursor di depan sumber. ID 1"),
+				417,
+				"kursor-di-depan",
+			),
+		):
+			jawab[0] = j
+			try:
+				kl.ringkasan("2026-10-01", "2026-10-27")
+			except GagalSumber as g:
+				assert (g.status, g.kode) == (status, kode), (kasus, g.status, g.kode)
+			else:
+				raise AssertionError(f"Klien accepted {kasus}")
+			assert j.ditutup, f"{kasus}: the response was not closed"
