@@ -140,10 +140,11 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   exception. Order: `periksa.halaman`; `kursor` must equal `Status Replikasi.kursor` (else `kursor-lokal`);
   `arsip.lewat_batas` per DocType (`batas-arsip:<doctype>`) before any write; renames in page order through
   `frappe.model.rename_doc.rename_doc` (`merge=False`, `force`, `ignore_permissions`, `frappe.flags.bpt_replikasi`;
-  it moves every local Link like the cloud's rename): the old name must exist and the new one must not, decided by
-  SQL, so a case- or accent-only rename of the same row passes (`ganti-nama`; also when `rename_doc` returns another
-  name). Exception: a missing old name whose new name this page writes as `rekaman` or renames again later (folded
-  match) is skipped, not refused: `sumber` sends the rename of a record created and renamed between two pulls; then `arsipkan` for `hapus` (before
+  it moves every local Link like the cloud's rename): when the old name exists, the new one must not belong to
+  another row, decided by SQL, so a case- or accent-only rename of the same row passes (`ganti-nama`; also when `rename_doc` returns another
+  name). A rename whose old name is missing locally is always skipped as a no-op: `sumber` sends every rename, also
+  of a record created, renamed (and maybe deleted, or renamed again in a later page) between two pulls; the record,
+  if it still exists, arrives in `rekaman`. The archive brake counts only `hapus` names the copy holds; then `arsipkan` for `hapus` (before
   the upserts, a deviation from the spec's order: `hapus` and `rekaman` never share a name, and a deleted parent's
   child names are free before a new record reuses them); a child name held by a local parent the page does not
   rewrite is refused (`anak-bentrok:<child doctype>`) instead of failing at the DB; `simpan` per DocType in `REPLIKA`
@@ -159,8 +160,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
 - **`Status Replikasi`** (Single, no controller save: read through `frappe.db.get_single_value`, written only
   through `salinan.tulis_status` in the caller's transaction): `tahap` (Normal, Gagal, Berhenti), `alasan`, `kursor`, `data_per`,
   `sukses_terakhir`, `gagal_terakhir`, `gagal_berturut`, `jeda_detik`, `jalan_lagi`, `rekaman_total`,
-  `alokasi_terkirim`, `alokasi_penuh`. Read: System Manager, Pertamina, Pertamina MOR (the badge); `kursor`,
-  `rekaman_total` and `alasan` are permlevel 1, read by System Manager only; nobody writes from Desk. `alasan` holds
+  `alokasi_terkirim`, `alokasi_penuh`. Read: System Manager only (Frappe's `frappe.client.get_single_value` checks
+  the doctype's read, not permlevel, so no Pertamina role reads it; BPT Live's badge gets its fields server-side
+  in Task 12); nobody writes from Desk. `alasan` holds
   a code only: `tulis_status` passes it through `alasan_aman` (`POLA_ALASAN` `^[a-z-]+(:[A-Za-z0-9 ._-]+)?$`, at most
   140 characters, else `ALASAN_LAIN` "galat"), never exception text. Admin Pertamina's read is added in code in Task 9. `terapkan` sets only `kursor` and `data_per`; the
   puller (Task 6) owns the rest. Check: `bpt.replikasi.salinan._check_terapkan` (rolled back; savepoints only inside

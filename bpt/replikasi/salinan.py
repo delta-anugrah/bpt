@@ -12,7 +12,6 @@ cloud `peran.ubah` does both from doc_events) and tell BPT Live to refetch.
 
 import json
 import re
-from collections import Counter
 
 import frappe
 from frappe.model.rename_doc import rename_doc
@@ -114,23 +113,21 @@ def _plant_floor(dt: str, nama: list[str]) -> set[str]:
 	return hasil
 
 
-def _ganti_nama(g: dict, nanti: set[str]) -> str | None:
-	"""One rename: the old name must exist, the new one must not (a case- or accent-only rename of the same row is
-	fine; MariaDB's collation decides). Never a merge. Returns the stored old name, or None when skipped.
+def _ganti_nama(g: dict) -> str | None:
+	"""One rename. Never a merge. Returns the stored old name, or None when skipped.
 
-	A record created and renamed between two pulls reaches a copy that never had the old name: `sumber` still sends
-	the rename, plus the record under its new name (or a later rename of it). `nanti` holds the folded names this
-	page writes as `rekaman` or renames again later; a missing old name whose new name is in it is skipped, since
-	that later step carries the record. Any other missing old name refuses the page."""
+	An old name missing locally is always skipped (a no-op): `sumber` sends every rename, also of a record created,
+	renamed (and maybe deleted, or renamed again in a later page) between two pulls, which this copy never had.
+	The record, if it still exists, arrives in `rekaman` of this page or a later one. When the old name exists, the
+	new one must not belong to another row (a case- or accent-only rename of the same row is fine; MariaDB's
+	collation decides), else the page is refused."""
 	dt, lama, baru = g["doctype"], g["lama"], g["baru"]
-	if lama == baru:
-		_tolak("ganti-nama")
 	baris_lama = frappe.db.sql(
 		f"select `name` from `tab{dt}` where `name` = %s for update", (lama,), pluck=True
 	)
 	if not baris_lama:
-		if (dt, periksa._lipat(baru)) in nanti:
-			return None
+		return None
+	if lama == baru:
 		_tolak("ganti-nama")
 	baris_baru = frappe.db.sql(f"select `name` from `tab{dt}` where `name` = %s", (baru,), pluck=True)
 	if baris_baru and baris_baru[0] != baris_lama[0]:
@@ -192,26 +189,25 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	p = periksa.halaman(h, kursor, sumber.VERSI)
 	if kursor != int(frappe.db.get_single_value(STATUS, "kursor") or 0):
 		_tolak("kursor-lokal")  # the copy computes its cursor itself; a caller with another one is stale
-	for dt, n in Counter(x["doctype"] for x in p["hapus"]).items():
-		if arsip.lewat_batas(dt, n):
+	hapus: dict[str, list[str]] = {}
+	for x in p["hapus"]:
+		hapus.setdefault(x["doctype"], []).append(x["nama"])
+	for dt, nama in hapus.items():
+		# only names the copy holds count: a record created and deleted between two pulls archives nothing
+		if arsip.lewat_batas(dt, len(_ada(dt, nama))):
 			_tolak(f"batas-arsip:{dt}")
 
 	hasil = frappe._dict(rekaman={}, hapus=[], ganti_nama=[], plant_floor=set(), struktur=False)
-	tulis = {(dt, periksa._lipat(r["name"])) for dt, daftar in p["rekaman"].items() for r in daftar}
-	for i, g in enumerate(p["ganti_nama"]):
+	for g in p["ganti_nama"]:
 		dt = g["doctype"]
-		nanti = tulis | {(x["doctype"], periksa._lipat(x["lama"])) for x in p["ganti_nama"][i + 1 :]}
 		hasil.plant_floor |= _plant_floor(dt, [g["lama"]])
-		lama = _ganti_nama(g, nanti)
+		lama = _ganti_nama(g)
 		if lama is None:
 			continue
 		hasil.ganti_nama.append({"doctype": dt, "lama": lama, "baru": g["baru"]})
 		hasil.plant_floor |= _plant_floor(dt, [g["baru"]])
 		hasil.struktur |= dt in STRUKTUR
 
-	hapus: dict[str, list[str]] = {}
-	for x in p["hapus"]:
-		hapus.setdefault(x["doctype"], []).append(x["nama"])
 	for dt in reversed(skema.REPLIKA):  # records before what they link to (no FK, but a readable order)
 		nama = _ada(dt, hapus.get(dt, []))
 		if not nama:
@@ -352,6 +348,11 @@ def _cek_terapkan():
 
 	# 0. a record created and renamed between two pulls: the real page builder sends the rename (E -> F) and the
 	# record as F; a copy that never had E skips the rename and writes F
+	# it numbers pending log rows, so it runs only where no other row waits for a number (a real source's rows
+	# would get numbers inside this rolled-back transaction, harmless but not this check's business)
+	assert not frappe.db.count("Log Replikasi", {"urutan": ("is", "not set")}), (
+		"Log Replikasi has unnumbered rows: run this check on a copy or a standalone site"
+	)
 	with konfig_uji(bpt_mode="sumber"):
 		k_log = log.urutan_terakhir()
 		frappe.get_doc(
@@ -378,7 +379,7 @@ def _cek_terapkan():
 	k0 = int(frappe.db.get_single_value(STATUS, "kursor"))
 	assert k0 == h0["urutan_terakhir"]
 
-	# the status keeps codes only, and the cursor-like fields are permlevel 1 (System Manager)
+	# the status keeps codes only and is readable by System Manager only
 	for masuk, simpanan in (
 		("link:Retest Tabung.tabung", "link:Retest Tabung.tabung"),
 		("link:Retest Tabung.kode_stempel", "link:Retest Tabung.kode_stempel"),
@@ -389,12 +390,19 @@ def _cek_terapkan():
 	):
 		tulis_status({"alasan": masuk})
 		assert frappe.db.get_single_value(STATUS, "alasan") == simpanan, f"alasan {masuk!r:.40} stored as is"
-	meta = frappe.get_meta(STATUS)
-	for fn in ("kursor", "rekaman_total", "alasan"):
-		assert meta.get_field(fn).permlevel == 1, f"{STATUS}.{fn} must be permlevel 1"
-	assert meta.get_field("data_per").permlevel == 0
+	from frappe.client import get_single_value as baca_tunggal
+
 	for user in ("pertamina@contoh.test", _MOR3):
-		assert meta.get_permlevel_access("read", user=user) == [0], f"{user} reads permlevel 1 of {STATUS}"
+		assert not frappe.has_permission(STATUS, "read", user=user), f"{user} reads {STATUS}"
+		frappe.set_user(user)
+		try:
+			baca_tunggal(STATUS, "kursor")
+		except frappe.PermissionError:
+			frappe.clear_messages()
+		else:
+			raise AssertionError(f"{user} read {STATUS}.kursor through frappe.client")
+		finally:
+			frappe.set_user("Administrator")
 	DIUBAH = "2026-01-02 03:04:05.123456"
 
 	def halaman(kursor, rekaman=None, hapus=(), ganti=()):
@@ -522,13 +530,30 @@ def _cek_terapkan():
 		"ganti-nama",
 		tanpa_tulis=True,
 	)
-	tolak(
-		"rename a missing name",
-		halaman(k, ganti=[{"doctype": "Workstation Type", "lama": _WT_C, "baru": "Cek Salinan D"}]),
-		k,
-		"ganti-nama",
-		tanpa_tulis=True,
-	)
+	# a rename of a record this copy never had is a no-op: (a) created, renamed and deleted between two pulls;
+	# (b) the first link of a chain whose next rename is in a later page (no rekaman for the new name here)
+	frappe.db.savepoint("cek_salinan")
+	sebelum = _hitung()
+	for kasus, h in (
+		(
+			"a",
+			halaman(
+				k,
+				hapus=[{"doctype": "Workstation Type", "nama": "Cek Salinan D"}],
+				ganti=[{"doctype": "Workstation Type", "lama": _WT_C, "baru": "Cek Salinan D"}],
+			),
+		),
+		(
+			"b",
+			halaman(k + 10, ganti=[{"doctype": "Workstation Type", "lama": _WT_C, "baru": "Cek Salinan D"}]),
+		),
+	):
+		hasil = terapkan(h, int(frappe.db.get_single_value(STATUS, "kursor")))
+		assert hasil.ganti_nama == [] and hasil.hapus == [], f"({kasus}) {hasil}"
+		assert not frappe.db.exists("Workstation Type", "Cek Salinan D"), f"({kasus})"
+	assert _hitung() == sebelum, "a rename of an absent record wrote rows"
+	assert int(frappe.db.get_single_value(STATUS, "kursor")) == k + 20
+	frappe.db.rollback(save_point="cek_salinan")
 	# 4. the archive brake
 	seratus = frappe.get_all("Retest Tabung", pluck="name", order_by="name", limit=101)
 	assert len(seratus) == 101, "run bpt.setup.seed_demo first (101 retests)"
