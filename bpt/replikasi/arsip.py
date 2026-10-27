@@ -126,13 +126,20 @@ def _pastikan_admin() -> None:
 
 
 def _ambil(arsip_nama: str, *status: str):
-	"""The archive row, locked (`for update`, so two runs cannot both act on it), then read and checked for one of
-	`status` only after the lock is held."""
-	if not isinstance(arsip_nama, (str, int)) or not frappe.db.get_value(
-		"Arsip Replikasi", arsip_nama, "name", for_update=True
-	):
+	"""The archive row in one of `status`, with its `isi`, read by the locking query itself: `for update` reads the
+	latest committed row, not the transaction's older snapshot, so a run racing a `hapus_permanen` cannot act on
+	content just erased. Nothing else reads the row for the decision."""
+	if not isinstance(arsip_nama, (str, int)):
 		frappe.throw("Arsip tidak ada.", frappe.ValidationError)
-	d = frappe.get_doc("Arsip Replikasi", arsip_nama)
+	baris = frappe.db.sql(
+		"select `name`, `status`, `ref_doctype`, `nama`, `isi` from `tabArsip Replikasi` where `name` = %s "
+		"for update",
+		(arsip_nama,),
+		as_dict=True,
+	)
+	if not baris:
+		frappe.throw("Arsip tidak ada.", frappe.ValidationError)
+	d = baris[0]
 	if d.status not in status:
 		frappe.throw(f"Arsip berstatus {d.status}, bukan {' atau '.join(status)}.", frappe.ValidationError)
 	return d
