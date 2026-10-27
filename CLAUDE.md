@@ -76,6 +76,8 @@ bench --site bpt.localhost execute bpt.replikasi.salinan._check_terapkan # page 
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_putaran  # the puller: pages, stop, backoff, lock, Klien config and limits; rolled back
 bench --site bpt.localhost execute bpt.replikasi.cocok._check  # content hashes per partition see a raw edit, a Jejak edit; daftar's cap; rolled back
 bench --site bpt.localhost execute bpt.replikasi.cocok._check_salinan  # on-prem reconciliation: repairs drift, reports extras, stops on a collapsed, malformed or restored-old cloud, budget, penuh's sweep; rolled back
+bench --site bpt.localhost execute bpt.replikasi.periksa._check # page validation on the copy: types, lengths, allowlist, child shape, HTML; rolled back
+bench --site bpt.localhost execute bpt.replikasi.arsip._check   # the copy's archive: archive, brake, restore, permanent delete; rolled back
 bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins; OAuth provider off; a looped cookie+token refusal writes at most one audit line per minute, path cut to 200 (real HTTP; commits a throwaway user, cleans up)
 bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5, audit log, tarik pages, cursor ahead of the source or below the purge line → 417, ringkasan/daftar/ambil (WSGI; commits throwaway users, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
@@ -229,7 +231,7 @@ so use `python3.14`).
   `twin_snapshot(plant_floor)`, `find(q)`. The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
 - `bpt/replikasi/`: the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set. P1 and P2 (cloud side,
-  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`); on-prem (P3, in progress): the archive, the page applier, the puller and the nightly reconciliation (`cocok.cocokkan`). Modules, rules and checks: `.claude/rules/replikasi.md`.
+  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`); on-prem (P3, in progress): `periksa.py` (page validation), `arsip.py` (the archive), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). Modules, rules and checks: `.claude/rules/replikasi.md`.
   Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
   `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.
 
@@ -265,6 +267,8 @@ so use `python3.14`).
   - **Jejak Proses Tabung**, a child table of steps 1–18 (§7; a job class skips some, `rbs.TANPA`).
   - **Tabung Dikirim**, the Delivery Note's child table of shipped cylinders (`bpt/pengiriman.py`).
   - **Log Replikasi**, the change log of mode sumber (no screen, hand-written JSON, `bpt/replikasi/log.py`).
+  - **Arsip Replikasi**, the copy's archive of what the cloud deleted (System Manager read only; `bpt/replikasi/arsip.py`).
+  - **Status Replikasi** (Single), the puller's cursor and state (System Manager read only; written by `salinan.tulis_status`).
   - **Alokasi Tabung**, Pertamina's daily allocation per BPT, named by the BPT (`bpt/alokasi.py`; Alokasi, above).
 - Plant Floor and Workstation:
   - A factory is a Plant Floor; a station is a Workstation (`bpt_stasiun` 1–18).

@@ -20,6 +20,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
 `Arsip Replikasi`) is built (P3, Task 4), the page applier (`salinan.terapkan`, Single `Status Replikasi`, Task 5) and the puller (`salinan.Klien`,
 `salinan.putaran`, every minute, Task 6) and the copy's reconciliation (`cocok.cocokkan`, `malam`, `penuh`, Task 7).
 
+- **`periksa.py`** (`periksa.halaman`, Task 3): validates a pulled page before anything is written: types, lengths, the
+  `REPLIKA` allowlist, child shape and HTML. It raises `HalamanDitolak` with a short `alasan`. Used by
+  `salinan.terapkan` and by `cocok`.
+
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
 - Read config only through `replikasi.konfig()` and `mode()`, never `frappe.conf`, so `konfig_uji` can override it.
@@ -43,10 +47,13 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
 - `simpan` does not commit or validate. The caller owns the transaction and must roll back all of it on any
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
-- Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check`, `.cocok._check`, `.cocok._check_salinan` (rolled back, need `seed_demo`), `.auth._check`
+- Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check`, `.periksa._check`, `.arsip._check`, `.cocok._check`,
+  `.cocok._check_salinan`, `.salinan._check_terapkan`, `.salinan._check_putaran` (all rolled back; the last two are
+  function names, not `._check`; `periksa`, `arsip`, `cocok` and `salinan` ones need `seed_demo`), `.auth._check`
   (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.log._check` (part 1 rolled back, part 2 commits). The committing checks
   (`log`, `sumber`, `auth`) clean up after themselves; `log` and `sumber` also refuse to run (assert) unless the real
-  config is mode tunggal and Log Replikasi is empty, so they never number real data. `konfig_uji` is only for these.
+  config is mode tunggal and Log Replikasi is empty, so they never number real data. `konfig_uji` is only for checks: the
+  committing ones above plus `periksa`, `arsip`, `cocok._check_salinan`, `salinan._check_terapkan` and `._check_putaran`.
 - **Endpoint guard** (`sumber.py`, §6.2). Layer 4b (`auth.saring_token`): a user with role `replikasi.PERAN`
   (never Administrator, `pengguna_replikasi`) may only call `sumber.METODE`, by `Authorization: token`, in mode sumber;
   every other request of it is refused: a session (a `sid` cookie other than Guest, or `frappe.session.sid` that
@@ -253,22 +260,18 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   (`salinan.WAKTU_PERMINTAAN` 160 s) and one partition's apply (`TULIS_DETIK` 60) run: budget + 220 <=
   `BATAS_JOB_PANJANG` 1440 < 1500 (asserted). A run cut short returns `belum-selesai`.
 - Known gaps (P4) of reconciliation: the `lebih` names reach only the return value and the audit count (no screen or
-  alarm yet, Task 12); a `penuh` larger than its budget stops part way each week, newest windows first (measure the
+  alarm yet, Task 12); `penuh` stops after `JENDELA_KOSONG` 3 consecutive empty 35-day windows (105 days with no
+  retests on either side), so older data beyond such a gap is not compared; `TULIS_DETIK` 60 is an estimate, a full
+  5000-row partition may take ~300 s (measure in P4); a `penuh` larger than its budget stops part way each week, newest windows first (measure the
   cost at pilot scale); the cloud's `ringkasan` always sends the whole DocTypes, so `penuh`'s later windows still
   cost the cloud those scans (the copy ignores them).
 
-## Notes for P3 (the on-prem puller)
+## Notes for the rest of P3 / P4
 
 Plans: `docs/superpowers/plans/2026-10-27-bpt-onprem-p3.md` (P3) and `docs/superpowers/plans/2026-10-27-bpt-mesin-api.md`
-(machine ingestion).
+(machine ingestion). The page applier and the puller are built (sections above); what is left:
 
-
-- Skip a `simpan` whose record no longer exists on-prem or in the page; do not fail the page for it.
-- Roll back the whole page on any `simpan` exception (it never commits and may leave a parent written with its children
-  deleted), and do not move the cursor.
 - Beware child-row name collisions when two parents swap names inside one page: child rows are plain INSERTs.
-- Decide accent-only or case-only name differences with SQL (MariaDB's collation), not Python string comparison;
-  `sumber._lipat` is only an approximation.
 - `simpan` skips `peran.ubah`: after any page that wrote Plant Floor or Workstation (a `bpt_mor` or company move), call
   `peran.sinkron()` so the on-prem scope follows, and `alokasi.sinkron()` (a new or moved BPT's Alokasi row and MOR;
   `peran.ubah` does both on the cloud since PR #5).
@@ -276,4 +279,4 @@ Plans: `docs/superpowers/plans/2026-10-27-bpt-onprem-p3.md` (P3) and `docs/super
   417 "Kursor terlalu lama" means the cursor is below the purge line: ask for `isi_awal` and a newer cursor.
 - ERPNext's Job Card writes `frappe.db.set_value("Workstation", ..., "status", ...)` (`job_card.py` around lines 1335,
   1409, 1412). That skips doc_events, so no log row, and it is in ERPNext, outside the write scanner's `bpt/**`.
-  Reconciliation (§6.4) must cover Workstation status for that reason.
+  Reconciliation (`cocok`) covers Workstation status for that reason.
