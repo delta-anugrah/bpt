@@ -239,7 +239,8 @@ so use `python3.14`).
   Guest included),
   never in a bundle: `/assets` is public (audit 2026-10-26).
   Hybrid split (§6.6, Task 11): the on-prem copy owns the figures and its puller pushes them to the cloud
-  (`salinan.dorong_alokasi` → `sumber.alokasi`). On the cloud (mode sumber) `alokasi_harian` and `annealing` are
+  (`salinan.dorong_alokasi` → `sumber.alokasi`), matched by Plant Floor; registered BPTs' rows (no Plant Floor) stay
+  on the copy. On the cloud (mode sumber) `alokasi_harian` and `annealing` are
   read-only for everyone (Property Setter from `alokasi.baca_saja_cloud`; `alokasi.cek_tulis` refuses a change, or a
   new row with figures, without `frappe.flags.bpt_replikasi`) and `contoh()` is refused (`seed_demo` skips it).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, the user's MOR and the registered list `terdaftar`, for the map),

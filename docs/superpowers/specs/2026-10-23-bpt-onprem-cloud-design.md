@@ -25,8 +25,8 @@
   penulis on-prem `simpan`, `_pindah` menaikkan `modified`); **fase P2 selesai** (log perubahan dan pengurut, isi awal,
   pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. **P3 tugas 1-10
   sudah diimplementasi di branch `feat/bpt-onprem-cloud`** (Downtime Entry keluar dari `REPLIKA`; endpoint `ringkasan`,
-  `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add; akun per mode dan 2FA `akun.py`, T27, tugas 9; layar Admin Pertamina `pengguna-pertamina`, T26, tugas 10: sandi sementara lewat penanda server + gerbang, bukan reset paksa Frappe; reset 2FA oleh Admin Pertamina); tugas 11-14 belum. Sisa: P3
-  tugas 11-14 dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
+  `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add; akun per mode dan 2FA `akun.py`, T27, tugas 9; layar Admin Pertamina `pengguna-pertamina`, T26, tugas 10: sandi sementara lewat penanda server + gerbang, bukan reset paksa Frappe; reset 2FA oleh Admin Pertamina; dorong Alokasi on-prem → cloud §6.6, tugas 11: `sumber.alokasi` + `salinan.dorong_alokasi`, dicocokkan per Plant Floor, angka cloud read-only); tugas 12-14 belum. Sisa: P3
+  tugas 12-14 dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
   yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; pertanyaan terbukanya dijawab di revisi 3.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
@@ -346,8 +346,11 @@ sama dengan `tarik`.
   `validate` Alokasi Tabung sebagai pagar terakhir kecuali `frappe.flags.bpt_replikasi`. `alokasi.contoh()` ditolak di
   mode sumber. Baris Alokasi tetap dibuat kedua sisi sendiri-sendiri (`alokasi.sinkron`), dengan nama yang sama (nama
   BPT).
-- **Yang dikirim** cuma `bpt` (nama baris), `alokasi_harian`, `annealing`, dan `diubah` (`modified` baris on-prem).
-  `mor` dan `plant_floor` diturunkan tiap sisi dari Plant Floor-nya. `owner`/`modified_by` tidak dikirim.
+- **Yang dikirim** cuma `plant_floor` (BPT-nya), `alokasi_harian`, `annealing`, dan `diubah` (`modified` baris
+  on-prem). Cloud mencocokkan baris lewat link `plant_floor`-nya, bukan nama baris (baris BPT yang di-rename tetap
+  bernama lama, bisa beda tiap sisi; tugas 11 putaran perbaikan 1). Baris BPT terdaftar tanpa Plant Floor tidak
+  dikirim: angkanya tetap di on-prem. `mor` diturunkan tiap sisi dari Plant Floor-nya. `owner`/`modified_by` tidak
+  dikirim.
 - **Kapan.** Di akhir tiap putaran pengambil data: baris yang `modified`-nya `>=` tanda air terakhir yang diterima
   cloud (`Status Replikasi.alokasi_terkirim`), dan sekali sehari semua baris (menutup kasus cloud di-restore dari
   backup lama). Paling banyak 1000 baris per panggilan.
@@ -355,7 +358,8 @@ sama dengan `tarik`.
   `alokasi_harian` bilangan bulat 0 sampai 100.000, `annealing` 0 atau 1, `diubah` datetime yang tidak lebih dari 5
   menit di depan jam server); satu pelanggaran menolak seluruh panggilan. Baris diterapkan hanya kalau `diubah` lebih
   baru dari `Alokasi Tabung.diubah_salinan` yang tersimpan, jadi kiriman ulang atau yang datang terlambat tidak menimpa
-  yang lebih baru. Nama yang tidak ada di cloud dilewati dan dicatat. Respons: jumlah diterima, dilewati, tidak ada.
+  yang lebih baru. Plant Floor yang tidak punya baris di cloud dilewati dan dikembalikan; on-prem menandainya di
+  `Status Replikasi.alasan` (`alokasi-tidak-ada`) sampai kiriman penuh berikutnya menemukan semuanya. Respons: jumlah diterima, dilewati, tidak ada.
   Audit satu baris per panggilan.
 - Alokasi Tabung tidak di `REPLIKA`, jadi tidak ada log perubahan untuknya di cloud. Tulisan di cloud memakai
   `frappe.db.set_value(..., update_modified=False)` dan masuk `log.TULIS_TERCATAT` dengan alasan itu.

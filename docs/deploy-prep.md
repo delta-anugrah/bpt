@@ -67,7 +67,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - `seed_demo` (and `seed_panjang.py`) also writes sample allocations (`alokasi.contoh`, DATA CONTOH) onto every
   Alokasi Tabung row, including the 106 real BPTs of Pertamina's registered list (`bpt/terdaftar.json`), whose rows
   `alokasi.sinkron` creates on every migrate of every site. On a seeded site, reset `alokasi_harian` and `annealing`
-  before go-live, or never seed it.
+  before go-live, or never seed it. In mode sumber (the cloud) `alokasi.contoh` is refused and `seed_demo` skips it:
+  there the figures come from the on-prem copy.
 - Real users get roles and scope through `bpt/peran.py` (`.claude/rules/peran.md`); run `peran._check` after
   loading them.
 
@@ -96,7 +97,8 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
      at start), then `migrate`. The first migrate creates the table `tabLog Replikasi`; switch to sumber only after
      a migrate with this code.
   2. `set-config bpt_mode sumber` and `set-config bpt_replikasi_gerbang <random 32+ chars>`, then `migrate` again
-     (it reapplies the `blokir` data layer for the new mode). Then wait 60 s or restart the workers: Frappe caches
+     (it reapplies the `blokir` data layer for the new mode, and `ensure_setup` makes Alokasi's `alokasi_harian` and
+     `annealing` read-only through a Property Setter: on the cloud only the copy's push writes them). Then wait 60 s or restart the workers: Frappe caches
      site_config for 60 s (`frappe/config.py`), and a worker still reading the old mode writes no log rows.
   3. `bench --site <site> execute bpt.replikasi.log.isi_awal` (logs every existing record, so the first on-prem
      load can go through `tarik`).
@@ -105,6 +107,8 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   5. Fill `bpt_replikasi_klien` for that user.
 - **Do not turn on sumber on an internet-facing host before the nginx replication server block exists (P4/P5).**
   Without layers 1-3 the `X-BPT-*` headers can be forged and the only guard left is the API key plus the gerbang.
+  The nginx `location =` allow-list must hold every method of `replikasi.sumber.METODE`: `tarik`, `ringkasan`,
+  `daftar`, `ambil` and `alokasi` (POST: the copy's Alokasi push, the one write into the cloud).
 - After a cloud database restore from a backup, delete the Redis keys `bpt_replikasi_kursor:*` and plan a full
   on-prem resync: the log numbers go back, and `tarik` answers 417 "Kursor di depan sumber" to a cursor ahead.
 - After changing `bpt_mode` (either way), run `migrate` (it reapplies the `blokir` data layer for the new mode),

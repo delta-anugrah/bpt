@@ -200,41 +200,54 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `json` or `versi`, an oversize body `terlalu-besar`. Methods `tarik`, `ringkasan`, `daftar`, `ambil` (GET; `ambil`
   sends the names as a JSON list in the query) and `alokasi` (POST, form fields `versi` and `baris` as JSON).
 - **Alokasi push** (§6.6, T25, Task 11), the one write path copy → cloud. `salinan.dorong_alokasi(klien)` (mode
-  salinan only; commits): rows whose `modified` is after `Status Replikasi.alokasi_terkirim`, or every row when
-  `alokasi_penuh` is not today (once a day: a cloud restored from an old backup, a save committed after a push read
-  past it), oldest first, `sumber.ALOKASI_BARIS` 1000 per call, each exactly `{bpt, alokasi_harian, annealing,
-  diubah}` (`diubah` = the copy's `modified`). Strict `>`, not the spec's `>=`: `>=` resends the newest row every
-  minute and only adds a same-microsecond late commit, which the daily full push covers. A row the cloud would
-  refuse (above `alokasi.ALOKASI_MAKS` 100000, written past the controller) is left out and counted (`tidak_sah`).
-  Any failure or an answer of the wrong shape raises (`GagalSumber` `json`); the watermark moves only after every
-  call succeeded. **`sumber.alokasi(versi, baris)`** (POST, in `METODE`): `_jaga()`; `baris` validated whole
-  (`_baris_alokasi`: at most `ALOKASI_BYTE` 400 kB before parsing, a list of at most 1000 dicts with exactly the
-  four keys, `bpt` a 1-140 character string without control characters, `alokasi_harian` an int 0..100000 and
-  `annealing` 0 or 1 (`type() is int`: no bool, float or string), `diubah` `YYYY-MM-DD HH:MM:SS[.ffffff]` at most
-  `ALOKASI_DEPAN` 300 s ahead of the cloud's clock, each BPT once as MariaDB compares names (`_lipat`)); one bad row
-  is 417 "Parameter tidak valid" and nothing is written. Rows are read `for update` (two pushes at once apply in
-  order); a row is written only when `diubah` is newer than its `diubah_salinan` (Review Focus 2: a replay or a late
-  push is `lewat`), by `db.set_value(update_modified=False)` with `frappe.flags.bpt_replikasi`, in
-  `log.TULIS_TERCATAT` (Alokasi Tabung is not in `REPLIKA`). Names the cloud lacks are `tidak_ada` (at most 50
-  returned). Answer `{versi, id, diterima, lewat, tidak_ada}`; one `ok` audit line with counts. `Alokasi
+  salinan only; commits): only rows linked to a Plant Floor (registered BPTs' figures stay on the copy), whose
+  `modified` is after `Status Replikasi.alokasi_terkirim`, or every such row when `alokasi_penuh` is not today (once
+  a day: a cloud restored from an old backup, a save committed after a push read past it), oldest first, cut by
+  `_potong_alokasi` (at most `sumber.ALOKASI_BARIS` 1000 rows and `ALOKASI_BYTE` 400 kB of `json.dumps`, which
+  ASCII-escapes like `Klien.alokasi`), each exactly `{plant_floor, alokasi_harian, annealing, diubah}` (`diubah` =
+  the copy's `modified`). Strict `>`, not the spec's `>=`: `>=` resends the newest row every minute and only adds a
+  same-microsecond late commit, which the daily full push covers. A row the cloud would refuse for the whole call
+  (a figure above `alokasi.ALOKASI_MAKS` 100000 or a link `sumber.nama_sah` refuses, both written past the
+  controller; a `modified` past `sumber.batas_depan()`; the older of two rows of one Plant Floor) is left out and
+  counted `tidak_sah`, so it cannot fail every round. Any failure or an answer of the wrong shape raises
+  (`GagalSumber` `json`); the watermark moves only after every call succeeded. A non-empty `tidak_ada` sets alasan
+  `alokasi-tidak-ada` (`ALASAN_TIDAK_ADA`; the puller's success keeps it, a full push that finds every BPT clears
+  it; a failed round in between replaces it until the next push that misses one). **`sumber.alokasi(versi,
+  baris)`** (POST, in `METODE`): `_jaga()`; `baris` validated whole (`_baris_alokasi`: at most `ALOKASI_BYTE` 400 kB
+  before parsing, a list of at most 1000 dicts with exactly the four keys, `plant_floor` passing `nama_sah` (1-140
+  characters, no control character, encodes as UTF-8: a lone surrogate would 500 in the query), `alokasi_harian` an
+  int 0..100000 and `annealing` 0 or 1 (`type() is int`: no bool, float or string), `diubah` `diubah_sah` (`YYYY-MM-DD
+  HH:MM:SS[.ffffff]` at most `ALOKASI_DEPAN` 300 s ahead of the cloud's clock), each Plant Floor once as MariaDB
+  compares names (`_lipat`)); one bad row (or anything the parser throws) is 417 "Parameter tidak valid" and nothing
+  is written. `_terapkan_alokasi` matches by the cloud row's `plant_floor` link (Plant Floor renames follow on both
+  sides; the Alokasi row's name may differ), rows read `for update` (two pushes at once apply in order); a row is
+  written only when `diubah` is newer than its `diubah_salinan` (Review Focus 2: a replay or a late push is `lewat`),
+  by `db.set_value(update_modified=False)` with `frappe.flags.bpt_replikasi`, in `log.TULIS_TERCATAT` (Alokasi Tabung
+  is not in `REPLIKA`). Plant Floors with no cloud row are `tidak_ada` (at most 50 returned); a registered BPT's row
+  (no link) is never matched. An unexpected error in the write is rolled back and answered 417 "Gagal memproses. ID"
+  with a `galat` audit line (class name only): a 500 would write the form to Frappe's log. Answer `{versi, id,
+  diterima, lewat, tidak_ada}`; one `ok` audit line with counts. `Alokasi
   Tabung.diubah_salinan` (Datetime, hidden, read only, permlevel 1) holds the newest applied `diubah`. **Cloud
   read-only:** `alokasi.baca_saja_cloud()` (from `ensure_setup`) sets Property Setter `read_only` on the two figures
   in mode sumber and removes them in every other mode; `alokasi.cek_tulis` (Alokasi Tabung `validate` and
   `on_update`) refuses, in mode sumber only and without the flag, a change of `alokasi_harian`, `annealing` or
   `diubah_salinan` on an existing row and a new row with any of them set (`sinkron` creates rows with zeros), so
-  the form, the Report grid, `frappe.client.set_value`, bulk edit and import are all closed; `contoh()` is refused
-  in sumber and `seed_demo` skips it there. The controller refuses `alokasi_harian` above 100000 everywhere, so the
-  copy never stores a figure the cloud would refuse. Known gaps: a row a System Manager deletes on the cloud comes
+  the form, the Report grid, `frappe.client.set_value`, bulk edit and import are all closed (a client's `flags`, e.g.
+  `in_insert`, never reach the document: Frappe's RESERVED_KEYWORDS; `peran._check` and `_check_mode` replay it); `contoh()` is refused
+  in sumber and `seed_demo` skips it there. The controller refuses `alokasi_harian` above 100000 everywhere (title "Alokasi
+  tidak valid"), so the copy never stores a figure the cloud would refuse; the form stops it first with a toast
+  (`public/js/alokasi_tabung.js`), the Report grid's in-place edit only meets the server's message. Known gaps: a row a System Manager deletes on the cloud comes
   back from `sinkron` with zeros until the next daily full push; cloud and copy must share a time zone (`diubah` is
   compared with the cloud's clock); a sample `contoh()` on a copy writes with `update_modified=False`, so it is not
   pushed. Checks: `bpt.replikasi.salinan._check_alokasi`, `bpt.alokasi._check_mode` (rolled back),
-  `bpt.replikasi.sumber._check` part 13 (WSGI, puts the two rows it changed back).
+  `bpt.replikasi.sumber._check` part 13 (WSGI: the renamed-BPT case, a lone surrogate, a write that fails, an
+  owner's own session; puts the rows it changed back after the users and key are gone).
 - `putaran(klien=None)` (cron `* * * * *` → `putaran_terjadwal`, which never raises): `mode() == "salinan"` else
   `bukan-salinan`; `GET_LOCK("bpt_salinan:<db>", 0)` held elsewhere → `sibuk` (no wait, no write but one
   `audit_terbatas` line a minute, jenis `sibuk`; released in `finally`); then a commit for a fresh snapshot (a round that just finished moved the cursor); `tahap Berhenti` →
   `berhenti`; `now < jalan_lagi` → `jeda`. Then pages from the stored cursor (`HALAMAN` 500): `tarik` → `terapkan` →
   `rekaman_total` += records → commit → `setelah_commit` → commit, until `ada_lagi` is false, `HALAMAN_MAKS_PUTARAN`
-  20 pages or `DETIK_PUTARAN` 50 s. Success: tahap Normal, alasan empty, `gagal_berturut` 0, `sukses_terakhir`;
+  20 pages or `DETIK_PUTARAN` 50 s. Success: tahap Normal, alasan empty (`alokasi-tidak-ada` is kept), `gagal_berturut` 0, `sukses_terakhir`;
   then `dorong_alokasi(klien)` only when the pull ended before `DETIK_PUTARAN` (a failure only sets alasan
   `alokasi-gagal`; the next round sends the same rows). Job timeout: a cron job runs under RQ's 300 s; one request is at most
   `WAKTU_PERMINTAAN` 160 s (10 + 60 + 30 + 60), so a round ends by 50 + 160 + ~30 s apply = `BATAS_JOB` 240 s
