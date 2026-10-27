@@ -934,6 +934,9 @@ def _check():
 			update_password(AKUN_UJI, pw)
 			frappe.db.commit()
 			c = Client(app)
+			frappe.cache.delete(
+				replikasi.kunci_tolak("gerbang-4b", AKUN_UJI)
+			)  # the gate's audit line is throttled per minute
 			code, _, body = call("/api/method/login", client=c, method="POST", usr=AKUN_UJI, pwd=pw)
 			# Frappe logs in inside init_request, before validate_auth, so the gate refuses the login request itself:
 			# the user authenticated (its name is in the body) yet got a 403, and the session cookie it was issued is
@@ -945,12 +948,18 @@ def _check():
 			assert sid and sid.value not in ("", "Guest"), (
 				"login issued no session cookie, so 5 proves nothing"
 			)
+			frappe.cache.delete(
+				replikasi.kunci_tolak("gerbang-4b", AKUN_UJI)
+			)  # the gate's audit line is throttled per minute
 			code, _, body = call("/api/method/frappe.auth.get_logged_user", client=c)
 			assert code == 403, f"cookie session of the replication user: {code} {body[:200]}"
 			id_sesi = id_dari(body)
 			# 5b. the session cookie plus a token header that is not the user's own key: Frappe keeps the cookie's
 			# user and ignores a token without ":", so only 4b's own-key test stops it
 			h = lengkap("x")
+			frappe.cache.delete(
+				replikasi.kunci_tolak("gerbang-4b", AKUN_UJI)
+			)  # the gate's audit line is throttled per minute
 			code, _, body = call(tarik_url, client=c, headers=h)
 			assert code == 403 and id_dari(body), f"cookie plus a foreign token header: {code} {body[:200]}"
 			id_kunci = id_dari(body)
@@ -959,6 +968,9 @@ def _check():
 			kunci_sendiri = token.partition(":")[0]
 			id_sesi_kunci = []
 			for t in (kunci_sendiri, f"{kunci_sendiri}:x:y"):
+				frappe.cache.delete(
+					replikasi.kunci_tolak("gerbang-4b", AKUN_UJI)
+				)  # the gate's audit line is throttled per minute
 				code, _, body = call(tarik_url, client=c, headers=lengkap(t))
 				assert code == 403 and id_dari(body), f"cookie plus token {t[:6]}…: {code} {body[:200]}"
 				id_sesi_kunci.append(id_dari(body))

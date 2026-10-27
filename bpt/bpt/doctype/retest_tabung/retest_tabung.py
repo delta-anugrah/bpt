@@ -11,6 +11,11 @@ from bpt.utils import publish
 class RetestTabung(Document):
 	def validate(self):
 		"""Everything derived from the measurements follows the RBS rules (bpt/rbs.py), never typed in."""
+		# id_mesin is the machine path's idempotency key (bpt/mesin.py kirim sets flags.bpt_mesin): anything else
+		# keeps the stored value, or none on a new record, so nobody pre-stores a machine's key and makes its real
+		# retest answer `sudah`
+		if not self.flags.bpt_mesin:
+			self.id_mesin = None if self.is_new() else (self.get_db_value("id_mesin") or None)
 		g = round(self.berat_aktual * 1000) if self.berat_aktual else None
 		# whole seconds: Desk's list filter (a click on the value) rejects a time with microseconds
 		self.waktu_baca = get_datetime(self.waktu_baca).replace(microsecond=0) if self.waktu_baca else self.waktu_baca
