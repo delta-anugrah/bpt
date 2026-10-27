@@ -786,9 +786,22 @@ def _check_seed():
 	assert all(0 <= r["gas_dibuang"] <= 0.8 for r in retest) and 0.03 < sum(not r["gas_dibuang"] for r in retest) / len(retest) < 0.2
 	assert all(("kg dibuang" in h) == bool(r["gas_dibuang"]) for r in retest for k, _, h in langkah[r["name"]] if k == 3)
 	assert sum(s[3] for s in STATIONS) == 17, "the twin's ST.ops total"
+	# every sample value must pass the copy's page check, or the on-prem puller stops (tahap Berhenti) at it
+	from bpt.replikasi.periksa import _SUDUT
+
+	sudut = [
+		(b.get("parent") or b["name"], k)
+		for b in tabung + retest + jejak
+		for k, v in b.items()
+		if isinstance(v, str) and _SUDUT.search(v)
+	]
+	assert not sudut, f"'<' or '>' in sample values, which the copy refuses: {sudut[:5]}"
+	assert any(TEBAL_AFKIR in j["hasil"] for j in jejak), "the Tebal Plat afkir text is in the sample"
 	return f"ok: {len(retest)} retests, afkir {dict(alasan)}, kelas {dict(Counter(r['kelas'] for r in retest))}"
 
 
+# station 10's afkir trail text; bpt/patches/jejak_tanpa_sudut.py rewrote the old "< 1,905"
+TEBAL_AFKIR = "di bawah 1,905"
 PELANGGAN = "SPPBE Contoh (DATA CONTOH)"
 # DATA CONTOH: opening stock in the gudang -> (item, qty)
 STOK_AWAL = [
@@ -941,7 +954,9 @@ def _hasil(k: int, r: dict, gagal: bool) -> str:
 		return uji + (" → afkir" if gagal else "")
 	if k == 10:
 		tebal = f"min {r['tebal']:.3f} mm".replace(".", ",")
-		return tebal + (" < 1,905 → afkir" if gagal else " (≥ 1,905)")
+		# words, not "<": the copy refuses "<" and ">" in every replicated value (replikasi/periksa.py), so a trail
+		# text with one stopped the on-prem puller at the first afkir (Task 13's two-site run)
+		return tebal + (f" {TEBAL_AFKIR} → afkir" if gagal else " (≥ 1,905)")
 	if k == 12:
 		return f"{_kg(r['g'])} kg → " + ("afkir" if gagal else f"jalur {rbs.jalur(r['g'], r['p1'], r['p2'])}")
 	if k == 13:

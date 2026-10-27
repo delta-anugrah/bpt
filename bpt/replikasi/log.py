@@ -256,6 +256,10 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/setup.py", '_bulk("Retest Tabung"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): (1, "seed: a child row; its parent is logged by _bulk"),
 	("bpt/setup.py", "update `tabTabung LPG`"): (1, "_seed_stok: logged by catat_banyak right after"),
+	("bpt/patches/jejak_tanpa_sudut.py", "update `tabJejak Proses Tabung`"): (
+		1,
+		"patch: a child row; its parents are logged by catat_banyak right after",
+	),
 	("bpt/setup.py", 'frappe.db.set_value("Plant Floor"'): (
 		1,
 		"_pastikan_situs: logged by catat right after",
