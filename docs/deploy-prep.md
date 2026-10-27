@@ -120,8 +120,13 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
 - Limits: at most 200 retests per batch and a 1 MB body (`mesin.BODY_MAKS`); nginx's `mesin.<domain>` block needs
   `client_max_body_size 1m` too (P4), because Frappe parses the body before `kirim` sees its size.
 - What a vendor sees: 200 with `{versi, id, hasil}` (one `baru`/`sudah`/`tolak` + code per retest), 417 "Parameter
-  tidak valid. ID" (batch shape), 417 "Gagal memproses. ID" (unexpected error, whole batch rolled back: resend), 429
-  (rate limit), 403 "Ditolak. ID" (gate). One audit line per batch in `sites/<site>/logs/bpt.mesin.log` (counts only).
+  tidak valid. ID" (batch shape), 417 "Gagal memproses. ID" (unexpected error: only the retest in flight is rolled
+  back, the earlier ones were committed one by one and stay, so a resend answers `sudah` for them; a deadlock is
+  retried per retest, `TRIES` 4, then `bentrok`), 429 (rate limit), 403 "Ditolak. ID" (gate). One audit line per batch
+  in `sites/<site>/logs/bpt.mesin.log` (counts only); a `galat` line also has `baru=<n>` (stored before the error) and
+  `galat=indeks` when an index is missing (MariaDB 1176: run `migrate` after the deploy). The batch never reaches
+  Frappe's Error Log or Sentry (`kirim` empties the request form once the batch is checked). The BPT's named lock is
+  per database (`bpt_mesin:` + SHA-1 of `<db_name>:<plant_floor>`), so sites sharing one MariaDB do not block each other.
 
 ## Replication (hybrid cloud / on-prem, P2 cloud side)
 
@@ -150,11 +155,26 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   The nginx `location =` allow-list must hold every method of `replikasi.sumber.METODE`: `tarik`, `ringkasan`,
   `daftar`, `ambil` and `alokasi` (POST: the copy's Alokasi push, the one write into the cloud).
 - After a cloud database restore from a backup, delete the Redis keys `bpt_replikasi_kursor:*` and plan a full
-  on-prem resync: the log numbers go back, and `tarik` answers 417 "Kursor di depan sumber" to a cursor ahead.
+  on-prem resync: the log numbers go back, and `tarik` answers 417 "Kursor di depan sumber" to a cursor ahead or to
+  a cursor whose log row has another fingerprint (`tanda`: the copy echoes the name and `creation` of the row at its
+  cursor on every pull, so a restored cloud that numbered past it is caught too). Recovery (also for "Kursor terlalu
+  lama"): back up the copy; on the cloud `bench --site <cloud> execute bpt.replikasi.log.tanda_kursor` (prints
+  `{kursor, tanda}`), then `bench --site <cloud> execute bpt.replikasi.log.isi_awal`; on the copy
+  `bench --site <copy> execute bpt.replikasi.salinan.setel_kursor --kwargs "{'kursor': K, 'tanda': 'T'}"`
+  (System Manager, audited; it clears the stop). Runbook: `.claude/rules/replikasi.md` (Puller).
+- Upgrading a copy that already pulls to this version: its stored cursor has no fingerprint yet, so its first pull
+  stops with "Kursor di depan sumber". Run the same pair once (`log.tanda_kursor --kwargs "{'urutan': <copy's
+  kursor>}"` on the cloud, `salinan.setel_kursor` on the copy); no `isi_awal` is needed.
+- The copy's archive brake (more than 100 rows or 5 % of a DocType per page, up to 2 always pass) stops the puller
+  (`batas-arsip:<doctype>`); after checking what the cloud deleted, approve that one page with
+  `bench --site <copy> execute bpt.replikasi.arsip.setujui --kwargs "{'doctype': '<doctype>', 'jumlah': <n>}"`.
+- A merge (rename with "merge with existing") of a Workstation, Workstation Type, Plant Floor or any replicated
+  record is refused on the cloud: the copy could never follow it. Rename only.
 - After changing `bpt_mode` (either way), run `migrate` (it reapplies the `blokir` data layer for the new mode),
   then wait 60 s or restart the workers (site_config is cached for 60 s).
 - Adding a client after the first purge (`log.bersihkan`, rows older than 30 days): note
-  `log.urutan_terakhir()`, run `log.isi_awal()` again, and let the new client start from that number, not 0.
+  `log.tanda_kursor()` (number and fingerprint), run `log.isi_awal()` again, and set the new client to them with
+  `salinan.setel_kursor`, not 0.
   `tarik` answers 417 "Kursor terlalu lama" to a cursor below the purge line, because that page would miss rows.
 - `bpt_buka_semua` is ignored in sumber and salinan.
 - **Copy (salinan) config keys** (paths only, in site config): `bpt_mode` `salinan`; `bpt_salinan_url` (https only);

@@ -192,29 +192,44 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
   on-prem pada permintaan berikutnya). Kalau on-prem mati lebih dari 30 hari, jalankan sinkron ulang penuh (§6.5).
   Kursor terkonfirmasi disimpan di Redis (`bpt_replikasi_kursor:<user>`), bukan DB: `frappe.db.set_default`
   mengosongkan seluruh cache situs dan kursor ditulis tiap menit. Kalau Redis kosong, pembersihan cuma menunda sampai
-  tarikan berikutnya. Pembersihan tidak pernah menghapus baris bernomor terbaru, supaya `urutan` tidak mundur.
+  tarikan berikutnya. Pembersihan tidak pernah menghapus baris bernomor terbaru, supaya `urutan` tidak mundur, dan
+  hanya menghapus baris di BAWAH kursor terkonfirmasi terendah (`urutan < kursor`): baris di kursor itu tetap ada
+  karena `tarik` memeriksa tanda kursor terhadapnya (§6.2).
 - `log.isi_awal()` (hanya mode sumber) mencatat `simpan` untuk semua record yang sudah ada saat cloud masuk mode
   sumber, jadi muat awal on-prem (§6.5) cukup lewat `tarik`.
 
 ### 6.2 Cloud: endpoint baca-saja (`bpt.replikasi.sumber`)
 
-- `tarik(versi, kursor, batas)`, `GET`:
+- `tarik(versi, kursor, batas, tanda)`, `GET`:
   - menjalankan pengurut, lalu membaca log dengan `urutan > kursor`, urut `urutan`;
   - menggabungkan baris yang menunjuk dokumen yang sama, lalu mengambil keadaan terkini dokumennya (kolom dari
     `REPLIKA`);
   - dokumen yang sudah tidak ada dikirim sebagai `hapus`, dan `ganti_nama` membawa nama lama serta nama baru;
   - `batas` bawaan 500, maksimum 1000;
-  - respons memuat `versi`, `waktu_server`, `rekaman`, `hapus`, `ganti_nama`, `urutan_terakhir`, dan `ada_lagi`, dan
-    di-gzip.
+  - respons memuat `versi`, `waktu_server`, `rekaman`, `hapus`, `ganti_nama`, `urutan_terakhir`, `tanda`, dan
+    `ada_lagi`, dan di-gzip;
+  - `tanda` adalah sidik baris log di `urutan_terakhir`: `<name>:<creation sampai mikrodetik>` (`log.tanda`).
+    On-prem menyimpannya di samping kursor (`Status Replikasi.tanda_kursor`) dan mengirimnya balik di setiap `tarik`
+    (juga probe `cocokkan`). Kursor 0 tidak punya tanda.
 - `ringkasan(versi, dari, sampai)`, `daftar(versi, doctype, partisi)` dan `ambil(versi, doctype, nama)` dipakai untuk
   pencocokan (§6.4), dibangun di P3 bareng pemakainya (biayanya diukur di P4). `alokasi` (POST) menerima Alokasi dari
   on-prem (§6.6). Semua lewat penjaga yang sama; `METODE` di P3 jadi lima method itu.
 - `tarik` menolak `kursor` lebih besar dari nomor terakhir sumber (417 "Kursor di depan sumber"): tanda cloud
   di-restore dari backup lama, on-prem harus alarm dan sinkron ulang penuh. Dicek sebelum kursor dikonfirmasi.
-- `tarik` juga menolak `kursor` di bawah garis pembersihan (`kursor < urutan terendah - 1`, 417 "Kursor terlalu
-  lama"): baris sesudah kursor itu sudah dihapus `bersihkan`, jadi halamannya diam-diam bolong. Terjadi kalau klien
-  baru ditambah sesudah pembersihan pertama, atau on-prem di-restore ke kursor lama. Jalankan `isi_awal` lagi, lalu
-  mulai dari kursor yang lebih baru.
+- Cek itu saja kalah balapan: cloud yang di-restore melanjutkan nomor dari maksimum lamanya, jadi kalau sudah menomori
+  lewat kursor on-prem sebelum on-prem menarik, kursornya diterima dan baris di antaranya terlewat diam-diam (review
+  akhir I4). Karena itu `kursor > 0` wajib membawa `tanda` yang sama persis dengan sidik baris log di `urutan = kursor`
+  sekarang. Baris itu hilang (di atas garis pembersihan) atau sidiknya beda (restore mengulang nama autoincrement
+  dengan `creation` lain) → 417 "Kursor di depan sumber" juga, audit `kursor_tanda`. On-prem berhenti (tahap Berhenti,
+  alasan `kursor-di-depan`) sampai tim kita memulihkan.
+- `tarik` juga menolak `kursor` di bawah garis pembersihan (417 "Kursor terlalu lama"): `kursor < urutan terendah - 1`,
+  atau `kursor > 0` yang barisnya sendiri sudah dibersihkan (tandanya tidak bisa dicek). Baris sesudah kursor itu
+  sudah dihapus `bersihkan`, jadi halamannya diam-diam bolong. Terjadi kalau klien baru ditambah sesudah pembersihan
+  pertama, atau on-prem di-restore ke kursor lama.
+- Pemulihan keduanya (bench, tim kita): di cloud `log.tanda_kursor` (kursor K dan tanda T baris terbaru), lalu
+  `log.isi_awal`; di on-prem `salinan.setel_kursor(K, T)` (System Manager, mode salinan, diaudit, menghapus status
+  Berhenti). Tarikan berikutnya membawa semua record dari K. Untuk cloud yang di-restore, backup salinan dulu:
+  nama RTB yang dipakai ulang oleh timeline baru menimpa record lama di salinan.
 
 **Penjaga endpoint.** Semua lapis wajib lolos. Gagal berarti ditolak. Urutannya dari luar ke dalam:
 
@@ -290,13 +305,19 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
   - `RetestTabung.after_insert` menambah `Tabung LPG.jumlah_retest` dan mengubah status (jadi dobel dan salah);
   - Workstation `on_update` menjalankan `utils.workstation_changed` lalu `catat_downtime` (Downtime Entry dobel), juga
     `peran.ubah`.
-- **Ganti nama.** Nama lama harus ada, nama baru belum ada, dan keduanya cocok dengan pola. Tidak pernah memakai merge.
-  Kalau syarat ini tidak terpenuhi, halaman ditolak dan alarm menyala. Rename dijalankan dengan
+- **Ganti nama.** Kedua nama cocok dengan pola. Tidak pernah memakai merge: cloud menolak merge record `REPLIKA` di
+  luar mode tunggal (`before_rename`, `log.tolak_gabung`), dan on-prem tetap menolak baris `gabung`. Nama lama yang tidak
+  ada di salinan dilewati. Kalau nama baru dipegang baris lain di salinan (cloud menghapus B lalu mengganti A → B di
+  antara dua tarikan, atau `cocokkan` sudah menyisipkan B sebelum rename-nya tiba), baris itu diarsipkan dulu (dihitung
+  rem arsip), lalu rename jalan; halaman membawa isi B terkini. Rename dijalankan dengan
   `frappe.flags.bpt_replikasi = True` supaya Link lokal ikut berubah.
 - **Hapus jadi arsip.** Data yang dihapus di cloud dipindah ke tabel arsip on-prem (isi lengkap, bisa dikembalikan)
   dan keluar dari tampilan. Hapus permanen hanya lewat persetujuan admin Pertamina (A7). Kalau satu putaran akan
-  mengarsipkan lebih dari batas (jumlah atau persen per partisi), putaran berhenti tanpa menerapkan apa pun dan alarm
-  kritis menyala.
+  mengarsipkan lebih dari batas (lebih dari 100 baris atau 5 % baris lokal satu DocType per halaman; sampai 2 baris
+  selalu lolos, supaya satu hapus biasa di skala pilot, misal 1 dari 18 stasiun, tidak menghentikan), putaran
+  berhenti tanpa menerapkan apa pun dan alarm kritis menyala. Keputusan manual: `arsip.setujui(doctype, jumlah)`
+  (bench, System Manager, diaudit) mengizinkan halaman berikutnya saja mengarsipkan sampai `jumlah` baris DocType itu;
+  halaman yang diterapkan menghabiskan izinnya.
 - **Setelah commit:**
   - bersihkan cache dokumen yang berubah;
   - jalankan `peran.sinkron()` dan `alokasi.sinkron()` kalau ada Plant Floor atau Workstation yang berubah (izin user
@@ -412,8 +433,12 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
   `waktu_baca-tipe`, `kode-wajib`), `field-turunan`, `field-asing`, `kelas-annealing` (R4 di BPT tanpa annealing),
   `langkah-rentang`, `id_mesin-ganda` (sama dua kali dalam satu kiriman), `id_mesin-bentrok` (beda hanya huruf
   besar/kecil dengan yang tersimpan), `tabung-bpt-lain`, `bentrok` (tabrakan bersamaan, kirim ulang), `validasi`.
-  Satu kiriman ditolak utuh: 417 "Parameter tidak valid. ID <id>" (bentuk kiriman salah), 417 "Gagal memproses. ID
-  <id>" (galat tak terduga, semua di-rollback, kirim ulang), 429 (batas panggil), 403 "Ditolak. ID <id>" (gerbang).
+  Satu kiriman ditolak utuh: 417 "Parameter tidak valid. ID <id>" (bentuk kiriman salah), 429 (batas panggil),
+  403 "Ditolak. ID <id>" (gerbang). 417 "Gagal memproses. ID <id>" (galat tak terduga): hanya retest yang sedang
+  ditulis yang di-rollback; retest sebelumnya sudah di-commit satu per satu dan tetap tersimpan, kirim ulang menjawab
+  `sudah` untuk mereka. Deadlock dicoba ulang per retest (`TRIES` 4 percobaan), lalu `bentrok`. Baris audit `galat`
+  memuat `baru=<n>` (yang sudah tersimpan) dan kodenya (nama kelas, atau `indeks` untuk MariaDB 1176: indeks belum
+  dibuat migrate).
 - **Batas:** rate limit Redis per akun mesin (`BATAS_PANGGIL_MESIN` 60 per 60 detik, config
   `bpt_mesin_batas_panggil`) sebelum apa pun ditulis, audit satu baris per kiriman di `logs/bpt.mesin.log` (akun,
   BPT, jumlah per hasil, durasi; tidak pernah isi retest).
