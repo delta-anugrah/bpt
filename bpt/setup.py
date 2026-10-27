@@ -119,6 +119,10 @@ def ensure_setup():
 			"User": [
 				dict(fieldname="bpt_mor", fieldtype="Select", label="MOR Pertamina (peran Pertamina MOR)", options=peran.MOR_OPSI,
 					insert_after="role_profile_name", permlevel=1),
+				# when an Admin Pertamina issued the account's temporary password (replikasi/akun.py). Permlevel 1 and
+				# read only: the user can't clear it by saving its own record; only `akun.ganti_sandi` does
+				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="bpt_mor",
+					permlevel=1, read_only=1, hidden=1, no_copy=1, print_hide=1, report_hide=1),
 			],
 			"Workstation": [
 				dict(
@@ -320,9 +324,9 @@ IKON = {
 	"AutoERP": (1, MAKS),  # the folder of Manufacturing and Stock: a child whose parent isn't permitted is dropped
 	"ERPNext": (1, MAKS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
-# desktop order after BPT (idx 0), Laporan (1) and Alokasi (2) (their desktop_icon/*.json): the work first, the admin
+# desktop order after BPT (idx 0), Laporan (1), Alokasi (2) and Pengguna (3) (their desktop_icon/*.json): the work first, the admin
 # icons on the right (Jesse 2026-10-18)
-URUTAN = {"Manufacturing": 3, "Stock": 4, "System": 5, "Users": 6}
+URUTAN = {"Manufacturing": 4, "Stock": 5, "System": 6, "Users": 7}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
 	"Manufacturing": ("Workstation", "Plant Floor", "Downtime Entry", "Downtime Analysis", "Workstation Type"),

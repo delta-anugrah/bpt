@@ -264,6 +264,10 @@ def boot(bootinfo):
 		bootinfo.bpt_mode = mode()
 		bootinfo.bpt_hanya_baca = kunci.hanya_baca()
 		bootinfo.bpt_asisten = asisten.aktif()
+		# an account with a temporary password: Desk shows the change-password dialog (replikasi/akun.py)
+		from bpt.replikasi import akun
+
+		bootinfo.bpt_sandi_sementara = akun.perlu_ganti(frappe.session.user)
 	except Exception:
 		try:
 			frappe.log_error("BPT: peran.boot kunci")
@@ -272,6 +276,7 @@ def boot(bootinfo):
 		# no Asisten button when the flags are unknown (fail closed); the server fence answers any write anyway
 		bootinfo.setdefault("bpt_asisten", False)
 		bootinfo.setdefault("bpt_hanya_baca", [])
+		bootinfo.setdefault("bpt_sandi_sementara", False)
 	if _bebas(frappe.session.user):
 		return
 	# Frappe lists a module's sidebar for anyone reading one doctype in it, and a page picks the first sidebar that lists

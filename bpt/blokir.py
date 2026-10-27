@@ -32,7 +32,7 @@ MODUL = (
 	"Automation", "Custom", "Integrations", "Website", "Workflow",
 )
 # sidebars (and their icons) that stay; every other sidebar's doctypes, reports, pages and workspaces are blocked
-SIDEBAR_TETAP = ("BPT", "Laporan", "Alokasi", "Manufacturing", "Stock", "System", "Users")
+SIDEBAR_TETAP = ("BPT", "Laporan", "Alokasi", "Pengguna", "Manufacturing", "Stock", "System", "Users")
 # never blocked, even inside a blocked module or sidebar
 BOLEH = {
 	# what BPT works with
@@ -168,6 +168,11 @@ WEB_TOLAK = ("/project", "/rfq", "/supplier-quotations", "/purchase-orders", "/p
 PERANTARA = ("frappe.model.mapper.make_mapped_doc", "frappe.model.mapper.map_docs")
 # On the on-prem copy (mode salinan) stock, DOs and their masters are shut too: nothing there writes them (spec §7)
 SALINAN_TUTUP = ("Delivery Note", "Stock Entry", "Warehouse", "Customer", "Item", "Bin", "Stock Ledger Entry")
+# Admin Pertamina's screen exists on the copy only: its page and sidebar are blocked everywhere else, and its desktop
+# icon leaves the boot (`_pangkas`); the methods refuse by mode (`akun._jaga_admin`)
+HALAMAN_SALINAN = {"pengguna-pertamina"}
+SIDEBAR_SALINAN = {"Pengguna"}
+IKON_SALINAN = "Pengguna"
 SALINAN_METODE = ("frappe.core.doctype.user.user.sign_up",)  # no sign-up: accounts are made by Admin Pertamina
 INFRA = {"Workspace", "Workspace Sidebar", "Number Card", "Desktop Icon"}
 
@@ -230,7 +235,11 @@ def hitung() -> dict[str, list]:
 def _salinan(b: dict[str, list]) -> dict[str, list]:
 	"""`b` plus what a copy shuts. Applied on top of the cached set, so a mode change never needs a cache clear."""
 	if mode() != "salinan":
-		return b
+		return {
+			**b,
+			"page": sorted(set(b["page"]) | HALAMAN_SALINAN),
+			"sidebar": sorted(set(b["sidebar"]) | SIDEBAR_SALINAN),
+		}
 	return {**b, "doctype": sorted(set(b["doctype"]) | set(SALINAN_TUTUP))}
 
 
@@ -587,6 +596,9 @@ def _pangkas(bootinfo, b):
 		]
 	sidebars = bootinfo.get("workspace_sidebar_item") or {}
 	tetap = {s.lower() for s in SIDEBAR_TETAP}
+	if mode() != "salinan":  # Admin Pertamina's screen: its icon and sidebar exist on the copy only
+		tetap -= {s.lower() for s in SIDEBAR_SALINAN}
+		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != IKON_SALINAN]
 	if "System Manager" not in frappe.get_roles():  # their User list would lead to "Tidak ada izin untuk Pengguna"
 		tetap -= {"system", "users"}
 	for key in list(sidebars):
@@ -676,6 +688,18 @@ def _check():
 		assert ditolak(m + "frappe.desk.form.load.getdoc/x/y", doctype="Account", name="x")
 		assert ditolak("/api/v2/method/frappe.desk.form.load.getdoc", doctype="Account", name="x")
 		assert ditolak(m + "frappe.desk.desk_page.getpage/", name="backups")
+		# Admin Pertamina's screen exists on the copy only (its methods refuse by mode: akun._check_admin)
+		assert ditolak(m + "frappe.desk.desk_page.getpage", name="pengguna-pertamina"), "the Pengguna page opens outside a copy"
+		from bpt.replikasi import konfig_uji
+
+		with konfig_uji(bpt_mode="salinan"):
+			assert not ditolak(m + "frappe.desk.desk_page.getpage", name="pengguna-pertamina"), "the Pengguna page is shut on a copy"
+		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"] and "pengguna-pertamina" not in b["page"]
+		for mode_uji, ikut in (("tunggal", ["BPT"]), ("salinan", ["Pengguna", "BPT"])):
+			with konfig_uji(bpt_mode=mode_uji):
+				boot_uji = frappe._dict(desktop_icons=[{"label": "Pengguna"}, {"label": "BPT"}])
+				_pangkas(boot_uji, blokir())
+				assert [i["label"] for i in boot_uji.desktop_icons] == ikut, (mode_uji, boot_uji.desktop_icons)
 		assert ditolak("/printview/", doctype="Account", name="x")
 		assert ditolak("/PrintView", doctype="Account", name="x")
 		assert ditolak(m + "frappe.www.printview.get_html_and_style", doc="Account", name="x")

@@ -32,9 +32,26 @@ opened by password before that has no OTP behind it. `force_user_to_reset_passwo
 with a reset key whose `update_password` signs in without an OTP. Other modes keep their 2FA settings.
 Pastikan also creates the role Admin Pertamina, which Task 10's screen needs, and lets it read the copy's archive
 and status (never Status Replikasi for Pertamina or Pertamina MOR).
+
+Task 10, the Admin Pertamina screen (`pengguna-pertamina`, bench-side `buat_admin`): Admin Pertamina manages Pertamina's
+accounts on the copy through the whitelisted methods below. They are the only door: `simpan_user` writes the User
+(`flags.ignore_permissions`, here and nowhere else), and a target is managed only when ALL its roles are among
+`PERAN_SALINAN`, so Administrator, System Manager, the replication user, an owner and any other account are refused
+with one generic text. A temporary password is not Frappe's forced reset (that hands out a reset key before the OTP,
+see above): it sets the password and a server-side marker (`User.bpt_sandi_sementara`, permlevel 1), and while the
+marker is set `tolak_sesi` refuses every request but `ganti_sandi`, logout and the Desk shell that draws the
+non-dismissable change-password dialog. Only `ganti_sandi` clears it, and a temporary password older than
+`JAM_SEMENTARA` hours no longer signs in. Every action writes one JSON line (never a password) to logs/bpt.akun.log.
 """
 
+import json
+import logging
+import re
+import secrets
+from datetime import timedelta
+
 import frappe
+from frappe.utils import get_datetime, now_datetime
 
 from bpt import peran, replikasi
 from bpt.replikasi import mode
@@ -57,6 +74,22 @@ DUA_FAKTOR = {
 	"otp_issuer_name": "PERTA PAS",
 }
 BACA_ADMIN = ("Arsip Replikasi", "Status Replikasi")
+FIELD_SANDI = (
+	"bpt_sandi_sementara"  # User field (Datetime, permlevel 1): when the temporary password was issued
+)
+JAM_SEMENTARA = 24  # a temporary password older than this no longer signs in
+SANDI_MIN = 10
+DAFTAR_MAKS = 1000
+GANTI = "bpt.replikasi.akun.ganti_sandi"
+# what a marked account may still call: the change and logging out (Frappe's short name and the dotted one)
+METODE_SANDI = {GANTI, "frappe.auth.logout", "logout"}
+# the Desk shell that draws the dialog (HTML, boot included) and the static files it loads; no data comes with them
+HALAMAN_SANDI = ("/desk", "/app")
+HALAMAN_SANDI_PERSIS = ("/", "/login")
+TIDAK = "Tidak diizinkan."
+TOLAK_SANDI = "Ganti sandi sementara dulu."
+RE_EMAIL = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+$")
+RE_KONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def terlarang(roles) -> set[str]:
@@ -170,12 +203,15 @@ def cek_login(login_manager=None, *args, **kwargs):
 		_tolak_user(user, "akun-2fa", set(), "akun-2fa")
 		_hapus_kunci(user)
 		_gagal()
+	if mode() == "salinan" and _kedaluwarsa(_tanda(user)):
+		_tolak_user(user, "akun-sandi", set(), "akun-sandi-kedaluwarsa")
+		_gagal()
 
 
 def tolak_sesi(*args, **kwargs):
 	"""before_request: a session that was open before its user became forbidden (the mode was set later, or a role
 	was written with SQL) ends at its next request. A token request is Guest here and is limited by
-	`auth.saring_token`."""
+	`auth.saring_token`. On the copy it is also the temporary-password gate (`_gerbang_sandi`)."""
 	if mode() == "tunggal" or not getattr(frappe.local, "request", None):
 		return
 	user = frappe.session.user
@@ -183,6 +219,8 @@ def tolak_sesi(*args, **kwargs):
 	if ini:
 		_tolak_user(user, "akun-sesi", ini)
 		frappe.throw(TOLAK, frappe.AuthenticationError)
+	if mode() == "salinan" and user not in BEBAS:
+		_gerbang_sandi(user)
 
 
 def _peran_ada(nama: str):
@@ -246,6 +284,356 @@ def _akhiri_sesi(pengguna=None):
 	for x in sid:
 		frappe.db.sql("delete from `tabSessions` where sid = %s", [x])
 		frappe.cache.hdel("session", x)
+
+
+# ---------- Task 10: Admin Pertamina manages Pertamina's accounts on the copy ----------
+
+
+def _tanda(user: str):
+	"""When the user's temporary password was issued, or None. A site that has not run migrate yet has no column: no
+	marker (the gate must not take every request down between the code update and migrate)."""
+	try:
+		return frappe.db.get_value("User", user, FIELD_SANDI)
+	except Exception as e:
+		if frappe.db.is_missing_column(e):
+			return None
+		raise
+
+
+def _kedaluwarsa(tanda) -> bool:
+	return bool(tanda) and now_datetime() - get_datetime(tanda) > timedelta(hours=JAM_SEMENTARA)
+
+
+def perlu_ganti(user: str) -> bool:
+	"""Boot's flag: the account has a temporary password that is still valid, so Desk shows the dialog."""
+	if mode() != "salinan" or user in BEBAS:
+		return False
+	tanda = _tanda(user)
+	return bool(tanda) and not _kedaluwarsa(tanda)
+
+
+def _gerbang_sandi(user: str):
+	"""While the marker is set the server refuses every request but the change, logging out and the Desk shell. Fail
+	closed: a request it can't classify is refused. An expired marker ends the session (the password no longer signs
+	in, so neither may a session opened with it)."""
+	tanda = _tanda(user)
+	if not tanda:
+		return
+	if _kedaluwarsa(tanda):
+		_tolak_user(user, "akun-sesi", set(), "akun-sandi-kedaluwarsa")
+		frappe.throw(TOLAK, frappe.AuthenticationError)
+	from bpt.blokir import panggilan
+
+	jenis, nama, _ = panggilan()
+	if jenis == "method" and nama in METODE_SANDI:
+		return
+	if jenis == "web" and (
+		nama in HALAMAN_SANDI_PERSIS
+		or any(nama == p or nama.startswith(p + "/") for p in HALAMAN_SANDI)
+		or nama.startswith("/assets/")
+	):
+		return
+	replikasi.audit_terbatas(
+		"akun-sandi", user, hasil="tolak:akun-sandi-sementara", user=user, path=replikasi.jalur()
+	)
+	frappe.throw(TOLAK_SANDI, frappe.PermissionError)
+
+
+def audit(aksi: str, target: str, **isi) -> None:
+	"""One JSON line per action in sites/<site>/logs/bpt.akun.log: who, what, on whom, never a password."""
+	assert not {"sandi", "pwd", "password", "sandi_baru", "sandi_lama"} & set(isi), (
+		"a password in an audit line"
+	)
+	log = frappe.logger("bpt.akun", max_size=10_000_000, file_count=10)
+	log.setLevel(logging.INFO)
+	info = {"aksi": aksi, "target": target, "oleh": frappe.session.user, "waktu": str(now_datetime()), **isi}
+	if getattr(frappe.local, "request", None):
+		info["ip"] = getattr(frappe.local, "request_ip", None)
+	log.info(json.dumps(info, separators=(",", ":"), default=str))
+
+
+def _tidak():
+	frappe.throw(TIDAK, frappe.PermissionError)
+
+
+def _jaga_admin() -> str:
+	"""First line of every method: the copy, and an Admin Pertamina (Administrator is the bench's own)."""
+	pengguna = frappe.session.user
+	if mode() != "salinan" or pengguna == "Guest":
+		_tidak()
+	if pengguna != "Administrator" and ADMIN not in peran_user(pengguna):
+		_tidak()
+	return pengguna
+
+
+def _email(nilai) -> str:
+	"""A normalised address. Administrator and Guest are named before the format check, so they get the refusal text."""
+	if not isinstance(nilai, str):
+		frappe.throw("Email tidak valid.", frappe.ValidationError)
+	nilai = nilai.strip().lower()
+	if nilai in ("administrator", "guest"):
+		_tidak()
+	if len(nilai) > 140 or not RE_EMAIL.match(nilai):
+		frappe.throw("Email tidak valid.", frappe.ValidationError)
+	return nilai
+
+
+def _nama(nilai) -> str:
+	from bpt.utils import NAMA_HTML
+
+	if not isinstance(nilai, str):
+		frappe.throw("Nama tidak valid.", frappe.ValidationError)
+	nilai = nilai.strip()
+	if not nilai or len(nilai) > 140 or RE_KONTROL.search(nilai) or any(c in nilai for c in NAMA_HTML):
+		frappe.throw(
+			"Nama tidak valid: 1 sampai 140 karakter, tanpa tanda < > \" ' & `.", frappe.ValidationError
+		)
+	return nilai
+
+
+def _aktif(nilai) -> int:
+	if isinstance(nilai, bool):
+		return int(nilai)
+	if nilai in (0, 1, "0", "1"):
+		return int(nilai)
+	frappe.throw("Status aktif tidak valid.", frappe.ValidationError)
+
+
+def _kelola(user: str) -> bool:
+	"""Whether Admin Pertamina may manage this account: it holds at least one role and every one is among the copy's
+	three. Judged from the database's own Has Role rows (a role written with SQL counts)."""
+	roles = peran_user(user)
+	return user not in BEBAS and bool(roles) and roles <= set(PERAN_SALINAN)
+
+
+def _target(email: str) -> str:
+	"""The stored name of an account an admin may manage; anything else (missing, Administrator, System Manager, the
+	replication user, an owner, a plain desk user) is the same refusal, so the answer is no oracle for who exists."""
+	nama = frappe.db.get_value("User", email, "name")
+	if not nama or not _kelola(nama):
+		_tidak()
+	return nama
+
+
+def _peer(target: str) -> bool:
+	"""Another Admin Pertamina (the spec is silent on admins managing admins: allowed, audited)."""
+	return target != frappe.session.user and ADMIN in peran_user(target)
+
+
+def _akhiri_sesi_lain(user: str):
+	"""End the user's other sessions (keeps the one making this request)."""
+	for sid in frappe.db.sql_list(
+		"select sid from `tabSessions` where user = %s and sid != %s", [user, frappe.session.sid or ""]
+	):
+		frappe.db.sql("delete from `tabSessions` where sid = %s", [sid])
+		frappe.cache.hdel("session", sid)
+
+
+def _sementara(email: str) -> str:
+	"""A random temporary password (secrets.token_urlsafe(12): 16 characters), the marker, no reset key, no old session.
+	Returned once; nothing logs it."""
+	from frappe.utils.password import update_password
+
+	pw = secrets.token_urlsafe(12)
+	update_password(email, pw)
+	frappe.db.set_value(
+		"User", email, {FIELD_SANDI: now_datetime(), "reset_password_key": ""}, update_modified=False
+	)
+	_akhiri_sesi([email])
+	return pw
+
+
+@frappe.whitelist(methods=["GET"])
+def daftar() -> list[dict]:
+	"""The accounts this screen manages, as the screen draws them."""
+	_jaga_admin()
+	kandidat = frappe.get_all(
+		"Has Role",
+		filters={"parenttype": "User", "role": ("in", PERAN_SALINAN), "parent": ("not in", BEBAS)},
+		pluck="parent",
+	)
+	if not kandidat:
+		return []
+	roles: dict[str, set] = {}
+	for r in frappe.get_all(
+		"Has Role",
+		filters={"parenttype": "User", "parent": ("in", list(set(kandidat)))},
+		fields=["parent", "role"],
+	):
+		roles.setdefault(r.parent, set()).add(r.role)
+	boleh = [u for u, rs in roles.items() if rs <= set(PERAN_SALINAN)]
+	hasil = []
+	for u in frappe.get_all(
+		"User",
+		filters={"name": ("in", boleh or [""])},
+		fields=["name", "full_name", "bpt_mor", "enabled", "last_login"],
+		order_by="full_name asc, name asc",
+		limit_page_length=DAFTAR_MAKS,
+	):
+		hasil.append(
+			{
+				"email": u.name,
+				"nama": u.full_name or "",
+				"peran": next(r for r in (ADMIN, peran.PERTAMINA_MOR, peran.PERTAMINA) if r in roles[u.name]),
+				"mor": u.bpt_mor or "",
+				"aktif": int(bool(u.enabled)),
+				"login_terakhir": str(u.last_login) if u.last_login else None,
+			}
+		)
+	return hasil
+
+
+@frappe.whitelist(methods=["POST"])
+def simpan_user(email: str, nama: str, peran: str, mor: str | None = None, aktif: int = 1) -> dict:
+	"""Create or change one account: exactly one of the copy's three roles, a MOR for Pertamina MOR (cleared for the
+	others, with the MOR's permissions), System User, no welcome mail (its reset key would skip the OTP). A new
+	account has no password: `sandi_sementara` gives the first one."""
+	from bpt import peran as modul_peran
+
+	admin = _jaga_admin()
+	email, nama, aktif = _email(email), _nama(nama), _aktif(aktif)
+	if not isinstance(peran, str) or peran not in PERAN_SALINAN:
+		frappe.throw("Peran tidak valid.", frappe.ValidationError)
+	if peran == modul_peran.PERTAMINA_MOR:
+		if not isinstance(mor, str) or mor not in {f"MOR {n}" for n in modul_peran.MOR}:
+			frappe.throw("Pilih MOR untuk peran Pertamina MOR.", frappe.ValidationError)
+	else:
+		mor = None
+	ada = frappe.db.get_value("User", email, "name")
+	if ada:
+		_target(email)
+		if ada == admin and (not aktif or peran != ADMIN):
+			_tidak()  # an admin can't lock itself out
+	peer = bool(ada) and _peer(ada)
+	if ada:
+		doc = frappe.get_doc("User", ada)
+		doc.set("role_profiles", [])  # a profile would bring its roles back at validate
+		doc.role_profile_name = None
+	else:
+		doc = frappe.new_doc("User")
+		doc.email = email
+	doc.first_name = nama
+	doc.middle_name = doc.last_name = None
+	doc.enabled = aktif
+	doc.user_type = "System User"
+	doc.send_welcome_email = 0
+	doc.bpt_mor = mor
+	doc.set("roles", [{"role": peran}])
+	doc.flags.ignore_permissions = True  # the one place: the target and roles were checked above
+	doc.save() if ada else doc.insert()
+	if not mor:
+		modul_peran._tulis(
+			doc.name, set()
+		)  # the MOR's Plant Floor and Workstation permissions go with the role
+	if not aktif:
+		_akhiri_sesi([doc.name])
+	audit("simpan_user", doc.name, peran=peran, mor=mor, aktif=aktif, baru=not ada, peer=peer)
+	return {
+		"email": doc.name,
+		"nama": nama,
+		"peran": peran,
+		"mor": mor or "",
+		"aktif": aktif,
+		"baru": not ada,
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def sandi_sementara(email: str) -> str:
+	"""A temporary password for the account, returned once. The account must change it at its next sign-in (the
+	server enforces it, see the module docstring) and it stops signing in after `JAM_SEMENTARA` hours."""
+	_jaga_admin()
+	email = _target(_email(email))
+	peer = _peer(email)
+	pw = _sementara(email)
+	audit("sandi_sementara", email, peer=peer)
+	return pw
+
+
+@frappe.whitelist(methods=["POST"])
+def reset_2fa(email: str) -> None:
+	"""Forget the account's OTP enrolment: its next sign-in e-mails a new QR link (the copy needs outgoing mail)."""
+	from frappe.twofactor import clear_default, delete_qrimage
+
+	_jaga_admin()
+	email = _target(_email(email))
+	peer = _peer(email)
+	clear_default(f"{email}_otplogin")
+	clear_default(f"{email}_otpsecret")
+	delete_qrimage(email)
+	_akhiri_sesi([email])
+	audit("reset_2fa", email, peer=peer)
+
+
+def buat_admin(email: str) -> str:
+	"""Bench only (never whitelisted): the first Admin Pertamina of a copy, with the roles Admin Pertamina and Pertamina.
+	Returns its temporary password; `bench --site <site> execute bpt.replikasi.akun.buat_admin --args '["a@b.id"]'`."""
+	if mode() != "salinan":
+		_tidak()
+	email = _email(email)
+	if frappe.db.exists("User", email):
+		frappe.throw("Akun sudah ada.", frappe.ValidationError)
+	doc = frappe.get_doc(
+		{
+			"doctype": "User",
+			"email": email,
+			"first_name": email.split("@")[0],
+			"user_type": "System User",
+			"send_welcome_email": 0,
+			"roles": [{"role": ADMIN}, {"role": peran.PERTAMINA}],
+		}
+	)
+	doc.flags.ignore_permissions = True
+	doc.insert()
+	pw = _sementara(doc.name)
+	audit("buat_admin", doc.name)
+	return pw
+
+
+@frappe.whitelist(methods=["POST"])
+def ganti_sandi(sandi_lama: str, sandi_baru: str) -> None:
+	"""The signed-in user changes its own password (the old one is required). The only call, with logout, that a
+	marked account may make; clears the marker and ends the user's other sessions. Frappe's own `update_password`
+	signs in again, which the copy refuses without an OTP."""
+	from frappe.auth import MAX_PASSWORD_SIZE
+	from frappe.core.doctype.user.user import test_password_strength
+	from frappe.utils import today
+	from frappe.utils.password import check_password, update_password
+
+	user = frappe.session.user
+	if mode() != "salinan" or user in BEBAS:
+		_tidak()
+	if not isinstance(sandi_lama, str) or not isinstance(sandi_baru, str) or not sandi_lama:
+		frappe.throw("Sandi tidak valid.", frappe.ValidationError)
+	if not SANDI_MIN <= len(sandi_baru) <= MAX_PASSWORD_SIZE:
+		frappe.throw(f"Sandi baru minimal {SANDI_MIN} karakter.", frappe.ValidationError)
+	if sandi_baru == sandi_lama:
+		frappe.throw("Sandi baru harus berbeda dari yang lama.", frappe.ValidationError)
+	kunci = frappe.cache.make_key(f"bpt_ganti_sandi:{user}")
+	if int(frappe.cache.get(kunci) or 0) >= 10:  # ten wrong old passwords in ten minutes
+		frappe.throw("Terlalu banyak percobaan. Coba lagi nanti.", frappe.PermissionError)
+	try:
+		check_password(user, sandi_lama)
+	except frappe.AuthenticationError:
+		if frappe.cache.incrby(kunci, 1) == 1 or frappe.cache.ttl(kunci) == -1:
+			frappe.cache.expire(kunci, 600)
+		raise
+	hasil = test_password_strength(sandi_baru)
+	umpan = (hasil or {}).get("feedback") or {}
+	if umpan and not umpan.get("password_policy_validation_passed", False):
+		frappe.throw(
+			"Sandi terlalu mudah ditebak. Pakai campuran huruf, angka, dan simbol.", frappe.ValidationError
+		)
+	update_password(user, sandi_baru)
+	frappe.db.set_value(
+		"User",
+		user,
+		{FIELD_SANDI: None, "last_password_reset_date": today(), "reset_password_key": ""},
+		update_modified=False,
+	)
+	_akhiri_sesi_lain(user)
+	frappe.cache.delete(kunci)
+	audit("ganti_sandi", user)
 
 
 AKUN_UJI = tuple(f"cek-akun-{x}@contoh.invalid" for x in "abcdefgh")
@@ -824,3 +1212,489 @@ def _check_http():
 				frappe.delete_doc("User", email, force=True, ignore_permissions=True)
 		frappe.db.commit()
 		frappe.clear_cache()
+
+
+ADMIN_UJI = tuple(f"cek-admin-{x}@contoh.invalid" for x in "abcdefghij")
+
+
+def _check_admin():
+	"""Self-check of the Admin Pertamina methods: `bench --site bpt.localhost execute bpt.replikasi.akun._check_admin`.
+	Rolled back (the log lines it writes stay, they hold no password). It acts as a throwaway Admin Pertamina on a
+	faked copy and replays the Review Focus 1 refusals (Administrator, System Manager, the replication user, an owner,
+	a role outside the copy's three, disabling oneself), the temporary-password marker and its gate, the 24 h expiry,
+	the password change, the 2FA reset and the audit log. Needs `migrate` first (the User field and the role)."""
+	import os
+
+	from frappe.client import set_value
+	from frappe.twofactor import get_default, set_default
+	from frappe.utils import add_to_date, now_datetime
+	from frappe.utils.password import check_password
+	from werkzeug.test import EnvironBuilder
+	from werkzeug.wrappers import Request
+
+	from bpt.replikasi import konfig_uji
+
+	assert frappe.db.exists("Role", ADMIN) and frappe.db.has_column("User", FIELD_SANDI), (
+		"run bench migrate first: the role Admin Pertamina and User.bpt_sandi_sementara"
+	)
+	for fn in (daftar, simpan_user, sandi_sementara, reset_2fa, ganti_sandi):
+		assert fn in frappe.whitelisted, fn.__name__
+	for fn in (simpan_user, sandi_sementara, reset_2fa, ganti_sandi):
+		assert frappe.allowed_http_methods_for_whitelisted_func[fn] == ["POST"], fn.__name__
+	assert frappe.allowed_http_methods_for_whitelisted_func[daftar] == ["GET"]
+	assert buat_admin not in frappe.whitelisted, "buat_admin must be bench-only"
+	a, b, c, d, e, f, g, h, i, j = ADMIN_UJI
+
+	tabel = ("User", "Has Role", "DefaultValue", "Sessions", "User Permission", "File", "Email Queue", "Role")
+	sebelum = {t: frappe.db.count(t) for t in tabel}
+	berkas = frappe.get_site_path("logs", "bpt.akun.log")
+	mulai = os.path.getsize(berkas) if os.path.exists(berkas) else 0
+	lama_user = frappe.session.user
+	lama_req, lama_form = getattr(frappe.local, "request", None), frappe.local.form_dict
+	dipanggil = []
+
+	def minta(path, verb="POST", **form):
+		frappe.local.request = Request(EnvironBuilder(path=path, method=verb).get_environ())
+		frappe.local.form_dict = frappe._dict(form)
+
+	def tanpa_minta():
+		frappe.local.request, frappe.local.form_dict = None, frappe._dict()
+
+	def ditolak(fn, jenis=(frappe.PermissionError, frappe.ValidationError)):
+		try:
+			fn()
+		except jenis:
+			frappe.clear_messages()
+			return True
+		return False
+
+	def sandi_cocok(user, pw):
+		try:
+			check_password(user, pw)
+		except frappe.AuthenticationError:
+			return False
+		return True
+
+	def keadaan(user):
+		"""Everything the methods could change about a user."""
+		return (
+			sorted(peran_user(user)),
+			frappe.db.get_value("User", user, ["enabled", "bpt_mor", FIELD_SANDI, "first_name"]),
+			get_default(f"{user}_otplogin"),
+			frappe.db.sql(
+				"select password from `__Auth` where doctype = 'User' and name = %s and fieldname = 'password'",
+				user,
+			),
+		)
+
+	def semua_ditolak(target, saya):
+		"""Every method refuses `target` (as the acting admin) and changes nothing."""
+		awal = keadaan(target)
+		assert ditolak(lambda: simpan_user(target, "Nama Baru", peran.PERTAMINA)), (
+			f"simpan_user took {target}"
+		)
+		assert ditolak(lambda: simpan_user(target, "Nama Baru", ADMIN)), f"simpan_user took {target}"
+		assert ditolak(lambda: sandi_sementara(target)), f"sandi_sementara took {target}"
+		assert ditolak(lambda: reset_2fa(target)), f"reset_2fa took {target}"
+		assert keadaan(target) == awal, f"a refused call changed {target}"
+
+	frappe.set_user("Administrator")
+	try:
+		with konfig_uji(bpt_mode="salinan"):
+			_user_uji(a, ADMIN)
+			_user_uji(h, peran.PERTAMINA)  # an ordinary Pertamina user: not an admin
+			frappe.set_user(a)
+			tanpa_minta()
+
+			# 1. the mode and the caller: every method answers "Tidak diizinkan." before it looks at anything
+			for mode_uji in ("tunggal", "sumber", "sumbr"):
+				with konfig_uji(bpt_mode=mode_uji):
+					for fn, arg in (
+						(daftar, ()),
+						(simpan_user, (c, "Nama", peran.PERTAMINA)),
+						(sandi_sementara, (a,)),
+						(reset_2fa, (a,)),
+					):
+						assert ditolak(lambda fn=fn, arg=arg: fn(*arg), frappe.PermissionError), (
+							f"{fn.__name__} ran in mode {mode_uji}"
+						)
+					assert ditolak(lambda: buat_admin(c), frappe.PermissionError), (
+						f"buat_admin ran in {mode_uji}"
+					)
+			assert not frappe.db.exists("User", c)
+			frappe.set_user(h)
+			for fn, arg in (
+				(daftar, ()),
+				(simpan_user, (c, "Nama", peran.PERTAMINA)),
+				(sandi_sementara, (a,)),
+				(reset_2fa, (a,)),
+			):
+				assert ditolak(lambda fn=fn, arg=arg: fn(*arg), frappe.PermissionError), (
+					f"a plain Pertamina user ran {fn.__name__}"
+				)
+			frappe.set_user("Guest")
+			assert ditolak(daftar, frappe.PermissionError), "Guest listed the accounts"
+			frappe.set_user(a)
+
+			# 2. a Pertamina MOR user: its MOR's scope is written; changing the role drops it and the MOR
+			if not frappe.db.exists("Plant Floor", {"bpt_mor": "MOR 3", "bpt_kode": ("is", "set")}):
+				raise AssertionError("no BPT in MOR 3: run bpt.setup.seed_demo first")
+			hasil = simpan_user(c.upper(), "  Budi Santoso ", peran.PERTAMINA_MOR, "MOR 3")
+			assert (
+				hasil["email"] == c and hasil["peran"] == peran.PERTAMINA_MOR and hasil["mor"] == "MOR 3"
+			), hasil
+			assert hasil["baru"] and hasil["nama"] == "Budi Santoso"
+			assert peran_user(c) == {peran.PERTAMINA_MOR}, peran_user(c)
+			u = frappe.db.get_value(
+				"User", c, ["user_type", "enabled", "bpt_mor", "send_welcome_email"], as_dict=True
+			)
+			assert u.user_type == "System User" and u.enabled == 1 and u.bpt_mor == "MOR 3", u
+			assert not u.send_welcome_email, "a welcome mail carries a reset key: the OTP would be skipped"
+			assert frappe.db.exists("User Permission", {"user": c, "allow": "Plant Floor"}), (
+				"MOR 3's scope not written"
+			)
+			assert not frappe.db.count("Email Queue") - sebelum["Email Queue"], (
+				"creating an account sent mail"
+			)
+			# a MOR is required for Pertamina MOR, nothing else keeps one
+			for mor in (None, "", "MOR 9", "mor 3", 3, "MOR 3\nMOR 4"):
+				assert ditolak(
+					lambda mor=mor: simpan_user(c, "Budi", peran.PERTAMINA_MOR, mor), frappe.ValidationError
+				), mor
+			hasil = simpan_user(c, "Budi Santoso", peran.PERTAMINA, "MOR 5")
+			assert hasil["peran"] == peran.PERTAMINA and not hasil["mor"] and not hasil["baru"], hasil
+			assert not frappe.db.get_value("User", c, "bpt_mor"), "a Pertamina user kept its MOR"
+			assert peran_user(c) == {peran.PERTAMINA}
+			assert not frappe.db.exists("User Permission", {"user": c, "allow": ("in", peran.DIATUR)}), (
+				"a Pertamina user kept the MOR's scope"
+			)
+			simpan_user(c, "Budi Santoso", peran.PERTAMINA_MOR, "MOR 3")
+			assert frappe.db.exists("User Permission", {"user": c, "allow": "Plant Floor"})
+			# deactivating ends its sessions and keeps the rest
+			frappe.db.sql(
+				"insert into `tabSessions` (sid, user, lastupdate, sessiondata) values ('cekadmin1', %s, now(), '{}')",
+				c,
+			)
+			hasil = simpan_user(c, "Budi Santoso", peran.PERTAMINA_MOR, "MOR 3", 0)
+			assert hasil["aktif"] == 0 and not frappe.db.get_value("User", c, "enabled")
+			assert not frappe.db.count("Sessions", {"user": c}), "a deactivated account kept its session"
+			simpan_user(c, "Budi Santoso", peran.PERTAMINA_MOR, "MOR 3", "1")
+
+			# 3. the bad input: wrong types, sizes, HTML, odd emails
+			for kw in (
+				dict(email=["x@y.id"]),
+				dict(email="x" * 141 + "@y.id"),
+				dict(email="bukan-email"),
+				dict(email="a b@y.id"),
+				dict(email="a@y.id, b@y.id"),
+				dict(email="<a@y.id>"),
+				dict(email=None),
+				dict(nama="<b>x</b>"),
+				dict(nama='a"b'),
+				dict(nama="x" * 141),
+				dict(nama=""),
+				dict(nama="   "),
+				dict(nama=["x"]),
+				dict(nama="a\nb"),
+				dict(peran=["Pertamina"]),
+				dict(peran="Pertamina "),
+				dict(aktif="2"),
+				dict(aktif=2),
+				dict(aktif="ya"),
+				dict(aktif=None),
+			):
+				arg = dict(email=j, nama="Siti", peran=peran.PERTAMINA, mor=None, aktif=1) | kw
+				assert ditolak(lambda arg=arg: simpan_user(**arg), frappe.ValidationError), f"accepted {kw}"
+			assert not frappe.db.exists("User", j)
+			for baru in (
+				"System Manager",
+				"Pemilik BPT",
+				"BPT User",
+				"Paket Max",
+				"Replikasi BPT",
+				"Administrator",
+				"All",
+			):
+				assert ditolak(lambda baru=baru: simpan_user(j, "Siti", baru)), f"role {baru} accepted"
+			assert not frappe.db.exists("User", j)
+			for fn in (sandi_sementara, reset_2fa):
+				assert ditolak(lambda fn=fn: fn(["x"]), frappe.ValidationError)
+				assert ditolak(lambda fn=fn: fn("tidak-ada@contoh.invalid"))
+				assert ditolak(lambda fn=fn: fn("x" * 141))
+
+			# 4. Review Focus 1: the accounts an admin must not touch (generic text, nothing changes)
+			for nama in ("Administrator", "Guest", "administrator"):
+				assert ditolak(
+					lambda nama=nama: simpan_user(nama, "X", peran.PERTAMINA), frappe.PermissionError
+				), nama
+				assert ditolak(lambda nama=nama: sandi_sementara(nama), frappe.PermissionError), nama
+				assert ditolak(lambda nama=nama: reset_2fa(nama), frappe.PermissionError), nama
+			sysman = _user_uji(d, SYSMAN)
+			if not frappe.db.exists("Role", replikasi.PERAN):
+				frappe.get_doc({"doctype": "Role", "role_name": replikasi.PERAN}).insert(
+					ignore_permissions=True
+				)
+			_user_uji(e, replikasi.PERAN)
+			_user_uji(f, peran.PERTAMINA)
+			_peran_sql(f, peran.PEMILIK)  # an owner on the copy: User.validate refuses it, SQL doesn't
+			_user_uji(g, "Stock User")
+			_user_uji(i, peran.PERTAMINA)
+			_peran_sql(i, SYSMAN)  # a Pertamina user who is also System Manager
+			for target in (d, e, f, g, i):
+				set_default(f"{target}_otplogin", 1)
+				semua_ditolak(target, a)
+				assert not frappe.db.get_value("User", target, FIELD_SANDI)
+				assert get_default(f"{target}_otplogin") == "1", "reset_2fa cleared a refused target's OTP"
+			assert sysman.name == d
+			# nothing lets an admin give System Manager or any role outside the copy's three
+			for r in (SYSMAN, peran.PEMILIK, "Stock User"):
+				assert r not in peran_user(c)
+			# an admin may not deactivate itself, nor lose its own role
+			assert ditolak(lambda: simpan_user(a, "Admin", ADMIN, None, 0), frappe.PermissionError)
+			assert ditolak(lambda: simpan_user(a, "Admin", peran.PERTAMINA), frappe.PermissionError)
+			assert frappe.db.get_value("User", a, "enabled") == 1 and peran_user(a) == {ADMIN}
+			simpan_user(a, "Admin Uji", ADMIN)  # its own name is fine
+
+			# 5. daftar: only the accounts an admin manages, with the fields the screen draws
+			baris = {x["email"]: x for x in daftar()}
+			assert {a, c, h} <= set(baris), sorted(baris)
+			assert not {d, e, f, g, i, "Administrator", "Guest"} & set(baris), (
+				"daftar lists an account it can't manage"
+			)
+			assert (
+				baris[c]["peran"] == peran.PERTAMINA_MOR
+				and baris[c]["mor"] == "MOR 3"
+				and baris[c]["aktif"] == 1
+			)
+			assert baris[a]["peran"] == ADMIN and set(baris[c]) == {
+				"email",
+				"nama",
+				"peran",
+				"mor",
+				"aktif",
+				"login_terakhir",
+			}
+			assert baris[c]["nama"] == "Budi Santoso"
+
+			# 6. the temporary password: random, works, marks the account, ends its sessions, never logged
+			set_default(f"{c}_otplogin", 1)
+			frappe.db.sql(
+				"insert into `tabSessions` (sid, user, lastupdate, sessiondata) values ('cekadmin2', %s, now(), '{}')",
+				c,
+			)
+			frappe.db.set_value("User", c, "reset_password_key", "kunci-lama", update_modified=False)
+			pw = sandi_sementara(c)
+			pw2 = sandi_sementara(c)
+			assert isinstance(pw, str) and len(pw) == 16 and pw != pw2, (
+				"the temporary password isn't random 16 characters"
+			)
+			assert sandi_cocok(c, pw2) and not sandi_cocok(c, pw), "the temporary password doesn't log in"
+			assert frappe.db.get_value("User", c, FIELD_SANDI), "no marker after sandi_sementara"
+			assert not frappe.db.get_value("User", c, "reset_password_key"), (
+				"a reset key outlived the temporary password"
+			)
+			assert not frappe.db.count("Sessions", {"user": c}), (
+				"old sessions outlived the temporary password"
+			)
+			assert get_default(f"{c}_otplogin") == "1", "sandi_sementara touched the OTP"
+			assert DUA_FAKTOR["force_user_to_reset_password"] == 0, (
+				"Frappe's forced reset hands out a key before the OTP"
+			)
+			pw = pw2
+			# an admin's own writes never clear the marker
+			tanda = frappe.db.get_value("User", c, FIELD_SANDI)
+			simpan_user(c, "Budi Santoso", peran.PERTAMINA_MOR, "MOR 3")
+			assert frappe.db.get_value("User", c, FIELD_SANDI) == tanda, "simpan_user cleared the marker"
+			assert perlu_ganti(c) and not perlu_ganti(h) and not perlu_ganti("Administrator")
+
+			# 7. the gate: while marked, the server refuses everything but the password change and logging out
+			frappe.set_user(c)
+			for path, verb, form in (
+				("/api/method/frappe.client.get_list", "POST", dict(doctype="Plant Floor")),
+				("/api/method/frappe.desk.form.load.getdoc", "GET", dict(doctype="Plant Floor", name="x")),
+				("/api/method/frappe.desk.search.search_link", "GET", dict(doctype="Plant Floor", txt="")),
+				("/api/method/bpt.api.peta", "GET", {}),
+				("/api/method/bpt.api.twin_snapshot", "GET", dict(plant_floor="x")),
+				(
+					"/api/method/frappe.core.doctype.user.user.update_password",
+					"POST",
+					dict(new_password="x" * 20),
+				),
+				(
+					"/api/method/frappe.client.set_value",
+					"POST",
+					dict(doctype="User", name=c, fieldname=FIELD_SANDI, value=""),
+				),
+				("/api/method/bpt.replikasi.akun.daftar", "GET", {}),
+				("/api/method/bpt.replikasi.akun.sandi_sementara", "POST", dict(email=c)),
+				("/api/resource/User", "GET", {}),
+				("/api/v2/document/User", "GET", {}),
+				("/api/method/ping", "GET", dict(cmd="frappe.client.get_list", doctype="Plant Floor")),
+				("/printview", "GET", {}),
+				("/files/rahasia.pdf", "GET", {}),
+				("/api/method/frappe.auth.get_logged_user.x", "GET", {}),
+			):
+				minta(path, verb, **form)
+				assert ditolak(tolak_sesi, frappe.PermissionError), f"the gate let {verb} {path} through"
+			for path, verb, form in (
+				("/api/method/bpt.replikasi.akun.ganti_sandi", "POST", dict(sandi_lama="x", sandi_baru="y")),
+				("/api/method/logout", "POST", {}),
+				("/api/method/frappe.auth.logout", "POST", {}),
+				("/desk", "GET", {}),
+				("/desk/pengguna-pertamina", "GET", {}),
+				("/app", "GET", {}),
+				("/login", "GET", {}),
+			):
+				minta(path, verb, **form)
+				tolak_sesi()  # must not raise
+			tanpa_minta()
+			tolak_sesi()  # no request (bench, scheduler): the gate is for requests
+			frappe.set_user(a)
+
+			# 8. the gate in the sign-in: the password works, the OTP request makes a session, a 25 h old password doesn't
+			asli_akhiri = globals()["_akhiri_sesi"]
+			globals()["_akhiri_sesi"] = lambda *x, **k: dipanggil.append(1)
+			try:
+				pastikan()  # the copy's 2FA, so that should_run_2fa is true for c in this transaction
+			finally:
+				globals()["_akhiri_sesi"] = asli_akhiri
+			frappe.clear_cache()
+			frappe.local.request = frappe._dict(path="/api/method/login")
+			frappe.local.form_dict = frappe._dict(otp="123456", tmp_id="abc")
+			cek_login(frappe._dict(user=c))  # fresh: signs in (then the gate asks for a new password)
+			frappe.db.set_value("User", c, FIELD_SANDI, add_to_date(now_datetime(), hours=-25))
+			assert ditolak(
+				lambda: cek_login(frappe._dict(user=c)),
+				frappe.AuthenticationError,
+			), "a temporary password older than 24 h signed in"
+			assert frappe.local.response.get("message") == GENERIK, "the expiry told why"
+			frappe.clear_messages()
+			frappe.db.set_value("User", c, FIELD_SANDI, add_to_date(now_datetime(), hours=-23))
+			cek_login(frappe._dict(user=c))
+			tanpa_minta()
+			# a session that is still open when the 24 h pass ends at its next request
+			frappe.db.set_value("User", c, FIELD_SANDI, add_to_date(now_datetime(), hours=-25))
+			assert not perlu_ganti(c), "boot asks for a password change on an expired password"
+			frappe.set_user(c)
+			minta("/desk", "GET")
+			assert ditolak(tolak_sesi, frappe.AuthenticationError), (
+				"an expired temporary password still had a session"
+			)
+			tanpa_minta()
+			frappe.set_user(a)
+			pw = sandi_sementara(c)  # the admin issues a new one
+
+			# 9. the change: wrong old, weak, short, same, not logged in, then it clears the marker
+			frappe.set_user(c)
+			tanda = frappe.db.get_value("User", c, FIELD_SANDI)
+			bagus = "Kopi-Hitam-7391-Pagi!"
+			for lama, baru, jenis in (
+				("salah-salah-1234", bagus, frappe.AuthenticationError),
+				(pw, "pendek1!", frappe.ValidationError),
+				(pw, "aaaaaaaaaaaaaaaa", frappe.ValidationError),
+				(pw, pw, frappe.ValidationError),
+				(None, bagus, frappe.ValidationError),
+				(pw, ["x" * 12], frappe.ValidationError),
+				(pw, "x" * 1000, frappe.ValidationError),
+			):
+				assert ditolak(lambda lama=lama, baru=baru: ganti_sandi(lama, baru), jenis), (
+					f"accepted {lama!r} {baru!r}"
+				)
+				assert frappe.db.get_value("User", c, FIELD_SANDI) == tanda, (
+					"a refused change cleared the marker"
+				)
+				assert sandi_cocok(c, pw)
+			# a field write from the client can't clear it (permlevel 1); whatever Frappe answers, the value stays
+			try:
+				doc = frappe.get_doc("User", c)
+				doc.set(FIELD_SANDI, None)
+				doc.save()
+			except Exception:
+				frappe.clear_messages()
+			assert frappe.db.get_value("User", c, FIELD_SANDI) == tanda, (
+				"the client cleared the marker with a field write"
+			)
+			try:
+				set_value("User", c, FIELD_SANDI, None)
+			except Exception:
+				frappe.clear_messages()
+			assert frappe.db.get_value("User", c, FIELD_SANDI) == tanda, (
+				"frappe.client.set_value cleared the marker"
+			)
+			frappe.db.sql(
+				"insert into `tabSessions` (sid, user, lastupdate, sessiondata) values ('cekadmin3', %s, now(), '{}')",
+				c,
+			)
+			ganti_sandi(pw, bagus)
+			assert not frappe.db.get_value("User", c, FIELD_SANDI), "the password change left the marker"
+			assert sandi_cocok(c, bagus) and not sandi_cocok(c, pw)
+			assert not perlu_ganti(c)
+			assert not frappe.db.count("Sessions", {"user": c}), (
+				"other sessions of the user outlived the password change"
+			)
+			minta("/api/method/frappe.client.get_list", "POST", doctype="Plant Floor")
+			tolak_sesi()  # unmarked: the gate is open
+			tanpa_minta()
+			# an unmarked user can change its password too (old password required), and a Pertamina user is no exception
+			ganti_sandi(bagus, bagus + "x1")
+			frappe.set_user("Administrator")
+			assert ditolak(lambda: ganti_sandi("a", "b" * 12), frappe.PermissionError), (
+				"Administrator changed via the screen method"
+			)
+			frappe.set_user(a)
+
+			# 10. reset_2fa: the OTP secret and the enrolment flag are gone, the sessions end, the QR files go
+			set_default(f"{c}_otpsecret", "rahasia")
+			set_default(f"{c}_otplogin", 1)
+			frappe.db.sql(
+				"insert into `tabSessions` (sid, user, lastupdate, sessiondata) values ('cekadmin4', %s, now(), '{}')",
+				c,
+			)
+			assert reset_2fa(c) is None
+			assert get_default(f"{c}_otplogin") is None and get_default(f"{c}_otpsecret") is None, (
+				"OTP defaults stayed"
+			)
+			assert not frappe.db.count("Sessions", {"user": c}), "reset_2fa left the sessions"
+			assert not frappe.db.get_value("User", c, FIELD_SANDI), "reset_2fa set a marker"
+			assert not frappe.db.count("Email Queue") - sebelum["Email Queue"], "reset_2fa sent mail"
+
+			# 11. a peer admin: allowed (the spec is silent), audited
+			simpan_user(b, "Admin Kedua", ADMIN)
+			assert peran_user(b) == {ADMIN}
+			sandi_sementara(b)
+			reset_2fa(b)
+			assert ADMIN in peran_user(b) and SYSMAN not in peran_user(b)
+
+			# 12. buat_admin: bench only, mode salinan only; the admin gets both roles and a marker
+			pw_admin = buat_admin(j)
+			assert (
+				len(pw_admin) == 16 and sandi_cocok(j, pw_admin) and peran_user(j) == {ADMIN, peran.PERTAMINA}
+			)
+			assert frappe.db.get_value("User", j, FIELD_SANDI) and perlu_ganti(j)
+			assert ditolak(lambda: buat_admin(j), frappe.ValidationError), "buat_admin took an existing user"
+			assert ditolak(lambda: buat_admin("bukan-email"), frappe.ValidationError)
+
+			# 13. the other roles: a cloud role is still refused if someone smuggles it in through simpan_user
+			assert not any(r in peran_user(x) for x in (a, b, c, h, j) for r in PERAN_CLOUD)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		frappe.clear_cache()
+		frappe.local.request, frappe.local.form_dict = lama_req, lama_form
+		frappe.set_user(lama_user)
+	nanti = {t: frappe.db.count(t) for t in tabel}
+	assert nanti == sebelum, f"the check left rows behind: {sebelum} -> {nanti}"
+	assert not frappe.db.exists("User", {"name": ("like", "cek-admin-%")})
+
+	# the audit log: every action, the actor, no password
+	with open(berkas) as fh:
+		fh.seek(mulai)
+		isi = fh.read()
+	for aksi in ("simpan_user", "sandi_sementara", "reset_2fa", "ganti_sandi", "buat_admin"):
+		assert f'"aksi":"{aksi}"' in isi, f"no audit line for {aksi}"
+	assert a in isi and c in isi and '"peer":true' in isi, (
+		"the audit lacks the actor, the target or the peer flag"
+	)
+	for rahasia in (pw, pw2, pw_admin, bagus, "pwd", "sandi_baru", "password"):
+		assert rahasia not in isi, f"the audit log holds {rahasia!r}"
+	return f"ok, rows before == after: {sebelum}"
