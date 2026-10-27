@@ -35,18 +35,18 @@ changed files.
 | Changed | Run |
 |---|---|
 | `bpt/rbs.py` | RBS |
-| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.kunci`, `replikasi.auth`, `replikasi.akun`, `peta_desk`; `bpt/hooks.py` also `replikasi.log` |
+| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.kunci`, `replikasi.auth`, `replikasi.akun`, `replikasi.akun._check_admin`, `peta_desk`; `bpt/hooks.py` also `replikasi.log` |
 | `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl`; `setup.py` also `replikasi.log` |
 | `bpt/cetak.py`, `bpt/templates/` | `cetak` |
 | `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman`, `utils`, `replikasi.kunci` (stok); `pengiriman.py`/`stok.py` also `replikasi.log` (they call `log.catat`) |
-| `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun`, `blokir` |
+| `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun`, `replikasi.akun._check_admin`, `blokir` |
 | `bpt/asisten.py`, `bpt/laporan.py` | `asisten`, `replikasi.kunci`; `asisten_desk` only when the developer asks (it calls the Claude API) |
 | `public/js/asisten.bundle.js` | build, `asistentest` |
-| `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.akun` |
+| `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.akun`, `replikasi.akun._check_admin` |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py` | build, `twintest`, `petatest` |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, `bpt/bpt/report/`, `bpt/bpt/page/dasbor_proses/`, `public/js/dasbor.bundle.js`, the Alokasi Tabung JSON, `Company.bpt_paket` / `peran.boot` | `peran`, `asisten`, `replikasi.log`, build, `petatest`, `desk_crawl` |
 | any other `.py` | that module's `_check` if it has one, plus `peran` and `replikasi.log` (its scanner reads every `bpt/**/*.py`) |
-| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `utils`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun` |
+| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `utils`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun`, `replikasi.akun._check_admin` |
 
 ## 3. Commands
 
@@ -55,6 +55,7 @@ changed files.
 | RBS | `python3.14 -m bpt.rbs` from the repo root (any Python 3.10+; macOS's own `python3` is 3.9 and fails) |
 | `peran`, `asisten`, `pengiriman`, `blokir`, `cetak`, `utils`, `replikasi`, `replikasi.skema`, `replikasi.simpan` (no HTTP; `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip` and `replikasi.cocok` need the seeded demo, as do `replikasi.log` and `replikasi.sumber`) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.<check>._check` |
 | `replikasi.log`, `replikasi.sumber` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.replikasi.<log or sumber>._check` (no web server needed; both commit and clean up after themselves; they refuse to run unless the real config is mode tunggal and Log Replikasi is empty, so never on a site that has run in sumber) |
+| `replikasi.akun._check_admin` (function name, not `._check`; rolled back; needs `migrate` and the seeded demo) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.replikasi.akun._check_admin` |
 | `replikasi.auth` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.replikasi.auth._check` (in-process WSGI, no web server needed; commits a throwaway user and cleans it up) |
 | `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran` (functions with these names, not `._check`; need the seeded demo; rolled back) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.replikasi.<cocok._check_salinan, salinan._check_terapkan or salinan._check_putaran>` |
 | `seed` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.setup._check_seed` |

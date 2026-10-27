@@ -132,8 +132,17 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
     (internal) SMTP Email Account as default (Email Account, Enable Outgoing, Default Outgoing). Then each user
     opens the e-mailed link, scans the QR code with an authenticator app (Google Authenticator, Microsoft
     Authenticator, Authy) and signs in with the code.
-  - **Lost phone:** a System Manager resets the user's 2FA (Admin Pertamina cannot; its screen, Task 10, has no such
-    button unless that task adds one). Check the System Manager account itself can enrol before relying on it.
+  - **Lost phone:** an Admin Pertamina resets the user's 2FA on its screen (Pengguna, "Reset 2FA"; it also ends the
+    user's sessions); the user re-enrols through the QR link e-mailed at the next sign-in. A System Manager can still
+    do it in Desk. Check the System Manager account itself can enrol before relying on it.
+- **First Admin Pertamina and accounts (Task 10):** on the copy run
+  `bench --site <site> execute bpt.replikasi.akun.buat_admin --args '["admin@pertamina.example"]'`; it prints a
+  temporary password once. Give it to the person: at the first sign-in (password, then the OTP) Desk shows a dialog
+  that can't be closed until the password is changed; the server refuses every other request meanwhile. A temporary
+  password stops working after 24 hours (issue another from the screen). Admin Pertamina then adds Pertamina,
+  Pertamina MOR (with its MOR) and other admins on the Pengguna screen, and gives each a temporary password. An admin
+  may reset another admin's password or 2FA (audited as `peer`); it never gets System Manager. Every action writes a
+  JSON line to `sites/<site>/logs/bpt.akun.log` (no passwords).
 - Pertamina accounts exist only on the copy, owner and operator accounts only on the cloud: a user holding the other
   mode's role is refused at sign-in (`Invalid login credentials`, the reason only in the audit log) and an open
   session ends. Setting a mode on a site that already has such users does not delete them: they just can't get in.

@@ -26,6 +26,9 @@ on the diff.
   Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User or Paket Max: not saved, not signed
   in, an open session ended. `peran.atur` leaves the Paket Max of such a user alone (migrate must not fail). Tunggal
   has no limit.
+- Admin Pertamina (Task 10, `replikasi/akun.py`) is not scoped to a BPT and reads none: it manages Pertamina, Pertamina MOR
+  and Admin Pertamina accounts on the copy only (`.claude/rules/replikasi.md`); `simpan_user` clears a user's
+  `peran._tulis` scope when it leaves Pertamina MOR, and `peran.ubah` writes the MOR's scope on save.
 - A BPT User, Pemilik BPT or Paket Max holder with no Company permission, or a Pertamina MOR user with no BPT permission, would see every
   BPT (Frappe's default), so `saring` refuses them outright (fail closed); `_check` fails on one.
 - `pengiriman.isi`/`validate` only list and ship cylinders last retested at the DO company's BPTs.
