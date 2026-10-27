@@ -145,7 +145,7 @@ def _sah(format_: str, teks: str) -> bool:
 	return True
 
 
-def _baris(dt: str, d, induk: tuple[str, str, str] | None, dibuang: list[int]) -> dict:
+def _baris(dt: str, d, induk: tuple[str, str, str] | None, dibuang: list[int], anak_ada: set) -> dict:
 	"""One parent or child row, cleaned. `induk` = (parent name, parenttype, parentfield) for a child."""
 	if not isinstance(d, dict) or not all(isinstance(k, str) for k in d):
 		_tolak(f"bentuk:{dt}")
@@ -189,13 +189,12 @@ def _baris(dt: str, d, induk: tuple[str, str, str] | None, dibuang: list[int]) -
 			_tolak(f"bentuk:{dt}.{fn}")
 		if len(baris) > ANAK_MAKS:
 			_tolak(f"anak-terlalu-banyak:{dt_anak}")
-		sudah = set()
 		bersih[fn] = []
 		for b in baris:
-			c = _baris(dt_anak, b, (bersih["name"], dt, fn), dibuang)
-			if _lipat(c["name"]) in sudah:
+			c = _baris(dt_anak, b, (bersih["name"], dt, fn), dibuang, anak_ada)
+			if (dt_anak, _lipat(c["name"])) in anak_ada:
 				_tolak(f"nama-ganda:{dt_anak}")
-			sudah.add(_lipat(c["name"]))
+			anak_ada.add((dt_anak, _lipat(c["name"])))  # unique across the whole page
 			bersih[fn].append(c)
 	return bersih
 
@@ -246,6 +245,7 @@ def halaman(h: dict, kursor: int, versi: int) -> dict:
 		_tolak("terlalu-banyak")
 
 	dibuang = [0]
+	anak_ada: set = set()
 	hasil_rekaman, ada = {}, set()
 	total = 0
 	for dt, daftar in rekaman.items():
@@ -258,7 +258,7 @@ def halaman(h: dict, kursor: int, versi: int) -> dict:
 			_tolak("terlalu-banyak")
 		hasil_rekaman[dt] = []
 		for d in daftar:
-			c = _baris(dt, d, None, dibuang)
+			c = _baris(dt, d, None, dibuang, anak_ada)
 			if (dt, _lipat(c["name"])) in ada:
 				_tolak(f"nama-ganda:{dt}")
 			ada.add((dt, _lipat(c["name"])))
@@ -506,6 +506,12 @@ def _check():
 		jp += [dict(jp[0], name=f"{rt(h)['name']}-{i:02d}") for i in range(20, 20 + 41 - len(jp))]
 
 	tolak("41 anak", ubah(anak41), "anak-terlalu-banyak:Jejak Proses Tabung")
+
+	def dua_induk(h):
+		kedua = dict(copy.deepcopy(rt(h)), name="RTB-9999999")  # same child names under another parent
+		h["rekaman"]["Retest Tabung"].append(kedua)
+
+	tolak("anak ganda antar induk", ubah(dua_induk), "nama-ganda:Jejak Proses Tabung")
 	tolak(
 		"anak ganda",
 		ubah(lambda h: rt(h)["jejak_proses"].append(dict(rt(h)["jejak_proses"][0]))),
@@ -522,7 +528,7 @@ def _check():
 	tolak("anak bukan dict", ubah(lambda h: rt(h).update(jejak_proses=[1])), "bentuk:Jejak Proses Tabung")
 	tolak(
 		"rekaman ganda",
-		ubah(lambda h: h["rekaman"]["Retest Tabung"].append(rt(h))),
+		ubah(lambda h: h["rekaman"]["Retest Tabung"].append(dict(rt(h), jejak_proses=[]))),
 		"nama-ganda:Retest Tabung",
 	)
 	tolak("doctype asing", ubah(lambda h: h["rekaman"].update(User=[{"name": "x"}])), "doctype-asing")
