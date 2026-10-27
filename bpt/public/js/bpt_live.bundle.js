@@ -110,6 +110,12 @@ const AWAN_CSS = `:host{position:absolute;inset:0;pointer-events:none;overflow:h
 .aksi button:hover{background:#eef3fc;color:#0455b5}
 .aksi button[hidden]{display:none}
 .aksi svg{width:18px;height:18px}
+/* the copy's "Data per" badge, bottom-right; the warning class when the data is more than 10 minutes behind */
+.data-per{position:absolute;right:20px;bottom:20px;padding:6px 12px;border-radius:999px;background:#fff;color:#0f1b33;
+  font:600 12px var(--font-stack, Inter, system-ui, sans-serif);box-shadow:0 6px 24px rgba(20,40,90,.16),0 1px 3px rgba(20,40,90,.1);
+  pointer-events:none;transition:opacity .2s}
+.awan.tutup ~ .data-per,.awan.lewat ~ .data-per{opacity:0}
+.data-per.peringatan{background:#fff4e0;color:#8a4b00}
 .kosong{position:absolute;inset:0;display:grid;place-items:center;color:#5d6b85;font-size:14px;pointer-events:auto;background:#eef2fa}`;
 const KEMBALI_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
 const PETA_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>';
@@ -297,6 +303,34 @@ bpt.live.halaman = (host) => {
 		await buka(petaHost);
 	}
 
+	// "Data per HH:MM" badge, on the on-prem copy only (bpt.api.status_salinan answers null elsewhere). Polled every
+	// 60 s while the page shows; leaving it (jeda) clears the interval and removes the badge, so coming back never stacks
+	// intervals. A failed poll is silent (no dialog on a kept screen): the badge stays as it was, or never appears.
+	let lencana = null, denyut = null;
+	const pasangLencana = (d) => {
+		if (!d || typeof d !== "object") return lencana?.remove(), (lencana = null);
+		if (!lencana) {
+			lencana = document.createElement("div");
+			r.append(lencana);
+		}
+		const tunda = d.jeda_menit > 10;
+		lencana.className = "data-per" + (tunda || !d.data_per ? " peringatan" : "");
+		lencana.textContent = !d.data_per ? "Data belum tersedia" : tunda ? `Data tertunda · Data per ${d.data_per}` : `Data per ${d.data_per}`;
+	};
+	const segarLencana = () =>
+		frappe.call({ method: "bpt.api.status_salinan", type: "GET", silent: true, freeze: false, callback: (x) => denyut && pasangLencana(x?.message), error: () => {} });
+	const mulaiLencana = () => {
+		if (denyut) return;
+		denyut = setInterval(segarLencana, 60000);
+		segarLencana();
+	};
+	const hentiLencana = () => {
+		clearInterval(denyut);
+		denyut = null;
+		lencana?.remove();
+		lencana = null;
+	};
+
 	// live refresh: bpt publishes "bpt_twin" to a plant floor's room after every relevant commit
 	const segarTwin = frappe.utils.debounce(() => {
 		const pf = aktif;
@@ -366,6 +400,7 @@ bpt.live.halaman = (host) => {
 	return {
 		tampil(ro) {
 			bpt.live.twin = proxy;
+			mulaiLencana();
 			const pf = ro?.plant_floor;
 			if (!siap) {
 				// the first view loads under the same mark as a dive into a BPT (Jesse 2026-10-22); masuk and petaAwal open it
@@ -392,6 +427,7 @@ bpt.live.halaman = (host) => {
 			});
 		},
 		jeda() {
+			hentiLencana();
 			twin?.pause();
 			peta?.pause();
 		},

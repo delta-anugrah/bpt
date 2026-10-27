@@ -9,6 +9,7 @@ screen. `simpan` and `arsip` write with SQL and never reach it.
 """
 
 import os
+import re
 
 import frappe
 from frappe.core.doctype.file.file import File
@@ -60,7 +61,7 @@ def _check():
 	from werkzeug.test import EnvironBuilder
 	from werkzeug.wrappers import Request
 
-	from bpt import asisten, blokir, peran, setup, stok
+	from bpt import api, asisten, blokir, peran, setup, stok
 	from bpt.replikasi import arsip, konfig_uji, salinan, simpan
 
 	tabel = (
@@ -111,6 +112,7 @@ def _check():
 			peran.boot(b)
 			assert b.bpt_mode == "tunggal" and b.bpt_hanya_baca == [] and b.bpt_asisten is True, b
 			assert asisten.aktif() and hanya_baca() == []
+			assert api.status_salinan() is None, "status_salinan answered outside a copy"
 			assert "Delivery Note" not in blokir.blokir()["doctype"]
 			assert not tolak_jalan("/api/method/frappe.core.doctype.user.user.sign_up")
 		with konfig_uji(bpt_mode="salinan"):
@@ -255,6 +257,42 @@ def _check():
 				peran.boot(b)
 				assert b.bpt_hanya_baca == list(skema.REPLIKA) and b.bpt_asisten is False, b
 				frappe.set_user("Administrator")
+			# BPT Live's badge: three derived values only, for who may open the page, nothing for the rest
+			dulu = {k: frappe.db.get_single_value(salinan.STATUS, k) for k in ("data_per", "tahap", "alasan")}
+			salinan.tulis_status(
+				{
+					"data_per": frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=-15),
+					"tahap": "Gagal",
+					"alasan": "jaringan",
+				}
+			)
+			st = api.status_salinan()
+			assert set(st) == {"data_per", "jeda_menit", "tahap"}, st
+			assert st["jeda_menit"] == 15 and st["tahap"] == "Gagal", st
+			assert re.fullmatch(r"\d\d:\d\d", st["data_per"]), st
+			assert "jaringan" not in str(st), st
+			salinan.tulis_status({"data_per": None})
+			assert api.status_salinan() == {"data_per": "", "jeda_menit": 0, "tahap": "Gagal"}, (
+				api.status_salinan()
+			)
+			frappe.set_user("Guest")
+			assert ditolak(api.status_salinan), "Guest got the badge"
+			frappe.set_user("Administrator")
+			biasa = frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": "cek-badge@contoh.test",
+					"first_name": "Cek",
+					"send_welcome_email": 0,
+				}
+			).insert(ignore_permissions=True)  # a Desk user with no page role; rolled back below
+			frappe.set_user(biasa.name)
+			assert api.status_salinan() is None, "a user outside the page's roles got the badge"
+			if frappe.db.exists("User", demo):
+				frappe.set_user(demo)
+				assert set(api.status_salinan()) == {"data_per", "jeda_menit", "tahap"}
+			frappe.set_user("Administrator")
+			salinan.tulis_status({k: v for k, v in dulu.items() if k != "alasan"})
 			# the Asisten refuses before it reads or calls anything
 			assert not asisten.aktif()
 			assert ditolak(lambda: asisten.tanya("[]")), "tanya answered on a copy"

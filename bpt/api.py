@@ -1,5 +1,5 @@
 import frappe
-from frappe.utils import formatdate
+from frappe.utils import formatdate, get_datetime, now_datetime
 
 from bpt import alokasi, peran
 
@@ -148,6 +148,31 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 			limit=4,
 		),
 	}
+
+
+@frappe.whitelist(methods=["GET"])
+def status_salinan() -> dict | None:
+	"""BPT Live's "Data per" badge on the on-prem copy: when its data was last current with the cloud.
+
+	None everywhere but a copy, and for a signed-in user who may not open the BPT Live page. Guest is refused.
+	Status Replikasi is System Manager read only, so it is read here with no permission check, and only these three
+	derived values leave: `data_per` ("HH:MM" in the site's time zone, "" when never pulled), `jeda_menit` (whole
+	minutes since then, 0 when never pulled) and `tahap`. Never the cursor, the reason code or any error."""
+	from bpt.replikasi import mode
+	from bpt.replikasi.salinan import STATUS
+
+	if frappe.session.user == "Guest":
+		raise frappe.PermissionError
+	if mode() != "salinan" or not frappe.get_cached_doc("Page", "bpt-live").is_permitted():
+		return None
+	terakhir = frappe.db.get_single_value(STATUS, "data_per")
+	tahap = frappe.db.get_single_value(STATUS, "tahap")
+	hasil = {"data_per": "", "jeda_menit": 0, "tahap": tahap if tahap in ("Normal", "Gagal", "Berhenti") else ""}
+	waktu = get_datetime(terakhir) if terakhir else None
+	if waktu and waktu.year > 2000:  # a cleared Datetime can read back as 0001-01-01
+		hasil["data_per"] = waktu.strftime("%H:%M")
+		hasil["jeda_menit"] = max(0, int((now_datetime() - waktu).total_seconds() // 60))
+	return hasil
 
 
 @frappe.whitelist(methods=["GET"])
