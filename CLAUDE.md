@@ -145,6 +145,8 @@ so use `python3.14`).
     replication itself (`log.catat_banyak`). Those records' paint thickness doesn't match their old trail's Tebal Cat row (known gap until
     the planned wipe and reseed, Status 0).
     Those records have no Tebal Plat afkir (the new seed does).
+    No sample value may hold `<` or `>`: the on-prem copy refuses them and stops pulling (`_check_seed` asserts it;
+    station 10's afkir text is `TEBAL_AFKIR`, and `bpt/patches/jejak_tanpa_sudut.py` rewrote the old "< 1,905" rows).
 - **Packages (Jesse 2026-10-22, priced per BPT per month in the pricing doc):** `Company.bpt_paket`, Pro or Max (blank
   counts as Max; `ensure_setup` fills blanks with Max). Set by Administrator in the Company form; saving it re-scopes the
   company's users (doc_events → `peran.ubah`; restart `bench start` after editing hooks.py or the change waits for the
@@ -333,7 +335,8 @@ Jesse's layout rules:
 ## Tools (`tools/`)
 
 Playwright and sim scripts; what each one checks and needs (the Chromium build, the bench path, `bench start`):
-`.claude/rules/tools.md`. `/run-checks` picks the ones a change needs.
+`.claude/rules/tools.md`. The two-site replication test (`ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`)
+runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
 
 ## Status (2026-10-16; delete when done)
 

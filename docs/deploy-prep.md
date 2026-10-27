@@ -147,6 +147,18 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   `bpt_salinan_token_file` (file with `key:secret`, mode 0400/0600); `bpt_salinan_sertifikat` (client certificate);
   `bpt_salinan_kunci_privat` (its private key, 0400/0600); `bpt_salinan_ca` (our private CA, the only trust anchor);
   optional `bpt_salinan_proxy` (`http(s)://host:port`). A missing or loose-permission file stops the puller ("config-salinan").
+- **Certificates (found by the two-site test, Task 13):** the copy's Python (3.13+) verifies with
+  `VERIFY_X509_STRICT`: the cloud's server certificate must carry an Authority Key Identifier (and the CA proper
+  extensions), or every pull fails as `jaringan` with "Missing Authority Key Identifier" in a manual `Klien()` call.
+  Check Pertamina's or our CA's certificates before go-live (`openssl x509 -noout -text | grep "Authority Key"`).
+  The dev stand-in for the whole chain is `tools/ca_dev.sh` + `tools/gerbang_dev.py` + `tools/e2e_salinan.sh`
+  (`.claude/rules/tools.md`).
+- **Data the copy refuses:** `periksa` stops the puller (tahap Berhenti) on any `<` or `>` in a replicated value. The
+  seed's Tebal Plat afkir text had one ("< 1,905"); `bpt.patches.jejak_tanpa_sudut` rewrites it on `migrate`, so
+  migrate the cloud before `isi_awal`. A System Manager typing `<` or `>` into a replicated field on the cloud stops
+  the copy the same way (fix the value on the cloud, then `salinan.lanjutkan` on the copy).
+- **Setup wizard and modes:** the wizard's own user gets every role, and the cloud refuses Pertamina roles on save;
+  run the wizard without a user (Administrator only), or create users afterwards with the roles of their mode.
 - **Copy processes:** the scheduler must run (`putaran_terjadwal` fires every minute) and a worker must serve the
   `long` queue (`cocok.malam` daily, `cocok.penuh` weekly).
 - **Copy egress:** the only outbound traffic is mTLS HTTPS to the cloud replication host (through the optional proxy), which

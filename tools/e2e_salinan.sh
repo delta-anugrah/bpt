@@ -1,0 +1,546 @@
+#!/bin/bash
+# End-to-end test of replication between two real local sites through the dev mTLS gate (P3 Task 13, spec §6.5,
+# §6.6, §11 in part; the real nginx and the negative tests are P4). DEV SITES ONLY: it writes on both sites.
+#
+#   tools/e2e_salinan.sh siapkan <folder>   once: prepares both sites (below)
+#   tools/e2e_salinan.sh uji <folder>       the seven checks; stops at the first that fails (exit 1)
+#
+# <folder> (or env E2E_DIR) holds what tools/ca_dev.sh wrote (CA, server and client certificates, the gate secret)
+# plus the replication token and a state file; keep it outside any git repo. Env: BPT_BENCH (the bench folder,
+# default ~/Desktop/bpt-bench), CLOUD (default cloud.localhost, bpt_mode sumber), ONPREM (default onprem.localhost,
+# bpt_mode salinan), WEB (default http://127.0.0.1:8001, `bench start`'s web server, which serves every site by
+# Host header), PORT (the gate's, default 8443). Both sites must exist with erpnext + bpt and the setup wizard done
+# (`bench new-site` needs the MariaDB root password: the developer runs it). `siapkan` disables both schedulers, so
+# only this script runs `putaran` (`uji` refuses otherwise). Needs `bench start`, python3.14 and `npm ci` in
+# tools/ (Playwright, step 7).
+#
+# siapkan: cloud `seed_demo(days=1)` (only when it has no retests), `log.isi_awal` (once), the replication client
+# `buat_klien` (token in <folder>/token, 0600), site config `bpt_replikasi_gerbang` and `bpt_replikasi_klien` (the
+# client certificate's SHA-256, ip 127.0.0.1/32), today's stock closed for SMD (so a DO can ship); on-prem site config
+# `bpt_salinan_*` (URL https://localhost:<PORT>).
+#
+# uji (the script starts tools/gerbang_dev.py itself and stops it on exit):
+#   1. salinan.muat_awal: Workstation Type, Plant Floor, Workstation, Tabung LPG, Retest Tabung and Jejak counts are
+#      equal on both sites; cocok.cocokkan over 35 days repairs 0 and finds no extra names.
+#   2. cloud: a Workstation's status, a Workstation Type renamed (and back), a DO submitted then cancelled -> putaran
+#      -> the copy follows (Beredar, then Siap Kirim again).
+#   3. a Retest Tabung deleted on the cloud -> gone from the copy's table, in Arsip Replikasi.
+#   4. the copy changes one BPT's Alokasi -> putaran -> the cloud has the figure, its `modified` unchanged.
+#   5. gate down -> putaran -> tahap Gagal, jeda ~60 s (±20 %); gate up, wait out the backoff -> Normal.
+#   6. a BPT owner signing in on the copy (role written by SQL: the copy refuses it on save) and a Pertamina user
+#      signing in on the cloud (same) are refused; the throwaway users are deleted afterwards.
+#   7. BPT Live on the copy as an Admin Pertamina (temporary password, OTP, ganti_sandi; a wrong old password is a
+#      417, not a logout): the "Data per" badge shows, the Asisten button does not.
+set -euo pipefail
+
+aksi=${1:?usage: tools/e2e_salinan.sh siapkan|uji <folder>}
+E=${2:-${E2E_DIR:?usage: tools/e2e_salinan.sh siapkan|uji <folder>}}
+E=$(cd "$E" && pwd -P)
+REPO=$(cd "$(dirname "$0")/.." && pwd -P)
+BENCH=${BPT_BENCH:-$HOME/Desktop/bpt-bench}
+CLOUD=${CLOUD:-cloud.localhost}
+ONPREM=${ONPREM:-onprem.localhost}
+WEB=${WEB:-http://127.0.0.1:8001}
+PORT=${PORT:-8443}
+export E2E_DIR=$E E2E_WEB=$WEB E2E_CLOUD=$CLOUD E2E_ONPREM=$ONPREM
+
+for f in ca.crt server.crt server.key klien.crt klien.key gerbang; do
+	[ -f "$E/$f" ] || { echo "missing $E/$f: run tools/ca_dev.sh $E first" >&2; exit 2; }
+done
+
+langkah() { printf '\n== %s\n' "$*"; }
+MULAI=${MULAI:-1}  # MULAI=6 starts at check 6 (to re-run a later check after a fix; the earlier ones are skipped)
+ikut() { [ "$1" -ge "$MULAI" ]; }
+
+# py <site>: runs the Python on stdin against <site> as Administrator, in the bench's env. Helpers in scope:
+# frappe, json, E (the folder), keadaan()/simpan(k, v) (the state file), cek(cond, msg) (fails the step).
+PRELUDE='
+import json, os, sys
+import frappe
+frappe.init(site=os.environ["E2E_SITE"], sites_path=".")
+frappe.connect()
+frappe.set_user("Administrator")
+from bpt.utils import relax_snapshot_isolation
+relax_snapshot_isolation()
+E = os.environ["E2E_DIR"]
+BERKAS = os.path.join(E, "e2e.json")
+def keadaan():
+	try:
+		with open(BERKAS) as f:
+			return json.load(f)
+	except FileNotFoundError:
+		return {}
+def simpan(k, v):
+	d = keadaan()
+	d[k] = v
+	with open(BERKAS, "w") as f:
+		json.dump(d, f, indent=1, default=str)
+def cek(syarat, pesan):
+	if not syarat:
+		print("GAGAL: " + pesan, flush=True)
+		raise SystemExit(1)
+try:
+	exec(compile(sys.stdin.read(), "<e2e " + frappe.local.site + ">", "exec"), globals())
+finally:
+	frappe.destroy()
+'
+py() {
+	(cd "$BENCH/sites" && E2E_SITE="$1" "$BENCH/env/bin/python" -c "$PRELUDE")
+}
+
+mode_ok() {
+	py "$CLOUD" <<'PY'
+from bpt.replikasi import mode
+cek(mode() == "sumber", f"{frappe.local.site} must be bpt_mode sumber, is {mode()!r}")
+from frappe.utils.scheduler import is_scheduler_disabled
+cek(is_scheduler_disabled(), f"{frappe.local.site}: scheduler on (run siapkan, or bench disable-scheduler)")
+PY
+	py "$ONPREM" <<'PY'
+from bpt.replikasi import mode
+cek(mode() == "salinan", f"{frappe.local.site} must be bpt_mode salinan, is {mode()!r}")
+from frappe.utils.scheduler import is_scheduler_disabled
+cek(is_scheduler_disabled(), f"{frappe.local.site}: scheduler on (run siapkan, or bench disable-scheduler)")
+PY
+}
+
+if [ "$aksi" = siapkan ]; then
+	# only this script runs putaran: a cron round would race it for the lock (`sibuk`) and pull its changes first
+	(cd "$BENCH" && bench --site "$CLOUD" disable-scheduler && bench --site "$ONPREM" disable-scheduler)
+	mode_ok
+	langkah "siapkan: cloud data, change log, replication client"
+	py "$CLOUD" <<'PY'
+from frappe.utils import nowdate
+from bpt import setup, stok
+from bpt.replikasi import log, sumber
+if not frappe.db.count("Retest Tabung"):
+	print(setup.seed_demo(days=1))
+if not keadaan().get("isi_awal"):
+	print("isi_awal", log.isi_awal())
+	simpan("isi_awal", nowdate())
+KLIEN = "replikasi@onprem.invalid"
+if not frappe.db.exists("User", KLIEN) or not os.path.exists(os.path.join(E, "token")):
+	print(sumber.buat_klien(KLIEN, os.path.join(E, "token")))
+# today's stock closed for SMD (seed_demo(days=1) closes none): consumables in, the day's cylinders received, so
+# its passed cylinders are in the gudang and a DO can ship them (pengiriman.validate)
+pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
+company = frappe.db.get_value("Plant Floor", pf, "company")
+hari = frappe.utils.getdate(nowdate())
+if not stok.tutup_terakhir(company) or stok.tutup_terakhir(company) < hari:
+	stok.entry(company, "Material Receipt", setup.STOK_AWAL, tanggal=hari, jam="00:00:01")
+	n = frappe.db.count("Retest Tabung", {"plant_floor": pf, "tanggal": hari})
+	stok.entry(company, "Material Receipt", [(stok.TABUNG, n)], tanggal=hari, jam="00:00:02", bpt_tanggal=hari)
+frappe.db.commit()
+PY
+	SIDIK=$(openssl x509 -in "$E/klien.crt" -outform DER | shasum -a 256 | cut -d' ' -f1)
+	cd "$BENCH"
+	bench --site "$CLOUD" set-config bpt_replikasi_gerbang "$(cat "$E/gerbang")"
+	bench --site "$CLOUD" set-config -p bpt_replikasi_klien \
+		"{\"replikasi@onprem.invalid\": {\"sidik\": [\"$SIDIK\"], \"ip\": [\"127.0.0.1/32\"]}}"
+	bench --site "$ONPREM" set-config bpt_salinan_url "https://localhost:$PORT"
+	bench --site "$ONPREM" set-config bpt_salinan_token_file "$E/token"
+	bench --site "$ONPREM" set-config bpt_salinan_sertifikat "$E/klien.crt"
+	bench --site "$ONPREM" set-config bpt_salinan_kunci_privat "$E/klien.key"
+	bench --site "$ONPREM" set-config bpt_salinan_ca "$E/ca.crt"
+	echo "siap. Next: tools/e2e_salinan.sh uji $E"
+	exit 0
+fi
+[ "$aksi" = uji ] || { echo "usage: tools/e2e_salinan.sh siapkan|uji <folder>" >&2; exit 2; }
+
+GPID=""
+gerbang_naik() {
+	python3.14 "$REPO/tools/gerbang_dev.py" --dengar "127.0.0.1:$PORT" --ke "$WEB" --host "$CLOUD" \
+		--ca "$E/ca.crt" --cert "$E/server.crt" --key "$E/server.key" --gerbang-file "$E/gerbang" \
+		>>"$E/gerbang.log" 2>&1 &
+	GPID=$!
+	for _ in $(seq 50); do
+		nc -z 127.0.0.1 "$PORT" 2>/dev/null && return 0
+		kill -0 "$GPID" 2>/dev/null || { echo "gerbang_dev.py did not start (see $E/gerbang.log)" >&2; exit 1; }
+		sleep 0.1
+	done
+	echo "gerbang_dev.py is not listening on $PORT" >&2
+	exit 1
+}
+gerbang_turun() {
+	if [ -n "$GPID" ]; then
+		kill "$GPID" 2>/dev/null || true
+		wait "$GPID" 2>/dev/null || true
+		GPID=""
+	fi
+}
+trap gerbang_turun EXIT
+
+if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then
+	echo "port $PORT is in use: stop the other gate first (this script runs its own)" >&2
+	exit 2
+fi
+mode_ok
+gerbang_naik
+
+PUTARAN='
+from bpt.replikasi import salinan
+h = salinan.putaran()
+print("putaran:", h, frappe.db.get_single_value("Status Replikasi", "tahap"), frappe.db.get_single_value("Status Replikasi", "alasan") or "")
+cek(h == "ok", f"putaran answered {h}")
+'
+putaran() { echo "$PUTARAN" | py "$ONPREM"; }
+
+# --------------------------------------------------------------------------------------------------------------
+if ikut 1; then
+langkah "1. muat_awal, equal counts, cocokkan 35 days"
+py "$ONPREM" <<'PY'
+from bpt.replikasi import salinan
+if frappe.db.get_single_value("Status Replikasi", "tahap") == "Berhenti":
+	cek(False, f"the copy is stopped ({frappe.db.get_single_value('Status Replikasi', 'alasan')}): fix it, then salinan.lanjutkan")
+hasil = salinan.muat_awal()
+print("muat_awal:", hasil, "kursor", frappe.db.get_single_value("Status Replikasi", "kursor"))
+cek(hasil == "ok", f"muat_awal answered {hasil}")
+PY
+HITUNG='
+DT = ("Workstation Type", "Plant Floor", "Workstation", "Tabung LPG", "Retest Tabung", "Jejak Proses Tabung")
+print(json.dumps({dt: frappe.db.count(dt) for dt in DT}))
+'
+H_CLOUD=$(echo "$HITUNG" | py "$CLOUD" | tail -1)
+H_ONPREM=$(echo "$HITUNG" | py "$ONPREM" | tail -1)
+echo "cloud:   $H_CLOUD"
+echo "on-prem: $H_ONPREM"
+[ "$H_CLOUD" = "$H_ONPREM" ] || { echo "GAGAL: counts differ"; exit 1; }
+py "$ONPREM" <<'PY'
+from frappe.utils import add_days, getdate, nowdate
+from bpt.replikasi import cocok, salinan
+h = cocok.cocokkan(salinan.Klien(), getdate(add_days(nowdate(), -34)), getdate(nowdate()))
+print("cocokkan:", {k: v for k, v in h.items() if k != "lebih"}, "lebih", h["lebih"][:5])
+cek(h["hasil"] == "ok" and h["selesai"], f"cocokkan {h['hasil']} {h['alasan']}")
+cek(h["diperbaiki"] == 0 and h["lebih"] == [] and not h["ditolak"], "the copy differs from the cloud after muat_awal")
+PY
+fi
+
+# --------------------------------------------------------------------------------------------------------------
+if ikut 2; then
+langkah "2. cloud: Workstation status, Workstation Type rename, DO submit and cancel -> putaran"
+py "$CLOUD" <<'PY'
+ws = frappe.db.get_value("Workstation", {"bpt_stasiun": 9, "plant_floor": ("is", "set")}, ["name", "status"], as_dict=True)
+baru = "Maintenance" if ws.status != "Maintenance" else "Production"
+d = frappe.get_doc("Workstation", ws.name)
+d.status = baru
+d.save(ignore_permissions=True)
+simpan("ws", [ws.name, baru])
+frappe.rename_doc("Workstation Type", "Manual", "Manual E2E", force=True)
+frappe.db.commit()
+print("cloud:", ws.name, ws.status, "->", baru, "; Workstation Type Manual -> Manual E2E")
+PY
+putaran
+py "$ONPREM" <<'PY'
+ws, status = keadaan()["ws"]
+cek(frappe.db.get_value("Workstation", ws, "status") == status, f"{ws} status did not follow")
+cek(frappe.db.exists("Workstation Type", "Manual E2E") and not frappe.db.exists("Workstation Type", "Manual"), "rename not applied")
+n = frappe.db.count("Workstation", {"workstation_type": "Manual E2E"})
+cek(n > 0 and not frappe.db.count("Workstation", {"workstation_type": "Manual"}), "Workstation links did not follow the rename")
+print("on-prem:", ws, status, "; Manual E2E on", n, "Workstations")
+PY
+py "$CLOUD" <<'PY'
+frappe.rename_doc("Workstation Type", "Manual E2E", "Manual", force=True)
+from bpt import peran, stok
+pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
+company = frappe.db.get_value("Plant Floor", pf, "company")
+tutup = stok.tutup_terakhir(company)
+cek(tutup, "no closed stock day for SMD: run tools/e2e_salinan.sh siapkan first")
+kode = frappe.get_all("Tabung LPG", filters={"bpt_terakhir": pf, "status": "Siap Kirim", "retest_terakhir": ("<=", tutup), "do_terakhir": ("is", "not set")}, pluck="name", limit=2, order_by="name")
+cek(len(kode) == 2, "no Siap Kirim cylinders in SMD's gudang")
+dn = frappe.get_doc({
+	"doctype": "Delivery Note", "customer": frappe.db.get_value("Customer", {}), "company": company,
+	"items": [{"item_code": stok.TABUNG, "qty": 2, "rate": 0, "allow_zero_valuation_rate": 1, "warehouse": stok.gudang(company)}],
+	"bpt_tabung": [{"tabung": k} for k in kode],
+}).insert(ignore_permissions=True)
+dn.submit()
+frappe.db.commit()
+simpan("do", [dn.name, kode])
+print("cloud: DO", dn.name, "submitted:", kode, frappe.get_all("Tabung LPG", filters={"name": ("in", kode)}, pluck="status"))
+PY
+putaran
+py "$ONPREM" <<'PY'
+dn, kode = keadaan()["do"]
+st = frappe.get_all("Tabung LPG", filters={"name": ("in", kode)}, pluck="status")
+cek(st == ["Beredar", "Beredar"], f"the copy did not see the DO: {st}")
+cek(frappe.db.exists("Workstation Type", "Manual") and not frappe.db.exists("Workstation Type", "Manual E2E"), "rename back not applied")
+print("on-prem: shipped", kode, st, "; Workstation Type back to Manual")
+PY
+py "$CLOUD" <<'PY'
+dn, kode = keadaan()["do"]
+frappe.get_doc("Delivery Note", dn).cancel()
+frappe.db.commit()
+print("cloud: DO", dn, "cancelled:", frappe.get_all("Tabung LPG", filters={"name": ("in", kode)}, pluck="status"))
+PY
+putaran
+py "$ONPREM" <<'PY'
+dn, kode = keadaan()["do"]
+st = frappe.get_all("Tabung LPG", filters={"name": ("in", kode)}, pluck="status")
+cek(st == ["Siap Kirim", "Siap Kirim"], f"the copy did not see the cancel: {st}")
+print("on-prem: after cancel", kode, st)
+PY
+fi
+
+# --------------------------------------------------------------------------------------------------------------
+if ikut 3; then
+langkah "3. a Retest Tabung deleted on the cloud -> archived on the copy"
+py "$CLOUD" <<'PY'
+nama = frappe.db.sql("""select r.name from `tabRetest Tabung` r where not exists (select 1 from `tabTabung Dikirim` d
+	where d.retest = r.name) order by r.creation desc limit 1""", pluck=True)[0]
+frappe.delete_doc("Retest Tabung", nama, ignore_permissions=True, force=True)
+frappe.db.commit()
+simpan("hapus", nama)
+print("cloud: deleted", nama)
+PY
+putaran
+py "$ONPREM" <<'PY'
+nama = keadaan()["hapus"]
+cek(not frappe.db.exists("Retest Tabung", nama), f"{nama} is still in the copy's table")
+cek(not frappe.db.count("Jejak Proses Tabung", {"parent": nama}), f"{nama}'s trail rows stayed")
+a = frappe.db.get_value("Arsip Replikasi", {"ref_doctype": "Retest Tabung", "nama": nama}, ["name", "status"], as_dict=True)
+cek(a and a.status == "Diarsip", f"{nama} is not in Arsip Replikasi")
+print("on-prem:", nama, "gone, archived as", a.name, a.status)
+PY
+fi
+
+# --------------------------------------------------------------------------------------------------------------
+if ikut 4; then
+langkah "4. the copy changes one BPT's Alokasi -> putaran -> the cloud has it, modified unchanged"
+py "$CLOUD" <<'PY'
+pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
+r = frappe.db.get_value("Alokasi Tabung", {"plant_floor": pf}, ["name", "alokasi_harian", "modified"], as_dict=True)
+cek(r, f"no Alokasi Tabung row for {pf} on the cloud")
+simpan("alokasi_cloud", [r.name, str(r.modified)])
+print("cloud before:", r.name, r.alokasi_harian, r.modified)
+PY
+py "$ONPREM" <<'PY'
+import random
+pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
+nama = frappe.db.get_value("Alokasi Tabung", {"plant_floor": pf})
+cek(nama, f"no Alokasi Tabung row for {pf} on the copy")
+d = frappe.get_doc("Alokasi Tabung", nama)
+d.alokasi_harian = random.Random().randint(1000, 1999) if d.alokasi_harian != 1500 else 1501
+d.save(ignore_permissions=True)
+frappe.db.commit()
+simpan("alokasi", [pf, d.alokasi_harian])
+print("on-prem:", nama, "alokasi_harian ->", d.alokasi_harian)
+PY
+putaran
+py "$CLOUD" <<'PY'
+pf, nilai = keadaan()["alokasi"]
+nama, modified = keadaan()["alokasi_cloud"]
+r = frappe.db.get_value("Alokasi Tabung", nama, ["alokasi_harian", "modified", "diubah_salinan"], as_dict=True)
+cek(r.alokasi_harian == nilai, f"the cloud has {r.alokasi_harian}, the copy {nilai}")
+cek(str(r.modified) == modified, f"the cloud's modified moved: {modified} -> {r.modified}")
+print("cloud after:", nama, r.alokasi_harian, "modified", r.modified, "diubah_salinan", r.diubah_salinan)
+PY
+fi
+
+# --------------------------------------------------------------------------------------------------------------
+if ikut 5; then
+langkah "5. gate down -> Gagal with a ~60 s backoff; gate up -> Normal after the backoff"
+gerbang_turun
+py "$ONPREM" <<'PY'
+from bpt.replikasi import salinan
+h = salinan.putaran()
+s = {k: frappe.db.get_single_value("Status Replikasi", k) for k in ("tahap", "alasan", "jeda_detik", "jalan_lagi", "gagal_berturut")}
+print("putaran:", h, s)
+cek(h == "gagal" and s["tahap"] == "Gagal", "a dead gate must give tahap Gagal")
+cek(48 <= int(s["jeda_detik"]) <= 72 and s["gagal_berturut"] == 1, f"first backoff must be 60 s ±20 %: {s['jeda_detik']}")
+cek(salinan.putaran() == "jeda", "a round inside the backoff must wait")
+simpan("jalan_lagi", str(s["jalan_lagi"]))
+PY
+gerbang_naik
+TUNGGU=$(py "$ONPREM" <<'PY' | tail -1
+from frappe.utils import get_datetime, now_datetime
+print(max(0, int((get_datetime(keadaan()["jalan_lagi"]) - now_datetime()).total_seconds()) + 2))
+PY
+)
+echo "waiting ${TUNGGU}s for the backoff"
+sleep "$TUNGGU"
+py "$ONPREM" <<'PY'
+from bpt.replikasi import salinan
+h = salinan.putaran()
+s = {k: frappe.db.get_single_value("Status Replikasi", k) for k in ("tahap", "alasan", "jeda_detik", "gagal_berturut")}
+print("putaran:", h, s)
+cek(h == "ok" and s["tahap"] == "Normal" and s["gagal_berturut"] == 0, "the copy did not recover")
+PY
+fi
+
+# --------------------------------------------------------------------------------------------------------------
+if ikut 6; then
+langkah "6. owner on the copy and Pertamina on the cloud are refused at sign-in"
+# login(site, user, pw[, otp secret]) -> (status, the user the cookie jar is signed in as or None, message). The
+# session is judged by asking the server who the jar is (get_logged_user), not by the cookie: the dev server has
+# been seen to answer step 1 of a 2FA sign-in with a cookie `sid=Administrator`, which names no session (403).
+LOGIN='
+import requests
+from frappe.sessions import clear_sessions
+def login(site, user, pw, rahasia=None):
+	s = requests.Session()
+	s.trust_env = False
+	r = s.post(os.environ["E2E_WEB"] + "/api/method/login", data={"usr": user, "pwd": pw}, headers={"Host": site})
+	j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+	if r.status_code == 200 and j.get("tmp_id") and rahasia:
+		import pyotp
+		r = s.post(os.environ["E2E_WEB"] + "/api/method/login", data={"otp": pyotp.TOTP(rahasia).now(), "tmp_id": j["tmp_id"]}, headers={"Host": site})
+		j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+	wer = s.get(os.environ["E2E_WEB"] + "/api/method/frappe.auth.get_logged_user", headers={"Host": site})
+	siapa = wer.json().get("message") if wer.status_code == 200 else None
+	print("  cookie sid:", repr(s.cookies.get("sid")), "-> get_logged_user", wer.status_code, repr(siapa))
+	return r.status_code, (siapa if siapa not in (None, "Guest") else None), j.get("message")
+def pengguna_uji(email, pw):
+	"""A throwaway user with no role (the mode refuses the role on save: peran_sql adds it afterwards)."""
+	from frappe.utils.password import update_password
+	if frappe.db.exists("User", email):
+		hapus_uji(email)
+	frappe.get_doc({"doctype": "User", "email": email, "first_name": "E2E", "send_welcome_email": 0, "user_type": "System User"}).insert(ignore_permissions=True)
+	update_password(email, pw)
+	frappe.db.commit()
+def peran_sql(email, role):
+	frappe.db.sql("""insert into `tabHas Role` (name, parent, parenttype, parentfield, role, creation, modified, owner, modified_by)
+		values (%s, %s, "User", "roles", %s, now(), now(), "Administrator", "Administrator")""", (frappe.generate_hash(length=10), email, role))
+	frappe.db.commit()
+def hapus_uji(email):
+	frappe.db.delete("Has Role", {"parent": email})
+	clear_sessions(email, force=True)
+	frappe.delete_doc("User", email, ignore_permissions=True, force=True)
+	frappe.db.commit()
+'
+py "$ONPREM" <<PY
+$LOGIN
+from frappe.twofactor import get_otpsecret_for_, set_default
+from bpt import peran
+EMAIL, PW = "pemilik.e2e@sumedang.test", frappe.generate_hash(length=20) + "aA1!"
+try:
+	pengguna_uji(EMAIL, PW)
+	set_default(f"{EMAIL}_otplogin", 1)  # enrolled, so step 1 sends no QR e-mail and step 2 is a real OTP
+	rahasia = get_otpsecret_for_(EMAIL)
+	frappe.db.commit()
+	# control: the same user without the owner role signs in with its OTP, so the refusal below is the role's
+	kode, sid, pesan = login(frappe.local.site, EMAIL, PW, rahasia)
+	print("on-prem control (no role) sign-in:", kode, sid)
+	cek(kode == 200 and sid == EMAIL, "control: a user with no role and a valid OTP must sign in on the copy")
+	clear_sessions(EMAIL, force=True)
+	frappe.db.commit()
+	peran_sql(EMAIL, peran.PEMILIK)
+	kode, sid, pesan = login(frappe.local.site, EMAIL, PW, rahasia)
+	frappe.db.rollback()
+	print("on-prem owner sign-in:", kode, sid, repr(pesan))
+	cek(kode in (401, 403) and not sid and not frappe.db.count("Sessions", {"user": EMAIL}), "an owner signed in on the copy")
+finally:
+	hapus_uji(EMAIL)
+	from frappe.twofactor import clear_default
+	clear_default(f"{EMAIL}_otplogin")
+	clear_default(f"{EMAIL}_otpsecret")
+	frappe.db.commit()
+PY
+py "$CLOUD" <<PY
+$LOGIN
+from bpt import peran
+EMAIL, PW = "pertamina.e2e@contoh.invalid", frappe.generate_hash(length=20) + "aA1!"
+try:
+	pengguna_uji(EMAIL, PW)
+	kode, sid, pesan = login(frappe.local.site, EMAIL, PW)
+	print("cloud control (no role) sign-in:", kode, sid)
+	cek(kode == 200 and sid == EMAIL, "control: a user with no role must sign in on the cloud")
+	clear_sessions(EMAIL, force=True)
+	frappe.db.commit()
+	peran_sql(EMAIL, peran.PERTAMINA)
+	kode, sid, pesan = login(frappe.local.site, EMAIL, PW)
+	print("cloud Pertamina sign-in:", kode, sid, repr(pesan))
+	frappe.db.rollback()
+	cek(kode in (401, 403) and not sid and not frappe.db.count("Sessions", {"user": EMAIL}), "a Pertamina user signed in on the cloud")
+finally:
+	hapus_uji(EMAIL)
+PY
+fi
+
+# --------------------------------------------------------------------------------------------------------------
+if ikut 7; then
+langkah "7. BPT Live on the copy as Admin Pertamina: 'Data per' badge, no Asisten button"
+ADMIN=admin.e2e@pertamina.invalid
+RAHASIA_ADMIN=$(py "$ONPREM" <<PY | tail -1
+from frappe.twofactor import get_otpsecret_for_, set_default
+from bpt.replikasi import akun
+EMAIL = "$ADMIN"
+pw = akun.sandi_sementara(EMAIL) if frappe.db.exists("User", EMAIL) else akun.buat_admin(EMAIL)
+set_default(f"{EMAIL}_otplogin", 1)  # enrolled: no QR e-mail (the copy has no outgoing mail)
+rahasia = get_otpsecret_for_(EMAIL)
+frappe.db.commit()
+print(json.dumps({"pw": pw, "otp": rahasia}))
+PY
+)
+(cd "$REPO/tools" && E2E_ADMIN=$ADMIN E2E_RAHASIA="$RAHASIA_ADMIN" node --input-type=module - <<'JS')
+import {chromium} from 'playwright-core';
+import crypto from 'node:crypto';
+
+const {pw, otp} = JSON.parse(process.env.E2E_RAHASIA);
+const base = `http://${process.env.E2E_ONPREM}:8001`.replace(':8001', ':' + new URL(process.env.E2E_WEB).port);
+const totp = (rahasia) => {  // RFC 6238, as pyotp: base32 secret, SHA-1, 30 s, 6 digits
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bit = '';
+  for (const c of rahasia.replace(/=+$/, '').toUpperCase()) bit += abc.indexOf(c).toString(2).padStart(5, '0');
+  const kunci = Buffer.from(bit.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const n = Buffer.alloc(8);
+  n.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const h = crypto.createHmac('sha1', kunci).update(n).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+};
+const gagal = (m) => { console.log('GAGAL: ' + m); process.exitCode = 1; };
+const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
+try {
+  const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();
+  const galatJs = [];
+  page.on('pageerror', (e) => galatJs.push(`${page.url()}: ${e?.stack || e?.message || JSON.stringify(e)}`));
+  page.on('response', (r) => { if (r.status() >= 400) console.log('  HTTP', r.status(), r.request().method(), r.url().replace(base, '').slice(0, 120)); });
+  page.on('console', (m) => { if (m.type() === 'error') console.log('  console:', m.text().slice(0, 200)); });
+  await page.goto(base + '/login');
+  const post = (path, data) => page.evaluate(async ([path, data]) => {
+    const r = await fetch(path, {method: 'POST', body: new URLSearchParams(data), headers: {Accept: 'application/json',
+      'X-Frappe-CSRF-Token': window.frappe?.csrf_token || ''}});
+    return {status: r.status, body: await r.json().catch(() => ({}))};
+  }, [path, data]);
+  const masuk = async (sandi) => {
+    const a = await post('/api/method/login', {usr: process.env.E2E_ADMIN, pwd: sandi});
+    if (a.status !== 200 || !a.body.tmp_id) return a;
+    return post('/api/method/login', {otp: totp(otp), tmp_id: a.body.tmp_id});
+  };
+  let r = await masuk(pw);
+  console.log('sign-in with the temporary password + OTP:', r.status);
+  if (r.status !== 200) throw new Error('admin sign-in failed: ' + JSON.stringify(r.body).slice(0, 200));
+  // the temporary-password gate: only ganti_sandi works; a wrong old password is a 417, the session stays
+  await page.goto(base + '/desk');
+  await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe.boot, null, {timeout: 60000});
+  const baru = 'E2e-' + crypto.randomBytes(9).toString('base64url') + '9!';
+  r = await post('/api/method/bpt.replikasi.akun.ganti_sandi', {pwd_lama: 'salah-' + pw, pwd_baru: baru});
+  console.log('ganti_sandi with a wrong old password:', r.status);
+  if (r.status !== 417) gagal('a wrong old password must be 417, got ' + r.status);
+  r = await post('/api/method/bpt.replikasi.akun.ganti_sandi', {pwd_lama: pw, pwd_baru: baru});
+  console.log('ganti_sandi:', r.status);
+  if (r.status !== 200) throw new Error('ganti_sandi failed: ' + JSON.stringify(r.body).slice(0, 300));
+  // while the temporary password stood, the gate answered Desk's own calls (getpage, events, notifications) with
+  // 403 by design (akun._gerbang_sandi) and Desk left an unhandled rejection; only BPT Live's errors count
+  galatJs.length = 0;
+
+  await page.goto(base + '/desk/bpt-live');
+  const lencana = page.locator('.data-per');
+  await lencana.waitFor({state: 'visible', timeout: 60000});
+  const teks = await lencana.textContent();
+  console.log('badge:', JSON.stringify(teks));
+  if (!/^Data per \d\d:\d\d$/.test(teks)) gagal('the badge must read "Data per HH:MM", got ' + teks);
+  await page.waitForTimeout(4000);  // the Asisten bundle mounts its button shortly after boot
+  const asisten = await page.locator('#bpt-asisten').count();
+  console.log('Asisten button:', asisten ? 'present' : 'absent');
+  if (asisten) gagal('the Asisten button shows on the copy');
+  const dialog = await page.locator('.modal.show .msgprint, .modal.show .modal-title').allTextContents();
+  if (dialog.length) gagal('a dialog shows on BPT Live: ' + dialog.join(' | '));
+  if (galatJs.length) gagal('JS errors: ' + galatJs.join(' | ').slice(0, 300));
+  await page.screenshot({path: process.env.E2E_DIR + '/e2e_bpt_live.png'});
+  console.log('still:', process.env.E2E_DIR + '/e2e_bpt_live.png');
+} finally {
+  await browser.close();
+}
+JS
+fi
+printf '\nE2E LULUS: checks %s-7 passed\n' "$MULAI"

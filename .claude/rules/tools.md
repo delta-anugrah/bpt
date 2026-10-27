@@ -65,6 +65,28 @@ ports) or fix the script.
   `sudah`). Prints `baru/sudah/tolak` per kiriman; exit 1 on any `tolak` or HTTP other than 200, 2 on bad arguments or
   key file. It commits real rows: the docstring has the cleanup commands (only `TIRUAN` rows). On this Mac:
   `--url http://127.0.0.1:8001 --host bpt.localhost`. TLS is always verified.
+- `tools/ca_dev.sh <folder>`, `python3.14 tools/gerbang_dev.py ...`, `tools/e2e_salinan.sh siapkan|uji <folder>`: the
+  two-site replication test (P3 Task 13), DEV ONLY. `ca_dev.sh` makes a throwaway CA, a server certificate for
+  `localhost` and a client certificate `onprem` (EC P-256, both key identifiers: Python 3.13+ refuses a certificate
+  without an Authority Key Identifier), keys and the gate secret `gerbang` 0600, prints the client certificate's
+  SHA-256 (`sidik`); it refuses a folder inside a git repo or an existing CA. `gerbang_dev.py` stands in for nginx
+  (stdlib only): listens on 127.0.0.1 only, TLS with a client certificate from that CA required, forwards only
+  `/api/method/bpt.replikasi.sumber.<tarik|ringkasan|daftar|ambil|alokasi>` to `--ke` with `--host`, overwrites
+  `X-BPT-Gerbang`, `X-BPT-Sertifikat` (escaped PEM) and `X-BPT-IP` (the peer) and drops `X-Forwarded-*`,
+  `X-Real-IP` and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
+  needs the MariaDB root password): `cloud.localhost` (bpt_mode sumber) and `onprem.localhost` (salinan), erpnext +
+  bpt, wizard done (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
+  (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
+  folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
+  `uji` starts its own gate and runs the seven checks, stopping at the first failure (exit 1): initial load with equal
+  counts and a clean 35-day `cocokkan`; a Workstation status, a Workstation Type rename (and back) and a DO submit and
+  cancel follow; a deleted retest is archived; an Alokasi edit reaches the cloud with its `modified` unchanged; gate
+  down gives Gagal with a ~60 s backoff and recovery; an owner on the copy and a Pertamina user on the cloud (roles
+  by SQL, with a no-role control sign-in first; deleted afterwards) are refused; BPT Live on the copy as an Admin
+  Pertamina (temporary password, OTP from the stored secret, `ganti_sandi` 417 on a wrong old password) shows "Data
+  per HH:MM" and no Asisten button, no JS error (Playwright; still `e2e_bpt_live.png` in the folder). `MULAI=6`
+  starts at a later check. It writes on both sites (DO, a deleted retest, an Admin Pertamina `admin.e2e@...` whose
+  password it resets every run): test sites only. About 4 minutes, a minute of it the backoff.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
 - `python3 port_twin.py`: see `twin.md`.
