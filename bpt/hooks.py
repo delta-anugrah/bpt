@@ -102,7 +102,11 @@ doc_events = {
 	"Workstation Type": {"validate": "bpt.utils.nama_aman", "before_rename": "bpt.utils.nama_aman"},
 	"User Permission": {"after_insert": "bpt.peran.ubah"},
 	# a Pertamina MOR user's region (User.bpt_mor); validate: no role of the other mode (replikasi/akun.py)
-	"User": {"validate": "bpt.replikasi.akun.cek_user", "on_update": "bpt.peran.ubah"},
+	# (on_update too: `ignore_validate` skips validate)
+	"User": {
+		"validate": "bpt.replikasi.akun.cek_user",
+		"on_update": ["bpt.replikasi.akun.cek_user", "bpt.peran.ubah"],
+	},
 	"Has Role": {
 		"before_insert": "bpt.replikasi.akun.cek_peran_baru",
 		"validate": "bpt.replikasi.akun.cek_peran_baru",

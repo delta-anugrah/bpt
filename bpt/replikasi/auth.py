@@ -42,6 +42,16 @@ def saring_token():
 	user = frappe.session.user
 	if user in ("", "Guest"):
 		return  # not authenticated: Frappe's own validate_auth raises AuthenticationError
+	from bpt.replikasi import akun
+
+	# a role of the other mode (e.g. written with SQL) loses its token, admins included (Administrator is never
+	# refused: `user_terlarang` skips it)
+	ini = akun.user_terlarang(user)
+	if ini:
+		replikasi.audit_terbatas(
+			"token", user, hasil="tolak:akun-mode", user=user, peran=sorted(ini), path=replikasi.jalur()
+		)
+		frappe.throw(TOLAK, frappe.PermissionError)
 	if replikasi.pengguna_replikasi(user):
 		_saring_replikasi(user)  # every request of this user, cookie session included
 		return
