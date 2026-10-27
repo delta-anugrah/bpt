@@ -56,7 +56,7 @@ VERSI = 1  # wire format version
 BATAS_PANGGIL = 120  # calls per JENDELA s per certificate; config bpt_replikasi_batas_panggil overrides
 JENDELA = 60
 BATAS_HALAMAN = 1000  # most log rows per tarik page
-BATAS_DETIK = 30  # max_statement_time of every endpoint's queries
+BATAS_DETIK = 30  # one request's time budget, and max_statement_time of every endpoint's queries
 RENTANG_MAKS = 400  # most days one ringkasan covers
 AMBIL_MAKS = 500  # most names one ambil returns
 
@@ -234,14 +234,41 @@ def halaman(kursor: int, batas: int) -> dict:
 	return _halaman(kursor, batas)[0]
 
 
-@contextmanager
-def _batas_waktu():
-	"""`max_statement_time` for this request's queries only: put back what the connection had, so a connection that
-	outlives the request (a worker, a console) keeps its own limit."""
-	lama = frappe.db.sql("select @@session.max_statement_time")[0][0]
-	frappe.db.sql("set session max_statement_time = %s", (BATAS_DETIK,))
+def _waktu_kueri_habis(e: Exception) -> bool:
+	"""A statement killed by max_statement_time (MariaDB 1969): Frappe passes it on as the driver's raw
+	OperationalError (its QueryTimeoutError is a lock wait timeout, 1205), so both are recognised here."""
+	if isinstance(e, frappe.QueryTimeoutError):
+		return True
+	cek = getattr(frappe.db, "is_statement_timeout", None)
 	try:
-		yield
+		return bool(cek and cek(e))
+	except Exception:
+		return False
+
+
+@contextmanager
+def _batas_waktu(jaga: frappe._dict, metode: str):
+	"""Time limits of one endpoint call. Yields the deadline (`time.monotonic()` + BATAS_DETIK) that `cocok` spends
+	query by query (`cocok._jatah`); every statement runs under `max_statement_time` (BATAS_DETIK, at least 1 s:
+	0 would mean no limit). A statement that times out (`_waktu_kueri_habis`; else a bare 500 with no id and
+	no closing audit line) or a spent budget is 417 "Waktu habis. ID" with a `tolak:waktu` audit line. The
+	connection gets its own max_statement_time back, so one that outlives the request keeps its limit."""
+	from bpt.replikasi import cocok
+
+	tenggat = time.monotonic() + BATAS_DETIK
+	lama = frappe.db.sql("select @@session.max_statement_time")[0][0]
+	frappe.db.sql("set session max_statement_time = %s", (max(1, BATAS_DETIK),))
+	try:
+		yield tenggat
+	except Exception as e:
+		if isinstance(e, cocok.WaktuHabis):
+			sebab = "anggaran"
+		elif _waktu_kueri_habis(e):
+			sebab = "kueri"
+		else:
+			raise
+		replikasi.audit(hasil="tolak:waktu", id=jaga.id, user=jaga.user, metode=metode, sebab=sebab)
+		frappe.throw(f"Waktu habis. ID {jaga.id}", frappe.ValidationError)
 	finally:
 		try:
 			frappe.db.sql("set session max_statement_time = %s", (lama,))
@@ -294,7 +321,7 @@ def tarik(versi: int | str, kursor: int | str, batas: int | str = 500) -> dict:
 	except TypeError, ValueError:
 		_tolak_parameter(jaga)
 
-	with _batas_waktu():
+	with _batas_waktu(jaga, "tarik"):
 		return _tarik(jaga, info, kursor, batas, mulai)
 
 
@@ -346,8 +373,8 @@ def ringkasan(versi: int | str | None = None, dari: str | None = None, sampai: s
 			raise ValueError
 	except TypeError, ValueError:
 		_tolak_parameter(jaga)
-	with _batas_waktu():
-		hasil = cocok.ringkasan(d, s)
+	with _batas_waktu(jaga, "ringkasan") as tenggat:
+		hasil = cocok.ringkasan(d, s, tenggat)
 	_ok(
 		jaga,
 		"ringkasan",
@@ -373,10 +400,10 @@ def daftar(versi: int | str | None = None, doctype: str | None = None, partisi: 
 		cocok.urai(doctype, partisi)
 	except ValueError:
 		_tolak_parameter(jaga)
-	with _batas_waktu():
+	with _batas_waktu(jaga, "daftar") as tenggat:
 		try:
-			hasil = cocok.daftar(doctype, partisi)
-		except frappe.ValidationError:
+			hasil = cocok.daftar(doctype, partisi, tenggat)
+		except cocok.PartisiBesar:
 			frappe.clear_messages()
 			replikasi.audit(hasil="tolak:partisi-besar", id=jaga.id, user=jaga.user, doctype=doctype)
 			frappe.throw(f"Partisi terlalu besar. ID {jaga.id}", frappe.ValidationError)
@@ -401,7 +428,7 @@ def ambil(versi: int | str | None = None, doctype: str | None = None, nama: str 
 			raise ValueError
 	except TypeError, ValueError:
 		_tolak_parameter(jaga)
-	with _batas_waktu():
+	with _batas_waktu(jaga, "ambil"):
 		hasil = skema.baca(doctype, daftar_nama)
 	_ok(jaga, "ambil", mulai, doctype=doctype, diminta=len(daftar_nama), baris=len(hasil))
 	return {"versi": VERSI, "id": jaga.id, "waktu_server": frappe.utils.now(), "rekaman": hasil}
@@ -561,9 +588,12 @@ def _check():
 	_check_halaman()
 
 	# the statement limit is this request's only: the connection gets its old value back, even on an error
+	from bpt.replikasi import cocok
+
 	lama_batas = frappe.db.sql("select @@session.max_statement_time")[0][0]
+	jaga_uji = frappe._dict(id=secrets.token_hex(8), user="cek")
 	try:
-		with _batas_waktu():
+		with _batas_waktu(jaga_uji, "cek"):
 			assert float(frappe.db.sql("select @@session.max_statement_time")[0][0]) == BATAS_DETIK
 			raise KeyError
 	except KeyError:
@@ -571,6 +601,26 @@ def _check():
 	assert frappe.db.sql("select @@session.max_statement_time")[0][0] == lama_batas, (
 		"max_statement_time left set"
 	)
+	# a statement that times out, and a spent budget: 417 "Waktu habis", the connection's value back
+	hari_uji = frappe.db.sql("select max(`tanggal`) from `tabRetest Tabung`")[0][0]
+	lama_jatah = cocok.JATAH_MAKS
+	for sebab in ("kueri", "anggaran"):
+		try:
+			with _batas_waktu(jaga_uji, "cek") as tenggat:
+				if sebab == "kueri":
+					cocok.JATAH_MAKS = 0.000001
+					cocok.ringkasan(hari_uji, hari_uji, tenggat)
+				else:
+					cocok.ringkasan(hari_uji, hari_uji, time.monotonic() - 1)
+			raise AssertionError(f"{sebab}: no timeout")
+		except frappe.ValidationError as e:
+			assert "Waktu habis" in str(e) and jaga_uji.id in str(e), f"{sebab}: {e}"
+			frappe.clear_messages()
+		finally:
+			cocok.JATAH_MAKS = lama_jatah
+		assert frappe.db.sql("select @@session.max_statement_time")[0][0] == lama_batas, (
+			f"{sebab}: max_statement_time left set"
+		)
 
 	def sertifikat(cn):
 		kunci = ec.generate_private_key(ec.SECP256R1())
@@ -884,6 +934,25 @@ def _check():
 				cocok.DAFTAR_MAKS = lama_maks
 			assert code == 417 and "Partisi terlalu besar" in body and id_dari(body), f"{code} {body[:200]}"
 
+			# a statement past its limit, and a spent budget: 417 "Waktu habis" with an id and a tolak:waktu line
+			id_waktu = {}
+			lama_detik, lama_jatah = BATAS_DETIK, cocok.JATAH_MAKS
+			for sebab in ("kueri", "anggaran"):
+				if sebab == "kueri":
+					cocok.JATAH_MAKS = 0.000001
+				else:
+					globals()["BATAS_DETIK"] = 0  # the WSGI app runs in this process
+				try:
+					code, _, body = call(
+						f"{pfx}ringkasan?versi=1&dari={hari}&sampai={hari}", headers=lengkap(baru)
+					)
+				finally:
+					globals()["BATAS_DETIK"], cocok.JATAH_MAKS = lama_detik, lama_jatah
+				assert code == 417 and "Waktu habis" in body and id_dari(body), (
+					f"{sebab}: {code} {body[:200]}"
+				)
+				id_waktu[sebab] = id_dari(body)
+
 			besar = quote(frappe.as_json([f"RTB-{i}" for i in range(AMBIL_MAKS + 1)]))
 			for q in (
 				f"ringkasan?versi=2&dari={hari}&sampai={hari}",
@@ -981,6 +1050,14 @@ def _check():
 			assert any(i in b and '"tolak:4b:' in b for b in isi.splitlines()), (
 				f"cookie plus the own key ({i}) was not refused by 4b"
 			)
+		for sebab, i in id_waktu.items():
+			assert any(
+				i in b
+				and '"hasil":"tolak:waktu"' in b
+				and f'"sebab":"{sebab}"' in b
+				and '"metode":"ringkasan"' in b
+				for b in isi.splitlines()
+			), f"no tolak:waktu audit line ({sebab}) for {i}"
 		for i in id_cocok:
 			assert any(i in b and '"hasil":"ok"' in b and '"metode"' in b for b in isi.splitlines()), (
 				f"no ok audit line for reconciliation call {i}"

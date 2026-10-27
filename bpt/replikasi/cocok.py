@@ -23,6 +23,7 @@ The formulas, which both sides must match exactly:
 """
 
 import re
+import time
 from datetime import date
 
 import frappe
@@ -39,6 +40,29 @@ PARTISI = {
 }
 DAFTAR_MAKS = 5000  # most rows one daftar answers; the copy asks for a larger partition in no other way
 PANJANG_NAMA = 140  # Frappe's name column (varchar(140))
+JATAH_MAKS = 30.0  # seconds: the most one statement may run inside a budget (`tenggat`)
+
+
+class PartisiBesar(frappe.ValidationError):
+	"""A partition over DAFTAR_MAKS rows (the endpoint answers it apart from a bad parameter)."""
+
+
+class WaktuHabis(Exception):
+	"""The request's time budget ran out before the next query."""
+
+
+def _jatah(tenggat: float | None) -> None:
+	"""Before each query of a budgeted call: refuse once `tenggat` (time.monotonic()) has passed, else let the next
+	statement run at most what is left (at least 1 s, at most JATAH_MAKS). max_statement_time is per statement, so
+	without this the six grouped scans of one ringkasan could hold the database 6 x 30 s, past gunicorn's timeout.
+	The caller (`sumber._batas_waktu`) puts the connection's own value back."""
+	if tenggat is None:
+		return
+	sisa = tenggat - time.monotonic()
+	if sisa <= 0:
+		raise WaktuHabis
+	frappe.db.sql("set session max_statement_time = %s", (min(JATAH_MAKS, max(1.0, sisa)),))
+
 
 _TANGGAL = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -96,10 +120,10 @@ def _anak(doctype: str) -> list[tuple[str, str]]:
 	return list(skema.REPLIKA[doctype].get("anak", {}).items())
 
 
-def ringkasan(dari: date, sampai: date) -> dict[str, dict[str, list]]:
+def ringkasan(dari: date, sampai: date, tenggat: float | None = None) -> dict[str, dict[str, list]]:
 	"""Per replicated DocType, partition key -> `[jumlah, hash_hex16]`. Retest Tabung only for `tanggal` in
 	`[dari, sampai]`; the other DocTypes always whole. A total-only DocType always has its "" key, [0, "0"*16] when
-	empty, so an empty cloud reads as empty, not as missing."""
+	empty, so an empty cloud reads as empty, not as missing. `tenggat`: see `_jatah`."""
 	hasil = {}
 	for dt in skema.REPLIKA:
 		if dt == "Retest Tabung":
@@ -108,12 +132,14 @@ def ringkasan(dari: date, sampai: date) -> dict[str, dict[str, list]]:
 			where, param = "1=1", ()
 		kunci = _kunci(dt)
 		per: dict[str, list] = {}
+		_jatah(tenggat)
 		for k, n, h in frappe.db.sql(
 			f"select {kunci} as k, count(*), bit_xor({_hash(dt, 'a')}) from `tab{dt}` a where {where} group by k",
 			param,
 		):
 			per[str(k)] = [int(n), int(h)]
 		for fieldname, dt_anak in _anak(dt):
+			_jatah(tenggat)
 			for k, h in frappe.db.sql(
 				f"select {kunci} as k, bit_xor({_hash(dt_anak, 'j')}) from `tab{dt}` a join `tab{dt_anak}` j "
 				f"on j.`parent` = a.`name` and j.`parenttype` = %s and j.`parentfield` = %s where {where} group by k",
@@ -126,21 +152,23 @@ def ringkasan(dari: date, sampai: date) -> dict[str, dict[str, list]]:
 	return hasil
 
 
-def daftar(doctype: str, partisi: str) -> dict[str, str]:
-	"""Name -> row hash (children XORed in) of one partition, at most DAFTAR_MAKS rows, else ValidationError.
-	A broken `doctype`/`partisi` is ValidationError too."""
+def daftar(doctype: str, partisi: str, tenggat: float | None = None) -> dict[str, str]:
+	"""Name -> row hash (children XORed in) of one partition, at most DAFTAR_MAKS rows, else PartisiBesar.
+	A broken `doctype`/`partisi` is a plain ValidationError. `tenggat`: see `_jatah`."""
 	try:
 		where, param = urai(doctype, partisi)
 	except ValueError:
 		frappe.throw("Parameter tidak valid.", frappe.ValidationError)
+	_jatah(tenggat)
 	baris = frappe.db.sql(
 		f"select a.`name`, {_hash(doctype, 'a')} from `tab{doctype}` a where {where} order by a.`name` limit %s",
 		(*param, DAFTAR_MAKS + 1),
 	)
 	if len(baris) > DAFTAR_MAKS:
-		frappe.throw(f"Partisi lebih dari {DAFTAR_MAKS} baris.", frappe.ValidationError)
+		frappe.throw(f"Partisi lebih dari {DAFTAR_MAKS} baris.", PartisiBesar)
 	hash_ = {n: int(h) for n, h in baris}
 	for fieldname, dt_anak in _anak(doctype):
+		_jatah(tenggat)
 		for n, h in frappe.db.sql(
 			f"select a.`name`, bit_xor({_hash(dt_anak, 'j')}) from `tab{doctype}` a join `tab{dt_anak}` j "
 			f"on j.`parent` = a.`name` and j.`parenttype` = %s and j.`parentfield` = %s where {where} "
@@ -243,17 +271,26 @@ def _check():
 		):
 			try:
 				daftar(dt, p)
+			except PartisiBesar:
+				raise AssertionError(f"daftar({dt!r}, {p!r}): a bad parameter is not PartisiBesar") from None
 			except frappe.ValidationError:
 				frappe.clear_messages()
 				continue
 			raise AssertionError(f"daftar({dt!r}, {p!r}) must raise ValidationError")
 
+		for f in (lambda t: ringkasan(h, h, t), lambda t: daftar("Retest Tabung", kunci, t)):
+			try:
+				f(time.monotonic() - 1)
+				raise AssertionError("a passed tenggat must raise WaktuHabis")
+			except WaktuHabis:
+				pass
+
 		lama = DAFTAR_MAKS
 		DAFTAR_MAKS = 3
 		try:
 			daftar("Retest Tabung", kunci)
-			raise AssertionError("daftar over DAFTAR_MAKS must raise ValidationError")
-		except frappe.ValidationError:
+			raise AssertionError("daftar over DAFTAR_MAKS must raise PartisiBesar")
+		except PartisiBesar:
 			frappe.clear_messages()
 		finally:
 			DAFTAR_MAKS = lama

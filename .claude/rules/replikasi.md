@@ -96,8 +96,13 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side).
   gone because a later (or not yet numbered) rename moved it away is skipped, not deleted: the rename's page carries
   the new name. `urutan_terakhir` is the page's last row, or `kursor` when empty. Names are compared folded
   (`_lipat`: casefold, trailing spaces dropped) like MariaDB's collation, because Frappe logs a rename's `old` as typed.
-- Every endpoint runs its queries under `max_statement_time = BATAS_DETIK` (30) through `sumber._batas_waktu()`,
-  which puts the connection's old value back afterwards. A broken parameter is 417 "Parameter tidak valid. ID"
+- Every endpoint runs inside `sumber._batas_waktu(jaga, metode)`: each statement under `max_statement_time`
+  (`BATAS_DETIK` 30), and one 30 s budget per request that `cocok` spends query by query (`cocok._jatah`: before each
+  query, refuse once the deadline passed, else limit the statement to what is left, 1 s to `JATAH_MAKS`), so the six
+  scans of one `ringkasan` can't hold the database 6 x 30 s. A statement killed by the limit (MariaDB 1969, which
+  Frappe passes on as the driver's raw OperationalError; its QueryTimeoutError is a lock wait) or a spent budget is
+  417 "Waktu habis. ID" with a `tolak:waktu` audit line (`metode`, `sebab` kueri or anggaran), never a bare 500. The
+  connection's old max_statement_time is put back afterwards. A broken parameter is 417 "Parameter tidak valid. ID"
   (`_tolak_parameter`, audit `tolak:parameter`, nothing echoed back); every success writes one `ok` audit line with
   `metode` and counts. `METODE` is `tarik`, `ringkasan`, `daftar`, `ambil` (nginx's `location =` list must match, P4).
 - **Content hashes** (`cocok.py`, §6.4): computed in MariaDB, the same SQL on both sides, no rows pulled into Python.
@@ -113,8 +118,11 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side).
   (YYYY-MM-DD, at most `RENTANG_MAKS` 400 days), the rest whole. On the seed site (72k retests, 1.2M Jejak rows,
   72k cylinders) 35 days take about 6 s; at 600 BPTs it would pass the 30 s limit (measure and split in P4).
   **`daftar(versi, doctype, partisi)`**: name -> row hash of one partition, at most `cocok.DAFTAR_MAKS` 5000 rows,
-  more is 417 "Partisi terlalu besar. ID". **`ambil(versi, doctype, nama)`**: `skema.baca` of a JSON list of at most
+  more is 417 "Partisi terlalu besar. ID" (only `cocok.PartisiBesar`, a ValidationError subclass, maps to it). **`ambil(versi, doctype, nama)`**: `skema.baca` of a JSON list of at most
   `AMBIL_MAKS` 500 names (each a string, <= 140 characters); missing names are left out.
+- Known gaps (P4): Retest Tabung rows with a NULL `tanggal` are in no ringkasan range and `cocok.urai` refuses a key
+  without a date, so they are never reconciled (the controller always sets `tanggal` today). `BATAS_PANGGIL` counts
+  a `ringkasan` (seconds of scans) the same as a `tarik` or `ambil`: its cost per call is not weighted.
 
 ## Notes for P3 (the on-prem puller)
 
