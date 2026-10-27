@@ -381,22 +381,42 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
 - **Transport:** hostname sendiri `mesin.<domain>` dengan server block yang hanya meneruskan path endpoint itu, TLS 1.2+,
   `limit_req`, body maksimal 1 MB. vhost utama tetap menolak header `Authorization`. mTLS per mesin dan daftar IP per
   BPT diputuskan saat vendor mesin jelas (§14); kodenya sudah menyediakan daftar IP opsional per mesin.
-- **Isi kiriman (versi 1):** `{"versi": 1, "retest": [...]}`, paling banyak 200 retest. Tiap retest: `id_mesin`
-  (unik per kejadian di mesin itu), `waktu_baca` (ISO 8601 dengan zona waktu), `kelas`, data tabung (`kode`,
-  `kode_pabrikan`, `no_seri`, `tahun_pembuatan`, `berat_tertulis`), hasil ukur (`gas_dibuang`, `bocor_awal`,
-  `valve_diganti`, `p1`, `p2`, `tebal_plat`, `berat_aktual`, `tebal_cat`, `torsi_valve`, `kode_stempel`,
-  `stempel_terbaca`) dan `jejak` (langkah 1 sampai 18: `langkah`, `waktu`, `hasil`, `status`, `bukti`).
+- **Isi kiriman (versi 1):** `{"versi": 1, "retest": [...]}` (POST JSON), 1 sampai 200 retest, body paling besar
+  1 MB. Tiap retest objek datar dengan kunci: `id_mesin` (unik per kejadian di mesin itu, `[A-Za-z0-9._:-]`, 1-64
+  karakter), `waktu_baca` (ISO 8601 **wajib dengan zona waktu**, mis. `2026-10-27T08:15:00+07:00`; paling lama 30 hari
+  lalu, paling jauh 5 menit ke depan dari jam cloud), `kelas` (`R1`-`R4`), data tabung `kode` (`[A-Za-z0-9][A-Za-z0-9._-]`,
+  1-64), `kode_pabrikan`, `no_seri` (ketiganya wajib), `tahun_pembuatan` (1970-tahun ini), `berat_tertulis` (4-6 kg, ikut
+  ke Tabung baru dan ke retest), hasil ukur `gas_dibuang` (0-3 kg), `bocor_awal`, `valve_diganti`, `stempel_terbaca`
+  (`true`/`false`/0/1), `p1` (1-100) dan `p2` (0-100, `p2 <= p1`; bilangan bulat; keduanya diisi, atau keduanya kosong
+  hanya untuk R2 atau `bocor_awal`), `tebal_plat` (0-5 mm), `berat_aktual` (3-7 kg), `tebal_cat` (0-500 µm, bulat),
+  `torsi_valve` (0-30 Nm), `kode_stempel`, dan `jejak` (0-18 baris: `langkah` 1-18 unik, `waktu` `HH:MM:SS`, `hasil`,
+  `status` `Lulus`/`Gagal`, `bukti` `IMG-<huruf/angka/->.jpg` atau kosong). Tipe JSON harus persis: angka bukan
+  string, `true` bukan angka, `35.0` bukan bilangan bulat, NaN/Infinity ditolak. Teks paling panjang 140 tanpa
+  `` < > " ' & ` `` dan tanpa karakter kontrol. Hasil ukur yang tidak ada boleh dikosongkan (`null` atau tidak dikirim).
+  Kunci `plant_floor` dan `bpt` diabaikan. Kunci lain yang tidak dikenal versi ini ditolak (`field-asing`); versi
+  berikut boleh menambah kunci (misal segel per retest).
 - **Di cloud:** validasi tipe dan rentang per field; nilai turunan (status, alasan afkir, plat, jalur PAS, berat akhir,
-  persen pengembangan) **tidak diterima dari mesin**, dihitung controller `RetestTabung.validate` dengan aturan
-  `bpt/rbs.py`. `plant_floor` dari akun, `source = "Mesin"`, `retest_ke` dari jumlah retest tabung + 1, nama stasiun
-  Jejak dari Workstation BPT itu. Tabung LPG dibuat kalau belum ada. Satu retest satu savepoint: retest yang gagal
-  validasi ditolak sendiri, sisanya tetap masuk.
+  persen pengembangan, tanggal, retest_ke, source; di jejak `stasiun` dan `sumber`) **tidak diterima dari mesin**
+  (`field-turunan`), dihitung controller `RetestTabung.validate` dengan aturan `bpt/rbs.py`. `plant_floor` dari akun,
+  `source = "Mesin"`, `retest_ke` dari jumlah retest tabung + 1, nama stasiun Jejak dari Workstation BPT itu. Retest
+  diproses urut `waktu_baca` (retest ulang tabung yang sama hari itu dapat `retest_ke` 1 lalu 2), jawaban tetap urut
+  kiriman. Tabung LPG dibuat kalau belum ada; tabung yang sudah ada hanya diterima kalau BPT terakhirnya BPT akun ini
+  atau statusnya `Beredar` (else `tabung-bpt-lain`), data identitasnya tidak pernah ditimpa, dan link DO BPT lain
+  dihapus. Satu retest satu savepoint: retest yang gagal ditolak sendiri tanpa sisa, sisanya tetap masuk.
 - **Idempotensi:** `Retest Tabung.id_mesin` unik (`<akun mesin>:<id_mesin>`, `id_mesin` paling panjang 64 karakter). Kiriman ulang yang sama dijawab `sudah`
-  dengan nama retest yang ada, tidak dobel. Mesin boleh mengirim ulang sampai dapat jawaban.
-- **Jawaban:** per retest `{"id_mesin", "hasil": "baru" | "sudah" | "tolak", "nama" | "alasan"}`; alasan berupa kode
-  pendek (misal `p1-rentang`), tidak pernah traceback.
-- **Batas:** rate limit Redis per akun mesin (`BATAS_PANGGIL_MESIN` 60 per menit), audit satu baris per panggilan di
-  `logs/bpt.mesin.log` (akun, BPT, jumlah per hasil, durasi; tidak pernah isi retest).
+  dengan nama retest yang ada, tidak dobel (juga kalau dua kiriman sama datang bersamaan). Mesin boleh mengirim ulang
+  sampai dapat jawaban. `id_mesin` dibandingkan tanpa beda huruf besar/kecil.
+- **Jawaban:** HTTP 200 `{"versi": 1, "id": "<id permintaan>", "hasil": [...]}`, per retest `{"id_mesin", "hasil":
+  "baru" | "sudah" | "tolak", "nama" | "alasan"}` (`id_mesin` `null` kalau bentuknya salah). Alasan berupa kode
+  pendek, tidak pernah traceback atau isi: `<field>-tipe`, `<field>-rentang`, `<field>-wajib` (misal `p1-rentang`,
+  `waktu_baca-tipe`, `kode-wajib`), `field-turunan`, `field-asing`, `kelas-annealing` (R4 di BPT tanpa annealing),
+  `langkah-rentang`, `id_mesin-ganda` (sama dua kali dalam satu kiriman), `id_mesin-bentrok` (beda hanya huruf
+  besar/kecil dengan yang tersimpan), `tabung-bpt-lain`, `bentrok` (tabrakan bersamaan, kirim ulang), `validasi`.
+  Satu kiriman ditolak utuh: 417 "Parameter tidak valid. ID <id>" (bentuk kiriman salah), 417 "Gagal memproses. ID
+  <id>" (galat tak terduga, semua di-rollback, kirim ulang), 429 (batas panggil), 403 "Ditolak. ID <id>" (gerbang).
+- **Batas:** rate limit Redis per akun mesin (`BATAS_PANGGIL_MESIN` 60 per 60 detik, config
+  `bpt_mesin_batas_panggil`) sebelum apa pun ditulis, audit satu baris per kiriman di `logs/bpt.mesin.log` (akun,
+  BPT, jumlah per hasil, durasi; tidak pernah isi retest).
 - **Mesin tiruan:** `tools/mesin_tiruan.py`, Python standar tanpa dependensi, membaca file `key:secret`, membangkitkan
   retest contoh dengan sebaran seperti `seed_demo`, mengirim sekali atau terus-menerus dengan jeda, dan mengirim ulang
   sebagian kiriman untuk membuktikan idempotensi.

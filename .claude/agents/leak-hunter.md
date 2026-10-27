@@ -87,11 +87,17 @@ Check every change against the bypass classes found so far:
     holding any role besides Mesin BPT; `X-BPT-IP` trusted without the `X-BPT-Gerbang-Mesin` secret
     (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block overwrites; `buat_mesin` whitelisted or taking over a
     real account; a refusal any user can loop that writes an unthrottled audit line; the BPT taken from the payload
-    instead of `User.bpt_mesin_bpt`; a machine working on the copy.
+    instead of `User.bpt_mesin_bpt`; a machine working on the copy. `kirim`: the BPT never from the payload
+    (`plant_floor`/`bpt` ignored); never another BPT's cylinder (`tabung-bpt-lain` unless its `bpt_terakhir` is the
+    machine's BPT or it is Beredar; an empty `bpt_terakhir` is refused too), an existing cylinder's identity fields never
+    overwritten, a foreign `do_terakhir` cleared through a logged save; idempotency per account (`<user>:<id_mesin>`);
+    answers carry short codes only (no exception text, no echo of a malformed `id_mesin`, Frappe's messages cleared);
+    the per-account rate limit before any write; nothing stored for a refused retest (savepoint); `api.find` by serial
+    returns the first match the caller may read (a machine-made duplicate serial must not hide a tenant's cylinder).
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back) (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi`) are also worth
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi`) are also worth
 running. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to

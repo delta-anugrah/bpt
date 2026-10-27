@@ -246,7 +246,7 @@ so use `python3.14`).
   read-only for everyone (Property Setter from `alokasi.baca_saja_cloud`; `alokasi.cek_tulis` refuses a change, or a
   new row with figures, without `frappe.flags.bpt_replikasi`) and `contoh()` is refused (`seed_demo` skips it).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, the user's MOR and the registered list `terdaftar`, for the map),
-  `twin_snapshot(plant_floor)`, `find(q)`, `status_salinan()` (the copy's "Data per HH:MM" badge: `{data_per, jeda_menit, tahap}` from Status Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis` include `functional_test`, the cylinders through
+  `twin_snapshot(plant_floor)`, `find(q)` (by serial: the first match the user may read; serials are not unique), `status_salinan()` (the copy's "Data per HH:MM" badge: `{data_per, jeda_menit, tahap}` from Status Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
 - `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set. P1 and P2 (cloud side,
   endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi push (`sumber.alokasi` ← `salinan.dorong_alokasi`); on-prem (P3, in progress): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). Modules, rules and checks: `.claude/rules/replikasi.md`.
@@ -256,7 +256,8 @@ so use `python3.14`).
 - `bpt/mesin.py`: machine ingestion (§6.7): role Mesin BPT (token only, `User.bpt_mesin_bpt`), `buat_mesin` (bench only), POST `kirim`
   (`{"versi": 1, "retest": [...]}`, at most 200; each retest checked by type and range, stored through the controller at the
   account's BPT, answered `baru`/`sudah`/`tolak` with a code), `Retest Tabung.id_mesin` (idempotency key `<account>:<id_mesin>`);
-  gate, payload and config (`bpt_mesin`, `bpt_mesin_ip`, `bpt_mesin_gerbang`, `bpt_mesin_batas_panggil`): `.claude/rules/replikasi.md`.
+  one audit line per batch in `logs/bpt.mesin.log`; gate, payload and config (`bpt_mesin`, `bpt_mesin_ip`, `bpt_mesin_gerbang`,
+  `bpt_mesin_batas_panggil`): `.claude/rules/replikasi.md`.
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
     without stock ledger (ERPNext's defaults), after clearing Stock Settings' default (the wizard's "Stores", whose

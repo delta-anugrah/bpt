@@ -101,6 +101,13 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (P4). When it is set, every machine call must carry
   it; when a machine has an IP list and it is not set, or it is malformed (not a string of 32+), machine calls are
   refused (fail closed). The main vhost must not forward either header, and must keep refusing `Authorization`.
+- `bpt_mesin_batas_panggil` (optional, default 60): calls per 60 s per machine account, a positive integer (or its
+  digits as a string); a bool, float or anything else refuses every machine call (fail closed). Over it: 429.
+- Limits: at most 200 retests per batch and a 1 MB body (`mesin.BODY_MAKS`); nginx's `mesin.<domain>` block needs
+  `client_max_body_size 1m` too (P4), because Frappe parses the body before `kirim` sees its size.
+- What a vendor sees: 200 with `{versi, id, hasil}` (one `baru`/`sudah`/`tolak` + code per retest), 417 "Parameter
+  tidak valid. ID" (batch shape), 417 "Gagal memproses. ID" (unexpected error, whole batch rolled back: resend), 429
+  (rate limit), 403 "Ditolak. ID" (gate). One audit line per batch in `sites/<site>/logs/bpt.mesin.log` (counts only).
 
 ## Replication (hybrid cloud / on-prem, P2 cloud side)
 
