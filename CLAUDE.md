@@ -89,6 +89,7 @@ bench --site bpt.localhost execute bpt.replikasi.akun._check  # accounts per mod
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pertamina's methods in a faked copy: refusals (Administrator, System Manager, replication user, owner by SQL, other roles, self-deactivation), the temporary-password marker and its gate, 24 h expiry, password change, 2FA reset, audit log without passwords; rolled back, needs migrate and seed_demo
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
+bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, including stored ones (nama_tidak_aman); rolled back
 ```
 
@@ -252,8 +253,10 @@ so use `python3.14`).
   Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
   `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.
 
-- `bpt/mesin.py`: machine ingestion (§6.7): role Mesin BPT (token only, `User.bpt_mesin_bpt`), `buat_mesin` (bench only), POST `kirim`,
-  `Retest Tabung.id_mesin` (idempotency key); gate and config (`bpt_mesin`, `bpt_mesin_ip`, `bpt_mesin_gerbang`): `.claude/rules/replikasi.md`.
+- `bpt/mesin.py`: machine ingestion (§6.7): role Mesin BPT (token only, `User.bpt_mesin_bpt`), `buat_mesin` (bench only), POST `kirim`
+  (`{"versi": 1, "retest": [...]}`, at most 200; each retest checked by type and range, stored through the controller at the
+  account's BPT, answered `baru`/`sudah`/`tolak` with a code), `Retest Tabung.id_mesin` (idempotency key `<account>:<id_mesin>`);
+  gate, payload and config (`bpt_mesin`, `bpt_mesin_ip`, `bpt_mesin_gerbang`, `bpt_mesin_batas_panggil`): `.claude/rules/replikasi.md`.
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
     without stock ledger (ERPNext's defaults), after clearing Stock Settings' default (the wizard's "Stores", whose
