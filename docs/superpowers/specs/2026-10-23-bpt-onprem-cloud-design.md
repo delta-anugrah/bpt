@@ -23,10 +23,10 @@
   diimplementasi dan dites (2026-10-23):** perbaikan keamanan app sekarang, §15 nomor 1, 7, 9, 10, 11, 12, 13 (di
   branch ini, bukan PR terpisah seperti rencana awal); **fase P1 selesai** (saklar `bpt_mode`, allowlist `REPLIKA`,
   penulis on-prem `simpan`, `_pindah` menaikkan `modified`); **fase P2 selesai** (log perubahan dan pengurut, isi awal,
-  pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. **P3 tugas 1-7
+  pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. **P3 tugas 1-8
   sudah diimplementasi di branch `feat/bpt-onprem-cloud`** (Downtime Entry keluar dari `REPLIKA`; endpoint `ringkasan`,
-  `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`); tugas 8-14 belum. Sisa: P3
-  tugas 8-14 dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
+  `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add); tugas 9-14 belum. Sisa: P3
+  tugas 9-14 dan seterusnya. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
   yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; pertanyaan terbukanya dijawab di revisi 3.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
@@ -402,17 +402,21 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
 ## 7. Mode salinan: yang berubah di aplikasi on-prem
 
 - DocType di `REPLIKA` read-only untuk semua user, termasuk Administrator:
-  - di server, doc_events `before_insert`, `validate`, `on_trash`, dan `before_rename` menolak kecuali
-    `frappe.flags.bpt_replikasi`;
+  - di server, doc_events `before_insert`, `before_validate`, `validate`, `on_update`, `on_trash`, dan `before_rename` menolak
+    kecuali `frappe.flags.bpt_replikasi` (`on_update` menutup `flags.ignore_validate`; `before_validate` dan File yang
+    menempel ke baris REPLIKA menutup lampiran, yang mengubah baris lewat `is_private`);
   - di klien, form dikunci (`frm.disable_form()`) tanpa tombol New, Save, Delete, Rename, atau Import. Dengan begitu
     tidak ada dialog error di layar yang dipakai.
 - Yang dimatikan:
   - `seed_demo` (ditolak) dan `stok.tutup_kemarin` (dilewati);
-  - layar stok dan DO;
+  - layar stok dan DO (`blokir.SALINAN_TUTUP`: Delivery Note, Stock Entry, Warehouse, Customer, Item, Bin, Stock Ledger Entry);
   - Asisten: flag di boot menyembunyikan tombolnya, dan setiap endpoint-nya menolak. Diputuskan revisi 3: Pertamina
     tidak memakai Asisten di on-prem (menyalakannya butuh egress ke API Anthropic di luar `replikasi.<domain>`, data
     Pertamina ke luar negeri, T17). Owner di cloud tetap punya Asisten sesuai paketnya;
-  - penyedia OAuth (semua mode, §6.2) dan pendaftaran user.
+  - penyedia OAuth (semua mode, §6.2) dan pendaftaran user (`blokir.SALINAN_METODE`: `sign_up`; `setup._tanpa_daftar` mematikan
+    `disable_signup` di Website Settings supaya login SSO tidak membuat Website User).
+- Task 13 harus menjalankan crawl layar yang dipakai sebagai Pertamina, MOR, dan Administrator di salinan sungguhan: tautan ke
+  Item, Customer, Warehouse, dan Delivery Note yang kini diblokir tidak boleh menampilkan "not found" atau dialog.
 - `bpt_mode` yang tidak dikenal membuat `migrate` gagal (`pastikan_mode`, pertama di `setup.ensure_setup`).
 - `bpt_buka_semua` tidak berlaku di mode sumber dan salinan: `boot` mengabaikannya dan `_check` gagal kalau diisi.
 - `allow_error_traceback = 0` di semua mode (bawaan Frappe 1, yang menampilkan traceback ke user Desk saat error 500).
@@ -471,7 +475,7 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
 | T14 | Rantai pasok dependensi Python dan JS | Versi dikunci; pip-audit atau osv-scanner dan `npm audit` sebagai gerbang CI | P5 |
 | T15 | Rahasia bocor | Tidak disimpan di git atau site_config polos, tapi di file Docker secret 0400 (dimuat lewat hook `extra_config` Frappe); gitleaks di CI; rotasi terjadwal | P5 |
 | T16 | Data diam-diam berbeda | Pencocokan dengan hash isi dan alarm | P3, P4 |
-| T17 | Data keluar negeri lewat Asisten | Asisten mati di on-prem; di cloud tetap dengan empat kuncinya | P3 |
+| T17 | Data keluar negeri lewat Asisten | Asisten mati di on-prem; di cloud tetap dengan empat kuncinya | P3 (Sudah, 67d6add) |
 | T18 | XSS tersimpan dari nama stasiun atau BPT | **Sudah:** `utils.nama_aman` (`validate` + `before_rename`) menolak `` < > " ' & ` `` di nama Workstation/Plant Floor/Workstation Type, jadi titik `twin.js` yang belum di-escape (`where()`, `cylStatus()`) aman. On-prem menolak lagi saat impor. Nama lama dipindai `utils.nama_tidak_aman` (dicek di `utils._check`); escape di `bpt_live.bundle.js` belum | P1 (sudah) |
 | T19 | Log atau ekspor membocorkan data atau menyuntik formula | Log hanya berisi jumlah, nama dokumen, dan durasi; ekspor menetralkan awalan `= + - @` | P1, P6 |
 | T20 | Orang dalam di sisi cloud (admin kita) | Hak minimal, akun admin terpisah dengan MFA di server, audit log | P5, P7 |

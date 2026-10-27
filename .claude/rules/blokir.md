@@ -84,6 +84,7 @@ List) but out of reach, for everyone including Administrator. To make something 
   - `rapikan_form` hides the parts of kept forms that belong to blocked modules (`SEMBUNYI`, Property Setters).
     It limits Stock Entry to Receipt/Issue (`public/js/stock_entry.js`) and turns off auto-indent and
     two Notification rules.
+  - Mode salinan (the on-prem copy) shuts more: `SALINAN_TUTUP` (Delivery Note, Stock Entry, Warehouse, Customer, Item, Bin, Stock Ledger Entry) and `SALINAN_METODE` (`sign_up`), laid over the cached set by `_salinan()` so a mode change needs no cache clear. `blokir.bundle.js` has a second block driven by `frappe.boot.bpt_hanya_baca`: `can_create/write/delete/submit/cancel/import` are false for those doctypes and their forms disable (`replikasi.md`, read-only fence).
   - Escape hatch for maintenance: `bench --site bpt.localhost set-config -p bpt_buka_semua 1` plus a migrate lifts
     all of it (including the `frappe.integrations.oauth2.*` refusal, since `tolak` returns early; OAuth Settings
     stay off, they're set in `setup`, not here). It works only in mode tunggal (`bpt_mode` unset): in

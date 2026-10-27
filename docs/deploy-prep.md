@@ -113,6 +113,10 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   `log.urutan_terakhir()`, run `log.isi_awal()` again, and let the new client start from that number, not 0.
   `tarik` answers 417 "Kursor terlalu lama" to a cursor below the purge line, because that page would miss rows.
 - `bpt_buka_semua` is ignored in sumber and salinan.
+- **Salinan (on-prem copy):** the replicated DocTypes are read-only for everyone (`replikasi.kunci`), and there is no
+  Asisten, stock, DO or sign-up (Website Settings `disable_signup` is set by migrate); `seed_demo` is refused. After
+  editing `hooks.py` restart the workers (the fence is a `doc_events` entry); after setting `bpt_mode salinan` run
+  `migrate`.
 
 ## Target server: the smagri.id droplet
 

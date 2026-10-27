@@ -18,12 +18,13 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
 (`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2); content hashes per partition (`cocok.py`) and the
 reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The copy's archive (`arsip.py`, DocType
 `Arsip Replikasi`) is built (P3, Task 4), the page applier (`salinan.terapkan`, Single `Status Replikasi`, Task 5) and the puller (`salinan.Klien`,
-`salinan.putaran`, every minute, Task 6) and the copy's reconciliation (`cocok.cocokkan`, `malam`, `penuh`, Task 7).
+`salinan.putaran`, every minute, Task 6) and the copy's reconciliation (`cocok.cocokkan`, `malam`, `penuh`, Task 7) and the read-only fence (`kunci.py`, Task 8).
 
 - **`periksa.py`** (`periksa.halaman`, Task 3): validates a pulled page before anything is written: types, lengths, the
   `REPLIKA` allowlist, child shape and HTML. It raises `HalamanDitolak` with a short `alasan`. Used by
   `salinan.terapkan` and by `cocok`.
 
+- **Read-only fence of the copy** (`kunci.py`, §7, Task 8). `tolak_tulis` (doc_events `*`, events `kunci.EVENT`: before_insert, before_validate, validate, on_update, on_trash, before_rename) refuses a write to a `REPLIKA`/`ANAK` DocType in mode salinan, Administrator included, unless `frappe.flags.bpt_replikasi` is set. A `File` attached to a replicated row counts as a write to it (`is_private` toggles run `db.set_value` on that row). `on_update` closes `doc.flags.ignore_validate`. `hanya_baca()` feeds boot `bpt_hanya_baca`; `blokir.bundle.js` locks those forms and lists on the client first, so nobody sees the error. Rule: a new server write to a replicated DocType on a copy sets the flag (save and restore the previous value in `finally`) or uses SQL; a `_check` that writes `REPLIKA` while faking salinan does the same. Salinan also switches off: seed_demo, `stok.tutup_kemarin`, stock/DO screens (`blokir.SALINAN_TUTUP`), the Asisten, sign-up (`SALINAN_METODE`, Website Settings `disable_signup` via `setup._tanpa_daftar`), and `ensure_setup` sets up only the default company. Accepted, not closed: Frappe's raw social writes (`_user_tags`, `_liked_by`, `_assign`, `_comments`, `_seen`) still change on a copy (all `TERLARANG`, never replicated or hashed); renaming a non-replicated master rewrites link columns by SQL (`cocok` repairs); ERPNext Job Card's `db.set_value` on Workstation status is unreachable only while Job Card stays blocked, so keep it blocked on a copy. Task 13's crawl must cover kept screens as Pertamina, MOR and Administrator on a real copy: links to now-blocked Item/Customer/Warehouse/Delivery Note must not show "not found" or a dialog. Check: `bpt.replikasi.kunci._check`.
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
 - Read config only through `replikasi.konfig()` and `mode()`, never `frappe.conf`, so `konfig_uji` can override it.
@@ -47,7 +48,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
 - `simpan` does not commit or validate. The caller owns the transaction and must roll back all of it on any
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
-- Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check`, `.periksa._check`, `.arsip._check`, `.cocok._check`,
+- Checks: `bpt.replikasi._check`, `.kunci._check`, `.skema._check`, `.simpan._check`, `.periksa._check`, `.arsip._check`, `.cocok._check`,
   `.cocok._check_salinan`, `.salinan._check_terapkan`, `.salinan._check_putaran` (all rolled back; the last two are
   function names, not `._check`; `periksa`, `arsip`, `cocok` and `salinan` ones need `seed_demo`), `.auth._check`
   (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.log._check` (part 1 rolled back, part 2 commits). The committing checks
