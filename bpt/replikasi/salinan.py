@@ -25,7 +25,7 @@ POTONGAN = 500  # names per IN (...) query
 STRUKTUR = ("Plant Floor", "Workstation")  # a change here moves a MOR user's scope or an Alokasi row
 # Status Replikasi.alasan holds a short code only (a HalamanDitolak.alasan or a fixed code), never exception text:
 # Pertamina's badge may show it, and an exception can carry record content or a path
-POLA_ALASAN = re.compile(r"^[a-z-]+(:[A-Za-z .]+)?$")
+POLA_ALASAN = re.compile(r"^[a-z-]+(:[A-Za-z0-9 ._-]+)?$")
 ALASAN_LAIN = "galat"  # stored instead of anything that is not a code
 ALASAN_MAKS = 140
 
@@ -381,6 +381,8 @@ def _cek_terapkan():
 	# the status keeps codes only, and the cursor-like fields are permlevel 1 (System Manager)
 	for masuk, simpanan in (
 		("link:Retest Tabung.tabung", "link:Retest Tabung.tabung"),
+		("link:Retest Tabung.kode_stempel", "link:Retest Tabung.kode_stempel"),
+		("ganti nama: <b>", ALASAN_LAIN),
 		("Traceback (most recent call last): <b>x</b>", ALASAN_LAIN),
 		("x" * 200, ALASAN_LAIN),
 		(12, ALASAN_LAIN),

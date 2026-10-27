@@ -161,7 +161,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   `sukses_terakhir`, `gagal_terakhir`, `gagal_berturut`, `jeda_detik`, `jalan_lagi`, `rekaman_total`,
   `alokasi_terkirim`, `alokasi_penuh`. Read: System Manager, Pertamina, Pertamina MOR (the badge); `kursor`,
   `rekaman_total` and `alasan` are permlevel 1, read by System Manager only; nobody writes from Desk. `alasan` holds
-  a code only: `tulis_status` passes it through `alasan_aman` (`POLA_ALASAN` `^[a-z-]+(:[A-Za-z .]+)?$`, at most
+  a code only: `tulis_status` passes it through `alasan_aman` (`POLA_ALASAN` `^[a-z-]+(:[A-Za-z0-9 ._-]+)?$`, at most
   140 characters, else `ALASAN_LAIN` "galat"), never exception text. Admin Pertamina's read is added in code in Task 9. `terapkan` sets only `kursor` and `data_per`; the
   puller (Task 6) owns the rest. Check: `bpt.replikasi.salinan._check_terapkan` (rolled back; savepoints only inside
   the check; asserts the touched tables' row counts are unchanged).
