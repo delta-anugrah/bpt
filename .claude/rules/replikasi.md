@@ -17,7 +17,7 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
 (P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) and the endpoint guard
 (`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2); content hashes per partition (`cocok.py`) and the
 reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The copy's archive (`arsip.py`, DocType
-`Arsip Replikasi`) is built (P3, Task 4).
+`Arsip Replikasi`) is built (P3, Task 4), and so is the page applier (`salinan.terapkan`, Single `Status Replikasi`, Task 5).
 
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
@@ -135,6 +135,30 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   `hapus_permanen` empties `isi` and keeps the row (status Dihapus). The DocType is read-only for System Manager;
   Admin Pertamina's read is added in code in Task 9 (its Role does not exist before). Its raw SQL deletes/inserts are in
   `log.TULIS_TERCATAT` (mode salinan has no change log). Check: `bpt.replikasi.arsip._check`.
+- **Page applier** (`salinan.py`, §6.3, §15 item 3). `terapkan(h, kursor)` (mode salinan only, else ValidationError)
+  applies one `tarik` page in the caller's transaction and never commits; the caller rolls back everything on any
+  exception. Order: `periksa.halaman`; `kursor` must equal `Status Replikasi.kursor` (else `kursor-lokal`);
+  `arsip.lewat_batas` per DocType (`batas-arsip:<doctype>`) before any write; renames in page order through
+  `frappe.model.rename_doc.rename_doc` (`merge=False`, `force`, `ignore_permissions`, `frappe.flags.bpt_replikasi`;
+  it moves every local Link like the cloud's rename): the old name must exist and the new one must not, decided by
+  SQL, so a case- or accent-only rename of the same row passes (`ganti-nama`); then `arsipkan` for `hapus` (before
+  the upserts, a deviation from the spec's order: `hapus` and `rekaman` never share a name, and a deleted parent's
+  child names are free before a new record reuses them); a child name held by a local parent the page does not
+  rewrite is refused (`anak-bentrok:<child doctype>`) instead of failing at the DB; `simpan` per DocType in `REPLIKA`
+  order as `PENGGUNA` (Administrator); then every Link of a written row (and its children) to a `REPLIKA` DocType
+  must exist (`link:<doctype>.<field>`, checked after the writes so SQL decides; Company is not checked); last
+  `kursor` = `urutan_terakhir` and `data_per` = the page's `waktu_server` via `frappe.db.set_single_value`. Returns
+  `rekaman` {doctype: names}, `hapus`, `ganti_nama`, `plant_floor` (BPTs to publish, old and new) and `struktur`
+  (a Plant Floor or Workstation was written, renamed or archived). `setelah_commit(hasil)`: clears the document
+  caches, `peran.sinkron()` + `alokasi.sinkron()` when `struktur`, `utils.publish` once per BPT; those syncs write,
+  so the caller commits again. Every refusal is `periksa.HalamanDitolak` with a short `alasan`.
+- **`Status Replikasi`** (Single, no controller save: read and written only through `frappe.db.get_single_value` /
+  `set_single_value`, in the page's transaction): `tahap` (Normal, Gagal, Berhenti), `alasan`, `kursor`, `data_per`,
+  `sukses_terakhir`, `gagal_terakhir`, `gagal_berturut`, `jeda_detik`, `jalan_lagi`, `rekaman_total`,
+  `alokasi_terkirim`, `alokasi_penuh`. Read: System Manager, Pertamina, Pertamina MOR (the badge); nobody writes
+  from Desk. Admin Pertamina's read is added in code in Task 9. `terapkan` sets only `kursor` and `data_per`; the
+  puller (Task 6) owns the rest. Check: `bpt.replikasi.salinan._check_terapkan` (rolled back; savepoints only inside
+  the check; asserts the touched tables' row counts are unchanged).
 
 ## Notes for P3 (the on-prem puller)
 

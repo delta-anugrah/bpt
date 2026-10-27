@@ -1,0 +1,120 @@
+{
+ "actions": [],
+ "creation": "2026-10-27 14:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tahap",
+  "alasan",
+  "kursor",
+  "data_per",
+  "sukses_terakhir",
+  "gagal_terakhir",
+  "gagal_berturut",
+  "jeda_detik",
+  "jalan_lagi",
+  "rekaman_total",
+  "alokasi_terkirim",
+  "alokasi_penuh"
+ ],
+ "fields": [
+  {
+   "fieldname": "tahap",
+   "fieldtype": "Select",
+   "label": "Tahap",
+   "read_only": 1,
+   "options": "\nNormal\nGagal\nBerhenti"
+  },
+  {
+   "fieldname": "alasan",
+   "fieldtype": "Data",
+   "label": "Alasan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "kursor",
+   "fieldtype": "Long Int",
+   "label": "Kursor",
+   "read_only": 1
+  },
+  {
+   "fieldname": "data_per",
+   "fieldtype": "Datetime",
+   "label": "Data per",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sukses_terakhir",
+   "fieldtype": "Datetime",
+   "label": "Sukses terakhir",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gagal_terakhir",
+   "fieldtype": "Datetime",
+   "label": "Gagal terakhir",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gagal_berturut",
+   "fieldtype": "Int",
+   "label": "Gagal berturut",
+   "read_only": 1
+  },
+  {
+   "fieldname": "jeda_detik",
+   "fieldtype": "Int",
+   "label": "Jeda (detik)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "jalan_lagi",
+   "fieldtype": "Datetime",
+   "label": "Jalan lagi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rekaman_total",
+   "fieldtype": "Long Int",
+   "label": "Rekaman total",
+   "read_only": 1
+  },
+  {
+   "fieldname": "alokasi_terkirim",
+   "fieldtype": "Datetime",
+   "label": "Alokasi terkirim",
+   "read_only": 1
+  },
+  {
+   "fieldname": "alokasi_penuh",
+   "fieldtype": "Date",
+   "label": "Alokasi penuh",
+   "read_only": 1
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-10-27 14:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Status Replikasi",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "role": "Pertamina"
+  },
+  {
+   "read": 1,
+   "role": "Pertamina MOR"
+  }
+ ],
+ "read_only": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
