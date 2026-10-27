@@ -42,11 +42,11 @@ changed files.
 | `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun`, `blokir` |
 | `bpt/asisten.py`, `bpt/laporan.py` | `asisten`, `replikasi.kunci`; `asisten_desk` only when the developer asks (it calls the Claude API) |
 | `public/js/asisten.bundle.js` | build, `asistentest` |
-| `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log` |
+| `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.akun` |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py` | build, `twintest`, `petatest` |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, `bpt/bpt/report/`, `bpt/bpt/page/dasbor_proses/`, `public/js/dasbor.bundle.js`, the Alokasi Tabung JSON, `Company.bpt_paket` / `peran.boot` | `peran`, `asisten`, `replikasi.log`, build, `petatest`, `desk_crawl` |
 | any other `.py` | that module's `_check` if it has one, plus `peran` and `replikasi.log` (its scanner reads every `bpt/**/*.py`) |
-| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `utils`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth` |
+| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `utils`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun` |
 
 ## 3. Commands
 

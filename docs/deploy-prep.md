@@ -117,11 +117,22 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   Asisten, stock, DO or sign-up (Website Settings `disable_signup` is set by migrate); `seed_demo` is refused. After
   editing `hooks.py` restart the workers (the fence is a `doc_events` entry); after setting `bpt_mode salinan` run
   `migrate`.
-- **2FA on the copy:** `migrate` in mode salinan turns on 2FA by OTP app (issuer "PERTA PAS", password reset every 90
-  days) for Pertamina, Pertamina MOR and Admin Pertamina; Administrator is exempt (Frappe never asks it). Each user
-  scans the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy) at the first
-  sign-in; a lost phone needs Admin Pertamina's 2FA reset. Pertamina accounts exist only on the copy, owner and
-  operator accounts only on the cloud: a user holding the other mode's role is refused at sign-in and an open
+- **2FA on the copy:** `migrate` in mode salinan turns on 2FA by OTP app (issuer "PERTA PAS") for Pertamina, Pertamina
+  MOR, Admin Pertamina and System Manager (a password reset after N days stays off: Frappe checks the password age
+  before the OTP and answers with a reset key that signs in without one). Administrator is exempt (Frappe never asks
+  it): use a named System Manager account on the copy, not Administrator, for day-to-day work. On top of Frappe's
+  own check, the copy refuses any session of these users that did not come from a verified-OTP sign-in (reset key,
+  invitation, social/OAuth/LDAP, impersonation, or 2FA switched off later).
+  - **Needs outgoing e-mail.** A user's first sign-in e-mails a link to the QR code (Frappe's OTP App enrolment).
+    The copy has no Email Account, and without a default outgoing one Frappe raises "Please setup default outgoing
+    Email Account" and the sign-in fails: nobody can enrol. Before creating users on the copy, set up an outgoing
+    (internal) SMTP Email Account as default (Email Account, Enable Outgoing, Default Outgoing). Then each user
+    opens the e-mailed link, scans the QR code with an authenticator app (Google Authenticator, Microsoft
+    Authenticator, Authy) and signs in with the code.
+  - **Lost phone:** a System Manager resets the user's 2FA (Admin Pertamina cannot; its screen, Task 10, has no such
+    button unless that task adds one). Check the System Manager account itself can enrol before relying on it.
+- Pertamina accounts exist only on the copy, owner and operator accounts only on the cloud: a user holding the other
+  mode's role is refused at sign-in (`Invalid login credentials`, the reason only in the audit log) and an open
   session ends. Setting a mode on a site that already has such users does not delete them: they just can't get in.
 
 ## Target server: the smagri.id droplet
