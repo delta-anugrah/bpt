@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 
 import frappe
 
-from bpt import replikasi, utils
+from bpt import rbs, replikasi, utils
 
 PERAN = "Mesin BPT"  # the machine account's only role (Website User, no Desk, no DocType permission)
 METODE = ("bpt.mesin.kirim",)  # the only method a machine account may call
@@ -153,7 +153,7 @@ def _jaga_mesin() -> frappe._dict:
 	if type(batas) is str and batas.isascii() and batas.isdigit():
 		batas = int(batas)
 	if type(batas) is not int or batas < 1:
-		replikasi.tolak("mesin:batas-config", **info)
+		replikasi.tolak_terbatas("mesin:batas-config", **info)
 	kunci = _kunci_batas(user)
 	n = frappe.cache.incrby(kunci, 1)
 	if n == 1 or frappe.cache.ttl(kunci) == -1:
@@ -163,18 +163,21 @@ def _jaga_mesin() -> frappe._dict:
 		replikasi.audit_terbatas("mesin-batas", user, hasil="tolak:mesin:batas", id=id, **info)
 		frappe.throw(f"Ditolak. ID {id}", frappe.RateLimitExceededError)
 	if replikasi.mode() not in MODE_MESIN:
-		replikasi.tolak("mesin:mode", **info)
+		replikasi.tolak_terbatas("mesin:mode", **info)
 	if replikasi.konfig("bpt_mesin") not in (1, "1"):  # `bench set-config` stores "1" without --parse
-		replikasi.tolak("mesin:mati", **info)
+		replikasi.tolak_terbatas("mesin:mati", **info)
 	pf = frappe.db.get_value("User", user, "bpt_mesin_bpt")
 	if not pf or not frappe.db.exists("Plant Floor", pf):
-		replikasi.tolak("mesin:bpt", **info)
+		replikasi.tolak_terbatas("mesin:bpt", **info)
 	# the daily cap per BPT: a positive int or its digits as a string, else every call is refused (fail closed)
 	harian = replikasi.konfig("bpt_mesin_batas_harian", BATAS_HARIAN)
 	if type(harian) is str and harian.isascii() and harian.isdigit():
 		harian = int(harian)
-	if type(harian) is not int or harian < 1:
-		replikasi.tolak("mesin:harian-config", **info)
+	from bpt.replikasi import cocok
+
+	# at most DAFTAR_MAKS minus 1000 of headroom: the copy's reconciliation refuses a BPT-day over DAFTAR_MAKS rows
+	if type(harian) is not int or not 1 <= harian <= cocok.DAFTAR_MAKS - 1000:
+		replikasi.tolak_terbatas("mesin:harian-config", **info)
 	return frappe._dict(user=user, plant_floor=pf, id=secrets.token_hex(8), harian=harian, tabung_baru=0)
 
 
@@ -521,15 +524,24 @@ def _tulis(jaga: frappe._dict, data: dict, kunci: str, stasiun: dict[int, str]) 
 	return doc.name, baru
 
 
-def _hitung_hari(jaga: frappe._dict, hari: dict, tanggal) -> int:
-	"""Retests from machines already stored for this BPT on this day (every account of the BPT counts: they share
-	one replication partition), read once per day per batch and kept up to date by `_simpan`."""
-	if tanggal not in hari:
-		hari[tanggal] = frappe.db.sql(
-			"select count(*) from `tabRetest Tabung` where plant_floor = %s and tanggal = %s and ifnull(id_mesin, '') != ''",
-			(jaga.plant_floor, tanggal),
+def _hitung(jaga: frappe._dict, hari: dict, kunci, tanggal=None) -> int:
+	"""Retests from machines already stored for this BPT: inserted today (`tanggal` None: a machine cannot multiply
+	the cap by back-dating, `waktu_baca` may be 30 days old) or, for a day it claims, with that `tanggal` (the copy's
+	reconciliation partition). Every account of the BPT counts. A locking read, because the snapshot of this
+	transaction is older than what a parallel batch committed; `kirim` holds the BPT's lock, so only one batch of a
+	BPT counts and writes at a time. Read once per key per batch and kept up to date by `_simpan`."""
+	if kunci not in hari:
+		if tanggal is None:
+			sql, v = "creation >= %s", frappe.utils.today()
+		else:
+			sql, v = "tanggal = %s", tanggal
+		hari[kunci] = frappe.db.sql(
+			"select count(*) from `tabRetest Tabung` where plant_floor = %s and "
+			+ sql
+			+ " and ifnull(id_mesin, '') != '' lock in share mode",
+			(jaga.plant_floor, v),
 		)[0][0]
-	return hari[tanggal]
+	return hari[kunci]
 
 
 def _simpan(jaga: frappe._dict, data: dict, stasiun: dict[int, str], hari: dict) -> dict:
@@ -547,7 +559,10 @@ def _simpan(jaga: frappe._dict, data: dict, stasiun: dict[int, str], hari: dict)
 		tanggal = data["waktu_baca"].date()
 		# the cap before any write: a flood cannot push one BPT-day partition past the copy's reconciliation limit
 		# (cocok.DAFTAR_MAKS) or squat cylinder codes without limit; a resend (`sudah`, above) never counts
-		if _hitung_hari(jaga, hari, tanggal) >= jaga.harian:
+		if (
+			_hitung(jaga, hari, "masuk") >= jaga.harian
+			or _hitung(jaga, hari, tanggal, tanggal) >= jaga.harian
+		):
 			raise _Tolak("batas-harian")
 		for coba in (1, 2):
 			sp = f"bpt_mesin_{secrets.token_hex(6)}"
@@ -572,6 +587,7 @@ def _simpan(jaga: frappe._dict, data: dict, stasiun: dict[int, str], hari: dict)
 				frappe.clear_messages()
 				return {**hasil, "hasil": "tolak", "alasan": "validasi"}
 			frappe.db.release_savepoint(sp)
+			hari["masuk"] += 1
 			hari[tanggal] += 1
 			jaga.tabung_baru += tabung_baru
 			return {**hasil, "hasil": "baru", "nama": nama}
@@ -615,6 +631,10 @@ def kirim(versi=None, retest=None, **kwargs):
 				siap.append((data["waktu_baca"], i, data))
 		stasiun = _stasiun(jaga.plant_floor) if siap else {}
 		hari = {}
+		if siap:
+			# the BPT's lock, held to the commit or rollback (it cannot leak): one batch of a BPT at a time counts
+			# the cap and writes under it
+			frappe.db.sql("select name from `tabPlant Floor` where name = %s for update", jaga.plant_floor)
 		for _, i, data in sorted(siap, key=lambda x: (x[0], x[1])):
 			hasil[i] = _simpan(jaga, data, stasiun, hari)
 	except Exception as e:
@@ -685,6 +705,16 @@ def _lantai_uji() -> str:
 	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": SITUS_UJI}, "name")
 	assert pf, f"no Plant Floor with bpt_kode {SITUS_UJI}: run bpt.setup.seed_demo"
 	return pf
+
+
+def _ditolak_izin(fn) -> bool:
+	"""True when fn is refused by the machine gate (PermissionError, the generic text)."""
+	try:
+		fn()
+	except frappe.PermissionError:
+		frappe.clear_messages()
+		return True
+	return False
 
 
 def _ditolak(fn, teks: str | None = None) -> bool:
@@ -779,7 +809,7 @@ def _check_wsgi():
 		client=None,
 		form=None,
 		ip=None,
-		gerbang=None,
+		gerbang=GERBANG_UJI,  # the secret nginx adds; None sends no header
 		sumber_auth=None,
 		kuki=None,
 		**json_body,
@@ -833,8 +863,7 @@ def _check_wsgi():
 	def alasan(user, hasil, fn):
 		"""Run fn; True when it wrote at least one new audit line `hasil` for user."""
 		sebelum = set(baris_audit(user, hasil))
-		for jenis in ("gerbang-mesin", "gerbang-4b"):  # the gate's audit lines are throttled: one per minute
-			frappe.cache.delete(replikasi.kunci_tolak(jenis, user))
+		replikasi.reset_tolak()  # the gate's audit lines are throttled per reason and minute
 		fn()
 		return bool(set(baris_audit(user, hasil)) - sebelum)
 
@@ -864,10 +893,10 @@ def _check_wsgi():
 		code, data = call(kirim_url, auth=tok, versi=1, retest=[])
 		assert code == 403 and "Ditolak. ID" in str(data), f"kirim with bpt_mesin off: {code} {data}"
 		for nilai, boleh in (("1", 417), (0, 403), (2, 403), ("ya", 403)):
-			with konfig_uji(bpt_mesin=nilai):
+			with konfig_uji(bpt_mesin=nilai, bpt_mesin_gerbang=GERBANG_UJI):
 				code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
 			assert code == boleh, f"bpt_mesin = {nilai!r}: {code}, want {boleh}"
-		with konfig_uji(bpt_mesin=1, bpt_mesin_batas_panggil=100_000):
+		with konfig_uji(bpt_mesin=1, bpt_mesin_batas_panggil=100_000, bpt_mesin_gerbang=GERBANG_UJI):
 			code, data = call(kirim_url, auth=tok, versi=1, retest=[])
 			assert sampai(code), f"machine token to kirim: {code} {data}"
 			# the JSON body reaches kirim as a list of dicts: a retest refused on its own is a 200 with its code
@@ -886,23 +915,24 @@ def _check_wsgi():
 			with konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=GERBANG_UJI):
 				code, _ = call(kirim_url, auth=tok, versi=1, retest=[], gerbang=GERBANG_UJI)
 				assert sampai(code), f"control: kirim in mode sumber {code}"
-			# on the cloud the gate secret is required while machines are on (bpt_mesin 1): without it a token
-			# would work on any vhost that forwards Authorization
-			with konfig_uji(bpt_mode="sumber"):
-				assert alasan(
-					email,
-					"tolak:mesin:gerbang-config",
-					lambda: call(kirim_url, auth=tok, versi=1, retest=[], gerbang=GERBANG_UJI),
-				), "mode sumber, bpt_mesin 1, no bpt_mesin_gerbang: not refused as gerbang-config"
-				code, _ = call(kirim_url, auth=tok, versi=1, retest=[], gerbang=GERBANG_UJI)
-				assert code == 403, f"mode sumber without bpt_mesin_gerbang: {code}"
-			# a looped refusal writes at most one audit line per user and minute (the replication audit log rotates
-			# at 10 MB x 10: a key holder must not flush it), and still refuses every time
-			for hasil, jenis, kw in (
-				("tolak:mesin:metode", "gerbang-mesin", {"form": {"cmd": "frappe.client.insert"}}),
-				("tolak:mesin:ip-config", "gerbang-mesin", {"mode": "x"}),
+			# the gate secret is required whenever machines are on, in tunggal and sumber alike and with no opt-out:
+			# without it a token would work on any vhost that forwards Authorization
+			for modus in ("tunggal", "sumber"):
+				with konfig_uji(bpt_mode=modus, bpt_mesin_gerbang=None):
+					assert alasan(
+						email,
+						"tolak:mesin:gerbang-config",
+						lambda: call(kirim_url, auth=tok, versi=1, retest=[]),
+					), f"mode {modus}, bpt_mesin 1, no bpt_mesin_gerbang: not refused as gerbang-config"
+					code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
+					assert code == 403, f"mode {modus} without bpt_mesin_gerbang: {code}"
+			# a looped refusal writes at most one audit line per user and reason and minute (the replication audit
+			# log rotates at 10 MB x 10: a key holder must not flush it), and still refuses every time
+			for hasil, kw in (
+				("tolak:mesin:metode", {"form": {"cmd": "frappe.client.insert"}}),
+				("tolak:mesin:ip-config", {"mode": "x"}),
 			):
-				frappe.cache.delete(replikasi.kunci_tolak(jenis, email))
+				replikasi.reset_tolak()
 				lama = set(baris_audit(email, hasil))
 				mode_uji = kw.pop("mode", None)  # truthy: a malformed bpt_mesin_ip
 				for _ in range(5):
@@ -913,7 +943,119 @@ def _check_wsgi():
 				assert len(baru) == 1, (
 					f"{len(baru)} audit lines for 5 looped refusals {hasil}, want exactly 1"
 				)
-			frappe.cache.delete(replikasi.kunci_tolak("gerbang-mesin", email))
+			# a decoy refusal does not hide a different reason of the same key holder in the same minute, and what a
+			# window held back is counted in the next line of that reason (`ditahan`)
+			replikasi.reset_tolak()
+			l_metode, l_gerbang = (
+				set(baris_audit(email, h)) for h in ("tolak:mesin:metode", "tolak:mesin:gerbang")
+			)
+			call(kirim_url, auth=tok, form={"cmd": "frappe.client.insert"})
+			for _ in range(4):
+				call(kirim_url, auth=tok, versi=1, retest=[], gerbang="salah")
+			assert len(set(baris_audit(email, "tolak:mesin:metode")) - l_metode) == 1, (
+				"the decoy was not logged"
+			)
+			assert len(set(baris_audit(email, "tolak:mesin:gerbang")) - l_gerbang) == 1, (
+				"a wrong gate secret after a decoy refusal was not logged (or was logged more than once)"
+			)
+			frappe.cache.delete(replikasi.kunci_tolak("tolak:mesin:gerbang", email))  # the window ends
+			call(kirim_url, auth=tok, versi=1, retest=[], gerbang="salah")
+			ruas = [
+				b for b in set(baris_audit(email, "tolak:mesin:gerbang")) - l_gerbang if '"ditahan":3' in b
+			]
+			assert len(ruas) == 1, "the next line did not carry the 3 held-back refusals"
+			# the refusals kirim itself makes are throttled too (bpt_mesin off is the normal state of a cloud
+			# without machines: an old leaked key must not write a line per call), and each answer stays a 403
+			for hasil, config in (
+				("tolak:mesin:mati", {"bpt_mesin": 0}),
+				("tolak:mesin:batas-config", {"bpt_mesin_batas_panggil": "x"}),
+				("tolak:mesin:harian-config", {"bpt_mesin_batas_harian": 99_999}),
+			):
+				replikasi.reset_tolak()
+				lama = set(baris_audit(email, hasil))
+				with konfig_uji(**{"bpt_mesin_batas_panggil": 100_000, **config}):
+					for _ in range(70):
+						code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
+						assert code == 403, f"{hasil}: {code}"
+				baru = set(baris_audit(email, hasil)) - lama
+				assert len(baru) == 1, f"{len(baru)} audit lines for 70 calls {hasil}, want exactly 1"
+			frappe.cache.delete(_kunci_batas(email))
+			replikasi.reset_tolak()
+			# the daily cap holds under parallel batches (separate connections) and back-dating: 8 batches of 200 at a
+			# cap of 300 above what is stored today store exactly 300, and 12 back-dated days in one go count as one
+			import threading
+			from datetime import UTC, datetime, timedelta
+
+			acak = frappe.generate_hash(length=6).upper()
+			awalan = f"{email}:cekp{acak.lower()}-"
+			isi_hari = "select count(*) from `tabRetest Tabung` where plant_floor = %s and creation >= %s and ifnull(id_mesin, '') != ''"
+			try:
+				frappe.db.commit()  # a fresh snapshot for the count
+				mulai_n = frappe.db.sql(isi_hari, (pf, frappe.utils.today()))[0][0]
+				sekarang = datetime.now(UTC) - timedelta(minutes=5)
+				jawab = []
+
+				def kirim_paralel(no):
+					batch = [
+						_retest_uji(
+							f"cekp{acak.lower()}-{no}-{i}", f"CEKP{acak}-{no}-{i}", sekarang.isoformat()
+						)
+						for i in range(200)
+					]
+					r = Client(app).open(
+						kirim_url,
+						method="POST",
+						json={"versi": 1, "retest": batch},
+						environ_overrides={
+							"HTTP_HOST": site,
+							"HTTP_X_FORWARDED_FOR": "127.0.0.1",
+							"HTTP_AUTHORIZATION": tok,
+							"HTTP_X_BPT_GERBANG_MESIN": GERBANG_UJI,
+						},
+					)
+					jawab.append((r.status_code, r.get_data(as_text=True)))
+
+				with konfig_uji(bpt_mesin_batas_harian=mulai_n + 300):
+					utas = [threading.Thread(target=kirim_paralel, args=(n,)) for n in range(8)]
+					for u in utas:
+						u.start()
+					for u in utas:
+						u.join()
+				frappe.db.commit()
+				assert len(jawab) == 8 and all(c == 200 for c, _ in jawab), [(c, t[:120]) for c, t in jawab]
+				sesudah_n = frappe.db.sql(isi_hari, (pf, frappe.utils.today()))[0][0]
+				assert sesudah_n - mulai_n == 300, (
+					f"8 parallel batches at a cap of 300 stored {sesudah_n - mulai_n} (want exactly 300)"
+				)
+				# back-dating: the cap counts today's insertions whatever the claimed days
+				mulai_n = sesudah_n
+				kirim_url_lama = {
+					"versi": 1,
+					"retest": [
+						_retest_uji(
+							f"cekp{acak.lower()}-lama-{i}",
+							f"CEKP{acak}-lama-{i}",
+							(sekarang - timedelta(days=i)).isoformat(),
+						)
+						for i in range(29)
+					],
+				}
+				with konfig_uji(bpt_mesin_batas_harian=mulai_n + 4):
+					code, data = call(kirim_url, auth=tok, **kirim_url_lama)
+				hasil = (data.get("message") or {}).get("hasil") or []
+				assert code == 200 and [h["hasil"] for h in hasil].count("baru") == 4, (
+					f"back-dated: {code} {terakhir['teks'][:300]}"
+				)
+			finally:
+				frappe.db.rollback()
+				frappe.db.sql(
+					"delete j from `tabJejak Proses Tabung` j join `tabRetest Tabung` r on j.parent = r.name "
+					"where locate(%s, r.id_mesin) = 1",
+					awalan,
+				)
+				frappe.db.sql("delete from `tabRetest Tabung` where locate(%s, id_mesin) = 1", awalan)
+				frappe.db.sql("delete from `tabTabung LPG` where locate(%s, name) = 1", f"CEKP{acak}-")
+				frappe.db.commit()
 			# the token reaches nothing else: REST, insert, the replication endpoint, a whoami, a GET of kirim
 			for path, cara in (
 				("/api/resource/Retest Tabung", "GET"),
@@ -947,7 +1089,7 @@ def _check_wsgi():
 			# an IP list for this machine: X-BPT-IP is trusted only behind the gate secret nginx adds
 			# (X-BPT-Gerbang-Mesin = bpt_mesin_gerbang); without the secret configured, the list fails closed
 			daftar = {email: ["203.0.113.0/24"]}
-			with konfig_uji(bpt_mesin_ip=daftar):
+			with konfig_uji(bpt_mesin_ip=daftar, bpt_mesin_gerbang=None):
 				assert alasan(
 					email,
 					"tolak:mesin:gerbang-config",
@@ -975,7 +1117,7 @@ def _check_wsgi():
 					code, _ = call(kirim_url, auth=tok, gerbang=str(rusak))
 				assert code == 403, f"a malformed bpt_mesin_gerbang {rusak!r} must fail closed: {code}"
 			with konfig_uji(bpt_mesin_gerbang=GERBANG_UJI):
-				code, _ = call(kirim_url, auth=tok)
+				code, _ = call(kirim_url, auth=tok, gerbang=None)
 				assert code == 403, f"bpt_mesin_gerbang set, no header: {code}"
 				code, _ = call(kirim_url, auth=tok, gerbang=GERBANG_UJI)
 				assert sampai(code), f"control: bpt_mesin_gerbang set, right header, no IP list {code}"
@@ -1157,6 +1299,36 @@ def _check_wsgi():
 	sesudah = {t: frappe.db.count(t) for t in tabel}
 	assert sesudah == sebelum, f"row counts changed: {sebelum} -> {sesudah}"
 	return {"ok": True, "sebelum": sebelum, "sesudah": sesudah}
+
+
+def _retest_uji(id_mesin: str, kode: str, waktu_baca: str) -> dict:
+	"""A valid sample retest (kelas R3) for the checks that need real batches over HTTP."""
+	return {
+		"id_mesin": id_mesin,
+		"waktu_baca": waktu_baca,
+		"kelas": "R3",
+		"kode": kode,
+		"kode_pabrikan": "DLC",
+		"no_seri": "1234567",
+		"tahun_pembuatan": 2015,
+		"berat_tertulis": 5.0,
+		"gas_dibuang": 0.2,
+		"bocor_awal": 0,
+		"valve_diganti": False,
+		"p1": 35,
+		"p2": 2,
+		"tebal_plat": 2.1,
+		"berat_aktual": 4.88,
+		"tebal_cat": 60,
+		"torsi_valve": 11,
+		"kode_stempel": "1031-SMD",
+		"stempel_terbaca": 1,
+		"jejak": [
+			{"langkah": k, "waktu": f"08:{k:02d}:00", "hasil": "ok", "status": "Lulus"}
+			for k in range(1, 19)
+			if k not in rbs.TANPA["R3"]
+		],
+	}
 
 
 def _check_kirim():
@@ -1790,10 +1962,9 @@ def _uji_kirim(akun: list):
 
 		# RISK 2/3: the daily cap per BPT (every account of the BPT counts; a resend never does; refused before any
 		# write, so a refused retest leaves no cylinder). The count is of what is already stored that day.
-		tanggal = _waktu_baca(iso()).date()
 		sudah_ada = frappe.db.sql(
-			"select count(*) from `tabRetest Tabung` where plant_floor = %s and tanggal = %s and ifnull(id_mesin, '') != ''",
-			(pf, tanggal),
+			"select count(*) from `tabRetest Tabung` where plant_floor = %s and creation >= %s and ifnull(id_mesin, '') != ''",
+			(pf, frappe.utils.today()),
 		)[0][0]
 		tabung_sebelum = frappe.db.count("Tabung LPG")
 		ids = [idm() for _ in range(4)]
@@ -1832,8 +2003,42 @@ def _uji_kirim(akun: list):
 					frappe.clear_messages()
 				else:
 					raise AssertionError(f"bpt_mesin_batas_harian {rusak!r} did not fail closed")
-		with konfig_uji(bpt_mesin_batas_harian=str(sudah_ada + 10_000)):
+		# above DAFTAR_MAKS minus 1000 of headroom is refused like a malformed value; the largest allowed one works
+		from bpt.replikasi import cocok
+
+		for rusak in (cocok.DAFTAR_MAKS - 999, cocok.DAFTAR_MAKS, 10**9):
+			with konfig_uji(bpt_mesin_batas_harian=rusak):
+				assert _ditolak_izin(lambda: kirim_oleh(m1, [contoh()])), f"batas_harian {rusak} was accepted"
+		with konfig_uji(bpt_mesin_batas_harian=str(cocok.DAFTAR_MAKS - 1000)):
 			assert satu(kirim_oleh(m1, [contoh()]))["hasil"] == "baru"
+		# back-dating does not multiply the cap: it counts what was inserted today, whatever tanggal the retests claim
+		sudah_ada = frappe.db.sql(
+			"select count(*) from `tabRetest Tabung` where plant_floor = %s and creation >= %s and ifnull(id_mesin, '') != ''",
+			(pf, frappe.utils.today()),
+		)[0][0]
+		with konfig_uji(bpt_mesin_batas_harian=sudah_ada + 5):
+			h = kirim_oleh(m1, [contoh(waktu_baca=iso(60 * 24 * hari + 60)) for hari in range(12)])
+			assert [x["hasil"] for x in h["hasil"]].count("baru") == 5, h
+			assert [x.get("alasan") for x in h["hasil"] if x["hasil"] == "tolak"] == ["batas-harian"] * 7, h
+		# and the day it claims is capped too (the copy's reconciliation partition): machine retests of one tanggal
+		# inserted on earlier days count there, though they no longer count as today's
+		d3 = _waktu_baca(iso(60 * 24 * 3)).date()
+		antar = [satu(kirim_oleh(m1, [contoh(waktu_baca=iso(60 * 24 * 3))]))["nama"] for _ in range(3)]
+		del antar
+		frappe.db.sql(  # rolled back: pretend every machine retest of this BPT was inserted two days ago
+			"update `tabRetest Tabung` set creation = %s where plant_floor = %s and creation >= %s and ifnull(id_mesin, '') != ''",
+			(frappe.utils.add_days(frappe.utils.now(), -2), pf, frappe.utils.today()),
+		)
+		n_d3 = frappe.db.sql(
+			"select count(*) from `tabRetest Tabung` where plant_floor = %s and tanggal = %s and ifnull(id_mesin, '') != ''",
+			(pf, d3),
+		)[0][0]
+		with konfig_uji(bpt_mesin_batas_harian=n_d3 + 1):
+			h = kirim_oleh(m1, [contoh(waktu_baca=iso(60 * 24 * 3)) for _ in range(3)])
+			assert [x["hasil"] for x in h["hasil"]] == ["baru", "tolak", "tolak"], h
+			assert satu(kirim_oleh(m1, [contoh(waktu_baca=iso(60 * 24 * 5))]))["hasil"] == "baru", (
+				"another tanggal is not capped"
+			)
 
 
 _HAPUS = object()  # a test marker: drop this key from the sample retest

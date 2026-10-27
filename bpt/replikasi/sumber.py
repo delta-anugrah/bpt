@@ -108,41 +108,41 @@ def _jaga() -> frappe._dict:
 	if not replikasi.pengguna_replikasi(user):
 		_tolak_bukan_klien(info)
 	if replikasi.mode() != "sumber":
-		replikasi.tolak("mode", **info)
+		replikasi.tolak_terbatas("mode", **info)
 
 	gerbang = replikasi.konfig("bpt_replikasi_gerbang")
 	kiriman = frappe.get_request_header("X-BPT-Gerbang") or ""
 	if not isinstance(gerbang, str) or len(gerbang) < 32:
-		replikasi.tolak("gerbang-config", **info)
+		replikasi.tolak_terbatas("gerbang-config", **info)
 	if not hmac.compare_digest(gerbang.encode(), kiriman.encode("utf-8", "replace")):
-		replikasi.tolak("gerbang", **info)
+		replikasi.tolak_terbatas("gerbang", **info)
 
 	klien = replikasi.konfig("bpt_replikasi_klien")
 	data = klien.get(user) if isinstance(klien, dict) else None
 	if not isinstance(data, dict):
-		replikasi.tolak("klien", **info)
+		replikasi.tolak_terbatas("klien", **info)
 	daftar_sidik, daftar_ip = _daftar(data.get("sidik")), _daftar(data.get("ip"))
 	if not daftar_sidik or not daftar_ip:
-		replikasi.tolak("klien-config", **info)
+		replikasi.tolak_terbatas("klien-config", **info)
 
 	s = sidik(frappe.get_request_header("X-BPT-Sertifikat"))
 	info["sidik"] = s
 	if not s or s not in {x.lower() for x in daftar_sidik}:
-		replikasi.tolak("sertifikat", **info)
+		replikasi.tolak_terbatas("sertifikat", **info)
 
 	try:
 		alamat = ipaddress.ip_address(ip)
 		jaringan = [ipaddress.ip_network(x, strict=False) for x in daftar_ip]
 	except ValueError:
-		replikasi.tolak("ip-rusak", **info)
+		replikasi.tolak_terbatas("ip-rusak", **info)
 	if not any(alamat in j for j in jaringan):
-		replikasi.tolak("ip", **info)
+		replikasi.tolak_terbatas("ip", **info)
 
 	# our own limit per certificate (frappe/rate_limiter.py's pattern): the IP-keyed one can be forged
 	try:
 		batas = int(replikasi.konfig("bpt_replikasi_batas_panggil", BATAS_PANGGIL))
 	except TypeError, ValueError:
-		replikasi.tolak("batas-config", **info)
+		replikasi.tolak_terbatas("batas-config", **info)
 	kunci = _kunci_batas(s)
 	# count first, then give the window: INCRBY creates a missing key without a TTL (a first call, or a key that
 	# expired between two commands), and such a key would 429 this certificate forever. So whoever sees 1, or a key
@@ -151,9 +151,7 @@ def _jaga() -> frappe._dict:
 	if n == 1 or frappe.cache.ttl(kunci) == -1:
 		frappe.cache.expire(kunci, JENDELA)
 	if n > batas:
-		id = secrets.token_hex(8)
-		replikasi.audit(hasil="tolak:batas", id=id, **info)
-		frappe.throw(f"Ditolak. ID {id}", frappe.RateLimitExceededError)
+		replikasi.tolak_terbatas("batas", frappe.RateLimitExceededError, **info)
 
 	id = secrets.token_hex(8)
 	# "lolos", not "ok": the endpoint writes the one "ok" line per call, with its counts
@@ -843,7 +841,9 @@ def _check():
 	tarik_pfx = "/api/method/bpt.replikasi.sumber.tarik?"
 	tarik_url = tarik_pfx + "versi=1&kursor=0"
 
-	def call(path, client=None, method="GET", headers=None, **form):
+	def call(path, client=None, method="GET", headers=None, tahan=False, **form):
+		if not tahan:
+			replikasi.reset_tolak()  # refusals are logged once per user, reason and minute: each call here is audited
 		kw = {"method": method, "headers": headers or {}, "base_url": f"http://{site}/"}
 		if form:
 			kw["data"] = form
@@ -974,6 +974,37 @@ def _check():
 				code, _, body = call(tarik_url, client=c, headers=lengkap(t))
 				assert code == 403 and id_dari(body), f"cookie plus token {t[:6]}…: {code} {body[:200]}"
 				id_sesi_kunci.append(id_dari(body))
+
+			# 6b. layer 5's refusals are logged once per user and reason and minute, however often they loop (a wrong
+			# gate secret, the rate limit), and the answer stays the same
+			def baris_tolak(hasil):
+				isi = "".join(
+					open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*"))
+				)
+				return {
+					b for b in isi.splitlines() if f'"hasil":"{hasil}"' in b and f'"user":"{AKUN_UJI}"' in b
+				}
+
+			replikasi.reset_tolak()
+			lama = baris_tolak("tolak:gerbang")
+			for _ in range(10):
+				code, _, body = call(
+					tarik_url, headers=lengkap(token, **{"X-BPT-Gerbang": "salah"}), tahan=True
+				)
+				assert code == 403 and id_dari(body), f"a wrong gate secret: {code} {body[:200]}"
+			assert len(baris_tolak("tolak:gerbang") - lama) == 1, (
+				"10 wrong gate secrets: want exactly one audit line"
+			)
+			frappe.cache.delete(kunci_rl)
+			lama = baris_tolak("tolak:batas")
+			with replikasi.konfig_uji(bpt_replikasi_batas_panggil=1):
+				call(tarik_url, headers=lengkap(token), tahan=True)
+				for _ in range(10):
+					code, _, body = call(tarik_url, headers=lengkap(token), tahan=True)
+					assert code == 429, f"over the limit: {code} {body[:200]}"
+			assert len(baris_tolak("tolak:batas") - lama) == 1, (
+				"10 calls over the limit: want exactly one audit line"
+			)
 
 			# 7. rate limit per fingerprint
 			frappe.cache.delete(kunci_rl)
@@ -1209,7 +1240,7 @@ def _check():
 			assert code == 200, f"login of the throwaway Desk user: {code} {body[:200]}"
 			id_desk = []
 			for _i in range(3):
-				code, _, body = call(tarik_url, client=d, headers=lengkap("x", Authorization=None))
+				code, _, body = call(tarik_url, client=d, headers=lengkap("x", Authorization=None), tahan=True)
 				assert code == 403 and id_dari(body), f"Desk user on tarik: {code} {body[:200]}"
 				id_desk.append(id_dari(body))
 				badan[f"desk {_i}"] = body

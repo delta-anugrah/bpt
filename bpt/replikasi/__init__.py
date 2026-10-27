@@ -82,15 +82,24 @@ def audit_terbatas(jenis: str, user: str, /, **isi) -> bool:
 	"""`audit`, but at most one line per `user` and `jenis` per JENDELA_TOLAK; True when it wrote. For refusals
 	any logged-in user can trigger in a loop: one line each would flush the rotated audit log before any rate
 	limit. Count first, then give the window (INCRBY creates a missing key without a TTL): whoever sees 1, or a
-	key with no TTL (-1), sets it, so a key never lives without one."""
+	key with no TTL (-1), sets it, so a key never lives without one. What the window held back is counted and
+	carried into the next line of the same kind as `ditahan` (calls never logged)."""
 	kunci = kunci_tolak(jenis, user)
+	tahan = kunci_tolak(jenis + ":ditahan", user)
 	n = frappe.cache.incrby(kunci, 1)
 	if n == 1 or frappe.cache.ttl(kunci) == -1:
 		frappe.cache.expire(kunci, JENDELA_TOLAK)
-	if n == 1:
-		audit(**isi)
-		return True
-	return False
+	if n > 1:
+		t = frappe.cache.incrby(tahan, 1)
+		if t == 1 or frappe.cache.ttl(tahan) == -1:
+			frappe.cache.expire(tahan, 10 * JENDELA_TOLAK)
+		return False
+	lalu = int(frappe.cache.get(tahan) or 0)
+	if lalu:
+		frappe.cache.delete(tahan)
+		isi["ditahan"] = lalu
+	audit(**isi)
+	return True
 
 
 def tolak(alasan: str, **info) -> NoReturn:
@@ -99,6 +108,21 @@ def tolak(alasan: str, **info) -> NoReturn:
 	id = secrets.token_hex(8)
 	audit(hasil=f"tolak:{alasan}", id=id, **info)
 	frappe.throw(f"Ditolak. ID {id}", frappe.PermissionError)
+
+
+def tolak_terbatas(alasan: str, galat=frappe.PermissionError, **info) -> NoReturn:
+	"""`tolak`, but the audit line is throttled per user and full reason (`audit_terbatas`, with the held-back count
+	in the next line): whoever holds a valid key can loop a refused call, and an unthrottled line each flushes the
+	rotated log, while a different reason of the same caller (a wrong address behind a decoy) still gets its line.
+	The caller gets the same answer with its own id."""
+	id = secrets.token_hex(8)
+	audit_terbatas(f"tolak:{alasan}", str(info.get("user") or ""), hasil=f"tolak:{alasan}", id=id, **info)
+	frappe.throw(f"Ditolak. ID {id}", galat)
+
+
+def reset_tolak() -> None:
+	"""For `_check`s only: forget every throttle window, so the next refusal writes its line."""
+	frappe.cache.delete_keys("bpt_replikasi_tolak:*")
 
 
 @contextmanager

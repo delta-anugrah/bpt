@@ -24,8 +24,6 @@ Administrator (`akun.py`). The copy pulls from the cloud; nothing calls into it 
 """
 
 import hmac
-import secrets
-from typing import NoReturn
 
 import frappe
 
@@ -82,17 +80,6 @@ def saring_token():
 	frappe.throw(TOLAK, frappe.PermissionError)
 
 
-def _tolak(alasan: str, **info) -> NoReturn:
-	"""`replikasi.tolak`, but the audit line is throttled to one per user and layer per minute: a holder of a valid
-	token (the replication client's, a machine's) can loop a refused request, and one unthrottled line each would
-	flush the rotated audit log. The caller still gets the same answer with its own id."""
-	id = secrets.token_hex(8)
-	replikasi.audit_terbatas(
-		"gerbang-" + alasan.partition(":")[0], info["user"], hasil=f"tolak:{alasan}", id=id, **info
-	)
-	frappe.throw(f"Ditolak. ID {id}", frappe.PermissionError)
-
-
 def _saring_replikasi(user: str) -> None:
 	"""Layer 4b (§6.2): the replication user may only call the replication methods, only by API token, only on the
 	cloud. A cookie session, any other path, or another mode is refused with the generic text."""
@@ -103,10 +90,10 @@ def _saring_replikasi(user: str) -> None:
 	cara, _, token = (frappe.get_request_header("Authorization") or "").partition(" ")
 	_token_sendiri(user, cara, token, "4b", info)
 	if replikasi.mode() != "sumber":
-		_tolak("4b:mode", **info)
+		replikasi.tolak_terbatas("4b:mode", **info)
 	kind, nama, _args = blokir.panggilan()
 	if kind != "method" or nama not in sumber.METODE:
-		_tolak("4b:metode", **info)
+		replikasi.tolak_terbatas("4b:metode", **info)
 
 
 def _token_sendiri(user: str, cara: str, token: str, lapis: str, info: dict) -> None:
@@ -116,20 +103,20 @@ def _token_sendiri(user: str, cara: str, token: str, lapis: str, info: dict) -> 
 	session (cookie, or a `sid` form field) is refused outright, the header must be exactly key:secret, and the
 	key must be this user's own. A token login leaves session.sid = the user (frappe.set_user), never a hash."""
 	if cara.lower() != "token":
-		_tolak(f"{lapis}:bukan-token", **info)
+		replikasi.tolak_terbatas(f"{lapis}:bukan-token", **info)
 	# Frappe-Authorization-Source makes Frappe look the key up in another DocType and take its `user` field
 	sumber_auth = frappe.get_request_header("Frappe-Authorization-Source")
 	if sumber_auth and sumber_auth != "User":
-		_tolak(f"{lapis}:sumber-auth", **info)
+		replikasi.tolak_terbatas(f"{lapis}:sumber-auth", **info)
 	kue = frappe.request.cookies.get("sid") or "Guest"
 	if kue != "Guest" or frappe.session.sid not in ("Guest", user):
-		_tolak(f"{lapis}:sesi", **info)
+		replikasi.tolak_terbatas(f"{lapis}:sesi", **info)
 	bagian = token.strip().split(":")
 	if len(bagian) != 2 or not all(bagian):
-		_tolak(f"{lapis}:bentuk-token", **info)
+		replikasi.tolak_terbatas(f"{lapis}:bentuk-token", **info)
 	sendiri = frappe.db.get_value("User", user, "api_key")
 	if not sendiri or not hmac.compare_digest(bagian[0].encode(), sendiri.encode()):
-		_tolak(f"{lapis}:kunci-lain", **info)
+		replikasi.tolak_terbatas(f"{lapis}:kunci-lain", **info)
 
 
 def _saring_mesin(user: str) -> None:
@@ -138,8 +125,8 @@ def _saring_mesin(user: str) -> None:
 	`bpt_mesin_ip` has one for it (`X-BPT-IP`, which nginx's `mesin.<domain>` block overwrites). `X-BPT-IP` is trusted
 	only behind the gate secret (like `sumber._jaga`): when site config `bpt_mesin_gerbang` is set, or the machine has
 	an IP list, `X-BPT-Gerbang-Mesin` (overwritten by the same nginx block) must equal it (>= 32 characters); a list
-	without the secret, or a malformed secret, fails closed; so does a missing secret in mode sumber while
-	`bpt_mesin` is 1. Anything else is refused with the generic text; the
+	without the secret, or a malformed secret, fails closed; so does a missing secret while
+	`bpt_mesin` is 1 (tunggal and sumber alike). Anything else is refused with the generic text; the
 	reason goes to the audit log as `mesin:<alasan>`."""
 	import ipaddress
 
@@ -150,44 +137,44 @@ def _saring_mesin(user: str) -> None:
 	cara, _, token = (frappe.get_request_header("Authorization") or "").partition(" ")
 	_token_sendiri(user, cara, token, "mesin", info)
 	if replikasi.mode() not in ("tunggal", "sumber"):
-		_tolak("mesin:mode", **info)
+		replikasi.tolak_terbatas("mesin:mode", **info)
 	if akun.peran_user(user) != {mesin.PERAN}:
-		_tolak("mesin:peran", **info)  # a machine holds exactly one role (buat_mesin)
+		replikasi.tolak_terbatas("mesin:peran", **info)  # a machine holds exactly one role (buat_mesin)
 	kind, nama, _args = blokir.panggilan()
 	if kind != "method" or nama not in mesin.METODE:
-		_tolak("mesin:metode", **info)
+		replikasi.tolak_terbatas("mesin:metode", **info)
 	daftar_ip = replikasi.konfig("bpt_mesin_ip")
 	if daftar_ip is not None and not isinstance(daftar_ip, dict):
-		_tolak("mesin:ip-config", **info)  # a malformed list fails closed for every machine
+		replikasi.tolak_terbatas("mesin:ip-config", **info)  # a malformed list fails closed for every machine
 	ada_ip = daftar_ip is not None and user in daftar_ip
 	gerbang = replikasi.konfig("bpt_mesin_gerbang")
-	# on the cloud (sumber) the secret is required while machines are on: without it a machine token would work on
-	# any vhost that forwards Authorization, skipping nginx's body cap and one-path filter
-	wajib = replikasi.mode() == "sumber" and replikasi.konfig("bpt_mesin") in (1, "1")
+	# the secret is required whenever machines are on, in every mode and with no opt-out: without it a machine token
+	# would work on any vhost that forwards Authorization, skipping nginx's body cap and one-path filter
+	wajib = replikasi.konfig("bpt_mesin") in (1, "1")
 	if gerbang is not None or ada_ip or wajib:
 		# without the secret nginx adds, X-BPT-IP is whatever the caller wrote (the demo vhost passes headers on)
 		kiriman = frappe.get_request_header("X-BPT-Gerbang-Mesin") or ""
 		if not isinstance(gerbang, str) or len(gerbang) < 32:
-			_tolak("mesin:gerbang-config", **info)
+			replikasi.tolak_terbatas("mesin:gerbang-config", **info)
 		if not hmac.compare_digest(gerbang.encode(), kiriman.encode("utf-8", "replace")):
-			_tolak("mesin:gerbang", **info)
+			replikasi.tolak_terbatas("mesin:gerbang", **info)
 	if not ada_ip:
 		return
 	ip = (frappe.get_request_header("X-BPT-IP") or "")[:64]
 	info["ip"] = ip
 	jaringan = daftar_ip[user]
 	if not isinstance(jaringan, list) or not jaringan:
-		_tolak("mesin:ip-config", **info)
+		replikasi.tolak_terbatas("mesin:ip-config", **info)
 	try:
 		jaringan = [ipaddress.ip_network(str(x), strict=False) for x in jaringan]
 	except ValueError:
-		_tolak("mesin:ip-config", **info)
+		replikasi.tolak_terbatas("mesin:ip-config", **info)
 	try:
 		alamat = ipaddress.ip_address(ip.strip())
 	except ValueError:
-		_tolak("mesin:ip-rusak", **info)
+		replikasi.tolak_terbatas("mesin:ip-rusak", **info)
 	if not any(alamat in j for j in jaringan):
-		_tolak("mesin:ip", **info)
+		replikasi.tolak_terbatas("mesin:ip", **info)
 
 
 AKUN_UJI = "cek-replikasi@contoh.invalid"
