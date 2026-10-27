@@ -20,4 +20,6 @@ class AlokasiTabung(Document):
 
 		# the cloud refuses a push above it (replikasi.sumber.alokasi), which would hold up every other row's push
 		if frappe.utils.cint(self.alokasi_harian) > ALOKASI_MAKS:
-			frappe.throw(f"Alokasi paling banyak {ALOKASI_MAKS:,} tabung per hari.".replace(",", "."))
+			frappe.throw(
+				f"Alokasi paling banyak {ALOKASI_MAKS:,} tabung per hari.".replace(",", "."), title="Alokasi tidak valid"
+			)

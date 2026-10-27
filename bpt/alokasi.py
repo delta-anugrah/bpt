@@ -10,7 +10,9 @@ In the hybrid split (design §6.6) the on-prem copy owns the figures: Pertamina 
 them to the cloud (`replikasi.salinan.dorong_alokasi` -> `replikasi.sumber.alokasi`), the one write path copy -> cloud.
 On the cloud (mode sumber) `alokasi_harian` and `annealing` are read-only for everyone, System Manager included: a
 Property Setter (`baca_saja_cloud`, from `setup.ensure_setup`) so no screen offers an edit, and `cek_tulis` as the
-last fence. Each side still creates its own rows (`sinkron`), with the same names.
+last fence. Each side still creates its own rows (`sinkron`); a push is matched by the row's Plant Floor, not its
+name (a renamed BPT's row keeps the name it was created with), and registered BPTs' rows (no Plant Floor) are not
+pushed.
 """
 
 import hashlib
@@ -227,17 +229,24 @@ def _check_mode():
 	assert "alokasi.baca_saja_cloud()" in inspect.getsource(setup.ensure_setup)
 	nama = frappe.db.get_value(DT, {"plant_floor": ("is", "set")}, "name", order_by="name")
 	assert nama, "no Alokasi Tabung row with a BPT: run bpt.setup.seed_demo first"
-	awal, ps_awal = _jejak(), _baca_saja()
+	asli, ps_awal = _jejak(), _baca_saja()
+	# figures to protect (the site may hold zeros); rolled back with the rest
+	frappe.db.set_value(DT, nama, {"alokasi_harian": 1250, "annealing": 1}, update_modified=False)
+	awal = _jejak()
 	frappe.set_user("Administrator")
 
-	def ditolak(langkah, galat=frappe.PermissionError):
+	def ditolak(langkah, galat=frappe.PermissionError, ditulis_dulu=False):
+		"""Refused, and nothing written before the refusal (checked before the rollback). `ditulis_dulu`: an
+		on_update refusal comes after Frappe's write; the request's rollback undoes it, as here."""
 		frappe.db.savepoint("cek_alokasi")
 		try:
-			langkah()
-		except galat:
-			frappe.clear_messages()
-		else:
-			raise AssertionError(f"{langkah.__doc__}: not refused")
+			try:
+				langkah()
+			except galat:
+				frappe.clear_messages()
+			else:
+				raise AssertionError(f"{langkah.__doc__}: not refused")
+			assert ditulis_dulu or _jejak() == awal, f"{langkah.__doc__}: the row changed before the refusal"
 		finally:
 			frappe.db.rollback(save_point="cek_alokasi")
 		assert _jejak() == awal, f"{langkah.__doc__}: the row changed"
@@ -250,9 +259,10 @@ def _check_mode():
 			frappe.db.rollback(save_point="cek_alokasi")
 
 	def ubah(**nilai):
+		flags = nilai.pop("_flags", {})
+
 		def langkah():
 			doc = frappe.get_doc(DT, nama)
-			flags = nilai.pop("_flags", {})
 			doc.update(nilai)
 			doc.flags.update(flags)
 			doc.save(ignore_permissions=True)
@@ -268,7 +278,26 @@ def _check_mode():
 			ditolak(ubah(alokasi_harian=str((lama.alokasi_harian or 0) + 50)))  # a string from a client
 			ditolak(ubah(diubah_salinan="2026-01-01 00:00:00"))
 			# ignore_validate skips validate: on_update refuses
-			ditolak(ubah(alokasi_harian=(lama.alokasi_harian or 0) + 50, _flags={"ignore_validate": True}))
+			ditolak(
+				ubah(alokasi_harian=(lama.alokasi_harian or 0) + 50, _flags={"ignore_validate": True}),
+				ditulis_dulu=True,
+			)
+
+			def simpan_flags():
+				"""frappe.client.save with flags in_insert and zeroed figures (would pass as a new row)"""
+				m = frappe.db.get_value(DT, nama, "modified")
+				frappe.client.save(
+					{
+						"doctype": DT,
+						"name": nama,
+						"alokasi_harian": 0,
+						"annealing": 0,
+						"modified": str(m),
+						"flags": {"in_insert": 1, "ignore_validate": 1},
+					}
+				)
+
+			ditolak(simpan_flags)
 
 			def set_value():
 				"""frappe.client.set_value (the Report grid's in-place edit)"""
@@ -341,6 +370,6 @@ def _check_mode():
 	finally:
 		frappe.db.rollback()
 		frappe.clear_cache(doctype=DT)
-	assert _jejak() == awal, f"the check left Alokasi Tabung changed: {awal} -> {_jejak()}"
+	assert _jejak() == asli, f"the check left Alokasi Tabung changed: {asli} -> {_jejak()}"
 	assert _baca_saja() == ps_awal, f"Property Setters changed: {ps_awal} -> {_baca_saja()}"
 	return "ok"

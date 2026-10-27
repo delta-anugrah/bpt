@@ -125,6 +125,7 @@ doc_events = {
 doctype_js = {
 	"Delivery Note": "public/js/delivery_note.js",
 	"Plant Floor": "public/js/plant_floor.js",
+	"Alokasi Tabung": "public/js/alokasi_tabung.js",
 	"Stock Entry": "public/js/stock_entry.js",
 }
 doctype_list_js = {"Warehouse": "public/js/warehouse_list.js"}

@@ -671,6 +671,18 @@ def _check():
 				assert [r.plant_floor for r in baris] == [situs[kode]["pf"]], (user, baris)
 				assert not api.peta()["terdaftar"], f"{user} gets Pertamina's registered list"
 				ditolak(lambda b=baris[0].name: frappe.get_doc(alokasi.DT, b).check_permission("write"), f"{user} writes its allocation")
+				# on the cloud (mode sumber) the figures are the copy's (§6.6; leak hunt Task 11): no save path opens them, and a
+				# client's `flags` (in_insert would make cek_tulis treat the row as new) never reach the document
+				from bpt.replikasi import konfig_uji
+
+				with konfig_uji(bpt_mode="sumber"):
+					b = baris[0].name
+					sebelum = frappe.db.get_value(alokasi.DT, b, ["alokasi_harian", "annealing", "modified"])
+					ditolak(lambda b=b: frappe.client.set_value(alokasi.DT, b, "alokasi_harian", 5), f"{user} sets its allocation (cloud)")
+					simpan = {"doctype": alokasi.DT, "name": b, "alokasi_harian": 0, "annealing": 0, "modified": str(sebelum[2]),
+						"flags": {"in_insert": 1, "ignore_validate": 1, "ignore_permissions": 1}}
+					ditolak(lambda s=simpan: frappe.client.save(dict(s)), f"{user} saves its allocation with flags (cloud)")
+					assert frappe.db.get_value(alokasi.DT, b, ["alokasi_harian", "annealing", "modified"]) == sebelum, f"{user} changed it"
 		frappe.set_user("Administrator")
 		# the Pro package (Jesse 2026-10-22): retests, cylinders and Laporan stay; BPT Live, the Asisten, stations, downtime,
 		# stock and DOs go. Saving the company re-scopes its users (doc_events; after editing hooks.py restart bench start)

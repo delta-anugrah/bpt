@@ -503,18 +503,44 @@ def _jawaban_alokasi(j) -> bool:
 	)
 
 
+ALASAN_TIDAK_ADA = "alokasi-tidak-ada"  # the cloud lacks a pushed BPT: kept until a full push finds them all
+
+
+def _potong_alokasi(kirim: list[dict]) -> list[list[dict]]:
+	"""Calls of at most `sumber.ALOKASI_BARIS` rows and `sumber.ALOKASI_BYTE` bytes of JSON as `Klien.alokasi`
+	encodes it (`json.dumps`, ASCII-escaped: a non-ASCII name costs up to 6 bytes a character)."""
+	potongan, kini, ukuran = [], [], 2  # "[" and "]"
+	for b in kirim:
+		n = len(json.dumps(b)) + 2  # the row and ", "
+		if kini and (len(kini) >= sumber.ALOKASI_BARIS or ukuran + n > sumber.ALOKASI_BYTE):
+			potongan.append(kini)
+			kini, ukuran = [], 2
+		kini.append(b)
+		ukuran += n
+	if kini:
+		potongan.append(kini)
+	return potongan
+
+
 def dorong_alokasi(klien) -> dict:
 	"""Push the copy's Alokasi Tabung figures to the cloud (§6.6), from the puller after a round that pulled in
-	time. Rows whose `modified` is after `Status Replikasi.alokasi_terkirim` (the newest `modified` the cloud
-	accepted), or every row once a day (`alokasi_penuh` is not today: a cloud restored from an old backup gets
-	everything back, and so does a row whose save committed after a push read past its `modified`), oldest first,
-	at most `sumber.ALOKASI_BARIS` per call. `>` rather than the spec's `>=`: `>=` would resend the newest row
-	every minute, and the one case it adds (another save in the same microsecond, committed after the push) is a
-	case of that late commit, which the daily full push covers anyway. Each row is exactly
-	`{bpt, alokasi_harian, annealing, diubah}`; `diubah` is the row's `modified`. A row the cloud would refuse (written past the controller, e.g. by SQL) is
-	left out and counted, so it cannot hold up the others. Any failure raises: the puller records alasan
-	`alokasi-gagal` and the next round sends the same rows again (the watermark moves only after every call
-	succeeded). Commits the new watermark."""
+	time. Only rows linked to a Plant Floor (a BPT with records): the registered BPTs' figures stay on the copy
+	(ruling, Task 11 fix 1), and the cloud matches each row by that Plant Floor, never by the row's name (a
+	renamed BPT's row keeps its old name, which may differ per side). Rows whose `modified` is after `Status
+	Replikasi.alokasi_terkirim` (the newest `modified` the cloud accepted), or every such row once a day
+	(`alokasi_penuh` is not today: a cloud restored from an old backup gets everything back, and so does a row
+	whose save committed after a push read past its `modified`), oldest first, cut by `_potong_alokasi`. `>`
+	rather than the spec's `>=`: `>=` would resend the newest row every minute, and the one case it adds (another
+	save in the same microsecond, committed after the push) is a case of that late commit, which the daily full
+	push covers anyway. Each row is exactly `{plant_floor, alokasi_harian, annealing, diubah}`; `diubah` is the
+	row's `modified`.
+
+	A row the cloud would refuse with a 417 for the whole call (a figure out of range written past the controller,
+	a name `sumber.nama_sah` refuses, a `modified` past `sumber.batas_depan()` after the clock was set back, a
+	second row of the same Plant Floor: the older one) is left out and counted `tidak_sah`, so it cannot fail every
+	round. Plant Floors the cloud has no row for set alasan `alokasi-tidak-ada` (kept by the puller until a full
+	push finds them all). Any failure raises: the puller records alasan `alokasi-gagal` and the next round sends
+	the same rows again (the watermark moves only after every call succeeded). Commits the new watermark."""
 	from bpt.alokasi import ALOKASI_MAKS, DT
 
 	if mode() != "salinan":
@@ -523,26 +549,39 @@ def dorong_alokasi(klien) -> dict:
 	terkirim = _nilai("alokasi_terkirim")
 	penuh = _nilai("alokasi_penuh")
 	semua = not terkirim or not penuh or frappe.utils.getdate(penuh) != hari
-	syarat, nilai = ("", ()) if semua else ("where `modified` > %s", (frappe.utils.get_datetime(terkirim),))
+	syarat, nilai = ("", ()) if semua else (" and `modified` > %s", (frappe.utils.get_datetime(terkirim),))
 	rows = frappe.db.sql(
-		f"select `name`, `alokasi_harian`, `annealing`, `modified` from `tab{DT}` {syarat} "
-		"order by `modified`, `name`",
+		f"select `plant_floor`, `alokasi_harian`, `annealing`, `modified` from `tab{DT}` "
+		f"where ifnull(`plant_floor`, '') != ''{syarat} order by `modified`, `name`",
 		nilai,
 	)
-	kirim, tidak_sah = [], 0
-	for nama, n, an, diubah in rows:
+	depan = sumber.batas_depan()
+	per_pf, tidak_sah = {}, 0
+	for pf, n, an, diubah in rows:
 		n, an = n or 0, an or 0
-		if not (0 <= n <= ALOKASI_MAKS and an in (0, 1) and 0 < len(nama) <= 140 and diubah):
+		if not (
+			type(n) is int
+			and 0 <= n <= ALOKASI_MAKS
+			and an in (0, 1)
+			and sumber.nama_sah(pf)
+			and diubah
+			and sumber.diubah_sah(str(diubah), depan)
+		):
 			tidak_sah += 1
 			continue
-		kirim.append({"bpt": nama, "alokasi_harian": int(n), "annealing": int(an), "diubah": str(diubah)})
+		kunci = sumber._lipat(pf)
+		if kunci in per_pf:
+			tidak_sah += 1  # the older row of the same BPT; the cloud would refuse the duplicate
+		per_pf[kunci] = {"plant_floor": pf, "alokasi_harian": n, "annealing": int(an), "diubah": str(diubah)}
+	kirim = sorted(per_pf.values(), key=lambda b: (b["diubah"], b["plant_floor"]))
 	hasil = frappe._dict(
-		dikirim=len(kirim), diterima=0, lewat=0, tidak_ada=0, tidak_sah=tidak_sah, penuh=semua
+		dikirim=len(kirim), diterima=0, lewat=0, tidak_ada=0, tidak_sah=tidak_sah, penuh=semua, panggil=0
 	)
-	for i in range(0, len(kirim), sumber.ALOKASI_BARIS):
-		j = klien.alokasi(kirim[i : i + sumber.ALOKASI_BARIS])
+	for potong in _potong_alokasi(kirim):
+		j = klien.alokasi(potong)
 		if not _jawaban_alokasi(j):
 			raise GagalSumber(200, "json")
+		hasil.panggil += 1
 		hasil.diterima += j["diterima"]
 		hasil.lewat += j["lewat"]
 		hasil.tidak_ada += len(j["tidak_ada"])
@@ -551,11 +590,15 @@ def dorong_alokasi(klien) -> dict:
 		baru["alokasi_terkirim"] = max(r[3] for r in rows)
 	if semua:
 		baru["alokasi_penuh"] = hari
+	if hasil.tidak_ada:
+		baru["alasan"] = ALASAN_TIDAK_ADA
+	elif semua and _nilai("alasan") == ALASAN_TIDAK_ADA:
+		baru["alasan"] = ""  # a full push found every BPT again
 	if baru:
 		tulis_status(baru)
 		frappe.db.commit()
 	if kirim or tidak_sah:
-		replikasi.audit(hasil="ok", metode="dorong_alokasi", **hasil)
+		replikasi.audit(hasil=ALASAN_TIDAK_ADA if hasil.tidak_ada else "ok", metode="dorong_alokasi", **hasil)
 	return hasil
 
 
@@ -682,7 +725,8 @@ def _jalan(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
 	tulis_status(
 		{
 			"tahap": "Normal",
-			"alasan": "",
+			# a missing BPT on the cloud stays visible until a full Alokasi push finds it (dorong_alokasi)
+			"alasan": ALASAN_TIDAK_ADA if _nilai("alasan") == ALASAN_TIDAK_ADA else "",
 			"gagal_berturut": 0,
 			"jeda_detik": 0,
 			"jalan_lagi": None,
@@ -1425,6 +1469,10 @@ def _cek_putaran(db2):
 	palsu = _KlienPalsu([hal()])
 	assert putaran(palsu) == "ok" and palsu.__dict__.get("alokasi_dikirim"), "the round pushed no Alokasi"
 	assert _status().alasan in (None, ""), _status()
+	# a BPT the cloud lacks stays visible through the next successful round (the push above was full: no new one)
+	tulis_status({"alasan": ALASAN_TIDAK_ADA})
+	assert putaran(_KlienPalsu([hal()])) == "ok" and _status().alasan == ALASAN_TIDAK_ADA, _status()
+	tulis_status({"alasan": ""})
 
 	# 9. putaran_terjadwal never raises: missing config is Gagal config-salinan; an unexpected error is "galat"
 	kosong = {
@@ -1630,37 +1678,57 @@ def _cek_alokasi():
 	from bpt import alokasi
 
 	DT = alokasi.DT
-	KUNCI = {"bpt", "alokasi_harian", "annealing", "diubah"}
+	KUNCI = {"plant_floor", "alokasi_harian", "annealing", "diubah"}
 	hari = frappe.utils.getdate(frappe.utils.nowdate())
-	semua = frappe.db.count(DT)
+	tertaut = f"select count(*) from `tab{DT}` where ifnull(`plant_floor`, '') != ''"
+	semua = frappe.db.sql(tertaut)[0][0]
+	assert 2 <= semua < frappe.db.count(DT), (
+		"want linked and registered Alokasi rows: run bpt.setup.seed_demo first"
+	)
 
 	def kirim(klien):
 		return [b for k in klien.kiriman for b in k]
 
-	# 1. never pushed (or a new day): every row, oldest first, exactly the four keys; then the watermark
-	tulis_status({"alokasi_terkirim": None, "alokasi_penuh": None})
+	# 1. never pushed (or a new day): every row of a BPT with records, by Plant Floor, never a registered BPT's
+	tulis_status({"alokasi_terkirim": None, "alokasi_penuh": None, "alasan": ""})
 	k = _KlienAlokasi()
 	h = dorong_alokasi(k)
 	b = kirim(k)
 	assert len(b) == semua and h.penuh and h.diterima == semua, (len(b), semua, h)
 	assert all(set(x) == KUNCI for x in b), "a pushed row has other keys"
 	assert all(type(x["alokasi_harian"]) is int and x["annealing"] in (0, 1) for x in b)
-	maks = frappe.db.sql(f"select max(`modified`) from `tab{DT}`")[0][0]
-	s = _status()
-	assert frappe.utils.get_datetime(s.alokasi_terkirim) == maks, (s.alokasi_terkirim, maks)
-	assert frappe.utils.getdate(s.alokasi_penuh) == hari, s.alokasi_penuh
-	diubah = dict(frappe.db.sql(f"select `name`, `modified` from `tab{DT}`"))
-	assert all(frappe.utils.get_datetime(x["diubah"]) == diubah[x["bpt"]] for x in b), (
+	pf = dict(
+		frappe.db.sql(
+			f"select `plant_floor`, `modified` from `tab{DT}` where ifnull(`plant_floor`, '') != ''"
+		)
+	)
+	assert {x["plant_floor"] for x in b} == set(pf), "the push is not exactly the linked rows"
+	assert all(frappe.utils.get_datetime(x["diubah"]) == pf[x["plant_floor"]] for x in b), (
 		"diubah is not modified"
 	)
+	s = _status()
+	assert frappe.utils.get_datetime(s.alokasi_terkirim) == max(pf.values()), (
+		s.alokasi_terkirim,
+		max(pf.values()),
+	)
+	assert frappe.utils.getdate(s.alokasi_penuh) == hari, s.alokasi_penuh
 
 	# 2. nothing changed since: nothing sent, no call
 	k = _KlienAlokasi()
 	h = dorong_alokasi(k)
 	assert k.kiriman == [] and h.dikirim == 0, (k.kiriman, h)
 
-	# 3. Pertamina edits one row on the copy: exactly that row goes, with exactly its figures
-	nama = frappe.db.get_value(DT, {}, "name", order_by="name")
+	# a registered BPT's row edited on the copy is never pushed
+	daftar = frappe.db.get_value(DT, {"plant_floor": ("is", "not set")}, "name", order_by="name")
+	reg = frappe.get_doc(DT, daftar)
+	reg.alokasi_harian = (reg.alokasi_harian or 0) + 50
+	reg.save(ignore_permissions=True)
+	k = _KlienAlokasi()
+	dorong_alokasi(k)
+	assert k.kiriman == [], f"a registered BPT's figures left the copy: {k.kiriman}"
+
+	# 3. Pertamina edits one linked row on the copy: exactly that row goes, by its Plant Floor
+	nama = frappe.db.get_value(DT, {"plant_floor": ("is", "set")}, "name", order_by="name")
 	doc = frappe.get_doc(DT, nama)
 	doc.alokasi_harian = (doc.alokasi_harian or 0) + 50
 	doc.annealing = 1 - (doc.annealing or 0)
@@ -1668,14 +1736,13 @@ def _cek_alokasi():
 	doc.reload()
 	k = _KlienAlokasi()
 	dorong_alokasi(k)
-	assert kirim(k) == [
-		{
-			"bpt": nama,
-			"alokasi_harian": doc.alokasi_harian,
-			"annealing": doc.annealing,
-			"diubah": str(doc.modified),
-		}
-	], kirim(k)
+	satu = {
+		"plant_floor": doc.plant_floor,
+		"alokasi_harian": doc.alokasi_harian,
+		"annealing": doc.annealing,
+		"diubah": str(doc.modified),
+	}
+	assert kirim(k) == [satu], kirim(k)
 	assert frappe.utils.get_datetime(_status().alokasi_terkirim) == frappe.utils.get_datetime(doc.modified)
 
 	# 4. the cloud failing or answering nonsense: raises, the watermark stays, the same row goes next time
@@ -1696,35 +1763,85 @@ def _cek_alokasi():
 		except galat:
 			pass
 		assert _status().alokasi_terkirim == terkirim, "the watermark moved on a failed push"
-		assert [x["bpt"] for x in kirim(k)] == [nama], kirim(k)
+		assert [x["plant_floor"] for x in kirim(k)] == [doc.plant_floor], kirim(k)
 	k = _KlienAlokasi()
 	dorong_alokasi(k)
-	assert [x["bpt"] for x in kirim(k)] == [nama], "the row was not sent again after the failure"
+	assert [x["plant_floor"] for x in kirim(k)] == [doc.plant_floor], (
+		"the row was not sent again after the failure"
+	)
 
-	# 5. a row written past the controller with a figure the cloud refuses is left out, the rest still go
-	lain = frappe.db.get_value(DT, {"name": ("!=", nama)}, "name", order_by="name")
-	frappe.db.set_value("Alokasi Tabung", lain, "alokasi_harian", alokasi.ALOKASI_MAKS + 1)
+	# 5. rows the cloud would refuse (and so fail the whole call every round) are left out, the rest still go:
+	# a figure past the cap and a Plant Floor link with a control character (both written past the controller), a
+	# modified past the cloud's 5-minute window (the clock was set back), a second row of the same BPT
+	lain = frappe.get_all(
+		DT,
+		filters={"plant_floor": ("is", "set"), "name": ("!=", nama)},
+		pluck="name",
+		order_by="name",
+		limit=3,
+	)
+	assert len(lain) == 3, "want four linked Alokasi rows: run bpt.setup.seed_demo first"
+	frappe.db.set_value("Alokasi Tabung", lain[0], "alokasi_harian", alokasi.ALOKASI_MAKS + 1)
+	pf_lain = frappe.db.get_value(DT, lain[1], "plant_floor")
+	frappe.db.set_value("Alokasi Tabung", lain[1], "plant_floor", "Rusak\x01")
+	depan = frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=10)
+	frappe.db.set_value("Alokasi Tabung", lain[2], "modified", depan, update_modified=False)
 	doc.alokasi_harian += 50
 	doc.save(ignore_permissions=True)
+	dua = frappe.get_doc(
+		{"doctype": DT, "bpt": "Cek Alokasi Ganda", "mor": doc.mor, "plant_floor": doc.plant_floor}
+	)
+	dua.insert(ignore_permissions=True)  # a second row of the same BPT, newer: it wins, doc's row is counted
 	k = _KlienAlokasi()
 	h = dorong_alokasi(k)
-	assert [x["bpt"] for x in kirim(k)] == [nama] and h.tidak_sah == 1, (kirim(k), h)
+	assert [x["plant_floor"] for x in kirim(k)] == [doc.plant_floor], (kirim(k), h)
+	assert kirim(k)[0]["diubah"] == str(frappe.db.get_value(DT, dua.name, "modified")), (
+		"the older duplicate went"
+	)
+	assert h.tidak_sah == 4, h
+	frappe.db.delete(DT, {"name": dua.name})
+	frappe.db.set_value(
+		"Alokasi Tabung", lain[2], "modified", frappe.utils.now_datetime(), update_modified=False
+	)
+	frappe.db.set_value("Alokasi Tabung", lain[1], "plant_floor", pf_lain)
 
-	# 6. yesterday's full push: every row again (a cloud restored from an old backup gets them back)
+	# 6. a Plant Floor the cloud lacks: visible as alasan alokasi-tidak-ada, kept by the puller's success, cleared
+	# by a full push that finds every BPT
+	k = _KlienAlokasi(
+		lambda baris: {"versi": 1, "diterima": 0, "lewat": 0, "tidak_ada": [baris[0]["plant_floor"]]}
+	)
+	tulis_status({"alokasi_penuh": frappe.utils.add_days(hari, -1)})
+	h = dorong_alokasi(k)
+	assert h.tidak_ada == 1 and _status().alasan == ALASAN_TIDAK_ADA, (h, _status().alasan)
+	k = _KlienAlokasi()
+	dorong_alokasi(k)  # a delta push with nothing missing does not clear it
+	assert _status().alasan == ALASAN_TIDAK_ADA
+	tulis_status({"alokasi_penuh": frappe.utils.add_days(hari, -1)})
+	h = dorong_alokasi(_KlienAlokasi())
+	assert h.penuh and _status().alasan in (None, ""), _status().alasan
+
+	# 7. yesterday's full push: every linked row again (one is still past the cap)
 	tulis_status({"alokasi_penuh": frappe.utils.add_days(hari, -1)})
 	k = _KlienAlokasi()
 	h = dorong_alokasi(k)
-	assert len(kirim(k)) == semua - 1 and h.penuh, (len(kirim(k)), semua)
+	assert len(kirim(k)) == semua - 1 and h.penuh and h.tidak_sah == 1, (len(kirim(k)), semua, h)
 	assert frappe.utils.getdate(_status().alokasi_penuh) == hari
 
-	# 7. more than one call's worth: split at sumber.ALOKASI_BARIS
+	# 8. split by rows (ALOKASI_BARIS) and by bytes as Klien encodes them (ASCII-escaped JSON)
 	lama = sumber.ALOKASI_BARIS
-	sumber.ALOKASI_BARIS = 50
+	sumber.ALOKASI_BARIS = 3
 	try:
 		tulis_status({"alokasi_penuh": None})
 		k = _KlienAlokasi()
 		dorong_alokasi(k)
 		n = [len(x) for x in k.kiriman]
-		assert len(n) == -(-(semua - 1) // 50) and max(n) == 50 and sum(n) == semua - 1, n
+		assert len(n) == -(-(semua - 1) // 3) and max(n) == 3 and sum(n) == semua - 1, n
 	finally:
 		sumber.ALOKASI_BARIS = lama
+	baris_berat = [
+		{"plant_floor": "Ä" * 140, "alokasi_harian": 1, "annealing": 0, "diubah": "2026-10-27 10:00:00"}
+	] * 1000
+	potong = _potong_alokasi(baris_berat)
+	assert len(potong) > 1 and sum(map(len, potong)) == 1000, [len(p) for p in potong]
+	assert all(len(json.dumps(p)) <= sumber.ALOKASI_BYTE for p in potong), "a call over the byte cap"
+	assert all(len(p) <= sumber.ALOKASI_BARIS for p in potong)
