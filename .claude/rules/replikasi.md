@@ -9,6 +9,8 @@ paths:
   - "bpt/setup.py"
   - "bpt/pengiriman.py"
   - "bpt/stok.py"
+  - "bpt/alokasi.py"
+  - "bpt/bpt/doctype/alokasi_tabung/**"
 ---
 
 # Replication (hybrid cloud / on-prem)
@@ -18,7 +20,7 @@ Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`; plan of 
 behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`)
 (P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) and the endpoint guard
 (`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2); content hashes per partition (`cocok.py`) and the
-reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The copy's archive (`arsip.py`, DocType
+reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the Alokasi push (`sumber.alokasi`, `salinan.dorong_alokasi`, Task 11). The copy's archive (`arsip.py`, DocType
 `Arsip Replikasi`) is built (P3, Task 4), the page applier (`salinan.terapkan`, Single `Status Replikasi`, Task 5) and the puller (`salinan.Klien`,
 `salinan.putaran`, every minute, Task 6) and the copy's reconciliation (`cocok.cocokkan`, `malam`, `penuh`, Task 7) and the read-only fence (`kunci.py`, Task 8).
 
@@ -39,7 +41,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   `REPLIKA` is in dependency order (links exist before the record). Replicated: Workstation Type, Plant Floor,
   Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung). Not: Downtime Entry (design rev 3: the copy has no downtime screen; the
   Workstation's `status` and `bpt_mati_sejak` still replicate), Alokasi Tabung (the
-  copy owns it and pushes it to the cloud, design §6.6, planned in P3) and Company (`bpt_paket`).
+  copy owns it and pushes it to the cloud, design §6.6: "Alokasi push" below) and Company (`bpt_paket`).
 - **`simpan(doctype, rekaman, oleh)`** is the on-prem writer: parameterised SQL upsert, never a Document. A controller
   or doc_event would repeat what the cloud already did (`RetestTabung.after_insert`, `utils.workstation_changed` ->
   `catat_downtime`, `peran.ubah`). It keeps the source's `creation`/`modified`, sets `owner`/`modified_by` to `oleh`,
@@ -51,7 +53,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
 - Checks: `bpt.replikasi._check`, `.kunci._check`, `.skema._check`, `.simpan._check`, `.periksa._check`, `.arsip._check`, `.cocok._check`,
-  `.cocok._check_salinan`, `.salinan._check_terapkan`, `.salinan._check_putaran` (all rolled back; the last two are
+  `.cocok._check_salinan`, `.salinan._check_terapkan`, `.salinan._check_putaran`, `.salinan._check_alokasi` (all rolled back; the last three are
   function names, not `._check`; `periksa`, `arsip`, `cocok` and `salinan` ones need `seed_demo`), `.auth._check`
   (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.log._check` (part 1 rolled back, part 2 commits), `.akun._check` (part 1 rolled back, part 2 real sign-ins, commits throwaway users). The committing checks
   (`log`, `sumber`, `auth`, `akun`) clean up after themselves; `log`, `sumber` and `akun` also refuse to run (assert) unless the real
@@ -116,7 +118,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   417 "Waktu habis. ID" with a `tolak:waktu` audit line (`metode`, `sebab` kueri or anggaran), never a bare 500. The
   connection's old max_statement_time is put back afterwards. A broken parameter is 417 "Parameter tidak valid. ID"
   (`_tolak_parameter`, audit `tolak:parameter`, nothing echoed back); every success writes one `ok` audit line with
-  `metode` and counts. `METODE` is `tarik`, `ringkasan`, `daftar`, `ambil` (nginx's `location =` list must match, P4).
+  `metode` and counts. `METODE` is `tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi` (nginx's `location =` list must match, P4).
 - **Content hashes** (`cocok.py`, §6.4): computed in MariaDB, the same SQL on both sides, no rows pulled into Python.
   Row hash = `CAST(CONV(LEFT(MD5(CONCAT_WS(0x1f, IFNULL(col, '')...)), 16), 16, 10) AS UNSIGNED)` over
   `skema.kolom()` in order (IFNULL: CONCAT_WS skips NULLs); a Jejak row hashes its `kolom()` plus `parent` and is
@@ -196,15 +198,45 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   kept): `kursor-di-depan`/`kursor-terlalu-lama` (417, as `KursorDitolak`), `waktu-habis`, `parameter`,
   `partisi-besar`, `ditolak`, `alih` (3xx, body unread), `batas` (429), `http`; a usable-looking 200 that is not is
   `json` or `versi`, an oversize body `terlalu-besar`. Methods `tarik`, `ringkasan`, `daftar`, `ambil` (GET; `ambil`
-  sends the names as a JSON list in the query) and `alokasi` (POST, the cloud side is Task 11).
+  sends the names as a JSON list in the query) and `alokasi` (POST, form fields `versi` and `baris` as JSON).
+- **Alokasi push** (§6.6, T25, Task 11), the one write path copy → cloud. `salinan.dorong_alokasi(klien)` (mode
+  salinan only; commits): rows whose `modified` is after `Status Replikasi.alokasi_terkirim`, or every row when
+  `alokasi_penuh` is not today (once a day: a cloud restored from an old backup, a save committed after a push read
+  past it), oldest first, `sumber.ALOKASI_BARIS` 1000 per call, each exactly `{bpt, alokasi_harian, annealing,
+  diubah}` (`diubah` = the copy's `modified`). Strict `>`, not the spec's `>=`: `>=` resends the newest row every
+  minute and only adds a same-microsecond late commit, which the daily full push covers. A row the cloud would
+  refuse (above `alokasi.ALOKASI_MAKS` 100000, written past the controller) is left out and counted (`tidak_sah`).
+  Any failure or an answer of the wrong shape raises (`GagalSumber` `json`); the watermark moves only after every
+  call succeeded. **`sumber.alokasi(versi, baris)`** (POST, in `METODE`): `_jaga()`; `baris` validated whole
+  (`_baris_alokasi`: at most `ALOKASI_BYTE` 400 kB before parsing, a list of at most 1000 dicts with exactly the
+  four keys, `bpt` a 1-140 character string without control characters, `alokasi_harian` an int 0..100000 and
+  `annealing` 0 or 1 (`type() is int`: no bool, float or string), `diubah` `YYYY-MM-DD HH:MM:SS[.ffffff]` at most
+  `ALOKASI_DEPAN` 300 s ahead of the cloud's clock, each BPT once as MariaDB compares names (`_lipat`)); one bad row
+  is 417 "Parameter tidak valid" and nothing is written. Rows are read `for update` (two pushes at once apply in
+  order); a row is written only when `diubah` is newer than its `diubah_salinan` (Review Focus 2: a replay or a late
+  push is `lewat`), by `db.set_value(update_modified=False)` with `frappe.flags.bpt_replikasi`, in
+  `log.TULIS_TERCATAT` (Alokasi Tabung is not in `REPLIKA`). Names the cloud lacks are `tidak_ada` (at most 50
+  returned). Answer `{versi, id, diterima, lewat, tidak_ada}`; one `ok` audit line with counts. `Alokasi
+  Tabung.diubah_salinan` (Datetime, hidden, read only, permlevel 1) holds the newest applied `diubah`. **Cloud
+  read-only:** `alokasi.baca_saja_cloud()` (from `ensure_setup`) sets Property Setter `read_only` on the two figures
+  in mode sumber and removes them in every other mode; `alokasi.cek_tulis` (Alokasi Tabung `validate` and
+  `on_update`) refuses, in mode sumber only and without the flag, a change of `alokasi_harian`, `annealing` or
+  `diubah_salinan` on an existing row and a new row with any of them set (`sinkron` creates rows with zeros), so
+  the form, the Report grid, `frappe.client.set_value`, bulk edit and import are all closed; `contoh()` is refused
+  in sumber and `seed_demo` skips it there. The controller refuses `alokasi_harian` above 100000 everywhere, so the
+  copy never stores a figure the cloud would refuse. Known gaps: a row a System Manager deletes on the cloud comes
+  back from `sinkron` with zeros until the next daily full push; cloud and copy must share a time zone (`diubah` is
+  compared with the cloud's clock); a sample `contoh()` on a copy writes with `update_modified=False`, so it is not
+  pushed. Checks: `bpt.replikasi.salinan._check_alokasi`, `bpt.alokasi._check_mode` (rolled back),
+  `bpt.replikasi.sumber._check` part 13 (WSGI, puts the two rows it changed back).
 - `putaran(klien=None)` (cron `* * * * *` → `putaran_terjadwal`, which never raises): `mode() == "salinan"` else
   `bukan-salinan`; `GET_LOCK("bpt_salinan:<db>", 0)` held elsewhere → `sibuk` (no wait, no write but one
   `audit_terbatas` line a minute, jenis `sibuk`; released in `finally`); then a commit for a fresh snapshot (a round that just finished moved the cursor); `tahap Berhenti` →
   `berhenti`; `now < jalan_lagi` → `jeda`. Then pages from the stored cursor (`HALAMAN` 500): `tarik` → `terapkan` →
   `rekaman_total` += records → commit → `setelah_commit` → commit, until `ada_lagi` is false, `HALAMAN_MAKS_PUTARAN`
   20 pages or `DETIK_PUTARAN` 50 s. Success: tahap Normal, alasan empty, `gagal_berturut` 0, `sukses_terakhir`;
-  then `dorong_alokasi(klien)` only when the pull ended before `DETIK_PUTARAN` (a stub until Task 11; a failure
-  only sets alasan `alokasi-gagal`). Job timeout: a cron job runs under RQ's 300 s; one request is at most
+  then `dorong_alokasi(klien)` only when the pull ended before `DETIK_PUTARAN` (a failure only sets alasan
+  `alokasi-gagal`; the next round sends the same rows). Job timeout: a cron job runs under RQ's 300 s; one request is at most
   `WAKTU_PERMINTAAN` 160 s (10 + 60 + 30 + 60), so a round ends by 50 + 160 + ~30 s apply = `BATAS_JOB` 240 s
   (asserted). `putaran` commits whatever the caller has pending: never call it in a transaction you mean to roll back. On any exception
   a full `frappe.db.rollback()` (the page in flight; earlier pages stay committed), then the status in a fresh

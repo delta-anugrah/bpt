@@ -76,13 +76,15 @@ bench --site bpt.localhost execute bpt.replikasi.skema._check  # every field of 
 bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer: round trip, no controller side effects; rolled back
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_terapkan # page applier on the copy: renames, archive, upsert, cursor, MOR scope; rolled back
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_putaran  # the puller: pages, stop, backoff, lock, Klien config and limits; rolled back
+bench --site bpt.localhost execute bpt.replikasi.salinan._check_alokasi  # the Alokasi push: changed rows, daily full push, watermark, failures, batches; rolled back
+bench --site bpt.localhost execute bpt.alokasi._check_mode     # cloud (sumber) refuses Alokasi figure edits on every save path, contoh refused, read-only Property Setters; rolled back
 bench --site bpt.localhost execute bpt.replikasi.cocok._check  # content hashes per partition see a raw edit, a Jejak edit; daftar's cap; rolled back
 bench --site bpt.localhost execute bpt.replikasi.cocok._check_salinan  # on-prem reconciliation: repairs drift, reports extras, stops on a collapsed, malformed or restored-old cloud, budget, penuh's sweep; rolled back
 bench --site bpt.localhost execute bpt.replikasi.periksa._check # page validation on the copy: types, lengths, allowlist, child shape, HTML; rolled back
 bench --site bpt.localhost execute bpt.replikasi.arsip._check   # the copy's archive: archive, brake, restore, permanent delete; rolled back
 bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins; OAuth provider off; a looped cookie+token refusal writes at most one audit line per minute, path cut to 200 (real HTTP; commits a throwaway user, cleans up)
-bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5, audit log, tarik pages, cursor ahead of the source or below the purge line → 417, ringkasan/daftar/ambil (WSGI; commits throwaway users, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
+bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5, audit log, tarik pages, cursor ahead of the source or below the purge line → 417, ringkasan/daftar/ambil, the alokasi push (WSGI; commits throwaway users and two Alokasi rows' figures, puts them back; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.akun._check  # accounts per mode: Pertamina roles refused on the cloud, owner roles on the copy, 2FA on the copy; part 1 rolled back, part 2 real sign-ins, resets and tokens (commits throwaway users, briefly switches 2FA on as a copy and restores it; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pertamina's methods in a faked copy: refusals (Administrator, System Manager, replication user, owner by SQL, other roles, self-deactivation), the temporary-password marker and its gate, 24 h expiry, password change, 2FA reset, audit log without passwords; rolled back, needs migrate and seed_demo
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up in a faked salinan; rolled back
@@ -108,7 +110,7 @@ so use `python3.14`).
   - cron `* * * * *` → `replikasi.salinan.putaran_terjadwal`: the on-prem puller (mode salinan only; a no-op elsewhere).
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan).
-  - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`; Company
+  - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`, `validate`/`on_update` → `alokasi.cek_tulis` (cloud read-only, below); Company
     `on_update` → `peran.ubah` (the package).
 - `bpt/setup.py`:
   - `ensure_setup` (mode salinan: the default company only, sign-up off) first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then `akun.pastikan` (role Admin Pertamina, which manages Pertamina accounts through `akun.simpan_user` and friends; on a copy 2FA by OTP app for every user, ends old sessions), then adds the custom
@@ -236,11 +238,15 @@ so use `python3.14`).
   through `api.peta` (`alokasi.terdaftar_terlihat`: Pertamina and System Managers all, a MOR user its MOR's, nobody else,
   Guest included),
   never in a bundle: `/assets` is public (audit 2026-10-26).
+  Hybrid split (§6.6, Task 11): the on-prem copy owns the figures and its puller pushes them to the cloud
+  (`salinan.dorong_alokasi` → `sumber.alokasi`). On the cloud (mode sumber) `alokasi_harian` and `annealing` are
+  read-only for everyone (Property Setter from `alokasi.baca_saja_cloud`; `alokasi.cek_tulis` refuses a change, or a
+  new row with figures, without `frappe.flags.bpt_replikasi`) and `contoh()` is refused (`seed_demo` skips it).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, the user's MOR and the registered list `terdaftar`, for the map),
   `twin_snapshot(plant_floor)`, `find(q)`. The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
 - `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set. P1 and P2 (cloud side,
-  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`); on-prem (P3, in progress): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). Modules, rules and checks: `.claude/rules/replikasi.md`.
+  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi push (`sumber.alokasi` ← `salinan.dorong_alokasi`); on-prem (P3, in progress): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). Modules, rules and checks: `.claude/rules/replikasi.md`.
   Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
   `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.
 

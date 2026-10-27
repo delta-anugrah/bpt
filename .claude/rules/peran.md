@@ -94,5 +94,5 @@ on the diff.
     `has_permission` → `alokasi.boleh`): Frappe's User Permission filter lets a row with an empty `plant_floor`
     through, and Pertamina's registered BPTs have none, so without them owners and operators would list those rows.
     Pertamina reads and writes every row, a MOR user its MOR's, an owner or operator reads its own BPT's row only
-    (`alokasi._lingkup`). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
+    (`alokasi._lingkup`). On the cloud (mode sumber) nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
     replays it.
