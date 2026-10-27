@@ -180,6 +180,24 @@ def _cek_anak(rekaman: dict) -> None:
 					_tolak(f"anak-bentrok:{dt_anak}")
 
 
+def tulis_rekaman(rekaman: dict, hasil: frappe._dict) -> None:
+	"""Upsert records already cleaned by `periksa.halaman` ({doctype: rows}) in `REPLIKA` order, in the caller's
+	transaction: the child-name check before, the link check after. Fills `hasil.rekaman`, `plant_floor` and
+	`struktur`; the caller re-derives the scope when `struktur` (shared by `terapkan` and `cocok.cocokkan`)."""
+	_cek_anak(rekaman)
+	for dt in skema.REPLIKA:
+		daftar = rekaman.get(dt)
+		if not daftar:
+			continue
+		nama = [r["name"] for r in daftar]
+		hasil.plant_floor |= _plant_floor(dt, nama)  # a Workstation moving away: its old BPT changes too
+		simpan.simpan(dt, daftar, PENGGUNA)
+		hasil.plant_floor |= _plant_floor(dt, nama)
+		hasil.rekaman[dt] = nama
+		hasil.struktur |= dt in STRUKTUR
+	_cek_link(rekaman)
+
+
 def terapkan(h: dict, kursor: int) -> frappe._dict:
 	"""Apply one `tarik` page on the copy, in the caller's transaction; never commits. Raises
 	`periksa.HalamanDitolak` (the caller rolls back everything, the cursor stays) for a page that fails validation,
@@ -231,19 +249,7 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 		hasil.hapus += [{"doctype": dt, "nama": n} for n in nama]
 		hasil.struktur |= dt in STRUKTUR
 
-	rekaman = p["rekaman"]
-	_cek_anak(rekaman)
-	for dt in skema.REPLIKA:
-		daftar = rekaman.get(dt)
-		if not daftar:
-			continue
-		nama = [r["name"] for r in daftar]
-		hasil.plant_floor |= _plant_floor(dt, nama)  # a Workstation moving away: its old BPT changes too
-		simpan.simpan(dt, daftar, PENGGUNA)
-		hasil.plant_floor |= _plant_floor(dt, nama)
-		hasil.rekaman[dt] = nama
-		hasil.struktur |= dt in STRUKTUR
-	_cek_link(rekaman)
+	tulis_rekaman(p["rekaman"], hasil)
 	if hasil.struktur:
 		# in the page's transaction: a crash between this commit and a later one must not leave an old MOR or
 		# company User Permission open (fail closed). simpan skips peran.ubah, which does this on the cloud

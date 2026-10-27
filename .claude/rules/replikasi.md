@@ -18,7 +18,7 @@ behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simp
 (`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2); content hashes per partition (`cocok.py`) and the
 reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The copy's archive (`arsip.py`, DocType
 `Arsip Replikasi`) is built (P3, Task 4), the page applier (`salinan.terapkan`, Single `Status Replikasi`, Task 5) and the puller (`salinan.Klien`,
-`salinan.putaran`, every minute, Task 6).
+`salinan.putaran`, every minute, Task 6) and the copy's reconciliation (`cocok.cocokkan`, `malam`, `penuh`, Task 7).
 
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`.
@@ -43,7 +43,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
 - `simpan` does not commit or validate. The caller owns the transaction and must roll back all of it on any
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO.
-- Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check`, `.cocok._check` (rolled back, need `seed_demo`), `.auth._check`
+- Checks: `bpt.replikasi._check`, `.skema._check`, `.simpan._check`, `.cocok._check`, `.cocok._check_salinan` (rolled back, need `seed_demo`), `.auth._check`
   (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.log._check` (part 1 rolled back, part 2 commits). The committing checks
   (`log`, `sumber`, `auth`) clean up after themselves; `log` and `sumber` also refuse to run (assert) unless the real
   config is mode tunggal and Log Replikasi is empty, so they never number real data. `konfig_uji` is only for these.
@@ -208,6 +208,37 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side). The co
   without time or page limit and ignoring a backoff (not a stop), commit per page, so Ctrl-C loses at most one page
   and a rerun continues. Check: `bpt.replikasi.salinan._check_putaran` (rolled back: `_commit_semu` turns commits
   into a savepoint; a second DB connection holds the lock for `sibuk`).
+
+- **Reconciliation on the copy** (`cocok.py`, §6.4, T16; nothing whitelisted, `_check_salinan` asserts it). The
+  safety net for writes the change log misses (ERPNext's Job Card `db.set_value` on Workstation status, a lost page,
+  a hand edit). `cocokkan(klien, dari, sampai, tenggat=None)`: mode salinan only (else `bukan-salinan`); takes the
+  puller's `GET_LOCK` (`salinan._kunci()`) for the whole run, busy returns `sibuk` at once (throttled audit, jenis
+  `sibuk`, user `cocok`); commits for a fresh snapshot; tahap Berhenti returns `berhenti`. Then the cloud's
+  `ringkasan` is checked for shape (`REPLIKA` DocTypes only, keys that `urai` accepts, Retest Tabung days inside the
+  asked range, `[int >= 0, 16 hex]`; a missing DocType counts as empty) and compared with the local one. **Collapse
+  rule (Review Focus 4)**, before any repair: a DocType whose cloud total is below `ANJLOK_PERSEN` 50 % of the
+  copy's (copy >= `ANJLOK_MIN` 20), or 0 while the copy has rows, stops everything: tahap Berhenti, alasan
+  `cloud-anjlok` (a malformed summary: `ringkasan-bentuk`), until `salinan.lanjutkan`. Each partition whose
+  `[jumlah, hash]` differs: `daftar` on both sides (the cloud's checked: <= `DAFTAR_MAKS`, names <= 140, 16 hex),
+  names missing or with another hash fetched by `ambil`, at most `AMBIL_POTONGAN` 100 names per request (a GET
+  query; nginx's 8 KB header buffer), every answer validated by `periksa.halaman` wrapped as a page (no way around
+  the page rules) and holding only names asked for (`ambil-asing`); written by `salinan.tulis_rekaman` (shared with
+  `terapkan`: child-name check, `simpan`, link check), `peran.sinkron` + `alokasi.sinkron` in the same transaction
+  when a Plant Floor or Workstation was written; one transaction per partition, committed, then
+  `salinan.setelah_commit`. Names only the copy has go to `lebih` and are never deleted. A refused partition
+  (periksa's code, `ambil-asing`, `daftar-bentuk`, the cloud's or the copy's `partisi-besar`) is rolled back,
+  reported in `ditolak` with its code, and the run goes on. A cloud failure (`GagalSumber`, network, config) rolls
+  back the partition in flight and returns `gagal` with the code; the puller's status is not touched. Returns
+  `hasil`, `alasan`, `diperbaiki`, `lebih`, `partisi_beda`, `ditolak`, `selesai`; one `replikasi.audit` line with
+  counts only (`metode` cocok). Scheduled: daily `malam()` (the last `HARI_MALAM` 35 days), weekly `penuh()` (windows
+  of at most `sumber.RENTANG_MAKS` days, newest first, down to the copy's oldest retest); mode salinan only, skipped
+  while Berhenti, one `DETIK_COCOK` 120 s budget (no new partition after it, so a run fits RQ's 300 s timeout:
+  `selesai` False), never raise (rolled back, audit `galat` with the class name). `cocokkan` commits: never call it
+  in a transaction you mean to roll back (`_check_salinan` runs it under `salinan._commit_semu`).
+- Known gaps (P4) of reconciliation: the `lebih` names reach only the return value and the audit count (no screen or
+  alarm yet, Task 12); `penuh` starts at the copy's oldest retest, so a cloud retest older than every local one is
+  never compared; a full run larger than `DETIK_COCOK` stops part way each week, newest windows first (measure the
+  cost and split in P4); 100 names of 140 characters would pass 8 KB (replicated names today are far shorter).
 
 ## Notes for P3 (the on-prem puller)
 
