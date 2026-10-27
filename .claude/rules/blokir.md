@@ -26,6 +26,9 @@ List) but out of reach, for everyone including Administrator. To make something 
     every boot list (search bar, New, link "create", Connections, notifications). Blocked reports get `disabled`.
   - **Gate.** `tolak` in `before_request` answers 403 to Desk views and writes of a blocked doctype, report, page or
     workspace. `getdoctype`, link search and `get_value` stay open, because ERPNext forms need them.
+  - **Beranda on the copy.** `blokir.beranda` (override of `get_desktop_page`) leaves out the workspace shortcuts to the
+    doctypes a copy shuts (stock, DOs): Desk counts a doctype shortcut with a call the gate refuses, which put an error
+    dialog on Beranda for Administrator (found by the copy's Desk crawl, `tools/e2e_salinan.sh crawl`).
   - **Client.** `blokir.bundle.js` shows "not found" for blocked routes and never adds a button or menu item named
     after one. `boot` prunes the boot lists. `boot` must never fail: an error there takes Desk down for everyone.
   - What's blocked is computed on every migrate from `MODUL`, the hidden sidebars and `ADMIN` (Frappe admin tools

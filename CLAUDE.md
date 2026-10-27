@@ -72,7 +72,7 @@ bench --site bpt.localhost execute bpt.blokir._check      # unused modules unrea
 bench --site bpt.localhost execute bpt.cetak._check       # PDFs: the fetcher's limits, form, bulk and report PDFs
 bench --site bpt.localhost execute bpt.setup._check_seed  # §7 sample trails; no writes
 bench --site bpt.localhost execute bpt.replikasi._check        # bpt_mode switch fails closed; no writes
-bench --site bpt.localhost execute bpt.replikasi.skema._check  # every field of a replicated DocType is classified; no writes
+bench --site bpt.localhost execute bpt.replikasi.skema._check  # every field of a replicated DocType is classified; no stored < or > in sent text columns (`sudut_tersimpan`); no writes
 bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer: round trip, no controller side effects; rolled back
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_terapkan # page applier on the copy: renames, archive, upsert, cursor, MOR scope; rolled back
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_putaran  # the puller: pages, stop, backoff, lock, Klien config and limits; rolled back
@@ -103,6 +103,7 @@ so use `python3.14`).
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
   - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
     station/BPT names: BPT Live draws them into innerHTML). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
+  - `override_whitelisted_methods` also holds `get_desktop_page` → `blokir.beranda` (the copy's Beranda without the shortcuts to shut stock and DOs).
   - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests only for admins, the replication user and machine accounts (`mesin.py`, only `bpt.mesin.kirim`),
     and for nobody on the copy (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.kunci.tolak_tulis` (before_insert, before_validate, validate, on_update, on_trash, before_rename; mode salinan only: the copy's read-only fence).
@@ -147,6 +148,7 @@ so use `python3.14`).
     Those records have no Tebal Plat afkir (the new seed does).
     No sample value may hold `<` or `>`: the on-prem copy refuses them and stops pulling (`_check_seed` asserts it;
     station 10's afkir text is `TEBAL_AFKIR`, and `bpt/patches/jejak_tanpa_sudut.py` rewrote the old "< 1,905" rows).
+    Patches (`bpt/patches.txt`) run on migrate; an SQL write to a replicated DocType in one needs a `log.TULIS_TERCATAT` entry.
 - **Packages (Jesse 2026-10-22, priced per BPT per month in the pricing doc):** `Company.bpt_paket`, Pro or Max (blank
   counts as Max; `ensure_setup` fills blanks with Max). Set by Administrator in the Company form; saving it re-scopes the
   company's users (doc_events → `peran.ubah`; restart `bench start` after editing hooks.py or the change waits for the
@@ -251,7 +253,7 @@ so use `python3.14`).
   `twin_snapshot(plant_floor)`, `find(q)` (by serial: the first match the user may read; serials are not unique), `status_salinan()` (the copy's "Data per HH:MM" badge: `{data_per, jeda_menit, tahap}` from Status Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
 - `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set. P1 and P2 (cloud side,
-  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi push (`sumber.alokasi` ← `salinan.dorong_alokasi`); on-prem (P3, in progress): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). Modules, rules and checks: `.claude/rules/replikasi.md`.
+  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi push (`sumber.alokasi` ← `salinan.dorong_alokasi`); on-prem (P3, built; Task 14 closes the docs): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). the two-site test (Task 13, `tools/e2e_salinan.sh`: 8 checks, the machine path included, and `crawl` for Desk on the copy). Modules, rules and checks: `.claude/rules/replikasi.md`.
   Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
   `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.
 
@@ -259,7 +261,7 @@ so use `python3.14`).
   (`{"versi": 1, "retest": [...]}`, at most 200; each retest checked by type and range, stored through the controller at the
   account's BPT, answered `baru`/`sudah`/`tolak` with a code), `Retest Tabung.id_mesin` (idempotency key `<account>:<id_mesin>`);
   one audit line per batch in `logs/bpt.mesin.log`; gate, payload and config (`bpt_mesin`, `bpt_mesin_ip`, `bpt_mesin_gerbang`,
-  `bpt_mesin_batas_panggil`): `.claude/rules/replikasi.md`; the fake machine: `tools/mesin_tiruan.py` (`.claude/rules/tools.md`).
+  `bpt_mesin_batas_panggil`, `bpt_mesin_batas_harian`: a daily cap per BPT, default 4000): `.claude/rules/replikasi.md`; the fake machine: `tools/mesin_tiruan.py` (`.claude/rules/tools.md`).
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
     without stock ledger (ERPNext's defaults), after clearing Stock Settings' default (the wizard's "Stores", whose

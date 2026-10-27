@@ -191,6 +191,8 @@ Spec §6.7 (mesin tiruan).
 
 ### Task 5: Ujung ke ujung dan tutup
 
+Selesai 2026-10-27 (fded1a4, 043a776; putaran perbaikan: 158cbce, 1fcda6c, 4c6929f).
+
 Spec §6.7 (uji ujung ke ujung). Butuh P3 Task 13 (dua situs, `gerbang_dev.py`).
 
 **Files:**

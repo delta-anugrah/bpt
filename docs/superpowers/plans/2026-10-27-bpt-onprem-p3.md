@@ -511,6 +511,8 @@ Spec §7 (badge), §6.3 "Kalau koneksi putus".
 
 ### Task 13: Uji ujung ke ujung dua situs
 
+Selesai 2026-10-27 (0dff7e7, 5ff506a, 507b91c; crawl layar salinan: 4c6929f, 1fcda6c).
+
 Spec §6.5, §6.6, §11 (sebagian; nginx asli dan uji negatif di P4).
 
 **Files:**
