@@ -168,6 +168,10 @@ WEB_TOLAK = ("/project", "/rfq", "/supplier-quotations", "/purchase-orders", "/p
 PERANTARA = ("frappe.model.mapper.make_mapped_doc", "frappe.model.mapper.map_docs")
 # On the on-prem copy (mode salinan) stock, DOs and their masters are shut too: nothing there writes them (spec §7)
 SALINAN_TUTUP = ("Delivery Note", "Stock Entry", "Warehouse", "Customer", "Item", "Bin", "Stock Ledger Entry")
+# and the stock reports, which read only Bin/Stock Ledger Entry (never pulled, so always empty there), plus the Stock
+# icon. Frappe's Users icon goes too: it reads "Pengguna" beside Admin Pertamina's own (Abel 2026-10-28)
+SALINAN_LAPORAN = ("Stock Projected Qty", "Stock Ledger")
+SALINAN_IKON = ("Stock", "Users")
 # Admin Pertamina's screen exists on the copy only: its page and sidebar are blocked everywhere else, and its desktop
 # icon leaves the boot (`_pangkas`); the methods refuse by mode (`akun._jaga_admin`)
 HALAMAN_SALINAN = {"pengguna-pertamina"}
@@ -242,7 +246,11 @@ def _salinan(b: dict[str, list]) -> dict[str, list]:
 			"sidebar": sorted(set(b["sidebar"]) | SIDEBAR_SALINAN),
 		}
 	if salinan_atau_asing():
-		b = {**b, "doctype": sorted(set(b["doctype"]) | set(SALINAN_TUTUP))}
+		b = {
+			**b,
+			"doctype": sorted(set(b["doctype"]) | set(SALINAN_TUTUP)),
+			"report": sorted(set(b["report"]) | set(SALINAN_LAPORAN)),
+		}
 	return b
 
 
@@ -631,11 +639,35 @@ def _pangkas(bootinfo, b):
 	if mode() != "salinan":  # Admin Pertamina's screen: its icon and sidebar exist on the copy only
 		tetap -= {s.lower() for s in SIDEBAR_SALINAN}
 		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != IKON_SALINAN]
+	if salinan_atau_asing():  # an unknown mode drops them too (fail closed, like `_salinan`)
+		tetap -= {"stock"}
+		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") not in SALINAN_IKON]
 	if "System Manager" not in frappe.get_roles():  # their User list would lead to "Tidak ada izin untuk Pengguna"
 		tetap -= {"system", "users"}
+	tutup = {"doctype": {n.lower() for n in dt}, "report": {n.lower() for n in rp}, "page": {n.lower() for n in pg}}
 	for key in list(sidebars):
 		if key not in tetap and (sidebars[key].get("label") or key).lower() not in tetap:
 			sidebars.pop(key)
+		elif isinstance(sidebars[key].get("items"), list):
+			sidebars[key]["items"] = _tanpa_tertutup(sidebars[key]["items"], tutup)
+
+
+def _tanpa_tertutup(items: list, tutup: dict[str, set]) -> list:
+	"""A sidebar's items without links to a blocked doctype, report or page (Administrator saw the copy's Entri
+	Persediaan lead to "not found"), and without a Section Break left with no link under it."""
+	hasil = []
+	for it in items:
+		if not isinstance(it, dict):
+			hasil.append(it)
+		elif it.get("type") == "Section Break":
+			while hasil and isinstance(hasil[-1], dict) and hasil[-1].get("type") == "Section Break":
+				hasil.pop()
+			hasil.append(it)
+		elif str(it.get("link_to") or "").lower() not in tutup.get(str(it.get("link_type") or "").lower(), ()):
+			hasil.append(it)
+	while hasil and isinstance(hasil[-1], dict) and hasil[-1].get("type") == "Section Break":
+		hasil.pop()
+	return hasil
 
 
 def _check():
@@ -727,11 +759,23 @@ def _check():
 		with konfig_uji(bpt_mode="salinan"):
 			assert not ditolak(m + "frappe.desk.desk_page.getpage", name="pengguna-pertamina"), "the Pengguna page is shut on a copy"
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"] and "pengguna-pertamina" not in b["page"]
-		for mode_uji, ikut in (("tunggal", ["BPT"]), ("salinan", ["Pengguna", "BPT"])):
+		for mode_uji, ikut in (("tunggal", ["BPT", "Stock", "Users"]), ("salinan", ["Pengguna", "BPT"]), ("Salinan", ["BPT"])):
 			with konfig_uji(bpt_mode=mode_uji):
-				boot_uji = frappe._dict(desktop_icons=[{"label": "Pengguna"}, {"label": "BPT"}])
+				boot_uji = frappe._dict(desktop_icons=[{"label": x} for x in ("Pengguna", "BPT", "Stock", "Users")])
 				_pangkas(boot_uji, blokir())
 				assert [i["label"] for i in boot_uji.desktop_icons] == ikut, (mode_uji, boot_uji.desktop_icons)
+		# a copy's sidebars: no link to what it shuts (Stock Entry, the stock reports), no Section Break left empty
+		bagian = lambda label: {"type": "Section Break", "label": label}  # noqa: E731
+		tautan = lambda jenis, ke: {"type": "Link", "link_type": jenis, "link_to": ke}  # noqa: E731
+		item_bpt = [tautan("Page", "bpt-live"), bagian("Produksi"), tautan("DocType", "Retest Tabung"), bagian("Persediaan"),
+			tautan("DocType", "Stock Entry"), tautan("Report", "Stock Ledger"), bagian("Pengiriman"), tautan("DocType", "Delivery Note")]
+		for mode_uji, ikut in (("tunggal", item_bpt), ("salinan", item_bpt[:3]), ("Salinan", item_bpt[:3])):  # unknown: closed
+			with konfig_uji(bpt_mode=mode_uji):
+				boot_uji = frappe._dict(workspace_sidebar_item={"bpt": {"items": list(item_bpt)}, "stock": {"items": []}})
+				_pangkas(boot_uji, blokir())
+				assert boot_uji.workspace_sidebar_item["bpt"]["items"] == ikut, (mode_uji, boot_uji.workspace_sidebar_item)
+				assert ("stock" in boot_uji.workspace_sidebar_item) == (mode_uji == "tunggal"), mode_uji
+				assert ditolak(m + "frappe.desk.query_report.run", report_name="Stock Ledger") == (mode_uji != "tunggal"), mode_uji
 		# Beranda: a copy leaves out the shortcuts to the doctypes it shuts (their count call is refused by the gate and
 		# would put an error dialog on the page), a standalone site keeps them
 		frappe.set_user("Administrator")

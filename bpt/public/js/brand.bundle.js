@@ -7,6 +7,14 @@ frappe.ui.create_menu = (opts) =>
 	create_menu({ ...opts, menu_items: (opts.menu_items || []).filter((i) => !HIDDEN.includes(i.label)) });
 frappe.help.help_links = {};
 
+// Desk opens full width (Abel 2026-10-28): forms and lists centred in a narrow column looked untidy. Only the default
+// changes: the avatar menu's "Lebar Penuh" still toggles it, and that choice is kept per browser.
+try {
+	if (localStorage.container_fullwidth === undefined) localStorage.container_fullwidth = "true";
+} catch (e) {
+	// storage blocked: Frappe's own default (narrow) stays
+}
+
 // Desktop tiles: bpt ships shadcn-style tiles (zinc + Lucide glyph) for the Frappe/ERPNext icons in
 // public/icons/desktop_icons/{solid,subtle}/<label>.svg. Frappe only looks in the icon's own app, so bpt goes first.
 const get_desktop_icon = frappe.utils.get_desktop_icon;

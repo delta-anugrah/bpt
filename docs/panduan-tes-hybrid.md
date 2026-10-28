@@ -199,8 +199,8 @@ Yang butuh data contoh: jalankan dulu `bench --site bpt.localhost execute bpt.se
 - Kalau salah: catat situs dan nilainya. Jangan lanjut.
 
 **A2. Salinan tidak punya Asisten dan layar stok/DO**
-- Langkah: buka `http://onprem.localhost:8001`, login Administrator. Lihat tombol melayang Asisten di pojok. Lalu buka `/desk/delivery-note` dan `/desk/stock-entry`.
-- Hasil yang benar: tidak ada tombol Asisten. Dua URL itu ditolak dengan pesan biasa (mis. "Modul ini tidak dipakai di BPT."), bukan dialog error merah.
+- Langkah: buka `http://onprem.localhost:8001`, login Administrator. Lihat tombol melayang Asisten di pojok dan ikon di Desktop. Buka sidebar BPT. Lalu buka `/desk/delivery-note`, `/desk/stock-entry` dan `/desk/query-report/Stock Ledger`.
+- Hasil yang benar: tidak ada tombol Asisten. Desktop tanpa ikon Persediaan, dan ikon Pengguna cuma satu. Sidebar BPT tanpa bagian Persediaan dan Pengiriman. Tiga URL itu ditolak dengan pesan biasa (mis. "Mohon Maaf! Saya tidak bisa menemukan apa yang Anda cari."), bukan dialog error merah.
 - Kalau salah: foto layarnya, catat URL.
 
 **A3. Layar Pengguna hanya ada di salinan**

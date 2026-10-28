@@ -415,7 +415,7 @@ TERJEMAHAN = {
 	"ERPNext": BRAND,  # upstream ERPNext's names for the same labels
 	"ERPNext Settings": "Pengaturan Sistem",
 	"Login to {0}": "Masuk ke {0}",
-	"Collapse": "Ciutkan",  # Frappe's id file says "Jatuh" (fall) on the sidebar toggle
+	"Collapse": "Tutup sidebar",  # the sidebar toggle (Abel 2026-10-28); Frappe's id file says "Jatuh" (fall)
 	"Stock": "Persediaan",  # ERPNext's id file has it lowercase: the Stock sidebar header and desktop tile
 	"Warehouse": "Gudang",  # the id file leaves it in English: Gudang's list title and "Tambah Gudang"
 	"[Important] [AutoERP] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",

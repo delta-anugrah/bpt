@@ -463,6 +463,7 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
 - Yang dimatikan:
   - `seed_demo` (ditolak) dan `stok.tutup_kemarin` (dilewati);
   - layar stok dan DO (`blokir.SALINAN_TUTUP`: Delivery Note, Stock Entry, Warehouse, Customer, Item, Bin, Stock Ledger Entry);
+  - laporan stok Stock Projected Qty dan Stock Ledger (`blokir.SALINAN_LAPORAN`: tabel yang dibaca tidak pernah ditarik, jadi selalu kosong), ikon Stock dan Users serta sidebar Stock (`SALINAN_IKON`; ikon Users bentrok dengan "Pengguna" milik Admin Pertamina). Tautan sidebar ke target tertutup dan Section Break kosong dibuang di semua mode (`_tanpa_tertutup`);
   - Asisten: flag di boot menyembunyikan tombolnya, dan setiap endpoint-nya menolak. Diputuskan revisi 3: Pertamina
     tidak memakai Asisten di on-prem (menyalakannya butuh egress ke API Anthropic di luar `replikasi.<domain>`, data
     Pertamina ke luar negeri, T17). Owner di cloud tetap punya Asisten sesuai paketnya;
