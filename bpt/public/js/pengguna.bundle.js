@@ -42,6 +42,8 @@ function panggil(metode, args, tipe = "POST") {
 			args,
 			silent: true, // the screen says what went wrong itself
 			callback: (r) => selesai(r.message),
+			// a 403 (the server's "Tidak diizinkan.") reaches `error` with nothing; this runs first with the parsed body
+			error_handlers: { PermissionError: (r) => gagal(new Error(teksGalat(r, "Tidak diizinkan."))) },
 			error: (r) => gagal(new Error(teksGalat(r, "Tidak berhasil. Coba lagi."))),
 		})
 	);

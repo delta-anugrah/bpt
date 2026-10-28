@@ -15,7 +15,7 @@ Dua catatan sebelum mulai:
 
 ## Lanjutan (sesi berikutnya)
 
-Status 2026-10-28 sore: bagian 1-4 **lulus** (tabel di bagian 11). Lanjut dari **bagian 5**.
+Status 2026-10-28 sore: bagian 1-5 **lulus** (tabel di bagian 11). Lanjut dari **bagian 6**.
 
 Sebelum mulai:
 - [ ] `make up` di bench, lalu `clear-cache` di 3 situs (Persiapan).
@@ -719,19 +719,19 @@ Isi **Lulus / Gagal / Lewat** dan catatan. Kalau Gagal: tulis apa yang tampil, n
 | C3 | Tulis lewat bench ditolak | Lulus |  |
 | C4 | Lampiran file ditolak | Lulus |  |
 | C5 | Pendaftaran mandiri mati | Lulus |  |
-| D1 | Bikin Admin Pertamina (`buat_admin`) | | |
-| D2 | Daftarin OTP | | |
-| D3 | Login pertama: sandi sementara + OTP + wajib ganti | | |
-| D4 | Salah sandi lama: tidak ke-logout | | |
-| D5 | Ganti sandi berhasil | | |
-| D6 | Layar Pengguna terbuka | | |
-| D7 | Tambah akun Pertamina dan MOR | | |
-| D8 | Sandi sementara akun baru | | |
-| D9 | Login Pertamina MOR + batas lihat | | |
-| D10 | Reset 2FA | | |
-| D11 | Admin tidak kelola Administrator / diri sendiri | | |
-| D12 | Pemilik BPT ditolak di salinan | | |
-| D13 | Pertamina ditolak di cloud | | |
+| D1 | Bikin Admin Pertamina (`buat_admin`) | Lulus | sandi 16 karakter |
+| D2 | Daftarin OTP | Lulus |  |
+| D3 | Login pertama: sandi sementara + OTP + wajib ganti | Lulus | dialog tidak bisa ditutup (Esc) |
+| D4 | Salah sandi lama: tidak ke-logout | Lulus | "Sandi sementara salah.", tetap masuk |
+| D5 | Ganti sandi berhasil | Lulus |  |
+| D6 | Layar Pengguna terbuka | Lulus |  |
+| D7 | Tambah akun Pertamina dan MOR | Lulus | MOR kosong ditolak |
+| D8 | Sandi sementara akun baru | Lulus | klik kedua: sandi lain |
+| D9 | Login Pertamina MOR + batas lihat | Lulus | cuma SMD; Pengguna/stok/DO "tidak ditemukan"; Alokasi 106 baris = semua baris MOR 3 |
+| D10 | Reset 2FA | Lulus | sesi putus, kunci baru, kode lama ditolak |
+| D11 | Admin tidak kelola Administrator / diri sendiri | Lulus | pesan dulu "Tidak berhasil. Coba lagi." (403 tanpa isi), sekarang "Tidak diizinkan." |
+| D12 | Pemilik BPT ditolak di salinan | Lulus | "Peran ini tidak dipakai di server ini." |
+| D13 | Pertamina ditolak di cloud | Lulus | sama |
 | E1 | Alokasi: edit di salinan | | |
 | E2 | Alokasi: terkirim ke cloud | | |
 | E3 | Alokasi: cloud baca-saja | | |
