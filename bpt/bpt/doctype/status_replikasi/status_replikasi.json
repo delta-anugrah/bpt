@@ -17,7 +17,9 @@
   "rekaman_total",
   "alokasi_terkirim",
   "alokasi_penuh",
-  "izin_arsip"
+  "izin_arsip",
+  "arsip_harian",
+  "arsip_ditahan"
  ],
  "fields": [
   {
@@ -104,11 +106,23 @@
    "fieldtype": "Small Text",
    "label": "Izin arsip",
    "read_only": 1
+  },
+  {
+   "fieldname": "arsip_harian",
+   "fieldtype": "Small Text",
+   "label": "Arsip hari ini",
+   "read_only": 1
+  },
+  {
+   "fieldname": "arsip_ditahan",
+   "fieldtype": "Small Text",
+   "label": "Halaman ditahan",
+   "read_only": 1
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-28 10:00:00.000000",
+ "modified": "2026-10-28 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Status Replikasi",

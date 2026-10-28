@@ -434,7 +434,7 @@ def _tanpa_daftar():
 
 def _ensure_brand():
 	"""Whitelabel the site as PERTA PAS: names, logos, Help menu, email footer. Also two security settings: System
-	Settings allow_error_traceback off, and OAuth Settings dynamic client registration off (a separate doctype, saved on
+	Settings allow_error_traceback and enable_telemetry off, and OAuth Settings dynamic client registration off (a separate doctype, saved on
 	its own). Idempotent; runs on every migrate. On a copy also Website Settings disable_signup."""
 	_tanpa_daftar()
 	for field, value in {
@@ -466,6 +466,9 @@ def _ensure_brand():
 		"disable_product_suggestion": 1,  # "Try the new Print Designer" (frappecloud.com) on every print page
 		"login_with_email_link": 0,  # no outgoing Email Account: the link would never arrive
 		"allow_error_traceback": 0,  # default 1 shows a full traceback to any Desk user on a 500 (design §15 item 11)
+		# no telemetry or Sentry (whitelabelled; with FRAPPE_SENTRY_DSN set, Frappe's capture_exception would send the
+		# request body and the X-BPT-* headers: a machine batch, the gate secrets)
+		"enable_telemetry": 0,
 	}
 	if any(system.get(k) != v for k, v in wanted.items()):
 		system.update(wanted)

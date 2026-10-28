@@ -200,6 +200,9 @@ def _check():
 	assert not frappe.db.get_single_value("OAuth Settings", "enable_dynamic_client_registration"), (
 		"run migrate: setup._ensure_brand turns it off"
 	)
+	assert not frappe.db.get_single_value("System Settings", "enable_telemetry"), (
+		"run migrate: setup._ensure_brand turns telemetry (and with it Sentry) off"
+	)
 
 	app = frappe.app.application
 	site = frappe.local.site

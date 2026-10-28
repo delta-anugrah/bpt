@@ -224,13 +224,24 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	(a Plant Floor or Workstation changed).
 
 	The archive brake (`arsip.lewat_batas`) counts every row the page archives per DocType, deletes and rename
-	collisions together; `arsip.setujui` (bench) approves more for this page only, and an applied page spends it."""
+	collisions together, on top of what was archived today (`arsip.harian`); a refusal carries the page's
+	`arsip.sidik_halaman` so the stop records which page was held, and `arsip.setujui` (bench) approves exactly that
+	page; an applied page spends the approval."""
 	if mode() != "salinan":
 		frappe.throw("Penerap halaman hanya jalan di mode salinan.", frappe.ValidationError)
 	p = periksa.halaman(h, kursor, sumber.VERSI)
 	if kursor != int(frappe.db.get_single_value(STATUS, "kursor") or 0):
 		_tolak("kursor-lokal")  # the copy computes its cursor itself; a caller with another one is stale
-	izin = arsip.izin(kursor)
+	sidik = arsip.sidik_halaman(p["hapus"], p["ganti_nama"])
+	izin = arsip.izin(kursor, sidik)
+	hari = arsip.harian()
+
+	def batas(dt: str, n: int) -> None:
+		if arsip.lewat_batas(dt, n, izin, hari):
+			e = periksa.HalamanDitolak(f"batas-arsip:{dt}")
+			e.ditahan = {"kursor": kursor, "sidik": sidik}  # recorded by the stop, for arsip.setujui
+			raise e
+
 	hapus: dict[str, list[str]] = {}
 	for x in p["hapus"]:
 		hapus.setdefault(x["doctype"], []).append(x["nama"])
@@ -240,15 +251,13 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 		# archives nothing). Renames can still move names into `hapus`, so the brake runs again right before
 		# archiving, on what will really be archived
 		awal[dt] = len(_ada(dt, nama))
-		if arsip.lewat_batas(dt, awal[dt], izin):
-			_tolak(f"batas-arsip:{dt}")
+		batas(dt, awal[dt])
 
 	tabrak: dict[str, int] = {}  # rows archived to free a rename's new name, per DocType
 
 	def rem_tabrak(dt: str, n: int) -> None:
 		tabrak[dt] = tabrak.get(dt, 0) + n
-		if arsip.lewat_batas(dt, awal.get(dt, 0) + tabrak[dt], izin):
-			_tolak(f"batas-arsip:{dt}")
+		batas(dt, awal.get(dt, 0) + tabrak[dt])
 
 	hasil = frappe._dict(rekaman={}, hapus=[], ganti_nama=[], plant_floor=set(), struktur=False)
 	for g in p["ganti_nama"]:
@@ -262,12 +271,13 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 		hasil.plant_floor |= _plant_floor(dt, [g["baru"]])
 		hasil.struktur |= dt in STRUKTUR
 
+	diarsip = dict(tabrak)  # rows archived per DocType by this page, for the day's count
 	for dt in reversed(skema.REPLIKA):  # records before what they link to (no FK, but a readable order)
 		nama = _ada(dt, hapus.get(dt, []))
 		if not nama:
 			continue
-		if arsip.lewat_batas(dt, len(nama) + tabrak.get(dt, 0), izin):
-			_tolak(f"batas-arsip:{dt}")  # renamed A -> B, then hapus B: the early count saw no B
+		batas(dt, len(nama) + tabrak.get(dt, 0))  # renamed A -> B, then hapus B: the early count saw no B
+		diarsip[dt] = diarsip.get(dt, 0) + len(nama)
 		hasil.plant_floor |= _plant_floor(dt, nama)
 		arsip.arsipkan(dt, nama, p["urutan_terakhir"])
 		hasil.hapus += [{"doctype": dt, "nama": n} for n in nama]
@@ -289,6 +299,8 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	}
 	if frappe.db.get_single_value(STATUS, "izin_arsip", cache=False):
 		status["izin_arsip"] = ""  # one shot: an approval never outlives the page it was given for
+	if any(diarsip.values()):
+		status["arsip_harian"] = arsip.harian_baru(diarsip, izin)
 	tulis_status(status)
 	return hasil
 
@@ -792,7 +804,7 @@ def _jalan(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
 	except KursorDitolak as e:
 		return _berhenti(e.kode, info())
 	except periksa.HalamanDitolak as e:
-		return _berhenti(e.alasan, info())
+		return _berhenti(e.alasan, info(), getattr(e, "ditahan", None))
 	except GagalSumber as e:
 		return _gagal(f"sumber:{e.status} {e.kode}", info())
 	except requests.RequestException:
@@ -828,11 +840,19 @@ def _jalan(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
 	return "ok"
 
 
-def _berhenti(alasan: str, info: dict) -> str:
-	"""A refused page or cursor: undo the page in flight, stop until `lanjutkan`, alarm."""
+def _berhenti(alasan: str, info: dict, ditahan: dict | None = None) -> str:
+	"""A refused page or cursor: undo the page in flight, stop until `lanjutkan` (or `arsip.setujui` for the brake),
+	alarm. `ditahan`: the page the archive brake held (`{kursor, sidik}`), kept for `arsip.setujui`."""
 	frappe.db.rollback()
 	alasan = alasan_aman(alasan)
-	tulis_status({"tahap": "Berhenti", "alasan": alasan, "gagal_terakhir": frappe.utils.now()})
+	tulis_status(
+		{
+			"tahap": "Berhenti",
+			"alasan": alasan,
+			"gagal_terakhir": frappe.utils.now(),
+			"arsip_ditahan": json.dumps(ditahan, separators=(",", ":")) if ditahan else "",
+		}
+	)
 	frappe.db.commit()
 	replikasi.audit(hasil="berhenti", metode="putaran", alasan=alasan, **info)
 	return "ditolak"
@@ -1246,26 +1266,122 @@ def _cek_terapkan():
 		"batas-arsip:Retest Tabung",
 		tanpa_tulis=True,
 	)
-	# our team's approval (arsip.setujui, bench) lets exactly that page through, and only up to its number; an
-	# applied page spends it
+	# our team's approval (arsip.setujui, bench) lets exactly the held page through, and only up to its number; the
+	# stop records which page was held (_berhenti writes arsip_ditahan from the refusal); an applied page spends it
 	frappe.db.savepoint("cek_izin")
+	hapus101 = [{"doctype": "Retest Tabung", "nama": n} for n in seratus]
+	h101 = halaman(k, hapus=hapus101)
+	sidik101 = arsip.sidik_halaman(hapus101, [])
+
+	def ditahan_oleh(h):
+		frappe.db.savepoint("cek_tahan")
+		try:
+			terapkan(h, k)
+		except periksa.HalamanDitolak as e:
+			frappe.db.rollback(save_point="cek_tahan")
+			frappe.clear_messages()
+			# what _berhenti writes (it rolls back the whole transaction, so not called here)
+			tulis_status(
+				{"tahap": "Berhenti", "alasan": e.alasan, "arsip_ditahan": json.dumps(e.ditahan or {})}
+			)
+			return e
+		raise AssertionError("the brake let the page through")
+
+	def setujui_ditolak(kasus, *arg):
+		try:
+			arsip.setujui(*arg, commit=False)
+		except frappe.ValidationError:
+			frappe.clear_messages()
+		else:
+			raise AssertionError(f"setujui accepted {kasus}")
+		assert frappe.db.get_single_value(STATUS, "tahap") == "Berhenti", f"{kasus}: the stop was cleared"
+
+	e = ditahan_oleh(h101)
+	assert e.alasan == "batas-arsip:Retest Tabung" and e.ditahan == {"kursor": k, "sidik": sidik101}, (
+		e.ditahan
+	)
+	# setujui lifts only the brake's own stop, for the DocType it names
+	tulis_status({"alasan": "kursor-di-depan"})
+	setujui_ditolak("another stop", "Retest Tabung", 101)
+	tulis_status({"alasan": "batas-arsip:Retest Tabung"})
+	setujui_ditolak("another DocType", "Workstation Type", 1)
 	arsip.setujui("Retest Tabung", 100, commit=False)
+	assert frappe.db.get_single_value(STATUS, "tahap") == "Normal"
+	assert ditahan_oleh(h101).alasan == "batas-arsip:Retest Tabung", "101 rows passed with 100 approved"
+	arsip.setujui("Retest Tabung", 101, commit=False)
+	assert arsip.izin(k, sidik101) == {"Retest Tabung": 101}, arsip.izin(k, sidik101)
+	assert arsip.izin(k + 10, sidik101) == {} and arsip.izin(k, "0" * 64) == {}
+	# the cloud rebuilds the held page with other deletes: the approval does not cover it
+	lain = frappe.get_all("Retest Tabung", pluck="name", order_by="name", limit_start=101, limit=1)
 	tolak(
-		"101 deletes, 100 approved",
-		halaman(k, hapus=[{"doctype": "Retest Tabung", "nama": n} for n in seratus]),
+		"an approved page rebuilt with other names",
+		halaman(k, hapus=[{"doctype": "Retest Tabung", "nama": n} for n in [*seratus[:100], *lain]]),
 		k,
 		"batas-arsip:Retest Tabung",
 		tanpa_tulis=True,
 	)
-	arsip.setujui("Retest Tabung", 101, commit=False)
-	arsip.setujui("Workstation Type", 1, commit=False)  # approvals for the same page add up
-	assert arsip.izin(k) == {"Retest Tabung": 101, "Workstation Type": 1}, arsip.izin(k)
-	hasil = terapkan(halaman(k, hapus=[{"doctype": "Retest Tabung", "nama": n} for n in seratus]), k)
+	sebelum_hari = arsip.harian().get("Retest Tabung", 0)
+	hasil = terapkan(h101, k)
 	assert len(hasil.hapus) == 101 and not any(frappe.db.exists("Retest Tabung", n) for n in seratus)
 	assert not frappe.db.get_single_value(STATUS, "izin_arsip"), "an applied page did not spend the approval"
-	assert arsip.izin(k + 10) == {}
+	assert arsip.harian().get("Retest Tabung", 0) == sebelum_hari, "approved rows counted toward the day's brake"
 	frappe.db.rollback(save_point="cek_izin")
 	assert all(frappe.db.exists("Retest Tabung", n) for n in seratus)
+
+	# the day's count (final leak-hunt RISK L): the floor and the percentage add up over the day, so pages of
+	# BATAS_LANTAI Plant Floors stop before the table empties; one ordinary delete passes
+	frappe.db.savepoint("cek_harian")
+	pfs = [n for n in frappe.get_all("Plant Floor", pluck="name", order_by="name") if n != _PF]
+	assert len(pfs) >= 5, "want five Plant Floors: run bpt.setup.seed_demo first"
+	tulis_status({"arsip_harian": ""})
+	kk = k
+	hasil = terapkan(halaman(kk, hapus=[{"doctype": "Plant Floor", "nama": pfs[0]}]), kk)
+	assert hasil.hapus == [{"doctype": "Plant Floor", "nama": pfs[0]}], "one ordinary delete was held"
+	assert arsip.harian() == {"Plant Floor": 1}, arsip.harian()
+	kk += 10
+	terapkan(halaman(kk, hapus=[{"doctype": "Plant Floor", "nama": pfs[1]}]), kk)  # 2 today: the floor
+	kk += 10
+	tolak(
+		"more Plant Floors the same day",
+		halaman(kk, hapus=[{"doctype": "Plant Floor", "nama": n} for n in pfs[2:4]]),
+		kk,
+		"batas-arsip:Plant Floor",
+		tanpa_tulis=True,
+	)
+	tolak(
+		"one more Plant Floor the same day",
+		halaman(kk, hapus=[{"doctype": "Plant Floor", "nama": pfs[2]}]),
+		kk,
+		"batas-arsip:Plant Floor",
+		tanpa_tulis=True,
+	)
+	assert all(frappe.db.exists("Plant Floor", n) for n in pfs[2:])
+	# another day starts from zero
+	tulis_status({"arsip_harian": json.dumps({"tanggal": "2000-01-01", "doctype": {"Plant Floor": 50}})})
+	assert arsip.harian() == {}
+	frappe.db.rollback(save_point="cek_harian")
+
+	# Status Replikasi is written only by tulis_status (final leak-hunt RISK N): a document save, even Administrator's
+	# frappe.client.set_value on the copy, is refused for the puller's fields
+	from frappe.client import set_value
+
+	for field, nilai in (
+		("kursor", 999_999_999),
+		("tanda_kursor", "1:2026-10-27 09:15:00.123456"),
+		("izin_arsip", '{"kursor": 0}'),
+		("tahap", "Gagal" if frappe.db.get_single_value(STATUS, "tahap") != "Gagal" else "Normal"),
+		("alasan", "cek-n"),
+		("arsip_harian", '{"tanggal": "2000-01-01"}'),
+		("arsip_ditahan", '{"kursor": 0}'),
+	):
+		try:
+			set_value(STATUS, STATUS, field, nilai)
+		except frappe.PermissionError:
+			frappe.clear_messages()
+		else:
+			raise AssertionError(f"frappe.client.set_value changed Status Replikasi.{field}")
+	assert int(frappe.db.get_single_value(STATUS, "kursor") or 0) != 999_999_999
+
 	# 5. a link to nothing
 	tolak(
 		"missing tabung",

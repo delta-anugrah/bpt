@@ -4,9 +4,10 @@ The cloud deleting a record must never delete Pertamina's copy (a breached or br
 The puller (Task 5) calls `arsipkan` for a delete in a page: the parent row and its children move whole into
 `Arsip Replikasi` (a JSON of every local column) and leave the tables the screens read. `lewat_batas` is its brake:
 a page that would archive more than `BATAS_JUMLAH` rows, or more than `BATAS_PERSEN` percent of what the copy holds,
-is stopped before anything is applied. Up to `BATAS_LANTAI` rows always pass (one ordinary delete at pilot scale:
-1 of 18 stations is already over 5 %). A held page goes through only on our team's decision: `setujui` (bench only,
-audited, one shot) lets the next page archive up to the approved number of rows of a DocType.
+is stopped before anything is applied. The floor and the percentage count the DocType's rows archived that day
+(`Status Replikasi.arsip_harian`), so small pages cannot add up to a wipe; up to `BATAS_LANTAI` a day always pass
+(one ordinary delete at pilot scale: 1 of 18 stations is already over 5 %). A held page goes through only on our
+team's decision: `setujui` (bench only, audited, one shot) lets exactly that page archive the approved rows.
 
 Getting a record back (`pulihkan`) or removing it for good (`hapus_permanen`) is a bench command run by our team on
 Pertamina's written approval (A7), System Manager only, never a whitelisted method. Both audit through
@@ -15,6 +16,7 @@ Pertamina's written approval (A7), System Manager only, never a whitelisted meth
 
 import datetime
 import decimal
+import hashlib
 import json
 
 import frappe
@@ -28,32 +30,81 @@ IZIN_MAKS = 1000  # most rows one approval lets through (a page carries at most 
 MAKS_NAMA = 140
 
 
-def _lewat(n: int, lokal: int) -> bool:
-	"""True when archiving `n` of `lokal` local rows is over either limit (exactly at a limit is allowed). Up to
-	`BATAS_LANTAI` rows are never over."""
-	if n <= BATAS_LANTAI:
+def _lewat(n: int, lokal: int, sebelumnya: int = 0) -> bool:
+	"""True when archiving `n` more rows of a DocType that has `lokal` local rows, after `sebelumnya` archived today,
+	is over a limit (exactly at a limit is allowed). The floor (`BATAS_LANTAI`) and the percentage count the day's
+	total, so a run of small pages cannot empty a small table; `BATAS_JUMLAH` is per page."""
+	if n <= 0:
 		return False
-	return n > BATAS_JUMLAH or n * 100 > BATAS_PERSEN * lokal
+	total = n + max(0, sebelumnya)
+	if total <= BATAS_LANTAI:
+		return False
+	return n > BATAS_JUMLAH or total * 100 > BATAS_PERSEN * (lokal + max(0, sebelumnya))
 
 
-def lewat_batas(doctype: str, n: int, izin: dict | None = None) -> bool:
-	"""True when archiving `n` rows of `doctype` is more than a page may do. Counts the local rows. `izin` is the
-	approval for this page (`izin()`): up to its number of rows of `doctype` pass."""
+def _json_status(field: str):
+	teks = frappe.db.get_single_value("Status Replikasi", field, cache=False)
+	try:
+		return json.loads(teks) if teks else None
+	except ValueError:
+		return None
+
+
+def harian() -> dict[str, int]:
+	"""{doctype: rows} archived today without an approval (`Status Replikasi.arsip_harian`); {} on another day or a
+	broken value (the day change resets it)."""
+	x = _json_status("arsip_harian")
+	if (
+		not isinstance(x, dict)
+		or x.get("tanggal") != frappe.utils.nowdate()
+		or not isinstance(x.get("doctype"), dict)
+	):
+		return {}
+	return {dt: n for dt, n in x["doctype"].items() if dt in skema.REPLIKA and type(n) is int and n > 0}
+
+
+def harian_baru(diarsip: dict[str, int], izin: dict | None = None) -> str:
+	"""`arsip_harian` after a page archived `diarsip` ({doctype: rows}); the DocTypes an approval covered are not
+	counted (our team decided on them)."""
+	hari = harian()
+	for dt, n in diarsip.items():
+		if n > 0 and not (izin and dt in izin):
+			hari[dt] = hari.get(dt, 0) + n
+	return json.dumps({"tanggal": frappe.utils.nowdate(), "doctype": hari}, separators=(",", ":"))
+
+
+def lewat_batas(doctype: str, n: int, izin: dict | None = None, hari: dict | None = None) -> bool:
+	"""True when archiving `n` rows of `doctype` in one page is more than allowed: counts the local rows and what was
+	archived today (`hari`, default `harian()`). `izin` is this page's approval (`izin()`): up to its number of
+	rows of `doctype` pass."""
 	n = int(n)
-	if not _lewat(n, frappe.db.count(doctype)):
+	if izin and n <= izin.get(doctype, 0):
 		return False
-	return not (izin and n <= izin.get(doctype, 0))
+	if hari is None:
+		hari = harian()
+	return _lewat(n, frappe.db.count(doctype), hari.get(doctype, 0))
+
+
+def sidik_halaman(hapus: list[dict], ganti: list[dict]) -> str:
+	"""SHA-256 of what a page would archive or rename: its `hapus` (doctype, name) and `ganti_nama` (doctype, old,
+	new), sorted. An approval is bound to it: a cloud that rebuilds the held page with other deletes gets no pass."""
+	isi = sorted(
+		[("h", x["doctype"], x["nama"]) for x in hapus]
+		+ [("g", x["doctype"], x["lama"], x["baru"]) for x in ganti]
+	)
+	return hashlib.sha256(json.dumps(isi, separators=(",", ":")).encode()).hexdigest()
 
 
 def _baca_izin() -> dict | None:
-	"""The stored approval `{"kursor": int, "doctype": {doctype: rows}}`, or None when there is none or it is broken
-	(a broken one approves nothing)."""
-	teks = frappe.db.get_single_value("Status Replikasi", "izin_arsip", cache=False)
-	try:
-		x = json.loads(teks) if teks else None
-	except ValueError:
-		return None
-	if not isinstance(x, dict) or type(x.get("kursor")) is not int or not isinstance(x.get("doctype"), dict):
+	"""The stored approval `{"kursor": int, "sidik": hex, "doctype": {doctype: rows}}`, or None when there is none or
+	it is broken (a broken one approves nothing)."""
+	x = _json_status("izin_arsip")
+	if (
+		not isinstance(x, dict)
+		or type(x.get("kursor")) is not int
+		or not isinstance(x.get("sidik"), str)
+		or not isinstance(x.get("doctype"), dict)
+	):
 		return None
 	if not all(
 		dt in skema.REPLIKA and type(n) is int and 0 < n <= IZIN_MAKS for dt, n in x["doctype"].items()
@@ -62,20 +113,29 @@ def _baca_izin() -> dict | None:
 	return x
 
 
-def izin(kursor: int) -> dict[str, int]:
-	"""{doctype: rows} that `setujui` approved for the page after `kursor` (the copy's stored cursor), else {}. An
-	approval given at another cursor approves nothing: it was for another page."""
+def izin(kursor: int, sidik: str) -> dict[str, int]:
+	"""{doctype: rows} that `setujui` approved for exactly this page: the page after `kursor` (the copy's stored
+	cursor) whose `sidik_halaman` is `sidik`; else {}."""
 	x = _baca_izin()
-	return dict(x["doctype"]) if x and x["kursor"] == int(kursor) else {}
+	return dict(x["doctype"]) if x and x["kursor"] == int(kursor) and x["sidik"] == sidik else {}
+
+
+def ditahan() -> dict | None:
+	"""The page the brake held last (`{"kursor", "sidik"}`, written by the puller's stop), or None."""
+	x = _json_status("arsip_ditahan")
+	if isinstance(x, dict) and type(x.get("kursor")) is int and isinstance(x.get("sidik"), str):
+		return x
+	return None
 
 
 def setujui(doctype: str, jumlah: int, commit: bool = True) -> dict:
-	"""Bench only, our team, on a decision about a page the brake held (`batas-arsip:<doctype>`, tahap Berhenti):
-	`bench --site <copy> execute bpt.replikasi.arsip.setujui --kwargs "{'doctype': 'Workstation', 'jumlah': 18}"`.
-	Lets the next page, the one after the current cursor, archive up to `jumlah` rows of `doctype`; approvals of
-	several DocTypes for the same page add up. One shot: the next applied page spends it, and an approval for an
-	older cursor approves nothing. Also clears the stop (as `salinan.lanjutkan`). System Manager, mode salinan,
-	audited, never a whitelisted method. Commits unless `commit` is False (only the checks)."""
+	"""Bench only, our team, on a decision about a page the brake held (tahap Berhenti, alasan
+	`batas-arsip:<doctype>`): `bench --site <copy> execute bpt.replikasi.arsip.setujui --kwargs "{'doctype':
+	'Workstation', 'jumlah': 18}"`. Lets exactly that page (same cursor, same deletes and renames: `sidik_halaman`)
+	archive up to `jumlah` rows of `doctype`; when the page then stops on another DocType, approving that one adds up.
+	One shot: the next applied page spends it. Refused unless the stop is the brake's (any other stop: fix the cause,
+	then `salinan.lanjutkan`) and while a round runs (the puller's lock); clears the stop. System Manager, mode
+	salinan, audited, never a whitelisted method. Commits unless `commit` is False (only the checks)."""
 	from bpt.replikasi import salinan
 
 	_pastikan_admin()
@@ -83,23 +143,40 @@ def setujui(doctype: str, jumlah: int, commit: bool = True) -> dict:
 	_pastikan_replika(doctype)
 	if isinstance(jumlah, bool) or not isinstance(jumlah, int) or not 1 <= jumlah <= IZIN_MAKS:
 		frappe.throw(f"jumlah harus bilangan bulat 1 sampai {IZIN_MAKS}.", frappe.ValidationError)
-	kursor = int(frappe.db.get_single_value(salinan.STATUS, "kursor", cache=False) or 0)
-	lama = _baca_izin()
-	daftar = dict(lama["doctype"]) if lama and lama["kursor"] == kursor else {}
-	daftar[doctype] = jumlah
-	isi = {"kursor": kursor, "doctype": daftar}
-	salinan.tulis_status(
-		{
-			"izin_arsip": json.dumps(isi, separators=(",", ":")),
-			"tahap": "Normal",
-			"alasan": "",
-			"jalan_lagi": None,
-			"gagal_berturut": 0,
-			"jeda_detik": 0,
-		}
-	)
-	if commit:
-		frappe.db.commit()
+	kunci = salinan._kunci()
+	if frappe.db.sql("select get_lock(%s, 0)", kunci)[0][0] != 1:
+		frappe.throw("Penarik sedang jalan; coba lagi sebentar.", frappe.ValidationError)
+	try:
+		alasan = frappe.db.get_single_value(salinan.STATUS, "alasan", cache=False) or ""
+		if alasan != f"batas-arsip:{doctype}":
+			frappe.throw(
+				f"Salinan tidak ditahan rem arsip {doctype} (alasan: {alasan or '-'}). Perbaiki penyebabnya, lalu "
+				"salinan.lanjutkan.",
+				frappe.ValidationError,
+			)
+		kursor = int(frappe.db.get_single_value(salinan.STATUS, "kursor", cache=False) or 0)
+		tahan = ditahan()
+		if not tahan or tahan["kursor"] != kursor:
+			frappe.throw("Halaman yang ditahan tidak tercatat untuk kursor ini.", frappe.ValidationError)
+		lama = _baca_izin()
+		sama = lama and lama["kursor"] == kursor and lama["sidik"] == tahan["sidik"]
+		daftar = dict(lama["doctype"]) if sama else {}
+		daftar[doctype] = jumlah
+		isi = {"kursor": kursor, "sidik": tahan["sidik"], "doctype": daftar}
+		salinan.tulis_status(
+			{
+				"izin_arsip": json.dumps(isi, separators=(",", ":")),
+				"tahap": "Normal",
+				"alasan": "",
+				"jalan_lagi": None,
+				"gagal_berturut": 0,
+				"jeda_detik": 0,
+			}
+		)
+		if commit:
+			frappe.db.commit()
+	finally:
+		frappe.db.sql("select release_lock(%s)", kunci)
 	audit(hasil="arsip:setujui", doctype=doctype, jumlah=jumlah, kursor=kursor, oleh=frappe.session.user)
 	return isi
 
@@ -331,26 +408,84 @@ def _cek(DT, nama, konfig_uji):
 		assert not _lewat(n, lokal), f"{n} of {lokal} rows tripped the brake"
 	assert not lewat_batas("Workstation Type", 1), "1 row of Workstation Type tripped the brake"
 
-	# the approval: bench only (not whitelisted, System Manager, mode salinan), one page, adds up per DocType
+	# the day's count: the floor and the percentage count what was archived today (final leak-hunt RISK L)
+	assert not _lewat(1, 8, 1) and _lewat(1, 8, 2) and _lewat(2, 8, 1), (
+		"the floor is not counted over the day"
+	)
+	assert not _lewat(1, 100, 4) and _lewat(1, 100, 5)
+
+	# the approval: bench only (not whitelisted, System Manager, mode salinan), only for the brake's own stop of
+	# that DocType, bound to the held page (cursor and sidik_halaman), adds up per DocType (final leak-hunt RISK M)
+	S = "Status Replikasi"
+
+	def tahan(alasan, kursor, sidik):
+		frappe.db.set_single_value(
+			S,
+			{
+				"tahap": "Berhenti",
+				"alasan": alasan,
+				"arsip_ditahan": json.dumps({"kursor": kursor, "sidik": sidik}),
+				"izin_arsip": "",
+			},
+		)
+		frappe.db.value_cache.pop(S, None)
+
 	with konfig_uji(bpt_mode="tunggal"):
 		_tolak(setujui, DT, 5, commit=False)
 	with konfig_uji(bpt_mode="salinan"):
+		kursor = int(frappe.db.get_single_value(S, "kursor", cache=False) or 0)
+		sidik = sidik_halaman([{"doctype": DT, "nama": nama}], [])
+		assert sidik != sidik_halaman([{"doctype": DT, "nama": nama + "x"}], [])
+		tahan(f"batas-arsip:{DT}", kursor, sidik)
 		for salah in ((DT, 0), (DT, IZIN_MAKS + 1), (DT, True), (DT, "5"), ("User", 5), (None, 5)):
 			_tolak(setujui, *salah, commit=False)
-		kursor = int(frappe.db.get_single_value("Status Replikasi", "kursor", cache=False) or 0)
-		assert izin(kursor) == {}, "an approval exists before the check gave one"
-		assert setujui(DT, 150, commit=False) == {"kursor": kursor, "doctype": {DT: 150}}
-		setujui("Workstation", 18, commit=False)
-		assert izin(kursor) == {DT: 150, "Workstation": 18}, izin(kursor)
-		assert izin(kursor + 1) == {}, "an approval for another page approved this one"
-		z = izin(kursor)
-		assert lewat_batas(DT, 101) and not lewat_batas(DT, 101, z) and not lewat_batas(DT, 150, z)
-		assert lewat_batas(DT, 151, z), "an approval let more rows through than approved"
+		_tolak(setujui, "Workstation", 5, commit=False)  # the stop names another DocType
+		for alasan in (
+			"kursor-di-depan",
+			"cloud-anjlok",
+			"",
+		):  # not the brake's stop: lanjutkan, after the fix
+			tahan(alasan, kursor, sidik)
+			_tolak(setujui, DT, 5, commit=False)
+			assert frappe.db.get_single_value(S, "tahap", cache=False) == "Berhenti", (
+				f"setujui lifted {alasan!r}"
+			)
+		tahan(f"batas-arsip:{DT}", kursor + 1, sidik)  # the held page is of another cursor
+		_tolak(setujui, DT, 5, commit=False)
+		tahan(f"batas-arsip:{DT}", kursor, sidik)
+		assert izin(kursor, sidik) == {}, "an approval exists before the check gave one"
+		assert setujui(DT, 150, commit=False) == {"kursor": kursor, "sidik": sidik, "doctype": {DT: 150}}
+		assert frappe.db.get_single_value(S, "tahap", cache=False) == "Normal"
+		frappe.db.set_single_value(S, {"tahap": "Berhenti", "alasan": "batas-arsip:Workstation"})
+		frappe.db.value_cache.pop(S, None)
+		setujui("Workstation", 18, commit=False)  # the same page stopped again on another DocType: adds up
+		assert izin(kursor, sidik) == {DT: 150, "Workstation": 18}, izin(kursor, sidik)
+		assert izin(kursor + 1, sidik) == {} and izin(kursor, "0" * 64) == {}, (
+			"an approval covered another page"
+		)
+		z = izin(kursor, sidik)
+		assert lewat_batas(DT, 101, hari={}) and not lewat_batas(DT, 101, z) and not lewat_batas(DT, 150, z)
+		assert lewat_batas(DT, 151, z, hari={}), "an approval let more rows through than approved"
 		assert lewat_batas("Plant Floor", 10**6, z), "an approval of one DocType let another through"
-		for rusak in ("{", '{"kursor": "1", "doctype": {}}', '{"kursor": 1, "doctype": {"User": 5}}'):
-			frappe.db.set_single_value("Status Replikasi", "izin_arsip", rusak)
-			frappe.db.value_cache.pop("Status Replikasi", None)
-			assert izin(1) == {} and izin(kursor) == {}, f"a broken approval {rusak!r} approved something"
+		for rusak in (
+			"{",
+			'{"kursor": "1", "doctype": {}}',
+			f'{{"kursor": {kursor}, "doctype": {{"{DT}": 5}}}}',
+		):
+			frappe.db.set_single_value(S, "izin_arsip", rusak)
+			frappe.db.value_cache.pop(S, None)
+			assert izin(kursor, sidik) == {}, f"a broken approval {rusak!r} approved something"
+		# taken while a round runs: refused (the puller's lock, held by a second connection)
+		from bpt.replikasi import log, salinan
+
+		tahan(f"batas-arsip:{DT}", kursor, sidik)
+		db2 = log._koneksi_kedua()
+		try:
+			assert db2.sql("select get_lock(%s, 0)", salinan._kunci())[0][0] == 1
+			_tolak(setujui, DT, 5, commit=False)
+		finally:
+			db2.sql("select release_all_locks()")
+			db2.close()
 		for user in ("pemilik@sumedang.test", "pertamina@contoh.test"):
 			frappe.set_user(user)
 			try:

@@ -279,16 +279,16 @@ def boot(bootinfo):
 		bootinfo.setdefault("bpt_asisten", False)
 		bootinfo.setdefault("bpt_hanya_baca", [])
 		bootinfo.setdefault("bpt_sandi_sementara", False)
-	if _bebas(frappe.session.user):
-		return
-	# Frappe lists a module's sidebar for anyone reading one doctype in it, and a page picks the first sidebar that lists
-	# it: Pro and Pertamina read Plant Floor, so its form opened under a Manufacturing sidebar of that one item. Without
-	# Max: no Manufacturing or Stock sidebar; Pro (owners and operators) no BPT sidebar either: Laporan and Alokasi are its only ones.
-	roles, sidebar = set(frappe.get_roles()), bootinfo.get("workspace_sidebar_item") or {}
-	if MAX not in roles:
-		for s in ("manufacturing", "stock"):
-			sidebar.pop(s, None)
-		try:  # boot must never fail: a sidebar entry of an unexpected shape loses the BPT sidebar, nothing more
+	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed
+		if _bebas(frappe.session.user):
+			return
+		# Frappe lists a module's sidebar for anyone reading one doctype in it, and a page picks the first sidebar that lists
+		# it: Pro and Pertamina read Plant Floor, so its form opened under a Manufacturing sidebar of that one item. Without
+		# Max: no Manufacturing or Stock sidebar; Pro (owners and operators) no BPT sidebar either: Laporan and Alokasi are its only ones.
+		roles, sidebar = set(frappe.get_roles()), bootinfo.get("workspace_sidebar_item") or {}
+		if MAX not in roles:
+			for s in ("manufacturing", "stock"):
+				sidebar.pop(s, None)
 			if roles & {OPERATOR, PEMILIK} and not roles & {PERTAMINA, PERTAMINA_MOR}:
 				sidebar.pop("bpt", None)
 			elif roles & {PERTAMINA, PERTAMINA_MOR} and not roles & {OPERATOR, PEMILIK}:
@@ -297,16 +297,35 @@ def boot(bootinfo):
 				if sidebar.get("bpt"):
 					items = sidebar["bpt"].get("items") or []
 					sidebar["bpt"] = {**sidebar["bpt"], "items": [i for i in items if i.get("link_to") == "bpt-live"]}
+		bootinfo.docs = [
+			d for d in bootinfo.get("docs") or []
+			if d.get("doctype") != ":Company" or boleh("Company", "read", doc=d.get("name"))
+		]
+	except Exception:
+		_boot_tertutup(bootinfo)
+
+
+def _boot_tertutup(bootinfo):
+	"""boot's error path: no BPT, Manufacturing or Stock sidebar and no company in the boot, rather than more than the
+	user may see. Never raises."""
+	try:
+		sidebar = bootinfo.get("workspace_sidebar_item")
+		if isinstance(sidebar, dict):
+			for s in ("bpt", "manufacturing", "stock"):
+				sidebar.pop(s, None)
+	except Exception:
+		pass
+	try:
+		bootinfo.docs = [d for d in bootinfo.get("docs") or [] if isinstance(d, dict) and d.get("doctype") != ":Company"]
+	except Exception:
+		try:
+			bootinfo.docs = []
 		except Exception:
-			sidebar.pop("bpt", None)  # fail closed: no sidebar rather than one with more than the plan allows
-			try:
-				frappe.log_error("BPT: peran.boot sidebar")
-			except Exception:
-				pass
-	bootinfo.docs = [
-		d for d in bootinfo.get("docs") or []
-		if d.get("doctype") != ":Company" or boleh("Company", "read", doc=d.get("name"))
-	]
+			pass
+	try:
+		frappe.log_error("BPT: peran.boot")
+	except Exception:
+		pass
 
 
 def _filter_laporan(report: str, filters):
@@ -597,6 +616,21 @@ def _check():
 			boot(bi)
 		finally:
 			frappe.log_error = log_asli
+		assert bi.workspace_sidebar_item == {"laporan": {}}, bi.workspace_sidebar_item
+		# the Company filter's permission check failing: boot still answers, with no company (fail closed)
+		import bpt.peran as ini
+
+		boleh_asli, ini.boleh = ini.boleh, lambda *a, **k: 1 / 0
+		frappe.log_error = lambda *a, **k: None
+		try:
+			bi = frappe._dict(
+				workspace_sidebar_item={"bpt": {"items": bpt_items}, "laporan": {}},
+				docs=[{"doctype": ":Company", "name": "x"}, {"doctype": "Lain", "name": "y"}],
+			)
+			boot(bi)
+		finally:
+			ini.boleh, frappe.log_error = boleh_asli, log_asli
+		assert bi.docs == [{"doctype": "Lain", "name": "y"}], bi.docs
 		assert bi.workspace_sidebar_item == {"laporan": {}}, bi.workspace_sidebar_item
 		assert not {r.role for r in frappe.get_doc("Workspace", "BPT").roles} & roles, "Pertamina has Beranda"
 		for ikon in ("BPT", "Laporan", "Alokasi"):

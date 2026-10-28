@@ -676,15 +676,16 @@ def kirim(versi=None, retest=None, **kwargs):
 	savepoint each: a refused retest leaves nothing, the others go in. Answer: `{versi, id, hasil}` with one
 	`{id_mesin, hasil: baru|sudah|tolak, nama|alasan}` per retest, in the batch's order. The parameters are untyped
 	so Frappe's own type check (whose error names the argument) never answers before `_jaga_mesin`."""
+	# First, before any query: the batch lives on in the bound arguments only. Frappe's deadlock and timeout paths
+	# (database.sql) call log_error, which stores the request's form_dict in Error Log (a deferred insert our
+	# rollback cannot undo) and sends it to Sentry when telemetry is on (setup turns it off)
+	cmd = (getattr(frappe.local, "form_dict", None) or {}).get("cmd")
+	frappe.local.form_dict = frappe._dict(cmd=cmd) if cmd else frappe._dict()
 	mulai = time.monotonic()
 	jaga = _jaga_mesin()
 	if not _kiriman_sah(versi, retest):
 		audit(hasil="tolak:parameter", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor)
 		frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
-	# the batch lives on in `retest` only: Frappe's deadlock and timeout paths (database.sql) call log_error, which
-	# stores the request's form_dict in Error Log (a deferred insert our rollback cannot undo) and sends it to Sentry
-	cmd = (getattr(frappe.local, "form_dict", None) or {}).get("cmd")
-	frappe.local.form_dict = frappe._dict(cmd=cmd) if cmd else frappe._dict()
 	kunci, kunci_dipegang = nama_kunci(jaga.plant_floor), False
 	hasil = [None] * len(retest)
 	try:
@@ -2336,14 +2337,22 @@ def _uji_galat(m1, pf, contoh, kirim_oleh, retest_dari):
 	dicatat, diaudit, kesalahan = [], [], {}
 
 	def log_palsu(title=None, *a, **kw):
-		# what Frappe's log_error would store (and send to Sentry), never inserted here
-		dicatat.append((title, get_error_metadata(), json.dumps(dict(frappe.local.form_dict), default=str)))
+		# what Frappe's log_error would store (and send to Sentry when telemetry is on), never inserted here: the
+		# metadata (form_dict) and the traceback WITH the frames' variables, built as log_error builds it
+		dicatat.append(
+			(
+				title,
+				get_error_metadata(),
+				json.dumps(dict(frappe.local.form_dict), default=str),
+				frappe.get_traceback(with_context=True),
+			)
+		)
 
 	def exec_palsu(query, values=None, *a, **kw):
 		q = query.lstrip().lower()
-		for (awal, tabel), kode in list(kesalahan.items()):
-			if q.startswith(awal) and f"`tab{tabel}`" in q:
-				del kesalahan[(awal, tabel)]
+		for (awal, tabel, ada), kode in list(kesalahan.items()):
+			if q.startswith(awal) and f"`tab{tabel}`" in q and (not ada or ada in str(values)):
+				del kesalahan[(awal, tabel, ada)]
 				raise pymysql.err.OperationalError(kode, "uji")
 		return asli[2](query, values, *a, **kw)
 
@@ -2358,26 +2367,33 @@ def _uji_galat(m1, pf, contoh, kirim_oleh, retest_dari):
 	ini.audit = lambda **isi: diaudit.append(isi)
 	db2 = None
 	try:
-		# RISK I: a deadlock on the retest's insert. Frappe logs "Query deadlocked" with the request's form_dict;
-		# kirim cleared it once the batch passed _kiriman_sah, so neither Error Log nor Sentry gets the batch
-		r = contoh()
-		kesalahan[("insert into", "retest tabung")] = 1213
+		# RISK I/K: a deadlock on a retest's insert. Frappe logs "Query deadlocked" with the request's form_dict and
+		# the traceback with its frames' variables; kirim clears the form first, so neither holds the batch. Two
+		# retests; the deadlock hits the second one's insert, after the first was stored
+		r0, r = contoh(), contoh()
+		kesalahan[("insert into", "retest tabung", r["kode"])] = 1213
 		frappe.set_user(m1)  # before the form: set_user clears form_dict
 		try:
-			frappe.local.form_dict = frappe._dict(cmd="bpt.mesin.kirim", versi=1, retest=[r])
-			h = kirim(versi=1, retest=[r])
+			frappe.local.form_dict = frappe._dict(cmd="bpt.mesin.kirim", versi=1, retest=[r0, r])
+			h = kirim(versi=1, retest=[r0, r])
 			form_nanti = dict(frappe.local.form_dict)
 		finally:
 			frappe.set_user("Administrator")
-		assert h["hasil"][0]["hasil"] == "baru" and retest_dari(m1, r["id_mesin"]), f"not stored once: {h}"
+		assert [x["hasil"] for x in h["hasil"]] == ["baru", "baru"], f"not stored once: {h}"
+		assert retest_dari(m1, r["id_mesin"]) and retest_dari(m1, r0["id_mesin"])
 		assert dicatat and dicatat[0][0] == "Query deadlocked", (
 			"the forced deadlock did not reach Frappe's log"
 		)
-		for title, meta, form in dicatat:
-			for rahasia in (r["id_mesin"], r["kode"]):
+		for title, meta, form, jejak in dicatat:
+			for rahasia in (r0["id_mesin"], r0["kode"], r["id_mesin"], r["kode"]):
 				assert rahasia not in meta and rahasia not in form, (
 					f"the batch reached Frappe's {title!r} log"
 				)
+			# the traceback's frame variables start at database.sql: the statement in flight (r's own insert values)
+			# may be there, by Frappe's design (documented); another retest of the batch never is
+			assert jejak and "OperationalError" in jejak, "the traceback was not captured"
+			for rahasia in (r0["id_mesin"], r0["kode"]):
+				assert rahasia not in jejak, f"another retest of the batch reached the {title!r} traceback"
 		assert form_nanti == {"cmd": "bpt.mesin.kirim"}, (
 			f"kirim left the batch in form_dict: {list(form_nanti)}"
 		)
@@ -2414,7 +2430,7 @@ def _uji_galat(m1, pf, contoh, kirim_oleh, retest_dari):
 			assert [x["hasil"] for x in h["hasil"]] == ["sudah", "baru"], h
 
 		# a missing index (MariaDB 1176: FORCE INDEX between a deploy and its migrate): 417 with galat "indeks"
-		kesalahan[("select count(*)", "retest tabung")] = GALAT_INDEKS
+		kesalahan[("select count(*)", "retest tabung", "")] = GALAT_INDEKS
 		try:
 			kirim_oleh(m1, [contoh()])
 			raise AssertionError("a missing index was answered as a success")
