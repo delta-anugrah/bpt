@@ -166,7 +166,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   local column as JSON, into `Arsip Replikasi` (status Diarsip) and then deletes them with SQL; a missing name is
   skipped. `lewat_batas(doctype, n, izin, hari)` is the brake the puller checks first: more than `BATAS_JUMLAH` 100
   rows in one page, or the day's total (this page plus `Status Replikasi.arsip_harian`, rows archived today without
-  an approval, reset at the day change) over `BATAS_PERSEN` 5 % of the DocType's rows, stops the page
+  an approval, reset at the day change) over `BATAS_PERSEN` 5 % of the DocType's rows (base: the smaller of its count at the day's first check, stored in
+  `arsip_harian.awal` with the day's count, and the live count, so upserts cannot inflate it; final leak-hunt RISK P), stops the page
   (`batas-arsip:<doctype>`, tahap Berhenti); up to `BATAS_LANTAI` 2 rows a day always pass (1 of 18 stations, 1 of 8
   BPTs or 1 of 2 Workstation Types is one ordinary delete), so small pages cannot add up to emptying a small table
   (final leak-hunt RISK L). The refusal carries `{kursor, sidik}` (`sidik_halaman`: SHA-256 of the page's sorted
@@ -215,9 +216,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `sukses_terakhir`, `gagal_terakhir`, `gagal_berturut`, `jeda_detik`, `jalan_lagi`, `rekaman_total`,
   `alokasi_terkirim`, `alokasi_penuh`, `tanda_kursor` (the cursor's fingerprint), `izin_arsip` (`arsip.setujui`'s
   approval, JSON), `arsip_harian` (the day's archive count), `arsip_ditahan` (the page the brake held). Its
-  controller (`StatusReplikasi.validate`) refuses a document save that changes `kursor`, `tanda_kursor`,
-  `izin_arsip`, `tahap`, `alasan`, `arsip_harian` or `arsip_ditahan` unless `frappe.flags.bpt_replikasi`
-  (final leak-hunt RISK N: Administrator's `frappe.client.set_value` or a Desk save would skip `setujui`'s and
+  controller (`StatusReplikasi.validate`) refuses EVERY document save, whatever the field (so `jalan_lagi`,
+  `data_per` and the `alokasi_*` marks too), unless `frappe.flags.bpt_replikasi`
+  (final leak-hunt RISK N, O: Administrator's `frappe.client.set_value` or a Desk save would skip `setujui`'s and
   `setel_kursor`'s checks and audit); `tulis_status` writes with `set_single_value`, which runs no controller. Read: System Manager only (Frappe's `frappe.client.get_single_value` checks
   the doctype's read, not permlevel, so no Pertamina role reads it; BPT Live's badge gets three derived values server-side
   through `api.status_salinan`, Task 12); nobody writes from Desk. `alasan` holds

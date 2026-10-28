@@ -475,6 +475,7 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
   rekonsiliasi, dan dorong Alokasi tetap mati.
 - `bpt_buka_semua` tidak berlaku di mode sumber dan salinan: `boot` mengabaikannya dan `_check` gagal kalau diisi.
 - `allow_error_traceback = 0` di semua mode (bawaan Frappe 1, yang menampilkan traceback ke user Desk saat error 500).
+- `enable_telemetry = 0` di semua mode (diatur `ensure_setup`; `replikasi.auth._check` meng-assert-nya): dengan `FRAPPE_SENTRY_DSN` terpasang, telemetri akan mengirim body request dan header gerbang `X-BPT-*`.
 - `setup.ensure_setup`: di mode salinan, loop company dari Plant Floor (`bpt_companies`) hanya untuk company default.
   Tanpa itu `migrate` on-prem gagal, karena company BPT tidak disalin.
 - `bpt_mode` diisi sebelum `install-app bpt`, karena `after_install` juga menjalankan `ensure_setup`.
@@ -534,7 +535,7 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
 | T18 | XSS tersimpan dari nama stasiun atau BPT | **Sudah:** `utils.nama_aman` (`validate` + `before_rename`) menolak `` < > " ' & ` `` di nama Workstation/Plant Floor/Workstation Type, jadi titik `twin.js` yang belum di-escape (`where()`, `cylStatus()`) aman. On-prem menolak lagi saat impor. Nama lama dipindai `utils.nama_tidak_aman` (dicek di `utils._check`); escape di `bpt_live.bundle.js` belum | P1 (sudah) |
 | T19 | Log atau ekspor membocorkan data atau menyuntik formula | Log hanya berisi jumlah, nama dokumen, dan durasi; ekspor menetralkan awalan `= + - @` | P1, P6 |
 | T20 | Orang dalam di sisi cloud (admin kita) | Hak minimal, akun admin terpisah dengan MFA di server, audit log | P5, P7 |
-| T21 | Traceback membocorkan isi sistem | `allow_error_traceback = 0` (diatur `ensure_setup`; `replikasi.auth._check` meng-assert-nya) | P1 |
+| T21 | Traceback membocorkan isi sistem | `allow_error_traceback = 0` dan `enable_telemetry = 0` (diatur `ensure_setup`; `replikasi.auth._check` meng-assert keduanya) | P1 |
 | T22 | Pintu darurat `bpt_buka_semua` dibuka | Tidak berlaku di mode sumber dan salinan, dan `_check` gagal kalau diisi | P1 |
 | T23 | Pengambil data rusak menulis sampah ke salinan | Validasi §6.3, kursor milik sendiri, pencocokan | P3 |
 | T24 | Token mesin bocor, atau mesin satu BPT menulis data BPT lain | BPT dari akun, bukan dari kiriman; token hanya untuk `mesin.METODE`; nilai turunan dihitung server; rate limit; rotasi lewat `buat_mesin`; daftar IP opsional per mesin | Rencana mesin |
@@ -729,7 +730,7 @@ Satu baris tiap keputusan, dengan harganya.
     lalu memakai nomor 9 untuk menembus isolasi antar-BPT. Klien yang didaftarkan orang luar juga bisa dipakai untuk
     phishing. **Sudah (P1):** `ensure_setup` matikan registrasi, `blokir` blokir endpoint penyedia; dibuktikan lewat `replikasi.auth._check` (register_client sebagai Guest nggak bikin apa-apa).
 11. `allow_error_traceback` bawaan Frappe 1, jadi traceback tampil ke user Desk saat error 500. **Sudah (P1):** 0
-    lewat `ensure_setup`; `replikasi.auth._check` meng-assert-nya (registrasi klien OAuth juga mati).
+    lewat `ensure_setup`; `enable_telemetry` juga 0; `replikasi.auth._check` meng-assert keduanya (registrasi klien OAuth juga mati).
 12. `bpt_buka_semua` membuka semua blokir dengan satu kunci config. Perbaikan: tidak berlaku di mode sumber dan
     salinan, dan dijaga `_check` (P1). **Sudah (P1).**
 13. `_check` yang ada memanggil hook request langsung, jadi tidak bisa menangkap masalah urutan siklus request.

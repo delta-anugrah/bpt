@@ -85,7 +85,7 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   token skips the copy's 2FA): automate the copy with `bench execute`, never an API key. `bpt.replikasi.auth._check`
   confirms that gate (a Guest `register_client` creates nothing; a non-admin token request is refused; a System
   Manager's key works in tunggal and sumber and is refused on the copy). Migrate also sets
-  `allow_error_traceback` 0 (`bpt.replikasi.auth._check` asserts it).
+  `allow_error_traceback` 0 and `enable_telemetry` 0 (`bpt.replikasi.auth._check` asserts both).
 
 ## Machine ingestion (BPT machines post retests to the cloud)
 

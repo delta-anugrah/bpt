@@ -123,7 +123,7 @@ so use `python3.14`).
     DOs, plus report on the stock views; it takes them off BPT User and Pemilik BPT on every migrate), Pertamina reads
     the BPT only (`BACA_PERTAMINA`; no station or downtime screens, Jesse 2026-10-22). It sets up
     every BPT company's gudang and turns its accounting off, then runs `peran.sinkron`. Via `_ensure_brand` it also
-    turns off two Frappe defaults: `allow_error_traceback` and OAuth dynamic client registration (`.claude/rules/brand.md`).
+    turns off three Frappe defaults: `allow_error_traceback`, `enable_telemetry` (no Sentry) and OAuth dynamic client registration (`.claude/rules/brand.md`).
   - **Only BPT is used.** No buying, selling, accounting, taxes or HR. ERPNext stays installed (a DO still needs
     Customer, Company, Price List) but out of reach, for everyone including Administrator. How (desktop icons,
     sidebars, `bpt/blokir.py`'s three layers, the allow-lists, the escape hatch): `.claude/rules/blokir.md`. Every
