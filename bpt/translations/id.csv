@@ -207,3 +207,7 @@ Operating Costs (Per Hour),Biaya Operasional (per Jam)
 Net Hour Rate,Tarif Bersih per Jam
 Operating Components Cost,Biaya Komponen Operasional
 Downtime Reason,Alasan Downtime
+Create Workstation,Tambah Stasiun
+Off,Mati
+Idle,Siaga
+Problem,Bermasalah

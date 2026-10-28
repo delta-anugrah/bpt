@@ -230,7 +230,7 @@ Syarat: gerbang nyala (0.1). Sebelum mulai, jalankan satu `putaran` supaya salin
 - Kalau salah: catat dua angkanya. (Kalau beda kecil, lihat dulu B2: bisa jadi belum ditarik.)
 
 **B2. Ubah status Workstation di cloud**
-- Langkah: di `http://cloud.localhost:8001/desk/workstation`, buka satu Workstation yang punya Plant Floor (catat namanya), ubah Status ke **Maintenance** (atau **Production** kalau sudah Maintenance), Simpan. Jalankan `putaran`. Buka Workstation yang sama di onprem.
+- Langkah: di `http://cloud.localhost:8001/desk/workstation`, buka satu Workstation yang punya Plant Floor (catat namanya), ubah Status ke **Pemeliharaan** (atau **Produksi** kalau sudah Pemeliharaan), Simpan. Jalankan `putaran`. Buka Workstation yang sama di onprem.
 - Hasil yang benar: status di onprem sama dengan cloud. `putaran` tidak error.
 - Kalau salah: catat nama Workstation, status di kedua sisi, dan isi `/desk/status-replikasi` onprem (Tahap, Alasan).
 

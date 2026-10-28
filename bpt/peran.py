@@ -418,7 +418,11 @@ def stasiun_lantai(**kwargs):
 	if not boleh("Workstation"):  # the station board is Max (Pro and Pertamina have no station screens): none
 		return []
 	kwargs.pop("cmd", None)
-	return get_workstations(**kwargs)
+	baris = get_workstations(**kwargs)
+	for b in baris:  # ERPNext's board template prints the status as is, no __(): "Production" (Abel 2026-10-28)
+		if isinstance(b, dict) and b.get("status"):
+			b["status"] = frappe._(b["status"])
+	return baris
 
 
 def dn_web(doc, ptype="read", user=None, verbose=False):
