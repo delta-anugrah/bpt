@@ -26,7 +26,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   ERPNext's brand (desktop folder "ERPNext" → "AutoERP", "ERPNext Settings", help links). `setup.IKON` and
   `TERJEMAHAN` carry both names, so a desk looks the same on either.
 - `bpt/translations/id.csv`: Indonesian for Frappe strings its own `id` file leaves English or translates
-  literally (menus, theme dialog, list/report menus, login, 403/404). bpt loads last, so its rows win; a row with a
+  literally (menus, theme dialog, list/report menus, login, 403/404, the station and BPT form labels). bpt loads last, so its rows win; a row with a
   third column only matches calls with that context. Needs `bench clear-cache`. `brand.bahasa_tamu`
   (`before_request`) gives guests the site language instead of their browser's.
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
