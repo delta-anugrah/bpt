@@ -77,6 +77,14 @@ def dasar_hari() -> dict[str, int]:
 	return {dt: n for dt, n in x["awal"].items() if dt in skema.REPLIKA and type(n) is int and n >= 0}
 
 
+def dasar_baru() -> dict[str, int]:
+	"""The live local count of every replicated DocType that has no base for today yet. The page applier takes it
+	before the page writes anything and `harian_baru` stores it (the day's first page, even one that only upserts or
+	is held), so no later upsert of the day can raise the brake's percentage base (final leak-hunt RISK P)."""
+	have = dasar_hari()
+	return {dt: frappe.db.count(dt) for dt in skema.REPLIKA if dt not in have}
+
+
 def harian_baru(diarsip: dict[str, int], izin: dict | None = None, dasar: dict | None = None) -> str:
 	"""`arsip_harian` after a page archived `diarsip` ({doctype: rows}); the DocTypes an approval covered are not
 	counted (our team decided on them). `dasar` is the local count `lewat_batas` saw per DocType before the page
@@ -471,6 +479,10 @@ def _cek(DT, nama, konfig_uji):
 	assert d == {"Plant Floor": frappe.db.count("Plant Floor")}
 	x = json.loads(harian_baru({DT: 1}, None, {DT: 999, "Plant Floor": 7}))
 	assert x["awal"] == {DT: 20, "Plant Floor": 7} and x["doctype"] == {DT: 1}, x
+	# the day's first page records a base for every replicated DocType, even one that deletes nothing
+	assert set(dasar_baru()) == set(skema.REPLIKA) - {DT}, "dasar_baru repeated a stored base or missed one"
+	x = json.loads(harian_baru({}, None, dasar_baru()))
+	assert x["doctype"] == {} and x["awal"][DT] == 20 and set(x["awal"]) == set(skema.REPLIKA), x
 	# another day starts over
 	frappe.db.set_single_value(
 		"Status Replikasi",

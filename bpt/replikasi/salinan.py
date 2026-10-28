@@ -235,14 +235,13 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	sidik = arsip.sidik_halaman(p["hapus"], p["ganti_nama"])
 	izin = arsip.izin(kursor, sidik)
 	hari = arsip.harian()
-	dasar: dict[
-		str, int
-	] = {}  # each DocType's local count at its first check, before the page writes anything
+	dasar = arsip.dasar_baru()  # the day's base per DocType, taken before this page writes anything
 
 	def batas(dt: str, n: int) -> None:
 		if arsip.lewat_batas(dt, n, izin, hari, dasar):
 			e = periksa.HalamanDitolak(f"batas-arsip:{dt}")
 			e.ditahan = {"kursor": kursor, "sidik": sidik}  # recorded by the stop, for arsip.setujui
+			e.dasar = dasar  # the stop keeps the day's base too
 			raise e
 
 	hapus: dict[str, list[str]] = {}
@@ -302,7 +301,7 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	}
 	if frappe.db.get_single_value(STATUS, "izin_arsip", cache=False):
 		status["izin_arsip"] = ""  # one shot: an approval never outlives the page it was given for
-	if any(diarsip.values()):
+	if any(diarsip.values()) or dasar:
 		status["arsip_harian"] = arsip.harian_baru(diarsip, izin, dasar)
 	tulis_status(status)
 	return hasil
@@ -807,7 +806,7 @@ def _jalan(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
 	except KursorDitolak as e:
 		return _berhenti(e.kode, info())
 	except periksa.HalamanDitolak as e:
-		return _berhenti(e.alasan, info(), getattr(e, "ditahan", None))
+		return _berhenti(e.alasan, info(), getattr(e, "ditahan", None), getattr(e, "dasar", None))
 	except GagalSumber as e:
 		return _gagal(f"sumber:{e.status} {e.kode}", info())
 	except requests.RequestException:
@@ -843,19 +842,21 @@ def _jalan(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
 	return "ok"
 
 
-def _berhenti(alasan: str, info: dict, ditahan: dict | None = None) -> str:
+def _berhenti(alasan: str, info: dict, ditahan: dict | None = None, dasar: dict | None = None) -> str:
 	"""A refused page or cursor: undo the page in flight, stop until `lanjutkan` (or `arsip.setujui` for the brake),
-	alarm. `ditahan`: the page the archive brake held (`{kursor, sidik}`), kept for `arsip.setujui`."""
+	alarm. `ditahan`: the page the archive brake held (`{kursor, sidik}`), kept for `arsip.setujui`.
+	`dasar`: the day's archive base taken before the held page wrote anything, kept in `arsip_harian`."""
 	frappe.db.rollback()
 	alasan = alasan_aman(alasan)
-	tulis_status(
-		{
-			"tahap": "Berhenti",
-			"alasan": alasan,
-			"gagal_terakhir": frappe.utils.now(),
-			"arsip_ditahan": json.dumps(ditahan, separators=(",", ":")) if ditahan else "",
-		}
-	)
+	status = {
+		"tahap": "Berhenti",
+		"alasan": alasan,
+		"gagal_terakhir": frappe.utils.now(),
+		"arsip_ditahan": json.dumps(ditahan, separators=(",", ":")) if ditahan else "",
+	}
+	if dasar:
+		status["arsip_harian"] = arsip.harian_baru({}, None, dasar)
+	tulis_status(status)
 	frappe.db.commit()
 	replikasi.audit(hasil="berhenti", metode="putaran", alasan=alasan, **info)
 	return "ditolak"
@@ -1340,6 +1341,33 @@ def _cek_terapkan():
 	assert len(pfs) >= 5, "want five Plant Floors: run bpt.setup.seed_demo first"
 	tulis_status({"arsip_harian": ""})
 	kk = k
+	# RISK P: the day's first page only upserts (records the base before its upserts); a later page that deletes
+	# is held at that base, not at the inflated live count
+	pf_aw = frappe.db.count("Plant Floor")
+	terapkan(halaman(kk), kk)
+	assert arsip.dasar_hari().get("Plant Floor") == pf_aw, arsip.dasar_hari()
+	assert arsip.harian() == {}, "an upsert-only page counted as archived"
+	tulis_status(
+		{
+			"arsip_harian": json.dumps(
+				{
+					"tanggal": frappe.utils.nowdate(),
+					"doctype": {},
+					"awal": {**arsip.dasar_hari(), "Plant Floor": 20},
+				}
+			)
+		}
+	)
+	frappe.db.value_cache.pop(STATUS, None)
+	kk += 10
+	tolak(
+		"3 Plant Floors held at the day's base after upserts",
+		halaman(kk, hapus=[{"doctype": "Plant Floor", "nama": n} for n in pfs[:3]]),
+		kk,
+		"batas-arsip:Plant Floor",
+		tanpa_tulis=True,
+	)
+	tulis_status({"arsip_harian": ""})
 	hasil = terapkan(halaman(kk, hapus=[{"doctype": "Plant Floor", "nama": pfs[0]}]), kk)
 	assert hasil.hapus == [{"doctype": "Plant Floor", "nama": pfs[0]}], "one ordinary delete was held"
 	assert arsip.harian() == {"Plant Floor": 1}, arsip.harian()
