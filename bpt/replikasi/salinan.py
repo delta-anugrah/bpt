@@ -235,9 +235,12 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	sidik = arsip.sidik_halaman(p["hapus"], p["ganti_nama"])
 	izin = arsip.izin(kursor, sidik)
 	hari = arsip.harian()
+	dasar: dict[
+		str, int
+	] = {}  # each DocType's local count at its first check, before the page writes anything
 
 	def batas(dt: str, n: int) -> None:
-		if arsip.lewat_batas(dt, n, izin, hari):
+		if arsip.lewat_batas(dt, n, izin, hari, dasar):
 			e = periksa.HalamanDitolak(f"batas-arsip:{dt}")
 			e.ditahan = {"kursor": kursor, "sidik": sidik}  # recorded by the stop, for arsip.setujui
 			raise e
@@ -300,7 +303,7 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	if frappe.db.get_single_value(STATUS, "izin_arsip", cache=False):
 		status["izin_arsip"] = ""  # one shot: an approval never outlives the page it was given for
 	if any(diarsip.values()):
-		status["arsip_harian"] = arsip.harian_baru(diarsip, izin)
+		status["arsip_harian"] = arsip.harian_baru(diarsip, izin, dasar)
 	tulis_status(status)
 	return hasil
 
@@ -1324,7 +1327,9 @@ def _cek_terapkan():
 	hasil = terapkan(h101, k)
 	assert len(hasil.hapus) == 101 and not any(frappe.db.exists("Retest Tabung", n) for n in seratus)
 	assert not frappe.db.get_single_value(STATUS, "izin_arsip"), "an applied page did not spend the approval"
-	assert arsip.harian().get("Retest Tabung", 0) == sebelum_hari, "approved rows counted toward the day's brake"
+	assert arsip.harian().get("Retest Tabung", 0) == sebelum_hari, (
+		"approved rows counted toward the day's brake"
+	)
 	frappe.db.rollback(save_point="cek_izin")
 	assert all(frappe.db.exists("Retest Tabung", n) for n in seratus)
 
@@ -1373,6 +1378,11 @@ def _cek_terapkan():
 		("alasan", "cek-n"),
 		("arsip_harian", '{"tanggal": "2000-01-01"}'),
 		("arsip_ditahan", '{"kursor": 0}'),
+		# final leak-hunt RISK O: every field, not only the guarded ones
+		("jalan_lagi", "2099-01-01 00:00:00"),
+		("data_per", "2099-01-01 00:00:00"),
+		("alokasi_terkirim", "2099-01-01 00:00:00"),
+		("alokasi_penuh", "2099-01-01 00:00:00"),
 	):
 		try:
 			set_value(STATUS, STATUS, field, nilai)

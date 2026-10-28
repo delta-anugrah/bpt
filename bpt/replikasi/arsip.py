@@ -5,7 +5,8 @@ The puller (Task 5) calls `arsipkan` for a delete in a page: the parent row and 
 `Arsip Replikasi` (a JSON of every local column) and leave the tables the screens read. `lewat_batas` is its brake:
 a page that would archive more than `BATAS_JUMLAH` rows, or more than `BATAS_PERSEN` percent of what the copy holds,
 is stopped before anything is applied. The floor and the percentage count the DocType's rows archived that day
-(`Status Replikasi.arsip_harian`), so small pages cannot add up to a wipe; up to `BATAS_LANTAI` a day always pass
+(`Status Replikasi.arsip_harian`), so small pages cannot add up to a wipe, and the percentage's base is the smaller of
+the DocType's count at the day's first check and its live count, so upserts cannot raise it; up to `BATAS_LANTAI` a day always pass
 (one ordinary delete at pilot scale: 1 of 18 stations is already over 5 %). A held page goes through only on our
 team's decision: `setujui` (bench only, audited, one shot) lets exactly that page archive the approved rows.
 
@@ -63,26 +64,59 @@ def harian() -> dict[str, int]:
 	return {dt: n for dt, n in x["doctype"].items() if dt in skema.REPLIKA and type(n) is int and n > 0}
 
 
-def harian_baru(diarsip: dict[str, int], izin: dict | None = None) -> str:
+def dasar_hari() -> dict[str, int]:
+	"""{doctype: rows the copy held at its first archive check today} (`arsip_harian.awal`); {} on another day or a
+	broken value. The percentage is taken from it, so upserts that inflate a DocType cannot buy a bigger delete."""
+	x = _json_status("arsip_harian")
+	if (
+		not isinstance(x, dict)
+		or x.get("tanggal") != frappe.utils.nowdate()
+		or not isinstance(x.get("awal"), dict)
+	):
+		return {}
+	return {dt: n for dt, n in x["awal"].items() if dt in skema.REPLIKA and type(n) is int and n >= 0}
+
+
+def harian_baru(diarsip: dict[str, int], izin: dict | None = None, dasar: dict | None = None) -> str:
 	"""`arsip_harian` after a page archived `diarsip` ({doctype: rows}); the DocTypes an approval covered are not
-	counted (our team decided on them)."""
+	counted (our team decided on them). `dasar` is the local count `lewat_batas` saw per DocType before the page
+	wrote anything: the first one of the day is kept as the day's base (`dasar_hari`)."""
 	hari = harian()
+	awal = dasar_hari()
+	for dt, n in (dasar or {}).items():
+		awal.setdefault(dt, n)
 	for dt, n in diarsip.items():
 		if n > 0 and not (izin and dt in izin):
 			hari[dt] = hari.get(dt, 0) + n
-	return json.dumps({"tanggal": frappe.utils.nowdate(), "doctype": hari}, separators=(",", ":"))
+	return json.dumps(
+		{"tanggal": frappe.utils.nowdate(), "doctype": hari, "awal": awal}, separators=(",", ":")
+	)
 
 
-def lewat_batas(doctype: str, n: int, izin: dict | None = None, hari: dict | None = None) -> bool:
+def lewat_batas(
+	doctype: str,
+	n: int,
+	izin: dict | None = None,
+	hari: dict | None = None,
+	dasar: dict | None = None,
+) -> bool:
 	"""True when archiving `n` rows of `doctype` in one page is more than allowed: counts the local rows and what was
-	archived today (`hari`, default `harian()`). `izin` is this page's approval (`izin()`): up to its number of
-	rows of `doctype` pass."""
+	archived today (`hari`, default `harian()`). The percentage base is the smaller of the DocType's count at the
+	day's first check (stored in `arsip_harian`, or the live count now, noted in `dasar` for `harian_baru`) and the
+	live count, so a breached cloud cannot inflate a DocType with upserts and then delete 5 % of the inflated total
+	(final leak-hunt RISK P). `izin` is this page's approval (`izin()`): up to its number of rows of `doctype` pass."""
 	n = int(n)
 	if izin and n <= izin.get(doctype, 0):
 		return False
 	if hari is None:
 		hari = harian()
-	return _lewat(n, frappe.db.count(doctype), hari.get(doctype, 0))
+	sebelumnya = hari.get(doctype, 0)
+	live = frappe.db.count(doctype)
+	awal = dasar_hari().get(doctype)
+	if awal is None:
+		awal = dasar.setdefault(doctype, live) if dasar is not None else live
+	lokal = max(0, min(awal, live + sebelumnya) - sebelumnya)
+	return _lewat(n, lokal, sebelumnya)
 
 
 def sidik_halaman(hapus: list[dict], ganti: list[dict]) -> str:
@@ -413,6 +447,40 @@ def _cek(DT, nama, konfig_uji):
 		"the floor is not counted over the day"
 	)
 	assert not _lewat(1, 100, 4) and _lewat(1, 100, 5)
+
+	# the percentage base is the day's first count, not the live one (final leak-hunt RISK P): stored base 20 against
+	# many more live rows (upserts after the first check) keeps 3 deletes held, and one ordinary delete still passes
+	live = frappe.db.count(DT)
+	assert live > 60, "run seed_demo: the check needs more than 60 retests"
+	assert not lewat_batas(DT, 3, hari={}, dasar={}), (
+		"3 of many rows tripped the brake before any base was stored"
+	)
+	frappe.db.set_single_value(
+		"Status Replikasi",
+		"arsip_harian",
+		json.dumps({"tanggal": frappe.utils.nowdate(), "doctype": {}, "awal": {DT: 20}}),
+	)
+	frappe.db.value_cache.pop("Status Replikasi", None)
+	assert dasar_hari() == {DT: 20}
+	assert lewat_batas(DT, 3), "deletes were not held at the start-of-day base"
+	assert not lewat_batas(DT, 1), "one ordinary delete tripped the brake"
+	assert not lewat_batas(DT, 2) and not lewat_batas("Plant Floor", 1)
+	# first check of the day notes the live count; harian_baru keeps the earlier base
+	d = {}
+	lewat_batas("Plant Floor", 1, hari={}, dasar=d)
+	assert d == {"Plant Floor": frappe.db.count("Plant Floor")}
+	x = json.loads(harian_baru({DT: 1}, None, {DT: 999, "Plant Floor": 7}))
+	assert x["awal"] == {DT: 20, "Plant Floor": 7} and x["doctype"] == {DT: 1}, x
+	# another day starts over
+	frappe.db.set_single_value(
+		"Status Replikasi",
+		"arsip_harian",
+		json.dumps({"tanggal": "2000-01-01", "doctype": {}, "awal": {DT: 20}}),
+	)
+	frappe.db.value_cache.pop("Status Replikasi", None)
+	assert dasar_hari() == {} and not lewat_batas(DT, 3)
+	frappe.db.set_single_value("Status Replikasi", "arsip_harian", "")
+	frappe.db.value_cache.pop("Status Replikasi", None)
 
 	# the approval: bench only (not whitelisted, System Manager, mode salinan), only for the brake's own stop of
 	# that DocType, bound to the held page (cursor and sidik_halaman), adds up per DocType (final leak-hunt RISK M)
