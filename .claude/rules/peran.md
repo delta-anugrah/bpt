@@ -95,6 +95,10 @@ on the diff.
     through a BPT from `_nama_sah`, this answer's moves or `tanya`'s `terbuka` (checked against the asker's BPTs), and
     refuses when there is none. Replayed by `peran._check`, `asisten._check` and `petatest`.
   - `peran.boot` sets `bpt_mode`, `bpt_hanya_baca` and `bpt_asisten` first, for every user, in a try block that never fails (its error log is guarded too; on failure no Asisten).
+    The rest of boot (the `_bebas` check, roles, the sidebar pruning, the `:Company` filter through `boleh`) is in a second try:
+    on any exception `_boot_tertutup` drops the BPT, Manufacturing and Stock sidebars and every `:Company` doc (fail closed),
+    with a guarded error log; a BPT sidebar without `items` is tolerated. `peran._check` asserts a missing `items`, an item of
+    another shape and a failing Company permission check.
   - Alokasi Tabung's scope is two hooks of its own (`hooks.py`: `permission_query_conditions` → `alokasi.kondisi`,
     `has_permission` → `alokasi.boleh`): Frappe's User Permission filter lets a row with an empty `plant_floor`
     through, and Pertamina's registered BPTs have none, so without them owners and operators would list those rows.

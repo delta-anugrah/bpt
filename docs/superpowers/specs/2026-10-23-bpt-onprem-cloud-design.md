@@ -313,11 +313,13 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
   `frappe.flags.bpt_replikasi = True` supaya Link lokal ikut berubah.
 - **Hapus jadi arsip.** Data yang dihapus di cloud dipindah ke tabel arsip on-prem (isi lengkap, bisa dikembalikan)
   dan keluar dari tampilan. Hapus permanen hanya lewat persetujuan admin Pertamina (A7). Kalau satu putaran akan
-  mengarsipkan lebih dari batas (lebih dari 100 baris atau 5 % baris lokal satu DocType per halaman; sampai 2 baris
-  selalu lolos, supaya satu hapus biasa di skala pilot, misal 1 dari 18 stasiun, tidak menghentikan), putaran
-  berhenti tanpa menerapkan apa pun dan alarm kritis menyala. Keputusan manual: `arsip.setujui(doctype, jumlah)`
-  (bench, System Manager, diaudit) mengizinkan halaman berikutnya saja mengarsipkan sampai `jumlah` baris DocType itu;
-  halaman yang diterapkan menghabiskan izinnya.
+  mengarsipkan lebih dari batas (lebih dari 100 baris per halaman, atau total hari itu lebih dari 5 % baris satu
+  DocType; sampai 2 baris per hari selalu lolos, supaya satu hapus biasa di skala pilot, misal 1 dari 18 stasiun,
+  tidak menghentikan, tapi halaman-halaman kecil tidak bisa mengosongkan tabel kecil), putaran berhenti tanpa
+  menerapkan apa pun dan alarm kritis menyala. Keputusan manual: `arsip.setujui(doctype, jumlah)` (bench, System
+  Manager, diaudit, hanya untuk berhenti karena rem arsip DocType itu) mengizinkan halaman yang ditahan itu saja
+  (kursor dan sidik isi hapus/rename-nya sama) mengarsipkan sampai `jumlah` baris; halaman yang diterapkan
+  menghabiskan izinnya.
 - **Setelah commit:**
   - bersihkan cache dokumen yang berubah;
   - jalankan `peran.sinkron()` dan `alokasi.sinkron()` kalau ada Plant Floor atau Workstation yang berubah (izin user

@@ -165,11 +165,18 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
 - Upgrading a copy that already pulls to this version: its stored cursor has no fingerprint yet, so its first pull
   stops with "Kursor di depan sumber". Run the same pair once (`log.tanda_kursor --kwargs "{'urutan': <copy's
   kursor>}"` on the cloud, `salinan.setel_kursor` on the copy); no `isi_awal` is needed.
-- The copy's archive brake (more than 100 rows or 5 % of a DocType per page, up to 2 always pass) stops the puller
-  (`batas-arsip:<doctype>`); after checking what the cloud deleted, approve that one page with
-  `bench --site <copy> execute bpt.replikasi.arsip.setujui --kwargs "{'doctype': '<doctype>', 'jumlah': <n>}"`.
+- The copy's archive brake (more than 100 rows in a page, or over 5 % of a DocType counted over the day; up to 2 a
+  day always pass) stops the puller (`batas-arsip:<doctype>`); after checking what the cloud deleted, approve that
+  one held page with `bench --site <copy> execute bpt.replikasi.arsip.setujui --kwargs "{'doctype': '<doctype>',
+  'jumlah': <n>}"`. The approval is bound to that page's deletes and renames; `setujui` refuses any other stop (use
+  `salinan.lanjutkan` after fixing it). Status Replikasi cannot be edited from Desk or `frappe.client`.
 - A merge (rename with "merge with existing") of a Workstation, Workstation Type, Plant Floor or any replicated
   record is refused on the cloud: the copy could never follow it. Rename only.
+- **Never set `FRAPPE_SENTRY_DSN`** (or enable telemetry): `setup` keeps System Settings `enable_telemetry` at 0 on
+  every site. With both on, Frappe's `capture_exception` would send request bodies (a machine batch) and the
+  `X-BPT-Gerbang`, `X-BPT-Gerbang-Mesin`, `X-BPT-Sertifikat` and `X-BPT-IP` headers (the gate secrets) to Sentry. A
+  deadlock or timeout during a machine batch still writes one Error Log row (System Manager only) that can hold one
+  retest's values.
 - After changing `bpt_mode` (either way), run `migrate` (it reapplies the `blokir` data layer for the new mode),
   then wait 60 s or restart the workers (site_config is cached for 60 s).
 - Adding a client after the first purge (`log.bersihkan`, rows older than 30 days): note
