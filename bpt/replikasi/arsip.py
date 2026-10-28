@@ -286,17 +286,22 @@ def arsipkan(doctype: str, nama: list[str], urutan: int) -> int:
 					as_dict=True,
 				)
 			]
-		frappe.get_doc(
-			{
-				"doctype": "Arsip Replikasi",
-				"ref_doctype": doctype,
-				"nama": d["name"],
-				"isi": json.dumps(isi, separators=(",", ":")),
-				"urutan": int(urutan),
-				"waktu": sekarang,
-				"status": "Diarsip",
-			}
-		).insert(ignore_permissions=True)
+		sebelumnya = frappe.flags.bpt_replikasi
+		frappe.flags.bpt_replikasi = True  # ArsipReplikasi.validate refuses every other save
+		try:
+			frappe.get_doc(
+				{
+					"doctype": "Arsip Replikasi",
+					"ref_doctype": doctype,
+					"nama": d["name"],
+					"isi": json.dumps(isi, separators=(",", ":")),
+					"urutan": int(urutan),
+					"waktu": sekarang,
+					"status": "Diarsip",
+				}
+			).insert(ignore_permissions=True)
+		finally:
+			frappe.flags.bpt_replikasi = sebelumnya
 	ada = [d["name"] for d in induk]
 	for fieldname, dt_anak in _anak(doctype).items():
 		frappe.db.sql(
@@ -684,3 +689,10 @@ def _cek(DT, nama, konfig_uji):
 		assert d.status == "Dihapus" and not d.isi
 		_tolak(pulihkan, neu, commit=False)
 		_tolak(hapus_permanen, neu, commit=False)
+		# a document save or delete is refused, Administrator's included: an edited `isi` would be restored later
+		from frappe.client import delete as hapus_dok
+		from frappe.client import set_value
+
+		_tolak(set_value, "Arsip Replikasi", arsip_nama, "status", "Diarsip", galat=frappe.PermissionError)
+		_tolak(hapus_dok, "Arsip Replikasi", arsip_nama, galat=frappe.PermissionError)
+		assert frappe.db.exists("Arsip Replikasi", arsip_nama), "the archive row was deleted through a document"

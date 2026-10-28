@@ -215,6 +215,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (a Plant Floor or Workstation was written, renamed or archived). `setelah_commit(hasil)` writes nothing: it clears
   the document caches and calls `utils.publish` once per BPT (sent at the next commit, `after_commit`). Every refusal
   is `periksa.HalamanDitolak` with a short `alasan`.
+- `Status Replikasi` and `Arsip Replikasi` keep DocType-level `read_only` at 0: Frappe drops a `read_only` DocType from
+  `boot.user.can_read`, so `/desk/status-replikasi` and `/desk/arsip-replikasi` were "not found" even for Administrator
+  (Abel 2026-10-28). Read-only is kept by their DocPerms (System Manager read, plus Admin Pertamina read from
+  `akun.BACA_ADMIN` on purpose: it watches the copy) and by their controllers, which refuse every document save, and
+  Arsip's every delete too, Administrator included, unless `frappe.flags.bpt_replikasi` is set (`arsip.arsipkan` sets
+  it around its insert; `pulihkan`/`hapus_permanen` write with `db.set_value`). `arsip._check` replays the refusal.
 - **`Status Replikasi`** (Single, no controller save: read through `frappe.db.get_single_value`, written only
   through `salinan.tulis_status` in the caller's transaction): `tahap` (Normal, Gagal, Berhenti), `alasan`, `kursor`, `data_per`,
   `sukses_terakhir`, `gagal_terakhir`, `gagal_berturut`, `jeda_detik`, `jalan_lagi`, `rekaman_total`,
