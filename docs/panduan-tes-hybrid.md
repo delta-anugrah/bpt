@@ -15,7 +15,7 @@ Dua catatan sebelum mulai:
 
 ## Lanjutan (sesi berikutnya)
 
-Status 2026-10-28 sore: bagian 1-5 **lulus** (tabel di bagian 11). Lanjut dari **bagian 6**.
+Status 2026-10-28 sore: bagian 1-10 **lulus** (tabel di bagian 11). Tinggal putuskan push dan PR.
 
 Sebelum mulai:
 - [ ] `make up` di bench, lalu `clear-cache` di 3 situs (Persiapan).
@@ -589,7 +589,7 @@ bench --site cloud.localhost set-config bpt_mesin_gerbang "$(cat $E/gerbang_mesi
 - Kalau salah (diterima): bug serius, catat.
 
 **H5. Batas harian**
-- Langkah: turunkan batas: `bench --site cloud.localhost set-config bpt_mesin_batas_harian 30 --parse` (`--parse` membuatnya angka bulat 30; angka dalam bentuk teks seperti `"30"` juga diterima, tapi teks bukan angka ditolak semua panggilan). Kirim H2 sekali lagi (`--n 20 --ulang 0`).
+- Langkah: turunkan batas: `bench --site cloud.localhost set-config bpt_mesin_batas_harian 30 --parse` (`--parse` membuatnya angka bulat 30; angka dalam bentuk teks seperti `"30"` juga diterima, tapi teks bukan angka ditolak semua panggilan). Kirim H2 sekali lagi (`--n 20 --ulang 0`) **Tunggu 1 menit dulu** setelah `set-config`: server web menyimpan site config di memori sampai 60 detik, jadi kiriman yang terlalu cepat masih memakai batas lama (berlaku untuk semua `set-config` di panduan ini).
 - Hasil yang benar: sebagian retest `tolak` dengan kode `batas-harian` begitu total retest mesin hari itu melewati 30. Yang sudah masuk tidak hilang. Exit code 1.
 - Pulihkan: bench ini tidak punya perintah `remove-config`. Cabut kuncinya dengan nilai teks `None` (tanpa `--parse`): `bench --site cloud.localhost set-config bpt_mesin_batas_harian None`. Cek: `bench --site cloud.localhost execute frappe.conf.get --args "['bpt_mesin_batas_harian', 'UNSET']"` mencetak `UNSET`.
 - Kalau salah: catat.
@@ -634,10 +634,10 @@ Akun demo (dari CLAUDE.md), login di `http://bpt.localhost:8001/login` dengan us
 | --- | --- | --- |
 | `pertamina` | `pertamina@contoh.test` | Semua BPT, tanpa stok/DO/stasiun |
 | `mor3` | `mor3@contoh.test` | Hanya BPT di MOR 3 (SMD) |
-| `pemilik.smd` | `pemilik.smd@sumedang.test` | Semua BPT milik PT Sumedang Indah |
-| `operator.smd` | `operator.smd@sumedang.test` | Satu BPT: SMD |
-| `pemilik.mbd` | `pemilik.mbd@mebidangro.test` | Hanya MBD (PT Mebidangro Gas) |
-| `operator.mbd` | `operator.mbd@mebidangro.test` | Hanya MBD |
+| `pemilik.smd` | `pemilik@sumedang.test` | Semua BPT milik PT Sumedang Indah |
+| `operator.smd` | `operator@sumedang.test` | Satu BPT: SMD |
+| `pemilik.mbd` | `pemilik@mebidangro.test` | Hanya MBD (PT Mebidangro Gas) |
+| `operator.mbd` | `operator@mebidangro.test` | Hanya MBD |
 
 Password demo: yang dipasang dengan `bench --site bpt.localhost set-config bpt_demo_sandi <password>` (pilih sendiri,
 jangan ditulis di repo). Kalau belum pernah di-set, set lalu `bench --site bpt.localhost migrate`: `setup._login_demo`
@@ -732,34 +732,34 @@ Isi **Lulus / Gagal / Lewat** dan catatan. Kalau Gagal: tulis apa yang tampil, n
 | D11 | Admin tidak kelola Administrator / diri sendiri | Lulus | pesan dulu "Tidak berhasil. Coba lagi." (403 tanpa isi), sekarang "Tidak diizinkan." |
 | D12 | Pemilik BPT ditolak di salinan | Lulus | "Peran ini tidak dipakai di server ini." |
 | D13 | Pertamina ditolak di cloud | Lulus | sama |
-| E1 | Alokasi: edit di salinan | | |
-| E2 | Alokasi: terkirim ke cloud | | |
-| E3 | Alokasi: cloud baca-saja | | |
-| E4 | Alokasi BPT terdaftar tetap di salinan | | |
-| F1 | Badge "Data per" muncul | | |
-| F2 | Badge "Data tertunda" | | |
-| F3 | Tanpa badge/Asisten di tempat yang benar | | |
-| G1 | Rekonsiliasi bersih | | |
-| G2 | Rekonsiliasi memperbaiki selisih | | |
-| G3 | Rem kursor (+ setujui ditolak untuk stop lain) | | |
-| G4 | Rem arsip: ditahan, lalu `setujui` | | |
-| G5 | Rem arsip kumulatif per hari | | |
-| G6 | Gerbang mati lalu hidup | | |
-| H1 | Bikin akun mesin | | |
-| H2 | Kirim data mesin | | |
-| H3 | Kirim ulang dijawab `sudah` | | |
-| H4 | Rahasia gerbang wajib | | |
-| H5 | Batas harian | | |
-| H6 | Salinan menerima data mesin | | |
-| H7 | Rekonsiliasi hari ini bersih | | |
-| H8 | Dasbor Proses salinan cocok | | |
-| I1 | Peran Pertamina | | |
-| I2 | Peran Pertamina MOR 3 | | |
-| I3 | Pemilik SMD | | |
-| I4 | Operator SMD | | |
-| I5 | Pemilik dan operator MBD | | |
-| I6 | Tembak URL BPT lain | | |
-| I7 | Tunggal tidak membatasi peran | | |
+| E1 | Alokasi: edit di salinan | Lulus | 1124 → 1131 di grid; 100001 ditolak "Alokasi paling banyak 100.000" (dialog di grid, sudah diterima di replikasi.md) |
+| E2 | Alokasi: terkirim ke cloud | Lulus | cloud 1131, `alokasi_terkirim` terisi |
+| E3 | Alokasi: cloud baca-saja | Lulus | grid dan form terkunci; `set_value` lewat bench ditolak |
+| E4 | Alokasi BPT terdaftar tetap di salinan | Lulus | PT ADAM JAYA ABADI 0 → 5 di onprem, cloud tetap 0 |
+| F1 | Badge "Data per" muncul | Lulus | "Data per 15:23" |
+| F2 | Badge "Data tertunda" | Lulus | "Data tertunda · Data per 14:52" setelah ±18 menit tanpa tarik |
+| F3 | Tanpa badge/Asisten di tempat yang benar | Lulus | cloud dan bpt.localhost tanpa badge; Asisten tidak ada di onprem, ada di bpt (pemilik Max) dan cloud (Administrator) |
+| G1 | Rekonsiliasi bersih | Lulus | ok, diperbaiki 0 |
+| G2 | Rekonsiliasi memperbaiki selisih | Lulus | SMD-01 Production → Off lewat SQL, diperbaiki 1, balik Production |
+| G3 | Rem kursor (+ setujui ditolak untuk stop lain) | Lulus | ditolak → berhenti, kursor-di-depan; setujui ditolak; kursor 63717 dipulihkan, ok |
+| G4 | Rem arsip: ditahan, lalu `setujui` | Lulus | ditahan batas-arsip:Workstation Type; setujui 3 → ok, Arsip 18 → 21; setujui kedua ditolak |
+| G5 | Rem arsip kumulatif per hari | Lulus | disesuaikan: hari itu sudah 1 terarsip, jadi hapus 1 lolos (total 2), hapus 1 lagi ditahan (total 3); setujui 1 → ok |
+| G6 | Gerbang mati lalu hidup | Lulus | Gagal jaringan, jeda 70 dtk; setelah gerbang nyala dan jeda lewat: Normal |
+| H1 | Bikin akun mesin | Lulus | `mesin-smd-tiruan@mesin.invalid`, file 0600 |
+| H2 | Kirim data mesin | Lulus | baru 20, exit 0 |
+| H3 | Kirim ulang dijawab `sudah` | Lulus | baru 20, sudah 10; total naik 20 per run |
+| H4 | Rahasia gerbang wajib | Lulus | HTTP 403, exit 1, tidak ada retest baru |
+| H5 | Batas harian | Lulus | percobaan pertama lolos semua karena server menyimpan site config 60 dtk; diulang setelah 65 dtk: tolak 20 (batas-harian) |
+| H6 | Salinan menerima data mesin | Lulus | 10862 di dua sisi (+60), Jejak 17 baris, `id_mesin` kosong di salinan |
+| H7 | Rekonsiliasi hari ini bersih | Lulus | diperbaiki 0 |
+| H8 | Dasbor Proses salinan cocok | Lulus | hari ini 358 = SQL (gas 123,3 kg ÷ 0,344; bocor 5 = 1,4 %) |
+| I1 | Peran Pertamina | Lulus | 8 BPT; DO, stok, Workstation tertutup |
+| I2 | Peran Pertamina MOR 3 | Lulus | cuma SMD |
+| I3 | Pemilik SMD | Lulus | cuma SMD |
+| I4 | Operator SMD | Lulus | cuma SMD; Alokasi 1 baris |
+| I5 | Pemilik dan operator MBD | Lulus | cuma MBD (pemilik dan operator) |
+| I6 | Tembak URL BPT lain | Lulus | tidak ada di daftar; buka langsung: "Anda tidak memiliki izin atas Retest Tabung ..." |
+| I7 | Tunggal tidak membatasi peran | Lulus | akun Pertamina tetap bisa masuk di tunggal |
 
 Setelah selesai: pastikan bagian bersih-bersih mesin (bagian 9) sudah dijalankan, gerbang dev dimatikan (Ctrl-C),
 dan kursor Status Replikasi sudah dipulihkan kalau G3 dijalankan. Cek juga Status Replikasi onprem: tahap **Normal**, bukan Berhenti
