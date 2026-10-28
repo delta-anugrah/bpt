@@ -164,10 +164,14 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
 - **Archive instead of delete** (`arsip.py`, §6.3, A7). The copy never deletes what the cloud deleted: `arsipkan(doctype,
   nama, urutan)` (mode salinan only, `REPLIKA` DocTypes only, no commit) copies each parent and its children, every
   local column as JSON, into `Arsip Replikasi` (status Diarsip) and then deletes them with SQL; a missing name is
-  skipped. `lewat_batas(doctype, n, izin, hari)` is the brake the puller checks first: more than `BATAS_JUMLAH` 100
+  skipped. `lewat_batas(doctype, n, izin, hari, dasar)` is the brake the puller checks first: more than `BATAS_JUMLAH` 100
   rows in one page, or the day's total (this page plus `Status Replikasi.arsip_harian`, rows archived today without
-  an approval, reset at the day change) over `BATAS_PERSEN` 5 % of the DocType's rows (base: the smaller of its count at the day's first check, stored in
-  `arsip_harian.awal` with the day's count, and the live count, so upserts cannot inflate it; final leak-hunt RISK P), stops the page
+  an approval, reset at the day change) over `BATAS_PERSEN` 5 % of the DocType's rows (base: the smaller of its count recorded on the day's FIRST applied or held page, before that page's
+  upserts, kept in `arsip_harian.awal`, and the live count, so no upsert of the day can inflate it; final leak-hunt
+  RISK P). `dasar_hari()` reads the stored bases (`{}` on another day or a broken value); `dasar_baru()` counts every
+  replicated DocType without one; `salinan.terapkan` takes `dasar = arsip.dasar_baru()` before writing anything, passes it
+  to every `lewat_batas`, and `harian_baru(diarsip, izin, dasar)` stores it with the page (an upsert-only page too);
+  a held page's stop (`_berhenti(..., dasar)`) stores it as well. Stops the page
   (`batas-arsip:<doctype>`, tahap Berhenti); up to `BATAS_LANTAI` 2 rows a day always pass (1 of 18 stations, 1 of 8
   BPTs or 1 of 2 Workstation Types is one ordinary delete), so small pages cannot add up to emptying a small table
   (final leak-hunt RISK L). The refusal carries `{kursor, sidik}` (`sidik_halaman`: SHA-256 of the page's sorted
@@ -215,7 +219,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   through `salinan.tulis_status` in the caller's transaction): `tahap` (Normal, Gagal, Berhenti), `alasan`, `kursor`, `data_per`,
   `sukses_terakhir`, `gagal_terakhir`, `gagal_berturut`, `jeda_detik`, `jalan_lagi`, `rekaman_total`,
   `alokasi_terkirim`, `alokasi_penuh`, `tanda_kursor` (the cursor's fingerprint), `izin_arsip` (`arsip.setujui`'s
-  approval, JSON), `arsip_harian` (the day's archive count), `arsip_ditahan` (the page the brake held). Its
+  approval, JSON), `arsip_harian` (the day's archive count and each DocType's base, `awal`), `arsip_ditahan` (the page the brake held). Its
   controller (`StatusReplikasi.validate`) refuses EVERY document save, whatever the field (so `jalan_lagi`,
   `data_per` and the `alokasi_*` marks too), unless `frappe.flags.bpt_replikasi`
   (final leak-hunt RISK N, O: Administrator's `frappe.client.set_value` or a Desk save would skip `setujui`'s and
@@ -225,7 +229,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   a code only: `tulis_status` passes it through `alasan_aman` (`POLA_ALASAN` `^[a-z-]+(:[A-Za-z0-9 ._-]+)?$`, at most
   140 characters, else `ALASAN_LAIN` "galat"), never exception text; it also drops Frappe's per-transaction value
   cache of the Single (`set_single_value` leaves it stale). Admin Pertamina's read is added in code in Task 9. `terapkan` sets only `kursor`, `data_per`, `tanda_kursor`,
-  `arsip_harian` and clears `izin_arsip`; the puller owns the rest. Check: `bpt.replikasi.salinan._check_terapkan` (rolled back; savepoints only inside
+  `arsip_harian` and clears `izin_arsip`; the puller owns the rest. Check: `bpt.replikasi.salinan._check_terapkan` (new day: an upsert-only page records the bases, then a delete page is held at them; rolled back; savepoints only inside
   the check; asserts the touched tables' row counts are unchanged).
 
 - **Puller** (`salinan.py`, §6.3, §6.5; nothing in the module is whitelisted, `_check_putaran` asserts it).

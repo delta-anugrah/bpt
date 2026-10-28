@@ -315,7 +315,9 @@ dibalas generik (kode dan request id); detailnya hanya di log server.
   dan keluar dari tampilan. Hapus permanen hanya lewat persetujuan admin Pertamina (A7). Kalau satu putaran akan
   mengarsipkan lebih dari batas (lebih dari 100 baris per halaman, atau total hari itu lebih dari 5 % baris satu
   DocType; sampai 2 baris per hari selalu lolos, supaya satu hapus biasa di skala pilot, misal 1 dari 18 stasiun,
-  tidak menghentikan, tapi halaman-halaman kecil tidak bisa mengosongkan tabel kecil), putaran berhenti tanpa
+  tidak menghentikan, tapi halaman-halaman kecil tidak bisa mengosongkan tabel kecil; dasar persen = yang lebih kecil antara
+  jumlah baris DocType itu yang dicatat pada halaman pertama hari itu, diterapkan atau ditahan, sebelum upsert halaman itu,
+  disimpan di `arsip_harian.awal`, dan jumlah barisnya sekarang, jadi upsert tidak bisa menaikkannya), putaran berhenti tanpa
   menerapkan apa pun dan alarm kritis menyala. Keputusan manual: `arsip.setujui(doctype, jumlah)` (bench, System
   Manager, diaudit, hanya untuk berhenti karena rem arsip DocType itu) mengizinkan halaman yang ditahan itu saja
   (kursor dan sidik isi hapus/rename-nya sama) mengarsipkan sampai `jumlah` baris; halaman yang diterapkan
