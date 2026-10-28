@@ -13,6 +13,21 @@ Dua catatan sebelum mulai:
   persiapan dan WAJIB dikirim lewat `--gerbang-file` (itu cara `tools/mesin_tiruan.py` membacanya: dari file, bukan
   dari variabel lingkungan).
 
+## Lanjutan (sesi berikutnya)
+
+Status 2026-10-28 sore: bagian 1-4 **lulus** (tabel di bagian 11). Lanjut dari **bagian 5**.
+
+Sebelum mulai:
+- [ ] `make up` di bench, lalu `clear-cache` di 3 situs (Persiapan).
+- [ ] Nyalakan gerbang dev (0.1). Matikan lagi sebelum `e2e_salinan.sh uji`: skrip itu memakai port 8443 sendiri.
+- [ ] Di cloud: kembalikan Status `SMD-04 Leakage Test` ke **Produksi** (masih Pemeliharaan dari B2).
+- [ ] Siapkan aplikasi OTP di HP (bagian 5).
+
+Masih dibuka:
+- Status di kartu stasiun (form BPT) kembali ke bahasa Inggris setelah update realtime, sampai halaman dimuat ulang (kosmetik).
+- Untuk Mas Samuel: Administrator di salinan tanpa OTP; segel per retest.
+- Sesudah bagian 10: putuskan push dan PR.
+
 ## Yang dites, versi singkat
 
 Satu BPT bisa jalan di dua tempat:
@@ -684,26 +699,26 @@ Isi **Lulus / Gagal / Lewat** dan catatan. Kalau Gagal: tulis apa yang tampil, n
 
 | No | Tes | Lulus/Gagal | Catatan |
 | --- | --- | --- | --- |
-| 1.1 | `e2e_salinan.sh uji` (8 cek) | | |
-| 1.1b | `e2e_salinan.sh crawl` (opsional) | | |
-| 1.2 | Semua `_check` di bpt.localhost + `python3.14 -m bpt.rbs` | | |
-| A1 | Mode tiap situs benar | | |
-| A2 | Salinan: tanpa Asisten dan layar stok/DO | | |
-| A3 | Layar Pengguna hanya di salinan | | |
-| A4 | Cloud masih bisa diedit | | |
-| A5 | Tunggal tidak berubah | | |
-| B1 | Muat awal: jumlah sama | | |
-| B2 | Status Workstation ikut | | |
-| B3 | Perubahan terlihat di BPT Live salinan | | |
-| B4 | DO submit/cancel ikut (opsional) | | |
-| B5 | Retest dihapus di cloud masuk arsip | | |
-| B6 | Rename Workstation Type ikut | | |
-| B7 | Gabung (merge) Workstation di cloud ditolak | | |
-| C1 | Form salinan terkunci | | |
-| C2 | Daftar: tidak bisa buat/hapus | | |
-| C3 | Tulis lewat bench ditolak | | |
-| C4 | Lampiran file ditolak | | |
-| C5 | Pendaftaran mandiri mati | | |
+| 1.1 | `e2e_salinan.sh uji` (8 cek) | Lulus | 8/8, 2026-10-28 |
+| 1.1b | `e2e_salinan.sh crawl` (opsional) | Lulus | 0 temuan |
+| 1.2 | Semua `_check` di bpt.localhost + `python3.14 -m bpt.rbs` | Lulus | 26/26; cocok._check_salinan sekali gagal waktu DB baru nyala (cache dingin), ulang lulus |
+| A1 | Mode tiap situs benar | Lulus |  |
+| A2 | Salinan: tanpa Asisten dan layar stok/DO | Lulus | ikon Stock/Users dan link stok dibuang (74ff9cc) |
+| A3 | Layar Pengguna hanya di salinan | Lulus |  |
+| A4 | Cloud masih bisa diedit | Lulus |  |
+| A5 | Tunggal tidak berubah | Lulus | Asisten cuma buat Max/Pertamina; akun Abel di bpt bukan Max |
+| B1 | Muat awal: jumlah sama | Lulus |  |
+| B2 | Status Workstation ikut | Lulus |  |
+| B3 | Perubahan terlihat di BPT Live salinan | Lulus |  |
+| B4 | DO submit/cancel ikut (opsional) | Lewat | ada di cek otomatis 2 |
+| B5 | Retest dihapus di cloud masuk arsip | Lulus | halaman arsip dibuka di 500e0d0 |
+| B6 | Rename Workstation Type ikut | Lulus |  |
+| B7 | Gabung (merge) Workstation di cloud ditolak | Lulus | lewat console; Desk v16 tidak menampilkan dialog rename |
+| C1 | Form salinan terkunci | Lulus |  |
+| C2 | Daftar: tidak bisa buat/hapus | Lulus |  |
+| C3 | Tulis lewat bench ditolak | Lulus |  |
+| C4 | Lampiran file ditolak | Lulus |  |
+| C5 | Pendaftaran mandiri mati | Lulus |  |
 | D1 | Bikin Admin Pertamina (`buat_admin`) | | |
 | D2 | Daftarin OTP | | |
 | D3 | Login pertama: sandi sementara + OTP + wajib ganti | | |
