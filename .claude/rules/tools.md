@@ -8,10 +8,9 @@ paths:
 Which of these to run for a change: the `/run-checks` skill. Run `npm ci` in `tools/` once (they use
 `playwright-core`); their paths resolve from the script, so any working directory does.
 
-All of these use the Playwright Chromium in `~/Library/Caches/ms-playwright/chromium-1228` (the Apple Silicon build,
-started with `--use-angle=metal`, so macOS only). The path is hard-coded: `npx playwright-core install chromium`
-installs the build of the pinned playwright-core (1.58.2), which may carry another number, so check the folder
-name and symlink `chromium-1228` to it or fix the scripts.
+All of these use the Chromium build of the pinned playwright-core (1.58.2: `chromium-1208` in
+`~/Library/Caches/ms-playwright`, installed by `npx playwright-core install chromium`), started with
+`--use-angle=metal`, so macOS only. Env `BPT_CHROME` (a Chrome or Chromium executable) overrides it.
 
 Paths and values fixed to the original Mac: the bench at `~/Desktop/bpt-bench` (`asisten_desk`, `desk_crawl`,
 `peta_desk`, `masuk.sh`; `desk_crawl` also reads `logs/bench-start.log` there, which must exist; env `BPT_BENCH` and `CRAWL_SITE` change the bench and the site), the site `bpt.localhost` at

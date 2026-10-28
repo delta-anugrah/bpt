@@ -24,7 +24,7 @@ git status --porcelain; git diff --name-only HEAD
   point to `/setup-bench`.
 - Desk not answering 200: the Desk tests can't run. `bench start` is the developer's, in their own terminal; ask
   them to start it rather than starting it yourself.
-- The Desk tests also need the tools' machine paths (Chromium `chromium-1228`, `~/Desktop/bpt-bench`): see
+- The Desk tests also need the tools' machine paths (playwright-core's Chromium, `~/Desktop/bpt-bench`): see
   `.claude/rules/tools.md`. If they are missing, those tests are "not run".
 
 ## 2. Choose

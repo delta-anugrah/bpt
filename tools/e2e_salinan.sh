@@ -593,7 +593,7 @@ const totp = (rahasia) => {  // RFC 6238, as pyotp: base32 secret, SHA-1, 30 s, 
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
 };
 const gagal = (m) => { console.log('GAGAL: ' + m); process.exitCode = 1; };
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
 try {
   const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();

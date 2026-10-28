@@ -114,7 +114,10 @@ menolak `bpt.localhost`. Harus ada `bench start`, `python3.14`, dan `BPT_BENCH` 
 
 ```bash
 cd $REPO/tools && npm ci     # sekali saja
+npx playwright-core install chromium   # sekali saja: browser-nya (chromium-1208)
 ```
+
+Mau pakai Chrome atau Chromium lain? Set `BPT_CHROME` ke file program browser-nya.
 
 Urutan (sekali di awal; kalau folder `$E` sudah pernah dibuat dan di-`siapkan`, lompat ke `uji`):
 

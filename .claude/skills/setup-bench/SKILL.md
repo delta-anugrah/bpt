@@ -113,10 +113,9 @@ Then `/run-checks all`. Asisten BPT needs an Anthropic key that the site's owner
 
 ## 5. Tools and Claude Code on this machine
 
-- `cd tools && npm ci`, then `npx playwright-core install chromium`. The scripts hard-code
-  `~/Library/Caches/ms-playwright/chromium-1228` and `~/Desktop/bpt-bench` (`.claude/rules/tools.md`), and the
-  install may create another `chromium-<n>` folder: check `ls ~/Library/Caches/ms-playwright`, then symlink the
-  missing paths or fix the scripts (seen: `chromium-1208`, symlinked as `chromium-1228`).
+- `cd tools && npm ci`, then `npx playwright-core install chromium` (the build the scripts launch; env
+  `BPT_CHROME` overrides it). They also look for `~/Desktop/bpt-bench` (`.claude/rules/tools.md`): set
+  `BPT_BENCH` where the script reads it, or symlink it.
 - `desk_crawl.mjs` needs `<bench>/logs/bench-start.log` to exist: `touch` it, or run
   `bench start 2>&1 | tee logs/bench-start.log`.
 - Without Pango (`brew install pango`) `cetak._check` and `asisten._check` fail: WeasyPrint can't load libgobject.

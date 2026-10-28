@@ -5,7 +5,7 @@ import {chromium} from 'playwright-core';
 import {mkdirSync, readFileSync} from 'fs';
 
 const MIN = +(process.argv[2] || 10), DIR = process.env.HOME + '/Desktop/MotionClone/spbe-live/', OUT = new URL('out/', import.meta.url).pathname;
-const EXE = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const EXE = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 const HOOK = '\nwindow.__dbg = {THREE, scene, camera, controls, spbe, ST, PATHS, SC, B, GAP, YARD, select};\n';
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: EXE, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});

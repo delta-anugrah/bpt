@@ -83,7 +83,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 
 Known gaps on a machine other than the original (2026-10-22):
 
-- `tools/*.mjs` look for `~/Desktop/bpt-bench` and Playwright's `chromium-1228` (Apple Silicon); symlink or fix them.
+- `tools/*.mjs` look for `~/Desktop/bpt-bench` (symlink it; only some read `BPT_BENCH`) and need `npx playwright-core install chromium` once (env `BPT_CHROME` overrides).
 - `tools/port_twin*.py` write to `~/Desktop/bpt/…`; `/port-twin` runs them under a throwaway HOME that points here.
 - macOS's own `python3` is 3.9; the app needs 3.14 (`python3.14 -m bpt.rbs`).
 - AutoERP `main` now carries the Palm Mill module (merged 2026-09-12). A bench that must stay sawit-free uses

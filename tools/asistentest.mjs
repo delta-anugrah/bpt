@@ -12,7 +12,7 @@ const serve = route => {
   return f === 'index.html' ? route.fulfill({path: new URL('asistentest.html', import.meta.url).pathname})
     : f === 'asisten.bundle.js' ? route.fulfill({path: BUNDLE}) : route.fulfill({status: 404});
 };
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: exe, headless: true});
 const fails = [], check = (ok, what) => { if (!ok) fails.push(what); };
