@@ -17,9 +17,10 @@ List) but out of reach, for everyone including Administrator. To make something 
 `/blokir-access` skill. PDFs and the Surat Jalan: `cetak.md`.
 
 - `_sembunyikan_ikon` gives every non-bpt Desktop Icon `roles` = System Manager (server-side for non-admins) and
-  `hidden` = 1 (Administrator), except `IKON`. Desktop: BPT, Manufacturing, Stock (also for BPT User), System,
-  Users. It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime;
-  Stock Entry, DO, stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
+  `hidden` = 1 (Administrator), except `IKON`. Desktop: BPT (Max and Pertamina), Laporan and Alokasi (bpt's own;
+  owners, operators and Pertamina), Manufacturing and Stock (Paket Max only), System, Users (CLAUDE.md, Packages).
+  It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,
+  DO, stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
 - **`bpt/blokir.py`** makes everything else unreachable, in three layers:
   - **Data.** Blocked doctypes get `restrict_to_domain` = the inactive Domain "BPT Nonaktif". That drops them from
     every boot list (search bar, New, link "create", Connections, notifications). Blocked reports get `disabled`.

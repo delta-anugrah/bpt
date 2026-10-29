@@ -43,7 +43,8 @@ Check every change against the bypass classes found so far:
 9. Fail closed: a scoped role with no scope must be refused (`saring`), never shown every BPT.
 10. Asisten: its four locks hold; model input never becomes a field expression, a function dict, SQL or a Link
     column to a doctype the asker can't read; aggregates come from the enum; `unduh` re-checks the spec that comes
-    back from the browser.
+    back from the browser. The two deliberate permission-free reads (`ringkasan_bpt`, `kendali_twin`'s station count
+    and name) take their BPT only from `_nama_sah`, this answer's moves or `tanya`'s `terbuka` membership check.
 11. Scope writes: only `peran.atur`, `atur_mor` and `_tulis` write User Permissions, and the cache is cleared after
     commit.
 12. Request order (`replikasi/auth.py`): `before_request` (`blokir.tolak`, `peran.saring`) runs before `validate_auth`
@@ -54,7 +55,11 @@ Check every change against the bypass classes found so far:
     dynamic registration back on (`setup` sets it off).
 13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `< > " ' & \`` in
     Workstation/Plant Floor/Workstation Type names, on `validate` and `before_rename`); any new record text added to
-    the twin must be escaped or validated.
+    the twin must be escaped or validated. Reflected HTML too: a URL or route-option value (`?plant_floor=`) passed to
+    `frappe.show_alert` or `msgprint`, which render HTML.
+14. Client-side gates on data: anything under `bpt/public/` or imported into a `*.bundle.js` is downloadable by anyone
+    at `/assets`, whatever role the JS checks. A list or value only some roles may see must come from a whitelisted
+    method that checks the role (Pertamina's registered BPTs: `api.peta` → `alokasi.terdaftar_terlihat`).
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`

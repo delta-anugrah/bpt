@@ -11,7 +11,7 @@ import frappe
 frappe.init(site=os.environ["SITE"], sites_path=".")
 frappe.connect()
 
-from bpt import setup  # noqa: E402
+from bpt import alokasi, setup  # noqa: E402
 
 days = int(sys.argv[1])
 # one BPT's 30 days still pass 200,000 (its DOs post a ledger row per cylinder); the guard is for runaway requests
@@ -23,3 +23,5 @@ for s in setup.SITUS:
 	frappe.db.commit()
 setup._pengguna_pertamina()
 frappe.db.commit()
+alokasi.sinkron()  # seed_demo's tail: an Alokasi row per new BPT, then the sample allocations (contoh commits)
+print(alokasi.contoh(), flush=True)

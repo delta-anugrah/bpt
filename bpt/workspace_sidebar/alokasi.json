@@ -1,0 +1,29 @@
+{
+ "app": "bpt",
+ "creation": "2026-10-22 21:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Workspace Sidebar",
+ "header_icon": "split",
+ "idx": 0,
+ "items": [
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "split",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Alokasi Tabung",
+   "link_to": "Alokasi Tabung",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-10-22 21:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Alokasi",
+ "owner": "Administrator",
+ "standard": 1,
+ "title": "Alokasi"
+}

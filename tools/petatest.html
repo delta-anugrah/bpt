@@ -6,7 +6,7 @@
 // set_route. ?n=0..8 BPTs the user may read (the 8 sample BPTs, one per MOR, as bpt.api.peta serves them); ?mor=3 is a
 // Pertamina MOR user (?dua=1 gives it a second BPT in MOR 3); ?pf=<name> opens on that BPT, like route_options.plant_floor.
 const P = new URLSearchParams(location.search);
-window.LOG = {xcall: [], subs: [], routes: []};
+window.LOG = {xcall: [], subs: [], routes: [], alerts: []};
 const names = ['', 'Pengosongan Gas', 'Uji Kebocoran', 'Uji Hidrostatik', 'Cek Fisik', 'Cek Berat', 'Plat + Las', 'Lepas Katup', 'Uji Katup', 'Seal Tape Katup', 'Sandblast', 'Cat Ulang', 'Uji Kebocoran Ulang', 'Tebal Cat', 'Timbang Akhir'];
 const ops = {6: 2, 9: 2, 10: 1, 11: 2, 13: 1};
 const situs = (mor, name, kode, area, lintang, bujur, processed) => ({name, kode, area, mor, lintang, bujur, data_contoh: true, date_label: '15 Okt 2026',
@@ -32,18 +32,21 @@ const snap = s => ({plant: {name: s.name, kode: s.kode, area: s.area, target: 20
 let rt = null;
 window.frappe = {
   provide(ns) { let o = window; for (const p of ns.split('.')) o = o[p] = o[p] || {}; },
+  user_roles: (P.get('roles') || '').split(',').filter(Boolean),   // ?roles=Pertamina: Pertamina's registered list and its map copies
   xcall(method, args = {}) {
     LOG.xcall.push(method + ' ' + (args.plant_floor || ''));
     return new Promise((ok, no) => setTimeout(() => {
-      if (method === 'bpt.api.peta') return ok({sites: SITES, mor: MOR});
+      // the registered list as bpt.api.peta sends it (alokasi.terdaftar_terlihat): Pertamina's roles only, a MOR user its MOR's
+      if (method === 'bpt.api.peta') return fetch('terdaftar.json').then(r => r.json()).then(t => ok({sites: SITES, mor: MOR,
+        terdaftar: frappe.user_roles.some(r => ['Pertamina', 'Pertamina MOR', 'System Manager'].includes(r)) ? t.filter(x => !MOR || x.mor === +MOR) : []}));
       const s = SITES.find(x => x.name === args.plant_floor);
       if (method === 'bpt.api.twin_snapshot') return s ? ok(snap(s)) : no(new Error('PermissionError'));
       ok(null);
     }, 50));
   },
   realtime: {on(ev, fn) { if (ev === 'bpt_twin') rt = fn; }, doc_subscribe(dt, name) { LOG.subs.push(dt + ' ' + name); }},
-  utils: {debounce: (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }},
-  set_route(...a) { LOG.routes.push(a.join('/')); }, show_alert() {},
+  utils: {escape_html: t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), debounce: (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }},
+  set_route(...a) { LOG.routes.push(a.join('/')); }, get_prev_route: () => [], show_alert(o) { LOG.alerts.push(o.message); },
 };
 window.emit = m => rt && rt(m);
 // the most WebGL canvases alive at once, sampled every frame

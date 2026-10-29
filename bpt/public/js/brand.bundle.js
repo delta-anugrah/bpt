@@ -26,11 +26,12 @@ frappe.ui.Sidebar.prototype.set_sidebar_for_page = function () {
 	return set_sidebar_for_page.call(this);
 };
 // A screen in no sidebar the user has (Pelanggan or Company on a full page load, the own User form; System and Users
-// are only for System Managers) got an empty sidebar: fall back to BPT's.
+// are only for System Managers) got an empty sidebar: fall back to BPT's, or Laporan's on the Pro package (no BPT).
 const set_workspace_sidebar = frappe.ui.Sidebar.prototype.set_workspace_sidebar;
 frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
 	const hasil = set_workspace_sidebar.apply(this, a);
-	if (!this.sidebar_title && frappe.boot.workspace_sidebar_item?.bpt) this.setup("BPT");
+	const ada = frappe.boot.workspace_sidebar_item || {};
+	if (!this.sidebar_title && (ada.bpt || ada.laporan)) this.setup(ada.bpt ? "BPT" : "Laporan");
 	return hasil;
 };
 // A list's late refresh sets route_options to null after the next route is parsed, and the Sidebar's own "change"
@@ -84,3 +85,18 @@ document.addEventListener(
 	},
 	true
 );
+
+// One live chart per element. A report page draws each new chart into the same element without destroying the last,
+// and the old chart's ResizeObserver then redraws into nodes that are gone ("removeChild … not a child of this node")
+// when two chart reports are switched within about a second, e.g. Laporan's two (desk_crawl 2026-10-22).
+if (frappe.Chart) {
+	const terakhir = new WeakMap();
+	frappe.Chart = class extends frappe.Chart {
+		constructor(parent, ...args) {
+			const el = typeof parent === "string" ? document.querySelector(parent) : parent;
+			terakhir.get(el)?.destroy?.();
+			super(parent, ...args); // frappe-charts returns the typed chart, which becomes `this`
+			terakhir.set(el, this);
+		}
+	};
+}

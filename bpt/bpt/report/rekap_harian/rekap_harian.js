@@ -1,0 +1,17 @@
+// Rekap Harian: bpt/bpt/report/rekap_harian/rekap_harian.py. Plain filter objects, fieldname first: Asisten BPT reads them
+// (asisten.filter_laporan).
+frappe.query_reports["Rekap Harian"] = {
+	filters: [
+		{ fieldname: "from_date", label: "Dari Tanggal", fieldtype: "Date", reqd: 1 },
+		{ fieldname: "to_date", label: "Sampai Tanggal", fieldtype: "Date", reqd: 1 },
+		{ fieldname: "plant_floor", label: "BPT", fieldtype: "Link", options: "Plant Floor" },
+	],
+	// the last 7 days with retests (bpt.dasbor.hari_terakhir; the sample data stops on its seed day); dates from a link or
+	// Asisten stay
+	onload(report) {
+		if (report.get_filter_value("from_date") && report.get_filter_value("to_date")) return;
+		return frappe
+			.xcall("bpt.dasbor.hari_terakhir", { plant_floor: report.get_filter_value("plant_floor") }, "GET")
+			.then((d) => report.set_filter_value(d));
+	},
+};

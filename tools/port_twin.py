@@ -33,7 +33,13 @@ css += '.back:hover{background:#e8eef9}\n.sim{color:var(--muted);font-weight:500
 # The KPIs start right of the tools (which end at 400px): fewer on narrow screens, and what still doesn't fit wraps
 # under the row instead of sliding under the tools and the panel.
 css += '@media (min-width:761px){.panel{right:auto;left:16px}.tools{right:auto;left:356px}.tbl{right:auto;left:16px}.kpis{left:416px;right:16px;flex-wrap:wrap;justify-content:flex-end}}\n'
-css += '@media (min-width:761px) and (max-width:1000px){.kpi:nth-child(n+3){display:none}}@media (min-width:1101px) and (max-width:1160px){.kpi:nth-child(n+4){display:none}}\n'
+css += '@media (min-width:761px) and (max-width:1000px){.kpi:nth-child(n+3){display:none}}@media (min-width:1101px) and (max-width:1199px){.kpi:nth-child(n+4){display:none}}'
+# Desk: the header bar without the red-to-blue rule and the search box (Jesse 2026-10-22). The search keeps its room
+# (visibility, not display) so the BPT's name and the Live pill stay on the right
+css += '.top::after{display:none}.top .search{visibility:hidden}\n'
+# five cards (Functional Test 2nd) wrap to two rows below about 1340px on the 18-station twin (its Afkir line is long):
+# Operator, the 5th, goes first. Measured in Desk 2026-10-22 at 1161-1440 px
+css += '@media (min-width:1200px) and (max-width:1379px){.kpi:nth-child(n+5){display:none}}\n'
 # Desk only, phones: the site sheet starts folded to its heading (tap to open), so it doesn't cover the plant
 css += '@media (max-width:760px){.panel.lipat:not(:has([data-close]))>:not(.ph){display:none}.panel:not(:has([data-close])) .ph{cursor:pointer}.panel:not(:has([data-close])) .ph::after{content:"▾";margin-left:auto;align-self:center;font-size:18px;color:var(--muted)}.panel.lipat:not(:has([data-close])) .ph::after{content:"▴"}}\n'
 # Panduan 2025's long station names: the name column wraps, so Mode, Antrian and Status stay inside the 420px table
@@ -134,7 +140,8 @@ J = sub(J, """function kpis() {
   const s = bpt;
   return [""", """function kpis() {
   const s = bpt, D = data?.kpis;
-  if (D) return [['Tabung hari ini', num(D.processed), `data ${esc(data.date_label)}`], ['Lolos', pct(D.pass_rate) + '%', 'rentang 4,950–5,050 kg'],
+  if (D) return [['Tabung hari ini', num(D.processed), `data ${esc(data.date_label)}`],
+    ['Functional Test', num(D.functional_test), `uji tekan · ${num(D.afkir_pengembangan)} afkir`], ['Lolos', pct(D.pass_rate) + '%', 'rentang 4,950–5,050 kg'],
     ['Afkir', num(D.afkir), `${num(D.afkir_bocor)} bocor · ${num(D.afkir_pengembangan)} uji tekan · ${num(D.afkir_tebal)} tebal · ${num(D.afkir_berat)} berat`],
     ['Operator', num(D.operators), 'Shift A · tanpa identitas']];
   return [""", 'kpis')
@@ -197,12 +204,12 @@ function fillHeader() {                               // header facts come from 
   const nST = ST.filter(st => !st.gone).length;
   $('siteId').innerHTML = `<span class="tag">${esc(PLANT.code)}</span><span><b>${esc(PLANT.name)}</b><small>${nST} stasiun · 1 lini</small></span>`;
   $('tabSt').textContent = `Stasiun ${nST}`;
-  $('contoh').style.display = data && !data.plant?.data_contoh ? 'none' : '';
+  $('contoh').style.display = data ? 'none' : '';  // no DATA CONTOH badge in Desk (Jesse 2026-10-22); the standalone keeps it
 }
 fillHeader();
-$('logo').src = ASSET + 'pas-logo.png';
+$('logo').src = ASSET + 'pas-logo-transparan.png';  // the header's logo without its white paper (Jesse 2026-10-22)
 if (opts.onBack) $('back').onclick = () => opts.onBack(); else $('back').remove();""", 'resize + header')
-# Desk: zooming out past the limit (3 wheel notches within 0.6 s) opens the Pertamina map, as in MotionClone/pertamina-live
+# Desk: zooming out past the limit (3 wheel notches within 0.6 s) opens the Pertamina map
 J = sub(J, "renderer.setAnimationLoop(() => {\n  try {", """// a wheel over a station pin still zooms (and scrolls out to the map): pins sit over the canvas and take pointer events
 on(byId('pins'), 'wheel', e => canvas.dispatchEvent(new WheelEvent('wheel', e)), {passive: true});
 let hits = [];
