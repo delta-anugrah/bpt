@@ -763,13 +763,18 @@ def simpan_user(email: str, nama: str, peran: str, mor: str | None = None, aktif
 def sandi_sementara(email: str) -> str:
 	"""A temporary password for the account, returned once. The account must change it at its next sign-in (the
 	server enforces it, see the module docstring) and it stops signing in after `JAM_SEMENTARA` hours. Not for the
-	admin itself (it has `ganti_sandi`: a marker on one's own account would only lock the admin out)."""
+	admin itself (it has `ganti_sandi`: a marker on one's own account would only lock the admin out). An account not
+	enrolled yet also gets a new OTP secret: one /login showed with an earlier password (`_qr_login`) dies with it."""
+	from frappe.twofactor import clear_default, get_default
+
 	_jaga_admin("sandi_sementara", email if isinstance(email, str) else "")
 	email = _target(_email(email, "sandi_sementara"), "sandi_sementara")
 	if email == frappe.session.user:
 		_tidak("sandi_sementara", email, "diri-sendiri")
 	peer = _peer(email)
 	pw = _sementara(email)
+	if not get_default(f"{email}_otplogin"):
+		clear_default(f"{email}_otpsecret")
 	audit("sandi_sementara", email, peer=peer)
 	return pw
 
@@ -1576,7 +1581,7 @@ def _check_admin():
 	import os
 
 	from frappe.client import set_value
-	from frappe.twofactor import get_default, set_default
+	from frappe.twofactor import clear_default, get_default, set_default
 	from frappe.utils import add_to_date, now_datetime
 	from frappe.utils.password import check_password
 	from werkzeug.test import EnvironBuilder
@@ -1852,6 +1857,12 @@ def _check_admin():
 				"old sessions outlived the temporary password"
 			)
 			assert get_default(f"{c}_otplogin") == "1", "sandi_sementara touched the OTP"
+			# not enrolled yet: the secret a first sign-in's QR showed goes with the old password
+			clear_default(f"{c}_otplogin")
+			set_default(f"{c}_otpsecret", "lama")
+			sandi_sementara(c)
+			assert get_default(f"{c}_otpsecret") is None, "a QR secret outlived the temporary password"
+			set_default(f"{c}_otplogin", 1)
 			assert DUA_FAKTOR["force_user_to_reset_password"] == 0, (
 				"Frappe's forced reset hands out a key before the OTP"
 			)

@@ -225,7 +225,7 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
     Email Account); on the copy `akun._qr_login` shows it on /login instead. Only an account `cek_login` would let in
     gets it: an expired temporary password, a forbidden role, or a sign-in outside the user's allowed IPs or hours sees "ask Admin Pertamina". Accepted risk: whoever
     holds a not-yet-enrolled account's password enrols first, so hand temporary passwords over in person (they expire
-    after 24 h and must be changed at sign-in).
+    after 24 h and must be changed at sign-in; a new one also replaces a not-yet-enrolled account's OTP secret).
   - **Lost phone:** an Admin Pertamina resets the user's 2FA on its screen (Pengguna, "Reset 2FA"; it also ends the
     user's sessions); the user re-enrols through the QR shown at the next sign-in. A System Manager can still
     do it in Desk; Administrator's own: `bench --site <site> execute bpt.replikasi.akun.reset_otp_admin`. Check the System Manager account itself can enrol before relying on it.
