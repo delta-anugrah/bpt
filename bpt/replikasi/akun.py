@@ -18,22 +18,24 @@ nobody else may (the copy is Pertamina's, read-only, and has no BPT companies).
 Administrator and Guest are never refused: Administrator holds every role, so a naive role check would lock it out.
 Roles are read from the user's own Has Role rows, never from `frappe.get_roles`.
 
-On the copy `pastikan` also turns on 2FA (OTP app) for every user: Role.two_factor_auth on the three copy roles,
+On the copy and on the cloud (`replikasi.wajib_2fa`: every mode but standalone, spec §7.1 and §7.2 A) `pastikan`
+also turns on 2FA (OTP app) for every user: Role.two_factor_auth on that server's own roles (`PERLU_2FA[mode]`),
 System Manager and the automatic role "All" (Frappe's `two_factor_is_enabled_for_` counts it for every user, Website
-Users included; there are none on a copy, sign-up is off). Frappe exempts Administrator from 2FA by name
-(`two_factor_is_enabled_for_`); on a copy `_2fa_admin` wraps that check, so Administrator signs in with an OTP like
+Users included: the cloud's machines and replication user sign in by token only, the copy has none). Frappe exempts Administrator from 2FA by name
+(`two_factor_is_enabled_for_`); on the copy and the cloud `_2fa_admin` wraps that check, so Administrator signs in with an OTP like
 everyone else (Abel 2026-10-29: 2FA for every account, no exception). Only a session the bench makes itself
 (`frappe.flags.bpt_sesi_bench`, which no request can set; tools/desk_crawl.mjs) skips the OTP: whoever runs the bench
 can set any password anyway. Every account, Administrator included, enrols its OTP app at its first sign-in: /login
-shows the QR (`_qr_login`, no e-mail); a lost phone: `reset_2fa` (Admin Pertamina) or `reset_otp_admin` (bench). Frappe's sign-in has side doors that skip the OTP (a password reset key, login by e-mailed
-key, social/OAuth/LDAP, impersonation, a role flag or an IP bypass that turns 2FA off), so on the copy `cek_login`
+shows the QR (`_qr_login`, no e-mail); a lost phone: `reset_2fa` (Admin Pertamina) or `reset_otp` (bench, any account). Frappe's sign-in has side doors that skip the OTP (a password reset key, login by e-mailed
+key, social/OAuth/LDAP, impersonation, a role flag or an IP bypass that turns 2FA off), so there `cek_login`
 refuses EVERY user, Administrator included, unless the session comes from the one request that proves the OTP: the POST of
 /api/method/login with a verified OTP (it reached post_login with 2FA on for the user; `login()` stops before that
 unless the OTP was verified; no method check). A refused reset-key `update_password` has already committed the new
 password (Session.start commits before this hook), so `cek_login` clears the reset key (no reuse) and the user signs
 in again, with the OTP. When `pastikan` turns 2FA on, every session but Guest's ends: a session
-opened by password before that has no OTP behind it. `force_user_to_reset_password` stays 0 there: Frappe checks password age BEFORE 2FA and answers
-with a reset key whose `update_password` signs in without an OTP. Other modes keep their 2FA settings.
+opened by password before that has no OTP behind it. Tokens (machines, the replication user) make no session and
+never meet the OTP: `auth.saring_token` is their gate. `force_user_to_reset_password` stays 0 there: Frappe checks password age BEFORE 2FA and answers
+with a reset key whose `update_password` signs in without an OTP. Standalone keeps its 2FA settings.
 Pastikan also creates the role Admin Pertamina, which Task 10's screen needs, and lets it read the copy's archive
 and status (never Status Replikasi for Pertamina or Pertamina MOR).
 
@@ -53,13 +55,14 @@ import json
 import logging
 import re
 import secrets
+from contextlib import contextmanager
 from datetime import timedelta
 
 import frappe
 from frappe.utils import get_datetime, now_datetime
 
 from bpt import mesin, peran, replikasi
-from bpt.replikasi import mode, salinan_atau_asing
+from bpt.replikasi import mode, wajib_2fa
 
 ADMIN = "Admin Pertamina"
 PERAN_SALINAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, ADMIN)
@@ -67,21 +70,35 @@ PERAN_SALINAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, ADMIN)
 PERAN_CLOUD = (peran.PEMILIK, peran.OPERATOR, peran.MAX, mesin.PERAN)
 SYSMAN = "System Manager"
 SEMUA = "All"  # the automatic role of every user, Website Users too: its flag turns 2FA on for everyone
-PERLU_2FA = (*PERAN_SALINAN, SYSMAN, SEMUA)  # the roles whose 2FA flag the copy turns on
+# the roles whose 2FA flag `pastikan` turns on, per mode: the copy's people and the cloud's (All covers every user,
+# the named ones keep it on if someone clears All's flag by hand)
+PERLU_2FA: dict[str, tuple[str, ...]] = {
+	"salinan": (*PERAN_SALINAN, SYSMAN, SEMUA),
+	"sumber": (peran.PEMILIK, peran.OPERATOR, peran.MAX, SYSMAN, SEMUA),
+}
+# the name the OTP app shows next to the code: one per server, so a phone holding both accounts tells them apart
+PENERBIT_OTP = {"salinan": "PERTA PAS", "sumber": "PERTA PAS Cloud"}
 TOLAK = "Peran ini tidak dipakai di server ini."
 GENERIK = "Invalid login credentials"  # Frappe's own wording: a refused sign-in is no oracle for the password
 BEBAS = ("Administrator", "Guest", "")
-# what the copy's System Settings must say; the roles in PERLU_2FA get Role.two_factor_auth = 1
+# what the System Settings of the cloud and the copy must say (plus `otp_issuer_name` = PENERBIT_OTP[mode]); the roles
+# in PERLU_2FA[mode] get Role.two_factor_auth = 1
 DUA_FAKTOR = {
 	"enable_two_factor_auth": 1,
 	"two_factor_method": "OTP App",
 	"bypass_2fa_for_retricted_ip_users": 0,
 	"force_user_to_reset_password": 0,
-	"otp_issuer_name": "PERTA PAS",
 	"enable_password_policy": 1,
 	"minimum_password_score": "2",  # a Select: its value is a string
 }
 BACA_ADMIN = ("Arsip Replikasi", "Status Replikasi")
+
+
+def setelan_2fa(mode_ini: str) -> dict:
+	"""The System Settings `pastikan` pins in `mode_ini` (sumber or salinan)."""
+	return {**DUA_FAKTOR, "otp_issuer_name": PENERBIT_OTP[mode_ini]}
+
+
 FIELD_SANDI = (
 	"bpt_sandi_sementara"  # User field (Datetime, permlevel 1): when the temporary password was issued
 )
@@ -179,8 +196,8 @@ def _gagal():
 
 
 def _2fa_admin():
-	"""Frappe's `two_factor_is_enabled_for_` answers False for Administrator by name. On a copy (or an unknown mode)
-	the wrapper answers True, so Frappe's own login asks Administrator for the OTP too, and notes that it did
+	"""Frappe's `two_factor_is_enabled_for_` answers False for Administrator by name. On the cloud and the copy (or an
+	unknown mode: `wajib_2fa`) the wrapper answers True, so Frappe's own login asks Administrator for the OTP too, and notes that it did
 	(`frappe.flags.bpt_2fa_admin`, reset every request): `cek_login` wants that note. Frappe signs in inside
 	`HTTPRequest()`, BEFORE the before_request hooks, so in a fresh worker nothing has imported this module yet when
 	`login()` asks `should_run_2fa`: the `before_login` hook (`pasang_2fa`, login()'s first line) installs it, and
@@ -195,7 +212,7 @@ def _2fa_admin():
 
 	def dua_faktor_untuk(user):
 		nama = user if isinstance(user, str) else getattr(user, "name", "")
-		if nama == "Administrator" and salinan_atau_asing():
+		if nama == "Administrator" and wajib_2fa():
 			frappe.flags.bpt_2fa_admin = True
 			return True
 		return asli(user)
@@ -227,11 +244,12 @@ def _boleh_daftar(user: str) -> bool:
 
 
 def _qr_login():
-	"""On a copy, a user's first OTP sign-in shows the authenticator QR on /login (Abel 2026-10-29) instead of Frappe's
-	QR e-mail: the copy may have no outgoing mail. Frappe's `authenticate_for_2factor` runs only after the password
+	"""On the cloud and the copy (`wajib_2fa`), a user's first OTP sign-in shows the authenticator QR on /login (Abel
+	2026-10-29) instead of Frappe's QR e-mail: the copy may have no outgoing mail, and the cloud's would carry the
+	secret through a mailbox. Frappe's `authenticate_for_2factor` runs only after the password
 	was right and asks `get_verification_obj` at call time, so the wrapper answers there: not enrolled yet
 	(`<user>_otplogin` unset) and `_boleh_daftar` → `qrcode` = the SVG (base64) and the manual key, which
-	`bpt_login.bundle.js` draws; refused → no secret, "ask Admin Pertamina". Frappe sets `_otplogin` itself on the
+	`bpt_login.bundle.js` draws; refused → no secret, "ask your account admin". Frappe sets `_otplogin` itself on the
 	first right code, so the QR stops showing then. Enrolled users and other modes get Frappe's own answer. Installed
 	with `_2fa_admin` (import and before_login), idempotent."""
 	from frappe import twofactor
@@ -242,7 +260,7 @@ def _qr_login():
 
 	def verifikasi(user, token, otp_secret):
 		if (
-			not salinan_atau_asing()
+			not wajib_2fa()
 			or twofactor.get_verification_method() != "OTP App"
 			or twofactor.get_default(f"{user}_otplogin")
 		):
@@ -297,14 +315,15 @@ def _hapus_kunci(user: str):
 
 def cek_login(login_manager=None, *args, **kwargs):
 	"""on_session_creation: a sign-in of a user who holds a forbidden role makes no session. Password, OTP, OAuth and
-	social logins all reach `make_session`, so this is the one place for all of them. On the copy every user,
-	Administrator included, also needs the verified-OTP request (`_otp_lolos`), whatever Frappe's own settings say now
-	(Administrator's bench-made sessions excepted: `frappe.flags.bpt_sesi_bench`). The
+	social logins all reach `make_session`, so this is the one place for all of them. On the cloud and the copy
+	(`wajib_2fa`) every user, Administrator included, also needs the verified-OTP request (`_otp_lolos`), whatever
+	Frappe's own settings say now. A session the bench makes itself (`frappe.flags.bpt_sesi_bench`, which no request
+	can set) skips the OTP for any user, never the forbidden-role or machine refusal. The
 	answer is Frappe's generic one, the reason only in the audit log. A refusal clears the user's reset key and
 	commits that (the request's rollback would undo it; Session.start has already committed the new password)."""
 	user = getattr(login_manager, "user", None) or ""
-	if user == "Administrator" and salinan_atau_asing() and not frappe.flags.bpt_sesi_bench:
-		# Abel 2026-10-29: Administrator needs the OTP on a copy too. Read the note before `_otp_lolos`, whose own
+	if user == "Administrator" and wajib_2fa() and not frappe.flags.bpt_sesi_bench:
+		# Abel 2026-10-29: Administrator needs the OTP on the copy and the cloud too. Read the note before `_otp_lolos`, whose own
 		# should_run_2fa call would write it: only Frappe's login() asking earlier in this request counts
 		diminta = frappe.flags.bpt_2fa_admin
 		if not (diminta and _otp_lolos(user)):
@@ -325,11 +344,12 @@ def cek_login(login_manager=None, *args, **kwargs):
 		_tolak_user(user, "akun-login", ini)
 		_hapus_kunci(user)
 		_gagal()
-	if salinan_atau_asing() and not _otp_lolos(user):  # an unknown mode counts as a copy
+	# an unknown mode requires the OTP too (fail closed)
+	if wajib_2fa() and not frappe.flags.bpt_sesi_bench and not _otp_lolos(user):
 		_tolak_user(user, "akun-2fa", set(), "akun-2fa")
 		_hapus_kunci(user)
 		_gagal()
-	if salinan_atau_asing() and _kedaluwarsa(_tanda(user)):
+	if wajib_2fa() and _kedaluwarsa(_tanda(user)):
 		_tolak_user(user, "akun-sandi", set(), "akun-sandi-kedaluwarsa")
 		_gagal()
 
@@ -337,7 +357,8 @@ def cek_login(login_manager=None, *args, **kwargs):
 def tolak_sesi(*args, **kwargs):
 	"""before_request: a session that was open before its user became forbidden (the mode was set later, or a role
 	was written with SQL) ends at its next request. A token request is Guest here and is limited by
-	`auth.saring_token`. On the copy it is also the temporary-password gate (`_gerbang_sandi`)."""
+	`auth.saring_token`. On the cloud and the copy (`wajib_2fa`) it is also the temporary-password gate
+	(`_gerbang_sandi`)."""
 	if mode() == "tunggal" or not getattr(frappe.local, "request", None):
 		return
 	user = frappe.session.user
@@ -345,7 +366,7 @@ def tolak_sesi(*args, **kwargs):
 	if ini:
 		_tolak_user(user, "akun-sesi", ini)
 		frappe.throw(TOLAK, frappe.AuthenticationError)
-	if salinan_atau_asing() and user not in BEBAS:  # an unknown mode counts as a copy
+	if wajib_2fa() and user not in BEBAS:  # an unknown mode too (fail closed)
 		_gerbang_sandi(user)
 
 
@@ -358,9 +379,9 @@ def _peran_ada(nama: str):
 
 def pastikan():
 	"""Called by `setup.ensure_setup` right after `pastikan_mode`. Every mode: the role Admin Pertamina exists and
-	reads the copy's archive and status. On the copy also: 2FA by OTP app for every user (`PERLU_2FA`), and when
-	that changes anything every session but Guest's ends. Idempotent; the other modes' 2FA settings
-	are never touched (P5 turns 2FA on for owners on the cloud)."""
+	reads the copy's archive and status. On the cloud and the copy also (spec §7.1, §7.2 A): 2FA by OTP app for every
+	user (`setelan_2fa`, `PERLU_2FA[mode]`), and when that changes anything every session but Guest's ends (one
+	opened by password before has no OTP behind it). Idempotent; standalone's 2FA settings are never touched."""
 	from frappe.permissions import add_permission
 
 	_peran_ada(ADMIN)
@@ -383,14 +404,14 @@ def pastikan():
 			if any(frappe.db.get_value("Custom DocPerm", nama, k) for k in hak):
 				frappe.db.set_value("Custom DocPerm", nama, hak)
 				frappe.clear_cache(doctype=dt)
-	if mode() != "salinan":
+	if mode() not in ("salinan", "sumber"):
 		return
 	berubah = False
-	for kunci, nilai in DUA_FAKTOR.items():
+	for kunci, nilai in setelan_2fa(mode()).items():
 		if frappe.db.get_single_value("System Settings", kunci) != nilai:
 			frappe.db.set_single_value("System Settings", kunci, nilai)
 			berubah = True
-	for nama in PERLU_2FA:
+	for nama in PERLU_2FA[mode()]:
 		_peran_ada(nama)
 		if not frappe.db.get_value("Role", nama, "two_factor_auth"):
 			frappe.db.set_value("Role", nama, "two_factor_auth", 1)
@@ -402,7 +423,7 @@ def pastikan():
 
 def _akhiri_sesi(pengguna=None):
 	"""End the sessions of `pengguna` (default: everyone but Guest, Administrator included): one opened by password
-	before the copy had 2FA has no OTP behind it. No commit (migrate commits); the cached copies go with the rows."""
+	before the site had 2FA has no OTP behind it. No commit (migrate commits); the cached copies go with the rows."""
 	if pengguna:
 		sid = frappe.db.sql_list("select sid from `tabSessions` where user in %s", [tuple(pengguna)])
 	else:
@@ -433,7 +454,7 @@ def _kedaluwarsa(tanda) -> bool:
 def perlu_ganti(user: str) -> bool:
 	"""Boot's flag: the account has a temporary password that is still valid, so Desk shows the dialog. Asks the
 	same question as the gate (`tolak_sesi`), so the dialog is up wherever the gate is."""
-	if not salinan_atau_asing() or user in BEBAS:
+	if not wajib_2fa() or user in BEBAS:
 		return False
 	tanda = _tanda(user)
 	return bool(tanda) and not _kedaluwarsa(tanda)
@@ -784,17 +805,24 @@ def sandi_sementara(email: str) -> str:
 def reset_2fa(email: str) -> None:
 	"""Forget the account's OTP enrolment: its next sign-in shows a new QR on /login (`_qr_login`, no e-mail). Its
 	sessions and any OTP sign-in in progress end."""
-	from frappe.twofactor import clear_default, delete_qrimage
-
 	_jaga_admin("reset_2fa", email if isinstance(email, str) else "")
 	email = _target(_email(email, "reset_2fa"), "reset_2fa")
 	peer = _peer(email)
-	clear_default(f"{email}_otplogin")
-	clear_default(f"{email}_otpsecret")
-	delete_qrimage(email)
-	_akhiri_sesi([email])
-	_lupa_login_otp(email)
+	lupakan_otp(email)
 	audit("reset_2fa", email, peer=peer)
+
+
+def lupakan_otp(user: str) -> None:
+	"""Forget a user's OTP enrolment: the enrolment mark, the secret, the QR files, its sessions and any OTP sign-in in
+	progress, so its next sign-in shows a new QR on /login (`_qr_login`). No checks and no audit: the callers
+	(`reset_2fa`, `reset_otp`, the owner's screen) check the target and write their own line."""
+	from frappe.twofactor import clear_default, delete_qrimage
+
+	clear_default(f"{user}_otplogin")
+	clear_default(f"{user}_otpsecret")
+	delete_qrimage(user)
+	_akhiri_sesi([user])
+	_lupa_login_otp(user)
 
 
 @_tertutup("buat_admin")
@@ -823,21 +851,30 @@ def buat_admin(email: str) -> str:
 	return pw
 
 
-@_tertutup("reset_otp_admin")
-def reset_otp_admin() -> None:
-	"""Bench only (never whitelisted): forget Administrator's OTP enrolment on a copy (a lost phone). Its sessions and
-	any sign-in in progress end; its next sign-in shows a new QR on /login (`_qr_login`). Admin Pertamina's
-	`reset_2fa` refuses Administrator. `bench --site <site> execute bpt.replikasi.akun.reset_otp_admin`."""
-	from frappe.twofactor import clear_default, delete_qrimage
+@_tertutup("reset_otp")
+def reset_otp(email: str = "Administrator") -> None:
+	"""Bench only (never whitelisted): forget one account's OTP enrolment on the cloud or the copy (a lost phone: an
+	owner, a developer, Administrator). Its sessions and any sign-in in progress end; its next sign-in shows a new QR
+	on /login (`_qr_login`). The screens' `reset_2fa` refuse Administrator, System Managers and owners.
+	`bench --site <site> execute bpt.replikasi.akun.reset_otp --args '["owner@example.id"]'`."""
+	target = email if isinstance(email, str) else ""
+	if mode() not in ("sumber", "salinan"):
+		_tidak("reset_otp", target, "mode")
+	if email != "Administrator":
+		if isinstance(email, str) and email.strip().lower() == "guest":
+			frappe.throw("Akun tidak ada.", frappe.ValidationError)
+		email = _email(email, "reset_otp")
+		nama = frappe.db.get_value("User", email, "name")
+		if not nama or nama == "Guest":
+			frappe.throw("Akun tidak ada.", frappe.ValidationError)
+		email = nama
+	lupakan_otp(email)
+	audit("reset_otp", email)  # bench execute commits
 
-	if mode() != "salinan":
-		_tidak("reset_otp_admin", "Administrator", "mode")
-	clear_default("Administrator_otplogin")
-	clear_default("Administrator_otpsecret")
-	delete_qrimage("Administrator")
-	_akhiri_sesi(["Administrator"])
-	_lupa_login_otp("Administrator")
-	audit("reset_otp_admin", "Administrator")  # bench execute commits
+
+def reset_otp_admin() -> None:
+	"""Bench only: `reset_otp("Administrator")`, kept for the runbooks that name it."""
+	reset_otp("Administrator")
 
 
 def _skor_minimal() -> int:
@@ -857,7 +894,7 @@ def ganti_sandi(pwd_lama: str, pwd_baru: str) -> None:
 	from frappe.utils.password_strength import test_password_strength
 
 	user = frappe.session.user
-	if not salinan_atau_asing() or user in BEBAS:  # wherever the gate is up, its one way out works
+	if not wajib_2fa() or user in BEBAS:  # wherever the gate is up, its one way out works
 		_tidak("ganti_sandi", user, "mode")
 	if not isinstance(pwd_lama, str) or not isinstance(pwd_baru, str) or not pwd_lama:
 		frappe.throw("Sandi tidak valid.", frappe.ValidationError)
@@ -895,7 +932,9 @@ def ganti_sandi(pwd_lama: str, pwd_baru: str) -> None:
 	audit("ganti_sandi", user)
 
 
-AKUN_UJI = tuple(f"cek-akun-{x}@contoh.invalid" for x in "abcdefgh")
+# Frappe's rate limit of login_via_key (5 an hour per IP); part 2 calls it three times a run
+BATAS_KUNCI_LOGIN = "rl:frappe.www.login.login_via_key:*"
+AKUN_UJI = tuple(f"cek-akun-{x}@contoh.invalid" for x in "abcdefghij")
 PROFIL_UJI = "Cek Akun Profil"
 SQL_PERAN = (
 	"insert into `tabHas Role` (name, parent, parenttype, parentfield, role, creation, modified) "
@@ -942,7 +981,57 @@ def _ditolak(fn, jenis=frappe.ValidationError, teks: str | None = TOLAK, login: 
 
 
 def _pengaturan() -> dict:
-	return {k: frappe.db.get_single_value("System Settings", k) for k in DUA_FAKTOR}
+	return {k: frappe.db.get_single_value("System Settings", k) for k in setelan_2fa("salinan")}
+
+
+@contextmanager
+def dua_faktor_uji(mode_uji: str = "sumber"):
+	"""For `_check`s only (never running code): the System Settings and Role flags `pastikan` writes in `mode_uji`,
+	committed, so real WSGI requests see the cloud's (or the copy's) 2FA; the previous values come back in `finally`,
+	committed. It ends nobody's session (a real `pastikan` would end the developer's own)."""
+	roles = sorted({r for rs in PERLU_2FA.values() for r in rs})
+	setelan_awal = _pengaturan()
+	flag_awal = {r: frappe.db.get_value("Role", r, "two_factor_auth") for r in roles}
+	try:
+		for k, v in setelan_2fa(mode_uji).items():
+			frappe.db.set_single_value("System Settings", k, v)
+		for r in PERLU_2FA[mode_uji]:
+			frappe.db.set_value("Role", r, "two_factor_auth", 1)
+		frappe.db.commit()
+		frappe.clear_cache()
+		yield
+	finally:
+		frappe.db.rollback()
+		for k, v in setelan_awal.items():
+			frappe.db.set_single_value("System Settings", k, v)
+		for r, v in flag_awal.items():
+			if v is not None:
+				frappe.db.set_value("Role", r, "two_factor_auth", v or 0)
+		frappe.db.commit()
+		frappe.clear_cache()
+
+
+def kode_otp_uji(rahasia: str) -> str:
+	"""For `_check`s only: the current OTP code, never one about to expire. Frappe verifies a code without a window,
+	so a code read in the last seconds of its 30 s step and checked in the next fails at random."""
+	import time
+
+	import pyotp
+
+	sisa = 30 - time.time() % 30
+	if sisa < 3:
+		time.sleep(sisa + 0.2)
+	return pyotp.TOTP(rahasia).now()
+
+
+def daftar_otp_uji(email: str) -> str:
+	"""For `_check`s only: mark `email` enrolled (no QR on /login) and return its OTP secret; commits."""
+	from frappe.twofactor import get_otpsecret_for_, set_default
+
+	set_default(f"{email}_otplogin", 1)
+	rahasia = get_otpsecret_for_(email)
+	frappe.db.commit()
+	return rahasia
 
 
 def _check():
@@ -1004,10 +1093,147 @@ def _check():
 		for dt in ("Status Replikasi", "Arsip Replikasi"):
 			assert not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": peran.PERTAMINA}), dt
 			assert not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": peran.PERTAMINA_MOR}), dt
+		from frappe import twofactor
+		from frappe.twofactor import should_run_2fa, two_factor_is_enabled_for_
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+
+		import bpt.replikasi.akun as modul
+
+		def minta_uji(path, verb="POST"):
+			frappe.local.request = Request(EnvironBuilder(path=path, method=verb).get_environ())
+			frappe.local.form_dict = frappe._dict()
+
+		semua_2fa = sorted({r for rs in PERLU_2FA.values() for r in rs})
+
+		def flag_2fa(roles):
+			return {r: frappe.db.get_value("Role", r, "two_factor_auth") for r in roles}
+
+		rahasia = "JBSWY3DPEHPK3PXP"  # not get_otpsecret_for_: it commits
+		# standalone (Review Focus 4): none of the 2FA regime, exactly as before this plan
+		flag_tunggal = flag_2fa(semua_2fa)
+		pastikan()
 		assert _pengaturan() == awal, "pastikan changed 2FA on a standalone site"
+		assert flag_2fa(semua_2fa) == flag_tunggal, "pastikan changed a role's 2FA flag on a standalone site"
+		assert not modul.wajib_2fa()
+		pemilik_t = _user_uji(AKUN_UJI[3], peran.PEMILIK)
+		frappe.local.request, frappe.local.form_dict = None, frappe._dict()
+		cek_login(frappe._dict(user=pemilik_t.name))  # no request, no OTP: standalone signs in by password
+		frappe.db.set_single_value("System Settings", "two_factor_method", "OTP App")  # rolled back
+		twofactor.set_default(f"{pemilik_t.name}_otplogin", 1)  # enrolled: Frappe's own answer sends no mail
+		v = twofactor.get_verification_obj(pemilik_t.name, 123456, rahasia)
+		assert v == {"method": "OTP App", "setup": True}, f"standalone's OTP step is not Frappe's own: {v}"
+		frappe.db.set_single_value("System Settings", "two_factor_method", awal["two_factor_method"])
+		frappe.db.set_value("User", pemilik_t.name, FIELD_SANDI, now_datetime())
+		assert not perlu_ganti(pemilik_t.name), "standalone raised the temporary-password gate"
+		frappe.set_user(pemilik_t.name)
+		minta_uji("/api/method/frappe.client.get_list")
+		try:
+			tolak_sesi()  # a no-op on a standalone site, marker or not
+		finally:
+			frappe.local.request, frappe.local.form_dict = None, frappe._dict()
+			frappe.set_user("Administrator")
+		frappe.delete_doc("User", pemilik_t.name, force=True, ignore_permissions=True)
+
+		# the cloud (spec §7.2 A): the copy's 2FA regime with the cloud's own roles. Rolled back to the savepoint
+		# afterwards, so the copy's block below starts from standalone's settings
+		frappe.db.savepoint("akun_cloud_2fa")
 		with konfig_uji(bpt_mode="sumber"):
-			pastikan()
-			assert _pengaturan() == awal, "pastikan changed 2FA on the cloud"
+			flag_pertamina = flag_2fa(PERAN_SALINAN)
+			asli, dipanggil = modul._akhiri_sesi, []
+			modul._akhiri_sesi = lambda *a, **k: dipanggil.append(1)
+			try:
+				pastikan()
+				assert dipanggil == [1], (
+					"pastikan did not end the old sessions when it turned 2FA on the cloud"
+				)
+				pastikan()
+				assert dipanggil == [1], "pastikan ended the cloud's sessions again with nothing to change"
+			finally:
+				modul._akhiri_sesi = asli
+			assert _pengaturan() == setelan_2fa("sumber"), _pengaturan()
+			assert _pengaturan()["otp_issuer_name"] == "PERTA PAS Cloud", "the cloud's OTP issuer"
+			frappe.clear_cache()
+			for r in PERLU_2FA["sumber"]:
+				assert frappe.db.get_value("Role", r, "two_factor_auth") == 1, f"2FA off for {r} on the cloud"
+			assert flag_2fa(PERAN_SALINAN) == flag_pertamina, "the cloud changed Pertamina's roles' 2FA flag"
+			pemilik_c = _user_uji(AKUN_UJI[3], peran.PEMILIK)
+			operator_c = _user_uji(AKUN_UJI[4], peran.OPERATOR)
+			sysman_c = _user_uji(AKUN_UJI[5], SYSMAN)
+			for u in (pemilik_c.name, operator_c.name, sysman_c.name, "Administrator"):
+				assert two_factor_is_enabled_for_(u), f"2FA is off for {u} on the cloud"
+			# the sign-in: only the request that verified an OTP makes a session (owner and Administrator alike)
+			kasus = (
+				(None, {}),
+				("/api/method/login", {"usr": "x", "pwd": "x"}),  # a password alone
+				(
+					"/api/method/frappe.core.doctype.user.user.update_password",  # a reset key: fields can't fake it
+					{"otp": "123456", "tmp_id": "abc"},
+				),
+			)
+			for u in (pemilik_c.name, "Administrator"):
+				for jalan, isian in kasus:
+					frappe.local.request = frappe._dict(path=jalan) if jalan else None
+					frappe.local.form_dict = frappe._dict(isian)
+					frappe.flags.bpt_2fa_admin = False
+					assert _ditolak(
+						lambda u=u: cek_login(frappe._dict(user=u)), frappe.AuthenticationError, login=True
+					), f"{u} signed in on the cloud without an OTP ({jalan})"
+			frappe.local.request = frappe._dict(path="/api/method/login")
+			frappe.local.form_dict = frappe._dict(otp="123456", tmp_id="abc")
+			cek_login(frappe._dict(user=pemilik_c.name))  # the OTP request: fine
+			frappe.flags.bpt_2fa_admin = False
+			assert _ditolak(
+				lambda: cek_login(frappe._dict(user="Administrator")), frappe.AuthenticationError, login=True
+			), "Administrator signed in on the cloud with no OTP step asked (fresh worker)"
+			frappe.flags.bpt_2fa_admin = False
+			assert should_run_2fa("Administrator") and frappe.flags.bpt_2fa_admin  # what login() does first
+			cek_login(frappe._dict(user="Administrator"))
+			frappe.flags.bpt_2fa_admin = False
+			# a session the bench makes itself skips the OTP for anyone, never the machine refusal
+			mesin_c = _user_uji(AKUN_UJI[6])
+			_peran_sql(mesin_c.name, mesin.PERAN)
+			frappe.local.request, frappe.local.form_dict = None, frappe._dict()
+			frappe.flags.bpt_sesi_bench = True
+			try:
+				cek_login(frappe._dict(user=pemilik_c.name))
+				cek_login(frappe._dict(user="Administrator"))
+				assert _ditolak(
+					lambda: cek_login(frappe._dict(user=mesin_c.name)), frappe.AuthenticationError, login=True
+				), "a machine signed in by a bench session on the cloud"
+			finally:
+				frappe.flags.bpt_sesi_bench = False
+			# the first OTP sign-in shows the QR on /login; an expired temporary password gets no secret
+			frappe.local.request = frappe._dict(path="/api/method/login")
+			frappe.local.request_ip = "10.9.9.9"
+			twofactor.clear_default(f"{pemilik_c.name}_otplogin")
+			v = twofactor.get_verification_obj(pemilik_c.name, 123456, rahasia)
+			assert (v.get("qrcode") or {}).get("kunci") == rahasia and "prompt" not in v, (
+				f"an owner's first sign-in on the cloud got no QR: {v}"
+			)
+			frappe.db.set_value(
+				"User", pemilik_c.name, FIELD_SANDI, now_datetime() - timedelta(hours=JAM_SEMENTARA + 1)
+			)
+			v = twofactor.get_verification_obj(pemilik_c.name, 123456, rahasia)
+			assert "qrcode" not in v and "prompt" not in v, "an expired temporary password got the OTP secret"
+			frappe.local.request_ip = None
+			# the temporary-password gate holds on the cloud too; ganti_sandi passes it
+			frappe.db.set_value("User", pemilik_c.name, FIELD_SANDI, now_datetime())
+			assert perlu_ganti(pemilik_c.name), "no temporary-password dialog on the cloud"
+			frappe.set_user(pemilik_c.name)
+			try:
+				minta_uji("/api/method/frappe.client.get_list")
+				assert _ditolak(tolak_sesi, frappe.PermissionError, TOLAK_SANDI), (
+					"a marked owner's Desk call passed the gate on the cloud"
+				)
+				minta_uji(f"/api/method/{GANTI}")
+				tolak_sesi()  # the way out
+			finally:
+				frappe.local.request, frappe.local.form_dict = None, frappe._dict()
+				frappe.set_user("Administrator")
+		frappe.db.rollback(save_point="akun_cloud_2fa")
+		frappe.clear_cache()
+		assert _pengaturan() == awal and flag_2fa(semua_2fa) == flag_tunggal
 
 		# the cloud: a Pertamina account can't be saved (by User, by Role Profile, by a Has Role row alone)
 		with konfig_uji(bpt_mode="sumber"):
@@ -1062,11 +1288,16 @@ def _check():
 			frappe.db.sql(
 				"delete from `tabHas Role` where parent = %s and role = %s", (pemilik.name, peran.PERTAMINA)
 			)
-			cek_login(lm)  # owner on the cloud: fine
-			# Administrator and Guest are never refused, whatever Has Role says
-			for nama in ("Administrator", "Guest"):
-				cek_login(frappe._dict(user=nama))
-				assert user_terlarang(nama) == set()
+			# owner on the cloud: the role rule lets it in (its OTP is replayed above; a bench session skips it)
+			frappe.flags.bpt_sesi_bench = True
+			try:
+				cek_login(lm)
+				# Administrator and Guest are never refused a role, whatever Has Role says
+				for nama in ("Administrator", "Guest"):
+					cek_login(frappe._dict(user=nama))
+					assert user_terlarang(nama) == set()
+			finally:
+				frappe.flags.bpt_sesi_bench = False
 			frappe.delete_doc("User", pemilik.name, force=True, ignore_permissions=True)
 			frappe.delete_doc("Role Profile", PROFIL_UJI, force=True, ignore_permissions=True)
 			# no demo Pertamina users on the cloud
@@ -1110,10 +1341,11 @@ def _check():
 				assert dipanggil == [1], "pastikan ended sessions again with nothing to change"
 			finally:
 				modul._akhiri_sesi = asli
-			assert _pengaturan() == DUA_FAKTOR, _pengaturan()
+			assert _pengaturan() == setelan_2fa("salinan"), _pengaturan()
+			assert _pengaturan()["otp_issuer_name"] == "PERTA PAS"
 			assert DUA_FAKTOR["force_user_to_reset_password"] == 0, "a reset key would sign in without an OTP"
 			frappe.clear_cache()
-			for r in PERLU_2FA:
+			for r in PERLU_2FA["salinan"]:
 				assert frappe.db.get_value("Role", r, "two_factor_auth") == 1, r
 			assert two_factor_is_enabled_for_(mor.name), "2FA is off for a Pertamina MOR user after pastikan"
 			assert two_factor_is_enabled_for_(sysman.name), "2FA is off for a System Manager on the copy"
@@ -1123,7 +1355,7 @@ def _check():
 				"2FA turned on for owners on the copy"
 			)
 			pastikan()  # idempotent
-			assert _pengaturan() == DUA_FAKTOR
+			assert _pengaturan() == setelan_2fa("salinan")
 			# the sign-in itself: only the request that verified an OTP may make a session of a 2FA user
 			for u in (mor, sysman, stok):
 				frappe.local.request, frappe.local.form_dict = None, frappe._dict()
@@ -1278,9 +1510,11 @@ def _check_http():
 	2. On a copy (System Settings and role flags switched on as `pastikan` does, restored in `finally`): a
 	   password alone, a reset key and a role with 2FA off make no session; the OTP sign-in works for a Pertamina
 	   user and for a System Manager (no lockout).
-	3. On the cloud: a System Manager with a Pertamina role written by SQL loses its API token."""
+	3. On the cloud: a System Manager with a Pertamina role written by SQL loses its API token.
+	4. On the cloud (Review Focus 5): an owner's session opened by password before 2FA ends when `pastikan` turns it
+	   on; then a password alone makes no session, the first OTP sign-in shows the QR, its code signs in, and a reset
+	   key or an e-mailed login key make no session."""
 	import frappe.app
-	import pyotp
 	from frappe.twofactor import get_otpsecret_for_, set_default
 	from frappe.utils import now_datetime
 	from frappe.utils.data import sha256_hash
@@ -1337,7 +1571,7 @@ def _check_http():
 		tmp = isi.get("tmp_id")
 		assert code == 200 and tmp, f"step 1 of the 2FA sign-in of {email}: {code} {str(isi)[:200]}"
 		segar()
-		otp = pyotp.TOTP(get_otpsecret_for_(email)).now()
+		otp = kode_otp_uji(get_otpsecret_for_(email))
 		return minta("/api/method/login", {"otp": otp, "tmp_id": tmp})
 
 	def sesi_ada(email):
@@ -1347,9 +1581,24 @@ def _check_http():
 	frappe.set_user("Administrator")
 	relax_snapshot_isolation()  # this connection already holds a snapshot while the requests write to the same rows
 	pw = frappe.generate_hash(length=24) + "aA1!"
-	a, b, c, d, e, f, g, h = AKUN_UJI
-	flag_awal = {r: frappe.db.get_value("Role", r, "two_factor_auth") for r in PERLU_2FA}
+	a, b, c, d, e, f, g, h, i, _j = AKUN_UJI
+	flag_awal = {
+		r: frappe.db.get_value("Role", r, "two_factor_auth")
+		for r in {x for rs in PERLU_2FA.values() for x in rs}
+	}
 	setelan_awal = _pengaturan()
+
+	def kembali():
+		"""The 2FA settings and role flags as they were before the check, committed."""
+		frappe.db.rollback()
+		relax_snapshot_isolation()
+		for r, v in flag_awal.items():
+			frappe.db.set_value("Role", r, "two_factor_auth", v or 0)
+		for k, v in setelan_awal.items():
+			frappe.db.set_single_value("System Settings", k, v)
+		frappe.db.commit()
+		frappe.clear_cache()
+
 	try:
 		# 1. the mode refuses the other mode's roles at sign-in, the same way a wrong password does
 		kasus = ((a, peran.PERTAMINA, "sumber"), (b, peran.PEMILIK, "salinan"), (a, peran.PERTAMINA, "sumbr"))
@@ -1486,6 +1735,7 @@ def _check_http():
 				frappe.db.commit()
 				kunci = frappe.generate_hash(length=32)
 				frappe.cache.set_value(f"one_time_login_key:{kunci}", h, expires_in_sec=300)
+				frappe.cache.delete_keys(BATAS_KUNCI_LOGIN)  # 5 an hour per IP: reruns of this check hit it
 				with konfig_uji(bpt_mode=mode_uji):
 					code, sid, isi = minta(
 						f"/api/method/frappe.www.login.login_via_key?key={kunci}", method="GET"
@@ -1520,7 +1770,7 @@ def _check_http():
 			tmp = isi.get("tmp_id")
 			assert code == 200 and tmp, f"step 1 for the replays: {code} {str(isi)[:200]}"
 			segar()
-			bagus = pyotp.TOTP(get_otpsecret_for_(h)).now()
+			bagus = kode_otp_uji(get_otpsecret_for_(h))
 			# a right code and tmp_id on a path that is not /api/method/login (v2)
 			code, sid, _ = minta("/api/v2/method/login", {"usr": h, "pwd": pw, "otp": bagus, "tmp_id": tmp})
 			assert not sid and not sesi_ada(h), f"/api/v2/method/login signed in: {code} {sid}"
@@ -1552,14 +1802,67 @@ def _check_http():
 			assert code in (401, 403) or isi.get("exc_type") == "PermissionError", (
 				f"a forbidden role kept its token: {code} {str(isi)[:200]}"
 			)
+
+		# 4. the cloud (Review Focus 5): back to standalone's settings first (part 2 left the copy's on)
+		kembali()
+		_user_uji(i, peran.PEMILIK)
+		update_password(i, pw)
+		frappe.db.commit()
+		code, sid, _ = masuk(i, pw)
+		assert sid and sesi_ada(i), f"control: an owner's password session on a standalone site: {code} {sid}"
+		modul._akhiri_sesi = lambda pengguna=None: asli(AKUN_UJI)  # only the throwaway users
+		try:
+			with konfig_uji(bpt_mode="sumber"):
+				pastikan()
+		finally:
+			modul._akhiri_sesi = asli
+		frappe.db.commit()
+		frappe.clear_cache()
+		assert not sesi_ada(i), "the owner's password session outlived 2FA on the cloud"
+		with konfig_uji(bpt_mode="sumber"):
+			code, sid, isi = masuk(i, pw)
+			assert code == 200 and not sid and isi.get("tmp_id"), (
+				f"password only on the cloud: {code} {sid} {str(isi)[:200]}"
+			)
+			assert not sesi_ada(i), "a password alone made a session on the cloud"
+			kunci_otp = ((isi.get("verification") or {}).get("qrcode") or {}).get("kunci")
+			assert kunci_otp, f"no QR on an owner's first sign-in on the cloud: {str(isi)[:300]}"
+			segar()
+			code, sid, isi = minta(
+				"/api/method/login", {"otp": kode_otp_uji(kunci_otp), "tmp_id": isi["tmp_id"]}
+			)
+			assert sid and sesi_ada(i), f"the owner's OTP sign-in on the cloud: {code} {str(isi)[:200]}"
+			# a reset key: no session (the refused call has already set the new password)
+			segar()
+			frappe.db.delete("Sessions", {"user": i})
+			kunci = frappe.generate_hash(length=32)
+			frappe.db.set_value(
+				"User",
+				i,
+				{
+					"reset_password_key": sha256_hash(kunci),
+					"last_reset_password_key_generated_on": now_datetime(),
+				},
+				update_modified=False,
+			)
+			frappe.db.commit()
+			code, sid, _ = minta(
+				"/api/method/frappe.core.doctype.user.user.update_password",
+				{"new_password": pw + "x", "key": kunci},
+			)
+			assert not sid and not sesi_ada(i), f"a reset key signed in on the cloud: {code} {sid}"
+			segar()
+			assert not frappe.db.get_value("User", i, "reset_password_key"), "the cloud kept the reset key"
+			# the e-mailed one-time login link (login_as, no OTP)
+			kunci = frappe.generate_hash(length=32)
+			frappe.cache.set_value(f"one_time_login_key:{kunci}", i, expires_in_sec=300)
+			frappe.cache.delete_keys(BATAS_KUNCI_LOGIN)
+			code, sid, _ = minta(f"/api/method/frappe.www.login.login_via_key?key={kunci}", method="GET")
+			frappe.cache.delete_value(f"one_time_login_key:{kunci}")
+			assert not sid and not sesi_ada(i), f"login_via_key signed in on the cloud: {code} {sid}"
 	finally:
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
-		relax_snapshot_isolation()
-		for r, v in flag_awal.items():
-			frappe.db.set_value("Role", r, "two_factor_auth", v or 0)
-		for k, v in setelan_awal.items():
-			frappe.db.set_single_value("System Settings", k, v)
+		kembali()
 		for email in AKUN_UJI:
 			frappe.db.delete("Sessions", {"user": email})
 			frappe.db.delete("DefaultValue", {"parent": "__2fa", "defkey": ("like", f"{email}%")})
@@ -1598,6 +1901,8 @@ def _check_admin():
 		assert frappe.allowed_http_methods_for_whitelisted_func[fn] == ["POST"], fn.__name__
 	assert frappe.allowed_http_methods_for_whitelisted_func[daftar] == ["GET"]
 	assert buat_admin not in frappe.whitelisted, "buat_admin must be bench-only"
+	for fn in (reset_otp, reset_otp_admin):
+		assert fn not in frappe.whitelisted, f"{fn.__name__} must be bench-only"
 	a, b, c, d, e, f, g, h, i, j = ADMIN_UJI
 
 	tabel = ("User", "Has Role", "DefaultValue", "Sessions", "User Permission", "File", "Email Queue", "Role")
@@ -2036,6 +2341,35 @@ def _check_admin():
 			assert not frappe.db.count("Sessions", {"user": c}), "reset_2fa left the sessions"
 			assert not frappe.db.get_value("User", c, FIELD_SANDI), "reset_2fa set a marker"
 			assert not frappe.db.count("Email Queue") - sebelum["Email Queue"], "reset_2fa sent mail"
+			# reset_otp (bench, any account; a lost phone): the same forgetting, in sumber and salinan only
+			set_default(f"{c}_otpsecret", "rahasia")
+			set_default(f"{c}_otplogin", 1)
+			frappe.db.sql(
+				"insert into `tabSessions` (sid, user, lastupdate, sessiondata) values ('cekadmin6', %s, now(), '{}')",
+				c,
+			)
+			with konfig_uji(bpt_mode="tunggal"):
+				assert ditolak(lambda: reset_otp(c), frappe.PermissionError), (
+					"reset_otp ran on a standalone site"
+				)
+			assert get_default(f"{c}_otplogin") == "1", "a refused reset_otp forgot the OTP"
+			for nama in ("Guest", "guest", "tidak-ada@contoh.invalid"):
+				try:
+					reset_otp(nama)
+					raise AssertionError(f"reset_otp took {nama}")
+				except frappe.ValidationError as galat:
+					assert "Akun tidak ada." in str(galat), f"reset_otp({nama}) said {galat}"
+					frappe.clear_messages()
+			reset_otp(c)
+			assert get_default(f"{c}_otplogin") is None and get_default(f"{c}_otpsecret") is None, (
+				"reset_otp left the OTP defaults"
+			)
+			assert not frappe.db.count("Sessions", {"user": c}), "reset_otp left the sessions"
+			set_default("Administrator_otplogin", 1)
+			reset_otp_admin()
+			assert get_default("Administrator_otplogin") is None, (
+				"reset_otp_admin left Administrator's enrolment"
+			)
 
 			# 11. a peer admin: allowed (the spec is silent), audited
 			simpan_user(b, "Admin Kedua", ADMIN)

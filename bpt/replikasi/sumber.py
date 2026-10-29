@@ -751,7 +751,8 @@ def _check():
 
 	Real HTTP through Frappe's WSGI app, like `auth._check`, so it COMMITS: it runs only on a standalone site (real
 	config) with an empty Log Replikasi table, and deletes its throwaway user, key file and rate-limit key in
-	`finally`."""
+	`finally`. The cloud part runs with the cloud's real 2FA settings (`akun.dua_faktor_uji`, put back afterwards):
+	the tokens must still pass (Review Focus 3 of the cloud-accounts plan), the sign-ins take the OTP step."""
 	import glob
 	import os
 	import re
@@ -768,7 +769,7 @@ def _check():
 	from werkzeug.test import Client, EnvironBuilder
 	from werkzeug.wrappers import Request
 
-	from bpt.replikasi import auth, log
+	from bpt.replikasi import akun, auth, log
 
 	# the real config, not a konfig_uji override: a committing check must never touch a real log
 	tunggal = (frappe.conf.get("bpt_mode") or "tunggal") == "tunggal"
@@ -891,9 +892,21 @@ def _check():
 	klien = {AKUN_UJI: {"sidik": [sidik_a], "ip": ["203.0.113.0/24"]}}
 	peran_ada = frappe.db.exists("Role", replikasi.PERAN)  # leave a real one alone
 	alokasi_asli = {}  # Alokasi Tabung rows the push changes, restored in finally
+
+	def masuk_otp(client, email, pw):
+		"""Both steps of the cloud's OTP sign-in; (status, data, body) of the second."""
+		rahasia = akun.daftar_otp_uji(email)
+		code, data, body = call("/api/method/login", client=client, method="POST", usr=email, pwd=pw)
+		tmp = data.get("tmp_id")
+		assert code == 200 and tmp, f"step 1 of {email}'s OTP sign-in: {code} {body[:200]}"
+		return call(
+			"/api/method/login", client=client, method="POST", otp=akun.kode_otp_uji(rahasia), tmp_id=tmp
+		)
+
 	try:
-		with replikasi.konfig_uji(
-			bpt_mode="sumber", bpt_replikasi_gerbang=gerbang, bpt_replikasi_klien=klien
+		with (
+			akun.dua_faktor_uji("sumber"),
+			replikasi.konfig_uji(bpt_mode="sumber", bpt_replikasi_gerbang=gerbang, bpt_replikasi_klien=klien),
 		):
 			frappe.cache.delete(kunci_rl)
 			buat_klien(AKUN_UJI, keluar)
@@ -955,12 +968,21 @@ def _check():
 			frappe.cache.delete(
 				replikasi.kunci_tolak("gerbang-4b", AKUN_UJI)
 			)  # the gate's audit line is throttled per minute
-			code, _, body = call("/api/method/login", client=c, method="POST", usr=AKUN_UJI, pwd=pw)
-			# Frappe logs in inside init_request, before validate_auth, so the gate refuses the login request itself:
-			# the user authenticated (its name is in the body) yet got a 403, and the session cookie it was issued is
-			# refused too
+			# the cloud asks for the OTP: a password alone makes no session (cek_login, Frappe's 2FA step)
+			p = Client(app)
+			code, data, body = call("/api/method/login", client=p, method="POST", usr=AKUN_UJI, pwd=pw)
+			sid = p.get_cookie("sid", domain=site)
+			assert code == 200 and data.get("tmp_id") and not (sid and sid.value not in ("", "Guest")), (
+				f"password-only login of the replication user on the cloud: {code} {body[:200]}"
+			)
+			frappe.db.rollback()
+			assert not frappe.db.count("Sessions", {"user": AKUN_UJI}), "a password alone made a session"
+			# with the OTP: Frappe logs in inside init_request, before validate_auth, so the gate refuses the login
+			# request itself: the user authenticated (its name is in the body) yet got a 403, and the session
+			# cookie it was issued is refused too
+			code, _, body = masuk_otp(c, AKUN_UJI, pw)
 			assert code == 403 and "Replikasi BPT" in body and id_dari(body), (
-				f"login of the replication user: {code} {body[:200]}"
+				f"OTP login of the replication user: {code} {body[:200]}"
 			)
 			sid = c.get_cookie("sid", domain=site)
 			assert sid and sid.value not in ("", "Guest"), (
@@ -1304,7 +1326,7 @@ def _check():
 			frappe.db.commit()
 			frappe.cache.delete(replikasi.kunci_tolak("bukan-klien", AKUN_DESK))
 			d = Client(app)
-			code, _, body = call("/api/method/login", client=d, method="POST", usr=AKUN_DESK, pwd=pw_desk)
+			code, _, body = masuk_otp(d, AKUN_DESK, pw_desk)
 			assert code == 200, f"login of the throwaway Desk user: {code} {body[:200]}"
 			id_desk = []
 			for _i in range(3):
@@ -1513,9 +1535,7 @@ def _check():
 			update_password(AKUN_PEMILIK, pw_pemilik)
 			frappe.db.commit()
 			o = Client(app)
-			code, _, body = call(
-				"/api/method/login", client=o, method="POST", usr=AKUN_PEMILIK, pwd=pw_pemilik
-			)
+			code, _, body = masuk_otp(o, AKUN_PEMILIK, pw_pemilik)
 			assert code == 200, f"login of the throwaway owner: {code} {body[:200]}"
 			code, data, body = call(f"/api/method/frappe.client.get_list?doctype={quote(al.DT)}", client=o)
 			assert code == 200 and data.get("message"), (
@@ -1602,6 +1622,7 @@ def _check():
 		for u in (AKUN_UJI, AKUN_LAIN, AKUN_DESK, AKUN_TOKEN, AKUN_PEMILIK):
 			if frappe.db.exists("User", u):
 				frappe.delete_doc("User", u, force=True, ignore_permissions=True)
+			frappe.db.delete("DefaultValue", {"parent": "__2fa", "defkey": ("like", f"{u}%")})  # OTP secrets
 		frappe.db.sql("delete from `tabLog Replikasi`")  # empty before the check (asserted at the top)
 		frappe.cache.delete_value(log._KURSOR + AKUN_UJI)
 		if not peran_ada and frappe.db.exists("Role", replikasi.PERAN):

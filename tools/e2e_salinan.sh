@@ -29,7 +29,8 @@
 #   4. the copy changes one BPT's Alokasi -> putaran -> the cloud has the figure, its `modified` unchanged.
 #   5. gate down -> putaran -> tahap Gagal, jeda ~60 s (±20 %); gate up, wait out the backoff -> Normal.
 #   6. a BPT owner signing in on the copy (role written by SQL: the copy refuses it on save) and a Pertamina user
-#      signing in on the cloud (same) are refused; the throwaway users are deleted afterwards.
+#      signing in on the cloud (same) are refused; both sites ask for the OTP (a password alone makes no session on
+#      the cloud either), so the no-role controls sign in with their OTP; the throwaway users are deleted afterwards.
 #   7. BPT Live on the copy as an Admin Pertamina (temporary password, OTP, ganti_sandi; a wrong old password is a
 #      417, not a logout): the "Data per" badge shows, the Asisten button does not.
 #      The account is removed afterwards (also on failure); its temporary password and OTP secret pass through a
@@ -519,22 +520,37 @@ finally:
 PY
 py "$CLOUD" <<PY
 $LOGIN
+from frappe.twofactor import get_otpsecret_for_, set_default
 from bpt import peran
 EMAIL, PW = "pertamina.e2e@contoh.invalid", frappe.generate_hash(length=20) + "aA1!"
 try:
 	pengguna_uji(EMAIL, PW)
+	set_default(f"{EMAIL}_otplogin", 1)  # enrolled, so step 1 returns no QR and step 2 is a real OTP
+	rahasia = get_otpsecret_for_(EMAIL)
+	frappe.db.commit()
+	# the cloud asks for the OTP too (spec §7.2 A): a password alone makes no session
 	kode, sid, pesan = login(frappe.local.site, EMAIL, PW)
+	frappe.db.rollback()
+	print("cloud password-only sign-in:", kode, sid)
+	cek(not sid and not frappe.db.count("Sessions", {"user": EMAIL}), "a password alone signed in on the cloud")
+	frappe.db.rollback()  # a fresh snapshot: the control's session below is written by the web server
+	# control: the same user without the Pertamina role signs in with its OTP, so the refusal below is the role's
+	kode, sid, pesan = login(frappe.local.site, EMAIL, PW, rahasia)
 	print("cloud control (no role) sign-in:", kode, sid)
-	cek(kode == 200 and sid == EMAIL, "control: a user with no role must sign in on the cloud")
+	cek(kode == 200 and sid == EMAIL, "control: a user with no role and a valid OTP must sign in on the cloud")
 	clear_sessions(EMAIL, force=True)
 	frappe.db.commit()
 	peran_sql(EMAIL, peran.PERTAMINA)
-	kode, sid, pesan = login(frappe.local.site, EMAIL, PW)
+	kode, sid, pesan = login(frappe.local.site, EMAIL, PW, rahasia)
 	print("cloud Pertamina sign-in:", kode, sid, repr(pesan))
 	frappe.db.rollback()
 	cek(kode in (401, 403) and not sid and not frappe.db.count("Sessions", {"user": EMAIL}), "a Pertamina user signed in on the cloud")
 finally:
 	hapus_uji(EMAIL)
+	from frappe.twofactor import clear_default
+	clear_default(f"{EMAIL}_otplogin")
+	clear_default(f"{EMAIL}_otpsecret")
+	frappe.db.commit()
 PY
 fi
 

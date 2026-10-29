@@ -1,5 +1,6 @@
-// /login (web_include_js): the OTP step in Indonesian, and on the copy a first sign-in's QR for the OTP app
-// (akun._qr_login sends it instead of Frappe's QR e-mail). Frappe's login.js calls the global continue_otp_app.
+// /login (web_include_js): the OTP step in Indonesian, and on the cloud and the copy a first sign-in's QR
+// for the OTP app (akun._qr_login sends it instead of Frappe's QR e-mail). Frappe's login.js calls the
+// global continue_otp_app.
 frappe.ready(() => {
 	const asli = window.continue_otp_app;
 	if (typeof asli !== "function") return;
@@ -12,7 +13,7 @@ frappe.ready(() => {
 		}
 		const svg = qr && typeof qr.svg === "string" && /^[A-Za-z0-9+/=]+$/.test(qr.svg) ? qr.svg : "";
 		if (!svg) {
-			info.text("Pendaftaran OTP belum selesai. Hubungi Admin Pertamina.");
+			info.text("Pendaftaran OTP belum selesai. Hubungi admin akun Anda.");
 			return;
 		}
 		info.empty().append(

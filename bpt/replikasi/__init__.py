@@ -40,6 +40,14 @@ def salinan_atau_asing() -> bool:
 	return mode() not in ("tunggal", "sumber")
 
 
+def wajib_2fa() -> bool:
+	"""True wherever every Desk sign-in needs the OTP: the cloud (sumber), the copy (salinan) and any unknown mode
+	(fail closed). Only standalone (unset or empty) answers False, so the demo keeps its password sign-in. Unlike
+	`salinan_atau_asing()`, the source answers True here: the cloud is as strict about sign-in as the copy (spec
+	§7.2 A, Abel 2026-10-29), while its writes, tokens and screens stay the cloud's own."""
+	return mode() != "tunggal"
+
+
 def pastikan_mode() -> None:
 	"""Refuse an unknown `bpt_mode` (a typo must not become a standalone site)."""
 	if mode() not in MODE:
@@ -161,6 +169,13 @@ def _check():
 	for m in (None, "", "tunggal", "sumber"):
 		with konfig_uji(bpt_mode=m):
 			assert not salinan_atau_asing(), f"mode {m!r} raised the copy fences"
+	# the OTP sign-in: every mode but standalone, a typo included (fail closed)
+	for m in (None, "", "tunggal"):
+		with konfig_uji(bpt_mode=m):
+			assert not wajib_2fa(), f"mode {m!r} requires the OTP: standalone must keep its password sign-in"
+	for m in ("sumber", "salinan", "Salinan", "sumbr"):
+		with konfig_uji(bpt_mode=m):
+			assert wajib_2fa(), f"mode {m!r} lets a Desk user sign in without the OTP"
 	with konfig_uji(bpt_buka_semua=1, bpt_mode=None):
 		assert blokir.buka()
 		for m in ("sumber", "salinan"):

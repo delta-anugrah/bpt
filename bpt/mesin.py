@@ -1025,9 +1025,13 @@ def _check_wsgi():
 				code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
 				assert code == 429, f"over the per-machine limit: {code}"
 			frappe.cache.delete(_kunci_batas(email))
-			with konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=GERBANG_UJI):
+			# the cloud with its real 2FA settings on (role All flagged): a token never meets the OTP (Review Focus 3
+			# of the cloud-accounts plan)
+			from bpt.replikasi import akun
+
+			with akun.dua_faktor_uji("sumber"), konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=GERBANG_UJI):
 				code, _ = call(kirim_url, auth=tok, versi=1, retest=[], gerbang=GERBANG_UJI)
-				assert sampai(code), f"control: kirim in mode sumber {code}"
+				assert sampai(code), f"control: kirim in mode sumber with 2FA on {code}"
 			# the gate secret is required whenever machines are on, in tunggal and sumber alike and with no opt-out:
 			# without it a token would work on any vhost that forwards Authorization
 			for modus in ("tunggal", "sumber"):
