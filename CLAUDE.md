@@ -58,7 +58,8 @@ bench start                                               # long-running; keep i
                                                           # File -> kunci.BerkasKunci) and the sign-in refusal (on_session_creation
                                                           # akun.cek_login), the copy's Administrator OTP and login QR (before_login
                                                           # akun.pasang_2fa) and the cloud's merge refusal
-                                                          # (before_rename log.tolak_gabung), the User Permission scope hooks (peran.jaga_izin, peran.ubah: an owner-made
+                                                          # (before_rename log.tolak_gabung), the password-reset overrides (akun.lupa_sandi,
+                                                          # akun.perbarui_sandi), the User Permission scope hooks (peran.jaga_izin, peran.ubah: an owner-made
                                                           # account's permissions stay in its company). Then clear-cache.
                                                           # Never delete a hooked function before that: the cached hooks
                                                           # still call it and every request answers 500
@@ -107,7 +108,7 @@ so use `python3.14`).
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
   - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
     station/BPT names: BPT Live draws them into innerHTML). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
-  - `override_whitelisted_methods` also holds `get_desktop_page` → `blokir.beranda` (the copy's Beranda without the shortcuts to shut stock and DOs).
+  - `override_whitelisted_methods` also holds `get_desktop_page` → `blokir.beranda` (the copy's Beranda without the shortcuts to shut stock and DOs), and Frappe's `reset_password`/`update_password` → `replikasi.akun.lupa_sandi`/`perbarui_sandi` (refused wherever 2FA is required, Frappe's own in tunggal).
   - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests only for admins, the replication user and machine accounts (`mesin.py`, only `bpt.mesin.kirim`),
     and for nobody on the copy (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.kunci.tolak_tulis` (before_insert, before_validate, validate, on_update, on_trash, before_rename; mode salinan only: the copy's read-only fence); before_rename also → `replikasi.log.tolak_gabung` (no merge of a replicated record outside mode tunggal: the copy could never follow it).
