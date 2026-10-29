@@ -28,7 +28,7 @@ CLOUD, ONPREM = "cloud", "onprem"
 TARGET = {CLOUD: "sumber", ONPREM: "salinan"}
 KUNCI_ISI = "bpt_isi_awal"  # default set once the change log holds a row for every existing record
 KOP_RAHASIA = "SIMPAN SEKARANG, tidak ditampilkan lagi"
-LANGKAH_RAHASIA = ("otp_administrator", "developer", "pemilik")  # steps that yield a secret when "dibuat"
+LANGKAH_RAHASIA = ("otp_administrator", "developer", "pemilik", "admin_pertamina")  # steps that yield a secret when "dibuat"
 
 
 def _tolak(teks: str):
@@ -169,6 +169,14 @@ def _surel(nilai, aksi: str) -> str:
 	return akun._email(nilai, aksi)
 
 
+def _cek_developer(dev: str) -> None:
+	"""An existing developer account must already be an enabled System Manager (same rule on both servers)."""
+	if frappe.db.exists("User", dev):
+		roles = akun.peran_user(dev)
+		if akun.SYSMAN not in roles or frappe.db.get_value("User", dev, ["enabled", "user_type"]) != (1, "System User"):
+			_tolak(f"{dev} sudah ada tapi bukan akun System Manager aktif. Pakai email lain.")
+
+
 def _normal(developer, pemilik, replikasi_email, token_ke) -> dict:
 	"""Validate every input and every existing account it names; read only. Raises ValidationError."""
 	if mode() != "sumber":
@@ -194,10 +202,7 @@ def _normal(developer, pemilik, replikasi_email, token_ke) -> dict:
 		dipakai.add(email)
 		baris.append({"company": company, "bpt": bpt, "email": email, "nama": nama})
 	# an existing account must already be what the step would make
-	if frappe.db.exists("User", dev):
-		roles = akun.peran_user(dev)
-		if akun.SYSMAN not in roles or frappe.db.get_value("User", dev, ["enabled", "user_type"]) != (1, "System User"):
-			_tolak(f"{dev} sudah ada tapi bukan akun System Manager aktif. Pakai email lain.")
+	_cek_developer(dev)
 	for r in baris:
 		r["ada"] = False
 		if frappe.db.exists("User", r["email"]):
@@ -365,10 +370,85 @@ def cloud(
 	return {"langkah": rencana}
 
 
+# --- on-prem ---------------------------------------------------------------------------------------------------
+
+
+def _klien_ok() -> bool:
+	"""True when the replication client config constructs. Only a broken config (`ConfigSalinan`) is "no"."""
+	from bpt.replikasi import salinan
+
+	try:
+		salinan.Klien()
+	except salinan.ConfigSalinan:
+		return False
+	return True
+
+
+def _normal_onprem(developer, admin, salinan_nanti) -> dict:
+	"""Validate every input and every existing account it names; read only. Raises ValidationError."""
+	if mode() != "salinan":
+		_tolak("bpt.pasang.onprem hanya untuk site dengan bpt_mode salinan.")
+	dev, adm = _surel(developer, "pasang"), _surel(admin, "pasang")
+	if dev == adm:
+		_tolak("Email developer dan Admin Pertamina harus berbeda.")
+	_cek_developer(dev)
+	adm_ada = bool(frappe.db.exists("User", adm))
+	if adm_ada:
+		# only an account that already is what the step would make; never promoted or taken over
+		aktif = frappe.db.get_value("User", adm, ["enabled", "user_type"]) == (1, "System User")
+		if akun.ADMIN not in akun.peran_user(adm) or not aktif:
+			_tolak(f"{adm} sudah ada tapi bukan Admin Pertamina aktif. Pakai email lain.")
+	klien = _klien_ok()
+	if not klien and not salinan_nanti:
+		_tolak(
+			"Konfigurasi klien replikasi (bpt_salinan_*) belum lengkap atau salah. Isi dulu, "
+			"atau jalankan dengan SALINAN_NANTI=1 bila tahap berikutnya (P4) belum siap."
+		)
+	return {"dev": dev, "admin": adm, "admin_ada": adm_ada, "klien": klien}
+
+
+def _rencana_onprem(norm: dict) -> list[dict]:
+	def baris(langkah, target, hasil, catatan=""):
+		return {"langkah": langkah, "target": target, "hasil": hasil, "catatan": catatan}
+
+	klien = baris("klien", "-", "ok")
+	if not norm["klien"]:
+		klien = baris("klien", "-", "dilewati", "konfigurasi klien (bpt_salinan_*) menunggu tahap P4")
+	return [
+		baris("developer", norm["dev"], "sudah" if frappe.db.exists("User", norm["dev"]) else "dibuat"),
+		baris("admin_pertamina", norm["admin"], "sudah" if norm["admin_ada"] else "dibuat"),
+		klien,
+	]
+
+
+def onprem(developer: str, admin: str, sandi_ke: str | None = None, salinan_nanti: int = 0) -> dict:
+	"""Bench only: first-time accounts of the on-prem copy (mode salinan). Order: validate (the client config
+	included), plan, check the secrets' target, the developer, the first Admin Pertamina. Returns
+	`{"langkah": [...]}`; secrets go to `Keluaran` only. The copy's data arrives from the cloud, so nothing is
+	seeded here; the replication gate, certificates and `bpt_replikasi_klien` stay P4. Nothing commits: bench does."""
+	norm = _normal_onprem(developer, admin, salinan_nanti)
+	rencana = _rencana_onprem(norm)
+	out = _rahasia(sandi_ke)
+	try:
+		out.perlu(any(s["langkah"] in LANGKAH_RAHASIA and s["hasil"] == "dibuat" for s in rencana))
+		for s in rencana:
+			if s["hasil"] != "dibuat":
+				continue
+			if s["langkah"] == "developer":
+				dev = _buat_user(norm["dev"], None, [akun.SYSMAN])
+				out.tambah(f"Sandi sementara {dev}", akun.beri_sandi_sementara(dev))
+			elif s["langkah"] == "admin_pertamina":
+				out.tambah(f"Sandi sementara {norm['admin']}", akun.buat_admin(norm["admin"]))
+		out.tulis()
+	finally:
+		out.bersih()
+	return {"langkah": rencana}
+
+
 # --- verification ----------------------------------------------------------------------------------------------
 
 
-def periksa(peran: str) -> dict:
+def periksa(peran: str, salinan_nanti: int = 0) -> dict:
 	"""State assertions after a setup: raises ValidationError listing every failure, else returns
 	`{"ok": [...], "belum": [...]}` (`belum` = what the next phase still has to set)."""
 	if peran not in TARGET:
@@ -410,14 +490,18 @@ def periksa(peran: str) -> dict:
 			if not frappe.conf.get(kunci):
 				belum.append(f"{kunci} (tahap berikutnya)")
 	else:
-		cek(bool(frappe.get_all("Has Role", {"role": akun.ADMIN, "parenttype": "User"}, limit=1)), "ada Admin Pertamina")
-		try:
-			from bpt.replikasi import salinan
-
-			salinan.Klien()
+		cek(
+			any(frappe.db.get_value("User", u, "enabled") for u in pengelola),
+			"ada akun developer (System Manager) selain Administrator",
+		)
+		admin = frappe.get_all("Has Role", {"role": akun.ADMIN, "parenttype": "User"}, pluck="parent")
+		cek(any(frappe.db.get_value("User", u, "enabled") for u in admin), "ada Admin Pertamina aktif")
+		if _klien_ok():
 			ok.append("konfigurasi klien replikasi terbaca")
-		except Exception:
+		elif salinan_nanti:
 			belum.append("konfigurasi klien replikasi (bpt_salinan_*) belum lengkap")
+		else:
+			gagal.append("konfigurasi klien replikasi (bpt_salinan_*) belum lengkap atau salah")
 	if gagal:
 		_tolak("Pemeriksaan gagal:\n- " + "\n- ".join(gagal))
 	return {"ok": ok, "belum": belum}
@@ -432,7 +516,7 @@ def _check():
 	new mode cannot pass unchecked)."""
 	_check_awal()
 	asli = frappe.conf.get("bpt_mode")
-	bagian = {"sumber": _check_cloud}.get(asli)
+	bagian = {"sumber": _check_cloud, "salinan": _check_onprem}.get(asli)
 	assert bagian, f"pasang._check has no part for bpt_mode {asli!r}"
 	bagian()
 	print("pasang._check: ok")
@@ -478,6 +562,97 @@ def _check_awal():
 	assert not [
 		f for f in getattr(frappe, "whitelisted", []) if getattr(f, "__module__", "") == "bpt.pasang"
 	], "bpt.pasang must not be whitelisted"
+
+
+def _check_onprem():
+	import io
+	import shutil
+	import tempfile
+
+	tmp = tempfile.mkdtemp(prefix="pasang-cek-")
+	rahasia = os.path.join(tmp, "rahasia.txt")
+	asli_out = sys.stdout
+	dev, adm = "dev.cek@contoh.invalid", "admin.cek@contoh.invalid"
+	lain = ("dev.cek2@contoh.invalid", "adm.cek2@contoh.invalid")
+
+	def ada(*emails):
+		return [e for e in emails if frappe.db.exists("User", e)]
+
+	class _Layar(io.StringIO):
+		def isatty(self):
+			return False
+
+	try:
+		with replikasi.konfig_uji(bpt_mode="salinan"):
+			assert _klien_ok(), "onprem.localhost needs bpt_salinan_* (tools/e2e_salinan.sh setup) for this check"
+			assert not ada(dev, adm)
+			h1 = onprem(dev, adm, sandi_ke=rahasia)
+			s1 = {(s["langkah"], s["target"]): s["hasil"] for s in h1["langkah"]}
+			assert s1[("developer", dev)] == s1[("admin_pertamina", adm)] == "dibuat", s1
+			assert s1[("klien", "-")] == "ok", s1
+			assert stat.S_IMODE(os.stat(rahasia).st_mode) == 0o600
+			isi = open(rahasia).read()
+			assert isi.count("Sandi sementara") == 2 and KOP_RAHASIA in isi
+			for u in (dev, adm):
+				pw = isi.split(f"Sandi sementara {u}: ")[1].split("\n")[0]
+				assert len(pw) >= 12 and pw not in str(h1), "a secret leaked into the return value"
+			assert akun.SYSMAN in akun.peran_user(dev) and akun.ADMIN not in akun.peran_user(dev)
+			assert {akun.ADMIN, "Pertamina"} <= akun.peran_user(adm)
+
+			# second run: all "sudah", no new password, the file untouched, no secret target needed
+			waktu = os.stat(rahasia).st_mtime_ns
+			h2 = onprem(dev, adm, sandi_ke=rahasia)
+			s2 = {(s["langkah"], s["target"]): s["hasil"] for s in h2["langkah"]}
+			assert s2[("developer", dev)] == s2[("admin_pertamina", adm)] == "sudah", s2
+			assert os.stat(rahasia).st_mtime_ns == waktu and open(rahasia).read() == isi
+			sys.stdout = _Layar()
+			try:
+				onprem(dev, adm)
+			finally:
+				sys.stdout = asli_out
+			assert "ada Admin Pertamina aktif" in periksa("onprem")["ok"]
+
+			# refusals, each before any write, accounts untouched
+			frappe.get_doc(
+				{"doctype": "User", "email": "sm.cek@contoh.invalid", "first_name": "Sm", "send_welcome_email": 0,
+				 "roles": [{"role": akun.SYSMAN}]}
+			).insert(ignore_permissions=True)
+			sebelum = akun.peran_user("sm.cek@contoh.invalid")
+			for email in ("sm.cek@contoh.invalid", "Administrator", "guest", "bukan-email"):
+				_ditolak(lambda e=email: onprem(lain[0], e, sandi_ke=rahasia))
+			_ditolak(lambda: onprem(dev, dev, sandi_ke=rahasia))
+			_ditolak(lambda: onprem("Administrator", lain[1], sandi_ke=rahasia))
+			_ditolak(lambda: onprem(adm, lain[1], sandi_ke=rahasia))  # the admin is no System Manager
+			assert akun.peran_user("sm.cek@contoh.invalid") == sebelum and not ada(*lain)
+			assert open(rahasia).read() == isi
+			with replikasi.konfig_uji(bpt_mode="sumber"):
+				_ditolak(lambda: onprem(lain[0], lain[1], sandi_ke=rahasia))
+			assert not ada(*lain)
+
+			# piped stdout with no file: refused before any write
+			sys.stdout = layar = _Layar()
+			try:
+				teks = _ditolak(lambda: onprem("dev.cek3@contoh.invalid", "adm.cek3@contoh.invalid"))
+			finally:
+				sys.stdout = asli_out
+			assert not ada("dev.cek3@contoh.invalid", "adm.cek3@contoh.invalid") and layar.getvalue() == ""
+			assert "sementara" not in teks
+
+			# a broken client config: refused before any write, unless salinan_nanti (then "dilewati")
+			with replikasi.konfig_uji(bpt_salinan_url=None):
+				assert not _klien_ok()
+				_ditolak(lambda: onprem(lain[0], lain[1], sandi_ke=rahasia))
+				assert not ada(*lain)
+				h4 = onprem(lain[0], lain[1], sandi_ke=rahasia, salinan_nanti=1)
+				k4 = next(x for x in h4["langkah"] if x["langkah"] == "klien")
+				assert k4["hasil"] == "dilewati" and "P4" in k4["catatan"], k4
+				assert len(ada(*lain)) == 2
+				_ditolak(lambda: periksa("onprem"))
+				assert any("klien" in b for b in periksa("onprem", salinan_nanti=1)["belum"])
+	finally:
+		sys.stdout = asli_out
+		frappe.db.rollback()
+		shutil.rmtree(tmp, ignore_errors=True)
 
 
 def _check_cloud():
