@@ -49,8 +49,9 @@
 #      /desk/pengguna-bengkel with no dialog; through akun_pemilik it makes an SMD operator and its temporary
 #      password; the operator signs in the same way (QR, OTP, ganti_sandi) in its own browser context and
 #      get_list Retest Tabung holds SMD only; simpan_user with MBD's Plant Floor is a 403 and makes no user; the
-#      owner's password alone (now enrolled) shows no QR and makes no session. The three accounts are removed
-#      afterwards (also on failure, and before the run).
+#      owner's password alone (now enrolled) answers step 1 (200, tmp_id) but shows no QR and makes no session;
+#      /login's forgot-password, for the operator and an unknown address, answers 200 with the Indonesian refusal
+#      in the button and no dialog. The three accounts are removed afterwards (also on failure, and before the run).
 #
 # CLOUD and ONPREM must be two different *.localhost sites and never bpt.localhost; `siapkan` checks both modes
 # before it writes anything, and writes the gate secret into site config from its file (never on a command line).
@@ -993,8 +994,28 @@ try {
   r = await kirim(tanpa, '/api/method/login', {usr: PEMILIK, pwd: sandiBaru});
   const orang = await siapa(tanpa);
   console.log('owner password-only sign-in:', r.status, 'qrcode', Boolean(r.body?.verification?.qrcode), '->', orang);
+  // step 1 must have accepted the password (200 with a tmp_id), so a wrong password or a 500 can't pass as "no session"
+  if (r.status !== 200 || !r.body?.tmp_id) gagal('the owner password step must answer 200 with a tmp_id, got ' + r.status);
   if (r.body?.verification?.qrcode) gagal('an enrolled owner was shown the QR again');
   if (orang !== undefined && orang !== 'Guest') gagal('a password alone signed the owner in: ' + orang);
+
+  // 7. Frappe's forgot-password on /login: refused in the button in Indonesian (akun.lupa_sandi,
+  // bpt_login.bundle.js), no dialog, the same for an unknown address
+  for (const alamat of [OP, 'tidak-ada.e2e@contoh.invalid']) {
+    const lupa = await halaman();
+    await lupa.goto(base + '/login#forgot');
+    await lupa.locator('#forgot_email').fill(alamat);
+    const [jawab] = await Promise.all([
+      lupa.waitForResponse((x) => x.url().includes('reset_password'), {timeout: 30000}),
+      lupa.locator('.btn-forgot').click(),
+    ]);
+    await lupa.waitForTimeout(500);
+    const tombol = (await lupa.locator('.btn-forgot').textContent()).trim();
+    console.log(`forgot-password (${alamat}):`, jawab.status(), JSON.stringify(tombol));
+    if (jawab.status() !== 200 || !tombol.includes('Hubungi admin akun'))
+      gagal(`forgot-password must be refused in the button, got ${jawab.status()} ${tombol}`);
+    await tanpaDialog(lupa, '/login#forgot');
+  }
 } finally {
   await browser.close();
 }

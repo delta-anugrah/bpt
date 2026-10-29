@@ -98,8 +98,9 @@ ports) or fix the script.
   carrying `qrcode.kunci` and an OTP made from that key, changes the password in Desk's dialog, opens
   `/desk/pengguna-bengkel` with no dialog; through `akun_pemilik` it makes an SMD operator and its temporary password,
   the operator signs in the same way in its own browser context and `get_list` Retest Tabung holds SMD only;
-  `simpan_user` with MBD's Plant Floor is a 403 and makes no user; the owner's password alone then shows no QR and makes
-  no session. The three accounts go at the end (also on failure, and before the run). `MULAI=6` starts at a later check.
+  `simpan_user` with MBD's Plant Floor is a 403 and makes no user; the owner's password alone then passes step 1
+  (200, `tmp_id`) but shows no QR and makes no session; `/login`'s forgot-password (the operator, an unknown address)
+  answers 200 with the Indonesian refusal in the button and no dialog. The three accounts go at the end (also on failure, and before the run). `MULAI=6` starts at a later check.
   `tools/e2e_salinan.sh crawl <folder>` is the copy's Desk crawl: three accounts made through `akun` (a Pertamina
   user, a Pertamina MOR user of MOR 3, a throwaway Admin Pertamina that creates them) sign in for real (password, OTP,
   `ganti_sandi`), plus Administrator by session, and `desk_crawl.mjs` (env `CRAWL_SITE`, `CRAWL_RAHASIA_FILE`,
