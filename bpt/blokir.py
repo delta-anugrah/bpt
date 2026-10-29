@@ -172,11 +172,13 @@ SALINAN_TUTUP = ("Delivery Note", "Stock Entry", "Warehouse", "Customer", "Item"
 # icon. Frappe's Users icon goes too: it reads "Pengguna" beside Admin Pertamina's own (Abel 2026-10-28)
 SALINAN_LAPORAN = ("Stock Projected Qty", "Stock Ledger")
 SALINAN_IKON = ("Stock", "Users")
-# Admin Pertamina's screen exists on the copy only: its page and sidebar are blocked everywhere else, and its desktop
-# icon leaves the boot (`_pangkas`); the methods refuse by mode (`akun._jaga_admin`)
-HALAMAN_SALINAN = {"pengguna-pertamina"}
-SIDEBAR_SALINAN = {"Pengguna"}
-IKON_SALINAN = "Pengguna"
+# The Pengguna screens, each in one mode only: Admin Pertamina's on the copy (`akun._jaga_admin`), the
+# owner's on the cloud (`akun_pemilik._jaga`, Abel 2026-10-29). A page is blocked in every other mode (a
+# typo too); the "Pengguna" sidebar and icon exist only in `MODE_PENGGUNA` and leave the boot elsewhere
+# (`_pangkas`). The methods refuse by mode themselves.
+HALAMAN_MODE = {"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber"}
+MODE_PENGGUNA = ("salinan", "sumber")
+PENGGUNA = "Pengguna"  # the sidebar and the desktop icon
 SALINAN_METODE = ("frappe.core.doctype.user.user.sign_up",)  # no sign-up: accounts are made by Admin Pertamina
 INFRA = {"Workspace", "Workspace Sidebar", "Number Card", "Desktop Icon"}
 
@@ -237,14 +239,12 @@ def hitung() -> dict[str, list]:
 
 
 def _salinan(b: dict[str, list]) -> dict[str, list]:
-	"""`b` plus what a copy shuts. Applied on top of the cached set, so a mode change never needs a cache clear. An
-	unknown mode fails closed: it shuts what a copy shuts AND keeps the copy-only screen (Pengguna) blocked."""
-	if mode() != "salinan":
-		b = {
-			**b,
-			"page": sorted(set(b["page"]) | HALAMAN_SALINAN),
-			"sidebar": sorted(set(b["sidebar"]) | SIDEBAR_SALINAN),
-		}
+	"""`b` plus what the mode shuts. Applied on top of the cached set, so a mode change never needs a cache
+	clear. An unknown mode fails closed: it shuts what a copy shuts AND keeps both Pengguna screens blocked."""
+	m = mode()
+	b = {**b, "page": sorted(set(b["page"]) | {p for p, di in HALAMAN_MODE.items() if m != di})}
+	if m not in MODE_PENGGUNA:
+		b["sidebar"] = sorted(set(b["sidebar"]) | {PENGGUNA})
 	if salinan_atau_asing():
 		b = {
 			**b,
@@ -636,9 +636,9 @@ def _pangkas(bootinfo, b):
 		]
 	sidebars = bootinfo.get("workspace_sidebar_item") or {}
 	tetap = {s.lower() for s in SIDEBAR_TETAP}
-	if mode() != "salinan":  # Admin Pertamina's screen: its icon and sidebar exist on the copy only
-		tetap -= {s.lower() for s in SIDEBAR_SALINAN}
-		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != IKON_SALINAN]
+	if not _pengguna_terlihat():
+		tetap -= {PENGGUNA.lower()}
+		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != PENGGUNA]
 	if salinan_atau_asing():  # an unknown mode drops them too (fail closed, like `_salinan`)
 		tetap -= {"stock"}
 		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") not in SALINAN_IKON]
@@ -650,6 +650,26 @@ def _pangkas(bootinfo, b):
 			sidebars.pop(key)
 		elif isinstance(sidebars[key].get("items"), list):
 			sidebars[key]["items"] = _tanpa_tertutup(sidebars[key]["items"], tutup)
+
+
+def _pengguna_terlihat() -> bool:
+	"""Whether the Pengguna icon and sidebar stay in this user's boot. On the copy Frappe's own role check on
+	the icon (Admin Pertamina) decides. On the cloud only an owner keeps them, judged by its own Has Role rows:
+	Administrator holds every role and would see an icon leading to a screen that refuses it, and a System
+	Manager uses Frappe's Users. Any error hides them (the page's gate is the lock)."""
+	m = mode()
+	if m not in MODE_PENGGUNA:
+		return False
+	if m == "salinan":
+		return True
+	try:
+		from bpt import peran
+		from bpt.replikasi import akun
+
+		user = frappe.session.user
+		return user != "Administrator" and peran.PEMILIK in akun.peran_user(user)
+	except Exception:
+		return False
 
 
 def _tanpa_tertutup(items: list, tutup: dict[str, set]) -> list:
@@ -752,18 +772,51 @@ def _check():
 		assert ditolak(m + "frappe.desk.form.load.getdoc/x/y", doctype="Account", name="x")
 		assert ditolak("/api/v2/method/frappe.desk.form.load.getdoc", doctype="Account", name="x")
 		assert ditolak(m + "frappe.desk.desk_page.getpage/", name="backups")
-		# Admin Pertamina's screen exists on the copy only (its methods refuse by mode: akun._check_admin)
-		assert ditolak(m + "frappe.desk.desk_page.getpage", name="pengguna-pertamina"), "the Pengguna page opens outside a copy"
+		# the Pengguna screens: Admin Pertamina's on the copy only (akun._check_admin), the owner's on the
+		# cloud only (akun_pemilik._check); a typo'd mode opens neither, tunggal neither (must not change)
 		from bpt.replikasi import konfig_uji
 
-		with konfig_uji(bpt_mode="salinan"):
-			assert not ditolak(m + "frappe.desk.desk_page.getpage", name="pengguna-pertamina"), "the Pengguna page is shut on a copy"
-		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"] and "pengguna-pertamina" not in b["page"]
-		for mode_uji, ikut in (("tunggal", ["BPT", "Stock", "Users"]), ("salinan", ["Pengguna", "BPT"]), ("Salinan", ["BPT"])):
+		for mode_uji in ("tunggal", "sumber", "salinan", "sumbr", "Salinan"):
 			with konfig_uji(bpt_mode=mode_uji):
-				boot_uji = frappe._dict(desktop_icons=[{"label": x} for x in ("Pengguna", "BPT", "Stock", "Users")])
-				_pangkas(boot_uji, blokir())
-				assert [i["label"] for i in boot_uji.desktop_icons] == ikut, (mode_uji, boot_uji.desktop_icons)
+				for halaman, buka_di in (("pengguna-pertamina", "salinan"), ("pengguna-bengkel", "sumber")):
+					tutup = ditolak(m + "frappe.desk.desk_page.getpage", name=halaman)
+					assert tutup == (mode_uji != buka_di), f"{halaman} in {mode_uji!r}: open in {buka_di} only"
+		assert HALAMAN_MODE == {"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber"}, HALAMAN_MODE
+		assert set(MODE_PENGGUNA) == set(HALAMAN_MODE.values())
+		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
+		assert not set(HALAMAN_MODE) & set(b["page"]), "a Pengguna page is in the cached blocked set"
+		pemilik = "pemilik@sumedang.test"
+		assert frappe.db.exists("User", pemilik), "run bpt.setup.seed_demo first (pemilik@sumedang.test)"
+		assert "System Manager" not in frappe.get_roles(pemilik), pemilik
+		ikon = ("Pengguna", "BPT", "Stock", "Users")
+		item_pengguna = [
+			{"type": "Link", "link_type": "Page", "link_to": "pengguna-pertamina"},
+			{"type": "Link", "link_type": "Page", "link_to": "pengguna-bengkel"},
+		]
+		# (mode, user, icons left, Pengguna sidebar items left or None when the sidebar is gone)
+		for mode_uji, siapa, ikut, sisa in (
+			("tunggal", "Administrator", ["BPT", "Stock", "Users"], None),
+			("tunggal", pemilik, ["BPT", "Stock", "Users"], None),
+			("sumber", pemilik, list(ikon), item_pengguna[1:]),
+			("sumber", "Administrator", ["BPT", "Stock", "Users"], None),
+			("salinan", "Administrator", ["Pengguna", "BPT"], item_pengguna[:1]),
+			("Salinan", "Administrator", ["BPT"], None),
+			("sumbr", pemilik, ["BPT"], None),
+		):
+			with konfig_uji(bpt_mode=mode_uji):
+				frappe.set_user(siapa)
+				try:
+					boot_uji = frappe._dict(
+						desktop_icons=[{"label": x} for x in ikon],
+						workspace_sidebar_item={"pengguna": {"label": PENGGUNA, "items": list(item_pengguna)}},
+					)
+					_pangkas(boot_uji, blokir())
+				finally:
+					frappe.set_user("Administrator")
+				label = [i["label"] for i in boot_uji.desktop_icons]
+				assert label == ikut, (mode_uji, siapa, label)
+				sb = boot_uji.workspace_sidebar_item.get("pengguna")
+				assert (sb and sb["items"]) == sisa if sisa else sb is None, (mode_uji, siapa, sb)
 		# a copy's sidebars: no link to what it shuts (Stock Entry, the stock reports), no Section Break left empty
 		bagian = lambda label: {"type": "Section Break", "label": label}  # noqa: E731
 		tautan = lambda jenis, ke: {"type": "Link", "link_type": jenis, "link_to": ke}  # noqa: E731

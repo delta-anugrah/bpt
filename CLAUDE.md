@@ -312,7 +312,7 @@ so use `python3.14`).
     `desktop_icon/alokasi.json`, `workspace_sidebar/alokasi.json`. The first three icons' roles are in their
     JSON (BPT: System Manager, Paket Max, Pertamina, Pertamina MOR; its workspace Beranda: System Manager, Paket Max;
     Laporan and Alokasi: System Manager, BPT User, Pemilik BPT, Pertamina, Pertamina MOR).
-  - Pengguna: `desktop_icon/pengguna.json` (role Admin Pertamina), `workspace_sidebar/pengguna.json`, page `pengguna-pertamina`, `public/js/pengguna.bundle.js`; copy mode only (`.claude/rules/replikasi.md`, `blokir.md`).
+  - Pengguna: `desktop_icon/pengguna.json` (roles Admin Pertamina, Pemilik BPT), `workspace_sidebar/pengguna.json`, pages `pengguna-pertamina` (copy mode only) and `pengguna-bengkel` (the owner's operators, cloud mode only), `public/js/pengguna.bundle.js`; `blokir.HALAMAN_MODE` (`.claude/rules/replikasi.md`, `blokir.md`).
   - Workspace `bpt` and 3 number cards.
   - Keep those folders JSON-only; migrate parses every file in them. Editing that JSON by hand:
     `.claude/rules/frappe-json.md`.
