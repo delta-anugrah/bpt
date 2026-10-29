@@ -339,8 +339,8 @@ Jesse's layout rules:
 ## Tools (`tools/`)
 
 Playwright and sim scripts; what each one checks and needs (the Chromium build, the bench path, `bench start`):
-`.claude/rules/tools.md`. The two-site replication test (`ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`, with the machine path as check 8)
-runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
+`.claude/rules/tools.md`. The two-site replication test (`ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`, with the machine path as check 8
+and the cloud's owner accounts as check 9) runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
 
 ## Status (2026-10-16; delete when done)
 

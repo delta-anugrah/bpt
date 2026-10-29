@@ -80,7 +80,7 @@ ports) or fix the script.
   (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
   (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
   folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
-  `uji` starts its own gate and runs the eight checks, stopping at the first failure (exit 1): initial load with equal
+  `uji` starts its own gate and runs the nine checks, stopping at the first failure (exit 1): initial load with equal
   counts and a clean 35-day `cocokkan`; a Workstation status, a Workstation Type rename (and back) and a DO submit and
   cancel follow; a deleted retest is archived; an Alokasi edit reaches the cloud with its `modified` unchanged; gate
   down gives Gagal with a ~60 s backoff and recovery; an owner on the copy and a Pertamina user on the cloud (roles
@@ -93,11 +93,20 @@ ports) or fix the script.
   and Dasbor Proses on the copy counts the day as SQL does. The account, `bpt_mesin` and the key files go at the end
   (also on failure); the retests stay, and every run has a new seed. The cloud requires the gate secret while
   machines are on (in every mode), so step 8 also sets `bpt_mesin_gerbang` from a 0600 file (`gerbang_mesin` in the folder) and
-  `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin` (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. `MULAI=6` starts at a later check.
+  `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin` (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. Check 9, the cloud's accounts (spec §7.2): an SMD owner
+  (`peran.atur`, temporary password from `akun.beri_sandi_sementara` through a 0600 file) signs in with /login's step 1
+  carrying `qrcode.kunci` and an OTP made from that key, changes the password in Desk's dialog, opens
+  `/desk/pengguna-bengkel` with no dialog; through `akun_pemilik` it makes an SMD operator and its temporary password,
+  the operator signs in the same way in its own browser context and `get_list` Retest Tabung holds SMD only;
+  `simpan_user` with MBD's Plant Floor is a 403 and makes no user; the owner's password alone then shows no QR and makes
+  no session. The three accounts go at the end (also on failure, and before the run). `MULAI=6` starts at a later check.
   `tools/e2e_salinan.sh crawl <folder>` is the copy's Desk crawl: three accounts made through `akun` (a Pertamina
   user, a Pertamina MOR user of MOR 3, a throwaway Admin Pertamina that creates them) sign in for real (password, OTP,
   `ganti_sandi`), plus Administrator by session, and `desk_crawl.mjs` (env `CRAWL_SITE`, `CRAWL_RAHASIA_FILE`,
-  `BPT_BENCH`) walks every sidebar item; accounts and the 0600 secret file are removed afterwards. About 3 minutes. It writes on both sites (DO, a deleted retest, an Admin Pertamina `admin.e2e@...` removed at the end of
+  `BPT_BENCH`) walks every sidebar item; then the cloud as an SMD owner and the operator it makes through `akun_pemilik`
+  (both real sign-ins; first it runs the stock reposts check 2's DOs queued, since `siapkan` turned the scheduler off);
+  accounts and the 0600 secret file are removed afterwards. About 5 minutes. `desk_crawl.mjs` skips the PDF of a
+  cancelled record unless Print Settings allow it, as Desk hides Print there. It writes on both sites (DO, a deleted retest, an Admin Pertamina `admin.e2e@...` removed at the end of
   check 7, also on failure; its temporary password and OTP secret go through a 0600 file in the folder, never an env
   var): test sites only. It refuses any site that is not `*.localhost` or is `bpt.localhost`, checks both modes before
   `siapkan` writes anything, and writes the gate secret from its file (never on a `set-config` command line). About 4 minutes, a minute of it the backoff.

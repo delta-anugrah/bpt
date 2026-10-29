@@ -120,7 +120,7 @@ Kalau bagian ini merah, berhenti dan kabari Claude. Jangan lanjut tes manual di 
 
 ### 1.1 Tes dua situs: `tools/e2e_salinan.sh`
 
-Skrip ini 8 cek otomatis antara `cloud.localhost` dan `onprem.localhost`. Hanya untuk situs `*.localhost`,
+Skrip ini 9 cek otomatis antara `cloud.localhost` dan `onprem.localhost`. Hanya untuk situs `*.localhost`,
 menolak `bpt.localhost`. Harus ada `bench start`, `python3.14`, dan `BPT_BENCH` sudah di-export (Persiapan nomor 6). Cek 7 pakai Playwright, jadi:
 
 ```bash
@@ -135,7 +135,7 @@ Urutan (sekali di awal; kalau folder `$E` sudah pernah dibuat dan di-`siapkan`, 
 ```bash
 $REPO/tools/ca_dev.sh $E                 # bikin CA dan sertifikat tes (menolak kalau $E sudah ada CA)
 $REPO/tools/e2e_salinan.sh siapkan $E    # isi data, log perubahan, klien, config, scheduler dimatikan
-$REPO/tools/e2e_salinan.sh uji $E        # 8 cek, berhenti di cek pertama yang gagal. Sekitar 4 menit.
+$REPO/tools/e2e_salinan.sh uji $E        # 9 cek, berhenti di cek pertama yang gagal. Sekitar 4 menit.
 ```
 
 Delapan cek yang dijalankan:
@@ -150,7 +150,7 @@ Delapan cek yang dijalankan:
 8. Jalur mesin: skrip menyetel `bpt_mesin` dan `bpt_mesin_gerbang` sendiri (rahasia gerbang dikirim lewat `--gerbang-file`),
    50 retest baru dari mesin tiruan, lalu 1 baru + 10 kirim ulang (`sudah`), salinan memegang 51. Di akhir, config itu dicabut lagi.
 
-**Hasil yang benar:** baris terakhir `E2E LULUS: checks 1-8 passed`, exit code 0.
+**Hasil yang benar:** baris terakhir `E2E LULUS: checks 1-9 passed`, exit code 0.
 Kalau gagal di cek N, ada baris `GAGAL: ...`. Ulang dari cek itu: `MULAI=N $REPO/tools/e2e_salinan.sh uji $E`.
 
 Opsional, sekitar 3 menit, buat nyisir seluruh Desk di salinan sebagai Pertamina, Pertamina MOR, Administrator:

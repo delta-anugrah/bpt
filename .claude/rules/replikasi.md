@@ -391,7 +391,11 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   machine path on the same two sites: `mesin_tiruan.py` posts straight to the cloud's `kirim` (no replication gate,
   `bpt_mesin` 1 and `bpt_mesin_gerbang` on the cloud only), the copy then holds the machine's retests (without
   `id_mesin`, which `skema` never sends), `cocokkan` repairs 0 and the copy's Dasbor Proses counts them. Check 8 itself
-  found no bug. `tools/e2e_salinan.sh crawl` (Desk on the copy as Pertamina, Pertamina MOR and Administrator) found one:
+  found no bug. Check 9 (akun-cloud plan Task 4, 2026-10-29) proves the cloud's accounts on the migrated sumber site,
+  not `konfig_uji`: an owner's first sign-in by /login's QR key and OTP, the temporary-password dialog, the
+  `pengguna-bengkel` screen, an operator made through `akun_pemilik` that signs in the same way and reads only its BPT,
+  another company's BPT refused, a password alone making no session; it found no bug. `crawl` also walks the cloud as
+  that owner and operator. `tools/e2e_salinan.sh crawl` (Desk on the copy as Pertamina, Pertamina MOR and Administrator) found one:
   Beranda showed Administrator an error dialog for the Stock Entry and Delivery Note shortcuts the copy shuts
   (`blokir.beranda` now leaves them out). Task 13 itself found: Python 3.13+ refuses a certificate
   without an Authority Key Identifier (the client's `Klien` then fails as `jaringan`; `docs/deploy-prep.md`), and the
