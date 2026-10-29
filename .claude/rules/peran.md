@@ -80,8 +80,10 @@ on the diff.
     and `_bebas` lets it through: saring's extra hardening is skipped for token/bearer callers (native User Permissions
     still filter lists, and `blokir.tolak` never looks at the user, so the module block still applies). `bpt/replikasi/auth.py`
     `saring_token` (an `auth_hook`, runs after the user is set) closes this by refusing token auth for everyone but
-    Administrator/System Manager, who are outside the scope anyway; on the copy (or an unknown mode) for everyone,
-    Administrator included, since a token skips the copy's 2FA. The replication user (role `Replikasi BPT`)
+    Administrator/System Manager, who are outside the scope anyway, in standalone (tunggal) only; on the cloud (sumber)
+    for everyone but the replication user and machine accounts, Administrator and System Manager included (audit
+    `tolak:token-sumber`, OAuth bearer included: the cloud wants every Desk user's OTP, ruling R3); on the copy (or an
+    unknown mode) for everyone, Administrator included, since a token skips the copy's 2FA. The replication user (role `Replikasi BPT`)
     may use a token too, but only for `replikasi.sumber.METODE`, only in mode sumber; any other request of it,
     cookie session included, is refused (layer 4b). A machine account (role `Mesin BPT`, `bpt/mesin.py`) likewise
     may call only `bpt.mesin.kirim`, by its own token, in tunggal or sumber (`auth._saring_mesin`). The OAuth provider that could mint such a bearer is off: `setup` sets `enable_dynamic_client_registration`

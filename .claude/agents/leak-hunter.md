@@ -54,14 +54,15 @@ Check every change against the bypass classes found so far:
 12. Request order (`replikasi/auth.py`): `before_request` (`blokir.tolak`, `peran.saring`) runs before `validate_auth`
     turns an API key or OAuth bearer into a user, so the request is Guest there and `peran._bebas` waves it through.
     `auth_hooks` → `replikasi.auth.saring_token` refuses header auth (token, bearer, Basic) for anyone but
-    Administrator and System Manager on the cloud and standalone, for everyone (Administrator included) on the copy and on an
-    unknown mode, plus the replication user for `sumber.METODE` only (layer 4b, item 15) and machine accounts for
+    Administrator and System Manager in standalone only, for everyone (Administrator included) on the cloud
+    (`tolak:token-sumber`, OAuth bearer included), on the copy and on an unknown mode, plus the replication user for `sumber.METODE` only (layer 4b, item 15) and machine accounts for
     `mesin.METODE` only (`auth._saring_mesin`, item 19). Look
     for a new endpoint, hook or integration user that relies on
     `frappe.session.user` in `before_request`; `frappe.integrations.oauth2.*` no longer refused by `blokir`; or OAuth
     dynamic registration back on (`setup` sets it off).
 13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `` < > " ' & ` `` in
-    Workstation/Plant Floor/Workstation Type names, on `validate` and `before_rename`); any new record text added to
+    Workstation/Plant Floor/Workstation Type names, on `validate` and `before_rename`, and in `Plant Floor.bpt_kode`
+    on save, `utils.TEKS_FIELD`: the owner's Pengguna screen draws it as a Select label); any new record text added to
     the twin must be escaped or validated. Reflected HTML too: a URL or route-option value (`?plant_floor=`) passed to
     `frappe.show_alert` or `msgprint`, which render HTML.
 14. Client-side gates on data: anything under `bpt/public/` or imported into a `*.bundle.js` is downloadable by anyone

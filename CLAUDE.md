@@ -75,7 +75,7 @@ bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downt
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable; bpt_buka_semua refused outside mode tunggal; no writes
 bench --site bpt.localhost execute bpt.cetak._check       # PDFs: the fetcher's limits, form, bulk and report PDFs
 bench --site bpt.localhost execute bpt.setup._check_seed  # §7 sample trails; no writes
-bench --site bpt.localhost execute bpt.replikasi._check        # bpt_mode switch fails closed; no writes
+bench --site bpt.localhost execute bpt.replikasi._check        # bpt_mode switch fails closed, wajib_2fa everywhere but tunggal; no writes
 bench --site bpt.localhost execute bpt.replikasi.skema._check  # every field of a replicated DocType is classified; no stored < or > in sent text columns (`sudut_tersimpan`); no writes
 bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer: round trip, no controller side effects; rolled back
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_terapkan # page applier on the copy: renames, archive, upsert, cursor, MOR scope; rolled back
@@ -95,7 +95,7 @@ bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owne
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
-bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, including stored ones (nama_tidak_aman); rolled back
+bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names or Plant Floor.bpt_kode, including stored ones (nama_tidak_aman); rolled back
 ```
 
 From this repo: `python3 -m bpt.rbs` self-checks the RBS rules (it needs Python 3.10+; macOS's own `python3` is 3.9,
@@ -107,14 +107,15 @@ so use `python3.14`).
   - `after_install` and `after_migrate` → `setup.ensure_setup`.
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
   - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
-    station/BPT names: BPT Live draws them into innerHTML). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
+    station/BPT names: BPT Live draws them into innerHTML; also `Plant Floor.bpt_kode`, `utils.TEKS_FIELD`). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
   - `override_whitelisted_methods` also holds `get_desktop_page` → `blokir.beranda` (the copy's Beranda without the shortcuts to shut stock and DOs), and Frappe's `reset_password`/`update_password` → `replikasi.akun.lupa_sandi`/`perbarui_sandi` (refused wherever 2FA is required, Frappe's own in tunggal).
-  - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests only for admins, the replication user and machine accounts (`mesin.py`, only `bpt.mesin.kirim`),
-    and for nobody on the copy (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
+  - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests: admins only in tunggal; on the cloud only the replication user and machine accounts (`mesin.py`, only `bpt.mesin.kirim`);
+    nobody on the copy (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.kunci.tolak_tulis` (before_insert, before_validate, validate, on_update, on_trash, before_rename; mode salinan only: the copy's read-only fence); before_rename also → `replikasi.log.tolak_gabung` (no merge of a replicated record outside mode tunggal: the copy could never follow it).
   - `before_login` → `replikasi.akun.pasang_2fa` (Administrator's OTP and the first sign-in's QR on the copy and the cloud, before Frappe's login asks; `web_include_js` `bpt_login.bundle.js` draws the QR and puts /login's OTP step in Indonesian), `on_session_creation` → `replikasi.akun.cek_login`, `before_request` → `akun.tolak_sesi`, User `validate`/`on_update` → `akun.cek_user`, Has Role `before_insert`/`validate` → `akun.cek_peran_baru`: no Pertamina role on the cloud, no owner/operator role on the copy (`.claude/rules/replikasi.md`). The OTP gate (`cek_login`'s verified-OTP rule, `wajib_2fa`) holds in mode sumber too, issuer "PERTA PAS Cloud"; `tolak_sesi` is also the temporary-password gate on both. On the cloud Administrator and System Manager tokens are refused (`auth.saring_token`; the replication user and machine accounts keep theirs).
   - Page `pengguna-pertamina` (icon Pengguna, role Admin Pertamina, mode salinan only) → `akun.daftar`/`simpan_user`/`sandi_sementara`/`reset_2fa`/`ganti_sandi`; `akun.buat_admin` and `akun.reset_otp` (any account's lost phone on the cloud or the copy, Administrator's included: both need the OTP, Abel 2026-10-29; `reset_otp_admin` is its wrapper) are bench only. A first OTP sign-in on the copy shows the QR on /login (`akun._qr_login`, `web_include_js` `bpt_login.bundle.js`), never by e-mail.
-  - Page `pengguna-bengkel` (icon Pengguna, role Pemilik BPT, mode sumber only) → `akun_pemilik.daftar`/`simpan_user`/`sandi_sementara`/`reset_2fa`: an owner manages its own company's operators (BPT User, Paket Max) on the cloud, nothing else (`.claude/rules/replikasi.md`). User Permission `validate`/`on_update` → `peran.jaga_izin`, `peran.ubah`.
+  - Page `pengguna-bengkel` (icon Pengguna, role Pemilik BPT, mode sumber only) → `akun_pemilik.daftar`/`simpan_user`/`sandi_sementara`/`reset_2fa`: an owner manages its own company's operators (BPT User, Paket Max) on the cloud, nothing else (`.claude/rules/replikasi.md`); an account it creates carries `User.bpt_dibuat_pemilik` (Link Company, permlevel 1, hidden), the owner-created marker that keeps it that company's operator for good.
+  - User Permission `validate` → `peran.jaga_izin` (an owner-created account gets no scope permission outside its company), `on_update` → `peran.ubah` (every save runs `sinkron`: the scope fails closed, `.claude/rules/peran.md`).
   - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - cron `* * * * *` → `replikasi.salinan.putaran_terjadwal`: the on-prem puller (mode salinan only; a no-op elsewhere).
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
@@ -123,7 +124,7 @@ so use `python3.14`).
     `on_update` → `peran.ubah` (the package).
 - `bpt/setup.py`:
   - `ensure_setup` (mode salinan: the default company only, sign-up off) first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then `akun.pastikan` (role Admin Pertamina, which manages Pertamina accounts through `akun.simpan_user` and friends; on a copy 2FA by OTP app for every user, ends old sessions), then adds the custom
-    fields, the Workstation Types Otomatis/Manual and the role permissions: BPT User and
+    fields (among them `User.bpt_dibuat_pemilik`, the owner-created marker), the Workstation Types Otomatis/Manual and the role permissions: BPT User and
     Pemilik BPT read Plant Floor and Company (`BACA_PRO`), Paket Max reads the rest (`BACA`: stations, downtime, stock,
     DOs, plus report on the stock views; it takes them off BPT User and Pemilik BPT on every migrate), Pertamina reads
     the BPT only (`BACA_PERTAMINA`; no station or downtime screens, Jesse 2026-10-22). It sets up
@@ -258,7 +259,7 @@ so use `python3.14`).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, the user's MOR and the registered list `terdaftar`, for the map),
   `twin_snapshot(plant_floor)`, `find(q)` (by serial: the first match the user may read; serials are not unique), `status_salinan()` (the copy's "Data per HH:MM" badge: `{data_per, jeda_menit, tahap}` from Status Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
-- `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set. P1 and P2 (cloud side,
+- `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set; `replikasi.wajib_2fa()` (every mode but tunggal, an unknown one included) turns on the OTP sign-in. P1 and P2 (cloud side,
   endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi push (`sumber.alokasi` ← `salinan.dorong_alokasi`); on-prem (P3, built; Task 14 closes the docs): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). the two-site test (Task 13, `tools/e2e_salinan.sh`: 8 checks, the machine path included, and `crawl` for Desk on the copy). Modules, rules and checks: `.claude/rules/replikasi.md`.
   Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
   `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.

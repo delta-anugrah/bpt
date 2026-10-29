@@ -573,13 +573,15 @@ keputusan Claude (boleh dikoreksi), kecuali yang ditandai Abel.
   ikut (pengecualian Frappe dibatalkan), daftar OTP lewat QR di /login saat login pertama (tanpa email), pintu samping
   ditutup (`cek_login` hanya menerima sesi dari POST login yang lolos OTP), sesi lama diakhiri saat 2FA baru dinyalakan.
   Intinya: yang sekarang berlaku untuk "salinan" berlaku untuk "salinan atau sumber" (dan mode tak dikenal, fail closed).
-- Token tidak berubah: akun mesin dan user replikasi masuk lewat token, bukan sesi, jadi tidak kena OTP.
-  `auth.saring_token` tetap seperti sekarang.
+- Token: akun mesin dan user replikasi masuk lewat token, bukan sesi, jadi tidak kena OTP. Token Administrator,
+  System Manager dan user Desk lain ditolak di cloud (keputusan R3: token melewati OTP), jadi `auth.saring_token`
+  di mode sumber hanya menerima user replikasi dan akun mesin; di tunggal admin tetap boleh pakai token.
 - HP hilang: owner me-reset 2FA operatornya di layar Pengguna; owner dan developer di-reset tim kita lewat bench
   (perintah reset OTP yang sekarang khusus Administrator dijadikan umum untuk user mana pun, bench saja).
-- Akun developer (§7.1) cukup akun System Manager biasa, ikut aturan ini. Dibuat tim kita di Desk saat server dipasang;
-  tidak perlu kode baru. Email-nya pakai domain milik tim kita (bukan domain orang lain seperti `developer.com`, karena
-  email reset akan sampai ke pemilik domain itu).
+- Akun developer (§7.1) cukup akun System Manager biasa, ikut aturan ini. Dibuat tim kita di Desk saat server dipasang
+  ("Send Welcome Email" mati), sandi pertamanya dari `akun.reset_otp` di bench; tidak perlu kode baru. Email-nya tetap
+  pakai domain milik tim kita (bukan domain orang lain seperti `developer.com`): reset sandi lewat email ditolak di
+  cloud, tapi email lain dari Frappe (notifikasi, undangan) tetap sampai ke pemilik domain itu.
 
 #### B. Layar Pengguna untuk owner (mode sumber)
 
@@ -597,7 +599,11 @@ keputusan Claude (boleh dikoreksi), kecuali yang ditandai Abel.
   `tolak_sesi`, kedaluwarsa 24 jam), audit satu baris JSON per aksi di `logs/bpt.akun.log` (tanpa sandi).
 - Owner tidak bisa menonaktifkan dirinya sendiri (dia bukan target: dia Pemilik BPT).
 
-**Dibangun (2026-10-29), nama yang dipilih:** page `pengguna-bengkel` (halaman owner, ikon Pengguna yang sama, `blokir.HALAMAN_MODE`), modul `bpt/replikasi/akun_pemilik.py` dengan `daftar`, `simpan_user(email, nama, plant_floor, aktif)`, `sandi_sementara`, `reset_2fa`; mesin sandi sementara dan audit dipakai bersama dari `akun.py`. Perintah reset OTP umum: `akun.reset_otp(email="Administrator")` (bench; `reset_otp_admin` jadi pembungkus). Penerbit OTP per mode (`akun.PENERBIT_OTP`): "PERTA PAS" di salinan, "PERTA PAS Cloud" di cloud. Tambahan dari review keamanan: akun buatan owner ditandai `User.bpt_dibuat_pemilik` dan tetap operator perusahaan itu selamanya; batas per owner per jam (10 akun baru, 10 sandi sementara/reset 2FA); QR di cloud hanya untuk akun dengan sandi sementara segar, Administrator daftar dari bench saja; token Administrator, System Manager dan user Desk lain ditolak di cloud (hanya user replikasi dan akun mesin yang pakai token); `bpt_sesi_bench` (flag bench, tidak bisa diset request) melewati OTP untuk crawl. Urutan onboarding: BPT dulu, baru owner-nya. Cek: `akun_pemilik._check`, cek 9 di `e2e_salinan.sh`. Panduan tes manual: `docs/panduan-tes-hybrid.md` bagian 11.
+**Dibangun (2026-10-29), nama yang dipilih:** page `pengguna-bengkel` (halaman owner, ikon Pengguna yang sama, `blokir.HALAMAN_MODE`), modul `bpt/replikasi/akun_pemilik.py` dengan `daftar`, `simpan_user(email, nama, plant_floor, aktif)`, `sandi_sementara`, `reset_2fa`; mesin sandi sementara dan audit dipakai bersama dari `akun.py`. Perintah reset OTP umum: `akun.reset_otp(email="Administrator")` (bench; `reset_otp_admin` jadi pembungkus). Penerbit OTP per mode (`akun.PENERBIT_OTP`): "PERTA PAS" di salinan, "PERTA PAS Cloud" di cloud. Tambahan dari review keamanan: akun buatan owner ditandai `User.bpt_dibuat_pemilik` dan tetap operator perusahaan itu selamanya; batas per owner per jam (10 akun baru, 10 sandi sementara/reset 2FA); QR di cloud hanya untuk akun dengan sandi sementara segar, Administrator daftar dari bench saja; token Administrator, System Manager dan user Desk lain ditolak di cloud (hanya user replikasi dan akun mesin yang pakai token); `bpt_sesi_bench` (flag bench, tidak bisa diset request) melewati OTP untuk crawl. Temuan N1 (review keamanan): lupa
+sandi Frappe dan link reset ditolak di cloud dan salinan (`akun.lupa_sandi`, `akun.perbarui_sandi`; /login menjawab
+di tombolnya "Reset sandi sendiri tidak tersedia. Hubungi admin akun Anda.", sama untuk tiap alamat), dan sandi
+sementara diikat ke hash sandi yang tersimpan (`akun.ikat_sandi`): sandi yang diganti lewat jalan lain tidak
+memunculkan QR. Urutan onboarding: BPT dulu, baru owner-nya. Cek: `akun_pemilik._check`, cek 9 di `e2e_salinan.sh`. Panduan tes manual: `docs/panduan-tes-hybrid.md` bagian 11.
 
 **Diserahkan ke builder**: nama page dan method, cara berbagi kode dengan layar Admin Pertamina, nama perintah reset
 OTP umum, check mana yang perlu diubah karena login cloud kini butuh OTP (`e2e_salinan.sh`, `tools/*` yang login ke
