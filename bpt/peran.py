@@ -63,7 +63,11 @@ def atur(user: str, company: str, plant_floor: str | list | None = None):
 	if pfs:
 		ingin |= {("Workstation", ws) for ws in frappe.get_all("Workstation", filters={"plant_floor": ("in", pfs)}, pluck="name")}
 	_tulis(user, ingin)
-	maks = frappe.db.get_value("Company", company, "bpt_paket") != "Pro"
+	# no Paket Max for an operator with no BPT (J4): it is refused as scope-less anyway, and Max's screens filter
+	# stations by Workstation permissions it doesn't have
+	maks = frappe.db.get_value("Company", company, "bpt_paket") != "Pro" and (
+		bool(pfs) or PEMILIK in akun.peran_user(user)
+	)
 	# a user holding a role this mode forbids can't be saved (akun.cek_user); it can't sign in either, so skip it
 	# instead of failing migrate
 	if maks != (MAX in frappe.get_roles(user)) and not akun.terlarang(akun.peran_user(user) | {MAX}):
@@ -163,11 +167,13 @@ def ubah(doc, method=None):
 			for user in frappe.get_all("User Permission", filters={"allow": "Company", "for_value": doc.name}, pluck="user", distinct=True):
 				sinkron(user)
 	elif doc.doctype == "User Permission":
-		if doc.allow == "Company":
+		# a Plant Floor added in Desk after the Company brings its stations and Paket Max now (J1: without its
+		# Workstation permissions a Max operator's downtime list was every BPT's until the next sinkron)
+		if doc.allow in ("Company", "Plant Floor"):
 			from bpt.replikasi import akun
 
 			dibuat = akun.dibuat_pemilik(doc.user)
-			if dibuat and dibuat != doc.for_value:  # refuse it in Desk rather than clear it (leak hunt H1)
+			if doc.allow == "Company" and dibuat and dibuat != doc.for_value:  # refuse in Desk, not clear (H1)
 				frappe.throw(akun.TIDAK, frappe.PermissionError)
 			sinkron(doc.user)
 	elif doc.doctype == "User":  # every save: the role may come after the MOR (idempotent, one user)
@@ -489,17 +495,28 @@ def ditolak(fn, siapa):
 
 
 def tanpa_cakupan() -> list[str]:
-	"""Enabled BPT User / Pemilik BPT users with no Company permission, and Pertamina MOR users with no Plant Floor
-	permission: they see every BPT."""
-	pengguna = frappe.get_all("Has Role", filters={"role": ("in", (OPERATOR, PEMILIK, MAX)), "parenttype": "User"}, pluck="parent", distinct=True)
-	punya = set(frappe.get_all("User Permission", filters={"allow": "Company"}, pluck="user"))
-	mor = frappe.get_all("Has Role", filters={"role": PERTAMINA_MOR, "parenttype": "User"}, pluck="parent", distinct=True)
-	pengguna += mor
-	punya |= {u for u in mor if frappe.db.exists("User Permission", {"user": u, "allow": "Plant Floor"})}
-	pemilik = set(frappe.get_all("Has Role", filters={"role": PEMILIK, "parenttype": "User"}, pluck="parent"))
-	ada_pf = set(frappe.get_all("User Permission", filters={"allow": "Plant Floor"}, pluck="user"))
-	punya -= {u for u in punya if u not in pemilik and u not in mor and u not in ada_pf}  # an operator with no BPT
-	return sorted(u for u in pengguna if u not in punya and u != "Administrator" and frappe.db.get_value("User", u, "enabled"))
+	"""Enabled users `_tanpa_cakupan_saya` would refuse, judged from the database: a BPT User / Pemilik BPT / Paket Max
+	holder with no Company permission, an operator (not an owner) with no Plant Floor permission, and a Pertamina MOR
+	(without those roles) with no Plant Floor permission. Pertamina reads every BPT anyway. Without the refusal they
+	would see every BPT."""
+	bpt_peran = {OPERATOR, PEMILIK, MAX}
+	roles: dict[str, set] = {}
+	for r in frappe.get_all("Has Role", filters={"role": ("in", (*bpt_peran, PERTAMINA_MOR, PERTAMINA)), "parenttype": "User"},
+		fields=["parent", "role"]):
+		roles.setdefault(r.parent, set()).add(r.role)
+	izin: dict[str, set] = {}
+	for up in frappe.get_all("User Permission", filters={"allow": ("in", ("Company", "Plant Floor"))}, fields=["user", "allow"]):
+		izin.setdefault(up.user, set()).add(up.allow)
+
+	def kosong(u, rs):
+		if PERTAMINA in rs or not rs & (bpt_peran | {PERTAMINA_MOR}):
+			return False
+		ada = izin.get(u, set())
+		if PERTAMINA_MOR in rs and not rs & bpt_peran:
+			return "Plant Floor" not in ada
+		return "Company" not in ada or (PEMILIK not in rs and "Plant Floor" not in ada)
+
+	return sorted(u for u, rs in roles.items() if u != "Administrator" and kosong(u, rs) and frappe.db.get_value("User", u, "enabled"))
 
 
 def _cek_dasbor(pfs: set, user: str):
@@ -583,6 +600,10 @@ def _check():
 			"roles": [{"role": OPERATOR}]}).insert(ignore_permissions=True)
 		atur(cek, smd["company"], [])
 		assert not frappe.db.count("User Permission", {"user": cek, "allow": "Plant Floor"}), "atur([]) gave every BPT"
+		frappe.db.set_value("Company", smd["company"], "bpt_paket", "Max")  # rolled back at the end
+		atur(cek, smd["company"], [])
+		assert MAX not in set(frappe.get_all("Has Role", filters={"parent": cek}, pluck="role")), (
+			"atur gave Paket Max to an operator with no BPT (J4)")
 		_tulis(cek, {("Company", smd["company"]), ("Plant Floor", mbd["pf"])})
 		sinkron(cek)
 		assert not frappe.db.count("User Permission", {"user": cek, "allow": "Plant Floor"}), (
@@ -592,6 +613,31 @@ def _check():
 		assert minta("/api/method/frappe.client.get_list", doctype="Retest Tabung"), "a BPT-less operator listed retests"
 		frappe.set_user("Administrator")
 		frappe.delete_doc("User", cek, force=True, ignore_permissions=True)
+		# J5: a Pertamina MOR who also holds BPT User, with a Company but no BPT permission, is listed too
+		cek_mor = "cek-peran-mor@contoh.invalid"
+		frappe.get_doc({"doctype": "User", "email": cek_mor, "first_name": "Cek", "send_welcome_email": 0,
+			"roles": [{"role": OPERATOR}, {"role": PERTAMINA_MOR}]}).insert(ignore_permissions=True)
+		_tulis(cek_mor, {("Company", smd["company"])})
+		assert _tanpa_cakupan_saya(cek_mor) and cek_mor in tanpa_cakupan(), "tanpa_cakupan missed a MOR + BPT User"
+		frappe.delete_doc("User", cek_mor, force=True, ignore_permissions=True)
+		# J1: an operator scoped in Desk, a Company and then a Plant Floor permission (no manual sinkron), gets the
+		# BPT's stations and Paket Max, and its downtime list stays inside them
+		cek_desk = "cek-peran-desk@contoh.invalid"
+		frappe.get_doc({"doctype": "User", "email": cek_desk, "first_name": "Cek", "send_welcome_email": 0,
+			"roles": [{"role": OPERATOR}]}).insert(ignore_permissions=True)
+		for allow, nilai in (("Company", smd["company"]), ("Plant Floor", smd["pf"])):
+			frappe.get_doc({"doctype": "User Permission", "user": cek_desk, "allow": allow, "for_value": nilai,
+				"apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
+		ws_smd = set(frappe.get_all("Workstation", filters={"plant_floor": smd["pf"]}, pluck="name"))
+		ws_cek = set(frappe.get_all("User Permission", filters={"user": cek_desk, "allow": "Workstation"}, pluck="for_value"))
+		assert ws_smd and ws_cek == ws_smd, f"a Desk-scoped operator got stations {len(ws_cek)} of {len(ws_smd)}"
+		assert MAX in set(frappe.get_all("Has Role", filters={"parent": cek_desk}, pluck="role")), "no Paket Max on Max"
+		frappe.clear_cache(user=cek_desk)
+		frappe.set_user(cek_desk)
+		mati = {d.workstation for d in frappe.get_list("Downtime Entry", fields=["workstation"], limit_page_length=0)}
+		frappe.set_user("Administrator")
+		assert mati <= ws_smd, f"a Desk-scoped operator listed other BPTs' downtime: {sorted(mati - ws_smd)[:5]}"
+		frappe.delete_doc("User", cek_desk, force=True, ignore_permissions=True)
 		for kode, s in situs.items():
 			lain = [x for x in semua if x != s["pf"]]
 			for user in (s["pemilik"], s["operator"]):

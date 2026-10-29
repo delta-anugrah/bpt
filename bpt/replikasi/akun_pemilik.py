@@ -560,6 +560,12 @@ def _check():
 			assert tolak_teks(lambda: up.save(ignore_permissions=True)), (
 				"X's Company permission was edited to MBD"
 			)
+			up = frappe.get_doc("User Permission", {"user": baru, "allow": "Company"})
+			up.for_value = mbd
+			up.flags.ignore_validate = True  # validate skipped: on_update still refuses (J2)
+			assert tolak_teks(lambda: up.save(ignore_permissions=True)), (
+				"an edit past validate moved X to MBD"
+			)
 			for allow, nilai in (
 				("Plant Floor", pf_mbd.name),
 				("Workstation", ws_mbd),
