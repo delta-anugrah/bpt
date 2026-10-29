@@ -1,0 +1,165 @@
+#!/bin/bash
+# First-time setup of a server, from the bench only: `make setup-cloud` / `make setup-onprem` call this (see the
+# Makefile and docs/deploy-prep.md). The Python side is bpt/pasang.py; this script is only the plumbing around it.
+#
+#   tools/pasang_server.sh cloud|onprem        all input is in environment variables (the Makefile exports them)
+#
+# Variables:
+#   SITE            the site (required; bpt.localhost is refused)
+#   DEV_EMAIL       the developer's System Manager account (required)
+#   PEMILIK         cloud: CSV of owners, header `company,bpt,email[,nama]`, `#` lines skipped (deploy/pemilik.contoh.csv).
+#                   Optional: a fresh cloud has no BPT yet, so the first run may skip it and say so. Read on the host.
+#   REPLIKASI_EMAIL cloud: the replication user's address (default replikasi@<site>)
+#   TOKEN_KE        cloud: where its API token is written (default <site>/private/bpt_replikasi.token, 0600)
+#   ADMIN_EMAIL     on-prem: the first Admin Pertamina (required)
+#   SALINAN_URL SALINAN_TOKEN SALINAN_SERTIFIKAT SALINAN_KUNCI SALINAN_CA SALINAN_PROXY
+#                   on-prem: the replication client's site config (bpt_salinan_url, _token_file, _sertifikat,
+#                   _kunci_privat, _ca, _proxy). One not given keeps its value.
+#   SALINAN_NANTI=1 on-prem: the client config may be incomplete (P4 not ready); reported as "belum", not a failure
+#   SANDI_KE        a file for the secrets (temporary passwords, Administrator's OTP key), created 0600 and appended to.
+#                   Without it the secrets go to the terminal, and only when stdout is one (a piped run is refused
+#                   before anything is written).
+#   JADWAL          0 = leave the scheduler alone (the local test sites keep it off); default: bench enable-scheduler
+#   BENCH_CMD       default `bench`, run inside BPT_BENCH (default ~/Desktop/bpt-bench). Docker, for example:
+#                   BENCH_CMD="docker compose -f <yml> exec backend bench". Then SANDI_KE, TOKEN_KE and the SALINAN_*
+#                   paths are paths INSIDE the container (SANDI_KE: pick a file on a mounted volume to read it).
+#
+# Steps, each printed as `== <n>. <name>`, stop at the first failure: refuse bad input (exit 2), the mode guard
+# (`pasang.awal`), set bpt_mode, migrate, [on-prem: client config], scheduler, the accounts (`pasang.cloud|onprem`),
+# the self-checks (below), the final state check (`pasang.periksa`). Safe to rerun: a finished step says "sudah".
+#
+# Self-checks (run on the real site; all roll back):
+#   both: bpt.replikasi._check, bpt.replikasi.skema._check, bpt.utils._check
+#   cloud: bpt.blokir._check, bpt.alokasi._check_mode
+#   on-prem: none of its own. bpt.blokir._check asserts the standalone mode's open Delivery Note screens, and
+#            bpt.replikasi.kunci._check needs the demo users, which seed_demo never makes on a copy (it refuses there).
+set -euo pipefail
+
+peran=${1:-}
+case "$peran" in
+	cloud|onprem) ;;
+	*) echo "usage: tools/pasang_server.sh cloud|onprem (env: SITE, DEV_EMAIL, ...)" >&2; exit 2 ;;
+esac
+SITE=${SITE:-}
+DEV_EMAIL=${DEV_EMAIL:-}
+ADMIN_EMAIL=${ADMIN_EMAIL:-}
+PEMILIK=${PEMILIK:-}
+SANDI_KE=${SANDI_KE:-}
+JADWAL=${JADWAL:-1}
+SALINAN_NANTI=${SALINAN_NANTI:-0}
+BENCH_CMD=${BENCH_CMD:-bench}
+BENCH=${BPT_BENCH:-$HOME/Desktop/bpt-bench}
+
+tolak() { echo "ditolak: $*" >&2; exit 2; }
+[ -n "$SITE" ] || tolak "SITE kosong."
+[ "$SITE" != "bpt.localhost" ] || tolak "bpt.localhost adalah site developer, bukan server."
+[ -n "$DEV_EMAIL" ] || tolak "DEV_EMAIL kosong."
+if [ "$peran" = onprem ]; then
+	[ -n "$ADMIN_EMAIL" ] || tolak "ADMIN_EMAIL kosong."
+elif [ -n "$PEMILIK" ] && [ ! -r "$PEMILIK" ]; then
+	tolak "berkas PEMILIK tidak terbaca: $PEMILIK"
+fi
+case "$JADWAL" in 0|1) ;; *) tolak "JADWAL harus 0 atau 1." ;; esac
+case "$SALINAN_NANTI" in 0|1) ;; *) tolak "SALINAN_NANTI harus 0 atau 1." ;; esac
+[ -d "$BENCH" ] || tolak "folder bench tidak ada: $BENCH (set BPT_BENCH)."
+
+# jalan <bench args>: BENCH_CMD is split on purpose (it may be a docker compose command line).
+jalan() { (cd "$BENCH" && $BENCH_CMD "$@"); }
+# kwargs <python>: prints a Python literal built with repr() of every value, never by pasting strings.
+kwargs() { python3 -c "$1"; }
+
+n=0
+langkah() { n=$((n + 1)); echo; echo "== $n. $*"; }
+
+langkah "Kunci masukan dan pemeriksaan awal ($peran, $SITE)"
+awal=$(jalan --site "$SITE" execute bpt.pasang.awal --kwargs "{'peran': '$peran'}" | tail -n 1)
+ubah=$(printf '%s' "$awal" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["target"] + " " + ("ubah" if d["ubah"] else "sudah"))')
+target=${ubah%% *}
+echo "bpt_mode: $awal"
+
+langkah "Mode $target"
+if [ "${ubah##* }" = ubah ]; then
+	jalan --site "$SITE" set-config bpt_mode "$target"
+	echo "bpt_mode diset ke $target"
+else
+	echo "sudah $target"
+fi
+
+langkah "Migrate"
+jalan --site "$SITE" migrate
+
+if [ "$peran" = onprem ]; then
+	langkah "Konfigurasi klien replikasi"
+	diset=0
+	for pasangan in SALINAN_URL:bpt_salinan_url SALINAN_TOKEN:bpt_salinan_token_file \
+		SALINAN_SERTIFIKAT:bpt_salinan_sertifikat SALINAN_KUNCI:bpt_salinan_kunci_privat \
+		SALINAN_CA:bpt_salinan_ca SALINAN_PROXY:bpt_salinan_proxy; do
+		var=${pasangan%%:*}
+		nilai=${!var:-}
+		if [ -n "$nilai" ]; then
+			jalan --site "$SITE" set-config "${pasangan#*:}" "$nilai"
+			diset=$((diset + 1))
+		fi
+	done
+	echo "$diset kunci diset (yang tidak diberikan dibiarkan)"
+fi
+
+langkah "Penjadwal"
+if [ "$JADWAL" = 0 ]; then
+	echo "dilewati (JADWAL=0)"
+else
+	jalan --site "$SITE" enable-scheduler
+fi
+
+langkah "Akun ($peran)"
+export PASANG_PEMILIK=$PEMILIK PASANG_DEV=$DEV_EMAIL PASANG_ADMIN=$ADMIN_EMAIL PASANG_SANDI=$SANDI_KE \
+	PASANG_REPL=${REPLIKASI_EMAIL:-} PASANG_TOKEN=${TOKEN_KE:-} PASANG_NANTI=$SALINAN_NANTI
+if [ "$peran" = cloud ]; then
+	kw=$(kwargs '
+import csv, os, sys
+e = os.environ
+kw = {"developer": e["PASANG_DEV"]}
+if e["PASANG_PEMILIK"]:
+	with open(e["PASANG_PEMILIK"], newline="") as f:
+		baris = [l for l in f if not l.lstrip().startswith("#") and l.strip()]
+	rows = []
+	for r in csv.DictReader(baris):
+		if None in r or None in r.values() or not {"company", "bpt", "email"} <= set(r) or set(r) - {"company", "bpt", "email", "nama"}:
+			sys.exit("ditolak: CSV pemilik harus berkepala company,bpt,email[,nama] dan tiap baris lengkap.")
+		rows.append({k: v for k, v in r.items() if k != "nama" or v})
+	kw["pemilik"] = rows
+else:
+	print("Tidak ada daftar pemilik (PEMILIK kosong): dilewati. Isi PEMILIK lalu ulangi setelah BPT ada.", file=sys.stderr)
+for k, v in (("replikasi_email", "PASANG_REPL"), ("token_ke", "PASANG_TOKEN"), ("sandi_ke", "PASANG_SANDI")):
+	if e[v]:
+		kw[k] = e[v]
+print(repr(kw))
+')
+	jalan --site "$SITE" execute bpt.pasang.cloud --kwargs "$kw"
+else
+	kw=$(kwargs '
+import os
+e = os.environ
+kw = {"developer": e["PASANG_DEV"], "admin": e["PASANG_ADMIN"], "salinan_nanti": int(e["PASANG_NANTI"])}
+if e["PASANG_SANDI"]:
+	kw["sandi_ke"] = e["PASANG_SANDI"]
+print(repr(kw))
+')
+	jalan --site "$SITE" execute bpt.pasang.onprem --kwargs "$kw"
+fi
+
+langkah "Pemeriksaan mandiri"
+if [ "$peran" = cloud ]; then
+	cek="bpt.replikasi._check bpt.replikasi.skema._check bpt.utils._check bpt.blokir._check bpt.alokasi._check_mode"
+else
+	cek="bpt.replikasi._check bpt.replikasi.skema._check bpt.utils._check"
+fi
+for c in $cek; do
+	echo "-- $c"
+	jalan --site "$SITE" execute "$c"
+done
+
+langkah "Pemeriksaan akhir"
+jalan --site "$SITE" execute bpt.pasang.periksa --kwargs "{'peran': '$peran', 'salinan_nanti': $SALINAN_NANTI}"
+echo
+echo "Selesai. Yang masih di tahap berikutnya (nginx, sertifikat, bpt_replikasi_gerbang, bpt_replikasi_klien) tertulis di atas sebagai 'belum'."
