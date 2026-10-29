@@ -114,6 +114,10 @@ STATUS_SANDI = (
 	"last_password_reset_date",
 	"last_reset_password_key_generated_on",
 )
+# the roles an owner's operator may hold; an account the owner's screen created never holds any other (leak hunt H1,
+# replikasi.akun_pemilik)
+PERAN_OPERATOR = frozenset({peran.OPERATOR, peran.MAX})
+FIELD_PEMILIK = "bpt_dibuat_pemilik"  # User field (Link Company, permlevel 1): the owner's company that created it
 JAM_SEMENTARA = 24  # a temporary password older than this no longer signs in
 SANDI_MIN = 10
 SKOR_MIN = 2  # zxcvbn score (0-4) a new password needs at least, whatever the System Settings say
@@ -156,9 +160,35 @@ def user_terlarang(user: str) -> set[str]:
 	return terlarang(peran_user(user))
 
 
+def dibuat_pemilik(user: str) -> str | None:
+	"""The company whose owner created this account on its screen (`akun_pemilik.simpan_user`), or None. A site that
+	has not run migrate yet has no column: no marker."""
+	try:
+		return frappe.db.get_value("User", user, FIELD_PEMILIK)
+	except Exception as e:
+		if frappe.db.is_missing_column(e):
+			return None
+		raise
+
+
+def _cek_dibuat_pemilik(doc):
+	"""An account an owner created stays an operator of that owner's company for good (leak hunt H1: an owner could
+	pre-create an e-mail, enrol its phone, and keep both if our team later made that account an owner elsewhere or
+	a System Manager). The marker is set at insert only and never changes; no role outside `PERAN_OPERATOR`. Our
+	team creates a fresh account instead."""
+	lama = doc.get_doc_before_save()
+	tanda, tanda_lama = doc.get(FIELD_PEMILIK) or None, (lama.get(FIELD_PEMILIK) or None) if lama else None
+	if lama is not None and tanda != tanda_lama:
+		frappe.throw(TIDAK, frappe.ValidationError)
+	if tanda and not {r.role for r in doc.get("roles") or []} <= PERAN_OPERATOR:
+		frappe.throw(TIDAK, frappe.ValidationError)
+
+
 def cek_user(doc, method=None):
 	"""doc_events User `validate` and `on_update` (`ignore_validate` skips the first). `validate` runs after the
 	controller's, which has already turned Role Profiles into roles, so `doc.roles` is the final list."""
+	if doc.name not in BEBAS:
+		_cek_dibuat_pemilik(doc)
 	if doc.name in BEBAS or terlarang(r.role for r in doc.get("roles") or []) == set():
 		return
 	frappe.throw(TOLAK, frappe.ValidationError)
@@ -169,6 +199,8 @@ def cek_peran_baru(doc, method=None):
 	a script) does not pass User.validate."""
 	if doc.get("parenttype") != "User" or doc.get("parent") in BEBAS:
 		return
+	if doc.get("role") not in PERAN_OPERATOR and dibuat_pemilik(doc.get("parent")):
+		frappe.throw(TIDAK, frappe.ValidationError)  # an owner-created account stays an operator (H1)
 	if terlarang([doc.get("role")]):
 		frappe.throw(TOLAK, frappe.ValidationError)
 

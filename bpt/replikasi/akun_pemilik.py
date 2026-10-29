@@ -7,8 +7,10 @@ Here a target is judged by role AND scope: every Has Role row among `PERAN_OPERA
 exactly one Company permission (the owner's company) and Plant Floor permissions only to that company's BPTs
 (`kelola`). Anything else (another company's operator, an owner, the owner itself, Administrator, a System Manager,
 a machine, the replication user, a role written with SQL, an operator scoped to two companies or to another
-company's BPT, a user with no role) is the same "Tidak diizinkan." through `akun._tidak`, with the reason only in
-`logs/bpt.akun.log`. The caller is judged the same way (`_jaga`): mode exactly sumber (a typo closes the screen), the
+company's BPT or holding any permission outside the owner's company, a user with no role) is the same "Tidak
+diizinkan." through `akun._tidak`, with the reason only in `logs/bpt.akun.log`. One oracle is accepted (as on the Admin
+Pertamina screen): `simpan_user` creates an account for an unused e-mail and refuses one that exists, so an owner
+learns that an e-mail has an account on the cloud; per-owner limits (`BATAS`) keep that slow. The caller is judged the same way (`_jaga`): mode exactly sumber (a typo closes the screen), the
 owner's own Has Role rows hold Pemilik BPT, and it has exactly one Company permission; Administrator is not an owner
 (it has the bench).
 
@@ -18,6 +20,12 @@ temporary password and its gate (`akun.beri_sandi_sementara`, marker, 24 h expir
 call the seed makes). On the cloud /login shows the enrolment QR only to an account with a fresh temporary password
 (`akun._boleh_daftar`), so `reset_2fa` also issues one and returns it, and the page asks `sandi_sementara` right after
 creating an active operator (the pattern of `pengguna.bundle.js`).
+
+Leak hunt 2026-10-29 (H1-H5): an account created here carries `User.bpt_dibuat_pemilik` (the owner's company), and
+`akun.cek_user`/`cek_peran_baru`/`peran.atur` keep it that company's operator for good, so an owner can't pre-create
+an e-mail our team later makes an owner or a System Manager; per-owner limits per hour on new accounts (Frappe's
+`throttle_user_creation` is site-wide, one owner could use it up for everyone) and on temporary passwords and 2FA
+resets; `kelola` refuses a target holding any User Permission outside the owner's company.
 """
 
 import frappe
@@ -25,8 +33,28 @@ import frappe
 from bpt import mesin, peran, replikasi
 from bpt.replikasi import akun, mode
 
-PERAN_OPERATOR = {peran.OPERATOR, peran.MAX}
+PERAN_OPERATOR = akun.PERAN_OPERATOR
 HALAMAN = "pengguna-bengkel"
+# per owner per `JENDELA` seconds: new accounts ("buat") and temporary passwords + 2FA resets together ("sandi")
+BATAS = {"buat": 10, "sandi": 10}
+JENDELA = 3600
+
+
+def _kunci_batas(jenis: str, owner: str) -> str:
+	return frappe.cache.make_key(f"bpt_pemilik_batas:{jenis}:{owner}")
+
+
+def _batas_habis(jenis: str, owner: str) -> bool:
+	return int(frappe.cache.get(_kunci_batas(jenis, owner)) or 0) >= BATAS[jenis]
+
+
+def _hitung(jenis: str, owner: str) -> int:
+	"""One more against the owner's limit; incrby first, then expire, so a key never lives without a TTL."""
+	kunci = _kunci_batas(jenis, owner)
+	n = frappe.cache.incrby(kunci, 1)
+	if n == 1 or frappe.cache.ttl(kunci) == -1:
+		frappe.cache.expire(kunci, JENDELA)
+	return n
 
 
 def _jaga(aksi: str, target="") -> tuple[str, str]:
@@ -61,10 +89,22 @@ def kelola(user: str, company: str) -> bool:
 	roles = akun.peran_user(user)
 	if peran.OPERATOR not in roles or not roles <= PERAN_OPERATOR:
 		return False
-	if _izin(user, "Company") != [company]:
+	izin = frappe.get_all("User Permission", filters={"user": user}, fields=["allow", "for_value"])
+	if any(x.allow not in peran.DIATUR for x in izin):  # a permission of another kind: not ours to judge (H5)
 		return False
-	pfs = _izin(user, "Plant Floor")
-	return bool(pfs) and set(pfs) <= set(peran.bpt_dari(company))
+	per = {a: {x.for_value for x in izin if x.allow == a} for a in peran.DIATUR}
+	if per["Company"] != {company}:
+		return False
+	bpt = set(peran.bpt_dari(company))
+	if not per["Plant Floor"] or not per["Plant Floor"] <= bpt:
+		return False
+	# the root gudang and the stations atur writes: each must exist and be the company's (one of its BPTs')
+	for allow, kolom, sah in (("Warehouse", "company", {company}), ("Workstation", "plant_floor", bpt)):
+		if per[allow]:
+			isi = frappe.get_all(allow, filters={"name": ("in", list(per[allow]))}, pluck=kolom)
+			if len(isi) != len(per[allow]) or not set(isi) <= sah:
+				return False
+	return True
 
 
 def _target(email, aksi: str, company: str) -> str:
@@ -127,16 +167,20 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 	first). An existing one keeps its roles; `peran.atur` then writes the scope and gives or takes Paket Max by the
 	package. Every check comes before the first write."""
 	aksi = "pemilik:simpan_user"
-	_, company = _jaga(aksi, email if isinstance(email, str) else "")
+	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
 	email, nama, aktif = akun._email(email, aksi), akun._nama(nama), akun._aktif(aktif)
 	if not isinstance(plant_floor, str) or plant_floor not in peran.bpt_dari(company):
 		akun._tidak(aksi, email, "bpt")
+	# before the lookup, so the answer at the limit is the same for an existing and an unused e-mail (H2)
+	if _batas_habis("buat", owner):
+		akun._tidak(aksi, email, "batas-buat")
 	ada = frappe.db.get_value("User", email, "name")
 	sebelum = None
 	if ada:
+		akun._kunci_user(ada)
+		# judged under the lock: a concurrent change of its roles or scope commits before or waits
 		if not kelola(ada, company):
 			akun._tidak(aksi, email, "target")
-		akun._kunci_user(ada)
 		lama = frappe.db.get_value("User", ada, ["first_name", "enabled"], as_dict=True)
 		sebelum = {"nama": lama.first_name, "bpt": _bpt(ada), "aktif": int(bool(lama.enabled))}
 		doc = frappe.get_doc("User", ada)
@@ -147,23 +191,24 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 		# sandi_sementara that ran after the document was read must not be undone)
 		doc.update(frappe.db.get_value("User", ada, akun.STATUS_SANDI, for_update=True, as_dict=True))
 	else:
+		if _hitung("buat", owner) > BATAS["buat"]:  # two requests at once both passed the check above
+			akun._tidak(aksi, email, "batas-buat")
 		doc = frappe.new_doc("User")
 		doc.email = email
 		doc.set("roles", [{"role": peran.OPERATOR}])
+		doc.set(akun.FIELD_PEMILIK, company)  # stays this company's operator for good (H1)
 	doc.first_name = nama
 	doc.middle_name = doc.last_name = None
 	doc.enabled = aktif
 	doc.user_type = "System User"
 	doc.send_welcome_email = 0
-	doc.flags.ignore_permissions = (
-		True  # the one place: the caller, the target and the input were checked above
-	)
+	# the one place: the caller, the target and the input were checked above
+	doc.flags.ignore_permissions = True
 	doc.save() if ada else doc.insert()
 	peran.atur(doc.name, company, plant_floor)
 	roles = akun.peran_user(doc.name)
-	if (
-		peran.OPERATOR not in roles or not roles <= PERAN_OPERATOR
-	):  # nothing above may add a role; fail loudly
+	# nothing above may add a role; fail loudly
+	if peran.OPERATOR not in roles or not roles <= PERAN_OPERATOR:
 		frappe.throw(akun.TIDAK, frappe.PermissionError)
 	if not aktif:
 		akun._akhiri_sesi([doc.name])
@@ -180,9 +225,12 @@ def sandi_sementara(email: str) -> str:
 	sign-in (`akun._gerbang_sandi`), it stops signing in after `akun.JAM_SEMENTARA` hours, and while it is fresh /login
 	shows an unenrolled operator its QR."""
 	aksi = "pemilik:sandi_sementara"
-	_, company = _jaga(aksi, email if isinstance(email, str) else "")
+	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
+	if _batas_habis("sandi", owner):  # before the lookup: no oracle at the limit (H4)
+		akun._tidak(aksi, email, "batas-sandi")
 	email = _target(email, aksi, company)
 	pw = akun.beri_sandi_sementara(email)
+	_hitung("sandi", owner)
 	akun.audit(aksi, email, perusahaan=company)
 	return pw
 
@@ -194,17 +242,20 @@ def reset_2fa(email: str) -> str:
 	temporary password, returned once: on the cloud only a fresh temporary password sees the enrolment QR on /login,
 	and whoever knew the old password must not enrol first."""
 	aksi = "pemilik:reset_2fa"
-	_, company = _jaga(aksi, email if isinstance(email, str) else "")
+	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
+	if _batas_habis("sandi", owner):  # before the lookup: no oracle at the limit (H4)
+		akun._tidak(aksi, email, "batas-sandi")
 	email = _target(email, aksi, company)
 	akun.lupakan_otp(email)
 	pw = akun.beri_sandi_sementara(email)
+	_hitung("sandi", owner)
 	akun.audit(aksi, email, perusahaan=company, sandi_sementara_baru=True)
 	return pw
 
 
 # ---------- self-check ----------
 
-UJI = tuple(f"cek-pemilik-{x}@contoh.invalid" for x in "abcdefghijklmnop")
+UJI = tuple(f"cek-pemilik-{x}@contoh.invalid" for x in "abcdefghijklmnopqrstuvwxyz")
 
 
 def _up(user: str, allow: str, nilai: str):
@@ -267,6 +318,7 @@ def _check():
 		assert fn not in frappe.whitelisted, f"{fn.__name__} must not be whitelisted"
 
 	pemilik, baru, baru2, sysman, tanpa, dua_pemilik, mesin_u, repl, op_sm, op_pf, op_dua, kosong = UJI[:12]
+	op_ws, op_gd, op_lain, baru3, baru4 = UJI[12:17]
 	tabel = ("User", "Has Role", "User Permission", "DefaultValue", "Sessions", "Email Queue", "Role")
 	sebelum = {t: frappe.db.count(t) for t in tabel}
 	berkas = frappe.get_site_path("logs", "bpt.akun.log")
@@ -314,6 +366,29 @@ def _check():
 		assert keadaan(target) == awal, f"a refused call changed {target}"
 		assert target not in {p["email"] for p in daftar()["pengguna"]}, f"daftar listed {target}"
 
+	def metode(target):
+		"""The four methods, each called on `target` (simpan_user with SMD's BPT)."""
+		return (
+			(daftar, ()),
+			(simpan_user, (target, "Nama", pf_smd.name)),
+			(sandi_sementara, (target,)),
+			(reset_2fa, (target,)),
+		)
+
+	def lepas_batas(owner):
+		for jenis in BATAS:
+			frappe.cache.delete(_kunci_batas(jenis, owner))
+
+	def tolak_teks(fn, teks=akun.TIDAK):
+		"""A refusal of any kind whose text is `teks` (the H1 fences answer ValidationError)."""
+		try:
+			fn()
+		except (frappe.PermissionError, frappe.ValidationError) as e:
+			frappe.clear_messages()
+			assert teks in str(e), f"the refusal said {str(e)!r}"
+			return True
+		return False
+
 	def sesi(user, sid):
 		frappe.db.sql(
 			"insert into `tabSessions` (sid, user, lastupdate, sessiondata) values (%s, %s, now(), '{}')",
@@ -321,6 +396,7 @@ def _check():
 		)
 
 	frappe.cache.delete_keys("bpt_akun_tolak:")  # the refusal audit is throttled per minute
+	lepas_batas(pemilik)
 	frappe.set_user("Administrator")
 	try:
 		with konfig_uji(bpt_mode="sumber"):
@@ -349,17 +425,25 @@ def _check():
 			akun._user_uji(kosong)  # no role at all, scoped to SMD
 			_up(kosong, "Company", smd)
 			_up(kosong, "Plant Floor", pf_smd.name)
+			# H5: an SMD operator with one more permission outside SMD (a station, a gudang) or of another kind
+			ws_mbd = frappe.db.get_value("Workstation", {"plant_floor": pf_mbd.name}, "name")
+			gd_mbd = frappe.db.get_value("Warehouse", {"company": mbd}, "name")
+			assert ws_mbd and gd_mbd, "no MBD station or gudang: run bpt.setup.seed_demo first"
+			for u, allow, nilai in (
+				(op_ws, "Workstation", ws_mbd),
+				(op_gd, "Warehouse", gd_mbd),
+				(op_lain, "User", op_smd),
+			):
+				akun._user_uji(u, peran.OPERATOR)
+				peran.atur(u, smd, pf_smd.name)
+				assert kelola(u, smd), f"control: {u} is an SMD operator before the extra permission"
+				_up(u, allow, nilai)
 			frappe.set_user(pemilik)
 
 			# 1. the mode: every method refuses outside sumber, a typo too (Review Focus 4)
 			for mode_uji in ("tunggal", "salinan", "sumbr"):
 				with konfig_uji(bpt_mode=mode_uji):
-					for fn, arg in (
-						(daftar, ()),
-						(simpan_user, (baru, "Nama", pf_smd.name)),
-						(sandi_sementara, (op_smd,)),
-						(reset_2fa, (op_smd,)),
-					):
+					for fn, arg in metode(baru):
 						assert ditolak(lambda fn=fn, arg=arg: fn(*arg)), (
 							f"{fn.__name__} ran in mode {mode_uji}"
 						)
@@ -368,12 +452,7 @@ def _check():
 			# 2. the caller: an operator, a System Manager, Administrator, Guest, an owner with no or two companies
 			for siapa in (op_smd, sysman, "Administrator", "Guest", tanpa, dua_pemilik, mesin_u, repl):
 				frappe.set_user(siapa)
-				for fn, arg in (
-					(daftar, ()),
-					(simpan_user, (baru, "Nama", pf_smd.name)),
-					(sandi_sementara, (op_smd,)),
-					(reset_2fa, (op_smd,)),
-				):
+				for fn, arg in metode(baru):
 					assert ditolak(lambda fn=fn, arg=arg: fn(*arg)), f"{siapa} ran {fn.__name__}"
 			assert not frappe.db.exists("User", baru)
 			frappe.set_user(pemilik)
@@ -422,8 +501,59 @@ def _check():
 				roles=[{"role": akun.SYSMAN}],
 				peran=akun.SYSMAN,
 				role_profile_name="x",
+				user_type="Website User",
+				new_password="Bukan Sandi 123!",
+				bpt_dibuat_pemilik=mbd,
 			)
 			assert akun.peran_user(baru) <= PERAN_OPERATOR, akun.peran_user(baru)
+			assert not frappe.db.sql(
+				"select 1 from `__Auth` where doctype = 'User' and name = %s and fieldname = 'password'", baru
+			), "an extra argument set a password"
+			assert frappe.db.get_value("User", baru, "user_type") == "System User"
+
+			# H1: an account the owner created stays an SMD operator, whoever saves it
+			assert akun.dibuat_pemilik(baru) == smd, "the owner-created marker is missing"
+			assert not akun.dibuat_pemilik(op_smd), "a seeded operator got the marker"
+			frappe.set_user("Administrator")
+			frappe.db.savepoint("cek_h1")
+			for role in (peran.PEMILIK, akun.SYSMAN, peran.PERTAMINA):
+				assert tolak_teks(lambda role=role: frappe.get_doc("User", baru).add_roles(role)), (
+					f"an owner-created account was given {role}"
+				)
+				assert tolak_teks(
+					lambda role=role: frappe.get_doc(
+						{
+							"doctype": "Has Role",
+							"parent": baru,
+							"parenttype": "User",
+							"parentfield": "roles",
+							"role": role,
+						}
+					).insert(ignore_permissions=True)
+				), f"a Has Role row {role} was inserted on an owner-created account"
+			u = frappe.get_doc("User", baru)
+			u.set(akun.FIELD_PEMILIK, None)
+			assert tolak_teks(u.save), "the owner-created marker was cleared"
+			u = frappe.get_doc("User", op_smd)
+			u.set(akun.FIELD_PEMILIK, smd)
+			assert tolak_teks(u.save), "the marker was set on an existing account"
+			assert tolak_teks(lambda: peran.atur(baru, mbd, pf_mbd.name)), "atur moved it to MBD"
+			assert tolak_teks(
+				lambda: frappe.get_doc(
+					{"doctype": "User Permission", "user": baru, "allow": "Company", "for_value": mbd}
+				).insert(ignore_permissions=True)
+			), "a Desk Company permission of MBD was added"
+			frappe.db.rollback(save_point="cek_h1")  # the refused after_insert left its row until here
+			frappe.db.savepoint("cek_h1")
+			# a foreign Company permission written past atur: sinkron clears the whole scope (fail closed)
+			_up(baru, "Company", mbd)
+			peran.sinkron(baru)
+			assert not frappe.db.count("User Permission", {"user": baru, "allow": ("in", peran.DIATUR)}), (
+				"sinkron kept the scope of an owner-created account with a foreign company"
+			)
+			frappe.db.rollback(save_point="cek_h1")
+			assert akun.dibuat_pemilik(baru) == smd and kelola(baru, smd)
+			frappe.set_user(pemilik)
 
 			# 4. Review Focus 2: another company's BPT in the request writes nothing
 			assert ditolak(lambda: simpan_user(baru2, "X", pf_mbd.name)), "an MBD BPT was accepted"
@@ -437,6 +567,9 @@ def _check():
 
 			# 5. Review Focus 1: every account outside the owner's operators is refused by every method
 			for target in (
+				op_ws,
+				op_gd,
+				op_lain,
 				op_mbd,
 				pemilik_smd,
 				pemilik,
@@ -474,7 +607,19 @@ def _check():
 				),
 				key=lambda x: x["nama"],
 			), d["bpt"]
-			assert {p["email"] for p in d["pengguna"]} == {op_smd, baru}, d["pengguna"]
+			# derived from the seed, not from kelola: users with BPT User whose only Company permission is SMD and
+			# whose BPTs are SMD's, none of this check's odd ones
+			op_seed = {
+				u
+				for u in frappe.get_all(
+					"Has Role", filters={"role": peran.OPERATOR, "parenttype": "User"}, pluck="parent"
+				)
+				if u not in UJI
+				and _izin(u, "Company") == [smd]
+				and set(_izin(u, "Plant Floor")) <= set(peran.bpt_dari(smd))
+			}
+			assert op_smd in op_seed, op_seed
+			assert {p["email"] for p in d["pengguna"]} == op_seed | {baru}, d["pengguna"]
 			for p in d["pengguna"]:
 				assert set(p) == {"email", "nama", "bpt", "aktif", "otp", "login_terakhir"}, p
 			assert next(p for p in d["pengguna"] if p["email"] == baru)["bpt"] == pf_smd.name
@@ -524,9 +669,35 @@ def _check():
 			assert ditolak(lambda: check_password(baru, pw), frappe.AuthenticationError), (
 				"the old password works"
 			)
+
+			# H4: temporary passwords and 2FA resets, 10 an hour per owner together, refused before the lookup
+			awal = keadaan(baru)
+			frappe.cache.set(_kunci_batas("sandi", pemilik), BATAS["sandi"])
+			for fn in (sandi_sementara, reset_2fa):
+				assert ditolak(lambda fn=fn: fn(baru)), f"{fn.__name__} past the limit"
+			assert keadaan(baru) == awal, "a call past the limit changed the operator"
+			frappe.cache.set(_kunci_batas("sandi", pemilik), BATAS["sandi"] - 1)
+			sandi.append(sandi_sementara(baru))
+			assert ditolak(lambda: reset_2fa(baru)), "reset_2fa and sandi_sementara are not counted together"
+			lepas_batas(pemilik)
+
+			# H2: new accounts, 10 an hour per owner, refused before the lookup (an edit of its own operator too)
+			frappe.cache.set(_kunci_batas("buat", pemilik), BATAS["buat"])
+			awal = keadaan(baru)
+			assert ditolak(lambda: simpan_user(baru3, "X", pf_smd.name)), "a new account past the limit"
+			assert ditolak(lambda: simpan_user(baru, "Nama Lain", pf_smd.name)), (
+				"at the limit an existing e-mail got another answer than an unused one"
+			)
+			assert keadaan(baru) == awal and not frappe.db.exists("User", baru3)
+			frappe.cache.set(_kunci_batas("buat", pemilik), BATAS["buat"] - 1)
+			assert simpan_user(baru3, "X", pf_smd.name)["baru"]
+			assert ditolak(lambda: simpan_user(baru4, "X", pf_smd.name)), "the 11th new account"
+			assert not frappe.db.exists("User", baru4)
+			lepas_batas(pemilik)
 	finally:
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+		lepas_batas(pemilik)
 		for u in UJI:
 			frappe.cache.hdel("bootinfo", u)
 		frappe.clear_cache()
@@ -543,8 +714,165 @@ def _check():
 		assert f'"aksi":"{aksi}"' in isi, f"no audit line for {aksi}"
 	assert f'"perusahaan":"{smd}"' in isi, "the audit lacks the company"
 	assert '"sebelum":{' in isi and '"berubah":[' in isi and '"baru_akun":true' in isi
-	for alasan in ("mode", "bukan-pemilik", "tanpa-perusahaan", "target", "bpt", "standar"):
+	for alasan in (
+		"mode",
+		"bukan-pemilik",
+		"tanpa-perusahaan",
+		"target",
+		"bpt",
+		"standar",
+		"batas-buat",
+		"batas-sandi",
+	):
 		assert f'"alasan":"{alasan}"' in isi, f"no refusal line for {alasan}"
-	for rahasia in (*sandi, "pwd", "password"):
+	for rahasia in (*sandi, "pwd", "password", "Bukan Sandi 123!"):
 		assert rahasia not in isi, f"the audit log holds {rahasia!r}"
-	return f"ok, rows before == after: {sebelum}"
+	return f"ok, rows before == after: {sebelum}; " + _check_http()
+
+
+UJI_HTTP = tuple(f"cek-pemilik-http-{x}@contoh.invalid" for x in "abcd")
+
+
+def _check_http() -> str:
+	"""Part 2, commits: real requests through the WSGI app on a faked cloud (`konfig_uji` + `akun.dua_faktor_uji`,
+	restored in `finally`). A throwaway SMD owner signs in with its OTP and posts `simpan_user` with extra form
+	fields (roles, a role profile, a user type, a password, the marker): no extra role, no password, the marker is
+	SMD; `daftar` answers its session. The owner's API token, as `token` and as `Basic`, gets nothing from any of the
+	four methods. Refuses unless the real site is standalone with an empty Log Replikasi (like `akun._check`)."""
+	import base64
+
+	import frappe.app
+	from frappe.twofactor import get_otpsecret_for_
+	from frappe.utils.password import update_password
+	from werkzeug.test import Client
+
+	from bpt.replikasi import konfig_uji
+	from bpt.utils import relax_snapshot_isolation
+
+	assert mode() == "tunggal" and not frappe.db.count("Log Replikasi"), (
+		"part 2 commits: run it on a standalone site with an empty Log Replikasi (bpt.localhost)"
+	)
+	pf_smd = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, ["name", "company"], as_dict=True)
+	assert pf_smd, "no SMD BPT: run bpt.setup.seed_demo first"
+	app, site = frappe.app.application, frappe.local.site
+	pemilik, op, op_token, _ = UJI_HTTP
+	pw = frappe.generate_hash(length=24) + "aA1!"
+	key, secret = frappe.generate_hash(length=15), frappe.generate_hash(length=15)
+	jar: dict = {}
+	jalur = "/api/method/bpt.replikasi.akun_pemilik."
+
+	def minta(path, data=None, sid=None, auth=None, method="POST"):
+		env = {"HTTP_HOST": site, "HTTP_X_FORWARDED_FOR": "127.0.0.1"}
+		if auth:
+			env["HTTP_AUTHORIZATION"] = auth
+		klien = jar.get(sid) or Client(app)
+		resp = klien.open(path, method=method, data=data, environ_overrides=env)
+		baru = None
+		for kue in resp.headers.getlist("Set-Cookie"):
+			if kue.startswith("sid=") and not baru:
+				baru = kue.split(";", 1)[0][4:]
+				baru = baru if baru not in ("Guest", "") else None
+				if baru:
+					jar[baru] = klien
+		try:
+			isi = frappe.parse_json(resp.get_data(as_text=True))
+		except Exception:
+			isi = {}
+		frappe.set_user("Administrator")
+		return resp.status_code, baru, isi if isinstance(isi, dict) else {}
+
+	def segar():
+		frappe.db.rollback()
+		relax_snapshot_isolation()
+
+	def sandi_ada(user):
+		return frappe.db.sql(
+			"select 1 from `__Auth` where doctype = 'User' and name = %s and fieldname = 'password'", user
+		)
+
+	def bersih():
+		segar()
+		for email in UJI_HTTP:
+			frappe.db.delete("Sessions", {"user": email})
+			frappe.db.delete("DefaultValue", {"parent": "__2fa", "defkey": ("like", f"{email}%")})
+			frappe.db.delete("DefaultValue", {"parent": email})  # the user's time_zone default
+			frappe.db.delete("User Permission", {"user": email})
+			frappe.db.delete("Activity Log", {"user": email})
+			if frappe.db.exists("User", email):
+				frappe.delete_doc("User", email, force=True, ignore_permissions=True)
+			for jenis in BATAS:
+				frappe.cache.delete(_kunci_batas(jenis, email))
+		frappe.db.commit()
+		frappe.clear_cache()
+
+	frappe.set_user("Administrator")
+	relax_snapshot_isolation()
+	bersih()
+	tabel = ("User", "Has Role", "User Permission", "DefaultValue", "Sessions", "Activity Log")
+	sebelum = {t: frappe.db.count(t) for t in tabel}
+	try:
+		akun._user_uji(pemilik, peran.PEMILIK, api_key=key, api_secret=secret)
+		update_password(pemilik, pw)
+		peran.atur(pemilik, pf_smd.company)
+		frappe.db.commit()
+		with konfig_uji(bpt_mode="sumber"), akun.dua_faktor_uji("sumber"):
+			akun.daftar_otp_uji(pemilik)
+			code, _, isi = minta("/api/method/login", {"usr": pemilik, "pwd": pw})
+			assert code == 200 and isi.get("tmp_id"), f"owner sign-in, step 1: {code} {str(isi)[:200]}"
+			segar()
+			otp = akun.kode_otp_uji(get_otpsecret_for_(pemilik))
+			code, sid, isi = minta("/api/method/login", {"otp": otp, "tmp_id": isi["tmp_id"]})
+			assert code == 200 and sid, f"owner sign-in, OTP step: {code} {str(isi)[:200]}"
+
+			ekstra = {
+				"roles": frappe.as_json([{"role": akun.SYSMAN}]),
+				"role_profile_name": "Cek",
+				"role_profiles": frappe.as_json([{"role_profile": "Cek"}]),
+				"user_type": "Website User",
+				"new_password": pw,
+				"bpt_dibuat_pemilik": "PT Mebidangro Gas",
+				"peran": akun.SYSMAN,
+			}
+			data = {"email": op, "nama": "Operator HTTP", "plant_floor": pf_smd.name, **ekstra}
+			code, _, isi = minta(jalur + "simpan_user", data, sid=sid)
+			assert code == 200 and (isi.get("message") or {}).get("baru"), (
+				f"simpan_user over HTTP: {code} {isi}"
+			)
+			segar()
+			assert akun.peran_user(op) <= PERAN_OPERATOR and peran.OPERATOR in akun.peran_user(op), (
+				akun.peran_user(op)
+			)
+			assert frappe.db.get_value("User", op, "user_type") == "System User"
+			assert akun.dibuat_pemilik(op) == pf_smd.company, "the form set another company's marker"
+			assert not sandi_ada(op), "a form field set the new operator's password"
+			code, _, isi = minta(jalur + "simpan_user", {**data, "nama": "Operator HTTP Dua"}, sid=sid)
+			assert code == 200 and not isi["message"]["baru"], f"an edit over HTTP: {code} {isi}"
+			segar()
+			assert not sandi_ada(op) and akun.peran_user(op) <= PERAN_OPERATOR, "an edit took a form field"
+			code, _, isi = minta(jalur + "daftar", sid=sid, method="GET")
+			assert code == 200 and op in {p["email"] for p in isi["message"]["pengguna"]}, f"daftar: {code}"
+			code, _, isi = minta(jalur + "simpan_user", data, sid=sid, method="GET")
+			assert code != 200, f"simpan_user answered a GET: {code}"
+
+			# the owner's own token, both spellings, opens none of the four methods
+			basic = "Basic " + base64.b64encode(f"{key}:{secret}".encode()).decode()
+			for auth in (f"token {key}:{secret}", basic):
+				for nama, verb, form in (
+					("daftar", "GET", None),
+					("simpan_user", "POST", {"email": op_token, "nama": "X", "plant_floor": pf_smd.name}),
+					("sandi_sementara", "POST", {"email": op}),
+					("reset_2fa", "POST", {"email": op}),
+				):
+					code, _, isi = minta(jalur + nama, form, auth=auth, method=verb)
+					assert code in (401, 403) and "message" not in isi, f"{nama} by {auth[:5]}: {code} {isi}"
+			segar()
+			assert not frappe.db.exists("User", op_token), "a token created an account"
+			assert not sandi_ada(op) and not frappe.db.get_value("User", op, akun.FIELD_SANDI), (
+				"a token set a temporary password"
+			)
+	finally:
+		frappe.set_user("Administrator")
+		bersih()
+	nanti = {t: frappe.db.count(t) for t in tabel}
+	assert nanti == sebelum, f"part 2 left rows behind: {sebelum} -> {nanti}"
+	return "http ok"

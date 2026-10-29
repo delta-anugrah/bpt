@@ -47,6 +47,11 @@ def bpt_dari(company: str) -> list[str]:
 def atur(user: str, company: str, plant_floor: str | list | None = None):
 	"""Scope `user` to `company`: all its BPTs (an owner) or the given one(s) (an operator). Idempotent; drops
 	permissions of these four doctypes that no longer apply."""
+	from bpt.replikasi import akun
+
+	dibuat = akun.dibuat_pemilik(user)
+	if dibuat and dibuat != company:  # an account an owner created stays that company's (leak hunt H1)
+		frappe.throw(akun.TIDAK, frappe.PermissionError)
 	pfs = [plant_floor] if isinstance(plant_floor, str) else list(plant_floor or bpt_dari(company))
 	if any(frappe.db.get_value("Plant Floor", pf, "company") != company for pf in pfs):
 		frappe.throw(f"BPT {', '.join(pfs)} bukan milik {company}.")
@@ -58,8 +63,6 @@ def atur(user: str, company: str, plant_floor: str | list | None = None):
 		ingin |= {("Workstation", ws) for ws in frappe.get_all("Workstation", filters={"plant_floor": ("in", pfs)}, pluck="name")}
 	_tulis(user, ingin)
 	maks = frappe.db.get_value("Company", company, "bpt_paket") != "Pro"
-	from bpt.replikasi import akun
-
 	# a user holding a role this mode forbids can't be saved (akun.cek_user); it can't sign in either, so skip it
 	# instead of failing migrate
 	if maks != (MAX in frappe.get_roles(user)) and not akun.terlarang(akun.peran_user(user) | {MAX}):
@@ -109,8 +112,16 @@ def sinkron(user: str | None = None):
 		if PERTAMINA_MOR in frappe.get_roles(u.name):
 			atur_mor(u.name, int(u.bpt_mor.split()[-1]))
 	filters = {"allow": "Company"} | ({"user": user} if user else {})
-	for up in frappe.get_all("User Permission", filters=filters, fields=["user", "for_value"], distinct=True):
-		if frappe.db.get_value("User", up.user, "enabled") is None:
+	rows = frappe.get_all("User Permission", filters=filters, fields=["user", "for_value"], distinct=True)
+	from bpt.replikasi import akun
+
+	# an owner-created account with a Company permission of another company (written past atur): no scope at all,
+	# fail closed, instead of failing a migrate or another user's save (leak hunt H1)
+	asing = {up.user for up in rows if (d := akun.dibuat_pemilik(up.user)) and d != up.for_value}
+	for u in asing:
+		_tulis(u, set())
+	for up in rows:
+		if up.user in asing or frappe.db.get_value("User", up.user, "enabled") is None:
 			continue
 		if PEMILIK in frappe.get_roles(up.user):
 			atur(up.user, up.for_value)
@@ -129,6 +140,11 @@ def ubah(doc, method=None):
 				sinkron(user)
 	elif doc.doctype == "User Permission":
 		if doc.allow == "Company":
+			from bpt.replikasi import akun
+
+			dibuat = akun.dibuat_pemilik(doc.user)
+			if dibuat and dibuat != doc.for_value:  # refuse it in Desk rather than clear it (leak hunt H1)
+				frappe.throw(akun.TIDAK, frappe.PermissionError)
 			sinkron(doc.user)
 	elif doc.doctype == "User":  # every save: the role may come after the MOR (idempotent, one user)
 		if doc.get("bpt_mor") or PERTAMINA_MOR in {r.role for r in doc.get("roles", [])}:
