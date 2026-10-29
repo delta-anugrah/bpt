@@ -1006,7 +1006,8 @@ try {
     await lupa.goto(base + '/login#forgot');
     await lupa.locator('#forgot_email').fill(alamat);
     const [jawab] = await Promise.all([
-      lupa.waitForResponse((x) => x.url().includes('reset_password'), {timeout: 30000}),
+      // login.js posts to "/" with cmd=frappe.core.doctype.user.user.reset_password
+      lupa.waitForResponse((x) => (x.request().postData() || '').includes('reset_password'), {timeout: 30000}),
       lupa.locator('.btn-forgot').click(),
     ]);
     await lupa.waitForTimeout(500);
