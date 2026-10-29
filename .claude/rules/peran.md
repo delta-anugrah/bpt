@@ -18,9 +18,11 @@ on the diff.
   `_tulis`): Company, the company's root Warehouse, its BPT
   Plant Floor(s) and their Workstations. Frappe filters on a doc's own Link fields only, so all four are needed (Retest
   Tabung and Tabung LPG link a Plant Floor, Downtime Entry a Workstation, the stock reports a Warehouse).
-  `sinkron` re-derives them on migrate, on a new or moved Workstation/Plant Floor, when a Company permission is
-  added in Desk, and when a company's package (`Company.bpt_paket`) changes, which also gives or takes Paket Max
-  (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`).
+  `sinkron` re-derives them on migrate, on a new or moved Workstation/Plant Floor, when a Company or Plant Floor
+  permission is added or edited in Desk (User Permission `on_update`; an edit that moves the row re-scopes the old user
+  too), and when a company's package (`Company.bpt_paket`) changes, which also gives or takes Paket Max
+  (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`). Paket Max
+  needs at least one BPT, owners included: without Workstation permissions its downtime list would be every BPT's.
   Pertamina has none.
 - Mesin BPT (a BPT machine's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`) is not a
   reading role: `.claude/rules/replikasi.md`, Machine ingestion. The retests it stores are scoped like any other

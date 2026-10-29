@@ -116,8 +116,8 @@ doc_events = {
 	# (on_update too: `ignore_validate` skips validate)
 	"User Permission": {
 		"validate": "bpt.peran.jaga_izin",
-		"on_update": "bpt.peran.jaga_izin",
-		"after_insert": "bpt.peran.ubah",
+		# ubah on on_update (insert and every save, K2), after jaga_izin's refusal
+		"on_update": ["bpt.peran.jaga_izin", "bpt.peran.ubah"],
 	},
 	# a Pertamina MOR user's region (User.bpt_mor); validate: no role of the other mode (replikasi/akun.py)
 	# (on_update too: `ignore_validate` skips validate)
