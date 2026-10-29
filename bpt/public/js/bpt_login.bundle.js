@@ -2,6 +2,22 @@
 // for the OTP app (akun._qr_login sends it instead of Frappe's QR e-mail). Frappe's login.js calls the
 // global continue_otp_app.
 frappe.ready(() => {
+	// Forgot-password on the cloud and the copy: akun.lupa_sandi answers Frappe's own "not allowed" (login.js
+	// writes it into the button) plus bpt_reset_ditolak, the Indonesian text (akun.RESET_DITOLAK), the same for
+	// every address; show that text instead.
+	const penangan = window.login && window.login.login_handlers;
+	if (penangan && typeof penangan[200] === "function") {
+		const asli200 = penangan[200];
+		penangan[200] = (data) => {
+			const teks = data && data.bpt_reset_ditolak;
+			if (typeof teks === "string" && teks && window.location.hash === "#forgot") {
+				$("section:visible .btn-primary").css("white-space", "normal");
+				window.login.set_status(teks, "red");
+				return;
+			}
+			return asli200(data);
+		};
+	}
 	const asli = window.continue_otp_app;
 	if (typeof asli !== "function") return;
 	window.continue_otp_app = (setup, qr) => {
