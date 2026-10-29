@@ -332,6 +332,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		2,
 		"_check probe on Alokasi Tabung, which is not replicated; rolled back",
 	),
+	("bpt/peran.py", 'frappe.db.set_value("Plant Floor"'): (2, "_check: L1 moved-BPT probe, rolled back"),
 	("bpt/replikasi/simpan.py", "insert into `tab{"): (1, "simpan: logged by catat_banyak at its end"),
 	("bpt/replikasi/arsip.py", "delete from `tab{"): (
 		2,

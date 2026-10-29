@@ -507,10 +507,10 @@ def ditolak(fn, siapa):
 
 
 def tanpa_cakupan() -> list[str]:
-	"""Enabled users `_tanpa_cakupan_saya` would refuse, judged from the database: a BPT User / Pemilik BPT / Paket Max
-	holder with no Company permission, an operator (not an owner) with no Plant Floor permission, and a Pertamina MOR
-	(without those roles) with no Plant Floor permission. Pertamina reads every BPT anyway. Without the refusal they
-	would see every BPT."""
+	"""Enabled users `_tanpa_cakupan_saya` would refuse, judged from the database: a BPT User / Pemilik
+	BPT / Paket Max holder with no Company or no Plant Floor permission (owners too, L1), and a Pertamina
+	MOR (without those roles) with no Plant Floor permission. Pertamina reads every BPT anyway. Without the
+	refusal they would see every BPT."""
 	bpt_peran = {OPERATOR, PEMILIK, MAX}
 	roles: dict[str, set] = {}
 	for r in frappe.get_all("Has Role", filters={"role": ("in", (*bpt_peran, PERTAMINA_MOR, PERTAMINA)), "parenttype": "User"},
