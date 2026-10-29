@@ -82,8 +82,9 @@ def plant_floor_changed(doc, method=None, *args):
 NAMA_HTML = ("<", ">", '"', "'", "&", "`")
 # fieldname that becomes the doc name, per doctype
 NAMA_FIELD = {"Workstation": "workstation_name", "Plant Floor": "floor_name", "Workstation Type": "workstation_type"}
-# other text fields drawn into HTML: the BPT code is a Select label on the owner's Pengguna screen (Frappe's Select
-# writes labels with .html()) and part of BPT Live's labels (leak hunt, Task 3 of the cloud accounts plan)
+# other text fields drawn into HTML: the BPT code is a Select label on the owner's Pengguna screen (Frappe's
+# Select writes labels with .html()) and part of BPT Live's labels (leak hunt, Task 3 of the cloud accounts
+# plan)
 TEKS_FIELD = {"Plant Floor": ("bpt_kode",)}
 
 
@@ -109,8 +110,8 @@ def nama_aman(doc, method=None, *args):
 
 def nama_tidak_aman() -> list[tuple[str, str]]:
 	"""(doctype, name) of every Workstation, Plant Floor and Workstation Type whose name, name field or
-	`TEKS_FIELD` holds an HTML character: values stored before `nama_aman` existed (or written past it) that BPT
-	Live or the Pengguna screen would still draw."""
+	`TEKS_FIELD` holds an HTML character: values stored before `nama_aman` existed (or written past it) that
+	BPT Live or the Pengguna screen would still draw."""
 	hasil = []
 	for dt, field in NAMA_FIELD.items():
 		for name, *nilai in frappe.get_all(dt, fields=["name", field, *TEKS_FIELD.get(dt, ())], as_list=True):

@@ -240,7 +240,8 @@ def hitung() -> dict[str, list]:
 
 def _salinan(b: dict[str, list]) -> dict[str, list]:
 	"""`b` plus what the mode shuts. Applied on top of the cached set, so a mode change never needs a cache
-	clear. An unknown mode fails closed: it shuts what a copy shuts AND keeps both Pengguna screens blocked."""
+	clear. An unknown mode fails closed: it shuts what a copy shuts AND keeps both Pengguna screens blocked.
+	"""
 	m = mode()
 	b = {**b, "page": sorted(set(b["page"]) | {p for p, di in HALAMAN_MODE.items() if m != di})}
 	if m not in MODE_PENGGUNA:
@@ -638,7 +639,9 @@ def _pangkas(bootinfo, b):
 	tetap = {s.lower() for s in SIDEBAR_TETAP}
 	if not _pengguna_terlihat():
 		tetap -= {PENGGUNA.lower()}
-		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != PENGGUNA]
+		bootinfo.desktop_icons = [
+			i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != PENGGUNA
+		]
 	if salinan_atau_asing():  # an unknown mode drops them too (fail closed, like `_salinan`)
 		tetap -= {"stock"}
 		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") not in SALINAN_IKON]
@@ -654,9 +657,9 @@ def _pangkas(bootinfo, b):
 
 def _pengguna_terlihat() -> bool:
 	"""Whether the Pengguna icon and sidebar stay in this user's boot. On the copy Frappe's own role check on
-	the icon (Admin Pertamina) decides. On the cloud only an owner keeps them, judged by its own Has Role rows:
-	Administrator holds every role and would see an icon leading to a screen that refuses it, and a System
-	Manager uses Frappe's Users. Any error hides them (the page's gate is the lock)."""
+	the icon (Admin Pertamina) decides. On the cloud only an owner keeps them, judged by its own Has Role
+	rows: Administrator holds every role and would see an icon leading to a screen that refuses it, and a
+	System Manager uses Frappe's Users. Any error hides them (the page's gate is the lock)."""
 	m = mode()
 	if m not in MODE_PENGGUNA:
 		return False
@@ -780,7 +783,9 @@ def _check():
 			with konfig_uji(bpt_mode=mode_uji):
 				for halaman, buka_di in (("pengguna-pertamina", "salinan"), ("pengguna-bengkel", "sumber")):
 					tutup = ditolak(m + "frappe.desk.desk_page.getpage", name=halaman)
-					assert tutup == (mode_uji != buka_di), f"{halaman} in {mode_uji!r}: open in {buka_di} only"
+					assert tutup == (mode_uji != buka_di), (
+						f"{halaman} in {mode_uji!r}: open in {buka_di} only"
+					)
 		assert HALAMAN_MODE == {"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber"}, HALAMAN_MODE
 		assert set(MODE_PENGGUNA) == set(HALAMAN_MODE.values())
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
@@ -811,7 +816,9 @@ def _check():
 				try:
 					boot_uji = frappe._dict(
 						desktop_icons=[{"label": x} for x in ikon],
-						workspace_sidebar_item={"pengguna": {"label": PENGGUNA, "items": list(item_pengguna)}},
+						workspace_sidebar_item={
+							"pengguna": {"label": PENGGUNA, "items": list(item_pengguna)}
+						},
 					)
 					_pangkas(boot_uji, blokir())
 				finally:

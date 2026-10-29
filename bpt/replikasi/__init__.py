@@ -41,10 +41,10 @@ def salinan_atau_asing() -> bool:
 
 
 def wajib_2fa() -> bool:
-	"""True wherever every Desk sign-in needs the OTP: the cloud (sumber), the copy (salinan) and any unknown mode
-	(fail closed). Only standalone (unset or empty) answers False, so the demo keeps its password sign-in. Unlike
-	`salinan_atau_asing()`, the source answers True here: the cloud is as strict about sign-in as the copy (spec
-	§7.2 A, Abel 2026-10-29), while its writes, tokens and screens stay the cloud's own."""
+	"""True wherever every Desk sign-in needs the OTP: the cloud (sumber), the copy (salinan) and any unknown
+	mode (fail closed). Only standalone (unset or empty) answers False, so the demo keeps its password
+	sign-in. Unlike `salinan_atau_asing()`, the source answers True here: the cloud is as strict about sign-in
+	as the copy (spec §7.2 A, Abel 2026-10-29), while its writes, tokens and screens stay the cloud's own."""
 	return mode() != "tunggal"
 
 

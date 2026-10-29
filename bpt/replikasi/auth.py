@@ -1,29 +1,32 @@
 """Token and OAuth hardening for the hybrid cloud/on-prem split (design: docs/superpowers/specs/
 2026-10-23-bpt-onprem-cloud-design.md, §6.2 layer 4 and §15 items 9-10). Why this module exists:
 
-Frappe runs every `before_request` hook inside `init_request`, BEFORE `validate_auth` turns an API key or OAuth
-bearer into a user (frappe/app.py: init_request() then validate_auth()). So during `peran.saring` a token-authenticated
-request is still Guest, and `peran._bebas` treats Guest as free: the tenant scope's hardening in `saring` is skipped for
-any request that authenticates by `Authorization: token key:secret` or an OAuth bearer. (`blokir.tolak` never looks at
-the user, so the module block still applies; native User Permissions also still filter lists. What is lost is saring's
-extra hardening.) On top of that, Frappe ships OAuth dynamic client registration ON, and its oauth2 endpoints are
-allow_guest, so any logged-in BPT user (or a stranger) can mint a bearer for themselves and ride that gap.
+Frappe runs every `before_request` hook inside `init_request`, BEFORE `validate_auth` turns an API key or
+OAuth bearer into a user (frappe/app.py: init_request() then validate_auth()). So during `peran.saring` a
+token-authenticated request is still Guest, and `peran._bebas` treats Guest as free: the tenant scope's
+hardening in `saring` is skipped for any request that authenticates by `Authorization: token key:secret` or an
+OAuth bearer. (`blokir.tolak` never looks at the user, so the module block still applies; native User
+Permissions also still filter lists. What is lost is saring's extra hardening.) On top of that, Frappe ships
+OAuth dynamic client registration ON, and its oauth2 endpoints are allow_guest, so any logged-in BPT user (or
+a stranger) can mint a bearer for themselves and ride that gap.
 
-The fix lives where the user is known: `auth_hooks` run inside `validate_auth`, after the key is resolved. BPT has no
-API integrations today, so the rule is simple and strict: a request that authenticated by Authorization header is
-refused unless the user is System Manager or Administrator (who are already outside the scope, `peran._bebas`). The
-replication user (role `replikasi.PERAN`) is one non-admin token caller: layer 4b lets it call only
-`sumber.METODE`, by token, in mode sumber, and refuses every other request of it: a session (cookie or `sid`), a
-header that is not exactly key:secret, or another user's key. A machine account (role `mesin.PERAN`, `_saring_mesin`)
-is the other one: only `mesin.METODE`, by its own token, in tunggal or sumber, with `Mesin BPT` as its only role and
-from its IP list when it has one. The OAuth provider is turned off in setup and blocked in `blokir`.
+The fix lives where the user is known: `auth_hooks` run inside `validate_auth`, after the key is resolved. BPT
+has no API integrations today, so the rule is simple and strict: a request that authenticated by Authorization
+header is refused unless the user is System Manager or Administrator (who are already outside the scope,
+`peran._bebas`). The replication user (role `replikasi.PERAN`) is one non-admin token caller: layer 4b lets it
+call only `sumber.METODE`, by token, in mode sumber, and refuses every other request of it: a session (cookie
+or `sid`), a header that is not exactly key:secret, or another user's key. A machine account (role
+`mesin.PERAN`, `_saring_mesin`) is the other one: only `mesin.METODE`, by its own token, in tunggal or sumber,
+with `Mesin BPT` as its only role and from its IP list when it has one. The OAuth provider is turned off in
+setup and blocked in `blokir`.
 
-On the cloud (mode sumber) only the replication user and machine accounts may authenticate by header: every Desk
-user, Administrator and System Managers included, signs in with the OTP there (`akun.py`), and a key skips it
-(leak-hunt R3 of the cloud-accounts plan). Standalone keeps the admins' tokens.
-On the copy (`replikasi.salinan_atau_asing`, an unknown mode included) no request may authenticate by header at all,
+On the cloud (mode sumber) only the replication user and machine accounts may authenticate by header: every
+Desk user, Administrator and System Managers included, signs in with the OTP there (`akun.py`), and a key
+skips it (leak-hunt R3 of the cloud-accounts plan). Standalone keeps the admins' tokens. On the copy
+(`replikasi.salinan_atau_asing`, an unknown mode included) no request may authenticate by header at all,
 Administrator included: an API key or bearer skips the OTP, and the copy requires 2FA for every user,
-Administrator included (`akun.py`; only a bench-made session skips it). The copy pulls from the cloud; nothing calls into it by token.
+Administrator included (`akun.py`; only a bench-made session skips it). The copy pulls from the cloud; nothing
+calls into it by token.
 """
 
 import hmac
@@ -81,8 +84,9 @@ def saring_token():
 	):
 		return
 	if replikasi.mode() == "sumber":
-		# the cloud requires the OTP of every Desk user, admins included, and a key or bearer skips it (leak-hunt R3
-		# of the cloud-accounts plan): only the replication user and machine accounts (above) keep a token there
+		# the cloud requires the OTP of every Desk user, admins included, and a key or bearer skips it
+		# (leak-hunt R3 of the cloud-accounts plan): only the replication user and machine accounts (above)
+		# keep a token there
 		replikasi.audit_terbatas("token", user, hasil="tolak:token-sumber", user=user, path=replikasi.jalur())
 		frappe.throw(TOLAK, frappe.PermissionError)
 	# any Desk user can send a token header with its cookie in a loop: one line per minute, so it can't flush the log
@@ -344,10 +348,11 @@ def _check():
 					)
 				else:
 					assert code == 403 and TOLAK in str(data), (
-						f"a System Manager's {cara.split()[0]} worked in mode {mode_uji!r}: {code} {str(data)[:200]}"
+						f"a System Manager's {cara.split()[0]} worked in mode {mode_uji!r}: "
+						f"{code} {str(data)[:200]}"
 					)
-		# a System Manager's OAuth bearer is a header sign-in too: standalone takes it, the cloud refuses it (fix round
-		# 2 F2 of the cloud-accounts plan)
+		# a System Manager's OAuth bearer is a header sign-in too: standalone takes it, the cloud refuses it
+		# (fix round 2 F2 of the cloud-accounts plan)
 		klien_oauth = frappe.get_doc(
 			doctype="OAuth Client",
 			app_name="Cek BPT",

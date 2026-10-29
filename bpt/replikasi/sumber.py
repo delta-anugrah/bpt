@@ -749,10 +749,11 @@ def _check_halaman():
 def _check():
 	"""Self-check: `bench --site bpt.localhost execute bpt.replikasi.sumber._check`.
 
-	Real HTTP through Frappe's WSGI app, like `auth._check`, so it COMMITS: it runs only on a standalone site (real
-	config) with an empty Log Replikasi table, and deletes its throwaway user, key file and rate-limit key in
-	`finally`. The cloud part runs with the cloud's real 2FA settings (`akun.dua_faktor_uji`, put back afterwards):
-	the tokens must still pass (Review Focus 3 of the cloud-accounts plan), the sign-ins take the OTP step."""
+	Real HTTP through Frappe's WSGI app, like `auth._check`, so it COMMITS: it runs only on a standalone site
+	(real config) with an empty Log Replikasi table, and deletes its throwaway user, key file and rate-limit
+	key in `finally`. The cloud part runs with the cloud's real 2FA settings (`akun.dua_faktor_uji`, put back
+	afterwards): the tokens must still pass (Review Focus 3 of the cloud-accounts plan), the sign-ins take the
+	OTP step."""
 	import glob
 	import os
 	import re
@@ -977,9 +978,9 @@ def _check():
 			)
 			frappe.db.rollback()
 			assert not frappe.db.count("Sessions", {"user": AKUN_UJI}), "a password alone made a session"
-			# with the OTP: Frappe logs in inside init_request, before validate_auth, so the gate refuses the login
-			# request itself: the user authenticated (its name is in the body) yet got a 403, and the session
-			# cookie it was issued is refused too
+			# with the OTP: Frappe logs in inside init_request, before validate_auth, so the gate refuses the
+			# login request itself: the user authenticated (its name is in the body) yet got a 403, and the
+			# session cookie it was issued is refused too
 			code, _, body = masuk_otp(c, AKUN_UJI, pw)
 			assert code == 403 and "Replikasi BPT" in body and id_dari(body), (
 				f"OTP login of the replication user: {code} {body[:200]}"

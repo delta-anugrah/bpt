@@ -1,34 +1,36 @@
-"""The owner's account screen on the cloud (design: docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md
-§7.2 B, Abel 2026-10-29): a Pemilik BPT manages the operators of its own company (BPT User, plus the Paket Max that
-`peran.atur` gives by the company's package) without waiting for our team. Page `pengguna-bengkel` (Task 3) draws it.
+"""The owner's account screen on the cloud (design:
+docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md §7.2 B, Abel 2026-10-29): a Pemilik BPT manages
+the operators of its own company (BPT User, plus the Paket Max that `peran.atur` gives by the company's
+package) without waiting for our team. Page `pengguna-bengkel` (Task 3) draws it.
 
-Why a module of its own: the target rule differs from Admin Pertamina's (`akun._kelola`, a role rule on the copy).
-Here a target is judged by role AND scope: every Has Role row among `PERAN_OPERATOR` with BPT User among them,
-exactly one Company permission (the owner's company) and Plant Floor permissions only to that company's BPTs
-(`kelola`). Anything else (another company's operator, an owner, the owner itself, Administrator, a System Manager,
-a machine, the replication user, a role written with SQL, an operator scoped to two companies or to another
-company's BPT or holding any permission outside the owner's company, a user with no role) is the same "Tidak
-diizinkan." through `akun._tidak`, with the reason only in `logs/bpt.akun.log`. One oracle is accepted (as on the Admin
-Pertamina screen): `simpan_user` creates an account for an unused e-mail and refuses one that exists, so an owner
-learns that an e-mail has an account on the cloud; per-owner limits (`BATAS`) keep that slow. The caller is judged
-the same way (`_jaga`): mode exactly sumber (a typo closes the screen), the owner's own Has Role rows hold Pemilik BPT, and it has exactly one Company permission; Administrator is not an owner
-(it has the bench).
+Why a module of its own: the target rule differs from Admin Pertamina's (`akun._kelola`, a role rule on the
+copy). Here a target is judged by role AND scope: every Has Role row among `PERAN_OPERATOR` with BPT User
+among them, exactly one Company permission (the owner's company) and Plant Floor permissions only to that
+company's BPTs (`kelola`). Anything else (another company's operator, an owner, the owner itself,
+Administrator, a System Manager, a machine, the replication user, a role written with SQL, an operator scoped
+to two companies or to another company's BPT or holding any permission outside the owner's company, a user
+with no role) is the same "Tidak diizinkan." through `akun._tidak`, with the reason only in
+`logs/bpt.akun.log`. One oracle is accepted (as on the Admin Pertamina screen): `simpan_user` creates an
+account for an unused e-mail and refuses one that exists, so an owner learns that an e-mail has an account on
+the cloud; per-owner limits (`BATAS`) keep that slow. The caller is judged the same way (`_jaga`): mode
+exactly sumber (a typo closes the screen), the owner's own Has Role rows hold Pemilik BPT, and it has exactly
+one Company permission; Administrator is not an owner (it has the bench).
 
-The machinery is `akun.py`'s, reused, not copied: the audit log and the throttled refusal, the input checks, the
-temporary password and its gate (`akun.beri_sandi_sementara`, marker, 24 h expiry, `ganti_sandi`), the OTP reset
-(`akun.lupakan_otp`), `_tertutup` around every method that holds a password, and the scope (`peran.atur`, the same
-call the seed makes). On the cloud /login shows the enrolment QR only to an account with a fresh temporary password
-(`akun._boleh_daftar`), so `reset_2fa` also issues one and returns it, and the page asks `sandi_sementara` right after
-creating an active operator (the pattern of `pengguna.bundle.js`).
+The machinery is `akun.py`'s, reused, not copied: the audit log and the throttled refusal, the input checks,
+the temporary password and its gate (`akun.beri_sandi_sementara`, marker, 24 h expiry, `ganti_sandi`), the OTP
+reset (`akun.lupakan_otp`), `_tertutup` around every method that holds a password, and the scope
+(`peran.atur`, the same call the seed makes). On the cloud /login shows the enrolment QR only to an account
+with a fresh temporary password (`akun._boleh_daftar`), so `reset_2fa` also issues one and returns it, and the
+page asks `sandi_sementara` right after creating an active operator (the pattern of `pengguna.bundle.js`).
 
-Leak hunt 2026-10-29 (H1-H5): an account created here carries `User.bpt_dibuat_pemilik` (the owner's company), and
-`akun.cek_user`/`cek_peran_baru`/`peran.atur` keep it that company's operator for good, so an owner can't pre-create
-an e-mail our team later makes an owner or a System Manager; per-owner limits per hour on new accounts (Frappe's
-`throttle_user_creation` is site-wide, one owner could use it up for everyone) and on temporary passwords and 2FA
-resets (the new-account limit counts new accounts only: at it an owner still edits and deactivates its operators);
-`kelola` refuses a target holding any User Permission outside the owner's company or marked by another company.
-Round 2: `peran.jaga_izin` (User Permission validate) keeps every scope permission of a marked account inside its
-company, inserted or edited.
+Leak hunt 2026-10-29 (H1-H5): an account created here carries `User.bpt_dibuat_pemilik` (the owner's company),
+and `akun.cek_user`/`cek_peran_baru`/`peran.atur` keep it that company's operator for good, so an owner can't
+pre-create an e-mail our team later makes an owner or a System Manager; per-owner limits per hour on new
+accounts (Frappe's `throttle_user_creation` is site-wide, one owner could use it up for everyone) and on
+temporary passwords and 2FA resets (the new-account limit counts new accounts only: at it an owner still edits
+and deactivates its operators); `kelola` refuses a target holding any User Permission outside the owner's
+company or marked by another company. Round 2: `peran.jaga_izin` (User Permission validate) keeps every scope
+permission of a marked account inside its company, inserted or edited.
 """
 
 import frappe
@@ -38,7 +40,8 @@ from bpt.replikasi import akun, mode
 
 PERAN_OPERATOR = akun.PERAN_OPERATOR
 HALAMAN = "pengguna-bengkel"
-# per owner per `JENDELA` seconds: new accounts ("buat") and temporary passwords + 2FA resets together ("sandi")
+# per owner per `JENDELA` seconds: new accounts ("buat") and temporary passwords + 2FA resets together
+# ("sandi")
 BATAS = {"buat": 10, "sandi": 10}
 JENDELA = 3600
 
@@ -85,8 +88,9 @@ def _izin(user: str, allow: str) -> list[str]:
 
 
 def kelola(user: str, company: str) -> bool:
-	"""Whether the owner of `company` may manage this account: an operator of that company and nothing more. Judged
-	from the database's own Has Role and User Permission rows (a role or a permission written with SQL counts)."""
+	"""Whether the owner of `company` may manage this account: an operator of that company and nothing more.
+	Judged from the database's own Has Role and User Permission rows (a role or a permission written with SQL
+	counts)."""
 	if not user or user in akun.BEBAS:
 		return False
 	if akun.dibuat_pemilik(user) not in (None, company):  # another company's owner made it (I2)
@@ -167,10 +171,10 @@ def daftar() -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict:
-	"""Create or change one operator of the owner's company: name, BPT, active. A new account gets exactly BPT User,
-	System User, no welcome mail (its reset key would skip the OTP) and no password (`sandi_sementara` gives the
-	first). An existing one keeps its roles; `peran.atur` then writes the scope and gives or takes Paket Max by the
-	package. Every check comes before the first write."""
+	"""Create or change one operator of the owner's company: name, BPT, active. A new account gets exactly BPT
+	User, System User, no welcome mail (its reset key would skip the OTP) and no password (`sandi_sementara`
+	gives the first). An existing one keeps its roles; `peran.atur` then writes the scope and gives or takes
+	Paket Max by the package. Every check comes before the first write."""
 	aksi = "pemilik:simpan_user"
 	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
 	email, nama, aktif = akun._email(email, aksi), akun._nama(nama), akun._aktif(aktif)
@@ -186,7 +190,8 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 		lama = frappe.db.get_value("User", ada, ["first_name", "enabled"], as_dict=True)
 		sebelum = {"nama": lama.first_name, "bpt": _bpt(ada), "aktif": int(bool(lama.enabled))}
 		doc = frappe.get_doc("User", ada)
-		# a Role Profile would replace the roles at validate, a custom User Type too: neither may change them here
+		# a Role Profile would replace the roles at validate, a custom User Type too: neither may change them
+		# here
 		doc.set("role_profiles", [])
 		doc.role_profile_name = None
 		# save() writes every column: put back the password state the database holds under the lock (a
@@ -226,9 +231,9 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 @frappe.whitelist(methods=["POST"])
 @akun._tertutup("pemilik:sandi_sementara")
 def sandi_sementara(email: str) -> str:
-	"""A temporary password for the operator, returned once (never logged). The operator must change it at its next
-	sign-in (`akun._gerbang_sandi`), it stops signing in after `akun.JAM_SEMENTARA` hours, and while it is fresh /login
-	shows an unenrolled operator its QR."""
+	"""A temporary password for the operator, returned once (never logged). The operator must change it at its
+	next sign-in (`akun._gerbang_sandi`), it stops signing in after `akun.JAM_SEMENTARA` hours, and while it
+	is fresh /login shows an unenrolled operator its QR."""
 	aksi = "pemilik:sandi_sementara"
 	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
 	if _batas_habis("sandi", owner):  # before the lookup: no oracle at the limit (H4)
@@ -243,9 +248,9 @@ def sandi_sementara(email: str) -> str:
 @frappe.whitelist(methods=["POST"])
 @akun._tertutup("pemilik:reset_2fa")
 def reset_2fa(email: str) -> str:
-	"""A lost phone: forget the operator's OTP enrolment (its sessions and sign-ins in progress end) and give it a
-	temporary password, returned once: on the cloud only a fresh temporary password sees the enrolment QR on /login,
-	and whoever knew the old password must not enrol first."""
+	"""A lost phone: forget the operator's OTP enrolment (its sessions and sign-ins in progress end) and give
+	it a temporary password, returned once: on the cloud only a fresh temporary password sees the enrolment QR
+	on /login, and whoever knew the old password must not enrol first."""
 	aksi = "pemilik:reset_2fa"
 	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
 	if _batas_habis("sandi", owner):  # before the lookup: no oracle at the limit (H4)
@@ -264,7 +269,8 @@ UJI = tuple(f"cek-pemilik-{x}@contoh.invalid" for x in "abcdefghijklmnopqrstuvwx
 
 
 def _up(user: str, allow: str, nilai: str):
-	"""A User Permission written past `peran.sinkron` (which would re-derive the scope): the odd shapes the check needs."""
+	"""A User Permission written past `peran.sinkron` (which would re-derive the scope): the odd shapes the
+	check needs."""
 	frappe.flags.bpt_peran = True
 	try:
 		frappe.get_doc(
@@ -281,12 +287,13 @@ def _up(user: str, allow: str, nilai: str):
 
 
 def _check():
-	"""Self-check: `bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check`. Rolled back (the log lines it
-	writes stay, they hold no password). Fakes the cloud (`konfig_uji(bpt_mode="sumber")`) and acts as a throwaway owner
-	of SMD: the whitelist, the mode, the callers refused, creating and changing an operator (scope, Paket Max by the
-	package, sessions), Review Focus 1 (odd operators of the owner's company and every other account refused by every
-	method and missing from `daftar`) and 2 (another company's BPT writes nothing), the temporary password, the 2FA
-	reset, extra arguments, and the audit log. Needs `seed_demo` (SMD and MBD)."""
+	"""Self-check: `bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check`. Rolled back (the
+	log lines it writes stay, they hold no password). Fakes the cloud (`konfig_uji(bpt_mode="sumber")`) and
+	acts as a throwaway owner of SMD: the whitelist, the mode, the callers refused, creating and changing an
+	operator (scope, Paket Max by the package, sessions), Review Focus 1 (odd operators of the owner's company
+	and every other account refused by every method and missing from `daftar`) and 2 (another company's BPT
+	writes nothing), the temporary password, the 2FA reset, extra arguments, and the audit log. Needs
+	`seed_demo` (SMD and MBD)."""
 	import os
 
 	from frappe.twofactor import get_default, set_default
@@ -357,7 +364,8 @@ def _check():
 			get_default(f"{user}_otpsecret"),
 			frappe.db.count("Sessions", {"user": user}),
 			frappe.db.sql(
-				"select password from `__Auth` where doctype = 'User' and name = %s and fieldname = 'password'",
+				"select password from `__Auth` where doctype = 'User' and name = %s "
+				"and fieldname = 'password'",
 				user,
 			),
 		)
@@ -431,7 +439,8 @@ def _check():
 			akun._user_uji(kosong)  # no role at all, scoped to SMD
 			_up(kosong, "Company", smd)
 			_up(kosong, "Plant Floor", pf_smd.name)
-			# H5: an SMD operator with one more permission outside SMD (a station, a gudang) or of another kind
+			# H5: an SMD operator with one more permission outside SMD (a station, a gudang) or of another
+			# kind
 			ws_mbd = frappe.db.get_value("Workstation", {"plant_floor": pf_mbd.name}, "name")
 			gd_mbd = frappe.db.get_value("Warehouse", {"company": mbd}, "name")
 			assert ws_mbd and gd_mbd, "no MBD station or gudang: run bpt.setup.seed_demo first"
@@ -460,7 +469,8 @@ def _check():
 						)
 			assert not frappe.db.exists("User", baru)
 
-			# 2. the caller: an operator, a System Manager, Administrator, Guest, an owner with no or two companies
+			# 2. the caller: an operator, a System Manager, Administrator, Guest, an owner with no or two
+			# companies
 			for siapa in (op_smd, sysman, "Administrator", "Guest", tanpa, dua_pemilik, mesin_u, repl):
 				frappe.set_user(siapa)
 				for fn, arg in metode(baru):
@@ -650,8 +660,8 @@ def _check():
 			from bpt.utils import NAMA_HTML
 
 			assert not any(c in x["nama"] + x["kode"] for x in d["bpt"] for c in NAMA_HTML), d["bpt"]
-			# derived from the seed, not from kelola: users with BPT User whose only Company permission is SMD and
-			# whose BPTs are SMD's, none of this check's odd ones
+			# derived from the seed, not from kelola: users with BPT User whose only Company permission is SMD
+			# and whose BPTs are SMD's, none of this check's odd ones
 			op_seed = {
 				u
 				for u in frappe.get_all(
@@ -724,7 +734,8 @@ def _check():
 			assert ditolak(lambda: reset_2fa(baru)), "reset_2fa and sandi_sementara are not counted together"
 			lepas_batas(pemilik)
 
-			# H2/I3: new accounts, 10 an hour per owner; at the limit it still edits and deactivates its operators
+			# H2/I3: new accounts, 10 an hour per owner; at the limit it still edits and deactivates its
+			# operators
 			frappe.cache.set(_kunci_batas("buat", pemilik), BATAS["buat"])
 			assert ditolak(lambda: simpan_user(baru3, "X", pf_smd.name)), "a new account past the limit"
 			assert not frappe.db.exists("User", baru3)
@@ -778,11 +789,12 @@ UJI_HTTP = tuple(f"cek-pemilik-http-{x}@contoh.invalid" for x in "abcd")
 
 
 def _check_http() -> str:
-	"""Part 2, commits: real requests through the WSGI app on a faked cloud (`konfig_uji` + `akun.dua_faktor_uji`,
-	restored in `finally`). A throwaway SMD owner signs in with its OTP and posts `simpan_user` with extra form
-	fields (roles, a role profile, a user type, a password, the marker): no extra role, no password, the marker is
-	SMD; `daftar` answers its session. The owner's API token, as `token` and as `Basic`, gets nothing from any of the
-	four methods. Refuses unless the real site is standalone with an empty Log Replikasi (like `akun._check`)."""
+	"""Part 2, commits: real requests through the WSGI app on a faked cloud (`konfig_uji` +
+	`akun.dua_faktor_uji`, restored in `finally`). A throwaway SMD owner signs in with its OTP and posts
+	`simpan_user` with extra form fields (roles, a role profile, a user type, a password, the marker): no
+	extra role, no password, the marker is SMD; `daftar` answers its session. The owner's API token, as
+	`token` and as `Basic`, gets nothing from any of the four methods. Refuses unless the real site is
+	standalone with an empty Log Replikasi (like `akun._check`)."""
 	import base64
 
 	import frappe.app
@@ -835,8 +847,9 @@ def _check_http() -> str:
 		)
 
 	def tunggu_kontak():
-		"""User.on_update enqueues `create_contact` after commit, so a worker makes the Contact a moment later: wait
-		up to 15 s for this check's jobs and drop any still queued, so the cleanup finds every Contact."""
+		"""User.on_update enqueues `create_contact` after commit, so a worker makes the Contact a moment
+		later: wait up to 15 s for this check's jobs and drop any still queued, so the cleanup finds every
+		Contact."""
 		import time
 
 		from frappe.utils.background_jobs import get_queue, get_queue_list, get_running_jobs_in_queue
@@ -884,8 +897,8 @@ def _check_http() -> str:
 				)
 			if frappe.db.exists("User", email):
 				frappe.delete_doc("User", email, force=True, ignore_permissions=True, delete_permanently=True)
-			# what deleting leaves: User's on_trash deletes its Notification Settings into Deleted Document, and
-			# every delete writes a "Deleted" feed Comment whose subject ends with the name
+			# what deleting leaves: User's on_trash deletes its Notification Settings into Deleted Document,
+			# and every delete writes a "Deleted" feed Comment whose subject ends with the name
 			for nama in (email, *kontak):
 				frappe.db.delete("Version", {"docname": nama})
 				frappe.db.delete("Comment", {"reference_name": nama})

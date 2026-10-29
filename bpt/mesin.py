@@ -1025,8 +1025,8 @@ def _check_wsgi():
 				code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
 				assert code == 429, f"over the per-machine limit: {code}"
 			frappe.cache.delete(_kunci_batas(email))
-			# the cloud with its real 2FA settings on (role All flagged): a token never meets the OTP (Review Focus 3
-			# of the cloud-accounts plan)
+			# the cloud with its real 2FA settings on (role All flagged): a token never meets the OTP (Review
+			# Focus 3 of the cloud-accounts plan)
 			from bpt.replikasi import akun
 
 			with akun.dua_faktor_uji("sumber"), konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=GERBANG_UJI):

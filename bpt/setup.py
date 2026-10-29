@@ -129,10 +129,12 @@ def ensure_setup():
 				# the payload (bpt/mesin.py). Permlevel 1 and read only: nobody re-points it from User Settings
 				dict(fieldname="bpt_mesin_bpt", fieldtype="Link", label="BPT Mesin", options="Plant Floor",
 					insert_after="bpt_mor", permlevel=1, read_only=1, no_copy=1, print_hide=1, report_hide=1),
-				# the company whose owner created this account on its Pengguna screen (replikasi/akun_pemilik.py): such an
-				# account stays that company's operator for good (akun.cek_user, peran.atur). Set at insert only
-				dict(fieldname="bpt_dibuat_pemilik", fieldtype="Link", label="Dibuat Pemilik", options="Company",
-					insert_after="bpt_mesin_bpt", permlevel=1, read_only=1, hidden=1, no_copy=1, print_hide=1, report_hide=1),
+				# the company whose owner created this account on its Pengguna screen
+				# (replikasi/akun_pemilik.py): such an account stays that company's operator for good
+				# (akun.cek_user, peran.atur). Set at insert only
+				dict(fieldname="bpt_dibuat_pemilik", fieldtype="Link", label="Dibuat Pemilik",
+					options="Company", insert_after="bpt_mesin_bpt", permlevel=1, read_only=1, hidden=1,
+					no_copy=1, print_hide=1, report_hide=1),
 			],
 			"Workstation": [
 				dict(
