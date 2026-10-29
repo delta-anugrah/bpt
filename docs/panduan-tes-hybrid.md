@@ -350,11 +350,11 @@ Ganti `ABEL_ADMIN` di bawah dengan email tes, mis. `abel.admin@contoh.test`.
 
 **D7. Tambah akun Pertamina dan Pertamina MOR**
 - Langkah: **Tambah Pengguna**. Pertama: email `tes.pertamina@contoh.test`, nama bebas, Peran **Pertamina**, Simpan. Kedua: `tes.mor3@contoh.test`, Peran **Pertamina MOR**, MOR **MOR 3**, Simpan.
-- Hasil yang benar: muncul "Akun dibuat. Beri sandi sementara supaya bisa masuk." dan akun masuk daftar. Untuk Pertamina MOR, MOR wajib diisi (kosong ditolak).
+- Hasil yang benar: akun masuk daftar dan dialog **Sandi Sementara** langsung muncul (akun aktif), jadi nggak perlu klik Sandi sementara lagi. Akun nonaktif: cuma alert "Akun dibuat (nonaktif)". Untuk Pertamina MOR, MOR wajib diisi (kosong ditolak).
 - Kalau salah: catat pesan.
 
 **D8. Sandi sementara untuk akun baru**
-- Langkah: di baris akun tes, klik **Sandi sementara**, konfirmasi.
+- Langkah: buat sandi baru untuk akun yang sudah ada: di baris akun tes, klik **Sandi sementara**, konfirmasi.
 - Hasil yang benar: dialog **Sandi Sementara** menampilkan sandi sekali ("hanya tampil sekali, berlaku 24 jam, wajib diganti"). Tombol "Salin dan tutup". Klik lagi tombol itu: sandi LAIN (yang lama mati).
 - Kalau salah: catat.
 

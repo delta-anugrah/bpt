@@ -85,10 +85,10 @@ bpt.pengguna.pasang = function (page) {
 		const d = new frappe.ui.Dialog({
 			title: baru ? "Tambah Pengguna" : "Ubah Pengguna",
 			fields: [
-				{ fieldname: "email", label: "Email", fieldtype: "Data", options: "Email", reqd: 1, read_only: baru ? 0 : 1, default: b?.email },
+				{ fieldname: "email", label: "Surel / Email", fieldtype: "Data", options: "Email", reqd: 1, read_only: baru ? 0 : 1, default: b?.email },
 				{ fieldname: "nama", label: "Nama", fieldtype: "Data", reqd: 1, default: b?.nama },
 				{ fieldname: "peran", label: "Peran", fieldtype: "Select", options: PERAN.join("\n"), reqd: 1, default: b?.peran || "Pertamina" },
-				{ fieldname: "mor", label: "MOR", fieldtype: "Select", options: ["", ...MOR].join("\n"), default: b?.mor, depends_on: "eval:doc.peran=='Pertamina MOR'", mandatory_depends_on: "eval:doc.peran=='Pertamina MOR'" },
+				{ fieldname: "mor", label: "MOR (Marketing Operation Region)", description: "Wilayah Pertamina: akun ini hanya melihat BPT di wilayah ini.", fieldtype: "Select", options: ["", ...MOR].join("\n"), default: b?.mor, depends_on: "eval:doc.peran=='Pertamina MOR'", mandatory_depends_on: "eval:doc.peran=='Pertamina MOR'" },
 				{ fieldname: "aktif", label: "Aktif", fieldtype: "Check", default: b ? b.aktif : 1 },
 				{ fieldname: "pesan", fieldtype: "HTML", options: '<div class="text-danger galat-form"></div>' },
 			],
@@ -100,7 +100,16 @@ bpt.pengguna.pasang = function (page) {
 					d.hide();
 					galat();
 					muat();
-					if (baru) frappe.show_alert({ message: "Akun dibuat. Beri sandi sementara supaya bisa masuk.", indicator: "green" });
+					if (baru && v.aktif) {
+						// a new account has no password: hand out its temporary one right away (Abel 2026-10-29)
+						try {
+							tampil_sandi(v.email, await panggil("sandi_sementara", { email: v.email }));
+						} catch (e) {
+							frappe.show_alert({ message: "Akun dibuat. Beri sandi sementara supaya bisa masuk.", indicator: "orange" });
+						}
+					} else if (baru) {
+						frappe.show_alert({ message: "Akun dibuat (nonaktif). Beri sandi sementara setelah diaktifkan.", indicator: "green" });
+					}
 				} catch (e) {
 					d.$wrapper.find(".galat-form").text(e.message);
 					d.get_primary_btn().prop("disabled", false);
@@ -113,24 +122,27 @@ bpt.pengguna.pasang = function (page) {
 	function sandi(b) {
 		frappe.confirm(`Buat sandi sementara untuk ${esc(b.nama)}? Sandi lama tidak berlaku lagi dan sesinya diakhiri.`, async () => {
 			try {
-				const pw = await panggil("sandi_sementara", { email: b.email });
-				const d = new frappe.ui.Dialog({
-					title: "Sandi Sementara",
-					fields: [
-						{ fieldtype: "HTML", options: `<p>Sandi untuk <b>${esc(b.email)}</b>. Sandi ini hanya tampil sekali, berlaku 24 jam, dan wajib diganti saat masuk pertama.</p>
-							<p><code style="font-size:1.3em;user-select:all">${esc(pw)}</code></p>` },
-					],
-					primary_action_label: "Salin dan tutup",
-					primary_action: () => {
-						frappe.utils.copy_to_clipboard(pw);
-						d.hide();
-					},
-				});
-				d.show();
+				tampil_sandi(b.email, await panggil("sandi_sementara", { email: b.email }));
 			} catch (e) {
 				galat(e);
 			}
 		});
+	}
+
+	function tampil_sandi(email, pw) {
+		const d = new frappe.ui.Dialog({
+			title: "Sandi Sementara",
+			fields: [
+				{ fieldtype: "HTML", options: `<p>Sandi untuk <b>${esc(email)}</b>. Sandi ini hanya tampil sekali, berlaku 24 jam, dan wajib diganti saat masuk pertama.</p>
+					<p><code style="font-size:1.3em;user-select:all">${esc(pw)}</code></p>` },
+			],
+			primary_action_label: "Salin dan tutup",
+			primary_action: () => {
+				frappe.utils.copy_to_clipboard(pw);
+				d.hide();
+			},
+		});
+		d.show();
 	}
 
 	function dua(b) {
