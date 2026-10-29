@@ -18,6 +18,9 @@ header that is not exactly key:secret, or another user's key. A machine account 
 is the other one: only `mesin.METODE`, by its own token, in tunggal or sumber, with `Mesin BPT` as its only role and
 from its IP list when it has one. The OAuth provider is turned off in setup and blocked in `blokir`.
 
+On the cloud (mode sumber) only the replication user and machine accounts may authenticate by header: every Desk
+user, Administrator and System Managers included, signs in with the OTP there (`akun.py`), and a key skips it
+(leak-hunt R3 of the cloud-accounts plan). Standalone keeps the admins' tokens.
 On the copy (`replikasi.salinan_atau_asing`, an unknown mode included) no request may authenticate by header at all,
 Administrator included: an API key or bearer skips the OTP, and the copy requires 2FA for every user,
 Administrator included (`akun.py`; only a bench-made session skips it). The copy pulls from the cloud; nothing calls into it by token.
@@ -73,8 +76,15 @@ def saring_token():
 		return
 	if not _pakai_token():
 		return
-	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
+	if replikasi.mode() == "tunggal" and (
+		user == "Administrator" or "System Manager" in frappe.get_roles(user)
+	):
 		return
+	if replikasi.mode() == "sumber":
+		# the cloud requires the OTP of every Desk user, admins included, and a key or bearer skips it (leak-hunt R3
+		# of the cloud-accounts plan): only the replication user and machine accounts (above) keep a token there
+		replikasi.audit_terbatas("token", user, hasil="tolak:token-sumber", user=user, path=replikasi.jalur())
+		frappe.throw(TOLAK, frappe.PermissionError)
 	# any Desk user can send a token header with its cookie in a loop: one line per minute, so it can't flush the log
 	replikasi.audit_terbatas("token", user, hasil="tolak:token", user=user, path=replikasi.jalur())
 	frappe.throw(TOLAK, frappe.PermissionError)
@@ -301,7 +311,8 @@ def _check():
 		)
 
 		# 4. the copy: no header sign-in at all, a System Manager's key and the same key as Basic included (a token
-		#    skips the OTP the copy requires); standalone and the source still take it. An unknown mode is a copy.
+		#    skips the OTP the copy requires), nor on the cloud (it requires the OTP too: leak-hunt R3 of the
+		#    cloud-accounts plan); standalone still takes it. An unknown mode is a copy.
 		import base64
 
 		from bpt.replikasi import konfig_uji
@@ -321,7 +332,7 @@ def _check():
 		).insert(ignore_permissions=True)
 		frappe.db.commit()
 		basic = "Basic " + base64.b64encode(f"{k2}:{s2}".encode()).decode()
-		for mode_uji, boleh in (("tunggal", True), ("sumber", True), ("salinan", False), ("Salinan", False)):
+		for mode_uji, boleh in (("tunggal", True), ("sumber", False), ("salinan", False), ("Salinan", False)):
 			for cara in (f"token {k2}:{s2}", basic):
 				frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_ADMIN))
 				with konfig_uji(bpt_mode=mode_uji):
@@ -333,7 +344,7 @@ def _check():
 					)
 				else:
 					assert code == 403 and TOLAK in str(data), (
-						f"a System Manager's {cara.split()[0]} worked on the copy ({mode_uji!r}): {code} {str(data)[:200]}"
+						f"a System Manager's {cara.split()[0]} worked in mode {mode_uji!r}: {code} {str(data)[:200]}"
 					)
 		# the held-back count of a throttled refusal keeps its TTL fresh on every hold (a short TTL here: the real one
 		# is minutes): a hold, 2 s, a hold, 2 s past the first one's expiry -> the count is still there and is carried
