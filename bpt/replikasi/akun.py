@@ -52,9 +52,15 @@ see above): it sets the password and a server-side marker (`User.bpt_sandi_semen
 marker is set `tolak_sesi` refuses every request but `ganti_sandi`, logout and the Desk shell that draws the
 non-dismissable change-password dialog. Only `ganti_sandi` clears it, and a temporary password older than
 `JAM_SEMENTARA` hours no longer signs in. Every action writes one JSON line (never a password) to logs/bpt.akun.log.
+The marker says a temporary password was issued, not that the stored password is still it (leak hunt
+N1): wherever 2FA is required Frappe's forgot-password and `update_password` are refused (`lupa_sandi`,
+`perbarui_sandi`, hooks.py overrides), and `_boleh_daftar` shows the QR to a marked account only while its
+stored password is the one `beri_sandi_sementara` set (`ikat_sandi`, `_sandi_terikat`).
 """
 
 import functools
+import hashlib
+import hmac
 import json
 import logging
 import re
@@ -119,6 +125,17 @@ STATUS_SANDI = (
 PERAN_OPERATOR = frozenset({peran.OPERATOR, peran.MAX})
 FIELD_PEMILIK = "bpt_dibuat_pemilik"  # User field (Link Company, permlevel 1): the owner's company that created it
 JAM_SEMENTARA = 24  # a temporary password older than this no longer signs in
+# Frappe's `__2fa` default (never sent in boot, unlike global defaults) holding a keyed fingerprint of the
+# password hash `beri_sandi_sementara` set: the marker says a temporary password was issued, this says the
+# password now stored is still that one (leak-hunt N1: a forgot-password reset kept a fresh marker and
+# enrolled a phone)
+SIDIK_SANDI = "{}_bpt_sandi_sementara"
+# Frappe's self-service password doors, refused wherever 2FA is required (`lupa_sandi`, `perbarui_sandi`): a
+# reset key sets the password without our marker or OTP; `ganti_sandi` is the one way to change one there
+METODE_RESET = (
+	"frappe.core.doctype.user.user.reset_password",
+	"frappe.core.doctype.user.user.update_password",
+)
 SANDI_MIN = 10
 SKOR_MIN = 2  # zxcvbn score (0-4) a new password needs at least, whatever the System Settings say
 DAFTAR_MAKS = 1000
@@ -290,6 +307,8 @@ def _boleh_daftar(user: str) -> bool:
 	tanda = _tanda(user)
 	if mode() != "salinan" and not tanda:
 		return False
+	if tanda and not _sandi_terikat(user):
+		return False  # the password changed after the temporary one was issued (N1), in every mode
 	return not (mesin.PERAN in peran_ini or terlarang(peran_ini) or _kedaluwarsa(tanda))
 
 
@@ -527,6 +546,90 @@ def _tanda(user: str):
 		raise
 
 
+def _sidik_sandi(user: str) -> str | None:
+	"""A keyed fingerprint (HMAC-SHA256 with the site's encryption key) of the user's stored password hash, or
+	None without one. passlib salts every hash, so any new password, the same text included, gives another."""
+	from frappe.utils.password import Auth, get_encryption_key
+
+	baris = (
+		frappe.qb.from_(Auth)
+		.select(Auth.password)
+		.where((Auth.doctype == "User") & (Auth.name == user) & (Auth.fieldname == "password"))
+		.run()
+	)
+	if not baris or not baris[0][0]:
+		return None
+	return hmac.new(
+		get_encryption_key().encode(), frappe.safe_encode(baris[0][0]), hashlib.sha256
+	).hexdigest()
+
+
+def ikat_sandi(user: str) -> None:
+	"""Remember which stored password is the temporary one (`beri_sandi_sementara`, right after it is set)."""
+	from frappe.twofactor import set_default
+
+	set_default(SIDIK_SANDI.format(user), _sidik_sandi(user) or "")
+
+
+def lepas_sandi(user: str) -> None:
+	from frappe.twofactor import clear_default
+
+	clear_default(SIDIK_SANDI.format(user))
+
+
+def _sandi_terikat(user: str) -> bool:
+	"""True when the stored password is still the one `beri_sandi_sementara` set. A marker issued before this
+	check existed has no fingerprint: no QR until a new temporary password (fail closed)."""
+	from frappe.twofactor import get_default
+
+	simpan, kini = get_default(SIDIK_SANDI.format(user)) or "", _sidik_sandi(user)
+	return bool(simpan and kini) and hmac.compare_digest(simpan, kini)
+
+
+def _tolak_reset(aksi: str, target: str = ""):
+	"""Refuse Frappe's self-service reset with the generic text; the reason goes to the throttled audit."""
+	if _terbatas(f"{aksi}:reset", getattr(frappe.local, "request_ip", None) or frappe.session.user):
+		audit("tolak", str(target)[:200], yang=aksi, alasan="reset-mandiri", mode=mode())
+	frappe.throw(TIDAK, frappe.PermissionError)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def lupa_sandi(user: str) -> str:
+	"""Override of Frappe's forgot-password (`reset_password`, hooks.py). Wherever 2FA is required it is
+	refused for every address, existing or not (no oracle) and before any key is made: the e-mailed key would
+	set a password outside our marker (leak-hunt N1). Standalone (the demo) calls Frappe's own, rate limit
+	included."""
+	from frappe.core.doctype.user import user as user_frappe
+
+	if wajib_2fa():
+		_tolak_reset("reset_password", user if isinstance(user, str) else "")
+	return user_frappe.reset_password(user=user)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def perbarui_sandi(
+	new_password: str, logout_all_sessions: int = 0, key: str | None = None, old_password: str | None = None
+):
+	"""Override of Frappe's `update_password` (hooks.py). Wherever 2FA is required both paths are refused
+	before anything is written: the key path sets a password outside our marker (N1), and the old-password
+	path signs in again without an OTP (`cek_login` would refuse after the password was committed);
+	`ganti_sandi` is the way there. A presented key is cleared and committed, so it can't be replayed after a
+	mode change. Standalone calls Frappe's own."""
+	from frappe.core.doctype.user import user as user_frappe
+
+	if wajib_2fa():
+		if key and isinstance(key, str):
+			from frappe.utils.data import sha256_hash
+
+			pemilik = frappe.db.get_value("User", {"reset_password_key": sha256_hash(key)}, "name")
+			if pemilik:
+				_hapus_kunci(pemilik)
+		_tolak_reset("update_password")
+	return user_frappe.update_password(
+		new_password, logout_all_sessions=logout_all_sessions, key=key, old_password=old_password
+	)
+
+
 def _kedaluwarsa(tanda) -> bool:
 	return bool(tanda) and now_datetime() - get_datetime(tanda) > timedelta(hours=JAM_SEMENTARA)
 
@@ -744,6 +847,7 @@ def beri_sandi_sementara(email: str) -> str:
 	_kunci_user(email)
 	pw = secrets.token_urlsafe(12)
 	update_password(email, pw)
+	ikat_sandi(email)
 	frappe.db.set_value(
 		"User", email, {FIELD_SANDI: now_datetime(), "reset_password_key": ""}, update_modified=False
 	)
@@ -1041,6 +1145,7 @@ def ganti_sandi(pwd_lama: str, pwd_baru: str) -> None:
 		)
 	_kunci_user(user)
 	update_password(user, pwd_baru)
+	lepas_sandi(user)
 	frappe.db.set_value(
 		"User",
 		user,
@@ -1185,6 +1290,29 @@ def _check():
 	for ev in ("before_insert", "validate"):
 		assert "bpt.replikasi.akun.cek_peran_baru" in (hooks["doc_events"].get("Has Role", {}).get(ev) or [])
 	assert "bpt.replikasi.auth.saring_token" in hooks.get("auth_hooks", [])
+	ganti = hooks.get("override_whitelisted_methods") or {}
+	for asal, ke in zip(METODE_RESET, ("lupa_sandi", "perbarui_sandi")):
+		assert (ganti.get(asal) or [None])[-1] == f"bpt.replikasi.akun.{ke}", (
+			f"override_whitelisted_methods lacks {asal}: edit hooks.py, restart bench start, then clear-cache"
+		)
+	# N1: standalone (the demo) keeps Frappe's own forgot-password and change; every other mode refuses both
+	from frappe.core.doctype.user import user as user_frappe
+
+	asli_reset, asli_ubah, dipanggil = user_frappe.reset_password, user_frappe.update_password, []
+	user_frappe.reset_password = lambda **k: dipanggil.append("reset") or "ok"
+	user_frappe.update_password = lambda *a, **k: dipanggil.append("ubah") or "ok"
+	try:
+		with konfig_uji(bpt_mode=None):
+			assert lupa_sandi("x@contoh.invalid") == "ok" and perbarui_sandi("x", key="k") == "ok"
+		assert dipanggil == ["reset", "ubah"], f"standalone lost Frappe's own reset: {dipanggil}"
+		for mode_uji in ("sumber", "salinan", "sumbr"):
+			with konfig_uji(bpt_mode=mode_uji):
+				assert _ditolak(lambda: lupa_sandi("x@contoh.invalid"), frappe.PermissionError, TIDAK)
+				assert _ditolak(lambda: perbarui_sandi("x", key="k"), frappe.PermissionError, TIDAK)
+				assert _ditolak(lambda: perbarui_sandi("x", old_password="y"), frappe.PermissionError, TIDAK)
+		assert dipanggil == ["reset", "ubah"], f"a 2FA mode reached Frappe's own reset: {dipanggil}"
+	finally:
+		user_frappe.reset_password, user_frappe.update_password = asli_reset, asli_ubah
 	# the mode memory (`INGAT_MODE`) and Frappe's `__2fa` defaults are DefaultValue rows: no web method may write them
 	from frappe import client as frappe_client
 
@@ -1362,10 +1490,24 @@ def _check():
 			assert "qrcode" not in v and "prompt" not in v, f"an old cloud password enrolled a phone: {v}"
 			with konfig_uji(bpt_mode="sumbr"):
 				assert not _boleh_daftar(pemilik_c.name), "an unknown mode let an old password enrol"
-			frappe.db.set_value("User", pemilik_c.name, FIELD_SANDI, now_datetime())
+			beri_sandi_sementara(pemilik_c.name)
 			v = twofactor.get_verification_obj(pemilik_c.name, 123456, rahasia)
 			assert (v.get("qrcode") or {}).get("kunci") == rahasia and "prompt" not in v, (
 				f"a fresh temporary password got no QR on the cloud: {v}"
+			)
+			# leak-hunt N1: the marker says a temporary password was issued, not that this password is it.
+			# One set outside beri_sandi_sementara/ganti_sandi (a reset key, the User form, SQL) enrols none
+			from frappe.utils.password import update_password as sandi_luar
+
+			sandi_luar(pemilik_c.name, frappe.generate_hash(length=20))
+			assert _tanda(pemilik_c.name), "the marker went with the outside password (the case needs it)"
+			v = twofactor.get_verification_obj(pemilik_c.name, 123456, rahasia)
+			assert "qrcode" not in v and "prompt" not in v, (
+				f"a password set outside our functions got the QR while the marker was fresh: {sorted(v)}"
+			)
+			beri_sandi_sementara(pemilik_c.name)
+			assert twofactor.get_verification_obj(pemilik_c.name, 123456, rahasia).get("qrcode"), (
+				"a new temporary password after an outside change got no QR"
 			)
 			assert not _boleh_daftar("Administrator"), "Administrator could enrol over the web on the cloud"
 			twofactor.clear_default("Administrator_otplogin")
@@ -1729,6 +1871,15 @@ def _check_http():
 	def halaman(sid):
 		return minta("/api/method/frappe.auth.get_logged_user", sid=sid, method="GET")[0]
 
+	def sandi_cocok(user, sandi):
+		from frappe.utils.password import check_password
+
+		try:
+			check_password(user, sandi, delete_tracker_cache=False)
+			return True
+		except frappe.AuthenticationError:
+			return False
+
 	def masuk(email, pw):
 		return minta("/api/method/login", {"usr": email, "pwd": pw})
 
@@ -1886,9 +2037,11 @@ def _check_http():
 							"the reset key stayed"
 						)
 						code2, sid2, _ = minta(url, {"new_password": pw + "y", "key": kunci})
-						assert code2 == 410 and not sid2, (
+						assert code2 == 403 and not sid2, (
 							f"a refused reset key was usable again: {code2} {sid2}"
 						)
+						# N1: refused before it sets anything (the standalone control above set pw + "x")
+						assert sandi_cocok(g, pw + "x"), "a refused reset key changed the copy's password"
 				if mode_uji == "tunggal":
 					assert sid, (
 						f"control: a reset key makes a session on a standalone site: {code} {str(isi)[:200]}"
@@ -2026,13 +2179,28 @@ def _check_http():
 				update_modified=False,
 			)
 			frappe.db.commit()
-			code, sid, _ = minta(
+			code, sid, isi = minta(
 				"/api/method/frappe.core.doctype.user.user.update_password",
 				{"new_password": pw + "x", "key": kunci},
 			)
 			assert not sid and not sesi_ada(i), f"a reset key signed in on the cloud: {code} {sid}"
+			# leak-hunt N1: the key path is refused before it sets anything (the password stays the user's)
+			assert code == 403 and isi.get("exc_type") == "PermissionError", (
+				f"Frappe's reset-key update_password ran on the cloud: {code} {str(isi)[:200]}"
+			)
 			segar()
 			assert not frappe.db.get_value("User", i, "reset_password_key"), "the cloud kept the reset key"
+			assert sandi_cocok(i, pw_baru), "a refused reset key changed the password on the cloud"
+			# and Frappe's forgot-password issues no key at all (an unknown e-mail gets the same answer)
+			for siapa in (i, "tidak-ada@contoh.invalid"):
+				code, sid, isi = minta(
+					"/api/method/frappe.core.doctype.user.user.reset_password", {"user": siapa}
+				)
+				assert code == 403 and isi.get("exc_type") == "PermissionError" and not sid, (
+					f"Frappe's forgot-password answered on the cloud for {siapa}: {code} {str(isi)[:200]}"
+				)
+			segar()
+			assert not frappe.db.get_value("User", i, "reset_password_key"), "forgot-password wrote a key"
 			# the e-mailed one-time login link (login_as, no OTP)
 			kunci = frappe.generate_hash(length=32)
 			frappe.cache.set_value(f"one_time_login_key:{kunci}", i, expires_in_sec=300)

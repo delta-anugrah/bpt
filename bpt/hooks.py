@@ -63,6 +63,10 @@ override_whitelisted_methods = {
 	"frappe.utils.print_format.download_multi_pdf_async": "bpt.cetak.pdf_banyak_latar",
 	"frappe.utils.print_format.report_to_pdf": "bpt.cetak.laporan",
 	"frappe.utils.pdf.is_wkhtmltopdf_valid": "bpt.cetak.pdf_siap",
+	# Frappe's forgot-password and reset-key/old-password change, refused wherever 2FA is required (cloud,
+	# copy, unknown mode: leak-hunt N1); standalone calls Frappe's own (bpt/replikasi/akun.py)
+	"frappe.core.doctype.user.user.reset_password": "bpt.replikasi.akun.lupa_sandi",
+	"frappe.core.doctype.user.user.update_password": "bpt.replikasi.akun.perbarui_sandi",
 }
 # print views and other non-Desk pages ask for /favicon.ico
 website_redirects = [{"source": "/favicon.ico", "target": "/assets/bpt/images/perta-pas-mark.svg"}]
