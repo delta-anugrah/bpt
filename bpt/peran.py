@@ -66,6 +66,9 @@ def atur(user: str, company: str, plant_floor: str | list | None = None):
 		frappe.flags.bpt_peran = True  # the User save must not run sinkron again
 		try:
 			u = frappe.get_doc("User", user)
+			# the owner's screen (replikasi.akun_pemilik) runs this in an owner's session, who has no write on User;
+			# atur is not whitelisted, its callers check the target first
+			u.flags.ignore_permissions = True
 			u.add_roles(MAX) if maks else u.remove_roles(MAX)
 		finally:
 			frappe.flags.bpt_peran = False
