@@ -20,14 +20,18 @@ Roles are read from the user's own Has Role rows, never from `frappe.get_roles`.
 
 On the copy `pastikan` also turns on 2FA (OTP app) for every user: Role.two_factor_auth on the three copy roles,
 System Manager and the automatic role "All" (Frappe's `two_factor_is_enabled_for_` counts it for every user, Website
-Users included; there are none on a copy, sign-up is off). Administrator is exempt by Frappe: nobody should use it
-day to day on a copy. Frappe's sign-in has side doors that skip the OTP (a password reset key, login by e-mailed
+Users included; there are none on a copy, sign-up is off). Frappe exempts Administrator from 2FA by name
+(`two_factor_is_enabled_for_`); on a copy `_2fa_admin` wraps that check, so Administrator signs in with an OTP like
+everyone else (Abel 2026-10-29: 2FA for every account, no exception). Only a session the bench makes itself
+(`frappe.flags.bpt_sesi_bench`, which no request can set; tools/desk_crawl.mjs) skips the OTP: whoever runs the bench
+can set any password anyway. Every account, Administrator included, enrols its OTP app at its first sign-in: /login
+shows the QR (`_qr_login`, no e-mail); a lost phone: `reset_2fa` (Admin Pertamina) or `reset_otp_admin` (bench). Frappe's sign-in has side doors that skip the OTP (a password reset key, login by e-mailed
 key, social/OAuth/LDAP, impersonation, a role flag or an IP bypass that turns 2FA off), so on the copy `cek_login`
-refuses EVERY user but Administrator unless the session comes from the one request that proves the OTP: the POST of
+refuses EVERY user, Administrator included, unless the session comes from the one request that proves the OTP: the POST of
 /api/method/login with a verified OTP (it reached post_login with 2FA on for the user; `login()` stops before that
 unless the OTP was verified; no method check). A refused reset-key `update_password` has already committed the new
 password (Session.start commits before this hook), so `cek_login` clears the reset key (no reuse) and the user signs
-in again, with the OTP. When `pastikan` turns 2FA on, every session of a user but Administrator ends: a session
+in again, with the OTP. When `pastikan` turns 2FA on, every session but Guest's ends: a session
 opened by password before that has no OTP behind it. `force_user_to_reset_password` stays 0 there: Frappe checks password age BEFORE 2FA and answers
 with a reset key whose `update_password` signs in without an OTP. Other modes keep their 2FA settings.
 Pastikan also creates the role Admin Pertamina, which Task 10's screen needs, and lets it read the copy's archive
@@ -174,6 +178,100 @@ def _gagal():
 	raise frappe.AuthenticationError
 
 
+def _2fa_admin():
+	"""Frappe's `two_factor_is_enabled_for_` answers False for Administrator by name. On a copy (or an unknown mode)
+	the wrapper answers True, so Frappe's own login asks Administrator for the OTP too, and notes that it did
+	(`frappe.flags.bpt_2fa_admin`, reset every request): `cek_login` wants that note. Frappe signs in inside
+	`HTTPRequest()`, BEFORE the before_request hooks, so in a fresh worker nothing has imported this module yet when
+	`login()` asks `should_run_2fa`: the `before_login` hook (`pasang_2fa`, login()'s first line) installs it, and
+	without the note a late install fails closed (leak-hunter 2026-10-29). Installed on import too, idempotent; the
+	wrapper reads the mode on every call. `should_run_2fa` looks the name up in its module at call time, so replacing
+	it there is enough."""
+	from frappe import twofactor
+
+	asli = twofactor.two_factor_is_enabled_for_
+	if getattr(asli, "bpt", False):
+		return
+
+	def dua_faktor_untuk(user):
+		nama = user if isinstance(user, str) else getattr(user, "name", "")
+		if nama == "Administrator" and salinan_atau_asing():
+			frappe.flags.bpt_2fa_admin = True
+			return True
+		return asli(user)
+
+	dua_faktor_untuk.bpt = True
+	twofactor.two_factor_is_enabled_for_ = dua_faktor_untuk
+
+
+_2fa_admin()
+
+
+def _boleh_daftar(user: str) -> bool:
+	"""May this sign-in see the OTP app's secret? Only a user `cek_login` would let in after the OTP: no forbidden
+	role, no machine, no expired temporary password. Otherwise whoever holds a stale password could enrol a phone
+	(Frappe marks the enrolment done on the first right code, before `cek_login` refuses) and lock the real user out.
+	Frappe's own `post_login` checks (the user's allowed IPs and login hours) come later than that mark too, so they
+	are asked here first (leak-hunter 2026-10-29); any error refuses."""
+	from frappe.auth import LoginManager, validate_ip_address
+
+	try:
+		validate_ip_address(user)
+		LoginManager.validate_hour(frappe._dict(user=user))
+	except Exception:
+		return False
+	if user == "Administrator":
+		return True
+	peran_ini = peran_user(user)
+	return not (mesin.PERAN in peran_ini or terlarang(peran_ini) or _kedaluwarsa(_tanda(user)))
+
+
+def _qr_login():
+	"""On a copy, a user's first OTP sign-in shows the authenticator QR on /login (Abel 2026-10-29) instead of Frappe's
+	QR e-mail: the copy may have no outgoing mail. Frappe's `authenticate_for_2factor` runs only after the password
+	was right and asks `get_verification_obj` at call time, so the wrapper answers there: not enrolled yet
+	(`<user>_otplogin` unset) and `_boleh_daftar` → `qrcode` = the SVG (base64) and the manual key, which
+	`bpt_login.bundle.js` draws; refused → no secret, "ask Admin Pertamina". Frappe sets `_otplogin` itself on the
+	first right code, so the QR stops showing then. Enrolled users and other modes get Frappe's own answer. Installed
+	with `_2fa_admin` (import and before_login), idempotent."""
+	from frappe import twofactor
+
+	asli = twofactor.get_verification_obj
+	if getattr(asli, "bpt", False):
+		return
+
+	def verifikasi(user, token, otp_secret):
+		if (
+			not salinan_atau_asing()
+			or twofactor.get_verification_method() != "OTP App"
+			or twofactor.get_default(f"{user}_otplogin")
+		):
+			return asli(user, token, otp_secret)
+		hasil = {"method": "OTP App", "setup": False}
+		if _boleh_daftar(user):
+			import pyotp
+
+			uri = pyotp.TOTP(otp_secret).provisioning_uri(
+				user, issuer_name=frappe.get_system_settings("otp_issuer_name")
+			)
+			hasil["qrcode"] = {"svg": frappe.safe_decode(twofactor.get_qr_svg_code(uri)), "kunci": otp_secret}
+		replikasi.audit_terbatas("akun-qr", user, user=user, qr="qrcode" in hasil)
+		return hasil
+
+	verifikasi.bpt = True
+	twofactor.get_verification_obj = verifikasi
+
+
+_qr_login()
+
+
+def pasang_2fa(*args, **kwargs):
+	"""before_login: importing this module (and calling it) puts `_2fa_admin` and `_qr_login` in place before
+	Frappe's login asks whether the user needs the OTP and how to ask for it."""
+	_2fa_admin()
+	_qr_login()
+
+
 def _otp_lolos(user: str) -> bool:
 	"""True when this session comes from /api/method/login with a verified OTP: the only request on which
 	`LoginManager` runs `login()`, with 2FA on for the user. `login()` then stops unless the OTP was verified
@@ -199,11 +297,20 @@ def _hapus_kunci(user: str):
 
 def cek_login(login_manager=None, *args, **kwargs):
 	"""on_session_creation: a sign-in of a user who holds a forbidden role makes no session. Password, OTP, OAuth and
-	social logins all reach `make_session`, so this is the one place for all of them. On the copy every user but
-	Administrator also needs the verified-OTP request (`_otp_lolos`), whatever Frappe's own settings say now. The
+	social logins all reach `make_session`, so this is the one place for all of them. On the copy every user,
+	Administrator included, also needs the verified-OTP request (`_otp_lolos`), whatever Frappe's own settings say now
+	(Administrator's bench-made sessions excepted: `frappe.flags.bpt_sesi_bench`). The
 	answer is Frappe's generic one, the reason only in the audit log. A refusal clears the user's reset key and
 	commits that (the request's rollback would undo it; Session.start has already committed the new password)."""
 	user = getattr(login_manager, "user", None) or ""
+	if user == "Administrator" and salinan_atau_asing() and not frappe.flags.bpt_sesi_bench:
+		# Abel 2026-10-29: Administrator needs the OTP on a copy too. Read the note before `_otp_lolos`, whose own
+		# should_run_2fa call would write it: only Frappe's login() asking earlier in this request counts
+		diminta = frappe.flags.bpt_2fa_admin
+		if not (diminta and _otp_lolos(user)):
+			_tolak_user(user, "akun-2fa", set(), "akun-2fa")
+			_hapus_kunci(user)
+			_gagal()
 	if user in BEBAS:
 		return
 	peran_ini = peran_user(user)
@@ -252,7 +359,7 @@ def _peran_ada(nama: str):
 def pastikan():
 	"""Called by `setup.ensure_setup` right after `pastikan_mode`. Every mode: the role Admin Pertamina exists and
 	reads the copy's archive and status. On the copy also: 2FA by OTP app for every user (`PERLU_2FA`), and when
-	that changes anything every session of a user but Administrator ends. Idempotent; the other modes' 2FA settings
+	that changes anything every session but Guest's ends. Idempotent; the other modes' 2FA settings
 	are never touched (P5 turns 2FA on for owners on the cloud)."""
 	from frappe.permissions import add_permission
 
@@ -294,12 +401,12 @@ def pastikan():
 
 
 def _akhiri_sesi(pengguna=None):
-	"""End the sessions of `pengguna` (default: everyone but Administrator and Guest): one opened by password before
-	the copy had 2FA has no OTP behind it. No commit (migrate commits); the cached copies go with the rows."""
+	"""End the sessions of `pengguna` (default: everyone but Guest, Administrator included): one opened by password
+	before the copy had 2FA has no OTP behind it. No commit (migrate commits); the cached copies go with the rows."""
 	if pengguna:
 		sid = frappe.db.sql_list("select sid from `tabSessions` where user in %s", [tuple(pengguna)])
 	else:
-		sid = frappe.db.sql_list("select sid from `tabSessions` where user not in ('Administrator', 'Guest')")
+		sid = frappe.db.sql_list("select sid from `tabSessions` where user != 'Guest'")
 	for x in sid:
 		frappe.db.sql("delete from `tabSessions` where sid = %s", [x])
 		frappe.cache.hdel("session", x)
@@ -670,7 +777,7 @@ def sandi_sementara(email: str) -> str:
 @frappe.whitelist(methods=["POST"])
 @_tertutup("reset_2fa")
 def reset_2fa(email: str) -> None:
-	"""Forget the account's OTP enrolment: its next sign-in e-mails a new QR link (the copy needs outgoing mail). Its
+	"""Forget the account's OTP enrolment: its next sign-in shows a new QR on /login (`_qr_login`, no e-mail). Its
 	sessions and any OTP sign-in in progress end."""
 	from frappe.twofactor import clear_default, delete_qrimage
 
@@ -709,6 +816,23 @@ def buat_admin(email: str) -> str:
 	pw = _sementara(doc.name)
 	audit("buat_admin", doc.name)
 	return pw
+
+
+@_tertutup("reset_otp_admin")
+def reset_otp_admin() -> None:
+	"""Bench only (never whitelisted): forget Administrator's OTP enrolment on a copy (a lost phone). Its sessions and
+	any sign-in in progress end; its next sign-in shows a new QR on /login (`_qr_login`). Admin Pertamina's
+	`reset_2fa` refuses Administrator. `bench --site <site> execute bpt.replikasi.akun.reset_otp_admin`."""
+	from frappe.twofactor import clear_default, delete_qrimage
+
+	if mode() != "salinan":
+		_tidak("reset_otp_admin", "Administrator", "mode")
+	clear_default("Administrator_otplogin")
+	clear_default("Administrator_otpsecret")
+	delete_qrimage("Administrator")
+	_akhiri_sesi(["Administrator"])
+	_lupa_login_otp("Administrator")
+	audit("reset_otp_admin", "Administrator")  # bench execute commits
 
 
 def _skor_minimal() -> int:
@@ -989,7 +1113,7 @@ def _check():
 			assert two_factor_is_enabled_for_(mor.name), "2FA is off for a Pertamina MOR user after pastikan"
 			assert two_factor_is_enabled_for_(sysman.name), "2FA is off for a System Manager on the copy"
 			assert two_factor_is_enabled_for_(stok.name), "2FA is off for an ordinary desk user on the copy"
-			assert not two_factor_is_enabled_for_("Administrator")
+			assert two_factor_is_enabled_for_("Administrator"), "Administrator skips the OTP on the copy"
 			assert frappe.db.get_value("Role", peran.PEMILIK, "two_factor_auth") in (0, None), (
 				"2FA turned on for owners on the copy"
 			)
@@ -1033,8 +1157,86 @@ def _check():
 				), f"{u.name} signed in with 2FA off for its role"
 				for r in (*(x.role for x in u.roles), SEMUA):
 					frappe.db.set_value("Role", r, "two_factor_auth", 1)
-			cek_login(frappe._dict(user="Administrator"))  # exempt by Frappe, never refused
+			# Administrator: the OTP too (Abel 2026-10-29), however its 2FA flags stand; only the bench's own session
+			# (a flag no request can set) skips it
+			for jalan, isian in (
+				(None, {}),
+				("/api/method/login", {"usr": "Administrator", "pwd": "x"}),
+				(
+					"/api/method/frappe.core.doctype.user.user.update_password",
+					{"otp": "123456", "tmp_id": "abc"},
+				),
+			):
+				frappe.local.request = frappe._dict(path=jalan) if jalan else None
+				frappe.local.form_dict = frappe._dict(isian)
+				assert _ditolak(
+					lambda: cek_login(frappe._dict(user="Administrator")),
+					frappe.AuthenticationError,
+					login=True,
+				), f"Administrator signed in on the copy without an OTP ({jalan})"
+			frappe.local.request = frappe._dict(path="/api/method/login")
+			frappe.local.form_dict = frappe._dict(usr="Administrator", pwd="x", otp="1", tmp_id="x")
+			# a fresh worker: Frappe's login() asked the unwrapped check (no OTP step), only cek_login's import
+			# installed the wrapper; the note is missing, so it fails closed (leak-hunter 2026-10-29)
+			frappe.flags.bpt_2fa_admin = False
+			assert _ditolak(
+				lambda: cek_login(frappe._dict(user="Administrator")), frappe.AuthenticationError, login=True
+			), "Administrator signed in with otp/tmp_id fields but no OTP step (fresh worker)"
+			assert "bpt.replikasi.akun.pasang_2fa" in (frappe.get_hooks("before_login") or []), (
+				"before_login lacks akun.pasang_2fa: a fresh worker skips Administrator's OTP step"
+			)
+			frappe.flags.bpt_2fa_admin = False
+			from frappe.twofactor import should_run_2fa
+
+			assert should_run_2fa("Administrator") and frappe.flags.bpt_2fa_admin  # what login() does first
+			cek_login(frappe._dict(user="Administrator"))  # the OTP request after login() asked: fine
+			frappe.flags.bpt_2fa_admin = False
 			frappe.local.request, frappe.local.form_dict = None, frappe._dict()
+			frappe.flags.bpt_sesi_bench = True
+			try:
+				cek_login(frappe._dict(user="Administrator"))
+			finally:
+				frappe.flags.bpt_sesi_bench = False
+			frappe.local.request = frappe._dict(path="/api/method/login")
+			frappe.local.form_dict, frappe.local.request_ip = frappe._dict(), "10.9.9.9"
+			# a first OTP sign-in shows the QR on /login, never by e-mail; a stale or refused account gets no secret
+			from frappe import twofactor
+
+			assert getattr(twofactor.get_verification_obj, "bpt", False), (
+				"the login QR wrapper is not installed"
+			)
+			assert "bpt_login.bundle.js" in (frappe.get_hooks("web_include_js") or []), (
+				"/login lacks the QR script"
+			)
+			rahasia = "JBSWY3DPEHPK3PXP"  # not get_otpsecret_for_: it commits
+			twofactor.clear_default(f"{mor.name}_otplogin")
+			v = twofactor.get_verification_obj(mor.name, 123456, rahasia)
+			assert v.get("setup") is False and "prompt" not in v, f"a first sign-in went the e-mail way: {v}"
+			assert v["qrcode"]["kunci"] == rahasia and v["qrcode"]["svg"], "no QR on a first sign-in"
+			frappe.db.set_value(
+				"User", mor.name, FIELD_SANDI, now_datetime() - timedelta(hours=JAM_SEMENTARA + 1)
+			)
+			v = twofactor.get_verification_obj(mor.name, 123456, rahasia)
+			assert "qrcode" not in v and "prompt" not in v, "an expired temporary password got the OTP secret"
+			frappe.db.set_value("User", mor.name, FIELD_SANDI, None)
+			# Frappe's post_login refusals (allowed IPs, login hours) come after the enrolment mark: no secret either
+			for isian in ({"restrict_ip": "192.0.2.1"}, {"login_after": 23, "login_before": 1}):
+				frappe.db.set_value("User", mor.name, isian)
+				frappe.clear_document_cache("User", mor.name)
+				v = twofactor.get_verification_obj(mor.name, 123456, rahasia)
+				assert "qrcode" not in v, f"the QR went to a sign-in Frappe refuses after the OTP: {isian}"
+				frappe.db.set_value(
+					"User", mor.name, {"restrict_ip": None, "login_after": 0, "login_before": 0}
+				)
+				frappe.clear_document_cache("User", mor.name)
+			assert twofactor.get_verification_obj(mor.name, 123456, rahasia).get("qrcode"), (
+				"the QR is gone for good"
+			)
+			twofactor.set_default(f"{mor.name}_otplogin", 1)
+			v = twofactor.get_verification_obj(mor.name, 123456, rahasia)
+			assert v.get("setup") is True and "qrcode" not in v, f"an enrolled user saw the QR again: {v}"
+			assert _boleh_daftar("Administrator")
+			frappe.local.request_ip = None
 			# seed_demo refuses on a copy before it creates any user
 			n_user = frappe.db.count("User")
 			assert _ditolak(setup.seed_demo, teks=None), "seed_demo ran on a copy"
@@ -1173,7 +1375,7 @@ def _check_http():
 					f"the refusal is an oracle: {isi.get('message')!r} vs {salah.get('message')!r}"
 				)
 
-		# 2. a copy: the OTP is the only way in for every user but Administrator
+		# 2. a copy: the OTP is the only way in (Administrator's own refusal is replayed in part 1)
 		import bpt.replikasi.akun as modul
 
 		segar()

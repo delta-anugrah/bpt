@@ -509,7 +509,7 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
     sandi), selain Version Frappe di User.
   - Admin Pertamina pertama dibuat tim kita lewat perintah server `bpt.replikasi.akun.buat_admin(email)`.
 - **2FA wajib** di mode salinan untuk tiga role itu: `ensure_setup` menyalakan 2FA Frappe (metode OTP App) dan
-  `two_factor_auth` di role `All`, jadi System Manager dan semua user desk ikut kena (Administrator dikecualikan oleh Frappe). Login password tetap ada (tidak lagi `disable_user_pass_login`), dengan aturan password
+  `two_factor_auth` di role `All`, jadi System Manager dan semua user desk ikut kena (Administrator juga kena: Abel 2026-10-29, `akun._2fa_admin` membatalkan pengecualian Frappe di salinan; semua akun daftar OTP lewat QR di layar login pertama kali, `akun._qr_login`, tanpa email; HP Administrator hilang: `akun.reset_otp_admin` di bench). Login password tetap ada (tidak lagi `disable_user_pass_login`), dengan aturan password
   Frappe dan kunci setelah gagal login. Administrator darurat lewat konsol server.
 - **SSO nanti.** Begitu IT Pertamina siap: Social Login Key Frappe (OIDC) atau LDAP Settings, role dan `bpt_mor`
   dipetakan dari grup, lalu login password dimatikan. Layar `pengguna-pertamina` tetap dipakai untuk peran dan MOR.
@@ -693,12 +693,12 @@ Satu baris tiap keputusan, dengan harganya.
 5. `<` dan `>` ditolak di semua string, plus `utils.NAMA_HTML` di nama. Harga: nilai sah berisi tanda itu ditolak.
 6. Jam menerima 1-2 digit; `gabung: True` ditolak. Harga: format waktu dari cloud harus cocok.
 7. `force_user_to_reset_password` 0 di salinan (diganti penanda server). Harga: mekanisme sendiri yang harus dirawat.
-8. Cek role memakai role yang di-assign eksplisit (Administrator dan Guest tidak pernah ditolak). Harga: Administrator tidak terkena aturan per mode.
+8. Cek role memakai role yang di-assign eksplisit (Administrator dan Guest tidak pernah ditolak). Harga: Administrator tidak terkena aturan per mode (tapi di salinan tetap wajib OTP, Abel 2026-10-29).
 9. Sesi `PERAN_SALINAN` harus dari login yang OTP-nya terkonfirmasi. Harga: reset key, undangan, dan SSO tidak langsung jadi sesi.
 10. System Manager juga kena 2FA. Harga: akun System Manager di salinan harus bisa enrol OTP.
 11. Admin Pertamina = ADMIN + Pertamina; sesama admin boleh menonaktifkan/mereset (diaudit `peer`), diri sendiri tidak. Harga: admin saling punya kuasa.
 12. Dorong Alokasi mencocokkan per `plant_floor`, `modified` > watermark (spec: `>=` dan per nama); baris cloud baru dengan angka bukan nol ditolak; BPT terdaftar tanpa Plant Floor tidak didorong. Harga: BPT tanpa Plant Floor belum bisa diisi dari salinan.
-13. Penolakan token di salinan mencakup Administrator. Harga: Administrator darurat lewat konsol server saja.
+13. Penolakan token di salinan mencakup Administrator. Harga: Administrator darurat lewat konsol server saja; login Desk-nya di salinan tetap pakai OTP, cuma sesi buatan bench (`bpt_sesi_bench`) yang lewat tanpa OTP.
 14. Mode tak dikenal = salinan. Harga: salah ketik membuat site terkunci, bukan terbuka.
 15. Rekonsiliasi memperbaiki hanya saat tahap Normal dan setelah probe `tarik(kursor, 1)`; `penuh` menyapu mundur per jendela 35 hari sampai 3 kosong (batas bawah 10 tahun); `malam` di `daily_long`, `penuh` di `weekly_long`, tunggu lock 120 s, anggaran 600/1200 s. Harga: butuh worker long queue.
 16. `ringkasan` 5,8 s per 35 hari pada seed; Tabung LPG melebihi `DAFTAR_MAKS` pada skala nasional (P4). Harga: perlu dioptimasi sebelum skala nasional.

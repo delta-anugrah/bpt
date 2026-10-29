@@ -134,7 +134,7 @@ bpt.pengguna.pasang = function (page) {
 	}
 
 	function dua(b) {
-		frappe.confirm(`Reset 2FA ${esc(b.nama)}? Saat masuk berikutnya, kode QR baru dikirim ke emailnya.`, async () => {
+		frappe.confirm(`Reset 2FA ${esc(b.nama)}? Saat masuk berikutnya, kode QR baru muncul di layar login.`, async () => {
 			try {
 				await panggil("reset_2fa", { email: b.email });
 				galat();

@@ -13,6 +13,8 @@ required_apps = ["erpnext"]
 app_include_js = ["asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js"]
 app_include_css = "bpt_theme.bundle.css"
 web_include_css = "bpt_theme.bundle.css"
+# /login: the OTP step in Indonesian and the first sign-in's QR on the copy (replikasi.akun._qr_login)
+web_include_js = "bpt_login.bundle.js"
 extend_bootinfo = ["bpt.brand.extend_bootinfo", "bpt.blokir.boot", "bpt.peran.boot"]
 welcome_email = "bpt.brand.welcome_email"
 
@@ -26,11 +28,18 @@ after_migrate = "bpt.setup.ensure_setup"
 # brand.bahasa_tamu: guests get Indonesian, not their browser's language
 # peran.saring: no request parameter switches a user's BPT scope off (bpt/peran.py)
 before_request = [
-	"bpt.utils.relax_snapshot_isolation", "bpt.utils.assets_segar", "bpt.brand.bahasa_tamu", "bpt.blokir.tolak",
-	"bpt.replikasi.akun.tolak_sesi", "bpt.peran.saring",
+	"bpt.utils.relax_snapshot_isolation",
+	"bpt.utils.assets_segar",
+	"bpt.brand.bahasa_tamu",
+	"bpt.blokir.tolak",
+	"bpt.replikasi.akun.tolak_sesi",
+	"bpt.peran.saring",
 ]
 # A sign-in of a user holding a role this server's mode forbids makes no session (bpt/replikasi/akun.py, §7.1)
 on_session_creation = ["bpt.replikasi.akun.cek_login"]
+# first line of LoginManager.login(), before should_run_2fa: installs Administrator's OTP on a copy in a fresh worker
+# (.claude/rules/replikasi.md)
+before_login = ["bpt.replikasi.akun.pasang_2fa"]
 # Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through
 permission_query_conditions = {"Alokasi Tabung": "bpt.alokasi.kondisi"}
 has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh"}
@@ -114,7 +123,9 @@ doc_events = {
 		"before_insert": "bpt.replikasi.akun.cek_peran_baru",
 		"validate": "bpt.replikasi.akun.cek_peran_baru",
 	},
-	"Company": {"on_update": "bpt.peran.ubah"},  # its package (bpt_paket): owners and operators gain or lose Paket Max
+	"Company": {
+		"on_update": "bpt.peran.ubah"
+	},  # its package (bpt_paket): owners and operators gain or lose Paket Max
 	# on the cloud the copy owns the figures (§6.6): only the replication push changes them (on_update too:
 	# `ignore_validate` skips validate)
 	"Alokasi Tabung": {"validate": "bpt.alokasi.cek_tulis", "on_update": "bpt.alokasi.cek_tulis"},

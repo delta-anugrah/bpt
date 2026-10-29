@@ -19,8 +19,8 @@ is the other one: only `mesin.METODE`, by its own token, in tunggal or sumber, w
 from its IP list when it has one. The OAuth provider is turned off in setup and blocked in `blokir`.
 
 On the copy (`replikasi.salinan_atau_asing`, an unknown mode included) no request may authenticate by header at all,
-Administrator included: an API key or bearer skips the OTP, and the copy requires 2FA for every user but
-Administrator (`akun.py`). The copy pulls from the cloud; nothing calls into it by token.
+Administrator included: an API key or bearer skips the OTP, and the copy requires 2FA for every user,
+Administrator included (`akun.py`; only a bench-made session skips it). The copy pulls from the cloud; nothing calls into it by token.
 """
 
 import hmac

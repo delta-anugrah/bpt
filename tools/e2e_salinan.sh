@@ -216,7 +216,7 @@ for EMAIL in (PERT, MOR):
 	rahasia[EMAIL] = {"pw": akun.sandi_sementara(EMAIL)}
 frappe.set_user("Administrator")
 for EMAIL in (PERT, MOR):
-	set_default(f"{EMAIL}_otplogin", 1)  # enrolled: no QR e-mail (the copy has no outgoing mail)
+	set_default(f"{EMAIL}_otplogin", 1)  # enrolled: /login shows no QR
 	rahasia[EMAIL]["otp"] = get_otpsecret_for_(EMAIL)
 frappe.db.commit()
 with os.fdopen(os.open(os.path.join(E, "crawl_rahasia.json"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
@@ -496,7 +496,7 @@ from bpt import peran
 EMAIL, PW = "pemilik.e2e@sumedang.test", frappe.generate_hash(length=20) + "aA1!"
 try:
 	pengguna_uji(EMAIL, PW)
-	set_default(f"{EMAIL}_otplogin", 1)  # enrolled, so step 1 sends no QR e-mail and step 2 is a real OTP
+	set_default(f"{EMAIL}_otplogin", 1)  # enrolled, so step 1 returns no QR and step 2 is a real OTP
 	rahasia = get_otpsecret_for_(EMAIL)
 	frappe.db.commit()
 	# control: the same user without the owner role signs in with its OTP, so the refusal below is the role's
@@ -566,7 +566,7 @@ from frappe.twofactor import get_otpsecret_for_, set_default
 from bpt.replikasi import akun
 EMAIL = "$ADMIN"
 pw = akun.sandi_sementara(EMAIL) if frappe.db.exists("User", EMAIL) else akun.buat_admin(EMAIL)
-set_default(f"{EMAIL}_otplogin", 1)  # enrolled: no QR e-mail (the copy has no outgoing mail)
+set_default(f"{EMAIL}_otplogin", 1)  # enrolled: /login shows no QR
 rahasia = get_otpsecret_for_(EMAIL)
 frappe.db.commit()
 with os.fdopen(os.open("$RAHASIA", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:

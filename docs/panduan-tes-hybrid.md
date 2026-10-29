@@ -25,7 +25,8 @@ Sebelum mulai:
 
 Masih dibuka:
 - Status di kartu stasiun (form BPT) kembali ke bahasa Inggris setelah update realtime, sampai halaman dimuat ulang (kosmetik).
-- Untuk Mas Samuel: Administrator di salinan tanpa OTP; segel per retest.
+- Segel per retest: ditunda sampai mesin beneran dihubungkan.
+- Administrator di salinan sekarang juga wajib OTP (Abel 2026-10-29), dan tiap akun daftar OTP lewat QR di layar login pertama kali (bagian 0.2).
 - Sesudah bagian 10: putuskan push dan PR.
 
 ## Yang dites, versi singkat
@@ -51,6 +52,7 @@ Plus: akun Admin Pertamina di salinan (dengan 2FA), dan jalur mesin (mesin BPT k
 3. **`bench start`** jalan di satu tab terminal sendiri (port 8001). Jangan ditutup.
 4. **Python 3.14** (`python3.14 --version`). `python3` bawaan macOS itu 3.9, jangan dipakai.
 5. **Password Administrator** cloud dan onprem: yang Abel set waktu `new-site`. Jangan ditulis di file ini.
+   Di onprem, Administrator juga wajib OTP: login pertama kali langsung nampilin QR buat discan (bagian 0.2).
 6. Biar singkat, di terminal yang sama tiap kali:
    ```bash
    export BENCH=~/Desktop/Projects/pertamina/bpt-bench
@@ -92,29 +94,23 @@ Status terakhir bisa dilihat di Desk onprem sebagai Administrator: `/desk/status
 
 ### 0.2 Daftarin OTP untuk satu akun di salinan (dipakai di bagian 4)
 
-Salinan tidak punya email keluar, jadi QR tidak terkirim. Kodenya mendukung jalan pintas ini: tandai akun
-"sudah daftar OTP" (supaya Frappe tidak mengirim email QR) lalu ambil kuncinya. Cara yang sama dipakai
-`e2e_salinan.sh`.
+Tiap akun di salinan, `Administrator` juga (Abel 2026-10-29), daftar OTP sendiri waktu login pertama kali.
+Nggak lewat email (salinan nggak punya email keluar):
 
-```bash
-cd $BENCH && bench --site onprem.localhost console
-```
-```python
-from frappe.twofactor import get_otpsecret_for_, set_default
-email = "abel.admin@contoh.test"          # ganti dengan email akunnya
-set_default(f"{email}_otplogin", 1)       # tandai: sudah daftar, jadi tidak ada email QR
-print(get_otpsecret_for_(email))          # ini kunci OTP (dibuat kalau belum ada)
-frappe.db.commit()
-```
+1. Buka `http://onprem.localhost:8001/login`, isi email (atau `Administrator`) dan sandi.
+2. Akun yang belum daftar: layar **Verification** nampilin kode QR dan kunci manual di bawahnya.
+3. Scan QR pakai aplikasi OTP (Google Authenticator atau sejenisnya). Kalau gagal scan: tambah akun, pilih
+   **masukkan kunci setup**, ketik kuncinya, jenis **berbasis waktu**.
+4. Ketik 6 angka dari aplikasi. Lakukan dalam 3 menit setelah sandi diterima; lewat itu Frappe bilang
+   "Invalid Login", ulangi dari langkah 1 (QR-nya sama).
+5. Kode benar = terdaftar. Login berikutnya cuma minta kode, QR nggak muncul lagi.
 
-Di aplikasi OTP: tambah akun, pilih **masukkan kunci setup**, tempel kunci tadi, jenis **berbasis waktu**
-(6 digit, ganti tiap 30 detik). Kalau kode ditolak, pastikan jam HP otomatis.
+Yang nggak boleh dapat QR (layar bilang "Pendaftaran OTP belum selesai. Hubungi Admin Pertamina."): sandi sementara
+yang lewat 24 jam, akun dengan peran yang dilarang di salinan. Sandi saja (tanpa kode) harus ditolak. Kode yang
+ganti tiap 30 detik: kalau ditolak terus, pastikan jam HP dan Mac otomatis. Jangan tempel kunci ke file di repo.
 
-Tanpa HP, kode saat ini bisa dihitung dari kuncinya di console yang sama:
-`import pyotp; print(pyotp.TOTP("<kunci>").now())`. Jangan tempel kunci itu ke file di repo.
-
-Catatan: `Administrator` di salinan boleh masuk cukup dengan password (Frappe membebaskannya dari 2FA, dan
-`akun.cek_login` juga). Semua akun lain WAJIB OTP.
+HP Administrator hilang: `bench --site onprem.localhost execute bpt.replikasi.akun.reset_otp_admin`, lalu login
+lagi dan scan QR baru. Akun lain: Admin Pertamina klik **Reset 2FA** di layar Pengguna (D10).
 
 ---
 
@@ -328,12 +324,12 @@ Ganti `ABEL_ADMIN` di bawah dengan email tes, mis. `abel.admin@contoh.test`.
 - Kalau salah: catat pesan error.
 
 **D2. Daftarin OTP**
-- Langkah: ikuti 0.2 dengan email tadi.
-- Hasil yang benar: aplikasi OTP menampilkan kode 6 digit yang berganti tiap 30 detik.
+- Langkah: jendela private, login dengan email tadi + sandi sementara (0.2).
+- Hasil yang benar: layar Verification nampilin QR dan kunci; setelah discan, aplikasi OTP menampilkan kode 6 digit yang berganti tiap 30 detik.
 - Kalau salah: catat langkah yang macet.
 
 **D3. Login pertama: sandi sementara + OTP + wajib ganti**
-- Langkah: pakai jendela private. Buka `http://onprem.localhost:8001/login`, email + sandi sementara, lalu kode OTP.
+- Langkah: lanjutan D2: ketik kode OTP dari aplikasi.
 - Hasil yang benar: masuk, lalu muncul dialog **Ganti Sandi** (tidak bisa ditutup), kolom: Sandi sementara, sandi baru, ulangi. Ada tombol **Keluar**.
 - Kalau salah: foto layar. Kalau tidak diminta OTP sama sekali: catat, itu celah.
 
@@ -363,14 +359,14 @@ Ganti `ABEL_ADMIN` di bawah dengan email tes, mis. `abel.admin@contoh.test`.
 - Kalau salah: catat.
 
 **D9. Login akun Pertamina MOR + batas lihat**
-- Langkah: daftarin OTP untuk `tes.mor3@contoh.test` (0.2), login di jendela private lain, ganti sandi, buka BPT Live / Laporan / Alokasi.
+- Langkah: login `tes.mor3@contoh.test` di jendela private lain, scan QR-nya (0.2), ganti sandi, buka BPT Live / Laporan / Alokasi.
 - Hasil yang benar: hanya melihat BPT di MOR 3 (SMD). Tidak ada ikon Pengguna. Tidak ada layar stok/DO.
 - Kalau salah: catat BPT lain yang kelihatan.
 
 **D10. Reset 2FA**
 - Langkah: sebagai admin, di baris `tes.mor3@contoh.test` klik **Reset 2FA**, konfirmasi.
 - Hasil yang benar: alert "2FA direset." Sesi akun itu berakhir. Reset 2FA tidak mengirim email apa pun (kodenya: hapus tanda daftar OTP, hapus kunci OTP, tutup semua sesi, lupakan login OTP yang setengah jalan). Akun itu jadi "belum daftar OTP".
-- Lanjutan: ulangi 0.2 untuk akun itu. Kuncinya **baru** (beda dari yang lama). Kode dari aplikasi lama harus ditolak, kode dari kunci baru harus diterima. Jangan coba login sebelum 0.2: Frappe akan mencoba mengirim email QR dan salinan tidak punya email keluar (hasilnya tidak ditest, tidak perlu).
+- Lanjutan: login lagi sebagai akun itu. Layar Verification nampilin QR **baru** (kunci beda dari yang lama). Kode dari entri lama di aplikasi harus ditolak, kode dari QR baru harus diterima.
 - Kalau salah: catat perilakunya.
 
 **D11. Admin tidak bisa mengelola yang bukan wewenangnya**

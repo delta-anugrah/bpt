@@ -81,6 +81,11 @@ Check every change against the bypass classes found so far:
 18. Account and session gates (`replikasi/akun.py`): `cek_login`, `tolak_sesi` and its temporary-password gate (24 h expiry,
     server marker), a session of a 2FA user that did not come from an OTP-confirmed login, roles per mode, Admin Pertamina
     targets never Administrator, System Manager or the replication user, self-disable refused, `_lupa_login_otp` full scan.
+    Administrator needs the verified OTP on a copy (`_2fa_admin` wraps Frappe's check and writes `flags.bpt_2fa_admin`,
+    installed by the `before_login` hook `pasang_2fa`: Frappe signs in before before_request; `cek_login` wants the note);
+    the only skip is `frappe.flags.bpt_sesi_bench`, which no request may set; `reset_otp_admin`/`buat_admin` are bench only.
+    The first-sign-in QR (`_qr_login`, wraps `get_verification_obj`) hands the OTP secret only after the password, only
+    to an unenrolled user `_boleh_daftar` passes (no forbidden role, machine or expired temporary password; allowed IPs and login hours pass).
 19. Machine accounts (`bpt/mesin.py`, `auth._saring_mesin`): anything a Mesin BPT token reaches beyond
     `bpt.mesin.kirim` (another method, REST, a page or file, `cmd` spellings); a cookie session, Basic, another user's
     key or a `Frappe-Authorization-Source` other than User (`blokir.tolak` refuses that header for everyone); a machine

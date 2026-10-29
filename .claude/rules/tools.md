@@ -51,6 +51,8 @@ ports) or fix the script.
   form where the user may create (never saved), every report and its PDF, Pencarian and Pemberitahuan. Fails on any
   API error, error dialog or alert, JS error, server traceback or new Error Log row; the list is in
   `out/desk_crawl.json`. Don't edit `.py` files while it runs: the dev server restarts and drops its requests.
+  Users without a CRAWL_RAHASIA_FILE entry get a bench-made session (`login`, never /login), which sets
+  `frappe.flags.bpt_sesi_bench`: the only way Administrator skips its OTP on a copy (`replikasi/akun.py`).
 - `node demo_tes.mjs`: load test of the live demo at https://demo-bpt.smagri.id (not the local bench): logs in as
   Administrator and the three `@example.test` logins with the passwords in the droplet's `~/bpt/akun-demo.txt` (read over
   `ssh autoerpprod`, never printed), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF

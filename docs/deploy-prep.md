@@ -212,21 +212,23 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
 - **2FA on the copy:** `migrate` in mode salinan turns on 2FA by OTP app (issuer "PERTA PAS") for every user
   (Pertamina, Pertamina MOR, Admin Pertamina, System Manager and any desk user a System Manager adds: the flag is on
   Role "All"; a password reset after N days stays off: Frappe checks the password age
-  before the OTP and answers with a reset key that signs in without one). Administrator is exempt (Frappe never asks
-  it): use a named System Manager account on the copy, not Administrator, for day-to-day work. On top of Frappe's
+  before the OTP and answers with a reset key that signs in without one). Administrator needs the OTP too (Abel
+  2026-10-29; Frappe exempts it by name, `akun._2fa_admin` undoes that on a copy). Every account, Administrator
+  included, enrols at its first sign-in: after the password, /login shows the QR and the manual key
+  (`akun._qr_login`, no e-mail), and the first right code completes it. Still use a named System Manager account for day-to-day work. On top of Frappe's
   own check, the copy refuses any session of these users that did not come from a verified-OTP sign-in (reset key,
   invitation, e-mailed login link, social/OAuth/LDAP, impersonation, or 2FA switched off later). The first `migrate`
-  that turns 2FA on ends every session of a user but Administrator. A reset-key page still changes the password
+  that turns 2FA on ends every session, Administrator's included (patch `sesi_admin_salinan` did the same once for
+  copies set up before Administrator needed the OTP). A reset-key page still changes the password
   (no session, the key is cleared): the user then signs in normally with the OTP.
-  - **Needs outgoing e-mail.** A user's first sign-in e-mails a link to the QR code (Frappe's OTP App enrolment).
-    The copy has no Email Account, and without a default outgoing one Frappe raises "Please setup default outgoing
-    Email Account" and the sign-in fails: nobody can enrol. Before creating users on the copy, set up an outgoing
-    (internal) SMTP Email Account as default (Email Account, Enable Outgoing, Default Outgoing). Then each user
-    opens the e-mailed link, scans the QR code with an authenticator app (Google Authenticator, Microsoft
-    Authenticator, Authy) and signs in with the code.
+  - **No e-mail needed.** Frappe would e-mail the QR link at a first sign-in (and fail without a default outgoing
+    Email Account); on the copy `akun._qr_login` shows it on /login instead. Only an account `cek_login` would let in
+    gets it: an expired temporary password, a forbidden role, or a sign-in outside the user's allowed IPs or hours sees "ask Admin Pertamina". Accepted risk: whoever
+    holds a not-yet-enrolled account's password enrols first, so hand temporary passwords over in person (they expire
+    after 24 h and must be changed at sign-in).
   - **Lost phone:** an Admin Pertamina resets the user's 2FA on its screen (Pengguna, "Reset 2FA"; it also ends the
-    user's sessions); the user re-enrols through the QR link e-mailed at the next sign-in. A System Manager can still
-    do it in Desk. Check the System Manager account itself can enrol before relying on it.
+    user's sessions); the user re-enrols through the QR shown at the next sign-in. A System Manager can still
+    do it in Desk; Administrator's own: `bench --site <site> execute bpt.replikasi.akun.reset_otp_admin`. Check the System Manager account itself can enrol before relying on it.
 - **First Admin Pertamina and accounts (Task 10):** on the copy run
   `bench --site <site> execute bpt.replikasi.akun.buat_admin --args '["admin@pertamina.example"]'`; it prints a
   temporary password once. Give it to the person: at the first sign-in (password, then the OTP) Desk shows a dialog
