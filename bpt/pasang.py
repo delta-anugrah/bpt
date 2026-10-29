@@ -84,34 +84,44 @@ class Keluaran:
 		self.nilai: list[tuple[str, str]] = []
 		self.berkas = None
 		self.layar = False
+		self.dibuat = False  # the probe created the file: remove it if nothing ends up in it
 		if sandi_ke:
-			self.berkas = self._periksa_berkas(sandi_ke)
+			self.berkas = self._jalur(sandi_ke)
+			self.dibuat = not os.path.lexists(self.berkas)
+			os.close(self._buka())  # probe: an unwritable or foreign target fails before any write
 		else:
 			self.layar = bool(sys.stdout.isatty())
 
 	@staticmethod
-	def _periksa_berkas(jalur) -> str:
+	def _jalur(jalur) -> str:
 		if not isinstance(jalur, str) or not jalur or "\x00" in jalur:
 			_tolak("Jalur berkas rahasia tidak valid.")
 		jalur = os.path.abspath(jalur)
 		if os.path.islink(jalur):
 			_tolak("Berkas rahasia tidak boleh berupa symlink.")
-		if os.path.lexists(jalur):
-			st = os.lstat(jalur)
-			if not stat.S_ISREG(st.st_mode):
-				_tolak("Berkas rahasia harus berkas biasa.")
-			# never append secrets to someone else's file, never chmod it
-			if st.st_size and (st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600):
-				_tolak("Berkas rahasia sudah ada dan bukan milik Anda dengan mode 0600: pakai berkas lain.")
 		if not os.path.isdir(os.path.dirname(jalur)):
 			_tolak("Folder berkas rahasia tidak ada.")
-		# probe now, so an unwritable target fails before any write
+		return jalur
+
+	def _buka(self) -> int:
+		"""Open the target (append, no symlink, 0600 when created) and judge the open fd itself: a regular file
+		of ours with mode 0600, whatever its size. No check-then-open race on the path, no chmod of anyone's file."""
 		try:
-			fd = os.open(jalur, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+			fd = os.open(self.berkas, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
 		except OSError:
 			_tolak("Berkas rahasia tidak bisa ditulis.")
-		os.close(fd)
-		return jalur
+		st = os.fstat(fd)
+		if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600:
+			os.close(fd)
+			_tolak("Berkas rahasia harus berkas biasa milik Anda dengan mode 0600: pakai berkas lain.")
+		return fd
+
+	def bersih(self) -> None:
+		"""Remove the probe's empty file when this run created it and wrote nothing to it."""
+		if self.berkas and self.dibuat and os.path.lexists(self.berkas):
+			with suppress(OSError):
+				if os.lstat(self.berkas).st_size == 0:
+					os.remove(self.berkas)
 
 	def ada_target(self) -> bool:
 		return bool(self.berkas or self.layar)
@@ -134,10 +144,9 @@ class Keluaran:
 		if self.berkas:
 			# appended, never truncated: a file left by an earlier run keeps its secrets. 0600 from the start.
 			kop = f"# {KOP_RAHASIA} | {frappe.local.site} | {frappe.utils.now()}"
-			fd = os.open(self.berkas, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
-			with os.fdopen(fd, "a") as f:
-				os.fchmod(f.fileno(), 0o600)
+			with os.fdopen(self._buka(), "a") as f:
 				f.write(kop + "\n" + "\n".join(baris) + "\n")
+			self.dibuat = False
 			print(f"Rahasia baru ditulis ke {self.berkas} (0600). Simpan lalu hapus berkasnya.")
 		else:
 			print(f"\n===== {KOP_RAHASIA} =====")
@@ -318,10 +327,9 @@ def cloud(
 	norm = _normal(developer, pemilik, replikasi_email, token_ke)
 	rencana = _rencana(norm, _lewati)
 	out = _rahasia(sandi_ke)
-	out.perlu(any(s["langkah"] in LANGKAH_RAHASIA and s["hasil"] == "dibuat" for s in rencana))
 	hasil = {(s["langkah"], s["target"]): s for s in rencana}
-	komit = False
 	try:
+		out.perlu(any(s["langkah"] in LANGKAH_RAHASIA and s["hasil"] == "dibuat" for s in rencana))
 		s = hasil[("isi_log", "Log Replikasi")]
 		if s["hasil"] == "dibuat":
 			s["catatan"] = _isi_log()
@@ -344,14 +352,16 @@ def cloud(
 		repl = norm["repl"]
 		s = hasil[("replikasi", "-" if repl["ada"] else repl["email"])]
 		if s["hasil"] == "dibuat":
-			sumber.buat_klien(repl["email"], repl["token"])
-			komit = True  # buat_klien has committed everything so far: the secrets above are now real
-			s["catatan"] = f"token ditulis ke {repl['token']} (0600)"
-	except BaseException:
-		if komit:
+			# buat_klien commits, and its token goes to its own file. Commit first and show our secrets now: they
+			# belong to accounts that exist for good, and a failure inside buat_klien must not lose them. A
+			# failure before this point shows nothing: bench rolls those accounts back.
+			frappe.db.commit()
 			out.tulis()
-		raise
-	out.tulis()
+			sumber.buat_klien(repl["email"], repl["token"])
+			s["catatan"] = f"token ditulis ke {repl['token']} (0600)"
+		out.tulis()
+	finally:
+		out.bersih()
 	return {"langkah": rencana}
 
 
@@ -620,33 +630,74 @@ def _check_cloud():
 			finally:
 				os.chmod(tmp, 0o700)
 
-			# buat_klien failing before its commit: nothing is written (bench rolls the accounts back)
+			# an empty foreign or non-0600 file is refused too, whatever its size
+			kosong = os.path.join(tmp, "kosong.txt")
+			open(kosong, "w").close()
+			os.chmod(kosong, 0o644)
+			_ditolak(lambda: Keluaran(kosong))
+			# the probe's file is removed when the run made nothing (all "sudah") or was refused
+			baru = os.path.join(tmp, "baru2.txt")
+			cloud(dev, baris_own, sandi_ke=baru, _lewati=lewati)
+			assert not os.path.lexists(baru), "the probe left an empty file behind"
+
+			# the replication step: commit, show our secrets, then buat_klien. `commit` is faked: no real commit.
 			frappe.db.delete("Has Role", {"role": replikasi.PERAN, "parenttype": "User"})
 			token = os.path.join(tmp, "token.txt")
-			gagal_file = os.path.join(tmp, "gagal.txt")
-			asli_klien = sumber.buat_klien
+			asli_klien, asli_komit, asli_atur = sumber.buat_klien, frappe.db.commit, peran.atur
+			urutan = []
+			frappe.db.commit = lambda *a, **k: urutan.append("commit")
 
-			def _meledak(email, keluar):
-				raise RuntimeError("sebelum commit")
+			def _klien(gagal):
+				def f(email, keluar):
+					urutan.append("klien")
+					if gagal:
+						raise RuntimeError("setelah commit")
+					return "ok"
 
-			sumber.buat_klien = _meledak
+				return f
+
 			try:
+				# a failure before the commit (here in the owner step) shows nothing, and leaves no file
 				frappe.db.savepoint("pasang_klien")
+				sebelum_gagal = os.path.join(tmp, "sebelum.txt")
+
+				def _atur_gagal(*a, **k):
+					raise RuntimeError("sebelum commit")
+
+				peran.atur = _atur_gagal
+				try:
+					cloud("dev.cek5@contoh.invalid", [{**baris_own[0], "email": "own.cek5@contoh.invalid"}],
+						token_ke=token, sandi_ke=sebelum_gagal, _lewati=("otp_administrator",))
+					raise AssertionError("expected RuntimeError")
+				except RuntimeError:
+					pass
+				finally:
+					peran.atur = asli_atur
+				assert not os.path.lexists(sebelum_gagal) and urutan == [], (urutan, "secrets of rolled-back accounts")
+				frappe.db.rollback(save_point="pasang_klien")  # what bench does with the failed run
+
+				# buat_klien failing after the commit: the committed accounts' secrets are already written
+				sumber.buat_klien = _klien(True)
+				gagal_file = os.path.join(tmp, "gagal.txt")
 				try:
 					cloud("dev.cek5@contoh.invalid", token_ke=token, sandi_ke=gagal_file, _lewati=("otp_administrator",))
 					raise AssertionError("expected RuntimeError")
 				except RuntimeError:
 					pass
-				assert open(gagal_file).read() == "", "secrets of rolled-back accounts were written"
-				frappe.db.rollback(save_point="pasang_klien")  # what bench does with the failed run
-				# after a buat_klien that returned (it has committed), the secrets are written
-				sumber.buat_klien = lambda email, keluar: "ok"
-				h5 = cloud("dev.cek5@contoh.invalid", token_ke=token, sandi_ke=gagal_file, _lewati=("otp_administrator",))
+				assert urutan == ["commit", "klien"], urutan
+				assert "Sandi sementara dev.cek5@contoh.invalid" in open(gagal_file).read()
+				frappe.db.rollback(save_point="pasang_klien")
+
+				# success: commit, secrets, buat_klien, token path in the note
+				urutan.clear()
+				sumber.buat_klien = _klien(False)
+				ok_file = os.path.join(tmp, "ok.txt")
+				h5 = cloud("dev.cek5@contoh.invalid", token_ke=token, sandi_ke=ok_file, _lewati=("otp_administrator",))
+				assert urutan == ["commit", "klien"] and "Sandi sementara dev.cek5" in open(ok_file).read()
+				rep5 = next(x for x in h5["langkah"] if x["langkah"] == "replikasi")
+				assert rep5["hasil"] == "dibuat" and token in rep5["catatan"]
 			finally:
-				sumber.buat_klien = asli_klien
-			assert "Sandi sementara dev.cek5@contoh.invalid" in open(gagal_file).read()
-			rep5 = next(x for x in h5["langkah"] if x["langkah"] == "replikasi")
-			assert rep5["hasil"] == "dibuat" and token in rep5["catatan"]
+				sumber.buat_klien, frappe.db.commit, peran.atur = asli_klien, asli_komit, asli_atur
 
 			# the file target refuses a symlink and a directory
 			os.symlink(rahasia, os.path.join(tmp, "taut"))
