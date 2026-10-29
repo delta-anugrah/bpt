@@ -1,0 +1,569 @@
+"""First-time setup of a server, from the bench only (the brain of `make setup-cloud` / `make setup-onprem`).
+
+Nothing here is whitelisted: it runs as `bench --site <site> execute bpt.pasang.<fn> --kwargs "{...}"`. Rules:
+- Every step reads state first. An existing correct account is "sudah" and left alone (no new password, OTP key or
+  API key); an existing account that is not what the step would make is refused, never promoted or taken over.
+- Everything is validated and planned before the first write (`_normal`, `_rencana`), so a bad row never leaves
+  half a setup behind.
+- A secret (a temporary password, the Administrator's OTP key) is shown once, by `Keluaran`: to a 0600 file when
+  `sandi_ke` is given, else to the terminal when stdout is one, else the run is refused before any write. No
+  return value, exception text or log line holds a secret.
+- The mode is switched only from unset/`tunggal` (or when it already is the target); anything else, a typo
+  included, is refused (`awal`).
+"""
+
+import os
+import stat
+import sys
+from contextlib import suppress
+
+import frappe
+
+from bpt import peran
+from bpt import peran as modul_peran  # `peran` is also a parameter name in awal and periksa
+from bpt.replikasi import akun, konfig, log, mode, skema, sumber
+from bpt import replikasi
+
+CLOUD, ONPREM = "cloud", "onprem"
+TARGET = {CLOUD: "sumber", ONPREM: "salinan"}
+KUNCI_ISI = "bpt_isi_awal"  # default set once the change log holds a row for every existing record
+KOP_RAHASIA = "SIMPAN SEKARANG, tidak ditampilkan lagi"
+LANGKAH_RAHASIA = ("otp_administrator", "developer", "pemilik")  # steps that yield a secret when "dibuat"
+
+
+def _tolak(teks: str):
+	frappe.throw(teks, frappe.ValidationError)
+
+
+# --- mode switch ---------------------------------------------------------------------------------------------
+
+
+def _ada_replika() -> list[str]:
+	"""The replicated DocTypes that already hold a row (a copy starts empty and fills from the cloud)."""
+	return [dt for dt in skema.REPLIKA if frappe.get_all(dt, limit=1, pluck="name")]
+
+
+def awal(peran: str) -> dict:
+	"""Guard before the mode is set. `peran` is "cloud" or "onprem". Refuses (ValidationError) a site whose
+	`bpt_mode` is neither unset/`tunggal` nor already the target (another mode, a typo like "Salinan "), and
+	an on-prem switch of a site that already holds replicated rows. Returns `{"mode", "target", "ubah"}`."""
+	if peran not in TARGET:
+		_tolak(f"Peran {peran!r} tidak dikenal: pilih cloud atau onprem.")
+	target = TARGET[peran]
+	sekarang = konfig("bpt_mode")
+	sekarang = "" if sekarang is None else sekarang
+	if not isinstance(sekarang, str) or sekarang not in ("", "tunggal", target):
+		_tolak(
+			f"Site ini sudah punya bpt_mode {sekarang!r}. Ubah ke {target} hanya dari kosong atau tunggal; "
+			"periksa site_config.json dulu."
+		)
+	ubah = sekarang != target
+	if peran == ONPREM and ubah:
+		ada = _ada_replika()
+		if ada:
+			_tolak(
+				"Site ini sudah berisi data BPT (" + ", ".join(ada[:3]) + "). Salinan harus mulai dari site kosong: "
+				"buat site baru."
+			)
+	return {"mode": sekarang, "target": target, "ubah": ubah}
+
+
+# --- secrets ---------------------------------------------------------------------------------------------------
+
+
+class Keluaran:
+	"""Where the secrets of one run go. The target is decided up front (`sandi_ke` file, else the terminal if
+	stdout is one, else none) and `perlu()` refuses a run that would make a secret with no target. `tambah`
+	only collects; `tulis()` shows everything once, at the end."""
+
+	def __init__(self, sandi_ke: str | None = None):
+		self.nilai: list[tuple[str, str]] = []
+		self.berkas = None
+		self.layar = False
+		if sandi_ke:
+			self.berkas = self._periksa_berkas(sandi_ke)
+		else:
+			self.layar = bool(sys.stdout.isatty())
+
+	@staticmethod
+	def _periksa_berkas(jalur) -> str:
+		if not isinstance(jalur, str) or not jalur or "\x00" in jalur:
+			_tolak("Jalur berkas rahasia tidak valid.")
+		jalur = os.path.abspath(jalur)
+		if os.path.islink(jalur):
+			_tolak("Berkas rahasia tidak boleh berupa symlink.")
+		if os.path.lexists(jalur) and not stat.S_ISREG(os.lstat(jalur).st_mode):
+			_tolak("Berkas rahasia harus berkas biasa.")
+		if not os.path.isdir(os.path.dirname(jalur)):
+			_tolak("Folder berkas rahasia tidak ada.")
+		return jalur
+
+	def ada_target(self) -> bool:
+		return bool(self.berkas or self.layar)
+
+	def perlu(self, ada_rahasia: bool) -> None:
+		"""Refuse, before any write, a run that would make a secret with nowhere safe to show it."""
+		if ada_rahasia and not self.ada_target():
+			_tolak(
+				"Sandi dan kunci baru harus ditampilkan di terminal atau ditulis ke berkas: jalankan dari terminal, "
+				"atau beri SANDI_KE=<berkas>. Tidak ada yang dibuat."
+			)
+
+	def tambah(self, label: str, nilai: str) -> None:
+		self.nilai.append((label, nilai))
+
+	def tulis(self) -> None:
+		if not self.nilai:
+			return
+		baris = [f"{label}: {nilai}" for label, nilai in self.nilai]
+		if self.berkas:
+			# appended, never truncated: a file left by an earlier run keeps its secrets. 0600 from the start.
+			fd = os.open(self.berkas, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+			with os.fdopen(fd, "a") as f:
+				os.fchmod(f.fileno(), 0o600)
+				f.write(f"# {KOP_RAHASIA}\n" + "\n".join(baris) + "\n")
+			print(f"Rahasia baru ditulis ke {self.berkas} (0600). Simpan lalu hapus berkasnya.")
+		else:
+			print(f"\n===== {KOP_RAHASIA} =====")
+			print("\n".join(baris))
+			print("=" * (12 + len(KOP_RAHASIA)))
+		self.nilai = []
+
+
+def _rahasia(sandi_ke: str | None = None) -> Keluaran:
+	return Keluaran(sandi_ke)
+
+
+# --- input -----------------------------------------------------------------------------------------------------
+
+
+def _surel(nilai, aksi: str) -> str:
+	"""A normalised address; Administrator and Guest are a ValidationError here (bench only, so no audit)."""
+	if isinstance(nilai, str) and nilai.strip().lower() in ("administrator", "guest"):
+		_tolak("Email tidak boleh akun bawaan (Administrator atau Guest).")
+	return akun._email(nilai, aksi)
+
+
+def _normal(developer, pemilik, replikasi_email, token_ke) -> dict:
+	"""Validate every input and every existing account it names; read only. Raises ValidationError."""
+	if mode() != "sumber":
+		_tolak("bpt.pasang.cloud hanya untuk site dengan bpt_mode sumber.")
+	dev = _surel(developer, "pasang")
+	baris, dipakai, perusahaan = [], {dev}, set()
+	if pemilik is not None and not isinstance(pemilik, (list, tuple)):
+		_tolak("Daftar pemilik harus berupa list.")
+	for r in pemilik or []:
+		if not isinstance(r, dict):
+			_tolak("Setiap baris pemilik harus berisi company, bpt, email.")
+		company, bpt, email = r.get("company"), r.get("bpt"), _surel(r.get("email"), "pasang")
+		nama = akun._nama(r["nama"]) if r.get("nama") else None
+		if not isinstance(company, str) or not frappe.db.exists("Company", company):
+			_tolak(f"Perusahaan {company!r} tidak ada.")
+		if not isinstance(bpt, str) or frappe.db.get_value("Plant Floor", bpt, "company") != company:
+			_tolak(f"BPT {bpt!r} bukan milik {company}.")
+		if company in perusahaan:
+			_tolak(f"Perusahaan {company} muncul lebih dari sekali.")
+		if email in dipakai:
+			_tolak(f"Email {email} dipakai dua kali.")
+		perusahaan.add(company)
+		dipakai.add(email)
+		baris.append({"company": company, "bpt": bpt, "email": email, "nama": nama})
+	# an existing account must already be what the step would make
+	if frappe.db.exists("User", dev):
+		roles = akun.peran_user(dev)
+		if akun.SYSMAN not in roles or frappe.db.get_value("User", dev, ["enabled", "user_type"]) != (1, "System User"):
+			_tolak(f"{dev} sudah ada tapi bukan akun System Manager aktif. Pakai email lain.")
+	for r in baris:
+		r["ada"] = False
+		if frappe.db.exists("User", r["email"]):
+			roles = akun.peran_user(r["email"])
+			if peran.PEMILIK not in roles or roles - {peran.PEMILIK, peran.MAX} or akun.dibuat_pemilik(r["email"]):
+				_tolak(f"{r['email']} sudah ada tapi bukan pemilik BPT. Pakai email lain.")
+			if frappe.db.get_value("User", r["email"], ["enabled", "user_type"]) != (1, "System User"):
+				_tolak(f"{r['email']} sudah ada tapi tidak aktif.")
+			izin = frappe.get_all(
+				"User Permission", filters={"user": r["email"], "allow": "Company"}, pluck="for_value"
+			)
+			if set(izin) - {r["company"]}:
+				_tolak(f"{r['email']} sudah menjadi pemilik perusahaan lain.")
+			r["ada"], r["izin"] = True, r["company"] in izin
+	site = frappe.local.site
+	repl = {"ada": bool(frappe.get_all("Has Role", {"role": replikasi.PERAN, "parenttype": "User"}, limit=1))}
+	if not repl["ada"]:
+		repl["email"] = akun._email(replikasi_email or f"replikasi@{site}", "pasang")
+		repl["token"] = os.path.abspath(token_ke or frappe.get_site_path("private", "bpt_replikasi.token"))
+		if repl["email"] in dipakai or frappe.db.exists("User", repl["email"]):
+			_tolak(f"{repl['email']} sudah ada. Pakai REPLIKASI_EMAIL lain.")
+		if os.path.lexists(repl["token"]):
+			_tolak(f"Berkas token {repl['token']} sudah ada: tidak ditimpa. Pakai TOKEN_KE lain.")
+		if not os.path.isdir(os.path.dirname(repl["token"])):
+			_tolak("Folder berkas token tidak ada.")
+	return {"dev": dev, "pemilik": baris, "repl": repl}
+
+
+def _enrol_admin() -> bool:
+	from frappe.twofactor import get_default
+
+	return bool(get_default("Administrator_otplogin"))
+
+
+def _sudah_isi() -> bool:
+	# read from the table, not the defaults cache: a rolled-back `_check` must not see a stale hit
+	return bool(frappe.db.get_value("DefaultValue", {"parent": "__default", "defkey": KUNCI_ISI}, "defvalue"))
+
+
+def _rencana(norm: dict, lewati=()) -> list[dict]:
+	"""The steps a run would take, from state alone (no writes). `lewati` names steps a `_check` must not run
+	(they commit): a step that would be made then reads "dilewati"."""
+
+	def baris(langkah, target, hasil, catatan=""):
+		if hasil == "dibuat" and langkah in lewati:
+			hasil, catatan = "dilewati", "dilewati (uji)"
+		return {"langkah": langkah, "target": target, "hasil": hasil, "catatan": catatan}
+
+	terisi = _sudah_isi()
+	rencana = [
+		baris(
+			"isi_log",
+			"Log Replikasi",
+			"sudah" if terisi else "dibuat",
+			"" if terisi else "catatan awal untuk data yang sudah ada",
+		),
+		baris("otp_administrator", "Administrator", "sudah" if _enrol_admin() else "dibuat"),
+		baris("developer", norm["dev"], "sudah" if frappe.db.exists("User", norm["dev"]) else "dibuat"),
+	]
+	if not norm["pemilik"]:
+		rencana.append(
+			baris("pemilik", "-", "dilewati", "tidak ada daftar pemilik (belum ada BPT? isi PEMILIK lalu ulangi)")
+		)
+	for r in norm["pemilik"]:
+		if not r["ada"]:
+			rencana.append(baris("pemilik", r["email"], "dibuat", r["company"]))
+		elif not r["izin"]:
+			rencana.append(baris("izin_pemilik", r["email"], "dibuat", "izin perusahaan dipasang; sandi tidak diberi ulang"))
+		else:
+			rencana.append(baris("pemilik", r["email"], "sudah", r["company"]))
+	repl = norm["repl"]
+	rencana.append(
+		baris("replikasi", "-", "sudah") if repl["ada"] else baris("replikasi", repl["email"], "dibuat")
+	)
+	return rencana
+
+
+def _rencana_cloud(developer, pemilik=None, replikasi_email=None, token_ke=None, lewati=()) -> list[dict]:
+	"""Read-only planner of `cloud`: validates, then lists the steps with what each would do."""
+	return _rencana(_normal(developer, pemilik, replikasi_email, token_ke), lewati)
+
+
+# --- cloud -----------------------------------------------------------------------------------------------------
+
+
+def _isi_log() -> str:
+	"""Give every existing record of a replicated DocType a Log Replikasi row it lacks (the change log starts
+	empty on a site that had data before it became the cloud), then remember it was done."""
+	jumlah = 0
+	for dt in skema.REPLIKA:
+		ada = set(frappe.get_all("Log Replikasi", {"ref_doctype": dt}, pluck="nama"))
+		kurang = sorted(set(frappe.get_all(dt, pluck="name")) - ada)
+		log.catat_banyak(dt, kurang)
+		jumlah += len(kurang)
+	frappe.db.set_default(KUNCI_ISI, "1")
+	return f"{jumlah} catatan"
+
+
+def _buat_user(email: str, nama: str | None, roles: list[str]) -> str:
+	doc = frappe.get_doc(
+		{
+			"doctype": "User",
+			"email": email,
+			"first_name": nama or email.split("@")[0],
+			"user_type": "System User",
+			"send_welcome_email": 0,
+			"roles": [{"role": r} for r in roles],
+		}
+	)
+	doc.flags.ignore_permissions = True
+	doc.insert()
+	return doc.name
+
+
+def cloud(
+	developer: str,
+	pemilik: list | None = None,
+	replikasi_email: str | None = None,
+	token_ke: str | None = None,
+	sandi_ke: str | None = None,
+	_lewati: tuple = (),
+) -> dict:
+	"""Bench only: first-time accounts of the cloud (mode sumber). Order: validate, plan, check the secrets'
+	target, fill the change log, Administrator's OTP, the developer, the owners, the replication user. Returns
+	`{"langkah": [{"langkah", "target", "hasil", "catatan"}]}`; secrets go to `Keluaran` only. `_lewati` is for
+	`_check` (steps that commit)."""
+	norm = _normal(developer, pemilik, replikasi_email, token_ke)
+	rencana = _rencana(norm, _lewati)
+	out = _rahasia(sandi_ke)
+	out.perlu(any(s["langkah"] in LANGKAH_RAHASIA and s["hasil"] == "dibuat" for s in rencana))
+	hasil = {(s["langkah"], s["target"]): s for s in rencana}
+	komit = False
+	try:
+		s = hasil[("isi_log", "Log Replikasi")]
+		if s["hasil"] == "dibuat":
+			s["catatan"] = _isi_log()
+		s = hasil[("otp_administrator", "Administrator")]
+		if s["hasil"] == "dibuat":
+			otp = akun.reset_otp("Administrator")
+			out.tambah("Administrator OTP (uri)", otp["uri"])
+			out.tambah("Administrator OTP (kunci)", otp["kunci"])
+		s = hasil[("developer", norm["dev"])]
+		if s["hasil"] == "dibuat":
+			out.tambah(f"Sandi sementara {norm['dev']}", akun.beri_sandi_sementara(_buat_user(norm["dev"], None, [akun.SYSMAN])))
+		for r in norm["pemilik"]:
+			s = hasil.get(("pemilik", r["email"])) or hasil[("izin_pemilik", r["email"])]
+			if s["hasil"] != "dibuat":
+				continue
+			nama = r["email"] if r["ada"] else _buat_user(r["email"], r["nama"], [peran.PEMILIK])
+			peran.atur(nama, r["company"])
+			if not r["ada"]:
+				out.tambah(f"Sandi sementara {nama}", akun.beri_sandi_sementara(nama))
+		repl = norm["repl"]
+		s = hasil[("replikasi", "-" if repl["ada"] else repl["email"])]
+		if s["hasil"] == "dibuat":
+			komit = True  # buat_klien commits everything so far, and its token exists only in the file
+			s["catatan"] = sumber.buat_klien(repl["email"], repl["token"]).split(".")[0]
+	except BaseException:
+		if komit:
+			out.tulis()
+		raise
+	out.tulis()
+	return {"langkah": rencana}
+
+
+# --- verification ----------------------------------------------------------------------------------------------
+
+
+def periksa(peran: str) -> dict:
+	"""State assertions after a setup: raises ValidationError listing every failure, else returns
+	`{"ok": [...], "belum": [...]}` (`belum` = what the next phase still has to set)."""
+	if peran not in TARGET:
+		_tolak(f"Peran {peran!r} tidak dikenal: pilih cloud atau onprem.")
+	target = TARGET[peran]
+	ok, gagal, belum = [], [], []
+
+	def cek(benar: bool, teks: str):
+		(ok if benar else gagal).append(teks)
+
+	cek(konfig("bpt_mode") == target, f"bpt_mode tepat {target}")
+	salah = [
+		k for k, v in akun.setelan_2fa(target).items() if frappe.db.get_single_value("System Settings", k) != v
+	]
+	cek(not salah, "setelan 2FA terpasang" + (f" (belum: {', '.join(salah)})" if salah else ""))
+	pengelola = frappe.get_all(
+		"Has Role", {"role": akun.SYSMAN, "parenttype": "User", "parent": ("not in", ("Administrator", "Guest"))},
+		pluck="parent",
+	)
+	if peran == CLOUD:
+		pengelola = [u for u in pengelola if frappe.db.get_value("User", u, "enabled") and replikasi.PERAN not in akun.peran_user(u)]
+		cek(bool(pengelola), "ada akun developer (System Manager) selain Administrator")
+		cek(_enrol_admin(), "OTP Administrator terdaftar")
+		cek(
+			bool(frappe.get_all("Has Role", {"role": replikasi.PERAN, "parenttype": "User"}, limit=1)),
+			"akun replikasi ada",
+		)
+		for u in frappe.get_all("Has Role", {"role": modul_peran.PEMILIK, "parenttype": "User"}, pluck="parent"):
+			cek(
+				bool(frappe.db.exists("User Permission", {"user": u, "allow": "Company"})),
+				f"pemilik {u} punya izin perusahaan",
+			)
+		for kunci in ("bpt_replikasi_gerbang", "bpt_replikasi_klien"):
+			if not frappe.conf.get(kunci):
+				belum.append(f"{kunci} (tahap berikutnya)")
+	else:
+		cek(bool(frappe.get_all("Has Role", {"role": akun.ADMIN, "parenttype": "User"}, limit=1)), "ada Admin Pertamina")
+		try:
+			from bpt.replikasi import salinan
+
+			salinan.Klien()
+			ok.append("konfigurasi klien replikasi terbaca")
+		except Exception:
+			belum.append("konfigurasi klien replikasi (bpt_salinan_*) belum lengkap")
+	if gagal:
+		_tolak("Pemeriksaan gagal:\n- " + "\n- ".join(gagal))
+	return {"ok": ok, "belum": belum}
+
+
+# --- self-check ------------------------------------------------------------------------------------------------
+
+
+def _check():
+	"""Self-check, rolled back and never committing: `bench --site cloud.localhost execute bpt.pasang._check`.
+	`awal` runs on any site; the account part by the site's real mode (a mode without a part is refused, so a
+	new mode cannot pass unchecked)."""
+	_check_awal()
+	asli = frappe.conf.get("bpt_mode")
+	bagian = {"sumber": _check_cloud}.get(asli)
+	assert bagian, f"pasang._check has no part for bpt_mode {asli!r}"
+	bagian()
+	print("pasang._check: ok")
+
+
+def _ditolak(fn, jenis=frappe.ValidationError) -> str:
+	try:
+		fn()
+	except jenis as e:
+		return str(e)
+	raise AssertionError("expected a refusal")
+
+
+def _check_awal():
+	for peran_ in (CLOUD, ONPREM):
+		for ganjil in ("salinan", "Salinan ", "sumber", "typo", "Sumber"):
+			if ganjil == TARGET[peran_]:
+				continue
+			with replikasi.konfig_uji(bpt_mode=ganjil):
+				_ditolak(lambda p=peran_: awal(p))
+	with replikasi.konfig_uji(bpt_mode="tunggal"):
+		assert awal(CLOUD) == {"mode": "tunggal", "target": "sumber", "ubah": True}
+	with replikasi.konfig_uji(bpt_mode=None):
+		assert awal(CLOUD)["ubah"] is True and awal(CLOUD)["mode"] == ""
+	with replikasi.konfig_uji(bpt_mode="sumber"):
+		assert awal(CLOUD) == {"mode": "sumber", "target": "sumber", "ubah": False}
+	with replikasi.konfig_uji(bpt_mode="salinan"):
+		assert awal(ONPREM)["ubah"] is False  # already the target: no empty-site rule
+	if _ada_replika():  # a site with data is not a fresh copy
+		with replikasi.konfig_uji(bpt_mode=None):
+			_ditolak(lambda: awal(ONPREM))
+	_ditolak(lambda: awal("lain"))
+	assert not [
+		f for f in getattr(frappe, "whitelisted", []) if getattr(f, "__module__", "") == "bpt.pasang"
+	], "bpt.pasang must not be whitelisted"
+
+
+def _check_cloud():
+	import io
+	import shutil
+	import tempfile
+
+	smd = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, ["name", "company"], as_dict=True)
+	mbd = frappe.db.get_value("Plant Floor", {"bpt_kode": "MBD"}, ["name", "company"], as_dict=True)
+	assert smd and mbd, "run bpt.setup.seed_demo first"
+	tmp = tempfile.mkdtemp(prefix="pasang-cek-")
+	rahasia = os.path.join(tmp, "rahasia.txt")
+	asli_out = sys.stdout
+	lewati = ("otp_administrator", "replikasi")  # these commit; the planner is asserted instead
+	dev, own = "dev.cek@contoh.invalid", "pemilik.cek@contoh.invalid"
+	baris_own = [{"company": smd.company, "bpt": smd.name, "email": own}]
+
+	def ada(*emails):
+		return [e for e in emails if frappe.db.exists("User", e)]
+
+	def sandi(u):
+		return frappe.db.sql("select password from `__Auth` where doctype='User' and name=%s and fieldname='password'", u)
+
+	try:
+		with replikasi.konfig_uji(bpt_mode="sumber"):
+			# the planner alone: Administrator's step follows the real state, the replication user exists
+			plan = _rencana_cloud(dev, baris_own)
+			p = {s["langkah"]: s["hasil"] for s in plan}
+			assert p["otp_administrator"] == ("sudah" if _enrol_admin() else "dibuat")
+			assert p["replikasi"] in ("sudah", "dibuat") and p["developer"] == "dibuat"
+			assert not ada(dev, own)
+
+			# first run: developer and owner made, the file holds two passwords, mode 0600
+			h1 = cloud(dev, baris_own, sandi_ke=rahasia, _lewati=lewati)
+			s1 = {(s["langkah"], s["target"]): s["hasil"] for s in h1["langkah"]}
+			assert s1[("developer", dev)] == "dibuat" and s1[("pemilik", own)] == "dibuat", s1
+			assert s1[("isi_log", "Log Replikasi")] in ("dibuat", "sudah")
+			assert stat.S_IMODE(os.stat(rahasia).st_mode) == 0o600
+			isi = open(rahasia).read()
+			assert isi.count("Sandi sementara") == 2 and KOP_RAHASIA in isi
+			for u in (dev, own):
+				pw = isi.split(f"Sandi sementara {u}: ")[1].split("\n")[0]
+				assert len(pw) >= 12 and pw not in str(h1), "a secret leaked into the return value"
+			assert akun.SYSMAN in akun.peran_user(dev) and akun.peran_user(own) >= {peran.PEMILIK}
+			izin = frappe.get_all("User Permission", {"user": own, "allow": "Company"}, pluck="for_value")
+			assert izin == [smd.company], izin
+			assert frappe.get_all("User Permission", {"user": dev, "allow": "Company"}) == []
+
+			# second run: everything made is "sudah", nothing rewritten, no new password
+			waktu, hash_lama = os.stat(rahasia).st_mtime_ns, {u: sandi(u) for u in (dev, own)}
+			h2 = cloud(dev, baris_own, sandi_ke=rahasia, _lewati=lewati)
+			s2 = {(s["langkah"], s["target"]): s["hasil"] for s in h2["langkah"]}
+			assert s2[("developer", dev)] == s2[("pemilik", own)] == s2[("isi_log", "Log Replikasi")] == "sudah", s2
+			assert os.stat(rahasia).st_mtime_ns == waktu and open(rahasia).read() == isi
+			assert {u: sandi(u) for u in (dev, own)} == hash_lama
+			# a rerun with nothing to make needs no secret target (non-TTY, no file)
+			sys.stdout = io.StringIO()
+			try:
+				cloud(dev, baris_own, _lewati=lewati)
+			finally:
+				sys.stdout = asli_out
+
+			# a state check after the run: nothing about the made accounts fails
+			try:
+				periksa("cloud")
+			except frappe.ValidationError as e:
+				for u in (dev, own):
+					assert u not in str(e)
+				assert "akun developer" not in str(e) and "izin perusahaan" not in str(e), str(e)
+
+			# refusals: an operator, Administrator, another company's BPT, a company twice, a bad email
+			frappe.get_doc(
+				{"doctype": "User", "email": "op.cek@contoh.invalid", "first_name": "Op", "send_welcome_email": 0,
+				 "roles": [{"role": peran.OPERATOR}]}
+			).insert(ignore_permissions=True)
+			sebelum = akun.peran_user("op.cek@contoh.invalid")
+			for email in ("op.cek@contoh.invalid", "Administrator", "administrator"):
+				_ditolak(lambda e=email: cloud("dev.cek2@contoh.invalid", [{**baris_own[0], "email": e}], sandi_ke=rahasia, _lewati=lewati))
+			_ditolak(lambda: cloud("op.cek@contoh.invalid", sandi_ke=rahasia, _lewati=lewati))
+			_ditolak(lambda: cloud("Administrator", sandi_ke=rahasia, _lewati=lewati))
+			assert akun.peran_user("op.cek@contoh.invalid") == sebelum and not ada("dev.cek2@contoh.invalid")
+			buruk = [
+				[{"company": smd.company, "bpt": mbd.name, "email": "a.cek@contoh.invalid"}],
+				[{"company": smd.company, "bpt": smd.name, "email": "a.cek@contoh.invalid"},
+				 {"company": smd.company, "bpt": smd.name, "email": "b.cek@contoh.invalid"}],
+				[{"company": mbd.company, "bpt": mbd.name, "email": "bukan-email"}],
+				[{"company": "PT Tidak Ada", "bpt": smd.name, "email": "c.cek@contoh.invalid"}],
+				[{"company": mbd.company, "bpt": mbd.name, "email": "b.cek@contoh.invalid"},
+				 {"company": mbd.company, "bpt": mbd.name, "email": "d.cek@contoh.invalid"}],
+			]
+			for daftar in buruk:
+				_ditolak(lambda d=daftar: cloud("dev.cek3@contoh.invalid", d, sandi_ke=rahasia, _lewati=lewati))
+			assert not ada(
+				"dev.cek3@contoh.invalid", "a.cek@contoh.invalid", "b.cek@contoh.invalid", "c.cek@contoh.invalid", "d.cek@contoh.invalid"
+			)
+			assert open(rahasia).read() == isi
+
+			# a piped stdout with no file: refused before any write
+			class _Layar(io.StringIO):
+				tty = False
+
+				def isatty(self):
+					return self.tty
+
+			sys.stdout = layar = _Layar()
+			try:
+				teks = _ditolak(lambda: cloud("dev.cek4@contoh.invalid", _lewati=lewati))
+			finally:
+				sys.stdout = asli_out
+			assert not ada("dev.cek4@contoh.invalid") and layar.getvalue() == "" and "sementara" not in teks
+			# a terminal gets the block once, at the end, and the return value stays clean
+			layar.tty = True
+			sys.stdout = layar
+			try:
+				h4 = cloud("dev.cek4@contoh.invalid", _lewati=lewati)
+			finally:
+				sys.stdout = asli_out
+			keluar = layar.getvalue()
+			assert keluar.count(KOP_RAHASIA) == 1 and "Sandi sementara dev.cek4@contoh.invalid: " in keluar
+			assert keluar.split("Sandi sementara dev.cek4@contoh.invalid: ")[1].split("\n")[0] not in str(h4)
+
+			# the file target refuses a symlink and a directory
+			os.symlink(rahasia, os.path.join(tmp, "taut"))
+			_ditolak(lambda: Keluaran(os.path.join(tmp, "taut")))
+			_ditolak(lambda: Keluaran(tmp))
+	finally:
+		sys.stdout = asli_out
+		frappe.db.rollback()
+		shutil.rmtree(tmp, ignore_errors=True)
+		with suppress(Exception):
+			frappe.db.rollback()
