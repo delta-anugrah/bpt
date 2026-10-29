@@ -34,8 +34,10 @@ on the diff.
 - Admin Pertamina (Task 10, `replikasi/akun.py`) also holds Pertamina, so it reads every BPT like Pertamina (not scoped to one); on the Pengguna screen it manages
   Pertamina, Pertamina MOR and Admin Pertamina accounts on the copy only (`.claude/rules/replikasi.md`); `simpan_user` clears a user's
   `peran._tulis` scope when it leaves Pertamina MOR, and `peran.ubah` writes the MOR's scope on save.
-- A BPT User, Pemilik BPT or Paket Max holder with no Company permission, or a Pertamina MOR user with no BPT permission, would see every
-  BPT (Frappe's default), so `saring` refuses them outright (fail closed); `_check` fails on one.
+- A BPT User, Pemilik BPT or Paket Max holder with no Company or no Plant Floor permission (an owner too: onboarded
+  before its BPT exists, or its only BPT moved away; Retest Tabung and Tabung LPG link only a Plant Floor), or a
+  Pertamina MOR user with no BPT permission, would see every BPT (Frappe's default), so `saring` refuses them outright
+  (fail closed); `_check` fails on one.
 - `pengiriman.isi`/`validate` only list and ship cylinders last retested at the DO company's BPTs.
 - Hardening from a tenant leak hunt (2026-10-20), for everyone but Administrator and System Manager:
   - `peran.saring` (before_request) strips `ignore_user_permissions` (reportview, link search), a link search's

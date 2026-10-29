@@ -316,8 +316,9 @@ def _tanpa_cakupan_saya(user: str) -> bool:
 	up = frappe.permissions.get_user_permissions(user)
 	if PERTAMINA_MOR in roles and not roles & {OPERATOR, PEMILIK, MAX}:
 		return not up.get("Plant Floor")
-	# an operator without a BPT (all of its own were another company's, I5): Frappe filters nothing on Plant Floor
-	return not up.get("Company") or (PEMILIK not in roles and not up.get("Plant Floor"))
+	# no BPT, operator (all of its own were another company's, I5) or owner (onboarded before its BPT, or its only BPT
+	# moved away, L1): Retest Tabung and Tabung LPG link only a Plant Floor, so Frappe would filter nothing
+	return not up.get("Company") or not up.get("Plant Floor")
 
 
 def boot(bootinfo):
@@ -525,7 +526,7 @@ def tanpa_cakupan() -> list[str]:
 		ada = izin.get(u, set())
 		if PERTAMINA_MOR in rs and not rs & bpt_peran:
 			return "Plant Floor" not in ada
-		return "Company" not in ada or (PEMILIK not in rs and "Plant Floor" not in ada)
+		return "Company" not in ada or "Plant Floor" not in ada  # owners too (L1)
 
 	return sorted(u for u, rs in roles.items() if u != "Administrator" and kosong(u, rs) and frappe.db.get_value("User", u, "enabled"))
 
@@ -669,7 +670,33 @@ def _check():
 			mati = []
 		frappe.set_user("Administrator")
 		assert not mati, f"an owner with no BPT listed {len(mati)} downtime entries (K1)"
+		# L1: an owner with a Company but no Plant Floor permission is scope-less: Retest Tabung and Tabung LPG link
+		# only a Plant Floor, so Frappe would list every BPT's rows. Refused outright (fail closed)
+		assert _tanpa_cakupan_saya(cek_pemilik) and cek_pemilik in tanpa_cakupan(), "an owner with no BPT is not scope-less (L1)"
+		frappe.set_user(cek_pemilik)
+		for dt in ("Retest Tabung", "Tabung LPG"):
+			assert minta("/api/method/frappe.client.get_list", doctype=dt), f"an owner with no BPT listed {dt} (L1)"
+		frappe.set_user("Administrator")
 		frappe.delete_doc("User", cek_pemilik, force=True, ignore_permissions=True)
+		# L1: an owner whose only BPT moved to another company keeps its Company permission and loses the BPT: refused,
+		# never every BPT's rows. Plant Floor's company is set only once in a form, so by SQL plus the next sinkron
+		# (migrate's); moved back afterwards
+		frappe.db.set_value("Plant Floor", mbd["pf"], "company", smd["company"])
+		sinkron(mbd["pemilik"])
+		try:
+			assert not frappe.db.count("User Permission", {"user": mbd["pemilik"], "allow": "Plant Floor"}), (
+				"an owner kept a BPT that moved to another company (L1)")
+			frappe.clear_cache(user=mbd["pemilik"])
+			assert _tanpa_cakupan_saya(mbd["pemilik"]), "an owner whose BPT moved away is not scope-less (L1)"
+			frappe.set_user(mbd["pemilik"])
+			for dt in ("Retest Tabung", "Tabung LPG"):
+				assert minta("/api/method/frappe.client.get_list", doctype=dt), f"an owner whose BPT moved away listed {dt} (L1)"
+		finally:
+			frappe.set_user("Administrator")
+			frappe.db.set_value("Plant Floor", mbd["pf"], "company", mbd["company"])
+			sinkron(mbd["pemilik"])
+		assert set(frappe.get_all("User Permission", filters={"user": mbd["pemilik"], "allow": "Plant Floor"}, pluck="for_value")) == {
+			mbd["pf"]}, "moving the BPT back did not restore its owner's scope"
 		# K2: an unmarked operator's Plant Floor permission edited in Desk to another company's BPT re-runs sinkron:
 		# no station of that BPT, and it doesn't see it
 		cek_edit = "cek-peran-edit@contoh.invalid"
