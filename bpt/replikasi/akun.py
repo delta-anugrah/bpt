@@ -27,9 +27,9 @@ and the cloud `_2fa_admin` wraps that check, so Administrator signs in with an O
 2026-10-29: 2FA for every account, no exception). Only a session the bench makes itself
 (`frappe.flags.bpt_sesi_bench`, which no request can set; tools/desk_crawl.mjs) skips the OTP: whoever runs
 the bench can set any password anyway. Every account enrols its OTP app at its first sign-in: /login shows
-the QR (`_qr_login`, no e-mail); on the cloud only with a fresh temporary password (Administrator excepted:
-`_boleh_daftar`); a lost phone: `reset_2fa` (Admin Pertamina) or `reset_otp` (bench, any account, which also
-issues a temporary password). Frappe's sign-in has side doors that skip the OTP (a password reset key,
+the QR (`_qr_login`, no e-mail); on the cloud only with a fresh temporary password, and Administrator there
+only from the bench (`reset_otp` prints its key: `_boleh_daftar`); a lost phone: `reset_2fa` (Admin
+Pertamina) or `reset_otp` (bench, any account, which also issues a temporary password). Frappe's sign-in has side doors that skip the OTP (a password reset key,
 login by e-mailed key, social/OAuth/LDAP, impersonation, a role flag or an IP bypass that turns 2FA off), so
 there `cek_login` refuses EVERY user, Administrator included, unless the session comes from the one request
 that proves the OTP: the POST of /api/method/login with a verified OTP (it reached post_login with 2FA on for
@@ -249,7 +249,10 @@ def _boleh_daftar(user: str) -> bool:
 	except Exception:
 		return False
 	if user == "Administrator":
-		return True
+		# the copy: Administrator enrols at its first sign-in (Abel 2026-10-29). Elsewhere (the cloud, an unknown
+		# mode) never over the web: whoever learnt its password first would own its OTP (fix round 2 F1); the
+		# bench enrols it (`reset_otp`)
+		return mode() == "salinan"
 	peran_ini = peran_user(user)
 	tanda = _tanda(user)
 	if mode() != "salinan" and not tanda:
@@ -897,7 +900,24 @@ def buat_admin(email: str) -> str:
 
 
 @_tertutup("reset_otp")
-def reset_otp(email: str = "Administrator") -> str | None:
+def _daftar_admin_bench() -> dict:
+	"""The cloud's Administrator enrolment, from the bench only: a fresh OTP secret, stored the way Frappe stores it
+	and marked enrolled, so /login asks for a code and never shows a QR. Returns the otpauth URI and the key once
+	(bench execute prints them); nothing logs them."""
+	import pyotp
+	from frappe.twofactor import set_default
+	from frappe.utils.password import encrypt
+
+	kunci = pyotp.random_base32()
+	set_default("Administrator_otpsecret", encrypt(kunci))
+	set_default("Administrator_otplogin", 1)
+	uri = pyotp.TOTP(kunci).provisioning_uri(
+		"Administrator", issuer_name=frappe.get_system_settings("otp_issuer_name") or "PERTA PAS"
+	)
+	return {"uri": uri, "kunci": kunci}
+
+
+def reset_otp(email: str = "Administrator") -> str | dict | None:
 	"""Bench only (never whitelisted): forget one account's OTP enrolment on the cloud or the copy (a lost
 	phone: an owner, a developer, Administrator). Its sessions and any sign-in in progress end; its next
 	sign-in shows a new QR on /login (`_qr_login`). The screens' `reset_2fa` refuse Administrator, System
@@ -905,20 +925,32 @@ def reset_otp(email: str = "Administrator") -> str | None:
 	it; never logged): whoever knew the old one must not enrol first (leak-hunt R2), and on the cloud only a
 	temporary password sees the QR. Administrator keeps its password: the temporary-password gate and
 	`ganti_sandi` skip it, so its marker would never clear, and whoever runs the bench holds Administrator
-	anyway. `bench --site <site> execute bpt.replikasi.akun.reset_otp --args '["owner@example.id"]'`."""
+	anyway. On the copy its next sign-in shows the QR (None is returned); on the cloud it never enrols over the
+	web, so this enrols it here and returns `{"uri", "kunci"}` for the OTP app, once (fix round 2 F1). A machine
+	account or the replication user (tokens only, no OTP) is "no account" like a missing one.
+	`bench --site <site> execute bpt.replikasi.akun.reset_otp --args '["owner@example.id"]'`."""
 	target = email if isinstance(email, str) else ""
 	if mode() not in ("sumber", "salinan"):
 		_tidak("reset_otp", target, "mode")
 	if isinstance(email, str) and email.strip().lower() == "administrator":
 		lupakan_otp("Administrator")
-		audit("reset_otp", "Administrator")
-		return None
+		if mode() == "salinan":
+			audit("reset_otp", "Administrator")
+			return None
+		hasil = _daftar_admin_bench()
+		audit("reset_otp", "Administrator", kunci_baru=True)
+		return hasil
 	if email != "Administrator":
 		if isinstance(email, str) and email.strip().lower() == "guest":
 			frappe.throw("Akun tidak ada.", frappe.ValidationError)
 		email = _email(email, "reset_otp")
 		nama = frappe.db.get_value("User", email, "name")
-		if not nama or nama == "Guest":
+		if (
+			not nama
+			or nama == "Guest"
+			or mesin.PERAN in peran_user(nama)
+			or replikasi.PERAN in peran_user(nama)
+		):
 			frappe.throw("Akun tidak ada.", frappe.ValidationError)
 		email = nama
 	lupakan_otp(email)
@@ -927,9 +959,9 @@ def reset_otp(email: str = "Administrator") -> str | None:
 	return pw
 
 
-def reset_otp_admin() -> None:
+def reset_otp_admin() -> dict | None:
 	"""Bench only: `reset_otp("Administrator")`, kept for the runbooks that name it."""
-	reset_otp("Administrator")
+	return reset_otp("Administrator")
 
 
 def _skor_minimal() -> int:
@@ -1118,6 +1150,12 @@ def _check():
 	for ev in ("before_insert", "validate"):
 		assert "bpt.replikasi.akun.cek_peran_baru" in (hooks["doc_events"].get("Has Role", {}).get(ev) or [])
 	assert "bpt.replikasi.auth.saring_token" in hooks.get("auth_hooks", [])
+	# the mode memory (`INGAT_MODE`) and Frappe's `__2fa` defaults are DefaultValue rows: no web method may write them
+	from frappe import client as frappe_client
+
+	for nama in ("set_default", "clear_default", "set_global", "add_default"):
+		fn = getattr(frappe_client, nama, None)
+		assert fn is None or fn not in frappe.whitelisted, f"frappe.client.{nama} is whitelisted"
 
 	tabel = ("User", "Has Role", "Role", "Custom DocPerm", "Sessions", "Role Profile", "Log Replikasi")
 	sebelum = {t: frappe.db.count(t) for t in tabel}
@@ -1279,8 +1317,8 @@ def _check():
 				frappe.flags.bpt_sesi_bench = False
 			# the QR on /login goes only to a fresh temporary password on the cloud (leak-hunt R1: every cloud
 			# account is unenrolled when 2FA turns on, and an old or demo password must not enrol a phone); an
-			# expired one gets no secret either. Administrator keeps the copy's rule (it enrols at its first
-			# sign-in)
+			# expired one gets no secret either. Administrator never enrols over the web on the cloud (fix round 2
+			# F1): only the bench's reset_otp gives it a key
 			frappe.local.request = frappe._dict(path="/api/method/login")
 			frappe.local.request_ip = "10.9.9.9"
 			twofactor.clear_default(f"{pemilik_c.name}_otplogin")
@@ -1294,7 +1332,16 @@ def _check():
 			assert (v.get("qrcode") or {}).get("kunci") == rahasia and "prompt" not in v, (
 				f"a fresh temporary password got no QR on the cloud: {v}"
 			)
-			assert _boleh_daftar("Administrator"), "Administrator lost its first-sign-in QR on the cloud"
+			assert not _boleh_daftar("Administrator"), "Administrator could enrol over the web on the cloud"
+			twofactor.clear_default("Administrator_otplogin")
+			v = twofactor.get_verification_obj("Administrator", 123456, rahasia)
+			assert "qrcode" not in v and "prompt" not in v, (
+				f"/login offered Administrator's QR on the cloud: {v}"
+			)
+			with konfig_uji(bpt_mode="sumbr"):
+				assert not _boleh_daftar("Administrator"), (
+					"an unknown mode let Administrator enrol over the web"
+				)
 			frappe.db.set_value(
 				"User", pemilik_c.name, FIELD_SANDI, now_datetime() - timedelta(hours=JAM_SEMENTARA + 1)
 			)
@@ -1597,9 +1644,8 @@ def _check_http():
 	   user and for a System Manager (no lockout).
 	3. On the cloud: a System Manager with a Pertamina role written by SQL loses its API token.
 	4. On the cloud (Review Focus 5): an owner's session opened by password before 2FA ends when `pastikan`
-	turns it
-	   on; then a password alone makes no session, the first OTP sign-in shows the QR, its code signs in, and
-	   a reset key or an e-mailed login key make no session."""
+	   turns it on; then a password alone makes no session and shows no QR, a temporary password's first OTP
+	   sign-in shows the QR, its code signs in, and a reset key or an e-mailed login key make no session."""
 	import frappe.app
 	from frappe.twofactor import get_otpsecret_for_, set_default
 	from frappe.utils import now_datetime
@@ -2452,7 +2498,22 @@ def _check_admin():
 					"reset_otp ran on a standalone site"
 				)
 			assert get_default(f"{c}_otplogin") == "1", "a refused reset_otp forgot the OTP"
-			for nama in ("Guest", "guest", "tidak-ada@contoh.invalid"):
+			# a machine account or the replication user (roles written with SQL: the copy refuses them on save) is
+			# no account to reset: the same answer as a missing one (fix round 2 F4)
+			for email, peran_x in (
+				("cek-otp-mesin@contoh.invalid", mesin.PERAN),
+				("cek-otp-replikasi@contoh.invalid", replikasi.PERAN),
+			):
+				_user_uji(email)
+				_peran_sql(email, peran_x)
+				frappe.clear_cache(user=email)
+			for nama in (
+				"Guest",
+				"guest",
+				"tidak-ada@contoh.invalid",
+				"cek-otp-mesin@contoh.invalid",
+				"cek-otp-replikasi@contoh.invalid",
+			):
 				try:
 					reset_otp(nama)
 					raise AssertionError(f"reset_otp took {nama}")
@@ -2497,6 +2558,42 @@ def _check_admin():
 				)
 				== admin_pw
 			), "reset_otp changed Administrator's password"
+			# the cloud (fix round 2 F1): Administrator never enrols over the web there; the bench enrols it and
+			# hands out the key once, and Frappe's OTP step accepts a code from it
+			import pyotp
+			from frappe.twofactor import confirm_otp_token, get_otpsecret_for_, get_verification_obj
+
+			with konfig_uji(bpt_mode="sumber"):
+				clear_default("Administrator_otplogin")
+				clear_default("Administrator_otpsecret")
+				kunci_admin = reset_otp("Administrator")
+				assert isinstance(kunci_admin, dict) and kunci_admin.get("kunci"), (
+					f"the cloud's reset_otp gave Administrator no key: {kunci_admin}"
+				)
+				assert (
+					kunci_admin["uri"].startswith("otpauth://totp/")
+					and kunci_admin["kunci"] in kunci_admin["uri"]
+				)
+				assert get_default("Administrator_otplogin") == "1", (
+					"Administrator is not enrolled after reset_otp"
+				)
+				assert get_otpsecret_for_("Administrator") == kunci_admin["kunci"], (
+					"the key is not the stored one"
+				)
+				v = get_verification_obj("Administrator", 1, kunci_admin["kunci"])
+				assert v.get("setup") is True and "qrcode" not in v, f"/login still offers a QR: {v}"
+				tmp = "cekadm01"
+				frappe.cache.set(tmp + "_otp_secret", get_otpsecret_for_("Administrator"), 60)
+				try:
+					assert confirm_otp_token(
+						frappe._dict(user="Administrator"), pyotp.TOTP(kunci_admin["kunci"]).now(), tmp
+					), "Frappe refused a code from the bench's key"
+				finally:
+					frappe.cache.delete(tmp + "_otp_secret")
+				kunci_baru = reset_otp_admin()  # the runbook's name: same path, a new key each time
+				assert isinstance(kunci_baru, dict) and kunci_baru["kunci"] != kunci_admin["kunci"], (
+					kunci_baru
+				)
 
 			# 11. a peer admin: allowed (the spec is silent), audited
 			simpan_user(b, "Admin Kedua", ADMIN)
@@ -2746,6 +2843,7 @@ def _check_admin():
 		baru5,
 		pw_otp,
 		pw_otp2,
+		kunci_admin["kunci"],
 		"pwd",
 		"pwd_baru",
 		"pwd_lama",

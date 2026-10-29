@@ -346,6 +346,48 @@ def _check():
 					assert code == 403 and TOLAK in str(data), (
 						f"a System Manager's {cara.split()[0]} worked in mode {mode_uji!r}: {code} {str(data)[:200]}"
 					)
+		# a System Manager's OAuth bearer is a header sign-in too: standalone takes it, the cloud refuses it (fix round
+		# 2 F2 of the cloud-accounts plan)
+		klien_oauth = frappe.get_doc(
+			doctype="OAuth Client",
+			app_name="Cek BPT",
+			scopes="all openid",
+			redirect_uris="https://contoh.invalid/cb",
+			default_redirect_uri="https://contoh.invalid/cb",
+			grant_type="Authorization Code",
+			response_type="Code",
+		).insert(ignore_permissions=True)
+		akses = frappe.generate_hash(length=30)
+		frappe.get_doc(
+			doctype="OAuth Bearer Token",
+			client=klien_oauth.name,
+			user=AKUN_ADMIN,
+			scopes="all openid",
+			access_token=akses,
+			refresh_token=frappe.generate_hash(length=30),
+			expiration_time=frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=1),
+			expires_in=3600,
+			status="Active",
+		).insert(ignore_permissions=True)
+		frappe.db.commit()
+		try:
+			for mode_uji, boleh in (("tunggal", True), ("sumber", False)):
+				frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_ADMIN))
+				with konfig_uji(bpt_mode=mode_uji):
+					code, data = call(m + "frappe.auth.get_logged_user", auth=f"Bearer {akses}")
+				frappe.set_user("Administrator")
+				if boleh:
+					assert code == 200 and data.get("message") == AKUN_ADMIN, (
+						f"control: a System Manager's bearer on a standalone site: {code} {str(data)[:200]}"
+					)
+				else:
+					assert code == 403 and TOLAK in str(data), (
+						f"a System Manager's bearer worked on the cloud: {code} {str(data)[:200]}"
+					)
+		finally:
+			frappe.db.delete("OAuth Bearer Token", {"client": klien_oauth.name})
+			frappe.delete_doc("OAuth Client", klien_oauth.name, force=True, ignore_permissions=True)
+			frappe.db.commit()
 		# the held-back count of a throttled refusal keeps its TTL fresh on every hold (a short TTL here: the real one
 		# is minutes): a hold, 2 s, a hold, 2 s past the first one's expiry -> the count is still there and is carried
 		import time
