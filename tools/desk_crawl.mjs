@@ -199,7 +199,10 @@ async function crawl(user) {
     if (view.first) {
       await go(page, `${base}/${encodeURIComponent(view.first)}`, `${t.label} › ${view.first}`);
       const tabs = await page.evaluate(() => [...document.querySelectorAll('.form-tabs-list .nav-link')].filter(a => a.offsetParent).map(a => a.textContent.trim()));
-      if (await page.evaluate(() => window.cur_frm && frappe.model.can_print(cur_frm.doctype))) {
+      // Desk shows Print on a cancelled record only with Print Settings' allow_print_for_cancelled (form_sidebar.js;
+      // download_pdf refuses it with a 403): e2e_salinan.sh's check 2 leaves a cancelled DO first in the cloud's list
+      if (await page.evaluate(() => window.cur_frm && frappe.model.can_print(cur_frm.doctype) && (cur_frm.doc.docstatus !== 2
+        || cint(frappe.model.get_doc(':Print Settings', 'Print Settings')?.allow_print_for_cancelled)))) {
         page.screen = `${t.label} › ${view.first} › PDF`;
         await pdf(page, `/api/method/frappe.utils.print_format.download_pdf?${new URLSearchParams({doctype: await page.evaluate(() => cur_frm.doctype),
           name: view.first, format: 'Standard', no_letterhead: 1, pdf_generator: 'chrome'})}`);
