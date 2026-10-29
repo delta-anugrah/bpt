@@ -26,7 +26,7 @@
   pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. **P3 tugas 1-10
   sudah diimplementasi di branch `feat/bpt-onprem-cloud`** (Downtime Entry keluar dari `REPLIKA`; endpoint `ringkasan`,
   `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add; akun per mode dan 2FA `akun.py`, T27, tugas 9; layar Admin Pertamina `pengguna-pertamina`, T26, tugas 10: sandi sementara lewat penanda server + gerbang, bukan reset paksa Frappe; reset 2FA oleh Admin Pertamina; dorong Alokasi on-prem → cloud §6.6, tugas 11: `sumber.alokasi` + `salinan.dorong_alokasi`, dicocokkan per Plant Floor, angka cloud read-only); tugas 12 selesai (`salinan._check_alokasi`, `alokasi._check_mode`; DocType Arsip Replikasi dan Status Replikasi),
-  tugas 13 (e2e dua situs: `tools/ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`; menemukan galat AKI dan "< 1,905") selesai 2026-10-27, tugas 14 (penutupan docs) berjalan. Jalur mesin (§6.7) tugas 1-5 selesai (akun mesin + gerbang token, `kirim`, `tools/mesin_tiruan.py`, langkah 8 di `e2e_salinan.sh`; batas harian per BPT `bpt_mesin_batas_harian`, rahasia gerbang wajib di cloud). Sisa: tugas 14 dan P4. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
+  tugas 13 (e2e dua situs: `tools/ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`; menemukan galat AKI dan "< 1,905") selesai 2026-10-27, tugas 14 (penutupan docs) berjalan. Jalur mesin (§6.7) tugas 1-5 selesai (akun mesin + gerbang token, `kirim`, `tools/mesin_tiruan.py`, langkah 8 di `e2e_salinan.sh`; batas harian per BPT `bpt_mesin_batas_harian`, rahasia gerbang wajib di cloud). **Akun di cloud (§7.2, 2026-10-29) dibangun:** 2FA OTP wajib di mode sumber (`wajib_2fa`), `akun.reset_otp` (bench, akun mana pun), layar owner `pengguna-bengkel` (`replikasi/akun_pemilik.py`), cek 9 dan `crawl` cloud di `e2e_salinan.sh`. Sisa: tugas 14 dan P4. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
   yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; pertanyaan terbukanya dijawab di revisi 3.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
@@ -492,6 +492,35 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
 
 ### 7.1 Akun dan manajemen user (revisi 3)
 
+Daftar role per server (dicatat 2026-10-29). Tiap server mengatur akunnya sendiri; cloud tidak bisa membuat akun
+on-prem dan sebaliknya.
+
+Developer (Abel 2026-10-29): tidak ada role baru dan Administrator tidak dipakai sehari-hari. Tiap developer punya
+akun pribadi dengan role System Manager di masing-masing server (sekarang satu developer, jadi satu akun di cloud dan
+satu di on-prem, dibuat saat server dipasang). Administrator hanya untuk darurat (akun developer terkunci, HP OTP
+hilang). Akun developer di cloud juga memakai 2FA. Email akun developer: `marcoabel25@gmail.com` (Abel 2026-10-29).
+
+Urutan akun saat server pertama kali dipasang (Abel 2026-10-29):
+
+- **Cloud:** hanya Administrator. Tim kita menjalankan `bench --site <cloud> execute
+  bpt.replikasi.akun.reset_otp_admin`, memindai kode OTP yang dicetak, lalu login sebagai Administrator, membuat akun
+  developer, lalu akun owner tiap bengkel. Owner membuat operatornya sendiri di layar Pengguna (§7.2 B).
+- **On-prem:** hanya Administrator (daftar OTP lewat QR di /login saat login pertama). Tim kita membuat akun developer,
+  lalu Admin Pertamina pertama lewat `bench --site <onprem> execute bpt.replikasi.akun.buat_admin --kwargs
+  "{'email': '<email>'}"`. Admin Pertamina membuat akun Pertamina lainnya di layar Pengguna.
+
+| Server | Role | Siapa | Bisa apa |
+| --- | --- | --- | --- |
+| Cloud | Administrator / System Manager | tim kita | akses penuh, bikin akun owner dan operator |
+| Cloud | Pemilik BPT | owner bengkel | semua BPT milik perusahaannya |
+| Cloud | BPT User | operator | satu BPT |
+| Cloud | Paket Max | tambahan owner/operator paket Max | twin, stasiun, stok, DO, Asisten |
+| Cloud | Mesin BPT | akun mesin | hanya kirim retest lewat token (`mesin.kirim`) |
+| On-prem | Administrator | tim kita | akses penuh, wajib OTP |
+| On-prem | Pertamina | orang Pertamina | semua BPT |
+| On-prem | Pertamina MOR | orang Pertamina wilayah | BPT di satu MOR |
+| On-prem | Admin Pertamina | admin Pertamina | juga Pertamina; kelola akun Pertamina di layar Pengguna |
+
 - **Akun Pertamina hanya di on-prem.** Di mode sumber, user yang memegang role Pertamina, Pertamina MOR, atau Admin
   Pertamina tidak bisa disimpan (`validate` User) dan tidak bisa login (`on_session_creation`), dan user demo Pertamina
   (`pertamina`, `mor3`) tidak dibuat. Di mode salinan kebalikannya untuk Pemilik BPT, BPT User, dan Paket Max.
@@ -513,6 +542,66 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
   Frappe dan kunci setelah gagal login. Administrator darurat lewat konsol server.
 - **SSO nanti.** Begitu IT Pertamina siap: Social Login Key Frappe (OIDC) atau LDAP Settings, role dan `bpt_mor`
   dipetakan dari grup, lalu login password dimatikan. Layar `pengguna-pertamina` tetap dipakai untuk peran dan MOR.
+
+### 7.2 Akun di cloud: 2FA dan layar Pengguna owner (revisi 4, Abel 2026-10-29)
+
+Abel minta dua hal sekaligus ("langsung kerjain semua"), dikerjakan di branch ini sebelum PR #6 siap review. Rinciannya
+keputusan Claude (boleh dikoreksi), kecuali yang ditandai Abel.
+
+#### Tujuan
+
+- Cloud sama ketatnya dengan on-prem soal login: tiap akun yang login ke Desk di cloud wajib OTP.
+- Owner bisa mengurus operator bengkelnya sendiri tanpa menunggu tim kita (Abel: "oke kita buat").
+
+#### Bukan tujuan
+
+- Owner tidak bisa membuat owner lain, akun mesin, atau akun Pertamina. Owner baru dan akun mesin tetap dibuat tim kita.
+- Akun on-prem tidak bisa dibuat dari cloud, juga oleh developer (Abel setuju 2026-10-29: cloud dibobol tidak boleh
+  berarti on-prem ikut terbuka).
+- Mode `tunggal` (demo `demo-bpt.smagri.id`) tidak berubah: tanpa 2FA wajib, tanpa layar baru.
+
+#### Anti-tujuan
+
+- Owner bisa menyentuh akun di luar operator perusahaannya sendiri (operator BPT lain, owner, Administrator, System
+  Manager, mesin, user replikasi), lewat layar maupun method-nya langsung.
+- Akun mesin atau user replikasi ikut kena OTP sehingga jalur token mati.
+- Ada pintu samping yang membuat sesi di cloud tanpa OTP (reset key, login lewat email, OAuth, impersonate).
+
+#### A. 2FA wajib di cloud (mode sumber)
+
+- Aturan yang sama dengan salinan (§7.1): 2FA Frappe metode OTP App, `two_factor_auth` di role `All`, Administrator
+  ikut (pengecualian Frappe dibatalkan), daftar OTP lewat QR di /login saat login pertama (tanpa email), pintu samping
+  ditutup (`cek_login` hanya menerima sesi dari POST login yang lolos OTP), sesi lama diakhiri saat 2FA baru dinyalakan.
+  Intinya: yang sekarang berlaku untuk "salinan" berlaku untuk "salinan atau sumber" (dan mode tak dikenal, fail closed).
+- Token tidak berubah: akun mesin dan user replikasi masuk lewat token, bukan sesi, jadi tidak kena OTP.
+  `auth.saring_token` tetap seperti sekarang.
+- HP hilang: owner me-reset 2FA operatornya di layar Pengguna; owner dan developer di-reset tim kita lewat bench
+  (perintah reset OTP yang sekarang khusus Administrator dijadikan umum untuk user mana pun, bench saja).
+- Akun developer (§7.1) cukup akun System Manager biasa, ikut aturan ini. Dibuat tim kita di Desk saat server dipasang;
+  tidak perlu kode baru. Email-nya pakai domain milik tim kita (bukan domain orang lain seperti `developer.com`, karena
+  email reset akan sampai ke pemilik domain itu).
+
+#### B. Layar Pengguna untuk owner (mode sumber)
+
+- Page baru, mirip `pengguna-pertamina` (sama gaya, sama alur), untuk role Pemilik BPT. Ikon desktop "Pengguna" untuk
+  role itu, hanya di mode sumber (pola yang sama dengan ikon Pengguna salinan dan `blokir.py`).
+- Yang dikelola: hanya user yang semua role BPT-nya `BPT User` (dan `Paket Max`, yang diatur otomatis oleh
+  `peran.atur` dari paket perusahaan), dan yang BPT-nya milik perusahaan owner itu. Selain itu ditolak dengan satu teks
+  yang sama.
+- Isi: daftar operator perusahaan owner (nama, email, BPT, aktif, status OTP), buat operator baru (nama, email, BPT
+  dari daftar BPT perusahaannya), ubah nama/BPT, aktif/nonaktif, sandi sementara (ditampilkan sekali, juga langsung
+  saat akun dibuat), reset 2FA.
+- Scope operator dipasang lewat `peran.atur(user, company, plant_floor)`, sama dengan seed. Role yang diberi hanya
+  BPT User; Paket Max mengikuti paket.
+- Sandi sementara dan gerbangnya memakai mesin yang sama dengan `pengguna-pertamina` (penanda di server, gerbang
+  `tolak_sesi`, kedaluwarsa 24 jam), audit satu baris JSON per aksi di `logs/bpt.akun.log` (tanpa sandi).
+- Owner tidak bisa menonaktifkan dirinya sendiri (dia bukan target: dia Pemilik BPT).
+
+**Dibangun (2026-10-29), nama yang dipilih:** page `pengguna-bengkel` (halaman owner, ikon Pengguna yang sama, `blokir.HALAMAN_MODE`), modul `bpt/replikasi/akun_pemilik.py` dengan `daftar`, `simpan_user(email, nama, plant_floor, aktif)`, `sandi_sementara`, `reset_2fa`; mesin sandi sementara dan audit dipakai bersama dari `akun.py`. Perintah reset OTP umum: `akun.reset_otp(email="Administrator")` (bench; `reset_otp_admin` jadi pembungkus). Penerbit OTP per mode (`akun.PENERBIT_OTP`): "PERTA PAS" di salinan, "PERTA PAS Cloud" di cloud. Tambahan dari review keamanan: akun buatan owner ditandai `User.bpt_dibuat_pemilik` dan tetap operator perusahaan itu selamanya; batas per owner per jam (10 akun baru, 10 sandi sementara/reset 2FA); QR di cloud hanya untuk akun dengan sandi sementara segar, Administrator daftar dari bench saja; token Administrator, System Manager dan user Desk lain ditolak di cloud (hanya user replikasi dan akun mesin yang pakai token); `bpt_sesi_bench` (flag bench, tidak bisa diset request) melewati OTP untuk crawl. Urutan onboarding: BPT dulu, baru owner-nya. Cek: `akun_pemilik._check`, cek 9 di `e2e_salinan.sh`. Panduan tes manual: `docs/panduan-tes-hybrid.md` bagian 11.
+
+**Diserahkan ke builder**: nama page dan method, cara berbagi kode dengan layar Admin Pertamina, nama perintah reset
+OTP umum, check mana yang perlu diubah karena login cloud kini butuh OTP (`e2e_salinan.sh`, `tools/*` yang login ke
+`cloud.localhost`).
 
 ## 8. Ancaman dan pengendalian
 

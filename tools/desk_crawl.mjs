@@ -24,7 +24,7 @@ const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe
   {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
 const login = user => py(`from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
-frappe.flags.bpt_sesi_bench = True  # the bench's own session: Administrator needs no OTP for it on a copy (replikasi/akun.py)
+frappe.flags.bpt_sesi_bench = True  # the bench's own session: no user needs an OTP for it on a copy or a cloud (replikasi/akun.py)
 frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 mkdirSync(OUT, {recursive: true});

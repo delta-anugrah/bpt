@@ -15,7 +15,7 @@ Dua catatan sebelum mulai:
 
 ## Lanjutan (sesi berikutnya)
 
-Status 2026-10-28 sore: bagian 1-10 **lulus** (tabel di bagian 11). Tinggal putuskan push dan PR.
+Status 2026-10-28 sore: bagian 1-10 **lulus** (tabel di bagian 12). Bagian 11 (akun di cloud, 2026-10-29) baru ditulis, belum dites manual. Tinggal putuskan push dan PR.
 
 Sebelum mulai:
 - [ ] `make up` di bench, lalu `clear-cache` di 3 situs (Persiapan).
@@ -109,7 +109,7 @@ Yang nggak boleh dapat QR (layar bilang "Pendaftaran OTP belum selesai. Hubungi 
 yang lewat 24 jam, akun dengan peran yang dilarang di salinan. Sandi saja (tanpa kode) harus ditolak. Kode yang
 ganti tiap 30 detik: kalau ditolak terus, pastikan jam HP dan Mac otomatis. Jangan tempel kunci ke file di repo.
 
-HP Administrator hilang: `bench --site onprem.localhost execute bpt.replikasi.akun.reset_otp_admin`, lalu login
+HP Administrator hilang: `bench --site onprem.localhost execute bpt.replikasi.akun.reset_otp`, lalu login
 lagi dan scan QR baru. Akun lain: Admin Pertamina klik **Reset 2FA** di layar Pengguna (D10).
 
 ---
@@ -138,7 +138,7 @@ $REPO/tools/e2e_salinan.sh siapkan $E    # isi data, log perubahan, klien, confi
 $REPO/tools/e2e_salinan.sh uji $E        # 9 cek, berhenti di cek pertama yang gagal. Sekitar 4 menit.
 ```
 
-Delapan cek yang dijalankan:
+Sembilan cek yang dijalankan:
 
 1. Muat awal: jumlah Workstation Type, Plant Floor, Workstation, Tabung LPG, Retest Tabung, Jejak sama di dua situs; `cocokkan` 35 hari memperbaiki 0.
 2. Status Workstation, rename Workstation Type (dan balik), DO submit lalu cancel: salinan mengikuti.
@@ -149,11 +149,12 @@ Delapan cek yang dijalankan:
 7. BPT Live di salinan sebagai Admin Pertamina: badge "Data per" muncul, tombol Asisten tidak ada.
 8. Jalur mesin: skrip menyetel `bpt_mesin` dan `bpt_mesin_gerbang` sendiri (rahasia gerbang dikirim lewat `--gerbang-file`),
    50 retest baru dari mesin tiruan, lalu 1 baru + 10 kirim ulang (`sudah`), salinan memegang 51. Di akhir, config itu dicabut lagi.
+9. Akun di cloud: owner SMD login pertama (sandi sementara, kunci QR, OTP), ganti sandi, buka `/desk/pengguna-bengkel`; owner bikin operator, operator login dengan cara yang sama dan hanya melihat SMD; `simpan_user` ke BPT MBD ditolak (403); sandi saja tanpa OTP tidak bikin sesi.
 
 **Hasil yang benar:** baris terakhir `E2E LULUS: checks 1-9 passed`, exit code 0.
 Kalau gagal di cek N, ada baris `GAGAL: ...`. Ulang dari cek itu: `MULAI=N $REPO/tools/e2e_salinan.sh uji $E`.
 
-Opsional, sekitar 3 menit, buat nyisir seluruh Desk di salinan sebagai Pertamina, Pertamina MOR, Administrator:
+Opsional, sekitar 5 menit, buat nyisir seluruh Desk di salinan sebagai Pertamina, Pertamina MOR, Administrator, lalu di cloud sebagai owner SMD dan operator yang dia buat:
 
 ```bash
 $REPO/tools/e2e_salinan.sh crawl $E
@@ -169,7 +170,7 @@ di akhir (sudah dicoba untuk `bpt.replikasi._check` dan `skema._check`, dan `pyt
 (misalnya "run bpt.setup.seed_demo first").
 
 Yang commit data sementara (buat user/mesin tiruan lalu hapus sendiri), butuh `bpt.localhost` mode tunggal dan
-Log Replikasi kosong: `log`, `sumber`, `auth`, `akun`, `mesin`. Jangan dijalankan di cloud atau onprem.
+Log Replikasi kosong: `log`, `sumber`, `auth`, `akun`, `akun_pemilik`, `mesin`. Jangan dijalankan di cloud atau onprem.
 
 ```bash
 cd $BENCH
@@ -192,6 +193,7 @@ bench --site bpt.localhost execute bpt.replikasi.auth._check
 bench --site bpt.localhost execute bpt.replikasi.sumber._check
 bench --site bpt.localhost execute bpt.replikasi.akun._check
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin
+bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check
 bench --site bpt.localhost execute bpt.mesin._check
 bench --site bpt.localhost execute bpt.mesin._check_kirim
 cd $REPO && python3.14 -m bpt.rbs
@@ -689,14 +691,84 @@ Pakai jendela private supaya tidak bertabrakan sesi.
 
 ---
 
-## 11. Tabel hasil
+## 11. Akun di cloud: owner, operator, 2FA
+
+Di cloud, semua akun yang login ke Desk wajib OTP (penerbit di aplikasi OTP: **PERTA PAS Cloud**), Administrator juga.
+Owner bengkel mengurus operatornya sendiri di layar **Pengguna** (`/desk/pengguna-bengkel`). Demo `bpt.localhost` (tunggal)
+tetap tanpa OTP. Pakai dua jendela private (owner dan operator) supaya sesi nggak bertabrakan. Sandi sementara tercetak
+sekali, jangan ditempel ke repo.
+
+**J1. Bikin owner SMD lewat bench**
+- Langkah: `cd $BENCH && bench --site cloud.localhost console`, lalu:
+  ```python
+  from bpt import peran
+  pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, ["name", "company"], as_dict=True)
+  frappe.get_doc({"doctype": "User", "email": "tes.owner@sumedang.test", "first_name": "Tes Owner",
+                  "send_welcome_email": 0, "user_type": "System User", "roles": [{"role": "Pemilik BPT"}]}).insert()
+  peran.atur("tes.owner@sumedang.test", pf.company)
+  frappe.db.commit()
+  ```
+  Keluar console, lalu: `bench --site cloud.localhost execute bpt.replikasi.akun.reset_otp --args '["tes.owner@sumedang.test"]'`
+- Hasil yang benar: tercetak sandi sementara (16 karakter). BPT harus sudah ada sebelum owner: owner perusahaan tanpa BPT ditolak semuanya.
+- Kalau salah: catat pesan error.
+
+**J2. Login pertama owner: QR, OTP, wajib ganti sandi**
+- Langkah: jendela private, `http://cloud.localhost:8001/login`, email + sandi sementara, scan QR (seperti 0.2), ketik kode.
+- Hasil yang benar: masuk, muncul dialog **Ganti Sandi** yang tidak bisa ditutup. Setelah diganti, Desk terbuka; ikon **Pengguna** ada.
+- Kalau salah: foto layar. Kalau OTP tidak diminta sama sekali: itu celah.
+
+**J3. Sandi saja tidak cukup**
+- Langkah: di jendela private baru, login owner dengan sandi baru, tapi jangan isi kode OTP; coba buka `/desk`.
+- Hasil yang benar: tidak masuk Desk tanpa kode yang benar. Kode salah ditolak.
+- Kalau salah: catat.
+
+**J4. Owner membuat operator + sandi sementara**
+- Langkah: buka Pengguna, **Tambah**: nama, email `tes.operator@sumedang.test`, pilih BPT SMD, simpan.
+- Hasil yang benar: operator muncul di daftar dan sandi sementara langsung tampil sekali. Daftar BPT hanya milik perusahaan owner.
+- Kalau salah: catat pesan.
+
+**J5. Operator login dan hanya melihat BPT-nya**
+- Langkah: jendela private lain, login operator (sandi sementara, scan QR, ganti sandi). Buka Retest Tabung.
+- Hasil yang benar: hanya SMD. Tidak ada ikon Pengguna. Membuka `/desk/pengguna-bengkel` langsung: tidak bisa dipakai (semua method-nya menolak "Tidak diizinkan.").
+- Kalau salah: catat BPT lain yang kelihatan.
+
+**J6. Owner mengurus operator: sandi baru, reset 2FA, nonaktif**
+- Langkah: di Pengguna klik **Sandi sementara**, lalu **Reset 2FA** pada operator, lalu nonaktifkan.
+- Hasil yang benar: tiap aksi memberi sandi sementara sekali (reset 2FA juga). Sesi operator putus. Setelah reset, login operator menampilkan QR baru, kode lama ditolak. Nonaktif: tidak bisa login.
+- Kalau salah: catat.
+
+**J7. Owner mencoba BPT lain lewat console browser: ditolak**
+- Langkah: sebagai owner, di console browser (F12), jalankan:
+  ```js
+  await frappe.call({method: "bpt.replikasi.akun_pemilik.simpan_user", type: "POST",
+    args: {email: "tes.operator2@sumedang.test", nama: "Tes", plant_floor: "<nama Plant Floor MBD>"}})
+  ```
+  (nama Plant Floor MBD: `frappe.db.get_value("Plant Floor", {"bpt_kode": "MBD"}, "name")` di console bench cloud.)
+- Hasil yang benar: 403 "Tidak diizinkan."; akun `tes.operator2@sumedang.test` tidak terbentuk. Hal yang sama untuk email Administrator, akun mesin, atau owner lain: ditolak dengan teks yang sama.
+- Kalau salah (akun terbentuk): hapus lewat console bench dan catat.
+
+**J8. Demo tunggal tetap tanpa OTP**
+- Langkah: login akun demo di `http://bpt.localhost:8001/login` (kalau `bpt_demo_sandi` di-set); buka `/desk/pengguna-bengkel`.
+- Hasil yang benar: login hanya dengan sandi (tanpa OTP); halaman Pengguna bengkel tidak ditemukan; tidak ada ikon Pengguna.
+- Kalau salah: catat.
+
+**J9. HP hilang: reset OTP dari bench**
+- Langkah: `cd $BENCH && bench --site cloud.localhost execute bpt.replikasi.akun.reset_otp --args '["tes.owner@sumedang.test"]'` (Administrator: tanpa argumen, tercetak `uri` dan `kunci` buat dipindai).
+- Hasil yang benar: tercetak sandi sementara baru; sesi owner putus; login berikutnya menampilkan QR baru.
+- Kalau salah: catat.
+
+**Bersih-bersih:** hapus `tes.owner@...` dan `tes.operator@...` lewat console bench cloud (`frappe.delete_doc("User", email, force=1)`; `frappe.db.commit()`).
+
+---
+
+## 12. Tabel hasil
 
 Isi **Lulus / Gagal / Lewat** dan catatan. Kalau Gagal: tulis apa yang tampil, nama dokumen, dan jam (supaya mudah dicari di log).
 
 | No | Tes | Lulus/Gagal | Catatan |
 | --- | --- | --- | --- |
-| 1.1 | `e2e_salinan.sh uji` (8 cek) | Lulus | 8/8, 2026-10-28 |
-| 1.1b | `e2e_salinan.sh crawl` (opsional) | Lulus | 0 temuan |
+| 1.1 | `e2e_salinan.sh uji` (9 cek) | Lulus | 9/9, 2026-10-29 (cek 9: akun cloud) |
+| 1.1b | `e2e_salinan.sh crawl` (opsional) | Lulus | 0 temuan; 2026-10-29 juga cloud sebagai owner dan operator |
 | 1.2 | Semua `_check` di bpt.localhost + `python3.14 -m bpt.rbs` | Lulus | 26/26; cocok._check_salinan sekali gagal waktu DB baru nyala (cache dingin), ulang lulus |
 | A1 | Mode tiap situs benar | Lulus |  |
 | A2 | Salinan: tanpa Asisten dan layar stok/DO | Lulus | ikon Stock/Users dan link stok dibuang (74ff9cc) |
@@ -756,6 +828,15 @@ Isi **Lulus / Gagal / Lewat** dan catatan. Kalau Gagal: tulis apa yang tampil, n
 | I5 | Pemilik dan operator MBD | Lulus | cuma MBD (pemilik dan operator) |
 | I6 | Tembak URL BPT lain | Lulus | tidak ada di daftar; buka langsung: "Anda tidak memiliki izin atas Retest Tabung ..." |
 | I7 | Tunggal tidak membatasi peran | Lulus | akun Pertamina tetap bisa masuk di tunggal |
+| J1 | Bikin owner SMD + sandi sementara (`reset_otp`) | Belum dites |  |
+| J2 | Login pertama owner: QR, OTP, wajib ganti | Belum dites |  |
+| J3 | Sandi saja tidak cukup | Belum dites |  |
+| J4 | Owner bikin operator + sandi sementara | Belum dites |  |
+| J5 | Operator hanya melihat BPT-nya | Belum dites |  |
+| J6 | Sandi baru, reset 2FA, nonaktif | Belum dites |  |
+| J7 | Owner ke BPT lain lewat console: ditolak | Belum dites |  |
+| J8 | Demo tunggal tetap tanpa OTP | Belum dites |  |
+| J9 | `reset_otp` dari bench | Belum dites |  |
 
 Setelah selesai: pastikan bagian bersih-bersih mesin (bagian 9) sudah dijalankan, gerbang dev dimatikan (Ctrl-C),
 dan kursor Status Replikasi sudah dipulihkan kalau G3 dijalankan. Cek juga Status Replikasi onprem: tahap **Normal**, bukan Berhenti

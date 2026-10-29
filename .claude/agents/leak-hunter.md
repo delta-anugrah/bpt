@@ -83,7 +83,7 @@ Check every change against the bypass classes found so far:
     targets never Administrator, System Manager or the replication user, self-disable refused, `_lupa_login_otp` full scan.
     Administrator needs the verified OTP on a copy (`_2fa_admin` wraps Frappe's check and writes `flags.bpt_2fa_admin`,
     installed by the `before_login` hook `pasang_2fa`: Frappe signs in before before_request; `cek_login` wants the note);
-    the only skip is `frappe.flags.bpt_sesi_bench`, which no request may set; `reset_otp_admin`/`buat_admin` are bench only.
+    the only skip is `frappe.flags.bpt_sesi_bench`, which no request may set; `reset_otp`/`reset_otp_admin`/`buat_admin` are bench only; the owner's screen (`akun_pemilik`) writes users only through `kelola`-checked targets and marks them `bpt_dibuat_pemilik`.
     The first-sign-in QR (`_qr_login`, wraps `get_verification_obj`) hands the OTP secret only after the password, only
     to an unenrolled user `_boleh_daftar` passes (no forbidden role, machine or expired temporary password; allowed IPs and login hours pass).
 19. Machine accounts (`bpt/mesin.py`, `auth._saring_mesin`): anything a Mesin BPT token reaches beyond

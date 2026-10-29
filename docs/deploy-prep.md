@@ -71,6 +71,14 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   there the figures come from the on-prem copy.
 - Real users get roles and scope through `bpt/peran.py` (`.claude/rules/peran.md`); run `peran._check` after
   loading them.
+- First accounts on a new server (Abel 2026-10-29, spec §7.1): we create only the top accounts, the customers add
+  their own. Cloud: Administrator (OTP from `akun.reset_otp` on the bench, which prints the key to scan), the developer account, then one owner per
+  BPT company; owners add their operators on the Pengguna screen. On-prem: Administrator, the developer account, then
+  the first Admin Pertamina (`akun.buat_admin`); that admin adds the other Pertamina accounts.
+- To do (Abel 2026-10-29): wrap first-time setup of each server in one command (Makefile target or script, e.g.
+  `make setup-cloud` / `make setup-onprem`): site config `bpt_mode`, migrate, `reset_otp` (cloud) or
+  `buat_admin` (on-prem), the replication client/certificates, then the `_check`s, so no step is skipped. Build it
+  with P4, when the server exists.
 
 ## Security
 
@@ -209,6 +217,7 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   Asisten, stock, DO or sign-up (Website Settings `disable_signup` is set by migrate); `seed_demo` is refused. After
   editing `hooks.py` restart the workers (the fence is a `doc_events` entry); after setting `bpt_mode salinan` run
   `migrate`.
+- **2FA on the cloud (akun-cloud plan, 2026-10-29):** `migrate` in mode sumber turns on the same 2FA (OTP app, issuer "PERTA PAS Cloud") for every Desk user: Pemilik BPT, BPT User, Paket Max, System Manager and Administrator. Machine accounts and the replication user sign in by token and never meet it; Administrator, System Manager and any other Desk user's token is refused on the cloud. The first `migrate` that turns it on ends every session. Runbook: (1) after that migrate run `bench --site <cloud> execute bpt.replikasi.akun.reset_otp` for Administrator (it prints `{uri, kunci}` to scan; Administrator never enrols over the web there), including clouds that ran commit a87fc55 or earlier; (2) every existing cloud account, the demo's shared-password users included, needs `reset_otp --args '["<email>"]'` before its first sign-in: /login shows the QR only to an account with a fresh temporary password, so hand over the printed temporary password in person (24 h, must be changed); (3) the developer account (System Manager) enrols the same way; (4) a mistyped `bpt_mode` fails closed (no QR for Administrator). Owners then run their operators on the Pengguna screen (`pengguna-bengkel`): create the BPT (Plant Floor) before the owner, since an owner with no BPT is refused everything. A lost phone: the owner resets an operator's 2FA on that screen; owners and developers by `reset_otp` on the bench. Demo (tunggal) keeps the password sign-in.
 - **2FA on the copy:** `migrate` in mode salinan turns on 2FA by OTP app (issuer "PERTA PAS") for every user
   (Pertamina, Pertamina MOR, Admin Pertamina, System Manager and any desk user a System Manager adds: the flag is on
   Role "All"; a password reset after N days stays off: Frappe checks the password age
@@ -228,7 +237,7 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
     after 24 h and must be changed at sign-in; a new one also replaces a not-yet-enrolled account's OTP secret).
   - **Lost phone:** an Admin Pertamina resets the user's 2FA on its screen (Pengguna, "Reset 2FA"; it also ends the
     user's sessions); the user re-enrols through the QR shown at the next sign-in. A System Manager can still
-    do it in Desk; Administrator's own: `bench --site <site> execute bpt.replikasi.akun.reset_otp_admin`. Check the System Manager account itself can enrol before relying on it.
+    do it in Desk; Administrator's own: `bench --site <site> execute bpt.replikasi.akun.reset_otp`. Check the System Manager account itself can enrol before relying on it.
 - **First Admin Pertamina and accounts (Task 10):** on the copy run
   `bench --site <site> execute bpt.replikasi.akun.buat_admin --args '["admin@pertamina.example"]'`; it prints a
   temporary password once. Give it to the person: at the first sign-in (password, then the OTP) Desk shows a dialog
