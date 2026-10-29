@@ -240,7 +240,8 @@ def _boleh_daftar(user: str) -> bool:
 	before any policy (the demo's shared one included), so a known old password must not enrol a phone;
 	`reset_otp` (bench) or the owner's screen gives the temporary password. On the copy every account starts
 	from a temporary password anyway (`sandi_sementara`, `buat_admin`). Administrator enrols at its first
-	sign-in in every mode, as on the copy before (Abel 2026-10-29)."""
+	sign-in on the copy only (Abel 2026-10-29); on the cloud and in an unknown mode never over the web, only
+	from the bench (`reset_otp`, fix round 2 F1)."""
 	from frappe.auth import LoginManager, validate_ip_address
 
 	try:
@@ -899,11 +900,12 @@ def buat_admin(email: str) -> str:
 	return pw
 
 
-@_tertutup("reset_otp")
 def _daftar_admin_bench() -> dict:
 	"""The cloud's Administrator enrolment, from the bench only: a fresh OTP secret, stored the way Frappe stores it
 	and marked enrolled, so /login asks for a code and never shows a QR. Returns the otpauth URI and the key once
-	(bench execute prints them); nothing logs them."""
+	(bench execute prints them); nothing logs them. The cloud only: on the copy Administrator enrols on /login."""
+	if mode() != "sumber":
+		_tidak("reset_otp", "Administrator", "mode")
 	import pyotp
 	from frappe.twofactor import set_default
 	from frappe.utils.password import encrypt
@@ -917,6 +919,7 @@ def _daftar_admin_bench() -> dict:
 	return {"uri": uri, "kunci": kunci}
 
 
+@_tertutup("reset_otp")
 def reset_otp(email: str = "Administrator") -> str | dict | None:
 	"""Bench only (never whitelisted): forget one account's OTP enrolment on the cloud or the copy (a lost
 	phone: an owner, a developer, Administrator). Its sessions and any sign-in in progress end; its next
@@ -2521,6 +2524,27 @@ def _check_admin():
 					assert "Akun tidak ada." in str(galat), f"reset_otp({nama}) said {galat}"
 					frappe.clear_messages()
 			frappe.db.set_value("User", c, FIELD_SANDI, None)
+
+			# a failing scan fails reset_otp whole (`_tertutup`, fix round 3 G1): the enrolment and the old password
+			# stay, no marker is written, and the answer is the generic 417
+			def pindai_rusak(*x, **k):
+				raise ConnectionError("redis hilang")
+
+			frappe.cache.scan_iter = pindai_rusak
+			try:
+				try:
+					reset_otp(c)
+					raise AssertionError("reset_otp reported success after a scan error")
+				except frappe.ValidationError as galat:
+					assert "Gagal memproses" in str(galat), f"reset_otp's scan error said {galat}"
+					frappe.clear_messages()
+			finally:
+				del frappe.cache.scan_iter
+			assert get_default(f"{c}_otplogin") == "1" and get_default(f"{c}_otpsecret"), (
+				"a failed reset_otp forgot the OTP"
+			)
+			assert sandi_cocok(c, bagus + "x1"), "a failed reset_otp changed the password"
+			assert not frappe.db.get_value("User", c, FIELD_SANDI), "a failed reset_otp wrote a marker"
 			pw_otp = reset_otp(c)
 			assert get_default(f"{c}_otplogin") is None and get_default(f"{c}_otpsecret") is None, (
 				"reset_otp left the OTP defaults"
@@ -2558,6 +2582,10 @@ def _check_admin():
 				)
 				== admin_pw
 			), "reset_otp changed Administrator's password"
+			# the bench's Administrator enrolment is the cloud's only (fix round 3 G3): refused on the copy
+			assert ditolak(_daftar_admin_bench, frappe.PermissionError), (
+				"the copy enrolled Administrator by bench"
+			)
 			# the cloud (fix round 2 F1): Administrator never enrols over the web there; the bench enrols it and
 			# hands out the key once, and Frappe's OTP step accepts a code from it
 			import pyotp
