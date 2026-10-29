@@ -10,7 +10,12 @@ It is a separate app on a clean AutoERP (ERPNext), or on upstream ERPNext at Aut
   custom fields.
 - **BPT Live** (`/desk/bpt-live`): the 3D digital twin. Plant, stations, operators, station status and the daily totals
   come from the records; the cylinders moving on the conveyors are a simulation.
-- **Navigation:** its own "BPT" icon on the app rail.
+- **Packages:** per company, Pro (retests, cylinders, Laporan, Alokasi) or Max (also BPT Live, Asisten BPT, stations,
+  downtime, stock and DOs); Pertamina has its own plan.
+- **Navigation:** its own icons on the app rail: BPT (BPT Live; the Max package and Pertamina), Laporan (Dasbor
+  Proses, Rekap Harian, Status Stasiun) and Alokasi (Pertamina's daily allocation per BPT).
+- **Replication** (`bpt/replikasi/`, off unless site config `bpt_mode` is set): the cloud side of a cloud/on-prem
+  split; design in `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`.
 
 #### Setup
 

@@ -1,22 +1,39 @@
 """Token and OAuth hardening for the hybrid cloud/on-prem split (design: docs/superpowers/specs/
 2026-10-23-bpt-onprem-cloud-design.md, §6.2 layer 4 and §15 items 9-10). Why this module exists:
 
-Frappe runs every `before_request` hook inside `init_request`, BEFORE `validate_auth` turns an API key or OAuth
-bearer into a user (frappe/app.py: init_request() then validate_auth()). So during `peran.saring` a token-authenticated
-request is still Guest, and `peran._bebas` treats Guest as free: the tenant scope's hardening in `saring` is skipped for
-any request that authenticates by `Authorization: token key:secret` or an OAuth bearer. (`blokir.tolak` never looks at
-the user, so the module block still applies; native User Permissions also still filter lists. What is lost is saring's
-extra hardening.) On top of that, Frappe ships OAuth dynamic client registration ON, and its oauth2 endpoints are
-allow_guest, so any logged-in BPT user (or a stranger) can mint a bearer for themselves and ride that gap.
+Frappe runs every `before_request` hook inside `init_request`, BEFORE `validate_auth` turns an API key or
+OAuth bearer into a user (frappe/app.py: init_request() then validate_auth()). So during `peran.saring` a
+token-authenticated request is still Guest, and `peran._bebas` treats Guest as free: the tenant scope's
+hardening in `saring` is skipped for any request that authenticates by `Authorization: token key:secret` or an
+OAuth bearer. (`blokir.tolak` never looks at the user, so the module block still applies; native User
+Permissions also still filter lists. What is lost is saring's extra hardening.) On top of that, Frappe ships
+OAuth dynamic client registration ON, and its oauth2 endpoints are allow_guest, so any logged-in BPT user (or
+a stranger) can mint a bearer for themselves and ride that gap.
 
-The fix lives where the user is known: `auth_hooks` run inside `validate_auth`, after the key is resolved. BPT has no
-API integrations today, so the rule is simple and strict: a request that authenticated by Authorization header is
-refused unless the user is System Manager or Administrator (who are already outside the scope, `peran._bebas`). The
-hybrid branch later adds the replication user as the one allowed non-admin token caller. The OAuth provider is turned
-off in setup and blocked in `blokir`.
+The fix lives where the user is known: `auth_hooks` run inside `validate_auth`, after the key is resolved. BPT
+has no API integrations today, so the rule is simple and strict: a request that authenticated by Authorization
+header is refused unless the user is System Manager or Administrator (who are already outside the scope,
+`peran._bebas`). The replication user (role `replikasi.PERAN`) is one non-admin token caller: layer 4b lets it
+call only `sumber.METODE`, by token, in mode sumber, and refuses every other request of it: a session (cookie
+or `sid`), a header that is not exactly key:secret, or another user's key. A machine account (role
+`mesin.PERAN`, `_saring_mesin`) is the other one: only `mesin.METODE`, by its own token, in tunggal or sumber,
+with `Mesin BPT` as its only role and from its IP list when it has one. The OAuth provider is turned off in
+setup and blocked in `blokir`.
+
+On the cloud (mode sumber) only the replication user and machine accounts may authenticate by header: every
+Desk user, Administrator and System Managers included, signs in with the OTP there (`akun.py`), and a key
+skips it (leak-hunt R3 of the cloud-accounts plan). Standalone keeps the admins' tokens. On the copy
+(`replikasi.salinan_atau_asing`, an unknown mode included) no request may authenticate by header at all,
+Administrator included: an API key or bearer skips the OTP, and the copy requires 2FA for every user,
+Administrator included (`akun.py`; only a bench-made session skips it). The copy pulls from the cloud; nothing
+calls into it by token.
 """
 
+import hmac
+
 import frappe
+
+from bpt import replikasi
 
 TOLAK = "API token tidak diizinkan di BPT."
 
@@ -31,17 +48,151 @@ def saring_token():
 	"""auth_hook (runs inside validate_auth, after the key sets the user). A token request is allowed only for users
 	already outside the BPT scope; everyone else is refused, because before_request judged them as Guest and skipped
 	saring's scope hardening."""
-	if not getattr(frappe.local, "request", None) or not _pakai_token():
+	if not getattr(frappe.local, "request", None):
 		return
 	user = frappe.session.user
 	if user in ("", "Guest"):
 		return  # not authenticated: Frappe's own validate_auth raises AuthenticationError
-	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
+	from bpt.replikasi import akun
+
+	# a role of the other mode (e.g. written with SQL) loses its token, admins included (Administrator is never
+	# refused: `user_terlarang` skips it)
+	ini = akun.user_terlarang(user)
+	if ini:
+		replikasi.audit_terbatas(
+			"token", user, hasil="tolak:akun-mode", user=user, peran=sorted(ini), path=replikasi.jalur()
+		)
+		frappe.throw(TOLAK, frappe.PermissionError)
+	if _pakai_token() and replikasi.salinan_atau_asing():
+		# the copy: a token or bearer skips the OTP, so nobody signs in by header there, Administrator included
+		replikasi.audit_terbatas(
+			"token", user, hasil="tolak:token-salinan", user=user, path=replikasi.jalur()
+		)
+		frappe.throw(TOLAK, frappe.PermissionError)
+	from bpt import mesin
+
+	if mesin.pengguna_mesin(user):
+		_saring_mesin(user)  # every request of a machine account, cookie session included
 		return
+	if replikasi.pengguna_replikasi(user):
+		_saring_replikasi(user)  # every request of this user, cookie session included
+		return
+	if not _pakai_token():
+		return
+	if replikasi.mode() == "tunggal" and (
+		user == "Administrator" or "System Manager" in frappe.get_roles(user)
+	):
+		return
+	if replikasi.mode() == "sumber":
+		# the cloud requires the OTP of every Desk user, admins included, and a key or bearer skips it
+		# (leak-hunt R3 of the cloud-accounts plan): only the replication user and machine accounts (above)
+		# keep a token there
+		replikasi.audit_terbatas("token", user, hasil="tolak:token-sumber", user=user, path=replikasi.jalur())
+		frappe.throw(TOLAK, frappe.PermissionError)
+	# any Desk user can send a token header with its cookie in a loop: one line per minute, so it can't flush the log
+	replikasi.audit_terbatas("token", user, hasil="tolak:token", user=user, path=replikasi.jalur())
 	frappe.throw(TOLAK, frappe.PermissionError)
 
 
+def _saring_replikasi(user: str) -> None:
+	"""Layer 4b (§6.2): the replication user may only call the replication methods, only by API token, only on the
+	cloud. A cookie session, any other path, or another mode is refused with the generic text."""
+	from bpt import blokir
+	from bpt.replikasi import sumber
+
+	info = {"user": user, "path": replikasi.jalur()}
+	cara, _, token = (frappe.get_request_header("Authorization") or "").partition(" ")
+	_token_sendiri(user, cara, token, "4b", info)
+	if replikasi.mode() != "sumber":
+		replikasi.tolak_terbatas("4b:mode", **info)
+	kind, nama, _args = blokir.panggilan()
+	if kind != "method" or nama not in sumber.METODE:
+		replikasi.tolak_terbatas("4b:metode", **info)
+
+
+def _token_sendiri(user: str, cara: str, token: str, lapis: str, info: dict) -> None:
+	"""The request authenticated by `Authorization: token` with exactly this user's own key:secret and no session.
+	Frappe keeps a cookie session's user even when a token header comes too (auth.validate_api_key_secret sets
+	the user only for Guest), and silently ignores a token that does not split into exactly key:secret. So a
+	session (cookie, or a `sid` form field) is refused outright, the header must be exactly key:secret, and the
+	key must be this user's own. A token login leaves session.sid = the user (frappe.set_user), never a hash."""
+	if cara.lower() != "token":
+		replikasi.tolak_terbatas(f"{lapis}:bukan-token", **info)
+	# Frappe-Authorization-Source makes Frappe look the key up in another DocType and take its `user` field
+	sumber_auth = frappe.get_request_header("Frappe-Authorization-Source")
+	if sumber_auth and sumber_auth != "User":
+		replikasi.tolak_terbatas(f"{lapis}:sumber-auth", **info)
+	kue = frappe.request.cookies.get("sid") or "Guest"
+	if kue != "Guest" or frappe.session.sid not in ("Guest", user):
+		replikasi.tolak_terbatas(f"{lapis}:sesi", **info)
+	bagian = token.strip().split(":")
+	if len(bagian) != 2 or not all(bagian):
+		replikasi.tolak_terbatas(f"{lapis}:bentuk-token", **info)
+	sendiri = frappe.db.get_value("User", user, "api_key")
+	if not sendiri or not hmac.compare_digest(bagian[0].encode(), sendiri.encode()):
+		replikasi.tolak_terbatas(f"{lapis}:kunci-lain", **info)
+
+
+def _saring_mesin(user: str) -> None:
+	"""A machine account (role `mesin.PERAN`, §6.7, T24): only `mesin.METODE`, only by its own API token, only in
+	tunggal or sumber, only while `Mesin BPT` is its one role, and from an address on its IP list when site config
+	`bpt_mesin_ip` has one for it (`X-BPT-IP`, which nginx's `mesin.<domain>` block overwrites). `X-BPT-IP` is trusted
+	only behind the gate secret (like `sumber._jaga`): when site config `bpt_mesin_gerbang` is set, or the machine has
+	an IP list, `X-BPT-Gerbang-Mesin` (overwritten by the same nginx block) must equal it (>= 32 characters); a list
+	without the secret, or a malformed secret, fails closed; so does a missing secret while
+	`bpt_mesin` is 1 (tunggal and sumber alike). Anything else is refused with the generic text; the
+	reason goes to the audit log as `mesin:<alasan>`."""
+	import ipaddress
+
+	from bpt import blokir, mesin
+	from bpt.replikasi import akun
+
+	info = {"user": user, "path": replikasi.jalur()}
+	cara, _, token = (frappe.get_request_header("Authorization") or "").partition(" ")
+	_token_sendiri(user, cara, token, "mesin", info)
+	if replikasi.mode() not in ("tunggal", "sumber"):
+		replikasi.tolak_terbatas("mesin:mode", **info)
+	if akun.peran_user(user) != {mesin.PERAN}:
+		replikasi.tolak_terbatas("mesin:peran", **info)  # a machine holds exactly one role (buat_mesin)
+	kind, nama, _args = blokir.panggilan()
+	if kind != "method" or nama not in mesin.METODE:
+		replikasi.tolak_terbatas("mesin:metode", **info)
+	daftar_ip = replikasi.konfig("bpt_mesin_ip")
+	if daftar_ip is not None and not isinstance(daftar_ip, dict):
+		replikasi.tolak_terbatas("mesin:ip-config", **info)  # a malformed list fails closed for every machine
+	ada_ip = daftar_ip is not None and user in daftar_ip
+	gerbang = replikasi.konfig("bpt_mesin_gerbang")
+	# the secret is required whenever machines are on, in every mode and with no opt-out: without it a machine token
+	# would work on any vhost that forwards Authorization, skipping nginx's body cap and one-path filter
+	wajib = replikasi.konfig("bpt_mesin") in (1, "1")
+	if gerbang is not None or ada_ip or wajib:
+		# without the secret nginx adds, X-BPT-IP is whatever the caller wrote (the demo vhost passes headers on)
+		kiriman = frappe.get_request_header("X-BPT-Gerbang-Mesin") or ""
+		if not isinstance(gerbang, str) or len(gerbang) < 32:
+			replikasi.tolak_terbatas("mesin:gerbang-config", **info)
+		if not hmac.compare_digest(gerbang.encode(), kiriman.encode("utf-8", "replace")):
+			replikasi.tolak_terbatas("mesin:gerbang", **info)
+	if not ada_ip:
+		return
+	ip = (frappe.get_request_header("X-BPT-IP") or "")[:64]
+	info["ip"] = ip
+	jaringan = daftar_ip[user]
+	if not isinstance(jaringan, list) or not jaringan:
+		replikasi.tolak_terbatas("mesin:ip-config", **info)
+	try:
+		jaringan = [ipaddress.ip_network(str(x), strict=False) for x in jaringan]
+	except ValueError:
+		replikasi.tolak_terbatas("mesin:ip-config", **info)
+	try:
+		alamat = ipaddress.ip_address(ip.strip())
+	except ValueError:
+		replikasi.tolak_terbatas("mesin:ip-rusak", **info)
+	if not any(alamat in j for j in jaringan):
+		replikasi.tolak_terbatas("mesin:ip", **info)
+
+
 AKUN_UJI = "cek-replikasi@contoh.invalid"
+AKUN_ADMIN = "cek-replikasi-admin@contoh.invalid"  # a throwaway System Manager with its own API key
 
 
 def _check():
@@ -51,20 +202,35 @@ def _check():
 	runs). Unlike the other _check()s this one must COMMIT, because a WSGI request opens its own connection and can't see
 	an uncommitted key. It cleans up in `finally` so it leaves nothing behind: a throwaway non-admin user (not a demo
 	user, so it needs no seed) and any OAuth client the probe created are deleted."""
+	import glob
+
 	import frappe.app
 	from werkzeug.test import Client
+
+	# first, before any write: these two defaults must stay off (a regression guard)
+	assert not frappe.db.get_single_value("System Settings", "allow_error_traceback"), (
+		"run migrate: setup._ensure_brand turns it off"
+	)
+	assert not frappe.db.get_single_value("OAuth Settings", "enable_dynamic_client_registration"), (
+		"run migrate: setup._ensure_brand turns it off"
+	)
+	assert not frappe.db.get_single_value("System Settings", "enable_telemetry"), (
+		"run migrate: setup._ensure_brand turns telemetry (and with it Sentry) off"
+	)
 
 	app = frappe.app.application
 	site = frappe.local.site
 
-	def call(path, method="GET", auth=None, **json_body):
+	def call(path, method="GET", auth=None, client=None, form=None, **json_body):
 		env = {"HTTP_HOST": site, "HTTP_X_FORWARDED_FOR": "127.0.0.1"}
 		if auth:
 			env["HTTP_AUTHORIZATION"] = auth
 		kw = {"method": method, "environ_overrides": env}
 		if json_body:
 			kw["json"] = json_body
-		resp = Client(app).open(path, **kw)
+		if form:
+			kw["data"] = form
+		resp = (client or Client(app)).open(path, **kw)
 		try:
 			data = frappe.parse_json(resp.get_data(as_text=True))
 		except Exception:
@@ -75,28 +241,189 @@ def _check():
 	m = "/api/method/"
 
 	# 1. OAuth dynamic client registration must be refused for an anonymous caller.
-	call(m + "frappe.integrations.oauth2.register_client", "POST", client_name="cek-replikasi",
-		redirect_uris=["https://x.invalid/cb"], grant_types=["authorization_code"], response_types=["code"])
+	call(
+		m + "frappe.integrations.oauth2.register_client",
+		"POST",
+		client_name="cek-replikasi",
+		redirect_uris=["https://x.invalid/cb"],
+		grant_types=["authorization_code"],
+		response_types=["code"],
+	)
 	created = frappe.get_all("OAuth Client", filters={"app_name": "cek-replikasi"}, pluck="name")
 	for name in created:
 		frappe.delete_doc("OAuth Client", name, force=True, ignore_permissions=True)
 	frappe.db.commit()
-	assert not created, "OAuth dynamic client registration created a client as Guest; run migrate after the fix"
+	assert not created, (
+		"OAuth dynamic client registration created a client as Guest; run migrate after the fix"
+	)
 
 	# 2. A non-admin's API key must not work: the token request is refused, so the before_request scope gate it skipped
 	#    can never be reached. Use a throwaway System User (no scope, no System Manager), created and deleted here.
 	if frappe.db.exists("User", AKUN_UJI):
 		frappe.delete_doc("User", AKUN_UJI, force=True, ignore_permissions=True)
 	key, secret = frappe.generate_hash(length=15), frappe.generate_hash(length=15)
-	user = frappe.get_doc(doctype="User", email=AKUN_UJI, first_name="Cek Replikasi", user_type="System User",
-		api_key=key, api_secret=secret).insert(ignore_permissions=True)
+	user = frappe.get_doc(
+		doctype="User",
+		email=AKUN_UJI,
+		first_name="Cek Replikasi",
+		user_type="System User",
+		api_key=key,
+		api_secret=secret,
+		send_welcome_email=0,
+	).insert(ignore_permissions=True)
 	frappe.db.commit()
 	try:
-		code, data = call(m + "frappe.client.get_list", "GET", auth=f"token {key}:{secret}", doctype="Tabung LPG")
-		refused = code in (401, 403) or (isinstance(data, dict) and data.get("exc_type") in ("PermissionError", "AuthenticationError"))
+		code, data = call(
+			m + "frappe.client.get_list", "GET", auth=f"token {key}:{secret}", doctype="Tabung LPG"
+		)
+		refused = code in (401, 403) or (
+			isinstance(data, dict) and data.get("exc_type") in ("PermissionError", "AuthenticationError")
+		)
 		assert refused, f"token request for a non-admin was not refused (status {code}): {str(data)[:200]}"
+
+		# 3. a cookie session that also sends a token header is refused every time, but a loop of such calls writes
+		#    at most one audit line per minute (it must not flush the rotated audit log), and the path is cut short
+		from frappe.utils.password import update_password
+
+		pw = frappe.generate_hash(length=24) + "aA1!"
+		update_password(AKUN_UJI, pw)
+		frappe.db.commit()
+		frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_UJI))
+		c = Client(app)
+		code, _ = call(m + "login", "POST", client=c, form={"usr": AKUN_UJI, "pwd": pw})
+		assert code == 200, f"login of the throwaway user: {code}"
+		frappe.set_user("Administrator")
+
+		def baris_token():
+			isi = "".join(
+				open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*"))
+			)
+			return [b for b in isi.splitlines() if '"tolak:token"' in b and AKUN_UJI in b]
+
+		sebelum = set(baris_token())
+		panjang = m + "frappe.auth.get_logged_user" + "x" * 500
+		for i in range(3):
+			code, data = call(panjang, auth="token x", client=c)
+			frappe.set_user("Administrator")
+			assert code == 403 and TOLAK in str(data), (
+				f"cookie plus token header, call {i + 1}: {code} {data}"
+			)
+		baru = [b for b in baris_token() if b not in sebelum]
+		assert len(baru) <= 1, f"3 refused token calls wrote {len(baru)} audit lines, want at most 1: {baru}"
+		assert all(len(frappe.parse_json(b[b.index("{") :])["path"]) <= 200 for b in baru), (
+			"audit path not cut"
+		)
+
+		# 4. the copy: no header sign-in at all, a System Manager's key and the same key as Basic included (a token
+		#    skips the OTP the copy requires), nor on the cloud (it requires the OTP too: leak-hunt R3 of the
+		#    cloud-accounts plan); standalone still takes it. An unknown mode is a copy.
+		import base64
+
+		from bpt.replikasi import konfig_uji
+
+		if frappe.db.exists("User", AKUN_ADMIN):
+			frappe.delete_doc("User", AKUN_ADMIN, force=True, ignore_permissions=True)
+		k2, s2 = frappe.generate_hash(length=15), frappe.generate_hash(length=15)
+		frappe.get_doc(
+			doctype="User",
+			email=AKUN_ADMIN,
+			first_name="Cek Admin",
+			user_type="System User",
+			roles=[{"role": "System Manager"}],
+			api_key=k2,
+			api_secret=s2,
+			send_welcome_email=0,
+		).insert(ignore_permissions=True)
+		frappe.db.commit()
+		basic = "Basic " + base64.b64encode(f"{k2}:{s2}".encode()).decode()
+		for mode_uji, boleh in (("tunggal", True), ("sumber", False), ("salinan", False), ("Salinan", False)):
+			for cara in (f"token {k2}:{s2}", basic):
+				frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_ADMIN))
+				with konfig_uji(bpt_mode=mode_uji):
+					code, data = call(m + "frappe.auth.get_logged_user", auth=cara)
+				frappe.set_user("Administrator")
+				if boleh:
+					assert code == 200 and data.get("message") == AKUN_ADMIN, (
+						f"control: a System Manager's {cara.split()[0]} in mode {mode_uji}: {code} {str(data)[:200]}"
+					)
+				else:
+					assert code == 403 and TOLAK in str(data), (
+						f"a System Manager's {cara.split()[0]} worked in mode {mode_uji!r}: "
+						f"{code} {str(data)[:200]}"
+					)
+		# a System Manager's OAuth bearer is a header sign-in too: standalone takes it, the cloud refuses it
+		# (fix round 2 F2 of the cloud-accounts plan)
+		klien_oauth = frappe.get_doc(
+			doctype="OAuth Client",
+			app_name="Cek BPT",
+			scopes="all openid",
+			redirect_uris="https://contoh.invalid/cb",
+			default_redirect_uri="https://contoh.invalid/cb",
+			grant_type="Authorization Code",
+			response_type="Code",
+		).insert(ignore_permissions=True)
+		akses = frappe.generate_hash(length=30)
+		frappe.get_doc(
+			doctype="OAuth Bearer Token",
+			client=klien_oauth.name,
+			user=AKUN_ADMIN,
+			scopes="all openid",
+			access_token=akses,
+			refresh_token=frappe.generate_hash(length=30),
+			expiration_time=frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=1),
+			expires_in=3600,
+			status="Active",
+		).insert(ignore_permissions=True)
+		frappe.db.commit()
+		try:
+			for mode_uji, boleh in (("tunggal", True), ("sumber", False)):
+				frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_ADMIN))
+				with konfig_uji(bpt_mode=mode_uji):
+					code, data = call(m + "frappe.auth.get_logged_user", auth=f"Bearer {akses}")
+				frappe.set_user("Administrator")
+				if boleh:
+					assert code == 200 and data.get("message") == AKUN_ADMIN, (
+						f"control: a System Manager's bearer on a standalone site: {code} {str(data)[:200]}"
+					)
+				else:
+					assert code == 403 and TOLAK in str(data), (
+						f"a System Manager's bearer worked on the cloud: {code} {str(data)[:200]}"
+					)
+		finally:
+			frappe.db.delete("OAuth Bearer Token", {"client": klien_oauth.name})
+			frappe.delete_doc("OAuth Client", klien_oauth.name, force=True, ignore_permissions=True)
+			frappe.db.commit()
+		# the held-back count of a throttled refusal keeps its TTL fresh on every hold (a short TTL here: the real one
+		# is minutes): a hold, 2 s, a hold, 2 s past the first one's expiry -> the count is still there and is carried
+		import time
+
+		jenis, wie = "tolak:cek-tahan", "cek-tahan@contoh.invalid"
+		replikasi.reset_tolak()
+		lama = replikasi.TAHAN_TTL
+		replikasi.TAHAN_TTL = 3
+		try:
+			assert replikasi.audit_terbatas(jenis, wie, hasil="cek-tahan")  # the window's line
+			assert not replikasi.audit_terbatas(jenis, wie, hasil="cek-tahan")  # hold 1 (ttl 3 s)
+			time.sleep(2)
+			assert not replikasi.audit_terbatas(jenis, wie, hasil="cek-tahan")  # hold 2 renews it
+			time.sleep(2)  # 4 s since hold 1: it would be gone without the renewal
+			tahan = replikasi.kunci_tolak(jenis + ":ditahan", wie)
+			assert int(frappe.cache.get(tahan) or 0) == 2, (
+				"the held-back count was lost before its last hold expired"
+			)
+			frappe.cache.delete(replikasi.kunci_tolak(jenis, wie))  # the window ends
+			assert replikasi.audit_terbatas(jenis, wie, hasil="cek-tahan")  # the next line carries it
+			assert not frappe.cache.get(tahan), "the held-back count was not consumed"
+		finally:
+			replikasi.TAHAN_TTL = lama
+			replikasi.reset_tolak()
 	finally:
+		frappe.set_user("Administrator")
+		frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_UJI))
+		frappe.cache.delete(replikasi.kunci_tolak("token", AKUN_ADMIN))
 		frappe.delete_doc("User", user.name, force=True, ignore_permissions=True)
+		if frappe.db.exists("User", AKUN_ADMIN):
+			frappe.delete_doc("User", AKUN_ADMIN, force=True, ignore_permissions=True)
 		frappe.db.commit()
 
 	return "ok"

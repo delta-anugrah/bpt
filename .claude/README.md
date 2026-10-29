@@ -24,11 +24,12 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `cetak.md` | Every PDF through WeasyPrint; the Surat Jalan |
 | `peran.md` | Tenant scope (User Permissions) and every hardening from the leak hunts |
 | `brand.md` | The PERTA PAS whitelabel: settings, translations, icons, logos, theme |
-| `asisten.md` | Asisten BPT: tools, the four read-only locks, reports, camera |
+| `asisten.md` | Asisten BPT: tools, the four read-only locks, reports, the screens it opens, camera |
 | `twin.md` | BPT Live: the generated twin, the map, the Desk layout, caching, layout rules |
-| `tools.md` | What each script in `tools/` checks and needs |
-| `frappe-json.md` | Editing DocType, workspace, sidebar and icon JSON by hand |
+| `tools.md` | What each script in `tools/` checks and needs, including the two-site replication test (`e2e_salinan.sh`; test sites: `/setup-bench` section 6) |
+| `frappe-json.md` | Editing DocType, page, report, workspace, sidebar, icon and number card JSON by hand |
 | `code-style.md` | How the code is written |
+| `replikasi.md` | Hybrid cloud/on-prem: `bpt_mode`, the `REPLIKA` allowlist, `simpan`, the change log, its write scanner and sequencer, the `tarik` endpoint and its guard layers, the copy's read-only fence (`kunci`) |
 
 ### Skills
 
@@ -49,8 +50,9 @@ the same checks and know the same traps. Personal settings stay out of git.
 ### Settings and hooks
 
 - `permissions.allow`: the self-checks, the build and the bundle tests run without asking (once you accept the
-  folder trust dialog). `bpt.replikasi.auth._check` is kept OUT of the allow-list on purpose: it drives real HTTP and
-  commits a throwaway user (cleaned up in `finally`), so it prompts.
+  folder trust dialog). The checks that commit are kept OUT of the allow-list on purpose, so they prompt:
+  `bpt.replikasi.auth._check` and `bpt.replikasi.sumber._check` drive real HTTP with a throwaway user, and
+  `bpt.replikasi.log._check` (part 2) commits test log rows; all clean up in `finally`.
 - `permissions.deny`: `bench new-site` and `drop-site` (they ask for the MariaDB root password, so you run them),
   the sawit sites, turning on `developer_mode`, and setting the Anthropic key. Deny rules match command text only:
   a guard rail, not a security boundary.
@@ -81,7 +83,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 
 Known gaps on a machine other than the original (2026-10-22):
 
-- `tools/*.mjs` look for `~/Desktop/bpt-bench` and Playwright's `chromium-1228` (Apple Silicon); symlink or fix them.
+- `tools/*.mjs` look for `~/Desktop/bpt-bench` (symlink it; only some read `BPT_BENCH`) and need `npx playwright-core install chromium` once (env `BPT_CHROME` overrides).
 - `tools/port_twin*.py` write to `~/Desktop/bpt/…`; `/port-twin` runs them under a throwaway HOME that points here.
 - macOS's own `python3` is 3.9; the app needs 3.14 (`python3.14 -m bpt.rbs`).
 - AutoERP `main` now carries the Palm Mill module (merged 2026-09-12). A bench that must stay sawit-free uses

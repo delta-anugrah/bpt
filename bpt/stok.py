@@ -8,6 +8,8 @@ its Retest Tabung records: the day's cylinders received into the gudang, that da
 import frappe
 from frappe.utils import getdate, nowdate
 
+from bpt.replikasi import log, salinan_atau_asing
+
 TABUNG = "TBG-3KG"
 GUDANG = "Gudang BPT"
 # (item code, name, group, uom)
@@ -51,6 +53,7 @@ def ensure_masters(company: str):
 			frappe.delete_doc("Warehouse", lain, ignore_permissions=True)
 	for pf in frappe.get_all("Plant Floor", filters={"company": company, "warehouse": ("is", "not set")}, pluck="name"):
 		frappe.db.set_value("Plant Floor", pf, "warehouse", wh)
+		log.catat("Plant Floor", pf)
 	for code, name, group, uom in BARANG:
 		if not frappe.db.exists("Item", code):
 			frappe.get_doc(
@@ -143,7 +146,10 @@ def hari_terbuka(plant_floor: str) -> list:
 
 def tutup_kemarin():
 	"""Daily scheduler: close every open day before today, oldest first, per BPT plant floor. A failing day (say a
-	consumable ran out) is logged and stops that plant there, so no later day posts over the hole."""
+	consumable ran out) is logged and stops that plant there, so no later day posts over the hole. The on-prem copy has
+	no stock (its records come from the cloud, which closes its own days): it does nothing."""
+	if salinan_atau_asing():  # an unknown mode counts as a copy
+		return
 	for pf in frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, pluck="name"):
 		for day in hari_terbuka(pf):
 			try:

@@ -6,25 +6,44 @@
 // Recorded: API responses >= 400, error dialogs and alerts (frappe.msgprint/show_alert), uncaught JS errors, console
 // errors, a form's and a report's PDF, and the server's tracebacks during the run (bench-start.log, Error Log). Report: out/desk_crawl.json; exit 1
 // on any error. `node desk_crawl.mjs [user ...]` crawls only those users.
+// Env: BPT_BENCH (the bench, default ~/Desktop/bpt-bench), CRAWL_SITE (default bpt.localhost; a *.localhost site served
+// by `bench start` on :8001, e.g. the on-prem copy: `tools/e2e_salinan.sh crawl <folder>` sets it up), CRAWL_RAHASIA_FILE
+// (a 0600 JSON file {user: {pw, otp}}: those users sign in for real, password + OTP, then change the temporary
+// password, as the copy requires; the others get a session like `bench browse`).
 import {chromium} from 'playwright-core';
 import {execFileSync} from 'child_process';
-import {mkdirSync, writeFileSync, readFileSync, statSync} from 'fs';
+import {mkdirSync, writeFileSync, readFileSync, rmSync, statSync} from 'fs';
+import crypto from 'node:crypto';
 
-const BENCH = process.env.HOME + '/Desktop/bpt-bench', SITE = 'http://bpt.localhost:8001', OUT = new URL('out/', import.meta.url).pathname;
+const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', SITE_NAME = process.env.CRAWL_SITE || 'bpt.localhost',
+  SITE = `http://${SITE_NAME}:8001`, OUT = new URL('out/', import.meta.url).pathname;
 const LOG = BENCH + '/logs/bench-start.log';
 const USERS = process.argv.slice(2).length ? process.argv.slice(2) : ['Administrator', 'pertamina@contoh.test', 'mor3@contoh.test',
   'pemilik@sumedang.test', 'operator@sumedang.test', 'pemilik@mebidangro.test', 'operator@mebidangro.test'];
-const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site="bpt.localhost", sites_path=".")\nfrappe.connect()\n${code}`],
+const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(SITE_NAME)}, sites_path=".")\nfrappe.connect()\n${code}`],
   {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
 const login = user => py(`from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
+frappe.flags.bpt_sesi_bench = True  # the bench's own session: no user needs an OTP for it on a copy or a cloud (replikasi/akun.py)
 frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 mkdirSync(OUT, {recursive: true});
 
 const start = py('print(frappe.utils.now())'), logFrom = statSync(LOG).size;
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
 const found = [], sids = [];
+const RAHASIA = process.env.CRAWL_RAHASIA_FILE ? JSON.parse(readFileSync(process.env.CRAWL_RAHASIA_FILE, 'utf8')) : {};
+if (process.env.CRAWL_RAHASIA_FILE) rmSync(process.env.CRAWL_RAHASIA_FILE);  // read once; the shell removes it again
+const totp = rahasia => {  // RFC 6238, as pyotp: base32 secret, SHA-1, 30 s, 6 digits
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bit = '';
+  for (const c of rahasia.replace(/=+$/, '').toUpperCase()) bit += abc.indexOf(c).toString(2).padStart(5, '0');
+  const kunci = Buffer.from(bit.match(/.{8}/g).map(b => parseInt(b, 2)));
+  const n = Buffer.alloc(8);
+  n.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const h = crypto.createHmac('sha1', kunci).update(n).digest(), o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+};
 const plain = s => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 
 // frappe.msgprint and show_alert are wrapped so every dialog and alert is seen, whether or not it is still open
@@ -37,8 +56,9 @@ const PATCH = `(() => { if (window.__crawl) return; window.__crawl = [];
   wrap('msgprint', 'dialog'); wrap('show_alert', 'alert'); })()`;
 
 async function open(user) {
-  const sid = login(user);
-  sids.push(sid);
+  const rahasia = RAHASIA[user];
+  const sid = rahasia ? null : login(user);
+  if (sid) sids.push(sid);
   const ctx = await browser.newContext({viewport: {width: 1440, height: 900}});
   const page = await ctx.newPage();
   page.user = user; page.screen = 'boot'; page.live = new Set();
@@ -63,7 +83,22 @@ async function open(user) {
   page.on('pageerror', e => add('js error', plain(e.message)));
   // a server traceback printed to the console is the same failure as its http finding
   page.on('console', m => m.type() === 'error' && !/socket\.io|websocket|Failed to load resource|^Traceback/i.test(m.text()) && add('console error', plain(m.text())));
-  await page.goto(`${SITE}/app?sid=${sid}`);
+  if (rahasia) {  // a real sign-in: password, OTP, then the temporary password changed (the gate allows nothing else)
+    await page.goto(`${SITE}/login`);
+    const post = (path, data) => page.evaluate(async ([path, data]) => {
+      const r = await fetch(path, {method: 'POST', body: new URLSearchParams(data), headers: {Accept: 'application/json',
+        'X-Frappe-CSRF-Token': window.frappe?.csrf_token || ''}});
+      return {status: r.status, body: await r.json().catch(() => ({}))};
+    }, [path, data]);
+    let r = await post('/api/method/login', {usr: user, pwd: rahasia.pw});
+    if (r.status === 200 && r.body.tmp_id) r = await post('/api/method/login', {otp: totp(rahasia.otp), tmp_id: r.body.tmp_id});
+    if (r.status !== 200) throw new Error(`sign-in of ${user} failed: ${r.status}`);
+    await page.goto(`${SITE}/desk`);
+    await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe.boot, null, {timeout: 60000});
+    r = await post('/api/method/bpt.replikasi.akun.ganti_sandi', {pwd_lama: rahasia.pw, pwd_baru: 'Cr-' + crypto.randomBytes(9).toString('base64url') + '9!'});
+    if (r.status !== 200) throw new Error(`ganti_sandi of ${user} failed: ${r.status}`);
+    for (let i = found.length - 1; i >= 0; i--) if (found[i].user === user && found[i].screen === 'boot') found.splice(i, 1);
+  } else await page.goto(`${SITE}/app?sid=${sid}`);
   await page.goto(`${SITE}/desk`);
   await page.waitForFunction(() => window.frappe?.boot?.user && frappe.router, null, {timeout: 60000});
   await settle(page);
@@ -164,7 +199,10 @@ async function crawl(user) {
     if (view.first) {
       await go(page, `${base}/${encodeURIComponent(view.first)}`, `${t.label} › ${view.first}`);
       const tabs = await page.evaluate(() => [...document.querySelectorAll('.form-tabs-list .nav-link')].filter(a => a.offsetParent).map(a => a.textContent.trim()));
-      if (await page.evaluate(() => window.cur_frm && frappe.model.can_print(cur_frm.doctype))) {
+      // Desk shows Print on a cancelled record only with Print Settings' allow_print_for_cancelled (form_sidebar.js;
+      // download_pdf refuses it with a 403): e2e_salinan.sh's check 2 leaves a cancelled DO first in the cloud's list
+      if (await page.evaluate(() => window.cur_frm && frappe.model.can_print(cur_frm.doctype) && (cur_frm.doc.docstatus !== 2
+        || cint(frappe.model.get_doc(':Print Settings', 'Print Settings')?.allow_print_for_cancelled)))) {
         page.screen = `${t.label} › ${view.first} › PDF`;
         await pdf(page, `/api/method/frappe.utils.print_format.download_pdf?${new URLSearchParams({doctype: await page.evaluate(() => cur_frm.doctype),
           name: view.first, format: 'Standard', no_letterhead: 1, pdf_generator: 'chrome'})}`);

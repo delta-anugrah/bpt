@@ -14,5 +14,12 @@ class AlokasiTabung(Document):
 		if not self.is_new() and "System Manager" not in frappe.get_roles():
 			if any(self.has_value_changed(f) for f in TETAP):
 				frappe.throw("BPT, MOR dan data PERTA PAS di alokasi tidak bisa diubah.", frappe.PermissionError)
-		if (self.alokasi_harian or 0) < 0:
+		if frappe.utils.cint(self.alokasi_harian) < 0:
 			frappe.throw("Alokasi tidak boleh negatif.")
+		from bpt.alokasi import ALOKASI_MAKS
+
+		# the cloud refuses a push above it (replikasi.sumber.alokasi), which would hold up every other row's push
+		if frappe.utils.cint(self.alokasi_harian) > ALOKASI_MAKS:
+			frappe.throw(
+				f"Alokasi paling banyak {ALOKASI_MAKS:,} tabung per hari.".replace(",", "."), title="Alokasi tidak valid"
+			)

@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 const SITE = 'https://demo-bpt.smagri.id', OUT = new URL('out/', import.meta.url).pathname;
 const akun = Object.fromEntries(execFileSync('ssh', ['-o', 'BatchMode=yes', 'autoerpprod', 'cat ~/bpt/akun-demo.txt'])
   .toString().trim().split('\n').map(l => l.split('\t')));
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
 const hasil = [], gagal = [];
 const catat = (ok, what) => { hasil.push((ok ? 'OK   ' : 'GAGAL ') + what); if (!ok) gagal.push(what); };

@@ -31,6 +31,7 @@ final; the panel handles both). Firefox has none yet.
   `buka_dokumen` leaves out the same keys (and Links outside `allowed()`), in child rows too. A date alone as the end
   of a Datetime range (`<=`, `>`, a report's `to_*`) becomes 23:59:59 (`_sampai`): Frappe and ERPNext read it as
   midnight and left that day out. Time values must be HH:MM(:SS).
+- Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya` and `unduh`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy. No data reaches the Anthropic API from a copy (T17).
 - It must never be able to write. Four locks keep it that way: it only has read tools, it reads as the asking user
   (`get_list`, `get_doc` + `check_permission`; two deliberate exceptions read through a BPT the asker may read:
   `ringkasan_bpt` via `api.twin_snapshot`, and `kendali_twin`'s station count and name), a module allow-list (BPT,
@@ -72,7 +73,8 @@ final; the panel handles both). Firefox has none yet.
     decimals go as text in that format (`_desimal`); dates as YYYY-MM-DD; a Datetime report filter gets a full
     `YYYY-MM-DD HH:MM:SS` (a date alone sent Desk's Datetime control into a stack overflow);
   - reports: `laporan_boleh()` (module allow-list, not disabled or blocked, `is_permitted`, doctype readable with
-    report permission); their filters (`filter_laporan`) are read from the report script, minus Links to doctypes the
+    report permission); their filters (`filter_laporan`) are read from the report script by regex (keep plain filter objects, `fieldname`
+    first, as Rekap Harian and Status Stasiun do), minus Links to doctypes the
     asker can't read or that are blocked (blokir hides those); the context message lists both. Link and
     MultiSelectList values go through `_nama_sah` (another BPT's gudang made `peran._filter_laporan` answer 403 in a
     dialog), Select values must be options;

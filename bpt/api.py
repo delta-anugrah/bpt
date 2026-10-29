@@ -1,5 +1,5 @@
 import frappe
-from frappe.utils import formatdate
+from frappe.utils import formatdate, get_datetime, now_datetime
 
 from bpt import alokasi, peran
 
@@ -151,13 +151,47 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 
 
 @frappe.whitelist(methods=["GET"])
+def status_salinan() -> dict | None:
+	"""BPT Live's "Data per" badge on the on-prem copy: when its data was last current with the cloud.
+
+	None everywhere but a copy, and for a signed-in user who may not open the BPT Live page. Guest is refused.
+	Status Replikasi is System Manager read only, so it is read here with no permission check, and only these three
+	derived values leave: `data_per` ("HH:MM" in the site's time zone, "" when never pulled), `jeda_menit` (whole
+	minutes since then, 0 when never pulled) and `tahap`. Never the cursor, the reason code or any error."""
+	from bpt.replikasi import salinan_atau_asing
+	from bpt.replikasi.salinan import STATUS
+
+	if frappe.session.user == "Guest":
+		raise frappe.PermissionError
+	if not salinan_atau_asing():  # an unknown mode counts as a copy
+		return None
+	try:  # a copy not yet migrated has no Status Replikasi table: the badge stays silent, never a 500
+		if not frappe.get_cached_doc("Page", "bpt-live").is_permitted():
+			return None
+		terakhir = frappe.db.get_single_value(STATUS, "data_per")
+		tahap = frappe.db.get_single_value(STATUS, "tahap")
+	except Exception:
+		frappe.clear_last_message()
+		return None
+	hasil = {"data_per": "", "jeda_menit": 0, "tahap": tahap if tahap in ("Normal", "Gagal", "Berhenti") else ""}
+	waktu = get_datetime(terakhir) if terakhir else None
+	if waktu and waktu.year > 2000:  # a cleared Datetime can read back as 0001-01-01
+		hasil["data_per"] = waktu.strftime("%H:%M")
+		hasil["jeda_menit"] = max(0, int((now_datetime() - waktu).total_seconds() // 60))
+	return hasil
+
+
+@frappe.whitelist(methods=["GET"])
 def find(q: str) -> dict | None:
 	"""Search-box fallback in BPT Live: a Retest Tabung, a Tabung LPG code or a cylinder serial number."""
 	q = (q or "").strip()
 	for doctype in ("Retest Tabung", "Tabung LPG"):
 		if frappe.db.exists(doctype, q) and peran.boleh(doctype, "read", doc=q):
 			return {"doctype": doctype, "name": q}
-	name = frappe.db.get_value("Tabung LPG", {"no_seri": q}, "name")
-	if name and peran.boleh("Tabung LPG", "read", doc=name):
-		return {"doctype": "Tabung LPG", "name": name}
+	# a serial is not unique (a machine can create a cylinder with another BPT's serial): the first match the
+	# user may read, never the first match overall checked afterwards, which would hide the user's own cylinder
+	if q and peran.boleh("Tabung LPG", "read"):
+		for name in frappe.get_list("Tabung LPG", filters={"no_seri": q}, pluck="name", limit=20):
+			if peran.boleh("Tabung LPG", "read", doc=name):
+				return {"doctype": "Tabung LPG", "name": name}
 	return None

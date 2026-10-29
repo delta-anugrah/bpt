@@ -232,3 +232,88 @@
 		};
 	}
 })();
+
+// The on-prem copy (bpt_mode salinan) holds the cloud's records read-only (bpt/replikasi/kunci.py, the server's last
+// fence). Desk stops the same writes first, so nobody sees its error: the replicated doctypes have no New, Save,
+// Delete or Rename, and their forms are disabled (frappe.boot.bpt_hanya_baca; empty everywhere else).
+(() => {
+	const baca = new Set((frappe.boot.bpt_hanya_baca || []).map((d) => d.toLowerCase()));
+	if (!baca.size) return;
+	const kunci = (dt) => baca.has(String(dt || "").toLowerCase());
+	// no create, write or delete: Frappe then draws no New button, no Save, no Delete and no bulk edit/delete,
+	// and opens a doc disabled
+	for (const fn of ["can_create", "can_write", "can_delete", "can_submit", "can_cancel", "can_import"]) {
+		const asli = frappe.model[fn];
+		if (typeof asli !== "function") continue;
+		frappe.model[fn] = function (doctype, ...rest) {
+			return kunci(doctype) ? false : asli.call(this, doctype, ...rest);
+		};
+	}
+	$(document).on("form-refresh", (e, frm) => {
+		if (!frm || !kunci(frm.doctype)) return;
+		frm.disable_form();
+		frm.page.clear_primary_action?.();
+		frm.page.clear_actions_menu?.();
+		for (const m of ["Rename", "Delete", "Duplicate", "Import", "Copy to Clipboard"])
+			frm.page.menu?.find(`[data-label="${encodeURIComponent(__(m))}"]`).parent().hide();
+	});
+})();
+
+// A temporary password (bpt/replikasi/akun.py, Admin Pertamina's "Sandi sementara"): until the user changes it the server
+// refuses every request but `ganti_sandi` and logout, so Desk shows one dialog nobody can close and keeps the refused
+// requests quiet. The marker is the server's; frappe.boot.bpt_sandi_sementara only tells Desk to ask.
+(() => {
+	if (!frappe.boot.bpt_sandi_sementara) return;
+	// the refused startup calls would each pop a dialog under ours
+	frappe.msgprint = () => {};
+	frappe.throw = () => {};
+	$(document).on("app_ready", () => {
+		const d = new frappe.ui.Dialog({
+			title: "Ganti Sandi",
+			fields: [
+				{ fieldtype: "HTML", options: "<p>Sandi Anda masih sementara. Buat sandi baru sebelum memakai aplikasi (minimal 10 karakter).</p>" },
+				{ fieldname: "lama", label: "Sandi sementara", fieldtype: "Password", reqd: 1 },
+				{ fieldname: "baru", label: "Sandi baru", fieldtype: "Password", reqd: 1 },
+				{ fieldname: "ulang", label: "Ulangi sandi baru", fieldtype: "Password", reqd: 1 },
+				{ fieldtype: "HTML", options: '<div class="text-danger galat-sandi"></div>' },
+			],
+			primary_action_label: "Ganti sandi",
+			secondary_action_label: "Keluar",
+			secondary_action: () => frappe.app.logout(),
+			primary_action: (v) => {
+				const galat = (t) => d.$wrapper.find(".galat-sandi").text(t);
+				if (v.baru !== v.ulang) return galat("Sandi baru dan ulangannya tidak sama.");
+				d.get_primary_btn().prop("disabled", true);
+				frappe.call({
+					method: "bpt.replikasi.akun.ganti_sandi",
+					type: "POST",
+					args: { pwd_lama: v.lama, pwd_baru: v.baru }, // "pwd" in the names: Frappe masks them in its logs
+					silent: true,
+					callback: () => window.location.reload(),
+					error: (r) => {
+						// the parsed body of a 417 (or an xhr): the server's reason, never a 401 (it would log the user out)
+						let t = "Gagal mengganti sandi. Periksa sandi sementara dan coba lagi.";
+						try {
+							let o = typeof r === "string" ? JSON.parse(r) : r;
+							let pesan = o?._server_messages || o?.responseJSON?._server_messages;
+							if (!pesan && o?.responseText) pesan = JSON.parse(o.responseText)._server_messages;
+							const m = JSON.parse(pesan || "[]")[0];
+							const x = m && frappe.utils.html2text(JSON.parse(m).message);
+							if (x) t = x;
+						} catch (e) {}
+						galat(t);
+						d.get_primary_btn().prop("disabled", false);
+					},
+				});
+			},
+		});
+		// not dismissable: no close button, Escape and a click outside do nothing
+		const hide = d.hide.bind(d);
+		d.hide = () => {};
+		d.$wrapper.find(".btn-modal-close, .modal-header .close").hide();
+		d.$wrapper.modal({ backdrop: "static", keyboard: false });
+		d.show();
+		d.$wrapper.off("hide.bs.modal").on("hide.bs.modal", (e) => e.preventDefault());
+		d.__hide = hide;
+	});
+})();

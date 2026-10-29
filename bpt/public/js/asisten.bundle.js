@@ -491,5 +491,7 @@ function mount() {
 
 $(document).on("app_ready", () => {
 	// the same roles as bpt.asisten.PERAN (owners and operators on the Max package); what each reads is bpt/peran.py's scope
+	// the on-prem copy has no Asisten (bpt.asisten.aktif): its data must not reach the Anthropic API. Unknown flag = off
+	if (!frappe.boot.bpt_asisten) return;
 	if (frappe.user.has_role(["Paket Max", "Pertamina", "Pertamina MOR"]) && !document.getElementById("bpt-asisten")) mount();
 });

@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, laporan.py, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, laporan.py, alokasi.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -10,9 +10,13 @@ You hunt tenant leaks in the bpt Frappe app. You never edit files and never writ
 
 A leak is any request through which a role gets data outside its scope (`.claude/rules/peran.md`):
 
-- BPT User (operator): one BPT. Pemilik BPT (owner): its company's BPTs.
-- Pertamina MOR: the BPTs of one MOR, operations only. Pertamina: every BPT, operations only (no stock, DOs or
-  customers).
+- BPT User (operator): one BPT. Pemilik BPT (owner): its company's BPTs. Without the role Paket Max (company on
+  Pro) neither may reach BPT Live, the Asisten, stations, downtime, stock or DOs (CLAUDE.md, Packages).
+- Pertamina MOR: the BPTs of one MOR. Pertamina: every BPT. Both read retests, cylinders, BPT Live, Laporan and the
+  Asisten, write Alokasi (Pertamina every row, a MOR user its MOR's), and read no stock, DOs, customers, station or
+  downtime screens (stations only through a BPT: `api.twin_snapshot`, Status Stasiun, `kendali_twin`). Owners and
+  operators read only their own BPT's Alokasi row; Pertamina's registered list (`bpt/terdaftar.json`) goes only to
+  Pertamina, a MOR user (its MOR) and System Managers.
 
 Also a leak: reaching a blocked module (`.claude/rules/blokir.md`), Asisten BPT writing anything
 (`.claude/rules/asisten.md`), or an error, dialog or 500 that shows another company's data.
@@ -50,22 +54,60 @@ Check every change against the bypass classes found so far:
 12. Request order (`replikasi/auth.py`): `before_request` (`blokir.tolak`, `peran.saring`) runs before `validate_auth`
     turns an API key or OAuth bearer into a user, so the request is Guest there and `peran._bebas` waves it through.
     `auth_hooks` → `replikasi.auth.saring_token` refuses header auth (token, bearer, Basic) for anyone but
-    Administrator and System Manager. Look for a new endpoint, hook or integration user that relies on
+    Administrator and System Manager in standalone only, for everyone (Administrator included) on the cloud
+    (`tolak:token-sumber`, OAuth bearer included), on the copy and on an unknown mode, plus the replication user for `sumber.METODE` only (layer 4b, item 15) and machine accounts for
+    `mesin.METODE` only (`auth._saring_mesin`, item 19). Look
+    for a new endpoint, hook or integration user that relies on
     `frappe.session.user` in `before_request`; `frappe.integrations.oauth2.*` no longer refused by `blokir`; or OAuth
     dynamic registration back on (`setup` sets it off).
-13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `< > " ' & \`` in
-    Workstation/Plant Floor/Workstation Type names, on `validate` and `before_rename`); any new record text added to
+13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `` < > " ' & ` `` in
+    Workstation/Plant Floor/Workstation Type names, on `validate` and `before_rename`, and in `Plant Floor.bpt_kode`
+    on save, `utils.TEKS_FIELD`: the owner's Pengguna screen draws it as a Select label); any new record text added to
     the twin must be escaped or validated. Reflected HTML too: a URL or route-option value (`?plant_floor=`) passed to
     `frappe.show_alert` or `msgprint`, which render HTML.
 14. Client-side gates on data: anything under `bpt/public/` or imported into a `*.bundle.js` is downloadable by anyone
     at `/assets`, whatever role the JS checks. A list or value only some roles may see must come from a whitelisted
     method that checks the role (Pertamina's registered BPTs: `api.peta` → `alokasi.terdaftar_terlihat`).
+15. Replication endpoint (`replikasi/sumber.py`, `auth.py`, `skema.py`): anything reachable by the replication user
+    beyond `sumber.METODE` (cookie session, another method, Basic auth); a first line of an endpoint that is not
+    `_jaga()`; a header trusted without nginx overwriting it (`X-BPT-Gerbang`, `X-BPT-Sertifikat`, `X-BPT-IP`; never
+    `X-Forwarded-For`); a DocType or field outside the `REPLIKA` allowlist (or a `TERLARANG` key) reaching the wire; SQL
+    built from anything but `kolom()` and `%s`; an error text that tells more than "Ditolak. ID <id>"; a write to a
+    `REPLIKA` DocType that skips `log.catat`.
+16. Copy fence (`replikasi/kunci.py`): a write path that skips `kunci.tolak_tulis` events (`doc_events` `"*"`, all six),
+    a File attach that bypasses `BerkasKunci`, `flags.ignore_validate` or `ignore_permissions` reaching a replicated DocType,
+    the Asisten or stock/DO reachable on the copy.
+17. Unknown `bpt_mode` fails closed: a fence written as `mode() == "salinan"` (or `!= "sumber"` used the wrong way) instead
+    of `salinan_atau_asing()`; a typo in site_config must leave every copy fence up. Sumber endpoints stay on the exact mode.
+18. Account and session gates (`replikasi/akun.py`): `cek_login`, `tolak_sesi` and its temporary-password gate (24 h expiry,
+    server marker), a session of a 2FA user that did not come from an OTP-confirmed login, roles per mode, Admin Pertamina
+    targets never Administrator, System Manager or the replication user, self-disable refused, `_lupa_login_otp` full scan.
+    Administrator needs the verified OTP on a copy (`_2fa_admin` wraps Frappe's check and writes `flags.bpt_2fa_admin`,
+    installed by the `before_login` hook `pasang_2fa`: Frappe signs in before before_request; `cek_login` wants the note);
+    the only skip is `frappe.flags.bpt_sesi_bench`, which no request may set; `reset_otp`/`reset_otp_admin`/`buat_admin` are bench only; the owner's screen (`akun_pemilik`) writes users only through `kelola`-checked targets and marks them `bpt_dibuat_pemilik`.
+    The first-sign-in QR (`_qr_login`, wraps `get_verification_obj`) hands the OTP secret only after the password, only
+    to an unenrolled user `_boleh_daftar` passes (no forbidden role, machine or expired temporary password; allowed IPs and login hours pass).
+19. Machine accounts (`bpt/mesin.py`, `auth._saring_mesin`): anything a Mesin BPT token reaches beyond
+    `bpt.mesin.kirim` (another method, REST, a page or file, `cmd` spellings); a cookie session, Basic, another user's
+    key or a `Frappe-Authorization-Source` other than User (`blokir.tolak` refuses that header for everyone); a machine
+    holding any role besides Mesin BPT; `X-BPT-IP` trusted without the `X-BPT-Gerbang-Mesin` secret
+    (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block overwrites; `buat_mesin` whitelisted or taking over a
+    real account; a refusal any user can loop that writes an unthrottled audit line; the BPT taken from the payload
+    instead of `User.bpt_mesin_bpt`; a machine working on the copy. `kirim`: the BPT never from the payload
+    (`plant_floor`/`bpt` ignored); never another BPT's cylinder (`tabung-bpt-lain` unless its `bpt_terakhir` is the
+    machine's BPT or it is Beredar; an empty `bpt_terakhir` is refused too), an existing cylinder's identity fields never
+    overwritten, a foreign `do_terakhir` cleared through a logged save; idempotency per account (`<user>:<id_mesin>`);
+    answers carry short codes only (no exception text, no echo of a malformed `id_mesin`, Frappe's messages cleared);
+    the per-account rate limit before any write; nothing stored for a refused retest (savepoint); `api.find` by serial
+    returns the first match the caller may read (a machine-made duplicate serial must not hide a tenant's cylinder).
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.auth._check` also replays the token/OAuth
-gap over real HTTP, but it COMMITS (a throwaway user it cleans up), so list it under CHECK for the developer to run
-rather than running it yourself.
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi`) are also worth
+running. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
+bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
+they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to
+run rather than running them yourself.
 
 Output, nothing else, most severe first:
 

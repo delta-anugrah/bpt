@@ -5,6 +5,14 @@ and every BPT on Pertamina's registered list (bpt/terdaftar.json, by name; the m
 edits every row, a Pertamina MOR user its own MOR's, an owner or operator reads its own BPT's row only. Frappe's User
 Permission filter lets a row with an empty plant_floor through, so the scope is a query condition and a has_permission
 hook of its own (hooks.py).
+
+In the hybrid split (design §6.6) the on-prem copy owns the figures: Pertamina edits them there and the puller pushes
+them to the cloud (`replikasi.salinan.dorong_alokasi` -> `replikasi.sumber.alokasi`), the one write path copy -> cloud.
+On the cloud (mode sumber) `alokasi_harian` and `annealing` are read-only for everyone, System Manager included: a
+Property Setter (`baca_saja_cloud`, from `setup.ensure_setup`) so no screen offers an edit, and `cek_tulis` as the
+last fence. Each side still creates its own rows (`sinkron`); a push is matched by the row's Plant Floor, not its
+name (a renamed BPT's row keeps the name it was created with), and registered BPTs' rows (no Plant Floor) are not
+pushed.
 """
 
 import hashlib
@@ -14,6 +22,12 @@ import frappe
 from bpt import peran
 
 DT = "Alokasi Tabung"
+# what the copy pushes (§6.6); on the cloud only replication writes them
+DIKIRIM = ("alokasi_harian", "annealing")
+# the cloud's record of the newest push applied per row (sumber.alokasi): a hand edit could block or replay pushes
+DIJAGA = (*DIKIRIM, "diubah_salinan")
+ALOKASI_MAKS = 100_000  # tabung a day; the cloud refuses a push above it, so the copy refuses to store one
+TOLAK_CLOUD = "Alokasi diisi Pertamina di salinan on-prem; di cloud hanya bisa dibaca."
 
 
 def terdaftar() -> list[dict]:
@@ -98,13 +112,72 @@ def sinkron() -> int:
 	return baru
 
 
+def _nilai(field: str, x):
+	if field == "diubah_salinan":
+		return frappe.utils.get_datetime(x) if x else None
+	return frappe.utils.cint(x)
+
+
+def cek_tulis(doc, method=None):
+	"""doc_event `validate` and `on_update` of Alokasi Tabung (on_update too: `flags.ignore_validate` skips
+	validate). On the cloud (mode sumber) the figures are the copy's (§6.6): a change of `alokasi_harian`,
+	`annealing` or `diubah_salinan` without `frappe.flags.bpt_replikasi` is refused, whatever the path (form, Report
+	grid, frappe.client.set_value, bulk edit, import all save the document). A new row may only carry zeros, as
+	`sinkron` creates it: an import or a delete-and-recreate would otherwise set figures the copy never sent. In
+	tunggal and salinan it does nothing. The Property Setter keeps screens from offering the edit, so nobody sees
+	this refusal in normal use."""
+	from bpt.replikasi import mode
+
+	if mode() != "sumber" or frappe.flags.bpt_replikasi:
+		return
+	if doc.is_new() or doc.flags.in_insert:
+		berubah = any(_nilai(f, doc.get(f)) for f in DIJAGA)
+	else:
+		lama = doc.get_doc_before_save()
+		if lama is None:
+			if method != "validate":
+				frappe.throw(TOLAK_CLOUD, frappe.PermissionError)  # nothing to compare with: fail closed
+			lama = frappe.db.get_value(DT, doc.name, list(DIJAGA), as_dict=True) or frappe._dict()
+		berubah = any(_nilai(f, doc.get(f)) != _nilai(f, lama.get(f)) for f in DIJAGA)
+	if berubah:
+		frappe.throw(TOLAK_CLOUD, frappe.PermissionError)
+
+
+def baca_saja_cloud() -> None:
+	"""From `setup.ensure_setup`: in mode sumber the two figures are read-only on every screen (Property Setter
+	`read_only`, so the form and the Report grid never offer an edit that `cek_tulis` would refuse with a dialog);
+	in any other mode the Property Setters are removed."""
+	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+	from bpt.replikasi import mode
+
+	if mode() == "sumber":
+		for f in DIKIRIM:
+			make_property_setter(DT, f, "read_only", 1, "Check", validate_fields_for_doctype=False)
+		return
+	ada = frappe.get_all(
+		"Property Setter",
+		filters={"doc_type": DT, "field_name": ("in", DIKIRIM), "property": "read_only"},
+		pluck="name",
+	)
+	for n in ada:
+		frappe.delete_doc("Property Setter", n, ignore_permissions=True, force=True)
+	if ada:
+		frappe.clear_cache(doctype=DT)
+
+
 def contoh() -> str:
 	"""Sample allocations (DATA CONTOH, Jesse 2026-10-22), fixed per BPT name so a rerun gives the same figures. A BPT with
 	records gets about 5 % above its latest day's volume (api._hari), rounded to 50, and no annealing (its sample retests
 	have no R4, which needs one); a registered BPT gets 800-1,800 tabung a day in steps of 50 and annealing about one in
 	three. Overwrites whatever is there: `bench --site bpt.localhost execute bpt.alokasi.contoh`, or setup.seed_demo."""
 	from bpt.api import _hari
+	from bpt.replikasi import mode
 
+	if mode() == "sumber":
+		frappe.throw(
+			"Alokasi contoh tidak jalan di mode sumber: angkanya dari salinan on-prem.", frappe.ValidationError
+		)
 	for r in frappe.get_all(DT, fields=["name", "plant_floor"]):
 		h = int(hashlib.md5(r.name.encode()).hexdigest(), 16)
 		if r.plant_floor:
@@ -115,3 +188,188 @@ def contoh() -> str:
 	frappe.db.commit()
 	n = frappe.db.count(DT)
 	return f"{n} allocations, {frappe.db.count(DT, {'annealing': 1})} with annealing, total {int(frappe.db.sql(f'select sum(alokasi_harian) from `tab{DT}`')[0][0] or 0):,} tabung a day"
+
+
+def _jejak() -> tuple:
+	"""Row count and a checksum of every row's figures and `modified`: a check must leave both as they were."""
+	return tuple(
+		frappe.db.sql(
+			"select count(*), md5(group_concat(concat_ws(0x1f, `name`, `alokasi_harian`, `annealing`, "
+			f"`modified`, ifnull(`diubah_salinan`, '')) order by `name`)) from `tab{DT}`"
+		)[0]
+	)
+
+
+def _baca_saja() -> list[str]:
+	return sorted(
+		frappe.get_all(
+			"Property Setter",
+			filters={"doc_type": DT, "field_name": ("in", DIKIRIM), "property": "read_only"},
+			pluck="field_name",
+		)
+	)
+
+
+def _check_mode():
+	"""`bench --site bpt.localhost execute bpt.alokasi._check_mode`. Rolled back (a savepoint per case): on the cloud
+	(mode sumber, faked by konfig_uji) every path that saves a row refuses a change of the copy's figures
+	without `frappe.flags.bpt_replikasi`, `contoh()` is refused, and the Property Setters make the two fields
+	read-only only there. Asserts the Alokasi Tabung rows and Property Setters are unchanged afterwards."""
+	import inspect
+
+	from bpt import hooks, setup
+	from bpt.replikasi import konfig_uji
+
+	pasang = {"validate": "bpt.alokasi.cek_tulis", "on_update": "bpt.alokasi.cek_tulis"}
+	assert hooks.doc_events.get(DT) == pasang, hooks.doc_events.get(DT)
+	aktif = frappe.get_hooks("doc_events").get(DT, {})
+	assert all("bpt.alokasi.cek_tulis" in aktif.get(e, []) for e in pasang), (
+		f"the cached hooks lack cek_tulis ({aktif}): restart bench start, then clear-cache"
+	)
+	assert "alokasi.baca_saja_cloud()" in inspect.getsource(setup.ensure_setup)
+	nama = frappe.db.get_value(DT, {"plant_floor": ("is", "set")}, "name", order_by="name")
+	assert nama, "no Alokasi Tabung row with a BPT: run bpt.setup.seed_demo first"
+	asli, ps_awal = _jejak(), _baca_saja()
+	# figures to protect (the site may hold zeros); rolled back with the rest
+	frappe.db.set_value(DT, nama, {"alokasi_harian": 1250, "annealing": 1}, update_modified=False)
+	awal = _jejak()
+	frappe.set_user("Administrator")
+
+	def ditolak(langkah, galat=frappe.PermissionError, ditulis_dulu=False):
+		"""Refused, and nothing written before the refusal (checked before the rollback). `ditulis_dulu`: an
+		on_update refusal comes after Frappe's write; the request's rollback undoes it, as here."""
+		frappe.db.savepoint("cek_alokasi")
+		try:
+			try:
+				langkah()
+			except galat:
+				frappe.clear_messages()
+			else:
+				raise AssertionError(f"{langkah.__doc__}: not refused")
+			assert ditulis_dulu or _jejak() == awal, f"{langkah.__doc__}: the row changed before the refusal"
+		finally:
+			frappe.db.rollback(save_point="cek_alokasi")
+		assert _jejak() == awal, f"{langkah.__doc__}: the row changed"
+
+	def lolos(langkah):
+		frappe.db.savepoint("cek_alokasi")
+		try:
+			langkah()
+		finally:
+			frappe.db.rollback(save_point="cek_alokasi")
+
+	def ubah(**nilai):
+		flags = nilai.pop("_flags", {})
+
+		def langkah():
+			doc = frappe.get_doc(DT, nama)
+			doc.update(nilai)
+			doc.flags.update(flags)
+			doc.save(ignore_permissions=True)
+
+		langkah.__doc__ = f"save {sorted(nilai)}"
+		return langkah
+
+	lama = frappe.db.get_value(DT, nama, ["alokasi_harian", "annealing"], as_dict=True)
+	try:
+		with konfig_uji(bpt_mode="sumber"):
+			ditolak(ubah(alokasi_harian=(lama.alokasi_harian or 0) + 50))
+			ditolak(ubah(annealing=1 - (lama.annealing or 0)))
+			ditolak(ubah(alokasi_harian=str((lama.alokasi_harian or 0) + 50)))  # a string from a client
+			ditolak(ubah(diubah_salinan="2026-01-01 00:00:00"))
+			# ignore_validate skips validate: on_update refuses
+			ditolak(
+				ubah(alokasi_harian=(lama.alokasi_harian or 0) + 50, _flags={"ignore_validate": True}),
+				ditulis_dulu=True,
+			)
+
+			def simpan_flags():
+				"""frappe.client.save with flags in_insert and zeroed figures (would pass as a new row)"""
+				m = frappe.db.get_value(DT, nama, "modified")
+				frappe.client.save(
+					{
+						"doctype": DT,
+						"name": nama,
+						"alokasi_harian": 0,
+						"annealing": 0,
+						"modified": str(m),
+						"flags": {"in_insert": 1, "ignore_validate": 1},
+					}
+				)
+
+			ditolak(simpan_flags)
+
+			def set_value():
+				"""frappe.client.set_value (the Report grid's in-place edit)"""
+				frappe.client.set_value(DT, nama, "alokasi_harian", (lama.alokasi_harian or 0) + 50)
+
+			ditolak(set_value)
+
+			def bulk():
+				"""frappe.client.bulk_update (catches the error and reports it)"""
+				hasil = frappe.client.bulk_update(
+					frappe.as_json([{"doctype": DT, "docname": nama, "alokasi_harian": 7}])
+				)
+				assert hasil["failed_docs"], hasil
+				raise frappe.PermissionError
+
+			ditolak(bulk)
+
+			def baru_isi():
+				"""a new row with figures (import, delete and recreate)"""
+				frappe.get_doc(
+					{"doctype": DT, "bpt": "Cek Alokasi Baru", "mor": "MOR 3", "alokasi_harian": 100}
+				).insert(ignore_permissions=True)
+
+			ditolak(baru_isi)
+			ditolak(lambda: contoh(), frappe.ValidationError)
+			lolos(ubah())  # nothing changed: a save passes
+			lolos(ubah(mor=lama.get("mor") or "MOR 3"))
+			lolos(
+				lambda: frappe.get_doc({"doctype": DT, "bpt": "Cek Alokasi Baru", "mor": "MOR 3"}).insert(
+					ignore_permissions=True
+				)
+			)
+
+			def sinkron_lagi():
+				t = terdaftar()[0]["nama"]
+				frappe.delete_doc(DT, t, ignore_permissions=True, force=True)
+				assert sinkron() == 1, "sinkron did not recreate the row on the cloud"
+
+			lolos(sinkron_lagi)
+
+			def replikasi():
+				lama_flag = frappe.flags.bpt_replikasi
+				frappe.flags.bpt_replikasi = True
+				try:
+					ubah(alokasi_harian=(lama.alokasi_harian or 0) + 50, annealing=1)()
+				finally:
+					frappe.flags.bpt_replikasi = lama_flag
+
+			lolos(replikasi)
+
+			frappe.db.savepoint("cek_ps")
+			baca_saja_cloud()
+			assert _baca_saja() == sorted(DIKIRIM), _baca_saja()
+			frappe.clear_cache(doctype=DT)
+			assert all(frappe.get_meta(DT).get_field(f).read_only for f in DIKIRIM), "fields not read-only"
+			for m in ("tunggal", "salinan", None):
+				with konfig_uji(bpt_mode=m):
+					baca_saja_cloud()
+					assert _baca_saja() == [], f"{m}: the read-only Property Setters stayed"
+			frappe.db.rollback(save_point="cek_ps")
+		frappe.clear_cache(doctype=DT)
+
+		for m in ("tunggal", "salinan"):
+			with konfig_uji(bpt_mode=m):
+				lolos(
+					ubah(alokasi_harian=(lama.alokasi_harian or 0) + 50, annealing=1 - (lama.annealing or 0))
+				)
+				ditolak(ubah(alokasi_harian=ALOKASI_MAKS + 1), frappe.ValidationError)
+				lolos(ubah(alokasi_harian=ALOKASI_MAKS))
+	finally:
+		frappe.db.rollback()
+		frappe.clear_cache(doctype=DT)
+	assert _jejak() == asli, f"the check left Alokasi Tabung changed: {asli} -> {_jejak()}"
+	assert _baca_saja() == ps_awal, f"Property Setters changed: {ps_awal} -> {_baca_saja()}"
+	return "ok"

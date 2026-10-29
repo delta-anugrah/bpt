@@ -82,6 +82,10 @@ def plant_floor_changed(doc, method=None, *args):
 NAMA_HTML = ("<", ">", '"', "'", "&", "`")
 # fieldname that becomes the doc name, per doctype
 NAMA_FIELD = {"Workstation": "workstation_name", "Plant Floor": "floor_name", "Workstation Type": "workstation_type"}
+# other text fields drawn into HTML: the BPT code is a Select label on the owner's Pengguna screen (Frappe's
+# Select writes labels with .html()) and part of BPT Live's labels (leak hunt, Task 3 of the cloud accounts
+# plan)
+TEKS_FIELD = {"Plant Floor": ("bpt_kode",)}
 
 
 def _tolak_html(nilai):
@@ -99,6 +103,21 @@ def nama_aman(doc, method=None, *args):
 		_tolak_html(args[1] if len(args) > 1 else None)  # the new name
 	elif field:
 		_tolak_html(doc.get(field))
+	if method != "before_rename":
+		for f in TEKS_FIELD.get(doc.doctype, ()):
+			_tolak_html(doc.get(f))
+
+
+def nama_tidak_aman() -> list[tuple[str, str]]:
+	"""(doctype, name) of every Workstation, Plant Floor and Workstation Type whose name, name field or
+	`TEKS_FIELD` holds an HTML character: values stored before `nama_aman` existed (or written past it) that
+	BPT Live or the Pengguna screen would still draw."""
+	hasil = []
+	for dt, field in NAMA_FIELD.items():
+		for name, *nilai in frappe.get_all(dt, fields=["name", field, *TEKS_FIELD.get(dt, ())], as_list=True):
+			if any(c in (x or "") for x in (name, *nilai) for c in NAMA_HTML):
+				hasil.append((dt, name))
+	return hasil
 
 
 def _check():
@@ -130,5 +149,27 @@ def _check():
 				raise AssertionError(f"{dt}: rename to {jahat!r} was accepted")
 			except frappe.ValidationError:
 				frappe.clear_messages()
+	assert not nama_tidak_aman(), f"stored names with HTML characters: {nama_tidak_aman()[:5]}; rename them"
+	# the scan bites: a name written past validate, as data stored before nama_aman would be
+	wt = frappe.get_all("Workstation Type", limit=1, pluck="name")[0]
+	frappe.db.sql("update `tabWorkstation Type` set workstation_type = %s where name = %s", ("A<b>", wt))
+	assert ("Workstation Type", wt) in nama_tidak_aman()
 	frappe.db.rollback()
+	# the BPT code (TEKS_FIELD): refused on save, swept when stored past validate
+	pf = frappe.new_doc("Plant Floor")
+	pf.floor_name = "BPT Cek Kode"
+	for jahat in ("<img src=x onerror=alert(1)>", "A>B", 'A"B', "A&B"):
+		pf.bpt_kode = jahat
+		try:
+			nama_aman(pf, "validate")
+			raise AssertionError(f"Plant Floor: bpt_kode {jahat!r} was accepted on save")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+	pf.bpt_kode = "SMD"
+	nama_aman(pf, "validate")
+	pfs = frappe.get_all("Plant Floor", limit=1, pluck="name")
+	if pfs:
+		frappe.db.sql("update `tabPlant Floor` set bpt_kode = %s where name = %s", ("<b>", pfs[0]))
+		assert ("Plant Floor", pfs[0]) in nama_tidak_aman(), "nama_tidak_aman misses a stored bpt_kode"
+		frappe.db.rollback()
 	return "ok"

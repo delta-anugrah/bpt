@@ -13,6 +13,8 @@ required_apps = ["erpnext"]
 app_include_js = ["asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js"]
 app_include_css = "bpt_theme.bundle.css"
 web_include_css = "bpt_theme.bundle.css"
+# /login: the OTP step in Indonesian and the first sign-in's QR on the copy (replikasi.akun._qr_login)
+web_include_js = "bpt_login.bundle.js"
 extend_bootinfo = ["bpt.brand.extend_bootinfo", "bpt.blokir.boot", "bpt.peran.boot"]
 welcome_email = "bpt.brand.welcome_email"
 
@@ -26,9 +28,18 @@ after_migrate = "bpt.setup.ensure_setup"
 # brand.bahasa_tamu: guests get Indonesian, not their browser's language
 # peran.saring: no request parameter switches a user's BPT scope off (bpt/peran.py)
 before_request = [
-	"bpt.utils.relax_snapshot_isolation", "bpt.utils.assets_segar", "bpt.brand.bahasa_tamu", "bpt.blokir.tolak",
+	"bpt.utils.relax_snapshot_isolation",
+	"bpt.utils.assets_segar",
+	"bpt.brand.bahasa_tamu",
+	"bpt.blokir.tolak",
+	"bpt.replikasi.akun.tolak_sesi",
 	"bpt.peran.saring",
 ]
+# A sign-in of a user holding a role this server's mode forbids makes no session (bpt/replikasi/akun.py, §7.1)
+on_session_creation = ["bpt.replikasi.akun.cek_login"]
+# first line of LoginManager.login(), before should_run_2fa: installs Administrator's OTP on a copy in a fresh worker
+# (.claude/rules/replikasi.md)
+before_login = ["bpt.replikasi.akun.pasang_2fa"]
 # Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through
 permission_query_conditions = {"Alokasi Tabung": "bpt.alokasi.kondisi"}
 has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh"}
@@ -37,6 +48,8 @@ override_whitelisted_methods = {
 	"frappe.desk.form.linked_with.get": "bpt.blokir.terhubung",
 	# a Link field or filter on a doctype the user may not read gets no options instead of a 403 dialog
 	"frappe.desk.search.search_link": "bpt.blokir.cari_tautan",
+	# Beranda without the shortcuts to the doctypes a copy shuts (stock, DOs): their count call is refused by the gate
+	"frappe.desk.desktop.get_desktop_page": "bpt.blokir.beranda",
 	# the scope (bpt/peran.py): a report chart from the user's own rows; ERPNext endpoints with no permission check
 	"frappe.desk.query_report.run": "bpt.peran.laporan",
 	"erpnext.manufacturing.doctype.plant_floor.plant_floor.get_stock_summary": "bpt.peran.stok_lantai",
@@ -50,6 +63,10 @@ override_whitelisted_methods = {
 	"frappe.utils.print_format.download_multi_pdf_async": "bpt.cetak.pdf_banyak_latar",
 	"frappe.utils.print_format.report_to_pdf": "bpt.cetak.laporan",
 	"frappe.utils.pdf.is_wkhtmltopdf_valid": "bpt.cetak.pdf_siap",
+	# Frappe's forgot-password and reset-key/old-password change, refused wherever 2FA is required (cloud,
+	# copy, unknown mode: leak-hunt N1); standalone calls Frappe's own (bpt/replikasi/akun.py)
+	"frappe.core.doctype.user.user.reset_password": "bpt.replikasi.akun.lupa_sandi",
+	"frappe.core.doctype.user.user.update_password": "bpt.replikasi.akun.perbarui_sandi",
 }
 # print views and other non-Desk pages ask for /favicon.ico
 website_redirects = [{"source": "/favicon.ico", "target": "/assets/bpt/images/perta-pas-mark.svg"}]
@@ -62,9 +79,28 @@ before_job = ["bpt.utils.relax_snapshot_isolation"]
 # anyone but admins (bpt.replikasi.auth, design §15 items 9-10).
 auth_hooks = ["bpt.replikasi.auth.saring_token"]
 
+# File.on_trash removes the file on disk before any doc_events hook runs, and a rollback does not bring it back:
+# the copy's read-only fence (replikasi/kunci.py) goes first
+override_doctype_class = {"File": "bpt.replikasi.kunci.BerkasKunci"}
+
 # The twin listens on its Plant Floor's realtime room; ERPNext's own event only fires on a status change.
 # peran.ubah keeps owners' and operators' User Permissions in step with new or moved stations and BPTs.
 doc_events = {
+	# the change log of the hybrid split (bpt/replikasi/log.py): REPLIKA doctypes only, mode sumber only.
+	# on_change also fires on insert and doc.db_set; after_delete also when on_trash is skipped
+	# the copy's read-only fence (bpt/replikasi/kunci.py): refuses a write to a replicated DocType in mode salinan.
+	# before_rename also refuses a merge of a replicated record outside mode tunggal (log.tolak_gabung)
+	"*": {
+		"before_insert": "bpt.replikasi.kunci.tolak_tulis",
+		"before_validate": "bpt.replikasi.kunci.tolak_tulis",
+		"validate": "bpt.replikasi.kunci.tolak_tulis",
+		"on_update": "bpt.replikasi.kunci.tolak_tulis",
+		"on_trash": "bpt.replikasi.kunci.tolak_tulis",
+		"before_rename": ["bpt.replikasi.kunci.tolak_tulis", "bpt.replikasi.log.tolak_gabung"],
+		"on_change": "bpt.replikasi.log.catat_doc",
+		"after_delete": "bpt.replikasi.log.catat_doc",
+		"after_rename": "bpt.replikasi.log.catat_doc",
+	},
 	"Workstation": {
 		# no HTML in the name: BPT Live draws it into innerHTML (§15 item 7). Both paths: validate (save) and
 		# before_rename (rename skips validate, and Frappe's validate_name blocks only < and >)
@@ -80,9 +116,29 @@ doc_events = {
 		"on_update": ["bpt.utils.plant_floor_changed", "bpt.peran.ubah"],
 	},
 	"Workstation Type": {"validate": "bpt.utils.nama_aman", "before_rename": "bpt.utils.nama_aman"},
-	"User Permission": {"after_insert": "bpt.peran.ubah"},
-	"User": {"on_update": "bpt.peran.ubah"},  # a Pertamina MOR user's region (User.bpt_mor)
-	"Company": {"on_update": "bpt.peran.ubah"},  # its package (bpt_paket): owners and operators gain or lose Paket Max
+	# validate: an owner-created account keeps every scope permission inside its company (peran.jaga_izin)
+	# (on_update too: `ignore_validate` skips validate)
+	"User Permission": {
+		"validate": "bpt.peran.jaga_izin",
+		# ubah on on_update (insert and every save, K2), after jaga_izin's refusal
+		"on_update": ["bpt.peran.jaga_izin", "bpt.peran.ubah"],
+	},
+	# a Pertamina MOR user's region (User.bpt_mor); validate: no role of the other mode (replikasi/akun.py)
+	# (on_update too: `ignore_validate` skips validate)
+	"User": {
+		"validate": "bpt.replikasi.akun.cek_user",
+		"on_update": ["bpt.replikasi.akun.cek_user", "bpt.peran.ubah"],
+	},
+	"Has Role": {
+		"before_insert": "bpt.replikasi.akun.cek_peran_baru",
+		"validate": "bpt.replikasi.akun.cek_peran_baru",
+	},
+	"Company": {
+		"on_update": "bpt.peran.ubah"
+	},  # its package (bpt_paket): owners and operators gain or lose Paket Max
+	# on the cloud the copy owns the figures (§6.6): only the replication push changes them (on_update too:
+	# `ignore_validate` skips validate)
+	"Alokasi Tabung": {"validate": "bpt.alokasi.cek_tulis", "on_update": "bpt.alokasi.cek_tulis"},
 	# DO per tabung (bpt/pengiriman.py)
 	"Delivery Note": {
 		"validate": "bpt.pengiriman.validate",
@@ -93,9 +149,17 @@ doc_events = {
 doctype_js = {
 	"Delivery Note": "public/js/delivery_note.js",
 	"Plant Floor": "public/js/plant_floor.js",
+	"Alokasi Tabung": "public/js/alokasi_tabung.js",
 	"Stock Entry": "public/js/stock_entry.js",
 }
 doctype_list_js = {"Warehouse": "public/js/warehouse_list.js"}
 
-# Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py)
-scheduler_events = {"daily": ["bpt.stok.tutup_kemarin"]}
+# Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py). Every minute the on-prem
+# copy pulls from the cloud (bpt/replikasi/salinan.py); daily and weekly it reconciles with it on
+# the long queue (bpt/replikasi/cocok.py). Both are no-ops unless bpt_mode is salinan
+scheduler_events = {
+	"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan"],
+	"daily_long": ["bpt.replikasi.cocok.malam"],
+	"weekly_long": ["bpt.replikasi.cocok.penuh"],
+	"cron": {"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal"]},
+}
