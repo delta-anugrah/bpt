@@ -112,7 +112,8 @@ doc_events = {
 		"on_update": ["bpt.utils.plant_floor_changed", "bpt.peran.ubah"],
 	},
 	"Workstation Type": {"validate": "bpt.utils.nama_aman", "before_rename": "bpt.utils.nama_aman"},
-	"User Permission": {"after_insert": "bpt.peran.ubah"},
+	# validate: an owner-created account keeps every scope permission inside its company (peran.jaga_izin)
+	"User Permission": {"validate": "bpt.peran.jaga_izin", "after_insert": "bpt.peran.ubah"},
 	# a Pertamina MOR user's region (User.bpt_mor); validate: no role of the other mode (replikasi/akun.py)
 	# (on_update too: `ignore_validate` skips validate)
 	"User": {

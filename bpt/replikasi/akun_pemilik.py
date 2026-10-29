@@ -10,8 +10,8 @@ a machine, the replication user, a role written with SQL, an operator scoped to 
 company's BPT or holding any permission outside the owner's company, a user with no role) is the same "Tidak
 diizinkan." through `akun._tidak`, with the reason only in `logs/bpt.akun.log`. One oracle is accepted (as on the Admin
 Pertamina screen): `simpan_user` creates an account for an unused e-mail and refuses one that exists, so an owner
-learns that an e-mail has an account on the cloud; per-owner limits (`BATAS`) keep that slow. The caller is judged the same way (`_jaga`): mode exactly sumber (a typo closes the screen), the
-owner's own Has Role rows hold Pemilik BPT, and it has exactly one Company permission; Administrator is not an owner
+learns that an e-mail has an account on the cloud; per-owner limits (`BATAS`) keep that slow. The caller is judged
+the same way (`_jaga`): mode exactly sumber (a typo closes the screen), the owner's own Has Role rows hold Pemilik BPT, and it has exactly one Company permission; Administrator is not an owner
 (it has the bench).
 
 The machinery is `akun.py`'s, reused, not copied: the audit log and the throttled refusal, the input checks, the
@@ -25,7 +25,10 @@ Leak hunt 2026-10-29 (H1-H5): an account created here carries `User.bpt_dibuat_p
 `akun.cek_user`/`cek_peran_baru`/`peran.atur` keep it that company's operator for good, so an owner can't pre-create
 an e-mail our team later makes an owner or a System Manager; per-owner limits per hour on new accounts (Frappe's
 `throttle_user_creation` is site-wide, one owner could use it up for everyone) and on temporary passwords and 2FA
-resets; `kelola` refuses a target holding any User Permission outside the owner's company.
+resets (the new-account limit counts new accounts only: at it an owner still edits and deactivates its operators);
+`kelola` refuses a target holding any User Permission outside the owner's company or marked by another company.
+Round 2: `peran.jaga_izin` (User Permission validate) keeps every scope permission of a marked account inside its
+company, inserted or edited.
 """
 
 import frappe
@@ -85,6 +88,8 @@ def kelola(user: str, company: str) -> bool:
 	"""Whether the owner of `company` may manage this account: an operator of that company and nothing more. Judged
 	from the database's own Has Role and User Permission rows (a role or a permission written with SQL counts)."""
 	if not user or user in akun.BEBAS:
+		return False
+	if akun.dibuat_pemilik(user) not in (None, company):  # another company's owner made it (I2)
 		return False
 	roles = akun.peran_user(user)
 	if peran.OPERATOR not in roles or not roles <= PERAN_OPERATOR:
@@ -171,9 +176,6 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 	email, nama, aktif = akun._email(email, aksi), akun._nama(nama), akun._aktif(aktif)
 	if not isinstance(plant_floor, str) or plant_floor not in peran.bpt_dari(company):
 		akun._tidak(aksi, email, "bpt")
-	# before the lookup, so the answer at the limit is the same for an existing and an unused e-mail (H2)
-	if _batas_habis("buat", owner):
-		akun._tidak(aksi, email, "batas-buat")
 	ada = frappe.db.get_value("User", email, "name")
 	sebelum = None
 	if ada:
@@ -191,7 +193,10 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 		# sandi_sementara that ran after the document was read must not be undone)
 		doc.update(frappe.db.get_value("User", ada, akun.STATUS_SANDI, for_update=True, as_dict=True))
 	else:
-		if _hitung("buat", owner) > BATAS["buat"]:  # two requests at once both passed the check above
+		# only a new account counts (I3): at the limit the owner still edits and deactivates its operators (a
+		# dismissed employee); checked after the lookup, which the accepted oracle (H3) already answers.
+		# incrby first: two requests at once can't both pass
+		if _batas_habis("buat", owner) or _hitung("buat", owner) > BATAS["buat"]:
 			akun._tidak(aksi, email, "batas-buat")
 		doc = frappe.new_doc("User")
 		doc.email = email
@@ -287,6 +292,7 @@ def _check():
 	from frappe.twofactor import get_default, set_default
 	from frappe.utils.password import check_password
 
+	from bpt import api
 	from bpt.replikasi import konfig_uji
 
 	pf_smd = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, ["name", "company"], as_dict=True)
@@ -318,7 +324,7 @@ def _check():
 		assert fn not in frappe.whitelisted, f"{fn.__name__} must not be whitelisted"
 
 	pemilik, baru, baru2, sysman, tanpa, dua_pemilik, mesin_u, repl, op_sm, op_pf, op_dua, kosong = UJI[:12]
-	op_ws, op_gd, op_lain, baru3, baru4 = UJI[12:17]
+	op_ws, op_gd, op_lain, baru3, baru4, op_tanda = UJI[12:18]
 	tabel = ("User", "Has Role", "User Permission", "DefaultValue", "Sessions", "Email Queue", "Role")
 	sebelum = {t: frappe.db.count(t) for t in tabel}
 	berkas = frappe.get_site_path("logs", "bpt.akun.log")
@@ -438,6 +444,11 @@ def _check():
 				peran.atur(u, smd, pf_smd.name)
 				assert kelola(u, smd), f"control: {u} is an SMD operator before the extra permission"
 				_up(u, allow, nilai)
+			# I2: an account another company's owner created, re-scoped to SMD past atur
+			akun._user_uji(op_tanda, peran.OPERATOR, **{akun.FIELD_PEMILIK: mbd})
+			_up(op_tanda, "Company", smd)
+			_up(op_tanda, "Plant Floor", pf_smd.name)
+			assert not kelola(op_tanda, smd), "an MBD owner's account counted as SMD's operator"
 			frappe.set_user(pemilik)
 
 			# 1. the mode: every method refuses outside sumber, a typo too (Review Focus 4)
@@ -543,6 +554,22 @@ def _check():
 					{"doctype": "User Permission", "user": baru, "allow": "Company", "for_value": mbd}
 				).insert(ignore_permissions=True)
 			), "a Desk Company permission of MBD was added"
+			# I1: every DIATUR permission outside the marker's company, inserted or edited, as Administrator
+			up = frappe.get_doc("User Permission", {"user": baru, "allow": "Company"})
+			up.for_value = mbd
+			assert tolak_teks(lambda: up.save(ignore_permissions=True)), (
+				"X's Company permission was edited to MBD"
+			)
+			for allow, nilai in (
+				("Plant Floor", pf_mbd.name),
+				("Workstation", ws_mbd),
+				("Warehouse", gd_mbd),
+			):
+				assert tolak_teks(
+					lambda allow=allow, nilai=nilai: frappe.get_doc(
+						{"doctype": "User Permission", "user": baru, "allow": allow, "for_value": nilai}
+					).insert(ignore_permissions=True)
+				), f"an MBD {allow} permission was added to X"
 			frappe.db.rollback(save_point="cek_h1")  # the refused after_insert left its row until here
 			frappe.db.savepoint("cek_h1")
 			# a foreign Company permission written past atur: sinkron clears the whole scope (fail closed)
@@ -553,6 +580,10 @@ def _check():
 			)
 			frappe.db.rollback(save_point="cek_h1")
 			assert akun.dibuat_pemilik(baru) == smd and kelola(baru, smd)
+			frappe.set_user(baru)
+			terlihat = set(api.bpt_terlihat())
+			frappe.set_user("Administrator")
+			assert pf_smd.name in terlihat and pf_mbd.name not in terlihat, terlihat
 			frappe.set_user(pemilik)
 
 			# 4. Review Focus 2: another company's BPT in the request writes nothing
@@ -567,6 +598,7 @@ def _check():
 
 			# 5. Review Focus 1: every account outside the owner's operators is refused by every method
 			for target in (
+				op_tanda,
 				op_ws,
 				op_gd,
 				op_lain,
@@ -681,14 +713,15 @@ def _check():
 			assert ditolak(lambda: reset_2fa(baru)), "reset_2fa and sandi_sementara are not counted together"
 			lepas_batas(pemilik)
 
-			# H2: new accounts, 10 an hour per owner, refused before the lookup (an edit of its own operator too)
+			# H2/I3: new accounts, 10 an hour per owner; at the limit it still edits and deactivates its operators
 			frappe.cache.set(_kunci_batas("buat", pemilik), BATAS["buat"])
-			awal = keadaan(baru)
 			assert ditolak(lambda: simpan_user(baru3, "X", pf_smd.name)), "a new account past the limit"
-			assert ditolak(lambda: simpan_user(baru, "Nama Lain", pf_smd.name)), (
-				"at the limit an existing e-mail got another answer than an unused one"
+			assert not frappe.db.exists("User", baru3)
+			assert simpan_user(baru, "Nama Lain", pf_smd.name, 0)["aktif"] == 0, (
+				"at the limit an edit was refused"
 			)
-			assert keadaan(baru) == awal and not frappe.db.exists("User", baru3)
+			assert not frappe.db.get_value("User", baru, "enabled")
+			simpan_user(baru, "Operator Dua", pf_smd.name, 1)
 			frappe.cache.set(_kunci_batas("buat", pemilik), BATAS["buat"] - 1)
 			assert simpan_user(baru3, "X", pf_smd.name)["baru"]
 			assert ditolak(lambda: simpan_user(baru4, "X", pf_smd.name)), "the 11th new account"
@@ -790,7 +823,40 @@ def _check_http() -> str:
 			"select 1 from `__Auth` where doctype = 'User' and name = %s and fieldname = 'password'", user
 		)
 
+	def tunggu_kontak():
+		"""User.on_update enqueues `create_contact` after commit, so a worker makes the Contact a moment later: wait
+		up to 15 s for this check's jobs and drop any still queued, so the cleanup finds every Contact."""
+		import time
+
+		from frappe.utils.background_jobs import get_queue, get_queue_list, get_running_jobs_in_queue
+
+		def kami(job):
+			k = job.kwargs or {}
+			u = (k.get("kwargs") or {}).get("user")
+			return (
+				k.get("site") == site
+				and k.get("method") == "frappe.core.doctype.user.user.create_contact"
+				and getattr(u, "name", None) in UJI_HTTP
+			)
+
+		try:
+			batas = time.monotonic() + 15
+			while True:
+				antre, jalan = [], []
+				for nama in get_queue_list():
+					q = get_queue(nama)
+					antre += [j for j in q.jobs if kami(j)]
+					jalan += [j for j in get_running_jobs_in_queue(q) if kami(j)]
+				if not (antre or jalan) or time.monotonic() > batas:
+					break
+				time.sleep(0.5)
+			for j in antre:
+				j.delete()
+		except Exception:
+			pass  # no queue Redis: no worker made a Contact either
+
 	def bersih():
+		tunggu_kontak()
 		segar()
 		for email in UJI_HTTP:
 			frappe.db.delete("Sessions", {"user": email})
@@ -798,8 +864,22 @@ def _check_http() -> str:
 			frappe.db.delete("DefaultValue", {"parent": email})  # the user's time_zone default
 			frappe.db.delete("User Permission", {"user": email})
 			frappe.db.delete("Activity Log", {"user": email})
+			kontak = frappe.get_all(
+				"Contact", or_filters={"email_id": email, "user": email}, pluck="name", distinct=True
+			)
+			for nama in kontak:
+				frappe.delete_doc(
+					"Contact", nama, force=True, ignore_permissions=True, delete_permanently=True
+				)
 			if frappe.db.exists("User", email):
-				frappe.delete_doc("User", email, force=True, ignore_permissions=True)
+				frappe.delete_doc("User", email, force=True, ignore_permissions=True, delete_permanently=True)
+			# what deleting leaves: User's on_trash deletes its Notification Settings into Deleted Document, and
+			# every delete writes a "Deleted" feed Comment whose subject ends with the name
+			for nama in (email, *kontak):
+				frappe.db.delete("Version", {"docname": nama})
+				frappe.db.delete("Comment", {"reference_name": nama})
+				frappe.db.delete("Comment", {"comment_type": "Deleted", "subject": ("like", f"% {nama}")})
+				frappe.db.delete("Deleted Document", {"deleted_name": nama})
 			for jenis in BATAS:
 				frappe.cache.delete(_kunci_batas(jenis, email))
 		frappe.db.commit()
@@ -808,7 +888,18 @@ def _check_http() -> str:
 	frappe.set_user("Administrator")
 	relax_snapshot_isolation()
 	bersih()
-	tabel = ("User", "Has Role", "User Permission", "DefaultValue", "Sessions", "Activity Log")
+	tabel = (
+		"User",
+		"Has Role",
+		"User Permission",
+		"DefaultValue",
+		"Sessions",
+		"Activity Log",
+		"Deleted Document",
+		"Version",
+		"Comment",
+		"Contact",
+	)
 	sebelum = {t: frappe.db.count(t) for t in tabel}
 	try:
 		akun._user_uji(pemilik, peran.PEMILIK, api_key=key, api_secret=secret)
