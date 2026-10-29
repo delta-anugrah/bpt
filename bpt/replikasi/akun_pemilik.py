@@ -645,6 +645,11 @@ def _check():
 				),
 				key=lambda x: x["nama"],
 			), d["bpt"]
+			# the screen draws nama and kode as a Select label (escaped there too); the server fences both
+			# (utils.nama_aman, TEKS_FIELD)
+			from bpt.utils import NAMA_HTML
+
+			assert not any(c in x["nama"] + x["kode"] for x in d["bpt"] for c in NAMA_HTML), d["bpt"]
 			# derived from the seed, not from kelola: users with BPT User whose only Company permission is SMD and
 			# whose BPTs are SMD's, none of this check's odd ones
 			op_seed = {

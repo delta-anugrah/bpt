@@ -786,7 +786,9 @@ def _check():
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
 		assert not set(HALAMAN_MODE) & set(b["page"]), "a Pengguna page is in the cached blocked set"
 		pemilik = "pemilik@sumedang.test"
-		assert frappe.db.exists("User", pemilik), "run bpt.setup.seed_demo first (pemilik@sumedang.test)"
+		assert frappe.db.exists("User", pemilik) and frappe.db.exists("User", "operator@sumedang.test"), (
+			"run bpt.setup.seed_demo first (pemilik@ and operator@sumedang.test)"
+		)
 		assert "System Manager" not in frappe.get_roles(pemilik), pemilik
 		ikon = ("Pengguna", "BPT", "Stock", "Users")
 		item_pengguna = [
@@ -799,6 +801,7 @@ def _check():
 			("tunggal", pemilik, ["BPT", "Stock", "Users"], None),
 			("sumber", pemilik, list(ikon), item_pengguna[1:]),
 			("sumber", "Administrator", ["BPT", "Stock", "Users"], None),
+			("sumber", "operator@sumedang.test", ["BPT", "Stock", "Users"], None),
 			("salinan", "Administrator", ["Pengguna", "BPT"], item_pengguna[:1]),
 			("Salinan", "Administrator", ["BPT"], None),
 			("sumbr", pemilik, ["BPT"], None),

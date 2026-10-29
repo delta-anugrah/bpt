@@ -366,7 +366,9 @@ def _check():
 				assert not asisten.aktif() and ditolak(lambda: asisten.tanya("[]")), f"Asisten on in {m!r}"
 				tutup = blokir.blokir()
 				assert set(SALINAN_TUTUP_UJI) <= set(tutup["doctype"]), f"stock open in mode {m!r}"
-				assert "pengguna-pertamina" in tutup["page"], f"the copy-only screen opened in mode {m!r}"
+				assert {"pengguna-pertamina", "pengguna-bengkel"} <= set(tutup["page"]), (
+					f"a Pengguna screen opened in mode {m!r}"
+				)
 				assert tolak_jalan("/api/method/frappe.core.doctype.user.user.sign_up", email="a@b.id"), m
 				assert ditolak(setup.seed_demo, frappe.ValidationError), f"seed_demo ran in mode {m!r}"
 				stok.hari_terbuka = jangan

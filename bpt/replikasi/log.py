@@ -328,6 +328,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	): (2, "_check probe of lock 4 (refused) and a write undone by rollback"),
 	("bpt/asisten.py", "update `tabTabung LPG`"): (1, "_check probe of lock 4: the database refuses it"),
 	("bpt/utils.py", "update `tabWorkstation Type`"): (1, "_check probe: a name past validate, rolled back"),
+	("bpt/utils.py", "update `tabPlant Floor`"): (1, "_check probe: a bpt_kode past validate, rolled back"),
 	("bpt/peran.py", "update `tab{"): (
 		2,
 		"_check probe on Alokasi Tabung, which is not replicated; rolled back",

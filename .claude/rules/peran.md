@@ -90,7 +90,8 @@ on the diff.
   - **Owner-to-Pertamina stored XSS.** BPT Live draws a station's or BPT's name into `innerHTML`, and some `twin.js`
     sinks don't escape it (`.claude/rules/twin.md`). So `utils.nama_aman` refuses `` < > " ' & ` `` in Workstation,
     Plant Floor and Workstation Type names, on both `validate` and `before_rename` (Frappe's own `validate_name`
-    blocks only `< >`). Don't remove it; `utils.nama_tidak_aman` scans the stored names and `bpt.utils._check` fails if any has one.
+    blocks only `< >`). The same refusal covers `Plant Floor.bpt_kode` on save (`utils.TEKS_FIELD`): the owner's Pengguna
+    screen draws it as a Select label, which Frappe writes with `.html()` (the bundle escapes it too). Don't remove it; `utils.nama_tidak_aman` scans the stored names and `bpt.utils._check` fails if any has one.
   - Pre-PR audit (2026-10-26): Pertamina's registered BPT list was in the public bundle (`/assets` is readable by anyone,
     the role check was client-side); it is `bpt/terdaftar.json`, sent only by `api.peta` (`alokasi.terdaftar_terlihat`:
     Pertamina and System Managers, a MOR user its MOR's, never Guest). BPT Live put `?plant_floor=` into `show_alert`

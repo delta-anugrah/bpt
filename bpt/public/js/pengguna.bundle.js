@@ -42,7 +42,8 @@ const JENIS = {
 			login(b),
 		],
 		field: (b, daftar) => {
-			const pilihan = (daftar?.bpt || []).map((x) => ({ value: x.nama, label: x.kode ? `${x.nama} (${x.kode})` : x.nama }));
+			// Frappe's Select writes labels with .html(): escape them (the server fences bpt_kode too, utils.TEKS_FIELD)
+			const pilihan = (daftar?.bpt || []).map((x) => ({ value: x.nama, label: esc(x.kode ? `${x.nama} (${x.kode})` : x.nama) }));
 			const satu = pilihan.length === 1 ? pilihan[0].value : undefined;
 			return [{ fieldname: "plant_floor", label: "BPT", fieldtype: "Select", options: pilihan, reqd: 1, default: b?.bpt || satu }];
 		},
@@ -188,6 +189,8 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 				d.hide();
 			},
 		});
+		// every close (the button, the X, Esc, a click outside) takes the password out of the DOM
+		d.onhide = () => d.$wrapper.remove();
 		d.show();
 	}
 
