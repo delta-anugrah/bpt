@@ -80,7 +80,9 @@ doc_events = {
 		"on_update": ["bpt.utils.plant_floor_changed", "bpt.peran.ubah"],
 	},
 	"Workstation Type": {"validate": "bpt.utils.nama_aman", "before_rename": "bpt.utils.nama_aman"},
-	"User Permission": {"after_insert": "bpt.peran.ubah"},
+	# a Company permission added, edited or removed in Desk re-scopes its user (on_update runs on insert too; after_delete
+	# once the row is gone)
+	"User Permission": {"on_update": "bpt.peran.ubah", "after_delete": "bpt.peran.ubah"},
 	"User": {"on_update": "bpt.peran.ubah"},  # a Pertamina MOR user's region (User.bpt_mor)
 	"Company": {"on_update": "bpt.peran.ubah"},  # its package (bpt_paket): owners and operators gain or lose Paket Max
 	# DO per tabung (bpt/pengiriman.py)

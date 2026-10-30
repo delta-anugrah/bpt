@@ -63,7 +63,7 @@ bench build --app bpt                                     # utils.assets_segar (
                                                           # deleted CSS for up to 10 minutes after every build
 bench --site bpt.localhost execute bpt.setup.seed_demo    # sample BPTs (setup.SITUS); seeds only a BPT with no records
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
-bench --site bpt.localhost execute bpt.peran._check       # each role sees only its BPTs (lists, reports, APIs); rolled back
+bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, APIs, a throwaway SPBE); rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # Asisten BPT's read-only locks; no API call
 bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downtime log, stock closing; rolled back
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable; no writes
@@ -86,13 +86,14 @@ so use `python3.14`).
     station/BPT names: BPT Live draws them into innerHTML). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
   - `auth_hooks` → `replikasi.auth.saring_token`: refuses API-token/OAuth-bearer requests except for admins, because
     `before_request` (where `peran.saring` runs) is before the token sets the user (`.claude/rules/peran.md`).
-  - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin`.
+  - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (BPTs only).
 - `bpt/setup.py`:
   - `ensure_setup` adds the custom fields, the Workstation Types Otomatis/Manual and the role permissions: BPT User and
     Pemilik BPT read Plant Floor and Company (`BACA_PRO`), Paket Max reads the rest (`BACA`: stations, downtime, stock,
     DOs, plus report on the stock views; it takes them off BPT User and Pemilik BPT on every migrate), Pertamina reads
-    the BPT only (`BACA_PERTAMINA`; no station or downtime screens, 2026-10-22). It sets up
-    every BPT company's gudang and turns its accounting off, then runs `peran.sinkron`. Via `_ensure_brand` it also
+    the BPT only (`BACA_PERTAMINA`; no station or downtime screens, 2026-10-22). `_siapkan_perusahaan` turns accounting
+    off on every Company and sets up the gudang (`stok.ensure_masters`) only for a BPT's company and the default one;
+    then `peran.sinkron`. Via `_ensure_brand` it also
     turns off two Frappe defaults: `allow_error_traceback` and OAuth dynamic client registration (`.claude/rules/brand.md`).
   - **Only BPT is used.** No buying, selling, accounting, taxes or HR. ERPNext stays installed (a DO still needs
     Customer, Company, Price List) but out of reach, for everyone including Administrator. How (desktop icons,
@@ -119,8 +120,9 @@ so use `python3.14`).
 - **Packages (Jesse 2026-10-22, priced per BPT per month in the pricing doc):** `Company.bpt_paket`, Pro or Max (blank
   counts as Max; `ensure_setup` fills blanks with Max). Set by Administrator in the Company form; saving it re-scopes the
   company's users (doc_events → `peran.ubah`; restart `bench start` after editing hooks.py or the change waits for the
-  next migrate). `peran.atur` gives owners and operators of a Max company the role **Paket Max** (`peran.MAX`), and
-  takes it away on Pro. Everything Max-only hangs on that role, so Frappe itself hides it everywhere (sidebar items,
+  next migrate). `peran.atur` gives an owner or operator the role **Paket Max** (`peran.MAX`) if any of its companies
+  isn't Pro (one tier per owner, Jesse 2026-10-30), else takes it away, as `sinkron` does when the owner or operator
+  role goes. Everything Max-only hangs on that role, so Frappe itself hides it everywhere (sidebar items,
   Beranda shortcuts, desktop icons, search, routes "not found"):
   - **Pro:** the Laporan and Alokasi icons (Laporan's sidebar: Dasbor Proses, the two reports, then Data: Retest Tabung, Tabung
     LPG). No BPT icon (roles Max and Pertamina) or Beranda (Max only), and `peran.boot` drops the BPT sidebar from Pro's boot: Frappe lists
@@ -139,18 +141,20 @@ so use `python3.14`).
     DOs, so its cylinders stay Siap Kirim. `api.twin_snapshot`/`peta`/`find` aren't gated: own data only, scoped (`peta`'s
     registered list is by role, below).
   - A Beranda shortcut the user may not open renders an empty block; the theme hides it (`.ce-block:has(…:empty)`).
-- `bpt/peran.py`: who sees which BPT (Jesse 2026-10-20). Roles:
-  - **Pertamina** reads every BPT: retests, cylinders, BPT Live, Asisten (one plan, above). No stock, DOs or customers, and no
-    station or downtime screens or Stasiun (Manufacturing) icon (Jesse 2026-10-22: never used). BPT Live and the Asisten's
-    station moves read stations through the BPT (`api.twin_snapshot`, `asisten.kendali_twin`: `get_all` after the
-    Plant Floor check).
+- `bpt/peran.py`: who sees which site (Jesse 2026-10-20). A site is a Plant Floor with a code, BPT or SPBE: scope covers
+  every site (`peran.LOKASI`), BPT screens only BPTs (`peran.BPT`), `atur` scopes the `TERCAKUP` roles (Jesse 2026-10-30). Roles:
+  - **Pertamina** reads every BPT (and an SPBE's Plant Floor, which no BPT screen shows): retests, cylinders, BPT Live,
+    Asisten (one plan, above). No stock, DOs or customers, and no station or downtime screens or Stasiun (Manufacturing)
+    icon (Jesse 2026-10-22: never used). BPT Live and the Asisten's station moves read stations through the BPT
+    (`api.twin_snapshot`, `asisten.kendali_twin`: `get_all` after the Plant Floor check).
   - **Pertamina MOR** reads the same for one of Pertamina's 8 regions (`MOR`): `User.bpt_mor` names the region,
-    `Plant Floor.bpt_mor` each BPT's; `atur_mor` writes Plant Floor and Workstation permissions for that MOR's BPTs.
-  - **Pemilik BPT** (owner) reads all of its company's BPTs, like BPT User.
-  - **BPT User** (operator) reads one BPT.
-  - **Paket Max**, beside either of them, adds the Max package (above). Only `atur` gives it; a holder with no Company
-    permission is refused like an unscoped owner.
-  - How the scope works (User Permissions, `sinkron`, fail closed) and every hardening from the leak hunts:
+    `Plant Floor.bpt_mor` each BPT's; `atur_mor` writes Plant Floor and Workstation permissions for every site of that MOR.
+  - **Pemilik BPT** (owner) reads every site of its companies, like BPT User: an owner may hold several (a BPT and an
+    SPBE as two PTs, Jesse 2026-10-30), and `atur` writes the union.
+  - **BPT User** (operator) reads one site.
+  - **Paket Max**, beside either of them, adds the Max package (above). Only `atur` gives it. An owner, operator or Max
+    holder without both a Company and a Plant Floor permission is refused (fail closed).
+  - How the scope works (User Permissions, the union, `sinkron`, fail closed) and every hardening from the leak hunts:
     `.claude/rules/peran.md`. Read it before changing a whitelisted method, an override, a report, a print or a
     permission.
   - Demo users, who sign in on /login with username or email and one shared password, only on a site that opts in:
@@ -160,7 +164,7 @@ so use `python3.14`).
     until `bench set-password`): `pertamina` (`pertamina@contoh.test`), `mor3` (`mor3@contoh.test`, MOR 3), `pemilik.smd`,
     `operator.smd` (`…@sumedang.test`), `pemilik.mbd`, `operator.mbd` (`…@mebidangro.test`). Without a password:
     `tools/masuk.sh <email>` (`bench browse --user` needs developer_mode).
-  - One BPT per company: `stok.tutup_hari`'s closed-day check and the gudang are per company.
+  - One site per company: `stok.tutup_hari`'s closed-day check and the gudang are per company.
 - `bpt/rbs.py`: weight rules ported from `~/Desktop/gtm-os/lib/lpg/retest.py` (target 5,000 g; 50 g plates, at most 4;
   pass at 4,950–5,050 g, though the code checks only the lower bound), everything else from the standard: leak 8 kg/cm², valve 12, uji tekan 18,6 kg/cm² for 30 s
   with ≤ 10 % expansion, plate ≥ 1,905 mm, paint ≥ 40 µm, torque 11 Nm, stamp +5 years. Afkir at the first failed
@@ -200,7 +204,7 @@ so use `python3.14`).
     Frappe's get_script answered 403 with a blank page.
 - **Alokasi** (`bpt/alokasi.py`, DocType Alokasi Tabung; desktop icon and sidebar `alokasi.json`, in `SIDEBAR_TETAP`;
   Jesse 2026-10-22): Pertamina's daily tabung allocation per BPT and whether it has annealing. One row per BPT in the
-  network (`sinkron()`, every migrate, creates only what is missing): every Plant Floor with a BPT code (linked) and
+  network (`sinkron()`, every migrate, creates only what is missing): every BPT Plant Floor (`peran.BPT`; linked, an SPBE gets none) and
   every BPT on Pertamina's registered list (`bpt/terdaftar.json`, the one source), ~113. Named by the BPT
   (`autoname field:bpt`), opens as the Report grid, edited in place: ID (the BPT; Frappe's, not removable, so `bpt` is
   neither in the list nor a standard filter nor the title field) · MOR · Alokasi (tabung/hari) · Annealing. Scope by a
@@ -215,17 +219,18 @@ so use `python3.14`).
   through `api.peta` (`alokasi.terdaftar_terlihat`: Pertamina and System Managers all, a MOR user its MOR's, nobody else,
   Guest included),
   never in a bundle: `/assets` is public (audit 2026-10-26).
-- `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, the user's MOR and the registered list `terdaftar`, for the map),
-  `twin_snapshot(plant_floor)`, `find(q)`. The day's `kpis` include `functional_test`, the cylinders through the
-  uji tekan station's pressure test (8 by default, 3 at SMD; `p1 > 0`; R2 and a Bocor afkir skip it), shown as the
-  twin's 2nd KPI card.
+- `bpt/api.py`: `bpt_terlihat`, `default_plant_floor` (its first: none for an SPBE-only owner), `peta` (the BPTs the
+  user may read, the user's MOR and the registered list `terdaftar`, for the map), all BPTs only (`peran.BPT`, like the
+  Asisten's lists); `twin_snapshot(plant_floor)`, `find(q)`. The day's `kpis` include `functional_test`, the cylinders
+  through the uji tekan station's pressure test (8 by default, 3 at SMD; `p1 > 0`; R2 and a Bocor afkir skip it), the twin's 2nd KPI card.
 - `bpt/replikasi/`: the hybrid cloud/on-prem split (design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`;
   not built yet beyond the security hardening). `auth.py`: the `auth_hooks` token gate `saring_token` and its `_check`.
 
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
-  - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
-    without stock ledger (ERPNext's defaults), after clearing Stock Settings' default (the wizard's "Stores", whose
-    Link blocked the delete on a fresh install). Stock Settings has no site-wide default gudang: it pointed every company at
+  - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes ERPNext's four default
+    warehouses (`stok.GUDANG_ERPNEXT`, by name, English or `id`) without stock ledger, after clearing Stock Settings'
+    default (the wizard's "Stores", whose Link blocked the delete on a fresh install). Any other warehouse stays, such
+    as an SPBE's tanks (2026-10-30). Stock Settings has no site-wide default gudang: it pointed every company at
     one BPT's, and other companies' users couldn't read Stock Settings (a Link outside their User Permissions). Stock only says how many cylinders are on site; passed, afkir or
     shipped is the Tabung LPG status. Stock Entry offers only Receipt and Issue. Gudang opens as a list
     (`default_view` Property Setter, `public/js/warehouse_list.js` hides the root folder).
@@ -255,8 +260,9 @@ so use `python3.14`).
     class skips some by station role key (`rbs.TANPA`), none skips the seal tape.
   - **Tabung Dikirim**, the Delivery Note's child table of shipped cylinders (`bpt/pengiriman.py`).
 - Plant Floor and Workstation:
-  - A factory is a Plant Floor; a station is a Workstation (`bpt_stasiun` 1–19; 1–18 at SMD, `setup.TATA`), with
-    `bpt_kunci`, its role in the twin (`.claude/rules/twin.md`).
+  - A site is a Plant Floor, `bpt_jenis` (Jenis Lokasi) BPT or SPBE (default BPT, a standard filter; `ensure_setup`
+    fills blanks with BPT; Jesse 2026-10-30); a station is a Workstation (`bpt_stasiun` 1–19; 1–18 at SMD, `setup.TATA`),
+    with `bpt_kunci`, its role in the twin (`.claude/rules/twin.md`; `setup._isi_kunci` fills it on BPT stations only).
   - Never set a Workstation `disabled`: ERPNext's status broadcast crashes on it. Use the status Off, Problem or Maintenance instead.
 - Page `bpt_live` (`/desk/bpt-live`) → `public/js/bpt_live.bundle.js` → `public/js/bpt_live/twin.js` (`twin14.js` for
   SMD) and the map in `bpt_live/peta.js`. The bundle calls `doc_subscribe` on each visible BPT twice, 1.1 s apart,

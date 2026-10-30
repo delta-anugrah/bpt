@@ -35,14 +35,14 @@ changed files.
 | Changed | Run |
 |---|---|
 | `bpt/rbs.py` | RBS |
-| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.auth`, `peta_desk` |
-| `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl` |
+| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, `setup._siapkan_perusahaan`, `setup._isi_kunci`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.auth`, `peta_desk` |
+| `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl`, `peran` |
 | `bpt/cetak.py`, `bpt/templates/` | `cetak` |
-| `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman`, `utils` |
+| `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman`, `utils`, `peran` (it replays `stok.ensure_masters`) |
 | `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi.auth`, `blokir` |
 | `bpt/asisten.py`, `bpt/laporan.py` | `asisten`; `asisten_desk` only when the developer asks (it calls the Claude API) |
 | `public/js/asisten.bundle.js` | build, `asistentest` |
-| `setup.py` seed, `STATIONS`, `STATIONS_SMD`, `TATA`, `KUNCI*`, `SITUS`, `rbs.TANPA`, `rbs.LANGKAH_AFKIR`, `stok.PEMAKAIAN`, the DocTypes | `seed` |
+| `setup.py` seed, `STATIONS`, `STATIONS_SMD`, `TATA`, `KUNCI*`, `SITUS`, `rbs.TANPA`, `rbs.LANGKAH_AFKIR`, `stok.PEMAKAIAN`, the DocTypes | `seed`, `peran` |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/bpt_live_14.html` | build, `twintest`, `petatest` |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, the Alokasi Tabung JSON | `peran`, `asisten`, build, `petatest` |
 | any other `.py` | that module's `_check` if it has one, plus `peran` |
@@ -61,8 +61,9 @@ changed files.
 | `peta_desk`, `desk_crawl`, `asisten_desk` | `node tools/<name>.mjs` (needs `bench start` and the seeded demo users; `desk_crawl` takes users as arguments) |
 
 A `_check` passes when the command exits 0 with no traceback; a failure ends in an `AssertionError` whose message
-says what is wrong (often "run bpt.setup.seed_demo first"). Don't edit `.py` files while a Desk test runs: the dev
-server restarts and drops its requests.
+says what is wrong (often "run bpt.setup.seed_demo first"). `peran` also replays a throwaway SPBE company (an owner
+of two PTs); it rolls back, then deletes its throwaway records' `__global_search` rows and clears the cache. Don't
+edit `.py` files while a Desk test runs: the dev server restarts and drops its requests.
 
 ## 4. Report
 

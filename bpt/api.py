@@ -13,8 +13,9 @@ def default_plant_floor() -> str | None:
 
 
 def bpt_terlihat() -> list[str]:
-	"""The BPTs this user may read, oldest first: every BPT for Pertamina, its own for an owner or operator."""
-	return frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")}, pluck="name", order_by="creation asc")
+	"""The BPTs this user may read, oldest first: every BPT for Pertamina, its own for an owner or operator. BPTs only
+	(peran.BPT): an owner's SPBE is in its scope, not on BPT screens."""
+	return frappe.get_list("Plant Floor", filters=peran.BPT, pluck="name", order_by="creation asc")
 
 
 def _hari(pf: str):
@@ -45,7 +46,7 @@ def peta() -> dict:
 	frappe.has_permission("Retest Tabung", "read", throw=True)
 	sites = frappe.get_list(
 		"Plant Floor",
-		filters={"bpt_kode": ("is", "set")},
+		filters=peran.BPT,  # BPTs only: the bundle's TWIN_14 and map copies know no SPBE
 		fields=["name", "bpt_kode", "bpt_kota", "bpt_wilayah", "bpt_lintang", "bpt_bujur", "bpt_data_contoh", "bpt_mor"],
 		order_by="creation asc",
 	)

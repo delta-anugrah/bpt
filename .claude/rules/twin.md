@@ -56,7 +56,8 @@ a second layout beside its own (SMD gets its 18 through `setup._tata`).
 handlers. `bpt.live.mount` registers the last mounted twin as `bpt.live.twin` (twintest relies on that).
 
 **Several BPTs (`bpt.live.halaman` in `bpt_live.bundle.js`, the map in `bpt_live/peta.js`).** The page shows every
-BPT the user may read (`api.peta`). With 2 or more and no `route_options.plant_floor` it opens on a three.js map of
+BPT the user may read (`api.peta`; BPTs only, `peran.BPT`: the map copies and `TWIN_14` know no SPBE). With 2 or
+more and no `route_options.plant_floor` it opens on a three.js map of
 Indonesia as a satellite photo in 3D (Jesse 2026-10-22, after his Cannes route-planning reference), its cards, header,
 clock and pins frosted white glass with PERTA blue (the same day: dark glass, then opaque white, then "glass UI, keep the
 colors", then without the glass's white rim and inner highlight: "the glass UI white shadow thing looks so ugly",

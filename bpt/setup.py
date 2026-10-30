@@ -177,7 +177,10 @@ def ensure_setup():
 			"Plant Floor": [
 				dict(fieldname="bpt_sec", fieldtype="Section Break", label="BPT", insert_after="company"),
 				dict(fieldname="bpt_kode", fieldtype="Data", label="Kode BPT", insert_after="bpt_sec"),
-				dict(fieldname="bpt_kota", fieldtype="Data", label="Kota / Kabupaten", insert_after="bpt_kode"),
+				# a site is a BPT or an SPBE (Jesse 2026-10-30): scope covers both (peran.LOKASI), BPT screens only BPTs (peran.BPT)
+				dict(fieldname="bpt_jenis", fieldtype="Select", label="Jenis Lokasi", options="\nBPT\nSPBE", default="BPT",
+					insert_after="bpt_kode", in_standard_filter=1),
+				dict(fieldname="bpt_kota", fieldtype="Data", label="Kota / Kabupaten", insert_after="bpt_jenis"),
 				dict(fieldname="bpt_wilayah", fieldtype="Data", label="Wilayah", insert_after="bpt_kota"),
 				dict(fieldname="bpt_col", fieldtype="Column Break", insert_after="bpt_wilayah"),
 				dict(fieldname="bpt_target_harian", fieldtype="Int", label="Target Harian (tabung)", insert_after="bpt_col"),
@@ -257,6 +260,7 @@ def ensure_setup():
 		update=True,
 	)
 	frappe.db.sql("update tabCompany set bpt_paket = 'Max' where ifnull(bpt_paket, '') = ''")  # existing BPTs keep everything
+	frappe.db.sql("update `tabPlant Floor` set bpt_jenis = 'BPT' where ifnull(bpt_jenis, '') = ''")  # every site so far is a BPT
 	for wtype in ("Otomatis", "Manual"):
 		if not frappe.db.exists("Workstation Type", wtype):
 			frappe.get_doc({"doctype": "Workstation Type", "workstation_type": wtype}).insert(ignore_permissions=True)
@@ -300,11 +304,7 @@ def ensure_setup():
 	make_property_setter("Warehouse", None, "default_view", "List", "Select", for_doctype=True)
 	for field in ("account", "is_group"):  # accounting, and the root folder the list hides anyway
 		make_property_setter("Warehouse", field, "in_list_view", 0, "Check", validate_fields_for_doctype=False)
-	default = frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")
-	bpt_companies = set(frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set"), "company": ("is", "set")}, pluck="company"))
-	for company in sorted(bpt_companies | ({default} if default else set())):  # after the setup wizard
-		_tanpa_akuntansi(company)
-		stok.ensure_masters(company)
+	_siapkan_perusahaan()
 	_cetak()
 	_sembunyikan_ikon()
 	alokasi.sinkron()   # a row per BPT in Pertamina's network (bpt/alokasi.py)
@@ -315,6 +315,18 @@ def ensure_setup():
 	peran.sinkron()
 
 
+def _siapkan_perusahaan():
+	"""No accounting on any company (stock posts no GL); the gudang, the items and no ERPNext default warehouses on every
+	company with a BPT, and on the default company (after the setup wizard, before the first BPT). Another site's company
+	(an SPBE) keeps its own warehouses (2026-10-30)."""
+	for company in frappe.get_all("Company", pluck="name", order_by="creation"):
+		_tanpa_akuntansi(company)
+	default = frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")
+	bpt = set(frappe.get_all("Plant Floor", filters=peran.BPT | {"company": ("is", "set")}, pluck="company"))
+	for company in sorted(bpt | ({default} if default else set())):
+		stok.ensure_masters(company)
+
+
 def _kunci(nama: str) -> str | None:
 	"""A station's role key from its name, "<KODE>-NN <name>" or the bare name; None for a name of no layout."""
 	return KUNCI_NAMA.get(re.sub(r"^\S+-\d+ ", "", nama or ""))
@@ -322,9 +334,14 @@ def _kunci(nama: str) -> str | None:
 
 def _isi_kunci():
 	"""bpt_kunci for the stations made before it (Jesse 2026-10-29), read from their names. A set key is never
-	overwritten; a station whose name is of no layout keeps none, and the twin places it by number."""
+	overwritten; a station whose name is of no layout keeps none, and the twin places it by number. BPT stations only: an
+	SPBE's "Uji Kebocoran" would become the BPT's leak test (2026-10-30)."""
+	bpt = frappe.get_all("Plant Floor", filters=peran.BPT, pluck="name")
+	if not bpt:
+		return
 	for ws in frappe.get_all(
-		"Workstation", filters={"bpt_stasiun": (">", 0), "bpt_kunci": ("is", "not set")}, fields=["name", "workstation_name"]
+		"Workstation", filters={"bpt_stasiun": (">", 0), "bpt_kunci": ("is", "not set"), "plant_floor": ("in", bpt)},
+		fields=["name", "workstation_name"],
 	):
 		if kunci := _kunci(ws.workstation_name):
 			frappe.db.set_value("Workstation", ws.name, "bpt_kunci", kunci, update_modified=False)

@@ -10,9 +10,11 @@ You hunt tenant leaks in the bpt Frappe app. You never edit files and never writ
 
 A leak is any request through which a role gets data outside its scope (`.claude/rules/peran.md`):
 
-- BPT User (operator): one BPT. Pemilik BPT (owner): its company's BPTs.
-- Pertamina MOR: the BPTs of one MOR, operations only. Pertamina: every BPT, operations only (no stock, DOs or
-  customers).
+- BPT User (operator): one site. Pemilik BPT (owner): its companies' sites, BPT and SPBE (several PTs, the union;
+  Jesse 2026-10-30).
+- Pertamina MOR: the sites of one MOR, operations only. Pertamina: every site, operations only (no stock, DOs or
+  customers); its Plant Floor read covers SPBE sites too (`peran._check` replays it), while BPT screens (`peran.BPT`)
+  show BPTs only.
 
 Also a leak: reaching a blocked module (`.claude/rules/blokir.md`), Asisten BPT writing anything
 (`.claude/rules/asisten.md`), or an error, dialog or 500 that shows another company's data.

@@ -86,7 +86,7 @@ def sinkron() -> int:
 		ada[bpt.upper()] = bpt
 		baru += 1
 
-	for pf in frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_mor"], order_by="creation"):
+	for pf in frappe.get_all("Plant Floor", filters=peran.BPT, fields=["name", "bpt_mor"], order_by="creation"):
 		nama = per_pf.get(pf.name) or ada.get(pf.name.upper())
 		if not nama:
 			tambah(pf.name, pf.bpt_mor, pf.name)

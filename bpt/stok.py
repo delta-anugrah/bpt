@@ -10,6 +10,9 @@ from frappe.utils import getdate, nowdate
 
 TABUNG = "TBG-3KG"
 GUDANG = "Gudang BPT"
+# the non-group warehouses ERPNext makes with every company (Company.create_default_warehouses), in English or, named in
+# the site language, Indonesian ("Toko - SMD"): BPT has one gudang, so ensure_masters deletes these while empty
+GUDANG_ERPNEXT = ("Stores", "Work In Progress", "Finished Goods", "Goods In Transit")
 # (item code, name, group, uom)
 BARANG = [
 	(TABUNG, "Tabung LPG 3 kg", "Products", "Nos"),
@@ -33,9 +36,11 @@ def gudang(company: str) -> str:
 
 
 def ensure_masters(company: str):
-	"""The gudang and the items. Idempotent; runs from ensure_setup for every BPT company. Every other warehouse
-	without stock ledger (ERPNext's four defaults) is deleted: one BPT, one gudang. ponytail: one BPT per company
-	(tutup_hari's closed-day check is per company); a second BPT of one company needs a gudang and a check per plant."""
+	"""The gudang and the items. Idempotent; runs from setup._siapkan_perusahaan for every BPT company (and the default
+	one). ERPNext's four default warehouses (GUDANG_ERPNEXT) are deleted while they have no stock ledger: one BPT, one
+	gudang. Any other warehouse stays: an SPBE's tanks, or a gudang someone added (until 2026-10-30 every empty warehouse
+	went, an SPBE's too). ponytail: one BPT per company (tutup_hari's closed-day check is per company); a second BPT of
+	one company needs a gudang and a check per plant."""
 	wh = gudang(company)
 	if not frappe.db.exists("Warehouse", wh):
 		induk = frappe.db.get_value("Warehouse", {"company": company, "is_group": 1, "parent_warehouse": ("is", "not set")})
@@ -47,7 +52,8 @@ def ensure_masters(company: str):
 	# Cleared before the deletes: on a fresh site the wizard points it at "Stores", which then can't be deleted.
 	if frappe.db.get_single_value("Stock Settings", "default_warehouse"):
 		frappe.db.set_single_value("Stock Settings", "default_warehouse", None)
-	for lain in frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "name": ("!=", wh)}, pluck="name"):
+	bawaan = (*GUDANG_ERPNEXT, *(frappe._(n, lang="id") for n in GUDANG_ERPNEXT))
+	for lain in frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "warehouse_name": ("in", bawaan)}, pluck="name"):
 		if not frappe.db.exists("Stock Ledger Entry", {"warehouse": lain}):
 			frappe.delete_doc("Warehouse", lain, ignore_permissions=True)
 	for pf in frappe.get_all("Plant Floor", filters={"company": company, "warehouse": ("is", "not set")}, pluck="name"):
@@ -148,7 +154,9 @@ def hari_terbuka(plant_floor: str) -> list:
 def tutup_kemarin():
 	"""Daily scheduler: close every open day before today, oldest first, per BPT plant floor. A failing day (say a
 	consumable ran out) is logged and stops that plant there, so no later day posts over the hole."""
-	for pf in frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, pluck="name"):
+	from bpt import peran  # peran imports stok
+
+	for pf in frappe.get_all("Plant Floor", filters=peran.BPT, pluck="name"):
 		for day in hari_terbuka(pf):
 			try:
 				tutup_hari(pf, day)

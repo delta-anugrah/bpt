@@ -1,21 +1,28 @@
-"""Who sees which BPT (Jesse 2026-10-20). Four roles, plus Paket Max (`MAX`) for owners and operators on the Max package:
+"""Who sees which site (Jesse 2026-10-20). Four roles, plus Paket Max (`MAX`) for owners and operators on the Max package:
 
 - Pertamina reads every BPT: retests, cylinders, BPT Live, Laporan and Asisten. No stock, DOs or customers, and no
   station or downtime screens (it has no DocPerms for them, see setup.ensure_setup; BPT Live reads stations through
   the BPT).
-- Pertamina MOR reads the same, for the BPTs of one MOR (Pertamina's 8 regions; User.bpt_mor, Plant Floor.bpt_mor).
-- Pemilik BPT (an owner) reads everything of its own company's BPTs, like BPT User.
-- BPT User (an operator) reads one BPT.
+- Pertamina MOR reads the same, for the sites of one MOR (Pertamina's 8 regions; User.bpt_mor, Plant Floor.bpt_mor).
+- Pemilik BPT (an owner) reads everything of its companies' sites, like BPT User. An owner may hold several companies
+  (a BPT and an SPBE are usually two PTs, Jesse 2026-10-30) and reads the union of their scopes.
+- BPT User (an operator) reads one site.
+
+A site is a Plant Floor with a code (`LOKASI`), one per company: a BPT or, later, an SPBE (Plant Floor.bpt_jenis). Scope
+covers every site; BPT-only screens (BPT Live, the map, Alokasi, Laporan) filter on `BPT`.
 
 Scope is plain Frappe User Permissions, written only here. One Company permission per owner or operator is not
 enough: Frappe filters on a document's own Link fields only, and Retest Tabung and Tabung LPG link a Plant Floor,
 Downtime Entry a Workstation, the stock reports a Warehouse. So `atur` writes all four (Company, the company's root
-Warehouse, its BPT Plant Floors, their Workstations), and Frappe's own filtering then covers lists, forms, link
-search, get_list, number cards and the query reports' rows. Pertamina gets none, which in Frappe means every row.
+Warehouse, its sites' Plant Floors, their Workstations) in one `_tulis`, and Frappe's own filtering then covers lists,
+forms, link search, get_list, number cards and the query reports' rows. Pertamina gets none, which in Frappe means
+every row. Only users with a `TERCAKUP` role are scoped: a Company permission alone gives nothing.
 
-A user with BPT User or Pemilik BPT and no Company permission sees every BPT (Frappe's default); `_check` lists them.
-Set one up: `bench --site bpt.localhost execute bpt.peran.atur --kwargs "{'user': '…', 'company': '…'}"`, or add a
-Company User Permission in Desk: the rest follows (`sinkron`).
+A user with BPT User or Pemilik BPT and no Company or no Plant Floor permission sees every BPT (Frappe's default):
+`saring` refuses them (fail closed) and `_check` lists them. Set one up:
+`bench --site bpt.localhost execute bpt.peran.atur --kwargs "{'user': '…', 'company': '…'}"`, or add a Company User
+Permission in Desk, before or after the role: the rest follows (`sinkron`), editing it moves the rest, and removing it (or
+the role) takes the rest away.
 """
 
 import json
@@ -32,6 +39,10 @@ OPERATOR = "BPT User"
 # stations, downtime, stock and DOs. Pro keeps retests, cylinders and Laporan (Jesse 2026-10-22). Given only by `atur`.
 MAX = "Paket Max"
 DIATUR = ("Company", "Warehouse", "Plant Floor", "Workstation")  # the User Permissions this module owns
+TERCAKUP = (PEMILIK, OPERATOR)  # the roles `atur` scopes by company (the SPBE roles join in Phase 2)
+# every site, BPT or SPBE (scope), and a BPT only (BPT Live, the map, Alokasi, Laporan). Plant Floor.bpt_jenis, 2026-10-30
+LOKASI = {"bpt_kode": ("is", "set")}
+BPT = LOKASI | {"bpt_jenis": "BPT"}
 # Pertamina's Marketing Operation Regions (Jesse 2026-10-20)
 MOR = {
 	1: "Sumatera Bagian Utara", 2: "Sumatera Bagian Selatan", 3: "DKI Jakarta, Jawa Barat, Banten",
@@ -41,23 +52,35 @@ MOR_OPSI = "\n" + "\n".join(f"MOR {n}" for n in MOR)
 
 
 def bpt_dari(company: str) -> list[str]:
-	return frappe.get_all("Plant Floor", filters={"company": company, "bpt_kode": ("is", "set")}, pluck="name", order_by="creation")
+	return frappe.get_all("Plant Floor", filters=BPT | {"company": company}, pluck="name", order_by="creation")
 
 
-def atur(user: str, company: str, plant_floor: str | list | None = None):
-	"""Scope `user` to `company`: all its BPTs (an owner) or the given one(s) (an operator). Idempotent; drops
-	permissions of these four doctypes that no longer apply."""
-	pfs = [plant_floor] if isinstance(plant_floor, str) else list(plant_floor or bpt_dari(company))
-	if any(frappe.db.get_value("Plant Floor", pf, "company") != company for pf in pfs):
-		frappe.throw(f"BPT {', '.join(pfs)} bukan milik {company}.")
-	root = frappe.db.get_value("Warehouse", {"company": company, "is_group": 1, "parent_warehouse": ("is", "not set")})
-	ingin = {("Company", company), *(("Plant Floor", pf) for pf in pfs)}
-	if root:
-		ingin.add(("Warehouse", root))
+def atur(user: str, company: str | list, plant_floor: str | list | None = None):
+	"""Scope `user` to `company` (one or several): an owner (Pemilik BPT) to every site of those and of the companies it
+	already holds, so a one-company call (seed_demo, deploy/droplet/akun_demo.py, the CLI) never drops its other PT; an
+	operator to the given site(s), else every site of the companies. Idempotent: one `_tulis` drops what no longer
+	applies. Paket Max if any of the companies isn't Pro (one tier per owner, Jesse 2026-10-30)."""
+	diminta = [company] if isinstance(company, str) else list(company)
+	lama = frappe.get_all("User Permission", filters={"user": user, "allow": "Company"}, pluck="for_value") if PEMILIK in frappe.get_roles(user) else []
+	perusahaan = frappe.get_all("Company", filters={"name": ("in", diminta + lama)}, fields=["name", "bpt_paket"], order_by="creation")
+	companies = [c.name for c in perusahaan]
+	if hilang := set(diminta) - set(companies):
+		frappe.throw(f"Perusahaan {', '.join(sorted(hilang))} tidak ada.")
+	pfs = [plant_floor] if isinstance(plant_floor, str) else list(plant_floor or [])
+	if any(frappe.db.get_value("Plant Floor", pf, "company") not in companies for pf in pfs):
+		frappe.throw(f"BPT {', '.join(pfs)} bukan milik {', '.join(companies)}.")
+	pfs = pfs or frappe.get_all("Plant Floor", filters=LOKASI | {"company": ("in", companies)}, pluck="name", order_by="creation")
+	root = frappe.get_all("Warehouse", filters={"company": ("in", companies), "is_group": 1, "parent_warehouse": ("is", "not set")}, pluck="name")
+	ingin = [*(("Company", c) for c in companies), *(("Warehouse", w) for w in root), *(("Plant Floor", pf) for pf in pfs)]
 	if pfs:
-		ingin |= {("Workstation", ws) for ws in frappe.get_all("Workstation", filters={"plant_floor": ("in", pfs)}, pluck="name")}
+		ingin += [("Workstation", ws) for ws in frappe.get_all("Workstation", filters={"plant_floor": ("in", pfs)}, pluck="name")]
 	_tulis(user, ingin)
-	maks = frappe.db.get_value("Company", company, "bpt_paket") != "Pro"
+	_paket(user, any(c.bpt_paket != "Pro" for c in perusahaan))
+
+
+def _paket(user: str, maks: bool):
+	"""Paket Max on or off: `atur` by the companies' package, `sinkron` off for a user that lost its owner or operator role
+	(Max stayed, and with it Max's screens on the old scope: review 2026-10-30)."""
 	if maks != (MAX in frappe.get_roles(user)):
 		frappe.flags.bpt_peran = True  # the User save must not run sinkron again
 		try:
@@ -70,24 +93,47 @@ def atur(user: str, company: str, plant_floor: str | list | None = None):
 def atur_mor(user: str, mor: int):
 	"""Scope a Pertamina MOR user to the BPTs of `mor` and their stations. No Company permission: the role reads no
 	stock. Idempotent."""
-	pfs = frappe.get_all("Plant Floor", filters={"bpt_mor": f"MOR {mor}", "bpt_kode": ("is", "set")}, pluck="name")
+	pfs = frappe.get_all("Plant Floor", filters=LOKASI | {"bpt_mor": f"MOR {mor}"}, pluck="name", order_by="creation")
 	# a MOR without BPTs leaves no permission (one must name a real BPT); saring then refuses the user's requests
 	ws = frappe.get_all("Workstation", filters={"plant_floor": ("in", pfs)}, pluck="name") if pfs else []
-	_tulis(user, {*(("Plant Floor", pf) for pf in pfs), *(("Workstation", w) for w in ws)})
+	_tulis(user, [*(("Plant Floor", pf) for pf in pfs), *(("Workstation", w) for w in ws)])
 
 
-def _tulis(user: str, ingin: set):
+def _tulis(user: str, ingin: list):
+	"""Make this user's DIATUR permissions exactly `ingin`, [(allow, value)]. Company and Plant Floor keep one is_default
+	each (Frappe fills new forms from it and refuses a second): the current one if it stays, else the first in `ingin`."""
 	frappe.flags.bpt_peran = True  # our own inserts must not trigger sinkron again
 	try:
-		ada = frappe.get_all("User Permission", filters={"user": user, "allow": ("in", DIATUR)}, fields=["name", "allow", "for_value"])
+		ada = frappe.get_all("User Permission", filters={"user": user, "allow": ("in", DIATUR)},
+			fields=["name", "allow", "for_value", "is_default", "apply_to_all_doctypes"])
+		tetap = set(ingin)
 		for up in ada:
-			if (up.allow, up.for_value) not in ingin:
+			if (up.allow, up.for_value) not in tetap:
 				frappe.delete_doc("User Permission", up.name, ignore_permissions=True)
-		for allow, value in sorted(ingin - {(up.allow, up.for_value) for up in ada}):
-			frappe.get_doc(
-				{"doctype": "User Permission", "user": user, "allow": allow, "for_value": value, "apply_to_all_doctypes": 1,
-				"is_default": int(allow in ("Company", "Plant Floor") and len([x for x in ingin if x[0] == allow]) == 1)}
-			).insert(ignore_permissions=True)
+		# the default is an apply-to-all row's: a row Desk limited to one doctype ("Applicable For") may share its value,
+		# and making both default is refused (it broke every migrate in sinkron, review 2026-10-30)
+		utama = {}
+		for allow in ("Company", "Plant Floor"):
+			nilai = [v for a, v in ingin if a == allow]
+			lama = [up.for_value for up in ada if up.allow == allow and up.is_default and up.apply_to_all_doctypes and up.for_value in nilai]
+			if nilai:
+				utama[allow] = (lama or nilai)[0]
+		ganti = []
+		for up in ada:
+			jadi = int(utama.get(up.allow) == up.for_value)
+			if up.apply_to_all_doctypes and (up.allow, up.for_value) in tetap and jadi != up.is_default:
+				ganti.append((jadi, up.name))
+		for jadi, name in sorted(ganti):  # the old default first (0 sorts before 1): Frappe refuses a second
+			doc = frappe.get_doc("User Permission", name)
+			doc.is_default = jadi
+			doc.save(ignore_permissions=True)
+		punya = {(up.allow, up.for_value) for up in ada}
+		for allow, value in dict.fromkeys(ingin):
+			if (allow, value) not in punya:
+				frappe.get_doc(
+					{"doctype": "User Permission", "user": user, "allow": allow, "for_value": value, "apply_to_all_doctypes": 1,
+					"is_default": int(utama.get(allow) == value)}
+				).insert(ignore_permissions=True)
 	finally:
 		frappe.flags.bpt_peran = False
 	# User Permission clears the cached scope inside the transaction; a request of this user running meanwhile
@@ -96,24 +142,35 @@ def _tulis(user: str, ingin: set):
 
 
 def sinkron(user: str | None = None):
-	"""Re-derive Plant Floor, Workstation and Warehouse permissions from each scoped user's Company permission (owners,
-	operators) or MOR (Pertamina MOR): a new BPT or station shows up for them. Operators keep the BPT(s) they were given."""
+	"""Re-derive Plant Floor, Workstation and Warehouse permissions from each scoped user's Company permissions (owners,
+	operators; one `atur` per user over all its companies) or MOR (Pertamina MOR): a new site or station shows up for
+	them. Operators keep the site(s) they were given. A Company permission without a `TERCAKUP` role is left alone: it
+	made anyone holding one Paket Max (2026-10-30)."""
 	for u in frappe.get_all("User", filters={"bpt_mor": ("is", "set"), "enabled": 1} | ({"name": user} if user else {}), fields=["name", "bpt_mor"]):
 		if PERTAMINA_MOR in frappe.get_roles(u.name):
 			atur_mor(u.name, int(u.bpt_mor.split()[-1]))
-	filters = {"allow": "Company"} | ({"user": user} if user else {})
-	for up in frappe.get_all("User Permission", filters=filters, fields=["user", "for_value"], distinct=True):
-		if frappe.db.get_value("User", up.user, "enabled") is None:
+	per_user = {}
+	for up in frappe.get_all("User Permission", filters={"allow": "Company"} | ({"user": user} if user else {}), fields=["user", "for_value"], order_by="creation"):
+		per_user.setdefault(up.user, []).append(up.for_value)
+	for u, companies in per_user.items():
+		if frappe.db.get_value("User", u, "enabled") is None:
 			continue
-		if PEMILIK in frappe.get_roles(up.user):
-			atur(up.user, up.for_value)
+		roles = set(frappe.get_roles(u))
+		if not roles & set(TERCAKUP):
+			_paket(u, False)  # the owner or operator role taken away: Max goes with it
+			continue
+		if PEMILIK in roles:
+			atur(u, companies)
 		else:
-			pfs = frappe.get_all("User Permission", filters={"user": up.user, "allow": "Plant Floor"}, pluck="for_value")
-			atur(up.user, up.for_value, [pf for pf in pfs if frappe.db.get_value("Plant Floor", pf, "company") == up.for_value])
+			pfs = frappe.get_all("User Permission", filters={"user": u, "allow": "Plant Floor"}, pluck="for_value")
+			atur(u, companies, [pf for pf in pfs if frappe.db.get_value("Plant Floor", pf, "company") in companies])
 
 
 def ubah(doc, method=None):
-	"""doc_events: a new or moved Workstation / Plant Floor, a Company permission added in Desk, or a company's package."""
+	"""doc_events: a new or moved Workstation / Plant Floor, a Company permission added, edited or removed in Desk, a
+	scoped role given or taken, or a company's package. The doc that fired it is reloaded when sinkron may have saved it
+	again (the first Company permission made default, Paket Max on the User): Desk got the stale copy, and its next save
+	was "modified after you have opened it" (review 2026-10-30)."""
 	if frappe.flags.bpt_peran or frappe.flags.in_install or frappe.flags.in_migrate:
 		return
 	if doc.doctype == "Company":
@@ -121,14 +178,32 @@ def ubah(doc, method=None):
 			for user in frappe.get_all("User Permission", filters={"allow": "Company", "for_value": doc.name}, pluck="user", distinct=True):
 				sinkron(user)
 	elif doc.doctype == "User Permission":
-		if doc.allow == "Company":
-			sinkron(doc.user)
-	elif doc.doctype == "User":  # every save: the role may come after the MOR (idempotent, one user)
-		if doc.get("bpt_mor") or PERTAMINA_MOR in {r.role for r in doc.get("roles", [])}:
+		# an edit may move the row to another company, user or doctype: the old user is re-scoped too (review 2026-10-30)
+		lama = doc.get_doc_before_save() or doc
+		if "Company" in (doc.allow, lama.allow):
+			for user in dict.fromkeys((doc.user, lama.user)):
+				sinkron(user)
+				# sinkron walks only users that still hold a Company permission: the last one gone takes the rest with it.
+				# Only for users peran scopes: anyone else's hand-set restrictions stay
+				roles = set(frappe.get_roles(user))
+				if roles & {*TERCAKUP, MAX} and PERTAMINA_MOR not in roles and not frappe.db.exists(
+					"User Permission", {"user": user, "allow": "Company"}
+				):
+					_tulis(user, [])
+			if frappe.db.exists(doc.doctype, doc.name):  # gone on after_delete, or when _tulis dropped it
+				doc.reload()
+	elif doc.doctype == "User":  # every save: the role may come after the MOR or the Company permission (idempotent, one user)
+		# Max too: unticking the owner or operator role leaves it, and sinkron takes it away
+		if doc.get("bpt_mor") or {r.role for r in doc.get("roles", [])} & {PERTAMINA_MOR, MAX, *TERCAKUP}:
 			sinkron(doc.name)
-	elif doc.doctype == "Workstation" and doc.has_value_changed("plant_floor"):
+			doc.reload()
+	# in_insert: a new one always counts. has_value_changed alone missed a new station (2026-10-30): utils.catat_downtime's
+	# db_set runs first and loads the just-inserted row as the doc before save
+	elif doc.doctype == "Workstation" and (doc.flags.in_insert or doc.has_value_changed("plant_floor")):
 		sinkron()
-	elif doc.doctype == "Plant Floor" and any(doc.has_value_changed(f) for f in ("company", "bpt_kode", "bpt_mor")):
+	elif doc.doctype == "Plant Floor" and (
+		doc.flags.in_insert or any(doc.has_value_changed(f) for f in ("company", "bpt_kode", "bpt_jenis", "bpt_mor"))
+	):
 		sinkron()
 		# its Alokasi row and MOR now, not at the next migrate (alokasi imports peran)
 		from bpt import alokasi
@@ -247,7 +322,10 @@ def _tanpa_cakupan_saya(user: str) -> bool:
 	if PERTAMINA in roles or not roles & {OPERATOR, PEMILIK, MAX, PERTAMINA_MOR}:
 		return False
 	up = frappe.permissions.get_user_permissions(user)
-	return not (up.get("Plant Floor") if PERTAMINA_MOR in roles and not roles & {OPERATOR, PEMILIK, MAX} else up.get("Company"))
+	if PERTAMINA_MOR in roles and not roles & {OPERATOR, PEMILIK, MAX}:
+		return not up.get("Plant Floor")
+	# both: a Company permission alone (its company has no site yet) filters no Plant Floor link, so every retest
+	return not (up.get("Company") and up.get("Plant Floor"))
 
 
 def boot(bootinfo):
@@ -276,9 +354,10 @@ def boot(bootinfo):
 
 
 def _filter_laporan(report: str, filters):
-	"""A scoped user's report: its company filter is one of its own (set when it is the only one), a warehouse filter
-	one it may read."""
-	companies = [p.doc for p in frappe.permissions.get_user_permissions(frappe.session.user).get("Company", [])]
+	"""A scoped user's report: its company filter is one of its own (a stock report without one gets the user's default
+	company: refusing an owner of several PTs was an error dialog), a warehouse filter one it may read."""
+	up = frappe.permissions.get_user_permissions(frappe.session.user).get("Company", [])
+	companies = [p.doc for p in up]
 	if not companies:
 		return filters
 	f = json.loads(filters) if isinstance(filters, str) else dict(filters or {})
@@ -286,9 +365,9 @@ def _filter_laporan(report: str, filters):
 		frappe.throw(TOLAK, frappe.PermissionError)
 	if f.get("company") or report in STOK:
 		if f.get("company") not in companies:
-			if f.get("company") or len(companies) != 1:
+			if f.get("company"):
 				frappe.throw(TOLAK, frappe.PermissionError)
-			f["company"] = companies[0]
+			f["company"] = next((p.doc for p in up if p.is_default), companies[0])
 	for key in ("warehouse", "parent_warehouse"):
 		for wh in f.get(key) if isinstance(f.get(key), list) else [f.get(key)]:
 			if wh and not boleh("Warehouse", "read", doc=wh):
@@ -385,13 +464,14 @@ def ditolak(fn, siapa):
 
 
 def tanpa_cakupan() -> list[str]:
-	"""Enabled BPT User / Pemilik BPT users with no Company permission, and Pertamina MOR users with no Plant Floor
-	permission: they see every BPT."""
+	"""Enabled BPT User / Pemilik BPT / Paket Max users without both a Company and a Plant Floor permission, and Pertamina
+	MOR users with no Plant Floor permission: they see every BPT."""
 	pengguna = frappe.get_all("Has Role", filters={"role": ("in", (OPERATOR, PEMILIK, MAX)), "parenttype": "User"}, pluck="parent", distinct=True)
-	punya = set(frappe.get_all("User Permission", filters={"allow": "Company"}, pluck="user"))
+	pf = set(frappe.get_all("User Permission", filters={"allow": "Plant Floor"}, pluck="user"))
+	punya = set(frappe.get_all("User Permission", filters={"allow": "Company"}, pluck="user")) & pf
 	mor = frappe.get_all("Has Role", filters={"role": PERTAMINA_MOR, "parenttype": "User"}, pluck="parent", distinct=True)
+	punya |= (set(mor) - set(pengguna)) & pf
 	pengguna += mor
-	punya |= {u for u in mor if frappe.db.exists("User Permission", {"user": u, "allow": "Plant Floor"})}
 	return sorted(u for u in pengguna if u not in punya and u != "Administrator" and frappe.db.get_value("User", u, "enabled"))
 
 
@@ -464,10 +544,12 @@ def _check():
 		assert not minta(m + "frappe.desk.form.load.getdoc", doctype="Plant Floor", name=pf), user
 
 	situs = {s["kode"]: s for s in setup.SITUS if s["pemilik"]}  # the BPTs with demo owners and operators
-	semua = frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, pluck="name")
+	semua = frappe.get_all("Plant Floor", filters=BPT, pluck="name")
 	assert len(semua) >= 2, "run bpt.setup.seed_demo first"
-	assert not tanpa_cakupan(), f"BPT users without a Company permission see every BPT: {tanpa_cakupan()}"
+	assert not tanpa_cakupan(), f"BPT users without a Company and a Plant Floor permission see every BPT: {tanpa_cakupan()}"
 	hasil = {}
+	# no search index rows for the throwaway records: a worker moves the queue into __global_search (MyISAM) after the rollback
+	cari, frappe.local.conf.disable_global_search = frappe.local.conf.get("disable_global_search"), 1
 	try:
 		for kode, s in situs.items():
 			lain = [x for x in semua if x != s["pf"]]
@@ -533,7 +615,8 @@ def _check():
 				assert [(r["no"], r["diproses"]) for r in ss] == [(x["no"], snap["per_station"].get(x["no"], 0)) for x in snap["stations"]], user
 				_cek_dasbor({s["pf"]}, user)
 		frappe.set_user(setup.PERTAMINA_USER)
-		assert set(frappe.get_list("Plant Floor", pluck="name")) == set(semua)
+		assert set(frappe.get_list("Plant Floor", filters=LOKASI, pluck="name")) == set(
+			frappe.get_all("Plant Floor", filters=LOKASI, pluck="name")), "Pertamina doesn't read every site"
 		assert {x["name"] for x in api.peta()["sites"]} == set(semua)
 		for pf in semua:
 			st = api.twin_snapshot(pf)["stations"]
@@ -566,8 +649,9 @@ def _check():
 		# Pertamina MOR: operations only, the BPTs of its MOR
 		frappe.set_user(setup.MOR_USER)
 		mor = frappe.db.get_value("User", setup.MOR_USER, "bpt_mor")
-		punya = set(frappe.get_all("Plant Floor", filters={"bpt_mor": mor, "bpt_kode": ("is", "set")}, pluck="name"))
-		assert punya and set(frappe.get_list("Plant Floor", pluck="name")) == punya, (mor, punya)
+		punya = set(frappe.get_all("Plant Floor", filters=BPT | {"bpt_mor": mor}, pluck="name"))  # its BPTs; its scope: every site
+		lokasi = set(frappe.get_all("Plant Floor", filters=LOKASI | {"bpt_mor": mor}, pluck="name"))
+		assert punya and set(frappe.get_list("Plant Floor", filters=LOKASI, pluck="name")) == lokasi, (mor, lokasi)
 		assert set(frappe.get_list("Retest Tabung", pluck="plant_floor", distinct=True)) == punya
 		assert api.peta()["mor"] == int(mor.split()[-1]) and {x["name"] for x in api.peta()["sites"]} == punya
 		for pf in set(semua) - punya:
@@ -582,13 +666,13 @@ def _check():
 		diri.bpt_mor = "MOR 1" if mor != "MOR 1" else "MOR 2"
 		diri.save()
 		assert frappe.db.get_value("User", setup.MOR_USER, "bpt_mor") == mor, "a MOR user moved itself"
-		assert set(frappe.get_all("User Permission", filters={"user": setup.MOR_USER, "allow": "Plant Floor"}, pluck="for_value")) == punya
+		assert set(frappe.get_all("User Permission", filters={"user": setup.MOR_USER, "allow": "Plant Floor"}, pluck="for_value")) == lokasi
 		frappe.set_user("Administrator")  # the role given after the MOR still scopes the user (leak hunt 2026-10-20)
 		baru = frappe.get_doc({"doctype": "User", "email": "uji-mor@contoh.test", "first_name": "Uji", "send_welcome_email": 0,
 			"bpt_mor": "MOR 1"}).insert(ignore_permissions=True)
 		baru.add_roles(PERTAMINA_MOR)
 		assert set(frappe.get_all("User Permission", filters={"user": baru.name, "allow": "Plant Floor"}, pluck="for_value")) == set(
-			frappe.get_all("Plant Floor", filters={"bpt_mor": "MOR 1", "bpt_kode": ("is", "set")}, pluck="name")), "role after MOR"
+			frappe.get_all("Plant Floor", filters=LOKASI | {"bpt_mor": "MOR 1"}, pluck="name")), "role after MOR"
 		assert not _tanpa_cakupan_saya(baru.name)
 		for user, punya_bpt in ((setup.PERTAMINA_USER, set(semua)), (setup.MOR_USER, punya)):   # Laporan: back for Pertamina
 			frappe.set_user(user)
@@ -686,9 +770,153 @@ def _check():
 		perusahaan.bpt_paket = "Max"
 		perusahaan.save()
 		assert MAX in frappe.get_roles(mbd["pemilik"]) and MAX in frappe.get_roles(mbd["operator"]), "Max not given back"
+		_cek_spbe(minta)
 	finally:
 		frappe.set_user("Administrator")
 		frappe.local.form_dict = frappe._dict()
+		frappe.local.conf.disable_global_search = cari
 		frappe.db.rollback()
+		# __global_search is MyISAM, outside the rollback: rows of this check's throwaway records (uji-mor's from before 2026-10-30)
+		frappe.db.sql("delete from `__global_search` where name in %s or name like %s",
+			[(UJI_SPBE, UJI_PEMILIK, "uji-mor@contoh.test", "UJS-06 Uji Kebocoran"), "% - UJS"])
+		# redis kept what was read from rolled-back rows (roles, User Permissions, the throwaway company); ERPNext's
+		# Company insert clears every cache too
+		frappe.clear_cache()
 	return f"ok: retests visible {hasil}"
+
+
+UJI_SPBE = "PT Uji SPBE (cek)"  # _check's throwaway SPBE: its company and Plant Floor (abbr UJS), and their owner
+UJI_PEMILIK = "uji-dua@contoh.test"
+
+
+def _cek_spbe(minta):
+	"""The owner side for BPT + SPBE (Jesse 2026-10-30), on a throwaway SPBE company inside _check's rollback: an owner of
+	two PTs reads the union of their sites, one default each; an SPBE is in scope but on no BPT screen; ERPNext's default
+	warehouses go, an SPBE's tank stays."""
+	from bpt import alokasi, api, setup
+
+	frappe.set_user("Administrator")
+	lang, frappe.local.lang = frappe.local.lang, "id"  # ERPNext names the company's warehouses in the site language
+	try:
+		frappe.get_doc(
+			{"doctype": "Company", "company_name": UJI_SPBE, "abbr": "UJS", "default_currency": "IDR", "country": "Indonesia",
+			"create_chart_of_accounts_based_on": "Standard Template", "chart_of_accounts": "Standard"}
+		).insert(ignore_permissions=True)
+	finally:
+		frappe.local.lang = lang
+	induk = frappe.db.get_value("Warehouse", {"company": UJI_SPBE, "is_group": 1, "parent_warehouse": ("is", "not set")})
+	tangki = frappe.get_doc(
+		{"doctype": "Warehouse", "warehouse_name": "Tangki LPG", "company": UJI_SPBE, "parent_warehouse": induk}
+	).insert(ignore_permissions=True).name
+	bawaan = [f"{frappe._(n, lang='id')} - UJS" for n in stok.GUDANG_ERPNEXT]
+	assert all(frappe.db.exists("Warehouse", w) for w in bawaan), f"ERPNext's default warehouses are named otherwise: {bawaan}"
+	# accounting off on every company; the gudang only on a BPT's
+	setup._siapkan_perusahaan()
+	assert not frappe.db.get_value("Company", UJI_SPBE, "enable_perpetual_inventory"), "_siapkan_perusahaan left an SPBE's accounting on"
+	assert not frappe.db.exists("Warehouse", stok.gudang(UJI_SPBE)), "_siapkan_perusahaan gave an SPBE company a Gudang BPT"
+	stok.ensure_masters(UJI_SPBE)
+	assert frappe.db.exists("Warehouse", tangki), "ensure_masters deleted an SPBE's empty tank (only GUDANG_ERPNEXT may go)"
+	assert not any(frappe.db.exists("Warehouse", w) for w in bawaan), "ensure_masters kept ERPNext's default warehouses named in id"
+	# a Company permission without a scoped role gives nothing (sinkron made anyone holding one Paket Max)
+	pengguna = frappe.get_doc({"doctype": "User", "email": UJI_PEMILIK, "first_name": "Uji", "send_welcome_email": 0}).insert(
+		ignore_permissions=True).name
+	izin = lambda: {  # noqa: E731
+		(up.allow, up.for_value): up.is_default
+		for up in frappe.get_all("User Permission", filters={"user": pengguna}, fields=["allow", "for_value", "is_default"])
+	}
+	utama = lambda: sorted(x for x, d in izin().items() if d)  # noqa: E731
+	frappe.get_doc({"doctype": "User Permission", "user": pengguna, "allow": "Company", "for_value": UJI_SPBE,
+		"apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
+	assert set(izin()) == {("Company", UJI_SPBE)} and MAX not in frappe.get_roles(pengguna), f"no role, yet scoped: {izin()}"
+	# the role after the Company permission (Desk's order) scopes the user; with no site yet it is refused (fail closed)
+	u = frappe.get_doc("User", pengguna)
+	u.add_roles(PEMILIK)
+	assert ("Warehouse", induk) in izin() and MAX in frappe.get_roles(pengguna), f"ubah missed the role given second: {izin()}"
+	segar = lambda d: d.modified == frappe.db.get_value(d.doctype, d.name, "modified")  # noqa: E731
+	assert MAX in {r.role for r in u.roles} and segar(u),"Desk's User form kept the copy from before Paket Max (TimestampMismatchError next)"
+	assert _tanpa_cakupan_saya(pengguna) and pengguna in tanpa_cakupan(), "an owner with no Plant Floor permission isn't refused"
+	frappe.set_user(pengguna)
+	assert minta("/api/method/bpt.api.default_plant_floor"), "saring let an owner with no Plant Floor permission through"
+	frappe.set_user("Administrator")
+	# an SPBE site: in its owner's scope; no Alokasi row, no BPT role key
+	frappe.get_doc({"doctype": "Plant Floor", "floor_name": UJI_SPBE, "company": UJI_SPBE, "warehouse": tangki, "bpt_kode": "UJS",
+		"bpt_jenis": "SPBE"}).insert(ignore_permissions=True)
+	ws = frappe.get_doc(
+		{"doctype": "Workstation", "workstation_name": "UJS-06 Uji Kebocoran", "plant_floor": UJI_SPBE, "workstation_type": "Otomatis",
+		"bpt_stasiun": 6, "production_capacity": 1, "status": "Production"}
+	).insert(ignore_permissions=True).name
+	assert {("Plant Floor", UJI_SPBE), ("Workstation", ws)} <= set(izin()), f"an SPBE isn't in its owner's scope: {izin()}"
+	assert not _tanpa_cakupan_saya(pengguna), "an owner of an SPBE is refused"
+	assert not alokasi.sinkron() and not frappe.db.exists(alokasi.DT, {"plant_floor": UJI_SPBE}), "an SPBE got an Alokasi row"
+	setup._isi_kunci()
+	assert not frappe.db.get_value("Workstation", ws, "bpt_kunci"), "_isi_kunci gave an SPBE station a BPT role key"
+	# a second PT: the union of both, one default each (the one it had), and sinkron again changes nothing for anyone
+	smd = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, ["name", "company"], as_dict=True)
+	frappe.get_doc({"doctype": "User Permission", "user": pengguna, "allow": "Company", "for_value": smd.company,
+		"apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
+	akar = frappe.db.get_value("Warehouse", {"company": smd.company, "is_group": 1, "parent_warehouse": ("is", "not set")})
+	ingin = {("Company", UJI_SPBE), ("Company", smd.company), ("Warehouse", induk), ("Warehouse", akar), ("Plant Floor", UJI_SPBE),
+		("Plant Floor", smd.name), *(("Workstation", w) for w in frappe.get_all("Workstation", filters={"plant_floor": ("in", [UJI_SPBE, smd.name])}, pluck="name"))}
+	assert set(izin()) == ingin, f"an owner of two PTs isn't scoped to both: {set(izin()) ^ ingin}"
+	assert utama() == [("Company", UJI_SPBE), ("Plant Floor", UJI_SPBE)], f"not one default each, the one it had: {utama()}"
+	semua_izin = lambda: frappe.get_all("User Permission", fields=["name", "user", "allow", "for_value", "is_default"], order_by="name")  # noqa: E731
+	sebelum = semua_izin()
+	sinkron()
+	assert semua_izin() == sebelum, "a second sinkron changed someone's User Permissions"
+	# BPT screens show the BPT only; another company stays refused; a stock report gets the default company
+	mbd = frappe.db.get_value("Plant Floor", {"bpt_kode": "MBD"}, ["name", "company"], as_dict=True)
+	frappe.set_user(pengguna)
+	assert set(frappe.get_list("Plant Floor", pluck="name")) == {UJI_SPBE, smd.name}, "the owner doesn't read both sites"
+	assert api.bpt_terlihat() == [smd.name] and [x["name"] for x in api.peta()["sites"]] == [smd.name], "an SPBE on a BPT screen"
+	assert set(frappe.get_list("Retest Tabung", pluck="plant_floor", distinct=True)) == {smd.name}, "an owner of two PTs reads another BPT"
+	assert not minta("/api/method/bpt.api.default_plant_floor"), "saring refuses an owner of two PTs"
+	ditolak(lambda: api.twin_snapshot(mbd.name), pengguna)
+	ditolak(lambda: _filter_laporan("Stock Projected Qty", {"company": mbd.company}), pengguna)
+	assert json.loads(_filter_laporan("Stock Projected Qty", {}))["company"] == UJI_SPBE, "a stock report without a company: not the default"
+	assert json.loads(_filter_laporan("Stock Ledger", {"company": smd.company}))["company"] == smd.company, "its second PT refused"
+	# Pertamina reads the SPBE's Plant Floor, but no BPT screen shows it
+	frappe.set_user(setup.PERTAMINA_USER)
+	assert UJI_SPBE in frappe.get_list("Plant Floor", pluck="name"), "Pertamina doesn't read an SPBE"
+	assert UJI_SPBE not in api.bpt_terlihat() and UJI_SPBE not in {x["name"] for x in api.peta()["sites"]}, "an SPBE on Pertamina's map"
+	# one tier per owner: Max while any of its companies is Max
+	frappe.set_user("Administrator")
+	uji = frappe.get_doc("Company", UJI_SPBE)
+	uji.bpt_paket = "Pro"
+	uji.save()  # doc_event: re-scopes its users
+	assert MAX in frappe.get_roles(pengguna), "Pro on one of two PTs took Paket Max"
+	paket = frappe.db.get_value("Company", smd.company, "bpt_paket")
+	frappe.db.set_value("Company", smd.company, "bpt_paket", "Pro")  # set, not saved: SMD's own users stay as they are
+	sinkron(pengguna)
+	assert MAX not in frappe.get_roles(pengguna), "Pro on both PTs kept Paket Max"
+	frappe.db.set_value("Company", smd.company, "bpt_paket", paket)
+	# removing a company in Desk (after_delete) takes its site, stations and gudang; the last one takes everything
+	frappe.delete_doc("User Permission", frappe.db.get_value("User Permission", {"user": pengguna, "allow": "Company", "for_value": UJI_SPBE}),
+		ignore_permissions=True)
+	ingin = {x for x in ingin if x[1] not in (UJI_SPBE, induk, ws)}
+	assert set(izin()) == ingin, f"a removed company left its scope (User Permission after_delete hook?): {set(izin()) ^ ingin}"
+	assert utama() == [("Company", smd.company), ("Plant Floor", smd.name)], f"the default didn't move to the PT left: {utama()}"
+	# an edit in Desk moving the row to another PT moves the scope (on_update; review 2026-10-30: it kept the old PT's sites)
+	up = frappe.get_doc("User Permission", frappe.db.get_value("User Permission", {"user": pengguna, "allow": "Company"}))
+	up.for_value = mbd.company
+	up.save(ignore_permissions=True)
+	assert ("Plant Floor", mbd.name) in izin() and not set(izin()) & ingin, f"an edited Company permission kept the old PT: {izin()}"
+	frappe.delete_doc("User Permission", up.name, ignore_permissions=True)
+	assert not izin(), f"the last company removed left permissions: {izin()}"
+	# the role first, then the first Company permission (Desk leaves Is Default off): _tulis makes it the default, and the
+	# form gets that copy back
+	up = frappe.get_doc({"doctype": "User Permission", "user": pengguna, "allow": "Company", "for_value": smd.company,
+		"apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
+	assert up.is_default and segar(up), "Desk's User Permission form kept the copy from before it became the default"
+	# a second row for the same PT, limited to one doctype (Frappe allows it), never becomes a second default (broke migrate)
+	frappe.get_doc({"doctype": "User Permission", "user": pengguna, "allow": "Company", "for_value": smd.company,
+		"apply_to_all_doctypes": 0, "applicable_for": "Delivery Note"}).insert(ignore_permissions=True)
+	assert frappe.db.count("User Permission", {"user": pengguna, "allow": "Company", "is_default": 1}) == 1, "two default companies"
+	# the owner role taken away takes Paket Max (it kept Max's screens on the old scope); peran then leaves the user alone:
+	# removing its Company permissions wipes nothing set by hand
+	u.reload()
+	u.remove_roles(PEMILIK)
+	assert MAX not in frappe.get_roles(pengguna) and MAX not in {r.role for r in u.roles} and segar(u), "Paket Max outlived the owner role"
+	for name in frappe.get_all("User Permission", filters={"user": pengguna, "allow": "Company"}, pluck="name"):
+		frappe.delete_doc("User Permission", name, ignore_permissions=True)
+	assert ("Plant Floor", smd.name) in izin(), "removing a Company permission wiped a user peran doesn't scope"
 

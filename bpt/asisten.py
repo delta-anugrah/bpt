@@ -826,7 +826,7 @@ def isi(spec) -> dict:
 			out.append(_isi_bagian(b))
 		except (ValueError, TypeError) as e:
 			raise ValueError(f"Bagian {i}: {e}") from e
-	terlihat = frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_data_contoh"])
+	terlihat = frappe.get_list("Plant Floor", filters=peran.BPT, fields=["name", "bpt_data_contoh"])
 	return {
 		"judul": _teks(spec.get("judul"), 120, "Judul") or "Laporan BPT",
 		"ringkasan": _teks(spec.get("ringkasan"), 6000, "Ringkasan"),
@@ -897,7 +897,7 @@ def kendali_twin(aksi=None, stasiun=None, kali=None, bpt=None, mor=None):
 	if aksi in ("peta", "mor"):
 		if bpt not in (None, ""):
 			raise ValueError("aksi peta dan mor tidak memakai bpt; untuk masuk ke satu BPT pakai aksi awal dengan bpt.")
-		terlihat = frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["bpt_mor"])
+		terlihat = frappe.get_list("Plant Floor", filters=peran.BPT, fields=["bpt_mor"])
 		salinan = _mor_salinan(terlihat)
 		if len(terlihat) < 2 and not salinan:
 			raise ValueError("Tidak ada peta: penanya ini hanya melihat satu BPT. Pakai aksi awal untuk tampilan BPT-nya.")
@@ -1351,7 +1351,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	convo = _messages(messages)
 	request_id = request_id if isinstance(request_id, str) and len(request_id) <= 64 else None
 	user = frappe.session.user
-	bpt = frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_kode", "bpt_mor", "warehouse"], order_by="creation asc")
+	bpt = frappe.get_list("Plant Floor", filters=peran.BPT, fields=["name", "bpt_kode", "bpt_mor", "warehouse"], order_by="creation asc")
 	# the BPT open in BPT Live (the panel's guess, bpt.live.twin.terbuka): kendali_twin's station names and range, if readable
 	if terbuka in {p.name for p in bpt}:
 		frappe.local.cache["bpt_terbuka"] = terbuka

@@ -8,21 +8,57 @@ paths:
   - "tools/masuk.sh"
 ---
 
-# Who sees which BPT: scope and hardening (`bpt/peran.py`)
+# Who sees which site: scope and hardening (`bpt/peran.py`)
 
 The roles are in CLAUDE.md (App map, `bpt/peran.py`). Before you change a whitelisted method, an override, a
 report, a print or a permission, read this, then run `peran._check`, `blokir._check` and the `leak-hunter` agent
 on the diff.
 
+- **Sites (Jesse 2026-10-30).** A site is a Plant Floor with a code, a BPT or an SPBE (`Plant Floor.bpt_jenis`), one per
+  company. Two filters at the top of `peran.py`: `LOKASI` (every site) for scope, `BPT` (`LOKASI` and `bpt_jenis` =
+  BPT) for what only a BPT has: `api.bpt_terlihat` (so `default_plant_floor`, Dasbor, Rekap Harian, Status Stasiun),
+  `api.peta` (the bundle's `TWIN_14` and map copies know no SPBE), `alokasi.sinkron`, `stok.tutup_kemarin`,
+  `bpt_dari` (`pengiriman`), the Asisten's lists (`isi`, `kendali_twin`, `tanya`), `setup._isi_kunci` (an SPBE's "Uji
+  Kebocoran" would get the BPT's `leak` key) and `setup._siapkan_perusahaan`'s gudang. Pertamina's Plant Floor read
+  covers SPBE sites too, while no BPT screen shows them; `_check` replays both.
 - Scope is native User Permissions that only `peran` writes (`atur`, and `atur_mor` for a MOR, both through
-  `_tulis`): Company, the company's root Warehouse, its BPT
-  Plant Floor(s) and their Workstations. Frappe filters on a doc's own Link fields only, so all four are needed (Retest
-  Tabung and Tabung LPG link a Plant Floor, Downtime Entry a Workstation, the stock reports a Warehouse).
-  `sinkron` re-derives them on migrate, on a new or moved Workstation/Plant Floor, and when a Company permission is
-  added in Desk (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`).
-  Pertamina has none.
-- A BPT User or Pemilik BPT with no Company permission, or a Pertamina MOR user with no BPT permission, would see every
-  BPT (Frappe's default), so `saring` refuses them outright (fail closed); `_check` fails on one.
+  `_tulis`): Company, the company's root Warehouse, its sites' Plant Floors (`LOKASI`) and their Workstations. Frappe
+  filters on a doc's own Link fields only, so all four are needed (Retest Tabung and Tabung LPG link a Plant Floor,
+  Downtime Entry a Workstation, the stock reports a Warehouse). Pertamina has none. `atur_mor` covers every site of
+  the MOR.
+- **Several companies per owner (Jesse 2026-10-30).** An owner usually runs a BPT and an SPBE as two PTs and reads the
+  union of their scopes. `atur(user, company | [companies], plant_floor=None)` adds an owner's existing Company
+  permissions to the given companies, so a one-company call (`seed_demo`, `deploy/droplet/akun_demo.py`, the CLI) never
+  drops the other PT; an operator gets the given site(s), else every site of its companies. It throws if a company
+  doesn't exist, writes everything in one `_tulis`, and gives Paket Max if any of the companies isn't Pro (one tier
+  per owner). `_tulis` takes an ordered list and keeps exactly one `is_default` each for Company and Plant Floor:
+  the current apply-to-all one if it stays, else the first (Frappe refuses a second; a row Desk limited to one doctype
+  never becomes it, which broke migrate). One site per company still holds.
+- `TERCAKUP` (`PEMILIK`, `OPERATOR`; the SPBE roles join it later) are the roles `atur` scopes. `sinkron` calls `atur`
+  once per user over all its Company permissions and skips a user with no `TERCAKUP` role (a Company permission alone
+  made anyone Paket Max), and takes Paket Max from such a user (`_paket`: its owner or operator role was taken away).
+- `sinkron` re-derives the scope on migrate and through doc_events → `peran.ubah` (which also gives a new or moved BPT
+  its Alokasi row: `alokasi.sinkron`):
+  - a Company User Permission added, edited or removed in Desk (`on_update` and `after_delete`; an edit also
+    re-scopes the row's old user). The last one removed wipes the scope of a user peran scopes (a `TERCAKUP` or Max
+    role, not a Pertamina MOR user); anyone else's hand-set restrictions stay;
+  - a User saved with a `TERCAKUP`, Max or Pertamina MOR role, or a MOR, so "the permission, then the role" works;
+  - a Workstation inserted (`flags.in_insert`: `utils.catat_downtime`'s `db_set` hid a new station from
+    `has_value_changed`) or moved; a Plant Floor inserted or its company, code, `bpt_jenis` or MOR changed; a
+    Company's package.
+  `ubah` reloads the doc that fired it when `sinkron` saved it again (Desk's next save was "modified after you have
+  opened it"). After editing these hooks, restart `bench start` (CLAUDE.md, Commands).
+- Fail closed: an owner, operator or Max holder needs both a Company and a Plant Floor permission (a Company permission
+  alone, say of a company with no site yet, filters no Plant Floor link, so every retest shows); a Pertamina MOR user
+  with none of those roles needs a Plant Floor. Anyone short of that would see every BPT (Frappe's default), so
+  `saring` refuses them outright (`_tanpa_cakupan_saya`), `tanpa_cakupan` lists them and `_check` fails on one.
+- `_filter_laporan`: a stock report with no company gets the user's default company (refusing an owner of several PTs
+  was an error dialog); another company is still refused.
+- `peran._check` replays the owner side (`_cek_spbe`) on a throwaway SPBE, "PT Uji SPBE (cek)" (UJS) with a "Tangki
+  LPG": an owner of two PTs (the union, one default each, a second `sinkron` changes nothing), `after_delete`, an
+  edited permission, the tier, Pertamina, Alokasi, `_isi_kunci`, `_siapkan_perusahaan` and ERPNext's default
+  warehouses. It writes inside its rollback, but `__global_search` is MyISAM and redis outlives it, so it turns global
+  search off while it runs, then deletes its throwaway records' search rows and clears the cache.
 - `pengiriman.isi`/`validate` only list and ship cylinders last retested at the DO company's BPTs.
 - Hardening from a tenant leak hunt (2026-10-20), for everyone but Administrator and System Manager:
   - `peran.saring` (before_request) strips `ignore_user_permissions` (reportview, link search), a link search's
