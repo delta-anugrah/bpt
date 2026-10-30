@@ -18,7 +18,11 @@
 #   SALINAN_NANTI=1 on-prem: the client config may be incomplete (P4 not ready); reported as "belum", not a failure
 #   SANDI_KE        a file for the secrets (temporary passwords, Administrator's OTP key), created 0600 and appended to.
 #                   Without it the secrets go to the terminal, and only when stdout is one (a piped run is refused
-#                   before anything is written).
+#                   before anything is written). The terminal is judged on the HOST (`[ -t 1 ]`, passed as `layar`):
+#                   `docker compose exec` makes its own pty, so inside the container a piped run would look like a
+#                   terminal. In Docker with no host terminal (a pipe, `exec -T`, CI) SANDI_KE is therefore required.
+#                   A relative SANDI_KE or TOKEN_KE becomes absolute from your current folder (bench would resolve it
+#                   from sites/); with a BENCH_CMD other than `bench` it is refused: give a path inside the container.
 #   JADWAL          0 = leave the scheduler alone (the local test sites keep it off); default: bench enable-scheduler
 #   BENCH_CMD       default `bench`, run inside BPT_BENCH (default ~/Desktop/bpt-bench). Docker, for example:
 #                   BENCH_CMD="docker compose -f <yml> exec backend bench". Then SANDI_KE, TOKEN_KE and the SALINAN_*
@@ -40,11 +44,14 @@ case "$peran" in
 	cloud|onprem) ;;
 	*) echo "usage: tools/pasang_server.sh cloud|onprem (env: SITE, DEV_EMAIL, ...)" >&2; exit 2 ;;
 esac
-SITE=${SITE:-}
+SITE=$(printf '%s' "${SITE:-}" | tr 'A-Z' 'a-z')
+SITE=${SITE%.}
 DEV_EMAIL=${DEV_EMAIL:-}
 ADMIN_EMAIL=${ADMIN_EMAIL:-}
 PEMILIK=${PEMILIK:-}
 SANDI_KE=${SANDI_KE:-}
+TOKEN_KE=${TOKEN_KE:-}
+[ -t 1 ] && LAYAR=1 || LAYAR=0
 JADWAL=${JADWAL:-1}
 SALINAN_NANTI=${SALINAN_NANTI:-0}
 BENCH_CMD=${BENCH_CMD:-bench}
@@ -61,6 +68,13 @@ elif [ -n "$PEMILIK" ] && [ ! -r "$PEMILIK" ]; then
 fi
 case "$JADWAL" in 0|1) ;; *) tolak "JADWAL harus 0 atau 1." ;; esac
 case "$SALINAN_NANTI" in 0|1) ;; *) tolak "SALINAN_NANTI harus 0 atau 1." ;; esac
+# a relative path would resolve from bench's sites/ folder: absolute from here (default bench), else refuse
+for v in SANDI_KE TOKEN_KE; do
+	case "${!v}" in
+		""|/*) ;;
+		*) if [ "$BENCH_CMD" = bench ]; then printf -v "$v" '%s' "$PWD/${!v}"; else tolak "$v harus berupa path absolut (di dalam kontainer) bila BENCH_CMD bukan bench."; fi ;;
+	esac
+done
 [ -d "$BENCH" ] || tolak "folder bench tidak ada: $BENCH (set BPT_BENCH)."
 
 # jalan <bench args>: BENCH_CMD is split on purpose (it may be a docker compose command line).
@@ -113,14 +127,14 @@ fi
 
 langkah "Akun ($peran)"
 export PASANG_PEMILIK=$PEMILIK PASANG_DEV=$DEV_EMAIL PASANG_ADMIN=$ADMIN_EMAIL PASANG_SANDI=$SANDI_KE \
-	PASANG_REPL=${REPLIKASI_EMAIL:-} PASANG_TOKEN=${TOKEN_KE:-} PASANG_NANTI=$SALINAN_NANTI
+	PASANG_REPL=${REPLIKASI_EMAIL:-} PASANG_TOKEN=$TOKEN_KE PASANG_NANTI=$SALINAN_NANTI PASANG_LAYAR=$LAYAR
 if [ "$peran" = cloud ]; then
 	kw=$(kwargs '
 import csv, os, sys
 e = os.environ
 kw = {"developer": e["PASANG_DEV"]}
 if e["PASANG_PEMILIK"]:
-	with open(e["PASANG_PEMILIK"], newline="") as f:
+	with open(e["PASANG_PEMILIK"], newline="", encoding="utf-8-sig") as f:
 		baris = [l for l in f if not l.lstrip().startswith("#") and l.strip()]
 	rows = []
 	for r in csv.DictReader(baris):
@@ -133,6 +147,7 @@ else:
 for k, v in (("replikasi_email", "PASANG_REPL"), ("token_ke", "PASANG_TOKEN"), ("sandi_ke", "PASANG_SANDI")):
 	if e[v]:
 		kw[k] = e[v]
+kw["layar"] = int(e["PASANG_LAYAR"])
 print(repr(kw))
 ')
 	jalan --site "$SITE" execute bpt.pasang.cloud --kwargs "$kw"
@@ -140,7 +155,7 @@ else
 	kw=$(kwargs '
 import os
 e = os.environ
-kw = {"developer": e["PASANG_DEV"], "admin": e["PASANG_ADMIN"], "salinan_nanti": int(e["PASANG_NANTI"])}
+kw = {"developer": e["PASANG_DEV"], "admin": e["PASANG_ADMIN"], "salinan_nanti": int(e["PASANG_NANTI"]), "layar": int(e["PASANG_LAYAR"])}
 if e["PASANG_SANDI"]:
 	kw["sandi_ke"] = e["PASANG_SANDI"]
 print(repr(kw))

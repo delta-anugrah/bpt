@@ -80,7 +80,7 @@ class Keluaran:
 	stdout is one, else none) and `perlu()` refuses a run that would make a secret with no target. `tambah`
 	only collects; `tulis()` shows everything once, at the end."""
 
-	def __init__(self, sandi_ke: str | None = None):
+	def __init__(self, sandi_ke: str | None = None, layar: int | None = None):
 		self.nilai: list[tuple[str, str]] = []
 		self.berkas = None
 		self.layar = False
@@ -90,7 +90,9 @@ class Keluaran:
 			self.dibuat = not os.path.lexists(self.berkas)
 			os.close(self._buka())  # probe: an unwritable or foreign target fails before any write
 		else:
-			self.layar = bool(sys.stdout.isatty())
+			# `layar` is the HOST's `[ -t 1 ]` (the script passes it): in Docker `exec` makes its own pty, so the
+			# container's isatty() is true even for a piped run. 0 = not a terminal there; None = judge here.
+			self.layar = bool(sys.stdout.isatty()) and layar != 0
 
 	@staticmethod
 	def _jalur(jalur) -> str:
@@ -155,8 +157,8 @@ class Keluaran:
 		self.nilai = []
 
 
-def _rahasia(sandi_ke: str | None = None) -> Keluaran:
-	return Keluaran(sandi_ke)
+def _rahasia(sandi_ke: str | None = None, layar: int | None = None) -> Keluaran:
+	return Keluaran(sandi_ke, layar)
 
 
 # --- input -----------------------------------------------------------------------------------------------------
@@ -323,6 +325,7 @@ def cloud(
 	replikasi_email: str | None = None,
 	token_ke: str | None = None,
 	sandi_ke: str | None = None,
+	layar: int | None = None,
 	_lewati: tuple = (),
 ) -> dict:
 	"""Bench only: first-time accounts of the cloud (mode sumber). Order: validate, plan, check the secrets'
@@ -331,7 +334,7 @@ def cloud(
 	`_check` (steps that commit)."""
 	norm = _normal(developer, pemilik, replikasi_email, token_ke)
 	rencana = _rencana(norm, _lewati)
-	out = _rahasia(sandi_ke)
+	out = _rahasia(sandi_ke, layar)
 	hasil = {(s["langkah"], s["target"]): s for s in rencana}
 	try:
 		out.perlu(any(s["langkah"] in LANGKAH_RAHASIA and s["hasil"] == "dibuat" for s in rencana))
@@ -421,14 +424,16 @@ def _rencana_onprem(norm: dict) -> list[dict]:
 	]
 
 
-def onprem(developer: str, admin: str, sandi_ke: str | None = None, salinan_nanti: int = 0) -> dict:
+def onprem(
+	developer: str, admin: str, sandi_ke: str | None = None, salinan_nanti: int = 0, layar: int | None = None
+) -> dict:
 	"""Bench only: first-time accounts of the on-prem copy (mode salinan). Order: validate (the client config
 	included), plan, check the secrets' target, the developer, the first Admin Pertamina. Returns
 	`{"langkah": [...]}`; secrets go to `Keluaran` only. The copy's data arrives from the cloud, so nothing is
 	seeded here; the replication gate, certificates and `bpt_replikasi_klien` stay P4. Nothing commits: bench does."""
 	norm = _normal_onprem(developer, admin, salinan_nanti)
 	rencana = _rencana_onprem(norm)
-	out = _rahasia(sandi_ke)
+	out = _rahasia(sandi_ke, layar)
 	try:
 		out.perlu(any(s["langkah"] in LANGKAH_RAHASIA and s["hasil"] == "dibuat" for s in rencana))
 		for s in rencana:
@@ -579,8 +584,10 @@ def _check_onprem():
 		return [e for e in emails if frappe.db.exists("User", e)]
 
 	class _Layar(io.StringIO):
+		tty = False
+
 		def isatty(self):
-			return False
+			return self.tty
 
 	try:
 		with replikasi.konfig_uji(bpt_mode="salinan"):
@@ -638,6 +645,14 @@ def _check_onprem():
 			assert not ada("dev.cek3@contoh.invalid", "adm.cek3@contoh.invalid") and layar.getvalue() == ""
 			assert "sementara" not in teks
 
+			# a TTY inside (Docker's exec pty) but a host that is no terminal (layar=0): refused too
+			layar.tty = True
+			sys.stdout = layar
+			try:
+				_ditolak(lambda: onprem("dev.cek3@contoh.invalid", "adm.cek3@contoh.invalid", layar=0))
+			finally:
+				sys.stdout = asli_out
+			assert not ada("dev.cek3@contoh.invalid", "adm.cek3@contoh.invalid") and layar.getvalue() == ""
 			# a broken client config: refused before any write, unless salinan_nanti (then "dilewati")
 			with replikasi.konfig_uji(bpt_salinan_url=None):
 				assert not _klien_ok()
@@ -773,6 +788,14 @@ def _check_cloud():
 			sys.stdout = layar = _Layar()
 			try:
 				teks = _ditolak(lambda: cloud("dev.cek4@contoh.invalid", _lewati=lewati))
+			finally:
+				sys.stdout = asli_out
+			assert not ada("dev.cek4@contoh.invalid") and layar.getvalue() == "" and "sementara" not in teks
+			# a TTY inside but a host that is no terminal (layar=0, Docker's exec pty): refused too
+			layar.tty = True
+			sys.stdout = layar
+			try:
+				teks = _ditolak(lambda: cloud("dev.cek4@contoh.invalid", layar=0, _lewati=lewati))
 			finally:
 				sys.stdout = asli_out
 			assert not ada("dev.cek4@contoh.invalid") and layar.getvalue() == "" and "sementara" not in teks
