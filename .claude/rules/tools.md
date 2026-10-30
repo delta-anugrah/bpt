@@ -117,7 +117,7 @@ ports) or fix the script.
   (`bpt_salinan_*`), scheduler (`JADWAL=0` leaves it), `pasang.cloud|onprem`, the self-checks, `pasang.periksa`. It refuses
   `bpt.localhost` (case and a trailing dot normalised), `SITE=all`, anything that is not a plain site name and, with the
   default `BENCH_CMD`, a site missing from the bench. `BENCH_CMD` is `bench` or a Docker form
-  (`docker compose -f <yml> exec backend bench`). `SANDI_KE` is a 0600 file appended to, one site+time header per block; the host's
+  (`docker compose -f <yml> exec backend bench`). Any other `BENCH_CMD` runs from your current folder and ignores `BPT_BENCH`, so run it from the folder a relative `-f` path is relative to. `SANDI_KE` is a 0600 file appended to, one site+time header per block; the host's
   terminal (`[ -t 1 ]`) is passed as `layar`, so a pipe, `exec -T` or CI needs `SANDI_KE`; a relative `SANDI_KE`/`TOKEN_KE` is made
   absolute and refused with another `BENCH_CMD`; both are refused under `sites/*/public` and `sites/assets`. Self-checks: `replikasi._check`,
   `replikasi.skema._check`, `utils._check` on both, plus `blokir._check` and `alokasi._check_mode` on the cloud (on-prem drops

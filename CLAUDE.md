@@ -276,7 +276,7 @@ so use `python3.14`).
   replicated rows other than the seeded Workstation Types); `cloud()`: change-log fill (`bpt_isi_awal`), Administrator's OTP, the developer
   (System Manager), owners from the CSV (`peran.atur`), the replication user (`sumber.buat_klien`); `onprem()`: the developer, the first Admin
   Pertamina, the replication client config check. A rerun says "sudah" and makes no new secret; secrets go once to `SANDI_KE` (0600, never under
-  `sites/*/public`) or a terminal judged on the host, else the run is refused before any write; `periksa(peran)` asserts the final state
+  `sites/*/public` or `sites/assets`) or a terminal judged on the host, else the run is refused before any write; `periksa(peran)` asserts the final state
   (details: `.claude/rules/tools.md`, `docs/deploy-prep.md`).
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
