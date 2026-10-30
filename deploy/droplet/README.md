@@ -69,6 +69,10 @@ Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pa
 Tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d && docker compose rm -f configurator`, then
 `docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart.
 
+The demo stack is mode tunggal: do not run `make setup-cloud` / `make setup-onprem` on it. On a real Docker server they
+run with `BENCH_CMD="docker compose -f deploy/droplet/docker-compose.yml exec backend bench"` (paths inside the container;
+`docs/deploy-prep.md`).
+
 ## Remove after the demo (deletes the demo's data)
 
 1. Cloudflare: delete the `demo-bpt` record.

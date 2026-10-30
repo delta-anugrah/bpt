@@ -111,6 +111,19 @@ ports) or fix the script.
   check 7, also on failure; its temporary password and OTP secret go through a 0600 file in the folder, never an env
   var): test sites only. It refuses any site that is not `*.localhost` or is `bpt.localhost`, checks both modes before
   `siapkan` writes anything, and writes the gate secret from its file (never on a `set-config` command line). About 4 minutes, a minute of it the backoff.
+- `tools/pasang_server.sh cloud|onprem` (via `make setup-cloud` / `make setup-onprem`, `make help`): first-time setup of a real
+  server from the bench, the plumbing around `bpt/pasang.py`; the variables are in the script's header. Steps, printed as
+  `== n.`: input check (exit 2, nothing run), `pasang.awal` (mode guard), set `bpt_mode`, migrate, on-prem `SALINAN_*` config
+  (`bpt_salinan_*`), scheduler (`JADWAL=0` leaves it), `pasang.cloud|onprem`, the self-checks, `pasang.periksa`. It refuses
+  `bpt.localhost` (case and a trailing dot normalised), `SITE=all`, anything that is not a plain site name and, with the
+  default `BENCH_CMD`, a site missing from the bench. `BENCH_CMD` is `bench` or a Docker form
+  (`docker compose -f <yml> exec backend bench`). `SANDI_KE` is a 0600 file appended to, one site+time header per block; the host's
+  terminal (`[ -t 1 ]`) is passed as `layar`, so a pipe, `exec -T` or CI needs `SANDI_KE`; a relative `SANDI_KE`/`TOKEN_KE` is made
+  absolute and refused with another `BENCH_CMD`; both are refused under `sites/*/public` and `sites/assets`. Self-checks: `replikasi._check`,
+  `replikasi.skema._check`, `utils._check` on both, plus `blokir._check` and `alokasi._check_mode` on the cloud (on-prem drops
+  `blokir._check`, which asserts tunggal's open screens, and `replikasi.kunci._check`, which needs demo users `seed_demo` never makes on
+  a copy). `deploy/pemilik.contoh.csv` is the owners file example. Test on `cloud.localhost` / `onprem.localhost` with
+  `bench --site <site> execute bpt.pasang._check` (rolled back; never bpt.localhost); `e2e_salinan.sh` covers `sumber.buat_klien`.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
 - `python3 port_twin.py`: see `twin.md`.

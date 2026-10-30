@@ -26,7 +26,7 @@
   pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. **P3 tugas 1-10
   sudah diimplementasi di branch `feat/bpt-onprem-cloud`** (Downtime Entry keluar dari `REPLIKA`; endpoint `ringkasan`,
   `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add; akun per mode dan 2FA `akun.py`, T27, tugas 9; layar Admin Pertamina `pengguna-pertamina`, T26, tugas 10: sandi sementara lewat penanda server + gerbang, bukan reset paksa Frappe; reset 2FA oleh Admin Pertamina; dorong Alokasi on-prem → cloud §6.6, tugas 11: `sumber.alokasi` + `salinan.dorong_alokasi`, dicocokkan per Plant Floor, angka cloud read-only); tugas 12 selesai (`salinan._check_alokasi`, `alokasi._check_mode`; DocType Arsip Replikasi dan Status Replikasi),
-  tugas 13 (e2e dua situs: `tools/ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`; menemukan galat AKI dan "< 1,905") selesai 2026-10-27, tugas 14 (penutupan docs) berjalan. Jalur mesin (§6.7) tugas 1-5 selesai (akun mesin + gerbang token, `kirim`, `tools/mesin_tiruan.py`, langkah 8 di `e2e_salinan.sh`; batas harian per BPT `bpt_mesin_batas_harian`, rahasia gerbang wajib di cloud). **Akun di cloud (§7.2, 2026-10-29) dibangun:** 2FA OTP wajib di mode sumber (`wajib_2fa`), `akun.reset_otp` (bench, akun mana pun), layar owner `pengguna-bengkel` (`replikasi/akun_pemilik.py`), cek 9 dan `crawl` cloud di `e2e_salinan.sh`. Sisa: tugas 14 dan P4. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
+  tugas 13 (e2e dua situs: `tools/ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`; menemukan galat AKI dan "< 1,905") selesai 2026-10-27, tugas 14 (penutupan docs) berjalan. Jalur mesin (§6.7) tugas 1-5 selesai (akun mesin + gerbang token, `kirim`, `tools/mesin_tiruan.py`, langkah 8 di `e2e_salinan.sh`; batas harian per BPT `bpt_mesin_batas_harian`, rahasia gerbang wajib di cloud). **Akun di cloud (§7.2, 2026-10-29) dibangun:** 2FA OTP wajib di mode sumber (`wajib_2fa`), `akun.reset_otp` (bench, akun mana pun), layar owner `pengguna-bengkel` (`replikasi/akun_pemilik.py`), cek 9 dan `crawl` cloud di `e2e_salinan.sh`. **Setup server satu perintah (`pasang.py`, 2026-10-29) dibangun:** `make setup-cloud` dan `make setup-onprem`, `bpt.pasang._check`. Sisa: tugas 14 dan P4. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
   yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; pertanyaan terbukanya dijawab di revisi 3.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
@@ -502,12 +502,21 @@ hilang). Akun developer di cloud juga memakai 2FA. Email akun developer: `marcoa
 
 Urutan akun saat server pertama kali dipasang (Abel 2026-10-29):
 
-- **Cloud:** hanya Administrator. Tim kita menjalankan `bench --site <cloud> execute
-  bpt.replikasi.akun.reset_otp_admin`, memindai kode OTP yang dicetak, lalu login sebagai Administrator, membuat akun
-  developer, lalu akun owner tiap bengkel. Owner membuat operatornya sendiri di layar Pengguna (§7.2 B).
-- **On-prem:** hanya Administrator (daftar OTP lewat QR di /login saat login pertama). Tim kita membuat akun developer,
-  lalu Admin Pertamina pertama lewat `bench --site <onprem> execute bpt.replikasi.akun.buat_admin --kwargs
-  "{'email': '<email>'}"`. Admin Pertamina membuat akun Pertamina lainnya di layar Pengguna.
+Sekarang satu perintah per server (`bpt/pasang.py`, dibungkus `tools/pasang_server.sh`; variabel ada di kepala skripnya).
+Tiap langkah membaca keadaan dulu: yang sudah ada dilewati ("sudah"), tidak ada sandi, kunci OTP, atau kunci API baru, dan
+akun yang bukan hasil langkah itu ditolak, tidak diambil alih. Rahasia (sandi sementara, kunci OTP Administrator)
+ditampilkan sekali, ke terminal atau ke berkas `SANDI_KE` (0600), tidak pernah ke pipa.
+
+- **Cloud:** `make setup-cloud SITE=<site> DEV_EMAIL=<email developer> [PEMILIK=<csv>]`. Mengatur `bpt_mode sumber`, migrate,
+  mengisi log perubahan sekali untuk data yang sudah ada, mendaftarkan OTP Administrator (`akun.reset_otp`), membuat akun
+  developer (System Manager), akun owner tiap perusahaan dari CSV (`company,bpt,email[,nama]`; boleh kosong di run pertama
+  karena BPT dibuat di Desk dulu), dan akun replikasi (`sumber.buat_klien`, tokennya ke `TOKEN_KE`). Owner membuat operatornya
+  sendiri di layar Pengguna (§7.2 B).
+- **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email>`. Mengatur `bpt_mode salinan` (ditolak di
+  site yang sudah berisi data BPT), migrate, menulis konfigurasi klien replikasi (`bpt_salinan_*`), membuat akun developer
+  dan Admin Pertamina pertama (`akun.buat_admin`). Admin Pertamina membuat akun Pertamina lainnya di layar Pengguna.
+- Email developer adalah argumen `DEV_EMAIL`, tanpa nilai bawaan (contoh: `marcoabel25@gmail.com`). Sandi sementara berlaku
+  24 jam; yang baru lewat `akun.reset_otp`. Sertifikat dan gerbang (`bpt_replikasi_gerbang`, `bpt_replikasi_klien`) tetap P4.
 
 | Server | Role | Siapa | Bisa apa |
 | --- | --- | --- | --- |

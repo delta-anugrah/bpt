@@ -56,7 +56,7 @@ the Python, never returned to bench's output, never written to a log.
    ready), which reports "belum" in the summary.
 7. Scheduler: `bench enable-scheduler` unless `JADWAL=0` (the local test sites keep it off: e2e requires that).
 8. Checks run at the end (no seed needed, no commits): both `bpt.replikasi._check`, `bpt.replikasi.skema._check`,
-   `bpt.utils._check`, `bpt.blokir._check`; cloud `bpt.alokasi._check_mode`; on-prem `bpt.replikasi.kunci._check`;
+   `bpt.utils._check`, `bpt.blokir._check`; cloud `bpt.alokasi._check_mode`; on-prem none of its own (amended: `bpt.blokir._check` asserts tunggal's open screens and `bpt.replikasi.kunci._check` needs demo users, which `seed_demo` never makes on a copy);
    then `bpt.pasang.periksa`. A check that cannot pass on a real sumber/salinan site for environment reasons is
    dropped from the list with the reason in the final report.
 9. A temporary password expires after 24 h (`akun` gate). A rerun does not re-issue it; the docs point to
