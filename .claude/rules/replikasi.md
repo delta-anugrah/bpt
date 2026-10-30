@@ -84,7 +84,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `X-BPT-*` headers (P4). Broken config refuses. Every refusal is `replikasi.tolak`: one text "Ditolak. ID <id>", the
   reason only in `replikasi.audit`'s JSON lines in `sites/<site>/logs/bpt.replikasi.log*` (10 MB x 10 rotated files; never the gate, a PEM or a
   record). `_jaga` logs `lolos`, the endpoint the one `ok` line per call. `buat_klien(email, keluar)` (mode sumber) creates or rotates the Website User and its key, written
-  `key:secret` 0600; then fill `bpt_replikasi_klien`. It refuses an existing user with any other role (never demotes a real account).
+  `key:secret` 0600 to `keluar`, which must be a new path (an existing file or symlink is refused before any write; a rotation names a new file or removes the old one first); then fill `bpt_replikasi_klien`. It refuses an existing user with any other role (never demotes a real account).
   The token gate's refusal of any other non-admin token caller (text `auth.TOLAK`, unchanged) logs through
   `audit_terbatas` too (jenis `token`): a Desk user can send a token header with its cookie in a loop. Every audit
   `path` is `replikasi.jalur()`, cut to 200 characters (the caller picks the path).

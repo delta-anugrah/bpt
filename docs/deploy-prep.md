@@ -102,11 +102,12 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     enrolment; Administrator's returns the OTP key instead).
   - **Recovery of a lost secret:** the accounts are committed before the secrets are written (and before the
     replication user's token). If the run dies in that window (a full disk, a killed shell), the accounts exist, a rerun says "sudah" and
-    shows nothing: run `akun.reset_otp` for each of them (developer, owners, the first admin) to get new ones. A
+    shows nothing: run `akun.reset_otp` for each of them (developer, owners, the first admin) to get new ones; Administrator's OTP key too: `bench --site <site> execute bpt.replikasi.akun.reset_otp` with no
+    argument (it defaults to Administrator). A
     replication user whose token was lost is rotated by hand: `sumber.buat_klien` with a NEW file path (it refuses
     an existing file or a symlink, before any write, and removes the file again if its commit fails).
   - **Docker:** `BENCH_CMD="docker compose -f <yml> exec backend bench"` (the yml of `deploy/droplet/README.md` is
-    `deploy/droplet/docker-compose.yml`); `SANDI_KE`, `TOKEN_KE` and the `SALINAN_*` paths are then paths inside the
+    `deploy/droplet/docker-compose.yml`). Run it from the folder the `-f` path is relative to (the repo root for that yml): a `BENCH_CMD` other than `bench` runs from your current folder, `BPT_BENCH` is ignored. `SANDI_KE`, `TOKEN_KE` and the `SALINAN_*` paths are then paths inside the
     container, absolute. With no host terminal, `SANDI_KE` on a mounted volume is required.
   - **Where P4 plugs in:** the certificates become `SALINAN_*` on the on-prem run (rerun with them), and the cloud's
     `bpt_replikasi_gerbang` and `bpt_replikasi_klien` are set by hand; `pasang.periksa` lists both as "belum" until

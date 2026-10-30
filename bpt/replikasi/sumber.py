@@ -886,7 +886,7 @@ def _check():
 	gerbang = secrets.token_hex(32)
 	fd, keluar = tempfile.mkstemp(prefix="bpt-cek-sumber-")
 	os.close(fd)
-	os.unlink(keluar)  # buat_klien creates it 0600 itself
+	os.unlink(keluar)  # only a fresh name: buat_klien refuses an existing file and creates it 0600 itself
 	kunci_rl = _kunci_batas(sidik_a)
 	tarik_pfx = "/api/method/bpt.replikasi.sumber.tarik?"
 	tarik_url = tarik_pfx + "versi=1&kursor=0"
@@ -940,7 +940,6 @@ def _check():
 			replikasi.konfig_uji(bpt_mode="sumber", bpt_replikasi_gerbang=gerbang, bpt_replikasi_klien=klien),
 		):
 			frappe.cache.delete(kunci_rl)
-			os.remove(keluar)  # buat_klien writes a NEW file (mkstemp made this one)
 			buat_klien(AKUN_UJI, keluar)
 			token = open(keluar).read().strip()
 

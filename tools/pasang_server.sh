@@ -24,7 +24,9 @@
 #                   A relative SANDI_KE or TOKEN_KE becomes absolute from your current folder (bench would resolve it
 #                   from sites/); with a BENCH_CMD other than `bench` it is refused: give a path inside the container.
 #   JADWAL          0 = leave the scheduler alone (the local test sites keep it off); default: bench enable-scheduler
-#   BENCH_CMD       default `bench`, run inside BPT_BENCH (default ~/Desktop/bpt-bench). Docker, for example:
+#   BENCH_CMD       default `bench`, run inside BPT_BENCH (default ~/Desktop/bpt-bench). Any other value runs from
+#                   your CURRENT folder (BPT_BENCH is ignored), so run it from the folder a relative -f path is
+#                   relative to (the repo root for deploy/droplet/docker-compose.yml). Docker, for example:
 #                   BENCH_CMD="docker compose -f <yml> exec backend bench". Then SANDI_KE, TOKEN_KE and the SALINAN_*
 #                   paths are paths INSIDE the container (SANDI_KE: pick a file on a mounted volume to read it).
 #
@@ -79,14 +81,18 @@ for v in SANDI_KE TOKEN_KE; do
 		*) if [ "$BENCH_CMD" = bench ]; then printf -v "$v" '%s' "$PWD/${!v}"; else tolak "$v harus berupa path absolut (di dalam kontainer) bila BENCH_CMD bukan bench."; fi ;;
 	esac
 done
-[ -d "$BENCH" ] || tolak "folder bench tidak ada: $BENCH (set BPT_BENCH)."
+if [ "$BENCH_CMD" = bench ]; then
+	[ -d "$BENCH" ] || tolak "folder bench tidak ada: $BENCH (set BPT_BENCH)."
+fi
 # with the default BENCH_CMD the site must exist on this bench (with Docker the folder is in the container)
 if [ "$BENCH_CMD" = bench ]; then
 	[ -f "$BENCH/sites/$SITE/site_config.json" ] || tolak "site $SITE tidak ada di $BENCH/sites."
 fi
 
 # jalan <bench args>: BENCH_CMD is split on purpose (it may be a docker compose command line).
-jalan() { (cd "$BENCH" && $BENCH_CMD "$@"); }
+# With the default BENCH_CMD it runs inside $BENCH; with any other it runs from the caller's folder, so a relative
+# `docker compose -f deploy/droplet/docker-compose.yml` resolves from where the operator stands.
+jalan() { if [ "$BENCH_CMD" = bench ]; then (cd "$BENCH" && $BENCH_CMD "$@"); else $BENCH_CMD "$@"; fi; }
 # kwargs <python>: prints a Python literal built with repr() of every value, never by pasting strings.
 kwargs() { python3 -c "$1"; }
 
