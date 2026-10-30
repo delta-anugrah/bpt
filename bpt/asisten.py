@@ -64,6 +64,14 @@ NAMA_AGREGAT = {"COUNT": "Jumlah", "SUM": "Total", "AVG": "Rata-rata", "MIN": "T
 # who may ask: owners and operators on the Max package, and Pertamina; what each reads is bpt/peran.py's scope
 PERAN = (peran.MAX, peran.PERTAMINA, peran.PERTAMINA_MOR)
 
+
+def _penanya():
+	"""PERAN, and Paket Max only beside a BPT role: an SPBE-only owner or operator's Max is no BPT's (an Asisten for the
+	SPBE comes later; Phase 2, 2026-10-30). The panel (asisten.bundle.js) mounts for the same users."""
+	frappe.only_for(PERAN)
+	frappe.only_for(peran.PERAN_BPT)
+
+
 SYSTEM = """You are Asisten BPT, a read-only data analyst inside PERTA PAS (built on ERPNext) for LPG 3 kg cylinder \
 retest workshops (BPT, Bengkel Pemeliharaan Tabung). The context message lists the BPTs this person may see: an \
 operator one BPT, an owner (Pemilik BPT) its company's BPTs, Pertamina every BPT and a Pertamina MOR office the BPTs \
@@ -908,6 +916,8 @@ def kendali_twin(aksi=None, stasiun=None, kali=None, bpt=None, mor=None):
 			cmd["mor"] = mor
 	if bpt not in (None, ""):
 		pf = _nama_sah("Plant Floor", [bpt], "bpt")[0]
+		if pf not in bpt_terlihat():  # an SPBE: readable, but no BPT Live, and its stations are read below without permissions
+			raise ValueError(f"'bpt': Plant Floor '{bpt}' bukan BPT; pilih dari: {', '.join(bpt_terlihat())} (nama atau kode BPT).")
 	nama = None
 	if aksi == "stasiun":
 		# no bpt: where the panel runs the move, the BPT this answer's moves last switched to (each passed _nama_sah), else
@@ -1343,7 +1353,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	"""Answer the last question in `messages` (JSON list of {role, content}) from the ERP data, read-only."""
 	# ponytail: no per-user rate limit (frappe.rate_limiter keys by IP); set a spend limit on the Anthropic key
 	# ponytail: synchronous; production gunicorn cuts requests at 120 s -> frappe.enqueue + realtime if answers get long
-	frappe.only_for(PERAN)
+	_penanya()
 	frappe.local.cache.pop("bpt_laporan", None)
 	frappe.local.cache.pop("bpt_twin", None)
 	frappe.local.cache.pop("bpt_buka", None)
@@ -1444,7 +1454,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 def unduh(laporan: str, format: str):
 	"""Download a report the panel got from `tanya` as xlsx, pdf or pptx. The spec comes back from the browser, so it
 	is checked and filled again as the user, read-only; the file is built in memory and never saved."""
-	frappe.only_for(PERAN)
+	_penanya()
 	if format not in ("xlsx", "pdf", "pptx"):
 		frappe.throw("Format harus xlsx, pdf atau pptx.")
 	try:
@@ -1557,7 +1567,7 @@ def _check():
 	from bpt.setup import OPERATOR as operator
 	from bpt.setup import PERTAMINA_USER
 
-	lain = frappe.db.get_value("Plant Floor", {"bpt_kode": ("!=", "SMD")})
+	lain = frappe.db.get_value("Plant Floor", {**peran.BPT, "bpt_kode": ("!=", "SMD")})  # another BPT, not the sample SPBE
 	frappe.set_user(operator)  # an SMD operator: one BPT
 	try:
 		# BPT User's read grows with the app (stock, shipping); what stays out: no permission, or outside MODULES
@@ -1590,9 +1600,30 @@ def _check():
 		assert not run_tool("kendali_twin", {"aksi": "awal", "bpt": pf})[1]  # a switch in this answer: later moves run there
 		res = json.loads(run_tool("kendali_twin", {"aksi": "stasiun", "stasiun": 7})[0])
 		assert res["stasiun"] == frappe.db.get_value("Workstation", {"plant_floor": pf, "bpt_stasiun": 7}), res
+		# an SPBE Pertamina reads: no BPT Live, so no move there and no station name read for it (review 2026-10-31)
+		if spbe := frappe.db.get_value("Plant Floor", {**peran.LOKASI, "bpt_jenis": "SPBE"}, "bpt_kode"):
+			frappe.local.cache.pop("bpt_twin", None)  # a fresh answer: the 5 moves above are its limit
+			res, salah = run_tool("kendali_twin", {"aksi": "stasiun", "stasiun": 3, "bpt": spbe})
+			assert salah and "bukan BPT" in res, f"kendali_twin moved to an SPBE: {res}"
+		else:
+			print("asisten: no SPBE seeded (bpt.setup.seed_demo), kendali_twin's refusal of one not replayed")
 	finally:
 		frappe.local.cache.pop("bpt_twin", None), frappe.local.cache.pop("bpt_terbuka", None)
 		frappe.set_user("Administrator")
+	# an SPBE operator on Max (setup.SITUS): no Asisten until the SPBE has one (Phase 2, 2026-10-30)
+	from bpt.setup import SITUS
+
+	spbe = next((s["operator"] for s in SITUS if s["jenis"] == "SPBE" and frappe.db.exists("User", s["operator"])), None)
+	if spbe:
+		frappe.set_user(spbe)
+		try:
+			assert peran.MAX in frappe.get_roles(), f"{spbe} has no Paket Max: run bpt.setup.seed_demo"
+			peran.ditolak(_penanya, spbe)
+			peran.ditolak(lambda: unduh("{}", "xlsx"), spbe)
+		finally:
+			frappe.set_user("Administrator")
+	else:
+		print("asisten: no sample SPBE operator (bpt.setup.seed_demo), its refusal not replayed")
 
 	_check_laporan(snap, pf)
 	_check_navigasi(pf, lain)

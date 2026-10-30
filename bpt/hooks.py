@@ -29,9 +29,10 @@ before_request = [
 	"bpt.utils.relax_snapshot_isolation", "bpt.utils.assets_segar", "bpt.brand.bahasa_tamu", "bpt.blokir.tolak",
 	"bpt.peran.saring",
 ]
-# Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through
-permission_query_conditions = {"Alokasi Tabung": "bpt.alokasi.kondisi"}
-has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh"}
+# Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through.
+# Downtime Entry's by its site (bpt/peran.py): through its Workstation alone, a user with no station yet read every one
+permission_query_conditions = {"Alokasi Tabung": "bpt.alokasi.kondisi", "Downtime Entry": "bpt.peran.kondisi_downtime"}
+has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh", "Downtime Entry": "bpt.peran.boleh_downtime"}
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
 	"frappe.desk.form.linked_with.get": "bpt.blokir.terhubung",

@@ -33,7 +33,11 @@ bpt.dasbor.pasang = function (page) {
 	const f = {
 		from_date: page.add_field({ fieldname: "from_date", label: "Dari Tanggal", fieldtype: "Date", change: ubah }),
 		to_date: page.add_field({ fieldname: "to_date", label: "Sampai Tanggal", fieldtype: "Date", change: ubah }),
-		plant_floor: page.add_field({ fieldname: "plant_floor", label: "BPT", fieldtype: "Link", options: "Plant Floor", change: ubah }),
+		// BPTs only: an owner of a BPT and an SPBE reads both sites (an SPBE typed in gives the empty state)
+		plant_floor: page.add_field({
+			fieldname: "plant_floor", label: "BPT", fieldtype: "Link", options: "Plant Floor", change: ubah,
+			get_query: () => ({ filters: { bpt_jenis: "BPT" } }),
+		}),
 	};
 
 	async function muat(awal) {

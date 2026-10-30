@@ -4,7 +4,8 @@ frappe.query_reports["Rekap Harian"] = {
 	filters: [
 		{ fieldname: "from_date", label: "Dari Tanggal", fieldtype: "Date", reqd: 1 },
 		{ fieldname: "to_date", label: "Sampai Tanggal", fieldtype: "Date", reqd: 1 },
-		{ fieldname: "plant_floor", label: "BPT", fieldtype: "Link", options: "Plant Floor" },
+		// BPTs only: an owner of a BPT and an SPBE reads both sites (an SPBE typed in gives no rows)
+		{ fieldname: "plant_floor", label: "BPT", fieldtype: "Link", options: "Plant Floor", get_query: () => ({ filters: { bpt_jenis: "BPT" } }) },
 	],
 	// the last 7 days with retests (bpt.dasbor.hari_terakhir; the sample data stops on its seed day); dates from a link or
 	// Asisten stay

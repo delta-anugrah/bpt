@@ -52,10 +52,12 @@ ports) or fix the script.
   (7 Stamping, 11 Sandblast, 12 Tebal Plat, 15 Pasang Katup; twin14's built-in names equal SMD's records', so this passes
   before a reseed too); then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
   `out/peta_desk_*.jpg`.
-- `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate, CSS and key isolation, history,
+- `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate: Pertamina, or Paket Max
+  beside a BPT role, as `asisten._penanya`; its `has_role` stub must answer for both; CSS and key isolation, history,
   errors, faked voice in and out, mute, BPT Live placement, phone width, map moves to `perintah`, `buka` to
   `route_options` + `set_route` after the answer). Run `bench build --app bpt` first.
-- `node desk_crawl.mjs [user ...]`: every screen each role can reach in real Desk (needs `bench start`; read-only): every
+- `node desk_crawl.mjs [user ...]` (default: Administrator, Pertamina, `mor3` and SMD's and MBD's owners and operators,
+  no SPBE-only user; for an SPBE change pass `operator@tampomas.test pemilik@sumedang.test`): every screen each role can reach in real Desk (needs `bench start`; read-only): every
   sidebar item, Saved Filters, the filter popover, the report view, the first record (every tab, its PDF), the new
   form where the user may create (never saved), every report and its PDF, Pencarian and Pemberitahuan. Fails on any
   API error, error dialog or alert, JS error, server traceback or new Error Log row; the list is in

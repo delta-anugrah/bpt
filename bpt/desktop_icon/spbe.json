@@ -1,0 +1,30 @@
+{
+ "app": "bpt",
+ "creation": "2026-10-30 14:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon": "fuel",
+ "icon_type": "Link",
+ "idx": 1,
+ "label": "SPBE",
+ "link_to": "SPBE",
+ "link_type": "Workspace Sidebar",
+ "modified": "2026-10-30 14:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "SPBE",
+ "owner": "Administrator",
+ "restrict_removal": 0,
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Pemilik SPBE"
+  },
+  {
+   "role": "SPBE User"
+  }
+ ],
+ "standard": 1
+}

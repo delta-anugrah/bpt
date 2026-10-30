@@ -16,11 +16,12 @@ ROLE = "BPT User"
 OPERATOR = "operator@sumedang.test"
 PERTAMINA_USER = "pertamina@contoh.test"
 MOR_USER = "mor3@contoh.test"
-# The sample BPTs (DATA CONTOH): one per Pertamina MOR, one company each (stok: one gudang per company). SMD is the
-# original. `bagian`: the BPT's share of seed_demo's daily volume, so the eight don't all show the same totals.
-_S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None: {  # noqa: E731
+# The sample sites (DATA CONTOH), one company each (stok: one gudang per company): a BPT per Pertamina MOR, SMD the
+# original, and one SPBE (`jenis`, Plant Floor.bpt_jenis; Jesse 2026-10-30). `bagian`: the BPT's share of seed_demo's
+# daily volume, so the eight don't all show the same totals.
+_S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None, jenis="BPT": {  # noqa: E731
 	"pf": pf, "kode": kode, "company": pf, "kota": kota, "wilayah": wilayah, "mor": mor, "lintang": lintang,
-	"bujur": bujur, "seed": seed, "bagian": bagian, "pemilik": pemilik, "operator": operator,
+	"bujur": bujur, "seed": seed, "bagian": bagian, "pemilik": pemilik, "operator": operator, "jenis": jenis,
 }
 SITUS = [
 	_S("PT Sumedang Indah", "SMD", "Kab. Sumedang", "Jawa Barat", 3, -6.86, 107.92, 26, 1, "pemilik@sumedang.test", OPERATOR),
@@ -32,6 +33,9 @@ SITUS = [
 	_S("PT Mahakam Gas", "MHK", "Kab. Kutai Kartanegara", "Kalimantan Timur", 6, -0.42, 116.99, 36, 0.82),
 	_S("PT Mamminasata Gas", "MMS", "Kab. Maros", "Sulawesi Selatan", 7, -5.00, 119.57, 37, 0.88),
 	_S("PT Ambon Manise Gas", "AMB", "Kota Ambon", "Maluku", 8, -3.70, 128.18, 38, 0.80),
+	# an SPBE owned by SMD's owner, as its own PT (Jesse 2026-10-30: an owner usually runs a BPT and an SPBE)
+	_S("PT Tampomas Elpiji", "TPM", "Kab. Sumedang", "Jawa Barat", 3, -6.83, 107.96, 0, 0, "pemilik@sumedang.test",
+		"operator@tampomas.test", jenis="SPBE"),
 ]
 # The 18 stations of Panduan BPT 2025 §7, in its order (~/Desktop/MotionClone/_library/pertamina/STANDARD.md; the twin's
 # layout is MotionClone/bpt-overhaul/research/standard_relayout.md), plus the seal tape split out of §7.18 Pasangan Valve
@@ -166,6 +170,29 @@ def _tata(kode: str | None) -> dict:
 	return TATA.get(kode, TATA_BAKU)
 
 
+# An SPBE's stations (DATA CONTOH): SPBE Live's ST (~/Desktop/MotionClone/spbe-live/index.html), (number, name, type,
+# operators), 15 operators. Its role keys are what SPBE Live will place the records by (Phase 3). Kept out of TATA and
+# KUNCI_NAMA, which are BPT layouts: its "Uji Kebocoran" is also SMD's leak test, and _isi_kunci reads names.
+STATIONS_SPBE = [
+	(1, "Bongkar Tabung Kosong", "Manual", 2),
+	(2, "Cek Tabung Kosong", "Otomatis", 0),
+	(3, "Pengisian", "Manual", 6),
+	(4, "Cek Berat Isi", "Otomatis", 0),
+	(5, "Koreksi Isi", "Manual", 1),
+	(6, "Uji Kebocoran", "Manual", 1),
+	(7, "Pasang Seal Cap", "Manual", 3),
+	(8, "Muat ke Truk", "Manual", 2),
+]
+KUNCI_SPBE = {1: "bongkar", 2: "cek_kosong", 3: "isi", 4: "cek_isi", 5: "koreksi", 6: "bocor", 7: "seal_cap", 8: "muat"}
+TATA_SPBE = dict(stasiun=STATIONS_SPBE, kunci=KUNCI_SPBE, keliling=0)
+TARGET_SPBE = 10000  # SPBE Live's DAY_TARGET, cylinders filled a day
+
+
+def _tata_situs(s: dict) -> dict:
+	"""A SITUS entry's stations: an SPBE's, or its BPT layout."""
+	return TATA_SPBE if s["jenis"] == "SPBE" else _tata(s["kode"])
+
+
 KELAS = (("R1", 0.25), ("R2", 0.10), ("R3", 0.65))  # DATA CONTOH mix; no R4 without an annealing zone
 PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
@@ -251,6 +278,14 @@ def ensure_setup():
 				dict(fieldname="bpt_sec", fieldtype="Section Break", label="Tabung Dikirim", insert_after="items"),
 				dict(fieldname="bpt_tabung", fieldtype="Table", options="Tabung Dikirim", label="Tabung", insert_after="bpt_sec"),
 			],
+			# its site: through its Workstation alone, a Max user whose sites have no station yet read every company's downtime
+			# (Phase 2, 2026-10-30). peran.kondisi_downtime scopes by it. Not by User Permission: Frappe's report row filter
+			# ORs a doctype's permission doctypes (query_report.has_match), and Downtime Analysis has no Plant Floor column,
+			# so a second link let every row through export_query
+			"Downtime Entry": [
+				dict(fieldname="bpt_plant_floor", fieldtype="Link", options="Plant Floor", label="Lokasi", insert_after="workstation",
+					fetch_from="workstation.plant_floor", read_only=1, in_standard_filter=1, ignore_user_permissions=1),
+			],
 			# the package an owner pays for, per company (Jesse 2026-10-22); peran.atur turns it into the Paket Max role
 			"Company": [
 				dict(fieldname="bpt_paket", fieldtype="Select", label="Paket PERTA PAS", options="\nPro\nMax", default="Max",
@@ -261,6 +296,8 @@ def ensure_setup():
 	)
 	frappe.db.sql("update tabCompany set bpt_paket = 'Max' where ifnull(bpt_paket, '') = ''")  # existing BPTs keep everything
 	frappe.db.sql("update `tabPlant Floor` set bpt_jenis = 'BPT' where ifnull(bpt_jenis, '') = ''")  # every site so far is a BPT
+	frappe.db.sql("""update `tabDowntime Entry` d join tabWorkstation w on w.name = d.workstation set d.bpt_plant_floor = w.plant_floor
+		where ifnull(d.bpt_plant_floor, '') = '' and ifnull(w.plant_floor, '') != ''""")  # downtime filed before the field
 	for wtype in ("Otomatis", "Manual"):
 		if not frappe.db.exists("Workstation Type", wtype):
 			frappe.get_doc({"doctype": "Workstation Type", "workstation_type": wtype}).insert(ignore_permissions=True)
@@ -268,12 +305,13 @@ def ensure_setup():
 	# Read only; Administrator writes. ERPNext grants these doctypes only to its own roles. Owners and operators read
 	# stations, downtime, stock and DOs on the Max package (Paket Max), the BPT itself on both; Pertamina reads the BPT
 	# (bpt/peran.py). BPT Live and the Asisten read stations through their BPT (api.twin_snapshot, kendali_twin).
-	for role in (peran.PEMILIK, peran.PERTAMINA, peran.PERTAMINA_MOR, peran.MAX):
+	for role in (peran.PEMILIK, peran.PERTAMINA, peran.PERTAMINA_MOR, peran.MAX, *peran.PERAN_SPBE):
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(ignore_permissions=True)
 	for role, baca, laporan in (
 		(ROLE, BACA_PRO, ()), (peran.PEMILIK, BACA_PRO, ()), (peran.MAX, BACA, LAPORAN),
 		(peran.PERTAMINA, BACA_PERTAMINA, ()), (peran.PERTAMINA_MOR, BACA_PERTAMINA, ()),
+		*((r, BACA_PRO, ()) for r in peran.PERAN_SPBE),  # an SPBE's owner and operator: its site; Max adds BACA
 	):
 		if not frappe.db.exists("Role", role):
 			continue
@@ -428,9 +466,9 @@ IKON = {
 	"AutoERP": (1, MAKS),  # the folder of Manufacturing and Stock: a child whose parent isn't permitted is dropped
 	"ERPNext": (1, MAKS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
-# desktop order after BPT (idx 0), Laporan (1) and Alokasi (2) (their desktop_icon/*.json): the work first, the admin
-# icons on the right (Jesse 2026-10-18)
-URUTAN = {"Manufacturing": 3, "Stock": 4, "System": 5, "Users": 6}
+# desktop order after BPT (idx 0), SPBE (1), Laporan (2) and Alokasi (3) (their desktop_icon/*.json): the work first, the
+# admin icons on the right (Jesse 2026-10-18)
+URUTAN = {"Manufacturing": 4, "Stock": 5, "System": 6, "Users": 7}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
 	"Manufacturing": ("Workstation", "Plant Floor", "Downtime Entry", "Downtime Analysis", "Workstation Type"),
@@ -594,10 +632,10 @@ def _ensure_brand():
 
 
 def seed_demo(days: int = 7, per_day: int = 1450) -> str:
-	"""Sample BPTs for the demo (DATA CONTOH): every BPT in SITUS, its company, its stations (its layout, `_tata`: the
+	"""Sample sites for the demo (DATA CONTOH): every site in SITUS, its company, its stations (a BPT's layout, `_tata`: the
 	default 19, §7's 18 and the seal tape; PT Sumedang Indah its own 18, Jesse 2026-10-29), its users and `days` of
 	retests ending today. A BPT that has stations keeps them; to move a BPT to another layout, wipe its stations and
-	sample data first.
+	sample data first. An SPBE gets its company, site, stations and users only (Phase 2).
 
 	Explicit only (never on install). Idempotent: companies, plants, stations and users are created once and records
 	are only seeded for a plant that has none (their trails follow its layout). Bulk-inserted, so the RBS rules
@@ -614,7 +652,7 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 
 def _seed_situs(s: dict, days: int, per_day: int) -> str:
 	_pastikan_situs(s)
-	pf, t = s["pf"], _tata(s["kode"])
+	pf, t = s["pf"], _tata_situs(s)
 	# only a BPT with no stations: an older layout would otherwise get the new one beside it (Jesse 2026-10-29)
 	if not frappe.db.exists("Workstation", {"plant_floor": pf, "bpt_stasiun": (">", 0)}):
 		for no, name, wtype, ops in t["stasiun"]:
@@ -631,6 +669,9 @@ def _seed_situs(s: dict, days: int, per_day: int) -> str:
 					"status": "Production",
 				}
 			).insert(ignore_permissions=True)
+	if s["jenis"] == "SPBE":  # its fills, stock and twin come later (Phases 3-4): no records, stock, DOs or Alokasi
+		_pengguna_situs(s)
+		return f"{pf}: SPBE, its stations and users only"
 	if not frappe.db.exists("Retest Tabung", {"plant_floor": pf}):
 		n0 = _seri_rtb()
 		used = set(frappe.get_all("Tabung LPG", pluck="name"))  # another BPT's cylinders keep their codes
@@ -659,7 +700,9 @@ def _seri_rtb(naik_ke: int | None = None) -> int:
 
 
 def _pastikan_situs(s: dict):
-	"""The BPT's company (no accounting, one gudang) and Plant Floor. Idempotent."""
+	"""The site's company (no accounting; a BPT's one gudang) and Plant Floor. Idempotent. An SPBE's stock is Phase 4: its
+	company keeps ERPNext's default warehouses for now, and its Plant Floor names none."""
+	spbe = s["jenis"] == "SPBE"
 	if not frappe.db.exists("Company", s["company"]):
 		frappe.local.lang = "id"  # ERPNext names the company's defaults in the site language ("Semua Gudang - X")
 		frappe.get_doc(
@@ -669,7 +712,8 @@ def _pastikan_situs(s: dict):
 			}
 		).insert(ignore_permissions=True)
 	_tanpa_akuntansi(s["company"])
-	stok.ensure_masters(s["company"])
+	if not spbe:
+		stok.ensure_masters(s["company"])
 	letak = {"bpt_lintang": s["lintang"], "bpt_bujur": s["bujur"], "bpt_mor": f"MOR {s['mor']}"}
 	if not frappe.db.exists("Plant Floor", s["pf"]):
 		frappe.get_doc(
@@ -677,12 +721,13 @@ def _pastikan_situs(s: dict):
 				"doctype": "Plant Floor",
 				"floor_name": s["pf"],
 				"company": s["company"],
-				"warehouse": stok.gudang(s["company"]),
+				"warehouse": None if spbe else stok.gudang(s["company"]),
 				"bpt_kode": s["kode"],
+				"bpt_jenis": s["jenis"],
 				"bpt_kota": s["kota"],
 				"bpt_wilayah": s["wilayah"],
-				"bpt_target_harian": 2000,
-				"bpt_operator_keliling": _tata(s["kode"])["keliling"],
+				"bpt_target_harian": TARGET_SPBE if spbe else 2000,
+				"bpt_operator_keliling": _tata_situs(s)["keliling"],
 				"bpt_data_contoh": 1,
 				**letak,
 			}
@@ -711,9 +756,11 @@ def _login_demo():
 	sandi = frappe.get_file_json(frappe.get_site_path("site_config.json")).get("bpt_demo_sandi")
 	if not sandi:
 		return
-	nama = {PERTAMINA_USER: "pertamina", MOR_USER: "mor3"} | {
-		u: f"{peran_}.{s['kode'].lower()}" for s in SITUS for peran_, u in (("pemilik", s["pemilik"]), ("operator", s["operator"])) if u
-	}
+	nama = {PERTAMINA_USER: "pertamina", MOR_USER: "mor3"}
+	for s in SITUS:
+		for peran_, u in (("pemilik", s["pemilik"]), ("operator", s["operator"])):
+			if u:
+				nama.setdefault(u, f"{peran_}.{s['kode'].lower()}")  # an owner of two PTs keeps its first: pemilik.smd
 	nama = {u: n for u, n in nama.items() if frappe.db.exists("User", u)}
 	if not nama:
 		return
@@ -732,13 +779,20 @@ def _login_demo():
 		frappe.db.set_single_value("System Settings", "allow_login_using_user_name", 1)
 
 
+# a site's owner and operator roles, by its jenis (Jesse 2026-10-30)
+PERAN_SITUS = {"BPT": (peran.PEMILIK, ROLE), "SPBE": (peran.PEMILIK_SPBE, peran.OPERATOR_SPBE)}
+
+
 def _pengguna_situs(s: dict):
-	"""The BPT's owner (Pemilik BPT, its company) and operator (BPT User, this BPT), scoped by peran."""
+	"""The site's owner (its company; an owner of a BPT and an SPBE holds both owner roles and reads both) and operator
+	(this site), scoped by peran."""
 	if not s["pemilik"]:
 		return
-	kota = s["kota"].replace("Kab. ", "")
-	_pengguna(s["pemilik"], "Pemilik", kota, [peran.PEMILIK])
-	_pengguna(s["operator"], "Operator", kota, [ROLE])
+	# named after the site, not its town: TPM's operator was "Operator Sumedang", like SMD's (review 2026-10-31)
+	nama = s["pf"].removeprefix("PT ").split()[0]
+	pemilik, operator = PERAN_SITUS[s["jenis"]]
+	_pengguna(s["pemilik"], "Pemilik", nama, [pemilik])
+	_pengguna(s["operator"], "Operator", nama, [operator])
 	peran.atur(s["pemilik"], s["company"])
 	peran.atur(s["operator"], s["company"], s["pf"])
 
@@ -877,8 +931,13 @@ def _check_seed():
 	assert KUNCI[16] == KUNCI_SMD[10] == "seal" and KUNCI[17] == KUNCI_SMD[15] == "pasang", (KUNCI, KUNCI_SMD)
 	assert _kunci("MBD-09 Mesin Lain") is None and _kunci(None) is None
 
+	# the SPBE's stations: numbered 1..8 in line order, one role key each, SPBE Live's 15 operators (KUNCI_NAMA's size,
+	# above, keeps them out of the BPT names _isi_kunci reads)
+	assert [x[0] for x in STATIONS_SPBE] == sorted(KUNCI_SPBE) == list(range(1, 9)) and len(set(KUNCI_SPBE.values())) == 8
+	assert sum(x[3] for x in STATIONS_SPBE) == 15, "SPBE Live's ST.ops"
+
 	semua, kelas = Counter(), Counter()
-	for s in SITUS:
+	for s in (s for s in SITUS if s["jenis"] == "BPT"):
 		t, kode = _tata(s["kode"]), s["kode"]
 		no = {k: i for i, k in t["kunci"].items()}
 		tabung, retest, jejak = _buat_retest(s["pf"], 2, round(1450 * s["bagian"]), s["seed"], kode)
@@ -931,7 +990,8 @@ def _check_seed():
 	# the database: every seeded BPT's stations are its layout, and its trails name each step by that numbering
 	situs = {s["pf"]: s for s in SITUS if frappe.db.exists("Plant Floor", s["pf"])}
 	for pf, s in situs.items():
-		t = _tata(s["kode"])
+		t = _tata_situs(s)
+		assert frappe.db.get_value("Plant Floor", pf, "bpt_jenis") == s["jenis"], (pf, "its jenis")
 		ws = frappe.get_all("Workstation", filters={"plant_floor": pf, "bpt_stasiun": (">", 0)}, order_by="bpt_stasiun",
 			fields=["bpt_stasiun", "bpt_kunci", "workstation_type", "bpt_jumlah_operator"], as_list=True)
 		assert [tuple(w) for w in ws] == [(k, t["kunci"][k], ty, ops) for k, _, ty, ops in t["stasiun"]], (
@@ -941,11 +1001,11 @@ def _check_seed():
 		"""select r.plant_floor, j.langkah, j.stasiun from `tabJejak Proses Tabung` j join `tabRetest Tabung` r
 		on r.name = j.parent where j.parenttype = 'Retest Tabung' and r.plant_floor in %s
 		group by r.plant_floor, j.langkah, j.stasiun""",
-		[list(situs) or [""]],
+		[[pf for pf, s in situs.items() if s["jenis"] == "BPT"] or [""]],
 	):
 		st = _tata(situs[pf]["kode"])["stasiun"]
 		assert 1 <= k <= len(st) and st[k - 1][1] == nama, f"{pf}: its trails name step {k} {nama!r}; it needs the reseed"
-	return f"ok: {len(SITUS)} BPTs x 2 days, afkir {dict(semua)}, kelas {dict(kelas)}; database: {len(situs)} BPTs on their layouts"
+	return f"ok: {sum(s['jenis'] == 'BPT' for s in SITUS)} sites (BPTs x 2 days), afkir {dict(semua)}, kelas {dict(kelas)}; database: {len(situs)} sites on their layouts"
 
 
 PELANGGAN = "SPPBE Contoh (DATA CONTOH)"

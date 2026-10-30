@@ -42,7 +42,7 @@ changed files.
 | `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi.auth`, `blokir` |
 | `bpt/asisten.py`, `bpt/laporan.py` | `asisten`; `asisten_desk` only when the developer asks (it calls the Claude API) |
 | `public/js/asisten.bundle.js` | build, `asistentest` |
-| `setup.py` seed, `STATIONS`, `STATIONS_SMD`, `TATA`, `KUNCI*`, `SITUS`, `rbs.TANPA`, `rbs.LANGKAH_AFKIR`, `stok.PEMAKAIAN`, the DocTypes | `seed`, `peran` |
+| `setup.py` seed, `STATIONS`, `STATIONS_SMD`, `STATIONS_SPBE`, `TATA`, `TATA_SPBE`, `KUNCI*`, `SITUS`, `rbs.TANPA`, `rbs.LANGKAH_AFKIR`, `stok.PEMAKAIAN`, the DocTypes | `seed`, `peran` |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/bpt_live_14.html` | build, `twintest`, `petatest` |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, the Alokasi Tabung JSON | `peran`, `asisten`, build, `petatest` |
 | any other `.py` | that module's `_check` if it has one, plus `peran` |
@@ -58,11 +58,12 @@ changed files.
 | `seed` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.setup._check_seed` |
 | build | `cd "$BENCH" && bench build --app bpt` (before any test of `bpt/public/`) |
 | `twintest`, `petatest`, `asistentest` | `node tools/<name>.mjs` (built bundle, no bench needed) |
-| `peta_desk`, `desk_crawl`, `asisten_desk` | `node tools/<name>.mjs` (needs `bench start` and the seeded demo users; `desk_crawl` takes users as arguments) |
+| `peta_desk`, `desk_crawl`, `asisten_desk` | `node tools/<name>.mjs` (needs `bench start` and the seeded demo users; `desk_crawl` takes users as arguments: its defaults have no SPBE-only user, so for an SPBE change pass `operator@tampomas.test pemilik@sumedang.test`) |
 
 A `_check` passes when the command exits 0 with no traceback; a failure ends in an `AssertionError` whose message
 says what is wrong (often "run bpt.setup.seed_demo first"). `peran` also replays a throwaway SPBE company (an owner
-of two PTs); it rolls back, then deletes its throwaway records' `__global_search` rows and clears the cache. Don't
+of two PTs), the seeded sample SPBE (TPM; skipped with a note when unseeded), a Max SPBE operator with no station
+yet and an owner holding both owner roles; it rolls back, then deletes its throwaway records' `__global_search` rows and clears the cache. Don't
 edit `.py` files while a Desk test runs: the dev server restarts and drops its requests.
 
 ## 4. Report

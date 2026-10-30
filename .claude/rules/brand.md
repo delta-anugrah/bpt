@@ -31,7 +31,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
-  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System and Users are PERTA blue like BPT.
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi and SPBE are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
   `python3 tools/desktop_icons.py` regenerates them (`BLUE` picks the blue ones); new files need `bench clear-cache`.
   Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
   `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never

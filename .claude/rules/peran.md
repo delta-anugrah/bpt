@@ -17,15 +17,35 @@ on the diff.
 - **Sites (Jesse 2026-10-30).** A site is a Plant Floor with a code, a BPT or an SPBE (`Plant Floor.bpt_jenis`), one per
   company. Two filters at the top of `peran.py`: `LOKASI` (every site) for scope, `BPT` (`LOKASI` and `bpt_jenis` =
   BPT) for what only a BPT has: `api.bpt_terlihat` (so `default_plant_floor`, Dasbor, Rekap Harian, Status Stasiun),
-  `api.peta` (the bundle's `TWIN_14` and map copies know no SPBE), `alokasi.sinkron`, `stok.tutup_kemarin`,
-  `bpt_dari` (`pengiriman`), the Asisten's lists (`isi`, `kendali_twin`, `tanya`), `setup._isi_kunci` (an SPBE's "Uji
-  Kebocoran" would get the BPT's `leak` key) and `setup._siapkan_perusahaan`'s gudang. Pertamina's Plant Floor read
-  covers SPBE sites too, while no BPT screen shows them; `_check` replays both.
+  `api.peta` (the bundle's `TWIN_14` and map copies know no SPBE), `api.twin_snapshot` (an SPBE gets the same "Belum
+  ada BPT yang bisa Anda lihat." as another company's BPT; SPBE Live is Phase 3), `alokasi.sinkron`,
+  `stok.tutup_kemarin`, `bpt_dari` (`pengiriman`), the Asisten's lists (`isi`, `kendali_twin` and its `bpt` argument,
+  `tanya`), Laporan's and Dasbor's `plant_floor` link search (`get_query` on `bpt_jenis`; an SPBE typed in gives the
+  empty state), `setup._isi_kunci` (an SPBE's "Uji Kebocoran" would get the BPT's `leak` key; an SPBE's stations get
+  `setup.KUNCI_SPBE` at seed) and `setup._siapkan_perusahaan`'s gudang. Pertamina's Plant Floor read covers SPBE
+  sites too, while no BPT screen shows them; `_check` replays both.
+- **The SPBE roles (Jesse 2026-10-30).** Pemilik SPBE and SPBE User (`PERAN_SPBE`) are an SPBE's owner and operator,
+  scoped like a BPT's: `ensure_setup` creates them and gives them `BACA_PRO` (Plant Floor, Company), Paket Max adds
+  `BACA`, and their sidebar is SPBE's. They get no Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or
+  Asisten. Scope checks use `TERCAKUP` (all four owner and operator roles); BPT screens need a BPT role (`PERAN_BPT`:
+  Pemilik BPT, BPT User, Pertamina, Pertamina MOR): `peran.boot`, `alokasi._lingkup`, `asisten._penanya`.
+- `peran.boot` and the sidebars: Frappe lists a module's sidebar for anyone reading one doctype in it, and a page opens
+  in the first sidebar that lists it (Plant Floor's form opened in a one-item Manufacturing sidebar). So without Max
+  `boot` drops Manufacturing and Stock, and BPT's for Pro owners and operators (Pertamina keeps BPT Live alone). Paket Max
+  alone is no BPT's: `boot` drops BPT's icon, sidebar, BPT Live (`page_info`) and Beranda workspace for a user with no
+  BPT role, and "spbe" for anyone with no SPBE role, Pertamina included (its SPBE Live comes in Phase 3).
 - Scope is native User Permissions that only `peran` writes (`atur`, and `atur_mor` for a MOR, both through
   `_tulis`): Company, the company's root Warehouse, its sites' Plant Floors (`LOKASI`) and their Workstations. Frappe
   filters on a doc's own Link fields only, so all four are needed (Retest Tabung and Tabung LPG link a Plant Floor,
   Downtime Entry a Workstation, the stock reports a Warehouse). Pertamina has none. `atur_mor` covers every site of
   the MOR.
+- **Downtime Entry by site (Jesse 2026-10-30).** Through its Workstation alone, a Max user whose site has no station
+  yet (no Workstation permission) read every company's downtime. `Downtime Entry.bpt_plant_floor` (Lokasi: `fetch_from`
+  the workstation, so `utils.catat_downtime`'s insert fills it; `ensure_setup` backfills older rows) is scoped by the
+  hooks `peran.kondisi_downtime` (permission_query_conditions) and `boleh_downtime` (has_permission), from the user's
+  Plant Floor permissions (`_situs_saya`; fail closed: a scoped user with none reads none, `1=0`). The field is
+  `ignore_user_permissions=1`, not a User Permission link: Frappe's report row filter ORs a doctype's permission
+  doctypes (`query_report.has_match`) and Downtime Analysis has no Plant Floor column, so the link let every row through.
 - **Several companies per owner (Jesse 2026-10-30).** An owner usually runs a BPT and an SPBE as two PTs and reads the
   union of their scopes. `atur(user, company | [companies], plant_floor=None)` adds an owner's existing Company
   permissions to the given companies, so a one-company call (`seed_demo`, `deploy/droplet/akun_demo.py`, the CLI) never
@@ -34,7 +54,9 @@ on the diff.
   per owner). `_tulis` takes an ordered list and keeps exactly one `is_default` each for Company and Plant Floor:
   the current apply-to-all one if it stays, else the first (Frappe refuses a second; a row Desk limited to one doctype
   never becomes it, which broke migrate). One site per company still holds.
-- `TERCAKUP` (`PEMILIK`, `OPERATOR`; the SPBE roles join it later) are the roles `atur` scopes. `sinkron` calls `atur`
+- `TERCAKUP` (`PEMILIK`, `OPERATOR`, `PEMILIK_SPBE`, `OPERATOR_SPBE`) are the roles `atur` scopes; `PEMILIK_SEMUA`
+  (`PEMILIK`, `PEMILIK_SPBE`) are the owners, whose existing companies `atur` keeps and whom `sinkron` scopes to the
+  union (an operator keeps its site(s)). `sinkron` calls `atur`
   once per user over all its Company permissions and skips a user with no `TERCAKUP` role (a Company permission alone
   made anyone Paket Max), and takes Paket Max from such a user (`_paket`: its owner or operator role was taken away).
 - `sinkron` re-derives the scope on migrate and through doc_events → `peran.ubah` (which also gives a new or moved BPT
@@ -48,7 +70,7 @@ on the diff.
     Company's package.
   `ubah` reloads the doc that fired it when `sinkron` saved it again (Desk's next save was "modified after you have
   opened it"). After editing these hooks, restart `bench start` (CLAUDE.md, Commands).
-- Fail closed: an owner, operator or Max holder needs both a Company and a Plant Floor permission (a Company permission
+- Fail closed: a `TERCAKUP` or Max holder needs both a Company and a Plant Floor permission (a Company permission
   alone, say of a company with no site yet, filters no Plant Floor link, so every retest shows); a Pertamina MOR user
   with none of those roles needs a Plant Floor. Anyone short of that would see every BPT (Frappe's default), so
   `saring` refuses them outright (`_tanpa_cakupan_saya`), `tanpa_cakupan` lists them and `_check` fails on one.
@@ -57,8 +79,15 @@ on the diff.
 - `peran._check` replays the owner side (`_cek_spbe`) on a throwaway SPBE, "PT Uji SPBE (cek)" (UJS) with a "Tangki
   LPG": an owner of two PTs (the union, one default each, a second `sinkron` changes nothing), `after_delete`, an
   edited permission, the tier, Pertamina, Alokasi, `_isi_kunci`, `_siapkan_perusahaan` and ERPNext's default
-  warehouses. It writes inside its rollback, but `__global_search` is MyISAM and redis outlives it, so it turns global
-  search off while it runs, then deletes its throwaway records' search rows and clears the cache.
+  warehouses. Then `_cek_spbe_contoh` (the seeded TPM, skipped with a note when unseeded: its owner reads both PTs and
+  BPT screens SMD only, its Max operator its 8 stations and nothing of BPT's, Laporan and BPT Live refuse an SPBE, an
+  MBD owner and Pertamina get no SPBE sidebar or icon), `_cek_spbe_kosong` (a Max operator whose site has no station
+  yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime), `_cek_dua_pemilik`
+  (an owner holding both owner roles: the union, one default each, Max while either PT is Max), all through the
+  `_boot` helper (the boot lists as Desk builds them). Its throwaway records: `UJI_SPBE`, `UJI_PEMILIK`,
+  `UJI_OPERATOR`, `UJI_DUA`, `UJI_STASIUN`. It writes inside its rollback, but `__global_search` is MyISAM and redis
+  outlives it, so it turns global search off while it runs, then deletes its throwaway records' search rows and
+  clears the cache.
 - `pengiriman.isi`/`validate` only list and ship cylinders last retested at the DO company's BPTs.
 - Hardening from a tenant leak hunt (2026-10-20), for everyone but Administrator and System Manager:
   - `peran.saring` (before_request) strips `ignore_user_permissions` (reportview, link search), a link search's
@@ -115,3 +144,17 @@ on the diff.
     was a dialog on a kept screen). `kendali_twin` reads station counts and names without the asker's permissions,
     through a BPT from `_nama_sah`, this answer's moves or `tanya`'s `terbuka` (checked against the asker's BPTs), and
     refuses when there is none. Replayed by `peran._check`, `asisten._check` and `petatest`.
+  - Leak hunt 2026-10-31 (Phase 2), replayed by `peran._check`:
+    - `_nama_laporan`: MariaDB finds a Report by its name in any case, so "downtime analysis" ran Downtime Analysis
+      past every exact-case check; `_filter_laporan` and `laporan` resolve the name first, and a Custom Report to its
+      reference.
+    - `DILARANG` refuses `make_prepared_report` besides `frappe.desk.treeview.*`: a background report runs as the user
+      with no hold on its filters, every company's stock and downtime in a file the user may download. `LAPORAN` lost
+      `background_enqueue_run`, which doesn't exist in this Frappe.
+    - `_filter_laporan` empties Downtime Analysis (its range starts after any) for a user with no Workstation
+      permission, which also covers `export_query` (it runs Frappe's report, not `laporan`).
+    - Tabung LPG's Paket Max level-0 row is select-only (modified 2026-10-30): Frappe needs a level-0 row beside the
+      level-1 `do_terakhir`, and `read` let an SPBE-only Max user read the doctype.
+    - BPT Live's page roles and the BPT workspace still list Paket Max. For an SPBE-only user the "not found" is
+      client-side (`peran.boot` drops `page_info["bpt-live"]` and the BPT workspace); the data stays behind
+      `twin_snapshot`'s refusal.

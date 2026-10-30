@@ -79,8 +79,9 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 	The moving cylinders are the twin's own simulation; nothing here describes them."""
 	frappe.has_permission("Retest Tabung", "read", throw=True)
 	pf = plant_floor or default_plant_floor()
-	# one answer for "no such BPT" and "not yours", so nobody learns another company's BPT names
-	if not isinstance(pf, str) or not frappe.db.exists("Plant Floor", pf) or not peran.boleh("Plant Floor", "read", doc=pf):
+	# one answer for "no such BPT" and "not yours", so nobody learns another company's BPT names; an SPBE is no BPT (its
+	# own twin comes in Phase 3)
+	if not isinstance(pf, str) or not frappe.db.exists("Plant Floor", peran.BPT | {"name": pf}) or not peran.boleh("Plant Floor", "read", doc=pf):
 		frappe.throw("Belum ada BPT yang bisa Anda lihat.", frappe.PermissionError if pf else frappe.ValidationError)
 	plant = frappe.db.get_value(
 		"Plant Floor",

@@ -11,7 +11,8 @@ It is a separate app on a clean AutoERP (ERPNext), or on upstream ERPNext at Aut
   custom fields.
 - **BPT Live** (`/desk/bpt-live`): the 3D digital twin. Plant, stations, operators, station status and the daily totals
   come from the records; the cylinders moving on the conveyors are a simulation.
-- **Navigation:** its own "BPT" icon on the app rail.
+- **Navigation:** its own "BPT" icon on the app rail, and an "SPBE" icon for an SPBE's (LPG filling plant's) owner and
+  operator, whose records come later.
 
 #### Setup
 
@@ -22,7 +23,7 @@ Going to a server: `docs/deploy-prep.md`. The image (`deploy/Containerfile`, bui
 ```bash
 bench get-app --soft-link <path to this repo>
 bench --site bpt.localhost install-app bpt               # after the site's setup wizard (.claude/skills/setup-bench/SKILL.md)
-bench --site bpt.localhost execute bpt.setup.seed_demo   # eight sample BPTs, one per Pertamina MOR (DATA CONTOH)
+bench --site bpt.localhost execute bpt.setup.seed_demo   # eight sample BPTs, one per Pertamina MOR, and one SPBE (DATA CONTOH)
 ```
 
 `python3.14 -m bpt.rbs` self-checks the RBS rules (grams; the weight rules are the client's

@@ -49,14 +49,16 @@ one from the station's name; SMD's "Seal Tape Katup" and the default twin's stat
 station with that key, ignore a key the twin doesn't have, and fall back to the number only for a record with no key;
 a station no record matches keeps its built-in name, mode and operators, and "Diproses hari ini" reads `per_station`
 through the matched record's number. `seed_demo` creates a BPT's stations only when it has none, so a BPT never gets
-a second layout beside its own (SMD gets its 18 through `setup._tata`).
+a second layout beside its own (SMD gets its 18 through `setup._tata`). An SPBE's 8 stations get `setup.KUNCI_SPBE`
+at seed (bongkar … muat; not in `TATA` or `KUNCI_NAMA`), which SPBE Live will place them by in Phase 3.
 
 `port_twin.py` also writes the mount API: `update`, `pause`, `resume`, `dispose`, and `perintah({aksi, stasiun, kali})`.
 `perintah` is the camera control Asisten BPT uses; it reuses the twin's own `select` and `flyTo` and the button
 handlers. `bpt.live.mount` registers the last mounted twin as `bpt.live.twin` (twintest relies on that).
 
 **Several BPTs (`bpt.live.halaman` in `bpt_live.bundle.js`, the map in `bpt_live/peta.js`).** The page shows every
-BPT the user may read (`api.peta`; BPTs only, `peran.BPT`: the map copies and `TWIN_14` know no SPBE). With 2 or
+BPT the user may read (`api.peta`; BPTs only, `peran.BPT`: the map copies and `TWIN_14` know no SPBE), and
+`api.twin_snapshot` refuses a non-BPT plant like one that isn't yours (Phase 3 branches on `bpt_jenis` there). With 2 or
 more and no `route_options.plant_floor` it opens on a three.js map of
 Indonesia as a satellite photo in 3D (Jesse 2026-10-22, after his Cannes route-planning reference), its cards, header,
 clock and pins frosted white glass with PERTA blue (the same day: dark glass, then opaque white, then "glass UI, keep the

@@ -110,7 +110,8 @@
    "link_to": "Plant Floor",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "filters": "[[\"Plant Floor\", \"bpt_jenis\", \"=\", \"BPT\"]]"
   },
   {
    "child": 0,
@@ -219,7 +220,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-10-29 12:00:00.000000",
+ "modified": "2026-10-30 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "BPT",

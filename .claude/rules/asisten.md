@@ -17,13 +17,16 @@ button shows what's heard); a second tap, or about 2 s of silence (`HENING`), se
 tap counts (not a ⌥ combination, a click or a hold over 1 s). Not Fn: browsers never see it (macOS keeps it). The chat opens only for something to read: a report, a table or chart, or an error (Jesse 2026-10-22). A camera or map move, a screen opened and a plain answer keep it closed: the answer is spoken and the pill shows it for a few seconds.
 Voice input: Chrome, or Safari with Siri or Dictation on (Safari sends no "end" after an error, and may never mark a result
 final; the panel handles both). Firefox has none yet.
-- `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST, Paket Max (owners and operators on Max), Pertamina or Pertamina MOR) and `_check`.
+- `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST) and `_check`. `tanya` and `unduh` call `_penanya`:
+  `PERAN` and a BPT role (`peran.PERAN_BPT`), so Pertamina, Pertamina MOR, or Paket Max beside Pemilik BPT or BPT User.
+  An SPBE-only owner or operator on Max is refused, and the panel mounts for the same users (Jesse 2026-10-30).
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
   translation), which the answers must use. `ringkasan_bpt` without a plant summarises each BPT, ranked by cylinders processed, pass rate to
   2 decimals (rounded to 1, three BPTs looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live
-  switch to that BPT. `public/js/asisten.bundle.js` holds the panel, loaded through `app_include_js`.
+  switch to that BPT, and refuses an SPBE ("bukan BPT": Pertamina reads its Plant Floor, but it has no BPT Live).
+  `asisten._check` replays that refusal, and the sample SPBE operator's refusal by `_penanya` and `unduh`. `public/js/asisten.bundle.js` holds the panel, loaded through `app_include_js`.
 - Filter values (`_sah`, shared by `cari_data`, `buat_laporan` and `buka_halaman`): a Link or `name` value must be a
   record the asker reads (`_nama_sah`: `get_list` as the asker plus `peran.boleh`, exact spelling back; a BPT also by
   its code), a Select value one of its options. Otherwise the query matched nothing, or Desk dropped the filter,
@@ -33,7 +36,7 @@ final; the panel handles both). Firefox has none yet.
   midnight and left that day out. Time values must be HH:MM(:SS).
 - It must never be able to write. Four locks keep it that way: it only has read tools, it reads as the asking user
   (`get_list`, `get_doc` + `check_permission`; two deliberate exceptions read through a BPT the asker may read:
-  `ringkasan_bpt` via `api.twin_snapshot`, and `kendali_twin`'s station count and name), a module allow-list (BPT,
+  `ringkasan_bpt` via `api.twin_snapshot`, and `kendali_twin`'s station count and name, never an SPBE's), a module allow-list (BPT,
   Manufacturing, Stock) also covers dotted fields, and each tool runs in `read_only()` (MariaDB `START TRANSACTION READ ONLY`). Keep all four.
 - Never pass model input to Frappe as a field expression or a function dict: the dict path injects SQL
   (`frappe/database/query.py`, EXTRACT). Aggregates come from an enum.

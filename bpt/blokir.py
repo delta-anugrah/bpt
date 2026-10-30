@@ -29,7 +29,7 @@ MODUL = (
 	"Automation", "Custom", "Integrations", "Website", "Workflow",
 )
 # sidebars (and their icons) that stay; every other sidebar's doctypes, reports, pages and workspaces are blocked
-SIDEBAR_TETAP = ("BPT", "Laporan", "Alokasi", "Manufacturing", "Stock", "System", "Users")
+SIDEBAR_TETAP = ("BPT", "SPBE", "Laporan", "Alokasi", "Manufacturing", "Stock", "System", "Users")
 # never blocked, even inside a blocked module or sidebar
 BOLEH = {
 	# what BPT works with
@@ -594,7 +594,7 @@ def _check():
 	assert "bpt-live" not in b["page"] and "print" not in b["page"]
 	assert {"Domain Settings", "Package", "Translation", "Kanban Board", "Dashboard"} <= dt
 	assert {"User", "Role", "Address Template", "Number Card", "Workspace"}.isdisjoint(dt)
-	assert "Database Storage Usage By Tables" in b["report"] and "Selling" in b["sidebar"] and not {"BPT", "Laporan"} & set(b["sidebar"])
+	assert "Database Storage Usage By Tables" in b["report"] and "Selling" in b["sidebar"] and not {"BPT", "SPBE", "Laporan"} & set(b["sidebar"])
 	if buka():
 		return "buka: nothing blocked"
 	assert frappe.db.get_value("DocType", "Sales Invoice", "restrict_to_domain") == DOMAIN
