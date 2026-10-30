@@ -60,6 +60,10 @@ BENCH=${BPT_BENCH:-$HOME/Desktop/bpt-bench}
 tolak() { echo "ditolak: $*" >&2; exit 2; }
 [ -n "$SITE" ] || tolak "SITE kosong."
 [ "$SITE" != "bpt.localhost" ] || tolak "bpt.localhost adalah site developer, bukan server."
+# a site name only: bench's --site takes "all" (every site, bpt.localhost included), and "./bpt.localhost" or
+# "bpt.localhost/" would pass the literal guard above
+[[ "$SITE" =~ ^[a-z0-9][a-z0-9.-]*[a-z0-9]$ ]] && [[ "$SITE" != *..* ]] || tolak "SITE harus berupa nama site (huruf kecil, angka, titik, strip): $SITE"
+[ "$SITE" != "all" ] || tolak "SITE=all ditolak: satu site saja."
 [ -n "$DEV_EMAIL" ] || tolak "DEV_EMAIL kosong."
 if [ "$peran" = onprem ]; then
 	[ -n "$ADMIN_EMAIL" ] || tolak "ADMIN_EMAIL kosong."
@@ -76,6 +80,10 @@ for v in SANDI_KE TOKEN_KE; do
 	esac
 done
 [ -d "$BENCH" ] || tolak "folder bench tidak ada: $BENCH (set BPT_BENCH)."
+# with the default BENCH_CMD the site must exist on this bench (with Docker the folder is in the container)
+if [ "$BENCH_CMD" = bench ]; then
+	[ -f "$BENCH/sites/$SITE/site_config.json" ] || tolak "site $SITE tidak ada di $BENCH/sites."
+fi
 
 # jalan <bench args>: BENCH_CMD is split on purpose (it may be a docker compose command line).
 jalan() { (cd "$BENCH" && $BENCH_CMD "$@"); }

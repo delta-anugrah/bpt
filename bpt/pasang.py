@@ -35,6 +35,27 @@ def _tolak(teks: str):
 	frappe.throw(teks, frappe.ValidationError)
 
 
+def _di_publik(jalur: str) -> bool:
+	"""True when the real path of `jalur` (of its nearest existing parent when it is not made yet) is inside a
+	folder nginx serves: `sites/<site>/public/` (as /files/...) or `sites/assets`. A secret file there is
+	world-readable whatever its mode (leak hunt 2026-10-29)."""
+	jalur = os.path.abspath(jalur)
+	while not os.path.lexists(jalur) and os.path.dirname(jalur) != jalur:
+		jalur = os.path.dirname(jalur)
+	bagian = os.path.realpath(jalur).split(os.sep)
+	for i, b in enumerate(bagian):
+		if b == "sites" and i + 1 < len(bagian) and (
+			bagian[i + 1] == "assets" or (i + 2 < len(bagian) and bagian[i + 2] == "public")
+		):
+			return True
+	return False
+
+
+def _cek_tidak_publik(jalur: str, apa: str) -> None:
+	if _di_publik(jalur):
+		_tolak(f"{apa} tidak boleh di folder yang dilayani web (sites/<site>/public atau sites/assets).")
+
+
 # --- mode switch ---------------------------------------------------------------------------------------------
 
 
@@ -99,6 +120,7 @@ class Keluaran:
 		if not isinstance(jalur, str) or not jalur or "\x00" in jalur:
 			_tolak("Jalur berkas rahasia tidak valid.")
 		jalur = os.path.abspath(jalur)
+		_cek_tidak_publik(jalur, "Berkas rahasia")
 		if os.path.islink(jalur):
 			_tolak("Berkas rahasia tidak boleh berupa symlink.")
 		if not os.path.isdir(os.path.dirname(jalur)):
@@ -224,6 +246,7 @@ def _normal(developer, pemilik, replikasi_email, token_ke) -> dict:
 	if not repl["ada"]:
 		repl["email"] = akun._email(replikasi_email or f"replikasi@{site}", "pasang")
 		repl["token"] = os.path.abspath(token_ke or frappe.get_site_path("private", "bpt_replikasi.token"))
+		_cek_tidak_publik(repl["token"], "Berkas token")
 		if repl["email"] in dipakai or frappe.db.exists("User", repl["email"]):
 			_tolak(f"{repl['email']} sudah ada. Pakai REPLIKASI_EMAIL lain.")
 		if os.path.lexists(repl["token"]):
@@ -453,6 +476,20 @@ def onprem(
 # --- verification ----------------------------------------------------------------------------------------------
 
 
+def _konfig_site() -> dict:
+	"""The site's own site_config.json, read from the file (not common_site_config.json, not the merged
+	`frappe.conf`), with `konfig_uji` overrides on top (None = unset)."""
+	import json
+
+	try:
+		with open(frappe.get_site_path("site_config.json")) as f:
+			dasar = json.load(f)
+	except (OSError, ValueError):
+		dasar = {}
+	dasar.update({k: v for k, v in replikasi._UJI.items() if v is not None})
+	return dasar
+
+
 def periksa(peran: str, salinan_nanti: int = 0) -> dict:
 	"""State assertions after a setup: raises ValidationError listing every failure, else returns
 	`{"ok": [...], "belum": [...]}` (`belum` = what the next phase still has to set)."""
@@ -469,6 +506,12 @@ def periksa(peran: str, salinan_nanti: int = 0) -> dict:
 		k for k, v in akun.setelan_2fa(target).items() if frappe.db.get_single_value("System Settings", k) != v
 	]
 	cek(not salah, "setelan 2FA terpasang" + (f" (belum: {', '.join(salah)})" if salah else ""))
+	# a converted tunggal site may still hold accounts of the other side and the demo password
+	terlarang = sorted(
+		u for u in frappe.get_all("User", {"enabled": 1}, pluck="name") if akun.user_terlarang(u)
+	)
+	cek(not terlarang, "tidak ada akun aktif dengan peran terlarang untuk mode ini" + (f" ({', '.join(terlarang[:5])})" if terlarang else ""))
+	cek("bpt_demo_sandi" not in _konfig_site(), "bpt_demo_sandi tidak ada di site_config.json site ini")
 	pengelola = frappe.get_all(
 		"Has Role", {"role": akun.SYSMAN, "parenttype": "User", "parent": ("not in", ("Administrator", "Guest"))},
 		pluck="parent",
@@ -569,6 +612,46 @@ def _check_awal():
 	], "bpt.pasang must not be whitelisted"
 
 
+def _tambah_peran_sql(user: str, role: str) -> None:
+	"""Give `user` a Has Role row without any hook (like e2e check 6): the way a converted site keeps a role."""
+	frappe.get_doc(
+		{"doctype": "Has Role", "name": frappe.generate_hash(length=10), "parent": user, "parenttype": "User",
+		 "parentfield": "roles", "role": role}
+	).db_insert()
+
+
+def _check_aman(tmp: str) -> None:
+	"""Shared by both parts: the secret files may not sit where nginx serves them, and `periksa`'s two
+	converted-site rules (a role the mode forbids, `bpt_demo_sandi`)."""
+	pub = os.path.join(tmp, "bench", "sites", "x.localhost", "public")
+	os.makedirs(pub)
+	os.makedirs(os.path.join(tmp, "bench", "sites", "assets"))
+	os.makedirs(os.path.join(tmp, "bench", "sites", "x.localhost", "private"))
+	assert _di_publik(os.path.join(pub, "s.txt")) and _di_publik(os.path.join(pub, "baru", "dalam", "s.txt"))
+	assert _di_publik(os.path.join(tmp, "bench", "sites", "assets", "s.txt"))
+	assert not _di_publik(os.path.join(tmp, "bench", "sites", "x.localhost", "private", "s.txt"))
+	assert not _di_publik(os.path.join(tmp, "s.txt"))
+	_ditolak(lambda: Keluaran(os.path.join(pub, "s.txt")))
+	assert not os.path.lexists(os.path.join(pub, "s.txt"))
+	os.symlink(pub, os.path.join(tmp, "ke-publik"))  # a link into public/ is judged by its real path
+	_ditolak(lambda: Keluaran(os.path.join(tmp, "ke-publik", "s.txt")))
+	assert _di_publik(frappe.get_site_path("public", "s.txt"))
+	# periksa: a user with a role of the other side, and the demo password in the site's own config
+	u = "terlarang.cek@contoh.invalid"
+	frappe.get_doc(
+		{"doctype": "User", "email": u, "first_name": "T", "send_welcome_email": 0, "roles": [{"role": akun.SYSMAN}]}
+	).insert(ignore_permissions=True)
+	frappe.db.savepoint("pasang_terlarang")
+	_tambah_peran_sql(u, "Pertamina" if mode() == "sumber" else modul_peran.PEMILIK)
+	assert akun.user_terlarang(u)
+	teks = _ditolak(lambda: periksa("cloud" if mode() == "sumber" else "onprem", salinan_nanti=1))
+	assert "peran terlarang" in teks and u in teks, teks
+	frappe.db.rollback(save_point="pasang_terlarang")
+	with replikasi.konfig_uji(bpt_demo_sandi="x"):
+		teks = _ditolak(lambda: periksa("cloud" if mode() == "sumber" else "onprem", salinan_nanti=1))
+		assert "bpt_demo_sandi" in teks, teks
+
+
 def _check_onprem():
 	import io
 	import shutil
@@ -593,6 +676,7 @@ def _check_onprem():
 		with replikasi.konfig_uji(bpt_mode="salinan"):
 			assert _klien_ok(), "onprem.localhost needs bpt_salinan_* (tools/e2e_salinan.sh setup) for this check"
 			assert not ada(dev, adm)
+			_check_aman(tmp)
 			h1 = onprem(dev, adm, sandi_ke=rahasia)
 			s1 = {(s["langkah"], s["target"]): s["hasil"] for s in h1["langkah"]}
 			assert s1[("developer", dev)] == s1[("admin_pertamina", adm)] == "dibuat", s1
@@ -699,6 +783,7 @@ def _check_cloud():
 			assert p["otp_administrator"] == ("sudah" if _enrol_admin() else "dibuat")
 			assert p["replikasi"] in ("sudah", "dibuat") and p["developer"] == "dibuat"
 			assert not ada(dev, own)
+			_check_aman(tmp)
 
 			# first run: developer and owner made, the file holds two passwords, mode 0600
 			h1 = cloud(dev, baris_own, sandi_ke=rahasia, _lewati=lewati)
@@ -841,6 +926,11 @@ def _check_cloud():
 			# the replication step: commit, show our secrets, then buat_klien. `commit` is faked: no real commit.
 			frappe.db.delete("Has Role", {"role": replikasi.PERAN, "parenttype": "User"})
 			token = os.path.join(tmp, "token.txt")
+			# a token file inside public/ or assets (served by nginx) is refused before any write
+			publik = os.path.join(frappe.get_site_path("public"), "bpt_replikasi.token")
+			_ditolak(lambda: _normal("dev.cek5@contoh.invalid", None, None, publik))
+			_ditolak(lambda: cloud("dev.cek5@contoh.invalid", token_ke=publik, sandi_ke=rahasia, _lewati=("otp_administrator",)))
+			assert not ada("dev.cek5@contoh.invalid") and not os.path.lexists(publik)
 			asli_klien, asli_komit, asli_atur = sumber.buat_klien, frappe.db.commit, peran.atur
 			urutan = []
 			frappe.db.commit = lambda *a, **k: urutan.append("commit")
@@ -901,6 +991,41 @@ def _check_cloud():
 			os.symlink(rahasia, os.path.join(tmp, "taut"))
 			_ditolak(lambda: Keluaran(os.path.join(tmp, "taut")))
 			_ditolak(lambda: Keluaran(tmp))
+
+			# buat_klien itself (real one, commit faked): refuses an existing file and a symlink BEFORE any
+			# database write; a new path gets key:secret 0600; a failed commit removes the file again
+			klien = "klien.cek@contoh.invalid"
+			ada_berkas = os.path.join(tmp, "ada.token")
+			with open(ada_berkas, "w") as f:
+				f.write("lama\n")
+			taut = os.path.join(tmp, "taut.token")
+			os.symlink(os.path.join(tmp, "target.token"), taut)
+			frappe.db.commit = lambda *a, **k: urutan.append("commit")
+			try:
+				for jalur in (ada_berkas, taut, os.path.join(tmp, "tidak-ada", "t.token")):
+					urutan.clear()
+					_ditolak(lambda j=jalur: sumber.buat_klien(klien, j))
+					assert not frappe.db.exists("User", klien) and urutan == [], "buat_klien wrote before refusing"
+				assert open(ada_berkas).read() == "lama\n" and not os.path.lexists(os.path.join(tmp, "target.token"))
+				baru_token = os.path.join(tmp, "baru.token")
+				sumber.buat_klien(klien, baru_token)
+				assert stat.S_IMODE(os.stat(baru_token).st_mode) == 0o600 and urutan == ["commit"]
+				assert open(baru_token).read().strip().count(":") == 1
+				# a failing commit: the file goes, nothing is committed (the rollback ends this check's writes)
+				gagal_token = os.path.join(tmp, "gagal.token")
+
+				def _komit_gagal(*a, **k):
+					raise RuntimeError("komit gagal")
+
+				frappe.db.commit = _komit_gagal
+				try:
+					sumber.buat_klien("klien2.cek@contoh.invalid", gagal_token)
+					raise AssertionError("expected RuntimeError")
+				except RuntimeError:
+					pass
+				assert not os.path.lexists(gagal_token), "a failed buat_klien left its key file"
+			finally:
+				frappe.db.commit = asli_komit
 	finally:
 		sys.stdout = asli_out
 		frappe.db.rollback()

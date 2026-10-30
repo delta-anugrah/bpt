@@ -177,6 +177,8 @@ if not keadaan().get("isi_awal"):
 	simpan("isi_awal", nowdate())
 KLIEN = "replikasi@onprem.invalid"
 if not frappe.db.exists("User", KLIEN) or not os.path.exists(os.path.join(E, "token")):
+	if os.path.lexists(os.path.join(E, "token")):
+		os.remove(os.path.join(E, "token"))  # buat_klien writes a new file, never over one
 	print(sumber.buat_klien(KLIEN, os.path.join(E, "token")))
 # today's stock closed for SMD (seed_demo(days=1) closes none): consumables in, the day's cylinders received, so
 # its passed cylinders are in the gudang and a DO can ship them (pengiriman.validate)
