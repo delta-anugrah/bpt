@@ -1,8 +1,9 @@
 """Dasbor Proses (Laporan): the retest processes in charts, for the BPTs the user may read (Jesse 2026-10-22).
 
-Purging (the gas evacuated at station 3), leak test, sandblast and painting, plus the day's lolos/afkir, from Retest
-Tabung's own fields (never the Jejak trail's step numbers: older trails had 14 steps). Every chart is one function in
-GRAFIK: add a chart by adding a function that returns {bagian, judul, keterangan, type, data, ...} for frappe-charts.
+Purging (the gas evacuated at the evacuation station), leak test, sandblast and painting, plus the day's lolos/afkir,
+from Retest Tabung's own fields (never the Jejak trail's step numbers: each BPT numbers its own layout, setup._tata).
+Every chart is one function in GRAFIK: add a chart by adding a function that returns {bagian, judul, keterangan, type,
+data, ...} for frappe-charts.
 """
 
 import frappe
@@ -49,7 +50,9 @@ def data(from_date=None, to_date=None, plant_floor=None) -> dict:
 	if pfs:
 		v = {"pfs": pfs, "dari": dari, "sampai": sampai}
 		w = "plant_floor in %(pfs)s and tanggal between %(dari)s and %(sampai)s"
-		lewat = "ifnull(alasan_afkir, '') in ('Bocor', 'Pengembangan')"  # afkir before the blast (station 9)
+		# afkir before the blast. ponytail: the default line's order; SMD weighs before it blasts, so its few Berat afkirs
+		# (~1 %) count as blasted here and in peran._cek_dasbor. Per-BPT order (Workstation.bpt_kunci) if that matters.
+		lewat = "ifnull(alasan_afkir, '') in ('Bocor', 'Pengembangan')"
 		kolom = f"""count(*) n, sum(status = 'Lulus') lulus, sum(status = 'Afkir') afkir, sum(gas_dibuang) gas,
 			sum(gas_dibuang > 0) bergas, sum(alasan_afkir = 'Bocor') bocor, sum(not {lewat} and ifnull(kelas, '') != 'R1') blast,
 			sum(not {lewat} and kelas = 'R1') r1, sum({lewat}) sebelum, sum(tebal_cat) cat, sum(tebal_cat > 0) dicat, """ + ", ".join(f"sum(alasan_afkir = '{a}') `{a}`" for a in ALASAN)
@@ -110,7 +113,7 @@ def afkir_alasan(c):
 
 
 def gas_per_hari(c):
-	return {"bagian": "Evakuasi gas (purging)", "judul": "Gas dibuang per hari (kg)", "keterangan": "Sisa LPG yang dievakuasi di stasiun 3",
+	return {"bagian": "Evakuasi gas (purging)", "judul": "Gas dibuang per hari (kg)", "keterangan": "Sisa LPG yang dievakuasi di stasiun evakuasi gas",
 		"type": "bar", "data": {"labels": _hari(c), "datasets": [{"name": "Gas dibuang (kg)", "values": _nilai(c.hari, "gas", 1)}]}, "colors": [BIRU], **HARIAN}
 
 
@@ -127,7 +130,7 @@ def gas_sebaran(c):
 
 
 def bocor_per_hari(c):
-	return {"bagian": "Leak test", "judul": "Tabung bocor per hari", "keterangan": "Leakage test 8 kg/cm² (stasiun 4); yang bocor afkir",
+	return {"bagian": "Leak test", "judul": "Tabung bocor per hari", "keterangan": "Leakage test 8 kg/cm²; yang bocor afkir",
 		"type": "bar", "data": {"labels": _hari(c), "datasets": [{"name": "Bocor", "values": _nilai(c.hari, "bocor")}]}, "colors": [MERAH], **HARIAN}
 
 

@@ -4,14 +4,16 @@ import { mount as mount14 } from "./bpt_live/twin14.js";
 import { mountPeta } from "./bpt_live/peta.js";
 
 frappe.provide("bpt.live");
-// BPTs that keep the 14-station twin (tools/port_twin14.py), by BPT code; the rest get the 18-station one (Jesse 2026-10-21)
+// BPTs that keep the 14-station twin (tools/port_twin14.py), by BPT code; the rest get the default (19-station) one (Jesse 2026-10-21)
 const TWIN_14 = new Set(["SMD"]);
 // Pertamina's list of registered BPTs is Pertamina's view of its network: bpt.api.peta sends it only to its roles (and
 // System Managers; a MOR user only its MOR's rows), never in this bundle, which anyone can download (audit 2026-10-26)
 // Map copies (Jesse 2026-10-22): a registered BPT with coordinates and no records of its own is a site too, a copy of its
 // MOR's real BPT (the template) with the numbers scaled by a factor fixed per name (0.55-1.45) and the pass rate moved by up
 // to 0.6 points. No records: only the map and the twin know them (not the Asisten, Laporan or lists), and nothing in a
-// copy's twin links to the template's records. `maya` holds the template's name.
+// copy's twin links to the template's records. `maya` holds the template's name. A copy gets the default (19-station) twin, so
+// its template is a BPT on that twin (not in TWIN_14), its MOR's if it has one (Jesse 2026-10-29); a MOR 3 user sees only
+// Sumedang, whose 18 stations then go on the default twin by role (salin).
 const acak = (nama) => [...nama].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261022) >>> 0;
 const faktor = (nama) => 0.55 + ((acak(nama) % 1000) / 1000) * 0.9;
 function skala(k = {}, nama) {
@@ -46,7 +48,8 @@ function denganSalinan(real, mor, terdaftar = []) {
 	const salinan = terdaftar
 		.filter((t) => t.lat != null && t.lon != null && (!mor || t.mor === +mor) && !ada.has(t.nama.toUpperCase()))
 		.flatMap((t) => {
-			const pola = real.find((s) => +s.mor === t.mor) || real[0];
+			const pola = real.find((s) => +s.mor === t.mor && !TWIN_14.has(s.kode)) || real.find((s) => !TWIN_14.has(s.kode))
+				|| real.find((s) => +s.mor === t.mor) || real[0];
 			return pola ? [{ name: t.nama, kode: kodeDari(t.nama, pakai), area: t.kota, mor: t.mor, lintang: t.lat, bujur: t.lon,
 				date_label: pola.date_label, data_contoh: pola.data_contoh, kpis: skala(pola.kpis, t.nama), maya: pola.name }] : [];
 		});
@@ -56,8 +59,9 @@ function denganSalinan(real, mor, terdaftar = []) {
 const salin = (snap, s) => ({
 	...snap,
 	plant: { ...snap.plant, name: s.name, kode: s.kode, area: s.area },
-	// the stations run: the template's live faults are its own, not every copy's
-	stations: (snap.stations || []).map((st) => ({ ...st, workstation: null, status: "Production", berhenti_sejak: null })),
+	// only each station's number and role (kunci): the twin keeps its own §7 names, modes and operators, not the template's
+	// (Sumedang's 14 would name the sandblaster "Seal Tape Katup"), and they run: the template's live faults are its own
+	stations: (snap.stations || []).map(({ no, kunci }) => ({ no, kunci, status: "Production" })),
 	kpis: skala(snap.kpis, s.name),
 	per_station: Object.fromEntries(Object.entries(snap.per_station || {}).map(([n, v]) => [n, Math.round(v * faktor(s.name))])),
 	recent: [],
@@ -246,7 +250,7 @@ bpt.live.halaman = (host) => {
 			kosong("");
 			// each BPT's simulated cylinders move their own way (seed from its name); scrolling out past the limit opens the map
 			const seed = [...pf].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261013);
-			// a copy gets the 18-station twin whatever its initials spell
+			// a copy gets the default (19-station) twin whatever its initials spell
 			twin = (!salinan && TWIN_14.has(snapshot.plant.kode) ? mount14 : mount)(host, { ...opsi, snapshot, seed, onPeta: sites.length >= 2 ? keMap : undefined });   // its own intro is the dive from high above
 			twin.pause();     // ...held under the logo, so the dive in starts the moment the logo goes
 			geser();

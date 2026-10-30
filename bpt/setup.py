@@ -1,4 +1,5 @@
 import random
+import re
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
@@ -33,10 +34,12 @@ SITUS = [
 	_S("PT Ambon Manise Gas", "AMB", "Kota Ambon", "Maluku", 8, -3.70, 128.18, 38, 0.80),
 ]
 # The 18 stations of Panduan BPT 2025 §7, in its order (~/Desktop/MotionClone/_library/pertamina/STANDARD.md; the twin's
-# layout is MotionClone/bpt-overhaul/research/standard_relayout.md). (number, name as the standard writes it, workstation
-# type, fixed operators). Manual = operators run it. No annealing: the standard allows a BPT without it (§2.1).
-# Operators per station = the rebuilt twin's ST[k].ops (Ops column of standard_relayout.md), 17 in total; the troli
-# operator counts at station 13, so the plant floor's `bpt_operator_keliling` is 0.
+# layout is MotionClone/bpt-overhaul/research/standard_relayout.md), plus the seal tape split out of §7.18 Pasangan Valve
+# as its own station 16, two bench machines in the ruang ganti as at Sumedang (Jesse 2026-10-29): 19 in all.
+# (number, name as the standard writes it, workstation type, fixed operators). Manual = operators run it. No annealing:
+# the standard allows a BPT without it (§2.1). Operators per station = the rebuilt twin's ST[k].ops, 18 in total (the
+# seal-tape operator moved from Pasangan Valve to station 16, with a second beside them); the troli operator counts at
+# station 13, so the plant floor's `bpt_operator_keliling` is 0.
 STATIONS = [
 	(1, "Membongkar dan Memuat Tabung", "Manual", 2),
 	(2, "Seleksi Tabung", "Manual", 1),
@@ -53,33 +56,116 @@ STATIONS = [
 	(13, "Penambahan Plat Balancer", "Manual", 3),
 	(14, "Stamping / Pemarkaan", "Manual", 1),
 	(15, "Pengecatan dan Penyablonan Tabung", "Manual", 3),
-	(16, "Pasangan Valve", "Otomatis", 1),
-	(17, "Leakage Test Akhir", "Otomatis", 0),
-	(18, "Penimbangan Akhir · Uji Kualitas Cat", "Otomatis", 1),
+	(16, "Seal Tape Valve", "Manual", 2),
+	(17, "Pasangan Valve", "Otomatis", 0),
+	(18, "Leakage Test Akhir", "Otomatis", 0),
+	(19, "Penimbangan Akhir · Uji Kualitas Cat", "Otomatis", 1),
 ]
-SUMBER = {
-	1: "Truk SPBE · troli",
-	2: "Pemindai seri · timbangan digital",
-	3: "Mesin evakuasi gas · sensor tekanan",
-	4: "Bak test · sensor tekanan",
-	5: "Mesin buka/pasang valve",
-	6: "Valve tester",
-	7: "Mesin press · kamera",
-	8: "Kit audit S1 · CAM 1",
-	9: "Mesin sandblasting",
-	10: "Metal thickness gauge (ultrasonik)",
-	11: "Kamera inspeksi",
-	12: "PERTA PAS · CAM 2 · 0,002 kg",
-	13: "Stasiun las · timbang ulang",
-	14: "Alat stamping · foto",
-	15: "Booth cat · konveyor gantung",
-	16: "Mesin pasang valve · torsi meter",
-	17: "Bak test · sensor tekanan",
-	18: "Timbangan inline · coating thickness tester",
+# Each station's role in BPT Live (= the standalone's ST[k].key). The twins match a Workstation record by this key, not
+# by its number: layouts number differently, and by number the 18-station twin labelled its sandblaster "Seal Tape
+# Katup" (Jesse 2026-10-29). Stored on the Workstation as `bpt_kunci`; the seed and the rules (rbs.TANPA,
+# rbs.LANGKAH_AFKIR, stok.PEMAKAIAN) go by it too, so each layout keeps its own numbers.
+KUNCI = {
+	1: "bongkar", 2: "seleksi", 3: "evak", 4: "leak", 5: "valve", 6: "vtest", 7: "press", 8: "hydro", 9: "blast",
+	10: "ut", 11: "dalam", 12: "pas", 13: "las", 14: "stamp", 15: "cat", 16: "seal", 17: "pasang", 18: "leak2",
+	19: "akhir",
 }
-# minutes from the weighing (station 12, PERTA PAS) to each station; the troli and the paint chain add the waits
-MENIT = {1: -23.8, 2: -22.2, 3: -17.6, 4: -15.4, 5: -14, 6: -12.1, 7: -11.2, 8: -8.1, 9: -3.8, 10: -2.2, 11: -1.3, 12: 0,
-	13: 9.3, 14: 11.9, 15: 46.8, 16: 66.4, 17: 69.2, 18: 75.4}
+# the trail's source per station role
+SUMBER = {
+	"bongkar": "Truk SPBE · troli",
+	"seleksi": "Pemindai seri · timbangan digital",
+	"evak": "Mesin evakuasi gas · sensor tekanan",
+	"leak": "Bak test · sensor tekanan",
+	"valve": "Mesin buka/pasang valve",
+	"vtest": "Valve tester",
+	"press": "Mesin press · kamera",
+	"hydro": "Kit audit S1 · CAM 1",
+	"blast": "Mesin sandblasting",
+	"ut": "Metal thickness gauge (ultrasonik)",
+	"dalam": "Kamera inspeksi",
+	"pas": "PERTA PAS · CAM 2 · 0,002 kg",
+	"las": "Stasiun las · timbang ulang",
+	"stamp": "Alat stamping · foto",
+	"cat": "Booth cat · konveyor gantung",
+	"seal": "2 mesin seal tape · ruang ganti",  # tapered valves get seal tape, 3-4 threads left showing (§7.18 p.67)
+	"pasang": "Mesin pasang valve · torsi meter",
+	"leak2": "Bak test · sensor tekanan",
+	"akhir": "Timbangan inline · coating thickness tester",
+}
+# minutes from the weighing (PERTA PAS, `pas`) to each station; the troli and the paint chain add the waits
+MENIT = {
+	"bongkar": -23.8, "seleksi": -22.2, "evak": -17.6, "leak": -15.4, "valve": -14, "vtest": -12.1, "press": -11.2,
+	"hydro": -8.1, "blast": -3.8, "ut": -2.2, "dalam": -1.3, "pas": 0, "las": 9.3, "stamp": 11.9, "cat": 46.8,
+	"seal": 64.9, "pasang": 66.4, "leak2": 69.2, "akhir": 75.4,
+}
+# PT Sumedang Indah's own layout (Jesse 2026-10-29: Panduan BPT 2025 is a guide, a BPT's layout is its owner's). Its twin
+# (twin14.js, tools/bpt_live_14.html) keeps its building, lines and order, plus four stations on the cylinders' paths:
+# Stamping after Plat + Las, Tebal Plat and Cek Bagian Dalam after the blast, Pasang Katup before the second leak test.
+# No Seleksi station: Cek Berat does it. It weighs before it checks the plate, so _buat_retest never makes a cylinder
+# that fails both (rbs names the plate first). Paint thickness is its own station, on 1 cylinder in 20. Operators =
+# twin14's ST.ops, 11, plus 2 roaming ones (seal tape, receiving and loading): `bpt_operator_keliling` 2.
+STATIONS_SMD = [
+	(1, "Pengosongan Gas", "Otomatis", 0),
+	(2, "Uji Kebocoran", "Otomatis", 0),
+	(3, "Uji Hidrostatik", "Otomatis", 0),
+	(4, "Cek Fisik", "Otomatis", 0),
+	(5, "Cek Berat", "Otomatis", 0),
+	(6, "Plat + Las", "Manual", 2),
+	(7, "Stamping", "Manual", 1),
+	(8, "Lepas Katup", "Otomatis", 0),
+	(9, "Uji Katup", "Otomatis", 0),
+	(10, "Seal Tape Katup", "Manual", 2),
+	(11, "Sandblast", "Manual", 1),
+	(12, "Tebal Plat", "Manual", 1),
+	(13, "Cek Bagian Dalam", "Manual", 1),
+	(14, "Cat Ulang", "Manual", 2),
+	(15, "Pasang Katup", "Otomatis", 0),
+	(16, "Uji Kebocoran Ulang", "Otomatis", 0),
+	(17, "Tebal Cat", "Manual", 1),
+	(18, "Timbang Akhir", "Manual", 0),
+]
+KUNCI_SMD = {
+	1: "evak", 2: "leak", 3: "hydro", 4: "press", 5: "pas", 6: "las", 7: "stamp", 8: "valve", 9: "vtest", 10: "seal",
+	11: "blast", 12: "ut", 13: "dalam", 14: "cat", 15: "pasang", 16: "leak2", 17: "tebalcat", 18: "akhir",
+}
+# its sources are twin14's ST[k].src (tools/bpt_live_14.html)
+SUMBER_SMD = {
+	"evak": "Rak purging · sensor tekanan",
+	"leak": "Rangka uji bocor 2 jalur · sensor (= stasiun 16)",
+	"hydro": "Kit audit S1 · CAM 1",
+	"press": "Press straightener · kamera",
+	"pas": "PERTA PAS · CAM 2 · timbangan",
+	"las": "Gudang las · 2 operator las + 1 operator troli",
+	"stamp": "Alat stamping · foto",
+	"valve": "Mesin lepas katup",
+	"vtest": "Bangku uji katup",
+	"seal": "2 mesin seal tape · 2 operator keliling",
+	"blast": "Shot blasting · 1 operator mesin",
+	"ut": "Metal thickness gauge (ultrasonik)",
+	"dalam": "Kamera inspeksi",
+	"cat": "Booth cat · 2 operator (1 gantung, 1 semprot)",
+	"pasang": "Mesin pasang katup · torsi meter",
+	"leak2": "Rangka uji bocor 2 jalur · sensor (= stasiun 2)",
+	"tebalcat": "Alat ukur tebal cat",
+	"akhir": "Timbangan inline · muat ke truk oleh operator keliling",
+}
+MENIT_SMD = {
+	"evak": -6, "leak": -4.5, "hydro": -3, "press": -1.5, "pas": 0, "las": 8, "stamp": 11, "valve": 14, "vtest": 15,
+	"seal": 16, "blast": 20, "ut": 22, "dalam": 23.5, "cat": 35, "pasang": 48, "leak2": 50, "tebalcat": 52, "akhir": 55,
+}
+# A BPT's layout by its code; every other BPT has the default one. Its stations (number, name, type, operators), their
+# role keys, the trail's sources and minutes, and the plant floor's roaming operators.
+TATA_BAKU = dict(stasiun=STATIONS, kunci=KUNCI, sumber=SUMBER, menit=MENIT, keliling=0)
+TATA = {"SMD": dict(stasiun=STATIONS_SMD, kunci=KUNCI_SMD, sumber=SUMBER_SMD, menit=MENIT_SMD, keliling=2)}
+# a station's name in any layout -> its role key, for the backfill (_isi_kunci); "Seal Tape Katup" (SMD) and "Seal Tape
+# Valve" are both `seal`
+KUNCI_NAMA = {nama: t["kunci"][no] for t in (TATA_BAKU, *TATA.values()) for no, nama, _, _ in t["stasiun"]}
+
+
+def _tata(kode: str | None) -> dict:
+	return TATA.get(kode, TATA_BAKU)
+
+
 KELAS = (("R1", 0.25), ("R2", 0.10), ("R3", 0.65))  # DATA CONTOH mix; no R4 without an annealing zone
 PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
@@ -119,11 +205,19 @@ def ensure_setup():
 				dict(
 					fieldname="bpt_stasiun",
 					fieldtype="Int",
-					label="Stasiun BPT (urutan §7)",
+					label="Stasiun BPT (urutan proses)",  # SMD numbers its own order, not §7's (Jesse 2026-10-29)
 					insert_after="workstation_type",
 					in_list_view=1,
 				),
-				dict(fieldname="bpt_jumlah_operator", fieldtype="Int", label="Jumlah Operator", insert_after="bpt_stasiun"),
+				dict(
+					fieldname="bpt_kunci",
+					fieldtype="Data",
+					label="Peran Stasiun (twin)",
+					description="Peran stasiun ini di BPT Live: twin mencocokkan stasiun dengan kunci ini, bukan dengan nomornya",
+					insert_after="bpt_stasiun",
+					read_only=1,
+				),
+				dict(fieldname="bpt_jumlah_operator", fieldtype="Int", label="Jumlah Operator", insert_after="bpt_kunci"),
 				dict(
 					fieldname="bpt_mati_sejak",
 					fieldtype="Datetime",
@@ -157,7 +251,7 @@ def ensure_setup():
 			# the package an owner pays for, per company (Jesse 2026-10-22); peran.atur turns it into the Paket Max role
 			"Company": [
 				dict(fieldname="bpt_paket", fieldtype="Select", label="Paket PERTA PAS", options="\nPro\nMax", default="Max",
-					insert_after="abbr", description="Pro: tanpa BPT Live, Asisten BPT, Manufacturing dan Stock."),
+					insert_after="abbr", description="Pro: tanpa BPT Live, Asisten BPT, Stasiun dan Persediaan."),
 			],
 		},
 		update=True,
@@ -166,6 +260,7 @@ def ensure_setup():
 	for wtype in ("Otomatis", "Manual"):
 		if not frappe.db.exists("Workstation Type", wtype):
 			frappe.get_doc({"doctype": "Workstation Type", "workstation_type": wtype}).insert(ignore_permissions=True)
+	_isi_kunci()
 	# Read only; Administrator writes. ERPNext grants these doctypes only to its own roles. Owners and operators read
 	# stations, downtime, stock and DOs on the Max package (Paket Max), the BPT itself on both; Pertamina reads the BPT
 	# (bpt/peran.py). BPT Live and the Asisten read stations through their BPT (api.twin_snapshot, kendali_twin).
@@ -218,6 +313,21 @@ def ensure_setup():
 	_ensure_brand()
 	_login_demo()
 	peran.sinkron()
+
+
+def _kunci(nama: str) -> str | None:
+	"""A station's role key from its name, "<KODE>-NN <name>" or the bare name; None for a name of no layout."""
+	return KUNCI_NAMA.get(re.sub(r"^\S+-\d+ ", "", nama or ""))
+
+
+def _isi_kunci():
+	"""bpt_kunci for the stations made before it (Jesse 2026-10-29), read from their names. A set key is never
+	overwritten; a station whose name is of no layout keeps none, and the twin places it by number."""
+	for ws in frappe.get_all(
+		"Workstation", filters={"bpt_stasiun": (">", 0), "bpt_kunci": ("is", "not set")}, fields=["name", "workstation_name"]
+	):
+		if kunci := _kunci(ws.workstation_name):
+			frappe.db.set_value("Workstation", ws.name, "bpt_kunci", kunci, update_modified=False)
 
 
 CETAK_SEMBUNYI = {
@@ -387,6 +497,7 @@ TERJEMAHAN = {
 	"Login to {0}": "Masuk ke {0}",
 	"Collapse": "Ciutkan",  # Frappe's id file says "Jatuh" (fall) on the sidebar toggle
 	"Stock": "Persediaan",  # ERPNext's id file has it lowercase: the Stock sidebar header and desktop tile
+	"Manufacturing": "Stasiun",  # its tile and sidebar hold the stations; a BPT makes nothing (Jesse 2026-10-29)
 	"Warehouse": "Gudang",  # the id file leaves it in English: Gudang's list title and "Tambah Gudang"
 	"[Important] [AutoERP] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
 	"[Important] [ERPNext] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
@@ -466,13 +577,14 @@ def _ensure_brand():
 
 
 def seed_demo(days: int = 7, per_day: int = 1450) -> str:
-	"""Sample BPTs for the demo (DATA CONTOH): every BPT in SITUS, its company, its 18 stations (§7), its users and
-	`days` of retests ending today. Run it at the 18-station switch, after wiping the sample data (CLAUDE.md Status):
-	on a site with the old 14 stations it would add 18 new ones beside them.
+	"""Sample BPTs for the demo (DATA CONTOH): every BPT in SITUS, its company, its stations (its layout, `_tata`: the
+	default 19, §7's 18 and the seal tape; PT Sumedang Indah its own 18, Jesse 2026-10-29), its users and `days` of
+	retests ending today. A BPT that has stations keeps them; to move a BPT to another layout, wipe its stations and
+	sample data first.
 
 	Explicit only (never on install). Idempotent: companies, plants, stations and users are created once and records
-	are only seeded for a plant that has none. Bulk-inserted, so the RBS rules are applied here (same functions as
-	validate)."""
+	are only seeded for a plant that has none (their trails follow its layout). Bulk-inserted, so the RBS rules
+	are applied here (same functions as validate)."""
 	ensure_setup()
 	out = [_seed_situs(s, days, per_day) for s in SITUS]
 	_pengguna_pertamina()
@@ -485,17 +597,18 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 
 def _seed_situs(s: dict, days: int, per_day: int) -> str:
 	_pastikan_situs(s)
-	pf = s["pf"]
-	for no, name, wtype, ops in STATIONS:
-		wname = f"{s['kode']}-{no:02d} {name}"
-		if not frappe.db.exists("Workstation", wname):
+	pf, t = s["pf"], _tata(s["kode"])
+	# only a BPT with no stations: an older layout would otherwise get the new one beside it (Jesse 2026-10-29)
+	if not frappe.db.exists("Workstation", {"plant_floor": pf, "bpt_stasiun": (">", 0)}):
+		for no, name, wtype, ops in t["stasiun"]:
 			frappe.get_doc(
 				{
 					"doctype": "Workstation",
-					"workstation_name": wname,
+					"workstation_name": f"{s['kode']}-{no:02d} {name}",
 					"plant_floor": pf,
 					"workstation_type": wtype,
 					"bpt_stasiun": no,
+					"bpt_kunci": t["kunci"][no],
 					"bpt_jumlah_operator": ops,
 					"production_capacity": 1,
 					"status": "Production",
@@ -552,7 +665,7 @@ def _pastikan_situs(s: dict):
 				"bpt_kota": s["kota"],
 				"bpt_wilayah": s["wilayah"],
 				"bpt_target_harian": 2000,
-				"bpt_operator_keliling": 0,
+				"bpt_operator_keliling": _tata(s["kode"])["keliling"],
 				"bpt_data_contoh": 1,
 				**letak,
 			}
@@ -625,8 +738,12 @@ def _pengguna_pertamina():
 def _buat_retest(
 	pf: str, days: int, per_day: int, seed: int, kode: str = "SMD", n0: int = 0, used: set | None = None
 ) -> tuple[list, list, list]:
-	"""`days` of sample retests ending today, with their cylinders and §7 trails, as rows for bulk insert. No writes.
-	RTB names start after `n0`; cylinder codes avoid `used` (another BPT's)."""
+	"""`days` of sample retests ending today, with their cylinders and trails, as rows for bulk insert. No writes.
+	The trails follow the BPT's layout (`_tata(kode)`): its numbers and names, every rule by role key. RTB names start
+	after `n0`; cylinder codes avoid `used` (another BPT's)."""
+	t = _tata(kode)
+	no = {kunci: k for k, kunci in t["kunci"].items()}  # role key -> this layout's station number
+	cat_akhir = "tebalcat" not in no  # the default's final weighing also checks the paint; SMD has its own station
 	rng, today, now = random.Random(seed), getdate(nowdate()), now_datetime()
 	std = {"creation": now, "modified": now, "owner": "Administrator", "modified_by": "Administrator", "docstatus": 0}
 	tabung, retest, jejak, used = [], [], [], set(used or ())
@@ -644,34 +761,39 @@ def _buat_retest(
 			kelas = rng.choices([k for k, _ in KELAS], [w for _, w in KELAS])[0]
 			gas = gas_contoh(name)
 			uji_tekan = kelas != "R2"  # R2 (repaint only) skips the functional test (§7.9)
-			# the checks in §7 order; a cylinder that fails one never reaches the next
+			# every reading first; a cylinder that fails a check never reaches the stations after it, which keep none
 			bocor = rng.random() < 0.005
 			p1, p2 = (rng.randint(30, 36), rng.randint(0, 2)) if uji_tekan else (None, None)
 			if uji_tekan and not bocor and rng.random() < 0.0065:
 				p2 = rng.randint(4, 5)
-			if bocor:  # afkir at the leak test (4): never reaches uji tekan (8), so no readings (api functional_test)
+			if bocor:  # afkir at the leak test: never reaches uji tekan, so no readings (api functional_test)
 				p1 = p2 = None
 			tebal = round(rng.uniform(1.80, 1.90) if rng.random() < 0.003 else rng.uniform(1.95, 2.30), 3)
-			alasan = rbs.alasan_afkir(None, p1, p2, bocor, tebal)
-			g = None
-			if not alasan:  # weighed at PERTA PAS in 2 g steps (0,002 kg, §5.14)
-				g = 2 * round((rng.uniform(4640, 4749) if rng.random() < 0.013 else rng.uniform(4760, 5040)) / 2)
-				alasan = rbs.alasan_afkir(g, p1, p2, bocor, tebal)
+			# weighed at PERTA PAS in 2 g steps (0,002 kg, §5.14)
+			g = 2 * round((rng.uniform(4640, 4749) if rng.random() < 0.013 else rng.uniform(4760, 5040)) / 2)
+			if tebal < rbs.TEBAL_MIN and rbs.jumlah_plat(g) > rbs.PLAT_MAKS:
+				# never both: rbs names the thin plate (§7 order), SMD weighs first and would stop at Berat (Jesse 2026-10-29)
+				g = 2 * round(rng.uniform(4760, 5040) / 2)
+			alasan = rbs.alasan_afkir(g, p1, p2, bocor, tebal)
+			last = no[rbs.LANGKAH_AFKIR[alasan]] if alasan else len(t["stasiun"])
+			g = g if no["pas"] <= last else None  # afkir before PERTA PAS: never weighed
 			plat = rbs.jumlah_plat(g) if g else None
-			akhir = rbs.berat_akhir(g) if g and not alasan else None
+			akhir = rbs.berat_akhir(g) if g else None  # after welding; an afkir's record keeps none (validate)
 			lane = rbs.jalur(g, p1, p2)
 			cat = rng.randint(48, 85) if kelas != "R1" and not alasan else 0  # R1 is only screen-printed
-			valve = not bocor and rng.random() < 0.04
-			stempel = f"{add_years(day, rbs.INTERVAL_TAHUN):%m%y}-{kode}" if not alasan and kelas != "R2" else ""
+			uji_cat = bool(cat) and random.Random(name + ":tebalcat").random() < 0.05  # SMD's Tebal Cat: 1 in 20
+			valve = no["vtest"] <= last and rng.random() < 0.04
+			# SMD stamps before it checks the plate, so its Tebal Plat afkirs carry a stamp too
+			stempel = f"{add_years(day, rbs.INTERVAL_TAHUN):%m%y}-{kode}" if no["stamp"] <= last and kelas != "R2" else ""
 			retest.append(
 				{
 					**std, "name": name, "tabung": code, "plant_floor": pf, "waktu_baca": waktu, "tanggal": day, "retest_ke": 1,
 					"kelas": kelas, "status": "Afkir" if alasan else "Lulus", "alasan_afkir": alasan or "", "jalur_pas": lane,
 					"source": "Mesin", "gas_dibuang": gas,
 					# numeric columns are NOT NULL DEFAULT 0 and bulk_insert skips the None -> 0 a normal insert does
-					"bocor_awal": int(bocor), "valve_diganti": int(valve), "tebal_plat": 0 if alasan in ("Bocor", "Pengembangan") else tebal,
+					"bocor_awal": int(bocor), "valve_diganti": int(valve), "tebal_plat": tebal if no["ut"] <= last else 0,
 					"berat_tertulis": 5.0, "berat_aktual": g / 1000 if g else 0, "jumlah_plat": plat or 0,
-					"berat_akhir": akhir / 1000 if akhir else 0, "p1": p1 or 0, "p2": p2 or 0,
+					"berat_akhir": akhir / 1000 if akhir and not alasan else 0, "p1": p1 or 0, "p2": p2 or 0,
 					"persen_pengembangan": rbs.persen_pengembangan(p1, p2), "tebal_cat": cat,
 					"torsi_valve": rbs.TORSI if not alasan else 0, "kode_stempel": stempel, "stempel_terbaca": int(bool(stempel)),
 				}
@@ -684,60 +806,129 @@ def _buat_retest(
 					"jumlah_retest": 1,
 				}
 			)
-			last = rbs.LANGKAH_AFKIR[alasan] if alasan else len(STATIONS)
 			awal = 2 * round(rng.uniform(5100, 5300) / 2)  # at Seleksi: still with its valve and some gas
-			r = dict(awal=awal, kelas=kelas, g=g, plat=plat, akhir=akhir, p1=p1, p2=p2, tebal=tebal, cat=cat, valve=valve, stempel=stempel, gas=gas)
+			r = dict(awal=awal, kelas=kelas, g=g, plat=plat, akhir=akhir, p1=p1, p2=p2, tebal=tebal, cat=cat, valve=valve,
+				stempel=stempel, gas=gas, cat_akhir=cat_akhir)
 			idx = 0
-			for k in range(1, last + 1):
-				if k in rbs.TANPA[kelas] or (k == 13 and not plat):  # no plates needed: no welding
+			for k, nama, _, _ in t["stasiun"][:last]:
+				kunci = t["kunci"][k]
+				# no plates needed: no welding; SMD measures the paint on a sample
+				if kunci in rbs.TANPA[kelas] or (kunci == "las" and not plat) or (kunci == "tebalcat" and not uji_cat):
 					continue
 				idx += 1
-				jam = (waktu + timedelta(minutes=MENIT[k] + rng.uniform(0, 1))).time().replace(microsecond=0)
+				jam = (waktu + timedelta(minutes=t["menit"][kunci] + rng.uniform(0, 1))).time().replace(microsecond=0)
 				gagal = k == last and alasan is not None
 				jejak.append(
 					{
 						**std, "name": f"{name}-{k:02d}", "parent": name, "parenttype": "Retest Tabung", "parentfield": "jejak_proses",
-						"idx": idx, "langkah": k, "stasiun": STATIONS[k - 1][1], "waktu": jam, "sumber": SUMBER[k],
-						"hasil": _hasil(k, r, gagal), "status": "Gagal" if gagal else "Lulus",
-						"bukti": f"IMG-{kode}-{k:02d}-{jam:%H%M%S}.jpg" if k in (8, 12) else "",
+						"idx": idx, "langkah": k, "stasiun": nama, "waktu": jam, "sumber": t["sumber"][kunci],
+						"hasil": _hasil(kunci, r, gagal), "status": "Gagal" if gagal else "Lulus",
+						"bukti": f"IMG-{kode}-{k:02d}-{jam:%H%M%S}.jpg" if kunci in ("hydro", "pas") else "",  # CAM 1, CAM 2
 					}
 				)
 	return tabung, retest, jejak
 
 
 def _check_seed():
-	"""Self-check of the sample trails, no writes: `bench --site bpt.localhost execute bpt.setup._check_seed`."""
+	"""Self-check of the sample trails, generated for every BPT in SITUS on its own layout (no writes), then of the seeded
+	stations and trails in the database: `bench --site bpt.localhost execute bpt.setup._check_seed`."""
 	from collections import Counter
 
-	tabung, retest, jejak = _buat_retest("PT Sumedang Indah", 2, 1450, 26)
-	langkah = {}
-	for j in jejak:
-		langkah.setdefault(j["parent"], []).append((j["langkah"], j["status"], j["hasil"]))
-	for r in retest:
-		jalan = langkah[r["name"]]
-		nomor = [k for k, _, _ in jalan]
-		assert nomor == sorted(nomor) and nomor[0] == 1 and all(h for _, _, h in jalan), r["name"]
-		assert not set(nomor) & rbs.TANPA[r["kelas"]], (r["name"], r["kelas"], nomor)
-		assert (13 in nomor) == bool(r["jumlah_plat"]) or r["status"] == "Afkir", r["name"]
-		assert not (r["alasan_afkir"] == "Bocor" and (r["p1"] or r["p2"])), (r["name"], "a Bocor afkir has uji tekan readings")
-		if r["status"] == "Afkir":
-			assert nomor[-1] == rbs.LANGKAH_AFKIR[r["alasan_afkir"]] and jalan[-1][1] == "Gagal", (r["name"], nomor)
-			assert [s for _, s, _ in jalan].count("Gagal") == 1
-		else:
-			assert nomor[-1] == len(STATIONS) and {s for _, s, _ in jalan} == {"Lulus"}, r["name"]
-			assert rbs.TOL_MIN <= round(r["berat_akhir"] * 1000) <= rbs.TOL_MAX and r["tebal_plat"] >= rbs.TEBAL_MIN
-			assert r["kelas"] == "R1" or r["tebal_cat"] >= rbs.CAT_MIN
-			assert bool(r["kode_stempel"]) == (r["kelas"] != "R2")
-	assert all(r["kode_stempel"].endswith("-SMD") for r in retest if r["kode_stempel"]), "stamp carries the BPT's code"
-	assert all(j["bukti"].startswith("IMG-SMD-") for j in jejak if j["bukti"])
-	alasan = Counter(r["alasan_afkir"] for r in retest if r["alasan_afkir"])
-	assert set(alasan) == set(rbs.LANGKAH_AFKIR), alasan  # every reject reason shows up in the sample
-	assert len(tabung) == len(retest) and len(STATIONS) == max(SUMBER) == max(MENIT) == 18
-	# Dasbor Proses' purging: about 10 % come in empty, the rest 0.02-0.8 kg, and station 3's trail row says how much
-	assert all(0 <= r["gas_dibuang"] <= 0.8 for r in retest) and 0.03 < sum(not r["gas_dibuang"] for r in retest) / len(retest) < 0.2
-	assert all(("kg dibuang" in h) == bool(r["gas_dibuang"]) for r in retest for k, _, h in langkah[r["name"]] if k == 3)
-	assert sum(s[3] for s in STATIONS) == 17, "the twin's ST.ops total"
-	return f"ok: {len(retest)} retests, afkir {dict(alasan)}, kelas {dict(Counter(r['kelas'] for r in retest))}"
+	# the layouts (Jesse 2026-10-29): numbered 1..N in line order, one role key per station, a source and a minute for
+	# every key (from the weighing, rising along the line), and every key the seed and the rules name
+	for t, n, ops, keliling in ((TATA_BAKU, 19, 18, 0), (TATA["SMD"], 18, 11, 2)):
+		nomor = [s[0] for s in t["stasiun"]]
+		kunci = [t["kunci"][k] for k in nomor]
+		assert nomor == list(range(1, n + 1)) and sorted(t["kunci"]) == nomor and len(set(kunci)) == n, t["kunci"]
+		assert sum(s[3] for s in t["stasiun"]) == ops and t["keliling"] == keliling, "the twin's ST.ops and roaming operators"
+		assert set(t["sumber"]) == set(t["menit"]) == set(kunci) and t["menit"]["pas"] == 0, t["menit"]
+		menit = [t["menit"][k] for k in kunci]
+		assert menit == sorted(menit) and len(set(menit)) == n, ("the trail's minutes run along the line", menit)
+		assert {*rbs.LANGKAH_AFKIR.values(), *rbs.TANPA["R1"], *rbs.TANPA["R2"], "vtest", "seal"} <= set(kunci), kunci
+		# §7's order (rbs.alasan_afkir) and the line's agree on the leak and uji tekan afkirs; the plate and the weight
+		# come in either order (SMD weighs first), and the seed never fails both
+		no = {k: i for i, k in t["kunci"].items()}
+		assert no["leak"] < no["hydro"] < min(no["ut"], no["pas"]), no
+	# the twins match station records by role key: the backfill reads every layout's names, each to its own key. SMD's
+	# seal tape and the default's share `seal`, so a MOR 3 map copy of SMD puts SMD's seal tape record on it
+	assert all(
+		_kunci(f"X-{k:02d} {nama}") == t["kunci"][k] for t in (TATA_BAKU, *TATA.values()) for k, nama, _, _ in t["stasiun"]
+	)
+	assert len(KUNCI_NAMA) == len(STATIONS) + len(STATIONS_SMD), "a station name in both layouts"
+	assert [_kunci(n) for n in ("SMD-10 Seal Tape Katup", "MBD-16 Seal Tape Valve", "MBD-09 Sandblasting Tabung", "Sandblast",
+		"SMD-12 Tebal Plat")] == ["seal", "seal", "blast", "blast", "ut"]
+	assert KUNCI[16] == KUNCI_SMD[10] == "seal" and KUNCI[17] == KUNCI_SMD[15] == "pasang", (KUNCI, KUNCI_SMD)
+	assert _kunci("MBD-09 Mesin Lain") is None and _kunci(None) is None
+
+	semua, kelas = Counter(), Counter()
+	for s in SITUS:
+		t, kode = _tata(s["kode"]), s["kode"]
+		no = {k: i for i, k in t["kunci"].items()}
+		tabung, retest, jejak = _buat_retest(s["pf"], 2, round(1450 * s["bagian"]), s["seed"], kode)
+		langkah = {}
+		for j in jejak:
+			langkah.setdefault(j["parent"], []).append((j["langkah"], j["status"], j["hasil"], j["stasiun"]))
+		cat_diuji = 0
+		for r in retest:
+			jalan = langkah[r["name"]]
+			nomor = [k for k, *_ in jalan]
+			kunci = [t["kunci"][k] for k in nomor]
+			assert nomor == sorted(set(nomor)) and nomor[0] == 1 and all(h for _, _, h, _ in jalan), r["name"]
+			assert all(nama == t["stasiun"][k - 1][1] for k, _, _, nama in jalan), (kode, r["name"], "a step under another name")
+			assert not set(kunci) & rbs.TANPA[r["kelas"]], (r["name"], r["kelas"], kunci)
+			assert ("las" in kunci) == bool(r["jumlah_plat"]) or r["status"] == "Afkir", r["name"]
+			# the readings are exactly where the trail went: SMD weighs its Tebal Plat afkirs, never measures its Berat ones
+			assert bool(r["p1"]) == ("hydro" in kunci) and bool(r["berat_aktual"]) == (no["pas"] <= nomor[-1]), r["name"]
+			assert bool(r["tebal_plat"]) == (no["ut"] <= nomor[-1]), r["name"]
+			# bulk-inserted, so no validate: the record must be what Retest Tabung.validate would derive
+			g = round(r["berat_aktual"] * 1000) or None
+			assert (rbs.alasan_afkir(g, r["p1"], r["p2"], r["bocor_awal"], r["tebal_plat"]) or "") == r["alasan_afkir"], r["name"]
+			assert rbs.jalur(g, r["p1"], r["p2"]) == r["jalur_pas"] and r["status"] == ("Afkir" if r["alasan_afkir"] else "Lulus")
+			if r["status"] == "Afkir":
+				# cut at the reason's station in the BPT's own numbering
+				assert nomor[-1] == no[rbs.LANGKAH_AFKIR[r["alasan_afkir"]]] and jalan[-1][1] == "Gagal", (r["name"], nomor)
+				assert [s for _, s, _, _ in jalan].count("Gagal") == 1
+			else:
+				assert nomor[-1] == len(t["stasiun"]) and {s for _, s, _, _ in jalan} == {"Lulus"}, r["name"]
+				# every fitted valve passes the seal tape station first, whatever the job class (Jesse 2026-10-29)
+				assert any(k == "seal" and "seal tape" in h.lower() for k, (_, _, h, _) in zip(kunci, jalan)), (r["name"], nomor)
+				assert rbs.TOL_MIN <= round(r["berat_akhir"] * 1000) <= rbs.TOL_MAX and r["tebal_plat"] >= rbs.TEBAL_MIN
+				assert r["kelas"] == "R1" or r["tebal_cat"] >= rbs.CAT_MIN
+				assert bool(r["kode_stempel"]) == (r["kelas"] != "R2")
+			if "tebalcat" in kunci:  # SMD's paint thickness: a sample of the painted cylinders that passed
+				assert r["status"] == "Lulus" and r["tebal_cat"] >= rbs.CAT_MIN, r["name"]
+				cat_diuji += 1
+		assert all(r["kode_stempel"].endswith(f"-{kode}") for r in retest if r["kode_stempel"]), "stamp carries the BPT's code"
+		assert all(j["bukti"].startswith(f"IMG-{kode}-") for j in jejak if j["bukti"])
+		alasan = Counter(r["alasan_afkir"] for r in retest if r["alasan_afkir"])
+		assert set(alasan) == set(rbs.LANGKAH_AFKIR), (kode, alasan)  # every reject reason shows up in the sample
+		assert len(tabung) == len(retest)
+		dicat = sum(r["status"] == "Lulus" and r["tebal_cat"] > 0 for r in retest)
+		assert (0.03 < cat_diuji / dicat < 0.08) if "tebalcat" in no else not cat_diuji, (kode, cat_diuji, dicat)
+		# Dasbor Proses' purging: about 10 % come in empty, the rest 0.02-0.8 kg, and the evacuation step says how much
+		assert all(0 <= r["gas_dibuang"] <= 0.8 for r in retest) and 0.03 < sum(not r["gas_dibuang"] for r in retest) / len(retest) < 0.2
+		assert all(("kg dibuang" in h) == bool(r["gas_dibuang"]) for r in retest for k, _, h, _ in langkah[r["name"]] if k == no["evak"])
+		semua += alasan
+		kelas += Counter(r["kelas"] for r in retest)
+
+	# the database: every seeded BPT's stations are its layout, and its trails name each step by that numbering
+	situs = {s["pf"]: s for s in SITUS if frappe.db.exists("Plant Floor", s["pf"])}
+	for pf, s in situs.items():
+		t = _tata(s["kode"])
+		ws = frappe.get_all("Workstation", filters={"plant_floor": pf, "bpt_stasiun": (">", 0)}, order_by="bpt_stasiun",
+			fields=["bpt_stasiun", "bpt_kunci", "workstation_type", "bpt_jumlah_operator"], as_list=True)
+		assert [tuple(w) for w in ws] == [(k, t["kunci"][k], ty, ops) for k, _, ty, ops in t["stasiun"]], (
+			f"{pf}: its stations aren't its layout (setup._tata); it needs the reseed")
+		assert frappe.db.get_value("Plant Floor", pf, "bpt_operator_keliling") == t["keliling"], (pf, "roaming operators")
+	for pf, k, nama in frappe.db.sql(
+		"""select r.plant_floor, j.langkah, j.stasiun from `tabJejak Proses Tabung` j join `tabRetest Tabung` r
+		on r.name = j.parent where j.parenttype = 'Retest Tabung' and r.plant_floor in %s
+		group by r.plant_floor, j.langkah, j.stasiun""",
+		[list(situs) or [""]],
+	):
+		st = _tata(situs[pf]["kode"])["stasiun"]
+		assert 1 <= k <= len(st) and st[k - 1][1] == nama, f"{pf}: its trails name step {k} {nama!r}; it needs the reseed"
+	return f"ok: {len(SITUS)} BPTs x 2 days, afkir {dict(semua)}, kelas {dict(kelas)}; database: {len(situs)} BPTs on their layouts"
 
 
 PELANGGAN = "SPPBE Contoh (DATA CONTOH)"
@@ -797,10 +988,11 @@ def _seed_stok(pf: str) -> str:
 		if i:
 			_seed_do(pf, company, days[i - 1], day)
 		stok.tutup_hari(pf, day)
-	sandblast = frappe.db.get_value("Workstation", {"plant_floor": pf, "bpt_stasiun": 9})
+	# by role, not number: each layout numbers its stations its own way (Jesse 2026-10-29)
+	sandblast = frappe.db.get_value("Workstation", {"plant_floor": pf, "bpt_kunci": "blast"})
 	for ws, day, jam, menit, alasan in (
 		(sandblast, days[-1], 10, 45, "Machine malfunction"),
-		(frappe.db.get_value("Workstation", {"plant_floor": pf, "bpt_stasiun": 13}), days[0], 13, 30, "Unplanned machine maintenance"),
+		(frappe.db.get_value("Workstation", {"plant_floor": pf, "bpt_kunci": "las"}), days[0], 13, 30, "Unplanned machine maintenance"),
 	):
 		mulai = datetime.combine(day, time(jam))
 		frappe.get_doc(
@@ -815,7 +1007,7 @@ def _seed_stok(pf: str) -> str:
 
 
 def gas_contoh(name: str) -> float:
-	"""Residual LPG evacuated at station 3, kg (DATA CONTOH), fixed per retest: ~10 % come in empty, 70 % with
+	"""Residual LPG evacuated at the gas evacuation station (`evak`), kg (DATA CONTOH), fixed per retest: ~10 % come in empty, 70 % with
 	0,02-0,25 kg, 20 % with 0,25-0,8 kg."""
 	rng = random.Random(name + ":gas")
 	u = rng.random()
@@ -869,39 +1061,43 @@ def _kg(g: int) -> str:
 	return f"{g / 1000:.3f}".replace(".", ",")
 
 
-def _hasil(k: int, r: dict, gagal: bool) -> str:
-	"""The trail's result text per station, with the standard's numbers (rbs.py)."""
-	if k == 2:
+def _hasil(kunci: str, r: dict, gagal: bool) -> str:
+	"""The trail's result text per station role, the same in every layout, with the standard's numbers (rbs.py)."""
+	if kunci == "seleksi":
 		return f"Kelas {r['kelas']} · seri terbaca · {_kg(r['awal'])} kg"
-	if k == 3:
+	if kunci == "evak":
 		return "Manometer 0 · " + (f"{_kg(r['gas'] * 1000)} kg dibuang" if r.get("gas") else "kosong")
-	if k == 4:
+	if kunci == "leak":
 		return f"{rbs.UJI_BOCOR} kg/cm² · " + ("bocor body → afkir" if gagal else "tanpa bocor")
-	if k == 6:
+	if kunci == "vtest":
 		return f"{rbs.UJI_VALVE} kg/cm² · " + ("valve afkir, diganti baru" if r["valve"] else "rapat")
-	if k == 8:
+	if kunci == "hydro":
 		exp = f"{rbs.persen_pengembangan(r['p1'], r['p2']):.1f}".replace(".", ",")
 		uji = f"{str(rbs.UJI_TEKAN).replace('.', ',')} kg/cm² · {rbs.TAHAN_DETIK} dtk · P1 {r['p1']} / P2 {r['p2']} ({exp} %)"
 		return uji + (" → afkir" if gagal else "")
-	if k == 10:
+	if kunci == "ut":
 		tebal = f"min {r['tebal']:.3f} mm".replace(".", ",")
 		return tebal + (" < 1,905 → afkir" if gagal else " (≥ 1,905)")
-	if k == 12:
+	if kunci == "pas":
 		return f"{_kg(r['g'])} kg → " + ("afkir" if gagal else f"jalur {rbs.jalur(r['g'], r['p1'], r['p2'])}")
-	if k == 13:
+	if kunci == "las":
 		return f"{r['plat']} plat · {_kg(r['akhir'])} kg"
-	if k == 14:
+	if kunci == "stamp":
 		return f"Masa uji s.d. {r['stempel'][:2]}/{r['stempel'][2:4]}"
-	if k == 15:
+	if kunci == "cat":
 		return ("Sablon" if r["kelas"] == "R1" else f"{r['cat']} µm · sablon") + " · neck ring merah"
-	if k == 16:
-		return f"{rbs.TORSI} Nm · seal tape"
-	if k == 17:
+	if kunci == "seal":
+		return "Seal tape · valve tirus · sisa 3–4 ulir"
+	if kunci == "pasang":
+		return f"{rbs.TORSI} Nm"
+	if kunci == "leak2":
 		return f"{rbs.UJI_BOCOR} kg/cm² · tanpa bocor"
-	if k == 18:
-		return f"{_kg(r['akhir'])} kg" + (f" · cat {r['cat']} µm" if r["cat"] else "")
-	return {1: "Diterima dari SPBE", 5: "Valve dilepas", 7: "Sesuai standar", 9: "Bersih",
-		11: "Bersih"}[k]
+	if kunci == "tebalcat":
+		return f"{r['cat']} µm (≥ {rbs.CAT_MIN})"
+	if kunci == "akhir":
+		return f"{_kg(r['akhir'])} kg" + (f" · cat {r['cat']} µm" if r["cat"] and r["cat_akhir"] else "")
+	return {"bongkar": "Diterima dari SPBE", "valve": "Valve dilepas", "press": "Sesuai standar", "blast": "Bersih",
+		"dalam": "Bersih"}[kunci]
 
 
 def _bulk(doctype: str, rows: list[dict]):

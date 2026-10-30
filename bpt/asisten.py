@@ -85,22 +85,24 @@ that their BPT's administrator makes changes; you may offer to open the record s
 ## The plant
 The process follows Pertamina's Panduan BPT 2025, §7, in this order: unload, seleksi, evakuasi gas, leakage test, \
 pelepasan valve, test valve, handguard/footring, functional test (uji tekan), sandblasting, plate thickness, inside \
-check, penimbangan (PERTA PAS), plat balancer, stamping, painting and screen printing, pasangan valve, leakage test \
-akhir, final weighing and paint check. There is no annealing zone. A BPT's station numbers and names are the ones in \
-its records (ringkasan_bpt's stations, kendali_twin's stasiun), and they may differ from this list (some BPTs still \
-have an older 14-station layout); never correct a station's number or name from this list. A station is a \
-Workstation (field bpt_stasiun) on its BPT's Plant Floor. Each \
+check, penimbangan (PERTA PAS), plat balancer, stamping, painting and screen printing, seal tape valve (split out \
+of pasangan valve as its own station), pasangan valve, leakage test akhir, final weighing and paint check. There is \
+no annealing zone. A BPT's station numbers and names are the ones in its records (ringkasan_bpt's stations, \
+kendali_twin's stasiun), and they may differ from this list (a BPT may have a layout of its own, with other \
+stations in another order, such as weighing before sandblasting); never correct a station's number, name or order \
+from this list. A station is a Workstation (field bpt_stasiun) on its \
+BPT's Plant Floor. Each \
 BPT is a Plant Floor (code bpt_kode) owned by one company. With several BPTs, filter on plant_floor (Retest Tabung) or \
 bpt_terakhir (Tabung LPG), say which BPT every figure is for, and compare BPTs when asked. A BPT in a filter or a tool \
 argument is its Plant Floor name (PT Sumedang Indah); its code (SMD) is accepted too. Workstation status: Production \
 (Desk: Produksi) and Idle are running; Off, Problem, Maintenance (Pemeliharaan) and Setup (Pengaturan) mean the \
 station is down. "Bermasalah", "rusak", "mati" or "tidak jalan" is status in [Problem, Maintenance] (the two that \
 log downtime and show as down in BPT Live); "berhenti" or "tidak produksi" adds Off and Setup. Per-station counts are lower by design where a step doesn't apply to every cylinder (plat balancer only for \
-underweight ones, sandblasting not for R1, the functional test and stamping not for R2) and after a reject; don't \
-report those as problems.
+underweight ones, sandblasting not for R1, the functional test and stamping not for R2, a paint thickness station of \
+its own only for a sample of 1 in 20) and after a reject; don't report those as problems.
 
 ## Rules (Panduan BPT 2025 and the client's RBS weight rules)
-Job class (kelas, set at Seleksi): R1 Retest, R2 Repaint, R3 Retest-Repaint, R4 Repair Welding dan Annealing. \
+Job class (kelas, set at selection): R1 Retest, R2 Repaint, R3 Retest-Repaint, R4 Repair Welding dan Annealing. \
 A cylinder is afkir at the first check it fails, in this order: leakage test at 8 kg/cm² in the water tank (reason \
 Bocor); functional test at 18,6 kg/cm² held 30 s, permanent expansion P2/P1 above 10 % (Pengembangan); plate \
 thinner than 1,905 mm (Tebal Plat); needing more than 4 balancing plates (Berat). Marked weight 5,00 kg, weighed to \
@@ -647,7 +649,7 @@ def struktur_data(doctype):
 
 	return {
 		"doctype": meta.name,
-		"modul": meta.module,
+		"modul": frappe._(meta.module, lang="id"),  # as the desktop names it: Manufacturing reads Stasiun
 		"bisa_disubmit": bool(meta.is_submittable),
 		"kolom": kolom(meta),
 		"tabel_anak": {
@@ -869,7 +871,8 @@ def buat_laporan(judul=None, bagian=None):
 
 
 def _jumlah_stasiun(pf=None) -> int:
-	"""The BPT's stations (18 in Panduan BPT 2025 §7); read from the records so the twin and the rules agree."""
+	"""The BPT's stations (19 on the default layout: Panduan BPT 2025 §7's 18 and the seal tape, setup.STATIONS; 18 at
+	SMD, in its own order, setup.STATIONS_SMD); read from the records so the twin and the rules agree."""
 	return frappe.db.count("Workstation", {"plant_floor": pf or default_plant_floor(), "bpt_stasiun": (">", 0)}) or 1
 
 

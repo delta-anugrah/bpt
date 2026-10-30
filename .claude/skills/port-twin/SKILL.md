@@ -1,6 +1,6 @@
 ---
 name: port-twin
-description: Changes the BPT Live 3D twin the only way that lasts, by editing its source (the standalone demo, or tools/bpt_live_14.html for PT Sumedang Indah's 14-station twin) and regenerating bpt/public/js/bpt_live/twin.js or twin14.js with tools/port_twin.py / port_twin14.py, then rebuilding and running the twin tests. Use for any change to what the twin draws, how it moves or its Desk layout.
+description: Changes the BPT Live 3D twin the only way that lasts, by editing its source (the standalone demo, or tools/bpt_live_14.html for PT Sumedang Indah's 18-station twin) and regenerating bpt/public/js/bpt_live/twin.js or twin14.js with tools/port_twin.py / port_twin14.py, then rebuilding and running the twin tests. Use for any change to what the twin draws, how it moves or its Desk layout.
 argument-hint: "[what to change]"
 ---
 
@@ -24,7 +24,10 @@ No standalone means no way to change `twin.js`: stop and ask the developer for t
 
 ## 2. Change the source
 
-- Station names, numbers and order follow Panduan BPT 2025 (`setup.STATIONS`); layout rules are in `twin.md`.
+- Station names, numbers and order follow Panduan BPT 2025 plus the seal tape at 16, 19 stations by default
+  (`setup.STATIONS`); SMD's twin has its own 18 in its own order (`setup.STATIONS_SMD`). Layout rules are in `twin.md`.
+  The twin matches records by `kunci`, so a new station needs its key in `setup.KUNCI`, and in `setup.KUNCI_SMD` too
+  if SMD's layout has it.
 - Mount API, data mode and the Desk layout are added by the port script. If the change is there, edit the port
   script's substitutions, not the output.
 - With the standalone at hand, check the sim first: `node tools/probe.mjs 3` and `node tools/probe2.mjs`.

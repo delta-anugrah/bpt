@@ -7,8 +7,11 @@
 // Pertamina MOR user (?dua=1 gives it a second BPT in MOR 3); ?pf=<name> opens on that BPT, like route_options.plant_floor.
 const P = new URLSearchParams(location.search);
 window.LOG = {xcall: [], subs: [], routes: [], alerts: []};
-const names = ['', 'Pengosongan Gas', 'Uji Kebocoran', 'Uji Hidrostatik', 'Cek Fisik', 'Cek Berat', 'Plat + Las', 'Lepas Katup', 'Uji Katup', 'Seal Tape Katup', 'Sandblast', 'Cat Ulang', 'Uji Kebocoran Ulang', 'Tebal Cat', 'Timbang Akhir'];
-const ops = {6: 2, 9: 2, 10: 1, 11: 2, 13: 1};
+// PT Sumedang Indah's 18 stations (its own layout, 2026-10-29), served for every BPT: the default (19-station) twin matches
+// these records by role (api.twin_snapshot kunci), SMD's own twin (twin14.js) by the same keys
+const names = ['', 'Pengosongan Gas', 'Uji Kebocoran', 'Uji Hidrostatik', 'Cek Fisik', 'Cek Berat', 'Plat + Las', 'Stamping', 'Lepas Katup', 'Uji Katup', 'Seal Tape Katup', 'Sandblast', 'Tebal Plat', 'Cek Bagian Dalam', 'Cat Ulang', 'Pasang Katup', 'Uji Kebocoran Ulang', 'Tebal Cat', 'Timbang Akhir'];
+const ops = {6: 2, 7: 1, 10: 2, 11: 1, 12: 1, 13: 1, 14: 2, 17: 1};
+const keys = ['', 'evak', 'leak', 'hydro', 'press', 'pas', 'las', 'stamp', 'valve', 'vtest', 'seal', 'blast', 'ut', 'dalam', 'cat', 'pasang', 'leak2', 'tebalcat', 'akhir'];
 const situs = (mor, name, kode, area, lintang, bujur, processed) => ({name, kode, area, mor, lintang, bujur, data_contoh: true, date_label: '15 Okt 2026',
   kpis: {processed, lulus: processed - 28, afkir: 28, pass_rate: 100 * (processed - 28) / processed}});
 const SEMUA = [
@@ -25,9 +28,9 @@ const MOR = P.get('mor') ? +P.get('mor') : null;
 const SITES = MOR ? [SEMUA[2], ...(P.get('dua') ? [situs(3, 'PT Banten <b>Contoh</b>', 'BTC', 'Kab. Serang, Banten', -6.12, 106.15, 1100)] : [])]
   : P.get('n') === '1' ? [SEMUA[2]] : SEMUA.slice(0, +(P.get('n') ?? 8));
 const snap = s => ({plant: {name: s.name, kode: s.kode, area: s.area, target: 2000, data_contoh: true},
-  stations: names.slice(1).map((n, i) => ({no: i + 1, name: n, workstation: `${s.kode}-${String(i + 1).padStart(2, '0')} ${n}`, auto: ![6, 9, 10, 11, 13, 14].includes(i + 1), operators: ops[i + 1] || 0, status: 'Production'})),
+  stations: names.slice(1).map((n, i) => ({no: i + 1, kunci: keys[i + 1], name: n, workstation: `${s.kode}-${String(i + 1).padStart(2, '0')} ${n}`, auto: ![6, 7, 10, 11, 12, 13, 14, 17, 18].includes(i + 1), operators: ops[i + 1] || 0, status: 'Production'})),
   date: '2026-10-15', date_label: '15 Okt 2026',
-  kpis: {...s.kpis, afkir_bocor: 4, afkir_pengembangan: 9, afkir_tebal: 2, afkir_berat: s.kpis.afkir - 15, lanes: {OK: 503, T1: 201, T2: 250, T3: 249, T4: 230, AFKIR: 19}, operators: 10},
+  kpis: {...s.kpis, afkir_bocor: 4, afkir_pengembangan: 9, afkir_tebal: 2, afkir_berat: s.kpis.afkir - 15, lanes: {OK: 503, T1: 201, T2: 250, T3: 249, T4: 230, AFKIR: 19}, operators: 13},
   per_station: {1: s.kpis.processed}, recent: [], recent_afkir: []});
 let rt = null;
 window.frappe = {

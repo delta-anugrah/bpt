@@ -55,6 +55,13 @@ const tap = (page, sel, text) => page.evaluate(([sel, text]) => [...document.que
   .find(d => (d.querySelector('b.n') || d.querySelector('.nama'))?.textContent === text).click(), [sel, text]);
 const kembali = page => page.evaluate(() => document.querySelectorAll('.bpt-live-host')[2].shadowRoot.querySelector('.kembali').click());
 const petaPill = page => page.evaluate(() => document.querySelectorAll('.bpt-live-host')[2].shadowRoot.querySelector('.peta').click());
+// the twin's station pins: number -> label
+const pinTwin = page => page.evaluate(() => Object.fromEntries([...document.querySelector('.bpt-live-host').shadowRoot.querySelectorAll('.pin')]
+  .map(p => [p.querySelector('.n')?.textContent, p.querySelector('.t')?.textContent]).filter(([n]) => /^\d+$/.test(n))));
+// a map copy's default (19-station) twin names its stations itself (§7, seal tape 16), never with its template's names
+// (Jesse 2026-10-29)
+const namaSendiri = p => p[9] === 'Sandblasting Tabung' && p[12] === 'Penimbangan Tabung' && p[16] === 'Seal Tape Valve' && p[17] === 'Pasangan Valve'
+  && Object.keys(p).length === 19 && !Object.values(p).some(t => /Seal Tape Katup|Cek Berat|Sandblast$|Timbang Akhir/.test(t));
 
 try {
   // Pertamina, 8 BPTs: Indonesia first, a card per MOR
@@ -179,7 +186,7 @@ try {
 
   // Pertamina with its registered list (bpt/terdaftar.json, via bpt.api.peta): every MOR 3 BPT with coordinates is a pin, a map copy of Sumedang with
   // its own numbers (Jesse 2026-10-22); hovering a pin shows its card; the header's search finds one by name and dives into
-  // its 18-station twin, which links to none of Sumedang's records
+  // its default (19-station) twin, which links to none of Sumedang's records
   page = await open('?roles=Pertamina');
   await onMap(page); await onLevel(page, 0); await page.waitForTimeout(800);
   const tabung3 = await page.evaluate(() => +document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelector('.kartu.mor[data-mor="3"] .g span:nth-child(2) b').textContent.replace(/\./g, ''));
@@ -207,9 +214,12 @@ try {
   await onTwin(page, 'PT BUDI GAS UTAMA'); await page.waitForTimeout(1200);
   const tw = await page.evaluate(() => { const r = document.querySelector('.bpt-live-host').shadowRoot;
     return {site: r.getElementById('siteId').innerText, tab: r.getElementById('tabSt')?.textContent, kpi: r.querySelector('.kpi b')?.textContent, links: r.querySelectorAll('[data-open]').length}; });
-  check(/Stasiun 18/.test(tw.tab) && tw.kpi && tw.kpi !== '1.547' && !tw.links,
-    'a copy: the 18-station twin, its own numbers, no links to Sumedang\'s records: ' + JSON.stringify(tw));
-  check((await page.evaluate(n => LOG.xcall.slice(n), xBefore)).join() === 'bpt.api.twin_snapshot ' + SMD, 'a copy reads its template\'s snapshot');
+  check(/Stasiun 19/.test(tw.tab) && tw.kpi && tw.kpi !== '1.547' && !tw.links,
+    'a copy: the default (19-station) twin, its own numbers, no links to Sumedang\'s records: ' + JSON.stringify(tw));
+  // its template is a BPT on the default twin: MOR 3 has only Sumedang (TWIN_14), so the first other one
+  check((await page.evaluate(n => LOG.xcall.slice(n), xBefore)).join() === 'bpt.api.twin_snapshot ' + MBD, 'a copy of MOR 3 reads a default-twin template\'s snapshot (MBD)');
+  const pc = await pinTwin(page);
+  check(namaSendiri(pc), 'a copy: its own §7 station names: ' + JSON.stringify(pc));
   check((await page.evaluate(() => LOG.subs)).every(x => !x.includes('BUDI')), 'copies are not subscribed to (no Plant Floor)');
   await kembali(page); await onMap(page); await onLevel(page, 3);
   check((await state(page)).judul === 'MOR 3', 'Kembali on a copy lands on MOR 3');
@@ -240,12 +250,30 @@ try {
   check(!page.errs.length, 'no console errors (MOR user): ' + page.errs.slice(0, 4));
   await page.close();
 
+  // a Pertamina MOR 3 user sees only Sumedang: its MOR's copies still work, on Sumedang's snapshot, by role on the default twin
+  page = await open('?mor=3&roles=' + encodeURIComponent('Pertamina MOR'));
+  await onMap(page); await onLevel(page, 3); await page.waitForTimeout(1800);
+  check((await state(page)).bpts.length > 80, 'MOR 3 user with the list: the copies as pins');
+  await page.locator('.cari input').fill('budi'); await page.waitForTimeout(200);
+  const xMor = await page.evaluate(() => LOG.xcall.length);
+  await page.locator('.cari input').press('Enter');
+  await onTwin(page, 'PT BUDI GAS UTAMA'); await page.waitForTimeout(1200);
+  check((await page.evaluate(n => LOG.xcall.slice(n), xMor)).join() === 'bpt.api.twin_snapshot ' + SMD, 'MOR 3 user: a copy falls back to Sumedang\'s snapshot');
+  const pm = await pinTwin(page);
+  check(namaSendiri(pm), 'MOR 3 user: the copy names its stations itself: ' + JSON.stringify(pm));
+  check(!page.errs.length, 'no console errors (MOR 3 user, copies): ' + page.errs.slice(0, 4));
+  await page.close();
+
   // one BPT (an owner, an operator, or a MOR user whose MOR has one): straight in, no map, no Peta pill
   for (const q of ['?n=1', '?mor=3']) {
     page = await open(q);
     await onTwin(page, SMD); await page.waitForTimeout(800);
     s = await state(page);
     check(s.twin && !s.map && !s.peta && !s.bpts.length, `${q}: its twin, no map, no Peta: ` + JSON.stringify(s));
+    // Sumedang keeps its own twin (TWIN_14), 18 stations in its own order (Jesse 2026-10-29)
+    const ps = await pinTwin(page);
+    check(Object.keys(ps).length === 18 && ps[7] === 'Stamping' && ps[11] === 'Sandblast' && ps[12] === 'Tebal Plat' && ps[13] === 'Cek Bagian Dalam'
+      && ps[15] === 'Pasang Katup' && ps[18] === 'Timbang Akhir', `${q}: Sumedang's own 18 stations: ` + JSON.stringify(ps));
     // Asisten's map moves do nothing but say why
     await page.evaluate(() => { bpt.live.twin.perintah({aksi: 'peta'}); bpt.live.twin.perintah({aksi: 'mor', mor: 3}); }); await page.waitForTimeout(1200);
     s = await state(page);

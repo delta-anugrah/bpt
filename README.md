@@ -5,7 +5,8 @@ It is a separate app on a clean AutoERP (ERPNext), or on upstream ERPNext at Aut
 `2231252`); the setup steps for both are in `.claude/skills/setup-bench/SKILL.md`.
 
 - **Records:** Tabung LPG (cylinder register), Retest Tabung (one per visit, RBS rules applied on save) with its
-  Jejak Proses Tabung trail (the 18 stations of Panduan BPT 2025; PT Sumedang Indah's twin still draws its 14).
+  Jejak Proses Tabung trail (19 stations by default: Panduan BPT 2025's 18 plus a seal tape station; PT Sumedang
+  Indah has its own 18, in its own order).
 - **Factory and stations:** ERPNext's own Plant Floor (one per BPT) and Workstation (one per station), with a few `bpt_`
   custom fields.
 - **BPT Live** (`/desk/bpt-live`): the 3D digital twin. Plant, stations, operators, station status and the daily totals

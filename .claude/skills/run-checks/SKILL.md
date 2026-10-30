@@ -42,8 +42,8 @@ changed files.
 | `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi.auth`, `blokir` |
 | `bpt/asisten.py`, `bpt/laporan.py` | `asisten`; `asisten_desk` only when the developer asks (it calls the Claude API) |
 | `public/js/asisten.bundle.js` | build, `asistentest` |
-| `setup.py` seed, `STATIONS`, `SITUS`, `rbs.TANPA`, the DocTypes | `seed` |
-| `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py` | build, `twintest`, `petatest` |
+| `setup.py` seed, `STATIONS`, `STATIONS_SMD`, `TATA`, `KUNCI*`, `SITUS`, `rbs.TANPA`, `rbs.LANGKAH_AFKIR`, `stok.PEMAKAIAN`, the DocTypes | `seed` |
+| `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/bpt_live_14.html` | build, `twintest`, `petatest` |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, the Alokasi Tabung JSON | `peran`, `asisten`, build, `petatest` |
 | any other `.py` | that module's `_check` if it has one, plus `peran` |
 | after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `replikasi.auth` |

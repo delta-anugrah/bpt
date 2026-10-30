@@ -22,9 +22,10 @@ BARANG = [
 	("SC-SEAL-HIDRO", "Seal Mesin Hidrostatik", "Consumable", "Nos"),
 	("SC-ELEKTRODA-LAS", "Elektroda Las", "Consumable", "Kg"),
 ]
-# DATA CONTOH: use per cylinder that passed a §7 station -> (item, station, qty per cylinder). Valves are counted from
-# the records instead (Retest Tabung.valve_diganti: valve afkir at Test Valve Awal, a new one fitted).
-PEMAKAIAN = [("PASIR-BLAST", 9, 0.5), ("CAT", 15, 0.12), ("SEAL-TAPE", 16, 0.3)]
+# DATA CONTOH: use per cylinder that passed a station -> (item, the station's role key, qty per cylinder). By key, since
+# each BPT numbers its own layout (Workstation.bpt_kunci; SMD's seal tape is 10, the default's 16, Jesse 2026-10-29).
+# Valves are counted from the records instead (Retest Tabung.valve_diganti: valve afkir at the valve test, a new one fitted).
+PEMAKAIAN = [("PASIR-BLAST", "blast", 0.5), ("CAT", "cat", 0.12), ("SEAL-TAPE", "seal", 0.3)]
 
 
 def gudang(company: str) -> str:
@@ -114,12 +115,15 @@ def tutup_hari(plant_floor: str, tanggal: str) -> str:
 			(plant_floor, tanggal),
 		)
 	)
+	# the trail counts steps by this BPT's station numbers
+	no = dict(frappe.get_all("Workstation", filters={"plant_floor": plant_floor, "bpt_kunci": ("is", "set")},
+		fields=["bpt_kunci", "bpt_stasiun"], as_list=True))
 	lulus, afkir = hasil.get("Lulus", 0), hasil.get("Afkir", 0)
 	kw = dict(tanggal=tanggal, bpt_tanggal=tanggal)
 	entry(company, "Material Receipt", [(TABUNG, lulus + afkir)], jam="16:00:00", **kw)
 	# ponytail: fails the whole day when a consumable runs out (no negative stock); restock and run it again
 	bahan = [("PLAT-50G", plat), ("KATUP", katup)]
-	bahan += [(item, round(lewat.get(langkah, 0) * per, 2)) for item, langkah, per in PEMAKAIAN]
+	bahan += [(item, round(lewat.get(no.get(kunci), 0) * per, 2)) for item, kunci, per in PEMAKAIAN]
 	entry(company, "Material Issue", bahan, **kw)
 	return f"{tanggal}: {lulus} lulus, {afkir} afkir, {plat} plat"
 

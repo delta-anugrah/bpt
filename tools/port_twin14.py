@@ -1,8 +1,8 @@
-"""Port the 14-station BPT Live (tools/bpt_live_14.html, the standalone as it was before the 18-station overhaul,
-2026-10-20) into the bpt app as twin14.js, the twin PT Sumedang Indah keeps (Jesse 2026-10-21; bpt_live.bundle.js
-TWIN_14). A copy of port_twin.py with only the 18-station substitutions put back to their 14-station form (the
-committed port_twin.py of 71e33dd): consts, data anchor, logos, tebal/gudang down, kpis, the PAS station (5). Every
-replacement must match exactly once. Delete with twin14.js when Sumedang moves to 18 stations."""
+"""Port PT Sumedang Indah's own twin (tools/bpt_live_14.html: its building and line order from before the default twin's
+overhaul, 18 stations since 2026-10-29) into the bpt app as twin14.js, the twin SMD keeps (Jesse 2026-10-21 and 2026-10-29;
+bpt_live.bundle.js TWIN_14; the file names stay). A copy of port_twin.py with the default twin's substitutions put back
+to this source's form: consts, data anchor, logos, tebal/gudang down, kpis. The source has role keys (ST[k].key, K) like
+the default standalone, so applyData matches records by kunci. Every replacement must match exactly once."""
 import os
 import re
 import sys
@@ -54,7 +54,7 @@ body = sub(body, '<aside class="panel card" id="panel">', '<aside class="panel c
 # ---------- JS ----------
 J = js
 J = sub(J, "import * as THREE from 'three';\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\n", '', 'imports')
-J = sub(J, 'const DAY_TARGET = 2000, OPERATORS = 10;', 'let DAY_TARGET = 2000, OPERATORS = 10;', 'consts')
+J = sub(J, 'const DAY_TARGET = 2000, OPERATORS = 13;', 'let DAY_TARGET = 2000, OPERATORS = 13;', 'consts')
 J = sub(J, 'let seed = 20261013;', 'let seed = opts.seed ?? 20261013;', 'seed')        # per BPT, so two twins don't move alike
 # the camera centre is biased so the plant clears the side panel; in Desk the panel is on the left (see the CSS above)
 J = sub(J, 'CENTER = V(4.5, 0, -2);   // centre biased right so the annex clears the side panel',
@@ -67,15 +67,23 @@ $('home').onclick = () =>""", 'phone overview')
 assert J.count('flyTo(CENTER, SITE_OFF, ') == 2
 J = J.replace('flyTo(CENTER, SITE_OFF, ', 'flyTo(...ikhtisar(), ')
 # data mode: the AutoERP snapshot (plant, stations, daily totals) is applied before the plant is built, so names and colours start right
-J = sub(J, 'function hasil(c, k) {', """// ---------- AutoERP data (BPT app): the real plant, stations and daily totals; the moving cylinders stay a simulation ----------
+J = sub(J, 'const hasil = (c, k) => HASIL[ST[k].key](c, Math.max(0, plates(c.w0)));\n', """// ---------- AutoERP data (BPT app): the real plant, stations and daily totals; the moving cylinders stay a simulation ----------
 let data = null, bpt = null;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
 const DOWN = {Off: {txt: 'Mati', col: '#9aa3ad'}, Problem: {txt: 'Gangguan', col: '#ff6b6b'}, Maintenance: {txt: 'Perawatan', col: '#f6a24a'}, Setup: {txt: 'Persiapan', col: '#7fb0ff'}};
 function applyData(snap) {
   data = snap;
+  // a record goes to the twin station of its role (kunci, Workstation.bpt_kunci), not of its number: a BPT may hold another
+  // layout's stations (PT Sumedang Indah's 14, a map copy of it), where number 9 is Seal Tape Katup, not the sandblaster.
+  // A role this twin doesn't have is left out; a record without kunci (older server) keeps the old rule, by number. no is
+  // kept for what is keyed by the record's number (per_station, Asisten's stasiun); a field the record leaves out (a map
+  // copy's name, mode, operators) keeps the twin's own
   for (const w of snap.stations || []) {
-    const st = ST[w.no]; if (!st || st.gone) continue;
-    Object.assign(st, {n: w.name, auto: w.auto, ops: w.operators, down: DOWN[w.status] || null, ws: w.workstation});
+    const st = ST[w.kunci ? ST.findIndex(s => s.key === w.kunci) : w.no]; if (!st || st.gone) continue;
+    Object.assign(st, {no: w.no, down: DOWN[w.status] || null, ws: w.workstation});
+    if (w.name) st.n = w.name;
+    if (w.auto != null) st.auto = w.auto;
+    if (w.operators != null) st.ops = w.operators;
   }
   const p = snap.plant || {};
   Object.assign(PLANT, {name: p.name || PLANT.name, code: p.kode || PLANT.code, area: p.area || PLANT.area});
@@ -85,7 +93,8 @@ function applyData(snap) {
 }
 if (opts.snapshot) applyData(opts.snapshot);
 
-function hasil(c, k) {""", 'data')
+const hasil = (c, k) => HASIL[ST[k].key](c, Math.max(0, plates(c.w0)));
+""", 'data')
 J = sub(J, "const canvas = document.getElementById('c');", "const canvas = byId('c');", 'canvas')
 J = sub(J, """catch (e) { document.body.insertAdjacentHTML('beforeend', '<div class="fail">Tampilan 3D butuh WebGL. Buka di Chrome, Edge atau Safari versi terbaru.</div>'); throw e; }""",
         """catch (e) { root.innerHTML = `<style>${CSS}</style><div class="fail">Tampilan 3D butuh WebGL. Buka di Chrome, Edge atau Safari versi terbaru.</div>`; return {update() {}, pause() {}, resume() {}, dispose() {}}; }""", 'webgl')
@@ -98,9 +107,9 @@ J = sub(J, "        if (c.wait > 0) { c.wait -= dt * this.speed; if (c.wait <= 0
           if (typeof sk === 'number' && ST[sk].down) continue;           // stopped station (AutoERP status): it keeps the cylinder
           c.wait -= dt * this.speed; if (c.wait <= 0 && c.after) { const f = c.after; c.after = null; f(); } continue;
         }""", 'hold')
-J = sub(J, "    if (k === 13 && !sampled(c)) { c.next = 14; this.count[13]++; return; }",
-        "    if (k === 13 && !sampled(c) && !ST[13].down) { c.next = 14; this.count[13]++; return; }", 'tebal down')
-J = sub(J, "    const gd = this.gd;\n", "    const gd = this.gd;\n    if (ST[6].down) return;                                             // las stopped (AutoERP status)\n", 'gudang down')
+J = sub(J, "    if (k === K.tebalcat && !sampled(c)) { c.next = k + 1; this.count[k]++; return; }",
+        "    if (k === K.tebalcat && !sampled(c) && !ST[k].down) { c.next = k + 1; this.count[k]++; return; }", 'tebal down')
+J = sub(J, "    const gd = this.gd;\n", "    const gd = this.gd;\n    if (ST[K.las].down) return;                                             // las stopped (AutoERP status)\n", 'gudang down')
 J = sub(J, "const bpt = new Site(PLANT);", "bpt = new Site(PLANT);", 'site')
 J = sub(J, "const pinsEl = document.getElementById('pins');", "const pinsEl = byId('pins');", 'pins el')
 J = sub(J, "    const c = st.auto ? COL.auto : COL.manual;\n", "    const c = st.down ? st.down.col : st.auto ? COL.auto : COL.manual;\n", 'pin colour')
@@ -138,19 +147,19 @@ J = sub(J, """    <div class="st"><small>Lolos</small><b>${pct(s.passRate)}%</b>
 J = sub(J, '${b.k} · ${ST[b.k].n}<span class="r mut">', '${b.k} · ${esc(ST[b.k].n)}<span class="r mut">', 'busiest names')
 J = sub(J, """  <h4>Afkir terbaru</h4>${s.recentAfkir.slice(0, 4).map(c => `<div class="li" data-cyl="${c.id}"><span class="dot" style="background:var(--red)"></span>${c.id}<span class="r mut">${c.reason}</span></div>`).join('') || '<div class="mut">Belum ada</div>'}`;""",
         """  <h4>Afkir terbaru</h4>${afkirList || '<div class="mut">Belum ada</div>'}`;""", 'site afkir')
-J = sub(J, """  const lanes = k === 5 ? `<h4>Jalur sortir PAS hari ini</h4><div class="chips">${Object.entries(s.lanes).map(""",
+J = sub(J, """  const lanes = k === K.pas ? `<h4>Jalur sortir PAS hari ini</h4><div class="chips">${Object.entries(s.lanes).map(""",
         """  const D = data?.kpis;
-  const lanes = k === 5 ? `<h4>Jalur sortir PAS hari ini</h4><div class="chips">${Object.entries(D ? D.lanes : s.lanes).map(""", 'lanes data')
+  const lanes = k === K.pas ? `<h4>Jalur sortir PAS hari ini</h4><div class="chips">${Object.entries(D ? D.lanes : s.lanes).map(""", 'lanes data')
 J = sub(J, "<span class=\"chip bad\">AFKIR · ${num(s.hydroAfkir)}</span>", "<span class=\"chip bad\">AFKIR · ${num(D ? D.afkir_pengembangan : s.hydroAfkir)}</span>", 'hydro data')
 J = sub(J, '<div class="ey">Stasiun ${k} · ${st.auto ? \'Otomatis\' : \'Manual\'}</div><h3>${st.n}</h3>',
         '<div class="ey">Stasiun ${k} · ${st.auto ? \'Otomatis\' : \'Manual\'}</div><h3>${esc(st.n)}</h3>', 'station name')
 J = sub(J, """<span class="chip ${ss.held ? 'warn' : ss.busy ? 'ok' : ''}">${ss.held ? 'Tertahan' : ss.busy ? 'Memproses' : 'Siap'}</span>${st.cam""",
         """${st.down ? `<span class="chip bad">${st.down.txt}</span>` : `<span class="chip ${ss.held ? 'warn' : ss.busy ? 'ok' : ''}">${ss.held ? 'Tertahan' : ss.busy ? 'Memproses' : 'Siap'}</span>`}${st.cam""", 'station chips')
 J = sub(J, "    <div class=\"st\"><small>Diproses hari ini</small><b>${num(s.processed(k))}</b></div>",
-        "    <div class=\"st\"><small>Diproses hari ini</small><b>${num(data ? data.per_station?.[k] || 0 : s.processed(k))}</b></div>", 'station processed')
+        "    <div class=\"st\"><small>Diproses hari ini</small><b>${num(data ? data.per_station?.[st.no] || 0 : s.processed(k))}</b></div>", 'station processed')
 J = sub(J, """  </div>${rows}${lanes}
   <h4>Catatan terakhir</h4>""", """  </div>${rows}${lanes}${st.ws ? `<div class="li" data-open="Workstation|${esc(st.ws)}">Buka workstation di PERTA PAS →</div>` : ''}
-  ${k === 5 && data ? `<h4>Retest terakhir · PERTA PAS</h4>${(data.recent || []).map(r => `<div class="li" data-open="Retest Tabung|${esc(r.name)}"><span class="mut">${esc(String(r.waktu_baca).slice(11, 19))}</span> ${esc(r.tabung)}<span class="r mut">${r.berat_aktual ? kg(r.berat_aktual * 1000) + ' kg → ' : ''}${esc(r.jalur_pas || r.alasan_afkir)}</span></div>`).join('') || '<div class="mut">Belum ada</div>'}` : ''}
+  ${k === K.pas && data ? `<h4>Retest terakhir · PERTA PAS</h4>${(data.recent || []).map(r => `<div class="li" data-open="Retest Tabung|${esc(r.name)}"><span class="mut">${esc(String(r.waktu_baca).slice(11, 19))}</span> ${esc(r.tabung)}<span class="r mut">${r.berat_aktual ? kg(r.berat_aktual * 1000) + ' kg → ' : ''}${esc(r.jalur_pas || r.alasan_afkir)}</span></div>`).join('') || '<div class="mut">Belum ada</div>'}` : ''}
   <h4>${data ? 'Alur simulasi <span class="sim">· bukan data</span>' : 'Catatan terakhir'}</h4>""", 'station data lists')
 J = sub(J, "  return ST[atSt(c)].n;", "  return esc(ST[atSt(c)].n);", 'where esc')
 J = sub(J, "  <div class=\"chips\">${cylStatus(c)}", "  <div class=\"chips\">${data ? '<span class=\"chip warn\">Simulasi</span>' : ''}${cylStatus(c)}", 'cyl sim chip')
@@ -201,11 +210,11 @@ renderer.setAnimationLoop(loop);
 return {
   update(snap) { applyData(snap); fillHeader(); buildPins(); refreshUI(true); },
   // Asisten BPT moves the camera with this (bpt/asisten.py kendali_twin): the same moves as a pin tap and the buttons.
-  // {aksi: 'stasiun', stasiun: 1..14} | {aksi: 'zoom_masuk' | 'zoom_keluar', kali: 1..5} | {aksi: 'awal' | 'denah'}
+  // {aksi: 'stasiun', stasiun: 1..18} | {aksi: 'zoom_masuk' | 'zoom_keluar', kali: 1..5} | {aksi: 'awal' | 'denah'}
   perintah({aksi, stasiun, kali} = {}) {
     const n = Math.min(Math.max(Math.round(+kali) || 1, 1), 5);
     if (aksi === 'stasiun') {
-      const k = +stasiun;
+      const no = +stasiun, k = data ? ST.findIndex(s => s.no === no) : no;   // the Asisten counts records (bpt_stasiun): the station that record matched
       if (!Number.isInteger(k) || !ST[k] || ST[k].gone) return false;
       select({type: 'station', k});
       return true;

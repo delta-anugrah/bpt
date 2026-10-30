@@ -16,7 +16,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | Code | Doc |
 |---|---|
 | `bpt/hooks.py` | CLAUDE.md App map (`bpt/hooks.py`), plus the rule of the module a hook points to |
-| `bpt/setup.py`: fields, permissions, seed, `STATIONS`, `SITUS` | CLAUDE.md App map (`bpt/setup.py`), "Sites and stations" |
+| `bpt/setup.py`: fields, permissions, seed, `STATIONS`, `STATIONS_SMD`, `TATA`, `SITUS` | CLAUDE.md App map (`bpt/setup.py`), "Sites and stations"; SMD's layout also `.claude/rules/twin.md` |
 | `bpt/setup.py` icons and sidebars, `bpt/blokir.py`, `blokir.bundle.js` | `.claude/rules/blokir.md`, `/blokir-access` |
 | `bpt/cetak.py`, `bpt/templates/`, `setup._cetak`, `setup.CETAK_SEMBUNYI` | `.claude/rules/cetak.md` |
 | `pyproject.toml` `[tool.ruff]`, `.editorconfig`, `.eslintrc` | `.claude/rules/code-style.md` |
@@ -44,7 +44,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
    - every `paths:` glob in `.claude/rules/*.md` still matches a tracked file (`git ls-files`);
    - every file, command and skill a doc names still exists;
    - a decision keeps its "(name YYYY-MM-DD)";
-   - numbers in docs match the code tables they come from (`setup.STATIONS`, `setup.SITUS`, `rbs` constants);
+   - numbers in docs match the code tables they come from (`setup.STATIONS`, `STATIONS_SMD`, `SITUS`, `rbs` constants);
    - CLAUDE.md doesn't grow past about 200 lines plus its temporary Status block; detail for one area belongs
      in its rule.
 

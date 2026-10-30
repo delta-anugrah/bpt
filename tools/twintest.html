@@ -4,16 +4,25 @@
 <script>window.frappe = {provide(ns) { let o = window; for (const p of ns.split('.')) o = o[p] = o[p] || {}; }};</script>
 <script src="bpt_live.bundle.js"></script>
 <script>
-const names = ['', 'Membongkar dan Memuat Tabung', 'Seleksi Tabung', 'Evakuasi Gas', 'Leakage Test', 'Pelepasan Valve', 'Test Valve Awal', 'Perbaikan Handguard dan Footring', 'Functional Test / Uji Tekan Tabung', 'Sandblasting Tabung', 'Pemeriksaan Ketebalan Plat Body Tabung', 'Pemeriksaan Bagian Dalam Tabung', 'Penimbangan Tabung', 'Penambahan Plat Balancer', 'Stamping / Pemarkaan', 'Pengecatan dan Penyablonan Tabung', 'Pasangan Valve', 'Leakage Test Akhir', 'Penimbangan Akhir · Uji Kualitas Cat'];
-const ops = {1: 2, 2: 1, 6: 1, 8: 1, 9: 1, 10: 1, 11: 1, 13: 3, 14: 1, 15: 3, 16: 1, 18: 1};
+const names = ['', 'Membongkar dan Memuat Tabung', 'Seleksi Tabung', 'Evakuasi Gas', 'Leakage Test', 'Pelepasan Valve', 'Test Valve Awal', 'Perbaikan Handguard dan Footring', 'Functional Test / Uji Tekan Tabung', 'Sandblasting Tabung', 'Pemeriksaan Ketebalan Plat Body Tabung', 'Pemeriksaan Bagian Dalam Tabung', 'Penimbangan Tabung', 'Penambahan Plat Balancer', 'Stamping / Pemarkaan', 'Pengecatan dan Penyablonan Tabung', 'Seal Tape Valve', 'Pasangan Valve', 'Leakage Test Akhir', 'Penimbangan Akhir · Uji Kualitas Cat'];
+const ops = {1: 2, 2: 1, 6: 1, 8: 1, 9: 1, 10: 1, 11: 1, 13: 3, 14: 1, 15: 3, 16: 2, 19: 1};
+const keys = ['', 'bongkar', 'seleksi', 'evak', 'leak', 'valve', 'vtest', 'press', 'hydro', 'blast', 'ut', 'dalam', 'pas', 'las', 'stamp', 'cat', 'seal', 'pasang', 'leak2', 'akhir'];
 window.SNAP = {plant: {name: 'PT Sumedang Indah', kode: 'SMD', area: 'Kab. Sumedang, Jawa Barat', target: 2000, data_contoh: true},
-  stations: names.slice(1).map((n, i) => ({no: i + 1, name: i + 1 === 8 ? 'Uji Tekan <b>X</b>' : n, workstation: `SMD-${String(i + 1).padStart(2, '0')} ${n}`, auto: ![1, 2, 6, 8, 9, 10, 11, 13, 14, 15].includes(i + 1), operators: ops[i + 1] || 0, status: i + 1 === 8 ? 'Problem' : 'Production'})),
+  stations: names.slice(1).map((n, i) => ({no: i + 1, kunci: keys[i + 1], name: i + 1 === 8 ? 'Uji Tekan <b>X</b>' : n, workstation: `SMD-${String(i + 1).padStart(2, '0')} ${n}`, auto: ![1, 2, 6, 8, 9, 10, 11, 13, 14, 15, 16].includes(i + 1), operators: ops[i + 1] || 0, status: i + 1 === 8 ? 'Problem' : 'Production'})),
   date: '2026-10-15', date_label: '15 Okt 2026',
-  kpis: {processed: 1452, lulus: 1424, afkir: 34, afkir_bocor: 4, afkir_pengembangan: 9, afkir_tebal: 2, afkir_berat: 19, pass_rate: 98.1, lanes: {OK: 503, T1: 201, T2: 250, T3: 249, T4: 230, AFKIR: 19}, operators: 17},
-  per_station: {1: 1452, 2: 1452, 4: 1452, 8: 1100, 12: 1437, 13: 480, 18: 1418},
+  kpis: {processed: 1452, functional_test: 1100, lulus: 1424, afkir: 34, afkir_bocor: 4, afkir_pengembangan: 9, afkir_tebal: 2, afkir_berat: 19, pass_rate: 98.1, lanes: {OK: 503, T1: 201, T2: 250, T3: 249, T4: 230, AFKIR: 19}, operators: 18},
+  per_station: {1: 1452, 2: 1452, 4: 1452, 8: 1100, 12: 1437, 13: 480, 16: 1420, 19: 1418},
   recent: [{name: 'RTB-0010151', tabung: 'DLC-1234567', waktu_baca: '2026-10-15 15:58:02', berat_aktual: 4.88, jumlah_plat: 2, jalur_pas: 'T2', status: 'Lulus', alasan_afkir: ''}],
   recent_afkir: [{name: 'RTB-0010120', tabung: 'BRP-7654321', waktu_baca: '2026-10-15 15:40:00', berat_aktual: 4.7, jumlah_plat: 6, jalur_pas: 'AFKIR', status: 'Afkir', alasan_afkir: 'Berat'}]};
+// #peran: records are matched by role (kunci), not number: 9 is the sandblaster here, 3 the uji tekan (hydro, twin station
+// 8), 10 Sumedang's Seal Tape Katup (seal, twin station 16) and 13 a 14-station role (tebalcat) the default twin doesn't have
+window.PERAN = {...SNAP, stations: [
+  {no: 3, kunci: 'hydro', name: 'Uji Hidrostatik', auto: false, operators: 1, status: 'Production'},
+  {no: 9, kunci: 'blast', name: 'X Sandblast Uji', auto: false, operators: 1, status: 'Production'},
+  {no: 10, kunci: 'seal', name: 'Seal Tape Katup', auto: false, operators: 2, status: 'Problem'},
+  {no: 13, kunci: 'tebalcat', name: 'Tebal Cat', auto: true, operators: 0, status: 'Problem'}],
+  per_station: {3: 777, 8: 5, 9: 1234, 10: 99, 13: 55, 16: 6}};
 window.LOG = [];
-window.twin = bpt.live.mount(document.getElementById('host'), {assetBase: './images/', snapshot: location.hash === '#data' ? SNAP : undefined, seed: 7,
+window.twin = bpt.live.mount(document.getElementById('host'), {assetBase: './images/', snapshot: {'#data': SNAP, '#peran': PERAN}[location.hash], seed: 7,
   onBack() { LOG.push('back'); }, onOpen(dt, n) { LOG.push('open ' + dt + ' ' + n); }, onSearch(q) { LOG.push('search ' + q); }, onPeta() { LOG.push('peta'); }});
 </script></body></html>

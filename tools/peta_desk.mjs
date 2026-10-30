@@ -5,7 +5,7 @@
 //     stock and DOs are refused; never more than 2 WebGL canvases.
 //   Pertamina MOR (mor3): only MOR 3 (Sumedang and the map copies), no stock, other MORs' twins refused; the search into a copy.
 //   Pemilik MBD: straight into its own BPT, no Peta button, one BPT from bpt.api.peta, Sumedang's twin refused.
-//   Operator SMD: straight into Sumedang.
+//   Operator SMD: straight into Sumedang, its own 18-station twin.
 //   Pemilik SMD and Pertamina against the paths the tenant leak hunt found (2026-10-20, bpt/peran.py `saring`): Frappe's
 //     ignore_user_permissions and custom link queries, another company's report, ERPNext endpoints without a permission
 //     check, prints and portal pages of another company's DO, doc methods, Tabung LPG.do_terakhir for Pertamina.
@@ -139,7 +139,7 @@ try {
   check(!s.site && !s.map?.mor.length && s.map?.bpt.includes(SMD) && s.map.bpt.length > 80 && pm.message?.mor === 3 && pm.message.sites.map(x => x.name).join() === SMD,
     'mor3: its MOR 3 map, Sumedang and the copies; the server serves only Sumedang: ' + JSON.stringify([s.map?.bpt.length, s.site, pm.message?.mor]));
   await page.screenshot({path: OUT + 'peta_desk_mor3.jpg', type: 'jpeg', quality: 85});
-  // the header's search into a copy: its 18-station twin under its own name, Sumedang's numbers scaled, no record links
+  // the header's search into a copy: its default (19-station) twin under its own name, Sumedang's numbers scaled, no record links
   const cari = page.locator('.cari input');
   await cari.fill('kuwera'); await page.waitForTimeout(300);
   await cari.press('Enter');
@@ -149,8 +149,8 @@ try {
   s = await state(page);
   const salinan = await page.evaluate(() => { const r = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')).shadowRoot;
     return {tab: r.getElementById('tabSt')?.textContent, links: r.querySelectorAll('[data-open]').length}; });
-  check(s.site?.includes('PT KUWERA PANDU KARYA') && /18/.test(salinan.tab) && !salinan.links && s.canvases <= 2,
-    'the search dives into a copy: 18 stations, no record links: ' + JSON.stringify([s, salinan]));
+  check(s.site?.includes('PT KUWERA PANDU KARYA') && /19/.test(salinan.tab) && !salinan.links && s.canvases <= 2,
+    'the search dives into a copy: 19 stations, no record links: ' + JSON.stringify([s, salinan]));
   await page.screenshot({path: OUT + 'peta_desk_salinan.jpg', type: 'jpeg', quality: 85});
   check(await api(page, 'bpt.api.twin_snapshot', {plant_floor: MBD}) === 403 && await api(page, 'frappe.client.get_list', {doctype: 'Stock Entry'}) === 403, 'mor3: another MOR and stock are refused');
   // the MOR leak hunt's paths (2026-10-20)
@@ -185,6 +185,11 @@ try {
   await until(page, `(() => { const t = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')); return t && t.shadowRoot.getElementById('siteId').textContent.includes(${JSON.stringify(SMD)}); })()`, 'Operator SMD twin');
   s = await state(page);
   check(s.site?.includes(SMD) && !s.peta, 'Operator SMD lands on Sumedang: ' + JSON.stringify(s));
+  // Sumedang's own twin, its 18 stations (2026-10-29) matched to its records by kunci: number -> pin label
+  const ps = await page.evaluate(() => Object.fromEntries([...[...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')).shadowRoot.querySelectorAll('.pin')]
+    .map(p => [p.querySelector('.n')?.textContent, p.querySelector('.t')?.textContent.split(' · ')[0]]).filter(([n]) => /^\d+$/.test(n))));   // without a stopped station's status
+  check(Object.keys(ps).length === 18 && ps[7] === 'Stamping' && ps[11] === 'Sandblast' && ps[12] === 'Tebal Plat' && ps[15] === 'Pasang Katup',
+    "Operator SMD: Sumedang's 18 stations, by its records: " + JSON.stringify(ps));
   check(await api(page, 'bpt.api.twin_snapshot', {plant_floor: MBD}) === 403, "Mebidangro's twin is refused");
   // one BPT, so no Peta: Kembali (its own button, top-left) is the way out, to the Desk home (opened directly: no previous page)
   const tombol = await page.evaluate(() => { const b = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.querySelector('.kembali'))?.shadowRoot.querySelector('.kembali'); return b ? {title: b.title, shown: getComputedStyle(b).display !== 'none'} : null; });

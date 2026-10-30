@@ -19,7 +19,7 @@ def bpt_terlihat() -> list[str]:
 
 def _hari(pf: str):
 	"""The latest day with retests at `pf`, and that day's counts by status, reject reason and PAS lane. `functional_test`:
-	the cylinders that went through station 8's pressure test (p1 is read only there: R2 and a Bocor afkir skip it)."""
+	the cylinders that went through the uji tekan station's pressure test (8 by default, 3 at SMD) (p1 is read only there: R2 and a Bocor afkir skip it)."""
 	day = frappe.db.sql("select max(tanggal) from `tabRetest Tabung` where plant_floor = %s", pf)[0][0]
 	rows = frappe.db.sql(
 		"""select status, alasan_afkir, jalur_pas, count(*) n, sum(p1 > 0) uji from `tabRetest Tabung`
@@ -90,7 +90,10 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 	stations = frappe.get_all(
 		"Workstation",
 		filters={"plant_floor": pf, "bpt_stasiun": [">", 0]},
-		fields=["name", "workstation_name", "workstation_type", "bpt_stasiun", "bpt_jumlah_operator", "status", "bpt_mati_sejak"],
+		fields=[
+			"name", "workstation_name", "workstation_type", "bpt_stasiun", "bpt_kunci", "bpt_jumlah_operator", "status",
+			"bpt_mati_sejak",
+		],
 		order_by="bpt_stasiun asc",
 	)
 	day, rows, totals = _hari(pf)
@@ -115,6 +118,8 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 		"stations": [
 			{
 				"no": s.bpt_stasiun,
+				# the twin places a record by this role key, not by `no` (setup.KUNCI; Jesse 2026-10-29)
+				"kunci": s.bpt_kunci or None,
 				"name": s.workstation_name.split(" ", 1)[-1] if s.workstation_name.startswith(f"{plant.bpt_kode}-") else s.workstation_name,
 				# the twin's "Buka workstation" link: only for who may open it (not Pertamina, not the Pro package)
 				"workstation": s.name if buka_ws else None,

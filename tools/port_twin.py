@@ -37,7 +37,7 @@ css += '@media (min-width:761px) and (max-width:1000px){.kpi:nth-child(n+3){disp
 # Desk: the header bar without the red-to-blue rule and the search box (Jesse 2026-10-22). The search keeps its room
 # (visibility, not display) so the BPT's name and the Live pill stay on the right
 css += '.top::after{display:none}.top .search{visibility:hidden}\n'
-# five cards (Functional Test 2nd) wrap to two rows below about 1340px on the 18-station twin (its Afkir line is long):
+# five cards (Functional Test 2nd) wrap to two rows below about 1340px on the default (19-station) twin (its Afkir line is long):
 # Operator, the 5th, goes first. Measured in Desk 2026-10-22 at 1161-1440 px
 css += '@media (min-width:1200px) and (max-width:1379px){.kpi:nth-child(n+5){display:none}}\n'
 # Desk only, phones: the site sheet starts folded to its heading (tap to open), so it doesn't cover the plant
@@ -74,9 +74,17 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': 
 const DOWN = {Off: {txt: 'Mati', col: '#9aa3ad'}, Problem: {txt: 'Gangguan', col: '#ff6b6b'}, Maintenance: {txt: 'Perawatan', col: '#f6a24a'}, Setup: {txt: 'Persiapan', col: '#7fb0ff'}};
 function applyData(snap) {
   data = snap;
+  // a record goes to the twin station of its role (kunci, Workstation.bpt_kunci), not of its number: a BPT may hold another
+  // layout's stations (PT Sumedang Indah's 14, a map copy of it), where number 9 is Seal Tape Katup, not the sandblaster.
+  // A role this twin doesn't have is left out; a record without kunci (older server) keeps the old rule, by number. no is
+  // kept for what is keyed by the record's number (per_station, Asisten's stasiun); a field the record leaves out (a map
+  // copy's name, mode, operators) keeps the twin's own
   for (const w of snap.stations || []) {
-    const st = ST[w.no]; if (!st || st.gone) continue;
-    Object.assign(st, {n: w.name, auto: w.auto, ops: w.operators, down: DOWN[w.status] || null, ws: w.workstation});
+    const st = ST[w.kunci ? ST.findIndex(s => s.key === w.kunci) : w.no]; if (!st || st.gone) continue;
+    Object.assign(st, {no: w.no, down: DOWN[w.status] || null, ws: w.workstation});
+    if (w.name) st.n = w.name;
+    if (w.auto != null) st.auto = w.auto;
+    if (w.operators != null) st.ops = w.operators;
   }
   const p = snap.plant || {};
   Object.assign(PLANT, {name: p.name || PLANT.name, code: p.kode || PLANT.code, area: p.area || PLANT.area});
@@ -94,6 +102,8 @@ J = sub(J, """catch (e) { document.body.insertAdjacentHTML('beforeend', '<div cl
 J = sub(J, "new THREE.TextureLoader().load(src)", "new THREE.TextureLoader().load(ASSET + src)", 'textures')
 # the BPT name board (board_bpt.png) is painted for PT Sumedang Indah; in Desk every BPT gets its own name and area on it
 J = sub(J, "const TEX = {bpt: tex('board_bpt.png'),", """const TEX = {bpt: data ? papan() : tex('board_bpt.png'),""", 'board tex')
+# so is the trucks' side board (truck_board_pso.png, Gambar 4.3 p.30: "PT. SUMEDANG INDAH … Kab. Sumedang")
+J = sub(J, "pso: tex('truck_board_pso.png'),", "pso: data ? papanTruk() : tex('truck_board_pso.png'),", 'truck board tex')
 J = sub(J, "const tex = src =>", """function papan() {                                   // the board's logos with this BPT's lines in the middle panel
   const cv = Object.assign(document.createElement('canvas'), {width: 2000, height: 600}), g = cv.getContext('2d');
   const t = Object.assign(new THREE.CanvasTexture(cv), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
@@ -112,6 +122,23 @@ J = sub(J, "const tex = src =>", """function papan() {                          
     t.needsUpdate = true;
   };
   img.src = ASSET + 'board_bpt.png';
+  return t;
+}
+function papanTruk() {                               // the truck board's lower three lines (name, NIR, address) for this BPT
+  const cv = Object.assign(document.createElement('canvas'), {width: 2800, height: 700}), g = cv.getContext('2d');   // 10 px/cm
+  const t = Object.assign(new THREE.CanvasTexture(cv), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
+  const img = new Image();
+  img.onload = () => {
+    // make_sign.py: green panel x 60-220 cm, these lines Arial Narrow at x 66 cm, cap 5 cm (70 px), cap tops 36/46.5/57 cm
+    g.drawImage(img, 0, 0, 2800, 700); g.fillStyle = '#c1d137'; g.fillRect(605, 335, 1590, 360);
+    g.fillStyle = '#000';
+    const line = (txt, y) => { let f = 70; do g.font = `400 ${f--}px "Arial Narrow", Arial, sans-serif`; while (g.measureText(txt).width > 1480 && f > 20); g.fillText(txt, 660, y); };
+    line(PLANT.name.toUpperCase().replace(/^PT /, 'PT. '), 410);
+    line('NIR : X.X.XXXXXX', 515);
+    line(`Jl. ........................................  ${PLANT.area.split(',')[0]}`, 620);
+    t.needsUpdate = true;
+  };
+  img.src = ASSET + 'truck_board_pso.png';
   return t;
 }
 const tex = src =>""", 'board canvas')
@@ -172,7 +199,7 @@ J = sub(J, '<div class="ey">Stasiun ${k} · ${st.auto ? \'Otomatis\' : \'Manual\
 J = sub(J, """<span class="chip ${ss.held ? 'warn' : ss.busy ? 'ok' : ''}">${ss.held ? 'Tertahan' : ss.busy ? 'Memproses' : 'Siap'}</span>${st.cam""",
         """${st.down ? `<span class="chip bad">${st.down.txt}</span>` : `<span class="chip ${ss.held ? 'warn' : ss.busy ? 'ok' : ''}">${ss.held ? 'Tertahan' : ss.busy ? 'Memproses' : 'Siap'}</span>`}${st.cam""", 'station chips')
 J = sub(J, "    <div class=\"st\"><small>Diproses hari ini</small><b>${num(s.processed(k))}</b></div>",
-        "    <div class=\"st\"><small>Diproses hari ini</small><b>${num(data ? data.per_station?.[k] || 0 : s.processed(k))}</b></div>", 'station processed')
+        "    <div class=\"st\"><small>Diproses hari ini</small><b>${num(data ? data.per_station?.[st.no] || 0 : s.processed(k))}</b></div>", 'station processed')
 J = sub(J, """  </div>${rows}${lanes}
   <h4>Catatan terakhir</h4>""", """  </div>${rows}${lanes}${st.ws ? `<div class="li" data-open="Workstation|${esc(st.ws)}">Buka workstation di PERTA PAS →</div>` : ''}
   ${k === K.pas && data ? `<h4>Retest terakhir · PERTA PAS</h4>${(data.recent || []).map(r => `<div class="li" data-open="Retest Tabung|${esc(r.name)}"><span class="mut">${esc(String(r.waktu_baca).slice(11, 19))}</span> ${esc(r.tabung)}<span class="r mut">${r.berat_aktual ? kg(r.berat_aktual * 1000) + ' kg → ' : ''}${esc(r.jalur_pas || r.alasan_afkir)}</span></div>`).join('') || '<div class="mut">Belum ada</div>'}` : ''}
@@ -226,11 +253,11 @@ renderer.setAnimationLoop(loop);
 return {
   update(snap) { applyData(snap); fillHeader(); buildPins(); refreshUI(true); },
   // Asisten BPT moves the camera with this (bpt/asisten.py kendali_twin): the same moves as a pin tap and the buttons.
-  // {aksi: 'stasiun', stasiun: 1..18} | {aksi: 'zoom_masuk' | 'zoom_keluar', kali: 1..5} | {aksi: 'awal' | 'denah'}
+  // {aksi: 'stasiun', stasiun: 1..19} | {aksi: 'zoom_masuk' | 'zoom_keluar', kali: 1..5} | {aksi: 'awal' | 'denah'}
   perintah({aksi, stasiun, kali} = {}) {
     const n = Math.min(Math.max(Math.round(+kali) || 1, 1), 5);
     if (aksi === 'stasiun') {
-      const k = +stasiun;
+      const no = +stasiun, k = data ? ST.findIndex(s => s.no === no) : no;   // the Asisten counts records (bpt_stasiun): the station that record matched
       if (!Number.isInteger(k) || !ST[k] || ST[k].gone) return false;
       select({type: 'station', k});
       return true;

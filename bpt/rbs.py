@@ -19,8 +19,10 @@ TEBAL_MIN = 1.905  # mm, 3 kg plate at the head; thinner is afkir (§7.11, Tabel
 CAT_MIN = 40  # µm paint (Tabel 4.2 #16); thinner goes back to the booth, it is not afkir
 TORSI = 11  # Nm, valve (Tabel 4.2 #19)
 # Job class (Tabel 4.2 #18): R1 Retest, R2 Repaint, R3 Retest-Repaint, R4 Repair Welding dan Annealing.
-# Which steps of §7 apply (1-18, see setup.STATIONS); R4 needs an annealing zone, which this BPT doesn't have.
-TANPA = {"R1": {9}, "R2": {8, 14}, "R3": set(), "R4": set()}  # R1 isn't blasted; R2 skips uji tekan and stamping
+# The stations each class skips, by role key (setup.KUNCI), not number: each BPT numbers its own layout (Jesse
+# 2026-10-29). R1 isn't blasted; R2 skips uji tekan and stamping; every class passes the seal tape. R4 needs an
+# annealing zone, which these BPTs don't have.
+TANPA = {"R1": {"blast"}, "R2": {"hydro", "stamp"}, "R3": set(), "R4": set()}
 
 
 def jumlah_plat(aktual_g: int) -> int:
@@ -35,7 +37,8 @@ def persen_pengembangan(p1: int | None, p2: int | None) -> float:
 
 
 def alasan_afkir(aktual_g: int | None, p1: int | None, p2: int | None, bocor=False, tebal_mm=None) -> str | None:
-	"""In §7 order, the first check that fails: leakage test (4), uji tekan (8), plate thickness (10), weighing (12)."""
+	"""In §7 order, the first check that fails: leakage test, uji tekan, plate thickness, weighing. A BPT may weigh
+	before it checks the plate (SMD); the seed never makes a cylinder that fails both, so the orders agree."""
 	if bocor:
 		return "Bocor"
 	if persen_pengembangan(p1, p2) > BATAS_PENGEMBANGAN:
@@ -47,8 +50,8 @@ def alasan_afkir(aktual_g: int | None, p1: int | None, p2: int | None, bocor=Fal
 	return None
 
 
-# the station where each afkir reason stops the trail
-LANGKAH_AFKIR = {"Bocor": 4, "Pengembangan": 8, "Tebal Plat": 10, "Berat": 12}
+# the station (role key) where each afkir reason stops the trail, in §7 order; its number is the BPT's own
+LANGKAH_AFKIR = {"Bocor": "leak", "Pengembangan": "hydro", "Tebal Plat": "ut", "Berat": "pas"}
 
 
 def berat_akhir(aktual_g: int) -> int:
@@ -76,7 +79,10 @@ def _check():
 	# §7 order: a leak wins over everything, a thin plate over the weight
 	assert alasan_afkir(4740, 35, 9, bocor=True) == "Bocor" and alasan_afkir(4740, 35, 1, tebal_mm=1.9) == "Tebal Plat"
 	assert alasan_afkir(4880, 35, 1, tebal_mm=TEBAL_MIN) is None and alasan_afkir(4880, None, None) is None  # R2: no P1/P2
-	assert set(LANGKAH_AFKIR) == {"Bocor", "Pengembangan", "Tebal Plat", "Berat"}
+	assert list(LANGKAH_AFKIR) == ["Bocor", "Pengembangan", "Tebal Plat", "Berat"]  # §7 order, as dasbor lists them
+	# by role key, never a station number: SMD's layout numbers them its own way (Jesse 2026-10-29)
+	assert all(isinstance(k, str) for k in [*LANGKAH_AFKIR.values(), *set().union(*TANPA.values())])
+	assert TANPA["R1"] == {"blast"} and TANPA["R2"] == {"hydro", "stamp"} and LANGKAH_AFKIR["Berat"] == "pas"
 
 
 if __name__ == "__main__":

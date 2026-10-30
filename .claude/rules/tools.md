@@ -27,11 +27,15 @@ ports) or fix the script.
 - `node rec.mjs [t]`: the frames for the 43 s voiceover film, or one still at t seconds. The ffmpeg line that adds the voiceover is in its header.
 - `node spbe_rec.mjs [t …]`: the same for SPBE Live's ~30 s film (`out/spbe_frames/`), or stills at the given seconds.
 - `node twintest.mjs`: tests the built bundle outside Frappe (data mode, escaping, CSS isolation, pause/resume/dispose,
-  `perintah` camera commands). Run `bench build --app bpt` first.
+  `perintah` camera commands), plus station 16 (the seal tape pin, and in the plan view its spot inside the ruang
+  ganti) and a `#peran` mode: records matched by `kunci`, not number (the sandblaster, the uji tekan, Sumedang's seal
+  tape on station 16, a role the twin lacks ignored), with `perintah` still counting by record number. Prints
+  `twintest ok` or `FAIL` and the failures, and sets the exit code. Run `bench build --app bpt` first.
 - `node asisten_desk.mjs`: Asisten BPT end to end in real Desk; needs `bench start` and costs a few Haiku calls.
   - It logs in the way `bench browse` does, with a throwaway session it deletes at the end.
-  - From a list page it asks "Sudah berapa tabung yang lewat stasiun 10 di PT Sumedang Indah hari ini?", then "masuk
-    ke station nya", which must open BPT Live on station 10 (it expects "Sandblast", a 14-station name); a report's
+  - From a list page it asks "Sudah berapa tabung yang lewat stasiun 11 di PT Sumedang Indah hari ini?", then "masuk
+    ke station nya", which must open BPT Live on station 11 (it expects "Sandblast", SMD's 18-station name; 10 before
+    2026-10-29); a report's
     PDF must download through `unduh`; `buka_halaman` must land each jenis (a filtered list, a report with its dates,
     a form) with no dialog; and (2+ BPTs) "Tunjukkan MOR 3" must open the map.
   - It puts back the list and report settings (saved filters) Desk wrote for the user.
@@ -39,10 +43,14 @@ ports) or fix the script.
 - `node petatest.mjs`: tests the built BPT Live map/switcher outside Frappe with stubs (the registered list from
   `bpt/terdaftar.json` through the stubbed `bpt.api.peta`, Pertamina roles only; Indonesia → MOR → BPT → Peta →
   Indonesia, a MOR user kept in its MOR, Asisten moves with `bpt`, one BPT → no map, at most 2 WebGL canvases, the transition
-  end open). Run `bench build --app bpt` first.
+  end open). A map copy's twin must show its own 19 station names (`namaSendiri`); a MOR 3 copy reads MBD's snapshot
+  as Pertamina, Sumedang's as a MOR 3 user. Sumedang's own twin must pin its 18 stations by role (7 Stamping,
+  11 Sandblast, 12 Tebal Plat, 13 Cek Bagian Dalam, 15 Pasang Katup, 18 Timbang Akhir). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
-  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3; Pemilik MBD straight into its BPT; Operator
-  SMD; then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
+  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3, and its search into a map copy (19 stations,
+  no record links); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
+  (7 Stamping, 11 Sandblast, 12 Tebal Plat, 15 Pasang Katup; twin14's built-in names equal SMD's records', so this passes
+  before a reseed too); then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
   `out/peta_desk_*.jpg`.
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate, CSS and key isolation, history,
   errors, faked voice in and out, mute, BPT Live placement, phone width, map moves to `perintah`, `buka` to
