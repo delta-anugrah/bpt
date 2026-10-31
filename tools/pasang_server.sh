@@ -16,7 +16,7 @@
 #                   on-prem: the replication client's site config (bpt_salinan_url, _token_file, _sertifikat,
 #                   _kunci_privat, _ca, _proxy). One not given keeps its value.
 #   SALINAN_NANTI=1 on-prem: the client config may be incomplete (P4 not ready); reported as "belum", not a failure
-#   SANDI_KE        a file for the secrets (temporary passwords, Administrator's OTP key), created 0600 and appended to.
+#   SANDI_KE        a file for the secrets (temporary passwords, OTP keys), created 0600 and appended to.
 #                   Without it the secrets go to the terminal, and only when stdout is one (a piped run is refused
 #                   before anything is written). The terminal is judged on the HOST (`[ -t 1 ]`, passed as `layar`):
 #                   `docker compose exec` makes its own pty, so inside the container a piped run would look like a
@@ -32,7 +32,14 @@
 #
 # Steps, each printed as `== <n>. <name>`, stop at the first failure: refuse bad input (exit 2), the mode guard
 # (`pasang.awal`), set bpt_mode, migrate, [on-prem: client config], scheduler, the accounts (`pasang.cloud|onprem`),
-# the self-checks (below), the final state check (`pasang.periksa`). Safe to rerun: a finished step says "sudah".
+# the self-checks (below), the final state check (`pasang.periksa`), the typed passwords (`pasang.sandi_akhir`).
+# Safe to rerun: a finished step says "sudah".
+#
+# Passwords of Administrator and the developer (Abel 2026-10-31) are no variable: the last step asks for them with a
+# hidden prompt, each once. Never on a command line, in the environment, in .env or in a log. ADMIN_PASSWORD in this
+# script's environment or in the compose .env (beside the yml of `-f`, else the current folder) is refused (exit 2).
+# An account left without one (no terminal, `exec -T`, CI, skipped, Ctrl-C) is printed as BELUM and the run exits 3:
+# everything else is done, the developer cannot sign in, and a rerun from a terminal asks only for what is missing.
 #
 # Self-checks (run on the real site; all roll back):
 #   both: bpt.replikasi._check, bpt.replikasi.skema._check, bpt.utils._check
@@ -54,6 +61,7 @@ PEMILIK=${PEMILIK:-}
 SANDI_KE=${SANDI_KE:-}
 TOKEN_KE=${TOKEN_KE:-}
 [ -t 1 ] && LAYAR=1 || LAYAR=0
+[ -t 0 ] && [ -t 1 ] && KETIK=1 || KETIK=0
 JADWAL=${JADWAL:-1}
 SALINAN_NANTI=${SALINAN_NANTI:-0}
 BENCH_CMD=${BENCH_CMD:-bench}
@@ -71,6 +79,25 @@ if [ "$peran" = onprem ]; then
 	[ -n "$ADMIN_EMAIL" ] || tolak "ADMIN_EMAIL kosong."
 elif [ -n "$PEMILIK" ] && [ ! -r "$PEMILIK" ]; then
 	tolak "berkas PEMILIK tidak terbaca: $PEMILIK"
+fi
+[ -z "${ADMIN_PASSWORD+x}" ] || tolak "ADMIN_PASSWORD ada di environment. Hapus (unset): sandi Administrator diketik di akhir setup."
+if [ "$BENCH_CMD" != bench ]; then
+	berkas_env=.env
+	read -ra kata <<<"$BENCH_CMD"
+	# only the documented form: any other way to name the compose file would make this look at the wrong .env
+	[ -z "${COMPOSE_FILE:-}" ] || tolak "COMPOSE_FILE diset: pakai satu -f <yml> di BENCH_CMD."
+	jumlah_f=0
+	for ((i = 0; i < ${#kata[@]}; i++)); do
+		case "${kata[i]}" in
+			--file|--file=*|-f=*|--env-file|--env-file=*|--project-directory|--project-directory=*)
+				tolak "BENCH_CMD: pakai satu -f <yml> saja, bukan ${kata[i]%%=*}." ;;
+			-f) jumlah_f=$((jumlah_f + 1)); berkas_env=$(dirname "${kata[i + 1]:-.}")/.env ;;
+		esac
+	done
+	[ "$jumlah_f" -le 1 ] || tolak "BENCH_CMD: pakai satu -f <yml> saja."
+	if [ -f "$berkas_env" ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?ADMIN_PASSWORD=.' "$berkas_env"; then
+		tolak "ADMIN_PASSWORD berisi nilai di $berkas_env. Hapus barisnya: sandi Administrator diketik di akhir setup."
+	fi
 fi
 case "$JADWAL" in 0|1) ;; *) tolak "JADWAL harus 0 atau 1." ;; esac
 case "$SALINAN_NANTI" in 0|1) ;; *) tolak "SALINAN_NANTI harus 0 atau 1." ;; esac
@@ -190,5 +217,25 @@ done
 
 langkah "Pemeriksaan akhir"
 jalan --site "$SITE" execute bpt.pasang.periksa --kwargs "{'peran': '$peran', 'salinan_nanti': $SALINAN_NANTI}"
+
+langkah "Sandi Administrator dan developer"
+[ "$KETIK" = 1 ] || echo "Tidak ada terminal: sandi tidak ditanya."
+export PASANG_KETIK=$KETIK
+kw=$(kwargs '
+import os
+e = os.environ
+kw = {"developer": e["PASANG_DEV"], "layar": int(e["PASANG_KETIK"])}
+if e["PASANG_SANDI"]:
+	kw["sandi_ke"] = e["PASANG_SANDI"]
+print(repr(kw))
+')
+jalan --site "$SITE" execute bpt.pasang.sandi_akhir --kwargs "$kw"
+belum=$(jalan --site "$SITE" execute bpt.pasang.sandi_belum --kwargs "{'developer': '$(printf '%s' "$DEV_EMAIL" | tr -d "'\\")'}" | tail -n 1)
+if [ "$belum" != "[]" ]; then
+	echo
+	echo "BELUM ada sandi: $belum"
+	echo "Developer tanpa sandi tidak bisa masuk. Administrator masih memakai sandi dari new-site; di on-prem sandi itu membuka QR OTP-nya. Jalankan ulang dari terminal."
+	exit 3
+fi
 echo
 echo "Selesai. Yang masih di tahap berikutnya (nginx, sertifikat, bpt_replikasi_gerbang, bpt_replikasi_klien) tertulis di atas sebagai 'belum'."

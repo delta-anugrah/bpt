@@ -295,7 +295,8 @@ def _boleh_daftar(user: str) -> bool:
 	R1 of the cloud-accounts plan): every cloud account is unenrolled the day 2FA turns on, with passwords set
 	before any policy (the demo's shared one included), so a known old password must not enrol a phone;
 	`reset_otp` (bench) or the owner's screen gives the temporary password. On the copy every account starts
-	from a temporary password anyway (`sandi_sementara`, `buat_admin`). Administrator enrols at its first
+	from a temporary password (`sandi_sementara`, `buat_admin`) or is enrolled at setup (the developer,
+	`daftar_otp_bench`). Administrator enrols at its first
 	sign-in on the copy only (Abel 2026-10-29); on the cloud and in an unknown mode never over the web, only
 	from the bench (`reset_otp`, fix round 2 F1)."""
 	from frappe.auth import LoginManager, validate_ip_address
@@ -1053,22 +1054,23 @@ def buat_admin(email: str) -> str:
 	return pw
 
 
-def _daftar_admin_bench() -> dict:
-	"""The cloud's Administrator enrolment, from the bench only: a fresh OTP secret, stored the way Frappe
-	stores it and marked enrolled, so /login asks for a code and never shows a QR. Returns the otpauth URI and
-	the key once (bench execute prints them); nothing logs them. The cloud only: on the copy Administrator
-	enrols on /login."""
-	if mode() != "sumber":
-		_tidak("reset_otp", "Administrator", "mode")
+def daftar_otp_bench(user: str = "Administrator") -> dict:
+	"""An enrolment from the bench only: a fresh OTP secret, stored the way Frappe stores it and marked enrolled,
+	so /login asks for a code and never shows a QR. Returns the otpauth URI and the key once; nothing logs them.
+	Administrator on the cloud (on the copy it enrols on /login, Abel 2026-10-29), and a developer whose password
+	was typed at setup on both: a typed password has no temporary-password time limit, so it must not open the QR
+	(leak hunt 2026-10-31; on the cloud `_boleh_daftar` would refuse it anyway)."""
+	if mode() not in ("sumber", "salinan") or (user == "Administrator" and mode() != "sumber"):
+		_tidak("reset_otp", user, "mode")
 	import pyotp
 	from frappe.twofactor import set_default
 	from frappe.utils.password import encrypt
 
 	kunci = pyotp.random_base32()
-	set_default("Administrator_otpsecret", encrypt(kunci))
-	set_default("Administrator_otplogin", 1)
+	set_default(f"{user}_otpsecret", encrypt(kunci))
+	set_default(f"{user}_otplogin", 1)
 	uri = pyotp.TOTP(kunci).provisioning_uri(
-		"Administrator", issuer_name=frappe.get_system_settings("otp_issuer_name") or "PERTA PAS"
+		user, issuer_name=frappe.get_system_settings("otp_issuer_name") or "PERTA PAS"
 	)
 	return {"uri": uri, "kunci": kunci}
 
@@ -1094,7 +1096,7 @@ def reset_otp(email: str = "Administrator") -> str | dict | None:
 		if mode() == "salinan":
 			audit("reset_otp", "Administrator")
 			return None
-		hasil = _daftar_admin_bench()
+		hasil = daftar_otp_bench()
 		audit("reset_otp", "Administrator", kunci_baru=True)
 		return hasil
 	if email != "Administrator":
@@ -1125,6 +1127,42 @@ def _skor_minimal() -> int:
 	return max(SKOR_MIN, int(frappe.get_system_settings("minimum_password_score") or 0))
 
 
+def sandi_lemah(user: str, pwd: str) -> str | None:
+	"""Why this new password is refused, or None. Judged here whatever the System Settings say (pastikan also
+	pins the policy on)."""
+	from frappe.auth import MAX_PASSWORD_SIZE
+	from frappe.utils.password_strength import test_password_strength
+
+	if not SANDI_MIN <= len(pwd) <= MAX_PASSWORD_SIZE:
+		return f"Sandi baru minimal {SANDI_MIN} karakter."
+	dasar = [user, *(frappe.db.get_value("User", user, ["first_name", "last_name"]) or ())]
+	if test_password_strength(pwd, [x for x in dasar if x]).get("score", 0) < _skor_minimal():
+		return "Sandi terlalu mudah ditebak. Pakai campuran huruf, angka, dan simbol."
+	return None
+
+
+def setel_sandi_bench(user: str, pwd: str) -> None:
+	"""Bench only (never whitelisted): the password a person typed at setup (`pasang.sandi_akhir`). Not a
+	temporary one: any marker and fingerprint go, and every session and sign-in in progress ends. No checks but
+	the caller's `sandi_lemah`; the password is never returned or logged."""
+	from frappe.utils import today
+	from frappe.utils.password import update_password
+
+	_kunci_user(user)
+	update_password(user, pwd)
+	lepas_sandi(user)
+	frappe.db.set_value(
+		"User",
+		user,
+		{FIELD_SANDI: None, "last_password_reset_date": today(), "reset_password_key": ""},
+		update_modified=False,
+	)
+	_akhiri_sesi([user])
+	_lupa_login_otp(user)
+	_bersih_boot(user)
+	audit("sandi_diketik", user)
+
+
 @frappe.whitelist(methods=["POST"])
 @_tertutup("ganti_sandi")
 def ganti_sandi(pwd_lama: str, pwd_baru: str) -> None:
@@ -1135,7 +1173,6 @@ def ganti_sandi(pwd_lama: str, pwd_baru: str) -> None:
 	from frappe.auth import MAX_PASSWORD_SIZE
 	from frappe.utils import today
 	from frappe.utils.password import check_password, update_password
-	from frappe.utils.password_strength import test_password_strength
 
 	user = frappe.session.user
 	if not wajib_2fa() or user in BEBAS:  # wherever the gate is up, its one way out works
@@ -1158,12 +1195,9 @@ def ganti_sandi(pwd_lama: str, pwd_baru: str) -> None:
 		frappe.throw(
 			"Sandi sementara salah." if _tanda(user) else "Sandi lama salah.", frappe.ValidationError
 		)
-	# the strength is judged here, whatever the System Settings say (pastikan also pins the policy on)
-	dasar = [user, *(frappe.db.get_value("User", user, ["first_name", "last_name"]) or ())]
-	if test_password_strength(pwd_baru, [x for x in dasar if x]).get("score", 0) < _skor_minimal():
-		frappe.throw(
-			"Sandi terlalu mudah ditebak. Pakai campuran huruf, angka, dan simbol.", frappe.ValidationError
-		)
+	lemah = sandi_lemah(user, pwd_baru)
+	if lemah:
+		frappe.throw(lemah, frappe.ValidationError)
 	_kunci_user(user)
 	update_password(user, pwd_baru)
 	lepas_sandi(user)
@@ -2834,7 +2868,7 @@ def _check_admin():
 				== admin_pw
 			), "reset_otp changed Administrator's password"
 			# the bench's Administrator enrolment is the cloud's only (fix round 3 G3): refused on the copy
-			assert ditolak(_daftar_admin_bench, frappe.PermissionError), (
+			assert ditolak(daftar_otp_bench, frappe.PermissionError), (
 				"the copy enrolled Administrator by bench"
 			)
 			# the cloud (fix round 2 F1): Administrator never enrols over the web there; the bench enrols it

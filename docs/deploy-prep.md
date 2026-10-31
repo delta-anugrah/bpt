@@ -94,9 +94,16 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   - **Rerun rule:** every step reads the state first. What exists is "sudah" and untouched: no new password, OTP
     key or API key; an existing account that is not what the step would make is refused, never promoted. So a run
     that stopped halfway is simply run again with the same variables. The scheduler is enabled unless `JADWAL=0`.
-  - **Secrets** (temporary passwords, Administrator's OTP key) are shown once: to `SANDI_KE` (a 0600 file, appended,
+  - **Administrator's and the developer's passwords are typed, never stored (Abel 2026-10-31).** The last step of the run asks
+    for each with a hidden prompt (`pasang.sandi_akhir`): not on a command line, in the environment, in `.env` or in a log. Empty skips
+    it; a rerun asks only for what is missing. The developer has no password until then, so it cannot sign in. An account left without one (a pipe
+    such as `| tee`, CI, `exec -T`, a skip, Ctrl-C) is printed as BELUM and the run exits 3: rerun from a terminal. The developer's OTP key
+    is shown right after its password, on both servers (a typed password must not open the QR). Owners
+    and the first Admin Pertamina keep temporary passwords, so our team never knows them. `ADMIN_PASSWORD` in the
+    script's environment or with a value in the compose `.env` is refused, and `pasang.periksa` fails on it inside the bench process.
+  - **Secrets** (temporary passwords, OTP keys) are shown once: to `SANDI_KE` (a 0600 file, appended,
     never inside `sites/<site>/public` or `sites/assets`) or to the terminal. A piped run (`| tee`, CI, `docker compose exec -T`) with no
-    `SANDI_KE` is refused before anything is written; the terminal is judged on the host. Save them, then delete the file.
+    `SANDI_KE` is refused before anything is written when one of them would be made; the terminal is judged on the host. Save them, then delete the file.
   - **Temporary password:** 24 h to sign in and change it. A rerun does not issue a new one; use
     `bench --site <site> execute bpt.replikasi.akun.reset_otp --args '["<email>"]'` (a new temporary password, and a new OTP
     enrolment; Administrator's returns the OTP key instead).
@@ -106,6 +113,10 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     argument (it defaults to Administrator). A
     replication user whose token was lost is rotated by hand: `sumber.buat_klien` with a NEW file path (it refuses
     an existing file or a symlink, before any write, and removes the file again if its commit fails).
+  - **A forgotten typed password:** a rerun does not ask again (the account is marked typed). Developer: `akun.reset_otp` with its email (a temporary
+    password and a new OTP enrolment, replacing the typed password). Administrator: `bench --site <site> set-admin-password` asks for it when given no value; never put it on the command line.
+  - **Docker `.env`:** a cloud or on-prem stack has no `ADMIN_PASSWORD` line (only the demo stack does, for `akun_demo.py`). `bench new-site` still
+    needs a value, so give it a throwaway that is never saved, inside the container: `--admin-password "$(openssl rand -hex 24)"`. The typed one replaces it.
   - **Docker:** `BENCH_CMD="docker compose -f <yml> exec backend bench"` (the yml of `deploy/droplet/README.md` is
     `deploy/droplet/docker-compose.yml`). Run it from the folder the `-f` path is relative to (the repo root for that yml): a `BENCH_CMD` other than `bench` runs from your current folder, `BPT_BENCH` is ignored. `SANDI_KE`, `TOKEN_KE` and the `SALINAN_*` paths are then paths inside the
     container, absolute. With no host terminal, `SANDI_KE` on a mounted volume is required.

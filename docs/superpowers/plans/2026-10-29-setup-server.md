@@ -17,6 +17,10 @@ the Python, never returned to bench's output, never written to a log.
 **Spec:** `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` §7.1 ("Urutan akun") and §7.2 A; to-do in
 `docs/deploy-prep.md` "Data and users".
 
+Superseded 2026-10-31: Administrator's and the developer's passwords are typed in `pasang.sandi_akhir`; the developer gets no temporary password; the cloud developer's OTP comes from `akun.daftar_otp_bench`.
+
+Superseded 2026-10-31: Administrator's and the developer's passwords are typed in `pasang.sandi_akhir`; the developer gets no temporary password; the cloud developer's OTP comes from `akun.daftar_otp_bench`.
+
 ## Global Constraints
 
 - Bench only: nothing in `bpt/pasang.py` is `@frappe.whitelist`. Its `_check` asserts that.

@@ -5,13 +5,18 @@ Nothing here is whitelisted: it runs as `bench --site <site> execute bpt.pasang.
   API key); an existing account that is not what the step would make is refused, never promoted or taken over.
 - Everything is validated and planned before the first write (`_normal`, `_rencana`), so a bad row never leaves
   half a setup behind.
-- A secret (a temporary password, the Administrator's OTP key) is shown once, by `Keluaran`: to a 0600 file when
+- Administrator's and the developer's passwords are typed by a person at the very end (`sandi_akhir`, Abel
+  2026-10-31): a hidden prompt on the terminal, never argv, env, .env, a file or a log. Owners and the first Admin
+  Pertamina keep temporary passwords, so our team never knows them.
+- A secret (a temporary password, an OTP key) is shown once, by `Keluaran`: to a 0600 file when
   `sandi_ke` is given, else to the terminal when stdout is one, else the run is refused before any write. No
   return value, exception text or log line holds a secret.
 - The mode is switched only from unset/`tunggal` (or when it already is the target); anything else, a typo
   included, is refused (`awal`).
 """
 
+import getpass
+import hashlib
 import os
 import stat
 import sys
@@ -28,7 +33,10 @@ CLOUD, ONPREM = "cloud", "onprem"
 TARGET = {CLOUD: "sumber", ONPREM: "salinan"}
 KUNCI_ISI = "bpt_isi_awal"  # default set once the change log holds a row for every existing record
 KOP_RAHASIA = "SIMPAN SEKARANG, tidak ditampilkan lagi"
-LANGKAH_RAHASIA = ("otp_administrator", "developer", "pemilik", "admin_pertamina")  # steps that yield a secret when "dibuat"
+KUNCI_DIKETIK = "bpt_sandi_diketik:"  # + a hash of the account: default set once its password was typed
+INDUK_DIKETIK = "__bpt_akun"  # not `__default`: Frappe's boot sends all of those to every Desk user
+PERCOBAAN_SANDI = 3
+LANGKAH_RAHASIA = ("otp_administrator", "pemilik", "admin_pertamina")  # steps that yield a secret when "dibuat"
 
 
 def _tolak(teks: str):
@@ -256,10 +264,14 @@ def _normal(developer, pemilik, replikasi_email, token_ke) -> dict:
 	return {"dev": dev, "pemilik": baris, "repl": repl}
 
 
-def _enrol_admin() -> bool:
+def _enrol(user: str) -> bool:
 	from frappe.twofactor import get_default
 
-	return bool(get_default("Administrator_otplogin"))
+	return bool(get_default(f"{user}_otplogin"))
+
+
+def _enrol_admin() -> bool:
+	return _enrol("Administrator")
 
 
 def _sudah_isi() -> bool:
@@ -371,7 +383,7 @@ def cloud(
 			out.tambah("Administrator OTP (kunci)", otp["kunci"])
 		s = hasil[("developer", norm["dev"])]
 		if s["hasil"] == "dibuat":
-			out.tambah(f"Sandi sementara {norm['dev']}", akun.beri_sandi_sementara(_buat_user(norm["dev"], None, [akun.SYSMAN])))
+			_buat_user(norm["dev"], None, [akun.SYSMAN])  # no password until `sandi_akhir`: it cannot sign in before
 		for r in norm["pemilik"]:
 			s = hasil.get(("pemilik", r["email"])) or hasil[("izin_pemilik", r["email"])]
 			if s["hasil"] != "dibuat":
@@ -463,14 +475,106 @@ def onprem(
 			if s["hasil"] != "dibuat":
 				continue
 			if s["langkah"] == "developer":
-				dev = _buat_user(norm["dev"], None, [akun.SYSMAN])
-				out.tambah(f"Sandi sementara {dev}", akun.beri_sandi_sementara(dev))
+				_buat_user(norm["dev"], None, [akun.SYSMAN])  # no password until `sandi_akhir`
 			elif s["langkah"] == "admin_pertamina":
 				out.tambah(f"Sandi sementara {norm['admin']}", akun.buat_admin(norm["admin"]))
 		out.tulis()
 	finally:
 		out.bersih()
 	return {"langkah": rencana}
+
+
+# --- typed passwords ---------------------------------------------------------------------------------------------
+
+
+def _kunci_diketik(user: str) -> str:
+	# a hash: DefaultValue.defkey is 140 characters, like the e-mail alone
+	return KUNCI_DIKETIK + hashlib.sha1(user.encode()).hexdigest()[:32]
+
+
+def _sudah_diketik(user: str) -> bool:
+	# from the table, like `_sudah_isi`: a rolled-back `_check` must not see a stale hit
+	# and only with a stored password: a developer deleted and made again under the same e-mail is asked again
+	ada = frappe.db.get_value("DefaultValue", {"parent": INDUK_DIKETIK, "defkey": _kunci_diketik(user)}, "defvalue")
+	return bool(ada) and bool(
+		frappe.db.sql("select 1 from `__Auth` where doctype='User' and name=%s and fieldname='password'", user)
+	)
+
+
+def _tanya(label: str) -> str:
+	return getpass.getpass(label)
+
+
+def _ketik_sandi(user: str) -> str | None:
+	"""The password typed for `user`, or None when skipped (empty, Ctrl-D) or wrong `PERCOBAAN_SANDI` times."""
+	for _ in range(PERCOBAAN_SANDI):
+		try:
+			pwd = _tanya(f"Sandi baru {user} (kosong = lewati): ")
+			if not pwd:
+				return None
+			if pwd != _tanya("Ulangi sandi: "):
+				print("Tidak sama, ulangi.")
+				continue
+		except EOFError:
+			return None
+		lemah = akun.sandi_lemah(user, pwd)
+		if not lemah:
+			return pwd
+		print(lemah)
+	return None
+
+
+def sandi_akhir(developer: str, sandi_ke: str | None = None, layar: int = 0) -> dict:
+	"""Bench only, the last step of a setup: asks a person for Administrator's and the developer's passwords with
+	a hidden prompt on the terminal itself, nothing on a command line, in an environment variable or in a log. An
+	account whose password was typed before is not asked again. Each one commits on its own, so Ctrl-C keeps what
+	was typed. No terminal (`layar` 0, the host's `[ -t 0 ] && [ -t 1 ]`; or no TTY here: Docker's `exec -T`): nothing
+	is asked, the accounts stay "belum" and a rerun from a terminal finishes them, because getpass would otherwise
+	fall back to reading stdin with the echo on. Until then the developer has no password, so it cannot sign in.
+	The developer gets its OTP here, once it has a password (`akun.daftar_otp_bench`). Returns `{"sudah": [...], "diketik": [...], "belum": [...]}`."""
+	if mode() not in TARGET.values():
+		_tolak("bpt.pasang.sandi_akhir hanya untuk site dengan bpt_mode sumber atau salinan.")
+	dev = _surel(developer, "pasang")
+	_cek_developer(dev)
+	if not frappe.db.exists("User", dev):
+		_tolak(f"Akun {dev} belum ada: jalankan make setup dulu.")
+	hasil = {"sudah": [], "diketik": [], "belum": []}
+	akun_ini = ("Administrator", dev)
+	boleh = bool(layar) and sys.stdin.isatty() and sys.stdout.isatty()
+	out = _rahasia(sandi_ke, 1 if boleh else 0) if boleh else None
+	try:
+		for user in akun_ini:
+			if _sudah_diketik(user):
+				hasil["sudah"].append(user)
+				continue
+			try:
+				pwd = _ketik_sandi(user) if boleh else None
+			except KeyboardInterrupt:
+				print("\nDibatalkan: yang sudah diketik tersimpan.")
+				pwd, boleh = None, False
+			if not pwd:
+				hasil["belum"].append(user)
+				continue
+			akun.setel_sandi_bench(user, pwd)
+			frappe.db.set_default(_kunci_diketik(user), "1", INDUK_DIKETIK)
+			if user != "Administrator" and not _enrol(user):
+				otp = akun.daftar_otp_bench(user)
+				akun.audit("otp_bench", user, kunci_baru=True)
+				out.tambah(f"{user} OTP (uri)", otp["uri"])
+				out.tambah(f"{user} OTP (kunci)", otp["kunci"])
+			# shown before the commit: a failed write rolls this account back and a rerun asks again
+			out.tulis()
+			frappe.db.commit()
+			hasil["diketik"].append(user)
+	finally:
+		if out:
+			out.bersih()
+	return hasil
+
+
+def sandi_belum(developer: str) -> list[str]:
+	"""The accounts whose password was not typed yet: what the script turns into BELUM and exit 3."""
+	return [u for u in ("Administrator", _surel(developer, "pasang")) if not _sudah_diketik(u)]
 
 
 # --- verification ----------------------------------------------------------------------------------------------
@@ -512,6 +616,7 @@ def periksa(peran: str, salinan_nanti: int = 0) -> dict:
 	)
 	cek(not terlarang, "tidak ada akun aktif dengan peran terlarang untuk mode ini" + (f" ({', '.join(terlarang[:5])})" if terlarang else ""))
 	cek("bpt_demo_sandi" not in _konfig_site(), "bpt_demo_sandi tidak ada di site_config.json site ini")
+	cek("ADMIN_PASSWORD" not in os.environ, "ADMIN_PASSWORD tidak ada di environment proses bench")
 	pengelola = frappe.get_all(
 		"Has Role", {"role": akun.SYSMAN, "parenttype": "User", "parent": ("not in", ("Administrator", "Guest"))},
 		pluck="parent",
@@ -650,6 +755,125 @@ def _check_aman(tmp: str) -> None:
 	with replikasi.konfig_uji(bpt_demo_sandi="x"):
 		teks = _ditolak(lambda: periksa("cloud" if mode() == "sumber" else "onprem", salinan_nanti=1))
 		assert "bpt_demo_sandi" in teks, teks
+	os.environ["ADMIN_PASSWORD"] = "x"
+	try:
+		teks = _ditolak(lambda: periksa("cloud" if mode() == "sumber" else "onprem", salinan_nanti=1))
+		assert "ADMIN_PASSWORD" in teks, teks
+	finally:
+		del os.environ["ADMIN_PASSWORD"]
+
+
+def _check_sandi(dev: str) -> None:
+	"""`sandi_akhir` with a faked terminal and faked prompts: `dev` exists, with no password. Rolled back by the
+	caller; commits are faked, Administrator's real password is only ever written inside this transaction."""
+	import io
+
+	class _Tty(io.StringIO):
+		def isatty(self):
+			return True
+
+	bagus = "Kuda-Merah-Lompat-92"
+	asli_in, asli_out, asli_tanya, asli_komit = sys.stdin, sys.stdout, globals()["_tanya"], frappe.db.commit
+	jawaban, ditanya = [], []
+
+	def tanya(label):
+		ditanya.append(label)
+		j = jawaban.pop(0)
+		if isinstance(j, BaseException):
+			raise j
+		return j
+
+	def sandi_ok(u, pwd):
+		from frappe.utils.password import check_password
+
+		try:
+			check_password(u, pwd)
+			return True
+		except frappe.AuthenticationError:
+			return False
+
+	globals()["_tanya"] = tanya
+	frappe.db.commit = lambda *a, **k: None
+	sys.stdin = _Tty()
+	sys.stdout = layar = _Tty()
+	try:
+		frappe.db.delete("DefaultValue", {"parent": INDUK_DIKETIK, "defkey": ("like", KUNCI_DIKETIK + "%")})
+		# no terminal: nothing asked, nothing set, both "belum"
+		h = sandi_akhir(dev, layar=0)
+		assert h == {"sudah": [], "diketik": [], "belum": ["Administrator", dev]} and not ditanya, h
+		sys.stdin = io.StringIO()  # the host says terminal, stdin is none (`exec -T`): getpass would echo
+		h = sandi_akhir(dev, layar=1)
+		assert h["belum"] == ["Administrator", dev] and not ditanya, h
+		sys.stdin = _Tty()
+		# skip Administrator; the developer: not the same, weak, then good
+		jawaban[:] = ["", "A-Beda-Satu-11", "A-Beda-Dua-22", "pendek", "pendek", bagus, bagus]
+		h = sandi_akhir(dev, layar=1)
+		assert h == {"sudah": [], "diketik": [dev], "belum": ["Administrator"]}, h
+		assert sandi_ok(dev, bagus) and not jawaban
+		assert not frappe.db.get_value("User", dev, akun.FIELD_SANDI)
+		keluar = layar.getvalue()
+		assert bagus not in keluar and bagus not in str(h), "a typed password reached the output"
+		assert _enrol(dev) and keluar.count(f"{dev} OTP (kunci)") == 1, keluar
+		assert _kunci_diketik(dev) not in frappe.defaults.get_defaults(), "the marker would reach every boot"
+		assert sandi_belum(dev) == ["Administrator"]
+		# a rerun does not ask the developer again and issues no second OTP; Ctrl-C keeps what was typed
+		layar.truncate(0)
+		layar.seek(0)
+		jawaban[:] = [KeyboardInterrupt()]
+		h = sandi_akhir(dev, layar=1)
+		assert h == {"sudah": [dev], "diketik": [], "belum": ["Administrator"]}, h
+		assert "OTP" not in layar.getvalue()
+		# Administrator: three wrong tries end as "belum", Ctrl-D too, then typed; then nothing is asked
+		jawaban[:] = ["a", "b", "a", "b", "a", "b"]
+		assert sandi_akhir(dev, layar=1)["belum"] == ["Administrator"] and not jawaban
+		jawaban[:] = [EOFError()]
+		assert sandi_akhir(dev, layar=1)["belum"] == ["Administrator"] and not jawaban
+		jawaban[:] = [bagus, bagus]
+		assert sandi_akhir(dev, layar=1)["diketik"] == ["Administrator"] and sandi_ok("Administrator", bagus)
+		del ditanya[:]
+		assert sandi_akhir(dev, layar=1) == {"sudah": ["Administrator", dev], "diketik": [], "belum": []}
+		assert not ditanya and sandi_belum(dev) == []
+		# the marker without a stored password (a developer made again under the same e-mail): asked again
+		frappe.db.sql("delete from `__Auth` where doctype='User' and name=%s and fieldname='password'", dev)
+		assert sandi_belum(dev) == [dev]
+		jawaban[:] = [bagus, bagus]
+		assert sandi_akhir(dev, layar=1)["diketik"] == [dev] and not jawaban
+		# a key that cannot be shown: nothing is committed, the run stops (the rollback is bench's)
+		sem2 = "sandi2.cek@contoh.invalid"
+		_buat_user(sem2, None, [akun.SYSMAN])
+		komit = []
+		frappe.db.commit = lambda *a, **k: komit.append(1)
+		asli_tulis = Keluaran.tulis
+
+		def _tulis_gagal(self):
+			raise OSError("disk penuh")
+
+		Keluaran.tulis = _tulis_gagal
+		jawaban[:] = [bagus, bagus]
+		try:
+			sandi_akhir(sem2, layar=1)
+			raise AssertionError("expected OSError")
+		except OSError:
+			pass
+		finally:
+			Keluaran.tulis = asli_tulis
+			frappe.db.commit = lambda *a, **k: None
+		assert not komit
+		# a temporary password's marker goes when a password is typed over it
+		sem = "sandi.cek@contoh.invalid"
+		_buat_user(sem, None, [akun.SYSMAN])
+		akun.beri_sandi_sementara(sem)
+		jawaban[:] = [bagus, bagus]
+		sandi_akhir(sem, layar=1)
+		assert not frappe.db.get_value("User", sem, akun.FIELD_SANDI) and not akun._sandi_terikat(sem)
+		# refusals: a non-System-Manager, an account that does not exist, Administrator as "developer"
+		_ditolak(lambda: sandi_akhir("tidak.ada@contoh.invalid", layar=1))
+		_ditolak(lambda: sandi_akhir("Administrator", layar=1))
+		nama = {getattr(f, "__name__", "") for f in getattr(frappe, "whitelisted", [])}
+		assert not nama & {"setel_sandi_bench", "daftar_otp_bench", "sandi_lemah", "sandi_akhir", "sandi_belum"}
+	finally:
+		sys.stdin, sys.stdout = asli_in, asli_out
+		globals()["_tanya"], frappe.db.commit = asli_tanya, asli_komit
 
 
 def _check_onprem():
@@ -683,8 +907,8 @@ def _check_onprem():
 			assert s1[("klien", "-")] == "ok", s1
 			assert stat.S_IMODE(os.stat(rahasia).st_mode) == 0o600
 			isi = open(rahasia).read()
-			assert isi.count("Sandi sementara") == 2 and KOP_RAHASIA in isi
-			for u in (dev, adm):
+			assert isi.count("Sandi sementara") == 1 and KOP_RAHASIA in isi, "the developer's password is typed"
+			for u in (adm,):
 				pw = isi.split(f"Sandi sementara {u}: ")[1].split("\n")[0]
 				assert len(pw) >= 12 and pw not in str(h1), "a secret leaked into the return value"
 			assert akun.SYSMAN in akun.peran_user(dev) and akun.ADMIN not in akun.peran_user(dev)
@@ -748,6 +972,7 @@ def _check_onprem():
 				assert len(ada(*lain)) == 2
 				_ditolak(lambda: periksa("onprem"))
 				assert any("klien" in b for b in periksa("onprem", salinan_nanti=1)["belum"])
+			_check_sandi(dev)
 	finally:
 		sys.stdout = asli_out
 		frappe.db.rollback()
@@ -792,8 +1017,8 @@ def _check_cloud():
 			assert s1[("isi_log", "Log Replikasi")] in ("dibuat", "sudah")
 			assert stat.S_IMODE(os.stat(rahasia).st_mode) == 0o600
 			isi = open(rahasia).read()
-			assert isi.count("Sandi sementara") == 2 and KOP_RAHASIA in isi
-			for u in (dev, own):
+			assert isi.count("Sandi sementara") == 1 and KOP_RAHASIA in isi, "the developer's password is typed"
+			for u in (own,):
 				pw = isi.split(f"Sandi sementara {u}: ")[1].split("\n")[0]
 				assert len(pw) >= 12 and pw not in str(h1), "a secret leaked into the return value"
 			assert akun.SYSMAN in akun.peran_user(dev) and akun.peran_user(own) >= {peran.PEMILIK}
@@ -814,6 +1039,8 @@ def _check_cloud():
 				cloud(dev, baris_own, _lewati=lewati)
 			finally:
 				sys.stdout = asli_out
+
+			_check_sandi(dev)
 
 			# a state check after the run: nothing about the made accounts fails
 			# only Administrator's OTP (not enrolled on a bench that never ran reset_otp) may still be missing
@@ -870,9 +1097,10 @@ def _check_cloud():
 				def isatty(self):
 					return self.tty
 
+			own4 = [{"company": mbd.company, "bpt": mbd.name, "email": "own.cek4@contoh.invalid"}]
 			sys.stdout = layar = _Layar()
 			try:
-				teks = _ditolak(lambda: cloud("dev.cek4@contoh.invalid", _lewati=lewati))
+				teks = _ditolak(lambda: cloud("dev.cek4@contoh.invalid", own4, _lewati=lewati))
 			finally:
 				sys.stdout = asli_out
 			assert not ada("dev.cek4@contoh.invalid") and layar.getvalue() == "" and "sementara" not in teks
@@ -880,7 +1108,7 @@ def _check_cloud():
 			layar.tty = True
 			sys.stdout = layar
 			try:
-				teks = _ditolak(lambda: cloud("dev.cek4@contoh.invalid", layar=0, _lewati=lewati))
+				teks = _ditolak(lambda: cloud("dev.cek4@contoh.invalid", own4, layar=0, _lewati=lewati))
 			finally:
 				sys.stdout = asli_out
 			assert not ada("dev.cek4@contoh.invalid") and layar.getvalue() == "" and "sementara" not in teks
@@ -888,12 +1116,13 @@ def _check_cloud():
 			layar.tty = True
 			sys.stdout = layar
 			try:
-				h4 = cloud("dev.cek4@contoh.invalid", _lewati=lewati)
+				h4 = cloud("dev.cek4@contoh.invalid", own4, _lewati=lewati)
 			finally:
 				sys.stdout = asli_out
 			keluar = layar.getvalue()
-			assert keluar.count(KOP_RAHASIA) == 1 and "Sandi sementara dev.cek4@contoh.invalid: " in keluar
-			assert keluar.split("Sandi sementara dev.cek4@contoh.invalid: ")[1].split("\n")[0] not in str(h4)
+			assert keluar.count(KOP_RAHASIA) == 1 and "Sandi sementara own.cek4@contoh.invalid: " in keluar
+			assert keluar.split("Sandi sementara own.cek4@contoh.invalid: ")[1].split("\n")[0] not in str(h4)
+			assert "dev.cek4" not in keluar, "the developer gets no temporary password"
 
 			# the file target: someone else's non-empty file (0644) is refused, our own 0600 one is accepted
 			asing = os.path.join(tmp, "asing.txt")
@@ -967,21 +1196,22 @@ def _check_cloud():
 				# buat_klien failing after the commit: the committed accounts' secrets are already written
 				sumber.buat_klien = _klien(True)
 				gagal_file = os.path.join(tmp, "gagal.txt")
+				own5 = [{"company": mbd.company, "bpt": mbd.name, "email": "own.cek5@contoh.invalid"}]
 				try:
-					cloud("dev.cek5@contoh.invalid", token_ke=token, sandi_ke=gagal_file, _lewati=("otp_administrator",))
+					cloud("dev.cek5@contoh.invalid", own5, token_ke=token, sandi_ke=gagal_file, _lewati=("otp_administrator",))
 					raise AssertionError("expected RuntimeError")
 				except RuntimeError:
 					pass
 				assert urutan == ["commit", "klien"], urutan
-				assert "Sandi sementara dev.cek5@contoh.invalid" in open(gagal_file).read()
+				assert "Sandi sementara own.cek5@contoh.invalid" in open(gagal_file).read()
 				frappe.db.rollback(save_point="pasang_klien")
 
 				# success: commit, secrets, buat_klien, token path in the note
 				urutan.clear()
 				sumber.buat_klien = _klien(False)
 				ok_file = os.path.join(tmp, "ok.txt")
-				h5 = cloud("dev.cek5@contoh.invalid", token_ke=token, sandi_ke=ok_file, _lewati=("otp_administrator",))
-				assert urutan == ["commit", "klien"] and "Sandi sementara dev.cek5" in open(ok_file).read()
+				h5 = cloud("dev.cek5@contoh.invalid", own5, token_ke=token, sandi_ke=ok_file, _lewati=("otp_administrator",))
+				assert urutan == ["commit", "klien"] and "Sandi sementara own.cek5" in open(ok_file).read()
 				rep5 = next(x for x in h5["langkah"] if x["langkah"] == "replikasi")
 				assert rep5["hasil"] == "dibuat" and token in rep5["catatan"]
 			finally:

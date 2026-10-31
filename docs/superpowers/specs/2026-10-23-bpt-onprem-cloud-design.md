@@ -504,7 +504,7 @@ Urutan akun saat server pertama kali dipasang (Abel 2026-10-29):
 
 Sekarang satu perintah per server (`bpt/pasang.py`, dibungkus `tools/pasang_server.sh`; variabel ada di kepala skripnya).
 Tiap langkah membaca keadaan dulu: yang sudah ada dilewati ("sudah"), tidak ada sandi, kunci OTP, atau kunci API baru, dan
-akun yang bukan hasil langkah itu ditolak, tidak diambil alih. Rahasia (sandi sementara, kunci OTP Administrator)
+akun yang bukan hasil langkah itu ditolak, tidak diambil alih. Sandi Administrator dan developer diketik di langkah terakhir (`pasang.sandi_akhir`, Abel 2026-10-31: prompt tersembunyi, bukan variabel, tidak disimpan; yang belum diketik dicetak BELUM dengan exit 3, developer belum bisa masuk sampai dijalankan ulang dari terminal). Rahasia (sandi sementara, kunci OTP Administrator dan developer)
 ditampilkan sekali, ke terminal atau ke berkas `SANDI_KE` (0600), tidak pernah ke pipa.
 
 - **Cloud:** `make setup-cloud SITE=<site> DEV_EMAIL=<email developer> [PEMILIK=<csv>]`. Mengatur `bpt_mode sumber`, migrate,
@@ -515,7 +515,7 @@ ditampilkan sekali, ke terminal atau ke berkas `SANDI_KE` (0600), tidak pernah k
 - **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email>`. Mengatur `bpt_mode salinan` (ditolak di
   site yang sudah berisi data BPT), migrate, menulis konfigurasi klien replikasi (`bpt_salinan_*`), membuat akun developer
   dan Admin Pertamina pertama (`akun.buat_admin`). Admin Pertamina membuat akun Pertamina lainnya di layar Pengguna.
-- Email developer adalah argumen `DEV_EMAIL`, tanpa nilai bawaan (contoh: `marcoabel25@gmail.com`). Sandi sementara berlaku
+- Email developer adalah argumen `DEV_EMAIL`, tanpa nilai bawaan (contoh: `marcoabel25@gmail.com`). Sandi sementara (owner dan Admin Pertamina pertama) berlaku
   24 jam; yang baru lewat `akun.reset_otp`. Sertifikat dan gerbang (`bpt_replikasi_gerbang`, `bpt_replikasi_klien`) tetap P4.
 
 | Server | Role | Siapa | Bisa apa |
@@ -588,7 +588,7 @@ keputusan Claude (boleh dikoreksi), kecuali yang ditandai Abel.
 - HP hilang: owner me-reset 2FA operatornya di layar Pengguna; owner dan developer di-reset tim kita lewat bench
   (perintah reset OTP yang sekarang khusus Administrator dijadikan umum untuk user mana pun, bench saja).
 - Akun developer (§7.1) cukup akun System Manager biasa, ikut aturan ini. Dibuat tim kita di Desk saat server dipasang
-  ("Send Welcome Email" mati), sandi pertamanya dari `akun.reset_otp` di bench; tidak perlu kode baru. Email-nya tetap
+  ("Send Welcome Email" mati), sandinya diketik di akhir `make setup-*` (`pasang.sandi_akhir`, Abel 2026-10-31); OTP-nya didaftarkan dari bench (`akun.daftar_otp_bench`) di kedua server; `akun.reset_otp` hanya untuk pemulihan. Email-nya tetap
   pakai domain milik tim kita (bukan domain orang lain seperti `developer.com`): reset sandi lewat email ditolak di
   cloud, tapi email lain dari Frappe (notifikasi, undangan) tetap sampai ke pemilik domain itu.
 
