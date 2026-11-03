@@ -44,7 +44,7 @@ The paths are those of the original dev Mac (Jesse's). On another machine, set y
 - Indonesian UI only, no `__()`. Keep the twin's process story; fix bugs and wrong numbers only.
 - **No error dialog on a kept screen, ever** (Jesse 2026-10-21), and `boot` must never fail: an error there takes Desk
   down for everyone (`.claude/rules/blokir.md`).
-- `twin.js` and `twin14.js` are generated: change their source and re-port (`/port-twin`). A hook refuses hand edits.
+- `twin.js`, `twin14.js` and `twin_cym.js` are generated: change their source and re-port (`/port-twin`). A hook refuses hand edits.
 
 ## Commands
 
@@ -61,7 +61,7 @@ bench --site bpt.localhost migrate
 bench build --app bpt                                     # utils.assets_segar (before_request) re-reads the bundle
                                                           # list when assets.json changes; before it, Desk linked
                                                           # deleted CSS for up to 10 minutes after every build
-bench --site bpt.localhost execute bpt.setup.seed_demo    # sample sites (setup.SITUS: 8 BPTs, 1 SPBE); seeds only a BPT with no records
+bench --site bpt.localhost execute bpt.setup.seed_demo    # sample sites (setup.SITUS: 9 BPTs, 1 SPBE); seeds only a BPT with no records
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
 bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, APIs, the SPBE roles); rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # Asisten BPT's read-only locks; no API call
@@ -113,10 +113,10 @@ so use `python3.14`).
       (`bpt_jumlah_operator`, `bpt_operator_keliling`), never named.
   - `seed_demo` creates every site in `SITUS`; an SPBE gets its company, Plant Floor, stations (`STATIONS_SPBE`) and
     users only, no retests, stock, DOs, downtime or Alokasi. A BPT: company, Plant Floor with MOR and map coordinates,
-    its stations by its layout (`setup.TATA`: 19 by default, 18 at SMD), made only for a BPT with no stations, about
+    its stations by its layout (`setup.TATA`: 19 by default, 18 at SMD, 22 at CYM), made only for a BPT with no stations, about
     7 days of retests whose trails follow that layout, bulk-inserted, each BPT a share `bagian` of the daily volume,
     stock and DOs; then the demo users. Each retest gets `gas_dibuang` (`gas_contoh`, fixed per name: ~10 % empty, else 0.02–0.8 kg; the gas
-    evacuation station's trail row says how much: 3 by default, 1 at SMD). `setup.isi_proses_contoh()` filled the
+    evacuation station's trail row says how much: 3 by default and at CYM, 1 at SMD). `setup.isi_proses_contoh()` filled the
     process figures of records seeded before 2026-10-22 (only empty values; it matches the old 14 station names). Only
     SMD's records are that old, until its reseed (Status 0): their paint thickness doesn't match the trail's Tebal Cat
     row, they have no Tebal Plat afkir, and their closed days issued more blast sand than their Sandblast rows.
@@ -175,7 +175,8 @@ so use `python3.14`).
   pass at 4,950–5,050 g, though the code checks only the lower bound), everything else from the standard: leak 8 kg/cm², valve 12, uji tekan 18,6 kg/cm² for 30 s
   with ≤ 10 % expansion, plate ≥ 1,905 mm, paint ≥ 40 µm, torque 11 Nm, stamp +5 years. Afkir at the first failed
   check in §7 order: Bocor, Pengembangan, Tebal Plat, Berat (stations 4, 8, 10, 12 on the default layout). Job class
-  R1–R4 (`TANPA`: R1 isn't blasted, R2 skips uji tekan and stamping; no R4 without an annealing zone). `TANPA` and
+  R1–R4 (`TANPA`: R1 isn't blasted, R2 skips uji tekan and stamping; R4 only at a BPT with an annealing station, CYM,
+  where only R4 passes it: `setup._buat_retest`). `TANPA` and
   `LANGKAH_AFKIR` (where each afkir stops the trail) name stations by role key, not number, because each BPT numbers
   its own layout (Jesse 2026-10-29). SMD weighs before it checks the plate, so the seed never makes a cylinder that
   fails both.
@@ -220,8 +221,10 @@ so use `python3.14`).
   own BPT's row only. Only a System Manager changes a row's BPT, MOR or link (permlevel 1 plus `read_only_depends_on`, which the
   Report grid needs: the others see them read-only, Frappe puts back a change); Int fields store 0 for empty. A row follows its Plant Floor by the link (a renamed
   BPT keeps its row at the next sync), and a new or moved BPT gets its row on save (`peran.ubah`). Sample
-  figures (`contoh()`, also run by `seed_demo`, fixed per name): a BPT with records ~5 % above its latest day, no
-  annealing (its sample retests have no R4); a registered one 800-1,800 a day, annealing about one in three. The Asisten's
+  figures (`contoh()`, also run by `seed_demo`, fixed per name): a BPT with records ~5 % above its latest day,
+  annealing only with an annealing station (CYM, the only one with R4 retests); a registered one 800-1,800 a day,
+  annealing about one in three. A row a person edited (`modified_by` isn't Administrator) keeps its figures: the seed
+  wiped Pertamina's edits once (2026-10-30). The Asisten's
   `kendali_twin` counts the map copies too (`_mor_salinan`), so it moves mor3's map. The list reaches the browser only
   through `api.peta` (`alokasi.terdaftar_terlihat`: Pertamina and System Managers all, a MOR user its MOR's, nobody else,
   Guest included),
@@ -230,7 +233,7 @@ so use `python3.14`).
   user may read, the user's MOR and the registered list `terdaftar`, for the map), all BPTs only (`peran.BPT`, like the
   Asisten's lists); `twin_snapshot(plant_floor)` (a non-BPT plant gets the same "Belum ada BPT yang bisa Anda lihat."
   as one not yours), `find(q)`. The day's `kpis` include `functional_test`, the cylinders
-  through the uji tekan station's pressure test (8 by default, 3 at SMD; `p1 > 0`; R2 and a Bocor afkir skip it), the twin's 2nd KPI card.
+  through the uji tekan station's pressure test (8 by default, 3 at SMD, 9 at CYM; `p1 > 0`; R2 and a Bocor afkir skip it), the twin's 2nd KPI card.
 - `bpt/replikasi/`: the hybrid cloud/on-prem split (design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`;
   not built yet beyond the security hardening). `auth.py`: the `auth_hooks` token gate `saring_token` and its `_check`.
 
@@ -265,17 +268,17 @@ so use `python3.14`).
   - **Retest Tabung**, named `RTB-.#######`. The controller derives status, plates and lane; `after_insert` updates the Tabung and publishes.
     `gas_dibuang` (kg, section Evakuasi Gas): the residual LPG evacuated at the gas evacuation station (3 by default,
     1 at SMD).
-  - **Jejak Proses Tabung**, a child table of steps 1–19 on the default layout, 1–18 at SMD (its own order); a job
+  - **Jejak Proses Tabung**, a child table of steps 1–19 on the default layout, 1–18 at SMD (its own order), 1–22 at CYM; a job
     class skips some by station role key (`rbs.TANPA`), none skips the seal tape.
   - **Tabung Dikirim**, the Delivery Note's child table of shipped cylinders (`bpt/pengiriman.py`).
 - Plant Floor and Workstation:
   - A site is a Plant Floor, `bpt_jenis` (Jenis Lokasi) BPT or SPBE (default BPT, a standard filter; `ensure_setup`
-    fills blanks with BPT; Jesse 2026-10-30); a station is a Workstation (`bpt_stasiun` 1–19; 1–18 at SMD, `setup.TATA`;
+    fills blanks with BPT; Jesse 2026-10-30); a station is a Workstation (`bpt_stasiun` 1–19; 1–18 at SMD, 1–22 at CYM, `setup.TATA`;
     1–8 at an SPBE), with `bpt_kunci` (Data), its role in the twin (`.claude/rules/twin.md`; `setup._isi_kunci` fills it
     on BPT stations only, an SPBE's get `KUNCI_SPBE` at seed).
   - Never set a Workstation `disabled`: ERPNext's status broadcast crashes on it. Use the status Off, Problem or Maintenance instead.
 - Page `bpt_live` (`/desk/bpt-live`) → `public/js/bpt_live.bundle.js` → `public/js/bpt_live/twin.js` (`twin14.js` for
-  SMD) and the map in `bpt_live/peta.js`. The bundle calls `doc_subscribe` on each visible BPT twice, 1.1 s apart,
+  SMD, `twin_cym.js` for CYM: `TWIN_SENDIRI`) and the map in `bpt_live/peta.js`. The bundle calls `doc_subscribe` on each visible BPT twice, 1.1 s apart,
   because subscribes are throttled.
 - Navigation:
   - `desktop_icon/bpt.json` and `workspace_sidebar/bpt.json`. BPT Live is first in the sidebar because the icon opens the
@@ -294,14 +297,17 @@ so use `python3.14`).
 `twin.js` is generated from the standalone demo (`MotionClone/bpt-live/index.html`, not in this repo) by
 `tools/port_twin.py`. **PT Sumedang Indah keeps its own twin and line order by choice** (Jesse 2026-10-21; its own
 18 stations 2026-10-29: he finds it cleaner, and the Panduan is a guide), `twin14.js`, generated from
-`tools/bpt_live_14.html` (file names kept). With 2 or more BPTs the page opens on a map of Indonesia, then a MOR, then a BPT.
+`tools/bpt_live_14.html` (file names kept). **PT Ciayumajakuning Gas (CYM) has its own twin too** (Jesse 2026-11-03),
+built from his hand drawing of BPT Ciayu: `twin_cym.js`, generated from `tools/bpt_live_cym.html` by
+`tools/port_twin_cym.py`. With 2 or more BPTs the page opens on a map of Indonesia, then a MOR, then a BPT.
 Mount API, the map, the Desk layout, caching and the conveyor, operator and display rules: `.claude/rules/twin.md`.
 
 Jesse's layout rules:
-- **Sites and stations.** Eight sample BPTs, one per Pertamina MOR and one company each (`setup.SITUS`): MOR 1 PT
+- **Sites and stations.** Nine sample BPTs, one company each (`setup.SITUS`): one per Pertamina MOR, MOR 1 PT
   Mebidangro Gas (MBD), 2 PT Patungraya Gas (PTR), 3 PT Sumedang Indah (SMD, the original), 4 PT Kedungsepur Gas (KDS),
-  5 PT Gerbangkertosusila Gas (GKS), 6 PT Mahakam Gas (MHK), 7 PT Mamminasata Gas (MMS), 8 PT Ambon Manise Gas (AMB).
-  One sample SPBE (Jesse 2026-10-30): PT Tampomas Elpiji (TPM, MOR 3, SMD's owner's other PT, target 10,000, no gudang),
+  5 PT Gerbangkertosusila Gas (GKS), 6 PT Mahakam Gas (MHK), 7 PT Mamminasata Gas (MMS), 8 PT Ambon Manise Gas (AMB); plus
+  a second in MOR 3, PT Ciayumajakuning Gas (CYM, Kab. Cirebon, Jesse 2026-11-03), on Pertamina's registered list, so its
+  map copy became a real BPT and its Alokasi row links to it. One sample SPBE (Jesse 2026-10-30): PT Tampomas Elpiji (TPM, MOR 3, SMD's owner's other PT, target 10,000, no gudang),
   8 stations (`setup.STATIONS_SPBE`, SPBE Live's), keys `KUNCI_SPBE` (bongkar, cek_kosong, isi, cek_isi, koreksi,
   bocor, seal_cap, muat), kept out of `TATA` and `KUNCI_NAMA`.
   The 19 stations (`setup.STATIONS`): Panduan BPT 2025 §7's 18 plus the seal tape, split out of §7.18 (Jesse
@@ -316,6 +322,8 @@ Jesse's layout rules:
   1 Pengosongan Gas, 2 Uji Kebocoran, 3 Uji Hidrostatik, 4 Cek Fisik, 5 Cek Berat (does the seleksi), 6 Plat + Las,
   7 Stamping, 8 Lepas Katup, 9 Uji Katup, 10 Seal Tape Katup, 11 Sandblast, 12 Tebal Plat, 13 Cek Bagian Dalam,
   14 Cat Ulang, 15 Pasang Katup, 16 Uji Kebocoran Ulang, 17 Tebal Cat (1 in 20), 18 Timbang Akhir.
+  CYM has its own 22 in §7's order on Jesse's drawing (`setup.STATIONS_CYM`, new keys `bersih`, `anneal` (16, R4 only),
+  `sablon`; stations and layout: `.claude/rules/twin.md`).
 - **What is real.** The cylinders on the conveyors are simulated. Plant, stations, status and daily totals come from records.
 
 ## Tools (`tools/`)

@@ -94,9 +94,10 @@ that their BPT's administrator makes changes; you may offer to open the record s
 The process follows Pertamina's Panduan BPT 2025, §7, in this order: unload, seleksi, evakuasi gas, leakage test, \
 pelepasan valve, test valve, handguard/footring, functional test (uji tekan), sandblasting, plate thickness, inside \
 check, penimbangan (PERTA PAS), plat balancer, stamping, painting and screen printing, seal tape valve (split out \
-of pasangan valve as its own station), pasangan valve, leakage test akhir, final weighing and paint check. There is \
-no annealing zone. A BPT's station numbers and names are the ones in its records (ringkasan_bpt's stations, \
-kendali_twin's stasiun), and they may differ from this list (a BPT may have a layout of its own, with other \
+of pasangan valve as its own station), pasangan valve, leakage test akhir, final weighing and paint check. Only a \
+BPT with an annealing station (an Annealing station among its stations) does R4, and only its R4 cylinders pass \
+that station. A BPT's station numbers and names are the ones in its records (ringkasan_bpt's stations, kendali_twin's \
+stasiun), and they may differ from this list (a BPT may have a layout of its own, with other \
 stations in another order, such as weighing before sandblasting); never correct a station's number, name or order \
 from this list. A station is a Workstation (field bpt_stasiun) on its \
 BPT's Plant Floor. Each \
@@ -1567,7 +1568,8 @@ def _check():
 	from bpt.setup import OPERATOR as operator
 	from bpt.setup import PERTAMINA_USER
 
-	lain = frappe.db.get_value("Plant Floor", {**peran.BPT, "bpt_kode": ("!=", "SMD")})  # another BPT, not the sample SPBE
+	# another BPT, not the sample SPBE, outside MOR 3: mor3 must be refused it below (CYM is MOR 3's second BPT)
+	lain = frappe.db.get_value("Plant Floor", {**peran.BPT, "bpt_kode": ("!=", "SMD"), "bpt_mor": ("!=", "MOR 3")})
 	frappe.set_user(operator)  # an SMD operator: one BPT
 	try:
 		# BPT User's read grows with the app (stock, shipping); what stays out: no permission, or outside MODULES

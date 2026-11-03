@@ -17,7 +17,7 @@ on the diff.
 - **Sites (Jesse 2026-10-30).** A site is a Plant Floor with a code, a BPT or an SPBE (`Plant Floor.bpt_jenis`), one per
   company. Two filters at the top of `peran.py`: `LOKASI` (every site) for scope, `BPT` (`LOKASI` and `bpt_jenis` =
   BPT) for what only a BPT has: `api.bpt_terlihat` (so `default_plant_floor`, Dasbor, Rekap Harian, Status Stasiun),
-  `api.peta` (the bundle's `TWIN_14` and map copies know no SPBE), `api.twin_snapshot` (an SPBE gets the same "Belum
+  `api.peta` (the bundle's `TWIN_SENDIRI` and map copies know no SPBE), `api.twin_snapshot` (an SPBE gets the same "Belum
   ada BPT yang bisa Anda lihat." as another company's BPT; SPBE Live is Phase 3), `alokasi.sinkron`,
   `stok.tutup_kemarin`, `bpt_dari` (`pengiriman`), the Asisten's lists (`isi`, `kendali_twin` and its `bpt` argument,
   `tanya`), Laporan's and Dasbor's `plant_floor` link search (`get_query` on `bpt_jenis`; an SPBE typed in gives the

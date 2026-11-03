@@ -54,7 +54,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 - `permissions.deny`: `bench new-site` and `drop-site` (they ask for the MariaDB root password, so you run them),
   the sawit sites, turning on `developer_mode`, and setting the Anthropic key. Deny rules match command text only:
   a guard rail, not a security boundary.
-- `hooks/guard_generated.py` refuses Edit/Write on `twin.js` and `twin14.js`, which are generated. Hooks run
+- `hooks/guard_generated.py` refuses Edit/Write on `twin.js`, `twin14.js` and `twin_cym.js`, which are generated. Hooks run
   commands on your machine, so review changes to `settings.json` and `hooks/` in pull requests.
 
 ## First time on your machine

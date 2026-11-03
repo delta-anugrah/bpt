@@ -1,6 +1,6 @@
 """Port PT Sumedang Indah's own twin (tools/bpt_live_14.html: its building and line order from before the default twin's
 overhaul, 18 stations since 2026-10-29) into the bpt app as twin14.js, the twin SMD keeps (Jesse 2026-10-21 and 2026-10-29;
-bpt_live.bundle.js TWIN_14; the file names stay). A copy of port_twin.py with the default twin's substitutions put back
+bpt_live.bundle.js TWIN_SENDIRI; the file names stay). A copy of port_twin.py with the default twin's substitutions put back
 to this source's form: consts, data anchor, logos, tebal/gudang down, kpis. The source has role keys (ST[k].key, K) like
 the default standalone, so applyData matches records by kunci. Every replacement must match exactly once."""
 import os

@@ -58,7 +58,7 @@ The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec 
 `seed_demo` counts back from the day it runs, so "today" is empty the day after a seed. `./refresh-demo.sh 30`
 (as `deploy`, in `~/bpt`) removes bpt's web containers, restores the base backup in `dasar/` and migrates it to the image's version, seeds 30 days (falls back
 to 7 if that fails), recreates the demo logins (`akun_demo.py`: `pertamina@`, `mor3@` and `operator@example.test`,
-fresh passwords in `akun-demo.txt`, chmod 600, with Administrator's) and brings bpt back up. 30 days (≈310,000 retests) took 85 min, 7 days about 20 min. A RAM guard stops the seed
+fresh passwords in `akun-demo.txt`, chmod 600, with Administrator's) and brings bpt back up. 30 days (≈310,000 retests, with eight BPTs; Ciayu adds ~12 %) took 85 min, 7 days about 20 min. A RAM guard stops the seed
 below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at 04:30:
 `nohup setsid bash -c 'sleep $(( $(date -d "tomorrow 04:30" +%s) - $(date +%s) )); ./refresh-demo.sh 30 > refresh.log 2>&1' &`.
 Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted. Never set `bpt_demo_sandi` here

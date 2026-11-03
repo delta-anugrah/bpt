@@ -6,7 +6,7 @@ It is a separate app on a clean AutoERP (ERPNext), or on upstream ERPNext at Aut
 
 - **Records:** Tabung LPG (cylinder register), Retest Tabung (one per visit, RBS rules applied on save) with its
   Jejak Proses Tabung trail (19 stations by default: Panduan BPT 2025's 18 plus a seal tape station; PT Sumedang
-  Indah has its own 18, in its own order).
+  Indah has its own 18, in its own order; PT Ciayumajakuning Gas its own 22).
 - **Factory and stations:** ERPNext's own Plant Floor (one per BPT) and Workstation (one per station), with a few `bpt_`
   custom fields.
 - **BPT Live** (`/desk/bpt-live`): the 3D digital twin. Plant, stations, operators, station status and the daily totals
@@ -23,7 +23,7 @@ Going to a server: `docs/deploy-prep.md`. The image (`deploy/Containerfile`, bui
 ```bash
 bench get-app --soft-link <path to this repo>
 bench --site bpt.localhost install-app bpt               # after the site's setup wizard (.claude/skills/setup-bench/SKILL.md)
-bench --site bpt.localhost execute bpt.setup.seed_demo   # eight sample BPTs, one per Pertamina MOR, and one SPBE (DATA CONTOH)
+bench --site bpt.localhost execute bpt.setup.seed_demo   # nine sample BPTs (one per Pertamina MOR, a second in MOR 3) and one SPBE (DATA CONTOH)
 ```
 
 `python3.14 -m bpt.rbs` self-checks the RBS rules (grams; the weight rules are the client's

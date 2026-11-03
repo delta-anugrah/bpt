@@ -17,8 +17,8 @@ OPERATOR = "operator@sumedang.test"
 PERTAMINA_USER = "pertamina@contoh.test"
 MOR_USER = "mor3@contoh.test"
 # The sample sites (DATA CONTOH), one company each (stok: one gudang per company): a BPT per Pertamina MOR, SMD the
-# original, and one SPBE (`jenis`, Plant Floor.bpt_jenis; Jesse 2026-10-30). `bagian`: the BPT's share of seed_demo's
-# daily volume, so the eight don't all show the same totals.
+# original, CYM a second in MOR 3 (Jesse 2026-11-03), and one SPBE (`jenis`, Plant Floor.bpt_jenis; Jesse 2026-10-30).
+# `bagian`: the BPT's share of seed_demo's daily volume, so the nine don't all show the same totals.
 _S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None, jenis="BPT": {  # noqa: E731
 	"pf": pf, "kode": kode, "company": pf, "kota": kota, "wilayah": wilayah, "mor": mor, "lintang": lintang,
 	"bujur": bujur, "seed": seed, "bagian": bagian, "pemilik": pemilik, "operator": operator, "jenis": jenis,
@@ -33,6 +33,7 @@ SITUS = [
 	_S("PT Mahakam Gas", "MHK", "Kab. Kutai Kartanegara", "Kalimantan Timur", 6, -0.42, 116.99, 36, 0.82),
 	_S("PT Mamminasata Gas", "MMS", "Kab. Maros", "Sulawesi Selatan", 7, -5.00, 119.57, 37, 0.88),
 	_S("PT Ambon Manise Gas", "AMB", "Kota Ambon", "Maluku", 8, -3.70, 128.18, 38, 0.80),
+	_S("PT Ciayumajakuning Gas", "CYM", "Kab. Cirebon", "Jawa Barat", 3, -6.783245, 108.624455, 39, 0.9),
 	# an SPBE owned by SMD's owner, as its own PT (Jesse 2026-10-30: an owner usually runs a BPT and an SPBE)
 	_S("PT Tampomas Elpiji", "TPM", "Kab. Sumedang", "Jawa Barat", 3, -6.83, 107.96, 0, 0, "pemilik@sumedang.test",
 		"operator@tampomas.test", jenis="SPBE"),
@@ -157,10 +158,61 @@ MENIT_SMD = {
 	"evak": -6, "leak": -4.5, "hydro": -3, "press": -1.5, "pas": 0, "las": 8, "stamp": 11, "valve": 14, "vtest": 15,
 	"seal": 16, "blast": 20, "ut": 22, "dalam": 23.5, "cat": 35, "pasang": 48, "leak2": 50, "tebalcat": 52, "akhir": 55,
 }
+# PT Ciayumajakuning Gas's own layout (Jesse 2026-11-03), from his drawing of BPT Ciayu: Panduan §7's order on its areas,
+# the stations the drawing leaves out (Seleksi, Pelepasan Valve, Handguard, Tebal Plat, Bagian Dalam, Plat Balancer,
+# Uji Kualitas Cat) in the nearest drawn area. Its own stations: Pembersih Seal Tape cleans the old tape off removed
+# valves before Test Valve, and Sablon prints after the paint. The first BPT with annealing (§7.16 p.64-65, after
+# stamping): only its R4 cylinders pass it (_buat_retest). Leak Test I and II have 5 cavities each, Fungsional Test 8
+# heads. Operators = its twin's ST.ops (tools/bpt_live_cym.html), 20, none roaming.
+STATIONS_CYM = [
+	(1, "Membongkar dan Memuat Tabung", "Manual", 2),
+	(2, "Seleksi Tabung", "Manual", 1),
+	(3, "Evakuasi Tabung", "Otomatis", 0),
+	(4, "Leak Test I", "Otomatis", 0),
+	(5, "Pelepasan Valve", "Otomatis", 0),
+	(6, "Pembersih Seal Tape", "Manual", 1),
+	(7, "Test Valve", "Manual", 1),
+	(8, "Perbaikan Handguard dan Footring", "Otomatis", 0),
+	(9, "Fungsional Test", "Manual", 1),
+	(10, "Sand Blasting", "Manual", 1),
+	(11, "Tebal Plat", "Manual", 1),
+	(12, "Pemeriksaan Bagian Dalam Tabung", "Manual", 1),
+	(13, "Penimbangan", "Otomatis", 0),
+	(14, "Penambahan Plat Balancer", "Manual", 3),
+	(15, "Stamping", "Manual", 1),
+	(16, "Annealing", "Manual", 1),
+	(17, "Stasiun Cat", "Manual", 2),
+	(18, "Sablon", "Manual", 1),
+	(19, "Seal Tape Valve", "Manual", 2),
+	(20, "Assy Valve", "Otomatis", 0),
+	(21, "Leak Test II", "Otomatis", 0),
+	(22, "Penimbangan Akhir · Uji Kualitas Cat", "Otomatis", 1),
+]
+KUNCI_CYM = {
+	1: "bongkar", 2: "seleksi", 3: "evak", 4: "leak", 5: "valve", 6: "bersih", 7: "vtest", 8: "press", 9: "hydro",
+	10: "blast", 11: "ut", 12: "dalam", 13: "pas", 14: "las", 15: "stamp", 16: "anneal", 17: "cat", 18: "sablon",
+	19: "seal", 20: "pasang", 21: "leak2", 22: "akhir",
+}
+# the default's sources and minutes where the station is the same
+SUMBER_CYM = {
+	**SUMBER,
+	"bongkar": "Truk SPBE · troli · Area Tabung",
+	"leak": "Bak test 5 stasiun · sensor tekanan",
+	"bersih": "Bangku pembersih seal tape",
+	"hydro": "Kit audit S1 · CAM 1 · 8 stasiun",
+	"anneal": "Las sambungan · mesin annealing 640 °C",
+	"sablon": "Meja sablon",
+	"leak2": "Bak test 5 stasiun · sensor tekanan",
+}
+# neighbours at least 1 minute apart, so _buat_retest's 0-1 minute jitter never puts a step before the previous one
+MENIT_CYM = {**MENIT, "valve": -14.4, "bersih": -13.4, "vtest": -12.3, "dalam": -1.2, "anneal": 20, "sablon": 52}
 # A BPT's layout by its code; every other BPT has the default one. Its stations (number, name, type, operators), their
 # role keys, the trail's sources and minutes, and the plant floor's roaming operators.
 TATA_BAKU = dict(stasiun=STATIONS, kunci=KUNCI, sumber=SUMBER, menit=MENIT, keliling=0)
-TATA = {"SMD": dict(stasiun=STATIONS_SMD, kunci=KUNCI_SMD, sumber=SUMBER_SMD, menit=MENIT_SMD, keliling=2)}
+TATA = {
+	"SMD": dict(stasiun=STATIONS_SMD, kunci=KUNCI_SMD, sumber=SUMBER_SMD, menit=MENIT_SMD, keliling=2),
+	"CYM": dict(stasiun=STATIONS_CYM, kunci=KUNCI_CYM, sumber=SUMBER_CYM, menit=MENIT_CYM, keliling=0),
+}
 # a station's name in any layout -> its role key, for the backfill (_isi_kunci); "Seal Tape Katup" (SMD) and "Seal Tape
 # Valve" are both `seal`
 KUNCI_NAMA = {nama: t["kunci"][no] for t in (TATA_BAKU, *TATA.values()) for no, nama, _, _ in t["stasiun"]}
@@ -193,7 +245,8 @@ def _tata_situs(s: dict) -> dict:
 	return TATA_SPBE if s["jenis"] == "SPBE" else _tata(s["kode"])
 
 
-KELAS = (("R1", 0.25), ("R2", 0.10), ("R3", 0.65))  # DATA CONTOH mix; no R4 without an annealing zone
+# DATA CONTOH mix; R4 only at a BPT with an annealing station (CYM), which adds it in _buat_retest
+KELAS = (("R1", 0.25), ("R2", 0.10), ("R3", 0.65))
 PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
 
@@ -633,9 +686,9 @@ def _ensure_brand():
 
 def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 	"""Sample sites for the demo (DATA CONTOH): every site in SITUS, its company, its stations (a BPT's layout, `_tata`: the
-	default 19, §7's 18 and the seal tape; PT Sumedang Indah its own 18, Jesse 2026-10-29), its users and `days` of
-	retests ending today. A BPT that has stations keeps them; to move a BPT to another layout, wipe its stations and
-	sample data first. An SPBE gets its company, site, stations and users only (Phase 2).
+	default 19, §7's 18 and the seal tape; PT Sumedang Indah its own 18, Jesse 2026-10-29; PT Ciayumajakuning Gas its own
+	22, 2026-11-03), its users and `days` of retests ending today. A BPT that has stations keeps them; to move a BPT to
+	another layout, wipe its stations and sample data first. An SPBE gets its company, site, stations and users only (Phase 2).
 
 	Explicit only (never on install). Idempotent: companies, plants, stations and users are created once and records
 	are only seeded for a plant that has none (their trails follow its layout). Bulk-inserted, so the RBS rules
@@ -815,6 +868,9 @@ def _buat_retest(
 	t = _tata(kode)
 	no = {kunci: k for k, kunci in t["kunci"].items()}  # role key -> this layout's station number
 	cat_akhir = "tebalcat" not in no  # the default's final weighing also checks the paint; SMD has its own station
+	sablon = "sablon" in no  # CYM prints at its own station, so its paint booth only paints
+	# R4 (repair welding and annealing) only where the layout anneals; the others' draws stay as they were
+	kelas_mix = (*KELAS, ("R4", 0.03)) if "anneal" in no else KELAS
 	rng, today, now = random.Random(seed), getdate(nowdate()), now_datetime()
 	std = {"creation": now, "modified": now, "owner": "Administrator", "modified_by": "Administrator", "docstatus": 0}
 	tabung, retest, jejak, used = [], [], [], set(used or ())
@@ -829,11 +885,12 @@ def _buat_retest(
 				pabrik, seri = rng.choice(PABRIKAN), str(rng.randrange(10**6, 10**7))
 				code = f"{pabrik}-{seri}"
 			used.add(code)
-			kelas = rng.choices([k for k, _ in KELAS], [w for _, w in KELAS])[0]
+			kelas = rng.choices([k for k, _ in kelas_mix], [w for _, w in kelas_mix])[0]
 			gas = gas_contoh(name)
 			uji_tekan = kelas != "R2"  # R2 (repaint only) skips the functional test (§7.9)
-			# every reading first; a cylinder that fails a check never reaches the stations after it, which keep none
-			bocor = rng.random() < 0.005
+			# every reading first; a cylinder that fails a check never reaches the stations after it, which keep none.
+			# R4's leak is at a weld seam: repaired and annealed, never afkir
+			bocor = rng.random() < 0.005 and kelas != "R4"
 			p1, p2 = (rng.randint(30, 36), rng.randint(0, 2)) if uji_tekan else (None, None)
 			if uji_tekan and not bocor and rng.random() < 0.0065:
 				p2 = rng.randint(4, 5)
@@ -879,12 +936,16 @@ def _buat_retest(
 			)
 			awal = 2 * round(rng.uniform(5100, 5300) / 2)  # at Seleksi: still with its valve and some gas
 			r = dict(awal=awal, kelas=kelas, g=g, plat=plat, akhir=akhir, p1=p1, p2=p2, tebal=tebal, cat=cat, valve=valve,
-				stempel=stempel, gas=gas, cat_akhir=cat_akhir)
+				stempel=stempel, gas=gas, cat_akhir=cat_akhir, sablon=sablon)
 			idx = 0
 			for k, nama, _, _ in t["stasiun"][:last]:
 				kunci = t["kunci"][k]
-				# no plates needed: no welding; SMD measures the paint on a sample
-				if kunci in rbs.TANPA[kelas] or (kunci == "las" and not plat) or (kunci == "tebalcat" and not uji_cat):
+				# no plates needed: no welding; SMD measures the paint on a sample; only R4 is welded and annealed
+				# (§7.16 p.64-65)
+				if (
+					kunci in rbs.TANPA[kelas] or (kunci == "las" and not plat) or (kunci == "tebalcat" and not uji_cat)
+					or (kunci == "anneal" and kelas != "R4")
+				):
 					continue
 				idx += 1
 				jam = (waktu + timedelta(minutes=t["menit"][kunci] + rng.uniform(0, 1))).time().replace(microsecond=0)
@@ -906,8 +967,12 @@ def _check_seed():
 	from collections import Counter
 
 	# the layouts (Jesse 2026-10-29): numbered 1..N in line order, one role key per station, a source and a minute for
-	# every key (from the weighing, rising along the line), and every key the seed and the rules name
-	for t, n, ops, keliling in ((TATA_BAKU, 19, 18, 0), (TATA["SMD"], 18, 11, 2)):
+	# every key (from the weighing, rising along the line), and every key the seed and the rules name. Per layout (None:
+	# the default): stations, operators (each twin's ST.ops) and roaming operators
+	harap = {None: (19, 18, 0), "SMD": (18, 11, 2), "CYM": (22, 20, 0)}
+	assert set(harap) == {None, *TATA}, "a layout in TATA with no expectation here"
+	for kode, (n, ops, keliling) in harap.items():
+		t = _tata(kode)
 		nomor = [s[0] for s in t["stasiun"]]
 		kunci = [t["kunci"][k] for k in nomor]
 		assert nomor == list(range(1, n + 1)) and sorted(t["kunci"]) == nomor and len(set(kunci)) == n, t["kunci"]
@@ -925,14 +990,13 @@ def _check_seed():
 	assert all(
 		_kunci(f"X-{k:02d} {nama}") == t["kunci"][k] for t in (TATA_BAKU, *TATA.values()) for k, nama, _, _ in t["stasiun"]
 	)
-	assert len(KUNCI_NAMA) == len(STATIONS) + len(STATIONS_SMD), "a station name in both layouts"
 	assert [_kunci(n) for n in ("SMD-10 Seal Tape Katup", "MBD-16 Seal Tape Valve", "MBD-09 Sandblasting Tabung", "Sandblast",
 		"SMD-12 Tebal Plat")] == ["seal", "seal", "blast", "blast", "ut"]
 	assert KUNCI[16] == KUNCI_SMD[10] == "seal" and KUNCI[17] == KUNCI_SMD[15] == "pasang", (KUNCI, KUNCI_SMD)
 	assert _kunci("MBD-09 Mesin Lain") is None and _kunci(None) is None
 
-	# the SPBE's stations: numbered 1..8 in line order, one role key each, SPBE Live's 15 operators (KUNCI_NAMA's size,
-	# above, keeps them out of the BPT names _isi_kunci reads)
+	# the SPBE's stations: numbered 1..8 in line order, one role key each, SPBE Live's 15 operators (`harap`, above, keeps
+	# them out of TATA, so out of the BPT names _isi_kunci reads)
 	assert [x[0] for x in STATIONS_SPBE] == sorted(KUNCI_SPBE) == list(range(1, 9)) and len(set(KUNCI_SPBE.values())) == 8
 	assert sum(x[3] for x in STATIONS_SPBE) == 15, "SPBE Live's ST.ops"
 
@@ -953,6 +1017,8 @@ def _check_seed():
 			assert all(nama == t["stasiun"][k - 1][1] for k, _, _, nama in jalan), (kode, r["name"], "a step under another name")
 			assert not set(kunci) & rbs.TANPA[r["kelas"]], (r["name"], r["kelas"], kunci)
 			assert ("las" in kunci) == bool(r["jumlah_plat"]) or r["status"] == "Afkir", r["name"]
+			# only R4 is annealed, after stamping, so an R4 afkir never gets there (Jesse 2026-11-03)
+			assert ("anneal" in kunci) == (r["kelas"] == "R4" and r["status"] == "Lulus"), (r["name"], r["kelas"], kunci)
 			# the readings are exactly where the trail went: SMD weighs its Tebal Plat afkirs, never measures its Berat ones
 			assert bool(r["p1"]) == ("hydro" in kunci) and bool(r["berat_aktual"]) == (no["pas"] <= nomor[-1]), r["name"]
 			assert bool(r["tebal_plat"]) == (no["ut"] <= nomor[-1]), r["name"]
@@ -979,6 +1045,7 @@ def _check_seed():
 		alasan = Counter(r["alasan_afkir"] for r in retest if r["alasan_afkir"])
 		assert set(alasan) == set(rbs.LANGKAH_AFKIR), (kode, alasan)  # every reject reason shows up in the sample
 		assert len(tabung) == len(retest)
+		assert any(r["kelas"] == "R4" for r in retest) == ("anneal" in no), (kode, "R4 only where the layout anneals")
 		dicat = sum(r["status"] == "Lulus" and r["tebal_cat"] > 0 for r in retest)
 		assert (0.03 < cat_diuji / dicat < 0.08) if "tebalcat" in no else not cat_diuji, (kode, cat_diuji, dicat)
 		# Dasbor Proses' purging: about 10 % come in empty, the rest 0.02-0.8 kg, and the evacuation step says how much
@@ -1145,6 +1212,8 @@ def _hasil(kunci: str, r: dict, gagal: bool) -> str:
 	if kunci == "evak":
 		return "Manometer 0 · " + (f"{_kg(r['gas'] * 1000)} kg dibuang" if r.get("gas") else "kosong")
 	if kunci == "leak":
+		if r["kelas"] == "R4":
+			return f"{rbs.UJI_BOCOR} kg/cm² · bocor sambungan las → annealing"
 		return f"{rbs.UJI_BOCOR} kg/cm² · " + ("bocor body → afkir" if gagal else "tanpa bocor")
 	if kunci == "vtest":
 		return f"{rbs.UJI_VALVE} kg/cm² · " + ("valve afkir, diganti baru" if r["valve"] else "rapat")
@@ -1162,6 +1231,8 @@ def _hasil(kunci: str, r: dict, gagal: bool) -> str:
 	if kunci == "stamp":
 		return f"Masa uji s.d. {r['stempel'][:2]}/{r['stempel'][2:4]}"
 	if kunci == "cat":
+		if r["sablon"]:  # the printing is its own station
+			return "Tanpa cat ulang (R1)" if r["kelas"] == "R1" else f"{r['cat']} µm"
 		return ("Sablon" if r["kelas"] == "R1" else f"{r['cat']} µm · sablon") + " · neck ring merah"
 	if kunci == "seal":
 		return "Seal tape · valve tirus · sisa 3–4 ulir"
@@ -1174,7 +1245,8 @@ def _hasil(kunci: str, r: dict, gagal: bool) -> str:
 	if kunci == "akhir":
 		return f"{_kg(r['akhir'])} kg" + (f" · cat {r['cat']} µm" if r["cat"] and r["cat_akhir"] else "")
 	return {"bongkar": "Diterima dari SPBE", "valve": "Valve dilepas", "press": "Sesuai standar", "blast": "Bersih",
-		"dalam": "Bersih"}[kunci]
+		"dalam": "Bersih", "bersih": "Seal tape lama dibersihkan", "anneal": "Las sambungan · 640 ± 10 °C · 14 menit",
+		"sablon": "Sablon · neck ring merah"}[kunci]
 
 
 def _bulk(doctype: str, rows: list[dict]):

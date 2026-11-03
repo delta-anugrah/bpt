@@ -216,7 +216,7 @@ try {
     return {site: r.getElementById('siteId').innerText, tab: r.getElementById('tabSt')?.textContent, kpi: r.querySelector('.kpi b')?.textContent, links: r.querySelectorAll('[data-open]').length}; });
   check(/Stasiun 19/.test(tw.tab) && tw.kpi && tw.kpi !== '1.547' && !tw.links,
     'a copy: the default (19-station) twin, its own numbers, no links to Sumedang\'s records: ' + JSON.stringify(tw));
-  // its template is a BPT on the default twin: MOR 3 has only Sumedang (TWIN_14), so the first other one
+  // its template is a BPT on the default twin: the stubs' MOR 3 has only Sumedang (TWIN_SENDIRI), so the first other one
   check((await page.evaluate(n => LOG.xcall.slice(n), xBefore)).join() === 'bpt.api.twin_snapshot ' + MBD, 'a copy of MOR 3 reads a default-twin template\'s snapshot (MBD)');
   const pc = await pinTwin(page);
   check(namaSendiri(pc), 'a copy: its own §7 station names: ' + JSON.stringify(pc));
@@ -270,7 +270,7 @@ try {
     await onTwin(page, SMD); await page.waitForTimeout(800);
     s = await state(page);
     check(s.twin && !s.map && !s.peta && !s.bpts.length, `${q}: its twin, no map, no Peta: ` + JSON.stringify(s));
-    // Sumedang keeps its own twin (TWIN_14), 18 stations in its own order (Jesse 2026-10-29)
+    // Sumedang keeps its own twin (TWIN_SENDIRI), 18 stations in its own order (Jesse 2026-10-29)
     const ps = await pinTwin(page);
     check(Object.keys(ps).length === 18 && ps[7] === 'Stamping' && ps[11] === 'Sandblast' && ps[12] === 'Tebal Plat' && ps[13] === 'Cek Bagian Dalam'
       && ps[15] === 'Pasang Katup' && ps[18] === 'Timbang Akhir', `${q}: Sumedang's own 18 stations: ` + JSON.stringify(ps));

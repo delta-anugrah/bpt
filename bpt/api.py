@@ -20,7 +20,7 @@ def bpt_terlihat() -> list[str]:
 
 def _hari(pf: str):
 	"""The latest day with retests at `pf`, and that day's counts by status, reject reason and PAS lane. `functional_test`:
-	the cylinders that went through the uji tekan station's pressure test (8 by default, 3 at SMD) (p1 is read only there: R2 and a Bocor afkir skip it)."""
+	the cylinders that went through the uji tekan station's pressure test (8 by default, 3 at SMD, 9 at CYM) (p1 is read only there: R2 and a Bocor afkir skip it)."""
 	day = frappe.db.sql("select max(tanggal) from `tabRetest Tabung` where plant_floor = %s", pf)[0][0]
 	rows = frappe.db.sql(
 		"""select status, alasan_afkir, jalur_pas, count(*) n, sum(p1 > 0) uji from `tabRetest Tabung`
@@ -46,7 +46,7 @@ def peta() -> dict:
 	frappe.has_permission("Retest Tabung", "read", throw=True)
 	sites = frappe.get_list(
 		"Plant Floor",
-		filters=peran.BPT,  # BPTs only: the bundle's TWIN_14 and map copies know no SPBE
+		filters=peran.BPT,  # BPTs only: the bundle's TWIN_SENDIRI and map copies know no SPBE
 		fields=["name", "bpt_kode", "bpt_kota", "bpt_wilayah", "bpt_lintang", "bpt_bujur", "bpt_data_contoh", "bpt_mor"],
 		order_by="creation asc",
 	)

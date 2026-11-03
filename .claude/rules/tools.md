@@ -47,8 +47,8 @@ ports) or fix the script.
   as Pertamina, Sumedang's as a MOR 3 user. Sumedang's own twin must pin its 18 stations by role (7 Stamping,
   11 Sandblast, 12 Tebal Plat, 13 Cek Bagian Dalam, 15 Pasang Katup, 18 Timbang Akhir). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
-  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3, and its search into a map copy (19 stations,
-  no record links); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
+  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (Sumedang and Ciayu), its search into a map copy (19 stations,
+  no record links) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
   (7 Stamping, 11 Sandblast, 12 Tebal Plat, 15 Pasang Katup; twin14's built-in names equal SMD's records', so this passes
   before a reseed too); then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
   `out/peta_desk_*.jpg`.
@@ -69,6 +69,6 @@ ports) or fix the script.
   15 s. Stills to `out/demo_*.jpg`. Record the droplet's RAM meanwhile (`deploy/droplet/README.md`).
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
-- `python3 port_twin.py`: see `twin.md`.
+- `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`: see `twin.md`.
 - `python3 peta_satelit.py`: rebuilds the map's two satellite textures (`twin.md`). Its downloads (~130 MB) are cached in
   `tools/out/peta_data`, and NOAA's server sometimes answers 503; the script retries.
