@@ -44,6 +44,12 @@ const totp = rahasia => {  // RFC 6238, as pyotp: base32 secret, SHA-1, 30 s, 6 
   const h = crypto.createHmac('sha1', kunci).update(n).digest(), o = h[h.length - 1] & 15;
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
 };
+// pyotp verifies the current 30 s window only: a code made in its last seconds can reach the server in the next one
+// ("Incorrect Verification code", tools/e2e_salinan.sh check 9 on 2026-11-04), so wait for a fresh window first
+const jendelaBaru = async () => {
+  const sisa = 30000 - (Date.now() % 30000);
+  if (sisa < 3000) await new Promise(r => setTimeout(r, sisa + 200));
+};
 const plain = s => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 
 // frappe.msgprint and show_alert are wrapped so every dialog and alert is seen, whether or not it is still open
@@ -91,7 +97,10 @@ async function open(user) {
       return {status: r.status, body: await r.json().catch(() => ({}))};
     }, [path, data]);
     let r = await post('/api/method/login', {usr: user, pwd: rahasia.pw});
-    if (r.status === 200 && r.body.tmp_id) r = await post('/api/method/login', {otp: totp(rahasia.otp), tmp_id: r.body.tmp_id});
+    if (r.status === 200 && r.body.tmp_id) {
+      await jendelaBaru();
+      r = await post('/api/method/login', {otp: totp(rahasia.otp), tmp_id: r.body.tmp_id});
+    }
     if (r.status !== 200) throw new Error(`sign-in of ${user} failed: ${r.status}`);
     await page.goto(`${SITE}/desk`);
     await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe.boot, null, {timeout: 60000});
