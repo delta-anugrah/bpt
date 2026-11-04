@@ -282,6 +282,25 @@ try {
   s = await state(page);
   check(!s.twin && !s.map && /Belum ada BPT/.test(s.kosong), 'no BPT: a plain message: ' + JSON.stringify(s));
   await page.close();
+
+  // the copy's "Data per" badge: none outside mode salinan, the time on a copy, a warning when over 10 minutes behind
+  const lencana = page => page.evaluate(() => { const b = document.querySelectorAll('.bpt-live-host')[2].shadowRoot.querySelector('.data-per');
+    return b ? {teks: b.textContent, peringatan: b.classList.contains('peringatan')} : null; });
+  page = await open('');
+  await onMap(page); await page.waitForTimeout(500);
+  check((await lencana(page)) === null, 'no Data per badge outside the copy: ' + JSON.stringify(await lencana(page)));
+  check(page.errs.length === 0, 'no console errors (badge, cloud): ' + page.errs.slice(0, 4));
+  await page.close();
+  page = await open('?salinan=10:05');
+  await onMap(page); await page.waitForTimeout(500);
+  let b = await lencana(page);
+  check(b?.teks === 'Data per 10:05' && !b.peringatan, 'copy: Data per 10:05: ' + JSON.stringify(b));
+  await page.close();
+  page = await open('?salinan=10:05&jeda=25');
+  await onMap(page); await page.waitForTimeout(500);
+  b = await lencana(page);
+  check(b?.teks === 'Data tertunda · Data per 10:05' && b.peringatan, 'copy 25 min behind: a warning: ' + JSON.stringify(b));
+  await page.close();
 } finally { await browser.close(); }
 console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'petatest ok');
 process.exitCode = fails.length ? 1 : 0;

@@ -65,7 +65,7 @@ bench start                                               # long-running; keep i
                                                           # (before_rename log.tolak_gabung), the password-reset overrides (akun.lupa_sandi,
                                                           # akun.perbarui_sandi), the User Permission scope hooks (peran.jaga_izin, peran.ubah: an owner-made
                                                           # account's permissions stay in its company), /login's version line
-                                                          # (update_website_context versi.di_login). Then clear-cache.
+                                                          # (update_website_context versi.di_login). The Redis-cache patch (before_request/before_job tembolok.pasang) too. Then clear-cache.
                                                           # `make dev` from the repo restarts it (it stops the old one first)
                                                           # Never delete a hooked function before that: the cached hooks
                                                           # still call it and every request answers 500
@@ -105,6 +105,7 @@ bench --site cloud.localhost execute bpt.pasang._check  # first-time server setu
 make setup-cloud SITE=<site> DEV_EMAIL=<email> [PEMILIK=<csv>] [SANDI_KE=<file>]  # also setup-onprem (+ ADMIN_EMAIL); from a terminal a bare make setup-* asks for what is missing; `make help`; variables in tools/pasang_server.sh's header
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names or Plant Floor.bpt_kode, including stored ones (nama_tidak_aman); rolled back
 bench --site bpt.localhost execute bpt.versi._check        # the version on /login: __version__ is X.Y.Z, the hook is cached, the real page as Guest shows it; no writes
+bench --site bpt.localhost execute bpt.tembolok._check     # Frappe redis_cache race patched: every wrapper has the fixed body, the cached hooks hold it, the race replayed (Frappe's own answers None, ours the stored value), a cached None computed again, `user=True` keeps its own key; Redis keys only
 ```
 
 From this repo: `python3 -m bpt.rbs` self-checks the RBS rules (it needs Python 3.10+; macOS's own `python3` is 3.9,
@@ -115,6 +116,7 @@ so use `python3.14`).
 - `bpt/hooks.py`:
   - `after_install` and `after_migrate` → `setup.ensure_setup`.
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
+  - `before_request` and `before_job` → `tembolok.pasang` first: patches Frappe's `redis_cache` race (None after the 1-hour TTL: 500s on the User form and PDFs, Abel 2026-11-04); detail in `bpt/tembolok.py`'s docstring.
   - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
     station/BPT names: BPT Live draws them into innerHTML; also `Plant Floor.bpt_kode`, `utils.TEKS_FIELD`). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
   - `override_whitelisted_methods` also holds `get_desktop_page` → `blokir.beranda` (the copy's Beranda without the shortcuts to shut stock and DOs), and Frappe's `reset_password`/`update_password` → `replikasi.akun.lupa_sandi`/`perbarui_sandi` (refused wherever 2FA is required, Frappe's own in tunggal).

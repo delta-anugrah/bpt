@@ -38,12 +38,12 @@ ports) or fix the script.
 - `node petatest.mjs`: tests the built BPT Live map/switcher outside Frappe with stubs (the registered list from
   `bpt/terdaftar.json` through the stubbed `bpt.api.peta`, Pertamina roles only; Indonesia → MOR → BPT → Peta →
   Indonesia, a MOR user kept in its MOR, Asisten moves with `bpt`, one BPT → no map, at most 2 WebGL canvases, the transition
-  end open). Run `bench build --app bpt` first.
+  end open, the copy's "Data per" badge through a stubbed `frappe.call` of `bpt.api.status_salinan`: none outside a copy, `?salinan=HH:MM`, `&jeda=25` the warning). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
   into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3; Pemilik MBD straight into its BPT; Operator
   SMD; then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
   `out/peta_desk_*.jpg`.
-- `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate, CSS and key isolation, history,
+- `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate, `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, faked voice in and out, mute, BPT Live placement, phone width, map moves to `perintah`, `buka` to
   `route_options` + `set_route` after the answer). Run `bench build --app bpt` first.
 - `node desk_crawl.mjs [user ...]`: every screen each role can reach in real Desk (needs `bench start`; read-only): every

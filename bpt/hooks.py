@@ -29,7 +29,9 @@ after_migrate = "bpt.setup.ensure_setup"
 # utils.assets_segar: a rebuild's new bundle names reach Desk at once, not after 10 minutes of unstyled pages
 # brand.bahasa_tamu: guests get Indonesian, not their browser's language
 # peran.saring: no request parameter switches a user's BPT scope off (bpt/peran.py)
+# tembolok.pasang: Frappe redis_cache answered None when another request stored the key mid-call (bpt/tembolok.py)
 before_request = [
+	"bpt.tembolok.pasang",
 	"bpt.utils.relax_snapshot_isolation",
 	"bpt.utils.assets_segar",
 	"bpt.brand.bahasa_tamu",
@@ -74,7 +76,7 @@ override_whitelisted_methods = {
 website_redirects = [{"source": "/favicon.ico", "target": "/assets/bpt/images/perta-pas-mark.svg"}]
 # a DO's print and portal page follow Desk permissions, not ERPNext's "any DO of a customer you can read"
 has_website_permission = {"Delivery Note": "bpt.peran.dn_web"}
-before_job = ["bpt.utils.relax_snapshot_isolation"]
+before_job = ["bpt.tembolok.pasang", "bpt.utils.relax_snapshot_isolation"]
 
 # A before_request hook runs before validate_auth sets the user, so peran.saring sees an API-key/bearer request as
 # Guest and skips the scope. auth_hooks run inside validate_auth, after the user is known: refuse token auth for
