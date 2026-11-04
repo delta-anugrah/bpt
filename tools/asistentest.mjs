@@ -34,6 +34,12 @@ try {
   let page = await open('?role=none');
   check(await page.evaluate(() => !document.getElementById('bpt-asisten')), 'no BPT User role -> no button');
   await page.close();
+  // the on-prem copy (peran.boot sets bpt_asisten false) and a boot without the flag: no button, even for Paket Max
+  for (const q of ['?asisten=0', '?asisten=tanpa']) {
+    page = await open(q);
+    check(await page.evaluate(() => !document.getElementById('bpt-asisten')), `boot.bpt_asisten off (${q}) -> no button`);
+    await page.close();
+  }
 
   // chat flow on a secure origin without speech support: mic hidden
   page = await open();

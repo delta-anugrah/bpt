@@ -10,6 +10,8 @@ window.$ = () => ({on: (ev, fn) => ev === 'app_ready' && ready.push(fn)});
 let onRealtime = () => {};
 window.frappe = {
   csrf_token: 'tok-123',
+  // peran.boot's flag (false on the on-prem copy); ?asisten=0 is the copy, ?asisten=tanpa a boot without it
+  boot: P.get('asisten') === 'tanpa' ? {} : {bpt_asisten: P.get('asisten') !== '0'},
   get_route_str: () => LOG.route,
   // Frappe's set_route takes the parts as arguments; route_options are what the next view reads (then null again)
   set_route: (...r) => { const s = r.join('/'); LOG.routes.push(s); LOG.ro.push(frappe.route_options); frappe.route_options = null; LOG.route = s;

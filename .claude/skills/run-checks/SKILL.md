@@ -1,6 +1,6 @@
 ---
 name: run-checks
-description: Runs the bpt self-checks and browser tests that cover what changed (RBS rules, pasang, peran, blokir, replikasi, replikasi.skema, replikasi.simpan, replikasi.periksa, replikasi.arsip, replikasi.cocok, replikasi.salinan, alokasi, replikasi.log, replikasi.sumber, replikasi.auth, mesin, cetak, pengiriman, utils, asisten, versi, seed trails, twintest, petatest, asistentest, the Desk crawls, make up/dev) and reports each result with its output. Use before saying a change is done, after a migrate or seed, or when asked to test or verify the app.
+description: Runs the bpt self-checks and browser tests that cover what changed (RBS rules, pasang, peran, blokir, replikasi, replikasi.skema, replikasi.simpan, replikasi.periksa, replikasi.arsip, replikasi.cocok, replikasi.salinan, alokasi, replikasi.log, replikasi.sumber, replikasi.auth, mesin, cetak, pengiriman, utils, asisten, versi, tembolok, seed trails, twintest, petatest, asistentest, the Desk crawls, make up/dev) and reports each result with its output. Use before saying a change is done, after a migrate or seed, or when asked to test or verify the app.
 argument-hint: "[changed | all | <area>]"
 ---
 
@@ -39,9 +39,10 @@ changed files.
 | Changed | Run |
 |---|---|
 | `bpt/rbs.py` | RBS |
-| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.kunci`, `replikasi.auth`, `mesin`, `replikasi.akun`, `replikasi.akun._check_admin`, `replikasi.akun_pemilik`, `peta_desk`; `bpt/hooks.py` also `replikasi.log`, `alokasi._check_mode` and `versi` (it fails when the cached hooks lack `update_website_context`) |
+| `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.kunci`, `replikasi.auth`, `mesin`, `replikasi.akun`, `replikasi.akun._check_admin`, `replikasi.akun_pemilik`, `peta_desk`; `bpt/hooks.py` also `replikasi.log`, `alokasi._check_mode`, `versi` (it fails when the cached hooks lack `update_website_context`) and `tembolok` (it fails when the hook isn't loaded) |
 | `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl`; `blokir.py` also `mesin`; `setup.py` also `replikasi.log` |
 | `bpt/cetak.py`, `bpt/templates/` | `cetak` |
+| `bpt/tembolok.py`, a Frappe update | `tembolok` (it fails when Frappe's `redis_cache` wrapper changed shape or stopped racing), `desk_crawl` |
 | `bpt/versi.py`, `bpt/__init__.py`, `update_website_context`, the version lines in `brand.bundle.js` | `versi` (after restarting `bench start` and `clear-cache` when `hooks.py` changed), build, `desk_crawl`, and a look at /login and both user menus (the sidebar's, the Desktop avatar's) |
 | `tools/lokal.sh`, `make up`/`down`/`update`/`dev`, `deploy/Containerfile`, `deploy/check_image.sh`, `.dockerignore`, `deploy/droplet/docker-compose.yml` | manual, only when the developer asks (`all` skips it: `make dev` restarts their `bench start`, `make up` builds for 30-60 min): `make dev` once (it must stop the running `bench start` of this bench and start a new one that answers 200); with Docker, `make up` (the first run takes 30-60 min: the site must answer on `http://bpt-docker.localhost:8090` and `.local/akun-demo.txt` must exist, mode 600), `make down`, `make up` again (only starts), and after a code change `make update`. `deploy/check_image.sh bpt:local` runs inside `make up` |
 | `bpt/pasang.py`, `tools/pasang_server.sh`, the Makefile's `setup-*`, `deploy/pemilik.contoh.csv` | `pasang` and `replikasi.akun`, on a cloud or on-prem test site (never bpt.localhost; no test sites: "not run: no test sites"), plus `replikasi`. Its self-checks pass `--kwargs "{'kosong': True}"` to `skema._check`, `blokir._check` and `alokasi._check_mode` (no seed needed); on a seeded dev site run those three without it, or the sample-data parts are skipped. For `pasang_server.sh` also run it once with no variables from a terminal (or under a pty with typed answers) and once with stdin not a TTY (`</dev/null`: exit 2, no prompt); a variable given must not be asked |
@@ -57,7 +58,7 @@ changed files.
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py` | build, `twintest`, `petatest` |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, `bpt/bpt/report/`, `bpt/bpt/page/dasbor_proses/`, `public/js/dasbor.bundle.js`, the Alokasi Tabung JSON, `Company.bpt_paket` / `peran.boot` | `peran`, `alokasi._check_mode`, `replikasi.salinan._check_alokasi`, `replikasi.sumber`, `asisten`, `replikasi.log`, build, `petatest`, `desk_crawl` |
 | any other `.py` | that module's `_check` if it has one, plus `peran` and `replikasi.log` (its scanner reads every `bpt/**/*.py`) |
-| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `utils`, `versi`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.salinan._check_alokasi`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun`, `replikasi.akun._check_admin`, `replikasi.akun_pemilik`, `alokasi._check_mode`, `mesin`, `mesin._check_kirim` (needs the seeded demo: SMD and a second BPT) |
+| after a `migrate` or `seed_demo` | `blokir`, `peran`, `seed`, `pengiriman`, `utils`, `versi`, `tembolok`, `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.salinan._check_alokasi`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun`, `replikasi.akun._check_admin`, `replikasi.akun_pemilik`, `alokasi._check_mode`, `mesin`, `mesin._check_kirim` (needs the seeded demo: SMD and a second BPT) |
 
 ## 3. Commands
 
@@ -78,6 +79,7 @@ changed files.
 | `twintest`, `petatest`, `asistentest` | `node tools/<name>.mjs` (built bundle, no bench needed) |
 | `peta_desk`, `desk_crawl`, `asisten_desk` | `node tools/<name>.mjs` (needs `bench start` and the seeded demo users; `desk_crawl` takes users as arguments) |
 | `versi` (no writes; renders /login through the WSGI app) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.versi._check` |
+| `tembolok` (writes and deletes its own throwaway Redis keys only) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.tembolok._check` |
 
 A `_check` passes when the command exits 0 with no traceback; a failure ends in an `AssertionError` whose message
 says what is wrong (often "run bpt.setup.seed_demo first"). Don't edit `.py` files while a Desk test runs: the dev
