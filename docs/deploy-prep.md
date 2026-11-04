@@ -33,7 +33,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
    ("All Departments") and BPT companies created later fail on "Semua Departemen".
 3. `bench --site <site> install-app bpt`, then `migrate` and `bench build --app bpt`.
 4. Never turn on `developer_mode`.
-5. Run every `_check` (CLAUDE.md, Commands) and `node tools/desk_crawl.mjs` before opening it to users.
+5. On a hybrid server run `make setup-cloud` / `make setup-onprem` (Data and users, below): mode, first accounts, checks.
+   Run every `_check` (CLAUDE.md, Commands) and `node tools/desk_crawl.mjs` before opening it to users.
 
 ## Production processes
 
@@ -75,13 +76,58 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - Real users get roles and scope through `bpt/peran.py` (`.claude/rules/peran.md`); run `peran._check` after
   loading them.
 - First accounts on a new server (Abel 2026-10-29, spec §7.1): we create only the top accounts, the customers add
-  their own. Cloud: Administrator (OTP from `akun.reset_otp` on the bench, which prints the key to scan), the developer account, then one owner per
-  BPT company; owners add their operators on the Pengguna screen. On-prem: Administrator, the developer account, then
-  the first Admin Pertamina (`akun.buat_admin`); that admin adds the other Pertamina accounts.
-- To do (Abel 2026-10-29): wrap first-time setup of each server in one command (Makefile target or script, e.g.
-  `make setup-cloud` / `make setup-onprem`): site config `bpt_mode`, migrate, `reset_otp` (cloud) or
-  `buat_admin` (on-prem), the replication client/certificates, then the `_check`s, so no step is skipped. Build it
-  with P4, when the server exists.
+  their own. One command per server does it, `make setup-cloud` or `make setup-onprem` (`bpt/pasang.py`,
+  `tools/pasang_server.sh`; variables in the script's header, `make help`). From a terminal the bare command is
+  enough: it asks for each missing value one at a time, shows a summary and waits for "y"; without a terminal
+  give them as below:
+  - **Cloud:** `make setup-cloud SITE=<site> DEV_EMAIL=<developer email> [PEMILIK=<csv>] [SANDI_KE=<file>]`. It sets
+    `bpt_mode sumber`, migrates, fills the change log once for existing records (then default `bpt_isi_awal`),
+    enrols Administrator's OTP, makes the developer (System Manager), the owners of the CSV (`company,bpt,email[,nama]`,
+    example `deploy/pemilik.contoh.csv`) and the replication user (`sumber.buat_klien`; token to `TOKEN_KE`, default
+    `<site>/private/bpt_replikasi.token`, 0600, never over an existing file or inside `sites/<site>/public`), then runs the self-checks (skema, blokir and alokasi with `kosong=True`, since a new server has no records yet) and
+    `pasang.periksa`. `PEMILIK` is optional: a fresh cloud has no BPT yet (Administrator creates companies and Plant
+    Floors in Desk first), so the first run skips owners and says so; run it again with the CSV after.
+  - **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email> [SALINAN_URL= SALINAN_TOKEN=
+    SALINAN_SERTIFIKAT= SALINAN_KUNCI= SALINAN_CA= SALINAN_PROXY=] [SALINAN_NANTI=1]`. It sets `bpt_mode salinan` (refused
+    on a site that already holds BPT data: a copy starts empty), migrates, writes the `bpt_salinan_*` keys given,
+    makes the developer and the first Admin Pertamina; that admin adds the other Pertamina accounts. Without
+    working client config the run fails, unless `SALINAN_NANTI=1` (P4's certificates are not ready): then it is
+    reported as "belum".
+  - **Rerun rule:** every step reads the state first. What exists is "sudah" and untouched: no new password, OTP
+    key or API key; an existing account that is not what the step would make is refused, never promoted. So a run
+    that stopped halfway is simply run again with the same variables. The scheduler is enabled unless `JADWAL=0`.
+  - **Administrator's and the developer's passwords are typed, never stored (Abel 2026-10-31).** The last step of the run asks
+    for each with a hidden prompt (`pasang.sandi_akhir`): not on a command line, in the environment, in `.env` or in a log. Empty skips
+    it; a rerun asks only for what is missing. The developer has no password until then, so it cannot sign in. An account left without one (a pipe
+    such as `| tee`, CI, `exec -T`, a skip, Ctrl-C) is printed as BELUM and the run exits 3: rerun from a terminal. The developer's OTP key
+    is shown right after its password, on both servers (a typed password must not open the QR). Owners
+    and the first Admin Pertamina keep temporary passwords, so our team never knows them. `ADMIN_PASSWORD` in the
+    script's environment or with a value in the compose `.env` is refused, and `pasang.periksa` fails on it inside the bench process.
+  - **Secrets** (temporary passwords, OTP keys) are shown once: to `SANDI_KE` (a 0600 file, appended,
+    never inside `sites/<site>/public` or `sites/assets`) or to the terminal. A piped run (`| tee`, CI, `docker compose exec -T`) with no
+    `SANDI_KE` is refused before anything is written when one of them would be made; the terminal is judged on the host. Save them, then delete the file.
+    On the terminal each OTP key also gets its QR code (`pasang._qr_teks`), to scan with the OTP app instead of typing the key.
+  - **Temporary password:** 24 h to sign in and change it. A rerun does not issue a new one; use
+    `bench --site <site> execute bpt.replikasi.akun.reset_otp --args '["<email>"]'` (a new temporary password, and a new OTP
+    enrolment; Administrator's returns the OTP key instead).
+  - **Recovery of a lost secret:** the accounts are committed before the secrets are written (and before the
+    replication user's token). If the run dies in that window (a full disk, a killed shell), the accounts exist, a rerun says "sudah" and
+    shows nothing: run `akun.reset_otp` for each of them (developer, owners, the first admin) to get new ones; Administrator's OTP key too: `bench --site <site> execute bpt.replikasi.akun.reset_otp` with no
+    argument (it defaults to Administrator). A
+    replication user whose token was lost is rotated by hand: `sumber.buat_klien` with a NEW file path (it refuses
+    an existing file or a symlink, before any write, and removes the file again if its commit fails).
+  - **A forgotten typed password:** a rerun does not ask again (the account is marked typed). Developer: `akun.reset_otp` with its email (a temporary
+    password and a new OTP enrolment, replacing the typed password). Administrator: `bench --site <site> set-admin-password` asks for it when given no value; never put it on the command line.
+  - **Docker `.env`:** a cloud or on-prem stack has no `ADMIN_PASSWORD` line (only the demo stack does, for `akun_demo.py`). `bench new-site` still
+    needs a value, so give it a throwaway that is never saved, inside the container: `--admin-password "$(openssl rand -hex 24)"`. The typed one replaces it.
+  - **Docker:** `BENCH_CMD="docker compose -f <yml> exec backend bench"` (the yml of `deploy/droplet/README.md` is
+    `deploy/droplet/docker-compose.yml`). Run it from the folder the `-f` path is relative to (the repo root for that yml): a `BENCH_CMD` other than `bench` runs from your current folder, `BPT_BENCH` is ignored. `SANDI_KE`, `TOKEN_KE` and the `SALINAN_*` paths are then paths inside the
+    container, absolute. With no host terminal, `SANDI_KE` on a mounted volume is required.
+  - **Where P4 plugs in:** the certificates become `SALINAN_*` on the on-prem run (rerun with them), and the cloud's
+    `bpt_replikasi_gerbang` and `bpt_replikasi_klien` are set by hand; `pasang.periksa` lists both as "belum" until
+    then. The nginx replication block comes before the cloud is internet-facing (below).
+  - Test it on `cloud.localhost` / `onprem.localhost` only (`bpt.localhost` is refused; `bench --site <test site> execute
+    bpt.pasang._check`, rolled back).
 
 ## Security
 
@@ -159,7 +205,7 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   3. `bench --site <site> execute bpt.replikasi.log.isi_awal` (logs every existing record, so the first on-prem
      load can go through `tarik`).
   4. `bench --site <site> execute bpt.replikasi.sumber.buat_klien --kwargs "{'email': '<email>', 'keluar': '<file>'}"` (creates the
-     replication user and writes its `key:secret` to a 0600 file).
+     replication user and writes its `key:secret` to a NEW 0600 file; `make setup-cloud` does steps 2-4 and the accounts).
   5. Fill `bpt_replikasi_klien` for that user.
 - **Do not turn on sumber on an internet-facing host before the nginx replication server block exists (P4/P5).**
   Without layers 1-3 the `X-BPT-*` headers can be forged and the only guard left is the API key plus the gerbang.

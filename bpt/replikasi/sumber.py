@@ -36,8 +36,9 @@ import os
 import re
 import secrets
 import ssl
+import stat
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import date, datetime, timedelta
 from typing import Any, NoReturn
 from urllib.parse import unquote
@@ -622,16 +623,36 @@ def alokasi(versi: int | str | None = None, baris: Any = None) -> dict:
 	}
 
 
+def _buka_baru(keluar: str) -> int:
+	"""Create `keluar` (new, never an existing file or a symlink) 0600 and judge the open fd itself: a regular
+	file of ours, mode 0600. No check-then-open race on the path."""
+	if not isinstance(keluar, str) or not keluar or "\x00" in keluar:
+		frappe.throw("Jalur berkas kunci tidak valid.", frappe.ValidationError)
+	try:
+		fd = os.open(keluar, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+	except FileExistsError:
+		frappe.throw(f"Berkas {keluar} sudah ada: tidak ditimpa. Pakai berkas baru.", frappe.ValidationError)
+	except OSError:
+		frappe.throw(f"Berkas {keluar} tidak bisa dibuat.", frappe.ValidationError)
+	st = os.fstat(fd)
+	if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600:
+		os.close(fd)
+		with suppress(OSError):
+			os.remove(keluar)
+		frappe.throw(f"Berkas {keluar} tidak aman (bukan berkas biasa milik Anda, mode 0600).", frappe.ValidationError)
+	return fd
+
+
 def buat_klien(email: str, keluar: str) -> str:
 	"""Create or rotate the replication client (mode sumber only): a Website User whose only role is `PERAN`, no
-	password, a fresh API key and secret (the old key stops working) written as `key:secret` to `keluar`, 0600 from
-	the start. `bench --site <site> execute bpt.replikasi.sumber.buat_klien --kwargs "{'email': ..., 'keluar': ...}"`"""
+	password, a fresh API key and secret (the old key stops working) written as `key:secret` to `keluar`. `keluar`
+	must be a NEW path: it is created O_EXCL|O_NOFOLLOW 0600 and judged by fstat BEFORE any database write, so an
+	existing file, a symlink or an unwritable folder refuses with nothing changed (rotating an existing client
+	needs a new path, or remove the old file first). The secret is in the file before the commit; if the save or
+	the commit fails the file is removed again and nothing is committed.
+	`bench --site <site> execute bpt.replikasi.sumber.buat_klien --kwargs "{'email': ..., 'keluar': ...}"`"""
 	if replikasi.mode() != "sumber":
 		frappe.throw("buat_klien hanya untuk bpt_mode sumber.", frappe.ValidationError)
-	if not frappe.db.exists("Role", replikasi.PERAN):
-		frappe.get_doc(doctype="Role", role_name=replikasi.PERAN, desk_access=0).insert(
-			ignore_permissions=True
-		)
 	if frappe.db.exists("User", email):
 		lain = frappe.get_all(
 			"Has Role",
@@ -641,24 +662,33 @@ def buat_klien(email: str, keluar: str) -> str:
 		if lain:
 			# rotating would strip these roles: never turn a real account into the replication client
 			frappe.throw(f"{email} sudah dipakai akun lain, pilih email baru.", frappe.ValidationError)
-		user = frappe.get_doc("User", email)
-	else:
-		user = frappe.new_doc("User")
-		user.update({"email": email, "first_name": "Replikasi BPT", "send_welcome_email": 0})
-	user.user_type = "Website User"
-	user.enabled = 1
-	user.set("roles", [{"role": replikasi.PERAN}])
-	user.api_key = secrets.token_hex(16)
-	user.api_secret = secrets.token_hex(32)
-	user.flags.no_welcome_mail = True
-	user.save(ignore_permissions=True)
-	key, secret = user.api_key, user.get_password("api_secret")
-	frappe.db.commit()
-
-	# created 0600 from the start (deploy/droplet/akun_demo.py): the secret never sits in a world-readable file
-	with os.fdopen(os.open(keluar, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-		os.fchmod(f.fileno(), 0o600)
-		f.write(f"{key}:{secret}\n")
+	fd = _buka_baru(keluar)
+	try:
+		with os.fdopen(fd, "w") as f:
+			if not frappe.db.exists("Role", replikasi.PERAN):
+				frappe.get_doc(doctype="Role", role_name=replikasi.PERAN, desk_access=0).insert(
+					ignore_permissions=True
+				)
+			if frappe.db.exists("User", email):
+				user = frappe.get_doc("User", email)
+			else:
+				user = frappe.new_doc("User")
+				user.update({"email": email, "first_name": "Replikasi BPT", "send_welcome_email": 0})
+			user.user_type = "Website User"
+			user.enabled = 1
+			user.set("roles", [{"role": replikasi.PERAN}])
+			user.api_key = secrets.token_hex(16)
+			user.api_secret = secrets.token_hex(32)
+			user.flags.no_welcome_mail = True
+			user.save(ignore_permissions=True)
+			f.write(f"{user.api_key}:{user.get_password('api_secret')}\n")
+		frappe.db.commit()
+	except BaseException:
+		# nothing committed: the key in the file belongs to no account
+		frappe.db.rollback()
+		with suppress(OSError):
+			os.remove(keluar)
+		raise
 	return (
 		f"Kunci {email} ditulis ke {keluar}. Daftarkan di site config bpt_replikasi_klien: "
 		f'{{"{email}": {{"sidik": ["<sha256 sertifikat>"], "ip": ["<IP/CIDR Pertamina>"]}}}}'
@@ -856,7 +886,7 @@ def _check():
 	gerbang = secrets.token_hex(32)
 	fd, keluar = tempfile.mkstemp(prefix="bpt-cek-sumber-")
 	os.close(fd)
-	os.unlink(keluar)  # buat_klien creates it 0600 itself
+	os.unlink(keluar)  # only a fresh name: buat_klien refuses an existing file and creates it 0600 itself
 	kunci_rl = _kunci_batas(sidik_a)
 	tarik_pfx = "/api/method/bpt.replikasi.sumber.tarik?"
 	tarik_url = tarik_pfx + "versi=1&kursor=0"
@@ -1067,7 +1097,14 @@ def _check():
 				code, _, body = call(tarik_url, headers=lengkap(token))
 				assert code == 403 and id_dari(body), f"a non-integer rate limit: {code} {body[:200]}"
 
-			# 8. running buat_klien again rotates the key
+			# 8. running buat_klien again rotates the key (into a new file: an existing one is refused)
+			try:
+				buat_klien(AKUN_UJI, keluar)
+				raise AssertionError("buat_klien overwrote an existing key file")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+			assert open(keluar).read().strip() == token
+			os.remove(keluar)
 			buat_klien(AKUN_UJI, keluar)
 			baru = open(keluar).read().strip()
 			assert baru != token
@@ -1092,8 +1129,14 @@ def _check():
 			).insert(ignore_permissions=True)
 			frappe.db.commit()
 			try:
-				buat_klien(AKUN_LAIN, keluar)
+				buat_klien(AKUN_LAIN, keluar + ".lain")
 				raise AssertionError("buat_klien took over a user with another role")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+			assert not os.path.lexists(keluar + ".lain"), "a refused user got a key file"
+			try:
+				buat_klien(AKUN_UJI, keluar)  # the file exists
+				raise AssertionError("buat_klien overwrote the key file")
 			except frappe.ValidationError:
 				frappe.clear_messages()
 			peran = frappe.get_all(

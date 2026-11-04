@@ -1,6 +1,6 @@
 ---
 name: run-checks
-description: Runs the bpt self-checks and browser tests that cover what changed (RBS rules, peran, blokir, replikasi, replikasi.skema, replikasi.simpan, replikasi.periksa, replikasi.arsip, replikasi.cocok, replikasi.salinan, alokasi, replikasi.log, replikasi.sumber, replikasi.auth, mesin, cetak, pengiriman, utils, asisten, seed trails, twintest, petatest, asistentest, the Desk crawls) and reports each result with its output. Use before saying a change is done, after a migrate or seed, or when asked to test or verify the app.
+description: Runs the bpt self-checks and browser tests that cover what changed (RBS rules, pasang, peran, blokir, replikasi, replikasi.skema, replikasi.simpan, replikasi.periksa, replikasi.arsip, replikasi.cocok, replikasi.salinan, alokasi, replikasi.log, replikasi.sumber, replikasi.auth, mesin, cetak, pengiriman, utils, asisten, seed trails, twintest, petatest, asistentest, the Desk crawls) and reports each result with its output. Use before saying a change is done, after a migrate or seed, or when asked to test or verify the app.
 argument-hint: "[changed | all | <area>]"
 ---
 
@@ -38,6 +38,7 @@ changed files.
 | `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.kunci`, `replikasi.auth`, `mesin`, `replikasi.akun`, `replikasi.akun._check_admin`, `replikasi.akun_pemilik`, `peta_desk`; `bpt/hooks.py` also `replikasi.log` and `alokasi._check_mode` |
 | `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl`; `blokir.py` also `mesin`; `setup.py` also `replikasi.log` |
 | `bpt/cetak.py`, `bpt/templates/` | `cetak` |
+| `bpt/pasang.py`, `tools/pasang_server.sh`, `Makefile`, `deploy/pemilik.contoh.csv` | `pasang` and `replikasi.akun`, on a cloud or on-prem test site (never bpt.localhost; no test sites: "not run: no test sites"), plus `replikasi`. Its self-checks pass `--kwargs "{'kosong': True}"` to `skema._check`, `blokir._check` and `alokasi._check_mode` (no seed needed); on a seeded dev site run those three without it, or the sample-data parts are skipped. For `pasang_server.sh` also run it once with no variables from a terminal (or under a pty with typed answers) and once with stdin not a TTY (`</dev/null`: exit 2, no prompt); a variable given must not be asked |
 | `bpt/pengiriman.py`, `bpt/stok.py`, `bpt/utils.py`, `public/js/delivery_note.js`, `stock_entry.js` | `pengiriman`, `utils`, `replikasi.kunci` (stok); `pengiriman.py`/`stok.py` also `replikasi.log` (they call `log.catat`) |
 | `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | `replikasi`, `replikasi.skema`, `replikasi.simpan`, `replikasi.periksa`, `replikasi.arsip`, `replikasi.cocok`, `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.salinan._check_alokasi`, `replikasi.log`, `replikasi.sumber`, `replikasi.auth`, `replikasi.akun`, `replikasi.akun._check_admin`, `replikasi.akun_pemilik`, `mesin`, `blokir` |
 | `bpt/mesin.py` (machine accounts, `kirim`), `retest_tabung.py` | `mesin`, `mesin._check_kirim`, `replikasi.auth`, `replikasi.sumber`, `replikasi.akun`, `replikasi.kunci`, `peran`, `replikasi.skema`, `replikasi.log` |
@@ -65,6 +66,7 @@ changed files.
 | `replikasi.auth` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.replikasi.auth._check` (in-process WSGI, no web server needed; commits a throwaway user and cleans it up) |
 | `replikasi.kunci`, `replikasi.cocok._check_salinan`, `replikasi.salinan._check_terapkan`, `replikasi.salinan._check_putaran`, `replikasi.salinan._check_alokasi` (functions with these names, not `._check`; need the seeded demo; rolled back) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.replikasi.<cocok._check_salinan, salinan._check_terapkan, salinan._check_putaran or salinan._check_alokasi>` |
 | `alokasi._check_mode` (rolled back; the cloud's read-only Alokasi figures under a faked mode sumber) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.alokasi._check_mode` |
+| `pasang` (rolled back; runs the part for the site's own `bpt_mode`, a tunggal site is refused) | `cd "$BENCH" && bench --site <cloud.localhost or onprem.localhost> execute bpt.pasang._check` |
 | `seed` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.setup._check_seed` |
 | build | `cd "$BENCH" && bench build --app bpt` (before any test of `bpt/public/`) |
 | `twintest`, `petatest`, `asistentest` | `node tools/<name>.mjs` (built bundle, no bench needed) |

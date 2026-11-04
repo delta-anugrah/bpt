@@ -190,8 +190,10 @@ def sudut_tersimpan() -> list[tuple[str, str, int]]:
 	return hasil
 
 
-def _check():
-	"""Read-only. Every meta field is classified, nothing forbidden is exposed, and `baca` returns exactly `kolom`."""
+def _check(kosong=False):
+	"""Read-only. Every meta field is classified, nothing forbidden is exposed, and `baca` returns exactly `kolom`.
+	`kosong` (first-time server setup, `tools/pasang_server.sh`): a site with no Retest Tabung yet skips the `baca`
+	round trip instead of failing; everything else still runs."""
 	from frappe.model import display_fieldtypes
 
 	for dt, spek in {**REPLIKA, **ANAK}.items():
@@ -224,21 +226,24 @@ def _check():
 		assert not log._aktif("Downtime Entry"), "the change log must not log Downtime Entry"
 
 	nama = frappe.db.get_value("Retest Tabung", {}, "name", order_by="name")
-	assert nama, "run bpt.setup.seed_demo first"
-	hasil = baca("Retest Tabung", [nama])
-	assert len(hasil) == 1, "baca returned the wrong number of documents"
-	r = hasil[0]
-	assert set(r) == set(kolom("Retest Tabung")) | {"jejak_proses"}, (
-		f"keys differ: {set(r) ^ set(kolom('Retest Tabung'))}"
-	)
-	assert r["jejak_proses"], f"{nama} has no Jejak Proses rows to check"
-	for baris in r["jejak_proses"]:
-		assert set(baris) == set(kolom("Jejak Proses Tabung")), "child keys differ from kolom()"
-	idx = [b["idx"] for b in r["jejak_proses"]]
-	assert idx == sorted(idx), "child rows are not in idx order"
-	assert r["tanggal"] == frappe.db.get_value("Retest Tabung", nama, "tanggal"), (
-		"tanggal differs from the DB"
-	)
+	assert nama or kosong, "run bpt.setup.seed_demo first"
+	if nama:
+		hasil = baca("Retest Tabung", [nama])
+		assert len(hasil) == 1, "baca returned the wrong number of documents"
+		r = hasil[0]
+		assert set(r) == set(kolom("Retest Tabung")) | {"jejak_proses"}, (
+			f"keys differ: {set(r) ^ set(kolom('Retest Tabung'))}"
+		)
+		assert r["jejak_proses"], f"{nama} has no Jejak Proses rows to check"
+		for baris in r["jejak_proses"]:
+			assert set(baris) == set(kolom("Jejak Proses Tabung")), "child keys differ from kolom()"
+		idx = [b["idx"] for b in r["jejak_proses"]]
+		assert idx == sorted(idx), "child rows are not in idx order"
+		assert r["tanggal"] == frappe.db.get_value("Retest Tabung", nama, "tanggal"), (
+			"tanggal differs from the DB"
+		)
+	else:
+		print("baca: dilewati, belum ada Retest Tabung")
 	assert baca("Retest Tabung", ["RTB-TIDAK-ADA"]) == [], "a missing name must be skipped"
 	sudut = sudut_tersimpan()
 	assert not sudut, (
@@ -247,7 +252,7 @@ def _check():
 	)
 	for dt in ("User", "Jejak Proses Tabung"):
 		try:
-			baca(dt, [nama])
+			baca(dt, [nama or "RTB-TIDAK-ADA"])
 		except frappe.ValidationError:
 			continue
 		raise AssertionError(f"baca({dt!r}) must raise frappe.ValidationError")

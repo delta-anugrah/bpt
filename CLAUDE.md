@@ -95,6 +95,8 @@ bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owne
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
+bench --site cloud.localhost execute bpt.pasang._check  # first-time server setup: mode guard, then the part for the site's own mode (sumber or salinan; tunggal refused, so never bpt.localhost); rolled back
+make setup-cloud SITE=<site> DEV_EMAIL=<email> [PEMILIK=<csv>] [SANDI_KE=<file>]  # also setup-onprem (+ ADMIN_EMAIL); from a terminal a bare make setup-* asks for what is missing; `make help`; variables in tools/pasang_server.sh's header
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names or Plant Floor.bpt_kode, including stored ones (nama_tidak_aman); rolled back
 ```
 
@@ -269,6 +271,13 @@ so use `python3.14`).
   account's BPT, answered `baru`/`sudah`/`tolak` with a code), `Retest Tabung.id_mesin` (idempotency key `<account>:<id_mesin>`);
   one audit line per batch in `logs/bpt.mesin.log`; gate, payload and config (`bpt_mesin`, `bpt_mesin_ip`, `bpt_mesin_gerbang`,
   `bpt_mesin_batas_panggil`, `bpt_mesin_batas_harian`: a daily cap per BPT, default 4000): `.claude/rules/replikasi.md`; the fake machine: `tools/mesin_tiruan.py` (`.claude/rules/tools.md`).
+- `bpt/pasang.py` (first-time server setup behind `make setup-cloud` / `make setup-onprem`, plumbing in `tools/pasang_server.sh`; bench only, never whitelisted):
+  `awal` is the mode guard (`bpt_mode` is switched only from unset/tunggal or when already the target; on-prem is refused on a site holding
+  replicated rows other than the seeded Workstation Types); `cloud()`: change-log fill (`bpt_isi_awal`), Administrator's OTP, the developer
+  (System Manager), owners from the CSV (`peran.atur`), the replication user (`sumber.buat_klien`); `onprem()`: the developer, the first Admin
+  Pertamina, the replication client config check. A rerun says "sudah" and makes no new secret; secrets go once to `SANDI_KE` (0600, never under
+  `sites/*/public` or `sites/assets`) or a terminal judged on the host, else the run is refused before any write; `sandi_akhir` asks for Administrator's and the developer's passwords with a hidden prompt at the very end (Abel 2026-10-31: never argv, env, `.env` or a log; left without one: BELUM, exit 3); its self-checks run `skema._check`, `blokir._check` and `alokasi._check_mode` with `kosong=True`, so an empty server skips only the sample-data parts; `periksa(peran)` asserts the final state
+  (details: `.claude/rules/tools.md`, `docs/deploy-prep.md`).
 - `bpt/stok.py`: stock at zero value (`allow_zero_valuation_rate`). Item `TBG-3KG`, consumables, spare parts.
   - **One BPT, one gudang** ("Gudang BPT - SMD", Jesse 2026-10-20). `ensure_masters` deletes every other warehouse
     without stock ledger (ERPNext's defaults), after clearing Stock Settings' default (the wizard's "Stores", whose

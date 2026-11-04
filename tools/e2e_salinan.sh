@@ -177,6 +177,8 @@ if not keadaan().get("isi_awal"):
 	simpan("isi_awal", nowdate())
 KLIEN = "replikasi@onprem.invalid"
 if not frappe.db.exists("User", KLIEN) or not os.path.exists(os.path.join(E, "token")):
+	if os.path.lexists(os.path.join(E, "token")):
+		os.remove(os.path.join(E, "token"))  # buat_klien writes a new file, never over one
 	print(sumber.buat_klien(KLIEN, os.path.join(E, "token")))
 # today's stock closed for SMD (seed_demo(days=1) closes none): consumables in, the day's cylinders received, so
 # its passed cylinders are in the gudang and a DO can ship them (pengiriman.validate)
@@ -542,7 +544,13 @@ def login(site, user, pw, rahasia=None):
 	r = s.post(os.environ["E2E_WEB"] + "/api/method/login", data={"usr": user, "pwd": pw}, headers={"Host": site})
 	j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
 	if r.status_code == 200 and j.get("tmp_id") and rahasia:
+		import time
 		import pyotp
+		# pyotp verifies the current 30 s window only: a code made in its last seconds can reach the server in
+		# the next one ("Incorrect Verification code", check 9 on 2026-11-04), so wait for a fresh window first
+		sisa = 30 - time.time() % 30
+		if sisa < 3:
+			time.sleep(sisa + 0.2)
 		r = s.post(os.environ["E2E_WEB"] + "/api/method/login", data={"otp": pyotp.TOTP(rahasia).now(), "tmp_id": j["tmp_id"]}, headers={"Host": site})
 		j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
 	wer = s.get(os.environ["E2E_WEB"] + "/api/method/frappe.auth.get_logged_user", headers={"Host": site})
@@ -685,6 +693,12 @@ const totp = (rahasia) => {  // RFC 6238, as pyotp: base32 secret, SHA-1, 30 s, 
   const o = h[h.length - 1] & 15;
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
 };
+// pyotp verifies the current 30 s window only: a code made in its last seconds can reach the server in the next one
+// ("Incorrect Verification code", check 9 on 2026-11-04), so wait for a fresh window first
+const jendelaBaru = async () => {
+  const sisa = 30000 - (Date.now() % 30000);
+  if (sisa < 3000) await new Promise((r) => setTimeout(r, sisa + 200));
+};
 const gagal = (m) => { console.log('GAGAL: ' + m); process.exitCode = 1; };
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
@@ -703,6 +717,7 @@ try {
   const masuk = async (sandi) => {
     const a = await post('/api/method/login', {usr: process.env.E2E_ADMIN, pwd: sandi});
     if (a.status !== 200 || !a.body.tmp_id) return a;
+    await jendelaBaru();
     return post('/api/method/login', {otp: totp(otp), tmp_id: a.body.tmp_id});
   };
   let r = await masuk(pw);
@@ -883,6 +898,12 @@ const totp = (rahasia) => {  // RFC 6238, as pyotp: base32 secret, SHA-1, 30 s, 
   const o = h[h.length - 1] & 15;
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
 };
+// pyotp verifies the current 30 s window only: a code made in its last seconds can reach the server in the next one
+// ("Incorrect Verification code", this check on 2026-11-04), so wait for a fresh window first
+const jendelaBaru = async () => {
+  const sisa = 30000 - (Date.now() % 30000);
+  if (sisa < 3000) await new Promise((r) => setTimeout(r, sisa + 200));
+};
 const gagal = (m) => { throw new Error(m); };
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
@@ -907,6 +928,7 @@ const daftarMasuk = async (page, user, sandi) => {
   const kunci = a.body?.verification?.qrcode?.kunci;
   console.log(`${user} step 1:`, a.status, 'tmp_id', Boolean(a.body.tmp_id), 'qrcode.kunci', Boolean(kunci));
   if (a.status !== 200 || !a.body.tmp_id || !kunci) gagal(`${user}: step 1 must answer a tmp_id and qrcode.kunci`);
+  await jendelaBaru();
   const b = await kirim(page, '/api/method/login', {otp: totp(kunci), tmp_id: a.body.tmp_id});
   console.log(`${user} step 2 (OTP):`, b.status);
   if (b.status !== 200) gagal(`${user}: the OTP sign-in failed: ` + JSON.stringify(b.body).slice(0, 200));

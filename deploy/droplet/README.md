@@ -69,6 +69,22 @@ Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pa
 Tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d && docker compose rm -f configurator`, then
 `docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart.
 
+## Planned, not done yet (Abel 2026-10-30)
+
+1. User form: move "Set New Password" (`new_password`) from the Settings tab to the user details tab and leave "Send
+   Welcome Email" unchecked by default, so an admin sets the password while creating the account. The droplet sends no
+   mail, so the welcome email only shows "Please setup default outgoing Email Account". Demo only: the hybrid servers
+   use the Pengguna screens' temporary passwords.
+2. One Administrator and developer password for this demo and the AutoERP demo (`demo.smagri.id`), easier to remember.
+   One leak then opens both; it stays out of git.
+3. One table of every default and seeded user (email, password), kept beside `akun-demo.txt` (chmod 600) or in a
+   password manager, never in git. Today `akun-demo.txt` holds only Administrator and the three `@example.test` users;
+   the seed's `@contoh.test`, `@sumedang.test` and `@mebidangro.test` users are missing.
+
+The demo stack is mode tunggal: do not run `make setup-cloud` / `make setup-onprem` on it. On a real Docker server they
+run with `BENCH_CMD="docker compose -f deploy/droplet/docker-compose.yml exec backend bench"` (paths inside the container; run it from the repo root, the folder the `-f` path is relative to;
+`docs/deploy-prep.md`).
+
 ## Remove after the demo (deletes the demo's data)
 
 1. Cloudflare: delete the `demo-bpt` record.
