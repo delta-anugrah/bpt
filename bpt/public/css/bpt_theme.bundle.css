@@ -238,3 +238,15 @@ input[type="checkbox"]:not(:checked):not(:disabled):not(:focus):not(.disabled-de
 .ce-block:has(> .ce-block__content > div:empty:only-child) {
 	display: none;
 }
+
+/* The app version (Abel 2026-11-04): under the login card (bpt/versi.py) and at the foot of Desk's user menus
+   (brand.bundle.js), muted and small, never a menu item */
+.bpt-versi {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+	cursor: default;
+	user-select: text;
+}
+.frappe-menu .bpt-versi {
+	padding: 6px 12px 4px;
+}

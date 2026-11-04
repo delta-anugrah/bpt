@@ -15,6 +15,8 @@ app_include_css = "bpt_theme.bundle.css"
 web_include_css = "bpt_theme.bundle.css"
 # /login: the OTP step in Indonesian and the first sign-in's QR on the copy (replikasi.akun._qr_login)
 web_include_js = "bpt_login.bundle.js"
+# /login: the app version under the card (bpt/versi.py); Desk's user menus get it from boot (brand.bundle.js)
+update_website_context = "bpt.versi.di_login"
 extend_bootinfo = ["bpt.brand.extend_bootinfo", "bpt.blokir.boot", "bpt.peran.boot"]
 welcome_email = "bpt.brand.welcome_email"
 
