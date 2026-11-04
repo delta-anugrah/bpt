@@ -111,6 +111,8 @@ ports) or fix the script.
   check 7, also on failure; its temporary password and OTP secret go through a 0600 file in the folder, never an env
   var): test sites only. It refuses any site that is not `*.localhost` or is `bpt.localhost`, checks both modes before
   `siapkan` writes anything, and writes the gate secret from its file (never on a `set-config` command line). About 4 minutes, a minute of it the backoff.
+  Every OTP these tests send (checks 6, 7, 9 and `desk_crawl.mjs`'s real sign-ins) waits for a fresh 30 s window when
+  less than 3 s are left (pyotp verifies the current window only; check 9 once failed on a window edge, 2026-11-04).
 - `tools/pasang_server.sh cloud|onprem` (via `make setup-cloud` / `make setup-onprem`, `make help`): first-time setup of a real
   server from the bench, the plumbing around `bpt/pasang.py`; the variables are in the script's header. From a terminal
   (`KETIK`) a missing variable is asked (`tanya`/`wajib`/`ya_tidak`, then a summary and "Lanjut?"); one given is never
@@ -127,6 +129,29 @@ ports) or fix the script.
   `blokir._check`, which asserts tunggal's open screens, and `replikasi.kunci._check`, which needs demo users `seed_demo` never makes on
   a copy. `deploy/pemilik.contoh.csv` is the owners file example. Test on `cloud.localhost` / `onprem.localhost` with
   `bench --site <site> execute bpt.pasang._check` (rolled back; never bpt.localhost); `e2e_salinan.sh` covers `sumber.buat_klien`.
+- `tools/lokal.sh up|down|update|dev|sisa` (the first four via `make up`, `make down`, `make update`, `make dev`;
+  `sisa` has no make target; README.md, Make commands). `up`: bpt the way the demo runs it, on this computer: the image `bpt:local` built from the repo with
+  `deploy/Containerfile` (uncommitted changes included; `deploy/check_image.sh` runs on it) and
+  `deploy/droplet/docker-compose.yml` unchanged, as compose project `bpt-local` with `--project-directory .local`
+  (its `.env`: generated `MARIADB_ROOT_PASSWORD` and `ADMIN_PASSWORD`, 0600; `.local/` is in `.gitignore` and
+  `.dockerignore`). The first run (no `.local/siap`) makes the site `bpt-docker.localhost` (new-site with erpnext
+  through `frappe.installer._new_site` from Python, so the passwords come from the tools container's environment and
+  never reach a command line, rolled back on failure; the Indonesian wizard for PT Sumedang Indah from Python,
+  Administrator only; bpt, migrate, `host_name`, scheduler), runs `seed_demo` and `deploy/droplet/akun_demo.py`
+  (piped in, without the image's entrypoint, whose "Linking fresh assets" line would land in the file; the file is
+  copied out through the pipe into `.local/akun-demo.txt`, 0600 from the start; Administrator's line is
+  `ADMIN_PASSWORD`, which never changes), then waits for `ping` on `127.0.0.1:8090` with that Host. Each step
+  skips what is done, so a stopped run continues; later runs `up -d` and make the demo logins again only when
+  `.local/akun-demo.txt` is missing. `update` rebuilds the image, stops the app containers (web, workers, scheduler,
+  socketio), migrates and starts. `dev` starts the bench's MariaDB (when `$BPT_BENCH/docker-compose.yml` exists),
+  stops what an earlier `bench start` of that bench left running: the Procfile's processes (honcho, Redis, `bench
+  serve`, socketio, `bench watch`, `bench schedule`, the workers) whose working folder is inside the bench (their
+  command lines don't name it), and esbuild only once orphaned; never a bench command running meanwhile (migrate,
+  execute, console, build, a `_check`), another bench's processes or a shell (`tools/lokal.sh sisa` lists them, stops
+  nothing). Then `bench start`, its output also in `logs/bench-start.log`: emptied at each start, mode 600, without
+  Werkzeug's debugger PIN (with it and network reach to :8001, the dev server's /console runs Python). The host
+  is `bpt-docker.localhost` because cookies ignore ports (the bench's `bpt.localhost:8001` and erp-internal's
+  `localhost:8080` keep their own sign-ins); Safari doesn't resolve `*.localhost`.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
 - `python3 port_twin.py`: see `twin.md`.

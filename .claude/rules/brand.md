@@ -40,6 +40,11 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.
   It also makes Desk open full width (`localStorage.container_fullwidth` defaults to true; "Lebar Penuh" still
   toggles it per browser). `TERJEMAHAN` turns the sidebar's "Collapse" into "Tutup sidebar".
+- The app version (Abel 2026-11-04, as in erp-internal): `v` + `bpt.__version__` (e.g. `v0.0.8`), a muted line `.bpt-versi`
+  (theme CSS) under /login's card (`bpt/versi.py`, `update_website_context`) and at the foot of Desk's two user
+  menus (`brand.bundle.js`, from `frappe.boot.versions.bpt`): the sidebar's user dropdown (`#toolbar-user`, with My
+  Settings and Log out; added when it opens) and the Desktop page's avatar menu (its `create_menu`). This Frappe has
+  no Settings dialog, erp-internal's place for it. Only an X.Y.Z version is ever written, as text.
 - Logos: `public/images/perta-pas-mark.svg` (the P; Desk, favicon, splash) and `perta-pas-logo.svg` (P + PAS, black
   letters, light surfaces only: login, website, email). Don't set `app_logo_url` in hooks: with three apps,
   `get_app_logo()` falls back to Frappe's logo.

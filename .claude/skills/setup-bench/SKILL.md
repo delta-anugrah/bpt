@@ -73,7 +73,8 @@ you may not know, `--db-socket /tmp/mysql.sock` and your macOS user name as the 
 work instead of `--db-host`/`--db-port`.
 
 Then, also theirs: `127.0.0.1 bpt.localhost` in `/etc/hosts` (sudo; Node can't resolve `*.localhost` on macOS, so
-without it the twin gets no live updates), and `bench start` in its own terminal tab.
+without it the twin gets no live updates), and `bench start` in its own terminal tab: `make dev` from the repo (the
+bench beside the repo, or `BPT_BENCH`; it starts the bench's MariaDB container first).
 
 Don't use the browser wizard: it only offers enabled Languages and `id` is off by default, so it runs in English and
 names the roots "All Warehouses - SMD", "All Departments"; `seed_demo` then creates its companies in Indonesian and
@@ -117,7 +118,8 @@ Then `/run-checks all`. Asisten BPT needs an Anthropic key that the site's owner
   `BPT_CHROME` overrides it). They also look for `~/Desktop/bpt-bench` (`.claude/rules/tools.md`): set
   `BPT_BENCH` where the script reads it, or symlink it.
 - `desk_crawl.mjs` needs `<bench>/logs/bench-start.log` to exist: `touch` it, or run
-  `bench start 2>&1 | tee logs/bench-start.log`.
+  `bench start 2>&1 | tee logs/bench-start.log` (`make dev` writes it: this run only, mode 600, without the
+  debugger PIN).
 - Without Pango (`brew install pango`) `cetak._check` and `asisten._check` fail: WeasyPrint can't load libgobject.
 - Put this machine's paths in `.claude/settings.local.json` (not committed):
 

@@ -33,4 +33,22 @@ bench --site bpt.localhost execute bpt.setup.seed_demo   # eight sample BPTs, on
 `python3.14 -m bpt.rbs` self-checks the RBS rules (grams; the weight rules are the client's
 `gtm-os/lib/lpg/retest.py`, the rest is Panduan BPT 2025).
 
+#### Make commands
+
+From this repo (`Makefile`; `tools/lokal.sh` does the work of `make up`, `down`, `update` and `dev`):
+
+| Command | What it does |
+|---|---|
+| `make help` | Lists these commands. |
+| `make up` | bpt the way the demo runs it, in Docker, with DATA CONTOH. The first time (no `.local/siap`) it writes `.local/.env` (generated passwords, mode 600), builds the image `bpt:local` from this repo with `deploy/Containerfile` (uncommitted changes included; `deploy/check_image.sh` checks it), starts `deploy/droplet/docker-compose.yml` as project `bpt-local`, makes the site `bpt-docker.localhost` (erpnext, the Indonesian wizard for PT Sumedang Indah, bpt, migrate, `host_name`, scheduler; the passwords go from `.local/.env` to Python, never onto a command line), runs `seed_demo` (7 days) and the demo logins (`deploy/droplet/akun_demo.py`, into `.local/akun-demo.txt`, mode 600), then waits for the stack: 30-60 minutes. Every step skips what is done, so a run that stopped continues. Afterwards it only starts the containers (about a minute), and makes the demo logins again when `.local/akun-demo.txt` is missing. Open `http://bpt-docker.localhost:8090` in Chrome, Edge or Firefox (Safari doesn't resolve `*.localhost`); its own host keeps its sign-in apart from the bench's `bpt.localhost:8001` and erp-internal's `localhost:8080`. Mode tunggal, like the demo. |
+| `make down` | Stops the stack; the data stays in its Docker volumes. |
+| `make update` | After `git pull`: rebuilds the image from this repo, stops the app containers (web, workers, scheduler, socketio), migrates, starts the stack. The data stays. |
+| `make dev` | For coding (not Docker): the bench in `BPT_BENCH` (default `../bpt-bench`, beside this repo): starts its MariaDB container when it has a `docker-compose.yml`, stops what an earlier `bench start` of that bench left running (only its Procfile processes, judged by working folder: never a bench command running meanwhile, never another bench's; `tools/lokal.sh sisa` lists them without stopping anything), then `bench start`. Its output also goes to the bench's `logs/bench-start.log` (this run only, mode 600, without the debugger PIN), which `tools/desk_crawl.mjs` reads. Ctrl+C stops it. Without a bench it says so. |
+| `make setup-cloud` / `make setup-onprem` | First-time setup of a cloud or on-prem server (`docs/deploy-prep.md`; variables in `tools/pasang_server.sh`). |
+
+`.local/` is ignored by git and by the image build. New passwords for the three demo users: delete
+`.local/akun-demo.txt` and run `make up` (Administrator keeps its password, `ADMIN_PASSWORD` in `.local/.env`). To start over: `make down`, then
+`docker compose -p bpt-local --project-directory .local -f deploy/droplet/docker-compose.yml down -v` and
+remove `.local/` (this deletes the stack's data).
+
 Working on it with Claude Code: `CLAUDE.md` and `.claude/README.md`.
