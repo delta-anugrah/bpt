@@ -12,7 +12,8 @@ key exists after a miss, it reads Redis again past the request-local cache, and 
 None, or the key expired in between) it computes instead of answering None. The wrapper objects stay the same (only `__code__` changes), so `@frappe.whitelist`'s
 registry, `from x import f` copies and `clear_cache` keep working. Later decorations get the fixed body through the
 patched decorator. If Frappe's wrapper ever changes shape (other closure names), nothing is patched and `_check`
-fails, so the next Frappe update is noticed.
+fails, so the next Frappe update is noticed. If the import fails or a module can't be patched, the patch turns itself
+off or skips that module and writes one line to the `bpt.tembolok` logger (the bench's logs); `_check` fails.
 To retire it once Frappe fixes the race: remove both hook entries, restart `bench start`, then delete this module.
 """
 
@@ -129,14 +130,18 @@ def pasang(*args, **kwargs):
 
 def _check():
 	"""bench --site bpt.localhost execute bpt.tembolok._check"""
-	pasang()
+	for hook in ("before_request", "before_job"):
+		assert "bpt.tembolok.pasang" in frappe.get_hooks(hook), (
+			f"tembolok.pasang is not in the cached {hook} hooks: restart bench start, then bench clear-cache"
+		)
+	pasang()  # bench execute fires no request hooks, so the check patches its own process
 	asli = _kode_asli()
 	assert _cocok(asli), (
 		"Frappe's redis_cache wrapper changed shape (closure names or name); re-check bpt/tembolok.py against "
 		"apps/frappe/frappe/utils/caching.py"
 	)
 	assert caching.redis_cache is redis_cache, (
-		"the decorator is not patched: is tembolok.pasang in before_request?"
+		"pasang did not patch the decorator: see the bpt.tembolok log for what failed"
 	)
 
 	from frappe.utils import modules, pdf
