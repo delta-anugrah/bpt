@@ -77,12 +77,14 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   loading them.
 - First accounts on a new server (Abel 2026-10-29, spec §7.1): we create only the top accounts, the customers add
   their own. One command per server does it, `make setup-cloud` or `make setup-onprem` (`bpt/pasang.py`,
-  `tools/pasang_server.sh`; variables in the script's header, `make help`):
+  `tools/pasang_server.sh`; variables in the script's header, `make help`). From a terminal the bare command is
+  enough: it asks for each missing value one at a time, shows a summary and waits for "y"; without a terminal
+  give them as below:
   - **Cloud:** `make setup-cloud SITE=<site> DEV_EMAIL=<developer email> [PEMILIK=<csv>] [SANDI_KE=<file>]`. It sets
     `bpt_mode sumber`, migrates, fills the change log once for existing records (then default `bpt_isi_awal`),
     enrols Administrator's OTP, makes the developer (System Manager), the owners of the CSV (`company,bpt,email[,nama]`,
     example `deploy/pemilik.contoh.csv`) and the replication user (`sumber.buat_klien`; token to `TOKEN_KE`, default
-    `<site>/private/bpt_replikasi.token`, 0600, never over an existing file or inside `sites/<site>/public`), then runs the self-checks and
+    `<site>/private/bpt_replikasi.token`, 0600, never over an existing file or inside `sites/<site>/public`), then runs the self-checks (skema, blokir and alokasi with `kosong=True`, since a new server has no records yet) and
     `pasang.periksa`. `PEMILIK` is optional: a fresh cloud has no BPT yet (Administrator creates companies and Plant
     Floors in Desk first), so the first run skips owners and says so; run it again with the CSV after.
   - **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email> [SALINAN_URL= SALINAN_TOKEN=
@@ -104,6 +106,7 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   - **Secrets** (temporary passwords, OTP keys) are shown once: to `SANDI_KE` (a 0600 file, appended,
     never inside `sites/<site>/public` or `sites/assets`) or to the terminal. A piped run (`| tee`, CI, `docker compose exec -T`) with no
     `SANDI_KE` is refused before anything is written when one of them would be made; the terminal is judged on the host. Save them, then delete the file.
+    On the terminal each OTP key also gets its QR code (`pasang._qr_teks`), to scan with the OTP app instead of typing the key.
   - **Temporary password:** 24 h to sign in and change it. A rerun does not issue a new one; use
     `bench --site <site> execute bpt.replikasi.akun.reset_otp --args '["<email>"]'` (a new temporary password, and a new OTP
     enrolment; Administrator's returns the OTP key instead).

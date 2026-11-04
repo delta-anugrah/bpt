@@ -183,8 +183,29 @@ class Keluaran:
 		else:
 			print(f"\n===== {KOP_RAHASIA} =====")
 			print("\n".join(baris))
+			# an OTP key typed by hand was slow (Abel 2026-10-31): its QR goes beside it, on the terminal only
+			for label, nilai in self.nilai:
+				if label.endswith(" OTP (uri)"):
+					print(f"\nScan dengan aplikasi OTP: {label.removesuffix(' (uri)')}")
+					print(_qr_teks(nilai))
 			print("=" * (12 + len(KOP_RAHASIA)))
 		self.nilai = []
+
+
+def _qr_teks(uri: str) -> str:
+	"""A QR code for a terminal: two modules per character cell (upper half block), black on white set by ANSI
+	colours, so it scans on a dark or a light terminal. pyqrcode is Frappe's own dependency (its 2FA QR)."""
+	import pyqrcode
+
+	baris = pyqrcode.create(uri, error="M").text(quiet_zone=2).splitlines()
+	if len(baris) % 2:
+		baris.append("0" * len(baris[0]))
+	warna = {"1": 16, "0": 231}  # dark module, light module (256-colour black and white)
+	keluar = []
+	for atas, bawah in zip(baris[::2], baris[1::2], strict=True):
+		sel = (f"\x1b[38;5;{warna[a]}m\x1b[48;5;{warna[b]}m▀" for a, b in zip(atas, bawah, strict=True))
+		keluar.append("".join(sel) + "\x1b[0m")
+	return "\n".join(keluar)
 
 
 def _rahasia(sandi_ke: str | None = None, layar: int | None = None) -> Keluaran:
@@ -814,6 +835,7 @@ def _check_sandi(dev: str) -> None:
 		keluar = layar.getvalue()
 		assert bagus not in keluar and bagus not in str(h), "a typed password reached the output"
 		assert _enrol(dev) and keluar.count(f"{dev} OTP (kunci)") == 1, keluar
+		assert keluar.count(f"Scan dengan aplikasi OTP: {dev} OTP") == 1 and "▀" in keluar, "no QR beside the key"
 		assert _kunci_diketik(dev) not in frappe.defaults.get_defaults(), "the marker would reach every boot"
 		assert sandi_belum(dev) == ["Administrator"]
 		# a rerun does not ask the developer again and issues no second OTP; Ctrl-C keeps what was typed

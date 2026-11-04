@@ -210,11 +210,12 @@ def _baca_saja() -> list[str]:
 	)
 
 
-def _check_mode():
+def _check_mode(kosong=False):
 	"""`bench --site bpt.localhost execute bpt.alokasi._check_mode`. Rolled back (a savepoint per case): on the cloud
 	(mode sumber, faked by konfig_uji) every path that saves a row refuses a change of the copy's figures
 	without `frappe.flags.bpt_replikasi`, `contoh()` is refused, and the Property Setters make the two fields
-	read-only only there. Asserts the Alokasi Tabung rows and Property Setters are unchanged afterwards."""
+	read-only only there. Asserts the Alokasi Tabung rows and Property Setters are unchanged afterwards.
+	`kosong` (first-time server setup): with no BPT yet, a registered BPT's row stands in."""
 	import inspect
 
 	from bpt import hooks, setup
@@ -228,6 +229,9 @@ def _check_mode():
 	)
 	assert "alokasi.baca_saja_cloud()" in inspect.getsource(setup.ensure_setup)
 	nama = frappe.db.get_value(DT, {"plant_floor": ("is", "set")}, "name", order_by="name")
+	if not nama and kosong:
+		# an empty server has only the registered list's rows; cek_tulis judges them the same way
+		nama = frappe.db.get_value(DT, {}, "name", order_by="name")
 	assert nama, "no Alokasi Tabung row with a BPT: run bpt.setup.seed_demo first"
 	asli, ps_awal = _jejak(), _baca_saja()
 	# figures to protect (the site may hold zeros); rolled back with the rest

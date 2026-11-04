@@ -693,8 +693,9 @@ def _tanpa_tertutup(items: list, tutup: dict[str, set]) -> list:
 	return hasil
 
 
-def _check():
-	"""Self-check: `bench --site bpt.localhost execute bpt.blokir._check` (no writes)."""
+def _check(kosong=False):
+	"""Self-check: `bench --site bpt.localhost execute bpt.blokir._check` (no writes). `kosong` (first-time server
+	setup): without the sample owner a real one (Pemilik BPT) stands in; with neither, or no sample operator, those boot cases are skipped."""
 	from werkzeug.test import EnvironBuilder
 	from werkzeug.wrappers import Request
 
@@ -790,11 +791,22 @@ def _check():
 		assert set(MODE_PENGGUNA) == set(HALAMAN_MODE.values())
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
 		assert not set(HALAMAN_MODE) & set(b["page"]), "a Pengguna page is in the cached blocked set"
-		pemilik = "pemilik@sumedang.test"
-		assert frappe.db.exists("User", pemilik) and frappe.db.exists("User", "operator@sumedang.test"), (
+		pemilik, operator = "pemilik@sumedang.test", "operator@sumedang.test"
+		ada = lambda u: bool(u and frappe.db.exists("User", u))  # noqa: E731
+		assert (ada(pemilik) and ada(operator)) or kosong, (
 			"run bpt.setup.seed_demo first (pemilik@ and operator@sumedang.test)"
 		)
-		assert "System Manager" not in frappe.get_roles(pemilik), pemilik
+		if not ada(pemilik):
+			# a real server has no sample owner: its first owner from PEMILIK stands in, if there is one
+			pemilik = next(iter(frappe.get_all(
+				"Has Role", {"role": "Pemilik BPT", "parenttype": "User"}, pluck="parent", limit=1
+			)), None)
+		if ada(pemilik):
+			assert "System Manager" not in frappe.get_roles(pemilik), pemilik
+		else:
+			print("pemilik: dilewati, belum ada")
+		if not ada(operator):
+			print("operator contoh: dilewati, belum ada")
 		ikon = ("Pengguna", "BPT", "Stock", "Users")
 		item_pengguna = [
 			{"type": "Link", "link_type": "Page", "link_to": "pengguna-pertamina"},
@@ -806,11 +818,13 @@ def _check():
 			("tunggal", pemilik, ["BPT", "Stock", "Users"], None),
 			("sumber", pemilik, list(ikon), item_pengguna[1:]),
 			("sumber", "Administrator", ["BPT", "Stock", "Users"], None),
-			("sumber", "operator@sumedang.test", ["BPT", "Stock", "Users"], None),
+			("sumber", operator, ["BPT", "Stock", "Users"], None),
 			("salinan", "Administrator", ["Pengguna", "BPT"], item_pengguna[:1]),
 			("Salinan", "Administrator", ["BPT"], None),
 			("sumbr", pemilik, ["BPT"], None),
 		):
+			if siapa != "Administrator" and not ada(siapa):
+				continue
 			with konfig_uji(bpt_mode=mode_uji):
 				frappe.set_user(siapa)
 				try:
