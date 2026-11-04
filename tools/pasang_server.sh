@@ -28,7 +28,8 @@
 #                   A relative SANDI_KE or TOKEN_KE becomes absolute from your current folder (bench would resolve it
 #                   from sites/); with a BENCH_CMD other than `bench` it is refused: give a path inside the container.
 #   JADWAL          0 = leave the scheduler alone (the local test sites keep it off); default: bench enable-scheduler
-#   BENCH_CMD       default `bench`, run inside BPT_BENCH (default ~/Desktop/bpt-bench). Any other value runs from
+#   BENCH_CMD       default `bench`, run inside BPT_BENCH (through make: the bench beside the repo, ../bpt-bench;
+#                   run directly: ~/Desktop/bpt-bench). Any other value runs from
 #                   your CURRENT folder (BPT_BENCH is ignored), so run it from the folder a relative -f path is
 #                   relative to (the repo root for deploy/droplet/docker-compose.yml). Docker, for example:
 #                   BENCH_CMD="docker compose -f <yml> exec backend bench". Then SANDI_KE, TOKEN_KE and the SALINAN_*

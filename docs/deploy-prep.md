@@ -12,6 +12,9 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   1064), so every DO breaks. Pin the image or package so an OS update can't move it.
 - **Python 3.14**, Node 24 at **24.22.1 or newer** on a host (CVE-2026-111497, 2026-10-21); the image is pinned to
   exactly 24.22.1 in `deploy/Containerfile`, and `deploy/check_image.sh` fails on any other version. Redis.
+- **bpt** itself: a release tag `vX.Y.Z` must equal `bpt.__version__` (shown on /login and in Desk's user menus,
+  `bpt/versi.py`). `.github/workflows/image.yml` refuses a tag that differs and `check_image.sh` checks the image, so
+  the release's PR bumps it first (`deploy/droplet/README.md`, New version).
 
 ## Database
 
@@ -29,8 +32,9 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 
 1. `bench new-site <site> --install-app erpnext` (not bpt yet: its install needs the wizard's language and time zone).
 2. Setup wizard **in Indonesian**. The browser wizard only lists enabled Languages and `id` is off by default, so run
-   it from `bench console` (snippet in the setup-bench skill). An English wizard names the roots in English
-   ("All Departments") and BPT companies created later fail on "Semua Departemen".
+   it from `bench console` (snippet in the setup-bench skill; `tools/lokal.sh` runs the same from Python for
+   `make up`). An English wizard names the roots in English ("All Departments") and BPT companies created later fail
+   on "Semua Departemen".
 3. `bench --site <site> install-app bpt`, then `migrate` and `bench build --app bpt`.
 4. Never turn on `developer_mode`.
 5. On a hybrid server run `make setup-cloud` / `make setup-onprem` (Data and users, below): mode, first accounts, checks.

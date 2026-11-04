@@ -7,7 +7,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 
 | File | What |
 |---|---|
-| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). |
+| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). On a laptop `make up` runs the same file as project `bpt-local` with a locally built image (README.md, Make commands). |
 | `nginx-demo-bpt.sh` | Run with sudo: backs up `smagri.conf`, appends the demo-bpt block (port 8090), reloads only if `nginx -t` passes, else restores the backup. |
 | `seed_panjang.py` | seed_demo's steps committed per BPT (30 days pass Frappe's 200,000-write guard otherwise); called by `refresh-demo.sh`. |
 | `refresh-demo.sh`, `akun_demo.py` | Fresh sample data and demo logins for the demo day (below). |
@@ -66,7 +66,9 @@ Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pa
 
 ## New version
 
-Tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d && docker compose rm -f configurator`, then
+First, in the PR the release comes from, set `__version__` in `bpt/__init__.py` to `X.Y.Z`: it is the version
+/login and Desk's user menus show (`bpt/versi.py`), `.github/workflows/image.yml` refuses a tag that differs, and
+`deploy/check_image.sh` checks the image holds it. After the merge, tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d && docker compose rm -f configurator`, then
 `docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart.
 
 ## Planned, not done yet (Abel 2026-10-30)

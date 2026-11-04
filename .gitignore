@@ -8,6 +8,8 @@ __pycache__
 bpt/public/dist
 tools/out
 .playwright-mcp
+# make up's Docker stack: its generated passwords and the demo logins (tools/lokal.sh)
+.local/
 # Claude Code: personal files (the shared setup in .claude/ is committed)
 .claude/settings.local.json
 CLAUDE.local.md

@@ -18,7 +18,7 @@ Dua catatan sebelum mulai:
 Status 2026-10-28 sore: bagian 1-10 **lulus** (tabel di bagian 12). Bagian 11 (akun di cloud, 2026-10-29) baru ditulis, belum dites manual. Tinggal putuskan push dan PR.
 
 Sebelum mulai:
-- [ ] `make up` di bench, lalu `clear-cache` di 3 situs (Persiapan).
+- [ ] `make dev` dari repo (Makefile bench yang lama sudah dihapus 2026-11-04), lalu `clear-cache` di 3 situs (Persiapan).
 - [ ] Nyalakan gerbang dev (0.1). Matikan lagi sebelum `e2e_salinan.sh uji`: skrip itu memakai port 8443 sendiri.
 - [ ] Di cloud: kembalikan Status `SMD-04 Leakage Test` ke **Produksi** (masih Pemeliharaan dari B2).
 - [ ] Siapkan aplikasi OTP di HP (bagian 5).
@@ -49,7 +49,7 @@ Plus: akun Admin Pertamina di salinan (dengan 2FA), dan jalur mesin (mesin BPT k
    (Kalau `bpt.localhost` juga belum ada di hosts, tambahin: `127.0.0.1 bpt.localhost`.)
    Alamat yang dipakai: `http://cloud.localhost:8001`, `http://onprem.localhost:8001`, `http://bpt.localhost:8001`.
 2. **Aplikasi OTP di HP** (Google Authenticator atau sejenisnya). Salinan wajib 2FA lewat aplikasi ini.
-3. **`bench start`** jalan di satu tab terminal sendiri (port 8001). Jangan ditutup.
+3. **`bench start`** jalan di satu tab terminal sendiri (port 8001): `make dev` dari repo. Jangan ditutup.
 4. **Python 3.14** (`python3.14 --version`). `python3` bawaan macOS itu 3.9, jangan dipakai.
 5. **Password Administrator** cloud dan onprem: yang Abel set waktu `new-site`. Jangan ditulis di file ini.
    Di onprem, Administrator juga wajib OTP: login pertama kali langsung nampilin QR buat discan (bagian 0.2).

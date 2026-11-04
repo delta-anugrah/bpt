@@ -3,9 +3,33 @@
 // and ERPNext ship point at frappe/erpnext docs (AutoERP emptied ERPNext's base URL, so those point nowhere).
 const HIDDEN = ["About", "Frappe Support"];
 const create_menu = frappe.ui.create_menu;
-frappe.ui.create_menu = (opts) =>
-	create_menu({ ...opts, menu_items: (opts.menu_items || []).filter((i) => !HIDDEN.includes(i.label)) });
+frappe.ui.create_menu = (opts) => {
+	const menu = create_menu({ ...opts, menu_items: (opts.menu_items || []).filter((i) => !HIDDEN.includes(i.label)) });
+	// the Desktop page's avatar menu ends with the app version (below); make() redraws the menu on every open
+	if (menu && $(opts.parent).is(".desktop-avatar")) {
+		const make = menu.make;
+		menu.make = function (...a) {
+			make.apply(this, a);
+			if (versi()) $('<div class="bpt-versi"></div>').text(versi()).appendTo(this.template);
+		};
+	}
+	return menu;
+};
 frappe.help.help_links = {};
+
+// The app version (`v0.0.8`, bpt.__version__ through Frappe's own boot.versions) at the foot of Desk's two user menus
+// (Abel 2026-11-04): the Desktop page's avatar menu (above) and the sidebar's user dropdown, the one with My Settings
+// and Log out. This Frappe has no Settings dialog, erp-internal's place for it; /login gets it from bpt/versi.py.
+// Only an X.Y.Z version is written, as text.
+function versi() {
+	const v = frappe.boot?.versions?.bpt;
+	return typeof v === "string" && /^\d+\.\d+\.\d+$/.test(v) ? `v${v}` : "";
+}
+$(document).on("show.bs.dropdown", ".dropdown-navbar-user", function () {
+	const menu = $(this).find("#toolbar-user");
+	if (!versi() || !menu.length || menu.children(".bpt-versi").length) return;
+	menu.append('<div class="dropdown-divider"></div>', $('<div class="dropdown-item-text bpt-versi"></div>').text(versi()));
+});
 
 // Desk opens full width (Abel 2026-10-28): forms and lists centred in a narrow column looked untidy. Only the default
 // changes: the avatar menu's "Lebar Penuh" still toggles it, and that choice is kept per browser.

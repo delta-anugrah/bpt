@@ -241,7 +241,9 @@ try {
 }
 
 // the server's side: tracebacks in the bench log and new Error Log rows during the run
-const log = readFileSync(LOG, 'utf8').slice(logFrom).split('\n');
+// logFrom is a byte offset (statSync), so cut the bytes before decoding: a string slice moves by one per multi-byte
+// character before it and can skip the run's first tracebacks
+const log = readFileSync(LOG).subarray(logFrom).toString('utf8').split('\n');
 for (const [i, l] of log.entries()) if (/Traceback/.test(l)) {
   const end = (log.slice(i + 1, i + 80).find(x => /\|\s*(\w+\.)*\w*(Error|Exception)\b/.test(x)) || l).replace(/^.*?\|\s*/, '');
   if (!/^frappe\.exceptions\.PermissionError/.test(end)) found.push({user: '-', screen: 'server log', kind: 'traceback', detail: plain(end)});  // 403s: already an http finding

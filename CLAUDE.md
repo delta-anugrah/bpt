@@ -18,7 +18,7 @@ The paths are those of the original dev Mac (Jesse's). On another machine, set y
 | Path | What |
 |---|---|
 | `~/Desktop/bpt` | This repo, the app code. Commit here. |
-| `~/Desktop/bpt-bench` | The bench that runs it (not a git repo). Frappe `develop` 2231252; `apps/erpnext` → `~/Desktop/autoerp-main`, `apps/bpt` → this repo. Site `bpt.localhost` at http://bpt.localhost:8001 (socketio 9001, redis 11001/13001). |
+| `~/Desktop/bpt-bench` | The bench that runs it (not a git repo). Frappe `develop` 2231252; `apps/erpnext` → `~/Desktop/autoerp-main`, `apps/bpt` → this repo. Site `bpt.localhost` at http://bpt.localhost:8001 (socketio 9001, redis 11001/13001). `make dev` from this repo starts it (`BPT_BENCH`, default the folder beside this repo); it has no Makefile of its own. |
 | `~/Desktop/autoerp-main` | Detached worktree of AutoERP `main`; shares its git database with `~/Desktop/autoerp`. Read it, never edit it. |
 | `~/Desktop/MotionClone/bpt-live/` | The standalone demo `index.html` (one file, three@0.160.0 from the CDN) and the pitch videos. |
 | `~/Desktop/MotionClone/spbe-live/` | SPBE Live, a second standalone twin: the LPG filling plant, built on BPT Live's framework (copied, not shared). Standalone only; not in Desk. |
@@ -46,6 +46,10 @@ The paths are those of the original dev Mac (Jesse's). On another machine, set y
 
 ## Commands
 
+From this repo: `make dev` runs `bench start` in the bench (its MariaDB container first; what an earlier one left
+running is stopped). `make up` / `make down` / `make update` run bpt in Docker the way the demo does, with DATA CONTOH,
+on `http://bpt-docker.localhost:8090` (logins in `.local/akun-demo.txt`; README.md, Make commands; `tools/lokal.sh`).
+
 From the bench (`$BPT_BENCH`; `~/Desktop/bpt-bench` on the original Mac):
 
 ```bash
@@ -60,7 +64,9 @@ bench start                                               # long-running; keep i
                                                           # akun.pasang_2fa) and the cloud's merge refusal
                                                           # (before_rename log.tolak_gabung), the password-reset overrides (akun.lupa_sandi,
                                                           # akun.perbarui_sandi), the User Permission scope hooks (peran.jaga_izin, peran.ubah: an owner-made
-                                                          # account's permissions stay in its company). Then clear-cache.
+                                                          # account's permissions stay in its company), /login's version line
+                                                          # (update_website_context versi.di_login). Then clear-cache.
+                                                          # `make dev` from the repo restarts it (it stops the old one first)
                                                           # Never delete a hooked function before that: the cached hooks
                                                           # still call it and every request answers 500
 bench --site bpt.localhost migrate
@@ -98,6 +104,7 @@ bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-
 bench --site cloud.localhost execute bpt.pasang._check  # first-time server setup: mode guard, then the part for the site's own mode (sumber or salinan; tunggal refused, so never bpt.localhost); rolled back
 make setup-cloud SITE=<site> DEV_EMAIL=<email> [PEMILIK=<csv>] [SANDI_KE=<file>]  # also setup-onprem (+ ADMIN_EMAIL); from a terminal a bare make setup-* asks for what is missing; `make help`; variables in tools/pasang_server.sh's header
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names or Plant Floor.bpt_kode, including stored ones (nama_tidak_aman); rolled back
+bench --site bpt.localhost execute bpt.versi._check        # the version on /login: __version__ is X.Y.Z, the hook is cached, the real page as Guest shows it; no writes
 ```
 
 From this repo: `python3 -m bpt.rbs` self-checks the RBS rules (it needs Python 3.10+; macOS's own `python3` is 3.9,
@@ -124,6 +131,10 @@ so use `python3.14`).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan).
   - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`, `validate`/`on_update` → `alokasi.cek_tulis` (cloud read-only, below); Company
     `on_update` → `peran.ubah` (the package).
+  - `update_website_context` → `versi.di_login`: the app version (`v` + `bpt.__version__`, e.g. `v0.0.8`) under /login's
+    card; Desk's user menus (the sidebar's, the Desktop avatar's) show `frappe.boot.versions.bpt` (`brand.bundle.js`,
+    Abel 2026-11-04). `.github/workflows/image.yml` refuses a tag that is not `v` + `__version__`, so the release's PR
+    bumps it (`deploy/droplet/README.md`, New version).
 - `bpt/setup.py`:
   - `ensure_setup` (mode salinan: the default company only, sign-up off) first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then `akun.pastikan` (role Admin Pertamina, which manages Pertamina accounts through `akun.simpan_user` and friends; on a copy 2FA by OTP app for every user, ends old sessions), then adds the custom
     fields (among them `User.bpt_dibuat_pemilik`, the owner-created marker), the Workstation Types Otomatis/Manual and the role permissions: BPT User and
