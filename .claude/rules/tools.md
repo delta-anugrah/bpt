@@ -129,20 +129,34 @@ ports) or fix the script.
   `blokir._check`, which asserts tunggal's open screens, and `replikasi.kunci._check`, which needs demo users `seed_demo` never makes on
   a copy. `deploy/pemilik.contoh.csv` is the owners file example. Test on `cloud.localhost` / `onprem.localhost` with
   `bench --site <site> execute bpt.pasang._check` (rolled back; never bpt.localhost); `e2e_salinan.sh` covers `sumber.buat_klien`.
-- `tools/lokal.sh up|down|update|dev|sisa` (the first four via `make up`, `make down`, `make update`, `make dev`;
-  `sisa` has no make target; README.md, Make commands). `up`: bpt the way the demo runs it, on this computer: the image `bpt:local` built from the repo with
+- `tools/lokal.sh setup|up|akun|down|update|dev|sisa` (via `make setup`, `make up`, `make akun`, `make down`, `make update`, `make dev`;
+  `sisa` has no make target; README.md, Make commands). `setup` (Abel 2026-11-05, after erp-internal's first `make up`):
+  needs a terminal; asks the wizard (otomatis or tangan), the company and abbreviation (`tanya_perusahaan`, filled in
+  with PT Sumedang Indah / SMD like erp-internal, Abel 2026-11-06: PT Sumedang Indah must keep SMD and another name may
+  not take a code of `setup.SITUS`, since ERPNext abbreviations are unique and seed_demo makes those companies; another
+  name is an extra company without a BPT; also refused: a name with `` < > " ' & ` `` and an abbreviation over 10
+  letters), all three kept in `.local/wizard` (printf %q, sourced on a rerun; a file with WIZARD only falls back to PT
+  Sumedang Indah / SMD) and passed to the tools container as `-e COMPANY -e ABBR`, and the accounts (`tools/tanya.sh`:
+  a checklist of Administrator, Pertamina, Pertamina MOR with its MOR, Pemilik BPT and Operator BPT of PT Sumedang
+  Indah, all ticked; typed passwords, optionally one for every demo account) before anything long, then runs the
+  first-time setup below. Right after new-site `tools/akun_lokal.py admin` gives Administrator its typed password
+  and `ADMIN_PASSWORD` leaves `.local/.env`; the wizard by hand turns `id` on, starts the stack, prints the values,
+  polls `frappe.is_setup_complete` in `backend` every 10 s, says to keep the browser closed until "Siap", then refuses unless the site language is `id` and the typed
+  company exists (seed_demo needs the Indonesian roots), and stops the app containers before bpt is
+  installed; after `seed_demo`, `tools/akun_lokal.py semua` makes the accounts (`peran.atur` / `atur_mor`) and
+  `.local/akun-siap` is written. `tools/akun_lokal.py` is piped in with `BPT_AKUN` (JSON) passed as `-e BPT_AKUN`,
+  never a value on a command line or a file. `up` and `update` refuse without `.local/siap` ("jalankan make setup
+  dulu"); `akun` asks the accounts again on a set-up stack. The first-time setup: bpt the way the demo runs it, on this computer: the image `bpt:local` built from the repo with
   `deploy/Containerfile` (uncommitted changes included; `deploy/check_image.sh` runs on it) and
   `deploy/droplet/docker-compose.yml` unchanged, as compose project `bpt-local` with `--project-directory .local`
-  (its `.env`: generated `MARIADB_ROOT_PASSWORD` and `ADMIN_PASSWORD`, 0600; `.local/` is in `.gitignore` and
+  (its `.env`: generated `MARIADB_ROOT_PASSWORD`, and `ADMIN_PASSWORD` until Administrator's typed password replaces it, 0600; `.local/` is in `.gitignore` and
   `.dockerignore`). The first run (no `.local/siap`) makes the site `bpt-docker.localhost` (new-site with erpnext
   through `frappe.installer._new_site` from Python, so the passwords come from the tools container's environment and
-  never reach a command line, rolled back on failure; the Indonesian wizard for PT Sumedang Indah from Python,
-  Administrator only; bpt, migrate, `host_name`, scheduler), runs `seed_demo` and `deploy/droplet/akun_demo.py`
-  (piped in, without the image's entrypoint, whose "Linking fresh assets" line would land in the file; the file is
-  copied out through the pipe into `.local/akun-demo.txt`, 0600 from the start; Administrator's line is
-  `ADMIN_PASSWORD`, which never changes), then waits for `ping` on `127.0.0.1:8090` with that Host. Each step
-  skips what is done, so a stopped run continues; later runs `up -d` and make the demo logins again only when
-  `.local/akun-demo.txt` is missing. `update` rebuilds the image, stops the app containers (web, workers, scheduler,
+  never reach a command line, rolled back on failure; the Indonesian wizard for the typed company from Python,
+  Administrator only; bpt, migrate, `host_name`, scheduler), runs `seed_demo` and the accounts, then waits for `ping`
+  on `127.0.0.1:8090` with that Host. Each step skips what is done, so a stopped run continues; later `make up` runs
+  `up -d` only. A stack set up before `make setup` keeps its old `.local/akun-demo.txt` (random logins of
+  `deploy/droplet/akun_demo.py`, which still serves the droplet); nothing writes it any more. `update` rebuilds the image, stops the app containers (web, workers, scheduler,
   socketio), migrates and starts. `dev` starts the bench's MariaDB (when `$BPT_BENCH/docker-compose.yml` exists),
   stops what an earlier `bench start` of that bench left running: the Procfile's processes (honcho, Redis, `bench
   serve`, socketio, `bench watch`, `bench schedule`, the workers) whose working folder is inside the bench (their

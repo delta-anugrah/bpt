@@ -1,7 +1,11 @@
 # bpt on your own computer (README.md "Make commands"; tools/lokal.sh does the work):
-#   make up        bpt as the demo runs it, in Docker, with the sample data (DATA CONTOH). The first run builds the
-#                  image from this repo and sets the site up (30-60 min); later runs only start it.
-#                  http://bpt-docker.localhost:8090, logins in .local/akun-demo.txt
+#   make setup     the first time after a clone: asks whether the setup wizard is filled automatically or by hand in
+#                  the browser, its company and abbreviation (default PT Sumedang Indah / SMD), and the accounts of
+#                  each role (typed passwords), then builds the image from this repo
+#                  and sets the site up in Docker with the sample data (DATA CONTOH), 30-60 min.
+#   make up        start it again (seconds); without make setup it says to run that first.
+#                  http://bpt-docker.localhost:8090
+#   make akun      new accounts or new passwords (the same questions as make setup)
 #   make down      stop it; the data stays
 #   make update    after git pull: rebuild the image from this repo and migrate; the data stays
 #   make dev       for coding: the bench (BPT_BENCH, default ../bpt-bench beside this repo): its MariaDB, then
@@ -19,12 +23,14 @@ export SITE DEV_EMAIL ADMIN_EMAIL PEMILIK REPLIKASI_EMAIL TOKEN_KE SANDI_KE JADW
 export SALINAN_URL SALINAN_TOKEN SALINAN_SERTIFIKAT SALINAN_KUNCI SALINAN_CA SALINAN_PROXY SALINAN_NANTI
 
 .DEFAULT_GOAL := help
-.PHONY: help up down update dev setup-cloud setup-onprem
+.PHONY: help setup up akun down update dev setup-cloud setup-onprem
 
 help:
 	@echo "On your computer (README.md \"Make commands\"):"
-	@echo "  make up        bpt in Docker as the demo runs it, with DATA CONTOH: the first run sets it up (30-60 min),"
-	@echo "                 later runs only start it (http://bpt-docker.localhost:8090, logins in .local/akun-demo.txt)"
+	@echo "  make setup     first time after a clone: wizard (automatic or by hand), its company, the accounts of each role,"
+	@echo "                 then bpt in Docker with DATA CONTOH (30-60 min)"
+	@echo "  make up        start it again (http://bpt-docker.localhost:8090)"
+	@echo "  make akun      new accounts or new passwords"
 	@echo "  make down      stop it; the data stays"
 	@echo "  make update    after git pull: rebuild the image from this repo and migrate; the data stays"
 	@echo "  make dev       for coding: the bench's MariaDB, then bench start in $(BPT_BENCH)"
@@ -34,8 +40,14 @@ help:
 	@echo "  From a terminal, a bare make setup-cloud / make setup-onprem asks for each missing variable."
 	@echo "  Every variable is explained in the header of tools/pasang_server.sh."
 
+setup:
+	@tools/lokal.sh setup
+
 up:
 	@tools/lokal.sh up
+
+akun:
+	@tools/lokal.sh akun
 
 down:
 	@tools/lokal.sh down
