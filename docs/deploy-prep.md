@@ -33,7 +33,7 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 1. `bench new-site <site> --install-app erpnext` (not bpt yet: its install needs the wizard's language and time zone).
 2. Setup wizard **in Indonesian**. The browser wizard only lists enabled Languages and `id` is off by default, so run
    it from `bench console` (snippet in the setup-bench skill; `tools/lokal.sh` runs the same from Python for
-   `make up`). An English wizard names the roots in English ("All Departments") and BPT companies created later fail
+   `make setup`, or turns `id` on first when the developer picks the wizard by hand). An English wizard names the roots in English ("All Departments") and BPT companies created later fail
    on "Semua Departemen".
 3. `bench --site <site> install-app bpt`, then `migrate` and `bench build --app bpt`.
 4. Never turn on `developer_mode`.

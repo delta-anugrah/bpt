@@ -12,6 +12,6 @@ bpt/public/dist
 # Build and deploy files, not the app (and check_image.sh would match its own credential patterns)
 deploy
 .github
-# make up's passwords and demo logins (tools/lokal.sh) and local screenshots: never in an image
+# make setup's passwords (tools/lokal.sh) and local screenshots: never in an image
 .local
 .playwright-mcp

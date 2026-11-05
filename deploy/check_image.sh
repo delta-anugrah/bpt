@@ -4,7 +4,7 @@
 # silently on the droplet otherwise.
 #
 #   deploy/check_image.sh ghcr.io/delta-anugrah/bpt:v0.0.8
-#   deploy/check_image.sh bpt:local                        (make up's image: the version is printed, not compared)
+#   deploy/check_image.sh bpt:local                        (make setup's image: the version is printed, not compared)
 set -euo pipefail
 
 IMAGE="${1:?usage: $0 <image>}"

@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# bpt on your own computer (README.md "Make commands"); the Makefile's up, down, update and dev call this:
+# bpt on your own computer (README.md "Make commands"); the Makefile's setup, up, akun, down, update and dev call this:
 #
-#   tools/lokal.sh up       bpt the way the demo runs it, in Docker: the image of deploy/Containerfile, built from this
-#                           repo (uncommitted changes included), run with the demo's deploy/droplet/docker-compose.yml,
-#                           with the sample data (DATA CONTOH) and the demo logins. The first run sets everything up
-#                           (30-60 min, most of it the image build and seed_demo); later runs only start the containers
-#                           (and make the demo logins again when .local/akun-demo.txt is gone).
+#   tools/lokal.sh setup    the first time (Abel 2026-11-05, as erp-internal's first make up): asks whether the setup
+#                           wizard is filled automatically or by hand in the browser, its company and abbreviation
+#                           (filled in with PT Sumedang Indah / SMD, Abel 2026-11-06), and the accounts of each role
+#                           (tools/tanya.sh: typed passwords), then sets bpt up the way the demo runs it, in Docker: the
+#                           image of deploy/Containerfile, built from this repo (uncommitted changes included), run with
+#                           the demo's deploy/droplet/docker-compose.yml, with the sample data (DATA CONTOH), 30-60 min.
+#                           A run that stopped continues (only the accounts are asked again); once done it says so.
+#   tools/lokal.sh up       starts the containers of a set-up stack; without one it says to run make setup first.
+#   tools/lokal.sh akun     the account questions again on a set-up stack: new accounts or new passwords.
 #   tools/lokal.sh down     stops the containers; the data stays in the Docker volumes.
 #   tools/lokal.sh update   after a git pull: rebuilds the image from this repo and migrates; the data stays.
 #   tools/lokal.sh dev      for coding: the bench (BPT_BENCH, default ../bpt-bench beside this repo): its MariaDB
@@ -16,11 +20,14 @@
 #   tools/lokal.sh sisa     lists what dev would stop (PID, parent, command line); stops nothing.
 #
 # The Docker stack keeps its files in .local/ (ignored by git and by the image build):
-#   .env            BPT_IMAGE, SITE, MARIADB_ROOT_PASSWORD, ADMIN_PASSWORD: generated once, mode 600, never shown
-#   akun-demo.txt   the logins, mode 600: Administrator (its password is ADMIN_PASSWORD) and the demo's three
-#                   @example.test users (deploy/droplet/akun_demo.py). Delete it and run make up again for new
-#                   passwords of the three; Administrator keeps its own.
+#   .env            BPT_IMAGE, SITE, MARIADB_ROOT_PASSWORD, ADMIN_PASSWORD: generated once, mode 600, never shown.
+#                   ADMIN_PASSWORD only serves new-site: it is removed once Administrator has its typed password.
+#   wizard          WIZARD (otomatis or tangan), COMPANY, ABBR (no secret), sourced by a rerun so it does not ask
+#                   again; a file with WIZARD only (before 2026-11-06) means PT Sumedang Indah / SMD
+#   akun-siap       the typed accounts were made: a rerun of setup asks no more
 #   siap            the first setup ran to the end; afterwards up only starts the containers
+#   akun-demo.txt   only on a stack set up before make setup (2026-11-05): the random logins of the old first
+#                   make up (deploy/droplet/akun_demo.py). Nothing writes it any more; make akun replaces them.
 #
 # The passwords never reach a command line, here or in the container (on a Linux host `ps` shows a container's
 # arguments): the steps that need them read them from the tools container's environment (env_file .local/.env) in
@@ -35,6 +42,8 @@
 # shellcheck disable=SC2016
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=tools/tanya.sh
+. tools/tanya.sh
 
 LOKAL=.local
 GAMBAR=bpt:local
@@ -50,7 +59,8 @@ langkah() { printf '\n== %s\n' "$*"; }
 # container (SITE comes from its env_file, .local/.env).
 pakai() { "${COMPOSE[@]}" run --rm -T -e URL="$URL" tools bash -c "$1"; }
 # The Python on stdin, in the image's env, from sites/
-py() { "${COMPOSE[@]}" run --rm -T tools bash -c 'cd sites && ../env/bin/python -'; }
+# COMPANY and ABBR (the wizard's company, setup) go in by name: `-e NAME` hands over this shell's value
+py() { "${COMPOSE[@]}" run --rm -T -e COMPANY -e ABBR tools bash -c 'cd sites && ../env/bin/python -'; }
 
 docker_siap() {
 	command -v docker >/dev/null || gagal "docker tidak ada: pasang Docker Desktop dulu."
@@ -107,22 +117,101 @@ tunggu() {
 selesai() {
 	echo
 	echo "Siap: buka $URL (Chrome, Edge atau Firefox: Safari tidak kenal *.localhost)."
-	echo "Login: $LOKAL/akun-demo.txt (Administrator dan 3 akun demo). Matikan: make down."
+	if [ -f "$LOKAL/akun-siap" ]; then
+		echo "Login: Administrator atau akun yang diketik waktu make setup / make akun. Matikan: make down."
+	elif [ -s "$LOKAL/akun-demo.txt" ]; then
+		echo "Login: $LOKAL/akun-demo.txt (stack lama; make akun untuk sandi sendiri). Matikan: make down."
+	fi
 }
 
-# The demo logins (deploy/droplet/akun_demo.py on stdin), only when .local/akun-demo.txt is missing: written inside the
-# container, then copied out through the pipe into a file that is 0600 from the start. Without the image's entrypoint,
-# whose "Linking fresh assets" line would land in the file (it only relinks sites/assets, which this needs not).
-akun_demo() {
-	[ -s "$LOKAL/akun-demo.txt" ] && return 0
-	langkah "login demo (deploy/droplet/akun_demo.py)"
-	(
-		umask 077
-		"${COMPOSE[@]}" run --rm -T --entrypoint bash tools -c \
-			'cd sites && ../env/bin/python - /tmp/akun-demo.txt >&2 && cat /tmp/akun-demo.txt' \
-			<deploy/droplet/akun_demo.py >"$LOKAL/akun-demo.tmp"
-	)
-	mv "$LOKAL/akun-demo.tmp" "$LOKAL/akun-demo.txt"
+belum_setup() {
+	gagal "bpt belum di-setup di komputer ini: jalankan make setup dulu (wizard, akun tiap role, DATA CONTOH)."
+}
+
+# The typed accounts (tools/akun_lokal.py on stdin, BPT_AKUN from this shell's environment: `-e NAME` without a
+# value hands the container the variable, never the value on a command line). $1: admin or semua.
+buat_akun() {
+	langkah "akun ($1)"
+	BPT_AKUN=$BPT_AKUN "${COMPOSE[@]}" run --rm -T -e BPT_AKUN tools bash -c \
+		"cd sites && ../env/bin/python - $1" <tools/akun_lokal.py
+}
+
+# Administrator now has its typed password: the generated one would only mislead.
+lupakan_admin_env() {
+	grep -q '^ADMIN_PASSWORD=' "$LOKAL/.env" || return 0
+	sed -i.lama '/^ADMIN_PASSWORD=/d' "$LOKAL/.env"
+	rm -f "$LOKAL/.env.lama"
+	chmod 600 "$LOKAL/.env"
+}
+
+# The values of the setup wizard, the same as the automatic path (seed_demo needs the site in Indonesian).
+cetak_wizard() {
+	printf '     %-20s %s\n' \
+		"Bahasa:" "Indonesia (wajib: DATA CONTOH gagal kalau bukan Bahasa Indonesia)" \
+		"Negara:" "Indonesia" \
+		"Zona waktu:" "Asia/Jakarta" \
+		"Mata uang:" "IDR" \
+		"Nama perusahaan:" "$COMPANY" \
+		"Singkatan:" "$ABBR" \
+		"Bagan akun:" "Indonesia - Chart of Accounts" \
+		"Tahun buku:" "1 Januari sampai 31 Desember tahun ini"
+}
+
+wizard_selesai() {
+	"${COMPOSE[@]}" exec -T backend bench --site "$SITUS" execute frappe.is_setup_complete 2>/dev/null | tail -1 | grep -qx true
+}
+
+# The wizard by hand: Indonesian offered, the stack up, the values printed, then wait here until it is done.
+wizard_tangan() {
+	py <<'PY'
+import os
+import frappe
+
+frappe.init(site=os.environ["SITE"], sites_path=".")
+frappe.connect()
+# The wizard only offers enabled languages, and id is off on a new site
+frappe.db.set_value("Language", "id", "enabled", 1)
+frappe.db.commit()
+frappe.destroy()
+PY
+	"${COMPOSE[@]}" up -d
+	tunggu
+	if ! wizard_selesai; then
+		echo
+		echo "Satu langkah manual: isi wizard di browser."
+		echo "  1. Buka $URL (Chrome, Edge atau Firefox)"
+		echo "  2. Login sebagai Administrator dengan sandi yang tadi diketik."
+		echo "  3. Isi wizard dengan nilai ini:"
+		cetak_wizard
+		echo "     Akun di langkah \"buat akun\" boleh diisi apa saja: jadi akun tambahan dengan semua akses."
+		echo
+		echo "Menunggu wizard selesai (dicek tiap 10 detik). Ctrl+C untuk berhenti; make setup lagi melanjutkan."
+		until wizard_selesai; do sleep 10; done
+		echo
+		echo "Wizard selesai. Jangan buka browser dulu: web dimatikan sebentar selama app bpt dipasang dan"
+		echo "DATA CONTOH diisi (sekitar 20-30 menit). Tunggu sampai muncul \"Siap\" di bawah, baru login."
+	fi
+	# seed_demo names its companies' roots in Indonesian ("Semua Departemen"); a wizard in English made "All
+	# Departments" and the seed fails half way, so check before going on.
+	py <<'PY' || gagal "ulang dari nol: make down, docker compose -p bpt-local --project-directory .local -f deploy/droplet/docker-compose.yml down -v, hapus .local/, lalu make setup (README.md)."
+import os
+import sys
+import frappe
+
+frappe.init(site=os.environ["SITE"], sites_path=".")
+frappe.connect()
+salah = []
+if frappe.db.get_single_value("System Settings", "language") != "id":
+	salah.append("bahasanya bukan Indonesia")
+if not frappe.db.exists("Company", os.environ["COMPANY"]):
+	salah.append("tidak ada perusahaan " + os.environ["COMPANY"])
+frappe.destroy()
+if salah:
+	print("Wizard diisi beda: " + "; ".join(salah) + ".", file=sys.stderr)
+	sys.exit(1)
+PY
+	langkah "web dimatikan dulu (app bpt dipasang tanpa web jalan)"
+	"${COMPOSE[@]}" stop backend queue scheduler websocket frontend
 }
 
 # Every step skips what is done, so a run that stopped half way continues where it stopped.
@@ -136,6 +225,7 @@ siapkan() {
 	# environment. A failed run is rolled back: the next one starts clean instead of skipping a half-made site.
 	py <<'PY'
 import os
+import secrets
 import sys
 import traceback
 
@@ -155,7 +245,9 @@ try:
 		site,
 		db_root_username="root",
 		db_root_password=os.environ["MARIADB_ROOT_PASSWORD"],
-		admin_password=os.environ["ADMIN_PASSWORD"],
+		# Gone from .env once Administrator got its typed password (a stack whose volumes were removed): any
+		# password does, the typed one replaces it right after
+		admin_password=os.environ.get("ADMIN_PASSWORD") or secrets.token_hex(12),
 		install_apps=["erpnext"],
 		rollback_callback=batal,
 		mariadb_user_host_login_scope="%",
@@ -165,9 +257,18 @@ except Exception:
 	batal.run()
 	sys.exit(1)
 PY
-	langkah "wizard dalam Bahasa Indonesia (PT Sumedang Indah)"
+	if [ ! -f "$LOKAL/akun-siap" ]; then
+		# Before the wizard: a wizard filled by hand signs in as Administrator with the typed password
+		buat_akun admin
+		lupakan_admin_env
+	fi
+	if [ "$WIZARD" = tangan ]; then
+		langkah "wizard di browser ($COMPANY)"
+		wizard_tangan
+	fi
+	[ "$WIZARD" = tangan ] || langkah "wizard otomatis dalam Bahasa Indonesia ($COMPANY)"
 	# .claude/skills/setup-bench section 3: in Indonesian, so the roots are "Semua Gudang" and "Semua Departemen",
-	# which seed_demo expects. Administrator only, like the demo's site.
+	# which seed_demo expects. Administrator only, like the demo's site. After a wizard by hand: "sudah selesai".
 	py <<'PY'
 import os
 import frappe
@@ -186,7 +287,7 @@ else:
 	tahun = nowdate()[:4]
 	setup_complete({
 		"language": "Indonesia", "country": "Indonesia", "timezone": "Asia/Jakarta", "currency": "IDR",
-		"company_name": "PT Sumedang Indah", "company_abbr": "SMD",
+		"company_name": os.environ["COMPANY"], "company_abbr": os.environ["ABBR"],
 		"chart_of_accounts": "Indonesia - Chart of Accounts",
 		"fy_start_date": f"{tahun}-01-01", "fy_end_date": f"{tahun}-12-31", "setup_demo": 0,
 	})
@@ -202,7 +303,11 @@ PY
 		bench --site "$SITE" enable-scheduler'
 	langkah "DATA CONTOH: seed_demo, 7 hari (sekitar 20 menit; BPT yang sudah berisi dilewati)"
 	pakai 'bench --site "$SITE" execute bpt.setup.seed_demo'
-	akun_demo
+	if [ ! -f "$LOKAL/akun-siap" ]; then
+		buat_akun semua
+		touch "$LOKAL/akun-siap"
+	fi
+	BPT_AKUN=""
 	pakai 'bench --site "$SITE" clear-cache'
 	langkah "semua container"
 	"${COMPOSE[@]}" up -d
@@ -210,29 +315,76 @@ PY
 	touch "$LOKAL/siap"
 }
 
-up() {
+# The first time: the questions (all before the long part), then siapkan.
+setup() {
 	docker_siap
 	if [ -f "$LOKAL/siap" ]; then
-		"${COMPOSE[@]}" up -d
-		tunggu
-		akun_demo
-	else
-		echo "Pertama kali: bpt dipasang di Docker dengan DATA CONTOH (30-60 menit)."
-		siapkan
+		echo "bpt sudah di-setup di komputer ini: make up untuk menyalakan, make akun untuk akun atau sandi baru."
+		return 0
 	fi
+	perlu_terminal
+	echo "Setup bpt di Docker dengan DATA CONTOH. Tiap pertanyaan punya saran di [kurung]: tekan Enter untuk memakainya."
+	if [ -f "$LOKAL/wizard" ]; then
+		# shellcheck source=/dev/null
+		. "$LOKAL/wizard"
+		# a file from before the company question (2026-11-06) has WIZARD only
+		COMPANY=${COMPANY:-$SMD_NAMA}
+		ABBR=${ABBR:-$SMD_KODE}
+		echo "Wizard: $WIZARD, $COMPANY ($ABBR) (jawaban sebelumnya, $LOKAL/wizard)"
+	else
+		echo
+		pilih_satu "Setup wizard (pengaturan awal perusahaan): diisi otomatis, atau isi sendiri di browser?" \
+			"Otomatis" "Manual di browser (setup berhenti dan menunggu sampai wizard selesai)"
+		if [ "$PILIHAN" = 1 ]; then WIZARD=otomatis; else WIZARD=tangan; fi
+		echo
+		tanya_perusahaan
+		echo "  Nilai wizard:"
+		cetak_wizard
+		mkdir -p "$LOKAL"
+		printf 'WIZARD=%q\nCOMPANY=%q\nABBR=%q\n' "$WIZARD" "$COMPANY" "$ABBR" >"$LOKAL/wizard"
+	fi
+	export COMPANY ABBR
+	if [ ! -f "$LOKAL/akun-siap" ]; then
+		tanya_akun
+	fi
+	echo
+	echo "Mulai setup: pertama kali 30-60 menit (build image dan DATA CONTOH paling lama)."
+	siapkan
 	selesai
 }
 
+up() {
+	[ -f "$LOKAL/siap" ] || belum_setup
+	docker_siap
+	"${COMPOSE[@]}" up -d
+	tunggu
+	selesai
+}
+
+# New accounts or new passwords on a set-up stack (the same questions as setup).
+akun() {
+	[ -f "$LOKAL/siap" ] || belum_setup
+	docker_siap
+	perlu_terminal
+	tanya_akun
+	db
+	buat_akun semua
+	BPT_AKUN=""
+	lupakan_admin_env
+	touch "$LOKAL/akun-siap"
+	echo "Akun siap. Login di $URL."
+}
+
 down() {
-	[ -f "$LOKAL/.env" ] || { echo "Belum pernah make up: tidak ada yang dimatikan."; return 0; }
+	[ -f "$LOKAL/.env" ] || { echo "Belum pernah make setup: tidak ada yang dimatikan."; return 0; }
 	docker info >/dev/null 2>&1 || { echo "Docker tidak jalan: tidak ada yang dimatikan."; return 0; }
 	"${COMPOSE[@]}" stop
 }
 
 # The new code over the same data: nothing serves or schedules while it migrates.
 update() {
+	[ -f "$LOKAL/siap" ] || belum_setup
 	docker_siap
-	[ -f "$LOKAL/siap" ] || { up; return 0; }
 	bangun
 	langkah "migrate dengan image baru"
 	"${COMPOSE[@]}" stop backend queue scheduler websocket frontend
@@ -316,10 +468,12 @@ dev() {
 }
 
 case "${1:-}" in
+	setup) setup ;;
 	up) up ;;
+	akun) akun ;;
 	down) down ;;
 	update) update ;;
 	dev) dev ;;
 	sisa) sisa ;;
-	*) echo "usage: tools/lokal.sh up|down|update|dev|sisa (or make up, make down, make update, make dev)" >&2; exit 2 ;;
+	*) echo "usage: tools/lokal.sh setup|up|akun|down|update|dev|sisa (or make setup, make up, make akun, make down, make update, make dev)" >&2; exit 2 ;;
 esac
