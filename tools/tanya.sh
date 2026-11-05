@@ -36,11 +36,12 @@ tanya_isi() {
 	local label=$1 isi=$2 c simpan
 	while true; do
 		JAWAB=$isi
-		printf '  %s: %s' "$label" "$JAWAB"
 		# Key by key, outside the terminal's line editing: the terminal's own Backspace can only erase what was
-		# typed, never the filled-in text.
+		# typed, never the filled-in text. Switched before the prompt shows, so keys typed as soon as it appears
+		# never reach the line editing (it ate a Ctrl+U and kept the filled-in name, 2026-11-06).
 		simpan=$(stty -g)
 		stty -echo -icanon min 1 time 0
+		printf '  %s: %s' "$label" "$JAWAB"
 		while IFS= read -rsn1 c; do
 			if [ -z "$c" ]; then
 				break # Enter
@@ -147,9 +148,10 @@ json() {
 baca_sandi() {
 	local c
 	SANDI=""
-	printf '%s' "$1"
-	# Echo off for the whole answer: keys typed or pasted faster than the loop would otherwise show in clear.
+	# Echo off for the whole answer, and before the prompt shows: keys typed or pasted faster than the loop, or
+	# as soon as the prompt appears, would otherwise show in clear (a driven run did, 2026-11-06).
 	stty -echo
+	printf '%s' "$1"
 	while IFS= read -rsn1 c; do
 		if [ -z "$c" ]; then
 			break # Enter
