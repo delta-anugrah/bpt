@@ -480,12 +480,19 @@ def stok_bin(item_code, warehouse, company=None, include_child_warehouses=False)
 	return get_bin_details(item_code, warehouse, company, include_child_warehouses)
 
 
+BARU_LANTAI = "new-plant-floor-"  # Frappe's name for a Plant Floor form not saved yet
+
+
 @frappe.whitelist()
 def stasiun_lantai(**kwargs):
 	"""workstation.get_workstations: the Plant Floor visual's stations and their status."""
 	from erpnext.manufacturing.doctype.workstation.workstation import get_workstations
 
 	pf = kwargs.get("plant_floor")
+	# an unsaved Plant Floor form asks with its temporary name: the read check answered 404 and a red dialog for a
+	# System Manager on the cloud (e2e crawl, 2026-11-06). Only that name shape, so no other name becomes an oracle
+	if isinstance(pf, str) and pf.startswith(BARU_LANTAI) and not frappe.db.exists("Plant Floor", pf):
+		return []
 	if not pf or not boleh("Plant Floor", "read", doc=pf):  # without a plant it lists every station
 		frappe.throw(TOLAK, frappe.PermissionError)
 	if not boleh("Workstation"):  # the station board is Max (Pro and Pertamina have no station screens): none
@@ -840,6 +847,8 @@ def _check():
 				for pf in lain:
 					ditolak(lambda p=pf: stasiun_lantai(plant_floor=p), user)
 				ditolak(lambda: stasiun_lantai(), user)
+				# an unsaved form's temporary name: empty, no 404 dialog (e2e crawl 2026-11-06)
+				assert stasiun_lantai(plant_floor=BARU_LANTAI + "abcdefghij") == [], user
 				jalan_pintas(user, s["pf"], sorted(other)[0])
 				hasil[user] = len(lihat("Retest Tabung", "name"))
 				# Laporan: rows, chart and summary from its own BPT only; the latest day equals BPT Live's KPIs

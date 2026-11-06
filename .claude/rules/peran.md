@@ -54,7 +54,9 @@ on the diff.
     the user's own (stock reports have no Company column, so Frappe's row filter lets other companies through) and
     refuses ERPNext portal pages, prints of records the user can't read, and doc methods without write permission.
   - Overrides: `query_report.run` (Downtime Analysis' chart rebuilt from the user's own rows), and ERPNext's
-    unchecked `get_stock_summary`, `get_bin_details`, `get_workstations`. `has_website_permission` for Delivery Note
+    unchecked `get_stock_summary`, `get_bin_details`, `get_workstations` (`stasiun_lantai`: an unsaved Plant Floor
+    form's `new-plant-floor-…` name answers an empty board, not a 404 dialog; found by the cloud crawl as a System
+    Manager, 2026-11-06). `has_website_permission` for Delivery Note
     follows Desk permission (ERPNext's allows any DO of a readable customer, and the sample customer is shared).
   - Tabung LPG `do_terakhir` is permlevel 1 (read only by Paket Max and System Manager: not Pertamina, not the Pro
     package); Asisten refuses a Link column to a doctype the asker
