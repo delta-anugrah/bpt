@@ -127,7 +127,8 @@ ports) or fix the script.
   and Dasbor Proses on the copy counts the day as SQL does. The account, `bpt_mesin` and the key files go at the end
   (also on failure); the retests stay, and every run has a new seed. The cloud requires the gate secret while
   machines are on (in every mode), so step 8 also sets `bpt_mesin_gerbang` from a 0600 file (`gerbang_mesin` in the folder) and
-  `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin` (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. Check 9, the cloud's accounts (spec §7.2): an SMD owner
+  `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin` (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. Checks 8 and 10 post to `$WEB` (the bench) directly, in `dev` and
+  `nginx` mode alike; `bpt_mesin` 1 and `bpt_mesin_gerbang` are set on the dev cloud only for them. Check 9, the cloud's accounts (spec §7.2): an SMD owner
   (`peran.atur`, temporary password from `akun.beri_sandi_sementara` through a 0600 file) signs in with /login's step 1
   carrying `qrcode.kunci` and an OTP made from that key, changes the password in Desk's dialog, opens
   `/desk/pengguna-bengkel` with no dialog; through `akun_pemilik` it makes an SMD operator and its temporary password,
@@ -158,7 +159,9 @@ ports) or fix the script.
   `GERBANG=nginx tools/e2e_salinan.sh siapkan <f>` (makes the missing `gerbang` secret, and lists the Docker gateway
   address, not 127.0.0.1, as the client's ip: that is the peer nginx sees) and `GERBANG=nginx tools/e2e_salinan.sh uji <f>`.
   The upstream is the bench on `host.docker.internal:8001`, fixed in `nginx_lokal.sh`: leave `WEB` at its default in
-  nginx mode (it only steers the script's own browser and API calls), and `bench start` must run, with its Redis cache (13001): a
+  nginx mode (it steers the script's own browser and API calls and the machine posts of checks 8 and 10, which go
+  straight to the bench, never through nginx: the main vhost never serves `mesin.kirim` and the `mesin.<domain>` block
+  is not built, `.claude/rules/replikasi.md` P4 Still open), and `bench start` must run, with its Redis cache (13001): a
   dead cache makes `tarik` answer 500 (`sumber:500 http`, `muat_awal` gagal) and a dead web server a 502
   (`sumber:502 http`). A `ca_replikasi.sh cabut` run (the revocation timing in replikasi.md) revokes that folder's
   `klien-onprem`, so the next nginx run needs a fresh folder. Check 7 needs `npm ci` in this checkout's `tools/` (a new worktree has no `node_modules`).

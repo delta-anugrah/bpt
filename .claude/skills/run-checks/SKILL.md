@@ -40,7 +40,7 @@ changed files.
 |---|---|
 | `bpt/rbs.py` | RBS |
 | `bpt/peran.py`, `bpt/api.py`, `bpt/hooks.py`, a whitelisted method, permissions in DocType JSON | `peran`, `blokir`, `replikasi.kunci`, `replikasi.auth`, `mesin`, `replikasi.akun`, `replikasi.akun._check_admin`, `replikasi.akun_pemilik`, `peta_desk`, `petatest` (`api.py`: `peta`'s fields); `bpt/hooks.py` also `replikasi.log`, `alokasi._check_mode`, `versi` (it fails when the cached hooks lack `update_website_context`), `tembolok` (it fails when the hook isn't loaded) and `replikasi.sumber._check_gerbang` (it fails when the cached hooks lack layer 0) |
-| `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl`; `blokir.py` also `mesin` and `bengkel` (the Pengguna pages per mode and role); `setup.py` also `replikasi.log` |
+| `bpt/blokir.py`, `blokir.bundle.js`, sidebars, workspaces, desktop icons, `setup.py` lists | `blokir`, `desk_crawl`; `blokir.py` also `mesin`, `bengkel` (the Pengguna pages per mode and role) and `replikasi.sumber._check_gerbang` (layer 0 judges with `blokir.panggilan()`); `setup.py` also `replikasi.log` |
 | `bpt/cetak.py`, `bpt/templates/` | `cetak` |
 | `bpt/tembolok.py`, a Frappe update | `tembolok` (it fails when Frappe's `redis_cache` wrapper changed shape or stopped racing), `desk_crawl` |
 | `bpt/versi.py`, `bpt/__init__.py`, `update_website_context`, the version lines in `brand.bundle.js` | `versi` (after restarting `bench start` and `clear-cache` when `hooks.py` changed), build, `desk_crawl`, and a look at /login and both user menus (the sidebar's, the Desktop avatar's) |

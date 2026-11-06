@@ -94,7 +94,7 @@ Check every change against the bypass classes found so far:
     `bpt.mesin.kirim` (another method, REST, a page or file, `cmd` spellings); a cookie session, Basic, another user's
     key or a `Frappe-Authorization-Source` other than User (`blokir.tolak` refuses that header for everyone); a machine
     holding any role besides Mesin BPT; `X-BPT-IP` trusted without the `X-BPT-Gerbang-Mesin` secret
-    (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block overwrites; `mesin.buat_mesin` or `mesin.siapkan_mesin`
+    (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block will overwrite (to be built; not in P4's gate); `mesin.buat_mesin` or `mesin.siapkan_mesin`
     whitelisted, or either taking over a real account (the whitelisted `bengkel.buat_mesin`/`ganti_kunci` are fine only
     behind `bengkel._jaga`: mode sumber, a System Manager by its own Has Role rows; a create that rotates, or a rotation
     that re-opens a deactivated bengkel, is a finding); a machine of a deactivated BPT (`Plant Floor.bpt_nonaktif`)
