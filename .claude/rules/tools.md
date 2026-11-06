@@ -75,8 +75,10 @@ ports) or fix the script.
   never inside a git repo): `ca.{key,crt}` (CN `BPT Replikasi CA`, 825 days, pathlen 0), `server-<host>.{key,crt}`
   (serverAuth, SAN DNS only), `klien-<cn>.{key,crt}` (clientAuth; prints its `sidik`), `crl.pem` (30 days: `crl`
   re-issues it, `cabut` revokes then re-issues), all EC P-256 with both key identifiers, leaves 90 days. `uji` makes the
-  negative-test fixtures (`klien-kedaluwarsa`, `klien-dicabut`, `liar/` with another CA's `klien-liar`) and must never
-  run for a real CA folder. `periksa <new scratch folder>` is the self-test (ends `periksa: lulus`). It refuses an
+  negative-test fixtures (`klien-kedaluwarsa`, `klien-dicabut`, `liar/` with another CA's `klien-liar`), needed by
+  `uji_gerbang.sh`: on the production folder (`~/bpt-ca`, kept 0700) run it only for the droplet check
+  (`deploy/droplet/README.md`, Gerbang replikasi step 6). It revokes `klien-dicabut` in that CA's `crl.pem`, so on the
+  droplet the `dicabut` check fails until `nginx-bpt.sh ganti-crl` has published that CRL. `periksa <new scratch folder>` is the self-test (ends `periksa: lulus`). It refuses an
   existing `ca.key`, an existing leaf and a name outside `[a-z0-9.-]`. Keep `ca.key` off the server.
 - `tools/nginx_lokal.sh naik <ca folder> [--gema] [--izin <cidr>]` / `turun` (P4, LOCAL TEST ONLY): the real nginx gate
   in Docker (container `bpt-nginx-uji`, `nginx:$NGINX_VERSI-alpine`, the version is one variable at the top), config from
@@ -90,10 +92,12 @@ ports) or fix the script.
 - `tools/uji_gerbang.sh <base-url> <ca folder> [--gema] [--utama <url>] [--host <name>] [--klien <cn>] [--tanpa-batas]
   [--ip <addr>] [--izin]` (P4): the gate's negative and header checks against any base URL (local or the droplet): no
   certificate, another CA, expired, revoked (400 each), TLS 1.2 (curl 35), other paths incl. encoded and dotted (404),
-  PUT/DELETE (403), 3 MB body (413), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers
-  the upstream sees, and with `--utama` the main vhost (replication and machine paths 404, `Authorization` 403, with
-  `--gema` every `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist check (403;
-  after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
+  a `cmd` or `sid` query field in any case or percent-encoding (404), PUT/DELETE/POST on `tarik` and GET on `alokasi`
+  (403), 3 MB body (413), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers the
+  upstream sees and the copy's own GET/POST still passing with their query, and with `--utama` the main vhost
+  (replication and machine paths 404, `/?cmd=bpt.replikasi…`/`bpt.mesin…` 404, `Authorization` 403, with `--gema` every
+  `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist checks (403 on a gate
+  path, an unknown path and a `cmd` query; after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
   certificate's name). One line per check, exit 1 on any failure. Local run:
   `tools/nginx_lokal.sh naik <f> --gema && tools/uji_gerbang.sh https://127.0.0.1:8443 <f> --gema --utama http://127.0.0.1:8444`.
 - `tools/ca_dev.sh <folder>`, `python3.14 tools/gerbang_dev.py ...`, `tools/e2e_salinan.sh siapkan|uji <folder>`: the

@@ -26,7 +26,9 @@
   pembersihan, endpoint `tarik`, penjaga lapis 4 dan 5, audit log). `ringkasan` dan `daftar` pindah ke P3. **P3 tugas 1-10
   sudah diimplementasi di branch `feat/bpt-onprem-cloud`** (Downtime Entry keluar dari `REPLIKA`; endpoint `ringkasan`,
   `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add; akun per mode dan 2FA `akun.py`, T27, tugas 9; layar Admin Pertamina `pengguna-pertamina`, T26, tugas 10: sandi sementara lewat penanda server + gerbang, bukan reset paksa Frappe; reset 2FA oleh Admin Pertamina; dorong Alokasi on-prem → cloud §6.6, tugas 11: `sumber.alokasi` + `salinan.dorong_alokasi`, dicocokkan per Plant Floor, angka cloud read-only); tugas 12 selesai (`salinan._check_alokasi`, `alokasi._check_mode`; DocType Arsip Replikasi dan Status Replikasi),
-  tugas 13 (e2e dua situs: `tools/ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`; menemukan galat AKI dan "< 1,905") selesai 2026-10-27, tugas 14 (penutupan docs) berjalan. Jalur mesin (§6.7) tugas 1-5 selesai (akun mesin + gerbang token, `kirim`, `tools/mesin_tiruan.py`, langkah 8 di `e2e_salinan.sh`; batas harian per BPT `bpt_mesin_batas_harian`, rahasia gerbang wajib di cloud). **Akun di cloud (§7.2, 2026-10-29) dibangun:** 2FA OTP wajib di mode sumber (`wajib_2fa`), `akun.reset_otp` (bench, akun mana pun), layar owner `pengguna-bengkel` (`replikasi/akun_pemilik.py`), cek 9 dan `crawl` cloud di `e2e_salinan.sh`. **Setup server satu perintah (`pasang.py`, 2026-10-29) dibangun:** `make setup-cloud` dan `make setup-onprem`, `bpt.pasang._check`. Sisa: tugas 14 dan P4. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
+  tugas 13 (e2e dua situs: `tools/ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`; menemukan galat AKI dan "< 1,905") selesai 2026-10-27, tugas 14 (penutupan docs) berjalan. Jalur mesin (§6.7) tugas 1-5 selesai (akun mesin + gerbang token, `kirim`, `tools/mesin_tiruan.py`, langkah 8 di `e2e_salinan.sh`; batas harian per BPT `bpt_mesin_batas_harian`, rahasia gerbang wajib di cloud). **Akun di cloud (§7.2, 2026-10-29) dibangun:** 2FA OTP wajib di mode sumber (`wajib_2fa`), `akun.reset_otp` (bench, akun mana pun), layar owner `pengguna-bengkel` (`replikasi/akun_pemilik.py`), cek 9 dan `crawl` cloud di `e2e_salinan.sh`. **Setup server satu perintah (`pasang.py`, 2026-10-29) dibangun:** `make setup-cloud` dan `make setup-onprem`, `bpt.pasang._check`. Sisa: tugas 14 dan P4. **Pembaruan 2026-11-06:** P4 (gerbang nginx mTLS) sudah dibangun dan
+dites lokal (CA privat, template dan `render.py`, Docker nginx dengan `uji_gerbang.sh`, e2e lewat nginx asli, installer
+droplet, lapis 0 `sumber.saring_gerbang`); yang tersisa hanya rollout ke droplet (dijalankan Abel dengan root). Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
   yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; pertanyaan terbukanya dijawab di revisi 3.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
@@ -120,6 +122,12 @@ cloud memakainya untuk membuat baris Alokasi, dan di cloud hanya System Manager 
                                                      dorong Alokasi <-- Alokasi Tabung       ^
                                   User Pertamina (pusat, MOR, Admin Pertamina) -- akun lokal + 2FA, intranet
 ```
+
+**Catatan 2026-11-06 (P4, droplet demo):** gerbang replikasi di droplet berjalan di **port 8443**, bukan 443 (443
+dipakai bersama vhost sawit), dengan nama `sinkron-bpt.smagri.id`, bukan `replikasi.<domain>`. Nama itu disarankan
+tanpa record DNS publik: satu baris di `/etc/hosts` laptop on-prem (opsional record Cloudflare DNS only, yang membuka
+IP droplet). Egress on-prem jadi `sinkron-bpt.smagri.id:8443`. Detail: `deploy/droplet/README.md`, Gerbang replikasi
+(P4).
 
 - Satu image yang sama (`ghcr.io/delta-anugrah/bpt:vX.Y.Z`) untuk tiga mode, dipilih lewat site config `bpt_mode`:
   - tidak diisi: **tunggal**, perilaku sekarang;
@@ -240,6 +248,15 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 | 3 | nginx ke app | nginx **menimpa** `X-BPT-Gerbang` (rahasia bersama), `X-BPT-Sertifikat` (`$ssl_client_escaped_cert`), dan `X-BPT-IP` (`$remote_addr`), lalu mengosongkan `X-Forwarded-For`. vhost utama menghapus header `X-BPT-*`, menimpa `X-Forwarded-For` dengan `$remote_addr` (bukan menambah), menolak path replikasi, dan menolak header `Authorization` (browser owner memakai cookie) |
 | 4 | App, `auth_hooks` | Jalan di dalam `validate_auth`, setelah API key atau bearer berubah jadi user. (a) Login lewat header `Authorization` (token, bearer, Basic) hanya diterima untuk Administrator/System Manager dan user replikasi di cloud; di salinan (dan mode tak dikenal) ditolak untuk semua, Administrator juga. User lain ditolak (`replikasi.auth.saring_token`), dengan baris audit yang dibatasi satu per user per menit. Ini sekaligus menutup celah §15 nomor 9 di app sekarang. (b) User replikasi hanya boleh memanggil `sumber.METODE` (`tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi`), dinilai dengan `blokir.panggilan()` |
 | 5 | Awal setiap fungsi endpoint | `bpt_mode == "sumber"`; gerbang dicek constant-time; SHA-256 sertifikat klien (PEM di-unescape, lalu DER-nya di-hash) harus cocok dengan sidik yang terdaftar **untuk user itu**, jadi API key bocor tanpa sertifikat pasangannya tidak berguna; IP (`X-BPT-IP`) harus ada di jaringan klien itu di `bpt_replikasi_klien`; role `Replikasi BPT`; rate limit sendiri di Redis per sidik sertifikat; parameter divalidasi |
+| 0 (2026-11-06) | App, `before_request` (`sumber.saring_gerbang`, tepat setelah `tembolok.pasang`) | Ditambah setelah leak-hunt P4 (R1): Frappe menjalankan field `cmd` dan melanjutkan sesi dari field `sid` (di query atau body) sebelum melihat path, dan sebelum user diketahui, jadi path gerbang yang diizinkan bisa menjalankan method allow_guest sebagai Guest atau method mana pun sebagai user Desk. Request yang membawa `X-BPT-Gerbang`, memakai path gerbang, atau memanggil method `METODE` dengan ejaan apa pun wajib: mode sumber, rahasia gerbang (constant-time; config rusak menolak), tepat path gerbang, tanpa `cmd`, tanpa `sid` atau cookie sesi, sesi Guest, dan `blokir.panggilan()` sama dengan method path itu |
+
+**Catatan 2026-11-06 (P4) untuk lapis 1-3:** lapis 1 di droplet adalah port **8443** `sinkron-bpt.smagri.id` (lihat
+catatan di bawah diagram). Lapis 2 tidak jadi "file sendiri": aturan sawit satu file untuk semua domain, jadi bpt
+menulis satu wilayah terkelola (`# >>> bpt` ... `# <<< bpt`) di `smagri.conf` bersama plus include di `/etc/nginx/bpt/`,
+dan `deploy/droplet/nginx_bpt.py` membuktikan setiap byte milik sawit tetap identik di setiap tulis. "Timeout pendek"
+menjadi `proxy_read_timeout 120s` (`ambil` dan `ringkasan` bisa lama; anggaran app sendiri 30 detik). Tiap
+`location =` juga dibatasi ke satu method HTTP (`limit_except`: GET untuk `tarik`, `ringkasan`, `daftar`, `ambil`;
+POST untuk `alokasi`) dan menolak field query `cmd`/`sid` (404); body tidak terlihat oleh nginx, jadi itu tugas lapis 0.
 
 Alasan lapisan ini, dari kode Frappe yang dipakai:
 
@@ -681,6 +698,7 @@ OTP umum, check mana yang perlu diubah karena login cloud kini butuh OTP (`e2e_s
   Redis hanya bisa diakses dari dalam.
 - HTTPS intranet memakai sertifikat dari CA internal Pertamina.
 - Egress ke `replikasi.<domain>:443`, ditambah registry image (atau image dikirim sebagai file bertanda tangan).
+  (Catatan 2026-11-06: di droplet demo `sinkron-bpt.smagri.id:8443`, lihat catatan di bawah diagram §4.)
 - NTP wajib dari sumber internal yang terpercaya, karena validitas sertifikat bergantung pada jam. Lompatan jam memicu
   alarm.
 - Backup mengikuti kebijakan Pertamina, termasuk arsip. Data aktif juga bisa dibangun ulang dari cloud lewat muat awal.

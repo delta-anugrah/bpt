@@ -73,7 +73,10 @@ Check every change against the bypass classes found so far:
     `_jaga()`; a header trusted without nginx overwriting it (`X-BPT-Gerbang`, `X-BPT-Sertifikat`, `X-BPT-IP`; never
     `X-Forwarded-For`); a DocType or field outside the `REPLIKA` allowlist (or a `TERLARANG` key) reaching the wire; SQL
     built from anything but `kolom()` and `%s`; an error text that tells more than "Ditolak. ID <id>"; a write to a
-    `REPLIKA` DocType that skips `log.catat`.
+    `REPLIKA` DocType that skips `log.catat`. A gate path that runs something else (P4 R1, 2026-11-06): Frappe runs a
+    `cmd` field and resumes a `sid` field (query or body) before it looks at the path, and before the user is known,
+    so a Guest `cmd` or a Desk `sid` skips 4b and `_jaga`; layer 0 (`sumber.saring_gerbang`, before_request) must
+    stay right after `tembolok.pasang` and judge every request with `X-BPT-Gerbang`, a gate path or a `METODE` call.
 16. Copy fence (`replikasi/kunci.py`): a write path that skips `kunci.tolak_tulis` events (`doc_events` `"*"`, all six),
     a File attach that bypasses `BerkasKunci`, `flags.ignore_validate` or `ignore_permissions` reaching a replicated DocType,
     the Asisten or stock/DO reachable on the copy.
@@ -122,7 +125,7 @@ Check every change against the bypass classes found so far:
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
 replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back), `bpt.bengkel._check` (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi`) are also worth
-running. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
+running. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.sumber._check_gerbang` (layer 0: a `cmd` or `sid` riding a gate path), `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to
 run rather than running them yourself.

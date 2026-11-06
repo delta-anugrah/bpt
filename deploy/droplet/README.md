@@ -11,7 +11,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 | `nginx-bpt.sh` | Run with sudo: bpt's whole nginx part (the replication gate and the hardened demo-bpt vhost) in one managed region of `smagri.conf` plus `/etc/nginx/bpt/`; every change tested, restored on failure. Gerbang replikasi (P4), below. |
 | `nginx_bpt.py` | The `smagri.conf` editor `nginx-bpt.sh` calls: replaces only bpt's blocks and proves sawit's bytes are unchanged (`python3 nginx_bpt.py periksa`). |
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
-| `nginx-demo-bpt.sh` | History: the first demo-bpt block (2026-10-22). Superseded by `nginx-bpt.sh`; don't run it again. |
+| `nginx-demo-bpt.sh` | The first demo-bpt block (2026-10-22). Run it once on a first install only, before certbot (Install, HTTPS: `nginx-bpt.sh pasang` refuses without the Let's Encrypt certificate it creates); after certbot every change is `nginx-bpt.sh pasang` (or its other subcommands). |
 | `seed_panjang.py` | seed_demo's steps committed per BPT (30 days pass Frappe's 200,000-write guard otherwise); called by `refresh-demo.sh`. |
 | `refresh-demo.sh`, `akun_demo.py` | Fresh sample data and demo logins for the demo day (below). |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
@@ -50,7 +50,9 @@ peaks near 370 MB and mariadb near its 400m cap (300m then). Don't run it during
 
 HTTPS (Abel, with sudo): Cloudflare record `A demo-bpt` **Proxied** first (the origin's 80/443 are closed to the
 internet, only Cloudflare reaches them, so HTTP-01 on a DNS only record times out), then `sudo bash ~/bpt/nginx-demo-bpt.sh` and
-`sudo certbot --nginx -d demo-bpt.smagri.id --redirect` (that domain only).
+`sudo certbot --nginx -d demo-bpt.smagri.id --redirect` (that domain only). `nginx-demo-bpt.sh` runs this once, on a
+first install; every later nginx change is `nginx-bpt.sh` (Gerbang replikasi (P4), below), which needs that
+certificate.
 
 The Administrator password: `grep ^ADMIN_PASSWORD /home/deploy/bpt/.env`, read by the person who needs it, never pasted.
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
@@ -94,8 +96,10 @@ run with `BENCH_CMD="docker compose -f deploy/droplet/docker-compose.yml exec ba
 
 The replication gate (spec §6.2 layers 1-3): nginx on its own port `8443` for `sinkron-bpt.smagri.id`, TLS 1.3 with a
 client certificate from our private CA (CRL on), an allowlist of the on-prem laptop's public IP, exactly the five
-`bpt.replikasi.sumber` endpoints, and the gate secret sent upstream. The same run hardens the demo-bpt vhost (real
-client IP from Cloudflare only, replication and machine paths 404, `Authorization` 403). `nginx-bpt.sh` writes both into
+`bpt.replikasi.sumber` endpoints (each with its one HTTP method; a `cmd` or `sid` query field 404), and the gate secret
+sent upstream; the app's layer 0 refuses the rest nginx cannot see (a `cmd` or `sid` in the body). The same run
+hardens the demo-bpt vhost (real client IP from Cloudflare only, replication and machine paths and `cmd` queries
+naming them 404, `Authorization` 403). `nginx-bpt.sh` writes both into
 one managed region (`# >>> bpt` ... `# <<< bpt`) at the end of `smagri.conf`, replacing certbot's two demo-bpt blocks
 the first time (the certificate paths stay), and the include files into `/etc/nginx/bpt/`. Every other byte of
 `smagri.conf`, sawit's, stays identical: `nginx_bpt.py` proves it on every write. Each run validates every input first,
@@ -225,6 +229,30 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://demo-bpt.smagri.id/login
 ```
 
 Expected: `200`, `200`, `307`, `200`. Anything else: undo step 3 at once, then look.
+
+### 6. Test the gate from the laptop
+
+`uji_gerbang.sh` needs the negative-test fixtures in the CA folder: `tools/ca_replikasi.sh uji ~/bpt-ca` (once; the
+folder stays 0700). That revokes `klien-dicabut` in `~/bpt-ca/crl.pem`, so publish that CRL first ("Renew the CRL",
+below: `ganti-crl`), or the `dicabut` line fails. Then, on the laptop (repo root, the `/etc/hosts` line of step 2 in
+place):
+
+```bash
+tools/uji_gerbang.sh https://sinkron-bpt.smagri.id:8443 ~/bpt-ca --klien laptop-abel --tanpa-batas --utama https://demo-bpt.smagri.id
+```
+
+Expected: every line `ok`, last `uji_gerbang: semua lulus`. A valid call reaches the app; while demo-bpt is still
+mode tunggal it answers 403 `Ditolak. ID …` (layer 0 refuses every mode but sumber):
+
+```bash
+curl -sS --cacert ~/bpt-ca/ca.crt --cert ~/bpt-ca/klien-laptop-abel.crt --key ~/bpt-ca/klien-laptop-abel.key 'https://sinkron-bpt.smagri.id:8443/api/method/bpt.replikasi.sumber.tarik?versi=1&kursor=0'
+```
+
+From an address off the allowlist (a phone hotspot), the firewall drops the connection: curl exits `28` (timeout).
+
+```bash
+curl -sS --connect-timeout 10 --cacert ~/bpt-ca/ca.crt --cert ~/bpt-ca/klien-laptop-abel.crt --key ~/bpt-ca/klien-laptop-abel.key https://sinkron-bpt.smagri.id:8443/ ; echo "exit $?"
+```
 
 ### When the laptop's public IP changes
 

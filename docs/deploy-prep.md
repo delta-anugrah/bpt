@@ -361,7 +361,9 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
      fails), then `nginx -t`, `systemctl reload nginx` (graceful) and `certbot --nginx -d <name>
      --redirect` (that domain only). Cloudflare record Proxied first, then certbot: the origin's 80/443 are closed to the internet (only Cloudflare
      reaches them), so HTTP-01 on a DNS only record times out (sawit's older order, 2026-10-22). These
-     need root: `deploy`'s sudo asks for a password and root SSH is refused, so Abel runs them himself.
+     need root: `deploy`'s sudo asks for a password and root SSH is refused, so Abel runs them himself. That is the
+     first install only: every later change to bpt's nginx part (the replication gate, the hardened vhost, a new IP,
+     a CRL) goes through `deploy/droplet/nginx-bpt.sh` (`deploy/droplet/README.md`, Gerbang replikasi (P4)).
 - **Release like autoerp does**: its `.github/workflows/deploy.yml` (a `v*.*.*` tag builds the image and pushes it to
   ghcr, then over SSH backs up, swaps the tag in `.env`, migrates, and rolls back if unhealthy) and
   `deploy/Containerfile`. bpt's own: `deploy/Containerfile` and `.github/workflows/image.yml` build, check
