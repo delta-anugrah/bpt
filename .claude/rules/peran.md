@@ -34,7 +34,9 @@ on the diff.
   the bengkel (Company and BPT), then one enabled owner per bengkel (exactly Pemilik BPT, scope from `peran.atur`, Paket
   Max by the package) and its machines. Owners create their operators on their own screen (`akun_pemilik`). `make
   setup-cloud`'s owners CSV (`pasang.cloud`) and `seed_demo` are the only other paths. A deactivated bengkel
-  (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and machines are disabled.
+  (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and machines are
+  disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and machines) and
+  refused at sign-in and per request (`akun.bengkel_nonaktif`).
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
   Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User, Paket Max or Mesin BPT: not saved,
   not signed in, an open session ended. `peran.atur` leaves the Paket Max of such a user alone (migrate must not fail). Tunggal

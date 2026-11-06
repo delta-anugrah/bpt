@@ -42,8 +42,11 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
 - **`buat_bengkel`** builds through `setup.pasang_situs(s, contoh=False)`, the seed's own code (Company with no
   accounting, one gudang, Plant Floor with `bpt_data_contoh` 0, the 18 Workstations of `setup.STATIONS`), then the
   package through the Company document (`peran.ubah`). All of it under one savepoint: any failure half way (ERPNext's
-  Company insert, an abbreviation race) rolls everything back, clears ERPNext's messages and answers `GAGAL` ("Gagal
-  memproses. Coba lagi.", class name to bpt.akun.log only, never `frappe.log_error`). The Plant Floor's doc_events log
+  Company insert, an abbreviation race, fewer than 18 Workstations after `pasang_situs`) rolls everything back, clears
+  ERPNext's messages and answers `GAGAL` ("Gagal memproses. Coba lagi.", class name to bpt.akun.log only, never
+  `frappe.log_error`); a deadlock that took the savepoint with it falls back to a full rollback, still `GAGAL`. A code
+  with a leftover Workstation named `<kode>-…` is refused on `kode` before any write (`pasang_situs` skips a station
+  that exists). The Plant Floor's doc_events log
   it and its Workstations for replication and give it its Alokasi row. A real bengkel has no sample retests, stock or
   DOs, and the daily stock closing skips it (`stok.bpt_tutup()`: only `bpt_data_contoh` 1; its sample consumption rates
   would fail every day on an empty gudang).
@@ -59,37 +62,56 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
 - **Machines.** `buat_mesin(plant_floor, nama)`: `mesin.siapkan_mesin(plant_floor, nama, rotasi=False)` (not
   whitelisted, no file, no commit; shared with the bench's `mesin.buat_mesin`). Never a rotation: a name already used at
   that BPT is refused "Nama mesin ini sudah dipakai di BPT ini. Pakai Ganti kunci." and the old key keeps working.
-  `ganti_kunci(email)` rotates (target roles exactly {Mesin BPT}, its BPT a bengkel not deactivated; the old key dies).
-  Both return `{email, kunci: "key:secret"}`.
+  `ganti_kunci(email)` rotates (target roles exactly {Mesin BPT}, its BPT a bengkel not deactivated, both read with
+  locking reads; the old key dies). A rotation re-enables the account, so a machine disabled on its own (its key leaked)
+  is refused "Mesin ini nonaktif." (`Salah` on `email`). Both return `{email, kunci: "key:secret"}`.
 - **Secrets.** A temporary password or `key:secret` is in that one response only: those methods run under
   `akun._tertutup`, typed passwords travel as `pwd_sementara`, no audit line holds one. The bundle shows each once in a
   dialog that only its own button closes (header `pasang.KOP_RAHASIA`, "SIMPAN SEKARANG, tidak ditampilkan lagi"; Salin,
-  and Unduh for a machine key) and drops it on close (variable, DOM, `frappe.last_response`, `frappe.last_request`).
+  and Unduh for a machine key) and drops it on close (variable, DOM, `frappe.last_response`, `frappe.last_request`);
+  a refused submit (a weak typed `pwd_sementara`) clears `frappe.last_request` and `last_response` too.
 - **Package.** `ubah_paket(company, paket)` through the Company document, so `peran.ubah` re-scopes and gives or takes
   Paket Max.
 - **Deactivate.** `aktifkan(company, aktif)` sets `Plant Floor.bpt_nonaktif` (Check, permlevel 1, read only,
   replicated; set by this method only) on each of the company's BPTs through the document (the change log records it,
-  the copy shows the marker). 0: owners, operators and machines disabled (never Administrator or a System Manager) and
-  their sessions ended (`akun._akhiri_sesi`, not Frappe's `clear_sessions`, which commits mid-request). 1: owners and
-  machines come back, operators stay off for the owner to switch on. While deactivated: `mesin.kirim` refuses its
-  machines (`mesin:nonaktif`, a still-valid key included), `akun_pemilik.simpan_user` accepts only `aktif` 0 (audit
-  `nonaktif`), and every bengkel method but `aktifkan`, `ubah_paket` and `daftar` refuses it. Records, the Plant Floor
+  the copy shows the marker). 0: the enabled owners, operators and machines are disabled (never Administrator or a
+  System Manager), marked `User.bpt_nonaktif_bengkel` (Check, permlevel 1, hidden, read only, no_copy; `setup.py`), and
+  their sessions ended (`akun._akhiri_sesi`, before and after the saves). 1: only the marked owners and machines come
+  back; a marked operator stays off for the owner to switch on; every mark is cleared. So an owner or machine disabled
+  on purpose before (a departed owner, a leaked key) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
+  is locked first (`buat_pemilik` and `akun_pemilik.simpan_user` take it too, then read `bpt_nonaktif` with a locking
+  read), the targets and their roles are locking reads (`SQL_AKUN_COMPANY`, `SQL_MESIN_BPT`, `SQL_PERAN_KUNCI`; an
+  account another tab committed while this one waited is outside its snapshot), the documents are loaded
+  `for_update`, and the saves run with `frappe.local.login_manager` set aside (`_TanpaLogout`: Frappe's
+  `User.check_enable_disable` would call `logout`, whose `delete_session` commits mid-request), so a failing save leaves
+  nothing half done. While deactivated: `mesin.kirim` refuses its machines (`mesin:nonaktif`, a still-valid key
+  included), `akun_pemilik.simpan_user` accepts only `aktif` 0 (audit `nonaktif`), `akun.cek_login` and `tolak_sesi`
+  refuse its owners and operators (`akun.bengkel_nonaktif`, audit `tolak:akun-nonaktif`; defense in depth for an
+  account that slipped through), and every bengkel method but `aktifkan`, `ubah_paket` and `daftar` refuses it. Records, the Plant Floor
   and its Workstations stay. Marked "Nonaktif": BPT Live's pin and twin (`api.peta`'s `nonaktif`, `twin.md`), the
-  Alokasi row (`Alokasi Tabung.nonaktif`, follows its Plant Floor, not replicated) and Rekap Harian's Status column.
-  Known gaps: `aktifkan(1)` re-enables owners and machines disabled on purpose earlier; `ganti_kunci` re-enables an
-  individually disabled machine.
-- `daftar` sends each bengkel's owners, operator count and machines (last sent), the registered PTs not yet a bengkel,
+  Alokasi row (`Alokasi Tabung.nonaktif`, follows its Plant Floor, not replicated, permlevel 1 so a Pertamina user who
+  edits the figures can't flip it) and Rekap Harian's Status column (a deactivated bengkel's days; its old days stay).
+- `daftar` sends each bengkel's owners, operator count (column "Operator") and machines (last sent: `SQL_ADA` on the
+  unique `id_mesin` index, then `SQL_TERAKHIR` newest first on `mesin.INDEKS["creation"]` by FORCE INDEX; `_check`
+  EXPLAINs both), the registered PTs not yet a bengkel,
   and `mesin_aktif` (whether `bpt_mesin` is 1 with its gate secret; never the values). The page warns "Endpoint mesin
   belum aktif di server ini." when it is false.
 
 ## Checks
 
 - `bench --site bpt.localhost execute bpt.bengkel._check`: faked cloud (`konfig_uji`), rolled back, needs `seed_demo`.
-  Guards per mode and caller, register (picked, typed, folded names), a half-made bengkel, wrong inputs, one owner and a
-  double click, reset, machine name collision, package, the deactivated bengkel's back doors, no secret in a log.
+  Guards per mode and caller, register (picked, typed, folded names), a half-made bengkel (also a leftover station,
+  fewer than 18 stations, a lost savepoint), wrong inputs, one owner and a double click, reset, machine name collision,
+  the last-sent EXPLAINs, package, the deactivated bengkel's back doors (a login-manager stub whose logout commits and a
+  failing second save: nothing half done; a hand-disabled owner and machine stay off through 0 and 1, `ganti_kunci`
+  refuses the machine; `cek_login`/`tolak_sesi` refuse an owner enabled again by SQL), no secret in a log.
 - `bench --site bpt.localhost execute bpt.bengkel._check_paralel`: the two-tab races with a second DB connection, which
-  commits throwaway users and deletes them; tunggal site with an empty Log Replikasi only.
-- Also replayed elsewhere: `mesin._check_buat`/`_check_kirim` (`siapkan_mesin`, `mesin:nonaktif`),
+  commits throwaway users (and briefly marks SMD deactivated, put back in `finally`) and deletes them: a second owner,
+  e-mail or machine; `aktifkan(0)` disabling an owner, operator and machine committed after its snapshot;
+  `akun_pemilik.simpan_user(aktif=1)` refused after a deactivation committed meanwhile. Tunggal site with an empty Log
+  Replikasi only.
+- Also replayed elsewhere: `alokasi._check_mode` (Pertamina can't flip `Alokasi Tabung.nonaktif` on a faked copy),
+  `mesin._check_buat`/`_check_kirim` (`siapkan_mesin`, `mesin:nonaktif`),
   `akun._check` (typed temporary password), `akun_pemilik._check` (7b, nonaktif), `peran._cek_nonaktif`,
   `pengiriman._cek_tanpa_contoh`, `setup._check_seed` (`pasang_situs`), `blokir._check` (the page per mode and role),
   `petatest` (`?nyata`, `?nonaktif`).

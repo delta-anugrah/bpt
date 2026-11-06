@@ -111,7 +111,13 @@ Check every change against the bypass classes found so far:
     Error Log, boot, a URL, `frappe.last_response` after the dialog closes); a name, abbreviation or code with
     `` < > " ' & ` `` stored (BPT Live and the Pengguna screens draw them); a deactivated bengkel's back doors (an owner
     switching an operator on, a machine posting, a reset or rotation re-enabling an account); a second owner or machine
-    from two tabs; a half-made bengkel left behind.
+    from two tabs; a half-made bengkel left behind. Found 2026-11-06 and fixed (replayed in `bengkel._check`,
+    `_check_paralel`, `alokasi._check_mode`): `aktifkan` committing mid-request through Frappe's logout on a User save
+    (`login_manager` must be set aside); an account committed by another tab while `aktifkan(0)` or
+    `akun_pemilik.simpan_user` waited, missed by a plain (snapshot) read (lock the Company row first, then locking
+    reads); `aktifkan(1)` or `ganti_kunci` re-enabling an account disabled on purpose (only `User.bpt_nonaktif_bengkel`
+    marked ones come back; a disabled machine is refused a rotation); `Alokasi Tabung.nonaktif` at permlevel 0 (Pertamina
+    could flip it). `akun.cek_login`/`tolak_sesi` refuse an owner or operator of a deactivated bengkel (defense in depth).
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`

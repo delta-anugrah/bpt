@@ -135,8 +135,9 @@ date-time, "belum pernah" when none.
 **Deactivate**: sets `Plant Floor.bpt_nonaktif` (Abel's answer B below) and disables every account of the company
 (owner, operators, machines: `enabled` 0, sessions ended, machine keys stop working because a disabled user fails
 auth). Records, the Plant Floor and the Workstations stay, so BPT Live and Pertamina's copy keep the history, with
-a "Nonaktif" marker. Reactivate clears the field and re-enables owner and machines only; operators stay disabled
-until the owner turns them back on. The package
+a "Nonaktif" marker. Reactivate clears the field and re-enables owner and machines only, and only those the
+deactivation switched off (`User.bpt_nonaktif_bengkel`; one disabled on purpose before stays off, leak hunt
+2026-11-06); operators stay disabled until the owner turns them back on. The package
 (`Company.bpt_paket`) is edited in the list (Pro/Max select) and saves through the Company document, so
 `peran.ubah` re-scopes Paket Max as today.
 
