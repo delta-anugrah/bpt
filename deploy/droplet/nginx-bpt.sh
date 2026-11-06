@@ -4,7 +4,8 @@
 # stays identical), plus the include files in /etc/nginx/bpt/. Replaces nginx-demo-bpt.sh for every later change.
 # Runbook: deploy/droplet/README.md, "Gerbang replikasi (P4)". Abel runs it with sudo; nobody else runs root there.
 #
-# Usage (as root, from the unpacked bundle ~/bpt/kode, which keeps the repo's layout):
+# Usage (as root, from the code bundle unpacked by root into /opt/bpt-nginx, the repo's layout; as root it refuses a
+# bundle that is not root's or is group/other writable):
 #   sudo bash nginx-bpt.sh pasang <folder>      install the gate: <folder> holds replikasi-ca.crt, replikasi-crl.pem,
 #                                               replikasi-server.crt, replikasi-server.key, gerbang (48 lowercase hex)
 #                                               and izin (one address per line, each a single /32 or /128)
@@ -16,7 +17,9 @@
 # Parameters (env, defaults): HOST=sinkron-bpt.smagri.id PORT=8443 SITUS=demo-bpt.smagri.id HULU=http://127.0.0.1:8090
 # (sudo drops env: pass them as `sudo PORT=... bash nginx-bpt.sh ...`).
 #
-# Fail closed, in this order: every input is validated before anything is touched; `nginx -t` must pass BEFORE any
+# Fail closed, in this order: the lock; each input copied ONCE (no symlink, no FIFO, <= 64 KB) into a root-only folder
+# and only that copy validated and installed (no TOCTOU on the deploy-writable source); every input is validated before
+# anything is touched; `nginx -t` must pass BEFORE any
 # change (a config that is already broken is not ours to touch); then the run's backup folder
 # /root/bpt-nginx.bak-<time>.<x> (0700) takes smagri.conf and the previous /etc/nginx/bpt (or a marker that there was
 # none), the new files are swapped in, `nginx -t` runs again, and only then `systemctl reload nginx` (never restart).
@@ -58,6 +61,7 @@ DIMUAT=0
 ALASAN=""
 RUN=""
 KUNCI=""
+MASUK=""
 SELESAI_OK=0
 
 pesan() { printf '%s\n' "$*"; }
@@ -72,7 +76,7 @@ gagal() {
 }
 
 pakai() {
-	sed -n '7,17p' "$0" | sed 's/^# \{0,1\}//' >&2
+	sed -n '7,18p' "$0" | sed 's/^# \{0,1\}//' >&2
 	exit 2
 }
 
@@ -171,6 +175,33 @@ elif perintah == "sisa-sama":
     except ValueError as galat:
         tolak("bentuk file tidak dikenali: %s" % galat)
     sys.exit(0 if sama else 1)
+elif perintah == "salin":
+    # one read of an input, never through a symlink, never blocking on a FIFO, at most 64 KB; the copy is what gets
+    # validated and installed, so a file swapped in the source folder afterwards changes nothing
+    import os, stat
+    sumber, tujuan = argumen
+    try:
+        fd = os.open(sumber, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as galat:
+        tolak("berkas tidak ada, symlink, atau tidak bisa dibuka: %s (%s)" % (sumber, galat.strerror))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            tolak("bukan file biasa: " + sumber)
+        data = b""
+        while len(data) <= 65536:
+            potong = os.read(fd, 65537 - len(data))
+            if not potong:
+                break
+            data += potong
+    finally:
+        os.close(fd)
+    if not data:
+        tolak("berkas kosong: " + sumber)
+    if len(data) > 65536:
+        tolak("berkas terlalu besar: " + sumber)
+    keluar = os.open(tujuan, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(keluar, "wb") as f:
+        f.write(data)
 elif perintah == "cek-wilayah":
     # nginx_bpt.ganti on the text only, nothing written: the shape is refused before any change
     e = editor(argumen[0])
@@ -211,6 +242,17 @@ siapkan_mode() {
 		for v in CONF DIR_BPT DIR_CADANGAN NGINX_CMD OPENSSL; do
 			[ -z "${!v:-}" ] || tolak "variabel $v hanya untuk uji lokal tanpa root; jalankan tanpa variabel itu."
 		done
+		# root never runs code another user can change: the bundle and every folder above it must be root's and not
+		# group or other writable (install it to /opt/bpt-nginx, README), else editing ~deploy's copy would mean root
+		local bundel p salah
+		bundel=$(cd "$SINI/../.." && pwd -P)
+		salah=$(find "$bundel" \( ! -user root -o -perm -0020 -o -perm -0002 \) -print -quit)
+		p=$bundel
+		while [ -z "$salah" ] && [ "$p" != / ]; do
+			p=$(dirname "$p")
+			salah=$(find "$p" -maxdepth 0 \( ! -user root -o -perm -0020 -o -perm -0002 \) -print)
+		done
+		[ -z "$salah" ] || tolak "paket kode harus milik root dan tidak bisa ditulis grup atau orang lain ($salah). Pasang dulu ke /opt/bpt-nginx (README, Gerbang replikasi)."
 		CONF=/etc/nginx/sites-available/smagri.conf
 		DIR_BPT=$DIR_RENDER
 		DIR_CADANGAN=/root
@@ -278,9 +320,10 @@ muat_ulang() {
 		pesan "UJI: systemctl reload nginx dilewati."
 		return 0
 	fi
-	# often called in a `||` list, where errexit is off inside the function: every step returns explicitly
-	systemctl reload nginx || return 1
+	# set before the attempt: a reload that half-failed still makes the restore reload the tested old config back
+	# (harmless when nothing changed). Often called in a `||` list, where errexit is off: returns explicitly.
 	DIMUAT=1
+	systemctl reload nginx || return 1
 }
 
 port_mendengar() {
@@ -326,10 +369,24 @@ periksa_crl() {
 	CRL_HARI=$hari
 }
 
-# validates the whole folder and leaves the derived include lines in IZIN_BARIS, GERBANG_BARIS
+# Copies each input ONCE into a fresh root-only folder (MASUK, under DIR_CADANGAN, after the lock): every later check
+# and the install read only these copies, so swapping a file in the deploy-writable source folder between the check
+# and the install (TOCTOU) cannot put an unvalidated file into /etc/nginx/bpt. Removed by the EXIT trap.
+salin_masuk() { # <folder> <name>...
+	local d=$1 f
+	shift
+	[ -d "$d" ] && [ ! -L "$d" ] || tolak "folder tidak ada: $d"
+	MASUK=$(mktemp -d "$DIR_CADANGAN/bpt-nginx.masuk.XXXX")
+	chmod 700 "$MASUK"
+	for f in "$@"; do
+		bantu salin "$d/$f" "$MASUK/$f" || tolak "berkas masukan ditolak: $d/$f"
+		berkas_masuk "$MASUK/$f"
+	done
+}
+
+# validates the copied folder and leaves the derived include lines in IZIN_BARIS, GERBANG_BARIS
 periksa_folder() {
 	local d=$1 f ca crt key rahasia
-	[ -d "$d" ] && [ ! -L "$d" ] || tolak "folder tidak ada: $d"
 	for f in replikasi-ca.crt replikasi-crl.pem replikasi-server.crt replikasi-server.key gerbang izin; do
 		berkas_masuk "$d/$f"
 	done
@@ -458,21 +515,33 @@ pulihkan() {
 		pesan "GAGAL: ${ALASAN:-galat tak terduga}. smagri.conf dan $DIR_BPT dikembalikan dari $RUN, tetapi nginx -t tetap menolak: periksa manual, jangan reload." >&2
 		return
 	fi
+	local muat="nginx tidak di-reload"
 	if [ "$DIMUAT" = 1 ]; then
-		muat_ulang && pesan "nginx di-reload kembali ke konfigurasi sebelumnya." >&2
+		if muat_ulang; then
+			muat="nginx di-reload ke konfigurasi lama"
+		else
+			muat="RELOAD KE KONFIGURASI LAMA GAGAL: jalankan sudo systemctl reload nginx, lalu periksa journalctl -u nginx"
+		fi
 	fi
-	pesan "GAGAL: ${ALASAN:-galat tak terduga}. smagri.conf dan $DIR_BPT dikembalikan dari $RUN; nginx -t lulus$([ "$DIMUAT" = 1 ] && printf ', nginx di-reload ke konfigurasi lama' || printf ', nginx tidak di-reload')." >&2
+	pesan "GAGAL: ${ALASAN:-galat tak terduga}. smagri.conf dan $DIR_BPT dikembalikan dari $RUN; nginx -t lulus, $muat." >&2
 }
 
 akhir() {
 	local kode=$?
 	set +e
-	trap - EXIT INT TERM HUP
+	# a second Ctrl-C or TERM must not cut the restore short: ignored until the script exits (children inherit it)
+	trap '' INT TERM HUP
+	trap - EXIT ERR
 	if [ "$kode" != 0 ] && [ "$BERUBAH" = 1 ] && [ "$SELESAI_OK" = 0 ]; then
 		pulihkan
 		kode=1
 	fi
 	if [ -n "$RUN" ] && [ -d "$RUN/baru" ]; then mv "$RUN/baru" "$RUN/baru.tidak-dipakai"; fi
+	# the input copies: what got installed now lives in /etc/nginx/bpt (and the run folder keeps the old set)
+	if [ -n "$MASUK" ] && [ -d "$MASUK" ]; then
+		rm -f "$MASUK"/*
+		rmdir "$MASUK"
+	fi
 	if [ -n "$KUNCI" ]; then rmdir "$KUNCI" 2>/dev/null; fi
 	exit "$kode"
 }
@@ -512,12 +581,13 @@ render_wilayah() { # <output> <with replication 0|1>
 
 pasang() {
 	[ $# = 1 ] || pakai
-	local d=$1
+	kunci
+	salin_masuk "$1" replikasi-ca.crt replikasi-crl.pem replikasi-server.crt replikasi-server.key gerbang izin
+	local d=$MASUK
 	periksa_folder "$d"
 	cf_baris
 	le_ada
 	periksa_port
-	kunci
 	prapemeriksaan
 	buka_run
 	render_wilayah "$RUN/wilayah.conf" 1
@@ -557,13 +627,16 @@ ganti_ip() {
 ganti_crl() {
 	[ $# = 1 ] || pakai
 	butuh_terpasang replikasi-ca.crt
-	berkas_masuk "$1"
-	periksa_crl "$1" "$DIR_BPT/replikasi-ca.crt"
 	kunci
+	# the file name is free (e.g. ~/bpt/crl.pem); copied once like pasang's inputs, then only the copy is used
+	salin_masuk "$(dirname "$1")" "$(basename "$1")"
+	local crl
+	crl=$MASUK/$(basename "$1")
+	periksa_crl "$crl" "$DIR_BPT/replikasi-ca.crt"
 	prapemeriksaan
 	buka_run
 	salin_hidup
-	salin_baru "$1" replikasi-crl.pem 644
+	salin_baru "$crl" replikasi-crl.pem 644
 	tukar_dir
 	terapkan "CRL diganti (berlaku $CRL_HARI hari)"
 }
@@ -637,7 +710,8 @@ esac
 siapkan_mode "$perintah" "$@"
 periksa_parameter
 trap akhir EXIT
-trap 'exit 130' INT TERM HUP
+# the handler ignores further signals at once, so a second Ctrl-C cannot interrupt the restore in the EXIT trap
+trap 'trap "" INT TERM HUP; exit 130' INT TERM HUP
 # an unexpected failing command names itself in the GAGAL line (an explicit gagal sets ALASAN first)
 trap '[ -n "$ALASAN" ] || ALASAN="perintah gagal di baris $LINENO: $BASH_COMMAND"' ERR
 case $perintah in

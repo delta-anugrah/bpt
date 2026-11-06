@@ -101,7 +101,10 @@ the first time (the certificate paths stay), and the include files into `/etc/ng
 `smagri.conf`, sawit's, stays identical: `nginx_bpt.py` proves it on every write. Each run validates every input first,
 refuses if `nginx -t` already fails, keeps a backup folder `/root/bpt-nginx.bak-<time>.<x>` (smagri.conf and the
 previous `/etc/nginx/bpt`), tests again and reloads (never restarts); any failure puts both back and prints
-`GAGAL: ... dikembalikan`. Placeholders below: `<IP-LAPTOP>` the laptop's public IPv4 (`curl -4 -s
+`GAGAL: ... dikembalikan`. Inputs are copied once into a root-only folder and only those copies are checked and
+installed. Don't run it while a certbot run (`certbot renew`, `certbot --nginx`, the systemd timer's run) or a sawit edit
+of `smagri.conf` is in progress: they write the same file (check `systemctl status certbot.timer` / ask sawit first).
+Placeholders below: `<IP-LAPTOP>` the laptop's public IPv4 (`curl -4 -s
 https://www.cloudflare.com/cdn-cgi/trace | grep ^ip=`), `<IP-DROPLET>` the droplet's address, `<ssh-droplet>` the SSH
 alias that logs in as `deploy`. None of them, the secret or a key ever goes into git or a chat.
 
@@ -112,11 +115,21 @@ the two files `render.py` reads its endpoint list from, in the repo's layout):
 
 ```bash
 [ -f ~/bpt-ca/gerbang ] || (umask 077; openssl rand -hex 24 > ~/bpt-ca/gerbang)
-git archive --format=tar.gz -o /tmp/bpt-nginx.tgz HEAD deploy/droplet/nginx-bpt.sh deploy/droplet/nginx_bpt.py \
-  deploy/nginx bpt/replikasi/sumber.py tools/gerbang_dev.py
+git -c tar.umask=0022 archive --format=tar.gz -o /tmp/bpt-nginx.tgz HEAD deploy/droplet/nginx-bpt.sh \
+  deploy/droplet/nginx_bpt.py deploy/nginx bpt/replikasi/sumber.py tools/gerbang_dev.py
 scp /tmp/bpt-nginx.tgz <ssh-droplet>:bpt/ && rm /tmp/bpt-nginx.tgz
-ssh <ssh-droplet> 'mkdir -p ~/bpt/kode && tar -xzf ~/bpt/bpt-nginx.tgz -C ~/bpt/kode && rm ~/bpt/bpt-nginx.tgz'
 ```
+
+On the droplet (Abel), root unpacks it into a root-owned folder, so root never runs code `deploy` could change
+(`nginx-bpt.sh` refuses to run as root from a bundle that is not root's or is group/other writable). The same two lines
+update it later:
+
+```bash
+sudo install -d -o root -g root -m 0755 /opt/bpt-nginx
+sudo tar -xzf ~/bpt/bpt-nginx.tgz -C /opt/bpt-nginx --no-same-owner --no-same-permissions && rm ~/bpt/bpt-nginx.tgz
+```
+
+Undo (after the rollback below, when nothing uses it any more): `sudo mv /opt/bpt-nginx /root/bpt-nginx.lama`.
 
 ### 1. Firewall: port 8443 from the laptop only
 
@@ -168,21 +181,25 @@ cp ~/bpt-ca/server-sinkron-bpt.smagri.id.crt "$U/replikasi-server.crt"
 cp ~/bpt-ca/server-sinkron-bpt.smagri.id.key "$U/replikasi-server.key"
 cp ~/bpt-ca/gerbang "$U/gerbang"
 printf '%s/32\n' '<IP-LAPTOP>' > "$U/izin"
-ssh <ssh-droplet> 'mkdir -m 700 ~/bpt/gerbang'
+ssh <ssh-droplet> 'mkdir -p -m 700 ~/bpt/gerbang && chmod 700 ~/bpt/gerbang && rm -f ~/bpt/gerbang/*'
 scp "$U"/* <ssh-droplet>:bpt/gerbang/
 rm "$U"/* && rmdir "$U"
 ```
 
-On the droplet (Abel):
+On the droplet (Abel). The copies of the key and the secret are shredded only after a successful `pasang`; on a refusal
+they stay for a corrected retry, and the second line removes them when you stop:
 
 ```bash
-sudo bash ~/bpt/kode/deploy/droplet/nginx-bpt.sh pasang ~/bpt/gerbang
-shred -u ~/bpt/gerbang/replikasi-server.key ~/bpt/gerbang/gerbang && rm ~/bpt/gerbang/* && rmdir ~/bpt/gerbang
+sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh pasang ~/bpt/gerbang && shred -u ~/bpt/gerbang/replikasi-server.key ~/bpt/gerbang/gerbang && rm -f ~/bpt/gerbang/* && rmdir ~/bpt/gerbang
+```
+
+```bash
+shred -u ~/bpt/gerbang/replikasi-server.key ~/bpt/gerbang/gerbang; rm -f ~/bpt/gerbang/*; rmdir ~/bpt/gerbang
 ```
 
 Expected: `OK: gerbang replikasi sinkron-bpt.smagri.id:8443 dan vhost demo-bpt.smagri.id terpasang ...` and the backup
 folder. Note that folder: the first run's is the pre-P4 state. Undo: `sudo bash
-~/bpt/kode/deploy/droplet/nginx-bpt.sh balik /root/bpt-nginx.bak-<first run>` (certbot's demo-bpt blocks back,
+/opt/bpt-nginx/deploy/droplet/nginx-bpt.sh balik /root/bpt-nginx.bak-<first run>` (certbot's demo-bpt blocks back,
 `/etc/nginx/bpt` gone; refused if sawit changed their part since, then use `cabut-replikasi`, below).
 
 ### 4. certbot still renews demo-bpt
@@ -210,11 +227,11 @@ The old IP stops working at all three layers (firewall drop, nginx 403, the clou
 stops. Change all three, then test:
 
 1. Firewall: add the rule for `<IP-BARU>` (step 1), then delete the old one.
-2. nginx: `sudo bash ~/bpt/kode/deploy/droplet/nginx-bpt.sh ganti-ip <IP-BARU>/32` (replaces the whole allowlist; list
+2. nginx: `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh ganti-ip <IP-BARU>/32` (replaces the whole allowlist; list
    several addresses to allow more than one).
 3. The cloud's site config `bpt_replikasi_klien` (only once the cloud runs mode sumber): its `ip` list for the laptop's
-   user, `docker compose exec backend bench --site demo-bpt.smagri.id set-config -p bpt_replikasi_klien '<JSON with
-   the new ip>'` (the JSON shape: `.claude/rules/replikasi.md`; keep the `sidik` as it is).
+   user, `cd ~/bpt && docker compose exec backend bench --site demo-bpt.smagri.id set-config -p bpt_replikasi_klien
+   '<JSON with the new ip>'` (the JSON shape: `.claude/rules/replikasi.md`; keep the `sidik` as it is).
 
 ### Renew the CRL (every 3 weeks)
 
@@ -228,7 +245,7 @@ scp ~/bpt-ca/crl.pem <ssh-droplet>:bpt/crl.pem
 ```
 
 ```bash
-sudo bash ~/bpt/kode/deploy/droplet/nginx-bpt.sh ganti-crl ~/bpt/crl.pem && rm ~/bpt/crl.pem
+sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh ganti-crl ~/bpt/crl.pem && rm ~/bpt/crl.pem
 ```
 
 `ganti-crl` checks the CRL against the installed CA and its date, tests and reloads. After `ca_replikasi.sh cabut` the
@@ -238,17 +255,26 @@ same two steps publish the revocation. The server certificate (90 days) is renew
 ### Cloudflare's ranges
 
 `deploy/nginx/cloudflare-ips.txt` is refreshed by hand (its header has the commands and the date). After a change: a new
-bundle (before step 1), then `sudo bash ~/bpt/kode/deploy/droplet/nginx-bpt.sh cloudflare`.
+bundle (before step 1), then `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh cloudflare`.
 
 ### Rollback
 
-- One change back: `sudo bash ~/bpt/kode/deploy/droplet/nginx-bpt.sh balik /root/bpt-nginx.bak-<that run>` (each run
+- One change back: `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh balik /root/bpt-nginx.bak-<that run>` (each run
   prints its folder; `sudo ls -d /root/bpt-nginx.bak-*` lists them). It refuses when sawit's part of `smagri.conf`
   changed since that backup, so their later edits are never undone.
-- Close the gate, keep the demo: `sudo bash ~/bpt/kode/deploy/droplet/nginx-bpt.sh cabut-replikasi` (the region keeps
+- Close the gate, keep the demo: `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh cabut-replikasi` (the region keeps
   only the demo-bpt vhost; the keys, the secret and the allowlist move to that run's backup folder). Then undo steps 1
   and 2.
-- A parameter other than the default: `sudo PORT=<port> bash ~/bpt/kode/deploy/droplet/nginx-bpt.sh ...` (also `HOST`,
+- Prune old backups after rotating the server key or the gate secret (each `/root/bpt-nginx.bak-*` holds the
+  `/etc/nginx/bpt` of its time: old keys and secrets). Keep the first one (pre-P4, `balik` needs it) and the latest; for
+  each other one:
+
+  ```bash
+  sudo ls -d /root/bpt-nginx.bak-*
+  sudo find /root/bpt-nginx.bak-<old> -type f -exec shred -u {} + && sudo rm -r /root/bpt-nginx.bak-<old>
+  ```
+
+- A parameter other than the default: `sudo PORT=<port> bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh ...` (also `HOST`,
   `HULU`; `SITUS` must stay demo-bpt.smagri.id).
 
 The dry run of every path is local only: `nginx-bpt.sh`'s header (`CONF`, `DIR_BPT`, `DIR_CADANGAN`, `NGINX_CMD` with
@@ -259,7 +285,7 @@ The dry run of every path is local only: `nginx-bpt.sh`'s header (`CONF`, `DIR_B
 1. Cloudflare: delete the `demo-bpt` record (and `sinkron-bpt`, if step 2 made one; else the laptop's `/etc/hosts` line).
 2. Abel, with sudo: remove bpt's part of `/etc/nginx/sites-available/smagri.conf`: the managed region `# >>> bpt` ...
    `# <<< bpt` (or, if P4 was never installed, the `demo-bpt.smagri.id` blocks `nginx-demo-bpt.sh` appended; its backup
-   is in `/root/smagri.conf.bak-*`), move `/etc/nginx/bpt` to `/root`, delete the firewall rule for 8443,
+   is in `/root/smagri.conf.bak-*`), move `/etc/nginx/bpt` and `/opt/bpt-nginx` to `/root`, delete the firewall rule for 8443,
    `nginx -t && systemctl reload nginx`, `certbot delete --cert-name demo-bpt.smagri.id`.
 3. `cd ~/bpt && docker compose --profile setup down -v && rm -rf ~/bpt`, as `deploy`.
 4. Check that `app.`, `demo.` and `demo-autograde.smagri.id` still answer and `docker ps` shows only their containers.
