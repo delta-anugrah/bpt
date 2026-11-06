@@ -244,6 +244,12 @@ def ensure_setup():
 	make_property_setter("Warehouse", None, "default_view", "List", "Select", for_doctype=True)
 	for field in ("account", "is_group"):  # accounting, and the root folder the list hides anyway
 		make_property_setter("Warehouse", field, "in_list_view", 0, "Check", validate_fields_for_doctype=False)
+	# the same for Company: its Tree view is refused (blokir.bundle.js POHON_TOLAK), so /desk/company was "not found" and
+	# Administrator had no way from the menu to a company's package (BPT sidebar "Perusahaan (Paket)", tunggal only)
+	make_property_setter("Company", None, "default_view", "List", "Select", for_doctype=True)
+	make_property_setter("Company", "bpt_paket", "in_list_view", 1, "Check", validate_fields_for_doctype=False)
+	for field in ("parent_company", "accounts_frozen_till_date", "role_allowed_for_frozen_entries"):  # accounting
+		make_property_setter("Company", field, "in_list_view", 0, "Check", validate_fields_for_doctype=False)
 	default = frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")
 	for company in _perusahaan_setup(default):  # after the setup wizard
 		_tanpa_akuntansi(company)
