@@ -88,8 +88,11 @@ def boleh(doc, ptype=None, user=None) -> bool:
 
 def sinkron() -> int:
 	"""A row for every BPT that has none yet (idempotent, every migrate); never touches an allocation or annealing. A BPT
-	with records keeps its link and MOR in step with its Plant Floor."""
-	ada = {n.upper(): n for n in frappe.get_all(DT, pluck="name")}
+	with records keeps its link and MOR in step with its Plant Floor. Names match by `bengkel.lipat_nama` (spaces
+	trimmed and collapsed, upper case), the fold the Bengkel Baru screen refuses a typed name by (Abel 2026-11-06)."""
+	from bpt.bengkel import lipat_nama  # bengkel imports this module
+
+	ada = {lipat_nama(n): n for n in frappe.get_all(DT, pluck="name")}
 	# a renamed Plant Floor keeps its row (Frappe renames the link, not the row): match the link first
 	per_pf = dict(frappe.get_all(DT, filters={"plant_floor": ("is", "set")}, fields=["plant_floor", "name"], as_list=True))
 	baru = 0
@@ -97,17 +100,17 @@ def sinkron() -> int:
 	def tambah(bpt, mor, plant_floor=None):
 		nonlocal baru
 		frappe.get_doc({"doctype": DT, "bpt": bpt, "mor": mor, "plant_floor": plant_floor}).insert(ignore_permissions=True)
-		ada[bpt.upper()] = bpt
+		ada[lipat_nama(bpt)] = bpt
 		baru += 1
 
 	for pf in frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_mor"], order_by="creation"):
-		nama = per_pf.get(pf.name) or ada.get(pf.name.upper())
+		nama = per_pf.get(pf.name) or ada.get(lipat_nama(pf.name))
 		if not nama:
 			tambah(pf.name, pf.bpt_mor, pf.name)
 		elif tuple(frappe.db.get_value(DT, nama, ["plant_floor", "mor"])) != (pf.name, pf.bpt_mor):
 			frappe.db.set_value(DT, nama, {"plant_floor": pf.name, "mor": pf.bpt_mor})
 	for t in terdaftar():
-		if t["nama"].upper() not in ada:
+		if lipat_nama(t["nama"]) not in ada:
 			tambah(t["nama"], f"MOR {t['mor']}")
 	return baru
 
