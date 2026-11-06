@@ -70,6 +70,36 @@ ports) or fix the script.
   `sudah`). Prints `baru/sudah/tolak` per kiriman; exit 1 on any `tolak` or HTTP other than 200, 2 on bad arguments or
   key file. It commits real rows: the docstring has the cleanup commands (only `TIRUAN` rows). On this Mac:
   `--url http://127.0.0.1:8001 --host bpt.localhost`. TLS is always verified.
+- `tools/ca_replikasi.sh init|server|klien|cabut|crl|uji|sidik|periksa` (P4): the PRIVATE CA behind the real nginx mTLS
+  gate (unlike `ca_dev.sh`, with an `openssl ca` database, so it revokes and publishes a CRL). Folder (0700, keys 0600,
+  never inside a git repo): `ca.{key,crt}` (CN `BPT Replikasi CA`, 825 days, pathlen 0), `server-<host>.{key,crt}`
+  (serverAuth, SAN DNS only), `klien-<cn>.{key,crt}` (clientAuth; prints its `sidik`), `crl.pem` (30 days: `crl`
+  re-issues it, `cabut` revokes then re-issues), all EC P-256 with both key identifiers, leaves 90 days. `uji` makes the
+  negative-test fixtures (`klien-kedaluwarsa`, `klien-dicabut`, `liar/` with another CA's `klien-liar`), needed by
+  `uji_gerbang.sh`: on the production folder (`~/bpt-ca`, kept 0700) run it only for the droplet check
+  (`deploy/droplet/README.md`, Gerbang replikasi step 6). It revokes `klien-dicabut` in that CA's `crl.pem`, so on the
+  droplet the `dicabut` check fails until `nginx-bpt.sh ganti-crl` has published that CRL. `periksa <new scratch folder>` is the self-test (ends `periksa: lulus`). It refuses an
+  existing `ca.key`, an existing leaf and a name outside `[a-z0-9.-]`. Keep `ca.key` off the server.
+- `tools/nginx_lokal.sh naik <ca folder> [--gema] [--izin <cidr>]` / `turun` (P4, LOCAL TEST ONLY): the real nginx gate
+  in Docker (container `bpt-nginx-uji`, `nginx:$NGINX_VERSI-alpine`, the version is one variable at the top), config from
+  `deploy/nginx/render.py`. Replication on `127.0.0.1:${PORT:-8443}` (server name `localhost`), the main vhost on plain
+  HTTP `127.0.0.1:${PORT_UTAMA:-8444}` (stands in for Cloudflare), upstream `http://host.docker.internal:8001` with Host
+  `cloud.localhost`, or nginx's internal echo with `--gema` (no bench needed). A missing `server-localhost.*` is issued
+  with `ca_replikasi.sh server`, a missing `gerbang` secret generated; include files go to `<ca folder>/nginx/`. The
+  allowlist and `cloudflare.conf` default to the Docker gateway address the container sees (printed). Runs `nginx -t` in
+  a throwaway container first. Needs Docker Desktop running. `uji-kosong <ca folder>` proves the gate fails closed:
+  with an empty `replikasi-gerbang.conf` (it holds `set $bpt_gerbang "<48 hex>";`) `nginx -t` must refuse (scratch copy).
+- `tools/uji_gerbang.sh <base-url> <ca folder> [--gema] [--utama <url>] [--host <name>] [--klien <cn>] [--tanpa-batas]
+  [--ip <addr>] [--izin]` (P4): the gate's negative and header checks against any base URL (local or the droplet): no
+  certificate, another CA, expired, revoked (400 each), TLS 1.2 (curl 35), other paths incl. encoded and dotted (404),
+  a `cmd` or `sid` query field in any case or percent-encoding (404), PUT/DELETE/POST on `tarik` and GET on `alokasi`
+  (403), 3 MB body (413), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers the
+  upstream sees and the copy's own GET/POST still passing with their query, and with `--utama` the main vhost
+  (replication and machine paths 404, `/?cmd=bpt.replikasi…`/`bpt.mesin…` 404, `Authorization` 403, with `--gema` every
+  `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist checks (403 on a gate
+  path, an unknown path and a `cmd` query; after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
+  certificate's name). One line per check, exit 1 on any failure. Local run:
+  `tools/nginx_lokal.sh naik <f> --gema && tools/uji_gerbang.sh https://127.0.0.1:8443 <f> --gema --utama http://127.0.0.1:8444`.
 - `tools/ca_dev.sh <folder>`, `python3.14 tools/gerbang_dev.py ...`, `tools/e2e_salinan.sh siapkan|uji <folder>`: the
   two-site replication test (P3 Task 13), DEV ONLY. `ca_dev.sh` makes a throwaway CA, a server certificate for
   `localhost` and a client certificate `onprem` (EC P-256, both key identifiers: Python 3.13+ refuses a certificate
@@ -78,7 +108,7 @@ ports) or fix the script.
   (stdlib only): listens on 127.0.0.1 only, TLS with a client certificate from that CA required, forwards only
   `/api/method/bpt.replikasi.sumber.<tarik|ringkasan|daftar|ambil|alokasi>` to `--ke` with `--host`, overwrites
   `X-BPT-Gerbang`, `X-BPT-Sertifikat` (escaped PEM) and `X-BPT-IP` (the peer) and drops `X-Forwarded-*`,
-  `X-Real-IP` and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
+  `X-Real-IP`, `Cookie` (like nginx's `Cookie ""`) and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
   needs the MariaDB root password; `--db-host 127.0.0.1 --db-port 3307`, how: `/setup-bench` section 6):
   `cloud.localhost` (bpt_mode sumber) and `onprem.localhost` (salinan), erpnext, the wizard WITHOUT a user
   (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
@@ -97,7 +127,8 @@ ports) or fix the script.
   and Dasbor Proses on the copy counts the day as SQL does. The account, `bpt_mesin` and the key files go at the end
   (also on failure); the retests stay, and every run has a new seed. The cloud requires the gate secret while
   machines are on (in every mode), so step 8 also sets `bpt_mesin_gerbang` from a 0600 file (`gerbang_mesin` in the folder) and
-  `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin` (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. Check 9, the cloud's accounts (spec §7.2): an SMD owner
+  `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin` (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. Checks 8 and 10 post to `$WEB` (the bench) directly, in `dev` and
+  `nginx` mode alike; `bpt_mesin` 1 and `bpt_mesin_gerbang` are set on the dev cloud only for them. Check 9, the cloud's accounts (spec §7.2): an SMD owner
   (`peran.atur`, temporary password from `akun.beri_sandi_sementara` through a 0600 file) signs in with /login's step 1
   carrying `qrcode.kunci` and an OTP made from that key, changes the password in Desk's dialog, opens
   `/desk/pengguna-bengkel` with no dialog; through `akun_pemilik` it makes an SMD operator and its temporary password,
@@ -121,6 +152,19 @@ ports) or fix the script.
   deleted not archived: 18 Workstations would trip the archive brake) and on the cloud (retests, cylinders, machine,
   Workstations, Plant Floor, Company and its gudang; the registered PT's Alokasi row put back unlinked), `bpt_mesin` 0,
   the files. About 2 minutes. `MULAI=6` starts at a later check.
+  `GERBANG=nginx` (default `dev`) puts the real nginx of `nginx_lokal.sh` (Docker, container `bpt-nginx-uji`, removed on
+  exit; check 5's gate down and up removes the container and creates it again, re-rendering the config and running
+  `nginx -t` each time) in place of `gerbang_dev.py`, over a `ca_replikasi.sh` folder
+  instead of a `ca_dev.sh` one: `ca_replikasi.sh init <f>`, `server <f> localhost`, `klien <f> onprem`, then
+  `GERBANG=nginx tools/e2e_salinan.sh siapkan <f>` (makes the missing `gerbang` secret, and lists the Docker gateway
+  address, not 127.0.0.1, as the client's ip: that is the peer nginx sees) and `GERBANG=nginx tools/e2e_salinan.sh uji <f>`.
+  The upstream is the bench on `host.docker.internal:8001`, fixed in `nginx_lokal.sh`: leave `WEB` at its default in
+  nginx mode (it steers the script's own browser and API calls and the machine posts of checks 8 and 10, which go
+  straight to the bench, never through nginx: the main vhost never serves `mesin.kirim` and the `mesin.<domain>` block
+  is not built, `.claude/rules/replikasi.md` P4 Still open), and `bench start` must run, with its Redis cache (13001): a
+  dead cache makes `tarik` answer 500 (`sumber:500 http`, `muat_awal` gagal) and a dead web server a 502
+  (`sumber:502 http`). A `ca_replikasi.sh cabut` run (the revocation timing in replikasi.md) revokes that folder's
+  `klien-onprem`, so the next nginx run needs a fresh folder. Check 7 needs `npm ci` in this checkout's `tools/` (a new worktree has no `node_modules`).
   `tools/e2e_salinan.sh crawl <folder>` is the copy's Desk crawl: three accounts made through `akun` (a Pertamina
   user, a Pertamina MOR user of MOR 3, a throwaway Admin Pertamina that creates them) sign in for real (password, OTP,
   `ganti_sandi`), plus Administrator by session, and `desk_crawl.mjs` (env `CRAWL_SITE`, `CRAWL_RAHASIA_FILE`,

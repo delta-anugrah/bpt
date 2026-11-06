@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# HISTORY ONLY: superseded by deploy/droplet/nginx-bpt.sh (P4), which manages bpt's nginx part from now on. Don't run.
 # Adds the demo-bpt.smagri.id server block to the droplet's shared nginx file (sawit's rule: one file, every domain),
 # after a backup, and reloads nginx only if `nginx -t` passes; otherwise the file is put back. Run with sudo:
 #   sudo bash ~/bpt/nginx-demo-bpt.sh

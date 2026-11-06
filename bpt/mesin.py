@@ -967,11 +967,14 @@ def _check_wsgi():
 		gerbang=GERBANG_UJI,  # the secret nginx adds; None sends no header
 		sumber_auth=None,
 		kuki=None,
+		gerbang_replikasi=None,  # the replication gate's secret (sumber.saring_gerbang, layer 0)
 		**json_body,
 	):
 		env = {"HTTP_HOST": site, "HTTP_X_FORWARDED_FOR": "127.0.0.1"}
 		if auth:
 			env["HTTP_AUTHORIZATION"] = auth
+		if gerbang_replikasi:
+			env["HTTP_X_BPT_GERBANG"] = gerbang_replikasi
 		if ip:
 			env["HTTP_X_BPT_IP"] = ip
 		if gerbang:
@@ -1570,12 +1573,19 @@ def _check_wsgi():
 				send_welcome_email=0,
 			).insert(ignore_permissions=True)
 			frappe.db.commit()
-			with konfig_uji(bpt_mode="sumber"):
+			# tarik as the replication gate sends it (its secret), so layer 0 lets it on to the token's auth_hook
+			gerbang_rep = frappe.generate_hash(length=40)
+			with konfig_uji(bpt_mode="sumber", bpt_replikasi_gerbang=gerbang_rep):
 				for path in (m + "bpt.replikasi.sumber.tarik", kirim_url):
 					assert alasan(
 						GANDA_UJI,
 						"tolak:mesin:peran",
-						lambda path=path: call(path, "GET", auth=f"token {kg}:{sg}"),
+						lambda path=path: call(
+							path,
+							"GET",
+							auth=f"token {kg}:{sg}",
+							gerbang_replikasi=gerbang_rep if "replikasi" in path else None,
+						),
 					), f"a replication user holding Mesin BPT was not refused as a machine on {path}"
 			# Guest
 			code, _ = call(kirim_url)

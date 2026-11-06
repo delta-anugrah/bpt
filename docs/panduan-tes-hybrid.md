@@ -191,6 +191,7 @@ bench --site bpt.localhost execute bpt.replikasi.kunci._check
 bench --site bpt.localhost execute bpt.replikasi.log._check
 bench --site bpt.localhost execute bpt.replikasi.auth._check
 bench --site bpt.localhost execute bpt.replikasi.sumber._check
+bench --site cloud.localhost execute bpt.replikasi.sumber._check_gerbang
 bench --site bpt.localhost execute bpt.replikasi.akun._check
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin
 bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check

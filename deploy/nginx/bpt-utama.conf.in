@@ -1,0 +1,72 @@
+# BPT main vhost (bpt's own domain), rendered by deploy/nginx/render.py: edit the source, not the output.
+# Behind Cloudflare: the real client address comes from CF-Connecting-IP, trusted only from Cloudflare's ranges
+# (cloudflare.conf). Every proxied location empties the X-BPT-* headers the cloud trusts only from the replication
+# gate, and overwrites X-Forwarded-For: a location that sets any proxy_set_header inherits none from the server.
+@ALIH@server {
+@DENGAR@
+    server_name @SITUS@;
+    server_tokens off;
+    client_max_body_size 50m;
+
+    include @DIR@/cloudflare.conf;
+    real_ip_header CF-Connecting-IP;
+
+    # underscores_in_headers is not set here: nginx takes it from the default server of this listen address (on the
+    # droplet sawit's :443 block, never changed by bpt). Either way the container frontend (underscores_in_headers
+    # off) and gunicorn (drops header names with an underscore) drop such headers before Frappe.
+
+    # no token or bearer requests from the internet: the cloud's machine and replication callers use other paths
+    if ($http_authorization) {
+        return 403;
+    }
+    # Frappe runs a `cmd` field before it looks at the path: the replication and machine methods by that spelling
+    # (the name or the dot percent-encoded too). Query only; a body `cmd` is the app's to refuse: layer 0
+    # (`sumber.saring_gerbang`) needs the gate secret this vhost empties, and these methods need a token
+    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi|mesin)") {
+        return 404;
+    }
+
+    # the replication endpoints and machine ingestion by path: refused here; any other spelling the app refuses
+    location ^~ /api/method/bpt.replikasi. {
+        return 404;
+    }
+    location = /api/method/bpt.mesin.kirim {
+        return 404;
+    }
+    # the same through Frappe's versioned API routes, or with a trailing slash
+    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.|mesin\.kirim) {
+        return 404;
+    }
+
+    # Live update of BPT Live (socket.io).
+    location /socket.io {
+        proxy_pass @HULU@;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Frappe-Site-Name $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-BPT-Gerbang "";
+        proxy_set_header X-BPT-Sertifikat "";
+        proxy_set_header X-BPT-IP "";
+        proxy_set_header X-BPT-Gerbang-Mesin "";
+        proxy_read_timeout 300s;
+    }
+    location / {
+        proxy_pass @HULU@;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Frappe-Site-Name $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-BPT-Gerbang "";
+        proxy_set_header X-BPT-Sertifikat "";
+        proxy_set_header X-BPT-IP "";
+        proxy_set_header X-BPT-Gerbang-Mesin "";
+        proxy_read_timeout 120s;
+    }
+}

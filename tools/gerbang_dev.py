@@ -26,8 +26,19 @@ import urllib.parse
 METODE = ("tarik", "ringkasan", "daftar", "ambil", "alokasi")
 AWALAN = "/api/method/bpt.replikasi.sumber."
 BODY_MAKS = 2 * 1024 * 1024  # the Alokasi push is at most 400 kB of JSON, form-encoded
-# never passed on from the client: the cloud trusts the X-BPT-* ones only from the gate
-BUANG = ("x-forwarded-", "x-real-ip", "x-bpt-", "forwarded", "host", "connection", "keep-alive", "proxy-")
+# never passed on from the client: the cloud trusts the X-BPT-* ones only from the gate; no cookie either (nginx
+# sends `Cookie ""`: a replication call carries no session)
+BUANG = (
+	"x-forwarded-",
+	"x-real-ip",
+	"x-bpt-",
+	"forwarded",
+	"host",
+	"connection",
+	"keep-alive",
+	"proxy-",
+	"cookie",
+)
 HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authenticate"}
 
 

@@ -66,7 +66,8 @@ bench start                                               # long-running; keep i
                                                           # (before_rename log.tolak_gabung), the password-reset overrides (akun.lupa_sandi,
                                                           # akun.perbarui_sandi), the User Permission scope hooks (peran.jaga_izin, peran.ubah: an owner-made
                                                           # account's permissions stay in its company), /login's version line
-                                                          # (update_website_context versi.di_login). The Redis-cache patch (before_request/before_job tembolok.pasang) too. Then clear-cache.
+                                                          # (update_website_context versi.di_login). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
+                                                          # and layer 0 of the replication gate (before_request replikasi.sumber.saring_gerbang). Then clear-cache.
                                                           # `make dev` from the repo restarts it (it stops the old one first)
                                                           # Never delete a hooked function before that: the cached hooks
                                                           # still call it and every request answers 500
@@ -95,7 +96,8 @@ bench --site bpt.localhost execute bpt.replikasi.periksa._check # page validatio
 bench --site bpt.localhost execute bpt.replikasi.arsip._check   # the copy's archive: archive, brake (floor, setujui approval), restore, permanent delete, document save/delete refused; rolled back
 bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins, and for everyone on the copy; OAuth provider off; a looped cookie+token refusal writes at most one audit line per minute, path cut to 200 (real HTTP; commits a throwaway user, cleans up)
-bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 4b/5, audit log, tarik pages, cursor ahead of the source, with another row's fingerprint (tanda) or below the purge line → 417, ringkasan/daftar/ambil, the alokasi push (WSGI; commits throwaway users and two Alokasi rows' figures, puts them back; refuses unless the site is tunggal with an empty Log Replikasi)
+bench --site cloud.localhost execute bpt.replikasi.sumber._check_gerbang  # layer 0 (before_request): a Guest `cmd` or a Desk `sid` riding a gate path (query, form, JSON, cookie), another path or method, a missing/wrong/broken secret, another mode: all refused; a gate call with its path's method passes on to layer 5; one audit line a minute, never the secret or a body (WSGI on a faked sumber; commits throwaway users and a session, cleans up; tunggal or sumber site, refused unless `*.localhost` other than bpt.localhost or the site's config holds `bpt_cek_gerbang: 1`; fails until `bench start` is restarted after hooks.py changed)
+bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 0/4b/5, audit log, tarik pages, cursor ahead of the source, with another row's fingerprint (tanda) or below the purge line → 417, ringkasan/daftar/ambil, the alokasi push (WSGI; commits throwaway users and two Alokasi rows' figures, puts them back; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.akun._check  # accounts per mode: Pertamina roles refused on the cloud, owner roles on the copy, 2FA on the copy (Administrator included); part 1 rolled back, part 2 real sign-ins, resets and tokens (commits throwaway users, briefly switches 2FA on as a copy and restores it; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pertamina's methods in a faked copy: refusals (Administrator, System Manager, replication user, owner by SQL, other roles, self-deactivation), the temporary-password marker and its gate, 24 h expiry, password change, 2FA reset, audit log without passwords; rolled back, needs migrate and seed_demo
 bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owner's Pengguna screen on a faked cloud: scope, refusals, limits, temporary password, 2FA reset, audit log; part 2 real requests (commits a throwaway owner, cleans up; tunggal site with an empty Log Replikasi only)
@@ -120,6 +122,7 @@ so use `python3.14`).
   - `after_install` and `after_migrate` → `setup.ensure_setup`.
   - `before_request` and `before_job` → `utils.relax_snapshot_isolation`. MariaDB 11.6+ raises error 1020, which Frappe shows as "Deadlock Occurred".
   - `before_request` and `before_job` → `tembolok.pasang` first: patches Frappe's `redis_cache` race (None after the 1-hour TTL: 500s on the User form and PDFs, Abel 2026-11-04); detail in `bpt/tembolok.py`'s docstring.
+  - `before_request` → `replikasi.sumber.saring_gerbang` second, right after `tembolok.pasang`: layer 0 of the replication gate (P4 leak-hunt R1, 2026-11-06). A request that carries `X-BPT-Gerbang`, uses a gate path or runs a `sumber.METODE` method by any spelling must be mode sumber with the gate secret, exactly a gate path, no `cmd` or `sid` field, no session, and `blokir.panggilan()` equal to the path's method (`.claude/rules/replikasi.md`, Endpoint guard). Restart `bench start` after merging it.
   - Workstation, Plant Floor and Workstation Type `validate`/`before_rename` → `utils.nama_aman` (no HTML in
     station/BPT names: BPT Live draws them into innerHTML; also `Plant Floor.bpt_kode`, `utils.TEKS_FIELD`). Workstation and Plant Floor `doc_events` also publish `bpt_twin`.
   - `override_whitelisted_methods` also holds `get_desktop_page` → `blokir.beranda` (the copy's Beranda without the shortcuts to shut stock and DOs), and Frappe's `reset_password`/`update_password` → `replikasi.akun.lupa_sandi`/`perbarui_sandi` (refused wherever 2FA is required, Frappe's own in tunggal).
@@ -376,6 +379,7 @@ Jesse's layout rules:
 Playwright and sim scripts; what each one checks and needs (the Chromium build, the bench path, `bench start`):
 `.claude/rules/tools.md`. The two-site replication test (`ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`, with the machine path as check 8,
 the cloud's owner accounts as check 9 and the Bengkel page as check 10) runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
+P4's nginx mTLS gate (`ca_replikasi.sh`, `nginx_lokal.sh`, `uji_gerbang.sh`, `GERBANG=nginx` for `e2e_salinan.sh`, `deploy/nginx/`) is in `.claude/rules/tools.md`; its droplet installer and runbook: `deploy/droplet/README.md` ("Gerbang replikasi").
 
 ## Status (2026-10-16; delete when done)
 

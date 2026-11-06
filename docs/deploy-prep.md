@@ -177,16 +177,16 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   read from `X-BPT-IP`. That header is trusted only together with `bpt_mesin_gerbang`.
 - `bpt_mesin_gerbang` (a random secret, at least 32 characters; **required whenever `bpt_mesin` is 1, in tunggal
   and sumber alike, with no opt-out**, else every machine call is refused `mesin:gerbang-config`): nginx's `mesin.<domain>` server block must overwrite
-  `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (P4). When it is set, every machine call must carry
+  `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (to be built; not in P4's gate, `.claude/rules/replikasi.md` P4 Still open). When it is set, every machine call must carry
   it; when a machine has an IP list and it is not set, or it is malformed (not a string of 32+), machine calls are
   refused (fail closed). The main vhost must not forward either header, and must keep refusing `Authorization`.
 - `bpt_mesin_batas_panggil` (optional, default 60): calls per 60 s per machine account, a positive integer (or its
   digits as a string); a bool, float or anything else refuses every machine call (fail closed). Over it: 429.
-- nginx (P4): its own hostname `mesin.<domain>` and a server block that forwards one path only,
+- nginx (not built yet, `.claude/rules/replikasi.md` P4 Still open): its own hostname `mesin.<domain>` and a server block that forwards one path only,
   `POST /api/method/bpt.mesin.kirim` (everything else 404 or 444), with the two overwritten headers above, TLS, and
   `client_max_body_size 1m`. The main vhost never serves `kirim` to machines. The machine path stays off until
   `bpt_mesin` is `1`; set it on the cloud (tunggal or sumber) site only, never on the copy. Dev check:
-  `tools/e2e_salinan.sh uji` step 8.
+  `tools/e2e_salinan.sh uji` step 8. The dev check posts straight to the bench, also with `GERBANG=nginx`.
 - `bpt_mesin_batas_harian` (optional, default 4000): retests stored from machines per BPT and per insertion day (every account of the
   BPT counts, a resend does not, and a back-dated `waktu_baca` does not buy more), and also per claimed day (`tanggal`),
   below the copy's reconciliation limit of 5000 rows per BPT-day. Past it a retest is refused `batas-harian` before
@@ -196,7 +196,7 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   of that reason says `ditahan`: how many were held back); the batch line in
   `bpt.mesin.log` also counts `tabung_baru` (new cylinders). `Retest Tabung.id_mesin` is stored only by `kirim`.
 - Limits: at most 200 retests per batch and a 1 MB body (`mesin.BODY_MAKS`); nginx's `mesin.<domain>` block needs
-  `client_max_body_size 1m` too (P4), because Frappe parses the body before `kirim` sees its size.
+  `client_max_body_size 1m` too (to be built; not in P4's gate), because Frappe parses the body before `kirim` sees its size.
 - What a vendor sees: 200 with `{versi, id, hasil}` (one `baru`/`sudah`/`tolak` + code per retest), 417 "Parameter
   tidak valid. ID" (batch shape), 417 "Gagal memproses. ID" (unexpected error: only the retest in flight is rolled
   back, the earlier ones were committed one by one and stay, so a resend answers `sudah` for them; a deadlock is
@@ -229,7 +229,10 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
      replication user and writes its `key:secret` to a NEW 0600 file; `make setup-cloud` does steps 2-4 and the accounts).
   5. Fill `bpt_replikasi_klien` for that user.
 - **Do not turn on sumber on an internet-facing host before the nginx replication server block exists (P4/P5).**
+  The block, its installer and the runbook are built (`deploy/droplet/README.md`, "Gerbang replikasi (P4)"), but the
+  rule stays in force until the droplet rollout (P4 plan Task 7) is done and `tools/uji_gerbang.sh` passes against it.
   Without layers 1-3 the `X-BPT-*` headers can be forged and the only guard left is the API key plus the gerbang.
+  The gate secret's include is `set $bpt_gerbang "<48 hex>";`; the cloud's `bpt_replikasi_gerbang` holds the same value.
   The nginx `location =` allow-list must hold every method of `replikasi.sumber.METODE`: `tarik`, `ringkasan`,
   `daftar`, `ambil` and `alokasi` (POST: the copy's Alokasi push, the one write into the cloud).
 - After a cloud database restore from a backup, delete the Redis keys `bpt_replikasi_kursor:*` and plan a full
@@ -345,6 +348,19 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   1–3 s, BPT Live 12–16 s to a rendered twin, Asisten 16–30 s, a full-day Surat Jalan (1,415 cylinders) 32–34 s
   (CPU-bound in WeasyPrint); backend raised 300m → 450m (it sat at its cap); the server never went below 1.27 GB
   available and the sawit apps answered 200 in about 0.15 s throughout.
+- **Replication gate facts (P4 Task 1, read on 2026-11-07 as `deploy`).** nginx built with `http_ssl_module` and
+  `http_realip_module`; nginx 1.24.0 (Ubuntu) with OpenSSL 3.0.13, so TLS 1.3 (the same nginx version as `tools/nginx_lokal.sh`'s
+  `NGINX_VERSI`); Python 3.12.3. Listening: 22, 80 and 443
+  public (443 IPv4 only), 127.0.0.1:8080, 8090 (bpt), 8100, 9443; **8443 is free**. `smagri.conf` holds four domains,
+  each certbot-shaped: a 443 block (`listen 443 ssl; # managed by Certbot` after `server_name`) and a port-80 block;
+  `server_name demo-bpt.smagri.id;` appears in exactly 2 blocks (`nginx_bpt.BLOK_BPT_DIHARAPKAN` 2 holds; in its
+  80 block `server_name` comes before `listen 80`). Neither `nginx.conf` nor `conf.d` sets `set_real_ip_from`,
+  `real_ip_header` or `limit_req_zone`, so the gate's http-context lines clash with nothing of sawit's. ufw is active
+  (default deny incoming) and allows 22, 80 and 443 from anywhere: the "only Cloudflare reaches 80/443" rule above
+  must then live in a DigitalOcean Cloud Firewall (to confirm in the console), so port 8443 needs a rule in ufw and in
+  that Cloud Firewall (`deploy/droplet/README.md`, Gerbang replikasi, step 1). The gate's hostname can't be proxied by
+  Cloudflare (it would end the client certificate's TLS) and a DNS only record would publish the origin IP, so the
+  on-prem machine resolves it through `/etc/hosts`.
 - `app.` and `demo.` are two sites on one stack, with no process of their own: switching one off frees no RAM, and
   stopping the stack also breaks demo-autograde, whose `ERP_URL` is demo.smagri.id.
 - **A fourth subdomain needs no downtime**: no name or port clashes.
@@ -358,7 +374,9 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
      fails), then `nginx -t`, `systemctl reload nginx` (graceful) and `certbot --nginx -d <name>
      --redirect` (that domain only). Cloudflare record Proxied first, then certbot: the origin's 80/443 are closed to the internet (only Cloudflare
      reaches them), so HTTP-01 on a DNS only record times out (sawit's older order, 2026-10-22). These
-     need root: `deploy`'s sudo asks for a password and root SSH is refused, so Abel runs them himself.
+     need root: `deploy`'s sudo asks for a password and root SSH is refused, so Abel runs them himself. That is the
+     first install only: every later change to bpt's nginx part (the replication gate, the hardened vhost, a new IP,
+     a CRL) goes through `deploy/droplet/nginx-bpt.sh` (`deploy/droplet/README.md`, Gerbang replikasi (P4)).
 - **Release like autoerp does**: its `.github/workflows/deploy.yml` (a `v*.*.*` tag builds the image and pushes it to
   ghcr, then over SSH backs up, swaps the tag in `.env`, migrates, and rolls back if unhealthy) and
   `deploy/Containerfile`. bpt's own: `deploy/Containerfile` and `.github/workflows/image.yml` build, check
