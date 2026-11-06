@@ -21,12 +21,22 @@ on the diff.
   `sinkron` re-derives them on migrate, on a new or moved Workstation/Plant Floor, when a Company or Plant Floor
   permission is added or edited in Desk (User Permission `on_update`; an edit that moves the row re-scopes the old user
   too), and when a company's package (`Company.bpt_paket`) changes, which also gives or takes Paket Max
-  (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`). Paket Max
+  (doc_events → `peran.ubah`, which also gives a new or moved BPT its Alokasi row: `alokasi.sinkron`; a change of
+  `Plant Floor.bpt_nonaktif` alone runs only `alokasi.sinkron`, for the row's `nonaktif` mark, no re-scope;
+  `peran._cek_nonaktif` replays it with `api.peta` and Rekap Harian's Status). Paket Max
   needs at least one BPT, owners included: without Workstation permissions its downtime list would be every BPT's.
   Pertamina has none.
 - Mesin BPT (a BPT machine's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`) is not a
   reading role: `.claude/rules/replikasi.md`, Machine ingestion. The retests it stores are scoped like any other
   (by `plant_floor`); the end-to-end test (`tools/e2e_salinan.sh` check 8) shows the copy receives them.
+- Who creates owners and machines (Bengkel Baru, Abel 2026-11-06): on the cloud our team, from the Bengkel page
+  (`bpt/bengkel.py`, System Manager or Administrator by its own Has Role rows, mode sumber only; `bengkel.md`): first
+  the bengkel (Company and BPT), then one enabled owner per bengkel (exactly Pemilik BPT, scope from `peran.atur`, Paket
+  Max by the package) and its machines. Owners create their operators on their own screen (`akun_pemilik`). `make
+  setup-cloud`'s owners CSV (`pasang.cloud`) and `seed_demo` are the only other paths. A deactivated bengkel
+  (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and machines are
+  disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and machines) and
+  refused at sign-in and per request (`akun.bengkel_nonaktif`).
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
   Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User, Paket Max or Mesin BPT: not saved,
   not signed in, an open session ended. `peran.atur` leaves the Paket Max of such a user alone (migrate must not fail). Tunggal
@@ -46,7 +56,9 @@ on the diff.
     the user's own (stock reports have no Company column, so Frappe's row filter lets other companies through) and
     refuses ERPNext portal pages, prints of records the user can't read, and doc methods without write permission.
   - Overrides: `query_report.run` (Downtime Analysis' chart rebuilt from the user's own rows), and ERPNext's
-    unchecked `get_stock_summary`, `get_bin_details`, `get_workstations`. `has_website_permission` for Delivery Note
+    unchecked `get_stock_summary`, `get_bin_details`, `get_workstations` (`stasiun_lantai`: an unsaved Plant Floor
+    form's `new-plant-floor-…` name answers an empty board, not a 404 dialog; found by the cloud crawl as a System
+    Manager, 2026-11-06). `has_website_permission` for Delivery Note
     follows Desk permission (ERPNext's allows any DO of a readable customer, and the sample customer is shared).
   - Tabung LPG `do_terakhir` is permlevel 1 (read only by Paket Max and System Manager: not Pertamina, not the Pro
     package); Asisten refuses a Link column to a doctype the asker

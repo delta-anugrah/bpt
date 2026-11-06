@@ -88,26 +88,35 @@ def boleh(doc, ptype=None, user=None) -> bool:
 
 def sinkron() -> int:
 	"""A row for every BPT that has none yet (idempotent, every migrate); never touches an allocation or annealing. A BPT
-	with records keeps its link and MOR in step with its Plant Floor."""
-	ada = {n.upper(): n for n in frappe.get_all(DT, pluck="name")}
+	with records keeps its link, MOR and `nonaktif` in step with its Plant Floor. Names match by `bengkel.lipat_nama` (spaces
+	trimmed and collapsed, upper case), the fold the Bengkel Baru screen refuses a typed name by (Abel 2026-11-06)."""
+	from bpt.bengkel import lipat_nama  # bengkel imports this module
+
+	ada = {lipat_nama(n): n for n in frappe.get_all(DT, pluck="name")}
 	# a renamed Plant Floor keeps its row (Frappe renames the link, not the row): match the link first
 	per_pf = dict(frappe.get_all(DT, filters={"plant_floor": ("is", "set")}, fields=["plant_floor", "name"], as_list=True))
 	baru = 0
 
-	def tambah(bpt, mor, plant_floor=None):
+	def tambah(bpt, mor, plant_floor=None, nonaktif=0):
 		nonlocal baru
-		frappe.get_doc({"doctype": DT, "bpt": bpt, "mor": mor, "plant_floor": plant_floor}).insert(ignore_permissions=True)
-		ada[bpt.upper()] = bpt
+		frappe.get_doc(
+			{"doctype": DT, "bpt": bpt, "mor": mor, "plant_floor": plant_floor, "nonaktif": nonaktif}
+		).insert(ignore_permissions=True)
+		ada[lipat_nama(bpt)] = bpt
 		baru += 1
 
-	for pf in frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_mor"], order_by="creation"):
-		nama = per_pf.get(pf.name) or ada.get(pf.name.upper())
+	# `nonaktif` follows its Plant Floor's `bpt_nonaktif` (Abel 2026-11-06): not a figure, so cek_tulis lets it change on
+	# the cloud, and not replicated (each side derives it from its own Plant Floor)
+	for pf in frappe.get_all(
+		"Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_mor", "bpt_nonaktif"], order_by="creation"
+	):
+		nama, na = per_pf.get(pf.name) or ada.get(lipat_nama(pf.name)), int(bool(pf.bpt_nonaktif))
 		if not nama:
-			tambah(pf.name, pf.bpt_mor, pf.name)
-		elif tuple(frappe.db.get_value(DT, nama, ["plant_floor", "mor"])) != (pf.name, pf.bpt_mor):
-			frappe.db.set_value(DT, nama, {"plant_floor": pf.name, "mor": pf.bpt_mor})
+			tambah(pf.name, pf.bpt_mor, pf.name, na)
+		elif tuple(frappe.db.get_value(DT, nama, ["plant_floor", "mor", "nonaktif"])) != (pf.name, pf.bpt_mor, na):
+			frappe.db.set_value(DT, nama, {"plant_floor": pf.name, "mor": pf.bpt_mor, "nonaktif": na})
 	for t in terdaftar():
-		if t["nama"].upper() not in ada:
+		if lipat_nama(t["nama"]) not in ada:
 			tambah(t["nama"], f"MOR {t['mor']}")
 	return baru
 
@@ -371,6 +380,25 @@ def _check_mode(kosong=False):
 				)
 				ditolak(ubah(alokasi_harian=ALOKASI_MAKS + 1), frappe.ValidationError)
 				lolos(ubah(alokasi_harian=ALOKASI_MAKS))
+
+		# `nonaktif` follows the Plant Floor only (leak hunt RISK 4, Bengkel Baru): permlevel 1, so a Pertamina user,
+		# who writes the figures on the copy, can't flip it through set_value (Frappe puts a level-1 value back)
+		pertamina = frappe.db.get_value("User", {"name": "pertamina@contoh.test", "enabled": 1})
+		if pertamina or not kosong:
+			assert pertamina, "no pertamina@contoh.test: run bpt.setup.seed_demo first"
+			with konfig_uji(bpt_mode="salinan"):
+				frappe.db.savepoint("cek_nonaktif")
+				na = frappe.db.get_value(DT, nama, "nonaktif")
+				try:
+					frappe.set_user(pertamina)
+					try:
+						frappe.client.set_value(DT, nama, "nonaktif", 1 - (na or 0))
+					except frappe.PermissionError:
+						frappe.clear_messages()
+					assert frappe.db.get_value(DT, nama, "nonaktif") == na, "Pertamina flipped Alokasi nonaktif"
+				finally:
+					frappe.set_user("Administrator")
+					frappe.db.rollback(save_point="cek_nonaktif")
 	finally:
 		frappe.db.rollback()
 		frappe.clear_cache(doctype=DT)

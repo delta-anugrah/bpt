@@ -49,6 +49,11 @@ def peta() -> dict:
 		fields=["name", "bpt_kode", "bpt_kota", "bpt_wilayah", "bpt_lintang", "bpt_bujur", "bpt_data_contoh", "bpt_mor"],
 		order_by="creation asc",
 	)
+	# a deactivated bengkel (bengkel.aktifkan, Abel 2026-11-06) stays on the map, marked: the flag is permlevel 1, so it is
+	# read past get_list's field permissions, for the BPTs get_list already scoped
+	nonaktif = set(
+		frappe.get_all("Plant Floor", filters={"name": ("in", [p.name for p in sites]), "bpt_nonaktif": 1}, pluck="name")
+	) if sites else set()
 	out = []
 	for p in sites:
 		day, _, kpis = _hari(p.name)
@@ -61,6 +66,7 @@ def peta() -> dict:
 				"lintang": p.bpt_lintang or None,
 				"bujur": p.bpt_bujur or None,
 				"data_contoh": bool(p.bpt_data_contoh),
+				"nonaktif": p.name in nonaktif,
 				"date_label": formatdate(day, "d MMM yyyy") if day else "belum ada data",
 				"kpis": kpis,
 			}

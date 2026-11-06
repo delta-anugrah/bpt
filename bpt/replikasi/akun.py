@@ -184,6 +184,32 @@ def user_terlarang(user: str) -> set[str]:
 	return terlarang(peran_user(user))
 
 
+# an owner's or operator's company with a deactivated BPT (`bengkel.aktifkan`): by its own Company permissions
+SQL_BENGKEL_NONAKTIF = (
+	"select 1 from `tabUser Permission` up join `tabPlant Floor` pf on pf.company = up.for_value"
+	" where up.user = %s and up.allow = 'Company' and pf.bpt_nonaktif = 1 limit 1"
+)
+
+
+def bengkel_nonaktif(user: str, peran_ini: set | None = None) -> bool:
+	"""Whether `user` is an owner or operator (its own Has Role rows) of a company with a deactivated BPT
+	(Bengkel Baru, leak hunt RISK 2, Abel 2026-11-06): defense in depth behind `aktifkan(0)`'s disable, so an
+	account that slipped through it (a race, a hand edit) signs in to nothing (`cek_login`, `tolak_sesi`).
+	Administrator and Guest never; a site that has not run migrate (no column) has no deactivated BPT."""
+	if user in BEBAS:
+		return False
+	if peran_ini is None:
+		peran_ini = peran_user(user)
+	if not peran_ini & {peran.PEMILIK, peran.OPERATOR} or SYSMAN in peran_ini:  # aktifkan never locks one out
+		return False
+	try:
+		return bool(frappe.db.sql(SQL_BENGKEL_NONAKTIF, user))
+	except Exception as e:
+		if frappe.db.is_missing_column(e):
+			return False
+		raise
+
+
 def dibuat_pemilik(user: str) -> str | None:
 	"""The company whose owner created this account on its screen (`akun_pemilik.simpan_user`), or None. A
 	site that has not run migrate yet has no column: no marker."""
@@ -427,6 +453,10 @@ def cek_login(login_manager=None, *args, **kwargs):
 		_tolak_user(user, "akun-login", ini)
 		_hapus_kunci(user)
 		_gagal()
+	if bengkel_nonaktif(user, peran_ini):
+		_tolak_user(user, "akun-login", set(), "akun-nonaktif")
+		_hapus_kunci(user)
+		_gagal()
 	# an unknown mode requires the OTP too (fail closed)
 	if wajib_2fa() and not frappe.flags.bpt_sesi_bench and not _otp_lolos(user):
 		_tolak_user(user, "akun-2fa", set(), "akun-2fa")
@@ -448,6 +478,9 @@ def tolak_sesi(*args, **kwargs):
 	ini = user_terlarang(user)
 	if ini:
 		_tolak_user(user, "akun-sesi", ini)
+		frappe.throw(TOLAK, frappe.AuthenticationError)
+	if user not in BEBAS and bengkel_nonaktif(user):  # a deactivated bengkel's session (Bengkel Baru, RISK 2)
+		_tolak_user(user, "akun-sesi", set(), "akun-nonaktif")
 		frappe.throw(TOLAK, frappe.AuthenticationError)
 	if wajib_2fa() and user not in BEBAS:  # an unknown mode too (fail closed)
 		_gerbang_sandi(user)
@@ -854,16 +887,23 @@ def _akhiri_sesi_lain(user: str):
 		frappe.cache.hdel("session", sid)
 
 
-def beri_sandi_sementara(email: str) -> str:
-	"""A random temporary password (secrets.token_urlsafe(12): 16 characters), the marker, no reset key, no
-	old session, no OTP sign-in in progress; an account not enrolled yet also loses its OTP secret (one /login
-	showed with an earlier password dies with it). Returned once; nothing logs it. No checks: every caller
-	(Admin Pertamina's screen, `buat_admin`, `reset_otp`, the owner's screen) checks the target first."""
+def beri_sandi_sementara(email: str, pwd: str | None = None) -> str:
+	"""A temporary password, the marker, no reset key, no old session, no OTP sign-in in progress; an account
+	not enrolled yet also loses its OTP secret (one /login showed with an earlier password dies with it).
+	Without `pwd` it is random (secrets.token_urlsafe(12): 16 characters); with `pwd` (typed on the Bengkel
+	Baru screen, Abel 2026-11-06) that password, refused before any write when `sandi_lemah` refuses it (its
+	text only, never the password). Returns the password used, once; nothing logs it. No target checks: every
+	caller (Admin Pertamina's screen, `buat_admin`, `reset_otp`, the owner's screen, `bengkel`) checks the
+	target first."""
 	from frappe.twofactor import clear_default, get_default
 	from frappe.utils.password import update_password
 
+	if pwd is not None:
+		lemah = sandi_lemah(email, pwd) if isinstance(pwd, str) else "Sandi tidak valid."
+		if lemah:
+			frappe.throw(lemah, frappe.ValidationError)
 	_kunci_user(email)
-	pw = secrets.token_urlsafe(12)
+	pw = secrets.token_urlsafe(12) if pwd is None else pwd
 	update_password(email, pw)
 	ikat_sandi(email)
 	frappe.db.set_value(
@@ -1576,6 +1616,28 @@ def _check():
 			assert twofactor.get_verification_obj(pemilik_c.name, 123456, rahasia).get("qrcode"), (
 				"a new temporary password after an outside change got no QR"
 			)
+			# Bengkel Baru: a typed temporary password. A weak one is refused before any write (password,
+			# fingerprint and marker untouched); a good one is stored as given, marked and bound, never logged
+			import glob
+
+			from frappe.utils.password import check_password
+
+			sidik_awal, tanda_awal = _sidik_sandi(pemilik_c.name), _tanda(pemilik_c.name)
+			assert _ditolak(lambda: beri_sandi_sementara(pemilik_c.name, "pendek"), teks=None), (
+				"a weak typed temporary password was accepted"
+			)
+			assert _sidik_sandi(pemilik_c.name) == sidik_awal and _tanda(pemilik_c.name) == tanda_awal, (
+				"a refused typed password changed the password or the marker"
+			)
+			frappe.db.set_value("User", pemilik_c.name, FIELD_SANDI, None)
+			diketik = "Kuda-Lari-Pagi-73"
+			assert beri_sandi_sementara(pemilik_c.name, diketik) == diketik, "the typed password was not used"
+			assert _tanda(pemilik_c.name), "a typed temporary password set no marker"
+			assert _sandi_terikat(pemilik_c.name), "a typed temporary password is not bound (no QR)"
+			check_password(pemilik_c.name, diketik)
+			for f in glob.glob(frappe.get_site_path("logs", "bpt.akun.log*")):
+				with open(f) as berkas:
+					assert diketik not in berkas.read(), f"the typed temporary password is in {f}"
 			assert not _boleh_daftar("Administrator"), "Administrator could enrol over the web on the cloud"
 			twofactor.clear_default("Administrator_otplogin")
 			v = twofactor.get_verification_obj("Administrator", 123456, rahasia)

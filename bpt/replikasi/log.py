@@ -309,6 +309,11 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_check_wsgi cleanup: tunggal site only (mode tunggal records no log)",
 	),
 	("bpt/mesin.py", "delete from `tabTabung LPG`"): (1, "_check_wsgi cleanup: tunggal site only"),
+	("bpt/bengkel.py", "update `tabPlant Floor`"): (
+		2,
+		"_check_paralel: a second connection marks SMD deactivated and puts it back in finally; tunggal site only "
+		"(mode tunggal records no log)",
+	),
 	("bpt/setup.py", '_bulk("Tabung LPG"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Retest Tabung"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): (1, "seed: a child row; its parent is logged by _bulk"),
@@ -319,7 +324,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	),
 	("bpt/setup.py", 'frappe.db.set_value("Plant Floor"'): (
 		1,
-		"_pastikan_situs: logged by catat right after",
+		"pasang_situs: logged by catat right after",
 	),
 	("bpt/stok.py", 'frappe.db.set_value("Plant Floor"'): (1, "ensure_masters: logged by catat right after"),
 	(

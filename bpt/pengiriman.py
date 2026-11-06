@@ -131,6 +131,19 @@ def isi(qty: int, company: str) -> list[dict]:
 	)
 
 
+def _cek_tanpa_contoh():
+	"""A real bengkel (`bpt_data_contoh` 0) is not in the daily stock closing (Bengkel Baru, Abel 2026-11-06). Writes
+	inside the caller's transaction; `_check` rolls it back."""
+	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": ("is", "set"), "bpt_data_contoh": 1})
+	assert pf, "run bpt.setup.seed_demo first"
+	assert pf in stok.bpt_tutup(), "a sample BPT is closed daily"
+	# a document save, not db.set_value: the change-log write scanner (log.tulis_tak_tercatat) flags the latter
+	doc = frappe.get_doc("Plant Floor", pf)
+	doc.bpt_data_contoh = 0
+	doc.save(ignore_permissions=True)
+	assert pf not in stok.bpt_tutup(), "a real bengkel must not be in the daily stock closing"
+
+
 def _check():
 	"""Self-check, rolled back: `bench --site bpt.localhost execute bpt.pengiriman._check` (after seed_demo)."""
 	from frappe.utils import getdate, nowdate
@@ -258,6 +271,7 @@ def _check():
 		assert di_gudang == lulus + afk - dikirim, (di_gudang, lulus, afk, dikirim)  # afkir stays on site
 		assert frappe.db.count("Warehouse", {"company": company, "is_group": 0}) == 1, "one BPT, one gudang"
 		assert not frappe.db.count("GL Entry"), "stock and DOs post no GL"
+		_cek_tanpa_contoh()
 	finally:
 		frappe.db.rollback()
 	return "ok"

@@ -10,6 +10,9 @@
 #                           A run that stopped continues (only the accounts are asked again); once done it says so.
 #   tools/lokal.sh up       starts the containers of a set-up stack; without one it says to run make setup first.
 #   tools/lokal.sh akun     the account questions again on a set-up stack: new accounts or new passwords.
+#   tools/lokal.sh api-key  sets a third-party API key in the site config (KUNCI_API; asks which key, NAME=<key>
+#                           skips the question), typed at a hidden prompt; no restart needed.
+#   tools/lokal.sh api-keys lists those keys: set (last 4 characters) or empty.
 #   tools/lokal.sh down     stops the containers; the data stays in the Docker volumes.
 #   tools/lokal.sh update   after a git pull: rebuilds the image from this repo and migrates; the data stays.
 #   tools/lokal.sh dev      for coding: the bench (BPT_BENCH, default ../bpt-bench beside this repo): its MariaDB
@@ -119,6 +122,7 @@ selesai() {
 	echo "Siap: buka $URL (Chrome, Edge atau Firefox: Safari tidak kenal *.localhost)."
 	if [ -f "$LOKAL/akun-siap" ]; then
 		echo "Login: Administrator atau akun yang diketik waktu make setup / make akun. Matikan: make down."
+		echo "Asisten BPT butuh kunci Anthropic: make api-key (cek: make api-keys)."
 	elif [ -s "$LOKAL/akun-demo.txt" ]; then
 		echo "Login: $LOKAL/akun-demo.txt (stack lama; make akun untuk sandi sendiri). Matikan: make down."
 	fi
@@ -375,6 +379,84 @@ akun() {
 	echo "Akun siap. Login di $URL."
 }
 
+# The site_config keys that hold a third-party API key (Abel 2026-11-06). Kept in the site's own site_config.json in
+# the sites volume, not .local/.env: the app reads it through frappe.conf, which Frappe caches for 60 s per process,
+# so a new key takes effect within a minute without a restart. Add a row here for the next one.
+KUNCI_API=(anthropic_api_key)
+KUNCI_API_KET=("Asisten BPT (Claude). Workspace key from platform.claude.com, scope Workspace, not Organization")
+
+# The Python on stdin, from sites/, with the environment variables named in $@ (`-e NAME` hands over this shell's
+# value, never on a command line). In the running backend when the stack is up (about a second); otherwise a plain
+# docker run of the image on the sites volume (about 10 s): site_config.json needs no database, and `compose run
+# tools` took about 20 s (dependencies, entrypoint relinking the assets). The absolute python path keeps CPython's
+# "Unexpected value in sys.prefix" warning away.
+py_situs() {
+	local e=(-e SITE) v bench=/home/frappe/frappe-bench
+	for v in "$@"; do e+=(-e "$v"); done
+	if [ -n "$("${COMPOSE[@]}" ps -q --status running backend 2>/dev/null)" ]; then
+		SITE=$SITUS "${COMPOSE[@]}" exec -T "${e[@]}" backend bash -c "cd sites && $bench/env/bin/python -"
+	else
+		SITE=$SITUS docker run --rm -i "${e[@]}" -v bpt-local_sites:"$bench/sites" -w "$bench/sites" \
+			--entrypoint "$bench/env/bin/python" "$GAMBAR" -
+	fi
+}
+
+# The key's value never reaches a command line, here or in the container: it goes in as BPT_KUNCI and Python writes
+# it. Without NAME= it asks which key (Abel 2026-11-06: NAME is optional).
+api_key() {
+	[ -f "$LOKAL/siap" ] || belum_setup
+	docker_siap
+	perlu_terminal
+	local nama=${NAME:-} i ket=""
+	if [ -z "$nama" ]; then
+		local opsi=()
+		for i in "${!KUNCI_API[@]}"; do opsi+=("${KUNCI_API[$i]}: ${KUNCI_API_KET[$i]}"); done
+		pilih_satu "Kunci mana yang diisi atau diganti?" "${opsi[@]}"
+		nama=${KUNCI_API[$((PILIHAN - 1))]}
+	fi
+	for i in "${!KUNCI_API[@]}"; do
+		[ "${KUNCI_API[$i]}" = "$nama" ] && ket=${KUNCI_API_KET[$i]}
+	done
+	[ -n "$ket" ] || gagal "kunci $nama tidak dikenal. Pilihan: ${KUNCI_API[*]}. Kunci baru: tambahkan ke KUNCI_API di tools/lokal.sh (kodenya juga harus membacanya)."
+	echo "$nama: $ket"
+	local BPT_KUNCI=""
+	read -rsp "Tempel kuncinya lalu Enter (tidak tampil di layar; kosong = batal): " BPT_KUNCI
+	echo
+	[ -n "$BPT_KUNCI" ] || { echo "Batal: tidak ada yang diubah."; return 0; }
+	case "$BPT_KUNCI" in
+		*[[:space:]]*) gagal "kuncinya berisi spasi: salin ulang dari console." ;;
+	esac
+	BPT_KUNCI=$BPT_KUNCI NAMA_KUNCI=$nama py_situs BPT_KUNCI NAMA_KUNCI <<'PY'
+import os
+import frappe
+from frappe.installer import update_site_config
+
+frappe.init(site=os.environ["SITE"], sites_path=".")
+update_site_config(os.environ["NAMA_KUNCI"], os.environ["BPT_KUNCI"])
+frappe.destroy()
+PY
+	BPT_KUNCI=""
+	echo "$nama tersimpan. Dipakai paling lambat 1 menit lagi, tanpa restart. Cek: make api-keys"
+}
+
+# Which of KUNCI_API are set, with only the last 4 characters (enough to match the key in the console's list).
+api_keys() {
+	[ -f "$LOKAL/siap" ] || belum_setup
+	docker_siap
+	# Plain JSON, no frappe import: the list is all it needs
+	NAMA_KUNCI="${KUNCI_API[*]}" py_situs NAMA_KUNCI <<'PY'
+import json
+import os
+
+with open(os.path.join(os.environ["SITE"], "site_config.json")) as f:
+	conf = json.load(f)
+for nama in os.environ["NAMA_KUNCI"].split():
+	nilai = conf.get(nama) or ""
+	print(f"{nama:24} {'terisi (...' + nilai[-4:] + ')' if nilai else 'kosong'}")
+PY
+	echo "Isi atau ganti: make api-key"
+}
+
 down() {
 	[ -f "$LOKAL/.env" ] || { echo "Belum pernah make setup: tidak ada yang dimatikan."; return 0; }
 	docker info >/dev/null 2>&1 || { echo "Docker tidak jalan: tidak ada yang dimatikan."; return 0; }
@@ -471,9 +553,11 @@ case "${1:-}" in
 	setup) setup ;;
 	up) up ;;
 	akun) akun ;;
+	api-key) api_key ;;
+	api-keys) api_keys ;;
 	down) down ;;
 	update) update ;;
 	dev) dev ;;
 	sisa) sisa ;;
-	*) echo "usage: tools/lokal.sh setup|up|akun|down|update|dev|sisa (or make setup, make up, make akun, make down, make update, make dev)" >&2; exit 2 ;;
+	*) echo "usage: tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|dev|sisa (or make setup, make up, make akun, make api-key, make api-keys, make down, make update, make dev)" >&2; exit 2 ;;
 esac

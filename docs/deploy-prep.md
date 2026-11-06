@@ -89,8 +89,24 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     enrols Administrator's OTP, makes the developer (System Manager), the owners of the CSV (`company,bpt,email[,nama]`,
     example `deploy/pemilik.contoh.csv`) and the replication user (`sumber.buat_klien`; token to `TOKEN_KE`, default
     `<site>/private/bpt_replikasi.token`, 0600, never over an existing file or inside `sites/<site>/public`), then runs the self-checks (skema, blokir and alokasi with `kosong=True`, since a new server has no records yet) and
-    `pasang.periksa`. `PEMILIK` is optional: a fresh cloud has no BPT yet (Administrator creates companies and Plant
-    Floors in Desk first), so the first run skips owners and says so; run it again with the CSV after.
+    `pasang.periksa`. `PEMILIK` is optional: a fresh cloud has no BPT yet, so the first run skips owners and says so.
+    Onboard bengkels afterwards on the Bengkel page instead (below); the CSV stays for a batch of owners whose BPTs exist.
+  - **Onboarding a bengkel (Bengkel Baru, Abel 2026-11-06), from Desk on the cloud, never the terminal:** the developer
+    (or Administrator) signs in with its OTP and opens Pengguna › Bengkel (`/desk/bengkel`, System Manager, mode sumber
+    only). "Bengkel Baru": pick the PT from Pertamina's registered list (MOR, town and coordinates fill in; a PT not on the
+    list: "PT lain (ketik)"), type the abbreviation (2-5 capitals or digits; the BPT code follows it), check the package
+    (Max by default). It makes the Company (no accounting), its gudang, the Plant Floor and the 18 Workstations, with no
+    sample data (`bpt_data_contoh` 0: no daily stock closing). The wizard then asks for the owner (name, e-mail, a
+    temporary password random or typed) and a machine (its name); each secret shows once in a dialog headed "SIMPAN
+    SEKARANG, tidak ditampilkan lagi" (Salin; the machine key also Unduh as a file): give the password to the owner and
+    the key file to the machine's vendor over a safe channel. "Lewati" skips either; the row's "Tambah Pemilik" / "Tambah
+    Mesin" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then adds its operators on its own
+    Pengguna screen. Later on the row: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
+    QR), "Ganti kunci" (the old machine key dies at once), the package, and "Nonaktifkan" (its enabled owner, operators and
+    machines disabled and signed out, its machines refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
+    on the cloud and the copy; its records stay) / "Aktifkan" (only the owners and machines Nonaktifkan switched off come
+    back; one disabled by hand stays off; operators stay off for the owner to switch on). The page warns "Endpoint mesin belum aktif di server ini." until `bpt_mesin` is 1 with its gate secret
+    (Machine ingestion, below).
   - **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email> [SALINAN_URL= SALINAN_TOKEN=
     SALINAN_SERTIFIKAT= SALINAN_KUNCI= SALINAN_CA= SALINAN_PROXY=] [SALINAN_NANTI=1]`. It sets `bpt_mode salinan` (refused
     on a site that already holds BPT data: a copy starts empty), migrates, writes the `bpt_salinan_*` keys given,
@@ -153,7 +169,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" is accepted too). Rules:
 `.claude/rules/replikasi.md` (Machine ingestion); design §6.7.
 
-- Accounts: `bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar':
+- Accounts: on the cloud, the Bengkel page's "Tambah Mesin" (a new machine, never a rotation) and "Ganti kunci" (above,
+  Onboarding a bengkel). The bench command stays for tunggal and scripts: `bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar':
   ...}"` (tunggal or sumber only; never over HTTP). It writes `key:secret` to `keluar` (0600, no symlink) and
   rotates on a rerun (the old key dies). Hand the file to the machine's vendor over a safe channel.
 - `bpt_mesin_ip` (optional): `{"<machine email>": ["<CIDR>", ...]}`. A machine with an entry must call from inside it,

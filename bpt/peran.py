@@ -196,9 +196,12 @@ def ubah(doc, method=None):
 			sinkron(doc.name)
 	elif doc.doctype == "Workstation" and doc.has_value_changed("plant_floor"):
 		sinkron()
-	elif doc.doctype == "Plant Floor" and any(doc.has_value_changed(f) for f in ("company", "bpt_kode", "bpt_mor")):
-		sinkron()
-		# its Alokasi row and MOR now, not at the next migrate (alokasi imports peran)
+	elif doc.doctype == "Plant Floor" and any(
+		doc.has_value_changed(f) for f in ("company", "bpt_kode", "bpt_mor", "bpt_nonaktif")
+	):
+		if any(doc.has_value_changed(f) for f in ("company", "bpt_kode", "bpt_mor")):
+			sinkron()
+		# its Alokasi row, MOR and Nonaktif mark now, not at the next migrate (alokasi imports peran)
 		from bpt import alokasi
 
 		alokasi.sinkron()
@@ -477,12 +480,19 @@ def stok_bin(item_code, warehouse, company=None, include_child_warehouses=False)
 	return get_bin_details(item_code, warehouse, company, include_child_warehouses)
 
 
+BARU_LANTAI = "new-plant-floor-"  # Frappe's name for a Plant Floor form not saved yet
+
+
 @frappe.whitelist()
 def stasiun_lantai(**kwargs):
 	"""workstation.get_workstations: the Plant Floor visual's stations and their status."""
 	from erpnext.manufacturing.doctype.workstation.workstation import get_workstations
 
 	pf = kwargs.get("plant_floor")
+	# an unsaved Plant Floor form asks with its temporary name: the read check answered 404 and a red dialog for a
+	# System Manager on the cloud (e2e crawl, 2026-11-06). Only that name shape, so no other name becomes an oracle
+	if isinstance(pf, str) and pf.startswith(BARU_LANTAI) and not frappe.db.exists("Plant Floor", pf):
+		return []
 	if not pf or not boleh("Plant Floor", "read", doc=pf):  # without a plant it lists every station
 		frappe.throw(TOLAK, frappe.PermissionError)
 	if not boleh("Workstation"):  # the station board is Max (Pro and Pertamina have no station screens): none
@@ -557,6 +567,42 @@ def _cek_dasbor(pfs: set, user: str):
 	assert jumlah("Sebaran tebal cat (µm)") == dicat, (user, "paint histogram")
 	kode = set(frappe.get_all("Plant Floor", filters={"name": ("in", list(pfs))}, pluck="bpt_kode"))
 	assert (set(g["Gas dibuang per BPT (kg)"]["labels"]) == kode) if len(pfs) > 1 else "Gas dibuang per BPT (kg)" not in g, user
+
+
+def _cek_nonaktif(pf: str, pertamina: str):
+	"""A deactivated bengkel (`Plant Floor.bpt_nonaktif`, Abel 2026-11-06) is marked "Nonaktif" on BPT Live's map
+	(`api.peta`), its Alokasi row and Rekap Harian's Status column. Writes inside _check's rollback."""
+	from frappe.desk.query_report import run
+
+	from bpt import alokasi, api, utils
+
+	frappe.set_user(pertamina)
+	sites = api.peta()["sites"]
+	assert sites and all(type(s.get("nonaktif")) is bool for s in sites), "api.peta sends no nonaktif per site"
+	assert not any(s["nonaktif"] for s in sites), "a seeded BPT is nonaktif: reactivate it (bengkel.aktifkan)"
+	frappe.set_user("Administrator")
+	utils.relax_snapshot_isolation()  # MariaDB 1020 on the document save
+	doc = frappe.get_doc("Plant Floor", pf)
+	doc.bpt_nonaktif = 1
+	doc.save(ignore_permissions=True)
+	frappe.set_user(pertamina)
+	assert {s["name"] for s in api.peta()["sites"] if s["nonaktif"]} == {pf}, "api.peta: the deactivated BPT is not nonaktif"
+	frappe.set_user("Administrator")
+	# on the save itself (peran.ubah), and still after a migrate's sinkron
+	assert frappe.db.get_value(alokasi.DT, {"plant_floor": pf}, "nonaktif") == 1, (
+		"its Alokasi row is not nonaktif on save (peran.ubah; restart bench start after a hooks.py edit?)")
+	alokasi.sinkron()
+	assert frappe.db.get_value(alokasi.DT, {"plant_floor": pf}, "nonaktif") == 1, "its Alokasi row is not nonaktif"
+	assert not frappe.db.count(alokasi.DT, {"nonaktif": 1, "plant_floor": ("!=", pf)}), "another Alokasi row is nonaktif"
+	frappe.set_user(pertamina)
+	rows = run("Rekap Harian", {"from_date": "2000-01-01", "to_date": "2100-01-01"})["result"]
+	assert any(r["plant_floor"] == pf for r in rows), "no Rekap Harian row for the deactivated BPT"
+	assert all(r.get("status") == ("Nonaktif" if r["plant_floor"] == pf else "") for r in rows), "Rekap Harian's Status"
+	frappe.set_user("Administrator")
+	doc.reload()
+	doc.bpt_nonaktif = 0
+	doc.save(ignore_permissions=True)
+	assert not frappe.db.count(alokasi.DT, {"nonaktif": 1}), "reactivated, its Alokasi row stays nonaktif"
 
 
 def _check():
@@ -801,6 +847,8 @@ def _check():
 				for pf in lain:
 					ditolak(lambda p=pf: stasiun_lantai(plant_floor=p), user)
 				ditolak(lambda: stasiun_lantai(), user)
+				# an unsaved form's temporary name: empty, no 404 dialog (e2e crawl 2026-11-06)
+				assert stasiun_lantai(plant_floor=BARU_LANTAI + "abcdefghij") == [], user
 				jalan_pintas(user, s["pf"], sorted(other)[0])
 				hasil[user] = len(lihat("Retest Tabung", "name"))
 				# Laporan: rows, chart and summary from its own BPT only; the latest day equals BPT Live's KPIs
@@ -1010,6 +1058,7 @@ def _check():
 		perusahaan.bpt_paket = "Max"
 		perusahaan.save()
 		assert MAX in frappe.get_roles(mbd["pemilik"]) and MAX in frappe.get_roles(mbd["operator"]), "Max not given back"
+		_cek_nonaktif(situs["SMD"]["pf"], setup.PERTAMINA_USER)
 	finally:
 		frappe.set_user("Administrator")
 		frappe.local.form_dict = frappe._dict()

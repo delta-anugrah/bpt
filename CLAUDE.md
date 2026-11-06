@@ -48,7 +48,7 @@ The paths are those of the original dev Mac (Jesse's). On another machine, set y
 
 From this repo: `make dev` runs `bench start` in the bench (its MariaDB container first; what an earlier one left
 running is stopped). `make setup` (first time: wizard automatic or by hand, its company (default PT Sumedang Indah / SMD), an account per role with typed passwords)
-then `make up` / `make akun` / `make down` / `make update` run bpt in Docker the way the demo does, with DATA CONTOH,
+then `make up` / `make akun` / `make api-key` (the Asisten's key, hidden prompt; `make api-keys` lists) / `make down` / `make update` run bpt in Docker the way the demo does, with DATA CONTOH,
 on `http://bpt-docker.localhost:8090` (README.md, Make commands; `tools/lokal.sh`; `make up` refuses before `make setup`).
 
 From the bench (`$BPT_BENCH`; `~/Desktop/bpt-bench` on the original Mac):
@@ -102,6 +102,8 @@ bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owne
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
+bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's methods on a faked cloud: guards, a registered or typed PT (case/space fold), a half-made bengkel rolled back, one owner (typed password, double click), reset, a machine name never rotates, package, Nonaktif and its back doors (no commit mid-way, only what it switched off comes back, sign-in refused), no secret in a log; rolled back, needs seed_demo
+bench --site bpt.localhost execute bpt.bengkel._check_paralel  # two tabs: a second owner, e-mail or machine is refused with the "exists" text, never a duplicate; Nonaktifkan finds accounts another tab committed, the owner's screen sees a deactivation committed meanwhile (a second DB connection commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site cloud.localhost execute bpt.pasang._check  # first-time server setup: mode guard, then the part for the site's own mode (sumber or salinan; tunggal refused, so never bpt.localhost); rolled back
 make setup-cloud SITE=<site> DEV_EMAIL=<email> [PEMILIK=<csv>] [SANDI_KE=<file>]  # also setup-onprem (+ ADMIN_EMAIL); from a terminal a bare make setup-* asks for what is missing; `make help`; variables in tools/pasang_server.sh's header
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names or Plant Floor.bpt_kode, including stored ones (nama_tidak_aman); rolled back
@@ -124,14 +126,15 @@ so use `python3.14`).
   - `auth_hooks` → `replikasi.auth.saring_token`: token/bearer requests: admins only in tunggal; on the cloud only the replication user and machine accounts (`mesin.py`, only `bpt.mesin.kirim`);
     nobody on the copy (`.claude/rules/peran.md`, `.claude/rules/replikasi.md`).
   - `doc_events` `"*"` → `replikasi.kunci.tolak_tulis` (before_insert, before_validate, validate, on_update, on_trash, before_rename; mode salinan only: the copy's read-only fence); before_rename also → `replikasi.log.tolak_gabung` (no merge of a replicated record outside mode tunggal: the copy could never follow it).
-  - `before_login` → `replikasi.akun.pasang_2fa` (Administrator's OTP and the first sign-in's QR on the copy and the cloud, before Frappe's login asks; `web_include_js` `bpt_login.bundle.js` draws the QR and puts /login's OTP step in Indonesian), `on_session_creation` → `replikasi.akun.cek_login`, `before_request` → `akun.tolak_sesi`, User `validate`/`on_update` → `akun.cek_user`, Has Role `before_insert`/`validate` → `akun.cek_peran_baru`: no Pertamina role on the cloud, no owner/operator role on the copy (`.claude/rules/replikasi.md`). The OTP gate (`cek_login`'s verified-OTP rule, `wajib_2fa`) holds in mode sumber too, issuer "PERTA PAS Cloud"; `tolak_sesi` is also the temporary-password gate on both. On the cloud Administrator and System Manager tokens are refused (`auth.saring_token`; the replication user and machine accounts keep theirs).
+  - `before_login` → `replikasi.akun.pasang_2fa` (Administrator's OTP and the first sign-in's QR on the copy and the cloud, before Frappe's login asks; `web_include_js` `bpt_login.bundle.js` draws the QR and puts /login's OTP step in Indonesian), `on_session_creation` → `replikasi.akun.cek_login`, `before_request` → `akun.tolak_sesi`, User `validate`/`on_update` → `akun.cek_user`, Has Role `before_insert`/`validate` → `akun.cek_peran_baru`: no Pertamina role on the cloud, no owner/operator role on the copy (`.claude/rules/replikasi.md`); also no owner or operator of a deactivated bengkel (`akun.bengkel_nonaktif`, `.claude/rules/bengkel.md`). The OTP gate (`cek_login`'s verified-OTP rule, `wajib_2fa`) holds in mode sumber too, issuer "PERTA PAS Cloud"; `tolak_sesi` is also the temporary-password gate on both. On the cloud Administrator and System Manager tokens are refused (`auth.saring_token`; the replication user and machine accounts keep theirs).
   - Page `pengguna-pertamina` (icon Pengguna, role Admin Pertamina, mode salinan only) → `akun.daftar`/`simpan_user`/`sandi_sementara`/`reset_2fa`/`ganti_sandi`; `akun.buat_admin` and `akun.reset_otp` (any account's lost phone on the cloud or the copy, Administrator's included: both need the OTP, Abel 2026-10-29; `reset_otp_admin` is its wrapper) are bench only. A first OTP sign-in on the copy shows the QR on /login (`akun._qr_login`, `web_include_js` `bpt_login.bundle.js`), never by e-mail.
   - Page `pengguna-bengkel` (icon Pengguna, role Pemilik BPT, mode sumber only) → `akun_pemilik.daftar`/`simpan_user`/`sandi_sementara`/`reset_2fa`: an owner manages its own company's operators (BPT User, Paket Max) on the cloud, nothing else (`.claude/rules/replikasi.md`); an account it creates carries `User.bpt_dibuat_pemilik` (Link Company, permlevel 1, hidden), the owner-created marker that keeps it that company's operator for good.
+  - Page `bengkel` (sidebar Pengguna, role System Manager, mode sumber only) → `bpt/bengkel.py`: our team onboards a bengkel from Desk, never the server's terminal (`.claude/rules/bengkel.md`).
   - User Permission `validate` → `peran.jaga_izin` (an owner-created account gets no scope permission outside its company), `on_update` → `peran.ubah` (every save runs `sinkron`: the scope fails closed, `.claude/rules/peran.md`).
   - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - cron `* * * * *` → `replikasi.salinan.putaran_terjadwal`: the on-prem puller (mode salinan only; a no-op elsewhere).
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
-  - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan).
+  - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
   - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`, `validate`/`on_update` → `alokasi.cek_tulis` (cloud read-only, below); Company
     `on_update` → `peran.ubah` (the package).
   - `update_website_context` → `versi.di_login`: the app version (`v` + `bpt.__version__`, e.g. `v0.0.8`) under /login's
@@ -140,7 +143,7 @@ so use `python3.14`).
     bumps it (`deploy/droplet/README.md`, New version).
 - `bpt/setup.py`:
   - `ensure_setup` (mode salinan: the default company only, sign-up off) first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then `akun.pastikan` (role Admin Pertamina, which manages Pertamina accounts through `akun.simpan_user` and friends; on a copy 2FA by OTP app for every user, ends old sessions), then adds the custom
-    fields (among them `User.bpt_dibuat_pemilik`, the owner-created marker), the Workstation Types Otomatis/Manual and the role permissions: BPT User and
+    fields (among them `User.bpt_dibuat_pemilik`, the owner-created marker, and `User.bpt_nonaktif_bengkel`, what Nonaktifkan switched off, `bengkel.md`), the Workstation Types Otomatis/Manual and the role permissions: BPT User and
     Pemilik BPT read Plant Floor and Company (`BACA_PRO`), Paket Max reads the rest (`BACA`: stations, downtime, stock,
     DOs, plus report on the stock views; it takes them off BPT User and Pemilik BPT on every migrate), Pertamina reads
     the BPT only (`BACA_PERTAMINA`; no station or downtime screens, Jesse 2026-10-22). It sets up
@@ -159,7 +162,7 @@ so use `python3.14`).
       (Gudang), so `brand.bundle.js` keeps the current one when it lists the route.
     - Downtime Entry `operator` (Employee) is optional and hidden. Operators are only counted
       (`bpt_jumlah_operator`, `bpt_operator_keliling`), never named.
-  - `seed_demo` (refused in mode salinan) creates every BPT in `SITUS` (company, Plant Floor with MOR and map coordinates, 18 Workstations,
+  - `seed_demo` (refused in mode salinan) creates every BPT in `SITUS` (company, Plant Floor with MOR and map coordinates, 18 Workstations: `pasang_situs`, shared with the Bengkel page;
     about 7 days of retests, bulk-inserted, each BPT a share `bagian` of the daily volume, stock and DOs) and the demo
     users. Each retest gets `gas_dibuang` (`gas_contoh`, fixed per name: ~10 % empty, else 0.02–0.8 kg; station 3's
     trail row says how much). `setup.isi_proses_contoh()` filled the records seeded before the processes were charted
@@ -173,7 +176,7 @@ so use `python3.14`).
     station 10's afkir text is `TEBAL_AFKIR`, and `bpt/patches/jejak_tanpa_sudut.py` rewrote the old "< 1,905" rows).
     Patches (`bpt/patches.txt`) run on migrate; an SQL write to a replicated DocType in one needs a `log.TULIS_TERCATAT` entry.
 - **Packages (Jesse 2026-10-22, priced per BPT per month in the pricing doc):** `Company.bpt_paket`, Pro or Max (blank
-  counts as Max; `ensure_setup` fills blanks with Max). Set by Administrator in the Company form; saving it re-scopes the
+  counts as Max; `ensure_setup` fills blanks with Max). Set by Administrator in the Company form, or on the cloud from the Bengkel page (`bengkel.md`); saving it re-scopes the
   company's users (doc_events → `peran.ubah`; restart `bench start` after editing hooks.py or the change waits for the
   next migrate). `peran.atur` gives owners and operators of a Max company the role **Paket Max** (`peran.MAX`), and
   takes it away on Pro. Everything Max-only hangs on that role, so Frappe itself hides it everywhere (sidebar items,
@@ -191,7 +194,7 @@ so use `python3.14`).
     Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, Laporan and Alokasi; BPT's sidebar is
     BPT Live alone (`peran.boot` keeps only that link; no Beranda, workspace roles); the records are in Laporan's Data
     section. Laporan was off for Pertamina for a while that day and came back with both reports and Excel export.
-  - Station and BPT setup stays Administrator's for both. A Pro BPT's stock closing still posts (unseen); it ships no
+  - Station and BPT setup stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
     DOs, so its cylinders stay Siap Kirim. `api.twin_snapshot`/`peta`/`find` aren't gated: own data only, scoped (`peta`'s
     registered list is by role, below).
   - A Beranda shortcut the user may not open renders an empty block; the theme hides it (`.ce-block:has(…:empty)`).
@@ -245,7 +248,7 @@ so use `python3.14`).
   - **Rekap Harian** (`from_date`/`to_date`, the last 7 days with retests, set in its JS `onload` unless a link or
     Asisten gave dates; `plant_floor`): per day and BPT, `api._hari`'s counts
     (tabung, functional test, lolos, afkir by reason, the PAS lanes OK/T1–T4, rate); the summary cards are the twin's
-    KPI row with its Operator count; chart Lolos/Afkir per day.
+    KPI row with its Operator count; chart Lolos/Afkir per day. Column Status: "Nonaktif" (`bengkel.md`).
   - **Status Stasiun** (`plant_floor`): the twin's station table, from `api.twin_snapshot` itself (stations, status
     in the twin's words, `berhenti_sejak`, cylinders per station that day from `per_station`).
   - A query-report route not in `boot.user.all_reports` shows "not found" (`blokir.bundle.js` `laporanAsing`):
@@ -272,15 +275,19 @@ so use `python3.14`).
   on the copy. On the cloud (mode sumber) `alokasi_harian` and `annealing` are
   read-only for everyone (Property Setter from `alokasi.baca_saja_cloud`; `alokasi.cek_tulis` refuses a change, or a
   new row with figures, without `frappe.flags.bpt_replikasi`) and `contoh()` is refused (`seed_demo` skips it).
+  Column `nonaktif` (read only, permlevel 1, not replicated) follows its Plant Floor's `bpt_nonaktif`; names match by
+  `bengkel.lipat_nama` (`bengkel.md`).
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, the user's MOR and the registered list `terdaftar`, for the map),
-  `twin_snapshot(plant_floor)`, `find(q)` (by serial: the first match the user may read; serials are not unique), `status_salinan()` (the copy's "Data per HH:MM" badge: `{data_per, jeda_menit, tahap}` from Status Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis` include `functional_test`, the cylinders through
+  `twin_snapshot(plant_floor)` (`peta`'s sites also carry `nonaktif`, `twin.md`), `find(q)` (by serial: the first match the user may read; serials are not unique), `status_salinan()` (the copy's "Data per HH:MM" badge: `{data_per, jeda_menit, tahap}` from Status Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
 - `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set; `replikasi.wajib_2fa()` (every mode but tunggal, an unknown one included) turns on the OTP sign-in. P1 and P2 (cloud side,
-  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi push (`sumber.alokasi` ← `salinan.dorong_alokasi`); on-prem (P3, built; Task 14 closes the docs): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). the two-site test (Task 13, `tools/e2e_salinan.sh`: 8 checks, the machine path included, and `crawl` for Desk on the copy). Modules, rules and checks: `.claude/rules/replikasi.md`.
+  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi push (`sumber.alokasi` ← `salinan.dorong_alokasi`); on-prem (P3, built; Task 14 closes the docs): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). the two-site test (Task 13, `tools/e2e_salinan.sh`: 10 checks, the machine path, the cloud's accounts and the Bengkel page included, and `crawl` for Desk on the copy and the cloud). Modules, rules and checks: `.claude/rules/replikasi.md`.
   Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
   `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.
 
-- `bpt/mesin.py`: machine ingestion (§6.7): role Mesin BPT (token only, `User.bpt_mesin_bpt`), `buat_mesin` (bench only), POST `kirim`
+- `bpt/bengkel.py` + `public/js/bengkel.bundle.js` (Bengkel Baru, Abel 2026-11-06): register a bengkel (`setup.pasang_situs`,
+  `bpt_data_contoh` 0), its owner, machines, package, deactivate (`Plant Floor.bpt_nonaktif`). Rules: `.claude/rules/bengkel.md`.
+- `bpt/mesin.py`: machine ingestion (§6.7): role Mesin BPT (token only, `User.bpt_mesin_bpt`), `buat_mesin` (bench only; the Bengkel page's "Tambah Mesin" shares its core `siapkan_mesin`), POST `kirim`
   (`{"versi": 1, "retest": [...]}`, at most 200; each retest checked by type and range, stored through the controller at the
   account's BPT, answered `baru`/`sudah`/`tolak` with a code), `Retest Tabung.id_mesin` (idempotency key `<account>:<id_mesin>`);
   one audit line per batch in `logs/bpt.mesin.log`; gate, payload and config (`bpt_mesin`, `bpt_mesin_ip`, `bpt_mesin_gerbang`,
@@ -301,7 +308,7 @@ so use `python3.14`).
     (`default_view` Property Setter, `public/js/warehouse_list.js` hides the root folder).
   - `tutup_hari(plant_floor, tanggal)` posts one day once (`Stock Entry.bpt_tanggal`) from its Retest Tabung records:
     the day's cylinders received, consumables issued (`PEMAKAIAN`, sample rates). The scheduler closes every open day
-    before today, oldest first; today stays open.
+    before today, oldest first (sample BPTs only, `stok.bpt_tutup()`); today stays open.
   - A spare-part Material Issue names its machine in `Stock Entry.bpt_workstation`.
 - `bpt/pengiriman.py`: DO per tabung.
   - Delivery Note `bpt_tabung` (child **Tabung Dikirim**) must match the TBG-3KG qty, ship from the gudang, and every
@@ -340,7 +347,7 @@ so use `python3.14`).
     `desktop_icon/alokasi.json`, `workspace_sidebar/alokasi.json`. The first three icons' roles are in their
     JSON (BPT: System Manager, Paket Max, Pertamina, Pertamina MOR; its workspace Beranda: System Manager, Paket Max;
     Laporan and Alokasi: System Manager, BPT User, Pemilik BPT, Pertamina, Pertamina MOR).
-  - Pengguna: `desktop_icon/pengguna.json` (roles Admin Pertamina, Pemilik BPT), `workspace_sidebar/pengguna.json`, pages `pengguna-pertamina` (copy mode only) and `pengguna-bengkel` (the owner's operators, cloud mode only), `public/js/pengguna.bundle.js`; `blokir.HALAMAN_MODE` (`.claude/rules/replikasi.md`, `blokir.md`).
+  - Pengguna: `desktop_icon/pengguna.json` (roles Admin Pertamina, Pemilik BPT, System Manager), `workspace_sidebar/pengguna.json`, pages `pengguna-pertamina` (copy mode only), `pengguna-bengkel` (the owner's operators, cloud mode only), `public/js/pengguna.bundle.js`, and `bengkel` (our team's, cloud mode only, `public/js/bengkel.bundle.js`); `blokir.HALAMAN_MODE` and `HALAMAN_PERAN`: each user's boot keeps only the pages it may open there (`.claude/rules/replikasi.md`, `blokir.md`).
   - Workspace `bpt` and 3 number cards.
   - Keep those folders JSON-only; migrate parses every file in them. Editing that JSON by hand:
     `.claude/rules/frappe-json.md`.
@@ -367,8 +374,8 @@ Jesse's layout rules:
 ## Tools (`tools/`)
 
 Playwright and sim scripts; what each one checks and needs (the Chromium build, the bench path, `bench start`):
-`.claude/rules/tools.md`. The two-site replication test (`ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`, with the machine path as check 8
-and the cloud's owner accounts as check 9) runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
+`.claude/rules/tools.md`. The two-site replication test (`ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`, with the machine path as check 8,
+the cloud's owner accounts as check 9 and the Bengkel page as check 10) runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
 
 ## Status (2026-10-16; delete when done)
 

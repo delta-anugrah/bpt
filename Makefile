@@ -6,6 +6,8 @@
 #   make up        start it again (seconds); without make setup it says to run that first.
 #                  http://bpt-docker.localhost:8090
 #   make akun      new accounts or new passwords (the same questions as make setup)
+#   make api-key   set or replace an API key (asks which; NAME=<key> skips that), hidden prompt
+#   make api-keys  list the API keys: set (last 4 characters) or empty
 #   make down      stop it; the data stays
 #   make update    after git pull: rebuild the image from this repo and migrate; the data stays
 #   make dev       for coding: the bench (BPT_BENCH, default ../bpt-bench beside this repo): its MariaDB, then
@@ -23,7 +25,7 @@ export SITE DEV_EMAIL ADMIN_EMAIL PEMILIK REPLIKASI_EMAIL TOKEN_KE SANDI_KE JADW
 export SALINAN_URL SALINAN_TOKEN SALINAN_SERTIFIKAT SALINAN_KUNCI SALINAN_CA SALINAN_PROXY SALINAN_NANTI
 
 .DEFAULT_GOAL := help
-.PHONY: help setup up akun down update dev setup-cloud setup-onprem
+.PHONY: help setup up akun api-key api-keys down update dev setup-cloud setup-onprem
 
 help:
 	@echo "On your computer (README.md \"Make commands\"):"
@@ -31,6 +33,8 @@ help:
 	@echo "                 then bpt in Docker with DATA CONTOH (30-60 min)"
 	@echo "  make up        start it again (http://bpt-docker.localhost:8090)"
 	@echo "  make akun      new accounts or new passwords"
+	@echo "  make api-key   set or replace an API key (asks which; NAME=<key> skips that), typed at a hidden prompt"
+	@echo "  make api-keys  list the API keys: set (last 4 characters) or empty"
 	@echo "  make down      stop it; the data stays"
 	@echo "  make update    after git pull: rebuild the image from this repo and migrate; the data stays"
 	@echo "  make dev       for coding: the bench's MariaDB, then bench start in $(BPT_BENCH)"
@@ -48,6 +52,12 @@ up:
 
 akun:
 	@tools/lokal.sh akun
+
+api-key:
+	@NAME=$(NAME) tools/lokal.sh api-key
+
+api-keys:
+	@tools/lokal.sh api-keys
 
 down:
 	@tools/lokal.sh down

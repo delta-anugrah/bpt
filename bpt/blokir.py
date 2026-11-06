@@ -176,8 +176,17 @@ SALINAN_IKON = ("Stock", "Users")
 # owner's on the cloud (`akun_pemilik._jaga`, Abel 2026-10-29). A page is blocked in every other mode (a
 # typo too); the "Pengguna" sidebar and icon exist only in `MODE_PENGGUNA` and leave the boot elsewhere
 # (`_pangkas`). The methods refuse by mode themselves.
-HALAMAN_MODE = {"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber"}
+# The Bengkel page (`bpt/bengkel.py`, Abel 2026-11-06) is our team's on the cloud: it registers bengkels and
+# their owners and machines, so it shares the sumber mode and the Pengguna sidebar with the owner's screen.
+HALAMAN_MODE = {"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber", "bengkel": "sumber"}
 MODE_PENGGUNA = ("salinan", "sumber")
+# who opens each Pengguna page: (the role in the user's own Has Role rows, whether Administrator does). Own rows,
+# never frappe.get_roles: Administrator holds every role and would see the owner's screen, which refuses it.
+HALAMAN_PERAN = {
+	"pengguna-pertamina": ("Admin Pertamina", True),
+	"pengguna-bengkel": ("Pemilik BPT", False),
+	"bengkel": ("System Manager", True),
+}
 PENGGUNA = "Pengguna"  # the sidebar and the desktop icon
 SALINAN_METODE = ("frappe.core.doctype.user.user.sign_up",)  # no sign-up: accounts are made by Admin Pertamina
 INFRA = {"Workspace", "Workspace Sidebar", "Number Card", "Desktop Icon"}
@@ -637,6 +646,9 @@ def _pangkas(bootinfo, b):
 		]
 	sidebars = bootinfo.get("workspace_sidebar_item") or {}
 	tetap = {s.lower() for s in SIDEBAR_TETAP}
+	# on the cloud the Pengguna sidebar keeps only the pages this user may open: an owner its operators' screen,
+	# our team the Bengkel page (both open in mode sumber, so `_salinan` leaves both in)
+	pg = pg | (set(HALAMAN_MODE) - _halaman_pengguna())
 	if not _pengguna_terlihat():
 		tetap -= {PENGGUNA.lower()}
 		bootinfo.desktop_icons = [
@@ -655,24 +667,31 @@ def _pangkas(bootinfo, b):
 			sidebars[key]["items"] = _tanpa_tertutup(sidebars[key]["items"], tutup)
 
 
-def _pengguna_terlihat() -> bool:
-	"""Whether the Pengguna icon and sidebar stay in this user's boot. On the copy Frappe's own role check on
-	the icon (Admin Pertamina) decides. On the cloud only an owner keeps them, judged by its own Has Role
-	rows: Administrator holds every role and would see an icon leading to a screen that refuses it, and a
-	System Manager uses Frappe's Users. Any error hides them (the page's gate is the lock)."""
+def _halaman_pengguna() -> set[str]:
+	"""The Pengguna pages this user may open in this mode (`HALAMAN_MODE`, `HALAMAN_PERAN`). Any error: none (the
+	pages' own roles and the methods' guards are the lock; this only keeps links to a refusal out of the boot)."""
 	m = mode()
-	if m not in MODE_PENGGUNA:
-		return False
-	if m == "salinan":
-		return True
 	try:
-		from bpt import peran
 		from bpt.replikasi import akun
 
 		user = frappe.session.user
-		return user != "Administrator" and peran.PEMILIK in akun.peran_user(user)
+		roles = akun.peran_user(user) if user and user != "Guest" else set()
+		boleh = set()
+		for p, (role, admin) in HALAMAN_PERAN.items():
+			buka = admin if user == "Administrator" else role in roles
+			if buka and HALAMAN_MODE.get(p) == m:
+				boleh.add(p)
+		return boleh
 	except Exception:
-		return False
+		return set()
+
+
+def _pengguna_terlihat() -> bool:
+	"""Whether the Pengguna icon and sidebar stay in this user's boot: only when one of its pages opens for this
+	user in this mode. On the copy an Admin Pertamina (and Administrator); on the cloud an owner (its operators)
+	and our team, Administrator or a System Manager by its own Has Role rows (the Bengkel page). The icon's roles
+	now include System Manager, so a System Manager on the copy is held back here, not by Frappe."""
+	return mode() in MODE_PENGGUNA and bool(_halaman_pengguna())
 
 
 def _tanpa_tertutup(items: list, tutup: dict[str, set]) -> list:
@@ -782,13 +801,19 @@ def _check(kosong=False):
 
 		for mode_uji in ("tunggal", "sumber", "salinan", "sumbr", "Salinan"):
 			with konfig_uji(bpt_mode=mode_uji):
-				for halaman, buka_di in (("pengguna-pertamina", "salinan"), ("pengguna-bengkel", "sumber")):
+				for halaman, buka_di in (
+					("pengguna-pertamina", "salinan"), ("pengguna-bengkel", "sumber"), ("bengkel", "sumber")
+				):
 					tutup = ditolak(m + "frappe.desk.desk_page.getpage", name=halaman)
 					assert tutup == (mode_uji != buka_di), (
 						f"{halaman} in {mode_uji!r}: open in {buka_di} only"
 					)
-		assert HALAMAN_MODE == {"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber"}, HALAMAN_MODE
+					assert ("bengkel" in blokir()["page"]) == (mode_uji != "sumber"), (mode_uji, "bengkel")
+		assert HALAMAN_MODE == {
+			"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber", "bengkel": "sumber"
+		}, HALAMAN_MODE
 		assert set(MODE_PENGGUNA) == set(HALAMAN_MODE.values())
+		assert set(HALAMAN_PERAN) == set(HALAMAN_MODE), "every Pengguna page needs its role in HALAMAN_PERAN"
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
 		assert not set(HALAMAN_MODE) & set(b["page"]), "a Pengguna page is in the cached blocked set"
 		pemilik, operator = "pemilik@sumedang.test", "operator@sumedang.test"
@@ -811,15 +836,54 @@ def _check(kosong=False):
 		item_pengguna = [
 			{"type": "Link", "link_type": "Page", "link_to": "pengguna-pertamina"},
 			{"type": "Link", "link_type": "Page", "link_to": "pengguna-bengkel"},
+			{"type": "Link", "link_type": "Page", "link_to": "bengkel"},
 		]
+		pertamina = "pertamina@contoh.test"
+		# the Bengkel page (bpt/bengkel.py, Abel 2026-11-06): our team's on the cloud, beside the owner's screen
+		for mode_uji, siapa, terlihat in (
+			("sumber", "Administrator", True), ("sumber", pertamina, False), ("tunggal", "Administrator", False),
+			("salinan", pertamina, False), ("sumber", operator, False),
+		):
+			if siapa != "Administrator" and not ada(siapa):
+				continue
+			with konfig_uji(bpt_mode=mode_uji):
+				frappe.set_user(siapa)
+				try:
+					assert _pengguna_terlihat() == terlihat, (mode_uji, siapa)
+				finally:
+					frappe.set_user("Administrator")
+		# a System Manager that is not Administrator, by its own rows (stubbed: this check writes nothing): the
+		# Bengkel page on the cloud, nothing on the copy (the icon's System Manager role must not open it there)
+		from bpt.replikasi import akun as akun_
+
+		asli_peran = akun_.peran_user
+		# and an Admin Pertamina by its own rows: its copy screen only, as before the Bengkel page
+		stub = {"sm@uji.invalid": {"System Manager"}, "adm@uji.invalid": {"Admin Pertamina", "Pertamina"}}
+		akun_.peran_user = lambda u: stub[u] if u in stub else asli_peran(u)
+		try:
+			for siapa, mode_uji, harap in (
+				("sm@uji.invalid", "sumber", {"bengkel"}), ("sm@uji.invalid", "salinan", set()),
+				("sm@uji.invalid", "tunggal", set()),
+				("adm@uji.invalid", "salinan", {"pengguna-pertamina"}), ("adm@uji.invalid", "sumber", set()),
+				("adm@uji.invalid", "tunggal", set()),
+			):
+				frappe.session.user = siapa
+				with konfig_uji(bpt_mode=mode_uji):
+					assert _halaman_pengguna() == harap, (siapa, mode_uji, _halaman_pengguna())
+					assert _pengguna_terlihat() == bool(harap), (siapa, mode_uji)
+		finally:
+			akun_.peran_user = asli_peran
+			frappe.set_user("Administrator")
 		# (mode, user, icons left, Pengguna sidebar items left or None when the sidebar is gone)
 		for mode_uji, siapa, ikut, sisa in (
 			("tunggal", "Administrator", ["BPT", "Stock", "Users"], None),
 			("tunggal", pemilik, ["BPT", "Stock", "Users"], None),
-			("sumber", pemilik, list(ikon), item_pengguna[1:]),
-			("sumber", "Administrator", ["BPT", "Stock", "Users"], None),
+			("sumber", pemilik, list(ikon), item_pengguna[1:2]),
+			("sumber", "Administrator", list(ikon), item_pengguna[2:]),
 			("sumber", operator, ["BPT", "Stock", "Users"], None),
+			("sumber", pertamina, ["BPT", "Stock", "Users"], None),
 			("salinan", "Administrator", ["Pengguna", "BPT"], item_pengguna[:1]),
+			("salinan", pemilik, ["BPT"], None),
 			("Salinan", "Administrator", ["BPT"], None),
 			("sumbr", pemilik, ["BPT"], None),
 		):

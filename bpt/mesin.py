@@ -78,10 +78,36 @@ def buat_mesin(plant_floor: str, nama: str, keluar: str, ip: str | None = None) 
 	no password, its BPT in `bpt_mesin_bpt`, a fresh API key and secret (the old key stops working, every session
 	ends) written as `key:secret` to `keluar`, 0600 from the start. Pattern: `replikasi.sumber.buat_klien`.
 	`bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar': ...}"`
-	`ip` (CIDR, optional) is only checked and echoed: our team puts it in site config `bpt_mesin_ip`."""
-	from frappe.sessions import clear_sessions
-	from frappe.utils.password import delete_all_passwords_for
+	`ip` (CIDR, optional) is only checked and echoed: our team puts it in site config `bpt_mesin_ip`.
+	The account itself is `siapkan_mesin`'s (shared with the Bengkel Baru screen); here only the choice create or
+	rotate (by whether the e-mail exists), the key file and the commit."""
+	_, email = _alamat(plant_floor, nama)
+	if ip is not None:
+		try:
+			ip = str(ipaddress.ip_network(str(ip).strip(), strict=False))
+		except ValueError:
+			frappe.throw("ip harus berupa alamat atau CIDR.", frappe.ValidationError)
+	email, key, secret = siapkan_mesin(plant_floor, nama, rotasi=bool(frappe.db.exists("User", email)))
+	# the key file before the commit: a bad path leaves the old account (and its key) untouched. 0600 from the
+	# start, and never through a symlink someone left at that path
+	try:
+		fd = os.open(keluar, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+		with os.fdopen(fd, "w") as f:
+			os.fchmod(f.fileno(), 0o600)
+			f.write(f"{key}:{secret}\n")
+	except Exception:
+		frappe.db.rollback()
+		raise
+	frappe.db.commit()
+	pesan = f"Kunci {email} ditulis ke {keluar}. Aktifkan endpoint dengan site config bpt_mesin = 1."
+	if ip:
+		pesan += f' Daftar IP: tambahkan ke site config bpt_mesin_ip: {{"{email}": ["{ip}"]}}'
+	return pesan
 
+
+def _alamat(plant_floor: str, nama: str) -> tuple[str, str]:
+	"""The mode, the BPT's code and the name checked; returns (kode, e-mail). The length is checked by the caller,
+	after `ip` in `buat_mesin` (the order its refusals always had)."""
 	if replikasi.mode() not in MODE_MESIN:
 		frappe.throw("buat_mesin hanya untuk bpt_mode tunggal atau sumber.", frappe.ValidationError)
 	kode = isinstance(plant_floor, str) and frappe.db.get_value("Plant Floor", plant_floor, "bpt_kode")
@@ -89,15 +115,28 @@ def buat_mesin(plant_floor: str, nama: str, keluar: str, ip: str | None = None) 
 		frappe.throw("Plant Floor tidak ada atau belum punya Kode BPT.", frappe.ValidationError)
 	if not _slug(nama):
 		frappe.throw("Nama mesin kosong: pakai huruf, angka atau tanda minus.", frappe.ValidationError)
-	if ip is not None:
-		try:
-			ip = str(ipaddress.ip_network(str(ip).strip(), strict=False))
-		except ValueError:
-			frappe.throw("ip harus berupa alamat atau CIDR.", frappe.ValidationError)
-	email = _email(kode, nama)
+	return kode, _email(kode, nama)
+
+
+def siapkan_mesin(plant_floor: str, nama: str, rotasi: bool) -> tuple[str, str, str]:
+	"""Create (`rotasi` False) or rotate (`rotasi` True) a machine account and return (email, key, secret). No file
+	and no commit: the caller owns both (`buat_mesin` writes the key file; the Bengkel Baru screen shows the key
+	once, Abel 2026-11-06). Never whitelisted. Create refuses an existing e-mail, so a name already used at that
+	BPT never rotates by accident (the old key keeps working); rotate refuses a missing one, and an existing user
+	whose roles are not exactly {Mesin BPT} or whose BPT differs (never take over a real account). A rotation
+	deletes any password and ends every session, so the old key dies with the new one saved."""
+	from frappe.sessions import clear_sessions
+	from frappe.utils.password import delete_all_passwords_for
+
+	kode, email = _alamat(plant_floor, nama)
 	if len(email) > EMAIL_MAKS:
 		frappe.throw(f"Email mesin lebih dari {EMAIL_MAKS} karakter: pendekkan nama.", frappe.ValidationError)
-	if frappe.db.exists("User", email):
+	ada = frappe.db.exists("User", email)
+	if ada and not rotasi:
+		frappe.throw(f"{email} sudah ada. Pakai 'Ganti kunci'.", frappe.ValidationError)
+	if not ada and rotasi:
+		frappe.throw(f"{email} belum ada: buat mesinnya dulu.", frappe.ValidationError)
+	if ada:
 		from bpt.replikasi import akun
 
 		# rotating would strip other roles or move a machine to another BPT: never take over a real account
@@ -122,21 +161,7 @@ def buat_mesin(plant_floor: str, nama: str, keluar: str, ip: str | None = None) 
 	user.save(ignore_permissions=True)
 	key, secret = user.api_key, user.get_password("api_secret")
 	clear_sessions(user=email, force=True)
-	# the key file before the commit: a bad path leaves the old account (and its key) untouched. 0600 from the
-	# start, and never through a symlink someone left at that path
-	try:
-		fd = os.open(keluar, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-		with os.fdopen(fd, "w") as f:
-			os.fchmod(f.fileno(), 0o600)
-			f.write(f"{key}:{secret}\n")
-	except Exception:
-		frappe.db.rollback()
-		raise
-	frappe.db.commit()
-	pesan = f"Kunci {email} ditulis ke {keluar}. Aktifkan endpoint dengan site config bpt_mesin = 1."
-	if ip:
-		pesan += f' Daftar IP: tambahkan ke site config bpt_mesin_ip: {{"{email}": ["{ip}"]}}'
-	return pesan
+	return email, key, secret
 
 
 def _kunci_batas(user: str) -> str:
@@ -145,7 +170,7 @@ def _kunci_batas(user: str) -> str:
 
 def _jaga_mesin() -> frappe._dict:
 	"""First in `kirim`: the caller is a machine account, under its rate limit, the mode is tunggal or sumber,
-	`bpt_mesin = 1`, and its BPT exists. The token gate (`auth._saring_mesin`) has already checked the header, the
+	`bpt_mesin = 1`, and its BPT exists and is not deactivated (`Plant Floor.bpt_nonaktif`). The token gate (`auth._saring_mesin`) has already checked the header, the
 	method and the IP list. The reason goes to the audit log only, the caller sees `Ditolak. ID <id>`."""
 	user = frappe.session.user
 	info = {"user": user, "path": replikasi.jalur()}
@@ -178,6 +203,9 @@ def _jaga_mesin() -> frappe._dict:
 	pf = frappe.db.get_value("User", user, "bpt_mesin_bpt")
 	if not pf or not frappe.db.exists("Plant Floor", pf):
 		replikasi.tolak_terbatas("mesin:bpt", **info)
+	# a deactivated bengkel (Bengkel Baru, Abel 2026-11-06): its machines stop at once, a still-valid key included
+	if frappe.db.get_value("Plant Floor", pf, "bpt_nonaktif"):
+		replikasi.tolak_terbatas("mesin:nonaktif", **info)
 	# the daily cap per BPT: a positive int or its digits as a string, else every call is refused (fail closed)
 	harian = replikasi.konfig("bpt_mesin_batas_harian", BATAS_HARIAN)
 	if type(harian) is str and harian.isascii() and harian.isdigit():
@@ -787,6 +815,8 @@ def _check_dasar():
 		"User.bpt_mesin_bpt is missing: run migrate"
 	)
 	assert u.permlevel == 1 and u.read_only == 1, "User.bpt_mesin_bpt must be permlevel 1 and read only"
+	# else Frappe fills it on any new User from its creator's Plant Floor permission (an owner's operators, e2e check 10)
+	assert u.ignore_user_permissions, "User.bpt_mesin_bpt must ignore User Permissions: run migrate"
 	for nama in ("", "Administrator", "Guest"):
 		assert pengguna_mesin(nama) is False, f"{nama!r} must not count as a machine"
 	assert (METODE, VERSI, BATAS_RETEST, BATAS_PANGGIL_MESIN) == (("bpt.mesin.kirim",), 1, 200, 60)
@@ -863,6 +893,28 @@ def _check_buat():
 		assert _ditolak(lambda: buat_mesin(pf, "n" * 40, "/dev/null"), "lebih dari"), "a long e-mail passed"
 		frappe.db.rollback()
 		assert len(_email(SITUS_UJI, "n" * 40)) <= EMAIL_MAKS
+		# the file-less core (Bengkel Baru's screen): "create" never rotates an existing machine (its key keeps
+		# working), "rotate" never creates one; a rotation kills the old key. Rolled back below
+		assert siapkan_mesin not in frappe.whitelisted, "siapkan_mesin must not be whitelisted"
+		baru = _email(SITUS_UJI, "uji")
+		assert not frappe.db.exists("User", baru), f"{baru} exists: delete the leftover test machine"
+		assert _ditolak(lambda: siapkan_mesin(pf, "uji", rotasi=True), "belum ada"), "rotasi created a machine"
+		assert not frappe.db.exists("User", baru)
+		email1, key1, secret1 = siapkan_mesin(pf, "uji", rotasi=False)
+		assert email1 == baru and key1 and secret1, (email1, key1)
+		assert akun.peran_user(baru) == {PERAN} and frappe.db.get_value("User", baru, "bpt_mesin_bpt") == pf
+		assert _ditolak(lambda: siapkan_mesin(pf, "uji", rotasi=False), "sudah ada. Pakai 'Ganti kunci'."), (
+			"a second create of the same machine name was not refused"
+		)
+		assert frappe.db.get_value("User", baru, "api_key") == key1, "a refused create rotated the key"
+		email2, key2, secret2 = siapkan_mesin(pf, "uji", rotasi=True)
+		assert email2 == baru and key2 != key1 and secret2 != secret1, "a rotation kept the old key"
+		assert not frappe.db.get_value("User", {"api_key": key1}, "name"), "the old key still names a user"
+		lain_pf = frappe.db.get_value("Plant Floor", {"bpt_kode": ("not in", [SITUS_UJI, ""])}, "name")
+		if lain_pf:
+			# a rotation through another BPT's code names another e-mail: refused, never moved
+			assert _ditolak(lambda: siapkan_mesin(lain_pf, "uji", rotasi=True)), "rotated into another BPT"
+		frappe.db.rollback()
 		# a real account (an owner) is never turned into a machine
 		ini._email = lambda kode, nama: PEMILIK_DEMO
 		assert frappe.db.exists("User", PEMILIK_DEMO), "run bpt.setup.seed_demo"
@@ -1932,6 +1984,44 @@ def _uji_kirim(akun: list):
 			except frappe.PermissionError as e:
 				frappe.clear_messages()
 				assert "Ditolak. ID" in str(e)
+
+		# 9. a deactivated BPT (Bengkel Baru, Plant Floor.bpt_nonaktif): its machine is refused with its own reason,
+		# right after mesin:bpt, even with a still-valid key. A document save, not db.set_value: the write scanner
+		# (log.tulis_tak_tercatat) counts set_value on a replicated DocType; rolled back with the rest. A worker may
+		# have saved this Plant Floor since the check's snapshot (MariaDB 11.6+ error 1020 otherwise)
+		utils.relax_snapshot_isolation()
+		lantai = frappe.get_doc("Plant Floor", pf)
+		lantai.bpt_nonaktif = 1
+		lantai.save(ignore_permissions=True)
+		alasan_asli, alasan_tolak = replikasi.tolak_terbatas, []
+
+		def tolak_catat(alasan, galat=frappe.PermissionError, **info):
+			alasan_tolak.append(alasan)
+			return alasan_asli(alasan, galat, **info)
+
+		replikasi.tolak_terbatas = tolak_catat
+		try:
+			frappe.set_user(m1)
+			try:
+				ini._jaga_mesin()
+				raise AssertionError("a machine of a deactivated BPT passed _jaga_mesin")
+			except frappe.PermissionError as e:
+				frappe.clear_messages()
+				assert "Ditolak. ID" in str(e), str(e)
+			finally:
+				frappe.set_user("Administrator")
+			assert alasan_tolak == ["mesin:nonaktif"], f"refused as {alasan_tolak}, want mesin:nonaktif"
+			# the other BPT's machine is untouched
+			frappe.set_user(m2)
+			try:
+				assert ini._jaga_mesin().plant_floor == pf2
+			finally:
+				frappe.set_user("Administrator")
+		finally:
+			replikasi.tolak_terbatas = alasan_asli
+		lantai.reload()
+		lantai.bpt_nonaktif = 0
+		lantai.save(ignore_permissions=True)
 
 		# security: type confusion, ranges, text, keys, trail, id_mesin
 		def bersarang(kunci, nilai):
