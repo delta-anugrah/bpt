@@ -391,8 +391,27 @@ def _sandi(user: str, pwd):
 	return pwd
 
 
+# Locking reads after the Company or Plant Floor lock. MariaDB's REPEATABLE READ (Frappe sets no isolation level)
+# gives a plain select the snapshot of the transaction's first read, which a second tab took before it waited on
+# the lock, so it can't see the first tab's commit; a locking read reads the latest committed rows (Review
+# Focus 3, task 4 fix round 1). `_check_paralel` proves it with a second connection.
+SQL_PEMILIK_AKTIF = (
+	"select up.user from `tabUser Permission` up"
+	" join `tabHas Role` hr on hr.parent = up.user and hr.parenttype = 'User' and hr.role = %s"
+	" join `tabUser` u on u.name = up.user and u.enabled = 1"
+	" where up.allow = 'Company' and up.for_value = %s for update"
+)
+SQL_NONAKTIF = "select name from `tabPlant Floor` where company = %s and bpt_nonaktif = 1 for update"
+
+
 def _pemilik_aktif(company: str) -> list[str]:
-	return [u for u in _pengguna_peran(company, peran.PEMILIK) if frappe.db.get_value("User", u, "enabled")]
+	"""The company's enabled owners (own Has Role rows), by a locking read."""
+	return sorted({r[0] for r in frappe.db.sql(SQL_PEMILIK_AKTIF, (peran.PEMILIK, company))})
+
+
+def _user_ada(email: str) -> bool:
+	"""Whether the account exists, by a locking read."""
+	return bool(frappe.db.get_value("User", email, "name", for_update=True))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -402,8 +421,10 @@ def buat_pemilik(plant_floor, email, nama, pwd_sementara=None) -> str:
 	`peran.atur`), no welcome mail (its reset key would skip the OTP), scoped to the company, and a temporary
 	password returned once: random, or the one our team typed (`pwd_sementara`). One owner per bengkel (spec,
 	call 9): a company with an enabled owner is refused; a lost phone or a new person goes through
-	`reset_pemilik`. The Company row is locked first, so a double click or a second tab waits and then finds the
-	first owner (Review Focus 3). Every check comes before the first write."""
+	`reset_pemilik`. The Company row is locked first, so a double click or a second tab waits there; after the
+	lock the owner, e-mail and deactivation checks are locking reads, which see the first tab's commit (a plain
+	select would read the snapshot taken before the wait: two owners, or a duplicate-key GAGAL; Review Focus 3).
+	Every check comes before the first write."""
 	aksi = "bengkel:buat_pemilik"
 	_jaga(aksi, email if isinstance(email, str) else "")
 	pf = _lantai(plant_floor, aksi)
@@ -411,9 +432,11 @@ def buat_pemilik(plant_floor, email, nama, pwd_sementara=None) -> str:
 	nama = _di("nama", akun._nama, nama)
 	pwd = _sandi(email, pwd_sementara)
 	frappe.db.get_value("Company", pf.company, "name", for_update=True)
+	if frappe.db.sql(SQL_NONAKTIF, pf.company):  # deactivated while this tab waited
+		akun._tidak(aksi, pf.name, "nonaktif")
 	if _pemilik_aktif(pf.company):
 		_salah_di("email", TEKS_ADA_PEMILIK)
-	if frappe.db.exists("User", email):
+	if _user_ada(email):
 		_salah_di("email", TEKS_EMAIL_ADA)
 	doc = frappe.new_doc("User")
 	doc.update({"email": email, "first_name": nama, "user_type": "System User", "send_welcome_email": 0})
@@ -475,15 +498,17 @@ def buat_mesin(plant_floor, nama) -> dict:
 	"""A new machine account of the BPT (`mesin.siapkan_mesin`, the bench command's core) and its key, returned
 	once as `key:secret`. Never a rotation (spec, call 5): a name whose e-mail exists at this BPT is refused and
 	the old key keeps working (Review Focus 4); "Ganti kunci" is `ganti_kunci`. The Plant Floor row is locked
-	first, so a double click finds the first machine instead of failing on the duplicate."""
+	first and the e-mail then read with a locking read, so a double click finds the first machine (its commit)
+	instead of failing on the duplicate."""
 	aksi = "bengkel:buat_mesin"
 	_jaga(aksi, nama if isinstance(nama, str) else "")
 	pf = _lantai(plant_floor, aksi)
 	nama = _teks(nama, "nama", "Nama mesin", True)
 	if not mesin._slug(nama):
 		_salah_di("nama", "Nama mesin perlu huruf atau angka.")
-	frappe.db.get_value("Plant Floor", pf.name, "name", for_update=True)
-	if frappe.db.exists("User", mesin._email(pf.bpt_kode, nama)):
+	if frappe.db.get_value("Plant Floor", pf.name, "bpt_nonaktif", for_update=True):  # deactivated meanwhile
+		akun._tidak(aksi, pf.name, "nonaktif")
+	if _user_ada(mesin._email(pf.bpt_kode, nama)):
 		_salah_di("nama", TEKS_MESIN_ADA)
 	email, key, secret = mesin.siapkan_mesin(pf.name, nama, rotasi=False)
 	akun.audit(aksi, email, company=pf.company, plant_floor=pf.name)
@@ -968,6 +993,109 @@ def _cek_rahasia(rahasia: list, mulai: int, sejak):
 	for s in rahasia:
 		assert s not in teks, "a secret in bpt.akun.log"
 		assert s not in galat, "a secret in an Error Log row"
+
+
+BENGKEL_TIGA = "PT Uji Bengkel Tiga"  # _check_paralel's own bengkels, never committed
+BENGKEL_EMPAT = "PT Uji Bengkel Empat"
+PARALEL_EMAIL = "cek-paralel-email@uji.invalid"  # an account another connection committed
+PARALEL_PEMILIK = "cek-paralel-pemilik@uji.invalid"  # the first tab's owner, committed by another connection
+PARALEL_KEDUA = "cek-paralel-kedua@uji.invalid"  # the second tab's owner, must be refused
+PARALEL_MESIN = "mesin-ujt-timbang-1@mesin.invalid"
+PARALEL = (PARALEL_EMAIL, PARALEL_PEMILIK, PARALEL_KEDUA, PARALEL_MESIN)
+
+
+def _user_lain(db2, email: str, *roles: str, company: str | None = None):
+	"""An account the "first tab" made: rows written and committed by another connection (raw SQL: the second
+	connection has no ORM of its own; nothing here is replicated)."""
+	db2.sql(
+		"insert into `tabUser` (name, email, first_name, full_name, enabled, user_type, creation, modified, owner, "
+		"modified_by) values (%s, %s, 'Cek Paralel', 'Cek Paralel', 1, 'System User', now(), now(), "
+		"'Administrator', 'Administrator')",
+		(email, email),
+	)
+	for r in roles:
+		db2.sql(akun.SQL_PERAN, (frappe.generate_hash(length=10), email, r))
+	if company:
+		db2.sql(
+			"insert into `tabUser Permission` (name, user, allow, for_value, apply_to_all_doctypes, creation, "
+			"modified) values (%s, %s, 'Company', %s, 1, now(), now())",
+			(frappe.generate_hash(length=10), email, company),
+		)
+	db2.commit()
+
+
+def _check_paralel():
+	"""Review Focus 3 across connections: `bench --site bpt.localhost execute bpt.bengkel._check_paralel`. The
+	first tab is a second connection that commits an owner (or an e-mail, or a machine) while this one's REPEATABLE
+	READ snapshot is already open, as a second tab that waited on the Company or Plant Floor lock would be. Its
+	plain reads can't see that commit, so `buat_pemilik` and `buat_mesin` must judge by locking reads: the second
+	tab is refused with the "exists" text, never a second owner or a duplicate-key GAGAL. Commits through the second
+	connection only (throwaway users, deleted in `finally`), so it runs only on a standalone (tunggal) site with an
+	empty Log Replikasi, like the other committing checks; this connection is rolled back."""
+	from bpt.replikasi import konfig_uji, log
+
+	assert (frappe.conf.get("bpt_mode") or "tunggal") == "tunggal" and not frappe.db.count("Log Replikasi"), (
+		"Log Replikasi has rows or the site is not tunggal: look before running the check"
+	)
+	for u in PARALEL:
+		assert not frappe.db.exists("User", u), f"{u} left by an earlier run: delete it first"
+	utils.relax_snapshot_isolation()
+	frappe.cache.delete_keys("bpt_akun_tolak:")
+	tunggu = frappe.db.sql("select @@session.innodb_lock_wait_timeout")[0][0]
+	frappe.db.sql("set session innodb_lock_wait_timeout = 10")  # a lock bug fails in seconds, not 50
+	lama_user = frappe.session.user
+	commit_asli = frappe.db.commit
+
+	def tanpa_commit(*a, **k):
+		raise AssertionError("a commit inside bengkel._check_paralel")
+
+	db2 = None
+	frappe.db.commit = tanpa_commit
+	try:
+		db2 = log._koneksi_kedua()
+		db2.sql("set session innodb_snapshot_isolation = OFF")
+		db2.sql("set session innodb_lock_wait_timeout = 10")
+		with konfig_uji(bpt_mode="sumber"):
+			frappe.set_user("Administrator")
+			# this transaction's read view opened at its first plain read (the asserts above); the first tab
+			# commits after that and before this tab's own writes
+			_user_lain(db2, PARALEL_EMAIL)
+			_user_lain(db2, PARALEL_PEMILIK, peran.PEMILIK, company=BENGKEL_TIGA)
+			_user_lain(db2, PARALEL_MESIN, mesin.PERAN)
+			for u in (PARALEL_EMAIL, PARALEL_PEMILIK, PARALEL_MESIN):
+				assert not frappe.db.exists("User", u), f"the snapshot saw {u}: the test proves nothing"
+			buat_bengkel(BENGKEL_TIGA, "UJT", "UJT", 3, -6.9, 107.6, "Pro")
+			assert not _pengguna_peran(BENGKEL_TIGA, peran.PEMILIK), "the snapshot saw the first tab's owner"
+
+			# two tabs, two e-mails: the second owner is refused
+			_salah(lambda: buat_pemilik(BENGKEL_TIGA, PARALEL_KEDUA, "Tab Dua"), "email", TEKS_ADA_PEMILIK)
+			assert not frappe.db.exists("User", PARALEL_KEDUA), "a second owner"
+
+			# the same e-mail in two tabs: the second gets the "exists" text, not a duplicate-key GAGAL (on a bengkel
+			# with no owner: the owner check comes first)
+			buat_bengkel(BENGKEL_EMPAT, "UJE", "UJE", 3, -6.9, 107.6, "Pro")
+			_salah(lambda: buat_pemilik(BENGKEL_EMPAT, PARALEL_EMAIL, "Tab Dua"), "email", TEKS_EMAIL_ADA)
+
+			# "Buat mesin" twice: the second gets the "exists" text, not GAGAL
+			_salah(lambda: buat_mesin(BENGKEL_TIGA, "Timbang 1"), "nama", TEKS_MESIN_ADA)
+	finally:
+		frappe.db.commit = commit_asli
+		frappe.set_user(lama_user)
+		frappe.db.rollback()  # first: this connection's locks on the users would block db2's deletes
+		frappe.local.response.pop(KUNCI_SALAH, None)
+		frappe.db.sql("set session innodb_lock_wait_timeout = %s", tunggu)
+		if db2:
+			for u in PARALEL:
+				db2.sql("delete from `tabHas Role` where parent = %s and parenttype = 'User'", u)
+				db2.sql("delete from `tabUser Permission` where user = %s", u)
+				db2.sql("delete from `tabUser` where name = %s", u)
+			db2.commit()
+			sisa = db2.sql("select name from `tabUser` where name in %s", [PARALEL])
+			db2.close()
+			assert not sisa, f"left behind: {sisa}"
+	for c in (BENGKEL_TIGA, BENGKEL_EMPAT):
+		assert not frappe.db.exists("Company", c), f"{c} survived the rollback"
+	print("bengkel._check_paralel: ok")
 
 
 def _check():
