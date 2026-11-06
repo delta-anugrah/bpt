@@ -348,6 +348,19 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   1–3 s, BPT Live 12–16 s to a rendered twin, Asisten 16–30 s, a full-day Surat Jalan (1,415 cylinders) 32–34 s
   (CPU-bound in WeasyPrint); backend raised 300m → 450m (it sat at its cap); the server never went below 1.27 GB
   available and the sawit apps answered 200 in about 0.15 s throughout.
+- **Replication gate facts (P4 Task 1, read on 2026-11-07 as `deploy`).** nginx built with `http_ssl_module` and
+  `http_realip_module`; Python 3.12.3 (Ubuntu 24.04, whose apt nginx is 1.24.0 with OpenSSL 3.0.x, so TLS 1.3: the
+  `nginx -V` filter dropped the version numbers, `nginx -v; openssl version` confirms them). Listening: 22, 80 and 443
+  public (443 IPv4 only), 127.0.0.1:8080, 8090 (bpt), 8100, 9443; **8443 is free**. `smagri.conf` holds four domains,
+  each certbot-shaped: a 443 block (`listen 443 ssl; # managed by Certbot` after `server_name`) and a port-80 block;
+  `server_name demo-bpt.smagri.id;` appears in exactly 2 blocks (`nginx_bpt.BLOK_BPT_DIHARAPKAN` 2 holds; in its
+  80 block `server_name` comes before `listen 80`). Neither `nginx.conf` nor `conf.d` sets `set_real_ip_from`,
+  `real_ip_header` or `limit_req_zone`, so the gate's http-context lines clash with nothing of sawit's. ufw is active
+  (default deny incoming) and allows 22, 80 and 443 from anywhere: the "only Cloudflare reaches 80/443" rule above
+  must then live in a DigitalOcean Cloud Firewall (to confirm in the console), so port 8443 needs a rule in ufw and in
+  that Cloud Firewall (`deploy/droplet/README.md`, Gerbang replikasi, step 1). The gate's hostname can't be proxied by
+  Cloudflare (it would end the client certificate's TLS) and a DNS only record would publish the origin IP, so the
+  on-prem machine resolves it through `/etc/hosts`.
 - `app.` and `demo.` are two sites on one stack, with no process of their own: switching one off frees no RAM, and
   stopping the stack also breaks demo-autograde, whose `ERP_URL` is demo.smagri.id.
 - **A fourth subdomain needs no downtime**: no name or port clashes.
