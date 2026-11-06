@@ -174,7 +174,7 @@ def _jaga() -> frappe._dict:
 def _dinilai_gerbang(req, kiriman: str) -> bool:
 	"""Whether layer 0 judges this request: it came through the gate (`X-BPT-Gerbang` set: the main vhost empties
 	it), its path is a gate path, or it runs a replication method by another spelling (`cmd`, /api/v2, a trailing
-	slash, an alias `blokir.kanonik` resolves). The last test resolves the call like `blokir.tolak` does on every request; if
+	slash). The last test resolves the call like `blokir.tolak` does on every request; if
 	that resolution itself fails, `blokir.tolak` fails on it next, and layers 4b and 5 still guard the method."""
 	if kiriman or req.path in JALUR_GERBANG:
 		return True
@@ -226,7 +226,10 @@ def saring_gerbang() -> None:
 		replikasi.tolak_terbatas("0:sid", **info)
 	if user != "Guest" or (sesi.get("sid") or "Guest") != "Guest":
 		replikasi.tolak_terbatas("0:sesi", **info)
-	kind, dipanggil, _args = blokir.panggilan()
+	try:
+		kind, dipanggil, _args = blokir.panggilan()
+	except Exception:
+		kind = dipanggil = None  # an unresolvable call is refused like a wrong one, never a raw 500
 	if kind != "method" or dipanggil != nama:
 		replikasi.tolak_terbatas("0:metode", **info)
 
@@ -852,23 +855,52 @@ AKUN_GERBANG_DESK = "cek-gerbang-desk@contoh.invalid"  # a Desk user whose sessi
 AKUN_GERBANG_KLIEN = "cek-gerbang-klien@contoh.invalid"  # a replication user (token) for the passing calls
 
 
+def cek_gerbang_boleh(site: str, conf) -> None:
+	"""`_check_gerbang`'s site guard: a dev test site (`*.localhost`, but not the developer's own bpt.localhost) or a
+	site whose real config holds `bpt_cek_gerbang: 1` (set by hand, removed afterwards). Anything else, a server
+	above all, is refused before any write."""
+	uji = site.endswith(".localhost") and site != "bpt.localhost"
+	assert uji or conf.get("bpt_cek_gerbang") == 1, (
+		f"_check_gerbang commits users and audit lines: run it on a dev test site (*.localhost, not bpt.localhost), "
+		f"or set bpt_cek_gerbang 1 in {site}'s config first"
+	)
+
+
 def _check_gerbang():
 	"""Self-check of layer 0 (`saring_gerbang`): `bench --site cloud.localhost execute
 	bpt.replikasi.sumber._check_gerbang` (a tunggal site works too; mode salinan is refused: its fence refuses the
-	throwaway users). Real HTTP through Frappe's WSGI app in a faked mode sumber with a test gate secret, so it
-	COMMITS: two throwaway users (a Desk user with a real session, a replication user with an API key) and the
+	throwaway users). Only on a dev test site, `*.localhost` but not bpt.localhost, or a site whose real config
+	holds `bpt_cek_gerbang: 1` (`cek_gerbang_boleh`). Real HTTP through Frappe's WSGI app in a faked mode sumber
+	with a test gate secret, so it COMMITS: two throwaway users (a Desk user with a real session, a replication user with an API key) and the
 	Replikasi BPT role if the site had none, all deleted in `finally`. No Log Replikasi row is written (neither
 	User nor Sessions is replicated). Replays leak-hunt R1 of the P4 plan: a Guest `cmd` and a Desk `sid` riding
 	an allowed gate path are refused before any method runs; a gate call with the path's own method still passes
 	layer 0 and layer 5 decides."""
+	# the real config, not a konfig_uji override: it commits a System User session and a keyed replication user and
+	# writes refusal lines into the site's audit log, so only a dev test site, or one that opted in by hand
+	site = frappe.local.site
+	cek_gerbang_boleh(site, frappe.conf)
+
 	import glob
 	from urllib.parse import urlencode
 
-	import frappe.app
+	from frappe.app import application as app
 	from frappe.sessions import Session
 	from werkzeug.test import Client, EnvironBuilder
 	from werkzeug.wrappers import Request
 
+	for nama_uji, conf_uji in (
+		("demo-bpt.smagri.id", {}),
+		("bpt.localhost", {}),
+		("cloud.localhost.example.com", {}),
+		("demo-bpt.smagri.id", {"bpt_cek_gerbang": "1"}),
+	):
+		try:
+			cek_gerbang_boleh(nama_uji, conf_uji)
+		except AssertionError:
+			continue
+		raise AssertionError(f"the site guard let {nama_uji!r} {conf_uji} through")
+	cek_gerbang_boleh("demo-bpt.smagri.id", {"bpt_cek_gerbang": 1})  # the explicit opt-in
 	nyata = frappe.conf.get("bpt_mode") or "tunggal"
 	assert nyata in ("tunggal", "sumber"), f"run on a tunggal or sumber site, not {nyata!r}"
 	kait = frappe.get_hooks("before_request")
@@ -876,8 +908,6 @@ def _check_gerbang():
 		"bpt.replikasi.sumber.saring_gerbang"
 	], "the cached hooks lack layer 0 right after tembolok.pasang: restart bench start, then clear-cache"
 
-	app = frappe.app.application
-	site = frappe.local.site
 	gerbang = secrets.token_hex(24)
 	rahasia_badan = "badan-" + secrets.token_hex(8)  # a body value that must never reach the audit log
 	pfx = "/api/method/bpt.replikasi.sumber."
@@ -988,8 +1018,24 @@ def _check_gerbang():
 			):
 				code, _, body = call(pfx + "alokasi", "POST", headers=g, **kw)
 				ditolak("0:cmd", code, body, f"POST alokasi {apa}")
+			# multipart: a plain `cmd` field beside a file, and the RFC 2231 spelling werkzeug decodes to `cmd`
+			batas_mp = "bpt" + secrets.token_hex(8)
+			for apa, nama_mp in (("multipart cmd", 'name="cmd"'), ("multipart name*", "name*=utf-8''%63md")):
+				badan = (
+					f'--{batas_mp}\r\nContent-Disposition: form-data; name="versi"\r\n\r\n1\r\n'
+					f"--{batas_mp}\r\nContent-Disposition: form-data; {nama_mp}\r\n\r\nping\r\n"
+					f'--{batas_mp}\r\nContent-Disposition: form-data; name="berkas"; filename="a.txt"\r\n'
+					f"Content-Type: text/plain\r\n\r\n{rahasia_badan}\r\n--{batas_mp}--\r\n"
+				).encode()
+				mp = {**g, "Content-Type": f"multipart/form-data; boundary={batas_mp}"}
+				code, _, body = call(pfx + "alokasi", "POST", headers=mp, form=badan)
+				ditolak("0:cmd", code, body, f"POST alokasi {apa}")
+			code, _, body = call(pfx + "alokasi", "POST", headers=g, json_body={"cmd": ""})
+			ditolak("0:cmd", code, body, 'POST alokasi JSON {"cmd": ""}')
 			code, _, body = call(pfx + "tarik?cmd=ping", headers=g)
 			ditolak("0:cmd", code, body, "GET tarik?cmd=ping")
+			code, _, body = call(pfx + "tarik?versi=1&kursor=0&%63md=ping", headers=g)
+			ditolak("0:cmd", code, body, "GET tarik?%63md=ping straight to WSGI")
 			code, _, body = call(pfx + "tarik?" + urlencode({"cmd": "bpt.replikasi.sumber.tarik"}), headers=g)
 			ditolak("0:cmd", code, body, "cmd naming the path's own method")
 			# exploit 2: a Desk sid, by query, form body, JSON body (Frappe resumes it: the user is set) or cookie
@@ -1047,6 +1093,26 @@ def _check_gerbang():
 			ditolak("sertifikat", code, body, "GET tarik, path = method")
 			code, _, body = call(pfx + "alokasi", "POST", headers=auth_h, form={"versi": "1", "baris": "[]"})
 			ditolak("sertifikat", code, body, "POST alokasi, path = method")
+			# the puller's case: an empty or Guest `sid` cookie beside the token is no session (layer 5 decides)
+			for kue in ("", "Guest"):
+				c = Client(app)
+				c.set_cookie("sid", kue, domain=site)
+				code, _, body = call(pfx + "tarik?versi=1&kursor=0", headers=auth_h, client=c)
+				ditolak("sertifikat", code, body, f"GET tarik, token and sid cookie {kue!r}")
+			# a call the dispatcher cannot resolve is the generic refusal, never a raw 500
+			from bpt import blokir
+
+			asli_panggilan = blokir.panggilan
+
+			def rusak():
+				raise ValueError("cek")
+
+			blokir.panggilan = rusak
+			try:
+				code, _, body = call(pfx + "tarik?versi=1&kursor=0", headers=auth_h)
+			finally:
+				blokir.panggilan = asli_panggilan
+			ditolak("0:metode", code, body, "panggilan() raising")
 			# the same token with a `cmd`: layer 0 refuses before 4b
 			code, _, body = call(pfx + "tarik?versi=1&kursor=0&cmd=ping", headers=auth_h)
 			ditolak("0:cmd", code, body, "the replication token with a cmd")
