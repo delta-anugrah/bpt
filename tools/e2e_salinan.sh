@@ -3,9 +3,9 @@
 # §6.6, §11 in part; the real nginx and the negative tests are P4). DEV SITES ONLY: it writes on both sites.
 #
 #   tools/e2e_salinan.sh siapkan <folder>   once: prepares both sites (below)
-#   tools/e2e_salinan.sh uji <folder>       the nine checks; stops at the first that fails (exit 1)
+#   tools/e2e_salinan.sh uji <folder>       the ten checks; stops at the first that fails (exit 1)
 #   tools/e2e_salinan.sh crawl <folder>     Desk on the copy (Pertamina, Pertamina MOR, Administrator) and
-#                                           on the cloud (a BPT owner and its operator), below
+#                                           on the cloud (a BPT owner, its operator, a developer), below
 #
 # <folder> (or env E2E_DIR) holds what tools/ca_dev.sh wrote (CA, server and client certificates, the gate secret)
 # plus the replication token and a state file; keep it outside any git repo. Env: BPT_BENCH (the bench folder,
@@ -52,6 +52,19 @@
 #      owner's password alone (now enrolled) answers step 1 (200, tmp_id) but shows no QR and makes no session;
 #      /login's forgot-password, for the operator and an unknown address, answers 200 with the Indonesian refusal
 #      in the button and no dialog. The three accounts are removed afterwards (also on failure, and before the run).
+#  10. Bengkel Baru (bpt/bengkel.py, page `bengkel`, Abel 2026-11-06): a throwaway cloud developer (System Manager,
+#      temporary password) signs in by /login's QR + OTP, changes the password and on /desk/bengkel registers a PT
+#      picked from Pertamina's registered list (abbreviation typed, the rest from the pick), types its owner's
+#      temporary password, adds a machine and reads its key from the secret dialog (into a 0600 file); the owner
+#      signs in by QR + OTP with that password, changes it, gets "not found" on /desk/bengkel (and 403 from
+#      bengkel.daftar) and makes an operator on pengguna-bengkel; tools/mesin_tiruan.py posts one retest with the key
+#      (`baru 1`); putaran -> the copy holds the Plant Floor, its 18 Workstations and the retest. The developer signs
+#      in again (password + OTP) and clicks Nonaktifkan: owner, operator and machine disabled, the machine's next
+#      batch refused, the row marked Nonaktif; putaran -> the copy's Plant Floor is bpt_nonaktif and its BPT Live
+#      (as a throwaway Admin Pertamina) shows the "Nonaktif" badge on that BPT. Cleanup (also on failure, and before
+#      the run): the accounts, then on the copy (flag bpt_replikasi, deleted not archived: 18 Workstations would trip
+#      the archive brake) and on the cloud the retests, cylinders, Workstations, Plant Floor, Company with its gudang,
+#      and the registered PT's Alokasi row put back unlinked; bpt_mesin 0 and bpt_mesin_gerbang removed.
 #
 # CLOUD and ONPREM must be two different *.localhost sites and never bpt.localhost; `siapkan` checks both modes
 # before it writes anything, and writes the gate secret into site config from its file (never on a command line).
@@ -268,17 +281,18 @@ PY
 	# signed in for real (password, OTP, ganti_sandi): every account on the cloud needs the OTP
 	CRAWL_PEMILIK=pemilik.crawl@contoh.invalid
 	CRAWL_OP=operator.crawl@contoh.invalid
+	CRAWL_DEV=dev.crawl@contoh.invalid  # our team's developer (System Manager): the Bengkel page is in its sidebar
 	hapus_crawl_cloud() {
 		rm -f "$CRAWL_RAHASIA"
-		E2E_HAPUS="$CRAWL_OP $CRAWL_PEMILIK" py "$CLOUD" <<<"$HAPUS_CLOUD"
+		E2E_HAPUS="$CRAWL_OP $CRAWL_PEMILIK $CRAWL_DEV" py "$CLOUD" <<<"$HAPUS_CLOUD"
 	}
 	trap 'hapus_crawl; hapus_crawl_cloud' EXIT
-	langkah "crawl: Desk on $CLOUD as a BPT owner and its operator"
-	E2E_PEMILIK=$CRAWL_PEMILIK E2E_OP=$CRAWL_OP py "$CLOUD" <<'PY'
+	langkah "crawl: Desk on $CLOUD as a BPT owner, its operator and a developer"
+	E2E_PEMILIK=$CRAWL_PEMILIK E2E_OP=$CRAWL_OP E2E_DEV=$CRAWL_DEV py "$CLOUD" <<'PY'
 from frappe.twofactor import get_otpsecret_for_, set_default
 from bpt import peran
 from bpt.replikasi import akun, akun_pemilik
-PEMILIK, OP = os.environ["E2E_PEMILIK"], os.environ["E2E_OP"]
+PEMILIK, OP, DEV = os.environ["E2E_PEMILIK"], os.environ["E2E_OP"], os.environ["E2E_DEV"]
 pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, ["name", "company"], as_dict=True)
 cek(pf, "no SMD Plant Floor on the cloud")
 # siapkan turned the scheduler off, so the reposts each check-2 DO queued never ran, and every stock report says
@@ -294,8 +308,11 @@ peran.atur(PEMILIK, pf.company)
 frappe.set_user(PEMILIK)  # the operator comes from the owner's own method, as the screen makes it
 akun_pemilik.simpan_user(OP, "Crawl Operator", pf.name)
 frappe.set_user("Administrator")
+if not frappe.db.exists("User", DEV):
+	frappe.get_doc({"doctype": "User", "email": DEV, "first_name": "Crawl Developer", "send_welcome_email": 0,
+		"user_type": "System User", "roles": [{"role": "System Manager"}]}).insert(ignore_permissions=True)
 rahasia = {}
-for EMAIL in (PEMILIK, OP):
+for EMAIL in (PEMILIK, OP, DEV):
 	set_default(f"{EMAIL}_otplogin", 1)  # enrolled: /login shows no QR
 	rahasia[EMAIL] = {"pw": akun.beri_sandi_sementara(EMAIL), "otp": get_otpsecret_for_(EMAIL)}
 frappe.db.commit()
@@ -304,7 +321,7 @@ with os.fdopen(os.open(os.path.join(E, "crawl_rahasia.json"), os.O_WRONLY | os.O
 	json.dump(rahasia, f)
 print("accounts:", list(rahasia))
 PY
-	(cd "$REPO/tools" && BPT_BENCH="$BENCH" CRAWL_SITE="$CLOUD" CRAWL_RAHASIA_FILE="$CRAWL_RAHASIA" node desk_crawl.mjs "$CRAWL_PEMILIK" "$CRAWL_OP")
+	(cd "$REPO/tools" && BPT_BENCH="$BENCH" CRAWL_SITE="$CLOUD" CRAWL_RAHASIA_FILE="$CRAWL_RAHASIA" node desk_crawl.mjs "$CRAWL_PEMILIK" "$CRAWL_OP" "$CRAWL_DEV")
 	printf '\nCRAWL LULUS\n'
 	exit 0
 fi
@@ -1056,4 +1073,481 @@ PY
 trap gerbang_turun EXIT
 hapus_pemilik
 fi
-printf '\nE2E LULUS: checks %s-9 passed\n' "$MULAI"
+# --------------------------------------------------------------------------------------------------------------
+if ikut 10; then
+langkah "10. Bengkel Baru: a developer registers a bengkel, its owner and machine on /desk/bengkel; the copy follows; Nonaktifkan"
+DEV10=dev.bengkel.e2e@contoh.invalid
+PEMILIK10=pemilik.bengkel.e2e@contoh.invalid
+OP10=operator.bengkel.e2e@contoh.invalid
+ADMIN10=admin.bengkel.e2e@pertamina.invalid
+RAHASIA10="$E/bengkel_e2e.json"  # the developer's and the copy admin's passwords and OTP secrets: 0600, never env
+MESIN10="$E/bengkel_mesin.key"   # key:secret read from the machine's secret dialog: 0600
+GERBANG10="$E/gerbang_mesin10"   # the cloud's bpt_mesin_gerbang while the machine posts: 0600
+SEED10=$(date +%s)
+export E2E_DEV10=$DEV10 E2E_PEMILIK10=$PEMILIK10 E2E_OP10=$OP10 E2E_ADMIN10=$ADMIN10
+# what the run made, by the names it stored in e2e.json (bengkel10). Only a bengkel this check registered (not a
+# sample BPT, not a seed company) is touched. The copy first: it is fenced (flag bpt_replikasi) and deletes, not
+# archives: 18 Workstations of ~160 would trip the archive brake (arsip.BATAS_PERSEN) and stop the puller; the
+# cloud's change log then names rows the copy no longer holds, which the next page skips.
+HAPUS_BENGKEL='
+from bpt import peran, setup
+b = keadaan().get("bengkel10") or {}
+pf, company = b.get("pf"), b.get("company")
+if pf:
+	cek(company == pf and company not in {s["company"] for s in setup.SITUS}, f"refused: {pf} is not a bengkel of check 10")
+	cek(not frappe.db.get_value("Plant Floor", pf, "bpt_data_contoh"), f"refused: {pf} is a sample BPT")
+	lama_flag = frappe.flags.bpt_replikasi
+	frappe.flags.bpt_replikasi = True  # the copy fence (kunci.tolak_tulis); the cloud logs the deletes as usual
+	try:
+		for n in frappe.get_all("Retest Tabung", filters={"plant_floor": pf}, pluck="name"):
+			frappe.delete_doc("Retest Tabung", n, ignore_permissions=True, force=True)
+		for n in frappe.get_all("Tabung LPG", filters={"bpt_terakhir": pf}, pluck="name"):
+			frappe.delete_doc("Tabung LPG", n, ignore_permissions=True, force=True)
+		for n in frappe.get_all("User", filters={"bpt_mesin_bpt": pf}, pluck="name"):
+			frappe.db.delete("Has Role", {"parent": n})
+			frappe.delete_doc("User", n, ignore_permissions=True, force=True)
+		# the registered PT keeps its Alokasi row, unlinked as before the run (not replicated: each side its own)
+		a = frappe.db.get_value("Alokasi Tabung", {"plant_floor": pf}, "name")
+		if a:
+			frappe.db.set_value("Alokasi Tabung", a, {"plant_floor": None, "mor": b["mor_awal"], "nonaktif": 0}, update_modified=False)
+		for n in frappe.get_all("Workstation", filters={"plant_floor": pf}, pluck="name"):
+			frappe.delete_doc("Workstation", n, ignore_permissions=True, force=True)
+		if frappe.db.exists("Plant Floor", pf):
+			frappe.delete_doc("Plant Floor", pf, ignore_permissions=True, force=True)
+		if frappe.db.exists("Company", company):
+			frappe.delete_doc("Company", company, ignore_permissions=True, force=True)
+	finally:
+		frappe.flags.bpt_replikasi = lama_flag
+	peran.sinkron()
+	frappe.db.commit()
+	sisa = {dt: frappe.db.count(dt, f) for dt, f in (("Plant Floor", {"name": pf}), ("Workstation", {"plant_floor": pf}),
+		("Retest Tabung", {"plant_floor": pf}), ("Company", {"name": company}), ("Warehouse", {"company": company}),
+		("Alokasi Tabung", {"plant_floor": pf}))}
+	cek(not any(sisa.values()), f"left behind on {frappe.local.site}: {sisa}")
+	print("bengkel removed on", frappe.local.site + ":", pf)
+'
+hapus_bengkel() {
+	rm -f "$RAHASIA10" "$MESIN10" "$MESIN10.keadaan.json" "$GERBANG10"
+	py "$ONPREM" <<'PY'
+from frappe.sessions import clear_sessions
+from frappe.twofactor import clear_default
+EMAIL = os.environ["E2E_ADMIN10"]
+if frappe.db.exists("User", EMAIL):
+	clear_sessions(EMAIL, force=True)
+	frappe.db.delete("Has Role", {"parent": EMAIL})
+	frappe.delete_doc("User", EMAIL, ignore_permissions=True, force=True)
+clear_default(f"{EMAIL}_otplogin")
+clear_default(f"{EMAIL}_otpsecret")
+frappe.db.commit()
+cek(not frappe.db.exists("User", EMAIL), f"{EMAIL} was not removed")
+PY
+	py "$ONPREM" <<<"$HAPUS_BENGKEL"
+	E2E_HAPUS="$OP10 $PEMILIK10 $DEV10" py "$CLOUD" <<<"$HAPUS_CLOUD"
+	py "$CLOUD" <<<"$HAPUS_BENGKEL"
+	py "$CLOUD" <<'PY'
+from frappe.installer import update_site_config
+update_site_config("bpt_mesin", 0)
+update_site_config("bpt_mesin_gerbang", "None")  # "None" removes the key
+simpan("bengkel10", None)
+print("bpt_mesin 0, bengkel10 forgotten")
+PY
+}
+trap 'gerbang_turun; hapus_bengkel' EXIT
+hapus_bengkel  # a run that died before its cleanup must not leave its bengkel or an enrolled account
+E2E_SEED10=$SEED10 py "$CLOUD" <<'PY'
+import random, re, secrets, string
+from frappe.installer import update_site_config
+from bpt import bengkel, setup
+from bpt.replikasi import akun
+DEV = os.environ["E2E_DEV10"]
+# a registered PT that is no bengkel yet, with coordinates and a plain name (any registered one would do)
+calon = [t for t in bengkel.daftar()["terdaftar"] if t["lat"] is not None and t["lon"] is not None
+	and re.fullmatch(r"[A-Za-z0-9 .,()-]+", t["nama"]) and frappe.db.exists("Alokasi Tabung", t["nama"])]
+cek(calon, "no registered PT left to register (bpt/terdaftar.json)")
+t = sorted(calon, key=lambda x: x["nama"])[0]
+cek(not frappe.db.exists("Company", t["nama"]), f"{t['nama']} is already a Company")
+ada = {a.upper() for a in frappe.get_all("Company", pluck="abbr")} | {k.upper() for k in frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, pluck="bpt_kode")} | {s["kode"] for s in setup.SITUS}
+rng = random.Random(int(os.environ["E2E_SEED10"]))
+while True:
+	abbr = "Q" + "".join(rng.choice(string.ascii_uppercase) for _ in range(3))
+	if abbr not in ada:
+		break
+simpan("bengkel10", {"pf": t["nama"], "company": t["nama"], "abbr": abbr, "mor": t["mor"],
+	"mor_awal": frappe.db.get_value("Alokasi Tabung", t["nama"], "mor")})
+frappe.get_doc({"doctype": "User", "email": DEV, "first_name": "E2E Developer", "send_welcome_email": 0,
+	"user_type": "System User", "roles": [{"role": "System Manager"}]}).insert(ignore_permissions=True)
+pw = akun.beri_sandi_sementara(DEV)  # not enrolled: /login shows the developer its QR
+gerbang = secrets.token_urlsafe(40)
+update_site_config("bpt_mesin_gerbang", gerbang)  # mode sumber: kirim's gate refuses without it
+update_site_config("bpt_mesin", 1)
+frappe.db.commit()
+for nama, isi in (("bengkel_e2e.json", json.dumps({"dev": {"pw": pw}})), ("gerbang_mesin10", gerbang)):
+	with os.fdopen(os.open(os.path.join(E, nama), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+		os.fchmod(f.fileno(), 0o600)
+		f.write(isi)
+print("bengkel:", t["nama"], "MOR", t["mor"], "abbr", abbr, "; developer", DEV)
+PY
+[ "$(stat -f %Lp "$RAHASIA10" 2>/dev/null || stat -c %a "$RAHASIA10")" = 600 ] || { echo "GAGAL: secret file is not 0600"; exit 1; }
+# the browser parts: one script, three steps (E2E_LANGKAH), each signing in afresh from the 0600 file
+IFS= read -r -d '' SIGN10 <<'JS' || true  # read, not $(cat <<...): macOS's bash 3.2 misparses a heredoc inside $( )
+import {chromium} from 'playwright-core';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+
+const R = process.env.E2E_RAHASIA_FILE;
+const baca = () => JSON.parse(fs.readFileSync(R, 'utf8'));
+const tulis = (o) => { fs.writeFileSync(R, JSON.stringify(o), {mode: 0o600}); fs.chmodSync(R, 0o600); };
+const keadaan = JSON.parse(fs.readFileSync(process.env.E2E_DIR + '/e2e.json', 'utf8')).bengkel10;
+const port = new URL(process.env.E2E_WEB).port;
+const totp = (rahasia) => {  // RFC 6238, as pyotp: base32 secret, SHA-1, 30 s, 6 digits
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bit = '';
+  for (const c of rahasia.replace(/=+$/, '').toUpperCase()) bit += abc.indexOf(c).toString(2).padStart(5, '0');
+  const kunci = Buffer.from(bit.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const n = Buffer.alloc(8);
+  n.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const h = crypto.createHmac('sha1', kunci).update(n).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+};
+// pyotp verifies the current 30 s window only: wait for a fresh one when less than 3 s are left (check 9, 2026-11-04)
+const jendelaBaru = async () => {
+  const sisa = 30000 - (Date.now() % 30000);
+  if (sisa < 3000) await new Promise((r) => setTimeout(r, sisa + 200));
+};
+const gagal = (m) => { throw new Error(m); };
+const sandiAcak = () => 'E2e-' + crypto.randomBytes(9).toString('base64url') + '9!';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
+const SEMUA = [];  // every page, for a still of each when a step fails (gambarGagal)
+const gambarGagal = async (e) => {
+  for (const [i, p] of SEMUA.entries()) await p.screenshot({path: `${process.env.E2E_DIR}/e2e10_gagal_${i}.png`}).catch(() => {});
+  console.log('stills:', process.env.E2E_DIR + '/e2e10_gagal_*.png');
+  throw e;
+};
+const halaman = async (site) => {
+  const base = `http://${site}:${port}`;
+  const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();
+  SEMUA.push(page);
+  page.base = base;
+  page.galat = [];
+  page.on('pageerror', (e) => page.galat.push(`${page.url()}: ${e?.stack || e?.message || JSON.stringify(e)}`));
+  page.on('response', (r) => { if (r.status() >= 400) console.log('  HTTP', r.status(), r.request().method(), r.url().replace(base, '').slice(0, 120)); });
+  await page.goto(base + '/login');
+  return page;
+};
+const kirim = (page, path, data, method = 'POST') => page.evaluate(async ([path, data, method]) => {
+  const q = new URLSearchParams(data);
+  const r = await fetch(method === 'GET' ? `${path}?${q}` : path, {method, body: method === 'GET' ? undefined : q,
+    headers: {Accept: 'application/json', 'X-Frappe-CSRF-Token': window.frappe?.csrf_token || ''}});
+  return {status: r.status, body: await r.json().catch(() => ({}))};
+}, [path, data, method]);
+// first sign-in: step 1 carries the enrolment key (akun._qr_login), step 2 the OTP made from it; returns the key
+const daftarMasuk = async (page, user, sandi) => {
+  const a = await kirim(page, '/api/method/login', {usr: user, pwd: sandi});
+  const kunci = a.body?.verification?.qrcode?.kunci;
+  console.log(`${user} step 1:`, a.status, 'qrcode.kunci', Boolean(kunci));
+  if (a.status !== 200 || !a.body.tmp_id || !kunci) gagal(`${user}: step 1 must answer a tmp_id and qrcode.kunci`);
+  await jendelaBaru();
+  const b = await kirim(page, '/api/method/login', {otp: totp(kunci), tmp_id: a.body.tmp_id});
+  console.log(`${user} step 2 (OTP):`, b.status);
+  if (b.status !== 200) gagal(`${user}: the OTP sign-in failed: ` + JSON.stringify(b.body).slice(0, 200));
+  return kunci;
+};
+// an enrolled account: password, then the OTP from its stored secret
+const masuk = async (page, user, sandi, rahasia) => {
+  const a = await kirim(page, '/api/method/login', {usr: user, pwd: sandi});
+  if (a.status !== 200 || !a.body.tmp_id || a.body?.verification?.qrcode) gagal(`${user}: step 1 answered ${a.status}`);
+  await jendelaBaru();
+  const b = await kirim(page, '/api/method/login', {otp: totp(rahasia), tmp_id: a.body.tmp_id});
+  console.log(`${user} sign-in (password + OTP):`, b.status);
+  if (b.status !== 200) gagal(`${user}: the OTP sign-in failed: ` + JSON.stringify(b.body).slice(0, 200));
+};
+// Desk with a temporary password: the gate's dialog is the only way on; filled and sent by hand
+const gantiSandi = async (page, user, lama) => {
+  await page.goto(page.base + '/desk');
+  const d = page.locator('.modal.show').filter({hasText: 'Ganti Sandi'});
+  await d.waitFor({state: 'visible', timeout: 60000});
+  const baru = sandiAcak();
+  await d.locator('input[data-fieldname="lama"]').fill(lama);
+  await d.locator('input[data-fieldname="baru"]').fill(baru);
+  await d.locator('input[data-fieldname="ulang"]').fill(baru);
+  const [r] = await Promise.all([
+    page.waitForResponse((x) => x.url().includes('bpt.replikasi.akun.ganti_sandi'), {timeout: 30000}),
+    d.locator('.btn-primary').click(),
+  ]);
+  console.log(`${user} ganti_sandi from the dialog:`, r.status());
+  if (r.status() !== 200) gagal(`${user}: ganti_sandi answered ` + r.status());
+  await page.waitForLoadState('load');
+  await page.waitForFunction(() => window.frappe?.boot?.user && !window.frappe.boot.bpt_sandi_sementara, null, {timeout: 60000});
+  page.galat.length = 0;  // the gate answered Desk's startup calls 403 by design while the temporary password stood
+  return baru;
+};
+const tanpaDialog = async (page, layar, boleh = []) => {
+  const dialog = (await page.locator('.modal.show .modal-title, .modal.show .msgprint').allTextContents())
+    .map((t) => t.trim()).filter((t) => t && !boleh.includes(t));
+  if (dialog.length) gagal(`a dialog shows on ${layar}: ` + dialog.join(' | '));
+  if (page.galat.length) gagal(`JS errors on ${layar}: ` + page.galat.join(' | ').slice(0, 300));
+};
+const modal = (page, judul) => page.locator('.modal.show').filter({has: page.locator('.modal-title', {hasText: judul})});
+// the Bengkel page as the developer; resolves to the table row of this check's bengkel (or null)
+const bukaBengkel = async (page) => {
+  await page.goto(page.base + '/desk/bengkel');
+  await page.locator('.bpt-bengkel .tabel table, .bpt-bengkel .tabel .pesan:not(:has-text("Memuat"))').first().waitFor({state: 'visible', timeout: 60000});
+  await page.waitForTimeout(1000);
+  const galat = (await page.locator('.bpt-bengkel .galat').textContent()).trim();
+  if (galat) gagal('the Bengkel page shows an error: ' + galat);
+  await tanpaDialog(page, '/desk/bengkel');
+  const baris = page.locator('.bpt-bengkel tbody tr').filter({hasText: keadaan.company});
+  return (await baris.count()) ? baris.first() : null;
+};
+JS
+# step A: the developer registers the bengkel, its owner (typed temporary password) and its machine; then the owner
+(cd "$REPO/tools" && { printf '%s\n' "$SIGN10"; cat; } <<'JS' | E2E_RAHASIA_FILE="$RAHASIA10" E2E_MESIN_KUNCI="$MESIN10" node --input-type=module -)
+try {
+  const {E2E_DEV10: DEV, E2E_PEMILIK10: PEMILIK, E2E_OP10: OP} = process.env;
+  const s = baca();
+  const dev = await halaman(process.env.E2E_CLOUD);
+  const kunciDev = await daftarMasuk(dev, DEV, s.dev.pw);
+  s.dev = {pw: await gantiSandi(dev, DEV, s.dev.pw), otp: kunciDev};
+  tulis(s);  // the next step signs the developer in with these
+
+  if (await bukaBengkel(dev)) gagal(keadaan.company + ' is a bengkel before the run');
+  // Bengkel Baru: the PT from the registered list, the abbreviation typed (the code follows it)
+  await dev.locator('.page-actions .primary-action').click();
+  const d = modal(dev, 'Bengkel Baru');
+  await d.waitFor({state: 'visible', timeout: 30000});
+  const pilih = d.locator('input[data-fieldname="pilih"]');
+  await pilih.click();
+  await pilih.fill(keadaan.company);
+  await d.locator('.awesomplete li', {hasText: keadaan.company}).first().click();
+  await dev.waitForTimeout(500);
+  const nilai = await dev.evaluate(() => cur_dialog.get_values(true));
+  console.log('picked:', JSON.stringify({nama_pt: nilai.nama_pt, mor: nilai.mor, lintang: nilai.lintang, bujur: nilai.bujur}));
+  if (nilai.nama_pt !== keadaan.company || String(nilai.mor) !== String(keadaan.mor) || !nilai.lintang)
+    gagal('the pick did not fill the form from the registered list');
+  await d.locator('input[data-fieldname="singkatan"]').fill(keadaan.abbr);
+  if ((await d.locator('input[data-fieldname="kode"]').inputValue()) !== keadaan.abbr) gagal('Kode BPT did not follow Singkatan');
+  let [r] = await Promise.all([
+    dev.waitForResponse((x) => x.url().includes('bpt.bengkel.buat_bengkel'), {timeout: 120000}),
+    d.locator('.modal-footer .btn-primary').click(),
+  ]);
+  console.log('buat_bengkel:', r.status());
+  if (r.status() !== 200) gagal('buat_bengkel answered ' + r.status());
+
+  // the wizard's Pemilik step: a typed temporary password, shown back once
+  const p = modal(dev, 'Pemilik:');
+  await p.waitFor({state: 'visible', timeout: 30000});
+  const pwPemilik = sandiAcak();
+  // the password choice first: its depends_on refresh re-renders the form, which once lost an e-mail typed before it
+  await p.locator('select[data-fieldname="cara_sandi"]').selectOption('Ketik sendiri');
+  const sandiInput = p.locator('input[data-fieldname="pwd_sementara"]');
+  await sandiInput.waitFor({state: 'visible', timeout: 10000});
+  await dev.waitForTimeout(500);
+  for (const [f, v] of [['nama', 'E2E Pemilik Bengkel'], ['email', PEMILIK], ['pwd_sementara', pwPemilik]]) {
+    const el = p.locator(`input[data-fieldname="${f}"]`);
+    await el.fill(v);
+    await el.press('Tab');
+  }
+  await dev.waitForTimeout(800);  // the controls' debounced change
+  const isian = await dev.evaluate(() => cur_dialog.get_values(true));
+  if (isian.email !== PEMILIK || isian.nama !== 'E2E Pemilik Bengkel' || !isian.pwd_sementara)
+    gagal('the Pemilik form did not keep its values: ' + JSON.stringify({email: isian.email, nama: isian.nama}));
+  [r] = await Promise.all([
+    dev.waitForResponse((x) => x.url().includes('bpt.bengkel.buat_pemilik'), {timeout: 60000}),
+    p.locator('.modal-footer .btn-primary').click(),
+  ]);
+  console.log('buat_pemilik:', r.status());
+  if (r.status() !== 200) gagal('buat_pemilik answered ' + r.status());
+  let rahasia = modal(dev, 'Sandi Sementara Pemilik');
+  await rahasia.waitFor({state: 'visible', timeout: 30000});
+  if (!(await rahasia.textContent()).includes('SIMPAN SEKARANG')) gagal('the secret dialog has no SIMPAN SEKARANG header');
+  if ((await rahasia.locator('.bpt-rahasia input').inputValue()) !== pwPemilik) gagal('the dialog does not show the typed password');
+  await dev.keyboard.press('Escape');  // only its own button closes it
+  await dev.waitForTimeout(300);
+  if (!(await rahasia.isVisible())) gagal('Esc closed the secret dialog');
+  await rahasia.locator('.modal-footer .btn-primary').click();
+
+  // the wizard's Mesin step: the key, read from the dialog into a 0600 file
+  const m = modal(dev, 'Mesin:');
+  await m.waitFor({state: 'visible', timeout: 30000});
+  await m.locator('input[data-fieldname="nama"]').fill('E2E Timbang');
+  [r] = await Promise.all([
+    dev.waitForResponse((x) => x.url().includes('bpt.bengkel.buat_mesin'), {timeout: 60000}),
+    m.locator('.modal-footer .btn-primary').click(),
+  ]);
+  console.log('buat_mesin:', r.status());
+  if (r.status() !== 200) gagal('buat_mesin answered ' + r.status());
+  rahasia = modal(dev, 'Kunci Mesin');
+  await rahasia.waitFor({state: 'visible', timeout: 30000});
+  const kunci = await rahasia.locator('.bpt-rahasia input').inputValue();
+  if (!/^[^:\s]+:[^:\s]+$/.test(kunci)) gagal('the machine dialog shows no key:secret');
+  fs.writeFileSync(process.env.E2E_MESIN_KUNCI, kunci + '\n', {mode: 0o600});
+  fs.chmodSync(process.env.E2E_MESIN_KUNCI, 0o600);
+  await rahasia.locator('.modal-footer .btn-primary').click();
+  await dev.waitForTimeout(500);
+  if (await dev.locator('.bpt-rahasia').count()) gagal('the secret stayed in the DOM after Tutup');
+  if (await dev.evaluate((k) => JSON.stringify([frappe.last_response, frappe.last_request]).includes(k), kunci.split(':')[1]))
+    gagal('frappe.last_response or last_request kept the key');
+
+  const baris = await bukaBengkel(dev);
+  if (!baris) gagal('the table does not list the new bengkel');
+  const teks = (await baris.textContent()).replace(/\s+/g, ' ');
+  console.log('row:', JSON.stringify(teks.slice(0, 200)));
+  // the machine is listed by its account's name ("Mesin <kode> <slug>"), never sent yet
+  if (!teks.includes(PEMILIK) || !teks.includes('belum login') || !/e2e-timbang\s*belum pernah/.test(teks))
+    gagal('the row lacks the owner or the machine');
+
+  // the owner: the typed password, QR, OTP, its own change; the Bengkel page is not its; an operator on its screen
+  const owner = await halaman(process.env.E2E_CLOUD);
+  await daftarMasuk(owner, PEMILIK, pwPemilik);
+  await gantiSandi(owner, PEMILIK, pwPemilik);
+  await owner.goto(owner.base + '/desk/bengkel');
+  await owner.waitForTimeout(3000);
+  const tidakAda = await owner.locator('.page-content:visible, .layout-main:visible').first().textContent().catch(() => '');
+  if (await owner.locator('.bpt-bengkel').count()) gagal('the owner opened the Bengkel page');
+  console.log('owner on /desk/bengkel:', JSON.stringify(tidakAda.replace(/\s+/g, ' ').trim().slice(0, 60)));
+  await tanpaDialog(owner, '/desk/bengkel (owner)');
+  r = await kirim(owner, '/api/method/bpt.bengkel.daftar', {}, 'GET');
+  console.log('owner bengkel.daftar:', r.status);
+  if (r.status !== 403) gagal('bengkel.daftar must refuse the owner (403), got ' + r.status);
+  await owner.goto(owner.base + '/desk/pengguna-bengkel');
+  await owner.locator('.bpt-pengguna .tabel').locator('table, .pesan:not(:has-text("Memuat"))').first().waitFor({state: 'visible', timeout: 60000});
+  r = await kirim(owner, '/api/method/bpt.replikasi.akun_pemilik.simpan_user', {email: OP, nama: 'E2E Operator Bengkel', plant_floor: keadaan.pf});
+  console.log('owner simpan_user (operator):', r.status);
+  if (r.status !== 200 || !r.body.message?.baru) gagal('simpan_user: ' + JSON.stringify(r.body).slice(0, 300));
+  await owner.reload();
+  const tabel = owner.locator('.bpt-pengguna .tabel');
+  await tabel.locator('table').waitFor({state: 'visible', timeout: 60000});
+  if (!(await tabel.textContent()).includes(OP)) gagal('pengguna-bengkel does not list the operator');
+  await tanpaDialog(owner, 'pengguna-bengkel');
+  await tanpaDialog(dev, '/desk/bengkel');
+} catch (e) {
+  await gambarGagal(e);
+} finally {
+  await browser.close();
+}
+JS
+[ "$(stat -f %Lp "$MESIN10" 2>/dev/null || stat -c %a "$MESIN10")" = 600 ] || { echo "GAGAL: machine key file is not 0600"; exit 1; }
+KIRIM10=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN10" --gerbang-file "$GERBANG10" --n 1 --seed "$SEED10" | tee /dev/stderr)
+echo "$KIRIM10" | grep -q 'baru 1,' || { echo "GAGAL: the new bengkel's machine did not answer baru 1"; exit 1; }
+E2E_SEED10=$SEED10 py "$CLOUD" <<'PY'
+from bpt import mesin
+b = keadaan()["bengkel10"]
+pf = frappe.db.get_value("Plant Floor", b["pf"], ["name", "company", "bpt_kode", "bpt_data_contoh", "bpt_mor"], as_dict=True)
+cek(pf and pf.company == b["company"] and pf.bpt_kode == b["abbr"] and not pf.bpt_data_contoh and pf.bpt_mor == f"MOR {b['mor']}", f"the Plant Floor is wrong: {pf}")
+cek(frappe.db.get_value("Company", b["company"], "abbr") == b["abbr"], "the Company's abbreviation")
+cek(frappe.db.count("Workstation", {"plant_floor": pf.name}) == 18, "the bengkel has not 18 Workstations")
+cek(frappe.db.get_value("Alokasi Tabung", b["pf"], "plant_floor") == pf.name, "the registered PT's Alokasi row is not linked")
+rt = frappe.get_all("Retest Tabung", filters={"id_mesin": ("like", f"%:TIRUAN-{os.environ['E2E_SEED10']}-%")}, fields=["name", "plant_floor", "source"])
+cek(len(rt) == 1 and rt[0].plant_floor == pf.name and rt[0].source == "Mesin", f"the machine's retest: {rt}")
+cek(not frappe.get_all("Retest Tabung", filters={"plant_floor": pf.name, "name": ("!=", rt[0].name)}), "the bengkel got sample retests")
+simpan("bengkel10_retest", rt[0].name)
+print("cloud:", pf.name, pf.bpt_kode, "18 Workstations, retest", rt[0].name)
+PY
+putaran
+py "$ONPREM" <<'PY'
+b = keadaan()["bengkel10"]
+cek(frappe.db.exists("Plant Floor", b["pf"]), "the copy has no Plant Floor of the new bengkel")
+n = frappe.db.count("Workstation", {"plant_floor": b["pf"]})
+cek(n == 18, f"the copy holds {n} of its 18 Workstations")
+rt = keadaan()["bengkel10_retest"]
+cek(frappe.db.get_value("Retest Tabung", rt, "plant_floor") == b["pf"], f"the copy has no {rt}")
+cek(not frappe.db.get_value("Plant Floor", b["pf"], "bpt_nonaktif"), "the copy marks the bengkel Nonaktif already")
+print("on-prem:", b["pf"], n, "Workstations,", rt)
+PY
+
+# step B: the developer signs in again (password + OTP) and deactivates the bengkel from its row
+(cd "$REPO/tools" && { printf '%s\n' "$SIGN10"; cat; } <<'JS' | E2E_RAHASIA_FILE="$RAHASIA10" node --input-type=module -)
+try {
+  const s = baca();
+  const dev = await halaman(process.env.E2E_CLOUD);
+  await masuk(dev, process.env.E2E_DEV10, s.dev.pw, s.dev.otp);
+  let baris = await bukaBengkel(dev);
+  if (!baris) gagal('the table does not list the bengkel');
+  await baris.locator('button[data-a="nonaktifkan"]').click();
+  const ya = dev.locator('.modal.show').filter({hasText: 'Nonaktifkan'}).locator('.modal-footer .btn-primary');
+  await ya.waitFor({state: 'visible', timeout: 30000});
+  const [r] = await Promise.all([
+    dev.waitForResponse((x) => x.url().includes('bpt.bengkel.aktifkan'), {timeout: 60000}),
+    ya.click(),
+  ]);
+  console.log('aktifkan(0):', r.status());
+  if (r.status() !== 200) gagal('aktifkan answered ' + r.status());
+  await dev.waitForTimeout(1500);
+  baris = dev.locator('.bpt-bengkel tbody tr').filter({hasText: keadaan.company}).first();
+  const lencana = (await baris.locator('.lencana').textContent().catch(() => '')).trim();
+  console.log('row badge:', JSON.stringify(lencana), 'Aktifkan button:', await baris.locator('button[data-a="aktifkan"]').count());
+  if (lencana !== 'Nonaktif' || !(await baris.locator('button[data-a="aktifkan"]').count())) gagal('the row is not marked Nonaktif');
+  await tanpaDialog(dev, '/desk/bengkel after Nonaktifkan');
+} catch (e) {
+  await gambarGagal(e);
+} finally {
+  await browser.close();
+}
+JS
+if python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN10" --gerbang-file "$GERBANG10" --n 1 --seed "$SEED10"; then
+	echo "GAGAL: a deactivated bengkel's machine still posts"; exit 1
+fi
+echo "the deactivated bengkel's machine was refused (above)"
+E2E_SEED10=$SEED10 py "$CLOUD" <<'PY'
+from bpt import peran
+b = keadaan()["bengkel10"]
+n = frappe.db.count("Retest Tabung", {"id_mesin": ("like", f"%:TIRUAN-{os.environ['E2E_SEED10']}-%")})
+cek(n == 1, f"the cloud holds {n} machine retests of the run, want 1")
+cek(frappe.db.get_value("Plant Floor", b["pf"], "bpt_nonaktif") == 1, "Plant Floor.bpt_nonaktif is not set")
+cek(frappe.db.get_value("Alokasi Tabung", {"plant_floor": b["pf"]}, "nonaktif") == 1, "the Alokasi row is not nonaktif")
+akun = [os.environ["E2E_PEMILIK10"], os.environ["E2E_OP10"]] + frappe.get_all("User", filters={"bpt_mesin_bpt": b["pf"]}, pluck="name")
+aktif = {u: frappe.db.get_value("User", u, "enabled") for u in akun}
+cek(len(akun) == 3, f"want the owner, the operator and one machine: {akun}")
+cek(not any(aktif.values()), f"accounts still enabled: {aktif}")
+sesi = frappe.db.sql("select user, status, lastupdate from `tabSessions` where user in %s", [tuple(akun)], as_dict=True)
+cek(not sesi, f"a session of the bengkel survived: {sesi}")
+print("cloud: Nonaktif;", aktif)
+PY
+putaran
+py "$ONPREM" <<'PY'
+from frappe.twofactor import get_otpsecret_for_, set_default
+from bpt.replikasi import akun
+b = keadaan()["bengkel10"]
+cek(frappe.db.get_value("Plant Floor", b["pf"], "bpt_nonaktif") == 1, "the copy's Plant Floor is not bpt_nonaktif")
+cek(frappe.db.count("Workstation", {"plant_floor": b["pf"]}) == 18, "the copy lost Workstations on Nonaktifkan")
+EMAIL = os.environ["E2E_ADMIN10"]
+pw = akun.buat_admin(EMAIL)
+set_default(f"{EMAIL}_otplogin", 1)  # enrolled: /login shows no QR
+rahasia = get_otpsecret_for_(EMAIL)
+frappe.db.commit()
+with open(os.path.join(E, "bengkel_e2e.json")) as f:
+	s = json.load(f)
+s["admin"] = {"pw": pw, "otp": rahasia}
+with os.fdopen(os.open(os.path.join(E, "bengkel_e2e.json"), os.O_WRONLY | os.O_TRUNC, 0o600), "w") as f:
+	os.fchmod(f.fileno(), 0o600)
+	json.dump(s, f)
+print("on-prem:", b["pf"], "bpt_nonaktif 1; admin", EMAIL)
+PY
+
+# step C: BPT Live on the copy, as an Admin Pertamina, on that BPT: the "Nonaktif" badge
+(cd "$REPO/tools" && { printf '%s\n' "$SIGN10"; cat; } <<'JS' | E2E_RAHASIA_FILE="$RAHASIA10" node --input-type=module -)
+try {
+  const s = baca();
+  const page = await halaman(process.env.E2E_ONPREM);
+  await masuk(page, process.env.E2E_ADMIN10, s.admin.pw, s.admin.otp);
+  await gantiSandi(page, process.env.E2E_ADMIN10, s.admin.pw);
+  await page.evaluate((pf) => { frappe.route_options = {plant_floor: pf}; frappe.set_route('bpt-live'); }, keadaan.pf);
+  const lencana = page.locator('.nonaktif', {hasText: 'Nonaktif'});
+  await lencana.waitFor({state: 'visible', timeout: 90000});
+  console.log('BPT Live (copy) on', keadaan.pf + ':', JSON.stringify(await lencana.textContent()));
+  await page.waitForTimeout(2000);
+  await tanpaDialog(page, 'BPT Live (copy)');
+  await page.screenshot({path: process.env.E2E_DIR + '/e2e_bengkel_nonaktif.png'});
+  console.log('still:', process.env.E2E_DIR + '/e2e_bengkel_nonaktif.png');
+} catch (e) {
+  await gambarGagal(e);
+} finally {
+  await browser.close();
+}
+JS
+trap gerbang_turun EXIT
+hapus_bengkel
+fi
+printf '\nE2E LULUS: checks %s-10 passed\n' "$MULAI"

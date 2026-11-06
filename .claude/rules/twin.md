@@ -70,12 +70,15 @@ permanent card, "make it all the same"). Kembali or scrolling out flies back. Th
 twin; the header is a static shell so the search keeps its text (`isi()` writes only `.t` and `.ks`).
 **Map copies** (Jesse 2026-10-22): Pertamina's registered BPTs (`bpt/terdaftar.json`; MOR 3's 106 from "LIST BPT
 TERBARU TAHUN 2026"; `api.peta` sends them only to Pertamina roles and System Managers, a MOR user its MOR's, never in the
-public bundle) that have coordinates and no records are sites too (`denganSalinan`, client-side only): a copy of their MOR's real BPT (the
-template, Sumedang for MOR 3) with its numbers scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
+public bundle) that have coordinates and no records are sites too (`denganSalinan`, client-side only): a copy of their MOR's sample BPT (the
+template, Sumedang for MOR 3; only a site with `data_contoh`, else any sample BPT, and with none no copies at all: a real
+bengkel's numbers never appear under another name, Abel 2026-11-06), with its numbers scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
 moved by up to 0.6 points, so MOR 3's tabung total is the sum of ~93 BPTs. Entering a copy reads the template's
 `twin_snapshot` and `salin` puts it under the copy's name on the 18-station twin, without record links (recent lists empty,
 no Workstation link). They are not records: the Asisten, Laporan and lists don't know them, and nothing subscribes to
-them. Real company names carry invented numbers and no mark (Jesse chose "no mark"). A Pertamina MOR user gets only its own
+them. Real company names carry invented numbers and no mark (Jesse chose "no mark"). A registered PT and a site are the
+same BPT when their names fold alike (`peta.js` `lipat`, as `bengkel.lipat_nama`: spaces collapsed, upper case), so a
+bengkel registered from the list replaces its copy and its glass dot. A Pertamina MOR user gets only its own
 MOR's copies; mor3 now lands on the MOR 3 map. The 13 without coordinates only count: a MOR's BPT count is the larger of
 its registered BPTs and its sites. Locations were researched (93 of 106 found; PRIMAKARYA's is only a Jakarta head office); each one's sources and precision are in
 `tools/bpt_mor3_2026.json`. Tapping a pin dives into that BPT through the PERTA PAS mark
@@ -105,6 +108,12 @@ the station table's name column wraps
 (Panduan 2025's long names), a wheel over a station pin is passed to the canvas (pins take pointer events), the KPIs
 start right of the zoom tools (fewer at 761–1000, 1101–1199 and 1200–1379 px, so the row never wraps), and on phones the overview (`ikhtisar`) frames
 the whole plant and the site sheet starts folded to its heading.
+
+**Nonaktif** (Bengkel Baru, Abel 2026-11-06). `api.peta` sends `nonaktif` per site (`Plant Floor.bpt_nonaktif`, set by
+`bengkel.aktifkan`). The map keeps a deactivated bengkel's pin, greyed, with a grey "Nonaktif" tag on its card
+(`peta.js`); its twin gets a grey "Nonaktif" badge in the controller's shadow root (`bpt_live.bundle.js` `tandaNonaktif`,
+since `twin.js` is generated), above the "Data per" badge's place, removed on the way back to the map. A map copy never
+carries it. The copy (mode salinan) shows it too: the flag is replicated (e2e check 10).
 
 **Live updates.** `utils.publish` sends `bpt_twin` to the Plant Floor's doc room after the commit, and the bundle
 refetches `twin_snapshot` (or `peta` on the map). The bundle joins every visible BPT's room once, and again on every
