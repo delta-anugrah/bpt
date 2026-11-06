@@ -354,6 +354,27 @@ bpt.live.halaman = (host) => {
 		sites.filter((s) => !s.maya).forEach((s, i) =>
 			[0, 1].forEach((n) => setTimeout(() => frappe.realtime.doc_subscribe("Plant Floor", s.name), (2 * i + n) * 1100))
 		);
+	// a reconnect (socket.io restart, sleep, network blip) gives a new socket with no rooms, while Frappe's open_docs still
+	// says subscribed and skips doc_subscribe: the twin stopped updating until a refresh (Abel 2026-11-06). So on every
+	// reconnect forget our rooms, join them again and refetch what changed meanwhile
+	// (the first connect too: joining a room twice is harmless)
+	frappe.realtime.on("connect", () => {
+		sites.filter((s) => !s.maya).forEach((s) => frappe.realtime.open_docs?.delete(`Plant Floor:${s.name}`));
+		langganan();
+		if (twin) segarTwin();
+		else if (peta) segarPeta();
+	});
+	// socket.io never retries a connect its server refused, and Frappe's realtime refuses one whenever its auth fetch to the
+	// web server fails (a busy dev server: "Unauthorized: TypeError: fetch failed"), so the page stayed dead until a refresh
+	let ulang = null;
+	frappe.realtime.on("connect_error", () => {
+		if (ulang) return;
+		ulang = setTimeout(() => {
+			ulang = null;
+			const s = frappe.realtime.socket;
+			if (s && !s.connected) s.connect();
+		}, 10000);
+	});
 
 	// Asisten's map moves: {aksi: "peta"} the home level (Indonesia or a MOR user's region), {aksi: "mor", mor} into a MOR
 	async function gerakPeta({ aksi, mor: m }) {

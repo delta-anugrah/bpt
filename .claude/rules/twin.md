@@ -106,6 +106,14 @@ the station table's name column wraps
 start right of the zoom tools (fewer at 761–1000, 1101–1199 and 1200–1379 px, so the row never wraps), and on phones the overview (`ikhtisar`) frames
 the whole plant and the site sheet starts folded to its heading.
 
+**Live updates.** `utils.publish` sends `bpt_twin` to the Plant Floor's doc room after the commit, and the bundle
+refetches `twin_snapshot` (or `peta` on the map). The bundle joins every visible BPT's room once, and again on every
+socket.io `connect`: a reconnect gets a new socket with no rooms while Frappe's `open_docs` still skips
+`doc_subscribe`, so it deletes its rooms from `open_docs` first and refetches what changed meanwhile. socket.io never
+retries a connect the server refused (Frappe's realtime refuses one when its auth fetch to a busy web server fails:
+"Unauthorized: TypeError: fetch failed"), so a `connect_error` retries after 10 s. Without both, the twin needed a
+refresh (Abel 2026-11-06).
+
 Desk caches page scripts (`bpt_live.js`) in the browser's localStorage until `bench clear-cache`, and a hard reload
 doesn't clear them. Bundles are hashed and reload fresh. So hooks other code depends on go in a bundle, never in the
 page script. The page script resets `frappe.route_options` to `{}`, never `null`: Frappe's sidebar reads
