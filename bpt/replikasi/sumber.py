@@ -916,10 +916,24 @@ def _check_gerbang():
 		got = sebab(body)
 		assert got == f"tolak:{alasan}", f"{apa}: refused by {got!r}, want tolak:{alasan}"
 
+	from bpt.utils import relax_snapshot_isolation
+
+	def bersihkan_akun():
+		"""The throwaway users and the Contact Frappe makes for each (a Contact left from an earlier run is updated
+		by the next insert, and that update failed with 1020)."""
+		# a fresh snapshot on a relaxed connection: the WSGI requests wrote these users' rows (last login, Contact)
+		frappe.db.rollback()
+		relax_snapshot_isolation()
+		for u in (AKUN_GERBANG_DESK, AKUN_GERBANG_KLIEN):
+			if frappe.db.exists("User", u):
+				frappe.delete_doc("User", u, force=True, ignore_permissions=True)
+			for c in frappe.get_all("Contact", filters={"email_id": u}, pluck="name"):
+				frappe.delete_doc("Contact", c, force=True, ignore_permissions=True)
+		frappe.db.commit()
+
+	relax_snapshot_isolation()  # bench execute skips before_request; match what a request sees
 	peran_baru = not frappe.db.exists("Role", replikasi.PERAN)
-	for u in (AKUN_GERBANG_DESK, AKUN_GERBANG_KLIEN):
-		if frappe.db.exists("User", u):
-			frappe.delete_doc("User", u, force=True, ignore_permissions=True)
+	bersihkan_akun()
 	if peran_baru:
 		frappe.get_doc(doctype="Role", role_name=replikasi.PERAN, desk_access=0).insert(
 			ignore_permissions=True
@@ -1054,9 +1068,7 @@ def _check_gerbang():
 		replikasi.reset_tolak()
 		frappe.db.delete("Sessions", {"user": AKUN_GERBANG_DESK})
 		frappe.cache.hdel("session", sid)
-		for u in (AKUN_GERBANG_DESK, AKUN_GERBANG_KLIEN):
-			if frappe.db.exists("User", u):
-				frappe.delete_doc("User", u, force=True, ignore_permissions=True)
+		bersihkan_akun()
 		if peran_baru and frappe.db.exists("Role", replikasi.PERAN):
 			frappe.delete_doc("Role", replikasi.PERAN, force=True, ignore_permissions=True)
 		frappe.db.commit()
