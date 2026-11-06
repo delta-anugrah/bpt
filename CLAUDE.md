@@ -376,6 +376,7 @@ Jesse's layout rules:
 Playwright and sim scripts; what each one checks and needs (the Chromium build, the bench path, `bench start`):
 `.claude/rules/tools.md`. The two-site replication test (`ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`, with the machine path as check 8,
 the cloud's owner accounts as check 9 and the Bengkel page as check 10) runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
+P4's nginx mTLS gate (`ca_replikasi.sh`, `nginx_lokal.sh`, `uji_gerbang.sh`, `GERBANG=nginx` for `e2e_salinan.sh`, `deploy/nginx/`) is in `.claude/rules/tools.md`; its droplet installer and runbook: `deploy/droplet/README.md` ("Gerbang replikasi").
 
 ## Status (2026-10-16; delete when done)
 

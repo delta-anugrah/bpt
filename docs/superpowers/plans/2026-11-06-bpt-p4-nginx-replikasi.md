@@ -161,7 +161,7 @@ git commit -m "feat(tools): private CA for the replication gate, with CRL and te
   not exactly the five names in Global Constraints, or differs from `tools/gerbang_dev.py`'s copy.
 - Include files the rendered config expects in `--dir` (`/etc/nginx/bpt` on the droplet):
   `replikasi-ca.crt`, `replikasi-crl.pem`, `replikasi-server.crt`, `replikasi-server.key`,
-  `replikasi-gerbang.conf` (one line `proxy_set_header X-BPT-Gerbang "<secret>";`), `replikasi-izin.conf`
+  `replikasi-gerbang.conf` (one line `set $bpt_gerbang "<48 hex>";`; the location sends `proxy_set_header X-BPT-Gerbang $bpt_gerbang;`; changed in Task 3 review), `replikasi-izin.conf`
   (`allow <cidr>;` lines; the block adds `deny all;` after the include), `cloudflare.conf` (`set_real_ip_from` lines).
 - Replication block decisions (pinned): `ssl_protocols TLSv1.3`; `ssl_verify_client on`; `ssl_verify_depth 1`;
   `ssl_crl`; `limit_req zone=bpt_replikasi rate=5r/s burst=20 nodelay`, `limit_req_status 429`;

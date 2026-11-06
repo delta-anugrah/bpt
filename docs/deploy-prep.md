@@ -229,7 +229,10 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
      replication user and writes its `key:secret` to a NEW 0600 file; `make setup-cloud` does steps 2-4 and the accounts).
   5. Fill `bpt_replikasi_klien` for that user.
 - **Do not turn on sumber on an internet-facing host before the nginx replication server block exists (P4/P5).**
+  The block, its installer and the runbook are built (`deploy/droplet/README.md`, "Gerbang replikasi (P4)"), but the
+  rule stays in force until the droplet rollout (P4 plan Task 7) is done and `tools/uji_gerbang.sh` passes against it.
   Without layers 1-3 the `X-BPT-*` headers can be forged and the only guard left is the API key plus the gerbang.
+  The gate secret's include is `set $bpt_gerbang "<48 hex>";`; the cloud's `bpt_replikasi_gerbang` holds the same value.
   The nginx `location =` allow-list must hold every method of `replikasi.sumber.METODE`: `tarik`, `ringkasan`,
   `daftar`, `ambil` and `alokasi` (POST: the copy's Alokasi push, the one write into the cloud).
 - After a cloud database restore from a backup, delete the Redis keys `bpt_replikasi_kursor:*` and plan a full

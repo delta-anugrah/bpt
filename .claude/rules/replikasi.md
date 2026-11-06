@@ -448,6 +448,19 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
 Plans: `docs/superpowers/plans/2026-10-27-bpt-onprem-p3.md` (P3) and `docs/superpowers/plans/2026-10-27-bpt-mesin-api.md`
 (machine ingestion). The page applier and the puller are built (sections above); what is left:
 
+- **P4, the nginx mTLS gate (plan `docs/superpowers/plans/2026-11-06-bpt-p4-nginx-replikasi.md`).** Built and tested
+  locally: the private CA (`tools/ca_replikasi.sh`), the config source (`deploy/nginx/`: `bpt-replikasi.conf.in`,
+  `bpt-utama.conf.in`, `render.py`, `cloudflare-ips.txt`; `render.py periksa` proves the five-name `location =` list
+  equals `sumber.METODE` and `gerbang_dev.py`'s), the local harness (`tools/nginx_lokal.sh`, `tools/uji_gerbang.sh`), the
+  e2e through the real nginx (`GERBANG=nginx tools/e2e_salinan.sh`) and the droplet installer and runbook
+  (`deploy/droplet/nginx-bpt.sh`, `nginx_bpt.py`, `deploy/droplet/README.md` "Gerbang replikasi (P4)"). The gate
+  secret's include (`replikasi-gerbang.conf`) is exactly `set $bpt_gerbang "<48 hex>";`; the location sends
+  `proxy_set_header X-BPT-Gerbang $bpt_gerbang;`, so an empty or missing include fails `nginx -t` (never passes the
+  caller's header). Still open: the droplet rollout (plan Task 7: run by Abel with root, then sumber on demo-bpt per
+  `docs/deploy-prep.md`; sumber stays off an internet-facing host until then), the machine host `mesin.<domain>` block
+  (machines stay off, `bpt_mesin` unset), the root + intermediate CA split with CRL automation, and the load test at
+  600 BPTs.
+
 - Beware child-row name collisions when two parents swap names inside one page: child rows are plain INSERTs.
 - `simpan` skips `peran.ubah`: after any page that wrote Plant Floor or Workstation (a `bpt_mor` or company move), call
   `peran.sinkron()` so the on-prem scope follows, and `alokasi.sinkron()` (a new or moved BPT's Alokasi row and MOR;

@@ -117,14 +117,19 @@ the two files `render.py` reads its endpoint list from, in the repo's layout):
 [ -f ~/bpt-ca/gerbang ] || (umask 077; openssl rand -hex 24 > ~/bpt-ca/gerbang)
 git -c tar.umask=0022 archive --format=tar.gz -o /tmp/bpt-nginx.tgz HEAD deploy/droplet/nginx-bpt.sh \
   deploy/droplet/nginx_bpt.py deploy/nginx bpt/replikasi/sumber.py tools/gerbang_dev.py
+shasum -a 256 /tmp/bpt-nginx.tgz
 scp /tmp/bpt-nginx.tgz <ssh-droplet>:bpt/ && rm /tmp/bpt-nginx.tgz
 ```
 
+Note the printed sha256 and give it to Abel together with the file.
+
 On the droplet (Abel), root unpacks it into a root-owned folder, so root never runs code `deploy` could change
-(`nginx-bpt.sh` refuses to run as root from a bundle that is not root's or is group/other writable). The same two lines
-update it later:
+(`nginx-bpt.sh` refuses to run as root from a bundle that is not root's or is group/other writable). The same steps
+update it later. First check the tarball against the sha256 from the laptop (compare by eye, or
+`echo '<sha256>  /home/deploy/bpt/bpt-nginx.tgz' | sha256sum -c`: it must print `OK`); a mismatch means stop and ask:
 
 ```bash
+sha256sum ~/bpt/bpt-nginx.tgz
 sudo install -d -o root -g root -m 0755 /opt/bpt-nginx
 sudo tar -xzf ~/bpt/bpt-nginx.tgz -C /opt/bpt-nginx --no-same-owner --no-same-permissions && rm ~/bpt/bpt-nginx.tgz
 ```
@@ -260,7 +265,7 @@ bundle (before step 1), then `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.
 ### Rollback
 
 - One change back: `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh balik /root/bpt-nginx.bak-<that run>` (each run
-  prints its folder; `sudo ls -d /root/bpt-nginx.bak-*` lists them). It refuses when sawit's part of `smagri.conf`
+  prints its folder; `sudo find /root -maxdepth 1 -name 'bpt-nginx.bak-*'` lists them). It refuses when sawit's part of `smagri.conf`
   changed since that backup, so their later edits are never undone.
 - Close the gate, keep the demo: `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh cabut-replikasi` (the region keeps
   only the demo-bpt vhost; the keys, the secret and the allowlist move to that run's backup folder). Then undo steps 1
@@ -270,7 +275,7 @@ bundle (before step 1), then `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.
   each other one:
 
   ```bash
-  sudo ls -d /root/bpt-nginx.bak-*
+  sudo find /root -maxdepth 1 -name 'bpt-nginx.bak-*'
   sudo find /root/bpt-nginx.bak-<old> -type f -exec shred -u {} + && sudo rm -r /root/bpt-nginx.bak-<old>
   ```
 
