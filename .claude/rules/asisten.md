@@ -38,7 +38,7 @@ final; the panel handles both). Firefox has none yet.
   Manufacturing, Stock) also covers dotted fields, and each tool runs in `read_only()` (MariaDB `START TRANSACTION READ ONLY`). Keep all four.
 - Never pass model input to Frappe as a field expression or a function dict: the dict path injects SQL
   (`frappe/database/query.py`, EXTRACT). Aggregates come from an enum.
-- The key lives in site config, set by the site's owner (never pasted into a chat): `bench --site bpt.localhost set-config anthropic_api_key …`. Questions
+- The key lives in site config, set by the site's owner (never pasted into a chat): `bench --site bpt.localhost set-config anthropic_api_key …` on the bench, `make api-key` on the local Docker stack. Questions
   and the rows it reads go to Anthropic. Calls are logged to the `bpt.asisten` log file. The model is Claude Haiku
   5.5 (`MODEL`), Jesse's choice. Users only ever see a generic error; the log holds the real cause.
 - Reports: the `buat_laporan` tool, `isi()` and the `unduh` endpoint in `asisten.py`; the renderers are in
