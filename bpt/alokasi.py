@@ -88,7 +88,7 @@ def boleh(doc, ptype=None, user=None) -> bool:
 
 def sinkron() -> int:
 	"""A row for every BPT that has none yet (idempotent, every migrate); never touches an allocation or annealing. A BPT
-	with records keeps its link and MOR in step with its Plant Floor. Names match by `bengkel.lipat_nama` (spaces
+	with records keeps its link, MOR and `nonaktif` in step with its Plant Floor. Names match by `bengkel.lipat_nama` (spaces
 	trimmed and collapsed, upper case), the fold the Bengkel Baru screen refuses a typed name by (Abel 2026-11-06)."""
 	from bpt.bengkel import lipat_nama  # bengkel imports this module
 
@@ -97,18 +97,24 @@ def sinkron() -> int:
 	per_pf = dict(frappe.get_all(DT, filters={"plant_floor": ("is", "set")}, fields=["plant_floor", "name"], as_list=True))
 	baru = 0
 
-	def tambah(bpt, mor, plant_floor=None):
+	def tambah(bpt, mor, plant_floor=None, nonaktif=0):
 		nonlocal baru
-		frappe.get_doc({"doctype": DT, "bpt": bpt, "mor": mor, "plant_floor": plant_floor}).insert(ignore_permissions=True)
+		frappe.get_doc(
+			{"doctype": DT, "bpt": bpt, "mor": mor, "plant_floor": plant_floor, "nonaktif": nonaktif}
+		).insert(ignore_permissions=True)
 		ada[lipat_nama(bpt)] = bpt
 		baru += 1
 
-	for pf in frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_mor"], order_by="creation"):
-		nama = per_pf.get(pf.name) or ada.get(lipat_nama(pf.name))
+	# `nonaktif` follows its Plant Floor's `bpt_nonaktif` (Abel 2026-11-06): not a figure, so cek_tulis lets it change on
+	# the cloud, and not replicated (each side derives it from its own Plant Floor)
+	for pf in frappe.get_all(
+		"Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_mor", "bpt_nonaktif"], order_by="creation"
+	):
+		nama, na = per_pf.get(pf.name) or ada.get(lipat_nama(pf.name)), int(bool(pf.bpt_nonaktif))
 		if not nama:
-			tambah(pf.name, pf.bpt_mor, pf.name)
-		elif tuple(frappe.db.get_value(DT, nama, ["plant_floor", "mor"])) != (pf.name, pf.bpt_mor):
-			frappe.db.set_value(DT, nama, {"plant_floor": pf.name, "mor": pf.bpt_mor})
+			tambah(pf.name, pf.bpt_mor, pf.name, na)
+		elif tuple(frappe.db.get_value(DT, nama, ["plant_floor", "mor", "nonaktif"])) != (pf.name, pf.bpt_mor, na):
+			frappe.db.set_value(DT, nama, {"plant_floor": pf.name, "mor": pf.bpt_mor, "nonaktif": na})
 	for t in terdaftar():
 		if lipat_nama(t["nama"]) not in ada:
 			tambah(t["nama"], f"MOR {t['mor']}")

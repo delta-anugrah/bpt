@@ -16,6 +16,8 @@ def execute(filters=None):
 	columns = [
 		{"fieldname": "tanggal", "label": "Tanggal", "fieldtype": "Date", "width": 110},
 		{"fieldname": "plant_floor", "label": "BPT", "fieldtype": "Link", "options": "Plant Floor", "width": 200},
+		# a deactivated bengkel (Plant Floor.bpt_nonaktif, Abel 2026-11-06): its old days stay, marked
+		{"fieldname": "status", "label": "Status", "fieldtype": "Data", "width": 90},
 		{"fieldname": "tabung", "label": "Tabung Diproses", "fieldtype": "Int", "width": 130},
 		{"fieldname": "functional_test", "label": "Functional Test", "fieldtype": "Int", "width": 130},
 		{"fieldname": "lulus", "label": "Lolos", "fieldtype": "Int", "width": 90},
@@ -47,7 +49,10 @@ def execute(filters=None):
 		elif r.alasan_afkir in ALASAN:
 			h[frappe.scrub(r.alasan_afkir)] += r.n
 	data = sorted(hari.values(), key=lambda h: (h.tanggal, h.plant_floor))
+	# permlevel 1 on Plant Floor: read past field permissions, for the BPTs lingkup already scoped
+	nonaktif = set(frappe.get_all("Plant Floor", filters={"name": ("in", pfs), "bpt_nonaktif": 1}, pluck="name"))
 	for h in data:
+		h.status = "Nonaktif" if h.plant_floor in nonaktif else ""
 		h.afkir = h.tabung - h.lulus
 		h.tingkat_lolos = round(100 * h.lulus / h.tabung, 1)
 	total = {k: sum(h[k] for h in data) for k in ("tabung", "functional_test", "lulus", "afkir")}

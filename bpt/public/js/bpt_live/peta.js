@@ -89,6 +89,9 @@ svg.pemandu{position:absolute;inset:0;width:100%;height:100%;pointer-events:none
 .pin i{display:block;width:16px;height:16px;margin-bottom:-8px;border-radius:50%;border:2.5px solid #fff;background:var(--biru);
   box-shadow:0 2px 8px rgb(0 0 0/.45);transition:transform .15s ease}
 .pin:hover i,.pin.hot i{transform:scale(1.35)}
+/* a deactivated bengkel (Abel 2026-11-06): the same dot in grey; its card carries a grey "Nonaktif" tag */
+.pin.nonaktif i{background:#8a94a6}
+.kartu.bpt .na{display:inline-block;margin:2px 0 3px;padding:1px 8px;border-radius:999px;background:#e8ebf0;color:#3d4a60;font-size:10.5px;font-weight:700;letter-spacing:.04em}
 .pin .nama{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);padding:3px 9px;border-radius:7px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);
   border:var(--tepi);color:var(--ink);font-size:12px;font-weight:500;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;
   box-shadow:0 4px 14px rgb(0 0 0/.3)}
@@ -141,6 +144,9 @@ function V3(x, y, z) { return new THREE.Vector3(x, y, z); }
 const P = (lon, lat, h = 0) => V3((lon - LON0) * K, h, -(lat - LAT0) * K);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
 const num = n => Math.round(n).toLocaleString('id-ID');
+// a BPT's name as bengkel.lipat_nama folds it (spaces trimmed and collapsed, upper case; Abel 2026-11-06): how a real
+// bengkel and a registered BPT are known to be the same one, here and in bpt_live.bundle.js's map copies
+export const lipat = s => String(s ?? '').split(/\s+/).filter(Boolean).join(' ').toUpperCase();
 const pct = x => x.toFixed(1).replace('.', ',');
 const easeIO = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2, easeIn = t => t * t, easeOut = t => 1 - (1 - t) ** 3;
 const totals = list => list.reduce((a, s) => ({n: a.n + 1, p: a.p + (s.kpis?.processed || 0), l: a.l + (s.kpis?.lulus || 0), f: a.f + (s.kpis?.afkir || 0)}), {n: 0, p: 0, l: 0, f: 0});
@@ -310,8 +316,8 @@ export function mountPeta(host, opts = {}) {
   // glass dot each, name, sales area and town on hover; not clickable, there is no twin. A BPT that has records keeps
   // its own pin.
   const terdaftar = opts.terdaftar || [], titikEl = root.querySelector('.titik-lapis');
-  const punya = new Set(sites.map(s => String(s.name).toUpperCase()));
-  const daftar = terdaftar.filter(t => t.lat != null && t.lon != null && !punya.has(t.nama.toUpperCase())).map(t => {
+  const punya = new Set(sites.map(s => lipat(s.name)));
+  const daftar = terdaftar.filter(t => t.lat != null && t.lon != null && !punya.has(lipat(t.nama))).map(t => {
     const el = document.createElement('div');
     el.className = 'titik';
     const kira = t.presisi === 'kota' || t.presisi === 'kecamatan' ? ' · lokasi perkiraan' : '';
@@ -354,7 +360,9 @@ export function mountPeta(host, opts = {}) {
     const by = Object.fromEntries(sites.map(s => [s.name, s]));
     pins.forEach(p => {
       const s = by[p.name] || {}, k = s.kpis || {};
-      p.k.innerHTML = `<b class="n">${esc(s.name)}</b><small>${esc((s.area || '').split(',')[0])} · ${esc(s.date_label)}</small>` +
+      // a deactivated bengkel (bpt.api.peta's `nonaktif`) keeps its pin, greyed, and says so on its card
+      p.el.classList.toggle('nonaktif', !!s.nonaktif);
+      p.k.innerHTML = `<b class="n">${esc(s.name)}</b>${s.nonaktif ? '<span class="na">Nonaktif</span>' : ''}<small>${esc((s.area || '').split(',')[0])} · ${esc(s.date_label)}</small>` +
         `<div class="g"><span><b>${num(k.processed || 0)}</b><small>tabung</small></span><span><b>${pct(k.pass_rate || 0)}%</b><small>lolos</small></span>` +
         `<span><b>${num(k.afkir || 0)}</b><small>afkir</small></span></div>`;
     });

@@ -301,6 +301,61 @@ try {
   b = await lencana(page);
   check(b?.teks === 'Data tertunda · Data per 10:05' && b.peringatan, 'copy 25 min behind: a warning: ' + JSON.stringify(b));
   await page.close();
+
+  // map copies take their template only from sample BPTs (data_contoh), and a real bengkel named like a registered BPT
+  // (other case and spacing, bengkel.lipat_nama's fold) is that BPT: no copy, no dot beside it (Abel 2026-11-06)
+  const lipat = t => t.split(/\s+/).filter(Boolean).join(' ').toUpperCase();
+  page = await open('?roles=Pertamina&nyata=1');
+  await onMap(page); await onLevel(page, 0); await page.waitForTimeout(800);
+  await tap(page, '.kartu.mor', 'MOR 3'); await onLevel(page, 3); await page.waitForTimeout(1800);
+  s = await state(page);
+  check(s.bpts.filter(n => lipat(n) === 'PT BUDI GAS UTAMA').length === 1, 'a real bengkel named like a registered BPT: one pin: ' + s.bpts.filter(n => /budi/i.test(n)));
+  check(!(await page.evaluate(() => [...document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelectorAll('.titik .nama b')].some(b => /budi/i.test(b.textContent)))),
+    'no registered dot beside the real bengkel');
+  let xAwal = await page.evaluate(() => LOG.xcall.length);
+  await tap(page, '.pin', 'PT KUWERA PANDU KARYA'); await onTwin(page, 'PT KUWERA PANDU KARYA');
+  check((await page.evaluate(n => LOG.xcall.slice(n), xAwal)).join() === 'bpt.api.twin_snapshot ' + SMD,
+    'a copy reads a sample BPT (Sumedang), never the real bengkel listed first: ' + (await page.evaluate(n => LOG.xcall.slice(n), xAwal)));
+  check(!page.errs.length, 'no console errors (real bengkel): ' + page.errs.slice(0, 4));
+  await page.close();
+  page = await open('?roles=Pertamina&nyata=hanya');
+  await onMap(page); await onLevel(page, 0); await page.waitForTimeout(800);
+  await tap(page, '.kartu.mor', 'MOR 3'); await onLevel(page, 3); await page.waitForTimeout(1800);
+  s = await state(page);
+  check(s.bpts.join() === 'PT Bengkel Nyata', 'no sample BPT: no map copies: ' + s.bpts.length);
+  check(!page.errs.length, 'no console errors (no sample BPT): ' + page.errs.slice(0, 4));
+  await page.close();
+
+  // a deactivated bengkel: its dot greyed with "Nonaktif" on its card, and a "Nonaktif" badge on its twin only
+  const tanda = page => page.evaluate(() => document.querySelectorAll('.bpt-live-host')[2].shadowRoot.querySelector('.nonaktif')?.textContent ?? null);
+  page = await open('?nonaktif=MBD');
+  await onMap(page); await onLevel(page, 0); await page.waitForTimeout(800);
+  check((await tanda(page)) === null, 'no Nonaktif badge on the map');
+  await tap(page, '.kartu.mor', 'MOR 1'); await onLevel(page, 1); await page.waitForTimeout(1800);
+  const pinNa = await page.evaluate(() => { const r = document.querySelectorAll('.bpt-live-host')[1].shadowRoot, p = r.querySelector('.pin');
+    return {kelas: p.classList.contains('nonaktif'), kartu: [...r.querySelectorAll('.kartu.bpt')].map(k => k.textContent).join('|')}; });
+  check(pinNa.kelas && /Nonaktif/.test(pinNa.kartu), 'a nonaktif pin: greyed, "Nonaktif" on its card: ' + JSON.stringify(pinNa));
+  await page.screenshot({path: OUT + 'peta_nonaktif.jpg', type: 'jpeg', quality: 85});
+  await tap(page, '.pin', MBD); await onTwin(page, MBD);
+  check((await tanda(page)) === 'Nonaktif', 'a nonaktif twin shows the Nonaktif badge: ' + (await tanda(page)));
+  await page.screenshot({path: OUT + 'peta_nonaktif_twin.jpg', type: 'jpeg', quality: 85});
+  await petaPill(page); await onMap(page); await onLevel(page, 0);
+  check((await tanda(page)) === null, 'back on the map: the badge is gone');
+  await page.evaluate(n => bpt.live.twin.perintah({aksi: 'stasiun', stasiun: 2, bpt: n}), AMB); await onTwin(page, AMB);
+  check((await tanda(page)) === null, 'an active BPT: no badge');
+  const pinAktif = await page.evaluate(() => document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelectorAll('.pin.nonaktif').length);
+  check(pinAktif === 1, 'only the deactivated pin is nonaktif: ' + pinAktif);
+  check(!page.errs.length, 'no console errors (nonaktif): ' + page.errs.slice(0, 4));
+  await page.close();
+  // a copy of a deactivated template is not nonaktif itself
+  page = await open('?roles=Pertamina&nonaktif=SMD');
+  await onMap(page); await onLevel(page, 0); await page.waitForTimeout(800);
+  await tap(page, '.kartu.mor', 'MOR 3'); await onLevel(page, 3); await page.waitForTimeout(1800);
+  const naMor3 = await page.evaluate(() => [...document.querySelectorAll('.bpt-live-host')[1].shadowRoot.querySelectorAll('.pin.nonaktif .nama')].map(n => n.textContent));
+  check(naMor3.join() === SMD, 'copies of a nonaktif template stay active: ' + naMor3.slice(0, 4));
+  await tap(page, '.pin', 'PT KUWERA PANDU KARYA'); await onTwin(page, 'PT KUWERA PANDU KARYA');
+  check((await tanda(page)) === null, 'a copy\'s twin: no Nonaktif badge');
+  await page.close();
 } finally { await browser.close(); }
 console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'petatest ok');
 process.exitCode = fails.length ? 1 : 0;

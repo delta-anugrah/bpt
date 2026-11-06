@@ -1,7 +1,7 @@
 // Loaded on demand by the BPT Live page (frappe.require("bpt_live.bundle.js")); three.js is bundled from this app's node_modules.
 import { mount } from "./bpt_live/twin.js";
 import { mount as mount14 } from "./bpt_live/twin14.js";
-import { mountPeta } from "./bpt_live/peta.js";
+import { mountPeta, lipat } from "./bpt_live/peta.js";
 
 frappe.provide("bpt.live");
 // BPTs that keep the 14-station twin (tools/port_twin14.py), by BPT code; the rest get the 18-station one (Jesse 2026-10-21)
@@ -40,13 +40,15 @@ function kodeDari(nama, pakai) {
 	pakai.add(kode);
 	return kode;
 }
-// sites (bpt.api.peta) plus the copies a user with Pertamina's list may see: a Pertamina MOR user only its own MOR's
+// sites (bpt.api.peta) plus the copies a user with Pertamina's list may see: a Pertamina MOR user only its own MOR's.
+// The template is a sample BPT only (data_contoh): a real bengkel's numbers never appear under another name; with no
+// sample BPT there are no copies (Abel 2026-11-06)
 function denganSalinan(real, mor, terdaftar = []) {
-	const ada = new Set(real.map((s) => String(s.name).toUpperCase())), pakai = new Set(real.map((s) => s.kode));
+	const ada = new Set(real.map((s) => lipat(s.name))), pakai = new Set(real.map((s) => s.kode));
 	const salinan = terdaftar
-		.filter((t) => t.lat != null && t.lon != null && (!mor || t.mor === +mor) && !ada.has(t.nama.toUpperCase()))
+		.filter((t) => t.lat != null && t.lon != null && (!mor || t.mor === +mor) && !ada.has(lipat(t.nama)))
 		.flatMap((t) => {
-			const pola = real.find((s) => +s.mor === t.mor) || real[0];
+			const pola = real.find((s) => s.data_contoh && +s.mor === t.mor) || real.find((s) => s.data_contoh);
 			return pola ? [{ name: t.nama, kode: kodeDari(t.nama, pakai), area: t.kota, mor: t.mor, lintang: t.lat, bujur: t.lon,
 				date_label: pola.date_label, data_contoh: pola.data_contoh, kpis: skala(pola.kpis, t.nama), maya: pola.name }] : [];
 		});
@@ -116,6 +118,11 @@ const AWAN_CSS = `:host{position:absolute;inset:0;pointer-events:none;overflow:h
   pointer-events:none;transition:opacity .2s}
 .awan.tutup ~ .data-per,.awan.lewat ~ .data-per{opacity:0}
 .data-per.peringatan{background:#fff4e0;color:#8a4b00}
+/* a deactivated bengkel's twin (Plant Floor.bpt_nonaktif, Abel 2026-11-06): grey, above the "Data per" badge's place */
+.nonaktif{position:absolute;right:20px;bottom:64px;padding:6px 12px;border-radius:999px;background:#e8ebf0;color:#3d4a60;
+  font:700 12px var(--font-stack, Inter, system-ui, sans-serif);letter-spacing:.04em;box-shadow:0 6px 24px rgba(20,40,90,.16),0 1px 3px rgba(20,40,90,.1);
+  pointer-events:none;transition:opacity .2s}
+.awan.tutup ~ .nonaktif,.awan.lewat ~ .nonaktif{opacity:0}
 .kosong{position:absolute;inset:0;display:grid;place-items:center;color:#5d6b85;font-size:14px;pointer-events:auto;background:#eef2fa}`;
 const KEMBALI_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
 const PETA_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>';
@@ -217,6 +224,16 @@ bpt.live.halaman = (host) => {
 		d.textContent = t;
 		r.append(d);
 	};
+	// "Nonaktif" on a deactivated bengkel's twin (bpt.api.peta's `nonaktif`); twin.js is generated, so the badge is ours.
+	// A map copy never carries it: it is not that bengkel
+	const tandaNonaktif = (on) => {
+		r.querySelector(".nonaktif")?.remove();
+		if (!on) return;
+		const d = document.createElement("div");
+		d.className = "nonaktif";
+		d.textContent = "Nonaktif";
+		r.append(d);
+	};
 
 	// only BPTs this user may read (bpt.api.peta); a link or a move to another one stays where it is, without the server's 403
 	const boleh = (pf) => sites.some((s) => s.name === pf);
@@ -256,6 +273,7 @@ bpt.live.halaman = (host) => {
 			twin = (!salinan && TWIN_14.has(snapshot.plant.kode) ? mount14 : mount)(host, { ...opsi, snapshot, seed, onPeta: sites.length >= 2 ? keMap : undefined });   // its own intro is the dive from high above
 			twin.pause();     // ...held under the logo, so the dive in starts the moment the logo goes
 			geser();
+			tandaNonaktif(!salinan && !!sites.find((s) => s.name === pf)?.nonaktif);
 			aktif = last = snapshot.plant.name;
 			tampilTombol();
 		} finally {
@@ -277,6 +295,7 @@ bpt.live.halaman = (host) => {
 			twin.dispose();
 			twin = null;
 			aktif = null;
+			tandaNonaktif(false);
 			host.style.display = "none";
 			petaHost.style.display = "";
 			kembali.classList.add("gelap");
