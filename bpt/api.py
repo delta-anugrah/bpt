@@ -49,7 +49,7 @@ def peta() -> dict:
 		fields=["name", "bpt_kode", "bpt_kota", "bpt_wilayah", "bpt_lintang", "bpt_bujur", "bpt_data_contoh", "bpt_mor"],
 		order_by="creation asc",
 	)
-	# a deactivated bengkel (bengkel.atur_aktif, Abel 2026-11-06) stays on the map, marked: the flag is permlevel 1, so it is
+	# a deactivated bengkel (bengkel.aktifkan, Abel 2026-11-06) stays on the map, marked: the flag is permlevel 1, so it is
 	# read past get_list's field permissions, for the BPTs get_list already scoped
 	nonaktif = set(
 		frappe.get_all("Plant Floor", filters={"name": ("in", [p.name for p in sites]), "bpt_nonaktif": 1}, pluck="name")

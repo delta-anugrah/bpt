@@ -579,7 +579,7 @@ def _cek_nonaktif(pf: str, pertamina: str):
 	frappe.set_user(pertamina)
 	sites = api.peta()["sites"]
 	assert sites and all(type(s.get("nonaktif")) is bool for s in sites), "api.peta sends no nonaktif per site"
-	assert not any(s["nonaktif"] for s in sites), "a seeded BPT is nonaktif: reactivate it (bengkel.atur_aktif)"
+	assert not any(s["nonaktif"] for s in sites), "a seeded BPT is nonaktif: reactivate it (bengkel.aktifkan)"
 	frappe.set_user("Administrator")
 	utils.relax_snapshot_isolation()  # MariaDB 1020 on the document save
 	doc = frappe.get_doc("Plant Floor", pf)

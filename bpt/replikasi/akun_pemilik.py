@@ -182,10 +182,16 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 	if not isinstance(plant_floor, str) or plant_floor not in peran.bpt_dari(company):
 		akun._tidak(aksi, email, "bpt")
 	# a deactivated bengkel (Bengkel Baru, Abel 2026-11-06): no operator of it is switched on or created active
-	# while any of the company's BPTs is marked; deactivating stays open (a dismissed employee)
-	if aktif and frappe.db.exists("Plant Floor", {"company": company, "bpt_nonaktif": 1}):
-		akun._tidak(aksi, email, "nonaktif")
-	ada =frappe.db.get_value("User", email, "name")
+	# while any of the company's BPTs is marked; deactivating stays open (a dismissed employee). The Company row is
+	# locked first (`bengkel.aktifkan` takes it too) and the mark read with a locking read: a plain select reads
+	# this request's snapshot, which misses an `aktifkan(0)` committed meanwhile (leak hunt RISK 2)
+	if aktif:
+		from bpt import bengkel
+
+		frappe.db.get_value("Company", company, "name", for_update=True)
+		if frappe.db.sql(bengkel.SQL_NONAKTIF, company):
+			akun._tidak(aksi, email, "nonaktif")
+	ada = frappe.db.get_value("User", email, "name")
 	sebelum = None
 	if ada:
 		akun._kunci_user(ada)

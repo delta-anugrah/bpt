@@ -184,6 +184,32 @@ def user_terlarang(user: str) -> set[str]:
 	return terlarang(peran_user(user))
 
 
+# an owner's or operator's company with a deactivated BPT (`bengkel.aktifkan`): by its own Company permissions
+SQL_BENGKEL_NONAKTIF = (
+	"select 1 from `tabUser Permission` up join `tabPlant Floor` pf on pf.company = up.for_value"
+	" where up.user = %s and up.allow = 'Company' and pf.bpt_nonaktif = 1 limit 1"
+)
+
+
+def bengkel_nonaktif(user: str, peran_ini: set | None = None) -> bool:
+	"""Whether `user` is an owner or operator (its own Has Role rows) of a company with a deactivated BPT
+	(Bengkel Baru, leak hunt RISK 2, Abel 2026-11-06): defense in depth behind `aktifkan(0)`'s disable, so an
+	account that slipped through it (a race, a hand edit) signs in to nothing (`cek_login`, `tolak_sesi`).
+	Administrator and Guest never; a site that has not run migrate (no column) has no deactivated BPT."""
+	if user in BEBAS:
+		return False
+	if peran_ini is None:
+		peran_ini = peran_user(user)
+	if not peran_ini & {peran.PEMILIK, peran.OPERATOR} or SYSMAN in peran_ini:  # aktifkan never locks one out
+		return False
+	try:
+		return bool(frappe.db.sql(SQL_BENGKEL_NONAKTIF, user))
+	except Exception as e:
+		if frappe.db.is_missing_column(e):
+			return False
+		raise
+
+
 def dibuat_pemilik(user: str) -> str | None:
 	"""The company whose owner created this account on its screen (`akun_pemilik.simpan_user`), or None. A
 	site that has not run migrate yet has no column: no marker."""
@@ -427,6 +453,10 @@ def cek_login(login_manager=None, *args, **kwargs):
 		_tolak_user(user, "akun-login", ini)
 		_hapus_kunci(user)
 		_gagal()
+	if bengkel_nonaktif(user, peran_ini):
+		_tolak_user(user, "akun-login", set(), "akun-nonaktif")
+		_hapus_kunci(user)
+		_gagal()
 	# an unknown mode requires the OTP too (fail closed)
 	if wajib_2fa() and not frappe.flags.bpt_sesi_bench and not _otp_lolos(user):
 		_tolak_user(user, "akun-2fa", set(), "akun-2fa")
@@ -448,6 +478,9 @@ def tolak_sesi(*args, **kwargs):
 	ini = user_terlarang(user)
 	if ini:
 		_tolak_user(user, "akun-sesi", ini)
+		frappe.throw(TOLAK, frappe.AuthenticationError)
+	if user not in BEBAS and bengkel_nonaktif(user):  # a deactivated bengkel's session (Bengkel Baru, RISK 2)
+		_tolak_user(user, "akun-sesi", set(), "akun-nonaktif")
 		frappe.throw(TOLAK, frappe.AuthenticationError)
 	if wajib_2fa() and user not in BEBAS:  # an unknown mode too (fail closed)
 		_gerbang_sandi(user)

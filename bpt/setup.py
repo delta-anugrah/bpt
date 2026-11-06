@@ -142,6 +142,11 @@ def ensure_setup():
 				dict(fieldname="bpt_dibuat_pemilik", fieldtype="Link", label="Dibuat Pemilik",
 					options="Company", insert_after="bpt_mesin_bpt", permlevel=1, read_only=1, hidden=1,
 					no_copy=1, print_hide=1, report_hide=1),
+				# the account `bengkel.aktifkan(0)` switched off (Bengkel Baru, leak hunt RISK 3, Abel 2026-11-06):
+				# reactivation brings back only these, never an owner or machine disabled on purpose before
+				dict(fieldname="bpt_nonaktif_bengkel", fieldtype="Check", label="Dinonaktifkan Bersama Bengkel",
+					insert_after="bpt_dibuat_pemilik", permlevel=1, read_only=1, hidden=1, no_copy=1, print_hide=1,
+					report_hide=1),
 			],
 			"Workstation": [
 				dict(
@@ -823,7 +828,13 @@ def _check_seed():
 	assert callable(globals().get("pasang_situs")) and "pasang_situs" in inspect.getsource(_seed_situs), (
 		"_seed_situs must build the BPT through pasang_situs"
 	)
-	semua = frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_data_contoh", "bpt_nonaktif"])
+	# only the Plant Floors of SITUS: a real bengkel (Bengkel page, `bpt_data_contoh` 0, maybe deactivated) on the
+	# same site must not fail the seed's check
+	semua = frappe.get_all(
+		"Plant Floor",
+		filters={"name": ("in", [s["pf"] for s in SITUS])},
+		fields=["name", "bpt_data_contoh", "bpt_nonaktif"],
+	)
 	assert semua, "run bpt.setup.seed_demo first"
 	assert all(p.bpt_data_contoh == 1 and p.bpt_nonaktif == 0 for p in semua), (
 		"a seeded BPT is sample data and not deactivated", semua

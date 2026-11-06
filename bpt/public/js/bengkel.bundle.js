@@ -96,6 +96,9 @@ function dialog(opsi) {
 		try {
 			return await fn();
 		} catch (e) {
+			// a refused submit (a weak typed pwd_sementara) must not leave the form in request.js's memory either
+			frappe.last_request = null;
+			frappe.last_response = null;
 			d.salah(e);
 			btn.prop("disabled", false);
 			throw e;
@@ -193,7 +196,7 @@ bpt.bengkel.pasang = function (page) {
 		if (!baris.length) return isi.find(".tabel").html('<div class="pesan">Belum ada bengkel.</div>');
 		const tr = baris.map((b, i) => barisHtml(b, i)).join("");
 		isi.find(".tabel").html(
-			`<table><thead><tr><th>PT</th><th>Singkatan</th><th>MOR</th><th>Paket</th><th>Pemilik</th><th>Mesin</th><th></th></tr></thead><tbody>${tr}</tbody></table>`
+			`<table><thead><tr><th>PT</th><th>Singkatan</th><th>MOR</th><th>Paket</th><th>Pemilik</th><th>Operator</th><th>Mesin</th><th></th></tr></thead><tbody>${tr}</tbody></table>`
 		);
 	}
 
@@ -230,7 +233,7 @@ bpt.bengkel.pasang = function (page) {
 			b.kota ? " · " + esc(b.kota) : ""
 		}</div></td>
 			<td>${esc(b.singkatan)}</td><td>${b.mor ? "MOR " + esc(b.mor) : ""}</td><td>${paket}</td>
-			<td>${pemilik}</td><td>${mesin}</td><td class="aksi">${aksi}</td></tr>`;
+			<td>${pemilik}</td><td>${esc(b.operator ?? 0)}</td><td>${mesin}</td><td class="aksi">${aksi}</td></tr>`;
 	}
 
 	// ---------- Bengkel Baru, then Pemilik, then Mesin ----------

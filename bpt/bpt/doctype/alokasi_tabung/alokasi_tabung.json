@@ -64,7 +64,8 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Nonaktif",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "description": "Waktu ubah baris di salinan on-prem yang terakhir diterima cloud (replikasi, §6.6)",
@@ -78,7 +79,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-06 18:00:00.000000",
+ "modified": "2026-11-06 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Alokasi Tabung",

@@ -380,6 +380,25 @@ def _check_mode(kosong=False):
 				)
 				ditolak(ubah(alokasi_harian=ALOKASI_MAKS + 1), frappe.ValidationError)
 				lolos(ubah(alokasi_harian=ALOKASI_MAKS))
+
+		# `nonaktif` follows the Plant Floor only (leak hunt RISK 4, Bengkel Baru): permlevel 1, so a Pertamina user,
+		# who writes the figures on the copy, can't flip it through set_value (Frappe puts a level-1 value back)
+		pertamina = frappe.db.get_value("User", {"name": "pertamina@contoh.test", "enabled": 1})
+		if pertamina or not kosong:
+			assert pertamina, "no pertamina@contoh.test: run bpt.setup.seed_demo first"
+			with konfig_uji(bpt_mode="salinan"):
+				frappe.db.savepoint("cek_nonaktif")
+				na = frappe.db.get_value(DT, nama, "nonaktif")
+				try:
+					frappe.set_user(pertamina)
+					try:
+						frappe.client.set_value(DT, nama, "nonaktif", 1 - (na or 0))
+					except frappe.PermissionError:
+						frappe.clear_messages()
+					assert frappe.db.get_value(DT, nama, "nonaktif") == na, "Pertamina flipped Alokasi nonaktif"
+				finally:
+					frappe.set_user("Administrator")
+					frappe.db.rollback(save_point="cek_nonaktif")
 	finally:
 		frappe.db.rollback()
 		frappe.clear_cache(doctype=DT)
