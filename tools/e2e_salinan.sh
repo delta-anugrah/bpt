@@ -1,6 +1,7 @@
 #!/bin/bash
 # End-to-end test of replication between two real local sites through the dev mTLS gate (P3 Task 13, spec §6.5,
-# §6.6, §11 in part; the real nginx and the negative tests are P4). DEV SITES ONLY: it writes on both sites.
+# §6.6, §11 in part) or, with GERBANG=nginx, through the real nginx gate (P4; its negative tests are
+# tools/uji_gerbang.sh). DEV SITES ONLY: it writes on both sites.
 #
 #   tools/e2e_salinan.sh siapkan <folder>   once: prepares both sites (below)
 #   tools/e2e_salinan.sh uji <folder>       the ten checks; stops at the first that fails (exit 1)
@@ -8,7 +9,11 @@
 #                                           on the cloud (a BPT owner, its operator, a developer), below
 #
 # <folder> (or env E2E_DIR) holds what tools/ca_dev.sh wrote (CA, server and client certificates, the gate secret)
-# plus the replication token and a state file; keep it outside any git repo. Env: BPT_BENCH (the bench folder,
+# plus the replication token and a state file; keep it outside any git repo. With GERBANG=nginx (default dev) it is
+# a tools/ca_replikasi.sh folder instead (`init`, `server <folder> localhost`, `klien <folder> onprem`; `siapkan`
+# makes the missing `gerbang` secret, and puts the Docker gateway address, not 127.0.0.1, in the client's ip list:
+# the peer nginx sees), run as `GERBANG=nginx tools/e2e_salinan.sh siapkan|uji <folder>`; the container is
+# bpt-nginx-uji, removed on exit, and Docker Desktop must run. Env: BPT_BENCH (the bench folder,
 # default ~/Desktop/bpt-bench), CLOUD (default cloud.localhost, bpt_mode sumber), ONPREM (default onprem.localhost,
 # bpt_mode salinan), WEB (default http://127.0.0.1:8001, `bench start`'s web server, which serves every site by
 # Host header), PORT (the gate's, default 8443). Both sites must exist with erpnext + bpt and the setup wizard done
@@ -21,7 +26,8 @@
 # client certificate's SHA-256, ip 127.0.0.1/32), today's stock closed for SMD (so a DO can ship); on-prem site config
 # `bpt_salinan_*` (URL https://localhost:<PORT>).
 #
-# uji (the script starts tools/gerbang_dev.py itself and stops it on exit):
+# uji (the script starts the gate itself and stops it on exit: tools/gerbang_dev.py, or with GERBANG=nginx the real
+# nginx of tools/nginx_lokal.sh in Docker):
 #   1. salinan.muat_awal: Workstation Type, Plant Floor, Workstation, Tabung LPG, Retest Tabung and Jejak counts are
 #      equal on both sites; cocok.cocokkan over 35 days repairs 0 and finds no extra names.
 #   2. cloud: a Workstation's status, a Workstation Type renamed (and back), a DO submitted then cancelled -> putaran
@@ -90,9 +96,42 @@ for s in "$CLOUD" "$ONPREM"; do
 done
 [ "$CLOUD" != "$ONPREM" ] || { echo "refused: CLOUD and ONPREM are the same site" >&2; exit 2; }
 
-for f in ca.crt server.crt server.key klien.crt klien.key gerbang; do
-	[ -f "$E/$f" ] || { echo "missing $E/$f: run tools/ca_dev.sh $E first" >&2; exit 2; }
+# GERBANG: which gate `uji` puts between the copy and the cloud. `dev` (default) is tools/gerbang_dev.py over a
+# tools/ca_dev.sh folder. `nginx` is the real nginx of tools/nginx_lokal.sh (Docker) over a tools/ca_replikasi.sh folder
+# (`init`, `server <folder> localhost`, `klien <folder> onprem`).
+GERBANG=${GERBANG:-dev}
+case "$GERBANG" in
+	dev)
+		BERKAS_CA=ca.crt BERKAS_SERVER_CRT=server.crt BERKAS_SERVER_KEY=server.key BERKAS_KLIEN_CRT=klien.crt BERKAS_KLIEN_KEY=klien.key
+		BANTUAN="tools/ca_dev.sh $E"
+		;;
+	nginx)
+		BERKAS_CA=ca.crt BERKAS_SERVER_CRT=server-localhost.crt BERKAS_SERVER_KEY=server-localhost.key
+		BERKAS_KLIEN_CRT=klien-onprem.crt BERKAS_KLIEN_KEY=klien-onprem.key
+		BANTUAN="tools/ca_replikasi.sh init|server|klien $E (server localhost, klien onprem)"
+		;;
+	*) echo "refused: GERBANG must be dev or nginx, is '$GERBANG'" >&2; exit 2 ;;
+esac
+for f in "$BERKAS_CA" "$BERKAS_SERVER_CRT" "$BERKAS_SERVER_KEY" "$BERKAS_KLIEN_CRT" "$BERKAS_KLIEN_KEY"; do
+	[ -f "$E/$f" ] || { echo "missing $E/$f: run $BANTUAN first" >&2; exit 2; }
 done
+if [ "$GERBANG" = nginx ]; then
+	[ -f "$E/crl.pem" ] || { echo "missing $E/crl.pem: run $BANTUAN first" >&2; exit 2; }
+	# the gate secret is shared by siapkan (cloud config) and nginx_lokal.sh (its include): made once, here
+	if [ ! -f "$E/gerbang" ] && [ "$aksi" = siapkan ]; then
+		(umask 077 && python3.14 -c 'import secrets; print(secrets.token_hex(24))' >"$E/gerbang")
+		chmod 600 "$E/gerbang"
+	fi
+fi
+[ -f "$E/gerbang" ] || { echo "missing $E/gerbang: run $BANTUAN first" >&2; exit 2; }
+export PORT E2E_KLIEN_CRT="$E/$BERKAS_KLIEN_CRT" E2E_GERBANG=$GERBANG
+# the peer address the cloud sees for the copy: the loopback through the dev gate, the Docker gateway through nginx
+if [ "$GERBANG" = nginx ]; then
+	IP_KLIEN=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')/32
+else
+	IP_KLIEN=127.0.0.1/32
+fi
+export E2E_IP_KLIEN=$IP_KLIEN
 
 langkah() { printf '\n== %s\n' "$*"; }
 MULAI=${MULAI:-1}  # MULAI=6 starts at check 6 (to re-run a later check after a fix; the earlier ones are skipped)
@@ -208,17 +247,17 @@ import hashlib, ssl
 from frappe.installer import update_site_config
 with open(os.path.join(E, "gerbang")) as f:
 	update_site_config("bpt_replikasi_gerbang", f.read().strip())
-with open(os.path.join(E, "klien.crt")) as f:
+with open(os.environ["E2E_KLIEN_CRT"]) as f:
 	sidik = hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
-update_site_config("bpt_replikasi_klien", {KLIEN: {"sidik": [sidik], "ip": ["127.0.0.1/32"]}})
+update_site_config("bpt_replikasi_klien", {KLIEN: {"sidik": [sidik], "ip": [os.environ["E2E_IP_KLIEN"]]}})
 print("bpt_replikasi_klien sidik", sidik)
 PY
 	cd "$BENCH"
 	bench --site "$ONPREM" set-config bpt_salinan_url "https://localhost:$PORT"
 	bench --site "$ONPREM" set-config bpt_salinan_token_file "$E/token"
-	bench --site "$ONPREM" set-config bpt_salinan_sertifikat "$E/klien.crt"
-	bench --site "$ONPREM" set-config bpt_salinan_kunci_privat "$E/klien.key"
-	bench --site "$ONPREM" set-config bpt_salinan_ca "$E/ca.crt"
+	bench --site "$ONPREM" set-config bpt_salinan_sertifikat "$E/$BERKAS_KLIEN_CRT"
+	bench --site "$ONPREM" set-config bpt_salinan_kunci_privat "$E/$BERKAS_KLIEN_KEY"
+	bench --site "$ONPREM" set-config bpt_salinan_ca "$E/$BERKAS_CA"
 	echo "siap. Next: tools/e2e_salinan.sh uji $E"
 	exit 0
 fi
@@ -328,7 +367,19 @@ fi
 [ "$aksi" = uji ] || { echo "usage: tools/e2e_salinan.sh siapkan|uji|crawl <folder>" >&2; exit 2; }
 
 GPID=""
+NGINX_NAIK=0
 gerbang_naik() {
+	if [ "$GERBANG" = nginx ]; then
+		# the real nginx in Docker (the cloud bench behind it, Host $CLOUD): the container is the gate
+		"$REPO/tools/nginx_lokal.sh" naik "$E" >>"$E/gerbang.log" 2>&1 || { echo "nginx_lokal.sh naik failed (see $E/gerbang.log)" >&2; exit 1; }
+		NGINX_NAIK=1
+		for _ in $(seq 50); do
+			nc -z 127.0.0.1 "$PORT" 2>/dev/null && return 0
+			sleep 0.1
+		done
+		echo "the nginx gate is not listening on $PORT" >&2
+		exit 1
+	fi
 	python3.14 "$REPO/tools/gerbang_dev.py" --dengar "127.0.0.1:$PORT" --ke "$WEB" --host "$CLOUD" \
 		--ca "$E/ca.crt" --cert "$E/server.crt" --key "$E/server.key" --gerbang-file "$E/gerbang" \
 		>>"$E/gerbang.log" 2>&1 &
@@ -342,6 +393,10 @@ gerbang_naik() {
 	exit 1
 }
 gerbang_turun() {
+	if [ "$NGINX_NAIK" = 1 ]; then
+		"$REPO/tools/nginx_lokal.sh" turun >>"$E/gerbang.log" 2>&1 || true
+		NGINX_NAIK=0
+	fi
 	if [ -n "$GPID" ]; then
 		kill "$GPID" 2>/dev/null || true
 		wait "$GPID" 2>/dev/null || true

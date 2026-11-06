@@ -147,6 +147,14 @@ ports) or fix the script.
   deleted not archived: 18 Workstations would trip the archive brake) and on the cloud (retests, cylinders, machine,
   Workstations, Plant Floor, Company and its gudang; the registered PT's Alokasi row put back unlinked), `bpt_mesin` 0,
   the files. About 2 minutes. `MULAI=6` starts at a later check.
+  `GERBANG=nginx` (default `dev`) puts the real nginx of `nginx_lokal.sh` (Docker, container `bpt-nginx-uji`, removed on
+  exit; check 5's gate down and up stops and starts it) in place of `gerbang_dev.py`, over a `ca_replikasi.sh` folder
+  instead of a `ca_dev.sh` one: `ca_replikasi.sh init <f>`, `server <f> localhost`, `klien <f> onprem`, then
+  `GERBANG=nginx tools/e2e_salinan.sh siapkan <f>` (makes the missing `gerbang` secret, and lists the Docker gateway
+  address, not 127.0.0.1, as the client's ip: that is the peer nginx sees) and `GERBANG=nginx tools/e2e_salinan.sh uji <f>`.
+  The upstream is the bench on `host.docker.internal:8001`, so `bench start` must run, with its Redis cache (13001): a
+  dead cache makes `tarik` answer 500 (`sumber:500 http`, `muat_awal` gagal) and a dead web server a 502
+  (`sumber:502 http`). Check 7 needs `npm ci` in this checkout's `tools/` (a new worktree has no `node_modules`).
   `tools/e2e_salinan.sh crawl <folder>` is the copy's Desk crawl: three accounts made through `akun` (a Pertamina
   user, a Pertamina MOR user of MOR 3, a throwaway Admin Pertamina that creates them) sign in for real (password, OTP,
   `ganti_sandi`), plus Administrator by session, and `desk_crawl.mjs` (env `CRAWL_SITE`, `CRAWL_RAHASIA_FILE`,

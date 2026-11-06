@@ -91,6 +91,13 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   The token gate's refusal of any other non-admin token caller (text `auth.TOLAK`, unchanged) logs through
   `audit_terbatas` too (jenis `token`): a Desk user can send a token header with its cookie in a loop. Every audit
   `path` is `replikasi.jalur()`, cut to 200 characters (the caller picks the path).
+  **Revocation timing** (measured 2026-11-06 through the real nginx, `GERBANG=nginx` over a `ca_replikasi.sh` folder, the
+  bench behind it): replacing the client's `sidik` in `bpt_replikasi_klien` (`bench set-config -p`) made `tarik` answer
+  403 "Ditolak" after 9 s (polled every 2 s; the site_config cache holds at most 60 s), and the copy's next `putaran`
+  stored `sumber:403 ditolak`; putting the right `sidik` back was accepted again within 37 s (still 403 a few seconds after). `ca_replikasi.sh cabut`
+  plus copying `crl.pem` into the container and `nginx -s reload` gave HTTP 400 within 2 s of the reload (a TLS
+  handshake refusal by the CRL, no request reaches the bench). Revoke by `sidik` for an urgent cut and by CRL as the
+  permanent one; on the droplet the CRL needs the same `nginx -t` then `systemctl reload nginx`.
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated
   DocType) must call `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and
   `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a
