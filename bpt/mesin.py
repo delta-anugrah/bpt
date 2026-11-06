@@ -815,6 +815,8 @@ def _check_dasar():
 		"User.bpt_mesin_bpt is missing: run migrate"
 	)
 	assert u.permlevel == 1 and u.read_only == 1, "User.bpt_mesin_bpt must be permlevel 1 and read only"
+	# else Frappe fills it on any new User from its creator's Plant Floor permission (an owner's operators, e2e check 10)
+	assert u.ignore_user_permissions, "User.bpt_mesin_bpt must ignore User Permissions: run migrate"
 	for nama in ("", "Administrator", "Guest"):
 		assert pengguna_mesin(nama) is False, f"{nama!r} must not count as a machine"
 	assert (METODE, VERSI, BATAS_RETEST, BATAS_PANGGIL_MESIN) == (("bpt.mesin.kirim",), 1, 200, 60)

@@ -510,6 +510,12 @@ def _check():
 				"scope not written"
 			)
 			assert frappe.db.count("Email Queue") == antre, "creating an operator sent mail"
+			# Frappe fills an empty Link of a new document from the creator's User Permissions: the owner's Plant
+			# Floor permission landed in the operator's `bpt_mesin_bpt` (e2e check 10, 2026-11-06). The field
+			# ignores User Permissions (setup.py), so only `mesin.siapkan_mesin` ever sets it
+			assert not frappe.db.get_value("User", baru, "bpt_mesin_bpt"), (
+				"an operator got bpt_mesin_bpt from the owner's permissions: run migrate (ignore_user_permissions)"
+			)
 			assert kelola(baru, smd) and not kelola(baru, mbd)
 			# the package: Pro takes Paket Max away on the next save, Max gives it back
 			frappe.db.set_value("Company", smd, "bpt_paket", "Pro")

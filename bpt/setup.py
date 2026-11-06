@@ -130,9 +130,12 @@ def ensure_setup():
 				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="bpt_mor",
 					permlevel=1, read_only=1, hidden=1, no_copy=1, print_hide=1, report_hide=1),
 				# the BPT a machine account (role Mesin BPT) posts for; the endpoint takes the BPT from here, never from
-				# the payload (bpt/mesin.py). Permlevel 1 and read only: nobody re-points it from User Settings
+				# the payload (bpt/mesin.py). Permlevel 1 and read only: nobody re-points it from User Settings.
+				# ignore_user_permissions: Frappe fills an empty Link of a new document from its creator's User
+				# Permissions, so every operator an owner made got the owner's Plant Floor here (e2e check 10)
 				dict(fieldname="bpt_mesin_bpt", fieldtype="Link", label="BPT Mesin", options="Plant Floor",
-					insert_after="bpt_mor", permlevel=1, read_only=1, no_copy=1, print_hide=1, report_hide=1),
+					insert_after="bpt_mor", permlevel=1, read_only=1, no_copy=1, print_hide=1, report_hide=1,
+					ignore_user_permissions=1),
 				# the company whose owner created this account on its Pengguna screen
 				# (replikasi/akun_pemilik.py): such an account stays that company's operator for good
 				# (akun.cek_user, peran.atur). Set at insert only
