@@ -115,6 +115,10 @@ def ensure_setup():
 				dict(fieldname="bpt_bujur", fieldtype="Float", label="Bujur", precision="6", insert_after="bpt_lintang"),
 				dict(fieldname="bpt_mor", fieldtype="Select", label="MOR Pertamina", options=peran.MOR_OPSI, insert_after="bpt_bujur",
 					in_list_view=1, in_standard_filter=1),
+				# a deactivated bengkel (Bengkel Baru, Abel 2026-11-06). Permlevel 1 and read only: only the cloud's
+				# bengkel methods set it, through the document
+				dict(fieldname="bpt_nonaktif", fieldtype="Check", label="Nonaktif", insert_after="bpt_mor", permlevel=1,
+					read_only=1, in_list_view=1),
 			],
 			# a Pertamina MOR user's region (bpt/peran.py). Permlevel 1, like User.roles: everyone may save their own
 			# User record, and a self-chosen MOR would re-scope the user (peran.ubah)
@@ -534,23 +538,7 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 
 
 def _seed_situs(s: dict, days: int, per_day: int) -> str:
-	_pastikan_situs(s)
-	pf = s["pf"]
-	for no, name, wtype, ops in STATIONS:
-		wname = f"{s['kode']}-{no:02d} {name}"
-		if not frappe.db.exists("Workstation", wname):
-			frappe.get_doc(
-				{
-					"doctype": "Workstation",
-					"workstation_name": wname,
-					"plant_floor": pf,
-					"workstation_type": wtype,
-					"bpt_stasiun": no,
-					"bpt_jumlah_operator": ops,
-					"production_capacity": 1,
-					"status": "Production",
-				}
-			).insert(ignore_permissions=True)
+	pf = pasang_situs(s, contoh=True)
 	if not frappe.db.exists("Retest Tabung", {"plant_floor": pf}):
 		n0 = _seri_rtb()
 		used = set(frappe.get_all("Tabung LPG", pluck="name"))  # another BPT's cylinders keep their codes
@@ -578,13 +566,16 @@ def _seri_rtb(naik_ke: int | None = None) -> int:
 	return cur[0][0] if cur else 0
 
 
-def _pastikan_situs(s: dict):
-	"""The BPT's company (no accounting, one gudang) and Plant Floor. Idempotent."""
+def pasang_situs(s: dict, contoh: bool = True) -> str:
+	"""A BPT's company (no accounting, one gudang), Plant Floor and its 18 Workstations; returns the Plant Floor's name.
+	Idempotent. The seed calls it with `contoh` True (DATA CONTOH); the Bengkel Baru screen builds a real bengkel with
+	False (`bpt_data_contoh` 0). `s` has `_S`'s keys plus an optional `abbr` (default: `kode`) (Abel 2026-11-06)."""
+	pf = s["pf"]
 	if not frappe.db.exists("Company", s["company"]):
 		frappe.local.lang = "id"  # ERPNext names the company's defaults in the site language ("Semua Gudang - X")
 		frappe.get_doc(
 			{
-				"doctype": "Company", "company_name": s["company"], "abbr": s["kode"], "default_currency": "IDR",
+				"doctype": "Company", "company_name": s["company"], "abbr": s.get("abbr") or s["kode"], "default_currency": "IDR",
 				"country": "Indonesia", "create_chart_of_accounts_based_on": "Standard Template", "chart_of_accounts": "Standard",
 			}
 		).insert(ignore_permissions=True)
@@ -603,13 +594,29 @@ def _pastikan_situs(s: dict):
 				"bpt_wilayah": s["wilayah"],
 				"bpt_target_harian": 2000,
 				"bpt_operator_keliling": 0,
-				"bpt_data_contoh": 1,
+				"bpt_data_contoh": int(contoh),
 				**letak,
 			}
 		).insert(ignore_permissions=True)
 	elif frappe.db.get_value("Plant Floor", s["pf"], list(letak), as_dict=True) != letak:
 		frappe.db.set_value("Plant Floor", s["pf"], letak)
 		log.catat("Plant Floor", s["pf"])
+	for no, name, wtype, ops in STATIONS:
+		wname = f"{s['kode']}-{no:02d} {name}"
+		if not frappe.db.exists("Workstation", wname):
+			frappe.get_doc(
+				{
+					"doctype": "Workstation",
+					"workstation_name": wname,
+					"plant_floor": pf,
+					"workstation_type": wtype,
+					"bpt_stasiun": no,
+					"bpt_jumlah_operator": ops,
+					"production_capacity": 1,
+					"status": "Production",
+				}
+			).insert(ignore_permissions=True)
+	return pf
 
 
 def _pengguna(email: str, first: str, last: str, roles: list[str]):
@@ -806,6 +813,18 @@ def _check_seed():
 	]
 	assert not sudut, f"'<' or '>' in sample values, which the copy refuses: {sudut[:5]}"
 	assert any(TEBAL_AFKIR in j["hasil"] for j in jejak), "the Tebal Plat afkir text is in the sample"
+	# Bengkel Baru (Abel 2026-11-06): the seed builds a BPT through the shared pasang_situs, and a seeded BPT is sample
+	# data and active
+	import inspect
+
+	assert callable(globals().get("pasang_situs")) and "pasang_situs" in inspect.getsource(_seed_situs), (
+		"_seed_situs must build the BPT through pasang_situs"
+	)
+	semua = frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_data_contoh", "bpt_nonaktif"])
+	assert semua, "run bpt.setup.seed_demo first"
+	assert all(p.bpt_data_contoh == 1 and p.bpt_nonaktif == 0 for p in semua), (
+		"a seeded BPT is sample data and not deactivated", semua
+	)
 	return f"ok: {len(retest)} retests, afkir {dict(alasan)}, kelas {dict(Counter(r['kelas'] for r in retest))}"
 
 

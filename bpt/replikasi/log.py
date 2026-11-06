@@ -319,7 +319,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	),
 	("bpt/setup.py", 'frappe.db.set_value("Plant Floor"'): (
 		1,
-		"_pastikan_situs: logged by catat right after",
+		"pasang_situs: logged by catat right after",
 	),
 	("bpt/stok.py", 'frappe.db.set_value("Plant Floor"'): (1, "ensure_masters: logged by catat right after"),
 	(

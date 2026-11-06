@@ -34,6 +34,7 @@ REPLIKA = {
 			"bpt_lintang",
 			"bpt_bujur",
 			"bpt_mor",
+			"bpt_nonaktif",
 		),
 		"tidak": ("warehouse",),
 	},

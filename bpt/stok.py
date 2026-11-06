@@ -144,13 +144,20 @@ def hari_terbuka(plant_floor: str) -> list:
 	)
 
 
+def bpt_tutup() -> list[str]:
+	"""The Plant Floors whose days `tutup_kemarin` closes: BPTs with a code and sample data (`bpt_data_contoh` 1). A real
+	bengkel's consumables use sample rates (`PEMAKAIAN`) and would fail every day on an empty gudang (Bengkel Baru
+	spec call 7, Abel 2026-11-06), so it is left out."""
+	return frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set"), "bpt_data_contoh": 1}, pluck="name")
+
+
 def tutup_kemarin():
 	"""Daily scheduler: close every open day before today, oldest first, per BPT plant floor. A failing day (say a
 	consumable ran out) is logged and stops that plant there, so no later day posts over the hole. The on-prem copy has
 	no stock (its records come from the cloud, which closes its own days): it does nothing."""
 	if salinan_atau_asing():  # an unknown mode counts as a copy
 		return
-	for pf in frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, pluck="name"):
+	for pf in bpt_tutup():
 		for day in hari_terbuka(pf):
 			try:
 				tutup_hari(pf, day)
