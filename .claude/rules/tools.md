@@ -78,6 +78,23 @@ ports) or fix the script.
   negative-test fixtures (`klien-kedaluwarsa`, `klien-dicabut`, `liar/` with another CA's `klien-liar`) and must never
   run for a real CA folder. `periksa <new scratch folder>` is the self-test (ends `periksa: lulus`). It refuses an
   existing `ca.key`, an existing leaf and a name outside `[a-z0-9.-]`. Keep `ca.key` off the server.
+- `tools/nginx_lokal.sh naik <ca folder> [--gema] [--izin <cidr>]` / `turun` (P4, LOCAL TEST ONLY): the real nginx gate
+  in Docker (container `bpt-nginx-uji`, `nginx:$NGINX_VERSI-alpine`, the version is one variable at the top), config from
+  `deploy/nginx/render.py`. Replication on `127.0.0.1:${PORT:-8443}` (server name `localhost`), the main vhost on plain
+  HTTP `127.0.0.1:${PORT_UTAMA:-8444}` (stands in for Cloudflare), upstream `http://host.docker.internal:8001` with Host
+  `cloud.localhost`, or nginx's internal echo with `--gema` (no bench needed). A missing `server-localhost.*` is issued
+  with `ca_replikasi.sh server`, a missing `gerbang` secret generated; include files go to `<ca folder>/nginx/`. The
+  allowlist and `cloudflare.conf` default to the Docker gateway address the container sees (printed). Runs `nginx -t` in
+  a throwaway container first. Needs Docker Desktop running.
+- `tools/uji_gerbang.sh <base-url> <ca folder> [--gema] [--utama <url>] [--host <name>] [--klien <cn>] [--tanpa-batas]
+  [--ip <addr>] [--izin]` (P4): the gate's negative and header checks against any base URL (local or the droplet): no
+  certificate, another CA, expired, revoked (400 each), TLS 1.2 (curl 35), other paths incl. encoded and dotted (404),
+  PUT/DELETE (403), 3 MB body (413), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers
+  the upstream sees, and with `--utama` the main vhost (replication and machine paths 404, `Authorization` 403, with
+  `--gema` every `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist check (403;
+  after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
+  certificate's name). One line per check, exit 1 on any failure. Local run:
+  `tools/nginx_lokal.sh naik <f> --gema && tools/uji_gerbang.sh https://127.0.0.1:8443 <f> --gema --utama http://127.0.0.1:8444`.
 - `tools/ca_dev.sh <folder>`, `python3.14 tools/gerbang_dev.py ...`, `tools/e2e_salinan.sh siapkan|uji <folder>`: the
   two-site replication test (P3 Task 13), DEV ONLY. `ca_dev.sh` makes a throwaway CA, a server certificate for
   `localhost` and a client certificate `onprem` (EC P-256, both key identifiers: Python 3.13+ refuses a certificate

@@ -1,0 +1,60 @@
+# BPT main vhost (bpt's own domain), rendered by deploy/nginx/render.py: edit the source, not the output.
+# Behind Cloudflare: the real client address comes from CF-Connecting-IP, trusted only from Cloudflare's ranges
+# (cloudflare.conf). Every proxied location empties the X-BPT-* headers the cloud trusts only from the replication
+# gate, and overwrites X-Forwarded-For: a location that sets any proxy_set_header inherits none from the server.
+@ALIH@server {
+@DENGAR@
+    server_name @SITUS@;
+    server_tokens off;
+    client_max_body_size 50m;
+
+    include @DIR@/cloudflare.conf;
+    real_ip_header CF-Connecting-IP;
+
+    # no token or bearer requests from the internet: the cloud's machine and replication callers use other paths
+    if ($http_authorization) {
+        return 403;
+    }
+
+    # the replication endpoints and machine ingestion are never reached through this vhost
+    location ^~ /api/method/bpt.replikasi. {
+        return 404;
+    }
+    location = /api/method/bpt.mesin.kirim {
+        return 404;
+    }
+    # the same through Frappe's versioned API routes, or with a trailing slash
+    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.|mesin\.kirim) {
+        return 404;
+    }
+
+    # Live update of BPT Live (socket.io).
+    location /socket.io {
+        proxy_pass @HULU@;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-BPT-Gerbang "";
+        proxy_set_header X-BPT-Sertifikat "";
+        proxy_set_header X-BPT-IP "";
+        proxy_set_header X-BPT-Gerbang-Mesin "";
+        proxy_read_timeout 300s;
+    }
+    location / {
+        proxy_pass @HULU@;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-BPT-Gerbang "";
+        proxy_set_header X-BPT-Sertifikat "";
+        proxy_set_header X-BPT-IP "";
+        proxy_set_header X-BPT-Gerbang-Mesin "";
+        proxy_read_timeout 120s;
+    }
+}
