@@ -6,7 +6,9 @@
 	render.py periksa
 
 `replikasi` is the replication gate (bpt-replikasi.conf.in): `limit_req_zone`, `log_format`, an `upstream` and one
-`server` on port P with TLS 1.3 and client certificates, one `location =` per `bpt.replikasi.sumber.METODE`.
+`server` on port P with TLS 1.3 and client certificates, one `location =` per `bpt.replikasi.sumber.METODE`, each
+limited to the HTTP method of its `@frappe.whitelist(methods=[...])` line in sumber.py and refusing a `cmd` or `sid`
+query field.
 `utama` is the hardened main vhost (bpt-utama.conf.in): certbot's shape (a port-80 redirect block and a 443 block with
 the Let's Encrypt lines from --sertifikat-le), or with --lokal one plain-HTTP `listen 8080` block standing in for
 Cloudflare-terminated traffic (the local Docker test). The output is a plain sequence of directives valid inside
@@ -96,6 +98,24 @@ def _metode_dari(berkas: Path, awalan: str) -> tuple:
 	return tuple(n[len(awalan) :] for n in nama)
 
 
+def http_metode() -> dict:
+	"""name -> the one HTTP method of each METODE endpoint, read from its `@frappe.whitelist(methods=["…"])` line in
+	sumber.py (the source of truth); refused unless every name has exactly one GET or POST."""
+	try:
+		teks = SUMBER_PY.read_text(encoding="utf-8")
+	except OSError as e:
+		raise Tolak(f"tidak bisa membaca {SUMBER_PY}: {e}") from None
+	hasil = {}
+	for nama in metode():
+		m = re.findall(r'^@frappe\.whitelist\(methods=\["(GET|POST)"\]\)\ndef ' + nama + r"\(", teks, re.M)
+		if len(m) != 1:
+			raise Tolak(
+				f'{SUMBER_PY}: `def {nama}` tanpa tepat satu @frappe.whitelist(methods=["GET"|"POST"])'
+			)
+		hasil[nama] = m[0]
+	return hasil
+
+
 def metode() -> tuple:
 	"""The five method names from sumber.py, checked against the pinned list and gerbang_dev.py's copy."""
 	dari_sumber = _metode_dari(SUMBER_PY, AWALAN)
@@ -161,7 +181,8 @@ def replikasi(host: str, port: int, situs: str, hulu: str, dir_: str, gema: bool
 	m = re.search(r"^@ULANG@\n(.*?)^@ULANG_SELESAI@\n", teks, re.M | re.S)
 	if not m:
 		raise Tolak("bpt-replikasi.conf.in: bagian @ULANG@ ... @ULANG_SELESAI@ tidak ditemukan")
-	lokasi = "".join(m.group(1).replace("@METODE@", nama) for nama in daftar)
+	http = http_metode()
+	lokasi = "".join(m.group(1).replace("@METODE@", nama).replace("@HTTP@", http[nama]) for nama in daftar)
 	teks = teks[: m.start()] + lokasi + teks[m.end() :]
 	teks = _isi(
 		teks,
@@ -252,18 +273,54 @@ def periksa() -> int:
 		sorted(k for k, _ in lok) == sorted([*harap, "location /"]),
 		"replikasi: selain itu hanya `location /`",
 	)
+	http = http_metode()
+	cek(
+		http == {"tarik": "GET", "ringkasan": "GET", "daftar": "GET", "ambil": "GET", "alokasi": "POST"},
+		"sumber.py: tarik/ringkasan/daftar/ambil GET, alokasi POST",
+	)
+	pola_kueri = 'if ($args ~* "(^|[&;])((c|%63)(m|%6d)|(s|%73)(i|%69))(d|%64)(=|[&;]|$)") {'
+	cocok_kueri = re.compile(pola_kueri[pola_kueri.index('"') + 1 : pola_kueri.rindex('"')], re.I)
+	for kueri, tolak in (
+		("cmd=ping", True),
+		("versi=1&CMD=x", True),
+		("versi=1&%63md=x", True),
+		("c%6Dd=x", True),
+		("sid=abc", True),
+		("x=1;sid", True),
+		("%73%69%64=1", True),
+		("versi=1&kursor=0&tanda=a", False),
+		("doctype=Plant%20Floor&partisi=", False),
+		("nama=%5B%22cmd%3D1%22%5D", False),
+		("xcmd=1&sidik=2", False),
+	):
+		cek(
+			bool(cocok_kueri.search(kueri)) == tolak,
+			f"pola cmd/sid: {kueri!r} {'ditolak' if tolak else 'lolos'}",
+		)
 	for k, isi in lok:
 		b = _baris(isi)
 		if k == "location /":
-			cek(b == ["return 404;"], "replikasi: `location /` hanya return 404")
+			cek(
+				b == ["root /nonexistent-bpt-replikasi;", "try_files /.tidak-ada =404;"],
+				"replikasi: `location /` 404 lewat try_files (sesudah allow/deny)",
+			)
 			continue
 		n = k.rsplit(".", 1)[1]
+		cek(
+			f"limit_except {http[n]} {{" in b and "deny all;" in b,
+			f"replikasi {n}: limit_except {http[n]} saja",
+		)
+		cek(
+			pola_kueri in b and "rewrite ^ /.tolak last;" in b,
+			f"replikasi {n}: kueri cmd/sid ke 404",
+		)
 		cek(
 			f"proxy_pass http://bpt_replikasi_hulu/api/method/{AWALAN}{n}$is_args$args;" in b,
 			f"replikasi {n}: proxy_pass ke jalur tetap",
 		)
 		for wajib in (
 			"proxy_set_header Host situs.contoh.test;",
+			"proxy_set_header X-Frappe-Site-Name situs.contoh.test;",
 			"proxy_set_header X-BPT-Gerbang $bpt_gerbang;",
 			"proxy_set_header X-BPT-Sertifikat $ssl_client_escaped_cert;",
 			"proxy_set_header X-BPT-IP $remote_addr;",
@@ -274,10 +331,6 @@ def periksa() -> int:
 			"proxy_read_timeout 120s;",
 		):
 			cek(wajib in b, f"replikasi {n}: {wajib}")
-		cek(
-			"limit_except GET POST {" in " ".join(b) and "deny all;" in b,
-			f"replikasi {n}: limit_except GET POST",
-		)
 	(_, srv), *lain = _blok(r, "server")
 	cek(not lain, "replikasi: satu blok server")
 	b = _baris(re.sub(r"(?s)location[^{]*\{.*", "", srv))
@@ -298,6 +351,8 @@ def periksa() -> int:
 		"deny all;",
 		f"include {d}/replikasi-gerbang.conf;",
 		"underscores_in_headers off;",
+		"ssl_session_tickets off;",
+		"ssl_session_cache off;",
 		"set_real_ip_from 192.0.2.255/32;",
 		"add_header Content-Security-Policy \"default-src 'none'\" always;",
 		"access_log /var/log/nginx/bpt-replikasi.access.log bpt_replikasi;",
@@ -353,6 +408,11 @@ def periksa() -> int:
 		cek(
 			"if ($http_authorization) {" in _baris(t) and "return 403;" in _baris(t),
 			f"{nama}: Authorization 403",
+		)
+		cek(
+			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi|mesin)") {'
+			in _baris(t),
+			f"{nama}: kueri cmd=bpt.replikasi/bpt.mesin 404",
 		)
 		cek(f"include {d}/cloudflare.conf;" in _baris(t), f"{nama}: include cloudflare.conf")
 		cek("real_ip_header CF-Connecting-IP;" in _baris(t), f"{nama}: real_ip_header CF-Connecting-IP")

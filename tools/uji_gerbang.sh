@@ -131,8 +131,11 @@ sama() {
 }
 
 if [ "$HANYA_IZIN" = 1 ]; then
-	minta "${SERT[@]}" "$BASE${SUMBER}tarik"
-	harap "izin (alamat di luar daftar izin)" 403
+	# off the allowlist every answer is 403, the 404s of unknown paths and of a cmd/sid query included
+	for jalur in "${SUMBER}tarik" /login "${SUMBER}tarik?cmd=ping"; do
+		minta "${SERT[@]}" "$BASE$jalur"
+		harap "izin $jalur (alamat di luar daftar izin)" 403
+	done
 	[ "$GAGAL" = 0 ] || exit 1
 	exit 0
 fi
@@ -166,10 +169,21 @@ for jalur in /api/method/ping /login /api/method/frappe.integrations.oauth2.auth
 	harap "jalur $jalur" 404
 done
 
-for metode in PUT DELETE; do
-	minta "${SERT[@]}" -X "$metode" "$BASE${SUMBER}tarik"
-	harap "metode $metode" 403
+# a `cmd` or `sid` query field (Frappe runs or resumes it whatever the path), in any case or percent-encoding
+for kueri in "cmd=ping" "versi=1&sid=x" "%63md=ping" "versi=1&C%6DD=ping" "x=1;sid=x" "%73%69%64=x"; do
+	minta "${SERT[@]}" "$BASE${SUMBER}tarik?$kueri"
+	harap "kueri tarik?$kueri" 404
 done
+minta "${SERT[@]}" -d "versi=1" "$BASE${SUMBER}alokasi?cmd=ping"
+harap "kueri POST alokasi?cmd=ping" 404
+
+# each endpoint takes its one HTTP method only (sumber.py's @frappe.whitelist(methods=...))
+for metode in PUT DELETE POST; do
+	minta "${SERT[@]}" -X "$metode" "$BASE${SUMBER}tarik"
+	harap "metode $metode tarik" 403
+done
+minta "${SERT[@]}" "$BASE${SUMBER}alokasi"
+harap "metode GET alokasi" 403
 
 head -c 3145728 /dev/zero >"$BESAR"
 minta "${SERT[@]}" -H 'Content-Type: application/octet-stream' --data-binary "@$BESAR" "$BASE${SUMBER}alokasi"
@@ -198,6 +212,14 @@ if [ "$GEMA" = 1 ]; then
 		sama "gema-timpa Authorization" "token a:b" "$g_auth" "diteruskan"
 		sama "gema-timpa request_uri" "${SUMBER}tarik" "$g_uri" "$g_uri"
 	fi
+	# the copy's own calls still pass with their query and body (names like sidik or doctype are no cmd/sid)
+	q="versi=1&kursor=0&batas=500&tanda=a%3A1&sidik=x&xcmd=y"
+	minta "${SERT[@]}" "$BASE${SUMBER}tarik?$q"
+	IFS='|' read -r _ _ _ _ g_uri _ _ <"$BADAN" || true
+	sama "gema-lolos GET tarik" "200 ${SUMBER}tarik?$q" "$KODE $g_uri" "200, kueri diteruskan"
+	minta "${SERT[@]}" -d 'versi=1&baris=%5B%5D' "$BASE${SUMBER}alokasi"
+	IFS='|' read -r _ _ _ _ g_uri _ _ <"$BADAN" || true
+	sama "gema-lolos POST alokasi" "200 ${SUMBER}alokasi" "$KODE $g_uri" "200"
 fi
 
 if [ "$TANPA_BATAS" = 0 ]; then
@@ -222,6 +244,11 @@ if [ -n "$UTAMA" ]; then
 		/api/v2/method/bpt.replikasi.sumber.tarik /api/v1/method/bpt.mesin.kirim; do
 		minta_utama "$UTAMA$jalur"
 		harap "utama-jalur $jalur" 404
+	done
+	# Frappe runs a `cmd` field whatever the path: the replication and machine methods by that spelling
+	for kueri in "cmd=bpt.replikasi.sumber.tarik" "%63md=bpt.mesin.kirim" "x=1&CMD=bpt%2Ereplikasi.sumber.ambil"; do
+		minta_utama "$UTAMA/?$kueri"
+		harap "utama-kueri /?$kueri" 404
 	done
 	minta_utama -H 'Authorization: token a:b' "$UTAMA/"
 	harap "utama-auth" 403

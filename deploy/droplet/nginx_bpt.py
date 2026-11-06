@@ -37,6 +37,7 @@ BLOK_BPT_DIHARAPKAN = 2
 PENANDA_AWAL = "# >>> bpt (dikelola deploy/droplet/nginx_bpt.py, jangan diedit manual)"
 PENANDA_AKHIR = "# <<< bpt"
 DIR_CADANGAN = "/root"
+VARIABEL_GERBANG = "bpt_gerbang"  # the gate secret's nginx variable (deploy/nginx/bpt-replikasi.conf.in)
 CONTOH = Path(__file__).resolve().parent / "uji" / "smagri.contoh.conf"
 
 _SPASI = " \t\r\n"
@@ -217,12 +218,19 @@ def _akhiri_baris(teks: str) -> str:
 def sisa(teks: str) -> str:
 	"""The file without bpt's blocks and the managed region: what must never change.
 
-	Only a missing newline at the very end of the file is normalised, so the region can start on its own line."""
+	Only a missing newline at the very end of the file is normalised, so the region can start on its own line.
+	nginx variables are global to `http {}`: a `bpt_gerbang` (the gate secret's variable) anywhere outside bpt's part,
+	a `map` or a `set` of it in another block, could change what the gate sends upstream, so it raises ValueError."""
 	rentang = _rentang_terkelola(teks)
 	if rentang:
 		teks = teks[: rentang[0]] + teks[rentang[1] :]
 	potongan = [_lebarkan(teks, blok[0], blok[1]) for blok in _blok_bpt(teks)]
-	return _akhiri_baris(_hapus(teks, potongan))
+	hasil = _akhiri_baris(_hapus(teks, potongan))
+	if VARIABEL_GERBANG in hasil:
+		raise ValueError(
+			f"{VARIABEL_GERBANG} disebut di luar bagian bpt (variabel nginx berlaku global): bentuk file tidak dikenali"
+		)
+	return hasil
 
 
 def _bungkus(wilayah: str) -> str:
@@ -448,6 +456,19 @@ def _kasus_j_nama_campuran() -> None:
 	)
 
 
+def _kasus_k_variabel_gerbang() -> None:
+	"""`bpt_gerbang` outside bpt's part (a sawit `map` or `set` of it) is refused: nginx variables are global."""
+	teks = _contoh()
+	baru = ganti(teks, WILAYAH_A + 'map $host $bpt_gerbang {\n\tdefault "x";\n}\n')
+	assert ganti(baru, WILAYAH_B), "bpt_gerbang inside the region is bpt's own"
+	asing = "server {\n\tserver_name tamu.smagri.id;\n\tset $bpt_gerbang palsu;\n}\n"
+	_harus_tolak(lambda: ganti(teks + asing, WILAYAH_A), "set $bpt_gerbang di blok sawit, run pertama")
+	_harus_tolak(
+		lambda: ganti(baru.replace(PENANDA_AWAL, asing + PENANDA_AWAL, 1), WILAYAH_B), "run berikutnya"
+	)
+	_harus_tolak(lambda: sisa("map $uri $bpt_gerbang { default 1; }\n" + teks), "map di tingkat http")
+
+
 def _kasus_i_tulis() -> None:
 	# main() prints the backup path and its refusals; keep the self-test's own output clean.
 	with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -501,6 +522,7 @@ KASUS = (
 	("h: wilayah buruk ditolak", _kasus_h_wilayah_buruk),
 	("i: tulis membuat cadangan, atomik, dan menolak tanpa menulis", _kasus_i_tulis),
 	("j: nama campuran ditolak, kutipan dan komentar bukan direktif", _kasus_j_nama_campuran),
+	("k: bpt_gerbang di luar bagian bpt ditolak", _kasus_k_variabel_gerbang),
 )
 
 

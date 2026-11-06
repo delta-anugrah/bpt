@@ -11,12 +11,22 @@
     include @DIR@/cloudflare.conf;
     real_ip_header CF-Connecting-IP;
 
+    # underscores_in_headers is not set here: nginx takes it from the default server of this listen address (on the
+    # droplet sawit's :443 block, never changed by bpt). Either way the container frontend (underscores_in_headers
+    # off) and gunicorn (drops header names with an underscore) drop such headers before Frappe.
+
     # no token or bearer requests from the internet: the cloud's machine and replication callers use other paths
     if ($http_authorization) {
         return 403;
     }
+    # Frappe runs a `cmd` field before it looks at the path: the replication and machine methods by that spelling
+    # (the name or the dot percent-encoded too). Query only; a body `cmd` is the app's to refuse: layer 0
+    # (`sumber.saring_gerbang`) needs the gate secret this vhost empties, and these methods need a token
+    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi|mesin)") {
+        return 404;
+    }
 
-    # the replication endpoints and machine ingestion are never reached through this vhost
+    # the replication endpoints and machine ingestion by path: refused here; any other spelling the app refuses
     location ^~ /api/method/bpt.replikasi. {
         return 404;
     }
