@@ -394,6 +394,8 @@ def periksa() -> int:
 					*EMPAT_KOSONG,
 					"proxy_set_header X-Forwarded-For $remote_addr;",
 					"proxy_set_header X-Real-IP $remote_addr;",
+					# Frappe picks the site from this header before Host: the client must not name another site
+					"proxy_set_header X-Frappe-Site-Name $host;",
 				):
 					cek(wajib in b, f"{nama} {k}: {wajib}")
 			else:
