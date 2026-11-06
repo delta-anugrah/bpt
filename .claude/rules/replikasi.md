@@ -95,8 +95,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   bench behind it): replacing the client's `sidik` in `bpt_replikasi_klien` (`bench set-config -p`) made `tarik` answer
   403 "Ditolak" after 9 s (polled every 2 s; the site_config cache holds at most 60 s), and the copy's next `putaran`
   stored `sumber:403 ditolak`; putting the right `sidik` back was accepted again within 37 s (still 403 a few seconds after). `ca_replikasi.sh cabut`
-  plus copying `crl.pem` into the container and `nginx -s reload` gave HTTP 400 within 2 s of the reload (a TLS
-  handshake refusal by the CRL, no request reaches the bench). Revoke by `sidik` for an urgent cut and by CRL as the
+  plus copying `crl.pem` into the container and `nginx -s reload` gave HTTP 400 within 2 s of the reload (nginx's
+  client-certificate check answers; the handshake completes, and no request reaches the bench). That `cabut` revokes the
+  folder's `klien-onprem`, so the next nginx e2e run needs a fresh folder. Revoke by `sidik` for an urgent cut and by CRL as the
   permanent one; on the droplet the CRL needs the same `nginx -t` then `systemctl reload nginx`.
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated
   DocType) must call `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and

@@ -124,7 +124,7 @@ if [ "$GERBANG" = nginx ]; then
 	fi
 fi
 [ -f "$E/gerbang" ] || { echo "missing $E/gerbang: run $BANTUAN first" >&2; exit 2; }
-export PORT E2E_KLIEN_CRT="$E/$BERKAS_KLIEN_CRT" E2E_GERBANG=$GERBANG
+export PORT E2E_KLIEN_CRT="$E/$BERKAS_KLIEN_CRT"
 # the peer address the cloud sees for the copy: the loopback through the dev gate, the Docker gateway through nginx
 if [ "$GERBANG" = nginx ]; then
 	IP_KLIEN=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')/32
@@ -371,8 +371,10 @@ NGINX_NAIK=0
 gerbang_naik() {
 	if [ "$GERBANG" = nginx ]; then
 		# the real nginx in Docker (the cloud bench behind it, Host $CLOUD): the container is the gate
-		"$REPO/tools/nginx_lokal.sh" naik "$E" >>"$E/gerbang.log" 2>&1 || { echo "nginx_lokal.sh naik failed (see $E/gerbang.log)" >&2; exit 1; }
+		# flag first: `naik` can fail after `docker run -d` (nginx never answers), and the EXIT trap must still
+		# run `turun` (it tolerates an absent container), or the container stays and blocks the next run's port guard
 		NGINX_NAIK=1
+		"$REPO/tools/nginx_lokal.sh" naik "$E" >>"$E/gerbang.log" 2>&1 || { echo "nginx_lokal.sh naik failed (see $E/gerbang.log)" >&2; exit 1; }
 		for _ in $(seq 50); do
 			nc -z 127.0.0.1 "$PORT" 2>/dev/null && return 0
 			sleep 0.1
