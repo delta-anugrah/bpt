@@ -102,10 +102,10 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     the key file to the machine's vendor over a safe channel. "Lewati" skips either; the row's "Tambah Pemilik" / "Tambah
     Mesin" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then adds its operators on its own
     Pengguna screen. Later on the row: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
-    QR), "Ganti kunci" (the old machine key dies at once), the package, and "Nonaktifkan" (owner, operators and machines
-    disabled and signed out, its machines refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian on
-    the cloud and the copy; its records stay) / "Aktifkan" (owner and machines back; operators stay off for the owner to
-    switch on). The page warns "Endpoint mesin belum aktif di server ini." until `bpt_mesin` is 1 with its gate secret
+    QR), "Ganti kunci" (the old machine key dies at once), the package, and "Nonaktifkan" (its enabled owner, operators and
+    machines disabled and signed out, its machines refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
+    on the cloud and the copy; its records stay) / "Aktifkan" (only the owners and machines Nonaktifkan switched off come
+    back; one disabled by hand stays off; operators stay off for the owner to switch on). The page warns "Endpoint mesin belum aktif di server ini." until `bpt_mesin` is 1 with its gate secret
     (Machine ingestion, below).
   - **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email> [SALINAN_URL= SALINAN_TOKEN=
     SALINAN_SERTIFIKAT= SALINAN_KUNCI= SALINAN_CA= SALINAN_PROXY=] [SALINAN_NANTI=1]`. It sets `bpt_mode salinan` (refused
