@@ -56,7 +56,8 @@ List) but out of reach, for everyone including Administrator. To make something 
     Sidebar, Report, Number Card, a print's `doc`, the docs in a bulk request's body). `WEB_TOLAK`: ERPNext's
     portal lists and the website pages (/orders, /support, /contact, /about, /me, …) answer Frappe's 404 page for
     everyone.
-  - The client hides the Kanban and Dashboard views, Warehouse's and Company's Tree views (one gudang, one company),
+  - The client hides the Kanban and Dashboard views, Warehouse's and Company's Tree views (one gudang, one company; both
+    open as a list instead, `setup.ensure_setup`'s `default_view` Property Setters),
     and the list/report menu items of blocked tools (Import, Export, List Settings, Save As, Apply Assignment
     Rule, …), and the search bar and full search offer no blocked screen: options are filtered by the same route
     check, plus "New <blocked>" and hidden icons.

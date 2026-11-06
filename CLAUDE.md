@@ -76,7 +76,7 @@ bench build --app bpt                                     # utils.assets_segar (
                                                           # deleted CSS for up to 10 minutes after every build
 bench --site bpt.localhost execute bpt.setup.seed_demo    # sample BPTs (setup.SITUS); seeds only a BPT with no records
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
-bench --site bpt.localhost execute bpt.peran._check       # each role sees only its BPTs (lists, reports, Laporan, Alokasi, APIs) and Pro loses Max; rolled back
+bench --site bpt.localhost execute bpt.peran._check       # each role sees only its BPTs (lists, reports, Laporan, Alokasi, APIs) and Pro loses Max; the BPT sidebar's Company link is Administrator's in tunggal only; rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # Asisten BPT's read-only locks; no API call
 bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downtime log, stock closing; rolled back
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable; bpt_buka_semua refused outside mode tunggal; no writes
@@ -176,7 +176,7 @@ so use `python3.14`).
     station 10's afkir text is `TEBAL_AFKIR`, and `bpt/patches/jejak_tanpa_sudut.py` rewrote the old "< 1,905" rows).
     Patches (`bpt/patches.txt`) run on migrate; an SQL write to a replicated DocType in one needs a `log.TULIS_TERCATAT` entry.
 - **Packages (Jesse 2026-10-22, priced per BPT per month in the pricing doc):** `Company.bpt_paket`, Pro or Max (blank
-  counts as Max; `ensure_setup` fills blanks with Max). Set by Administrator in the Company form, or on the cloud from the Bengkel page (`bengkel.md`); saving it re-scopes the
+  counts as Max; `ensure_setup` fills blanks with Max). Set by Administrator in the Company form (in mode tunggal from the BPT sidebar's Mesin section, "Perusahaan (Paket)": Company opens as a list, `bpt_paket` a column; `peran.SIDEBAR_ADMIN` keeps the link from everyone else and from every other mode), or on the cloud from the Bengkel page (`bengkel.md`); saving it re-scopes the
   company's users (doc_events → `peran.ubah`; restart `bench start` after editing hooks.py or the change waits for the
   next migrate). `peran.atur` gives owners and operators of a Max company the role **Paket Max** (`peran.MAX`), and
   takes it away on Pro. Everything Max-only hangs on that role, so Frappe itself hides it everywhere (sidebar items,

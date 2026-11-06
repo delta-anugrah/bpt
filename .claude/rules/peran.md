@@ -115,7 +115,13 @@ on the diff.
     through a BPT from `_nama_sah`, this answer's moves or `tanya`'s `terbuka` (checked against the asker's BPTs), and
     refuses when there is none. Replayed by `peran._check`, `asisten._check` and `petatest`.
   - `peran.boot` sets `bpt_mode`, `bpt_hanya_baca` and `bpt_asisten` first, for every user, in a try block that never fails (its error log is guarded too; on failure no Asisten).
-    The rest of boot (the `_bebas` check, roles, the sidebar pruning, the `:Company` filter through `boleh`) is in a second try:
+    The rest of boot (the `_bebas` check, roles, the sidebar pruning, the `:Company` filter through `boleh`) is in a second try.
+    Its first step, before the `_bebas` return: `SIDEBAR_ADMIN` (`Company`, the BPT sidebar's "Perusahaan (Paket)") leaves the
+    BPT sidebar for everyone but `_bebas` users (owners read Company, `BACA_PRO`), and for everyone, Administrator included,
+    when `mode() != "tunggal"` (the cloud sets the package on the Bengkel page, `bengkel.ubah_paket`; the copy has no package).
+    An item of another shape is left in place, so an admin's Desk never falls to `_boot_tertutup` over it. `peran._check`
+    asserts it (owner and operator never, Administrator in tunggal only, not in sumber, salinan or a typo'd mode; the
+    owner's Company list holds its own company, read only; Pertamina and MOR read no Company). In that try,
     on any exception `_boot_tertutup` drops the BPT, Manufacturing and Stock sidebars and every `:Company` doc (fail closed),
     with a guarded error log; a BPT sidebar without `items` is tolerated. `peran._check` asserts a missing `items`, an item of
     another shape and a failing Company permission check.

@@ -31,6 +31,10 @@ OPERATOR = "BPT User"
 # owners and operators of a company on the Max package (Company.bpt_paket; blank counts as Max): BPT Live, Asisten BPT,
 # stations, downtime, stock and DOs. Pro keeps retests, cylinders and Laporan (Jesse 2026-10-22). Given only by `atur`.
 MAX = "Paket Max"
+# BPT sidebar links only Administrator and System Managers keep, and only in mode tunggal (`boot`): owners read
+# Company (BACA_PRO), so "Perusahaan (Paket)" would show them the package form; on the cloud the package is set on
+# the Bengkel page (bengkel.ubah_paket), and the copy holds no package (Company is not replicated)
+SIDEBAR_ADMIN = ("Company",)
 DIATUR = ("Company", "Warehouse", "Plant Floor", "Workstation")  # the User Permissions this module owns
 # Pertamina's Marketing Operation Regions (Jesse 2026-10-20)
 MOR = {
@@ -353,7 +357,14 @@ def boot(bootinfo):
 		bootinfo.setdefault("bpt_hanya_baca", [])
 		bootinfo.setdefault("bpt_sandi_sementara", False)
 	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed
-		if _bebas(frappe.session.user):
+		from bpt.replikasi import mode
+
+		bebas = _bebas(frappe.session.user)
+		bpt_sb = (bootinfo.get("workspace_sidebar_item") or {}).get("bpt")
+		if bpt_sb and "items" in bpt_sb and (not bebas or mode() != "tunggal"):
+			# an item of another shape is left alone: Administrator's Desk must not lose its sidebars over it
+			bpt_sb["items"] = [i for i in bpt_sb["items"] if not (isinstance(i, dict) and i.get("link_to") in SIDEBAR_ADMIN)]
+		if bebas:
 			return
 		# Frappe lists a module's sidebar for anyone reading one doctype in it, and a page picks the first sidebar that lists
 		# it: Pro and Pertamina read Plant Floor, so its form opened under a Manufacturing sidebar of that one item. Without
@@ -911,6 +922,32 @@ def _check():
 			ini.boleh, frappe.log_error = boleh_asli, log_asli
 		assert bi.docs == [{"doctype": "Lain", "name": "y"}], bi.docs
 		assert bi.workspace_sidebar_item == {"laporan": {}}, bi.workspace_sidebar_item
+		# "Perusahaan (Paket)" (SIDEBAR_ADMIN): Administrator keeps it in tunggal only; an owner reads Company but never
+		# gets the link, and on the cloud nobody does (the package is the Bengkel page's)
+		from bpt.replikasi import konfig_uji
+
+		def sidebar_bpt(user):
+			frappe.set_user(user)
+			b = frappe._dict(workspace_sidebar_item={"bpt": {"items": [{"link_to": "Plant Floor"}, {"link_to": "Company"}]},
+				"laporan": {}}, docs=[])
+			boot(b)
+			return [i["link_to"] for i in b.workspace_sidebar_item.get("bpt", {}).get("items", [])]
+
+		pemilik_mbd = situs["MBD"]["pemilik"]
+		assert frappe.has_permission("Company", "read", user=pemilik_mbd), "the owner no longer reads Company: drop this test"
+		for user in (pemilik_mbd, situs["MBD"]["operator"]):
+			assert sidebar_bpt(user) == ["Plant Floor"], f"{user} sees Perusahaan (Paket)"
+		frappe.set_user(pemilik_mbd)  # the list the link opens: its own company, read only
+		assert frappe.get_list("Company", pluck="name") == [situs["MBD"]["company"]], "the owner lists another company"
+		assert not frappe.has_permission("Company", "write"), "the owner writes Company (its package)"
+		for user in (setup.PERTAMINA_USER, setup.MOR_USER):
+			assert not frappe.has_permission("Company", "read", user=user), f"{user} reads Company"
+		with konfig_uji(bpt_mode="tunggal"):
+			assert sidebar_bpt("Administrator") == ["Plant Floor", "Company"], "Administrator lost Perusahaan (Paket)"
+		for m in ("sumber", "salinan", "Salinan"):  # an unknown mode too: fail closed
+			with konfig_uji(bpt_mode=m):
+				assert sidebar_bpt("Administrator") == ["Plant Floor"], f"mode {m} shows Perusahaan (Paket)"
+		frappe.set_user(setup.PERTAMINA_USER)
 		assert not {r.role for r in frappe.get_doc("Workspace", "BPT").roles} & roles, "Pertamina has Beranda"
 		for ikon in ("BPT", "Laporan", "Alokasi"):
 			assert {r.role for r in frappe.get_doc("Desktop Icon", ikon).roles} & roles, f"Pertamina lost the {ikon} icon"
