@@ -10,7 +10,7 @@
  "label": "Pengguna",
  "link_to": "Pengguna",
  "link_type": "Workspace Sidebar",
- "modified": "2026-10-29 12:00:00.000000",
+ "modified": "2026-11-06 12:00:00.000000",
  "modified_by": "Administrator",
  "name": "Pengguna",
  "owner": "Administrator",
@@ -21,6 +21,9 @@
   },
   {
    "role": "Pemilik BPT"
+  },
+  {
+   "role": "System Manager"
   }
  ],
  "standard": 1
