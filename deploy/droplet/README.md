@@ -102,7 +102,9 @@ hardens the demo-bpt vhost (real client IP from Cloudflare only, replication and
 naming them 404, `Authorization` 403). `nginx-bpt.sh` writes both into
 one managed region (`# >>> bpt` ... `# <<< bpt`) at the end of `smagri.conf`, replacing certbot's two demo-bpt blocks
 the first time (the certificate paths stay), and the include files into `/etc/nginx/bpt/`. Every other byte of
-`smagri.conf`, sawit's, stays identical: `nginx_bpt.py` proves it on every write. Each run validates every input first,
+`smagri.conf`, sawit's, stays identical: `nginx_bpt.py` proves it on every write. A line in sawit's part (outside the region)
+that is exactly a marker, `# <<< bpt` or the full opening line `# >>> bpt (dikelola ...)`, makes `nginx_bpt.py` refuse
+every run (unbalanced markers; fails closed): remove or rename that line first. Each run validates every input first,
 refuses if `nginx -t` already fails, keeps a backup folder `/root/bpt-nginx.bak-<time>.<x>` (smagri.conf and the
 previous `/etc/nginx/bpt`), tests again and reloads (never restarts); any failure puts both back and prints
 `GAGAL: ... dikembalikan`. Inputs are copied once into a root-only folder and only those copies are checked and

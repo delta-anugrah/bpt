@@ -108,7 +108,7 @@ ports) or fix the script.
   (stdlib only): listens on 127.0.0.1 only, TLS with a client certificate from that CA required, forwards only
   `/api/method/bpt.replikasi.sumber.<tarik|ringkasan|daftar|ambil|alokasi>` to `--ke` with `--host`, overwrites
   `X-BPT-Gerbang`, `X-BPT-Sertifikat` (escaped PEM) and `X-BPT-IP` (the peer) and drops `X-Forwarded-*`,
-  `X-Real-IP` and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
+  `X-Real-IP`, `Cookie` (like nginx's `Cookie ""`) and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
   needs the MariaDB root password; `--db-host 127.0.0.1 --db-port 3307`, how: `/setup-bench` section 6):
   `cloud.localhost` (bpt_mode sumber) and `onprem.localhost` (salinan), erpnext, the wizard WITHOUT a user
   (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers

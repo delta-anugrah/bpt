@@ -69,7 +69,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
 - Checks: `bpt.replikasi._check`, `.kunci._check`, `.skema._check`, `.simpan._check`, `.periksa._check`, `.arsip._check`, `.cocok._check`,
   `.cocok._check_salinan`, `.salinan._check_terapkan`, `.salinan._check_putaran`, `.salinan._check_alokasi` (all rolled back; the last three are
   function names, not `._check`; `periksa`, `arsip`, `cocok` and `salinan` ones need `seed_demo`), `.auth._check`
-  (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.sumber._check_gerbang` (function name; real HTTP on a faked sumber, commits throwaway users and a session; tunggal or sumber site), `.log._check` (part 1 rolled back, part 2 commits), `.akun._check` (part 1 rolled back, part 2 real sign-ins, commits throwaway users), `.akun._check_admin` (function name; rolled back; needs migrate and seed_demo). `bpt.mesin._check` (part 3 real HTTP, commits throwaway machines), `bpt.mesin._check_kirim` (function name; rolled back). The committing checks
+  (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.sumber._check_gerbang` (function name; real HTTP on a faked sumber, commits throwaway users and a session; tunggal or sumber `*.localhost` site other than bpt.localhost, or `bpt_cek_gerbang: 1`), `.log._check` (part 1 rolled back, part 2 commits), `.akun._check` (part 1 rolled back, part 2 real sign-ins, commits throwaway users), `.akun._check_admin` (function name; rolled back; needs migrate and seed_demo). `bpt.mesin._check` (part 3 real HTTP, commits throwaway machines), `bpt.mesin._check_kirim` (function name; rolled back). The committing checks
   (`log`, `sumber`, `auth`, `akun`, `mesin`) clean up after themselves; `log`, `sumber`, `akun` and `mesin` also refuse to run (assert) unless the real
   config is mode tunggal and Log Replikasi is empty, so they never number real data. `konfig_uji` is only for checks: the
   committing ones above plus `periksa`, `arsip`, `cocok._check_salinan`, `salinan._check_terapkan` and `._check_putaran`.
@@ -80,11 +80,15 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   carries `X-BPT-Gerbang`, its path is in `JALUR_GERBANG` (`/api/method/` + `METODE`), or `blokir.panggilan()`
   resolves it to a `METODE` method by any spelling (`cmd`, v2, a trailing slash); it then needs mode sumber, the gate
   secret (`bpt_replikasi_gerbang` >= 32 chars, `hmac.compare_digest`; broken config refuses), exactly a gate path, no
-  `cmd` anywhere in `form_dict`/query/form, no `sid` field or session cookie (other than Guest), a Guest session (the
-  token is read later, in `validate_auth`), and `blokir.panggilan()` == the path's method. Refusals `tolak_terbatas`
-  with reasons `0:mode`, `0:gerbang-config`, `0:gerbang`, `0:jalur`, `0:cmd`, `0:sid`, `0:sesi`, `0:metode` (audit
-  user Guest, or the resumed session's user). Check: `sumber._check_gerbang` (WSGI on a faked sumber, commits
-  throwaway users and a session, cleans up). Layer 4b (`auth.saring_token`): a user with role `replikasi.PERAN`
+  `cmd` anywhere in `form_dict`/query/form (a multipart `name*=utf-8''%63md` decodes to `cmd` too), no `sid` field or
+  session cookie (an empty or Guest one is fine: the puller's case), a Guest session (the token is read later, in
+  `validate_auth`), and `blokir.panggilan()` == the path's method (a `panggilan()` that raises is `0:metode` too, never
+  a 500). Refusals `tolak_terbatas` with reasons `0:mode`, `0:gerbang-config`, `0:gerbang`, `0:jalur`, `0:cmd`,
+  `0:sid`, `0:sesi`, `0:metode` (audit user Guest, or the resumed session's user). The throttle is per (reason, user)
+  and nearly every layer-0 caller is Guest, so a flood of one reason shows as one line a minute whose next line
+  carries the `ditahan` count, not one line per caller. Check: `sumber._check_gerbang` (WSGI on a faked sumber,
+  commits throwaway users and a session, cleans up; refused unless the site is `*.localhost` other than
+  bpt.localhost, or its real config holds `bpt_cek_gerbang: 1`, `sumber.cek_gerbang_boleh`). Layer 4b (`auth.saring_token`): a user with role `replikasi.PERAN`
   (never Administrator, `pengguna_replikasi`) may only call `sumber.METODE`, by `Authorization: token`, in mode sumber;
   every other request of it is refused: a session (a `sid` cookie other than Guest, or `frappe.session.sid` that
   is not the user, as a token login leaves it), a header that is not exactly `key:secret`, or a key that is not
@@ -488,7 +492,11 @@ variables are global). The gate also 404s a `cmd` or `sid` query field (any case
 fixes `X-Frappe-Site-Name`, turns `ssl_session_cache` off, and answers unknown paths by `try_files` (after the access
 phase), so an address off the allowlist gets 403 everywhere. A body is beyond nginx: layer 0 (Endpoint guard, above)
 refuses a body `cmd` or `sid`. The main vhost 404s a `cmd` query naming `bpt.replikasi`/`bpt.mesin` (the name or the
-dot percent-encoded); any other spelling is layer 0's (it needs the gate secret, which that vhost empties). Still
-open: the droplet rollout (plan Task 7: run by Abel with root, then sumber on demo-bpt per `docs/deploy-prep.md`; sumber
-stays off an internet-facing host until then), the machine host `mesin.<domain>` block (machines stay off, `bpt_mesin`
-unset), the root + intermediate CA split with CRL automation, and the load test at 600 BPTs.
+dot percent-encoded) and sends `X-Frappe-Site-Name $host`. Its regex misses a percent-encoded value (`cmd=%62pt...`)
+and every body `cmd`: for `bpt.replikasi.*` layer 0 refuses those (it needs the gate secret, which that vhost
+empties); for `bpt.mesin.kirim` it is `auth._saring_mesin` plus the machine's own token (and `bpt_mesin_gerbang`).
+Still open: the droplet rollout (plan Task 7: run by Abel with root, then sumber on demo-bpt per
+`docs/deploy-prep.md`; sumber stays off an internet-facing host until then), the machine host `mesin.<domain>` block
+(machines stay off, `bpt_mesin` unset; before it goes live it needs its own layer-0 equivalent in the app, keyed on
+`X-BPT-Gerbang-Mesin` and the `kirim` path: no `cmd` or `sid` anywhere, a Guest session, `blokir.panggilan()` ==
+`bpt.mesin.kirim`), the root + intermediate CA split with CRL automation, and the load test at 600 BPTs.
