@@ -174,13 +174,18 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 	"""Create or change one operator of the owner's company: name, BPT, active. A new account gets exactly BPT
 	User, System User, no welcome mail (its reset key would skip the OTP) and no password (`sandi_sementara`
 	gives the first). An existing one keeps its roles; `peran.atur` then writes the scope and gives or takes
-	Paket Max by the package. Every check comes before the first write."""
+	Paket Max by the package. While any of the company's BPTs is deactivated (`Plant Floor.bpt_nonaktif`)
+	only `aktif` 0 is accepted. Every check comes before the first write."""
 	aksi = "pemilik:simpan_user"
 	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
 	email, nama, aktif = akun._email(email, aksi), akun._nama(nama), akun._aktif(aktif)
 	if not isinstance(plant_floor, str) or plant_floor not in peran.bpt_dari(company):
 		akun._tidak(aksi, email, "bpt")
-	ada = frappe.db.get_value("User", email, "name")
+	# a deactivated bengkel (Bengkel Baru, Abel 2026-11-06): no operator of it is switched on or created active
+	# while any of the company's BPTs is marked; deactivating stays open (a dismissed employee)
+	if aktif and frappe.db.exists("Plant Floor", {"company": company, "bpt_nonaktif": 1}):
+		akun._tidak(aksi, email, "nonaktif")
+	ada =frappe.db.get_value("User", email, "name")
 	sebelum = None
 	if ada:
 		akun._kunci_user(ada)
@@ -703,6 +708,37 @@ def _check():
 			assert kelola(baru, smd), "a deactivated operator left the owner's reach"
 			simpan_user(baru, "Operator Dua", pf_smd.name, "1")
 
+			# 7b. a deactivated bengkel (Bengkel Baru, Plant Floor.bpt_nonaktif): the owner can't switch an
+			# operator back on, nor create an active one; deactivating still works. Rolled back with the rest
+			frappe.set_user("Administrator")
+			# a worker may have saved this Plant Floor since the check's snapshot: without this MariaDB 11.6+
+			# answers the save with error 1020 (seen once), as a request would without the before_request hook
+			from bpt.utils import relax_snapshot_isolation
+
+			relax_snapshot_isolation()
+			lantai = frappe.get_doc("Plant Floor", pf_smd.name)
+			lantai.bpt_nonaktif = 1
+			lantai.save(ignore_permissions=True)
+			frappe.set_user(pemilik)
+			awal = keadaan(baru)
+			assert ditolak(lambda: simpan_user(baru, "Operator Dua", pf_smd.name, 1)), (
+				"an operator of a deactivated bengkel was saved active"
+			)
+			assert keadaan(baru) == awal, "a refused save changed the operator"
+			assert ditolak(lambda: simpan_user(baru3, "X", pf_smd.name)), (
+				"an active account in a deactivated bengkel"
+			)
+			assert not frappe.db.exists("User", baru3)
+			assert simpan_user(baru, "Operator Dua", pf_smd.name, 0)["aktif"] == 0, (
+				"deactivating was refused in a deactivated bengkel"
+			)
+			frappe.set_user("Administrator")
+			lantai.reload()
+			lantai.bpt_nonaktif = 0
+			lantai.save(ignore_permissions=True)
+			frappe.set_user(pemilik)
+			simpan_user(baru, "Operator Dua", pf_smd.name, 1)
+
 			# 8. the temporary password and the 2FA reset
 			pw = sandi_sementara(baru)
 			sandi.append(pw)
@@ -778,6 +814,7 @@ def _check():
 		"standar",
 		"batas-buat",
 		"batas-sandi",
+		"nonaktif",
 	):
 		assert f'"alasan":"{alasan}"' in isi, f"no refusal line for {alasan}"
 	for rahasia in (*sandi, "pwd", "password", "Bukan Sandi 123!"):
