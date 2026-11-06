@@ -857,12 +857,20 @@ def _check(kosong=False):
 		from bpt.replikasi import akun as akun_
 
 		asli_peran = akun_.peran_user
-		akun_.peran_user = lambda u: {"System Manager"} if u == "sm@uji.invalid" else asli_peran(u)
+		# and an Admin Pertamina by its own rows: its copy screen only, as before the Bengkel page
+		stub = {"sm@uji.invalid": {"System Manager"}, "adm@uji.invalid": {"Admin Pertamina", "Pertamina"}}
+		akun_.peran_user = lambda u: stub[u] if u in stub else asli_peran(u)
 		try:
-			frappe.session.user = "sm@uji.invalid"
-			for mode_uji, harap in (("sumber", {"bengkel"}), ("salinan", set()), ("tunggal", set())):
+			for siapa, mode_uji, harap in (
+				("sm@uji.invalid", "sumber", {"bengkel"}), ("sm@uji.invalid", "salinan", set()),
+				("sm@uji.invalid", "tunggal", set()),
+				("adm@uji.invalid", "salinan", {"pengguna-pertamina"}), ("adm@uji.invalid", "sumber", set()),
+				("adm@uji.invalid", "tunggal", set()),
+			):
+				frappe.session.user = siapa
 				with konfig_uji(bpt_mode=mode_uji):
-					assert _halaman_pengguna() == harap, (mode_uji, _halaman_pengguna())
+					assert _halaman_pengguna() == harap, (siapa, mode_uji, _halaman_pengguna())
+					assert _pengguna_terlihat() == bool(harap), (siapa, mode_uji)
 		finally:
 			akun_.peran_user = asli_peran
 			frappe.set_user("Administrator")

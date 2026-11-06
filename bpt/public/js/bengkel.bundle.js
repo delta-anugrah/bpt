@@ -159,7 +159,11 @@ function tampilRahasia({ judul, untuk, nilai, berkas }) {
 		const tutup = d.hide.bind(d);
 		d.hide = () => boleh && tutup();
 		d.onhide = () => {
-			rahasia = null;
+			rahasia = nilai = null;
+			// request.js keeps the last response (the secret) in frappe.last_response and the last request's form (a
+			// typed pwd_sementara) in frappe.last_request: neither waits there for the next call
+			frappe.last_response = null;
+			frappe.last_request = null;
 			d.$wrapper.remove();
 			selesai();
 		};
@@ -323,7 +327,7 @@ bpt.bengkel.pasang = function (page) {
 		return new Promise((selesai) => {
 			let hasil = null;
 			const d = dialog({
-				title: `Pemilik: ${b.company}`,
+				title: `Pemilik: ${esc(b.company)}`, // Dialog.set_title writes .html()
 				fields: [
 					{ fieldname: "nama", label: "Nama", fieldtype: "Data", reqd: 1 },
 					{ fieldname: "email", label: "Surel / Email", fieldtype: "Data", options: "Email", reqd: 1 },
@@ -358,7 +362,7 @@ bpt.bengkel.pasang = function (page) {
 		const pemilik = (b.pemilik || []).filter((p) => p.aktif);
 		let hasil = null;
 		const d = dialog({
-			title: `Reset OTP Pemilik: ${b.company}`,
+			title: `Reset OTP Pemilik: ${esc(b.company)}`,
 			fields: [
 				{
 					fieldname: "email",
@@ -398,7 +402,7 @@ bpt.bengkel.pasang = function (page) {
 		return new Promise((selesai) => {
 			let hasil = null;
 			const d = dialog({
-				title: `Mesin: ${b.company}`,
+				title: `Mesin: ${esc(b.company)}`,
 				fields: [{ fieldname: "nama", label: "Nama mesin", fieldtype: "Data", reqd: 1, description: "Misal Timbang 1. Satu nama satu mesin di BPT ini." }],
 				primary_action_label: "Buat",
 				primary_action: (v) =>
@@ -450,7 +454,7 @@ bpt.bengkel.pasang = function (page) {
 			frappe.confirm(`Ganti kunci mesin ${esc(m.nama || m.email)}? Kunci lama langsung tidak berlaku.`, () => jalan(m));
 		if (mesin.length === 1) return tanya(mesin[0]);
 		const d = new frappe.ui.Dialog({
-			title: `Ganti kunci: ${b.company}`,
+			title: `Ganti kunci: ${esc(b.company)}`,
 			fields: [
 				{
 					fieldname: "email",
