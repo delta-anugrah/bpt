@@ -38,7 +38,11 @@ ports) or fix the script.
 - `node petatest.mjs`: tests the built BPT Live map/switcher outside Frappe with stubs (the registered list from
   `bpt/terdaftar.json` through the stubbed `bpt.api.peta`, Pertamina roles only; Indonesia → MOR → BPT → Peta →
   Indonesia, a MOR user kept in its MOR, Asisten moves with `bpt`, one BPT → no map, at most 2 WebGL canvases, the transition
-  end open, the copy's "Data per" badge through a stubbed `frappe.call` of `bpt.api.status_salinan`: none outside a copy, `?salinan=HH:MM`, `&jeda=25` the warning). Run `bench build --app bpt` first.
+  end open, the copy's "Data per" badge through a stubbed `frappe.call` of `bpt.api.status_salinan`: none outside a copy, `?salinan=HH:MM`, `&jeda=25` the warning;
+  Bengkel Baru, Abel 2026-11-06: `?nyata=1` adds a real bengkel (`data_contoh` false) named like a registered BPT in other
+  case and spacing, which must be one pin with no dot beside it, while map copies still read Sumedang; `?nyata=hanya`
+  (real bengkels only) must give no map copies; `?nonaktif=<kode>` deactivates that BPT: greyed pin and "Nonaktif" on its
+  card, the badge on its twin only, gone on the map, never on a copy of it). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
   into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3; Pemilik MBD straight into its BPT; Operator
   SMD; then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
@@ -80,7 +84,7 @@ ports) or fix the script.
   (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
   (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
   folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
-  `uji` starts its own gate and runs the nine checks, stopping at the first failure (exit 1): initial load with equal
+  `uji` starts its own gate and runs the ten checks, stopping at the first failure (exit 1): initial load with equal
   counts and a clean 35-day `cocokkan`; a Workstation status, a Workstation Type rename (and back) and a DO submit and
   cancel follow; a deleted retest is archived; an Alokasi edit reaches the cloud with its `modified` unchanged; gate
   down gives Gagal with a ~60 s backoff and recovery; an owner on the copy and a Pertamina user on the cloud (roles
@@ -100,12 +104,28 @@ ports) or fix the script.
   the operator signs in the same way in its own browser context and `get_list` Retest Tabung holds SMD only;
   `simpan_user` with MBD's Plant Floor is a 403 and makes no user; the owner's password alone then passes step 1
   (200, `tmp_id`) but shows no QR and makes no session; `/login`'s forgot-password (the operator, an unknown address)
-  answers 200 with the Indonesian refusal in the button and no dialog. The three accounts go at the end (also on failure, and before the run). `MULAI=6` starts at a later check.
+  answers 200 with the Indonesian refusal in the button and no dialog. The three accounts go at the end (also on failure, and before the run).
+  Check 10, Bengkel Baru (Abel 2026-11-06): a throwaway developer (System Manager, temporary password, its password and OTP
+  key kept in a 0600 file `bengkel_e2e.json` in the folder) signs in by QR + OTP and on `/desk/bengkel` registers the
+  first registered PT that is no bengkel yet (picked in the Autocomplete; a random `Q…` abbreviation typed, the code
+  follows), types its owner's temporary password (the secret dialog shows it back and ignores Esc), adds machine "E2E
+  Timbang" and reads its `key:secret` from the dialog into `bengkel_mesin.key` (0600; gone from DOM and
+  `frappe.last_response` after Tutup); the owner signs in by QR + OTP with the typed password, changes it, gets no
+  Bengkel page and a 403 from `bengkel.daftar`, and makes an operator through `akun_pemilik`; `mesin_tiruan.py` posts one
+  retest (`baru 1`; `bpt_mesin` 1 and `bpt_mesin_gerbang` from `gerbang_mesin10`), the cloud holds the Plant Floor
+  (`bpt_data_contoh` 0), 18 Workstations, the linked Alokasi row and the retest, `putaran`, the copy holds them; the
+  developer signs in again (password + OTP) and clicks Nonaktifkan: the row reads Nonaktif, owner, operator and machine
+  are disabled with no session, the machine's next run fails, `putaran`, the copy's Plant Floor is `bpt_nonaktif` and its
+  BPT Live, as a throwaway Admin Pertamina, shows the "Nonaktif" badge on that BPT (still `e2e_bengkel_nonaktif.png`).
+  Cleanup (also on failure, and before the run): the accounts, then the bengkel on the copy (flag `bpt_replikasi`,
+  deleted not archived: 18 Workstations would trip the archive brake) and on the cloud (retests, cylinders, machine,
+  Workstations, Plant Floor, Company and its gudang; the registered PT's Alokasi row put back unlinked), `bpt_mesin` 0,
+  the files. About 2 minutes. `MULAI=6` starts at a later check.
   `tools/e2e_salinan.sh crawl <folder>` is the copy's Desk crawl: three accounts made through `akun` (a Pertamina
   user, a Pertamina MOR user of MOR 3, a throwaway Admin Pertamina that creates them) sign in for real (password, OTP,
   `ganti_sandi`), plus Administrator by session, and `desk_crawl.mjs` (env `CRAWL_SITE`, `CRAWL_RAHASIA_FILE`,
-  `BPT_BENCH`) walks every sidebar item; then the cloud as an SMD owner and the operator it makes through `akun_pemilik`
-  (both real sign-ins; first it runs the stock reposts check 2's DOs queued, since `siapkan` turned the scheduler off);
+  `BPT_BENCH`) walks every sidebar item; then the cloud as an SMD owner, the operator it makes through `akun_pemilik`
+  and a throwaway developer (System Manager: its Pengguna sidebar holds the Bengkel page) (all real sign-ins; first it runs the stock reposts check 2's DOs queued, since `siapkan` turned the scheduler off);
   accounts and the 0600 secret file are removed afterwards. About 5 minutes. `desk_crawl.mjs` skips the PDF of a
   cancelled record unless Print Settings allow it, as Desk hides Print there. It writes on both sites (DO, a deleted retest, an Admin Pertamina `admin.e2e@...` removed at the end of
   check 7, also on failure; its temporary password and OTP secret go through a 0600 file in the folder, never an env
@@ -129,8 +149,14 @@ ports) or fix the script.
   `blokir._check`, which asserts tunggal's open screens, and `replikasi.kunci._check`, which needs demo users `seed_demo` never makes on
   a copy. `deploy/pemilik.contoh.csv` is the owners file example. Test on `cloud.localhost` / `onprem.localhost` with
   `bench --site <site> execute bpt.pasang._check` (rolled back; never bpt.localhost); `e2e_salinan.sh` covers `sumber.buat_klien`.
-- `tools/lokal.sh setup|up|akun|down|update|dev|sisa` (via `make setup`, `make up`, `make akun`, `make down`, `make update`, `make dev`;
-  `sisa` has no make target; README.md, Make commands). `setup` (Abel 2026-11-05, after erp-internal's first `make up`):
+- `tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|dev|sisa` (via `make setup`, `make up`, `make akun`, `make api-key`,
+  `make api-keys`, `make down`, `make update`, `make dev`; `sisa` has no make target; README.md, Make commands).
+  `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`pilih_satu`; `NAME=` skips the question) and writes it
+  into the site's `site_config.json` from Python, read at a hidden prompt and passed as `-e BPT_KUNCI` (never on a
+  command line); Frappe caches site config 60 s per process, so no restart. `api-keys` prints each as set (last 4
+  characters) or empty. Both go through `py_situs`: `exec` in the running backend (about 1 s), else a plain `docker run`
+  of `bpt:local` on the `bpt-local_sites` volume (about 10 s; `compose run tools` took 20 s).
+  `setup` (Abel 2026-11-05, after erp-internal's first `make up`):
   needs a terminal; asks the wizard (otomatis or tangan), the company and abbreviation (`tanya_perusahaan`, filled in
   with PT Sumedang Indah / SMD like erp-internal, Abel 2026-11-06: PT Sumedang Indah must keep SMD and another name may
   not take a code of `setup.SITUS`, since ERPNext abbreviations are unique and seed_demo makes those companies; another
