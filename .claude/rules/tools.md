@@ -85,7 +85,8 @@ ports) or fix the script.
   `cloud.localhost`, or nginx's internal echo with `--gema` (no bench needed). A missing `server-localhost.*` is issued
   with `ca_replikasi.sh server`, a missing `gerbang` secret generated; include files go to `<ca folder>/nginx/`. The
   allowlist and `cloudflare.conf` default to the Docker gateway address the container sees (printed). Runs `nginx -t` in
-  a throwaway container first. Needs Docker Desktop running.
+  a throwaway container first. Needs Docker Desktop running. `uji-kosong <ca folder>` proves the gate fails closed:
+  with an empty `replikasi-gerbang.conf` (it holds `set $bpt_gerbang "<48 hex>";`) `nginx -t` must refuse (scratch copy).
 - `tools/uji_gerbang.sh <base-url> <ca folder> [--gema] [--utama <url>] [--host <name>] [--klien <cn>] [--tanpa-batas]
   [--ip <addr>] [--izin]` (P4): the gate's negative and header checks against any base URL (local or the droplet): no
   certificate, another CA, expired, revoked (400 each), TLS 1.2 (curl 35), other paths incl. encoded and dotted (404),

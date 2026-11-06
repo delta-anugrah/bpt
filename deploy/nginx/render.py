@@ -14,7 +14,8 @@ nginx's `http {}`, no wrapper: the droplet appends it to smagri.conf (deploy/dro
 wraps it (tools/nginx_lokal.sh).
 
 --dir is where the include files live (`/etc/nginx/bpt` on the droplet): replikasi-ca.crt, replikasi-crl.pem,
-replikasi-server.crt, replikasi-server.key, replikasi-gerbang.conf (`proxy_set_header X-BPT-Gerbang "<secret>";`),
+replikasi-server.crt, replikasi-server.key, replikasi-gerbang.conf (exactly `set $bpt_gerbang "<48 hex>";`: a missing
+or empty one leaves the variable undefined and fails `nginx -t`),
 replikasi-izin.conf (`allow <cidr>;` lines) and cloudflare.conf (`set_real_ip_from` lines). Secrets, keys and
 addresses stay in those files, never in the rendered text.
 
@@ -149,6 +150,10 @@ def replikasi(host: str, port: int, situs: str, hulu: str, dir_: str, gema: bool
 	daftar = metode()
 	if not 1 <= port <= 65535:
 		raise Tolak(f"--port tidak sah: {port}")
+	if port in (80, 443):
+		raise Tolak(
+			f"--port {port} dipakai bersama vhost lain (sawit): pilih port khusus replikasi, mis. 8443"
+		)
 	if gema:
 		hulu = f"http://{GEMA}"
 	skema, alamat = _hulu(hulu)
@@ -259,7 +264,7 @@ def periksa() -> int:
 		)
 		for wajib in (
 			"proxy_set_header Host situs.contoh.test;",
-			f"include {d}/replikasi-gerbang.conf;",
+			"proxy_set_header X-BPT-Gerbang $bpt_gerbang;",
 			"proxy_set_header X-BPT-Sertifikat $ssl_client_escaped_cert;",
 			"proxy_set_header X-BPT-IP $remote_addr;",
 			'proxy_set_header X-BPT-Gerbang-Mesin "";',
@@ -291,6 +296,9 @@ def periksa() -> int:
 		"client_max_body_size 2m;",
 		f"include {d}/replikasi-izin.conf;",
 		"deny all;",
+		f"include {d}/replikasi-gerbang.conf;",
+		"underscores_in_headers off;",
+		"set_real_ip_from 192.0.2.255/32;",
 		"add_header Content-Security-Policy \"default-src 'none'\" always;",
 		"access_log /var/log/nginx/bpt-replikasi.access.log bpt_replikasi;",
 	):
@@ -298,6 +306,20 @@ def periksa() -> int:
 	cek(
 		b.index(f"include {d}/replikasi-izin.conf;") + 1 == b.index("deny all;"),
 		"replikasi: deny all tepat setelah daftar izin",
+	)
+	# the secret only through $bpt_gerbang (set by the include): never a literal, never a second X-BPT-Gerbang line
+	gerbang = [x for x in _baris(r) if x.lower().startswith("proxy_set_header x-bpt-gerbang ")]
+	cek(
+		gerbang == ["proxy_set_header X-BPT-Gerbang $bpt_gerbang;"] * len(METODE_SAH),
+		"replikasi: X-BPT-Gerbang hanya dari $bpt_gerbang, satu per location",
+	)
+	cek(
+		not re.search(r"(?m)^\s*set\s+\$bpt_gerbang", r),
+		"replikasi: $bpt_gerbang tidak di-set di teks render (hanya di include)",
+	)
+	cek(
+		[x for x in _baris(r) if x.startswith("set_real_ip_from")] == ["set_real_ip_from 192.0.2.255/32;"],
+		"replikasi: satu set_real_ip_from lokal (alamat dokumentasi)",
 	)
 	cek(
 		"limit_req_zone $binary_remote_addr zone=bpt_replikasi:1m rate=5r/s;" in _baris(r),
@@ -371,6 +393,8 @@ def periksa() -> int:
 		("dir dengan ..", lambda: utama("a.test", "http://127.0.0.1:8090", "/etc/../x", lokal=True)),
 		("utama tanpa sertifikat", lambda: utama("a.test", "http://127.0.0.1:8090", d)),
 		("port 0", lambda: replikasi("a.test", 0, "b.test", "http://127.0.0.1:1", d)),
+		("port 80", lambda: replikasi("a.test", 80, "b.test", "http://127.0.0.1:1", d)),
+		("port 443", lambda: replikasi("a.test", 443, "b.test", "http://127.0.0.1:1", d)),
 		("host huruf besar", lambda: replikasi("A.test", 8443, "b.test", "http://127.0.0.1:1", d)),
 	):
 		try:

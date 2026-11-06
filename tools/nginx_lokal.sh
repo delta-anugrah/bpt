@@ -4,6 +4,7 @@
 #
 # Usage:
 #   tools/nginx_lokal.sh naik <ca folder> [--gema] [--izin <cidr>]
+#   tools/nginx_lokal.sh uji-kosong <ca folder> [--gema]
 #   tools/nginx_lokal.sh turun
 #
 # naik: starts container bpt-nginx-uji (nginx:$NGINX_VERSI-alpine) with
@@ -16,7 +17,8 @@
 # --izin is the replication allowlist (default: the Docker gateway address the container sees, i.e. this Mac);
 # cloudflare.conf trusts that same gateway, so a local CF-Connecting-IP counts as Cloudflare's.
 # `nginx -t` runs in a throwaway container first; an invalid config leaves nothing running.
-# turun: removes the container.
+# uji-kosong: writes the same files, then proves `nginx -t` REFUSES them with an empty replikasi-gerbang.conf (scratch
+#   copy; the running container, if any, is left alone). turun: removes the container.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -30,12 +32,13 @@ HULU=http://host.docker.internal:8001
 SITUS=cloud.localhost
 DIR_WADAH=/etc/nginx/bpt
 GEMA=http://127.0.0.1:8099
+GERBANG_KOSONG=0
 SINI=$(cd "$(dirname "$0")" && pwd -P)
 REPO=$(dirname "$SINI")
 OPENSSL=$(command -v /opt/homebrew/bin/openssl || command -v openssl)
 
 pakai() {
-	sed -n '5,7p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '5,8p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 }
 
@@ -54,6 +57,27 @@ turun() {
 	else
 		echo "Kontainer $WADAH tidak ada."
 	fi
+}
+
+# uji_kosong <include dir>: the same config in a scratch copy with an EMPTY replikasi-gerbang.conf must fail `nginx -t`
+# with an unknown $bpt_gerbang (the gate fails closed when the secret file is lost); no container is started
+uji_kosong() {
+	local n=$1 s keluaran kode
+	s=$(mktemp -d "$n.kosong.XXXXXX")
+	cp "$n"/* "$s"/
+	: >"$s/replikasi-gerbang.conf"
+	chmod 755 "$s"
+	keluaran=$(docker run --rm -v "$s:$DIR_WADAH:ro" -v "$s/nginx.conf:/etc/nginx/nginx.conf:ro" \
+		--add-host host.docker.internal:host-gateway "$GAMBAR" nginx -t 2>&1) && kode=0 || kode=$?
+	rm -f "$s"/*
+	rmdir "$s"
+	if [ "$kode" != 0 ] && printf '%s\n' "$keluaran" | grep -q 'unknown "bpt_gerbang" variable'; then
+		echo "ok     gerbang-kosong: nginx -t menolak (unknown \"bpt_gerbang\" variable)"
+		return 0
+	fi
+	echo "GAGAL  gerbang-kosong: nginx -t harus menolak include rahasia yang kosong (exit $kode)" >&2
+	printf '%s\n' "$keluaran" | grep 'nginx:' >&2 || true
+	exit 1
 }
 
 naik() {
@@ -110,7 +134,8 @@ naik() {
 	cp -f "$f/crl.pem" "$n/replikasi-crl.pem"
 	cp -f "$f/server-localhost.crt" "$n/replikasi-server.crt"
 	cp -f "$f/server-localhost.key" "$n/replikasi-server.key"
-	printf 'proxy_set_header X-BPT-Gerbang "%s";\n' "$rahasia" >"$n/replikasi-gerbang.conf"
+	# shellcheck disable=SC2016 # $bpt_gerbang is an nginx variable, written literally
+	printf 'set $bpt_gerbang "%s";\n' "$rahasia" >"$n/replikasi-gerbang.conf"
 	printf 'allow %s;\n' "$izin" >"$n/replikasi-izin.conf"
 	printf 'set_real_ip_from %s;\n' "$gw" >"$n/cloudflare.conf"
 
@@ -135,6 +160,10 @@ http {
 EOF
 	chmod 644 "$n/nginx.conf" "$n/bpt.conf"
 
+	if [ "$GERBANG_KOSONG" = 1 ]; then
+		uji_kosong "$n"
+		return
+	fi
 	if docker container inspect "$WADAH" >/dev/null 2>&1; then
 		docker rm -f "$WADAH" >/dev/null
 	fi
@@ -172,6 +201,7 @@ EOF
 [ $# -ge 1 ] || pakai
 case $1 in
 naik) shift; naik "$@" ;;
+uji-kosong) shift; GERBANG_KOSONG=1; naik "$@" ;;
 turun) turun ;;
 *) pakai ;;
 esac
