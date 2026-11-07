@@ -363,8 +363,8 @@ periksa_crl() {
 	baris=$("$OPENSSL" crl -in "$crl" -noout -nextupdate) || tolak "CRL tanpa nextUpdate: $crl"
 	hari=$(bantu crl-hari "$baris") || tolak "nextUpdate CRL tidak terbaca: $crl"
 	[ "$hari" -ge 1 ] || tolak "CRL sudah atau hampir kedaluwarsa ($baris); terbitkan ulang: tools/ca_replikasi.sh crl."
-	if [ "$hari" -lt 7 ]; then
-		pesan "PERINGATAN: CRL berlaku $hari hari lagi; perbarui segera (README, Perpanjang CRL)."
+	if [ "$hari" -lt 30 ]; then
+		pesan "PERINGATAN: CRL berlaku $hari hari lagi; perbarui sebelum habis (README, Renew the CRL)."
 	fi
 	CRL_HARI=$hari
 }
@@ -399,8 +399,8 @@ periksa_folder() {
 		tolak "replikasi-server.crt tidak ditandatangani replikasi-ca.crt (atau bukan sertifikat server)."
 	"$OPENSSL" x509 -in "$crt" -noout -checkhost "$HOST" 2>/dev/null | grep -qF 'does match certificate' ||
 		tolak "replikasi-server.crt bukan untuk $HOST."
-	if ! "$OPENSSL" x509 -in "$crt" -noout -checkend 1209600 >/dev/null; then
-		pesan "PERINGATAN: replikasi-server.crt berakhir dalam 14 hari; terbitkan yang baru."
+	if ! "$OPENSSL" x509 -in "$crt" -noout -checkend 2592000 >/dev/null; then
+		pesan "PERINGATAN: replikasi-server.crt berakhir dalam 30 hari; terbitkan yang baru."
 	fi
 	"$OPENSSL" pkey -in "$key" -noout -passin pass: 2>/dev/null ||
 		tolak "replikasi-server.key bukan kunci privat tanpa sandi."

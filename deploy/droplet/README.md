@@ -273,7 +273,9 @@ stops. Change all three, then test:
 `crl.pem` is valid 365 days (`ca_replikasi.sh crl`; 30 before 2026-11-07, Abel); once it lapses nginx refuses every
 client certificate (fails closed: replication stops, nothing else is affected). `pasang` and `ganti-crl` print the days
 left. Set a calendar reminder 11 months after each install or renewal, and renew the server and client certificates
-(also 365 days) in the same sitting. On the laptop, then on the droplet:
+(also 365 days) in the same sitting. The CA itself lasts 825 days (`openssl x509 -enddate -noout -in ~/bpt-ca/ca.crt`;
+the production CA of 2026-11-07 ends 2029-02-08): plan its replacement before that, since a leaf or CRL issued in the
+CA's last year outlives it and nginx refuses every client the day the CA expires. On the laptop, then on the droplet:
 
 ```bash
 tools/ca_replikasi.sh crl ~/bpt-ca
