@@ -495,8 +495,9 @@ refuses a body `cmd` or `sid`. The main vhost 404s a `cmd` query naming `bpt.rep
 dot percent-encoded) and sends `X-Frappe-Site-Name $host`. Its regex misses a percent-encoded value (`cmd=%62pt...`)
 and every body `cmd`: for `bpt.replikasi.*` layer 0 refuses those (it needs the gate secret, which that vhost
 empties); for `bpt.mesin.kirim` it is `auth._saring_mesin` plus the machine's own token (and `bpt_mesin_gerbang`).
-Still open: the droplet rollout (plan Task 7: run by Abel with root, then sumber on demo-bpt per
-`docs/deploy-prep.md`; sumber stays off an internet-facing host until then), the machine host `mesin.<domain>` block
+Still open: the rest of the droplet rollout (plan Task 7; the gate itself is installed since 2026-11-07, status in
+`docs/deploy-prep.md`): the full `uji_gerbang.sh` run against it, then sumber on demo-bpt (sumber stays off an
+internet-facing host until then), the machine host `mesin.<domain>` block
 (machines stay off, `bpt_mesin` unset; before it goes live it needs its own layer-0 equivalent in the app, keyed on
 `X-BPT-Gerbang-Mesin` and the `kirim` path: no `cmd` or `sid` anywhere, a Guest session, `blokir.panggilan()` ==
 `bpt.mesin.kirim`), the root + intermediate CA split with CRL automation, and the load test at 600 BPTs.
