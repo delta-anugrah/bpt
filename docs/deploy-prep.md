@@ -231,6 +231,11 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
 - **Do not turn on sumber on an internet-facing host before the nginx replication server block exists (P4/P5).**
   The block, its installer and the runbook are built (`deploy/droplet/README.md`, "Gerbang replikasi (P4)"), but the
   rule stays in force until the droplet rollout (P4 plan Task 7) is done and `tools/uji_gerbang.sh` passes against it.
+  Rollout status (2026-11-07): the gate is installed on the droplet (`sinkron-bpt.smagri.id:8443`, port open in
+  ufw and the Cloud Firewall `autoerp-prod-fw` for the laptop's IP only, the laptop resolves the name through
+  `/etc/hosts`), demo-bpt runs v0.0.9 with layer 0 (a valid certificate gets 403 `Ditolak` while it is tunggal), and
+  hand probes pass (no certificate 400, other paths and `cmd` 404, main vhost `tarik` 404 and `Authorization` 403).
+  The full `uji_gerbang.sh` run is still open, so the rule holds.
   Without layers 1-3 the `X-BPT-*` headers can be forged and the only guard left is the API key plus the gerbang.
   The gate secret's include is `set $bpt_gerbang "<48 hex>";`; the cloud's `bpt_replikasi_gerbang` holds the same value.
   The nginx `location =` allow-list must hold every method of `replikasi.sumber.METODE`: `tarik`, `ringkasan`,

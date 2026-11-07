@@ -689,6 +689,8 @@ OTP umum, check mana yang perlu diubah karena login cloud kini butuh OTP (`e2e_s
 
 - Root disimpan offline. Intermediate menerbitkan sertifikat server replikasi dan sertifikat klien Pertamina.
 - Umur sertifikat 90 hari. Rotasi memakai masa tumpang (dua sidik diizinkan sementara).
+  Catatan 2026-11-07 (Abel): sertifikat dan CRL jadi 365 hari, cukup diperpanjang setahun sekali; pencabutan tetap
+  instan lewat daftar sidik di config app.
 - Pencabutan: daftar sidik di config app adalah sumber utama dan berlaku instan. CRL di nginx cadangan, dengan jadwal
   pembaruan yang tertulis di runbook.
 
