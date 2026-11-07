@@ -25,7 +25,7 @@ Design: `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`; plan of 
 `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`. Off by default: a site without `bpt_mode`
 behaves as before. Built so far: the mode switch, the `REPLIKA` allowlist, `simpan`, the token gate (`auth.py`)
 (P1); the change log (`log.py`: recorder, write scanner, sequencer, initial fill, retention) and the endpoint guard
-(`sumber.py`: client, layers 4b/5, audit, `tarik`) (P2); content hashes per partition (`cocok.py`) and the
+(`sumber.py`: client, layers 0/4b/5, audit, `tarik`) (P2); content hashes per partition (`cocok.py`) and the
 reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the Alokasi push (`sumber.alokasi`, `salinan.dorong_alokasi`, Task 11). The copy's archive (`arsip.py`, DocType
 `Arsip Replikasi`) is built (P3, Task 4), the page applier (`salinan.terapkan`, Single `Status Replikasi`, Task 5) and the puller (`salinan.Klien`,
 `salinan.putaran`, every minute, Task 6) and the copy's reconciliation (`cocok.cocokkan`, `malam`, `penuh`, Task 7) and the read-only fence (`kunci.py`, Task 8), then accounts per mode (Tasks 9-10), the Alokasi push (Task 11) and the two-site test (Task 13).

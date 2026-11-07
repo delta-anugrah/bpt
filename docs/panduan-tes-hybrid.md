@@ -120,7 +120,7 @@ Kalau bagian ini merah, berhenti dan kabari Claude. Jangan lanjut tes manual di 
 
 ### 1.1 Tes dua situs: `tools/e2e_salinan.sh`
 
-Skrip ini 9 cek otomatis antara `cloud.localhost` dan `onprem.localhost`. Hanya untuk situs `*.localhost`,
+Skrip ini 10 cek otomatis antara `cloud.localhost` dan `onprem.localhost`. Hanya untuk situs `*.localhost`,
 menolak `bpt.localhost`. Harus ada `bench start`, `python3.14`, dan `BPT_BENCH` sudah di-export (Persiapan nomor 6). Cek 7 pakai Playwright, jadi:
 
 ```bash
@@ -135,8 +135,12 @@ Urutan (sekali di awal; kalau folder `$E` sudah pernah dibuat dan di-`siapkan`, 
 ```bash
 $REPO/tools/ca_dev.sh $E                 # bikin CA dan sertifikat tes (menolak kalau $E sudah ada CA)
 $REPO/tools/e2e_salinan.sh siapkan $E    # isi data, log perubahan, klien, config, scheduler dimatikan
-$REPO/tools/e2e_salinan.sh uji $E        # 9 cek, berhenti di cek pertama yang gagal. Sekitar 4 menit.
+$REPO/tools/e2e_salinan.sh uji $E        # 10 cek, berhenti di cek pertama yang gagal. Sekitar 4 menit.
 ```
+
+Mau lewat gerbang nginx asli (Docker, bukan `gerbang_dev.py`)? Pakai folder dari `tools/ca_replikasi.sh` (bukan
+`ca_dev.sh`), lalu jalankan `siapkan` dan `uji` dengan `GERBANG=nginx` di depannya; langkah lengkapnya di
+`.claude/rules/tools.md` (bagian `e2e_salinan.sh`).
 
 Sembilan cek yang dijalankan:
 
