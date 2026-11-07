@@ -7,10 +7,10 @@
 # Usage: tools/ca_replikasi.sh <subcommand> ...
 #   init <folder>                  ca.key, ca.crt (CN `BPT Replikasi CA`, 825 days, pathlen 0), the `openssl ca` database
 #                                  (index.txt, serial, crlnumber, newcerts/, openssl.cnf) and an empty crl.pem
-#   server <folder> <hostname>     server-<hostname>.{key,crt}: serverAuth, SAN DNS only, 90 days
-#   klien <folder> <cn>            klien-<cn>.{key,crt}: clientAuth, 90 days; prints the `sidik`
+#   server <folder> <hostname>     server-<hostname>.{key,crt}: serverAuth, SAN DNS only, 365 days
+#   klien <folder> <cn>            klien-<cn>.{key,crt}: clientAuth, 365 days; prints the `sidik`
 #   cabut <folder> <cert file>     revokes a certificate and rewrites crl.pem
-#   crl <folder>                   re-issues crl.pem (valid 30 days; the runbook renews it before it lapses)
+#   crl <folder>                   re-issues crl.pem (valid 365 days; the runbook renews it before it lapses)
 #   uji <folder>                   TEST FIXTURES ONLY: klien-kedaluwarsa.* (expired), klien-dicabut.* (revoked) and a
 #                                  second, unrelated CA in <folder>/liar/ with klien-liar.*
 #   sidik <cert file>              prints the SHA-256 of the certificate's DER (lowercase hex), the cloud's `sidik`
@@ -27,8 +27,10 @@ SELF=$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")
 # (LibreSSL 3.3) is not enough, so `brew install openssl` on a Mac without Homebrew's.
 OPENSSL=$(command -v /opt/homebrew/bin/openssl || command -v openssl)
 HARI_CA=825
-HARI_LEAF=90
-HARI_CRL=30
+# Leaves and the CRL last a year (Abel 2026-11-07: one renewal a year instead of the CRL every 3 weeks). Revocation
+# does not wait for the CRL: the cloud's `sidik` list in bpt_replikasi_klien is the primary path and takes effect at once.
+HARI_LEAF=365
+HARI_CRL=365
 
 pakai() {
 	sed -n '2,/^set -euo/p' "$SELF" | sed -e '$d' -e 's/^# \{0,1\}//' >&2
@@ -323,7 +325,7 @@ periksa() {
 		harus_ada "$f: Authority Key Identifier" "$teks" "Authority Key Identifier"
 		harus_ada "$f: Subject Key Identifier" "$teks" "Subject Key Identifier"
 		harus_ada "$f: prime256v1" "$teks" "prime256v1"
-		harus_masa "$f" 89 91
+		harus_masa "$f" $((HARI_LEAF - 1)) $((HARI_LEAF + 1))
 	done
 	teks=$("$OPENSSL" x509 -in server-x.test.crt -noout -text)
 	harus_ada "server: serverAuth" "$teks" "TLS Web Server Authentication"
@@ -362,10 +364,21 @@ periksa() {
 	hasil=$(verifikasi klien-dicabut.crt)
 	harus_ada "klien-dicabut tetap ditolak setelah crl diterbitkan ulang" "$hasil" "certificate revoked"
 	sekarang=$(date +%s)
-	hasil=$("$OPENSSL" verify -crl_check -CAfile ca.crt -CRLfile crl.pem -attime $((sekarang + 29 * 86400)) klien-onprem.crt 2>&1 || true)
-	harus_ada "crl masih berlaku di hari ke-29" "$hasil" "klien-onprem.crt: OK"
-	hasil=$("$OPENSSL" verify -crl_check -CAfile ca.crt -CRLfile crl.pem -attime $((sekarang + 31 * 86400)) klien-onprem.crt 2>&1 || true)
-	harus_ada "crl kedaluwarsa di hari ke-31" "$hasil" "CRL has expired"
+	hasil=$("$OPENSSL" verify -crl_check -CAfile ca.crt -CRLfile crl.pem -attime $((sekarang + (HARI_CRL - 1) * 86400)) klien-onprem.crt 2>&1 || true)
+	harus_ada "crl masih berlaku di hari ke-$((HARI_CRL - 1))" "$hasil" "klien-onprem.crt: OK"
+	# The CRL's end is read from nextUpdate: a leaf lives as long as the CRL, so a verify on day HARI_CRL+1 fails on the
+	# leaf's own expiry first, and openssl skips the CRL for the CA's self-signed certificate.
+	baris=$("$OPENSSL" crl -in crl.pem -noout -nextupdate)
+	hari=$(python3 -c 'import sys
+from datetime import datetime, timezone
+t = " ".join(sys.argv[1].split("=", 1)[-1].split())
+w = datetime.strptime(t, "%b %d %H:%M:%S %Y GMT").replace(tzinfo=timezone.utc)
+print(int((w - datetime.now(timezone.utc)).total_seconds() // 86400))' "$baris")
+	if [ "$hari" -ge $((HARI_CRL - 1)) ] && [ "$hari" -le "$HARI_CRL" ]; then
+		ok "crl kedaluwarsa setelah $HARI_CRL hari (nextUpdate $hari hari lagi)"
+	else
+		tidak "crl kedaluwarsa setelah $HARI_CRL hari (nextUpdate $hari hari lagi)"
+	fi
 
 	echo "cabut"
 	"$SELF" klien "$folder" sementara >/dev/null

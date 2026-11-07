@@ -643,7 +643,7 @@ OTP umum, check mana yang perlu diubah karena login cloud kini butuh OTP (`e2e_s
 | T2 | Akun owner atau operator dibobol | 2FA wajib (TOTP), aturan password, kunci setelah gagal login (berbasis IP asli, §15 nomor 5), sesi kedaluwarsa; isolasi antar-BPT (`peran`) tetap | P5, `peran._check`, leak-hunter |
 | T3 | Owner atau operator nakal menembus isolasi antar-BPT lewat token atau OAuth | Lapis 4(a): header `Authorization` cuma buat admin atau user replikasi; lapis 4b (dibangun di P2): user replikasi cuma boleh `sumber.METODE`, lewat token persis `key:secret` miliknya, tanpa sesi cookie; penyedia OAuth mati; vhost utama menolak header `Authorization` | P1, P2 (request asli lewat `frappe.app.application`: `replikasi.auth._check`, `replikasi.sumber._check`) |
 | T4 | API key replikasi bocor | Tidak berguna tanpa sertifikat pasangannya, IP, dan gerbang; bisa dicabut terpisah | P4 |
-| T5 | Server Pertamina dibobol (sertifikat dan kunci dicuri) | Hanya bisa membaca data operasional; tidak berguna dari IP lain; pencabutan: daftar sidik di config app jadi sumber utama dan berlaku instan, CRL nginx jadi cadangan, API key dimatikan; umur sertifikat 90 hari | P4 (diukur berapa menit), runbook |
+| T5 | Server Pertamina dibobol (sertifikat dan kunci dicuri) | Hanya bisa membaca data operasional; tidak berguna dari IP lain; pencabutan: daftar sidik di config app jadi sumber utama dan berlaku instan, CRL nginx jadi cadangan, API key dimatikan; umur sertifikat 365 hari (sejak 2026-11-07; CRL juga 365 hari) | P4 (diukur berapa menit), runbook |
 | T6 | Cloud dibobol lalu mengirim data jahat ke Pertamina | Validasi lengkap di on-prem (§6.3); rename tanpa merge; tidak ada eksekusi kode dari data; tidak bisa menulis User atau role | P3, P4 |
 | T7 | Cloud dibobol atau rusak lalu menghapus salinan | Hapus jadi arsip; batas per putaran; berhenti kalau data cloud anjlok; pencocokan tidak pernah menghapus | P3, P4 |
 | T8 | Penyadapan, atau proxy dengan SSL inspection | On-prem hanya percaya CA privat kita, jadi gagal tertutup dan memicu alarm; minta pengecualian domain | P4 |
@@ -688,7 +688,9 @@ OTP umum, check mana yang perlu diubah karena login cloud kini butuh OTP (`e2e_s
 ### CA privat
 
 - Root disimpan offline. Intermediate menerbitkan sertifikat server replikasi dan sertifikat klien Pertamina.
-- Umur sertifikat 90 hari. Rotasi memakai masa tumpang (dua sidik diizinkan sementara).
+- Umur sertifikat 365 hari (90 sampai 2026-11-06; Abel 2026-11-07: cukup diperpanjang setahun sekali). Rotasi memakai
+  masa tumpang (dua sidik diizinkan sementara).
+  Catatan 2026-11-07 (Abel): CRL juga 365 hari; pencabutan tetap instan lewat daftar sidik di config app.
 - Pencabutan: daftar sidik di config app adalah sumber utama dan berlaku instan. CRL di nginx cadangan, dengan jadwal
   pembaruan yang tertulis di runbook.
 
@@ -717,7 +719,7 @@ OTP umum, check mana yang perlu diubah karena login cloud kini butuh OTP (`e2e_s
   - gagal 3 kali berturut-turut;
   - pencocokan memperbaiki data atau menemukan data lebih di salinan;
   - batas arsip per putaran tercapai, atau data cloud anjlok;
-  - sertifikat tinggal kurang dari 21 hari;
+  - sertifikat tinggal kurang dari 30 hari;
   - jam server melompat;
   - ada lonjakan penolakan di cloud (tanda serangan).
 - Log JSON per putaran (request id, sidik klien, jumlah, durasi, hasil) di kedua sisi, bisa dikirim lewat syslog ke

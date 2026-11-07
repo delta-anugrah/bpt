@@ -268,11 +268,14 @@ stops. Change all three, then test:
    user, `cd ~/bpt && docker compose exec backend bench --site demo-bpt.smagri.id set-config -p bpt_replikasi_klien
    '<JSON with the new ip>'` (the JSON shape: `.claude/rules/replikasi.md`; keep the `sidik` as it is).
 
-### Renew the CRL (every 3 weeks)
+### Renew the CRL (once a year)
 
-`crl.pem` is valid 30 days (`ca_replikasi.sh crl`); once it lapses nginx refuses every client certificate (fails
-closed: replication stops, nothing else is affected). `pasang` and `ganti-crl` print the days left. Set a calendar
-reminder 21 days after each install or renewal. On the laptop, then on the droplet:
+`crl.pem` is valid 365 days (`ca_replikasi.sh crl`; 30 before 2026-11-07, Abel); once it lapses nginx refuses every
+client certificate (fails closed: replication stops, nothing else is affected). `pasang` and `ganti-crl` print the days
+left. Set a calendar reminder 11 months after each install or renewal, and renew the server and client certificates
+(also 365 days) in the same sitting. The CA itself lasts 825 days (`openssl x509 -enddate -noout -in ~/bpt-ca/ca.crt`;
+the production CA of 2026-11-07 ends 2029-02-08): plan its replacement before that, since a leaf or CRL issued in the
+CA's last year outlives it and nginx refuses every client the day the CA expires. On the laptop, then on the droplet:
 
 ```bash
 tools/ca_replikasi.sh crl ~/bpt-ca
@@ -284,7 +287,7 @@ sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.sh ganti-crl ~/bpt/crl.pem && 
 ```
 
 `ganti-crl` checks the CRL against the installed CA and its date, tests and reloads. After `ca_replikasi.sh cabut` the
-same two steps publish the revocation. The server certificate (90 days) is renewed with step 3 again (a new
+same two steps publish the revocation. The server certificate (365 days) is renewed with step 3 again (a new
 `server ~/bpt-ca sinkron-bpt.smagri.id` after moving the old pair aside; the same `gerbang`).
 
 ### Cloudflare's ranges

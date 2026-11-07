@@ -73,8 +73,9 @@ ports) or fix the script.
 - `tools/ca_replikasi.sh init|server|klien|cabut|crl|uji|sidik|periksa` (P4): the PRIVATE CA behind the real nginx mTLS
   gate (unlike `ca_dev.sh`, with an `openssl ca` database, so it revokes and publishes a CRL). Folder (0700, keys 0600,
   never inside a git repo): `ca.{key,crt}` (CN `BPT Replikasi CA`, 825 days, pathlen 0), `server-<host>.{key,crt}`
-  (serverAuth, SAN DNS only), `klien-<cn>.{key,crt}` (clientAuth; prints its `sidik`), `crl.pem` (30 days: `crl`
-  re-issues it, `cabut` revokes then re-issues), all EC P-256 with both key identifiers, leaves 90 days. `uji` makes the
+  (serverAuth, SAN DNS only), `klien-<cn>.{key,crt}` (clientAuth; prints its `sidik`), `crl.pem` (365 days: `crl`
+  re-issues it, `cabut` revokes then re-issues), all EC P-256 with both key identifiers, leaves 365 days (both were
+  90/30 before Abel 2026-11-07: one renewal a year; the cloud's `sidik` list still revokes at once). `uji` makes the
   negative-test fixtures (`klien-kedaluwarsa`, `klien-dicabut`, `liar/` with another CA's `klien-liar`), needed by
   `uji_gerbang.sh`: on the production folder (`~/bpt-ca`, kept 0700) run it only for the droplet check
   (`deploy/droplet/README.md`, Gerbang replikasi step 6). It revokes `klien-dicabut` in that CA's `crl.pem`, so on the
