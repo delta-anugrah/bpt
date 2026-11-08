@@ -15,7 +15,7 @@ report, a print or a permission, read this, then run `peran._check`, `blokir._ch
 on the diff.
 
 - Scope is native User Permissions that only `peran` writes (`atur`, and `atur_mor` for a MOR, both through
-  `_tulis`): Company, the company's root Warehouse, its BPT
+  `_tulis`; `pengguna.sesudah` calls `atur` and `_tulis`, never writes a permission itself): Company, the company's root Warehouse, its BPT
   Plant Floor(s) and their Workstations. Frappe filters on a doc's own Link fields only, so all four are needed (Retest
   Tabung and Tabung LPG link a Plant Floor, Downtime Entry a Workstation, the stock reports a Warehouse).
   `sinkron` re-derives them on migrate, on a new or moved Workstation/Plant Floor, when a Company or Plant Floor
@@ -33,7 +33,12 @@ on the diff.
   (`bpt/bengkel.py`, System Manager or Administrator by its own Has Role rows, mode sumber only; `bengkel.md`): first
   the bengkel (Company and BPT), then one enabled owner per bengkel (exactly Pemilik BPT, scope from `peran.atur`, Paket
   Max by the package) and its machines. Owners create their operators on their own screen (`akun_pemilik`). `make
-  setup-cloud`'s owners CSV (`pasang.cloud`) and `seed_demo` are the only other paths. A deactivated bengkel
+  setup-cloud`'s owners CSV (`pasang.cloud`) and `seed_demo` are the only other paths, besides mode tunggal's User
+  form (`bpt/pengguna.py`, Abel 2026-11-09): a System Manager picks one role of Pertamina, Pertamina MOR, Pemilik BPT,
+  BPT User, System Manager, plus Company (and BPT, or MOR); the scope comes from `atur`/`atur_mor`. Its fields
+  (`bpt_peran`, `bpt_mor`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`) are permlevel 1 and `pengguna._aktif` checks
+  System Manager again; Paket Max, Mesin BPT and Admin Pertamina are never chosen there; `bpt_sandi` feeds
+  `new_password` and is never stored; Administrator, Guest and every mode but tunggal are skipped. A deactivated bengkel
   (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and machines are
   disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and machines) and
   refused at sign-in and per request (`akun.bengkel_nonaktif`).

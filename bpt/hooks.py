@@ -132,9 +132,12 @@ doc_events = {
 	},
 	# a Pertamina MOR user's region (User.bpt_mor); validate: no role of the other mode (replikasi/akun.py)
 	# (on_update too: `ignore_validate` skips validate)
+	# onload/before_validate/on_update (pengguna): mode tunggal's "Pengguna Baru" form, one BPT role and its scope
 	"User": {
+		"onload": "bpt.pengguna.isi",
+		"before_validate": "bpt.pengguna.sebelum",
 		"validate": "bpt.replikasi.akun.cek_user",
-		"on_update": ["bpt.replikasi.akun.cek_user", "bpt.peran.ubah"],
+		"on_update": ["bpt.replikasi.akun.cek_user", "bpt.peran.ubah", "bpt.pengguna.sesudah"],
 	},
 	"Has Role": {
 		"before_insert": "bpt.replikasi.akun.cek_peran_baru",
@@ -158,6 +161,7 @@ doctype_js = {
 	"Plant Floor": "public/js/plant_floor.js",
 	"Alokasi Tabung": "public/js/alokasi_tabung.js",
 	"Stock Entry": "public/js/stock_entry.js",
+	"User": "public/js/user.js",
 }
 doctype_list_js = {"Warehouse": "public/js/warehouse_list.js"}
 
