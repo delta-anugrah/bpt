@@ -33,8 +33,14 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
-  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan and Alokasi are PERTA blue like BPT.
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi and Vehicle Data are PERTA blue like BPT.
   `python3 tools/desktop_icons.py` regenerates them (`BLUE` picks the blue ones); new files need `bench clear-cache`.
+- Desktop icons not built yet (`brand.bundle.js` `SEGERA`, now "Vehicle Data", Abel 2026-11-09): `desktop_icon/vehicle_data.json`
+  (Indonesian "Data Kendaraan", glyph `truck`, idx 8, icon_type App so it needs no sidebar; later data from SPBE Gate)
+  shows greyed, not clickable, with a "Segera Hadir" badge (`bpt_theme.bundle.css`, `.desktop-icon[data-id="Vehicle Data"]`,
+  `pointer-events: none`; the badge text is `--bpt-segera`, set from `__("Coming Soon")`, `id.csv`). It has no route, so
+  the bundle hides `SEGERA` labels from the search bar (`frappe.search.utils.get_desktop_icons`) and the sidebar's
+  Workspaces menu (`SidebarHeader.fetch_related_icons`). To release it: drop it from `SEGERA` and the CSS, give it a link.
   Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
   `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never
   destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.

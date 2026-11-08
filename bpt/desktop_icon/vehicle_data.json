@@ -1,0 +1,35 @@
+{
+ "app": "bpt",
+ "creation": "2026-11-09 03:20:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon": "truck",
+ "icon_type": "App",
+ "idx": 8,
+ "label": "Vehicle Data",
+ "link_type": "External",
+ "modified": "2026-11-09 03:20:00.000000",
+ "modified_by": "Administrator",
+ "name": "Vehicle Data",
+ "owner": "Administrator",
+ "restrict_removal": 1,
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Pertamina"
+  },
+  {
+   "role": "Pertamina MOR"
+  },
+  {
+   "role": "BPT User"
+  },
+  {
+   "role": "Pemilik BPT"
+  }
+ ],
+ "standard": 1
+}
