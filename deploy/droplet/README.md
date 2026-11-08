@@ -56,7 +56,8 @@ certificate.
 
 The Administrator password: `grep ^ADMIN_PASSWORD /home/deploy/bpt/.env`, read by the person who needs it, never pasted.
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
-'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`.
+'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`. The voice key (optional) the same way
+with `elevenlabs_api_key`; without it the Asisten speaks with the browser's voice.
 
 ## Refresh the sample data (the morning of the demo)
 

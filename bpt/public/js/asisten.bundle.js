@@ -169,7 +169,17 @@ function mount() {
 		muted = localStorage.getItem("bpt-asisten-senyap") === "1";
 	} catch (e) {}
 
-	const diam = () => window.speechSynthesis && speechSynthesis.cancel();
+	// giliran: the answer being spoken; a newer one, diam() or mute drops an older one still fetching its audio
+	let audio = null, giliran = null;
+	const diam = () => {
+		giliran = null;
+		if (window.speechSynthesis) speechSynthesis.cancel();
+		if (audio) {
+			audio.pause();
+			URL.revokeObjectURL(audio.src);
+			audio = null;
+		}
+	};
 	const scroll = () => (log.scrollTop = log.scrollHeight);
 	const status = (t) => (pill.classList.remove("jawab"), (prog.textContent = pill.textContent = t));
 	const dengarTampil = (on) => {
@@ -300,12 +310,39 @@ function mount() {
 		}
 	}
 
-	function bicara(text) {
-		if (muted || !text || !window.speechSynthesis) return;
-		diam();
+	function suaraBrowser(text) {
+		if (!window.speechSynthesis) return;
 		const u = new SpeechSynthesisUtterance(text);
 		u.lang = "id-ID";
 		speechSynthesis.speak(u);
+	}
+
+	// With a token (the server has an ElevenLabs key) the answer is spoken in ElevenLabs' voice (bpt.suara.ucap, Abel
+	// 2026-11-08); without one, or when that fails, in the browser's own voice as before. Never an error shown.
+	async function bicara(text, token) {
+		if (muted || !text) return;
+		diam();
+		if (!token) return suaraBrowser(text);
+		const saya = (giliran = {});
+		try {
+			const res = await fetch("/api/method/bpt.suara.ucap", {
+				method: "POST",
+				headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json" },
+				body: JSON.stringify({ token }),
+			});
+			if (!res.ok || !(res.headers.get("Content-Type") || "").startsWith("audio/")) throw new Error("suara");
+			const blob = await res.blob();
+			if (giliran !== saya) return; // stopped or replaced meanwhile
+			const a = new Audio(URL.createObjectURL(blob));
+			a.onended = () => audio === a && diam();
+			audio = a;
+			await a.play();
+		} catch (e) {
+			if (giliran === saya) {
+				diam();
+				suaraBrowser(text);
+			}
+		}
 	}
 
 	async function kirimTanya(text, suara) {
@@ -336,7 +373,7 @@ function mount() {
 			if (r.error) throw new Error(r.error);
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
-			if (suara) bicara(r.ucapan);
+			if (suara) bicara(r.ucapan, r.suara);
 			if (r.twin?.length) kendaliTwin(r.twin);
 			if (r.buka?.route) bukaHalaman(r.buka);
 		} catch (e) {

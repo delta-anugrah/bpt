@@ -25,7 +25,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `bpt/replikasi/` (mode, skema, simpan, log, sumber) | `.claude/rules/replikasi.md`, CLAUDE.md App map and Commands, `/run-checks`, design spec Status |
 | `auth_hooks`, `bpt/replikasi/auth.py`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
-| `bpt/asisten.py`, `bpt/laporan.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
+| `bpt/asisten.py`, `bpt/laporan.py`, `bpt/suara.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, `bpt/bpt/report/`, `bpt/bpt/page/dasbor_proses/`, `public/js/dasbor.bundle.js`, `Company.bpt_paket` | CLAUDE.md App map (Alokasi, Laporan, Packages), `.claude/rules/twin.md` (map copies), `peran.md` |
 | `deploy/` | `deploy/droplet/README.md`, `docs/deploy-prep.md` |
 | DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md`; a field on a replicated DocType also `bpt/replikasi/skema.py` (`REPLIKA`), `.claude/rules/replikasi.md` and the design spec §5 table |

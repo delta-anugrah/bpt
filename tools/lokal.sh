@@ -382,8 +382,9 @@ akun() {
 # The site_config keys that hold a third-party API key (Abel 2026-11-06). Kept in the site's own site_config.json in
 # the sites volume, not .local/.env: the app reads it through frappe.conf, which Frappe caches for 60 s per process,
 # so a new key takes effect within a minute without a restart. Add a row here for the next one.
-KUNCI_API=(anthropic_api_key)
-KUNCI_API_KET=("Asisten BPT (Claude). Workspace key from platform.claude.com, scope Workspace, not Organization")
+KUNCI_API=(anthropic_api_key elevenlabs_api_key)
+KUNCI_API_KET=("Asisten BPT (Claude). Workspace key from platform.claude.com, scope Workspace, not Organization"
+	"Suara Asisten (ElevenLabs). Key from elevenlabs.io Developers > API Keys: Text to Speech only, with a credit limit")
 
 # The Python on stdin, from sites/, with the environment variables named in $@ (`-e NAME` hands over this shell's
 # value, never on a command line). In the running backend when the stack is up (about a second); otherwise a plain

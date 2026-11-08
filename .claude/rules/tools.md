@@ -49,7 +49,9 @@ ports) or fix the script.
   `out/peta_desk_*.jpg`.
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate, `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, faked voice in and out, mute, BPT Live placement, phone width, map moves to `perintah`, `buka` to
-  `route_options` + `set_route` after the answer). Run `bench build --app bpt` first.
+  `route_options` + `set_route` after the answer; `?tts=ok|gagal&tunda=<ms>` stubs `bpt.suara.ucap`: the answer's
+  token plays the MP3 instead of the browser's voice, a failed call falls back to the browser's voice with no error
+  shown, mute while the audio loads plays nothing). Run `bench build --app bpt` first.
 - `node desk_crawl.mjs [user ...]`: every screen each role can reach in real Desk (needs `bench start`; read-only): every
   sidebar item, Saved Filters, the filter popover, the report view, the first record (every tab, its PDF), the new
   form where the user may create (never saved), every report and its PDF, Pencarian and Pemberitahuan. Fails on any
@@ -196,7 +198,8 @@ ports) or fix the script.
   `bench --site <site> execute bpt.pasang._check` (rolled back; never bpt.localhost); `e2e_salinan.sh` covers `sumber.buat_klien`.
 - `tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|dev|sisa` (via `make setup`, `make up`, `make akun`, `make api-key`,
   `make api-keys`, `make down`, `make update`, `make dev`; `sisa` has no make target; README.md, Make commands).
-  `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`pilih_satu`; `NAME=` skips the question) and writes it
+  `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, and `elevenlabs_api_key` since
+  2026-11-08) (`pilih_satu`; `NAME=` skips the question) and writes it
   into the site's `site_config.json` from Python, read at a hidden prompt and passed as `-e BPT_KUNCI` (never on a
   command line); Frappe caches site config 60 s per process, so no restart. `api-keys` prints each as set (last 4
   characters) or empty. Both go through `py_situs`: `exec` in the running backend (about 1 s), else a plain `docker run`

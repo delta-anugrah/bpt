@@ -2,6 +2,7 @@
 paths:
   - "bpt/asisten.py"
   - "bpt/laporan.py"
+  - "bpt/suara.py"
   - "bpt/public/js/asisten.bundle.js"
   - "tools/asisten_desk.mjs"
   - "tools/asistentest.*"
@@ -14,7 +15,7 @@ It answers only about BPT (records, process, retesting, the Panduan) and decline
 (`SYSTEM`, Jesse 2026-10-22).
 A tap of the right Option key (right Alt elsewhere; "ketuk ⌥ kanan") asks by voice with the chat closed (a pill beside the
 button shows what's heard); a second tap, or about 2 s of silence (`HENING`), sends it (Jesse 2026-10-22). Only a lone
-tap counts (not a ⌥ combination, a click or a hold over 1 s). Not Fn: browsers never see it (macOS keeps it). The chat opens only for something to read: a report, a table or chart, or an error (Jesse 2026-10-22). A camera or map move, a screen opened and a plain answer keep it closed: the answer is spoken and the pill shows it for a few seconds.
+tap counts (not a ⌥ combination, a click or a hold over 1 s). Not Fn: browsers never see it (macOS keeps it). The chat opens only for something to read: a report, a table or chart, or an error (Jesse 2026-10-22). A camera or map move, a screen opened and a plain answer keep it closed: the answer is spoken (in an ElevenLabs voice when the site has the key, else the browser's; Spoken answers, below) and the pill shows it for a few seconds.
 Voice input: Chrome, or Safari with Siri or Dictation on (Safari sends no "end" after an error, and may never mark a result
 final; the panel handles both). Firefox has none yet.
 - `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST, Paket Max (owners and operators on Max), Pertamina or Pertamina MOR) and `_check`.
@@ -31,7 +32,7 @@ final; the panel handles both). Firefox has none yet.
   `buka_dokumen` leaves out the same keys (and Links outside `allowed()`), in child rows too. A date alone as the end
   of a Datetime range (`<=`, `>`, a report's `to_*`) becomes 23:59:59 (`_sampai`): Frappe and ERPNext read it as
   midnight and left that day out. Time values must be HH:MM(:SS).
-- Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya` and `unduh`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy. No data reaches the Anthropic API from a copy (T17).
+- Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh` and `suara.ucap`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy. No data reaches the Anthropic API or ElevenLabs from a copy (T17).
 - It must never be able to write. Four locks keep it that way: it only has read tools, it reads as the asking user
   (`get_list`, `get_doc` + `check_permission`; two deliberate exceptions read through a BPT the asker may read:
   `ringkasan_bpt` via `api.twin_snapshot`, and `kendali_twin`'s station count and name), a module allow-list (BPT,
@@ -41,6 +42,22 @@ final; the panel handles both). Firefox has none yet.
 - The key lives in site config, set by the site's owner (never pasted into a chat): `bench --site bpt.localhost set-config anthropic_api_key …` on the bench, `make api-key` on the local Docker stack. Questions
   and the rows it reads go to Anthropic. Calls are logged to the `bpt.asisten` log file. The model is Claude Haiku
   5.5 (`MODEL`), Jesse's choice. Users only ever see a generic error; the log holds the real cause.
+- Spoken answers (`bpt/suara.py`, Samuel via Abel 2026-11-08: a male voice; the browser's Indonesian voice is female
+  in Chrome and on macOS): ElevenLabs' premade voice Charlie (`SUARA`) on `MODEL` `eleven_v4` (`language_code` "id"
+  only for the models in `BAHASA`). A free ElevenLabs account may use only premade voices through the API (a library
+  voice answers 402 `paid_plan_required`, and the panel falls back); Flash v2.5 and Multilingual v2 sounded bad with
+  Charlie (Abel 2026-11-08, for the demo). The Indonesian library voice Bian (`BIAN`) is far more natural: on a paid
+  plan set `elevenlabs_voice_id` to it. The free plan is for personal use only. With site config `elevenlabs_api_key` set (`make api-key`; a key allowed Text to
+  Speech only, with a credit limit), `tanya` returns `suara`, a one-time token from `suara.izinkan(ucapan)`, kept in
+  Redis as plain JSON for that user 300 s (`UMUR`); at most `BATAS_JAM` (60) tokens per user per hour, then the
+  browser's voice (a prompt can make the spoken text nearly free-form). The panel POSTs it to `bpt.suara.ucap` (roles
+  `PERAN`, off on the copy), which takes the token with one GETDEL (two racing requests make one call) and speaks the
+  cached text, never text from the browser, and answers the MP3. The key's local is `api_key` and every exception
+  around the call is caught, so no error snapshot prints it (leak hunt 2026-11-08). No token, or any failure (417, no credits, ElevenLabs down, autoplay refused): the browser's voice,
+  silently. A newer answer, `diam()` or mute drops a pending fetch (`giliran`). Optional `elevenlabs_voice_id` (a plain
+  id only: it goes into the URL) and `elevenlabs_model`. Errors go to the `bpt.asisten` log (status and 300 characters
+  of the body, never the key). The spoken text (`ucapan`, at most 300 characters) goes to ElevenLabs, a second third
+  party. Check: `bpt.suara._check` (fakes `requests.post`: no call, no credits).
 - Reports: the `buat_laporan` tool, `isi()` and the `unduh` endpoint in `asisten.py`; the renderers are in
   `bpt/laporan.py` (Excel via openpyxl, PDF via WeasyPrint, PowerPoint via python-pptx, SVG charts for the chat and
   the PDF).
