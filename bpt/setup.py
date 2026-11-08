@@ -647,7 +647,7 @@ def _pengguna(email: str, first: str, last: str, roles: list[str]):
 # Demo logins on /login (Jesse 2026-10-22): a username per demo user and one shared password, set only where a user has
 # none, so a changed password stays. Only on a site that opts in with its own password in site config (`bpt_demo_sandi`,
 # set by the developer on a dev site): a password in the code reached every site that migrates, the internet-facing demo
-# too (audit 2026-10-26), whose logins are deploy/droplet/akun_demo.py's random ones.
+# too (audit 2026-10-26), whose logins are deploy/droplet/akun_demo.py's (random, or chosen with atur-sandi.sh).
 def _login_demo():
 	# the site's own file: frappe.conf also merges common_site_config, where one key would opt in every site on the bench
 	sandi = frappe.get_file_json(frappe.get_site_path("site_config.json")).get("bpt_demo_sandi")
