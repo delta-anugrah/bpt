@@ -8,7 +8,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from frappe.permissions import add_permission, update_permission_property
 from frappe.utils import add_years, getdate, now_datetime, nowdate
 
-from bpt import alokasi, blokir, peran, rbs, stok
+from bpt import alokasi, blokir, pengguna, peran, rbs, stok
 from bpt.brand import BRAND, LOGO, MARK
 from bpt.replikasi import log, mode, salinan_atau_asing
 
@@ -120,14 +120,35 @@ def ensure_setup():
 				dict(fieldname="bpt_nonaktif", fieldtype="Check", label="Nonaktif", insert_after="bpt_mor", permlevel=1,
 					read_only=1, in_list_view=1),
 			],
-			# a Pertamina MOR user's region (bpt/peran.py). Permlevel 1, like User.roles: everyone may save their own
-			# User record, and a self-chosen MOR would re-scope the user (peran.ubah)
+			# mode tunggal's "Pengguna Baru" form on the first tab (bpt/pengguna.py, Abel 2026-11-09). Permlevel 1,
+			# like User.roles: everyone may save their own User record, and a self-chosen role or MOR would re-scope
+			# the user (peran.ubah). Hidden in the other modes (their Pengguna screens manage accounts)
 			"User": [
+				# the section stays in every mode: bpt_mor and bpt_mesin_bpt sit in it. It follows a custom field:
+				# Frappe moves a custom Section Break inserted after a standard field down to the next Section Break,
+				# which for user_image is past the Roles tab (meta.sort_fields)
+				dict(fieldname="bpt_peran_sec", fieldtype="Section Break", label="Peran BPT",
+					insert_after="bpt_sandi_sementara"),
+				dict(fieldname="bpt_peran", fieldtype="Select", label="Peran", options="\n" + "\n".join(pengguna.PERAN),
+					insert_after="bpt_peran_sec", permlevel=1, no_copy=1, depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
 				dict(fieldname="bpt_mor", fieldtype="Select", label="MOR Pertamina (peran Pertamina MOR)", options=peran.MOR_OPSI,
-					insert_after="role_profile_name", permlevel=1),
+					insert_after="bpt_peran", permlevel=1,
+					depends_on='eval:doc.bpt_peran=="Pertamina MOR" || frappe.boot.bpt_mode!="tunggal"',
+					mandatory_depends_on='eval:doc.bpt_peran=="Pertamina MOR"'),
+				dict(fieldname="bpt_perusahaan", fieldtype="Link", label="Perusahaan", options="Company",
+					insert_after="bpt_mor", permlevel=1, no_copy=1, ignore_user_permissions=1,
+					depends_on='eval:["Pemilik BPT","BPT User"].includes(doc.bpt_peran)',
+					mandatory_depends_on='eval:["Pemilik BPT","BPT User"].includes(doc.bpt_peran)'),
+				dict(fieldname="bpt_bpt", fieldtype="Link", label="BPT", options="Plant Floor", insert_after="bpt_perusahaan",
+					permlevel=1, no_copy=1, ignore_user_permissions=1, depends_on='eval:doc.bpt_peran=="BPT User"',
+					mandatory_depends_on='eval:doc.bpt_peran=="BPT User"'),
+				dict(fieldname="bpt_peran_col", fieldtype="Column Break", insert_after="bpt_bpt"),
+				# never stored: pengguna.sebelum hands it to Frappe's own new_password (strength check included)
+				dict(fieldname="bpt_sandi", fieldtype="Password", label="Kata Sandi", insert_after="bpt_peran_col",
+					permlevel=1, no_copy=1, print_hide=1, report_hide=1, depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
 				# when an Admin Pertamina issued the account's temporary password (replikasi/akun.py). Permlevel 1 and
 				# read only: the user can't clear it by saving its own record; only `akun.ganti_sandi` does
-				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="bpt_mor",
+				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="user_image",
 					permlevel=1, read_only=1, hidden=1, no_copy=1, print_hide=1, report_hide=1),
 				# the BPT a machine account (role Mesin BPT) posts for; the endpoint takes the BPT from here, never from
 				# the payload (bpt/mesin.py). Permlevel 1 and read only: nobody re-points it from User Settings.
@@ -240,6 +261,10 @@ def ensure_setup():
 	# no HR: a downtime is a machine's, never a named operator's
 	make_property_setter("Downtime Entry", "operator", "reqd", 0, "Check", validate_fields_for_doctype=False)
 	make_property_setter("Downtime Entry", "operator", "hidden", 1, "Check", validate_fields_for_doctype=False)
+	# "Pengguna Baru" (bpt/pengguna.py): the full form, not quick entry; no welcome e-mail by default (no mail server
+	# yet: the admin types the password)
+	make_property_setter("User", None, "quick_entry", 0, "Check", for_doctype=True)
+	make_property_setter("User", "send_welcome_email", "default", "0", "Text", validate_fields_for_doctype=False)
 	# one gudang per BPT: Gudang opens as a list (public/js/warehouse_list.js hides the root folder), not ERPNext's tree
 	make_property_setter("Warehouse", None, "default_view", "List", "Select", for_doctype=True)
 	for field in ("account", "is_group"):  # accounting, and the root folder the list hides anyway

@@ -1,0 +1,192 @@
+"""Mode tunggal's User form "Pengguna Baru" (Abel 2026-11-09): the admin picks one BPT role, the company (and the
+BPT for an operator) and the password on the first tab; the roles checklist and Role Profiles are hidden
+(`public/js/user.js`). The scope comes from `peran.atur` / `atur_mor`, never from hand-made User Permissions.
+
+The fields (`bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`; `bpt_mor` already existed) are permlevel 1, so only a
+System Manager writes them; `sebelum` checks that again. Nothing happens outside mode tunggal: the cloud and the copy
+manage accounts on their Pengguna screens. Paket Max, Mesin BPT and Admin Pertamina are never chosen here."""
+
+import frappe
+
+from bpt import peran
+from bpt.replikasi import mode
+
+PERAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK, peran.OPERATOR, "System Manager")
+TERCAKUP = (peran.PEMILIK, peran.OPERATOR)
+DIPILIH = ("bpt_peran", "bpt_perusahaan", "bpt_bpt", "bpt_mor")
+
+
+def _aktif(doc) -> bool:
+	return (
+		mode() == "tunggal"
+		and doc.name not in ("Administrator", "Guest")
+		and not frappe.flags.bpt_peran  # peran.atur's own Paket Max save
+		and "System Manager" in frappe.get_roles()
+	)
+
+
+def isi(doc, method=None):
+	"""doc_events User `onload`: the form shows the user's real role and scope, whatever wrote them."""
+	if not _aktif(doc):
+		return
+	punya = [r.role for r in doc.get("roles", []) if r.role in PERAN]
+	# more than one BPT role (made before this form): left blank, so a save changes nothing
+	doc.bpt_peran = punya[0] if len(punya) == 1 else None
+	izin = frappe.get_all("User Permission", filters={"user": doc.name, "allow": ("in", ("Company", "Plant Floor"))},
+		fields=["allow", "for_value"])
+	doc.bpt_perusahaan = next((i.for_value for i in izin if i.allow == "Company"), None)
+	pfs = [i.for_value for i in izin if i.allow == "Plant Floor"]
+	doc.bpt_bpt = pfs[0] if doc.bpt_peran == peran.OPERATOR and len(pfs) == 1 else None
+
+
+def sebelum(doc, method=None):
+	"""doc_events User `before_validate`, before Frappe's validate sets the user type and asks for a role."""
+	sandi, doc.bpt_sandi = doc.get("bpt_sandi"), None  # never stored: it only feeds Frappe's own new_password
+	pilih = doc.get("bpt_peran")
+	if not _aktif(doc):
+		return
+	if sandi:
+		doc.new_password = sandi
+	# only a choice made now: a stored value gone stale (scope moved by User Permissions, a script) must not come
+	# back on a list toggle or an add_roles save (leak hunt 2026-11-09)
+	if not pilih or not any(doc.has_value_changed(f) for f in DIPILIH):
+		return
+	doc.flags.bpt_pengguna = True
+	from bpt import mesin
+	from bpt.replikasi import akun
+
+	if {r.role for r in doc.get("roles", [])} & {mesin.PERAN, akun.ADMIN}:
+		frappe.throw("Akun mesin dan Admin Pertamina tidak diatur dari form ini.")
+	if pilih not in PERAN:
+		frappe.throw("Peran tidak dikenal.")
+	if pilih in TERCAKUP and not doc.get("bpt_perusahaan"):
+		frappe.throw("Pilih Perusahaan untuk peran ini.")
+	if pilih == peran.OPERATOR and not doc.get("bpt_bpt"):
+		frappe.throw("Pilih BPT untuk operator.")
+	if pilih == peran.OPERATOR and frappe.db.get_value("Plant Floor", doc.bpt_bpt, "company") != doc.bpt_perusahaan:
+		frappe.throw(f"BPT {doc.bpt_bpt} bukan milik {doc.bpt_perusahaan}.")  # before any write; atur checks again
+	if pilih == peran.PERTAMINA_MOR and not doc.get("bpt_mor"):
+		frappe.throw("Pilih MOR untuk peran Pertamina MOR.")
+	if pilih != peran.PERTAMINA_MOR:
+		doc.bpt_mor = None
+	if pilih not in TERCAKUP:
+		doc.bpt_perusahaan = None
+	if pilih != peran.OPERATOR:
+		doc.bpt_bpt = None
+	# Paket Max goes with the scope: atur gives it back to an owner or operator of a Max company
+	buang = set(PERAN) | ({peran.MAX} if pilih not in TERCAKUP else set())
+	doc.set("roles", [r for r in doc.get("roles", []) if r.role not in buang])
+	doc.append("roles", {"role": pilih})
+
+
+def sesudah(doc, method=None):
+	"""doc_events User `on_update`, after peran.ubah (which scopes a MOR user by `bpt_mor`)."""
+	pilih = doc.get("bpt_peran")
+	if not _aktif(doc) or not pilih or not doc.flags.bpt_pengguna:
+		return
+	if pilih == peran.PEMILIK:
+		peran.atur(doc.name, doc.bpt_perusahaan)
+	elif pilih == peran.OPERATOR:
+		peran.atur(doc.name, doc.bpt_perusahaan, doc.bpt_bpt)  # refuses a BPT of another company
+	elif pilih != peran.PERTAMINA_MOR:
+		peran._tulis(doc.name, set())  # Pertamina and System Manager read every BPT: no scope rows left behind
+
+
+def _check():
+	"""bench --site bpt.localhost execute bpt.pengguna._check: each role through the form's save path; rolled back."""
+	from bpt.replikasi import konfig_uji
+
+	pf = frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "company"], limit=2)
+	assert pf, "needs seed_demo"
+	email = "uji-pengguna-baru@contoh.test"
+	izin = lambda allow: frappe.get_all("User Permission", filters={"user": email, "allow": allow}, pluck="for_value")
+	asli = frappe.session.user
+	try:
+		frappe.set_user("Administrator")
+		with konfig_uji(bpt_mode="tunggal"):
+			u = frappe.get_doc({"doctype": "User", "email": email, "first_name": "Uji", "send_welcome_email": 0,
+				"bpt_peran": peran.OPERATOR, "bpt_perusahaan": pf[0].company, "bpt_bpt": pf[0].name,
+				"bpt_sandi": "Uji-Sandi-Baru-9137"}).insert()
+			assert set(frappe.get_roles(email)) & set(PERAN) == {peran.OPERATOR}, frappe.get_roles(email)
+			assert u.user_type == "System User", u.user_type
+			assert izin("Company") == [pf[0].company] and izin("Plant Floor") == [pf[0].name]
+			assert izin("Workstation"), "operator without its stations"
+			from frappe.utils.password import check_password, get_decrypted_password
+
+			assert check_password(email, "Uji-Sandi-Baru-9137"), "password not set"
+			assert not get_decrypted_password("User", email, "bpt_sandi", raise_exception=False), "bpt_sandi stored"
+			assert not frappe.get_doc("User", email).get("bpt_sandi"), "bpt_sandi stored"
+
+			u = frappe.get_doc("User", email)
+			u.run_method("onload")
+			assert (u.bpt_peran, u.bpt_perusahaan, u.bpt_bpt) == (peran.OPERATOR, pf[0].company, pf[0].name)
+
+			u.bpt_peran = peran.PEMILIK
+			u.save()
+			assert set(frappe.get_roles(email)) & set(PERAN) == {peran.PEMILIK}
+			assert set(izin("Plant Floor")) == set(peran.bpt_dari(pf[0].company))
+
+			u.reload()
+			u.update({"bpt_peran": peran.PERTAMINA_MOR, "bpt_mor": "MOR 3"})
+			u.save()
+			roles = set(frappe.get_roles(email))
+			assert roles & set(PERAN) == {peran.PERTAMINA_MOR} and peran.MAX not in roles, roles
+			assert not izin("Company"), "MOR user kept a Company permission"
+			mor3 = set(frappe.get_all("Plant Floor", filters={"bpt_mor": "MOR 3", "bpt_kode": ("is", "set")}, pluck="name"))
+			assert set(izin("Plant Floor")) == mor3
+
+			u.reload()
+			u.bpt_peran = peran.PERTAMINA
+			u.save()
+			assert set(frappe.get_roles(email)) & set(PERAN) == {peran.PERTAMINA}
+			assert not frappe.get_all("User Permission", filters={"user": email, "allow": ("in", peran.DIATUR)})
+			assert not frappe.db.get_value("User", email, "bpt_mor")
+
+			# an operator needs its BPT; a BPT of another company is refused by atur
+			u.reload()
+			u.update({"bpt_peran": peran.OPERATOR, "bpt_perusahaan": pf[0].company, "bpt_bpt": None})
+			try:
+				u.save()
+				raise AssertionError("operator saved without a BPT")
+			except frappe.ValidationError:
+				pass
+			lain = next((p for p in pf if p.company != pf[0].company), None)
+			assert lain, "needs a second company's BPT (seed_demo)"
+			# a stale stored choice never comes back: scope moved past the form, then a list toggle saves the user
+			u.reload()
+			u.update({"bpt_peran": peran.OPERATOR, "bpt_perusahaan": pf[0].company, "bpt_bpt": pf[0].name})
+			u.save()
+			peran.atur(email, lain.company, lain.name)
+			frappe.client.set_value("User", email, "enabled", 1)
+			assert izin("Company") == [lain.company], izin("Company")
+			if lain:
+				u.reload()
+				u.update({"bpt_peran": peran.OPERATOR, "bpt_perusahaan": pf[0].company, "bpt_bpt": lain.name})
+				try:
+					u.save()
+					raise AssertionError("operator saved with another company's BPT")
+				except frappe.ValidationError:
+					pass
+
+			# a machine account is never given a BPT role here
+			m = frappe.get_doc({"doctype": "User", "email": "uji-pengguna-mesin@contoh.test", "first_name": "Uji",
+				"send_welcome_email": 0, "roles": [{"role": "Mesin BPT"}]}).insert()
+			m.bpt_peran = peran.PERTAMINA
+			try:
+				m.save()
+				raise AssertionError("a machine account got a BPT role")
+			except frappe.ValidationError:
+				pass
+
+		# outside tunggal the fields change nothing
+		with konfig_uji(bpt_mode="sumber"):
+			u = frappe.get_doc("User", email)
+			sebelum_ = set(frappe.get_roles(email))
+			u.bpt_peran = "System Manager"
+			sebelum(u)
+			assert "System Manager" not in {r.role for r in u.roles}, "the form acted outside tunggal"
+			assert set(frappe.get_roles(email)) == sebelum_
+	finally:
+		frappe.set_user(asli)
+		frappe.db.rollback()
+	print("ok")

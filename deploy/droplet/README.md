@@ -84,13 +84,12 @@ First, in the PR the release comes from, set `__version__` in `bpt/__init__.py` 
 
 ## Planned, not done yet (Abel 2026-10-30)
 
-1. User form: move "Set New Password" (`new_password`) from the Settings tab to the user details tab and leave "Send
-   Welcome Email" unchecked by default, so an admin sets the password while creating the account. The droplet sends no
-   mail, so the welcome email only shows "Please setup default outgoing Email Account". Demo only: the hybrid servers
-   use the Pengguna screens' temporary passwords.
-2. One Administrator and developer password for this demo and the AutoERP demo (`demo.smagri.id`), easier to remember.
+Done 2026-11-09: the User form's "Peran BPT" section on the first tab (role, Perusahaan/BPT or MOR, Kata Sandi; no
+welcome e-mail by default; `bpt/pengguna.py`, mode tunggal only).
+
+1. One Administrator and developer password for this demo and the AutoERP demo (`demo.smagri.id`), easier to remember.
    One leak then opens both; it stays out of git. This demo's half is `atur-sandi.sh` (above).
-3. One table of every default and seeded user (email, password), kept beside `akun-demo.txt` (chmod 600) or in a
+2. One table of every default and seeded user (email, password), kept beside `akun-demo.txt` (chmod 600) or in a
    password manager, never in git. Today `akun-demo.txt` holds only Administrator and the three `@example.test` users;
    the seed's `@contoh.test`, `@sumedang.test` and `@mebidangro.test` users are missing.
 
