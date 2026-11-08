@@ -124,8 +124,11 @@ def ensure_setup():
 			# like User.roles: everyone may save their own User record, and a self-chosen role or MOR would re-scope
 			# the user (peran.ubah). Hidden in the other modes (their Pengguna screens manage accounts)
 			"User": [
-				# the section stays in every mode: bpt_mor and bpt_mesin_bpt sit in it
-				dict(fieldname="bpt_peran_sec", fieldtype="Section Break", label="Peran BPT", insert_after="user_image"),
+				# the section stays in every mode: bpt_mor and bpt_mesin_bpt sit in it. It follows a custom field:
+				# Frappe moves a custom Section Break inserted after a standard field down to the next Section Break,
+				# which for user_image is past the Roles tab (meta.sort_fields)
+				dict(fieldname="bpt_peran_sec", fieldtype="Section Break", label="Peran BPT",
+					insert_after="bpt_sandi_sementara"),
 				dict(fieldname="bpt_peran", fieldtype="Select", label="Peran", options="\n" + "\n".join(pengguna.PERAN),
 					insert_after="bpt_peran_sec", permlevel=1, no_copy=1, depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
 				dict(fieldname="bpt_mor", fieldtype="Select", label="MOR Pertamina (peran Pertamina MOR)", options=peran.MOR_OPSI,
@@ -145,7 +148,7 @@ def ensure_setup():
 					permlevel=1, no_copy=1, print_hide=1, report_hide=1, depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
 				# when an Admin Pertamina issued the account's temporary password (replikasi/akun.py). Permlevel 1 and
 				# read only: the user can't clear it by saving its own record; only `akun.ganti_sandi` does
-				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="bpt_mor",
+				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="user_image",
 					permlevel=1, read_only=1, hidden=1, no_copy=1, print_hide=1, report_hide=1),
 				# the BPT a machine account (role Mesin BPT) posts for; the endpoint takes the BPT from here, never from
 				# the payload (bpt/mesin.py). Permlevel 1 and read only: nobody re-points it from User Settings.
