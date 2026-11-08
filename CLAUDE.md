@@ -219,7 +219,7 @@ so use `python3.14`).
     permission.
   - Demo users, who sign in on /login with username or email and one shared password, only on a site that opts in:
     `bench --site <site> set-config bpt_demo_sandi <password>` (the developer, on a dev site; never in the code, never on
-    the droplet, whose logins are `deploy/droplet/akun_demo.py`'s random ones). `setup._login_demo` then sets it on every
+    the droplet, whose logins are `deploy/droplet/akun_demo.py`'s, random or chosen with `atur-sandi.sh`). `setup._login_demo` then sets it on every
     migrate where a user has none (a changed password stays; on bpt.localhost the six still hold the old committed value
     until `bench set-password`): `pertamina` (`pertamina@contoh.test`), `mor3` (`mor3@contoh.test`, MOR 3), `pemilik.smd`,
     `operator.smd` (`…@sumedang.test`), `pemilik.mbd`, `operator.mbd` (`…@mebidangro.test`). Without a password:
