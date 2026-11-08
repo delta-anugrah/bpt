@@ -71,7 +71,7 @@ below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at
 Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted. Chosen passwords instead of
 random ones: `./atur-sandi.sh` (after a refresh has finished) asks each login's with a hidden prompt (at least 8
 characters; empty keeps the current one), writes them to `akun-demo.txt` and applies them at once; every later refresh
-keeps them. Don't reuse the AutoERP demo's passwords. Never set `bpt_demo_sandi` here
+keeps them. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
 ## New version
@@ -88,7 +88,7 @@ First, in the PR the release comes from, set `__version__` in `bpt/__init__.py` 
    mail, so the welcome email only shows "Please setup default outgoing Email Account". Demo only: the hybrid servers
    use the Pengguna screens' temporary passwords.
 2. One Administrator and developer password for this demo and the AutoERP demo (`demo.smagri.id`), easier to remember.
-   One leak then opens both; it stays out of git.
+   One leak then opens both; it stays out of git. This demo's half is `atur-sandi.sh` (above).
 3. One table of every default and seeded user (email, password), kept beside `akun-demo.txt` (chmod 600) or in a
    password manager, never in git. Today `akun-demo.txt` holds only Administrator and the three `@example.test` users;
    the seed's `@contoh.test`, `@sumedang.test` and `@mebidangro.test` users are missing.
