@@ -354,7 +354,7 @@ so use `python3.14`).
     JSON (BPT: System Manager, Paket Max, Pertamina, Pertamina MOR; its workspace Beranda: System Manager, Paket Max;
     Laporan and Alokasi: System Manager, BPT User, Pemilik BPT, Pertamina, Pertamina MOR).
   - Pengguna: `desktop_icon/pengguna.json` (roles Admin Pertamina, Pemilik BPT, System Manager), `workspace_sidebar/pengguna.json`, pages `pengguna-pertamina` (copy mode only), `pengguna-bengkel` (the owner's operators, cloud mode only), `public/js/pengguna.bundle.js`, and `bengkel` (our team's, cloud mode only, `public/js/bengkel.bundle.js`); `blokir.HALAMAN_MODE` and `HALAMAN_PERAN`: each user's boot keeps only the pages it may open there (`.claude/rules/replikasi.md`, `blokir.md`).
-  - Vehicle Data ("Data Kendaraan", Abel 2026-11-09): `desktop_icon/vehicle_data.json`, idx 8, roles System Manager, Pertamina, Pertamina MOR, BPT User, Pemilik BPT. A placeholder for SPBE Gate data: greyed, "Segera Hadir" badge, not clickable, no sidebar or route (`.claude/rules/brand.md`).
+  - Vehicle Data ("Data Kendaraan", Abel 2026-11-09): `desktop_icon/vehicle_data.json`, idx 8, roles System Manager, Pertamina, Pertamina MOR, BPT User, Pemilik BPT. A placeholder for SPBE Gate data: greyed, "Segera Hadir" badge, not clickable, no sidebar or route; on every package, Pro included, and for Pertamina (`.claude/rules/brand.md`).
   - Workspace `bpt` and 3 number cards.
   - Keep those folders JSON-only; migrate parses every file in them. Editing that JSON by hand:
     `.claude/rules/frappe-json.md`.

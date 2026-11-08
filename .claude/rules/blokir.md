@@ -19,7 +19,7 @@ List) but out of reach, for everyone including Administrator. To make something 
 - `_sembunyikan_ikon` gives every non-bpt Desktop Icon `roles` = System Manager (server-side for non-admins) and
   `hidden` = 1 (Administrator), except `IKON`. Desktop: BPT (Max and Pertamina), Laporan and Alokasi (bpt's own;
   owners, operators and Pertamina), Manufacturing and Stock (Paket Max only), System, Users (CLAUDE.md, Packages), and Vehicle Data
-  ("Data Kendaraan", bpt's own placeholder: greyed, no click, no route; owners, operators, Pertamina and System
+  ("Data Kendaraan", bpt's own placeholder: greyed, no click, no route; owners, operators, Pertamina, Pertamina MOR and System
   Manager; `brand.md`).
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,
   DO, stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
