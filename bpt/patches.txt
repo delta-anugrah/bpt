@@ -5,3 +5,4 @@
 # Patches added in this section will be executed after doctypes are migrated
 bpt.patches.jejak_tanpa_sudut
 bpt.patches.sesi_admin_salinan
+bpt.patches.tanda_pemilik_salah

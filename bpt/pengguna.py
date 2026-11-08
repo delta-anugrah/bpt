@@ -41,10 +41,14 @@ def isi(doc, method=None):
 
 def sebelum(doc, method=None):
 	"""doc_events User `before_validate`, before Frappe's validate sets the user type and asks for a role."""
-	sandi, doc.bpt_sandi = doc.get("bpt_sandi"), None  # never stored: it only feeds Frappe's own new_password
+	# never stored: they only feed Frappe's own new_password
+	sandi, ulang = doc.get("bpt_sandi"), doc.get("bpt_sandi_ulang")
+	doc.bpt_sandi = doc.bpt_sandi_ulang = None
 	pilih = doc.get("bpt_peran")
 	if not _aktif(doc):
 		return
+	if (sandi or ulang) and sandi != ulang:
+		frappe.throw("Konfirmasi kata sandi tidak sama.")
 	if sandi:
 		doc.new_password = sandi
 	# only a choice made now: a stored value gone stale (scope moved by User Permissions, a script) must not come
@@ -106,7 +110,7 @@ def _check():
 		with konfig_uji(bpt_mode="tunggal"):
 			u = frappe.get_doc({"doctype": "User", "email": email, "first_name": "Uji", "send_welcome_email": 0,
 				"bpt_peran": peran.OPERATOR, "bpt_perusahaan": pf[0].company, "bpt_bpt": pf[0].name,
-				"bpt_sandi": "Uji-Sandi-Baru-9137"}).insert()
+				"bpt_sandi": "Uji-Sandi-Baru-9137", "bpt_sandi_ulang": "Uji-Sandi-Baru-9137"}).insert()
 			assert set(frappe.get_roles(email)) & set(PERAN) == {peran.OPERATOR}, frappe.get_roles(email)
 			assert u.user_type == "System User", u.user_type
 			assert izin("Company") == [pf[0].company] and izin("Plant Floor") == [pf[0].name]
@@ -167,6 +171,32 @@ def _check():
 					raise AssertionError("operator saved with another company's BPT")
 				except frappe.ValidationError:
 					pass
+
+			# a mistyped confirmation saves nothing; a System Manager is made like any other role (demo 2026-11-09:
+			# Frappe's new form had marked every Desk-made account as an owner's, which refused this)
+			sm = {"doctype": "User", "email": "uji-pengguna-sm@contoh.test", "first_name": "Uji", "send_welcome_email": 0,
+				"bpt_peran": "System Manager", "bpt_sandi": "Uji-Sandi-Baru-9137", "bpt_sandi_ulang": "Uji-Sandi-Lain-9137"}
+			try:
+				frappe.get_doc(dict(sm)).insert()
+				raise AssertionError("saved with a different password confirmation")
+			except frappe.ValidationError:
+				pass
+			assert not frappe.db.exists("User", sm["email"])
+			frappe.get_doc(sm | {"bpt_sandi_ulang": sm["bpt_sandi"]}).insert()
+			assert "System Manager" in frappe.get_roles(sm["email"])
+			from bpt.replikasi import akun
+
+			assert not akun.dibuat_pemilik(sm["email"]), "a Desk-made account carries the owner-created mark"
+
+			# patch tanda_pemilik_salah: an admin-made account loses a stray mark; an owner-made one keeps it, even
+			# when its owner is gone (leak hunt 2026-11-09: H1 would come back)
+			from bpt.patches import tanda_pemilik_salah
+
+			frappe.db.set_value("User", sm["email"], akun.FIELD_PEMILIK, pf[0].company)
+			frappe.db.set_value("User", email, {akun.FIELD_PEMILIK: pf[0].company, "owner": "pemilik-hilang@contoh.test"})
+			tanda_pemilik_salah.execute()
+			assert not akun.dibuat_pemilik(sm["email"]), "the patch left an admin-made account's mark"
+			assert akun.dibuat_pemilik(email) == pf[0].company, "the patch cleared an owner-made account's mark"
 
 			# a machine account is never given a BPT role here
 			m = frappe.get_doc({"doctype": "User", "email": "uji-pengguna-mesin@contoh.test", "first_name": "Uji",
