@@ -30,7 +30,8 @@ Check every change against the bypass classes found so far:
    `frappe.get_all`, `frappe.db.get_value`, `frappe.db.get_all` and `frappe.db.sql` skip permissions;
    `frappe.get_list` and `get_doc` + `check_permission` don't. A check that may say no uses `peran.boleh`.
 2. `ignore_permissions`, `ignore_user_permissions`, `frappe.flags.ignore_permissions`, `frappe.set_user`, and
-   fields a role may not read (permlevel 1: Tabung LPG `do_terakhir`, `User.bpt_mor`).
+   fields a role may not read (permlevel 1: Tabung LPG `do_terakhir`, `User.bpt_mor`, `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`;
+   `pengguna.py` is their only writer).
 3. Routing: anything that matches a path or method name by hand instead of `blokir.panggilan` / `blokir.kanonik`;
    v1 and v2 API routes, `run_doc_method`, method aliases, calling an override's target directly, the mapper
    (`PERANTARA`).

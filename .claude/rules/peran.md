@@ -37,7 +37,10 @@ on the diff.
   form (`bpt/pengguna.py`, Abel 2026-11-09): a System Manager picks one role of Pertamina, Pertamina MOR, Pemilik BPT,
   BPT User, System Manager, plus Company (and BPT, or MOR); the scope comes from `atur`/`atur_mor`. Its fields
   (`bpt_peran`, `bpt_mor`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`) are permlevel 1 and `pengguna._aktif` checks
-  System Manager again; Paket Max, Mesin BPT and Admin Pertamina are never chosen there; `bpt_sandi` feeds
+  System Manager again; Paket Max, Mesin BPT and Admin Pertamina are never chosen there, and an account already
+  holding Mesin BPT or Admin Pertamina is refused; `pengguna.sebelum` acts only when `bpt_peran`, `bpt_perusahaan`,
+  `bpt_bpt` or `bpt_mor` changed in that save (a stale stored choice, e.g. scope moved by User Permissions, must not
+  come back on a list toggle or an `add_roles` save, leak hunt 2026-11-09); `bpt_sandi` feeds
   `new_password` and is never stored; Administrator, Guest and every mode but tunggal are skipped. A deactivated bengkel
   (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and machines are
   disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and machines) and
