@@ -84,7 +84,7 @@ First, in the PR the release comes from, set `__version__` in `bpt/__init__.py` 
 
 ## Planned, not done yet (Abel 2026-10-30)
 
-Done 2026-11-09: the User form's "Peran BPT" section on the first tab (role, Perusahaan/BPT or MOR, Kata Sandi; no
+Done 2026-11-09: the User form's "Peran BPT" section on the first tab (role, Perusahaan/BPT or MOR, Kata Sandi and its confirmation; no
 welcome e-mail by default; `bpt/pengguna.py`, mode tunggal only).
 
 1. One Administrator and developer password for this demo and the AutoERP demo (`demo.smagri.id`), easier to remember.

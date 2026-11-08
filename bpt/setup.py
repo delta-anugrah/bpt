@@ -146,6 +146,9 @@ def ensure_setup():
 				# never stored: pengguna.sebelum hands it to Frappe's own new_password (strength check included)
 				dict(fieldname="bpt_sandi", fieldtype="Password", label="Kata Sandi", insert_after="bpt_peran_col",
 					permlevel=1, no_copy=1, print_hide=1, report_hide=1, depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
+				dict(fieldname="bpt_sandi_ulang", fieldtype="Password", label="Konfirmasi Kata Sandi",
+					insert_after="bpt_sandi", permlevel=1, no_copy=1, print_hide=1, report_hide=1,
+					depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
 				# when an Admin Pertamina issued the account's temporary password (replikasi/akun.py). Permlevel 1 and
 				# read only: the user can't clear it by saving its own record; only `akun.ganti_sandi` does
 				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="user_image",
@@ -159,10 +162,12 @@ def ensure_setup():
 					ignore_user_permissions=1),
 				# the company whose owner created this account on its Pengguna screen
 				# (replikasi/akun_pemilik.py): such an account stays that company's operator for good
-				# (akun.cek_user, peran.atur). Set at insert only
+				# (akun.cek_user, peran.atur). Set at insert only. ignore_user_permissions: Frappe's new form filled it
+				# with the creator's default company, so every account made in Desk was marked (patch
+				# tanda_pemilik_salah, demo 2026-11-09)
 				dict(fieldname="bpt_dibuat_pemilik", fieldtype="Link", label="Dibuat Pemilik",
 					options="Company", insert_after="bpt_mesin_bpt", permlevel=1, read_only=1, hidden=1,
-					no_copy=1, print_hide=1, report_hide=1),
+					no_copy=1, print_hide=1, report_hide=1, ignore_user_permissions=1),
 				# the account `bengkel.aktifkan(0)` switched off (Bengkel Baru, leak hunt RISK 3, Abel 2026-11-06):
 				# reactivation brings back only these, never an owner or machine disabled on purpose before
 				dict(fieldname="bpt_nonaktif_bengkel", fieldtype="Check", label="Dinonaktifkan Bersama Bengkel",
