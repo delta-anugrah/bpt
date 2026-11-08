@@ -386,7 +386,7 @@ IKON = {
 	"ERPNext": (1, MAKS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
 # desktop order after BPT (idx 0), Laporan (1), Alokasi (2) and Pengguna (3) (their desktop_icon/*.json): the work first, the admin
-# icons on the right (Jesse 2026-10-18)
+# icons on the right (Jesse 2026-10-18); Vehicle Data (8, desktop_icon/vehicle_data.json) last
 URUTAN = {"Manufacturing": 4, "Stock": 5, "System": 6, "Users": 7}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
