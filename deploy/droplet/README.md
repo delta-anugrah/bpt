@@ -13,7 +13,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
 | `nginx-demo-bpt.sh` | The first demo-bpt block (2026-10-22). Run it once on a first install only, before certbot (Install, HTTPS: `nginx-bpt.sh pasang` refuses without the Let's Encrypt certificate it creates); after certbot every change is `nginx-bpt.sh pasang` (or its other subcommands). |
 | `seed_panjang.py` | seed_demo's steps committed per BPT (30 days pass Frappe's 200,000-write guard otherwise); called by `refresh-demo.sh`. |
-| `refresh-demo.sh`, `akun_demo.py` | Fresh sample data and demo logins for the demo day (below). |
+| `refresh-demo.sh`, `akun_demo.py`, `atur-sandi.sh` | Fresh sample data and demo logins for the demo day, and chosen passwords for those logins (below). |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
 
 The image comes from `.github/workflows/image.yml` (tag `vX.Y.Z` → `ghcr.io/delta-anugrah/bpt:vX.Y.Z`). The droplet
@@ -54,7 +54,8 @@ internet, only Cloudflare reaches them, so HTTP-01 on a DNS only record times ou
 first install; every later nginx change is `nginx-bpt.sh` (Gerbang replikasi (P4), below), which needs that
 certificate.
 
-The Administrator password: `grep ^ADMIN_PASSWORD /home/deploy/bpt/.env`, read by the person who needs it, never pasted.
+The Administrator password: the `Administrator` line of `/home/deploy/bpt/akun-demo.txt` once `refresh-demo.sh` or
+`atur-sandi.sh` has run (until then `grep ^ADMIN_PASSWORD .env`), read by the person who needs it, never pasted.
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
 'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`. The voice key (optional) the same way
 with `elevenlabs_api_key`; without it the Asisten speaks with the browser's voice.
@@ -64,10 +65,14 @@ with `elevenlabs_api_key`; without it the Asisten speaks with the browser's voic
 `seed_demo` counts back from the day it runs, so "today" is empty the day after a seed. `./refresh-demo.sh 30`
 (as `deploy`, in `~/bpt`) removes bpt's web containers, restores the base backup in `dasar/` and migrates it to the image's version, seeds 30 days (falls back
 to 7 if that fails), recreates the demo logins (`akun_demo.py`: `pertamina@`, `mor3@` and `operator@example.test`,
-fresh passwords in `akun-demo.txt`, chmod 600, with Administrator's) and brings bpt back up. 30 days (≈310,000 retests) took 85 min, 7 days about 20 min. A RAM guard stops the seed
+passwords in `akun-demo.txt`, chmod 600, with Administrator's: one already in that file is kept, a missing one is
+random) and brings bpt back up. 30 days (≈310,000 retests) took 85 min, 7 days about 20 min. A RAM guard stops the seed
 below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at 04:30:
 `nohup setsid bash -c 'sleep $(( $(date -d "tomorrow 04:30" +%s) - $(date +%s) )); ./refresh-demo.sh 30 > refresh.log 2>&1' &`.
-Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted. Never set `bpt_demo_sandi` here
+Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted. Chosen passwords instead of
+random ones: `./atur-sandi.sh` (after a refresh has finished) asks each login's with a hidden prompt (at least 8
+characters; empty keeps the current one), writes them to `akun-demo.txt` and applies them at once; every later refresh
+keeps them. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
 ## New version
@@ -83,7 +88,7 @@ Done 2026-11-09: the User form's "Peran BPT" section on the first tab (role, Per
 welcome e-mail by default; `bpt/pengguna.py`, mode tunggal only).
 
 1. One Administrator and developer password for this demo and the AutoERP demo (`demo.smagri.id`), easier to remember.
-   One leak then opens both; it stays out of git.
+   One leak then opens both; it stays out of git. This demo's half is `atur-sandi.sh` (above).
 2. One table of every default and seeded user (email, password), kept beside `akun-demo.txt` (chmod 600) or in a
    password manager, never in git. Today `akun-demo.txt` holds only Administrator and the three `@example.test` users;
    the seed's `@contoh.test`, `@sumedang.test` and `@mebidangro.test` users are missing.

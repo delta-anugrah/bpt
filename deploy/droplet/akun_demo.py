@@ -1,5 +1,6 @@
 """Demo logins for the client demo on demo-bpt.smagri.id: copies of seed_demo's scoped users under @example.test,
-each with a fresh password written to akun-demo.txt (chmod 600, next to .env). Run inside the `tools` container:
+their passwords in akun-demo.txt (chmod 600, next to .env). A password already in that file (`atur-sandi.sh`, or an
+earlier run) is kept, Administrator's included; only a missing one is random. Run inside the `tools` container:
   cd sites && ../env/bin/python /tmp/akun_demo.py /tmp/out/akun-demo.txt
 """
 
@@ -21,7 +22,13 @@ AKUN = [  # (email, first, last, roles, scope)
 	("operator@example.test", "Operator", "Sumedang", [setup.ROLE], ("bpt", "PT Sumedang Indah")),
 ]
 
-baris = [f"Administrator\t{os.environ['ADMIN_PASSWORD']}"]
+lama = {}
+if os.path.exists(sys.argv[1]):
+	with open(sys.argv[1]) as f:
+		lama = dict(b.rstrip("\n").split("\t", 1) for b in f if "\t" in b)
+admin = lama.get("Administrator") or os.environ["ADMIN_PASSWORD"]
+update_password("Administrator", admin)
+baris = [f"Administrator\t{admin}"]
 for email, first, last, roles, scope in AKUN:
 	setup._pengguna(email, first, last, roles)
 	if scope and scope[0] == "mor":
@@ -30,7 +37,7 @@ for email, first, last, roles, scope in AKUN:
 	elif scope:
 		pf = scope[1]
 		peran.atur(email, frappe.db.get_value("Plant Floor", pf, "company"), pf)
-	sandi = secrets.token_urlsafe(12)
+	sandi = lama.get(email) or secrets.token_urlsafe(12)
 	update_password(email, sandi)
 	baris.append(f"{email}\t{sandi}")
 frappe.db.commit()
