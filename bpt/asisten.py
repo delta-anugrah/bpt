@@ -27,7 +27,7 @@ from frappe.utils import format_datetime, now_datetime
 from frappe.utils.number_format import NUMBER_FORMAT_MAP
 from frappe.utils.xlsxutils import ILLEGAL_CHARACTERS_RE
 
-from bpt import blokir, peran
+from bpt import blokir, peran, suara
 from bpt import laporan as berkas  # report files; `unduh` takes an argument named laporan
 from bpt.api import bpt_terlihat, default_plant_floor, twin_snapshot
 from bpt.replikasi import salinan_atau_asing
@@ -1435,6 +1435,9 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 		text = (text or "Maaf, saya belum menemukan jawabannya.") + note
 	_log().info({"user": user, "tools": tools_used, "usage": usage})
 	out = {"markdown": text, "html": berkas.html_aman(text), "ucapan": _ucapan(text)}
+	token = suara.izinkan(out["ucapan"])  # the panel speaks it in ElevenLabs' voice through suara.ucap (Abel 2026-11-08)
+	if token:
+		out["suara"] = token
 	gerak = frappe.local.cache.pop("bpt_twin", None)
 	if gerak and r is not None and r.stop_reason != "refusal":
 		out["twin"] = gerak  # the panel opens BPT Live and runs these camera moves in order

@@ -24,7 +24,9 @@ window.frappe = {
   xcall(method, args, type) {
     const msgs = JSON.parse(args.messages);
     LOG.calls.push({method, type, n: msgs.length, roles: msgs.map(m => m.role).join(','), last: msgs.at(-1).content});
-    return new Promise(res => setTimeout(() => {
+    // ?tts=ok|gagal: the server has an ElevenLabs key, so each answer carries a voice token (bpt.suara.izinkan)
+    return new Promise(jawab => setTimeout(() => {
+      const res = (o) => jawab(P.get('tts') && o.ucapan ? {...o, suara: 'tkn-' + LOG.calls.length} : o);
       onRealtime({id: 'someone-else', langkah: 'WRONG'});
       onRealtime({id: args.request_id, langkah: 'Mencari di Retest Tabung…'});
       const laporan = msgs.at(-1).content.includes('laporan');
@@ -66,6 +68,17 @@ else {
 }
 Object.defineProperty(window, 'speechSynthesis', {configurable: true, value: {speak: (u) => LOG.spoken.push(u.text + '|' + u.lang), cancel() {}}});
 window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+// bpt.suara.ucap: ?tts=ok answers MP3 audio, ?tts=gagal a 417 (no credits, ElevenLabs down); Audio records what plays
+LOG.ucap = []; LOG.audio = []; LOG.jeda = 0;
+const fetchAsli = window.fetch;
+window.fetch = (url, opt) => {
+  if (!String(url).includes('bpt.suara.ucap')) return fetchAsli(url, opt);
+  LOG.ucap.push({token: JSON.parse(opt.body).token, csrf: opt.headers['X-Frappe-CSRF-Token']});
+  return new Promise(ok => setTimeout(() => ok(P.get('tts') === 'ok'
+    ? new Response(new Blob(['ID3'], {type: 'audio/mpeg'}), {headers: {'Content-Type': 'audio/mpeg'}})
+    : new Response('{"exc_type":"ValidationError"}', {status: 417, headers: {'Content-Type': 'application/json'}})), Number(P.get('tunda') || 50)));
+};
+window.Audio = class { constructor(src) { this.src = src; } play() { LOG.audio.push(this.src.slice(0, 5)); return Promise.resolve(); } pause() { LOG.jeda++; } };
 window.addEventListener('keydown', (e) => LOG.keysAtWindow.push(e.key));   // Frappe's shortcut listener lives here
 </script>
 <script src="asisten.bundle.js"></script>

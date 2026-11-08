@@ -110,7 +110,8 @@ The demo users have no password unless the developer opts this dev site in, befo
 `tools/masuk.sh <email>` opens BPT Live as one.
 
 Then `/run-checks all`. Asisten BPT needs an Anthropic key that the site's owner sets:
-`bench --site bpt.localhost set-config anthropic_api_key …`.
+`bench --site bpt.localhost set-config anthropic_api_key …`. Its spoken voice (ElevenLabs), optionally,
+`elevenlabs_api_key` the same way.
 
 ## 5. Tools and Claude Code on this machine
 

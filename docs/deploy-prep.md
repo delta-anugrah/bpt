@@ -64,7 +64,11 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - `bench --site <site> set-config anthropic_api_key <key>`. A workspace-scoped key, with a spend limit set on that
   workspace in the Anthropic Console. Without it the app works but the assistant can't answer.
 - It reads only (four locks, `.claude/rules/asisten.md`); keep `asisten._check` green after any change near it.
-- Voice uses the browser's Web Speech API: Chrome, over HTTPS (browsers block the microphone on plain HTTP).
+- Voice input uses the browser's Web Speech API: Chrome, over HTTPS (browsers block the microphone on plain HTTP).
+- Spoken answers (optional): `bench --site <site> set-config elevenlabs_api_key <key>` (`make api-key` locally), an
+  ElevenLabs key allowed Text to Speech only, with a credit limit. They come in ElevenLabs' voice Charlie on Eleven v4, or Bian on a paid plan (`bpt/suara.py`,
+  Abel 2026-11-08); without the key, or on any failure, in the browser's own voice. The spoken text (at most 300
+  characters per answer) goes to ElevenLabs, a third party: list it in the PDP/DPIA material. Off on the on-prem copy.
 
 ## Data and users
 

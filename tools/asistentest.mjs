@@ -222,6 +222,33 @@ try {
   check(!page.errs.length, 'no console errors (voice, closed): ' + page.errs);
   await page.close();
 
+  // ElevenLabs' voice (bpt.suara.ucap, Abel 2026-11-08): the answer's token plays the server's audio instead of the browser's
+  // voice; a failed call falls back to the browser's voice; mute while the audio loads plays nothing
+  const ucapkan = async (page, u, n) => { await page.evaluate(u => (window.UCAP = u), u); await page.keyboard.press('AltRight'); await idle(page, n); };
+  page = await open('?voice=1&tts=ok');
+  await ucapkan(page, 'ke stasiun 5', 1);
+  await page.waitForFunction(() => LOG.audio.length === 1, null, {timeout: 3000}).catch(() => {});
+  let t = await page.evaluate(() => ({ucap: LOG.ucap, audio: LOG.audio, spoken: LOG.spoken}));
+  check(t.ucap.length === 1 && t.ucap[0].token === 'tkn-1' && t.ucap[0].csrf === 'tok-123' && t.audio.join() === 'blob:' && !t.spoken.length,
+    'a spoken answer with a token plays its audio, not the browser voice: ' + JSON.stringify(t));
+  check(!page.errs.length, 'no console errors (ElevenLabs): ' + page.errs);
+  await page.close();
+  page = await open('?voice=1&tts=gagal');
+  await ucapkan(page, 'ke stasiun 5', 1);
+  await page.waitForFunction(() => LOG.spoken.length === 1, null, {timeout: 3000}).catch(() => {});
+  t = await page.evaluate(() => ({ucap: LOG.ucap.length, audio: LOG.audio, spoken: LOG.spoken}));
+  check(t.ucap === 1 && !t.audio.length && t.spoken.join() === 'Menuju stasiun 5.|id-ID', 'a failed voice call falls back to the browser voice: ' + JSON.stringify(t));
+  check(!page.errs.length && !(await S(page, `return r.querySelectorAll('.msg.err').length`)), 'no error shown for a failed voice call: ' + page.errs);
+  await page.close();
+  page = await open('?voice=1&tts=ok&tunda=800');
+  await ucapkan(page, 'ke stasiun 5', 1);
+  await page.waitForFunction(() => LOG.ucap.length === 1, null, {timeout: 3000}).catch(() => {});
+  await S(page, `r.getElementById('mute').click()`);
+  await page.waitForTimeout(1000);
+  t = await page.evaluate(() => ({ucap: LOG.ucap.length, audio: LOG.audio, spoken: LOG.spoken}));
+  check(t.ucap === 1 && !t.audio.length && !t.spoken.length, 'mute while the audio loads plays nothing: ' + JSON.stringify(t));
+  await page.close();
+
   // Safari quirks: an error with no "end" must not leave the mic stuck; a result never marked final is still sent
   page = await open('?voice=1&sr=error');
   await page.keyboard.press('AltRight');
