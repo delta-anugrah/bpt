@@ -22,10 +22,11 @@ final; the panel handles both). Firefox has none yet.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
-  translation), which the answers must use. `ringkasan_bpt` without a plant summarises each BPT, ranked by cylinders
-  processed, pass rate to 2 decimals (rounded to 1, three BPTs looked tied); `kendali_twin` takes an optional `bpt`,
-  which makes BPT Live switch to that BPT. `public/js/asisten.bundle.js` holds the panel, loaded through
-  `app_include_js`; the chat panel is at most 480 x 760 px, narrower on a small screen (Samuel via Abel 2026-11-09).
+  translation), which the answers must use, and the latest day with retests (`dasbor.hari_terakhir`). `ringkasan_bpt`
+  without a plant summarises each BPT, ranked by cylinders processed, pass rate to 2 decimals (rounded to 1, three BPTs
+  looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live switch to that BPT.
+  `public/js/asisten.bundle.js` holds the panel, loaded through `app_include_js`; the chat panel is at most 480 x 760
+  px, narrower on a small screen (Samuel via Abel 2026-11-09).
 - While an answer is on its way the panel lists the steps so far (Samuel via Abel 2026-11-09: people didn't know what it
   was doing): "Memahami pertanyaan…" first, then each tool's `_langkah` text sent over realtime (`bpt_asisten`, this
   `request_id` only), plus "Menulis ringkasan laporan…" after `buat_laporan`; done steps ticked, the current one
@@ -69,6 +70,11 @@ final; the panel handles both). Firefox has none yet.
   the PDF).
   - Claude only describes the sections; the server runs each query, so every number in a file comes from the
     database. Claude's answer becomes the summary.
+  - Speed (Abel 2026-11-09): `SYSTEM` makes `buat_laporan` the first tool of a report, never `ringkasan_bpt` or
+    `cari_data` to fetch the figures first; its result carries every section's figures for the summary, and the context
+    message names the latest day with retests (`dasbor.hari_terakhir`). Four real report questions, three runs: tool
+    rounds 4/3/2/2 → mostly 1, about 9.4 s → 6.8 s, every section equal to SQL. A summary from `ringkasan_bpt` had
+    given other afkir counts than the report.
   - Files are built in memory and downloaded; nothing is saved. `unduh` re-checks the spec, which comes back from
     the browser.
   - Template (Samuel via Abel 2026-11-09: clean, professional, every fact on the page): a cover with the facts
