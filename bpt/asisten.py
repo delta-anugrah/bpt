@@ -869,7 +869,8 @@ def _keterangan(doctype, filters) -> str:
 			kata += _baca_daftar(doctype, {f: syarat})
 		except Exception:  # a child-table field or an odd value: still say it, plainly
 			kata += [f"{f} {op} {v}" for op, v in syarat]
-	return " · ".join([f"Sumber: {_label_id(doctype)}", *kata])
+	# a control character in a typed filter value broke the xlsx/pptx write with a 500 (leak hunt 2026-11-09)
+	return ILLEGAL_CHARACTERS_RE.sub("", " · ".join([f"Sumber: {_label_id(doctype)}", *kata]))
 
 
 def _sampul_bpt(terlihat) -> str:
@@ -1985,6 +1986,9 @@ def _check_laporan(snap, pf):
 		l2 = isi(dua)
 		assert l2["cakupan"] == pf and l2["bpt"] == pf.upper() and l2["periode"] == _rentang(minggu, hari), l2["periode"]
 		assert l2["bagian"][0]["keterangan"] == f"Sumber: Retest Tabung · BPT: {pf} · Tanggal: {_rentang(minggu, hari)}", l2["bagian"][0]["keterangan"]
+		ket = _keterangan("Retest Tabung", [["name", "like", "RTB\x01%"]])  # a control character: xlsx/pptx raised
+		assert "\x01" not in ket and "RTB" in ket, ket
+		berkas.xlsx({**l2, "bagian": [{**l2["bagian"][0], "keterangan": ket}]})
 		dua["bagian"][1]["data"]["filters"] = satu[1:]  # one section without the BPT: the cover falls back
 		l2 = isi(dua)
 		assert l2["cakupan"] == _sampul_bpt(frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")})) and l2["periode"], l2
