@@ -2070,8 +2070,6 @@ def _check_laporan(snap, pf):
 		# call falls back to the answer's start (fake client: no API call)
 		from types import SimpleNamespace
 
-		import httpx
-
 		dikirim, jawab = [], ["**Ringkas:** 36 afkir. " + "Kalimat lagi. " * 60]
 
 		class Klien:
@@ -2079,7 +2077,8 @@ def _check_laporan(snap, pf):
 				def create(**kw):
 					dikirim.append(kw)
 					if jawab[0] is None:
-						raise anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
+						# made without its request: the SDK's HTTP package differs by version (httpx, then httpx2)
+						raise anthropic.APIConnectionError.__new__(anthropic.APIConnectionError)
 					return SimpleNamespace(
 						content=[SimpleNamespace(type="text", text=jawab[0])],
 						usage=SimpleNamespace(input_tokens=5, output_tokens=7),
