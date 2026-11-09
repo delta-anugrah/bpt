@@ -141,6 +141,31 @@ const CONTOH = [
 	"Bandingkan jumlah afkir per alasan selama seminggu terakhir.",
 ];
 
+const FORMAT_UNDUH = [["xlsx", "Excel"], ["pdf", "PDF"], ["pptx", "PowerPoint"]];
+
+// "download excel", "unduh pdf dan ppt", spoken or typed (Abel 2026-11-09). Alone it downloads the last report in the
+// chat, with no question to the server; inside a question ("buat laporan … terus download excel") the files come once
+// that report is made. Returns null, or {format: [...], saja: true when nothing but the command was said}.
+const UNDUH_KATA = /\b(?:down\s?load\w*|donlot\w*|(?:di|meng)?unduh\w*)\b/gi;
+const UNDUH_FORMAT = [
+	["xlsx", /\b(?:excel|eksel|xlsx?|spreadsheet)(?:nya)?\b/gi],
+	["pdf", /\bpdf(?:nya)?\b/gi],
+	["pptx", /\b(?:pptx?|power\s?point|powerpoin|slide)(?:nya)?\b/gi],
+];
+// words that may sit around the command alone; any other word makes it a question for the server
+const UNDUH_SISA =
+	/\b(?:tolong|coba|dong|ya|yah|aja|saja|deh|sih|bro|bang|kak|pak|bu|mas|mbak|lagi|juga|sekarang|semua\w*|dan|sama|serta|terus|lalu|file\w*|berkas\w*|laporan\w*|report\w*|nya|tadi|itu|ini|yang|terakhir|dalam|dlm|sebagai|format|jadi|ke|versi|bentuk|please)\b/gi;
+function mintaUnduh(text) {
+	const ada = (re) => text.search(re) >= 0; // search ignores a /g regex's lastIndex
+	if (!ada(UNDUH_KATA)) return null;
+	const format = UNDUH_FORMAT.filter(([, re]) => ada(re)).map(([f]) => f);
+	if (!format.length) return null;
+	let sisa = text.replace(UNDUH_KATA, " ");
+	for (const [, re] of UNDUH_FORMAT) sisa = sisa.replace(re, " ");
+	sisa = sisa.replace(UNDUH_SISA, " ").replace(/[\s,.!?&+/-]+/g, "");
+	return { format, saja: !sisa };
+}
+
 // voice: a tap of the right Option key (right Alt elsewhere) on its own, labelled with the key's own symbol on a Mac
 const KEY = window.frappe?.utils?.is_mac?.() ? "ketuk ⌥ kanan" : "ketuk Alt kanan";
 
@@ -194,7 +219,8 @@ function mount() {
 	const bisaDengar = !!SR && window.isSecureContext;
 	if (!bisaDengar) mic.hidden = true;
 
-	let history = [], busy = false, reqId = null, rec = null, muted = false;
+	// terakhir: the last report's buttons; detached once the chat is cleared, so isConnected tells if it is still there
+	let history = [], busy = false, reqId = null, rec = null, muted = false, terakhir = null;
 	try {
 		muted = localStorage.getItem("bpt-asisten-senyap") === "1";
 	} catch (e) {}
@@ -316,13 +342,15 @@ function mount() {
 		salin.onclick = () => frappe.utils.copy_to_clipboard(r.markdown); // also works on a plain-http Desk
 		acts.appendChild(salin);
 		if (r.laporan) {
-			for (const [format, label] of [["xlsx", "Excel"], ["pdf", "PDF"], ["pptx", "PowerPoint"]]) {
+			for (const [format, label] of FORMAT_UNDUH) {
 				const b = document.createElement("button");
 				b.type = "button";
 				b.textContent = label;
+				b.dataset.format = format;
 				b.onclick = () => unduh(b, r.laporan, format);
 				acts.appendChild(b);
 			}
+			terakhir = acts;
 		}
 		d.appendChild(acts);
 		scroll();
@@ -430,6 +458,30 @@ function mount() {
 	// "jawab pakai suara", "bacakan": a typed question asking for a spoken answer (Abel 2026-11-09)
 	const MINTA_SUARA = /\b(?:pake|pakai|pakek|dengan|lewat|via)\s+suara\b|\bsuarakan\b|\bbacakan\b/i;
 
+	// The pill shows a short answer for a few seconds when the chat is closed (a spoken question)
+	function sekilas(t) {
+		if (!t) return;
+		pill.textContent = t;
+		pill.classList.add("jawab");
+		setTimeout(() => pill.textContent === t && status(""), 6000);
+	}
+
+	// "download excel" alone: the last report's own buttons, so the file is the one on screen
+	function unduhTerakhir(format, suara) {
+		const tutupan = !panel.classList.contains("open");
+		let t;
+		if (!terakhir?.isConnected) {
+			t = "Belum ada laporan di chat ini. Minta dulu, misalnya: buat laporan retest minggu ini.";
+			bubble("b", t);
+			if (suara) buka();
+		} else {
+			t = `Mengunduh laporan terakhir sebagai ${format.map((f) => FORMAT_UNDUH.find(([k]) => k === f)[1]).join(" dan ")}.`;
+			bubble("b", t);
+			for (const f of format) terakhir.querySelector(`[data-format="${f}"]`)?.click();
+		}
+		if (suara && tutupan) sekilas(t);
+	}
+
 	async function kirimTanya(text, suara) {
 		text = (text || "").trim();
 		if (!text || busy) return;
@@ -440,6 +492,8 @@ function mount() {
 		}
 		diam();
 		bubble("u", text);
+		const minta = mintaUnduh(text);
+		if (minta?.saja) return unduhTerakhir(minta.format, suara); // not in history: it is no question for the model
 		history.push({ role: "user", content: text });
 		let h = history.slice(-12);
 		if (h[0].role !== "user") h = h.slice(1);
@@ -448,7 +502,7 @@ function mount() {
 		reqId = Math.random().toString(36).slice(2);
 		status("");
 		langkah("Memahami pertanyaan…");
-		let sekilas = "";
+		let pendek = "";
 		try {
 			// the BPT open in BPT Live: a station move without a BPT runs there, so its names and count come from there
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
@@ -458,7 +512,7 @@ function mount() {
 			// a spoken question, maybe asked with the chat closed: it opens only for something to read (an error, a report,
 			// a table or chart). A move, a screen or a plain answer is spoken, and the pill shows it for a few seconds.
 			if (suara && (r.error || r.laporan || /<table|<svg/.test(r.html || ""))) buka();
-			else if (suara && !panel.classList.contains("open")) sekilas = r.ucapan || "";
+			else if (suara && !panel.classList.contains("open")) pendek = r.ucapan || "";
 			if (r.error) throw new Error(r.error);
 			// the text and the voice come together (Abel 2026-11-09: the voice started ~5 s after the text, it felt broken)
 			let blob = null;
@@ -468,6 +522,7 @@ function mount() {
 			}
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
+			if (minta && r.laporan) for (const f of minta.format) terakhir.querySelector(`[data-format="${f}"]`)?.click();
 			if (suara) bicara(r.ucapan, blob);
 			if (r.twin?.length) kendaliTwin(r.twin);
 			if (r.buka?.route) bukaHalaman(r.buka);
@@ -481,11 +536,7 @@ function mount() {
 			reqId = null;
 			kirim.disabled = mic.disabled = false;
 			status("");
-			if (sekilas) {
-				pill.textContent = sekilas;
-				pill.classList.add("jawab");
-				setTimeout(() => pill.textContent === sekilas && status(""), 6000);
-			}
+			sekilas(pendek);
 		}
 	}
 

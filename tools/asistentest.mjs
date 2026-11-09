@@ -134,10 +134,25 @@ try {
     'downloads POST the spec as a string with the CSRF header: ' + JSON.stringify(posts));
   check((await S(page, `return [...r.querySelectorAll('.acts button')].filter(b => b.disabled).length`)) === 0, 'buttons are enabled again');
 
+  // "download excel" alone (Abel 2026-11-09): the last report's file, no question to the server, nothing in history
+  await page.locator('#q').fill('download excel dan PDF-nya dong');
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 50 && posts.length < 4; i++) await page.waitForTimeout(100);  // posts is counted here, not in the page
+  check((await page.evaluate(() => LOG.calls.length)) === 5 && posts.slice(2).map(p => p.format).join() === 'xlsx,pdf',
+    'a spoken/typed download command fetches the last report, no tanya call: ' + JSON.stringify(posts.slice(2)));
+  check(await S(page, `return [...r.querySelectorAll('.msg.b:not(.err)')].at(-1).textContent === 'Mengunduh laporan terakhir sebagai Excel dan PDF.'`), 'the panel says what it downloads');
+  // inside a question: the report is made, then its PDF comes by itself
+  const [auto] = await Promise.all([
+    page.waitForEvent('download', {timeout: 5000}),
+    page.locator('#q').fill('buat laporan afkir terus download pdf').then(() => page.keyboard.press('Enter')),
+  ]);
+  await idle(page, 6);
+  check(auto.suggestedFilename() === 'Afkir-2026-10-16.pdf' && posts.at(-1).format === 'pdf', 'a report asked with "download pdf" downloads its PDF once made');
+
   // camera moves: the panel opens BPT Live from another page, waits for the twin, then runs the moves in order
   await page.locator('#q').fill('tunjukkan stasiun 5 lalu zoom');
   await page.keyboard.press('Enter');
-  await idle(page, 6);
+  await idle(page, 7);
   await page.waitForFunction(() => LOG.twin.length === 2, null, {timeout: 6000}).catch(() => {});
   const tw = await page.evaluate(() => ({routes: LOG.routes, twin: LOG.twin}));
   check(tw.routes.join() === 'bpt-live' && JSON.stringify(tw.twin) === '[{"aksi":"stasiun","stasiun":5},{"aksi":"zoom_masuk","kali":2}]',
@@ -147,8 +162,13 @@ try {
   await S(page, `r.getElementById('baru').click()`);
   await page.locator('#q').fill('lagi');
   await page.keyboard.press('Enter');
-  await idle(page, 7);
+  await idle(page, 8);
   check((await page.evaluate(() => LOG.calls.at(-1).roles)) === 'user', 'Percakapan baru clears the history');
+  const nPost = posts.length;
+  await page.locator('#q').fill('download pdf');
+  await page.keyboard.press('Enter');
+  check(await S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).textContent.startsWith('Belum ada laporan di chat ini.')`) && posts.length === nPost
+    && (await page.evaluate(() => LOG.calls.length)) === 8, 'after a new conversation "download pdf" says there is no report and downloads nothing');
   await S(page, `r.getElementById('tutup').click()`);
   check(!(await S(page, `return r.querySelector('.panel').classList.contains('open')`)), 'close hides the panel');
   check(!page.errs.length, 'no console errors (chat): ' + page.errs);
