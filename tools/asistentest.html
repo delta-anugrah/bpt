@@ -23,7 +23,7 @@ window.frappe = {
   realtime: {on: (ev, fn) => ev === 'bpt_asisten' && (onRealtime = fn)},
   xcall(method, args, type) {
     const msgs = JSON.parse(args.messages);
-    LOG.calls.push({method, type, n: msgs.length, roles: msgs.map(m => m.role).join(','), last: msgs.at(-1).content});
+    LOG.calls.push({method, type, n: msgs.length, roles: msgs.map(m => m.role).join(','), last: msgs.at(-1).content, bicara: args.bicara});
     // ?tts=ok|gagal: the server has an ElevenLabs key, so each answer carries a voice token (bpt.suara.izinkan)
     return new Promise(jawab => setTimeout(() => {
       const res = (o) => jawab(P.get('tts') && o.ucapan ? {...o, suara: 'tkn-' + LOG.calls.length} : o);

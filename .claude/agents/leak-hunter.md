@@ -54,6 +54,8 @@ Check every change against the bypass classes found so far:
     from the browser), taken with one GETDEL so a racing request makes no second call; the per-user hourly cap
     `BATAS_JAM` holds; the ElevenLabs key lives only in a local named `*_key`, every exception around the call is
     caught, so no error snapshot or log line shows it; `_wajib_aktif` refuses on the copy.
+    `tanya`'s `bicara` is only a flag that turns speech on: the spoken text is built on the server from the answer
+    (`_ucapan`, `_ringkas_ucapan`, whose Claude call sends only the answer text and has no tools), never from the browser.
 11. Scope writes: only `peran.atur`, `atur_mor` and `_tulis` write User Permissions, and the cache is cleared after
     commit.
 12. Request order (`replikasi/auth.py`): `before_request` (`blokir.tolak`, `peran.saring`) runs before `validate_auth`
