@@ -16,8 +16,9 @@ ROLE = "BPT User"
 OPERATOR = "operator@sumedang.test"
 PERTAMINA_USER = "pertamina@contoh.test"
 MOR_USER = "mor3@contoh.test"
-# The sample BPTs (DATA CONTOH): one per Pertamina MOR, one company each (stok: one gudang per company). SMD is the
-# original. `bagian`: the BPT's share of seed_demo's daily volume, so the eight don't all show the same totals.
+# The sample BPTs (DATA CONTOH): eight base ones, one per Pertamina MOR, plus 24 small ones (4 per MOR in all); one
+# company each (stok: one gudang per company). SMD is the original. `bagian`: the BPT's share of seed_demo's daily
+# volume, so they don't all show the same totals.
 _S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None: {  # noqa: E731
 	"pf": pf, "kode": kode, "company": pf, "kota": kota, "wilayah": wilayah, "mor": mor, "lintang": lintang,
 	"bujur": bujur, "seed": seed, "bagian": bagian, "pemilik": pemilik, "operator": operator,

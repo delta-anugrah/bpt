@@ -928,7 +928,7 @@ def _check():
 
 		def sidebar_bpt(user):
 			frappe.set_user(user)
-			b = frappe._dict(workspace_sidebar_item={"bpt": {"items": [{"link_to": "Plant Floor"}, {"link_to": "Company"}]},
+			b = frappe._dict(workspace_sidebar_item={"bpt": {"items": [{"link_to": "Plant Floor"}, {"link_to": "Company"}, {"link_to": "Mesin Demo"}]},
 				"laporan": {}}, docs=[])
 			boot(b)
 			return [i["link_to"] for i in b.workspace_sidebar_item.get("bpt", {}).get("items", [])]
@@ -943,7 +943,7 @@ def _check():
 		for user in (setup.PERTAMINA_USER, setup.MOR_USER):
 			assert not frappe.has_permission("Company", "read", user=user), f"{user} reads Company"
 		with konfig_uji(bpt_mode="tunggal"):
-			assert sidebar_bpt("Administrator") == ["Plant Floor", "Company"], "Administrator lost Perusahaan (Paket)"
+			assert sidebar_bpt("Administrator") == ["Plant Floor", "Company", "Mesin Demo"], "Administrator lost Perusahaan (Paket) or Mesin Demo"
 		for m in ("sumber", "salinan", "Salinan"):  # an unknown mode too: fail closed
 			with konfig_uji(bpt_mode=m):
 				assert sidebar_bpt("Administrator") == ["Plant Floor"], f"mode {m} shows Perusahaan (Paket)"

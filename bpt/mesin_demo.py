@@ -88,16 +88,26 @@ def _jalan(jeda: float = JEDA) -> int:
 	d = frappe.get_single(DT)
 	if not d.aktif:
 		return 0
-	if not d.sampai or now_datetime() >= get_datetime(d.sampai) or not _bpt_sah(d.plant_floor):
+	harian = (
+		mesin.batas_harian()
+	)  # the site's own cap, like a real machine's (fail closed: a broken one stops it)
+	if (
+		not d.sampai
+		or now_datetime() >= get_datetime(d.sampai)
+		or not _bpt_sah(d.plant_floor)
+		or harian is None
+	):
 		_matikan()
 		return 0
 	pf, seri, nomor, terkirim = d.plant_floor, d.seri, d.berikut or 1, d.terkirim or 0
 	stasiun = mesin._stasiun(pf)
-	jaga = frappe._dict(user=PENGIRIM, plant_floor=pf, harian=mesin.BATAS_HARIAN, tabung_baru=0)
+	jaga = frappe._dict(user=PENGIRIM, plant_floor=pf, harian=harian, tabung_baru=0)
 	hari, baru, tolak = {}, 0, {}
 	porsi = [d.per_menit // BAGIAN + (i < d.per_menit % BAGIAN) for i in range(BAGIAN)]
 	for i, n in enumerate(porsi):
 		if i:
+			# shortcut: holds a worker ~46 s a minute while on (the demo has one worker for every queue, so other jobs
+			# wait under a minute); the switch is on only during a demo. Upgrade to one burst per job if that matters.
 			time.sleep(jeda)
 			# switched off, or turned on again (a new seri) while this run slept: stop without writing
 			if str(_nilai("aktif") or "0") != "1" or str(_nilai("seri")) != str(seri):
@@ -178,6 +188,18 @@ def _check():
 			"Retest Tabung", filters={"id_mesin": f"{PENGIRIM}:TIRUAN-{seri}-1"}, fields=["status", "tanggal"]
 		)
 		assert r and str(r[0].tanggal) == frappe.utils.today(), r
+
+		# the site's daily machine cap applies (leak hunt 2026-11-09): a cap below today's count stores nothing
+		with konfig_uji(bpt_mesin_batas_harian=1):
+			assert _jalan(jeda=0) == 0, "the demo ignored bpt_mesin_batas_harian"
+		with konfig_uji(bpt_mesin_batas_harian="rusak"):
+			assert _jalan(jeda=0) == 0 and str(_nilai("aktif")) != "1", "a broken cap did not switch it off"
+		simpan(**dasar)
+		# a BPT that stops being sample data while running (a real bengkel) is never written: the run switches off
+		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 0)
+		assert _jalan(jeda=0) == 0 and str(_nilai("aktif")) != "1", "a non-sample BPT was written"
+		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 1)
+		simpan(**dasar)
 
 		frappe.db.set_single_value(DT, "sampai", add_to_date(now_datetime(), minutes=-1))
 		assert _jalan(jeda=0) == 0 and str(_nilai("aktif")) != "1", "an expired run did not switch off"
