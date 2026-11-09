@@ -108,6 +108,20 @@ try {
   await idle(page, 5);
   const card = await S(page, `const m = [...r.querySelectorAll('.msg.b')].at(-1); return {svg: !!m.querySelector('svg'), buttons: [...m.querySelectorAll('.acts button')].map(b => b.textContent)}`);
   check(card.svg && card.buttons.join() === 'Salin,Excel,PDF,PowerPoint', 'report card: chart and Excel/PDF/PowerPoint buttons: ' + JSON.stringify(card));
+  // the chat shows a chart alone and 10 rows of a table; a click opens the section large with every row
+  const terlihat = `const m = [...r.querySelectorAll('.log .msg.b')].at(-1), sec = m.querySelectorAll('section'), vis = el => el && getComputedStyle(el).display !== 'none';`;
+  const chat = await S(page, `${terlihat} return {tabelGrafik: vis(sec[0].querySelector('table')), baris: [...sec[1].querySelectorAll('tbody tr')].filter(vis).length, lagi: sec[1].querySelector('.lagi')?.textContent}`);
+  check(!chat.tabelGrafik && chat.baris === 10 && chat.lagi === '10 dari 15 baris · klik tabel untuk melihat semua', 'chat preview: chart alone, 10 of 15 rows: ' + JSON.stringify(chat));
+  await S(page, `[...r.querySelectorAll('.log .msg.b')].at(-1).querySelectorAll('section')[1].querySelector('table').click()`);
+  const besar = await S(page, `const l = r.getElementById('lebar'), vis = el => getComputedStyle(el).display !== 'none'; return {buka: !l.hidden, baris: [...l.querySelectorAll('tbody tr')].filter(vis).length, lagi: !!l.querySelector('.lagi'), fokus: r.activeElement?.id}`);
+  check(besar.buka && besar.baris === 15 && !besar.lagi && besar.fokus === 'lebarTutup', 'table click opens the modal with all 15 rows: ' + JSON.stringify(besar));
+  await page.keyboard.press('Escape');
+  check(await S(page, `return r.getElementById('lebar').hidden && r.activeElement?.tagName === 'TABLE'`), 'Esc closes the modal and focus goes back to the table');
+  await S(page, `[...r.querySelectorAll('.log .msg.b')].at(-1).querySelector('section svg').dispatchEvent(new MouseEvent('click', {bubbles: true, composed: true}))`);
+  check(await S(page, `const l = r.getElementById('lebar'), t = l.querySelector('table'); return !l.hidden && !!l.querySelector('svg') && t && getComputedStyle(t).display !== 'none'`), 'chart click opens the modal with the chart and its table');
+  await page.screenshot({path: OUT + 'asisten_modal.jpg', type: 'jpeg', quality: 85});
+  await S(page, `r.getElementById('lebar').click()`);
+  check(await S(page, `return r.getElementById('lebar').hidden`), 'a click outside closes the modal');
   const [download] = await Promise.all([
     page.waitForEvent('download', {timeout: 5000}),
     S(page, `[...[...r.querySelectorAll('.msg.b')].at(-1).querySelectorAll('.acts button')].find(b => b.textContent === 'PDF').click()`),

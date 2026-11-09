@@ -78,6 +78,10 @@ final; the panel handles both). Firefox has none yet.
     laporan" table; the PDF has a running header and zebra tables. The cover's Cakupan is the one BPT every section
     filters by, else the BPTs the reader sees; Periode the one `tanggal` between every section shares, else none
     (`_sama`). Logos are scaled once to print size (`laporan._logo`): files went from ~250 KB to ~100 KB.
+  - The chat preview (`laporan.pratinjau`) carries every section with all its rows (at most `MAX_ROWS`, 200; ~180 KB
+    for 8x200). The panel shows a chart alone and a table's first 10 rows ("10 dari N baris · klik tabel untuk melihat
+    semua"); a click or Enter on the chart or table opens the section large (`#lebar`, `perbesar`), chart plus its
+    table with every row; Esc, the X or a click outside closes it (Abel 2026-11-09: "+N baris lagi" confused users).
   - The cover's facts (`laporan.info_sampul`) and DATA CONTOH are filled by the server, never by Claude. Excel strings are forced to `data_type "s"`, and
     PowerPoint chart categories starting with `=` or `{` get a `'`, so no formula runs. WeasyPrint only fetches
     `data:` URLs.

@@ -153,37 +153,37 @@ def svg_grafik(b) -> str:
 	return "".join(out) + "</svg>"
 
 
-def html_bagian(b, max_rows: int, tabel_grafik: bool = True, nomor: int | None = None) -> str:
+def html_bagian(b, max_rows: int, nomor: int | None = None) -> str:
 	"""One section as HTML: heading, source and filters, chart and table, every value escaped (the PDF body and the chat
 	preview)."""
 	no = f"<span class='no'>{nomor}</span>" if nomor else ""
 	out = [f"<section><h2>{no}{html.escape(b['judul'])}</h2>"]
 	if b.get("keterangan"):
 		out.append(f"<p class='ket'>{html.escape(b['keterangan'])}</p>")
-	grafik = b["tampil"] != "tabel"
-	if grafik:
+	if b["tampil"] != "tabel":
 		out.append(svg_grafik(b))
-	if not grafik or tabel_grafik:
-		kanan = ' style="text-align:right"'
-		out.append("<table><thead><tr>")
-		out += [f"<th{kanan if b['angka'][j] else ''}>{html.escape(k)}</th>" for j, k in enumerate(b["kolom"])]
-		out.append("</tr></thead><tbody>")
-		for r in b["baris"][:max_rows]:
-			out.append(
-				"<tr>" + "".join(f"<td{kanan if b['angka'][j] else ''}>{html.escape(sel(b, j, v))}</td>" for j, v in enumerate(r)) + "</tr>"
-			)
-		out.append("</tbody></table>")
-		catatan = [f"+{angka(b['jumlah'] - max_rows)} baris lagi"] if b["jumlah"] > max_rows else []
-		if b["terpotong"]:
-			catatan.append(f"hanya {angka(b['jumlah'])} baris pertama")
-		if catatan:
-			out.append(f'<p class="catatan">{html.escape(" · ".join(catatan))}</p>')
+	kanan = ' style="text-align:right"'
+	out.append("<table><thead><tr>")
+	out += [f"<th{kanan if b['angka'][j] else ''}>{html.escape(k)}</th>" for j, k in enumerate(b["kolom"])]
+	out.append("</tr></thead><tbody>")
+	for r in b["baris"][:max_rows]:
+		out.append(
+			"<tr>" + "".join(f"<td{kanan if b['angka'][j] else ''}>{html.escape(sel(b, j, v))}</td>" for j, v in enumerate(r)) + "</tr>"
+		)
+	out.append("</tbody></table>")
+	catatan = [f"+{angka(b['jumlah'] - max_rows)} baris lagi"] if b["jumlah"] > max_rows else []
+	if b["terpotong"]:
+		catatan.append(f"hanya {angka(b['jumlah'])} baris pertama")
+	if catatan:
+		out.append(f'<p class="catatan">{html.escape(" · ".join(catatan))}</p>')
 	return "".join(out) + "</section>"
 
 
 def pratinjau(lap) -> str:
-	"""The report as it shows in the chat: charts, and the first rows of each table."""
-	return f"<h3>{html.escape(lap['judul'])}</h3>" + "".join(html_bagian(b, 10, tabel_grafik=False) for b in lap["bagian"])
+	"""The report as it shows in the chat: every section with all its rows (at most MAX_ROWS, 200). The panel shows a
+	chart alone and a table's first 10 rows, and opens a section large, every row, on a click (Abel 2026-11-09: "+N baris
+	lagi" confused users)."""
+	return f"<h3>{html.escape(lap['judul'])}</h3>" + "".join(html_bagian(b, len(b["baris"])) for b in lap["bagian"])
 
 
 @functools.cache
