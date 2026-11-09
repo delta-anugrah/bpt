@@ -64,7 +64,7 @@ final; the panel handles both). Firefox has none yet.
 - Spoken answers (`bpt/suara.py`, Samuel via Abel 2026-11-08: a male voice; the browser's Indonesian voice is female
   in Chrome and on macOS): ElevenLabs' premade voice Charlie (`SUARA`) on `MODEL` `eleven_v4` (`language_code` "id"
   only for the models in `BAHASA`). A free ElevenLabs account may use only premade voices through the API (a library
-  voice answers 402 `paid_plan_required`, and the panel falls back); Flash v2.5 and Multilingual v2 sounded bad with
+  voice answers 402 `paid_plan_required`, and the answer stays silent with "Suara tidak tersedia saat ini."); Flash v2.5 and Multilingual v2 sounded bad with
   Charlie (Abel 2026-11-08, for the demo). The Indonesian library voice Bian (`BIAN`) is far more natural: on a paid
   plan set `elevenlabs_voice_id` to it. The free plan is for personal use only. With site config `elevenlabs_api_key` set (`make api-key`; a key allowed Text to
   Speech only, with a credit limit), `tanya` returns `suara`, a one-time token from `suara.izinkan(ucapan)` (only when the panel sends `bicara` 1: a spoken question; a typed one gets no summary and no token, only the plain start of the answer, at most 300 characters, in `ucapan` for the pill), kept in
