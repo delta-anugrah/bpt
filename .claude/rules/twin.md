@@ -77,7 +77,7 @@ bengkel's numbers never appear under another name, Abel 2026-11-06), with its nu
 moved by up to 0.6 points, so MOR 3's tabung total is the sum of ~93 BPTs. Entering a copy reads the template's
 `twin_snapshot` and `salin` puts it under the copy's name on the 18-station twin, without record links (recent lists empty,
 no Workstation link). They are not records: the Asisten, Laporan and lists don't know them, and nothing subscribes to
-them. Real company names carry invented numbers and no mark (Jesse chose "no mark"). A registered PT and a site are the
+them (no room of their own: a copy's twin rides its template's, see Live updates). Real company names carry invented numbers and no mark (Jesse chose "no mark"). A registered PT and a site are the
 same BPT when their names fold alike (`peta.js` `lipat`, as `bengkel.lipat_nama`: spaces collapsed, upper case), so a
 bengkel registered from the list replaces its copy and its glass dot. A Pertamina MOR user gets only its own
 MOR's copies; mor3 now lands on the MOR 3 map. The 13 without coordinates only count: a MOR's BPT count is the larger of
@@ -128,7 +128,9 @@ first (`dulukan`): with 32 BPTs a fixed order reached the open one after up to 7
 counted up meanwhile (Abel 2026-11-10). A dropped call is sent again on the next tick; `open_docs` holds only rooms
 really joined. On the map every BPT's event refetches `peta`, at most once per 3 s (Mesin Demo's Semua sends ~2 events
 a second, which a debounce would chase or never fire on). The open BPT rides in the URL (`?plant_floor=`, set by
-`masuk`, removed by `keMap`), so a refresh lands on it again instead of the map.
+`masuk`, removed by `keMap`), so a refresh lands on it again instead of the map. A map copy has no room: its twin
+follows its template's (`maya`, `sumberAktif`), refetching the template's snapshot and scaling it with `salin` as on
+entry, so a copy counts up too (Abel 2026-11-10 tried Mesin Demo on PT RAKKA ABADI JAYA, a copy of Sumedang).
 
 Desk caches page scripts (`bpt_live.js`) in the browser's localStorage until `bench clear-cache`, and a hard reload
 doesn't clear them. Bundles are hashed and reload fresh. So hooks other code depends on go in a bundle, never in the
