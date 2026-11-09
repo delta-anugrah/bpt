@@ -240,6 +240,15 @@ bpt.live.halaman = (host) => {
 	// show_alert renders HTML, and pf may come from the URL (?plant_floor=)
 	const tolak = (pf) => frappe.show_alert({ message: `BPT tidak ditemukan: ${frappe.utils.escape_html(String(pf))}`, indicator: "orange" });
 
+	// the open BPT rides in the URL (?plant_floor=, read back by tampil), so a refresh lands on it again instead of the
+	// map (Abel 2026-11-10); the map takes it off
+	const simpanUrl = (pf) => {
+		const u = new URL(location.href);
+		if (pf) u.searchParams.set("plant_floor", pf);
+		else u.searchParams.delete("plant_floor");
+		history.replaceState(history.state, "", u);
+	};
+
 	// one BPT at a time: dispose the old twin before mounting the next, so contexts never pile up
 	async function masuk(pf) {
 		if (busy || (twin && pf === aktif)) return;
@@ -275,6 +284,8 @@ bpt.live.halaman = (host) => {
 			geser();
 			tandaNonaktif(!salinan && !!sites.find((s) => s.name === pf)?.nonaktif);
 			aktif = last = snapshot.plant.name;
+			simpanUrl(pf);
+			dulukan(aktif);
 			tampilTombol();
 		} finally {
 			busy = false;     // free as soon as the clouds start to part: a tap during the reveal counts
@@ -295,6 +306,7 @@ bpt.live.halaman = (host) => {
 			twin.dispose();
 			twin = null;
 			aktif = null;
+			simpanUrl(null);
 			tandaNonaktif(false);
 			host.style.display = "none";
 			petaHost.style.display = "";
@@ -358,28 +370,54 @@ bpt.live.halaman = (host) => {
 		const pf = aktif;
 		if (pf) frappe.xcall("bpt.api.twin_snapshot", { plant_floor: pf }, "GET").then((s) => pf === aktif && twin?.update(s));
 	}, 400);
-	const segarPeta = frappe.utils.debounce(
-		() => frappe.xcall("bpt.api.peta", {}, "GET").then((d) => ((sites = denganSalinan(d.sites || [], mor, terdaftar)), peta?.update(sites))),
-		400
-	);
+	// the map hears every BPT: Mesin Demo's "Semua" sends ~2 events a second, which a debounce would either follow with
+	// ~2 api.peta calls a second or (longer) never fire at all; so at most one refetch every 3 s
+	let petaNanti = null;
+	const segarPeta = () => {
+		if (petaNanti) return;
+		petaNanti = setTimeout(() => {
+			petaNanti = null;
+			frappe.xcall("bpt.api.peta", {}, "GET").then((d) => ((sites = denganSalinan(d.sites || [], mor, terdaftar)), peta?.update(sites)));
+		}, 3000);
+	};
 	frappe.realtime.on("bpt_twin", (m) => {
 		if (!m) return;
 		if (twin && m.plant_floor === aktif) segarTwin();
 		else if (!twin && peta) segarPeta();
 	});
-	// every visible BPT's room once (not the copies': no Plant Floor); subscribe calls are throttled (1/s), so each goes out
-	// twice, 1.1 s apart
-	const langganan = () =>
-		sites.filter((s) => !s.maya).forEach((s, i) =>
-			[0, 1].forEach((n) => setTimeout(() => frappe.realtime.doc_subscribe("Plant Floor", s.name), (2 * i + n) * 1100))
-		);
+	// every visible BPT's room (not the copies': no Plant Floor). Frappe drops a doc_subscribe within 1 s of the last one,
+	// so they go out one per 1.1 s from a queue, the open BPT first: with 32 BPTs a fixed order reached the open one
+	// only after up to 70 s and its twin never counted up meanwhile (Abel 2026-11-10). A dropped call is simply sent
+	// again on the next tick (open_docs holds only the rooms really joined)
+	let antri = [], pompa = null;
+	const masukRoom = (n) => frappe.realtime.open_docs?.has(`Plant Floor:${n}`);
+	const jalanAntri = () => {
+		if (pompa) return;
+		const tick = () => {
+			antri = antri.filter((n) => !masukRoom(n));
+			if (!antri.length) return clearInterval(pompa), (pompa = null);
+			frappe.realtime.doc_subscribe("Plant Floor", antri[0]);
+		};
+		pompa = setInterval(tick, 1100);
+		tick();
+	};
+	const dulukan = (pf) => {
+		if (!pf || masukRoom(pf) || !sites.some((s) => s.name === pf && !s.maya)) return;
+		antri = [pf, ...antri.filter((n) => n !== pf)];
+		jalanAntri();
+	};
+	const langganan = (dulu) => {
+		antri = sites.filter((s) => !s.maya).map((s) => s.name);
+		jalanAntri();
+		dulukan(dulu);
+	};
 	// a reconnect (socket.io restart, sleep, network blip) gives a new socket with no rooms, while Frappe's open_docs still
 	// says subscribed and skips doc_subscribe: the twin stopped updating until a refresh (Abel 2026-11-06). So on every
 	// reconnect forget our rooms, join them again and refetch what changed meanwhile
 	// (the first connect too: joining a room twice is harmless)
 	frappe.realtime.on("connect", () => {
 		sites.filter((s) => !s.maya).forEach((s) => frappe.realtime.open_docs?.delete(`Plant Floor:${s.name}`));
-		langganan();
+		langganan(aktif);
 		if (twin) segarTwin();
 		else if (peta) segarPeta();
 	});
@@ -452,7 +490,7 @@ bpt.live.halaman = (host) => {
 					mor = d.mor || null;
 					terdaftar = d.terdaftar || [];
 					sites = denganSalinan(d.sites || [], mor, terdaftar);
-					langganan();
+					langganan(pf);
 					if (pf && boleh(pf)) return masuk(pf);
 					if (pf) tolak(pf);          // a link to someone else's BPT: their own view instead, not a blank page
 					if (sites.length >= 2) return petaAwal();

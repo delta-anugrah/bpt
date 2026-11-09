@@ -299,8 +299,10 @@ so use `python3.14`).
 - `bpt/mesin_demo.py` (Abel 2026-11-09): the demo switch, Single DocType **Mesin Demo** (System Manager; BPT sidebar,
   Mesin, `peran.SIDEBAR_ADMIN`: Administrator and System Managers, tunggal only). Aktif with **Semua BPT contoh** (`semua`,
   ticked by default, Abel 2026-11-09): every sample BPT gets `SEMUA_PER_BPT` (4) retests a minute (32 BPTs: 128); unticked,
-  one sample BPT gets `per_menit`. The cron `* * * * *` job `jalan` stores them in 4 parts 15 s apart (timed from the
-  run's start) through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing exposed), until its Durasi
+  one sample BPT gets `per_menit`. The cron `* * * * *` job `jalan` only enqueues `putar` (job id dedupe): a cron job
+  running ~1 min fired every 2 min, since a Scheduled Job Type without a log stamps `last_execution` at its end. `putar`
+  stores the minute's retests one by one, round robin over the BPTs and spread over `RENTANG` (56 s; Semua with 32 BPTs:
+  one every ~0.44 s, each BPT +1 every ~15 s), checking the switch every `CEK` (5 s), through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing exposed), until its Durasi
   (`durasi`: 30/60/120/180 menit, default 60, or Custom `durasi_menit` 10-720; a forgotten switch stops by itself) or the site's daily machine cap (`mesin.batas_harian`; Semua drops a
   BPT at its cap and stops when all are), then switches itself off; also on a broken cap value or a BPT no longer sample
   data (`bpt_data_contoh` 0; Semua skips it). Each run gets a new `seri` above the last. Retests from `tiruan.bangkit`
@@ -358,8 +360,9 @@ so use `python3.14`).
   - A factory is a Plant Floor; a station is a Workstation (`bpt_stasiun` 1–18).
   - Never set a Workstation `disabled`: ERPNext's status broadcast crashes on it. Use the status Off, Problem or Maintenance instead.
 - Page `bpt_live` (`/desk/bpt-live`) → `public/js/bpt_live.bundle.js` → `public/js/bpt_live/twin.js` (`twin14.js` for
-  SMD) and the map in `bpt_live/peta.js`. The bundle calls `doc_subscribe` on each visible BPT twice, 1.1 s apart,
-  because subscribes are throttled.
+  SMD) and the map in `bpt_live/peta.js`. The bundle joins each visible BPT's room from a queue, one
+  `doc_subscribe` per 1.1 s (subscribes are throttled), the open BPT first; the open BPT is kept in the URL
+  (`?plant_floor=`), so a refresh stays on it (`.claude/rules/twin.md`, Live updates).
 - Navigation:
   - `desktop_icon/bpt.json` and `workspace_sidebar/bpt.json`. BPT Live is first in the sidebar because the icon opens the
     first item. Laporan: `desktop_icon/laporan.json`, `workspace_sidebar/laporan.json` (Dasbor Proses first); Alokasi:

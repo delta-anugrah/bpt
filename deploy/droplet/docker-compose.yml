@@ -50,6 +50,7 @@ services:
         bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
         bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
         bench set-config -gp socketio_port $$SOCKETIO_PORT;
+        bench set-config -gp scheduler_tick_interval 60;
     environment:
       <<: *backend-env
     volumes:

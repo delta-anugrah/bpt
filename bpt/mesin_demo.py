@@ -18,13 +18,13 @@ from bpt.replikasi import mode
 
 DT = "Mesin Demo"
 PENGIRIM = "mesin-demo"  # the idempotency key's account part (`mesin._simpan`); not a User
-BAGIAN = 4  # bursts per minute, one every JEDA seconds: BPT Live's counter moves every 15 s
-JEDA = 15
+RENTANG = 56  # seconds a minute's retests are spread over, one by one (the next minute's job starts after it)
+CEK = 5  # seconds between checks of the switch (and the status fields on the form)
 PER_MENIT = (1, 60)
 # the Durasi choices (Abel 2026-11-09), in minutes; "Custom" takes `durasi_menit` within DURASI_MENIT
 DURASI = {"30 menit": 30, "60 menit": 60, "120 menit": 120, "180 menit": 180}
 DURASI_MENIT = (10, 720)
-KUNCI = "bpt_mesin_demo_jalan"  # one run at a time (a run takes ~46 s, the cron fires every minute)
+KUNCI = "bpt_mesin_demo_jalan"  # one minute at a time: the job id and a Redis lock (a run takes ~56 s)
 # "Semua BPT contoh" (Abel 2026-11-09: every BPT moves on the map, one tick to switch it on): a fixed rate per BPT,
 # one retest a burst (32 BPTs: 128 a minute, ~1 s of work a run; ~5 KB of database per retest, ~40 MB an hour)
 SEMUA_PER_BPT = 4
@@ -93,12 +93,27 @@ def _matikan() -> None:
 
 
 def jalan() -> None:
-	"""Cron every minute (hooks.py). Off, or outside mode tunggal: one cheap read and out. Never raises."""
+	"""Cron every minute (hooks.py). Off, or outside mode tunggal: one cheap read and out. On: hands the minute to
+	`putar` as its own job and returns at once. A Scheduled Job Type without a log stamps `last_execution` when the job
+	ends, so a cron job running ~1 min fired only every 2 minutes on the demo (2026-11-10); this one ends in
+	milliseconds. Needs the scheduler to tick every minute (`scheduler_tick_interval` 60, deploy/droplet). Never raises."""
 	try:
 		if mode() != "tunggal" or str(_nilai("aktif") or "0") != "1":
 			return
+		# one at a time: a minute still running keeps its job id, so this enqueue is skipped
+		frappe.enqueue("bpt.mesin_demo.putar", queue="default", job_id=KUNCI, deduplicate=True)
+	except Exception:
+		try:
+			frappe.log_error("BPT: mesin demo")
+		except Exception:
+			pass
+
+
+def putar() -> None:
+	"""One minute of retests (the job `jalan` enqueues). Never raises."""
+	try:
 		kunci = frappe.cache.make_key(KUNCI)
-		if not frappe.cache.set(kunci, 1, nx=True, ex=JEDA * BAGIAN - 2):
+		if not frappe.cache.set(kunci, 1, nx=True, ex=RENTANG * 2):
 			return
 		try:
 			_jalan()
@@ -112,8 +127,9 @@ def jalan() -> None:
 			pass
 
 
-def _jalan(jeda: float = JEDA) -> int:
-	"""One minute of retests in BAGIAN bursts. Returns how many were stored."""
+def _jalan(rentang: float = RENTANG) -> int:
+	"""One minute of retests, one at a time and spread evenly over `rentang` seconds (Abel 2026-11-10: BPT Live counts
+	up one by one, not in bursts). Returns how many were stored."""
 	d = frappe.get_single(DT)
 	if not d.aktif:
 		return 0
@@ -133,48 +149,51 @@ def _jalan(jeda: float = JEDA) -> int:
 			stasiun=mesin._stasiun(pf),
 			jaga=frappe._dict(user=PENGIRIM, plant_floor=pf, harian=harian, tabung_baru=0),
 			hari={},
-			# BPT j's share of burst i, shifted per BPT so every burst carries about the same load
-			porsi=[per // BAGIAN + ((i + j) % BAGIAN < per % BAGIAN) for i in range(BAGIAN)],
+			penuh=False,
 		)
-		for j, pf in enumerate(daftar)
+		for pf in daftar
 	]
-	baru, tolak, mulai = 0, {}, time.monotonic()
-	for i in range(BAGIAN):
-		if i:
-			# shortcut: holds a worker ~46 s a minute while on (the demo has one worker for every queue, so other jobs
-			# wait under a minute); the switch is on only during a demo. Upgrade to one burst per job if that matters.
-			# Timed from the run's start, so a slow burst never pushes the run past the minute's lock.
-			time.sleep(max(0.0, mulai + i * jeda - time.monotonic()))
-			# switched off, or turned on again (a new seri) while this run slept: stop without writing
-			if str(_nilai("aktif") or "0") != "1" or str(_nilai("seri")) != str(seri):
-				break
-		sekarang = datetime.now(tiruan.ZONA)
-		for t in tujuan:
-			for k in range(t.porsi[i]):
-				data, kode = mesin.periksa_retest(
-					tiruan.bangkit(seri, nomor, sekarang + timedelta(seconds=k)), t.pf
-				)
-				nomor += 1
-				h = (
-					{"hasil": "tolak", "alasan": kode}
-					if kode
-					else mesin._simpan(t.jaga, data, t.stasiun, t.hari)
-				)
-				if h["hasil"] == "baru":
-					baru += 1
-				elif h["hasil"] == "tolak":
-					tolak[h["alasan"]] = tolak.get(h["alasan"], 0) + 1
-					# this BPT's daily machine cap (mesin.batas_harian): done for today
-					if h["alasan"] == "batas-harian":
-						t.porsi = [0] * BAGIAN
-						break
+	# round robin: every BPT once, then again, `per` times; Semua with 32 BPTs: one retest every ~0.44 s, each BPT's
+	# counter +1 every ~15 s; one BPT at 20 a minute: +1 every ~2.8 s
+	urutan = [t for _ in range(per) for t in tujuan]
+	langkah = rentang / len(urutan)
+	baru, tolak, mulai, cek = 0, {}, time.monotonic(), time.monotonic()
+
+	def catat():
 		frappe.db.set_single_value(
 			DT, {"berikut": nomor, "terkirim": terkirim + baru, "terakhir": now_datetime()}
 		)
 		frappe.db.commit()
-		if not any(sum(t.porsi) for t in tujuan):  # every BPT at its cap: stop for today
-			_matikan()
-			break
+
+	for k, t in enumerate(urutan):
+		if t.penuh:
+			continue
+		# shortcut: holds the demo's one worker ~56 s a minute while on (other jobs wait under a minute); the switch is on
+		# only during a demo. Timed from the run's start, so slow saves never push the run past the minute.
+		time.sleep(max(0.0, mulai + k * langkah - time.monotonic()))
+		if time.monotonic() - cek >= CEK:
+			cek = time.monotonic()
+			catat()
+			# switched off, or turned on again (a new seri) meanwhile: stop without writing
+			if str(_nilai("aktif") or "0") != "1" or str(_nilai("seri")) != str(seri):
+				break
+		data, kode = mesin.periksa_retest(tiruan.bangkit(seri, nomor, datetime.now(tiruan.ZONA)), t.pf)
+		nomor += 1
+		h = {"hasil": "tolak", "alasan": kode} if kode else mesin._simpan(t.jaga, data, t.stasiun, t.hari)
+		if h["hasil"] == "baru":
+			baru += 1
+		elif h["hasil"] == "tolak":
+			tolak[h["alasan"]] = tolak.get(h["alasan"], 0) + 1
+			if (
+				h["alasan"] == "batas-harian"
+			):  # this BPT's daily machine cap (mesin.batas_harian): done for today
+				t.penuh = True
+				if all(x.penuh for x in tujuan):  # every BPT at its cap: stop for today
+					catat()
+					_matikan()
+					break
+	else:
+		catat()
 	nama = daftar[0] if len(daftar) == 1 and not d.semua else f"semua ({len(daftar)})"
 	mesin.audit(hasil="demo", user=PENGIRIM, plant_floor=nama, baru=baru, tolak=tolak)
 	return baru
@@ -235,7 +254,7 @@ def _check():
 		assert simpan(per_menit=10).seri == seri, "a rate change restarted the run"
 
 		n0 = frappe.db.count("Retest Tabung", {"plant_floor": contoh, "source": "Mesin"})
-		assert _jalan(jeda=0) == 10, "one run stores per_menit retests"
+		assert _jalan(rentang=0) == 10, "one run stores per_menit retests"
 		assert frappe.db.count("Retest Tabung", {"plant_floor": contoh, "source": "Mesin"}) == n0 + 10
 		d = frappe.get_single(DT)
 		assert d.terkirim == 10 and d.berikut == 11, d.as_dict()
@@ -246,13 +265,15 @@ def _check():
 
 		# the site's daily machine cap applies (leak hunt 2026-11-09): a cap below today's count stores nothing
 		with konfig_uji(bpt_mesin_batas_harian=1):
-			assert _jalan(jeda=0) == 0, "the demo ignored bpt_mesin_batas_harian"
+			assert _jalan(rentang=0) == 0, "the demo ignored bpt_mesin_batas_harian"
 		with konfig_uji(bpt_mesin_batas_harian="rusak"):
-			assert _jalan(jeda=0) == 0 and str(_nilai("aktif")) != "1", "a broken cap did not switch it off"
+			assert _jalan(rentang=0) == 0 and str(_nilai("aktif")) != "1", (
+				"a broken cap did not switch it off"
+			)
 		simpan(**dasar)
 		# a BPT that stops being sample data while running (a real bengkel) is never written: the run switches off
 		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 0)
-		assert _jalan(jeda=0) == 0 and str(_nilai("aktif")) != "1", "a non-sample BPT was written"
+		assert _jalan(rentang=0) == 0 and str(_nilai("aktif")) != "1", "a non-sample BPT was written"
 		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 1)
 		simpan(**dasar)
 
@@ -264,26 +285,28 @@ def _check():
 		d = simpan(semua=1, plant_floor=None)
 		assert d.berikut == 1 and d.terkirim == 0, "ticking Semua did not start a new run"
 		awal = hitung()
-		assert _jalan(jeda=0) == SEMUA_PER_BPT * len(semua), "Semua stored the wrong number"
+		assert _jalan(rentang=0) == SEMUA_PER_BPT * len(semua), "Semua stored the wrong number"
 		akhir = hitung()
 		assert all(akhir[pf] == awal[pf] + SEMUA_PER_BPT for pf in semua), (awal, akhir)
 		# a BPT that stops being sample data is skipped, the others go on and the switch stays on
 		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 0)
 		awal = hitung()
-		assert _jalan(jeda=0) == SEMUA_PER_BPT * (len(semua) - 1) and str(_nilai("aktif")) == "1"
+		assert _jalan(rentang=0) == SEMUA_PER_BPT * (len(semua) - 1) and str(_nilai("aktif")) == "1"
 		assert hitung()[contoh] == awal[contoh], "Semua wrote a non-sample BPT"
 		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 1)
 		# every BPT at the daily cap: nothing stored, switched off
 		with konfig_uji(bpt_mesin_batas_harian=1):
-			assert _jalan(jeda=0) == 0 and str(_nilai("aktif")) != "1", "Semua at the cap did not switch off"
+			assert _jalan(rentang=0) == 0 and str(_nilai("aktif")) != "1", (
+				"Semua at the cap did not switch off"
+			)
 		simpan(**dasar)
 
 		frappe.db.set_single_value(DT, "sampai", add_to_date(now_datetime(), minutes=-1))
-		assert _jalan(jeda=0) == 0 and str(_nilai("aktif")) != "1", "an expired run did not switch off"
+		assert _jalan(rentang=0) == 0 and str(_nilai("aktif")) != "1", "an expired run did not switch off"
 
 		d = simpan(aktif=0)
 		assert not d.aktif and not d.sampai
-		assert _jalan(jeda=0) == 0, "an off switch stored retests"
+		assert _jalan(rentang=0) == 0, "an off switch stored retests"
 		jalan()  # the cron entry: off, so a no-op that never raises
 	finally:
 		frappe.db.commit = commit_asli

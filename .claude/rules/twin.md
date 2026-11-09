@@ -123,6 +123,12 @@ socket.io `connect`: a reconnect gets a new socket with no rooms while Frappe's 
 retries a connect the server refused (Frappe's realtime refuses one when its auth fetch to a busy web server fails:
 "Unauthorized: TypeError: fetch failed"), so a `connect_error` retries after 10 s. Without both, the twin needed a
 refresh (Abel 2026-11-06).
+Joining goes through a queue, one `doc_subscribe` per 1.1 s (Frappe drops one within 1 s of the last), the open BPT
+first (`dulukan`): with 32 BPTs a fixed order reached the open one after up to 70 s, and on the demo its twin never
+counted up meanwhile (Abel 2026-11-10). A dropped call is sent again on the next tick; `open_docs` holds only rooms
+really joined. On the map every BPT's event refetches `peta`, at most once per 3 s (Mesin Demo's Semua sends ~2 events
+a second, which a debounce would chase or never fire on). The open BPT rides in the URL (`?plant_floor=`, set by
+`masuk`, removed by `keMap`), so a refresh lands on it again instead of the map.
 
 Desk caches page scripts (`bpt_live.js`) in the browser's localStorage until `bench clear-cache`, and a hard reload
 doesn't clear them. Bundles are hashed and reload fresh. So hooks other code depends on go in a bundle, never in the

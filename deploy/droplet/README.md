@@ -92,11 +92,15 @@ then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`.
 ### Mesin Demo: live retests during the demo
 
 Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
-contoh** ticked (the default) every sample BPT gets 4 retests a minute (32 BPTs: 128 a minute; a run took 45.7 s on the
-local stack, about 0.7 s of it work; about 5 KB of database per retest, so ~40 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default 20). Sent every
-15 s in four parts. Within a minute BPT Live counts up without a reload. Untick Aktif and Simpan after the demo; it
+contoh** ticked (the default) every sample BPT gets 4 retests a minute (32 BPTs: 128 a minute; about 5 KB of database per
+retest, so ~40 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
+20). They are sent one by one, spread over each minute (Semua: each BPT +1 about every 15 s; one BPT at 20: +1 about
+every 3 s). Within a minute BPT Live counts up without a reload. This needs the scheduler to tick every minute:
+`scheduler_tick_interval` 60, which the configurator sets (`docker-compose.yml`); Frappe's default of 4 minutes ran the
+demo once every 2 to 4 minutes (2026-11-10). On a stack set up before v0.0.25:
+`docker compose run --rm tools bench set-config -gp scheduler_tick_interval 60 && docker compose restart scheduler`. Untick Aktif and Simpan after the demo; it
 also switches itself off after Nyala selama (30, 60, 120 or 180 menit, default 60, or Custom 10-720 menit) or at each BPT's daily machine cap (`bpt_mesin_batas_harian`, default 4,000; `mesin.batas_harian`). While on it holds the
-stack's one worker about 46 s a minute, so other background jobs wait under a minute. Nothing is opened to the internet and no machine account or `bpt_mesin` config is
+stack's one worker about 56 s a minute, so other background jobs wait under a minute. Nothing is opened to the internet and no machine account or `bpt_mesin` config is
 needed: the scheduler job stores the retests through the machine path inside the site. The retests (`id_mesin`
 `mesin-demo:TIRUAN-…`) stay until the next refresh, which restores the base backup.
 
