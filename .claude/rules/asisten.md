@@ -22,7 +22,7 @@ final; the panel handles both). Firefox has none yet.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
-  translation), which the answers must use.
+  translation), which the answers must use, and the latest day with retests (`dasbor.hari_terakhir`).
 - While an answer is on its way the panel lists the steps so far (Samuel via Abel 2026-11-09: people didn't know what it
   was doing): "Memahami pertanyaan…" first, then each tool's `_langkah` text sent over realtime (`bpt_asisten`, this
   `request_id` only), plus "Menulis ringkasan laporan…" after `buat_laporan`; done steps ticked, the current one
