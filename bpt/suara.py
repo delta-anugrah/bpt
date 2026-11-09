@@ -35,7 +35,7 @@ FORMAT = "mp3_44100_64"
 URL = "https://api.elevenlabs.io/v1/text-to-speech/{}"
 UMUR = 300  # seconds a token lives: the panel asks right after the answer arrives
 MAKS_TEKS = 450  # asisten.UCAPAN_MAKS: about 20-30 s spoken, kept short for credits (Abel 2026-11-09)
-BATAS_WAKTU = 15  # seconds; the panel falls back to the browser's voice after a failure
+BATAS_WAKTU = 15  # seconds; the panel falls back to the browser's voice after a failure. Keep the panel's SIAP_MAKS above it
 # spoken answers per user per hour; past it the browser's voice. A prompt ("ucapkan persis: …") makes the spoken
 # text nearly free-form, so this caps what one account can spend (leak hunt 2026-11-08); the key's credit limit
 # caps the whole site

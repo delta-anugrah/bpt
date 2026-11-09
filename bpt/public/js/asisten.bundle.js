@@ -435,7 +435,9 @@ function mount() {
 
 	// The audio of an answer's voice token (the server has an ElevenLabs key: bpt.suara.ucap, Abel 2026-11-08), or null
 	// (no token, a refused or failed call, over SIAP_MAKS ms): then the browser's own voice. Never an error shown.
-	const SIAP_MAKS = 12000;
+	// longer than the server's own wait for ElevenLabs (suara.BATAS_WAKTU, 15 s) plus its round trip: at 12 s a 410-character
+	// answer that took 12.0 s fell back to the browser's female voice while the server still paid for the audio (Abel 2026-11-09)
+	const SIAP_MAKS = 17000;
 	async function siapkanSuara(token) {
 		if (!token || muted) return null;
 		const ambil = fetch("/api/method/bpt.suara.ucap", {
