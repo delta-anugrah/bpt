@@ -199,10 +199,8 @@ function mount() {
 		muted = localStorage.getItem("bpt-asisten-senyap") === "1";
 	} catch (e) {}
 
-	// giliran: the answer being spoken; a newer one, diam() or mute drops an older one still fetching its audio
-	let audio = null, giliran = null;
+	let audio = null;
 	const diam = () => {
-		giliran = null;
 		if (window.speechSynthesis) speechSynthesis.cancel();
 		if (audio) {
 			audio.pause();
@@ -404,37 +402,38 @@ function mount() {
 		speechSynthesis.speak(u);
 	}
 
-	// With a token (the server has an ElevenLabs key) the answer is spoken in ElevenLabs' voice (bpt.suara.ucap, Abel
-	// 2026-11-08); without one, or when that fails, in the browser's own voice as before. Never an error shown.
-	async function bicara(text, token) {
-		if (muted || !text) return;
-		diam();
-		if (!token) return suaraBrowser(text);
-		const saya = (giliran = {});
-		try {
-			const res = await fetch("/api/method/bpt.suara.ucap", {
-				method: "POST",
-				headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json" },
-				body: JSON.stringify({ token }),
-			});
-			if (!res.ok || !(res.headers.get("Content-Type") || "").startsWith("audio/")) throw new Error("suara");
-			const blob = await res.blob();
-			if (giliran !== saya) return; // stopped or replaced meanwhile
-			const a = new Audio(URL.createObjectURL(blob));
-			a.onended = () => audio === a && diam();
-			audio = a;
-			await a.play();
-		} catch (e) {
-			if (giliran === saya) {
-				diam();
-				suaraBrowser(text);
-			}
-		}
+	// The audio of an answer's voice token (the server has an ElevenLabs key: bpt.suara.ucap, Abel 2026-11-08), or null
+	// (no token, a refused or failed call, over SIAP_MAKS ms): then the browser's own voice. Never an error shown.
+	const SIAP_MAKS = 12000;
+	async function siapkanSuara(token) {
+		if (!token || muted) return null;
+		const ambil = fetch("/api/method/bpt.suara.ucap", {
+			method: "POST",
+			headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json" },
+			body: JSON.stringify({ token }),
+		}).then((res) =>
+			res.ok && (res.headers.get("Content-Type") || "").startsWith("audio/") ? res.blob() : null
+		);
+		return Promise.race([ambil, new Promise((ok) => setTimeout(() => ok(null), SIAP_MAKS))]).catch(() => null);
 	}
+
+	function bicara(text, blob) {
+		if (muted || !text) return; // muted while the audio loaded: nothing plays
+		diam();
+		if (!blob) return suaraBrowser(text);
+		const a = new Audio(URL.createObjectURL(blob));
+		a.onended = () => audio === a && diam();
+		audio = a;
+		a.play().catch(() => audio === a && (diam(), suaraBrowser(text))); // autoplay refused
+	}
+
+	// "jawab pakai suara", "bacakan": a typed question asking for a spoken answer (Abel 2026-11-09)
+	const MINTA_SUARA = /\b(?:pake|pakai|pakek|dengan|lewat|via)\s+suara\b|\bsuarakan\b|\bbacakan\b/i;
 
 	async function kirimTanya(text, suara) {
 		text = (text || "").trim();
 		if (!text || busy) return;
+		suara = suara || MINTA_SUARA.test(text);
 		if (rec) {
 			q.value = ""; // sent by hand (Enter, a chip) while listening: stop, and send nothing more
 			rec.abort();
@@ -461,9 +460,15 @@ function mount() {
 			if (suara && (r.error || r.laporan || /<table|<svg/.test(r.html || ""))) buka();
 			else if (suara && !panel.classList.contains("open")) sekilas = r.ucapan || "";
 			if (r.error) throw new Error(r.error);
+			// the text and the voice come together (Abel 2026-11-09: the voice started ~5 s after the text, it felt broken)
+			let blob = null;
+			if (suara && r.suara && !muted) {
+				langkah("Menyiapkan suara…");
+				blob = await siapkanSuara(r.suara);
+			}
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
-			if (suara) bicara(r.ucapan, r.suara);
+			if (suara) bicara(r.ucapan, blob);
 			if (r.twin?.length) kendaliTwin(r.twin);
 			if (r.buka?.route) bukaHalaman(r.buka);
 		} catch (e) {

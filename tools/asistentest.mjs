@@ -256,12 +256,32 @@ try {
   check(!page.errs.length && !(await S(page, `return r.querySelectorAll('.msg.err').length`)), 'no error shown for a failed voice call: ' + page.errs);
   await page.close();
   page = await open('?voice=1&tts=ok&tunda=800');
-  await ucapkan(page, 'ke stasiun 5', 1);
+  // not ucapkan: it waits for the answer, which now waits for the audio
+  await page.evaluate(() => (window.UCAP = 'ke stasiun 5'));
+  await page.keyboard.press('AltRight');
   await page.waitForFunction(() => LOG.ucap.length === 1, null, {timeout: 3000}).catch(() => {});
   await S(page, `r.getElementById('mute').click()`);
   await page.waitForTimeout(1000);
   t = await page.evaluate(() => ({ucap: LOG.ucap.length, audio: LOG.audio, spoken: LOG.spoken}));
   check(t.ucap === 1 && !t.audio.length && !t.spoken.length, 'mute while the audio loads plays nothing: ' + JSON.stringify(t));
+  await page.close();
+
+  // Abel 2026-11-09: "pakai suara" in a typed question answers aloud; the answer shows only once its audio is ready, with
+  // "Menyiapkan suara…" as the step meanwhile (the voice used to start ~5 s after the text)
+  page = await open('?tts=ok&tunda=800');
+  await S(page, `r.getElementById('fab').click()`);
+  await page.locator('#q').fill('berapa tabung hari ini, jawab pakai suara');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => LOG.ucap.length === 1, null, {timeout: 3000}).catch(() => {});
+  await page.waitForTimeout(100);
+  const tunggu = await S(page, `return {msg: r.querySelectorAll('.msg').length, langkah: r.getElementById('langkah').textContent}`);
+  check(tunggu.msg === 2 && tunggu.langkah.includes('Menyiapkan suara'), 'the answer waits for its audio, the step says so: ' + JSON.stringify(tunggu));
+  await idle(page);
+  await page.waitForTimeout(100);
+  t = await page.evaluate(() => ({bicara: LOG.calls[0].bicara, audio: LOG.audio.length, spoken: LOG.spoken}));
+  const sesudah = await S(page, `return r.querySelectorAll('.msg').length`);
+  check(t.bicara === 1 && t.audio === 1 && !t.spoken.length && sesudah === 3, 'a typed "pakai suara" is answered aloud: ' + JSON.stringify(t) + ' ' + sesudah);
+  check(!page.errs.length, 'no console errors (typed voice): ' + page.errs);
   await page.close();
 
   // Safari quirks: an error with no "end" must not leave the mic stuck; a result never marked final is still sent

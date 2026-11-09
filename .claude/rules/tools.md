@@ -51,7 +51,7 @@ ports) or fix the script.
   errors, faked voice in and out, mute, `bicara` sent as 0 for a typed question and 1 for a spoken one (only a spoken one is summarized and gets a voice token), a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), BPT Live placement, phone width, map moves to `perintah`, `buka` to
   `route_options` + `set_route` after the answer; `?tts=ok|gagal&tunda=<ms>` stubs `bpt.suara.ucap`: the answer's
   token plays the MP3 instead of the browser's voice, a failed call falls back to the browser's voice with no error
-  shown, mute while the audio loads plays nothing). Run `bench build --app bpt` first.
+  shown, mute while the audio loads plays nothing, a typed "pakai suara" answered aloud with the answer held until its audio is ready and "Menyiapkan suara" as the step). Run `bench build --app bpt` first.
 - `node desk_crawl.mjs [user ...]`: every screen each role can reach in real Desk (needs `bench start`; read-only): every
   sidebar item, Saved Filters, the filter popover, the report view, the first record (every tab, its PDF), the new
   form where the user may create (never saved), every report and its PDF, Pencarian and Pemberitahuan. Fails on any

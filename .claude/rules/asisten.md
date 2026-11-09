@@ -59,7 +59,7 @@ final; the panel handles both). Firefox has none yet.
   `PERAN`, off on the copy), which takes the token with one GETDEL (two racing requests make one call) and speaks the
   cached text, never text from the browser, and answers the MP3. The key's local is `api_key` and every exception
   around the call is caught, so no error snapshot prints it (leak hunt 2026-11-08). No token, or any failure (417, no credits, ElevenLabs down, autoplay refused): the browser's voice,
-  silently. A newer answer, `diam()` or mute drops a pending fetch (`giliran`). Optional `elevenlabs_voice_id` (a plain
+  silently. The text and the voice come together (Abel 2026-11-09: the voice started ~5 s after the text): the panel fetches the audio first (`siapkanSuara`, at most `SIAP_MAKS` 12 s, then the browser's voice) with the step "Menyiapkan suara…", then shows the answer and plays it; mute meanwhile plays nothing. A typed question asking for a spoken answer (`MINTA_SUARA`: "pakai/pake/dengan/lewat suara", "bacakan", "suarakan") counts as spoken (`bicara` 1). Optional `elevenlabs_voice_id` (a plain
   id only: it goes into the URL) and `elevenlabs_model`. Errors go to the `bpt.asisten` log (status and 300 characters
   of the body, never the key). The spoken text (`ucapan`, at most 450 characters, about 20-30 s spoken, Abel 2026-11-09; `UCAPAN_MAKS` = `suara.MAKS_TEKS`) goes to ElevenLabs, a second third
   party. It covers the whole answer, kept short (Samuel via Abel 2026-11-09: ElevenLabs bills per character): `_ucapan` turns
