@@ -453,7 +453,9 @@ function mount() {
 		try {
 			// the BPT open in BPT Live: a station move without a BPT runs there, so its names and count come from there
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka }, "POST");
+			// bicara: only a spoken question is answered aloud, so only then the server summarizes and asks for a voice token
+			const args = { messages: JSON.stringify(h), request_id: reqId, terbuka, bicara: suara ? 1 : 0 };
+			const r = await frappe.xcall("bpt.asisten.tanya", args, "POST");
 			// a spoken question, maybe asked with the chat closed: it opens only for something to read (an error, a report,
 			// a table or chart). A move, a screen or a plain answer is spoken, and the pill shows it for a few seconds.
 			if (suara && (r.error || r.laporan || /<table|<svg/.test(r.html || ""))) buka();

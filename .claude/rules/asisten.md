@@ -53,7 +53,7 @@ final; the panel handles both). Firefox has none yet.
   voice answers 402 `paid_plan_required`, and the panel falls back); Flash v2.5 and Multilingual v2 sounded bad with
   Charlie (Abel 2026-11-08, for the demo). The Indonesian library voice Bian (`BIAN`) is far more natural: on a paid
   plan set `elevenlabs_voice_id` to it. The free plan is for personal use only. With site config `elevenlabs_api_key` set (`make api-key`; a key allowed Text to
-  Speech only, with a credit limit), `tanya` returns `suara`, a one-time token from `suara.izinkan(ucapan)`, kept in
+  Speech only, with a credit limit), `tanya` returns `suara`, a one-time token from `suara.izinkan(ucapan)` (only when the panel sends `bicara` 1: a spoken question; a typed one gets no summary and no token, only the plain start of the answer, at most 300 characters, in `ucapan` for the pill), kept in
   Redis as plain JSON for that user 300 s (`UMUR`); at most `BATAS_JAM` (60) tokens per user per hour, then the
   browser's voice (a prompt can make the spoken text nearly free-form). The panel POSTs it to `bpt.suara.ucap` (roles
   `PERAN`, off on the copy), which takes the token with one GETDEL (two racing requests make one call) and speaks the
@@ -61,8 +61,13 @@ final; the panel handles both). Firefox has none yet.
   around the call is caught, so no error snapshot prints it (leak hunt 2026-11-08). No token, or any failure (417, no credits, ElevenLabs down, autoplay refused): the browser's voice,
   silently. A newer answer, `diam()` or mute drops a pending fetch (`giliran`). Optional `elevenlabs_voice_id` (a plain
   id only: it goes into the URL) and `elevenlabs_model`. Errors go to the `bpt.asisten` log (status and 300 characters
-  of the body, never the key). The spoken text (`ucapan`, at most 300 characters) goes to ElevenLabs, a second third
-  party. Check: `bpt.suara._check` (fakes `requests.post`: no call, no credits).
+  of the body, never the key). The spoken text (`ucapan`, at most 300 characters, `UCAPAN_MAKS` = `suara.MAKS_TEKS`) goes to ElevenLabs, a second third
+  party. It covers the whole answer, kept short (Samuel via Abel 2026-11-09: ElevenLabs bills per character): `_ucapan` turns
+  the answer into plain speech (paragraphs and bullets; no tables, code, link targets or markdown marks), and when that is
+  longer than `UCAPAN_MAKS`, `_ringkas_ucapan` asks Claude (`MODEL`, no tools, prompt `RINGKAS`: at most 3 sentences, keep the
+  numbers and BPT names) for a summary, cut after the last whole sentence that fits; a failed call falls back to the start
+  of the plain text. Its tokens join the answer's `usage`; the `tanya` log line's `ucapan` is the characters sent to be
+  spoken (0 for a typed question). Checks: `bpt.suara._check` (the voice token and ElevenLabs call; fakes `requests.post`: no call, no credits) and `bpt.asisten._check` (`_ucapan` and `_ringkas_ucapan` with a fake Claude client: no API call, an unexpected error falls back too).
 - Reports: the `buat_laporan` tool, `isi()` and the `unduh` endpoint in `asisten.py`; the renderers are in
   `bpt/laporan.py` (Excel via openpyxl, PDF via WeasyPrint, PowerPoint via python-pptx, SVG charts for the chat and
   the PDF).

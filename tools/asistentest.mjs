@@ -80,7 +80,7 @@ try {
   await page.keyboard.press('Enter');
   await idle(page, 3);
   const calls = await page.evaluate(() => LOG.calls);
-  check(calls.length === 3 && calls.every(c => c.method === 'bpt.asisten.tanya' && c.type === 'POST'), 'three POST calls to bpt.asisten.tanya');
+  check(calls.length === 3 && calls.every(c => c.method === 'bpt.asisten.tanya' && c.type === 'POST' && c.bicara === 0), 'three POST calls to bpt.asisten.tanya, typed: not spoken');
   check(calls[2].roles === 'user,assistant,user' && calls[2].last === 'dan kemarin?', 'failed turn dropped from history: ' + calls[2].roles);
   await page.screenshot({path: OUT + 'asisten_panel.jpg', type: 'jpeg', quality: 85});
 
@@ -201,8 +201,8 @@ try {
   const v2 = await S(page, closed);
   const vl = await S(page, `return [...r.querySelectorAll('.msg')].map(m => m.className.replace('msg ', '')).join()`);
   check(v2.open && !v2.on && v2.pill === '' && vl === 'u,b', 'an answer with a table opens the chat with the question and answer: ' + JSON.stringify(v2) + ' ' + vl);
-  const v = await page.evaluate(() => ({rec: LOG.recStarted, last: LOG.calls.at(-1)?.last, spoken: LOG.spoken}));
-  check(v.rec === 1 && v.last === 'berapa tabung hari ini', 'one tap listens and sends the transcript: ' + JSON.stringify(v));
+  const v = await page.evaluate(() => ({rec: LOG.recStarted, last: LOG.calls.at(-1)?.last, bicara: LOG.calls.at(-1)?.bicara, spoken: LOG.spoken}));
+  check(v.rec === 1 && v.last === 'berapa tabung hari ini' && v.bicara === 1, 'one tap listens and sends the transcript: ' + JSON.stringify(v));
   check(v.spoken[0] === '1.452 tabung diretest, 28 afkir.|id-ID', 'voice question answered aloud in id-ID');
   // a second tap stops at once and sends, without waiting for the pause
   await S(page, `r.getElementById('tutup')?.click()`);

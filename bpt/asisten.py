@@ -1374,9 +1374,61 @@ def _tanpa_tabel(text: str) -> str:
 
 
 def _ucapan(text: str) -> str:
-	first = next((p for p in text.strip().split("\n\n") if p.strip()), "")
-	plain = re.sub(r"[*_`#>|]", "", first)
-	return re.sub(r"\s+", " ", plain).strip()[:300]
+	"""The answer as plain speech: every paragraph and bullet point, without tables, code and markdown symbols. Each
+	line ends as a sentence, so the voice pauses between bullets. `_ringkas_ucapan` shortens it before it is spoken."""
+	baris, kode = [], False
+	for line in _tanpa_tabel(text).splitlines():
+		b = line.strip()
+		if b.startswith("```"):
+			kode = not kode
+			continue
+		if kode or b.startswith("|") or re.fullmatch(r"[-*_=\s]*", b):  # tables, code, empty lines and rules
+			continue
+		b = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", b)  # a link reads its text
+		b = re.sub(r"^(?:#+|>+|[-*+•])\s+", "", b)  # heading, quote and bullet marks; a number stays
+		b = re.sub(r"\s+", " ", re.sub(r"[*`#>|~]", "", b.replace("_", " "))).strip()
+		if b:
+			baris.append(b if b[-1] in ".!?:;," else b + ".")
+	return " ".join(baris)
+
+
+# Samuel via Abel 2026-11-09: the voice must stay short, ElevenLabs bills per character. A spoken answer longer than
+# this is summarized by Claude (`_ringkas_ucapan`); the summary is cut here too, whatever the model wrote
+UCAPAN_MAKS = suara.MAKS_TEKS  # 300
+RINGKAS = (
+	"Ringkas jawaban asisten berikut untuk dibacakan dengan suara: bahasa Indonesia lisan, paling banyak 3 kalimat "
+	f"dan {UCAPAN_MAKS} karakter, tanpa markdown, tanpa daftar, tanpa tabel. Pertahankan angka, nama BPT dan "
+	"kesimpulan terpenting; sebut bahwa rinciannya ada di layar kalau ada tabel, grafik atau laporan. "
+	"Tulis ringkasannya saja."
+)
+
+
+def _ringkas_ucapan(client, text: str, usage: dict) -> str:
+	"""What the voice reads: the answer as speech when it is short, else Claude's short summary of it (one small
+	call, no tools). A failed call falls back to the answer's start; never an error for a spoken answer."""
+	ucapan = _ucapan(text)
+	if len(ucapan) <= UCAPAN_MAKS:
+		return ucapan
+	try:
+		r = client.messages.create(
+			model=MODEL,
+			max_tokens=400,
+			system=RINGKAS,
+			messages=[{"role": "user", "content": text}],
+			output_config={"effort": "low"},
+		)
+		for k in ("input_tokens", "output_tokens"):
+			usage[k] = usage.get(k, 0) + (getattr(r.usage, k, 0) or 0)
+		ringkas = _ucapan("\n\n".join(b.text for b in r.content if b.type == "text"))
+	except Exception as e:  # anything: a spoken answer never fails the answer itself
+		_log().error({"user": frappe.session.user, "ringkas": repr(e) if isinstance(e, anthropic.APIError) else type(e).__name__})
+		ringkas = ""
+	if not ringkas:
+		ringkas = ucapan
+	if len(ringkas) <= UCAPAN_MAKS:
+		return ringkas
+	potong = ringkas[: UCAPAN_MAKS + 1]  # cut after the last whole sentence that fits, else at the limit
+	return potong[: max(potong.rfind(". "), potong.rfind("? ")) + 1] or potong[:UCAPAN_MAKS]
 
 
 def aktif() -> bool:
@@ -1392,8 +1444,9 @@ def _wajib_aktif():
 
 
 @frappe.whitelist(methods=["POST"])
-def tanya(messages: str, request_id: str | None = None, terbuka: str | None = None) -> dict:
-	"""Answer the last question in `messages` (JSON list of {role, content}) from the ERP data, read-only."""
+def tanya(messages: str, request_id: str | None = None, terbuka: str | None = None, bicara=None) -> dict:
+	"""Answer the last question in `messages` (JSON list of {role, content}) from the ERP data, read-only. `bicara`:
+	the question was spoken, so the answer will be: its `ucapan` is summarized and gets a voice token."""
 	_wajib_aktif()
 	# ponytail: no per-user rate limit (frappe.rate_limiter keys by IP); set a spend limit on the Anthropic key
 	# ponytail: synchronous; production gunicorn cuts requests at 120 s -> frappe.enqueue + realtime if answers get long
@@ -1481,9 +1534,20 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 		if r is not None and r.stop_reason == "max_tokens":
 			note = "\n\n_Jawaban terpotong karena terlalu panjang._"
 		text = (text or "Maaf, saya belum menemukan jawabannya.") + note
-	_log().info({"user": user, "tools": tools_used, "usage": usage, "detik": round(time.monotonic() - mulai, 1)})
-	out = {"markdown": text, "html": berkas.html_aman(text), "ucapan": _ucapan(text)}
-	token = suara.izinkan(out["ucapan"])  # the panel speaks it in ElevenLabs' voice through suara.ucap (Abel 2026-11-08)
+	bicara = bicara in (1, "1", True, "true")
+	ucapan = _ringkas_ucapan(client, text, usage) if bicara else _ucapan(text)[:300]  # typed: only the pill could show it
+	_log().info(
+		{
+			"user": user,
+			"tools": tools_used,
+			"usage": usage,
+			"detik": round(time.monotonic() - mulai, 1),
+			"ucapan": len(ucapan) if bicara else 0,  # characters ElevenLabs may bill for this answer
+		}
+	)
+	out = {"markdown": text, "html": berkas.html_aman(text), "ucapan": ucapan}
+	# the panel speaks it in ElevenLabs' voice through suara.ucap (Abel 2026-11-08); a typed question is not spoken
+	token = suara.izinkan(ucapan) if bicara else None
 	if token:
 		out["suara"] = token
 	gerak = frappe.local.cache.pop("bpt_twin", None)
@@ -1978,6 +2042,46 @@ def _check_laporan(snap, pf):
 		assert _tanpa_tabel("Hari ini 36 afkir.\n\nRingkasan per status:\n\n| a |\n|---|\n\nLulus 97,7%.") == (
 			"Hari ini 36 afkir.\n\nLulus 97,7%."
 		)
+		# the spoken answer is the whole text: paragraphs and bullets, no table, code, link target or markdown mark
+		panjang = "Kalimat panjang tentang retest. " * 40
+		assert _ucapan(
+			"## Ringkasan\n\n**36 afkir** hari ini, _lihat_ [laporan](/desk/x).\n\n- Bocor 20\n* Berat 16\n1. SMD naik\n\n"
+			"Per status:\n\n| a |\n|---|\n| 1 |\n\n```\nkode\n```\n\n---\n\n> Catatan akhir\n\n" + panjang
+		) == (
+			"Ringkasan. 36 afkir hari ini, lihat laporan. Bocor 20. Berat 16. 1. SMD naik. Catatan akhir. "
+			+ panjang.strip()
+		)
+		# a spoken answer: a short one as it is, a long one summarized by one small call, cut to UCAPAN_MAKS; a failed
+		# call falls back to the answer's start (fake client: no API call)
+		from types import SimpleNamespace
+
+		import httpx
+
+		dikirim, jawab = [], ["**Ringkas:** 36 afkir. " + "Kalimat lagi. " * 60]
+
+		class Klien:
+			class messages:
+				def create(**kw):
+					dikirim.append(kw)
+					if jawab[0] is None:
+						raise anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
+					return SimpleNamespace(
+						content=[SimpleNamespace(type="text", text=jawab[0])],
+						usage=SimpleNamespace(input_tokens=5, output_tokens=7),
+					)
+
+		pakai = {}
+		assert _ringkas_ucapan(Klien, "Hari ini **36 afkir**.", pakai) == "Hari ini 36 afkir." and not dikirim
+		hasil = _ringkas_ucapan(Klien, panjang, pakai)
+		assert dikirim[-1]["system"] == RINGKAS and dikirim[-1]["messages"][0]["content"] == panjang, dikirim
+		assert hasil.startswith("Ringkas: 36 afkir.") and hasil.endswith(".") and len(hasil) <= UCAPAN_MAKS, hasil
+		assert pakai == {"input_tokens": 5, "output_tokens": 7}, pakai
+		jawab[0] = None
+		hasil = _ringkas_ucapan(Klien, panjang, pakai)
+		assert len(dikirim) == 2 and panjang.startswith(hasil) and len(hasil) <= UCAPAN_MAKS, hasil
+		dikirim.pop()
+		jawab[0] = SimpleNamespace()  # not text: an unexpected error, still the plain fallback
+		assert _ringkas_ucapan(Klien, panjang, pakai) == hasil and len(dikirim) == 2
 		lap = isi(spec)
 		pai, garis, tbl = lap["bagian"]
 		assert dict(zip((r[0] for r in pai["baris"]), (r[1] for r in pai["baris"]), strict=True)) == {
