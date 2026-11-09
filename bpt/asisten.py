@@ -1406,7 +1406,7 @@ RINGKAS = (
 PENUTUP_LAPORAN = "Laporan ini bisa diunduh sebagai Excel, PDF, dan PowerPoint. Rinciannya ada di layar."
 
 
-def _ringkas_ucapan(client, text: str, usage: dict, lap: dict | None = None) -> str:
+def _ringkas_ucapan(client, text: str, usage: dict, lap: dict | None = None, penutup: str = PENUTUP_LAPORAN) -> str:
 	"""What the voice reads: the answer as speech when it is short and has no report, else Claude's short summary of
 	it and of the report's sections `lap` (tables and charts the answer doesn't repeat; one small call, no tools). A
 	failed call falls back to the answer's start; never an error for a spoken answer."""
@@ -1434,11 +1434,11 @@ def _ringkas_ucapan(client, text: str, usage: dict, lap: dict | None = None) -> 
 		ringkas = ""
 	if not ringkas:
 		ringkas = ucapan
-	maks = UCAPAN_MAKS - (len(PENUTUP_LAPORAN) + 1 if lap else 0)
+	maks = UCAPAN_MAKS - (len(penutup) + 1 if lap else 0)
 	if len(ringkas) > maks:
 		potong = ringkas[: maks + 1]  # cut after the last whole sentence that fits, else at the limit
 		ringkas = potong[: max(potong.rfind(". "), potong.rfind("? ")) + 1] or potong[:maks]
-	return f"{ringkas} {PENUTUP_LAPORAN}" if lap else ringkas
+	return f"{ringkas} {penutup}" if lap else ringkas
 
 
 def aktif() -> bool:
@@ -1454,9 +1454,11 @@ def _wajib_aktif():
 
 
 @frappe.whitelist(methods=["POST"])
-def tanya(messages: str, request_id: str | None = None, terbuka: str | None = None, bicara=None) -> dict:
+def tanya(messages: str, request_id: str | None = None, terbuka: str | None = None, bicara=None, unduh=None) -> dict:
 	"""Answer the last question in `messages` (JSON list of {role, content}) from the ERP data, read-only. `bicara`:
-	the question was spoken, so the answer will be: its `ucapan` is summarized and gets a voice token."""
+	the question was spoken, so the answer will be: its `ucapan` is summarized and gets a voice token. `unduh`: the
+	question also said "download excel" ("xlsx,pdf"): a report's spoken summary ends with "Mengunduh laporan sebagai
+	…", and the panel starts the download when the voice ends (Abel 2026-11-09)."""
 	_wajib_aktif()
 	# ponytail: no per-user rate limit (frappe.rate_limiter keys by IP); set a spend limit on the Anthropic key
 	# ponytail: synchronous; production gunicorn cuts requests at 120 s -> frappe.enqueue + realtime if answers get long
@@ -1549,7 +1551,9 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 		dibuat = None
 	bicara = bicara in (1, "1", True, "true")
 	if bicara:
-		ucapan = _ringkas_ucapan(client, text, usage, dibuat[1] if dibuat else None)
+		formats = suara.format_unduh(unduh)
+		penutup = suara.teks_unduh(formats) if formats else PENUTUP_LAPORAN
+		ucapan = _ringkas_ucapan(client, text, usage, dibuat[1] if dibuat else None, penutup)
 	else:
 		ucapan = _ucapan(text)[:300]  # typed: only the pill could show it
 	_log().info(
@@ -1563,9 +1567,10 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	)
 	out = {"markdown": text, "html": berkas.html_aman(text), "ucapan": ucapan}
 	# the panel speaks it in ElevenLabs' voice through suara.ucap (Abel 2026-11-08); a typed question is not spoken
-	token = suara.izinkan(ucapan) if bicara else None
-	if token:
-		out["suara"] = token
+	# "" when the site speaks with ElevenLabs but not now (the hourly cap): the panel stays silent, never the browser's
+	# female voice (Abel 2026-11-09); no key at all: no "suara", the browser's voice
+	if bicara and suara.ada():
+		out["suara"] = suara.izinkan(ucapan) or ""
 	gerak = frappe.local.cache.pop("bpt_twin", None)
 	if gerak and r is not None and r.stop_reason != "refusal":
 		out["twin"] = gerak  # the panel opens BPT Live and runs these camera moves in order
@@ -2099,6 +2104,12 @@ def _check_laporan(snap, pf):
 		jawab[0] = "Kalimat panjang. " * 40  # a long summary: cut so the closing still fits
 		akhir = _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji)
 		assert akhir.endswith(". " + PENUTUP_LAPORAN) and len(akhir) <= UCAPAN_MAKS, akhir
+		# "… terus download pdf": the closing says the download instead (Abel 2026-11-09), still within the limit
+		unduh = suara.teks_unduh(suara.format_unduh("pdf,zip,pdf"))
+		assert unduh == "Mengunduh laporan sebagai PDF. Rinciannya ada di layar dan di file PDF yang diunduh.", unduh
+		akhir = _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji, unduh)
+		assert akhir.endswith(". " + unduh) and len(akhir) <= UCAPAN_MAKS, akhir
+		dikirim.pop()
 		dikirim.pop()
 		kirim = dikirim.pop()["messages"][0]["content"]
 		assert kirim.startswith("Laporan siap.") and "Afkir per BPT" in kirim and kirim.count('["SMD", 30]') == 10, kirim
