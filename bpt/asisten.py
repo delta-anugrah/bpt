@@ -2028,5 +2028,10 @@ def _check_laporan(snap, pf):
 		t2 = time.monotonic()
 		pages = len(PdfReader(io.BytesIO(berkas.pdf(besar))).pages)
 		print(f"pdf: test {t2 - t:.1f}s; worst case 8x200 rows {time.monotonic() - t2:.1f}s, {pages} pages")
+		# the chat preview carries every row (the panel's modal shows them all) and no "+N baris lagi"
+		pra = berkas.pratinjau(besar)
+		baris = sum(len(b["baris"]) for b in besar["bagian"])
+		assert pra.count("<tr>") == baris + len(besar["bagian"]) and "baris lagi" not in pra, "pratinjau must carry every row"
+		print(f"pratinjau: worst case {len(pra) // 1024} KB")
 	assert not frappe.flags.read_only
 

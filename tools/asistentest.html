@@ -41,7 +41,11 @@ window.frappe = {
         html: '<p>Menuju stasiun 5.</p>', twin: [{aksi: 'stasiun', stasiun: 5}, {aksi: 'zoom_masuk', kali: 2}]}), 300);
       setTimeout(() => res(msgs.at(-1).content.includes('ERROR') ? {error: 'Layanan AI sedang tidak bisa dihubungi.'} : laporan ? {
         markdown: 'Laporan afkir siap.', ucapan: 'Laporan afkir siap.',
-        html: '<p>Laporan afkir siap.</p><h3>Afkir</h3><section><h2>Per hari</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"><rect x="60" y="40" width="40" height="200" fill="#0068B4"/></svg></section>',
+        // as laporan.pratinjau sends it: a chart section with its table, a table section with 15 rows
+        html: '<p>Laporan afkir siap.</p><h3>Afkir</h3><section><h2>Per hari</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"><rect x="60" y="40" width="40" height="200" fill="#0068B4"/></svg>'
+          + '<table><thead><tr><th>Tanggal</th><th>Afkir</th></tr></thead><tbody><tr><td>16 Okt</td><td>28</td></tr></tbody></table></section>'
+          + '<section><h2>Daftar afkir</h2><table><thead><tr><th>No. Seri</th></tr></thead><tbody>'
+          + Array.from({length: 15}, (_, i) => `<tr><td>SN-${i + 1}</td></tr>`).join('') + '</tbody></table></section>',
         laporan: JSON.stringify({judul: 'Afkir', bagian: [{judul: 'Per hari', tampil: 'batang', data: {doctype: 'Retest Tabung'}}], ringkasan: 'Laporan afkir siap.'}),
       } : {
         markdown: '1.452 tabung diretest, 28 afkir.\n\n| Status | Jumlah |\n|---|---:|\n| Lulus | 1.424 |',

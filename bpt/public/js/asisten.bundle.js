@@ -68,6 +68,20 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
 .b section{margin-top:12px}
 .b section h2{font-size:13px;margin:10px 0 4px}
 .b .catatan{color:var(--muted-fg);font-size:12px}
+/* a report section in the chat: a chart alone, a table's first 10 rows; a click opens it large with every row */
+.log section svg+table,.log section svg~.catatan,.log section tbody tr:nth-child(n+11){display:none}
+.log section .perbesar{cursor:zoom-in}
+.log section .perbesar:hover{border-color:var(--ring)}
+.lebar{position:fixed;inset:0;z-index:1;display:grid;place-items:center;padding:16px;background:rgb(0 0 0/.5)}
+.lebar .isi{position:relative;width:min(1100px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:16px 20px 20px;background:var(--bg);border:1px solid var(--border);border-radius:var(--border-radius-xl,14px);
+  box-shadow:var(--shadow-xl,0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1))}
+.lebar #lebarTutup{position:sticky;top:0;float:right;margin:-8px -12px 0 8px;background:var(--bg);z-index:1}
+.lebar section{margin:0}
+.lebar section h2{font-size:15px;margin:0 0 4px}
+.lebar svg{max-height:60vh}
+.lebar table{display:table;width:100%;max-width:none;overflow:visible}
+.lebar thead th{position:sticky;top:-16px;background:var(--bg);box-shadow:inset 0 -1px var(--border)}
 .acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .acts button{height:24px;padding:0 8px;border-radius:var(--r);font-size:12px;font-weight:500;
   border:1px solid var(--border);background:var(--bg);color:var(--fg);box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:background-color .15s}
@@ -146,6 +160,9 @@ const HTML = `
     <button class="ib mic" id="mic" type="button" title="Bicara (${KEY})" aria-label="Bicara">${svg("mic")}</button>
     <button class="ib send" id="kirim" type="submit" title="Kirim" aria-label="Kirim">${svg("send")}</button>
   </form>
+</div>
+<div class="lebar" id="lebar" role="dialog" aria-modal="true" aria-label="Laporan diperbesar" hidden>
+  <div class="isi" tabindex="-1"><button class="ib" id="lebarTutup" type="button" title="Tutup" aria-label="Tutup">${svg("x")}</button><div class="b" id="lebarIsi"></div></div>
 </div>
 <div class="pill" id="pill" aria-live="polite"></div>
 <button class="fab" id="fab" title="Asisten BPT · ${KEY} untuk bicara" aria-label="Asisten BPT">${MARK}</button>`;
@@ -277,6 +294,22 @@ function mount() {
 	function jawaban(r) {
 		const d = bubble("b", "");
 		d.innerHTML = r.html; // sanitized on the server (nh3 allow-list: no links, images or styles beyond text-align)
+		// a report's sections (laporan.pratinjau): the chart, or else the table, opens the section large
+		for (const s of d.querySelectorAll("section")) {
+			const el = s.querySelector("svg") || s.querySelector("table");
+			if (!el) continue;
+			el.classList.add("perbesar");
+			el.tabIndex = 0;
+			el.setAttribute("role", "button");
+			el.setAttribute("aria-label", "Perbesar " + (s.querySelector("h2")?.textContent || "bagian"));
+			const n = el.tagName === "TABLE" ? el.tBodies[0]?.rows.length || 0 : 0;
+			if (n > 10) {
+				const p = document.createElement("p");
+				p.className = "catatan lagi";
+				p.textContent = `10 dari ${n} baris · klik tabel untuk melihat semua`;
+				el.after(p);
+			}
+		}
 		const acts = document.createElement("div");
 		acts.className = "acts";
 		const salin = document.createElement("button");
@@ -509,7 +542,47 @@ function mount() {
 		q.focus();
 	}
 
+	// One report section large, every row of its table (the chat shows 10); Esc, the X or a click outside closes it
+	const lebar = $("lebar"), lebarIsi = $("lebarIsi");
+	let asal = null;
+	function perbesar(s) {
+		const c = s.cloneNode(true);
+		c.querySelector(".lagi")?.remove();
+		for (const el of c.querySelectorAll(".perbesar")) {
+			el.classList.remove("perbesar");
+			el.removeAttribute("tabindex");
+			el.removeAttribute("role");
+			el.removeAttribute("aria-label");
+		}
+		lebarIsi.replaceChildren(c);
+		lebar.hidden = false;
+		lebar.querySelector(".isi").scrollTop = 0;
+		asal = s.querySelector(".perbesar");
+		$("lebarTutup").focus();
+	}
+	function kecilkan() {
+		if (lebar.hidden) return;
+		lebar.hidden = true;
+		lebarIsi.replaceChildren();
+		asal?.focus();
+		asal = null;
+	}
+	log.addEventListener("click", (e) => {
+		const el = e.target.closest?.(".perbesar");
+		if (el) perbesar(el.closest("section"));
+	});
+	log.addEventListener("keydown", (e) => {
+		if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("perbesar")) {
+			e.preventDefault();
+			perbesar(e.target.closest("section"));
+		}
+	});
+	lebar.addEventListener("click", (e) => e.target === lebar && kecilkan());
+	lebar.addEventListener("keydown", (e) => e.key === "Escape" && (e.preventDefault(), kecilkan()));
+	$("lebarTutup").onclick = kecilkan;
+
 	function tutup() {
+		kecilkan();
 		panel.classList.remove("open");
 		diam();
 		if (rec) {
