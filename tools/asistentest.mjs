@@ -140,7 +140,7 @@ try {
   for (let i = 0; i < 50 && posts.length < 4; i++) await page.waitForTimeout(100);  // posts is counted here, not in the page
   check((await page.evaluate(() => LOG.calls.length)) === 5 && posts.slice(2).map(p => p.format).join() === 'xlsx,pdf',
     'a spoken/typed download command fetches the last report, no tanya call: ' + JSON.stringify(posts.slice(2)));
-  check(await S(page, `return [...r.querySelectorAll('.msg.b:not(.err)')].at(-1).textContent === 'Mengunduh laporan terakhir sebagai Excel dan PDF.'`), 'the panel says what it downloads');
+  check(await S(page, `return [...r.querySelectorAll('.msg.b:not(.err)')].at(-1).textContent === 'Mengunduh laporan sebagai Excel dan PDF. Rinciannya ada di layar dan di file Excel dan PDF yang diunduh.'`), 'the panel says what it downloads');
   // inside a question: the report is made, then its PDF comes by itself
   const [auto] = await Promise.all([
     page.waitForEvent('download', {timeout: 5000}),
@@ -270,9 +270,11 @@ try {
   await page.close();
   page = await open('?voice=1&tts=gagal');
   await ucapkan(page, 'ke stasiun 5', 1);
-  await page.waitForFunction(() => LOG.spoken.length === 1, null, {timeout: 3000}).catch(() => {});
+  await page.waitForTimeout(500);
   t = await page.evaluate(() => ({ucap: LOG.ucap.length, audio: LOG.audio, spoken: LOG.spoken}));
-  check(t.ucap === 1 && !t.audio.length && t.spoken.join() === 'Menuju stasiun 5.|id-ID', 'a failed voice call falls back to the browser voice: ' + JSON.stringify(t));
+  // Abel 2026-11-09: never the browser's female voice once the site has an ElevenLabs key; the answer says so instead
+  check(t.ucap === 1 && !t.audio.length && !t.spoken.length, 'a failed voice call stays silent, no browser voice: ' + JSON.stringify(t));
+  check(await S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).querySelector('.catatan')?.textContent === 'Suara tidak tersedia saat ini.'`), 'the answer notes the missing voice');
   check(!page.errs.length && !(await S(page, `return r.querySelectorAll('.msg.err').length`)), 'no error shown for a failed voice call: ' + page.errs);
   await page.close();
   page = await open('?voice=1&tts=ok&tunda=800');
@@ -284,6 +286,35 @@ try {
   await page.waitForTimeout(1000);
   t = await page.evaluate(() => ({ucap: LOG.ucap.length, audio: LOG.audio, spoken: LOG.spoken}));
   check(t.ucap === 1 && !t.audio.length && !t.spoken.length, 'mute while the audio loads plays nothing: ' + JSON.stringify(t));
+  await page.close();
+
+  // Abel 2026-11-09: a download asked by voice starts only after the voice has said "Mengunduh laporan sebagai …"
+  page = await open('?voice=1&tts=ok');
+  const diunduh = [];
+  await page.route('**/api/method/bpt.asisten.unduh', route => {
+    diunduh.push(JSON.parse(route.request().postData()).format);
+    return route.fulfill({status: 200, body: 'x', headers: {'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename=a.pdf'}});
+  });
+  const akhiri = () => page.evaluate(() => LOG.pemutar.at(-1).onended());
+  await ucapkan(page, 'buat laporan afkir terus download pdf', 1);
+  await page.waitForFunction(() => LOG.audio.length === 1, null, {timeout: 3000}).catch(() => {});
+  await page.waitForTimeout(300);
+  check((await page.evaluate(() => LOG.calls[0].unduh)) === 'pdf' && !diunduh.length, 'a spoken "… download pdf" sends unduh and waits while the voice plays: ' + diunduh);
+  await akhiri();
+  await page.waitForTimeout(300);
+  check(diunduh.join() === 'pdf', 'the PDF starts when the voice ends: ' + diunduh);
+  await page.evaluate(() => (window.UCAP = 'download excel'));
+  await page.keyboard.press('AltRight');
+  await page.waitForFunction(() => LOG.audio.length === 2, null, {timeout: 5000}).catch(() => {});
+  await page.waitForTimeout(300);
+  t = await page.evaluate(() => ({calls: LOG.calls.length, ucapanUnduh: LOG.ucapanUnduh, token: LOG.ucap.at(-1)?.token}));
+  check(t.calls === 1 && t.ucapanUnduh.join() === 'xlsx' && t.token === 'tkn-unduh' && diunduh.join() === 'pdf',
+    '"download excel" alone speaks its fixed line first, no tanya, no download yet: ' + JSON.stringify(t) + ' ' + diunduh);
+  check(await S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).textContent === 'Mengunduh laporan sebagai Excel. Rinciannya ada di layar dan di file Excel yang diunduh.'`), 'the panel shows the same line');
+  await akhiri();
+  await page.waitForTimeout(300);
+  check(diunduh.join() === 'pdf,xlsx', 'the Excel starts when that line ends: ' + diunduh);
+  check(!page.errs.length, 'no console errors (download by voice): ' + page.errs);
   await page.close();
 
   // Abel 2026-11-09: "pakai suara" in a typed question answers aloud; the answer shows only once its audio is ready, with

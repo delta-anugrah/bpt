@@ -23,7 +23,7 @@ window.frappe = {
   realtime: {on: (ev, fn) => ev === 'bpt_asisten' && (onRealtime = fn)},
   xcall(method, args, type) {
     const msgs = JSON.parse(args.messages);
-    LOG.calls.push({method, type, n: msgs.length, roles: msgs.map(m => m.role).join(','), last: msgs.at(-1).content, bicara: args.bicara});
+    LOG.calls.push({method, type, n: msgs.length, roles: msgs.map(m => m.role).join(','), last: msgs.at(-1).content, bicara: args.bicara, unduh: args.unduh});
     // ?tts=ok|gagal: the server has an ElevenLabs key, so each answer carries a voice token (bpt.suara.izinkan)
     return new Promise(jawab => setTimeout(() => {
       const res = (o) => jawab(P.get('tts') && o.ucapan ? {...o, suara: 'tkn-' + LOG.calls.length} : o);
@@ -73,16 +73,24 @@ else {
 Object.defineProperty(window, 'speechSynthesis', {configurable: true, value: {speak: (u) => LOG.spoken.push(u.text + '|' + u.lang), cancel() {}}});
 window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
 // bpt.suara.ucap: ?tts=ok answers MP3 audio, ?tts=gagal a 417 (no credits, ElevenLabs down); Audio records what plays
-LOG.ucap = []; LOG.audio = []; LOG.jeda = 0;
+// bpt.suara.ucapan_unduh ("download excel" said alone): a token with ?tts, else none
+LOG.ucap = []; LOG.audio = []; LOG.jeda = 0; LOG.ucapanUnduh = []; LOG.pemutar = [];
 const fetchAsli = window.fetch;
 window.fetch = (url, opt) => {
+  if (String(url).includes('bpt.suara.ucapan_unduh')) {
+    LOG.ucapanUnduh.push(JSON.parse(opt.body).format);
+    return Promise.resolve(new Response(JSON.stringify(P.get('tts') ? {message: 'tkn-unduh'} : {}), {headers: {'Content-Type': 'application/json'}}));
+  }
   if (!String(url).includes('bpt.suara.ucap')) return fetchAsli(url, opt);
   LOG.ucap.push({token: JSON.parse(opt.body).token, csrf: opt.headers['X-Frappe-CSRF-Token']});
   return new Promise(ok => setTimeout(() => ok(P.get('tts') === 'ok'
     ? new Response(new Blob(['ID3'], {type: 'audio/mpeg'}), {headers: {'Content-Type': 'audio/mpeg'}})
     : new Response('{"exc_type":"ValidationError"}', {status: 417, headers: {'Content-Type': 'application/json'}})), Number(P.get('tunda') || 50)));
 };
-window.Audio = class { constructor(src) { this.src = src; } play() { LOG.audio.push(this.src.slice(0, 5)); return Promise.resolve(); } pause() { LOG.jeda++; } };
+// the stub's audio is no real MP3: the panel takes its whole-file path (the streamed one is checked in real Desk)
+window.MediaSource = undefined;
+// LOG.pemutar: the players, so a test ends one (onended) when it wants
+window.Audio = class { constructor(src) { this.src = src; LOG.pemutar.push(this); } play() { LOG.audio.push(this.src.slice(0, 5)); return Promise.resolve(); } pause() { LOG.jeda++; } };
 window.addEventListener('keydown', (e) => LOG.keysAtWindow.push(e.key));   // Frappe's shortcut listener lives here
 </script>
 <script src="asisten.bundle.js"></script>
