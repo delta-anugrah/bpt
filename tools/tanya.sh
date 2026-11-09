@@ -74,7 +74,7 @@ tanya_isi() {
 # PT Sumedang Indah with SMD, or another name with a code none of them uses (ERPNext's abbreviations are unique).
 SMD_NAMA="PT Sumedang Indah"
 SMD_KODE=SMD
-KODE_CONTOH=" SMD MBD PTR KDS GKS MHK MMS AMB "
+KODE_CONTOH=" SMD MBD PTR KDS GKS MHK MMS AMB SRB LKG RMG BHG SBG RFG BGU APS AKU MRP PKR BYM BRT DWT RNJ BRO KPS KHY MNH PLG KDB CDW HLM SRG "
 
 # tanya_perusahaan → COMPANY, ABBR, filled in with PT Sumedang Indah / SMD (Abel 2026-11-06, as erp-internal).
 tanya_perusahaan() {

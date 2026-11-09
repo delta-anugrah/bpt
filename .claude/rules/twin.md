@@ -71,7 +71,8 @@ twin; the header is a static shell so the search keeps its text (`isi()` writes 
 **Map copies** (Jesse 2026-10-22): Pertamina's registered BPTs (`bpt/terdaftar.json`; MOR 3's 106 from "LIST BPT
 TERBARU TAHUN 2026"; `api.peta` sends them only to Pertamina roles and System Managers, a MOR user its MOR's, never in the
 public bundle) that have coordinates and no records are sites too (`denganSalinan`, client-side only): a copy of their MOR's sample BPT (the
-template, Sumedang for MOR 3; only a site with `data_contoh`, else any sample BPT, and with none no copies at all: a real
+template: the MOR's oldest sample BPT, `api.peta` orders by creation, so Sumedang for MOR 3 though each MOR has four
+sample BPTs since 2026-11-09, and MOR 3's other three, being registered names, are sites, not copies; only a site with `data_contoh`, else any sample BPT, and with none no copies at all: a real
 bengkel's numbers never appear under another name, Abel 2026-11-06), with its numbers scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
 moved by up to 0.6 points, so MOR 3's tabung total is the sum of ~93 BPTs. Entering a copy reads the template's
 `twin_snapshot` and `salin` puts it under the copy's name on the 18-station twin, without record links (recent lists empty,

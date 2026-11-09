@@ -206,16 +206,24 @@ def _jaga_mesin() -> frappe._dict:
 	# a deactivated bengkel (Bengkel Baru, Abel 2026-11-06): its machines stop at once, a still-valid key included
 	if frappe.db.get_value("Plant Floor", pf, "bpt_nonaktif"):
 		replikasi.tolak_terbatas("mesin:nonaktif", **info)
-	# the daily cap per BPT: a positive int or its digits as a string, else every call is refused (fail closed)
+	harian = batas_harian()
+	if harian is None:
+		replikasi.tolak_terbatas("mesin:harian-config", **info)
+	return frappe._dict(user=user, plant_floor=pf, id=secrets.token_hex(8), harian=harian, tabung_baru=0)
+
+
+def batas_harian() -> int | None:
+	"""The daily cap per BPT (site config `bpt_mesin_batas_harian`, default BATAS_HARIAN): a positive int or its
+	digits as a string, at most DAFTAR_MAKS minus 1000 of headroom (the copy's reconciliation refuses a BPT-day over
+	DAFTAR_MAKS rows). None for anything else, which the callers refuse (fail closed). Shared with mesin_demo."""
+	from bpt.replikasi import cocok
+
 	harian = replikasi.konfig("bpt_mesin_batas_harian", BATAS_HARIAN)
 	if type(harian) is str and harian.isascii() and harian.isdigit():
 		harian = int(harian)
-	from bpt.replikasi import cocok
-
-	# at most DAFTAR_MAKS minus 1000 of headroom: the copy's reconciliation refuses a BPT-day over DAFTAR_MAKS rows
 	if type(harian) is not int or not 1 <= harian <= cocok.DAFTAR_MAKS - 1000:
-		replikasi.tolak_terbatas("mesin:harian-config", **info)
-	return frappe._dict(user=user, plant_floor=pf, id=secrets.token_hex(8), harian=harian, tabung_baru=0)
+		return None
+	return harian
 
 
 # The batch (spec §6.7, versi 1). Every value is checked by type and range before anything is written; a retest

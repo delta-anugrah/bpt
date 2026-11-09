@@ -172,5 +172,5 @@ scheduler_events = {
 	"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan"],
 	"daily_long": ["bpt.replikasi.cocok.malam"],
 	"weekly_long": ["bpt.replikasi.cocok.penuh"],
-	"cron": {"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal"]},
+	"cron": {"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal", "bpt.mesin_demo.jalan"]},
 }

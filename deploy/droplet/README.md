@@ -75,6 +75,28 @@ characters; empty keeps the current one), writes them to `akun-demo.txt` and app
 keeps them. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
+Since v0.0.19 there are 32 sample BPTs (4 per MOR, `setup.SITUS`): a full refresh takes about 2.5 h. Each BPT's data
+ends on the day the seed reaches it, so the script refuses to start from 20:00 on (`PAKSA=1` overrides): start it
+by 17:00, or at 01:00 the night before (unattended, as above with `01:00`).
+
+### Add new sample BPTs without a refresh (the demo stays up)
+
+`_seed_situs` skips a BPT that already has retests, so after a release that adds entries to `SITUS`, run only the
+seed (no restore, no container stopped; copy the new `seed_panjang.py` first):
+`docker compose run --rm -T -v "$PWD:/out" tools bash -c 'cd sites && ../env/bin/python /out/seed_panjang.py 30'`,
+then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`. The 24 BPTs of v0.0.19 (`bagian`
+0.20-0.30) take about an hour. Watch `free -m` meanwhile (the refresh's RAM guard is not around it).
+
+### Mesin Demo: live retests during the demo
+
+Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, pick a sample BPT, Retest per
+menit (default 20, sent every 15 s in four parts), Mati otomatis (default 3 h), Simpan. Within a minute BPT Live of that
+BPT counts up without a reload. Untick and Simpan after the demo; it also switches itself off after its hours or at
+the BPT's daily machine cap (`bpt_mesin_batas_harian`, default 4,000; `mesin.batas_harian`). While on it holds the
+stack's one worker about 46 s a minute, so other background jobs wait under a minute. Nothing is opened to the internet and no machine account or `bpt_mesin` config is
+needed: the scheduler job stores the retests through the machine path inside the site. The retests (`id_mesin`
+`mesin-demo:TIRUAN-…`) stay until the next refresh, which restores the base backup.
+
 ## New version
 
 First, in the PR the release comes from, set `__version__` in `bpt/__init__.py` to `X.Y.Z`: it is the version

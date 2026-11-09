@@ -66,7 +66,8 @@ bench start                                               # long-running; keep i
                                                           # (before_rename log.tolak_gabung), the password-reset overrides (akun.lupa_sandi,
                                                           # akun.perbarui_sandi), the User Permission scope hooks (peran.jaga_izin, peran.ubah: an owner-made
                                                           # account's permissions stay in its company), /login's version line
-                                                          # (update_website_context versi.di_login). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
+                                                          # (update_website_context versi.di_login), the Mesin Demo cron
+                                                          # (mesin_demo.jalan). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
                                                           # and layer 0 of the replication gate (before_request replikasi.sumber.saring_gerbang). Then clear-cache.
                                                           # `make dev` from the repo restarts it (it stops the old one first)
                                                           # Never delete a hooked function before that: the cached hooks
@@ -104,6 +105,7 @@ bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pert
 bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owner's Pengguna screen on a faked cloud: scope, refusals, limits, temporary password, 2FA reset, audit log; part 2 real requests (commits a throwaway owner, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
+bench --site bpt.localhost execute bpt.mesin_demo._check  # Mesin Demo: refusals (mode, BPT, rate, hours), one run of per_menit retests, the site's daily cap (a broken one switches it off), a BPT no longer sample data switches it off, auto-off when expired, off stores nothing; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
 bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's methods on a faked cloud: guards, a registered or typed PT (case/space fold), a half-made bengkel rolled back, one owner (typed password, double click), reset, a machine name never rotates, package, Nonaktif and its back doors (no commit mid-way, only what it switched off comes back, sign-in refused), no secret in a log; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.bengkel._check_paralel  # two tabs: a second owner, e-mail or machine is refused with the "exists" text, never a duplicate; Nonaktifkan finds accounts another tab committed, the owner's screen sees a deactivation committed meanwhile (a second DB connection commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
@@ -293,6 +295,12 @@ so use `python3.14`).
 
 - `bpt/bengkel.py` + `public/js/bengkel.bundle.js` (Bengkel Baru, Abel 2026-11-06): register a bengkel (`setup.pasang_situs`,
   `bpt_data_contoh` 0), its owner, machines, package, deactivate (`Plant Floor.bpt_nonaktif`). Rules: `.claude/rules/bengkel.md`.
+- `bpt/mesin_demo.py` (Abel 2026-11-09): the demo switch, Single DocType **Mesin Demo** (System Manager; BPT sidebar,
+  Mesin, `peran.SIDEBAR_ADMIN`: Administrator and System Managers, tunggal only). Aktif + a sample BPT: the cron `* * * * *` job `jalan` stores
+  `per_menit` retests a minute in 4 parts 15 s apart through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing
+  exposed), until `durasi_jam` or the site's daily machine cap (`mesin.batas_harian`), then switches itself off; also
+  on a broken cap value or a BPT no longer sample data (`bpt_data_contoh` 0). Retests from `tiruan.bangkit`
+  (`bpt/tiruan.py`, standard library, shared with `tools/mesin_tiruan.py`). Mode tunggal only.
 - `bpt/mesin.py`: machine ingestion (§6.7): role Mesin BPT (token only, `User.bpt_mesin_bpt`), `buat_mesin` (bench only; the Bengkel page's "Tambah Mesin" shares its core `siapkan_mesin`), POST `kirim`
   (`{"versi": 1, "retest": [...]}`, at most 200; each retest checked by type and range, stored through the controller at the
   account's BPT, answered `baru`/`sudah`/`tolak` with a code), `Retest Tabung.id_mesin` (idempotency key `<account>:<id_mesin>`);
@@ -340,6 +348,7 @@ so use `python3.14`).
   - **Log Replikasi**, the change log of mode sumber (no screen, hand-written JSON, `bpt/replikasi/log.py`).
   - **Arsip Replikasi**, the copy's archive of what the cloud deleted (System Manager read only; only `bpt/replikasi/arsip.py` writes it, any document save or delete is refused).
   - **Status Replikasi** (Single), the puller's cursor and state (System Manager read only; written by `salinan.tulis_status`).
+  - **Mesin Demo** (Single), the demo switch (System Manager; `bpt/mesin_demo.py`).
   - **Alokasi Tabung**, Pertamina's daily allocation per BPT, named by the BPT (`bpt/alokasi.py`; Alokasi, above).
 - Plant Floor and Workstation:
   - A factory is a Plant Floor; a station is a Workstation (`bpt_stasiun` 1–18).
@@ -371,6 +380,9 @@ Jesse's layout rules:
 - **Sites and stations.** Eight sample BPTs, one per Pertamina MOR and one company each (`setup.SITUS`): MOR 1 PT
   Mebidangro Gas (MBD), 2 PT Patungraya Gas (PTR), 3 PT Sumedang Indah (SMD, the original), 4 PT Kedungsepur Gas (KDS),
   5 PT Gerbangkertosusila Gas (GKS), 6 PT Mahakam Gas (MHK), 7 PT Mamminasata Gas (MMS), 8 PT Ambon Manise Gas (AMB).
+  Plus three small ones per MOR (Abel 2026-11-09, 32 in all, `bagian` 0.20-0.30, no demo users): MOR 3's are registered
+  BPTs named as in `terdaftar.json` (PT BUDI GAS UTAMA, PT ADHI PETROGAS SARANA, PT ANDALAS KRISNA UTAMA), so they
+  replace their map copies; the others are invented. `_check_seed` asserts 4 per MOR.
   The 18 stations of Panduan BPT 2025 §7 (`setup.STATIONS`) on the twin's existing building (`standard_relayout.md`):
   1 Membongkar dan Memuat Tabung, 2 Seleksi, 3 Evakuasi Gas, 4 Leakage Test, 5 Pelepasan Valve, 6 Test Valve Awal
   (bench, off the line), 7 Perbaikan Handguard dan Footring, 8 Uji Tekan (CAM 1), 9 Sandblasting, 10 Tebal Plat,

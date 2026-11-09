@@ -303,6 +303,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/pengiriman.py", "update `tabTabung LPG`"): (1, "_pindah: logged by catat_banyak right after"),
 	("bpt/pengiriman.py", 'frappe.db.set_value("Tabung LPG"'): (2, "_check test setup, rolled back"),
 	("bpt/mesin.py", 'frappe.db.set_value("Plant Floor"'): (1, "_check_buat: a long bpt_kode, rolled back"),
+	("bpt/mesin_demo.py", 'frappe.db.set_value("Plant Floor"'): (4, "_check: a deactivated or non-sample BPT, rolled back"),
 	("bpt/mesin.py", "update `tabRetest Tabung`"): (1, "_check_kirim: back-dates creation, rolled back"),
 	("bpt/mesin.py", "delete from `tabRetest Tabung`"): (
 		1,

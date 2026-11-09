@@ -7,6 +7,13 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 DAYS="${1:-30}"
+# The seed ends each BPT's data on the day it seeds that BPT: a run crossing midnight (~2.5 h for 32 BPTs) left the
+# first BPTs a day behind the rest (SMD, 2026-11-09). JAM fakes the hour for a test; PAKSA=1 overrides.
+JAM="${JAM:-$(date +%H)}"
+if [ "${PAKSA:-0}" != 1 ] && [ "$((10#$JAM))" -ge 20 ]; then
+	echo "Mulai sebelum 20:00 supaya semua BPT berakhir di hari yang sama (atau PAKSA=1)." >&2
+	exit 2
+fi
 DUMP="$(ls -1t dasar/*-database.sql.gz | head -1)"
 log() { echo "$(date +%T) $*"; }
 tools() { docker compose run --rm -T -v "$PWD/dasar:/dasar:ro" -v "$PWD:/out" "$@"; }
