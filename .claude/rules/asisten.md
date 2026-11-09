@@ -22,7 +22,12 @@ final; the panel handles both). Firefox has none yet.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
-  translation), which the answers must use. `ringkasan_bpt` without a plant summarises each BPT, ranked by cylinders processed, pass rate to
+  translation), which the answers must use.
+- While an answer is on its way the panel lists the steps so far (Samuel via Abel 2026-11-09: people didn't know what it
+  was doing): "Memahami pertanyaan…" first, then each tool's `_langkah` text sent over realtime (`bpt_asisten`, this
+  `request_id` only), plus "Menulis ringkasan laporan…" after `buat_laporan`; done steps ticked, the current one
+  pulsing with the seconds since the question (the clock runs even when realtime is down). The pill shows the current
+  step when the chat is closed. Each answer's log line has `detik`, its time on the server. `ringkasan_bpt` without a plant summarises each BPT, ranked by cylinders processed, pass rate to
   2 decimals (rounded to 1, three BPTs looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live
   switch to that BPT. `public/js/asisten.bundle.js` holds the panel, loaded through `app_include_js`.
 - Filter values (`_sah`, shared by `cari_data`, `buat_laporan` and `buka_halaman`): a Link or `name` value must be a

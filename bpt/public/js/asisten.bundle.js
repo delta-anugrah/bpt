@@ -84,6 +84,17 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
   -webkit-background-clip:text;background-clip:text;color:transparent;animation:kilau 2s linear infinite}
 @keyframes kilau{from{background-position:100% 0}to{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){.prog:not(:empty){animation:none;background:none;color:var(--muted-fg)}}
+.langkah{display:flex;flex-direction:column;gap:4px;padding:0 16px 8px;font-size:13px;color:var(--muted-fg)}
+.langkah:empty{display:none}
+.langkah .ok::before{content:"✓";display:inline-block;width:16px;color:var(--fg)}
+.langkah .kini::before{content:"";display:inline-block;width:8px;height:8px;margin:0 8px 1px 2px;border-radius:50%;
+  background:var(--fg);animation:denyut 1.2s ease-in-out infinite}
+.langkah .kini .teks{background:linear-gradient(90deg,var(--muted-fg) 35%,var(--fg) 50%,var(--muted-fg) 65%) 0 0/250% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:kilau 2s linear infinite}
+.langkah .dtk{margin-left:6px;font-variant-numeric:tabular-nums}
+@keyframes denyut{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.langkah .kini::before,.langkah .kini .teks{animation:none;background:var(--fg)}
+  .langkah .kini .teks{background:none;color:var(--muted-fg)}}
 form{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;margin:0 12px 12px;padding:8px;
   border:1px solid var(--border);border-radius:var(--border-radius-lg,10px);background:color-mix(in srgb,var(--muted) 30%,var(--bg));
   box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:border-color .15s,box-shadow .15s}
@@ -127,6 +138,7 @@ const HTML = `
     <button class="ib" id="tutup" title="Tutup" aria-label="Tutup">${svg("x")}</button>
   </header>
   <div class="log" id="log" aria-live="polite"></div>
+  <div class="langkah" id="langkah" aria-live="polite"></div>
   <div class="prog" id="prog"></div>
   <form id="form">
     <textarea id="q" rows="2" maxlength="8000" placeholder="Tanya data BPT…"></textarea>
@@ -182,6 +194,47 @@ function mount() {
 	};
 	const scroll = () => (log.scrollTop = log.scrollHeight);
 	const status = (t) => (pill.classList.remove("jawab"), (prog.textContent = pill.textContent = t));
+	// While an answer is on its way (Samuel via Abel 2026-11-09: people didn't know what it was doing): the steps so far,
+	// ticked, the current one pulsing with the seconds since the question. The clock runs even when realtime is down.
+	const langkahEl = $("langkah");
+	let jalan = null;
+	const gambarLangkah = () => {
+		if (!jalan) return langkahEl.replaceChildren();
+		const dtk = Math.floor((Date.now() - jalan.mulai) / 1000);
+		langkahEl.replaceChildren(
+			...jalan.daftar.map((t, i) => {
+				const el = document.createElement("div");
+				const kini = i === jalan.daftar.length - 1;
+				el.className = kini ? "kini" : "ok";
+				const s = document.createElement("span");
+				s.className = "teks";
+				s.textContent = kini ? t : t.replace(/…$/, "");
+				el.append(s);
+				if (kini && dtk) {
+					const d = document.createElement("span");
+					d.className = "dtk";
+					d.textContent = `· ${dtk} dtk`;
+					el.append(d);
+				}
+				return el;
+			})
+		);
+		scroll();
+	};
+	const langkah = (t) => {
+		if (!t) return;
+		pill.classList.remove("jawab");
+		pill.textContent = t; // the pill shows the current step when the chat is closed (a spoken question)
+		if (!jalan) {
+			jalan = { daftar: [t], mulai: Date.now(), jam: setInterval(gambarLangkah, 1000) };
+		} else if (jalan.daftar.at(-1) !== t) jalan.daftar.push(t);
+		gambarLangkah();
+	};
+	const langkahSelesai = () => {
+		if (jalan) clearInterval(jalan.jam);
+		jalan = null;
+		gambarLangkah();
+	};
 	const dengarTampil = (on) => {
 		mic.classList.toggle("on", on);
 		fab.classList.toggle("on", on);
@@ -360,7 +413,8 @@ function mount() {
 		busy = true;
 		kirim.disabled = mic.disabled = true;
 		reqId = Math.random().toString(36).slice(2);
-		status("Berpikir…");
+		status("");
+		langkah("Memahami pertanyaan…");
 		let sekilas = "";
 		try {
 			// the BPT open in BPT Live: a station move without a BPT runs there, so its names and count come from there
@@ -381,6 +435,7 @@ function mount() {
 			if (suara) buka();
 			bubble("b err", e instanceof Error ? e.message : "Gagal menghubungi server.");
 		} finally {
+			langkahSelesai();
 			busy = false;
 			reqId = null;
 			kirim.disabled = mic.disabled = false;
@@ -493,7 +548,7 @@ function mount() {
 			$("form").requestSubmit();
 		}
 	};
-	frappe.realtime.on("bpt_asisten", (m) => m && m.id === reqId && status(m.langkah));
+	frappe.realtime.on("bpt_asisten", (m) => m && m.id === reqId && langkah(m.langkah));
 	// Voice: tap the right Option/Alt key on its own to start listening, tap again to stop (it also stops by itself after
 	// a pause). Only a tap counts: another key or a click while it is down (⌥ shortcuts, ⌥+e accents), or holding it
 	// longer than a second, doesn't. Listens with the chat closed; it opens for an answer to read (see kirimTanya).

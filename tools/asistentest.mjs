@@ -59,10 +59,11 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => LOG.calls.length === 1);
   await page.waitForTimeout(250);
-  const prog = await S(page, `return r.getElementById('prog').textContent`);
-  check(prog === 'Mencari di Retest Tabung…', 'progress follows only this request: ' + prog);
+  // the steps so far: the first one ticked, the current one (this request's only) pulsing
+  const prog = await S(page, `return [...r.getElementById('langkah').children].map((d) => d.className + ':' + d.querySelector('.teks').textContent).join('|')`);
+  check(prog === 'ok:Memahami pertanyaan|kini:Mencari di Retest Tabung…', 'progress follows only this request: ' + prog);
   await idle(page);
-  const first = await S(page, `const m = r.querySelectorAll('.msg'); return {user: m[1].innerHTML, bot: m[2].querySelector('table') && m[2].querySelector('td[style]').style.textAlign, prog: r.getElementById('prog').textContent}`);
+  const first = await S(page, `const m = r.querySelectorAll('.msg'); return {user: m[1].innerHTML, bot: m[2].querySelector('table') && m[2].querySelector('td[style]').style.textAlign, prog: r.getElementById('langkah').textContent + r.getElementById('prog').textContent}`);
   check(first.user === 'T? &lt;b&gt;x&lt;/b&gt;', 'user text escaped: ' + first.user);
   check(first.bot === 'right' && first.prog === '', 'answer table rendered, progress cleared');
   check(!(await page.evaluate(() => LOG.spoken.length)), 'typed question is not spoken');
