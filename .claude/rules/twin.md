@@ -128,7 +128,9 @@ first (`dulukan`): with 32 BPTs a fixed order reached the open one after up to 7
 counted up meanwhile (Abel 2026-11-10). A dropped call is sent again on the next tick; `open_docs` holds only rooms
 really joined. On the map every BPT's event refetches `peta`, at most once per 3 s (Mesin Demo's Semua sends ~2 events
 a second, which a debounce would chase or never fire on). The open BPT rides in the URL (`?plant_floor=`, set by
-`masuk`, removed by `keMap`), so a refresh lands on it again instead of the map.
+`masuk`, removed by `keMap`), so a refresh lands on it again instead of the map. A map copy has no room: its twin
+follows its template's (`maya`, `sumberAktif`), refetching the template's snapshot and scaling it with `salin` as on
+entry, so a copy counts up too (Abel 2026-11-10 tried Mesin Demo on PT RAKKA ABADI JAYA, a copy of Sumedang).
 
 Desk caches page scripts (`bpt_live.js`) in the browser's localStorage until `bench clear-cache`, and a hard reload
 doesn't clear them. Bundles are hashed and reload fresh. So hooks other code depends on go in a bundle, never in the
