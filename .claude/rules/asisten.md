@@ -22,14 +22,19 @@ final; the panel handles both). Firefox has none yet.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
+<<<<<<< HEAD
   translation), which the answers must use, and the latest day with retests (`dasbor.hari_terakhir`).
+=======
+  translation), which the answers must use. `ringkasan_bpt` without a plant summarises each BPT, ranked by cylinders
+  processed, pass rate to 2 decimals (rounded to 1, three BPTs looked tied); `kendali_twin` takes an optional `bpt`,
+  which makes BPT Live switch to that BPT. `public/js/asisten.bundle.js` holds the panel, loaded through
+  `app_include_js`; the chat panel is at most 480 x 760 px, narrower on a small screen (Samuel via Abel 2026-11-09).
+>>>>>>> feat/asisten-modal
 - While an answer is on its way the panel lists the steps so far (Samuel via Abel 2026-11-09: people didn't know what it
   was doing): "Memahami pertanyaan…" first, then each tool's `_langkah` text sent over realtime (`bpt_asisten`, this
   `request_id` only), plus "Menulis ringkasan laporan…" after `buat_laporan`; done steps ticked, the current one
   pulsing with the seconds since the question (the clock runs even when realtime is down). The pill shows the current
-  step when the chat is closed. Each answer's log line has `detik`, its time on the server. `ringkasan_bpt` without a plant summarises each BPT, ranked by cylinders processed, pass rate to
-  2 decimals (rounded to 1, three BPTs looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live
-  switch to that BPT. `public/js/asisten.bundle.js` holds the panel, loaded through `app_include_js`.
+  step when the chat is closed. Each answer's log line has `detik`, its time on the server.
 - Filter values (`_sah`, shared by `cari_data`, `buat_laporan` and `buka_halaman`): a Link or `name` value must be a
   record the asker reads (`_nama_sah`: `get_list` as the asker plus `peran.boleh`, exact spelling back; a BPT also by
   its code), a Select value one of its options. Otherwise the query matched nothing, or Desk dropped the filter,
@@ -86,7 +91,7 @@ final; the panel handles both). Firefox has none yet.
     for 8x200). The panel shows a chart alone and a table's first 10 rows ("10 dari N baris · klik tabel untuk melihat
     semua"); a click or Enter on the chart or table opens the section large (`#lebar`, `perbesar`), chart plus its
     table with every row; Esc, the X or a click outside closes it (Abel 2026-11-09: "+N baris lagi" confused users).
-  - The cover (who, when, DATA CONTOH) is filled by the server. Excel strings are forced to `data_type "s"`, and
+  - The cover's facts (`laporan.info_sampul`) and DATA CONTOH are filled by the server, never by Claude. Excel strings are forced to `data_type "s"`, and
     PowerPoint chart categories starting with `=` or `{` get a `'`, so no formula runs. WeasyPrint only fetches
     `data:` URLs.
 - Camera: the `kendali_twin` tool (station 1–N, N = the BPT's Workstations; zoom in or out, home, top view) writes
