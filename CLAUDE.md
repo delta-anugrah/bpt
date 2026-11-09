@@ -105,7 +105,7 @@ bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pert
 bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owner's Pengguna screen on a faked cloud: scope, refusals, limits, temporary password, 2FA reset, audit log; part 2 real requests (commits a throwaway owner, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
-bench --site bpt.localhost execute bpt.mesin_demo._check  # Mesin Demo: refusals (mode, BPT, rate), one run of per_menit retests, Durasi (choices, Custom 10-720 min), Semua BPT contoh (4 per BPT, a non-sample BPT skipped, all at the cap switches off), the site's daily cap (a broken one switches it off), a BPT no longer sample data switches it off, auto-off when expired, off stores nothing; rolled back, needs seed_demo
+bench --site bpt.localhost execute bpt.mesin_demo._check  # Mesin Demo: refusals (mode, BPT, rate), one run of per_menit retests, Durasi (choices, Custom 10-720 min), Semua BPT contoh (6 per BPT, a non-sample BPT skipped, all at the cap switches off), the site's daily cap (a broken one switches it off), a BPT no longer sample data switches it off, auto-off when expired, off stores nothing; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
 bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's methods on a faked cloud: guards, a registered or typed PT (case/space fold), a half-made bengkel rolled back, one owner (typed password, double click), reset, a machine name never rotates, package, Nonaktif and its back doors (no commit mid-way, only what it switched off comes back, sign-in refused), no secret in a log; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.bengkel._check_paralel  # two tabs: a second owner, e-mail or machine is refused with the "exists" text, never a duplicate; Nonaktifkan finds accounts another tab committed, the owner's screen sees a deactivation committed meanwhile (a second DB connection commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
@@ -141,7 +141,7 @@ so use `python3.14`).
   - User `onload`/`before_validate`/`on_update` (last, after `peran.ubah`) → `pengguna.isi`/`sebelum`/`sesudah`, `doctype_js` `public/js/user.js`: mode tunggal's "Pengguna Baru" form (Abel 2026-11-09). A System Manager picks one of Pertamina, Pertamina MOR, Pemilik BPT, BPT User, System Manager on the first tab (plus Perusahaan, BPT or MOR); the scope comes from `peran.atur`/`atur_mor`/`_tulis`; the roles checklist, Role Profiles and the whole Roles & Permissions tab are hidden, and a new account has no Pengaturan tab; `bpt_sandi` (it must equal its confirmation `bpt_sandi_ulang`, else "Konfirmasi kata sandi tidak sama.") goes to Frappe's `new_password`, never stored. `sebelum` acts only when the role, company, BPT or MOR changed in that save, and refuses Mesin BPT and Admin Pertamina accounts. Nothing outside tunggal (`.claude/rules/peran.md`).
   - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - cron `* * * * *` → `replikasi.salinan.putaran_terjadwal`: the on-prem puller (mode salinan only; a no-op elsewhere).
-  - cron `* * * * *` → `mesin_demo.jalan`: the Mesin Demo switch (mode tunggal only, a no-op elsewhere or when off; `bpt/mesin_demo.py`).
+  - cron `* * * * *` → `mesin_demo.jalan`: the Mesin Demo switch (mode tunggal only, a no-op elsewhere or when off; `bpt/mesin_demo.py`); it only enqueues the job `putar`, which does the work.
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
   - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`, `validate`/`on_update` → `alokasi.cek_tulis` (cloud read-only, below); Company
@@ -298,9 +298,11 @@ so use `python3.14`).
   `bpt_data_contoh` 0), its owner, machines, package, deactivate (`Plant Floor.bpt_nonaktif`). Rules: `.claude/rules/bengkel.md`.
 - `bpt/mesin_demo.py` (Abel 2026-11-09): the demo switch, Single DocType **Mesin Demo** (System Manager; BPT sidebar,
   Mesin, `peran.SIDEBAR_ADMIN`: Administrator and System Managers, tunggal only). Aktif with **Semua BPT contoh** (`semua`,
-  ticked by default, Abel 2026-11-09): every sample BPT gets `SEMUA_PER_BPT` (4) retests a minute (32 BPTs: 128); unticked,
-  one sample BPT gets `per_menit`. The cron `* * * * *` job `jalan` stores them in 4 parts 15 s apart (timed from the
-  run's start) through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing exposed), until its Durasi
+  ticked by default, Abel 2026-11-09): every sample BPT gets `SEMUA_PER_BPT` (6) retests a minute (32 BPTs: 192); unticked,
+  one sample BPT gets `per_menit`. The cron `* * * * *` job `jalan` only enqueues `putar` (job id dedupe): a cron job
+  running ~1 min fired every 2 min, since a Scheduled Job Type without a log stamps `last_execution` at its end. `putar`
+  stores the minute's retests one by one, round robin over the BPTs and spread over `RENTANG` (56 s; Semua with 32 BPTs:
+  one every ~0.29 s, each BPT +1 every ~10 s), checking the switch every `CEK` (5 s), through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing exposed), until its Durasi
   (`durasi`: 30/60/120/180 menit, default 60, or Custom `durasi_menit` 10-720; a forgotten switch stops by itself) or the site's daily machine cap (`mesin.batas_harian`; Semua drops a
   BPT at its cap and stops when all are), then switches itself off; also on a broken cap value or a BPT no longer sample
   data (`bpt_data_contoh` 0; Semua skips it). Each run gets a new `seri` above the last. Retests from `tiruan.bangkit`
@@ -358,8 +360,9 @@ so use `python3.14`).
   - A factory is a Plant Floor; a station is a Workstation (`bpt_stasiun` 1–18).
   - Never set a Workstation `disabled`: ERPNext's status broadcast crashes on it. Use the status Off, Problem or Maintenance instead.
 - Page `bpt_live` (`/desk/bpt-live`) → `public/js/bpt_live.bundle.js` → `public/js/bpt_live/twin.js` (`twin14.js` for
-  SMD) and the map in `bpt_live/peta.js`. The bundle calls `doc_subscribe` on each visible BPT twice, 1.1 s apart,
-  because subscribes are throttled.
+  SMD) and the map in `bpt_live/peta.js`. The bundle joins each visible BPT's room from a queue, one
+  `doc_subscribe` per 1.1 s (subscribes are throttled), the open BPT first; the open BPT is kept in the URL
+  (`?plant_floor=`), so a refresh stays on it (`.claude/rules/twin.md`, Live updates).
 - Navigation:
   - `desktop_icon/bpt.json` and `workspace_sidebar/bpt.json`. BPT Live is first in the sidebar because the icon opens the
     first item. Laporan: `desktop_icon/laporan.json`, `workspace_sidebar/laporan.json` (Dasbor Proses first); Alokasi:
