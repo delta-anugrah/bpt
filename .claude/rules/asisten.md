@@ -25,7 +25,7 @@ final; the panel handles both). Firefox has none yet.
   translation), which the answers must use, and the latest day with retests (`dasbor.hari_terakhir`).
 - While an answer is on its way the panel lists the steps so far (Samuel via Abel 2026-11-09: people didn't know what it
   was doing): "Memahami pertanyaan…" first, then each tool's `_langkah` text sent over realtime (`bpt_asisten`, this
-  `request_id` only), plus "Menulis ringkasan laporan…" after `buat_laporan`; done steps ticked, the current one
+  `request_id` only), plus "Menulis ringkasan laporan…" after `buat_laporan` and, for a spoken answer with a voice token, the panel's own last step "Menyiapkan suara…" (`siapkanSuara`); done steps ticked, the current one
   pulsing with the seconds since the question (the clock runs even when realtime is down). The pill shows the current
   step when the chat is closed. Each answer's log line has `detik`, its time on the server. `ringkasan_bpt` without a plant summarises each BPT, ranked by cylinders processed, pass rate to
   2 decimals (rounded to 1, three BPTs looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live
