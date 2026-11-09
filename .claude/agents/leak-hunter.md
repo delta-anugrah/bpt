@@ -56,6 +56,10 @@ Check every change against the bypass classes found so far:
     caught, so no error snapshot or log line shows it; `_wajib_aktif` refuses on the copy.
     `tanya`'s `bicara` is only a flag that turns speech on: the spoken text is built on the server from the answer
     (`_ucapan`, `_ringkas_ucapan`, whose Claude call sends only the answer text and has no tools), never from the browser.
+    `tanya`'s `unduh` is read only through `suara.format_unduh` (allow-list xlsx/pdf/pptx, at most 3, no repeats), so it
+    picks among fixed words in the closing. `suara.ucapan_unduh` is a second token source ("download excel" said alone):
+    it must refuse any format outside that allow-list (no free text to ElevenLabs), keep `_wajib_aktif` and
+    `frappe.only_for(asisten.PERAN)`, and its tokens must count against `BATAS_JAM` (`izinkan`).
 11. Scope writes: only `peran.atur`, `atur_mor` and `_tulis` write User Permissions, and the cache is cleared after
     commit.
 12. Request order (`replikasi/auth.py`): `before_request` (`blokir.tolak`, `peran.saring`) runs before `validate_auth`

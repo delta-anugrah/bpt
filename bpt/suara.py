@@ -8,7 +8,9 @@ natural; on a paid plan set `elevenlabs_voice_id` to it. The free plan is for pe
 server: the browser gets audio, never the key.
 
 Only the answer `asisten.tanya` just gave can be spoken: `izinkan` keeps its `ucapan` under a one-time token for that
-user, and `ucap` speaks what the token holds, never text from the browser. So the key is no free text-to-speech service
+user, and `ucap` speaks what the token holds, never text from the browser. The one other source is `ucapan_unduh`
+("download excel" said alone, no `tanya` call): its token holds only the fixed line of `teks_unduh`, built from
+`format_unduh`'s allow-list, under the same hourly cap. So the key is no free text-to-speech service
 for a Desk user, and one answer costs at most one call. No key, the on-prem copy, a refused or failed call: the panel
 falls back to the browser's voice, silently (no dialog on a kept screen, `.claude/rules/blokir.md`).
 

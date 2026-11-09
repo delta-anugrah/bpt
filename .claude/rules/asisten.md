@@ -51,7 +51,7 @@ final; the panel handles both). Firefox has none yet.
   `buka_dokumen` leaves out the same keys (and Links outside `allowed()`), in child rows too. A date alone as the end
   of a Datetime range (`<=`, `>`, a report's `to_*`) becomes 23:59:59 (`_sampai`): Frappe and ERPNext read it as
   midnight and left that day out. Time values must be HH:MM(:SS).
-- Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh` and `suara.ucap`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy. No data reaches the Anthropic API or ElevenLabs from a copy (T17).
+- Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh`, `suara.ucap` and `suara.ucapan_unduh`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy. No data reaches the Anthropic API or ElevenLabs from a copy (T17).
 - It must never be able to write. Four locks keep it that way: it only has read tools, it reads as the asking user
   (`get_list`, `get_doc` + `check_permission`; two deliberate exceptions read through a BPT the asker may read:
   `ringkasan_bpt` via `api.twin_snapshot`, and `kendali_twin`'s station count and name), a module allow-list (BPT,
@@ -72,7 +72,10 @@ final; the panel handles both). Firefox has none yet.
   browser's voice (a prompt can make the spoken text nearly free-form). The panel POSTs it to `bpt.suara.ucap` (roles
   `PERAN`, off on the copy), which takes the token with one GETDEL (two racing requests make one call) and speaks the
   cached text, never text from the browser, and answers the MP3. The key's local is `api_key` and every exception
-  around the call is caught, so no error snapshot prints it (leak hunt 2026-11-08). No token, or any failure (417, no credits, ElevenLabs down, autoplay refused): the browser's voice,
+  around the call is caught, so no error snapshot prints it (leak hunt 2026-11-08). A second token source is
+  `bpt.suara.ucapan_unduh(format)`, for a spoken "download excel" with no `tanya` call: fixed text only (`teks_unduh`,
+  formats from `format_unduh`), same roles, copy refusal and `BATAS_JAM`; any other `format` is refused ("Format harus
+  xlsx, pdf atau pptx."). No token, or any failure (417, no credits, ElevenLabs down, autoplay refused): the browser's voice,
   silently. The text and the voice come together (Abel 2026-11-09: the voice started ~5 s after the text): the panel fetches the audio first (`siapkanSuara`, at most `SIAP_MAKS` 12 s, then the browser's voice) with the step "Menyiapkan suara…", then shows the answer and plays it; mute meanwhile plays nothing. A typed question asking for a spoken answer (`MINTA_SUARA`: "pakai/pake/dengan/lewat suara", "bacakan", "suarakan") counts as spoken (`bicara` 1). Optional `elevenlabs_voice_id` (a plain
   id only: it goes into the URL) and `elevenlabs_model`. Errors go to the `bpt.asisten` log (status and 300 characters
   of the body, never the key). The spoken text (`ucapan`, at most 450 characters, about 20-30 s spoken, Abel 2026-11-09; `UCAPAN_MAKS` = `suara.MAKS_TEKS`) goes to ElevenLabs, a second third
@@ -81,9 +84,9 @@ final; the panel handles both). Firefox has none yet.
   longer than `UCAPAN_MAKS`, or the answer made a report, `_ringkas_ucapan` asks Claude (`MODEL`, no tools, thinking off:
   with report data it once thought through every token and wrote nothing; prompt `RINGKAS`: at most 5 sentences, the
   tables' and charts' key numbers, BPT names) for a summary of the answer plus each report section's first 10 rows (the
-  tables and charts the answer doesn't repeat), cut after the last whole sentence that fits; a report's summary leaves room for `PENUTUP_LAPORAN` ("Laporan ini bisa diunduh sebagai Excel, PDF, dan PowerPoint. Rinciannya ada di layar.", added by the server, Abel 2026-11-09); a failed call falls back to the start
+  tables and charts the answer doesn't repeat), cut after the last whole sentence that fits; a report's summary leaves room for `PENUTUP_LAPORAN` ("Laporan ini bisa diunduh sebagai Excel, PDF, dan PowerPoint. Rinciannya ada di layar.", added by the server, Abel 2026-11-09; `_ringkas_ucapan`'s `penutup` replaces it with "Mengunduh laporan sebagai … Rinciannya ada di layar." when `tanya` got `unduh`); a failed call falls back to the start
   of the plain text. Its tokens join the answer's `usage`; the `tanya` log line's `ucapan` is the characters sent to be
-  spoken (0 for a typed question). Checks: `bpt.suara._check` (the voice token and ElevenLabs call; fakes `requests.post`: no call, no credits) and `bpt.asisten._check` (`_ucapan` and `_ringkas_ucapan` with a fake Claude client: no API call, an unexpected error falls back too).
+  spoken (0 for a typed question). Checks: `bpt.suara._check` (the voice token, `ucapan_unduh`'s fixed text, allow-list, role and copy refusals, and the ElevenLabs call; fakes `requests.post`: no call, no credits) and `bpt.asisten._check` (`_ucapan` and `_ringkas_ucapan`, its `penutup` variant included, with a fake Claude client: no API call, an unexpected error falls back too).
 - Reports: the `buat_laporan` tool, `isi()` and the `unduh` endpoint in `asisten.py`; the renderers are in
   `bpt/laporan.py` (Excel via openpyxl, PDF via WeasyPrint, PowerPoint via python-pptx, SVG charts for the chat and
   the PDF).
