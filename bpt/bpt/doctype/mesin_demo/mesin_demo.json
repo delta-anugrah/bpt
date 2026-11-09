@@ -9,7 +9,8 @@
   "semua",
   "plant_floor",
   "per_menit",
-  "durasi_jam",
+  "durasi",
+  "durasi_menit",
   "status_section",
   "sampai",
   "terkirim",
@@ -27,7 +28,7 @@
   },
   {
    "default": "1",
-   "description": "Semua BPT data contoh ikut, masing-masing 2 retest per menit. Hilangkan centang untuk satu BPT saja yang lebih cepat.",
+   "description": "Semua BPT data contoh ikut, masing-masing 4 retest per menit. Hilangkan centang untuk satu BPT saja yang lebih cepat.",
    "fieldname": "semua",
    "fieldtype": "Check",
    "label": "Semua BPT contoh"
@@ -50,11 +51,20 @@
    "label": "Retest per menit"
   },
   {
-   "default": "1",
-   "description": "1 sampai 12 jam. Biarkan 1 supaya mati sendiri kalau lupa dimatikan.",
-   "fieldname": "durasi_jam",
+   "default": "60 menit",
+   "description": "Mati sendiri setelah durasi ini, walau lupa dimatikan.",
+   "fieldname": "durasi",
+   "fieldtype": "Select",
+   "label": "Nyala selama",
+   "options": "\n30 menit\n60 menit\n120 menit\n180 menit\nCustom"
+  },
+  {
+   "depends_on": "eval:doc.durasi == \"Custom\"",
+   "description": "10 sampai 720 menit.",
+   "fieldname": "durasi_menit",
    "fieldtype": "Int",
-   "label": "Mati otomatis setelah (jam)"
+   "label": "Durasi custom (menit)",
+   "mandatory_depends_on": "eval:doc.durasi == \"Custom\""
   },
   {
    "fieldname": "status_section",
@@ -97,7 +107,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-09 23:15:00.000000",
+ "modified": "2026-11-09 23:50:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Mesin Demo",

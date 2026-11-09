@@ -105,7 +105,7 @@ bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pert
 bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owner's Pengguna screen on a faked cloud: scope, refusals, limits, temporary password, 2FA reset, audit log; part 2 real requests (commits a throwaway owner, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
-bench --site bpt.localhost execute bpt.mesin_demo._check  # Mesin Demo: refusals (mode, BPT, rate, hours), one run of per_menit retests, Semua BPT contoh (2 per BPT, a non-sample BPT skipped, all at the cap switches off), the site's daily cap (a broken one switches it off), a BPT no longer sample data switches it off, auto-off when expired, off stores nothing; rolled back, needs seed_demo
+bench --site bpt.localhost execute bpt.mesin_demo._check  # Mesin Demo: refusals (mode, BPT, rate, hours), one run of per_menit retests, Durasi (choices, Custom 10-720 min), Semua BPT contoh (4 per BPT, a non-sample BPT skipped, all at the cap switches off), the site's daily cap (a broken one switches it off), a BPT no longer sample data switches it off, auto-off when expired, off stores nothing; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
 bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's methods on a faked cloud: guards, a registered or typed PT (case/space fold), a half-made bengkel rolled back, one owner (typed password, double click), reset, a machine name never rotates, package, Nonaktif and its back doors (no commit mid-way, only what it switched off comes back, sign-in refused), no secret in a log; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.bengkel._check_paralel  # two tabs: a second owner, e-mail or machine is refused with the "exists" text, never a duplicate; Nonaktifkan finds accounts another tab committed, the owner's screen sees a deactivation committed meanwhile (a second DB connection commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
@@ -298,10 +298,10 @@ so use `python3.14`).
   `bpt_data_contoh` 0), its owner, machines, package, deactivate (`Plant Floor.bpt_nonaktif`). Rules: `.claude/rules/bengkel.md`.
 - `bpt/mesin_demo.py` (Abel 2026-11-09): the demo switch, Single DocType **Mesin Demo** (System Manager; BPT sidebar,
   Mesin, `peran.SIDEBAR_ADMIN`: Administrator and System Managers, tunggal only). Aktif with **Semua BPT contoh** (`semua`,
-  ticked by default, Abel 2026-11-09): every sample BPT gets `SEMUA_PER_BPT` (2) retests a minute (32 BPTs: 64); unticked,
+  ticked by default, Abel 2026-11-09): every sample BPT gets `SEMUA_PER_BPT` (4) retests a minute (32 BPTs: 128); unticked,
   one sample BPT gets `per_menit`. The cron `* * * * *` job `jalan` stores them in 4 parts 15 s apart (timed from the
-  run's start) through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing exposed), until `durasi_jam` (default
-  1, so a forgotten switch stops within the hour) or the site's daily machine cap (`mesin.batas_harian`; Semua drops a
+  run's start) through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing exposed), until its Durasi
+  (`durasi`: 30/60/120/180 menit, default 60, or Custom `durasi_menit` 10-720; a forgotten switch stops by itself) or the site's daily machine cap (`mesin.batas_harian`; Semua drops a
   BPT at its cap and stops when all are), then switches itself off; also on a broken cap value or a BPT no longer sample
   data (`bpt_data_contoh` 0; Semua skips it). Each run gets a new `seri` above the last. Retests from `tiruan.bangkit`
   (`bpt/tiruan.py`, standard library, shared with `tools/mesin_tiruan.py`). Mode tunggal only.

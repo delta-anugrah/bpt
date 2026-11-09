@@ -4,7 +4,7 @@ filled for nothing. It stores retests through the machine path itself (`mesin.pe
 the same checks, controller, `id_mesin` key, daily cap per BPT and realtime update of BPT Live), from a scheduler job
 inside the site: no token, no machine account, no `bpt_mesin` config and nothing opened to the internet. Only in mode
 tunggal (the demo), only for a sample BPT (`bpt_data_contoh` 1, not deactivated), and it switches itself off after
-`durasi_jam` or at the daily cap. Retests carry `id_mesin` `mesin-demo:TIRUAN-<seri>-<n>` and source Mesin; the next
+its Durasi (`durasi`, or `durasi_menit` for Custom) or at the daily cap. Retests carry `id_mesin` `mesin-demo:TIRUAN-<seri>-<n>` and source Mesin; the next
 `refresh-demo.sh` (it restores the base backup) removes them."""
 
 import time
@@ -21,11 +21,13 @@ PENGIRIM = "mesin-demo"  # the idempotency key's account part (`mesin._simpan`);
 BAGIAN = 4  # bursts per minute, one every JEDA seconds: BPT Live's counter moves every 15 s
 JEDA = 15
 PER_MENIT = (1, 60)
-DURASI_JAM = (1, 12)
+# the Durasi choices (Abel 2026-11-09), in minutes; "Custom" takes `durasi_menit` within DURASI_MENIT
+DURASI = {"30 menit": 30, "60 menit": 60, "120 menit": 120, "180 menit": 180}
+DURASI_MENIT = (10, 720)
 KUNCI = "bpt_mesin_demo_jalan"  # one run at a time (a run takes ~46 s, the cron fires every minute)
-# "Semua BPT contoh" (Abel 2026-11-09: every BPT moves on the map, one tick to switch it on): a low fixed rate per BPT
-# keeps the demo's one worker and 4 GB server light (32 BPTs: 64 retests a minute, 16 a burst)
-SEMUA_PER_BPT = 2
+# "Semua BPT contoh" (Abel 2026-11-09: every BPT moves on the map, one tick to switch it on): a fixed rate per BPT,
+# one retest a burst (32 BPTs: 128 a minute, ~1 s of work a run; ~5 KB of database per retest, ~40 MB an hour)
+SEMUA_PER_BPT = 4
 SAH = {"bpt_data_contoh": 1, "bpt_nonaktif": 0, "bpt_kode": ("is", "set")}
 
 
@@ -38,6 +40,12 @@ def _bpt_sah(pf) -> bool:
 
 def _semua_bpt() -> list[str]:
 	return frappe.get_all("Plant Floor", filters=SAH, pluck="name", order_by="name")
+
+
+def _menit(doc) -> int | None:
+	if doc.durasi == "Custom":
+		return doc.durasi_menit if DURASI_MENIT[0] <= (doc.durasi_menit or 0) <= DURASI_MENIT[1] else None
+	return DURASI.get(doc.durasi)
 
 
 def periksa(doc) -> None:
@@ -54,17 +62,19 @@ def periksa(doc) -> None:
 		frappe.throw("Pilih BPT data contoh yang aktif, atau centang Semua BPT contoh.")
 	if not PER_MENIT[0] <= (doc.per_menit or 0) <= PER_MENIT[1]:
 		frappe.throw(f"Retest per menit harus {PER_MENIT[0]} sampai {PER_MENIT[1]}.")
-	if not DURASI_JAM[0] <= (doc.durasi_jam or 0) <= DURASI_JAM[1]:
-		frappe.throw(f"Durasi harus {DURASI_JAM[0]} sampai {DURASI_JAM[1]} jam.")
+	menit = _menit(doc)
+	if not menit:
+		frappe.throw(f"Pilih durasi, atau isi Custom {DURASI_MENIT[0]} sampai {DURASI_MENIT[1]} menit.")
 	lama = doc.get_doc_before_save()
 	if (
 		not lama
 		or not lama.aktif
 		or bool(lama.semua) != bool(doc.semua)
 		or lama.plant_floor != doc.plant_floor
-		or lama.durasi_jam != doc.durasi_jam
+		or lama.durasi != doc.durasi
+		or lama.durasi_menit != doc.durasi_menit
 	):
-		doc.sampai = add_to_date(now_datetime(), hours=doc.durasi_jam)
+		doc.sampai = add_to_date(now_datetime(), minutes=menit)
 		doc.terkirim, doc.terakhir, doc.berikut = 0, None, 1
 		# new cylinder codes and keys per run: TRN<seri>-<n>, TIRUAN-<seri>-<n>; above the last one, since two runs
 		# started in the same second would share keys and the second would store nothing ("sudah")
@@ -200,7 +210,7 @@ def _check():
 				return
 			raise AssertionError(f"accepted: {isi}")
 
-		dasar = dict(aktif=1, semua=0, plant_floor=contoh, per_menit=8, durasi_jam=1)
+		dasar = dict(aktif=1, semua=0, plant_floor=contoh, per_menit=8, durasi="60 menit", durasi_menit=0)
 		with konfig_uji(bpt_mode="sumber"):
 			ditolak("mode tunggal", **dasar)
 		frappe.db.set_value("Plant Floor", contoh, "bpt_nonaktif", 1)  # a deactivated BPT (rolled back)
@@ -208,7 +218,16 @@ def _check():
 		frappe.db.set_value("Plant Floor", contoh, "bpt_nonaktif", 0)
 		ditolak("per menit", **{**dasar, "per_menit": 0})
 		ditolak("per menit", **{**dasar, "per_menit": 61})
-		ditolak("Durasi", **{**dasar, "durasi_jam": 13})
+		ditolak("durasi", **{**dasar, "durasi": ""})
+		ditolak("durasi", **{**dasar, "durasi": "Custom", "durasi_menit": 9})
+		ditolak("durasi", **{**dasar, "durasi": "Custom", "durasi_menit": 721})
+		d = simpan(**{**dasar, "durasi": "Custom", "durasi_menit": 45})
+		menit = (get_datetime(d.sampai) - now_datetime()).total_seconds() / 60
+		assert 44 < menit <= 45, f"Custom 45 menit ran {menit:.1f} min"
+		d = simpan(**{**dasar, "durasi": "30 menit"})
+		menit = (get_datetime(d.sampai) - now_datetime()).total_seconds() / 60
+		assert 29 < menit <= 30, f"30 menit ran {menit:.1f} min"
+		simpan(aktif=0)
 		d = simpan(**dasar)
 		assert d.aktif and d.seri and d.berikut == 1 and d.terkirim == 0, d.as_dict()
 		assert get_datetime(d.sampai) > now_datetime(), "sampai not set"
