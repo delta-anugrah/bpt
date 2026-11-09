@@ -16,6 +16,7 @@ import datetime
 import json
 import math
 import re
+import time
 from contextlib import contextmanager
 
 import anthropic
@@ -1391,6 +1392,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 		return {"error": TIDAK_TERSEDIA}
 	client = anthropic.Anthropic(api_key=key)
 	usage, tools_used, note, r = {}, [], "", None
+	mulai = time.monotonic()
 	try:
 		for _ in range(MAX_ROUNDS):
 			# Haiku 5.5 has no server-side refusal fallback, so a plain request; a refusal ends politely below
@@ -1420,6 +1422,8 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 				content, is_error = run_tool(b.name, b.input)
 				results.append({"type": "tool_result", "tool_use_id": b.id, "content": content, "is_error": is_error})
 			convo.append({"role": "user", "content": results})
+			if request_id and tools_used[-1:] == ["buat_laporan"]:  # the next round writes the summary: the longest wait
+				frappe.publish_realtime("bpt_asisten", {"id": request_id, "langkah": "Menulis ringkasan laporan…"}, user=user)
 		else:
 			note = "\n\n_Pertanyaan ini terlalu luas untuk dijawab sekaligus; coba persempit._"
 	except anthropic.APIError as e:  # includes a wrong key (AuthenticationError); the log names the cause
@@ -1433,7 +1437,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 		if r is not None and r.stop_reason == "max_tokens":
 			note = "\n\n_Jawaban terpotong karena terlalu panjang._"
 		text = (text or "Maaf, saya belum menemukan jawabannya.") + note
-	_log().info({"user": user, "tools": tools_used, "usage": usage})
+	_log().info({"user": user, "tools": tools_used, "usage": usage, "detik": round(time.monotonic() - mulai, 1)})
 	out = {"markdown": text, "html": berkas.html_aman(text), "ucapan": _ucapan(text)}
 	token = suara.izinkan(out["ucapan"])  # the panel speaks it in ElevenLabs' voice through suara.ucap (Abel 2026-11-08)
 	if token:
