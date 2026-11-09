@@ -16,6 +16,12 @@ It answers only about BPT (records, process, retesting, the Panduan) and decline
 A tap of the right Option key (right Alt elsewhere; "ketuk ⌥ kanan") asks by voice with the chat closed (a pill beside the
 button shows what's heard); a second tap, or about 2 s of silence (`HENING`), sends it (Jesse 2026-10-22). Only a lone
 tap counts (not a ⌥ combination, a click or a hold over 1 s). Not Fn: browsers never see it (macOS keeps it). The chat opens only for something to read: a report, a table or chart, or an error (Jesse 2026-10-22). A camera or map move, a screen opened and a plain answer keep it closed: the answer is spoken (in an ElevenLabs voice when the site has the key, else the browser's; Spoken answers, below) and the pill shows it for a few seconds.
+"download excel / pdf / ppt" (Abel 2026-11-09), spoken or typed, downloads the report (`mintaUnduh` in the bundle: a
+download word "download"/"unduh"/"donlot" plus Excel, PDF or PPT/PowerPoint, several at once). Said alone (only filler
+words around it: `UNDUH_SISA`) it clicks the last report's own buttons in the chat, with no `tanya` call and nothing in
+the history; no report in the chat (or after Percakapan baru) answers "Belum ada laporan di chat ini. …". Inside a
+question ("buat laporan … terus download excel") the question goes to the server as usual and the file follows once the
+report is shown. `asistentest.mjs` replays all three.
 Voice input: Chrome, or Safari with Siri or Dictation on (Safari sends no "end" after an error, and may never mark a result
 final; the panel handles both). Firefox has none yet.
 - `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST, Paket Max (owners and operators on Max), Pertamina or Pertamina MOR) and `_check`.
