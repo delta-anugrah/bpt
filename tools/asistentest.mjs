@@ -140,7 +140,7 @@ try {
   for (let i = 0; i < 50 && posts.length < 4; i++) await page.waitForTimeout(100);  // posts is counted here, not in the page
   check((await page.evaluate(() => LOG.calls.length)) === 5 && posts.slice(2).map(p => p.format).join() === 'xlsx,pdf',
     'a spoken/typed download command fetches the last report, no tanya call: ' + JSON.stringify(posts.slice(2)));
-  check(await S(page, `return [...r.querySelectorAll('.msg.b:not(.err)')].at(-1).textContent === 'Mengunduh laporan sebagai Excel dan PDF.'`), 'the panel says what it downloads');
+  check(await S(page, `return [...r.querySelectorAll('.msg.b:not(.err)')].at(-1).textContent === 'Mengunduh laporan sebagai Excel dan PDF. Rinciannya ada di layar dan di file Excel dan PDF yang diunduh.'`), 'the panel says what it downloads');
   // inside a question: the report is made, then its PDF comes by itself
   const [auto] = await Promise.all([
     page.waitForEvent('download', {timeout: 5000}),
@@ -310,7 +310,7 @@ try {
   t = await page.evaluate(() => ({calls: LOG.calls.length, ucapanUnduh: LOG.ucapanUnduh, token: LOG.ucap.at(-1)?.token}));
   check(t.calls === 1 && t.ucapanUnduh.join() === 'xlsx' && t.token === 'tkn-unduh' && diunduh.join() === 'pdf',
     '"download excel" alone speaks its fixed line first, no tanya, no download yet: ' + JSON.stringify(t) + ' ' + diunduh);
-  check(await S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).textContent === 'Mengunduh laporan sebagai Excel.'`), 'the panel shows the same line');
+  check(await S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).textContent === 'Mengunduh laporan sebagai Excel. Rinciannya ada di layar dan di file Excel yang diunduh.'`), 'the panel shows the same line');
   await akhiri();
   await page.waitForTimeout(300);
   check(diunduh.join() === 'pdf,xlsx', 'the Excel starts when that line ends: ' + diunduh);

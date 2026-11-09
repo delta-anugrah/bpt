@@ -1552,7 +1552,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	bicara = bicara in (1, "1", True, "true")
 	if bicara:
 		formats = suara.format_unduh(unduh)
-		penutup = f"{suara.teks_unduh(formats)} Rinciannya ada di layar." if formats else PENUTUP_LAPORAN
+		penutup = suara.teks_unduh(formats) if formats else PENUTUP_LAPORAN
 		ucapan = _ringkas_ucapan(client, text, usage, dibuat[1] if dibuat else None, penutup)
 	else:
 		ucapan = _ucapan(text)[:300]  # typed: only the pill could show it
@@ -2105,8 +2105,8 @@ def _check_laporan(snap, pf):
 		akhir = _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji)
 		assert akhir.endswith(". " + PENUTUP_LAPORAN) and len(akhir) <= UCAPAN_MAKS, akhir
 		# "… terus download pdf": the closing says the download instead (Abel 2026-11-09), still within the limit
-		unduh = f"{suara.teks_unduh(suara.format_unduh('pdf,zip,pdf'))} Rinciannya ada di layar."
-		assert unduh == "Mengunduh laporan sebagai PDF. Rinciannya ada di layar.", unduh
+		unduh = suara.teks_unduh(suara.format_unduh("pdf,zip,pdf"))
+		assert unduh == "Mengunduh laporan sebagai PDF. Rinciannya ada di layar dan di file PDF yang diunduh.", unduh
 		akhir = _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji, unduh)
 		assert akhir.endswith(". " + unduh) and len(akhir) <= UCAPAN_MAKS, akhir
 		dikirim.pop()

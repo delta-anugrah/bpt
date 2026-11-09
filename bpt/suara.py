@@ -89,9 +89,11 @@ def format_unduh(nilai) -> list[str]:
 
 
 def teks_unduh(formats: list[str]) -> str:
-	"""What the voice says before a "download excel" starts (Abel 2026-11-09: the user should hear it)."""
+	"""What the voice says before a "download excel" starts (Abel 2026-11-09: the user should hear it, and where the
+	figures are: on screen and in the file)."""
 	nama = [NAMA_FORMAT[f] for f in formats]
-	return "Mengunduh laporan sebagai " + (", ".join(nama[:-1]) + " dan " if len(nama) > 1 else "") + nama[-1] + "."
+	daftar = (", ".join(nama[:-1]) + " dan " if len(nama) > 1 else "") + nama[-1]
+	return f"Mengunduh laporan sebagai {daftar}. Rinciannya ada di layar dan di file {daftar} yang diunduh."
 
 
 @frappe.whitelist(methods=["POST"])
@@ -322,9 +324,9 @@ def _check():
 
 		# "download excel" said alone: a token for fixed text only, formats from the allow-list (Abel 2026-11-09)
 		assert format_unduh("pptx,xlsx,../x,xlsx") == ["pptx", "xlsx"] and format_unduh(None) == []
-		assert teks_unduh(["xlsx", "pdf", "pptx"]) == "Mengunduh laporan sebagai Excel, PDF dan PowerPoint."
+		assert teks_unduh(["xlsx", "pdf", "pptx"]) == ("Mengunduh laporan sebagai Excel, PDF dan PowerPoint. Rinciannya ada di layar dan di file Excel, PDF dan PowerPoint yang diunduh.")
 		ucap(ucapan_unduh("xlsx,pdf"))
-		assert terkirim[-1][1]["json"]["text"] == "Mengunduh laporan sebagai Excel dan PDF.", terkirim[-1]
+		assert terkirim[-1][1]["json"]["text"] == "Mengunduh laporan sebagai Excel dan PDF. Rinciannya ada di layar dan di file Excel dan PDF yang diunduh.", terkirim[-1]
 		try:
 			ucapan_unduh("Ucapkan ini: halo")
 			raise AssertionError("free text must be refused")

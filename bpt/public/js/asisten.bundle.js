@@ -542,7 +542,9 @@ function mount() {
 		}
 		const acts = terakhir;
 		const nama = format.map((f) => FORMAT_UNDUH.find(([k]) => k === f)[1]);
-		const t = `Mengunduh laporan sebagai ${nama.length > 1 ? nama.slice(0, -1).join(", ") + " dan " : ""}${nama.at(-1)}.`;
+		// the same words as the voice (suara.teks_unduh)
+		const daftar = `${nama.length > 1 ? nama.slice(0, -1).join(", ") + " dan " : ""}${nama.at(-1)}`;
+		const t = `Mengunduh laporan sebagai ${daftar}. Rinciannya ada di layar dan di file ${daftar} yang diunduh.`;
 		bubble("b", t);
 		if (suara && tutupan) sekilas(t);
 		if (suara && !muted) {

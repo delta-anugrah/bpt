@@ -26,7 +26,7 @@ follows once the report is shown. Spoken, the download waits until the voice has
 question, at most `BICARA_MAKS` 90 s): alone, the panel gets a token for the fixed line "Mengunduh laporan sebagai …"
 (`suara.ucapan_unduh`: formats from `suara.format_unduh`'s allow-list, text from `teks_unduh`, `izinkan`'s cap, roles
 and the copy as `ucap`), fetched with `fetch` so a refusal stays silent; inside a report question the spoken summary's
-closing is that line plus "Rinciannya ada di layar." instead of `PENUTUP_LAPORAN`. Typed, it downloads at once.
+closing is that line instead of `PENUTUP_LAPORAN`; the line is "Mengunduh laporan sebagai PDF. Rinciannya ada di layar dan di file PDF yang diunduh." (Abel 2026-11-09), the same in the chat. Typed, it downloads at once.
 `asistentest.mjs` replays all of it.
 Voice input: Chrome, or Safari with Siri or Dictation on (Safari sends no "end" after an error, and may never mark a result
 final; the panel handles both). Firefox has none yet.
@@ -94,7 +94,7 @@ final; the panel handles both). Firefox has none yet.
   longer than `UCAPAN_MAKS`, or the answer made a report, `_ringkas_ucapan` asks Claude (`MODEL`, no tools, thinking off:
   with report data it once thought through every token and wrote nothing; prompt `RINGKAS`: at most 5 sentences, the
   tables' and charts' key numbers, BPT names) for a summary of the answer plus each report section's first 10 rows (the
-  tables and charts the answer doesn't repeat), cut after the last whole sentence that fits; a report's summary leaves room for `PENUTUP_LAPORAN` ("Laporan ini bisa diunduh sebagai Excel, PDF, dan PowerPoint. Rinciannya ada di layar.", added by the server, Abel 2026-11-09; `_ringkas_ucapan`'s `penutup` replaces it with "Mengunduh laporan sebagai … Rinciannya ada di layar." when `tanya` got `unduh`); a failed call falls back to the start
+  tables and charts the answer doesn't repeat), cut after the last whole sentence that fits; a report's summary leaves room for `PENUTUP_LAPORAN` ("Laporan ini bisa diunduh sebagai Excel, PDF, dan PowerPoint. Rinciannya ada di layar.", added by the server, Abel 2026-11-09; `_ringkas_ucapan`'s `penutup` replaces it with "Mengunduh laporan sebagai <format>. Rinciannya ada di layar dan di file <format> yang diunduh." when `tanya` got `unduh`); a failed call falls back to the start
   of the plain text. Its tokens join the answer's `usage`; the `tanya` log line's `ucapan` is the characters sent to be
   spoken (0 for a typed question). Checks: `bpt.suara._check` (the voice token, `ucapan_unduh`'s fixed text, allow-list, role and copy refusals, and the ElevenLabs call (streamed: headers, the bytes, a stream cut midway, the empty token past the cap); fakes `requests.post`: no call, no credits) and `bpt.asisten._check` (`_ucapan` and `_ringkas_ucapan`, its `penutup` variant included, with a fake Claude client: no API call, an unexpected error falls back too).
 - Reports: the `buat_laporan` tool, `isi()` and the `unduh` endpoint in `asisten.py`; the renderers are in
