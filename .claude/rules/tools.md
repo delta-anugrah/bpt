@@ -48,7 +48,7 @@ ports) or fix the script.
   SMD; then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
   `out/peta_desk_*.jpg`.
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate, `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
-  errors, faked voice in and out, mute, BPT Live placement, phone width, map moves to `perintah`, `buka` to
+  errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), faked voice in and out, mute, BPT Live placement, phone width, map moves to `perintah`, `buka` to
   `route_options` + `set_route` after the answer; `?tts=ok|gagal&tunda=<ms>` stubs `bpt.suara.ucap`: the answer's
   token plays the MP3 instead of the browser's voice, a failed call falls back to the browser's voice with no error
   shown, mute while the audio loads plays nothing). Run `bench build --app bpt` first.
