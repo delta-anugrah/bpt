@@ -105,7 +105,7 @@ bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pert
 bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owner's Pengguna screen on a faked cloud: scope, refusals, limits, temporary password, 2FA reset, audit log; part 2 real requests (commits a throwaway owner, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
-bench --site bpt.localhost execute bpt.mesin_demo._check  # Mesin Demo: refusals (mode, BPT, rate, hours), one run of per_menit retests, auto-off when expired, off stores nothing; rolled back, needs seed_demo
+bench --site bpt.localhost execute bpt.mesin_demo._check  # Mesin Demo: refusals (mode, BPT, rate, hours), one run of per_menit retests, the site's daily cap (a broken one switches it off), a BPT no longer sample data switches it off, auto-off when expired, off stores nothing; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
 bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's methods on a faked cloud: guards, a registered or typed PT (case/space fold), a half-made bengkel rolled back, one owner (typed password, double click), reset, a machine name never rotates, package, Nonaktif and its back doors (no commit mid-way, only what it switched off comes back, sign-in refused), no secret in a log; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.bengkel._check_paralel  # two tabs: a second owner, e-mail or machine is refused with the "exists" text, never a duplicate; Nonaktifkan finds accounts another tab committed, the owner's screen sees a deactivation committed meanwhile (a second DB connection commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
@@ -298,7 +298,8 @@ so use `python3.14`).
 - `bpt/mesin_demo.py` (Abel 2026-11-09): the demo switch, Single DocType **Mesin Demo** (System Manager; BPT sidebar,
   Mesin, `peran.SIDEBAR_ADMIN`: Administrator and System Managers, tunggal only). Aktif + a sample BPT: the cron `* * * * *` job `jalan` stores
   `per_menit` retests a minute in 4 parts 15 s apart through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing
-  exposed), until `durasi_jam` or the daily cap, then switches itself off. Retests from `tiruan.bangkit`
+  exposed), until `durasi_jam` or the site's daily machine cap (`mesin.batas_harian`), then switches itself off; also
+  on a broken cap value or a BPT no longer sample data (`bpt_data_contoh` 0). Retests from `tiruan.bangkit`
   (`bpt/tiruan.py`, standard library, shared with `tools/mesin_tiruan.py`). Mode tunggal only.
 - `bpt/mesin.py`: machine ingestion (§6.7): role Mesin BPT (token only, `User.bpt_mesin_bpt`), `buat_mesin` (bench only; the Bengkel page's "Tambah Mesin" shares its core `siapkan_mesin`), POST `kirim`
   (`{"versi": 1, "retest": [...]}`, at most 200; each retest checked by type and range, stored through the controller at the
