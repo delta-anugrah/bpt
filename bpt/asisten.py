@@ -1402,6 +1402,8 @@ RINGKAS = (
 	"dan kesimpulannya. Angka hanya dari teks ini. Sebut bahwa rinciannya ada di layar kalau ada tabel, grafik atau "
 	"laporan. Tulis ringkasannya saja."
 )
+# a report's spoken summary ends with these, added by the server so the cut never drops them (Abel 2026-11-09)
+PENUTUP_LAPORAN = "Laporan ini bisa diunduh sebagai Excel, PDF, dan PowerPoint. Rinciannya ada di layar."
 
 
 def _ringkas_ucapan(client, text: str, usage: dict, lap: dict | None = None) -> str:
@@ -1415,6 +1417,7 @@ def _ringkas_ucapan(client, text: str, usage: dict, lap: dict | None = None) -> 
 	if lap:  # the first rows of each section: enough for totals and peaks, and a small call
 		data = [{"judul": b["judul"], "kolom": b["kolom"], "jumlah_baris": b["jumlah"], "baris": b["baris"][:10]} for b in lap["bagian"]]
 		isi_ringkas += "\n\nData laporan yang tampil di layar (JSON):\n" + json.dumps(data, ensure_ascii=False, default=str)[:8000]
+		isi_ringkas += "\n\nJangan sebut layar atau unduhan: kalimat penutupnya ditambahkan sendiri."
 	try:
 		r = client.messages.create(
 			model=MODEL,
@@ -1431,10 +1434,11 @@ def _ringkas_ucapan(client, text: str, usage: dict, lap: dict | None = None) -> 
 		ringkas = ""
 	if not ringkas:
 		ringkas = ucapan
-	if len(ringkas) <= UCAPAN_MAKS:
-		return ringkas
-	potong = ringkas[: UCAPAN_MAKS + 1]  # cut after the last whole sentence that fits, else at the limit
-	return potong[: max(potong.rfind(". "), potong.rfind("? ")) + 1] or potong[:UCAPAN_MAKS]
+	maks = UCAPAN_MAKS - (len(PENUTUP_LAPORAN) + 1 if lap else 0)
+	if len(ringkas) > maks:
+		potong = ringkas[: maks + 1]  # cut after the last whole sentence that fits, else at the limit
+		ringkas = potong[: max(potong.rfind(". "), potong.rfind("? ")) + 1] or potong[:maks]
+	return f"{ringkas} {PENUTUP_LAPORAN}" if lap else ringkas
 
 
 def aktif() -> bool:
@@ -2092,7 +2096,11 @@ def _check_laporan(snap, pf):
 		assert len(dikirim) == 2 and panjang.startswith(hasil) and len(hasil) <= UCAPAN_MAKS, hasil
 		jawab[0] = "Laporan 36 afkir, tertinggi SMD."
 		lap_uji = {"bagian": [{"judul": "Afkir per BPT", "kolom": ["BPT", "Afkir"], "jumlah": 12, "baris": [["SMD", 30]] * 12}]}
-		assert _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji) == "Laporan 36 afkir, tertinggi SMD."
+		assert _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji) == "Laporan 36 afkir, tertinggi SMD. " + PENUTUP_LAPORAN
+		jawab[0] = "Kalimat panjang. " * 40  # a long summary: cut so the closing still fits
+		akhir = _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji)
+		assert akhir.endswith(". " + PENUTUP_LAPORAN) and len(akhir) <= UCAPAN_MAKS, akhir
+		dikirim.pop()
 		kirim = dikirim.pop()["messages"][0]["content"]
 		assert kirim.startswith("Laporan siap.") and "Afkir per BPT" in kirim and kirim.count('["SMD", 30]') == 10, kirim
 		dikirim.pop()

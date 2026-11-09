@@ -67,7 +67,7 @@ final; the panel handles both). Firefox has none yet.
   longer than `UCAPAN_MAKS`, or the answer made a report, `_ringkas_ucapan` asks Claude (`MODEL`, no tools, thinking off:
   with report data it once thought through every token and wrote nothing; prompt `RINGKAS`: at most 5 sentences, the
   tables' and charts' key numbers, BPT names) for a summary of the answer plus each report section's first 10 rows (the
-  tables and charts the answer doesn't repeat), cut after the last whole sentence that fits; a failed call falls back to the start
+  tables and charts the answer doesn't repeat), cut after the last whole sentence that fits; a report's summary leaves room for `PENUTUP_LAPORAN` ("Laporan ini bisa diunduh sebagai Excel, PDF, dan PowerPoint. Rinciannya ada di layar.", added by the server, Abel 2026-11-09); a failed call falls back to the start
   of the plain text. Its tokens join the answer's `usage`; the `tanya` log line's `ucapan` is the characters sent to be
   spoken (0 for a typed question). Checks: `bpt.suara._check` (the voice token and ElevenLabs call; fakes `requests.post`: no call, no credits) and `bpt.asisten._check` (`_ucapan` and `_ringkas_ucapan` with a fake Claude client: no API call, an unexpected error falls back too).
 - Reports: the `buat_laporan` tool, `isi()` and the `unduh` endpoint in `asisten.py`; the renderers are in
