@@ -20,8 +20,14 @@ tap counts (not a ⌥ combination, a click or a hold over 1 s). Not Fn: browsers
 download word "download"/"unduh"/"donlot" plus Excel, PDF or PPT/PowerPoint, several at once). Said alone (only filler
 words around it: `UNDUH_SISA`) it clicks the last report's own buttons in the chat, with no `tanya` call and nothing in
 the history; no report in the chat (or after Percakapan baru) answers "Belum ada laporan di chat ini. …". Inside a
-question ("buat laporan … terus download excel") the question goes to the server as usual and the file follows once the
-report is shown. `asistentest.mjs` replays all three.
+question ("buat laporan … terus download excel") the question goes to the server with `unduh` ("xlsx,pdf") and the file
+follows once the report is shown. Spoken, the download waits until the voice has said so and finished (Abel
+2026-11-09: the user should hear it first; `bicara` returns a promise that ends with the voice, a mute, a close or a new
+question, at most `BICARA_MAKS` 60 s): alone, the panel gets a token for the fixed line "Mengunduh laporan sebagai …"
+(`suara.ucapan_unduh`: formats from `suara.format_unduh`'s allow-list, text from `teks_unduh`, `izinkan`'s cap, roles
+and the copy as `ucap`), fetched with `fetch` so a refusal stays silent; inside a report question the spoken summary's
+closing is that line plus "Rinciannya ada di layar." instead of `PENUTUP_LAPORAN`. Typed, it downloads at once.
+`asistentest.mjs` replays all of it.
 Voice input: Chrome, or Safari with Siri or Dictation on (Safari sends no "end" after an error, and may never mark a result
 final; the panel handles both). Firefox has none yet.
 - `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST, Paket Max (owners and operators on Max), Pertamina or Pertamina MOR) and `_check`.

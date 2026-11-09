@@ -154,7 +154,7 @@ const UNDUH_FORMAT = [
 ];
 // words that may sit around the command alone; any other word makes it a question for the server
 const UNDUH_SISA =
-	/\b(?:tolong|coba|dong|ya|yah|aja|saja|deh|sih|bro|bang|kak|pak|bu|mas|mbak|lagi|juga|sekarang|semua\w*|dan|sama|serta|terus|lalu|file\w*|berkas\w*|laporan\w*|report\w*|nya|tadi|itu|ini|yang|terakhir|dalam|dlm|sebagai|format|jadi|ke|versi|bentuk|please)\b/gi;
+	/\b(?:tolong|coba|dong|ya|yah|aja|saja|deh|sih|bro|bang|kak|pak|bu|mas|mbak|lagi|juga|sekarang|semua\w*|dan|sama|serta|terus|lalu|file\w*|berkas\w*|laporan\w*|report\w*|nya|tadi|itu|ini|yang|terakhir|dalam|dlm|sebagai|format|jadi|ke|versi|bentuk|please|pakai|pake|pakek|dengan|lewat|via|suara|suarakan|bacakan)\b/gi;
 function mintaUnduh(text) {
 	const ada = (re) => text.search(re) >= 0; // search ignores a /g regex's lastIndex
 	if (!ada(UNDUH_KATA)) return null;
@@ -225,8 +225,10 @@ function mount() {
 		muted = localStorage.getItem("bpt-asisten-senyap") === "1";
 	} catch (e) {}
 
-	let audio = null;
+	let audio = null, akhirBicara = null; // akhirBicara: ends bicara's promise when the voice stops for any reason
 	const diam = () => {
+		akhirBicara?.();
+		akhirBicara = null;
 		if (window.speechSynthesis) speechSynthesis.cancel();
 		if (audio) {
 			audio.pause();
@@ -423,10 +425,11 @@ function mount() {
 		}
 	}
 
-	function suaraBrowser(text) {
-		if (!window.speechSynthesis) return;
+	function suaraBrowser(text, selesai) {
+		if (!window.speechSynthesis) return selesai();
 		const u = new SpeechSynthesisUtterance(text);
 		u.lang = "id-ID";
+		u.onend = u.onerror = selesai;
 		speechSynthesis.speak(u);
 	}
 
@@ -445,15 +448,32 @@ function mount() {
 		return Promise.race([ambil, new Promise((ok) => setTimeout(() => ok(null), SIAP_MAKS))]).catch(() => null);
 	}
 
+	// Resolves when the voice has finished, was cut off (mute, close, a new question) or never started: a download
+	// asked by voice starts then (Abel 2026-11-09). BICARA_MAKS: a voice that never reports its end.
+	const BICARA_MAKS = 60000;
 	function bicara(text, blob) {
-		if (muted || !text) return; // muted while the audio loaded: nothing plays
+		if (muted || !text) return Promise.resolve(); // muted while the audio loaded: nothing plays
 		diam();
-		if (!blob) return suaraBrowser(text);
-		const a = new Audio(URL.createObjectURL(blob));
-		a.onended = () => audio === a && diam();
-		audio = a;
-		a.play().catch(() => audio === a && (diam(), suaraBrowser(text))); // autoplay refused
+		return new Promise((selesai) => {
+			const jaga = setTimeout(selesai, BICARA_MAKS);
+			akhirBicara = () => (clearTimeout(jaga), selesai());
+			const habis = () => akhirBicara?.();
+			if (!blob) return suaraBrowser(text, habis);
+			const a = new Audio(URL.createObjectURL(blob));
+			a.onended = () => audio === a && diam();
+			audio = a;
+			a.play().catch(() => {
+				if (audio !== a) return;
+				URL.revokeObjectURL(a.src); // autoplay refused: the browser's voice, the same promise
+				audio = null;
+				suaraBrowser(text, habis);
+			});
+		});
 	}
+
+	const klikUnduh = (acts, format) => {
+		for (const f of format) acts.querySelector(`[data-format="${f}"]`)?.click();
+	};
 
 	// "jawab pakai suara", "bacakan": a typed question asking for a spoken answer (Abel 2026-11-09)
 	const MINTA_SUARA = /\b(?:pake|pakai|pakek|dengan|lewat|via)\s+suara\b|\bsuarakan\b|\bbacakan\b/i;
@@ -466,20 +486,34 @@ function mount() {
 		setTimeout(() => pill.textContent === t && status(""), 6000);
 	}
 
-	// "download excel" alone: the last report's own buttons, so the file is the one on screen
-	function unduhTerakhir(format, suara) {
+	// "download excel" alone: the last report's own buttons, so the file is the one on screen. Spoken: the voice says
+	// "Mengunduh laporan sebagai …" first (bpt.suara.ucapan_unduh: fixed text, ElevenLabs), then the download starts.
+	async function unduhTerakhir(format, suara) {
 		const tutupan = !panel.classList.contains("open");
-		let t;
 		if (!terakhir?.isConnected) {
-			t = "Belum ada laporan di chat ini. Minta dulu, misalnya: buat laporan retest minggu ini.";
+			const t = "Belum ada laporan di chat ini. Minta dulu, misalnya: buat laporan retest minggu ini.";
 			bubble("b", t);
 			if (suara) buka();
-		} else {
-			t = `Mengunduh laporan terakhir sebagai ${format.map((f) => FORMAT_UNDUH.find(([k]) => k === f)[1]).join(" dan ")}.`;
-			bubble("b", t);
-			for (const f of format) terakhir.querySelector(`[data-format="${f}"]`)?.click();
+			return;
 		}
+		const acts = terakhir;
+		const nama = format.map((f) => FORMAT_UNDUH.find(([k]) => k === f)[1]);
+		const t = `Mengunduh laporan sebagai ${nama.length > 1 ? nama.slice(0, -1).join(", ") + " dan " : ""}${nama.at(-1)}.`;
+		bubble("b", t);
 		if (suara && tutupan) sekilas(t);
+		if (suara && !muted) {
+			// fetch, not frappe.xcall: a refusal must stay silent (the browser's voice), never a dialog
+			const token = await fetch("/api/method/bpt.suara.ucapan_unduh", {
+				method: "POST",
+				headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json", Accept: "application/json" },
+				body: JSON.stringify({ format: format.join(",") }),
+			})
+				.then((res) => (res.ok ? res.json() : {}))
+				.then((j) => j.message || null)
+				.catch(() => null);
+			await bicara(t, await siapkanSuara(token));
+		}
+		klikUnduh(acts, format);
 	}
 
 	async function kirimTanya(text, suara) {
@@ -508,6 +542,7 @@ function mount() {
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
 			// bicara: only a spoken question is answered aloud, so only then the server summarizes and asks for a voice token
 			const args = { messages: JSON.stringify(h), request_id: reqId, terbuka, bicara: suara ? 1 : 0 };
+			if (minta) args.unduh = minta.format.join(","); // a spoken report then ends with "Mengunduh laporan sebagai …"
 			const r = await frappe.xcall("bpt.asisten.tanya", args, "POST");
 			// a spoken question, maybe asked with the chat closed: it opens only for something to read (an error, a report,
 			// a table or chart). A move, a screen or a plain answer is spoken, and the pill shows it for a few seconds.
@@ -522,8 +557,12 @@ function mount() {
 			}
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
-			if (minta && r.laporan) for (const f of minta.format) terakhir.querySelector(`[data-format="${f}"]`)?.click();
-			if (suara) bicara(r.ucapan, blob);
+			// "… terus download pdf": the file starts once the voice has said so and finished (at once when typed)
+			const selesai = suara ? bicara(r.ucapan, blob) : Promise.resolve();
+			if (minta && r.laporan) {
+				const acts = terakhir;
+				selesai.then(() => klikUnduh(acts, minta.format));
+			}
 			if (r.twin?.length) kendaliTwin(r.twin);
 			if (r.buka?.route) bukaHalaman(r.buka);
 		} catch (e) {

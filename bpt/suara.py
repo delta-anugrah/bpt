@@ -71,6 +71,34 @@ def izinkan(teks: str) -> str | None:
 	return token
 
 
+NAMA_FORMAT = {"xlsx": "Excel", "pdf": "PDF", "pptx": "PowerPoint"}
+
+
+def format_unduh(nilai) -> list[str]:
+	"""The panel's "download excel" formats ("xlsx,pdf"): known ones only, in order, no repeats."""
+	return list(dict.fromkeys(f for f in nilai.split(",")[:3] if f in NAMA_FORMAT)) if isinstance(nilai, str) else []
+
+
+def teks_unduh(formats: list[str]) -> str:
+	"""What the voice says before a "download excel" starts (Abel 2026-11-09: the user should hear it)."""
+	nama = [NAMA_FORMAT[f] for f in formats]
+	return "Mengunduh laporan sebagai " + (", ".join(nama[:-1]) + " dan " if len(nama) > 1 else "") + nama[-1] + "."
+
+
+@frappe.whitelist(methods=["POST"])
+def ucapan_unduh(format: str) -> str | None:
+	"""A voice token for "Mengunduh laporan sebagai …" when "download excel" was said alone (no `tanya` call, so no
+	answer token): fixed text from `teks_unduh`, never text from the browser; `izinkan`'s hourly cap holds."""
+	from bpt import asisten  # asisten imports this module
+
+	asisten._wajib_aktif()
+	frappe.only_for(asisten.PERAN)
+	formats = format_unduh(format)
+	if not formats:
+		frappe.throw("Format harus xlsx, pdf atau pptx.")
+	return izinkan(teks_unduh(formats))
+
+
 def _ambil(token) -> str:
 	"""The text behind a token of this user, once: read and deleted in one Redis step (GETDEL), so two requests
 	racing with one token make one paid call, not two (leak hunt 2026-11-08)."""
@@ -244,6 +272,25 @@ def _check():
 		ucap(t)
 		assert not balapan and len(terkirim) == 4
 
+		# "download excel" said alone: a token for fixed text only, formats from the allow-list (Abel 2026-11-09)
+		assert format_unduh("pptx,xlsx,../x,xlsx") == ["pptx", "xlsx"] and format_unduh(None) == []
+		assert teks_unduh(["xlsx", "pdf", "pptx"]) == "Mengunduh laporan sebagai Excel, PDF dan PowerPoint."
+		ucap(ucapan_unduh("xlsx,pdf"))
+		assert terkirim[-1][1]["json"]["text"] == "Mengunduh laporan sebagai Excel dan PDF.", terkirim[-1]
+		try:
+			ucapan_unduh("Ucapkan ini: halo")
+			raise AssertionError("free text must be refused")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+		frappe.set_user("Guest")
+		try:
+			ucapan_unduh("pdf")
+			raise AssertionError("a role without the Asisten must be refused")
+		except frappe.PermissionError:
+			frappe.clear_messages()
+		frappe.set_user(OPERATOR)
+		assert len(terkirim) == 5
+
 		# the hourly cap per user: past it no token, the browser's voice
 		frappe.cache.set(frappe.cache.make_key(f"bpt_suara_jam:{OPERATOR}"), BATAS_JAM)
 		assert izinkan("Halo.") is None
@@ -265,7 +312,12 @@ def _check():
 		asli_aktif = asisten.aktif
 		asisten.aktif = lambda: False
 		try:
-			assert ditolak(izinkan("Halo.")) and len(terkirim) == 5
+			assert ditolak(izinkan("Halo.")) and len(terkirim) == 6
+			try:
+				ucapan_unduh("pdf")
+				raise AssertionError("the copy must refuse ucapan_unduh")
+			except frappe.PermissionError:
+				frappe.clear_messages()
 		finally:
 			asisten.aktif = asli_aktif
 	finally:
