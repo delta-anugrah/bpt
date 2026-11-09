@@ -95,7 +95,7 @@ Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Ak
 contoh** ticked (the default) every sample BPT gets 6 retests a minute (32 BPTs: 192 a minute; about 5 KB of database per
 retest, so ~60 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
 20). They are sent one by one, spread over each minute (Semua: each BPT +1 about every 10 s; one BPT at 20: +1 about
-every 3 s). Within a minute BPT Live counts up without a reload. This needs the scheduler to tick every minute:
+every 3 s). Within a minute BPT Live counts up without a reload (a map copy follows its template BPT, so it counts up too). This needs the scheduler to tick every minute:
 `scheduler_tick_interval` 60, which the configurator sets (`docker-compose.yml`); Frappe's default of 4 minutes ran the
 demo once every 2 to 4 minutes (2026-11-10). On a stack set up before v0.0.25:
 `docker compose run --rm tools bench set-config -gp scheduler_tick_interval 60 && docker compose restart scheduler`. Untick Aktif and Simpan after the demo; it

@@ -77,7 +77,7 @@ bengkel's numbers never appear under another name, Abel 2026-11-06), with its nu
 moved by up to 0.6 points, so MOR 3's tabung total is the sum of ~93 BPTs. Entering a copy reads the template's
 `twin_snapshot` and `salin` puts it under the copy's name on the 18-station twin, without record links (recent lists empty,
 no Workstation link). They are not records: the Asisten, Laporan and lists don't know them, and nothing subscribes to
-them. Real company names carry invented numbers and no mark (Jesse chose "no mark"). A registered PT and a site are the
+them (no room of their own: a copy's twin rides its template's, see Live updates). Real company names carry invented numbers and no mark (Jesse chose "no mark"). A registered PT and a site are the
 same BPT when their names fold alike (`peta.js` `lipat`, as `bengkel.lipat_nama`: spaces collapsed, upper case), so a
 bengkel registered from the list replaces its copy and its glass dot. A Pertamina MOR user gets only its own
 MOR's copies; mor3 now lands on the MOR 3 map. The 13 without coordinates only count: a MOR's BPT count is the larger of
