@@ -34,7 +34,7 @@ MAX = "Paket Max"
 # BPT sidebar links only Administrator and System Managers keep, and only in mode tunggal (`boot`): owners read
 # Company (BACA_PRO), so "Perusahaan (Paket)" would show them the package form; on the cloud the package is set on
 # the Bengkel page (bengkel.ubah_paket), and the copy holds no package (Company is not replicated)
-SIDEBAR_ADMIN = ("Company",)
+SIDEBAR_ADMIN = ("Company", "Mesin Demo")  # the package and the demo switch: Administrator's, in tunggal only
 DIATUR = ("Company", "Warehouse", "Plant Floor", "Workstation")  # the User Permissions this module owns
 # Pertamina's Marketing Operation Regions (Jesse 2026-10-20)
 MOR = {

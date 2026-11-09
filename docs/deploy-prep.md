@@ -72,7 +72,7 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 
 ## Data and users
 
-- `seed_demo` is DATA CONTOH: eight sample BPTs and demo users without passwords (a dev site may give them one shared password with its own site
+- `seed_demo` is DATA CONTOH: 32 sample BPTs (four per MOR; demo users only on SMD and MBD) and demo users without passwords (a dev site may give them one shared password with its own site
   config key `bpt_demo_sandi`, never a deployed site; on the demo server `deploy/droplet/akun_demo.py` recreates them as
   `@example.test` with the passwords in `akun-demo.txt`: random, or chosen with `atur-sandi.sh`). Don't run it on a real site, or
   delete the sample BPTs and the `*.test` users before go-live.

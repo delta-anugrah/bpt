@@ -124,7 +124,7 @@ on the diff.
     refuses when there is none. Replayed by `peran._check`, `asisten._check` and `petatest`.
   - `peran.boot` sets `bpt_mode`, `bpt_hanya_baca` and `bpt_asisten` first, for every user, in a try block that never fails (its error log is guarded too; on failure no Asisten).
     The rest of boot (the `_bebas` check, roles, the sidebar pruning, the `:Company` filter through `boleh`) is in a second try.
-    Its first step, before the `_bebas` return: `SIDEBAR_ADMIN` (`Company`, the BPT sidebar's "Perusahaan (Paket)") leaves the
+    Its first step, before the `_bebas` return: `SIDEBAR_ADMIN` (`Company`, the BPT sidebar's "Perusahaan (Paket)", and `Mesin Demo`, the demo switch, `bpt/mesin_demo.py`) leaves the
     BPT sidebar for everyone but `_bebas` users (owners read Company, `BACA_PRO`), and for everyone, Administrator included,
     when `mode() != "tunggal"` (the cloud sets the package on the Bengkel page, `bengkel.ubah_paket`; the copy has no package).
     An item of another shape is left in place, so an admin's Desk never falls to `_boot_tertutup` over it. `peran._check`

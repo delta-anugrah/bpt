@@ -65,7 +65,8 @@ ports) or fix the script.
   and two Asisten questions (a few Haiku calls), and fails on 4xx/5xx, a JS error, an error dialog or a screen slower than
   15 s. Stills to `out/demo_*.jpg`. Record the droplet's RAM meanwhile (`deploy/droplet/README.md`).
 - `python3.14 tools/mesin_tiruan.py --url <site> --kunci <key file> [--n 20] [--ulang 0.2] [--seed 1] [--terus --jeda 30] [--ca file] [--gerbang-file file] [--host name]`:
-  a fake BPT machine (standard library only, no `bpt` import) that posts sample retests to `bpt.mesin.kirim`. The key
+  a fake BPT machine (standard library only; from `bpt` only `bpt/tiruan.py`, the retest builder it shares with the
+  Mesin Demo switch, no frappe) that posts sample retests to `bpt.mesin.kirim`. The key
   file is what `bench --site <site> execute bpt.mesin.buat_mesin` wrote; the site needs `set-config bpt_mesin 1` while it
   runs (set it back to 0). `id_mesin` is `TIRUAN-<seed>-<nomor>`; a state file `<key file>.keadaan.json` carries the next
   number, so each run continues, and `--ulang 0.5` resends that fraction of the last run's new retests (answered

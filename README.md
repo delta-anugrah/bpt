@@ -28,7 +28,7 @@ First-time setup of a cloud or on-prem server: `make setup-cloud` / `make setup-
 ```bash
 bench get-app --soft-link <path to this repo>
 bench --site bpt.localhost install-app bpt               # after the site's setup wizard (.claude/skills/setup-bench/SKILL.md)
-bench --site bpt.localhost execute bpt.setup.seed_demo   # eight sample BPTs, one per Pertamina MOR (DATA CONTOH)
+bench --site bpt.localhost execute bpt.setup.seed_demo   # 32 sample BPTs, four per Pertamina MOR (DATA CONTOH)
 ```
 
 `python3.14 -m bpt.rbs` self-checks the RBS rules (grams; the weight rules are the client's

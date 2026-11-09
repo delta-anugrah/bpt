@@ -32,6 +32,34 @@ SITUS = [
 	_S("PT Mahakam Gas", "MHK", "Kab. Kutai Kartanegara", "Kalimantan Timur", 6, -0.42, 116.99, 36, 0.82),
 	_S("PT Mamminasata Gas", "MMS", "Kab. Maros", "Sulawesi Selatan", 7, -5.00, 119.57, 37, 0.88),
 	_S("PT Ambon Manise Gas", "AMB", "Kota Ambon", "Maluku", 8, -3.70, 128.18, 38, 0.80),
+	# Three more per MOR (Abel 2026-11-09, the client: "tiap bpt beda", not every MOR 3 pin a copy of Sumedang), small
+	# bengkel (`bagian` 0.20-0.30) so the add-on seed stays near an hour. MOR 3's three are registered BPTs, named
+	# exactly as in terdaftar.json, so each replaces its map copy and its Alokasi row (names fold alike); the rest are
+	# invented. Real names with invented figures, like the map copies (Jesse 2026-10-22, no mark).
+	_S("PT Serambi Gas Aceh", "SRB", "Kab. Aceh Besar", "Aceh", 1, 5.45, 95.48, 40, 0.20),
+	_S("PT Lancang Kuning Gas", "LKG", "Kab. Kampar", "Riau", 1, 0.33, 101.15, 41, 0.25),
+	_S("PT Ranah Minang Gas", "RMG", "Kab. Padang Pariaman", "Sumatera Barat", 1, -0.62, 100.25, 42, 0.30),
+	_S("PT Batanghari Gas", "BHG", "Kab. Muaro Jambi", "Jambi", 2, -1.60, 103.70, 43, 0.20),
+	_S("PT Sang Bumi Gas", "SBG", "Kab. Lampung Selatan", "Lampung", 2, -5.55, 105.35, 44, 0.25),
+	_S("PT Rafflesia Gas", "RFG", "Kab. Bengkulu Tengah", "Bengkulu", 2, -3.75, 102.40, 45, 0.30),
+	_S("PT BUDI GAS UTAMA", "BGU", "Kab. Bandung", "Jawa Barat", 3, -7.009956, 107.721371, 46, 0.20),
+	_S("PT ADHI PETROGAS SARANA", "APS", "Kab. Bogor", "Jawa Barat", 3, -6.509142, 106.855803, 47, 0.25),
+	_S("PT ANDALAS KRISNA UTAMA", "AKU", "Kab. Bekasi", "Jawa Barat", 3, -6.280812, 107.126316, 48, 0.30),
+	_S("PT Merapi Gas", "MRP", "Kab. Sleman", "DI Yogyakarta", 4, -7.72, 110.36, 49, 0.20),
+	_S("PT Pekalongan Raya Gas", "PKR", "Kab. Pekalongan", "Jawa Tengah", 4, -6.95, 109.65, 50, 0.25),
+	_S("PT Banyumas Gas", "BYM", "Kab. Banyumas", "Jawa Tengah", 4, -7.45, 109.20, 51, 0.30),
+	_S("PT Brantas Gas", "BRT", "Kab. Malang", "Jawa Timur", 5, -8.05, 112.65, 52, 0.20),
+	_S("PT Dewata Gas", "DWT", "Kab. Badung", "Bali", 5, -8.60, 115.18, 53, 0.25),
+	_S("PT Rinjani Gas", "RNJ", "Kab. Lombok Barat", "Nusa Tenggara Barat", 5, -8.65, 116.15, 54, 0.30),
+	_S("PT Barito Gas", "BRO", "Kab. Banjar", "Kalimantan Selatan", 6, -3.35, 114.80, 55, 0.20),
+	_S("PT Kapuas Gas", "KPS", "Kab. Kubu Raya", "Kalimantan Barat", 6, -0.10, 109.40, 56, 0.25),
+	_S("PT Kahayan Gas", "KHY", "Kab. Pulang Pisau", "Kalimantan Tengah", 6, -2.75, 114.10, 57, 0.30),
+	_S("PT Minahasa Gas", "MNH", "Kab. Minahasa Utara", "Sulawesi Utara", 7, 1.45, 124.95, 58, 0.20),
+	_S("PT Palu Lore Gas", "PLG", "Kab. Sigi", "Sulawesi Tengah", 7, -1.00, 119.90, 59, 0.25),
+	_S("PT Kendari Bahari Gas", "KDB", "Kab. Konawe Selatan", "Sulawesi Tenggara", 7, -4.10, 122.45, 60, 0.30),
+	_S("PT Cenderawasih Gas", "CDW", "Kab. Jayapura", "Papua", 8, -2.58, 140.50, 61, 0.20),
+	_S("PT Halmahera Gas", "HLM", "Kota Ternate", "Maluku Utara", 8, 0.80, 127.38, 62, 0.25),
+	_S("PT Sorong Raya Gas", "SRG", "Kab. Sorong", "Papua Barat Daya", 8, -0.88, 131.30, 63, 0.30),
 ]
 # The 18 stations of Panduan BPT 2025 §7, in its order (~/Desktop/MotionClone/_library/pertamina/STANDARD.md; the twin's
 # layout is MotionClone/bpt-overhaul/research/standard_relayout.md). (number, name as the standard writes it, workstation
@@ -817,6 +845,21 @@ def _buat_retest(
 def _check_seed():
 	"""Self-check of the sample trails, no writes: `bench --site bpt.localhost execute bpt.setup._check_seed`."""
 	from collections import Counter
+
+	from bpt.bengkel import lipat_nama
+
+	# 4 sample BPTs per MOR (Abel 2026-11-09), MOR 3's new three from Pertamina's registered list
+	kode = [s["kode"] for s in SITUS]
+	assert len(set(kode)) == len(kode) == 32, "SITUS codes must be 32 and unique"
+	assert len({lipat_nama(s["company"]) for s in SITUS}) == 32, "SITUS companies must be unique"
+	assert all(sum(s["mor"] == m for s in SITUS) == 4 for m in range(1, 9)), "4 sample BPTs per MOR"
+	daftar = {lipat_nama(t["nama"]) for t in alokasi.terdaftar()}
+	# all four of MOR 3 are registered BPTs (PT SUMEDANG INDAH is on the list too), so none of them is also a map copy
+	assert {s["kode"] for s in SITUS if lipat_nama(s["pf"]) in daftar} == {"SMD", "BGU", "APS", "AKU"}, (
+		"MOR 3's sample BPTs come from terdaftar.json"
+	)
+	assert all(0.2 <= s["bagian"] <= 1 and s["pf"] == s["company"] for s in SITUS)
+	assert len({s["seed"] for s in SITUS}) == 32, "a seed per BPT, so no two show the same figures"
 
 	tabung, retest, jejak = _buat_retest("PT Sumedang Indah", 2, 1450, 26)
 	langkah = {}
