@@ -89,10 +89,11 @@ then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`.
 
 ### Mesin Demo: live retests during the demo
 
-Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, pick a sample BPT, Retest per
-menit (default 20, sent every 15 s in four parts), Mati otomatis (default 3 h), Simpan. Within a minute BPT Live of that
-BPT counts up without a reload. Untick and Simpan after the demo; it also switches itself off after its hours or at
-the BPT's daily machine cap (`bpt_mesin_batas_harian`, default 4,000; `mesin.batas_harian`). While on it holds the
+Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
+contoh** ticked (the default) every sample BPT gets 2 retests a minute (32 BPTs: 64 a minute; a run took 45.5 s on the
+local stack, about 0.5 s of it work); untick it to pick one sample BPT and its Retest per menit (default 20). Sent every
+15 s in four parts. Within a minute BPT Live counts up without a reload. Untick Aktif and Simpan after the demo; it
+also switches itself off after Mati otomatis (default 1 h) or at each BPT's daily machine cap (`bpt_mesin_batas_harian`, default 4,000; `mesin.batas_harian`). While on it holds the
 stack's one worker about 46 s a minute, so other background jobs wait under a minute. Nothing is opened to the internet and no machine account or `bpt_mesin` config is
 needed: the scheduler job stores the retests through the machine path inside the site. The retests (`id_mesin`
 `mesin-demo:TIRUAN-…`) stay until the next refresh, which restores the base backup.
