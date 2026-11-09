@@ -31,7 +31,7 @@ button:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,tran
 .pill.jawab{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;border-radius:14px}
 .pill:empty,.panel.open~.pill{display:none}
 .panel{position:absolute;bottom:72px;right:var(--bpt-asisten-right,0);left:var(--bpt-asisten-left,auto);
-  width:400px;height:min(640px,calc(100vh - 124px));height:min(640px,calc(100dvh - 124px));display:none;flex-direction:column;
+  width:min(480px,calc(100vw - 32px));height:min(760px,calc(100vh - 124px));height:min(760px,calc(100dvh - 124px));display:none;flex-direction:column;
   background:var(--bg);border:1px solid var(--border);border-radius:var(--border-radius-xl,14px);
   box-shadow:var(--shadow-xl,0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1));overflow:hidden}
 .panel.open{display:flex}
@@ -63,6 +63,7 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
 .b tbody tr:hover td{background:color-mix(in srgb,var(--muted) 50%,transparent)}
 .b tr:last-child td{border-bottom:0}
 .b code{font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--muted);border-radius:4px;padding:1px 4px}
+.b .ket{margin:-2px 0 6px;color:var(--muted-fg);font-size:12px;line-height:1.5}
 .b svg{display:block;width:100%;height:auto;margin:6px 0;border:1px solid var(--border);border-radius:var(--r)}
 .b section{margin-top:12px}
 .b section h2{font-size:13px;margin:10px 0 4px}
