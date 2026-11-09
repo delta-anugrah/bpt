@@ -433,44 +433,86 @@ function mount() {
 		speechSynthesis.speak(u);
 	}
 
-	// The audio of an answer's voice token (the server has an ElevenLabs key: bpt.suara.ucap, Abel 2026-11-08), or null
-	// (no token, a refused or failed call, over SIAP_MAKS ms): then the browser's own voice. Never an error shown.
-	// longer than the server's own wait for ElevenLabs (suara.BATAS_WAKTU, 15 s) plus its round trip: at 12 s a 410-character
-	// answer that took 12.0 s fell back to the browser's female voice while the server still paid for the audio (Abel 2026-11-09)
-	const SIAP_MAKS = 17000;
+	// The voice of an answer's token (the server has an ElevenLabs key: bpt.suara.ucap, Abel 2026-11-08), streamed: an
+	// Audio ready once CADANGAN seconds are buffered (Abel 2026-11-09; a shorter answer once whole) while the rest keeps
+	// loading, or null (no token, a refused or failed call, nothing within SIAP_MAKS). ElevenLabs makes audio ~3x faster
+	// than it plays, so a started voice doesn't stall. Without MediaSource for MP3: the whole file, as before.
+	const CADANGAN = 10;
+	const SIAP_MAKS = 20000;
 	async function siapkanSuara(token) {
 		if (!token || muted) return null;
-		const ambil = fetch("/api/method/bpt.suara.ucap", {
+		const res = await fetch("/api/method/bpt.suara.ucap", {
 			method: "POST",
 			headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json" },
 			body: JSON.stringify({ token }),
-		}).then((res) =>
-			res.ok && (res.headers.get("Content-Type") || "").startsWith("audio/") ? res.blob() : null
-		);
-		return Promise.race([ambil, new Promise((ok) => setTimeout(() => ok(null), SIAP_MAKS))]).catch(() => null);
+		}).catch(() => null);
+		if (!res?.ok || !(res.headers.get("Content-Type") || "").startsWith("audio/")) return null;
+		const habis = (x) => new Promise((ok) => setTimeout(() => ok(x), SIAP_MAKS));
+		if (!res.body || !window.MediaSource?.isTypeSupported?.("audio/mpeg")) {
+			const utuh = res.blob().then((b) => new Audio(URL.createObjectURL(b)));
+			return Promise.race([utuh, habis(null)]).catch(() => null);
+		}
+		const ms = new MediaSource();
+		const a = new Audio();
+		a.src = URL.createObjectURL(ms);
+		const terisi = () => (a.buffered?.length ? a.buffered.end(a.buffered.length - 1) : 0);
+		return new Promise((siap) => {
+			const jaga = setTimeout(() => siap(terisi() > 0 ? a : null), SIAP_MAKS); // a stalled stream: what came
+			const beres = () => (clearTimeout(jaga), siap(terisi() > 0 ? a : null));
+			ms.addEventListener(
+				"sourceopen",
+				async () => {
+					try {
+						const sb = ms.addSourceBuffer("audio/mpeg");
+						const baca = res.body.getReader();
+						for (;;) {
+							const { done, value } = await baca.read();
+							if (done) break;
+							sb.appendBuffer(value);
+							await new Promise((ok) => sb.addEventListener("updateend", ok, { once: true }));
+							if (terisi() >= CADANGAN) beres();
+						}
+						ms.endOfStream();
+					} catch (e) {
+						try {
+							ms.endOfStream(); // broken midway (or cut off by diam): what came still plays to its end
+						} catch (e2) {}
+					}
+					beres();
+				},
+				{ once: true }
+			);
+		});
 	}
 
 	// Resolves when the voice has finished, was cut off (mute, close, a new question) or never started: a download
 	// asked by voice starts then (Abel 2026-11-09). BICARA_MAKS: a voice that never reports its end.
-	const BICARA_MAKS = 60000;
-	function bicara(text, blob) {
-		if (muted || !text) return Promise.resolve(); // muted while the audio loaded: nothing plays
+	// `eleven` (the site speaks with ElevenLabs) but no audio: a failed call or the hourly cap, so no voice at all, never
+	// the browser's (female) one (Abel 2026-11-09); a site without the key: the browser's voice, as before.
+	const BICARA_MAKS = 90000;
+	function bicara(text, a, eleven) {
+		if (muted || !text) {
+			if (a) URL.revokeObjectURL(a.src); // muted while the audio loaded: nothing plays
+			return Promise.resolve();
+		}
 		diam();
 		return new Promise((selesai) => {
 			const jaga = setTimeout(selesai, BICARA_MAKS);
 			akhirBicara = () => (clearTimeout(jaga), selesai());
 			const habis = () => akhirBicara?.();
-			if (!blob) return suaraBrowser(text, habis);
-			const a = new Audio(URL.createObjectURL(blob));
+			if (!a) return eleven ? habis() : suaraBrowser(text, habis);
 			a.onended = () => audio === a && diam();
 			audio = a;
-			a.play().catch(() => {
-				if (audio !== a) return;
-				URL.revokeObjectURL(a.src); // autoplay refused: the browser's voice, the same promise
-				audio = null;
-				suaraBrowser(text, habis);
-			});
+			a.play().catch(() => audio === a && diam()); // autoplay refused: silent, like a failed call
 		});
+	}
+
+	// the answer's bubble says the voice is missing, so a silent spoken answer isn't a mystery
+	function tanpaSuara(bubbleEl) {
+		const p = document.createElement("p");
+		p.className = "catatan";
+		p.textContent = "Suara tidak tersedia saat ini.";
+		bubbleEl?.appendChild(p);
 	}
 
 	const klikUnduh = (acts, format) => {
@@ -504,16 +546,18 @@ function mount() {
 		bubble("b", t);
 		if (suara && tutupan) sekilas(t);
 		if (suara && !muted) {
-			// fetch, not frappe.xcall: a refusal must stay silent (the browser's voice), never a dialog
+			// fetch, not frappe.xcall: a refusal must stay silent, never a dialog
 			const token = await fetch("/api/method/bpt.suara.ucapan_unduh", {
 				method: "POST",
 				headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json", Accept: "application/json" },
 				body: JSON.stringify({ format: format.join(",") }),
 			})
 				.then((res) => (res.ok ? res.json() : {}))
-				.then((j) => j.message || null)
-				.catch(() => null);
-			await bicara(t, await siapkanSuara(token));
+				.then((j) => j.message ?? null) // "": the site has ElevenLabs but no voice now
+				.catch(() => "");
+			const pemutar = await siapkanSuara(token);
+			if (typeof token === "string" && !pemutar) tanpaSuara(log.lastElementChild);
+			await bicara(t, pemutar, typeof token === "string");
 		}
 		klikUnduh(acts, format);
 	}
@@ -552,15 +596,18 @@ function mount() {
 			else if (suara && !panel.classList.contains("open")) pendek = r.ucapan || "";
 			if (r.error) throw new Error(r.error);
 			// the text and the voice come together (Abel 2026-11-09: the voice started ~5 s after the text, it felt broken)
-			let blob = null;
+			let pemutar = null;
 			if (suara && r.suara && !muted) {
 				langkah("Menyiapkan suara…");
-				blob = await siapkanSuara(r.suara);
+				pemutar = await siapkanSuara(r.suara);
 			}
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
+			// r.suara: a token, or "" when the site has ElevenLabs but no voice now (the hourly cap); absent without a key
+			const eleven = typeof r.suara === "string";
+			if (suara && eleven && !muted && !pemutar) tanpaSuara(log.lastElementChild);
 			// "… terus download pdf": the file starts once the voice has said so and finished (at once when typed)
-			const selesai = suara ? bicara(r.ucapan, blob) : Promise.resolve();
+			const selesai = suara ? bicara(r.ucapan, pemutar, eleven) : Promise.resolve();
 			if (minta && r.laporan) {
 				const acts = terakhir;
 				selesai.then(() => klikUnduh(acts, minta.format));

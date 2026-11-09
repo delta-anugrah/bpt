@@ -23,7 +23,7 @@ the history; no report in the chat (or after Percakapan baru) answers "Belum ada
 question ("buat laporan … terus download excel") the question goes to the server with `unduh` ("xlsx,pdf") and the file
 follows once the report is shown. Spoken, the download waits until the voice has said so and finished (Abel
 2026-11-09: the user should hear it first; `bicara` returns a promise that ends with the voice, a mute, a close or a new
-question, at most `BICARA_MAKS` 60 s): alone, the panel gets a token for the fixed line "Mengunduh laporan sebagai …"
+question, at most `BICARA_MAKS` 90 s): alone, the panel gets a token for the fixed line "Mengunduh laporan sebagai …"
 (`suara.ucapan_unduh`: formats from `suara.format_unduh`'s allow-list, text from `teks_unduh`, `izinkan`'s cap, roles
 and the copy as `ucap`), fetched with `fetch` so a refusal stays silent; inside a report question the spoken summary's
 closing is that line plus "Rinciannya ada di layar." instead of `PENUTUP_LAPORAN`. Typed, it downloads at once.
@@ -68,15 +68,25 @@ final; the panel handles both). Firefox has none yet.
   Charlie (Abel 2026-11-08, for the demo). The Indonesian library voice Bian (`BIAN`) is far more natural: on a paid
   plan set `elevenlabs_voice_id` to it. The free plan is for personal use only. With site config `elevenlabs_api_key` set (`make api-key`; a key allowed Text to
   Speech only, with a credit limit), `tanya` returns `suara`, a one-time token from `suara.izinkan(ucapan)` (only when the panel sends `bicara` 1: a spoken question; a typed one gets no summary and no token, only the plain start of the answer, at most 300 characters, in `ucapan` for the pill), kept in
-  Redis as plain JSON for that user 300 s (`UMUR`); at most `BATAS_JAM` (60) tokens per user per hour, then the
-  browser's voice (a prompt can make the spoken text nearly free-form). The panel POSTs it to `bpt.suara.ucap` (roles
+  Redis as plain JSON for that user 300 s (`UMUR`); at most `BATAS_JAM` (60) tokens per user per hour, then `suara`
+  is "" (a prompt can make the spoken text nearly free-form). The panel POSTs it to `bpt.suara.ucap` (roles
   `PERAN`, off on the copy), which takes the token with one GETDEL (two racing requests make one call) and speaks the
-  cached text, never text from the browser, and answers the MP3. The key's local is `api_key` and every exception
+  cached text, never text from the browser, and streams the MP3 (ElevenLabs' `/stream` endpoint, `stream=True`, a
+  werkzeug Response with `X-Accel-Buffering: no` so nginx doesn't hold it; the body runs after Frappe closed the
+  request, so it uses only its logger object and logs the bytes sent, or the error midway). The key's local is `api_key` and every exception
   around the call is caught, so no error snapshot prints it (leak hunt 2026-11-08). A second token source is
   `bpt.suara.ucapan_unduh(format)`, for a spoken "download excel" with no `tanya` call: fixed text only (`teks_unduh`,
   formats from `format_unduh`), same roles, copy refusal and `BATAS_JAM`; any other `format` is refused ("Format harus
-  xlsx, pdf atau pptx."). No token, or any failure (417, no credits, ElevenLabs down, autoplay refused): the browser's voice,
-  silently. The text and the voice come together (Abel 2026-11-09: the voice started ~5 s after the text): the panel fetches the audio first (`siapkanSuara`, at most `SIAP_MAKS` 17 s, then the browser's voice; above `suara.BATAS_WAKTU` 15 s, Abel 2026-11-09: at 12 s a long answer whose audio took 12.0 s played in the browser's female voice while the server still paid for the ElevenLabs audio) with the step "Menyiapkan suara…", then shows the answer and plays it; mute meanwhile plays nothing. A typed question asking for a spoken answer (`MINTA_SUARA`: "pakai/pake/dengan/lewat suara", "bacakan", "suarakan") counts as spoken (`bicara` 1). Optional `elevenlabs_voice_id` (a plain
+  xlsx, pdf atau pptx."; past the cap it answers "" with a key, None without). Never the browser's female voice once
+  the site has a key (Abel 2026-11-09): a token "" (the cap) or any failure (417, no credits, ElevenLabs down, nothing
+  within `SIAP_MAKS`, autoplay refused) leaves the answer silent, with "Suara tidak tersedia saat ini." under it
+  (`tanpaSuara`); only a site without the key (no `suara` at all) speaks with the browser's voice. The text and the voice
+  come together (Abel 2026-11-09: the voice started ~5 s after the text): the panel loads the stream into a MediaSource
+  (`siapkanSuara`) and shows the answer and starts the voice once `CADANGAN` (10 s, Abel 2026-11-09) is buffered, or
+  once a shorter one is whole, while the rest keeps loading (ElevenLabs makes audio ~3x faster than it plays: a 410-character
+  answer whose whole file took 12 s now starts after ~5 s, with 10.3 s buffered); a stall plays what came after
+  `SIAP_MAKS` 20 s, nothing came: no voice. Without MediaSource for MP3 it waits for the whole file. The step
+  "Menyiapkan suara…" shows meanwhile; mute meanwhile plays nothing. A typed question asking for a spoken answer (`MINTA_SUARA`: "pakai/pake/dengan/lewat suara", "bacakan", "suarakan") counts as spoken (`bicara` 1). Optional `elevenlabs_voice_id` (a plain
   id only: it goes into the URL) and `elevenlabs_model`. Errors go to the `bpt.asisten` log (status and 300 characters
   of the body, never the key). The spoken text (`ucapan`, at most 450 characters, about 20-30 s spoken, Abel 2026-11-09; `UCAPAN_MAKS` = `suara.MAKS_TEKS`) goes to ElevenLabs, a second third
   party. It covers the whole answer, kept short (Samuel via Abel 2026-11-09: ElevenLabs bills per character): `_ucapan` turns
@@ -86,7 +96,7 @@ final; the panel handles both). Firefox has none yet.
   tables' and charts' key numbers, BPT names) for a summary of the answer plus each report section's first 10 rows (the
   tables and charts the answer doesn't repeat), cut after the last whole sentence that fits; a report's summary leaves room for `PENUTUP_LAPORAN` ("Laporan ini bisa diunduh sebagai Excel, PDF, dan PowerPoint. Rinciannya ada di layar.", added by the server, Abel 2026-11-09; `_ringkas_ucapan`'s `penutup` replaces it with "Mengunduh laporan sebagai … Rinciannya ada di layar." when `tanya` got `unduh`); a failed call falls back to the start
   of the plain text. Its tokens join the answer's `usage`; the `tanya` log line's `ucapan` is the characters sent to be
-  spoken (0 for a typed question). Checks: `bpt.suara._check` (the voice token, `ucapan_unduh`'s fixed text, allow-list, role and copy refusals, and the ElevenLabs call; fakes `requests.post`: no call, no credits) and `bpt.asisten._check` (`_ucapan` and `_ringkas_ucapan`, its `penutup` variant included, with a fake Claude client: no API call, an unexpected error falls back too).
+  spoken (0 for a typed question). Checks: `bpt.suara._check` (the voice token, `ucapan_unduh`'s fixed text, allow-list, role and copy refusals, and the ElevenLabs call (streamed: headers, the bytes, a stream cut midway, the empty token past the cap); fakes `requests.post`: no call, no credits) and `bpt.asisten._check` (`_ucapan` and `_ringkas_ucapan`, its `penutup` variant included, with a fake Claude client: no API call, an unexpected error falls back too).
 - Reports: the `buat_laporan` tool, `isi()` and the `unduh` endpoint in `asisten.py`; the renderers are in
   `bpt/laporan.py` (Excel via openpyxl, PDF via WeasyPrint, PowerPoint via python-pptx, SVG charts for the chat and
   the PDF).

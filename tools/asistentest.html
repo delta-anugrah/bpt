@@ -87,6 +87,8 @@ window.fetch = (url, opt) => {
     ? new Response(new Blob(['ID3'], {type: 'audio/mpeg'}), {headers: {'Content-Type': 'audio/mpeg'}})
     : new Response('{"exc_type":"ValidationError"}', {status: 417, headers: {'Content-Type': 'application/json'}})), Number(P.get('tunda') || 50)));
 };
+// the stub's audio is no real MP3: the panel takes its whole-file path (the streamed one is checked in real Desk)
+window.MediaSource = undefined;
 // LOG.pemutar: the players, so a test ends one (onended) when it wants
 window.Audio = class { constructor(src) { this.src = src; LOG.pemutar.push(this); } play() { LOG.audio.push(this.src.slice(0, 5)); return Promise.resolve(); } pause() { LOG.jeda++; } };
 window.addEventListener('keydown', (e) => LOG.keysAtWindow.push(e.key));   // Frappe's shortcut listener lives here

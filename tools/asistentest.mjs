@@ -270,9 +270,11 @@ try {
   await page.close();
   page = await open('?voice=1&tts=gagal');
   await ucapkan(page, 'ke stasiun 5', 1);
-  await page.waitForFunction(() => LOG.spoken.length === 1, null, {timeout: 3000}).catch(() => {});
+  await page.waitForTimeout(500);
   t = await page.evaluate(() => ({ucap: LOG.ucap.length, audio: LOG.audio, spoken: LOG.spoken}));
-  check(t.ucap === 1 && !t.audio.length && t.spoken.join() === 'Menuju stasiun 5.|id-ID', 'a failed voice call falls back to the browser voice: ' + JSON.stringify(t));
+  // Abel 2026-11-09: never the browser's female voice once the site has an ElevenLabs key; the answer says so instead
+  check(t.ucap === 1 && !t.audio.length && !t.spoken.length, 'a failed voice call stays silent, no browser voice: ' + JSON.stringify(t));
+  check(await S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).querySelector('.catatan')?.textContent === 'Suara tidak tersedia saat ini.'`), 'the answer notes the missing voice');
   check(!page.errs.length && !(await S(page, `return r.querySelectorAll('.msg.err').length`)), 'no error shown for a failed voice call: ' + page.errs);
   await page.close();
   page = await open('?voice=1&tts=ok&tunda=800');

@@ -11,8 +11,10 @@ Only the answer `asisten.tanya` just gave can be spoken: `izinkan` keeps its `uc
 user, and `ucap` speaks what the token holds, never text from the browser. The one other source is `ucapan_unduh`
 ("download excel" said alone, no `tanya` call): its token holds only the fixed line of `teks_unduh`, built from
 `format_unduh`'s allow-list, under the same hourly cap. So the key is no free text-to-speech service
-for a Desk user, and one answer costs at most one call. No key, the on-prem copy, a refused or failed call: the panel
-falls back to the browser's voice, silently (no dialog on a kept screen, `.claude/rules/blokir.md`).
+for a Desk user, and one answer costs at most one call. The audio streams (`ucap`); the panel plays it once 10 s are
+buffered. No key at all: the panel uses the browser's voice. With a key, a failed call, the hourly cap or a refusal
+leave the answer silent with "Suara tidak tersedia saat ini.", never the browser's female voice (Abel 2026-11-09).
+Never a dialog (no dialog on a kept screen, `.claude/rules/blokir.md`).
 
 Site config, set by the site's owner (never pasted into a chat): `elevenlabs_api_key` (an ElevenLabs key allowed Text to
 Speech only, with a credit limit); `elevenlabs_voice_id` and `elevenlabs_model` override `SUARA` and `MODEL`.
@@ -24,6 +26,7 @@ import secrets
 
 import frappe
 import requests
+from werkzeug.wrappers import Response
 
 SUARA = "IKne3meq5aSn9XLyUdCD"  # "Charlie - Deep, Confident, Energetic", premade, male (Abel 2026-11-08)
 BIAN = "1k39YpzqXZn52BgyLyGO"  # "Bian - Neutral, Calm and Clear", Indonesian male, library: paid plans only
@@ -32,11 +35,11 @@ MODEL = "eleven_v4"
 # the models that take language_code; ElevenLabs refuses it on the others
 BAHASA = {"eleven_flash_v2_5", "eleven_turbo_v2_5"}
 FORMAT = "mp3_44100_64"
-URL = "https://api.elevenlabs.io/v1/text-to-speech/{}"
+URL = "https://api.elevenlabs.io/v1/text-to-speech/{}/stream"
 UMUR = 300  # seconds a token lives: the panel asks right after the answer arrives
 MAKS_TEKS = 450  # asisten.UCAPAN_MAKS: about 20-30 s spoken, kept short for credits (Abel 2026-11-09)
-BATAS_WAKTU = 15  # seconds; the panel falls back to the browser's voice after a failure. Keep the panel's SIAP_MAKS above it
-# spoken answers per user per hour; past it the browser's voice. A prompt ("ucapkan persis: …") makes the spoken
+BATAS_WAKTU = 15  # seconds per read from ElevenLabs; the panel's SIAP_MAKS stays above it
+# spoken answers per user per hour; past it no voice. A prompt ("ucapkan persis: …") makes the spoken
 # text nearly free-form, so this caps what one account can spend (leak hunt 2026-11-08); the key's credit limit
 # caps the whole site
 BATAS_JAM = 60
@@ -44,6 +47,11 @@ BATAS_JAM = 60
 
 def _kunci() -> str:
 	return frappe.conf.get("elevenlabs_api_key") or ""
+
+
+def ada() -> bool:
+	"""The site speaks with ElevenLabs: then a missing token means silence, not the browser's voice."""
+	return bool(_kunci())
 
 
 def _suara() -> str:
@@ -56,8 +64,7 @@ def _nama(token: str) -> str:
 
 
 def izinkan(teks: str) -> str | None:
-	"""A one-time token to speak `teks` for the current user, or None (no key, nothing to say): then the panel uses
-	the browser's voice without asking the server."""
+	"""A one-time token to speak `teks` for the current user, or None (no key, nothing to say, the hourly cap)."""
 	teks = (teks or "").strip()[:MAKS_TEKS] if isinstance(teks, str) else ""
 	if not teks or not _kunci():
 		return None
@@ -98,7 +105,8 @@ def ucapan_unduh(format: str) -> str | None:
 	formats = format_unduh(format)
 	if not formats:
 		frappe.throw("Format harus xlsx, pdf atau pptx.")
-	return izinkan(teks_unduh(formats))
+	# "": a key but no voice now (the cap): the panel stays silent; None: no key, the browser's voice
+	return izinkan(teks_unduh(formats)) or ("" if ada() else None)
 
 
 def _ambil(token) -> str:
@@ -115,7 +123,9 @@ def _ambil(token) -> str:
 
 @frappe.whitelist(methods=["POST"])
 def ucap(token: str):
-	"""The audio (MP3) of the answer `token` stands for, in `SUARA`'s voice."""
+	"""The audio (MP3) of the answer `token` stands for, in `SUARA`'s voice, streamed as ElevenLabs makes it (Abel
+	2026-11-09): a long answer took 12 s to arrive whole, and the panel fell back to the browser's female voice. The
+	panel starts playing once 10 s are buffered (`CADANGAN`); ElevenLabs makes audio about 3x faster than it plays."""
 	from bpt import asisten  # asisten imports this module
 
 	asisten._wajib_aktif()  # off on the copy, like the Asisten itself: no data leaves Pertamina's server
@@ -135,7 +145,8 @@ def ucap(token: str):
 			params={"output_format": FORMAT},
 			headers={"xi-api-key": api_key, "Accept": "audio/mpeg"},
 			json=badan,
-			timeout=BATAS_WAKTU,
+			timeout=BATAS_WAKTU,  # per read: a stream that stalls this long ends
+			stream=True,
 		)
 		r.raise_for_status()
 	except Exception as e:  # anything, not only RequestException: nothing may escape to an error snapshot
@@ -150,11 +161,24 @@ def ucap(token: str):
 			}
 		)
 		frappe.throw("Suara tidak tersedia.")
-	frappe.response.filename = "suara.mp3"
-	frappe.response.filecontent = r.content
-	frappe.response.type = "download"
-	frappe.response.display_content_as = "inline"
-	asisten._log().info({"user": frappe.session.user, "suara": len(teks), "bytes": len(r.content)})
+	# the body is sent after this method returned (Frappe's destroy runs when the stream closes): only this logger
+	# object and the open stream, no frappe calls, and never the key (`_check` asserts the closure)
+	log, user = asisten._log(), frappe.session.user
+
+	def isi():
+		n = 0
+		try:
+			for potong in r.iter_content(4096):
+				n += len(potong)
+				yield potong
+		except Exception as e:  # mid-stream: the panel plays what came; the log names the cause, never the key
+			log.error({"user": user, "suara": type(e).__name__, "bytes": n})
+		finally:
+			r.close()
+		log.info({"user": user, "suara": len(teks), "bytes": n})
+
+	# X-Accel-Buffering: nginx (the droplet's gateway) would hold the whole body before sending it
+	return Response(isi(), mimetype="audio/mpeg", headers={"X-Accel-Buffering": "no"}, direct_passthrough=True)
 
 
 def _check():
@@ -173,13 +197,23 @@ def _check():
 
 	class Jawab:
 		def __init__(self, status=200):
-			self.status_code, self.content, self.text = status, b"ID3-palsu", '{"detail":"quota_exceeded"}'
+			self.status_code, self.text, self.ditutup = status, '{"detail":"quota_exceeded"}', False
+
+		def iter_content(self, n):
+			yield b"ID3-"
+			if putus[0]:
+				raise requests.ConnectionError("putus")
+			yield b"palsu"
+
+		def close(self):
+			self.ditutup = True
 
 		def raise_for_status(self):
 			if self.status_code >= 400:
 				raise requests.HTTPError(response=self)
 
 	status = [200]
+	putus = [False]  # the stream breaks after its first chunk
 	balapan = []  # a token to replay from inside the call: a second request racing the first
 	catatan = []
 	asli_log = asisten._log
@@ -222,17 +256,29 @@ def _check():
 
 		# a token speaks its own text once, for its own user, with the voice, model and language set here
 		t = izinkan("  1.452 tabung diretest. " + "x" * 500)
-		frappe.response.pop("filecontent", None)
-		ucap(t)
-		assert frappe.response.filecontent == b"ID3-palsu" and frappe.response.type == "download", (
-			frappe.response
-		)
+		jawab = ucap(t)
+		bebas = jawab.response.gi_frame.f_code.co_freevars  # what the streamed body holds after ucap returned
+		assert "api_key" not in bebas and "frappe" not in bebas, bebas
+		assert (
+			jawab.mimetype == "audio/mpeg"
+			and jawab.headers["X-Accel-Buffering"] == "no"
+			and b"".join(jawab.response) == b"ID3-palsu"
+		), jawab
+		assert catatan[-1] == {"user": OPERATOR, "suara": MAKS_TEKS, "bytes": 9}, catatan[-1]
 		url, kw = terkirim[-1]
 		assert (
 			url == URL.format(SUARA)
+			and url.endswith("/stream")
 			and kw["headers"]["xi-api-key"] == "kunci-uji"
 			and kw["timeout"] == BATAS_WAKTU
+			and kw["stream"] is True
 		), kw
+		# the stream breaks midway: what came is sent, the log names it
+		putus[0] = True
+		jawab = ucap(izinkan("Halo."))
+		assert b"".join(jawab.response) == b"ID3-" and catatan[-2] == {"user": OPERATOR, "suara": "ConnectionError", "bytes": 4}, catatan[-2:]
+		putus[0] = False
+		terkirim.pop()
 		assert kw["json"]["model_id"] == MODEL and ("language_code" in kw["json"]) == (MODEL in BAHASA), kw[
 			"json"
 		]
@@ -296,6 +342,10 @@ def _check():
 		# the hourly cap per user: past it no token, the browser's voice
 		frappe.cache.set(frappe.cache.make_key(f"bpt_suara_jam:{OPERATOR}"), BATAS_JAM)
 		assert izinkan("Halo.") is None
+		assert ucapan_unduh("pdf") == "", "past the cap with a key: an empty token, the panel stays silent"
+		frappe.local.conf["elevenlabs_api_key"] = ""
+		assert ucapan_unduh("pdf") is None and not ada(), "no key: None, the browser's voice"
+		frappe.local.conf["elevenlabs_api_key"] = "kunci-uji"
 		frappe.set_user(PERTAMINA_USER)
 		assert izinkan("Halo."), "the cap is per user"
 		frappe.set_user(OPERATOR)

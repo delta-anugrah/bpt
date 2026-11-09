@@ -53,7 +53,10 @@ Check every change against the bypass classes found so far:
     Spoken answers (`bpt/suara.py`): `ucap` speaks only the text behind the caller's own one-time token (never text
     from the browser), taken with one GETDEL so a racing request makes no second call; the per-user hourly cap
     `BATAS_JAM` holds; the ElevenLabs key lives only in a local named `*_key`, every exception around the call is
-    caught, so no error snapshot or log line shows it; `_wajib_aktif` refuses on the copy.
+    caught, so no error snapshot or log line shows it; `_wajib_aktif` refuses on the copy. Its streamed body (`isi()`)
+    is sent after the method returned (Frappe's `destroy` runs when the stream closes): it must touch no `frappe.*`,
+    log only the user, the byte count or the exception's class name (never the key or `r.url`), and close `r`.
+    `tanya`'s `suara` is a token or "" (the cap), never text.
     `tanya`'s `bicara` is only a flag that turns speech on: the spoken text is built on the server from the answer
     (`_ucapan`, `_ringkas_ucapan`, whose Claude call sends only the answer text and has no tools), never from the browser.
     `tanya`'s `unduh` is read only through `suara.format_unduh` (allow-list xlsx/pdf/pptx, at most 3, no repeats), so it

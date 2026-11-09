@@ -58,7 +58,9 @@ The Administrator password: the `Administrator` line of `/home/deploy/bpt/akun-d
 `atur-sandi.sh` has run (until then `grep ^ADMIN_PASSWORD .env`), read by the person who needs it, never pasted.
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
 'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`. The voice key (optional) the same way
-with `elevenlabs_api_key`; without it the Asisten speaks with the browser's voice.
+with `elevenlabs_api_key`; without it the Asisten speaks with the browser's voice, with it a failed call stays silent.
+The voice streams: every nginx in front of the bench must keep the default `proxy_buffering` behaviour (it honours the
+response's `X-Accel-Buffering: no`).
 
 ## Refresh the sample data (the morning of the demo)
 

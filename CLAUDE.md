@@ -80,7 +80,7 @@ bench --site bpt.localhost execute bpt.setup.seed_demo    # sample BPTs (setup.S
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
 bench --site bpt.localhost execute bpt.peran._check       # each role sees only its BPTs (lists, reports, Laporan, Alokasi, APIs) and Pro loses Max; the BPT sidebar's Company link is Administrator's in tunggal only; rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # Asisten BPT's read-only locks; no API call
-bench --site bpt.localhost execute bpt.suara._check       # Asisten's spoken answers (ElevenLabs): one-time token per answer and user (a raced token makes one call), the 60/hour cap per user, roles, copy refused, `ucapan_unduh` fixed text only, a non-requests exception caught, the key never in the log, voice and model from config; requests.post faked, no call, no credits; Redis keys only
+bench --site bpt.localhost execute bpt.suara._check       # Asisten's spoken answers (ElevenLabs): one-time token per answer and user (a raced token makes one call), the 60/hour cap per user, roles, copy refused, `ucapan_unduh` fixed text only, the MP3 streamed as a werkzeug Response with `X-Accel-Buffering: no`, a stream cut midway, past the cap `ucapan_unduh` answers "" with a key and None without, a non-requests exception caught, the key never in the log, voice and model from config; requests.post faked, no call, no credits; Redis keys only
 bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downtime log, stock closing; rolled back
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable; bpt_buka_semua refused outside mode tunggal; no writes
 bench --site bpt.localhost execute bpt.cetak._check       # PDFs: the fetcher's limits, form, bulk and report PDFs
@@ -338,7 +338,7 @@ so use `python3.14`).
   translations, icons, logos and the theme: `.claude/rules/brand.md`.
 - **Asisten BPT**: a read-only Claude assistant (chat + voice, Indonesian), behind a floating button on every Desk page.
   It must never be able to write; four locks keep it that way. Tools, locks, reports, the screens it opens and the twin camera:
-  `.claude/rules/asisten.md`. Its spoken answers use an ElevenLabs male voice (Charlie on Eleven v4; Bian on a paid plan) through `bpt/suara.py` (Abel 2026-11-08), the browser's voice as fallback.
+  `.claude/rules/asisten.md`. Its spoken answers use an ElevenLabs male voice (Charlie on Eleven v4; Bian on a paid plan) through `bpt/suara.py` (Abel 2026-11-08), streamed and started once 10 s are buffered; with the key set a failure is silent, never the browser's female voice (Abel 2026-11-09).
 - DocTypes in `bpt/bpt/doctype/`, ported from `~/Desktop/gtm-os` (`lpg_02_schema.py`, `rbs_01_build.py`, `rbs_03_jejak.py`):
   - **Tabung LPG**.
   - **Retest Tabung**, named `RTB-.#######`. The controller derives status, plates and lane; `after_insert` updates the Tabung and publishes.
