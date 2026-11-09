@@ -1394,28 +1394,34 @@ def _ucapan(text: str) -> str:
 
 # Samuel via Abel 2026-11-09: the voice must stay short, ElevenLabs bills per character. A spoken answer longer than
 # this is summarized by Claude (`_ringkas_ucapan`); the summary is cut here too, whatever the model wrote
-UCAPAN_MAKS = suara.MAKS_TEKS  # 300
+UCAPAN_MAKS = suara.MAKS_TEKS  # 450: about 20-30 seconds spoken (Abel 2026-11-09)
 RINGKAS = (
-	"Ringkas jawaban asisten berikut untuk dibacakan dengan suara: bahasa Indonesia lisan, paling banyak 3 kalimat "
-	f"dan {UCAPAN_MAKS} karakter, tanpa markdown, tanpa daftar, tanpa tabel. Pertahankan angka, nama BPT dan "
-	"kesimpulan terpenting; sebut bahwa rinciannya ada di layar kalau ada tabel, grafik atau laporan. "
-	"Tulis ringkasannya saja."
+	"Ringkas jawaban asisten berikut untuk dibacakan dengan suara (20-30 detik): bahasa Indonesia lisan, paling "
+	f"banyak 5 kalimat dan {UCAPAN_MAKS} karakter, tanpa markdown, tanpa daftar, tanpa tabel. Rangkum juga isi tabel "
+	"dan grafiknya, termasuk data laporan kalau ada: angka terpenting (total, tertinggi, terendah, tren), nama BPT "
+	"dan kesimpulannya. Angka hanya dari teks ini. Sebut bahwa rinciannya ada di layar kalau ada tabel, grafik atau "
+	"laporan. Tulis ringkasannya saja."
 )
 
 
-def _ringkas_ucapan(client, text: str, usage: dict) -> str:
-	"""What the voice reads: the answer as speech when it is short, else Claude's short summary of it (one small
-	call, no tools). A failed call falls back to the answer's start; never an error for a spoken answer."""
+def _ringkas_ucapan(client, text: str, usage: dict, lap: dict | None = None) -> str:
+	"""What the voice reads: the answer as speech when it is short and has no report, else Claude's short summary of
+	it and of the report's sections `lap` (tables and charts the answer doesn't repeat; one small call, no tools). A
+	failed call falls back to the answer's start; never an error for a spoken answer."""
 	ucapan = _ucapan(text)
-	if len(ucapan) <= UCAPAN_MAKS:
+	if len(ucapan) <= UCAPAN_MAKS and not lap:
 		return ucapan
+	isi_ringkas = text
+	if lap:  # the first rows of each section: enough for totals and peaks, and a small call
+		data = [{"judul": b["judul"], "kolom": b["kolom"], "jumlah_baris": b["jumlah"], "baris": b["baris"][:10]} for b in lap["bagian"]]
+		isi_ringkas += "\n\nData laporan yang tampil di layar (JSON):\n" + json.dumps(data, ensure_ascii=False, default=str)[:8000]
 	try:
 		r = client.messages.create(
 			model=MODEL,
-			max_tokens=400,
+			max_tokens=600,
 			system=RINGKAS,
-			messages=[{"role": "user", "content": text}],
-			output_config={"effort": "low"},
+			messages=[{"role": "user", "content": isi_ringkas}],
+			thinking={"type": "disabled"},  # with report data it thought through all 600 tokens and wrote nothing
 		)
 		for k in ("input_tokens", "output_tokens"):
 			usage[k] = usage.get(k, 0) + (getattr(r.usage, k, 0) or 0)
@@ -1534,8 +1540,14 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 		if r is not None and r.stop_reason == "max_tokens":
 			note = "\n\n_Jawaban terpotong karena terlalu panjang._"
 		text = (text or "Maaf, saya belum menemukan jawabannya.") + note
+	dibuat = frappe.local.cache.pop("bpt_laporan", None)
+	if r is None or r.stop_reason == "refusal":
+		dibuat = None
 	bicara = bicara in (1, "1", True, "true")
-	ucapan = _ringkas_ucapan(client, text, usage) if bicara else _ucapan(text)[:300]  # typed: only the pill could show it
+	if bicara:
+		ucapan = _ringkas_ucapan(client, text, usage, dibuat[1] if dibuat else None)
+	else:
+		ucapan = _ucapan(text)[:300]  # typed: only the pill could show it
 	_log().info(
 		{
 			"user": user,
@@ -1556,8 +1568,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	buka = frappe.local.cache.pop("bpt_buka", None)
 	if buka and r is not None and r.stop_reason != "refusal":
 		out["buka"] = buka  # the panel sets frappe.route_options and routes there
-	dibuat = frappe.local.cache.pop("bpt_laporan", None)
-	if dibuat and r is not None and r.stop_reason != "refusal":
+	if dibuat:
 		spec, lap = dibuat
 		ringkasan = _tanpa_tabel(text)  # the answer, written after the data, is the summary; the report has the tables
 		out["html"] = berkas.html_aman(ringkasan) + berkas.pratinjau(lap)  # pratinjau: server-built, every value escaped
@@ -2079,6 +2090,11 @@ def _check_laporan(snap, pf):
 		jawab[0] = None
 		hasil = _ringkas_ucapan(Klien, panjang, pakai)
 		assert len(dikirim) == 2 and panjang.startswith(hasil) and len(hasil) <= UCAPAN_MAKS, hasil
+		jawab[0] = "Laporan 36 afkir, tertinggi SMD."
+		lap_uji = {"bagian": [{"judul": "Afkir per BPT", "kolom": ["BPT", "Afkir"], "jumlah": 12, "baris": [["SMD", 30]] * 12}]}
+		assert _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji) == "Laporan 36 afkir, tertinggi SMD."
+		kirim = dikirim.pop()["messages"][0]["content"]
+		assert kirim.startswith("Laporan siap.") and "Afkir per BPT" in kirim and kirim.count('["SMD", 30]') == 10, kirim
 		dikirim.pop()
 		jawab[0] = SimpleNamespace()  # not text: an unexpected error, still the plain fallback
 		assert _ringkas_ucapan(Klien, panjang, pakai) == hasil and len(dikirim) == 2

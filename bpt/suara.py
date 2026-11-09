@@ -32,7 +32,7 @@ BAHASA = {"eleven_flash_v2_5", "eleven_turbo_v2_5"}
 FORMAT = "mp3_44100_64"
 URL = "https://api.elevenlabs.io/v1/text-to-speech/{}"
 UMUR = 300  # seconds a token lives: the panel asks right after the answer arrives
-MAKS_TEKS = 300  # asisten._ucapan cuts there too
+MAKS_TEKS = 450  # asisten.UCAPAN_MAKS: about 20-30 s spoken, kept short for credits (Abel 2026-11-09)
 BATAS_WAKTU = 15  # seconds; the panel falls back to the browser's voice after a failure
 # spoken answers per user per hour; past it the browser's voice. A prompt ("ucapkan persis: …") makes the spoken
 # text nearly free-form, so this caps what one account can spend (leak hunt 2026-11-08); the key's credit limit
@@ -191,7 +191,7 @@ def _check():
 		assert izinkan("") is None and izinkan(None) is None and izinkan(123) is None
 
 		# a token speaks its own text once, for its own user, with the voice, model and language set here
-		t = izinkan("  1.452 tabung diretest. " + "x" * 400)
+		t = izinkan("  1.452 tabung diretest. " + "x" * 500)
 		frappe.response.pop("filecontent", None)
 		ucap(t)
 		assert frappe.response.filecontent == b"ID3-palsu" and frappe.response.type == "download", (

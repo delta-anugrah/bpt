@@ -68,7 +68,7 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - Spoken answers (optional): `bench --site <site> set-config elevenlabs_api_key <key>` (`make api-key` locally), an
   ElevenLabs key allowed Text to Speech only, with a credit limit. They come in ElevenLabs' voice Charlie on Eleven v4, or Bian on a paid plan (`bpt/suara.py`,
   Abel 2026-11-08); without the key, or on any failure, in the browser's own voice. The spoken text (Claude's summary of
-  the answer, at most 300 characters, Abel 2026-11-09) goes to ElevenLabs, a third party: list it in the PDP/DPIA material. Off on the on-prem copy.
+  the answer and its report data, at most 450 characters, Abel 2026-11-09) goes to ElevenLabs, a third party: list it in the PDP/DPIA material. Off on the on-prem copy.
 
 ## Data and users
 
