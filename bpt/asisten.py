@@ -799,6 +799,8 @@ def _isi_bagian(b) -> dict:
 			mentah.sort(key=lambda r: (r[label] is None, r[label]))
 	return {
 		"judul": _teks(b.get("judul"), 120, "Judul bagian") or doctype,
+		"keterangan": _keterangan(doctype, q["filters"]),
+		"filters": q["filters"],
 		"tampil": tampil,
 		"kolom": [lbl for _, lbl, _, _ in kolom],
 		"angka": angka,
@@ -827,15 +829,47 @@ def isi(spec) -> dict:
 		except (ValueError, TypeError) as e:
 			raise ValueError(f"Bagian {i}: {e}") from e
 	terlihat = frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_data_contoh"])
+	# the cover names what every section shares (one BPT, one date span); else the BPTs the reader sees
+	bpt = _sama(out, "plant_floor", ("=",))
+	if bpt is not None and not any(p.name == bpt for p in terlihat):
+		bpt = None
+	tanggal = _sama(out, "tanggal", ("between",))
 	return {
 		"judul": _teks(spec.get("judul"), 120, "Judul") or "Laporan BPT",
 		"ringkasan": _teks(spec.get("ringkasan"), 6000, "Ringkasan"),
-		"bpt": _sampul_bpt(terlihat).upper(),
+		"bpt": (bpt or _sampul_bpt(terlihat)).upper(),
+		"cakupan": bpt or _sampul_bpt(terlihat),
+		"periode": _rentang(*tanggal) if tanggal else "",
 		"waktu": babel_datetime(now_datetime(), "d MMMM yyyy HH:mm", locale="id"),
 		"oleh": frappe.utils.get_fullname(frappe.session.user),
 		"data_contoh": any(p.bpt_data_contoh for p in terlihat),
 		"bagian": out,
 	}
+
+
+def _sama(bagian, field, ops):
+	"""The value every section filters `field` by (with one of `ops`), or None when any section differs or has none."""
+	nilai = []
+	for b in bagian:
+		v = [x[2] for x in b["filters"] if x[0] == field and x[1] in ops]
+		if len(v) != 1:
+			return None
+		nilai.append(v[0])
+	return nilai[0] if nilai and all(v == nilai[0] for v in nilai) else None
+
+
+def _keterangan(doctype, filters) -> str:
+	"""A section's source and filters in words (Samuel via Abel 2026-11-09: the reader sees what the numbers cover)."""
+	per_field = {}
+	for f, op, v in filters:
+		per_field.setdefault(f, []).append([op, v])
+	kata = []
+	for f, syarat in per_field.items():
+		try:
+			kata += _baca_daftar(doctype, {f: syarat})
+		except Exception:  # a child-table field or an odd value: still say it, plainly
+			kata += [f"{f} {op} {v}" for op, v in syarat]
+	return " · ".join([f"Sumber: {_label_id(doctype)}", *kata])
 
 
 def _sampul_bpt(terlihat) -> str:
@@ -1943,6 +1977,17 @@ def _check_laporan(snap, pf):
 			"Retest Tabung", filters={"status": "Afkir", "plant_floor": pf, "tanggal": ["between", [minggu, hari]]}, fields=["tanggal"])})
 		assert [r[garis["label"]] for r in garis["baris"]] == [format_date(d, "d MMM", locale="id") for d in days], garis["baris"]
 		assert lap["data_contoh"] and lap["bpt"] == f"SEMUA BPT ({len(bpt_terlihat())})" and tbl["jumlah"] == 10
+
+		# the cover names what every section shares; each section says its source and filters in words
+		satu = [{"field": "plant_floor", "op": "=", "value": pf}, {"field": "tanggal", "op": "between", "value": [minggu, str(hari)]}]
+		dua = {"bagian": [{"judul": f"x{i}", "tampil": "tabel", "data": {"doctype": "Retest Tabung", "fields": ["name"], "filters": satu}}
+			for i in range(2)]}
+		l2 = isi(dua)
+		assert l2["cakupan"] == pf and l2["bpt"] == pf.upper() and l2["periode"] == _rentang(minggu, hari), l2["periode"]
+		assert l2["bagian"][0]["keterangan"] == f"Sumber: Retest Tabung · BPT: {pf} · Tanggal: {_rentang(minggu, hari)}", l2["bagian"][0]["keterangan"]
+		dua["bagian"][1]["data"]["filters"] = satu[1:]  # one section without the BPT: the cover falls back
+		l2 = isi(dua)
+		assert l2["cakupan"] == _sampul_bpt(frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")})) and l2["periode"], l2
 
 		# injection through record text: a formula, HTML, and a formula as a chart label (pptx chart data)
 		tbl["baris"][0][2], tbl["baris"][1][2] = "=1+1", "<img src=x onerror=alert(1)>"
