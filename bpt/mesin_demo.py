@@ -26,8 +26,8 @@ DURASI = {"30 menit": 30, "60 menit": 60, "120 menit": 120, "180 menit": 180}
 DURASI_MENIT = (10, 720)
 KUNCI = "bpt_mesin_demo_jalan"  # one minute at a time: the job id and a Redis lock (a run takes ~56 s)
 # "Semua BPT contoh" (Abel 2026-11-09: every BPT moves on the map, one tick to switch it on): a fixed rate per BPT,
-# one retest a burst (32 BPTs: 128 a minute, ~1 s of work a run; ~5 KB of database per retest, ~40 MB an hour)
-SEMUA_PER_BPT = 4
+# one every 10 s each (Abel 2026-11-10; 32 BPTs: 192 a minute, a few s of work a run; ~5 KB of database per retest, ~60 MB an hour)
+SEMUA_PER_BPT = 6
 SAH = {"bpt_data_contoh": 1, "bpt_nonaktif": 0, "bpt_kode": ("is", "set")}
 
 
@@ -153,8 +153,8 @@ def _jalan(rentang: float = RENTANG) -> int:
 		)
 		for pf in daftar
 	]
-	# round robin: every BPT once, then again, `per` times; Semua with 32 BPTs: one retest every ~0.44 s, each BPT's
-	# counter +1 every ~15 s; one BPT at 20 a minute: +1 every ~2.8 s
+	# round robin: every BPT once, then again, `per` times; Semua with 32 BPTs: one retest every ~0.29 s, each BPT's
+	# counter +1 every ~10 s; one BPT at 20 a minute: +1 every ~2.8 s
 	urutan = [t for _ in range(per) for t in tujuan]
 	langkah = rentang / len(urutan)
 	baru, tolak, mulai, cek = 0, {}, time.monotonic(), time.monotonic()

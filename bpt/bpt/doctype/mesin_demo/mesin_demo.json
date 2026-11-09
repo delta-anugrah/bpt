@@ -28,7 +28,7 @@
   },
   {
    "default": "1",
-   "description": "Semua BPT data contoh ikut, masing-masing 4 retest per menit. Hilangkan centang untuk satu BPT saja yang lebih cepat.",
+   "description": "Semua BPT data contoh ikut, masing-masing 6 retest per menit (1 tiap 10 detik). Hilangkan centang untuk satu BPT saja yang lebih cepat.",
    "fieldname": "semua",
    "fieldtype": "Check",
    "label": "Semua BPT contoh"
@@ -107,7 +107,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-09 23:50:00.000000",
+ "modified": "2026-11-10 01:30:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Mesin Demo",
