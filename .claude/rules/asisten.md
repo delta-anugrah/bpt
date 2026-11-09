@@ -68,6 +68,11 @@ final; the panel handles both). Firefox has none yet.
   the PDF).
   - Claude only describes the sections; the server runs each query, so every number in a file comes from the
     database. Claude's answer becomes the summary.
+  - Speed (Abel 2026-11-09): `SYSTEM` makes `buat_laporan` the first tool of a report, never `ringkasan_bpt` or
+    `cari_data` to fetch the figures first; its result carries every section's figures for the summary, and the context
+    message names the latest day with retests (`dasbor.hari_terakhir`). Four real report questions, three runs: tool
+    rounds 4/3/2/2 → mostly 1, about 9.4 s → 6.8 s, every section equal to SQL. A summary from `ringkasan_bpt` had
+    given other afkir counts than the report.
   - Files are built in memory and downloaded; nothing is saved. `unduh` re-checks the spec, which comes back from
     the browser.
   - Template (Samuel via Abel 2026-11-09: clean, professional, every fact on the page): a cover with the facts
