@@ -387,9 +387,10 @@ Jesse's layout rules:
 - **Sites and stations.** Eight sample BPTs, one per Pertamina MOR and one company each (`setup.SITUS`): MOR 1 PT
   Mebidangro Gas (MBD), 2 PT Patungraya Gas (PTR), 3 PT Sumedang Indah (SMD, the original), 4 PT Kedungsepur Gas (KDS),
   5 PT Gerbangkertosusila Gas (GKS), 6 PT Mahakam Gas (MHK), 7 PT Mamminasata Gas (MMS), 8 PT Ambon Manise Gas (AMB).
-  Plus three small ones per MOR (Abel 2026-11-09, 32 in all, `bagian` 0.20-0.30, no demo users): MOR 3's are registered
+  Plus three small ones per MOR (Abel 2026-11-09, `bagian` 0.20-0.30, no demo users): MOR 3's are registered
   BPTs named as in `terdaftar.json` (PT BUDI GAS UTAMA, PT ADHI PETROGAS SARANA, PT ANDALAS KRISNA UTAMA), so they
-  replace their map copies; the others are invented. `_check_seed` asserts 4 per MOR.
+  replace their map copies; the others are invented. MOR 3 has a fifth, PT CIAYUMAJAKUNING GAS (CMG, Kab. Cirebon,
+  registered too; Abel 2026-11-12, SenSen presents to it), so 33 in all. `_check_seed` asserts 4 per MOR, MOR 3 five.
   The 18 stations of Panduan BPT 2025 §7 (`setup.STATIONS`) on the twin's existing building (`standard_relayout.md`):
   1 Membongkar dan Memuat Tabung, 2 Seleksi, 3 Evakuasi Gas, 4 Leakage Test, 5 Pelepasan Valve, 6 Test Valve Awal
   (bench, off the line), 7 Perbaikan Handguard dan Footring, 8 Uji Tekan (CAM 1), 9 Sandblasting, 10 Tebal Plat,

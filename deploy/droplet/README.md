@@ -77,7 +77,7 @@ characters; empty keeps the current one), writes them to `akun-demo.txt` and app
 keeps them. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
-Since v0.0.19 there are 32 sample BPTs (4 per MOR, `setup.SITUS`): a full refresh takes about 2.5 h. Each BPT's data
+Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`): a full refresh takes about 2.5 h. Each BPT's data
 ends on the day the seed reaches it, so the script refuses to start from 20:00 on (`PAKSA=1` overrides): start it
 by 17:00, or at 01:00 the night before (unattended, as above with `01:00`).
 
