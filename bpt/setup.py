@@ -16,7 +16,7 @@ ROLE = "BPT User"
 OPERATOR = "operator@sumedang.test"
 PERTAMINA_USER = "pertamina@contoh.test"
 MOR_USER = "mor3@contoh.test"
-# The sample BPTs (DATA CONTOH): eight base ones, one per Pertamina MOR, plus 24 small ones (4 per MOR in all); one
+# The sample BPTs (DATA CONTOH): eight base ones, one per Pertamina MOR, plus 25 small ones (4 per MOR, MOR 3 five); one
 # company each (stok: one gudang per company). SMD is the original. `bagian`: the BPT's share of seed_demo's daily
 # volume, so they don't all show the same totals.
 _S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None: {  # noqa: E731
@@ -46,6 +46,8 @@ SITUS = [
 	_S("PT BUDI GAS UTAMA", "BGU", "Kab. Bandung", "Jawa Barat", 3, -7.009956, 107.721371, 46, 0.20),
 	_S("PT ADHI PETROGAS SARANA", "APS", "Kab. Bogor", "Jawa Barat", 3, -6.509142, 106.855803, 47, 0.25),
 	_S("PT ANDALAS KRISNA UTAMA", "AKU", "Kab. Bekasi", "Jawa Barat", 3, -6.280812, 107.126316, 48, 0.30),
+	# a fifth for MOR 3 (Abel 2026-11-12: SenSen presents to this BPT), registered name and location from terdaftar.json
+	_S("PT CIAYUMAJAKUNING GAS", "CMG", "Kab. Cirebon", "Jawa Barat", 3, -6.783245, 108.624455, 64, 0.30),
 	_S("PT Merapi Gas", "MRP", "Kab. Sleman", "DI Yogyakarta", 4, -7.72, 110.36, 49, 0.20),
 	_S("PT Pekalongan Raya Gas", "PKR", "Kab. Pekalongan", "Jawa Tengah", 4, -6.95, 109.65, 50, 0.25),
 	_S("PT Banyumas Gas", "BYM", "Kab. Banyumas", "Jawa Tengah", 4, -7.45, 109.20, 51, 0.30),
@@ -849,18 +851,18 @@ def _check_seed():
 
 	from bpt.bengkel import lipat_nama
 
-	# 4 sample BPTs per MOR (Abel 2026-11-09), MOR 3's new three from Pertamina's registered list
+	# 4 sample BPTs per MOR (Abel 2026-11-09), MOR 3 five (Ciayumajakuning, 2026-11-12), all from Pertamina's registered list
 	kode = [s["kode"] for s in SITUS]
-	assert len(set(kode)) == len(kode) == 32, "SITUS codes must be 32 and unique"
-	assert len({lipat_nama(s["company"]) for s in SITUS}) == 32, "SITUS companies must be unique"
-	assert all(sum(s["mor"] == m for s in SITUS) == 4 for m in range(1, 9)), "4 sample BPTs per MOR"
+	assert len(set(kode)) == len(kode) == 33, "SITUS codes must be 33 and unique"
+	assert len({lipat_nama(s["company"]) for s in SITUS}) == 33, "SITUS companies must be unique"
+	assert all(sum(s["mor"] == m for s in SITUS) == (5 if m == 3 else 4) for m in range(1, 9)), "4 sample BPTs per MOR, MOR 3 five"
 	daftar = {lipat_nama(t["nama"]) for t in alokasi.terdaftar()}
-	# all four of MOR 3 are registered BPTs (PT SUMEDANG INDAH is on the list too), so none of them is also a map copy
-	assert {s["kode"] for s in SITUS if lipat_nama(s["pf"]) in daftar} == {"SMD", "BGU", "APS", "AKU"}, (
+	# all five of MOR 3 are registered BPTs (PT SUMEDANG INDAH is on the list too), so none of them is also a map copy
+	assert {s["kode"] for s in SITUS if lipat_nama(s["pf"]) in daftar} == {"SMD", "BGU", "APS", "AKU", "CMG"}, (
 		"MOR 3's sample BPTs come from terdaftar.json"
 	)
 	assert all(0.2 <= s["bagian"] <= 1 and s["pf"] == s["company"] for s in SITUS)
-	assert len({s["seed"] for s in SITUS}) == 32, "a seed per BPT, so no two show the same figures"
+	assert len({s["seed"] for s in SITUS}) == 33, "a seed per BPT, so no two show the same figures"
 
 	tabung, retest, jejak = _buat_retest("PT Sumedang Indah", 2, 1450, 26)
 	langkah = {}

@@ -7,7 +7,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 DAYS="${1:-30}"
-# The seed ends each BPT's data on the day it seeds that BPT: a run crossing midnight (~2.5 h for 32 BPTs) left the
+# The seed ends each BPT's data on the day it seeds that BPT: a run crossing midnight (~2.5 h for 33 BPTs) left the
 # first BPTs a day behind the rest (SMD, 2026-11-09). JAM fakes the hour for a test; PAKSA=1 overrides.
 JAM="${JAM:-$(date +%H)}"
 if [ "${PAKSA:-0}" != 1 ] && [ "$((10#$JAM))" -ge 20 ]; then

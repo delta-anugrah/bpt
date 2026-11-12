@@ -77,7 +77,7 @@ characters; empty keeps the current one), writes them to `akun-demo.txt` and app
 keeps them. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
-Since v0.0.19 there are 32 sample BPTs (4 per MOR, `setup.SITUS`): a full refresh takes about 2.5 h. Each BPT's data
+Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`): a full refresh takes about 2.5 h. Each BPT's data
 ends on the day the seed reaches it, so the script refuses to start from 20:00 on (`PAKSA=1` overrides): start it
 by 17:00, or at 01:00 the night before (unattended, as above with `01:00`).
 
@@ -92,7 +92,7 @@ then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`.
 ### Mesin Demo: live retests during the demo
 
 Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
-contoh** ticked (the default) every sample BPT gets 6 retests a minute (32 BPTs: 192 a minute; about 5 KB of database per
+contoh** ticked (the default) every sample BPT gets 6 retests a minute (33 BPTs: 198 a minute; about 5 KB of database per
 retest, so ~60 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
 20). They are sent one by one, spread over each minute (Semua: each BPT +1 about every 10 s; one BPT at 20: +1 about
 every 3 s). Within a minute BPT Live counts up without a reload (a map copy follows its template BPT, so it counts up too). This needs the scheduler to tick every minute:
