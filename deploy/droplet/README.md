@@ -92,7 +92,7 @@ then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`.
 ### Mesin Demo: live retests during the demo
 
 Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
-contoh** ticked (the default) every sample BPT gets 6 retests a minute (32 BPTs: 192 a minute; about 5 KB of database per
+contoh** ticked (the default) every sample BPT gets 6 retests a minute (33 BPTs: 198 a minute; about 5 KB of database per
 retest, so ~60 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
 20). They are sent one by one, spread over each minute (Semua: each BPT +1 about every 10 s; one BPT at 20: +1 about
 every 3 s). Within a minute BPT Live counts up without a reload (a map copy follows its template BPT, so it counts up too). This needs the scheduler to tick every minute:

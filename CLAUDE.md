@@ -298,11 +298,11 @@ so use `python3.14`).
   `bpt_data_contoh` 0), its owner, machines, package, deactivate (`Plant Floor.bpt_nonaktif`). Rules: `.claude/rules/bengkel.md`.
 - `bpt/mesin_demo.py` (Abel 2026-11-09): the demo switch, Single DocType **Mesin Demo** (System Manager; BPT sidebar,
   Mesin, `peran.SIDEBAR_ADMIN`: Administrator and System Managers, tunggal only). Aktif with **Semua BPT contoh** (`semua`,
-  ticked by default, Abel 2026-11-09): every sample BPT gets `SEMUA_PER_BPT` (6) retests a minute (32 BPTs: 192); unticked,
+  ticked by default, Abel 2026-11-09): every sample BPT gets `SEMUA_PER_BPT` (6) retests a minute (33 BPTs: 198); unticked,
   one sample BPT gets `per_menit`. The cron `* * * * *` job `jalan` only enqueues `putar` (job id dedupe): a cron job
   running ~1 min fired every 2 min, since a Scheduled Job Type without a log stamps `last_execution` at its end. `putar`
-  stores the minute's retests one by one, round robin over the BPTs and spread over `RENTANG` (56 s; Semua with 32 BPTs:
-  one every ~0.29 s, each BPT +1 every ~10 s), checking the switch every `CEK` (5 s), through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing exposed), until its Durasi
+  stores the minute's retests one by one, round robin over the BPTs and spread over `RENTANG` (56 s; Semua with 33 BPTs:
+  one every ~0.28 s, each BPT +1 every ~10 s), checking the switch every `CEK` (5 s), through `mesin.periksa_retest`/`mesin._simpan` (no token, nothing exposed), until its Durasi
   (`durasi`: 30/60/120/180 menit, default 60, or Custom `durasi_menit` 10-720; a forgotten switch stops by itself) or the site's daily machine cap (`mesin.batas_harian`; Semua drops a
   BPT at its cap and stops when all are), then switches itself off; also on a broken cap value or a BPT no longer sample
   data (`bpt_data_contoh` 0; Semua skips it). Each run gets a new `seri` above the last. Retests from `tiruan.bangkit`
