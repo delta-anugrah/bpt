@@ -352,6 +352,29 @@ bundle (before step 1), then `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.
 The dry run of every path is local only: `nginx-bpt.sh`'s header (`CONF`, `DIR_BPT`, `DIR_CADANGAN`, `NGINX_CMD` with
 `uji/nginx_docker.sh`, refused as root).
 
+## CA perangkat (integrasi lokasi, Fase 1)
+
+The device CA signs the certificates of the site PCs that will reach the cloud's `mesin.<domain>` host: an offline root
+and a 2-year intermediate the cloud signs with. It is made on the offline laptop with `tools/ca_perangkat.sh`, never on
+the server, in a folder outside git (0700). The root key never leaves that folder.
+
+```bash
+tools/ca_perangkat.sh root ~/bpt-ca-perangkat
+tools/ca_perangkat.sh turunan ~/bpt-ca-perangkat
+```
+
+Three files leave the folder (the rest, `root/` and `turunan/`, stays offline):
+
+- `bpt_ca_perangkat.pem` (0600: the intermediate's private key, its certificate, the root certificate) goes to the
+  server as `sites/<site>/private/bpt_ca_perangkat.pem` (the sites volume, never the image, mode 0600), then
+  `bench --site <site> set-config bpt_ca_perangkat <absolute path of that file>`.
+- `perangkat-rantai.crt` and `perangkat-crl.pem` go to `/etc/nginx/bpt/` when the device host is installed (a later
+  task; nginx's `ssl_crl` checks both levels, so the CRL file holds the root's and the intermediate's).
+
+Yearly: `tools/ca_perangkat.sh crl ~/bpt-ca-perangkat`, then copy the new `perangkat-crl.pem` to nginx and reload.
+nginx refuses every device certificate once that file passes its nextUpdate (365 days). The intermediate expires after
+730 days; its renewal is not built yet. `tools/uji_ca_perangkat.sh <new scratch folder>` is the self-test.
+
 ## Remove after the demo (deletes the demo's data)
 
 1. Cloudflare: delete the `demo-bpt` record (and `sinkron-bpt`, if step 2 made one; else the laptop's `/etc/hosts` line).

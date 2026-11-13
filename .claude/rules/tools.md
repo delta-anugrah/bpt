@@ -83,7 +83,21 @@ ports) or fix the script.
   `uji_gerbang.sh`: on the production folder (`~/bpt-ca`, kept 0700) run it only for the droplet check
   (`deploy/droplet/README.md`, Gerbang replikasi step 6). It revokes `klien-dicabut` in that CA's `crl.pem`, so on the
   droplet the `dicabut` check fails until `nginx-bpt.sh ganti-crl` has published that CRL. `periksa <new scratch folder>` is the self-test (ends `periksa: lulus`). It refuses an
-  existing `ca.key`, an existing leaf and a name outside `[a-z0-9.-]`. Keep `ca.key` off the server.
+  existing `ca.key`, an existing leaf and a name outside `[a-z0-9.-]`. Keep `ca.key` off the server. It is now
+  sourced by `ca_perangkat.sh` (its dispatcher runs only when executed; `siapkan_ca`/`buat_ca <cn> [pathlen]` and the
+  `[sub_ca_ext]` section are for it): keep its function names stable.
+- `tools/ca_perangkat.sh root|turunan|crl|uji|sidik` (integrasi lokasi, Fase 1): the device CA, OFFLINE (folder 0700,
+  never in git). `<folder>/root/` (CN `PERTA PAS Perangkat Root CA`, pathlen 1, 3650 days) and `<folder>/turunan/` (CN
+  `PERTA PAS Perangkat CA 1`, `CA:true, pathlen:0`, 730 days, signed by the root's `openssl ca`), each an
+  `ca_replikasi.sh` CA folder; leaves 90 days, CRLs 365. Three files leave the folder: `bpt_ca_perangkat.pem` (0600:
+  the intermediate's key as unencrypted PKCS#8, then its certificate, then the root's; the cloud's signer bundle, site
+  config `bpt_ca_perangkat`), `perangkat-rantai.crt` and `perangkat-crl.pem` (root CRL + intermediate CRL) for nginx.
+  The root key never leaves the offline folder. `crl` re-issues both CRLs; `uji` adds `turunan/klien-uji.*` and the
+  negative fixtures (`klien-kedaluwarsa`, `klien-dicabut`, `liar/`); `root` and `turunan` refuse an existing key.
+  Ceremony and deployment: `deploy/droplet/README.md`, CA perangkat.
+- `tools/uji_ca_perangkat.sh <new scratch folder>`: the self-test of `ca_perangkat.sh` (chain, pathlen 0 enforced,
+  nginx's view with CRLs on every level, bundle format and modes, CRL re-issue, `sidik`, refusals). Ends
+  `uji_ca_perangkat: lulus`.
 - `tools/nginx_lokal.sh naik <ca folder> [--gema] [--izin <cidr>]` / `turun` (P4, LOCAL TEST ONLY): the real nginx gate
   in Docker (container `bpt-nginx-uji`, `nginx:$NGINX_VERSI-alpine`, the version is one variable at the top), config from
   `deploy/nginx/render.py`. Replication on `127.0.0.1:${PORT:-8443}` (server name `localhost`), the main vhost on plain
