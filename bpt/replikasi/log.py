@@ -395,7 +395,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"the scanner probe in _check: a test string",
 	),
 	("bpt/replikasi/log.py", "frappe.db.set_value(dt,"): (1, "the scanner probe in _check: a test string"),
-	("bpt/alokasi.py", "frappe.db.set_value(DT,"): (3, "Alokasi Tabung, which is not replicated"),
+	("bpt/alokasi.py", "frappe.db.set_value(DT,"): (5, "Alokasi Tabung, which is not replicated"),
 	("bpt/replikasi/sumber.py", "frappe.db.set_value( DT,"): (
 		1,
 		"alokasi: the copy's push on the cloud; Alokasi Tabung tidak di REPLIKA (design §6.6)",

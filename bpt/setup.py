@@ -608,6 +608,7 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 	alokasi.sinkron()
 	if mode() != "sumber":  # on the cloud the figures come from the copy (§6.6)
 		out.append(alokasi.contoh())   # Pertamina's sample allocations (bpt/alokasi.py)
+	alokasi.otomasi_contoh()  # random automation levels for the map's pin colours, only where unset
 	frappe.db.commit()
 	return "; ".join(out)
 

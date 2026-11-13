@@ -81,7 +81,7 @@ Check every change against the bypass classes found so far:
     `frappe.show_alert` or `msgprint`, which render HTML.
 14. Client-side gates on data: anything under `bpt/public/` or imported into a `*.bundle.js` is downloadable by anyone
     at `/assets`, whatever role the JS checks. A list or value only some roles may see must come from a whitelisted
-    method that checks the role (Pertamina's registered BPTs: `api.peta` → `alokasi.terdaftar_terlihat`).
+    method that checks the role (Pertamina's registered BPTs: `api.peta` → `alokasi.terdaftar_terlihat`; `alokasi.otomasi_peta` reads Alokasi past permissions, so it may only annotate the already-scoped `sites`/`terdaftar`, never add rows).
 15. Replication endpoint (`replikasi/sumber.py`, `auth.py`, `skema.py`): anything reachable by the replication user
     beyond `sumber.METODE` (cookie session, another method, Basic auth); a first line of an endpoint that is not
     `_jaga()`; a header trusted without nginx overwriting it (`X-BPT-Gerbang`, `X-BPT-Sertifikat`, `X-BPT-IP`; never

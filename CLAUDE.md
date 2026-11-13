@@ -111,6 +111,7 @@ bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's 
 bench --site bpt.localhost execute bpt.bengkel._check_paralel  # two tabs: a second owner, e-mail or machine is refused with the "exists" text, never a duplicate; Nonaktifkan finds accounts another tab committed, the owner's screen sees a deactivation committed meanwhile (a second DB connection commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site cloud.localhost execute bpt.pasang._check  # first-time server setup: mode guard, then the part for the site's own mode (sumber or salinan; tunggal refused, so never bpt.localhost); rolled back
 make setup-cloud SITE=<site> DEV_EMAIL=<email> [PEMILIK=<csv>] [SANDI_KE=<file>]  # also setup-onprem (+ ADMIN_EMAIL); from a terminal a bare make setup-* asks for what is missing; `make help`; variables in tools/pasang_server.sh's header
+bench --site bpt.localhost execute bpt.alokasi._check_otomasi  # every sample BPT has an automation level, api.peta sends it per site and registered BPT, otomasi_contoh keeps a hand-set level, System Manager only writes it (Pertamina and mor3 saves leave it as it was); rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names or Plant Floor.bpt_kode, including stored ones (nama_tidak_aman); rolled back
 bench --site bpt.localhost execute bpt.pengguna._check     # mode tunggal's User form: each role through the save path (role, scope, password set, bpt_sandi not stored, a mistyped confirmation refused, System Manager saves unmarked, patch tanda_pemilik_salah replayed, MOR, a missing or foreign BPT refused, nothing in mode sumber); rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.versi._check        # the version on /login: __version__ is X.Y.Z, the hook is cached, the real page as Guest shows it; no writes
@@ -286,6 +287,12 @@ so use `python3.14`).
   new row with figures, without `frappe.flags.bpt_replikasi`) and `contoh()` is refused (`seed_demo` skips it).
   Column `nonaktif` (read only, permlevel 1, not replicated) follows its Plant Floor's `bpt_nonaktif`; names match by
   `bengkel.lipat_nama` (`bengkel.md`).
+  Field `otomasi` (Manual / Semi Otomatis / Otomatis Penuh, `alokasi.OTOMASI`; Jesse and Samuel 2026-11-13): how
+  automated the BPT is, BPT Live's pin colour (red, blue, green; `.claude/rules/twin.md`). Our team sets it (permlevel 1,
+  System Manager; not in the Report grid's columns, not pushed, not guarded on the cloud). Sample levels
+  (`otomasi_contoh`, random, fixed per name, only on a site with sample BPTs and only where unset; from `seed_demo` and
+  patch `otomasi_contoh`); `api.peta` adds it per site and per registered BPT (`otomasi_peta`). Known gap: on the
+  on-prem copy only its own Alokasi rows count, so a level set on the cloud doesn't reach the copy's map.
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, the user's MOR and the registered list `terdaftar`, for the map),
   `twin_snapshot(plant_floor)` (`peta`'s sites also carry `nonaktif`, `twin.md`), `find(q)` (by serial: the first match the user may read; serials are not unique), `status_salinan()` (the copy's "Data per HH:MM" badge: `{data_per, jeda_menit, tahap}` from Status Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.

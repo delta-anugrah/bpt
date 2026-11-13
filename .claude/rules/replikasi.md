@@ -311,7 +311,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (no link) is never matched. An unexpected error in the write is rolled back and answered 417 "Gagal memproses. ID"
   with a `galat` audit line (class name only): a 500 would write the form to Frappe's log. Answer `{versi, id,
   diterima, lewat, tidak_ada}`; one `ok` audit line with counts. `Alokasi
-  Tabung.diubah_salinan` (Datetime, hidden, read only, permlevel 1) holds the newest applied `diubah`. **Cloud
+  Tabung.diubah_salinan` (Datetime, hidden, read only, permlevel 1) holds the newest applied `diubah`. `otomasi` (the map's automation level, our team's) is in neither `DIKIRIM` nor `DIJAGA`: never pushed, and a level set on the cloud never reaches the copy (CLAUDE.md, Alokasi). **Cloud
   read-only:** `alokasi.baca_saja_cloud()` (from `ensure_setup`) sets Property Setter `read_only` on the two figures
   in mode sumber and removes them in every other mode; `alokasi.cek_tulis` (Alokasi Tabung `validate` and
   `on_update`) refuses, in mode sumber only and without the flag, a change of `alokasi_harian`, `annealing` or

@@ -27,6 +27,9 @@ DIKIRIM = ("alokasi_harian", "annealing")
 # the cloud's record of the newest push applied per row (sumber.alokasi): a hand edit could block or replay pushes
 DIJAGA = (*DIKIRIM, "diubah_salinan")
 ALOKASI_MAKS = 100_000  # tabung a day; the cloud refuses a push above it, so the copy refuses to store one
+# how automated a BPT is, shown as its pin colour on BPT Live's map (red, blue, green; Jesse and Samuel 2026-11-13).
+# Our team sets it (permlevel 1, System Manager); not a figure, so neither pushed nor guarded on the cloud
+OTOMASI = ("Manual", "Semi Otomatis", "Otomatis Penuh")
 TOLAK_CLOUD = "Alokasi diisi Pertamina di salinan on-prem; di cloud hanya bisa dibaca."
 
 
@@ -197,6 +200,82 @@ def contoh() -> str:
 	frappe.db.commit()
 	n = frappe.db.count(DT)
 	return f"{n} allocations, {frappe.db.count(DT, {'annealing': 1})} with annealing, total {int(frappe.db.sql(f'select sum(alokasi_harian) from `tab{DT}`')[0][0] or 0):,} tabung a day"
+
+
+def otomasi_contoh() -> int:
+	"""Samuel 2026-11-13 ("acak dulu"): a random automation level, fixed per BPT name, for every row still without one,
+	but only on a site with sample BPTs (`bpt_data_contoh`): a real server's rows wait for our team. A level set by
+	hand is never overwritten. From setup.seed_demo and patch otomasi_contoh."""
+	if not frappe.db.exists("Plant Floor", {"bpt_data_contoh": 1}):
+		return 0
+	contoh = set(frappe.get_all("Plant Floor", filters={"bpt_data_contoh": 1}, pluck="name"))
+	n = 0
+	for r in frappe.get_all(DT, filters={"otomasi": ("in", ("", None))}, fields=["name", "plant_floor"]):
+		if r.plant_floor and r.plant_floor not in contoh:  # a real bengkel beside the samples
+			continue
+		h = int(hashlib.md5(f"otomasi:{r.name}".encode()).hexdigest(), 16)
+		frappe.db.set_value(DT, r.name, "otomasi", OTOMASI[h % len(OTOMASI)], update_modified=False)
+		n += 1
+	return n
+
+
+def otomasi_peta(sites: list[dict], terdaftar_: list[dict]) -> None:
+	"""api.peta: each site's (by its Plant Floor) and registered BPT's (by folded name) automation level, "" when unset.
+	Read past permissions (the field is permlevel 1) for the BPTs peta has already scoped."""
+	from bpt.bengkel import lipat_nama
+
+	rows = frappe.get_all(DT, filters={"otomasi": ("is", "set")}, fields=["name", "plant_floor", "otomasi"])
+	per_pf = {r.plant_floor: r.otomasi for r in rows if r.plant_floor}
+	per_nama = {lipat_nama(r.name): r.otomasi for r in rows}
+	for s in sites:
+		s["otomasi"] = per_pf.get(s["name"], "")
+	for t in terdaftar_:
+		t["otomasi"] = per_nama.get(lipat_nama(t["nama"]), "")
+
+
+def _check_otomasi():
+	"""`bench --site bpt.localhost execute bpt.alokasi._check_otomasi` (after seed_demo; rolled back): every sample BPT has
+	a level, api.peta sends it per site and per registered BPT, otomasi_contoh never overwrites a level set by hand,
+	and only a System Manager may write the field (permlevel 1)."""
+	from bpt import api
+
+	try:
+		frappe.set_user("Administrator")
+		kosong = frappe.get_all(
+			DT, filters={"otomasi": ("in", ("", None)), "plant_floor": ("is", "set")}, fields=["plant_floor"]
+		)
+		contoh = set(frappe.get_all("Plant Floor", filters={"bpt_data_contoh": 1}, pluck="name"))
+		assert contoh, "no sample BPT: run bpt.setup.seed_demo first"
+		assert not [r for r in kosong if r.plant_floor in contoh], "a sample BPT has no otomasi: run patch otomasi_contoh"
+		d = api.peta()
+		assert all(s.get("otomasi") in (*OTOMASI, "") for s in d["sites"]), "api.peta: a site's otomasi"
+		assert all(t.get("otomasi") in (*OTOMASI, "") for t in d["terdaftar"]), "api.peta: a registered BPT's otomasi"
+		assert {s["otomasi"] for s in d["sites"] if s["name"] in contoh} <= set(OTOMASI), "a sample site without a level"
+		nama = frappe.db.get_value(DT, {"plant_floor": ("in", sorted(contoh))}, "name")
+		lain = next(o for o in OTOMASI if o != frappe.db.get_value(DT, nama, "otomasi"))
+		frappe.db.set_value(DT, nama, "otomasi", lain, update_modified=False)
+		otomasi_contoh()
+		assert frappe.db.get_value(DT, nama, "otomasi") == lain, "otomasi_contoh overwrote a level set by hand"
+		meta = frappe.get_meta(DT).get_field("otomasi")
+		assert meta.permlevel == 1 and "System Manager" in meta.read_only_depends_on, "otomasi must be our team's"
+		tulis = {p.role for p in frappe.get_meta(DT).permissions if p.permlevel == 1 and p.write}
+		assert tulis == {"System Manager"}, f"permlevel 1 writers: {tulis}"
+		# Pertamina and a MOR user write their rows' figures, never the level: Frappe puts a permlevel-1 field back
+		from bpt import setup
+
+		for user in (setup.PERTAMINA_USER, setup.MOR_USER):
+			frappe.set_user(user)
+			baris = frappe.get_list(DT, filters={"plant_floor": ("in", sorted(contoh))}, pluck="name", limit=1)
+			assert baris, f"{user} reads no sample BPT's Alokasi row"
+			d = frappe.get_doc(DT, baris[0])
+			lama = frappe.db.get_value(DT, d.name, "otomasi")
+			d.otomasi = next(o for o in OTOMASI if o != lama)
+			d.save()
+			assert frappe.db.get_value(DT, d.name, "otomasi") == lama, f"{user} changed a BPT's otomasi"
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+	return "otomasi ok"
 
 
 def _jejak() -> tuple:

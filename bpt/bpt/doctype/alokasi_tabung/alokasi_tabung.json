@@ -10,6 +10,7 @@
   "mor",
   "alokasi_harian",
   "annealing",
+  "otomasi",
   "plant_floor",
   "nonaktif",
   "diubah_salinan"
@@ -50,6 +51,15 @@
    "label": "Annealing"
   },
   {
+   "description": "Tingkat otomasi BPT, jadi warna pin di peta BPT Live (merah, biru, hijau). Diisi tim PERTA PAS.",
+   "fieldname": "otomasi",
+   "fieldtype": "Select",
+   "label": "Otomasi",
+   "options": "\nManual\nSemi Otomatis\nOtomatis Penuh",
+   "permlevel": 1,
+   "read_only_depends_on": "eval:!frappe.user.has_role('System Manager')"
+  },
+  {
    "fieldname": "plant_floor",
    "fieldtype": "Link",
    "label": "BPT (data PERTA PAS)",
@@ -79,7 +89,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-06 22:00:00.000000",
+ "modified": "2026-11-13 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Alokasi Tabung",
