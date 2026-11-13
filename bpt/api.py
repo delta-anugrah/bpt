@@ -74,7 +74,9 @@ def peta() -> dict:
 	# a Pertamina MOR user's map opens on its region (bpt/peran.py)
 	mor = frappe.db.get_value("User", frappe.session.user, "bpt_mor") if peran.PERTAMINA_MOR in frappe.get_roles() else None
 	# Pertamina's registered list for the map copies, only to whom may see it (never in the public bundle)
-	return {"sites": out, "mor": int(mor.split()[-1]) if mor else None, "terdaftar": alokasi.terdaftar_terlihat()}
+	terdaftar = alokasi.terdaftar_terlihat()
+	alokasi.otomasi_peta(out, terdaftar)  # each pin's colour (Samuel 2026-11-13)
+	return {"sites": out, "mor": int(mor.split()[-1]) if mor else None, "terdaftar": terdaftar}
 
 
 @frappe.whitelist(methods=["GET"])

@@ -51,7 +51,7 @@ BPT the user may read (`api.peta`). With 2 or more and no `route_options.plant_f
 Indonesia as a satellite photo in 3D (Jesse 2026-10-22, after his Cannes route-planning reference), its cards, header,
 clock and pins frosted white glass with PERTA blue (the same day: dark glass, then opaque white, then "glass UI, keep the
 colors", then without the glass's white rim and inner highlight: "the glass UI white shadow thing looks so ugly",
-then slightly more transparent (45% white); no red-to-blue rule, the Pertamina logo without a plate; Kembali matches over the map). The ground is
+then slightly more transparent (45% white); no red-to-blue rule (the pins' automation colours came later, 2026-11-13), the Pertamina logo without a plate; Kembali matches over the map). The ground is
 two tiles: the photos `public/images/peta_satelit_{barat,timur}.jpg` (lon 90-118 and 118-148, under 4096 px each) on
 grids raised by the height maps `peta_tinggi_*.png` (relief 16x, `RELIEF`), all made by `python3 tools/peta_satelit.py`
 from NASA Blue Marble NG (colour) and NOAA ETOPO1 (hillshade, sea depth, height), both public domain. The MOR highlights
@@ -62,8 +62,8 @@ card per MOR (white, blue MOR tag, BPTs and totals, a dashed leader to the regio
 pins at this level (about 600 BPTs would bury the map), and a clock top-right (after "Planet Clock"): big thin digits,
 date and UTC badge for one of WIB, WITA and WIT, plus all three. It shows WIB by default (Jesse 2026-10-22); hovering a
 region (the province's zone, `zonaProv`) or a MOR card shows that zone. Tapping a MOR
-(card or region, or zooming in) flies the camera into it: only its BPTs show (`bpt_lintang`/`bpt_bujur`), every one the same
-solid blue dot in a white ring (the code sits in a hidden `<b>` the tests read). Hovering a dot shows its card above it
+(card or region, or zooming in) flies the camera into it: only its BPTs show (`bpt_lintang`/`bpt_bujur`), each a dot in a white
+ring, PERTA blue unless it has an automation level (Automation level, below) (the code sits in a hidden `<b>` the tests read). Hovering a dot shows its card above it
 (name, area, date, tabung, lolos, afkir; no button, `pointer-events:none`); a click on the dot enters (Jesse 2026-10-22: no
 permanent card, "make it all the same"). Kembali or scrolling out flies back. The map header has a name search
 (`.cari`, hidden at ≤760 px): up to 8 matching pins (a MOR user: its own MOR), ↑/↓/Enter/Esc, and picking one dives into its
@@ -115,6 +115,12 @@ the whole plant and the site sheet starts folded to its heading.
 (`peta.js`); its twin gets a grey "Nonaktif" badge in the controller's shadow root (`bpt_live.bundle.js` `tandaNonaktif`,
 since `twin.js` is generated), above the "Data per" badge's place, removed on the way back to the map. A map copy never
 carries it. The copy (mode salinan) shows it too: the flag is replicated (e2e check 10).
+
+**Automation level** (Jesse and Samuel 2026-11-13). `api.peta` sends `otomasi` per site and per registered BPT
+(`Alokasi Tabung.otomasi`, set by our team; CLAUDE.md, Alokasi). On the map (`peta.js` `OTOMASI`) it colours the dot:
+red Manual, PERTA blue Semi Otomatis, green Otomatis Penuh; unset stays blue, Nonaktif stays grey. A map copy carries
+its registered BPT's level, a registered glass dot gets the colour in its centre, the hover card names the level, and
+inside a MOR a legend sits bottom-left (only when one of its BPTs has a level). Map only, not in the twin (Samuel).
 
 **Live updates.** `utils.publish` sends `bpt_twin` to the Plant Floor's doc room after the commit, and the bundle
 refetches `twin_snapshot` (or `peta` on the map). The bundle joins every visible BPT's room once, and again on every

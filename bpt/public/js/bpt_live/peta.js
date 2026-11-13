@@ -86,10 +86,18 @@ svg.pemandu{position:absolute;inset:0;width:100%;height:100%;pointer-events:none
 .pin .tiang{display:flex;flex-direction:column;align-items:center;gap:6px;transition:transform .15s ease}
 .pin b{display:none;padding:2px 8px;border-radius:999px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);border:var(--tepi);color:var(--biru);font-size:11px;font-weight:700;
   letter-spacing:.05em;line-height:1.4;box-shadow:0 2px 8px rgb(0 0 0/.3)}
-.pin i{display:block;width:16px;height:16px;margin-bottom:-8px;border-radius:50%;border:2.5px solid #fff;background:var(--biru);
+.pin i{display:block;width:16px;height:16px;margin-bottom:-8px;border-radius:50%;border:2.5px solid #fff;background:var(--ot, var(--biru));
   box-shadow:0 2px 8px rgb(0 0 0/.45);transition:transform .15s ease}
 .pin:hover i,.pin.hot i{transform:scale(1.35)}
-/* a deactivated bengkel (Abel 2026-11-06): the same dot in grey; its card carries a grey "Nonaktif" tag */
+/* the automation level (OTOMASI, Jesse and Samuel 2026-11-13) sets --ot on a pin or dot; unset keeps PERTA blue */
+.kartu.bpt .ot{display:inline-flex;align-items:center;gap:5px;margin:2px 6px 3px 0;font-size:10.5px;font-weight:700;letter-spacing:.04em;color:var(--ink)}
+.kartu.bpt .ot i,.legenda i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ot)}
+.legenda{position:absolute;left:16px;bottom:16px;display:flex;flex-direction:column;gap:5px;padding:10px 12px;background:var(--kartu);
+  -webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);border:var(--tepi);border-radius:12px;box-shadow:var(--bayang);
+  font-size:11.5px;color:var(--ink);z-index:150000;pointer-events:none}
+.legenda[hidden]{display:none}.legenda small{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.legenda span{display:flex;align-items:center;gap:7px}
+/* a deactivated bengkel (Abel 2026-11-06): the same dot in grey, whatever its level; its card carries a grey "Nonaktif" tag */
 .pin.nonaktif i{background:#8a94a6}
 .kartu.bpt .na{display:inline-block;margin:2px 0 3px;padding:1px 8px;border-radius:999px;background:#e8ebf0;color:#3d4a60;font-size:10.5px;font-weight:700;letter-spacing:.04em}
 .pin .nama{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);padding:3px 9px;border-radius:7px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);
@@ -99,7 +107,7 @@ svg.pemandu{position:absolute;inset:0;width:100%;height:100%;pointer-events:none
 .pin.besar .nama{display:none}
 /* a registered BPT without records: a small white dot with a blue centre, its name on hover */
 .titik{position:absolute;left:0;top:0;width:16px;height:16px;cursor:default}
-.titik i{position:absolute;inset:0;border-radius:50%;border:2.5px solid #fff;background:radial-gradient(circle,var(--biru) 0 2.5px,#fff 3.5px);
+.titik i{position:absolute;inset:0;border-radius:50%;border:2.5px solid #fff;background:radial-gradient(circle,var(--ot, var(--biru)) 0 2.5px,#fff 3.5px);
   box-shadow:0 2px 8px rgb(0 0 0/.45);transition:transform .15s}
 .titik:hover i{transform:scale(1.35)}
 .titik .nama{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:5px 10px;border-radius:8px;background:var(--kartu);-webkit-backdrop-filter:var(--kaca);backdrop-filter:var(--kaca);
@@ -147,6 +155,10 @@ const num = n => Math.round(n).toLocaleString('id-ID');
 // a BPT's name as bengkel.lipat_nama folds it (spaces trimmed and collapsed, upper case; Abel 2026-11-06): how a real
 // bengkel and a registered BPT are known to be the same one, here and in bpt_live.bundle.js's map copies
 export const lipat = s => String(s ?? '').split(/\s+/).filter(Boolean).join(' ').toUpperCase();
+// a BPT's automation level -> its dot colour (Jesse and Samuel 2026-11-13: red manual, blue semi, green full); the
+// values are Alokasi Tabung.otomasi's (bpt/alokasi.py OTOMASI), sent by bpt.api.peta
+const OTOMASI = {'Manual': '#e0352b', 'Semi Otomatis': '#0455b5', 'Otomatis Penuh': '#1f9d55'};
+const warnaOt = (el, o) => OTOMASI[o] ? el.style.setProperty('--ot', OTOMASI[o]) : el.style.removeProperty('--ot');
 const pct = x => x.toFixed(1).replace('.', ',');
 const easeIO = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2, easeIn = t => t * t, easeOut = t => 1 - (1 - t) ** 3;
 const totals = list => list.reduce((a, s) => ({n: a.n + 1, p: a.p + (s.kpis?.processed || 0), l: a.l + (s.kpis?.lulus || 0), f: a.f + (s.kpis?.afkir || 0)}), {n: 0, p: 0, l: 0, f: 0});
@@ -160,7 +172,8 @@ const KOTAK = Object.fromEntries([[0, INDONESIA], ...Object.entries(MOR).map(([m
 export function mountPeta(host, opts = {}) {
   const root = host.shadowRoot || host.attachShadow({mode: 'open'});
   root.innerHTML = `<style>${CSS}</style><canvas></canvas><svg class="pemandu"></svg><div class="titik-lapis"></div><div class="pins"></div><div class="cards"></div>` +
-    `<div class="net"></div><div class="jam" aria-live="off"></div>`;
+    `<div class="net"></div><div class="jam" aria-live="off"></div>` +
+    `<div class="legenda" hidden><small>Otomasi BPT</small>${Object.entries(OTOMASI).map(([n, w]) => `<span><i style="--ot:${w}"></i>${n}</span>`).join('')}</div>`;
   const ac = new AbortController(), on = (t, ev, fn, o = {}) => t.addEventListener(ev, fn, {signal: ac.signal, ...o});
   const ASSET = opts.assetBase || '', onEnter = opts.onEnter || (() => {});
   const RUMAH = MOR[opts.mor] ? +opts.mor : 0;      // a Pertamina MOR user's region, or Indonesia
@@ -322,6 +335,7 @@ export function mountPeta(host, opts = {}) {
     el.className = 'titik';
     const kira = t.presisi === 'kota' || t.presisi === 'kecamatan' ? ' · lokasi perkiraan' : '';
     el.innerHTML = `<span class="nama"><b>${esc(t.nama)}</b><small>Sales Area ${esc(t.area)} · ${esc(t.kota)}${kira}</small></span><i></i>`;
+    warnaOt(el, t.otomasi);
     titikEl.append(el);
     return {mor: +t.mor, lon: +t.lon, lat: +t.lat, pos: atas(t.lon, t.lat), el};
   });
@@ -362,7 +376,9 @@ export function mountPeta(host, opts = {}) {
       const s = by[p.name] || {}, k = s.kpis || {};
       // a deactivated bengkel (bpt.api.peta's `nonaktif`) keeps its pin, greyed, and says so on its card
       p.el.classList.toggle('nonaktif', !!s.nonaktif);
-      p.k.innerHTML = `<b class="n">${esc(s.name)}</b>${s.nonaktif ? '<span class="na">Nonaktif</span>' : ''}<small>${esc((s.area || '').split(',')[0])} · ${esc(s.date_label)}</small>` +
+      warnaOt(p.el, s.otomasi);
+      const ot = OTOMASI[s.otomasi] ? `<span class="ot"><i style="--ot:${OTOMASI[s.otomasi]}"></i>${esc(s.otomasi)}</span>` : '';
+      p.k.innerHTML = `<b class="n">${esc(s.name)}</b>${ot}${s.nonaktif ? '<span class="na">Nonaktif</span>' : ''}<small>${esc((s.area || '').split(',')[0])} · ${esc(s.date_label)}</small>` +
         `<div class="g"><span><b>${num(k.processed || 0)}</b><small>tabung</small></span><span><b>${pct(k.pass_rate || 0)}%</b><small>lolos</small></span>` +
         `<span><b>${num(k.afkir || 0)}</b><small>afkir</small></span></div>`;
     });
@@ -377,6 +393,8 @@ export function mountPeta(host, opts = {}) {
     const judul = level ? `<span class="id">MOR ${level}</span><div><b>${esc(MOR[level].nama)}</b><small>Pengawasan BPT</small></div>`
       : '<span class="id">ID</span><div><b>Pengawasan BPT</b><small>Indonesia · 8 MOR</small></div>';
     netEl.querySelector('.t').innerHTML = judul;
+    // the legend shows inside a MOR (pins only show there) once one of its BPTs has a level
+    root.querySelector('.legenda').hidden = !level || !sites.some(s => +s.mor === level && OTOMASI[s.otomasi]);
     netEl.querySelector('.ks').innerHTML = `<div class="k"><small>BPT</small><b>${t.n}</b></div><div class="k x"><small>Tabung diproses</small><b>${num(t.p)}</b></div>` +
       `<div class="k x"><small>Lolos</small><b>${pct(t.p ? 100 * t.l / t.p : 0)}%</b></div><div class="k x"><small>Afkir</small><b>${num(t.f)}</b></div>`;
   }

@@ -1005,7 +1005,11 @@ def _check():
 		assert not alokasi.sinkron(), "a renamed BPT got a second Alokasi row"
 		frappe.db.sql(f"update `tab{alokasi.DT}` set name = %s, bpt = %s where name = 'BPT UJI LAMA'", (mbd_baris, mbd_baris))
 		frappe.set_user(setup.PERTAMINA_USER)  # Pertamina's registered list only to its roles (api.peta; not in the bundle)
-		assert api.peta()["terdaftar"] == alokasi.terdaftar(), "Pertamina gets the whole registered list"
+		# api.peta adds each registered BPT's automation level (the pin colour, alokasi.otomasi_peta)
+		def daftar_peta():
+			return [{k: v for k, v in t.items() if k != "otomasi"} for t in api.peta()["terdaftar"]]
+
+		assert daftar_peta() == alokasi.terdaftar(), "Pertamina gets the whole registered list"
 		frappe.set_user(setup.PERTAMINA_USER)
 		assert len(frappe.get_list(alokasi.DT, pluck="name")) == n_semua, "Pertamina sees every allocation"
 		d = frappe.get_doc(alokasi.DT, mbd_baris)
@@ -1026,7 +1030,7 @@ def _check():
 		d.mor = "MOR 1"
 		ditolak(d.save, "mor3 moves a row to another MOR")
 		exp = [t for t in alokasi.terdaftar() if f"MOR {t['mor']}" == mor_ini]
-		assert exp and api.peta()["terdaftar"] == exp, "mor3 gets its MOR's registered BPTs, and only those"
+		assert exp and daftar_peta() == exp, "mor3 gets its MOR's registered BPTs, and only those"
 		frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", "MOR 1", update_modified=False)  # no registered BPT there
 		assert not api.peta()["terdaftar"], "a MOR 1 user gets MOR 3's registered BPTs"
 		frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", mor_ini, update_modified=False)

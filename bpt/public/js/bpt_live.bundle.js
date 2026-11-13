@@ -50,7 +50,7 @@ function denganSalinan(real, mor, terdaftar = []) {
 		.flatMap((t) => {
 			const pola = real.find((s) => s.data_contoh && +s.mor === t.mor) || real.find((s) => s.data_contoh);
 			return pola ? [{ name: t.nama, kode: kodeDari(t.nama, pakai), area: t.kota, mor: t.mor, lintang: t.lat, bujur: t.lon,
-				date_label: pola.date_label, data_contoh: pola.data_contoh, kpis: skala(pola.kpis, t.nama), maya: pola.name }] : [];
+				date_label: pola.date_label, data_contoh: pola.data_contoh, otomasi: t.otomasi || "", kpis: skala(pola.kpis, t.nama), maya: pola.name }] : [];
 		});
 	return [...real, ...salinan];
 }
