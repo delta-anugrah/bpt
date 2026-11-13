@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, mesin.py, bengkel.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, mesin.py, mesin_demo.py, bengkel.py, pengguna.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---

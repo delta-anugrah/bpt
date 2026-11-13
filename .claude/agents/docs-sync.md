@@ -26,6 +26,9 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `auth_hooks`, `bpt/replikasi/auth.py`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
 | `bpt/asisten.py`, `bpt/laporan.py`, `bpt/suara.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
+| `bpt/pengguna.py`, `public/js/user.js` | CLAUDE.md App map (`bpt/hooks.py`, `bpt/setup.py`), `.claude/rules/peran.md`, `leak-hunter` |
+| `bpt/mesin.py`, `bpt/bengkel.py`, `public/js/bengkel.bundle.js` | `.claude/rules/replikasi.md` (Machine ingestion), `.claude/rules/bengkel.md`, CLAUDE.md App map, `/run-checks`, `leak-hunter` |
+| `bpt/mesin_demo.py`, `bpt/tiruan.py`, `bpt/bpt/doctype/mesin_demo/` | CLAUDE.md App map, `.claude/rules/tools.md`, `/run-checks`, `deploy/droplet/README.md` (Mesin Demo) |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, `bpt/bpt/report/`, `bpt/bpt/page/dasbor_proses/`, `public/js/dasbor.bundle.js`, `Company.bpt_paket` | CLAUDE.md App map (Alokasi, Laporan, Packages), `.claude/rules/twin.md` (map copies, Automation level), `peran.md` |
 | `deploy/` | `deploy/droplet/README.md`, `docs/deploy-prep.md` |
 | DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md`; a field on a replicated DocType also `bpt/replikasi/skema.py` (`REPLIKA`), `.claude/rules/replikasi.md` and the design spec §5 table |

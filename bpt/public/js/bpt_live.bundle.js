@@ -376,8 +376,8 @@ bpt.live.halaman = (host) => {
 			frappe.xcall("bpt.api.twin_snapshot", { plant_floor: salinan ? salinan.maya : pf }, "GET")
 				.then((s) => pf === aktif && twin?.update(salinan ? salin(s, salinan) : s));
 	}, 400);
-	// the map hears every BPT: Mesin Demo's "Semua" sends ~2 events a second, which a debounce would either follow with
-	// ~2 api.peta calls a second or (longer) never fire at all; so at most one refetch every 3 s
+	// the map hears every BPT: Mesin Demo's "Semua" sends ~3 events a second, which a debounce would either follow with
+	// ~3 api.peta calls a second or (longer) never fire at all; so at most one refetch every 3 s
 	let petaNanti = null;
 	const segarPeta = () => {
 		if (petaNanti) return;

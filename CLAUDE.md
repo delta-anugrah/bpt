@@ -201,7 +201,7 @@ so use `python3.14`).
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
-    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, Laporan and Alokasi; BPT's sidebar is
+    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, Laporan and Alokasi, plus the greyed Data Kendaraan placeholder; BPT's sidebar is
     BPT Live alone (`peran.boot` keeps only that link; no Beranda, workspace roles); the records are in Laporan's Data
     section. Laporan was off for Pertamina for a while that day and came back with both reports and Excel export.
   - Station and BPT setup stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
@@ -266,7 +266,7 @@ so use `python3.14`).
 - **Alokasi** (`bpt/alokasi.py`, DocType Alokasi Tabung; desktop icon and sidebar `alokasi.json`, in `SIDEBAR_TETAP`;
   Jesse 2026-10-22): Pertamina's daily tabung allocation per BPT and whether it has annealing. One row per BPT in the
   network (`sinkron()`, every migrate, creates only what is missing): every Plant Floor with a BPT code (linked) and
-  every BPT on Pertamina's registered list (`bpt/terdaftar.json`, the one source), ~113. Named by the BPT
+  every BPT on Pertamina's registered list (`bpt/terdaftar.json`, the one source), ~134. Named by the BPT
   (`autoname field:bpt`), opens as the Report grid, edited in place: ID (the BPT; Frappe's, not removable, so `bpt` is
   neither in the list nor a standard filter nor the title field) · MOR · Alokasi (tabung/hari) · Annealing. Scope by a
   query condition and a `has_permission` hook (`kondisi`, `boleh`; Frappe's User Permission filter lets rows with no

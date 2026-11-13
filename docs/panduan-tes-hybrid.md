@@ -142,7 +142,7 @@ Mau lewat gerbang nginx asli (Docker, bukan `gerbang_dev.py`)? Pakai folder dari
 `ca_dev.sh`), lalu jalankan `siapkan` dan `uji` dengan `GERBANG=nginx` di depannya; langkah lengkapnya di
 `.claude/rules/tools.md` (bagian `e2e_salinan.sh`).
 
-Sembilan cek yang dijalankan:
+Sepuluh cek yang dijalankan:
 
 1. Muat awal: jumlah Workstation Type, Plant Floor, Workstation, Tabung LPG, Retest Tabung, Jejak sama di dua situs; `cocokkan` 35 hari memperbaiki 0.
 2. Status Workstation, rename Workstation Type (dan balik), DO submit lalu cancel: salinan mengikuti.
@@ -154,8 +154,9 @@ Sembilan cek yang dijalankan:
 8. Jalur mesin: skrip menyetel `bpt_mesin` dan `bpt_mesin_gerbang` sendiri (rahasia gerbang dikirim lewat `--gerbang-file`),
    50 retest baru dari mesin tiruan, lalu 1 baru + 10 kirim ulang (`sudah`), salinan memegang 51. Di akhir, config itu dicabut lagi.
 9. Akun di cloud: owner SMD login pertama (sandi sementara, kunci QR, OTP), ganti sandi, buka `/desk/pengguna-bengkel`; owner bikin operator, operator login dengan cara yang sama dan hanya melihat SMD; `simpan_user` ke BPT MBD ditolak (403); sandi saja tanpa OTP tidak bikin sesi.
+10. Bengkel Baru: developer cloud mendaftarkan bengkel, owner, dan mesinnya di `/desk/bengkel`; kiriman mesin `baru` dan salinan ikut punya bengkel itu; Nonaktifkan mematikan akun dan kiriman mesin berikutnya ditolak.
 
-**Hasil yang benar:** baris terakhir `E2E LULUS: checks 1-9 passed`, exit code 0.
+**Hasil yang benar:** baris terakhir `E2E LULUS: checks 1-10 passed`, exit code 0.
 Kalau gagal di cek N, ada baris `GAGAL: ...`. Ulang dari cek itu: `MULAI=N $REPO/tools/e2e_salinan.sh uji $E`.
 
 Opsional, sekitar 5 menit, buat nyisir seluruh Desk di salinan sebagai Pertamina, Pertamina MOR, Administrator, lalu di cloud sebagai owner SMD dan operator yang dia buat:
@@ -772,7 +773,7 @@ Isi **Lulus / Gagal / Lewat** dan catatan. Kalau Gagal: tulis apa yang tampil, n
 
 | No | Tes | Lulus/Gagal | Catatan |
 | --- | --- | --- | --- |
-| 1.1 | `e2e_salinan.sh uji` (9 cek) | Lulus | 9/9, 2026-10-29 (cek 9: akun cloud) |
+| 1.1 | `e2e_salinan.sh uji` (10 cek) | Lulus | 9/9, 2026-10-29 (cek 9: akun cloud); cek 10 (Bengkel Baru) ditambah sesudahnya |
 | 1.1b | `e2e_salinan.sh crawl` (opsional) | Lulus | 0 temuan; 2026-10-29 juga cloud sebagai owner dan operator |
 | 1.2 | Semua `_check` di bpt.localhost + `python3.14 -m bpt.rbs` | Lulus | 26/26; cocok._check_salinan sekali gagal waktu DB baru nyala (cache dingin), ulang lulus |
 | A1 | Mode tiap situs benar | Lulus |  |

@@ -167,7 +167,8 @@ doctype_list_js = {"Warehouse": "public/js/warehouse_list.js"}
 
 # Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py). Every minute the on-prem
 # copy pulls from the cloud (bpt/replikasi/salinan.py); daily and weekly it reconciles with it on
-# the long queue (bpt/replikasi/cocok.py). Both are no-ops unless bpt_mode is salinan
+# the long queue (bpt/replikasi/cocok.py). Both are no-ops unless bpt_mode is salinan; the minute's other job,
+# Mesin Demo (bpt/mesin_demo.py), runs only in mode tunggal with its switch on
 scheduler_events = {
 	"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan"],
 	"daily_long": ["bpt.replikasi.cocok.malam"],

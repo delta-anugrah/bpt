@@ -132,7 +132,7 @@ refresh (Abel 2026-11-06).
 Joining goes through a queue, one `doc_subscribe` per 1.1 s (Frappe drops one within 1 s of the last), the open BPT
 first (`dulukan`): with 32 BPTs a fixed order reached the open one after up to 70 s, and on the demo its twin never
 counted up meanwhile (Abel 2026-11-10). A dropped call is sent again on the next tick; `open_docs` holds only rooms
-really joined. On the map every BPT's event refetches `peta`, at most once per 3 s (Mesin Demo's Semua sends ~2 events
+really joined. On the map every BPT's event refetches `peta`, at most once per 3 s (Mesin Demo's Semua sends ~3 events
 a second, which a debounce would chase or never fire on). The open BPT rides in the URL (`?plant_floor=`, set by
 `masuk`, removed by `keMap`), so a refresh lands on it again instead of the map. A map copy has no room: its twin
 follows its template's (`maya`, `sumberAktif`), refetching the template's snapshot and scaling it with `salin` as on

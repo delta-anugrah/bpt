@@ -15,7 +15,8 @@ the stack (the public vhost 404s `bpt.mesin.kirim`, `deploy/nginx/bpt-utama.conf
 a Desk switch, Single DocType **Mesin Demo** (`bpt/mesin_demo.py`): a cron job stores the retests through
 `mesin.periksa_retest`/`mesin._simpan` inside the site, 4 bursts a minute, auto-off after `durasi_jam`. No
 `mesin-demo.sh`, no machine account, no `bpt_mesin` config. The retest builder moved to `bpt/tiruan.py`. The refresh
-guard (Task 2 step 1) stays.
+guard (Task 2 step 1) stays. Superseded 2026-11-09/10 (PR #35-#37): retests go one by one over 56 s, not in 4 bursts,
+and Durasi (30/60/120/180 min or Custom 10-720) replaced `durasi_jam`; CLAUDE.md App map has the current rules.
 
 **Tech Stack:** Frappe/ERPNext app `bpt` (Python 3.14), `asisten.bundle.js`, bash on the droplet (`docker compose`).
 
