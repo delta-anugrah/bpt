@@ -278,8 +278,10 @@ def main(argv=None) -> int:
 	bagian = urllib.parse.urlsplit(a.url)
 	if bagian.scheme not in ("http", "https") or not bagian.hostname or bagian.path not in ("", "/"):
 		gagal_pakai("--url harus http(s)://host[:port] tanpa jalur")
-	if bagian.scheme == "http" and bagian.hostname not in ("127.0.0.1", "localhost"):
-		gagal_pakai("http polos hanya untuk 127.0.0.1 atau localhost")
+	# BPT_HOST_IP: the dev bench's LAN address, opted in when another stack holds 127.0.0.1:8001 (tools.md)
+	lokal = ("127.0.0.1", "localhost", *filter(None, [os.environ.get("BPT_HOST_IP")]))
+	if bagian.scheme == "http" and bagian.hostname not in lokal:
+		gagal_pakai("http polos hanya untuk 127.0.0.1, localhost atau BPT_HOST_IP")
 	a.gerbang = baca(a.gerbang_file).strip() if a.gerbang_file else None
 	return {"aktivasi": aktivasi, "lapor": lapor, "perpanjang": perpanjang, "siap": siap}[a.perintah](a)
 

@@ -22,7 +22,7 @@ Env `BPT_HOST_IP` (opt-in; `kendaraan_desk.mjs`, `desk_crawl.mjs` and the Playwr
 `crawl` included): Chromium gets `--host-resolver-rules=MAP *.localhost <ip>`, so `*.localhost:8001` reaches the bench
 on that address while Host headers and cookies stay on the `.localhost` names. For when another dev stack holds
 `127.0.0.1:8001` (spbe-gate's) and the bench listens on `*:8001`: `BPT_HOST_IP=<LAN IP>`, plus for `e2e_salinan.sh`
-`WEB=http://<LAN IP>:8001`. Unset, nothing changes. Known limit: socket.io's auth fetch (Frappe's
+`WEB=http://<LAN IP>:8001` (`pc_tiruan.py` then accepts plain http to that address too). Unset, nothing changes. Known limit: socket.io's auth fetch (Frappe's
 `realtime/middlewares/authenticate.js`) goes to the page's Origin, `http://bpt.localhost:8001`, which Node resolves to
 127.0.0.1, i.e. the other stack: live updates stay dead meanwhile (`kendaraan_desk.mjs`'s two live steps fail), so run
 those with the port free.
