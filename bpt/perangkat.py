@@ -823,6 +823,10 @@ MENIT_BASI = 5  # an Aktif PC silent this long (its last `lapor`, else its row's
 ANTRIAN_MAKS = 1000  # a queue longer than this
 HARI_TERTUA = 3  # an oldest queued item older than this
 DETIK_ALARM = 3600  # one alarm per PC per hour (Redis `bpt_perangkat_alarm:<nama>`); karantina rises alarm once
+# a mass outage (an ISP, a power cut) must not flood the bell: above ALARM_RINGKAS PCs alarming in one run, one
+# summary log per admin (counts per reason, the first ALARM_NAMA names), the per-PC hour keys set as usual
+ALARM_RINGKAS = 20
+ALARM_NAMA = 10
 SQL_ALARM = """
 	select p.name, p.jenis, p.karantina, f.bpt_kode, s.kode as kode_spbe,
 		coalesce(p.terakhir_lapor, p.modified) < %(basi)s as basi,
@@ -834,6 +838,7 @@ SQL_ALARM = """
 	where p.status = 'Aktif' and (
 		coalesce(p.terakhir_lapor, p.modified) < %(basi)s or p.antrian > %(antrian)s
 		or p.karantina > p.karantina_dialarm or p.tertua < %(tua)s)
+	order by p.name
 """
 # the reason codes in the order a subject lists them, each the row key above that sets it
 ALASAN = (("lapor-basi", "basi"), ("antrian", "antrian"), ("karantina", "karantina_naik"), ("antrian-tua", "tua"))
@@ -844,7 +849,9 @@ def alarm() -> int:
 	is stale, has a long or old queue, or has quarantined more items than were alarmed before. One alarm per PC and
 	hour (a Redis key set with nx: only the winner of a race writes; a failed run deletes the keys it set);
 	`karantina_dialarm` is raised to `karantina` here and lowered with it by `lapor`, so a quarantine alarms once per
-	rise, also after a drain. Returns the logs written; never raises: an error is rolled back and audited
+	rise, also after a drain. More than ALARM_RINGKAS PCs alarming in one run get one summary log per admin instead
+	(counts per reason, the first ALARM_NAMA names), their hour keys set all the same, so a mass outage is one bell
+	entry an hour, not hundreds. Returns the logs written; never raises: an error is rolled back and audited
 	`alarm:galat` with its class name. `blokir` keeps Notification Log on the bell; a System Manager without Desk
 	access still sees the state on the Bengkel page."""
 	if replikasi.mode() != "sumber":
@@ -866,14 +873,30 @@ def alarm() -> int:
 				" where h.role = 'System Manager' and u.enabled = 1"
 			)
 		) | {"Administrator"}
-		ditulis = 0
+		pemenang = []
 		for p in baris:
 			kunci = frappe.cache.make_key(f"bpt_perangkat_alarm:{p.name}")
 			if not frappe.cache.set(kunci, 1, ex=DETIK_ALARM, nx=True):
 				continue
 			dipasang.append(kunci)
-			isi = ", ".join(kode for kode, kolom in ALASAN if p[kolom])
-			judul = f"PC {p.name} ({p.jenis}, {p.bpt_kode or p.kode_spbe or '-'}): {isi}"
+			pemenang.append(p)
+		if len(pemenang) > ALARM_RINGKAS:
+			# no document_name: the log opens no single row; the names are in the subject
+			nama = [p.name for p in pemenang]
+			hitung = ", ".join(f"{kode} {n}" for kode, kolom in ALASAN if (n := sum(1 for p in pemenang if p[kolom])))
+			lain = f" (+{len(nama) - ALARM_NAMA} lainnya)" if len(nama) > ALARM_NAMA else ""
+			pesan = [(None, f"{len(nama)} PC bermasalah: {hitung}. {', '.join(nama[:ALARM_NAMA])}{lain}")]
+		else:
+			pesan = [
+				(
+					p.name,
+					f"PC {p.name} ({p.jenis}, {p.bpt_kode or p.kode_spbe or '-'}): "
+					+ ", ".join(kode for kode, kolom in ALASAN if p[kolom]),
+				)
+				for p in pemenang
+			]
+		ditulis = 0
+		for nama_pc, judul in pesan:
 			for user in sorted(tujuan):
 				frappe.get_doc(
 					{
@@ -881,11 +904,12 @@ def alarm() -> int:
 						"for_user": user,
 						"type": "Alert",
 						"document_type": DOCTYPE,
-						"document_name": p.name,
+						"document_name": nama_pc,
 						"subject": judul,
 					}
 				).insert(ignore_permissions=True)
 				ditulis += 1
+		for p in pemenang:
 			if p.karantina_naik:
 				# one locking statement against the row as it is now: a lapor drain after the snapshot above must
 				# not be overwritten by the stale count (least: a rise since then still alarms next run)
@@ -1598,6 +1622,56 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 		frappe.cache.set = set_asli
 	assert row(a.nama).karantina_dialarm == 1, f"alarm wrote a stale mark {row(a.nama).karantina_dialarm}, want 1"
 
+	# ringkas (follow-ups Task 3): a mass outage. ALARM_RINGKAS PCs alarming in one run still get a log each; one more
+	# and every admin gets one summary (counts per reason, at most ALARM_NAMA names), the hour keys set for all
+	banyak = [a.nama] + [tambah(pf, "Mesin")["nama"] for _ in range(ALARM_RINGKAS)]
+
+	def ringkasan():
+		return frappe.get_all(
+			"Notification Log",
+			filters={"document_type": DOCTYPE, "document_name": ("is", "not set")},
+			fields=["name", "for_user", "subject"],
+		)
+
+	def jalankan_banyak():
+		"""alarm() with only `banyak` able to win: every other alarming row on the site gets its hour key first."""
+		hapus_alarm()
+		t = now_datetime()
+		lain = frappe.db.sql(
+			SQL_ALARM,
+			{"basi": t - timedelta(minutes=MENIT_BASI), "antrian": ANTRIAN_MAKS, "tua": t - timedelta(days=HARI_TERTUA)},
+			as_dict=True,
+		)
+		for p in lain:
+			if p.name not in banyak:
+				frappe.cache.set(frappe.cache.make_key(f"bpt_perangkat_alarm:{p.name}"), 1, ex=DETIK_ALARM)
+		ada = {x.name for x in ringkasan()}
+		n = alarm()
+		return n, [x for x in ringkasan() if x.name not in ada]
+
+	for nama in banyak[:-1]:
+		atur(nama, status="Aktif", terakhir_lapor=basi)
+	atur(banyak[-1], status="Aktif")
+	n, ring = jalankan_banyak()
+	assert ring == [] and n == ALARM_RINGKAS * len(manajer), f"at the limit: {n} logs, summaries {ring}"
+	atur(banyak[-1], status="Aktif", terakhir_lapor=basi, antrian=ANTRIAN_MAKS + 1)
+	per_pc = {x.name for nama in banyak for x in pesan(nama)}
+	n, ring = jalankan_banyak()
+	assert n == len(ring) == len(manajer) and {x.for_user for x in ring} == manajer, (n, manajer, ring)
+	assert {x.name for nama in banyak for x in pesan(nama)} == per_pc, "a per-PC log beside the summary"
+	jumlah = len(banyak)
+	for x in ring:
+		assert x.subject.startswith(f"{jumlah} PC bermasalah: lapor-basi {jumlah}, antrian 1. "), x.subject
+		assert x.subject.endswith(f" (+{jumlah - ALARM_NAMA} lainnya)"), x.subject
+		disebut = x.subject.split(". ", 1)[1].rsplit(" (+", 1)[0].split(", ")
+		assert disebut == sorted(banyak)[:ALARM_NAMA], disebut
+		assert "<" not in x.subject and ">" not in x.subject, x.subject
+	for nama in banyak:
+		assert frappe.cache.get(frappe.cache.make_key(f"bpt_perangkat_alarm:{nama}")), f"{nama} has no hour key"
+	assert alarm() == 0, "a second alarm inside the hour"
+	for nama in banyak[1:]:
+		atur(nama, status="Dicabut")
+
 	# galat (last: it rolls back everything): the logs of a failed run are rolled back AND its hour keys deleted, so
 	# the PCs alarm on the next run instead of staying silent for an hour; only the class name reaches the log
 	atur(a.nama, terakhir_lapor=basi)
@@ -2082,6 +2156,39 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	larangan += [x for c in csr_dipakai for x in c.splitlines() if len(x) == 64]
 	assert not [x for x in larangan if x in isi], "the audit log holds a code, a secret or a CSR"
 
+	# galat (follow-ups Task 3; last: `_tanpa_galat` rolls back the whole transaction): an unexpected error inside
+	# `_aktivasi`, after the account was made (`terbitkan` raising), is rolled back, answered 417 TEKS_GAGAL, audited
+	# `galat` with the class name only (never its text), and writes no Error Log row
+	reset()
+	t = baru()
+	mesin_email = None
+	galat_awal = frappe.db.count("Error Log")
+	awal_p = ukuran(jalur_log)
+	terbitkan_asli = globals()["terbitkan"]
+
+	def rusak(*a, **k):
+		nonlocal mesin_email
+		mesin_email = frappe.db.get_value("User", {"email": ("like", f"%{t.nama.lower()}@mesin.invalid")}, "name")
+		raise RuntimeError("galat uji: rahasia-aktivasi")
+
+	globals()["terbitkan"] = rusak
+	try:
+		e = _harus(lambda: panggil(kode=t.kode, jenis="Mesin", csr=csr_ec), frappe.ValidationError, TEKS_GAGAL)
+		pesan = json.dumps(frappe.local.message_log, default=str)
+	finally:
+		globals()["terbitkan"] = terbitkan_asli
+		frappe.clear_messages()
+	assert type(e) is frappe.ValidationError and "rahasia-aktivasi" not in str(e) + pesan, f"{type(e).__name__} {e}"
+	assert mesin_email, "the fault was not injected after the account step"
+	surel = frappe.db.get_value("User", mesin_email, "name")
+	assert not surel and not frappe.db.exists(DOCTYPE, t.nama), "the failed activation was not rolled back"
+	assert frappe.db.count("Error Log") <= galat_awal, "an unexpected aktivasi error wrote an Error Log row"
+	assert not frappe.db.sql("select name from `tabError Log` where error like %s limit 1", "%rahasia-aktivasi%")
+	tulis = [frappe.parse_json(b[b.index("{") :]) for b in sejak(jalur_log, awal_p).splitlines() if "{" in b]
+	galat = [b for b in tulis if b["hasil"] == "galat"]
+	assert len(galat) == 1 and galat[0]["galat"] == "RuntimeError" and galat[0]["nama"] == t.nama, tulis
+	assert "sebab" not in galat[0] and "rahasia-aktivasi" not in sejak(jalur_log, awal_p), galat[0]
+
 
 # ---------- bench helpers of the HTTP tests (tools/uji_perangkat.sh, tools/e2e_salinan.sh checks 8 and 10) ----------
 # Never whitelisted. They change the real site config and commit, so only on a dev test site in real mode sumber.
@@ -2183,6 +2290,9 @@ def _uji_massal(jumlah_mesin: int, jumlah_spbe: int, keluar: str) -> dict:
 	header, failure counters) are skipped. Mesin PCs round robin over the active BPTs, each SPBE PC on its own test
 	SPBE `UJI-B0001`... `keluar` must be a new folder (0700): per PC `mesin-NNN`/`spbe-NNN` (0700) holding
 	`BERKAS_MASSAL`, each 0600, as `tools/pc_tiruan.py aktivasi` writes them. Rows and SPBEs are listed beside the bundle for `_uji_bersihkan`. After `_uji_siapkan`.
+	Commits every MASSAL_COMMIT PCs: a crash mid-run rolls back up to 49 PCs made since the last commit, but their
+	credential folders stay under `keluar` (dead credentials: no row or account behind them); a rerun needs a new
+	`keluar` anyway.
 	bench --site cloud.localhost execute bpt.perangkat._uji_massal --args "[100, 100, '<new folder>']" """
 	_uji_boleh()
 	folder = os.path.dirname(frappe.conf.get("bpt_ca_perangkat") or "")

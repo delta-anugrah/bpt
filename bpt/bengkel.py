@@ -1234,19 +1234,30 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	_salah(lambda: aktifkan(BENGKEL_UJI, 2), "aktif")
 
 
-def _cek_rahasia(rahasia: list, mulai: int, sejak):
-	"""No returned password or secret in bpt.akun.log or in an Error Log row made during the check."""
+def _baca_sejak(nama: str, mulai: int) -> str:
+	"""A site log from byte `mulai` on (from the start when it rotated meanwhile); "" when it does not exist."""
 	import os
 
-	assert len(rahasia) >= 8, rahasia and len(rahasia)
-	berkas = frappe.get_site_path("logs", "bpt.akun.log")
+	berkas = frappe.get_site_path("logs", nama)
+	if not os.path.exists(berkas):
+		return ""
 	with open(berkas) as f:
 		f.seek(mulai if os.path.getsize(berkas) >= mulai else 0)
-		teks = f.read()
+		return f.read()
+
+
+def _cek_rahasia(rahasia: list, mulai: int, sejak, mulai_pc: int):
+	"""No returned password, activation code or PC secret in bpt.akun.log, bpt.perangkat.log (tambah, aktivasi and
+	cabut write there) or an Error Log row made during the check."""
+	assert len(rahasia) >= 8, rahasia and len(rahasia)
+	teks = _baca_sejak("bpt.akun.log", mulai)
 	assert '"aksi":"bengkel:buat_pemilik"' in teks and '"aksi":"bengkel:reset_pemilik"' in teks, "no audit lines"
+	teks_pc = _baca_sejak("bpt.perangkat.log", mulai_pc)
+	assert '"hasil":"tambah"' in teks_pc and '"hasil":"ok"' in teks_pc, "no PC audit lines in bpt.perangkat.log"
 	galat = str(frappe.get_all("Error Log", filters={"creation": (">=", sejak)}, fields=["*"]))
 	for s in rahasia:
 		assert s not in teks, "a secret in bpt.akun.log"
+		assert s not in teks_pc, "a secret in bpt.perangkat.log"
 		assert s not in galat, "a secret in an Error Log row"
 
 
@@ -1415,6 +1426,8 @@ def _check():
 	frappe.cache.delete_keys("bpt_akun_tolak:")
 	berkas = frappe.get_site_path("logs", "bpt.akun.log")
 	mulai = os.path.getsize(berkas) if os.path.exists(berkas) else 0
+	berkas_pc = frappe.get_site_path("logs", "bpt.perangkat.log")
+	mulai_pc = os.path.getsize(berkas_pc) if os.path.exists(berkas_pc) else 0
 	sejak = now_datetime()
 	rahasia: list[str] = []
 	awal = _hitung_tabel()
@@ -1442,7 +1455,7 @@ def _check():
 			_cek_pc(rahasia)
 			_cek_ubah_paket()
 			_cek_nonaktif_pintu(mulai, rahasia)
-			_cek_rahasia(rahasia, mulai, sejak)
+			_cek_rahasia(rahasia, mulai, sejak, mulai_pc)
 	finally:
 		frappe.db.commit = commit_asli
 		frappe.set_user(lama_user)

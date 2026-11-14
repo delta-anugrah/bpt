@@ -1,7 +1,7 @@
 #!/bin/bash
 # A fake PC over real HTTP through the nginx device host to the cloud bench (integrasi-lokasi Phase 2, Task 2.3c):
-# activation, a replayed and a raced code, the heartbeat, a machine batch, a SPBE PC, a crossed certificate, no
-# certificate, a code of the other kind, the revoke. DEV ONLY: it writes on the cloud test site (PC rows, their
+# activation, a replayed and a raced code, the heartbeat, a renewal (409, then 200), a machine batch, a SPBE PC, a
+# crossed certificate, no certificate, a code of the other kind, the revoke. DEV ONLY: writes on the cloud site (PC rows, their
 # accounts, two retests that stay) and sets its device config for the run (put back at the end, also on failure).
 #
 # Usage: tools/uji_perangkat.sh <ca folder> <device ca folder>
@@ -90,7 +90,7 @@ tutup() {
 		bersih*) ;;
 		*) echo "Peringatan: _uji_bersihkan gagal: $h (lihat $S/bench.log)" >&2 ;;
 	esac
-	rm -f "$S"/pc_*/* "$S"/kode_* "$S"/hdr_* "$S"/badan "$S"/b1 "$S"/b2
+	rm -f "$S"/pc_*/* "$S"/kode_* "$S"/hdr_* "$S"/badan "$S"/b1 "$S"/b2 "$S"/sert_lama
 	rmdir "$S"/pc_* 2>/dev/null || true
 	if [ "$GAGAL" = 0 ] && [ "$SELESAI" = 1 ]; then
 		rm -f "$S/bench.log"
@@ -157,6 +157,30 @@ sisa=$(find "$S/pc_m" -name '*.baru' | wc -l | tr -d ' ')
 case "$KELUAR $KELUARAN $sisa" in
 	"1 gagal 409 Belum waktunya perpanjang. 0") ok "perpanjang: ${KELUARAN}, tanpa *.baru" ;;
 	*) gagal "perpanjang: $KELUAR $KELUARAN, $sisa berkas *.baru" ;;
+esac
+
+# --- perpanjang 200: the row's sertifikat_sampai moved 10 days ahead (inside the 30-day window); lapor says renew,
+# the PC renews, swaps in the new leaf and key, and the next calls (lapor, kirim) present the new leaf ---
+DEKAT=$(date -v+10d '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date -d '+10 days' '+%Y-%m-%d %H:%M:%S')
+bx frappe.db.set_value --args "['Perangkat Lokasi', '$PLM', 'sertifikat_sampai', '$DEKAT']" >/dev/null
+jalan pc lapor --url "$U" --ca "$CA" --dir "$S/pc_m"
+case "$KELUAR $KELUARAN" in
+	"0 perpanjang true waktu_server "*) ok "perpanjang 200: lapor $KELUARAN" ;;
+	*) gagal "perpanjang 200: lapor $KELUAR $KELUARAN" ;;
+esac
+cp "$S/pc_m/sertifikat.pem" "$S/sert_lama"
+jalan pc perpanjang --url "$U" --ca "$CA" --dir "$S/pc_m"
+sisa=$(find "$S/pc_m" -name '*.baru' | wc -l | tr -d ' ')
+if [ "$KELUAR" = 0 ] && [ "${KELUARAN%% *}" = diperpanjang ] && [ "$sisa" = 0 ] && ! cmp -s "$S/sert_lama" "$S/pc_m/sertifikat.pem"; then
+	ok "perpanjang 200: $KELUARAN, sertifikat baru, tanpa *.baru"
+else
+	gagal "perpanjang 200: $KELUAR $KELUARAN, $sisa berkas *.baru"
+fi
+if salah=$(mode600 "$S/pc_m"); then ok "perpanjang 200: enam berkas 0600"; else gagal "perpanjang 200: berkas bukan 0600: $salah"; fi
+jalan pc lapor --url "$U" --ca "$CA" --dir "$S/pc_m"
+case "$KELUAR $KELUARAN" in
+	"0 perpanjang false waktu_server "*) ok "perpanjang 200: lapor dengan sertifikat baru" ;;
+	*) gagal "perpanjang 200: lapor baru $KELUAR $KELUARAN" ;;
 esac
 
 # --- kirim: the machine path with the PC's own token and certificate ---

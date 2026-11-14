@@ -123,6 +123,29 @@ def _plant_floor(dt: str, nama: list[str]) -> set[str]:
 	return hasil
 
 
+def _spbe(dt: str, nama: list[str]) -> set[str]:
+	"""The SPBEs these rows belong to now (before they are renamed, archived or overwritten), like `_plant_floor`:
+	a data row moving to another SPBE, or archived, changes its old SPBE's Data Kendaraan page too."""
+	from bpt import peran
+
+	if not nama:
+		return set()
+	if dt == "SPBE":
+		return set(_ada(dt, nama))
+	if dt not in peran.SPBE_DATA:
+		return set()
+	hasil = set()
+	for i in range(0, len(nama), POTONGAN):
+		hasil |= set(
+			frappe.db.sql(
+				f"select `spbe` from `tab{dt}` where `name` in %s and ifnull(`spbe`, '') != ''",
+				(nama[i : i + POTONGAN],),
+				pluck=True,
+			)
+		)
+	return hasil
+
+
 def _ganti_nama(g: dict, urutan: int, sebelum_arsip=None) -> tuple[str | None, list[str]]:
 	"""One rename. Never a merge. Returns (the stored old name, or None when skipped; the names archived to free the
 	new one).
@@ -192,10 +215,8 @@ def _cek_anak(rekaman: dict) -> None:
 def tulis_rekaman(rekaman: dict, hasil: frappe._dict) -> None:
 	"""Upsert records already cleaned by `periksa.halaman` ({doctype: rows}) in `REPLIKA` order, in the caller's
 	transaction: the child-name check before, the link check after. Fills `hasil.rekaman`, `plant_floor` and
-	`struktur`, and `spbe` (the SPBEs written: SPBE rows and the `spbe` of SPBE data rows); the caller re-derives the
-	scope when `struktur` (shared by `terapkan` and `cocok.cocokkan`)."""
-	from bpt import peran
-
+	`struktur`, and `spbe` (the SPBEs written: SPBE rows and the old and new `spbe` of SPBE data rows); the caller
+	re-derives the scope when `struktur` (shared by `terapkan` and `cocok.cocokkan`)."""
 	_cek_anak(rekaman)
 	for dt in skema.REPLIKA:
 		daftar = rekaman.get(dt)
@@ -203,15 +224,13 @@ def tulis_rekaman(rekaman: dict, hasil: frappe._dict) -> None:
 			continue
 		nama = [r["name"] for r in daftar]
 		hasil.plant_floor |= _plant_floor(dt, nama)  # a Workstation moving away: its old BPT changes too
+		# the SPBEs whose Data Kendaraan page must refetch (setelah_commit publishes each once): old and new
+		spbe = _spbe(dt, nama)
 		simpan.simpan(dt, daftar, PENGGUNA)
 		hasil.plant_floor |= _plant_floor(dt, nama)
+		hasil.setdefault("spbe", set()).update(spbe | _spbe(dt, nama))
 		hasil.rekaman[dt] = nama
 		hasil.struktur |= dt in STRUKTUR
-		# the SPBEs whose Data Kendaraan page must refetch (setelah_commit publishes each once)
-		if dt == "SPBE":
-			hasil.setdefault("spbe", set()).update(nama)
-		elif dt in peran.SPBE_DATA:
-			hasil.setdefault("spbe", set()).update(r["spbe"] for r in daftar if r.get("spbe"))
 	_cek_link(rekaman)
 
 
@@ -229,8 +248,8 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 
 	Returns `rekaman` ({doctype: [names]}), `hapus` ([{doctype, nama}] archived, also a row archived to free a
 	rename's new name), `ganti_nama` ([{doctype, lama, baru}]), `plant_floor` (the BPTs to publish), `spbe` (the
-	SPBEs to publish: written SPBE rows and the `spbe` of written SPBE data rows) and `struktur` (a Plant Floor or
-	Workstation changed).
+	SPBEs to publish: written, renamed or archived SPBE rows and the old and new `spbe` of such SPBE data rows) and
+	`struktur` (a Plant Floor or Workstation changed).
 
 	The archive brake (`arsip.lewat_batas`) counts every row the page archives per DocType, deletes and rename
 	collisions together, on top of what was archived today (`arsip.harian`); a refusal carries the page's
@@ -274,12 +293,14 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 	for g in p["ganti_nama"]:
 		dt = g["doctype"]
 		hasil.plant_floor |= _plant_floor(dt, [g["lama"], g["baru"]])
+		hasil.spbe |= _spbe(dt, [g["lama"], g["baru"]])
 		lama, ditimpa = _ganti_nama(g, p["urutan_terakhir"], rem_tabrak)
 		if lama is None:
 			continue
 		hasil.hapus += [{"doctype": dt, "nama": n} for n in ditimpa]
 		hasil.ganti_nama.append({"doctype": dt, "lama": lama, "baru": g["baru"]})
 		hasil.plant_floor |= _plant_floor(dt, [g["baru"]])
+		hasil.spbe |= _spbe(dt, [g["baru"]])
 		hasil.struktur |= dt in STRUKTUR
 
 	diarsip = dict(tabrak)  # rows archived per DocType by this page, for the day's count
@@ -290,6 +311,7 @@ def terapkan(h: dict, kursor: int) -> frappe._dict:
 		batas(dt, len(nama) + tabrak.get(dt, 0))  # renamed A -> B, then hapus B: the early count saw no B
 		diarsip[dt] = diarsip.get(dt, 0) + len(nama)
 		hasil.plant_floor |= _plant_floor(dt, nama)
+		hasil.spbe |= _spbe(dt, nama)  # an archived visit: its SPBE's page drops it
 		arsip.arsipkan(dt, nama, p["urutan_terakhir"])
 		hasil.hapus += [{"doctype": dt, "nama": n} for n in nama]
 		hasil.struktur |= dt in STRUKTUR
@@ -908,6 +930,7 @@ _PF, _WS = "Cek Salinan PF", "Cek Salinan WS"
 _X, _Y, _T, _Z, _W = "RTB-9900001", "RTB-9900002", "RTB-9900003", "RTB-9900004", "RTB-9900005"
 _MOR3 = "mor3@contoh.test"
 _SPBE, _KUNJUNGAN = "CEK-SPBE-SAL", "0b5c1f0e-5a1a-4c1e-9a11-000000000001"
+_SPBE2 = "CEK-SPBE-SAL2"
 _DIHITUNG = (
 	"Workstation Type",
 	"Plant Floor",
@@ -1156,6 +1179,24 @@ def _cek_terapkan():
 	finally:
 		utils.publish_spbe = asli
 	assert terbit == [_SPBE], f"setelah_commit published {terbit}"
+
+	# 1c. the visit moves to another SPBE, then is archived (follow-ups Task 3): the old SPBE's page refetches too
+	k += 10
+	frappe.flags.bpt_replikasi = True
+	try:
+		frappe.get_doc({"doctype": "SPBE", "kode": _SPBE2, "nama_spbe": "SPBE Cek Dua", "mor": "MOR 1"}).insert(
+			ignore_permissions=True
+		)
+	finally:
+		frappe.flags.bpt_replikasi = lama_flag
+	pindah = [{**kunjungan[0], "spbe": _SPBE2}]
+	hasil = terapkan(halaman(k, {"Kunjungan SPBE": pindah}), k)
+	assert hasil.spbe == {_SPBE, _SPBE2}, f"a moved visit published {hasil.spbe}, want both SPBEs"
+	assert frappe.db.get_value("Kunjungan SPBE", _KUNJUNGAN, "spbe") == _SPBE2
+	k += 10
+	hasil = terapkan(halaman(k, hapus=[{"doctype": "Kunjungan SPBE", "nama": _KUNJUNGAN}]), k)
+	assert hasil.spbe == {_SPBE2}, f"an archived visit published {hasil.spbe}, want {{{_SPBE2!r}}}"
+	assert not frappe.db.exists("Kunjungan SPBE", _KUNJUNGAN), "the visit was not archived"
 
 	# 2. rename A -> B plus a new A in one page (Review Focus 3); two retests swap names through T; a deleted
 	# retest's child name is reused by a new one

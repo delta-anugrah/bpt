@@ -1054,6 +1054,24 @@ def _cek_spbe_pintu(nama_uji: list, minta):
 
 			assert not ruang("CEK-SPBE-1"), "mor3 may join MOR 1's SPBE doc room"
 			assert ruang("CEK-SPBE-3"), "mor3 can't join its own SPBE doc room"
+			# a visit step by name on every single-record door (follow-ups Task 3, item 8): `has_permission(child,
+			# doc=<name>)` was an exists-only oracle; saring refuses a table there, Langkah Kunjungan like Jejak
+			m, dt = "/api/method/", "Langkah Kunjungan"
+			for path, form in (
+				(m + "frappe.client.has_permission", {"doctype": dt, "docname": step_1}),
+				(m + "frappe.client.get_doc_permissions", {"doctype": dt, "docname": step_1}),
+				(m + "frappe.realtime.has_permission", {"doctype": dt, "name": step_1}),
+				(m + "frappe.desk.form.load.getdoc", {"doctype": dt, "name": step_1}),
+				(m + "frappe.desk.form.load.get_docinfo", {"doctype": dt, "name": step_1}),
+				(m + "frappe.desk.form.load.get_docinfo", {
+					"doctype": "Kunjungan SPBE", "doc": frappe.as_json({"doctype": dt, "name": step_1}),
+				}),
+				(m + "frappe.client.get", {"doctype": dt, "name": step_1}),
+				(f"/api/resource/{dt}/{step_1}", {}),
+				(f"/api/v2/document/{dt}/{step_1}", {}),
+				(f"/api/v2/document/{dt}/{step_1}/copy", {}),
+			):
+				assert minta(path, **form), f"mor3 reaches {dt} {step_1} through {path}"
 		finally:
 			frappe.set_user("Administrator")
 			frappe.local.form_dict = frappe._dict()
