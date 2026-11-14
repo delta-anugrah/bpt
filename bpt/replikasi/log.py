@@ -444,9 +444,9 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"aktifkan(0) clears waiting activation codes: Perangkat Lokasi is not replicated (skema)",
 	),
 	("bpt/perangkat.py", 'frappe.db.set_value("Plant Floor"'): (
-		9,
-		"_check_aktivasi and _check_umur: a deactivated bengkel on a tunggal check site, and the alarm's empty bpt_kode"
-		" (no change log), put back, rolled back",
+		11,
+		"_check_aktivasi and _check_umur: a deactivated bengkel on a tunggal check site, and the alarm's and the"
+		" no-account replay's empty bpt_kode (no change log), put back, rolled back",
 	),
 }
 # --- allowlist end

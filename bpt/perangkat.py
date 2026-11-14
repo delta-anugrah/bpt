@@ -51,6 +51,7 @@ TEKS_PARAM = "Parameter tidak valid."
 TEKS_BATAS = "Terlalu banyak percobaan. Coba lagi nanti."
 TEKS_BELUM = "Aktivasi belum tersedia."
 TEKS_DINI = "Belum waktunya perpanjang."
+TEKS_GAGAL = "Gagal memproses. Coba lagi."
 ABJAD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32: no I, L, O, U (5 bits a character)
 KODE_PANJANG = 12  # 60 bits
 KODE_MENIT = 30  # a code's lifetime
@@ -412,7 +413,7 @@ def _tanpa_galat(baris: dict, fungsi, *a):
 	except Exception as e:
 		frappe.db.rollback()
 		audit(hasil="galat", galat=type(e).__name__, **baris)
-		frappe.throw("Gagal memproses. Coba lagi.", frappe.ValidationError)
+		frappe.throw(TEKS_GAGAL, frappe.ValidationError)
 
 
 def _belum(baris: dict) -> None:
@@ -498,7 +499,17 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		audit(hasil="tolak:csr", **baris)
 		raise
 
-	email, key, secret = mesin.siapkan_mesin(pl.plant_floor, pl.name, rotasi=False, peran=JENIS[jenis])
+	frappe.db.savepoint("bpt_aktivasi_akun")
+	try:
+		email, key, secret = mesin.siapkan_mesin(pl.plant_floor, pl.name, rotasi=False, peran=JENIS[jenis])
+	except frappe.ValidationError as e:
+		# its texts name the BPT's state or an e-mail ("Plant Floor ... belum punya Kode BPT.", "<email> sudah
+		# dipakai akun lain"): a Guest gets the generic 417, the reason only the audit line's class; the savepoint
+		# keeps the code usable (the request's own rollback ends the rest)
+		frappe.db.rollback(save_point="bpt_aktivasi_akun")
+		frappe.local.message_log = []
+		audit(hasil="galat", galat=type(e).__name__, sebab="akun", **baris)
+		frappe.throw(TEKS_GAGAL, frappe.ValidationError)
 	sertifikat, sampai, sidik = terbitkan(permintaan, pl.name, ca)
 	# Perangkat Lokasi is not replicated (skema): a direct write needs no change log, and runs no controller
 	frappe.db.set_value(
@@ -1781,6 +1792,29 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	assert a4.jenis == "SPBE" and pengguna == f"spbe-smd-{t4.nama.lower()}@mesin.invalid", pengguna
 	assert akun.peran_user(pengguna) == {PERAN_SPBE}, akun.peran_user(pengguna)
 
+	# no account for the PC (a BPT without a code; Phase 2 final review B): siapkan_mesin's text names the BPT's
+	# state or an e-mail, so a Guest gets the generic 417 instead, not counted, and the code stays usable
+	reset()
+	t8 = baru()
+	kode_bpt = frappe.db.get_value("Plant Floor", pf, "bpt_kode")
+	frappe.db.set_value("Plant Floor", pf, "bpt_kode", "")
+	awal_p, n_user, pesan = ukuran(jalur_log), frappe.db.count("User"), None
+	try:
+		panggil(kode=t8.kode, jenis="Mesin", csr=csr_ec)
+	except frappe.ValidationError as e:
+		pesan = f"{type(e).__name__} {e} {json.dumps(frappe.local.message_log, default=str)}"
+	finally:
+		frappe.clear_messages()
+		frappe.db.set_value("Plant Floor", pf, "bpt_kode", kode_bpt)
+	assert pesan and pesan.startswith(f"ValidationError {TEKS_GAGAL}"), f"no account: answered {pesan!r}"
+	assert "@" not in pesan and "Kode BPT" not in pesan, f"no account: the answer leaked {pesan!r}"
+	assert status(t8.nama) == STATUS[0] and frappe.db.count("User") == n_user, "no account: the code was spent"
+	assert gagal_ip() == 0, "no account: counted as a failed code"
+	tulis = sejak(jalur_log, awal_p)
+	assert '"sebab":"akun"' in tulis and "@" not in tulis, f"no account: audit {tulis!r}"
+	a8 = panggil(kode=t8.kode, jenis="Mesin", csr=csr_ec)
+	assert a8.nama == t8.nama and status(t8.nama) == "Aktif", "no account: the code did not survive"
+
 	# a deactivated bengkel's waiting code (Task 2.4a item 3a): refused like a bad code, counted, no account made
 	reset()
 	t7 = baru()
@@ -1935,7 +1969,7 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	assert baris, "no audit line in bpt.perangkat.log"
 	for b in baris:
 		assert {"hasil", "id", "ip", "jenis"} <= set(b), f"audit line without hasil/id/ip/jenis: {b}"
-		assert b["hasil"] in ("tambah", "ok") or b["hasil"].startswith("tolak:"), b
+		assert b["hasil"] in ("tambah", "ok") or b["hasil"].startswith("tolak:") or b.get("sebab") == "akun", b
 	hasil = {b["hasil"] for b in baris}
 	# tolak:parameter is in bpt.replikasi.log now, throttled (item 1 above)
 	assert {"tambah", "ok", "tolak:kode", "tolak:csr", "tolak:nonaktif"} <= hasil, hasil
