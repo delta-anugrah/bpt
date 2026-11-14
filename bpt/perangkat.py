@@ -8,16 +8,70 @@ DocType nor a field of it): the on-prem copy never sees a PC, and a row changes 
 `frappe.flags.bpt_perangkat` (the DocType's controller refuses every other save or delete).
 
 Phase 1 shipped the three entry points as stubs so the device host's method table (`perangkat_gerbang.METODE`,
-nginx's `location =` list, `render.py periksa`) names real functions; each refuses until Phase 2 fills it in. Reached
-only through `mesin.<domain>`: layer 0 (`perangkat_gerbang.saring`) refuses every other door."""
+nginx's `location =` list, `render.py periksa`) names real functions. Task 2.2a filled in `tambah` (Bengkel page) and
+`aktivasi` (one-time code plus CSR for an account and a leaf signed by the device intermediate `bpt_ca_perangkat`);
+`lapor` and `perpanjang` refuse until Task 2.3a. Reached only through `mesin.<domain>`: layer 0
+(`perangkat_gerbang.saring`) refuses every other door, and `aktivasi` checks the gate secret again itself
+(`_gerbang`)."""
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import stat
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 
 import frappe
+from frappe.utils import now_datetime
+
+from bpt import replikasi
+from bpt.replikasi import akun
 
 BELUM = "Belum tersedia."
 PERAN_SPBE = "Gate SPBE"  # the role of a SPBE PC's account (token only, no Desk), like Mesin BPT for a machine PC
 JENIS = {"Mesin": "Mesin BPT", "SPBE": "Gate SPBE"}  # PC kind -> the role of its account
 STATUS = ("Menunggu aktivasi", "Aktif", "Dicabut")
 DOCTYPE = "Perangkat Lokasi"
+
+# Activation (contract section 2). Texts are the contract's, verbatim: the agent logs them, decides on the status.
+TEKS_KODE = "Kode aktivasi tidak sah atau sudah tidak berlaku."
+TEKS_CSR = "CSR tidak sah."
+TEKS_PARAM = "Parameter tidak valid."
+TEKS_BATAS = "Terlalu banyak percobaan. Coba lagi nanti."
+TEKS_BELUM = "Aktivasi belum tersedia."
+TEKS_DINI = "Belum waktunya perpanjang."
+ABJAD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32: no I, L, O, U (5 bits a character)
+KODE_PANJANG = 12  # 60 bits
+KODE_MENIT = 30  # a code's lifetime
+KODE_MAKS = 40  # characters of a typed code before normalising
+CSR_MAKS = 8192
+POLA_KODE = r"[0-9A-HJKMNP-TV-Z]{12}"
+POLA_VERSI = r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}"
+HARI_SERTIFIKAT = 90
+MENIT_MUNDUR = 5  # a leaf's notBefore is this far back (a PC clock slightly behind still accepts it)
+RSA_BOLEH = (3072, 4096)
+GAGAL_IP = (5, 600)  # failed codes per X-BPT-IP: (count, seconds)
+GAGAL_SITUS = (20, 3600)  # failed codes site-wide
+LARANGAN_AUDIT = ("kode", "csr", "api_secret", "kunci")  # never an audit key
+_KETIK = str.maketrans("OIL", "011")  # what a code typed from paper may hold instead of 0 and 1
+_BLOK_PEM = re.compile(r"-----BEGIN ([A-Z0-9 ]+)-----\r?\n.+?\r?\n-----END \1-----", re.S)
+
+
+class CsrTidakSah(frappe.ValidationError):
+	http_status_code = 400
+
+
+class BelumTersedia(frappe.ValidationError):
+	http_status_code = 503
+
+
+class BelumWaktunya(frappe.ValidationError):
+	http_status_code = 409
 
 # fieldname -> (fieldtype, attributes the check asserts); layout fields (Section/Column Break) are not listed
 _BIDANG = {
@@ -52,9 +106,344 @@ def pastikan() -> None:
 		)
 
 
+def audit(**isi) -> None:
+	"""One JSON line in sites/<site>/logs/bpt.perangkat.log (the `mesin.audit` pattern): outcome, ids, names, the
+	address; never a code, a CSR, a key or a secret (refused here, so a later edit cannot slip one in)."""
+	salah = [k for k in isi if k in LARANGAN_AUDIT]
+	if salah:
+		raise ValueError(f"perangkat.audit: forbidden key {salah}")
+	log = frappe.logger("bpt.perangkat", max_size=10_000_000, file_count=10)
+	log.setLevel(logging.INFO)
+	log.info(json.dumps(isi, separators=(",", ":"), default=str))
+
+
+def _header(nama: str) -> str:
+	req = getattr(frappe.local, "request", None)
+	return (req.headers.get(nama) if req else None) or ""
+
+
+def _info() -> dict:
+	"""The caller for a refusal's audit line: user, path (cut), and `X-BPT-IP` (nginx sets it; cut to 64)."""
+	req = getattr(frappe.local, "request", None)
+	jalur = (req.path or "")[: replikasi.PANJANG_JALUR] if req else ""
+	return {"user": frappe.session.user, "path": jalur, "ip": _header("X-BPT-IP")[:64]}
+
+
+def _gerbang(info: dict) -> None:
+	"""The device host's gate secret again inside the method (leak-hunter L1 of Phase 1): mode sumber, and
+	`X-BPT-Gerbang-Mesin` equal to `bpt_mesin_gerbang` in constant time, so a device method never depends on the
+	before_request hook alone (a stale worker's cached hooks drop it). Shared by `aktivasi` and, from Task 2.3a,
+	`jaga`. Refusals `perangkat:<alasan>` through `replikasi.tolak_terbatas`."""
+	if replikasi.mode() != "sumber":
+		replikasi.tolak_terbatas("perangkat:mode", **info)
+	gerbang = replikasi.konfig("bpt_mesin_gerbang")
+	if not isinstance(gerbang, str) or len(gerbang) < 32:
+		replikasi.tolak_terbatas("perangkat:gerbang-config", **info)
+	if not hmac.compare_digest(gerbang.encode(), _header("X-BPT-Gerbang-Mesin").encode("utf-8", "replace")):
+		replikasi.tolak_terbatas("perangkat:gerbang", **info)
+
+
+def normal_kode(teks) -> str | None:
+	"""A typed code as stored (contract 2.1): upper case, spaces and `-` dropped, O -> 0, I and L -> 1; None unless
+	it is then exactly 12 Crockford characters."""
+	if not isinstance(teks, str) or len(teks) > KODE_MAKS:
+		return None
+	t = "".join(teks.split()).replace("-", "").upper().translate(_KETIK)
+	return t if re.fullmatch(POLA_KODE, t) else None
+
+
+def _hash_kode(normal: str) -> str:
+	return hashlib.sha256(normal.encode()).hexdigest()
+
+
+# ---------- the signer ----------
+
+
+def _baca_ca():
+	"""(intermediate key, intermediate certificate) from the bundle at `bpt_ca_perangkat`, or None: a non-string, a
+	missing or non-regular file, one readable by group or others, no PKCS#8 key or fewer than two certificates, a key
+	that is not the intermediate's. Read on every call: a replaced bundle takes effect at once."""
+	from cryptography import x509
+	from cryptography.hazmat.primitives import serialization
+
+	jalur = replikasi.konfig("bpt_ca_perangkat")
+	if not isinstance(jalur, str) or not jalur:
+		return None
+	try:
+		with open(jalur, "rb") as f:
+			st = os.fstat(f.fileno())
+			if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077:
+				return None
+			isi = f.read(1_000_000).decode("ascii")
+		blok = [(m.group(1), m.group(0).encode()) for m in _BLOK_PEM.finditer(isi)]
+		kunci = [b for jenis, b in blok if jenis == "PRIVATE KEY"]
+		sert = [b for jenis, b in blok if jenis == "CERTIFICATE"]
+		if not kunci or len(sert) < 2:
+			return None
+		kunci = serialization.load_pem_private_key(kunci[0], None)
+		turunan = x509.load_pem_x509_certificate(sert[0])
+		spki = (serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+		if kunci.public_key().public_bytes(*spki) != turunan.public_key().public_bytes(*spki):
+			return None
+	except Exception:
+		return None  # the reason is the operator's to find with the bundle in hand; the caller says 503
+	return kunci, turunan
+
+
+def _muat_ca():
+	ca = _baca_ca()
+	if ca is None:
+		frappe.throw(TEKS_BELUM, BelumTersedia)
+	return ca
+
+
+def ca_siap() -> bool:
+	"""Whether activation can work here: mode sumber and a usable bundle (the Bengkel page warns otherwise)."""
+	return replikasi.mode() == "sumber" and _baca_ca() is not None
+
+
+def rantai() -> str:
+	"""The device intermediate's PEM: the `rantai` a PC presents after its leaf (never the root)."""
+	from cryptography.hazmat.primitives import serialization
+
+	return _muat_ca()[1].public_bytes(serialization.Encoding.PEM).decode()
+
+
+def cek_csr(pem):
+	"""A PKCS#10 CSR whose signature verifies (proof of possession) on an EC P-256 or RSA 3072/4096 key; subject and
+	extensions are ignored (the leaf gets its own). Too long or not a string: TEKS_PARAM; anything else: CsrTidakSah."""
+	from cryptography import x509
+	from cryptography.hazmat.primitives.asymmetric import ec, rsa
+
+	if not isinstance(pem, str) or len(pem) > CSR_MAKS:
+		frappe.throw(TEKS_PARAM, frappe.ValidationError)
+	try:
+		csr = x509.load_pem_x509_csr(pem.encode())
+		kunci = csr.public_key()
+		baik = csr.is_signature_valid and (
+			(isinstance(kunci, ec.EllipticCurvePublicKey) and isinstance(kunci.curve, ec.SECP256R1))
+			or (isinstance(kunci, rsa.RSAPublicKey) and kunci.key_size in RSA_BOLEH)
+		)
+	except Exception:
+		baik = False
+	if not baik:
+		frappe.throw(TEKS_CSR, CsrTidakSah)
+	return csr
+
+
+def terbitkan(csr, nama: str) -> tuple[str, datetime, str]:
+	"""Sign the PC's leaf with the device intermediate (contract 1.2): CN = the row name, 90 days from now minus 5
+	minutes, CA:FALSE and keyUsage digitalSignature (both critical), clientAuth, SKI and AKI (Python 3.13+ refuses a
+	chain without AKI). Returns (leaf PEM, notAfter naive in the site's zone, sidik = SHA-256 hex of the DER)."""
+	from zoneinfo import ZoneInfo
+
+	from cryptography import x509
+	from cryptography.hazmat.primitives import hashes, serialization
+	from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+	kunci_ca, turunan = _muat_ca()
+	kini = datetime.now(UTC).replace(microsecond=0)
+	pk = csr.public_key()
+	try:
+		ski = turunan.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+		aki = x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(ski)
+	except x509.ExtensionNotFound:
+		aki = x509.AuthorityKeyIdentifier.from_issuer_public_key(turunan.public_key())
+	leaf = (
+		x509.CertificateBuilder()
+		.subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, nama)]))
+		.issuer_name(turunan.subject)
+		.public_key(pk)
+		.serial_number(x509.random_serial_number())
+		.not_valid_before(kini - timedelta(minutes=MENIT_MUNDUR))
+		.not_valid_after(kini + timedelta(days=HARI_SERTIFIKAT))
+		.add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+		.add_extension(
+			x509.KeyUsage(
+				digital_signature=True,
+				content_commitment=False,
+				key_encipherment=False,
+				data_encipherment=False,
+				key_agreement=False,
+				key_cert_sign=False,
+				crl_sign=False,
+				encipher_only=False,
+				decipher_only=False,
+			),
+			critical=True,
+		)
+		.add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+		.add_extension(x509.SubjectKeyIdentifier.from_public_key(pk), critical=False)
+		.add_extension(aki, critical=False)
+		.sign(kunci_ca, hashes.SHA256())
+	)
+	sidik = hashlib.sha256(leaf.public_bytes(serialization.Encoding.DER)).hexdigest()
+	zona = ZoneInfo(frappe.utils.get_system_timezone())
+	sampai = leaf.not_valid_after_utc.astimezone(zona).replace(tzinfo=None)
+	return leaf.public_bytes(serialization.Encoding.PEM).decode(), sampai, sidik
+
+
+# ---------- Tambah PC and aktivasi ----------
+
+
+@frappe.whitelist(methods=["POST"])
+@akun._tertutup("perangkat:tambah")
+def tambah(lokasi=None, jenis=None) -> dict:
+	"""Our team adds a PC on a bengkel (cloud only, Administrator or a System Manager): a row Menunggu aktivasi with a
+	fresh one-time code (12 Crockford characters from `secrets`, valid KODE_MENIT minutes, stored only as its SHA-256).
+	The code is in this answer only, as `XXXX-XXXX-XXXX` and as a QR (base64 SVG) holding the same text."""
+	from frappe.twofactor import get_qr_svg_code
+
+	from bpt import bengkel
+
+	aksi = "perangkat:tambah"
+	oleh = bengkel._jaga(aksi)
+	pf = bengkel._lantai(lokasi, aksi)
+	if not isinstance(jenis, str) or jenis not in JENIS:
+		bengkel._salah_di("jenis", "Pilih jenis PC.")
+	normal = "".join(secrets.choice(ABJAD) for _ in range(KODE_PANJANG))
+	sampai = now_datetime().replace(microsecond=0) + timedelta(minutes=KODE_MENIT)
+	asal = frappe.flags.bpt_perangkat
+	frappe.flags.bpt_perangkat = True
+	try:
+		doc = frappe.get_doc(
+			{
+				"doctype": DOCTYPE,
+				"jenis": jenis,
+				"plant_floor": pf.name,
+				"status": STATUS[0],
+				"kode_hash": _hash_kode(normal),
+				"kode_berlaku_sampai": sampai,
+			}
+		).insert(ignore_permissions=True)
+	finally:
+		frappe.flags.bpt_perangkat = asal
+	kode = "-".join(normal[i : i + 4] for i in range(0, KODE_PANJANG, 4))
+	audit(
+		hasil="tambah",
+		id=secrets.token_hex(8),
+		ip=_header("X-BPT-IP")[:64],
+		nama=doc.name,
+		jenis=jenis,
+		plant_floor=pf.name,
+		oleh=oleh,
+	)
+	return {
+		"nama": doc.name,
+		"kode": kode,
+		"qr": frappe.safe_decode(get_qr_svg_code(kode)),  # already base64 (frappe.twofactor)
+		"berlaku_sampai": str(sampai),
+	}
+
+
+def _kunci_gagal(nama: str) -> str:
+	return frappe.cache.make_key(f"bpt_perangkat_gagal:{nama}")
+
+
+def _gagal(ip: str) -> None:
+	"""Count a failed code for the address and the site: incrby first, then the window when the count is 1 or the key
+	has no TTL, so a key never lives without one (the `mesin._jaga_mesin` pattern)."""
+	for kunci, (_, detik) in ((_kunci_gagal("ip:" + ip), GAGAL_IP), (_kunci_gagal("situs"), GAGAL_SITUS)):
+		if frappe.cache.incrby(kunci, 1) == 1 or frappe.cache.ttl(kunci) == -1:
+			frappe.cache.expire(kunci, detik)
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def aktivasi(kode=None, csr=None, versi_agen=None, **kwargs):
-	frappe.throw(BELUM)
+def aktivasi(kode=None, jenis=None, csr=None, versi_agen=None, **kwargs):
+	"""An unactivated PC trades its one-time code and a CSR for its identity (contract 2): its account and API key,
+	and a leaf signed by the device intermediate. Order: CA ready (503), the gate header and a Guest session (403
+	`Ditolak`), the failure counters (429), the fields (417), the code (403 TEKS_KODE, counted), the CSR (400, not
+	counted, the code kept), then one transaction and a commit. Untyped parameters, so Frappe's own type check never
+	answers first."""
+	from zoneinfo import ZoneInfo
+
+	from bpt import mesin
+
+	# First, before any query: the code and the CSR live on in the bound arguments only. Frappe's deadlock and timeout
+	# paths store the request's form_dict in Error Log (the mesin.kirim pattern)
+	cmd = (getattr(frappe.local, "form_dict", None) or {}).get("cmd")
+	frappe.local.form_dict = frappe._dict(cmd=cmd) if cmd else frappe._dict()
+	info = _info()
+	ip = info["ip"]
+	baris = {"id": secrets.token_hex(8), "ip": ip, "jenis": jenis if isinstance(jenis, str) and jenis in JENIS else None}
+	if replikasi.mode() != "sumber" or _baca_ca() is None:
+		audit(hasil="tolak:belum", **baris)
+		frappe.throw(TEKS_BELUM, BelumTersedia)
+	_gerbang(info)
+	if frappe.session.user != "Guest":
+		# a token or a session riding the call (leak-hunter L2: an Administrator token plus a certificate)
+		replikasi.tolak_terbatas("perangkat:sesi", **info)
+	if (
+		int(frappe.cache.get(_kunci_gagal("ip:" + ip)) or 0) >= GAGAL_IP[0]
+		or int(frappe.cache.get(_kunci_gagal("situs")) or 0) >= GAGAL_SITUS[0]
+	):
+		# a flood writes one line a minute, the held-back count in the next (bpt.replikasi.log)
+		replikasi.audit_terbatas("perangkat-batas", ip, hasil="tolak:batas", path=info["path"], **baris)
+		frappe.throw(TEKS_BATAS, frappe.RateLimitExceededError)
+	if not (
+		baris["jenis"]
+		and isinstance(versi_agen, str)
+		and re.fullmatch(POLA_VERSI, versi_agen)
+		and isinstance(kode, str)
+		and len(kode) <= KODE_MAKS
+		and isinstance(csr, str)
+		and len(csr) <= CSR_MAKS
+	):
+		audit(hasil="tolak:parameter", **baris)
+		frappe.throw(TEKS_PARAM, frappe.ValidationError)
+
+	normal = normal_kode(kode)
+	baris_pl = normal and frappe.db.sql(
+		"""select name, jenis, plant_floor, status, kode_berlaku_sampai from `tabPerangkat Lokasi`
+		where kode_hash = %s for update""",
+		_hash_kode(normal),
+		as_dict=True,
+	)
+	pl = baris_pl[0] if baris_pl else None
+	if (
+		not pl
+		or pl.status != STATUS[0]
+		or pl.jenis != jenis
+		or not pl.kode_berlaku_sampai
+		or pl.kode_berlaku_sampai <= now_datetime()
+	):
+		_gagal(ip)
+		audit(hasil="tolak:kode", nama=pl.name if pl else None, **baris)
+		frappe.throw(TEKS_KODE, frappe.PermissionError)
+	try:
+		permintaan = cek_csr(csr)
+	except CsrTidakSah:
+		audit(hasil="tolak:csr", nama=pl.name, **baris)
+		raise
+
+	email, key, secret = mesin.siapkan_mesin(pl.plant_floor, pl.name, rotasi=False, peran=JENIS[jenis])
+	sertifikat, sampai, sidik = terbitkan(permintaan, pl.name)
+	# Perangkat Lokasi is not replicated (skema): a direct write needs no change log, and runs no controller
+	frappe.db.set_value(
+		DOCTYPE,
+		pl.name,
+		{
+			"user": email,
+			"sidik": sidik,
+			"sertifikat_sampai": sampai,
+			"versi_agen": versi_agen,
+			"kode_hash": "",
+			"kode_berlaku_sampai": None,
+			"status": "Aktif",
+		},
+	)
+	frappe.db.commit()
+	audit(hasil="ok", nama=pl.name, user=email, **baris)
+	zona = ZoneInfo(frappe.utils.get_system_timezone())
+	return {
+		"api_key": key,
+		"api_secret": secret,
+		"sertifikat": sertifikat,
+		"rantai": rantai(),
+		"nama": pl.name,
+		"jenis": jenis,
+		"sertifikat_sampai": sampai.replace(tzinfo=zona).isoformat(timespec="seconds"),
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -144,6 +533,453 @@ def _check() -> str:
 		frappe.flags.bpt_perangkat = asal
 		frappe.db.rollback()
 	return "ok"
+
+
+IP_UJI = "203.0.113.9"  # the X-BPT-IP of the checks' fake requests (TEST-NET-3)
+
+
+@contextmanager
+def _gerbang_uji(nilai, ip: str = IP_UJI):
+	"""For checks: a fake request carrying `X-BPT-Gerbang-Mesin` = `nilai` (left out when None) and `X-BPT-IP`, as
+	nginx's device block would send them; the request in place before comes back afterwards."""
+	from werkzeug.test import EnvironBuilder
+	from werkzeug.wrappers import Request
+
+	kepala = {"X-BPT-IP": ip}
+	if nilai is not None:
+		kepala["X-BPT-Gerbang-Mesin"] = nilai
+	asli = getattr(frappe.local, "request", None)
+	ip_asli = getattr(frappe.local, "request_ip", None)
+	frappe.local.request = Request(
+		EnvironBuilder(path="/api/method/bpt.perangkat.aktivasi", method="POST", headers=kepala).get_environ()
+	)
+	frappe.local.request_ip = ip
+	try:
+		yield
+	finally:
+		frappe.local.request = asli
+		frappe.local.request_ip = ip_asli
+
+
+@contextmanager
+def _tanpa_commit():
+	"""For checks: `frappe.db.commit` a no-op inside (the swap `mesin._check_kirim` uses), so a rollback undoes all."""
+	asli = frappe.db.commit
+	frappe.db.commit = lambda *a, **k: None
+	try:
+		yield
+	finally:
+		frappe.db.commit = asli
+
+
+def _ca_uji(folder: str) -> str:
+	"""For checks: a throwaway root and device intermediate (EC P-256) in Phase 1's bundle format (PKCS#8
+	intermediate key, intermediate certificate, root certificate; 0600) under `folder`; returns the bundle's path.
+	Also writes `root.crt`."""
+	from cryptography import x509
+	from cryptography.hazmat.primitives import hashes, serialization
+	from cryptography.hazmat.primitives.asymmetric import ec
+	from cryptography.x509.oid import NameOID
+
+	kini = datetime.now(UTC)
+	ku = x509.KeyUsage(
+		digital_signature=False,
+		content_commitment=False,
+		key_encipherment=False,
+		data_encipherment=False,
+		key_agreement=False,
+		key_cert_sign=True,
+		crl_sign=True,
+		encipher_only=False,
+		decipher_only=False,
+	)
+
+	def buat(cn, kunci, penerbit, kunci_penerbit, panjang):
+		b = (
+			x509.CertificateBuilder()
+			.subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)]))
+			.issuer_name(penerbit.subject if penerbit else x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)]))
+			.public_key(kunci.public_key())
+			.serial_number(x509.random_serial_number())
+			.not_valid_before(kini - timedelta(hours=1))
+			.not_valid_after(kini + timedelta(days=30))
+			.add_extension(x509.BasicConstraints(ca=True, path_length=panjang), critical=True)
+			.add_extension(ku, critical=True)
+			.add_extension(x509.SubjectKeyIdentifier.from_public_key(kunci.public_key()), critical=False)
+		)
+		if penerbit:
+			ski = penerbit.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+			b = b.add_extension(x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(ski), critical=False)
+		return b.sign(kunci_penerbit, hashes.SHA256())
+
+	k_akar, k_turunan = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
+	akar = buat("Uji Akar Perangkat", k_akar, None, k_akar, 1)
+	turunan = buat("Uji Turunan Perangkat", k_turunan, akar, k_akar, 0)
+	pem = serialization.Encoding.PEM
+	isi = (
+		k_turunan.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+		+ turunan.public_bytes(pem)
+		+ akar.public_bytes(pem)
+	)
+	jalur = os.path.join(folder, "bpt_ca_perangkat.pem")
+	fd = os.open(jalur, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+	with os.fdopen(fd, "wb") as f:
+		f.write(isi)
+	with open(os.path.join(folder, "root.crt"), "wb") as f:
+		f.write(akar.public_bytes(pem))
+	return jalur
+
+
+def _csr_uji(jenis: str = "ec", rusak: bool = False) -> tuple:
+	"""For checks: a fresh key and its CSR as PEM. `jenis` ec (P-256), rsa1024 or rsa3072; `rusak` flips a byte of the
+	signature (the CSR still parses, its proof of possession fails)."""
+	import textwrap
+
+	from cryptography import x509
+	from cryptography.hazmat.primitives import hashes, serialization
+	from cryptography.hazmat.primitives.asymmetric import ec, rsa
+	from cryptography.x509.oid import NameOID
+
+	if jenis == "ec":
+		kunci = ec.generate_private_key(ec.SECP256R1())
+	else:
+		kunci = rsa.generate_private_key(public_exponent=65537, key_size={"rsa1024": 1024, "rsa3072": 3072}[jenis])
+	csr = (
+		x509.CertificateSigningRequestBuilder()
+		.subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "uji-perangkat")]))
+		.sign(kunci, hashes.SHA256())
+	)
+	der = bytearray(csr.public_bytes(serialization.Encoding.DER))
+	if rusak:
+		der[-1] ^= 0x01
+	badan = "\n".join(textwrap.wrap(base64.b64encode(bytes(der)).decode(), 64))
+	return kunci, f"-----BEGIN CERTIFICATE REQUEST-----\n{badan}\n-----END CERTIFICATE REQUEST-----\n"
+
+
+def _harus(fungsi, kelas, teks: str | None = None):
+	"""Run `fungsi`, which must raise `kelas` (with `teks` in its text); returns the exception. Frappe's message log
+	is cleared either way."""
+	try:
+		fungsi()
+	except kelas as e:
+		assert teks is None or teks in str(e), f"refused with another text: {e}"
+		return e
+	finally:
+		frappe.clear_messages()
+	raise AssertionError(f"expected {kelas.__name__}{f' {teks!r}' if teks else ''}, got no refusal")
+
+
+def _check_aktivasi() -> str:
+	"""Tambah PC and aktivasi (contract sections 2 and 7, Review Focus 2 and 4 of the Phase 2 plan): guards, the
+	one-time code, the CSR rules, the signed leaf, the failure counters, a missing CA, the gate header, the audit log.
+	Rolled back (`frappe.db.commit` a no-op inside), on a faked cloud (`konfig_uji`) with a throwaway CA in a temp
+	folder (removed in `finally`). Needs seed_demo (SMD).
+	Run: bench --site bpt.localhost execute bpt.perangkat._check_aktivasi"""
+	import shutil
+	import tempfile
+
+	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, "name")
+	assert pf, "no SMD Plant Floor: run bpt.setup.seed_demo first"
+	assert frappe.db.exists("Role", PERAN_SPBE), f"no Role {PERAN_SPBE}: run bench --site bpt.localhost migrate"
+	folder = tempfile.mkdtemp()
+	gerbang = secrets.token_hex(24)
+	req_asli = getattr(frappe.local, "request", None)
+	frappe.cache.delete_keys("bpt_perangkat_gagal:")
+	replikasi.reset_tolak()
+	try:
+		bundel = _ca_uji(folder)
+		with (
+			replikasi.konfig_uji(bpt_mode="sumber", bpt_ca_perangkat=bundel, bpt_mesin_gerbang=gerbang),
+			_tanpa_commit(),
+		):
+			_uji_aktivasi(pf, folder, bundel, gerbang)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.local.request = req_asli
+		frappe.db.rollback()
+		frappe.cache.delete_keys("bpt_perangkat_gagal:")
+		replikasi.reset_tolak()
+		shutil.rmtree(folder, ignore_errors=True)
+	return "ok"
+
+
+def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
+	import glob
+	import hashlib
+	import re
+	from urllib.parse import quote
+	from zoneinfo import ZoneInfo
+
+	from cryptography import x509
+	from cryptography.hazmat.primitives import serialization
+	from cryptography.x509 import verification
+	from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+	from frappe.utils import now_datetime
+	from frappe.utils.password import get_decrypted_password
+
+	from bpt import bengkel
+	from bpt.replikasi import akun, sumber
+
+	jalur_log = frappe.get_site_path("logs", "bpt.perangkat.log")
+	awal_log = os.path.getsize(jalur_log) if os.path.exists(jalur_log) else 0
+	kode_terbit, rahasia, csr_dipakai = [], [], []
+	from bpt.setup import OPERATOR as operator
+
+	assert frappe.db.exists("User", operator), f"no {operator}: run bpt.setup.seed_demo first"
+
+	def reset():
+		frappe.cache.delete_keys("bpt_perangkat_gagal:")
+
+	def gagal_ip() -> int:
+		return int(frappe.cache.get(_kunci_gagal("ip:" + IP_UJI)) or 0)
+
+	def baru(jenis="Mesin"):
+		t = frappe._dict(tambah(pf, jenis))
+		kode_terbit.append(t.kode)
+		return t
+
+	def panggil(kode=None, jenis=None, csr=None, versi_agen="1.0.0", gerbang_kirim=gerbang, sesi="Guest"):
+		frappe.set_user(sesi)
+		if isinstance(csr, str):
+			csr_dipakai.append(csr)
+		try:
+			with _gerbang_uji(gerbang_kirim):
+				frappe.local.form_dict = frappe._dict(cmd="bpt.perangkat.aktivasi", kode=kode, csr=csr)
+				a = frappe._dict(aktivasi(kode=kode, jenis=jenis, csr=csr, versi_agen=versi_agen))
+				form = dict(frappe.local.form_dict)
+		finally:
+			frappe.set_user("Administrator")
+		assert "kode" not in form and "csr" not in form, f"aktivasi left the code or the CSR in form_dict: {list(form)}"
+		rahasia.append(a.api_secret)
+		return a
+
+	def status(nama):
+		return frappe.db.get_value(DOCTYPE, nama, "status")
+
+	def sebab(e) -> str:
+		"""The audit reason of a generic refusal, by the id its text carries (bpt.replikasi.log)."""
+		m = re.search(r"Ditolak\. ID ([0-9a-f]{16})", str(e))
+		assert m, f"not the generic refusal: {e}"
+		for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")):
+			for b in open(f).read().splitlines():
+				if m.group(1) in b:
+					return frappe.parse_json(b[b.index("{") :]).get("hasil")
+		raise AssertionError(f"no audit line for refusal {m.group(1)}")
+
+	# tambah guard
+	with replikasi.konfig_uji(bpt_mode="tunggal"):
+		_harus(lambda: tambah(pf, "Mesin"), frappe.PermissionError, akun.TIDAK)
+	frappe.set_user(operator)
+	try:
+		_harus(lambda: tambah(pf, "Mesin"), frappe.PermissionError, akun.TIDAK)
+	finally:
+		frappe.set_user("Administrator")
+	e = _harus(lambda: tambah(pf, "X"), bengkel.Salah)
+	assert e.field == "jenis", f"jenis X refused on {e.field!r}"
+	nonaktif = frappe.db.get_value("Plant Floor", pf, "bpt_nonaktif")
+	frappe.db.set_value("Plant Floor", pf, "bpt_nonaktif", 1)
+	try:
+		_harus(lambda: tambah(pf, "Mesin"), frappe.PermissionError, akun.TIDAK)
+	finally:
+		frappe.db.set_value("Plant Floor", pf, "bpt_nonaktif", nonaktif)
+
+	# tambah
+	t = baru()
+	assert set(t) == {"nama", "kode", "qr", "berlaku_sampai"}, f"tambah answered {set(t)}"
+	assert re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}", t.kode), f"code {t.kode!r}"
+	assert base64.b64decode(t.qr).startswith((b"<?xml", b"<svg")), "qr is not a base64 SVG"
+	assert re.fullmatch(r"PL-[0-9]{5,9}", t.nama), f"row name {t.nama!r}"
+	normal = t.kode.replace("-", "")
+	row = frappe.db.get_value(DOCTYPE, t.nama, "*", as_dict=True)
+	assert (row.status, row.jenis, row.plant_floor, row.user) == (STATUS[0], "Mesin", pf, None), row
+	assert row.kode_hash == hashlib.sha256(normal.encode()).hexdigest(), "kode_hash is not SHA-256 of the code"
+	sisa = (row.kode_berlaku_sampai - now_datetime()).total_seconds()
+	assert 29 * 60 <= sisa <= 31 * 60, f"the code is valid for {sisa} s"
+	assert not any(normal in str(v) or t.kode in str(v) for v in row.values()), "the code is stored in the row"
+	assert t.berlaku_sampai == str(row.kode_berlaku_sampai)[:19], f"berlaku_sampai {t.berlaku_sampai!r}"
+
+	# ketik (Review Focus 4)
+	assert normal_kode(" 7kq4-m2zd 9xht ") == "7KQ4M2ZD9XHT"  # the brief's "7KQ42MZD9XHT" swapped two characters
+	assert normal_kode("OIL" + "0" * 9) == "011" + "0" * 9
+	assert normal_kode("U" * 12) is None and normal_kode("x" * 41) is None and normal_kode(7) is None
+
+	# aktivasi Mesin
+	k_ec, csr_ec = _csr_uji("ec")
+	a = panggil(kode=t.kode.lower().replace("-", " "), jenis="Mesin", csr=csr_ec)
+	kunci_jawab = {"api_key", "api_secret", "sertifikat", "rantai", "nama", "jenis", "sertifikat_sampai"}
+	assert set(a) == kunci_jawab, f"aktivasi answered {set(a)}"
+	assert re.fullmatch(r"[0-9a-f]{32}", a.api_key) and re.fullmatch(r"[0-9a-f]{64}", a.api_secret)
+	assert (a.nama, a.jenis) == (t.nama, "Mesin"), a.nama
+	zona = datetime.now(ZoneInfo(frappe.utils.get_system_timezone())).isoformat()[-6:]
+	assert a.sertifikat_sampai.endswith(zona), f"sertifikat_sampai {a.sertifikat_sampai!r}, zone {zona}"
+	row = frappe.db.get_value(DOCTYPE, t.nama, "*", as_dict=True)
+	assert row.status == "Aktif" and not row.kode_hash and not row.kode_berlaku_sampai, row
+	assert row.versi_agen == "1.0.0", row.versi_agen
+	leaf = x509.load_pem_x509_certificate(a.sertifikat.encode())
+	sidik = hashlib.sha256(leaf.public_bytes(serialization.Encoding.DER)).hexdigest()
+	assert row.sidik == sidik == sumber.sidik(quote(a.sertifikat, safe="")), "sidik"
+	assert str(row.sertifikat_sampai)[:19] == a.sertifikat_sampai[:19].replace("T", " "), row.sertifikat_sampai
+	u = frappe.db.get_value("User", row.user, ["user_type", "bpt_mesin_bpt", "enabled", "api_key"], as_dict=True)
+	assert row.user == f"mesin-smd-{t.nama.lower()}@mesin.invalid", row.user
+	assert akun.peran_user(row.user) == {"Mesin BPT"}, akun.peran_user(row.user)
+	assert (u.user_type, u.bpt_mesin_bpt, u.enabled, u.api_key) == ("Website User", pf, 1, a.api_key), u
+	assert get_decrypted_password("User", row.user, "api_secret") == a.api_secret, "api_secret"
+
+	# leaf
+	akar = x509.load_pem_x509_certificate(open(os.path.join(folder, "root.crt"), "rb").read())
+	turunan = x509.load_pem_x509_certificates(open(bundel, "rb").read())[0]
+	assert leaf.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == t.nama, leaf.subject
+	umur = leaf.not_valid_after_utc - leaf.not_valid_before_utc
+	assert umur == timedelta(days=HARI_SERTIFIKAT, minutes=MENIT_MUNDUR), umur
+	bc = leaf.extensions.get_extension_for_class(x509.BasicConstraints)
+	assert bc.critical and not bc.value.ca, bc
+	assert list(leaf.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value) == [
+		ExtendedKeyUsageOID.CLIENT_AUTH
+	]
+	leaf.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier)
+	assert leaf.issuer == turunan.subject, leaf.issuer
+	# webpki's client profile requires a SAN; the contract's leaf has none (nginx and OpenSSL need none): optional here
+	ee = verification.ExtensionPolicy.webpki_defaults_ee().may_be_present(
+		x509.SubjectAlternativeName, verification.Criticality.AGNOSTIC, None
+	)
+	(
+		verification.PolicyBuilder()
+		.store(verification.Store([akar]))
+		.extension_policies(ca_policy=verification.ExtensionPolicy.webpki_defaults_ca(), ee_policy=ee)
+		.build_client_verifier()
+		.verify(leaf, [turunan])
+	)
+	assert a.rantai == turunan.public_bytes(serialization.Encoding.PEM).decode(), "rantai is not the intermediate"
+
+	# replay
+	jumlah = (frappe.db.count("User"), frappe.db.count(DOCTYPE))
+	_harus(lambda: panggil(kode=t.kode, jenis="Mesin", csr=csr_ec), frappe.PermissionError, TEKS_KODE)
+	assert (frappe.db.count("User"), frappe.db.count(DOCTYPE)) == jumlah, "a replayed code wrote something"
+
+	# salah
+	tak_ada = "".join(secrets.choice(ABJAD) for _ in range(KODE_PANJANG))
+	_harus(lambda: panggil(kode=tak_ada, jenis="Mesin", csr=csr_ec), frappe.PermissionError, TEKS_KODE)
+	_harus(lambda: panggil(kode="pendek", jenis="Mesin", csr=csr_ec), frappe.PermissionError, TEKS_KODE)
+
+	# kedaluwarsa
+	t2 = baru()
+	frappe.db.set_value(DOCTYPE, t2.nama, "kode_berlaku_sampai", now_datetime() - timedelta(seconds=1))
+	_harus(lambda: panggil(kode=t2.kode, jenis="Mesin", csr=csr_ec), frappe.PermissionError, TEKS_KODE)
+	reset()
+
+	# jenis lain
+	t3 = baru()
+	_harus(lambda: panggil(kode=t3.kode, jenis="SPBE", csr=csr_ec), frappe.PermissionError, TEKS_KODE)
+	assert status(t3.nama) == STATUS[0], status(t3.nama)
+
+	# csr: refused, not counted, the code not spent
+	reset()
+	n_user = frappe.db.count("User")
+	for apa, csr in (
+		("not PEM", "bukan pem"),
+		("RSA 1024", _csr_uji("rsa1024")[1]),
+		("a broken signature", _csr_uji("ec", rusak=True)[1]),
+	):
+		e = _harus(lambda: panggil(kode=t3.kode, jenis="Mesin", csr=csr), CsrTidakSah, TEKS_CSR)
+		assert e.http_status_code == 400, f"{apa}: http {e.http_status_code}"
+		assert status(t3.nama) == STATUS[0] and frappe.db.count("User") == n_user, f"{apa} wrote something"
+	e = _harus(lambda: panggil(kode=t3.kode, jenis="Mesin", csr="x" * (CSR_MAKS + 1)), frappe.ValidationError)
+	assert type(e) is frappe.ValidationError and TEKS_PARAM in str(e), f"a long CSR: {type(e).__name__} {e}"
+	assert status(t3.nama) == STATUS[0] and frappe.db.count("User") == n_user, "a long CSR wrote something"
+	assert gagal_ip() == 0, "a CSR refusal counted as a failed code"
+
+	# csr ok: the code survived the CSR failures
+	a3 = panggil(kode=t3.kode, jenis="Mesin", csr=_csr_uji("rsa3072")[1])
+	assert status(t3.nama) == "Aktif" and a3.nama == t3.nama, status(t3.nama)
+
+	# spbe
+	t4 = baru("SPBE")
+	a4 = panggil(kode=t4.kode, jenis="SPBE", csr=_csr_uji("ec")[1])
+	pengguna = frappe.db.get_value(DOCTYPE, t4.nama, "user")
+	assert a4.jenis == "SPBE" and pengguna == f"spbe-smd-{t4.nama.lower()}@mesin.invalid", pengguna
+	assert akun.peran_user(pengguna) == {PERAN_SPBE}, akun.peran_user(pengguna)
+
+	# parameter: 417, never counted
+	reset()
+	for apa, kw in (
+		("jenis None", {"jenis": None}),
+		("jenis mesin", {"jenis": "mesin"}),
+		("versi_agen 1.0", {"versi_agen": "1.0"}),
+		("versi_agen 1", {"versi_agen": 1}),
+		("csr 5", {"csr": 5}),
+		("kode 7", {"kode": 7}),
+	):
+		semua = {"kode": tak_ada, "jenis": "Mesin", "csr": csr_ec, **kw}
+		e = _harus(lambda: panggil(**semua), frappe.ValidationError)
+		assert type(e) is frappe.ValidationError and TEKS_PARAM in str(e), f"{apa}: {type(e).__name__} {e}"
+	assert gagal_ip() == 0, "a parameter refusal counted as a failed code"
+
+	# the gate header and the session (leak-hunter L1, L2): refused, never counted, the code not spent
+	t6 = baru()
+	for apa, kw, alasan in (
+		("no gate header", {"gerbang_kirim": None}, "perangkat:gerbang"),
+		("a wrong gate header", {"gerbang_kirim": "x" * 48}, "perangkat:gerbang"),
+		("a non-Guest session", {"sesi": "Administrator"}, "perangkat:sesi"),
+	):
+		replikasi.reset_tolak()
+		e = _harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec, **kw), frappe.PermissionError)
+		assert sebab(e) == f"tolak:{alasan}", f"{apa}: refused by {sebab(e)!r}"
+	with replikasi.konfig_uji(bpt_mesin_gerbang="x" * 31):
+		replikasi.reset_tolak()
+		e = _harus(
+			lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec, gerbang_kirim="x" * 31), frappe.PermissionError
+		)
+	assert sebab(e) == "tolak:perangkat:gerbang-config", sebab(e)
+	assert gagal_ip() == 0 and status(t6.nama) == STATUS[0], "a gate refusal counted or spent the code"
+
+	# batas: 5 failed codes from one address, then even a good code is 429; then the site-wide counter
+	reset()
+	for _ in range(GAGAL_IP[0]):
+		_harus(lambda: panggil(kode=tak_ada, jenis="Mesin", csr=csr_ec), frappe.PermissionError, TEKS_KODE)
+	_harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec), frappe.RateLimitExceededError, TEKS_BATAS)
+	assert status(t6.nama) == STATUS[0], "a rate-limited call spent the code"
+	reset()
+	frappe.cache.incrby(_kunci_gagal("situs"), GAGAL_SITUS[0])
+	_harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec), frappe.RateLimitExceededError, TEKS_BATAS)
+	reset()
+
+	# belum: no CA, a missing file, a readable bundle, another mode: 503, nothing written, the code still usable
+	jumlah = (frappe.db.count("User"), frappe.db.count(DOCTYPE))
+	os.chmod(bundel, 0o644)
+	try:
+		e = _harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec), BelumTersedia, TEKS_BELUM)
+	finally:
+		os.chmod(bundel, 0o600)
+	assert e.http_status_code == 503, e.http_status_code
+	for apa, nilai in (
+		("bpt_ca_perangkat unset", {"bpt_ca_perangkat": None}),
+		("a missing file", {"bpt_ca_perangkat": os.path.join(folder, "tidak-ada.pem")}),
+		("mode tunggal", {"bpt_mode": "tunggal"}),
+	):
+		with replikasi.konfig_uji(**nilai):
+			e = _harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec), BelumTersedia, TEKS_BELUM)
+		assert e.http_status_code == 503, f"{apa}: http {e.http_status_code}"
+	assert ca_siap() is True, "ca_siap() with a good bundle in mode sumber"
+	with replikasi.konfig_uji(bpt_ca_perangkat=None):
+		assert ca_siap() is False, "ca_siap() without a CA"
+	assert (frappe.db.count("User"), frappe.db.count(DOCTYPE)) == jumlah and status(t6.nama) == STATUS[0]
+	panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec)
+	assert status(t6.nama) == "Aktif", "the code did not survive the 503s"
+
+	# audit
+	_harus(lambda: audit(kode="x"), ValueError)
+	isi = open(jalur_log).read()[awal_log:] if os.path.exists(jalur_log) else ""
+	baris = [frappe.parse_json(b[b.index("{") :]) for b in isi.splitlines() if "{" in b]
+	assert baris, "no audit line in bpt.perangkat.log"
+	for b in baris:
+		assert {"hasil", "id", "ip", "jenis"} <= set(b), f"audit line without hasil/id/ip/jenis: {b}"
+		assert b["hasil"] in ("tambah", "ok") or b["hasil"].startswith("tolak:"), b
+	hasil = {b["hasil"] for b in baris}
+	assert {"tambah", "ok", "tolak:kode", "tolak:csr", "tolak:parameter", "tolak:belum"} <= hasil, hasil
+	larangan = ["BEGIN CERTIFICATE REQUEST", *rahasia]
+	larangan += [k for k in kode_terbit] + [k.replace("-", "") for k in kode_terbit]
+	larangan += [x for c in csr_dipakai for x in c.splitlines() if len(x) == 64]
+	assert not [x for x in larangan if x in isi], "the audit log holds a code, a secret or a CSR"
 
 
 def _harus_ditolak(fungsi, apa: str) -> None:

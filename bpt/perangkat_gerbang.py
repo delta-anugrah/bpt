@@ -183,14 +183,15 @@ def _check():
 		"the cached hooks lack the device layer 0 right after sumber.saring_gerbang: restart bench start, then clear-cache"
 	)
 
-	# the method table: real, POST only, only aktivasi open to Guest; the four stubs refuse until Phase 2/4
+	# the method table: real, POST only, only aktivasi open to Guest; the three stubs refuse until Phase 2/4
+	# (aktivasi is real since Phase 2 Task 2.2a: its own check is perangkat._check_aktivasi)
 	for m in METODE:
 		fn = frappe.get_attr(m)
 		assert fn in frappe.whitelisted, f"{m} is not whitelisted"
 		cara = frappe.allowed_http_methods_for_whitelisted_func.get(fn)
 		assert cara == ["POST"], f"{m} allows {cara}, want POST only"
 		assert (fn in frappe.guest_methods) == (m in TANPA_SERTIFIKAT), f"{m}: allow_guest must be aktivasi's only"
-		if m == "bpt.mesin.kirim":
+		if m in ("bpt.mesin.kirim", "bpt.perangkat.aktivasi"):
 			continue
 		try:
 			fn()
@@ -248,7 +249,13 @@ def _check():
 		assert got == f"tolak:0m:{alasan}", f"{apa}: refused by {got!r}, want tolak:0m:{alasan}"
 
 	def belum(code, body, apa):
-		assert code == 417 and "Belum tersedia." in body, f"{apa}: want 417 Belum tersedia., got {code}: {body[:200]}"
+		"""aktivasi reached past layer 0: 503 (no `bpt_ca_perangkat` here, or not mode sumber) or 417 (the fields)."""
+		from bpt import perangkat
+
+		assert (code, perangkat.TEKS_BELUM in body) == (503, True) or (code, perangkat.TEKS_PARAM in body) == (
+			417,
+			True,
+		), f"{apa}: want 503 {perangkat.TEKS_BELUM} or 417 {perangkat.TEKS_PARAM}, got {code}: {body[:200]}"
 
 	def bersihkan_akun():
 		"""The throwaway user and the Contact Frappe makes for it."""
@@ -286,7 +293,7 @@ def _check():
 				f"control: the Desk sid outside the gate: {code} {body[:200]}"
 			)
 
-			# pass: aktivasi with or without a certificate reaches its stub; the others reach Frappe's Guest refusal
+			# pass: aktivasi with or without a certificate reaches the method; the others reach Frappe's Guest refusal
 			code, _, body = call(aktivasi, headers=g)
 			belum(code, body, "POST aktivasi without a certificate")
 			code, _, body = call(aktivasi, headers=gs)

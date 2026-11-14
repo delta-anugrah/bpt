@@ -69,8 +69,8 @@ def _slug(teks) -> str:
 	return re.sub(r"[^a-z0-9]+", "-", teks.lower()).strip("-")[:PANJANG_SLUG].strip("-")
 
 
-def _email(kode: str, nama: str) -> str:
-	return f"mesin-{_slug(kode)}-{_slug(nama)}@{DOMAIN}"
+def _email(kode: str, nama: str, awalan: str = "mesin") -> str:
+	return f"{awalan}-{_slug(kode)}-{_slug(nama)}@{DOMAIN}"
 
 
 def buat_mesin(plant_floor: str, nama: str, keluar: str, ip: str | None = None) -> str:
@@ -105,7 +105,7 @@ def buat_mesin(plant_floor: str, nama: str, keluar: str, ip: str | None = None) 
 	return pesan
 
 
-def _alamat(plant_floor: str, nama: str) -> tuple[str, str]:
+def _alamat(plant_floor: str, nama: str, awalan: str = "mesin") -> tuple[str, str]:
 	"""The mode, the BPT's code and the name checked; returns (kode, e-mail). The length is checked by the caller,
 	after `ip` in `buat_mesin` (the order its refusals always had)."""
 	if replikasi.mode() not in MODE_MESIN:
@@ -115,20 +115,27 @@ def _alamat(plant_floor: str, nama: str) -> tuple[str, str]:
 		frappe.throw("Plant Floor tidak ada atau belum punya Kode BPT.", frappe.ValidationError)
 	if not _slug(nama):
 		frappe.throw("Nama mesin kosong: pakai huruf, angka atau tanda minus.", frappe.ValidationError)
-	return kode, _email(kode, nama)
+	return kode, _email(kode, nama, awalan)
 
 
-def siapkan_mesin(plant_floor: str, nama: str, rotasi: bool) -> tuple[str, str, str]:
+def siapkan_mesin(plant_floor: str, nama: str, rotasi: bool, peran: str = PERAN) -> tuple[str, str, str]:
 	"""Create (`rotasi` False) or rotate (`rotasi` True) a machine account and return (email, key, secret). No file
 	and no commit: the caller owns both (`buat_mesin` writes the key file; the Bengkel Baru screen shows the key
 	once, Abel 2026-11-06). Never whitelisted. Create refuses an existing e-mail, so a name already used at that
 	BPT never rotates by accident (the old key keeps working); rotate refuses a missing one, and an existing user
 	whose roles are not exactly {Mesin BPT} or whose BPT differs (never take over a real account). A rotation
-	deletes any password and ends every session, so the old key dies with the new one saved."""
+	deletes any password and ends every session, so the old key dies with the new one saved.
+	`peran` is the account's one role: `PERAN` (e-mail `mesin-...`) or a PC SPBE's `perangkat.PERAN_SPBE` (`spbe-...`,
+	integrasi-lokasi Phase 2); any other role is refused."""
 	from frappe.sessions import clear_sessions
 	from frappe.utils.password import delete_all_passwords_for
 
-	kode, email = _alamat(plant_floor, nama)
+	from bpt import perangkat
+
+	awalan = {PERAN: "mesin", perangkat.PERAN_SPBE: "spbe"}.get(peran)
+	if not awalan:
+		frappe.throw("Peran akun mesin tidak dikenal.", frappe.ValidationError)
+	kode, email = _alamat(plant_floor, nama, awalan)
 	if len(email) > EMAIL_MAKS:
 		frappe.throw(f"Email mesin lebih dari {EMAIL_MAKS} karakter: pendekkan nama.", frappe.ValidationError)
 	ada = frappe.db.exists("User", email)
@@ -141,17 +148,18 @@ def siapkan_mesin(plant_floor: str, nama: str, rotasi: bool) -> tuple[str, str, 
 
 		# rotating would strip other roles or move a machine to another BPT: never take over a real account
 		if (
-			akun.peran_user(email) != {PERAN}
+			akun.peran_user(email) != {peran}
 			or frappe.db.get_value("User", email, "bpt_mesin_bpt") != plant_floor
 		):
 			frappe.throw(f"{email} sudah dipakai akun lain, pilih nama mesin lain.", frappe.ValidationError)
 		user = frappe.get_doc("User", email)
 	else:
 		user = frappe.new_doc("User")
-		user.update({"email": email, "first_name": f"Mesin {kode} {_slug(nama)}", "send_welcome_email": 0})
+		label = "Mesin" if peran == PERAN else "PC SPBE"
+		user.update({"email": email, "first_name": f"{label} {kode} {_slug(nama)}", "send_welcome_email": 0})
 	user.user_type = "Website User"
 	user.enabled = 1
-	user.set("roles", [{"role": PERAN}])
+	user.set("roles", [{"role": peran}])
 	user.bpt_mesin_bpt = plant_floor
 	user.api_key = secrets.token_hex(16)
 	user.api_secret = secrets.token_hex(32)
@@ -929,12 +937,12 @@ def _check_buat():
 			assert _ditolak(lambda: siapkan_mesin(lain_pf, "uji", rotasi=True)), "rotated into another BPT"
 		frappe.db.rollback()
 		# a real account (an owner) is never turned into a machine
-		ini._email = lambda kode, nama: PEMILIK_DEMO
+		ini._email = lambda kode, nama, awalan="mesin": PEMILIK_DEMO
 		assert frappe.db.exists("User", PEMILIK_DEMO), "run bpt.setup.seed_demo"
 		assert _ditolak(lambda: buat_mesin(pf, "x", "/dev/null")), "buat_mesin took over an owner account"
 		assert PERAN not in frappe.get_roles(PEMILIK_DEMO)
 		# so is Administrator's (its email) and any Desk user
-		ini._email = lambda kode, nama: "admin@example.com"
+		ini._email = lambda kode, nama, awalan="mesin": "admin@example.com"
 		if frappe.db.exists("User", "admin@example.com"):
 			assert _ditolak(lambda: buat_mesin(pf, "x", "/dev/null"))
 	finally:
@@ -1520,7 +1528,7 @@ def _check_wsgi():
 			lain = frappe.db.get_value("Plant Floor", {"bpt_kode": ("not in", [SITUS_UJI, ""])}, "name")
 			assert lain, "a second BPT with a bpt_kode is needed: run bpt.setup.seed_demo"
 			asli = ini._email
-			ini._email = lambda kode, nama: email
+			ini._email = lambda kode, nama, awalan="mesin": email
 			try:
 				assert _ditolak(lambda: buat_mesin(lain, NAMA_UJI, f3), "sudah dipakai"), (
 					"a rotation moved the machine (or was refused for another reason)"
