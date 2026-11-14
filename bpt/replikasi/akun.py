@@ -77,8 +77,11 @@ from bpt.replikasi import mode, wajib_2fa
 
 ADMIN = "Admin Pertamina"
 PERAN_SALINAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, ADMIN)
-# Mesin BPT: a machine posts to the cloud only (bpt/mesin.py), so the copy refuses it like an owner
-PERAN_CLOUD = (peran.PEMILIK, peran.OPERATOR, peran.MAX, mesin.PERAN)
+# The accounts of site PCs: Mesin BPT (bpt/mesin.py) and Gate SPBE (`perangkat.PERAN_SPBE`; a literal here because
+# perangkat imports this module, `_check` asserts they agree). They reach the cloud only, by token, so the copy
+# refuses them like an owner and nobody signs in with a password
+PERAN_PC = (mesin.PERAN, "Gate SPBE")
+PERAN_CLOUD = (peran.PEMILIK, peran.OPERATOR, peran.MAX, *PERAN_PC)
 SYSMAN = "System Manager"
 SEMUA = "All"  # the automatic role of every user, Website Users too: its flag turns 2FA on for everyone
 # the roles whose 2FA flag `pastikan` turns on, per mode: the copy's people and the cloud's (All covers every
@@ -343,7 +346,7 @@ def _boleh_daftar(user: str) -> bool:
 		return False
 	if tanda and not _sandi_terikat(user):
 		return False  # the password changed after the temporary one was issued (N1), in every mode
-	return not (mesin.PERAN in peran_ini or terlarang(peran_ini) or _kedaluwarsa(tanda))
+	return not (peran_ini & set(PERAN_PC) or terlarang(peran_ini) or _kedaluwarsa(tanda))
 
 
 def _qr_login():
@@ -442,8 +445,9 @@ def cek_login(login_manager=None, *args, **kwargs):
 	if user in BEBAS:
 		return
 	peran_ini = peran_user(user)
-	if mesin.PERAN in peran_ini:  # a machine signs in by token only, in every mode (auth._saring_mesin)
-		_tolak_user(user, "akun-login", {mesin.PERAN}, "akun-mesin")
+	pc = peran_ini & set(PERAN_PC)
+	if pc:  # a PC account signs in by token only, in every mode (auth._saring_mesin)
+		_tolak_user(user, "akun-login", pc, "akun-mesin")
 		_hapus_kunci(user)
 		_gagal()
 	if mode() == "tunggal":
@@ -1147,7 +1151,7 @@ def reset_otp(email: str = "Administrator") -> str | dict | None:
 		if (
 			not nama
 			or nama == "Guest"
-			or mesin.PERAN in peran_user(nama)
+			or peran_user(nama) & set(PERAN_PC)
 			or replikasi.PERAN in peran_user(nama)
 		):
 			frappe.throw("Akun tidak ada.", frappe.ValidationError)
@@ -1431,6 +1435,10 @@ def _check():
 	awal = _pengaturan()
 	role2fa = frappe.db.count("Role", {"two_factor_auth": 1})
 	semua = {*PERAN_SALINAN, *PERAN_CLOUD}
+	from bpt import perangkat
+
+	assert perangkat.PERAN_SPBE in PERAN_CLOUD, "the copy must refuse a SPBE PC's account (PERAN_CLOUD)"
+	assert set(PERAN_PC) == set(perangkat.JENIS.values()), "akun.PERAN_PC and perangkat.JENIS differ"
 	lama_user = frappe.session.user
 	lama_req, lama_form = getattr(frappe.local, "request", None), frappe.local.form_dict
 	frappe.set_user("Administrator")
@@ -1583,6 +1591,12 @@ def _check():
 				assert _ditolak(
 					lambda: cek_login(frappe._dict(user=mesin_c.name)), frappe.AuthenticationError, login=True
 				), "a machine signed in by a bench session on the cloud"
+				# a SPBE PC's account (Gate SPBE) is refused the same way (Task 2.2b)
+				spbe_c = _user_uji("cek-akun-spbe@contoh.invalid")
+				_peran_sql(spbe_c.name, "Gate SPBE")
+				assert _ditolak(
+					lambda: cek_login(frappe._dict(user=spbe_c.name)), frappe.AuthenticationError, login=True
+				), "a Gate SPBE account signed in by a bench session on the cloud"
 			finally:
 				frappe.flags.bpt_sesi_bench = False
 			# the QR on /login goes only to a fresh temporary password on the cloud (leak-hunt R1: every cloud
@@ -2850,6 +2864,7 @@ def _check_admin():
 			# save) is no account to reset: the same answer as a missing one (fix round 2 F4)
 			for email, peran_x in (
 				("cek-otp-mesin@contoh.invalid", mesin.PERAN),
+				("cek-otp-spbe@contoh.invalid", "Gate SPBE"),
 				("cek-otp-replikasi@contoh.invalid", replikasi.PERAN),
 			):
 				_user_uji(email)
@@ -2860,6 +2875,7 @@ def _check_admin():
 				"guest",
 				"tidak-ada@contoh.invalid",
 				"cek-otp-mesin@contoh.invalid",
+				"cek-otp-spbe@contoh.invalid",
 				"cek-otp-replikasi@contoh.invalid",
 			):
 				try:

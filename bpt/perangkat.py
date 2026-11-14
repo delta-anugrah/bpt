@@ -36,6 +36,11 @@ BELUM = "Belum tersedia."
 PERAN_SPBE = "Gate SPBE"  # the role of a SPBE PC's account (token only, no Desk), like Mesin BPT for a machine PC
 JENIS = {"Mesin": "Mesin BPT", "SPBE": "Gate SPBE"}  # PC kind -> the role of its account
 STATUS = ("Menunggu aktivasi", "Aktif", "Dicabut")
+# role -> the methods its token may call (the token gate, `auth._saring_mesin`); `lapor` and `perpanjang` are shared
+METODE_PERAN = {
+	"Mesin BPT": ("bpt.mesin.kirim", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
+	"Gate SPBE": ("bpt.spbe.kirim", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
+}
 DOCTYPE = "Perangkat Lokasi"
 
 # Activation (contract section 2). Texts are the contract's, verbatim: the agent logs them, decides on the status.
@@ -104,6 +109,15 @@ def pastikan() -> None:
 		frappe.get_doc({"doctype": "Role", "role_name": PERAN_SPBE, "desk_access": 0}).insert(
 			ignore_permissions=True
 		)
+
+
+def pengguna_pc(user: str) -> bool:
+	"""True for a site PC's account: it holds a PC role (the cached roles, as `mesin.pengguna_mesin`, since this runs
+	on every request). Any of them, not only exactly one: a user with both (or one plus another role) must still meet
+	the PC gate, which judges the exact set (`mesin:peran`). Administrator has every role, so it is never one."""
+	if not user or user in akun.BEBAS:
+		return False
+	return bool(set(frappe.get_roles(user)) & set(METODE_PERAN))
 
 
 def audit(**isi) -> None:

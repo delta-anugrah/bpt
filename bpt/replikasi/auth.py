@@ -16,8 +16,9 @@ header is refused unless the user is System Manager or Administrator (who are al
 `peran._bebas`). The replication user (role `replikasi.PERAN`) is one non-admin token caller: layer 4b lets it
 call only `sumber.METODE`, by token, in mode sumber, and refuses every other request of it: a session (cookie
 or `sid`), a header that is not exactly key:secret, or another user's key. A machine account (role
-`mesin.PERAN`, `_saring_mesin`) is the other one: only `mesin.METODE`, by its own token, in tunggal or sumber,
-with `Mesin BPT` as its only role and from its IP list when it has one. The OAuth provider is turned off in
+`mesin.PERAN`, `_saring_mesin`) is the other one, and so is a SPBE PC's account (`Gate SPBE`): only its role's
+methods in `perangkat.METODE_PERAN`, by its own token, in tunggal or sumber, with that role as its only role and
+from its IP list when it has one. The OAuth provider is turned off in
 setup and blocked in `blokir`.
 
 On the cloud (mode sumber) only the replication user and machine accounts may authenticate by header: every
@@ -69,10 +70,10 @@ def saring_token():
 			"token", user, hasil="tolak:token-salinan", user=user, path=replikasi.jalur()
 		)
 		frappe.throw(TOLAK, frappe.PermissionError)
-	from bpt import mesin
+	from bpt import perangkat
 
-	if mesin.pengguna_mesin(user):
-		_saring_mesin(user)  # every request of a machine account, cookie session included
+	if perangkat.pengguna_pc(user):
+		_saring_mesin(user)  # every request of a PC account (machine or SPBE), cookie session included
 		return
 	if replikasi.pengguna_replikasi(user):
 		_saring_replikasi(user)  # every request of this user, cookie session included
@@ -134,8 +135,9 @@ def _token_sendiri(user: str, cara: str, token: str, lapis: str, info: dict) -> 
 
 
 def _saring_mesin(user: str) -> None:
-	"""A machine account (role `mesin.PERAN`, §6.7, T24): only `mesin.METODE`, only by its own API token, only in
-	tunggal or sumber, only while `Mesin BPT` is its one role, and from an address on its IP list when site config
+	"""A site PC's account, both roles (`Mesin BPT`, §6.7, T24, and `Gate SPBE`, Phase 2): only the methods of its
+	role in `perangkat.METODE_PERAN` (the one table of which role may call what), only by its own API token, only in
+	tunggal or sumber, only while that role is its one role, and from an address on its IP list when site config
 	`bpt_mesin_ip` has one for it (`X-BPT-IP`, which nginx's `mesin.<domain>` block overwrites). `X-BPT-IP` is trusted
 	only behind the gate secret (like `sumber._jaga`): when site config `bpt_mesin_gerbang` is set, or the machine has
 	an IP list, `X-BPT-Gerbang-Mesin` (overwritten by the same nginx block) must equal it (>= 32 characters); a list
@@ -144,7 +146,7 @@ def _saring_mesin(user: str) -> None:
 	reason goes to the audit log as `mesin:<alasan>`."""
 	import ipaddress
 
-	from bpt import blokir, mesin
+	from bpt import blokir, perangkat
 	from bpt.replikasi import akun
 
 	info = {"user": user, "path": replikasi.jalur()}
@@ -152,10 +154,12 @@ def _saring_mesin(user: str) -> None:
 	_token_sendiri(user, cara, token, "mesin", info)
 	if replikasi.mode() not in ("tunggal", "sumber"):
 		replikasi.tolak_terbatas("mesin:mode", **info)
-	if akun.peran_user(user) != {mesin.PERAN}:
-		replikasi.tolak_terbatas("mesin:peran", **info)  # a machine holds exactly one role (buat_mesin)
+	roles = akun.peran_user(user)
+	peran_pc = next(iter(roles)) if len(roles) == 1 else None
+	if peran_pc not in perangkat.METODE_PERAN:
+		replikasi.tolak_terbatas("mesin:peran", **info)  # a PC account holds exactly one role (siapkan_mesin)
 	kind, nama, _args = blokir.panggilan()
-	if kind != "method" or nama not in mesin.METODE:
+	if kind != "method" or nama not in perangkat.METODE_PERAN[peran_pc]:
 		replikasi.tolak_terbatas("mesin:metode", **info)
 	daftar_ip = replikasi.konfig("bpt_mesin_ip")
 	if daftar_ip is not None and not isinstance(daftar_ip, dict):
@@ -221,8 +225,10 @@ def _check():
 	app = frappe.app.application
 	site = frappe.local.site
 
-	def call(path, method="GET", auth=None, client=None, form=None, **json_body):
+	def call(path, method="GET", auth=None, client=None, form=None, kepala=None, **json_body):
 		env = {"HTTP_HOST": site, "HTTP_X_FORWARDED_FOR": "127.0.0.1"}
+		for k, v in (kepala or {}).items():
+			env["HTTP_" + k.upper().replace("-", "_")] = v
 		if auth:
 			env["HTTP_AUTHORIZATION"] = auth
 		kw = {"method": method, "environ_overrides": env}
@@ -393,6 +399,112 @@ def _check():
 			frappe.db.delete("OAuth Bearer Token", {"client": klien_oauth.name})
 			frappe.delete_doc("OAuth Client", klien_oauth.name, force=True, ignore_permissions=True)
 			frappe.db.commit()
+		# 5. site PC accounts (integrasi-lokasi Phase 2, Task 2.2b): Mesin BPT and Gate SPBE are the same kind of
+		#    caller, each with its own method table (`perangkat.METODE_PERAN`); both roles at once is `mesin:peran`.
+		#    Layer 0 is off (it has its own check), so the machine gate behind it is what answers.
+		from bpt import perangkat, perangkat_gerbang
+
+		pc = {
+			"mesin": ("cek-pc-mesin@contoh.invalid", ("Mesin BPT",)),
+			"spbe": ("cek-pc-spbe@contoh.invalid", ("Gate SPBE",)),
+			"ganda": ("cek-pc-ganda@contoh.invalid", ("Mesin BPT", "Gate SPBE")),
+		}
+		kunci_pc = {}
+		gerbang_pc = frappe.generate_hash(length=40)
+		try:
+			for nama_pc, (email_pc, peran_pc) in pc.items():
+				if frappe.db.exists("User", email_pc):
+					frappe.delete_doc("User", email_pc, force=True, ignore_permissions=True)
+				kunci_pc[nama_pc] = (frappe.generate_hash(length=15), frappe.generate_hash(length=15))
+				frappe.get_doc(
+					doctype="User",
+					email=email_pc,
+					first_name="Cek PC",
+					user_type="Website User",
+					roles=[{"role": r} for r in peran_pc],
+					api_key=kunci_pc[nama_pc][0],
+					api_secret=kunci_pc[nama_pc][1],
+					send_welcome_email=0,
+				).insert(ignore_permissions=True)
+			frappe.db.commit()
+
+			def panggil_pc(nama_pc, metode, cara="POST"):
+				"""One call of a PC account; returns (status, data, the audit reasons of this call)."""
+				email_pc = pc[nama_pc][0]
+				replikasi.reset_tolak()
+				awal = set(
+					b
+					for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*"))
+					for b in open(f).read().splitlines()
+					if email_pc in b
+				)
+				with (
+					konfig_uji(bpt_mode="tunggal", bpt_mesin=1, bpt_mesin_gerbang=gerbang_pc),
+					perangkat_gerbang._tanpa_saring(),
+				):
+					code, data = call(
+						m + metode,
+						cara,
+						auth="token {}:{}".format(*kunci_pc[nama_pc]),
+						kepala={"X-BPT-Gerbang-Mesin": gerbang_pc},
+					)
+				frappe.set_user("Administrator")
+				isi = "".join(
+					open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*"))
+				)
+				alasan = {
+					frappe.parse_json(b[b.index("{") :]).get("hasil")
+					for b in isi.splitlines()
+					if email_pc in b and b not in awal
+				}
+				return code, data, alasan
+
+			assert perangkat.METODE_PERAN == {
+				"Mesin BPT": ("bpt.mesin.kirim", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
+				"Gate SPBE": ("bpt.spbe.kirim", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
+			}, "perangkat.METODE_PERAN changed: the contract and the agent mirror it"
+			assert perangkat.pengguna_pc(pc["mesin"][0]) and perangkat.pengguna_pc(pc["spbe"][0])
+			assert not perangkat.pengguna_pc("Administrator") and not perangkat.pengguna_pc("Guest")
+			assert not perangkat.pengguna_pc(AKUN_UJI), "a user with no PC role counted as a PC"
+
+			# Gate SPBE: its own method passes the gate (the Phase 1 stub answers 417, or a perangkat refusal later)
+			code, data, alasan = panggil_pc("spbe", "bpt.spbe.kirim")
+			assert "tolak:mesin:metode" not in alasan and code in (417, 403), (
+				f"Gate SPBE on bpt.spbe.kirim: {code} {alasan} {str(data)[:200]}"
+			)
+			code, data, alasan = panggil_pc("spbe", "bpt.mesin.kirim")
+			assert code == 403 and "tolak:mesin:metode" in alasan, (
+				f"Gate SPBE on bpt.mesin.kirim: {code} {alasan} {str(data)[:200]}"
+			)
+			code, data, alasan = panggil_pc("spbe", "bpt.perangkat.lapor", "GET")
+			assert code == 403, f"Gate SPBE GET on bpt.perangkat.lapor (POST only): {code} {str(data)[:200]}"
+			code, data, alasan = panggil_pc("spbe", "frappe.auth.get_logged_user", "POST")
+			assert code == 403 and "tolak:mesin:metode" in alasan, (
+				f"Gate SPBE on another method: {code} {alasan} {str(data)[:200]}"
+			)
+			# Mesin BPT: the shared device methods pass, bpt.spbe.kirim is not its own
+			code, data, alasan = panggil_pc("mesin", "bpt.perangkat.lapor")
+			assert "tolak:mesin:metode" not in alasan and "tolak:mesin:peran" not in alasan, (
+				f"Mesin BPT on bpt.perangkat.lapor: {code} {alasan} {str(data)[:200]}"
+			)
+			code, data, alasan = panggil_pc("mesin", "bpt.spbe.kirim")
+			assert code == 403 and "tolak:mesin:metode" in alasan, (
+				f"Mesin BPT on bpt.spbe.kirim: {code} {alasan} {str(data)[:200]}"
+			)
+			# both roles: one role only
+			for metode in ("bpt.mesin.kirim", "bpt.spbe.kirim"):
+				code, data, alasan = panggil_pc("ganda", metode)
+				assert code == 403 and "tolak:mesin:peran" in alasan, (
+					f"both PC roles on {metode}: {code} {alasan} {str(data)[:200]}"
+				)
+		finally:
+			frappe.set_user("Administrator")
+			for email_pc, _ in pc.values():
+				frappe.cache.delete(replikasi.kunci_tolak("token", email_pc))
+				if frappe.db.exists("User", email_pc):
+					frappe.delete_doc("User", email_pc, force=True, ignore_permissions=True)
+			frappe.db.commit()
+			replikasi.reset_tolak()
 		# the held-back count of a throttled refusal keeps its TTL fresh on every hold (a short TTL here: the real one
 		# is minutes): a hold, 2 s, a hold, 2 s past the first one's expiry -> the count is still there and is carried
 		import time

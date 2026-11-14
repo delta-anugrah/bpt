@@ -623,9 +623,8 @@ def _akun_bengkel(company: str, pfs: list[str], operator: bool) -> list[str]:
 	company for a test must not lock itself out)."""
 	peran_ = (peran.PEMILIK, peran.OPERATOR) if operator else (peran.PEMILIK,)
 	daftar_ = sorted(r[0] for r in frappe.db.sql(SQL_AKUN_COMPANY, (peran_, company)))
-	daftar_ += sorted(
-		u for (u,) in frappe.db.sql(SQL_MESIN_BPT, [tuple(pfs)]) if mesin.PERAN in _peran_kunci(u)
-	)
+	pc = set(akun.PERAN_PC)  # a machine's and a SPBE PC's account (perangkat.JENIS), both follow the bengkel
+	daftar_ += sorted(u for (u,) in frappe.db.sql(SQL_MESIN_BPT, [tuple(pfs)]) if pc & _peran_kunci(u))
 	return [u for u in dict.fromkeys(daftar_) if u not in akun.BEBAS and akun.SYSMAN not in _peran_kunci(u)]
 
 
@@ -1083,7 +1082,10 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	frappe.set_user(PEMILIK_BARU)  # the operator, made on the owner's own screen
 	akun_pemilik.simpan_user(OPERATOR_BARU, "Operator Uji", BENGKEL_UJI, 1)
 	frappe.set_user("Administrator")
-	semua = (PEMILIK_BARU, OPERATOR_BARU, MESIN_UJI)
+	# a SPBE PC's account (Gate SPBE, Phase 2) follows the bengkel like a machine's
+	spbe_uji, k_spbe, s_spbe = mesin.siapkan_mesin(BENGKEL_UJI, "Gerbang Uji", rotasi=False, peran="Gate SPBE")
+	rahasia.extend((f"{k_spbe}:{s_spbe}", s_spbe))
+	semua = (PEMILIK_BARU, OPERATOR_BARU, MESIN_UJI, spbe_uji)
 	for i, u in enumerate(semua):
 		assert frappe.db.get_value("User", u, "enabled"), f"{u} not enabled before"
 		_sesi(u, f"cekbengkel-{i}")
@@ -1204,6 +1206,7 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	assert frappe.db.get_value("Plant Floor", BENGKEL_UJI, "bpt_nonaktif") == 0
 	assert frappe.db.get_value("User", PEMILIK_BARU, "enabled"), "the owner stayed disabled"
 	assert frappe.db.get_value("User", MESIN_UJI, "enabled"), "the machine stayed disabled"
+	assert frappe.db.get_value("User", spbe_uji, "enabled"), "the SPBE PC's account stayed disabled"
 	assert not frappe.db.get_value("User", OPERATOR_BARU, "enabled"), "reactivation switched an operator on"
 	for u in semua:
 		assert not frappe.db.get_value("User", u, FIELD_NONAKTIF), f"{u} kept its mark"
