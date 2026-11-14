@@ -158,7 +158,15 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   replicated: not in `skema.REPLIKA` or `ANAK` (`skema.kolom` refuses it), the copy holds the DocType empty and never
   sees a PC. Check: `bench --site bpt.localhost execute bpt.perangkat._check` (meta, field list, permissions, not
   sent, the role, the fence; inserts one row and rolls back). Phase 1's `aktivasi`, `lapor`, `perpanjang` stay stubs
-  until Tasks 2.2a and 2.3a.
+  until Tasks 2.2a and 2.3a. **Alarm** (Task 2.3b): cron `*/5 * * * *` → `perangkat.alarm()` (cloud only, else 0; never
+  raises: an error is rolled back and audited `alarm:galat` with the class name). One read of the Aktif rows that are
+  stale (`terakhir_lapor`, else `modified`, older than `MENIT_BASI` 5), queued above `ANTRIAN_MAKS` 1000, with a
+  `tertua` older than `HARI_TERTUA` 3 days, or a `karantina` above `karantina_dialarm`; per row the reasons
+  `lapor-basi`, `antrian`, `karantina`, `antrian-tua` in that order, then one Redis key `bpt_perangkat_alarm:<nama>`
+  (`DETIK_ALARM` 3600, set with nx: only the winner writes) and one Notification Log (type Alert, subject `PC <nama>
+  (<jenis>, <bpt_kode>): <reasons>`) per enabled System Manager (own Has Role rows) plus Administrator once;
+  `karantina_dialarm` then follows `karantina`, so a quarantine alarms once per rise. `blokir` keeps Notification Log
+  on the bell. Check: `bpt.perangkat._check_umur` (alarm part).
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated
   DocType) must call `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and
   `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a

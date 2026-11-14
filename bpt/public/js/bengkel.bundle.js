@@ -218,7 +218,14 @@ bpt.bengkel.pasang = function (page) {
 				? '<span class="chip aktif">Aktif</span>'
 				: p.status === "Dicabut"
 				? '<span class="chip dicabut">Dicabut</span>'
-				: `<span class="chip">${esc(p.status)}</span>${p.kode_berlaku_sampai ? ` <span class="text-muted small">sampai ${esc(jam(p.kode_berlaku_sampai))}</span>` : ""}`;
+				: `<span class="chip">${esc(p.status)}</span>${
+				!p.kode_berlaku_sampai
+					? ""
+					: // both stamps are the system's zone, "YYYY-MM-DD HH:MM:SS": they compare as text
+					String(p.kode_berlaku_sampai).slice(0, 19) < frappe.datetime.system_datetime()
+					? ' <span class="text-muted small">Kode habis</span>'
+					: ` <span class="text-muted small">sampai ${esc(jam(p.kode_berlaku_sampai))}</span>`
+			}`;
 		const rinci = (p) =>
 			[
 				p.sertifikat_sampai ? `sertifikat s.d. ${tanggal(p.sertifikat_sampai)}` : "",
@@ -478,6 +485,19 @@ bpt.bengkel.pasang = function (page) {
 		});
 	}
 
+	function cabut(nama) {
+		frappe.confirm(`Cabut PC ${esc(nama)}? Sertifikat dan kuncinya langsung ditolak.`, async () => {
+			try {
+				await panggil("bpt.perangkat.cabut", { nama });
+				galat();
+				frappe.show_alert({ message: "PC dicabut.", indicator: "green" });
+			} catch (e) {
+				galat(e);
+			}
+			muat();
+		});
+	}
+
 	page.set_primary_action("Bengkel Baru", () => bengkelBaru(), "add");
 	isi.on("click", "button[data-a]", function () {
 		const b = (data.bengkel || [])[+this.dataset.i];
@@ -486,7 +506,7 @@ bpt.bengkel.pasang = function (page) {
 			pemilik: () => formPemilik(b),
 			reset: () => resetPemilik(b),
 			pc: () => formPc(b),
-			// "cabut" (data-pc names the PC) has no handler until Task 2.3b
+			cabut: () => cabut(this.dataset.pc),
 			nonaktifkan: () => aktifkan(b, false),
 			aktifkan: () => aktifkan(b, true),
 		})[this.dataset.a]?.();

@@ -101,8 +101,11 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
   1 with its gate secret and `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
   "Aktivasi PC belum aktif di server ini." when it is false. Column "PC": per PC `<nama> · <jenis>`, a status chip
   (Menunggu aktivasi with "sampai HH:MM", Aktif, Dicabut greyed), small text "sertifikat s.d. <tanggal> · lapor
-  <waktu> · antrian <n>" (and "karantina <n>" when above 0) and a "Cabut" button on rows not Dicabut (its handler is
-  Task 2.3b); every value through `esc`.
+  <waktu> · antrian <n>" (and "karantina <n>" when above 0) and a "Cabut" button on rows not Dicabut (confirm "Cabut
+  PC <nama>? Sertifikat dan kuncinya langsung ditolak.", then `bpt.perangkat.cabut`; a refusal goes to the screen's
+  error line); a waiting PC whose code has expired shows "Kode habis" instead of "sampai HH:MM"; every value through
+  `esc`. The stale or backed-up PC alarm (a Notification Log per System Manager) is `perangkat.alarm`
+  (`replikasi.md`, Site PCs).
 
 ## Checks
 

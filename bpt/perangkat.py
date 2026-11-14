@@ -735,6 +735,79 @@ def cabut(nama=None) -> None:
 	return None
 
 
+# Alarm (Task 2.3b): every 5 minutes the cloud tells the System Managers about a PC that went quiet or piles up
+MENIT_BASI = 5  # an Aktif PC silent this long (its last `lapor`, else its row's `modified`) is stale
+ANTRIAN_MAKS = 1000  # a queue longer than this
+HARI_TERTUA = 3  # an oldest queued item older than this
+DETIK_ALARM = 3600  # one alarm per PC per hour (Redis `bpt_perangkat_alarm:<nama>`); karantina rises alarm once
+SQL_ALARM = """
+	select p.name, p.jenis, p.karantina, f.bpt_kode,
+		coalesce(p.terakhir_lapor, p.modified) < %(basi)s as basi,
+		p.antrian > %(antrian)s as antrian,
+		p.karantina > p.karantina_dialarm as karantina_naik,
+		p.tertua < %(tua)s as tua
+	from `tabPerangkat Lokasi` p left join `tabPlant Floor` f on f.name = p.plant_floor
+	where p.status = 'Aktif' and (
+		coalesce(p.terakhir_lapor, p.modified) < %(basi)s or p.antrian > %(antrian)s
+		or p.karantina > p.karantina_dialarm or p.tertua < %(tua)s)
+"""
+# the reason codes in the order a subject lists them, each the row key above that sets it
+ALASAN = (("lapor-basi", "basi"), ("antrian", "antrian"), ("karantina", "karantina_naik"), ("antrian-tua", "tua"))
+
+
+def alarm() -> int:
+	"""Scheduler, every 5 minutes (cloud only, else 0): a Notification Log per System Manager for each Aktif PC that
+	is stale, has a long or old queue, or has quarantined more items than were alarmed before. One alarm per PC and
+	hour (a Redis key set with nx: only the winner of a race writes); `karantina_dialarm` follows `karantina`, so a
+	quarantine alarms once per rise. Returns the logs written; never raises: an error is rolled back and audited
+	`alarm:galat` with its class name. `blokir` keeps Notification Log on the bell; a System Manager without Desk
+	access still sees the state on the Bengkel page."""
+	if replikasi.mode() != "sumber":
+		return 0
+	try:
+		n = now_datetime()
+		baris = frappe.db.sql(
+			SQL_ALARM,
+			{"basi": n - timedelta(minutes=MENIT_BASI), "antrian": ANTRIAN_MAKS, "tua": n - timedelta(days=HARI_TERTUA)},
+			as_dict=True,
+		)
+		if not baris:
+			return 0
+		# the System Managers' own Has Role rows (never the cached roles), and Administrator once
+		tujuan = set(
+			frappe.db.sql_list(
+				"select u.name from tabUser u join `tabHas Role` h on h.parent = u.name and h.parenttype = 'User'"
+				" where h.role = 'System Manager' and u.enabled = 1"
+			)
+		) | {"Administrator"}
+		ditulis = 0
+		for p in baris:
+			kunci = frappe.cache.make_key(f"bpt_perangkat_alarm:{p.name}")
+			if not frappe.cache.set(kunci, 1, ex=DETIK_ALARM, nx=True):
+				continue
+			isi = ", ".join(kode for kode, kolom in ALASAN if p[kolom])
+			judul = f"PC {p.name} ({p.jenis}, {p.bpt_kode}): {isi}"
+			for user in sorted(tujuan):
+				frappe.get_doc(
+					{
+						"doctype": "Notification Log",
+						"for_user": user,
+						"type": "Alert",
+						"document_type": DOCTYPE,
+						"document_name": p.name,
+						"subject": judul,
+					}
+				).insert(ignore_permissions=True)
+				ditulis += 1
+			if p.karantina_naik:
+				frappe.db.set_value(DOCTYPE, p.name, "karantina_dialarm", p.karantina, update_modified=False)
+		return ditulis
+	except Exception as e:
+		frappe.db.rollback()
+		audit(hasil="alarm:galat", galat=type(e).__name__)
+		return 0
+
+
 def _check() -> str:
 	"""The DocType, its role and its fence, as the code expects them. Read only, except the fence part, which
 	inserts one row and rolls back. Run: bench --site bpt.localhost execute bpt.perangkat._check"""
@@ -1271,6 +1344,103 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 	assert {"perpanjang", "cabut", "tolak:dini"} <= hasil, hasil
 	larangan = ["BEGIN", *rahasia] + [x for c in csr_dipakai for x in c.splitlines() if len(x) == 64]
 	assert not [x for x in larangan if x in isi], "bpt.perangkat.log holds a secret, a CSR or a PEM"
+
+	# alarm (Task 2.3b): stale, backlog, quarantine, old queue; once an hour; quiet for the rest
+	def hapus_alarm():
+		frappe.cache.delete_keys("bpt_perangkat_alarm:")
+
+	def pesan(nama):
+		return frappe.get_all(
+			"Notification Log",
+			filters={"document_type": DOCTYPE, "document_name": nama},
+			fields=["name", "for_user", "type", "document_type", "document_name", "subject"],
+		)
+
+	def atur(nama, **kw):
+		frappe.db.set_value(
+			DOCTYPE,
+			nama,
+			{"terakhir_lapor": now_datetime(), "antrian": 0, "tertua": None, "karantina": 0, "karantina_dialarm": 0, **kw},
+			update_modified=False,
+		)
+
+	def jalankan(nama):
+		"""alarm() after clearing the hour key: (logs written, the new logs of `nama`)."""
+		hapus_alarm()
+		ada = {x.name for x in pesan(nama)}
+		n = alarm()
+		return n, [x for x in pesan(nama) if x.name not in ada]
+
+	manajer = set(
+		frappe.get_all(
+			"User",
+			filters={"enabled": 1, "name": ("in", frappe.get_all("Has Role", {"role": "System Manager", "parenttype": "User"}, pluck="parent"))},
+			pluck="name",
+		)
+	) | {"Administrator"}
+	basi = now_datetime() - timedelta(minutes=MENIT_BASI + 1)
+	a, w = aktif("Mesin"), frappe._dict(tambah(pf, "Mesin"))
+
+	# diam: a revoked row, a waiting row (both stale and piled up), a fresh Aktif row with nothing; and not outside sumber
+	for nama in (m.nama, w.nama):
+		atur(nama, terakhir_lapor=basi, antrian=ANTRIAN_MAKS + 1, karantina=3)
+	atur(a.nama)
+	assert jalankan(a.nama) == (0, []) and not pesan(w.nama) and not pesan(m.nama), "alarm on a quiet or non-Aktif row"
+	atur(a.nama, terakhir_lapor=basi)
+	with replikasi.konfig_uji(bpt_mode="tunggal"):
+		assert jalankan(a.nama) == (0, []), "alarm wrote outside mode sumber"
+
+	# basi: one log per enabled System Manager (Administrator once), the PC's name and reason, no angle brackets
+	n, baru = jalankan(a.nama)
+	assert n == len(manajer) == len(baru) and {x.for_user for x in baru} == manajer, (n, manajer, baru)
+	for x in baru:
+		assert (x.type, x.document_type, x.document_name) == ("Alert", DOCTYPE, a.nama), x
+		assert a.nama in x.subject and "lapor-basi" in x.subject and "<" not in x.subject and ">" not in x.subject, x.subject
+		assert x.subject.endswith(": lapor-basi") and "(Mesin, SMD)" in x.subject, x.subject
+
+	# sekali: the hour key holds the next run back; deleting it lets the alarm write again
+	assert alarm() == 0, "a second alarm inside the hour"
+	hapus_alarm()
+	assert alarm() == len(manajer), "no alarm after the hour key went"
+
+	# alasan: each on a fresh row, the key cleared before each
+	for apa, kw, alasan in (
+		("antrian", {"antrian": ANTRIAN_MAKS + 1}, ["antrian"]),
+		("antrian pas di batas", {"antrian": ANTRIAN_MAKS}, None),
+		("karantina", {"karantina": 2}, ["karantina"]),
+		("antrian-tua", {"tertua": now_datetime() - timedelta(days=HARI_TERTUA + 1)}, ["antrian-tua"]),
+		("tertua pas di batas", {"tertua": now_datetime() - timedelta(days=HARI_TERTUA - 1)}, None),
+		("semua", {"terakhir_lapor": basi, "antrian": ANTRIAN_MAKS + 1, "karantina": 1, "tertua": now_datetime() - timedelta(days=HARI_TERTUA + 1)}, ["lapor-basi", "antrian", "karantina", "antrian-tua"]),
+	):
+		atur(a.nama, **kw)
+		n, baru = jalankan(a.nama)
+		if alasan is None:
+			assert (n, baru) == (0, []), f"{apa}: alarmed inside the limit"
+			continue
+		assert n == len(manajer) == len(baru), (apa, n)
+		for x in baru:
+			assert x.subject.split(": ", 1)[1].split(", ") == alasan, (apa, x.subject)
+	assert row(a.nama).karantina_dialarm == 1, "karantina_dialarm did not follow karantina"
+	# the quarantine alarmed once: the same count again is quiet, a rise alarms again
+	atur(a.nama, karantina=1, karantina_dialarm=1)
+	assert jalankan(a.nama) == (0, []), "a quarantine alarmed twice"
+	atur(a.nama, karantina=2, karantina_dialarm=1)
+	assert jalankan(a.nama)[0] == len(manajer) and row(a.nama).karantina_dialarm == 2
+
+	# galat: an error is rolled back, audited with its class name only, and never raised (last: it rolls back)
+	atur(a.nama, terakhir_lapor=basi)
+	hapus_alarm()
+
+	def rusak(*a, **kw):
+		raise RuntimeError("alarm uji rusak: rahasia-alarm")
+
+	frappe.db.sql_list = rusak
+	try:
+		assert alarm() == 0
+	finally:
+		del frappe.db.sql_list
+	isi = open(jalur_log).read()[awal_log:]
+	assert '"hasil":"alarm:galat"' in isi and '"galat":"RuntimeError"' in isi and "rahasia-alarm" not in isi, isi[-400:]
 
 
 def _check_aktivasi() -> str:

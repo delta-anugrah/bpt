@@ -430,12 +430,14 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		'_bulk("Workstation Type"',
 	): (1, "_check calls setup._bulk, which logs it; asserted there"),
 	("bpt/perangkat.py", "frappe.db.set_value( DOCTYPE,"): (
-		3,
-		"aktivasi, jaga (sidik_lama cleared), lapor: Perangkat Lokasi is not replicated (skema)",
+		4,
+		"aktivasi, jaga (sidik_lama cleared), lapor; _check_umur's alarm fixture: Perangkat Lokasi is not replicated"
+		" (skema)",
 	),
 	("bpt/perangkat.py", "frappe.db.set_value(DOCTYPE,"): (
-		5,
-		"perpanjang, cabut; _check_aktivasi and _check_umur (rolled back): Perangkat Lokasi is not replicated (skema)",
+		6,
+		"perpanjang, cabut, alarm (karantina_dialarm); _check_aktivasi and _check_umur (rolled back): Perangkat Lokasi"
+		" is not replicated (skema)",
 	),
 	("bpt/perangkat.py", 'frappe.db.set_value("Plant Floor"'): (
 		5,
