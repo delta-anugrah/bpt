@@ -22,7 +22,18 @@ from bpt.replikasi import skema, sumber
 
 # autoname RTB-.####### pads to 7 digits and grows past them after RTB-9999999 (Task 13 leak hunt: a 7-digit-only
 # pattern would stop the copy for every BPT the day the series reaches RTB-10000000)
-POLA_NAMA = {"Retest Tabung": r"^RTB-\d{7,12}$", "Jejak Proses Tabung": r"^RTB-\d{7,12}-\d{2}$"}
+_UUID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"  # SPBE data: the PC's own ids
+POLA_NAMA = {
+	"Retest Tabung": r"^RTB-\d{7,12}$",
+	"Jejak Proses Tabung": r"^RTB-\d{7,12}-\d{2}$",
+	**{
+		dt: _UUID
+		for dt in (
+			*("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE"),
+			*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"),
+		)
+	},
+}
 POLA_NAMA_HASH = r"^[a-z0-9]{10}$"  # Frappe's own name for a child row inserted through a controller
 POLA_BUKTI = r"^(IMG-[A-Za-z0-9-]{1,80}\.jpg)?$"
 
@@ -358,6 +369,21 @@ def _check():
 				("Workstation Type", wt),
 			):
 				log.catat(dt, n)
+			# one SPBE and one row of each SPBE data DocType (UUID names; a visit with a langkah row), so the page
+			# carries every REPLIKA DocType (Phase 4 Task 1)
+			frappe.get_doc(
+				{"doctype": "SPBE", "kode": "CEK-PERIKSA", "nama_spbe": "SPBE Cek & Periksa", "mor": "MOR 3"}
+			).insert(ignore_permissions=True)
+			log.catat("SPBE", "CEK-PERIKSA")
+			for i, dt in enumerate(POLA_NAMA):
+				if POLA_NAMA[dt] != _UUID:
+					continue
+				nama = f"00000000-0000-4000-8000-{i:012d}"
+				isi = {"doctype": dt, "name": nama, "spbe": "CEK-PERIKSA", "created_at": frappe.utils.now()}
+				if dt == "Kunjungan SPBE":
+					isi["langkah"] = [{"jenis": "qc", "phase": "START", "samples": "[]"}]
+				frappe.get_doc(isi).insert(ignore_permissions=True)
+				log.catat(dt, nama)
 			baru = frappe.copy_doc(frappe.get_doc("Retest Tabung", r))
 			baru.jejak_proses = baru.jejak_proses[:2]
 			baru.insert(ignore_permissions=True)  # its child rows get Frappe's hash names

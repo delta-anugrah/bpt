@@ -50,8 +50,20 @@ on_session_creation = ["bpt.replikasi.akun.cek_login"]
 # (.claude/rules/replikasi.md)
 before_login = ["bpt.replikasi.akun.pasang_2fa"]
 # Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through
-permission_query_conditions = {"Alokasi Tabung": "bpt.alokasi.kondisi"}
-has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh"}
+# SPBE data (bpt/peran.py, SPBE_DATA): Pertamina every SPBE, a Pertamina MOR user its MOR's; keep the list in step
+_SPBE_DATA = (
+	*("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE"),
+	*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"),
+)
+permission_query_conditions = {
+	"Alokasi Tabung": "bpt.alokasi.kondisi",
+	"SPBE": "bpt.peran.kondisi_spbe",
+	**{dt: "bpt.peran.kondisi_data_spbe" for dt in _SPBE_DATA},
+}
+has_permission = {
+	"Alokasi Tabung": "bpt.alokasi.boleh",
+	**{dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *_SPBE_DATA)},
+}
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
 	"frappe.desk.form.linked_with.get": "bpt.blokir.terhubung",

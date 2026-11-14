@@ -523,6 +523,61 @@ def dn_web(doc, ptype="read", user=None, verbose=False):
 	return boleh("Delivery Note", "read", doc=doc, user=user)
 
 
+# SPBE Gate data (Phase 4): Pertamina reads every SPBE, a Pertamina MOR user its MOR's, nobody else anything (the
+# DocPerms give only System Manager, Pertamina and Pertamina MOR a read). Frappe's User Permission filter knows no
+# MOR, so the scope is two hooks per DocType (hooks.py), like Alokasi Tabung's
+SPBE_DATA = (
+	"Perusahaan SPBE",
+	"Kendaraan SPBE",
+	"Awak SPBE",
+	"Dokumen SPBE",
+	"Kunjungan SPBE",
+	"Transaksi SPBE",
+	"Override SPBE",
+)
+
+
+def mor_spbe(user: str) -> str | None:
+	"""The SPBEs `user` reads: None every SPBE (Administrator, System Manager, Pertamina), a MOR ("MOR 3") for a
+	Pertamina MOR user whose `bpt_mor` is one of MOR, "" none (anyone else, a MOR user without a valid MOR included)."""
+	roles = set(frappe.get_roles(user))
+	if user == "Administrator" or roles & {"System Manager", PERTAMINA}:
+		return None
+	if PERTAMINA_MOR in roles:
+		mor = frappe.db.get_value("User", user, "bpt_mor") or ""
+		return mor if mor in {f"MOR {n}" for n in MOR} else ""
+	return ""
+
+
+def kondisi_spbe(user=None) -> str:
+	"""permission_query_conditions of SPBE."""
+	mor = mor_spbe(user or frappe.session.user)
+	if mor is None:
+		return ""
+	return f"`tabSPBE`.`mor` = {frappe.db.escape(mor)}" if mor else "1=0"
+
+
+def kondisi_data_spbe(user=None, doctype=None) -> str:
+	"""permission_query_conditions of the SPBE_DATA DocTypes (Frappe passes `doctype`; without one, none)."""
+	mor = mor_spbe(user or frappe.session.user)
+	if mor is None:
+		return ""
+	if not mor or doctype not in SPBE_DATA:
+		return "1=0"
+	return f"`tab{doctype}`.`spbe` in (select `name` from `tabSPBE` where `mor` = {frappe.db.escape(mor)})"
+
+
+def boleh_spbe(doc, ptype=None, user=None) -> bool:
+	"""has_permission of SPBE and SPBE_DATA: the same rule per row."""
+	mor = mor_spbe(user or frappe.session.user)
+	if mor is None:
+		return True
+	if not mor:
+		return False
+	punya = doc.mor if doc.doctype == "SPBE" else frappe.db.get_value("SPBE", doc.spbe, "mor")
+	return punya == mor
+
+
 def ditolak(fn, siapa):
 	try:
 		fn()
@@ -614,6 +669,69 @@ def _cek_nonaktif(pf: str, pertamina: str):
 	doc.bpt_nonaktif = 0
 	doc.save(ignore_permissions=True)
 	assert not frappe.db.count(alokasi.DT, {"nonaktif": 1}), "reactivated, its Alokasi row stays nonaktif"
+
+
+SPBE_UJI = (  # (kode, MOR, a visit's name) of the two test SPBEs `_cek_spbe` inserts inside _check's rollback
+	("CEK-SPBE-1", "MOR 1", "0b5c1f0e-1111-4c1e-9a11-000000000001"),
+	("CEK-SPBE-3", "MOR 3", "0b5c1f0e-3333-4c1e-9a11-000000000003"),
+)
+
+
+def _cek_spbe(pemilik: str, operator: str):
+	"""SPBE data (Phase 4): Pertamina reads every SPBE and its visits, a MOR user its MOR's only (an empty
+	`bpt_mor`: none), owners and operators nothing. Writes inside _check's rollback."""
+	from bpt import setup
+
+	assert frappe.db.exists("User", setup.MOR_USER), f"no {setup.MOR_USER}: run bpt.setup.seed_demo first"
+	assert frappe.db.exists("DocType", "SPBE"), "no DocType SPBE: run bench --site bpt.localhost migrate"
+	for hook, fungsi in (("permission_query_conditions", "kondisi"), ("has_permission", "boleh_spbe")):
+		h = frappe.get_hooks(hook)
+		for dt in ("SPBE", *SPBE_DATA):
+			assert any(fungsi in m for m in h.get(dt, [])), f"hooks.py {hook} misses {dt} (keep _SPBE_DATA in step)"
+	frappe.set_user("Administrator")
+	for kode, mor, nama in SPBE_UJI:
+		frappe.get_doc({"doctype": "SPBE", "kode": kode, "nama_spbe": f"SPBE Uji {kode}", "mor": mor}).insert(
+			ignore_permissions=True
+		)
+		frappe.get_doc({"doctype": "Kunjungan SPBE", "name": nama, "spbe": kode, "flow": "RECEIVING"}).insert(
+			ignore_permissions=True
+		)
+	kode_uji = [k for k, _, _ in SPBE_UJI]
+	nama_uji = [n for _, _, n in SPBE_UJI]
+
+	def lihat(user):
+		"""(SPBEs, visits) of the test rows `user` lists; a refusal counts as none."""
+		frappe.set_user(user)
+		try:
+			return (
+				set(frappe.get_list("SPBE", filters={"name": ("in", kode_uji)}, pluck="name")),
+				set(frappe.get_list("Kunjungan SPBE", filters={"name": ("in", nama_uji)}, pluck="name")),
+			)
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			return set(), set()
+		finally:
+			frappe.set_user("Administrator")
+
+	assert lihat(setup.PERTAMINA_USER) == (set(kode_uji), set(nama_uji)), "Pertamina must read every SPBE and visit"
+	assert lihat(setup.MOR_USER) == ({"CEK-SPBE-3"}, {SPBE_UJI[1][2]}), (
+		f"mor3 must read MOR 3's SPBE only: {lihat(setup.MOR_USER)} (restart bench start after a hooks.py edit?)"
+	)
+	for user in (pemilik, operator):
+		assert lihat(user) == (set(), set()), f"{user} reads SPBE data"
+	assert not frappe.has_permission("Kunjungan SPBE", doc=SPBE_UJI[0][2], user=setup.MOR_USER), (
+		"mor3 may open MOR 1's visit"
+	)
+	frappe.clear_messages()
+	assert frappe.has_permission("Kunjungan SPBE", doc=SPBE_UJI[1][2], user=setup.MOR_USER), "mor3 can't open its visit"
+	assert mor_spbe(setup.PERTAMINA_USER) is None and mor_spbe(pemilik) == "", "mor_spbe"
+	mor = frappe.db.get_value("User", setup.MOR_USER, "bpt_mor")
+	frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", "", update_modified=False)
+	try:
+		assert lihat(setup.MOR_USER) == (set(), set()), "a MOR user with no bpt_mor reads SPBE data"
+	finally:
+		frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", mor, update_modified=False)
+	assert kondisi_data_spbe(setup.MOR_USER) == "1=0", "kondisi_data_spbe without a doctype must be 1=0"
 
 
 def _check():
@@ -1100,6 +1218,7 @@ def _check():
 		perusahaan.save()
 		assert MAX in frappe.get_roles(mbd["pemilik"]) and MAX in frappe.get_roles(mbd["operator"]), "Max not given back"
 		_cek_nonaktif(situs["SMD"]["pf"], setup.PERTAMINA_USER)
+		_cek_spbe(situs["SMD"]["pemilik"], situs["SMD"]["operator"])
 	finally:
 		frappe.set_user("Administrator")
 		frappe.local.form_dict = frappe._dict()

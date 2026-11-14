@@ -110,12 +110,71 @@ REPLIKA = {
 		# the machine's idempotency key is cloud-side bookkeeping; the copy gets the retests, not the key
 		"tidak": ("id_mesin",),
 	},
+	# SPBE Gate data (Phase 4; contract kontrak-spbe-v1.md): the SPBE, then its data. `seq` is the PC's sync
+	# bookkeeping, not data: never sent
+	"SPBE": {"field": ("kode", "nama_spbe", "mor", "kota"), "tidak": ()},
+	"Perusahaan SPBE": {
+		"field": ("spbe", "created_at", "updated_at", "deleted_at", "code", "nama", "kind"),
+		"tidak": ("seq",),
+	},
+	"Kendaraan SPBE": {
+		"field": (
+			*("spbe", "created_at", "updated_at", "deleted_at", "plate_display", "plate_key", "type", "company_id"),
+			*("capacity_kg", "capacity_cylinders", "kir_valid_until", "status", "company_code", "company_name"),
+		),
+		"tidak": ("seq",),
+	},
+	"Awak SPBE": {
+		"field": (
+			*("spbe", "created_at", "updated_at", "deleted_at", "code", "role", "company_id"),
+			*("license_valid_until", "status", "consent_at", "company_code", "company_name"),
+		),
+		"tidak": ("seq",),
+	},
+	"Dokumen SPBE": {
+		"field": (
+			*("spbe", "created_at", "updated_at", "deleted_at", "type", "number", "company_id", "vehicle_id"),
+			*("qty", "uom", "product", "valid_from", "valid_to", "status", "erp_ref"),
+			*("company_code", "company_name", "plate"),
+		),
+		"tidak": ("seq",),
+	},
+	"Kunjungan SPBE": {
+		"field": (
+			*("spbe", "created_at", "updated_at", "deleted_at", "flow", "vehicle_id", "crew_id", "document_id"),
+			*("in_attempt_id", "out_attempt_id", "gate_in_at", "gate_out_at", "state", "penanda", "plate"),
+			*("vehicle_type", "company_code", "company_name", "document_type", "document_number", "crew_code"),
+		),
+		"anak": {"langkah": "Langkah Kunjungan"},
+		"tidak": ("seq",),
+	},
+	"Transaksi SPBE": {
+		"field": (
+			*("spbe", "created_at", "updated_at", "deleted_at", "visit_id", "kind", "document_id"),
+			*("qty", "qty_document", "variance", "uom", "posted_to_erp_at", "erp_ref", "plate", "document_number"),
+		),
+		"tidak": ("seq",),
+	},
+	"Override SPBE": {
+		"field": (
+			*("spbe", "created_at", "updated_at", "deleted_at", "attempt_id", "user_id", "hold_code"),
+			*("action", "reason", "lane_code", "plate", "user_code"),
+		),
+		"tidak": ("seq",),
+	},
 }
 ANAK = {
 	"Jejak Proses Tabung": {
 		"field": ("langkah", "stasiun", "waktu", "sumber", "hasil", "status", "bukti"),
 		"tidak": (),
-	}
+	},
+	"Langkah Kunjungan": {
+		"field": (
+			*("jenis", "id_sumber", "created_at", "updated_at", "deleted_at", "user_id", "user_code", "phase"),
+			*("level_pct", "pressure_kgcm2", "temp_c", "source", "ts", "samples"),
+		),
+		"tidak": ("seq",),
+	},
 }
 # Keys that must never appear in any kolom(): personal data (owner, modified_by), Frappe's social columns, stock links, costs.
 TERLARANG = (

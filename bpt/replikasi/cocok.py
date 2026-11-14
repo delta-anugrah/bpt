@@ -38,6 +38,16 @@ PARTISI = {
 	"Workstation": "plant_floor",
 	"Tabung LPG": "ember",
 	"Retest Tabung": "plant_floor,tanggal",
+	"SPBE": None,
+	# shortcut: ember partitions cap a DocType at 64 x DAFTAR_MAKS rows (320k); give Kunjungan/Transaksi a
+	# date partition before the Phase 6 load test
+	"Perusahaan SPBE": "ember",
+	"Kendaraan SPBE": "ember",
+	"Awak SPBE": "ember",
+	"Dokumen SPBE": "ember",
+	"Kunjungan SPBE": "ember",
+	"Transaksi SPBE": "ember",
+	"Override SPBE": "ember",
 }
 DAFTAR_MAKS = 5000  # most rows one daftar answers; the copy asks for a larger partition in no other way
 PANJANG_NAMA = 140  # Frappe's name column (varchar(140))

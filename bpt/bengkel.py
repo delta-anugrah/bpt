@@ -990,7 +990,7 @@ def _cek_pc(rahasia: list):
 	assert p["kode_berlaku_sampai"] and not p["sertifikat_sampai"], p
 	kode_hash = frappe.db.get_value(perangkat.DOCTYPE, t["nama"], "kode_hash")
 	assert kode_hash, "no code hash stored"
-	t2 = perangkat.tambah(BENGKEL_UJI, "SPBE")
+	t2 = perangkat.tambah(BENGKEL_UJI, "Mesin")  # a SPBE PC belongs to a SPBE now (Phase 4 Task 1)
 	rahasia += [t2["kode"], t2["kode"].replace("-", "")]
 	semua = daftar()
 	b = next(x for x in semua["bengkel"] if x["company"] == BENGKEL_UJI)
@@ -1025,15 +1025,16 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	frappe.set_user(PEMILIK_BARU)  # the operator, made on the owner's own screen
 	akun_pemilik.simpan_user(OPERATOR_BARU, "Operator Uji", BENGKEL_UJI, 1)
 	frappe.set_user("Administrator")
-	# the bengkel's PCs, activated in process: a machine PC (Mesin BPT) and a SPBE PC (Gate SPBE) both follow it
+	# the bengkel's PCs, activated in process: two machine PCs (Mesin BPT) follow it (a SPBE PC belongs to a SPBE,
+	# not a bengkel, since Phase 4 Task 1)
 	mesin_uji = _pc_aktif(BENGKEL_UJI, "Mesin", rahasia)
-	spbe_uji = _pc_aktif(BENGKEL_UJI, "SPBE", rahasia)
-	assert akun.peran_user(mesin_uji) == {mesin.PERAN} and akun.peran_user(spbe_uji) == {perangkat.PERAN_SPBE}
+	mesin_dua = _pc_aktif(BENGKEL_UJI, "Mesin", rahasia)
+	assert akun.peran_user(mesin_uji) == {mesin.PERAN} and akun.peran_user(mesin_dua) == {mesin.PERAN}
 	# Task 2.4a: a PC still waiting with its code (item 3b) and one our team revokes while deactivated (item 4)
 	tunggu = perangkat.tambah(BENGKEL_UJI, "Mesin")
 	rahasia += [tunggu["kode"], tunggu["kode"].replace("-", "")]
 	pc_cabut = _pc_aktif(BENGKEL_UJI, "Mesin", rahasia)
-	semua = (PEMILIK_BARU, OPERATOR_BARU, mesin_uji, spbe_uji)
+	semua = (PEMILIK_BARU, OPERATOR_BARU, mesin_uji, mesin_dua)
 	for i, u in enumerate(semua):
 		assert frappe.db.get_value("User", u, "enabled"), f"{u} not enabled before"
 		_sesi(u, f"cekbengkel-{i}")
@@ -1173,7 +1174,7 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	assert frappe.db.get_value("Plant Floor", BENGKEL_UJI, "bpt_nonaktif") == 0
 	assert frappe.db.get_value("User", PEMILIK_BARU, "enabled"), "the owner stayed disabled"
 	assert frappe.db.get_value("User", mesin_uji, "enabled"), "the machine PC's account stayed disabled"
-	assert frappe.db.get_value("User", spbe_uji, "enabled"), "the SPBE PC's account stayed disabled"
+	assert frappe.db.get_value("User", mesin_dua, "enabled"), "the second PC's account stayed disabled"
 	assert not frappe.db.get_value("User", OPERATOR_BARU, "enabled"), "reactivation switched an operator on"
 	for u in semua:
 		assert not frappe.db.get_value("User", u, FIELD_NONAKTIF), f"{u} kept its mark"

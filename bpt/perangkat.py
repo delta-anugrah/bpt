@@ -90,7 +90,12 @@ class BelumWaktunya(frappe.ValidationError):
 # fieldname -> (fieldtype, attributes the check asserts); layout fields (Section/Column Break) are not listed
 _BIDANG = {
 	"jenis": ("Select", {"options": "\nSPBE\nMesin", "reqd": 1}),
-	"plant_floor": ("Link", {"options": "Plant Floor", "reqd": 1}),
+	# a Mesin PC's BPT (enforced by the controller too); a SPBE PC has none, its SPBE is `spbe` (Phase 4 Task 1)
+	"plant_floor": (
+		"Link",
+		{"options": "Plant Floor", "reqd": 0, "mandatory_depends_on": 'eval:doc.jenis == "Mesin"'},
+	),
+	"spbe": ("Link", {"options": "SPBE", "read_only": 1}),
 	"user": ("Link", {"options": "User", "read_only": 1}),
 	"status": ("Select", {"options": "\nMenunggu aktivasi\nAktif\nDicabut"}),
 	"kode_hash": ("Data", {"length": 64, "hidden": 1, "read_only": 1, "search_index": 1}),
@@ -316,18 +321,24 @@ def terbitkan(csr, nama: str, ca=None) -> tuple[str, datetime, str]:
 @frappe.whitelist(methods=["POST"])
 @akun._tertutup("perangkat:tambah")
 def tambah(lokasi=None, jenis=None) -> dict:
-	"""Our team adds a PC on a bengkel (cloud only, Administrator or a System Manager): a row Menunggu aktivasi with a
-	fresh one-time code (12 Crockford characters from `secrets`, valid KODE_MENIT minutes, stored only as its SHA-256).
-	The code is in this answer only, as `XXXX-XXXX-XXXX` and as a QR (base64 SVG) holding the same text."""
+	"""Our team adds a PC (cloud only, Administrator or a System Manager): a PC Mesin on a bengkel (`lokasi` a Plant
+	Floor), a PC SPBE on a SPBE (`lokasi` a SPBE name, stored in `spbe`, no Plant Floor; Phase 4 Task 1). A row Menunggu
+	aktivasi with a fresh one-time code (12 Crockford characters from `secrets`, valid KODE_MENIT minutes, stored only
+	as its SHA-256). The code is in this answer only, as `XXXX-XXXX-XXXX` and as a QR (base64 SVG) holding the same text."""
 	from frappe.twofactor import get_qr_svg_code
 
 	from bpt import bengkel
 
 	aksi = "perangkat:tambah"
 	oleh = bengkel._jaga(aksi)
-	pf = bengkel._lantai(lokasi, aksi)
 	if not isinstance(jenis, str) or jenis not in JENIS:
 		bengkel._salah_di("jenis", "Pilih jenis PC.")
+	if jenis == "SPBE":
+		if not (isinstance(lokasi, str) and len(lokasi) <= 140 and frappe.db.exists("SPBE", lokasi)):
+			bengkel._salah_di("lokasi", "SPBE tidak ada.")
+		lantai, spbe = None, frappe.db.get_value("SPBE", lokasi, "name")
+	else:
+		lantai, spbe = bengkel._lantai(lokasi, aksi).name, None
 	normal = "".join(secrets.choice(ABJAD) for _ in range(KODE_PANJANG))
 	sampai = now_datetime().replace(microsecond=0) + timedelta(minutes=KODE_MENIT)
 	asal = frappe.flags.bpt_perangkat
@@ -337,7 +348,8 @@ def tambah(lokasi=None, jenis=None) -> dict:
 			{
 				"doctype": DOCTYPE,
 				"jenis": jenis,
-				"plant_floor": pf.name,
+				"plant_floor": lantai,
+				"spbe": spbe,
 				"status": STATUS[0],
 				"kode_hash": _hash_kode(normal),
 				"kode_berlaku_sampai": sampai,
@@ -352,7 +364,8 @@ def tambah(lokasi=None, jenis=None) -> dict:
 		ip=_header("X-BPT-IP")[:64],
 		nama=doc.name,
 		jenis=jenis,
-		plant_floor=pf.name,
+		plant_floor=lantai,
+		spbe=spbe,
 		oleh=oleh,
 	)
 	return {
@@ -470,7 +483,7 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 	# locking read of a row changed since its snapshot is error 1020, a 417, not the 403 below
 	nama_pl = hash_kode and frappe.db.get_value(DOCTYPE, {"kode_hash": hash_kode}, "name")
 	baris_pl = nama_pl and frappe.db.sql(
-		"""select name, jenis, plant_floor, status, kode_hash, kode_berlaku_sampai from `tabPerangkat Lokasi`
+		"""select name, jenis, plant_floor, spbe, status, kode_hash, kode_berlaku_sampai from `tabPerangkat Lokasi`
 		where name = %s for update""",
 		nama_pl,
 		as_dict=True,
@@ -487,7 +500,7 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		_gagal(ip)
 		audit(hasil="tolak:kode", nama=pl.name if pl else None, **baris)
 		frappe.throw(TEKS_KODE, frappe.PermissionError)
-	if frappe.db.get_value("Plant Floor", pl.plant_floor, "bpt_nonaktif"):
+	if pl.plant_floor and frappe.db.get_value("Plant Floor", pl.plant_floor, "bpt_nonaktif"):
 		# a deactivated bengkel's code (made before Nonaktifkan, leak-hunter 2.4a): the caller sees a bad code
 		_gagal(ip)
 		audit(hasil="tolak:nonaktif", nama=pl.name, **baris)
@@ -501,9 +514,12 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 
 	frappe.db.savepoint("bpt_aktivasi_akun")
 	try:
-		email, key, secret = mesin.siapkan_mesin(pl.plant_floor, pl.name, rotasi=False, peran=JENIS[jenis])
+		if jenis == "SPBE":
+			email, key, secret = siapkan_spbe(pl.spbe, pl.name)
+		else:
+			email, key, secret = mesin.siapkan_mesin(pl.plant_floor, pl.name, rotasi=False, peran=JENIS[jenis])
 	except frappe.ValidationError as e:
-		# its texts name the BPT's state or an e-mail ("Plant Floor ... belum punya Kode BPT.", "<email> sudah
+		# their texts name the BPT's state or an e-mail ("Plant Floor ... belum punya Kode BPT.", "<email> sudah
 		# dipakai akun lain"): a Guest gets the generic 417, the reason only the audit line's class; the savepoint
 		# keeps the code usable (the request's own rollback ends the rest)
 		frappe.db.rollback(save_point="bpt_aktivasi_akun")
@@ -541,6 +557,25 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 	return jawab
 
 
+def siapkan_spbe(spbe: str, nama: str) -> tuple[str, str, str]:
+	"""A PC SPBE's account (Phase 4 Task 1), made by `aktivasi`: a Website User `spbe-<SPBE kode>-<nama>@mesin.invalid`
+	(the slugs of `mesin._slug`, at most `mesin.EMAIL_MAKS`) with exactly the role PERAN_SPBE, no Plant Floor
+	(`bpt_mesin_bpt` empty), no password; returns (email, key, secret). Create only: an existing e-mail is refused.
+	No file, no commit (the caller owns the transaction), never whitelisted. The user-making part is
+	`mesin._buat_akun`, shared with `mesin.siapkan_mesin`."""
+	from bpt import mesin
+
+	if replikasi.mode() not in mesin.MODE_MESIN:
+		frappe.throw("Akun PC SPBE hanya untuk bpt_mode tunggal atau sumber.", frappe.ValidationError)
+	kode = isinstance(spbe, str) and frappe.db.get_value("SPBE", spbe, "kode")
+	if not kode or not mesin._slug(kode):
+		frappe.throw("SPBE tidak ada atau belum punya kode.", frappe.ValidationError)
+	if not mesin._slug(nama):
+		frappe.throw("Nama PC kosong: pakai huruf, angka atau tanda minus.", frappe.ValidationError)
+	email = mesin._email(kode, nama, "spbe")
+	return mesin._buat_akun(email, f"PC SPBE {kode} {mesin._slug(nama)}", PERAN_SPBE, False, None)
+
+
 # ---------- the device check, lapor, perpanjang, cabut ----------
 
 
@@ -556,7 +591,10 @@ def jaga(jenis: str | None = None) -> frappe._dict:
 	pc = frappe.db.get_value(
 		DOCTYPE,
 		{"user": info["user"]},
-		["name", "user", "jenis", "plant_floor", "status", "sidik", "sidik_lama", "sidik_lama_sampai", "sertifikat_sampai"],
+		[
+			*("name", "user", "jenis", "plant_floor", "spbe", "status"),
+			*("sidik", "sidik_lama", "sidik_lama_sampai", "sertifikat_sampai"),
+		],
 		as_dict=True,
 	)
 	if not pc:
@@ -565,7 +603,8 @@ def jaga(jenis: str | None = None) -> frappe._dict:
 		replikasi.tolak_terbatas("perangkat:status", **info)
 	if jenis is not None and pc.jenis != jenis:
 		replikasi.tolak_terbatas("perangkat:jenis", **info)
-	if frappe.db.get_value("Plant Floor", pc.plant_floor, "bpt_nonaktif"):
+	# a SPBE PC has no Plant Floor (Phase 4 Task 1): no bengkel to be deactivated
+	if pc.plant_floor and frappe.db.get_value("Plant Floor", pc.plant_floor, "bpt_nonaktif"):
 		replikasi.tolak_terbatas("perangkat:nonaktif", **info)
 	s = perangkat_gerbang.sidik()  # through the module: the checks swap it (`_sidik_uji`)
 	sama = lambda a: bool(s and a) and hmac.compare_digest(s.encode(), a.encode())  # noqa: E731
@@ -585,6 +624,7 @@ def jaga(jenis: str | None = None) -> frappe._dict:
 		user=pc.user,
 		jenis=pc.jenis,
 		plant_floor=pc.plant_floor,
+		spbe=pc.spbe,
 		lama=lama,
 		sidik=pc.sidik,
 		sertifikat_sampai=pc.sertifikat_sampai,
@@ -1104,6 +1144,15 @@ def _sidik_pem(pem: str) -> str:
 	).hexdigest()
 
 
+def _spbe_uji(kode: str = "CEK-SPBE-3", mor: str = "MOR 3") -> str:
+	"""For checks: a SPBE row `kode` (made inside the caller's rollback when missing); returns its name."""
+	if not frappe.db.exists("SPBE", kode):
+		frappe.get_doc({"doctype": "SPBE", "kode": kode, "nama_spbe": f"SPBE Uji {kode}", "mor": mor}).insert(
+			ignore_permissions=True
+		)
+	return kode
+
+
 def _check_umur() -> str:
 	"""A PC's life after activation (Task 2.3a; contract sections 1.4, 3, 4; Review Focus 2, 3, 5 of the Phase 2
 	plan): the device check `jaga` in every device method, `lapor`, `perpanjang` with its overlap window, `cabut`.
@@ -1167,7 +1216,7 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 		return csr
 
 	def aktif(jenis):
-		t = frappe._dict(tambah(pf, jenis))
+		t = frappe._dict(tambah(pf if jenis == "Mesin" else _spbe_uji(), jenis))
 		frappe.set_user("Guest")
 		try:
 			with _gerbang_uji(gerbang):
@@ -1247,6 +1296,18 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 		e = _harus(lambda: sebagai(m.user, m.sidik, kirim_kosong), frappe.ValidationError, "Parameter tidak valid")
 		assert type(e) is frappe.ValidationError, f"tunggal: mesin.kirim refused by {type(e).__name__} {e}"
 		ditolak("perangkat:mode", m.user, m.sidik, lapor_m())
+		ditolak("perangkat:mode", s.user, s.sidik, lambda: jaga("SPBE"))  # no tunggal path (contract 1.4)
+
+	# a Mesin row needs its BPT: plant_floor is mandatory for Mesin only (a SPBE row has none, Phase 4 Task 1)
+	asal = frappe.flags.bpt_perangkat
+	frappe.flags.bpt_perangkat = True
+	try:
+		_harus(
+			lambda: frappe.get_doc({"doctype": DOCTYPE, "jenis": "Mesin"}).insert(ignore_permissions=True),
+			frappe.MandatoryError,
+		)
+	finally:
+		frappe.flags.bpt_perangkat = asal
 
 	# lapor fields
 	for apa, kw in (
@@ -1336,7 +1397,8 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 	try:
 		ditolak("perangkat:nonaktif", m.user, sidik4, lapor_m())
 		ditolak("perangkat:nonaktif", m.user, sidik4, lambda: perpanjang(csr=csr_baru()))
-		ditolak("perangkat:nonaktif", s.user, s.sidik, lambda: spbe.kirim(versi=1, kejadian=[]))
+		# a SPBE PC belongs to a SPBE, not this bengkel: its deactivation leaves the PC alone
+		assert sebagai(s.user, s.sidik, lambda: jaga("SPBE")).spbe == _spbe_uji(), "a SPBE PC followed a bengkel"
 		bersih()
 		ditolak("perangkat:nonaktif", m.user, sidik4, kirim_kosong)
 	finally:
@@ -1634,8 +1696,8 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	def gagal_ip() -> int:
 		return int(frappe.cache.get(_kunci_gagal("ip:" + IP_UJI)) or 0)
 
-	def baru(jenis="Mesin"):
-		t = frappe._dict(tambah(pf, jenis))
+	def baru(jenis="Mesin", lokasi=pf):
+		t = frappe._dict(tambah(lokasi, jenis))
 		kode_terbit.append(t.kode)
 		return t
 
@@ -1785,12 +1847,36 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	a3 = panggil(kode=t3.kode, jenis="Mesin", csr=_csr_uji("rsa3072")[1])
 	assert status(t3.nama) == "Aktif" and a3.nama == t3.nama, status(t3.nama)
 
-	# spbe
-	t4 = baru("SPBE")
+	# spbe (Phase 4 Task 1): a SPBE PC belongs to a SPBE, not a bengkel; its account needs no Plant Floor
+	kode_spbe = _spbe_uji()
+	for apa, lokasi in (("a Plant Floor", pf), ("a missing SPBE", "TIDAK-ADA"), ("a list", [kode_spbe])):
+		e = _harus(lambda: tambah(lokasi, "SPBE"), bengkel.Salah)
+		assert e.field == "lokasi", f"SPBE on {apa} refused on {e.field!r}"
+	t4 = baru("SPBE", kode_spbe)
+	row = frappe.db.get_value(DOCTYPE, t4.nama, "*", as_dict=True)
+	assert (row.jenis, row.spbe, row.plant_floor) == ("SPBE", kode_spbe, None), row
 	a4 = panggil(kode=t4.kode, jenis="SPBE", csr=_csr_uji("ec")[1])
 	pengguna = frappe.db.get_value(DOCTYPE, t4.nama, "user")
-	assert a4.jenis == "SPBE" and pengguna == f"spbe-smd-{t4.nama.lower()}@mesin.invalid", pengguna
+	assert a4.jenis == "SPBE" and pengguna == f"spbe-cek-spbe-3-{t4.nama.lower()}@mesin.invalid", pengguna
 	assert akun.peran_user(pengguna) == {PERAN_SPBE}, akun.peran_user(pengguna)
+	assert not frappe.db.get_value("User", pengguna, "bpt_mesin_bpt"), "a SPBE PC's account got a BPT"
+	frappe.set_user(pengguna)
+	try:
+		with _gerbang_uji(gerbang), _sidik_uji(_sidik_pem(a4.sertifikat)):
+			j = jaga("SPBE")
+	finally:
+		frappe.set_user("Administrator")
+	assert (j.nama, j.spbe, j.jenis, j.user) == (t4.nama, kode_spbe, "SPBE", pengguna) and not j.plant_floor, j
+	assert "name" not in j, f"jaga answers a `name` key: {list(j)}"
+	# its e-mail already taken: the generic 417, not counted, the code still waiting
+	reset()
+	t9 = baru("SPBE", kode_spbe)
+	frappe.get_doc(
+		{"doctype": "User", "email": f"spbe-cek-spbe-3-{t9.nama.lower()}@mesin.invalid", "first_name": "Uji",
+		"user_type": "Website User", "send_welcome_email": 0}
+	).insert(ignore_permissions=True)
+	e = _harus(lambda: panggil(kode=t9.kode, jenis="SPBE", csr=_csr_uji("ec")[1]), frappe.ValidationError, TEKS_GAGAL)
+	assert "@" not in str(e) and status(t9.nama) == STATUS[0] and gagal_ip() == 0, f"a taken SPBE e-mail: {e}"
 
 	# no account for the PC (a BPT without a code; Phase 2 final review B): siapkan_mesin's text names the BPT's
 	# state or an e-mail, so a Guest gets the generic 417 instead, not counted, and the code stays usable

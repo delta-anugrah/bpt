@@ -1,0 +1,230 @@
+{
+ "actions": [],
+ "autoname": "Prompt",
+ "creation": "2026-11-14 20:00:00.000000",
+ "description": "Data dari PC SPBE (kontrak SPBE v1); ditulis hanya oleh bpt.spbe.kirim, hanya dibaca di Desk.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "spbe",
+  "seq",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+  "flow",
+  "vehicle_id",
+  "crew_id",
+  "document_id",
+  "in_attempt_id",
+  "out_attempt_id",
+  "gate_in_at",
+  "gate_out_at",
+  "state",
+  "penanda",
+  "plate",
+  "vehicle_type",
+  "company_code",
+  "company_name",
+  "document_type",
+  "document_number",
+  "crew_code",
+  "langkah"
+ ],
+ "fields": [
+  {
+   "fieldname": "spbe",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "SPBE",
+   "options": "SPBE",
+   "read_only": 1
+  },
+  {
+   "fieldname": "seq",
+   "fieldtype": "Int",
+   "label": "Seq",
+   "read_only": 1
+  },
+  {
+   "fieldname": "created_at",
+   "fieldtype": "Datetime",
+   "label": "Dibuat",
+   "read_only": 1
+  },
+  {
+   "fieldname": "updated_at",
+   "fieldtype": "Datetime",
+   "label": "Diubah",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deleted_at",
+   "fieldtype": "Datetime",
+   "label": "Dihapus",
+   "read_only": 1
+  },
+  {
+   "fieldname": "flow",
+   "fieldtype": "Select",
+   "label": "Alur",
+   "options": "\nRECEIVING\nDISPATCH",
+   "read_only": 1
+  },
+  {
+   "fieldname": "vehicle_id",
+   "fieldtype": "Data",
+   "label": "ID kendaraan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "crew_id",
+   "fieldtype": "Data",
+   "label": "ID awak",
+   "read_only": 1
+  },
+  {
+   "fieldname": "document_id",
+   "fieldtype": "Data",
+   "label": "ID dokumen",
+   "read_only": 1
+  },
+  {
+   "fieldname": "in_attempt_id",
+   "fieldtype": "Data",
+   "label": "ID percobaan masuk",
+   "read_only": 1
+  },
+  {
+   "fieldname": "out_attempt_id",
+   "fieldtype": "Data",
+   "label": "ID percobaan keluar",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gate_in_at",
+   "fieldtype": "Datetime",
+   "label": "Masuk gerbang",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gate_out_at",
+   "fieldtype": "Datetime",
+   "label": "Keluar gerbang",
+   "read_only": 1
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "label": "Keadaan",
+   "options": "\nIN_SITE\nCOMPLETED\nCANCELLED",
+   "read_only": 1
+  },
+  {
+   "fieldname": "penanda",
+   "fieldtype": "Small Text",
+   "label": "Penanda",
+   "read_only": 1
+  },
+  {
+   "fieldname": "plate",
+   "fieldtype": "Data",
+   "label": "Pelat",
+   "read_only": 1
+  },
+  {
+   "fieldname": "vehicle_type",
+   "fieldtype": "Select",
+   "label": "Jenis kendaraan",
+   "options": "\nSKID_TANK\nAGENT_TRUCK",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company_code",
+   "fieldtype": "Data",
+   "label": "Kode perusahaan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company_name",
+   "fieldtype": "Data",
+   "label": "Nama perusahaan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Select",
+   "label": "Jenis dokumen",
+   "options": "\nSPA\nLO\nDO\nSPP\nBPPK",
+   "read_only": 1
+  },
+  {
+   "fieldname": "document_number",
+   "fieldtype": "Data",
+   "label": "Nomor dokumen",
+   "read_only": 1
+  },
+  {
+   "fieldname": "crew_code",
+   "fieldtype": "Data",
+   "label": "Kode awak",
+   "read_only": 1
+  },
+  {
+   "fieldname": "langkah",
+   "fieldtype": "Table",
+   "label": "Langkah",
+   "options": "Langkah Kunjungan",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-11-14 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Kunjungan SPBE",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "create": 0,
+   "write": 0,
+   "delete": 0,
+   "export": 0,
+   "print": 0,
+   "email": 0,
+   "share": 0
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina",
+   "create": 0,
+   "write": 0,
+   "delete": 0,
+   "export": 0,
+   "print": 0,
+   "email": 0,
+   "share": 0
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina MOR",
+   "create": 0,
+   "write": 0,
+   "delete": 0,
+   "export": 0,
+   "print": 0,
+   "email": 0,
+   "share": 0
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

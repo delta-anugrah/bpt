@@ -134,15 +134,24 @@ def siapkan_mesin(plant_floor: str, nama: str, rotasi: bool, peran: str = PERAN)
 	deletes any password and ends every session, so the old key dies with the new one saved.
 	`peran` is the account's one role: `PERAN` (e-mail `mesin-...`) or a PC SPBE's `perangkat.PERAN_SPBE` (`spbe-...`,
 	integrasi-lokasi Phase 2); any other role is refused."""
-	from frappe.sessions import clear_sessions
-	from frappe.utils.password import delete_all_passwords_for
-
 	from bpt import perangkat
 
 	awalan = {PERAN: "mesin", perangkat.PERAN_SPBE: "spbe"}.get(peran)
 	if not awalan:
 		frappe.throw("Peran akun mesin tidak dikenal.", frappe.ValidationError)
 	kode, email = _alamat(plant_floor, nama, awalan)
+	label = "Mesin" if peran == PERAN else "PC SPBE"
+	return _buat_akun(email, f"{label} {kode} {_slug(nama)}", peran, rotasi, plant_floor)
+
+
+def _buat_akun(
+	email: str, nama_depan: str, peran: str, rotasi: bool, plant_floor: str | None
+) -> tuple[str, str, str]:
+	"""The user-making part shared by `siapkan_mesin` and `perangkat.siapkan_spbe` (a PC SPBE has no Plant Floor:
+	`plant_floor` None leaves `bpt_mesin_bpt` empty). Same rules as `siapkan_mesin`'s docstring; no file, no commit."""
+	from frappe.sessions import clear_sessions
+	from frappe.utils.password import delete_all_passwords_for
+
 	if len(email) > EMAIL_MAKS:
 		frappe.throw(f"Email mesin lebih dari {EMAIL_MAKS} karakter: pendekkan nama.", frappe.ValidationError)
 	ada = frappe.db.exists("User", email)
@@ -156,14 +165,13 @@ def siapkan_mesin(plant_floor: str, nama: str, rotasi: bool, peran: str = PERAN)
 		# rotating would strip other roles or move a machine to another BPT: never take over a real account
 		if (
 			akun.peran_user(email) != {peran}
-			or frappe.db.get_value("User", email, "bpt_mesin_bpt") != plant_floor
+			or (frappe.db.get_value("User", email, "bpt_mesin_bpt") or None) != (plant_floor or None)
 		):
 			frappe.throw(f"{email} sudah dipakai akun lain, pilih nama mesin lain.", frappe.ValidationError)
 		user = frappe.get_doc("User", email)
 	else:
 		user = frappe.new_doc("User")
-		label = "Mesin" if peran == PERAN else "PC SPBE"
-		user.update({"email": email, "first_name": f"{label} {kode} {_slug(nama)}", "send_welcome_email": 0})
+		user.update({"email": email, "first_name": nama_depan, "send_welcome_email": 0})
 	user.user_type = "Website User"
 	user.enabled = 1
 	user.set("roles", [{"role": peran}])
