@@ -156,8 +156,8 @@ on the diff.
     Langkah's own `has_permission` entry is a second layer Frappe does not call today. Tabung Dikirim's
     controller does the same. For every other child table (ERPNext's Delivery Note Item, Packed Item, Stock Entry
     Detail, ...) and for a name passed as `doc` (Frappe turns it into a `_dict`, whose missing `parent_doc` is None,
-    so `frappe.client.has_permission`/`frappe.realtime.has_permission` were an oracle), `saring` refuses a child
-    DocType (`frappe.is_table`) on the single-record doors `ANAK_METODE` (`frappe.client.get`, `has_permission`,
+    so `frappe.client.has_permission`/`frappe.realtime.has_permission` were an oracle), `saring` refuses a request
+    whose candidate DocType (`doctype`, or any `doc`'s, as `get_docinfo` judges `doc`) is a table (`frappe.is_table`) on the single-record doors `ANAK_METODE` (`frappe.client.get`, `has_permission`,
     `get_doc_permissions`, `load.getdoc`, `get_docinfo`, `realtime.has_permission`) and `ANAK_API` (v1
     `/api/resource/<child>/<name>`, v2 `/api/v2/document/<child>/<name>` and `/copy`); Desk reads child rows only
     through the parent form, and lists with `parent=` stay open. `peran._cek_anak` replays it (leak hunt 2026-11-14). `peran._cek_spbe` and

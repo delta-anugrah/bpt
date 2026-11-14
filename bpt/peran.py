@@ -292,12 +292,13 @@ def saring(*args, **kwargs):
 		# a doctype room's list_update carries every record's name and who saved it, of every BPT
 		if any(frappe.permissions.get_user_permissions(user).get(dt) for dt in DIATUR):
 			frappe.throw(TOLAK, frappe.PermissionError)
-	anak = None
+	anak = []
 	if method in ANAK_METODE:
-		anak = fd.get("doctype") or next((d.get("doctype") for d in _docs()), None)  # get_docinfo's `doc`
+		# every candidate: get_docinfo judges `doc` even when `doctype` names a parent
+		anak = [fd.get("doctype"), *(d.get("doctype") for d in _docs())]
 	elif kind == "api" and nama in ANAK_API:
-		anak = args.get("doctype")
-	if anak and frappe.is_table(str(anak)):
+		anak = [args.get("doctype")]
+	if any(dt and frappe.is_table(str(dt)) for dt in anak):
 		frappe.throw(TOLAK, frappe.PermissionError)
 	# a document's methods (e.g. Plant Floor.make_stock_entry fills any warehouse's qty) need write permission, also
 	# through REST: /api/v2/document/<dt>/<name>/method/<m>, and v1's run_method (GET runs it with read only)
@@ -697,10 +698,10 @@ def _cek_anak(minta):
 	m = "/api/method/"
 	for user in (mbd["operator"], mbd["pemilik"]):
 		assert MAX in frappe.get_roles(user) and boleh("Delivery Note", user=user), f"{user} must read DOs (Max)"
-		assert not sebagai(user, lambda: baca("Tabung Dikirim", dikirim["SMD"])), (
-			f"{user} opens SMD's Tabung Dikirim by frappe.client.get"
-		)
-		assert sebagai(user, lambda: baca("Tabung Dikirim", dikirim["MBD"])), f"{user} can't open its own Tabung Dikirim"
+		# the controllers' own load_from_db (muat_induk), behind saring's refusal
+		for dt, punya in (("Tabung Dikirim", dikirim), ("Jejak Proses Tabung", jejak)):
+			assert not sebagai(user, lambda: baca(dt, punya["SMD"])), f"{user} opens SMD's {dt} by frappe.client.get"
+			assert sebagai(user, lambda: baca(dt, punya["MBD"])), f"{user} can't open its own {dt}"
 		for dt, nama in (("Tabung Dikirim", dikirim["SMD"]), ("Delivery Note Item", item_smd),
 			("Jejak Proses Tabung", jejak["SMD"])):
 			assert sebagai(user, lambda: minta(m + "frappe.client.get", doctype=dt, name=nama)), (
@@ -715,6 +716,10 @@ def _cek_anak(minta):
 			(m + "frappe.realtime.has_permission", {"doctype": dt, "name": nama}),
 			(m + "frappe.desk.form.load.getdoc", {"doctype": dt, "name": nama}),
 			(m + "frappe.desk.form.load.get_docinfo", {"doctype": dt, "name": nama}),
+			# a parent in `doctype`, the child in `doc`: get_docinfo judges `doc`
+			(m + "frappe.desk.form.load.get_docinfo", {
+				"doctype": "Retest Tabung", "doc": frappe.as_json({"doctype": dt, "name": nama}),
+			}),
 			(m + "frappe.client.get/", {"doctype": dt, "name": nama}),  # v1 drops what follows a "/"
 			("/api/method/run", {"cmd": "frappe.client.get", "doctype": dt, "name": nama}),
 			(f"/api/resource/{dt}/{nama}", {}),
