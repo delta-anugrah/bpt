@@ -2092,7 +2092,10 @@ def _tulis_baru(jalur: str, isi: str) -> None:
 def _uji_bersih_batas() -> None:
 	frappe.cache.delete_keys("bpt_perangkat_gagal:")
 	frappe.cache.delete_keys("bpt_perangkat_batas:")
-	frappe.cache.delete_keys("bpt_spbe_")  # spbe.kirim's call and daily counters
+	# spbe.kirim's counters of the test SPBEs (UJI-...) and their PC accounts (spbe-uji-...) only: a shared cloud's
+	# real daily caps stay
+	frappe.cache.delete_keys("bpt_spbe_batas:spbe-uji-")
+	frappe.cache.delete_keys("bpt_spbe_harian:UJI-")
 	replikasi.reset_tolak()
 
 

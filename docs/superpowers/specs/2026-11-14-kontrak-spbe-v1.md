@@ -326,7 +326,8 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 - values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`,
   `samples-rentang`, `flags-rentang`, ...); `teks-tidak-aman` (any text with `<`, `>`, a control character or a lone
   surrogate)
-- apply: `id-spbe-lain`, `induk-tidak-ada`, `validasi`
+- apply: `id-spbe-lain`, `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
+  50; an update of an existing row is fine), `validasi`
 
 ---
 

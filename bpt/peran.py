@@ -568,8 +568,9 @@ def kondisi_data_spbe(user=None, doctype=None) -> str:
 
 
 def kondisi_langkah(user=None) -> str:
-	"""permission_query_conditions of Langkah Kunjungan: Frappe lists a child table (`parent_doctype` given) after
-	checking only the parent's read, so its rows need the MOR rule of their visit (review of Phase 4 Task 1)."""
+	"""permission_query_conditions of Langkah Kunjungan, a second layer: Frappe's qb engine already scopes a child
+	list by the parent's conditions and a single row by `has_child_permission` on the parent; this holds the MOR rule
+	of the visit should Frappe go back to db_query, which checked only the parent's read (review of Phase 4 Task 1)."""
 	mor = mor_spbe(user or frappe.session.user)
 	if mor is None:
 		return ""
@@ -583,7 +584,8 @@ def kondisi_langkah(user=None) -> str:
 
 
 def boleh_spbe(doc, ptype=None, user=None) -> bool:
-	"""has_permission of SPBE, SPBE_DATA and Langkah Kunjungan (its visit's SPBE): the same rule per row."""
+	"""has_permission of SPBE, SPBE_DATA and Langkah Kunjungan (its visit's SPBE): the same rule per row. The
+	Langkah branch is a second layer: Frappe judges a child row by `has_child_permission` on its parent visit first."""
 	mor = mor_spbe(user or frappe.session.user)
 	if mor is None:
 		return True
@@ -696,7 +698,7 @@ SPBE_UJI = (  # (kode, MOR, a visit's name) of the two test SPBEs `_cek_spbe` in
 )
 
 
-def _cek_spbe(pemilik: str, operator: str):
+def _cek_spbe(pemilik: str, operator: str, minta=None):
 	"""SPBE data (Phase 4): Pertamina reads every SPBE and its visits, a MOR user its MOR's only (an empty
 	`bpt_mor`: none), owners and operators nothing. Writes inside _check's rollback."""
 	from bpt import setup
@@ -798,6 +800,61 @@ def _cek_spbe(pemilik: str, operator: str):
 	finally:
 		frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", mor, update_modified=False)
 	assert kondisi_data_spbe(setup.MOR_USER) == "1=0", "kondisi_data_spbe without a doctype must be 1=0"
+	_cek_spbe_pintu(nama_uji, minta)
+
+
+def _cek_spbe_pintu(nama_uji: list, minta):
+	"""Frappe's other list doors over the test rows of `_cek_spbe` (Phase 4 Task 2 review, extra 6): a child list of
+	Jejak Proses Tabung, reportview's count, the sidebar's group-by count, a child get_value, the doctype-wide room.
+	Each guards against a Frappe change (e.g. back to db_query, which checked only the parent's read)."""
+	from frappe.client import get_list, get_value
+	from frappe.desk.listview import get_group_by_count
+	from frappe.desk.reportview import get_count
+
+	from bpt import setup
+
+	situs = {s["kode"]: s for s in setup.SITUS}
+	rtb = {k: frappe.db.get_value("Retest Tabung", {"plant_floor": situs[k]["pf"]}, "name") for k in ("SMD", "MBD")}
+	assert all(rtb.values()), f"no SMD or MBD retest: run bpt.setup.seed_demo first ({rtb})"
+	mor_spbe_3 = set(frappe.get_all("SPBE", filters={"mor": "MOR 3"}, pluck="name"))
+
+	def sebagai(user, fungsi):
+		frappe.set_user(user)
+		try:
+			return fungsi()
+		finally:
+			frappe.set_user("Administrator")
+			frappe.local.form_dict = frappe._dict()
+
+	for user, kode in ((situs["MBD"]["operator"], "MBD"), (setup.MOR_USER, "SMD")):
+		induk = sebagai(user, lambda: {r["parent"] for r in get_list(
+			"Jejak Proses Tabung", parent="Retest Tabung", fields=["parent"],
+			filters={"parent": ("in", list(rtb.values()))}, limit_page_length=0,
+		)})
+		assert induk == {rtb[kode]}, f"{user} lists Jejak rows of {induk}, want only {rtb[kode]}"
+
+	def hitung():
+		frappe.local.form_dict = frappe._dict(doctype="Kunjungan SPBE", filters=json.dumps({"name": ["in", nama_uji]}))
+		return get_count()
+
+	assert sebagai(setup.MOR_USER, hitung) == 1, "mor3's reportview count holds another MOR's visit"
+	grup = sebagai(setup.MOR_USER, lambda: get_group_by_count("Kunjungan SPBE", "[]", "spbe"))
+	assert {g["name"] for g in grup} <= mor_spbe_3 and "CEK-SPBE-3" in {g["name"] for g in grup}, (
+		f"mor3's group-by count holds another MOR's SPBE: {grup}"
+	)
+	lain = sebagai(setup.MOR_USER, lambda: get_value(
+		"Langkah Kunjungan", "name", {"parent": SPBE_UJI[0][2]}, parent="Kunjungan SPBE"
+	))
+	assert not lain, f"mor3 reads MOR 1's visit step by get_value: {lain}"
+	if minta:
+		frappe.set_user(setup.MOR_USER)
+		try:
+			assert minta("/api/method/frappe.realtime.has_permission", doctype="Kunjungan SPBE", name=""), (
+				"mor3 may join the doctype-wide Kunjungan SPBE room"
+			)
+		finally:
+			frappe.set_user("Administrator")
+			frappe.local.form_dict = frappe._dict()
 
 
 def _check():
@@ -1284,7 +1341,7 @@ def _check():
 		perusahaan.save()
 		assert MAX in frappe.get_roles(mbd["pemilik"]) and MAX in frappe.get_roles(mbd["operator"]), "Max not given back"
 		_cek_nonaktif(situs["SMD"]["pf"], setup.PERTAMINA_USER)
-		_cek_spbe(situs["SMD"]["pemilik"], situs["SMD"]["operator"])
+		_cek_spbe(situs["SMD"]["pemilik"], situs["SMD"]["operator"], minta)
 	finally:
 		frappe.set_user("Administrator")
 		frappe.local.form_dict = frappe._dict()

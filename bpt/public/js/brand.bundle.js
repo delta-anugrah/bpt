@@ -48,25 +48,6 @@ frappe.utils.get_desktop_icon = function (label, variant) {
 		return `/${url}?v=${frappe.boot.bpt_ikon_versi}`;
 	return get_desktop_icon.call(this, label, variant);
 };
-// Desktop icons not built yet (Data Kendaraan, Abel 2026-11-09): greyed with a "Segera Hadir" badge and not clickable
-// (bpt_theme.bundle.css, keyed on the same labels). They have no route, so the search bar and the sidebar's Workspaces
-// menu, which read frappe.boot.desktop_icons too, leave them out.
-const SEGERA = ["Vehicle Data"];
-document.documentElement.style.setProperty("--bpt-segera", JSON.stringify(__("Coming Soon")));
-const tanpaSegera = (fn) =>
-	function (...a) {
-		const asli = frappe.boot.desktop_icons;
-		frappe.boot.desktop_icons = (asli || []).filter((i) => !SEGERA.includes(i.label));
-		try {
-			return fn.apply(this, a);
-		} finally {
-			frappe.boot.desktop_icons = asli;
-		}
-	};
-if (frappe.search?.utils?.get_desktop_icons)
-	frappe.search.utils.get_desktop_icons = tanpaSegera(frappe.search.utils.get_desktop_icons);
-const SH = frappe.ui.SidebarHeader?.prototype;
-if (SH?.fetch_related_icons) SH.fetch_related_icons = tanpaSegera(SH.fetch_related_icons);
 
 // A Tree view (Gudang) or a page picks the first sidebar that lists it, so Stock → Gudang jumped to the BPT sidebar.
 // Keep the current sidebar when it lists the route too, as Frappe already does for lists and forms.

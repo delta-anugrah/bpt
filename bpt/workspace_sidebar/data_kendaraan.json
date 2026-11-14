@@ -1,0 +1,41 @@
+{
+ "app": "bpt",
+ "creation": "2026-11-14 12:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Workspace Sidebar",
+ "header_icon": "truck",
+ "idx": 0,
+ "items": [
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "truck",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Data Kendaraan",
+   "link_to": "data-kendaraan",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "map-pin",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "SPBE",
+   "link_to": "SPBE",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-11-14 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Data Kendaraan",
+ "owner": "Administrator",
+ "standard": 1,
+ "title": "Data Kendaraan"
+}

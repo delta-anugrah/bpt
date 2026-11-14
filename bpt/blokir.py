@@ -32,7 +32,7 @@ MODUL = (
 	"Automation", "Custom", "Integrations", "Website", "Workflow",
 )
 # sidebars (and their icons) that stay; every other sidebar's doctypes, reports, pages and workspaces are blocked
-SIDEBAR_TETAP = ("BPT", "Laporan", "Alokasi", "Pengguna", "Manufacturing", "Stock", "System", "Users")
+SIDEBAR_TETAP = ("BPT", "Laporan", "Alokasi", "Pengguna", "Data Kendaraan", "Manufacturing", "Stock", "System", "Users")
 # never blocked, even inside a blocked module or sidebar
 BOLEH = {
 	# what BPT works with

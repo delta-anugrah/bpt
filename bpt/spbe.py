@@ -51,6 +51,7 @@ JENIS = {
 }
 ANAK = ("bongkar", "qc")  # child rows of their visit (table field `langkah`)
 INDUK = "Kunjungan SPBE"
+LANGKAH_MAKS = 50  # child rows per visit; a new one past it is `langkah-penuh` (permanent)
 KUNCI_KEJADIAN = frozenset(("event_id", "seq", "jenis", "data"))
 
 # (spec, required) per wire key; contract sections 2 and 4
@@ -437,8 +438,14 @@ def _tulis_anak(jaga: frappe._dict, d: dict) -> str:
 		raise _Tolak("induk-tidak-ada")
 	doc = frappe.get_doc(INDUK, induk)
 	nilai.update(jenis=d["jenis"], id_sumber=d["id"], seq=d["seq"])
+	# shortcut: a child id reappearing under another visit is added again, not moved, and a child whose jenis changes
+	# keeps the old jenis' fields; spbe-gate never does either, revisit if it starts to
 	row = next((r for r in doc.langkah if r.id_sumber == d["id"]), None)
 	if row is None:
+		if len(doc.langkah) >= LANGKAH_MAKS:
+			# one visit's record must stay far under the copy's page cap (salinan.UKURAN_MAKS), else `tarik`
+			# answers terlalu-besar forever and the copy's puller stops for everything (leak-hunter, Task 3)
+			raise _Tolak("langkah-penuh")
 		doc.append("langkah", nilai)
 	elif _lebih_baru(d, row):
 		row.update(nilai)
@@ -500,7 +507,11 @@ def proses(jaga: frappe._dict, kejadian: list) -> list[dict]:
 		elif not alasan and d["seq"] in sq:
 			alasan = "seq-ganda"
 		if alasan:
-			hasil[i] = {"event_id": gema, "hasil": "tolak", "alasan": alasan}
+			# kept in seq order (contract 3.3): after the first temporary code it is `tunda`, never looked at; an
+			# item without a usable seq sorts first and keeps its permanent code
+			seq = k.get("seq") if type(k) is dict else None
+			seq = seq if type(seq) is int and 1 <= seq <= SEQ_MAKS else 0
+			siap.append((seq, i, {"event_id": gema, "tolak": alasan}))
 			continue
 		ev.add(d["event_id"])
 		sq.add(d["seq"])
@@ -512,6 +523,8 @@ def proses(jaga: frappe._dict, kejadian: list) -> list[dict]:
 	for _, i, d in sorted(siap, key=lambda x: x[:2]):
 		if sementara:
 			jadi, alasan = "tolak", "tunda"
+		elif "tolak" in d:
+			jadi, alasan = "tolak", d["tolak"]
 		elif d["updated_at"] > depan:
 			jadi, alasan = "tolak", "waktu-depan"
 		elif harian >= jaga.harian:
@@ -592,6 +605,200 @@ def _kirim(versi, kejadian):
 		if dipegang:
 			mesin._lepas_kunci(kunci)  # the named lock never outlives the batch
 	return {"versi": VERSI, "id": jaga.id, "hasil": hasil}
+
+
+# ---------- Data Kendaraan (the page `data-kendaraan`) ----------
+
+PERAN_DATA = ("System Manager", "Pertamina", "Pertamina MOR")  # the page's and the icon's roles
+KUNJUNGAN_MAKS = 200  # newest visits by gate_in_at
+KENDARAAN_MAKS = 500
+KOLOM_KUNJUNGAN = (
+	*("name", "plate", "company_name", "vehicle_type", "state", "gate_in_at", "gate_out_at"),
+	*("document_type", "document_number", "penanda", "in_attempt_id", "out_attempt_id"),
+)
+
+
+@frappe.whitelist(methods=["GET"])
+def data(spbe: str | None = None) -> dict:
+	"""One SPBE's visits (with their overrides) and vehicles for the Data Kendaraan page. Every read is
+	`frappe.get_list`, so `peran.kondisi_spbe`/`kondisi_data_spbe` scope it (Pertamina every SPBE, a MOR user its
+	MOR's). A `spbe` the user cannot read answers the same shape with empty lists, never an error. Values come back
+	as stored (`&`, quotes): the page escapes them."""
+	if not set(frappe.get_roles()) & set(PERAN_DATA):
+		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
+	daftar = frappe.get_list("SPBE", fields=["name", "nama_spbe", "mor"], order_by="name asc", limit_page_length=0)
+	nama = {s.name for s in daftar}
+	if spbe in (None, ""):
+		pilih = daftar[0].name if daftar else None
+	else:
+		pilih = spbe if isinstance(spbe, str) and spbe in nama else None
+	hasil = {"spbe": daftar, "pilih": pilih, "kunjungan": [], "kendaraan": []}
+	if not pilih:
+		return hasil
+	kunjungan = frappe.get_list(
+		"Kunjungan SPBE",
+		filters={"spbe": pilih},
+		fields=list(KOLOM_KUNJUNGAN),
+		order_by="gate_in_at desc",
+		limit_page_length=KUNJUNGAN_MAKS,
+	)
+	upaya = {a for k in kunjungan for a in (k.in_attempt_id, k.out_attempt_id) if a}
+	per_upaya: dict[str, list] = {}
+	if upaya:
+		for o in frappe.get_list(
+			"Override SPBE",
+			filters={"spbe": pilih, "attempt_id": ("in", list(upaya))},
+			fields=["attempt_id", "hold_code", "action"],
+			order_by="creation asc",
+			limit_page_length=0,
+		):
+			per_upaya.setdefault(o.attempt_id, []).append({"hold_code": o.hold_code, "action": o.action})
+	for k in kunjungan:
+		k["override"] = per_upaya.get(k.pop("in_attempt_id"), []) + per_upaya.get(k.pop("out_attempt_id"), [])
+	hasil["kunjungan"] = kunjungan
+	hasil["kendaraan"] = frappe.get_list(
+		"Kendaraan SPBE",
+		filters={"spbe": pilih},
+		fields=["plate_display", "company_name", "type", "status", "kir_valid_until"],
+		order_by="plate_display asc",
+		limit_page_length=KENDARAAN_MAKS,
+	)
+	return hasil
+
+
+# ---------- dev helpers (bench only, never whitelisted) ----------
+
+
+def siapkan_uji(kode: str, mor: str, keluar: str) -> dict:
+	"""A test SPBE PC on the cloud without an activation (e2e check 11): the SPBE row if missing, its Perangkat Lokasi
+	row (jenis SPBE, Aktif), its Gate SPBE account, the row's `sidik` from a fresh test certificate. Writes `keluar`
+	(`key:secret`, 0600, a new file) and `keluar + ".sertifikat"` (the escaped PEM), commits; returns {spbe, perangkat,
+	user}, never the secret. Mode sumber only (`kirim` works nowhere else), site guard `perangkat._uji_boleh()`.
+	bench --site cloud.localhost execute bpt.spbe.siapkan_uji --kwargs "{'kode': 'UJI-SPBE1', 'mor': 'MOR 3', 'keluar': '<f>'}" """
+	import os
+
+	from bpt import perangkat, perangkat_gerbang
+
+	perangkat._uji_boleh()
+	assert replikasi.mode() == "sumber", "siapkan_uji runs in mode sumber only"
+	assert re.fullmatch(r"UJI-[A-Z0-9-]{1,16}", kode or ""), f"a test SPBE's code is UJI-..., not {kode!r}"
+	for jalur in (keluar, keluar + ".sertifikat"):
+		assert not os.path.lexists(jalur), f"{jalur} exists: name a new file"
+	frappe.set_user("Administrator")
+	perangkat._spbe_uji(kode, mor)
+	sertifikat = perangkat_gerbang._sertifikat_uji()
+	asal = frappe.flags.bpt_perangkat
+	frappe.flags.bpt_perangkat = True
+	try:
+		row = frappe.get_doc(
+			{"doctype": perangkat.DOCTYPE, "jenis": "SPBE", "spbe": kode, "plant_floor": None, "status": "Menunggu aktivasi"}
+		).insert(ignore_permissions=True)
+		email, key, secret = perangkat.siapkan_spbe(kode, row.name)
+		row.status, row.user = "Aktif", email
+		row.sidik = _sidik_dari(sertifikat)
+		row.save(ignore_permissions=True)
+	finally:
+		frappe.flags.bpt_perangkat = asal
+	# before the commit: a bad path leaves nothing
+	perangkat._tulis_baru(keluar, f"{key}:{secret}\n")
+	perangkat._tulis_baru(keluar + ".sertifikat", sertifikat)
+	# after `perangkat._uji_siapkan`, listed for `_uji_bersihkan` like `_uji_tambah`'s rows and SPBEs
+	folder = os.path.dirname(frappe.conf.get("bpt_ca_perangkat") or "")
+	if folder and os.path.exists(os.path.join(folder, perangkat.LAMA_UJI)):
+		perangkat._tambah_baris(os.path.join(folder, perangkat.BARIS_UJI), row.name)
+		perangkat._tambah_baris(os.path.join(folder, perangkat.SPBE_UJI), kode)
+	frappe.db.commit()
+	return {"spbe": kode, "perangkat": row.name, "user": email}
+
+
+def _sidik_dari(sertifikat: str) -> str:
+	"""`perangkat_gerbang.sidik()` of a request carrying this escaped PEM as X-BPT-Sertifikat."""
+	from bpt.replikasi import sumber
+
+	return sumber.sidik(sertifikat)
+
+
+def isi_uji(kode: str, mor: str, n: int = 1, perbarui: int = 0) -> dict:
+	"""Sample SPBE data in mode tunggal for the Desk test (`tools/kendaraan_desk.mjs`): the SPBE row if missing, then
+	`n` visits (a company named with `&`, its vehicle, the visit IN_SITE, a bongkar row) through `proses` with a hand-made
+	`jaga` (no HTTP: `kirim` has no tunggal path); with `perbarui` the newest visit of the SPBE turns COMPLETED (newer
+	`updated_at`, higher seq). Committed, `publish_spbe` sent. Returns the counts and the plates.
+	bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI1', 'mor': 'MOR 1'}" """
+	import uuid
+	from datetime import UTC
+	from datetime import datetime as dt
+
+	from bpt import perangkat
+
+	assert replikasi.mode() == "tunggal", "isi_uji runs in mode tunggal only (on the cloud a PC sends: spbe_tiruan.py)"
+	assert re.fullmatch(r"[A-Z0-9-]{1,20}", kode or ""), f"a test SPBE's code is letters, digits and -, not {kode!r}"
+	frappe.set_user("Administrator")
+	perangkat._spbe_uji(kode, mor)
+	frappe.db.commit()
+	jaga = frappe._dict(user="Administrator", spbe=kode, perangkat="", id=secrets.token_hex(8), harian=BATAS_HARIAN)
+	kini = dt.now(UTC)
+	t = kini.isoformat()
+	# rising across runs, like an outbox. shortcut: seconds, since the DocTypes' `seq` is an Int (32 bit) while the
+	# contract allows up to 2^53; until 2038, or until `seq` becomes a Long Int
+	seq = int(kini.timestamp())
+	uid = lambda: str(uuid.uuid4())  # noqa: E731
+	kejadian, pelat = [], []
+	if int(perbarui):
+		v = frappe.get_all(
+			INDUK, filters={"spbe": kode}, fields=["*"], order_by="gate_in_at desc", limit=1
+		)
+		assert v, f"no visit of {kode} to complete: run isi_uji without perbarui first"
+		v = v[0]
+		data = {k: v.get(GANTI_NAMA.get(k, k)) for k in (*UMUM, *SPEK["visit"])}
+		data.update(
+			id=v.name, state="COMPLETED", out_attempt_id=uid(), gate_out_at=t, updated_at=t,
+			created_at=_iso(v.created_at), gate_in_at=_iso(v.gate_in_at), deleted_at=None,
+			flags=[p for p in (v.penanda or "").split(",") if p],
+		)
+		data = {k: x for k, x in data.items() if x not in (None, "")}  # Frappe stores an empty Select as ""
+		kejadian.append({"event_id": uid(), "seq": seq, "jenis": "visit", "data": data})
+		pelat.append(v.plate)
+	for i in range(int(n) if not int(perbarui) else 0):
+		p = uid()
+		k = uid()
+		v = uid()
+		plat = f"B {secrets.randbelow(9000) + 1000} UJ{chr(65 + i % 26)}"
+		pelat.append(plat)
+		pt = {"company_code": "TRP-UJI", "company_name": "PT Uji & Angkut 'Gas'"}
+		umum = {"created_at": t, "updated_at": t}
+		kejadian += [
+			{"jenis": "perusahaan", "data": {"id": p, **umum, "code": "TRP-UJI", "name": pt["company_name"], "kind": "TRANSPORTER"}},
+			{"jenis": "kendaraan", "data": {
+				"id": k, **umum, "plate_display": plat, "plate_key": plat.replace(" ", ""), "type": "SKID_TANK",
+				"company_id": p, "status": "ACTIVE", "kir_valid_until": "2027-06-30", **pt,
+			}},
+			{"jenis": "visit", "data": {
+				"id": v, **umum, "flow": "RECEIVING", "vehicle_id": k, "in_attempt_id": uid(), "gate_in_at": t,
+				"state": "IN_SITE", "flags": [], "plate": plat, "vehicle_type": "SKID_TANK", **pt,
+			}},
+			{"jenis": "bongkar", "data": {
+				"id": uid(), **umum, "visit_id": v, "phase": "START", "level_pct": 80.0, "pressure_kgcm2": 7.0,
+				"temp_c": 30.0, "source": "MANUAL", "ts": t,
+			}},
+		]
+	for j, kej in enumerate(kejadian):
+		kej.setdefault("event_id", uid())
+		kej.setdefault("seq", seq + j)
+	jawab = proses(jaga, kejadian)
+	frappe.db.commit()  # proses's publish_spbe goes out here
+	jumlah = {h: sum(x["hasil"] == h for x in jawab) for h in ("baru", "sudah", "tolak")}
+	assert not jumlah["tolak"], f"isi_uji refused: {jawab}"
+	return {**jumlah, "pelat": pelat}
+
+
+def _iso(x) -> str | None:
+	"""A stored naive Datetime (site zone) as ISO 8601 with the zone, as a PC would send it."""
+	from zoneinfo import ZoneInfo
+
+	if not x:
+		return None
+	t = frappe.utils.get_datetime(x).replace(tzinfo=ZoneInfo(frappe.utils.get_system_timezone()))
+	return t.isoformat()
 
 
 # ---------- checks ----------
@@ -960,6 +1167,12 @@ def _uji_kirim(akun: list):
 	assert kode(proses(ja, depan)) == ["waktu-depan", "tunda", "tunda"]
 	assert jumlah() == n, "a batch after waktu-depan wrote rows"
 	assert satu(ja, contoh("perusahaan", updated_at=iso(kini + timedelta(minutes=4))))["hasil"] == "baru"
+	# tunda wins over a permanent code after the first temporary one (contract 3.3); before it the code stays
+	f1 = contoh("perusahaan", photo_ref="x")
+	dep = contoh("perusahaan", updated_at=iso(kini + timedelta(minutes=6)))
+	f2 = contoh("perusahaan", photo_ref="x")
+	tanpa_seq = {**contoh("perusahaan"), "seq": "9"}
+	assert kode(proses(ja, [f2, dep, tanpa_seq, f1])) == ["tunda", "waktu-depan", "seq-tipe", "field-asing"]
 
 	# ganda: one event_id twice, one seq twice
 	e1 = contoh("perusahaan")
@@ -980,6 +1193,15 @@ def _uji_kirim(akun: list):
 	u3 = lagi(u2, code="TRP-003")
 	assert kode(proses(ja, [u3, u1, u2])) == ["baru"] * 3
 	assert frappe.db.get_value("Perusahaan SPBE", u1["data"]["id"], ["code", "seq"]) == ("TRP-003", u3["seq"])
+
+	# langkah-penuh: a visit holds at most LANGKAH_MAKS child rows; an update of a held row still applies
+	ada = frappe.db.count("Langkah Kunjungan", {"parent": vid})
+	isi = [contoh("qc", visit_id=vid) for _ in range(LANGKAH_MAKS - ada + 1)]
+	assert kode(proses(ja, isi)) == ["baru"] * (LANGKAH_MAKS - ada) + ["langkah-penuh"]
+	assert frappe.db.count("Langkah Kunjungan", {"parent": vid}) == LANGKAH_MAKS
+	baru_qc = lagi(isi[0], samples=[{"weight_kg": 2.9, "leak_ok": False}], updated_at=iso(kini))
+	assert satu(ja, baru_qc)["hasil"] == "baru", "an update of a held child row was refused"
+	assert frappe.db.count("Langkah Kunjungan", {"parent": vid}) == LANGKAH_MAKS
 
 	# the publish: once per batch with a `baru`, on the SPBE's doc room
 	terbit, asli = [], utils.publish_spbe
@@ -1051,6 +1273,87 @@ def _uji_kirim(akun: list):
 		frappe.set_user("Administrator")
 		perangkat._harus(lambda: kirim(versi=1, kejadian=[p]), frappe.PermissionError, "Ditolak. ID")
 	assert not frappe.db.exists("Perusahaan SPBE", {"spbe": "CEK-B"}), "CEK-B holds rows it never sent"
+
+
+def _check_data() -> str:
+	"""`bench --site bpt.localhost execute bpt.spbe._check_data`: `data()` per role over `peran._cek_spbe`'s two test
+	SPBEs (CEK-SPBE-1 in MOR 1, CEK-SPBE-3 in MOR 3): Pertamina lists both, mor3 only its MOR's and an empty answer
+	for the other, an owner is refused; a company name with `&` and a quote comes back as stored. Rolled back."""
+	import uuid
+
+	from bpt import peran, setup
+
+	assert frappe.db.exists("User", setup.MOR_USER), f"no {setup.MOR_USER}: run bpt.setup.seed_demo first"
+	assert frappe.db.exists("DocType", "SPBE"), "no DocType SPBE: run bench --site bpt.localhost migrate"
+	pemilik = next(s["pemilik"] for s in setup.SITUS if s["kode"] == "SMD")
+	frappe.set_user("Administrator")
+	try:
+		for kode, mor, nama in peran.SPBE_UJI:
+			assert not frappe.db.exists("SPBE", kode), f"SPBE {kode} exists: delete the leftover test row"
+			frappe.get_doc({"doctype": "SPBE", "kode": kode, "nama_spbe": f"SPBE Uji {kode}", "mor": mor}).insert(
+				ignore_permissions=True
+			)
+			masuk = str(uuid.uuid4())
+			frappe.get_doc(
+				{
+					"doctype": INDUK, "name": nama, "spbe": kode, "flow": "RECEIVING", "state": "IN_SITE",
+					"plate": f"B 1 {kode[-1]}", "company_name": "PT A & B 'Jaya'", "vehicle_type": "SKID_TANK",
+					"gate_in_at": frappe.utils.now_datetime(), "in_attempt_id": masuk,
+				}
+			).insert(ignore_permissions=True)
+			frappe.get_doc(
+				{
+					"doctype": "Override SPBE", "name": str(uuid.uuid4()), "spbe": kode, "attempt_id": masuk,
+					"hold_code": "FACE_MISMATCH", "action": "ALLOW", "reason": "Dicek manual oleh petugas",
+					"lane_code": "IN-1",
+				}
+			).insert(ignore_permissions=True)
+			frappe.get_doc(
+				{
+					"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "plate_display": f"B 1 {kode[-1]}",
+					"company_name": "PT A & B 'Jaya'", "type": "SKID_TANK", "status": "ACTIVE",
+				}
+			).insert(ignore_permissions=True)
+
+		def sebagai(user, spbe=None):
+			frappe.set_user(user)
+			try:
+				return data(spbe)
+			finally:
+				frappe.set_user("Administrator")
+
+		kunci = {"spbe", "pilih", "kunjungan", "kendaraan"}
+		p = sebagai(setup.PERTAMINA_USER)
+		assert set(p) == kunci, p.keys()
+		assert {"CEK-SPBE-1", "CEK-SPBE-3"} <= {s.name for s in p["spbe"]}, "Pertamina must list every SPBE"
+		m = sebagai(setup.MOR_USER)
+		assert "CEK-SPBE-3" in {s.name for s in m["spbe"]} and {s.mor for s in m["spbe"]} == {"MOR 3"}, (
+			f"mor3 lists another MOR's SPBE: {m['spbe']} (restart bench start after a hooks.py edit?)"
+		)
+		m3 = sebagai(setup.MOR_USER, "CEK-SPBE-3")
+		assert m3["pilih"] == "CEK-SPBE-3" and len(m3["kunjungan"]) == 1 and len(m3["kendaraan"]) == 1, m3
+		k = m3["kunjungan"][0]
+		assert k.company_name == "PT A & B 'Jaya'", f"the company name came back changed: {k.company_name!r}"
+		assert k["override"] == [{"hold_code": "FACE_MISMATCH", "action": "ALLOW"}], k["override"]
+		assert "in_attempt_id" not in k and k.state == "IN_SITE", k
+		m1 = sebagai(setup.MOR_USER, "CEK-SPBE-1")
+		assert set(m1) == kunci and m1["kunjungan"] == [] and m1["kendaraan"] == [] and m1["pilih"] is None, m1
+		assert sebagai(setup.PERTAMINA_USER, "CEK-SPBE-1")["kunjungan"], "Pertamina must read MOR 1's visits"
+		frappe.set_user(pemilik)
+		try:
+			data()
+		except frappe.PermissionError:
+			frappe.clear_messages()
+		else:
+			raise AssertionError(f"{pemilik} read spbe.data")
+		finally:
+			frappe.set_user("Administrator")
+		assert frappe.allowed_http_methods_for_whitelisted_func[data] == ["GET"], "data must be GET only"
+		assert siapkan_uji not in frappe.whitelisted and isi_uji not in frappe.whitelisted, "dev helpers whitelisted"
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+	return "ok"
 
 
 def akun_peran(user: str) -> set:
