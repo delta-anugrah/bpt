@@ -1704,7 +1704,10 @@ def _check():
 	from bpt.setup import OPERATOR as operator
 	from bpt.setup import PERTAMINA_USER
 
-	lain = frappe.db.get_value("Plant Floor", {"bpt_kode": ("!=", "SMD")})
+	# a BPT outside SMD's MOR: _check_navigasi needs one mor3 may not read (MOR 3 has five sample BPTs)
+	mor = frappe.db.get_value("Plant Floor", pf, "bpt_mor")
+	lain = frappe.db.get_value("Plant Floor", {"bpt_kode": ("is", "set"), "bpt_mor": ("!=", mor)})
+	assert lain, "no BPT outside SMD's MOR: run bpt.setup.seed_demo first"
 	frappe.set_user(operator)  # an SMD operator: one BPT
 	try:
 		# BPT User's read grows with the app (stock, shipping); what stays out: no permission, or outside MODULES
