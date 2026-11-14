@@ -984,6 +984,20 @@ def _cek_spbe_pintu(nama_uji: list, minta):
 			assert minta("/api/method/frappe.realtime.has_permission", doctype="Kunjungan SPBE", name=""), (
 				"mor3 may join the doctype-wide Kunjungan SPBE room"
 			)
+
+			def ruang(nama):  # the SPBE's doc room (Data Kendaraan's live door): saring, then Frappe's own check
+				if minta("/api/method/frappe.realtime.has_permission", doctype="SPBE", name=nama):
+					return False
+				from frappe.realtime import has_permission as boleh_ruang
+
+				try:
+					return boleh_ruang("SPBE", nama)
+				except frappe.PermissionError:
+					frappe.clear_messages()
+					return False
+
+			assert not ruang("CEK-SPBE-1"), "mor3 may join MOR 1's SPBE doc room"
+			assert ruang("CEK-SPBE-3"), "mor3 can't join its own SPBE doc room"
 		finally:
 			frappe.set_user("Administrator")
 			frappe.local.form_dict = frappe._dict()

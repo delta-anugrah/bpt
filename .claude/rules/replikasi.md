@@ -272,9 +272,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `batas-harian`; else an upsert by `data.id` in its own savepoint (`mesin._simpan`'s retry: `bentrok` after
   `mesin.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; a stored
   `(updated_at, seq)` equal or newer `sudah`. `bongkar`/`qc` are `Langkah Kunjungan` rows of this SPBE's visit
-  (`induk-tidak-ada` otherwise), compared per `id_sumber`, at most `LANGKAH_MAKS` 50 per visit (a new row past it
+  (`induk-tidak-ada` otherwise), compared per `id_sumber`, at most `LANGKAH_MAKS` 40 per visit (a new row past it
   `langkah-penuh`, permanent; an update of a held row applies: one record must stay far under the copy's `UKURAN_MAKS`,
-  else `tarik` answers `terlalu-besar` for ever); the parent's `updated_at`/`seq` stay. `seq` is a Long Int (bigint) on every SPBE DocType, so the
+  else `tarik` answers `terlalu-besar` for ever, and within `periksa.ANAK_MAKS` 40, else the copy refuses the page
+  `anak-terlalu-banyak` and stops pulling; `spbe._check` asserts `LANGKAH_MAKS <= periksa.ANAK_MAKS`); the parent's `updated_at`/`seq` stay. `seq` is a Long Int (bigint) on every SPBE DocType, so the
   contract's 2^53 - 1 is stored exactly (`_check_kirim` case `seq-maks`); it is `tidak` in `skema`, never sent. Any `baru`:
   `utils.publish_spbe(spbe)` (event `bpt_spbe` on the SPBE's doc room, after commit). One audit line per batch in
   `logs/bpt.spbe.log`, never a payload. Writes are Documents only (`log._check` has no entry for it). Checks:

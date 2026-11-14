@@ -282,7 +282,8 @@ only with `tolak`. `id` is 16 lowercase hex, the audit line's id.
 
 ## 6. Where each jenis lands (bpt DocTypes) and what replicates
 
-Every row also gets `spbe` (Link SPBE, from Perangkat Lokasi `spbe`) and `seq` (Int, the last applied item's seq).
+Every row also gets `spbe` (Link SPBE, from Perangkat Lokasi `spbe`) and `seq` (Long Int, a bigint: the last applied
+item's seq, so 2^53 - 1 is stored exactly).
 Field names equal the wire keys, except: Frappe `name` = `data.id`; `flags` -> `penanda` (Small Text, comma-joined;
 `flags` clashes with Frappe's `Document.flags`); company `name` -> `nama`; a child row's `id` -> `id_sumber`;
 `samples` -> Long Text holding the compact JSON. Timestamps are Datetime(6) in the cloud's zone; decimals Float
@@ -328,7 +329,7 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
   `samples-rentang`, `flags-rentang`, ...); `teks-tidak-aman` (any text with `<`, `>`, a control character or a lone
   surrogate)
 - apply: `id-spbe-lain`, `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
-  50; an update of an existing row is fine), `validasi`
+  40; an update of an existing row is fine), `validasi`
 
 ---
 
@@ -641,4 +642,7 @@ The wire is unchanged, so this stays v1. What was corrected to match the code (P
 
 - 3.3: an item with no usable `seq` sorts first and keeps its permanent code, so it never hides behind a later item.
 - 7: `langkah-penuh` stays a permanent code. The agent (`agen-lokasi`) treats any non-temporary code as karantina (the
-  item is parked and alarmed, not retried), so a visit that holds 50 child rows parks the 51st.
+  item is parked and alarmed, not retried), so a visit that holds 40 child rows parks the 41st.
+- 7: the child cap is 40 per visit, not 50: the on-prem copy's page check (`periksa.ANAK_MAKS` 40) refuses a parent
+  with more child rows and would stop pulling everything; `spbe._check` asserts `LANGKAH_MAKS <= periksa.ANAK_MAKS`.
+- 6: `seq` is a Long Int (bigint) on every SPBE DocType, not an Int, so the contract's largest seq is stored exactly.

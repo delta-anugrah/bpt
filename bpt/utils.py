@@ -194,9 +194,12 @@ def _check():
 		frappe.db.rollback()
 	# SPBE (Phase 4): its name, code and city are drawn on Data Kendaraan and replicated; refused on save, swept
 	assert "SPBE" in NAMA_FIELD and "kode" in TEKS_FIELD.get("SPBE", ()), "SPBE missing from NAMA_FIELD/TEKS_FIELD"
-	spbe = frappe.get_all("SPBE", limit=1, pluck="name")
-	if spbe:
-		frappe.db.sql("update `tabSPBE` set kota = %s where name = %s", ("Kota & Co", spbe[0]))
-		assert ("SPBE", spbe[0]) in nama_tidak_aman(), "nama_tidak_aman misses a stored SPBE kota"
-		frappe.db.rollback()
+	# a throwaway SPBE inside the rollback, so the probe never skips on a site without SPBE rows
+	spbe = frappe.get_doc({
+		"doctype": "SPBE", "kode": "CEK-UTILS-SPBE", "nama_spbe": "SPBE Uji", "mor": "MOR 1", "kota": "Kota",
+	}).insert(ignore_permissions=True).name
+	frappe.db.sql("update `tabSPBE` set kota = %s where name = %s", ("Kota & Co", spbe))
+	assert ("SPBE", spbe) in nama_tidak_aman(), "nama_tidak_aman misses a stored SPBE kota"
+	frappe.db.rollback()
+	assert not frappe.db.exists("SPBE", spbe), "the throwaway SPBE survived the rollback"
 	return "ok"

@@ -51,7 +51,7 @@ JENIS = {
 }
 ANAK = ("bongkar", "qc")  # child rows of their visit (table field `langkah`)
 INDUK = "Kunjungan SPBE"
-LANGKAH_MAKS = 50  # child rows per visit; a new one past it is `langkah-penuh` (permanent)
+LANGKAH_MAKS = 40  # child rows per visit, at most periksa.ANAK_MAKS; a new one past it is `langkah-penuh` (permanent)
 KUNCI_KEJADIAN = frozenset(("event_id", "seq", "jenis", "data"))
 
 # (spec, required) per wire key; contract sections 2 and 4
@@ -471,7 +471,8 @@ def _terapkan(jaga: frappe._dict, d: dict) -> tuple[str, str | None]:
 				return "tolak", "bentrok"
 			continue
 		except frappe.QueryDeadlockError:
-			# InnoDB rolled the transaction back: it held this item only (every earlier `baru` was committed)
+			# InnoDB rolled the transaction back: it held this item and the row locks of earlier `sudah` items (every
+			# earlier `baru` was committed); releasing those is harmless, a `sudah` wrote nothing
 			frappe.db.rollback()
 			frappe.clear_messages()
 			if coba == mesin.TRIES:
@@ -862,6 +863,10 @@ def _check() -> str:
 	else:
 		print(f"spbe._check: {KONTRAK} not found, contract comparison skipped")
 	assert SEMENTARA == ("batas-harian", "bentrok", "waktu-depan", "tunda"), SEMENTARA
+	from bpt.replikasi import periksa
+
+	# a visit the cloud accepts must pass the copy's page check, else the copy stops pulling everything
+	assert LANGKAH_MAKS <= periksa.ANAK_MAKS, f"LANGKAH_MAKS {LANGKAH_MAKS} > periksa.ANAK_MAKS {periksa.ANAK_MAKS}"
 	for j, dt in JENIS.items():
 		meta = frappe.get_meta(dt)
 		for k in (*UMUM, *SPEK[j]):
