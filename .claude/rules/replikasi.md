@@ -57,7 +57,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `_comments`, `do_terakhir`, `warehouse`, costs, `operator`, ...) can never appear in `kolom()`.
 - SQL is generated: column names only from `kolom()` (backticked), values only as `%s` parameters, no `select *`.
   `REPLIKA` is in dependency order (links exist before the record). Replicated: Workstation Type, Plant Floor,
-  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung). Not: Downtime Entry (design rev 3: the copy has no downtime screen; the
+  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung), and since Phase 4 SPBE, then Perusahaan, Kendaraan,
+  Awak, Dokumen, Kunjungan (with Langkah Kunjungan), Transaksi and Override SPBE (`seq` is `tidak` on each). Not: Downtime Entry (design rev 3: the copy has no downtime screen; the
   Workstation's `status` and `bpt_mati_sejak` still replicate), Alokasi Tabung (the
   copy owns it and pushes it to the cloud, design §6.6: "Alokasi push" below) and Company (`bpt_paket`).
 - **`simpan(doctype, rekaman, oleh)`** is the on-prem writer: parameterised SQL upsert, never a Document. A controller
@@ -273,8 +274,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   the visit's `in_attempt_id`/`out_attempt_id`. The copy refreshes it too: `salinan.terapkan`'s result carries `spbe`
   (written SPBE rows and the `spbe` of written `peran.SPBE_DATA` rows, filled in `tulis_rekaman`), and `setelah_commit`
   calls `utils.publish_spbe` once per name. Checks `bpt.spbe._check_data`, `salinan._check_terapkan` (step 1b),
-  `tools/kendaraan_desk.mjs`. Dev helpers (bench only): `spbe.siapkan_uji` (cloud) and `spbe.isi_uji` (tunggal),
-  `tools/spbe_tiruan.py` (`tools.md`).
+  `tools/kendaraan_desk.mjs`. `data` leaves out rows with `deleted_at` (`HIDUP`). Dev helpers (bench only):
+  `spbe.siapkan_uji` (cloud) and `spbe.isi_uji` (tunggal, a `*.localhost` site or `bpt_cek_gerbang` 1 only: the demo
+  droplet is tunggal too), `tools/spbe_tiruan.py` (`tools.md`); e2e check 11 runs the whole path on two sites.
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated
   DocType) must call `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and
   `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a
@@ -336,7 +338,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   XORed into its parent's. Partition = `BIT_XOR` of its rows (order-free), sent as `[jumlah, 16 hex]`, `jumlah`
   counting parents. Partitions (`PARTISI`, exactly `REPLIKA`): total `""` for Workstation Type and Plant Floor (always
   present, `[0, "000…"]` when empty), `"<plant_floor>"` for Workstation, `"<MOD(CRC32(name), 64)>"` (`EMBER`) for
-  Tabung LPG, `"<plant_floor>|<YYYY-MM-DD>"` for Retest Tabung; a NULL plant_floor is "". Changing a formula, a
+  Tabung LPG, `"<plant_floor>|<YYYY-MM-DD>"` for Retest Tabung; a NULL plant_floor is "". SPBE is total `""`, the
+  seven SPBE data DocTypes `EMBER` like Tabung LPG. Known gap (marked shortcut in `cocok.PARTISI`): 64 buckets cap
+  a DocType at 64 x `DAFTAR_MAKS` (320k rows) before a bucket answers `partisi-besar`; Kunjungan and Transaksi SPBE
+  need date partitions before that. Changing a formula, a
   column in `kolom()` or `EMBER` changes every hash: cloud and copy must upgrade together. `cocok.urai` parses a
   partition key into a WHERE with `%s` only (ValueError on a key not of the DocType's shape).
 - **`ringkasan(versi, dari, sampai)`**: `cocok.ringkasan`, Retest Tabung only for `tanggal` in `[dari, sampai]`
@@ -610,7 +615,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   next batch (Task 2.3c); after a puller round the copy holds the Plant Floor, its 18 Workstations and the retest;
   a second, live PC posts, then "Nonaktifkan" disables the accounts and refuses that live PC's next batch, and the copy's BPT Live shows the "Nonaktif" badge. Its cleanup deletes
   the bengkel on the copy first (flag `bpt_replikasi`, not archived: 18 Workstations of ~160 would trip the archive
-  brake), then on the cloud. `crawl` also walks the cloud as that owner and operator and as a developer (System
+  brake), then on the cloud. Check 11 (SPBE data, Phase 4 Task 4, 2026-11-14): `spbe.siapkan_uji` makes the test SPBE
+  `UJI-E2E11` with an Aktif PC row and account on the cloud, `spbe_tiruan.py` posts 3 visits (`baru 15`), resends them
+  (`sudah 15`) and an older IN_SITE state with a higher seq (`sudah 1`, still COMPLETED); after `putaran` the copy holds
+  the 3 COMPLETED visits with one langkah row each, the `&` company name as sent and every `seq` 0 or empty (never replicated), and `cocokkan`
+  repairs 0; cleanup deletes the SPBE on the copy first (flag `bpt_replikasi`), then `_uji_bersihkan` on the cloud.
+  `crawl` also walks the cloud as that owner and operator and as a developer (System
   Manager: the Bengkel page is in its Pengguna sidebar). `tools/e2e_salinan.sh crawl` (Desk on the copy as Pertamina, Pertamina MOR and Administrator) found one:
   Beranda showed Administrator an error dialog for the Stock Entry and Delivery Note shortcuts the copy shuts
   (`blokir.beranda` now leaves them out). Task 13 itself found: Python 3.13+ refuses a certificate

@@ -215,7 +215,7 @@ ports) or fix the script.
   (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
   (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
   folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
-  `uji` starts its own gate and runs the ten checks, stopping at the first failure (exit 1): initial load with equal
+  `uji` starts its own gate and runs the eleven checks, stopping at the first failure (exit 1): initial load with equal
   counts and a clean 35-day `cocokkan`; a Workstation status, a Workstation Type rename (and back) and a DO submit and
   cancel follow; a deleted retest is archived; an Alokasi edit reaches the cloud with its `modified` unchanged; gate
   down gives Gagal with a ~60 s backoff and recovery; an owner on the copy and a Pertamina user on the cloud (roles
@@ -262,7 +262,7 @@ ports) or fix the script.
   on failure, and before the run): the accounts, `_uji_bersihkan` (the PC row and its account, the device config
   back), then the bengkel on the copy (flag `bpt_replikasi`, deleted not archived: 18 Workstations would trip the
   archive brake) and on the cloud (the page's PC rows, retests, cylinders, Workstations, Plant Floor, Company and its gudang; the
-  registered PT's Alokasi row put back unlinked), the files. About 3 minutes. `MULAI=6` starts at a later check.
+  registered PT's Alokasi row put back unlinked), the files. About 3 minutes. Check 11 (SPBE data, Phase 4): `perangkat._uji_siapkan`, `spbe.siapkan_uji` (test SPBE `UJI-E2E11`, MOR 3, key `<folder>/spbe11.key` + `.sertifikat`), `spbe_tiruan.py` `--n 3 --perbarui` (`baru 15`), `--ulang` (`sudah 15`), `--basi` (`sudah 1`, still COMPLETED), `putaran`, then on the copy 3 COMPLETED visits with one langkah row each, the `&` company name as sent, every `seq` 0 or empty (never replicated) and `cocokkan` of today 0; cleanup (also on failure, and before the run) deletes the SPBE on the copy (flag `bpt_replikasi`) and runs `_uji_bersihkan` on the cloud. `MULAI=6` starts at a later check.
   `GERBANG=nginx` (default `dev`) puts the real nginx of `nginx_lokal.sh` (Docker, container `bpt-nginx-uji`, removed on
   exit; check 5's gate down and up removes the container and creates it again, re-rendering the config and running
   `nginx -t` each time) in place of `gerbang_dev.py`, over a `ca_replikasi.sh` folder

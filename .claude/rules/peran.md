@@ -143,3 +143,14 @@ on the diff.
     Pertamina reads and writes every row, a MOR user its MOR's, an owner or operator reads its own BPT's row only
     (`alokasi._lingkup`). On the cloud (mode sumber) nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
     replays it.
+  - SPBE Gate data (Phase 4) is scoped by MOR, not by User Permissions (Frappe's filter knows no MOR): `hooks.py`
+    `permission_query_conditions` SPBE → `kondisi_spbe`, the seven `SPBE_DATA` DocTypes → `kondisi_data_spbe` (a
+    subquery on `tabSPBE.mor`, so each `spbe` Link carries `search_index`), Langkah Kunjungan → `kondisi_langkah`, and
+    `has_permission` → `boleh_spbe` for all of them (`mor_spbe`: None for Administrator, System Manager and Pertamina,
+    the user's `bpt_mor` for Pertamina MOR, "" for everyone else, so owners and operators read nothing; the DocPerms
+    give only those three roles a read). Keep `hooks._SPBE_DATA` in step with `peran.SPBE_DATA`. A child row is judged
+    by its parent: Frappe's `has_child_permission` reads `parent_doc`, which a row loaded on its own lacked, so
+    `frappe.client.get` of another MOR's Langkah Kunjungan (or another BPT's Jejak Proses Tabung) passed on the parent
+    DocType's read alone; the two controllers' `load_from_db` now set it (`utils.muat_induk`, Phase 4 Task 4), and
+    Langkah's own `has_permission` entry is a second layer Frappe does not call today. `peran._cek_spbe` and
+    `_cek_spbe_pintu` replay lists, counts, get_value, the doc rooms, `frappe.has_permission` and `frappe.client.get`.

@@ -4,7 +4,7 @@
 # tools/uji_gerbang.sh). DEV SITES ONLY: it writes on both sites.
 #
 #   tools/e2e_salinan.sh siapkan <folder>   once: prepares both sites (below)
-#   tools/e2e_salinan.sh uji <folder>       the ten checks; stops at the first that fails (exit 1)
+#   tools/e2e_salinan.sh uji <folder>       the eleven checks; stops at the first that fails (exit 1)
 #   tools/e2e_salinan.sh crawl <folder>     Desk on the copy (Pertamina, Pertamina MOR, Administrator) and
 #                                           on the cloud (a BPT owner, its operator, a developer), below
 #
@@ -78,6 +78,14 @@
 #      config put back (perangkat._uji_bersihkan), then on the copy (flag bpt_replikasi, deleted not archived: 18
 #      Workstations would trip the archive brake) and on the cloud the retests, cylinders, Workstations, Plant Floor,
 #      Company with its gudang, and the registered PT's Alokasi row put back unlinked.
+#  11. SPBE data (bpt/spbe.py, Phase 4): perangkat._uji_siapkan (the gate secret from <folder>/per/gerbang_mesin),
+#      spbe.siapkan_uji makes the test SPBE UJI-E2E11 (MOR 3), its PC row Aktif and account (<folder>/spbe11.key and
+#      .sertifikat, 0600); tools/spbe_tiruan.py posts 3 visits with --perbarui (`baru 15`: company, vehicle, visit,
+#      bongkar, the visit COMPLETED), --ulang (`sudah 15`), --basi (the first IN_SITE state, higher seq: `sudah 1`,
+#      still COMPLETED); putaran -> the copy holds 3 COMPLETED visits with one langkah row each, the `&` company
+#      name as sent, every seq 0 or empty (never replicated), and cocokkan of today repairs 0. Cleanup (also on failure, and
+#      before the run): the SPBE and its rows on the copy (flag bpt_replikasi, deleted not archived), then
+#      _uji_bersihkan on the cloud (PC row, account, SPBE and its data, the device config put back), the key files.
 #
 # CLOUD and ONPREM must be two different *.localhost sites and never bpt.localhost; `siapkan` checks both modes
 # before it writes anything, and writes the gate secret into site config from its file (never on a command line).
@@ -1716,4 +1724,96 @@ JS
 trap gerbang_turun EXIT
 hapus_bengkel
 fi
-printf '\nE2E LULUS: checks %s-10 passed\n' "$MULAI"
+# --------------------------------------------------------------------------------------------------------------
+if ikut 11; then
+langkah "11. SPBE: a fake PC SPBE posts to the cloud -> putaran -> the copy holds the visits"
+SPBE11=UJI-E2E11                 # spbe.siapkan_uji takes only a test code (UJI-...), which _uji_bersihkan removes
+KUNCI11="$E/spbe11.key"          # key:secret (0600) and <key>.sertifikat from siapkan_uji; spbe_tiruan.py's state beside
+SEED11=$(date +%s)
+export E2E_SPBE11=$SPBE11 E2E_KUNCI11=$KUNCI11
+# the copy first (flag bpt_replikasi, deleted not archived), then the cloud: the PC row, its account, the SPBE and its
+# data (siapkan_uji lists them for _uji_bersihkan) and the device config put back; the cloud's later `hapus` lines
+# then name rows the copy no longer holds, which a page skips
+hapus_spbe() {
+	rm -f "$KUNCI11" "$KUNCI11.sertifikat" "$KUNCI11.keadaan.json"
+	py "$ONPREM" <<'PY'
+from bpt import spbe
+s = os.environ["E2E_SPBE11"]
+lama = frappe.flags.bpt_replikasi
+frappe.flags.bpt_replikasi = True  # the copy's fence (kunci.tolak_tulis)
+try:
+	for dt in sorted({d for d in spbe.JENIS.values() if d != "Langkah Kunjungan"}):
+		for n in frappe.get_all(dt, filters={"spbe": s}, pluck="name"):
+			frappe.delete_doc(dt, n, ignore_permissions=True, force=True)
+	if frappe.db.exists("SPBE", s):
+		frappe.delete_doc("SPBE", s, ignore_permissions=True, force=True)
+finally:
+	frappe.flags.bpt_replikasi = lama
+frappe.db.commit()
+cek(not frappe.db.exists("SPBE", s) and not frappe.db.count("Kunjungan SPBE", {"spbe": s}), f"{s} left on the copy")
+print("SPBE removed on", frappe.local.site + ":", s)
+PY
+	py "$CLOUD" <<<"$UJI_BERSIHKAN"
+}
+trap 'gerbang_turun; hapus_spbe' EXIT
+hapus_spbe  # a run that died before its cleanup
+per_siap
+py "$CLOUD" <<<"$UJI_SIAPKAN"  # the gate secret bpt_mesin_gerbang from <folder>/per/gerbang_mesin, old config kept
+py "$CLOUD" <<'PY'
+from bpt import spbe
+print("PC SPBE:", spbe.siapkan_uji(kode=os.environ["E2E_SPBE11"], mor="MOR 3", keluar=os.environ["E2E_KUNCI11"]))
+PY
+tiruan11() { python3.14 "$REPO/tools/spbe_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$KUNCI11" --gerbang-file "$PER/gerbang_mesin" --seed "$SEED11" "$@"; }
+# the bench caches site config up to 60 s: the first batch waits for the new gate secret
+for coba in $(seq 1 10); do
+	KIRIM11=$(tiruan11 --n 3 --perbarui) && break
+	echo "$KIRIM11 (retry $coba)"
+	[ "$coba" -lt 10 ] || { echo "GAGAL: the first SPBE batch never passed"; exit 1; }
+	sleep 10
+done
+echo "$KIRIM11"
+[ "$KIRIM11" = "baru 15, sudah 0, tolak 0" ] || { echo "GAGAL: the first batch did not answer baru 15"; exit 1; }
+ULANG11=$(tiruan11 --ulang) || true
+echo "$ULANG11"
+[ "$ULANG11" = "baru 0, sudah 15, tolak 0" ] || { echo "GAGAL: the resend did not answer sudah 15"; exit 1; }
+# an older visit state (IN_SITE, its first updated_at) with a higher seq: sudah, the visit stays COMPLETED
+BASI11=$(tiruan11 --basi) || true
+echo "$BASI11"
+[ "$BASI11" = "baru 0, sudah 1, tolak 0" ] || { echo "GAGAL: the stale visit did not answer sudah 1"; exit 1; }
+py "$CLOUD" <<'PY'
+s = os.environ["E2E_SPBE11"]
+k = frappe.get_all("Kunjungan SPBE", filters={"spbe": s}, fields=["name", "state"])
+cek(len(k) == 3 and all(x.state == "COMPLETED" for x in k), f"the cloud's visits of {s}: {k}")
+print("cloud:", len(k), "visits COMPLETED")
+PY
+putaran
+py "$ONPREM" <<'PY'
+from frappe.utils import add_days, getdate, nowdate
+from bpt import spbe
+from bpt.replikasi import cocok, salinan
+s = os.environ["E2E_SPBE11"]
+cek(frappe.db.exists("SPBE", s), f"the copy has no SPBE {s}")
+k = frappe.get_all("Kunjungan SPBE", filters={"spbe": s}, fields=["name", "state"])
+cek(len(k) == 3 and all(x.state == "COMPLETED" for x in k), f"the copy's visits of {s}: {k}")
+for x in k:
+	n = frappe.db.count("Langkah Kunjungan", {"parent": x.name, "parenttype": "Kunjungan SPBE"})
+	cek(n == 1, f"visit {x.name} holds {n} langkah rows on the copy, want 1")
+nama = set(frappe.get_all("Perusahaan SPBE", filters={"spbe": s}, pluck="nama"))
+cek(nama == {"PT Tiruan & Angkut 'Gas'"}, f"Perusahaan SPBE.nama on the copy: {nama}")
+# seq is the PC's sync bookkeeping, never replicated (skema "tidak"): the copy's column keeps its default (a Long Int
+# column has none, so NULL; never the cloud's value)
+for dt in sorted(set(spbe.JENIS.values()) - {"Langkah Kunjungan"}):
+	seq = set(frappe.get_all(dt, filters={"spbe": s}, pluck="seq"))
+	cek(seq <= {0, None}, f"{dt}.seq on the copy is {seq}, want 0 or empty")
+anak = set(frappe.get_all("Langkah Kunjungan", filters={"parent": ("in", [x.name for x in k])}, pluck="seq"))
+cek(anak and anak <= {0, None}, f"Langkah Kunjungan.seq on the copy is {anak}, want 0 or empty")
+h = cocok.cocokkan(salinan.Klien(), getdate(add_days(nowdate(), -1)), getdate(nowdate()))
+print("cocokkan:", {a: b for a, b in h.items() if a != "lebih"}, "lebih", h["lebih"][:5])
+cek(h["hasil"] == "ok" and h["selesai"], f"cocokkan {h['hasil']} {h['alasan']}")
+cek(h["diperbaiki"] == 0 and h["lebih"] == [] and not h["ditolak"], "the copy's SPBE data differs from the cloud's")
+print("on-prem:", len(k), "visits COMPLETED, 1 langkah each, the & name as sent, seq not replicated, cocokkan 0")
+PY
+trap gerbang_turun EXIT
+hapus_spbe
+fi
+printf '\nE2E LULUS: checks %s-11 passed\n' "$MULAI"

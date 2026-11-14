@@ -112,16 +112,16 @@ bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fenc
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.mesin_demo._check  # Mesin Demo: refusals (mode, BPT, rate), one run of per_menit retests, Durasi (choices, Custom 10-720 min), Semua BPT contoh (6 per BPT, a non-sample BPT skipped, all at the cap switches off), the site's daily cap (a broken one switches it off), a BPT no longer sample data switches it off, auto-off when expired, off stores nothing; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
-bench --site bpt.localhost execute bpt.spbe._check         # SPBE door's tables against the contract's section 4 and the DocTypes, kirim POST only; no writes
-bench --site bpt.localhost execute bpt.spbe._check_kirim   # spbe.kirim: newest (updated_at, seq) wins, child rows (at most 50 per visit: langkah-penuh), another SPBE's id, value codes, waktu-depan/tunda (tunda also over a later permanent code), the daily cap, refused in tunggal, sibuk, envelope; rolled back
-bench --site bpt.localhost execute bpt.spbe._check_data    # Data Kendaraan's spbe.data per role: Pertamina every SPBE, mor3 MOR 3 only (another MOR's SPBE: empty lists), an owner refused, `&` returned as stored; rolled back
-bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI1', 'mor': 'MOR 1'}"  # sample SPBE visits in tunggal for node tools/kendaraan_desk.mjs ('perbarui': 1 completes the newest); commits, rows stay
+bench --site bpt.localhost execute bpt.spbe._check         # SPBE door's tables against the contract's section 4 and the DocTypes (seq Long Int, spbe indexed), kirim POST only; no writes
+bench --site bpt.localhost execute bpt.spbe._check_kirim   # spbe.kirim: newest (updated_at, seq) wins, child rows (at most 50 per visit: langkah-penuh), another SPBE's id, value codes, seq 2^53 - 1 stored exactly, waktu-depan/tunda (tunda also over a later permanent code), the daily cap, refused in tunggal, sibuk, envelope; rolled back
+bench --site bpt.localhost execute bpt.spbe._check_data    # Data Kendaraan's spbe.data per role: Pertamina every SPBE, mor3 MOR 3 only (another MOR's SPBE: empty lists), an owner refused, `&` returned as stored, rows with deleted_at left out; rolled back
+bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI1', 'mor': 'MOR 1'}"  # sample SPBE visits in tunggal for node tools/kendaraan_desk.mjs ('perbarui': 1 completes the newest); dev *.localhost sites only; commits, rows stay
 bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's methods on a faked cloud: guards, a registered or typed PT (case/space fold), a half-made bengkel rolled back, one owner (typed password, double click), reset, PCs (Tambah PC row Menunggu aktivasi, no code or hash in `daftar`, an activated PC, a hand-disabled PC stays off), package, Nonaktif and its back doors (no commit mid-way, only what it switched off comes back, sign-in refused), no secret in a log; rolled back, needs seed_demo (a real sumber site only if it opted in, `perangkat._boleh_cek`, `cek_gerbang_boleh`)
 bench --site bpt.localhost execute bpt.bengkel._check_paralel  # two tabs: a second owner or e-mail is refused with the "exists" text, never a duplicate; Nonaktifkan disables owner, operator and a Gate SPBE account and finds accounts another tab committed, the owner's screen sees a deactivation committed meanwhile (a second DB connection commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site cloud.localhost execute bpt.pasang._check  # first-time server setup: mode guard, then the part for the site's own mode (sumber or salinan; tunggal refused, so never bpt.localhost); rolled back
 make setup-cloud SITE=<site> DEV_EMAIL=<email> [PEMILIK=<csv>] [SANDI_KE=<file>]  # also setup-onprem (+ ADMIN_EMAIL); from a terminal a bare make setup-* asks for what is missing; `make help`; variables in tools/pasang_server.sh's header
 bench --site bpt.localhost execute bpt.alokasi._check_otomasi  # every sample BPT has an automation level, api.peta sends it per site and registered BPT, otomasi_contoh keeps a hand-set level, System Manager only writes it (Pertamina and mor3 saves leave it as it was); rolled back, needs seed_demo
-bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names or Plant Floor.bpt_kode, including stored ones (nama_tidak_aman); rolled back
+bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, Plant Floor.bpt_kode or a SPBE's kode, name and city, including stored ones (nama_tidak_aman); rolled back
 bench --site bpt.localhost execute bpt.pengguna._check     # mode tunggal's User form: each role through the save path (role, scope, password set, bpt_sandi not stored, a mistyped confirmation refused, System Manager saves unmarked, patch tanda_pemilik_salah replayed, MOR, a missing or foreign BPT refused, nothing in mode sumber); rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.versi._check        # the version on /login: __version__ is X.Y.Z, the hook is cached, the real page as Guest shows it; no writes
 bench --site bpt.localhost execute bpt.tembolok._check     # Frappe redis_cache race patched: every wrapper has the fixed body, the cached hooks hold it, the race replayed (Frappe's own answers None, ours the stored value), a cached None computed again, `user=True` keeps its own key; Redis keys only
@@ -370,7 +370,9 @@ so use `python3.14`).
   - **Tabung LPG**.
   - **Retest Tabung**, named `RTB-.#######`. The controller derives status, plates and lane; `after_insert` updates the Tabung and publishes.
     `gas_dibuang` (kg, section Evakuasi Gas): the residual LPG evacuated at station 3.
-  - **Jejak Proses Tabung**, a child table of steps 1–18 (§7; a job class skips some, `rbs.TANPA`).
+  - **Jejak Proses Tabung**, a child table of steps 1–18 (§7; a job class skips some, `rbs.TANPA`). A row loaded on its
+    own (`frappe.client.get`) gets its parent from `utils.muat_induk`, so Frappe judges it by its retest's BPT, not the
+    DocType alone (Langkah Kunjungan the same; `peran._check` replays both).
   - **Tabung Dikirim**, the Delivery Note's child table of shipped cylinders (`bpt/pengiriman.py`).
   - **Log Replikasi**, the change log of mode sumber (no screen, hand-written JSON, `bpt/replikasi/log.py`).
   - **Arsip Replikasi**, the copy's archive of what the cloud deleted (System Manager read only; only `bpt/replikasi/arsip.py` writes it, any document save or delete is refused).
@@ -378,6 +380,13 @@ so use `python3.14`).
   - **Mesin Demo** (Single), the demo switch (System Manager; `bpt/mesin_demo.py`).
   - **Perangkat Lokasi**, a site PC (bengkel or SPBE) and what it last reported; not replicated, system-written (`bpt/perangkat.py`).
   - **Alokasi Tabung**, Pertamina's daily allocation per BPT, named by the BPT (`bpt/alokasi.py`; Alokasi, above).
+  - SPBE Gate data (Phase 4, `bpt/spbe.py`), all replicated, read by System Manager, Pertamina and Pertamina MOR (its
+    MOR's, `peran.kondisi_spbe`/`kondisi_data_spbe`/`boleh_spbe`): **SPBE** (named by `kode`, `mor`; `kode`,
+    `nama_spbe`, `kota` without HTML characters, `utils.NAMA_FIELD`/`TEKS_FIELD`), and per SPBE, named by the PC's
+    `data.id`, **Perusahaan SPBE**, **Kendaraan SPBE**, **Awak SPBE**, **Dokumen SPBE**, **Kunjungan SPBE** (child
+    **Langkah Kunjungan**: bongkar and qc rows), **Transaksi SPBE**, **Override SPBE**. Each data row keeps `seq`
+    (Long Int, the PC's sync order, never replicated) and `deleted_at` (such a row is left off Data Kendaraan); `spbe`
+    is indexed (the MOR subqueries).
 - Plant Floor and Workstation:
   - A factory is a Plant Floor; a station is a Workstation (`bpt_stasiun` 1–18).
   - Never set a Workstation `disabled`: ERPNext's status broadcast crashes on it. Use the status Off, Problem or Maintenance instead.
@@ -424,7 +433,7 @@ Jesse's layout rules:
 
 Playwright and sim scripts; what each one checks and needs (the Chromium build, the bench path, `bench start`):
 `.claude/rules/tools.md`. The two-site replication test (`ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`, with the machine path as check 8,
-the cloud's owner accounts as check 9 and the Bengkel page as check 10) runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
+the cloud's owner accounts as check 9 and the Bengkel page as check 10, SPBE data from a fake PC SPBE as check 11) runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
 P4's nginx mTLS gate (`ca_replikasi.sh`, `nginx_lokal.sh`, `uji_gerbang.sh`, `GERBANG=nginx` for `e2e_salinan.sh`, `deploy/nginx/`) is in `.claude/rules/tools.md`; its droplet installer and runbook: `deploy/droplet/README.md` ("Gerbang replikasi").
 The device CA and the device host's local tests (`ca_perangkat.sh`, `uji_ca_perangkat.sh`, `uji_gerbang_mesin.sh`) are in `.claude/rules/tools.md`; the CA ceremony: `deploy/droplet/README.md` ("CA perangkat").
 Site PCs (Phase 2): `tools/pc_tiruan.py` (a fake PC: activate, lapor, renew), `tools/uji_perangkat.sh` (activation, renewal and revoke through the real device host) and `mesin_tiruan.py --klien-cert/--klien-key` (a batch with a PC's leaf), in `.claude/rules/tools.md`.
