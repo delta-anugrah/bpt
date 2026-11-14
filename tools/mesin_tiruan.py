@@ -12,6 +12,7 @@ is refused by the cloud (`waktu_baca-rentang`), so do not `--ulang` after a long
 
     python3.14 tools/mesin_tiruan.py --url https://bpt.example --kunci mesin.key [--n 20] [--ulang 0.2] [--seed 1]
         [--terus --jeda 30] [--ca ca.pem] [--host bpt.localhost] [--keadaan file.json] [--gerbang-file file]
+        [--sertifikat-file cert.pem]
 
 The key file is `key:secret` as written by `bench --site <site> execute bpt.mesin.buat_mesin --kwargs
 "{'plant_floor': ..., 'nama': ..., 'keluar': ...}"` (keep it 0600; the script warns otherwise); the secret is never
@@ -23,7 +24,9 @@ answer; exit 2 on bad arguments or an unreadable key file.
 
 `--gerbang-file` sends the gate secret (site config `bpt_mesin_gerbang`) as `X-BPT-Gerbang-Mesin`, which nginx adds in
 production: the site requires it whenever `bpt_mesin` is on (tunggal and sumber alike, no opt-out), so a bench reached
-directly needs it. Keep the file 0600.
+directly needs it. Keep the file 0600. `--sertifikat-file` (only with `--gerbang-file`) sends a PEM certificate
+URL-escaped as `X-BPT-Sertifikat`, as nginx's mesin block does: the app's layer 0 (`bpt/perangkat_gerbang.py`) wants a
+parseable one on `kirim`.
 The site needs `bench --site <site> set-config bpt_mesin 1` and a `bpt_mesin_gerbang` (a random 32+ character secret,
 the same one as in the file) while it runs; set bpt_mesin back to 0 afterwards.
 
@@ -127,7 +130,15 @@ def _bersih(x, maks=60) -> str:
 	return "".join(c for c in str(x) if c.isprintable())[:maks]
 
 
-def kirim(url: str, auth: str, host: str, konteks, retest: list, gerbang: str | None = None) -> tuple:
+def kirim(
+	url: str,
+	auth: str,
+	host: str,
+	konteks,
+	retest: list,
+	gerbang: str | None = None,
+	sertifikat: str | None = None,
+) -> tuple:
 	"""POST one batch. Returns (HTTP status, answer dict or None, ms). Never prints the credentials."""
 	badan = json.dumps({"versi": VERSI, "retest": retest}).encode()
 	req = urllib.request.Request(url.rstrip("/") + "/api/method/bpt.mesin.kirim", data=badan, method="POST")
@@ -138,6 +149,9 @@ def kirim(url: str, auth: str, host: str, konteks, retest: list, gerbang: str | 
 		req.add_header("Host", host)
 	if gerbang:
 		req.add_header("X-BPT-Gerbang-Mesin", gerbang)  # what nginx's mesin block adds in production
+	if sertifikat:
+		# nginx's $ssl_client_escaped_cert; the app's layer 0 (perangkat_gerbang) wants one on kirim
+		req.add_header("X-BPT-Sertifikat", urllib.parse.quote(sertifikat, safe=""))
 	mulai = time.monotonic()
 	try:
 		opener = urllib.request.build_opener(_TanpaAlih, urllib.request.HTTPSHandler(context=konteks))
@@ -196,10 +210,26 @@ def main(argv=None) -> int:
 		help="file with the gate secret (bpt_mesin_gerbang), sent as X-BPT-Gerbang-Mesin: only for a bench reached "
 		"without nginx; the cloud requires it while bpt_mesin is on",
 	)
+	p.add_argument(
+		"--sertifikat-file",
+		help="PEM certificate sent URL-escaped as X-BPT-Sertifikat, as nginx's mesin block does: only with "
+		"--gerbang-file, for a bench reached without nginx",
+	)
 	p.add_argument("--keadaan", help="state file (default <kunci>.keadaan.json)")
 	a = p.parse_args(argv)
 	if not 1 <= a.n <= 200 or not 0 <= a.ulang <= 1 or a.jeda < 0:
 		p.error("--n 1-200, --ulang 0-1, --jeda >= 0")
+	sertifikat = None
+	if a.sertifikat_file:
+		if not a.gerbang_file:
+			gagal_pakai("--sertifikat-file hanya bersama --gerbang-file.")
+		try:
+			with open(a.sertifikat_file) as f:
+				sertifikat = f.read()
+		except OSError as e:
+			gagal_pakai(f"--sertifikat-file tidak terbaca: {e.strerror}")
+		if "-----BEGIN CERTIFICATE-----" not in sertifikat:
+			gagal_pakai("--sertifikat-file bukan sertifikat PEM.")
 	auth = muat_kunci(a.kunci)
 	bagian = urllib.parse.urlsplit(a.url)
 	if bagian.scheme not in ("http", "https") or not bagian.hostname:
@@ -228,7 +258,7 @@ def main(argv=None) -> int:
 		nomor = keadaan["berikut"]
 		baru = [bangkit(a.seed, nomor + i, sekarang + timedelta(seconds=i)) for i in range(a.n)]
 		ulang = keadaan["terakhir"][: int(len(keadaan["terakhir"]) * a.ulang)]
-		status, jawab, ms = kirim(a.url, auth, a.host, konteks, ulang + baru, gerbang)
+		status, jawab, ms = kirim(a.url, auth, a.host, konteks, ulang + baru, gerbang, sertifikat)
 		bersih = ringkas(no, status, jawab, ms, len(ulang) + len(baru)) and bersih
 		if status == 200 and isinstance((jawab.get("message") or {}).get("hasil") if jawab else None, list):
 			# the answer arrived: those numbers are used, even if some were refused

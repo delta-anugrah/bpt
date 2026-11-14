@@ -64,14 +64,16 @@ ports) or fix the script.
   `ssh autoerpprod`, never printed), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF
   and two Asisten questions (a few Haiku calls), and fails on 4xx/5xx, a JS error, an error dialog or a screen slower than
   15 s. Stills to `out/demo_*.jpg`. Record the droplet's RAM meanwhile (`deploy/droplet/README.md`).
-- `python3.14 tools/mesin_tiruan.py --url <site> --kunci <key file> [--n 20] [--ulang 0.2] [--seed 1] [--terus --jeda 30] [--ca file] [--gerbang-file file] [--host name]`:
+- `python3.14 tools/mesin_tiruan.py --url <site> --kunci <key file> [--n 20] [--ulang 0.2] [--seed 1] [--terus --jeda 30] [--ca file] [--gerbang-file file] [--sertifikat-file pem] [--host name]`:
   a fake BPT machine (standard library only; from `bpt` only `bpt/tiruan.py`, the retest builder it shares with the
   Mesin Demo switch, no frappe) that posts sample retests to `bpt.mesin.kirim`. The key
   file is what `bench --site <site> execute bpt.mesin.buat_mesin` wrote; the site needs `set-config bpt_mesin 1` while it
   runs (set it back to 0). `id_mesin` is `TIRUAN-<seed>-<nomor>`; a state file `<key file>.keadaan.json` carries the next
   number, so each run continues, and `--ulang 0.5` resends that fraction of the last run's new retests (answered
   `sudah`). Prints `baru/sudah/tolak` per kiriman; exit 1 on any `tolak` or HTTP other than 200, 2 on bad arguments or
-  key file. It commits real rows: the docstring has the cleanup commands (only `TIRUAN` rows). On this Mac:
+  key file. `--sertifikat-file` (only with `--gerbang-file`; an unreadable file or one without `-----BEGIN
+  CERTIFICATE-----` exits 2) sends the PEM URL-escaped as `X-BPT-Sertifikat`, as nginx's mesin block does: the app's
+  device layer 0 (`bpt/perangkat_gerbang.py`) wants a parseable one on `kirim`. It commits real rows: the docstring has the cleanup commands (only `TIRUAN` rows). On this Mac:
   `--url http://127.0.0.1:8001 --host bpt.localhost`. TLS is always verified.
 - `tools/ca_replikasi.sh init|server|klien|cabut|crl|uji|sidik|periksa` (P4): the PRIVATE CA behind the real nginx mTLS
   gate (unlike `ca_dev.sh`, with an `openssl ca` database, so it revokes and publishes a CRL). Folder (0700, keys 0600,
@@ -145,7 +147,9 @@ ports) or fix the script.
   and Dasbor Proses on the copy counts the day as SQL does. The account, `bpt_mesin` and the key files go at the end
   (also on failure); the retests stay, and every run has a new seed. The cloud requires the gate secret while
   machines are on (in every mode), so step 8 also sets `bpt_mesin_gerbang` from a 0600 file (`gerbang_mesin` in the folder) and
-  `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin` (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. Checks 8 and 10 post to `$WEB` (the bench) directly, in `dev` and
+  `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin`, and `--sertifikat-file "$E/ca.crt"` the folder's CA
+  certificate as `X-BPT-Sertifikat` (checks 8 and 10: the device layer 0 needs only a parseable certificate in Phase 1;
+  Phase 2 replaces it with the PC's own) (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. Checks 8 and 10 post to `$WEB` (the bench) directly, in `dev` and
   `nginx` mode alike; `bpt_mesin` 1 and `bpt_mesin_gerbang` are set on the dev cloud only for them. Check 9, the cloud's accounts (spec §7.2): an SMD owner
   (`peran.atur`, temporary password from `akun.beri_sandi_sementara` through a 0600 file) signs in with /login's step 1
   carrying `qrcode.kunci` and an OTP made from that key, changes the password in Desk's dialog, opens

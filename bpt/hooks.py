@@ -32,9 +32,11 @@ after_migrate = "bpt.setup.ensure_setup"
 # tembolok.pasang: Frappe redis_cache answered None when another request stored the key mid-call (bpt/tembolok.py)
 # replikasi.sumber.saring_gerbang: layer 0 of the replication gate, before the user is known: a gate request runs
 # exactly its path's method with no session (no `cmd` or `sid` field; nginx can't see a body)
+# perangkat_gerbang.saring: layer 0 of the device host mesin.<domain>: exactly its five paths, the gate secret, no cmd/sid, a certificate except for aktivasi
 before_request = [
 	"bpt.tembolok.pasang",
 	"bpt.replikasi.sumber.saring_gerbang",
+	"bpt.perangkat_gerbang.saring",
 	"bpt.utils.relax_snapshot_isolation",
 	"bpt.utils.assets_segar",
 	"bpt.brand.bahasa_tamu",

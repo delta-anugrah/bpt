@@ -950,12 +950,13 @@ def _check_wsgi():
 	from werkzeug.test import Client
 
 	import bpt.mesin as ini
-	from bpt import replikasi
+	from bpt import perangkat_gerbang, replikasi
 	from bpt.replikasi import konfig_uji
 
 	assert replikasi.mode() == "tunggal" and not frappe.db.count("Log Replikasi"), (
 		"part 3 commits: run it only on a tunggal site with an empty Log Replikasi"
 	)
+	sert = perangkat_gerbang._sertifikat_uji()  # what nginx's device block sends; layer 0 needs a parseable one
 	tabel = ("User", "Has Role", "Retest Tabung")
 	sebelum = {t: frappe.db.count(t) for t in tabel}
 	pf = _lantai_uji()
@@ -976,11 +977,14 @@ def _check_wsgi():
 		sumber_auth=None,
 		kuki=None,
 		gerbang_replikasi=None,  # the replication gate's secret (sumber.saring_gerbang, layer 0)
+		sertifikat=sert,  # X-BPT-Sertifikat (perangkat_gerbang.saring, layer 0); None sends none
 		**json_body,
 	):
 		env = {"HTTP_HOST": site, "HTTP_X_FORWARDED_FOR": "127.0.0.1"}
 		if auth:
 			env["HTTP_AUTHORIZATION"] = auth
+		if sertifikat:
+			env["HTTP_X_BPT_SERTIFIKAT"] = sertifikat
 		if gerbang_replikasi:
 			env["HTTP_X_BPT_GERBANG"] = gerbang_replikasi
 		if ip:
@@ -1095,55 +1099,60 @@ def _check_wsgi():
 			with akun.dua_faktor_uji("sumber"), konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=GERBANG_UJI):
 				code, _ = call(kirim_url, auth=tok, versi=1, retest=[], gerbang=GERBANG_UJI)
 				assert sampai(code), f"control: kirim in mode sumber with 2FA on {code}"
-			# the gate secret is required whenever machines are on, in tunggal and sumber alike and with no opt-out:
-			# without it a token would work on any vhost that forwards Authorization
-			for modus in ("tunggal", "sumber"):
-				with konfig_uji(bpt_mode=modus, bpt_mesin_gerbang=None):
-					assert alasan(
-						email,
-						"tolak:mesin:gerbang-config",
-						lambda: call(kirim_url, auth=tok, versi=1, retest=[]),
-					), f"mode {modus}, bpt_mesin 1, no bpt_mesin_gerbang: not refused as gerbang-config"
-					code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
-					assert code == 403, f"mode {modus} without bpt_mesin_gerbang: {code}"
-			# a looped refusal writes at most one audit line per user and reason and minute (the replication audit
-			# log rotates at 10 MB x 10: a key holder must not flush it), and still refuses every time
-			for hasil, kw in (
-				("tolak:mesin:metode", {"form": {"cmd": "frappe.client.insert"}}),
-				("tolak:mesin:ip-config", {"mode": "x"}),
-			):
+			# layer 0 answers these first in production (perangkat_gerbang._check); here the machine gate behind it is
+			# tested alone
+			with perangkat_gerbang._tanpa_saring():
+				# the gate secret is required whenever machines are on, in tunggal and sumber alike and with no
+				# opt-out: without it a token would work on any vhost that forwards Authorization
+				for modus in ("tunggal", "sumber"):
+					with konfig_uji(bpt_mode=modus, bpt_mesin_gerbang=None):
+						assert alasan(
+							email,
+							"tolak:mesin:gerbang-config",
+							lambda: call(kirim_url, auth=tok, versi=1, retest=[]),
+						), f"mode {modus}, bpt_mesin 1, no bpt_mesin_gerbang: not refused as gerbang-config"
+						code, _ = call(kirim_url, auth=tok, versi=1, retest=[])
+						assert code == 403, f"mode {modus} without bpt_mesin_gerbang: {code}"
+				# a looped refusal writes at most one audit line per user and reason and minute (the replication
+				# audit log rotates at 10 MB x 10: a key holder must not flush it), and still refuses every time
+				for hasil, kw in (
+					("tolak:mesin:metode", {"form": {"cmd": "frappe.client.insert"}}),
+					("tolak:mesin:ip-config", {"mode": "x"}),
+				):
+					replikasi.reset_tolak()
+					lama = set(baris_audit(email, hasil))
+					mode_uji = kw.pop("mode", None)  # truthy: a malformed bpt_mesin_ip
+					for _ in range(5):
+						with konfig_uji(**({"bpt_mesin_ip": "bukan-daftar"} if mode_uji else {})):
+							code, _ = call(kirim_url, auth=tok, **kw)
+						assert code in (401, 403), f"{hasil} loop: {code}"
+					baru = set(baris_audit(email, hasil)) - lama
+					assert len(baru) == 1, (
+						f"{len(baru)} audit lines for 5 looped refusals {hasil}, want exactly 1"
+					)
+				# a decoy refusal does not hide a different reason of the same key holder in the same minute, and
+				# what a window held back is counted in the next line of that reason (`ditahan`)
 				replikasi.reset_tolak()
-				lama = set(baris_audit(email, hasil))
-				mode_uji = kw.pop("mode", None)  # truthy: a malformed bpt_mesin_ip
-				for _ in range(5):
-					with konfig_uji(**({"bpt_mesin_ip": "bukan-daftar"} if mode_uji else {})):
-						code, _ = call(kirim_url, auth=tok, **kw)
-					assert code in (401, 403), f"{hasil} loop: {code}"
-				baru = set(baris_audit(email, hasil)) - lama
-				assert len(baru) == 1, (
-					f"{len(baru)} audit lines for 5 looped refusals {hasil}, want exactly 1"
+				l_metode, l_gerbang = (
+					set(baris_audit(email, h)) for h in ("tolak:mesin:metode", "tolak:mesin:gerbang")
 				)
-			# a decoy refusal does not hide a different reason of the same key holder in the same minute, and what a
-			# window held back is counted in the next line of that reason (`ditahan`)
-			replikasi.reset_tolak()
-			l_metode, l_gerbang = (
-				set(baris_audit(email, h)) for h in ("tolak:mesin:metode", "tolak:mesin:gerbang")
-			)
-			call(kirim_url, auth=tok, form={"cmd": "frappe.client.insert"})
-			for _ in range(4):
+				call(kirim_url, auth=tok, form={"cmd": "frappe.client.insert"})
+				for _ in range(4):
+					call(kirim_url, auth=tok, versi=1, retest=[], gerbang="salah")
+				assert len(set(baris_audit(email, "tolak:mesin:metode")) - l_metode) == 1, (
+					"the decoy was not logged"
+				)
+				assert len(set(baris_audit(email, "tolak:mesin:gerbang")) - l_gerbang) == 1, (
+					"a wrong gate secret after a decoy refusal was not logged (or was logged more than once)"
+				)
+				frappe.cache.delete(replikasi.kunci_tolak("tolak:mesin:gerbang", email))  # the window ends
 				call(kirim_url, auth=tok, versi=1, retest=[], gerbang="salah")
-			assert len(set(baris_audit(email, "tolak:mesin:metode")) - l_metode) == 1, (
-				"the decoy was not logged"
-			)
-			assert len(set(baris_audit(email, "tolak:mesin:gerbang")) - l_gerbang) == 1, (
-				"a wrong gate secret after a decoy refusal was not logged (or was logged more than once)"
-			)
-			frappe.cache.delete(replikasi.kunci_tolak("tolak:mesin:gerbang", email))  # the window ends
-			call(kirim_url, auth=tok, versi=1, retest=[], gerbang="salah")
-			ruas = [
-				b for b in set(baris_audit(email, "tolak:mesin:gerbang")) - l_gerbang if '"ditahan":3' in b
-			]
-			assert len(ruas) == 1, "the next line did not carry the 3 held-back refusals"
+				ruas = [
+					b
+					for b in set(baris_audit(email, "tolak:mesin:gerbang")) - l_gerbang
+					if '"ditahan":3' in b
+				]
+				assert len(ruas) == 1, "the next line did not carry the 3 held-back refusals"
 			# the refusals kirim itself makes are throttled too (bpt_mesin off is the normal state of a cloud
 			# without machines: an old leaked key must not write a line per call), and each answer stays a 403
 			for hasil, config in (
@@ -1191,6 +1200,7 @@ def _check_wsgi():
 							"HTTP_X_FORWARDED_FOR": "127.0.0.1",
 							"HTTP_AUTHORIZATION": tok,
 							"HTTP_X_BPT_GERBANG_MESIN": GERBANG_UJI,
+							"HTTP_X_BPT_SERTIFIKAT": sert,
 						},
 					)
 					jawab.append((r.status_code, r.get_data(as_text=True)))
@@ -1263,6 +1273,7 @@ def _check_wsgi():
 							"HTTP_X_FORWARDED_FOR": "127.0.0.1",
 							"HTTP_AUTHORIZATION": token,
 							"HTTP_X_BPT_GERBANG_MESIN": GERBANG_UJI,
+							"HTTP_X_BPT_SERTIFIKAT": sert,
 						},
 					)
 					hasil_utas[nama] = (r.status_code, r.get_data(as_text=True))
@@ -1385,10 +1396,12 @@ def _check_wsgi():
 				code, data = call(path, cara, auth=tok)
 				assert code == 403, f"machine token on {cara} {path}: {code} {str(data)[:200]}"
 			# `cmd` wins over the path in Frappe (app.py) and in blokir.panggilan alike: the gate judges what runs
-			code, data = call(m + "frappe.client.insert", auth=tok, form={"cmd": "bpt.mesin.kirim"})
-			assert sampai(code), f"cmd=kirim ran something else: {data}"
-			code, _ = call(kirim_url, auth=tok, form={"cmd": "frappe.client.insert"})
-			assert code == 403, f"cmd=frappe.client.insert on the kirim path: {code}"
+			# (layer 0 refuses both first in production; here the machine gate behind it is tested alone)
+			with perangkat_gerbang._tanpa_saring():
+				code, data = call(m + "frappe.client.insert", auth=tok, form={"cmd": "bpt.mesin.kirim"})
+				assert sampai(code), f"cmd=kirim ran something else: {data}"
+				code, _ = call(kirim_url, auth=tok, form={"cmd": "frappe.client.insert"})
+				assert code == 403, f"cmd=frappe.client.insert on the kirim path: {code}"
 			# the header must be exactly key:secret; Basic with the same pair is refused too
 			import base64
 
@@ -1404,19 +1417,24 @@ def _check_wsgi():
 			# an IP list for this machine: X-BPT-IP is trusted only behind the gate secret nginx adds
 			# (X-BPT-Gerbang-Mesin = bpt_mesin_gerbang); without the secret configured, the list fails closed
 			daftar = {email: ["203.0.113.0/24"]}
-			with konfig_uji(bpt_mesin_ip=daftar, bpt_mesin_gerbang=None):
-				assert alasan(
-					email,
-					"tolak:mesin:gerbang-config",
-					lambda: call(kirim_url, auth=tok, ip="203.0.113.5", gerbang=GERBANG_UJI),
-				), "an IP list without bpt_mesin_gerbang must fail closed"
-			with konfig_uji(bpt_mesin_ip=daftar, bpt_mesin_gerbang=GERBANG_UJI):
-				for gerbang in (None, "salah", GERBANG_UJI[:-1], GERBANG_UJI + "x"):
+			# layer 0 answers these two first in production; here the machine gate behind it is tested alone
+			with perangkat_gerbang._tanpa_saring():
+				with konfig_uji(bpt_mesin_ip=daftar, bpt_mesin_gerbang=None):
 					assert alasan(
 						email,
-						"tolak:mesin:gerbang",
-						lambda gerbang=gerbang: call(kirim_url, auth=tok, ip="203.0.113.5", gerbang=gerbang),
-					), f"X-BPT-IP inside the list but gate secret {gerbang!r}: not refused by the gate"
+						"tolak:mesin:gerbang-config",
+						lambda: call(kirim_url, auth=tok, ip="203.0.113.5", gerbang=GERBANG_UJI),
+					), "an IP list without bpt_mesin_gerbang must fail closed"
+				with konfig_uji(bpt_mesin_ip=daftar, bpt_mesin_gerbang=GERBANG_UJI):
+					for gerbang in (None, "salah", GERBANG_UJI[:-1], GERBANG_UJI + "x"):
+						assert alasan(
+							email,
+							"tolak:mesin:gerbang",
+							lambda gerbang=gerbang: call(
+								kirim_url, auth=tok, ip="203.0.113.5", gerbang=gerbang
+							),
+						), f"X-BPT-IP inside the list but gate secret {gerbang!r}: not refused by the gate"
+			with konfig_uji(bpt_mesin_ip=daftar, bpt_mesin_gerbang=GERBANG_UJI):
 				for ip in ("198.51.100.1", None, "bukan-ip", "203.0.113.5, 1.2.3.4"):
 					code, _ = call(kirim_url, auth=tok, ip=ip, gerbang=GERBANG_UJI)
 					assert code == 403, f"IP {ip!r} outside the list: {code}"
@@ -1454,18 +1472,21 @@ def _check_wsgi():
 			rahasia = "isi-rahasia-" + frappe.generate_hash(length=12)
 			berkas_uji = save_file("cek-mesin.txt", rahasia.encode(), "", "", is_private=1)
 			frappe.db.commit()
-			for path in (berkas_uji.file_url, "/app", "/app/retest-tabung"):
-				sebelum_p = baris_parameter(email)
-				code, data = call(path, auth=tok, form={"cmd": "bpt.mesin.kirim"})
-				# a non-API path answers Frappe's HTML error page, without the text: kirim's own audit line proves it ran
-				assert code == 417 and len(baris_parameter(email)) == len(sebelum_p) + 1, (
-					f"cmd=kirim on {path}: {code}"
-				)
-				code, data = call(path, "GET", auth=tok)
-				assert code == 403, f"machine token GET {path}: {code}"
-				assert rahasia not in terakhir["teks"], f"{path} served the private file"
-				code, _ = call(path, auth=tok, form={"cmd": "bpt.mesin.kirim"})
-				assert rahasia not in terakhir["teks"], f"cmd=kirim on {path} served the private file"
+			# (layer 0 refuses these first in production; here the machine gate behind it is tested alone)
+			with perangkat_gerbang._tanpa_saring():
+				for path in (berkas_uji.file_url, "/app", "/app/retest-tabung"):
+					sebelum_p = baris_parameter(email)
+					code, data = call(path, auth=tok, form={"cmd": "bpt.mesin.kirim"})
+					# a non-API path answers Frappe's HTML error page, without the text: kirim's own audit line
+					# proves it ran
+					assert code == 417 and len(baris_parameter(email)) == len(sebelum_p) + 1, (
+						f"cmd=kirim on {path}: {code}"
+					)
+					code, data = call(path, "GET", auth=tok)
+					assert code == 403, f"machine token GET {path}: {code}"
+					assert rahasia not in terakhir["teks"], f"{path} served the private file"
+					code, _ = call(path, auth=tok, form={"cmd": "bpt.mesin.kirim"})
+					assert rahasia not in terakhir["teks"], f"cmd=kirim on {path} served the private file"
 
 			# a machine with any other role is refused (a role written with SQL, cache cleared)
 			from bpt import peran
@@ -1519,18 +1540,21 @@ def _check_wsgi():
 			update_password(SESI_UJI, pw)
 			frappe.db.commit()
 			c = Client(app)
-			code, _ = call(m + "login", client=c, form={"usr": SESI_UJI, "pwd": pw})
-			assert code == 200, f"control: login of the plain Website User {code}"
-			# a signed-in non-machine looping kirim: refused every time, exactly one audit line a minute
-			frappe.cache.delete(replikasi.kunci_tolak("bukan-mesin", SESI_UJI))
-			sebelum_baris = set(baris_audit(SESI_UJI, "tolak:mesin:bukan-mesin"))
-			for i in range(5):
-				code, data = call(kirim_url, client=c, versi=1, retest=[])
-				assert code == 403 and "Ditolak. ID" in str(data), (
-					f"non-machine cookie on kirim, call {i + 1}: {code}"
-				)
-			baru = set(baris_audit(SESI_UJI, "tolak:mesin:bukan-mesin")) - sebelum_baris
-			assert len(baru) == 1, f"5 refused kirim calls wrote {len(baru)} audit lines, want exactly 1"
+			# a sign-in and a cookie session never pass the device host (layer 0: 0m:jalur, 0m:sid); here the
+			# refusals behind it are tested alone
+			with perangkat_gerbang._tanpa_saring():
+				code, _ = call(m + "login", client=c, form={"usr": SESI_UJI, "pwd": pw})
+				assert code == 200, f"control: login of the plain Website User {code}"
+				# a signed-in non-machine looping kirim: refused every time, exactly one audit line a minute
+				frappe.cache.delete(replikasi.kunci_tolak("bukan-mesin", SESI_UJI))
+				sebelum_baris = set(baris_audit(SESI_UJI, "tolak:mesin:bukan-mesin"))
+				for i in range(5):
+					code, data = call(kirim_url, client=c, versi=1, retest=[])
+					assert code == 403 and "Ditolak. ID" in str(data), (
+						f"non-machine cookie on kirim, call {i + 1}: {code}"
+					)
+				baru = set(baris_audit(SESI_UJI, "tolak:mesin:bukan-mesin")) - sebelum_baris
+				assert len(baru) == 1, f"5 refused kirim calls wrote {len(baru)} audit lines, want exactly 1"
 			frappe.get_doc("User", SESI_UJI).add_roles(PERAN)
 			frappe.db.set_value("User", SESI_UJI, "bpt_mesin_bpt", pf)
 			frappe.db.commit()
@@ -1583,7 +1607,8 @@ def _check_wsgi():
 			frappe.db.commit()
 			# tarik as the replication gate sends it (its secret), so layer 0 lets it on to the token's auth_hook
 			gerbang_rep = frappe.generate_hash(length=40)
-			with konfig_uji(bpt_mode="sumber", bpt_replikasi_gerbang=gerbang_rep):
+			# the device layer 0 would refuse tarik as 0m:jalur first (the call carries X-BPT-Gerbang-Mesin): off here
+			with perangkat_gerbang._tanpa_saring(), konfig_uji(bpt_mode="sumber", bpt_replikasi_gerbang=gerbang_rep):
 				for path in (m + "bpt.replikasi.sumber.tarik", kirim_url):
 					assert alasan(
 						GANDA_UJI,
