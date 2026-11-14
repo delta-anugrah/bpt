@@ -19,22 +19,30 @@
     if ($http_authorization) {
         return 403;
     }
-    # Frappe runs a `cmd` field before it looks at the path: the replication and machine methods by that spelling
-    # (the name or the dot percent-encoded too). Query only; a body `cmd` is the app's to refuse: layer 0
-    # (`sumber.saring_gerbang`) needs the gate secret this vhost empties, and these methods need a token
-    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi|mesin)") {
+    # Frappe runs a `cmd` field before it looks at the path: the replication, machine and device methods by that
+    # spelling (the name or the dot percent-encoded too). Query only; a body `cmd` is the app's to refuse: layer 0
+    # (`sumber.saring_gerbang`, `perangkat_gerbang.saring`) needs the gate secret this vhost empties, and these methods
+    # need a token or a certificate
+    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi|mesin|spbe|perangkat)") {
         return 404;
     }
 
-    # the replication endpoints and machine ingestion by path: refused here; any other spelling the app refuses
+    # the replication endpoints, machine ingestion and the device methods (mesin.<domain> only) by path: refused
+    # here; any other spelling the app refuses
     location ^~ /api/method/bpt.replikasi. {
         return 404;
     }
     location = /api/method/bpt.mesin.kirim {
         return 404;
     }
+    location = /api/method/bpt.spbe.kirim {
+        return 404;
+    }
+    location ^~ /api/method/bpt.perangkat. {
+        return 404;
+    }
     # the same through Frappe's versioned API routes, or with a trailing slash
-    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.|mesin\.kirim) {
+    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.|mesin\.kirim|spbe\.kirim|perangkat\.) {
         return 404;
     }
 
