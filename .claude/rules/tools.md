@@ -18,6 +18,15 @@ http://bpt.localhost:8001, the standalone demos under `~/Desktop/MotionClone` (`
 `spbe_*`) and `port_twin*.py` (see `twin.md`). On another machine, match them (symlinks, the same
 ports) or fix the script.
 
+Env `BPT_HOST_IP` (opt-in; `kendaraan_desk.mjs`, `desk_crawl.mjs` and the Playwright steps of `e2e_salinan.sh`, its
+`crawl` included): Chromium gets `--host-resolver-rules=MAP *.localhost <ip>`, so `*.localhost:8001` reaches the bench
+on that address while Host headers and cookies stay on the `.localhost` names. For when another dev stack holds
+`127.0.0.1:8001` (spbe-gate's) and the bench listens on `*:8001`: `BPT_HOST_IP=<LAN IP>`, plus for `e2e_salinan.sh`
+`WEB=http://<LAN IP>:8001`. Unset, nothing changes. Known limit: socket.io's auth fetch (Frappe's
+`realtime/middlewares/authenticate.js`) goes to the page's Origin, `http://bpt.localhost:8001`, which Node resolves to
+127.0.0.1, i.e. the other stack: live updates stay dead meanwhile (`kendaraan_desk.mjs`'s two live steps fail), so run
+those with the port free.
+
 - `node probe.mjs [minutes]`: a headless sim run of the standalone on a fake clock. Reports errors, flow, queues, rejects and collisions.
 - `node probe2.mjs`: checks hand-off jumps, counts along the line and truck loading.
 - `node spbe_probe.mjs [minutes]`: the same kind of run for SPBE Live, plus picking. It checks spacing, conservation (every

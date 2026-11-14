@@ -816,7 +816,8 @@ const jendelaBaru = async () => {
 };
 const gagal = (m) => { console.log('GAGAL: ' + m); process.exitCode = 1; };
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
-const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu',
+  ...(process.env.BPT_HOST_IP ? ['--host-resolver-rules=MAP *.localhost ' + process.env.BPT_HOST_IP] : [])]});
 try {
   const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();
   const galatJs = [];
@@ -1003,7 +1004,8 @@ const jendelaBaru = async () => {
 };
 const gagal = (m) => { throw new Error(m); };
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
-const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu',
+  ...(process.env.BPT_HOST_IP ? ['--host-resolver-rules=MAP *.localhost ' + process.env.BPT_HOST_IP] : [])]});
 const halaman = async () => {
   const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();
   page.galat = [];
@@ -1315,7 +1317,8 @@ const jendelaBaru = async () => {
 const gagal = (m) => { throw new Error(m); };
 const sandiAcak = () => 'E2e-' + crypto.randomBytes(9).toString('base64url') + '9!';
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
-const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu',
+  ...(process.env.BPT_HOST_IP ? ['--host-resolver-rules=MAP *.localhost ' + process.env.BPT_HOST_IP] : [])]});
 const SEMUA = [];  // every page, for a still of each when a step fails (gambarGagal)
 const gambarGagal = async (e) => {
   for (const [i, p] of SEMUA.entries()) await p.screenshot({path: `${process.env.E2E_DIR}/e2e10_gagal_${i}.png`}).catch(() => {});

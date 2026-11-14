@@ -26,7 +26,9 @@ const isi = kwargs => JSON.parse(execFileSync('bench', ['--site', 'bpt.localhost
   {cwd: BENCH}).toString().trim().split('\n').pop());
 const exe = process.env.BPT_CHROME || undefined;
 mkdirSync(OUT, {recursive: true});
-const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal']});
+// BPT_HOST_IP (opt-in): *.localhost resolved to that address (tools.md), Host headers and cookies unchanged
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal',
+  ...(process.env.BPT_HOST_IP ? ['--host-resolver-rules=MAP *.localhost ' + process.env.BPT_HOST_IP] : [])]});
 const fails = [], check = (ok, what) => { if (!ok) fails.push(what); }, sids = [];
 
 // every dialog Frappe would show is recorded
