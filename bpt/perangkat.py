@@ -438,10 +438,6 @@ def _belum(baris: dict) -> None:
 
 
 def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
-	from zoneinfo import ZoneInfo
-
-	from bpt import mesin
-
 	ip = info["ip"]
 	if replikasi.mode() != "sumber":
 		return _belum(baris)
@@ -511,6 +507,19 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 	except CsrTidakSah:
 		audit(hasil="tolak:csr", **baris)
 		raise
+	jawab, email = _aktifkan(pl, jenis, permintaan, versi_agen, ca, baris)
+	frappe.db.commit()
+	audit(hasil="ok", user=email, **baris)
+	return jawab
+
+
+def _aktifkan(pl, jenis: str, permintaan, versi_agen: str, ca, baris: dict) -> tuple[dict, str]:
+	"""The identity part of `aktivasi`, after the code and the CSR passed: the account, the leaf, the row Aktif with
+	its `sidik`, the code cleared; returns (the answer, the account's e-mail). No commit, no `ok` audit line (the
+	caller's). Shared with the bench helper `_uji_massal`, so the bulk path cannot drift from the real one."""
+	from zoneinfo import ZoneInfo
+
+	from bpt import mesin
 
 	frappe.db.savepoint("bpt_aktivasi_akun")
 	try:
@@ -552,9 +561,7 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		"jenis": jenis,
 		"sertifikat_sampai": sampai.replace(tzinfo=zona).isoformat(timespec="seconds"),
 	}
-	frappe.db.commit()
-	audit(hasil="ok", user=email, **baris)
-	return jawab
+	return jawab, email
 
 
 def siapkan_spbe(spbe: str, nama: str) -> tuple[str, str, str]:
@@ -2161,6 +2168,183 @@ def _tambah_baris(jalur: str, nama: str) -> None:
 	fd = os.open(jalur, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
 	with os.fdopen(fd, "a") as f:
 		f.write(nama + "\n")
+
+
+MASSAL_MAKS = 1200  # PCs of one kind per `_uji_massal` run (the load test goes up to 1200)
+MASSAL_COMMIT = 50  # PCs per commit: a crash leaves a partial run that `_uji_bersihkan` removes
+# a PC folder as `tools/pc_tiruan.py aktivasi` writes it: agen-lokasi's `uji_beban.muat_pc` reads the first four,
+# pc_tiruan's `lapor`/`perpanjang` want all six
+BERKAS_MASSAL = ("token", "sertifikat.pem", "kunci.pem", "klien.pem", "rantai.pem", "nama")
+
+
+def _uji_massal(jumlah_mesin: int, jumlah_spbe: int, keluar: str) -> dict:
+	"""Many activated PCs at once for the load test (agen-lokasi `tools/uji_beban.py`), in process: per PC `tambah`
+	then `aktivasi`'s own identity step (`_aktifkan`) with a fresh EC P-256 key and CSR; only the HTTP parts (gate
+	header, failure counters) are skipped. Mesin PCs round robin over the active BPTs, each SPBE PC on its own test
+	SPBE `UJI-B0001`... `keluar` must be a new folder (0700): per PC `mesin-NNN`/`spbe-NNN` (0700) holding
+	`BERKAS_MASSAL`, each 0600, as `tools/pc_tiruan.py aktivasi` writes them. Rows and SPBEs are listed beside the bundle for `_uji_bersihkan`. After `_uji_siapkan`.
+	bench --site cloud.localhost execute bpt.perangkat._uji_massal --args "[100, 100, '<new folder>']" """
+	_uji_boleh()
+	folder = os.path.dirname(frappe.conf.get("bpt_ca_perangkat") or "")
+	assert folder and os.path.exists(os.path.join(folder, LAMA_UJI)), "run _uji_siapkan first"
+	return _massal(jumlah_mesin, jumlah_spbe, keluar, folder)
+
+
+def _massal(jumlah_mesin: int, jumlah_spbe: int, keluar: str, folder: str) -> dict:
+	"""`_uji_massal` without its site guard (`_check_massal` runs it on a faked cloud); `folder` gets the lists."""
+	for n in (jumlah_mesin, jumlah_spbe):
+		assert type(n) is int and 0 <= n <= MASSAL_MAKS, f"jumlah must be an int 0..{MASSAL_MAKS}, not {n!r}"
+	assert jumlah_mesin + jumlah_spbe >= 1, "nothing to make: jumlah_mesin + jumlah_spbe must be 1 or more"
+	keluar = os.path.abspath(keluar)
+	assert not os.path.lexists(keluar), f"{keluar} exists: give a new folder"
+	lantai = frappe.get_all(
+		"Plant Floor", filters={"bpt_kode": ["is", "set"], "bpt_nonaktif": 0}, order_by="name", pluck="name"
+	)
+	assert lantai or not jumlah_mesin, "no active Plant Floor with a bpt_kode: run seed_demo or register a bengkel"
+	ca = _muat_ca()
+	rantai_pem = rantai(ca)
+	os.mkdir(keluar, 0o700)
+	os.chmod(keluar, 0o700)  # mkdir's mode is masked by the umask
+	frappe.set_user("Administrator")
+	tugas = [("Mesin", i) for i in range(jumlah_mesin)] + [("SPBE", i) for i in range(jumlah_spbe)]
+	# Frappe refuses a User insert ("Throttled") once more than `throttle_user_limit` (60) were made in the last hour;
+	# raised for this process only (frappe.local.conf, never site_config), the real `aktivasi` keeps it
+	batas_asli = frappe.local.conf.get("throttle_user_limit")
+	frappe.local.conf["throttle_user_limit"] = frappe.db.get_creation_count("User", 60) + len(tugas) + 60
+	try:
+		_massal_buat(tugas, lantai, keluar, folder, ca, rantai_pem)
+	finally:
+		if batas_asli is None:
+			frappe.local.conf.pop("throttle_user_limit", None)
+		else:
+			frappe.local.conf["throttle_user_limit"] = batas_asli
+	return {"mesin": jumlah_mesin, "spbe": jumlah_spbe, "keluar": keluar}
+
+
+def _massal_buat(tugas: list, lantai: list, keluar: str, folder: str, ca, rantai_pem: str) -> None:
+	from cryptography.hazmat.primitives import serialization
+
+	for urut, (jenis, i) in enumerate(tugas, 1):
+		if jenis == "SPBE":
+			lokasi = f"UJI-B{i + 1:04d}"
+			if not frappe.db.exists("SPBE", lokasi):
+				_spbe_uji(lokasi)
+				_tambah_baris(os.path.join(folder, SPBE_UJI), lokasi)
+		else:
+			lokasi = lantai[i % len(lantai)]
+		t = tambah(lokasi, jenis)
+		_tambah_baris(os.path.join(folder, BARIS_UJI), t["nama"])
+		pl = frappe.db.get_value(DOCTYPE, t["nama"], ["name", "jenis", "plant_floor", "spbe"], as_dict=True)
+		kunci, csr = _csr_uji("ec")
+		baris = {"id": secrets.token_hex(8), "ip": "", "jenis": jenis, "nama": pl.name}
+		jawab, email = _aktifkan(pl, jenis, cek_csr(csr), "1.0.0", ca, baris)
+		d = os.path.join(keluar, f"{jenis.lower()}-{i + 1:03d}")
+		os.mkdir(d, 0o700)
+		os.chmod(d, 0o700)
+		pkcs8 = (serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+		_tulis_baru(os.path.join(d, "token"), f"{jawab['api_key']}:{jawab['api_secret']}\n")
+		_tulis_baru(os.path.join(d, "sertifikat.pem"), jawab["sertifikat"])
+		_tulis_baru(os.path.join(d, "kunci.pem"), kunci.private_bytes(*pkcs8).decode())
+		_tulis_baru(os.path.join(d, "klien.pem"), jawab["sertifikat"] + rantai_pem)
+		_tulis_baru(os.path.join(d, "rantai.pem"), rantai_pem)
+		_tulis_baru(os.path.join(d, "nama"), pl.name + "\n")
+		audit(hasil="ok", user=email, uji="massal", **baris)
+		if urut % MASSAL_COMMIT == 0:
+			frappe.db.commit()
+	frappe.db.commit()
+
+
+def _check_massal() -> str:
+	"""`_uji_massal`'s core on a faked cloud with a throwaway CA (as `_check_aktivasi`): 2 Mesin + 2 SPBE PCs into a
+	temp folder, file modes, each leaf's SHA-256 equals its row's `sidik`, the token is the account's, `jaga` passes
+	with the PC's certificate, the argument refusals. Rolled back, folder removed. Needs seed_demo.
+	Run: bench --site bpt.localhost execute bpt.perangkat._check_massal"""
+	import shutil
+	import tempfile
+
+	_boleh_cek(frappe.local.site, frappe.conf)
+	assert frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, "name"), "no SMD Plant Floor: run seed_demo first"
+	folder = tempfile.mkdtemp()
+	gerbang = secrets.token_hex(24)
+	req_asli = getattr(frappe.local, "request", None)
+	replikasi.reset_tolak()
+	try:
+		bundel = _ca_uji(folder)
+		with (
+			replikasi.konfig_uji(bpt_mode="sumber", bpt_ca_perangkat=bundel, bpt_mesin_gerbang=gerbang),
+			_tanpa_commit(),
+		):
+			_uji_massal_cek(folder, gerbang)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.local.request = req_asli
+		frappe.db.rollback()
+		replikasi.reset_tolak()
+		shutil.rmtree(folder, ignore_errors=True)
+	return "ok"
+
+
+def _uji_massal_cek(folder: str, gerbang: str) -> None:
+	from cryptography import x509
+	from cryptography.hazmat.primitives import serialization
+	from frappe.utils.password import get_decrypted_password
+
+	keluar = os.path.join(folder, "pc")
+	if frappe.conf.get("bpt_mode") != "sumber":
+		# the bench entry point's guard (`_uji_boleh`); on a real sumber test site it could run for real, so not there
+		_harus(lambda: _uji_massal(1, 0, keluar), AssertionError)
+	for salah in ((0, 0), (-1, 1), (1, MASSAL_MAKS + 1), (True, 0), ("1", 0)):
+		_harus(lambda s=salah: _massal(*s, keluar, folder), AssertionError)
+	_harus(lambda: _massal(1, 0, folder, folder), AssertionError, "exists")
+	assert not os.path.lexists(keluar), "a refused run must make no folder"
+
+	batas = frappe.local.conf.get("throttle_user_limit")
+	hasil = _massal(2, 2, keluar, folder)
+	assert hasil == {"mesin": 2, "spbe": 2, "keluar": keluar}, hasil
+	assert frappe.local.conf.get("throttle_user_limit") == batas, "throttle_user_limit was not put back"
+	assert stat.S_IMODE(os.stat(keluar).st_mode) == 0o700, "the output folder is not 0700"
+	assert sorted(os.listdir(keluar)) == ["mesin-001", "mesin-002", "spbe-001", "spbe-002"], os.listdir(keluar)
+	with open(os.path.join(folder, BARIS_UJI)) as f:
+		nama = [b.strip() for b in f]
+	assert len(nama) == 4, f"BARIS_UJI lists {nama}, want the 4 rows"
+	rantai_pem = rantai()
+	spki = (serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+	pc = {}
+	for sub in sorted(os.listdir(keluar)):
+		d = os.path.join(keluar, sub)
+		assert stat.S_IMODE(os.stat(d).st_mode) == 0o700, d
+		assert sorted(os.listdir(d)) == sorted(BERKAS_MASSAL), os.listdir(d)
+		isi = {}
+		for b in BERKAS_MASSAL:
+			assert stat.S_IMODE(os.stat(os.path.join(d, b)).st_mode) == 0o600, (d, b)
+			with open(os.path.join(d, b)) as f:
+				isi[b] = f.read()
+		sidik = _sidik_pem(isi["sertifikat.pem"])
+		row = frappe.db.get_value(
+			DOCTYPE, {"sidik": sidik}, ["name", "jenis", "status", "user", "plant_floor", "spbe"], as_dict=True
+		)
+		assert row and row.status == "Aktif" and row.name in nama, f"{sub}: no Aktif row with its leaf's sidik"
+		assert row.jenis == ("Mesin" if sub.startswith("mesin") else "SPBE"), (sub, row.jenis)
+		key, secret = isi["token"].strip().split(":")
+		assert frappe.db.get_value("User", row.user, "api_key") == key, f"{sub}: token key is not the account's"
+		assert get_decrypted_password("User", row.user, "api_secret") == secret, f"{sub}: token secret differs"
+		assert isi["klien.pem"] == isi["sertifikat.pem"] + rantai_pem, f"{sub}: klien.pem is not leaf + chain"
+		assert isi["rantai.pem"] == rantai_pem and isi["nama"] == row.name + "\n", f"{sub}: rantai.pem or nama"
+		assert isi["kunci.pem"].startswith("-----BEGIN PRIVATE KEY-----"), f"{sub}: kunci.pem is not PKCS#8"
+		kunci = serialization.load_pem_private_key(isi["kunci.pem"].encode(), None)
+		leaf = x509.load_pem_x509_certificate(isi["sertifikat.pem"].encode())
+		assert kunci.public_key().public_bytes(*spki) == leaf.public_key().public_bytes(*spki), f"{sub}: key"
+		pc[sub] = frappe._dict(row, sidik=sidik)
+	assert pc["mesin-001"].plant_floor != pc["mesin-002"].plant_floor, "Mesin PCs must spread over the BPTs"
+	assert (pc["spbe-001"].spbe, pc["spbe-002"].spbe) == ("UJI-B0001", "UJI-B0002"), "one test SPBE per PC"
+	for sub in ("mesin-001", "spbe-001"):
+		frappe.set_user(pc[sub].user)
+		try:
+			with _gerbang_uji(gerbang), _sidik_uji(pc[sub].sidik):
+				j = jaga(pc[sub].jenis)
+		finally:
+			frappe.set_user("Administrator")
+		assert j.nama == pc[sub].name and j.lama is False, f"{sub}: jaga answered {j}"
 
 
 def _uji_bersihkan(folder: str) -> str:
