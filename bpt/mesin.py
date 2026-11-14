@@ -232,8 +232,11 @@ JENDELA_BATAS = 60  # seconds of the per-account limit's window
 BODY_MAKS = 1_000_000  # bytes of one request (nginx's mesin block caps it too, P4)
 JEJAK_MAKS = 18
 TEKS_MAKS = 140
-HARI_MUNDUR = 30  # waktu_baca at most this many days old ...
-MENIT_MAJU = 5  # ... and at most this many minutes ahead of the cloud's clock
+HARI_MUNDUR = 30  # waktu_baca at most this many days old (`waktu_baca-rentang`, permanent) ...
+MENIT_MAJU = 5  # ... and at most this many minutes ahead of the cloud's clock (`waktu-depan`, temporary)
+# The temporary per-item codes (contract 7.1): the retest is fine, a resend later may pass. The site PC's agent
+# mirrors this tuple and keeps such a retest queued instead of quarantining it.
+SEMENTARA = ("batas-harian", "bentrok", "waktu-depan")
 KELAS = ("R1", "R2", "R3", "R4")
 STATUS_JEJAK = ("Lulus", "Gagal")
 POLA_ID = re.compile(r"[A-Za-z0-9._:-]{1,64}", re.ASCII)  # fullmatch
@@ -350,8 +353,10 @@ def _waktu_baca(x) -> datetime:
 	except OverflowError, ValueError:
 		raise _Tolak("waktu_baca-rentang") from None
 	sekarang = frappe.utils.now_datetime()
-	if not sekarang - timedelta(days=HARI_MUNDUR) <= t <= sekarang + timedelta(minutes=MENIT_MAJU):
+	if t < sekarang - timedelta(days=HARI_MUNDUR):
 		raise _Tolak("waktu_baca-rentang")
+	if t > sekarang + timedelta(minutes=MENIT_MAJU):
+		raise _Tolak("waktu-depan")
 	return t
 
 
@@ -1993,7 +1998,13 @@ def _uji_kirim(akun: list):
 		d.save(ignore_permissions=True)
 		assert satu(kirim_oleh(m1, [contoh(kelas="R4")]))["hasil"] == "baru"
 		h7 = kirim_oleh(m1, [contoh(waktu_baca=iso(31 * 24 * 60)), contoh(waktu_baca=iso(-10))])
-		assert [x["alasan"] for x in h7["hasil"]] == ["waktu_baca-rentang"] * 2, h7
+		# older than 30 days is permanent; ahead of the clock is temporary (a PC with a fast clock must not
+		# quarantine good retests forever, contract 7.1, master plan Review Focus 5)
+		assert [x["alasan"] for x in h7["hasil"]] == ["waktu_baca-rentang", "waktu-depan"], h7
+		h7 = kirim_oleh(m1, [contoh(waktu_baca=iso(-6)), contoh(waktu_baca="9999-12-31T00:00:00+07:00")])
+		assert [x["alasan"] for x in h7["hasil"]] == ["waktu-depan"] * 2, h7
+		assert satu(kirim_oleh(m1, [contoh(waktu_baca=iso(-4))]))["hasil"] == "baru"
+		assert SEMENTARA == ("batas-harian", "bentrok", "waktu-depan")
 		jumlah = frappe.db.count("Retest Tabung")
 		assert ditolak_param(lambda: kirim_oleh(m1, [contoh() for _ in range(BATAS_RETEST + 1)]))
 		assert frappe.db.count("Retest Tabung") == jumlah, "a refused batch wrote something"
