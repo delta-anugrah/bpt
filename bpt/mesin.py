@@ -2289,7 +2289,7 @@ def _uji_kirim(akun: list):
 		t.status, t.do_terakhir = "Beredar", dn
 		t.save(ignore_permissions=True)
 		with sumber_untuk_log():
-			log_tabung =frappe.db.count("Log Replikasi", {"ref_doctype": "Tabung LPG", "nama": kb})
+			log_tabung = frappe.db.count("Log Replikasi", {"ref_doctype": "Tabung LPG", "nama": kb})
 			assert satu(kirim_oleh(m1, [contoh(kode_tabung=kb)]))["hasil"] == "baru"
 			t = frappe.db.get_value("Tabung LPG", kb, ["bpt_terakhir", "do_terakhir"], as_dict=True)
 			assert (t.bpt_terakhir, t.do_terakhir) == (pf, None), t

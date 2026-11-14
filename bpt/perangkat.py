@@ -458,15 +458,20 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		frappe.throw(TEKS_PARAM, frappe.ValidationError)
 
 	normal = normal_kode(kode)
-	baris_pl = normal and frappe.db.sql(
-		"""select name, jenis, plant_floor, status, kode_berlaku_sampai from `tabPerangkat Lokasi`
-		where kode_hash = %s for update""",
-		_hash_kode(normal),
+	hash_kode = normal and _hash_kode(normal)
+	# found by the index, then locked by its primary key: a locking read on the kode_hash index takes next-key locks,
+	# and two activations of one code deadlocked (the loser answered 417, not 403; tools/uji_perangkat.sh balapan)
+	nama_pl = hash_kode and frappe.db.get_value(DOCTYPE, {"kode_hash": hash_kode}, "name")
+	baris_pl = nama_pl and frappe.db.sql(
+		"""select name, jenis, plant_floor, status, kode_hash, kode_berlaku_sampai from `tabPerangkat Lokasi`
+		where name = %s for update""",
+		nama_pl,
 		as_dict=True,
 	)
 	pl = baris_pl[0] if baris_pl else None
 	if (
 		not pl
+		or pl.kode_hash != hash_kode
 		or pl.status != STATUS[0]
 		or pl.jenis != jenis
 		or not pl.kode_berlaku_sampai
@@ -544,6 +549,7 @@ def jaga(jenis: str | None = None) -> frappe._dict:
 	sama = lambda a: bool(s and a) and hmac.compare_digest(s.encode(), a.encode())  # noqa: E731
 	if sama(pc.sidik):
 		lama = False
+		# no row lock: only a caller holding both leaves (the PC itself, mid-renewal) could race this clear
 		if pc.sidik_lama:
 			frappe.db.set_value(
 				DOCTYPE, pc.name, {"sidik_lama": "", "sidik_lama_sampai": None}, update_modified=False
@@ -708,7 +714,7 @@ def cabut(nama=None) -> None:
 	pc = (
 		target
 		and len(target) <= 140
-		and frappe.db.get_value(DOCTYPE, target, ["name", "status", "user"], as_dict=True, for_update=True)
+		and frappe.db.get_value(DOCTYPE, target, ["name", "status", "user", "jenis"], as_dict=True, for_update=True)
 	)
 	if not pc:
 		akun._tidak(aksi, target, "tidak-ada")
@@ -729,6 +735,7 @@ def cabut(nama=None) -> None:
 		ip=_header("X-BPT-IP")[:64],
 		nama=pc.name,
 		user=pc.user,
+		jenis=pc.jenis,
 		oleh=oleh,
 		status_lama=pc.status,
 	)
@@ -1772,6 +1779,115 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	larangan += [k for k in kode_terbit] + [k.replace("-", "") for k in kode_terbit]
 	larangan += [x for c in csr_dipakai for x in c.splitlines() if len(x) == 64]
 	assert not [x for x in larangan if x in isi], "the audit log holds a code, a secret or a CSR"
+
+
+# ---------- bench helpers of the HTTP tests (tools/uji_perangkat.sh, tools/e2e_salinan.sh checks 8 and 10) ----------
+# Never whitelisted. They change the real site config and commit, so only on a dev test site in real mode sumber.
+
+LAMA_UJI = "uji_perangkat_lama.json"  # the config before the run, in the device CA folder
+BARIS_UJI = "uji_perangkat_baris"  # the rows the run made, one name a line
+KONFIG_UJI = ("bpt_ca_perangkat", "bpt_mesin", "bpt_mesin_gerbang")
+
+
+def _uji_boleh() -> None:
+	from bpt.replikasi import sumber
+
+	sumber.cek_gerbang_boleh(frappe.local.site, frappe.conf)
+	assert frappe.conf.get("bpt_mode") == "sumber", f"{frappe.local.site}: the real bpt_mode must be sumber"
+
+
+def _tulis_baru(jalur: str, isi: str) -> None:
+	fd = os.open(jalur, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+	with os.fdopen(fd, "w") as f:
+		f.write(isi)
+
+
+def _uji_bersih_batas() -> None:
+	frappe.cache.delete_keys("bpt_perangkat_gagal:")
+	frappe.cache.delete_keys("bpt_perangkat_batas:")
+	replikasi.reset_tolak()
+
+
+def _uji_siapkan(folder: str) -> str:
+	"""The run's device config from a `tools/ca_perangkat.sh` folder: `bpt_ca_perangkat` = its bundle, the gate secret
+	read from its `gerbang_mesin` (never an argument), `bpt_mesin` 1; the values before go to `LAMA_UJI` (0600) for
+	`_uji_bersihkan`. Clears the aktivasi failure counters and the throttle windows (a rerun within 10 minutes).
+	bench --site cloud.localhost execute bpt.perangkat._uji_siapkan --args "['<folder>']" """
+	from frappe.installer import update_site_config
+
+	_uji_boleh()
+	folder = os.path.realpath(folder)
+	lama = os.path.join(folder, LAMA_UJI)
+	assert not os.path.lexists(lama), f"{lama} exists: run _uji_bersihkan first"
+	bundel = os.path.join(folder, "bpt_ca_perangkat.pem")
+	assert os.path.isfile(bundel), f"no {bundel}: run tools/ca_perangkat.sh root and turunan"
+	with open(os.path.join(folder, "gerbang_mesin")) as f:
+		gerbang = f.read().strip()
+	assert len(gerbang) >= 32, "gerbang_mesin must hold 32+ characters"
+	_tulis_baru(lama, json.dumps({k: frappe.conf.get(k) for k in KONFIG_UJI}))
+	update_site_config("bpt_ca_perangkat", bundel)
+	update_site_config("bpt_mesin_gerbang", gerbang)
+	update_site_config("bpt_mesin", 1)
+	_uji_bersih_batas()
+	return "siap"
+
+
+def _uji_tambah(kode_bpt: str, jenis: str, keluar: str) -> str:
+	"""A PC row Menunggu aktivasi on the BPT `kode_bpt` (`tambah` as Administrator); its dashed code is written to
+	`keluar` (0600, a new file) and its name to `BARIS_UJI` beside the run's bundle. Returns the row's name."""
+	_uji_boleh()
+	folder = os.path.dirname(frappe.conf.get("bpt_ca_perangkat") or "")
+	assert folder and os.path.exists(os.path.join(folder, LAMA_UJI)), "run _uji_siapkan first"
+	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": kode_bpt}, "name")
+	assert pf, f"no Plant Floor with bpt_kode {kode_bpt}"
+	frappe.set_user("Administrator")
+	t = tambah(pf, jenis)
+	_tulis_baru(keluar, t["kode"] + "\n")  # before the commit: a bad path leaves no row
+	fd = os.open(os.path.join(folder, BARIS_UJI), os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+	with os.fdopen(fd, "a") as f:
+		f.write(t["nama"] + "\n")
+	frappe.db.commit()
+	return t["nama"]
+
+
+def _uji_bersihkan(folder: str) -> str:
+	"""Undo a run: the rows named in `BARIS_UJI` (flag set) and their PC accounts; the retests they stored stay (the
+	copy holds them; e2e check 8 counts them there). Then the config from `LAMA_UJI`. Tolerates a run that never
+	started: no files, nothing changed."""
+	from frappe.installer import update_site_config
+	from frappe.sessions import clear_sessions
+
+	_uji_boleh()
+	folder = os.path.realpath(folder)
+	jalur_baris, jalur_lama = os.path.join(folder, BARIS_UJI), os.path.join(folder, LAMA_UJI)
+	nama = []
+	if os.path.isfile(jalur_baris):
+		with open(jalur_baris) as f:
+			nama = [b.strip() for b in f if re.fullmatch(r"PL-[0-9]{5,9}", b.strip())]
+	for n in nama:
+		user = frappe.db.get_value(DOCTYPE, n, "user")
+		if frappe.db.exists(DOCTYPE, n):
+			asal = frappe.flags.bpt_perangkat
+			frappe.flags.bpt_perangkat = True
+			try:
+				frappe.delete_doc(DOCTYPE, n, ignore_permissions=True, force=True)
+			finally:
+				frappe.flags.bpt_perangkat = asal
+		if user and user.endswith("@mesin.invalid") and frappe.db.exists("User", user):
+			clear_sessions(user, force=True)
+			frappe.delete_doc("User", user, ignore_permissions=True, force=True)
+	frappe.db.commit()
+	pulih = os.path.isfile(jalur_lama)
+	if pulih:
+		with open(jalur_lama) as f:
+			lama = json.load(f)
+		for k in KONFIG_UJI:
+			update_site_config(k, "None" if lama.get(k) is None else lama[k])  # "None" removes the key
+		os.remove(jalur_lama)
+	if os.path.lexists(jalur_baris):
+		os.remove(jalur_baris)
+	_uji_bersih_batas()
+	return f"bersih: {len(nama)} PC dihapus, konfig {'dipulihkan' if pulih else 'tidak diubah'}"
 
 
 def _harus_ditolak(fungsi, apa: str) -> None:

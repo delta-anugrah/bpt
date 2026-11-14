@@ -483,18 +483,20 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
 
 - **Two-site test** (Task 13, §6.5, §6.6, §11 in part): `tools/e2e_salinan.sh` with `tools/ca_dev.sh` and
   `tools/gerbang_dev.py` (dev nginx stand-in), `.claude/rules/tools.md`. Check 8 (mesin plan Task 5, 2026-10-27) runs the
-  machine path on the same two sites: `mesin_tiruan.py` posts straight to the cloud's `kirim` (no replication gate,
-  `bpt_mesin` 1 and `bpt_mesin_gerbang` on the cloud only), the copy then holds the machine's retests (without
+  machine path on the same two sites: since Task 2.3c (2026-11-14) from a real PC Mesin (`perangkat._uji_siapkan`,
+  `_uji_tambah`, `tools/pc_tiruan.py aktivasi`), `mesin_tiruan.py` posts straight to the cloud's `kirim` with the PC's
+  token and leaf (no replication gate, the device config on the cloud only), the copy then holds the machine's retests (without
   `id_mesin`, which `skema` never sends), `cocokkan` repairs 0 and the copy's Dasbor Proses counts them. Check 8 itself
   found no bug. Check 9 (akun-cloud plan Task 4, 2026-10-29) proves the cloud's accounts on the migrated sumber site,
   not `konfig_uji`: an owner's first sign-in by /login's QR key and OTP, the temporary-password dialog, the
   `pengguna-bengkel` screen, an operator made through `akun_pemilik` that signs in the same way and reads only its BPT,
   another company's BPT refused, a password alone making no session; it found no bug. Check 10 (Bengkel Baru, Abel
   2026-11-06) drives the Bengkel page in Desk as a cloud developer (System Manager signed in by QR + OTP): a PT picked
-  from the registered list, its owner with a typed temporary password, a machine whose key is read from the secret
-  dialog; the owner signs in by QR + OTP, is refused the page, makes an operator; the machine's batch is `baru`, and
-  after a puller round the copy holds the Plant Floor, its 18 Workstations and the retest; "Nonaktifkan" then disables
-  the accounts, refuses the machine's next batch, and the copy's BPT Live shows the "Nonaktif" badge. Its cleanup deletes
+  from the registered list, its owner with a typed temporary password; the owner signs in by QR + OTP, is refused the
+  page, makes an operator; "Tambah PC" shows a one-time code (text and QR, gone after Tutup), `pc_tiruan.py` activates
+  the PC with it (Aktif, then its heartbeat on the row), its batch is `baru`, "Cabut" makes it Dicabut and refuses its
+  next batch (Task 2.3c); after a puller round the copy holds the Plant Floor, its 18 Workstations and the retest;
+  "Nonaktifkan" then disables the accounts, refuses the PC's next batch, and the copy's BPT Live shows the "Nonaktif" badge. Its cleanup deletes
   the bengkel on the copy first (flag `bpt_replikasi`, not archived: 18 Workstations of ~160 would trip the archive
   brake), then on the cloud. `crawl` also walks the cloud as that owner and operator and as a developer (System
   Manager: the Bengkel page is in its Pengguna sidebar). `tools/e2e_salinan.sh crawl` (Desk on the copy as Pertamina, Pertamina MOR and Administrator) found one:

@@ -8,11 +8,12 @@ Each run sends one batch of `--n` new retests (`id_mesin` `TIRUAN-<seed>-<nomor>
 with `--ulang 0.5`, resends that fraction of the previous run's new retests unchanged, which the cloud must answer
 `sudah`. The next number and the last batch live in a state file (`<kunci>.keadaan.json`, flag `--keadaan`), so every
 run continues where the last stopped: run 1 `baru 20`, run 2 `baru 20, sudah 10`. A stored batch older than 30 days
-is refused by the cloud (`waktu_baca-rentang`), so do not `--ulang` after a long pause.
+is refused by the cloud (`waktu_baca-rentang`, permanent), so do not `--ulang` after a long pause; a retest more than
+5 minutes ahead of the cloud's clock gets the temporary `waktu-depan` (a fast local clock).
 
     python3.14 tools/mesin_tiruan.py --url https://bpt.example --kunci mesin.key [--n 20] [--ulang 0.2] [--seed 1]
         [--terus --jeda 30] [--ca ca.pem] [--host bpt.localhost] [--keadaan file.json] [--gerbang-file file]
-        [--sertifikat-file cert.pem]
+        [--sertifikat-file cert.pem] [--klien-cert klien.pem --klien-key kunci.pem]
 
 The key file is `key:secret` as written by `bench --site <site> execute bpt.mesin.buat_mesin --kwargs
 "{'plant_floor': ..., 'nama': ..., 'keluar': ...}"` (keep it 0600; the script warns otherwise); the secret is never
@@ -26,7 +27,9 @@ answer; exit 2 on bad arguments or an unreadable key file.
 production: the site requires it whenever `bpt_mesin` is on (tunggal and sumber alike, no opt-out), so a bench reached
 directly needs it. Keep the file 0600. `--sertifikat-file` (only with `--gerbang-file`) sends a PEM certificate
 URL-escaped as `X-BPT-Sertifikat`, as nginx's mesin block does: the app's layer 0 (`bpt/perangkat_gerbang.py`) wants a
-PEM-shaped one on `kirim`.
+PEM-shaped one on `kirim`. Through the device host (nginx, mTLS) instead: `--klien-cert` and `--klien-key` (both or
+neither) present a PC's certificate chain and key (`tools/pc_tiruan.py`'s `klien.pem` and `kunci.pem`), with that PC's
+`token` as `--kunci` and the server's CA as `--ca`.
 The site needs `bench --site <site> set-config bpt_mesin 1` and a `bpt_mesin_gerbang` (a random 32+ character secret,
 the same one as in the file) while it runs; set bpt_mesin back to 0 afterwards.
 
@@ -215,6 +218,8 @@ def main(argv=None) -> int:
 		help="PEM certificate sent URL-escaped as X-BPT-Sertifikat, as nginx's mesin block does: only with "
 		"--gerbang-file, for a bench reached without nginx",
 	)
+	p.add_argument("--klien-cert", help="client certificate chain (PEM, a PC's klien.pem) for the device host's mTLS")
+	p.add_argument("--klien-key", help="its private key (a PC's kunci.pem); only together with --klien-cert")
 	p.add_argument("--keadaan", help="state file (default <kunci>.keadaan.json)")
 	a = p.parse_args(argv)
 	if not 1 <= a.n <= 200 or not 0 <= a.ulang <= 1 or a.jeda < 0:
@@ -240,6 +245,13 @@ def main(argv=None) -> int:
 		konteks = ssl.create_default_context(cafile=a.ca) if a.ca else ssl.create_default_context()
 	except (OSError, ssl.SSLError) as e:
 		gagal_pakai(f"--ca tidak terbaca: {e}")
+	if bool(a.klien_cert) != bool(a.klien_key):
+		gagal_pakai("--klien-cert dan --klien-key harus dipakai bersama.")
+	if a.klien_cert:
+		try:
+			konteks.load_cert_chain(a.klien_cert, a.klien_key)
+		except (OSError, ssl.SSLError) as e:
+			gagal_pakai(f"--klien-cert/--klien-key tidak terbaca: {type(e).__name__}")
 	gerbang = None
 	if a.gerbang_file:
 		try:
