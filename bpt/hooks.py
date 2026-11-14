@@ -62,6 +62,8 @@ permission_query_conditions = {
 	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
 	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
 }
+# Langkah Kunjungan's entry is a second layer Frappe does not call today: a child row is judged by its parent visit
+# (has_child_permission; a row loaded on its own gets its parent from utils.muat_induk)
 has_permission = {
 	"Alokasi Tabung": "bpt.alokasi.boleh",
 	**{dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *_SPBE_DATA, "Langkah Kunjungan")},

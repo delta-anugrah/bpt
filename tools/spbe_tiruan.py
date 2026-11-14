@@ -142,7 +142,7 @@ def main(argv=None) -> int:
 			keadaan = json.load(f)
 	except (OSError, ValueError):
 		keadaan = {}
-	# rising across runs, like an outbox; seconds, not ms: the cloud stores `seq` in a 32-bit Int column for now
+	# rising across runs, like an outbox (epoch seconds; the cloud's `seq` is a Long Int)
 	seq = max(int(keadaan.get("seq") or 0), int(time.time()))
 
 	def item(jenis: str, data: dict) -> dict:
@@ -174,7 +174,8 @@ def main(argv=None) -> int:
 				v.update(state="COMPLETED", updated_at=selesai, gate_out_at=selesai, out_attempt_id=str(uuid.uuid4()))
 				kejadian.append(item("visit", v))
 	status, jawab = kirim(a.url, auth, a.host, konteks, kejadian, gerbang, sertifikat)
-	hasil = (jawab or {}).get("message", {}).get("hasil") if jawab else None
+	pesan = (jawab or {}).get("message")
+	hasil = pesan.get("hasil") if isinstance(pesan, dict) else None  # a malformed answer is exit 1, never a crash
 	if status != 200 or not isinstance(hasil, list) or len(hasil) != len(kejadian):
 		print(f"HTTP {status}, jawaban tidak dipakai {_bersih((jawab or {}).get('exc_type') or '')}")
 		return 1

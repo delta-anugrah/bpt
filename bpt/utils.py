@@ -87,11 +87,25 @@ def plant_floor_changed(doc, method=None, *args):
 # source: a name with these characters is refused on save, on the cloud and on the replica (design §15 item 7, T18).
 NAMA_HTML = ("<", ">", '"', "'", "&", "`")
 # fieldname that becomes the doc name, per doctype
-NAMA_FIELD = {"Workstation": "workstation_name", "Plant Floor": "floor_name", "Workstation Type": "workstation_type"}
+NAMA_FIELD = {
+	"Workstation": "workstation_name",
+	"Plant Floor": "floor_name",
+	"Workstation Type": "workstation_type",
+	"SPBE": "nama_spbe",  # Data Kendaraan and the SPBE list (Phase 4); replicated
+}
 # other text fields drawn into HTML: the BPT code is a Select label on the owner's Pengguna screen (Frappe's
 # Select writes labels with .html()) and part of BPT Live's labels (leak hunt, Task 3 of the cloud accounts
 # plan)
-TEKS_FIELD = {"Plant Floor": ("bpt_kode",)}
+TEKS_FIELD = {"Plant Floor": ("bpt_kode",), "SPBE": ("kode", "kota")}
+
+
+def muat_induk(doc) -> None:
+	"""A child row loaded on its own (`frappe.get_doc(child, name)`: frappe.client.get, /api/resource) gets its parent
+	as `parent_doc`. Frappe's `has_child_permission` judges the row by `parent_doc`, which a standalone child lacks, so
+	it checked the parent DocType only and any reader of Retest Tabung or Kunjungan SPBE opened another tenant's Jejak
+	or Langkah row by name (Phase 4 Task 4). Called from those controllers' `load_from_db`; an orphan row fails to load."""
+	if doc.parenttype and doc.parent:
+		doc.parent_doc = frappe.get_lazy_doc(doc.parenttype, doc.parent)
 
 
 def _tolak_html(nilai):
@@ -177,5 +191,12 @@ def _check():
 	if pfs:
 		frappe.db.sql("update `tabPlant Floor` set bpt_kode = %s where name = %s", ("<b>", pfs[0]))
 		assert ("Plant Floor", pfs[0]) in nama_tidak_aman(), "nama_tidak_aman misses a stored bpt_kode"
+		frappe.db.rollback()
+	# SPBE (Phase 4): its name, code and city are drawn on Data Kendaraan and replicated; refused on save, swept
+	assert "SPBE" in NAMA_FIELD and "kode" in TEKS_FIELD.get("SPBE", ()), "SPBE missing from NAMA_FIELD/TEKS_FIELD"
+	spbe = frappe.get_all("SPBE", limit=1, pluck="name")
+	if spbe:
+		frappe.db.sql("update `tabSPBE` set kota = %s where name = %s", ("Kota & Co", spbe[0]))
+		assert ("SPBE", spbe[0]) in nama_tidak_aman(), "nama_tidak_aman misses a stored SPBE kota"
 		frappe.db.rollback()
 	return "ok"

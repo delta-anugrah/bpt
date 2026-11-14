@@ -34,11 +34,12 @@
    "in_standard_filter": 1,
    "label": "SPBE",
    "options": "SPBE",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "seq",
-   "fieldtype": "Int",
+   "fieldtype": "Long Int",
    "label": "Seq",
    "read_only": 1
   },
@@ -152,7 +153,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-11-14 20:00:00.000000",
+ "modified": "2026-11-14 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Dokumen SPBE",

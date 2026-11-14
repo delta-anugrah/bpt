@@ -261,8 +261,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `(updated_at, seq)` equal or newer `sudah`. `bongkar`/`qc` are `Langkah Kunjungan` rows of this SPBE's visit
   (`induk-tidak-ada` otherwise), compared per `id_sumber`, at most `LANGKAH_MAKS` 50 per visit (a new row past it
   `langkah-penuh`, permanent; an update of a held row applies: one record must stay far under the copy's `UKURAN_MAKS`,
-  else `tarik` answers `terlalu-besar` for ever); the parent's `updated_at`/`seq` stay. Known gap: `seq` is stored in a
-  32-bit Int column while the contract allows up to 2^53, so a `seq` above 2147483647 is `validasi`. Any `baru`:
+  else `tarik` answers `terlalu-besar` for ever); the parent's `updated_at`/`seq` stay. `seq` is a Long Int (bigint) on every SPBE DocType, so the
+  contract's 2^53 - 1 is stored exactly (`_check_kirim` case `seq-maks`); it is `tidak` in `skema`, never sent. Any `baru`:
   `utils.publish_spbe(spbe)` (event `bpt_spbe` on the SPBE's doc room, after commit). One audit line per batch in
   `logs/bpt.spbe.log`, never a payload. Writes are Documents only (`log._check` has no entry for it). Checks:
   `bpt.spbe._check` (read only: the tables against the contract's section 4 and the DocTypes) and

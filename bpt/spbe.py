@@ -612,6 +612,7 @@ def _kirim(versi, kejadian):
 PERAN_DATA = ("System Manager", "Pertamina", "Pertamina MOR")  # the page's and the icon's roles
 KUNJUNGAN_MAKS = 200  # newest visits by gate_in_at
 KENDARAAN_MAKS = 500
+HIDUP = {"deleted_at": ("is", "not set")}  # a row the PC deleted (contract 4) is no live data
 KOLOM_KUNJUNGAN = (
 	*("name", "plate", "company_name", "vehicle_type", "state", "gate_in_at", "gate_out_at"),
 	*("document_type", "document_number", "penanda", "in_attempt_id", "out_attempt_id"),
@@ -637,7 +638,7 @@ def data(spbe: str | None = None) -> dict:
 		return hasil
 	kunjungan = frappe.get_list(
 		"Kunjungan SPBE",
-		filters={"spbe": pilih},
+		filters={"spbe": pilih, **HIDUP},
 		fields=list(KOLOM_KUNJUNGAN),
 		order_by="gate_in_at desc",
 		limit_page_length=KUNJUNGAN_MAKS,
@@ -647,7 +648,7 @@ def data(spbe: str | None = None) -> dict:
 	if upaya:
 		for o in frappe.get_list(
 			"Override SPBE",
-			filters={"spbe": pilih, "attempt_id": ("in", list(upaya))},
+			filters={"spbe": pilih, "attempt_id": ("in", list(upaya)), **HIDUP},
 			fields=["attempt_id", "hold_code", "action"],
 			order_by="creation asc",
 			limit_page_length=0,
@@ -658,7 +659,7 @@ def data(spbe: str | None = None) -> dict:
 	hasil["kunjungan"] = kunjungan
 	hasil["kendaraan"] = frappe.get_list(
 		"Kendaraan SPBE",
-		filters={"spbe": pilih},
+		filters={"spbe": pilih, **HIDUP},
 		fields=["plate_display", "company_name", "type", "status", "kir_valid_until"],
 		order_by="plate_display asc",
 		limit_page_length=KENDARAAN_MAKS,
@@ -730,6 +731,11 @@ def isi_uji(kode: str, mor: str, n: int = 1, perbarui: int = 0) -> dict:
 
 	from bpt import perangkat
 
+	# a dev site only: the demo droplet is tunggal too, and fake visits must never land on it
+	situs = frappe.local.site
+	assert situs.endswith(".localhost") or frappe.conf.get("bpt_cek_gerbang") == 1, (
+		f"isi_uji writes fake SPBE data: run it on a dev *.localhost site, or set bpt_cek_gerbang 1 in {situs}'s config"
+	)
 	assert replikasi.mode() == "tunggal", "isi_uji runs in mode tunggal only (on the cloud a PC sends: spbe_tiruan.py)"
 	assert re.fullmatch(r"[A-Z0-9-]{1,20}", kode or ""), f"a test SPBE's code is letters, digits and -, not {kode!r}"
 	frappe.set_user("Administrator")
@@ -738,8 +744,7 @@ def isi_uji(kode: str, mor: str, n: int = 1, perbarui: int = 0) -> dict:
 	jaga = frappe._dict(user="Administrator", spbe=kode, perangkat="", id=secrets.token_hex(8), harian=BATAS_HARIAN)
 	kini = dt.now(UTC)
 	t = kini.isoformat()
-	# rising across runs, like an outbox. shortcut: seconds, since the DocTypes' `seq` is an Int (32 bit) while the
-	# contract allows up to 2^53; until 2038, or until `seq` becomes a Long Int
+	# rising across runs, like an outbox: epoch seconds (one run a second at most; `seq` is a Long Int)
 	seq = int(kini.timestamp())
 	uid = lambda: str(uuid.uuid4())  # noqa: E731
 	kejadian, pelat = [], []
@@ -866,8 +871,12 @@ def _check() -> str:
 			assert meta.has_field(f), f"{dt} has no field {f} (wire key {k} of {j}): run migrate"
 		if j in ANAK:
 			assert meta.istable and meta.has_field("id_sumber") and meta.has_field("jenis"), dt
+			assert meta.get_field("seq").fieldtype == "Long Int", f"{dt}.seq must be a Long Int: run migrate"
 		else:
 			assert meta.has_field("spbe") and meta.has_field("seq"), dt
+			# the contract's seq reaches 2^53; the MOR scope's subqueries filter on `spbe`
+			assert meta.get_field("seq").fieldtype == "Long Int", f"{dt}.seq must be a Long Int: run migrate"
+			assert meta.get_field("spbe").search_index, f"{dt}.spbe needs search_index: run migrate"
 	assert frappe.allowed_http_methods_for_whitelisted_func[kirim] == ["POST"], "kirim must be POST only"
 	assert kirim in frappe.whitelisted and kirim not in frappe.guest_methods, "kirim must be whitelisted, not Guest"
 	return "ok"
@@ -1194,6 +1203,11 @@ def _uji_kirim(akun: list):
 	assert kode(proses(ja, [u3, u1, u2])) == ["baru"] * 3
 	assert frappe.db.get_value("Perusahaan SPBE", u1["data"]["id"], ["code", "seq"]) == ("TRP-003", u3["seq"])
 
+	# seq-maks: the contract's largest seq (2^53 - 1) is stored exactly (`seq` is a Long Int, bigint)
+	besar = contoh("perusahaan", seq=SEQ_MAKS)
+	assert kode([satu(ja, besar)]) == ["baru"], "seq 2^53 - 1 was refused: is every SPBE seq a Long Int? (migrate)"
+	assert frappe.db.get_value("Perusahaan SPBE", besar["data"]["id"], "seq") == SEQ_MAKS
+
 	# langkah-penuh: a visit holds at most LANGKAH_MAKS child rows; an update of a held row still applies
 	ada = frappe.db.count("Langkah Kunjungan", {"parent": vid})
 	isi = [contoh("qc", visit_id=vid) for _ in range(LANGKAH_MAKS - ada + 1)]
@@ -1314,6 +1328,28 @@ def _check_data() -> str:
 					"company_name": "PT A & B 'Jaya'", "type": "SKID_TANK", "status": "ACTIVE",
 				}
 			).insert(ignore_permissions=True)
+			# a row the PC deleted (`deleted_at` set) is no live data: not listed
+			hapus = frappe.utils.now_datetime()
+			frappe.get_doc(
+				{
+					"doctype": INDUK, "name": str(uuid.uuid4()), "spbe": kode, "flow": "RECEIVING", "state": "IN_SITE",
+					"plate": "B 9 DEL", "company_name": "PT Hapus", "vehicle_type": "SKID_TANK", "deleted_at": hapus,
+					"gate_in_at": frappe.utils.now_datetime(), "in_attempt_id": str(uuid.uuid4()),
+				}
+			).insert(ignore_permissions=True)
+			frappe.get_doc(
+				{
+					"doctype": "Override SPBE", "name": str(uuid.uuid4()), "spbe": kode, "attempt_id": masuk,
+					"hold_code": "PLATE_MISMATCH", "action": "REJECT", "reason": "Dihapus oleh PC SPBE", "lane_code": "IN-1",
+					"deleted_at": hapus,
+				}
+			).insert(ignore_permissions=True)
+			frappe.get_doc(
+				{
+					"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "plate_display": "B 9 DEL",
+					"company_name": "PT Hapus", "type": "SKID_TANK", "status": "ACTIVE", "deleted_at": hapus,
+				}
+			).insert(ignore_permissions=True)
 
 		def sebagai(user, spbe=None):
 			frappe.set_user(user)
@@ -1331,7 +1367,9 @@ def _check_data() -> str:
 			f"mor3 lists another MOR's SPBE: {m['spbe']} (restart bench start after a hooks.py edit?)"
 		)
 		m3 = sebagai(setup.MOR_USER, "CEK-SPBE-3")
-		assert m3["pilih"] == "CEK-SPBE-3" and len(m3["kunjungan"]) == 1 and len(m3["kendaraan"]) == 1, m3
+		assert m3["pilih"] == "CEK-SPBE-3" and len(m3["kunjungan"]) == 1 and len(m3["kendaraan"]) == 1, (
+			f"a deleted (deleted_at) row or another SPBE's is listed: {m3}"
+		)
 		k = m3["kunjungan"][0]
 		assert k.company_name == "PT A & B 'Jaya'", f"the company name came back changed: {k.company_name!r}"
 		assert k["override"] == [{"hold_code": "FACE_MISMATCH", "action": "ALLOW"}], k["override"]

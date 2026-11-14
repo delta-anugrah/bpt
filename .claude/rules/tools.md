@@ -94,7 +94,8 @@ ports) or fix the script.
   activated PC (`pc_tiruan.py`) or `bench --site cloud.localhost execute bpt.spbe.siapkan_uji --kwargs "{'kode':
   'UJI-SPBE1', 'mor': 'MOR 3', 'keluar': '<new file>'}"` (mode sumber, `sumber.cek_gerbang_boleh`; after
   `perangkat._uji_siapkan` its row and SPBE are listed for `_uji_bersihkan`). Exit 1 on a `tolak` or HTTP other than
-  200, 2 on bad arguments. `seq` is epoch seconds: the DocTypes' `seq` is a 32-bit Int.
+  200 or a malformed answer, 2 on bad arguments. `seq` is epoch seconds (rising across runs; the DocTypes' `seq`
+  is a Long Int).
 - `tools/ca_replikasi.sh init|server|klien|cabut|crl|uji|sidik|periksa` (P4): the PRIVATE CA behind the real nginx mTLS
   gate (unlike `ca_dev.sh`, with an `openssl ca` database, so it revokes and publishes a CRL). Folder (0700, keys 0600,
   never inside a git repo): `ca.{key,crt}` (CN `BPT Replikasi CA`, 825 days, pathlen 0), `server-<host>.{key,crt}`

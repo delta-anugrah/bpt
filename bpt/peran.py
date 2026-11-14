@@ -766,6 +766,13 @@ def _cek_spbe(pemilik: str, operator: str, minta=None):
 	langkah_1 = frappe.get_doc("Langkah Kunjungan", langkah["CEK-SPBE-1"])
 	assert not boleh_spbe(langkah_1, "read", setup.MOR_USER), "mor3 may read MOR 1's step"
 	assert boleh_spbe(frappe.get_doc("Langkah Kunjungan", langkah["CEK-SPBE-3"]), "read", setup.MOR_USER)
+	# Frappe's own door for a child row: judged through its parent visit (has_child_permission)
+	assert not frappe.has_permission("Langkah Kunjungan", doc=langkah_1, user=setup.MOR_USER), (
+		"frappe.has_permission lets mor3 read MOR 1's step"
+	)
+	frappe.clear_messages()
+	langkah_3 = frappe.get_doc("Langkah Kunjungan", langkah["CEK-SPBE-3"])
+	assert frappe.has_permission("Langkah Kunjungan", doc=langkah_3, user=setup.MOR_USER), "mor3 can't read its step"
 
 	def lihat(user):
 		"""(SPBEs, visits) of the test rows `user` lists; a refusal counts as none."""
@@ -846,6 +853,28 @@ def _cek_spbe_pintu(nama_uji: list, minta):
 		"Langkah Kunjungan", "name", {"parent": SPBE_UJI[0][2]}, parent="Kunjungan SPBE"
 	))
 	assert not lain, f"mor3 reads MOR 1's visit step by get_value: {lain}"
+	# a child row opened on its own (frappe.client.get, /api/resource): Frappe judged it by the parent DocType only
+	# (a standalone child has no parent_doc), so every reader of the parent read another tenant's rows (Task 4 extra 5)
+	from frappe.client import get as ambil
+	from frappe.model.document import Document
+
+	jejak = {k: frappe.db.get_value("Jejak Proses Tabung", {"parent": r}, "name") for k, r in rtb.items()}
+	step_1 = frappe.db.get_value("Langkah Kunjungan", {"parent": SPBE_UJI[0][2]}, "name")
+	for user, dt, nama in (
+		(situs["MBD"]["operator"], "Jejak Proses Tabung", jejak["SMD"]),
+		(setup.MOR_USER, "Langkah Kunjungan", step_1),
+	):
+		def baca(dt=dt, nama=nama):
+			try:
+				ambil(dt, nama)
+			except frappe.PermissionError:
+				frappe.clear_messages()
+				return False
+			return True
+
+		assert not sebagai(user, baca), f"{user} opens {dt} {nama} of another tenant by frappe.client.get"
+	assert sebagai(situs["MBD"]["operator"], lambda: bool(ambil("Jejak Proses Tabung", jejak["MBD"]))), "own Jejak row"
+	assert isinstance(frappe.get_doc("Langkah Kunjungan", step_1).parent_doc, Document), "a loaded step has no parent"
 	if minta:
 		frappe.set_user(setup.MOR_USER)
 		try:
