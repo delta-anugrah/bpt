@@ -375,6 +375,19 @@ Yearly: `tools/ca_perangkat.sh crl ~/bpt-ca-perangkat`, then copy the new `peran
 nginx refuses every device certificate once that file passes its nextUpdate (365 days). The intermediate expires after
 730 days; its renewal is not built yet. `tools/uji_ca_perangkat.sh <new scratch folder>` is the self-test.
 
+### Host mesin (not installed yet)
+
+The device host's nginx block exists as a config source (`deploy/nginx/bpt-mesin.conf.in`, rendered by
+`deploy/nginx/render.py mesin`) and a local harness (`tools/nginx_lokal.sh naik ... --perangkat`,
+`tools/uji_gerbang_mesin.sh`), but `nginx-bpt.sh` does not render or install it yet. When it is installed:
+
+- DNS: `mesin-bpt.smagri.id` only (DNS only, never Cloudflare-proxied: mTLS ends at our nginx); port 443 by SNI.
+- A Let's Encrypt certificate for that name, linked in `/etc/nginx/bpt/` as `mesin-server.crt` and `mesin-server.key`.
+- The five include files beside it: `mesin-server.{crt,key}`, `perangkat-rantai.crt`, `perangkat-crl.pem` and
+  `mesin-gerbang.conf` (exactly `set $bpt_gerbang_mesin "<48 hex>";`).
+- `bpt_mesin_gerbang` on the cloud must equal `mesin-gerbang.conf`'s value; write it from a 0600 file, never on a command line.
+- The code bundle `render.py` reads must also hold `bpt/perangkat_gerbang.py`, `bpt/mesin.py`, `bpt/spbe.py` and `bpt/perangkat.py`.
+
 ## Remove after the demo (deletes the demo's data)
 
 1. Cloudflare: delete the `demo-bpt` record (and `sinkron-bpt`, if step 2 made one; else the laptop's `/etc/hosts` line).
