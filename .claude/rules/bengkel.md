@@ -63,7 +63,13 @@ on this page and the machines are PCs added with "Tambah PC" (below).
   (its own Has Role rows within {Pemilik BPT, Paket Max}, one Company permission, a bengkel not deactivated);
   Administrator, System Managers, operators, machines and Pertamina accounts are the one refusal.
 - **PCs** (integrasi-lokasi Phase 2, Task 2.2c; they replaced key-only machines). "Tambah PC" on a bengkel's row opens
-  a dialog with one field, "Jenis PC" (Mesin or SPBE), and "Buat kode" calls `bpt.perangkat.tambah(lokasi, jenis)`: a
+  a dialog with "Jenis PC" (Mesin or SPBE) and, for SPBE, "SPBE" (a Select fed by `daftar().spbe`, labels through
+  `esc`: Frappe's Select writes them with `.html()`; Phase 4 Task 2), and "Buat kode" calls
+  `bpt.perangkat.tambah(lokasi, jenis)` with `lokasi` the row's Plant Floor for Mesin or the picked SPBE for SPBE (none
+  picked: the server's "SPBE tidak ada." under the field). A PC SPBE belongs to its SPBE, not a bengkel: it lists in
+  its own "PC SPBE" section under the table (`daftar().pc_spbe`, the `pc` columns plus `spbe`, newest first, with the
+  same chip and "Cabut"), whose "Tambah PC SPBE" opens the same dialog with jenis SPBE fixed (also when there is no
+  bengkel yet). The call gives a
   `Perangkat Lokasi` row Menunggu aktivasi and a one-time code, which the bundle shows once as a QR above the text
   (`tampilRahasia({judul, untuk, nilai, qr})`, the QR drawn only when it is base64 characters only, no Unduh). The
   code lives 30 minutes; the PC trades it for its account and certificate (`perangkat.aktivasi`, `replikasi.md`, Site
@@ -104,8 +110,10 @@ on this page and the machines are PCs added with "Tambah PC" (below).
 - `daftar` sends each bengkel's owners, operator count (column "Operator") and PCs (`pc`, newest first: `nama`,
   `jenis`, `status`, `kode_berlaku_sampai`, `sertifikat_sampai`, `terakhir_lapor`, `antrian`, `karantina`,
   `versi_agen`, read from `Perangkat Lokasi` by `PC_KOLOM`; never `kode_hash` or `sidik`, and `_check` asserts no code
-  or hash is anywhere in the answer), the registered PTs not yet a bengkel, and `mesin_aktif` (whether `bpt_mesin` is
-  1 with its gate secret and `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
+  or hash is anywhere in the answer), the registered PTs not yet a bengkel, the SPBEs (`spbe`: `nama`, `nama_spbe`,
+  `mor`) and the SPBE PCs (`pc_spbe`), and `mesin_aktif` (whether the device host's gate secret is set and
+  `perangkat.ca_siap()`, the device CA usable; `bpt_mesin`, the Mesin batch's switch, is not asked since Phase 4 Task 2;
+  never the values). The page warns
   "Aktivasi PC belum aktif di server ini." when it is false. Column "PC": per PC `<nama> · <jenis>`, a status chip
   (Menunggu aktivasi with "sampai HH:MM", Aktif, Dicabut greyed), small text "sertifikat s.d. <tanggal> · lapor
   <waktu> · antrian <n>" (and "karantina <n>" when above 0) and a "Cabut" button on rows not Dicabut (confirm "Cabut

@@ -252,8 +252,9 @@ def _pc(plant_floor: str) -> list[dict]:
 @frappe.whitelist(methods=["GET"])
 def daftar() -> dict:
 	"""Every bengkel (a Plant Floor with a BPT code and its Company) with its owners, operator count and PCs (`pc`);
-	the registered PTs that are not a bengkel yet (the form's pick); whether PCs can be activated here: machine
-	ingestion on with its gate secret, and the device CA usable (the config values themselves are never sent)."""
+	the registered PTs that are not a bengkel yet (the form's pick); whether PCs can be activated here: the device
+	host's gate secret set and the device CA usable (the config values themselves are never sent); the SPBEs (Tambah
+	PC's pick for a PC SPBE) and the SPBE PCs (`pc_spbe`, which belong to a SPBE, not a bengkel)."""
 	_jaga("bengkel:daftar")
 	bengkel = []
 	for pf in frappe.get_all(
@@ -291,8 +292,23 @@ def daftar() -> dict:
 		for t in alokasi.terdaftar()
 		if lipat_nama(t["nama"]) not in ada
 	]
-	mesin_aktif = konfig("bpt_mesin") in (1, "1") and bool(konfig("bpt_mesin_gerbang")) and perangkat.ca_siap()
-	return {"bengkel": bengkel, "terdaftar": terdaftar, "mesin_aktif": mesin_aktif}
+	# activation needs only the gate secret and the CA (Phase 4 Task 2): `bpt_mesin` gates the Mesin batch alone, so a
+	# cloud with SPBE PCs only activates too
+	mesin_aktif = bool(konfig("bpt_mesin_gerbang")) and perangkat.ca_siap()
+	spbe = frappe.get_all("SPBE", fields=["name as nama", "nama_spbe", "mor"], order_by="name asc")
+	pc_spbe = frappe.get_all(
+		perangkat.DOCTYPE,
+		filters={"jenis": "SPBE"},
+		fields=[*PC_KOLOM, "spbe"],
+		order_by="creation desc",
+	)
+	return {
+		"bengkel": bengkel,
+		"terdaftar": terdaftar,
+		"mesin_aktif": mesin_aktif,
+		"spbe": spbe,  # the Tambah PC dialog's pick for a PC SPBE
+		"pc_spbe": pc_spbe,  # SPBE PCs belong to no bengkel: their own section, newest first
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -710,7 +726,7 @@ def _cek_buat():
 	assert ("Plant Floor", "PT Uji Bengkel") in {(b.ref_doctype, b.nama) for b in baris}, "Plant Floor not logged"
 	assert set(ws) <= {b.nama for b in baris if b.ref_doctype == "Workstation"}, "Workstations not logged"
 	d = daftar()
-	assert set(d) == {"bengkel", "terdaftar", "mesin_aktif"}, d.keys()
+	assert set(d) == {"bengkel", "terdaftar", "mesin_aktif", "spbe", "pc_spbe"}, d.keys()
 	b = next((x for x in d["bengkel"] if x["company"] == "PT Uji Bengkel"), None)
 	assert b, "daftar left the new bengkel out"
 	assert set(b) == KUNCI_BARIS, f"daftar's row keys: {sorted(b)}"
@@ -723,6 +739,16 @@ def _cek_buat():
 	assert not {lipat_nama(x["company"]) for x in d["bengkel"]} & {lipat_nama(t["nama"]) for t in d["terdaftar"]}
 	assert d["terdaftar"] and set(d["terdaftar"][0]) == {"nama", "mor", "kota", "lat", "lon"}, d["terdaftar"][:1]
 	assert isinstance(d["mesin_aktif"], bool)
+	# Phase 4 Task 2: activation needs the gate secret and the CA only; `bpt_mesin` (the Mesin batch) is not asked
+	from bpt.replikasi import konfig_uji
+
+	for mesin_nyala in (0, 1):
+		with konfig_uji(bpt_mesin=mesin_nyala):
+			assert daftar()["mesin_aktif"] is True, f"mesin_aktif false with bpt_mesin {mesin_nyala}"
+	with konfig_uji(bpt_mesin=1, bpt_mesin_gerbang=""):
+		assert daftar()["mesin_aktif"] is False, "mesin_aktif without the gate secret"
+	with konfig_uji(bpt_ca_perangkat="/tidak/ada.pem"):
+		assert daftar()["mesin_aktif"] is False, "mesin_aktif without the device CA"
 
 
 def _cek_lipat():
@@ -1003,6 +1029,25 @@ def _cek_pc(rahasia: list):
 	assert dua["pc"] == [], "another bengkel lists this PC"
 	_salah(lambda: perangkat.tambah(BENGKEL_UJI, "Timbang"), "jenis")
 	assert _ditolak(lambda: perangkat.tambah("PT Tidak Ada", "Mesin")), "a PC for an unknown BPT"
+
+	# a PC SPBE (Phase 4 Task 2): Tambah PC with jenis SPBE takes a SPBE; it lists under `pc_spbe`, never a bengkel's
+	spbe = perangkat._spbe_uji("CEK-BENGKEL", "MOR 3")
+	ts = perangkat.tambah(spbe, "SPBE")
+	rahasia += [ts["kode"], ts["kode"].replace("-", "")]
+	semua = daftar()
+	assert {"nama": spbe, "nama_spbe": f"SPBE Uji {spbe}", "mor": "MOR 3"} in semua["spbe"], semua["spbe"]
+	ps = next((p for p in semua["pc_spbe"] if p["nama"] == ts["nama"]), None)
+	assert ps and set(ps) == KUNCI_PC | {"spbe"}, ps
+	assert (ps["jenis"], ps["status"], ps["spbe"]) == ("SPBE", perangkat.STATUS[0], spbe), ps
+	assert all(p["jenis"] == "SPBE" for p in semua["pc_spbe"]), semua["pc_spbe"]
+	assert not any(p["nama"] == ts["nama"] for b in semua["bengkel"] for p in b["pc"]), "a bengkel lists a PC SPBE"
+	teks = json.dumps(semua, default=str)
+	assert ts["kode"].replace("-", "") not in teks and ts["qr"] not in teks, "a PC SPBE's code is in daftar()"
+	_salah(lambda: perangkat.tambah("SPBE Tidak Ada", "SPBE"), "lokasi", "SPBE tidak ada.")
+	_salah(lambda: perangkat.tambah(BENGKEL_UJI, "SPBE"), "lokasi", "SPBE tidak ada.")  # a bengkel is no SPBE
+	perangkat.cabut(ts["nama"])
+	ps = next(p for p in daftar()["pc_spbe"] if p["nama"] == ts["nama"])
+	assert ps["status"] == "Dicabut", ps
 
 
 def _cek_ubah_paket():

@@ -164,15 +164,25 @@ SEED=$(date +%s)
 jalan mesin --kunci "$S/pc_m/token" --klien-cert "$S/pc_m/klien.pem" --klien-key "$S/pc_m/kunci.pem" --n 2 --seed "$SEED"
 if [ "$KELUAR" = 0 ] && printf '%s' "$KELUARAN" | grep -q 'baru 2,'; then ok "kirim: baru 2"; else gagal "kirim: $KELUAR $KELUARAN"; fi
 
-# --- spbe: a SPBE PC passes the gate and jaga on spbe.kirim (still a stub) and is refused mesin.kirim ---
-PLS=$(bx bpt.perangkat._uji_tambah --args "['SMD', 'SPBE', '$S/kode_s']")
+# --- spbe: a SPBE PC on a test SPBE (made by _uji_tambah, removed by _uji_bersihkan) stores a batch through
+# spbe.kirim (baru, then sudah on the resend), gets 417 for an empty batch, and is refused mesin.kirim ---
+PLS=$(bx bpt.perangkat._uji_tambah --args "['UJI-SPBE', 'SPBE', '$S/kode_s']")
 jalan aktivasi --jenis SPBE --kode-file "$S/kode_s" --dir "$S/pc_s"
 if [ "$KELUAR" = 0 ] && [ "$KELUARAN" = "aktif $PLS SPBE" ]; then ok "spbe: $KELUARAN"; else gagal "spbe: $KELUAR $KELUARAN"; fi
 kepala "$S/pc_s" "$S/hdr_s"
 kepala "$S/pc_m" "$S/hdr_m"
 SERT_S=(--cert "$S/pc_s/klien.pem" --key "$S/pc_s/kunci.pem")
+EID=$(uuidgen | tr '[:upper:]' '[:lower:]')
+RID=$(uuidgen | tr '[:upper:]' '[:lower:]')
+T=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+BATCH='{"versi": 1, "kejadian": [{"event_id": "'$EID'", "seq": 1, "jenis": "perusahaan", "data": {"id": "'$RID'",
+ "created_at": "'$T'", "updated_at": "'$T'", "code": "TRP-UJI", "name": "PT Uji Perangkat & Co", "kind": "TRANSPORTER"}}]}'
+minta -X POST -H @"$S/hdr_s" -H 'Content-Type: application/json' "${SERT_S[@]}" -d "$BATCH" "$M/bpt.spbe.kirim"
+if [ "$KODE" = 200 ] && grep -q '"hasil": *"baru"' "$S/badan"; then ok "spbe: spbe.kirim 200 baru"; else gagal "spbe: spbe.kirim $KODE $(head -c 300 "$S/badan")"; fi
+minta -X POST -H @"$S/hdr_s" -H 'Content-Type: application/json' "${SERT_S[@]}" -d "$BATCH" "$M/bpt.spbe.kirim"
+if [ "$KODE" = 200 ] && grep -q '"hasil": *"sudah"' "$S/badan"; then ok "spbe: kirim ulang sudah"; else gagal "spbe: kirim ulang $KODE"; fi
 minta -X POST -H @"$S/hdr_s" -H 'Content-Type: application/json' "${SERT_S[@]}" -d '{"versi": 1, "kejadian": []}' "$M/bpt.spbe.kirim"
-if [ "$KODE" = 417 ] && grep -q 'Belum tersedia.' "$S/badan"; then ok "spbe: spbe.kirim 417 Belum tersedia."; else gagal "spbe: spbe.kirim $KODE"; fi
+if [ "$KODE" = 417 ] && grep -q 'Parameter tidak valid' "$S/badan"; then ok "spbe: kosong 417"; else gagal "spbe: kosong $KODE"; fi
 minta -X POST -H @"$S/hdr_s" -H 'Content-Type: application/json' "${SERT_S[@]}" -d '{"versi": 1, "retest": []}' "$M/bpt.mesin.kirim"
 [ "$KODE" = 403 ] && ok "spbe: mesin.kirim 403" || gagal "spbe: mesin.kirim $KODE"
 

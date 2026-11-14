@@ -206,7 +206,9 @@ def _check():
 			perangkat._sidik_uji(sumber.sidik(sert)),
 		):
 			e = perangkat._harus(fn, frappe.PermissionError, "Ditolak. ID")
-		assert perangkat._sebab(e) == "tolak:perangkat:tidak-ada", f"{m} as Administrator: {perangkat._sebab(e)}"
+		# spbe.kirim asks for a Gate SPBE account before the device check (Phase 4 Task 2)
+		harap = "tolak:spbe:bukan-spbe" if m == "bpt.spbe.kirim" else "tolak:perangkat:tidak-ada"
+		assert perangkat._sebab(e) == harap, f"{m} as Administrator: {perangkat._sebab(e)}"
 
 	rahasia_badan = "badan-" + secrets.token_hex(8)  # a body value that must never reach the audit log
 	pfx = "/api/method/"

@@ -43,6 +43,12 @@ def publish(plant_floor: str | None):
 		)
 
 
+def publish_spbe(spbe: str | None) -> None:
+	"""Tell open Data Kendaraan pages of this SPBE to refetch (its doc room; `spbe.kirim` after a batch with `baru`)."""
+	if spbe:
+		frappe.publish_realtime("bpt_spbe", {"spbe": spbe}, doctype="SPBE", docname=spbe, after_commit=True)
+
+
 MATI = {"Maintenance": "Unplanned machine maintenance", "Problem": "Machine malfunction"}
 
 

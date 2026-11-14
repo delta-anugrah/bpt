@@ -1284,7 +1284,8 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 	ditolak("perangkat:gerbang", m.user, m.sidik, lapor_m(), gerbang_kirim="x" * 48)
 	# leak-hunter L2: an account without a row (Administrator) with a valid certificate
 	ditolak("perangkat:tidak-ada", "Administrator", m.sidik, lapor_m())
-	ditolak("perangkat:jenis", m.user, m.sidik, lambda: spbe.kirim(versi=1, kejadian=[]))
+	# spbe.kirim judges the role first too (Phase 4 Task 2): a Mesin PC never reaches its device check
+	ditolak("spbe:bukan-spbe", m.user, m.sidik, lambda: spbe.kirim(versi=1, kejadian=[]))
 	# mesin.kirim judges the role first (contract 5: the device check after the role check)
 	bersih()
 	ditolak("mesin:bukan-mesin", s.user, s.sidik, kirim_kosong)
@@ -2071,6 +2072,7 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 
 LAMA_UJI = "uji_perangkat_lama.json"  # the config before the run, in the device CA folder
 BARIS_UJI = "uji_perangkat_baris"  # the rows the run made, one name a line
+SPBE_UJI = "uji_perangkat_spbe"  # the test SPBEs the run made, one code a line
 KONFIG_UJI = ("bpt_ca_perangkat", "bpt_mesin", "bpt_mesin_gerbang")
 
 
@@ -2090,6 +2092,7 @@ def _tulis_baru(jalur: str, isi: str) -> None:
 def _uji_bersih_batas() -> None:
 	frappe.cache.delete_keys("bpt_perangkat_gagal:")
 	frappe.cache.delete_keys("bpt_perangkat_batas:")
+	frappe.cache.delete_keys("bpt_spbe_")  # spbe.kirim's call and daily counters
 	replikasi.reset_tolak()
 
 
@@ -2119,20 +2122,33 @@ def _uji_siapkan(folder: str) -> str:
 
 def _uji_tambah(kode_bpt: str, jenis: str, keluar: str) -> str:
 	"""A PC row Menunggu aktivasi on the BPT `kode_bpt` (`tambah` as Administrator); its dashed code is written to
-	`keluar` (0600, a new file) and its name to `BARIS_UJI` beside the run's bundle. Returns the row's name."""
+	`keluar` (0600, a new file) and its name to `BARIS_UJI` beside the run's bundle. Returns the row's name.
+	For jenis SPBE `kode_bpt` is a test SPBE's code (`UJI-` + letters, digits, `-`): made when missing (MOR 3) and
+	listed in `SPBE_UJI` for `_uji_bersihkan`."""
 	_uji_boleh()
 	folder = os.path.dirname(frappe.conf.get("bpt_ca_perangkat") or "")
 	assert folder and os.path.exists(os.path.join(folder, LAMA_UJI)), "run _uji_siapkan first"
-	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": kode_bpt}, "name")
-	assert pf, f"no Plant Floor with bpt_kode {kode_bpt}"
 	frappe.set_user("Administrator")
+	if jenis == "SPBE":
+		assert re.fullmatch(r"UJI-[A-Z0-9-]{1,16}", kode_bpt), f"a test SPBE's code is UJI-..., not {kode_bpt}"
+		if not frappe.db.exists("SPBE", kode_bpt):
+			_spbe_uji(kode_bpt)
+			_tambah_baris(os.path.join(folder, SPBE_UJI), kode_bpt)
+		pf = kode_bpt
+	else:
+		pf = frappe.db.get_value("Plant Floor", {"bpt_kode": kode_bpt}, "name")
+		assert pf, f"no Plant Floor with bpt_kode {kode_bpt}"
 	t = tambah(pf, jenis)
 	_tulis_baru(keluar, t["kode"] + "\n")  # before the commit: a bad path leaves no row
-	fd = os.open(os.path.join(folder, BARIS_UJI), os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
-	with os.fdopen(fd, "a") as f:
-		f.write(t["nama"] + "\n")
+	_tambah_baris(os.path.join(folder, BARIS_UJI), t["nama"])
 	frappe.db.commit()
 	return t["nama"]
+
+
+def _tambah_baris(jalur: str, nama: str) -> None:
+	fd = os.open(jalur, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+	with os.fdopen(fd, "a") as f:
+		f.write(nama + "\n")
 
 
 def _uji_bersihkan(folder: str) -> str:
@@ -2161,7 +2177,23 @@ def _uji_bersihkan(folder: str) -> str:
 		if user and user.endswith("@mesin.invalid") and frappe.db.exists("User", user):
 			clear_sessions(user, force=True)
 			frappe.delete_doc("User", user, ignore_permissions=True, force=True)
+	# the test SPBEs (after their PC rows, which link them) and what spbe.kirim stored for them
+	from bpt import spbe as spbe_mod
+
+	jalur_spbe = os.path.join(folder, SPBE_UJI)
+	spbe = []
+	if os.path.isfile(jalur_spbe):
+		with open(jalur_spbe) as f:
+			spbe = [b.strip() for b in f if re.fullmatch(r"UJI-[A-Z0-9-]{1,16}", b.strip())]
+	for s in spbe:
+		for dt in sorted({d for d in spbe_mod.JENIS.values() if d != "Langkah Kunjungan"}):
+			for n in frappe.get_all(dt, filters={"spbe": s}, pluck="name"):
+				frappe.delete_doc(dt, n, ignore_permissions=True, force=True)
+		if frappe.db.exists("SPBE", s):
+			frappe.delete_doc("SPBE", s, ignore_permissions=True, force=True)
 	frappe.db.commit()
+	if os.path.lexists(jalur_spbe):
+		os.remove(jalur_spbe)
 	pulih = os.path.isfile(jalur_lama)
 	if pulih:
 		with open(jalur_lama) as f:
@@ -2172,7 +2204,9 @@ def _uji_bersihkan(folder: str) -> str:
 	if os.path.lexists(jalur_baris):
 		os.remove(jalur_baris)
 	_uji_bersih_batas()
-	return f"bersih: {len(nama)} PC dihapus, konfig {'dipulihkan' if pulih else 'tidak diubah'}"
+	return (
+		f"bersih: {len(nama)} PC dihapus, {len(spbe)} SPBE dihapus, konfig {'dipulihkan' if pulih else 'tidak diubah'}"
+	)
 
 
 def _harus_ditolak(fungsi, apa: str) -> None:

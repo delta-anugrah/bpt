@@ -136,8 +136,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   nginx verifies the chain and the CRL); `sidik()` = `sumber.sidik(X-BPT-Sertifikat)`,
   trustworthy only on a request layer 0 passed, is what `perangkat.jaga` compares with a device row. The four new
   methods (`bpt/perangkat.py` `aktivasi` (allow_guest), `lapor`, `perpanjang`; `bpt/spbe.py` `kirim`; all POST,
-  untyped parameters): the three of `perangkat` are real since Phase 2 (Site PCs, below); only `spbe.kirim` is still a
-  stub, answering 417 "Belum tersedia." after `perangkat.jaga("SPBE")` until Phase 4. Check:
+  untyped parameters): the three of `perangkat` are real since Phase 2 (Site PCs, below), `spbe.kirim` since Phase 4
+  (SPBE data, below). Check:
   `bench --site cloud.localhost execute bpt.perangkat_gerbang._check` (WSGI on a faked sumber, commits a throwaway Desk
   user `cek-gerbang-mesin-desk@contoh.invalid` and its session, cleans up; same site guard as `sumber._check_gerbang`,
   `sumber.cek_gerbang_boleh`): the hook order, the method table, every refusal code, `cmd`/`sid` in every form on the
@@ -176,9 +176,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   - **Config.** Cloud only, set by hand: `bpt_mode` sumber, `bpt_mesin_gerbang` (32+ characters, the device host's
     secret) and `bpt_ca_perangkat`, the path of the device intermediate's bundle (PKCS#8 key, intermediate certificate,
     root; 0600, no group or other bits, a regular file, the key must be the intermediate's), read on every call so a
-    replaced bundle works at once. `bpt_mesin` gates `mesin.kirim` only; `aktivasi`, `lapor` and `perpanjang` do not need
-    it. The Bengkel page's `daftar().mesin_aktif` is true only with `bpt_mesin` 1, the secret and `perangkat.ca_siap()`,
-    else it warns "Aktivasi PC belum aktif di server ini."
+    replaced bundle works at once. `bpt_mesin` gates `mesin.kirim` only; `aktivasi`, `lapor`, `perpanjang` and
+    `spbe.kirim` do not need it. The Bengkel page's `daftar().mesin_aktif` is true with the secret and
+    `perangkat.ca_siap()` alone (Phase 4 Task 2: a cloud with SPBE PCs only activates too), else it warns "Aktivasi PC
+    belum aktif di server ini."; `bengkel._check` asserts it with `bpt_mesin` 0 and 1.
   - **`tambah(lokasi, jenis)`** (POST, System Manager or Administrator, mode sumber; `bengkel._jaga` and `_lantai`): a
     row Menunggu aktivasi with a code of 12 Crockford characters from `secrets` (60 bits, typed `O I L` read as `0 1 1`),
     valid `KODE_MENIT` 30 minutes, stored only as its SHA-256. The code is in this answer only, as `XXXX-XXXX-XXXX` and
@@ -238,6 +239,31 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   - **Checks.** `bpt.perangkat._check_aktivasi`, `_check_umur` and `bengkel._check` (rolled back, a faked sumber with a
     throwaway CA; on a site whose real mode is sumber they refuse unless `sumber.cek_gerbang_boleh` passes, since they
     clear throttle windows); `tools/uji_perangkat.sh` and e2e checks 8 and 10 run the real flow (`.claude/rules/tools.md`).
+- **SPBE data** (`bpt/spbe.py` `kirim`, integrasi-lokasi Phase 4 Task 2, Abel 2026-11-14; contract
+  `docs/superpowers/specs/2026-11-14-kontrak-spbe-v1.md` sections 1-7). `kirim(versi, kejadian)` (POST, untyped):
+  `perangkat._kosongkan_form()` first, the rest inside `perangkat._tanpa_galat`. `_jaga()`: the caller's own Has Role
+  rows exactly `{Gate SPBE}` (else `spbe:bukan-spbe`, throttled per user), the per-account limit (`bpt_spbe_batas:<user>`,
+  `BATAS_PANGGIL` 60 per 60 s, config `bpt_spbe_batas_panggil`; malformed `spbe:batas-config`, over it 429), mode exactly
+  sumber (`spbe:mode`: no tunggal path), `perangkat.jaga("SPBE")`, its row's `spbe` an existing SPBE (`spbe:spbe`), the
+  daily cap (`BATAS_HARIAN` 20000 `baru` per SPBE per day, config `bpt_spbe_batas_harian`; malformed
+  `spbe:harian-config`). Envelope: `versi` 1 or "1" (never a bool), 1..`BATAS_KEJADIAN` 500 items, body at most
+  `mesin.BODY_MAKS`, else 417 "Parameter tidak valid. ID". Then a commit, the SPBE's named lock
+  (`mesin.nama_kunci("spbe:" + spbe)`, 5 s, else 503 `{versi, id, kode: "sibuk", hasil: []}`), `proses`, a commit,
+  the lock released in `finally`; any other error is rolled back, audited `galat` (class name) and answered 417
+  "Gagal memproses. ID". `proses`: every item through `periksa_kejadian` (exact types per `SPEK`/`UMUM`, `GANTI_NAMA`
+  `flags` -> `penanda`, `name` -> `nama`; `site_id` ignored; any other key `field-asing`; text with `<`, `>`, a control
+  character, U+2028/9 or a lone surrogate `teks-tidak-aman`; writes nothing), `event_id-ganda`/`seq-ganda`, then
+  ascending `seq`: after the first temporary code (`SEMENTARA`) every later item `tunda`; `updated_at` more than
+  `MENIT_MAJU` 5 minutes ahead `waktu-depan`; the day's Redis count (`bpt_spbe_harian:<spbe>:<date>`) at the cap
+  `batas-harian`; else an upsert by `data.id` in its own savepoint (`mesin._simpan`'s retry: `bentrok` after
+  `mesin.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; a stored
+  `(updated_at, seq)` equal or newer `sudah`. `bongkar`/`qc` are `Langkah Kunjungan` rows of this SPBE's visit
+  (`induk-tidak-ada` otherwise), compared per `id_sumber`; the parent's `updated_at`/`seq` stay. Any `baru`:
+  `utils.publish_spbe(spbe)` (event `bpt_spbe` on the SPBE's doc room, after commit). One audit line per batch in
+  `logs/bpt.spbe.log`, never a payload. Writes are Documents only (`log._check` has no entry for it). Checks:
+  `bpt.spbe._check` (read only: the tables against the contract's section 4 and the DocTypes) and
+  `bpt.spbe._check_kirim` (rolled back: `proses` with hand-made `jaga` dicts, then `kirim` in tunggal and on a faked
+  sumber); `tools/uji_perangkat.sh`'s `spbe` step posts a real batch.
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated
   DocType) must call `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and
   `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a

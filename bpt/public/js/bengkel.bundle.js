@@ -6,7 +6,9 @@
 // - A secret (a temporary password, a PC's one-time activation code with its QR) shows once, in a dialog that
 //   closes only by its own button, and is dropped (variable and DOM) when it closes. Typed passwords travel as
 //   `pwd_sementara` and are never logged.
-// - A PC is added with `bpt.perangkat.tambah` (a dotted name goes as is; a bare one is `bpt.bengkel.<name>`).
+// - A PC is added with `bpt.perangkat.tambah` (a dotted name goes as is; a bare one is `bpt.bengkel.<name>`): a PC
+//   Mesin on a bengkel's row, a PC SPBE on a SPBE (`lokasi`, picked from `daftar().spbe`); SPBE PCs list in their
+//   own "PC SPBE" section (`pc_spbe`), since they belong to no bengkel.
 // - Every name is escaped (`esc`) or written with .text()/.val().
 frappe.provide("bpt.bengkel");
 
@@ -37,6 +39,8 @@ const CSS = `
 .bpt-bengkel .pc{margin-bottom:6px}
 .bpt-bengkel .pc.dicabut{opacity:.55}
 .bpt-bengkel .pc .btn{margin-left:4px}
+.bpt-bengkel .spbe{margin-top:16px}
+.bpt-bengkel .spbe h5 .btn{margin-left:8px}
 .bpt-bengkel .chip{display:inline-block;padding:0 6px;border-radius:var(--border-radius-full, 999px);background:var(--yellow-100, #fef3c7);color:var(--yellow-800, #92400e);font-size:var(--text-xs);font-weight:500}
 .bpt-bengkel .chip.aktif{background:var(--green-100, #dcfce7);color:var(--green-800, #166534)}
 .bpt-bengkel .chip.dicabut{background:var(--gray-200, #e5e7eb);color:var(--gray-700, #374151)}
@@ -196,12 +200,51 @@ bpt.bengkel.pasang = function (page) {
 		galat();
 		isi.find(".peringatan").prop("hidden", !!data.mesin_aktif).text("Aktivasi PC belum aktif di server ini.");
 		const baris = data.bengkel || [];
-		if (!baris.length) return isi.find(".tabel").html('<div class="pesan">Belum ada bengkel.</div>');
-		const tr = baris.map((b, i) => barisHtml(b, i)).join("");
-		isi.find(".tabel").html(
-			`<table><thead><tr><th>PT</th><th>Singkatan</th><th>MOR</th><th>Paket</th><th>Pemilik</th><th>Operator</th><th>PC</th><th></th></tr></thead><tbody>${tr}</tbody></table>`
-		);
+		const tabel = baris.length
+			? `<table><thead><tr><th>PT</th><th>Singkatan</th><th>MOR</th><th>Paket</th><th>Pemilik</th><th>Operator</th><th>PC</th><th></th></tr></thead><tbody>${baris
+					.map((b, i) => barisHtml(b, i))
+					.join("")}</tbody></table>`
+			: '<div class="pesan">Belum ada bengkel.</div>';
+		isi.find(".tabel").html(tabel + bagianSpbe());
 	}
+
+	// a SPBE PC belongs to a SPBE, not a bengkel (Phase 4): its own section under the table, with its own button
+	function bagianSpbe() {
+		const pcs = data.pc_spbe || [];
+		const daftarPc = pcs.length
+			? pcs.map((p) => pcHtml(p, `${esc(p.nama)} · SPBE ${esc(p.spbe || "-")}`)).join("")
+			: '<span class="text-muted">Belum ada</span>';
+		return `<div class="spbe"><h5>PC SPBE <button class="btn btn-xs btn-default" data-a="pcspbe">Tambah PC SPBE</button></h5>${daftarPc}</div>`;
+	}
+
+	const chip = (p) =>
+		p.status === "Aktif"
+			? '<span class="chip aktif">Aktif</span>'
+			: p.status === "Dicabut"
+			? '<span class="chip dicabut">Dicabut</span>'
+			: `<span class="chip">${esc(p.status)}</span>${
+					!p.kode_berlaku_sampai
+						? ""
+						: // both stamps are the system's zone, "YYYY-MM-DD HH:MM:SS": they compare as text
+						String(p.kode_berlaku_sampai).slice(0, 19) < frappe.datetime.system_datetime()
+						? ' <span class="text-muted small">Kode habis</span>'
+						: ` <span class="text-muted small">sampai ${esc(jam(p.kode_berlaku_sampai))}</span>`
+			  }`;
+	const rinci = (p) =>
+		[
+			p.sertifikat_sampai ? `sertifikat s.d. ${tanggal(p.sertifikat_sampai)}` : "",
+			`lapor ${waktu(p.terakhir_lapor)}`,
+			`antrian ${p.antrian ?? 0}`,
+			p.karantina > 0 ? `karantina ${p.karantina}` : "",
+		]
+			.filter(Boolean)
+			.map(esc)
+			.join(" · ");
+	// one PC: `judul` is already escaped
+	const pcHtml = (p, judul) =>
+		`<div class="pc${p.status === "Dicabut" ? " dicabut" : ""}"><div>${judul} ${chip(p)}${
+			p.status === "Dicabut" ? "" : `<button class="btn btn-xs btn-default" data-a="cabut" data-pc="${esc(p.nama)}">Cabut</button>`
+		}</div><div class="text-muted small">${rinci(p)}</div></div>`;
 
 	function barisHtml(b, i) {
 		const pemilik = (b.pemilik || []).length
@@ -213,37 +256,8 @@ bpt.bengkel.pasang = function (page) {
 					)
 					.join("")
 			: '<span class="text-muted">Belum ada</span>';
-		const chip = (p) =>
-			p.status === "Aktif"
-				? '<span class="chip aktif">Aktif</span>'
-				: p.status === "Dicabut"
-				? '<span class="chip dicabut">Dicabut</span>'
-				: `<span class="chip">${esc(p.status)}</span>${
-				!p.kode_berlaku_sampai
-					? ""
-					: // both stamps are the system's zone, "YYYY-MM-DD HH:MM:SS": they compare as text
-					String(p.kode_berlaku_sampai).slice(0, 19) < frappe.datetime.system_datetime()
-					? ' <span class="text-muted small">Kode habis</span>'
-					: ` <span class="text-muted small">sampai ${esc(jam(p.kode_berlaku_sampai))}</span>`
-			}`;
-		const rinci = (p) =>
-			[
-				p.sertifikat_sampai ? `sertifikat s.d. ${tanggal(p.sertifikat_sampai)}` : "",
-				`lapor ${waktu(p.terakhir_lapor)}`,
-				`antrian ${p.antrian ?? 0}`,
-				p.karantina > 0 ? `karantina ${p.karantina}` : "",
-			]
-				.filter(Boolean)
-				.map(esc)
-				.join(" · ");
 		const pc = (b.pc || []).length
-			? b.pc
-					.map(
-						(p) => `<div class="pc${p.status === "Dicabut" ? " dicabut" : ""}"><div>${esc(p.nama)} · ${esc(p.jenis)} ${chip(p)}${
-							p.status === "Dicabut" ? "" : `<button class="btn btn-xs btn-default" data-a="cabut" data-i="${i}" data-pc="${esc(p.nama)}">Cabut</button>`
-						}</div><div class="text-muted small">${rinci(p)}</div></div>`
-					)
-					.join("")
+			? b.pc.map((p) => pcHtml(p, `${esc(p.nama)} · ${esc(p.jenis)}`)).join("")
 			: '<span class="text-muted">Belum ada</span>';
 		const paket = `<select class="form-control input-xs paket" data-i="${i}">${PAKET.map(
 			(p) => `<option value="${p}"${b.paket === p ? " selected" : ""}>${p}</option>`
@@ -432,16 +446,42 @@ bpt.bengkel.pasang = function (page) {
 
 	// A PC (a machine's or a SPBE's): the cloud makes a one-time code, shown once as a QR and as text. No key, no
 	// rotation: to replace a PC, "Cabut" it and add another. Resolves when done, skipped or closed.
+	// `b` null: the PC SPBE section's button (jenis SPBE only). A PC SPBE belongs to the SPBE picked in `lokasi`
+	// (Phase 4); a PC Mesin to the row's bengkel.
 	function formPc(b, lewati = false) {
 		return new Promise((selesai) => {
 			let hasil = null;
+			const spbe = (data.spbe || []).map((s) => ({
+				value: s.nama,
+				label: esc(`${s.nama} · ${s.nama_spbe} · ${s.mor}`), // Frappe's Select writes labels with .html()
+			}));
 			const d = dialog({
-				title: `PC: ${esc(b.company)}`,
-				fields: [{ fieldname: "jenis", label: "Jenis PC", fieldtype: "Select", options: JENIS_PC.join("\n"), default: "Mesin", reqd: 1 }],
+				title: b ? `PC: ${esc(b.company)}` : "PC SPBE",
+				fields: [
+					{
+						fieldname: "jenis",
+						label: "Jenis PC",
+						fieldtype: "Select",
+						options: (b ? JENIS_PC : ["SPBE"]).join("\n"),
+						default: b ? "Mesin" : "SPBE",
+						read_only: b ? 0 : 1,
+						reqd: 1,
+					},
+					{
+						fieldname: "lokasi",
+						label: "SPBE",
+						fieldtype: "Select",
+						options: spbe,
+						depends_on: "eval:doc.jenis=='SPBE'", // none picked: the server's "SPBE tidak ada." under it, no dialog
+						description: spbe.length ? "" : "Belum ada SPBE. Tambahkan dulu di daftar SPBE.",
+					},
+				],
 				primary_action_label: "Buat kode",
 				primary_action: (v) =>
 					d
-						.kirim(() => panggil("bpt.perangkat.tambah", { lokasi: b.plant_floor, jenis: v.jenis }))
+						.kirim(() =>
+							panggil("bpt.perangkat.tambah", { lokasi: v.jenis === "SPBE" ? v.lokasi || "" : b.plant_floor, jenis: v.jenis })
+						)
 						.then((h) => {
 							hasil = { ...h, jenis: v.jenis };
 							d.hide();
@@ -512,13 +552,15 @@ bpt.bengkel.pasang = function (page) {
 
 	page.set_primary_action("Bengkel Baru", () => bengkelBaru(), "add");
 	isi.on("click", "button[data-a]", function () {
+		// a PC SPBE's buttons belong to no bengkel row
+		if (this.dataset.a === "cabut") return cabut(this.dataset.pc, this);
+		if (this.dataset.a === "pcspbe") return formPc(null);
 		const b = (data.bengkel || [])[+this.dataset.i];
 		if (!b) return;
 		({
 			pemilik: () => formPemilik(b),
 			reset: () => resetPemilik(b),
 			pc: () => formPc(b),
-			cabut: () => cabut(this.dataset.pc, this),
 			nonaktifkan: () => aktifkan(b, false),
 			aktifkan: () => aktifkan(b, true),
 		})[this.dataset.a]?.();

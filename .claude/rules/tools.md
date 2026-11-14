@@ -158,11 +158,14 @@ ports) or fix the script.
   `<per>/uji_perangkat_lama.json`; counters cleared), `siap`, `mesin` (`_uji_tambah SMD Mesin`, aktivasi, the six
   files 0600), `replay` (the spent code: 403), `balapan` (one code, two aktivasi at once: one wins, one 403, one
   account; it found the deadlock fixed in `perangkat._aktivasi`), `lapor` (`perpanjang false`), `perpanjang` (409,
-  no `*.baru` left), `kirim` (`mesin_tiruan.py` with the PC's token and certificate: `baru 2`), `spbe` (a SPBE PC:
-  `spbe.kirim` 417 "Belum tersedia." past the gate and `jaga`, `mesin.kirim` 403), `silang` (the Mesin token with the
+  no `*.baru` left), `kirim` (`mesin_tiruan.py` with the PC's token and certificate: `baru 2`), `spbe` (a SPBE PC on
+  the test SPBE `UJI-SPBE`, which `_uji_tambah UJI-SPBE SPBE` makes when missing and lists in
+  `<per>/uji_perangkat_spbe`: one `perusahaan` event through `spbe.kirim` is 200 `baru`, the resend `sudah`, an
+  empty batch 417 "Parameter tidak valid.", `mesin.kirim` 403), `silang` (the Mesin token with the
   SPBE certificate: 403, audit `perangkat:sidik`), `tanpa cert` (403 from nginx), `jenis lain` (a Mesin code as
   SPBE: 403, then as Mesin: ok), `cabut` (`bench execute bpt.perangkat.cabut`: Dicabut, `lapor` 401, `mesin_tiruan`
-  exit 1), `bersihkan` (`_uji_bersihkan`: the listed PC rows and their accounts, the old config back; also on EXIT).
+  exit 1), `bersihkan` (`_uji_bersihkan`: the listed PC rows and their accounts, then the listed test SPBEs and the
+  SPBE data stored for them, the `bpt_spbe_*` counters, the old config back; also on EXIT).
   The retests stay. nginx lets aktivasi through 6 a minute (burst 5), so the script spaces its activations 11 s
   apart (about 3 minutes in all); leave a minute between runs. Last line `uji_perangkat: semua lulus`, exit 1 on a
   failure, 2 on usage; never prints a secret. The bench helpers (`perangkat._uji_siapkan`, `_uji_tambah`,
