@@ -84,7 +84,7 @@ _BIDANG = {
 	"plant_floor": ("Link", {"options": "Plant Floor", "reqd": 1}),
 	"user": ("Link", {"options": "User", "read_only": 1}),
 	"status": ("Select", {"options": "\nMenunggu aktivasi\nAktif\nDicabut"}),
-	"kode_hash": ("Data", {"length": 64, "hidden": 1, "read_only": 1}),
+	"kode_hash": ("Data", {"length": 64, "hidden": 1, "read_only": 1, "search_index": 1}),
 	"kode_berlaku_sampai": ("Datetime", {"read_only": 1}),
 	"sidik": ("Data", {"length": 64, "read_only": 1}),
 	"sidik_lama": ("Data", {"length": 64, "read_only": 1}),
@@ -205,6 +205,9 @@ def _baca_ca():
 
 
 def _muat_ca():
+	"""`_baca_ca` or BelumTersedia. Not for a device method once it holds a code or a CSR: a 503 exception makes Frappe
+	snapshot every frame's locals into Error Log (app.handle_exception, status >= 500). Those load the CA first with
+	`_baca_ca` and answer `_belum()`, then pass the CA on (`terbitkan(..., ca)`, `rantai(ca)`)."""
 	ca = _baca_ca()
 	if ca is None:
 		frappe.throw(TEKS_BELUM, BelumTersedia)
@@ -216,11 +219,12 @@ def ca_siap() -> bool:
 	return replikasi.mode() == "sumber" and _baca_ca() is not None
 
 
-def rantai() -> str:
-	"""The device intermediate's PEM: the `rantai` a PC presents after its leaf (never the root)."""
+def rantai(ca=None) -> str:
+	"""The device intermediate's PEM: the `rantai` a PC presents after its leaf (never the root). `ca` as loaded by
+	the caller (the same bundle that signed the leaf), else read now."""
 	from cryptography.hazmat.primitives import serialization
 
-	return _muat_ca()[1].public_bytes(serialization.Encoding.PEM).decode()
+	return (ca or _muat_ca())[1].public_bytes(serialization.Encoding.PEM).decode()
 
 
 def cek_csr(pem):
@@ -245,7 +249,7 @@ def cek_csr(pem):
 	return csr
 
 
-def terbitkan(csr, nama: str) -> tuple[str, datetime, str]:
+def terbitkan(csr, nama: str, ca=None) -> tuple[str, datetime, str]:
 	"""Sign the PC's leaf with the device intermediate (contract 1.2): CN = the row name, 90 days from now minus 5
 	minutes, CA:FALSE and keyUsage digitalSignature (both critical), clientAuth, SKI and AKI (Python 3.13+ refuses a
 	chain without AKI). Returns (leaf PEM, notAfter naive in the site's zone, sidik = SHA-256 hex of the DER)."""
@@ -255,7 +259,7 @@ def terbitkan(csr, nama: str) -> tuple[str, datetime, str]:
 	from cryptography.hazmat.primitives import hashes, serialization
 	from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-	kunci_ca, turunan = _muat_ca()
+	kunci_ca, turunan = ca or _muat_ca()
 	kini = datetime.now(UTC).replace(microsecond=0)
 	pk = csr.public_key()
 	try:
@@ -365,25 +369,52 @@ def _gagal(ip: str) -> None:
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def aktivasi(kode=None, jenis=None, csr=None, versi_agen=None, **kwargs):
 	"""An unactivated PC trades its one-time code and a CSR for its identity (contract 2): its account and API key,
-	and a leaf signed by the device intermediate. Order: CA ready (503), the gate header and a Guest session (403
-	`Ditolak`), the failure counters (429), the fields (417), the code (403 TEKS_KODE, counted), the CSR (400, not
-	counted, the code kept), then one transaction and a commit. Untyped parameters, so Frappe's own type check never
-	answers first."""
-	from zoneinfo import ZoneInfo
-
-	from bpt import mesin
-
+	and a leaf signed by the device intermediate. Order: mode sumber (503), the gate header (403 `Ditolak`), the CA
+	(503, so a broken bundle shows only behind the gate secret), a Guest session (403), the failure counters (429), the
+	fields (417), the code (403 TEKS_KODE, counted), the CSR (400, not counted, the code kept), then one transaction
+	and a commit. Untyped parameters, so Frappe's own type check never answers first.
+	No answer here is 5xx by exception: Frappe snapshots every frame's locals (`kode`, `csr`) into Error Log for any
+	status >= 500 (app.handle_exception). The 503 is a plain response (`_belum`), the CA is loaded once before the
+	code is looked at and passed on, and any unexpected error is cut to a 417 (class name to the audit log only)."""
 	# First, before any query: the code and the CSR live on in the bound arguments only. Frappe's deadlock and timeout
 	# paths store the request's form_dict in Error Log (the mesin.kirim pattern)
 	cmd = (getattr(frappe.local, "form_dict", None) or {}).get("cmd")
 	frappe.local.form_dict = frappe._dict(cmd=cmd) if cmd else frappe._dict()
 	info = _info()
+	baris = {
+		"id": secrets.token_hex(8),
+		"ip": info["ip"],
+		"jenis": jenis if isinstance(jenis, str) and jenis in JENIS else None,
+	}
+	try:
+		return _aktivasi(kode, jenis, csr, versi_agen, info, baris)
+	except frappe.ValidationError, frappe.PermissionError:
+		raise
+	except Exception as e:
+		frappe.db.rollback()
+		audit(hasil="galat", galat=type(e).__name__, **baris)
+		frappe.throw("Gagal memproses. Coba lagi.", frappe.ValidationError)
+
+
+def _belum(baris: dict) -> None:
+	"""503 TEKS_BELUM as a plain response, not an exception (no Error Log snapshot); nothing has been written."""
+	audit(hasil="tolak:belum", **baris)
+	frappe.msgprint(TEKS_BELUM)
+	frappe.local.response["http_status_code"] = 503
+
+
+def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
+	from zoneinfo import ZoneInfo
+
+	from bpt import mesin
+
 	ip = info["ip"]
-	baris = {"id": secrets.token_hex(8), "ip": ip, "jenis": jenis if isinstance(jenis, str) and jenis in JENIS else None}
-	if replikasi.mode() != "sumber" or _baca_ca() is None:
-		audit(hasil="tolak:belum", **baris)
-		frappe.throw(TEKS_BELUM, BelumTersedia)
+	if replikasi.mode() != "sumber":
+		return _belum(baris)
 	_gerbang(info)
+	ca = _baca_ca()
+	if ca is None:
+		return _belum(baris)
 	if frappe.session.user != "Guest":
 		# a token or a session riding the call (leak-hunter L2: an Administrator token plus a certificate)
 		replikasi.tolak_terbatas("perangkat:sesi", **info)
@@ -431,7 +462,7 @@ def aktivasi(kode=None, jenis=None, csr=None, versi_agen=None, **kwargs):
 		raise
 
 	email, key, secret = mesin.siapkan_mesin(pl.plant_floor, pl.name, rotasi=False, peran=JENIS[jenis])
-	sertifikat, sampai, sidik = terbitkan(permintaan, pl.name)
+	sertifikat, sampai, sidik = terbitkan(permintaan, pl.name, ca)
 	# Perangkat Lokasi is not replicated (skema): a direct write needs no change log, and runs no controller
 	frappe.db.set_value(
 		DOCTYPE,
@@ -453,7 +484,7 @@ def aktivasi(kode=None, jenis=None, csr=None, versi_agen=None, **kwargs):
 		"api_key": key,
 		"api_secret": secret,
 		"sertifikat": sertifikat,
-		"rantai": rantai(),
+		"rantai": rantai(ca),
 		"nama": pl.name,
 		"jenis": jenis,
 		"sertifikat_sampai": sampai.replace(tzinfo=zona).isoformat(timespec="seconds"),
@@ -957,22 +988,40 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	_harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec), frappe.RateLimitExceededError, TEKS_BATAS)
 	reset()
 
-	# belum: no CA, a missing file, a readable bundle, another mode: 503, nothing written, the code still usable
+	# belum: no CA, a missing file, a readable bundle, another mode: a plain 503 response (no exception, so no Error
+	# Log snapshot of the code), nothing written, the code still usable
+	def belum(apa):
+		frappe.local.response.pop("http_status_code", None)
+		frappe.set_user("Guest")
+		try:
+			with _gerbang_uji(gerbang):
+				hasil = aktivasi(kode=t6.kode, jenis="Mesin", csr=csr_ec, versi_agen="1.0.0")
+			kode_http = frappe.local.response.pop("http_status_code", None)
+			pesan = json.dumps(frappe.local.message_log, default=str)
+		finally:
+			frappe.set_user("Administrator")
+			frappe.clear_messages()
+		assert hasil is None and kode_http == 503 and TEKS_BELUM in pesan, f"{apa}: {hasil!r} {kode_http} {pesan}"
+
 	jumlah = (frappe.db.count("User"), frappe.db.count(DOCTYPE))
+	galat_awal = frappe.db.count("Error Log")
 	os.chmod(bundel, 0o644)
 	try:
-		e = _harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec), BelumTersedia, TEKS_BELUM)
+		belum("a bundle readable by others")
 	finally:
 		os.chmod(bundel, 0o600)
-	assert e.http_status_code == 503, e.http_status_code
 	for apa, nilai in (
 		("bpt_ca_perangkat unset", {"bpt_ca_perangkat": None}),
 		("a missing file", {"bpt_ca_perangkat": os.path.join(folder, "tidak-ada.pem")}),
 		("mode tunggal", {"bpt_mode": "tunggal"}),
 	):
 		with replikasi.konfig_uji(**nilai):
-			e = _harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec), BelumTersedia, TEKS_BELUM)
-		assert e.http_status_code == 503, f"{apa}: http {e.http_status_code}"
+			belum(apa)
+	assert frappe.db.count("Error Log") == galat_awal, "a 503 wrote an Error Log row"
+	for k in (t6.kode, t6.kode.replace("-", "")):
+		assert not frappe.db.sql("select name from `tabError Log` where error like %s limit 1", f"%{k}%"), (
+			"an Error Log row holds an activation code"
+		)
 	assert ca_siap() is True, "ca_siap() with a good bundle in mode sumber"
 	with replikasi.konfig_uji(bpt_ca_perangkat=None):
 		assert ca_siap() is False, "ca_siap() without a CA"

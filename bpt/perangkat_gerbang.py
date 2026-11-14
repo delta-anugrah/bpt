@@ -298,6 +298,23 @@ def _check():
 			belum(code, body, "POST aktivasi without a certificate")
 			code, _, body = call(aktivasi, headers=gs)
 			belum(code, body, "POST aktivasi with a certificate")
+			# the 503 (no CA here; mode tunggal) is a plain response: Frappe snapshots the frames' locals (the code,
+			# the CSR) into Error Log for any exception answered >= 500 (Phase 2 Task 2.2a review, Important 1)
+			galat_awal = frappe.db.count("Error Log")
+			penanda = "PENANDA" + secrets.token_hex(8)
+			badan = {"kode": penanda, "jenis": "Mesin", "csr": penanda, "versi_agen": "1.0.0"}
+			for apa, mode_uji in (("no CA", "sumber"), ("mode tunggal", "tunggal")):
+				with replikasi.konfig_uji(bpt_mode=mode_uji):
+					code, _, body = call(aktivasi, headers=g, json_body=badan)
+				assert code == 503 and "Aktivasi belum tersedia." in body, f"aktivasi, {apa}: {code} {body[:200]}"
+			frappe.db.rollback()  # a fresh snapshot: the WSGI calls committed on their own
+			assert frappe.db.count("Error Log") == galat_awal, "a 503 of aktivasi wrote an Error Log row"
+			assert not frappe.db.sql(
+				"select name from `tabError Log` where error like %s limit 1", f"%{penanda}%"
+			), "an Error Log row holds aktivasi's body"
+			# log_error_snapshot inserts deferred: its rows wait in a Redis list until the scheduler flushes them
+			antre = b"".join(frappe.cache.lrange("insert_queue_for_Error Log", 0, -1) or [])
+			assert penanda.encode() not in antre, "the deferred Error Log queue holds aktivasi's body"
 			for m in METODE:
 				if m in TANPA_SERTIFIKAT:
 					continue
