@@ -225,6 +225,14 @@ def _check():
 	app = frappe.app.application
 	site = frappe.local.site
 
+	def isi_log() -> str:
+		"""bpt.replikasi.log and its rotated files, each file closed after reading."""
+		isi = []
+		for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")):
+			with open(f) as b:
+				isi.append(b.read())
+		return "".join(isi)
+
 	def call(path, method="GET", auth=None, client=None, form=None, kepala=None, **json_body):
 		env = {"HTTP_HOST": site, "HTTP_X_FORWARDED_FOR": "127.0.0.1"}
 		for k, v in (kepala or {}).items():
@@ -301,10 +309,7 @@ def _check():
 		frappe.set_user("Administrator")
 
 		def baris_token():
-			isi = "".join(
-				open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*"))
-			)
-			return [b for b in isi.splitlines() if '"tolak:token"' in b and AKUN_UJI in b]
+			return [b for b in isi_log().splitlines() if '"tolak:token"' in b and AKUN_UJI in b]
 
 		sebelum = set(baris_token())
 		panjang = m + "frappe.auth.get_logged_user" + "x" * 500
@@ -432,12 +437,7 @@ def _check():
 				"""One call of a PC account; returns (status, data, the audit reasons of this call)."""
 				email_pc = pc[nama_pc][0]
 				replikasi.reset_tolak()
-				awal = set(
-					b
-					for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*"))
-					for b in open(f).read().splitlines()
-					if email_pc in b
-				)
+				awal = {b for b in isi_log().splitlines() if email_pc in b}
 				with (
 					konfig_uji(bpt_mode="tunggal", bpt_mesin=1, bpt_mesin_gerbang=gerbang_pc),
 					perangkat_gerbang._tanpa_saring(),
@@ -449,12 +449,9 @@ def _check():
 						kepala={"X-BPT-Gerbang-Mesin": gerbang_pc},
 					)
 				frappe.set_user("Administrator")
-				isi = "".join(
-					open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*"))
-				)
 				alasan = {
 					frappe.parse_json(b[b.index("{") :]).get("hasil")
-					for b in isi.splitlines()
+					for b in isi_log().splitlines()
 					if email_pc in b and b not in awal
 				}
 				return code, data, alasan
@@ -477,7 +474,10 @@ def _check():
 				f"Gate SPBE on bpt.mesin.kirim: {code} {alasan} {str(data)[:200]}"
 			)
 			code, data, alasan = panggil_pc("spbe", "bpt.perangkat.lapor", "GET")
-			assert code == 403, f"Gate SPBE GET on bpt.perangkat.lapor (POST only): {code} {str(data)[:200]}"
+			# refused by the HTTP method (POST only), not by the PC method table, which allows lapor
+			assert code == 403 and "tolak:mesin:metode" not in alasan, (
+				f"Gate SPBE GET on bpt.perangkat.lapor (POST only): {code} {alasan} {str(data)[:200]}"
+			)
 			code, data, alasan = panggil_pc("spbe", "frappe.auth.get_logged_user", "POST")
 			assert code == 403 and "tolak:mesin:metode" in alasan, (
 				f"Gate SPBE on another method: {code} {alasan} {str(data)[:200]}"

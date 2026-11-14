@@ -62,7 +62,7 @@ HARI_SERTIFIKAT = 90
 MENIT_MUNDUR = 5  # a leaf's notBefore is this far back (a PC clock slightly behind still accepts it)
 RSA_BOLEH = (3072, 4096)
 GAGAL_IP = (5, 600)  # failed codes per X-BPT-IP: (count, seconds)
-GAGAL_SITUS = (20, 3600)  # failed codes site-wide
+GAGAL_SITUS = (100, 3600)  # failed codes site-wide; 20 let 4 IPs lock every PC out (60-bit codes: margin)
 LARANGAN_AUDIT = ("kode", "csr", "api_secret", "kunci")  # never an audit key
 # Device check, heartbeat and renewal (contract sections 1.4, 1.6, 3, 4)
 HARI_PERPANJANG = 30  # renewal opens this many days before the leaf's notAfter
@@ -438,12 +438,13 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 	if frappe.session.user != "Guest":
 		# a token or a session riding the call (leak-hunter L2: an Administrator token plus a certificate)
 		replikasi.tolak_terbatas("perangkat:sesi", **info)
-	if (
-		int(frappe.cache.get(_kunci_gagal("ip:" + ip)) or 0) >= GAGAL_IP[0]
-		or int(frappe.cache.get(_kunci_gagal("situs")) or 0) >= GAGAL_SITUS[0]
-	):
-		# a flood writes one line a minute, the held-back count in the next (bpt.replikasi.log)
+	# a flood writes one line a minute, the held-back count in the next (bpt.replikasi.log); the site cap has its
+	# own reason, so the moment it trips (every PC locked out) shows in the log
+	if int(frappe.cache.get(_kunci_gagal("ip:" + ip)) or 0) >= GAGAL_IP[0]:
 		replikasi.audit_terbatas("perangkat-batas", ip, hasil="tolak:batas", path=info["path"], **baris)
+		frappe.throw(TEKS_BATAS, frappe.RateLimitExceededError)
+	if int(frappe.cache.get(_kunci_gagal("situs")) or 0) >= GAGAL_SITUS[0]:
+		replikasi.audit_terbatas("perangkat-batas-situs", "", hasil="tolak:batas-situs", path=info["path"], **baris)
 		frappe.throw(TEKS_BATAS, frappe.RateLimitExceededError)
 	if not (
 		baris["jenis"]
@@ -454,13 +455,17 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		and isinstance(csr, str)
 		and len(csr) <= CSR_MAKS
 	):
-		audit(hasil="tolak:parameter", **baris)
+		# Guest-reachable: one line a minute per address (an unthrottled line each let strangers roll
+		# bpt.perangkat.log away, leak-hunter 2.4a); not counted by `_gagal`, a parameter error guesses no code
+		replikasi.audit_terbatas("perangkat-parameter", ip, hasil="tolak:parameter", **baris)
 		frappe.throw(TEKS_PARAM, frappe.ValidationError)
 
 	normal = normal_kode(kode)
 	hash_kode = normal and _hash_kode(normal)
 	# found by the index, then locked by its primary key: a locking read on the kode_hash index takes next-key locks,
-	# and two activations of one code deadlocked (the loser answered 417, not 403; tools/uji_perangkat.sh balapan)
+	# and two activations of one code deadlocked (the loser answered 417, not 403; tools/uji_perangkat.sh balapan).
+	# This relies on `utils.relax_snapshot_isolation` (before_request): with innodb_snapshot_isolation on, the loser's
+	# locking read of a row changed since its snapshot is error 1020, a 417, not the 403 below
 	nama_pl = hash_kode and frappe.db.get_value(DOCTYPE, {"kode_hash": hash_kode}, "name")
 	baris_pl = nama_pl and frappe.db.sql(
 		"""select name, jenis, plant_floor, status, kode_hash, kode_berlaku_sampai from `tabPerangkat Lokasi`
@@ -479,6 +484,11 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 	):
 		_gagal(ip)
 		audit(hasil="tolak:kode", nama=pl.name if pl else None, **baris)
+		frappe.throw(TEKS_KODE, frappe.PermissionError)
+	if frappe.db.get_value("Plant Floor", pl.plant_floor, "bpt_nonaktif"):
+		# a deactivated bengkel's code (made before Nonaktifkan, leak-hunter 2.4a): the caller sees a bad code
+		_gagal(ip)
+		audit(hasil="tolak:nonaktif", nama=pl.name, **baris)
 		frappe.throw(TEKS_KODE, frappe.PermissionError)
 	baris["nama"] = pl.name  # from here every audit line, `galat` included, names the row
 	try:
@@ -631,7 +641,8 @@ def _lapor(antrian, tertua, versi_agen, karantina, baris: dict) -> dict:
 		audit(hasil="tolak:parameter", **baris)
 		frappe.throw(TEKS_PARAM, frappe.ValidationError)
 	# `karantina_dialarm` is the high-water mark `alarm` writes: it follows a drain down (min), so the next
-	# quarantine above the new count alarms again; the row lock keeps it from racing `alarm`'s write
+	# quarantine above the new count alarms again. The row lock orders this with `alarm`'s write, which is one
+	# UPDATE taking least(current karantina, its snapshot), so neither side stores a stale high mark
 	alarmed = frappe.db.get_value(DOCTYPE, pc.nama, "karantina_dialarm", for_update=True) or 0
 	frappe.db.set_value(
 		DOCTYPE,
@@ -705,7 +716,8 @@ def _perpanjang(csr, baris: dict):
 def cabut(nama=None) -> None:
 	"""Our team revokes a PC (cloud only, Administrator or a System Manager; the Bengkel page): the row Dicabut and its
 	code cleared (a waiting row's code dies too), its account disabled with a new random key and secret (never
-	returned), its sessions ended. Every device method then refuses it (`jaga`: `perangkat:status`) even with a
+	returned) and its `bpt_nonaktif_bengkel` mark cleared (`bengkel.aktifkan(1)` must not turn it back on), its
+	sessions ended. Every device method then refuses it (`jaga`: `perangkat:status`) even with a
 	still-valid certificate. A row already Dicabut is left as it is. nginx's CRL is the permanent cut at TLS."""
 	from frappe.sessions import clear_sessions
 
@@ -729,6 +741,7 @@ def cabut(nama=None) -> None:
 		with bengkel._TanpaLogout():
 			u = frappe.get_doc("User", pc.user)
 			u.enabled = 0
+			u.bpt_nonaktif_bengkel = 0  # a later aktifkan(1) brings back only marked accounts (leak-hunter 2.4a)
 			u.api_key = secrets.token_hex(16)
 			u.api_secret = secrets.token_hex(32)
 			u.save(ignore_permissions=True)
@@ -814,12 +827,20 @@ def alarm() -> int:
 				).insert(ignore_permissions=True)
 				ditulis += 1
 			if p.karantina_naik:
-				frappe.db.set_value(DOCTYPE, p.name, "karantina_dialarm", p.karantina, update_modified=False)
+				# one locking statement against the row as it is now: a lapor drain after the snapshot above must
+				# not be overwritten by the stale count (least: a rise since then still alarms next run)
+				frappe.db.sql(
+					"update `tabPerangkat Lokasi` set karantina_dialarm = least(karantina, %s) where name = %s",
+					(p.karantina, p.name),
+				)
 		return ditulis
 	except Exception as e:
 		frappe.db.rollback()
-		if dipasang:
-			frappe.cache.delete(*dipasang)
+		try:
+			if dipasang:
+				frappe.cache.delete(*dipasang)
+		except Exception:
+			pass  # Redis down too: the hour keys expire by themselves; alarm() never raises
 		audit(hasil="alarm:galat", galat=type(e).__name__)
 		return 0
 
@@ -1079,6 +1100,7 @@ def _check_umur() -> str:
 	import shutil
 	import tempfile
 
+	_boleh_cek(frappe.local.site, frappe.conf)
 	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, "name")
 	assert pf, "no SMD Plant Floor: run bpt.setup.seed_demo first"
 	folder = tempfile.mkdtemp()
@@ -1468,6 +1490,23 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 	assert row(a.nama).karantina_dialarm == 3, "a lapor above the mark moved it"
 	assert len(jalankan(a.nama)[1]) == len(manajer), "a rise above the mark did not alarm"
 
+	# a lapor drain between alarm's snapshot and its write (Task 2.4a item 7): the mark takes the drained count,
+	# never the stale snapshot (which would keep the next, lower quarantine silent)
+	atur(a.nama, karantina=5, karantina_dialarm=0)
+	set_asli = frappe.cache.set
+
+	def set_lalu_kuras(*arg, **kw):
+		hasil = set_asli(*arg, **kw)
+		frappe.db.set_value(DOCTYPE, a.nama, "karantina", 1, update_modified=False)  # lapor's drain, after the read
+		return hasil
+
+	frappe.cache.set = set_lalu_kuras
+	try:
+		assert len(jalankan(a.nama)[1]) == len(manajer), "no alarm for the quarantine"
+	finally:
+		frappe.cache.set = set_asli
+	assert row(a.nama).karantina_dialarm == 1, f"alarm wrote a stale mark {row(a.nama).karantina_dialarm}, want 1"
+
 	# galat (last: it rolls back everything): the logs of a failed run are rolled back AND its hour keys deleted, so
 	# the PCs alarm on the next run instead of staying silent for an hour; only the class name reaches the log
 	atur(a.nama, terakhir_lapor=basi)
@@ -1477,14 +1516,33 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 	def rusak(*arg, **kw):
 		raise RuntimeError("alarm uji rusak: rahasia-alarm")
 
-	frappe.get_doc = rusak
+	# the key delete then fails too (Redis gone mid-run, Task 2.4a item 8): it deletes, then raises, and alarm()
+	# must still return 0 and audit, never raise (the rollback took the test rows, so this is the only run)
+	delete_asli = frappe.cache.delete
+
+	def hapus_lalu_rusak(*arg, **kw):
+		delete_asli(*arg, **kw)
+		raise ConnectionError("redis uji")
+
+	frappe.get_doc, frappe.cache.delete = rusak, hapus_lalu_rusak
 	try:
 		assert alarm() == 0
 	finally:
-		frappe.get_doc = get_doc_asli
+		frappe.get_doc, frappe.cache.delete = get_doc_asli, delete_asli
 	assert not frappe.cache.get_keys("bpt_perangkat_alarm:"), "a failed alarm left its hour keys"
 	isi = open(jalur_log).read()[awal_log:]
 	assert '"hasil":"alarm:galat"' in isi and '"galat":"RuntimeError"' in isi and "rahasia-alarm" not in isi, isi[-400:]
+
+
+def _boleh_cek(site: str, conf) -> None:
+	"""The site guard of `_check_aktivasi` and `_check_umur` (leak-hunter 2.4a): they delete the aktivasi failure
+	counters and the throttle windows and write fake audit lines, so a site whose real `bpt_mode` is sumber runs them
+	only when `sumber.cek_gerbang_boleh` passes (a dev `*.localhost` test site, or `bpt_cek_gerbang: 1` set by hand),
+	like `_uji_boleh`. Tunggal and salinan sites (bpt.localhost) run them."""
+	from bpt.replikasi import sumber
+
+	if conf.get("bpt_mode") == "sumber":
+		sumber.cek_gerbang_boleh(site, conf)
 
 
 def _check_aktivasi() -> str:
@@ -1496,6 +1554,7 @@ def _check_aktivasi() -> str:
 	import shutil
 	import tempfile
 
+	_boleh_cek(frappe.local.site, frappe.conf)
 	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, "name")
 	assert pf, "no SMD Plant Floor: run bpt.setup.seed_demo first"
 	assert frappe.db.exists("Role", PERAN_SPBE), f"no Role {PERAN_SPBE}: run bench --site bpt.localhost migrate"
@@ -1539,9 +1598,21 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	from bpt.replikasi import akun, sumber
 
 	jalur_log = frappe.get_site_path("logs", "bpt.perangkat.log")
+	jalur_replikasi = frappe.get_site_path("logs", "bpt.replikasi.log")
 	awal_log = os.path.getsize(jalur_log) if os.path.exists(jalur_log) else 0
 	kode_terbit, rahasia, csr_dipakai = [], [], []
 	from bpt.setup import OPERATOR as operator
+
+	def ukuran(jalur) -> int:
+		return os.path.getsize(jalur) if os.path.exists(jalur) else 0
+
+	def sejak(jalur, awal) -> str:
+		"""What a log gained since offset `awal` (all of it when it rotated meanwhile)."""
+		if not os.path.exists(jalur):
+			return ""
+		with open(jalur) as f:
+			f.seek(awal if os.path.getsize(jalur) >= awal else 0)
+			return f.read()
 
 	assert frappe.db.exists("User", operator), f"no {operator}: run bpt.setup.seed_demo first"
 
@@ -1709,6 +1780,26 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	assert a4.jenis == "SPBE" and pengguna == f"spbe-smd-{t4.nama.lower()}@mesin.invalid", pengguna
 	assert akun.peran_user(pengguna) == {PERAN_SPBE}, akun.peran_user(pengguna)
 
+	# a deactivated bengkel's waiting code (Task 2.4a item 3a): refused like a bad code, counted, no account made
+	reset()
+	t7 = baru()
+	n_user = frappe.db.count("User")
+	frappe.db.set_value("Plant Floor", pf, "bpt_nonaktif", 1)
+	try:
+		_harus(lambda: panggil(kode=t7.kode, jenis="Mesin", csr=csr_ec), frappe.PermissionError, TEKS_KODE)
+	finally:
+		frappe.db.set_value("Plant Floor", pf, "bpt_nonaktif", nonaktif)
+	assert status(t7.nama) == STATUS[0] and frappe.db.count("User") == n_user, "a deactivated bengkel's code worked"
+	assert gagal_ip() == 1, f"a deactivated bengkel's code counted {gagal_ip()}, want 1"
+	reset()
+
+	# the site guard of these checks (Task 2.4a item 5): a real sumber site refuses unless it opted in
+	_harus(lambda: _boleh_cek("demo.example.id", {"bpt_mode": "sumber"}), AssertionError)
+	_boleh_cek("demo.example.id", {"bpt_mode": "sumber", "bpt_cek_gerbang": 1})
+	_boleh_cek("demo.example.id", {"bpt_mode": "tunggal"})
+	_boleh_cek("bpt.localhost", {})
+	_boleh_cek("cloud.localhost", {"bpt_mode": "sumber"})
+
 	# parameter: 417, never counted
 	reset()
 	for apa, kw in (
@@ -1722,6 +1813,16 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 		semua = {"kode": tak_ada, "jenis": "Mesin", "csr": csr_ec, **kw}
 		e = _harus(lambda: panggil(**semua), frappe.ValidationError)
 		assert type(e) is frappe.ValidationError and TEKS_PARAM in str(e), f"{apa}: {type(e).__name__} {e}"
+	assert gagal_ip() == 0, "a parameter refusal counted as a failed code"
+	# its audit line is throttled per address (leak-hunter 2.4a item 1): 3 bad-jenis calls write one line, in
+	# bpt.replikasi.log, none in bpt.perangkat.log (a stranger looping it must not roll the PC trail away)
+	replikasi.reset_tolak()
+	awal_p, awal_r = ukuran(jalur_log), ukuran(jalur_replikasi)
+	for _ in range(3):
+		_harus(lambda: panggil(kode=tak_ada, jenis="X", csr=csr_ec), frappe.ValidationError, TEKS_PARAM)
+	n_p = sejak(jalur_log, awal_p).count('"hasil":"tolak:parameter"')
+	n_r = sejak(jalur_replikasi, awal_r).count('"hasil":"tolak:parameter"')
+	assert (n_p, n_r) == (0, 1), f"3 bad-jenis calls wrote {n_p} perangkat and {n_r} replikasi lines, want 0 and 1"
 	assert gagal_ip() == 0, "a parameter refusal counted as a failed code"
 
 	# the gate header and the session (leak-hunter L1, L2): refused, never counted, the code not spent
@@ -1749,8 +1850,14 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	_harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec), frappe.RateLimitExceededError, TEKS_BATAS)
 	assert status(t6.nama) == STATUS[0], "a rate-limited call spent the code"
 	reset()
+	# the site cap (Task 2.4a item 2): 100 an hour, so 20 bad codes from 4 addresses no longer lock out every PC;
+	# tripping it writes its own throttled audit line
+	assert GAGAL_SITUS == (100, 3600), GAGAL_SITUS
+	replikasi.reset_tolak()
+	awal_r = ukuran(jalur_replikasi)
 	frappe.cache.incrby(_kunci_gagal("situs"), GAGAL_SITUS[0])
 	_harus(lambda: panggil(kode=t6.kode, jenis="Mesin", csr=csr_ec), frappe.RateLimitExceededError, TEKS_BATAS)
+	assert '"hasil":"tolak:batas-situs"' in sejak(jalur_replikasi, awal_r), "the site cap tripped with no audit line"
 	reset()
 
 	# belum: no CA, a missing file, a readable bundle, another mode: a plain 503 response (no exception, so no Error
@@ -1811,7 +1918,9 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 		assert {"hasil", "id", "ip", "jenis"} <= set(b), f"audit line without hasil/id/ip/jenis: {b}"
 		assert b["hasil"] in ("tambah", "ok") or b["hasil"].startswith("tolak:"), b
 	hasil = {b["hasil"] for b in baris}
-	assert {"tambah", "ok", "tolak:kode", "tolak:csr", "tolak:parameter"} <= hasil, hasil
+	# tolak:parameter is in bpt.replikasi.log now, throttled (item 1 above)
+	assert {"tambah", "ok", "tolak:kode", "tolak:csr", "tolak:nonaktif"} <= hasil, hasil
+	assert "tolak:parameter" not in hasil, "aktivasi's parameter refusal is in bpt.perangkat.log again"
 	larangan = ["BEGIN CERTIFICATE REQUEST", *rahasia]
 	larangan += [k for k in kode_terbit] + [k.replace("-", "") for k in kode_terbit]
 	larangan += [x for c in csr_dipakai for x in c.splitlines() if len(x) == 64]

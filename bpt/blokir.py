@@ -729,6 +729,8 @@ def _check(kosong=False):
 	assert "bpt-live" not in b["page"] and "print" not in b["page"]
 	assert {"Domain Settings", "Package", "Translation", "Kanban Board", "Dashboard"} <= dt
 	assert {"User", "Role", "Address Template", "Number Card", "Workspace"}.isdisjoint(dt)
+	# a System Manager opens a PC row from the alarm on the bell (Task 2.3b review, replayed in 2.4a)
+	assert {"Perangkat Lokasi", "Notification Log"}.isdisjoint(dt), "Perangkat Lokasi or Notification Log is blocked"
 	assert "Database Storage Usage By Tables" in b["report"] and "Selling" in b["sidebar"] and not {"BPT", "Laporan"} & set(b["sidebar"])
 	assert not (konfig("bpt_buka_semua") and mode() != "tunggal"), (
 		f"bpt_buka_semua has no effect in mode {mode()}: remove it from site_config.json"
@@ -760,6 +762,7 @@ def _check(kosong=False):
 		assert ditolak(m + "frappe.desk.desktop.get_desktop_page", page=frappe.as_json({"name": "Selling"}))
 		assert ditolak("/api/resource/Sales%20Invoice")
 		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Delivery Note", name="x")
+		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Perangkat Lokasi", name="x")
 		assert not ditolak(m + "frappe.desk.query_report.run", report_name="Stock Ledger")
 		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Report", name="Stock Ledger")
 		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Report", name="General Ledger")

@@ -590,6 +590,14 @@ def aktifkan(company, aktif) -> None:
 				doc.bpt_nonaktif = 1 - aktif
 				doc.flags.ignore_permissions = True  # permlevel 1: written by this method only
 				doc.save()
+		if not aktif:
+			# a code made before Nonaktifkan dies with it (leak-hunter 2.4a; `aktivasi` refuses it too). Perangkat
+			# Lokasi is not replicated (skema) and runs no controller here: a direct write needs no change log
+			frappe.db.set_value(
+				perangkat.DOCTYPE,
+				{"plant_floor": ("in", pfs), "status": perangkat.STATUS[0]},
+				{"kode_hash": "", "kode_berlaku_sampai": None},
+			)
 		for u in sasaran:
 			d = frappe.get_doc("User", u, for_update=True)
 			if not aktif and d.enabled:
@@ -1021,6 +1029,10 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	mesin_uji = _pc_aktif(BENGKEL_UJI, "Mesin", rahasia)
 	spbe_uji = _pc_aktif(BENGKEL_UJI, "SPBE", rahasia)
 	assert akun.peran_user(mesin_uji) == {mesin.PERAN} and akun.peran_user(spbe_uji) == {perangkat.PERAN_SPBE}
+	# Task 2.4a: a PC still waiting with its code (item 3b) and one our team revokes while deactivated (item 4)
+	tunggu = perangkat.tambah(BENGKEL_UJI, "Mesin")
+	rahasia += [tunggu["kode"], tunggu["kode"].replace("-", "")]
+	pc_cabut = _pc_aktif(BENGKEL_UJI, "Mesin", rahasia)
 	semua = (PEMILIK_BARU, OPERATOR_BARU, mesin_uji, spbe_uji)
 	for i, u in enumerate(semua):
 		assert frappe.db.get_value("User", u, "enabled"), f"{u} not enabled before"
@@ -1084,6 +1096,29 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	for u in (PEMILIK_LAMA, mesin_mati):
 		assert not frappe.db.get_value("User", u, "enabled") and not frappe.db.get_value("User", u, FIELD_NONAKTIF)
 
+	# Task 2.4a item 3b: a code made before Nonaktifkan dies with it; activating with it is a bad code, no account
+	assert not frappe.db.get_value(perangkat.DOCTYPE, tunggu["nama"], "kode_hash"), "aktifkan(0) kept a waiting code"
+	n_user = frappe.db.count("User")
+	frappe.cache.delete_keys("bpt_perangkat_gagal:")
+	frappe.set_user("Guest")
+	try:
+		with perangkat._gerbang_uji(konfig("bpt_mesin_gerbang")), perangkat._tanpa_commit():
+			perangkat._harus(
+				lambda: perangkat.aktivasi(
+					kode=tunggu["kode"], jenis="Mesin", csr=perangkat._csr_uji()[1], versi_agen="1.0.0"
+				),
+				frappe.PermissionError,
+				perangkat.TEKS_KODE,
+			)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.cache.delete_keys("bpt_perangkat_gagal:")
+	assert frappe.db.get_value(perangkat.DOCTYPE, tunggu["nama"], "status") == perangkat.STATUS[0]
+	assert frappe.db.count("User") == n_user, "a deactivated bengkel's code made an account"
+	# item 4: revoking a PC of a deactivated bengkel clears its mark, so aktifkan(1) cannot bring it back
+	perangkat.cabut(frappe.db.get_value(perangkat.DOCTYPE, {"user": pc_cabut}, "name"))
+	assert not frappe.db.get_value("User", pc_cabut, FIELD_NONAKTIF), "cabut kept the deactivation mark"
+
 	# RISK 2's defense in depth: an owner of a deactivated bengkel that slipped through (enabled again by SQL) signs
 	# in to nothing and loses its session; another bengkel's owner is untouched
 	frappe.db.sql("update `tabUser` set enabled = 1 where name = %s", PEMILIK_BARU)
@@ -1146,6 +1181,7 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	assert not frappe.db.get_value("User", PEMILIK_LAMA, "enabled"), "reactivation brought back a departed owner"
 	assert not frappe.db.get_value("User", mesin_mati, "enabled"), "reactivation brought back a disabled PC"
 	assert frappe.db.get_value("User", mesin_mati, "api_key") == kunci_mati, "reactivation changed the leaked key"
+	assert not frappe.db.get_value("User", pc_cabut, "enabled"), "reactivation turned a revoked PC back on"
 	assert _ditolak(lambda: aktifkan("PT Tidak Ada", 0))
 	_salah(lambda: aktifkan(BENGKEL_UJI, 2), "aktif")
 

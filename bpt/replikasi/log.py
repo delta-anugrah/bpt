@@ -436,11 +436,15 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	),
 	("bpt/perangkat.py", "frappe.db.set_value(DOCTYPE,"): (
 		6,
-		"perpanjang, cabut, alarm (karantina_dialarm); _check_aktivasi and _check_umur (rolled back): Perangkat Lokasi"
-		" is not replicated (skema)",
+		"perpanjang, cabut; _check_aktivasi and _check_umur (rolled back, the alarm's drain race included): Perangkat"
+		" Lokasi is not replicated (skema)",
+	),
+	("bpt/bengkel.py", "frappe.db.set_value( perangkat.DOCTYPE,"): (
+		1,
+		"aktifkan(0) clears waiting activation codes: Perangkat Lokasi is not replicated (skema)",
 	),
 	("bpt/perangkat.py", 'frappe.db.set_value("Plant Floor"'): (
-		7,
+		9,
 		"_check_aktivasi and _check_umur: a deactivated bengkel on a tunggal check site, and the alarm's empty bpt_kode"
 		" (no change log), put back, rolled back",
 	),
