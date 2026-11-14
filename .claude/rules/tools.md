@@ -73,7 +73,7 @@ ports) or fix the script.
   `sudah`). Prints `baru/sudah/tolak` per kiriman; exit 1 on any `tolak` or HTTP other than 200, 2 on bad arguments or
   key file. `--sertifikat-file` (only with `--gerbang-file`; an unreadable file or one without `-----BEGIN
   CERTIFICATE-----` exits 2) sends the PEM URL-escaped as `X-BPT-Sertifikat`, as nginx's mesin block does: the app's
-  device layer 0 (`bpt/perangkat_gerbang.py`) wants a parseable one on `kirim`. It commits real rows: the docstring has the cleanup commands (only `TIRUAN` rows). On this Mac:
+  device layer 0 (`bpt/perangkat_gerbang.py`) wants a PEM-shaped one on `kirim`. It commits real rows: the docstring has the cleanup commands (only `TIRUAN` rows). On this Mac:
   `--url http://127.0.0.1:8001 --host bpt.localhost`. TLS is always verified.
 - `tools/ca_replikasi.sh init|server|klien|cabut|crl|uji|sidik|periksa` (P4): the PRIVATE CA behind the real nginx mTLS
   gate (unlike `ca_dev.sh`, with an `openssl ca` database, so it revokes and publishes a CRL). Folder (0700, keys 0600,
@@ -115,14 +115,15 @@ ports) or fix the script.
   echo). Its secret is `<folder>/gerbang_mesin` (48 hex, 0600, generated when missing), written into `mesin-gerbang.conf`
   as `set $bpt_gerbang_mesin "<48 hex>";`. `uji-kosong ... --perangkat` also proves an empty `mesin-gerbang.conf` fails
   `nginx -t` (`unknown "bpt_gerbang_mesin" variable`): two `ok     gerbang-kosong` lines. Running `ca_replikasi.sh uji` after
-  `naik` revokes `klien-dicabut` in the CRL: run `naik` again so the container holds the new `crl.pem`.
+  `naik` revokes `klien-dicabut` in the CRL: run `naik` again so the container holds the new `crl.pem`. The same goes for
+  `ca_perangkat.sh uji` or `crl` after `naik`: they rewrite `perangkat-crl.pem`, so `naik` again.
 - `tools/uji_gerbang_mesin.sh <base-url> <ca folder> <device ca folder> [--tanpa-batas]` (Task 1.2c): the device host's
   nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
   `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
   `X-BPT-Gerbang-Mesin`); the other four methods are 403 without one and pass with `klien-uji` (header set, `Authorization`
   forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Mesin`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
-  or emptied; a certificate of another CA, expired, revoked, or the replication CA's is 400 on every path (`aktivasi`
-  included); TLS 1.2 fails (curl 35); every other path (suffix, trailing slash, encoded or dotted, v2, a replication
+  or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (a
+  `liar` and an expired one on `aktivasi`, the others on `kirim`); TLS 1.2 fails (curl 35); every other path (suffix, trailing slash, encoded or dotted, v2, a replication
   method) is 404 and `%6birim` is matched but proxied as the fixed `kirim`; a `cmd`/`sid` query field is 404; GET/PUT
   on `kirim` 403; a 2 MB body 413; the rate limits give a 429 (`aktivasi` 12 parallel, `kirim` 60 parallel). Run it at
   most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 2 of them. Ends
@@ -167,7 +168,7 @@ ports) or fix the script.
   (also on failure); the retests stay, and every run has a new seed. The cloud requires the gate secret while
   machines are on (in every mode), so step 8 also sets `bpt_mesin_gerbang` from a 0600 file (`gerbang_mesin` in the folder) and
   `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin`, and `--sertifikat-file "$E/ca.crt"` the folder's CA
-  certificate as `X-BPT-Sertifikat` (checks 8 and 10: the device layer 0 needs only a parseable certificate in Phase 1;
+  certificate as `X-BPT-Sertifikat` (checks 8 and 10: the device layer 0 needs only a PEM-shaped certificate in Phase 1;
   Phase 2 replaces it with the PC's own) (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. Checks 8 and 10 post to `$WEB` (the bench) directly, in `dev` and
   `nginx` mode alike; `bpt_mesin` 1 and `bpt_mesin_gerbang` are set on the dev cloud only for them. Check 9, the cloud's accounts (spec §7.2): an SMD owner
   (`peran.atur`, temporary password from `akun.beri_sandi_sementara` through a 0600 file) signs in with /login's step 1

@@ -15,7 +15,7 @@ set -euo pipefail
 export LC_ALL=C
 
 pakai() {
-	sed -n '4,14p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '6,13p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 }
 
@@ -97,7 +97,7 @@ harap() {
 sama() {
 	if [ "$3" = "$2" ]; then
 		ok "$1: $4"
-	elif [ "$5" = rahasia ]; then
+	elif [ "${5:-}" = rahasia ]; then
 		gagal "$1: bukan rahasia gerbang mesin"
 	else
 		gagal "$1: harap '$2', dapat '$3'"
@@ -107,6 +107,11 @@ sama() {
 # baca_gema: the echo's seven fields of the last answer
 baca_gema() {
 	g_gerbang="" g_ip="" g_xff="" g_auth="" g_uri="" g_sert="" g_mesin=""
+	# seven fields = six separators; any other body is not the echo, so no field is read from it
+	if [ "$(tr -cd '|' <"$BADAN" | wc -c | tr -d ' ')" != 6 ]; then
+		gagal "gema: badan jawaban bukan tujuh kolom (curl $KELUAR, status $KODE)"
+		return 0
+	fi
 	IFS='|' read -r g_gerbang g_ip g_xff g_auth g_uri g_sert g_mesin <"$BADAN" || true
 }
 
@@ -128,6 +133,7 @@ fi
 # made by `nginx_lokal.sh naik --perangkat`, so only a running host proves it exists
 [ -f "$PER/gerbang_mesin" ] || { echo "Berkas tidak ada: $PER/gerbang_mesin (dibuat oleh tools/nginx_lokal.sh naik --perangkat)" >&2; exit 2; }
 RAHASIA=$(tr -d ' \n' <"$PER/gerbang_mesin")
+[[ $RAHASIA =~ ^[0-9a-f]{48}$ ]] || { echo "$PER/gerbang_mesin harus berisi 48 hex huruf kecil" >&2; exit 2; }
 
 # --- aktivasi-lolos: the one method open without a certificate ---
 baca_gema
@@ -183,6 +189,8 @@ else
 	sama "timpa spbe.kirim sertifikat" 1 "$g_sert" "sertifikat asli"
 	sama "timpa spbe.kirim X-BPT-Gerbang-Mesin" "$RAHASIA" "$g_mesin" "rahasia gerbang mesin" rahasia
 	ip_bukan_palsu "timpa spbe.kirim"
+	sama "timpa spbe.kirim X-BPT-Gerbang" "" "$g_gerbang" "kosong"
+	sama "timpa spbe.kirim X-Forwarded-For" "" "$g_xff" "kosong"
 fi
 
 # --- a presented certificate that fails: 400 on every path, aktivasi included ---

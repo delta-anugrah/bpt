@@ -956,7 +956,7 @@ def _check_wsgi():
 	assert replikasi.mode() == "tunggal" and not frappe.db.count("Log Replikasi"), (
 		"part 3 commits: run it only on a tunggal site with an empty Log Replikasi"
 	)
-	sert = perangkat_gerbang._sertifikat_uji()  # what nginx's device block sends; layer 0 needs a parseable one
+	sert = perangkat_gerbang._sertifikat_uji()  # what nginx's device block sends; layer 0 needs a PEM-shaped one
 	tabel = ("User", "Has Role", "Retest Tabung")
 	sebelum = {t: frappe.db.count(t) for t in tabel}
 	pf = _lantai_uji()

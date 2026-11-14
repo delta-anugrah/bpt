@@ -39,7 +39,8 @@ server {
     limit_req_status 429;
     add_header Content-Security-Policy "default-src 'none'" always;
 
-    # exactly `set $bpt_gerbang_mesin "<48 hex>";`: missing or empty fails `nginx -t` (never passes the client's header)
+    # exactly `set $bpt_gerbang_mesin "<48 hex>";`: a missing mesin-gerbang.conf fails `nginx -t`; an empty value sends no
+    # header, so the app refuses (never passes the client's header)
     include @DIR@/mesin-gerbang.conf;
 
     location / {

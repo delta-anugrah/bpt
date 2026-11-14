@@ -8,7 +8,8 @@ So an allowed device path could run any allow_guest method as Guest, or any whit
 after `sumber.saring_gerbang`) judges a request that carries `X-BPT-Gerbang-Mesin`, uses one of `JALUR`, or runs a
 `METODE` method by any spelling (`cmd`, /api/v2, a trailing slash); it then needs mode tunggal or sumber, the gate
 secret (`bpt_mesin_gerbang`, constant time), exactly a device path, no `cmd`, no `sid` and no session, the path's own
-method (`blokir.panggilan()`), and a parseable client certificate (`X-BPT-Sertifikat`, nginx's escaped PEM) except
+method (`blokir.panggilan()`), and a PEM-shaped client certificate (`X-BPT-Sertifikat`, nginx's escaped PEM; only its
+base64 between the PEM markers is decoded here, nginx verified the chain) except
 on `TANPA_SERTIFIKAT`. Every refusal is `replikasi.tolak_terbatas` ("Ditolak. ID ...", the reason `0m:<alasan>` only in
 `logs/bpt.replikasi.log*`, throttled per user and reason); never the secret, a body or a certificate in the log."""
 
@@ -37,7 +38,7 @@ JALUR = {f"/api/method/{m}": m for m in METODE}
 
 
 def sidik() -> str:
-	"""SHA-256 (hex) of this request's client certificate (`X-BPT-Sertifikat`), "" when absent or unparseable.
+	"""SHA-256 (hex) of this request's client certificate (`X-BPT-Sertifikat`), "" when absent or not PEM-shaped.
 	Trustworthy only on a request layer 0 judged and passed: the gate secret proves nginx wrote the header. Phase 2
 	calls it inside the device methods only."""
 	from bpt.replikasi import sumber
@@ -387,6 +388,9 @@ def _check():
 			):
 				code, _, body = call(path, headers=ajax)
 				ditolak("gerbang", code, body, f"device method outside the gate: {path}")
+			# a private file's path with a form `cmd` and no header
+			code, _, body = call("/private/files/x", headers=ajax, form={"cmd": "bpt.mesin.kirim"})
+			ditolak("gerbang", code, body, "private file path with form cmd=bpt.mesin.kirim")
 
 			# the mode
 			for m in ("salinan", "sumbr"):

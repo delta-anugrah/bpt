@@ -44,7 +44,7 @@
 #      0600 file in <folder>, never an environment variable.
 #   8. the machine path (mesin.py): a machine account for SMD on the cloud (key in <folder>/mesin.key, 0600), site
 #      config bpt_mesin 1 and bpt_mesin_gerbang (the cloud requires it; a 0600 file in <folder>, sent by
-#      `--gerbang-file`; the folder's ca.crt goes as `--sertifikat-file`, since the device layer 0 needs a parseable
+#      `--gerbang-file`; the folder's ca.crt goes as `--sertifikat-file`, since the device layer 0 needs a PEM-shaped
 #      certificate header and Phase 1 has no PC certificate yet); tools/mesin_tiruan.py posts 50 new retests straight
 #      to the cloud's `kirim`, then 1 new plus
 #      10 resent (`sudah`); putaran -> the copy holds the 51 (found by name: id_mesin is never replicated, source
@@ -879,7 +879,7 @@ PY
 [ "$(stat -f %Lp "$MESIN_KUNCI" 2>/dev/null || stat -c %a "$MESIN_KUNCI")" = 600 ] || { echo "GAGAL: key file is not 0600"; exit 1; }
 # the machine posts straight to the cloud (not through the replication gate): run 1 sends 50 new retests, run 2 one
 # more and resends 20 % of run 1's, which the cloud must answer `sudah`. The folder's ca.crt stands in for the PC's
-# certificate: the device layer 0 (perangkat_gerbang) needs only a parseable one in Phase 1
+# certificate: the device layer 0 (perangkat_gerbang) needs only a PEM-shaped one in Phase 1
 KIRIM1=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --gerbang-file "$MESIN_GERBANG" --sertifikat-file "$E/ca.crt" --n 50 --seed "$SEED" | tee /dev/stderr)
 KIRIM2=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --gerbang-file "$MESIN_GERBANG" --sertifikat-file "$E/ca.crt" --n 1 --ulang 0.2 --seed "$SEED" | tee /dev/stderr)
 echo "$KIRIM1" | grep -q 'baru 50,' || { echo "GAGAL: run 1 did not answer baru 50"; exit 1; }

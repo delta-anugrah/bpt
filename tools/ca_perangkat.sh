@@ -108,9 +108,10 @@ cmd_crl() {
 
 cmd_uji_perangkat() {
 	local folder=${1:?usage: tools/ca_perangkat.sh uji <folder>}
-	# ca_replikasi.sh's cmd_uji: kedaluwarsa, dicabut and liar/ in turunan/; it moves into that folder
-	cmd_uji "$folder/turunan"
+	# resolved first: ca_replikasi.sh's cmd_uji (kedaluwarsa, dicabut and liar/ in turunan/) moves into that folder,
+	# which breaks a relative path
 	base=$(cd "$folder" && pwd -P)
+	cmd_uji "$base/turunan"
 	buat_leaf klien uji
 	gabung
 	echo "klien-uji ada di $base/turunan (berlaku $HARI_LEAF hari)"

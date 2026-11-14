@@ -100,7 +100,7 @@ sama "bundel: kunci, sertifikat, sertifikat" "$(grep -- '-----BEGIN' bpt_ca_pera
 kunci_bundel=$("$OPENSSL" pkey -in bpt_ca_perangkat.pem -pubout)
 sama "kunci bundel = kunci turunan" "$kunci_bundel" "$("$OPENSSL" x509 -in turunan/ca.crt -noout -pubkey)"
 if [ "$kunci_bundel" != "$("$OPENSSL" pkey -in root/ca.key -pubout)" ]; then ok "bundel tanpa kunci root"; else tidak "bundel memuat kunci root"; fi
-sama "bundel: sertifikat ke-2 = turunan" "$(sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' bpt_ca_perangkat.pem | sed -n '1,/END CERTIFICATE/p')" "$(cat turunan/ca.crt)"
+sama "bundel: sertifikat ke-2 dan ke-3 = turunan, root" "$(sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' bpt_ca_perangkat.pem)" "$(cat turunan/ca.crt root/ca.crt)"
 
 echo "kunci dan folder"
 for f in root/ca.key turunan/ca.key turunan/klien-uji.key; do

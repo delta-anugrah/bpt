@@ -26,7 +26,7 @@ answer; exit 2 on bad arguments or an unreadable key file.
 production: the site requires it whenever `bpt_mesin` is on (tunggal and sumber alike, no opt-out), so a bench reached
 directly needs it. Keep the file 0600. `--sertifikat-file` (only with `--gerbang-file`) sends a PEM certificate
 URL-escaped as `X-BPT-Sertifikat`, as nginx's mesin block does: the app's layer 0 (`bpt/perangkat_gerbang.py`) wants a
-parseable one on `kirim`.
+PEM-shaped one on `kirim`.
 The site needs `bench --site <site> set-config bpt_mesin 1` and a `bpt_mesin_gerbang` (a random 32+ character secret,
 the same one as in the file) while it runs; set bpt_mesin back to 0 afterwards.
 
@@ -226,8 +226,8 @@ def main(argv=None) -> int:
 		try:
 			with open(a.sertifikat_file) as f:
 				sertifikat = f.read()
-		except OSError as e:
-			gagal_pakai(f"--sertifikat-file tidak terbaca: {e.strerror}")
+		except (OSError, ValueError) as e:  # ValueError covers UnicodeDecodeError
+			gagal_pakai(f"--sertifikat-file tidak terbaca: {getattr(e, 'strerror', None) or 'bukan teks'}")
 		if "-----BEGIN CERTIFICATE-----" not in sertifikat:
 			gagal_pakai("--sertifikat-file bukan sertifikat PEM.")
 	auth = muat_kunci(a.kunci)
