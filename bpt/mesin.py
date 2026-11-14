@@ -60,6 +60,7 @@ ID_MESIN_MAKS = 64  # a machine's own id per retest
 # the idempotency key `<email>:<id_mesin>` lives in Retest Tabung.id_mesin (Data 140)
 EMAIL_MAKS = 140 - 1 - ID_MESIN_MAKS
 MODE_MESIN = ("tunggal", "sumber")  # where machine accounts exist and work; the copy refuses them
+TEKS_CLOUD = "Di cloud pakai Tambah PC di halaman Bengkel."  # the bench's key-only `buat_mesin` is refused there
 
 
 def _slug(teks) -> str:
@@ -80,7 +81,12 @@ def buat_mesin(plant_floor: str, nama: str, keluar: str, ip: str | None = None) 
 	`bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar': ...}"`
 	`ip` (CIDR, optional) is only checked and echoed: our team puts it in site config `bpt_mesin_ip`.
 	The account itself is `siapkan_mesin`'s (shared with the Bengkel Baru screen); here only the choice create or
-	rotate (by whether the e-mail exists), the key file and the commit."""
+	rotate (by whether the e-mail exists), the key file and the commit.
+	Not on the cloud: a PC there is added on the Bengkel page and activated with a one-time code (`perangkat.tambah`,
+	Phase 2), never a key file (the refusal is here, not in `_alamat`, which `aktivasi` reaches through
+	`siapkan_mesin`)."""
+	if replikasi.mode() == "sumber":
+		frappe.throw(TEKS_CLOUD, frappe.ValidationError)
 	_, email = _alamat(plant_floor, nama)
 	if ip is not None:
 		try:
@@ -902,6 +908,9 @@ def _check_buat():
 		for m in ("salinan", "Salinan", "sumbr"):
 			with konfig_uji(bpt_mode=m):
 				assert _ditolak(lambda: buat_mesin(pf, "x", "/dev/null")), f"buat_mesin ran in mode {m!r}"
+		# the cloud adds PCs with a one-time code on the Bengkel page (Task 2.2c): a key-only machine is refused there
+		with konfig_uji(bpt_mode="sumber"):
+			assert _ditolak(lambda: buat_mesin(pf, "x", "/dev/null"), TEKS_CLOUD), "buat_mesin ran in mode sumber"
 		assert _ditolak(lambda: buat_mesin("Tidak Ada BPT Ini", "x", "/dev/null")), "unknown Plant Floor"
 		for nama in ("", "   ", "!!!", "<>", None, 5):
 			assert _ditolak(lambda nama=nama: buat_mesin(pf, nama, "/dev/null")), f"name {nama!r} passed"

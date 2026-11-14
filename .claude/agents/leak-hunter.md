@@ -115,9 +115,9 @@ Check every change against the bypass classes found so far:
     key or a `Frappe-Authorization-Source` other than User (`blokir.tolak` refuses that header for everyone); a machine
     holding any role besides Mesin BPT; `X-BPT-IP` trusted without the `X-BPT-Gerbang-Mesin` secret
     (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block overwrites (config source built, Device host layer 0 in `replikasi.md`; droplet install open); `mesin.buat_mesin` or `mesin.siapkan_mesin`
-    whitelisted, or either taking over a real account (the whitelisted `bengkel.buat_mesin`/`ganti_kunci` are fine only
-    behind `bengkel._jaga`: mode sumber, a System Manager by its own Has Role rows; a create that rotates, or a rotation
-    that re-opens a deactivated bengkel, is a finding); a machine of a deactivated BPT (`Plant Floor.bpt_nonaktif`)
+    whitelisted, or either taking over a real account (`bengkel.buat_mesin`/`ganti_kunci` no longer exist, Task 2.2c: a
+    key-only machine is refused on the cloud by `mesin.buat_mesin`, and a PC there comes from `perangkat.tambah` behind
+    `bengkel._jaga`: mode sumber, a System Manager by its own Has Role rows); a machine of a deactivated BPT (`Plant Floor.bpt_nonaktif`)
     passing `_jaga_mesin` (`mesin:nonaktif`); a refusal any user can loop that writes an unthrottled audit line; the BPT taken from the payload
     instead of `User.bpt_mesin_bpt`; a machine working on the copy. `kirim`: the BPT never from the payload
     (`plant_floor`/`bpt` ignored); never another BPT's cylinder (`tabung-bpt-lain` unless its `bpt_terakhir` is the
@@ -127,19 +127,18 @@ Check every change against the bypass classes found so far:
     the per-account rate limit before any write; nothing stored for a refused retest (savepoint); `api.find` by serial
     returns the first match the caller may read (a machine-made duplicate serial must not hide a tenant's cylinder).
 20. Bengkel page (`bpt/bengkel.py`, `bengkel.bundle.js`, `.claude/rules/bengkel.md`): every whitelisted method (`daftar`,
-    `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `buat_mesin`, `ganti_kunci`, `ubah_paket`, `aktifkan`) behind
+    `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan`, plus `perangkat.tambah` for a PC) behind
     `_jaga` (mode exactly sumber; Administrator or System Manager by its own Has Role rows, never `frappe.get_roles`);
-    a target judged from its own rows (`reset_pemilik` on anything but a bengkel's owner, `ganti_kunci` on anything but a
-    machine of an active bengkel); a secret (temporary password, `key:secret`) outside its one response (an audit line,
+    a target judged from its own rows (`reset_pemilik` on anything but a bengkel's owner); `daftar`'s `pc` rows never
+    carrying `kode_hash` or `sidik`; a secret (temporary password, a PC's activation code or QR) outside its one response (an audit line,
     Error Log, boot, a URL, `frappe.last_response` after the dialog closes); a name, abbreviation or code with
     `` < > " ' & ` `` stored (BPT Live and the Pengguna screens draw them); a deactivated bengkel's back doors (an owner
-    switching an operator on, a machine posting, a reset or rotation re-enabling an account); a second owner or machine
-    from two tabs; a half-made bengkel left behind. Found 2026-11-06 and fixed (replayed in `bengkel._check`,
+    switching an operator on, a machine posting, a reset re-enabling an account); a second owner from two tabs; a half-made bengkel left behind. Found 2026-11-06 and fixed (replayed in `bengkel._check`,
     `_check_paralel`, `alokasi._check_mode`): `aktifkan` committing mid-request through Frappe's logout on a User save
     (`login_manager` must be set aside); an account committed by another tab while `aktifkan(0)` or
     `akun_pemilik.simpan_user` waited, missed by a plain (snapshot) read (lock the Company row first, then locking
-    reads); `aktifkan(1)` or `ganti_kunci` re-enabling an account disabled on purpose (only `User.bpt_nonaktif_bengkel`
-    marked ones come back; a disabled machine is refused a rotation); `Alokasi Tabung.nonaktif` at permlevel 0 (Pertamina
+    reads); `aktifkan(1)` re-enabling an account disabled on purpose (only `User.bpt_nonaktif_bengkel`
+    marked ones come back; the old `ganti_kunci` rotation that did too is gone); `Alokasi Tabung.nonaktif` at permlevel 0 (Pertamina
     could flip it). `akun.cek_login`/`tolak_sesi` refuse an owner or operator of a deactivated bengkel (defense in depth).
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute

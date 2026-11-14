@@ -319,7 +319,7 @@ so use `python3.14`).
   data (`bpt_data_contoh` 0; Semua skips it). Each run gets a new `seri` above the last. Retests from `tiruan.bangkit`
   (`bpt/tiruan.py`, standard library, shared with `tools/mesin_tiruan.py`). Mode tunggal only.
 - `bpt/perangkat_gerbang.py`: layer 0 of the device host `mesin.<domain>` (`saring`, `sidik`, `METODE`, `_check`; Phase 1). `bpt/perangkat.py` (`aktivasi`, `lapor`, `perpanjang`) and `bpt/spbe.py` (`kirim`) are stubs answering "Belum tersedia." until Phase 2 and 4. `perangkat.py` also holds the site PCs' tables, role Gate SPBE (`pastikan`) and `_check`; its DocType Perangkat Lokasi changes only through it (`.claude/rules/replikasi.md`, Site PCs; not replicated).
-- `bpt/mesin.py`: machine ingestion (§6.7): role Mesin BPT (token only, `User.bpt_mesin_bpt`), `buat_mesin` (bench only; the Bengkel page's "Tambah Mesin" shares its core `siapkan_mesin`), POST `kirim`
+- `bpt/mesin.py`: machine ingestion (§6.7): role Mesin BPT (token only, `User.bpt_mesin_bpt`), `buat_mesin` (bench only, tunggal; refused on the cloud, where the Bengkel page's "Tambah PC" makes a one-time code instead; they share the core `siapkan_mesin`), POST `kirim`
   (`{"versi": 1, "retest": [...]}`, at most 200; each retest checked by type and range, stored through the controller at the
   account's BPT, answered `baru`/`sudah`/`tolak` with a code), `Retest Tabung.id_mesin` (idempotency key `<account>:<id_mesin>`);
   one audit line per batch in `logs/bpt.mesin.log`; gate, payload and config (`bpt_mesin`, `bpt_mesin_ip`, `bpt_mesin_gerbang`,

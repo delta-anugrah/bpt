@@ -18,11 +18,12 @@ upper case) to a registered one or to an existing Company or Plant Floor is refu
 on the same Alokasi row and BPT Live's map shows one dot. `alokasi.sinkron` matches with the same fold.
 
 After the bengkel: `buat_pemilik` (one enabled owner per bengkel), `reset_pemilik` (a lost phone: OTP forgotten,
-new temporary password), `buat_mesin` (never rotates) and `ganti_kunci` (rotates), `ubah_paket` and `aktifkan`
-(`Plant Floor.bpt_nonaktif`; deactivation disables owners, operators and machines and ends their sessions,
-reactivation brings back only the owners and machines deactivation switched off). A deactivated bengkel refuses
-every method but `aktifkan`, `ubah_paket` and `daftar`. A secret (a temporary password, typed in `pwd_sementara` or random, or `key:secret`)
-is in that one response only: those methods run under `akun._tertutup`, and no audit line holds one.
+new temporary password), `ubah_paket` and `aktifkan` (`Plant Floor.bpt_nonaktif`; deactivation disables owners,
+operators and the PCs' accounts and ends their sessions, reactivation brings back only the owners and PCs
+deactivation switched off). A PC (a machine or a SPBE gate) is added with `perangkat.tambah` (a one-time code, not
+a key; Phase 2), and `daftar` lists each bengkel's PCs. A deactivated bengkel refuses every method but `aktifkan`,
+`ubah_paket` and `daftar`. A temporary password (typed in `pwd_sementara` or random) is in that one response only:
+those methods run under `akun._tertutup`, and no audit line holds one.
 
 Validation errors (`Salah`) carry the field they belong to: the exception's `field`, and the response key
 `KUNCI_SALAH` ("bpt_salah") set to that field name before the throw, so `frappe.call({..., silent: true})`'s
@@ -32,12 +33,14 @@ whole creation back to a savepoint and answers `GAGAL` (the class name only to b
 `frappe.log_error`, which would store the request form).
 """
 
+import json
 import math
 import re
+import sys
 
 import frappe
 
-from bpt import alokasi, mesin, peran, setup, stok, utils
+from bpt import alokasi, mesin, perangkat, peran, setup, stok, utils
 from bpt.replikasi import akun, konfig, mode
 
 KUNCI_SALAH = "bpt_salah"  # response key: the field a validation error belongs to (the bundle reads it)
@@ -47,8 +50,6 @@ TEKS_TERDAFTAR = "PT ini sudah ada di daftar Pertamina, pilih dari daftar."
 TEKS_ADA = "PT ini sudah terdaftar sebagai bengkel."
 TEKS_ADA_PEMILIK = "Bengkel ini sudah punya pemilik aktif. Pakai Reset OTP Pemilik."
 TEKS_EMAIL_ADA = "Email ini sudah dipakai akun lain."
-TEKS_MESIN_ADA = "Nama mesin ini sudah dipakai di BPT ini. Pakai Ganti kunci."
-TEKS_MESIN_MATI = "Mesin ini nonaktif."
 PERAN_PEMILIK = frozenset({peran.PEMILIK, peran.MAX})  # an owner's own roles, all of them
 PAKET = ("Pro", "Max")
 RE_KODE = re.compile(r"^[A-Z0-9]{2,5}$")  # abbreviation and BPT code (the gudang is "Gudang BPT - <abbr>")
@@ -234,53 +235,25 @@ def _pengguna_peran(company: str, role: str) -> list[str]:
 	return sorted(u for u in kandidat if role in akun.peran_user(u))
 
 
-# a machine's last retest: the BPT's tail on (plant_floor, creation) read newest first (`mesin.INDEKS`), stopping at
-# the machine's newest row, never a scan of the whole table nor a sort of all the machine's rows (MariaDB picks the
-# `id_mesin` range plus a filesort without FORCE INDEX). `SQL_ADA` first, on the unique `id_mesin` index: a machine
-# that never sent would otherwise walk the BPT's whole tail. `_check` EXPLAINs both
-SQL_ADA = "select 1 from `tabRetest Tabung` where plant_floor = %s and id_mesin like %s limit 1"
-SQL_TERAKHIR = (
-	"select creation from `tabRetest Tabung` force index (" + mesin.INDEKS["creation"] + ")"
-	" where plant_floor = %s and id_mesin like %s order by creation desc limit 1"
-)
+PC_KOLOM = (
+	"name as nama", "jenis", "status", "kode_berlaku_sampai", "sertifikat_sampai", "terakhir_lapor", "antrian",
+	"karantina", "versi_agen",
+)  # never `kode_hash` or `sidik`: the list is for the screen, not for the wire's secrets
 
 
-def _pola_terakhir(plant_floor: str, user: str) -> tuple[str, str]:
-	"""`SQL_TERAKHIR`'s parameters: the machine's idempotency keys are `<user>:<id_mesin>`."""
-	return plant_floor, user.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + ":%"
-
-
-def _mesin(plant_floor: str) -> list[dict]:
-	from bpt import mesin
-
-	keluar = []
-	for u in frappe.get_all(
-		"User",
-		filters={"bpt_mesin_bpt": plant_floor},
-		fields=["name", "full_name", "enabled"],
-		order_by="name asc",
-	):
-		if mesin.PERAN not in akun.peran_user(u.name):
-			continue
-		pola = _pola_terakhir(plant_floor, u.name)
-		terakhir = frappe.db.sql(SQL_TERAKHIR, pola) if frappe.db.sql(SQL_ADA, pola) else None
-		terakhir = terakhir[0][0] if terakhir else None
-		keluar.append(
-			{
-				"email": u.name,
-				"nama": u.full_name or "",
-				"aktif": int(bool(u.enabled)),
-				"terakhir": str(terakhir) if terakhir else None,
-			}
-		)
-	return keluar
+def _pc(plant_floor: str) -> list[dict]:
+	"""The BPT's site PCs (`Perangkat Lokasi`), newest first. The activation code's hash and the certificate
+	fingerprint are not among the columns."""
+	return frappe.get_all(
+		perangkat.DOCTYPE, filters={"plant_floor": plant_floor}, fields=list(PC_KOLOM), order_by="creation desc"
+	)
 
 
 @frappe.whitelist(methods=["GET"])
 def daftar() -> dict:
-	"""Every bengkel (a Plant Floor with a BPT code and its Company) with its owners, operator count and machines;
-	the registered PTs that are not a bengkel yet (the form's pick); whether machine ingestion is switched on (the
-	config values themselves are never sent)."""
+	"""Every bengkel (a Plant Floor with a BPT code and its Company) with its owners, operator count and PCs (`pc`);
+	the registered PTs that are not a bengkel yet (the form's pick); whether PCs can be activated here: machine
+	ingestion on with its gate secret, and the device CA usable (the config values themselves are never sent)."""
 	_jaga("bengkel:daftar")
 	bengkel = []
 	for pf in frappe.get_all(
@@ -309,7 +282,7 @@ def daftar() -> dict:
 				"nonaktif": int(bool(pf.bpt_nonaktif)),
 				"pemilik": _pemilik(pf.company),
 				"operator": len(_pengguna_peran(pf.company, peran.OPERATOR)),
-				"mesin": _mesin(pf.name),
+				"pc": _pc(pf.name),
 			}
 		)
 	ada = _nama_bengkel()
@@ -318,7 +291,7 @@ def daftar() -> dict:
 		for t in alokasi.terdaftar()
 		if lipat_nama(t["nama"]) not in ada
 	]
-	mesin_aktif = konfig("bpt_mesin") in (1, "1") and bool(konfig("bpt_mesin_gerbang"))
+	mesin_aktif = konfig("bpt_mesin") in (1, "1") and bool(konfig("bpt_mesin_gerbang")) and perangkat.ca_siap()
 	return {"bengkel": bengkel, "terdaftar": terdaftar, "mesin_aktif": mesin_aktif}
 
 
@@ -519,60 +492,6 @@ def reset_pemilik(email, pwd_sementara=None) -> str:
 	return pw
 
 
-@frappe.whitelist(methods=["POST"])
-@akun._tertutup("bengkel:buat_mesin")
-def buat_mesin(plant_floor, nama) -> dict:
-	"""A new machine account of the BPT (`mesin.siapkan_mesin`, the bench command's core) and its key, returned
-	once as `key:secret`. Never a rotation (spec, call 5): a name whose e-mail exists at this BPT is refused and
-	the old key keeps working (Review Focus 4); "Ganti kunci" is `ganti_kunci`. The Plant Floor row is locked
-	first and the e-mail then read with a locking read, so a double click finds the first machine (its commit)
-	instead of failing on the duplicate."""
-	aksi = "bengkel:buat_mesin"
-	_jaga(aksi, nama if isinstance(nama, str) else "")
-	pf = _lantai(plant_floor, aksi)
-	nama = _teks(nama, "nama", "Nama mesin", True)
-	if not mesin._slug(nama):
-		_salah_di("nama", "Nama mesin perlu huruf atau angka.")
-	if frappe.db.get_value("Plant Floor", pf.name, "bpt_nonaktif", for_update=True):  # deactivated meanwhile
-		akun._tidak(aksi, pf.name, "nonaktif")
-	if _user_ada(mesin._email(pf.bpt_kode, nama)):
-		_salah_di("nama", TEKS_MESIN_ADA)
-	email, key, secret = mesin.siapkan_mesin(pf.name, nama, rotasi=False)
-	akun.audit(aksi, email, company=pf.company, plant_floor=pf.name)
-	return {"email": email, "kunci": f"{key}:{secret}"}
-
-
-@frappe.whitelist(methods=["POST"])
-@akun._tertutup("bengkel:ganti_kunci")
-def ganti_kunci(email) -> dict:
-	"""A machine's new key, returned once as `key:secret`; the old key dies with it (`siapkan_mesin` rotates).
-	The target's own Has Role rows are exactly {Mesin BPT} and its BPT (`bpt_mesin_bpt`) a bengkel that is not
-	deactivated: a rotation re-enables the account, which must not reopen a deactivated bengkel, nor a machine
-	disabled on its own (`TEKS_MESIN_MATI`, a `Salah` on `email`: its key may have leaked). The machine's
-	name is read back from its e-mail (`mesin-<kode>-<nama>@mesin.invalid`), which must come out identical."""
-	aksi = "bengkel:ganti_kunci"
-	_jaga(aksi, email if isinstance(email, str) else "")
-	email = akun._email(email, aksi)
-	nama_user = frappe.db.get_value("User", email, "name")
-	if not nama_user or akun.peran_user(nama_user) != {mesin.PERAN}:
-		akun._tidak(aksi, email, "target")
-	pf = _lantai(frappe.db.get_value("User", nama_user, "bpt_mesin_bpt"), aksi, nama_user)
-	awal, akhir = f"mesin-{mesin._slug(pf.bpt_kode)}-", f"@{mesin.DOMAIN}"
-	nama = nama_user[len(awal) : -len(akhir)] if nama_user.startswith(awal) and nama_user.endswith(akhir) else ""
-	if not nama or mesin._email(pf.bpt_kode, nama) != nama_user:
-		akun._tidak(aksi, nama_user, "nama-mesin")
-	# locking reads: `aktifkan(0)` may have committed while this request waited
-	if frappe.db.get_value("Plant Floor", pf.name, "bpt_nonaktif", for_update=True):
-		akun._tidak(aksi, pf.name, "nonaktif")
-	if not frappe.db.get_value("User", nama_user, "enabled", for_update=True):
-		# a rotation re-enables the account: a machine switched off on purpose (its key leaked) stays off
-		# (leak hunt RISK 3)
-		_salah_di("email", TEKS_MESIN_MATI)
-	email, key, secret = mesin.siapkan_mesin(pf.name, nama, rotasi=True)
-	akun.audit(aksi, email, company=pf.company, plant_floor=pf.name)
-	return {"email": email, "kunci": f"{key}:{secret}"}
-
-
 def _company_bengkel(company, aksi: str) -> list[str]:
 	"""The company's BPTs; a company without one (or not a string) is the one refusal."""
 	pfs = peran.bpt_dari(company) if isinstance(company, str) else []
@@ -736,8 +655,7 @@ def _cek_jaga():
 		lambda: buat_bengkel("PT Uji Jaga", "UJJ", "UJJ", 3, -6.9, 107.6, "Pro"),
 		lambda: buat_pemilik("PT Sumedang Indah", "jaga@uji.invalid", "Jaga"),
 		lambda: reset_pemilik(PEMILIK_UJI),
-		lambda: buat_mesin("PT Sumedang Indah", "Jaga"),
-		lambda: ganti_kunci("mesin-smd-jaga@mesin.invalid"),
+		lambda: perangkat.tambah("PT Sumedang Indah", "Mesin"),
 		lambda: ubah_paket("PT Sumedang Indah", "Pro"),
 		lambda: aktifkan("PT Sumedang Indah", 0),
 	)
@@ -787,7 +705,8 @@ def _cek_buat():
 	assert set(d) == {"bengkel", "terdaftar", "mesin_aktif"}, d.keys()
 	b = next((x for x in d["bengkel"] if x["company"] == "PT Uji Bengkel"), None)
 	assert b, "daftar left the new bengkel out"
-	assert b["pemilik"] == [] and b["mesin"] == [] and b["operator"] == 0, b
+	assert set(b) == KUNCI_BARIS, f"daftar's row keys: {sorted(b)}"
+	assert b["pemilik"] == [] and b["pc"] == [] and b["operator"] == 0, b
 	assert b["singkatan"] == "UJB" and b["paket"] == "Pro" and b["kode"] == "UJB" and b["mor"] == 3, b
 	assert b["nonaktif"] == 0 and b["plant_floor"] == "PT Uji Bengkel", b
 	smd = next(x for x in d["bengkel"] if x["kode"] == "SMD")
@@ -928,14 +847,14 @@ def _cek_gagal_lain():
 	assert _hitung_tabel() == awal, f"rows left behind: {_hitung_tabel()} vs {awal}"
 
 
-def _cek_terakhir():
-	"""Final review 7: a machine's last-sent time reads the BPT's tail by `mesin.INDEKS`, never a table scan."""
-	for sql, kunci in ((SQL_ADA, None), (SQL_TERAKHIR, mesin.INDEKS["creation"])):
-		baris = frappe.db.sql("explain " + sql, _pola_terakhir(BENGKEL_UJI, MESIN_UJI), as_dict=True)
-		assert baris and all(b["type"] != "ALL" for b in baris), f"a table scan: {baris}"
-		assert kunci is None or all(b["key"] == kunci for b in baris), f"not on {kunci}: {baris}"
-
-
+KUNCI_BARIS = {
+	"company", "singkatan", "paket", "plant_floor", "kode", "mor", "kota", "wilayah", "lintang", "bujur", "nonaktif",
+	"pemilik", "operator", "pc",
+}  # a `daftar` row: `pc` replaced `mesin` (Task 2.2c)
+KUNCI_PC = {
+	"nama", "jenis", "status", "kode_berlaku_sampai", "sertifikat_sampai", "terakhir_lapor", "antrian", "karantina",
+	"versi_agen",
+}
 BENGKEL_UJI = "PT Uji Bengkel"  # made by _cek_buat (Pro)
 BENGKEL_DUA = "PT Uji Bengkel Dua"  # made by _cek_pemilik (Max)
 PEMILIK_BARU = "pemilik@uji.invalid"
@@ -943,8 +862,6 @@ PEMILIK_DUA = "pemilik.dua@uji.invalid"
 OPERATOR_BARU = "operator@uji.invalid"
 SYSMAN_UJI = "sysman@uji.invalid"
 SANDI_KETIK = "Kuda-Lari-Pagi-73"
-MESIN_UJI = "mesin-ujb-timbang-1@mesin.invalid"
-MESIN_MATI = "mesin-ujb-timbang-2@mesin.invalid"  # disabled by hand (its key leaked)
 PEMILIK_LAMA = "pemilik.lama@uji.invalid"  # a departed owner, disabled by hand
 
 
@@ -952,6 +869,27 @@ def _sesi(user: str, sid: str):
 	frappe.db.sql(
 		"insert into `tabSessions` (sid, user, lastupdate, sessiondata) values (%s, %s, now(), '{}')", (sid, user)
 	)
+
+
+def _pc_aktif(plant_floor: str, jenis: str, rahasia: list) -> str:
+	"""A PC added and activated in process (`perangkat.tambah`, then `perangkat.aktivasi` as a Guest behind the gate
+	header, with a test CSR): returns its account. Needs the check's device CA and gate secret (`_check` sets
+	them) and no commit (`perangkat._tanpa_commit`; `aktivasi` commits)."""
+	t = perangkat.tambah(plant_floor, jenis)
+	rahasia += [t["kode"], t["kode"].replace("-", "")]
+	frappe.set_user("Guest")
+	try:
+		with perangkat._gerbang_uji(konfig("bpt_mesin_gerbang")), perangkat._tanpa_commit():
+			a = frappe._dict(
+				perangkat.aktivasi(kode=t["kode"], jenis=jenis, csr=perangkat._csr_uji()[1], versi_agen="1.0.0")
+			)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.local.response.pop("http_status_code", None)
+	rahasia += [f"{a.api_key}:{a.api_secret}", a.api_secret]
+	pengguna = frappe.db.get_value(perangkat.DOCTYPE, t["nama"], "user")
+	assert pengguna and frappe.db.get_value("User", pengguna, "enabled"), f"PC {t['nama']} was not activated"
+	return pengguna
 
 
 def _cek_pemilik(rahasia: list):
@@ -1030,36 +968,33 @@ def _cek_reset(rahasia: list):
 		assert _ditolak(lambda siapa=siapa: reset_pemilik(siapa)), f"reset_pemilik ran on {siapa}"
 
 
-def _cek_mesin_ada(rahasia: list):
-	"""Review Focus 4: "Buat mesin" with a name used at that BPT refuses and never rotates."""
-	from frappe.utils.password import get_decrypted_password
-
-	h = buat_mesin(BENGKEL_UJI, "Timbang 1")
-	assert set(h) == {"email", "kunci"} and h["email"] == MESIN_UJI, h
-	key, secret = h["kunci"].split(":")
-	rahasia += [h["kunci"], secret]
-	assert akun.peran_user(MESIN_UJI) == {mesin.PERAN}
-	assert frappe.db.get_value("User", MESIN_UJI, "bpt_mesin_bpt") == BENGKEL_UJI
-	_salah(lambda: buat_mesin(BENGKEL_UJI, "Timbang 1"), "nama", TEKS_MESIN_ADA)
-	_salah(lambda: buat_mesin(BENGKEL_UJI, "timbang  1"), "nama", TEKS_MESIN_ADA)  # the same slug
-	_salah(lambda: buat_mesin(BENGKEL_UJI, "!!!"), "nama")
-	assert frappe.db.get_value("User", MESIN_UJI, "api_key") == key, "a refused create rotated the key"
-	assert get_decrypted_password("User", MESIN_UJI, "api_secret") == secret
-	# the same name at another BPT is another account; the first key is untouched
-	h_dua = buat_mesin(BENGKEL_DUA, "Timbang 1")
-	rahasia += [h_dua["kunci"], h_dua["kunci"].split(":")[1]]
-	assert h_dua["email"] == "mesin-ujd-timbang-1@mesin.invalid", h_dua
-	assert frappe.db.get_value("User", MESIN_UJI, "api_key") == key
-	h2 = ganti_kunci(MESIN_UJI)
-	assert set(h2) == {"email", "kunci"} and h2["email"] == MESIN_UJI, h2
-	key2, secret2 = h2["kunci"].split(":")
-	rahasia += [h2["kunci"], secret2]
-	assert key2 != key and secret2 != secret
-	assert not frappe.db.exists("User", {"api_key": key}), "the old key still names the machine"
-	assert frappe.db.get_value("User", MESIN_UJI, "api_key") == key2
-	for siapa in (OPERATOR_UJI, PEMILIK_BARU, "mesin-ujb-tidak-ada@mesin.invalid", "Administrator"):
-		assert _ditolak(lambda siapa=siapa: ganti_kunci(siapa)), f"ganti_kunci ran on {siapa}"
-	assert _ditolak(lambda: buat_mesin("PT Tidak Ada", "Timbang 1")), "a machine for an unknown BPT"
+def _cek_pc(rahasia: list):
+	"""Task 2.2c: a PC added through `perangkat.tambah` is a row Menunggu aktivasi in its bengkel's `pc` (newest
+	first), and neither the code nor its hash nor a fingerprint is anywhere in `daftar()`'s answer."""
+	t = perangkat.tambah(BENGKEL_UJI, "Mesin")
+	normal = t["kode"].replace("-", "")
+	rahasia += [t["kode"], normal]
+	b = next(x for x in daftar()["bengkel"] if x["company"] == BENGKEL_UJI)
+	assert [p["nama"] for p in b["pc"]] == [t["nama"]], b["pc"]
+	p = b["pc"][0]
+	assert set(p) == KUNCI_PC, f"a PC row's keys: {sorted(p)}"
+	assert (p["jenis"], p["status"]) == ("Mesin", perangkat.STATUS[0]), p
+	assert p["kode_berlaku_sampai"] and not p["sertifikat_sampai"], p
+	kode_hash = frappe.db.get_value(perangkat.DOCTYPE, t["nama"], "kode_hash")
+	assert kode_hash, "no code hash stored"
+	t2 = perangkat.tambah(BENGKEL_UJI, "SPBE")
+	rahasia += [t2["kode"], t2["kode"].replace("-", "")]
+	semua = daftar()
+	b = next(x for x in semua["bengkel"] if x["company"] == BENGKEL_UJI)
+	assert [p["nama"] for p in b["pc"]] == [t2["nama"], t["nama"]], f"not newest first: {b['pc']}"
+	teks = json.dumps(semua, default=str)
+	for rahasia_pc in (normal, t["kode"], kode_hash, t2["kode"].replace("-", ""), t2["qr"]):
+		assert rahasia_pc not in teks, "an activation code or its hash is in daftar()"
+	assert not frappe.db.get_value(perangkat.DOCTYPE, t["nama"], "sidik")  # nothing to leak yet, and not a column
+	dua = next(x for x in semua["bengkel"] if x["company"] == BENGKEL_DUA)
+	assert dua["pc"] == [], "another bengkel lists this PC"
+	_salah(lambda: perangkat.tambah(BENGKEL_UJI, "Timbang"), "jenis")
+	assert _ditolak(lambda: perangkat.tambah("PT Tidak Ada", "Mesin")), "a PC for an unknown BPT"
 
 
 def _cek_ubah_paket():
@@ -1082,28 +1017,26 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	frappe.set_user(PEMILIK_BARU)  # the operator, made on the owner's own screen
 	akun_pemilik.simpan_user(OPERATOR_BARU, "Operator Uji", BENGKEL_UJI, 1)
 	frappe.set_user("Administrator")
-	# a SPBE PC's account (Gate SPBE, Phase 2) follows the bengkel like a machine's
-	spbe_uji, k_spbe, s_spbe = mesin.siapkan_mesin(BENGKEL_UJI, "Gerbang Uji", rotasi=False, peran="Gate SPBE")
-	rahasia.extend((f"{k_spbe}:{s_spbe}", s_spbe))
-	semua = (PEMILIK_BARU, OPERATOR_BARU, MESIN_UJI, spbe_uji)
+	# the bengkel's PCs, activated in process: a machine PC (Mesin BPT) and a SPBE PC (Gate SPBE) both follow it
+	mesin_uji = _pc_aktif(BENGKEL_UJI, "Mesin", rahasia)
+	spbe_uji = _pc_aktif(BENGKEL_UJI, "SPBE", rahasia)
+	assert akun.peran_user(mesin_uji) == {mesin.PERAN} and akun.peran_user(spbe_uji) == {perangkat.PERAN_SPBE}
+	semua = (PEMILIK_BARU, OPERATOR_BARU, mesin_uji, spbe_uji)
 	for i, u in enumerate(semua):
 		assert frappe.db.get_value("User", u, "enabled"), f"{u} not enabled before"
 		_sesi(u, f"cekbengkel-{i}")
 	log_awal = frappe.db.count("Log Replikasi", {"ref_doctype": "Plant Floor", "nama": BENGKEL_UJI})
 	smd_awal = frappe.db.get_value("User", OPERATOR_UJI, "enabled")
 
-	# RISK 3: a departed owner and a machine whose key leaked, both disabled by hand before the deactivation
+	# RISK 3: a departed owner and a PC whose key leaked, both disabled by hand before the deactivation
 	lama = akun._user_uji(PEMILIK_LAMA, peran.PEMILIK, enabled=0)
 	peran.atur(lama.name, BENGKEL_UJI)
-	h = buat_mesin(BENGKEL_UJI, "Timbang 2")
-	rahasia.extend((h["kunci"], h["kunci"].split(":")[1]))
-	kunci_mati = h["kunci"].split(":")[0]
-	m = frappe.get_doc("User", MESIN_MATI)
+	mesin_mati = _pc_aktif(BENGKEL_UJI, "Mesin", rahasia)
+	kunci_mati = frappe.db.get_value("User", mesin_mati, "api_key")
+	m = frappe.get_doc("User", mesin_mati)
 	m.enabled = 0
 	m.save(ignore_permissions=True)
-	_salah(lambda: ganti_kunci(MESIN_MATI), "email", TEKS_MESIN_MATI)  # a rotation would re-enable it
-	assert not frappe.db.get_value("User", MESIN_MATI, "enabled")
-	assert frappe.db.get_value("User", MESIN_MATI, "api_key") == kunci_mati
+	assert not frappe.db.get_value("User", mesin_mati, "enabled")
 
 	# RISK 1: Frappe's User save calls login_manager.logout for a disabled user, whose delete_session commits (in
 	# this check a commit raises AssertionError). A request has a login manager; the stub does what Frappe's does
@@ -1148,7 +1081,7 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	assert frappe.db.get_value("Plant Floor", BENGKEL_UJI, "bpt_nonaktif") == 1
 	for u in semua:
 		assert frappe.db.get_value("User", u, FIELD_NONAKTIF) == 1, f"{u} not marked"
-	for u in (PEMILIK_LAMA, MESIN_MATI):
+	for u in (PEMILIK_LAMA, mesin_mati):
 		assert not frappe.db.get_value("User", u, "enabled") and not frappe.db.get_value("User", u, FIELD_NONAKTIF)
 
 	# RISK 2's defense in depth: an owner of a deactivated bengkel that slipped through (enabled again by SQL) signs
@@ -1184,12 +1117,11 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	assert next(x for x in daftar()["bengkel"] if x["company"] == BENGKEL_UJI)["nonaktif"] == 1
 	for fn, apa in (
 		(lambda: reset_pemilik(PEMILIK_BARU), "reset_pemilik"),
-		(lambda: buat_mesin(BENGKEL_UJI, "Timbang 2"), "buat_mesin"),
-		(lambda: ganti_kunci(MESIN_UJI), "ganti_kunci"),
+		(lambda: perangkat.tambah(BENGKEL_UJI, "Mesin"), "perangkat.tambah"),
 		(lambda: buat_pemilik(BENGKEL_UJI, "pemilik.baru@uji.invalid", "Baru"), "buat_pemilik"),
 	):
 		assert _ditolak(fn), f"{apa} ran on a deactivated bengkel"
-	assert not frappe.db.get_value("User", MESIN_UJI, "enabled"), "a refused call re-enabled the machine"
+	assert not frappe.db.get_value("User", mesin_uji, "enabled"), "a refused call re-enabled the PC"
 	frappe.set_user(PEMILIK_BARU)
 	assert _ditolak(lambda: akun_pemilik.simpan_user(OPERATOR_BARU, "Operator Uji", BENGKEL_UJI, 1)), (
 		"the owner switched its operator back on"
@@ -1205,18 +1137,15 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	aktifkan(BENGKEL_UJI, 1)
 	assert frappe.db.get_value("Plant Floor", BENGKEL_UJI, "bpt_nonaktif") == 0
 	assert frappe.db.get_value("User", PEMILIK_BARU, "enabled"), "the owner stayed disabled"
-	assert frappe.db.get_value("User", MESIN_UJI, "enabled"), "the machine stayed disabled"
+	assert frappe.db.get_value("User", mesin_uji, "enabled"), "the machine PC's account stayed disabled"
 	assert frappe.db.get_value("User", spbe_uji, "enabled"), "the SPBE PC's account stayed disabled"
 	assert not frappe.db.get_value("User", OPERATOR_BARU, "enabled"), "reactivation switched an operator on"
 	for u in semua:
 		assert not frappe.db.get_value("User", u, FIELD_NONAKTIF), f"{u} kept its mark"
 	# RISK 3: what was disabled on purpose stays off, and the leaked key with it (a disabled account's token fails)
 	assert not frappe.db.get_value("User", PEMILIK_LAMA, "enabled"), "reactivation brought back a departed owner"
-	assert not frappe.db.get_value("User", MESIN_MATI, "enabled"), "reactivation brought back a disabled machine"
-	_salah(lambda: ganti_kunci(MESIN_MATI), "email", TEKS_MESIN_MATI)
-	assert frappe.db.get_value("User", MESIN_MATI, "api_key") == kunci_mati and not frappe.db.get_value(
-		"User", MESIN_MATI, "enabled"
-	), "ganti_kunci touched the disabled machine"
+	assert not frappe.db.get_value("User", mesin_mati, "enabled"), "reactivation brought back a disabled PC"
+	assert frappe.db.get_value("User", mesin_mati, "api_key") == kunci_mati, "reactivation changed the leaked key"
 	assert _ditolak(lambda: aktifkan("PT Tidak Ada", 0))
 	_salah(lambda: aktifkan(BENGKEL_UJI, 2), "aktif")
 
@@ -1230,7 +1159,7 @@ def _cek_rahasia(rahasia: list, mulai: int, sejak):
 	with open(berkas) as f:
 		f.seek(mulai if os.path.getsize(berkas) >= mulai else 0)
 		teks = f.read()
-	assert '"aksi":"bengkel:buat_pemilik"' in teks and '"aksi":"bengkel:ganti_kunci"' in teks, "no audit lines"
+	assert '"aksi":"bengkel:buat_pemilik"' in teks and '"aksi":"bengkel:reset_pemilik"' in teks, "no audit lines"
 	galat = str(frappe.get_all("Error Log", filters={"creation": (">=", sejak)}, fields=["*"]))
 	for s in rahasia:
 		assert s not in teks, "a secret in bpt.akun.log"
@@ -1242,7 +1171,7 @@ BENGKEL_EMPAT = "PT Uji Bengkel Empat"
 PARALEL_EMAIL = "cek-paralel-email@uji.invalid"  # an account another connection committed
 PARALEL_PEMILIK = "cek-paralel-pemilik@uji.invalid"  # the first tab's owner, committed by another connection
 PARALEL_KEDUA = "cek-paralel-kedua@uji.invalid"  # the second tab's owner, must be refused
-PARALEL_MESIN = "mesin-ujt-timbang-1@mesin.invalid"
+PARALEL_MESIN = "spbe-ujt-pl-00001@mesin.invalid"  # a SPBE PC's account, as `aktivasi` names it
 PARALEL_OPERATOR = "cek-paralel-operator@uji.invalid"  # an operator the owner's screen committed meanwhile
 PARALEL_BARU = "cek-paralel-baru@uji.invalid"  # simpan_user's new operator, must be refused
 PARALEL = (PARALEL_EMAIL, PARALEL_PEMILIK, PARALEL_KEDUA, PARALEL_MESIN, PARALEL_OPERATOR, PARALEL_BARU)
@@ -1271,9 +1200,9 @@ def _user_lain(db2, email: str, *roles: str, company: str | None = None):
 
 def _check_paralel():
 	"""Review Focus 3 across connections: `bench --site bpt.localhost execute bpt.bengkel._check_paralel`. The
-	first tab is a second connection that commits an owner (or an e-mail, or a machine) while this one's REPEATABLE
-	READ snapshot is already open, as a second tab that waited on the Company or Plant Floor lock would be. Its
-	plain reads can't see that commit, so `buat_pemilik` and `buat_mesin` must judge by locking reads: the second
+	first tab is a second connection that commits an owner (or an e-mail, or a PC's account) while this one's
+	REPEATABLE READ snapshot is already open, as a second tab that waited on the Company or Plant Floor lock would be.
+	Its plain reads can't see that commit, so `buat_pemilik` and `aktifkan` must judge by locking reads: the second
 	tab is refused with the "exists" text, never a second owner or a duplicate-key GAGAL. Commits through the second
 	connection only (throwaway users, deleted in `finally`), so it runs only on a standalone (tunggal) site with an
 	empty Log Replikasi, like the other committing checks; this connection is rolled back."""
@@ -1306,7 +1235,7 @@ def _check_paralel():
 			# commits after that and before this tab's own writes
 			_user_lain(db2, PARALEL_EMAIL)
 			_user_lain(db2, PARALEL_PEMILIK, peran.PEMILIK, company=BENGKEL_TIGA)
-			_user_lain(db2, PARALEL_MESIN, mesin.PERAN)
+			_user_lain(db2, PARALEL_MESIN, perangkat.PERAN_SPBE)
 			db2.sql("update `tabUser` set bpt_mesin_bpt = %s where name = %s", (BENGKEL_TIGA, PARALEL_MESIN))
 			_user_lain(db2, PARALEL_OPERATOR, peran.OPERATOR, company=BENGKEL_TIGA)
 			for u in (PARALEL_EMAIL, PARALEL_PEMILIK, PARALEL_MESIN, PARALEL_OPERATOR):
@@ -1339,10 +1268,9 @@ def _check_paralel():
 			buat_bengkel(BENGKEL_EMPAT, "UJE", "UJE", 3, -6.9, 107.6, "Pro")
 			_salah(lambda: buat_pemilik(BENGKEL_EMPAT, PARALEL_EMAIL, "Tab Dua"), "email", TEKS_EMAIL_ADA)
 
-			# "Buat mesin" twice: the second gets the "exists" text, not GAGAL
-			_salah(lambda: buat_mesin(BENGKEL_TIGA, "Timbang 1"), "nama", TEKS_MESIN_ADA)
+			# (no "Buat mesin twice" race any more: a PC has no name to collide, its row name is a series)
 
-			# leak hunt RISK 2: "Nonaktifkan" while another tab committed an owner, an operator and a machine (after
+			# leak hunt RISK 2: "Nonaktifkan" while another tab committed an owner, an operator and a PC account (after
 			# this tab's snapshot): aktifkan's locking reads find them, so none stays enabled in a deactivated bengkel
 			aktifkan(BENGKEL_TIGA, 0)
 			for u in (PARALEL_PEMILIK, PARALEL_OPERATOR, PARALEL_MESIN):
@@ -1374,6 +1302,9 @@ def _check():
 	as Administrator and the seed's users, and rolls everything back (the audit lines in bpt.akun.log stay; they
 	hold no secret). Needs `seed_demo` (SMD and its owner and operator)."""
 	import os
+	import secrets
+	import shutil
+	import tempfile
 
 	from frappe.utils import now_datetime
 
@@ -1384,10 +1315,16 @@ def _check():
 		assert frappe.db.exists("User", u), f"no {u}: run bpt.setup.seed_demo first"
 	assert frappe.db.has_column("Plant Floor", "bpt_nonaktif"), "run bench migrate first: Plant Floor.bpt_nonaktif"
 	assert frappe.allowed_http_methods_for_whitelisted_func[daftar] == ["GET"]
-	for fn in (buat_bengkel, buat_pemilik, reset_pemilik, buat_mesin, ganti_kunci, ubah_paket, aktifkan):
+	for fn in (buat_bengkel, buat_pemilik, reset_pemilik, ubah_paket, aktifkan):
 		assert fn in frappe.whitelisted, f"{fn.__name__} is not whitelisted"
 		assert frappe.allowed_http_methods_for_whitelisted_func[fn] == ["POST"], fn.__name__
-	assert _jaga not in frappe.whitelisted and lipat_nama not in frappe.whitelisted
+	buka = {
+		n for n, f in vars(sys.modules[__name__]).items() if callable(f) and f in frappe.whitelisted
+		and getattr(f, "__module__", None) == __name__
+	}
+	assert buka == {"daftar", "buat_bengkel", "buat_pemilik", "reset_pemilik", "ubah_paket", "aktifkan"}, (
+		f"whitelisted in bengkel: {sorted(buka)} (buat_mesin and ganti_kunci are gone, Task 2.2c)"
+	)
 
 	utils.relax_snapshot_isolation()
 	frappe.cache.delete_keys("bpt_akun_tolak:")
@@ -1403,8 +1340,11 @@ def _check():
 		raise AssertionError("a commit inside bengkel._check")
 
 	frappe.db.commit = tanpa_commit
+	folder = tempfile.mkdtemp()  # a throwaway device CA: `_pc_aktif` activates PCs in process
 	try:
-		with konfig_uji(bpt_mode="sumber"):
+		with konfig_uji(
+			bpt_mode="sumber", bpt_ca_perangkat=perangkat._ca_uji(folder), bpt_mesin_gerbang=secrets.token_hex(24)
+		):
 			_cek_jaga()
 			_cek_buat()
 			_cek_lipat()
@@ -1414,8 +1354,7 @@ def _check():
 			_cek_pemilik(rahasia)
 			_cek_dua_kali()
 			_cek_reset(rahasia)
-			_cek_mesin_ada(rahasia)
-			_cek_terakhir()
+			_cek_pc(rahasia)
 			_cek_ubah_paket()
 			_cek_nonaktif_pintu(mulai, rahasia)
 			_cek_rahasia(rahasia, mulai, sejak)
@@ -1423,6 +1362,7 @@ def _check():
 		frappe.db.commit = commit_asli
 		frappe.set_user(lama_user)
 		frappe.db.rollback()
+		shutil.rmtree(folder, ignore_errors=True)
 		frappe.local.response.pop(KUNCI_SALAH, None)
 		for jenis in akun_pemilik.BATAS:  # the owner's per-hour limits live in Redis, not in the rollback
 			frappe.cache.delete(akun_pemilik._kunci_batas(jenis, PEMILIK_BARU))
