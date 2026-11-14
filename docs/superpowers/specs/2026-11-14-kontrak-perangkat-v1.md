@@ -75,7 +75,7 @@ log, throttled like `replikasi.tolak_terbatas`:
 3. Device check (`perangkat.jaga`, first in each method): the gate secret again (mode `sumber`,
    `X-BPT-Gerbang-Mesin` equal to `bpt_mesin_gerbang`, so no method leans on the cached hook alone), the caller's
    Perangkat Lokasi row (by `user`) exists, `status` = `Aktif`, its `jenis` fits the method (`Mesin` for `mesin.kirim`,
-   `SPBE` for `spbe.kirim`), the BPT is not deactivated, and `perangkat_gerbang.sidik(X-BPT-Sertifikat)` equals the
+   `SPBE` for `spbe.kirim`), the BPT is not deactivated (a Mesin PC only: a SPBE PC has none), and `perangkat_gerbang.sidik(X-BPT-Sertifikat)` equals the
    row's `sidik`, or its `sidik_lama` while `sidik_lama_sampai` is in the future (section 3). Audit reasons, logged as
    `tolak:perangkat:<x>`: `perangkat:mode`, `gerbang-config`, `gerbang`, `tidak-ada`, `status`, `jenis`, `nonaktif`,
    `sidik`.
@@ -514,7 +514,7 @@ before answering 200.
 1. No `X-BPT-Sidik` header: nginx forwards `X-BPT-Sertifikat` (escaped PEM) and `perangkat_gerbang.sidik()` hashes
    the DER (1.3; binding per the Phase 1 plan).
 2. `aktivasi` takes `jenis` (2.1).
-3. Perangkat Lokasi gains `sidik_lama`, `sidik_lama_sampai`, `tertua`, `karantina`; rows named `PL-.#####` (2.3, 3, 4).
+3. Perangkat Lokasi gains `sidik_lama`, `sidik_lama_sampai`, `tertua`, `karantina` (and `spbe`, Phase 4); rows named `PL-.#####` (2.3, 3, 4).
    Done (Task 2.1).
 4. `mesin.kirim` answers `waktu-depan` for a future `waktu_baca` and runs the device check in mode sumber (5).
 5. `lapor` answers `waktu_server` (4).
@@ -536,5 +536,9 @@ The wire is unchanged, so this stays v1. What was corrected to match the code (P
   its own text (which named an e-mail); rolled back, audit `galat` with `sebab: akun`, not counted, the code stays usable.
 - 3: the order of `perpanjang` and its 417 and 503 answers. 4: the alarm also fires on `lapor-basi` and on `antrian`
   above 1000.
+- Phase 4 (SPBE PCs): a PC SPBE belongs to a SPBE, not a bengkel. `Perangkat Lokasi.spbe` (Link SPBE) is set for jenis
+  SPBE and `plant_floor` only for jenis Mesin, so 1.4's "BPT is not deactivated" applies to Mesin PCs only, and
+  `bengkel.aktifkan(0)` does not touch a SPBE PC (only Cabut stops it). 2.1: `tambah` takes a Plant Floor (Mesin) or a
+  SPBE (SPBE); the account of a SPBE PC is `spbe-<SPBE kode>-<nama>@mesin.invalid` with no BPT.
 - 9.3 and 9.6 (LAN side of `agen-lokasi`): `tebal_plat` of 0 or less is refused `tebal_plat-rentang`; further codes
   422 `json-tipe` and `hasil-tipe`, 404 `jalur` (another path) and 501 (a method other than POST).

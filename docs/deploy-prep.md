@@ -102,7 +102,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     list: "PT lain (ketik)"), type the abbreviation (2-5 capitals or digits; the BPT code follows it), check the package
     (Max by default). It makes the Company (no accounting), its gudang, the Plant Floor and the 18 Workstations, with no
     sample data (`bpt_data_contoh` 0: no daily stock closing). The wizard then asks for the owner (name, e-mail, a
-    temporary password random or typed) and a PC ("Jenis PC": Mesin or SPBE); each secret shows once in a dialog headed
+    temporary password random or typed) and a PC ("Jenis PC": Mesin, or SPBE, which needs an existing SPBE row: our team
+    creates SPBE rows in Desk first, Data Kendaraan sidebar, SPBE list, then "Tambah PC SPBE"); each secret shows once in a dialog headed
     "SIMPAN SEKARANG, tidak ditampilkan lagi" (Salin; no Unduh): the owner's temporary password, and the PC's one-time
     activation code (text and QR, valid 30 minutes). Give the password to the owner and the code to whoever installs the
     PC, over a safe channel; the PC trades the code for its own account, key and certificate. "Lewati" skips either; the
@@ -110,12 +111,14 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     adds its operators on its own
     Pengguna screen. Later on the row: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
     QR), "Cabut" on a PC (its key and certificate are refused at once; there is no key rotation: replace a PC with Cabut
-    and a new code), the package, and "Nonaktifkan" (its enabled owner, operators and PC accounts disabled and signed out,
-    its PCs refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
-    on the cloud and the copy; its records stay) / "Aktifkan" (only the owners and PC accounts Nonaktifkan switched off come
+    and a new code), the package, and "Nonaktifkan" (its enabled owner, operators and Mesin PC accounts disabled and
+    signed out, its Mesin PCs refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
+    on the cloud and the copy; its records stay; a SPBE PC follows no bengkel, only Cabut stops it) / "Aktifkan" (only the
+    owners and Mesin PC accounts Nonaktifkan switched off come
     back; one disabled by hand or Cabut stays off; operators stay off for the owner to switch on). The page warns
-    "Aktivasi PC belum aktif di server ini." when `bpt_mesin` is not 1, the gate secret `bpt_mesin_gerbang` is missing or
-    the device CA bundle (`bpt_ca_perangkat`) is not usable, `perangkat.ca_siap()` (Machine ingestion and Site PCs, below).
+    "Aktivasi PC belum aktif di server ini." when the gate secret `bpt_mesin_gerbang` is missing or
+    the device CA bundle (`bpt_ca_perangkat`) is not usable, `perangkat.ca_siap()` (`bpt_mesin` is not asked; Machine
+    ingestion and Site PCs, below).
   - **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email> [SALINAN_URL= SALINAN_TOKEN=
     SALINAN_SERTIFIKAT= SALINAN_KUNCI= SALINAN_CA= SALINAN_PROXY=] [SALINAN_NANTI=1]`. It sets `bpt_mode salinan` (refused
     on a site that already holds BPT data: a copy starts empty), migrates, writes the `bpt_salinan_*` keys given,
@@ -185,10 +188,10 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   ...}"` (mode tunggal; never over HTTP; on the cloud it answers "Di cloud pakai Tambah PC di halaman Bengkel."). It
   writes `key:secret` to `keluar` (0600, no symlink) and rotates on a rerun (the old key dies). Hand the file to the
   machine's vendor over a safe channel.
-- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `perangkat.jaga` on `mesin.kirim`; Phase 2) need mode
-  sumber, `bpt_mesin_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key, intermediate
-  certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"), but not `bpt_mesin`, which gates
-  `mesin.kirim` and the Bengkel page's warning only. A key-only machine account (made before Phase 2, no PC row) is
+- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `perangkat.jaga` on `mesin.kirim`, and `spbe.kirim`; Phase 2
+  and 4) need mode sumber, `bpt_mesin_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key,
+  intermediate certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"), but not `bpt_mesin`,
+  which gates `mesin.kirim` only. `spbe.kirim` is up whenever mode sumber, the device gate and the CA are. A key-only machine account (made before Phase 2, no PC row) is
   refused on the cloud (`perangkat:tidak-ada`): add its PC. Runbook: a thief with a PC's token, its old certificate and
   its old key can renew inside the 7-day overlap after a renewal, so retire old keys with the disk, and "Cabut" ends it.
 - `bpt_mesin_ip` (optional): `{"<machine email>": ["<CIDR>", ...]}`. A machine with an entry must call from inside it,
@@ -209,6 +212,8 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   `client_max_body_size 1m`. The main vhost never serves `kirim` to machines. The machine path stays off until
   `bpt_mesin` is `1`; set it on the cloud (tunggal or sumber) site only, never on the copy. Dev check:
   `tools/e2e_salinan.sh uji` step 8. The dev check posts straight to the bench, also with `GERBANG=nginx`.
+- `bpt_spbe_batas_panggil` (optional, default 60): `spbe.kirim` calls per 60 s per SPBE PC account; `bpt_spbe_batas_harian`
+  (optional, default 20000): `baru` items per SPBE per day. A malformed value refuses every call (fail closed).
 - `bpt_mesin_batas_harian` (optional, default 4000): retests stored from machines per BPT and per insertion day (every account of the
   BPT counts, a resend does not, and a back-dated `waktu_baca` does not buy more), and also per claimed day (`tanggal`),
   below the copy's reconciliation limit of 5000 rows per BPT-day. Past it a retest is refused `batas-harian` before

@@ -72,7 +72,8 @@ Field codes as in `mesin.kirim`: `<field>-wajib` (missing or null where required
    `{"versi": 1, "id": ..., "kode": "sibuk", "hasil": []}`, nothing written.
 3. Items in ascending `seq`. For each: validate (writes nothing), then apply in its own savepoint and commit. The
    first item answered with a **temporary** code makes every later item of the batch `tolak` `tunda` without being
-   looked at, so nothing is applied out of order. A permanent refusal does not stop the batch.
+   looked at, so nothing is applied out of order. A permanent refusal does not stop the batch. An item with no usable
+   `seq` sorts first and keeps its permanent code.
 4. Apply = **upsert by `data.id`** (Frappe `name` = the id) in the jenis's DocType (section 6):
    - no row: insert -> `baru`;
    - a row of **another SPBE** with that name: `tolak` `id-spbe-lain` (permanent; a PC never writes another site's
@@ -631,3 +632,13 @@ only shared keys; anything else unlisted fails (the cloud answers `field-asing`)
     "user_id": "019a0000-0000-7000-8000-0000000000e1", "user_code": "GK-01"}}
 ]}
 ```
+
+---
+
+## 11. Changes after freeze
+
+The wire is unchanged, so this stays v1. What was corrected to match the code (Phase 4):
+
+- 3.3: an item with no usable `seq` sorts first and keeps its permanent code, so it never hides behind a later item.
+- 7: `langkah-penuh` stays a permanent code. The agent (`agen-lokasi`) treats any non-temporary code as karantina (the
+  item is parked and alarmed, not retried), so a visit that holds 50 child rows parks the 51st.

@@ -42,7 +42,8 @@ Check every change against the bypass classes found so far:
 6. Prints and PDFs (`cetak.py`): permission on the printed `doc`; the fetcher reads only data: URIs, /assets and
    public /files.
 7. Realtime: `frappe.publish_realtime` to a doctype-wide room, or a payload carrying another BPT's data
-   (`bpt_twin` goes to the Plant Floor's room with `{plant_floor}` only).
+   (`bpt_twin` goes to the Plant Floor's room with `{plant_floor}` only; `bpt_spbe`, `utils.publish_spbe`, goes to the
+   SPBE doc's room with `{spbe}` only, which `peran.boleh_spbe` judges).
 8. Boot and search: other companies' names in boot (`peran.boot`, `blokir.boot`), global search, a link search's
    custom `query`, `get_open_count`, `get_user_permissions`, treeview.
 9. Fail closed: a scoped role with no scope must be refused (`saring`), never shown every BPT.
@@ -76,7 +77,8 @@ Check every change against the bypass classes found so far:
     dynamic registration back on (`setup` sets it off).
 13. Stored HTML: record text drawn into BPT Live's `innerHTML` (`utils.nama_aman` refuses `` < > " ' & ` `` in
     Workstation/Plant Floor/Workstation Type names, on `validate` and `before_rename`, and in `Plant Floor.bpt_kode`
-    on save, `utils.TEKS_FIELD`: the owner's Pengguna screen draws it as a Select label); any new record text added to
+    on save, `utils.TEKS_FIELD`: the owner's Pengguna screen draws it as a Select label; a SPBE's `nama_spbe` is in
+    `NAMA_FIELD` and its `kode` and `kota` in `TEKS_FIELD`); any new record text added to
     the twin must be escaped or validated. Reflected HTML too: a URL or route-option value (`?plant_floor=`) passed to
     `frappe.show_alert` or `msgprint`, which render HTML.
 14. Client-side gates on data: anything under `bpt/public/` or imported into a `*.bundle.js` is downloadable by anyone
@@ -152,10 +154,23 @@ Check every change against the bypass classes found so far:
     Managers by their own Has Role rows plus Administrator; `versi_agen` and subjects are stored text (`POLA_VERSI`,
     `utils.NAMA_HTML` rules), never HTML into a screen. Replayed in `perangkat._check_aktivasi`, `_check_umur` and
     `tools/uji_perangkat.sh`.
+22. SPBE data (Phase 4: `bpt/spbe.py`, `peran.py` SPBE scope, `utils.muat_induk`, `.claude/rules/peran.md` and
+    `replikasi.md` SPBE data): the MOR scope hooks (`kondisi_spbe`, `kondisi_data_spbe`, `kondisi_langkah`, and
+    `boleh_spbe` for all nine DocTypes, kept in step with `hooks._SPBE_DATA` and `peran.SPBE_DATA`): Pertamina, System
+    Manager and Administrator read all, a Pertamina MOR user its MOR's, owners and operators nothing, through lists,
+    counts, `get_value`, `frappe.has_permission`, `frappe.client.get` and the SPBE doc rooms. `spbe.data` checks the
+    caller's role and reads through `frappe.get_list` only. A child row is judged by its parent (`utils.muat_induk`
+    in Jejak Proses Tabung, Langkah Kunjungan and Tabung Dikirim), and `peran.saring` refuses a single-row read of any
+    other child DocType (`ANAK_METODE`, `ANAK_API`: v1 and v2 resource paths, `/copy` too; leak hunt 2026-11-14), so a
+    child's name is no oracle. SPBE text: `<`, `>`, control characters and lone surrogates refused by the door
+    (`teks-tidak-aman`) and `nama_spbe`, `kode`, `kota` by `nama_aman`. The `kirim` door: the SPBE's named lock, the
+    daily cap, `langkah-penuh`, `id-spbe-lain`, a Mesin token refused (`spbe:bukan-spbe`). Replayed in
+    `peran._cek_spbe`, `_cek_spbe_pintu` and `_cek_anak`, `spbe._check_data`, `spbe._check_kirim` and
+    `tools/kendaraan_desk.mjs`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back), `bpt.bengkel._check` (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi`) are also worth
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spbe._check_kirim` and `bpt.spbe._check_data` (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi`) are also worth
 running. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.sumber._check_gerbang` (layer 0: a `cmd` or `sid` riding a gate path), `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to

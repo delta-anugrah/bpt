@@ -44,8 +44,9 @@ on the diff.
   `bpt_bpt` or `bpt_mor` changed in that save (a stale stored choice, e.g. scope moved by User Permissions, must not
   come back on a list toggle or an `add_roles` save, leak hunt 2026-11-09); `bpt_sandi` (must equal `bpt_sandi_ulang`) feeds
   `new_password` and is never stored; Administrator, Guest and every mode but tunggal are skipped. A deactivated bengkel
-  (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and PC accounts are
-  disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and PC accounts) and
+  (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and Mesin PC accounts are
+  disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and Mesin PC accounts;
+  a SPBE PC has no BPT, follows no bengkel and is stopped only by Cabut) and
   refused at sign-in and per request (`akun.bengkel_nonaktif`).
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
   Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User, Paket Max, Mesin BPT or Gate SPBE (`akun.PERAN_CLOUD`): not saved,

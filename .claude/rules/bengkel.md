@@ -87,11 +87,11 @@ on this page and the machines are PCs added with "Tambah PC" (below).
   Paket Max.
 - **Deactivate.** `aktifkan(company, aktif)` sets `Plant Floor.bpt_nonaktif` (Check, permlevel 1, read only,
   replicated; set by this method only) on each of the company's BPTs through the document (the change log records it,
-  the copy shows the marker). 0: the enabled owners, operators and PC accounts (Mesin BPT, Gate SPBE) are disabled (never Administrator or a
-  System Manager), marked `User.bpt_nonaktif_bengkel` (Check, permlevel 1, hidden, read only, no_copy; `setup.py`), and
+  the copy shows the marker). 0: the enabled owners, operators and Mesin PC accounts (found by `User.bpt_mesin_bpt`; a SPBE PC's is empty, so
+  a SPBE PC follows no bengkel and only Cabut stops it) are disabled (never Administrator or a System Manager), marked `User.bpt_nonaktif_bengkel` (Check, permlevel 1, hidden, read only, no_copy; `setup.py`), and
   their sessions ended (`akun._akhiri_sesi`, before and after the saves), and the waiting activation codes of its PCs
   are cleared (a code made before Nonaktifkan would else activate later: it answers the bad-code 403 anyway). 1: only
-  the marked owners and PC accounts come
+  the marked owners and Mesin PC accounts come
   back; a marked operator stays off for the owner to switch on; every mark is cleared. So an owner or PC disabled
   on purpose before (a departed owner, a leaked key, a Cabut PC: `perangkat.cabut` clears its mark) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
   is locked first (`buat_pemilik` and `akun_pemilik.simpan_user` take it too, then read `bpt_nonaktif` with a locking
@@ -99,8 +99,8 @@ on this page and the machines are PCs added with "Tambah PC" (below).
   account another tab committed while this one waited is outside its snapshot), the documents are loaded
   `for_update`, and the saves run with `frappe.local.login_manager` set aside (`_TanpaLogout`: Frappe's
   `User.check_enable_disable` would call `logout`, whose `delete_session` commits mid-request), so a failing save leaves
-  nothing half done. While deactivated: `perangkat.jaga` refuses its PCs on every device method (`lapor`, `perpanjang`,
-  `spbe.kirim`, and `mesin.kirim` on the cloud: `perangkat:nonaktif`, a still-valid key and certificate included;
+  nothing half done. While deactivated: `perangkat.jaga` refuses its Mesin PCs on every device method (`lapor`, `perpanjang`
+  and `mesin.kirim` on the cloud: `perangkat:nonaktif`, a still-valid key and certificate included;
   `mesin.kirim` in tunggal: `mesin:nonaktif`), `akun_pemilik.simpan_user` accepts only `aktif` 0 (audit `nonaktif`), `akun.cek_login` and `tolak_sesi`
   refuse its owners and operators (`akun.bengkel_nonaktif`, audit `tolak:akun-nonaktif`; defense in depth for an
   account that slipped through), and every bengkel method but `aktifkan`, `ubah_paket` and `daftar` refuses it. Records, the Plant Floor
@@ -134,7 +134,7 @@ on this page and the machines are PCs added with "Tambah PC" (below).
   deactivated bengkel; `cek_login`/`tolak_sesi` refuse an owner enabled again by SQL), no secret in a log.
 - `bench --site bpt.localhost execute bpt.bengkel._check_paralel`: the two-tab races with a second DB connection, which
   commits throwaway users (and briefly marks SMD deactivated, put back in `finally`) and deletes them: a second owner,
-  or e-mail; `aktifkan(0)` disabling an owner, operator and a Gate SPBE account committed after its snapshot (the old
+  or e-mail; `aktifkan(0)` disabling an owner, operator and a PC account (one with a `bpt_mesin_bpt`) committed after its snapshot (the old
   "Buat mesin twice" race is gone: a PC has no name to collide);
   `akun_pemilik.simpan_user(aktif=1)` refused after a deactivation committed meanwhile. Tunggal site with an empty Log
   Replikasi only.
