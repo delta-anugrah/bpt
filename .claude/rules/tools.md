@@ -100,7 +100,7 @@ ports) or fix the script.
 - `tools/uji_ca_perangkat.sh <new scratch folder>`: the self-test of `ca_perangkat.sh` (chain, pathlen 0 enforced,
   nginx's view with CRLs on every level, bundle format and modes, CRL re-issue, `sidik`, refusals). Ends
   `uji_ca_perangkat: lulus`.
-- `tools/nginx_lokal.sh naik <ca folder> [--gema] [--izin <cidr>]` / `turun` (P4, LOCAL TEST ONLY): the real nginx gate
+- `tools/nginx_lokal.sh naik <ca folder> [--gema] [--izin <cidr>] [--perangkat <device ca folder>]` / `turun` (P4, LOCAL TEST ONLY): the real nginx gate
   in Docker (container `bpt-nginx-uji`, `nginx:$NGINX_VERSI-alpine`, the version is one variable at the top), config from
   `deploy/nginx/render.py`. Replication on `127.0.0.1:${PORT:-8443}` (server name `localhost`), the main vhost on plain
   HTTP `127.0.0.1:${PORT_UTAMA:-8444}` (stands in for Cloudflare), upstream `http://host.docker.internal:8001` with Host
@@ -109,6 +109,25 @@ ports) or fix the script.
   allowlist and `cloudflare.conf` default to the Docker gateway address the container sees (printed). Runs `nginx -t` in
   a throwaway container first. Needs Docker Desktop running. `uji-kosong <ca folder>` proves the gate fails closed:
   with an empty `replikasi-gerbang.conf` (it holds `set $bpt_gerbang "<48 hex>";`) `nginx -t` must refuse (scratch copy).
+  `--perangkat <folder>` (a `ca_perangkat.sh` folder with `turunan` made; integrasi-lokasi Task 1.2c) adds the device host
+  on `127.0.0.1:${PORT_MESIN:-8445}` (server name `localhost`, the replication folder's `server-localhost.*` as
+  `mesin-server.*`, `perangkat-rantai.crt` and `perangkat-crl.pem` copied in, upstream the bench or, with `--gema`, the
+  echo). Its secret is `<folder>/gerbang_mesin` (48 hex, 0600, generated when missing), written into `mesin-gerbang.conf`
+  as `set $bpt_gerbang_mesin "<48 hex>";`. `uji-kosong ... --perangkat` also proves an empty `mesin-gerbang.conf` fails
+  `nginx -t` (`unknown "bpt_gerbang_mesin" variable`): two `ok     gerbang-kosong` lines. Running `ca_replikasi.sh uji` after
+  `naik` revokes `klien-dicabut` in the CRL: run `naik` again so the container holds the new `crl.pem`.
+- `tools/uji_gerbang_mesin.sh <base-url> <ca folder> <device ca folder> [--tanpa-batas]` (Task 1.2c): the device host's
+  nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
+  `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
+  `X-BPT-Gerbang-Mesin`); the other four methods are 403 without one and pass with `klien-uji` (header set, `Authorization`
+  forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Mesin`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
+  or emptied; a certificate of another CA, expired, revoked, or the replication CA's is 400 on every path (`aktivasi`
+  included); TLS 1.2 fails (curl 35); every other path (suffix, trailing slash, encoded or dotted, v2, a replication
+  method) is 404 and `%6birim` is matched but proxied as the fixed `kirim`; a `cmd`/`sid` query field is 404; GET/PUT
+  on `kirim` 403; a 2 MB body 413; the rate limits give a 429 (`aktivasi` 12 parallel, `kirim` 60 parallel). Run it at
+  most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 2 of them. Ends
+  `uji_gerbang_mesin: semua lulus` (exit 1 on a failure, 2 on usage); never prints the secret. Fixtures: a
+  `ca_replikasi.sh init` + `klien <f> onprem` folder, and `ca_perangkat.sh root`, `turunan`, `uji` on a device folder.
 - `tools/uji_gerbang.sh <base-url> <ca folder> [--gema] [--utama <url>] [--host <name>] [--klien <cn>] [--tanpa-batas]
   [--ip <addr>] [--izin]` (P4): the gate's negative and header checks against any base URL (local or the droplet): no
   certificate, another CA, expired, revoked (400 each), TLS 1.2 (curl 35), other paths incl. encoded and dotted (404),
