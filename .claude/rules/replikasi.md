@@ -499,7 +499,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   page, makes an operator; "Tambah PC" shows a one-time code (text and QR, gone after Tutup), `pc_tiruan.py` activates
   the PC with it (Aktif, then its heartbeat on the row), its batch is `baru`, "Cabut" makes it Dicabut and refuses its
   next batch (Task 2.3c); after a puller round the copy holds the Plant Floor, its 18 Workstations and the retest;
-  "Nonaktifkan" then disables the accounts, refuses the PC's next batch, and the copy's BPT Live shows the "Nonaktif" badge. Its cleanup deletes
+  a second, live PC posts, then "Nonaktifkan" disables the accounts and refuses that live PC's next batch, and the copy's BPT Live shows the "Nonaktif" badge. Its cleanup deletes
   the bengkel on the copy first (flag `bpt_replikasi`, not archived: 18 Workstations of ~160 would trip the archive
   brake), then on the cloud. `crawl` also walks the cloud as that owner and operator and as a developer (System
   Manager: the Bengkel page is in its Pengguna sidebar). `tools/e2e_salinan.sh crawl` (Desk on the copy as Pertamina, Pertamina MOR and Administrator) found one:

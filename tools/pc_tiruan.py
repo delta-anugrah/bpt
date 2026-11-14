@@ -240,8 +240,9 @@ def perpanjang(a) -> int:
 	tulis_baru(baru["sertifikat.pem"], m["sertifikat"])
 	tulis_baru(baru["rantai.pem"], m["rantai"])
 	tulis_baru(baru["klien.pem"], m["sertifikat"] + m["rantai"])
-	for b, jalur in baru.items():
-		os.replace(jalur, os.path.join(d, b))
+	# the key last: a crash mid-way never pairs a new key with an old certificate
+	for b in ("sertifikat.pem", "rantai.pem", "klien.pem", "kunci.pem"):
+		os.replace(baru[b], os.path.join(d, b))
 	print(f"diperpanjang {_bersih(m.get('sertifikat_sampai'))}")
 	return 0
 

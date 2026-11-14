@@ -70,8 +70,9 @@
 #      tools/pc_tiruan.py activates the PC with it (the row: Aktif, "lapor belum pernah"), reports (the row's heartbeat
 #      shows), tools/mesin_tiruan.py posts one retest (`baru 1`); "Cabut" (confirmed): the PC reads Dicabut and its
 #      next batch is refused (still e2e_bengkel_pc.png). putaran -> the copy holds the Plant Floor, its 18
-#      Workstations and the retest. The developer signs in again (password + OTP) and clicks Nonaktifkan: owner,
-#      operator and PC account disabled, the PC's next batch refused, the row marked Nonaktif; putaran -> the copy's
+#      Workstations and the retest. A second, live PC (_uji_tambah, <folder>/pc10b) activates and posts `baru 1`.
+#      The developer signs in again (password + OTP) and clicks Nonaktifkan: owner, operator and both PC accounts
+#      disabled, the live PC's next batch refused, the row marked Nonaktif; putaran -> the copy's
 #      Plant Floor is bpt_nonaktif and its BPT Live (as a throwaway Admin Pertamina) shows the "Nonaktif" badge on that
 #      BPT. Cleanup (also on failure, and before the run): the accounts, the PC row and its account with the device
 #      config put back (perangkat._uji_bersihkan), then on the copy (flag bpt_replikasi, deleted not archived: 18
@@ -1154,7 +1155,10 @@ ADMIN10=admin.bengkel.e2e@pertamina.invalid
 RAHASIA10="$E/bengkel_e2e.json"  # the developer's and the copy admin's passwords and OTP secrets: 0600, never env
 PC10="$E/pc10"                   # the PC's state folder (pc_tiruan.py), all 0600
 KODE10="$E/kode10"               # the activation code read from the secret dialog: 0600
+PC10B="$E/pc10b"                 # a second PC, live (not revoked), for the Nonaktifkan part
+KODE10B="$E/kode10b"
 SEED10=$(date +%s)
+SEED10B=$((SEED10 + 1))
 export E2E_DEV10=$DEV10 E2E_PEMILIK10=$PEMILIK10 E2E_OP10=$OP10 E2E_ADMIN10=$ADMIN10
 export E2E_PC10=$PC10 E2E_KODE10=$KODE10 E2E_SEED10=$SEED10 E2E_REPO=$REPO E2E_GERBANG="$PER/gerbang_mesin"
 # what the run made, by the names it stored in e2e.json (bengkel10). Only a bengkel this check registered (not a
@@ -1207,8 +1211,8 @@ if pf:
 	print("bengkel removed on", frappe.local.site + ":", pf)
 '
 hapus_bengkel() {
-	rm -f "$RAHASIA10" "$KODE10" "$PC10"/*
-	rmdir "$PC10" 2>/dev/null || true
+	rm -f "$RAHASIA10" "$KODE10" "$PC10"/* "$KODE10B" "$PC10B"/*
+	rmdir "$PC10" "$PC10B" 2>/dev/null || true
 	py "$ONPREM" <<'PY'
 from frappe.sessions import clear_sessions
 from frappe.twofactor import clear_default
@@ -1596,6 +1600,24 @@ cek(not frappe.db.get_value("Plant Floor", b["pf"], "bpt_nonaktif"), "the copy m
 print("on-prem:", b["pf"], n, "Workstations,", rt)
 PY
 
+# a second PC on the bengkel, live (the first one is revoked): it posts now, so the Nonaktifkan below has something
+# to cut. Its code comes from _uji_tambah (listed for _uji_bersihkan); its own seed keeps the counts apart
+E2E_KODE=$KODE10B py "$CLOUD" <<'PY'
+from bpt import perangkat
+nama = perangkat._uji_tambah(keadaan()["bengkel10"]["abbr"], "Mesin", os.environ["E2E_KODE"])
+simpan("pc10b", nama)
+print("second PC:", nama)
+PY
+AKTIF10B=$(pc aktivasi --jenis Mesin --kode-file "$KODE10B" --dir "$PC10B") || { echo "GAGAL: second PC aktivasi: $AKTIF10B"; exit 1; }
+echo "$AKTIF10B"
+KIRIM10B=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$PC10B/token" --gerbang-file "$PER/gerbang_mesin" --sertifikat-file "$PC10B/sertifikat.pem" --n 1 --seed "$SEED10B" | tee /dev/stderr)
+echo "$KIRIM10B" | grep -q 'baru 1,' || { echo "GAGAL: the live second PC did not answer baru 1"; exit 1; }
+py "$CLOUD" <<'PY'
+u = frappe.db.get_value("Perangkat Lokasi", keadaan()["pc10b"], "user")
+cek(u and frappe.db.get_value("User", u, "enabled") == 1, f"the second PC's account {u} is not enabled before Nonaktifkan")
+print("second PC account enabled:", u)
+PY
+
 # step B: the developer signs in again (password + OTP) and deactivates the bengkel from its row
 (cd "$REPO/tools" && { printf '%s\n' "$SIGN10"; cat; } <<'JS' | E2E_RAHASIA_FILE="$RAHASIA10" node --input-type=module -)
 try {
@@ -1625,20 +1647,25 @@ try {
   await browser.close();
 }
 JS
-if python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$PC10/token" --gerbang-file "$PER/gerbang_mesin" --sertifikat-file "$PC10/sertifikat.pem" --n 1 --seed "$SEED10"; then
+# the live second PC, which posted before: its next batch is refused now
+if python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$PC10B/token" --gerbang-file "$PER/gerbang_mesin" --sertifikat-file "$PC10B/sertifikat.pem" --n 1 --seed "$SEED10B"; then
 	echo "GAGAL: a deactivated bengkel's PC still posts"; exit 1
 fi
-echo "the deactivated bengkel's PC was refused (above)"
-py "$CLOUD" <<'PY'
+echo "the deactivated bengkel's live PC was refused (above)"
+E2E_SEED10B=$SEED10B py "$CLOUD" <<'PY'
 from bpt import peran
 b = keadaan()["bengkel10"]
 n = frappe.db.count("Retest Tabung", {"id_mesin": ("like", f"%:TIRUAN-{os.environ['E2E_SEED10']}-%")})
-cek(n == 1, f"the cloud holds {n} machine retests of the run, want 1")
+cek(n == 1, f"the cloud holds {n} retests of the revoked PC, want 1")
+n = frappe.db.count("Retest Tabung", {"id_mesin": ("like", f"%:TIRUAN-{os.environ['E2E_SEED10B']}-%")})
+cek(n == 1, f"the cloud holds {n} retests of the live PC, want 1 (the one before Nonaktifkan)")
 cek(frappe.db.get_value("Plant Floor", b["pf"], "bpt_nonaktif") == 1, "Plant Floor.bpt_nonaktif is not set")
 cek(frappe.db.get_value("Alokasi Tabung", {"plant_floor": b["pf"]}, "nonaktif") == 1, "the Alokasi row is not nonaktif")
+pc_hidup = frappe.db.get_value("Perangkat Lokasi", keadaan()["pc10b"], "user")
+cek(frappe.db.get_value("User", pc_hidup, "bpt_nonaktif_bengkel") == 1, f"Nonaktifkan did not mark the live PC's account {pc_hidup}")
 akun = [os.environ["E2E_PEMILIK10"], os.environ["E2E_OP10"]] + frappe.get_all("User", filters={"bpt_mesin_bpt": b["pf"]}, pluck="name")
 aktif = {u: frappe.db.get_value("User", u, "enabled") for u in akun}
-cek(len(akun) == 3, f"want the owner, the operator and one machine: {akun}")
+cek(len(akun) == 4, f"want the owner, the operator and two PC accounts: {akun}")
 cek(not any(aktif.values()), f"accounts still enabled: {aktif}")
 sesi = frappe.db.sql("select user, status, lastupdate from `tabSessions` where user in %s", [tuple(akun)], as_dict=True)
 cek(not sesi, f"a session of the bengkel survived: {sesi}")

@@ -231,9 +231,11 @@ ports) or fix the script.
   `<folder>/pc10`): the row's PC reads Aktif and "lapor belum pernah"; `pc_tiruan.py lapor`: the heartbeat shows
   ("antrian 0"); `mesin_tiruan.py` posts one retest (`baru 1`); "Cabut" confirmed: the PC reads Dicabut (still
   `e2e_bengkel_pc.png`) and `mesin_tiruan.py` exits 1. The cloud holds the Plant Floor (`bpt_data_contoh` 0), 18
-  Workstations, the linked Alokasi row and the retest, `putaran`, the copy holds them; the developer signs in again
-  (password + OTP) and clicks Nonaktifkan: the row reads Nonaktif, owner, operator and the PC's account are disabled
-  with no session, the PC's next run fails, `putaran`, the copy's Plant Floor is `bpt_nonaktif` and its BPT Live, as a
+  Workstations, the linked Alokasi row and the retest, `putaran`, the copy holds them. A second, live PC
+  (`_uji_tambah <abbr> Mesin`, `<folder>/pc10b`, its own seed) activates and posts `baru 1` with its account enabled;
+  the developer signs in again (password + OTP) and clicks Nonaktifkan: the row reads Nonaktif, owner, operator and
+  both PC accounts are disabled with no session (the live one marked `bpt_nonaktif_bengkel`), the live PC's next
+  run fails and stores nothing, `putaran`, the copy's Plant Floor is `bpt_nonaktif` and its BPT Live, as a
   throwaway Admin Pertamina, shows the "Nonaktif" badge on that BPT (still `e2e_bengkel_nonaktif.png`). Cleanup (also
   on failure, and before the run): the accounts, `_uji_bersihkan` (the PC row and its account, the device config
   back), then the bengkel on the copy (flag `bpt_replikasi`, deleted not archived: 18 Workstations would trip the
