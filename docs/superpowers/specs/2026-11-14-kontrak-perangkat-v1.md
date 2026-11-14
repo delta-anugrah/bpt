@@ -152,7 +152,8 @@ The code is shown once on the Bengkel page (`perangkat.tambah`) as text `XXXX-XX
 Audit, two files. `logs/bpt.perangkat.log` (`hasil`, `id`, `ip`, `nama` when known, `jenis`): `ok`, `tolak:kode`,
 `tolak:nonaktif`, `tolak:csr`, `galat`. The refusals any stranger behind the gate can loop (gate, session,
 rate-limit, 503 `tolak:belum`, `tolak:batas`, `tolak:batas-situs`, `tolak:parameter`) go to `bpt.replikasi.log`
-through `tolak_terbatas`/`audit_terbatas`: one line a minute per reason with `ditahan` (the calls held back);
+through `tolak_terbatas`/`audit_terbatas`: one line a minute per reason (per address for `tolak:batas`, site-wide
+for `tolak:batas-situs` and `tolak:parameter`) with `ditahan` (the calls held back);
 `tolak:parameter` is one line a minute for the whole site (the line records the IP). Never the code, the CSR, the key
 or the secret.
 
@@ -531,7 +532,8 @@ The wire is unchanged, so this stays v1. What was corrected to match the code (P
 - 2.2 and 2.4: the order of `aktivasi` (mode, gate secret, CA, session, then the counters); a plain 503 response, not an
   exception (Error Log would hold the code and the CSR); 403 for the gate secret and for a session riding the call;
   417 `Gagal memproses. Coba lagi.` for an unexpected error; the audit split into `bpt.perangkat.log` and
-  `bpt.replikasi.log` (throttled).
+  `bpt.replikasi.log` (throttled). A refusal of step 5's account (no BPT code, an e-mail taken) is that same 417, not
+  its own text (which named an e-mail); rolled back, audit `galat` with `sebab: akun`, not counted, the code stays usable.
 - 3: the order of `perpanjang` and its 417 and 503 answers. 4: the alarm also fires on `lapor-basi` and on `antrian`
   above 1000.
 - 9.3 and 9.6 (LAN side of `agen-lokasi`): `tebal_plat` of 0 or less is refused `tebal_plat-rentang`; further codes

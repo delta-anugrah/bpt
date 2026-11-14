@@ -1,5 +1,7 @@
 # Fase 4.2-4.3: SPBE data in the cloud and on Pertamina's copy (Implementation Plan)
 
+> Reconciled with Phase 2 as shipped (v0.0.30), 2026-11-14.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** the PC SPBE's batches land in the cloud through `bpt.spbe.kirim` (contract v1), replicate to the on-prem
@@ -24,32 +26,61 @@ cloud and by `salinan.setelah_commit` on the copy.
 Branch: `feat/spbe-kirim`, stacked on `feat/perangkat-aktivasi` (Phase 2):
 `git switch -c feat/spbe-kirim feat/perangkat-aktivasi`.
 
-## Dependencies (from Phases 1 and 2; names as those plans fix them, adjust if they differ)
+## Dependencies (from Phases 1 and 2, as shipped in v0.0.30; read `bpt/perangkat.py` before Task 1)
 
 - Phase 1: the stub `bpt/spbe.py` with `@frappe.whitelist(methods=["POST"]) def kirim(versi=None, kejadian=None,
   **kwargs)` (keep the decorator and signature exactly: `render.py periksa` reads them); layer 0
   `perangkat_gerbang.saring` (requires `X-BPT-Gerbang-Mesin` and a non-empty `X-BPT-Sertifikat` on this path, modes
   tunggal and sumber); `perangkat_gerbang._sertifikat_uji() -> str` (URL-escaped PEM of a fresh test leaf),
   `perangkat_gerbang.sidik() -> str`; `__version__` 0.0.29.
-- Phase 2: DocType `Perangkat Lokasi` (`jenis`, `spbe`, `user`, `status`, `sidik`, ...), role `Gate SPBE`
-  (constant `perangkat.PERAN_SPBE`), the token gate admitting `Gate SPBE` for `bpt.spbe.kirim` (`auth._saring_mesin`),
-  `perangkat.jaga(jenis: str) -> frappe._dict` (the caller's row: `name`, `user`, `spbe`, `plant_floor`; refuses
-  with `Ditolak. ID` and audit `perangkat:*`), a Gate SPBE account maker `perangkat.siapkan_spbe(nama: str) ->
-  tuple[str, str, str]` (email, key, secret), `Gate SPBE` in `akun.PERAN_CLOUD`; `__version__` 0.0.30.
-- **Decision: SPBE link.** Phase 4 creates DocType `SPBE` (Task 1). Phase 2 ships `Perangkat Lokasi.spbe` as **Data
-  (140)**; Task 1 here turns it into **Link SPBE** (a JSON edit of `perangkat_lokasi.json`, same varchar column, no data
-  move). `perangkat.tambah(lokasi, "SPBE")` checks `frappe.db.exists("SPBE", lokasi)` once SPBE exists (Task 1 adds
-  that check if Phase 2 left a TODO).
-- **Decision: tunggal.** `perangkat.jaga("SPBE")` in mode tunggal still requires the Perangkat Lokasi row (it names the
-  SPBE) but skips only the sidik comparison, as `mesin.kirim` skips step 3 there (device contract 1.4). Phase 2 must
-  implement it that way; Task 2's check asserts it.
+- Phase 2 (shipped): DocType `Perangkat Lokasi` (`jenis` Mesin/SPBE, `plant_floor` **required for both kinds**,
+  `user`, `status`, `kode_hash`, `sidik`, `sidik_lama`, ...; **no `spbe` field**), role `Gate SPBE` (constant
+  `perangkat.PERAN_SPBE`), the token gate admitting `Gate SPBE` for `bpt.spbe.kirim` (`auth._saring_mesin`,
+  `perangkat.METODE_PERAN`), `Gate SPBE` in `akun.PERAN_CLOUD`; `__version__` 0.0.30.
+  - `perangkat.jaga(jenis: str | None = None) -> frappe._dict` with exactly the keys `nama` (the row name; **never
+    `name`**: `row.name` on a `frappe._dict` is silently None), `user`, `jenis`, `plant_floor`, `lama`, `sidik`,
+    `sertifikat_sampai`. Refusals "Ditolak. ID <id>", audit `perangkat:<alasan>` (`mode`, `gerbang-config`, `gerbang`,
+    `tidak-ada`, `status`, `jenis`, `nonaktif`, `sidik`). It calls `_gerbang` first, which refuses **every mode but
+    sumber** (`perangkat:mode`): there is no tunggal path (contract `kontrak-perangkat-v1.md` 1.4, the paragraph after
+    step 3, and section 11). Its deactivation check reads `Plant Floor.bpt_nonaktif` of `plant_floor`;
+    `frappe.db.get_value("Plant Floor", None, ...)` answers None, so a row without `plant_floor` passes it.
+  - There is **no** `perangkat.siapkan_spbe` in v0.0.30 (Task 1 adds it). Accounts come from `mesin.siapkan_mesin(plant_floor, nama, rotasi,
+    peran=perangkat.PERAN_SPBE) -> (email, key, secret)`, which needs a Plant Floor with a `bpt_kode` (`mesin._alamat`)
+    and names the e-mail `spbe-<bpt_kode>-<slug>@mesin.invalid`; `aktivasi` calls it with `JENIS[jenis]` and turns its
+    refusals into the generic 417 "Gagal memproses. Coba lagi." (audit `galat`, `sebab: akun`).
+  - `perangkat.tambah(lokasi, jenis)` takes a Plant Floor (`bengkel._lantai`) for both kinds; `bengkel.daftar()
+    .mesin_aktif` is true only with `bpt_mesin` 1, `bpt_mesin_gerbang` and `perangkat.ca_siap()`.
+  - `perangkat._kosongkan_form()` (empties `form_dict` first, keeps `cmd`) and `perangkat._tanpa_galat(baris, fungsi,
+    *a)` (lets ValidationError/PermissionError through, cuts anything else to 417 with the class name audited).
+- **Decision: SPBE link (Task 1).** Phase 4 creates DocType `SPBE` and adds a new field `Perangkat Lokasi.spbe`
+  (**Link SPBE**, `no_copy`, read only) and relaxes `plant_floor` from `reqd` to `mandatory_depends_on: eval:doc.jenis
+  == "Mesin"` (bump `modified`). `perangkat.jaga` adds `spbe` to the fields it reads and to the dict it returns.
+  `perangkat.tambah(lokasi, "SPBE")` takes an SPBE name (`frappe.db.exists("SPBE", lokasi)`, else
+  `bengkel._salah_di("lokasi", ...)`) and stores it in `spbe` with `plant_floor` empty; `tambah(lokasi, "Mesin")` is
+  unchanged. Accounts: add `perangkat.siapkan_spbe(spbe: str, nama: str) -> tuple[str, str, str]` (email, key,
+  secret; no file, no commit, never whitelisted), which names the e-mail from the SPBE's `kode`
+  (`spbe-<kode slug>-<nama slug>@mesin.invalid`, at most `mesin.EMAIL_MAKS`, the slug rules of `mesin._slug`), needs
+  no Plant Floor, leaves `User.bpt_mesin_bpt` empty, and shares the user-making part of `mesin.siapkan_mesin` (split
+  that body into a helper rather than copying it); `aktivasi` calls `siapkan_spbe(pl.spbe, pl.name)` for jenis SPBE
+  and `siapkan_mesin` for Mesin, both inside the same savepoint and generic 417. `jaga` and the alarm subject must not
+  assume a `plant_floor` (`-` in the subject is already the empty-code case).
+- **Decision: tunggal (contract wins).** `perangkat.jaga("SPBE")` refuses mode tunggal (`perangkat:mode`), so
+  `spbe.kirim` works only on the cloud (sumber). Task 2's checks assert the refusal in tunggal; tests that need data
+  in tunggal call `spbe.proses` with a `jaga` dict built by hand (no HTTP, no `perangkat.jaga`).
+- **Decision: Bengkel page gate.** `daftar().mesin_aktif` requires `bpt_mesin` 1, which gates only `mesin.kirim`: on a
+  cloud with SPBE PCs only it would warn "Aktivasi PC belum aktif di server ini." although activation works. Task 2
+  revisits it: activation needs only `bpt_mesin_gerbang` and `ca_siap()`; keep `bpt_mesin` as a separate flag for the
+  Mesin batch (adjust `bengkel._check`'s assertion and `.claude/rules/replikasi.md` Site PC methods, Config).
 
 ## Global Constraints
 
 - Contract v1 exactly: keys, R/O, ranges, codes (`kontrak-spbe-v1.md` §2, §4, §7); 1..500 items, body at most
   `mesin.BODY_MAKS` 1 MB; answers in request order; `event_id` echoed only when well-shaped.
 - Temporary codes: `batas-harian`, `bentrok`, `waktu-depan`, `tunda`. Everything else permanent.
-- The SPBE comes from the account (Perangkat Lokasi `spbe`), never the payload (`site_id` ignored).
+- The SPBE comes from the account (Perangkat Lokasi `spbe`, read through `perangkat.jaga("SPBE").spbe`, which Task 1
+  adds), never the payload (`site_id` ignored). The row's name is `jaga(...).nama`, never `.name`.
+- `spbe.kirim` runs only in mode sumber (`perangkat.jaga` refuses tunggal and salinan `perangkat:mode`, device
+  contract 1.4); checks that need SPBE data in tunggal call `spbe.proses` directly.
 - No stored `<` or `>` in any replicated text (`skema.sudut_tersimpan`); `&`, quotes and backtick are stored and every
   screen escapes them.
 - UI text Indonesian, no `__()`; no error dialog on a kept screen; `boot` never fails.
@@ -78,7 +109,9 @@ Branch: `feat/spbe-kirim`, stacked on `feat/perangkat-aktivasi` (Phase 2):
 | File | Task | Responsibility |
 |---|---|---|
 | `bpt/bpt/doctype/{spbe,perusahaan_spbe,kendaraan_spbe,awak_spbe,dokumen_spbe,kunjungan_spbe,langkah_kunjungan,transaksi_spbe,override_spbe}/` (create: `__init__.py`, json, py) | 1 | the nine DocTypes |
-| `bpt/bpt/doctype/perangkat_lokasi/perangkat_lokasi.json` (modify) | 1 | `spbe` Data -> Link SPBE |
+| `bpt/bpt/doctype/perangkat_lokasi/perangkat_lokasi.json` (modify) | 1 | new `spbe` Link SPBE; `plant_floor` mandatory only for jenis Mesin |
+| `bpt/perangkat.py`, `bpt/mesin.py` (modify) | 1 | `jaga` returns `spbe`; `tambah(lokasi, "SPBE")` takes an SPBE; `siapkan_spbe`; `aktivasi` per jenis |
+| `bpt/bengkel.py` (modify) | 2 | `daftar().mesin_aktif` without `bpt_mesin` for activation |
 | `bpt/replikasi/skema.py`, `cocok.py`, `periksa.py` (modify) | 1 | `REPLIKA`/`ANAK`, `PARTISI`, `POLA_NAMA` |
 | `bpt/peran.py`, `bpt/hooks.py` (modify) | 1 | SPBE scope hooks, `_cek_spbe` |
 | `bpt/spbe.py` (replace stub) | 2, 3 | door, `data`, `siapkan_uji`, checks |
@@ -94,10 +127,20 @@ Branch: `feat/spbe-kirim`, stacked on `feat/perangkat-aktivasi` (Phase 2):
 
 ### Task 1: DocTypes, replication allowlist and scope
 
-**Files:** the nine DocType folders; modify `perangkat_lokasi.json`, `bpt/replikasi/skema.py`, `cocok.py`,
-`periksa.py`, `bpt/peran.py`, `bpt/hooks.py`.
+**Files:** the nine DocType folders; modify `perangkat_lokasi.json`, `bpt/perangkat.py`, `bpt/mesin.py`,
+`bpt/replikasi/skema.py`, `cocok.py`, `periksa.py`, `bpt/peran.py`, `bpt/hooks.py`.
 
 **Interfaces:**
+- Consumes (Phase 2 as shipped): `perangkat.jaga`, `tambah`, `aktivasi`, `mesin.siapkan_mesin`, `mesin._slug`,
+  `mesin.EMAIL_MAKS` (Dependencies above).
+- Produces (Perangkat Lokasi side, the "SPBE link" decision): field `Perangkat Lokasi.spbe` (Link SPBE, `no_copy`,
+  read only; Perangkat Lokasi stays outside `skema.REPLIKA`), `plant_floor` with `mandatory_depends_on: eval:doc.jenis
+  == "Mesin"` instead of `reqd`; `perangkat.jaga(jenis)` returning `spbe` beside `nama`, `user`, `jenis`,
+  `plant_floor`, `lama`, `sidik`, `sertifikat_sampai`; `perangkat.tambah(lokasi, "SPBE")` with `lokasi` an SPBE name
+  (row `spbe` set, `plant_floor` empty); `perangkat.siapkan_spbe(spbe: str, nama: str) -> tuple[str, str, str]`
+  (email `spbe-<SPBE kode slug>-<nama slug>@mesin.invalid`, role `PERAN_SPBE`, `bpt_mesin_bpt` empty, no file, no
+  commit, create only: an existing e-mail refused); `aktivasi` calling `siapkan_spbe(pl.spbe, pl.name)` for jenis SPBE
+  under the same savepoint and generic 417 as `siapkan_mesin`.
 - Produces: DocType names `SPBE`, `Perusahaan SPBE`, `Kendaraan SPBE`, `Awak SPBE`, `Dokumen SPBE`, `Kunjungan SPBE`
   (Table `langkah` -> `Langkah Kunjungan`), `Transaksi SPBE`, `Override SPBE`;
   `peran.SPBE_DATA: tuple[str, ...]` (the seven data DocTypes); `peran.kondisi_spbe(user=None) -> str`,
@@ -149,14 +192,27 @@ Add `peran._cek_spbe()` (called from `peran._check`, rolled back with it): inser
 `frappe.has_permission("Kunjungan SPBE", doc=<MOR 1 visit>, user="mor3@contoh.test")` is False; a MOR user with an
 empty `bpt_mor` sees none. Messages say how to fix ("run bpt.setup.seed_demo first").
 
+Extend `perangkat._check_aktivasi` (its faked sumber): `tambah("CEK-SPBE-3", "SPBE")` stores `spbe` and no
+`plant_floor`; `tambah(<a Plant Floor>, "SPBE")` and `tambah("TIDAK-ADA", "SPBE")` are refused on `lokasi`; an SPBE
+code activates to `spbe-cek-spbe-3-<row slug>@mesin.invalid` with exactly `{Gate SPBE}`; `jaga("SPBE")` for that PC
+(`_gerbang_uji`, `_sidik_uji`) returns `nama` == the row and `spbe` == "CEK-SPBE-3", and `"name" not in` the dict;
+an SPBE code whose e-mail is already taken answers the generic 417, the code still Menunggu. `_check_umur`: a Mesin
+row without `plant_floor` is still refused by the DocType (mandatory for Mesin), and `jaga("SPBE")` in mode tunggal
+is refused `perangkat:mode`.
+
+Run: `bench --site bpt.localhost execute bpt.perangkat._check_aktivasi`
+Expected: FAIL (`tambah` refuses an SPBE name: `bengkel._lantai`).
+
 Run: `bench --site bpt.localhost execute bpt.peran._check`
 Expected: FAIL `DoesNotExistError: DocType SPBE not found`.
 
 Run: `bench --site bpt.localhost execute bpt.replikasi.skema._check`
 Expected: PASS still (nothing classified yet) - it fails after the JSON lands until `REPLIKA` is updated.
 
-- [ ] **Step 2: Write the nine DocType folders, the `perangkat_lokasi.json` edit (`spbe`: Link, options SPBE,
-  `modified` bumped), `skema`, `cocok`, `periksa`, `peran`, `hooks` changes.**
+- [ ] **Step 2: Write the nine DocType folders, the `perangkat_lokasi.json` edit (new field `spbe`: Link, options
+  SPBE, `no_copy`, `read_only`; `plant_floor`: drop `reqd`, add `mandatory_depends_on`; `modified` bumped), the
+  `perangkat.py`/`mesin.py` changes (split `siapkan_mesin`'s user-making body into a helper both callers share),
+  `skema`, `cocok`, `periksa`, `peran`, `hooks` changes.**
 
 - [ ] **Step 3: Migrate and run**
 
@@ -172,20 +228,26 @@ Run: `bench --site bpt.localhost execute bpt.peran._check`
 Expected: exit 0.
 Run: `bench --site bpt.localhost execute bpt.blokir._check`
 Expected: exit 0 (module BPT DocTypes are not in `MODUL`; if a new DocType shows as blocked, follow `/blokir-access`).
+Run, each its own call: `bench --site bpt.localhost execute bpt.perangkat._check`, `bpt.perangkat._check_aktivasi`,
+`bpt.perangkat._check_umur`, `bpt.bengkel._check`, `bpt.mesin._check`, `bpt.replikasi.log._check`
+Expected: each exit 0.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add bpt/bpt/doctype bpt/replikasi/skema.py bpt/replikasi/cocok.py bpt/replikasi/periksa.py bpt/peran.py bpt/hooks.py
+git add bpt/bpt/doctype bpt/perangkat.py bpt/mesin.py bpt/replikasi/skema.py bpt/replikasi/cocok.py bpt/replikasi/periksa.py bpt/peran.py bpt/hooks.py
 git commit -m "feat(spbe): SPBE DocTypes, replication allowlist and Pertamina/MOR scope"
 ```
 
 ### Task 2: The door `bpt.spbe.kirim`
 
-**Files:** replace `bpt/spbe.py`; modify `bpt/utils.py`.
+**Files:** replace `bpt/spbe.py`; modify `bpt/utils.py`, `bpt/bengkel.py` (`daftar().mesin_aktif`, the "Bengkel
+page gate" decision, and its `_check`).
 
 **Interfaces:**
-- Consumes: Task 1 DocTypes; Phase 2 `perangkat.jaga`, `perangkat.PERAN_SPBE`; `mesin.BODY_MAKS`, `mesin.TRIES`,
+- Consumes: Task 1 DocTypes; `perangkat.jaga("SPBE")` (keys `nama`, `spbe`, `user`, ...; never `name`; mode sumber
+  only), `perangkat._kosongkan_form`, `perangkat._tanpa_galat`, `perangkat.PERAN_SPBE`, the check helpers
+  `perangkat._gerbang_uji`, `_sidik_uji`, `_tanpa_commit`; `mesin.BODY_MAKS`, `mesin.TRIES`,
   `mesin.KUNCI_TUNGGU`, `mesin.nama_kunci`, `mesin._ambil_kunci`, `mesin._lepas_kunci`, `mesin._kode_galat`,
   `mesin._KONTROL`, `mesin._utf8`; `replikasi.konfig`, `mode`, `tolak_terbatas`, `audit_terbatas`, `jalur`.
 - Produces:
@@ -193,7 +255,8 @@ git commit -m "feat(spbe): SPBE DocTypes, replication allowlist and Pertamina/MO
     `{"versi": 1, "id": <16 hex>, "hasil": [{"event_id": str | None, "hasil": "baru"|"sudah"|"tolak", "alasan"?}]}`;
     busy lock: HTTP 503 `{"versi": 1, "id", "kode": "sibuk", "hasil": []}`; envelope 417 `Parameter tidak valid. ID
     <id>`; unexpected error 417 `Gagal memproses. ID <id>`.
-  - `_jaga() -> frappe._dict(user, spbe, perangkat, id, harian)`; `periksa_kejadian(k) -> tuple[dict | None, str |
+  - `_jaga() -> frappe._dict(user, spbe, perangkat, id, harian)` (`perangkat` = `jaga("SPBE").nama`, `spbe` =
+    `jaga("SPBE").spbe`); `periksa_kejadian(k) -> tuple[dict | None, str |
     None]` (writes nothing); `proses(jaga, kejadian: list) -> list[dict]` (everything after the envelope and before
     the lock release: the testable core); `audit(**isi)` (logger `bpt.spbe`, `logs/bpt.spbe.log`).
   - Constants: `VERSI = 1`, `BATAS_KEJADIAN = 500`, `BATAS_PANGGIL = 60` (config `bpt_spbe_batas_panggil`),
@@ -265,15 +328,19 @@ item keys other than the four -> `field-asing`. Codes `<field>-wajib|-tipe|-rent
 
 Processing (contract §3), the algorithm the tests pin:
 
-1. `kirim`: empty `frappe.local.form_dict` first (only `cmd` kept, as `mesin.kirim`), `jaga = _jaga()`, envelope
+1. `kirim`: `perangkat._kosongkan_form()` first (only `cmd` kept, as `mesin.kirim`), then the rest inside
+   `perangkat._tanpa_galat(baris, ...)` with `jaga = _jaga()` (so `perangkat.jaga("SPBE")`) first in it, envelope
    (`versi` 1 or "1", never bool; list of 1..500; body <= `BODY_MAKS`) else 417 with audit `tolak:parameter`;
    commit, `GET_LOCK(mesin.nama_kunci("spbe:" + jaga.spbe), KUNCI_TUNGGU)` else 503 `sibuk`; `proses`; commit;
-   release in `finally`; any other exception -> rollback, audit `galat` (class name), 417 `Gagal memproses`.
+   release in `finally`; any other exception -> rollback, audit `galat` (class name), 417 `Gagal memproses. ID <id>`
+   (a ValidationError, so `_tanpa_galat` passes it on; `_tanpa_galat` cuts whatever escapes `_jaga` itself).
 2. `_jaga`: the caller's own Has Role rows (`akun.peran_user`) are exactly `{PERAN_SPBE}` else
    `audit_terbatas("bukan-spbe", ...)` + 403; per-account Redis limit (`bpt_spbe_batas:<user>`, incrby then expire
-   60 s, config parsed like `mesin._jaga_mesin`, malformed -> `spbe:batas-config`, over -> 429); mode in
-   (tunggal, sumber) else `spbe:mode`; `row = perangkat.jaga("SPBE")`; `row.spbe` exists as SPBE else `spbe:spbe`;
-   daily cap parsed (positive int or digits; else `spbe:harian-config`).
+   60 s, config parsed like `mesin._jaga_mesin`, malformed -> `spbe:batas-config`, over -> 429); mode exactly sumber
+   else `spbe:mode` (tunggal included: the device check has no tunggal path); `row = perangkat.jaga("SPBE")`;
+   `row.spbe` set and existing as SPBE else `spbe:spbe` (a row made before Task 1, or with the SPBE deleted); keep
+   `row.nama` for the audit (`row.name` is None); daily cap parsed (positive int or digits; else
+   `spbe:harian-config`).
 3. `proses`: validate every item (`periksa_kejadian`); duplicate `event_id` or `seq` in the batch -> the later is
    `event_id-ganda` / `seq-ganda`; valid items sorted by `seq`; `harian` = Redis `bpt_spbe_harian:<spbe>:<today>`
    (int, 0 when absent). For each in order: once a temporary code was answered, the rest -> `tunda`;
@@ -299,9 +366,10 @@ contract tables; every `SPEK` field (after `GANTI_NAMA`) is a field of its DocTy
 
 `_check_kirim()` (rolled back like `mesin._check_kirim`: `frappe.db.commit` a no-op inside, row counts of the eight
 tables compared at the end, `rollback` in `finally`, Redis keys of the check deleted): creates SPBE `CEK-A` (MOR 3)
-and `CEK-B` (MOR 1), two Gate SPBE accounts through `perangkat.siapkan_spbe` and their Perangkat Lokasi rows
-(`Aktif`, `jenis` SPBE, `spbe` CEK-A / CEK-B); builds `jaga` objects directly (`frappe._dict(user=..., spbe=...,
-id=..., harian=20000)`) and calls `proses`. Helpers `contoh(jenis, **ubah) -> dict` (a valid item from contract §10,
+and `CEK-B` (MOR 1), two Gate SPBE accounts through `perangkat.siapkan_spbe("CEK-A", <row name>)` (Task 1) and
+their Perangkat Lokasi rows (`Aktif`, `jenis` SPBE, `spbe` CEK-A / CEK-B, `plant_floor` empty, inserted under
+`frappe.flags.bpt_perangkat` like `tambah`); builds `jaga` objects directly (`frappe._dict(user=..., spbe=...,
+perangkat=<row name>, id=..., harian=20000)`) and calls `proses`. Helpers `contoh(jenis, **ubah) -> dict` (a valid item from contract §10,
 fresh uuid4 ids, `updated_at` now - 1 min) and `satu(jaga, item) -> dict` (one answer). Cases, each one assert:
 
 | name | input | expected |
@@ -327,16 +395,23 @@ fresh uuid4 ids, `updated_at` now - 1 min) and `satu(jaga, item) -> dict` (one a
 | ganda | two items with one event_id; two with one seq | second `event_id-ganda`, `seq-ganda` |
 | harian | jaga.harian = Redis count | next item `batas-harian`, later ones `tunda` |
 | urutan | items sent in seq order 3, 1, 2 | answers in request order, applied 1, 2, 3 (`seq` column of the row == 3) |
-| tunggal | `perangkat.jaga("SPBE")` as the CEK-A user in tunggal with an empty `sidik` | returns the row (Phase 2 decision) |
+| tunggal | `kirim` as the CEK-A user in mode tunggal (`konfig_uji(bpt_mode="tunggal")`) | refused 403 "Ditolak. ID", audit `spbe:mode` (or `perangkat:mode` if `_jaga`'s order changes); nothing stored |
+| jaga-sumber | `perangkat.jaga("SPBE")` as the CEK-A user on a faked sumber (`konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=g)`, `perangkat._gerbang_uji(g)`, `_sidik_uji(<the row's sidik>)`) | the dict's `nama` is CEK-A's row, `spbe` == "CEK-A", no key `name` |
 
-Plus over `kirim` itself (`frappe.set_user`, `frappe.local.request` faked as `mesin._check_kirim` does): `versi`
-True -> 417; 501 items -> 417; a non-Gate-SPBE user -> 403; a held lock (second connection) -> 503 `sibuk`.
+Plus over `kirim` itself, on the same faked sumber with the gate header and the sidik faked (`frappe.set_user`,
+`frappe.local.request` faked as `mesin._check_kirim` does): `versi` True -> 417; 501 items -> 417; a non-Gate-SPBE
+user -> 403; a held lock (second connection) -> 503 `sibuk`; `frappe.local.form_dict` holds only `cmd` afterwards.
 
 Run: `bench --site bpt.localhost execute bpt.spbe._check_kirim`
 Expected: FAIL `AttributeError: module 'bpt.spbe' has no attribute 'proses'` (the stub).
 
+`_check_kirim` fakes sumber and clears throttle windows, so it starts with `perangkat._boleh_cek(frappe.local.site,
+frappe.conf)` (a real sumber site refuses unless it opted in).
+
 - [ ] **Step 2: Implement** `bpt/spbe.py` (module docstring: what and why, the contract path, "Abel 2026-11-14")
-  and `utils.publish_spbe`.
+  and `utils.publish_spbe`; `bengkel.daftar().mesin_aktif` = `bpt_mesin_gerbang` set and `perangkat.ca_siap()`
+  (no `bpt_mesin`: an SPBE-only cloud activates PCs too), its `_check` and the Config paragraph of
+  `.claude/rules/replikasi.md` Site PC methods updated with it.
 
 - [ ] **Step 3: Run**
 
@@ -348,12 +423,15 @@ Run: `bench --site bpt.localhost execute bpt.replikasi.log._check`
 Expected: exit 0 (`spbe.py` writes only through Documents; no new raw write).
 Run: `bench --site bpt.localhost execute bpt.mesin._check_kirim`
 Expected: exit 0 (shared helpers untouched).
+Run: `bench --site bpt.localhost execute bpt.bengkel._check`
+Expected: `bengkel._check: ok`.
 
 - [ ] **Step 4: leak-hunter** on `bpt/spbe.py`, `bpt/peran.py`, `bpt/hooks.py`, `bpt/utils.py` (Agent
   `leak-hunter`, brief: the diff of Tasks 1-2; focus: another SPBE's rows, the doc room, `spbe.data` scope, stored
   HTML). Fix every finding inside this task and add it to `_check_kirim` or `peran._cek_spbe`.
 
-- [ ] **Step 5: Commit** `git commit -m "feat(spbe): bpt.spbe.kirim stores SPBE Gate data, newest state wins"`.
+- [ ] **Step 5: Commit** `bpt/spbe.py bpt/utils.py bpt/bengkel.py .claude/rules/replikasi.md`:
+  `git commit -m "feat(spbe): bpt.spbe.kirim stores SPBE Gate data, newest state wins"`.
 
 ### Task 3: Data Kendaraan page, live updates, dev helpers
 
@@ -372,11 +450,19 @@ Expected: exit 0 (shared helpers untouched).
   document_type, document_number, penanda, override: [{hold_code, action}]], "kendaraan": [plate_display,
   company_name, type, status, kir_valid_until]}`; `override` joined by `attempt_id in (in_attempt_id,
   out_attempt_id)`. A `spbe` the user cannot read -> same shape, empty lists.
-- `spbe.siapkan_uji(kode: str, mor: str, keluar: str) -> dict` (bench only, not whitelisted; modes tunggal and
-  sumber; refuses an existing `keluar`): SPBE row if missing, a Gate SPBE account (`perangkat.siapkan_spbe`), its
-  Perangkat Lokasi row `Aktif` with `sidik` = `perangkat_gerbang.sidik` of a fresh `_sertifikat_uji()`; writes
+- `spbe.siapkan_uji(kode: str, mor: str, keluar: str) -> dict` (bench only, not whitelisted; mode sumber only,
+  since `kirim` works nowhere else; site guard `perangkat._uji_boleh()`; refuses an existing `keluar`): SPBE row if
+  missing, its Perangkat Lokasi row (`jenis` SPBE, `spbe` = `kode`, `plant_floor` empty, inserted under
+  `frappe.flags.bpt_perangkat`), a Gate SPBE account (`perangkat.siapkan_spbe(kode, <row name>)`), the row `Aktif`
+  with `user` and `sidik` = `perangkat_gerbang.sidik` of a fresh `_sertifikat_uji()`; writes
   `keluar` (`key:secret`, 0600, `O_EXCL|O_NOFOLLOW`) and `keluar + ".sertifikat"` (the escaped PEM, 0600); commits;
-  returns `{spbe, perangkat, user}` (never the secret).
+  returns `{spbe, perangkat, user}` (never the secret). Check 11 may instead drive the real activation
+  (`perangkat._uji_siapkan`, `_uji_tambah` taught an SPBE code, `tools/pc_tiruan.py aktivasi`), as check 8 does.
+- `spbe.isi_uji(kode: str, mor: str, n: int = 1, perbarui: int = 0) -> dict` (bench only, not whitelisted; mode
+  tunggal only): SPBE row if missing, then `n` visits built like `_check_kirim`'s `contoh` (perusahaan with `&`,
+  kendaraan, visit IN_SITE, bongkar; with `perbarui` the newest visit COMPLETED, newer `updated_at`, higher seq)
+  applied through `proses` with a `jaga` dict built by hand (no HTTP, no `perangkat.jaga`, which refuses tunggal),
+  committed, `publish_spbe` sent; returns the counts and the plates. Feeds the Desk test on bpt.localhost.
 - `salinan.terapkan(...)` result gains `spbe: set[str]` (SPBE names whose rows this page wrote: the `spbe` column of
   written rows of `peran.SPBE_DATA`, plus written `SPBE` names); `setelah_commit(hasil)` calls `utils.publish_spbe`
   once per name.
@@ -406,13 +492,14 @@ decision, contract status line). `workspace_sidebar/data_kendaraan.json` (shape 
   as `mor3@contoh.test` only CEK-SPBE-3 and `data("CEK-SPBE-1")["kunjungan"] == []`; as `pemilik@sumedang.test` raises
   PermissionError; a company name `"A & B"` comes back unchanged (escaping is the bundle's job).
 - `salinan._check_terapkan`: add a page holding one `Kunjungan SPBE` of a fresh SPBE; `hasil["spbe"]` == {that SPBE}.
-- `tools/kendaraan_desk.mjs` (needs `bench start`; header documents the setup): beforehand
-  `bench --site bpt.localhost execute bpt.spbe.siapkan_uji --kwargs "{'kode': 'SPBE-UJI3', 'mor': 'MOR 3', 'keluar': '<abs>/spbe3.key'}"`
-  and the same for `SPBE-UJI1` / MOR 1; the developer sets `bpt_mesin_gerbang` on bpt.localhost from a 0600 file.
+- `tools/kendaraan_desk.mjs` (needs `bench start`; header documents the setup; bpt.localhost is tunggal, where
+  `spbe.kirim` is refused, so the data comes from `isi_uji`, not HTTP): beforehand
+  `bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI1', 'mor': 'MOR 1'}"`.
   As `pertamina@contoh.test` (signed in the way `peta_desk.mjs` does): open `/desk/data-kendaraan`, pick SPBE-UJI3,
-  set `window.__tanda = 1`, run `python3.14 tools/spbe_tiruan.py --url http://127.0.0.1:8001 --host bpt.localhost --kunci <abs>/spbe3.key --gerbang-file <f> --n 1`
-  through `child_process`, expect the new plate row within 5 s and `window.__tanda === 1` (no reload); run it again
-  with `--perbarui`: the row's status turns "Selesai" within 5 s. As `mor3@contoh.test`: the select lists SPBE-UJI3
+  set `window.__tanda = 1`, run `bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI3', 'mor': 'MOR 3'}"`
+  through `child_process` (cwd the bench), expect the new plate row within 5 s and `window.__tanda === 1` (no
+  reload); run it again with `'perbarui': 1`: the row's status turns "Selesai" within 5 s. `spbe_tiruan.py` over HTTP
+  is proven on the cloud by check 11. As `mor3@contoh.test`: the select lists SPBE-UJI3
   only; `frappe.call("bpt.spbe.data", {spbe: "SPBE-UJI1"})` returns empty lists. As `pemilik@sumedang.test`: no Data
   Kendaraan icon; `/desk/data-kendaraan` shows "not found". Fails on any dialog, JS error or 4xx/5xx other than the
   owner's refusal. Stills `out/kendaraan_*.jpg`.
@@ -443,9 +530,10 @@ Run: `node tools/desk_crawl.mjs pertamina@contoh.test mor3@contoh.test pemilik@s
 - [ ] **Step 1: Check 11** in `e2e_salinan.sh`, after check 10, same style (`if ikut 11; then langkah "11. SPBE: a
   fake PC SPBE posts to the cloud -> putaran -> the copy holds the visits"`):
   1. Cleanup first (also in the failure trap): `hapus_spbe` deletes SPBE `SPBE-E2E` and its rows on the copy (flag
-     `bpt_replikasi`, by SQL, not archived) and on the cloud, its Perangkat Lokasi row and user, `bpt_mesin_gerbang`
-     from the cloud, the key files.
-  2. Cloud (`py "$CLOUD"`): `spbe.siapkan_uji(kode="SPBE-E2E", mor="MOR 3", keluar=E + "/spbe.key")`;
+     `bpt_replikasi`, by SQL, not archived) and on the cloud, its Perangkat Lokasi row (flag `bpt_perangkat`, found by
+     `spbe` = `SPBE-E2E`) and user, `bpt_mesin_gerbang` from the cloud, the key files.
+  2. Cloud (`py "$CLOUD"`, mode sumber: the only mode where `spbe.kirim` answers):
+     `spbe.siapkan_uji(kode="SPBE-E2E", mor="MOR 3", keluar=E + "/spbe.key")`;
      `bpt_mesin_gerbang` from a fresh 0600 `gerbang_mesin11` (written as check 8 writes its secret).
   3. `python3.14 tools/spbe_tiruan.py --url "$WEB" --host "$CLOUD" --kunci "$E/spbe.key" --gerbang-file "$E/gerbang_mesin11" --n 3 --perbarui --seed <run seed>`:
      prints `baru 15` (3 x perusahaan, kendaraan, visit, bongkar, visit update). Then `--ulang`: `sudah 15`.

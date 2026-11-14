@@ -98,4 +98,5 @@ List) but out of reach, for everyone including Administrator. To make something 
     all of it (including the `frappe.integrations.oauth2.*` refusal, since `tolak` returns early; OAuth Settings
     stay off, they're set in `setup`, not here). It works only in mode tunggal (`bpt_mode` unset): in
     sumber/salinan it is ignored and `blokir._check` fails while the key is set. Remove the key and migrate to
-    block again. Self-check: `bench --site bpt.localhost execute bpt.blokir._check`.
+    block again. Self-check: `bench --site bpt.localhost execute bpt.blokir._check`; it also asserts Perangkat Lokasi
+    and Notification Log stay reachable (a System Manager opens a PC row from the alarm on the bell).

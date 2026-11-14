@@ -198,7 +198,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     gets the 403, not a deadlock 417). No 5xx by exception: Frappe stores every frame's locals (code, CSR) in Error Log
     for status >= 500, so the 503 is a plain response (`_belum`), the CA is loaded once before the code is looked at, and
     an unexpected error is rolled back and cut to a 417 "Gagal memproses. Coba lagi." (`_tanpa_galat`, the class name only
-    in the audit line `galat`). `_kosongkan_form` empties `form_dict` first.
+    in the audit line `galat`). The account step's own refusals (`siapkan_mesin`'s texts name the BPT's state or an
+    e-mail: a BPT without `bpt_kode`, an e-mail taken) get the same 417: rolled back to a savepoint, Frappe's messages
+    cleared, audit `galat` with the class name and `sebab: akun`, not counted, the code stays usable
+    (`_check_aktivasi` replays it). `_kosongkan_form` empties `form_dict` first.
   - **`jaga(jenis)`** (first in `lapor`, `perpanjang`, `spbe.kirim` and, in mode sumber, `mesin.kirim`): the gate secret
     again inside (`_gerbang`, so no method leans on the cached hook alone, leak-hunter L1); the row by the caller's own
     `user` (an Administrator token with a PC's certificate finds none, L2); status Aktif; the kind when given; the BPT
@@ -223,8 +226,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   - **Audit and logs.** Two files. `bpt.perangkat.log` (`perangkat.audit`): `tambah`, `ok`, `perpanjang`, `cabut`,
     `tolak:kode`, `tolak:nonaktif`, `tolak:csr`, `tolak:dini`, lapor's `tolak:parameter`, `galat`, `alarm:galat`. The gate,
     session, rate-limit, parameter and 503 refusals of `aktivasi` (`tolak:belum`, `tolak:batas`, `tolak:batas-situs`,
-    `tolak:parameter`) go to `bpt.replikasi.log` through `tolak_terbatas`/`audit_terbatas`: one line a minute per reason with
-    `ditahan` (the calls held back), since any stranger behind the gate can loop them. `tolak:parameter` is throttled
+    `tolak:parameter`) go to `bpt.replikasi.log` through `tolak_terbatas`/`audit_terbatas`: one line a minute per reason (per address
+    for `tolak:batas`, site-wide for `tolak:batas-situs` and `tolak:parameter`) with `ditahan` (the calls held back), since any stranger behind the gate can loop them. `tolak:parameter` is throttled
     site-wide (one line a minute for the whole site; the line records the IP of the call that wrote it), not per address. Never logged
     (`LARANGAN_AUDIT`: `kode`, `csr`, `api_secret`, `kunci`, refused by `audit` itself): the code, the CSR, the key, the
     secret or a body.
@@ -542,7 +545,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (`ganti_kunci` and `bengkel.buat_mesin` are gone): a replacement is Cabut plus a new PC;
   `aktifkan(company, aktif)` sets `Plant Floor.bpt_nonaktif`
   (permlevel 1, replicated, `skema` `field`) through the document: 0 disables the enabled owners, operators and
-  PC accounts (Mesin BPT, Gate SPBE), marks them `User.bpt_nonaktif_bengkel` and ends their sessions, 1 brings back only the marked owners and
+  PC accounts (Mesin BPT, Gate SPBE), marks them `User.bpt_nonaktif_bengkel`, ends their sessions and
+  clears its PCs' waiting activation codes, 1 brings back only the marked owners and
   PC accounts (atomic: Company lock, locking reads, no commit mid-request; `bengkel.md`). While it is set `mesin.kirim`
   refuses the BPT's machines (`mesin:nonaktif` in tunggal, `perangkat:nonaktif` from `perangkat.jaga` on the cloud), `akun_pemilik.simpan_user` takes only `aktif` 0 (audit `nonaktif`,
   judged after the Company lock by a locking read), and `akun.cek_login`/`tolak_sesi` refuse its owners and operators
