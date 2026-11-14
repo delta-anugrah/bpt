@@ -143,6 +143,22 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `aktivasi` path, the other doors (`/?cmd=`, v2, trailing slash, `/app?cmd=`), the throttle, no secret, body, sid or
   certificate in the log. Test helpers: `_sertifikat_uji()` (escaped PEM of a fresh self-signed P-256 certificate) and
   `_tanpa_saring()` (layer 0 off inside, for checks of the layers behind it).
+- **Site PCs** (`bpt/perangkat.py`, DocType `Perangkat Lokasi`, integrasi-lokasi Phase 2, started in Task 2.1): a PC at
+  a bengkel (`jenis` Mesin, account role Mesin BPT) or a SPBE plant (`jenis` SPBE, role `Gate SPBE`,
+  `perangkat.PERAN_SPBE`, made by `perangkat.pastikan` from `ensure_setup`, `desk_access` 0, no 2FA flag) is one row,
+  named `PL-.#####`, `in_create` (no New button). Tables: `JENIS` (kind -> role), `STATUS` (Menunggu aktivasi, Aktif,
+  Dicabut). Fields: `jenis`, `plant_floor`, `user` (its machine account), `status`, `kode_hash` and
+  `kode_berlaku_sampai` (the activation code's hash and expiry; never the code), `sidik` and `sidik_lama` with
+  `sidik_lama_sampai` (certificate fingerprint, the previous one valid for a grace window), `sertifikat_sampai`, and
+  what `lapor` stores: `terakhir_lapor`, `antrian`, `tertua`, `karantina`, `karantina_dialarm`, `versi_agen`; every
+  field `no_copy`. Identity is made in the cloud (the PC's key never leaves it). The only permission row is System
+  Manager read; a row changes only through `bpt.perangkat` (tambah, aktivasi, lapor, perpanjang, cabut), which set
+  `frappe.flags.bpt_perangkat`: the controller's `validate` and `on_trash` refuse every other insert, save or
+  delete, Administrator included ("Perangkat Lokasi hanya diubah oleh sistem.", the Status Replikasi pattern). Not
+  replicated: not in `skema.REPLIKA` or `ANAK` (`skema.kolom` refuses it), the copy holds the DocType empty and never
+  sees a PC. Check: `bench --site bpt.localhost execute bpt.perangkat._check` (meta, field list, permissions, not
+  sent, the role, the fence; inserts one row and rolls back). Phase 1's `aktivasi`, `lapor`, `perpanjang` stay stubs
+  until Tasks 2.2a and 2.3a.
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated
   DocType) must call `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and
   `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a
