@@ -558,7 +558,9 @@ def _akun_bengkel(company: str, pfs: list[str], operator: bool) -> list[str]:
 	company for a test must not lock itself out)."""
 	peran_ = (peran.PEMILIK, peran.OPERATOR) if operator else (peran.PEMILIK,)
 	daftar_ = sorted(r[0] for r in frappe.db.sql(SQL_AKUN_COMPANY, (peran_, company)))
-	pc = set(akun.PERAN_PC)  # a machine's and a SPBE PC's account (perangkat.JENIS), both follow the bengkel
+	# only a Mesin PC's account has a `bpt_mesin_bpt`; a SPBE PC's is empty (`perangkat.siapkan_spbe`), so it follows
+	# no bengkel (`perangkat.jaga` skips the check without a Plant Floor): only Cabut stops it
+	pc = set(akun.PERAN_PC)
 	daftar_ += sorted(u for (u,) in frappe.db.sql(SQL_MESIN_BPT, [tuple(pfs)]) if pc & _peran_kunci(u))
 	return [u for u in dict.fromkeys(daftar_) if u not in akun.BEBAS and akun.SYSMAN not in _peran_kunci(u)]
 

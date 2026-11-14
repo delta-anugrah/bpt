@@ -817,12 +817,13 @@ ANTRIAN_MAKS = 1000  # a queue longer than this
 HARI_TERTUA = 3  # an oldest queued item older than this
 DETIK_ALARM = 3600  # one alarm per PC per hour (Redis `bpt_perangkat_alarm:<nama>`); karantina rises alarm once
 SQL_ALARM = """
-	select p.name, p.jenis, p.karantina, f.bpt_kode,
+	select p.name, p.jenis, p.karantina, f.bpt_kode, s.kode as kode_spbe,
 		coalesce(p.terakhir_lapor, p.modified) < %(basi)s as basi,
 		p.antrian > %(antrian)s as antrian,
 		p.karantina > p.karantina_dialarm as karantina_naik,
 		p.tertua < %(tua)s as tua
 	from `tabPerangkat Lokasi` p left join `tabPlant Floor` f on f.name = p.plant_floor
+		left join `tabSPBE` s on s.name = p.spbe
 	where p.status = 'Aktif' and (
 		coalesce(p.terakhir_lapor, p.modified) < %(basi)s or p.antrian > %(antrian)s
 		or p.karantina > p.karantina_dialarm or p.tertua < %(tua)s)
@@ -865,7 +866,7 @@ def alarm() -> int:
 				continue
 			dipasang.append(kunci)
 			isi = ", ".join(kode for kode, kolom in ALASAN if p[kolom])
-			judul = f"PC {p.name} ({p.jenis}, {p.bpt_kode or '-'}): {isi}"
+			judul = f"PC {p.name} ({p.jenis}, {p.bpt_kode or p.kode_spbe or '-'}): {isi}"
 			for user in sorted(tujuan):
 				frappe.get_doc(
 					{
@@ -1526,6 +1527,14 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 	finally:
 		frappe.db.set_value("Plant Floor", pf, "bpt_kode", kode_asli)
 	assert baru and all("(Mesin, -)" in x.subject and "None" not in x.subject for x in baru), baru
+
+	# a SPBE PC has no Plant Floor: its subject names the SPBE's kode, not "-"
+	kode_spbe = frappe.db.get_value("SPBE", row(s.nama).spbe, "kode")
+	assert kode_spbe, "the test SPBE has no kode"
+	atur(s.nama, status="Aktif", terakhir_lapor=basi)
+	baru = jalankan(s.nama)[1]
+	assert baru and all(f"(SPBE, {kode_spbe})" in x.subject and "None" not in x.subject for x in baru), baru
+	atur(s.nama)
 
 	# alasan: each on a fresh row, the key cleared before each
 	for apa, kw, alasan in (
