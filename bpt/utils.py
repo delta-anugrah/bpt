@@ -194,10 +194,16 @@ def _check():
 		frappe.db.rollback()
 	# SPBE (Phase 4): its name, code and city are drawn on Data Kendaraan and replicated; refused on save, swept
 	assert "SPBE" in NAMA_FIELD and "kode" in TEKS_FIELD.get("SPBE", ()), "SPBE missing from NAMA_FIELD/TEKS_FIELD"
-	# a throwaway SPBE inside the rollback, so the probe never skips on a site without SPBE rows
-	spbe = frappe.get_doc({
-		"doctype": "SPBE", "kode": "CEK-UTILS-SPBE", "nama_spbe": "SPBE Uji", "mor": "MOR 1", "kota": "Kota",
-	}).insert(ignore_permissions=True).name
+	# a throwaway SPBE inside the rollback, so the probe never skips on a site without SPBE rows; the flag lets it
+	# past the copy's read-only fence (pasang_server.sh runs this check on onprem too)
+	lama = frappe.flags.bpt_replikasi
+	frappe.flags.bpt_replikasi = True
+	try:
+		spbe = frappe.get_doc({
+			"doctype": "SPBE", "kode": "CEK-UTILS-SPBE", "nama_spbe": "SPBE Uji", "mor": "MOR 1", "kota": "Kota",
+		}).insert(ignore_permissions=True).name
+	finally:
+		frappe.flags.bpt_replikasi = lama
 	frappe.db.sql("update `tabSPBE` set kota = %s where name = %s", ("Kota & Co", spbe))
 	assert ("SPBE", spbe) in nama_tidak_aman(), "nama_tidak_aman misses a stored SPBE kota"
 	frappe.db.rollback()
