@@ -485,17 +485,29 @@ bpt.bengkel.pasang = function (page) {
 		});
 	}
 
-	function cabut(nama) {
-		frappe.confirm(`Cabut PC ${esc(nama)}? Sertifikat dan kuncinya langsung ditolak.`, async () => {
-			try {
-				await panggil("bpt.perangkat.cabut", { nama });
-				galat();
-				frappe.show_alert({ message: "PC dicabut.", indicator: "green" });
-			} catch (e) {
-				galat(e);
+	// The button stays off from the click until the call ends (a double click must not ask twice); a "No" or a
+	// closed dialog gives it back
+	function cabut(nama, tombol) {
+		let jalan = false;
+		tombol.disabled = true;
+		frappe.confirm(
+			`Cabut PC ${esc(nama)}? Sertifikat dan kuncinya langsung ditolak.`,
+			async () => {
+				jalan = true;
+				try {
+					await panggil("bpt.perangkat.cabut", { nama });
+					galat();
+					frappe.show_alert({ message: "PC dicabut.", indicator: "green" });
+				} catch (e) {
+					galat(e);
+					tombol.disabled = false;
+				}
+				muat();
+			},
+			() => {
+				if (!jalan) tombol.disabled = false;
 			}
-			muat();
-		});
+		);
 	}
 
 	page.set_primary_action("Bengkel Baru", () => bengkelBaru(), "add");
@@ -506,7 +518,7 @@ bpt.bengkel.pasang = function (page) {
 			pemilik: () => formPemilik(b),
 			reset: () => resetPemilik(b),
 			pc: () => formPc(b),
-			cabut: () => cabut(this.dataset.pc),
+			cabut: () => cabut(this.dataset.pc, this),
 			nonaktifkan: () => aktifkan(b, false),
 			aktifkan: () => aktifkan(b, true),
 		})[this.dataset.a]?.();

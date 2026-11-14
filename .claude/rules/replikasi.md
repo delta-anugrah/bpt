@@ -165,8 +165,11 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `lapor-basi`, `antrian`, `karantina`, `antrian-tua` in that order, then one Redis key `bpt_perangkat_alarm:<nama>`
   (`DETIK_ALARM` 3600, set with nx: only the winner writes) and one Notification Log (type Alert, subject `PC <nama>
   (<jenis>, <bpt_kode>): <reasons>`) per enabled System Manager (own Has Role rows) plus Administrator once;
-  `karantina_dialarm` then follows `karantina`, so a quarantine alarms once per rise. `blokir` keeps Notification Log
-  on the bell. Check: `bpt.perangkat._check_umur` (alarm part).
+  `karantina_dialarm` is raised to `karantina` by `alarm` and lowered with it by `lapor` (`min`, under the row lock),
+  so a quarantine alarms once per rise, also after the agent drained it. The hour keys a run sets are deleted when it
+  fails (its logs are rolled back, so those PCs must alarm next run), the subject shows `-` for a BPT with no code.
+  `blokir` keeps Notification Log on the bell and Perangkat Lokasi is not blocked (module BPT), so a System Manager
+  opens the row from the bell. Check: `bpt.perangkat._check_umur` (alarm part, asserting on the test PCs' logs only).
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated
   DocType) must call `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and
   `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a
