@@ -338,14 +338,18 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
   lowercase, timestamps `isoformat()` with zone). `outbox.seq bigserial` (new migration).
 - `updated_at` on those writes = `clock_timestamp()` (section 3).
 - kind -> jenis: `visits` `visit`, `transactions` `transaksi`, `overrides` `override`, `unloading_params` `bongkar`,
-  `qc_samplings` `qc`, `vehicles` `kendaraan`, `companies` `perusahaan`, `documents` `dokumen`, `crews` `awak`. Other
-  kinds already in the outbox (`attempts`, `gate_events`, `checklists`) are not sent.
-- Hand-off: the agent connects as Postgres role `agen_lokasi` (unix socket, peer auth, no password) with `SELECT` on
-  `outbox` and `UPDATE (sent_at)` only. It reads `SELECT event_id, seq, kind, payload FROM outbox WHERE sent_at IS
-  NULL ORDER BY seq LIMIT 500`, inserts the rows into its own queue (ignore an `event_id` it holds), commits, then
-  sets `sent_at = now()` on them (meaning "handed to agen-lokasi"; unsent kinds get it too, without queueing). A crash
-  between the two re-reads the rows and the insert ignores them. Reading by `sent_at IS NULL`, not by a seq cursor,
-  is required: a bigserial value is taken at insert and committed later, so a cursor would skip it.
+  `qc_samplings` `qc`, `vehicles` `kendaraan`, `companies` `perusahaan`, `documents` `dokumen`, `crews` `awak`. The
+  edge-only kinds (`attempts`, `gate_events`, `checklists`) are no longer enqueued (their consumer, the spbe-gate
+  central, is gone); old unsent rows of them are marked sent by the migration.
+- Hand-off (pre-freeze edit 2026-11-14, before any implementation): the agent never touches PostgreSQL. spbe-edge
+  serves a loopback-only HTTP hand-off on `127.0.0.1:8471`, outside the web's `/api` proxy, with `Authorization:
+  Bearer <64 hex>` read from a token file (0600, path configurable). `GET /serah/v1/ambil?batas=1..500` returns
+  `{"baris": [{"event_id", "seq", "kind", "payload"}]}`: unsent rows (`sent_at IS NULL`) ordered by `seq`, `kind` =
+  the contract `jenis`, `payload` = the contract `data`. The agent inserts them into its own queue (ignoring an
+  `event_id` it holds), commits, then calls `POST /serah/v1/tandai {"event_ids": [...]}`, which sets `sent_at =
+  now()` (meaning "handed to agen-lokasi"), idempotent. Errors 401, 422, 503. A crash between the two takes the rows
+  again and the insert ignores them. Taking by `sent_at IS NULL` and marking by `event_id`, never by a seq cursor or
+  range, is required: a bigserial value is taken at insert and committed later, so a cursor would skip it.
 - First start (and after Task 4.1 ships on a PC with data): a one-off fill enqueues every existing row of the nine
   tables in this order: `companies`, `vehicles`, `crews`, `documents`, `visits`, `transactions`, `overrides`,
   `unloading_params`, `qc_samplings`.
