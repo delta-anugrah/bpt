@@ -119,12 +119,13 @@ PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 def ensure_setup():
 	"""Custom fields, workstation types and read access for BPT users. Safe to run again (install and migrate)."""
 	from bpt import mesin, perangkat
-	from bpt.replikasi import akun, pastikan_mode
+	from bpt.replikasi import akun, cocok, pastikan_mode
 
 	pastikan_mode()  # an unknown bpt_mode stops migrate before anything is written
 	akun.pastikan()  # the role Admin Pertamina; on a copy also 2FA for Pertamina's roles (replikasi/akun.py)
 	mesin.pastikan()  # the role Mesin BPT (bpt/mesin.py)
 	perangkat.pastikan()  # the role Gate SPBE (bpt/perangkat.py)
+	cocok.pastikan()  # the SPBE event DocTypes' date indexes for reconciliation (bpt/replikasi/cocok.py)
 	create_custom_fields(
 		{
 			"Plant Floor": [

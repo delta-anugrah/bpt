@@ -89,9 +89,12 @@ Field codes as in `mesin.kirim`: `<field>-wajib` (missing or null where required
    `spbe:harian-config`). Past it: `batas-harian` (temporary) before any write. `sudah` never counts.
 6. A unique clash or deadlock retries the item (4 tries in all), then `bentrok`; any other Frappe ValidationError
    is `validasi`; Frappe's messages are cleared.
-7. `data.updated_at` more than 5 minutes ahead of the cloud's clock: `waktu-depan` (temporary, never a permanent
-   code; the agent retries with backoff and raises its NTP alarm `jam-salah`, Review Focus 5). No lower bound
-   (master rows can be years old).
+7. `data.updated_at` or `data.created_at` more than 5 minutes ahead of the cloud's clock: `waktu-depan`
+   (temporary, never a permanent code; the agent retries with backoff and raises its NTP alarm `jam-salah`, Review
+   Focus 5). No lower bound on master rows (they can be years old). For `visit`, `transaksi` and `override` (the
+   event rows the copy reconciles per SPBE and day of `created_at`, bpt `cocok.HARIAN`): `created_at` more than 5
+   minutes after `updated_at`, or older than 10 years (`cocok.TAHUN_MAKS`), is `created_at-rentang` (permanent: a
+   row dated outside the reconciliation windows would never be compared; a PC with a dead clock battery).
 8. One audit line per batch in `logs/bpt.spbe.log` (`hasil`, `id`, `user`, `spbe`, `baru`, `sudah`, `tolak`, `ms`;
    never a payload). After the last commit, one realtime publish on the SPBE's doc room (Task 4.3).
 
@@ -327,7 +330,8 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
   `seq-tipe`, `seq-rentang`, `seq-ganda`, `jenis-wajib`, `jenis-tipe`, `jenis-rentang`, `data-wajib`, `data-tipe`
 - values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`,
   `samples-rentang`, `flags-rentang`, ...); `teks-tidak-aman` (any text with `<`, `>`, a control character or a lone
-  surrogate)
+  surrogate); `created_at-rentang` also for a `visit`, `transaksi` or `override` whose `created_at` is more than 5
+  minutes after its `updated_at` or older than 10 years (section 3 step 7)
 - apply: `id-spbe-lain`, `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
   40; an update of an existing row is fine), `validasi`
 

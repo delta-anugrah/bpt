@@ -67,6 +67,20 @@ def _harian(doctype: str) -> tuple[str, str] | None:
 
 
 HARIAN = tuple(dt for dt in PARTISI if _harian(dt))
+# indexes on the date-partitioned SPBE DocTypes: ringkasan's range reads (date), daftar's partition (place, date).
+# Retest Tabung has its own (mesin.INDEKS holds (plant_floor, tanggal)).
+INDEKS = ("bpt_cocok_tanggal", "bpt_cocok_tempat_tanggal")
+
+
+def pastikan() -> None:
+	"""Called by `setup.ensure_setup`: INDEKS on every HARIAN DocType but Retest Tabung. Idempotent."""
+	for dt in HARIAN:
+		if dt != "Retest Tabung":
+			tempat, tgl = _harian(dt)
+			frappe.db.add_index(dt, [tgl], INDEKS[0])
+			frappe.db.add_index(dt, [tempat, tgl], INDEKS[1])
+
+
 DAFTAR_MAKS = 5000  # most rows one daftar answers; the copy asks for a larger partition in no other way
 PANJANG_NAMA = 140  # Frappe's name column (varchar(140))
 JATAH_MAKS = 30.0  # seconds: the most one statement may run inside a budget (`tenggat`)
@@ -231,8 +245,8 @@ _SPBE = "UJI-COCOK"  # the checks' own SPBE
 
 def _isi_spbe(h: date) -> list[str]:
 	"""Test rows by SQL (the caller rolls back or deletes them): SPBE `_SPBE`, three visits created at the last
-	microsecond of `h`, the first of the day before and NULL, and one transaction on `h`. Returns the visits' names
-	in that order."""
+	microsecond of `h`, the first of the day before and NULL, and one transaction and one override on `h`. Returns
+	the visits' names in that order."""
 	assert not frappe.db.exists("SPBE", _SPBE), f"SPBE {_SPBE} exists; remove it first"
 	frappe.db.sql(
 		"insert into `tabSPBE` (`name`, `kode`, `nama_spbe`, `mor`, `creation`, `modified`) "
@@ -247,16 +261,20 @@ def _isi_spbe(h: date) -> list[str]:
 			"`modified`) values (%s, %s, %s, %s, 'B 1 UJI', now(), now())",
 			(n, _SPBE, t, t or _akhir(h)),
 		)
-	frappe.db.sql(
-		"insert into `tabTransaksi SPBE` (`name`, `spbe`, `created_at`, `updated_at`, `creation`, `modified`) "
-		"values ('00000000-0000-4000-8000-0000c0c0c0f0', %s, %s, %s, now(), now())",
-		(_SPBE, h, h),
-	)
+	for dt, n in (
+		("Transaksi SPBE", "00000000-0000-4000-8000-0000c0c0c0f0"),
+		("Override SPBE", "00000000-0000-4000-8000-0000c0c0c0f1"),
+	):
+		frappe.db.sql(
+			f"insert into `tab{dt}` (`name`, `spbe`, `created_at`, `updated_at`, `creation`, `modified`) "
+			"values (%s, %s, %s, %s, now(), now())",
+			(n, _SPBE, h, h),
+		)
 	return nama
 
 
 def _hapus_spbe() -> None:
-	for dt in ("Kunjungan SPBE", "Transaksi SPBE"):
+	for dt in ("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"):
 		frappe.db.sql(f"delete from `tab{dt}` where `spbe` = %s", _SPBE)
 	frappe.db.sql("delete from `tabSPBE` where `name` = %s", _SPBE)
 
@@ -394,7 +412,22 @@ def _check():
 		assert set(milik(ringkasan(h, h))) == {kh, kn}, milik(ringkasan(h, h))
 		s2 = ringkasan(kemarin, h)
 		assert set(milik(s2)) == {kh, kk, kn} and all(n == 1 for n, _ in milik(s2).values()), milik(s2)
-		assert set(milik(s2, "Transaksi SPBE")) == {kh}, milik(s2, "Transaksi SPBE")
+		for dt in ("Transaksi SPBE", "Override SPBE"):
+			assert set(milik(s2, dt)) == {kh}, milik(s2, dt)
+		# the HARIAN SPBE DocTypes' queries read cocok.INDEKS (made by `pastikan` on migrate), never a full scan
+		for dt in HARIAN[1:]:
+			for sql, param, indeks in (
+				(  # ringkasan's WHERE
+					f"select count(*) from `tab{dt}` a where (a.`created_at` between %s and %s or a.`created_at` is null)",
+					(h, _akhir(h)),
+					INDEKS[0],
+				),
+				(f"select count(*) from `tab{dt}` a where {urai(dt, kh)[0]}", urai(dt, kh)[1], INDEKS[1]),
+			):
+				baris = frappe.db.sql("explain " + sql, param, as_dict=True)
+				assert all(b["type"] != "ALL" for b in baris) and indeks in (
+					baris[0]["possible_keys"] or ""
+				), f"{dt}: {sql} does not use {indeks} (run migrate): {baris}"
 		assert milik(ringkasan(h, h, hanya=HARIAN)) == milik(ringkasan(h, h)), "hanya=HARIAN differs"
 		for k, n in ((kh, k_hari), (kk, k_kemarin), (kn, k_null)):
 			assert list(daftar(KJ, k)) == [n], (k, daftar(KJ, k))
@@ -474,8 +507,8 @@ def _cek_waktu(tenggat: float | None) -> None:
 def _ringkasan_awan(pesan, dari: date, sampai: date, hanya: tuple[str, ...]) -> dict[str, dict[str, list]]:
 	"""The cloud's summary, checked for shape: only `REPLIKA` DocTypes, keys of each DocType's partition shape
 	(a `HARIAN` key's day inside [dari, sampai], or empty for NULL), values `[count >= 0, 16 lowercase hex]`. A
-	missing DocType counts as empty (so the collapse rule sees it). Anything else raises `_Tolak("ringkasan-bentuk")`. Returns the
-	DocTypes in `hanya` only."""
+	missing DocType counts as empty (so the collapse rule sees it). Anything else raises
+	`_Tolak("ringkasan-bentuk")`. Returns the DocTypes in `hanya` only."""
 	r = pesan.get("ringkasan") if isinstance(pesan, dict) else None
 	if not isinstance(r, dict):
 		raise _Tolak("ringkasan-bentuk")
@@ -637,8 +670,8 @@ def cocokkan(
 ) -> dict:
 	"""Reconcile the copy with the cloud (§6.4): compare the per-partition content hashes (the `HARIAN` DocTypes for
 	`dari`..`sampai` and their NULL-date rows; with `utuh` the other DocTypes whole too), then for every partition
-	that differs compare names and row hashes, fetch what is missing or different (`ambil`, validated like a page) and upsert it
-	(`simpan`), one transaction per partition, committed. Names only the copy has are reported in `lebih`, never
+	that differs compare names and row hashes, fetch what is missing or different (`ambil`, validated like a page)
+	and upsert it (`simpan`), one transaction per partition, committed. Names only the copy has are reported in `lebih`, never
 	deleted.
 
 	Holds the puller's lock the whole time (no page applied while repairing); waits `tunggu` seconds for it, then

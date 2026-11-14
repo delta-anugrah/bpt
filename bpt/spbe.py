@@ -32,7 +32,7 @@ VERSI = 1
 BATAS_KEJADIAN = 500  # items per batch
 BATAS_PANGGIL = 60  # calls per JENDELA s per account (site config `bpt_spbe_batas_panggil`)
 BATAS_HARIAN = 20000  # `baru` per SPBE per day (site config `bpt_spbe_batas_harian`)
-MENIT_MAJU = 5  # `updated_at` further ahead of the cloud's clock is `waktu-depan`
+MENIT_MAJU = 5  # `updated_at` or `created_at` further ahead of the cloud's clock is `waktu-depan`
 JENDELA = 60
 DETIK_HARIAN = 172800  # the daily counter's key outlives its day
 SEQ_MAKS = 9007199254740991
@@ -338,6 +338,15 @@ def _periksa(k) -> dict:
 			nilai[GANTI_NAMA.get(kunci, kunci)] = _nilai(kunci, x, s)
 	if jenis == "dokumen" and nilai["valid_to"] <= nilai["valid_from"]:
 		raise _Tolak("valid_to-rentang")
+	from bpt.replikasi import cocok
+
+	if JENIS[jenis] in cocok.HARIAN:
+		# the copy reconciles these per day of created_at, only within its windows (today back, TAHUN_MAKS years):
+		# a row dated outside them would never be compared (a dead clock battery); ahead of now is waktu-depan
+		c = nilai["created_at"]
+		lama = frappe.utils.add_years(frappe.utils.now_datetime(), -cocok.TAHUN_MAKS)
+		if c > nilai["updated_at"] + timedelta(minutes=MENIT_MAJU) or c < lama:
+			raise _Tolak("created_at-rentang")
 	return {
 		"event_id": ev,
 		"seq": seq,
@@ -526,7 +535,7 @@ def proses(jaga: frappe._dict, kejadian: list) -> list[dict]:
 			jadi, alasan = "tolak", "tunda"
 		elif "tolak" in d:
 			jadi, alasan = "tolak", d["tolak"]
-		elif d["updated_at"] > depan:
+		elif max(d["updated_at"], d["nilai"]["created_at"]) > depan:
 			jadi, alasan = "tolak", "waktu-depan"
 		elif harian >= jaga.harian:
 			jadi, alasan = "tolak", "batas-harian"
@@ -1156,6 +1165,13 @@ def _uji_kirim(akun: list):
 		(contoh("qc", visit_id=vid, samples=[]), "samples-rentang"),
 		(contoh("qc", visit_id=vid, samples=[{"weight_kg": 0, "leak_ok": True}]), "samples-rentang"),
 		(contoh("qc", visit_id=vid, samples=[{"weight_kg": 1, "leak_ok": 1}]), "samples-tipe"),
+		# created_at of an event row (cocok.HARIAN): within the copy's reconciliation windows, not after updated_at
+		(contoh("visit", created_at=iso(kini - timedelta(days=3662))), "created_at-rentang"),
+		(contoh("transaksi", created_at=iso(kini - timedelta(days=3662))), "created_at-rentang"),
+		(contoh("override", created_at=iso(kini - timedelta(days=3662))), "created_at-rentang"),
+		(contoh("perusahaan", created_at=iso(kini - timedelta(days=3662))), "baru"),  # a master: no bound
+		(contoh("visit", created_at=iso(kini + timedelta(minutes=5))), "created_at-rentang"),  # updated_at -1 min
+		(contoh("visit", created_at=iso(kini + timedelta(minutes=3))), "baru"),  # within MENIT_MAJU of updated_at
 	]
 	for item, harap in kasus:
 		assert kode([satu(ja, item)]) == [harap], (item["jenis"], harap, satu(ja, lagi(item)))
@@ -1181,6 +1197,13 @@ def _uji_kirim(akun: list):
 	assert kode(proses(ja, depan)) == ["waktu-depan", "tunda", "tunda"]
 	assert jumlah() == n, "a batch after waktu-depan wrote rows"
 	assert satu(ja, contoh("perusahaan", updated_at=iso(kini + timedelta(minutes=4))))["hasil"] == "baru"
+	# created_at ahead of the clock is waktu-depan too (a PC clock ahead), for an event row and a master alike
+	t6 = iso(kini + timedelta(minutes=6))
+	ahead = [contoh("visit", created_at=t6, updated_at=t6), contoh("perusahaan", created_at=t6), contoh("awak")]
+	n = jumlah()
+	assert kode(proses(ja, ahead)) == ["waktu-depan", "tunda", "tunda"]
+	assert kode(proses(ja, ahead[1:2])) == ["waktu-depan"]
+	assert jumlah() == n, "a created_at ahead of the clock wrote rows"
 	# tunda wins over a permanent code after the first temporary one (contract 3.3); before it the code stays
 	f1 = contoh("perusahaan", photo_ref="x")
 	dep = contoh("perusahaan", updated_at=iso(kini + timedelta(minutes=6)))
