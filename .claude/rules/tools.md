@@ -202,8 +202,9 @@ ports) or fix the script.
   address, not 127.0.0.1, as the client's ip: that is the peer nginx sees) and `GERBANG=nginx tools/e2e_salinan.sh uji <f>`.
   The upstream is the bench on `host.docker.internal:8001`, fixed in `nginx_lokal.sh`: leave `WEB` at its default in
   nginx mode (it steers the script's own browser and API calls and the machine posts of checks 8 and 10, which go
-  straight to the bench, never through nginx: the main vhost never serves `mesin.kirim` and the `mesin.<domain>` block
-  is not built, `.claude/rules/replikasi.md` P4 Still open), and `bench start` must run, with its Redis cache (13001): a
+  straight to the bench, never through nginx: the main vhost never serves `mesin.kirim`, and the `mesin.<domain>` block
+  is not part of this e2e: its config source exists (`deploy/nginx/bpt-mesin.conf.in`) and `tools/nginx_lokal.sh ... --perangkat` with
+  `tools/uji_gerbang_mesin.sh` is its harness, `.claude/rules/replikasi.md` Device host layer 0), and `bench start` must run, with its Redis cache (13001): a
   dead cache makes `tarik` answer 500 (`sumber:500 http`, `muat_awal` gagal) and a dead web server a 502
   (`sumber:502 http`). A `ca_replikasi.sh cabut` run (the revocation timing in replikasi.md) revokes that folder's
   `klien-onprem`, so the next nginx run needs a fresh folder. Check 7 needs `npm ci` in this checkout's `tools/` (a new worktree has no `node_modules`).

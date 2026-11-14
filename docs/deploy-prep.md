@@ -182,13 +182,17 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   read from `X-BPT-IP`. That header is trusted only together with `bpt_mesin_gerbang`.
 - `bpt_mesin_gerbang` (a random secret, at least 32 characters; **required whenever `bpt_mesin` is 1, in tunggal
   and sumber alike, with no opt-out**, else every machine call is refused `mesin:gerbang-config`): nginx's `mesin.<domain>` server block must overwrite
-  `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (to be built; not in P4's gate, `.claude/rules/replikasi.md` P4 Still open). When it is set, every machine call must carry
+  `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (the config source and local harness are built, `deploy/nginx/bpt-mesin.conf.in`; not installed on the droplet yet, `deploy/droplet/README.md` "Host mesin", `.claude/rules/replikasi.md` P4 Still open). When it is set, every machine call must carry
   it; when a machine has an IP list and it is not set, or it is malformed (not a string of 32+), machine calls are
-  refused (fail closed). The main vhost must not forward either header, and must keep refusing `Authorization`.
+  refused (fail closed). The app's device layer 0 (`bpt/perangkat_gerbang.py`) judges it first and answers `0m:gerbang-config`
+  or `0m:gerbang`, before the machine gate's own `mesin:gerbang-config` / `mesin:gerbang`. The main vhost must not forward either header, and must keep refusing `Authorization`.
 - `bpt_mesin_batas_panggil` (optional, default 60): calls per 60 s per machine account, a positive integer (or its
   digits as a string); a bool, float or anything else refuses every machine call (fail closed). Over it: 429.
-- nginx (not built yet, `.claude/rules/replikasi.md` P4 Still open): its own hostname `mesin.<domain>` and a server block that forwards one path only,
-  `POST /api/method/bpt.mesin.kirim` (everything else 404 or 444), with the two overwritten headers above, TLS, and
+- nginx (config source built, droplet install open, `.claude/rules/replikasi.md` P4 Still open): its own hostname `mesin.<domain>` and a server block
+  (`deploy/nginx/bpt-mesin.conf.in`, `render.py mesin`) that forwards five paths only, each POST to a fixed upstream path:
+  `bpt.mesin.kirim`, `bpt.spbe.kirim`, `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi`
+  (everything else 404), with the two overwritten headers above plus `X-BPT-Sertifikat` (the verified client
+  certificate from the device CA; `mesin.kirim` is refused by layer 0 without a PEM-shaped one, `0m:sertifikat`), TLS 1.3, and
   `client_max_body_size 1m`. The main vhost never serves `kirim` to machines. The machine path stays off until
   `bpt_mesin` is `1`; set it on the cloud (tunggal or sumber) site only, never on the copy. Dev check:
   `tools/e2e_salinan.sh uji` step 8. The dev check posts straight to the bench, also with `GERBANG=nginx`.
@@ -202,7 +206,7 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   of that reason says `ditahan`: how many were held back); the batch line in
   `bpt.mesin.log` also counts `tabung_baru` (new cylinders). `Retest Tabung.id_mesin` is stored only by `kirim`.
 - Limits: at most 200 retests per batch and a 1 MB body (`mesin.BODY_MAKS`); nginx's `mesin.<domain>` block needs
-  `client_max_body_size 1m` too (to be built; not in P4's gate), because Frappe parses the body before `kirim` sees its size.
+  `client_max_body_size 1m` too (set in `deploy/nginx/bpt-mesin.conf.in`; not installed on the droplet yet), because Frappe parses the body before `kirim` sees its size.
 - What a vendor sees: 200 with `{versi, id, hasil}` (one `baru`/`sudah`/`tolak` + code per retest), 417 "Parameter
   tidak valid. ID" (batch shape), 417 "Gagal memproses. ID" (unexpected error: only the retest in flight is rolled
   back, the earlier ones were committed one by one and stay, so a resend answers `sudah` for them; a deadlock is

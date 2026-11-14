@@ -386,6 +386,8 @@ The device host's nginx block exists as a config source (`deploy/nginx/bpt-mesin
 - The five include files beside it: `mesin-server.{crt,key}`, `perangkat-rantai.crt`, `perangkat-crl.pem` and
   `mesin-gerbang.conf` (exactly `set $bpt_gerbang_mesin "<48 hex>";`).
 - `bpt_mesin_gerbang` on the cloud must equal `mesin-gerbang.conf`'s value; write it from a 0600 file, never on a command line.
+  Set it before `bpt_mesin` is switched on: with it on, `mesin.kirim` also needs the `X-BPT-Sertifikat` header this host
+  sends (a PEM-shaped client certificate), else the app's layer 0 refuses it (`0m:gerbang-config`, `0m:gerbang`, `0m:sertifikat`).
 - The code bundle `render.py` reads must also hold `bpt/perangkat_gerbang.py`, `bpt/mesin.py`, `bpt/spbe.py` and `bpt/perangkat.py`.
 
 ## Remove after the demo (deletes the demo's data)

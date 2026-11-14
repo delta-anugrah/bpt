@@ -91,6 +91,10 @@ Check every change against the bypass classes found so far:
     `cmd` field and resumes a `sid` field (query or body) before it looks at the path, and before the user is known,
     so a Guest `cmd` or a Desk `sid` skips 4b and `_jaga`; layer 0 (`sumber.saring_gerbang`, before_request) must
     stay right after `tembolok.pasang` and judge every request with `X-BPT-Gerbang`, a gate path or a `METODE` call.
+    The device host has the same layer 0: `perangkat_gerbang.saring` (third in before_request, keyed on
+    `X-BPT-Gerbang-Mesin`, `METODE` = `mesin.kirim`, `spbe.kirim`, `perangkat.lapor/perpanjang/aktivasi`). Check that it
+    judges a `METODE` call by any spelling (`cmd`, v2, trailing slash), refuses `cmd`, `sid` and a session, and that
+    `perangkat_gerbang.sidik()` (of `X-BPT-Sertifikat`) is trusted only on a request layer 0 passed.
 16. Copy fence (`replikasi/kunci.py`): a write path that skips `kunci.tolak_tulis` events (`doc_events` `"*"`, all six),
     a File attach that bypasses `BerkasKunci`, `flags.ignore_validate` or `ignore_permissions` reaching a replicated DocType,
     the Asisten or stock/DO reachable on the copy.
@@ -105,10 +109,12 @@ Check every change against the bypass classes found so far:
     The first-sign-in QR (`_qr_login`, wraps `get_verification_obj`) hands the OTP secret only after the password, only
     to an unenrolled user `_boleh_daftar` passes (no forbidden role, machine or expired temporary password; allowed IPs and login hours pass).
 19. Machine accounts (`bpt/mesin.py`, `auth._saring_mesin`): anything a Mesin BPT token reaches beyond
-    `bpt.mesin.kirim` (another method, REST, a page or file, `cmd` spellings); a cookie session, Basic, another user's
+    `bpt.mesin.kirim` (another method, REST, a page or file, `cmd` spellings; the other device-host doors `bpt.spbe.kirim`
+    and `bpt.perangkat.lapor/perpanjang/aktivasi` too: a machine token must not reach them beyond what
+    `perangkat_gerbang` allows); a cookie session, Basic, another user's
     key or a `Frappe-Authorization-Source` other than User (`blokir.tolak` refuses that header for everyone); a machine
     holding any role besides Mesin BPT; `X-BPT-IP` trusted without the `X-BPT-Gerbang-Mesin` secret
-    (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block will overwrite (to be built; not in P4's gate); `mesin.buat_mesin` or `mesin.siapkan_mesin`
+    (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block overwrites (config source built, Device host layer 0 in `replikasi.md`; droplet install open); `mesin.buat_mesin` or `mesin.siapkan_mesin`
     whitelisted, or either taking over a real account (the whitelisted `bengkel.buat_mesin`/`ganti_kunci` are fine only
     behind `bengkel._jaga`: mode sumber, a System Manager by its own Has Role rows; a create that rotates, or a rotation
     that re-opens a deactivated bengkel, is a finding); a machine of a deactivated BPT (`Plant Floor.bpt_nonaktif`)
