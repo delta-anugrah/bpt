@@ -78,6 +78,23 @@ ports) or fix the script.
   device layer 0 (`bpt/perangkat_gerbang.py`) wants a PEM-shaped one on `kirim`, and on the cloud the device check
   (`perangkat.jaga`) wants the PC's own leaf (`<pc dir>/sertifikat.pem`). It commits real rows: the docstring has the cleanup commands (only `TIRUAN` rows). On this Mac:
   `--url http://127.0.0.1:8001 --host bpt.localhost`. TLS is always verified.
+- `node kendaraan_desk.mjs`: Data Kendaraan in real Desk (needs `bench start` with socketio and seed_demo's users; Phase 4
+  Task 3). bpt.localhost is tunggal, where `spbe.kirim` is refused, so it fills SPBE-UJI1 (MOR 1) and SPBE-UJI3 (MOR 3)
+  with `bench execute bpt.spbe.isi_uji` (rows stay). Pertamina picks SPBE-UJI3: a visit stored meanwhile shows within
+  5 s without a reload, then reads "Selesai" after `isi_uji(perbarui=1)`; mor3 lists MOR 3 only and `spbe.data` for
+  SPBE-UJI1 is empty; the SMD owner has no icon and gets "not found"; on cloud.localhost as Administrator the Bengkel
+  page's "Tambah PC SPBE" and a row's "Tambah PC" with jenis SPBE show the SPBE field (closed with Batal, nothing made).
+  Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
+- `python3.14 tools/spbe_tiruan.py --url <site> --kunci <key file> [--host name] [--gerbang-file f] [--n 3] [--perbarui]
+  [--ulang] [--basi] [--seed 1] [--ca pem]`: a fake PC SPBE (standard library, `mesin_tiruan.py`'s HTTP helpers) posting
+  to `bpt.spbe.kirim` on the cloud: per visit a `perusahaan` (name with `&` and a quote), a `kendaraan`, a `visit`
+  IN_SITE and a `bongkar`; `--perbarui` adds the visit COMPLETED; `--ulang` resends the last run (`sudah`); `--basi`
+  resends the last run's first visit IN_SITE with a higher `seq` (after a `--perbarui` run: `sudah`, Review Focus 1).
+  `<key file>.sertifikat` goes as `X-BPT-Sertifikat`; state in `<key file>.keadaan.json`. Key and certificate from an
+  activated PC (`pc_tiruan.py`) or `bench --site cloud.localhost execute bpt.spbe.siapkan_uji --kwargs "{'kode':
+  'UJI-SPBE1', 'mor': 'MOR 3', 'keluar': '<new file>'}"` (mode sumber, `sumber.cek_gerbang_boleh`; after
+  `perangkat._uji_siapkan` its row and SPBE are listed for `_uji_bersihkan`). Exit 1 on a `tolak` or HTTP other than
+  200, 2 on bad arguments. `seq` is epoch seconds: the DocTypes' `seq` is a 32-bit Int.
 - `tools/ca_replikasi.sh init|server|klien|cabut|crl|uji|sidik|periksa` (P4): the PRIVATE CA behind the real nginx mTLS
   gate (unlike `ca_dev.sh`, with an `openssl ca` database, so it revokes and publishes a CRL). Folder (0700, keys 0600,
   never inside a git repo): `ca.{key,crt}` (CN `BPT Replikasi CA`, 825 days, pathlen 0), `server-<host>.{key,crt}`
@@ -165,7 +182,8 @@ ports) or fix the script.
   SPBE certificate: 403, audit `perangkat:sidik`), `tanpa cert` (403 from nginx), `jenis lain` (a Mesin code as
   SPBE: 403, then as Mesin: ok), `cabut` (`bench execute bpt.perangkat.cabut`: Dicabut, `lapor` 401, `mesin_tiruan`
   exit 1), `bersihkan` (`_uji_bersihkan`: the listed PC rows and their accounts, then the listed test SPBEs and the
-  SPBE data stored for them, the `bpt_spbe_*` counters, the old config back; also on EXIT).
+  SPBE data stored for them, the test SPBEs' `bpt_spbe_*` counters (`bpt_spbe_batas:spbe-uji-*`,
+  `bpt_spbe_harian:UJI-*` only: a shared cloud's real caps stay), the old config back; also on EXIT).
   The retests stay. nginx lets aktivasi through 6 a minute (burst 5), so the script spaces its activations 11 s
   apart (about 3 minutes in all); leave a minute between runs. Last line `uji_perangkat: semua lulus`, exit 1 on a
   failure, 2 on usage; never prints a secret. The bench helpers (`perangkat._uji_siapkan`, `_uji_tambah`,

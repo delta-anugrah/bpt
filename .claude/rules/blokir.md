@@ -19,8 +19,8 @@ List) but out of reach, for everyone including Administrator. To make something 
 - `_sembunyikan_ikon` gives every non-bpt Desktop Icon `roles` = System Manager (server-side for non-admins) and
   `hidden` = 1 (Administrator), except `IKON`. Desktop: BPT (Max and Pertamina), Laporan and Alokasi (bpt's own;
   owners, operators and Pertamina), Manufacturing and Stock (Paket Max only), System, Users (CLAUDE.md, Packages), and Vehicle Data
-  ("Data Kendaraan", bpt's own placeholder: greyed, no click, no route; owners, operators, Pertamina, Pertamina MOR and System
-  Manager; `brand.md`).
+  ("Data Kendaraan", bpt's own: the Data Kendaraan sidebar, in `SIDEBAR_TETAP`, with the page `data-kendaraan` and the SPBE
+  list; Pertamina, Pertamina MOR and System Manager only, never owners or operators; CLAUDE.md, Navigation).
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,
   DO, stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
 - **`bpt/blokir.py`** makes everything else unreachable, in three layers:

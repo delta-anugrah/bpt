@@ -253,17 +253,28 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   "Gagal memproses. ID". `proses`: every item through `periksa_kejadian` (exact types per `SPEK`/`UMUM`, `GANTI_NAMA`
   `flags` -> `penanda`, `name` -> `nama`; `site_id` ignored; any other key `field-asing`; text with `<`, `>`, a control
   character, U+2028/9 or a lone surrogate `teks-tidak-aman`; writes nothing), `event_id-ganda`/`seq-ganda`, then
-  ascending `seq`: after the first temporary code (`SEMENTARA`) every later item `tunda`; `updated_at` more than
+  ascending `seq`: after the first temporary code (`SEMENTARA`) every later item `tunda`, also one `periksa` refused
+  (contract 3.3: not looked at; an item without a usable `seq` sorts first and keeps its permanent code); `updated_at` more than
   `MENIT_MAJU` 5 minutes ahead `waktu-depan`; the day's Redis count (`bpt_spbe_harian:<spbe>:<date>`) at the cap
   `batas-harian`; else an upsert by `data.id` in its own savepoint (`mesin._simpan`'s retry: `bentrok` after
   `mesin.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; a stored
   `(updated_at, seq)` equal or newer `sudah`. `bongkar`/`qc` are `Langkah Kunjungan` rows of this SPBE's visit
-  (`induk-tidak-ada` otherwise), compared per `id_sumber`; the parent's `updated_at`/`seq` stay. Any `baru`:
+  (`induk-tidak-ada` otherwise), compared per `id_sumber`, at most `LANGKAH_MAKS` 50 per visit (a new row past it
+  `langkah-penuh`, permanent; an update of a held row applies: one record must stay far under the copy's `UKURAN_MAKS`,
+  else `tarik` answers `terlalu-besar` for ever); the parent's `updated_at`/`seq` stay. Known gap: `seq` is stored in a
+  32-bit Int column while the contract allows up to 2^53, so a `seq` above 2147483647 is `validasi`. Any `baru`:
   `utils.publish_spbe(spbe)` (event `bpt_spbe` on the SPBE's doc room, after commit). One audit line per batch in
   `logs/bpt.spbe.log`, never a payload. Writes are Documents only (`log._check` has no entry for it). Checks:
   `bpt.spbe._check` (read only: the tables against the contract's section 4 and the DocTypes) and
   `bpt.spbe._check_kirim` (rolled back: `proses` with hand-made `jaga` dicts, then `kirim` in tunggal and on a faked
-  sumber); `tools/uji_perangkat.sh`'s `spbe` step posts a real batch.
+  sumber); `tools/uji_perangkat.sh`'s `spbe` step posts a real batch. **Data Kendaraan** (Task 3): `spbe.data(spbe)` (GET;
+  System Manager, Pertamina, Pertamina MOR, else "Tidak diizinkan."): every read through `frappe.get_list`, so the
+  MOR hooks scope it; an unreadable `spbe` answers the same shape with `pilih` None and empty lists; overrides joined by
+  the visit's `in_attempt_id`/`out_attempt_id`. The copy refreshes it too: `salinan.terapkan`'s result carries `spbe`
+  (written SPBE rows and the `spbe` of written `peran.SPBE_DATA` rows, filled in `tulis_rekaman`), and `setelah_commit`
+  calls `utils.publish_spbe` once per name. Checks `bpt.spbe._check_data`, `salinan._check_terapkan` (step 1b),
+  `tools/kendaraan_desk.mjs`. Dev helpers (bench only): `spbe.siapkan_uji` (cloud) and `spbe.isi_uji` (tunggal),
+  `tools/spbe_tiruan.py` (`tools.md`).
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated
   DocType) must call `log.catat`/`catat_banyak` right after. `log.tulis_tak_tercatat()` scans `bpt/**` and
   `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a
@@ -388,9 +399,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `struktur`, `peran.sinkron()` + `alokasi.sinkron()` in the page's transaction (a crash between two commits must
   not leave an old MOR/company User Permission open: fail closed); last `kursor` = `urutan_terakhir` and `data_per`
   = the page's `waktu_server`, `tanda_kursor` = the page's `tanda`, and a spent `izin_arsip` cleared, via `tulis_status`. Returns
-  `rekaman` {doctype: names}, `hapus`, `ganti_nama`, `plant_floor` (BPTs to publish, old and new) and `struktur`
-  (a Plant Floor or Workstation was written, renamed or archived). `setelah_commit(hasil)` writes nothing: it clears
-  the document caches and calls `utils.publish` once per BPT (sent at the next commit, `after_commit`). Every refusal
+  `rekaman` {doctype: names}, `hapus`, `ganti_nama`, `plant_floor` (BPTs to publish, old and new), `spbe` (SPBEs to
+  publish) and `struktur` (a Plant Floor or Workstation was written, renamed or archived). `setelah_commit(hasil)`
+  writes nothing: it clears the document caches and calls `utils.publish` once per BPT and `utils.publish_spbe` once
+  per SPBE (sent at the next commit, `after_commit`). Every refusal
   is `periksa.HalamanDitolak` with a short `alasan`.
 - `Status Replikasi` and `Arsip Replikasi` keep DocType-level `read_only` at 0: Frappe drops a `read_only` DocType from
   `boot.user.can_read`, so `/desk/status-replikasi` and `/desk/arsip-replikasi` were "not found" even for Administrator
