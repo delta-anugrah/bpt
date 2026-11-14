@@ -139,3 +139,14 @@ on the diff.
     Pertamina reads and writes every row, a MOR user its MOR's, an owner or operator reads its own BPT's row only
     (`alokasi._lingkup`). On the cloud (mode sumber) nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
     replays it.
+  - A child row is judged by its parent (leak hunt 2026-11-14). Frappe's `has_child_permission` reads `parent_doc`,
+    which a row loaded on its own lacked, so `frappe.client.get` of another BPT's Jejak Proses Tabung or another
+    company's Tabung Dikirim passed on the parent DocType's read alone; both controllers' `load_from_db` now set it
+    (`utils.muat_induk`). For every other child table (ERPNext's Delivery Note Item, Packed Item, Stock Entry
+    Detail, ...) and for a name passed as `doc` (Frappe turns it into a `_dict`, whose missing `parent_doc` is None,
+    so `frappe.client.has_permission`/`frappe.realtime.has_permission` were an oracle), `saring` refuses a request
+    whose candidate DocType (`doctype`, or any `doc`'s, as `get_docinfo` judges `doc`) is a table (`frappe.is_table`)
+    on the single-record doors `ANAK_METODE` (`frappe.client.get`, `has_permission`, `get_doc_permissions`,
+    `load.getdoc`, `get_docinfo`, `realtime.has_permission`) and `ANAK_API` (v1 `/api/resource/<child>/<name>`, v2
+    `/api/v2/document/<child>/<name>` and `/copy`), for every user but `_bebas` ones. Desk reads child rows only
+    through the parent form, and lists with `parent=` stay open. `peran._cek_anak` replays it.

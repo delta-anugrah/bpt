@@ -88,6 +88,16 @@ NAMA_FIELD = {"Workstation": "workstation_name", "Plant Floor": "floor_name", "W
 TEKS_FIELD = {"Plant Floor": ("bpt_kode",)}
 
 
+def muat_induk(doc) -> None:
+	"""A child row loaded on its own (`frappe.get_doc(child, name)`: frappe.client.get, /api/resource) gets its parent
+	as `parent_doc`. Frappe's `has_child_permission` judges the row by `parent_doc`, which a standalone child lacks, so
+	it checked the parent DocType only and any reader of Retest Tabung or Delivery Note opened another tenant's Jejak
+	or Tabung Dikirim row by name (leak hunt 2026-11-14). Called from those controllers' `load_from_db`; an orphan row
+	fails to load."""
+	if doc.parenttype and doc.parent:
+		doc.parent_doc = frappe.get_lazy_doc(doc.parenttype, doc.parent)
+
+
 def _tolak_html(nilai):
 	if nilai and any(c in nilai for c in NAMA_HTML):
 		frappe.throw(f"Nama tidak boleh memakai karakter { ' '.join(NAMA_HTML) }.", title="Nama tidak valid")
