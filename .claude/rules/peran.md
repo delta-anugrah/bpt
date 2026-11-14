@@ -160,5 +160,10 @@ on the diff.
     whose candidate DocType (`doctype`, or any `doc`'s, as `get_docinfo` judges `doc`) is a table (`frappe.is_table`) on the single-record doors `ANAK_METODE` (`frappe.client.get`, `has_permission`,
     `get_doc_permissions`, `load.getdoc`, `get_docinfo`, `realtime.has_permission`) and `ANAK_API` (v1
     `/api/resource/<child>/<name>`, v2 `/api/v2/document/<child>/<name>` and `/copy`); Desk reads child rows only
-    through the parent form, and lists with `parent=` stay open. `peran._cek_anak` replays it (leak hunt 2026-11-14). `peran._cek_spbe` and
+    through the parent form, and lists with `parent=` stay open. The print doors too: `saring`'s print block refuses
+    any table DocType a print request names (`_dt_cetak`: `doctype`, `doc`, a JSON doc's `doctype` and every key of
+    download_multi_pdf's `{doctype: [names]}`; `/printview` answers Frappe's 404 page, the methods `TOLAK`), and
+    `cetak._bukan_anak` refuses a table in `cetak.pdf` and `_banyak` as a second layer (a Paket Max owner printed
+    another company's Delivery Note Item). `peran._cek_anak` replays it (leak hunt 2026-11-14), the prints as the MBD
+    operator and owner, and Pertamina's Jejak row by `frappe.client.get`. `peran._cek_spbe` and
     `_cek_spbe_pintu` replay lists, counts, get_value, the doc rooms, `frappe.has_permission` and `frappe.client.get`.

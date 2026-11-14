@@ -82,9 +82,17 @@ def _html(doctype, name, format=None, doc=None, no_letterhead=0, letterhead=None
 	return frappe.get_print(doctype, name, format, doc=doc, no_letterhead=no_letterhead, letterhead=letterhead)
 
 
+def _bukan_anak(doctype) -> None:
+	# second layer behind peran.saring: a child row's print permission is its parent DocType's alone, so any reader
+	# of Delivery Note printed another company's Delivery Note Item (leak hunt 2026-11-14)
+	if frappe.is_table(str(doctype)):
+		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
+
+
 @frappe.whitelist(allow_guest=True)
 def pdf(doctype, name, format=None, doc=None, no_letterhead=0, language=None, letterhead=None, pdf_generator=None):
 	"""print_format.download_pdf: a form's PDF and the print page's PDF button."""
+	_bukan_anak(doctype)
 	doc = doc or frappe.get_doc(doctype, name)
 	validate_print_permission(doc)
 	with print_language(language):
@@ -114,6 +122,7 @@ def _banyak(doctype, name, format=None, no_letterhead=False, letterhead=None, op
 	css = f"@page {{ size: {_ukuran(opsi)} }}"
 	out = PdfWriter()
 	for dt, n in docs:
+		_bukan_anak(dt)
 		validate_print_permission(frappe.get_doc(dt, n))
 		out.append(io.BytesIO(_pdf(_html(dt, n, format, no_letterhead=no_letterhead, letterhead=letterhead), css)))
 	buf = io.BytesIO()

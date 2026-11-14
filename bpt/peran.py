@@ -322,7 +322,11 @@ def saring(*args, **kwargs):
 		dt = fd.get("doctype") or fd.get("doc")
 		names = fd.get("name")
 		names = json.loads(names) if isinstance(names, str) and names.startswith("[") else [names]
-		if dt and any(n and not boleh(dt, "read", doc=n) for n in names):
+		# a child row is judged by its parent DocType alone (boleh with a name has no parent_doc), so a Delivery Note
+		# reader printed another company's Delivery Note Item: no print of a table at all (leak hunt 2026-11-14)
+		if any(frappe.is_table(str(t)) for t in _dt_cetak(fd)) or (
+			dt and any(n and not boleh(dt, "read", doc=n) for n in names)
+		):
 			if path == "/printview":  # a page: Frappe's 404, as blokir answers, not its error page with the traceback
 				from frappe.website.page_renderers.not_found_page import NotFoundPage
 				from werkzeug.exceptions import HTTPException
@@ -334,6 +338,23 @@ def saring(*args, **kwargs):
 			frappe.throw(TOLAK, frappe.PermissionError)
 		fd.pop("user", None)  # run() filters the rows as this user: never another one
 		fd["filters"] = _filter_laporan(fd.get("report_name"), fd.get("filters"))
+
+
+def _dt_cetak(fd) -> list:
+	"""Every DocType a print request names: `doctype`, `doc`, a JSON doc's `doctype` and each key of
+	download_multi_pdf's dict form {doctype: [names]}."""
+	hasil = []
+	for v in (fd.get("doctype"), fd.get("doc")):
+		if isinstance(v, str) and v.lstrip().startswith("{"):
+			try:
+				v = json.loads(v)
+			except ValueError:
+				pass
+		if isinstance(v, dict):
+			hasil += [v.get("doctype"), *v]
+		elif v:
+			hasil.append(v)
+	return [t for t in hasil if t]
 
 
 def _tanpa_cakupan_saya(user: str) -> bool:
@@ -707,6 +728,41 @@ def _cek_anak(minta):
 			assert sebagai(user, lambda: minta(m + "frappe.client.get", doctype=dt, name=nama)), (
 				f"{user} reads {dt} {nama} by frappe.client.get"
 			)
+		# prints: a child row is judged by its parent DocType alone there too, so every print door refuses a table
+		dni = "Delivery Note Item"
+		for path, form in (
+			("/printview", {"doctype": dni, "name": item_smd, "format": "Standard"}),
+			("/printview/", {"doctype": dni, "name": item_smd, "format": "Standard"}),
+			(m + "frappe.utils.print_format.download_pdf", {"doctype": dni, "name": item_smd}),
+			(m + "bpt.cetak.pdf", {"doctype": dni, "name": item_smd}),
+			(m + "frappe.utils.print_format.download_multi_pdf", {"doctype": dni, "name": json.dumps([item_smd])}),
+			(m + "frappe.utils.print_format.download_multi_pdf", {"doctype": json.dumps({dni: [item_smd]}), "name": "x"}),
+			(m + "frappe.www.printview.get_html_and_style", {"doc": dni, "name": item_smd}),
+		):
+			assert sebagai(user, lambda: minta(path, **form)), f"{user} prints {dni} {item_smd} through {path}"
+		do_mbd = frappe.db.get_value("Tabung Dikirim", dikirim["MBD"], "parent")
+		assert not sebagai(user, lambda: minta("/printview", doctype="Delivery Note", name=do_mbd, format="Standard")), (
+			f"{user} can't print its own DO {do_mbd}"
+		)
+
+	def cetak_anak(dt, nama):
+		from bpt import cetak
+
+		try:
+			cetak.pdf(dt, nama)
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			return False
+		return True
+
+	# cetak's own layer, behind saring: a direct call (a job, a future caller) refuses a table too
+	for dt, nama in (("Jejak Proses Tabung", jejak["SMD"]), ("Delivery Note Item", item_smd)):
+		assert not sebagai(mbd["operator"], lambda: cetak_anak(dt, nama)), f"cetak.pdf prints SMD's {dt} for the MBD operator"
+	# Pertamina reads every Retest Tabung, still no child row on its own
+	assert sebagai(setup.PERTAMINA_USER, lambda: minta(m + "frappe.client.get", doctype="Jejak Proses Tabung",
+		name=jejak["SMD"])), "Pertamina reads a Jejak row by frappe.client.get"
+	assert not sebagai(setup.PERTAMINA_USER, lambda: minta(m + "frappe.desk.form.load.getdoc", doctype="Retest Tabung",
+		name=frappe.db.get_value("Jejak Proses Tabung", jejak["SMD"], "parent"))), "Pertamina's Retest Tabung form is refused"
 	for user in (mbd["operator"], setup.MOR_USER):
 		nama = jejak["SMD"] if user != setup.MOR_USER else jejak["MBD"]  # mor3 is MOR 3: MBD is MOR 1
 		dt = "Jejak Proses Tabung"
