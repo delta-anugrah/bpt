@@ -455,9 +455,10 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		and isinstance(csr, str)
 		and len(csr) <= CSR_MAKS
 	):
-		# Guest-reachable: one line a minute per address (an unthrottled line each let strangers roll
-		# bpt.perangkat.log away, leak-hunter 2.4a); not counted by `_gagal`, a parameter error guesses no code
-		replikasi.audit_terbatas("perangkat-parameter", ip, hasil="tolak:parameter", **baris)
+		# Guest-reachable: one line a minute site-wide, the IP in the line and the rest in `ditahan` (an
+		# unthrottled line each, or one per address, let strangers from many IPs roll the audit log away,
+		# leak-hunter 2.4a); not counted by `_gagal`, a parameter error guesses no code
+		replikasi.audit_terbatas("perangkat-parameter", "", hasil="tolak:parameter", **baris)
 		frappe.throw(TEKS_PARAM, frappe.ValidationError)
 
 	normal = normal_kode(kode)
@@ -1814,16 +1815,34 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 		e = _harus(lambda: panggil(**semua), frappe.ValidationError)
 		assert type(e) is frappe.ValidationError and TEKS_PARAM in str(e), f"{apa}: {type(e).__name__} {e}"
 	assert gagal_ip() == 0, "a parameter refusal counted as a failed code"
-	# its audit line is throttled per address (leak-hunter 2.4a item 1): 3 bad-jenis calls write one line, in
-	# bpt.replikasi.log, none in bpt.perangkat.log (a stranger looping it must not roll the PC trail away)
+	# its audit line is throttled site-wide (leak-hunter 2.4a item 1, review): 3 bad-jenis calls from 3 addresses
+	# write one line, in bpt.replikasi.log with the first IP, none in bpt.perangkat.log; the next line carries
+	# `ditahan` 2 (a stranger looping it from many IPs must not roll the audit log away)
 	replikasi.reset_tolak()
 	awal_p, awal_r = ukuran(jalur_log), ukuran(jalur_replikasi)
-	for _ in range(3):
-		_harus(lambda: panggil(kode=tak_ada, jenis="X", csr=csr_ec), frappe.ValidationError, TEKS_PARAM)
+	for i in range(3):
+		with _gerbang_uji(gerbang, ip=f"203.0.113.{20 + i}"):
+			frappe.set_user("Guest")
+			try:
+				_harus(
+					lambda: aktivasi(kode=tak_ada, jenis="X", csr=csr_ec, versi_agen="1.0.0"),
+					frappe.ValidationError,
+					TEKS_PARAM,
+				)
+			finally:
+				frappe.set_user("Administrator")
+	baris_r = [b for b in sejak(jalur_replikasi, awal_r).splitlines() if '"hasil":"tolak:parameter"' in b]
 	n_p = sejak(jalur_log, awal_p).count('"hasil":"tolak:parameter"')
-	n_r = sejak(jalur_replikasi, awal_r).count('"hasil":"tolak:parameter"')
-	assert (n_p, n_r) == (0, 1), f"3 bad-jenis calls wrote {n_p} perangkat and {n_r} replikasi lines, want 0 and 1"
+	assert (n_p, len(baris_r)) == (0, 1), f"3 calls from 3 IPs wrote {n_p} perangkat, {len(baris_r)} replikasi lines"
+	assert '"ip":"203.0.113.20"' in baris_r[0], f"the line lost the caller's IP: {baris_r[0]}"
+	frappe.cache.delete(replikasi.kunci_tolak("perangkat-parameter", ""))  # the window ends: the next line writes
+	awal_r = ukuran(jalur_replikasi)
+	_harus(lambda: panggil(kode=tak_ada, jenis="X", csr=csr_ec), frappe.ValidationError, TEKS_PARAM)
+	baris_r = [b for b in sejak(jalur_replikasi, awal_r).splitlines() if '"hasil":"tolak:parameter"' in b]
+	assert len(baris_r) == 1 and '"ditahan":2' in baris_r[0], f"the held-back count is lost: {baris_r}"
 	assert gagal_ip() == 0, "a parameter refusal counted as a failed code"
+	for i in range(3):
+		frappe.cache.delete(_kunci_gagal(f"ip:203.0.113.{20 + i}"))
 
 	# the gate header and the session (leak-hunter L1, L2): refused, never counted, the code not spent
 	t6 = baru()

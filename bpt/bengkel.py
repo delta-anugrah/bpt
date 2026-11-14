@@ -1346,6 +1346,7 @@ def _check():
 
 	from bpt.replikasi import akun_pemilik, konfig_uji
 
+	perangkat._boleh_cek(frappe.local.site, frappe.conf)  # it clears the aktivasi failure counters (2.4a review)
 	assert frappe.db.exists("Plant Floor", {"bpt_kode": "SMD"}), "no SMD BPT: run bpt.setup.seed_demo first"
 	for u in (PEMILIK_UJI, OPERATOR_UJI, PERTAMINA_UJI):
 		assert frappe.db.exists("User", u), f"no {u}: run bpt.setup.seed_demo first"
