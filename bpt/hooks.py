@@ -59,10 +59,12 @@ permission_query_conditions = {
 	"Alokasi Tabung": "bpt.alokasi.kondisi",
 	"SPBE": "bpt.peran.kondisi_spbe",
 	**{dt: "bpt.peran.kondisi_data_spbe" for dt in _SPBE_DATA},
+	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
+	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
 }
 has_permission = {
 	"Alokasi Tabung": "bpt.alokasi.boleh",
-	**{dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *_SPBE_DATA)},
+	**{dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *_SPBE_DATA, "Langkah Kunjungan")},
 }
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)

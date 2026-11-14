@@ -567,15 +567,34 @@ def kondisi_data_spbe(user=None, doctype=None) -> str:
 	return f"`tab{doctype}`.`spbe` in (select `name` from `tabSPBE` where `mor` = {frappe.db.escape(mor)})"
 
 
+def kondisi_langkah(user=None) -> str:
+	"""permission_query_conditions of Langkah Kunjungan: Frappe lists a child table (`parent_doctype` given) after
+	checking only the parent's read, so its rows need the MOR rule of their visit (review of Phase 4 Task 1)."""
+	mor = mor_spbe(user or frappe.session.user)
+	if mor is None:
+		return ""
+	if not mor:
+		return "1=0"
+	return (
+		"`tabLangkah Kunjungan`.`parenttype` = 'Kunjungan SPBE' and `tabLangkah Kunjungan`.`parent` in "
+		"(select k.`name` from `tabKunjungan SPBE` k join `tabSPBE` s on s.`name` = k.`spbe` "
+		f"where s.`mor` = {frappe.db.escape(mor)})"
+	)
+
+
 def boleh_spbe(doc, ptype=None, user=None) -> bool:
-	"""has_permission of SPBE and SPBE_DATA: the same rule per row."""
+	"""has_permission of SPBE, SPBE_DATA and Langkah Kunjungan (its visit's SPBE): the same rule per row."""
 	mor = mor_spbe(user or frappe.session.user)
 	if mor is None:
 		return True
 	if not mor:
 		return False
-	punya = doc.mor if doc.doctype == "SPBE" else frappe.db.get_value("SPBE", doc.spbe, "mor")
-	return punya == mor
+	if doc.doctype == "SPBE":
+		punya = doc.mor
+	else:
+		spbe = doc.spbe if doc.doctype in SPBE_DATA else frappe.db.get_value("Kunjungan SPBE", doc.parent, "spbe")
+		punya = spbe and frappe.db.get_value("SPBE", spbe, "mor")
+	return bool(punya) and punya == mor
 
 
 def ditolak(fn, siapa):
@@ -684,20 +703,67 @@ def _cek_spbe(pemilik: str, operator: str):
 
 	assert frappe.db.exists("User", setup.MOR_USER), f"no {setup.MOR_USER}: run bpt.setup.seed_demo first"
 	assert frappe.db.exists("DocType", "SPBE"), "no DocType SPBE: run bench --site bpt.localhost migrate"
-	for hook, fungsi in (("permission_query_conditions", "kondisi"), ("has_permission", "boleh_spbe")):
+	ingin = {
+		"permission_query_conditions": {
+			"SPBE": "bpt.peran.kondisi_spbe",
+			**{dt: "bpt.peran.kondisi_data_spbe" for dt in SPBE_DATA},
+			"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
+		},
+		"has_permission": {dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *SPBE_DATA, "Langkah Kunjungan")},
+	}
+	for hook, per_dt in ingin.items():
 		h = frappe.get_hooks(hook)
-		for dt in ("SPBE", *SPBE_DATA):
-			assert any(fungsi in m for m in h.get(dt, [])), f"hooks.py {hook} misses {dt} (keep _SPBE_DATA in step)"
+		for dt, fungsi in per_dt.items():
+			assert h.get(dt) == [fungsi], f"hooks.py {hook}[{dt}] is {h.get(dt)}, want [{fungsi}] (keep _SPBE_DATA in step)"
 	frappe.set_user("Administrator")
+	# no HTML in a SPBE's typed text: it is replicated (the copy stops on a `<`) and drawn on screens
+	# (Frappe's own validate_name refuses `<`/`>` in a name; the kode case checks one it lets through)
+	for field, nilai in (("kode", "CEK&1"), ("nama_spbe", "SPBE <b>"), ("kota", "Kota ' Co")):
+		isi = {"doctype": "SPBE", "kode": "CEK-SPBE-HTML", "nama_spbe": "SPBE Uji", "mor": "MOR 1", field: nilai}
+		try:
+			frappe.get_doc(isi).insert(ignore_permissions=True)
+		except frappe.ValidationError:
+			frappe.clear_messages()
+		else:
+			raise AssertionError(f"SPBE.{field} {nilai!r} was stored")
+	langkah = {}
 	for kode, mor, nama in SPBE_UJI:
 		frappe.get_doc({"doctype": "SPBE", "kode": kode, "nama_spbe": f"SPBE Uji {kode}", "mor": mor}).insert(
 			ignore_permissions=True
 		)
-		frappe.get_doc({"doctype": "Kunjungan SPBE", "name": nama, "spbe": kode, "flow": "RECEIVING"}).insert(
-			ignore_permissions=True
-		)
+		k = frappe.get_doc(
+			{"doctype": "Kunjungan SPBE", "name": nama, "spbe": kode, "flow": "RECEIVING", "langkah": [{"jenis": "qc"}]}
+		).insert(ignore_permissions=True)
+		langkah[kode] = k.langkah[0].name
 	kode_uji = [k for k, _, _ in SPBE_UJI]
 	nama_uji = [n for _, _, n in SPBE_UJI]
+
+	def lihat_langkah(user):
+		"""The test visits' steps `user` lists as a child table (`frappe.client.get_list` with parent_doctype)."""
+		from frappe.client import get_list
+
+		frappe.set_user(user)
+		try:
+			baris = get_list(
+				"Langkah Kunjungan", fields=["name"], filters={"parent": ("in", nama_uji)},
+				parent="Kunjungan SPBE", limit_page_length=0,
+			)
+			return {b["name"] for b in baris}
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			return set()
+		finally:
+			frappe.set_user("Administrator")
+
+	assert lihat_langkah(setup.PERTAMINA_USER) == set(langkah.values()), "Pertamina must read every visit's steps"
+	assert lihat_langkah(setup.MOR_USER) == {langkah["CEK-SPBE-3"]}, (
+		f"mor3 lists another MOR's steps: {lihat_langkah(setup.MOR_USER)} (restart bench start after a hooks.py edit?)"
+	)
+	for user in (pemilik, operator):
+		assert lihat_langkah(user) == set(), f"{user} lists SPBE visit steps"
+	langkah_1 = frappe.get_doc("Langkah Kunjungan", langkah["CEK-SPBE-1"])
+	assert not boleh_spbe(langkah_1, "read", setup.MOR_USER), "mor3 may read MOR 1's step"
+	assert boleh_spbe(frappe.get_doc("Langkah Kunjungan", langkah["CEK-SPBE-3"]), "read", setup.MOR_USER)
 
 	def lihat(user):
 		"""(SPBEs, visits) of the test rows `user` lists; a refusal counts as none."""

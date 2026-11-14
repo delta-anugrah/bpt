@@ -18,21 +18,16 @@ from datetime import datetime
 import frappe
 
 from bpt import utils
+from bpt.peran import SPBE_DATA
 from bpt.replikasi import skema, sumber
 
+_UUID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"  # SPBE data: the PC's own ids
 # autoname RTB-.####### pads to 7 digits and grows past them after RTB-9999999 (Task 13 leak hunt: a 7-digit-only
 # pattern would stop the copy for every BPT the day the series reaches RTB-10000000)
-_UUID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"  # SPBE data: the PC's own ids
 POLA_NAMA = {
 	"Retest Tabung": r"^RTB-\d{7,12}$",
 	"Jejak Proses Tabung": r"^RTB-\d{7,12}-\d{2}$",
-	**{
-		dt: _UUID
-		for dt in (
-			*("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE"),
-			*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"),
-		)
-	},
+	**dict.fromkeys(SPBE_DATA, _UUID),
 }
 POLA_NAMA_HASH = r"^[a-z0-9]{10}$"  # Frappe's own name for a child row inserted through a controller
 POLA_BUKTI = r"^(IMG-[A-Za-z0-9-]{1,80}\.jpg)?$"
@@ -372,7 +367,7 @@ def _check():
 			# one SPBE and one row of each SPBE data DocType (UUID names; a visit with a langkah row), so the page
 			# carries every REPLIKA DocType (Phase 4 Task 1)
 			frappe.get_doc(
-				{"doctype": "SPBE", "kode": "CEK-PERIKSA", "nama_spbe": "SPBE Cek & Periksa", "mor": "MOR 3"}
+				{"doctype": "SPBE", "kode": "CEK-PERIKSA", "nama_spbe": "SPBE Cek Periksa", "mor": "MOR 3"}
 			).insert(ignore_permissions=True)
 			log.catat("SPBE", "CEK-PERIKSA")
 			for i, dt in enumerate(POLA_NAMA):
