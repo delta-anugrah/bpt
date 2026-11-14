@@ -136,7 +136,7 @@ list per site), `bpt/replikasi/auth.py` (token gate admits role `Gate SPBE` only
   then in one transaction: the user via `mesin.siapkan_mesin` for `Mesin` or the new `Gate SPBE` twin for `SPBE`, signs a
   90-day cert with CN = the row name, stores `sidik` and `sertifikat_sampai`, clears `kode_hash`, status `Aktif`. Returns
   `{api_key, api_secret, sertifikat, rantai}`.
-- Rate limit: 5 failed codes per IP per 10 min and 20 per hour site-wide (Redis, `incrby` then `expire`); audit one line
+- Rate limit: 5 failed codes per IP per 10 min and 100 per hour site-wide (Redis; was 20 in the first draft), `incrby` then `expire`); audit one line
   per call in `logs/bpt.perangkat.log`, never the code, the secret or the CSR.
 
 - [ ] Tests `perangkat._check_aktivasi` (rolled back): a good code activates once; the same code again, an expired code,

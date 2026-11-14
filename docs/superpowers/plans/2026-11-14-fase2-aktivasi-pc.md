@@ -1,5 +1,8 @@
 # Phase 2, PC activation: Perangkat Lokasi, aktivasi, renewal, revoke and alarm (Implementation Plan)
 
+> **Status: done (v0.0.30).** Docs: `.claude/rules/replikasi.md` (Site PCs), `.claude/rules/bengkel.md`, contract
+> `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md` (section 11, changes after freeze).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Our team adds a site PC on the Bengkel page ("Tambah PC", jenis Mesin or SPBE), gets a one-time code shown
@@ -274,7 +277,7 @@ git commit -m "feat(perangkat): DocType Perangkat Lokasi and role Gate SPBE"
     `TEKS_BELUM = "Aktivasi belum tersedia."`, `TEKS_DINI = "Belum waktunya perpanjang."`.
   - Tables: `ABJAD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"`, `KODE_PANJANG = 12`, `KODE_MENIT = 30`, `KODE_MAKS = 40`,
     `CSR_MAKS = 8192`, `POLA_KODE`, `POLA_VERSI = r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}"`, `HARI_SERTIFIKAT = 90`,
-    `MENIT_MUNDUR = 5`, `RSA_BOLEH = (3072, 4096)`, `GAGAL_IP = (5, 600)`, `GAGAL_SITUS = (20, 3600)` (count, seconds).
+    `MENIT_MUNDUR = 5`, `RSA_BOLEH = (3072, 4096)`, `GAGAL_IP = (5, 600)`, `GAGAL_SITUS = (100, 3600)` (count, seconds).
   - Audit: `perangkat.audit(**isi)` -> one JSON line in `logs/bpt.perangkat.log` (logger `bpt.perangkat`, 10 MB x 10,
     the `mesin.audit` pattern); `audit` raises `ValueError` on a key in `("kode", "csr", "api_secret", "kunci")`.
   - Test helpers (not whitelisted): `_ca_uji(folder) -> str` (throwaway root + intermediate in Phase 1's bundle format,

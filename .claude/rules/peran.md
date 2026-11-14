@@ -26,27 +26,29 @@ on the diff.
   `peran._cek_nonaktif` replays it with `api.peta` and Rekap Harian's Status). Paket Max
   needs at least one BPT, owners included: without Workstation permissions its downtime list would be every BPT's.
   Pertamina has none.
-- Mesin BPT (a BPT machine's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`) is not a
-  reading role: `.claude/rules/replikasi.md`, Machine ingestion. The retests it stores are scoped like any other
+- Mesin BPT (a BPT machine PC's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`) and
+  Gate SPBE (a SPBE PC's Website User, same shape, `akun.PERAN_PC` holds both) are not reading roles:
+  `.claude/rules/replikasi.md`, Machine ingestion and Site PCs. The retests it stores are scoped like any other
   (by `plant_floor`); the end-to-end test (`tools/e2e_salinan.sh` check 8) shows the copy receives them.
-- Who creates owners and machines (Bengkel Baru, Abel 2026-11-06): on the cloud our team, from the Bengkel page
+- Who creates owners and PCs (Bengkel Baru, Abel 2026-11-06): on the cloud our team, from the Bengkel page
   (`bpt/bengkel.py`, System Manager or Administrator by its own Has Role rows, mode sumber only; `bengkel.md`): first
   the bengkel (Company and BPT), then one enabled owner per bengkel (exactly Pemilik BPT, scope from `peran.atur`, Paket
-  Max by the package) and its machines. Owners create their operators on their own screen (`akun_pemilik`). `make
+  Max by the package) and its PCs (Tambah PC: a one-time activation code, the PC makes its own account at `aktivasi`). Owners create their operators on their own screen (`akun_pemilik`). `make
   setup-cloud`'s owners CSV (`pasang.cloud`) and `seed_demo` are the only other paths, besides mode tunggal's User
   form (`bpt/pengguna.py`, Abel 2026-11-09): a System Manager picks one role of Pertamina, Pertamina MOR, Pemilik BPT,
   BPT User, System Manager, plus Company (and BPT, or MOR); the scope comes from `atur`/`atur_mor`. Its fields
   (`bpt_peran`, `bpt_mor`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`) are permlevel 1 and `pengguna._aktif` checks
-  System Manager again; Paket Max, Mesin BPT and Admin Pertamina are never chosen there, and an account already
-  holding Mesin BPT or Admin Pertamina is refused; `pengguna.sebelum` acts only when `bpt_peran`, `bpt_perusahaan`,
+  System Manager again; Paket Max, Mesin BPT, Gate SPBE and Admin Pertamina are never chosen there, and an account
+  already holding a PC role (`akun.PERAN_PC`: Mesin BPT, Gate SPBE) or Admin Pertamina is refused ("Akun mesin, akun PC
+  SPBE dan Admin Pertamina tidak diatur dari form ini."); `pengguna.sebelum` acts only when `bpt_peran`, `bpt_perusahaan`,
   `bpt_bpt` or `bpt_mor` changed in that save (a stale stored choice, e.g. scope moved by User Permissions, must not
   come back on a list toggle or an `add_roles` save, leak hunt 2026-11-09); `bpt_sandi` (must equal `bpt_sandi_ulang`) feeds
   `new_password` and is never stored; Administrator, Guest and every mode but tunggal are skipped. A deactivated bengkel
-  (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and machines are
-  disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and machines) and
+  (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and PC accounts are
+  disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and PC accounts) and
   refused at sign-in and per request (`akun.bengkel_nonaktif`).
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
-  Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User, Paket Max or Mesin BPT: not saved,
+  Admin Pertamina, and on the copy (`salinan`) none may hold Pemilik BPT, BPT User, Paket Max, Mesin BPT or Gate SPBE (`akun.PERAN_CLOUD`): not saved,
   not signed in, an open session ended. `peran.atur` leaves the Paket Max of such a user alone (migrate must not fail). Tunggal
   has no limit.
 - Owner writes (cloud only, spec §7.2 B, `replikasi/akun_pemilik.py`, `.claude/rules/replikasi.md`): a Pemilik BPT is the one scoped role that writes accounts, through the Pengguna screen's four methods and nowhere else (no User write by Desk permission). It may create and change only operators of its own company (BPT User, plus Paket Max by the package): `kelola` judges the target from its own Has Role and User Permission rows, and a refused one is the generic "Tidak diizinkan.". A created account is marked `User.bpt_dibuat_pemilik` (the field keeps `ignore_user_permissions`: without it Frappe's new User form filled it with the creator's default company and marked every Desk-made account; patch `tanda_pemilik_salah` cleared the marks on accounts whose `owner` is Administrator or a System Manager and not a Pemilik BPT; an owner-made mark stays even if its owner was deleted or demoted, else H1 would come back, demo and leak hunt 2026-11-09) and stays that company's operator (`akun.cek_user`, `cek_peran_baru` and `peran.atur` refuse another role or company, `peran.jaga_izin` refuses a permission outside the company, inserted or edited). Process note (leak hunt N3): an existing unmarked operator that an owner can manage (`kelola`) is just as owner-controlled, since the owner could have reset its 2FA and set its password; to make such an account an owner, System Manager or Pertamina user, treat it as a fresh account: `akun.reset_otp` it (new OTP and temporary password handed over by our team) or create a new one. Scope comes only from `peran.atur`; it needs exactly one Company permission and the BPTs' Plant Floor permissions. Per-owner limits: 10 new accounts and 10 temporary passwords or 2FA resets per hour.
@@ -101,12 +103,14 @@ on the diff.
     still filter lists, and `blokir.tolak` never looks at the user, so the module block still applies). `bpt/replikasi/auth.py`
     `saring_token` (an `auth_hook`, runs after the user is set) closes this by refusing token auth for everyone but
     Administrator/System Manager, who are outside the scope anyway, in standalone (tunggal) only; on the cloud (sumber)
-    for everyone but the replication user and machine accounts, Administrator and System Manager included (audit
+    for everyone but the replication user and PC accounts, Administrator and System Manager included (audit
     `tolak:token-sumber`, OAuth bearer included: the cloud wants every Desk user's OTP, ruling R3); on the copy (or an
     unknown mode) for everyone, Administrator included, since a token skips the copy's 2FA. The replication user (role `Replikasi BPT`)
     may use a token too, but only for `replikasi.sumber.METODE`, only in mode sumber; any other request of it,
-    cookie session included, is refused (layer 4b). A machine account (role `Mesin BPT`, `bpt/mesin.py`) likewise
-    may call only `bpt.mesin.kirim`, by its own token, in tunggal or sumber (`auth._saring_mesin`). The OAuth provider that could mint such a bearer is off: `setup` sets `enable_dynamic_client_registration`
+    cookie session included, is refused (layer 4b). A PC account (exactly one of `Mesin BPT` and `Gate SPBE`; the copy refuses both, `akun.PERAN_CLOUD`) likewise
+    may call only its role's methods in `perangkat.METODE_PERAN` (Mesin BPT: `bpt.mesin.kirim`, `lapor`, `perpanjang`;
+    Gate SPBE: `bpt.spbe.kirim`, `lapor`, `perpanjang`), by its own token, in tunggal or sumber (`auth._saring_mesin`),
+    and on the cloud only behind the device check `perangkat.jaga`. The OAuth provider that could mint such a bearer is off: `setup` sets `enable_dynamic_client_registration`
     = 0 and `blokir` refuses `frappe.integrations.oauth2.*` (not `oauth2_logins`, the SSO consumer). Self-check:
     `bpt.replikasi.auth._check` (real HTTP, not a direct hook call). Design:
     `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` §15 items 9-10.

@@ -10,7 +10,8 @@ paths:
 Spec `docs/superpowers/specs/2026-11-06-bengkel-baru-design.md`, plan `docs/superpowers/plans/2026-11-06-bengkel-baru.md`
 (Abel 2026-11-06). Why: after deploy our team never goes into the server's terminal again; the terminal is only for
 `make setup-*`. Before this a bengkel's Company, gudang, Plant Floor and 18 Workstations existed only through the
-sample path of `seed_demo`, and its owner and machines through bench commands (`pasang`'s CSV, `mesin.buat_mesin`).
+sample path of `seed_demo`, and its owner and machines through bench commands (`pasang`'s CSV, `mesin.buat_mesin`). On the cloud the owner is now made
+on this page and the machines are PCs added with "Tambah PC" (below).
 
 ## Where
 
@@ -20,7 +21,8 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
   Manager by its own Has Role rows, `blokir.md`). The Pengguna desktop icon's roles include System Manager for it.
 - Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan` (POST).
   Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
-  `perangkat.tambah` (whitelisted in `bpt/perangkat.py`, guarded by this module's `_jaga` and `_lantai`).
+  `perangkat.tambah` and cut through `perangkat.cabut` (both whitelisted in `bpt/perangkat.py`, guarded by this
+  module's `_jaga`, and `_lantai` for `tambah`).
 
 ## Rules
 
@@ -65,10 +67,12 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
   `Perangkat Lokasi` row Menunggu aktivasi and a one-time code, which the bundle shows once as a QR above the text
   (`tampilRahasia({judul, untuk, nilai, qr})`, the QR drawn only when it is base64 characters only, no Unduh). The
   code lives 30 minutes; the PC trades it for its account and certificate (`perangkat.aktivasi`, `replikasi.md`, Site
-  PCs). No rotation and no "Ganti kunci": to replace a PC, Cabut it (Task 2.3b) and add another. A key-only machine
+  PCs). No rotation and no "Ganti kunci": to replace a PC, Cabut it (below) and add another. A key-only machine
   is refused on the cloud: the bench's `mesin.buat_mesin` answers "Di cloud pakai Tambah PC di halaman Bengkel."
   there (it stays for tunggal), and `bengkel.buat_mesin`/`ganti_kunci` are gone. `perangkat.tambah` refuses a
-  deactivated bengkel like every other method here.
+  deactivated bengkel like every other method here. `perangkat.cabut(nama)` (the "Cabut" button, status column below)
+  marks the row Dicabut and kills the account's key and sessions at once (`replikasi.md`, Site PCs); it works on a
+  deactivated bengkel's PC too, and a Dicabut PC is never brought back by `aktifkan(1)`.
 - **Secrets.** A temporary password or a PC's activation code (and its QR) is in that one response only: those
   methods run under `akun._tertutup`, typed passwords travel as `pwd_sementara`, no audit line holds one. The bundle shows each once in a
   dialog that only its own button closes (header `pasang.KOP_RAHASIA`, "SIMPAN SEKARANG, tidak ditampilkan lagi"; Salin) and drops it on close (variable, DOM, `frappe.last_response`, `frappe.last_request`);
@@ -79,16 +83,19 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
   replicated; set by this method only) on each of the company's BPTs through the document (the change log records it,
   the copy shows the marker). 0: the enabled owners, operators and PC accounts (Mesin BPT, Gate SPBE) are disabled (never Administrator or a
   System Manager), marked `User.bpt_nonaktif_bengkel` (Check, permlevel 1, hidden, read only, no_copy; `setup.py`), and
-  their sessions ended (`akun._akhiri_sesi`, before and after the saves). 1: only the marked owners and machines come
-  back; a marked operator stays off for the owner to switch on; every mark is cleared. So an owner or machine disabled
-  on purpose before (a departed owner, a leaked key) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
+  their sessions ended (`akun._akhiri_sesi`, before and after the saves), and the waiting activation codes of its PCs
+  are cleared (a code made before Nonaktifkan would else activate later: it answers the bad-code 403 anyway). 1: only
+  the marked owners and PC accounts come
+  back; a marked operator stays off for the owner to switch on; every mark is cleared. So an owner or PC disabled
+  on purpose before (a departed owner, a leaked key, a Cabut PC: `perangkat.cabut` clears its mark) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
   is locked first (`buat_pemilik` and `akun_pemilik.simpan_user` take it too, then read `bpt_nonaktif` with a locking
   read), the targets and their roles are locking reads (`SQL_AKUN_COMPANY`, `SQL_MESIN_BPT`, `SQL_PERAN_KUNCI`; an
   account another tab committed while this one waited is outside its snapshot), the documents are loaded
   `for_update`, and the saves run with `frappe.local.login_manager` set aside (`_TanpaLogout`: Frappe's
   `User.check_enable_disable` would call `logout`, whose `delete_session` commits mid-request), so a failing save leaves
-  nothing half done. While deactivated: `mesin.kirim` refuses its machines (`mesin:nonaktif`, a still-valid key
-  included), `akun_pemilik.simpan_user` accepts only `aktif` 0 (audit `nonaktif`), `akun.cek_login` and `tolak_sesi`
+  nothing half done. While deactivated: `perangkat.jaga` refuses its PCs on every device method (`lapor`, `perpanjang`,
+  `spbe.kirim`, and `mesin.kirim` on the cloud: `perangkat:nonaktif`, a still-valid key and certificate included;
+  `mesin.kirim` in tunggal: `mesin:nonaktif`), `akun_pemilik.simpan_user` accepts only `aktif` 0 (audit `nonaktif`), `akun.cek_login` and `tolak_sesi`
   refuse its owners and operators (`akun.bengkel_nonaktif`, audit `tolak:akun-nonaktif`; defense in depth for an
   account that slipped through), and every bengkel method but `aktifkan`, `ubah_paket` and `daftar` refuses it. Records, the Plant Floor
   and its Workstations stay. Marked "Nonaktif": BPT Live's pin and twin (`api.peta`'s `nonaktif`, `twin.md`), the

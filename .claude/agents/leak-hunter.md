@@ -69,8 +69,8 @@ Check every change against the bypass classes found so far:
     turns an API key or OAuth bearer into a user, so the request is Guest there and `peran._bebas` waves it through.
     `auth_hooks` → `replikasi.auth.saring_token` refuses header auth (token, bearer, Basic) for anyone but
     Administrator and System Manager in standalone only, for everyone (Administrator included) on the cloud
-    (`tolak:token-sumber`, OAuth bearer included), on the copy and on an unknown mode, plus the replication user for `sumber.METODE` only (layer 4b, item 15) and machine accounts for
-    `mesin.METODE` only (`auth._saring_mesin`, item 19). Look
+    (`tolak:token-sumber`, OAuth bearer included), on the copy and on an unknown mode, plus the replication user for `sumber.METODE` only (layer 4b, item 15) and PC accounts for
+    their role's `perangkat.METODE_PERAN` methods only (`auth._saring_mesin`, items 19 and 21). Look
     for a new endpoint, hook or integration user that relies on
     `frappe.session.user` in `before_request`; `frappe.integrations.oauth2.*` no longer refused by `blokir`; or OAuth
     dynamic registration back on (`setup` sets it off).
@@ -109,11 +109,11 @@ Check every change against the bypass classes found so far:
     The first-sign-in QR (`_qr_login`, wraps `get_verification_obj`) hands the OTP secret only after the password, only
     to an unenrolled user `_boleh_daftar` passes (no forbidden role, machine or expired temporary password; allowed IPs and login hours pass).
 19. Machine accounts (`bpt/mesin.py`, `auth._saring_mesin`): anything a Mesin BPT token reaches beyond
-    `bpt.mesin.kirim` (another method, REST, a page or file, `cmd` spellings; the other device-host doors `bpt.spbe.kirim`
-    and `bpt.perangkat.lapor/perpanjang/aktivasi` too: a machine token must not reach them beyond what
-    `perangkat_gerbang` allows); a cookie session, Basic, another user's
-    key or a `Frappe-Authorization-Source` other than User (`blokir.tolak` refuses that header for everyone); a machine
-    holding any role besides Mesin BPT; `X-BPT-IP` trusted without the `X-BPT-Gerbang-Mesin` secret
+    `bpt.mesin.kirim`, `bpt.perangkat.lapor` and `bpt.perangkat.perpanjang` (another method, REST, a page or file, `cmd`
+    spellings; `bpt.spbe.kirim` and `aktivasi` too: a Mesin BPT token must not reach them), and a Gate SPBE token
+    beyond `bpt.spbe.kirim`, `lapor` and `perpanjang` (`perangkat.METODE_PERAN`); a cookie session, Basic, another user's
+    key or a `Frappe-Authorization-Source` other than User (`blokir.tolak` refuses that header for everyone); an
+    account holding any role besides its one PC role (both PC roles together is `mesin:peran`); `X-BPT-IP` trusted without the `X-BPT-Gerbang-Mesin` secret
     (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block overwrites (config source built, Device host layer 0 in `replikasi.md`; droplet install open); `mesin.buat_mesin` or `mesin.siapkan_mesin`
     whitelisted, or either taking over a real account (`bengkel.buat_mesin`/`ganti_kunci` no longer exist, Task 2.2c: a
     key-only machine is refused on the cloud by `mesin.buat_mesin`, and a PC there comes from `perangkat.tambah` behind
@@ -140,6 +140,18 @@ Check every change against the bypass classes found so far:
     reads); `aktifkan(1)` re-enabling an account disabled on purpose (only `User.bpt_nonaktif_bengkel`
     marked ones come back; the old `ganti_kunci` rotation that did too is gone); `Alokasi Tabung.nonaktif` at permlevel 0 (Pertamina
     could flip it). `akun.cek_login`/`tolak_sesi` refuse an owner or operator of a deactivated bengkel (defense in depth).
+21. Site PCs (Phase 2: `bpt/perangkat.py`, `bpt/spbe.py`, `.claude/rules/replikasi.md` Site PCs): `aktivasi` is
+    `allow_guest`, so check its refusal order (mode, gate secret, CA, a non-Guest session, the IP and site failure
+    counters, fields, code, CSR) for an oracle (a wrong, expired, used, other-kind and deactivated-bengkel code must
+    answer the same 403) and a flood (every refusal throttled, one audit line a minute); no 5xx from an exception
+    in a device method (`_kosongkan_form`, `_tanpa_galat`, `_belum`: Frappe snapshots frame locals, a code or CSR,
+    into Error Log at status >= 500); `jaga` re-checks the gate secret inside, finds the row by the session user (an
+    Administrator token with a PC's certificate finds none), and takes `sidik_lama` only within its 7 days; the code,
+    CSR, key and secret never reach a log (`LARANGAN_AUDIT`), `form_dict` or an answer twice; `cabut` kills the account,
+    key and sessions and clears its `bpt_nonaktif_bengkel` mark; the alarm's Notification Log goes only to System
+    Managers by their own Has Role rows plus Administrator; `versi_agen` and subjects are stored text (`POLA_VERSI`,
+    `utils.NAMA_HTML` rules), never HTML into a screen. Replayed in `perangkat._check_aktivasi`, `_check_umur` and
+    `tools/uji_perangkat.sh`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`

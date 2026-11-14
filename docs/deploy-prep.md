@@ -102,16 +102,20 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     list: "PT lain (ketik)"), type the abbreviation (2-5 capitals or digits; the BPT code follows it), check the package
     (Max by default). It makes the Company (no accounting), its gudang, the Plant Floor and the 18 Workstations, with no
     sample data (`bpt_data_contoh` 0: no daily stock closing). The wizard then asks for the owner (name, e-mail, a
-    temporary password random or typed) and a machine (its name); each secret shows once in a dialog headed "SIMPAN
-    SEKARANG, tidak ditampilkan lagi" (Salin; the machine key also Unduh as a file): give the password to the owner and
-    the key file to the machine's vendor over a safe channel. "Lewati" skips either; the row's "Tambah Pemilik" / "Tambah
-    Mesin" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then adds its operators on its own
+    temporary password random or typed) and a PC ("Jenis PC": Mesin or SPBE); each secret shows once in a dialog headed
+    "SIMPAN SEKARANG, tidak ditampilkan lagi" (Salin; no Unduh): the owner's temporary password, and the PC's one-time
+    activation code (text and QR, valid 30 minutes). Give the password to the owner and the code to whoever installs the
+    PC, over a safe channel; the PC trades the code for its own account, key and certificate. "Lewati" skips either; the
+    row's "Tambah Pemilik" / "Tambah PC" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then
+    adds its operators on its own
     Pengguna screen. Later on the row: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
-    QR), "Ganti kunci" (the old machine key dies at once), the package, and "Nonaktifkan" (its enabled owner, operators and
-    machines disabled and signed out, its machines refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
-    on the cloud and the copy; its records stay) / "Aktifkan" (only the owners and machines Nonaktifkan switched off come
-    back; one disabled by hand stays off; operators stay off for the owner to switch on). The page warns "Endpoint mesin belum aktif di server ini." until `bpt_mesin` is 1 with its gate secret
-    (Machine ingestion, below).
+    QR), "Cabut" on a PC (its key and certificate are refused at once; there is no key rotation: replace a PC with Cabut
+    and a new code), the package, and "Nonaktifkan" (its enabled owner, operators and PC accounts disabled and signed out,
+    its PCs refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
+    on the cloud and the copy; its records stay) / "Aktifkan" (only the owners and PC accounts Nonaktifkan switched off come
+    back; one disabled by hand or Cabut stays off; operators stay off for the owner to switch on). The page warns
+    "Aktivasi PC belum aktif di server ini." when `bpt_mesin` is not 1, the gate secret `bpt_mesin_gerbang` is missing or
+    the device CA bundle (`bpt_ca_perangkat`) is not usable, `perangkat.ca_siap()` (Machine ingestion and Site PCs, below).
   - **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email> [SALINAN_URL= SALINAN_TOKEN=
     SALINAN_SERTIFIKAT= SALINAN_KUNCI= SALINAN_CA= SALINAN_PROXY=] [SALINAN_NANTI=1]`. It sets `bpt_mode salinan` (refused
     on a site that already holds BPT data: a copy starts empty), migrates, writes the `bpt_salinan_*` keys given,
@@ -160,8 +164,9 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - Secrets (DB root password, Anthropic key, site `encryption_key`) outside git; site_config.json is per server.
 - Run `leak-hunter` (`.claude/agents/`) on any change to permissions, APIs, Asisten or reports before deploying it.
 - Header auth (API key, OAuth bearer, Basic) is refused for everyone but Administrator and System Manager, plus the
-  replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) and machine accounts for
-  `bpt.mesin.kirim` in tunggal or sumber (Machine ingestion, below) (`replikasi.auth.saring_token`),
+  replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) and PC accounts (Mesin BPT, Gate
+  SPBE) for their own `perangkat.METODE_PERAN` methods in tunggal or sumber (Machine ingestion, below)
+  (`replikasi.auth.saring_token`),
   and the OAuth provider is off. A `Frappe-Authorization-Source` header other than `User` is refused for everyone
   (`blokir.tolak`). On the on-prem copy header auth is refused for everyone, Administrator included (a
   token skips the copy's 2FA): automate the copy with `bench execute`, never an API key. `bpt.replikasi.auth._check`
@@ -174,10 +179,18 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" is accepted too). Rules:
 `.claude/rules/replikasi.md` (Machine ingestion); design §6.7.
 
-- Accounts: on the cloud, the Bengkel page's "Tambah Mesin" (a new machine, never a rotation) and "Ganti kunci" (above,
-  Onboarding a bengkel). The bench command stays for tunggal and scripts: `bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar':
-  ...}"` (tunggal or sumber only; never over HTTP). It writes `key:secret` to `keluar` (0600, no symlink) and
-  rotates on a rerun (the old key dies). Hand the file to the machine's vendor over a safe channel.
+- Accounts: on the cloud, the Bengkel page's "Tambah PC" (a one-time activation code; the PC makes its own account and
+  key, never a key file or a rotation) and "Cabut" (above, Onboarding a bengkel). The bench command stays for tunggal
+  and scripts only: `bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar':
+  ...}"` (mode tunggal; never over HTTP; on the cloud it answers "Di cloud pakai Tambah PC di halaman Bengkel."). It
+  writes `key:secret` to `keluar` (0600, no symlink) and rotates on a rerun (the old key dies). Hand the file to the
+  machine's vendor over a safe channel.
+- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `perangkat.jaga` on `mesin.kirim`; Phase 2) need mode
+  sumber, `bpt_mesin_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key, intermediate
+  certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"), but not `bpt_mesin`, which gates
+  `mesin.kirim` and the Bengkel page's warning only. A key-only machine account (made before Phase 2, no PC row) is
+  refused on the cloud (`perangkat:tidak-ada`): add its PC. Runbook: a thief with a PC's token, its old certificate and
+  its old key can renew inside the 7-day overlap after a renewal, so retire old keys with the disk, and "Cabut" ends it.
 - `bpt_mesin_ip` (optional): `{"<machine email>": ["<CIDR>", ...]}`. A machine with an entry must call from inside it,
   read from `X-BPT-IP`. That header is trusted only together with `bpt_mesin_gerbang`.
 - `bpt_mesin_gerbang` (a random secret, at least 32 characters; **required whenever `bpt_mesin` is 1, in tunggal

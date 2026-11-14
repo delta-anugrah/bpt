@@ -38,8 +38,9 @@ layer 0 (`perangkat_gerbang.saring`) refuses it.
 - nginx: `ssl_verify_client optional`, `ssl_client_certificate` = the offline **root** only, `ssl_verify_depth 2`.
   For the four cert paths nginx answers 403 unless `$ssl_client_verify = SUCCESS`.
 - The PC presents leaf + intermediate (the `sertifikat` and `rantai` it received, concatenated in that order).
-- Leaf: 90 days, CN = the Perangkat Lokasi row name (`nama`), `extendedKeyUsage clientAuth`, `basicConstraints
-  CA:FALSE`, `notBefore` = issue time minus 5 minutes. Key: EC P-256 (agent default) or RSA 3072/4096.
+- Leaf: 90 days, CN = the Perangkat Lokasi row name (`nama`), `extendedKeyUsage clientAuth`, `keyUsage
+  digitalSignature` (critical), `basicConstraints CA:FALSE` (critical), SKI and AKI (Python 3.13+ refuses a chain
+  without AKI), `notBefore` = issue time minus 5 minutes. Key: EC P-256 (agent default) or RSA 3072/4096.
 - **Sidik** = lowercase hex SHA-256 of the leaf's DER (64 characters), computed by the app with
   `bpt.perangkat_gerbang.sidik()` from `X-BPT-Sertifikat` (1.3).
 - CA: offline root, 10 years, `pathlen:1`; device intermediate (`bpt_ca_perangkat`, the only CA key on the cloud),
@@ -71,14 +72,17 @@ log, throttled like `replikasi.tolak_terbatas`:
 2. Token gate (`auth.saring_token`, extended `_saring_mesin`): `Authorization: token <api_key>:<api_secret>` of the
    caller itself; role `Mesin BPT` may call `mesin.kirim`, `perangkat.lapor`, `perangkat.perpanjang`; role `Gate SPBE`
    may call `spbe.kirim`, `perangkat.lapor`, `perangkat.perpanjang`. Nothing else.
-3. Device check (`perangkat.jaga`, first in each method): the caller's Perangkat Lokasi row (by `user`) exists,
-   `status` = `Aktif`, its `jenis` fits the method (`Mesin` for `mesin.kirim`, `SPBE` for `spbe.kirim`), and
-   `perangkat_gerbang.sidik(X-BPT-Sertifikat)` equals the row's `sidik`, or its `sidik_lama` while
-   `sidik_lama_sampai` is in the future
-   (section 3). Audit reasons: `perangkat:tidak-ada`, `perangkat:status`, `perangkat:jenis`, `perangkat:sidik`.
+3. Device check (`perangkat.jaga`, first in each method): the gate secret again (mode `sumber`,
+   `X-BPT-Gerbang-Mesin` equal to `bpt_mesin_gerbang`, so no method leans on the cached hook alone), the caller's
+   Perangkat Lokasi row (by `user`) exists, `status` = `Aktif`, its `jenis` fits the method (`Mesin` for `mesin.kirim`,
+   `SPBE` for `spbe.kirim`), the BPT is not deactivated, and `perangkat_gerbang.sidik(X-BPT-Sertifikat)` equals the
+   row's `sidik`, or its `sidik_lama` while `sidik_lama_sampai` is in the future (section 3). Audit reasons, logged as
+   `tolak:perangkat:<x>`: `perangkat:mode`, `gerbang-config`, `gerbang`, `tidak-ada`, `status`, `jenis`, `nonaktif`,
+   `sidik`.
 
-Applies in mode `sumber`. In mode `tunggal` (dev, demo, `tools/mesin_tiruan.py`) `mesin.kirim` keeps today's
-behaviour without step 3. Mode `salinan` refuses everything (as today).
+Applies in mode `sumber`. In mode `tunggal` (dev, demo, `tools/mesin_tiruan.py`) only `mesin.kirim` works, keeping
+today's behaviour without step 3; `lapor`, `perpanjang` and `spbe.kirim` are refused `perangkat:mode` and `aktivasi`
+answers 503. Mode `salinan` refuses everything (as today).
 
 ### 1.5 Frappe envelope
 
@@ -92,7 +96,7 @@ behaviour without step 3. Mode `salinan` refuses everything (as today).
 | What | Limit | Over it |
 |---|---|---|
 | aktivasi, failed codes per `X-BPT-IP` | 5 per 10 min | 429 |
-| aktivasi, failed codes site-wide | 20 per hour | 429 |
+| aktivasi, failed codes site-wide | 100 per hour (20 let 4 addresses lock every PC out; 60-bit codes leave margin) | 429 |
 | `mesin.kirim` per account | 60 calls per 60 s (`bpt_mesin_batas_panggil`, existing) | 429 |
 | `spbe.kirim` per account | 60 calls per 60 s (`bpt_spbe_batas_panggil`) | 429 |
 | `perangkat.lapor` per account | 5 calls per 60 s | 429 |
@@ -129,18 +133,28 @@ The code is shown once on the Bengkel page (`perangkat.tambah`) as text `XXXX-XX
 
 ### 2.2 Checks, in order
 
+0. Before the checks below, in this order: mode not `sumber` -> 503 (a plain response, see 2.4); the gate secret
+   (`X-BPT-Gerbang-Mesin`) -> 403 `Ditolak. ID <id>` (`perangkat:mode`, `perangkat:gerbang-config`,
+   `perangkat:gerbang`); the CA bundle unusable -> 503; a non-Guest session (a token riding the call) -> 403
+   (`perangkat:sesi`).
 1. Rate limit (section 1.6): over it -> 429, nothing else looked at.
-2. Fields present and well-formed (`kode` normalisable to the pattern counts as step 3, not here): else 417.
+2. Fields present and well-formed (`kode` normalisable to the pattern counts as step 3, not here): else 417. Not
+   counted as a failed code.
 3. Code: a row with that `kode_hash` (row-locked), `status` = `Menunggu aktivasi`, `kode_berlaku_sampai` > now,
    `jenis` equal. Any failure -> 403 with ONE generic text, failure counted for the rate limit, nothing written, the
-   code (if real) stays usable for the right flow until it expires.
+   code (if real) stays usable for the right flow until it expires. A code of a deactivated bengkel gets the same 403
+   (audit `tolak:nonaktif`, counted).
 4. CSR: else 400. Not counted as a failed code; the code is not consumed.
 5. One transaction: the user (`mesin.siapkan_mesin` for `Mesin`; the `Gate SPBE` twin for `SPBE`), a fresh API key
    and secret, a leaf signed by the device intermediate (`bpt_ca_perangkat`), row `sidik`, `sertifikat_sampai`,
    `versi_agen`, `kode_hash` cleared, `status` = `Aktif`. Commit, then answer.
 
-One audit line per call in `logs/bpt.perangkat.log` (`hasil`, `id`, `ip`, `nama` when known, `jenis`); never the
-code, the CSR, the key or the secret.
+Audit, two files. `logs/bpt.perangkat.log` (`hasil`, `id`, `ip`, `nama` when known, `jenis`): `ok`, `tolak:kode`,
+`tolak:nonaktif`, `tolak:csr`, `galat`. The refusals any stranger behind the gate can loop (gate, session,
+rate-limit, 503 `tolak:belum`, `tolak:batas`, `tolak:batas-situs`, `tolak:parameter`) go to `bpt.replikasi.log`
+through `tolak_terbatas`/`audit_terbatas`: one line a minute per reason with `ditahan` (the calls held back);
+`tolak:parameter` is one line a minute for the whole site (the line records the IP). Never the code, the CSR, the key
+or the secret.
 
 ### 2.3 Answer (200)
 
@@ -176,11 +190,16 @@ The agent writes `/etc/perta-pas/{kunci.pem, sertifikat.pem, rantai.pem, token}`
 |---|---|---|---|
 | 400 | `CSR tidak sah.` | step 4 | fix the agent; same code may be retried |
 | 403 | `Kode aktivasi tidak sah atau sudah tidak berlaku.` | step 3 (wrong, expired, used, other `jenis`) | ask for a new code |
+| 403 | `Ditolak. ID <id>` | step 0: gate secret wrong, or a session riding the call | config error |
 | 417 | `Parameter tidak valid.` | step 2 | bug: report |
+| 417 | `Gagal memproses. Coba lagi.` | an unexpected error (rolled back, class audited as `galat`) | retry later |
 | 429 | `Terlalu banyak percobaan. Coba lagi nanti.` | step 1 | wait 10 minutes |
 | 503 | `Aktivasi belum tersedia.` | `bpt_ca_perangkat` missing or unreadable, mode not `sumber` | retry later |
 
-400 and 503 need exception classes with `http_status_code` 400 and 503 (subclasses of `frappe.ValidationError`).
+Only 400 (`CsrTidakSah`) and 409 (`BelumWaktunya`, section 3) are exception classes with their own
+`http_status_code` (subclasses of `frappe.ValidationError`). The 503 is a plain response (`msgprint` plus
+`http_status_code` 503, the text in `_server_messages`), not an exception: Frappe snapshots every frame's locals (the
+code, the CSR) into Error Log for any status >= 500. The wire is the same.
 
 ---
 
@@ -202,9 +221,12 @@ Rules:
   time while `sidik_lama` is valid; it gets a fresh leaf and the previous new one is dropped. Without this a lost
   answer would lock the PC out.
 - After expiry nginx refuses the old leaf at TLS: the PC must be re-activated at the office.
-- Errors: 400 `CSR tidak sah.`, 403 `Ditolak. ID <id>` (section 1.4, revoked included), 409, 429.
+- Order: the device check (`jaga`), the CA (503), the rate limit (5 per hour), the 409 check, then the CSR.
+- Errors: 400 `CSR tidak sah.`, 403 `Ditolak. ID <id>` (section 1.4, revoked included), 409, 417 `Parameter tidak
+  valid.` (a CSR that is not a string or is too long) and 417 `Gagal memproses. Coba lagi.` (unexpected error), 429,
+  503 `Aktivasi belum tersedia.` (the CA bundle is not usable; a plain response as in 2.4).
 
-**Required addition to Task 2.1:** fields `sidik_lama` (Data 64), `sidik_lama_sampai` (Datetime).
+Required addition to Task 2.1, done: fields `sidik_lama` (Data 64), `sidik_lama_sampai` (Datetime).
 
 ---
 
@@ -233,10 +255,12 @@ Answer:
 - `waktu_server`: the cloud's now, ISO with milliseconds and the cloud's offset (Asia/Jakarta, `+07:00`). The agent
   measures skew as `waktu_server - (t_sent + t_received) / 2`; above 5 minutes either way it raises `jam-salah`. The
   offset is also the zone the PC Mesin uses for jejak `waktu` (section 9.4).
-- Stores `terakhir_lapor`, `antrian`, `tertua`, `karantina`, `versi_agen`. **Required addition to Task 2.1:**
-  fields `tertua` (Datetime), `karantina` (Int). The cloud alarm (Task 2.3) also fires on `karantina` > 0 (new
-  since the last alarm) and on `tertua` older than 3 days.
-- Errors: 403, 417 (bad field), 429.
+- Stores `terakhir_lapor`, `antrian`, `tertua`, `karantina`, `versi_agen`. Required addition to Task 2.1, done:
+  fields `tertua` (Datetime), `karantina` (Int). The cloud alarm (`perangkat.alarm`, every 5 minutes, Task 2.3b)
+  fires on no `lapor` for 5 minutes (`lapor-basi`), `antrian` above 1000, `karantina` above what was last alarmed
+  (new since the last alarm) and `tertua` older than 3 days: one Notification Log per System Manager (plus
+  Administrator) per PC per hour.
+- Errors: 403, 417 (bad field, or `Gagal memproses. Coba lagi.`), 429.
 
 ---
 
@@ -432,6 +456,9 @@ Common optional keys at every station: `status` (`"Lulus"`/`"Gagal"`, goes to th
 | 17 | Leakage Test Akhir | none (`status` only) | |
 | 18 | Penimbangan Akhir · Uji Kualitas Cat | `tebal_cat` | always closes |
 
+On the LAN `tebal_plat` must be above 0: a reading of 0 or less is refused `tebal_plat-rentang` (the cloud's own range
+stays 0..5).
+
 The afkir rules are `rbs.alasan_afkir` / `rbs.LANGKAH_AFKIR` (constants `BATAS_PENGEMBANGAN` 10.0, `TEBAL_MIN` 1.905,
 `PLAT_MAKS` 4, `TOL_MIN` 4950, `PLAT` 50, `BERAT_TERTULIS` 5000); the collector ports them (agen-lokasi does not
 import bpt). The cloud derives status, plates and lane itself; the collector only decides when to close. A paint below
@@ -471,7 +498,9 @@ e-mail at most 75).
 | 403 | `{"hasil": "tolak", "alasan": "stasiun-lain"}` (station not allowed for this `mesin_id`, or `mesin_id` not the token's) | config error |
 | 409 | `{"hasil": "tolak", "alasan": "belum-dibuka"}` | show it; the operator re-scans at station 2 |
 | 413 | `{"hasil": "tolak", "alasan": "terlalu-besar"}` | bug |
-| 422 | `{"hasil": "tolak", "alasan": "<code>"}` with `versi-rentang`, `stasiun-rentang`, `mesin_id-rentang`, `qr-rentang`, `waktu_baca-wajib`, `waktu_baca-tipe`, `waktu_baca-rentang`, `waktu-depan`, `field-asing` (a key not listed for that station), `<field>-wajib`, `<field>-tipe`, `<field>-rentang` | show it; do not resend |
+| 404 | `{"hasil": "tolak", "alasan": "jalur"}` (any path other than `/stasiun/v1/bacaan`) | config error |
+| 501 | `{"hasil": "tolak", "alasan": "metode"}` (a method other than POST) | config error |
+| 422 | `{"hasil": "tolak", "alasan": "<code>"}` with `json-tipe` (body not a JSON object), `hasil-tipe` (`hasil` not an object), `versi-rentang`, `stasiun-rentang`, `mesin_id-rentang`, `qr-rentang`, `waktu_baca-wajib`, `waktu_baca-tipe`, `waktu_baca-rentang`, `waktu-depan`, `field-asing` (a key not listed for that station), `<field>-wajib`, `<field>-tipe`, `<field>-rentang` | show it; do not resend |
 | 503 | `{"hasil": "tolak", "alasan": "sibuk"}` | resend, backoff up to 1 min |
 
 A resend of the same reading is harmless (9.4 re-read rule). The collector answers within 1 s; it commits the reading
@@ -485,5 +514,25 @@ before answering 200.
    the DER (1.3; binding per the Phase 1 plan).
 2. `aktivasi` takes `jenis` (2.1).
 3. Perangkat Lokasi gains `sidik_lama`, `sidik_lama_sampai`, `tertua`, `karantina`; rows named `PL-.#####` (2.3, 3, 4).
+   Done (Task 2.1).
 4. `mesin.kirim` answers `waktu-depan` for a future `waktu_baca` and runs the device check in mode sumber (5).
 5. `lapor` answers `waktu_server` (4).
+
+---
+
+## 11. Changes after freeze
+
+The wire is unchanged, so this stays v1. What was corrected to match the code (Phase 2, v0.0.30):
+
+- 1.2: the leaf also carries `keyUsage digitalSignature` (critical), SKI and AKI.
+- 1.4: step 3 re-checks the gate secret and the BPT's deactivation; the reasons now include `mode`, `gerbang-config`,
+  `gerbang` and `nonaktif`; in mode tunggal only `mesin.kirim` works.
+- 1.6: the site-wide failed-code limit is 100 per hour, not 20 (four addresses could lock every PC out).
+- 2.2 and 2.4: the order of `aktivasi` (mode, gate secret, CA, session, then the counters); a plain 503 response, not an
+  exception (Error Log would hold the code and the CSR); 403 for the gate secret and for a session riding the call;
+  417 `Gagal memproses. Coba lagi.` for an unexpected error; the audit split into `bpt.perangkat.log` and
+  `bpt.replikasi.log` (throttled).
+- 3: the order of `perpanjang` and its 417 and 503 answers. 4: the alarm also fires on `lapor-basi` and on `antrian`
+  above 1000.
+- 9.3 and 9.6 (LAN side of `agen-lokasi`): `tebal_plat` of 0 or less is refused `tebal_plat-rentang`; further codes
+  422 `json-tipe` and `hasil-tipe`, 404 `jalur` (another path) and 501 (a method other than POST).

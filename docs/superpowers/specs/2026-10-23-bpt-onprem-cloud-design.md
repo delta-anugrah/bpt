@@ -1,5 +1,10 @@
 # BPT Hybrid: Cloud untuk Owner, On-prem untuk Pertamina (Desain)
 
+> Note (Phase 2, site PCs): the machine account text in section 6.7 (and T24) is superseded on the cloud. A cloud
+> machine is a site PC added with "Tambah PC" and activated by a one-time code; there is no key rotation through
+> `buat_mesin` there (Cabut plus a new PC replaces it). See `.claude/rules/replikasi.md` (Site PCs) and
+> `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md`.
+
 - **Tanggal:** 2026-10-23
 - **Revisi:** 1, setelah review builder dan review keamanan pada hari yang sama. Perubahan besarnya:
   - log perubahan berurutan commit menggantikan kursor `modified` dengan overlap 30 menit;
