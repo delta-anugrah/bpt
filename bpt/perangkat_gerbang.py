@@ -183,8 +183,14 @@ def _check():
 		"the cached hooks lack the device layer 0 right after sumber.saring_gerbang: restart bench start, then clear-cache"
 	)
 
-	# the method table: real, POST only, only aktivasi open to Guest; the three stubs refuse until Phase 2/4
-	# (aktivasi is real since Phase 2 Task 2.2a: its own check is perangkat._check_aktivasi)
+	from bpt import perangkat
+
+	gerbang = secrets.token_hex(24)
+	sert = _sertifikat_uji()
+
+	# the method table: real, POST only, only aktivasi open to Guest (its own check is perangkat._check_aktivasi).
+	# Leak-hunter L2 of Phase 2: the device methods identify a PC only by the session user's row plus its sidik, so
+	# Administrator (a session or a token) presenting a PC certificate with the right gate secret is refused
 	for m in METODE:
 		fn = frappe.get_attr(m)
 		assert fn in frappe.whitelisted, f"{m} is not whitelisted"
@@ -193,17 +199,15 @@ def _check():
 		assert (fn in frappe.guest_methods) == (m in TANPA_SERTIFIKAT), f"{m}: allow_guest must be aktivasi's only"
 		if m in ("bpt.mesin.kirim", "bpt.perangkat.aktivasi"):
 			continue
-		try:
-			fn()
-		except frappe.ValidationError as e:
-			assert "Belum tersedia." in str(e), f"{m}: {e}"
-		else:
-			raise AssertionError(f"the stub {m} did not refuse")
-		finally:
-			frappe.local.message_log = []
+		replikasi.reset_tolak()
+		with (
+			replikasi.konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=gerbang),
+			perangkat._gerbang_uji(gerbang),
+			perangkat._sidik_uji(sumber.sidik(sert)),
+		):
+			e = perangkat._harus(fn, frappe.PermissionError, "Ditolak. ID")
+		assert perangkat._sebab(e) == "tolak:perangkat:tidak-ada", f"{m} as Administrator: {perangkat._sebab(e)}"
 
-	gerbang = secrets.token_hex(24)
-	sert = _sertifikat_uji()
 	rahasia_badan = "badan-" + secrets.token_hex(8)  # a body value that must never reach the audit log
 	pfx = "/api/method/"
 	aktivasi = pfx + "bpt.perangkat.aktivasi"
@@ -304,7 +308,8 @@ def _check():
 			penanda = "PENANDA" + secrets.token_hex(8)
 			badan = {"kode": penanda, "jenis": "Mesin", "csr": penanda, "versi_agen": "1.0.0"}
 			for apa, mode_uji in (("no CA", "sumber"), ("mode tunggal", "tunggal")):
-				with replikasi.konfig_uji(bpt_mode=mode_uji):
+				# pinned: a cloud whose real config holds a CA must still meet the no-CA case
+				with replikasi.konfig_uji(bpt_mode=mode_uji, bpt_ca_perangkat=None):
 					code, _, body = call(aktivasi, headers=g, json_body=badan)
 				assert code == 503 and "Aktivasi belum tersedia." in body, f"aktivasi, {apa}: {code} {body[:200]}"
 			frappe.db.rollback()  # a fresh snapshot: the WSGI calls committed on their own

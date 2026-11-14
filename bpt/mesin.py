@@ -15,6 +15,7 @@ import os
 import re
 import secrets
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 import frappe
@@ -184,7 +185,8 @@ def _kunci_batas(user: str) -> str:
 
 def _jaga_mesin() -> frappe._dict:
 	"""First in `kirim`: the caller is a machine account, under its rate limit, the mode is tunggal or sumber,
-	`bpt_mesin = 1`, and its BPT exists and is not deactivated (`Plant Floor.bpt_nonaktif`). The token gate (`auth._saring_mesin`) has already checked the header, the
+	`bpt_mesin = 1`, and its BPT exists and is not deactivated (`Plant Floor.bpt_nonaktif`); in mode sumber also the
+	device check (`perangkat.jaga("Mesin")`, right after the mode). The token gate (`auth._saring_mesin`) has already checked the header, the
 	method and the IP list. The reason goes to the audit log only, the caller sees `Ditolak. ID <id>`."""
 	user = frappe.session.user
 	info = {"user": user, "path": replikasi.jalur()}
@@ -212,6 +214,12 @@ def _jaga_mesin() -> frappe._dict:
 		frappe.throw(f"Ditolak. ID {id}", frappe.RateLimitExceededError)
 	if replikasi.mode() not in MODE_MESIN:
 		replikasi.tolak_terbatas("mesin:mode", **info)
+	if replikasi.mode() == "sumber":
+		from bpt import perangkat
+
+		# on the cloud a machine is a site PC (contract 1.4 step 3): its row, Aktif, kind Mesin, its certificate;
+		# a key-only machine account has no row and is refused (Task 2.2c retired them there)
+		perangkat.jaga("Mesin")
 	if replikasi.konfig("bpt_mesin") not in (1, "1"):  # `bench set-config` stores "1" without --parse
 		replikasi.tolak_terbatas("mesin:mati", **info)
 	pf = frappe.db.get_value("User", user, "bpt_mesin_bpt")
@@ -1118,9 +1126,14 @@ def _check_wsgi():
 			# Focus 3 of the cloud-accounts plan)
 			from bpt.replikasi import akun
 
+			# The token gets past the OTP and the token gate to kirim's own guard, where the cloud's device check refuses
+			# this key-only machine (no Perangkat Lokasi row; Task 2.3a): the reason proves which layer answered
 			with akun.dua_faktor_uji("sumber"), konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=GERBANG_UJI):
-				code, _ = call(kirim_url, auth=tok, versi=1, retest=[], gerbang=GERBANG_UJI)
-				assert sampai(code), f"control: kirim in mode sumber with 2FA on {code}"
+				assert alasan(
+					email,
+					"tolak:perangkat:tidak-ada",
+					lambda: call(kirim_url, auth=tok, versi=1, retest=[], gerbang=GERBANG_UJI),
+				), f"control: kirim in mode sumber with 2FA on: not refused by the device check {terakhir['teks'][:200]}"
 			# layer 0 answers these first in production (perangkat_gerbang._check); here the machine gate behind it is
 			# tested alone
 			with perangkat_gerbang._tanpa_saring():
@@ -1713,6 +1726,22 @@ def _retest_uji(id_mesin: str, kode: str, waktu_baca: str) -> dict:
 	}
 
 
+@contextmanager
+def _sumber_untuk_log():
+	"""For `_check_kirim`'s change-log cases: mode sumber with the cloud's device check (`perangkat.jaga`, replayed by
+	perangkat._check_umur) off inside, since these key-only test machines have no Perangkat Lokasi row."""
+	from bpt import perangkat
+	from bpt.replikasi import konfig_uji
+
+	asli = perangkat.jaga
+	perangkat.jaga = lambda jenis=None: None
+	try:
+		with konfig_uji(bpt_mode="sumber"):
+			yield
+	finally:
+		perangkat.jaga = asli
+
+
 def _check_kirim():
 	"""`bench --site bpt.localhost execute bpt.mesin._check_kirim`: `kirim` called directly as throwaway machine
 	accounts (a fake `frappe.local.request`, like blokir._check). Rolled back: it never commits (frappe.db.commit is
@@ -1755,6 +1784,7 @@ def _uji_kirim(akun: list):
 	from bpt import rbs, setup
 	from bpt.replikasi import konfig_uji
 
+	sumber_untuk_log = _sumber_untuk_log
 	pf = _lantai_uji()
 	# the second BPT is the demo operator's, so api.find can be asked as a reader of that BPT
 	pf2 = frappe.db.get_value("User Permission", {"user": OPERATOR_2, "allow": "Plant Floor"}, "for_value")
@@ -1869,7 +1899,7 @@ def _uji_kirim(akun: list):
 	with konfig_uji(bpt_mesin=1, bpt_mesin_batas_panggil=100_000):
 		# 1. one valid retest -> baru; the account's BPT, not the one sent; derived fields from rbs; the change log
 		id1, k1 = idm(), kode()
-		with konfig_uji(bpt_mode="sumber"):
+		with sumber_untuk_log():
 			log_sebelum = frappe.db.count("Log Replikasi")
 			h = kirim_oleh(m1, [contoh(id1, k1, plant_floor=pf2, bpt=pf2)])
 			assert h["versi"] == VERSI and h["id"] and len(h["hasil"]) == 1, h
@@ -2258,8 +2288,8 @@ def _uji_kirim(akun: list):
 		t = frappe.get_doc("Tabung LPG", kb)
 		t.status, t.do_terakhir = "Beredar", dn
 		t.save(ignore_permissions=True)
-		with konfig_uji(bpt_mode="sumber"):
-			log_tabung = frappe.db.count("Log Replikasi", {"ref_doctype": "Tabung LPG", "nama": kb})
+		with sumber_untuk_log():
+			log_tabung =frappe.db.count("Log Replikasi", {"ref_doctype": "Tabung LPG", "nama": kb})
 			assert satu(kirim_oleh(m1, [contoh(kode_tabung=kb)]))["hasil"] == "baru"
 			t = frappe.db.get_value("Tabung LPG", kb, ["bpt_terakhir", "do_terakhir"], as_dict=True)
 			assert (t.bpt_terakhir, t.do_terakhir) == (pf, None), t
@@ -2566,7 +2596,7 @@ def _uji_galat(m1, pf, contoh, kirim_oleh, retest_dari):
 
 		# RISK J: the second retest fails with an unexpected error: the first stays (with its cylinder and its log
 		# row), the answer is 417, the audit line counts what was stored, a resend answers sudah then baru
-		with konfig_uji(bpt_mode="sumber"):
+		with _sumber_untuk_log():
 			r1, r2 = contoh(), contoh()  # the same waktu_baca: stored in the batch's order
 			n_log = frappe.db.count("Log Replikasi")
 			panggil = [0]

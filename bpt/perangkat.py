@@ -10,9 +10,10 @@ DocType nor a field of it): the on-prem copy never sees a PC, and a row changes 
 Phase 1 shipped the three entry points as stubs so the device host's method table (`perangkat_gerbang.METODE`,
 nginx's `location =` list, `render.py periksa`) names real functions. Task 2.2a filled in `tambah` (Bengkel page) and
 `aktivasi` (one-time code plus CSR for an account and a leaf signed by the device intermediate `bpt_ca_perangkat`);
-`lapor` and `perpanjang` refuse until Task 2.3a. Reached only through `mesin.<domain>`: layer 0
-(`perangkat_gerbang.saring`) refuses every other door, and `aktivasi` checks the gate secret again itself
-(`_gerbang`)."""
+Task 2.3a the device check `jaga` (first in `lapor`, `perpanjang`, `spbe.kirim`, and `mesin.kirim` in mode sumber),
+the heartbeat `lapor`, the renewal `perpanjang` and the revoke `cabut` (Bengkel page). Reached only through
+`mesin.<domain>`: layer 0 (`perangkat_gerbang.saring`) refuses every other door, and `aktivasi` and `jaga` check the
+gate secret again themselves (`_gerbang`)."""
 
 import base64
 import hashlib
@@ -29,7 +30,7 @@ from datetime import UTC, datetime, timedelta
 import frappe
 from frappe.utils import now_datetime
 
-from bpt import replikasi
+from bpt import perangkat_gerbang, replikasi
 from bpt.replikasi import akun
 
 BELUM = "Belum tersedia."
@@ -63,6 +64,13 @@ RSA_BOLEH = (3072, 4096)
 GAGAL_IP = (5, 600)  # failed codes per X-BPT-IP: (count, seconds)
 GAGAL_SITUS = (20, 3600)  # failed codes site-wide
 LARANGAN_AUDIT = ("kode", "csr", "api_secret", "kunci")  # never an audit key
+# Device check, heartbeat and renewal (contract sections 1.4, 1.6, 3, 4)
+HARI_PERPANJANG = 30  # renewal opens this many days before the leaf's notAfter
+HARI_SIDIK_LAMA = 7  # the previous leaf stays valid this long after a renewal
+BATAS_LAPOR = (5, 60)  # lapor calls per account: (count, seconds)
+BATAS_PERPANJANG = (5, 3600)  # perpanjang calls per account
+ANGKA_MAKS = 1_000_000_000  # antrian and karantina
+WAKTU_MAKS = 40  # characters of an ISO `tertua`
 _KETIK = str.maketrans("OIL", "011")  # what a code typed from paper may hold instead of 0 and 1
 _BLOK_PEM = re.compile(r"-----BEGIN ([A-Z0-9 ]+)-----\r?\n.+?\r?\n-----END \1-----", re.S)
 
@@ -376,18 +384,29 @@ def aktivasi(kode=None, jenis=None, csr=None, versi_agen=None, **kwargs):
 	No answer here is 5xx by exception: Frappe snapshots every frame's locals (`kode`, `csr`) into Error Log for any
 	status >= 500 (app.handle_exception). The 503 is a plain response (`_belum`), the CA is loaded once before the
 	code is looked at and passed on, and any unexpected error is cut to a 417 (class name to the audit log only)."""
-	# First, before any query: the code and the CSR live on in the bound arguments only. Frappe's deadlock and timeout
-	# paths store the request's form_dict in Error Log (the mesin.kirim pattern)
-	cmd = (getattr(frappe.local, "form_dict", None) or {}).get("cmd")
-	frappe.local.form_dict = frappe._dict(cmd=cmd) if cmd else frappe._dict()
+	_kosongkan_form()
 	info = _info()
 	baris = {
 		"id": secrets.token_hex(8),
 		"ip": info["ip"],
 		"jenis": jenis if isinstance(jenis, str) and jenis in JENIS else None,
 	}
+	return _tanpa_galat(baris, _aktivasi, kode, jenis, csr, versi_agen, info, baris)
+
+
+def _kosongkan_form() -> None:
+	"""First in a device method, before any query: the code, the CSR or the readings live on in the bound arguments
+	only. Frappe's deadlock and timeout paths store the request's form_dict in Error Log (the mesin.kirim pattern)."""
+	cmd = (getattr(frappe.local, "form_dict", None) or {}).get("cmd")
+	frappe.local.form_dict = frappe._dict(cmd=cmd) if cmd else frappe._dict()
+
+
+def _tanpa_galat(baris: dict, fungsi, *a):
+	"""Run a device method's body; our refusals pass, any unexpected error is rolled back and cut to a 417 (its class
+	name to the audit log only): a 500 would make Frappe snapshot the frames' locals (a code, a CSR) into Error Log.
+	`baris` is the method's audit dict, which the body fills in (`nama`) once it knows the row."""
 	try:
-		return _aktivasi(kode, jenis, csr, versi_agen, info, baris)
+		return fungsi(*a)
 	except frappe.ValidationError, frappe.PermissionError:
 		raise
 	except Exception as e:
@@ -397,8 +416,9 @@ def aktivasi(kode=None, jenis=None, csr=None, versi_agen=None, **kwargs):
 
 
 def _belum(baris: dict) -> None:
-	"""503 TEKS_BELUM as a plain response, not an exception (no Error Log snapshot); nothing has been written."""
-	audit(hasil="tolak:belum", **baris)
+	"""503 TEKS_BELUM as a plain response, not an exception (no Error Log snapshot); nothing has been written. The
+	audit line is throttled to one a minute (any caller behind the gate can loop it), in bpt.replikasi.log."""
+	replikasi.audit_terbatas("perangkat-belum", "", hasil="tolak:belum", **baris)
 	frappe.msgprint(TEKS_BELUM)
 	frappe.local.response["http_status_code"] = 503
 
@@ -455,10 +475,11 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		_gagal(ip)
 		audit(hasil="tolak:kode", nama=pl.name if pl else None, **baris)
 		frappe.throw(TEKS_KODE, frappe.PermissionError)
+	baris["nama"] = pl.name  # from here every audit line, `galat` included, names the row
 	try:
 		permintaan = cek_csr(csr)
 	except CsrTidakSah:
-		audit(hasil="tolak:csr", nama=pl.name, **baris)
+		audit(hasil="tolak:csr", **baris)
 		raise
 
 	email, key, secret = mesin.siapkan_mesin(pl.plant_floor, pl.name, rotasi=False, peran=JENIS[jenis])
@@ -477,10 +498,9 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 			"status": "Aktif",
 		},
 	)
-	frappe.db.commit()
-	audit(hasil="ok", nama=pl.name, user=email, **baris)
+	# the answer is built before the commit: nothing that can fail runs after it but the audit line
 	zona = ZoneInfo(frappe.utils.get_system_timezone())
-	return {
+	jawab = {
 		"api_key": key,
 		"api_secret": secret,
 		"sertifikat": sertifikat,
@@ -489,16 +509,230 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		"jenis": jenis,
 		"sertifikat_sampai": sampai.replace(tzinfo=zona).isoformat(timespec="seconds"),
 	}
+	frappe.db.commit()
+	audit(hasil="ok", user=email, **baris)
+	return jawab
+
+
+# ---------- the device check, lapor, perpanjang, cabut ----------
+
+
+def jaga(jenis: str | None = None) -> frappe._dict:
+	"""The device check (contract 1.4 step 3), first in every device method after the token gate: the gate secret
+	again (`_gerbang`: mode sumber, `X-BPT-Gerbang-Mesin`; leak-hunter L1, so no method leans on the cached hook),
+	the caller's own row by its `user` (an Administrator token with a PC's certificate finds none: L2), status Aktif,
+	the kind when given, the BPT not deactivated, then the certificate: the current `sidik`, or `sidik_lama` while
+	`sidik_lama_sampai` is ahead (`lama`). The first call with the current sidik clears `sidik_lama`. Refusals
+	`perangkat:<alasan>` through `replikasi.tolak_terbatas` ("Ditolak. ID")."""
+	info = _info()
+	_gerbang(info)
+	pc = frappe.db.get_value(
+		DOCTYPE,
+		{"user": info["user"]},
+		["name", "user", "jenis", "plant_floor", "status", "sidik", "sidik_lama", "sidik_lama_sampai", "sertifikat_sampai"],
+		as_dict=True,
+	)
+	if not pc:
+		replikasi.tolak_terbatas("perangkat:tidak-ada", **info)
+	if pc.status != "Aktif":
+		replikasi.tolak_terbatas("perangkat:status", **info)
+	if jenis is not None and pc.jenis != jenis:
+		replikasi.tolak_terbatas("perangkat:jenis", **info)
+	if frappe.db.get_value("Plant Floor", pc.plant_floor, "bpt_nonaktif"):
+		replikasi.tolak_terbatas("perangkat:nonaktif", **info)
+	s = perangkat_gerbang.sidik()  # through the module: the checks swap it (`_sidik_uji`)
+	sama = lambda a: bool(s and a) and hmac.compare_digest(s.encode(), a.encode())  # noqa: E731
+	if sama(pc.sidik):
+		lama = False
+		if pc.sidik_lama:
+			frappe.db.set_value(
+				DOCTYPE, pc.name, {"sidik_lama": "", "sidik_lama_sampai": None}, update_modified=False
+			)
+	elif sama(pc.sidik_lama) and pc.sidik_lama_sampai and pc.sidik_lama_sampai > now_datetime():
+		lama = True
+	else:
+		replikasi.tolak_terbatas("perangkat:sidik", **info)
+	return frappe._dict(
+		nama=pc.name,
+		user=pc.user,
+		jenis=pc.jenis,
+		plant_floor=pc.plant_floor,
+		lama=lama,
+		sidik=pc.sidik,
+		sertifikat_sampai=pc.sertifikat_sampai,
+	)
+
+
+def _batas(kunci: str, n: int, detik: int, info: dict) -> None:
+	"""A per-account call counter (contract 1.6): incrby first, then the window when the count is 1 or the key has no
+	TTL (the `mesin._jaga_mesin` pattern); over `n` a 429 "Ditolak. ID", its audit line throttled."""
+	k = frappe.cache.make_key(f"bpt_perangkat_batas:{kunci}")
+	jumlah = frappe.cache.incrby(k, 1)
+	if jumlah == 1 or frappe.cache.ttl(k) == -1:
+		frappe.cache.expire(k, detik)
+	if jumlah > n:
+		id = secrets.token_hex(8)
+		replikasi.audit_terbatas(
+			f"perangkat-batas:{kunci.split(':')[0]}", info["user"], hasil="tolak:perangkat:batas", id=id, **info
+		)
+		frappe.throw(f"Ditolak. ID {id}", frappe.RateLimitExceededError)
+
+
+def _perlu_perpanjang(pc) -> bool:
+	return pc.lama or not pc.sertifikat_sampai or (
+		now_datetime() >= pc.sertifikat_sampai - timedelta(days=HARI_PERPANJANG)
+	)
+
+
+def _waktu_iso(teks) -> datetime | None:
+	"""An ISO time with a zone as a naive datetime in the site's zone; None for anything else."""
+	from zoneinfo import ZoneInfo
+
+	if not isinstance(teks, str) or len(teks) > WAKTU_MAKS:
+		return None
+	try:
+		t = datetime.fromisoformat(teks)
+	except ValueError:
+		return None
+	if t.tzinfo is None:
+		return None
+	return t.astimezone(ZoneInfo(frappe.utils.get_system_timezone())).replace(tzinfo=None)
 
 
 @frappe.whitelist(methods=["POST"])
-def lapor(antrian=None, tertua=None, versi_agen=None, **kwargs):
-	frappe.throw(BELUM)
+def lapor(antrian=None, tertua=None, versi_agen=None, karantina=None, **kwargs):
+	"""The PC's heartbeat, every 60 s (contract 4): what waits on it (`antrian`, the oldest item `tertua`, `karantina`)
+	and its agent version, stored on its row. Answer `{perpanjang, waktu_server}`: whether to renew now, and the
+	cloud's clock (ISO with milliseconds and the site's offset) for the agent's skew check. Untyped parameters."""
+	_kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": _info()["ip"]}
+	return _tanpa_galat(baris, _lapor, antrian, tertua, versi_agen, karantina, baris)
+
+
+def _lapor(antrian, tertua, versi_agen, karantina, baris: dict) -> dict:
+	from zoneinfo import ZoneInfo
+
+	pc = jaga()
+	baris.update(nama=pc.nama, jenis=pc.jenis)
+	_batas(f"lapor:{pc.user}", *BATAS_LAPOR, _info())
+	waktu = _waktu_iso(tertua)
+	if not (
+		all(type(x) is int and 0 <= x <= ANGKA_MAKS for x in (antrian, karantina))
+		and (tertua is None or waktu)
+		and isinstance(versi_agen, str)
+		and re.fullmatch(POLA_VERSI, versi_agen)
+	):
+		audit(hasil="tolak:parameter", **baris)
+		frappe.throw(TEKS_PARAM, frappe.ValidationError)
+	frappe.db.set_value(
+		DOCTYPE,
+		pc.nama,
+		{
+			"terakhir_lapor": now_datetime(),
+			"antrian": antrian,
+			"tertua": waktu,
+			"karantina": karantina,
+			"versi_agen": versi_agen,
+		},
+		update_modified=False,
+	)
+	zona = ZoneInfo(frappe.utils.get_system_timezone())
+	return {
+		"perpanjang": _perlu_perpanjang(pc),
+		"waktu_server": datetime.now(zona).isoformat(timespec="milliseconds"),
+	}
 
 
 @frappe.whitelist(methods=["POST"])
 def perpanjang(csr=None, **kwargs):
-	frappe.throw(BELUM)
+	"""A new leaf for a new key (contract 3): in the last HARI_PERPANJANG days of the current leaf, or any time from
+	the previous leaf while `sidik_lama` is valid (its answer was lost). The current sidik moves to `sidik_lama` for
+	HARI_SIDIK_LAMA days; a renewal from `sidik_lama` keeps it and drops the leaf it replaced. Same no-5xx rule as
+	`aktivasi`: the CA loaded once (after the device check), a plain 503 when it is not ready, the answer built
+	before the commit."""
+	_kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": _info()["ip"]}
+	return _tanpa_galat(baris, _perpanjang, csr, baris)
+
+
+def _perpanjang(csr, baris: dict):
+	from zoneinfo import ZoneInfo
+
+	pc = jaga()
+	baris.update(nama=pc.nama, jenis=pc.jenis)
+	ca = _baca_ca()
+	if ca is None:
+		return _belum(baris)
+	_batas(f"perpanjang:{pc.user}", *BATAS_PERPANJANG, _info())
+	if not _perlu_perpanjang(pc):
+		audit(hasil="tolak:dini", **baris)
+		frappe.throw(TEKS_DINI, BelumWaktunya)
+	try:
+		permintaan = cek_csr(csr)
+	except CsrTidakSah:
+		audit(hasil="tolak:csr", **baris)
+		raise
+	sertifikat, sampai, sidik = terbitkan(permintaan, pc.nama, ca)
+	nilai = {"sidik": sidik, "sertifikat_sampai": sampai}
+	# row-locked: a parallel renewal that already moved the sidik makes this one a renewal from sidik_lama
+	sekarang = frappe.db.get_value(DOCTYPE, pc.nama, "sidik", for_update=True)
+	if not pc.lama and sekarang == pc.sidik:
+		nilai.update(sidik_lama=pc.sidik, sidik_lama_sampai=now_datetime() + timedelta(days=HARI_SIDIK_LAMA))
+	frappe.db.set_value(DOCTYPE, pc.nama, nilai, update_modified=False)
+	zona = ZoneInfo(frappe.utils.get_system_timezone())
+	jawab = {
+		"sertifikat": sertifikat,
+		"rantai": rantai(ca),
+		"sertifikat_sampai": sampai.replace(tzinfo=zona).isoformat(timespec="seconds"),
+	}
+	frappe.db.commit()
+	audit(hasil="perpanjang", lama=pc.lama, **baris)
+	return jawab
+
+
+@frappe.whitelist(methods=["POST"])
+@akun._tertutup("perangkat:cabut")
+def cabut(nama=None) -> None:
+	"""Our team revokes a PC (cloud only, Administrator or a System Manager; the Bengkel page): the row Dicabut and its
+	code cleared (a waiting row's code dies too), its account disabled with a new random key and secret (never
+	returned), its sessions ended. Every device method then refuses it (`jaga`: `perangkat:status`) even with a
+	still-valid certificate. A row already Dicabut is left as it is. nginx's CRL is the permanent cut at TLS."""
+	from frappe.sessions import clear_sessions
+
+	from bpt import bengkel
+
+	_kosongkan_form()
+	aksi = "perangkat:cabut"
+	target = nama if isinstance(nama, str) else ""
+	oleh = bengkel._jaga(aksi, target)
+	pc = (
+		target
+		and len(target) <= 140
+		and frappe.db.get_value(DOCTYPE, target, ["name", "status", "user"], as_dict=True, for_update=True)
+	)
+	if not pc:
+		akun._tidak(aksi, target, "tidak-ada")
+	if pc.status == "Dicabut":
+		return None
+	frappe.db.set_value(DOCTYPE, pc.name, {"status": "Dicabut", "kode_hash": "", "kode_berlaku_sampai": None})
+	if pc.user and frappe.db.exists("User", pc.user):
+		with bengkel._TanpaLogout():
+			u = frappe.get_doc("User", pc.user)
+			u.enabled = 0
+			u.api_key = secrets.token_hex(16)
+			u.api_secret = secrets.token_hex(32)
+			u.save(ignore_permissions=True)
+		clear_sessions(user=pc.user, force=True)
+	audit(
+		hasil="cabut",
+		id=secrets.token_hex(8),
+		ip=_header("X-BPT-IP")[:64],
+		nama=pc.name,
+		user=pc.user,
+		oleh=oleh,
+		status_lama=pc.status,
+	)
+	return None
 
 
 def _check() -> str:
@@ -714,6 +948,331 @@ def _harus(fungsi, kelas, teks: str | None = None):
 	raise AssertionError(f"expected {kelas.__name__}{f' {teks!r}' if teks else ''}, got no refusal")
 
 
+def _sebab(e) -> str:
+	"""For checks: the audit reason of a generic refusal, by the id its text carries (bpt.replikasi.log)."""
+	import glob
+
+	m = re.search(r"Ditolak\. ID ([0-9a-f]{16})", str(e))
+	assert m, f"not the generic refusal: {e}"
+	for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")):
+		for b in open(f).read().splitlines():
+			if m.group(1) in b:
+				return frappe.parse_json(b[b.index("{") :]).get("hasil")
+	raise AssertionError(f"no audit line for refusal {m.group(1)}")
+
+
+@contextmanager
+def _sidik_uji(nilai: str):
+	"""For checks: `perangkat_gerbang.sidik()` answers `nilai` inside (the certificate nginx would have verified)."""
+	asli = perangkat_gerbang.sidik
+	perangkat_gerbang.sidik = lambda: nilai
+	try:
+		yield
+	finally:
+		perangkat_gerbang.sidik = asli
+
+
+def _sidik_pem(pem: str) -> str:
+	"""For checks: the sidik of a leaf PEM (SHA-256 hex of its DER)."""
+	from cryptography import x509
+	from cryptography.hazmat.primitives import serialization
+
+	return hashlib.sha256(
+		x509.load_pem_x509_certificate(pem.encode()).public_bytes(serialization.Encoding.DER)
+	).hexdigest()
+
+
+def _check_umur() -> str:
+	"""A PC's life after activation (Task 2.3a; contract sections 1.4, 3, 4; Review Focus 2, 3, 5 of the Phase 2
+	plan): the device check `jaga` in every device method, `lapor`, `perpanjang` with its overlap window, `cabut`.
+	Rolled back (`frappe.db.commit` a no-op inside), on a faked cloud with a throwaway CA, as `_check_aktivasi`.
+	Needs seed_demo (SMD). Run: bench --site bpt.localhost execute bpt.perangkat._check_umur"""
+	import shutil
+	import tempfile
+
+	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, "name")
+	assert pf, "no SMD Plant Floor: run bpt.setup.seed_demo first"
+	folder = tempfile.mkdtemp()
+	gerbang = secrets.token_hex(24)
+	req_asli = getattr(frappe.local, "request", None)
+	nonaktif = frappe.db.get_value("Plant Floor", pf, "bpt_nonaktif")
+
+	def bersih():
+		frappe.cache.delete_keys("bpt_perangkat_gagal:")
+		frappe.cache.delete_keys("bpt_perangkat_batas:")
+		frappe.cache.delete_keys("bpt_mesin_batas:")
+		replikasi.reset_tolak()
+
+	bersih()
+	try:
+		bundel = _ca_uji(folder)
+		with (
+			replikasi.konfig_uji(
+				bpt_mode="sumber", bpt_ca_perangkat=bundel, bpt_mesin_gerbang=gerbang, bpt_mesin=1
+			),
+			_tanpa_commit(),
+		):
+			_uji_umur(pf, gerbang, bersih)
+	finally:
+		frappe.set_user("Administrator")
+		frappe.local.request = req_asli
+		frappe.db.rollback()
+		if frappe.db.get_value("Plant Floor", pf, "bpt_nonaktif") != nonaktif:
+			frappe.db.set_value("Plant Floor", pf, "bpt_nonaktif", nonaktif)
+			frappe.db.commit()
+		bersih()
+		shutil.rmtree(folder, ignore_errors=True)
+	return "ok"
+
+
+def _uji_umur(pf: str, gerbang: str, bersih) -> None:
+	from datetime import timezone
+	from zoneinfo import ZoneInfo
+
+	from bpt import mesin, spbe
+	from bpt.setup import OPERATOR as operator
+
+	jalur_log = frappe.get_site_path("logs", "bpt.perangkat.log")
+	awal_log = os.path.getsize(jalur_log) if os.path.exists(jalur_log) else 0
+	rahasia, csr_dipakai = [], []
+	zona = ZoneInfo(frappe.utils.get_system_timezone())
+	ofset = datetime.now(zona).isoformat()[-6:]
+
+	def csr_baru():
+		csr = _csr_uji("ec")[1]
+		csr_dipakai.append(csr)
+		return csr
+
+	def aktif(jenis):
+		t = frappe._dict(tambah(pf, jenis))
+		frappe.set_user("Guest")
+		try:
+			with _gerbang_uji(gerbang):
+				a = frappe._dict(aktivasi(kode=t.kode, jenis=jenis, csr=csr_baru(), versi_agen="1.0.0"))
+		finally:
+			frappe.set_user("Administrator")
+			frappe.clear_messages()
+		rahasia.append(a.api_secret)
+		return frappe._dict(nama=t.nama, user=frappe.db.get_value(DOCTYPE, t.nama, "user"), sidik=_sidik_pem(a.sertifikat))
+
+	def sebagai(user, sidik, fn, gerbang_kirim=gerbang):
+		frappe.set_user(user)
+		try:
+			with _gerbang_uji(gerbang_kirim), _sidik_uji(sidik):
+				return fn()
+		finally:
+			frappe.set_user("Administrator")
+			frappe.clear_messages()
+
+	def ditolak(alasan, user, sidik, fn, **kw):
+		replikasi.reset_tolak()
+		e = _harus(lambda: sebagai(user, sidik, fn, **kw), frappe.PermissionError, "Ditolak. ID")
+		assert _sebab(e) == f"tolak:{alasan}", f"want tolak:{alasan}, refused by {_sebab(e)!r}"
+
+	def row(nama):
+		return frappe.db.get_value(DOCTYPE, nama, "*", as_dict=True)
+
+	def lapor_ok(**kw):
+		bersih()
+		return {"antrian": 0, "tertua": None, "versi_agen": "1.0.0", "karantina": 0, **kw}
+
+	def lapor_m(**kw):
+		isi = lapor_ok(**kw)
+		return lambda: lapor(**isi)
+
+	def kirim_kosong():
+		return mesin.kirim(versi=1, retest=[])
+
+	def dekat(a, b, detik):
+		return abs((a - b).total_seconds()) <= detik
+
+	m, s = aktif("Mesin"), aktif("SPBE")
+
+	# jaga: a good heartbeat
+	tertua = (datetime.now(timezone(timedelta(hours=7))) - timedelta(hours=2)).replace(microsecond=0)
+	bersih()
+	j = sebagai(
+		m.user,
+		m.sidik,
+		lambda: lapor(antrian=3, tertua=tertua.isoformat(), versi_agen="1.0.1", karantina=0),
+	)
+	assert set(j) == {"perpanjang", "waktu_server"} and j["perpanjang"] is False, j
+	pola = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}" + re.escape(ofset)
+	assert re.fullmatch(pola, j["waktu_server"]), j["waktu_server"]
+	r = row(m.nama)
+	assert (r.antrian, r.karantina, r.versi_agen) == (3, 0, "1.0.1"), r
+	assert r.tertua == tertua.astimezone(zona).replace(tzinfo=None), (r.tertua, tertua)
+	assert dekat(r.terakhir_lapor, now_datetime(), 5), r.terakhir_lapor
+
+	# jaga refusals
+	ditolak("perangkat:sidik", m.user, "0" * 64, lapor_m())
+	ditolak("perangkat:sidik", m.user, "", lapor_m())
+	# leak-hunter L1: the gate secret again inside the method, not only in the before_request hook
+	ditolak("perangkat:gerbang", m.user, m.sidik, lapor_m(), gerbang_kirim=None)
+	ditolak("perangkat:gerbang", m.user, m.sidik, lapor_m(), gerbang_kirim="x" * 48)
+	# leak-hunter L2: an account without a row (Administrator) with a valid certificate
+	ditolak("perangkat:tidak-ada", "Administrator", m.sidik, lapor_m())
+	ditolak("perangkat:jenis", m.user, m.sidik, lambda: spbe.kirim(versi=1, kejadian=[]))
+	# mesin.kirim judges the role first (contract 5: the device check after the role check)
+	bersih()
+	ditolak("mesin:bukan-mesin", s.user, s.sidik, kirim_kosong)
+	kunci_saja = mesin.siapkan_mesin(pf, "cek-umur-kunci", rotasi=False)[0]
+	bersih()
+	ditolak("perangkat:tidak-ada", kunci_saja, m.sidik, kirim_kosong)
+	with replikasi.konfig_uji(bpt_mode="tunggal"):
+		bersih()
+		e = _harus(lambda: sebagai(m.user, m.sidik, kirim_kosong), frappe.ValidationError, "Parameter tidak valid")
+		assert type(e) is frappe.ValidationError, f"tunggal: mesin.kirim refused by {type(e).__name__} {e}"
+		ditolak("perangkat:mode", m.user, m.sidik, lapor_m())
+
+	# lapor fields
+	for apa, kw in (
+		("antrian True", {"antrian": True}),
+		("antrian -1", {"antrian": -1}),
+		("antrian 10**9 + 1", {"antrian": ANGKA_MAKS + 1}),
+		("antrian '3'", {"antrian": "3"}),
+		("karantina None", {"karantina": None}),
+		("tertua naive", {"tertua": "2026-11-14T09:00:00", "antrian": 1}),
+		("tertua kemarin", {"tertua": "kemarin", "antrian": 1}),
+		("versi_agen 1.0", {"versi_agen": "1.0"}),
+	):
+		e = _harus(lambda: sebagai(m.user, m.sidik, lapor_m(**kw)), frappe.ValidationError)
+		assert type(e) is frappe.ValidationError and TEKS_PARAM in str(e), f"{apa}: {type(e).__name__} {e}"
+	j = sebagai(m.user, m.sidik, lapor_m(antrian=0, tertua=None))
+	assert j["perpanjang"] is False and row(m.nama).tertua is None, j
+
+	# batas
+	bersih()
+	isi = {"antrian": 0, "versi_agen": "1.0.0", "karantina": 0}
+	for _ in range(BATAS_LAPOR[0]):
+		sebagai(m.user, m.sidik, lambda: lapor(**isi))
+	_harus(lambda: sebagai(m.user, m.sidik, lambda: lapor(**isi)), frappe.RateLimitExceededError, "Ditolak. ID")
+	bersih()
+	csr = csr_baru()
+	for _ in range(BATAS_PERPANJANG[0]):
+		_harus(lambda: sebagai(m.user, m.sidik, lambda: perpanjang(csr=csr)), BelumWaktunya)
+	_harus(lambda: sebagai(m.user, m.sidik, lambda: perpanjang(csr=csr)), frappe.RateLimitExceededError, "Ditolak. ID")
+
+	# dini: 89+ days left
+	bersih()
+	e = _harus(lambda: sebagai(m.user, m.sidik, lambda: perpanjang(csr=csr_baru())), BelumWaktunya, TEKS_DINI)
+	assert e.http_status_code == 409, e.http_status_code
+
+	# belum: no CA, a plain 503 (no exception, no Error Log snapshot of the CSR)
+	bersih()
+	frappe.local.response.pop("http_status_code", None)
+	with replikasi.konfig_uji(bpt_ca_perangkat=None):
+		hasil = sebagai(m.user, m.sidik, lambda: perpanjang(csr=csr_baru()))
+	assert hasil is None and frappe.local.response.pop("http_status_code", None) == 503, hasil
+	assert row(m.nama).sidik == m.sidik, "a 503 renewal changed the row"
+
+	def jendela(nama):
+		frappe.db.set_value(DOCTYPE, nama, "sertifikat_sampai", now_datetime() + timedelta(days=HARI_PERPANJANG - 1))
+
+	def perbarui(sidik):
+		bersih()
+		j = frappe._dict(sebagai(m.user, sidik, lambda: perpanjang(csr=csr_baru())))
+		assert set(j) == {"sertifikat", "rantai", "sertifikat_sampai"}, set(j)
+		assert j.sertifikat_sampai.endswith(ofset), j.sertifikat_sampai
+		return _sidik_pem(j.sertifikat), j
+
+	# jendela: inside the last 30 days lapor says perpanjang, the renewal moves the sidik
+	jendela(m.nama)
+	assert sebagai(m.user, m.sidik, lapor_m())["perpanjang"] is True, "lapor inside the window"
+	sidik2, j2 = perbarui(m.sidik)
+	r = row(m.nama)
+	assert (r.sidik, r.sidik_lama) == (sidik2, m.sidik) and sidik2 != m.sidik, r
+	assert dekat(r.sidik_lama_sampai, now_datetime() + timedelta(days=HARI_SIDIK_LAMA), 60), r.sidik_lama_sampai
+	assert dekat(r.sertifikat_sampai, now_datetime() + timedelta(days=HARI_SERTIFIKAT), 120), r.sertifikat_sampai
+	assert j2.rantai == rantai(_baca_ca()), "rantai is not the intermediate"
+
+	# tumpang (Review Focus 3): the old leaf still works while sidik_lama is valid, and may renew again
+	bersih()
+	waktu = datetime.now(timezone(timedelta(hours=7))).isoformat(timespec="seconds")
+	retest = mesin._retest_uji("cek-umur-1", "CEKUMUR" + secrets.token_hex(4).upper(), waktu)
+	k = sebagai(m.user, m.sidik, lambda: mesin.kirim(versi=1, retest=[retest]))
+	assert k["hasil"][0]["hasil"] == "baru", k
+	assert sebagai(m.user, m.sidik, lapor_m())["perpanjang"] is True, "lapor with the old sidik"
+	sidik3, _ = perbarui(m.sidik)
+	r = row(m.nama)
+	assert (r.sidik, r.sidik_lama) == (sidik3, m.sidik) and sidik3 not in (sidik2, m.sidik), r
+	sebagai(m.user, sidik3, lapor_m())
+	assert not row(m.nama).sidik_lama, "the new sidik did not clear sidik_lama"
+	ditolak("perangkat:sidik", m.user, m.sidik, lapor_m())
+	ditolak("perangkat:sidik", m.user, sidik2, lapor_m())
+
+	# lama habis: sidik_lama past its window
+	jendela(m.nama)
+	sidik4, _ = perbarui(sidik3)
+	assert row(m.nama).sidik_lama == sidik3, row(m.nama).sidik_lama
+	frappe.db.set_value(DOCTYPE, m.nama, "sidik_lama_sampai", now_datetime() - timedelta(seconds=1))
+	ditolak("perangkat:sidik", m.user, sidik3, lapor_m())
+
+	# nonaktif (Review Focus 2)
+	frappe.db.set_value("Plant Floor", pf, "bpt_nonaktif", 1)
+	try:
+		ditolak("perangkat:nonaktif", m.user, sidik4, lapor_m())
+		ditolak("perangkat:nonaktif", m.user, sidik4, lambda: perpanjang(csr=csr_baru()))
+		ditolak("perangkat:nonaktif", s.user, s.sidik, lambda: spbe.kirim(versi=1, kejadian=[]))
+		bersih()
+		ditolak("perangkat:nonaktif", m.user, sidik4, kirim_kosong)
+	finally:
+		frappe.db.set_value("Plant Floor", pf, "bpt_nonaktif", 0)
+
+	# cabut: the row, the account, its key and sessions; then every method refuses the current leaf
+	frappe.db.delete("Sessions", {"user": m.user})
+	frappe.db.sql(
+		"insert into `tabSessions` (user, sid, sessiondata, ipaddress, lastupdate, status) values (%s, %s, '{}', '', now(), 'Active')",
+		(m.user, secrets.token_hex(16)),
+	)
+	kunci_lama = frappe.db.get_value("User", m.user, "api_key")
+	assert cabut(m.nama) is None
+	r = row(m.nama)
+	assert (r.status, r.kode_hash, r.kode_berlaku_sampai) == ("Dicabut", "", None), r
+	u = frappe.db.get_value("User", m.user, ["enabled", "api_key"], as_dict=True)
+	assert u.enabled == 0 and u.api_key and u.api_key != kunci_lama, u
+	assert frappe.db.count("Sessions", {"user": m.user}) == 0, "cabut left a session"
+	ditolak("perangkat:status", m.user, sidik4, lapor_m())
+	ditolak("perangkat:status", m.user, sidik4, lambda: perpanjang(csr=csr_baru()))
+	bersih()
+	ditolak("perangkat:status", m.user, sidik4, kirim_kosong)
+	cabut(s.nama)
+	ditolak("perangkat:status", s.user, s.sidik, lambda: spbe.kirim(versi=1, kejadian=[]))
+
+	# cabut-menunggu (Review Focus 5): a row still waiting loses its code
+	t = frappe._dict(tambah(pf, "Mesin"))
+	cabut(t.nama)
+	r = row(t.nama)
+	assert (r.status, r.kode_hash, r.kode_berlaku_sampai) == ("Dicabut", "", None), r
+	frappe.set_user("Guest")
+	try:
+		with _gerbang_uji(gerbang):
+			_harus(
+				lambda: aktivasi(kode=t.kode, jenis="Mesin", csr=csr_baru(), versi_agen="1.0.0"),
+				frappe.PermissionError,
+				TEKS_KODE,
+			)
+	finally:
+		frappe.set_user("Administrator")
+
+	# cabut lagi: a revoked row is left as it is; a missing row or a non-admin caller is refused
+	sebelum = (row(m.nama), frappe.db.get_value("User", m.user, "api_key"))
+	assert cabut(m.nama) is None and (row(m.nama), frappe.db.get_value("User", m.user, "api_key")) == sebelum
+	_harus(lambda: cabut("PL-99999"), frappe.PermissionError, akun.TIDAK)
+	frappe.set_user(operator)
+	try:
+		_harus(lambda: cabut(t.nama), frappe.PermissionError, akun.TIDAK)
+	finally:
+		frappe.set_user("Administrator")
+
+	# audit: no secret, no CSR, no PEM
+	isi = open(jalur_log).read()[awal_log:] if os.path.exists(jalur_log) else ""
+	hasil = {frappe.parse_json(b[b.index("{") :]).get("hasil") for b in isi.splitlines() if "{" in b}
+	assert {"perpanjang", "cabut", "tolak:dini"} <= hasil, hasil
+	larangan = ["BEGIN", *rahasia] + [x for c in csr_dipakai for x in c.splitlines() if len(x) == 64]
+	assert not [x for x in larangan if x in isi], "bpt.perangkat.log holds a secret, a CSR or a PEM"
+
+
 def _check_aktivasi() -> str:
 	"""Tambah PC and aktivasi (contract sections 2 and 7, Review Focus 2 and 4 of the Phase 2 plan): guards, the
 	one-time code, the CSR rules, the signed leaf, the failure counters, a missing CA, the gate header, the audit log.
@@ -801,15 +1360,7 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	def status(nama):
 		return frappe.db.get_value(DOCTYPE, nama, "status")
 
-	def sebab(e) -> str:
-		"""The audit reason of a generic refusal, by the id its text carries (bpt.replikasi.log)."""
-		m = re.search(r"Ditolak\. ID ([0-9a-f]{16})", str(e))
-		assert m, f"not the generic refusal: {e}"
-		for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")):
-			for b in open(f).read().splitlines():
-				if m.group(1) in b:
-					return frappe.parse_json(b[b.index("{") :]).get("hasil")
-		raise AssertionError(f"no audit line for refusal {m.group(1)}")
+	sebab = _sebab
 
 	# tambah guard
 	with replikasi.konfig_uji(bpt_mode="tunggal"):
@@ -1003,8 +1554,14 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 			frappe.clear_messages()
 		assert hasil is None and kode_http == 503 and TEKS_BELUM in pesan, f"{apa}: {hasil!r} {kode_http} {pesan}"
 
+	def baris_belum() -> int:
+		isi = "".join(open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")))
+		return isi.count('"hasil":"tolak:belum"')
+
 	jumlah = (frappe.db.count("User"), frappe.db.count(DOCTYPE))
 	galat_awal = frappe.db.count("Error Log")
+	replikasi.reset_tolak()
+	belum_awal = baris_belum()
 	os.chmod(bundel, 0o644)
 	try:
 		belum("a bundle readable by others")
@@ -1017,6 +1574,8 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	):
 		with replikasi.konfig_uji(**nilai):
 			belum(apa)
+	# four 503s inside a minute: one throttled audit line (fold-in from the 2.2a review)
+	assert baris_belum() - belum_awal == 1, f"4 belum wrote {baris_belum() - belum_awal} audit lines, want 1"
 	assert frappe.db.count("Error Log") == galat_awal, "a 503 wrote an Error Log row"
 	for k in (t6.kode, t6.kode.replace("-", "")):
 		assert not frappe.db.sql("select name from `tabError Log` where error like %s limit 1", f"%{k}%"), (
@@ -1038,7 +1597,7 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 		assert {"hasil", "id", "ip", "jenis"} <= set(b), f"audit line without hasil/id/ip/jenis: {b}"
 		assert b["hasil"] in ("tambah", "ok") or b["hasil"].startswith("tolak:"), b
 	hasil = {b["hasil"] for b in baris}
-	assert {"tambah", "ok", "tolak:kode", "tolak:csr", "tolak:parameter", "tolak:belum"} <= hasil, hasil
+	assert {"tambah", "ok", "tolak:kode", "tolak:csr", "tolak:parameter"} <= hasil, hasil
 	larangan = ["BEGIN CERTIFICATE REQUEST", *rahasia]
 	larangan += [k for k in kode_terbit] + [k.replace("-", "") for k in kode_terbit]
 	larangan += [x for c in csr_dipakai for x in c.splitlines() if len(x) == 64]

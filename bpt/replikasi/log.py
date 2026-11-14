@@ -430,16 +430,17 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		'_bulk("Workstation Type"',
 	): (1, "_check calls setup._bulk, which logs it; asserted there"),
 	("bpt/perangkat.py", "frappe.db.set_value( DOCTYPE,"): (
-		1,
-		"aktivasi: Perangkat Lokasi is not replicated (skema)",
+		3,
+		"aktivasi, jaga (sidik_lama cleared), lapor: Perangkat Lokasi is not replicated (skema)",
 	),
 	("bpt/perangkat.py", "frappe.db.set_value(DOCTYPE,"): (
-		1,
-		"_check_aktivasi: an expired code; Perangkat Lokasi is not replicated (skema), rolled back",
+		5,
+		"perpanjang, cabut; _check_aktivasi and _check_umur (rolled back): Perangkat Lokasi is not replicated (skema)",
 	),
 	("bpt/perangkat.py", 'frappe.db.set_value("Plant Floor"'): (
-		2,
-		"_check_aktivasi: a deactivated bengkel, put back, rolled back",
+		5,
+		"_check_aktivasi and _check_umur: a deactivated bengkel on a tunggal check site (no change log), put back,"
+		" rolled back",
 	),
 }
 # --- allowlist end
