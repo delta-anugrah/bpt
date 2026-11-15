@@ -199,6 +199,9 @@ head -c 13631488 /dev/zero >"$BESAR"
 minta "${SERT[@]}" -H 'Content-Type: application/octet-stream' --data-binary "@$BESAR" "$BASE${SUMBER}spk"
 harap "badan 13 MB spk" 413
 
+# limit_req (5r/s, burst 20) counts every request above: let the bucket refill so the calls that must pass get no 429
+sleep 4
+
 if [ "$GEMA" = 1 ]; then
 	# %74arik is `tarik`: the upstream must still see the fixed path, and none of the forged headers
 	minta "${SERT[@]}" -H 'X-BPT-Gerbang: palsu' -H 'X-BPT-IP: 1.2.3.4' -H 'X-Forwarded-For: 1.2.3.4' \
