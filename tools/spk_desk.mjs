@@ -43,9 +43,11 @@ print(json.dumps({"mbd": d.name, "mbd_berkas": d.berkas, "al_smd": al(smd), "pdf
 
 const browser = await chromium.launch({executablePath: exe, headless: true, args});
 const fails = [], sids = [], check = (ok, what) => { if (!ok) fails.push(what); };
-// frappe.msgprint is wrapped after every full load: every dialog is seen, whether or not it is still open
+// frappe.msgprint is wrapped after every full load: every dialog is seen, whether or not it is still open; a toast
+// (alert, e.g. savedocs' green "Disimpan", which arrives nested in `message`) is not a dialog
 const PATCH = `(() => { if (window.__dialog) return; window.__dialog = []; const m = frappe.msgprint;
-  frappe.msgprint = function (x, ...a) { __dialog.push(String(x?.message || x).replace(/<[^>]*>/g, ' ').slice(0, 160)); return m.call(this, x, ...a); }; })()`;
+  const toast = v => { try { v = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return false; } if (Array.isArray(v)) return v.length > 0 && v.every(toast); return !!v?.alert || (v?.message !== undefined && v.message !== v && toast(v.message)); };
+  frappe.msgprint = function (x, ...a) { if (!toast(x)) __dialog.push(String(x?.message || x).replace(/<[^>]*>/g, ' ').slice(0, 160)); return m.call(this, x, ...a); }; })()`;
 
 async function masuk(user) {
   const sid = login(user);
@@ -64,8 +66,9 @@ async function buka(page, path) {
   await page.waitForFunction(() => window.frappe?.boot && frappe.get_route, null, {timeout: 30000});
   await page.evaluate(PATCH);
 }
+// rows loaded, or the visible "no result": the empty result element exists while the list still says "Refreshing..."
 const daftar = page => page.waitForFunction(dt => window.cur_list?.doctype === dt && Array.isArray(cur_list.data)
-  && document.querySelector('.frappe-list .result, .frappe-list .no-result') && cur_list.data, DT, {timeout: 30000}).then(h => h.jsonValue()).catch(() => null);
+  && (cur_list.data.length || document.querySelector('.frappe-list .no-result')?.offsetParent) && cur_list.data, DT, {timeout: 30000}).then(h => h.jsonValue()).catch(() => null);
 async function selesai(page, user) {
   const d = await page.evaluate(() => window.__dialog || []);
   check(!d.length, `${user}: no dialog: ${d.join(' | ')}`);
