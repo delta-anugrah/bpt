@@ -121,6 +121,9 @@ def sinkron() -> int:
 	for t in terdaftar():
 		if lipat_nama(t["nama"]) not in ada:
 			tambah(t["nama"], f"MOR {t['mor']}")
+	from bpt import spk  # spk imports this module
+
+	spk.ikut_alokasi()  # the set_value above skipped doc_events: SPKs follow their row's new link or MOR
 	return baru
 
 

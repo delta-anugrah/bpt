@@ -49,7 +49,12 @@ on_session_creation = ["bpt.replikasi.akun.cek_login"]
 before_login = ["bpt.replikasi.akun.pasang_2fa"]
 # Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through
 # Surat Perintah Kerja follows the same scope, minus operators (bpt/spk.py); its `boleh` is also the PDF's download fence
-permission_query_conditions = {"Alokasi Tabung": "bpt.alokasi.kondisi", "Surat Perintah Kerja": "bpt.spk.kondisi"}
+# File: Frappe lists every File attached to a readable DocType; an SPK's only for who may read that SPK (spk.kondisi_berkas)
+permission_query_conditions = {
+	"Alokasi Tabung": "bpt.alokasi.kondisi",
+	"Surat Perintah Kerja": "bpt.spk.kondisi",
+	"File": "bpt.spk.kondisi_berkas",
+}
 has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh", "Surat Perintah Kerja": "bpt.spk.boleh"}
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
@@ -149,7 +154,11 @@ doc_events = {
 	},  # its package (bpt_paket): owners and operators gain or lose Paket Max
 	# on the cloud the copy owns the figures (§6.6): only the replication push changes them (on_update too:
 	# `ignore_validate` skips validate)
-	"Alokasi Tabung": {"validate": "bpt.alokasi.cek_tulis", "on_update": "bpt.alokasi.cek_tulis"},
+	# spk.ikut_alokasi: an SPK's plant_floor and mor follow its row (a System Manager may change them on the form)
+	"Alokasi Tabung": {
+		"validate": "bpt.alokasi.cek_tulis",
+		"on_update": ["bpt.alokasi.cek_tulis", "bpt.spk.ikut_alokasi"],
+	},
 	# the copy owns SPKs: on the cloud only the push writes one; outside tunggal nobody deletes one (bpt/spk.py)
 	"Surat Perintah Kerja": {
 		"validate": "bpt.spk.cek_tulis",

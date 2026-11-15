@@ -298,10 +298,10 @@ def saring(*args, **kwargs):
 		if not dt or not boleh(dt, ptype, doc=dn if dn and frappe.db.exists(dt, dn) else None):
 			frappe.throw(TOLAK, frappe.PermissionError)
 	# Frappe answers a record the user can't read with a 500 (IndexError hiding the PermissionError) and an Error Log
-	if method == "frappe.desk.notifications.get_open_count" and not (
-		fd.get("doctype") and boleh(fd.get("doctype"), "read", doc=fd.get("name"))
-	):
-		frappe.throw(TOLAK, frappe.PermissionError)
+	if method == "frappe.desk.notifications.get_open_count":
+		if not (fd.get("doctype") and boleh(fd.get("doctype"), "read", doc=fd.get("name"))):
+			frappe.throw(TOLAK, frappe.PermissionError)
+		fd["items"] = json.dumps(_hitung_boleh(fd.get("doctype"), fd.get("items")))
 	if path == "/printview" or method.startswith(CETAK):
 		dt = fd.get("doctype") or fd.get("doc")
 		names = fd.get("name")
@@ -318,6 +318,21 @@ def saring(*args, **kwargs):
 			frappe.throw(TOLAK, frappe.PermissionError)
 		fd.pop("user", None)  # run() filters the rows as this user: never another one
 		fd["filters"] = _filter_laporan(fd.get("report_name"), fd.get("filters"))
+
+
+def _hitung_boleh(doctype: str, items) -> list[str]:
+	"""get_open_count's `items` (the client's, or the form dashboard's own) without the DocTypes the user may not read:
+	Frappe counts them with get_all, so an operator learned its BPT's SPK count from the Alokasi form."""
+	if items is None:
+		items = [i for g in frappe.get_meta(doctype).get_dashboard_data().transactions for i in g.get("items")]
+	elif isinstance(items, str):
+		try:
+			items = json.loads(items)
+		except ValueError:
+			items = []
+	if not isinstance(items, list):
+		return []
+	return [d for d in items if isinstance(d, str) and frappe.db.exists("DocType", d) and boleh(d, "read")]
 
 
 def _tanpa_cakupan_saya(user: str) -> bool:

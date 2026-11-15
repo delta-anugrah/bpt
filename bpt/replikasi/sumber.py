@@ -83,7 +83,7 @@ _KUNCI_ALOKASI = frozenset(("plant_floor", "alokasi_harian", "annealing", "diuba
 _POLA_DIUBAH = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?")
 SPK_BARIS = 200  # most SPK rows one push carries
 SPK_BYTE = 400_000  # most bytes of their JSON, checked before parsing (under werkzeug's 500 kB form-field cap)
-SPK_HASIL = ("baru", "diubah", "lewat", "perlu_berkas", "tidak_ada")  # the answer per row
+SPK_HASIL = ("baru", "diubah", "lewat", "perlu_berkas", "tidak_ada", "tolak")  # the answer per row
 _POLA_SPK = re.compile(r"SPK-\d{4}-\d{5,}")
 _POLA_SIDIK = re.compile(r"[0-9a-f]{64}")
 _POLA_TANGGAL = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -793,7 +793,8 @@ def _berkas_spk(berkas_untuk, daftar_baris: list[dict]) -> tuple[str, bytes] | N
 
 
 class _SidikBeda(Exception):
-	"""An SPK already on the cloud with another file: the copy's file is fixed, so the call is a fault."""
+	"""The SPK just inserted did not come out under the copy's name or fingerprint: a fault, the call is refused. (An
+	SPK already here with another file is answered `tolak` for that row instead.)"""
 
 
 def _terapkan_spk(daftar_baris: list[dict], berkas: tuple[str, bytes] | None) -> dict[str, str]:
@@ -837,7 +838,9 @@ def _terapkan_spk(daftar_baris: list[dict], berkas: tuple[str, bytes] | None) ->
 			lama = ada.get(_lipat(n))
 			if lama:
 				if lama[1] != b["sidik"]:
-					raise _SidikBeda
+					# another file here: that row is refused, never the call (it would block every later push)
+					hasil[n] = "tolak"
+					continue
 				if lama[2] and b["diubah"] <= frappe.utils.get_datetime(lama[2]):
 					hasil[n] = "lewat"
 					continue
@@ -847,8 +850,14 @@ def _terapkan_spk(daftar_baris: list[dict], berkas: tuple[str, bytes] | None) ->
 			if not berkas or berkas[0] != n:
 				hasil[n] = "perlu_berkas"
 				continue
+			# a random part: `/private/files/{name}.pdf` would be a guessable URL
 			f = frappe.get_doc(
-				{"doctype": "File", "file_name": f"{n}.pdf", "is_private": 1, "content": berkas[1]}
+				{
+					"doctype": "File",
+					"file_name": f"{n}-{frappe.generate_hash(length=12)}.pdf",
+					"is_private": 1,
+					"content": berkas[1],
+				}
 			)
 			f.flags.skip_file_size_check = True  # capped by spk.BERKAS_MAKS already, whatever max_file_size says
 			f.insert(ignore_permissions=True)
@@ -884,7 +893,8 @@ def spk(versi: int | str | None = None, baris: Any = None, berkas_untuk: Any = N
 	(`_berkas_spk`: a PDF whose SHA-256 is that row's `sidik`, else 417). Each row is answered in `hasil`:
 	`tidak_ada` (no Alokasi row of that Plant Floor here), `perlu_berkas` (new here and no file part for it),
 	`baru` (inserted with its file), `diubah` (metadata newer than the last applied), `lewat` (a replay or a late
-	push). An SPK already here with another `sidik` refuses the call (417). Any unexpected error is rolled back and
+	push), `tolak` (an SPK already here with another `sidik`: that row only, so one row never blocks every later
+	push; the copy counts it `tidak_sah` and audits it). Any unexpected error is rolled back and
 	answered with the generic 417 "Gagal memproses" and an audit line with the class name only; never a 500, never
 	the file or the form in a log. Parameters untyped so Frappe's own argument check never answers before
 	`_jaga`."""
@@ -2484,6 +2494,8 @@ def _cek_spk(call, lengkap, id_dari, token, token_desk, desk, pemilik, pf_milik,
 	assert a.diubah_salinan == frappe.utils.get_datetime(t1) and a.keterangan == ra["keterangan"], a
 	assert a.mor == frappe.db.get_value("Alokasi Tabung", a.alokasi, "mor"), "mor not fetched from its BPT"
 	assert a.berkas and a.berkas.startswith("/private/files/"), a.berkas
+	# never the guessable /private/files/<name>.pdf: a random part after the name
+	assert re.fullmatch(rf"/private/files/{A}-[0-9a-z]{{12}}(?:[-_.]?\w+)?\.pdf", a.berkas), a.berkas
 	f = frappe.get_all(
 		"File",
 		filters={"attached_to_doctype": DT, "attached_to_name": A},
@@ -2516,10 +2528,11 @@ def _cek_spk(call, lengkap, id_dari, token, token_desk, desk, pemilik, pf_milik,
 	ok([rx], {X: "tidak_ada"}, berkas=pdf_c, untuk=X)
 	assert baca(X) is None
 
-	# 6. an SPK already here with another file: the whole call refused, nothing of it written
-	tolak("sidik lain", [{**rc, "diubah": t2}, {**ra, "sidik": sha(pdf_b), "diubah": str(sekarang)}])
-	assert baca(A) == a and baca(C) is None, "a refused call wrote"
-	reset_batas()
+	# 6. an SPK already here with another file: that row answered tolak and left as it was, the call goes on
+	# (a call-level 417 would block every later push of the copy)
+	sidik_lain = [{**rc, "diubah": t2}, {**ra, "sidik": sha(pdf_b), "diubah": str(sekarang)}]
+	ok(sidik_lain, {C: "perlu_berkas", A: "tolak"})
+	assert baca(A) == a and baca(C) is None, "a refused row was written"
 
 	# 7. the file part's rules: 417, nothing inserted
 	besar = b"%PDF-" + b"0" * spk_mod.BERKAS_MAKS

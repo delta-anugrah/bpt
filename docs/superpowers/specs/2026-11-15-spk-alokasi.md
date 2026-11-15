@@ -51,7 +51,23 @@ write, create, report; Pemilik BPT read, report. Nobody but System Manager has d
     document already or unattached and owned by the session user (no pointing at someone else's private file);
     its content goes through `periksa_pdf`; `sidik` is set from it. A non-private upload is refused with a plain
     Indonesian message (the form uploads private: `public/js/surat_perintah_kerja.js` sets the uploader private).
-  - date order, text rules, `alasan_batal` required when `dibatalkan`.
+    No other File row may share that `file_url` ("Dokumen yang sama sudah dipakai SPK lain."; the cloud's push
+    excepted).
+  - date order (only when both dates are set), text rules, `alasan_batal` required when `dibatalkan`.
+  - the scope once more at the end (`boleh`, create or write), after `mor`/`plant_floor` come from the Alokasi row:
+    `Document.insert` checks create before the name is set, so a `name` of an own-MOR SPK could carry another
+    MOR's `alokasi` past it.
+- An SPK's `plant_floor` and `mor` follow its Alokasi row (`ikut_alokasi`, one SQL update, `modified` bumped so the
+  push sends it): at the end of `alokasi.sinkron` and on Alokasi Tabung `on_update`.
+- File guards (leak hunt 2026-11-15): `replikasi.kunci.jaga_url` (File `override_doctype_class`, before Frappe's own
+  `before_insert`/`validate`, every File, not only SPK): a caller points a row at a local `file_url` only when it can
+  already download that URL (Frappe's `upload_file` took a bare `file_url` and handed the caller a row it owns on
+  another user's private file), and makes a row public only when no other row shares its file; Administrator,
+  System Managers and `frappe.flags.bpt_replikasi` pass. `spk.jaga_berkas`: no new File, nor a `file_url`/
+  `is_private` change, on an SPK's URL or content, System Managers included. `spk.kondisi_berkas` (File
+  permission_query_conditions): an SPK's File is listed only to who may read that SPK.
+  `peran.saring` drops from `get_open_count`'s `items` the DocTypes the user may not read (an operator learned its
+  BPT's SPK count from the Alokasi form).
 - `on_trash`: refused in mode sumber and salinan (the copy pushed it; the cloud only mirrors) unless
   `frappe.flags.bpt_replikasi`; in tunggal only a System Manager (DocPerm) deletes.
 - Mode sumber (the cloud): every insert, update or delete of an SPK, and every File attached to one, is refused
@@ -84,11 +100,13 @@ write, create, report; Pemilik BPT read, report. Nobody but System Manager has d
   `YYYY-MM-DD` with `berlaku_dari <= berlaku_sampai`, texts `spk.teks_sah`, `dibatalkan` int 0/1, names unique.
   The file part, when present: `berkas_untuk` names a row of this call, `periksa_pdf` passes, and its SHA-256
   equals that row's `sidik`, else 417.
-- Per row, answered as `hasil[name]` in `baru`, `diubah`, `lewat`, `perlu_berkas`, `tidak_ada`:
+- Per row, answered as `hasil[name]` in `baru`, `diubah`, `lewat`, `perlu_berkas`, `tidak_ada`, `tolak`:
   - no Alokasi row with that `plant_floor` on the cloud: `tidak_ada`;
   - SPK not on the cloud and no matching file part: `perlu_berkas`; with it: inserted under the same `name`
-    (private File attached to it, `berkas` set, `sidik`, `diubah_salinan` = `diubah`), `baru`;
-  - SPK on the cloud with another `sidik`: 417 for the call (the file is fixed on the copy, so it is a fault);
+    (private File `<name>-<12 random hex>.pdf`, never a guessable URL, attached to it, `berkas` set, `sidik`,
+    `diubah_salinan` = `diubah`), `baru`;
+  - SPK on the cloud with another `sidik`: `tolak` for that row only (a call-level 417 would block every later
+    push); the copy counts it `tidak_sah`, audits it and moves past it (the daily full push sends it again);
   - SPK on the cloud, `diubah` newer than `diubah_salinan`: metadata updated, `diubah`; else `lewat`.
   Rows are read `for update`; writes carry `frappe.flags.bpt_replikasi`. Any unexpected error: rollback, generic
   417 "Gagal memproses", audit line with the class name only. Never a 500, never the file or the form in a log.

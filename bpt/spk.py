@@ -34,6 +34,7 @@ TOLAK_CLOUD = "SPK diunggah Pertamina di salinan on-prem; di cloud hanya bisa di
 TOLAK_HAPUS = "SPK tidak bisa dihapus. Tandai Dibatalkan dan isi alasannya."
 TOLAK_TETAP = "BPT dan dokumen SPK tidak bisa diubah setelah disimpan. Batalkan SPK ini dan buat yang baru."
 TOLAK_BERKAS = "Dokumen SPK yang sudah disimpan tidak bisa diubah atau dihapus. Batalkan SPK-nya."
+TOLAK_SAMA = "Dokumen yang sama sudah dipakai SPK lain."
 # control characters; a Small Text keeps line breaks and tabs, a one-line field nothing
 _KENDALI = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 _KENDALI_SATU_BARIS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
@@ -78,11 +79,40 @@ def kondisi(user=None) -> str:
 	return f"`tab{DT}`.plant_floor in ({', '.join(frappe.db.escape(p) for p in sorted(scope))})" if scope else "1=0"
 
 
+def kondisi_berkas(user=None, doctype=None) -> str:
+	"""permission_query_conditions of File, ANDed with Frappe's own (which lets every row attached to a readable
+	DocType through): a File attached to an SPK only when the user may read that SPK. Frappe's condition ends in
+	`OR (attached_to_doctype IN (...))` without outer parentheses, so this one binds to that branch only, the one
+	SPK rows (always private, always attached) come through."""
+	k = kondisi(user)
+	if not k:
+		return ""
+	return (
+		f"(ifnull(`tabFile`.attached_to_doctype, '') != {frappe.db.escape(DT)}"
+		f" or `tabFile`.attached_to_name in (select `tab{DT}`.name from `tab{DT}` where {k}))"
+	)
+
+
+def ikut_alokasi(doc=None, method=None) -> None:
+	"""Every SPK's `plant_floor` and `mor` follow its Alokasi row (`modified` bumped, so `salinan.dorong_spk` sends
+	it again): `alokasi.sinkron` links a registered BPT's row to its new Plant Floor or moves it to another MOR with
+	db.set_value, and a System Manager may change them on the Alokasi form (doc_events on_update). One SQL update;
+	SPK is not replicated, so no change log (table names spelled out: log.py's write scanner reads `tab{` as a
+	possibly replicated table)."""
+	frappe.db.sql(
+		"""update `tabSurat Perintah Kerja` s join `tabAlokasi Tabung` a on a.name = s.alokasi
+		set s.plant_floor = a.plant_floor, s.mor = a.mor, s.modified = %s
+		where not (s.plant_floor <=> a.plant_floor and s.mor <=> a.mor)""",
+		frappe.utils.now_datetime(),
+	)
+
+
 def _baris(doc) -> tuple:
 	"""(mor, plant_floor) to judge a document by: what is stored for a saved SPK, its Alokasi row's for a new one. Never
-	the values the client sent: a MOR user could send another MOR's SPK with its own MOR in `mor`."""
+	the values the client sent: a MOR user could send another MOR's SPK with its own MOR in `mor`, or a new SPK
+	carrying the `name` of one of its own MOR's (Document.insert checks create before it sets the name)."""
 	nama = doc.get("name")
-	if nama and (ada := frappe.db.get_value(DT, nama, ["mor", "plant_floor"])):
+	if nama and not doc.is_new() and (ada := frappe.db.get_value(DT, nama, ["mor", "plant_floor"])):
 		return tuple(ada)
 	if doc.get("alokasi") and (ada := frappe.db.get_value(alokasi.DT, doc.get("alokasi"), ["mor", "plant_floor"])):
 		return tuple(ada)
@@ -125,11 +155,16 @@ def periksa(doc) -> None:
 			frappe.throw(f"{label} paling banyak {TEKS_MAKS} karakter, tanpa < atau >.", title="SPK tidak valid")
 	if frappe.utils.cint(doc.dibatalkan) and not (doc.alasan_batal or "").strip():
 		frappe.throw("Isi alasan SPK dibatalkan.", title="SPK tidak valid")
-	dari, sampai = frappe.utils.getdate(doc.berlaku_dari), frappe.utils.getdate(doc.berlaku_sampai)
-	if dari and sampai and sampai < dari:
-		frappe.throw("Berlaku sampai tidak boleh sebelum Berlaku dari.", title="SPK tidak valid")
+	# getdate(None) is today: compare only when both are set
+	if doc.berlaku_dari and doc.berlaku_sampai:
+		if frappe.utils.getdate(doc.berlaku_sampai) < frappe.utils.getdate(doc.berlaku_dari):
+			frappe.throw("Berlaku sampai tidak boleh sebelum Berlaku dari.", title="SPK tidak valid")
 	if lama is None or (doc.berkas or "") != (lama.get("berkas") or ""):
 		_periksa_berkas(doc)
+	# the scope again, now that mor and plant_floor come from the Alokasi row: Document.insert checked create before
+	# the name and the BPT were settled
+	if not replikasi and not boleh(doc, "create" if doc.is_new() else "write"):
+		frappe.throw(peran.TOLAK, frappe.PermissionError)
 
 
 def _periksa_berkas(doc) -> None:
@@ -163,6 +198,11 @@ def _periksa_berkas(doc) -> None:
 	f = next((f for f in calon if sah(f)), None)
 	if not f:
 		frappe.throw("Dokumen SPK tidak ditemukan. Unggah ulang PDF-nya.", title="Dokumen SPK")
+	# one File per SPK document: Frappe gives an upload of the same content the existing file_url, and a second row
+	# on that URL would let its owner download, or make public, another SPK's PDF. The cloud's push may share
+	# (the same bytes under two SPKs, nothing to leak)
+	if not frappe.flags.bpt_replikasi and frappe.db.count("File", {"file_url": url}) != 1:
+		frappe.throw(TOLAK_SAMA, title="Dokumen SPK")
 	try:
 		jalur = frappe.get_doc("File", f.name).get_full_path()
 		if os.path.getsize(jalur) > BERKAS_MAKS:
@@ -202,9 +242,21 @@ def jaga_berkas(doc, method=None) -> None:
 		None
 		if baru
 		else frappe.db.get_value(
-			"File", doc.name, ["attached_to_doctype", "attached_to_name", "file_url"], as_dict=True
+			"File",
+			doc.name,
+			["attached_to_doctype", "attached_to_name", "file_url", "is_private"],
+			as_dict=True,
 		)
 	)
+	pindah = lama and (
+		(lama.file_url or "") != (doc.get("file_url") or "")
+		or frappe.utils.cint(lama.is_private) != frappe.utils.cint(doc.get("is_private"))
+	)
+	# another row on an SPK's document (Frappe's content dedupe gives a new upload the existing file_url): it would be
+	# downloadable by its own owner, and its is_private toggle moves the SPK's PDF to public. New rows sharing the URL
+	# or the content are refused, and so is moving one (file_url, is_private); deleting one keeps the shared file
+	if method != "on_trash" and (baru or pindah) and _dipakai_spk(doc):
+		frappe.throw(TOLAK_SAMA, frappe.PermissionError)
 	pasangan = {(doc.get("attached_to_doctype"), doc.get("attached_to_name"))}
 	if lama:
 		pasangan.add((lama.attached_to_doctype, lama.attached_to_name))
@@ -216,8 +268,23 @@ def jaga_berkas(doc, method=None) -> None:
 	if baru:
 		return
 	url = {doc.get("file_url"), lama.file_url if lama else None} - {None, ""}
-	if any(frappe.db.get_value(DT, n, "berkas") in url for n in pasangan):
+	if pindah or any(frappe.db.get_value(DT, n, "berkas") in url for n in pasangan):
 		frappe.throw(TOLAK_BERKAS, frappe.PermissionError)
+
+
+def _dipakai_spk(doc) -> bool:
+	"""Another File attached to an SPK (a saved one or a new form's temporary name) on this row's file_url or with
+	its content."""
+	url, hash_ = doc.get("file_url") or "", doc.get("content_hash") or ""
+	if not url and not hash_:
+		return False
+	return bool(
+		frappe.db.sql(
+			"select 1 from `tabFile` where attached_to_doctype = %s and name != %s"
+			" and ((%s != '' and file_url = %s) or (%s != '' and content_hash = %s)) limit 1",
+			(DT, doc.name or "", url, url, hash_, hash_),
+		)
+	)
 
 
 def pdf_contoh(tanda: str = "", isi: int = 0) -> bytes:
@@ -295,7 +362,15 @@ def _check():
 	assert hak == HAK, f"SPK DocPerms: {hak}"
 	assert hooks.permission_query_conditions.get(DT) == "bpt.spk.kondisi", "permission_query_conditions"
 	assert hooks.has_permission.get(DT) == "bpt.spk.boleh", "has_permission"
+	assert "bpt.spk.kondisi_berkas" in frappe.get_hooks("permission_query_conditions").get("File", []), (
+		"the cached hooks lack spk.kondisi_berkas on File: restart bench start, then clear-cache"
+	)
+	assert "jaga_url" in inspect.getsource(kunci.BerkasKunci.before_insert), "BerkasKunci.before_insert"
+	assert "jaga_url" in inspect.getsource(kunci.BerkasKunci.validate), "BerkasKunci.validate"
 	aktif = frappe.get_hooks("doc_events")
+	assert "bpt.spk.ikut_alokasi" in aktif.get(alokasi.DT, {}).get("on_update", []), (
+		"the cached hooks lack spk.ikut_alokasi on Alokasi Tabung: restart bench start, then clear-cache"
+	)
 	assert all("bpt.spk.cek_tulis" in aktif.get(DT, {}).get(e, []) for e in ("validate", "on_update", "on_trash")), (
 		"the cached hooks lack spk.cek_tulis: restart bench start, then clear-cache"
 	)
@@ -437,6 +512,9 @@ def _check():
 		assert ditolak(lambda: ubah(pemilik_smd, s_smd.name, keterangan="Cek")), "an owner edited its SPK"
 		assert ditolak(lambda: spk_baru(pemilik_smd, al_smd, pdf(pemilik_smd).file_url)), "an owner created an SPK"
 		assert ditolak(lambda: spk_baru(operator, al_smd, pdf(operator).file_url)), "an operator created an SPK"
+		# Document.insert checks create before set_new_name: an own-MOR SPK's name must not carry another MOR's BPT
+		nama_lain = lambda: spk_baru(mor3, al_mbd, pdf(mor3).file_url, name=s_smd.name)  # noqa: E731
+		assert ditolak(nama_lain, frappe.PermissionError), "mor3 created a MOR 1 SPK under a MOR 3 SPK's name"
 
 		# berkas
 		publik = lambda: spk_baru("Administrator", al_smd, pdf("Administrator", privat=0).file_url)  # noqa: E731
@@ -449,6 +527,63 @@ def _check():
 		assert ditolak(lambda: spk_baru(pertamina, al_smd, pdf(pertamina, bukan, nama="spk.txt").file_url)), "non-PDF"
 		besar = pdf_contoh(frappe.generate_hash(), isi=BERKAS_MAKS)
 		assert ditolak(lambda: spk_baru(pertamina, al_smd, pdf(pertamina, besar).file_url)), "a PDF over the cap"
+
+		def kembar():
+			"""two rows on one file (Frappe dedupes the same content): the SPK is refused"""
+			isi = pdf_contoh(frappe.generate_hash())
+			satu, dua = pdf(pertamina, isi), pdf(pertamina, isi)
+			assert satu.file_url == dua.file_url, "Frappe did not dedupe"
+			spk_baru(pertamina, al_smd, satu.file_url)
+
+		assert ditolak(kembar), "an SPK on a file another row shares"
+
+		# leak hunt 2026-11-15: a File row is a download key (owner == user). A bare file_url (upload_file without a
+		# file part) on another BPT's SPK PDF, or a crafted path to it, gave the caller a row it owns on that PDF
+		b_url = s_mbd.berkas
+		nama_b = b_url.rsplit("/", 1)[1]
+
+		def kunci_url(user, url, isi=None, privat=1):
+			frappe.set_user(user)
+			d = {"doctype": "File", "file_url": url, "is_private": privat}
+			if isi is not None:
+				d.update(content=isi, file_name="x.pdf")
+			f = frappe.get_doc(d)
+			f.flags.skip_file_size_check = True
+			return f.insert(ignore_permissions=True)
+
+		for user, url, isi in (
+			(mor3, b_url, None),
+			(pemilik_smd, b_url, None),
+			(pemilik_smd, b_url, pdf(pemilik_smd).get_content()),  # own content, the victim's URL
+			(pemilik_smd, f"/files/../../private/files/{nama_b}", None),
+			(pemilik_smd, f"/private/files/./{nama_b}", None),
+			(pemilik_smd, f"/private/files/{nama_b.replace('.', '%2E', 1)}", None),
+			(pemilik_mbd, b_url, None),  # may download it, but no second row on an SPK's PDF
+			("Administrator", b_url, None),  # a System Manager neither (spk.jaga_berkas)
+		):
+			assert ditolak(lambda u=user, x=url, c=isi: kunci_url(u, x, c), frappe.PermissionError), (user, url)
+		with open(frappe.get_doc("File", {"file_url": b_url}).get_full_path(), "rb") as h:
+			isi_b = h.read()
+		# the same content uploaded again (Frappe hands it the SPK's file_url): refused, System Manager too
+		assert ditolak(lambda: pdf("Administrator", isi_b), frappe.PermissionError), "a new row on an SPK's content"
+		sendiri = pdf(mor3)
+		assert lolos(lambda: kunci_url(mor3, sendiri.file_url).file_url) == sendiri.file_url, "own file by URL"
+
+		def pindah_url():
+			f = pdf(pemilik_smd)
+			f.file_url = b_url
+			f.save(ignore_permissions=True)
+
+		assert ditolak(pindah_url, frappe.PermissionError), "a row moved onto another BPT's SPK PDF"
+
+		def publik_bersama():
+			isi = pdf_contoh(frappe.generate_hash())
+			pdf(mor3, isi)
+			f = pdf(mor3, isi)
+			f.is_private = 0
+			f.save(ignore_permissions=True)
+
+		assert ditolak(publik_bersama, frappe.PermissionError), "a shared private file made public"
 
 		# fixed after insert (System Manager too); the replication may set them
 		assert ditolak(lambda: ubah("Administrator", s_smd.name, alokasi=al_mbd)), "alokasi changed"
@@ -551,6 +686,61 @@ def _check():
 			bisa = tuple(bool(frappe.get_doc("File", n).is_downloadable()) for n in (a.name, b))
 			frappe.clear_messages()
 			assert bisa == harus, f"{user} downloads (SMD, MBD) {bisa}, not {harus}"
+
+		# the File list: an SPK's File only for who may read that SPK (Frappe's own condition lets every row attached
+		# to a readable DocType through)
+		def berkas_terlihat(user):
+			frappe.set_user(user)
+			try:
+				return set(
+					frappe.get_list("File", filters={"attached_to_doctype": DT, "file_url": ("in", url_dua)}, pluck="file_url")
+				)
+			except frappe.PermissionError:
+				frappe.clear_messages()
+				return set()
+			finally:
+				frappe.set_user("Administrator")
+
+		url_dua = [s_smd.berkas, s_mbd.berkas]
+		for user, harus in {
+			pertamina: set(url_dua),
+			mor3: {s_smd.berkas},
+			pemilik_smd: {s_smd.berkas},
+			pemilik_mbd: {s_mbd.berkas},
+			operator: set(),
+		}.items():
+			assert berkas_terlihat(user) == harus, f"{user} lists the SPK Files {berkas_terlihat(user)}, not {harus}"
+		assert kondisi_berkas(pertamina) == "" and "1=0" in kondisi_berkas(operator)
+
+		# get_open_count on Alokasi Tabung: no SPK count for a role that may not read SPKs, even when asked for
+		for user, harus in ((operator, []), (pemilik_smd, [DT])):
+			frappe.set_user(user)
+			try:
+				assert peran._hitung_boleh(alokasi.DT, None) == harus, (user, peran._hitung_boleh(alokasi.DT, None))
+				assert peran._hitung_boleh(alokasi.DT, f'["{DT}", "Tidak Ada", 5]') == harus, user
+				assert peran._hitung_boleh(alokasi.DT, "bukan json") == [], user
+			finally:
+				frappe.set_user("Administrator")
+
+		# an SPK's plant_floor and mor follow its Alokasi row: sinkron (db.set_value skips doc_events) and ikut_alokasi
+		def ikut():
+			sebelum = frappe.db.get_value(DT, s_smd.name, "modified")
+			frappe.db.set_value(
+				"Surat Perintah Kerja", s_smd.name, {"mor": "MOR 8", "plant_floor": None}, update_modified=False
+			)
+			alokasi.sinkron()
+			sesudah = frappe.db.get_value(DT, s_smd.name, ["mor", "plant_floor", "modified"], as_dict=True)
+			assert (sesudah.mor, sesudah.plant_floor) == (f"MOR {smd['mor']}", smd["pf"]), sesudah
+			assert sesudah.modified > sebelum, "modified not bumped: the push would never send it"
+			frappe.db.set_value("Alokasi Tabung", al_smd, {"mor": "MOR 8", "plant_floor": mbd["pf"]}, update_modified=False)
+			ikut_alokasi()
+			assert tuple(frappe.db.get_value(DT, s_smd.name, ["mor", "plant_floor"])) == ("MOR 8", mbd["pf"])
+
+		lolos(ikut)
+
+		# dates: a missing one is a missing field, never compared with today
+		buat = lambda **x: spk_baru(pertamina, al_smd, pdf(pertamina).file_url, **x)  # noqa: E731
+		assert ditolak(lambda: buat(berlaku_dari="2026-12-01", berlaku_sampai=None), frappe.MandatoryError), "no date"
 	finally:
 		frappe.flags.bpt_replikasi = False
 		frappe.set_user("Administrator")

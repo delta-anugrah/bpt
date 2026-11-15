@@ -4,8 +4,10 @@
 //   1. pertamina@contoh.test fills a new SPK for PT Sumedang Indah (MOR 3) and uploads its PDF through the form's
 //      Attach button; the upload saves it, private, with its SHA-256 in `sidik`;
 //   2. mor3@contoh.test lists only MOR 3's SPKs: that one, never the MOR 1 one;
-//   3. pemilik@sumedang.test (pemilik.smd) lists and opens its own SPK and downloads its PDF; the MOR 1 SPK's PDF answers 403;
-//   4. operator@sumedang.test has no SPK screen: no sidebar item, no read in boot, the list API refused;
+//   3. pemilik@sumedang.test (pemilik.smd) lists and opens its own SPK and downloads its PDF; the MOR 1 SPK's PDF answers 403,
+//      also after an upload_file with its bare file_url (refused), and the File list shows its own SPK's file only;
+//   4. operator@sumedang.test has no SPK screen: no sidebar item, no read in boot, the list API refused, no SPK count in
+//      the Alokasi form's get_open_count;
 // and no error dialog or console error anywhere. Every SPK it made (nomor UJI-SPK-DESK…) is deleted at the end with its PDF.
 // Env: BPT_BENCH (default ~/Desktop/bpt-bench), BPT_CHROME (a Chrome/Chromium executable), BPT_HOST_IP (map
 // bpt.localhost to this address in Chromium, for a bench on another host).
@@ -125,6 +127,18 @@ try {
     check(sendiri.status() === 200 && isi.subarray(0, 5).toString() === '%PDF-', `pemilik.smd downloads its PDF: ${sendiri.status()}`);
     const lain = await ctx.request.get(SITE + awal.mbd_berkas);
     check(lain.status() === 403, `pemilik.smd gets 403 on the MOR 1 SPK's PDF: ${lain.status()}`);
+    // leak hunt 2026-11-15: upload_file with a bare file_url gave the caller a File row it owns on the MOR 1 PDF
+    const csrf = await page.evaluate(() => frappe.csrf_token);
+    const curi = await ctx.request.post(`${SITE}/api/method/upload_file`, {headers: {'X-Frappe-CSRF-Token': csrf},
+      multipart: {file_url: awal.mbd_berkas, is_private: '1'}});
+    check(curi.status() !== 200, `upload_file with another BPT's file_url is refused: ${curi.status()}`);
+    const lagi = await ctx.request.get(SITE + awal.mbd_berkas);
+    check(lagi.status() === 403, `still 403 on the MOR 1 SPK's PDF after upload_file: ${lagi.status()}`);
+    const berkas = await ctx.request.get(`${SITE}/api/method/frappe.client.get_list?doctype=File&fields=${encodeURIComponent('["file_url"]')}`
+      + `&filters=${encodeURIComponent(JSON.stringify({attached_to_doctype: DT}))}&limit_page_length=0`);
+    const url = ((await berkas.json()).message || []).map(r => r.file_url);
+    check(berkas.status() === 200 && url.includes(smd.berkas) && !url.includes(awal.mbd_berkas),
+      `pemilik.smd lists its own SPK's File only: ${berkas.status()} ${url}`);
     await page.screenshot({path: OUT + 'spk_pemilik.jpg', type: 'jpeg', quality: 85});
     await selesai(page, PEMILIK);
   }
@@ -142,6 +156,11 @@ try {
     check(api.status() === 403, `operator.smd's SPK list API is refused: ${api.status()}`);
     const berkas = await ctx.request.get(SITE + smd.berkas);
     check(berkas.status() === 403, `operator.smd gets 403 on its BPT's SPK PDF: ${berkas.status()}`);
+    // the Alokasi form's connections count: no SPK count for a role that may not read SPKs, even when asked for
+    const hitung = await ctx.request.get(`${SITE}/api/method/frappe.desk.notifications.get_open_count?doctype=${encodeURIComponent('Alokasi Tabung')}`
+      + `&name=${encodeURIComponent(awal.al_smd)}&items=${encodeURIComponent(JSON.stringify([DT]))}`);
+    const isiHitung = JSON.stringify((await hitung.json().catch(() => ({}))).message || {});
+    check(hitung.status() === 200 && !isiHitung.includes(DT), `operator.smd gets no SPK count: ${hitung.status()} ${isiHitung.slice(0, 200)}`);
     await selesai(page, OPERATOR);
   }
 } finally {

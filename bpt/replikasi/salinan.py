@@ -715,7 +715,8 @@ def dorong_spk(klien, tenggat: float | None = None) -> dict:
 	round stays inside the job timeout.
 
 	The watermark moves only over a prefix of fully done rows in `modified` order (answered anything but
-	`perlu_berkas`, or sent with their file, or skipped as `tidak_sah`), and stays below the first row still
+	`perlu_berkas`, or sent with their file, or skipped as `tidak_sah`; a row the cloud answers `tolak`, another file
+	there, is counted `tidak_sah`, audited and done too, the daily full push sends it again), and stays below the first row still
 	waiting, so that row and every later one go again next round. A row the cloud's own checks would refuse
 	(`sumber.baris_spk_sah`) is counted `tidak_sah` and left out, so it cannot fail every round. Any failure of a
 	call raises (the puller records alasan `spk-gagal`); the watermark is not moved. Commits the new watermark."""
@@ -762,6 +763,16 @@ def dorong_spk(klien, tenggat: float | None = None) -> dict:
 	def waktu_habis() -> bool:
 		return tenggat is not None and time.monotonic() >= tenggat
 
+	def jawaban(n: str, v: str) -> None:
+		"""Count one row's answer; `tolak` (the cloud holds that SPK with another file) is also `tidak_sah` and
+		audited, and done like any answer but `perlu_berkas`: one refused row never holds the watermark back."""
+		hasil[v] += 1
+		if v == "tolak":
+			hasil.tidak_sah += 1
+			replikasi.audit(hasil="tolak", metode="dorong_spk", spk=n, sebab="sidik")
+		if v != "perlu_berkas":
+			selesai.add(n)
+
 	jawab = {}
 	for potong in _potong(kirim, sumber.SPK_BARIS, sumber.SPK_BYTE):
 		if waktu_habis():
@@ -773,9 +784,7 @@ def dorong_spk(klien, tenggat: float | None = None) -> dict:
 		hasil.dikirim += len(potong)
 		jawab.update(j["hasil"])
 	for n, v in jawab.items():
-		hasil[v] += 1
-		if v != "perlu_berkas":
-			selesai.add(n)
+		jawaban(n, v)
 	for b in kirim:
 		n = b["name"]
 		if jawab.get(n) != "perlu_berkas":
@@ -793,8 +802,7 @@ def dorong_spk(klien, tenggat: float | None = None) -> dict:
 		hasil.panggil += 1
 		hasil.berkas += 1
 		if j["hasil"][n] != "perlu_berkas":
-			hasil[j["hasil"][n]] += 1
-			selesai.add(n)
+			jawaban(n, j["hasil"][n])
 
 	# the first row still waiting holds the watermark below its own `modified` (equal stamps included)
 	blok = next((m for m, n in urutan if n not in selesai), None)
@@ -2515,6 +2523,7 @@ def _check_spk():
 def _cek_spk(jalur: list):
 	import hashlib
 	from datetime import timedelta
+	from unittest.mock import patch
 
 	from bpt import spk
 
@@ -2670,6 +2679,19 @@ def _cek_spk(jalur: list):
 		assert k.kiriman == [] and terkirim() == m4 and h.panggil == 0, (k.kiriman, h)
 		dorong()
 		assert [x["name"] for x in k.baris()] == [s1]
+
+		# 9b. the cloud refuses one row (it holds that SPK with another file): tolak, counted tidak_sah, audited,
+		# and passed over, so it never blocks the later rows
+		m1 = stempel(s1, 115)
+		k.jawab = lambda r, f, u: {"versi": 1, "hasil": {x["name"]: "tolak" for x in r}}
+		with patch.object(replikasi, "audit") as audit:
+			h = dorong()
+		assert [x["name"] for x in k.baris()] == [s1] and terkirim() == m1, (k.kiriman, terkirim())
+		assert h.tolak == 1 and h.tidak_sah == 1, h
+		assert any(c.kwargs.get("hasil") == "tolak" and c.kwargs.get("spk") == s1 for c in audit.call_args_list)
+		k.jawab = None
+		dorong()
+		assert k.kiriman == [], "a refused row went again before the daily full push"
 
 		# 10. split by rows (SPK_BARIS); a full push once the day changed
 		sumber.SPK_BARIS = 2
