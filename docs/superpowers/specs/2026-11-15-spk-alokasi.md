@@ -61,10 +61,10 @@ write, create, report; Pemilik BPT read, report. Nobody but System Manager has d
   push sends it): at the end of `alokasi.sinkron` and on Alokasi Tabung `on_update`.
 - File guards (leak hunt 2026-11-15): `replikasi.kunci.jaga_url` (File `override_doctype_class`, before Frappe's own
   `before_insert`/`validate`, every File, not only SPK): a caller points a row at a local `file_url` only when it can
-  already download that URL (Frappe's `upload_file` took a bare `file_url` and handed the caller a row it owns on
+  already download that URL, and only a normalised flat path directly under `/files` or `/private/files` (`handle_is_private_changed` moves the file named by the URL's last part), and never changes `file_url` and `is_private` in one save (Frappe's `upload_file` took a bare `file_url` and handed the caller a row it owns on
   another user's private file), and makes a row public only when no other row shares its file; Administrator,
   System Managers and `frappe.flags.bpt_replikasi` pass. `spk.jaga_berkas`: no new File, nor a `file_url`/
-  `is_private` change, on an SPK's URL or content, System Managers included. `spk.kondisi_berkas` (File
+  `is_private` change, on an SPK's URL or content, System Managers included; and no File attached to an SPK the caller cannot write (`frappe.client.insert` skips `upload_file`'s check). `spk.kondisi_berkas` (File
   permission_query_conditions): an SPK's File is listed only to who may read that SPK.
   `peran.saring` drops from `get_open_count`'s `items` the DocTypes the user may not read (an operator learned its
   BPT's SPK count from the Alokasi form).
