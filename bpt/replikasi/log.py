@@ -386,6 +386,28 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"_check: a child change that skips the log on purpose (the hash must see it), rolled back",
 	),
+	("bpt/replikasi/cocok.py", "insert into `tabSPBE`"): (1, "_isi_spbe: the checks' test SPBE, rolled back"),
+	("bpt/replikasi/cocok.py", "insert into `tabKunjungan SPBE`"): (
+		1,
+		"_isi_spbe: test visits on two days and a NULL date, rolled back",
+	),
+	("bpt/replikasi/cocok.py", "insert into `tab{"): (
+		1,
+		"_isi_spbe: a test Transaksi and Override SPBE row, rolled back",
+	),
+	("bpt/replikasi/cocok.py", "update `tabKunjungan SPBE`"): (
+		2,
+		"_check and _check_salinan: test visits' drift that skips the log on purpose (the hash must see it), rolled back",
+	),
+	("bpt/replikasi/cocok.py", "delete from `tabKunjungan SPBE`"): (
+		1,
+		"_check_salinan: a test visit lost on the copy, to be repaired; rolled back",
+	),
+	("bpt/replikasi/cocok.py", "delete from `tab{"): (
+		1,
+		"_hapus_spbe: the test SPBE's data rows, rolled back",
+	),
+	("bpt/replikasi/cocok.py", "delete from `tabSPBE`"): (1, "_hapus_spbe: the test SPBE, rolled back"),
 	("bpt/replikasi/log.py", 'frappe.db.set_value("Tabung LPG"'): (
 		1,
 		"the scanner probe in _check: a test string",
