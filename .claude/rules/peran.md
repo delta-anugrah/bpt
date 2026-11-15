@@ -139,3 +139,25 @@ on the diff.
     Pertamina reads and writes every row, a MOR user its MOR's, an owner or operator reads its own BPT's row only
     (`alokasi._lingkup`). On the cloud (mode sumber) nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
     replays it.
+  - **SPK scope** (Surat Perintah Kerja, `bpt/spk.py`, Abel 2026-11-15; spec `docs/superpowers/specs/2026-11-15-spk-alokasi.md`):
+    the same two-hook shape (`spk.kondisi`, `spk.boleh`) on `spk._lingkup`, which is `alokasi._lingkup` minus operators:
+    Pertamina and System Managers every SPK, a MOR user its MOR's (read, write, create), an owner reads, reports,
+    prints and exports its own BPTs' SPKs (by `plant_floor`, never write), a BPT User (no DocPerm either) and Guest
+    nothing. `boleh` judges a saved SPK by its stored `mor`/`plant_floor` and a new one by its Alokasi row's, never the
+    values the client sent; the controller (`spk.periksa`) checks the scope again after `mor`/`plant_floor` come from
+    the Alokasi row (`Document.insert` checks create before the name is set: an own-MOR SPK's `name` could carry
+    another MOR's `alokasi`). The PDF is a private File attached to the SPK: Frappe serves it only to who may read that
+    SPK, so `boleh` is the download fence. File list: `spk.kondisi_berkas` (File `permission_query_conditions`, ANDed
+    with Frappe's, which lets every row attached to a readable DocType through) lists an SPK's File only to who may read
+    that SPK. `kunci.jaga_url` (File `before_insert`, and `validate` of a saved row, through `kunci.BerkasKunci`; every
+    File, not only SPK, leak hunt 2026-11-15): a File row is a download key (owner == user), so a caller may point a row
+    at a local `file_url` only when it can already download it (percent-decoded first, then only a
+    normalised path: no `..` or `.` segments), and make a row public only when no other row shares its file; Administrator, System Managers and
+    `frappe.flags.bpt_replikasi` pass. `spk.jaga_berkas` (File doc_events, `BerkasKunci.on_trash`): no new File, nor a
+    `file_url`/`is_private` change, on an SPK's URL or content, System Managers included; a saved SPK's PDF is never
+    changed or deleted; on the cloud no File attached to an SPK without the flag. `peran.saring` filters
+    `get_open_count`'s `items` through `_hitung_boleh` (the client's list or the form dashboard's own, minus DocTypes the
+    user may not read): an operator learned its BPT's SPK count from the Alokasi form. `spk.ikut_alokasi` (end of
+    `alokasi.sinkron`, Alokasi Tabung `on_update`) keeps every SPK's `plant_floor` and `mor` equal to its Alokasi row's
+    (one SQL update, `modified` bumped so the push sends it), so the scope follows a moved BPT. Restart `bench start`
+    after editing `hooks.py`. Checks: `bpt.spk._check`, `node tools/spk_desk.mjs`.

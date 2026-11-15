@@ -67,7 +67,9 @@ bench start                                               # long-running; keep i
                                                           # akun.perbarui_sandi), the User Permission scope hooks (peran.jaga_izin, peran.ubah: an owner-made
                                                           # account's permissions stay in its company), /login's version line
                                                           # (update_website_context versi.di_login), the Mesin Demo cron
-                                                          # (mesin_demo.jalan). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
+                                                          # (mesin_demo.jalan), the SPK hooks (spk.kondisi/boleh, File's spk.kondisi_berkas
+                                                          # and spk.jaga_berkas, spk.cek_tulis, kunci.BerkasKunci's jaga_url,
+                                                          # Alokasi Tabung on_update spk.ikut_alokasi). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
                                                           # and layer 0 of the replication gate (before_request replikasi.sumber.saring_gerbang). Then clear-cache.
                                                           # `make dev` from the repo restarts it (it stops the old one first)
                                                           # Never delete a hooked function before that: the cached hooks
@@ -91,6 +93,8 @@ bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer:
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_terapkan # page applier on the copy: renames, archive, upsert, cursor, MOR scope; rolled back
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_putaran  # the puller: pages, stop, backoff, lock, Klien config and limits; rolled back
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_alokasi  # the Alokasi push: changed rows, daily full push, watermark, failures, batches; rolled back
+bench --site bpt.localhost execute bpt.replikasi.salinan._check_spk  # the SPK push: perlu_berkas then the file, file budget, tolak, watermark, daily full push; rolled back
+bench --site bpt.localhost execute bpt.spk._check              # Surat Perintah Kerja: DocPerms, scope and download per role, File guards, berkas rules, cloud refusals; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.alokasi._check_mode     # cloud (sumber) refuses Alokasi figure edits on every save path, contoh refused, read-only Property Setters; rolled back
 bench --site bpt.localhost execute bpt.replikasi.cocok._check  # content hashes per partition see a raw edit, a Jejak edit; daftar's cap; rolled back
 bench --site bpt.localhost execute bpt.replikasi.cocok._check_salinan  # on-prem reconciliation: repairs drift, reports extras, stops on a collapsed, malformed or restored-old cloud, budget, penuh's sweep; rolled back
@@ -99,7 +103,7 @@ bench --site bpt.localhost execute bpt.replikasi.arsip._check   # the copy's arc
 bench --site bpt.localhost execute bpt.replikasi.log._check   # change log, write scanner, sequencer (part 2 commits, cleans up; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.auth._check  # token auth refused except admins, and for everyone on the copy; OAuth provider off; a looped cookie+token refusal writes at most one audit line per minute, path cut to 200 (real HTTP; commits a throwaway user, cleans up)
 bench --site cloud.localhost execute bpt.replikasi.sumber._check_gerbang  # layer 0 (before_request): a Guest `cmd` or a Desk `sid` riding a gate path (query, form, JSON, cookie), another path or method, a missing/wrong/broken secret, another mode: all refused; a gate call with its path's method passes on to layer 5; one audit line a minute, never the secret or a body (WSGI on a faked sumber; commits throwaway users and a session, cleans up; tunggal or sumber site, refused unless `*.localhost` other than bpt.localhost or the site's config holds `bpt_cek_gerbang: 1`; fails until `bench start` is restarted after hooks.py changed)
-bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 0/4b/5, audit log, tarik pages, cursor ahead of the source, with another row's fingerprint (tanda) or below the purge line → 417, ringkasan/daftar/ambil, the alokasi push (WSGI; commits throwaway users and two Alokasi rows' figures, puts them back; refuses unless the site is tunggal with an empty Log Replikasi)
+bench --site bpt.localhost execute bpt.replikasi.sumber._check  # replication endpoint guard, layers 0/4b/5, audit log, tarik pages, cursor ahead of the source, with another row's fingerprint (tanda) or below the purge line → 417, ringkasan/daftar/ambil, the alokasi and spk pushes (WSGI; commits throwaway users and two Alokasi rows' figures, puts them back; refuses unless the site is tunggal with an empty Log Replikasi)
 bench --site bpt.localhost execute bpt.replikasi.akun._check  # accounts per mode: Pertamina roles refused on the cloud, owner roles on the copy, 2FA on the copy (Administrator included); part 1 rolled back, part 2 real sign-ins, resets and tokens (commits throwaway users, briefly switches 2FA on as a copy and restores it; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin  # Admin Pertamina's methods in a faked copy: refusals (Administrator, System Manager, replication user, owner by SQL, other roles, self-deactivation), the temporary-password marker and its gate, 24 h expiry, password change, 2FA reset, audit log without passwords; rolled back, needs migrate and seed_demo
 bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owner's Pengguna screen on a faked cloud: scope, refusals, limits, temporary password, 2FA reset, audit log; part 2 real requests (commits a throwaway owner, cleans up; tunggal site with an empty Log Replikasi only)
@@ -145,8 +149,9 @@ so use `python3.14`).
   - cron `* * * * *` → `mesin_demo.jalan`: the Mesin Demo switch (mode tunggal only, a no-op elsewhere or when off; `bpt/mesin_demo.py`); it only enqueues the job `putar`, which does the work.
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
-  - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`, `validate`/`on_update` → `alokasi.cek_tulis` (cloud read-only, below); Company
+  - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`, `validate`/`on_update` → `alokasi.cek_tulis` (cloud read-only, below), `on_update` also `spk.ikut_alokasi`; Company
     `on_update` → `peran.ubah` (the package).
+  - Surat Perintah Kerja `permission_query_conditions`/`has_permission` → `spk.kondisi`/`spk.boleh`, `validate`/`on_update`/`on_trash` → `spk.cek_tulis`; File `permission_query_conditions` → `spk.kondisi_berkas`, File doc_events → `spk.jaga_berkas`, `kunci.BerkasKunci` → `kunci.jaga_url` (`.claude/rules/peran.md`, SPK scope).
   - `update_website_context` → `versi.di_login`: the app version (`v` + `bpt.__version__`, e.g. `v0.0.8`) under /login's
     card; Desk's user menus (the sidebar's, the Desktop avatar's) show `frappe.boot.versions.bpt` (`brand.bundle.js`,
     Abel 2026-11-04). `.github/workflows/image.yml` refuses a tag that is not `v` + `__version__`, so the release's PR
@@ -293,11 +298,12 @@ so use `python3.14`).
   (`otomasi_contoh`, random, fixed per name, only on a site with sample BPTs and only where unset; from `seed_demo` and
   patch `otomasi_contoh`); `api.peta` adds it per site and per registered BPT (`otomasi_peta`). Known gap: on the
   on-prem copy only its own Alokasi rows count, so a level set on the cloud doesn't reach the copy's map.
+- **Surat Perintah Kerja** (`bpt/spk.py`, Alokasi sidebar, Abel 2026-11-15): Pertamina's signed SPK PDF per BPT, a history (cancel, never delete); Pertamina uploads for every BPT, a MOR user for its MOR, an owner reads its own, an operator nothing; the copy pushes it with its PDF to the cloud. Spec `docs/superpowers/specs/2026-11-15-spk-alokasi.md`; scope `.claude/rules/peran.md`, push `.claude/rules/replikasi.md`.
 - `bpt/api.py`: `default_plant_floor`, `bpt_terlihat`, `peta` (the BPTs the user may read, the user's MOR and the registered list `terdaftar`, for the map),
   `twin_snapshot(plant_floor)` (`peta`'s sites also carry `nonaktif`, `twin.md`), `find(q)` (by serial: the first match the user may read; serials are not unique), `status_salinan()` (the copy's "Data per HH:MM" badge: `{data_per, jeda_menit, tahap}` from Status Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis` include `functional_test`, the cylinders through
   station 8's pressure test (`p1 > 0`; R2 and a Bocor afkir skip it), shown as the twin's 2nd KPI card.
 - `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set; `replikasi.wajib_2fa()` (every mode but tunggal, an unknown one included) turns on the OTP sign-in. P1 and P2 (cloud side,
-  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi push (`sumber.alokasi` ← `salinan.dorong_alokasi`); on-prem (P3, built; Task 14 closes the docs): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). the two-site test (Task 13, `tools/e2e_salinan.sh`: 10 checks, the machine path, the cloud's accounts and the Bengkel page included, and `crawl` for Desk on the copy and the cloud). Modules, rules and checks: `.claude/rules/replikasi.md`.
+  endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi and SPK pushes (`sumber.alokasi` ← `salinan.dorong_alokasi`, `sumber.spk` ← `salinan.dorong_spk`); on-prem (P3, built; Task 14 closes the docs): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). the two-site test (Task 13, `tools/e2e_salinan.sh`: checks 1-10 and 12, the machine path, the cloud's accounts, the Bengkel page and the SPK push included, and `crawl` for Desk on the copy and the cloud). Modules, rules and checks: `.claude/rules/replikasi.md`.
   Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
   `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.
 
@@ -363,6 +369,7 @@ so use `python3.14`).
   - **Status Replikasi** (Single), the puller's cursor and state (System Manager read only; written by `salinan.tulis_status`).
   - **Mesin Demo** (Single), the demo switch (System Manager; `bpt/mesin_demo.py`).
   - **Alokasi Tabung**, Pertamina's daily allocation per BPT, named by the BPT (`bpt/alokasi.py`; Alokasi, above).
+  - **Surat Perintah Kerja**, an SPK and its private PDF per BPT, `SPK-.YYYY.-.#####`, not replicated (pushed; `bpt/spk.py`; Surat Perintah Kerja, above).
 - Plant Floor and Workstation:
   - A factory is a Plant Floor; a station is a Workstation (`bpt_stasiun` 1–18).
   - Never set a Workstation `disabled`: ERPNext's status broadcast crashes on it. Use the status Off, Problem or Maintenance instead.
@@ -409,7 +416,7 @@ Jesse's layout rules:
 
 Playwright and sim scripts; what each one checks and needs (the Chromium build, the bench path, `bench start`):
 `.claude/rules/tools.md`. The two-site replication test (`ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`, with the machine path as check 8,
-the cloud's owner accounts as check 9 and the Bengkel page as check 10) runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
+the cloud's owner accounts as check 9, the Bengkel page as check 10 and the SPK push as check 12) runs on `cloud.localhost` and `onprem.localhost`, never bpt.localhost. `/run-checks` picks the ones a change needs.
 P4's nginx mTLS gate (`ca_replikasi.sh`, `nginx_lokal.sh`, `uji_gerbang.sh`, `GERBANG=nginx` for `e2e_salinan.sh`, `deploy/nginx/`) is in `.claude/rules/tools.md`; its droplet installer and runbook: `deploy/droplet/README.md` ("Gerbang replikasi").
 
 ## Status (2026-10-16; delete when done)

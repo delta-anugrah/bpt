@@ -149,7 +149,7 @@ bpt.localhost: bpt's `after_install` needs the wizard's language and time zone) 
 ```bash
 tools/ca_dev.sh <folder outside any git repo>      # test CA, server and client certificates, gate secret
 tools/e2e_salinan.sh siapkan <folder>               # seed, change log, client, config, schedulers off
-tools/e2e_salinan.sh uji <folder>                   # the ten checks
+tools/e2e_salinan.sh uji <folder>                   # checks 1-10 and 12
 ```
 
 Python 3.13+ (the bench's 3.14) refuses a certificate without an Authority Key Identifier; `ca_dev.sh` adds it, and

@@ -15,6 +15,8 @@ paths:
   - "bpt/stok.py"
   - "bpt/alokasi.py"
   - "bpt/bpt/doctype/alokasi_tabung/**"
+  - "bpt/spk.py"
+  - "bpt/bpt/doctype/surat_perintah_kerja/**"
   - "deploy/nginx/**"
   - "deploy/droplet/nginx*"
 ---
@@ -34,7 +36,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `REPLIKA` allowlist, child shape and HTML. It raises `HalamanDitolak` with a short `alasan`. Used by
   `salinan.terapkan` and by `cocok`.
 
-- **Read-only fence of the copy** (`kunci.py`, §7, Task 8). `tolak_tulis` (doc_events `*`, events `kunci.EVENT`: before_insert, before_validate, validate, on_update, on_trash, before_rename) refuses a write to a `REPLIKA`/`ANAK` DocType in mode salinan, Administrator included, unless `frappe.flags.bpt_replikasi` is set. A `File` attached to a replicated row counts as a write to it (`is_private` toggles run `db.set_value` on that row): refused when its new or its previous attachment (the DB row) is a `REPLIKA`/`ANAK` DocType, so a retarget off such a row is refused too. Frappe has no `before_delete` event and File's own `on_trash` removes the file on disk before any hook runs, so `override_doctype_class` File -> `kunci.BerkasKunci` runs the fence first in `on_trash` (restart workers after editing hooks.py). `on_update` closes `doc.flags.ignore_validate`. `hanya_baca()` feeds boot `bpt_hanya_baca`; `blokir.bundle.js` locks those forms and lists on the client first, so nobody sees the error. Rule: a new server write to a replicated DocType on a copy sets the flag (save and restore the previous value in `finally`) or uses SQL; a `_check` that writes `REPLIKA` while faking salinan does the same. Salinan also switches off: seed_demo, `stok.tutup_kemarin`, stock/DO screens (`blokir.SALINAN_TUTUP`) and the stock reports and the Stock/Users icons (`SALINAN_LAPORAN`, `SALINAN_IKON`, `blokir.md`), the Asisten, sign-up (`SALINAN_METODE`, Website Settings `disable_signup` via `setup._tanpa_daftar`), and `ensure_setup` sets up only the default company. Accepted, not closed: Frappe's raw social writes (`_user_tags`, `_liked_by`, `_assign`, `_comments`, `_seen`) still change on a copy (all `TERLARANG`, never replicated or hashed); renaming a non-replicated master rewrites link columns by SQL (`cocok` repairs); ERPNext Job Card's `db.set_value` on Workstation status is unreachable only while Job Card stays blocked, so keep it blocked on a copy. A crawl (not yet done: Task 13 covered BPT Live only, `tools/desk_crawl.mjs` is fixed to bpt.localhost) must cover kept screens as Pertamina, MOR and Administrator on a real copy: links to now-blocked Item/Customer/Warehouse/Delivery Note must not show "not found" or a dialog. "Data per" badge (Task 12, spec §7): `api.status_salinan()` (GET) reads `Status Replikasi` with no permission check and returns only `data_per` ("HH:MM" of the last applied page's `waktu_server`, "" when never pulled), `jeda_menit` and `tahap`; None outside mode salinan and for a signed-in user the `bpt-live` Page's roles don't cover (`Page.is_permitted`); Guest gets PermissionError. `bpt_live.bundle.js` (`halaman`) polls it every 60 s while the page shows (silent call, no dialog), writes the text with `textContent` into the UI shadow root, warns ("Data tertunda") above 10 minutes, and `jeda()` clears the interval and removes the badge. Check: `bpt.replikasi.kunci._check`.
+- **Read-only fence of the copy** (`kunci.py`, §7, Task 8). `tolak_tulis` (doc_events `*`, events `kunci.EVENT`: before_insert, before_validate, validate, on_update, on_trash, before_rename) refuses a write to a `REPLIKA`/`ANAK` DocType in mode salinan, Administrator included, unless `frappe.flags.bpt_replikasi` is set. A `File` attached to a replicated row counts as a write to it (`is_private` toggles run `db.set_value` on that row): refused when its new or its previous attachment (the DB row) is a `REPLIKA`/`ANAK` DocType, so a retarget off such a row is refused too. Frappe has no `before_delete` event and File's own `on_trash` removes the file on disk before any hook runs, so `override_doctype_class` File -> `kunci.BerkasKunci` runs the fence first in `on_trash`, then `spk.jaga_berkas` (a saved SPK's PDF stays); its `before_insert` and `validate` (saved rows only) also run `kunci.jaga_url`, the File download-key guard, before Frappe's own (`.claude/rules/peran.md`, SPK scope) (restart workers after editing hooks.py). `on_update` closes `doc.flags.ignore_validate`. `hanya_baca()` feeds boot `bpt_hanya_baca`; `blokir.bundle.js` locks those forms and lists on the client first, so nobody sees the error. Rule: a new server write to a replicated DocType on a copy sets the flag (save and restore the previous value in `finally`) or uses SQL; a `_check` that writes `REPLIKA` while faking salinan does the same. Salinan also switches off: seed_demo, `stok.tutup_kemarin`, stock/DO screens (`blokir.SALINAN_TUTUP`) and the stock reports and the Stock/Users icons (`SALINAN_LAPORAN`, `SALINAN_IKON`, `blokir.md`), the Asisten, sign-up (`SALINAN_METODE`, Website Settings `disable_signup` via `setup._tanpa_daftar`), and `ensure_setup` sets up only the default company. Accepted, not closed: Frappe's raw social writes (`_user_tags`, `_liked_by`, `_assign`, `_comments`, `_seen`) still change on a copy (all `TERLARANG`, never replicated or hashed); renaming a non-replicated master rewrites link columns by SQL (`cocok` repairs); ERPNext Job Card's `db.set_value` on Workstation status is unreachable only while Job Card stays blocked, so keep it blocked on a copy. A crawl (not yet done: Task 13 covered BPT Live only, `tools/desk_crawl.mjs` is fixed to bpt.localhost) must cover kept screens as Pertamina, MOR and Administrator on a real copy: links to now-blocked Item/Customer/Warehouse/Delivery Note must not show "not found" or a dialog. "Data per" badge (Task 12, spec §7): `api.status_salinan()` (GET) reads `Status Replikasi` with no permission check and returns only `data_per` ("HH:MM" of the last applied page's `waktu_server`, "" when never pulled), `jeda_menit` and `tahap`; None outside mode salinan and for a signed-in user the `bpt-live` Page's roles don't cover (`Page.is_permitted`); Guest gets PermissionError. `bpt_live.bundle.js` (`halaman`) polls it every 60 s while the page shows (silent call, no dialog), writes the text with `textContent` into the UI shadow root, warns ("Data tertunda") above 10 minutes, and `jeda()` clears the interval and removes the badge. Check: `bpt.replikasi.kunci._check`.
 - **Modes.** Site config `bpt_mode` is `tunggal` (or unset), `sumber` or `salinan`. Anything else fails closed:
   `pastikan_mode` (first in `setup.ensure_setup`) refuses migrate, and every check is written `mode() == "<value>"`,
   except the copy's fences: they ask `replikasi.salinan_atau_asing()` (mode not `tunggal`/`sumber`), so a typo such
@@ -43,7 +45,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   screen stays blocked too) and `SALINAN_METODE`, `akun.cek_login`'s OTP and expiry rules, `tolak_sesi`'s
   temporary-password gate with `perlu_ganti` and `ganti_sandi`, `auth.saring_token`'s header refusal,
   `api.status_salinan`, `stok.tutup_kemarin`, `seed_demo`. What the copy runs (puller, reconciliation, archive,
-  Alokasi push, the Admin Pertamina methods) and the source's endpoints stay on the exact mode: a typo turns them off.
+  Alokasi and SPK push, the Admin Pertamina methods) and the source's endpoints stay on the exact mode: a typo turns them off.
   `replikasi._check` and `kunci._check` replay both typos.
 - Read config only through `replikasi.konfig()` and `mode()`, never `frappe.conf`, so `konfig_uji` can override it.
   Use `konfig_uji` only inside a `_check`, never in running code.
@@ -55,7 +57,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `REPLIKA` is in dependency order (links exist before the record). Replicated: Workstation Type, Plant Floor,
   Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung). Not: Downtime Entry (design rev 3: the copy has no downtime screen; the
   Workstation's `status` and `bpt_mati_sejak` still replicate), Alokasi Tabung (the
-  copy owns it and pushes it to the cloud, design §6.6: "Alokasi push" below) and Company (`bpt_paket`).
+  copy owns it and pushes it to the cloud, design §6.6: "Alokasi push" below), Surat Perintah Kerja (the copy owns
+  it and pushes it with its PDF: "SPK push" below) and Company (`bpt_paket`).
 - **`simpan(doctype, rekaman, oleh)`** is the on-prem writer: parameterised SQL upsert, never a Document. A controller
   or doc_event would repeat what the cloud already did (`RetestTabung.after_insert`, `utils.workstation_changed` ->
   `catat_downtime`, `peran.ubah`). It keeps the source's `creation`/`modified`, sets `owner`/`modified_by` to `oleh`,
@@ -67,7 +70,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   exception: the parent may already be written while its children are deleted.
 - `pengiriman._pindah` must bump `modified`/`modified_by` of the Tabung LPG, or sync would miss a DO. It also moves only cylinders still at the DO company's BPTs (`bpt_terakhir in peran.bpt_dari(company)`): `mesin.kirim` lets another company's machine take a Beredar cylinder, which a return DO's cancel would otherwise pull back (leak hunt, mesin Task 3).
 - Checks: `bpt.replikasi._check`, `.kunci._check`, `.skema._check`, `.simpan._check`, `.periksa._check`, `.arsip._check`, `.cocok._check`,
-  `.cocok._check_salinan`, `.salinan._check_terapkan`, `.salinan._check_putaran`, `.salinan._check_alokasi` (all rolled back; the last three are
+  `.cocok._check_salinan`, `.salinan._check_terapkan`, `.salinan._check_putaran`, `.salinan._check_alokasi`, `.salinan._check_spk` (all rolled back; the last four are
   function names, not `._check`; `periksa`, `arsip`, `cocok` and `salinan` ones need `seed_demo`), `.auth._check`
   (real HTTP, commits a throwaway user), `.sumber._check` (real HTTP, commits throwaway users), `.sumber._check_gerbang` (function name; real HTTP on a faked sumber, commits throwaway users and a session; tunggal or sumber `*.localhost` site other than bpt.localhost, or `bpt_cek_gerbang: 1`), `.log._check` (part 1 rolled back, part 2 commits), `.akun._check` (part 1 rolled back, part 2 real sign-ins, commits throwaway users), `.akun._check_admin` (function name; rolled back; needs migrate and seed_demo). `bpt.mesin._check` (part 3 real HTTP, commits throwaway machines), `bpt.mesin._check_kirim` (function name; rolled back). The committing checks
   (`log`, `sumber`, `auth`, `akun`, `mesin`) clean up after themselves; `log`, `sumber`, `akun` and `mesin` also refuse to run (assert) unless the real
@@ -170,7 +173,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   417 "Waktu habis. ID" with a `tolak:waktu` audit line (`metode`, `sebab` kueri or anggaran), never a bare 500. The
   connection's old max_statement_time is put back afterwards. A broken parameter is 417 "Parameter tidak valid. ID"
   (`_tolak_parameter`, audit `tolak:parameter`, nothing echoed back); every success writes one `ok` audit line with
-  `metode` and counts. `METODE` is `tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi` (nginx's `location =` list must match, P4).
+  `metode` and counts. `METODE` is `tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi`, `spk` (nginx's `location =` list must match, P4;
+  `spk`'s body may be 12m, the others 2m).
 - **Content hashes** (`cocok.py`, §6.4): computed in MariaDB, the same SQL on both sides, no rows pulled into Python.
   Row hash = `CAST(CONV(LEFT(MD5(CONCAT_WS(0x1f, IFNULL(col, '')...)), 16), 16, 10) AS UNSIGNED)` over
   `skema.kolom()` in order (IFNULL: CONCAT_WS skips NULLs); a Jejak row hashes its `kolom()` plus `parent` and is
@@ -253,10 +257,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
 - **`Status Replikasi`** (Single, no controller save: read through `frappe.db.get_single_value`, written only
   through `salinan.tulis_status` in the caller's transaction): `tahap` (Normal, Gagal, Berhenti), `alasan`, `kursor`, `data_per`,
   `sukses_terakhir`, `gagal_terakhir`, `gagal_berturut`, `jeda_detik`, `jalan_lagi`, `rekaman_total`,
-  `alokasi_terkirim`, `alokasi_penuh`, `tanda_kursor` (the cursor's fingerprint), `izin_arsip` (`arsip.setujui`'s
+  `alokasi_terkirim`, `alokasi_penuh`, `spk_terkirim`, `spk_penuh` (the SPK push's watermark and last full day), `tanda_kursor` (the cursor's fingerprint), `izin_arsip` (`arsip.setujui`'s
   approval, JSON), `arsip_harian` (the day's archive count and each DocType's base, `awal`), `arsip_ditahan` (the page the brake held). Its
   controller (`StatusReplikasi.validate`) refuses EVERY document save, whatever the field (so `jalan_lagi`,
-  `data_per` and the `alokasi_*` marks too), unless `frappe.flags.bpt_replikasi`
+  `data_per` and the `alokasi_*` and `spk_*` marks too), unless `frappe.flags.bpt_replikasi`
   (final leak-hunt RISK N, O: Administrator's `frappe.client.set_value` or a Desk save would skip `setujui`'s and
   `setel_kursor`'s checks and audit); `tulis_status` writes with `set_single_value`, which runs no controller. Read: System Manager only (Frappe's `frappe.client.get_single_value` checks
   the doctype's read, not permlevel, so no Pertamina role reads it; BPT Live's badge gets three derived values server-side
@@ -282,8 +286,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   kept): `kursor-di-depan`/`kursor-terlalu-lama` (417, as `KursorDitolak`), `waktu-habis`, `parameter`,
   `partisi-besar`, `ditolak`, `alih` (3xx, body unread), `batas` (429), `http`; a usable-looking 200 that is not is
   `json` or `versi`, an oversize body `terlalu-besar`. Methods `tarik`, `ringkasan`, `daftar`, `ambil` (GET; `ambil`
-  sends the names as a JSON list in the query) and `alokasi` (POST, form fields `versi` and `baris` as JSON).
-- **Alokasi push** (§6.6, T25, Task 11), the one write path copy → cloud. `salinan.dorong_alokasi(klien)` (mode
+  sends the names as a JSON list in the query), `alokasi` (POST, form fields `versi` and `baris` as JSON) and `spk`
+  (POST multipart: `versi`, `baris`, optionally `berkas_untuk` and the PDF part `berkas`; never chunked).
+- **Alokasi push** (§6.6, T25, Task 11), the first write path copy → cloud (the second: SPK push, below). `salinan.dorong_alokasi(klien)` (mode
   salinan only; commits): only rows linked to a Plant Floor (registered BPTs' figures stay on the copy), whose
   `modified` is after `Status Replikasi.alokasi_terkirim`, or every such row when `alokasi_penuh` is not today (once
   a day: a cloud restored from an old backup, a save committed after a push read past it), oldest first, cut by
@@ -326,6 +331,38 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   pushed. Checks: `bpt.replikasi.salinan._check_alokasi`, `bpt.alokasi._check_mode` (rolled back),
   `bpt.replikasi.sumber._check` part 13 (WSGI: the renamed-BPT case, a lone surrogate, a write that fails, an
   owner's own session; puts the rows it changed back after the users and key are gone).
+- **SPK push** (spec `docs/superpowers/specs/2026-11-15-spk-alokasi.md`, Abel 2026-11-15), the second write path copy
+  → cloud: the copy's Surat Perintah Kerja and their PDFs, so owners (who sign in on the cloud) see them. The DocType
+  is not in `REPLIKA`: never pulled. `salinan.dorong_spk(klien, tenggat)` (mode salinan only; commits; run by the
+  puller right after `dorong_alokasi`, only when time is left, with `tenggat` = the round's start + `DETIK_PUTARAN`:
+  no call starts after it, so `WAKTU_PERMINTAAN`'s arithmetic holds): rows with a `plant_floor` whose `modified` is
+  after `Status Replikasi.spk_terkirim`, or every such row once a day (`spk_penuh` not today), oldest first, as
+  exactly the cloud's row (`name`, `plant_floor`, `sidik`, `diubah` = `modified`, plus `spk.KIRIM`), cut in calls of
+  at most `sumber.SPK_BARIS` 200 rows / `SPK_BYTE` 400 kB. A row `sumber.baris_spk_sah` would refuse is counted
+  `tidak_sah` and left out. Then each row answered `perlu_berkas` goes again alone with its PDF (`_berkas_spk`: the
+  attached private File, its SHA-256 checked against `sidik`; a missing or changed file is `tidak_sah` and skipped),
+  at most `SPK_BERKAS_PUTARAN` 5 files a round, the rest next round. A `tolak` answer is counted `tidak_sah`, audited
+  (`dorong_spk`, `sebab` sidik) and done. The watermark moves only over the prefix of done rows in `modified` order
+  (anything but `perlu_berkas`, a sent file, a skipped row), so the first row still waiting holds every later one back.
+  Any failed call or an answer of the wrong shape raises; the puller rolls back and sets alasan `spk-gagal` (the pull
+  stays committed). **`sumber.spk(versi, baris, berkas_untuk)`** (POST multipart, in `METODE`, every gate layer like
+  `alokasi`): `baris` validated whole (`_baris_spk`: at most `SPK_BYTE` before parsing, at most `SPK_BARIS` rows, each
+  exactly those keys, `name` `SPK-\d{4}-\d{5,}`, `plant_floor` `nama_sah`, `sidik` 64 lowercase hex, `diubah`
+  `diubah_sah`, ISO dates with `berlaku_dari <= berlaku_sampai`, texts `spk.teks_sah`, `dibatalkan` int 0/1 with
+  `alasan_batal` when 1, names unique); the optional file part (`_berkas_spk`) must be exactly one `berkas` for a row
+  of the call, pass `spk.periksa_pdf` (at most 10 MB) and hash to that row's `sidik`; anything else 417 "Parameter
+  tidak valid". `_terapkan_spk` (rows `for update`, writes under `frappe.flags.bpt_replikasi`) answers each row in
+  `hasil`: `tidak_ada` (no Alokasi row with that Plant Floor here), `perlu_berkas` (new here, no file part for it),
+  `baru` (a private File `<name>-<12 random hex>.pdf`, never a guessable URL, then the SPK inserted through its
+  controller under the copy's name with `diubah_salinan`, the File attached), `diubah` (metadata newer than
+  `diubah_salinan`), `lewat` (a replay or a late push), `tolak` (an SPK here with another `sidik`: that row only, a
+  call-level 417 would block every later push). An unexpected error rolls back: 417 "Gagal memproses. ID", audit line
+  with the class name only; never a 500, never the file or the form in a log. nginx's `location =` for `spk` has
+  `client_max_body_size 12m` (`render.py` `UKURAN_BADAN`; the others keep the server's 2m), `gerbang_dev.py`
+  `BODY_MAKS_METODE` the same. **Cloud read-only:** `spk.cek_tulis` (SPK validate, on_update, on_trash) refuses every
+  write in mode sumber without the flag, and every delete outside tunggal; `spk.jaga_berkas` refuses a File attached
+  to an SPK on the cloud. Checks: `bpt.spk._check`, `bpt.replikasi.salinan._check_spk` (rolled back, fake client),
+  `bpt.replikasi.sumber._check` section 14 (`_cek_spk`, WSGI), e2e check 12.
 - `putaran(klien=None)` (cron `* * * * *` → `putaran_terjadwal`, which never raises): `mode() == "salinan"` else
   `bukan-salinan`; `GET_LOCK("bpt_salinan:<db>", 0)` held elsewhere → `sibuk` (no wait, no write but one
   `audit_terbatas` line a minute, jenis `sibuk`; released in `finally`); then a commit for a fresh snapshot (a round that just finished moved the cursor); `tahap Berhenti` →
@@ -333,7 +370,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `rekaman_total` += records → commit → `setelah_commit` → commit, until `ada_lagi` is false, `HALAMAN_MAKS_PUTARAN`
   20 pages or `DETIK_PUTARAN` 50 s. Success: tahap Normal, alasan empty (`alokasi-tidak-ada` is kept), `gagal_berturut` 0, `sukses_terakhir`;
   then `dorong_alokasi(klien)` only when the pull ended before `DETIK_PUTARAN` (a failure only sets alasan
-  `alokasi-gagal`; the next round sends the same rows). Job timeout: a cron job runs under RQ's 300 s; one request is at most
+  `alokasi-gagal`; the next round sends the same rows), then `dorong_spk` the same way (alasan `spk-gagal`). Job timeout: a cron job runs under RQ's 300 s; one request is at most
   `WAKTU_PERMINTAAN` 160 s (10 + 60 + 30 + 60), so a round ends by 50 + 160 + ~30 s apply = `BATAS_JOB` 240 s
   (asserted). `putaran` commits whatever the caller has pending: never call it in a transaction you mean to roll back. On any exception
   a full `frappe.db.rollback()` (the page in flight; earlier pages stay committed), then the status in a fresh
@@ -443,7 +480,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   from the registered list, its owner with a typed temporary password, a machine whose key is read from the secret
   dialog; the owner signs in by QR + OTP, is refused the page, makes an operator; the machine's batch is `baru`, and
   after a puller round the copy holds the Plant Floor, its 18 Workstations and the retest; "Nonaktifkan" then disables
-  the accounts, refuses the machine's next batch, and the copy's BPT Live shows the "Nonaktif" badge. Its cleanup deletes
+  the accounts, refuses the machine's next batch, and the copy's BPT Live shows the "Nonaktif" badge. Check 12 (SPK push,
+2026-11-15): an SPK with a PDF saved on the copy reaches the cloud after one puller round (`perlu_berkas`, then its
+file) under the same name and `sidik`, with one private File; a throwaway SMD owner downloads it over HTTP (200, same
+SHA-256), Guest gets 403/404. Check 10's cleanup deletes
   the bengkel on the copy first (flag `bpt_replikasi`, not archived: 18 Workstations of ~160 would trip the archive
   brake), then on the cloud. `crawl` also walks the cloud as that owner and operator and as a developer (System
   Manager: the Bengkel page is in its Pengguna sidebar). `tools/e2e_salinan.sh crawl` (Desk on the copy as Pertamina, Pertamina MOR and Administrator) found one:
@@ -480,9 +520,9 @@ Plans: `docs/superpowers/plans/2026-10-27-bpt-onprem-p3.md` (P3) and `docs/super
 
 Plan `docs/superpowers/plans/2026-11-06-bpt-p4-nginx-replikasi.md`. Built and tested locally: the private CA
 (`tools/ca_replikasi.sh`), the config source (`deploy/nginx/`: `bpt-replikasi.conf.in`, `bpt-utama.conf.in`,
-`render.py`, `cloudflare-ips.txt`; `render.py periksa` proves the five-name `location =` list equals `sumber.METODE`
-and `gerbang_dev.py`'s, and each location's `limit_except` the HTTP method of that endpoint's
-`@frappe.whitelist(methods=[...])` line), the local harness (`tools/nginx_lokal.sh`, `tools/uji_gerbang.sh`), the e2e
+`render.py`, `cloudflare-ips.txt`; `render.py periksa` proves the six-name `location =` list equals `sumber.METODE`
+and `gerbang_dev.py`'s, each location's `limit_except` the HTTP method of that endpoint's
+`@frappe.whitelist(methods=[...])` line, and each location's own `client_max_body_size`: `spk` 12m, the rest 2m), the local harness (`tools/nginx_lokal.sh`, `tools/uji_gerbang.sh`), the e2e
 through the real nginx (`GERBANG=nginx tools/e2e_salinan.sh`) and the droplet installer and runbook
 (`deploy/droplet/nginx-bpt.sh`, `nginx_bpt.py`, `deploy/droplet/README.md` "Gerbang replikasi (P4)"). The gate
 secret's include (`replikasi-gerbang.conf`) is exactly `set $bpt_gerbang "<48 hex>";`; the location sends

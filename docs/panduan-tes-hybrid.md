@@ -120,7 +120,7 @@ Kalau bagian ini merah, berhenti dan kabari Claude. Jangan lanjut tes manual di 
 
 ### 1.1 Tes dua situs: `tools/e2e_salinan.sh`
 
-Skrip ini 10 cek otomatis antara `cloud.localhost` dan `onprem.localhost`. Hanya untuk situs `*.localhost`,
+Skrip ini 11 cek otomatis (cek 1-10 dan 12) antara `cloud.localhost` dan `onprem.localhost`. Hanya untuk situs `*.localhost`,
 menolak `bpt.localhost`. Harus ada `bench start`, `python3.14`, dan `BPT_BENCH` sudah di-export (Persiapan nomor 6). Cek 7 pakai Playwright, jadi:
 
 ```bash
@@ -135,14 +135,14 @@ Urutan (sekali di awal; kalau folder `$E` sudah pernah dibuat dan di-`siapkan`, 
 ```bash
 $REPO/tools/ca_dev.sh $E                 # bikin CA dan sertifikat tes (menolak kalau $E sudah ada CA)
 $REPO/tools/e2e_salinan.sh siapkan $E    # isi data, log perubahan, klien, config, scheduler dimatikan
-$REPO/tools/e2e_salinan.sh uji $E        # 10 cek, berhenti di cek pertama yang gagal. Sekitar 4 menit.
+$REPO/tools/e2e_salinan.sh uji $E        # cek 1-10 dan 12, berhenti di cek pertama yang gagal.
 ```
 
 Mau lewat gerbang nginx asli (Docker, bukan `gerbang_dev.py`)? Pakai folder dari `tools/ca_replikasi.sh` (bukan
 `ca_dev.sh`), lalu jalankan `siapkan` dan `uji` dengan `GERBANG=nginx` di depannya; langkah lengkapnya di
 `.claude/rules/tools.md` (bagian `e2e_salinan.sh`).
 
-Sembilan cek yang dijalankan:
+Cek yang dijalankan:
 
 1. Muat awal: jumlah Workstation Type, Plant Floor, Workstation, Tabung LPG, Retest Tabung, Jejak sama di dua situs; `cocokkan` 35 hari memperbaiki 0.
 2. Status Workstation, rename Workstation Type (dan balik), DO submit lalu cancel: salinan mengikuti.
@@ -154,8 +154,10 @@ Sembilan cek yang dijalankan:
 8. Jalur mesin: skrip menyetel `bpt_mesin` dan `bpt_mesin_gerbang` sendiri (rahasia gerbang dikirim lewat `--gerbang-file`),
    50 retest baru dari mesin tiruan, lalu 1 baru + 10 kirim ulang (`sudah`), salinan memegang 51. Di akhir, config itu dicabut lagi.
 9. Akun di cloud: owner SMD login pertama (sandi sementara, kunci QR, OTP), ganti sandi, buka `/desk/pengguna-bengkel`; owner bikin operator, operator login dengan cara yang sama dan hanya melihat SMD; `simpan_user` ke BPT MBD ditolak (403); sandi saja tanpa OTP tidak bikin sesi.
+10. Bengkel Baru: developer cloud mendaftarkan bengkel di `/desk/bengkel` (pemilik, mesin), mesin kirim 1 retest, salinan ikut; Nonaktifkan mematikan akun dan mesin, BPT Live salinan menampilkan badge "Nonaktif".
+12. SPK: Administrator di salinan menyimpan Surat Perintah Kerja SMD dengan PDF privat; setelah `putaran` cloud punya SPK yang sama (nama dan `sidik`) dengan satu File privat; owner SMD tiruan login (sandi + OTP) dan mengunduh PDF-nya (200, isi sama), Guest ditolak (403/404).
 
-**Hasil yang benar:** baris terakhir `E2E LULUS: checks 1-9 passed`, exit code 0.
+**Hasil yang benar:** baris terakhir `E2E LULUS: checks 1-12 passed`, exit code 0.
 Kalau gagal di cek N, ada baris `GAGAL: ...`. Ulang dari cek itu: `MULAI=N $REPO/tools/e2e_salinan.sh uji $E`.
 
 Opsional, sekitar 5 menit, buat nyisir seluruh Desk di salinan sebagai Pertamina, Pertamina MOR, Administrator, lalu di cloud sebagai owner SMD dan operator yang dia buat:
@@ -190,6 +192,8 @@ bench --site bpt.localhost execute bpt.replikasi.cocok._check_salinan
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_terapkan
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_putaran
 bench --site bpt.localhost execute bpt.replikasi.salinan._check_alokasi
+bench --site bpt.localhost execute bpt.replikasi.salinan._check_spk
+bench --site bpt.localhost execute bpt.spk._check
 bench --site bpt.localhost execute bpt.alokasi._check_mode
 bench --site bpt.localhost execute bpt.replikasi.kunci._check
 bench --site bpt.localhost execute bpt.replikasi.log._check
@@ -421,6 +425,24 @@ Alokasi = jatah tabung per hari per BPT. Salinan yang pegang angkanya; cloud han
 - Langkah: di onprem edit satu baris BPT yang tidak punya Plant Floor (BPT dari daftar Pertamina, kolom MOR terisi tapi bukan SMD). `putaran`.
 - Hasil yang benar: angka tetap di onprem, tidak ada baris itu di cloud yang berubah. `putaran` tidak error.
 - Kalau salah: catat.
+
+**Surat Perintah Kerja (SPK).** PDF SPK per BPT, diunggah Pertamina di salinan, ikut terkirim ke cloud bersama PDF-nya
+supaya owner bisa mengunduh. E7 butuh owner dan operator SMD di cloud dari bagian 11 (J1, J4): kerjakan setelah bagian 11.
+
+**E5. Unggah SPK di salinan**
+- Langkah: onprem, login sebagai Admin Pertamina (bagian 5, punya peran Pertamina). Sidebar Alokasi, **Surat Perintah Kerja**, baru: BPT = baris SMD, Nomor SPK, Tanggal SPK, Berlaku dari/sampai, lalu **Dokumen SPK (PDF)** lewat tombol Attach, simpan.
+- Hasil yang benar: tersimpan (nama `SPK-2026-…`), MOR terisi sendiri, dokumen tidak bisa diganti setelah disimpan. File bukan PDF ditolak "Dokumen SPK harus PDF, paling besar 10 MB."
+- Kalau salah: catat pesan.
+
+**E6. Terkirim ke cloud**
+- Langkah: `putaran`. Di cloud sebagai Administrator buka `/desk/surat-perintah-kerja`.
+- Hasil yang benar: SPK dengan nama yang sama ada di cloud, PDF-nya bisa dibuka. Status Replikasi onprem `spk_terkirim` terisi, Alasan bukan `spk-gagal`. Di cloud, menyimpan SPK baru atau mengubah SPK ditolak "SPK diunggah Pertamina di salinan on-prem; di cloud hanya bisa dibaca."
+- Kalau salah: catat Alasan di `/desk/status-replikasi` dan baris `dorong_spk` di log replikasi onprem.
+
+**E7. Owner mengunduh di cloud, operator tidak**
+- Langkah: jendela private, login `tes.owner@sumedang.test` (J1) di cloud, buka Surat Perintah Kerja, buka SPK SMD, klik dokumennya. Lalu login `tes.operator@sumedang.test` (J4), coba buka alamat PDF yang sama langsung.
+- Hasil yang benar: owner melihat SPK SMD saja (read only) dan PDF terunduh. Operator tidak punya menu SPK, alamat PDF dijawab 403.
+- Kalau salah (operator bisa unduh, atau owner melihat SPK BPT lain): bug, catat.
 
 ---
 
@@ -809,6 +831,9 @@ Isi **Lulus / Gagal / Lewat** dan catatan. Kalau Gagal: tulis apa yang tampil, n
 | E2 | Alokasi: terkirim ke cloud | Lulus | cloud 1131, `alokasi_terkirim` terisi |
 | E3 | Alokasi: cloud baca-saja | Lulus | grid dan form terkunci; `set_value` lewat bench ditolak |
 | E4 | Alokasi BPT terdaftar tetap di salinan | Lulus | PT ADAM JAYA ABADI 0 → 5 di onprem, cloud tetap 0 |
+| E5 | SPK: unggah di salinan |  |  |
+| E6 | SPK: terkirim ke cloud dengan PDF |  |  |
+| E7 | SPK: owner unduh di cloud, operator 403 |  |  |
 | F1 | Badge "Data per" muncul | Lulus | "Data per 15:23" |
 | F2 | Badge "Data tertunda" | Lulus | "Data tertunda · Data per 14:52" setelah ±18 menit tanpa tarik |
 | F3 | Tanpa badge/Asisten di tempat yang benar | Lulus | cloud dan bpt.localhost tanpa badge; Asisten tidak ada di onprem, ada di bpt (pemilik Max) dan cloud (Administrator) |
