@@ -194,6 +194,11 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   which gates `mesin.kirim` only. `spbe.kirim` is up whenever mode sumber, the device gate and the CA are. A key-only machine account (made before Phase 2, no PC row) is
   refused on the cloud (`perangkat:tidak-ada`): add its PC. Runbook: a thief with a PC's token, its old certificate and
   its old key can renew inside the 7-day overlap after a renewal, so retire old keys with the disk, and "Cabut" ends it.
+  Activations are capped at about 60 new PC accounts an hour per site by Frappe's `throttle_user_limit`; for a 600-site
+  rollout raise it in site config for the rollout day or spread the days.
+- Release note (v0.0.32): the new reconciliation key shapes (`"<spbe>|<YYYY-MM-DD>"` for Kunjungan, Transaksi and
+  Override SPBE) need cloud and copy upgraded together (an old copy stops pulling, tahap Berhenti, `ringkasan-bentuk`);
+  run `migrate` on both (the date indexes of `cocok.pastikan`).
 - `bpt_mesin_ip` (optional): `{"<machine email>": ["<CIDR>", ...]}`. A machine with an entry must call from inside it,
   read from `X-BPT-IP`. That header is trusted only together with `bpt_mesin_gerbang`.
 - `bpt_mesin_gerbang` (a random secret, at least 32 characters; **required whenever `bpt_mesin` is 1, in tunggal

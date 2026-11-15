@@ -185,7 +185,10 @@ those with the port free.
   `<per>/uji_perangkat_lama.json`; counters cleared), `siap`, `mesin` (`_uji_tambah SMD Mesin`, aktivasi, the six
   files 0600), `replay` (the spent code: 403), `balapan` (one code, two aktivasi at once: one wins, one 403, one
   account; it found the deadlock fixed in `perangkat._aktivasi`), `lapor` (`perpanjang false`), `perpanjang` (409,
-  no `*.baru` left), `kirim` (`mesin_tiruan.py` with the PC's token and certificate: `baru 2`), `spbe` (a SPBE PC on
+  no `*.baru` left), `perpanjang 200` (the Mesin PC row's `sertifikat_sampai` moved 10 days ahead with
+  `frappe.db.set_value`: `lapor` says `perpanjang true`, `pc_tiruan.py perpanjang` prints `diperpanjang`, no `*.baru`,
+  a new `sertifikat.pem`, the six files 0600, the next `lapor` on the new leaf says `perpanjang false`; `kirim` then
+  runs on the renewed leaf), `kirim` (`mesin_tiruan.py` with the PC's token and certificate: `baru 2`), `spbe` (a SPBE PC on
   the test SPBE `UJI-SPBE`, which `_uji_tambah UJI-SPBE SPBE` makes when missing and lists in
   `<per>/uji_perangkat_spbe`: one `perusahaan` event through `spbe.kirim` is 200 `baru`, the resend `sudah`, an
   empty batch 417 "Parameter tidak valid.", `mesin.kirim` 403), `silang` (the Mesin token with the
@@ -197,6 +200,7 @@ those with the port free.
   The retests stay. nginx lets aktivasi through 6 a minute (burst 5), so the script spaces its activations 11 s
   apart (about 3 minutes in all); leave a minute between runs. Last line `uji_perangkat: semua lulus`, exit 1 on a
   failure, 2 on usage; never prints a secret. The bench helpers (`perangkat._uji_siapkan`, `_uji_tambah`,
+  `_uji_massal` (N Mesin + M SPBE PCs into a new 0700 folder for the load test, see replikasi.md Site PCs),
   `_uji_bersihkan`, never whitelisted) refuse unless `sumber.cek_gerbang_boleh` passes and the real `bpt_mode` is
   sumber.
 - `tools/uji_gerbang.sh <base-url> <ca folder> [--gema] [--utama <url>] [--host <name>] [--klien <cn>] [--tanpa-batas]

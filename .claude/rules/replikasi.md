@@ -172,14 +172,20 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   stale (`terakhir_lapor`, else `modified`, older than `MENIT_BASI` 5), queued above `ANTRIAN_MAKS` 1000, with a
   `tertua` older than `HARI_TERTUA` 3 days, or a `karantina` above `karantina_dialarm`; per row the reasons
   `lapor-basi`, `antrian`, `karantina`, `antrian-tua` in that order, then one Redis key `bpt_perangkat_alarm:<nama>`
-  (`DETIK_ALARM` 3600, set with nx: only the winner writes) and one Notification Log (type Alert, subject `PC <nama>
+  (`DETIK_ALARM` 3600, set with nx: only the winner writes) and (up to `ALARM_RINGKAS` 20 winners in a run) one Notification Log (type Alert, subject `PC <nama>
   (<jenis>, <bpt_kode or the SPBE's kode or ->>): <reasons>`) per enabled System Manager (own Has Role rows) plus Administrator once;
   `karantina_dialarm` is raised by `alarm` to `least(current karantina, the snapshot's)` in one locking UPDATE (a drain
   that `lapor` made after the snapshot is not overwritten) and lowered with `karantina` by `lapor` (`min`, under the
   row lock), so a quarantine alarms once per rise, also after the agent drained it. The hour keys a run sets are deleted when it
   fails (its logs are rolled back, so those PCs must alarm next run), the subject shows `-` for a PC with neither a BPT code nor a SPBE (`_check_umur` replays a SPBE PC).
   `blokir` keeps Notification Log on the bell and Perangkat Lokasi is not blocked (module BPT), so a System Manager
-  opens the row from the bell. Check: `bpt.perangkat._check_umur` (alarm part, asserting on the test PCs' logs only).
+  opens the row from the bell. Aggregation: when more than `ALARM_RINGKAS` 20 PCs win their hour key in one run, each
+  enabled System Manager (and Administrator once) gets one summary Notification Log instead of one per PC: no
+  `document_name`, subject `<n> PC bermasalah: lapor-basi <n>, antrian <n>, ... PL-a, PL-b, ... (+k lainnya)` (counts per
+  reason, the first `ALARM_NAMA` 10 names by `p.name`, `SQL_ALARM` is `order by p.name`). Up to 20 stays one log per PC.
+  Hour keys and `karantina_dialarm` are set for every winner either way, and a failed run still deletes its keys.
+  Check: `bpt.perangkat._check_umur` (alarm part, asserting on the test PCs' logs only; replays exactly 20 PCs
+  (per-PC logs) and 21 (one summary, a second run writes nothing)).
 - **Site PC methods** (Tasks 2.2a and 2.3a; contract `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md`).
   - **Config.** Cloud only, set by hand: `bpt_mode` sumber, `bpt_mesin_gerbang` (32+ characters, the device host's
     secret) and `bpt_ca_perangkat`, the path of the device intermediate's bundle (PKCS#8 key, intermediate certificate,
@@ -213,7 +219,11 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     in the audit line `galat`). The account step's own refusals (`siapkan_mesin`'s texts name the BPT's state or an
     e-mail: a BPT without `bpt_kode`, an e-mail taken) get the same 417: rolled back to a savepoint, Frappe's messages
     cleared, audit `galat` with the class name and `sebab: akun`, not counted, the code stays usable
-    (`_check_aktivasi` replays it). `_kosongkan_form` empties `form_dict` first.
+    (`_check_aktivasi` replays it). `_kosongkan_form` empties `form_dict` first. `_aktivasi`'s account, leaf and row
+    steps are factored into `_aktifkan(pl, jenis, permintaan, versi_agen, ca, baris)` (no commit, no `ok` audit line),
+    shared with `_uji_massal`. `_check_aktivasi` also injects an unexpected error (`terbitkan` raising after the
+    account step): 417 `TEKS_GAGAL`, account and row rolled back, no Error Log row, one audit line `galat`, the
+    exception text nowhere in the log.
   - **`jaga(jenis)`** (first in `lapor`, `perpanjang`, `spbe.kirim` and, in mode sumber, `mesin.kirim`): the gate secret
     again inside (`_gerbang`, so no method leans on the cached hook alone, leak-hunter L1); the row by the caller's own
     `user` (an Administrator token with a PC's certificate finds none, L2); status Aktif; the kind when given; the BPT
@@ -249,9 +259,26 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     `aktifkan(1)` brings back only the marked ones, so a Dicabut PC stays off. Known limit: in a narrow race, an
     `aktivasi` that runs while `aktifkan(0)` is mid-commit can leave one enabled, unmarked Mesin PC account. Its data stays
     shut (`jaga` refuses it `perangkat:nonaktif` while `bpt_nonaktif` is set); the fix is `Cabut` on that PC.
-  - **Checks.** `bpt.perangkat._check_aktivasi`, `_check_umur` and `bengkel._check` (rolled back, a faked sumber with a
+  - **Checks.** `bpt.perangkat._check_aktivasi`, `_check_umur`, `_check_massal` and `bengkel._check` (rolled back, a faked sumber with a
     throwaway CA; on a site whose real mode is sumber they refuse unless `sumber.cek_gerbang_boleh` passes, since they
     clear throttle windows); `tools/uji_perangkat.sh` and e2e checks 8 and 10 run the real flow (`.claude/rules/tools.md`).
+  - **Bulk activation and a limit** (integrasi-lokasi-lanjutan Task 1, load test 100 PCs LULUS, agen-lokasi PR #4):
+    bench-only `perangkat._uji_massal(jumlah_mesin, jumlah_spbe, keluar)` (never whitelisted; guard `_uji_boleh()`:
+    real mode sumber and `sumber.cek_gerbang_boleh`, plus the folder `_uji_siapkan` makes; `bench --site cloud.localhost
+    execute bpt.perangkat._uji_massal --args "[<mesin>, <spbe>, '<new folder>']"`). Each count is 0..`MASSAL_MAKS`
+    1200, `keluar` must not exist and must not lie under `sites/<site>/public` or `sites/assets` (`pasang._di_publik`),
+    commit every `MASSAL_COMMIT` 50 PCs. It makes `tambah` then a fresh EC P-256 key and CSR then `_aktifkan` per PC,
+    writes `<keluar>/mesin-NNN|spbe-NNN/` (0700) with `token`, `sertifikat.pem`, `kunci.pem`, `klien.pem`,
+    `rantai.pem`, `nama` (0600, the same six files `pc_tiruan.py aktivasi` writes, `BERKAS_MASSAL`), lists every row in
+    `BARIS_UJI`, puts SPBE PC i on test SPBE `UJI-B{i:04d}` (`SPBE_UJI`), and `_uji_bersihkan` removes them all. Mesin
+    PCs go only to sample BPTs (`MASSAL_LANTAI`: `bpt_kode` set, `bpt_nonaktif` 0, `bpt_data_contoh` 1; none and
+    `jumlah_mesin` > 0 is refused). A crash rolls back up to 49 PCs since the last commit while their folders stay
+    (dead credentials; use a new folder). Check: `bpt.perangkat._check_massal`. **Real `aktivasi` is capped at about
+    60 new PCs an hour per site** by Frappe's `throttle_user_limit` (User `before_insert`; the 61st gets the generic
+    417 `galat`, `sebab: akun`, the code stays usable); `_uji_massal` raises it in its own process only (restored in
+    `finally`, site_config untouched). Plan pilot and rollout activations around it, or raise `throttle_user_limit` in
+    the cloud's site config for rollout days. The device config (`bpt_ca_perangkat`, `bpt_mesin_gerbang`) needs about
+    1 minute (site_config cache) after `_uji_siapkan` before a run.
 - **SPBE data** (`bpt/spbe.py` `kirim`, integrasi-lokasi Phase 4 Task 2, Abel 2026-11-14; contract
   `docs/superpowers/specs/2026-11-14-kontrak-spbe-v1.md` sections 1-7). `kirim(versi, kejadian)` (POST, untyped):
   `perangkat._kosongkan_form()` first, the rest inside `perangkat._tanpa_galat`. `_jaga()`: the caller's own Has Role
@@ -267,10 +294,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `flags` -> `penanda`, `name` -> `nama`; `site_id` ignored; any other key `field-asing`; text with `<`, `>`, a control
   character, U+2028/9 or a lone surrogate `teks-tidak-aman`; writes nothing), `event_id-ganda`/`seq-ganda`, then
   ascending `seq`: after the first temporary code (`SEMENTARA`) every later item `tunda`, also one `periksa` refused
-  (contract 3.3: not looked at; an item without a usable `seq` sorts first and keeps its permanent code); `updated_at` more than
-  `MENIT_MAJU` 5 minutes ahead `waktu-depan`; the day's Redis count (`bpt_spbe_harian:<spbe>:<date>`) at the cap
+  (contract 3.3: not looked at; an item without a usable `seq` sorts first and keeps its permanent code); `updated_at` or `created_at` more than
+  `MENIT_MAJU` 5 minutes ahead of the cloud's clock `waktu-depan` (temporary; every jenis, `max(updated_at, created_at) > depan`); the day's Redis count (`bpt_spbe_harian:<spbe>:<date>`) at the cap
   `batas-harian`; else an upsert by `data.id` in its own savepoint (`mesin._simpan`'s retry: `bentrok` after
-  `mesin.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; a stored
+  `mesin.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; `created_at-rentang` (permanent, `periksa`) for a `visit`, `transaksi` or `override` (`JENIS[jenis] in cocok.HARIAN`) whose `created_at` is more than `MENIT_MAJU` after its `updated_at` or older than `cocok.TAHUN_MAKS` 10 years: a row dated outside the copy's reconciliation windows would never be compared (masters have no lower bound); a stored
   `(updated_at, seq)` equal or newer `sudah`. `bongkar`/`qc` are `Langkah Kunjungan` rows of this SPBE's visit
   (`induk-tidak-ada` otherwise), compared per `id_sumber`, at most `LANGKAH_MAKS` 40 per visit (a new row past it
   `langkah-penuh`, permanent; an update of a held row applies: one record must stay far under the copy's `UKURAN_MAKS`,
@@ -284,9 +311,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   sumber); `tools/uji_perangkat.sh`'s `spbe` step posts a real batch. **Data Kendaraan** (Task 3): `spbe.data(spbe)` (GET;
   System Manager, Pertamina, Pertamina MOR, else "Tidak diizinkan."): every read through `frappe.get_list`, so the
   MOR hooks scope it; an unreadable `spbe` answers the same shape with `pilih` None and empty lists; overrides joined by
-  the visit's `in_attempt_id`/`out_attempt_id`. The copy refreshes it too: `salinan.terapkan`'s result carries `spbe`
-  (written SPBE rows and the `spbe` of written `peran.SPBE_DATA` rows, filled in `tulis_rekaman`), and `setelah_commit`
-  calls `utils.publish_spbe` once per name. Checks `bpt.spbe._check_data`, `salinan._check_terapkan` (step 1b),
+  the visit's `in_attempt_id`/`out_attempt_id`. The copy refreshes it too: `salinan.terapkan`'s result carries `spbe`,
+  the SPBEs before and after: written, renamed or archived SPBE rows and the old and new `spbe` of written, renamed or
+  archived SPBE data rows (`salinan._spbe`, read before and after each upsert in `tulis_rekaman`, around renames and
+  before each archive), so a visit moved to another SPBE or archived refetches its old SPBE's Data Kendaraan page too;
+  `setelah_commit` calls `utils.publish_spbe` once per name. Checks `bpt.spbe._check_data`, `salinan._check_terapkan`
+  (steps 1b and 1c: a visit moved to a second SPBE publishes both, its archive publishes the new one),
   `tools/kendaraan_desk.mjs`. `data` leaves out rows with `deleted_at` (`HIDUP`). Dev helpers (bench only):
   `spbe.siapkan_uji` (cloud) and `spbe.isi_uji` (tunggal, a `*.localhost` site or `bpt_cek_gerbang` 1 only: the demo
   droplet is tunggal too), `tools/spbe_tiruan.py` (`tools.md`); e2e check 11 runs the whole path on two sites.
@@ -366,21 +396,31 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   XORed into its parent's. Partition = `BIT_XOR` of its rows (order-free), sent as `[jumlah, 16 hex]`, `jumlah`
   counting parents. Partitions (`PARTISI`, exactly `REPLIKA`): total `""` for Workstation Type and Plant Floor (always
   present, `[0, "000…"]` when empty), `"<plant_floor>"` for Workstation, `"<MOD(CRC32(name), 64)>"` (`EMBER`) for
-  Tabung LPG, `"<plant_floor>|<YYYY-MM-DD>"` for Retest Tabung; a NULL plant_floor is "". SPBE is total `""`, the
-  seven SPBE data DocTypes `EMBER` like Tabung LPG. Known gap (marked shortcut in `cocok.PARTISI`): 64 buckets cap
-  a DocType at 64 x `DAFTAR_MAKS` (320k rows) before a bucket answers `partisi-besar`; Kunjungan and Transaksi SPBE
-  need date partitions before that. Changing a formula, a
-  column in `kolom()` or `EMBER` changes every hash: cloud and copy must upgrade together. `cocok.urai` parses a
-  partition key into a WHERE with `%s` only (ValueError on a key not of the DocType's shape).
-- **`ringkasan(versi, dari, sampai)`**: `cocok.ringkasan`, Retest Tabung only for `tanggal` in `[dari, sampai]`
-  (YYYY-MM-DD, at most `RENTANG_MAKS` 400 days), the rest whole. On the seed site (72k retests, 1.2M Jejak rows,
-  72k cylinders) 35 days take about 6 s; at 600 BPTs it would pass the 30 s limit (measure and split in P4).
+  Tabung LPG, `"<plant_floor>|<YYYY-MM-DD>"` for Retest Tabung, and `"<spbe>|<YYYY-MM-DD>"` of the PC's own `created_at` for
+  Kunjungan, Transaksi and Override SPBE (`cocok.HARIAN`, generic `"<place>,<date>"` in `PARTISI`; `created_at`, not
+  `gate_in_at` or Frappe's `creation`, so a late PC backlog keeps its event day). A NULL place is ""; a NULL date is
+  the key `"<place>|"`, part of every ringkasan whatever the range, so those rows are reconciled every run. SPBE is
+  total `""`; the four master SPBE DocTypes (Perusahaan, Kendaraan, Awak, Dokumen) are `EMBER` like Tabung LPG. Known
+  gap (marked shortcut in `cocok.PARTISI`): 64 buckets cap a master at 64 x `DAFTAR_MAKS` (320k rows) before a bucket
+  answers `partisi-besar`; Dokumen SPBE (one per SPA/LO) is the next candidate for a date partition. Changing a
+  formula, a key shape, a column in `kolom()` or `EMBER` changes every hash: cloud and copy must upgrade together (the
+  2026-11-15 move of the three event DocTypes from buckets to days was such a change: an old copy answers the new
+  cloud's keys `ringkasan-bentuk` and stops). `cocok.pastikan()` (called from `setup.ensure_setup`) indexes
+  `created_at` (`bpt_cocok_tanggal`) and `(spbe, created_at)` (`bpt_cocok_tempat_tanggal`) on the three DocTypes;
+  Retest Tabung uses `mesin.INDEKS`. `cocok.urai` parses a partition key into a WHERE with `%s` only (ValueError on a
+  key not of the DocType's shape).
+- **`ringkasan(versi, dari, sampai)`**: `cocok.ringkasan`: the `HARIAN` DocTypes (Retest Tabung by `tanggal`;
+  Kunjungan, Transaksi, Override SPBE by the day of `created_at`) for `[dari, sampai]` plus their NULL-date rows
+  (`"<place>|"` keys), the rest whole (YYYY-MM-DD, at most `RENTANG_MAKS` 400 days). On the seed site (72k retests,
+  1.2M Jejak rows, 72k cylinders) 35 days take about 6 s (measured for Retest Tabung only); at 600 BPTs it would pass
+  the 30 s limit (measure and split in P4).
   **`daftar(versi, doctype, partisi)`**: name -> row hash of one partition, at most `cocok.DAFTAR_MAKS` 5000 rows,
   more is 417 "Partisi terlalu besar. ID" (only `cocok.PartisiBesar`, a ValidationError subclass, maps to it). **`ambil(versi, doctype, nama)`**: `skema.baca` of a JSON list of at most
   `AMBIL_MAKS` 500 names (each a string, <= 140 characters); missing names are left out.
-- Known gaps (P4): Retest Tabung rows with a NULL `tanggal` are in no ringkasan range and `cocok.urai` refuses a key
-  without a date, so they are never reconciled (the controller always sets `tanggal` today). `BATAS_PANGGIL` counts
-  a `ringkasan` (seconds of scans) the same as a `tarik` or `ambil`: its cost per call is not weighted.
+- Known gaps (P4): `BATAS_PANGGIL` counts
+  a `ringkasan` (seconds of scans) the same as a `tarik` or `ambil`: its cost per call is not weighted. A PC
+  `created_at` years back on the cloud only, beyond 3 empty 35-day windows, is not compared by `penuh`; spbe.kirim's
+  `created_at-rentang` (older than `cocok.TAHUN_MAKS`) keeps it out of reach.
 
 - **Archive instead of delete** (`arsip.py`, §6.3, A7). The copy never deletes what the cloud deleted: `arsipkan(doctype,
   nama, urutan)` (mode salinan only, `REPLIKA` DocTypes only, no commit) copies each parent and its children, every
@@ -433,7 +473,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   not leave an old MOR/company User Permission open: fail closed); last `kursor` = `urutan_terakhir` and `data_per`
   = the page's `waktu_server`, `tanda_kursor` = the page's `tanda`, and a spent `izin_arsip` cleared, via `tulis_status`. Returns
   `rekaman` {doctype: names}, `hapus`, `ganti_nama`, `plant_floor` (BPTs to publish, old and new), `spbe` (SPBEs to
-  publish) and `struktur` (a Plant Floor or Workstation was written, renamed or archived). `setelah_commit(hasil)`
+  publish, before and after: written, renamed or archived SPBE rows and the old and new `spbe` of written, renamed or
+  archived SPBE data rows, `salinan._spbe`) and `struktur` (a Plant Floor or Workstation was written, renamed or archived). `setelah_commit(hasil)`
   writes nothing: it clears the document caches and calls `utils.publish` once per BPT and `utils.publish_spbe` once
   per SPBE (sent at the next commit, `after_commit`). Every refusal
   is `periksa.HalamanDitolak` with a short `alasan`.
@@ -560,10 +601,11 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   request, no write). Then a **probe** `klien.tarik(stored kursor, 1)` (the page is never applied): an old cloud
   backup answers `KursorDitolak` → tahap Berhenti with the puller's code (`kursor-di-depan`/`kursor-terlalu-lama`),
   nothing repaired (§6.4 restore clause: similar counts would otherwise roll newer copy data back). Then the
-  cloud's `ringkasan` is checked for shape (`REPLIKA` DocTypes only, keys that `urai` accepts, Retest Tabung days
-  inside the asked range, `[int >= 0, 16 hex]`; a missing DocType counts as empty) and compared with the local one
+  cloud's `ringkasan` is checked for shape (`REPLIKA` DocTypes only, keys that `urai` accepts, dated partitions of
+  every `HARIAN` DocType inside the asked range (a NULL-date key `"<place>|"` is always allowed; a day outside the
+  range or a bucket key on a `HARIAN` DocType is `ringkasan-bentuk`), `[int >= 0, 16 hex]`; a missing DocType counts as empty) and compared with the local one
   (`_ringkasan_lokal`: under `_jatah` statement limits, the connection's max_statement_time put back; a killed
-  statement is `gagal`/`waktu-habis-lokal`). `utuh=False` compares Retest Tabung only (`ringkasan(..., hanya=)`).
+  statement is `gagal`/`waktu-habis-lokal`). `utuh=False` compares the `HARIAN` DocTypes only (`ringkasan(..., hanya=HARIAN)`).
   **Collapse rule (Review Focus 4)**, before any repair: a compared DocType whose cloud total is below
   `ANJLOK_PERSEN` 50 % of the copy's (copy >= `ANJLOK_MIN` 20), or 0 while the copy has rows, stops everything: tahap
   Berhenti, alasan `cloud-anjlok` (a malformed summary: `ringkasan-bentuk`), until `salinan.lanjutkan`. Each
@@ -581,8 +623,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (`GagalSumber`, network, config) rolls back the partition in flight and returns `gagal` with the code; the
   puller's status is not touched. `tenggat` is checked before the probe, the summary, each partition, each `daftar`
   and each `ambil` batch: past it the partition in flight is rolled back, earlier ones stay, `selesai` False.
-  Returns `hasil`, `alasan`, `diperbaiki`, `lebih`, `partisi_beda`, `ditolak`, `selesai`, `retest` (Retest Tabung
-  partitions on either side); one `replikasi.audit` line with counts only (`metode` cocok). `cocokkan` commits:
+  Returns `hasil`, `alasan`, `diperbaiki`, `lebih`, `partisi_beda`, `ditolak`, `selesai`, `harian` (count of dated
+  partitions of all `HARIAN` DocTypes on either side; the `"<place>|"` keys are excluded, since they are in every window); one `replikasi.audit` line with counts only (`metode` cocok). `cocokkan` commits:
   never call it in a transaction you mean to roll back (`_check_salinan` runs it under `salinan._commit_semu`).
 - Scheduled reconciliation runs on the **long queue** (`daily_long` → `cocok.malam`, `weekly_long` → `cocok.penuh`;
   RQ timeout 1500 s), so the on-prem bench needs a worker that serves `long` (the dev Procfile's `bench worker` serves
@@ -590,13 +632,13 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   Berhenti, never raise (rolled back, audit `galat` with the class name). `malam` (budget `DETIK_MALAM` 600 s): the
   last `HARI_MALAM` 35 days, whole DocTypes too. `penuh` (`DETIK_PENUH` 1200 s): `jendela_penuh`, 35-day windows from
   today back (a 400-day `ringkasan` would pass the cloud's 30 s budget at pilot scale), whole DocTypes in the first
-  window only, until `JENDELA_KOSONG` 3 windows in a row with no Retest Tabung on either side or `TAHUN_MAKS` 10
-  years, so a cloud retest older than every local one is still compared. After the deadline at most one request
+  window only, until `JENDELA_KOSONG` 3 windows in a row with no dated row of any `HARIAN` DocType (`harian == 0`) on either side or `TAHUN_MAKS` 10
+  years, so a cloud retest or SPBE event older than every local one is still compared. After the deadline at most one request
   (`salinan.WAKTU_PERMINTAAN` 160 s) and one partition's apply (`TULIS_DETIK` 60) run: budget + 220 <=
   `BATAS_JOB_PANJANG` 1440 < 1500 (asserted). A run cut short returns `belum-selesai`.
 - Known gaps (P4) of reconciliation: the `lebih` names reach only the return value and the audit count (no screen or
   alarm yet, Task 12); `penuh` stops after `JENDELA_KOSONG` 3 consecutive empty 35-day windows (105 days with no
-  retests on either side), so older data beyond such a gap is not compared; `TULIS_DETIK` 60 is an estimate, a full
+  retests or SPBE events on either side), so older data beyond such a gap is not compared; `TULIS_DETIK` 60 is an estimate, a full
   5000-row partition may take ~300 s (measure in P4); a `penuh` larger than its budget stops part way each week, newest windows first (measure the
   cost at pilot scale); the cloud's `ringkasan` always sends the whole DocTypes, so `penuh`'s later windows still
   cost the cloud those scans (the copy ignores them).

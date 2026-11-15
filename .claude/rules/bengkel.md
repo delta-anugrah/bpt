@@ -131,7 +131,7 @@ on this page and the machines are PCs added with "Tambah PC" (below).
   package, the deactivated bengkel's back doors (PCs activated in process with a throwaway device CA and gate secret
   (`_pc_aktif`: `perangkat.tambah` then `aktivasi` as a Guest); a login-manager stub whose logout commits and a failing
   second save: nothing half done; a hand-disabled owner and PC stay off through 0 and 1; `perangkat.tambah` refuses the
-  deactivated bengkel; `cek_login`/`tolak_sesi` refuse an owner enabled again by SQL), no secret in a log.
+  deactivated bengkel; `cek_login`/`tolak_sesi` refuse an owner enabled again by SQL), no secret in `bpt.akun.log`, `bpt.perangkat.log` (the `tambah` and `ok` lines must be there; no code, `key:secret`, api_secret or password in it) or an Error Log row (`_cek_rahasia`, `_baca_sejak`).
 - `bench --site bpt.localhost execute bpt.bengkel._check_paralel`: the two-tab races with a second DB connection, which
   commits throwaway users (and briefly marks SMD deactivated, put back in `finally`) and deletes them: a second owner,
   or e-mail; `aktifkan(0)` disabling an owner, operator and a PC account (one with a `bpt_mesin_bpt`) committed after its snapshot (the old

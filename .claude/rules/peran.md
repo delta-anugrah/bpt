@@ -167,3 +167,6 @@ on the diff.
     another company's Delivery Note Item). `peran._cek_anak` replays it (leak hunt 2026-11-14), the prints as the MBD
     operator and owner, and Pertamina's Jejak row by `frappe.client.get`. `peran._cek_spbe` and
     `_cek_spbe_pintu` replay lists, counts, get_value, the doc rooms, `frappe.has_permission` and `frappe.client.get`.
+    `_cek_spbe_pintu` also replays every single-record door on Langkah Kunjungan as mor3 (has_permission,
+    get_doc_permissions, realtime.has_permission, getdoc, get_docinfo by `doctype` and by `doc`, client.get,
+    /api/resource, /api/v2/document and `/copy`): each refused.
