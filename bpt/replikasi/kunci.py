@@ -70,8 +70,17 @@ def jaga_url(doc) -> None:
 	if lokal and (lama is None or url != unquote(lama.file_url or "")):
 		# `/files/../../private/files/x` with is_private 1 passes Frappe's own path check: only plain URLs
 		tersembunyi = url.startswith("/private/") or frappe.utils.cint(doc.is_private)
-		if os.path.normpath(url) != url or (tersembunyi and not find_file_by_url(url)):
+		# Frappe never makes subfolders, and `handle_is_private_changed` moves the file named by the URL's last part:
+		# `/files/x/<another's file>` with is_private 1 -> 0 would move that private file to public (re-hunt 2026-11-15)
+		datar = os.path.dirname(url) in ("/files", "/private/files")
+		if os.path.normpath(url) != url or not datar or (tersembunyi and not find_file_by_url(url)):
 			frappe.throw(TOLAK_URL, frappe.PermissionError)
+	if (
+		lama
+		and frappe.utils.cint(lama.is_private) != frappe.utils.cint(doc.is_private)
+		and (doc.file_url or "") != (lama.file_url or "")
+	):
+		frappe.throw(TOLAK_URL, frappe.PermissionError)  # a new URL and a move on disk in one save: never
 	if lama and frappe.utils.cint(lama.is_private) and not frappe.utils.cint(doc.is_private):
 		hash_ = doc.content_hash or ""
 		if frappe.db.sql(

@@ -265,6 +265,11 @@ def jaga_berkas(doc, method=None) -> None:
 		return
 	if mode() == "sumber":
 		frappe.throw(TOLAK_CLOUD, frappe.PermissionError)
+	# frappe.client.insert or set_value of attached_to skips upload_file's write check: a stranger's PDF would show in
+	# another MOR's SPK attachments. A new form's temporary name is no SPK yet (its scope is checked on save)
+	for n in pasangan:
+		if frappe.db.exists(DT, n) and not frappe.get_doc(DT, n).has_permission("write"):
+			frappe.throw(TOLAK_BERKAS, frappe.PermissionError)
 	if baru:
 		return
 	url = {doc.get("file_url"), lama.file_url if lama else None} - {None, ""}
@@ -584,6 +589,24 @@ def _check():
 			f.save(ignore_permissions=True)
 
 		assert ditolak(publik_bersama, frappe.PermissionError), "a shared private file made public"
+
+		# re-hunt 2026-11-15: a subfolder URL naming another's private file, with is_private 1 -> 0, moved it to public
+		def pindah_publik():
+			f = pdf(pemilik_smd)
+			f.file_url, f.is_private = f"/files/x/{nama_b}", 0
+			f.save(ignore_permissions=True)
+
+		assert ditolak(pindah_publik, frappe.PermissionError), "a subfolder URL plus is_private 1 -> 0 passed"
+		assert os.path.exists(frappe.get_doc("File", {"file_url": b_url}).get_full_path()), "the SPK's PDF moved"
+
+		def tempel_lain():  # mor3 hangs its own PDF on MOR 1's SPK, past upload_file's write check
+			frappe.set_user(mor3)
+			f = frappe.get_doc({"doctype": "File", "file_name": "tempel.pdf", "content": pdf_contoh(frappe.generate_hash()),
+				"is_private": 1, "attached_to_doctype": DT, "attached_to_name": s_mbd.name})
+			f.flags.skip_file_size_check = True
+			f.insert(ignore_permissions=True)
+
+		assert ditolak(tempel_lain, frappe.PermissionError), "a File attached to another MOR's SPK"
 
 		# fixed after insert (System Manager too); the replication may set them
 		assert ditolak(lambda: ubah("Administrator", s_smd.name, alokasi=al_mbd)), "alokasi changed"
