@@ -883,7 +883,8 @@ def alarm() -> int:
 		if len(pemenang) > ALARM_RINGKAS:
 			# no document_name: the log opens no single row; the names are in the subject
 			nama = [p.name for p in pemenang]
-			hitung = ", ".join(f"{kode} {n}" for kode, kolom in ALASAN if (n := sum(1 for p in pemenang if p[kolom])))
+			jumlah = {kode: sum(1 for p in pemenang if p[kolom]) for kode, kolom in ALASAN}
+			hitung = ", ".join(f"{kode} {j}" for kode, j in jumlah.items() if j)
 			lain = f" (+{len(nama) - ALARM_NAMA} lainnya)" if len(nama) > ALARM_NAMA else ""
 			pesan = [(None, f"{len(nama)} PC bermasalah: {hitung}. {', '.join(nama[:ALARM_NAMA])}{lain}")]
 		else:
@@ -2182,6 +2183,8 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	assert mesin_email, "the fault was not injected after the account step"
 	surel = frappe.db.get_value("User", mesin_email, "name")
 	assert not surel and not frappe.db.exists(DOCTYPE, t.nama), "the failed activation was not rolled back"
+	# app.py's handler (which logs a >= 500 with the frames' locals) is not reached in process: the real proof is
+	# `type(e) is frappe.ValidationError` above, a 417, which Frappe never logs; the count is a second look
 	assert frappe.db.count("Error Log") <= galat_awal, "an unexpected aktivasi error wrote an Error Log row"
 	assert not frappe.db.sql("select name from `tabError Log` where error like %s limit 1", "%rahasia-aktivasi%")
 	tulis = [frappe.parse_json(b[b.index("{") :]) for b in sejak(jalur_log, awal_p).splitlines() if "{" in b]
