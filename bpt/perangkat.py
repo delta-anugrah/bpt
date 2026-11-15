@@ -827,6 +827,9 @@ DETIK_ALARM = 3600  # one alarm per PC per hour (Redis `bpt_perangkat_alarm:<nam
 # summary log per admin (counts per reason, the first ALARM_NAMA names), the per-PC hour keys set as usual
 ALARM_RINGKAS = 20
 ALARM_NAMA = 10
+# the summary has no single row: without a link the bell's get_item_link opens the log's own name as a Perangkat
+# Lokasi form ("not found"); `link` comes first there
+ALARM_LINK = "/desk/perangkat-lokasi?status=Aktif"
 SQL_ALARM = """
 	select p.name, p.jenis, p.karantina, f.bpt_kode, s.kode as kode_spbe,
 		coalesce(p.terakhir_lapor, p.modified) < %(basi)s as basi,
@@ -886,18 +889,20 @@ def alarm() -> int:
 			jumlah = {kode: sum(1 for p in pemenang if p[kolom]) for kode, kolom in ALASAN}
 			hitung = ", ".join(f"{kode} {j}" for kode, j in jumlah.items() if j)
 			lain = f" (+{len(nama) - ALARM_NAMA} lainnya)" if len(nama) > ALARM_NAMA else ""
-			pesan = [(None, f"{len(nama)} PC bermasalah: {hitung}. {', '.join(nama[:ALARM_NAMA])}{lain}")]
+			judul = f"{len(nama)} PC bermasalah: {hitung}. {', '.join(nama[:ALARM_NAMA])}{lain}"
+			pesan = [(None, judul, ALARM_LINK)]
 		else:
 			pesan = [
 				(
 					p.name,
 					f"PC {p.name} ({p.jenis}, {p.bpt_kode or p.kode_spbe or '-'}): "
 					+ ", ".join(kode for kode, kolom in ALASAN if p[kolom]),
+					None,
 				)
 				for p in pemenang
 			]
 		ditulis = 0
-		for nama_pc, judul in pesan:
+		for nama_pc, judul, link in pesan:
 			for user in sorted(tujuan):
 				frappe.get_doc(
 					{
@@ -907,6 +912,7 @@ def alarm() -> int:
 						"document_type": DOCTYPE,
 						"document_name": nama_pc,
 						"subject": judul,
+						"link": link,
 					}
 				).insert(ignore_permissions=True)
 				ditulis += 1
@@ -1631,7 +1637,7 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 		return frappe.get_all(
 			"Notification Log",
 			filters={"document_type": DOCTYPE, "document_name": ("is", "not set")},
-			fields=["name", "for_user", "subject"],
+			fields=["name", "for_user", "subject", "link"],
 		)
 
 	def jalankan_banyak():
@@ -1667,6 +1673,10 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 		disebut = x.subject.split(". ", 1)[1].rsplit(" (+", 1)[0].split(", ")
 		assert disebut == sorted(banyak)[:ALARM_NAMA], disebut
 		assert "<" not in x.subject and ">" not in x.subject, x.subject
+		assert x.link == ALARM_LINK, f"the summary opens {x.link!r}, not the active PC list"
+	assert per_pc and not frappe.get_all("Notification Log", filters={"name": ("in", list(per_pc)), "link": ("is", "set")}), (
+		"a per-PC log carries a link (it must open its own row)"
+	)
 	for nama in banyak:
 		assert frappe.cache.get(frappe.cache.make_key(f"bpt_perangkat_alarm:{nama}")), f"{nama} has no hour key"
 	assert alarm() == 0, "a second alarm inside the hour"

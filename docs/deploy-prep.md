@@ -198,7 +198,8 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   rollout raise it in site config for the rollout day or spread the days.
 - Release note (v0.0.32): the new reconciliation key shapes (`"<spbe>|<YYYY-MM-DD>"` for Kunjungan, Transaksi and
   Override SPBE) need cloud and copy upgraded together (an old copy stops pulling, tahap Berhenti, `ringkasan-bentuk`);
-  run `migrate` on both (the date indexes of `cocok.pastikan`).
+  run `migrate` on both (the date indexes of `cocok.pastikan`). After both sites are migrated, if the copy shows tahap
+  Berhenti with alasan `ringkasan-bentuk`, run `bench --site <copy> execute bpt.replikasi.salinan.lanjutkan`.
 - `bpt_mesin_ip` (optional): `{"<machine email>": ["<CIDR>", ...]}`. A machine with an entry must call from inside it,
   read from `X-BPT-IP`. That header is trusted only together with `bpt_mesin_gerbang`.
 - `bpt_mesin_gerbang` (a random secret, at least 32 characters; **required whenever `bpt_mesin` is 1, in tunggal

@@ -181,8 +181,11 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `blokir` keeps Notification Log on the bell and Perangkat Lokasi is not blocked (module BPT), so a System Manager
   opens the row from the bell. Aggregation: when more than `ALARM_RINGKAS` 20 PCs win their hour key in one run, each
   enabled System Manager (and Administrator once) gets one summary Notification Log instead of one per PC: no
-  `document_name`, subject `<n> PC bermasalah: lapor-basi <n>, antrian <n>, ... PL-a, PL-b, ... (+k lainnya)` (counts per
-  reason, the first `ALARM_NAMA` 10 names by `p.name`, `SQL_ALARM` is `order by p.name`). Up to 20 stays one log per PC.
+  `document_name`, `link` `ALARM_LINK` (`/desk/perangkat-lokasi?status=Aktif`, the active PC list: without it the bell
+  opens the log's own name as a Perangkat Lokasi form, "not found"), subject `<n> PC bermasalah: <counts>. <names>
+  (+k lainnya)`, where `<counts>` is `<reason> <count>` joined by `, ` for each reason with a count above 0 in
+  `ALASAN` order (e.g. `lapor-basi 21, antrian 1`), `<names>` the first `ALARM_NAMA` 10 names by `p.name` joined by
+  `, ` (`SQL_ALARM` is `order by p.name`), and ` (+k lainnya)` only when more than 10. Up to 20 stays one log per PC.
   Hour keys and `karantina_dialarm` are set for every winner either way, and a failed run still deletes its keys.
   Check: `bpt.perangkat._check_umur` (alarm part, asserting on the test PCs' logs only; replays exactly 20 PCs
   (per-PC logs) and 21 (one summary, a second run writes nothing)).
@@ -297,7 +300,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (contract 3.3: not looked at; an item without a usable `seq` sorts first and keeps its permanent code); `updated_at` or `created_at` more than
   `MENIT_MAJU` 5 minutes ahead of the cloud's clock `waktu-depan` (temporary; every jenis, `max(updated_at, created_at) > depan`); the day's Redis count (`bpt_spbe_harian:<spbe>:<date>`) at the cap
   `batas-harian`; else an upsert by `data.id` in its own savepoint (`mesin._simpan`'s retry: `bentrok` after
-  `mesin.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; `created_at-rentang` (permanent, `periksa`) for a `visit`, `transaksi` or `override` (`JENIS[jenis] in cocok.HARIAN`) whose `created_at` is more than `MENIT_MAJU` after its `updated_at` or older than `cocok.TAHUN_MAKS` 10 years: a row dated outside the copy's reconciliation windows would never be compared (masters have no lower bound); a stored
+  `mesin.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; `created_at-rentang` (permanent, `periksa`) for a `visit`, `transaksi` or `override` (`JENIS[jenis] in cocok.HARIAN`) whose `created_at` is more than `MENIT_MAJU` after its `updated_at` or older than `cocok.TAHUN_MAKS` 10 years: a row dated outside the copy's reconciliation windows would never be compared (masters have no lower bound; the 10-year bound applies to an update of an existing row too, accepted: pilot data is new); a stored
   `(updated_at, seq)` equal or newer `sudah`. `bongkar`/`qc` are `Langkah Kunjungan` rows of this SPBE's visit
   (`induk-tidak-ada` otherwise), compared per `id_sumber`, at most `LANGKAH_MAKS` 40 per visit (a new row past it
   `langkah-penuh`, permanent; an update of a held row applies: one record must stay far under the copy's `UKURAN_MAKS`,

@@ -915,7 +915,7 @@ cd $BENCH && bench --site bpt.localhost execute bpt.perangkat._check_massal
 
 - Langkah 3: `{'mesin': 70, 'spbe': 30, 'keluar': '.../massal'}` (hitungan beberapa detik). Folder `$E/massal` berisi `mesin-001` ... `mesin-070` dan `spbe-001` ... `spbe-030`, tiap folder enam berkas (`token`, `sertifikat.pem`, `kunci.pem`, `klien.pem`, `rantai.pem`, `nama`), semuanya `-rw-------`.
 - Langkah 5: tabel per metode, lalu baris terakhir `Target (...): LULUS`. Kalau `TIDAK LULUS` dengan banyak 403 di menit pertama, config belum terbaca server: ulangi dari langkah 5 setelah menunggu semenit lagi.
-- Langkah 6 dan 7: **satu** pemberitahuan (bukan seratus) berbunyi mirip `100 PC bermasalah: lapor-basi 100. PL-xxxxx, PL-xxxxx, ... (+90 lainnya)`. Angkanya bisa beda sedikit kalau ada PC lain yang juga diam. Isinya hitungan per alasan, lalu 10 nama pertama. Pemberitahuannya tidak membuka baris PC apa pun (memang tidak punya tautan). Maksimal 20 PC bermasalah masih berupa satu pemberitahuan per PC; di atas itu jadi satu ringkasan.
+- Langkah 6 dan 7: **satu** pemberitahuan (bukan seratus) berbunyi mirip `100 PC bermasalah: lapor-basi 100. PL-xxxxx, PL-xxxxx, ... (+90 lainnya)`. Angkanya bisa beda sedikit kalau ada PC lain yang juga diam. Isinya hitungan per alasan, lalu 10 nama pertama. Kalau diklik, pemberitahuannya membuka daftar PC yang Aktif (`/desk/perangkat-lokasi?status=Aktif`), bukan satu baris PC. Maksimal 20 PC bermasalah masih berupa satu pemberitahuan per PC; di atas itu jadi satu ringkasan.
 - Langkah 8: tidak ada pemberitahuan baru (satu per PC per jam), perintah tidak mencetak apa-apa.
 - Langkah 9: `bersih: 100 PC dihapus, 30 SPBE dihapus, konfig dipulihkan`.
 - Langkah 11 dan 12: selesai tanpa `Traceback` atau `AssertionError` (cetak `ok`).

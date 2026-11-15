@@ -331,7 +331,8 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 - values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`,
   `samples-rentang`, `flags-rentang`, ...); `teks-tidak-aman` (any text with `<`, `>`, a control character or a lone
   surrogate); `created_at-rentang` also for a `visit`, `transaksi` or `override` whose `created_at` is more than 5
-  minutes after its `updated_at` or older than 10 years (section 3 step 7)
+  minutes after its `updated_at` or older than 10 years (section 3 step 7); the 10-year bound applies to an update
+  of an existing row too, so such a row can no longer be changed (accepted: pilot data is new)
 - apply: `id-spbe-lain`, `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
   40; an update of an existing row is fine), `validasi`
 
