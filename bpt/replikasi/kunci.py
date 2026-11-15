@@ -47,7 +47,10 @@ class BerkasKunci(File):
 	file from disk before any `doc_events` hook runs (a rollback does not bring it back). Refuse first."""
 
 	def on_trash(self):
+		from bpt import spk
+
 		tolak_tulis(self, "on_trash")
+		spk.jaga_berkas(self, "on_trash")  # an SPK's PDF (bpt/spk.py)
 		super().on_trash()
 
 

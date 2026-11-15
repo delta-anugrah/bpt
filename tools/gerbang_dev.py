@@ -8,7 +8,7 @@ It listens on 127.0.0.1 only, speaks TLS with `--cert`/`--key` and requires a cl
 OVERWRITES the three headers the cloud trusts: `X-BPT-Gerbang` (the secret in `--gerbang-file`), `X-BPT-Sertifikat`
 (the client certificate as URL-escaped PEM, nginx's `$ssl_client_escaped_cert`) and `X-BPT-IP` (the TCP peer
 address). `X-Forwarded-For` and every other `X-BPT-*` or `X-Forwarded-*`/`X-Real-IP` header the client sent are
-dropped. Anything else is 404; a request body above `BODY_MAKS` is 413.
+dropped. Anything else is 404; a request body above `BODY_MAKS` (`BODY_MAKS_METODE` for `spk`) is 413.
 
 	python3.14 tools/gerbang_dev.py --dengar 127.0.0.1:8443 --ke http://127.0.0.1:8001 --host cloud.localhost \
 		--ca <dir>/ca.crt --cert <dir>/server.crt --key <dir>/server.key --gerbang-file <dir>/gerbang
@@ -23,9 +23,11 @@ import sys
 import urllib.parse
 
 # bpt.replikasi.sumber.METODE: nginx's `location =` list must match it too (P4)
-METODE = ("tarik", "ringkasan", "daftar", "ambil", "alokasi")
+METODE = ("tarik", "ringkasan", "daftar", "ambil", "alokasi", "spk")
 AWALAN = "/api/method/bpt.replikasi.sumber."
 BODY_MAKS = 2 * 1024 * 1024  # the Alokasi push is at most 400 kB of JSON, form-encoded
+# per method, like nginx's client_max_body_size: an SPK push carries one PDF of at most 10 MB plus its rows
+BODY_MAKS_METODE = {"spk": 12 * 1024 * 1024}
 # never passed on from the client: the cloud trusts the X-BPT-* ones only from the gate; no cookie either (nginx
 # sends `Cookie ""`: a replication call carries no session)
 BUANG = (
@@ -65,7 +67,8 @@ def buat_handler(ke: urllib.parse.SplitResult, host: str, gerbang: str):
 
 		def _teruskan(self) -> None:
 			jalur = self.path.split("?", 1)[0]
-			if not jalur.startswith(AWALAN) or jalur[len(AWALAN) :] not in METODE:
+			nama = jalur[len(AWALAN) :]
+			if not jalur.startswith(AWALAN) or nama not in METODE:
 				return self._tolak(404)
 			try:
 				panjang = int(self.headers.get("Content-Length") or 0)
@@ -73,7 +76,7 @@ def buat_handler(ke: urllib.parse.SplitResult, host: str, gerbang: str):
 				return self._tolak(400)
 			if self.headers.get("Transfer-Encoding") or panjang < 0:
 				return self._tolak(400)  # no chunked bodies: the length must be known and capped
-			if panjang > BODY_MAKS:
+			if panjang > BODY_MAKS_METODE.get(nama, BODY_MAKS):
 				return self._tolak(413)
 			body = self.rfile.read(panjang) if panjang else None
 

@@ -63,6 +63,7 @@ METODE = (
 	"bpt.replikasi.sumber.daftar",
 	"bpt.replikasi.sumber.ambil",
 	"bpt.replikasi.sumber.alokasi",
+	"bpt.replikasi.sumber.spk",
 )
 # the one path per method the nginx gate proxies to (deploy/nginx/bpt-replikasi.conf.in's fixed proxy_pass); layer 0
 JALUR_GERBANG = {f"/api/method/{m}": m for m in METODE}
@@ -80,6 +81,12 @@ ALOKASI_DEPAN = 300  # seconds a row's `diubah` may be ahead of the cloud's cloc
 ALOKASI_TIDAK_ADA = 50  # BPTs not found here sent back at most
 _KUNCI_ALOKASI = frozenset(("plant_floor", "alokasi_harian", "annealing", "diubah"))
 _POLA_DIUBAH = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?")
+SPK_BARIS = 200  # most SPK rows one push carries
+SPK_BYTE = 400_000  # most bytes of their JSON, checked before parsing (under werkzeug's 500 kB form-field cap)
+SPK_HASIL = ("baru", "diubah", "lewat", "perlu_berkas", "tidak_ada")  # the answer per row
+_POLA_SPK = re.compile(r"SPK-\d{4}-\d{5,}")
+_POLA_SIDIK = re.compile(r"[0-9a-f]{64}")
+_POLA_TANGGAL = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def sidik(pem_escaped: str | None) -> str:
@@ -696,6 +703,226 @@ def alokasi(versi: int | str | None = None, baris: Any = None) -> dict:
 	}
 
 
+def _tanggal_spk(x) -> date | None:
+	if not isinstance(x, str) or not _POLA_TANGGAL.fullmatch(x):
+		return None
+	try:
+		return date.fromisoformat(x)
+	except ValueError:
+		return None
+
+
+def baris_spk_sah(b, depan: datetime) -> dict | None:
+	"""One pushed SPK row, normalised (`diubah` as a datetime, dates as `date`), or None. Exactly the keys `name`,
+	`plant_floor`, `sidik`, `diubah` plus `spk.KIRIM`; `name` like `SPK-2026-00001`, `plant_floor` `nama_sah`,
+	`sidik` 64 lowercase hex, `diubah` `diubah_sah`, ISO dates with `berlaku_dari <= berlaku_sampai`, `nomor`
+	1-spk.NOMOR_MAKS characters on one line, `keterangan`/`alasan_batal` `spk.teks_sah` (TEKS_MAKS), `dibatalkan` an
+	int 0/1 (never a bool) and `alasan_batal` set when it is 1. Shared with the copy's pre-filter
+	(`salinan.dorong_spk`), so the copy never sends what this side refuses."""
+	from bpt import spk
+
+	if not isinstance(b, dict) or set(b) != {"name", "plant_floor", "sidik", "diubah", *spk.KIRIM}:
+		return None
+	nama, pf, s = b["name"], b["plant_floor"], b["sidik"]
+	if not isinstance(nama, str) or not _POLA_SPK.fullmatch(nama) or len(nama) > 140:
+		return None
+	if not nama_sah(pf) or not isinstance(s, str) or not _POLA_SIDIK.fullmatch(s):
+		return None
+	waktu = diubah_sah(b["diubah"], depan)
+	tgl, dari, sampai = (_tanggal_spk(b[k]) for k in ("tanggal", "berlaku_dari", "berlaku_sampai"))
+	if waktu is None or tgl is None or dari is None or sampai is None or dari > sampai:
+		return None
+	nomor, ket, alasan, batal = b["nomor"], b["keterangan"], b["alasan_batal"], b["dibatalkan"]
+	if not spk.teks_sah(nomor, spk.NOMOR_MAKS, satu_baris=True) or not nomor.strip():
+		return None
+	if not spk.teks_sah(ket, spk.TEKS_MAKS):
+		return None
+	if not spk.teks_sah(alasan, spk.TEKS_MAKS) or type(batal) is not int or batal not in (0, 1):
+		return None
+	if batal and not alasan.strip():
+		return None
+	return {
+		**b,
+		"diubah": waktu,
+		"tanggal": tgl,
+		"berlaku_dari": dari,
+		"berlaku_sampai": sampai,
+	}
+
+
+def _baris_spk(baris) -> list[dict]:
+	"""The pushed SPK rows, whole or not at all: a JSON list (at most SPK_BYTE bytes as sent, before parsing) of at
+	most SPK_BARIS rows that each pass `baris_spk_sah`, each name once (as MariaDB compares names). Anything else:
+	ValueError."""
+	if not isinstance(baris, str) or len(baris.encode("utf-8", "surrogatepass")) > SPK_BYTE:
+		raise ValueError
+	daftar_baris = json.loads(baris)
+	if not isinstance(daftar_baris, list) or len(daftar_baris) > SPK_BARIS:
+		raise ValueError
+	depan = batas_depan()
+	hasil, dilihat = [], set()
+	for b in daftar_baris:
+		sah = baris_spk_sah(b, depan)
+		if sah is None or _lipat(sah["name"]) in dilihat:
+			raise ValueError
+		dilihat.add(_lipat(sah["name"]))
+		hasil.append(sah)
+	return hasil
+
+
+def _berkas_spk(berkas_untuk, daftar_baris: list[dict]) -> tuple[str, bytes] | None:
+	"""The optional file part: (row name, PDF bytes) or None when there is none. `berkas_untuk` must name a row of
+	this call and come with exactly one file part `berkas` (no other file part), whose content passes
+	`spk.periksa_pdf` and hashes to that row's `sidik`. Read at most BERKAS_MAKS + 1 bytes (werkzeug spools a big
+	part to a temporary file, so nothing larger is ever held in memory). Anything else: ValueError."""
+	from bpt import spk
+
+	req = getattr(frappe.local, "request", None)
+	files = req.files if req is not None else {}
+	if berkas_untuk is None and not files:
+		return None
+	if not isinstance(berkas_untuk, str) or set(files) != {"berkas"} or len(files.getlist("berkas")) != 1:
+		raise ValueError
+	baris = next((b for b in daftar_baris if b["name"] == berkas_untuk), None)
+	if baris is None:
+		raise ValueError
+	isi = files["berkas"].stream.read(spk.BERKAS_MAKS + 1)
+	if not hmac.compare_digest(spk.periksa_pdf(isi), baris["sidik"]):
+		raise ValueError
+	return berkas_untuk, isi
+
+
+class _SidikBeda(Exception):
+	"""An SPK already on the cloud with another file: the copy's file is fixed, so the call is a fault."""
+
+
+def _terapkan_spk(daftar_baris: list[dict], berkas: tuple[str, bytes] | None) -> dict[str, str]:
+	"""Apply validated rows; returns name -> one of SPK_HASIL. SPK rows are read `for update`; a row's BPT is found
+	by its Plant Floor (the cloud's Alokasi row linked to it, like `_terapkan_alokasi`). A new SPK is inserted
+	through its controller under the copy's `name`, with `alokasi` set (so `mor` and `plant_floor` are fetched)
+	and a private File owned by the caller that the controller checks, then attached; a known one gets its metadata
+	when `diubah` is newer than `diubah_salinan`. Every write carries `frappe.flags.bpt_replikasi`."""
+	from bpt import spk
+	from bpt.alokasi import DT as DT_ALOKASI
+
+	nama = [b["name"] for b in daftar_baris]
+	ada = {}
+	if nama:
+		for n, s, d in frappe.db.sql(
+			f"select `name`, `sidik`, `diubah_salinan` from `tab{spk.DT}` "
+			f"where `name` in ({', '.join(['%s'] * len(nama))}) order by `name` for update",
+			nama,
+		):
+			ada[_lipat(n)] = (n, s, d)
+	pf = sorted({b["plant_floor"] for b in daftar_baris})
+	al = {}
+	if pf:
+		for n, p in frappe.db.sql(
+			f"select `name`, `plant_floor` from `tab{DT_ALOKASI}` "
+			f"where `plant_floor` in ({', '.join(['%s'] * len(pf))}) order by `name`",
+			pf,
+		):
+			al.setdefault(_lipat(p), n)
+	hasil = {}
+	lama_flag = frappe.flags.bpt_replikasi
+	frappe.flags.bpt_replikasi = True
+	try:
+		for b in daftar_baris:
+			n = b["name"]
+			alokasi = al.get(_lipat(b["plant_floor"]))
+			if not alokasi:
+				hasil[n] = "tidak_ada"
+				continue
+			nilai = {k: b[k] for k in spk.KIRIM}
+			lama = ada.get(_lipat(n))
+			if lama:
+				if lama[1] != b["sidik"]:
+					raise _SidikBeda
+				if lama[2] and b["diubah"] <= frappe.utils.get_datetime(lama[2]):
+					hasil[n] = "lewat"
+					continue
+				frappe.db.set_value(spk.DT, lama[0], {**nilai, "diubah_salinan": b["diubah"]})
+				hasil[n] = "diubah"
+				continue
+			if not berkas or berkas[0] != n:
+				hasil[n] = "perlu_berkas"
+				continue
+			f = frappe.get_doc(
+				{"doctype": "File", "file_name": f"{n}.pdf", "is_private": 1, "content": berkas[1]}
+			)
+			f.flags.skip_file_size_check = True  # capped by spk.BERKAS_MAKS already, whatever max_file_size says
+			f.insert(ignore_permissions=True)
+			doc = frappe.get_doc(
+				{
+					"doctype": spk.DT,
+					"alokasi": alokasi,
+					**nilai,
+					"berkas": f.file_url,
+					"diubah_salinan": b["diubah"],
+				}
+			)
+			doc.insert(ignore_permissions=True, set_name=n)
+			if doc.name != n or doc.sidik != b["sidik"]:
+				raise _SidikBeda
+			frappe.db.set_value(
+				"File",
+				f.name,
+				{"attached_to_doctype": spk.DT, "attached_to_name": n, "attached_to_field": "berkas"},
+				update_modified=False,
+			)
+			hasil[n] = "baru"
+	finally:
+		frappe.flags.bpt_replikasi = lama_flag
+	return hasil
+
+
+@frappe.whitelist(methods=["POST"])
+def spk(versi: int | str | None = None, baris: Any = None, berkas_untuk: Any = None) -> dict:
+	"""The copy pushes its Surat Perintah Kerja (spec 2026-11-15, Hybrid push): the second write path from the copy
+	to the cloud, beside `alokasi`. A multipart form: `versi`, `baris` (JSON, validated whole by `_baris_spk`; one
+	bad row refuses the call, 417) and optionally one file part `berkas` for the row `berkas_untuk` names
+	(`_berkas_spk`: a PDF whose SHA-256 is that row's `sidik`, else 417). Each row is answered in `hasil`:
+	`tidak_ada` (no Alokasi row of that Plant Floor here), `perlu_berkas` (new here and no file part for it),
+	`baru` (inserted with its file), `diubah` (metadata newer than the last applied), `lewat` (a replay or a late
+	push). An SPK already here with another `sidik` refuses the call (417). Any unexpected error is rolled back and
+	answered with the generic 417 "Gagal memproses" and an audit line with the class name only; never a 500, never
+	the file or the form in a log. Parameters untyped so Frappe's own argument check never answers before
+	`_jaga`."""
+	mulai = time.monotonic()
+	jaga = _jaga()
+	_versi(jaga, versi)
+	try:
+		daftar_baris = _baris_spk(baris)
+		berkas = _berkas_spk(berkas_untuk, daftar_baris)
+	except Exception:  # TypeError, ValueError, RecursionError, a broken part: never a 500
+		daftar_baris = None
+	if daftar_baris is None:
+		_tolak_parameter(jaga, metode="spk")
+
+	galat = None
+	with _batas_waktu(jaga, "spk"):  # its own 417 "Waktu habis" (audited) passes through
+		try:
+			hasil = _terapkan_spk(daftar_baris, berkas)
+		except _SidikBeda:
+			galat = "sidik"
+		except Exception as e:
+			if _waktu_kueri_habis(e):
+				raise
+			galat = type(e).__name__  # a controller's ValidationError too: its text never goes back
+	if galat == "sidik":
+		frappe.db.rollback()
+		frappe.clear_messages()
+		_tolak_parameter(jaga, metode="spk", sebab="sidik")
+	if galat:
+		frappe.db.rollback()
+		frappe.clear_messages()
+		replikasi.audit(hasil="galat", id=jaga.id, user=jaga.user, metode="spk", sebab=galat)
+		frappe.throw(f"Gagal memproses. ID {jaga.id}", frappe.ValidationError)
+	hitung = {k: sum(1 for v in hasil.values() if v == k) for k in SPK_HASIL}
+	_ok(jaga, "spk", mulai, baris=len(daftar_baris), berkas=int(bool(berkas)), **hitung)
+	return {"versi": VERSI, "id": jaga.id, "hasil": hasil}
+
+
 def _buka_baru(keluar: str) -> int:
 	"""Create `keluar` (new, never an existing file or a symlink) 0600 and judge the open fd itself: a regular
 	file of ours, mode 0600. No check-then-open race on the path."""
@@ -776,6 +1003,7 @@ AKUN_DESK = "cek-sumber-desk@contoh.invalid"  # a Desk user who is not a replica
 AKUN_TOKEN = "cek-sumber-token@contoh.invalid"  # a Desk user with its own API key
 AKUN_PEMILIK = "cek-sumber-pemilik@contoh.invalid"  # a BPT owner with its own session
 AL_NAMA_LAMA = "Cek Alokasi Nama Lama"  # a cloud Alokasi row under a BPT's old name
+SPK_CEK = "SPK-2099-999"  # prefix of the SPK names the spk push check inserts (a year no series reaches)
 
 
 def _check_halaman():
@@ -1032,6 +1260,24 @@ def _check_gerbang():
 				ditolak("0:cmd", code, body, f"POST alokasi {apa}")
 			code, _, body = call(pfx + "alokasi", "POST", headers=g, json_body={"cmd": ""})
 			ditolak("0:cmd", code, body, 'POST alokasi JSON {"cmd": ""}')
+			# the same on spk, the multipart endpoint (a PDF part beside the cmd: the real push's shape)
+			for apa, kw in (
+				("form cmd=ping", {"form": {"cmd": "ping", "usr": rahasia_badan}}),
+				("JSON cmd=ping", {"json_body": {"cmd": "ping", "usr": rahasia_badan}}),
+			):
+				code, _, body = call(pfx + "spk", "POST", headers=g, **kw)
+				ditolak("0:cmd", code, body, f"POST spk {apa}")
+			for apa, nama_mp in (("multipart cmd", 'name="cmd"'), ("multipart name*", "name*=utf-8''%63md")):
+				badan = (
+					f'--{batas_mp}\r\nContent-Disposition: form-data; name="versi"\r\n\r\n1\r\n'
+					f'--{batas_mp}\r\nContent-Disposition: form-data; name="baris"\r\n\r\n[]\r\n'
+					f"--{batas_mp}\r\nContent-Disposition: form-data; {nama_mp}\r\n\r\nping\r\n"
+					f'--{batas_mp}\r\nContent-Disposition: form-data; name="berkas"; filename="a.pdf"\r\n'
+					f"Content-Type: application/pdf\r\n\r\n%PDF-{rahasia_badan}\r\n--{batas_mp}--\r\n"
+				).encode()
+				mp = {**g, "Content-Type": f"multipart/form-data; boundary={batas_mp}"}
+				code, _, body = call(pfx + "spk", "POST", headers=mp, form=badan)
+				ditolak("0:cmd", code, body, f"POST spk {apa}")
 			code, _, body = call(pfx + "tarik?cmd=ping", headers=g)
 			ditolak("0:cmd", code, body, "GET tarik?cmd=ping")
 			code, _, body = call(pfx + "tarik?versi=1&kursor=0&%63md=ping", headers=g)
@@ -1049,6 +1295,17 @@ def _check_gerbang():
 			ditolak("0:sid", code, body, "POST alokasi form sid")
 			code, _, body = call(pfx + "alokasi", "POST", headers=g, json_body={"sid": sid, "versi": 1})
 			ditolak("0:sesi", code, body, "POST alokasi JSON sid")
+			code, _, body = call(pfx + "spk", "POST", headers=g, form={"sid": sid, "versi": "1"})
+			ditolak("0:sid", code, body, "POST spk form sid")
+			badan = (
+				f'--{batas_mp}\r\nContent-Disposition: form-data; name="sid"\r\n\r\n{sid}\r\n'
+				f'--{batas_mp}\r\nContent-Disposition: form-data; name="berkas"; filename="a.pdf"\r\n'
+				f"Content-Type: application/pdf\r\n\r\n%PDF-1\r\n--{batas_mp}--\r\n"
+			).encode()
+			mp = {**g, "Content-Type": f"multipart/form-data; boundary={batas_mp}"}
+			code, _, body = call(pfx + "spk", "POST", headers=mp, form=badan)
+			assert code == 403 and AKUN_GERBANG_DESK not in body, f"POST spk multipart sid: {code} {body[:200]}"
+			assert sebab(body) in ("tolak:0:sid", "tolak:0:sesi"), sebab(body)
 			c = Client(app)
 			c.set_cookie("sid", sid, domain=site)
 			code, _, body = call(pfx + "tarik?versi=1&kursor=0", headers=g, client=c)
@@ -1093,6 +1350,13 @@ def _check_gerbang():
 			ditolak("sertifikat", code, body, "GET tarik, path = method")
 			code, _, body = call(pfx + "alokasi", "POST", headers=auth_h, form={"versi": "1", "baris": "[]"})
 			ditolak("sertifikat", code, body, "POST alokasi, path = method")
+			badan = (
+				f'--{batas_mp}\r\nContent-Disposition: form-data; name="versi"\r\n\r\n1\r\n'
+				f'--{batas_mp}\r\nContent-Disposition: form-data; name="baris"\r\n\r\n[]\r\n--{batas_mp}--\r\n'
+			).encode()
+			mp = {**auth_h, "Content-Type": f"multipart/form-data; boundary={batas_mp}"}
+			code, _, body = call(pfx + "spk", "POST", headers=mp, form=badan)
+			ditolak("sertifikat", code, body, "POST spk multipart, path = method")
 			# the puller's case: an empty or Guest `sid` cookie beside the token is no session (layer 5 decides)
 			for kue in ("", "Guest"):
 				c = Client(app)
@@ -1987,6 +2251,21 @@ def _check():
 			assert frappe.db.get_value(al.DT, AL_NAMA_LAMA, "alokasi_harian") == 88, "the renamed row missed"
 			assert frappe.db.get_value(al.DT, dua[1], "alokasi_harian") == 77, "the unlinked row was written"
 
+			# 14. spk: the copy's SPK push with its PDF, the second write path to the cloud (spec 2026-11-15)
+			frappe.cache.delete(kunci_rl)
+			_cek_spk(
+				call,
+				lengkap,
+				id_dari,
+				token=baru,
+				token_desk=token_desk,
+				desk=d,
+				pemilik=o,
+				pf_milik=pf[1],
+				pf_lain=pf[0],
+				reset_batas=lambda: frappe.cache.delete(kunci_rl),
+			)
+
 		# 9. the audit log: a success and a refusal, each with "hasil"; never the gate or a PEM
 		# rotated files too (bpt.replikasi.log.1, ...): the id may sit in any of them
 		isi = "".join(open(f).read() for f in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")))
@@ -2055,9 +2334,302 @@ def _check():
 		# gone: a failure here must not leave a replication user with a live key behind
 		from bpt.alokasi import DT as DT_ALOKASI
 
+		_hapus_spk_cek()  # before AL_NAMA_LAMA goes: the check's SPKs link to it
 		if frappe.db.exists(DT_ALOKASI, AL_NAMA_LAMA):
 			frappe.delete_doc(DT_ALOKASI, AL_NAMA_LAMA, force=True, ignore_permissions=True)
 		for n, v in alokasi_asli.items():
 			frappe.db.set_value(DT_ALOKASI, n, dict(v), update_modified=False)
 		frappe.db.commit()
 	return "ok"
+
+
+def _hapus_spk_cek() -> None:
+	"""`_check`'s SPKs (names starting SPK_CEK) and their Files, files on disk included; commits."""
+	from bpt import spk
+
+	if not frappe.db.table_exists(spk.DT):
+		return
+	lama = frappe.flags.bpt_replikasi
+	frappe.flags.bpt_replikasi = True  # past the cloud's and the SPK controller's refusals, whatever the mode
+	try:
+		for f in frappe.get_all(
+			"File",
+			or_filters={"file_name": ("like", f"{SPK_CEK}%"), "attached_to_name": ("like", f"{SPK_CEK}%")},
+			pluck="name",
+		):
+			frappe.delete_doc("File", f, force=True, ignore_permissions=True)
+		frappe.db.delete(spk.DT, {"name": ("like", f"{SPK_CEK}%")})
+		frappe.db.delete("Version", {"ref_doctype": spk.DT, "docname": ("like", f"{SPK_CEK}%")})
+		frappe.db.commit()
+	finally:
+		frappe.flags.bpt_replikasi = lama
+
+
+def _cek_spk(call, lengkap, id_dari, token, token_desk, desk, pemilik, pf_milik, pf_lain, reset_batas):
+	"""`_check` section 14 (inside its faked mode sumber, with its replication token and clients): the `spk`
+	endpoint. Validation, every answer, replay, late push, sidik mismatch, the file part's rules and cap, the
+	generic 417 on an unexpected error, who may call it, the owner's download decision and the audit log."""
+	import glob
+	import io
+
+	import frappe.app
+	from werkzeug.test import Client
+
+	from bpt import spk as spk_mod
+
+	DT = spk_mod.DT
+	app, site = frappe.app.application, frappe.local.site
+	url = "/api/method/bpt.replikasi.sumber.spk"
+	A, B, C, X = (f"{SPK_CEK}{i:02d}" for i in (1, 2, 3, 4))
+	for n in (A, B, C, X):
+		assert not frappe.db.exists(DT, n), f"{n} exists: remove it first (sumber._hapus_spk_cek)"
+	penanda = "penanda-pdf-" + secrets.token_hex(8)  # inside every test PDF: never in a log
+
+	def pdf(tanda: str) -> bytes:  # a real PDF (Frappe parses an uploaded .pdf), ASCII so `call` reads it as text
+		return spk_mod.pdf_contoh(f"{penanda} {tanda}")
+
+	def sha(isi: bytes) -> str:
+		return hashlib.sha256(isi).hexdigest()
+
+	pdf_a, pdf_b, pdf_c = pdf("a"), pdf("b"), pdf("c")
+	sekarang = frappe.utils.now_datetime()
+	t1 = str(sekarang - timedelta(minutes=2))
+
+	def baris(nama, pf, isi, **ganti):
+		return {
+			"name": nama,
+			"plant_floor": pf,
+			"sidik": sha(isi),
+			"diubah": t1,
+			"nomor": f"Nomor {nama}",
+			"tanggal": "2026-11-01",
+			"berlaku_dari": "2026-11-01",
+			"berlaku_sampai": "2027-10-31",
+			"keterangan": "Cek\nbaris dua",
+			"dibatalkan": 0,
+			"alasan_batal": "",
+			**ganti,
+		}
+
+	ra, rb, rc = baris(A, pf_milik, pdf_a), baris(B, pf_lain, pdf_b), baris(C, pf_milik, pdf_c)
+
+	def kirim(isi, berkas=None, untuk=None, tok=token, client=None, nama_berkas="berkas", **ekstra):
+		"""A multipart POST like `salinan.Klien.spk` sends; (status, message dict, body)."""
+		replikasi.reset_tolak()
+		data = {"versi": "1", "baris": isi if isinstance(isi, str) else frappe.as_json(isi)}
+		if untuk is not None:
+			data["berkas_untuk"] = untuk
+		if berkas is not None:
+			data[nama_berkas] = (
+				[(io.BytesIO(x), "spk.pdf", "application/pdf") for x in berkas]
+				if isinstance(berkas, list)
+				else (io.BytesIO(berkas), "spk.pdf", "application/pdf")
+			)
+		data.update(ekstra)
+		data = {k: v for k, v in data.items() if v is not None}
+		resp = (client or Client(app)).open(
+			url,
+			method="POST",
+			headers=lengkap(tok) if tok else {},
+			data=data,
+			content_type="multipart/form-data",
+			base_url=f"http://{site}/",
+		)
+		body = resp.get_data(as_text=True)
+		frappe.set_user("Administrator")  # the WSGI call re-inits frappe.local
+		try:
+			m = frappe.parse_json(body).get("message")
+		except Exception:
+			m = None
+		return resp.status_code, m if isinstance(m, dict) else {}, body
+
+	def baca(n):
+		frappe.db.rollback()  # a fresh snapshot: the request committed on its own connection
+		return frappe.db.get_value(
+			DT,
+			n,
+			[
+				"alokasi",
+				"plant_floor",
+				"mor",
+				"sidik",
+				"berkas",
+				"diubah_salinan",
+				*spk_mod.KIRIM,
+			],
+			as_dict=True,
+		)
+
+	def ok(isi, harap, **kw):
+		code, m, body = kirim(isi, **kw)
+		assert code == 200 and m.get("hasil") == harap and m.get("versi") == VERSI and m.get("id"), (
+			f"spk {harap}: {code} {body[:300]}"
+		)
+		return m
+
+	def tolak(apa, isi, teks="Parameter tidak valid", **kw):
+		code, _, body = kirim(isi, **kw)
+		assert code == 417 and teks in body and id_dari(body), f"spk {apa}: {code} {body[:200]}"
+		assert penanda not in body and "Traceback" not in body, f"spk {apa}: {body[:300]}"
+		return id_dari(body)
+
+	# 1. new rows without their file: perlu_berkas, nothing written
+	ok([ra, rb], {A: "perlu_berkas", B: "perlu_berkas"})
+	assert baca(A) is None and baca(B) is None, "a row without its file was inserted"
+
+	# 2. with A's file: A inserted under the copy's name with a private File attached; B still waits
+	id_ok = ok([ra, rb], {A: "baru", B: "perlu_berkas"}, berkas=pdf_a, untuk=A)["id"]
+	a = baca(A)
+	assert a and a.sidik == ra["sidik"] and a.plant_floor == pf_milik and a.nomor == ra["nomor"], a
+	assert a.diubah_salinan == frappe.utils.get_datetime(t1) and a.keterangan == ra["keterangan"], a
+	assert a.mor == frappe.db.get_value("Alokasi Tabung", a.alokasi, "mor"), "mor not fetched from its BPT"
+	assert a.berkas and a.berkas.startswith("/private/files/"), a.berkas
+	f = frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": DT, "attached_to_name": A},
+		fields=["name", "file_url", "is_private", "attached_to_field"],
+	)
+	assert len(f) == 1 and f[0].file_url == a.berkas and f[0].is_private == 1, f
+	assert f[0].attached_to_field == "berkas", f
+	disimpan = frappe.get_doc("File", f[0].name).get_content()  # Frappe decodes what decodes as text
+	assert (disimpan.encode() if isinstance(disimpan, str) else disimpan) == pdf_a, "the stored file differs"
+
+	# 3. B's file: B inserted; A (same diubah) is a replay
+	ok([ra, rb], {A: "lewat", B: "baru"}, berkas=pdf_b, untuk=B)
+	assert baca(B).sidik == rb["sidik"]
+	# a replay of the file call after a lost answer: skipped, no second File
+	ok([rb], {B: "lewat"}, berkas=pdf_b, untuk=B)
+	assert frappe.db.count("File", {"attached_to_doctype": DT, "attached_to_name": B}) == 1
+
+	# 4. newer metadata (cancelled with a reason): diubah; a late push afterwards: lewat, nothing goes back
+	t2 = str(sekarang - timedelta(minutes=1))
+	baru_a = {**ra, "diubah": t2, "nomor": "Nomor Baru", "dibatalkan": 1, "alasan_batal": "Diganti SPK lain"}
+	ok([baru_a], {A: "diubah"})
+	a = baca(A)
+	assert (a.nomor, a.dibatalkan, a.alasan_batal) == ("Nomor Baru", 1, "Diganti SPK lain"), a
+	assert a.diubah_salinan == frappe.utils.get_datetime(t2), a.diubah_salinan
+	ok([{**ra, "nomor": "Nomor Lama"}], {A: "lewat"})
+	assert baca(A) == a, "a late push changed the SPK"
+
+	# 5. a BPT the cloud has no Alokasi row for: tidak_ada, even with its file
+	rx = baris(X, "BPT Tidak Ada Cek", pdf_c)
+	ok([rx], {X: "tidak_ada"}, berkas=pdf_c, untuk=X)
+	assert baca(X) is None
+
+	# 6. an SPK already here with another file: the whole call refused, nothing of it written
+	tolak("sidik lain", [{**rc, "diubah": t2}, {**ra, "sidik": sha(pdf_b), "diubah": str(sekarang)}])
+	assert baca(A) == a and baca(C) is None, "a refused call wrote"
+	reset_batas()
+
+	# 7. the file part's rules: 417, nothing inserted
+	besar = b"%PDF-" + b"0" * spk_mod.BERKAS_MAKS
+	for apa, isi, kw in (
+		("berkas lain", [rc], {"berkas": pdf_a, "untuk": C}),
+		("bukan PDF", [{**rc, "sidik": sha(b"bukan pdf")}], {"berkas": b"bukan pdf", "untuk": C}),
+		("kosong", [{**rc, "sidik": sha(b"")}], {"berkas": b"", "untuk": C}),
+		("di atas batas", [{**rc, "sidik": sha(besar)}], {"berkas": besar, "untuk": C}),
+		("untuk baris lain", [rc], {"berkas": pdf_c, "untuk": X}),
+		("untuk tanpa berkas", [rc], {"untuk": C}),
+		("berkas tanpa untuk", [rc], {"berkas": pdf_c}),
+		("dua berkas", [rc], {"berkas": [pdf_c, pdf_c], "untuk": C}),
+		("nama part lain", [rc], {"berkas": pdf_c, "untuk": C, "nama_berkas": "lampiran"}),
+	):
+		tolak(apa, isi, **kw)
+	assert baca(C) is None, "a refused file was inserted"
+	reset_batas()
+
+	# 8. one bad row refuses the call
+	buruk = {
+		"name pola": {"name": "SPK-26-00001"},
+		"name kecil": {"name": "spk-2099-99903"},
+		"name lain": {"name": "RTB-0000001"},
+		"plant_floor kosong": {"plant_floor": ""},
+		"plant_floor kontrol": {"plant_floor": pf_milik + "\n"},
+		"sidik besar": {"sidik": rc["sidik"].upper()},
+		"sidik pendek": {"sidik": "ab"},
+		"diubah satu jam di depan": {"diubah": str(sekarang + timedelta(hours=1))},
+		"diubah bentuk lain": {"diubah": sekarang.isoformat()},
+		"tanggal minggu ISO": {"tanggal": "2026-W46-1"},
+		"tanggal salah": {"tanggal": "2026-13-01"},
+		"tanggal angka": {"tanggal": 20261101},
+		"periode terbalik": {"berlaku_dari": "2027-11-01"},
+		"nomor kosong": {"nomor": " "},
+		"nomor baris baru": {"nomor": "A\nB"},
+		"nomor panjang": {"nomor": "x" * (spk_mod.NOMOR_MAKS + 1)},
+		"nomor HTML": {"nomor": "<b>1</b>"},
+		"keterangan HTML": {"keterangan": "<img src=x onerror=alert(1)>"},
+		"keterangan panjang": {"keterangan": "x" * (spk_mod.TEKS_MAKS + 1)},
+		"keterangan null": {"keterangan": None},
+		"keterangan kontrol": {"keterangan": "a\x01"},
+		"dibatalkan bool": {"dibatalkan": True},
+		"dibatalkan string": {"dibatalkan": "1"},
+		"dibatalkan 2": {"dibatalkan": 2},
+		"batal tanpa alasan": {"dibatalkan": 1, "alasan_batal": " "},
+	}
+	kasus = {n: [{**rc, **g}] for n, g in buruk.items()}
+	kasus["kunci lebih"] = [{**rc, "berkas": "/private/files/x.pdf"}]
+	kasus["kunci kurang"] = [{k: v for k, v in rc.items() if k != "sidik"}]
+	kasus["nama ganda"] = [rc, rc]
+	kasus["terlalu banyak"] = [{**rc, "name": f"SPK-2099-{i:05d}"} for i in range(SPK_BARIS + 1)]
+	kasus["bukan list"] = rc
+	kasus["bukan JSON"] = "bukan-json"
+	kasus["terlalu besar"] = "[" + " " * SPK_BYTE + "]"
+	kasus["bersarang"] = "[" * 100_000 + "]" * 100_000
+	kasus["surrogate"] = frappe.as_json([rc]).replace(pf_milik, "\\ud800", 1)
+	for i, (apa, isi) in enumerate(kasus.items()):
+		if i % 10 == 0:
+			reset_batas()
+		tolak(apa, isi)
+	tolak("versi 2", [rc], versi="2")
+	tolak("tanpa baris", None, baris=None)
+	assert baca(C) is None
+	reset_batas()
+
+	# 9. an unexpected error while writing: rolled back (the insert too), generic 417, never a 500
+	n_galat = frappe.db.count("Error Log")
+	asli = globals()["_terapkan_spk"]
+
+	def rusak(*a, **kw):
+		asli(*a, **kw)  # writes first, so the rollback is proven too
+		raise RuntimeError("rusak")
+
+	globals()["_terapkan_spk"] = rusak
+	try:
+		id_galat = tolak("galat", [rc], teks="Gagal memproses", berkas=pdf_c, untuk=C)
+	finally:
+		globals()["_terapkan_spk"] = asli
+	assert baca(C) is None, "a failed push left its insert behind"
+	assert frappe.db.count("Error Log") == n_galat, "the failed push wrote an Error Log"
+
+	# 10. who may call it: GET, a Desk user's token or session, an owner's own session
+	code, _, body = call(f"{url}?versi=1&baris=%5B%5D", headers=lengkap(token))
+	assert code in (403, 405), f"spk by GET: {code} {body[:200]}"
+	for apa, kw in (
+		("a Desk user's token", {"tok": token_desk}),
+		("a Desk session", {"tok": None, "client": desk}),
+		("an owner's own session", {"tok": None, "client": pemilik}),
+	):
+		code, _, body = kirim([rc], berkas=pdf_c, untuk=C, **kw)
+		assert code == 403, f"{apa} on spk: {code} {body[:200]}"
+	assert baca(C) is None, "a refused caller wrote"
+	reset_batas()
+
+	# 11. the file is private: the owner downloads its own BPT's SPK, not another BPT's; Guest nothing
+	b = baca(B)
+	code, _, body = call(baca(A).berkas, client=pemilik)
+	assert code == 200 and f"{penanda} a" in body, f"the owner's own SPK file: {code} {body[:200]}"
+	code, _, body = call(b.berkas, client=pemilik)
+	assert code == 403 and penanda not in body, f"the owner read another BPT's SPK file: {code} {body[:200]}"
+	code, _, body = call(b.berkas)
+	assert code in (403, 404) and penanda not in body, f"Guest read an SPK file: {code} {body[:200]}"
+
+	# 12. the audit log: the ok line with counts, the galat line with the class name only, never the PDF
+	isi = "".join(open(p).read() for p in glob.glob(frappe.get_site_path("logs", "bpt.replikasi.log*")))
+	assert any(
+		id_ok in x and '"hasil":"ok"' in x and '"metode":"spk"' in x and '"baru":1' in x and '"berkas":1' in x
+		for x in isi.splitlines()
+	), "no ok audit line with counts for the spk push"
+	assert any(
+		id_galat in x and '"hasil":"galat"' in x and '"sebab":"RuntimeError"' in x for x in isi.splitlines()
+	), "no galat audit line (class name only) for the failed spk push"
+	assert penanda not in isi and "Nomor Baru" not in isi, "the audit log holds a PDF or a form value"

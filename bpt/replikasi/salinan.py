@@ -340,7 +340,8 @@ WAKTU_TOTAL = 30  # seconds for a whole response body, checked between chunks: a
 # but its audit/status unwritten. Worst case of one request: connect 10 + headers 60 + body WAKTU_TOTAL 30 + one
 # last stalled read 60 = 160 s (WAKTU_PERMINTAAN). A round starts no page after DETIK_PUTARAN 50 s, so its last
 # page ends by 50 + 160 + applying it (500 rows, ~30 s) = 240 s. dorong_alokasi (one more request) runs only
-# when the pull ended before DETIK_PUTARAN: at most 50 + 160 = 210 s. Both stay under 300 s with room.
+# when the pull ended before DETIK_PUTARAN: at most 50 + 160 = 210 s. dorong_spk starts no call after DETIK_PUTARAN
+# either (its `tenggat`), so its last call also ends by 210 s. All stay under 300 s with room.
 WAKTU_PERMINTAAN = WAKTU_SAMBUNG_BACA[0] + WAKTU_SAMBUNG_BACA[1] + WAKTU_TOTAL + WAKTU_SAMBUNG_BACA[1]
 BATAS_JOB = 240  # the bound the arithmetic above must keep (asserted in _check_putaran)
 TOKEN_MAKS = 1024  # bytes of the token file; a longer file is refused, never cut
@@ -473,12 +474,20 @@ class Klien:
 	def __repr__(self) -> str:
 		return f"<Klien {self._dasar}>"  # never the session headers (the token)
 
-	def _minta(self, metode: str, nama: str, params: dict | None = None, data: dict | None = None) -> dict:
+	def _minta(
+		self,
+		metode: str,
+		nama: str,
+		params: dict | None = None,
+		data: dict | None = None,
+		files: dict | None = None,
+	) -> dict:
 		r = self._sesi.request(
 			metode,
 			self._dasar + METODE_SUMBER + nama,
 			params=params,
 			data=data,
+			files=files,
 			timeout=WAKTU_SAMBUNG_BACA,
 			stream=True,
 			allow_redirects=False,
@@ -525,6 +534,15 @@ class Klien:
 	def alokasi(self, baris: list) -> dict:
 		return self._minta("POST", "alokasi", data={"versi": sumber.VERSI, "baris": json.dumps(baris)})
 
+	def spk(self, baris: list, berkas: bytes | None = None, berkas_untuk: str | None = None) -> dict:
+		"""`sumber.spk`, always multipart (requests sends it with a Content-Length, never chunked): `versi`,
+		`baris`, and with `berkas` (the PDF, at most `spk.BERKAS_MAKS`, checked by the caller) its row's name."""
+		bagian = {"versi": (None, str(sumber.VERSI)), "baris": (None, json.dumps(baris))}
+		if berkas is not None:
+			bagian["berkas_untuk"] = (None, berkas_untuk)
+			bagian["berkas"] = (f"{berkas_untuk}.pdf", berkas, "application/pdf")
+		return self._minta("POST", "spk", files=bagian)
+
 
 def _kunci() -> str:
 	"""This site's puller lock: one round per database at a time (Review Focus 5)."""
@@ -557,10 +575,14 @@ ALASAN_TIDAK_ADA = "alokasi-tidak-ada"  # the cloud lacks a pushed BPT: kept unt
 def _potong_alokasi(kirim: list[dict]) -> list[list[dict]]:
 	"""Calls of at most `sumber.ALOKASI_BARIS` rows and `sumber.ALOKASI_BYTE` bytes of JSON as `Klien.alokasi`
 	encodes it (`json.dumps`, ASCII-escaped: a non-ASCII name costs up to 6 bytes a character)."""
+	return _potong(kirim, sumber.ALOKASI_BARIS, sumber.ALOKASI_BYTE)
+
+
+def _potong(kirim: list[dict], baris_maks: int, byte_maks: int) -> list[list[dict]]:
 	potongan, kini, ukuran = [], [], 2  # "[" and "]"
 	for b in kirim:
 		n = len(json.dumps(b)) + 2  # the row and ", "
-		if kini and (len(kini) >= sumber.ALOKASI_BARIS or ukuran + n > sumber.ALOKASI_BYTE):
+		if kini and (len(kini) >= baris_maks or ukuran + n > byte_maks):
 			potongan.append(kini)
 			kini, ukuran = [], 2
 		kini.append(b)
@@ -649,6 +671,146 @@ def dorong_alokasi(klien) -> dict:
 		frappe.db.commit()
 	if kirim or tidak_sah:
 		replikasi.audit(hasil=ALASAN_TIDAK_ADA if hasil.tidak_ada else "ok", metode="dorong_alokasi", **hasil)
+	return hasil
+
+
+SPK_BERKAS_PUTARAN = 5  # most PDFs one round sends; the rest wait for the next round
+_SPK_TANGGAL = ("tanggal", "berlaku_dari", "berlaku_sampai")
+
+
+def _jawaban_spk(j, nama: list[str]) -> bool:
+	"""The shape of `sumber.spk`'s answer: one code of `sumber.SPK_HASIL` for exactly the names sent."""
+	h = j.get("hasil")
+	return isinstance(h, dict) and set(h) == set(nama) and all(v in sumber.SPK_HASIL for v in h.values())
+
+
+def _berkas_spk(nama: str, berkas: str | None, sidik: str) -> bytes | None:
+	"""The PDF of SPK `nama` from its attached private File, read at most BERKAS_MAKS + 1 bytes, when it passes
+	`spk.periksa_pdf` and hashes to `sidik`; else None (missing, changed on disk, or not a PDF)."""
+	from bpt import spk
+
+	try:
+		f = frappe.get_all(
+			"File",
+			filters={"file_url": berkas, "attached_to_doctype": spk.DT, "attached_to_name": nama, "is_private": 1},
+			pluck="name",
+			limit=1,
+		)
+		if not berkas or not f:
+			return None
+		with open(frappe.get_doc("File", f[0]).get_full_path(), "rb") as h:
+			isi = h.read(spk.BERKAS_MAKS + 1)
+		return isi if spk.periksa_pdf(isi) == sidik else None
+	except Exception:  # a local fault of one row: counted tidak_sah by the caller, never a failed round
+		return None
+
+
+def dorong_spk(klien, tenggat: float | None = None) -> dict:
+	"""Push the copy's Surat Perintah Kerja to the cloud (spec 2026-11-15, Hybrid push), from the puller after
+	`dorong_alokasi`. Rows with a Plant Floor whose `modified` is after `Status Replikasi.spk_terkirim`, or all of
+	them once a day (`spk_penuh` not today), oldest first, as exactly `sumber.spk`'s row (`diubah` = `modified`),
+	cut in calls of at most `sumber.SPK_BARIS` rows / `sumber.SPK_BYTE` bytes. Then each row the cloud answered
+	`perlu_berkas` goes again alone with its PDF (`_berkas_spk`; a missing or changed file is counted `tidak_sah`
+	and skipped), at most SPK_BERKAS_PUTARAN files a round. No call starts after `tenggat` (time.monotonic()), so the
+	round stays inside the job timeout.
+
+	The watermark moves only over a prefix of fully done rows in `modified` order (answered anything but
+	`perlu_berkas`, or sent with their file, or skipped as `tidak_sah`), and stays below the first row still
+	waiting, so that row and every later one go again next round. A row the cloud's own checks would refuse
+	(`sumber.baris_spk_sah`) is counted `tidak_sah` and left out, so it cannot fail every round. Any failure of a
+	call raises (the puller records alasan `spk-gagal`); the watermark is not moved. Commits the new watermark."""
+	from bpt import spk
+
+	if mode() != "salinan":
+		frappe.throw("Hanya untuk bpt_mode salinan.", frappe.ValidationError)
+	hari = frappe.utils.getdate(frappe.utils.nowdate())
+	terkirim = _nilai("spk_terkirim")
+	penuh = _nilai("spk_penuh")
+	semua = not terkirim or not penuh or frappe.utils.getdate(penuh) != hari
+	syarat, nilai = ("", ()) if semua else (" and `modified` > %s", (frappe.utils.get_datetime(terkirim),))
+	kolom = ", ".join(f"`{k}`" for k in ("name", "plant_floor", "sidik", "modified", "berkas", *spk.KIRIM))
+	rows = frappe.db.sql(
+		f"select {kolom} from `tab{spk.DT}` where ifnull(`plant_floor`, '') != ''{syarat} "
+		"order by `modified`, `name`",
+		nilai,
+		as_dict=True,
+	)
+	depan = sumber.batas_depan()
+	hasil = frappe._dict(
+		dikirim=0, panggil=0, berkas=0, tidak_sah=0, penuh=semua, **{k: 0 for k in sumber.SPK_HASIL}
+	)
+	urutan, kirim, berkas_dari, selesai = [], [], {}, set()
+	for r in rows:
+		urutan.append((r.modified, r.name))
+		b = {"name": r.name, "plant_floor": r.plant_floor, "sidik": r.sidik, "diubah": str(r.modified)}
+		for k in spk.KIRIM:
+			v = r[k]
+			if k in _SPK_TANGGAL:
+				v = None if v is None else str(v)
+			elif k == "dibatalkan":
+				v = int(v or 0)
+			elif v is None:
+				v = ""
+			b[k] = v
+		if sumber.baris_spk_sah(b, depan) is None:
+			hasil.tidak_sah += 1
+			selesai.add(r.name)
+			continue
+		kirim.append(b)
+		berkas_dari[r.name] = r.berkas
+
+	def waktu_habis() -> bool:
+		return tenggat is not None and time.monotonic() >= tenggat
+
+	jawab = {}
+	for potong in _potong(kirim, sumber.SPK_BARIS, sumber.SPK_BYTE):
+		if waktu_habis():
+			break
+		j = klien.spk(potong)
+		if not _jawaban_spk(j, [b["name"] for b in potong]):
+			raise GagalSumber(200, "json")
+		hasil.panggil += 1
+		hasil.dikirim += len(potong)
+		jawab.update(j["hasil"])
+	for n, v in jawab.items():
+		hasil[v] += 1
+		if v != "perlu_berkas":
+			selesai.add(n)
+	for b in kirim:
+		n = b["name"]
+		if jawab.get(n) != "perlu_berkas":
+			continue
+		if hasil.berkas >= SPK_BERKAS_PUTARAN or waktu_habis():
+			break
+		isi = _berkas_spk(n, berkas_dari[n], b["sidik"])
+		if isi is None:
+			hasil.tidak_sah += 1
+			selesai.add(n)
+			continue
+		j = klien.spk([b], berkas=isi, berkas_untuk=n)
+		if not _jawaban_spk(j, [n]):
+			raise GagalSumber(200, "json")
+		hasil.panggil += 1
+		hasil.berkas += 1
+		if j["hasil"][n] != "perlu_berkas":
+			hasil[j["hasil"][n]] += 1
+			selesai.add(n)
+
+	# the first row still waiting holds the watermark below its own `modified` (equal stamps included)
+	blok = next((m for m, n in urutan if n not in selesai), None)
+	selesai_awal = [m for m, _n in urutan if blok is None or m < blok]
+	baru = {}
+	if selesai_awal:
+		baru["spk_terkirim"] = max(selesai_awal)
+	elif semua and urutan:
+		baru["spk_terkirim"] = None  # the oldest row waits: from the start again
+	if semua:
+		baru["spk_penuh"] = hari
+	if baru:
+		tulis_status(baru)
+		frappe.db.commit()
+	if urutan:
+		replikasi.audit(hasil="ok", metode="dorong_spk", **hasil)
 	return hasil
 
 
@@ -839,6 +1001,17 @@ def _jalan(klien, batas: int, detik, halaman_maks, abaikan_jeda: bool) -> str:
 		tulis_status({"alasan": "alokasi-gagal"})
 		frappe.db.commit()
 		replikasi.audit(hasil="alokasi-gagal", sebab=type(e).__name__)
+	if detik is not None and time.monotonic() - mulai >= detik:
+		return "ok"  # the SPK push goes next round
+	try:
+		# no SPK call starts after DETIK_PUTARAN: the job-timeout arithmetic above (WAKTU_PERMINTAAN) still holds
+		dorong_spk(klien, None if detik is None else mulai + detik)
+	except Exception as e:
+		# the pull is committed; the SPKs are tried again next round
+		frappe.db.rollback()
+		tulis_status({"alasan": "spk-gagal"})
+		frappe.db.commit()
+		replikasi.audit(hasil="spk-gagal", sebab=type(e).__name__)
 	return "ok"
 
 
@@ -1411,6 +1584,8 @@ def _cek_terapkan():
 		("data_per", "2099-01-01 00:00:00"),
 		("alokasi_terkirim", "2099-01-01 00:00:00"),
 		("alokasi_penuh", "2099-01-01 00:00:00"),
+		("spk_terkirim", "2099-01-01 00:00:00"),
+		("spk_penuh", "2099-01-01"),
 	):
 		try:
 			set_value(STATUS, STATUS, field, nilai)
@@ -1536,6 +1711,11 @@ class _KlienPalsu:
 		"""The cloud accepting every pushed row (`alokasi_dikirim` records each call)."""
 		self.__dict__.setdefault("alokasi_dikirim", []).append(baris)
 		return {"versi": sumber.VERSI, "id": "cek", "diterima": len(baris), "lewat": 0, "tidak_ada": []}
+
+	def spk(self, baris, berkas=None, berkas_untuk=None):
+		"""The cloud holding every pushed SPK already (`spk_dikirim` records each call)."""
+		self.__dict__.setdefault("spk_dikirim", []).append(baris)
+		return {"versi": sumber.VERSI, "id": "cek", "hasil": {b["name"]: "lewat" for b in baris}}
 
 
 class _Jawaban:
@@ -1785,6 +1965,23 @@ def _cek_putaran(db2):
 		assert s.tahap == "Normal" and s.alasan == "alokasi-gagal", s
 	finally:
 		modul["dorong_alokasi"] = asli_dorong
+	# dorong_spk failing does not undo the pull either; it gets the round's deadline (salinan._check_spk tests the push)
+	k = kursor()
+	asli_spk = modul["dorong_spk"]
+	tenggat_spk = []
+
+	def spk_rusak(klien, tenggat=None):
+		tenggat_spk.append(tenggat)
+		raise RuntimeError("spk rusak")
+
+	modul["dorong_spk"] = spk_rusak
+	try:
+		assert putaran(_KlienPalsu([hal()])) == "ok" and kursor() == k + 10
+		s = _status()
+		assert s.tahap == "Normal" and s.alasan == "spk-gagal", s
+		assert tenggat_spk and tenggat_spk[0] is not None and tenggat_spk[0] > time.monotonic() - DETIK_PUTARAN
+	finally:
+		modul["dorong_spk"] = asli_spk
 	# a round that pulled in time pushes Alokasi through the same client (salinan._check_alokasi tests the push)
 	tulis_status({"alokasi_penuh": None})
 	palsu = _KlienPalsu([hal()])
@@ -1976,6 +2173,20 @@ def _cek_putaran(db2):
 		assert rekam[-1][2]["params"]["nama"] == '["x"]'
 		jawab[0] = _Jawaban(isi=frappe.as_json({"message": {"versi": sumber.VERSI, "diterima": 1}}).encode())
 		assert kl.alokasi([{"bpt": "x"}])["diterima"] == 1 and rekam[-1][0] == "POST"
+		# spk: always multipart (requests' `files`), the PDF part only with its row's name
+		jawab[0] = _Jawaban(isi=frappe.as_json({"message": {"versi": sumber.VERSI, "hasil": {}}}).encode())
+		kl.spk([{"name": "x"}], berkas=b"%PDF-1", berkas_untuk="x")
+		method, url, kw = rekam[-1]
+		assert method == "POST" and url == "https://cloud.contoh.test/api/method/bpt.replikasi.sumber.spk"
+		assert kw["data"] is None and kw["allow_redirects"] is False and kw["stream"] is True, kw
+		assert kw["files"] == {
+			"versi": (None, str(sumber.VERSI)),
+			"baris": (None, '[{"name": "x"}]'),
+			"berkas_untuk": (None, "x"),
+			"berkas": ("x.pdf", b"%PDF-1", "application/pdf"),
+		}, kw["files"]
+		kl.spk([])
+		assert set(rekam[-1][2]["files"]) == {"versi", "baris"}, rekam[-1][2]["files"]
 		kl.tarik(5, 500, "5:2026-10-27 10:00:00.123456")
 		assert rekam[-1][2]["params"] == {
 			"versi": sumber.VERSI,
@@ -2225,3 +2436,264 @@ def _cek_alokasi():
 	assert len(potong) > 1 and sum(map(len, potong)) == 1000, [len(p) for p in potong]
 	assert all(len(json.dumps(p)) <= sumber.ALOKASI_BYTE for p in potong), "a call over the byte cap"
 	assert all(len(p) <= sumber.ALOKASI_BARIS for p in potong)
+
+
+# --- self-check: the SPK push -------------------------------------------------------------------------------------
+
+
+class _KlienSpk:
+	"""A fake cloud for `dorong_spk`: records every `spk` call as (rows, berkas, berkas_untuk). By default it answers
+	like `sumber.spk`: a name it holds (`ada`) `lewat`, a new one sent with its file `baru` (the file must hash to
+	the row's sidik), else `perlu_berkas`. `jawab` (a callable(rows, berkas, untuk) or an exception) overrides."""
+
+	def __init__(self, ada=()):
+		self.kiriman = []
+		self.ada = set(ada)
+		self.jawab = None
+
+	def spk(self, baris, berkas=None, berkas_untuk=None):
+		import hashlib
+
+		self.kiriman.append((baris, berkas, berkas_untuk))
+		if isinstance(self.jawab, BaseException):
+			raise self.jawab
+		if self.jawab is not None:
+			return self.jawab(baris, berkas, berkas_untuk)
+		hasil = {}
+		for b in baris:
+			n = b["name"]
+			if n in self.ada:
+				hasil[n] = "lewat"
+			elif berkas is not None and berkas_untuk == n:
+				assert hashlib.sha256(berkas).hexdigest() == b["sidik"], "a file that is not the row's"
+				self.ada.add(n)
+				hasil[n] = "baru"
+			else:
+				hasil[n] = "perlu_berkas"
+		return {"versi": sumber.VERSI, "id": "cek", "hasil": hasil}
+
+	def baris(self, nama=None) -> list:
+		"""Rows of the metadata calls (no file), only `nama` when given."""
+		return [b for r, f, _u in self.kiriman if f is None for b in r if nama is None or b["name"] in nama]
+
+	def berkas(self) -> list:
+		"""(name, bytes) of every file call."""
+		return [(u, f) for _r, f, u in self.kiriman if f is not None]
+
+
+def _check_spk():
+	"""`bench --site bpt.localhost execute bpt.replikasi.salinan._check_spk` (needs seed_demo). Rolled back:
+	`_commit_semu` turns the push's commit into a savepoint, a fake client stands in for the cloud; the files the
+	check uploads are removed from disk afterwards. Asserts the SPK, File and touched tables' counts are unchanged."""
+	from bpt import spk
+	from bpt.replikasi import konfig_uji
+
+	assert frappe.db.count("Alokasi Tabung", {"plant_floor": ("is", "set")}) >= 2, "run bpt.setup.seed_demo first"
+	awal = (_hitung(), frappe.db.count(spk.DT), frappe.db.count("File"))
+	jalur = []  # files written to disk by the check
+	try:
+		with konfig_uji(bpt_mode="salinan"), _commit_semu():
+			_cek_spk(jalur)
+		with konfig_uji(bpt_mode="sumber"):
+			try:
+				dorong_spk(_KlienSpk())
+				raise AssertionError("dorong_spk ran outside mode salinan")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+	finally:
+		frappe.set_user("Administrator")
+		frappe.flags.bpt_replikasi = False
+		frappe.db.rollback()
+		for url, p in jalur:
+			if not frappe.db.exists("File", {"file_url": url}) and os.path.exists(p):
+				os.remove(p)
+	akhir = (_hitung(), frappe.db.count(spk.DT), frappe.db.count("File"))
+	assert akhir == awal, f"the check left rows behind: {awal} -> {akhir}"
+	print("ok")
+
+
+def _cek_spk(jalur: list):
+	import hashlib
+	from datetime import timedelta
+
+	from bpt import spk
+
+	DT = spk.DT
+	KUNCI = {"name", "plant_floor", "sidik", "diubah", *spk.KIRIM}
+	hari = frappe.utils.getdate(frappe.utils.nowdate())
+	al = frappe.get_all(
+		"Alokasi Tabung", filters={"plant_floor": ("is", "set")}, pluck="name", order_by="name", limit=2
+	)
+	dasar = frappe.utils.now_datetime() + timedelta(seconds=60)
+	# SPKs already here that the push reads: the fake cloud holds them
+	lain = set(frappe.get_all(DT, filters={"plant_floor": ("is", "set")}, pluck="name"))
+	k = _KlienSpk(ada=lain)
+
+	def stempel(nama, detik):
+		"""`modified` = dasar + detik: after every row already here, inside the cloud's 300 s window."""
+		frappe.db.set_value(DT, nama, "modified", dasar + timedelta(seconds=detik), update_modified=False)
+		return frappe.db.get_value(DT, nama, "modified")
+
+	def buat(i, detik, **lain_nilai):
+		isi = spk.pdf_contoh(f"cek-salinan-spk-{i}-{frappe.generate_hash()}")
+		f = frappe.get_doc({"doctype": "File", "file_name": f"cek-spk-{i}.pdf", "content": isi, "is_private": 1})
+		f.insert(ignore_permissions=True)
+		jalur.append((f.file_url, f.get_full_path()))
+		d = frappe.get_doc(
+			{
+				"doctype": DT,
+				"alokasi": al[i % 2],
+				"nomor": f"CEK/SALINAN/{i}",
+				"tanggal": "2026-11-01",
+				"berlaku_dari": "2026-11-01",
+				"berlaku_sampai": "2027-10-31",
+				"berkas": f.file_url,
+				**lain_nilai,
+			}
+		).insert(ignore_permissions=True)
+		assert d.sidik == hashlib.sha256(isi).hexdigest()
+		stempel(d.name, detik)
+		return d.name, isi
+
+	def dorong(**kw):
+		k.kiriman = []
+		return dorong_spk(k, **kw)
+
+	def terkirim():
+		return frappe.utils.get_datetime(_status().spk_terkirim) if _status().spk_terkirim else None
+
+	asli_putaran = globals()["SPK_BERKAS_PUTARAN"]
+	asli_baris = sumber.SPK_BARIS
+	globals()["SPK_BERKAS_PUTARAN"] = 2  # three new SPKs: one waits for the next round
+	try:
+		(s1, isi1), (s2, isi2), (s3, isi3) = buat(1, 10), buat(2, 20, keterangan=None), buat(3, 30)
+		saya = {s1, s2, s3}
+
+		# 1. never pushed: every row once, exactly the wire shape; the files of the new ones, at most 2 a round, and
+		# the watermark stays below the row still waiting
+		tulis_status({"spk_terkirim": None, "spk_penuh": None})
+		h = dorong()
+		b = k.baris()
+		assert {x["name"] for x in b} >= saya and all(set(x) == KUNCI for x in b), b
+		assert len(b) == len({x["name"] for x in b}), "a row sent twice in one round"
+		r2 = next(x for x in b if x["name"] == s2)
+		m2 = frappe.db.get_value(DT, s2, "modified")
+		assert r2["diubah"] == str(m2) and r2["keterangan"] == "" and r2["alasan_batal"] == "", r2
+		assert (r2["tanggal"], r2["dibatalkan"], r2["sidik"]) == ("2026-11-01", 0, hashlib.sha256(isi2).hexdigest())
+		assert sumber.baris_spk_sah(r2, sumber.batas_depan()), "a pushed row the cloud would refuse"
+		assert k.berkas() == [(s1, isi1), (s2, isi2)], [u for u, _ in k.berkas()]
+		assert all(len(r) == 1 for r, f, _u in k.kiriman if f is not None), "a file call with other rows"
+		assert h.berkas == 2 and h.penuh and h.perlu_berkas == 3 and h.baru == 2, h
+		assert terkirim() == m2, (terkirim(), m2)
+		assert frappe.utils.getdate(_status().spk_penuh) == hari
+
+		# 2. the next round: the waiting row again, now with its file
+		h = dorong()
+		assert [x["name"] for x in k.baris()] == [s3] and k.berkas() == [(s3, isi3)], k.kiriman
+		assert terkirim() == frappe.db.get_value(DT, s3, "modified") and not h.penuh
+
+		# 3. nothing changed: no call
+		dorong()
+		assert k.kiriman == [], k.kiriman
+
+		# 4. an edit: exactly that row, metadata only
+		doc = frappe.get_doc(DT, s1)
+		doc.keterangan = "Diubah di salinan"
+		doc.save(ignore_permissions=True)
+		m1 = stempel(s1, 40)
+		dorong()
+		assert [x["name"] for x in k.baris()] == [s1] and k.berkas() == [], k.kiriman
+		assert k.baris()[0]["keterangan"] == "Diubah di salinan" and terkirim() == m1
+
+		# 5. the cloud failing or answering nonsense: raises, the watermark stays, the same row goes next time
+		m2 = stempel(s2, 50)
+		for jawab, galat in (
+			(requests.ConnectionError("x"), requests.ConnectionError),
+			(GagalSumber(417, "parameter"), GagalSumber),
+			(lambda r, f, u: {"versi": 1, "hasil": {}}, GagalSumber),
+			(lambda r, f, u: {"versi": 1, "hasil": {s2: "aneh"}}, GagalSumber),
+			(lambda r, f, u: {"versi": 1, "hasil": {s2: "lewat", "SPK-2099-00001": "lewat"}}, GagalSumber),
+			(lambda r, f, u: {"versi": 1, "hasil": [s2]}, GagalSumber),
+			(lambda r, f, u: {"versi": 1}, GagalSumber),
+		):
+			k.jawab = jawab
+			try:
+				dorong()
+				raise AssertionError(f"{jawab!r} was taken as a success")
+			except galat:
+				pass
+			assert terkirim() == m1, "the watermark moved on a failed push"
+			assert [x["name"] for x in k.baris()] == [s2], k.kiriman
+		k.jawab = None
+		dorong()
+		assert [x["name"] for x in k.baris()] == [s2] and terkirim() == m2
+
+		# 6. a row the cloud would refuse (written past the controller) is left out, counted, and passed over
+		frappe.db.set_value(DT, s3, "nomor", "<b>x</b>", update_modified=False)
+		stempel(s3, 60)
+		m1 = stempel(s1, 70)
+		h = dorong()
+		assert [x["name"] for x in k.baris()] == [s1] and h.tidak_sah == 1 and terkirim() == m1, (k.kiriman, h)
+		frappe.db.set_value(DT, s3, "nomor", "CEK/SALINAN/3", update_modified=False)
+		stempel(s3, 80)
+
+		# 7. a file that changed on the copy (its sidik no longer matches): counted, no file call, passed over
+		s4, isi4 = buat(4, 90)
+		sidik4 = frappe.db.get_value(DT, s4, "sidik")
+		frappe.db.set_value(DT, s4, "sidik", "0" * 64, update_modified=False)
+		h = dorong()
+		assert [x["name"] for x in k.baris()] == [s3, s4] and k.berkas() == [], k.kiriman
+		assert h.tidak_sah == 1 and terkirim() == frappe.db.get_value(DT, s4, "modified"), h
+		m4_lama = terkirim()
+
+		# 8. two rows with the same `modified`, the first done and the second still waiting: the watermark stays
+		# below both, so the waiting one goes again (a watermark at their stamp would skip it for good)
+		frappe.db.set_value(DT, s4, "sidik", sidik4, update_modified=False)
+		m4 = stempel(s4, 100)
+		s5, isi5 = buat(5, 100)
+		assert s4 < s5 and frappe.db.get_value(DT, s5, "modified") == m4
+		k.ada.add(s4)
+		k.jawab = lambda r, f, u: {
+			"versi": 1,
+			"hasil": {x["name"]: "lewat" if x["name"] in k.ada else "perlu_berkas" for x in r},
+		}
+		h = dorong()
+		assert [x["name"] for x in k.baris()] == [s4, s5] and k.berkas() == [(s5, isi5)], k.kiriman
+		assert terkirim() == m4_lama, (terkirim(), m4_lama)
+		k.jawab = None
+		dorong()
+		assert k.berkas() == [(s5, isi5)] and terkirim() == m4, k.kiriman
+
+		# 9. past the round's deadline: no call starts, nothing moves
+		stempel(s1, 110)
+		h = dorong(tenggat=time.monotonic() - 1)
+		assert k.kiriman == [] and terkirim() == m4 and h.panggil == 0, (k.kiriman, h)
+		dorong()
+		assert [x["name"] for x in k.baris()] == [s1]
+
+		# 10. split by rows (SPK_BARIS); a full push once the day changed
+		sumber.SPK_BARIS = 2
+		tulis_status({"spk_penuh": frappe.utils.add_days(hari, -1)})
+		h = dorong()
+		n = [len(r) for r, f, _u in k.kiriman if f is None]
+		assert h.penuh and max(n) <= 2 and sum(n) == len(lain) + 5 - h.tidak_sah, (n, h)
+		assert frappe.utils.getdate(_status().spk_penuh) == hari
+		sumber.SPK_BARIS = asli_baris
+
+		# 11. a full push in which the oldest row waits: the watermark starts over (None), never past it
+		tulis_status({"spk_penuh": None})
+		k.jawab = lambda r, f, u: {"versi": 1, "hasil": {x["name"]: "perlu_berkas" for x in r}}
+		dorong()
+		t = terkirim()
+		pertama = min(frappe.db.get_value(DT, n, "modified") for n in (s1, s2, s3, s4, s5))
+		# None when the oldest row waits; an older SPK already here whose file is gone locally is passed over
+		assert t is None if not lain else (t is None or t < pertama), (t, pertama)
+		k.jawab = None
+
+		# 12. the answer's shape
+		assert _jawaban_spk({"hasil": {"a": "baru", "b": "tidak_ada"}}, ["a", "b"])
+		for salah in ({}, {"hasil": None}, {"hasil": {"a": "baru"}}, {"hasil": {"a": "baru", "b": "x"}}):
+			assert not _jawaban_spk(salah, ["a", "b"]), salah
+	finally:
+		globals()["SPK_BERKAS_PUTARAN"] = asli_putaran
+		sumber.SPK_BARIS = asli_baris

@@ -4,7 +4,7 @@
 # tools/uji_gerbang.sh). DEV SITES ONLY: it writes on both sites.
 #
 #   tools/e2e_salinan.sh siapkan <folder>   once: prepares both sites (below)
-#   tools/e2e_salinan.sh uji <folder>       the ten checks; stops at the first that fails (exit 1)
+#   tools/e2e_salinan.sh uji <folder>       the checks below; stops at the first that fails (exit 1)
 #   tools/e2e_salinan.sh crawl <folder>     Desk on the copy (Pertamina, Pertamina MOR, Administrator) and
 #                                           on the cloud (a BPT owner, its operator, a developer), below
 #
@@ -71,6 +71,12 @@
 #      the run): the accounts, then on the copy (flag bpt_replikasi, deleted not archived: 18 Workstations would trip
 #      the archive brake) and on the cloud the retests, cylinders, Workstations, Plant Floor, Company with its gudang,
 #      and the registered PT's Alokasi row put back unlinked; bpt_mesin 0 and bpt_mesin_gerbang removed.
+#  12. SPK (spec 2026-11-15, Hybrid push): Administrator on the copy uploads a private PDF and saves a Surat Perintah
+#      Kerja for SMD; putaran (dorong_spk: the row answers perlu_berkas, then goes with its file) -> the cloud holds
+#      the SPK under the same name, its sidik, and one private File attached whose content hashes to it; a
+#      throwaway SMD owner (peran.atur, password + OTP through check 6's `login`) downloads the file over HTTP (200,
+#      same SHA-256) and Guest gets 403/404. The owner is removed afterwards (also on failure, and before the run);
+#      the SPK stays on both sites (each run makes a new one).
 #
 # CLOUD and ONPREM must be two different *.localhost sites and never bpt.localhost; `siapkan` checks both modes
 # before it writes anything, and writes the gate secret into site config from its file (never on a command line).
@@ -604,11 +610,11 @@ PY
 fi
 
 # --------------------------------------------------------------------------------------------------------------
-if ikut 6; then
-langkah "6. owner on the copy and Pertamina on the cloud are refused at sign-in"
 # login(site, user, pw[, otp secret]) -> (status, the user the cookie jar is signed in as or None, message). The
 # session is judged by asking the server who the jar is (get_logged_user), not by the cookie: the dev server has
 # been seen to answer step 1 of a 2FA sign-in with a cookie `sid=Administrator`, which names no session (403).
+# `login.sesi` is the last call's requests.Session (check 12 downloads with it). Defined outside check 6: check 12
+# uses it too, also with MULAI=12.
 LOGIN='
 import requests
 from frappe.sessions import clear_sessions
@@ -630,6 +636,7 @@ def login(site, user, pw, rahasia=None):
 	wer = s.get(os.environ["E2E_WEB"] + "/api/method/frappe.auth.get_logged_user", headers={"Host": site})
 	siapa = wer.json().get("message") if wer.status_code == 200 else None
 	print("  cookie sid:", repr(s.cookies.get("sid")), "-> get_logged_user", wer.status_code, repr(siapa))
+	login.sesi = s
 	return r.status_code, (siapa if siapa not in (None, "Guest") else None), j.get("message")
 def pengguna_uji(email, pw):
 	"""A throwaway user with no role (the mode refuses the role on save: peran_sql adds it afterwards)."""
@@ -649,6 +656,8 @@ def hapus_uji(email):
 	frappe.delete_doc("User", email, ignore_permissions=True, force=True)
 	frappe.db.commit()
 '
+if ikut 6; then
+langkah "6. owner on the copy and Pertamina on the cloud are refused at sign-in"
 py "$ONPREM" <<PY
 $LOGIN
 from frappe.twofactor import get_otpsecret_for_, set_default
@@ -1607,4 +1616,78 @@ JS
 trap gerbang_turun EXIT
 hapus_bengkel
 fi
-printf '\nE2E LULUS: checks %s-10 passed\n' "$MULAI"
+
+# --------------------------------------------------------------------------------------------------------------
+if ikut 12; then
+langkah "12. an SPK with its PDF on the copy -> putaran -> the cloud has it and its file; the owner downloads it there"
+PEMILIK12=pemilik.spk.e2e@contoh.invalid
+hapus_spk() {
+	E2E_HAPUS="$PEMILIK12" py "$CLOUD" <<<"$HAPUS_CLOUD"
+}
+trap 'gerbang_turun; hapus_spk' EXIT
+hapus_spk  # a run that died before its cleanup leaves no owner behind
+py "$ONPREM" <<'PY'
+from frappe.utils import add_days, nowdate
+from bpt import spk
+pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
+al = frappe.db.get_value("Alokasi Tabung", {"plant_floor": pf})
+cek(al, f"no Alokasi Tabung row for {pf} on the copy")
+isi = spk.pdf_contoh("e2e-" + frappe.generate_hash())
+f = frappe.get_doc({"doctype": "File", "file_name": "spk-e2e.pdf", "content": isi, "is_private": 1})
+f.insert(ignore_permissions=True)
+d = frappe.get_doc({
+	"doctype": spk.DT, "alokasi": al, "nomor": "E2E/SPK/" + frappe.generate_hash(length=6), "tanggal": nowdate(),
+	"berlaku_dari": nowdate(), "berlaku_sampai": add_days(nowdate(), 364), "berkas": f.file_url,
+}).insert(ignore_permissions=True)
+frappe.db.commit()
+simpan("spk", [d.name, d.sidik, pf])
+print("on-prem: SPK", d.name, "for", pf, "sidik", d.sidik[:12])
+PY
+putaran
+py "$ONPREM" <<'PY'
+from bpt import spk
+nama = keadaan()["spk"][0]
+s = frappe.db.get_singles_dict("Status Replikasi")
+cek(s.alasan != "spk-gagal", "the SPK push failed (alasan spk-gagal, see bpt.replikasi.log)")
+cek(s.spk_terkirim and frappe.utils.get_datetime(s.spk_terkirim) >= frappe.db.get_value(spk.DT, nama, "modified"), f"spk_terkirim {s.spk_terkirim} is before {nama}")
+print("on-prem: spk_terkirim", s.spk_terkirim)
+PY
+E2E_PEMILIK=$PEMILIK12 py "$CLOUD" <<PY
+$LOGIN
+import hashlib
+import requests
+from frappe.twofactor import get_otpsecret_for_, set_default
+from frappe.utils.password import update_password
+from bpt import peran, spk
+nama, sidik, pf = keadaan()["spk"]
+r = frappe.db.get_value(spk.DT, nama, ["sidik", "plant_floor", "berkas", "diubah_salinan"], as_dict=True)
+cek(r and r.sidik == sidik and r.plant_floor == pf and r.diubah_salinan, f"the cloud lacks {nama} or has it wrong: {r}")
+f = frappe.get_all("File", filters={"attached_to_doctype": spk.DT, "attached_to_name": nama}, fields=["name", "file_url", "is_private"])
+cek(len(f) == 1 and f[0].is_private and f[0].file_url == r.berkas, f"{nama}'s File on the cloud: {f}")
+isi = frappe.get_doc("File", f[0].name).get_content()
+isi = isi.encode() if isinstance(isi, str) else isi
+cek(hashlib.sha256(isi).hexdigest() == sidik, "the cloud's file is not the copy's PDF")
+print("cloud:", nama, "with its private file", r.berkas)
+# the owner of that BPT signs in (password + OTP) and downloads it; Guest gets nothing
+EMAIL, PW = os.environ["E2E_PEMILIK"], frappe.generate_hash(length=20) + "aA1!"
+frappe.get_doc({"doctype": "User", "email": EMAIL, "first_name": "E2E SPK", "send_welcome_email": 0,
+	"user_type": "System User", "roles": [{"role": peran.PEMILIK}]}).insert(ignore_permissions=True)
+peran.atur(EMAIL, frappe.db.get_value("Plant Floor", pf, "company"))
+update_password(EMAIL, PW)
+set_default(f"{EMAIL}_otplogin", 1)  # enrolled, so step 1 returns no QR and step 2 is a real OTP
+rahasia = get_otpsecret_for_(EMAIL)
+frappe.db.commit()
+kode, siapa, pesan = login(frappe.local.site, EMAIL, PW, rahasia)
+cek(kode == 200 and siapa == EMAIL, f"the owner did not sign in on the cloud: {kode} {siapa} {pesan!r}")
+u = login.sesi.get(os.environ["E2E_WEB"] + r.berkas, headers={"Host": frappe.local.site})
+cek(u.status_code == 200 and hashlib.sha256(u.content).hexdigest() == sidik, f"the owner's download: {u.status_code}")
+tamu = requests.Session()
+tamu.trust_env = False
+g = tamu.get(os.environ["E2E_WEB"] + r.berkas, headers={"Host": frappe.local.site})
+cek(g.status_code in (403, 404) and hashlib.sha256(g.content).hexdigest() != sidik, f"Guest's download: {g.status_code}")
+print("cloud: the owner downloaded it (200), Guest", g.status_code)
+PY
+trap gerbang_turun EXIT
+hapus_spk
+fi
+printf '\nE2E LULUS: checks %s-12 passed\n' "$MULAI"

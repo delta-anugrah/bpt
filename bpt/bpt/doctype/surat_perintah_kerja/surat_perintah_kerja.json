@@ -1,0 +1,172 @@
+{
+ "actions": [],
+ "autoname": "SPK-.YYYY.-.#####",
+ "creation": "2026-11-15 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "alokasi",
+  "mor",
+  "plant_floor",
+  "nomor",
+  "tanggal",
+  "berlaku_dari",
+  "berlaku_sampai",
+  "keterangan",
+  "dibatalkan",
+  "alasan_batal",
+  "berkas",
+  "sidik",
+  "diubah_salinan"
+ ],
+ "fields": [
+  {
+   "fieldname": "alokasi",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "BPT",
+   "options": "Alokasi Tabung",
+   "reqd": 1,
+   "read_only_depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fetch_from": "alokasi.mor",
+   "fieldname": "mor",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "MOR",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "alokasi.plant_floor",
+   "fieldname": "plant_floor",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "BPT (data PERTA PAS)",
+   "options": "Plant Floor",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nomor",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Nomor SPK",
+   "length": 140,
+   "reqd": 1
+  },
+  {
+   "fieldname": "tanggal",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Tanggal SPK",
+   "reqd": 1
+  },
+  {
+   "fieldname": "berlaku_dari",
+   "fieldtype": "Date",
+   "label": "Berlaku dari",
+   "reqd": 1
+  },
+  {
+   "fieldname": "berlaku_sampai",
+   "fieldtype": "Date",
+   "label": "Berlaku sampai",
+   "reqd": 1
+  },
+  {
+   "fieldname": "keterangan",
+   "fieldtype": "Small Text",
+   "label": "Keterangan"
+  },
+  {
+   "default": "0",
+   "fieldname": "dibatalkan",
+   "fieldtype": "Check",
+   "label": "Dibatalkan",
+   "no_copy": 1
+  },
+  {
+   "depends_on": "eval:doc.dibatalkan",
+   "fieldname": "alasan_batal",
+   "fieldtype": "Small Text",
+   "label": "Alasan dibatalkan",
+   "mandatory_depends_on": "eval:doc.dibatalkan",
+   "no_copy": 1
+  },
+  {
+   "description": "PDF hasil pindai SPK yang sudah ditandatangani, paling besar 10 MB. Tidak bisa diganti setelah disimpan.",
+   "fieldname": "berkas",
+   "fieldtype": "Attach",
+   "label": "Dokumen SPK (PDF)",
+   "no_copy": 1,
+   "reqd": 1,
+   "read_only_depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "sidik",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Sidik dokumen (SHA-256)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "Waktu ubah SPK di salinan on-prem yang terakhir diterima cloud (replikasi)",
+   "fieldname": "diubah_salinan",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Diubah di salinan",
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-15 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Surat Perintah Kerja",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina MOR",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pemilik BPT"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "tanggal",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "nomor",
+ "track_changes": 1
+}
