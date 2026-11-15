@@ -2281,14 +2281,17 @@ MASSAL_MAKS = 1200  # PCs of one kind per `_uji_massal` run (the load test goes 
 MASSAL_COMMIT = 50  # PCs per commit: a crash leaves a partial run that `_uji_bersihkan` removes
 # a PC folder as `tools/pc_tiruan.py aktivasi` writes it: agen-lokasi's `uji_beban.muat_pc` reads the first four,
 # pc_tiruan's `lapor`/`perpanjang` want all six
+# the BPTs Mesin PCs go to: sample ones only, so an opted-in real cloud never gets machine accounts at a tenant's BPT
+MASSAL_LANTAI = {"bpt_kode": ["is", "set"], "bpt_nonaktif": 0, "bpt_data_contoh": 1}
 BERKAS_MASSAL = ("token", "sertifikat.pem", "kunci.pem", "klien.pem", "rantai.pem", "nama")
 
 
 def _uji_massal(jumlah_mesin: int, jumlah_spbe: int, keluar: str) -> dict:
 	"""Many activated PCs at once for the load test (agen-lokasi `tools/uji_beban.py`), in process: per PC `tambah`
 	then `aktivasi`'s own identity step (`_aktifkan`) with a fresh EC P-256 key and CSR; only the HTTP parts (gate
-	header, failure counters) are skipped. Mesin PCs round robin over the active BPTs, each SPBE PC on its own test
-	SPBE `UJI-B0001`... `keluar` must be a new folder (0700): per PC `mesin-NNN`/`spbe-NNN` (0700) holding
+	header, failure counters) are skipped. Mesin PCs round robin over the active sample BPTs (`bpt_data_contoh` 1;
+	none and jumlah_mesin > 0 is refused), each SPBE PC on its own test SPBE `UJI-B0001`... `keluar` must be a new
+	folder (0700) outside what the web server serves (`pasang._di_publik`): per PC `mesin-NNN`/`spbe-NNN` (0700) holding
 	`BERKAS_MASSAL`, each 0600, as `tools/pc_tiruan.py aktivasi` writes them. Rows and SPBEs are listed beside the bundle for `_uji_bersihkan`. After `_uji_siapkan`.
 	Commits every MASSAL_COMMIT PCs: a crash mid-run rolls back up to 49 PCs made since the last commit, but their
 	credential folders stay under `keluar` (dead credentials: no row or account behind them); a rerun needs a new
@@ -2305,12 +2308,16 @@ def _massal(jumlah_mesin: int, jumlah_spbe: int, keluar: str, folder: str) -> di
 	for n in (jumlah_mesin, jumlah_spbe):
 		assert type(n) is int and 0 <= n <= MASSAL_MAKS, f"jumlah must be an int 0..{MASSAL_MAKS}, not {n!r}"
 	assert jumlah_mesin + jumlah_spbe >= 1, "nothing to make: jumlah_mesin + jumlah_spbe must be 1 or more"
+	from bpt import pasang
+
 	keluar = os.path.abspath(keluar)
 	assert not os.path.lexists(keluar), f"{keluar} exists: give a new folder"
-	lantai = frappe.get_all(
-		"Plant Floor", filters={"bpt_kode": ["is", "set"], "bpt_nonaktif": 0}, order_by="name", pluck="name"
+	# tokens and private keys: a folder nginx serves (sites/<site>/public, sites/assets) would publish them
+	assert not pasang._di_publik(keluar), f"{keluar} is served by the web server: pick a folder outside sites/"
+	lantai = frappe.get_all("Plant Floor", filters=MASSAL_LANTAI, order_by="name", pluck="name")
+	assert lantai or not jumlah_mesin, (
+		"no active sample BPT (bpt_data_contoh 1) with a bpt_kode: run seed_demo, or ask for jumlah_mesin 0"
 	)
-	assert lantai or not jumlah_mesin, "no active Plant Floor with a bpt_kode: run seed_demo or register a bengkel"
 	ca = _muat_ca()
 	rantai_pem = rantai(ca)
 	os.mkdir(keluar, 0o700)
@@ -2406,6 +2413,20 @@ def _uji_massal_cek(folder: str, gerbang: str) -> None:
 	for salah in ((0, 0), (-1, 1), (1, MASSAL_MAKS + 1), (True, 0), ("1", 0)):
 		_harus(lambda s=salah: _massal(*s, keluar, folder), AssertionError)
 	_harus(lambda: _massal(1, 0, folder, folder), AssertionError, "exists")
+	# a folder the web server serves (leak-hunter, follow-ups Task 3): tokens and keys would be public
+	situs_dir = os.path.abspath(frappe.get_site_path(".."))
+	for publik in (frappe.get_site_path("public", "files", "pc-uji"), os.path.join(situs_dir, "assets", "pc-uji")):
+		_harus(lambda p=publik: _massal(0, 1, p, folder), AssertionError, "served by the web server")
+		assert not os.path.lexists(publik), f"a refused run made {publik}"
+	# Mesin PCs go to sample BPTs only; none of them: refused before anything is made (SPBE-only still fine)
+	assert MASSAL_LANTAI.get("bpt_data_contoh") == 1, MASSAL_LANTAI
+	asli = dict(MASSAL_LANTAI)
+	MASSAL_LANTAI["name"] = "Tidak Ada BPT Contoh"
+	try:
+		_harus(lambda: _massal(1, 0, keluar, folder), AssertionError, "no active sample BPT")
+	finally:
+		MASSAL_LANTAI.clear()
+		MASSAL_LANTAI.update(asli)
 	assert not os.path.lexists(keluar), "a refused run must make no folder"
 
 	batas = frappe.local.conf.get("throttle_user_limit")
@@ -2446,6 +2467,8 @@ def _uji_massal_cek(folder: str, gerbang: str) -> None:
 		assert kunci.public_key().public_bytes(*spki) == leaf.public_key().public_bytes(*spki), f"{sub}: key"
 		pc[sub] = frappe._dict(row, sidik=sidik)
 	assert pc["mesin-001"].plant_floor != pc["mesin-002"].plant_floor, "Mesin PCs must spread over the BPTs"
+	for sub in ("mesin-001", "mesin-002"):
+		assert frappe.db.get_value("Plant Floor", pc[sub].plant_floor, "bpt_data_contoh") == 1, f"{sub}: a real BPT"
 	assert (pc["spbe-001"].spbe, pc["spbe-002"].spbe) == ("UJI-B0001", "UJI-B0002"), "one test SPBE per PC"
 	for sub in ("mesin-001", "spbe-001"):
 		frappe.set_user(pc[sub].user)
