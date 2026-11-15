@@ -1271,7 +1271,7 @@ def _check():
 		assert mbd["pf"] not in terlihat, (
 			"an edited Plant Floor permission let an operator see another company's BPT (K2)")
 		frappe.delete_doc("User", cek_edit, force=True, ignore_permissions=True)
-		for kode, s in situs.items():
+		for s in situs.values():
 			lain = [x for x in semua if x != s["pf"]]
 			for user in (s["pemilik"], s["operator"]):
 				frappe.set_user(user)

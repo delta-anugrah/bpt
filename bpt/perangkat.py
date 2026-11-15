@@ -1861,7 +1861,7 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	assert normal_kode("U" * 12) is None and normal_kode("x" * 41) is None and normal_kode(7) is None
 
 	# aktivasi Mesin
-	k_ec, csr_ec = _csr_uji("ec")
+	_, csr_ec = _csr_uji("ec")
 	a = panggil(kode=t.kode.lower().replace("-", " "), jenis="Mesin", csr=csr_ec)
 	kunci_jawab = {"api_key", "api_secret", "sertifikat", "rantai", "nama", "jenis", "sertifikat_sampai"}
 	assert set(a) == kunci_jawab, f"aktivasi answered {set(a)}"

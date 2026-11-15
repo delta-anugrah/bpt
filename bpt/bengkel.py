@@ -40,7 +40,7 @@ import sys
 
 import frappe
 
-from bpt import alokasi, mesin, perangkat, peran, setup, stok, utils
+from bpt import alokasi, mesin, peran, perangkat, setup, stok, utils
 from bpt.replikasi import akun, konfig, mode
 
 KUNCI_SALAH = "bpt_salah"  # response key: the field a validation error belongs to (the bundle reads it)
