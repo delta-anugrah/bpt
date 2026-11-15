@@ -129,8 +129,9 @@ run with `BENCH_CMD="docker compose -f deploy/droplet/docker-compose.yml exec ba
 ## Gerbang replikasi (P4)
 
 The replication gate (spec §6.2 layers 1-3): nginx on its own port `8443` for `sinkron-bpt.smagri.id`, TLS 1.3 with a
-client certificate from our private CA (CRL on), an allowlist of the on-prem laptop's public IP, exactly the five
-`bpt.replikasi.sumber` endpoints (each with its one HTTP method; a `cmd` or `sid` query field 404), and the gate secret
+client certificate from our private CA (CRL on), an allowlist of the on-prem laptop's public IP, exactly the six
+`bpt.replikasi.sumber` endpoints (each with its one HTTP method and body limit, 2m except `spk`'s 12m for one SPK PDF;
+a `cmd` or `sid` query field 404), and the gate secret
 sent upstream; the app's layer 0 refuses the rest nginx cannot see (a `cmd` or `sid` in the body). The same run
 hardens the demo-bpt vhost (real client IP from Cloudflare only, replication and machine paths and `cmd` queries
 naming them 404, `Authorization` 403). `nginx-bpt.sh` writes both into

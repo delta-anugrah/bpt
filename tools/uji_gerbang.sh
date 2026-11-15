@@ -184,10 +184,23 @@ for metode in PUT DELETE POST; do
 done
 minta "${SERT[@]}" "$BASE${SUMBER}alokasi"
 harap "metode GET alokasi" 403
+minta "${SERT[@]}" "$BASE${SUMBER}spk"
+harap "metode GET spk" 403
 
 head -c 3145728 /dev/zero >"$BESAR"
 minta "${SERT[@]}" -H 'Content-Type: application/octet-stream' --data-binary "@$BESAR" "$BASE${SUMBER}alokasi"
 harap "badan 3 MB" 413
+if [ "$GEMA" = 1 ]; then
+	# spk's own limit is 12m (one PDF of at most 10 MB): 3 MB reaches the upstream there
+	minta "${SERT[@]}" -H 'Content-Type: application/octet-stream' --data-binary "@$BESAR" "$BASE${SUMBER}spk"
+	harap "badan 3 MB spk" 200
+fi
+head -c 13631488 /dev/zero >"$BESAR"
+minta "${SERT[@]}" -H 'Content-Type: application/octet-stream' --data-binary "@$BESAR" "$BASE${SUMBER}spk"
+harap "badan 13 MB spk" 413
+
+# limit_req (5r/s, burst 20) counts every request above: let the bucket refill so the calls that must pass get no 429
+sleep 4
 
 if [ "$GEMA" = 1 ]; then
 	# %74arik is `tarik`: the upstream must still see the fixed path, and none of the forged headers

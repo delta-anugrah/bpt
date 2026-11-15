@@ -42,12 +42,73 @@ def tolak_tulis(doc, method=None, *args, **kwargs):
 		frappe.throw(TOLAK, frappe.PermissionError)
 
 
+TOLAK_URL = "Berkas tidak ditemukan atau Anda tidak berhak membukanya."
+TOLAK_PUBLIK = "Berkas ini dipakai bersama berkas lain dan tidak bisa dijadikan publik."
+
+
+def jaga_url(doc) -> None:
+	"""A File row is a download key: Frappe serves a private file to whoever may read any row on its URL (owner ==
+	user, or the document it hangs on). So a caller may point a row at a local file (`file_url` on insert, or a
+	changed one) only when it can already download that URL, and may make a row public only when no other row shares
+	its file (`handle_is_private_changed` moves the file on disk for every row with its content). Before Frappe's
+	own `before_insert`, whose content dedupe and disk read would hide the URL the caller sent. Administrator,
+	System Managers and `frappe.flags.bpt_replikasi` pass; a Frappe flow copying a row the caller can read
+	(library file, amend, Communication, `attach_files_to_document` on a readable file) passes the check itself."""
+	from urllib.parse import unquote
+
+	from frappe.core.doctype.file.utils import find_file_by_url
+
+	user = frappe.session.user
+	if frappe.flags.bpt_replikasi or user == "Administrator" or "System Manager" in frappe.get_roles(user):
+		return
+	lama = None if doc.is_new() else frappe.db.get_value("File", doc.name, ["file_url", "is_private"], as_dict=True)
+	url = unquote(doc.file_url or "")
+	situs = frappe.utils.get_url()
+	if situs and url.startswith(situs):  # File.validate_remote_file turns these into local URLs
+		url = url[len(situs) :]
+	lokal = url and not url.startswith(("http://", "https://"))
+	if lokal and (lama is None or url != unquote(lama.file_url or "")):
+		# `/files/../../private/files/x` with is_private 1 passes Frappe's own path check: only plain URLs
+		tersembunyi = url.startswith("/private/") or frappe.utils.cint(doc.is_private)
+		# Frappe never makes subfolders, and `handle_is_private_changed` moves the file named by the URL's last part:
+		# `/files/x/<another's file>` with is_private 1 -> 0 would move that private file to public (re-hunt 2026-11-15)
+		datar = os.path.dirname(url) in ("/files", "/private/files")
+		if os.path.normpath(url) != url or not datar or (tersembunyi and not find_file_by_url(url)):
+			frappe.throw(TOLAK_URL, frappe.PermissionError)
+	if (
+		lama
+		and frappe.utils.cint(lama.is_private) != frappe.utils.cint(doc.is_private)
+		and (doc.file_url or "") != (lama.file_url or "")
+	):
+		frappe.throw(TOLAK_URL, frappe.PermissionError)  # a new URL and a move on disk in one save: never
+	if lama and frappe.utils.cint(lama.is_private) and not frappe.utils.cint(doc.is_private):
+		hash_ = doc.content_hash or ""
+		if frappe.db.sql(
+			"select 1 from `tabFile` where name != %s and (file_url = %s or (%s != '' and content_hash = %s)) limit 1",
+			(doc.name, lama.file_url or "", hash_, hash_),
+		):
+			frappe.throw(TOLAK_PUBLIK, frappe.PermissionError)
+
+
 class BerkasKunci(File):
 	"""`override_doctype_class` of File: Frappe has no `before_delete` event, and File's own `on_trash` removes the
-	file from disk before any `doc_events` hook runs (a rollback does not bring it back). Refuse first."""
+	file from disk before any `doc_events` hook runs (a rollback does not bring it back). Refuse first. Also the
+	download-key guard `jaga_url`, before Frappe's own `before_insert` and `validate`."""
+
+	def before_insert(self):
+		jaga_url(self)
+		super().before_insert()
+
+	def validate(self):
+		if not self.is_new():
+			jaga_url(self)
+		super().validate()
 
 	def on_trash(self):
+		from bpt import spk
+
 		tolak_tulis(self, "on_trash")
+		spk.jaga_berkas(self, "on_trash")  # an SPK's PDF (bpt/spk.py)
 		super().on_trash()
 
 

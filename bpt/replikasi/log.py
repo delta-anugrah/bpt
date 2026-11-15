@@ -412,6 +412,19 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"_check puts back the Alokasi Tabung rows its push changed; Alokasi Tabung tidak di REPLIKA",
 	),
+	("bpt/replikasi/sumber.py", "frappe.db.set_value(spk.DT,"): (
+		1,
+		"spk: the copy's push updates an SPK's metadata on the cloud; Surat Perintah Kerja is not replicated (skema)",
+	),
+	("bpt/replikasi/sumber.py", "frappe.db.delete(spk.DT,"): (
+		1,
+		"_check drops its SPK-CEK rows; Surat Perintah Kerja is not replicated (skema)",
+	),
+	("bpt/replikasi/salinan.py", "frappe.db.set_value(DT,"): (
+		5,
+		"_check_spk stamps modified, a bad nomor and a wrong sidik on its SPKs; Surat Perintah Kerja is not"
+		" replicated; rolled back",
+	),
 	("bpt/setup.py", "frappe.db.bulk_insert(doctype,"): (1, "_bulk: logs its rows right after"),
 	("bpt/setup.py", 'frappe.db.bulk_update("Retest Tabung"'): (
 		1,

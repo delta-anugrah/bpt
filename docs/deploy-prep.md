@@ -22,6 +22,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   `character-set-client-handshake=FALSE`.
 - Reachable from the app host only, never the internet. Root password in a secret store, not in the repo.
 - Backups: `bench --site <site> backup --with-files` on a schedule, copied off the server, and a restore tested once.
+  The Surat Perintah Kerja PDFs are private files, so only `--with-files` keeps them; a cloud restored from an old
+  backup gets missing SPKs and their PDFs back from the copy's daily full SPK push.
 
 ## System packages
 
@@ -49,7 +51,10 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   and operators would list Pertamina's registered rows), the permission overrides (Frappe's forgot-password and
   `update_password` overrides included: stale, they reopen the reset path on the cloud and the copy), the User
   Permission `validate`/`on_update` hooks (`peran.jaga_izin`, `peran.ubah`: the owner-made account's fence and the
-  re-scope on edit silently drop) and the sign-in hooks (CLAUDE.md, Commands).
+  re-scope on edit silently drop), the Surat Perintah Kerja hooks (`spk.kondisi`/`boleh`, File's `spk.kondisi_berkas`,
+  `spk.cek_tulis`, File's `spk.jaga_berkas`, Alokasi Tabung's `on_update` `spk.ikut_alokasi`: stale, an owner or
+  operator lists or downloads another BPT's SPK, and the cloud accepts SPK writes) and the sign-in hooks (CLAUDE.md,
+  Commands).
 - Scheduler on (`bench --site <site> enable-scheduler`): `stok.tutup_kemarin` closes each day's stock at night.
 
 ## Live update (BPT Live without refresh)
@@ -245,7 +250,8 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   Without layers 1-3 the `X-BPT-*` headers can be forged and the only guard left is the API key plus the gerbang.
   The gate secret's include is `set $bpt_gerbang "<48 hex>";`; the cloud's `bpt_replikasi_gerbang` holds the same value.
   The nginx `location =` allow-list must hold every method of `replikasi.sumber.METODE`: `tarik`, `ringkasan`,
-  `daftar`, `ambil` and `alokasi` (POST: the copy's Alokasi push, the one write into the cloud).
+  `daftar`, `ambil`, `alokasi` and `spk` (both POST: the copy's Alokasi and SPK pushes, the only writes into the
+  cloud). `spk`'s location takes a body up to 12m (one SPK PDF of at most 10 MB plus its rows); the others 2m.
 - After a cloud database restore from a backup, delete the Redis keys `bpt_replikasi_kursor:*` and plan a full
   on-prem resync: the log numbers go back, and `tarik` answers 417 "Kursor di depan sumber" to a cursor ahead or to
   a cursor whose log row has another fingerprint (`tanda`: the copy echoes the name and `creation` of the row at its
@@ -295,7 +301,8 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
 - **Copy processes:** the scheduler must run (`putaran_terjadwal` fires every minute) and a worker must serve the
   `long` queue (`cocok.malam` daily, `cocok.penuh` weekly).
 - **Copy egress:** the only outbound traffic is mTLS HTTPS to the cloud replication host (through the optional proxy), which
-  must allow exactly the 5 methods `tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi`. No Anthropic egress (the Asisten is off
+  must allow exactly the 6 methods `tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi`, `spk`, with a request body
+  limit of at least 12 MB (an SPK push carries one PDF). No Anthropic egress (the Asisten is off
   on the copy). The only other outbound is the internal SMTP for OTP enrolment.
 - **Salinan (on-prem copy):** the replicated DocTypes are read-only for everyone (`replikasi.kunci`), and there is no
   Asisten, stock, DO or sign-up (Website Settings `disable_signup` is set by migrate); `seed_demo` is refused. After

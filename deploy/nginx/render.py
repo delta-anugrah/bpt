@@ -27,7 +27,8 @@ tools/uji_gerbang.sh can see what the gate sends upstream. Render it once per ng
 `--hulu http://127.0.0.1:8099` instead.
 
 METODE is read from bpt/replikasi/sumber.py (the source of truth); the renderer exits 2 when it is not exactly the
-five names below or when tools/gerbang_dev.py's copy differs. `periksa` renders everything with dummy values and
+six names below or when tools/gerbang_dev.py's copy differs. Each `location =` carries its own
+`client_max_body_size` (UKURAN_BADAN: `spk` 12m for its PDF, the rest the server's 2m). `periksa` renders everything with dummy values and
 asserts the pinned decisions. Standard library only; Python 3.9+ (it runs on the droplet)."""
 
 import argparse
@@ -41,7 +42,9 @@ REPO = DI_SINI.parent.parent
 SUMBER_PY = REPO / "bpt" / "replikasi" / "sumber.py"
 GERBANG_DEV_PY = REPO / "tools" / "gerbang_dev.py"
 AWALAN = "bpt.replikasi.sumber."
-METODE_SAH = ("tarik", "ringkasan", "daftar", "ambil", "alokasi")
+METODE_SAH = ("tarik", "ringkasan", "daftar", "ambil", "alokasi", "spk")
+UKURAN_SERVER = "2m"  # the server block's client_max_body_size
+UKURAN_BADAN = {"spk": "12m"}  # per location; every other method keeps UKURAN_SERVER
 GEMA = "127.0.0.1:8099"
 EMPAT_KOSONG = tuple(
 	f'proxy_set_header {h} "";'
@@ -117,7 +120,7 @@ def http_metode() -> dict:
 
 
 def metode() -> tuple:
-	"""The five method names from sumber.py, checked against the pinned list and gerbang_dev.py's copy."""
+	"""The six method names from sumber.py, checked against the pinned list and gerbang_dev.py's copy."""
 	dari_sumber = _metode_dari(SUMBER_PY, AWALAN)
 	if sorted(dari_sumber) != sorted(METODE_SAH) or len(set(dari_sumber)) != len(dari_sumber):
 		raise Tolak(f"METODE di {SUMBER_PY} bukan tepat {METODE_SAH}: {dari_sumber}")
@@ -182,7 +185,13 @@ def replikasi(host: str, port: int, situs: str, hulu: str, dir_: str, gema: bool
 	if not m:
 		raise Tolak("bpt-replikasi.conf.in: bagian @ULANG@ ... @ULANG_SELESAI@ tidak ditemukan")
 	http = http_metode()
-	lokasi = "".join(m.group(1).replace("@METODE@", nama).replace("@HTTP@", http[nama]) for nama in daftar)
+	lokasi = "".join(
+		m.group(1)
+		.replace("@METODE@", nama)
+		.replace("@HTTP@", http[nama])
+		.replace("@BADAN@", UKURAN_BADAN.get(nama, UKURAN_SERVER))
+		for nama in daftar
+	)
 	teks = teks[: m.start()] + lokasi + teks[m.end() :]
 	teks = _isi(
 		teks,
@@ -248,7 +257,7 @@ def periksa() -> int:
 			gagal.append(apa)
 
 	daftar = metode()
-	cek(tuple(sorted(daftar)) == tuple(sorted(METODE_SAH)), "METODE sumber.py = gerbang_dev.py = lima nama")
+	cek(tuple(sorted(daftar)) == tuple(sorted(METODE_SAH)), "METODE sumber.py = gerbang_dev.py = enam nama")
 
 	d = "/etc/nginx/bpt"
 	r = replikasi("replikasi.contoh.test", 8443, "situs.contoh.test", "http://127.0.0.1:8090", d)
@@ -268,15 +277,16 @@ def periksa() -> int:
 	lok = _blok(r, "location")
 	persis = sorted(k for k, _ in lok if k.startswith("location ="))
 	harap = sorted(f"location = /api/method/{AWALAN}{n}" for n in METODE_SAH)
-	cek(persis == harap, "replikasi: tepat lima `location =` (tarik, ringkasan, daftar, ambil, alokasi)")
+	cek(persis == harap, "replikasi: tepat enam `location =` (tarik, ringkasan, daftar, ambil, alokasi, spk)")
 	cek(
 		sorted(k for k, _ in lok) == sorted([*harap, "location /"]),
 		"replikasi: selain itu hanya `location /`",
 	)
 	http = http_metode()
 	cek(
-		http == {"tarik": "GET", "ringkasan": "GET", "daftar": "GET", "ambil": "GET", "alokasi": "POST"},
-		"sumber.py: tarik/ringkasan/daftar/ambil GET, alokasi POST",
+		http
+		== {"tarik": "GET", "ringkasan": "GET", "daftar": "GET", "ambil": "GET", "alokasi": "POST", "spk": "POST"},
+		"sumber.py: tarik/ringkasan/daftar/ambil GET, alokasi/spk POST",
 	)
 	pola_kueri = 'if ($args ~* "(^|[&;])((c|%63)(m|%6d)|(s|%73)(i|%69))(d|%64)(=|[&;]|$)") {'
 	cocok_kueri = re.compile(pola_kueri[pola_kueri.index('"') + 1 : pola_kueri.rindex('"')], re.I)
@@ -309,6 +319,11 @@ def periksa() -> int:
 		cek(
 			f"limit_except {http[n]} {{" in b and "deny all;" in b,
 			f"replikasi {n}: limit_except {http[n]} saja",
+		)
+		ukuran = "12m" if n == "spk" else "2m"
+		cek(
+			[x for x in b if x.startswith("client_max_body_size")] == [f"client_max_body_size {ukuran};"],
+			f"replikasi {n}: client_max_body_size {ukuran}",
 		)
 		cek(
 			pola_kueri in b and "rewrite ^ /.tolak last;" in b,

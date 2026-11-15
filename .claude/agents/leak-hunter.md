@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, mesin.py, bengkel.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, mesin.py, bengkel.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -16,7 +16,9 @@ A leak is any request through which a role gets data outside its scope (`.claude
   Asisten, write Alokasi (Pertamina every row, a MOR user its MOR's), and read no stock, DOs, customers, station or
   downtime screens (stations only through a BPT: `api.twin_snapshot`, Status Stasiun, `kendali_twin`). Owners and
   operators read only their own BPT's Alokasi row; Pertamina's registered list (`bpt/terdaftar.json`) goes only to
-  Pertamina, a MOR user (its MOR) and System Managers.
+  Pertamina, a MOR user (its MOR) and System Managers. Surat Perintah Kerja (`bpt/spk.py`): Pertamina reads and
+  uploads every BPT's, a MOR user its MOR's, an owner reads and downloads its own BPTs' only, an operator and Guest
+  nothing (no row, no PDF, no count).
 
 Also a leak: reaching a blocked module (`.claude/rules/blokir.md`), Asisten BPT writing anything
 (`.claude/rules/asisten.md`), or an error, dialog or 500 that shows another company's data.
@@ -135,11 +137,22 @@ Check every change against the bypass classes found so far:
     reads); `aktifkan(1)` or `ganti_kunci` re-enabling an account disabled on purpose (only `User.bpt_nonaktif_bengkel`
     marked ones come back; a disabled machine is refused a rotation); `Alokasi Tabung.nonaktif` at permlevel 0 (Pertamina
     could flip it). `akun.cek_login`/`tolak_sesi` refuse an owner or operator of a deactivated bengkel (defense in depth).
+21. Private files as download keys (SPK leak hunt 2026-11-15, `.claude/rules/peran.md`, SPK scope): Frappe serves a
+    private file to whoever owns ANY File row on its URL or may read the document a row hangs on. So a File row created
+    by a bare `file_url` (`upload_file` without a file part, `frappe.client.insert`, a crafted `/files/../private/...`
+    or `./` path) piggybacks another user's private file; a row moved onto another URL or made public moves the shared
+    file (a subfolder URL `/files/x/<another's file>` with is_private 1 -> 0 makes Frappe move that private file to
+    public). `kunci.jaga_url` (via `BerkasKunci`) must keep refusing those unless the caller can already download the
+    URL, refuse non-flat URLs and a `file_url` change together with an `is_private` change; `spk.jaga_berkas` refuses
+    any second row on an SPK's URL or content, and a File attached to an SPK the caller cannot write. The File list by `attached_to_doctype`
+    (Frappe lets every row attached to a readable DocType through) must hold to `spk.kondisi_berkas`. A new private
+    document type needs the same: its `has_permission` is its download fence, and its File rows need a list condition.
+    Also a count is data: `get_open_count`'s `items` (`peran._hitung_boleh`) must drop DocTypes the user may not read.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back), `bpt.bengkel._check` (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi`) are also worth
-running. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.sumber._check_gerbang` (layer 0: a `cmd` or `sid` riding a gate path), `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spk._check` and `bpt.replikasi.salinan._check_spk` (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi` and `sumber.spk`) are also worth
+running; `node tools/spk_desk.mjs` replays the SPK bypasses in real Desk. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.sumber._check_gerbang` (layer 0: a `cmd` or `sid` riding a gate path), `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to
 run rather than running them yourself.

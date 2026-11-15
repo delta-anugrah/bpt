@@ -48,8 +48,14 @@ on_session_creation = ["bpt.replikasi.akun.cek_login"]
 # (.claude/rules/replikasi.md)
 before_login = ["bpt.replikasi.akun.pasang_2fa"]
 # Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through
-permission_query_conditions = {"Alokasi Tabung": "bpt.alokasi.kondisi"}
-has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh"}
+# Surat Perintah Kerja follows the same scope, minus operators (bpt/spk.py); its `boleh` is also the PDF's download fence
+# File: Frappe lists every File attached to a readable DocType; an SPK's only for who may read that SPK (spk.kondisi_berkas)
+permission_query_conditions = {
+	"Alokasi Tabung": "bpt.alokasi.kondisi",
+	"Surat Perintah Kerja": "bpt.spk.kondisi",
+	"File": "bpt.spk.kondisi_berkas",
+}
+has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh", "Surat Perintah Kerja": "bpt.spk.boleh"}
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
 	"frappe.desk.form.linked_with.get": "bpt.blokir.terhubung",
@@ -148,7 +154,24 @@ doc_events = {
 	},  # its package (bpt_paket): owners and operators gain or lose Paket Max
 	# on the cloud the copy owns the figures (§6.6): only the replication push changes them (on_update too:
 	# `ignore_validate` skips validate)
-	"Alokasi Tabung": {"validate": "bpt.alokasi.cek_tulis", "on_update": "bpt.alokasi.cek_tulis"},
+	# spk.ikut_alokasi: an SPK's plant_floor and mor follow its row (a System Manager may change them on the form)
+	"Alokasi Tabung": {
+		"validate": "bpt.alokasi.cek_tulis",
+		"on_update": ["bpt.alokasi.cek_tulis", "bpt.spk.ikut_alokasi"],
+	},
+	# the copy owns SPKs: on the cloud only the push writes one; outside tunggal nobody deletes one (bpt/spk.py)
+	"Surat Perintah Kerja": {
+		"validate": "bpt.spk.cek_tulis",
+		"on_update": "bpt.spk.cek_tulis",
+		"on_trash": "bpt.spk.cek_tulis",
+	},
+	# a File attached to an SPK: refused on the cloud, and a saved SPK's PDF stays (on_trash: kunci.BerkasKunci)
+	"File": {
+		"before_insert": "bpt.spk.jaga_berkas",
+		"before_validate": "bpt.spk.jaga_berkas",
+		"validate": "bpt.spk.jaga_berkas",
+		"on_update": "bpt.spk.jaga_berkas",
+	},
 	# DO per tabung (bpt/pengiriman.py)
 	"Delivery Note": {
 		"validate": "bpt.pengiriman.validate",
@@ -162,8 +185,12 @@ doctype_js = {
 	"Alokasi Tabung": "public/js/alokasi_tabung.js",
 	"Stock Entry": "public/js/stock_entry.js",
 	"User": "public/js/user.js",
+	"Surat Perintah Kerja": "public/js/surat_perintah_kerja.js",
 }
-doctype_list_js = {"Warehouse": "public/js/warehouse_list.js"}
+doctype_list_js = {
+	"Warehouse": "public/js/warehouse_list.js",
+	"Surat Perintah Kerja": "public/js/surat_perintah_kerja_list.js",
+}
 
 # Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py). Every minute the on-prem
 # copy pulls from the cloud (bpt/replikasi/salinan.py); daily and weekly it reconciles with it on

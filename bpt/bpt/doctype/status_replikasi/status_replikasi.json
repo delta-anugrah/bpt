@@ -17,6 +17,8 @@
   "rekaman_total",
   "alokasi_terkirim",
   "alokasi_penuh",
+  "spk_terkirim",
+  "spk_penuh",
   "izin_arsip",
   "arsip_harian",
   "arsip_ditahan"
@@ -102,6 +104,18 @@
    "read_only": 1
   },
   {
+   "fieldname": "spk_terkirim",
+   "fieldtype": "Datetime",
+   "label": "SPK terkirim",
+   "read_only": 1
+  },
+  {
+   "fieldname": "spk_penuh",
+   "fieldtype": "Date",
+   "label": "SPK penuh",
+   "read_only": 1
+  },
+  {
    "fieldname": "izin_arsip",
    "fieldtype": "Small Text",
    "label": "Izin arsip",
@@ -122,7 +136,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-28 13:30:00.000000",
+ "modified": "2026-11-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Status Replikasi",

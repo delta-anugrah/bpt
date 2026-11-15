@@ -121,6 +121,9 @@ def sinkron() -> int:
 	for t in terdaftar():
 		if lipat_nama(t["nama"]) not in ada:
 			tambah(t["nama"], f"MOR {t['mor']}")
+	from bpt import spk  # spk imports this module
+
+	spk.ikut_alokasi()  # the set_value above skipped doc_events: SPKs follow their row's new link or MOR
 	return baru
 
 
@@ -309,7 +312,8 @@ def _check_mode(kosong=False):
 	from bpt import hooks, setup
 	from bpt.replikasi import konfig_uji
 
-	pasang = {"validate": "bpt.alokasi.cek_tulis", "on_update": "bpt.alokasi.cek_tulis"}
+	# on_update also carries spk.ikut_alokasi (an SPK follows its Alokasi row's MOR and Plant Floor)
+	pasang = {"validate": "bpt.alokasi.cek_tulis", "on_update": ["bpt.alokasi.cek_tulis", "bpt.spk.ikut_alokasi"]}
 	assert hooks.doc_events.get(DT) == pasang, hooks.doc_events.get(DT)
 	aktif = frappe.get_hooks("doc_events").get(DT, {})
 	assert all("bpt.alokasi.cek_tulis" in aktif.get(e, []) for e in pasang), (

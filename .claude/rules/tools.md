@@ -47,6 +47,15 @@ ports) or fix the script.
   into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3; Pemilik MBD straight into its BPT; Operator
   SMD; then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
   `out/peta_desk_*.jpg`.
+- `node spk_desk.mjs`: Surat Perintah Kerja in real Desk on bpt.localhost (mode tunggal; needs `bench start`, migrate,
+  seed_demo; bench-made sessions like `bench browse`). A MOR 1 SPK (MBD) is made through bench first; then Pertamina
+  fills a new SMD SPK and uploads its PDF through the Attach dialog (no public toggle; saved private with a 64-hex
+  `sidik`, the PDF read only afterwards); `mor3` lists MOR 3's only; `pemilik.smd` lists and opens its own (read only),
+  downloads its PDF (200), gets 403 on the MBD PDF, also after an `upload_file` with that bare `file_url` (refused),
+  and its File list (`attached_to_doctype` SPK) shows its own SPK's file only; `operator.smd` has no SPK read in boot
+  or sidebar item, its list API and its BPT's PDF answer 403, and `get_open_count` on the Alokasi row (with
+  `items` naming SPK) returns no SPK count. Fails on any dialog, console error or 4xx/5xx of its pages. Deletes its SPKs (nomor
+  `UJI-SPK-DESK…`), their files and sessions at the end. Stills to `out/spk_*.jpg`.
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate, `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), faked voice in and out, mute, `bicara` sent as 0 for a typed question and 1 for a spoken one (only a spoken one is summarized and gets a voice token), a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, "download pdf" after Percakapan baru refused, a spoken "… download pdf" and "download excel" downloading only when the voice ends (`LOG.pemutar`, `bpt.suara.ucapan_unduh` stubbed), BPT Live placement, phone width, map moves to `perintah`, `buka` to
   `route_options` + `set_route` after the answer; `?tts=ok|gagal&tunda=<ms>` stubs `bpt.suara.ucap`: the answer's
@@ -97,7 +106,8 @@ ports) or fix the script.
   [--ip <addr>] [--izin]` (P4): the gate's negative and header checks against any base URL (local or the droplet): no
   certificate, another CA, expired, revoked (400 each), TLS 1.2 (curl 35), other paths incl. encoded and dotted (404),
   a `cmd` or `sid` query field in any case or percent-encoding (404), PUT/DELETE/POST on `tarik` and GET on `alokasi`
-  (403), 3 MB body (413), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers the
+  and `spk` (403), 3 MB body on `alokasi` (413), 13 MB on `spk` (413; its own limit is 12m), with `--gema` 3 MB on
+  `spk` (200), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers the
   upstream sees and the copy's own GET/POST still passing with their query, and with `--utama` the main vhost
   (replication and machine paths 404, `/?cmd=bpt.replikasi…`/`bpt.mesin…` 404, `Authorization` 403, with `--gema` every
   `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist checks (403 on a gate
@@ -110,7 +120,8 @@ ports) or fix the script.
   without an Authority Key Identifier), keys and the gate secret `gerbang` 0600, prints the client certificate's
   SHA-256 (`sidik`); it refuses a folder inside a git repo or an existing CA. `gerbang_dev.py` stands in for nginx
   (stdlib only): listens on 127.0.0.1 only, TLS with a client certificate from that CA required, forwards only
-  `/api/method/bpt.replikasi.sumber.<tarik|ringkasan|daftar|ambil|alokasi>` to `--ke` with `--host`, overwrites
+  `/api/method/bpt.replikasi.sumber.<tarik|ringkasan|daftar|ambil|alokasi|spk>` to `--ke` with `--host` (a body
+  above `BODY_MAKS` 2 MB is 413, `BODY_MAKS_METODE` 12 MB for `spk`, like nginx), overwrites
   `X-BPT-Gerbang`, `X-BPT-Sertifikat` (escaped PEM) and `X-BPT-IP` (the peer) and drops `X-Forwarded-*`,
   `X-Real-IP`, `Cookie` (like nginx's `Cookie ""`) and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
   needs the MariaDB root password; `--db-host 127.0.0.1 --db-port 3307`, how: `/setup-bench` section 6):
@@ -118,7 +129,7 @@ ports) or fix the script.
   (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
   (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
   folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
-  `uji` starts its own gate and runs the ten checks, stopping at the first failure (exit 1): initial load with equal
+  `uji` starts its own gate and runs checks 1-10 and 12, stopping at the first failure (exit 1): initial load with equal
   counts and a clean 35-day `cocokkan`; a Workstation status, a Workstation Type rename (and back) and a DO submit and
   cancel follow; a deleted retest is archived; an Alokasi edit reaches the cloud with its `modified` unchanged; gate
   down gives Gagal with a ~60 s backoff and recovery; an owner on the copy and a Pertamina user on the cloud (roles
@@ -155,7 +166,13 @@ ports) or fix the script.
   Cleanup (also on failure, and before the run): the accounts, then the bengkel on the copy (flag `bpt_replikasi`,
   deleted not archived: 18 Workstations would trip the archive brake) and on the cloud (retests, cylinders, machine,
   Workstations, Plant Floor, Company and its gudang; the registered PT's Alokasi row put back unlinked), `bpt_mesin` 0,
-  the files. About 2 minutes. `MULAI=6` starts at a later check.
+  the files. Check 12, the SPK push (spec 2026-11-15): Administrator on the copy saves a Surat Perintah Kerja for SMD
+  with a private PDF, `putaran` (the row answers `perlu_berkas`, then goes with its file), the copy's `spk_terkirim`
+  passes the SPK's `modified` and alasan is not `spk-gagal`; the cloud holds the SPK under the same name and `sidik`
+  with one private File whose content hashes to it; a throwaway SMD owner (`peran.atur`, password + OTP through the
+  shared `login` helper) downloads the file over HTTP (200, same SHA-256), Guest gets 403/404. The owner goes at the
+  end (also on failure, and before the run); the SPK stays on both sites. `login` is defined outside check 6, so
+  `MULAI=12` runs check 12 alone. About 2 minutes. `MULAI=6` starts at a later check.
   `GERBANG=nginx` (default `dev`) puts the real nginx of `nginx_lokal.sh` (Docker, container `bpt-nginx-uji`, removed on
   exit; check 5's gate down and up removes the container and creates it again, re-rendering the config and running
   `nginx -t` each time) in place of `gerbang_dev.py`, over a `ca_replikasi.sh` folder
