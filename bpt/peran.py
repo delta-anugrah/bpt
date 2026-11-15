@@ -236,6 +236,14 @@ LAPORAN = ("frappe.desk.query_report.run", "frappe.desk.query_report.export_quer
 STOK = ("Stock Projected Qty", "Stock Ledger", "Stock Balance")  # rows have no Company column: Frappe's row filter lets
 # another company's rows through, so the company filter itself is held to the user's own
 TOLAK = "Tidak diizinkan untuk BPT Anda."
+# single-record reads and permission probes: a child row named here is judged by its parent DocType alone (Frappe's
+# has_child_permission finds no parent_doc on a name or a row loaded on its own), so a Delivery Note reader read
+# another BPT's Delivery Note Item by name (leak hunt 2026-11-14). Desk reads child rows only through the parent.
+ANAK_METODE = {
+	"frappe.client.get", "frappe.client.has_permission", "frappe.client.get_doc_permissions",
+	"frappe.desk.form.load.getdoc", "frappe.desk.form.load.get_docinfo", "frappe.realtime.has_permission",
+}
+ANAK_API = {"read_doc", "copy_doc"}  # /api/resource/<dt>/<name>, /api/v2/document/<dt>/<name>[/copy]
 
 
 def boleh(doctype, ptype="read", doc=None, user=None) -> bool:
@@ -254,7 +262,7 @@ def saring(*args, **kwargs):
 	stock or other tenants without a permission check are refused."""
 	if not getattr(frappe.local, "request", None) or _bebas(frappe.session.user):
 		return
-	from bpt.blokir import dalam, panggilan
+	from bpt.blokir import _docs, dalam, panggilan
 
 	fd, user = frappe.form_dict, frappe.session.user
 	kind, nama, args = panggilan()  # resolved as Frappe will run it: no spelling of the path slips past
@@ -284,6 +292,14 @@ def saring(*args, **kwargs):
 		# a doctype room's list_update carries every record's name and who saved it, of every BPT
 		if any(frappe.permissions.get_user_permissions(user).get(dt) for dt in DIATUR):
 			frappe.throw(TOLAK, frappe.PermissionError)
+	anak = []
+	if method in ANAK_METODE:
+		# every candidate: get_docinfo judges `doc` even when `doctype` names a parent
+		anak = [fd.get("doctype"), *(d.get("doctype") for d in _docs())]
+	elif kind == "api" and nama in ANAK_API:
+		anak = [args.get("doctype")]
+	if any(dt and frappe.is_table(str(dt)) for dt in anak):
+		frappe.throw(TOLAK, frappe.PermissionError)
 	# a document's methods (e.g. Plant Floor.make_stock_entry fills any warehouse's qty) need write permission, also
 	# through REST: /api/v2/document/<dt>/<name>/method/<m>, and v1's run_method (GET runs it with read only)
 	doc = None
@@ -306,7 +322,11 @@ def saring(*args, **kwargs):
 		dt = fd.get("doctype") or fd.get("doc")
 		names = fd.get("name")
 		names = json.loads(names) if isinstance(names, str) and names.startswith("[") else [names]
-		if dt and any(n and not boleh(dt, "read", doc=n) for n in names):
+		# a child row is judged by its parent DocType alone (boleh with a name has no parent_doc), so a Delivery Note
+		# reader printed another company's Delivery Note Item: no print of a table at all (leak hunt 2026-11-14)
+		if any(frappe.is_table(str(t)) for t in _dt_cetak(fd)) or (
+			dt and any(n and not boleh(dt, "read", doc=n) for n in names)
+		):
 			if path == "/printview":  # a page: Frappe's 404, as blokir answers, not its error page with the traceback
 				from frappe.website.page_renderers.not_found_page import NotFoundPage
 				from werkzeug.exceptions import HTTPException
@@ -333,6 +353,23 @@ def _hitung_boleh(doctype: str, items) -> list[str]:
 	if not isinstance(items, list):
 		return []
 	return [d for d in items if isinstance(d, str) and frappe.db.exists("DocType", d) and boleh(d, "read")]
+
+
+def _dt_cetak(fd) -> list:
+	"""Every DocType a print request names: `doctype`, `doc`, a JSON doc's `doctype` and each key of
+	download_multi_pdf's dict form {doctype: [names]}."""
+	hasil = []
+	for v in (fd.get("doctype"), fd.get("doc")):
+		if isinstance(v, str) and v.lstrip().startswith("{"):
+			try:
+				v = json.loads(v)
+			except ValueError:
+				pass
+		if isinstance(v, dict):
+			hasil += [v.get("doctype"), *v]
+		elif v:
+			hasil.append(v)
+	return [t for t in hasil if t]
 
 
 def _tanpa_cakupan_saya(user: str) -> bool:
@@ -575,6 +612,128 @@ def tanpa_cakupan() -> list[str]:
 		for u, rs in roles.items()
 		if u != "Administrator" and kosong(u, rs) and frappe.db.get_value("User", u, "enabled")
 	)
+
+
+def _cek_anak(minta):
+	"""A child row read on its own (leak hunt 2026-11-14): Frappe's has_child_permission judged it by the parent
+	DocType only, so any Delivery Note or Retest Tabung reader opened another BPT's row by name, and
+	`has_permission(child, doc=<name>)` answered for it. Replays every door `saring` shuts and Tabung Dikirim's own
+	load_from_db; no SPBE DocType, so it runs on main too."""
+	from frappe.client import get as ambil
+
+	from bpt import setup
+
+	situs = {s["kode"]: s for s in setup.SITUS}
+	smd, mbd = situs["SMD"], situs["MBD"]
+
+	def baris(dt, company=None, pf=None):
+		if pf:
+			induk = frappe.get_all("Retest Tabung", filters={"plant_floor": pf}, pluck="name", limit=1)
+		else:
+			induk = frappe.get_all("Delivery Note", filters={"company": company}, pluck="name", limit=20)
+		nama = frappe.db.get_value(dt, {"parent": ("in", induk or [""])}, "name")
+		assert nama, f"no {dt} row of {company or pf}: run bpt.setup.seed_demo first"
+		return nama
+
+	dikirim = {k: baris("Tabung Dikirim", company=s["company"]) for k, s in (("SMD", smd), ("MBD", mbd))}
+	item_smd = baris("Delivery Note Item", company=smd["company"])
+	jejak = {k: baris("Jejak Proses Tabung", pf=s["pf"]) for k, s in (("SMD", smd), ("MBD", mbd))}
+
+	def sebagai(user, fungsi):
+		frappe.set_user(user)
+		try:
+			return fungsi()
+		finally:
+			frappe.set_user("Administrator")
+			frappe.local.form_dict = frappe._dict()
+
+	def baca(dt, nama):
+		try:
+			ambil(dt, nama)
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			return False
+		return True
+
+	m = "/api/method/"
+	for user in (mbd["operator"], mbd["pemilik"]):
+		assert MAX in frappe.get_roles(user) and boleh("Delivery Note", user=user), f"{user} must read DOs (Max)"
+		# the controllers' own load_from_db (muat_induk), behind saring's refusal
+		for dt, punya in (("Tabung Dikirim", dikirim), ("Jejak Proses Tabung", jejak)):
+			assert not sebagai(user, lambda: baca(dt, punya["SMD"])), f"{user} opens SMD's {dt} by frappe.client.get"
+			assert sebagai(user, lambda: baca(dt, punya["MBD"])), f"{user} can't open its own {dt}"
+		for dt, nama in (("Tabung Dikirim", dikirim["SMD"]), ("Delivery Note Item", item_smd),
+			("Jejak Proses Tabung", jejak["SMD"])):
+			assert sebagai(user, lambda: minta(m + "frappe.client.get", doctype=dt, name=nama)), (
+				f"{user} reads {dt} {nama} by frappe.client.get"
+			)
+		# prints: a child row is judged by its parent DocType alone there too, so every print door refuses a table
+		dni = "Delivery Note Item"
+		for path, form in (
+			("/printview", {"doctype": dni, "name": item_smd, "format": "Standard"}),
+			("/printview/", {"doctype": dni, "name": item_smd, "format": "Standard"}),
+			(m + "frappe.utils.print_format.download_pdf", {"doctype": dni, "name": item_smd}),
+			(m + "bpt.cetak.pdf", {"doctype": dni, "name": item_smd}),
+			(m + "frappe.utils.print_format.download_multi_pdf", {"doctype": dni, "name": json.dumps([item_smd])}),
+			(m + "frappe.utils.print_format.download_multi_pdf", {"doctype": json.dumps({dni: [item_smd]}), "name": "x"}),
+			(m + "frappe.www.printview.get_html_and_style", {"doc": dni, "name": item_smd}),
+		):
+			assert sebagai(user, lambda: minta(path, **form)), f"{user} prints {dni} {item_smd} through {path}"
+		do_mbd = frappe.db.get_value("Tabung Dikirim", dikirim["MBD"], "parent")
+		assert not sebagai(user, lambda: minta("/printview", doctype="Delivery Note", name=do_mbd, format="Standard")), (
+			f"{user} can't print its own DO {do_mbd}"
+		)
+
+	def cetak_anak(dt, nama):
+		from bpt import cetak
+
+		try:
+			cetak.pdf(dt, nama)
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			return False
+		return True
+
+	# cetak's own layer, behind saring: a direct call (a job, a future caller) refuses a table too
+	for dt, nama in (("Jejak Proses Tabung", jejak["SMD"]), ("Delivery Note Item", item_smd)):
+		assert not sebagai(mbd["operator"], lambda: cetak_anak(dt, nama)), f"cetak.pdf prints SMD's {dt} for the MBD operator"
+	# Pertamina reads every Retest Tabung, still no child row on its own
+	assert sebagai(setup.PERTAMINA_USER, lambda: minta(m + "frappe.client.get", doctype="Jejak Proses Tabung",
+		name=jejak["SMD"])), "Pertamina reads a Jejak row by frappe.client.get"
+	assert not sebagai(setup.PERTAMINA_USER, lambda: minta(m + "frappe.desk.form.load.getdoc", doctype="Retest Tabung",
+		name=frappe.db.get_value("Jejak Proses Tabung", jejak["SMD"], "parent"))), "Pertamina's Retest Tabung form is refused"
+	for user in (mbd["operator"], setup.MOR_USER):
+		nama = jejak["SMD"] if user != setup.MOR_USER else jejak["MBD"]  # mor3 is MOR 3: MBD is MOR 1
+		dt = "Jejak Proses Tabung"
+		for path, form in (
+			(m + "frappe.client.has_permission", {"doctype": dt, "docname": nama}),
+			(m + "frappe.client.get_doc_permissions", {"doctype": dt, "docname": nama}),
+			(m + "frappe.realtime.has_permission", {"doctype": dt, "name": nama}),
+			(m + "frappe.desk.form.load.getdoc", {"doctype": dt, "name": nama}),
+			(m + "frappe.desk.form.load.get_docinfo", {"doctype": dt, "name": nama}),
+			# a parent in `doctype`, the child in `doc`: get_docinfo judges `doc`
+			(m + "frappe.desk.form.load.get_docinfo", {
+				"doctype": "Retest Tabung", "doc": frappe.as_json({"doctype": dt, "name": nama}),
+			}),
+			(m + "frappe.client.get/", {"doctype": dt, "name": nama}),  # v1 drops what follows a "/"
+			("/api/method/run", {"cmd": "frappe.client.get", "doctype": dt, "name": nama}),
+			(f"/api/resource/{dt}/{nama}", {}),
+			(f"/api/v2/document/{dt}/{nama}", {}),
+			(f"/api/v2/document/{dt}/{nama}/copy", {}),
+		):
+			assert sebagai(user, lambda: minta(path, **form)), f"{user} reaches {dt} {nama} through {path}"
+	# what a parent form needs stays open: the list of its rows with parent=, and the parent itself
+	assert not sebagai(mbd["operator"], lambda: minta(
+		m + "frappe.client.get_list", doctype="Tabung Dikirim", parent="Delivery Note", fields='["name"]'
+	)), "a child list with parent= is refused"
+	assert not sebagai(mbd["operator"], lambda: minta(
+		m + "frappe.desk.form.load.getdoc", doctype="Delivery Note",
+		name=frappe.db.get_value("Tabung Dikirim", dikirim["MBD"], "parent"),
+	)), "the operator's own DO form is refused"
+	assert not sebagai(mbd["operator"], lambda: minta(
+		m + "frappe.desk.form.load.getdoc", doctype="Retest Tabung",
+		name=frappe.db.get_value("Jejak Proses Tabung", jejak["MBD"], "parent"),
+	)), "the operator's own Retest Tabung form (with its Jejak rows) is refused"
 
 
 def _cek_dasbor(pfs: set, user: str):
@@ -1115,6 +1274,7 @@ def _check():
 		perusahaan.save()
 		assert MAX in frappe.get_roles(mbd["pemilik"]) and MAX in frappe.get_roles(mbd["operator"]), "Max not given back"
 		_cek_nonaktif(situs["SMD"]["pf"], setup.PERTAMINA_USER)
+		_cek_anak(minta)
 	finally:
 		frappe.set_user("Administrator")
 		frappe.local.form_dict = frappe._dict()

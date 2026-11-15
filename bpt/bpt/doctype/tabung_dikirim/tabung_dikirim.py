@@ -2,5 +2,10 @@
 
 from frappe.model.document import Document
 
+
 class TabungDikirim(Document):
-	pass
+	def load_from_db(self):
+		from bpt import utils
+
+		super().load_from_db()
+		utils.muat_induk(self)  # judged by its DO's company, not the DocType alone

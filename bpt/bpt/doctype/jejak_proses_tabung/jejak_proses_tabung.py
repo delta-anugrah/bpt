@@ -2,5 +2,10 @@
 
 from frappe.model.document import Document
 
+
 class JejakProsesTabung(Document):
-	pass
+	def load_from_db(self):
+		from bpt import utils
+
+		super().load_from_db()
+		utils.muat_induk(self)  # judged by its retest's BPT, not the DocType alone
