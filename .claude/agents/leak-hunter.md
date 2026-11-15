@@ -141,8 +141,10 @@ Check every change against the bypass classes found so far:
     private file to whoever owns ANY File row on its URL or may read the document a row hangs on. So a File row created
     by a bare `file_url` (`upload_file` without a file part, `frappe.client.insert`, a crafted `/files/../private/...`
     or `./` path) piggybacks another user's private file; a row moved onto another URL or made public moves the shared
-    file. `kunci.jaga_url` (via `BerkasKunci`) must keep refusing those unless the caller can already download the URL;
-    `spk.jaga_berkas` refuses any second row on an SPK's URL or content. The File list by `attached_to_doctype`
+    file (a subfolder URL `/files/x/<another's file>` with is_private 1 -> 0 makes Frappe move that private file to
+    public). `kunci.jaga_url` (via `BerkasKunci`) must keep refusing those unless the caller can already download the
+    URL, refuse non-flat URLs and a `file_url` change together with an `is_private` change; `spk.jaga_berkas` refuses
+    any second row on an SPK's URL or content, and a File attached to an SPK the caller cannot write. The File list by `attached_to_doctype`
     (Frappe lets every row attached to a readable DocType through) must hold to `spk.kondisi_berkas`. A new private
     document type needs the same: its `has_permission` is its download fence, and its File rows need a list condition.
     Also a count is data: `get_open_count`'s `items` (`peran._hitung_boleh`) must drop DocTypes the user may not read.

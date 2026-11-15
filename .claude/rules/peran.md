@@ -152,7 +152,9 @@ on the diff.
     that SPK. `kunci.jaga_url` (File `before_insert`, and `validate` of a saved row, through `kunci.BerkasKunci`; every
     File, not only SPK, leak hunt 2026-11-15): a File row is a download key (owner == user), so a caller may point a row
     at a local `file_url` only when it can already download it (percent-decoded first, then only a
-    normalised path: no `..` or `.` segments), and make a row public only when no other row shares its file; Administrator, System Managers and
+    normalised path: no `..` or `.` segments, and flat: directly under `/files` or `/private/files`, since Frappe's
+    `handle_is_private_changed` moves the file named by the URL's last part), never change `file_url` and `is_private`
+    in one save, and make a row public only when no other row shares its file; Administrator, System Managers and
     `frappe.flags.bpt_replikasi` pass. `spk.jaga_berkas` (File doc_events, `BerkasKunci.on_trash`): no new File, nor a
     `file_url`/`is_private` change, on an SPK's URL or content, System Managers included; a saved SPK's PDF is never
     changed or deleted; on the cloud no File attached to an SPK without the flag. `peran.saring` filters
