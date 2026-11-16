@@ -157,9 +157,7 @@ def _jalan(rentang: float = RENTANG) -> int:
 	# counter +1 every ~10 s; one BPT at 20 a minute: +1 every ~2.8 s
 	urutan = [t for _ in range(per) for t in tujuan]
 	langkah = rentang / len(urutan)
-	foto = (
-		kamera.contoh_foto()
-	)  # station 12 photos (kamera.isi_contoh); none: retests without one
+	foto = kamera.contoh_foto()  # station 12 photos (kamera.isi_contoh); none: retests without one
 	baru, tolak, mulai, cek = 0, {}, time.monotonic(), time.monotonic()
 
 	def catat():
