@@ -55,7 +55,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `_comments`, `do_terakhir`, `warehouse`, costs, `operator`, ...) can never appear in `kolom()`.
 - SQL is generated: column names only from `kolom()` (backticked), values only as `%s` parameters, no `select *`.
   `REPLIKA` is in dependency order (links exist before the record). Replicated: Workstation Type, Plant Floor,
-  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung). Not: Downtime Entry (design rev 3: the copy has no downtime screen; the
+  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung; its five `kamera_*` fields are sent, `foto_kamera` is `tidak` until photo replication exists; `bpt/kamera.py`, a tunggal-only demo, stores through `mesin._simpan` under the fixed sender `kamera-demo`, no PC account, no gate). Not: Downtime Entry (design rev 3: the copy has no downtime screen; the
   Workstation's `status` and `bpt_mati_sejak` still replicate), Alokasi Tabung (the
   copy owns it and pushes it to the cloud, design §6.6: "Alokasi push" below), Surat Perintah Kerja (the copy owns
   it and pushes it with its PDF: "SPK push" below) and Company (`bpt_paket`).

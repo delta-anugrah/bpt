@@ -133,6 +133,16 @@ on the diff.
     on any exception `_boot_tertutup` drops the BPT, Manufacturing and Stock sidebars and every `:Company` doc (fail closed),
     with a guarded error log; a BPT sidebar without `items` is tolerated. `peran._check` asserts a missing `items`, an item of
     another shape and a failing Company permission check.
+  - Private Files on a scoped record (leak hunt 2026-11-15, the station 12 camera's `foto_kamera`): Frappe's File list
+    condition checks only that the user reads the attached DOCTYPE, so owners listed every BPT's camera photos by
+    `frappe.client.get_list("File")`. `hooks.py` `permission_query_conditions` File → `kamera.kondisi_file` (a list with
+    `spk.kondisi_berkas`, each ANDed with Frappe's own) keeps a Retest Tabung attachment only when its retest is in the
+    user's own Retest Tabung list; a user without Retest Tabung read (Guest, a PC account) lists none, and Administrator
+    and System Manager get no extra condition. The image itself (`/private/files/...`) already follows the retest's
+    read; exception, Mesin Demo (Abel 2026-11-16): `kamera.pinjam_foto` attaches one file to many sample retests (a File
+    row each, `db_insert`), and Frappe lets anyone who reads one of them download the URL. Accepted: sample BPTs in mode
+    tunggal only; `kamera.terima`'s photos stay one file per retest. Restart `bench start` after editing `hooks.py`.
+    `kamera._check` replays it with two operators.
   - Alokasi Tabung's scope is two hooks of its own (`hooks.py`: `permission_query_conditions` → `alokasi.kondisi`,
     `has_permission` → `alokasi.boleh`): Frappe's User Permission filter lets a row with an empty `plant_floor`
     through, and Pertamina's registered BPTs have none, so without them owners and operators would list those rows.
@@ -147,7 +157,7 @@ on the diff.
     values the client sent; the controller (`spk.periksa`) checks the scope again after `mor`/`plant_floor` come from
     the Alokasi row (`Document.insert` checks create before the name is set: an own-MOR SPK's `name` could carry
     another MOR's `alokasi`). The PDF is a private File attached to the SPK: Frappe serves it only to who may read that
-    SPK, so `boleh` is the download fence. File list: `spk.kondisi_berkas` (File `permission_query_conditions`, ANDed
+    SPK, so `boleh` is the download fence. File list: `spk.kondisi_berkas` (File `permission_query_conditions`, a list with `kamera.kondisi_file` (Private Files, above), each ANDed
     with Frappe's, which lets every row attached to a readable DocType through) lists an SPK's File only to who may read
     that SPK. `kunci.jaga_url` (File `before_insert`, and `validate` of a saved row, through `kunci.BerkasKunci`; every
     File, not only SPK, leak hunt 2026-11-15): a File row is a download key (owner == user), so a caller may point a row

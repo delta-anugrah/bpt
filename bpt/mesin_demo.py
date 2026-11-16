@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 import frappe
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from bpt import mesin, tiruan
+from bpt import kamera, mesin, tiruan
 from bpt.replikasi import mode
 
 DT = "Mesin Demo"
@@ -157,6 +157,7 @@ def _jalan(rentang: float = RENTANG) -> int:
 	# counter +1 every ~10 s; one BPT at 20 a minute: +1 every ~2.8 s
 	urutan = [t for _ in range(per) for t in tujuan]
 	langkah = rentang / len(urutan)
+	foto = kamera.contoh_foto()  # station 12 photos (kamera.isi_contoh); none: retests without one
 	baru, tolak, mulai, cek = 0, {}, time.monotonic(), time.monotonic()
 
 	def catat():
@@ -182,6 +183,8 @@ def _jalan(rentang: float = RENTANG) -> int:
 		h = {"hasil": "tolak", "alasan": kode} if kode else mesin._simpan(t.jaga, data, t.stasiun, t.hari)
 		if h["hasil"] == "baru":
 			baru += 1
+			if foto:
+				kamera.pinjam_foto(h["nama"], foto[nomor % len(foto)])
 		elif h["hasil"] == "tolak":
 			tolak[h["alasan"]] = tolak.get(h["alasan"], 0) + 1
 			if (

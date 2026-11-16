@@ -27,6 +27,9 @@ class RetestTabung(Document):
 		self.jumlah_plat = rbs.jumlah_plat(g) if g else None
 		self.berat_akhir = rbs.berat_akhir(g) / 1000 if g and not alasan else None
 		self.jalur_pas = rbs.jalur(g, self.p1, self.p2)
+		# the station 12 camera's read is never the identity: it only says whether it matches the registered serial
+		seri = frappe.db.get_value("Tabung LPG", self.tabung, "no_seri") if self.kamera_no_seri else None
+		self.kamera_cocok = int(bool(seri) and _angka(self.kamera_no_seri) == _angka(seri))
 
 	def after_insert(self):
 		# a locking read: a plain one sees this transaction's snapshot, so two retests of one cylinder committed
@@ -39,3 +42,8 @@ class RetestTabung(Document):
 		tabung.retest_berikutnya = None if self.status == "Afkir" else add_years(self.tanggal, rbs.INTERVAL_TAHUN)
 		tabung.save(ignore_permissions=True)
 		publish(self.plant_floor)
+
+
+def _angka(teks) -> str:
+	"""Digits only: an NRP is printed "106-002-170315", read as "106002170315" or "NRP 106 002 170315"."""
+	return "".join(c for c in str(teks or "") if c.isdigit())
