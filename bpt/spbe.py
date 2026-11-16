@@ -627,12 +627,9 @@ KOLOM_KUNJUNGAN = (
 	*("name", "plate", "company_name", "vehicle_type", "state", "gate_in_at", "gate_out_at"),
 	*("document_type", "document_number", "penanda", "in_attempt_id", "out_attempt_id", "document_id"),
 )
-# a visit's document and its GR/GI, shown when its Dokumen cell is clicked (Abel 2026-11-16)
-KOLOM_DOKUMEN = (
-	*("name", "type", "number", "product", "qty", "uom", "status", "valid_from", "valid_to"),
-	*("company_name", "plate", "erp_ref"),
-)
-KOLOM_TRANSAKSI = ("visit_id", "kind", "qty", "uom", "qty_document", "variance", "erp_ref", "posted_to_erp_at")
+# a visit's document, shown when its Dokumen cell is clicked (Abel 2026-11-16). Gate data only: no product, quantity
+# or GR/GI. Cylinder figures belong to the SPBE's own system, BPT's to BPT (Samuel 2026-11-16)
+KOLOM_DOKUMEN = ("name", "type", "number", "status", "valid_from", "valid_to", "company_name", "plate")
 
 
 @frappe.whitelist(methods=["GET"])
@@ -682,21 +679,10 @@ def data(spbe: str | None = None) -> dict:
 			else []
 		)
 	}
-	per_kunjungan: dict[str, list] = {}
-	if kunjungan:
-		for t in frappe.get_list(
-			"Transaksi SPBE",
-			filters={"spbe": pilih, "visit_id": ("in", [k.name for k in kunjungan]), **HIDUP},
-			fields=list(KOLOM_TRANSAKSI),
-			order_by="creation asc",
-			limit_page_length=0,
-		):
-			per_kunjungan.setdefault(t.pop("visit_id"), []).append(t)
 	for k in kunjungan:
 		k["override"] = per_upaya.get(k.pop("in_attempt_id"), []) + per_upaya.get(k.pop("out_attempt_id"), [])
 		d = dokumen.get(k.pop("document_id"))
 		k["dokumen"] = {x: v for x, v in d.items() if x != "name"} if d else None
-		k["transaksi"] = per_kunjungan.get(k.name, [])
 	hasil["kunjungan"] = kunjungan
 	hasil["kendaraan"] = frappe.get_list(
 		"Kendaraan SPBE",

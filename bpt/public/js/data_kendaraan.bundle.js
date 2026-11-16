@@ -25,9 +25,7 @@ const CSS = `
 .bpt-kendaraan .dok{color:var(--primary);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .bpt-dok-detail table{width:100%}.bpt-dok-detail td{padding:6px 8px;border-top:1px solid var(--border-color);font-size:var(--text-sm)}
 .bpt-dok-detail td:first-child{color:var(--text-muted);width:40%}.bpt-dok-detail h5{margin:16px 0 6px;font-weight:600}`;
-const PRODUK = { LPG_BULK: "LPG curah", LPG_3KG: "LPG 3 kg", LPG_5_5KG: "LPG 5,5 kg", LPG_12KG: "LPG 12 kg", LPG_50KG: "LPG 50 kg" };
 const STATUS_DOK = { OPEN: "Terbuka", IN_USE: "Dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
-const SATUAN = { KG: "kg", CYL: "tabung" };
 // the gate's hold codes (spbe-gate) and override actions in plain words; an unknown code is shown as sent
 const HOLD = {
 	QTY_MISMATCH: "Selisih jumlah",
@@ -43,7 +41,6 @@ const HOLD = {
 	FACE_MISMATCH: "Wajah tidak cocok",
 };
 const AKSI = { ALLOW: "Diizinkan", REJECT: "Ditolak" };
-const angka = (x) => (x == null || x === "" ? "" : Number(x).toLocaleString("id-ID"));
 const KEADAAN = { IN_SITE: "Di dalam", COMPLETED: "Selesai", CANCELLED: "Batal" };
 const JENIS = { SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen" };
 const STATUS = { ACTIVE: "Aktif", BLOCKED: "Diblokir" };
@@ -121,36 +118,18 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 			}
 			return t;
 		};
+		// gate data only: no product, quantity or GR/GI (Samuel 2026-11-16, spbe.KOLOM_DOKUMEN)
 		const d = k.dokumen || {};
-		const sat = SATUAN[d.uom] || d.uom || "";
 		kotak.appendChild(
 			tabelKV([
 				["Jenis dokumen", d.type || k.document_type],
 				["Nomor", d.number || k.document_number],
-				["Produk", PRODUK[d.product] || d.product],
-				["Jumlah", d.qty != null ? `${angka(d.qty)} ${sat}` : ""],
 				["Status", STATUS_DOK[d.status] || d.status],
 				["Berlaku", [waktu(d.valid_from), waktu(d.valid_to)].filter(Boolean).join(" s/d ")],
 				["Perusahaan", d.company_name || k.company_name],
 				["Plat", d.plate || k.plate],
-				["Ref. ERP", d.erp_ref],
 			])
 		);
-		for (const t of k.transaksi || []) {
-			const h = document.createElement("h5");
-			h.textContent = t.kind === "GR" ? "Penerimaan (GR)" : "Pengeluaran (GI)";
-			kotak.appendChild(h);
-			const s = SATUAN[t.uom] || t.uom || "";
-			kotak.appendChild(
-				tabelKV([
-					["Realisasi", `${angka(t.qty)} ${s}`],
-					["Menurut dokumen", t.qty_document != null ? `${angka(t.qty_document)} ${s}` : ""],
-					["Selisih", t.variance != null ? `${angka(t.variance)} ${s}` : ""],
-					["Ref. ERP", t.erp_ref],
-					["Diposting ke ERP", waktu(t.posted_to_erp_at)],
-				])
-			);
-		}
 		const dlg = new frappe.ui.Dialog({ title: "Detail Dokumen", fields: [{ fieldtype: "HTML", fieldname: "isi" }] });
 		dlg.fields_dict.isi.$wrapper.empty().append(kotak);
 		dlg.show();

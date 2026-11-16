@@ -343,8 +343,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   decision), on every package. Page `data-kendaraan` (same roles) → `public/js/data_kendaraan.bundle.js`: one SPBE
   picked, its 200 newest visits (Plat, Perusahaan, Jenis, Status Di dalam/Selesai/Batal, Masuk, Keluar, Dokumen,
   Hold/Override, its codes and actions in plain words: the bundle's `HOLD`, `AKSI`) and its vehicles, on two tabs Kunjungan and Kendaraan with their counts (Abel 2026-11-16), from
-  `spbe.data`; a visit's Dokumen cell opens "Detail Dokumen" (a Dialog: the document's `KOLOM_DOKUMEN` and the visit's
-  GR/GI `KOLOM_TRANSAKSI`, both read by `get_list`, so MOR-scoped, sent as each visit's `dokumen` and `transaksi`);
+  `spbe.data`; a visit's Dokumen cell opens "Detail Dokumen" (a Dialog: the document's `KOLOM_DOKUMEN`, read by `get_list`,
+  so MOR-scoped, sent as each visit's `dokumen`). Gate data only (Samuel 2026-11-16): no product, quantity or GR/GI;
+  cylinder figures belong to the SPBE's own system, BPT's to BPT (Transaksi SPBE is still received and replicated);
   every value through `textContent`; live by the SPBE's doc room
   (`bpt_spbe`, payload `{spbe}`, `utils.publish_spbe`; the copy publishes after each page, `salinan.setelah_commit`), left
   on page hide; a failed call is the inline "Data belum bisa dimuat.", never a dialog. Test: `node tools/kendaraan_desk.mjs`.
