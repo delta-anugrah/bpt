@@ -105,10 +105,17 @@ REPLIKA = {
 			"stempel_terbaca",
 			"tebal_cat",
 			"torsi_valve",
+			"kamera_status",
+			"kamera_no_seri",
+			"kamera_produksi",
+			"kamera_yakin",
+			"kamera_cocok",
 		),
 		"anak": {"jejak_proses": "Jejak Proses Tabung"},
-		# the machine's idempotency key is cloud-side bookkeeping; the copy gets the retests, not the key
-		"tidak": ("id_mesin",),
+		# the machine's idempotency key is cloud-side bookkeeping; the copy gets the retests, not the key.
+		# shortcut: foto_kamera stays on the cloud (the copy would get a URL to a file it lacks) until photo
+		# replication is built
+		"tidak": ("id_mesin", "foto_kamera"),
 	},
 }
 ANAK = {

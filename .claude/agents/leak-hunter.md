@@ -145,13 +145,21 @@ Check every change against the bypass classes found so far:
     public). `kunci.jaga_url` (via `BerkasKunci`) must keep refusing those unless the caller can already download the
     URL, refuse non-flat URLs and a `file_url` change together with an `is_private` change; `spk.jaga_berkas` refuses
     any second row on an SPK's URL or content, and a File attached to an SPK the caller cannot write. The File list by `attached_to_doctype`
-    (Frappe lets every row attached to a readable DocType through) must hold to `spk.kondisi_berkas`. A new private
+    (Frappe lets every row attached to a readable DocType through) must hold to `spk.kondisi_berkas` and `kamera.kondisi_file`. A new private
     document type needs the same: its `has_permission` is its download fence, and its File rows need a list condition.
     Also a count is data: `get_open_count`'s `items` (`peran._hitung_boleh`) must drop DocTypes the user may not read.
+22. Private Files on a scoped record (station 12 camera: `bpt/kamera.py`, `hooks.py` `permission_query_conditions`
+    File → `kamera.kondisi_file`, `.claude/rules/peran.md` Private Files): Frappe's File list condition checks only
+    that the user reads the attached DOCTYPE, so another BPT's `foto_kamera` listed through `frappe.client.get_list("File")`.
+    The condition must keep a Retest Tabung attachment only for who reads that retest, and must not raise for a user
+    without Retest Tabung read (Guest, a PC account). The image URL follows the retest's read, except borrowed demo photos:
+    `kamera.pinjam_foto` (only from `mesin_demo._jalan`, mode tunggal, sample BPTs) shares one file across retests of
+    different BPTs; it must never run on real data. `kamera.terima` is System Manager and mode tunggal only. Replayed in
+    `kamera._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spk._check` and `bpt.replikasi.salinan._check_spk` (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi` and `sumber.spk`) are also worth
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spk._check` and `bpt.replikasi.salinan._check_spk` (rolled back), `bpt.kamera._check` (rolled back, needs `seed_demo`) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi` and `sumber.spk`) are also worth
 running; `node tools/spk_desk.mjs` replays the SPK bypasses in real Desk. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.sumber._check_gerbang` (layer 0: a `cmd` or `sid` riding a gate path), `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to

@@ -53,7 +53,9 @@ before_login = ["bpt.replikasi.akun.pasang_2fa"]
 permission_query_conditions = {
 	"Alokasi Tabung": "bpt.alokasi.kondisi",
 	"Surat Perintah Kerja": "bpt.spk.kondisi",
-	"File": "bpt.spk.kondisi_berkas",
+	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
+	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
+	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file"],
 }
 has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh", "Surat Perintah Kerja": "bpt.spk.boleh"}
 override_whitelisted_methods = {
