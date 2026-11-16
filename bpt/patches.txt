@@ -7,3 +7,4 @@ bpt.patches.jejak_tanpa_sudut
 bpt.patches.sesi_admin_salinan
 bpt.patches.tanda_pemilik_salah
 bpt.patches.otomasi_contoh
+bpt.patches.ikon_data_kendaraan

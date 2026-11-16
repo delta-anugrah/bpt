@@ -6,7 +6,7 @@
 #                           (filled in with PT Sumedang Indah / SMD, Abel 2026-11-06), and the accounts of each role
 #                           (tools/tanya.sh: typed passwords), then sets bpt up the way the demo runs it, in Docker: the
 #                           image of deploy/Containerfile, built from this repo (uncommitted changes included), run with
-#                           the demo's deploy/droplet/docker-compose.yml, with the sample data (DATA CONTOH), 30-60 min.
+#                           the demo's deploy/droplet/docker-compose.yml (plus tools/compose.lokal.yml), with the sample data (DATA CONTOH), 30-60 min.
 #                           A run that stopped continues (only the accounts are asked again); once done it says so.
 #   tools/lokal.sh up       starts the containers of a set-up stack; without one it says to run make setup first.
 #   tools/lokal.sh akun     the account questions again on a set-up stack: new accounts or new passwords.
@@ -53,7 +53,7 @@ GAMBAR=bpt:local
 SITUS=bpt-docker.localhost
 PORT=8090
 URL="http://$SITUS:$PORT"
-COMPOSE=(docker compose -p bpt-local --project-directory "$LOKAL" -f deploy/droplet/docker-compose.yml)
+COMPOSE=(docker compose -p bpt-local --project-directory "$LOKAL" -f deploy/droplet/docker-compose.yml -f tools/compose.lokal.yml)
 
 gagal() { echo "gagal: $*" >&2; exit 1; }
 langkah() { printf '\n== %s\n' "$*"; }
@@ -197,7 +197,7 @@ PY
 	fi
 	# seed_demo names its companies' roots in Indonesian ("Semua Departemen"); a wizard in English made "All
 	# Departments" and the seed fails half way, so check before going on.
-	py <<'PY' || gagal "ulang dari nol: make down, docker compose -p bpt-local --project-directory .local -f deploy/droplet/docker-compose.yml down -v, hapus .local/, lalu make setup (README.md)."
+	py <<'PY' || gagal "ulang dari nol: make down, docker compose -p bpt-local --project-directory .local -f deploy/droplet/docker-compose.yml -f tools/compose.lokal.yml down -v, hapus .local/, lalu make setup (README.md)."
 import os
 import sys
 import frappe

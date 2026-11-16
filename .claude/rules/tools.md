@@ -89,7 +89,8 @@ those with the port free.
   `--url http://127.0.0.1:8001 --host bpt.localhost`. TLS is always verified.
 - `node kendaraan_desk.mjs`: Data Kendaraan in real Desk (needs `bench start` with socketio and seed_demo's users; Phase 4
   Task 3). bpt.localhost is tunggal, where `spbe.kirim` is refused, so it fills SPBE-UJI1 (MOR 1) and SPBE-UJI3 (MOR 3)
-  with `bench execute bpt.spbe.isi_uji` (rows stay). Pertamina picks SPBE-UJI3: a visit stored meanwhile shows within
+  with `bench execute bpt.spbe.isi_uji` (rows stay). Pertamina's boot carries the desktop icon labelled "Data
+  Kendaraan" (Frappe matches an icon to its sidebar by label; "Vehicle Data" never showed). Pertamina picks SPBE-UJI3: a visit stored meanwhile shows within
   5 s without a reload, then reads "Selesai" after `isi_uji(perbarui=1)`; mor3 lists MOR 3 only and `spbe.data` for
   SPBE-UJI1 is empty; the SMD owner has no icon and gets "not found"; on cloud.localhost as Administrator the Bengkel
   page's "Tambah PC SPBE" and a row's "Tambah PC" with jenis SPBE show the SPBE field (closed with Batal, nothing made).
@@ -344,7 +345,10 @@ those with the port free.
   never a value on a command line or a file. `up` and `update` refuse without `.local/siap` ("jalankan make setup
   dulu"); `akun` asks the accounts again on a set-up stack. The first-time setup: bpt the way the demo runs it, on this computer: the image `bpt:local` built from the repo with
   `deploy/Containerfile` (uncommitted changes included; `deploy/check_image.sh` runs on it) and
-  `deploy/droplet/docker-compose.yml` unchanged, as compose project `bpt-local` with `--project-directory .local`
+  `deploy/droplet/docker-compose.yml` unchanged plus `tools/compose.lokal.yml` (local only: service `origin-lokal`, a
+  socat relay aliased `bpt-docker.localhost` on port 80 to `frontend:8080`; the frontend's nginx sets socket.io's
+  Origin to `http://$host` without the port, and without the relay the websocket's auth fetch failed, so live updates
+  needed a refresh, 2026-11-16), as compose project `bpt-local` with `--project-directory .local`
   (its `.env`: generated `MARIADB_ROOT_PASSWORD`, and `ADMIN_PASSWORD` until Administrator's typed password replaces it, 0600; `.local/` is in `.gitignore` and
   `.dockerignore`). The first run (no `.local/siap`) makes the site `bpt-docker.localhost` (new-site with erpnext
   through `frappe.installer._new_site` from Python, so the passwords come from the tools container's environment and
@@ -362,6 +366,13 @@ those with the port free.
   Werkzeug's debugger PIN (with it and network reach to :8001, the dev server's /console runs Python). The host
   is `bpt-docker.localhost` because cookies ignore ports (the bench's `bpt.localhost:8001` and erp-internal's
   `localhost:8080` keep their own sign-ins); Safari doesn't resolve `*.localhost`.
+- `python3 tools/kamera_jembatan.py --bpt <site url> --kunci-file <key file> --plant-floor <BPT> --project <nexio
+  project id> [--no-seri-asli <serial>] [--nexio http://127.0.0.1:8000] [--tool-nrp ocr-nrp] [--tool-prod ocr-prod]
+  [--jeda-ok 8] [--jeda-ng 45]` (DEMO, Abel 2026-11-15; standard library, Python 3.9+): polls nexio-pro-vision's
+  `/api/inspections`, from the newest at start (no backfill), and posts to `bpt.kamera.terima` an OK at most every
+  `--jeda-ok` s and an NG only after `--jeda-ng` s without a send (nexio inspects about once a second), with the
+  inspection's panorama from `/snapshot`. The key file is an Administrator or System Manager `api_key:api_secret`,
+  mode 0600. `--no-seri-asli` is the demo cylinder's registered serial; the bridge sends it so `kamera_cocok` is derived and stored (the card no longer shows Cocok/Tidak cocok, `twin.md`).
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
 - `python3 port_twin.py`: see `twin.md`.

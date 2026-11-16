@@ -16,7 +16,34 @@ const CSS = `
 .bpt-kendaraan th{color:var(--text-muted);font-weight:500;white-space:nowrap}
 .bpt-kendaraan td,.bpt-kendaraan th{padding:8px 12px;border-top:1px solid var(--border-color);font-size:var(--text-sm)}
 .bpt-kendaraan tr:first-child th{border-top:0}
-.bpt-kendaraan .kosong{color:var(--text-muted);padding:24px;text-align:center}`;
+.bpt-kendaraan .kosong{color:var(--text-muted);padding:24px;text-align:center}
+.bpt-kendaraan .tab{display:flex;gap:4px;margin:16px 0 10px;border-bottom:1px solid var(--border-color)}
+.bpt-kendaraan .tab button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 14px;
+	font-size:var(--text-md);font-weight:500;color:var(--text-muted);margin-bottom:-1px}
+.bpt-kendaraan .tab button.aktif{color:var(--heading-color);border-bottom-color:var(--primary)}
+.bpt-kendaraan .tab .n{color:var(--text-muted);font-weight:400;margin-left:4px}
+.bpt-kendaraan .dok{color:var(--primary);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.bpt-dok-detail table{width:100%}.bpt-dok-detail td{padding:6px 8px;border-top:1px solid var(--border-color);font-size:var(--text-sm)}
+.bpt-dok-detail td:first-child{color:var(--text-muted);width:40%}.bpt-dok-detail h5{margin:16px 0 6px;font-weight:600}`;
+const PRODUK = { LPG_BULK: "LPG curah", LPG_3KG: "LPG 3 kg", LPG_5_5KG: "LPG 5,5 kg", LPG_12KG: "LPG 12 kg", LPG_50KG: "LPG 50 kg" };
+const STATUS_DOK = { OPEN: "Terbuka", IN_USE: "Dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
+const SATUAN = { KG: "kg", CYL: "tabung" };
+// the gate's hold codes (spbe-gate) and override actions in plain words; an unknown code is shown as sent
+const HOLD = {
+	QTY_MISMATCH: "Selisih jumlah",
+	LICENSE_EXPIRED: "SIM awak kedaluwarsa",
+	DOCUMENT_NOT_FOUND: "Dokumen tidak ditemukan",
+	DOC_NOT_FOUND: "Dokumen tidak ditemukan",
+	VEHICLE_BLOCKED: "Kendaraan diblokir",
+	PRODUCT_MISMATCH: "Produk tidak sesuai",
+	VEHICLE_COMPANY_MISMATCH: "Kendaraan bukan milik perusahaan",
+	UNLOADING_INCOMPLETE: "Bongkar belum selesai",
+	QC_MISSING: "QC belum dilakukan",
+	KIR_EXPIRED: "KIR kedaluwarsa",
+	FACE_MISMATCH: "Wajah tidak cocok",
+};
+const AKSI = { ALLOW: "Diizinkan", REJECT: "Ditolak" };
+const angka = (x) => (x == null || x === "" ? "" : Number(x).toLocaleString("id-ID"));
 const KEADAAN = { IN_SITE: "Di dalam", COMPLETED: "Selesai", CANCELLED: "Batal" };
 const JENIS = { SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen" };
 const STATUS = { ACTIVE: "Aktif", BLOCKED: "Diblokir" };
@@ -28,8 +55,16 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		$(`<style id="bpt-kendaraan-css">${CSS}</style>`).appendTo(document.head);
 	const isi = $(`<div class="bpt-kendaraan">
 		<div class="atas"><select class="form-control input-sm pilih-spbe"></select><span class="galat"></span></div>
-		<h4>Kunjungan</h4><div class="bungkus kunjungan"></div>
-		<h4>Kendaraan</h4><div class="bungkus kendaraan"></div></div>`).appendTo(page.main);
+		<div class="tab"><button data-tab="kunjungan" class="aktif">Kunjungan<span class="n"></span></button>
+			<button data-tab="kendaraan">Kendaraan<span class="n"></span></button></div>
+		<div class="bungkus kunjungan"></div><div class="bungkus kendaraan" style="display:none"></div></div>`).appendTo(page.main);
+	isi.find(".tab button").on("click", function () {
+		const t = this.dataset.tab;
+		isi.find(".tab button").removeClass("aktif");
+		$(this).addClass("aktif");
+		isi.find(".bungkus.kunjungan").toggle(t === "kunjungan");
+		isi.find(".bungkus.kendaraan").toggle(t === "kendaraan");
+	});
 	const pilihan = isi.find(".pilih-spbe");
 	const galat = isi.find(".galat");
 	let pilih = null; // the SPBE shown, whose doc room we join
@@ -62,11 +97,73 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		}
 		for (const b of baris) {
 			const tr = t.insertRow();
-			for (const v of b) tr.insertCell().textContent = v ?? "";
+			for (const v of b) {
+				const td = tr.insertCell();
+				if (v instanceof Node) td.appendChild(v);
+				else td.textContent = v ?? "";
+			}
 		}
 		const tempat = isi.find(sel).empty();
 		if (!baris.length) tempat.append($('<div class="kosong"></div>').text("Belum ada data."));
 		else tempat.append(t);
+	}
+
+	// a document's detail in a dialog, every value through textContent (company names keep `&` and quotes)
+	function detail(k) {
+		const kotak = document.createElement("div");
+		kotak.className = "bpt-dok-detail";
+		const tabelKV = (baris) => {
+			const t = document.createElement("table");
+			for (const [a, b] of baris) {
+				const tr = t.insertRow();
+				tr.insertCell().textContent = a;
+				tr.insertCell().textContent = b ?? "";
+			}
+			return t;
+		};
+		const d = k.dokumen || {};
+		const sat = SATUAN[d.uom] || d.uom || "";
+		kotak.appendChild(
+			tabelKV([
+				["Jenis dokumen", d.type || k.document_type],
+				["Nomor", d.number || k.document_number],
+				["Produk", PRODUK[d.product] || d.product],
+				["Jumlah", d.qty != null ? `${angka(d.qty)} ${sat}` : ""],
+				["Status", STATUS_DOK[d.status] || d.status],
+				["Berlaku", [waktu(d.valid_from), waktu(d.valid_to)].filter(Boolean).join(" s/d ")],
+				["Perusahaan", d.company_name || k.company_name],
+				["Plat", d.plate || k.plate],
+				["Ref. ERP", d.erp_ref],
+			])
+		);
+		for (const t of k.transaksi || []) {
+			const h = document.createElement("h5");
+			h.textContent = t.kind === "GR" ? "Penerimaan (GR)" : "Pengeluaran (GI)";
+			kotak.appendChild(h);
+			const s = SATUAN[t.uom] || t.uom || "";
+			kotak.appendChild(
+				tabelKV([
+					["Realisasi", `${angka(t.qty)} ${s}`],
+					["Menurut dokumen", t.qty_document != null ? `${angka(t.qty_document)} ${s}` : ""],
+					["Selisih", t.variance != null ? `${angka(t.variance)} ${s}` : ""],
+					["Ref. ERP", t.erp_ref],
+					["Diposting ke ERP", waktu(t.posted_to_erp_at)],
+				])
+			);
+		}
+		const dlg = new frappe.ui.Dialog({ title: "Detail Dokumen", fields: [{ fieldtype: "HTML", fieldname: "isi" }] });
+		dlg.fields_dict.isi.$wrapper.empty().append(kotak);
+		dlg.show();
+	}
+
+	function selDokumen(k) {
+		const teks = [k.document_type, k.document_number].filter(Boolean).join(" ");
+		if (!teks) return "";
+		const a = document.createElement("span");
+		a.className = "dok";
+		a.textContent = teks;
+		a.onclick = () => detail(k);
+		return a;
 	}
 
 	function gambar(d) {
@@ -86,8 +183,8 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 				KEADAAN[k.state] || k.state,
 				waktu(k.gate_in_at),
 				waktu(k.gate_out_at),
-				[k.document_type, k.document_number].filter(Boolean).join(" "),
-				(k.override || []).map((o) => `${o.hold_code}: ${o.action}`).join(", "),
+				selDokumen(k),
+				(k.override || []).map((o) => `${HOLD[o.hold_code] || o.hold_code}: ${AKSI[o.action] || o.action}`).join(", "),
 			])
 		);
 		tabel(
@@ -101,6 +198,8 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 				tanggal(k.kir_valid_until),
 			])
 		);
+		isi.find('.tab [data-tab="kunjungan"] .n').text(`(${(d.kunjungan || []).length})`);
+		isi.find('.tab [data-tab="kendaraan"] .n').text(`(${(d.kendaraan || []).length})`);
 	}
 
 	function muat() {

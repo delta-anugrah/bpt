@@ -1,0 +1,103 @@
+{
+ "actions": [],
+ "creation": "2026-11-16 06:30:00.000000",
+ "description": "Gate SPBE contoh untuk demo: truk masuk dan keluar di satu SPBE (Data Kendaraan), lalu mati otomatis.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "aktif",
+  "spbe",
+  "mor",
+  "durasi",
+  "durasi_menit",
+  "status_section",
+  "sampai",
+  "terkirim",
+  "terakhir"
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "description": "Nyalakan saat demo, matikan setelah selesai. Pertama kali mengisi riwayat 10 jam, lalu tiap menit satu truk keluar dan satu masuk. Mati sendiri setelah durasi di bawah.",
+   "fieldname": "aktif",
+   "fieldtype": "Check",
+   "label": "Aktif"
+  },
+  {
+   "default": "SPBE-BDG1",
+   "description": "Kode SPBE contoh: huruf besar, angka dan tanda minus. Dibuat kalau belum ada.",
+   "fieldname": "spbe",
+   "fieldtype": "Data",
+   "label": "Kode SPBE",
+   "mandatory_depends_on": "eval:doc.aktif"
+  },
+  {
+   "default": "MOR 3",
+   "fieldname": "mor",
+   "fieldtype": "Select",
+   "label": "MOR",
+   "mandatory_depends_on": "eval:doc.aktif",
+   "options": "\nMOR 1\nMOR 2\nMOR 3\nMOR 4\nMOR 5\nMOR 6\nMOR 7\nMOR 8"
+  },
+  {
+   "default": "60 menit",
+   "description": "Mati sendiri setelah durasi ini, walau lupa dimatikan.",
+   "fieldname": "durasi",
+   "fieldtype": "Select",
+   "label": "Nyala selama",
+   "options": "\n30 menit\n60 menit\n120 menit\n180 menit\nCustom"
+  },
+  {
+   "depends_on": "eval:doc.durasi == \"Custom\"",
+   "description": "10 sampai 720 menit.",
+   "fieldname": "durasi_menit",
+   "fieldtype": "Int",
+   "label": "Durasi custom (menit)",
+   "mandatory_depends_on": "eval:doc.durasi == \"Custom\""
+  },
+  {
+   "fieldname": "status_section",
+   "fieldtype": "Section Break",
+   "label": "Status"
+  },
+  {
+   "fieldname": "sampai",
+   "fieldtype": "Datetime",
+   "label": "Berjalan sampai",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "terkirim",
+   "fieldtype": "Int",
+   "label": "Data terkirim sejak dinyalakan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "terakhir",
+   "fieldtype": "Datetime",
+   "label": "Kiriman terakhir",
+   "read_only": 1
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-16 07:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "SPBE Demo",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

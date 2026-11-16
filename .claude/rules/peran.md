@@ -129,15 +129,23 @@ on the diff.
     refuses when there is none. Replayed by `peran._check`, `asisten._check` and `petatest`.
   - `peran.boot` sets `bpt_mode`, `bpt_hanya_baca` and `bpt_asisten` first, for every user, in a try block that never fails (its error log is guarded too; on failure no Asisten).
     The rest of boot (the `_bebas` check, roles, the sidebar pruning, the `:Company` filter through `boleh`) is in a second try.
-    Its first step, before the `_bebas` return: `SIDEBAR_ADMIN` (`Company`, the BPT sidebar's "Perusahaan (Paket)", and `Mesin Demo`, the demo switch, `bpt/mesin_demo.py`) leaves the
+    Its first step, before the `_bebas` return: `SIDEBAR_ADMIN` (`Company`, the BPT sidebar's "Perusahaan (Paket)") leaves the
     BPT sidebar for everyone but `_bebas` users (owners read Company, `BACA_PRO`), and for everyone, Administrator included,
     when `mode() != "tunggal"` (the cloud sets the package on the Bengkel page, `bengkel.ubah_paket`; the copy has no package).
-    An item of another shape is left in place, so an admin's Desk never falls to `_boot_tertutup` over it. `peran._check`
+    Likewise `SIDEBAR_DEMO` (Mesin Demo and SPBE Demo, which `setup._sidebar_sistem` appends to Frappe's System sidebar under
+    a "Demo" section every migrate, Abel 2026-11-16) and that section leave the System sidebar outside mode tunggal. An item of another shape is left in place, so an admin's Desk never falls to `_boot_tertutup` over it. `peran._check`
     asserts it (owner and operator never, Administrator in tunggal only, not in sumber, salinan or a typo'd mode; the
     owner's Company list holds its own company, read only; Pertamina and MOR read no Company). In that try,
     on any exception `_boot_tertutup` drops the BPT, Manufacturing and Stock sidebars and every `:Company` doc (fail closed),
     with a guarded error log; a BPT sidebar without `items` is tolerated. `peran._check` asserts a missing `items`, an item of
     another shape and a failing Company permission check.
+  - Private Files on a scoped record (leak hunt 2026-11-15, the station 12 camera's `foto_kamera`): Frappe's File list
+    condition checks only that the user reads the attached DOCTYPE, so owners listed every BPT's camera photos by
+    `frappe.client.get_list("File")`. `hooks.py` `permission_query_conditions` File → `kamera.kondisi_file` (ANDed with
+    Frappe's own) keeps a Retest Tabung attachment only when its retest is in the user's own Retest Tabung list; a user
+    without Retest Tabung read (Guest, a PC account) lists none, and Administrator and System Manager get no extra
+    condition. The image
+    itself (`/private/files/...`) already follows the retest's read. `kamera._check` replays it with two operators.
   - Alokasi Tabung's scope is two hooks of its own (`hooks.py`: `permission_query_conditions` → `alokasi.kondisi`,
     `has_permission` → `alokasi.boleh`): Frappe's User Permission filter lets a row with an empty `plant_floor`
     through, and Pertamina's registered BPTs have none, so without them owners and operators would list those rows.

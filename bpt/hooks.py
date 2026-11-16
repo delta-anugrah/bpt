@@ -57,6 +57,9 @@ _SPBE_DATA = (
 )
 permission_query_conditions = {
 	"Alokasi Tabung": "bpt.alokasi.kondisi",
+	# ANDed with Frappe's own File condition: a Retest Tabung attachment (the camera's photo) lists only for who reads
+	# that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only, so owners listed every BPT's photos)
+	"File": "bpt.kamera.kondisi_file",
 	"SPBE": "bpt.peran.kondisi_spbe",
 	**{dt: "bpt.peran.kondisi_data_spbe" for dt in _SPBE_DATA},
 	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
@@ -191,7 +194,7 @@ scheduler_events = {
 	"daily_long": ["bpt.replikasi.cocok.malam"],
 	"weekly_long": ["bpt.replikasi.cocok.penuh"],
 	"cron": {
-		"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal", "bpt.mesin_demo.jalan"],
+		"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal", "bpt.mesin_demo.jalan", "bpt.spbe_demo.jalan"],
 		# site PCs that went quiet or pile up: a bell alarm for the System Managers, cloud only (bpt/perangkat.py)
 		"*/5 * * * *": ["bpt.perangkat.alarm"],
 	},

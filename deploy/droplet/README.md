@@ -7,7 +7,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 
 | File | What |
 |---|---|
-| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). On a laptop `make setup` / `make up` run the same file as project `bpt-local` with a locally built image (README.md, Make commands). |
+| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). On a laptop `make setup` / `make up` run the same file plus `tools/compose.lokal.yml` (local only, never on the droplet) as project `bpt-local` with a locally built image (README.md, Make commands). |
 | `nginx-bpt.sh` | Run with sudo: bpt's whole nginx part (the replication gate and the hardened demo-bpt vhost) in one managed region of `smagri.conf` plus `/etc/nginx/bpt/`; every change tested, restored on failure. Gerbang replikasi (P4), below. |
 | `nginx_bpt.py` | The `smagri.conf` editor `nginx-bpt.sh` calls: replaces only bpt's blocks and proves sawit's bytes are unchanged (`python3 nginx_bpt.py periksa`). |
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
@@ -91,7 +91,7 @@ then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`.
 
 ### Mesin Demo: live retests during the demo
 
-Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
+Administrator, sidebar Sistem, section Demo, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
 contoh** ticked (the default) every sample BPT gets 6 retests a minute (33 BPTs: 198 a minute; about 5 KB of database per
 retest, so ~60 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
 20). They are sent one by one, spread over each minute (Semua: each BPT +1 about every 10 s; one BPT at 20: +1 about
@@ -103,6 +103,14 @@ also switches itself off after Nyala selama (30, 60, 120 or 180 menit, default 6
 stack's one worker about 56 s a minute, so other background jobs wait under a minute. Nothing is opened to the internet and no machine account or `bpt_mesin` config is
 needed: the scheduler job stores the retests through the machine path inside the site. The retests (`id_mesin`
 `mesin-demo:TIRUAN-…`) stay until the next refresh, which restores the base backup.
+
+### SPBE Demo: live gate data during the demo
+
+Administrator, sidebar Sistem, section Demo, **SPBE Demo** (`bpt/spbe_demo.py`): tick Aktif, a SPBE code (made when
+missing) and its MOR, Simpan. The first minute fills 10 hours of history on Data Kendaraan (invented companies, vehicles,
+crews, documents, bongkar/QC, GR/GI, overrides); then every minute one truck leaves and another comes in, shown without a reload.
+It switches itself off after Nyala selama. Each minute is one short step of the scheduler (under a second). The rows stay
+until the next refresh.
 
 ## New version
 

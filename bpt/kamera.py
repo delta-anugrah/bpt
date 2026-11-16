@@ -1,0 +1,200 @@
+"""Station 12's camera (PERTA PAS weighing): one panorama of the turning cylinder, read by nexio-pro-vision (NRP and
+production date), stored on a Retest Tabung with its photo and shown in BPT Live (Abel 2026-11-15, demo 2026-11-16).
+
+shortcut: demo path only. `terima` runs in mode tunggal, called by `tools/kamera_jembatan.py` with an Administrator or
+System Manager key, and makes the retest itself from `tiruan.bangkit` (the other stations are simulated). The real
+path (plan `docs/superpowers/plans/2026-11-15-kamera-stasiun-12.md`: agen-lokasi matches the photo to the cylinder,
+`kamera.unggah` behind the device gate, photo replication to the copy) replaces it after the demo."""
+
+import base64
+import binascii
+import io
+import re
+import zlib
+from datetime import datetime
+
+import frappe
+
+from bpt import mesin, replikasi, tiruan, utils
+
+PENGIRIM = "kamera-demo"  # the idempotency key's account part (`mesin._simpan`); not a User
+STATUS = ("OK", "NG")
+FOTO_MAKS = 6_000_000  # bytes of the decoded JPEG the bridge sends
+LEBAR_MAKS = 4000  # px: a panorama is long and low; wider is scaled down before it is stored
+PIKSEL_MAKS = 40_000_000  # nexio's panorama is ~17000 x 400 (7 Mpx); Pillow only refuses above ~179 Mpx
+POLA_ID = re.compile(r"[A-Za-z0-9._-]{1,40}", re.ASCII)
+COBA_BANGKIT = 30  # sample retests tried until one reaches station 12 (an early afkir never gets there)
+
+
+def _teks(nama: str, x) -> str | None:
+	try:
+		return mesin._nilai(nama, x, ("teks",))
+	except mesin._Tolak:
+		frappe.throw(f"{nama} tidak valid.")
+
+
+def _foto(b64: str) -> bytes:
+	"""Decoded, checked and re-encoded as a plain JPEG: drops EXIF and anything that is not an image."""
+	from PIL import Image
+
+	try:
+		mentah = base64.b64decode(b64 or "", validate=True)
+	except binascii.Error, ValueError:
+		frappe.throw("Foto tidak valid.")
+	if not mentah or len(mentah) > FOTO_MAKS:
+		frappe.throw("Foto tidak valid.")
+	keluar = io.BytesIO()
+	try:
+		img = Image.open(io.BytesIO(mentah))
+		# the size is known before decoding: a small file that decodes to a huge bitmap is refused first
+		if img.format != "JPEG" or img.width * img.height > PIKSEL_MAKS:
+			raise ValueError("ukuran")
+		img.draft("RGB", (LEBAR_MAKS, img.height))
+		img = img.convert("RGB")
+		if img.width > LEBAR_MAKS:
+			img = img.resize((LEBAR_MAKS, max(1, round(img.height * LEBAR_MAKS / img.width))))
+		img.save(keluar, "JPEG", quality=85)
+	except Exception:
+		frappe.throw("Foto tidak valid.")
+	return keluar.getvalue()
+
+
+def kondisi_file(user: str | None = None, doctype: str | None = None) -> str:
+	"""permission_query_conditions for File (hooks.py): a Retest Tabung attachment lists only when its retest is in
+	the user's own Retest Tabung list (peran's scope through Frappe's User Permissions)."""
+	user = user or frappe.session.user
+	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
+		return ""
+	tanpa = "(ifnull(`tabFile`.`attached_to_doctype`, '') != 'Retest Tabung')"
+	# a user without Retest Tabung read (a PC account, Guest) would make get_list raise and break every File list
+	if not frappe.permissions.has_permission("Retest Tabung", "read", user=user, print_logs=False):
+		return tanpa
+	try:
+		boleh = frappe.get_list("Retest Tabung", fields=["name"], order_by="", limit_page_length=0, user=user, run=0)
+	except frappe.PermissionError:
+		frappe.clear_messages()
+		return tanpa
+	return f"(ifnull(`tabFile`.`attached_to_doctype`, '') != 'Retest Tabung' or `tabFile`.`attached_to_name` in ({boleh}))"
+
+
+def _retest(id_kamera: str, no_seri_asli: str | None, kode_bpt: str | None = None) -> dict:
+	"""A sample retest that passes station 12, its cylinder identified by the registered serial when given."""
+	seed = zlib.crc32(id_kamera.encode()) % 10**6
+	for nomor in range(1, COBA_BANGKIT + 1):
+		r = tiruan.bangkit(seed, nomor, datetime.now(tiruan.ZONA))
+		if any(j["langkah"] == 12 for j in r.get("jejak", [])):
+			break
+	r["id_mesin"] = f"kamera-{id_kamera}"
+	if no_seri_asli:
+		angka = "".join(c for c in no_seri_asli if c.isdigit())[:60]
+		# per BPT: the same demo cylinder at another BPT would be `tabung-bpt-lain` (mesin._tulis)
+		r["kode"] = f"{kode_bpt or 'BPT'}-NRP-{angka}" if angka else r["kode"]
+		r["no_seri"] = no_seri_asli
+	return r
+
+
+@frappe.whitelist(methods=["POST"])
+def terima(plant_floor, id_kamera, status, no_seri=None, produksi=None, yakin=None, foto=None, no_seri_asli=None):
+	"""One camera inspection: a new retest at `plant_floor` with the camera's read and photo. Idempotent by
+	`id_kamera` (nexio's inspection id): a resend answers `sudah` and changes nothing."""
+	frappe.only_for("System Manager")
+	if replikasi.mode() != "tunggal":
+		frappe.throw("Kamera demo hanya di mode tunggal.")
+	if not isinstance(plant_floor, str) or not frappe.db.exists("Plant Floor", plant_floor):
+		frappe.throw("BPT tidak ada.")
+	if not isinstance(id_kamera, str) or not POLA_ID.fullmatch(id_kamera):
+		frappe.throw("id_kamera tidak valid.")
+	if status not in STATUS:
+		frappe.throw("status tidak valid.")
+	no_seri, produksi, no_seri_asli = _teks("no_seri", no_seri), _teks("produksi", produksi), _teks("no_seri_asli", no_seri_asli)
+	try:
+		yakin = None if yakin in (None, "") else float(yakin)
+	except TypeError, ValueError:
+		frappe.throw("yakin tidak valid.")
+	if yakin is not None and not 0 <= yakin <= 100:
+		frappe.throw("yakin tidak valid.")
+	jpeg = _foto(foto) if foto else None
+
+	kode_bpt = frappe.db.get_value("Plant Floor", plant_floor, "bpt_kode")
+	data, kode = mesin.periksa_retest(_retest(id_kamera, no_seri_asli, kode_bpt), plant_floor)
+	if kode:
+		frappe.throw(f"Retest ditolak: {kode}")
+	jaga = frappe._dict(user=PENGIRIM, plant_floor=plant_floor, harian=mesin.batas_harian() or mesin.BATAS_HARIAN, tabung_baru=0)
+	h = mesin._simpan(jaga, data, mesin._stasiun(plant_floor), {})
+	if h["hasil"] != "baru":
+		return h
+	doc = frappe.get_doc("Retest Tabung", h["nama"])
+	doc.kamera_status, doc.kamera_no_seri, doc.kamera_produksi, doc.kamera_yakin = status, no_seri, produksi, yakin
+	if jpeg:
+		berkas = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"kamera-{doc.name}.jpg",
+				"attached_to_doctype": "Retest Tabung",
+				"attached_to_name": doc.name,
+				"attached_to_field": "foto_kamera",
+				"is_private": 1,  # Frappe serves it only to who may read the retest (peran's scope)
+				"content": jpeg,
+			}
+		).insert(ignore_permissions=True)
+		doc.foto_kamera = berkas.file_url
+	doc.save(ignore_permissions=True)
+	utils.publish(plant_floor)
+	return {**h, "cocok": doc.kamera_cocok}
+
+
+def _check():
+	"""bench --site bpt.localhost execute bpt.kamera._check: one camera retest with a photo, a resend, refusals,
+	the snapshot's `kamera` list; rolled back."""
+	from PIL import Image
+
+	from bpt import api
+
+	frappe.set_user("Administrator")
+	pf = frappe.db.get_value("Plant Floor", {"bpt_data_contoh": 1}, "name")
+	assert pf, "run bpt.setup.seed_demo first"
+	buf = io.BytesIO()
+	Image.new("RGB", (5000, 300), (90, 90, 90)).save(buf, "JPEG")
+	foto = base64.b64encode(buf.getvalue()).decode()
+	idk = f"cek-{frappe.generate_hash(length=8)}"
+	commit = frappe.db.commit
+	frappe.db.commit = lambda *a, **k: None  # mesin._simpan commits each retest; keep this check rolled back
+	try:
+		ekor = str(zlib.crc32(idk.encode()) % 10**6).zfill(6)  # a fresh cylinder each run (its code follows the serial)
+		h = terima(pf, idk, "OK", f"106-002-{ekor}", "PROD 10 2017", 91.5, foto, f"106 002 {ekor}")
+		assert h["hasil"] == "baru" and h["cocok"] == 1, h
+		d = frappe.get_doc("Retest Tabung", h["nama"])
+		assert d.foto_kamera and d.foto_kamera.startswith("/private/files/"), d.foto_kamera
+		assert any(j.langkah == 12 for j in d.jejak_proses), "the retest must reach station 12"
+		assert terima(pf, idk, "OK")["hasil"] == "sudah", "a resend must answer sudah"
+		h2 = terima(pf, idk + "b", "NG", "106-002-000000", None, 40, None, f"106-002-{ekor}")
+		assert h2["cocok"] == 0, h2
+		# leak hunt 2026-11-15: another BPT's operator lists no camera File of this one; its own BPT's operator does
+		lain = frappe.db.get_value(
+			"User Permission", {"allow": "Plant Floor", "for_value": ["!=", pf], "user": ["like", "operator%"]}, "user"
+		)
+		sendiri = frappe.db.get_value("User Permission", {"allow": "Plant Floor", "for_value": pf, "user": ["like", "operator%"]}, "user")
+		assert lain, "run bpt.setup.seed_demo first (demo operators)"
+		filt = {"attached_to_doctype": "Retest Tabung", "attached_to_name": h["nama"]}
+		frappe.set_user(lain)
+		assert not frappe.get_list("File", filters=filt, pluck="name"), f"{lain} must not list another BPT's photo"
+		if sendiri:
+			frappe.set_user(sendiri)
+			assert frappe.get_list("File", filters=filt, pluck="name"), f"{sendiri} must list its own BPT's photo"
+		frappe.set_user("Guest")  # no Retest Tabung read: the condition must not raise
+		assert "!= 'Retest Tabung'" in kondisi_file("Guest"), "a user without Retest Tabung read lists no retest file"
+		frappe.set_user("Administrator")
+		snap = api.twin_snapshot(pf)
+		assert snap["kamera"] and snap["kamera"][0]["name"] in (h["nama"], h2["nama"]), snap.get("kamera")
+		for salah in (dict(status="X"), dict(id_kamera="a b"), dict(no_seri="<b>"), dict(foto="bukan-foto")):
+			arg = dict(plant_floor=pf, id_kamera=idk + "c", status="OK") | salah
+			try:
+				terima(**arg)
+			except frappe.ValidationError:
+				frappe.clear_messages()
+			else:
+				raise AssertionError(f"must refuse {salah}")
+		print("kamera._check: OK")
+	finally:
+		frappe.db.rollback()
+		frappe.db.commit = commit

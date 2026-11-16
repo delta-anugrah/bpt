@@ -419,7 +419,7 @@ IKON = {
 	"ERPNext": (1, MAKS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
 # desktop order after BPT (idx 0), Laporan (1), Alokasi (2) and Pengguna (3) (their desktop_icon/*.json): the work first, the admin
-# icons on the right (Jesse 2026-10-18); Vehicle Data (8, desktop_icon/vehicle_data.json) last
+# icons on the right (Jesse 2026-10-18); Data Kendaraan (8, desktop_icon/data_kendaraan.json) last
 URUTAN = {"Manufacturing": 4, "Stock": 5, "System": 6, "Users": 7}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
@@ -490,6 +490,29 @@ def _sembunyikan_ikon():
 		sidebar.save(ignore_permissions=True)
 	frappe.db.delete("Desktop Layout")  # a saved layout would show the hidden icons again
 	frappe.cache.delete_key("desktop_icons")
+	_sidebar_sistem()
+
+
+# The demo switches in Frappe's System sidebar (Abel 2026-11-16: Administrator's tools, not the BPT sidebar): Frappe
+# re-syncs system.json on migrate, so they are appended again every time. `peran.boot` drops them outside mode tunggal.
+SISTEM_DEMO = (("Mesin Demo", "cpu"), ("SPBE Demo", "truck"))
+
+
+def _sidebar_sistem():
+	if not frappe.db.exists("Workspace Sidebar", "System"):
+		return
+	sidebar = frappe.get_doc("Workspace Sidebar", "System")
+	ada = {i.link_to for i in sidebar.items if i.type == "Link"}
+	if all(dt in ada for dt, _ in SISTEM_DEMO):
+		return
+	if not any(i.type == "Section Break" and i.label == "Demo" for i in sidebar.items):
+		sidebar.append("items", {"type": "Section Break", "label": "Demo", "icon": "play", "collapsible": 1})
+	for dt, ikon in SISTEM_DEMO:
+		if dt not in ada:
+			sidebar.append(
+				"items", {"type": "Link", "label": dt, "link_to": dt, "link_type": "DocType", "child": 1, "icon": ikon}
+			)
+	sidebar.save(ignore_permissions=True)
 
 
 # Labels Frappe/ERPNext pass through __() that still name them; the site language is Indonesian.

@@ -62,7 +62,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `_comments`, `do_terakhir`, `warehouse`, costs, `operator`, ...) can never appear in `kolom()`.
 - SQL is generated: column names only from `kolom()` (backticked), values only as `%s` parameters, no `select *`.
   `REPLIKA` is in dependency order (links exist before the record). Replicated: Workstation Type, Plant Floor,
-  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung), and since Phase 4 SPBE, then Perusahaan, Kendaraan,
+  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung; its five `kamera_*` fields are sent, `foto_kamera`
+  is `tidak` until photo replication exists, plan kamera-stasiun-12 task D; `bpt/kamera.py`, a tunggal-only demo, also
+  stores through `mesin._simpan` under the fixed sender `kamera-demo`, no PC account, no gate), and since Phase 4 SPBE, then Perusahaan, Kendaraan,
   Awak, Dokumen, Kunjungan (with Langkah Kunjungan), Transaksi and Override SPBE (`seq` is `tidak` on each). Not: Downtime Entry (design rev 3: the copy has no downtime screen; the
   Workstation's `status` and `bpt_mati_sejak` still replicate), Alokasi Tabung (the
   copy owns it and pushes it to the cloud, design §6.6: "Alokasi push" below) and Company (`bpt_paket`).
@@ -322,7 +324,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (steps 1b and 1c: a visit moved to a second SPBE publishes both, its archive publishes the new one),
   `tools/kendaraan_desk.mjs`. `data` leaves out rows with `deleted_at` (`HIDUP`). Dev helpers (bench only):
   `spbe.siapkan_uji` (cloud) and `spbe.isi_uji` (tunggal, a `*.localhost` site or `bpt_cek_gerbang` 1 only: the demo
-  droplet is tunggal too), `tools/spbe_tiruan.py` (`tools.md`); e2e check 11 runs the whole path on two sites.
+  droplet is tunggal too; guards shared as `_jaga_uji`), `spbe.isi_demo(kode, mor, aksi)` (same guards, Abel 2026-11-16:
+  every jenis filled with invented companies and plates, `riwayat` = masters plus 10 hours of visits, `masuk` one
+  truck in, `keluar` the oldest demo truck inside completes; uuid5 ids, so `keluar` rebuilds the same document and
+  children), `spbe.demo_langkah(kode, mor)` (the SPBE Demo switch's step, `bpt/spbe_demo.py`: the history first, then
+  one truck out and one in every minute, two `_isi_demo` aksi `otomatis` calls; guarded by `_jaga_tunggal` only, no site guard, since the
+  demo droplet is tunggal; `isi_uji` and `isi_demo` keep `_jaga_uji`), `tools/spbe_tiruan.py` (`tools.md`); e2e check 11 runs the whole path on two sites.
 - **SPBE DocTypes** (Phase 4, all replicated, read by System Manager, Pertamina and Pertamina MOR, its MOR's:
   `peran.kondisi_spbe`/`kondisi_data_spbe`/`boleh_spbe`, `peran.md`): **SPBE** (named by `kode`, with `mor`; `kode`,
   `nama_spbe` and `kota` refuse HTML characters, `utils.NAMA_FIELD`/`TEKS_FIELD`; our team creates the rows in Desk), and per
@@ -330,12 +337,15 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   SPBE** (child **Langkah Kunjungan**: bongkar and qc rows), **Transaksi SPBE**, **Override SPBE**. Each data row keeps `seq`
   (Long Int, the PC's sync order, never replicated) and `deleted_at` (such a row is left off Data Kendaraan); `spbe` is
   indexed (the MOR subqueries).
-- **Data Kendaraan page** (Abel 2026-11-09, released Phase 4 Task 3, 2026-11-14): `desktop_icon/vehicle_data.json`, idx 8,
+- **Data Kendaraan page** (Abel 2026-11-09, released Phase 4 Task 3, 2026-11-14): `desktop_icon/data_kendaraan.json` (labelled "Data Kendaraan" like its sidebar: Frappe's `DesktopIcon.is_permitted` finds the sidebar by the icon's label, so the old "Vehicle Data" icon never showed; patch `ikon_data_kendaraan` drops it, Abel 2026-11-16), idx 8,
   a Link to the sidebar `workspace_sidebar/data_kendaraan.json` (in `blokir.SIDEBAR_TETAP`: Page `data-kendaraan` first,
   then the SPBE list), roles System Manager, Pertamina, Pertamina MOR only (owners and operators lost it: Samuel's
   decision), on every package. Page `data-kendaraan` (same roles) → `public/js/data_kendaraan.bundle.js`: one SPBE
   picked, its 200 newest visits (Plat, Perusahaan, Jenis, Status Di dalam/Selesai/Batal, Masuk, Keluar, Dokumen,
-  Hold/Override) and its vehicles, from `spbe.data`; every value through `textContent`; live by the SPBE's doc room
+  Hold/Override, its codes and actions in plain words: the bundle's `HOLD`, `AKSI`) and its vehicles, on two tabs Kunjungan and Kendaraan with their counts (Abel 2026-11-16), from
+  `spbe.data`; a visit's Dokumen cell opens "Detail Dokumen" (a Dialog: the document's `KOLOM_DOKUMEN` and the visit's
+  GR/GI `KOLOM_TRANSAKSI`, both read by `get_list`, so MOR-scoped, sent as each visit's `dokumen` and `transaksi`);
+  every value through `textContent`; live by the SPBE's doc room
   (`bpt_spbe`, payload `{spbe}`, `utils.publish_spbe`; the copy publishes after each page, `salinan.setelah_commit`), left
   on page hide; a failed call is the inline "Data belum bisa dimuat.", never a dialog. Test: `node tools/kendaraan_desk.mjs`.
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated

@@ -3,7 +3,7 @@
 // `bench --site bpt.localhost execute bpt.spbe.isi_uji` (run by this script from the bench folder: SPBE-UJI1 in MOR 1,
 // SPBE-UJI3 in MOR 3; their rows stay, rerunning adds visits). Each user signs in like `bench browse` (a session deleted
 // at the end), as peta_desk.mjs does.
-//   Pertamina: /desk/data-kendaraan, picks SPBE-UJI3, a new visit stored meanwhile shows within 5 s without a reload,
+//   Pertamina: its boot has the "Data Kendaraan" desktop icon; /desk/data-kendaraan, picks SPBE-UJI3, a new visit stored meanwhile shows within 5 s without a reload,
 //     then the same visit turned COMPLETED reads "Selesai" within 5 s; company names with `&` and a quote show as text.
 //   mor3: the select lists MOR 3's SPBEs only; bpt.spbe.data for SPBE-UJI1 answers empty lists.
 //   Pemilik SMD: no Data Kendaraan icon, /desk/data-kendaraan shows "not found".
@@ -69,6 +69,8 @@ try {
   await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
   const semua = await opsi(page);
   check(semua.includes('SPBE-UJI1') && semua.includes('SPBE-UJI3'), 'Pertamina lists both test SPBEs: ' + semua);
+  // Frappe shows an icon only when a sidebar carries the icon's own label (DesktopIcon.is_permitted): "Vehicle Data" never showed
+  check(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan')), 'Pertamina has no Data Kendaraan icon');
   await page.selectOption('.bpt-kendaraan .pilih-spbe', 'SPBE-UJI3');
   await page.waitForFunction(() => document.querySelectorAll('.bpt-kendaraan .kunjungan tr').length > 1, null, {timeout: 10000})
     .catch(() => fails.push('SPBE-UJI3 shows no visit'));
@@ -101,7 +103,7 @@ try {
 
   // the owner: no icon, the page is not found
   page = await open('bpt.localhost', 'pemilik@sumedang.test', '/desk', {izin4xx: true});
-  check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Vehicle Data'))), 'the owner has the Data Kendaraan icon');
+  check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan'))), 'the owner has the Data Kendaraan icon');
   await page.goto('http://bpt.localhost:8001/desk/data-kendaraan');
   await page.waitForTimeout(3000);
   const teks = await page.evaluate(() => document.querySelector('.page-container:not([style*="display: none"]) .page-content, .page-container:not([style*="display: none"])')?.innerText || '');

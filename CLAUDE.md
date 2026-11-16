@@ -66,8 +66,8 @@ bench start                                               # long-running; keep i
                                                           # (before_rename log.tolak_gabung), the password-reset overrides (akun.lupa_sandi,
                                                           # akun.perbarui_sandi), the User Permission scope hooks (peran.jaga_izin, peran.ubah: an owner-made
                                                           # account's permissions stay in its company), /login's version line
-                                                          # (update_website_context versi.di_login), the Mesin Demo cron
-                                                          # (mesin_demo.jalan), the PC alarm cron (perangkat.alarm), the SPBE scope hooks
+                                                          # (update_website_context versi.di_login), the Mesin Demo and SPBE Demo crons
+                                                          # (mesin_demo.jalan, spbe_demo.jalan), the PC alarm cron (perangkat.alarm), the File list scope (kamera.kondisi_file), the SPBE scope hooks
                                                           # (peran.kondisi_spbe/kondisi_data_spbe/kondisi_langkah, boleh_spbe). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
                                                           # and layers 0 of the replication gate (before_request replikasi.sumber.saring_gerbang)
                                                           # and of the device host (before_request perangkat_gerbang.saring). Then clear-cache.
@@ -113,16 +113,19 @@ bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check  # the owne
 bench --site bpt.localhost execute bpt.replikasi.kunci._check  # the copy's fence: writes, File attach, boot flags, Asisten, seed, stock, sign-up, `api.status_salinan` in a faked salinan; rolled back
 bench --site bpt.localhost execute bpt.mesin._check        # machine accounts and their token gate: buat_mesin's refusals, kirim reachable only by the machine's own token (real HTTP; commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site bpt.localhost execute bpt.mesin_demo._check  # Mesin Demo: refusals (mode, BPT, rate), one run of per_menit retests, Durasi (choices, Custom 10-720 min), Semua BPT contoh (6 per BPT, a non-sample BPT skipped, all at the cap switches off), the site's daily cap (a broken one switches it off), a BPT no longer sample data switches it off, auto-off when expired, off stores nothing; rolled back, needs seed_demo
+bench --site bpt.localhost execute bpt.spbe_demo._check   # SPBE Demo: a bad code refused, the code upper-cased, the first minute fills the history, then 2-3 demo trucks inside, documents/crews/transactions/overrides present, auto-off when expired; rolled back
 bench --site bpt.localhost execute bpt.mesin._check_kirim  # kirim's batch: RBS-derived fields, idempotent resend, per-retest refusal codes, per-account BPT and key, retest_ke by time, another BPT's cylinder, rate limit; rolled back
 bench --site bpt.localhost execute bpt.spbe._check         # SPBE door's tables against the contract's section 4 and the DocTypes (seq Long Int, spbe indexed), kirim POST only; no writes
 bench --site bpt.localhost execute bpt.spbe._check_kirim   # spbe.kirim: newest (updated_at, seq) wins, child rows (at most 40 per visit, the copy's `periksa.ANAK_MAKS`: langkah-penuh), another SPBE's id, value codes, seq 2^53 - 1 stored exactly, waktu-depan/tunda (tunda also over a later permanent code), the daily cap, refused in tunggal, sibuk, envelope; rolled back
 bench --site bpt.localhost execute bpt.spbe._check_data    # Data Kendaraan's spbe.data per role: Pertamina every SPBE, mor3 MOR 3 only (another MOR's SPBE: empty lists), an owner refused, `&` returned as stored, rows with deleted_at left out; rolled back
 bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI1', 'mor': 'MOR 1'}"  # sample SPBE visits in tunggal for node tools/kendaraan_desk.mjs ('perbarui': 1 completes the newest); dev *.localhost sites only; commits, rows stay
+bench --site bpt.localhost execute bpt.spbe.isi_demo --kwargs "{'kode': 'SPBE-UJI3', 'mor': 'MOR 3'}"  # full demo SPBE data (every jenis: documents, crews, bongkar/QC, GR/GI, overrides); 'aksi': 'masuk' / 'keluar' for one truck in / out; same guards as isi_uji
 bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's methods on a faked cloud: guards, a registered or typed PT (case/space fold), a half-made bengkel rolled back, one owner (typed password, double click), reset, PCs (Tambah PC row Menunggu aktivasi, no code or hash in `daftar`, an activated PC, a hand-disabled PC stays off), package, Nonaktif and its back doors (no commit mid-way, only what it switched off comes back, sign-in refused), no secret in a log; rolled back, needs seed_demo (a real sumber site only if it opted in, `perangkat._boleh_cek`, `cek_gerbang_boleh`)
 bench --site bpt.localhost execute bpt.bengkel._check_paralel  # two tabs: a second owner or e-mail is refused with the "exists" text, never a duplicate; Nonaktifkan disables owner, operator and a PC account (one with a `bpt_mesin_bpt`) and finds accounts another tab committed, the owner's screen sees a deactivation committed meanwhile (a second DB connection commits throwaway users, cleans up; tunggal site with an empty Log Replikasi only)
 bench --site cloud.localhost execute bpt.pasang._check  # first-time server setup: mode guard, then the part for the site's own mode (sumber or salinan; tunggal refused, so never bpt.localhost); rolled back
 make setup-cloud SITE=<site> DEV_EMAIL=<email> [PEMILIK=<csv>] [SANDI_KE=<file>]  # also setup-onprem (+ ADMIN_EMAIL); from a terminal a bare make setup-* asks for what is missing; `make help`; variables in tools/pasang_server.sh's header
 bench --site bpt.localhost execute bpt.alokasi._check_otomasi  # every sample BPT has an automation level, api.peta sends it per site and registered BPT, otomasi_contoh keeps a hand-set level, System Manager only writes it (Pertamina and mor3 saves leave it as it was); rolled back, needs seed_demo
+bench --site bpt.localhost execute bpt.kamera._check       # station 12 camera (demo path): a retest with camera fields and a private photo, a resend `sudah`, refusals, twin_snapshot's `kamera`, the File list scope (another BPT's operator lists nothing, Guest doesn't raise); rolled back (needs seed_demo)
 bench --site bpt.localhost execute bpt.utils._check        # no HTML in station/BPT names, Plant Floor.bpt_kode or a SPBE's kode, name and city, including stored ones (nama_tidak_aman); rolled back
 bench --site bpt.localhost execute bpt.pengguna._check     # mode tunggal's User form: each role through the save path (role, scope, password set, bpt_sandi not stored, a mistyped confirmation refused, System Manager saves unmarked, patch tanda_pemilik_salah replayed, MOR, a missing or foreign BPT refused, nothing in mode sumber); rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.versi._check        # the version on /login: __version__ is X.Y.Z, the hook is cached, the real page as Guest shows it; no writes
@@ -155,12 +158,14 @@ so use `python3.14`).
   - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - cron `* * * * *` → `replikasi.salinan.putaran_terjadwal`: the on-prem puller (mode salinan only; a no-op elsewhere).
   - cron `* * * * *` → `mesin_demo.jalan`: the Mesin Demo switch (mode tunggal only, a no-op elsewhere or when off; `bpt/mesin_demo.py`); it only enqueues the job `putar`, which does the work.
+  - cron `* * * * *` → `spbe_demo.jalan`: the SPBE Demo switch (mode tunggal only, a no-op elsewhere or when off; `bpt/spbe_demo.py`): one `spbe.demo_langkah` a minute, well under a second.
   - cron `*/5 * * * *` → `perangkat.alarm`: the site PC alarm (mode sumber only, a no-op elsewhere; `.claude/rules/replikasi.md`, Site PCs).
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
   - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`, `validate`/`on_update` → `alokasi.cek_tulis` (cloud read-only, below); Company
     `on_update` → `peran.ubah` (the package).
   - SPBE, its seven data DocTypes and Langkah Kunjungan: `permission_query_conditions` → `peran.kondisi_spbe`/`kondisi_data_spbe`/`kondisi_langkah`, `has_permission` → `peran.boleh_spbe` for all nine (scope by MOR; owners and operators read nothing; `.claude/rules/peran.md`).
+  - File `permission_query_conditions` → `kamera.kondisi_file` (leak hunt 2026-11-15, ANDed with Frappe's own): a Retest Tabung attachment (the camera's `foto_kamera`) lists only for who reads that retest (`.claude/rules/peran.md`, Private Files).
   - `update_website_context` → `versi.di_login`: the app version (`v` + `bpt.__version__`, e.g. `v0.0.8`) under /login's
     card; Desk's user menus (the sidebar's, the Desktop avatar's) show `frappe.boot.versions.bpt` (`brand.bundle.js`,
     Abel 2026-11-04). `.github/workflows/image.yml` refuses a tag that is not `v` + `__version__`, so the release's PR
@@ -317,8 +322,8 @@ so use `python3.14`).
 
 - `bpt/bengkel.py` + `public/js/bengkel.bundle.js` (Bengkel Baru, Abel 2026-11-06): register a bengkel (`setup.pasang_situs`,
   `bpt_data_contoh` 0), its owner, PCs (Tambah PC, Cabut), package, deactivate (`Plant Floor.bpt_nonaktif`). Rules: `.claude/rules/bengkel.md`.
-- `bpt/mesin_demo.py` (Abel 2026-11-09): the demo switch, Single DocType **Mesin Demo** (System Manager; BPT sidebar,
-  Mesin, `peran.SIDEBAR_ADMIN`: Administrator and System Managers, tunggal only). Aktif with **Semua BPT contoh** (`semua`,
+- `bpt/mesin_demo.py` (Abel 2026-11-09): the demo switch, Single DocType **Mesin Demo** (System Manager; sidebar
+  Sistem, section Demo since 2026-11-16, `setup._sidebar_sistem`, `peran.SIDEBAR_DEMO`: tunggal only; its twin **SPBE Demo**, `bpt/spbe_demo.py`, fills Data Kendaraan: history first, then one truck out and one in every minute through `spbe.demo_langkah`). Aktif with **Semua BPT contoh** (`semua`,
   ticked by default, Abel 2026-11-09): every sample BPT gets `SEMUA_PER_BPT` (6) retests a minute (33 BPTs: 198); unticked,
   one sample BPT gets `per_menit`. The cron `* * * * *` job `jalan` only enqueues `putar` (job id dedupe): a cron job
   running ~1 min fired every 2 min, since a Scheduled Job Type without a log stamps `last_execution` at its end. `putar`
@@ -328,6 +333,13 @@ so use `python3.14`).
   BPT at its cap and stops when all are), then switches itself off; also on a broken cap value or a BPT no longer sample
   data (`bpt_data_contoh` 0; Semua skips it). Each run gets a new `seri` above the last. Retests from `tiruan.bangkit`
   (`bpt/tiruan.py`, standard library, shared with `tools/mesin_tiruan.py`). Mode tunggal only.
+- `bpt/kamera.py` (Abel 2026-11-15, DEMO shortcut for the 2026-11-16 demo): station 12's camera. nexio-pro-vision
+  unrolls the turning cylinder into one panorama and reads its NRP and production date; `tools/kamera_jembatan.py`
+  polls nexio and posts a chosen few to `kamera.terima` (POST, System Manager, mode tunggal only), which makes a sample
+  retest (`tiruan.bangkit`, through `mesin._simpan`) with the `kamera_*` fields ("No. Seri (AI Kamera)", never the
+  cylinder's `no_seri`; `kamera_cocok` derived in `RetestTabung.validate`) and `foto_kamera` (private File). File lists
+  are scoped by `kamera.kondisi_file` (`peran.md`); the BPT Live card: `twin.md`. The real path is
+  `docs/superpowers/plans/2026-11-15-kamera-stasiun-12.md`.
 - `bpt/perangkat_gerbang.py`: layer 0 of the device host `mesin.<domain>` (`saring`, `sidik`, `METODE`, `_check`; Phase 1).
 - `bpt/spbe.py` (integrasi-lokasi Phase 4, Abel 2026-11-14): `kirim`, the door a PC SPBE posts its SPBE Gate events to (contract `docs/superpowers/specs/2026-11-14-kontrak-spbe-v1.md`): a Gate SPBE account, mode sumber and `perangkat.jaga("SPBE")` first, then up to 500 items checked by exact type and upserted by `data.id` into the SPBE DocTypes, newest `(updated_at, seq)` wins; `utils.publish_spbe` after a `baru`. Also `data` (GET, the Data Kendaraan page's one read, scoped by `frappe.get_list`) and the bench-only dev helpers `siapkan_uji` (a test PC SPBE on the cloud, key file + certificate) and `isi_uji` (sample visits in tunggal). Detail: `.claude/rules/replikasi.md`, SPBE data.
 - `bpt/perangkat.py` (integrasi-lokasi Phase 2): site PCs, DocType **Perangkat Lokasi** (not replicated, changes only through it). `tambah(lokasi, jenis)` (Bengkel page: one-time code + QR; `lokasi` a Plant Floor for Mesin, a SPBE for SPBE), `aktivasi` (Guest: code + CSR for an account, key and a leaf from `bpt_ca_perangkat`; `siapkan_spbe` makes a SPBE PC's account, no BPT), `jaga` (the device check first in every device method), `lapor` (heartbeat), `perpanjang` (renewal), `cabut`, `alarm` (cron `*/5`); roles Mesin BPT and Gate SPBE, `METODE_PERAN` (what each token may call). Contract: `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md`; detail: `.claude/rules/replikasi.md`, Site PCs.
@@ -383,6 +395,7 @@ so use `python3.14`).
   - **Arsip Replikasi**, the copy's archive of what the cloud deleted (System Manager read only; only `bpt/replikasi/arsip.py` writes it, any document save or delete is refused).
   - **Status Replikasi** (Single), the puller's cursor and state (System Manager read only; written by `salinan.tulis_status`).
   - **Mesin Demo** (Single), the demo switch (System Manager; `bpt/mesin_demo.py`).
+  - **SPBE Demo** (Single), the SPBE Gate demo switch (System Manager; `bpt/spbe_demo.py`).
   - **Perangkat Lokasi**, a site PC (bengkel or SPBE) and what it last reported; not replicated, system-written (`bpt/perangkat.py`).
   - **Alokasi Tabung**, Pertamina's daily allocation per BPT, named by the BPT (`bpt/alokasi.py`; Alokasi, above).
   - **SPBE** and its seven data DocTypes (Perusahaan, Kendaraan, Awak, Dokumen, Kunjungan with child Langkah Kunjungan, Transaksi, Override; Phase 4, replicated, scoped by MOR): `.claude/rules/replikasi.md`, SPBE DocTypes.
@@ -400,7 +413,7 @@ so use `python3.14`).
     JSON (BPT: System Manager, Paket Max, Pertamina, Pertamina MOR; its workspace Beranda: System Manager, Paket Max;
     Laporan and Alokasi: System Manager, BPT User, Pemilik BPT, Pertamina, Pertamina MOR).
   - Pengguna: `desktop_icon/pengguna.json` (roles Admin Pertamina, Pemilik BPT, System Manager), `workspace_sidebar/pengguna.json`, pages `pengguna-pertamina` (copy mode only), `pengguna-bengkel` (the owner's operators, cloud mode only), `public/js/pengguna.bundle.js`, and `bengkel` (our team's, cloud mode only, `public/js/bengkel.bundle.js`); `blokir.HALAMAN_MODE` and `HALAMAN_PERAN`: each user's boot keeps only the pages it may open there (`.claude/rules/replikasi.md`, `blokir.md`).
-  - Vehicle Data ("Data Kendaraan", Phase 4 Task 3): icon `desktop_icon/vehicle_data.json`, page `data-kendaraan` (System Manager, Pertamina, Pertamina MOR; `spbe.data`, live per SPBE): `.claude/rules/replikasi.md`, Data Kendaraan page; test `node tools/kendaraan_desk.mjs`.
+  - Data Kendaraan (Phase 4 Task 3): icon `desktop_icon/data_kendaraan.json` (labelled like its sidebar: Frappe hid it as "Vehicle Data", patch `ikon_data_kendaraan`, Abel 2026-11-16), page `data-kendaraan` (System Manager, Pertamina, Pertamina MOR; `spbe.data`, live per SPBE): `.claude/rules/replikasi.md`, Data Kendaraan page; test `node tools/kendaraan_desk.mjs`.
   - Workspace `bpt` and 3 number cards.
   - Keep those folders JSON-only; migrate parses every file in them. Editing that JSON by hand:
     `.claude/rules/frappe-json.md`.

@@ -155,6 +155,25 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 			order_by="waktu_baca desc",
 			limit=4,
 		),
+		# station 12's camera (bpt/kamera.py): the newest panoramas; the private file URL opens only for who may read
+		# the retest
+		"kamera": frappe.get_all(
+			"Retest Tabung",
+			filters={"plant_floor": pf, "foto_kamera": ["is", "set"]},
+			fields=[
+				"name",
+				"tabung",
+				"waktu_baca",
+				"kamera_status",
+				"kamera_no_seri",
+				"kamera_produksi",
+				"kamera_yakin",
+				"kamera_cocok",
+				"foto_kamera",
+			],
+			order_by="creation desc",
+			limit=6,
+		),
 	}
 
 
