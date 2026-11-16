@@ -172,8 +172,8 @@ Check every change against the bypass classes found so far:
     the attached DOCTYPE, so an owner or operator must not list another BPT's Retest Tabung attachments through
     `frappe.client.get_list("File")`, reportview or `get_count`; a user without Retest Tabung read lists none (and the
     condition must not raise). `foto_kamera` is the only attachment on a scoped record today; a new one needs the
-    same condition. The image URL (`/private/files/...`) follows the retest's read. `kamera.terima` is System Manager
-    and mode tunggal only. Replayed in `kamera._check`.
+    same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `mesin_demo._jalan`, mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no caller outside `mesin_demo`). `kamera.terima` is System Manager
+    and mode tunggal only; `pinjam_foto` runs from the demo cron, no endpoint. Replayed in `kamera._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`

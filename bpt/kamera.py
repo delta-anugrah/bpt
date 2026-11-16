@@ -165,7 +165,9 @@ def contoh_foto() -> list:
 
 def pinjam_foto(nama: str, c) -> None:
 	"""shortcut: a Mesin Demo retest shows a real station 12 read and photo (another cylinder's, the same file on disk:
-	only a File row is added), so every demo retest has one; replaced when the camera sends each cylinder's own."""
+	only a File row is added), so every demo retest has one; replaced when the camera sends each cylinder's own.
+	The photo may come from another sample BPT, so that BPT's operators can open it: accepted only because both run in
+	mode tunggal on sample BPTs (`bpt_data_contoh`) with the demo video's photos; never on a real bengkel."""
 	asal = frappe.db.get_value("File", {"file_url": c.foto_kamera}, ["file_name", "file_size", "content_hash"], as_dict=True)
 	if not asal:
 		return
