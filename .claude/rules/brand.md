@@ -43,7 +43,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never
   destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.
   It also makes Desk open full width (`localStorage.container_fullwidth` defaults to true; "Lebar Penuh" still
-  toggles it per browser). `TERJEMAHAN` turns the sidebar's "Collapse" into "Tutup sidebar".
+  toggles it per browser). `TERJEMAHAN` turns the sidebar's "Collapse" into "Tutup sidebar". It also overrides the Sidebar's `set_sidebar_for_page` (keep the current sidebar when it lists the route) and `set_workspace_sidebar`: a one-part (Page) route takes a sidebar that lists the page (Frappe read `route[1]` and fell to the page's module, so Data Kendaraan from the Workspaces menu kept BPT's; Abel 2026-11-16), and with no sidebar left it falls back to BPT's, or Laporan's on Pro.
 - The app version (Abel 2026-11-04, as in erp-internal): `v` + `bpt.__version__` (e.g. `v0.0.8`), a muted line `.bpt-versi`
   (theme CSS) under /login's card (`bpt/versi.py`, `update_website_context`) and at the foot of Desk's two user
   menus (`brand.bundle.js`, from `frappe.boot.versions.bpt`): the sidebar's user dropdown (`#toolbar-user`, with My
