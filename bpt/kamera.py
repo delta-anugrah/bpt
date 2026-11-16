@@ -123,10 +123,20 @@ def terima(plant_floor, id_kamera, status, no_seri=None, produksi=None, yakin=No
 	h = mesin._simpan(jaga, data, mesin._stasiun(plant_floor), {})
 	if h["hasil"] != "baru":
 		return h
-	doc = frappe.get_doc("Retest Tabung", h["nama"])
+	doc = _pasang(h["nama"], status, no_seri, produksi, yakin, {"content": jpeg} if jpeg else None)
+	utils.publish(plant_floor)
+	return {**h, "cocok": doc.kamera_cocok}
+
+
+def _pasang(nama: str, status, no_seri, produksi, yakin, berkas: dict | None, url: str | None = None):
+	"""Write the camera's read on retest `nama`; `berkas` ({"content": jpeg}) becomes a private File attached to this
+	retest so peran's scope covers it; `url` is a photo already attached to it (`pinjam_foto`)."""
+	doc = frappe.get_doc("Retest Tabung", nama)
 	doc.kamera_status, doc.kamera_no_seri, doc.kamera_produksi, doc.kamera_yakin = status, no_seri, produksi, yakin
-	if jpeg:
-		berkas = frappe.get_doc(
+	if url:
+		doc.foto_kamera = url
+	if berkas:
+		f = frappe.get_doc(
 			{
 				"doctype": "File",
 				"file_name": f"kamera-{doc.name}.jpg",
@@ -134,13 +144,46 @@ def terima(plant_floor, id_kamera, status, no_seri=None, produksi=None, yakin=No
 				"attached_to_name": doc.name,
 				"attached_to_field": "foto_kamera",
 				"is_private": 1,  # Frappe serves it only to who may read the retest (peran's scope)
-				"content": jpeg,
+				**berkas,
 			}
 		).insert(ignore_permissions=True)
-		doc.foto_kamera = berkas.file_url
+		doc.foto_kamera = f.file_url
 	doc.save(ignore_permissions=True)
-	utils.publish(plant_floor)
-	return {**h, "cocok": doc.kamera_cocok}
+	return doc
+
+
+def contoh_foto() -> list:
+	"""The bridge's latest camera reads with a photo; Mesin Demo lends them to its retests (`pinjam_foto`)."""
+	return frappe.get_all(
+		"Retest Tabung",
+		filters={"id_mesin": ["like", f"{PENGIRIM}:%"], "foto_kamera": ["like", "/private/files/%"]},
+		fields=["foto_kamera", "kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_yakin"],
+		order_by="creation desc",
+		limit=50,
+	)
+
+
+def pinjam_foto(nama: str, c) -> None:
+	"""shortcut: a Mesin Demo retest shows a real station 12 read and photo (another cylinder's, the same file on disk:
+	only a File row is added), so every demo retest has one; replaced when the camera sends each cylinder's own."""
+	asal = frappe.db.get_value("File", {"file_url": c.foto_kamera}, ["file_name", "file_size", "content_hash"], as_dict=True)
+	if not asal:
+		return
+	# db_insert, not insert: File.before_insert re-reads and re-hashes the JPEG (EXIF strip) and wrote a new copy on disk
+	frappe.get_doc(
+		{
+			"doctype": "File",
+			"name": frappe.generate_hash(length=10),
+			"file_url": c.foto_kamera,
+			"is_private": 1,
+			"attached_to_doctype": "Retest Tabung",
+			"attached_to_name": nama,
+			"attached_to_field": "foto_kamera",
+			"folder": "Home/Attachments",
+			**asal,
+		}
+	).db_insert()
+	_pasang(nama, c.kamera_status, c.kamera_no_seri, c.kamera_produksi, c.kamera_yakin, None, c.foto_kamera)
 
 
 def _check():
@@ -169,6 +212,12 @@ def _check():
 		assert terima(pf, idk, "OK")["hasil"] == "sudah", "a resend must answer sudah"
 		h2 = terima(pf, idk + "b", "NG", "106-002-000000", None, 40, None, f"106-002-{ekor}")
 		assert h2["cocok"] == 0, h2
+		# Mesin Demo lends a camera photo: same file on disk, its own File row on the borrowing retest
+		c = contoh_foto()[0]
+		assert c.foto_kamera == d.foto_kamera, c
+		pinjam_foto(h2["nama"], c)
+		assert frappe.db.get_value("Retest Tabung", h2["nama"], "foto_kamera") == d.foto_kamera
+		assert frappe.db.exists("File", {"attached_to_name": h2["nama"], "file_url": d.foto_kamera}), "no File row"
 		# leak hunt 2026-11-15: another BPT's operator lists no camera File of this one; its own BPT's operator does
 		lain = frappe.db.get_value(
 			"User Permission", {"allow": "Plant Floor", "for_value": ["!=", pf], "user": ["like", "operator%"]}, "user"
