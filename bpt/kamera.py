@@ -159,7 +159,7 @@ def contoh_foto() -> list:
 		filters={"id_mesin": ["like", f"{PENGIRIM}:%"], "foto_kamera": ["like", "/private/files/%"]},
 		fields=["foto_kamera", "kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_yakin"],
 		order_by="creation desc",
-		limit=50,
+		limit=6,  # the newest only: reads before 2026-11-16 03:40 used nexio's 3-turn setting (three strips per photo)
 	)
 
 
