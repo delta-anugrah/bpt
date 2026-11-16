@@ -188,7 +188,7 @@ so use `python3.14`).
       sidebar while the target is in it; a direct URL to a stock doctype shows ERPNext's Stock sidebar.
       Manufacturing and Stock use the BPT sidebar's names and icons (`LABEL`, `IKON_MENU`; keep them in step with
       `workspace_sidebar/bpt.json`). Frappe's `set_sidebar_for_page` jumped to the first sidebar for Tree views
-      (Gudang), so `brand.bundle.js` keeps the current one when it lists the route.
+      (Gudang), so `brand.bundle.js` keeps the current one when it lists the route. Frappe's `set_workspace_sidebar` read `route[1]` of a one-part (Page) route and fell to the page's module, so Data Kendaraan from the Workspaces menu kept the BPT sidebar: `brand.bundle.js` takes a sidebar that lists the page (Abel 2026-11-16).
     - Downtime Entry `operator` (Employee) is optional and hidden. Operators are only counted
       (`bpt_jumlah_operator`, `bpt_operator_keliling`), never named.
   - `seed_demo` (refused in mode salinan) creates every BPT in `SITUS` (company, Plant Floor with MOR and map coordinates, 18 Workstations: `pasang_situs`, shared with the Bengkel page;

@@ -61,6 +61,15 @@ frappe.ui.Sidebar.prototype.set_sidebar_for_page = function () {
 // are only for System Managers) got an empty sidebar: fall back to BPT's, or Laporan's on the Pro package (no BPT).
 const set_workspace_sidebar = frappe.ui.Sidebar.prototype.set_workspace_sidebar;
 frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
+	// Frappe reads route[1] for a one-part route (a Page), finds no sidebar and falls to the page's module: Data
+	// Kendaraan opened from Workspaces kept the BPT sidebar (Abel 2026-11-16). Use a sidebar that lists the page.
+	const route = frappe.get_route();
+	const punya = route.length == 1 ? this.get_workspace_sidebars(route[0]) : [];
+	if (punya.length) {
+		if (!punya.includes(this.sidebar_title)) this.setup(punya[0]);
+		this.set_active_workspace_item();
+		return;
+	}
 	const hasil = set_workspace_sidebar.apply(this, a);
 	const ada = frappe.boot.workspace_sidebar_item || {};
 	if (!this.sidebar_title && (ada.bpt || ada.laporan)) this.setup(ada.bpt ? "BPT" : "Laporan");
