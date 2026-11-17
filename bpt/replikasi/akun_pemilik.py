@@ -35,7 +35,7 @@ permission of a marked account inside its company, inserted or edited.
 
 import frappe
 
-from bpt import mesin, peran, replikasi
+from bpt import akun_pc, peran, replikasi
 from bpt.replikasi import akun, mode
 
 PERAN_OPERATOR = akun.PERAN_OPERATOR
@@ -341,7 +341,7 @@ def _check():
 	):
 		assert fn not in frappe.whitelisted, f"{fn.__name__} must not be whitelisted"
 
-	pemilik, baru, baru2, sysman, tanpa, dua_pemilik, mesin_u, repl, op_sm, op_pf, op_dua, kosong = UJI[:12]
+	pemilik, baru, baru2, sysman, tanpa, dua_pemilik, pc_u, repl, op_sm, op_pf, op_dua, kosong = UJI[:12]
 	op_ws, op_gd, op_lain, baru3, baru4, op_tanda = UJI[12:18]
 	tabel = ("User", "Has Role", "User Permission", "DefaultValue", "Sessions", "Email Queue", "Role")
 	sebelum = {t: frappe.db.count(t) for t in tabel}
@@ -432,7 +432,7 @@ def _check():
 			akun._user_uji(dua_pemilik, peran.PEMILIK)
 			peran.atur(dua_pemilik, smd)
 			_up(dua_pemilik, "Company", mbd)
-			akun._user_uji(mesin_u, mesin.PERAN)
+			akun._user_uji(pc_u, akun_pc.PERAN)
 			if not frappe.db.exists("Role", replikasi.PERAN):
 				frappe.get_doc({"doctype": "Role", "role_name": replikasi.PERAN, "desk_access": 0}).insert(
 					ignore_permissions=True
@@ -482,7 +482,7 @@ def _check():
 
 			# 2. the caller: an operator, a System Manager, Administrator, Guest, an owner with no or two
 			# companies
-			for siapa in (op_smd, sysman, "Administrator", "Guest", tanpa, dua_pemilik, mesin_u, repl):
+			for siapa in (op_smd, sysman, "Administrator", "Guest", tanpa, dua_pemilik, pc_u, repl):
 				frappe.set_user(siapa)
 				for fn, arg in metode(baru):
 					assert ditolak(lambda fn=fn, arg=arg: fn(*arg)), f"{siapa} ran {fn.__name__}"
@@ -518,7 +518,7 @@ def _check():
 			assert frappe.db.count("Email Queue") == antre, "creating an operator sent mail"
 			# Frappe fills an empty Link of a new document from the creator's User Permissions: the owner's Plant
 			# Floor permission landed in the operator's `bpt_mesin_bpt` (e2e check 10, 2026-11-06). The field
-			# ignores User Permissions (setup.py), so only `mesin.siapkan_mesin` ever sets it
+			# ignores User Permissions (setup.py), so only `akun_pc.siapkan_pc_bpt` ever sets it
 			assert not frappe.db.get_value("User", baru, "bpt_mesin_bpt"), (
 				"an operator got bpt_mesin_bpt from the owner's permissions: run migrate (ignore_user_permissions)"
 			)
@@ -639,7 +639,7 @@ def _check():
 				pemilik_smd,
 				pemilik,
 				sysman,
-				mesin_u,
+				pc_u,
 				repl,
 				op_sm,
 				op_pf,

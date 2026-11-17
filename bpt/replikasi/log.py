@@ -302,17 +302,11 @@ def bersihkan() -> int:
 TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/pengiriman.py", "update `tabTabung LPG`"): (1, "_pindah: logged by catat_banyak right after"),
 	("bpt/pengiriman.py", 'frappe.db.set_value("Tabung LPG"'): (2, "_check test setup, rolled back"),
-	("bpt/mesin.py", 'frappe.db.set_value("Plant Floor"'): (1, "_check_buat: a long bpt_kode, rolled back"),
-	("bpt/mesin_demo.py", 'frappe.db.set_value("Plant Floor"'): (
+	("bpt/akun_pc.py", 'frappe.db.set_value("Plant Floor"'): (1, "_check: a long bpt_kode, rolled back"),
+	("bpt/retest_demo.py", 'frappe.db.set_value("Plant Floor"'): (
 		6,
 		"_check: a deactivated or non-sample BPT (single and Semua), rolled back",
 	),
-	("bpt/mesin.py", "update `tabRetest Tabung`"): (1, "_check_kirim: back-dates creation, rolled back"),
-	("bpt/mesin.py", "delete from `tabRetest Tabung`"): (
-		1,
-		"_check_wsgi cleanup: tunggal site only (mode tunggal records no log)",
-	),
-	("bpt/mesin.py", "delete from `tabTabung LPG`"): (1, "_check_wsgi cleanup: tunggal site only"),
 	("bpt/bengkel.py", "update `tabPlant Floor`"): (
 		2,
 		"_check_paralel: a second connection marks SMD deactivated and puts it back in finally; tunggal site only "
@@ -338,6 +332,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/asisten.py", "update `tabTabung LPG`"): (1, "_check probe of lock 4: the database refuses it"),
 	("bpt/utils.py", "update `tabWorkstation Type`"): (1, "_check probe: a name past validate, rolled back"),
 	("bpt/utils.py", "update `tabPlant Floor`"): (1, "_check probe: a bpt_kode past validate, rolled back"),
+	("bpt/utils.py", "update `tabSPBE`"): (1, "_check probe: a SPBE kota past validate, rolled back"),
 	("bpt/peran.py", "update `tab{"): (
 		2,
 		"_check probe on Alokasi Tabung, which is not replicated; rolled back",
@@ -394,6 +389,28 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"_check: a child change that skips the log on purpose (the hash must see it), rolled back",
 	),
+	("bpt/replikasi/cocok.py", "insert into `tabSPBE`"): (1, "_isi_spbe: the checks' test SPBE, rolled back"),
+	("bpt/replikasi/cocok.py", "insert into `tabKunjungan SPBE`"): (
+		1,
+		"_isi_spbe: test visits on two days and a NULL date, rolled back",
+	),
+	("bpt/replikasi/cocok.py", "insert into `tab{"): (
+		1,
+		"_isi_spbe: a test Transaksi and Override SPBE row, rolled back",
+	),
+	("bpt/replikasi/cocok.py", "update `tabKunjungan SPBE`"): (
+		2,
+		"_check and _check_salinan: test visits' drift that skips the log on purpose (the hash must see it), rolled back",
+	),
+	("bpt/replikasi/cocok.py", "delete from `tabKunjungan SPBE`"): (
+		1,
+		"_check_salinan: a test visit lost on the copy, to be repaired; rolled back",
+	),
+	("bpt/replikasi/cocok.py", "delete from `tab{"): (
+		1,
+		"_hapus_spbe: the test SPBE's data rows, rolled back",
+	),
+	("bpt/replikasi/cocok.py", "delete from `tabSPBE`"): (1, "_hapus_spbe: the test SPBE, rolled back"),
 	("bpt/replikasi/log.py", 'frappe.db.set_value("Tabung LPG"'): (
 		1,
 		"the scanner probe in _check: a test string",
@@ -451,6 +468,25 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"bpt/replikasi/log.py",
 		'_bulk("Workstation Type"',
 	): (1, "_check calls setup._bulk, which logs it; asserted there"),
+	("bpt/perangkat.py", "frappe.db.set_value( DOCTYPE,"): (
+		4,
+		"aktivasi, jaga (sidik_lama cleared), lapor; _check_umur's alarm fixture: Perangkat Lokasi is not replicated"
+		" (skema)",
+	),
+	("bpt/perangkat.py", "frappe.db.set_value(DOCTYPE,"): (
+		6,
+		"perpanjang, cabut; _check_aktivasi and _check_umur (rolled back, the alarm's drain race included): Perangkat"
+		" Lokasi is not replicated (skema)",
+	),
+	("bpt/bengkel.py", "frappe.db.set_value( perangkat.DOCTYPE,"): (
+		1,
+		"aktifkan(0) clears waiting activation codes: Perangkat Lokasi is not replicated (skema)",
+	),
+	("bpt/perangkat.py", 'frappe.db.set_value("Plant Floor"'): (
+		11,
+		"_check_aktivasi and _check_umur: a deactivated bengkel on a tunggal check site, and the alarm's and the"
+		" no-account replay's empty bpt_kode (no change log), put back, rolled back",
+	),
 }
 # --- allowlist end
 

@@ -1,0 +1,76 @@
+# BPT device host perangkat.<domain> (integrasi-lokasi plan, Task 1.2), rendered by deploy/nginx/render.py: edit the source,
+# not the output. Site PCs (PC BPT, PC SPBE) post here, outbound only. TLS 1.3. A client certificate from the device
+# CA (root + intermediate, CRLs of both) is asked for and verified when presented: `optional`, because a PC that is not
+# activated has none and may call aktivasi only. A presented certificate that fails (another CA, expired, revoked) is
+# answered 400 by nginx on every path. Exactly the four `bpt.perangkat_gerbang.METODE` endpoints, POST only, each
+# proxied to a FIXED upstream path; the three device methods also need a verified certificate. The headers the cloud
+# trusts (X-BPT-Gerbang-Perangkat, X-BPT-Sertifikat, X-BPT-IP) are always overwritten; Authorization passes (the PC's
+# token). nginx cannot see a body: the app's layer 0 (`perangkat_gerbang.saring`) refuses a body `cmd` or `sid`.
+limit_req_zone $binary_remote_addr zone=bpt_perangkat:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=bpt_perangkat_aktivasi:1m rate=6r/m;
+log_format bpt_perangkat '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent $request_time $ssl_client_verify';
+
+upstream bpt_perangkat_hulu {
+    server @HULU@;
+}
+
+server {
+    listen @PORT@ ssl;
+    server_name @HOST@;
+    server_tokens off;
+    underscores_in_headers off;
+    # only this unused documentation address is trusted: $remote_addr (X-BPT-IP) stays the TCP peer
+    set_real_ip_from 192.0.2.255/32;
+
+    ssl_certificate @DIR@/perangkat-server.crt;
+    ssl_certificate_key @DIR@/perangkat-server.key;
+    ssl_protocols TLSv1.3;
+    ssl_session_tickets off;
+    ssl_session_cache off;
+    ssl_client_certificate @DIR@/perangkat-rantai.crt;
+    ssl_verify_client optional;
+    ssl_verify_depth 2;
+    # both CRLs (root's and the intermediate's): nginx checks every level of the chain
+    ssl_crl @DIR@/perangkat-crl.pem;
+
+    access_log /var/log/nginx/bpt-perangkat.access.log bpt_perangkat;
+    client_max_body_size 1m;
+    limit_req zone=bpt_perangkat burst=40 nodelay;
+    limit_req_status 429;
+    add_header Content-Security-Policy "default-src 'none'" always;
+
+    # exactly `set $bpt_gerbang_perangkat "<48 hex>";`: a missing perangkat-gerbang.conf fails `nginx -t`; an empty value sends no
+    # header, so the app refuses (never passes the client's header)
+    include @DIR@/perangkat-gerbang.conf;
+
+    location / {
+        return 404;
+    }
+
+    # the one method without a certificate: a stricter rate (a location's limit_req replaces the server's, so both)
+    location = /api/method/@AKTIVASI@ {
+        limit_except @HTTP_AKTIVASI@ {
+            deny all;
+        }
+        limit_req zone=bpt_perangkat_aktivasi burst=5 nodelay;
+        limit_req zone=bpt_perangkat burst=40 nodelay;
+        if ($args ~* "(^|[&;])((c|%63)(m|%6d)|(s|%73)(i|%69))(d|%64)(=|[&;]|$)") {
+            return 404;
+        }
+@KEPALA_AKTIVASI@
+    }
+@ULANG@
+    location = /api/method/@METODE@ {
+        limit_except @HTTP@ {
+            deny all;
+        }
+        if ($args ~* "(^|[&;])((c|%63)(m|%6d)|(s|%73)(i|%69))(d|%64)(=|[&;]|$)") {
+            return 404;
+        }
+        if ($ssl_client_verify != SUCCESS) {
+            return 403;
+        }
+@KEPALA@
+    }
+@ULANG_SELESAI@
+}

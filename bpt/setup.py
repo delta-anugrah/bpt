@@ -329,12 +329,15 @@ PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
 def ensure_setup():
 	"""Custom fields, workstation types and read access for BPT users. Safe to run again (install and migrate)."""
-	from bpt import mesin
-	from bpt.replikasi import akun, pastikan_mode
+	from bpt import akun_pc, perangkat, retest
+	from bpt.replikasi import akun, cocok, pastikan_mode
 
 	pastikan_mode()  # an unknown bpt_mode stops migrate before anything is written
 	akun.pastikan()  # the role Admin Pertamina; on a copy also 2FA for Pertamina's roles (replikasi/akun.py)
-	mesin.pastikan()  # the role Mesin BPT (bpt/mesin.py)
+	akun_pc.pastikan()  # the role PC BPT (bpt/akun_pc.py)
+	retest.pastikan()  # Retest Tabung's daily-cap indexes (bpt/retest.py)
+	perangkat.pastikan()  # the role Gate SPBE (bpt/perangkat.py)
+	cocok.pastikan()  # the SPBE event DocTypes' date indexes for reconciliation (bpt/replikasi/cocok.py)
 	create_custom_fields(
 		{
 			"Plant Floor": [
@@ -398,11 +401,11 @@ def ensure_setup():
 				# read only: the user can't clear it by saving its own record; only `akun.ganti_sandi` does
 				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="user_image",
 					permlevel=1, read_only=1, hidden=1, no_copy=1, print_hide=1, report_hide=1),
-				# the BPT a machine account (role Mesin BPT) posts for; the endpoint takes the BPT from here, never from
-				# the payload (bpt/mesin.py). Permlevel 1 and read only: nobody re-points it from User Settings.
+				# the BPT of a bengkel PC's account (role PC BPT, bpt/akun_pc.py; the fieldname is a stored name, kept).
+				# Permlevel 1 and read only: nobody re-points it from User Settings.
 				# ignore_user_permissions: Frappe fills an empty Link of a new document from its creator's User
 				# Permissions, so every operator an owner made got the owner's Plant Floor here (e2e check 10)
-				dict(fieldname="bpt_mesin_bpt", fieldtype="Link", label="BPT Mesin", options="Plant Floor",
+				dict(fieldname="bpt_mesin_bpt", fieldtype="Link", label="BPT PC", options="Plant Floor",
 					insert_after="bpt_mor", permlevel=1, read_only=1, no_copy=1, print_hide=1, report_hide=1,
 					ignore_user_permissions=1),
 				# the company whose owner created this account on its Pengguna screen
@@ -682,7 +685,7 @@ IKON = {
 	"ERPNext": (1, MAKS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
 # desktop order after BPT (idx 0), SPBE (1), Laporan (2), Alokasi (3) and Pengguna (4) (their desktop_icon/*.json): the
-# work first, the admin icons on the right (Jesse 2026-10-18); Vehicle Data (9, desktop_icon/vehicle_data.json) last
+# work first, the admin icons on the right (Jesse 2026-10-18); Data Kendaraan (9, desktop_icon/data_kendaraan.json) last
 URUTAN = {"Manufacturing": 5, "Stock": 6, "System": 7, "Users": 8}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
@@ -753,6 +756,29 @@ def _sembunyikan_ikon():
 		sidebar.save(ignore_permissions=True)
 	frappe.db.delete("Desktop Layout")  # a saved layout would show the hidden icons again
 	frappe.cache.delete_key("desktop_icons")
+	_sidebar_sistem()
+
+
+# The demo switches in Frappe's System sidebar (Abel 2026-11-16: Administrator's tools, not the BPT sidebar): Frappe
+# re-syncs system.json on migrate, so they are appended again every time. `peran.boot` drops them outside mode tunggal.
+SISTEM_DEMO = (("Retest Demo", "cpu"), ("SPBE Demo", "truck"))
+
+
+def _sidebar_sistem():
+	if not frappe.db.exists("Workspace Sidebar", "System"):
+		return
+	sidebar = frappe.get_doc("Workspace Sidebar", "System")
+	ada = {i.link_to for i in sidebar.items if i.type == "Link"}
+	if all(dt in ada for dt, _ in SISTEM_DEMO):
+		return
+	if not any(i.type == "Section Break" and i.label == "Demo" for i in sidebar.items):
+		sidebar.append("items", {"type": "Section Break", "label": "Demo", "icon": "play", "collapsible": 1})
+	for dt, ikon in SISTEM_DEMO:
+		if dt not in ada:
+			sidebar.append(
+				"items", {"type": "Link", "label": dt, "link_to": dt, "link_type": "DocType", "child": 1, "icon": ikon}
+			)
+	sidebar.save(ignore_permissions=True)
 
 
 # Labels Frappe/ERPNext pass through __() that still name them; the site language is Indonesian.
@@ -864,12 +890,16 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 	another layout, wipe its stations and sample data first. An SPBE gets its company, site, stations and users only (Phase 2).
 
 	Explicit only (never on install). Idempotent: companies, plants, stations and users are created once and records
-	are only seeded for a plant that has none (their trails follow its layout). Bulk-inserted, so the RBS rules are
+	are only seeded for a plant that has none (their trails follow its layout); committed per site, so a failure keeps
+	the sites done and a rerun continues. Bulk-inserted, so the RBS rules are
 	applied here (same functions as validate). Refused on a copy: its data comes from the cloud."""
 	if salinan_atau_asing():  # an unknown mode counts as a copy (seed_demo runs without migrate's mode check)
 		frappe.throw("seed_demo tidak jalan di mode salinan: datanya dari cloud.", frappe.ValidationError)
 	ensure_setup()
-	out = [_seed_situs(s, days, per_day) for s in SITUS]
+	out = []
+	for s in SITUS:  # commit per site: 35 sites in one transaction pass Frappe's 200,000-writes guard (rolled back)
+		out.append(_seed_situs(s, days, per_day))
+		frappe.db.commit()
 	_pengguna_pertamina()
 	_login_demo()  # the new users' logins now, not at the next migrate (only where bpt_demo_sandi opts in)
 	alokasi.sinkron()
@@ -1211,11 +1241,11 @@ def _check_seed():
 		"SMD-12 Tebal Plat")] == ["seal", "seal", "blast", "blast", "ut"]
 	assert KUNCI[16] == KUNCI_SMD[10] == "seal" and KUNCI[17] == KUNCI_SMD[15] == "pasang", (KUNCI, KUNCI_SMD)
 	assert _kunci("MBD-09 Mesin Lain") is None and _kunci(None) is None
-	# the machine path numbers a retest's steps by its BPT's layout: the longest fits, and the sample machine's default
+	# the retest core numbers a retest's steps by its BPT's layout: the longest fits, and the sample retests' default
 	# layout (bpt/tiruan.py, which can't import this module) is the default here
-	from bpt import mesin, tiruan
+	from bpt import retest, tiruan
 
-	assert mesin.JEJAK_MAKS == max(len(t["stasiun"]) for t in (TATA_BAKU, *TATA.values())), "mesin.JEJAK_MAKS"
+	assert retest.JEJAK_MAKS == max(len(t["stasiun"]) for t in (TATA_BAKU, *TATA.values())), "retest.JEJAK_MAKS"
 	assert tiruan.KUNCI == KUNCI and tiruan.MENIT == MENIT, "bpt/tiruan.py's KUNCI and MENIT must equal setup's"
 
 	# the SPBE's stations: numbered 1..8 in line order, one role key each, SPBE Live's 15 operators (`harap`, above, keeps

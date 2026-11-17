@@ -10,7 +10,9 @@ paths:
 Spec `docs/superpowers/specs/2026-11-06-bengkel-baru-design.md`, plan `docs/superpowers/plans/2026-11-06-bengkel-baru.md`
 (Abel 2026-11-06). Why: after deploy our team never goes into the server's terminal again; the terminal is only for
 `make setup-*`. Before this a bengkel's Company, gudang, Plant Floor and Workstations existed only through the
-sample path of `seed_demo`, and its owner and machines through bench commands (`pasang`'s CSV, `mesin.buat_mesin`).
+sample path of `seed_demo`, and its owner and machines through bench commands (`pasang`'s CSV, the old `mesin.buat_mesin`, removed 2026-11-17). On the
+cloud the owner is now made on this page and a bengkel's PC (PC BPT: the station camera software, nexio-pro-vision, and
+agen-lokasi; it reports only, BPT takes no retests from machines) is added with "Tambah PC" (below).
 
 ## Where
 
@@ -18,8 +20,10 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
   `public/js/bengkel.bundle.js`. It sits in the Pengguna sidebar beside the owner's `pengguna-bengkel` and opens in
   mode sumber only (`blokir.HALAMAN_MODE`; `HALAMAN_PERAN` keeps it in the boot of Administrator and of a System
   Manager by its own Has Role rows, `blokir.md`). The Pengguna desktop icon's roles include System Manager for it.
-- Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `buat_mesin`, `ganti_kunci`,
-  `ubah_paket`, `aktifkan` (POST). Nothing else in the module is whitelisted (`_check` asserts it).
+- Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan` (POST).
+  Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
+  `perangkat.tambah` and cut through `perangkat.cabut` (both whitelisted in `bpt/perangkat.py`, guarded by this
+  module's `_jaga`, and `_lantai` for `tambah`).
 
 ## Rules
 
@@ -58,60 +62,82 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
   after it are locking reads (MariaDB's REPEATABLE READ snapshot of a second tab would miss the first tab's commit: two
   owners or a duplicate-key `GAGAL`; `_check_paralel`). `reset_pemilik`: `akun.reset_otp` for a bengkel's owner only
   (its own Has Role rows within {Pemilik BPT, Paket Max}, one Company permission, a bengkel not deactivated);
-  Administrator, System Managers, operators, machines and Pertamina accounts are the one refusal.
-- **Machines.** `buat_mesin(plant_floor, nama)`: `mesin.siapkan_mesin(plant_floor, nama, rotasi=False)` (not
-  whitelisted, no file, no commit; shared with the bench's `mesin.buat_mesin`). Never a rotation: a name already used at
-  that BPT is refused "Nama mesin ini sudah dipakai di BPT ini. Pakai Ganti kunci." and the old key keeps working.
-  `ganti_kunci(email)` rotates (target roles exactly {Mesin BPT}, its BPT a bengkel not deactivated, both read with
-  locking reads; the old key dies). A rotation re-enables the account, so a machine disabled on its own (its key leaked)
-  is refused "Mesin ini nonaktif." (`Salah` on `email`). Both return `{email, kunci: "key:secret"}`.
-- **Secrets.** A temporary password or `key:secret` is in that one response only: those methods run under
-  `akun._tertutup`, typed passwords travel as `pwd_sementara`, no audit line holds one. The bundle shows each once in a
-  dialog that only its own button closes (header `pasang.KOP_RAHASIA`, "SIMPAN SEKARANG, tidak ditampilkan lagi"; Salin,
-  and Unduh for a machine key) and drops it on close (variable, DOM, `frappe.last_response`, `frappe.last_request`);
+  Administrator, System Managers, operators, PC accounts and Pertamina accounts are the one refusal.
+- **PCs** (integrasi-lokasi Phase 2, Task 2.2c; they replaced key-only machines). "Tambah PC" on a bengkel's row opens
+  a dialog with "Jenis PC" (BPT or SPBE; Mesin until 2026-11-17) and, for SPBE, "SPBE" (a Select fed by `daftar().spbe`, labels through
+  `esc`: Frappe's Select writes them with `.html()`; Phase 4 Task 2), and "Buat kode" calls
+  `bpt.perangkat.tambah(lokasi, jenis)` with `lokasi` the row's Plant Floor for BPT or the picked SPBE for SPBE (none
+  picked: the server's "SPBE tidak ada." under the field). A PC SPBE belongs to its SPBE, not a bengkel: it lists in
+  its own "PC SPBE" section under the table (`daftar().pc_spbe`, the `pc` columns plus `spbe`, newest first, with the
+  same chip and "Cabut"), whose "Tambah PC SPBE" opens the same dialog with jenis SPBE fixed (also when there is no
+  bengkel yet). The call gives a
+  `Perangkat Lokasi` row Menunggu aktivasi and a one-time code, which the bundle shows once as a QR above the text
+  (`tampilRahasia({judul, untuk, nilai, qr})`, the QR drawn only when it is base64 characters only, no Unduh). The
+  code lives 30 minutes; the PC trades it for its account and certificate (`perangkat.aktivasi`, `replikasi.md`, Site
+  PCs). No rotation and no "Ganti kunci": to replace a PC, Cabut it (below) and add another. There is no key-only
+  PC account any more (`mesin.buat_mesin`, `bengkel.buat_mesin` and `ganti_kunci` are gone). `perangkat.tambah` refuses a
+  deactivated bengkel like every other method here. `perangkat.cabut(nama)` (the "Cabut" button, status column below)
+  marks the row Dicabut and kills the account's key and sessions at once (`replikasi.md`, Site PCs); it works on a
+  deactivated bengkel's PC too, and a Dicabut PC is never brought back by `aktifkan(1)`.
+- **Secrets.** A temporary password or a PC's activation code (and its QR) is in that one response only: those
+  methods run under `akun._tertutup`, typed passwords travel as `pwd_sementara`, no audit line holds one. The bundle shows each once in a
+  dialog that only its own button closes (header `pasang.KOP_RAHASIA`, "SIMPAN SEKARANG, tidak ditampilkan lagi"; Salin) and drops it on close (variable, DOM, `frappe.last_response`, `frappe.last_request`);
   a refused submit (a weak typed `pwd_sementara`) clears `frappe.last_request` and `last_response` too.
 - **Package.** `ubah_paket(company, paket)` through the Company document, so `peran.ubah` re-scopes and gives or takes
   Paket Max.
 - **Deactivate.** `aktifkan(company, aktif)` sets `Plant Floor.bpt_nonaktif` (Check, permlevel 1, read only,
   replicated; set by this method only) on each of the company's BPTs through the document (the change log records it,
-  the copy shows the marker). 0: the enabled owners, operators and machines are disabled (never Administrator or a
-  System Manager), marked `User.bpt_nonaktif_bengkel` (Check, permlevel 1, hidden, read only, no_copy; `setup.py`), and
-  their sessions ended (`akun._akhiri_sesi`, before and after the saves). 1: only the marked owners and machines come
-  back; a marked operator stays off for the owner to switch on; every mark is cleared. So an owner or machine disabled
-  on purpose before (a departed owner, a leaked key) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
+  the copy shows the marker). 0: the enabled owners, operators (the SPBE roles of `peran.TERCAKUP` too) and PC BPT accounts (found by `User.bpt_mesin_bpt`; a SPBE PC's is empty, so
+  a SPBE PC follows no bengkel and only Cabut stops it) are disabled (never Administrator or a System Manager), marked `User.bpt_nonaktif_bengkel` (Check, permlevel 1, hidden, read only, no_copy; `setup.py`), and
+  their sessions ended (`akun._akhiri_sesi`, before and after the saves), and the waiting activation codes of its PCs
+  are cleared (a code made before Nonaktifkan would else activate later: it answers the bad-code 403 anyway). 1: only
+  the marked owners (BPT or SPBE) and PC BPT accounts come
+  back; a marked operator (BPT or SPBE) stays off for the owner to switch on; every mark is cleared. So an owner or PC disabled
+  on purpose before (a departed owner, a leaked key, a Cabut PC: `perangkat.cabut` clears its mark) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
   is locked first (`buat_pemilik` and `akun_pemilik.simpan_user` take it too, then read `bpt_nonaktif` with a locking
-  read), the targets and their roles are locking reads (`SQL_AKUN_COMPANY`, `SQL_MESIN_BPT`, `SQL_PERAN_KUNCI`; an
+  read), the targets and their roles are locking reads (`SQL_AKUN_COMPANY`, `SQL_PC_BPT`, `SQL_PERAN_KUNCI`; an
   account another tab committed while this one waited is outside its snapshot), the documents are loaded
   `for_update`, and the saves run with `frappe.local.login_manager` set aside (`_TanpaLogout`: Frappe's
   `User.check_enable_disable` would call `logout`, whose `delete_session` commits mid-request), so a failing save leaves
-  nothing half done. While deactivated: `mesin.kirim` refuses its machines (`mesin:nonaktif`, a still-valid key
-  included), `akun_pemilik.simpan_user` accepts only `aktif` 0 (audit `nonaktif`), `akun.cek_login` and `tolak_sesi`
-  refuse its owners and operators (`akun.bengkel_nonaktif`, audit `tolak:akun-nonaktif`; defense in depth for an
+  nothing half done. While deactivated: `perangkat.jaga` refuses its PC BPTs on every device method (`lapor`, `perpanjang`:
+  `perangkat:nonaktif`, a still-valid key and certificate included), `akun_pemilik.simpan_user` accepts only `aktif` 0 (audit `nonaktif`), `akun.cek_login` and `tolak_sesi`
+  refuse its owners and operators, the SPBE roles of `peran.TERCAKUP` included (`akun.bengkel_nonaktif`, audit `tolak:akun-nonaktif`; defense in depth for an
   account that slipped through), and every bengkel method but `aktifkan`, `ubah_paket` and `daftar` refuses it. Records, the Plant Floor
   and its Workstations stay. Marked "Nonaktif": BPT Live's pin and twin (`api.peta`'s `nonaktif`, `twin.md`), the
   Alokasi row (`Alokasi Tabung.nonaktif`, follows its Plant Floor, not replicated, permlevel 1 so a Pertamina user who
   edits the figures can't flip it) and Rekap Harian's Status column (a deactivated bengkel's days; its old days stay).
-- `daftar` sends each bengkel's owners, operator count (column "Operator") and machines (last sent: `SQL_ADA` on the
-  unique `id_mesin` index, then `SQL_TERAKHIR` newest first on `mesin.INDEKS["creation"]` by FORCE INDEX; `_check`
-  EXPLAINs both), the registered PTs not yet a bengkel,
-  and `mesin_aktif` (whether `bpt_mesin` is 1 with its gate secret; never the values). The page warns "Endpoint mesin
-  belum aktif di server ini." when it is false.
+- `daftar` sends each bengkel's owners, operator count (column "Operator") and PCs (`pc`, newest first: `nama`,
+  `jenis`, `status`, `kode_berlaku_sampai`, `sertifikat_sampai`, `terakhir_lapor`, `antrian`, `karantina`,
+  `versi_agen`, read from `Perangkat Lokasi` by `PC_KOLOM`; never `kode_hash` or `sidik`, and `_check` asserts no code
+  or hash is anywhere in the answer), the registered PTs not yet a bengkel, the SPBEs (`spbe`: `nama`, `nama_spbe`,
+  `mor`) and the SPBE PCs (`pc_spbe`), and `pc_aktif` (whether the device host's gate secret `bpt_perangkat_gerbang` is set and
+  `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
+  "Aktivasi PC belum aktif di server ini." when it is false. Column "PC": per PC `<nama> · <jenis>`, a status chip
+  (Menunggu aktivasi with "sampai HH:MM", Aktif, Dicabut greyed), small text "sertifikat s.d. <tanggal> · lapor
+  <waktu> · antrian <n>" (and "karantina <n>" when above 0) and a "Cabut" button on rows not Dicabut (confirm "Cabut
+  PC <nama>? Sertifikat dan kuncinya langsung ditolak.", then `bpt.perangkat.cabut`; a refusal goes to the screen's
+  error line); a waiting PC whose code has expired shows "Kode habis" instead of "sampai HH:MM"; every value through
+  `esc`. The stale or backed-up PC alarm (a Notification Log per System Manager) is `perangkat.alarm`
+  (`replikasi.md`, Site PCs).
 
 ## Checks
 
 - `bench --site bpt.localhost execute bpt.bengkel._check`: faked cloud (`konfig_uji`), rolled back, needs `seed_demo`.
   Guards per mode and caller, register (picked, typed, folded names), a half-made bengkel (also a leftover station,
-  fewer stations than its layout, a lost savepoint), wrong inputs, one owner and a double click, reset, machine name collision,
-  the last-sent EXPLAINs, package, the deactivated bengkel's back doors (a login-manager stub whose logout commits and a
-  failing second save: nothing half done; a hand-disabled owner and machine stay off through 0 and 1, `ganti_kunci`
-  refuses the machine; `cek_login`/`tolak_sesi` refuse an owner enabled again by SQL), no secret in a log.
+  fewer stations than its layout, a lost savepoint), wrong inputs, one owner and a double click, reset, the exact whitelist,
+  `daftar`'s row keys and `pc` (a `tambah` row is Menunggu aktivasi, newest first, no code or hash in the answer),
+  package, the deactivated bengkel's back doors (PCs activated in process with a throwaway device CA and gate secret
+  (`_pc_aktif`: `perangkat.tambah` then `aktivasi` as a Guest); a login-manager stub whose logout commits and a failing
+  second save: nothing half done; a hand-disabled owner and PC stay off through 0 and 1; `perangkat.tambah` refuses the
+  deactivated bengkel; `cek_login`/`tolak_sesi` refuse an owner enabled again by SQL), no secret in `bpt.akun.log`, `bpt.perangkat.log` (the `tambah` and `ok` lines must be there; no code, `key:secret`, api_secret or password in it) or an Error Log row (`_cek_rahasia`, `_baca_sejak`).
 - `bench --site bpt.localhost execute bpt.bengkel._check_paralel`: the two-tab races with a second DB connection, which
   commits throwaway users (and briefly marks SMD deactivated, put back in `finally`) and deletes them: a second owner,
-  e-mail or machine; `aktifkan(0)` disabling an owner, operator and machine committed after its snapshot;
+  or e-mail; `aktifkan(0)` disabling an owner, operator and a PC account (one with a `bpt_mesin_bpt`) committed after its snapshot (the old
+  "create twice" race is gone: a PC has no name to collide);
   `akun_pemilik.simpan_user(aktif=1)` refused after a deactivation committed meanwhile. Tunggal site with an empty Log
   Replikasi only.
 - Also replayed elsewhere: `alokasi._check_mode` (Pertamina can't flip `Alokasi Tabung.nonaktif` on a faked copy),
-  `mesin._check_buat`/`_check_kirim` (`siapkan_mesin`, `mesin:nonaktif`),
+  `akun_pc._check` (`siapkan_pc_bpt`'s refusals),
   `akun._check` (typed temporary password), `akun_pemilik._check` (7b, nonaktif), `peran._cek_nonaktif`,
   `pengiriman._cek_tanpa_contoh`, `setup._check_seed` (`pasang_situs`), `blokir._check` (the page per mode and role),
   `petatest` (`?nyata`, `?nonaktif`).

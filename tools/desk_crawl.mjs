@@ -30,7 +30,10 @@ const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build o
 mkdirSync(OUT, {recursive: true});
 
 const start = py('print(frappe.utils.now())'), logFrom = statSync(LOG).size;
-const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
+// BPT_HOST_IP (opt-in): *.localhost resolved to that address (e.g. the LAN IP while another stack holds
+// 127.0.0.1:8001), Host headers and cookies stay on the .localhost names
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu',
+  ...(process.env.BPT_HOST_IP ? ['--host-resolver-rules=MAP *.localhost ' + process.env.BPT_HOST_IP] : [])]});
 const found = [], sids = [];
 const RAHASIA = process.env.CRAWL_RAHASIA_FILE ? JSON.parse(readFileSync(process.env.CRAWL_RAHASIA_FILE, 'utf8')) : {};
 if (process.env.CRAWL_RAHASIA_FILE) rmSync(process.env.CRAWL_RAHASIA_FILE);  // read once; the shell removes it again

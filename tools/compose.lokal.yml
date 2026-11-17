@@ -1,0 +1,18 @@
+# make up only (tools/lokal.sh), never the droplet. socket.io's auth fetch (Frappe's
+# realtime/middlewares/authenticate.js) goes to the Origin the frontend's nginx sets, `http://$host` without the
+# port: http://bpt-docker.localhost, port 80, which nothing in the websocket container reached ("Unauthorized:
+# TypeError: fetch failed"), so every live update (BPT Live, Data Kendaraan) waited for a refresh. This relay
+# answers that name on port 80 inside the compose network and passes it to the frontend (Host kept, so the site
+# resolves). On the droplet the domain is public and the host's nginx serves it.
+services:
+  origin-lokal:
+    image: alpine/socat:1.8.0.3
+    command: ["TCP-LISTEN:80,fork,reuseaddr", "TCP:frontend:8080"]
+    restart: unless-stopped
+    mem_limit: 16m
+    networks:
+      default:
+        aliases:
+          - bpt-docker.localhost
+    depends_on:
+      - frontend

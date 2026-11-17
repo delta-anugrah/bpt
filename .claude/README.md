@@ -30,7 +30,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `frappe-json.md` | Editing DocType, page, report, workspace, sidebar, icon and number card JSON by hand |
 | `code-style.md` | How the code is written |
 | `replikasi.md` | Hybrid cloud/on-prem: `bpt_mode`, the `REPLIKA` allowlist, `simpan`, the change log, its write scanner and sequencer, the `tarik` endpoint and its guard layers, the copy's read-only fence (`kunci`) |
-| `bengkel.md` | Bengkel Baru: our team registers a bengkel, its owner and machines, package and deactivation from the Desk page `bengkel` (cloud only) |
+| `bengkel.md` | Bengkel Baru: our team registers a bengkel, its owner and PCs, package and deactivation from the Desk page `bengkel` (cloud only) |
 
 ### Skills
 

@@ -84,8 +84,9 @@ kunci() {
 	chmod 600 "$1"
 }
 
-# Builds a CA in the current folder: key, certificate, `openssl ca` database and an empty CRL. $1 = the CA's CN.
-buat_ca() {
+# Prepares a CA in the current folder: openssl.cnf, `openssl ca` database and the key (no certificate yet).
+# $1 = the CA's CN, $2 = pathlen of its own certificate (default 0). Sourced by tools/ca_perangkat.sh: keep the names.
+siapkan_ca() {
 	cat >openssl.cnf <<EOF
 [ca]
 default_ca = ca_default
@@ -111,10 +112,15 @@ prompt = no
 [dn]
 CN = $1
 [ca_ext]
-basicConstraints = critical, CA:true, pathlen:0
+basicConstraints = critical, CA:true, pathlen:${2:-0}
 keyUsage = critical, keyCertSign, cRLSign
 subjectKeyIdentifier = hash
 [crl_ext]
+authorityKeyIdentifier = keyid
+[sub_ca_ext]
+basicConstraints = critical, CA:true, pathlen:0
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid
 EOF
 	mkdir -p newcerts
@@ -122,6 +128,11 @@ EOF
 	echo 1000 >serial
 	echo 1000 >crlnumber
 	kunci ca.key
+}
+
+# Builds a self-signed CA in the current folder: siapkan_ca, its certificate and an empty CRL.
+buat_ca() {
+	siapkan_ca "$@"
 	"$OPENSSL" req -new -x509 -key ca.key -days "$HARI_CA" -config openssl.cnf -extensions ca_ext -out ca.crt
 	chmod 644 ca.crt
 	terbitkan_crl
@@ -177,7 +188,8 @@ sidik() {
 # Revokes a certificate (absolute path) of the CA in the current folder, then rewrites the CRL.
 cabut_sertifikat() {
 	# `openssl ca -revoke` would add an unknown serial to the database instead of refusing it
-	if ! "$OPENSSL" verify -no_check_time -CAfile ca.crt "$1" >/dev/null 2>&1; then
+	# -partial_chain: an intermediate's own certificate is not self-signed (the device CA); the leaf must still be its
+	if ! "$OPENSSL" verify -no_check_time -partial_chain -CAfile ca.crt "$1" >/dev/null 2>&1; then
 		ditolak "$1 bukan sertifikat yang diterbitkan CA ini"
 	fi
 	if grep -q "^R.*	$("$OPENSSL" x509 -in "$1" -noout -serial | cut -d= -f2)	" index.txt; then
@@ -414,19 +426,22 @@ print(int((w - datetime.now(timezone.utc)).total_seconds() // 86400))' "$baris")
 	fi
 }
 
-sub=${1:-}
-[ $# -gt 0 ] && shift
-case "$sub" in
-init) cmd_init "$@" ;;
-server) cmd_server "$@" ;;
-klien) cmd_klien "$@" ;;
-cabut) cmd_cabut "$@" ;;
-crl) cmd_crl "$@" ;;
-uji) cmd_uji "$@" ;;
-sidik) sidik "${1:?usage: tools/ca_replikasi.sh sidik <cert file>}" ;;
-periksa) periksa "$@" ;;
-*)
-	echo "subperintah tidak dikenal: ${sub:-(kosong)}" >&2
-	pakai
-	;;
-esac
+# Sourced by tools/ca_perangkat.sh for its helpers: no dispatch then.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+	sub=${1:-}
+	[ $# -gt 0 ] && shift
+	case "$sub" in
+	init) cmd_init "$@" ;;
+	server) cmd_server "$@" ;;
+	klien) cmd_klien "$@" ;;
+	cabut) cmd_cabut "$@" ;;
+	crl) cmd_crl "$@" ;;
+	uji) cmd_uji "$@" ;;
+	sidik) sidik "${1:?usage: tools/ca_replikasi.sh sidik <cert file>}" ;;
+	periksa) periksa "$@" ;;
+	*)
+		echo "subperintah tidak dikenal: ${sub:-(kosong)}" >&2
+		pakai
+		;;
+	esac
+fi

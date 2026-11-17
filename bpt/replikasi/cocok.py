@@ -17,15 +17,21 @@ The formulas, which both sides must match exactly:
 - a child row (Jejak Proses Tabung) hashes `skema.kolom(child)` plus `parent`, and is XORed into its parent's hash.
 - partition hash = `BIT_XOR` of its rows' hashes (children included), so row order does not matter; written as 16
   hex digits. A partition is `[jumlah, hash]`, `jumlah` counting parent rows.
-- partitions (`PARTISI`): one total `""` for Workstation Type and Plant Floor; per BPT `"<plant_floor>"` for
-  Workstation; per bucket `"<MOD(CRC32(name), EMBER)>"` for Tabung LPG (MariaDB's CRC32 of the name, EMBER = 64); per BPT
-  and day `"<plant_floor>|<YYYY-MM-DD>"` for Retest Tabung. A NULL plant_floor counts as "".
+- partitions (`PARTISI`): one total `""` for Workstation Type, Plant Floor and SPBE; per BPT `"<plant_floor>"` for
+  Workstation; per bucket `"<MOD(CRC32(name), EMBER)>"` for Tabung LPG and the master-like SPBE DocTypes (MariaDB's
+  CRC32 of the name, EMBER = 64); per place and day `"<place>|<YYYY-MM-DD>"` for the DocTypes that grow per event
+  (`HARIAN`): Retest Tabung by `plant_floor` and `tanggal`, Kunjungan, Transaksi and Override SPBE by `spbe` and the
+  day of `created_at`. A NULL place counts as ""; a NULL date is the key `"<place>|"`, part of every ringkasan
+  whatever the range, so such rows are still reconciled.
+
+Changing a formula, a key shape or `kolom()` changes what the copy compares: cloud and copy upgrade together (the
+2026-11-15 move of the three SPBE event DocTypes from buckets to days is such a change).
 """
 
 import json
 import re
 import time
-from datetime import date
+from datetime import date, datetime
 
 import frappe
 
@@ -38,7 +44,43 @@ PARTISI = {
 	"Workstation": "plant_floor",
 	"Tabung LPG": "ember",
 	"Retest Tabung": "plant_floor,tanggal",
+	"SPBE": None,
+	# shortcut: ember partitions cap a DocType at 64 x DAFTAR_MAKS rows (320k); fine for these masters, give Dokumen
+	# SPBE (one per SPA/LO) a date partition too if one site ever nears that
+	"Perusahaan SPBE": "ember",
+	"Kendaraan SPBE": "ember",
+	"Awak SPBE": "ember",
+	"Dokumen SPBE": "ember",
+	# one row per event, without bound: per SPBE and day of the PC's own `created_at` (contract section 2: required
+	# on every item and set once by spbe-gate when it made the row, so a row keeps its day; a PC backlog sent late
+	# still lands on the day it happened, unlike Frappe's `creation`)
+	"Kunjungan SPBE": "spbe,created_at",
+	"Transaksi SPBE": "spbe,created_at",
+	"Override SPBE": "spbe,created_at",
 }
+
+
+def _harian(doctype: str) -> tuple[str, str] | None:
+	"""(place column, date column) of a DocType partitioned per place and day, else None."""
+	jenis = PARTISI[doctype]
+	return tuple(jenis.split(",")) if jenis and "," in jenis else None
+
+
+HARIAN = tuple(dt for dt in PARTISI if _harian(dt))
+# indexes on the date-partitioned SPBE DocTypes: ringkasan's range reads (date), daftar's partition (place, date).
+# Retest Tabung has its own (retest.INDEKS holds (plant_floor, tanggal)).
+INDEKS = ("bpt_cocok_tanggal", "bpt_cocok_tempat_tanggal")
+
+
+def pastikan() -> None:
+	"""Called by `setup.ensure_setup`: INDEKS on every HARIAN DocType but Retest Tabung. Idempotent."""
+	for dt in HARIAN:
+		if dt != "Retest Tabung":
+			tempat, tgl = _harian(dt)
+			frappe.db.add_index(dt, [tgl], INDEKS[0])
+			frappe.db.add_index(dt, [tempat, tgl], INDEKS[1])
+
+
 DAFTAR_MAKS = 5000  # most rows one daftar answers; the copy asks for a larger partition in no other way
 PANJANG_NAMA = 140  # Frappe's name column (varchar(140))
 JATAH_MAKS = 30.0  # seconds: the most one statement may run inside a budget (`tenggat`)
@@ -82,9 +124,15 @@ def _kunci(doctype: str) -> str:
 		return "''"
 	if jenis == "ember":
 		return f"mod(crc32(a.`name`), {EMBER})"
-	if jenis == "plant_floor":
-		return "ifnull(a.`plant_floor`, '')"
-	return "concat(ifnull(a.`plant_floor`, ''), '|', ifnull(a.`tanggal`, ''))"
+	if h := _harian(doctype):
+		return f"concat(ifnull(a.`{h[0]}`, ''), '|', ifnull(date(a.`{h[1]}`), ''))"
+	return f"ifnull(a.`{jenis}`, '')"
+
+
+def _akhir(hari: date) -> datetime:
+	"""The last microsecond of `hari`: a range bound on a Date or Datetime column without date() (which would skip
+	an index) and without `hari + 1 day` (OverflowError on 9999-12-31)."""
+	return datetime.combine(hari, datetime.max.time())
 
 
 def urai(doctype: str, partisi: str) -> tuple[str, tuple]:
@@ -101,20 +149,24 @@ def urai(doctype: str, partisi: str) -> tuple[str, tuple]:
 		if not partisi.isascii() or not partisi.isdigit() or not 0 <= int(partisi) < EMBER:
 			raise ValueError("partisi")
 		return f"mod(crc32(a.`name`), {EMBER}) = %s", (int(partisi),)
-	if jenis == "plant_floor":
-		bpt, hari = partisi, None
+	h = _harian(doctype)
+	if h is None:
+		kolom, tempat, hari = jenis, partisi, None
 	else:
-		bpt, pisah, hari = partisi.rpartition("|")
-		if not pisah or not _TANGGAL.fullmatch(hari):
+		kolom = h[0]
+		tempat, pisah, hari = partisi.rpartition("|")
+		if not pisah or (hari and not _TANGGAL.fullmatch(hari)):
 			raise ValueError("partisi")
-		hari = date.fromisoformat(hari)  # ValueError on 2026-02-30
-	if len(bpt) > PANJANG_NAMA:
+		hari = date.fromisoformat(hari) if hari else None  # ValueError on 2026-02-30
+	if len(tempat) > PANJANG_NAMA:
 		raise ValueError("partisi")
-	# "" stands for a NULL or empty plant_floor (the key's IFNULL); a real one uses the index
-	where = "a.`plant_floor` = %s" if bpt else "ifnull(a.`plant_floor`, '') = %s"
+	# "" stands for a NULL or empty place (the key's IFNULL); a real one uses the index
+	where = f"a.`{kolom}` = %s" if tempat else f"ifnull(a.`{kolom}`, '') = %s"
+	if h is None:
+		return where, (tempat,)
 	if hari is None:
-		return where, (bpt,)
-	return f"{where} and a.`tanggal` = %s", (bpt, hari)
+		return f"{where} and a.`{h[1]}` is null", (tempat,)  # the key "<place>|"
+	return f"{where} and a.`{h[1]}` between %s and %s", (tempat, hari, _akhir(hari))
 
 
 def _anak(doctype: str) -> list[tuple[str, str]]:
@@ -124,16 +176,18 @@ def _anak(doctype: str) -> list[tuple[str, str]]:
 def ringkasan(
 	dari: date, sampai: date, tenggat: float | None = None, hanya: tuple[str, ...] | None = None
 ) -> dict[str, dict[str, list]]:
-	"""Per replicated DocType, partition key -> `[jumlah, hash_hex16]`. Retest Tabung only for `tanggal` in
-	`[dari, sampai]`; the other DocTypes always whole. A total-only DocType always has its "" key, [0, "0"*16] when
-	empty, so an empty cloud reads as empty, not as missing. `tenggat`: see `_jatah`. `hanya`: these DocTypes only
-	(the copy's later windows of `penuh` compare Retest Tabung alone)."""
+	"""Per replicated DocType, partition key -> `[jumlah, hash_hex16]`. The `HARIAN` DocTypes only for a date in
+	`[dari, sampai]` plus their rows with a NULL date (key `"<place>|"`, in every range); the other DocTypes always
+	whole. A total-only DocType always has its "" key, [0, "0"*16] when empty, so an empty cloud reads as empty, not
+	as missing. `tenggat`: see `_jatah`. `hanya`: these DocTypes only (the copy's later windows of `penuh` compare
+	the `HARIAN` DocTypes alone)."""
 	hasil = {}
 	for dt in skema.REPLIKA:
 		if hanya is not None and dt not in hanya:
 			continue
-		if dt == "Retest Tabung":
-			where, param = "a.`tanggal` between %s and %s", (dari, sampai)
+		if h := _harian(dt):
+			where = f"(a.`{h[1]}` between %s and %s or a.`{h[1]}` is null)"
+			param = (dari, _akhir(sampai))
 		else:
 			where, param = "1=1", ()
 		kunci = _kunci(dt)
@@ -186,6 +240,45 @@ def daftar(doctype: str, partisi: str, tenggat: float | None = None) -> dict[str
 	return {n: f"{h:016x}" for n, h in hash_.items()}
 
 
+_SPBE = "UJI-COCOK"  # the checks' own SPBE
+
+
+def _isi_spbe(h: date) -> list[str]:
+	"""Test rows by SQL (the caller rolls back or deletes them): SPBE `_SPBE`, three visits created at the last
+	microsecond of `h`, the first of the day before and NULL, and one transaction and one override on `h`. Returns
+	the visits' names in that order."""
+	assert not frappe.db.exists("SPBE", _SPBE), f"SPBE {_SPBE} exists; remove it first"
+	frappe.db.sql(
+		"insert into `tabSPBE` (`name`, `kode`, `nama_spbe`, `mor`, `creation`, `modified`) "
+		"values (%s, %s, 'Uji Cocok', 'MOR 3', now(), now())",
+		(_SPBE, _SPBE),
+	)
+	nama = [f"00000000-0000-4000-8000-0000c0c0c00{i}" for i in range(3)]  # UUIDs: periksa's name rule
+	kemarin = datetime.combine(frappe.utils.add_days(h, -1), datetime.min.time())
+	for n, t in zip(nama, (_akhir(h), kemarin, None), strict=True):
+		frappe.db.sql(
+			"insert into `tabKunjungan SPBE` (`name`, `spbe`, `created_at`, `updated_at`, `plate`, `creation`, "
+			"`modified`) values (%s, %s, %s, %s, 'B 1 UJI', now(), now())",
+			(n, _SPBE, t, t or _akhir(h)),
+		)
+	for dt, n in (
+		("Transaksi SPBE", "00000000-0000-4000-8000-0000c0c0c0f0"),
+		("Override SPBE", "00000000-0000-4000-8000-0000c0c0c0f1"),
+	):
+		frappe.db.sql(
+			f"insert into `tab{dt}` (`name`, `spbe`, `created_at`, `updated_at`, `creation`, `modified`) "
+			"values (%s, %s, %s, %s, now(), now())",
+			(n, _SPBE, h, h),
+		)
+	return nama
+
+
+def _hapus_spbe() -> None:
+	for dt in ("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"):
+		frappe.db.sql(f"delete from `tab{dt}` where `spbe` = %s", _SPBE)
+	frappe.db.sql("delete from `tabSPBE` where `name` = %s", _SPBE)
+
+
 def _check():
 	"""Self-check, rolled back: `bench --site bpt.localhost execute bpt.replikasi.cocok._check`. Needs seed_demo."""
 	global DAFTAR_MAKS
@@ -193,6 +286,11 @@ def _check():
 	assert set(PARTISI) == set(skema.REPLIKA), (
 		f"PARTISI must cover exactly REPLIKA: {set(PARTISI) ^ set(skema.REPLIKA)}"
 	)
+	assert HARIAN == ("Retest Tabung", "Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"), HARIAN
+	for dt in HARIAN:
+		assert set(_harian(dt)) <= set(skema.kolom(dt)), (
+			f"{dt}: a partition column is not sent, so the copy could not compute the same key"
+		)
 	h = frappe.db.sql("select max(`tanggal`) from `tabRetest Tabung`")[0][0]
 	assert h, "run bpt.setup.seed_demo first"
 	try:
@@ -300,6 +398,59 @@ def _check():
 			frappe.clear_messages()
 		finally:
 			DAFTAR_MAKS = lama
+
+		# the SPBE event DocTypes: per SPBE and day of created_at (the day's last microsecond is still that day), a
+		# NULL created_at in "<spbe>|" whatever the range
+		KJ = "Kunjungan SPBE"
+		k_hari, k_kemarin, k_null = _isi_spbe(h)
+		kemarin = frappe.utils.add_days(h, -1)
+		kh, kk, kn = f"{_SPBE}|{h.isoformat()}", f"{_SPBE}|{kemarin.isoformat()}", f"{_SPBE}|"
+
+		def milik(r, dt=KJ):
+			return {k: v for k, v in r[dt].items() if k.startswith(f"{_SPBE}|")}
+
+		assert set(milik(ringkasan(h, h))) == {kh, kn}, milik(ringkasan(h, h))
+		s2 = ringkasan(kemarin, h)
+		assert set(milik(s2)) == {kh, kk, kn} and all(n == 1 for n, _ in milik(s2).values()), milik(s2)
+		for dt in ("Transaksi SPBE", "Override SPBE"):
+			assert set(milik(s2, dt)) == {kh}, milik(s2, dt)
+		# the HARIAN SPBE DocTypes' queries read cocok.INDEKS (made by `pastikan` on migrate), never a full scan
+		for dt in HARIAN[1:]:
+			for sql, param, indeks in (
+				(  # ringkasan's WHERE
+					f"select count(*) from `tab{dt}` a where (a.`created_at` between %s and %s or a.`created_at` is null)",
+					(h, _akhir(h)),
+					INDEKS[0],
+				),
+				(f"select count(*) from `tab{dt}` a where {urai(dt, kh)[0]}", urai(dt, kh)[1], INDEKS[1]),
+			):
+				baris = frappe.db.sql("explain " + sql, param, as_dict=True)
+				assert all(b["type"] != "ALL" for b in baris) and indeks in (
+					baris[0]["possible_keys"] or ""
+				), f"{dt}: {sql} does not use {indeks} (run migrate): {baris}"
+		assert milik(ringkasan(h, h, hanya=HARIAN)) == milik(ringkasan(h, h)), "hanya=HARIAN differs"
+		for k, n in ((kh, k_hari), (kk, k_kemarin), (kn, k_null)):
+			assert list(daftar(KJ, k)) == [n], (k, daftar(KJ, k))
+		assert daftar(KJ, f"{_SPBE}|9999-12-31") == {}, "the last date must not overflow"
+		# a raw change moves its own day only
+		frappe.db.sql("update `tabKunjungan SPBE` set `plate` = 'B 2 UJI' where `name` = %s", k_kemarin)
+		s3 = milik(ringkasan(kemarin, h))
+		assert s3[kk] != milik(s2)[kk], "a visit changed but its day's hash did not"
+		assert {k: v for k, v in s3.items() if k != kk} == {k: v for k, v in milik(s2).items() if k != kk}
+		for p in (
+			_SPBE,
+			"5",
+			f"{_SPBE}|2026-02-30",
+			f"{_SPBE}|26-11-15",
+			f"{_SPBE}|{h.isoformat()}' or '1'='1",
+			"x" * 141 + "|",
+		):
+			try:
+				urai(KJ, p)
+			except ValueError:
+				continue
+			raise AssertionError(f"urai({KJ!r}, {p!r}) must raise ValueError")
+		assert PARTISI["Kendaraan SPBE"] == "ember" and urai("Kendaraan SPBE", "5")[1] == (5,)
 	finally:
 		frappe.db.rollback()
 	return "ok"
@@ -312,9 +463,11 @@ AMBIL_POTONGAN = 100  # names per `ambil` at most ...
 AMBIL_BYTE = (
 	6000  # ... and at most this many bytes of encoded query: the names go in a GET (nginx's 8 KB buffer)
 )
-HARI_MALAM = 35  # days of Retest Tabung per window: the nightly run's span and `penuh`'s step (a 400-day
-# ringkasan would pass the cloud's 30 s budget at pilot scale)
-JENDELA_KOSONG = 3  # `penuh` stops after this many windows in a row with no Retest Tabung on either side ...
+# days of the HARIAN DocTypes per window: the nightly run's span and `penuh`'s step (a 400-day ringkasan would
+# pass the cloud's 30 s budget at pilot scale)
+HARI_MALAM = 35
+# `penuh` stops after this many windows in a row with no dated row of a HARIAN DocType on either side ...
+JENDELA_KOSONG = 3
 TAHUN_MAKS = 10  # ... and never goes back further than this
 TUNGGU_KUNCI = 120  # seconds a scheduled run waits for the puller's lock (a manual cocokkan does not wait)
 # Budgets of the scheduled runs, which run on the long queue (RQ timeout 1500 s). A run checks the deadline before
@@ -332,7 +485,6 @@ ANJLOK_PERSEN = 50
 ANJLOK_MIN = 20
 _HEX16 = re.compile(r"[0-9a-f]{16}")
 _UTUH = tuple(skema.REPLIKA)
-_RETEST = ("Retest Tabung",)
 
 
 class _Tolak(Exception):
@@ -354,9 +506,9 @@ def _cek_waktu(tenggat: float | None) -> None:
 
 def _ringkasan_awan(pesan, dari: date, sampai: date, hanya: tuple[str, ...]) -> dict[str, dict[str, list]]:
 	"""The cloud's summary, checked for shape: only `REPLIKA` DocTypes, keys of each DocType's partition shape
-	(Retest Tabung's day inside [dari, sampai]), values `[count >= 0, 16 lowercase hex]`. A missing DocType counts
-	as empty (so the collapse rule sees it). Anything else raises `_Tolak("ringkasan-bentuk")`. Returns the
-	DocTypes in `hanya` only."""
+	(a `HARIAN` key's day inside [dari, sampai], or empty for NULL), values `[count >= 0, 16 lowercase hex]`. A
+	missing DocType counts as empty (so the collapse rule sees it). Anything else raises
+	`_Tolak("ringkasan-bentuk")`. Returns the DocTypes in `hanya` only."""
 	r = pesan.get("ringkasan") if isinstance(pesan, dict) else None
 	if not isinstance(r, dict):
 		raise _Tolak("ringkasan-bentuk")
@@ -369,7 +521,8 @@ def _ringkasan_awan(pesan, dari: date, sampai: date, hanya: tuple[str, ...]) -> 
 				urai(dt, k)
 			except ValueError:
 				raise _Tolak("ringkasan-bentuk") from None
-			if PARTISI[dt] == "plant_floor,tanggal" and not dari <= date.fromisoformat(k[-10:]) <= sampai:
+			hari = k.rpartition("|")[2] if dt in HARIAN else ""
+			if hari and not dari <= date.fromisoformat(hari) <= sampai:
 				raise _Tolak("ringkasan-bentuk")
 			if (
 				not isinstance(v, list)
@@ -515,10 +668,10 @@ def _partisi(klien, dt: str, k: str, ada_awan: bool, hasil: dict, tenggat: float
 def cocokkan(
 	klien, dari: date, sampai: date, tenggat: float | None = None, utuh: bool = True, tunggu: int = 0
 ) -> dict:
-	"""Reconcile the copy with the cloud (§6.4): compare the per-partition content hashes (Retest Tabung for
-	`dari`..`sampai`; with `utuh` the other DocTypes whole too), then for every partition that differs compare
-	names and row hashes, fetch what is missing or different (`ambil`, validated like a page) and upsert it
-	(`simpan`), one transaction per partition, committed. Names only the copy has are reported in `lebih`, never
+	"""Reconcile the copy with the cloud (§6.4): compare the per-partition content hashes (the `HARIAN` DocTypes for
+	`dari`..`sampai` and their NULL-date rows; with `utuh` the other DocTypes whole too), then for every partition
+	that differs compare names and row hashes, fetch what is missing or different (`ambil`, validated like a page)
+	and upsert it (`simpan`), one transaction per partition, committed. Names only the copy has are reported in `lebih`, never
 	deleted.
 
 	Holds the puller's lock the whole time (no page applied while repairing); waits `tunggu` seconds for it, then
@@ -533,7 +686,8 @@ def cocokkan(
 
 	Returns `hasil` (ok, gagal, berhenti, lewat, sibuk, bukan-salinan), `alasan` (a code or ""), `diperbaiki`
 	(records written), `lebih` ([{doctype, nama}], minus names repaired anywhere in the run), `partisi_beda`,
-	`ditolak` ([{doctype, partisi, alasan}]), `selesai`, `retest` (Retest Tabung partitions on either side)."""
+	`ditolak` ([{doctype, partisi, alasan}]), `selesai`, `harian` (dated partitions of the `HARIAN` DocTypes on
+	either side; `penuh` stops on windows without any)."""
 	import requests
 
 	from bpt import replikasi
@@ -547,7 +701,7 @@ def cocokkan(
 		"partisi_beda": 0,
 		"ditolak": [],
 		"selesai": True,
-		"retest": 0,
+		"harian": 0,
 		"_diperbaiki": set(),
 	}
 
@@ -645,7 +799,7 @@ def _cocokkan(klien, dari: date, sampai: date, tenggat, utuh: bool, hasil: dict)
 		return {**hasil, "hasil": "berhenti"}
 	if tahap != "Normal":
 		return {**hasil, "hasil": "lewat"}  # backing off (Gagal) or never synced: the pull decides first
-	hanya = _UTUH if utuh else _RETEST
+	hanya = _UTUH if utuh else HARIAN
 	_cek_waktu(tenggat)
 	# a cloud restored from an old backup answers 417 here (salinan.KursorDitolak: the cursor is ahead of the cloud,
 	# or the log row at it is not the one the copy pulled, by its fingerprint); the page itself is not applied
@@ -669,7 +823,10 @@ def _cocokkan(klien, dari: date, sampai: date, tenggat, utuh: bool, hasil: dict)
 		salinan.tulis_status({"tahap": "Berhenti", "alasan": e.alasan, "gagal_terakhir": frappe.utils.now()})
 		frappe.db.commit()
 		return {**hasil, "hasil": "berhenti", "alasan": e.alasan}
-	hasil["retest"] = len(set(awan["Retest Tabung"]) | set(lokal["Retest Tabung"]))
+	# the "<place>|" keys (NULL date) are in every window, so they never count as a window with data
+	hasil["harian"] = sum(
+		len({k for k in set(awan[dt]) | set(lokal[dt]) if not k.endswith("|")}) for dt in HARIAN
+	)
 
 	for dt in hanya:
 		for k in sorted(set(awan[dt]) | set(lokal[dt])):
@@ -732,7 +889,7 @@ def _hasil(h: dict) -> str:
 
 
 def malam(klien=None) -> str:
-	"""Daily (long queue): the last HARI_MALAM days of Retest Tabung and every other DocType whole."""
+	"""Daily (long queue): the last HARI_MALAM days of the HARIAN DocTypes and every other DocType whole."""
 
 	def jalan(klien, tenggat):
 		hari = frappe.utils.getdate()
@@ -754,8 +911,9 @@ def jendela_penuh(hari: date):
 
 def penuh(klien=None) -> str:
 	"""Weekly (long queue): every partition (§6.4 "semua partisi"). Windows of HARI_MALAM days from today back,
-	the whole DocTypes in the first window only; it stops after JENDELA_KOSONG windows in a row with no Retest Tabung
-	on either side, or at TAHUN_MAKS years, so a cloud retest older than every local one is still compared."""
+	the whole DocTypes in the first window only, the HARIAN DocTypes in every window; it stops after JENDELA_KOSONG
+	windows in a row with no dated row of a HARIAN DocType on either side (`harian`), or at TAHUN_MAKS years, so a
+	cloud retest or SPBE visit older than every local one is still compared."""
 
 	def jalan(klien, tenggat):
 		kosong = 0
@@ -765,7 +923,7 @@ def penuh(klien=None) -> str:
 			h = cocokkan(klien, dari, sampai, tenggat, utuh=i == 0, tunggu=TUNGGU_KUNCI)
 			if h["hasil"] != "ok" or not h["selesai"]:
 				return _hasil(h)
-			kosong = 0 if h["retest"] else kosong + 1
+			kosong = 0 if h["harian"] else kosong + 1
 			if kosong >= JENDELA_KOSONG:
 				break
 		return "ok"
@@ -813,7 +971,8 @@ class _AwanPalsu:
 		from bpt.replikasi import salinan
 
 		hari = date.fromisoformat(kunci[-10:])
-		self.timpaan[kunci] = salinan._json(ringkasan(hari, hari, hanya=_RETEST))["Retest Tabung"][kunci]
+		r = salinan._json(ringkasan(hari, hari, hanya=("Retest Tabung",)))
+		self.timpaan[kunci] = r["Retest Tabung"][kunci]
 		self.d[("Retest Tabung", kunci)] = daftar("Retest Tabung", kunci)
 		self.rekam("Retest Tabung", list(self.d[("Retest Tabung", kunci)]))
 
@@ -1047,6 +1206,32 @@ def _cek_salinan(db2):
 	assert hasil["diperbaiki"] == 0 and hasil["partisi_beda"] == 1 and not awan.jenis("ambil"), hasil
 	assert hasil["lebih"] == [{"doctype": RT, "nama": _LEBIH}]
 
+	# 4b. the SPBE event DocTypes' day partitions: a change on one day, a row lost on the other and a change in the
+	# NULL-date partition are all repaired; utuh=False compares the HARIAN DocTypes only
+	KJ = "Kunjungan SPBE"
+	kemarin = frappe.utils.add_days(h, -1)
+	k_spbe = _isi_spbe(h)
+	sp_awan = _AwanPalsu(kemarin, h)
+	sp_awan.rekam(KJ, k_spbe)
+
+	def kj_rusak(*n):
+		frappe.db.sql("update `tabKunjungan SPBE` set `plate` = 'B 9 UJI' where `name` in %s", (n,))
+
+	kj_rusak(k_spbe[0], k_spbe[2])
+	frappe.db.sql("delete from `tabKunjungan SPBE` where `name` = %s", k_spbe[1])
+	hasil = cocokkan(sp_awan, kemarin, h)
+	assert hasil["hasil"] == "ok" and not hasil["ditolak"] and not hasil["lebih"], hasil
+	assert (hasil["diperbaiki"], hasil["partisi_beda"]) == (3, 3), hasil
+	assert hasil["harian"] > 0, hasil
+	for k in (f"{_SPBE}|{h.isoformat()}", f"{_SPBE}|{kemarin.isoformat()}", f"{_SPBE}|"):
+		assert daftar(KJ, k) == sp_awan.d[(KJ, k)], f"{k} not repaired"
+	kj_rusak(k_spbe[1])
+	sp_awan.panggil.clear()
+	hasil = cocokkan(sp_awan, kemarin, h, utuh=False)
+	assert (hasil["diperbaiki"], hasil["partisi_beda"]) == (1, 1), hasil
+	assert {p[1] for p in sp_awan.jenis("daftar")} == {KJ}, sp_awan.jenis("daftar")
+	_hapus_spbe()  # the frozen `awan` of the later steps holds none of these rows
+
 	# 5. a hostile record from the cloud: refused with a code, its partition left as it is, the run goes on
 	rusak(a)
 	ws_rusak("Maintenance")
@@ -1181,6 +1366,8 @@ def _cek_salinan(db2):
 		{"User": {"": [1, "0" * 16]}},
 		{**awan.r, RT: {"x' or 1=1": [1, "0" * 16]}},
 		{**awan.r, RT: {f"{pf}|2001-01-01": [1, "0" * 16]}},  # outside the asked range
+		{**awan.r, "Kunjungan SPBE": {f"{_SPBE}|2001-01-01": [1, "0" * 16]}},  # a SPBE day outside it too
+		{**awan.r, "Kunjungan SPBE": {"7": [1, "0" * 16]}},  # a bucket key: no longer the shape
 		{**awan.r, "Plant Floor": {"": [1, "xyz"]}},
 		{**awan.r, "Plant Floor": {"": [True, "0" * 16]}},
 		{**awan.r, "Plant Floor": []},
@@ -1221,7 +1408,7 @@ def _cek_salinan(db2):
 	i_tua = next(i for i, (d, s) in enumerate(jendela) if d <= tua <= s)
 	assert len(jendela) == i_tua + 1 + JENDELA_KOSONG, (len(jendela), i_tua)
 	daftar_utuh = {p[1] for p in hidup.jenis("daftar")}
-	assert daftar_utuh <= {RT}, f"whole DocTypes compared after the first window: {daftar_utuh}"
+	assert daftar_utuh <= set(HARIAN), f"whole DocTypes compared after the first window: {daftar_utuh}"
 
 	class _Rusak(_AwanPalsu):
 		def ringkasan(self, dari, sampai):

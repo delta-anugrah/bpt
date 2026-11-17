@@ -465,8 +465,9 @@ def _tarik(jaga: frappe._dict, info: dict, kursor: int, batas: int, mulai: float
 
 @frappe.whitelist(methods=["GET"])
 def ringkasan(versi: int | str | None = None, dari: str | None = None, sampai: str | None = None) -> dict:
-	"""Content hashes per partition (`cocok.ringkasan`) for reconciliation (§6.4): Retest Tabung for `dari`..`sampai`
-	(YYYY-MM-DD, at most RENTANG_MAKS days), the other DocTypes whole. Parameters typed loosely and optional, like
+	"""Content hashes per partition (`cocok.ringkasan`) for reconciliation (§6.4): the date-partitioned DocTypes
+	(`cocok.HARIAN`) for `dari`..`sampai` (YYYY-MM-DD, at most RENTANG_MAKS days) plus their NULL-date rows, the
+	other DocTypes whole. Parameters typed loosely and optional, like
 	`tarik`, so Frappe's own argument check never answers before `_jaga`."""
 	from bpt.replikasi import cocok
 

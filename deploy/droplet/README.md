@@ -7,12 +7,12 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 
 | File | What |
 |---|---|
-| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). On a laptop `make setup` / `make up` run the same file as project `bpt-local` with a locally built image (README.md, Make commands). |
+| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). On a laptop `make setup` / `make up` run the same file plus `tools/compose.lokal.yml` (local only, never on the droplet) as project `bpt-local` with a locally built image (README.md, Make commands). |
 | `nginx-bpt.sh` | Run with sudo: bpt's whole nginx part (the replication gate and the hardened demo-bpt vhost) in one managed region of `smagri.conf` plus `/etc/nginx/bpt/`; every change tested, restored on failure. Gerbang replikasi (P4), below. |
 | `nginx_bpt.py` | The `smagri.conf` editor `nginx-bpt.sh` calls: replaces only bpt's blocks and proves sawit's bytes are unchanged (`python3 nginx_bpt.py periksa`). |
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
 | `nginx-demo-bpt.sh` | The first demo-bpt block (2026-10-22). Run it once on a first install only, before certbot (Install, HTTPS: `nginx-bpt.sh pasang` refuses without the Let's Encrypt certificate it creates); after certbot every change is `nginx-bpt.sh pasang` (or its other subcommands). |
-| `seed_panjang.py` | seed_demo's steps committed per site (30 days pass Frappe's 200,000-write guard otherwise); called by `refresh-demo.sh`. |
+| `seed_panjang.py` | seed_demo's steps for many days (30): seed_demo commits per site too, but one BPT's 30 days alone pass Frappe's 200,000-write guard, so this raises it; called by `refresh-demo.sh`. |
 | `refresh-demo.sh`, `akun_demo.py`, `atur-sandi.sh` | Fresh sample data and demo logins for the demo day, and chosen passwords for those logins (below). |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
 
@@ -89,9 +89,10 @@ seed (no restore, no container stopped; copy the new `seed_panjang.py` first):
 then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`. The 24 BPTs of v0.0.19 (`bagian`
 0.20-0.30) take about an hour. Watch `free -m` meanwhile (the refresh's RAM guard is not around it).
 
-### Mesin Demo: live retests during the demo
+### Retest Demo: live retests during the demo
 
-Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
+Administrator, sidebar Sistem, section Demo, **Retest Demo** (`bpt/retest_demo.py`; Mesin Demo before v0.0.33, renamed
+by migrate, its settings kept): tick Aktif, Simpan. With **Semua BPT
 contoh** ticked (the default) every sample BPT gets 6 retests a minute (34 BPTs: 204 a minute; about 5 KB of database per
 retest, so ~60 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
 20). They are sent one by one, spread over each minute (Semua: each BPT +1 about every 10 s; one BPT at 20: +1 about
@@ -99,16 +100,24 @@ every 3 s). Within a minute BPT Live counts up without a reload (a map copy foll
 `scheduler_tick_interval` 60, which the configurator sets (`docker-compose.yml`); Frappe's default of 4 minutes ran the
 demo once every 2 to 4 minutes (2026-11-10). On a stack set up before v0.0.25:
 `docker compose run --rm tools bench set-config -gp scheduler_tick_interval 60 && docker compose restart scheduler`. Untick Aktif and Simpan after the demo; it
-also switches itself off after Nyala selama (30, 60, 120 or 180 menit, default 60, or Custom 10-720 menit) or at each BPT's daily machine cap (`bpt_mesin_batas_harian`, default 4,000; `mesin.batas_harian`). While on it holds the
-stack's one worker about 56 s a minute, so other background jobs wait under a minute. Nothing is opened to the internet and no machine account or `bpt_mesin` config is
-needed: the scheduler job stores the retests through the machine path inside the site. The retests (`id_mesin`
-`mesin-demo:TIRUAN-…`) stay until the next refresh, which restores the base backup.
+also switches itself off after Nyala selama (30, 60, 120 or 180 menit, default 60, or Custom 10-720 menit) or at each BPT's daily retest cap (`bpt_retest_batas_harian`, default 4,000; `retest.batas_harian`). While on it holds the
+stack's one worker about 56 s a minute, so other background jobs wait under a minute. Nothing is opened to the internet and no PC account
+is needed: the scheduler job stores the retests through the retest core inside the site (`bpt/retest.py`). The retests (`id_mesin`
+`mesin-demo:TIRUAN-…`, a kept stored key) stay until the next refresh, which restores the base backup.
 
 Station 12 camera (v0.0.31, Abel 2026-11-16): the droplet has no camera, so store the five sample nexio-pro-vision reads
 once, and again after every refresh: `docker compose run --rm tools bash -c 'bench --site "$SITE" execute
 bpt.kamera.isi_contoh'` (PT BUDI GAS UTAMA; a rerun answers `sudah`). BPT Live then shows the camera card there, and
-every Mesin Demo retest borrows one of those photos and reads (`kamera.pinjam_foto`), so each sample BPT gets the card
+every Retest Demo retest borrows one of those photos and reads (`kamera.pinjam_foto`), so each sample BPT gets the card
 while the switch runs.
+
+### SPBE Demo: live gate data during the demo
+
+Administrator, sidebar Sistem, section Demo, **SPBE Demo** (`bpt/spbe_demo.py`): tick Aktif, a SPBE code (made when
+missing) and its MOR, Simpan. The first minute fills 10 hours of history on Data Kendaraan (invented companies, vehicles,
+crews, documents, bongkar/QC, GR/GI, overrides); then every minute one truck leaves and another comes in, shown without a reload.
+It switches itself off after Nyala selama. Each minute is one short step of the scheduler (under a second). The rows stay
+until the next refresh. It fills the gate data of the DocType "SPBE" (Data Kendaraan), not an SPBE Plant Floor.
 
 ## New version
 
@@ -116,6 +125,12 @@ First, in the PR the release comes from, set `__version__` in `bpt/__init__.py` 
 /login and Desk's user menus show (`bpt/versi.py`), `.github/workflows/image.yml` refuses a tag that differs, and
 `deploy/check_image.sh` checks the image holds it. After the merge, tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d && docker compose rm -f configurator`, then
 `docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart.
+
+Going to v0.0.33 or later from an older version: the migrate renames Mesin Demo to Retest Demo and role Mesin BPT to
+PC BPT (patches `retest_demo`, `peran_pc_bpt`, `jenis_pc_bpt`), and the site config keys and nginx header changed
+(`docs/deploy-prep.md`, upgrade note 2026-11-17). Where the gate is installed, re-render and install the utama,
+replikasi and (when installed) perangkat nginx blocks together (`nginx-bpt.sh`, below): an old block only empties the
+old `X-BPT-Gerbang-Mesin` header.
 
 ## Planned, not done yet (Abel 2026-10-30)
 
@@ -139,7 +154,7 @@ client certificate from our private CA (CRL on), an allowlist of the on-prem lap
 `bpt.replikasi.sumber` endpoints (each with its one HTTP method and body limit, 2m except `spk`'s 12m for one SPK PDF;
 a `cmd` or `sid` query field 404), and the gate secret
 sent upstream; the app's layer 0 refuses the rest nginx cannot see (a `cmd` or `sid` in the body). The same run
-hardens the demo-bpt vhost (real client IP from Cloudflare only, replication and machine paths and `cmd` queries
+hardens the demo-bpt vhost (real client IP from Cloudflare only, replication and device paths, the retired `bpt.mesin.kirim`, and `cmd` queries
 naming them 404, `Authorization` 403). `nginx-bpt.sh` writes both into
 one managed region (`# >>> bpt` ... `# <<< bpt`) at the end of `smagri.conf`, replacing certbot's two demo-bpt blocks
 the first time (the certificate paths stay), and the include files into `/etc/nginx/bpt/`. Every other byte of
@@ -358,6 +373,50 @@ bundle (before step 1), then `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.
 
 The dry run of every path is local only: `nginx-bpt.sh`'s header (`CONF`, `DIR_BPT`, `DIR_CADANGAN`, `NGINX_CMD` with
 `uji/nginx_docker.sh`, refused as root).
+
+## CA perangkat (integrasi lokasi, Fase 1)
+
+The device CA signs the certificates of the site PCs that will reach the cloud's `perangkat.<domain>` host: an offline root
+and a 2-year intermediate the cloud signs with. It is made on the offline laptop with `tools/ca_perangkat.sh`, never on
+the server, in a folder outside git (0700). The root key never leaves that folder.
+
+```bash
+tools/ca_perangkat.sh root ~/bpt-ca-perangkat
+tools/ca_perangkat.sh turunan ~/bpt-ca-perangkat
+```
+
+Three files leave the folder (the rest, `root/` and `turunan/`, stays offline):
+
+- `bpt_ca_perangkat.pem` (0600: the intermediate's private key, its certificate, the root certificate) goes to the
+  server as `sites/<site>/private/bpt_ca_perangkat.pem` (the sites volume, never the image, mode 0600), then
+  `bench --site <site> set-config bpt_ca_perangkat <absolute path of that file>`.
+- `perangkat-rantai.crt` and `perangkat-crl.pem` go to `/etc/nginx/bpt/` when the device host is installed (a later
+  task; nginx's `ssl_crl` checks both levels, so the CRL file holds the root's and the intermediate's).
+
+Yearly: `tools/ca_perangkat.sh crl ~/bpt-ca-perangkat`, then copy the new `perangkat-crl.pem` to nginx and reload.
+nginx refuses every device certificate once that file passes its nextUpdate (365 days). The intermediate expires after
+730 days; its renewal is not built yet. `tools/uji_ca_perangkat.sh <new scratch folder>` is the self-test.
+
+### Host perangkat (not installed yet)
+
+The device host (`mesin.<domain>` until v0.0.33) has its nginx block as a config source
+(`deploy/nginx/bpt-perangkat.conf.in`, rendered by `deploy/nginx/render.py perangkat`) and a local harness
+(`tools/nginx_lokal.sh naik ... --perangkat`, `tools/uji_gerbang_perangkat.sh`), but `nginx-bpt.sh` does not render or
+install it yet. Site PCs post here: a PC BPT (station camera software and agen-lokasi: `lapor`, `perpanjang`) and a PC
+SPBE (also `spbe.kirim`). When it is installed:
+
+- DNS: one name such as `perangkat-bpt.smagri.id` (was planned as `mesin-bpt.smagri.id`; DNS only, never
+  Cloudflare-proxied: mTLS ends at our nginx); port 443 by SNI.
+- A Let's Encrypt certificate for that name, linked in `/etc/nginx/bpt/` as `perangkat-server.crt` and `perangkat-server.key`.
+- The five include files beside it: `perangkat-server.{crt,key}`, `perangkat-rantai.crt`, `perangkat-crl.pem` and
+  `perangkat-gerbang.conf` (exactly `set $bpt_gerbang_perangkat "<48 hex>";`).
+- `bpt_perangkat_gerbang` on the cloud must equal `perangkat-gerbang.conf`'s value; write it from a 0600 file, never on
+  a command line. The cloud always requires it for a PC token (fail closed), and every device method also needs the
+  `X-BPT-Sertifikat` header this host sends, else the app's layer 0 refuses it (`0m:gerbang-config`, `0m:gerbang`,
+  `0m:sertifikat`).
+- Render and install the utama, replikasi and perangkat blocks together: the header is now `X-BPT-Gerbang-Perangkat`,
+  and a main or replication block rendered before v0.0.33 only empties the old `X-BPT-Gerbang-Mesin`.
+- The code bundle `render.py` reads must also hold `bpt/perangkat_gerbang.py`, `bpt/spbe.py` and `bpt/perangkat.py`.
 
 ## Remove after the demo (deletes the demo's data)
 

@@ -1,11 +1,14 @@
 // Bengkel (page `bengkel`, cloud only, System Manager; bpt/bengkel.py, Abel 2026-11-06): our team registers a
-// bengkel (a BPT company) and later its owner and machines, from Desk instead of the server's terminal. The server
+// bengkel (a BPT company) and later its owner and PCs, from Desk instead of the server's terminal. The server
 // judges everything; this draws what `daftar` returns and calls the POST methods.
 // - No error dialog: every call is silent; a `Salah` names its field in the response key `bpt_salah` and its text
 //   goes under that field, anything else into the dialog's or the screen's own error line.
-// - A secret (a temporary password, a machine's `key:secret`) shows once, in a dialog that closes only by its own
-//   button, and is dropped (variable and DOM) when it closes. Typed passwords travel as `pwd_sementara` and are
-//   never logged.
+// - A secret (a temporary password, a PC's one-time activation code with its QR) shows once, in a dialog that
+//   closes only by its own button, and is dropped (variable and DOM) when it closes. Typed passwords travel as
+//   `pwd_sementara` and are never logged.
+// - A PC is added with `bpt.perangkat.tambah` (a dotted name goes as is; a bare one is `bpt.bengkel.<name>`): a PC
+//   BPT on a bengkel's row, a PC SPBE on a SPBE (`lokasi`, picked from `daftar().spbe`); SPBE PCs list in their
+//   own "PC SPBE" section (`pc_spbe`), since they belong to no bengkel.
 // - Every name is escaped (`esc`) or written with .text()/.val().
 frappe.provide("bpt.bengkel");
 
@@ -14,11 +17,14 @@ const KUNCI_SALAH = "bpt_salah"; // bengkel.KUNCI_SALAH
 const KOP_RAHASIA = "SIMPAN SEKARANG, tidak ditampilkan lagi"; // pasang.KOP_RAHASIA
 const LAIN = "__lain__"; // the pick's "PT lain (ketik)"
 const PAKET = ["Pro", "Max"];
+const JENIS_PC = ["BPT", "SPBE"]; // perangkat.JENIS
 const MOR = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `MOR ${n}` }));
 const SANDI = ["Acak", "Ketik sendiri"];
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
-const slug = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "mesin";
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "belum pernah");
+const jam = (s) => String(s ?? "").slice(11, 16); // "YYYY-MM-DD HH:MM:SS" -> "HH:MM"
+const tanggal = (s) => (s ? frappe.datetime.str_to_user(String(s).slice(0, 10), false, true) : "");
+const POLA_QR = /^[A-Za-z0-9+/=]+$/; // a base64 SVG: nothing else goes into the img's src
 
 const CSS = `
 .bpt-bengkel{padding:0 15px 24px}
@@ -30,6 +36,14 @@ const CSS = `
 .bpt-bengkel td.aksi{white-space:nowrap;text-align:right}
 .bpt-bengkel td.aksi .btn{margin:0 0 4px 4px}
 .bpt-bengkel tr.mati td:not(.aksi){opacity:.55}
+.bpt-bengkel .pc{margin-bottom:6px}
+.bpt-bengkel .pc.dicabut{opacity:.55}
+.bpt-bengkel .pc .btn{margin-left:4px}
+.bpt-bengkel .spbe{margin-top:16px}
+.bpt-bengkel .spbe h5 .btn{margin-left:8px}
+.bpt-bengkel .chip{display:inline-block;padding:0 6px;border-radius:var(--border-radius-full, 999px);background:var(--yellow-100, #fef3c7);color:var(--yellow-800, #92400e);font-size:var(--text-xs);font-weight:500}
+.bpt-bengkel .chip.aktif{background:var(--green-100, #dcfce7);color:var(--green-800, #166534)}
+.bpt-bengkel .chip.dicabut{background:var(--gray-200, #e5e7eb);color:var(--gray-700, #374151)}
 .bpt-bengkel .lencana{display:inline-block;margin-left:6px;padding:0 6px;border-radius:var(--border-radius-full, 999px);background:var(--red-100, #fee2e2);color:var(--red-700, #b91c1c);font-size:var(--text-xs);font-weight:500}
 .bpt-bengkel .pesan{color:var(--text-muted);padding:40px 0;text-align:center}
 .bpt-bengkel select.paket{width:auto;min-width:72px}
@@ -37,6 +51,7 @@ const CSS = `
 .bpt-bengkel-dialog input[data-fieldname=singkatan],.bpt-bengkel-dialog input[data-fieldname=kode]{text-transform:uppercase}
 .bpt-rahasia .kop{font-weight:600;color:var(--red-600);margin-bottom:8px}
 .bpt-rahasia input{font-family:var(--font-stack-monospace, monospace)}
+.bpt-rahasia img.qr{display:block;width:200px;height:200px;margin:0 auto 12px}
 @media (max-width:767px){.bpt-bengkel{overflow-x:auto}}`;
 
 // Frappe's error callback gets the parsed body of a 417 and nothing for a 403 (the PermissionError handler runs
@@ -58,7 +73,7 @@ function galatDari(r, bawaan) {
 function panggil(metode, args, tipe = "POST") {
 	return new Promise((selesai, gagal) =>
 		frappe.call({
-			method: M + metode,
+			method: metode.includes(".") ? metode : M + metode,
 			type: tipe,
 			args,
 			silent: true, // the screen says what went wrong itself
@@ -122,7 +137,8 @@ const FIELD_SANDI = [
 const sandiDari = (v) => (v.cara_sandi === "Ketik sendiri" && v.pwd_sementara ? v.pwd_sementara : null);
 
 // The secret, once. Resolves when its own button closes it; Esc, the backdrop and the X do nothing.
-function tampilRahasia({ judul, untuk, nilai, berkas }) {
+// `qr`: a base64 SVG drawn above the text (an activation code), only when it is nothing but base64 characters.
+function tampilRahasia({ judul, untuk, nilai, qr }) {
 	return new Promise((selesai) => {
 		let rahasia = nilai;
 		let boleh = false;
@@ -140,6 +156,9 @@ function tampilRahasia({ judul, untuk, nilai, berkas }) {
 			<input class="form-control" readonly></div>`);
 		isi.find(".kop").text(KOP_RAHASIA);
 		isi.find(".untuk").text(untuk);
+		if (typeof qr === "string" && POLA_QR.test(qr)) {
+			$('<img class="qr" alt="QR kode aktivasi">').attr("src", "data:image/svg+xml;base64," + qr).insertBefore(isi.find("input"));
+		}
 		isi.find("input").val(rahasia).on("focus", function () {
 			this.select();
 		});
@@ -147,22 +166,10 @@ function tampilRahasia({ judul, untuk, nilai, berkas }) {
 		d.add_custom_action("Salin", () => {
 			frappe.utils.copy_to_clipboard(rahasia);
 		});
-		if (berkas) {
-			d.add_custom_action("Unduh", () => {
-				const url = URL.createObjectURL(new Blob([`${rahasia}\n`], { type: "text/plain" }));
-				const a = document.createElement("a");
-				a.href = url;
-				a.download = berkas;
-				document.body.appendChild(a);
-				a.click();
-				a.remove();
-				setTimeout(() => URL.revokeObjectURL(url), 1000);
-			});
-		}
 		const tutup = d.hide.bind(d);
 		d.hide = () => boleh && tutup();
 		d.onhide = () => {
-			rahasia = nilai = null;
+			rahasia = nilai = qr = null; // the img goes with the dialog's DOM below
 			// request.js keeps the last response (the secret) in frappe.last_response and the last request's form (a
 			// typed pwd_sementara) in frappe.last_request: neither waits there for the next call
 			frappe.last_response = null;
@@ -180,7 +187,7 @@ bpt.bengkel.pasang = function (page) {
 		page.main
 	);
 	const galat = (e) => isi.find(".galat").text(e ? e.message : "");
-	let data = { bengkel: [], terdaftar: [], mesin_aktif: true };
+	let data = { bengkel: [], terdaftar: [], pc_aktif: true };
 
 	async function muat() {
 		isi.find(".tabel").html('<div class="pesan">Memuat…</div>');
@@ -191,14 +198,53 @@ bpt.bengkel.pasang = function (page) {
 			return galat(e);
 		}
 		galat();
-		isi.find(".peringatan").prop("hidden", !!data.mesin_aktif).text("Endpoint mesin belum aktif di server ini.");
+		isi.find(".peringatan").prop("hidden", !!data.pc_aktif).text("Aktivasi PC belum aktif di server ini.");
 		const baris = data.bengkel || [];
-		if (!baris.length) return isi.find(".tabel").html('<div class="pesan">Belum ada bengkel.</div>');
-		const tr = baris.map((b, i) => barisHtml(b, i)).join("");
-		isi.find(".tabel").html(
-			`<table><thead><tr><th>PT</th><th>Singkatan</th><th>MOR</th><th>Paket</th><th>Pemilik</th><th>Operator</th><th>Mesin</th><th></th></tr></thead><tbody>${tr}</tbody></table>`
-		);
+		const tabel = baris.length
+			? `<table><thead><tr><th>PT</th><th>Singkatan</th><th>MOR</th><th>Paket</th><th>Pemilik</th><th>Operator</th><th>PC</th><th></th></tr></thead><tbody>${baris
+					.map((b, i) => barisHtml(b, i))
+					.join("")}</tbody></table>`
+			: '<div class="pesan">Belum ada bengkel.</div>';
+		isi.find(".tabel").html(tabel + bagianSpbe());
 	}
+
+	// a SPBE PC belongs to a SPBE, not a bengkel (Phase 4): its own section under the table, with its own button
+	function bagianSpbe() {
+		const pcs = data.pc_spbe || [];
+		const daftarPc = pcs.length
+			? pcs.map((p) => pcHtml(p, `${esc(p.nama)} · SPBE ${esc(p.spbe || "-")}`)).join("")
+			: '<span class="text-muted">Belum ada</span>';
+		return `<div class="spbe"><h5>PC SPBE <button class="btn btn-xs btn-default" data-a="pcspbe">Tambah PC SPBE</button></h5>${daftarPc}</div>`;
+	}
+
+	const chip = (p) =>
+		p.status === "Aktif"
+			? '<span class="chip aktif">Aktif</span>'
+			: p.status === "Dicabut"
+			? '<span class="chip dicabut">Dicabut</span>'
+			: `<span class="chip">${esc(p.status)}</span>${
+					!p.kode_berlaku_sampai
+						? ""
+						: // both stamps are the system's zone, "YYYY-MM-DD HH:MM:SS": they compare as text
+						String(p.kode_berlaku_sampai).slice(0, 19) < frappe.datetime.system_datetime()
+						? ' <span class="text-muted small">Kode habis</span>'
+						: ` <span class="text-muted small">sampai ${esc(jam(p.kode_berlaku_sampai))}</span>`
+			  }`;
+	const rinci = (p) =>
+		[
+			p.sertifikat_sampai ? `sertifikat s.d. ${tanggal(p.sertifikat_sampai)}` : "",
+			`lapor ${waktu(p.terakhir_lapor)}`,
+			`antrian ${p.antrian ?? 0}`,
+			p.karantina > 0 ? `karantina ${p.karantina}` : "",
+		]
+			.filter(Boolean)
+			.map(esc)
+			.join(" · ");
+	// one PC: `judul` is already escaped
+	const pcHtml = (p, judul) =>
+		`<div class="pc${p.status === "Dicabut" ? " dicabut" : ""}"><div>${judul} ${chip(p)}${
+			p.status === "Dicabut" ? "" : `<button class="btn btn-xs btn-default" data-a="cabut" data-pc="${esc(p.nama)}">Cabut</button>`
+		}</div><div class="text-muted small">${rinci(p)}</div></div>`;
 
 	function barisHtml(b, i) {
 		const pemilik = (b.pemilik || []).length
@@ -210,10 +256,8 @@ bpt.bengkel.pasang = function (page) {
 					)
 					.join("")
 			: '<span class="text-muted">Belum ada</span>';
-		const mesin = (b.mesin || []).length
-			? b.mesin
-					.map((m) => `<div>${esc(m.nama || m.email)} <span class="text-muted small">${esc(waktu(m.terakhir))}</span></div>`)
-					.join("")
+		const pc = (b.pc || []).length
+			? b.pc.map((p) => pcHtml(p, `${esc(p.nama)} · ${esc(p.jenis)}`)).join("")
 			: '<span class="text-muted">Belum ada</span>';
 		const paket = `<select class="form-control input-xs paket" data-i="${i}">${PAKET.map(
 			(p) => `<option value="${p}"${b.paket === p ? " selected" : ""}>${p}</option>`
@@ -224,8 +268,7 @@ bpt.bengkel.pasang = function (page) {
 			? tombol("aktifkan", "Aktifkan")
 			: [
 					aktifPemilik ? tombol("reset", "Reset OTP Pemilik") : tombol("pemilik", "Tambah Pemilik"),
-					tombol("mesin", "Tambah Mesin"),
-					(b.mesin || []).length ? tombol("kunci", "Ganti kunci") : "",
+					tombol("pc", "Tambah PC"),
 					tombol("nonaktifkan", "Nonaktifkan"),
 			  ].join("");
 		return `<tr class="${b.nonaktif ? "mati" : ""}">
@@ -233,10 +276,10 @@ bpt.bengkel.pasang = function (page) {
 			b.kota ? " · " + esc(b.kota) : ""
 		}</div></td>
 			<td>${esc(b.singkatan)}</td><td>${b.mor ? "MOR " + esc(b.mor) : ""}</td><td>${paket}</td>
-			<td>${pemilik}</td><td>${esc(b.operator ?? 0)}</td><td>${mesin}</td><td class="aksi">${aksi}</td></tr>`;
+			<td>${pemilik}</td><td>${esc(b.operator ?? 0)}</td><td>${pc}</td><td class="aksi">${aksi}</td></tr>`;
 	}
 
-	// ---------- Bengkel Baru, then Pemilik, then Mesin ----------
+	// ---------- Bengkel Baru, then Pemilik, then PC ----------
 
 	function bengkelBaru() {
 		const daftar = Object.fromEntries((data.terdaftar || []).map((t) => [t.nama, t]));
@@ -293,7 +336,7 @@ bpt.bengkel.pasang = function (page) {
 						muat();
 						const b = { company: h.company, plant_floor: h.plant_floor, kode: String(v.kode || "").toUpperCase() };
 						await formPemilik(b, true);
-						await formMesin(b, true);
+						await formPc(b, true);
 						muat();
 					})
 					.catch(() => {}),
@@ -401,18 +444,46 @@ bpt.bengkel.pasang = function (page) {
 		d.show();
 	}
 
-	function formMesin(b, lewati = false) {
+	// A PC (a machine's or a SPBE's): the cloud makes a one-time code, shown once as a QR and as text. No key, no
+	// rotation: to replace a PC, "Cabut" it and add another. Resolves when done, skipped or closed.
+	// `b` null: the PC SPBE section's button (jenis SPBE only). A PC SPBE belongs to the SPBE picked in `lokasi`
+	// (Phase 4); a PC BPT to the row's bengkel.
+	function formPc(b, lewati = false) {
 		return new Promise((selesai) => {
 			let hasil = null;
+			const spbe = (data.spbe || []).map((s) => ({
+				value: s.nama,
+				label: esc(`${s.nama} · ${s.nama_spbe} · ${s.mor}`), // Frappe's Select writes labels with .html()
+			}));
 			const d = dialog({
-				title: `Mesin: ${esc(b.company)}`,
-				fields: [{ fieldname: "nama", label: "Nama mesin", fieldtype: "Data", reqd: 1, description: "Misal Timbang 1. Satu nama satu mesin di BPT ini." }],
-				primary_action_label: "Buat",
+				title: b ? `PC: ${esc(b.company)}` : "PC SPBE",
+				fields: [
+					{
+						fieldname: "jenis",
+						label: "Jenis PC",
+						fieldtype: "Select",
+						options: (b ? JENIS_PC : ["SPBE"]).join("\n"),
+						default: b ? "BPT" : "SPBE",
+						read_only: b ? 0 : 1,
+						reqd: 1,
+					},
+					{
+						fieldname: "lokasi",
+						label: "SPBE",
+						fieldtype: "Select",
+						options: spbe,
+						depends_on: "eval:doc.jenis=='SPBE'", // none picked: the server's "SPBE tidak ada." under it, no dialog
+						description: spbe.length ? "" : "Belum ada SPBE. Tambahkan dulu di daftar SPBE.",
+					},
+				],
+				primary_action_label: "Buat kode",
 				primary_action: (v) =>
 					d
-						.kirim(() => panggil("buat_mesin", { plant_floor: b.plant_floor, nama: v.nama }))
+						.kirim(() =>
+							panggil("bpt.perangkat.tambah", { lokasi: v.jenis === "SPBE" ? v.lokasi || "" : b.plant_floor, jenis: v.jenis })
+						)
 						.then((h) => {
-							hasil = { ...h, nama: v.nama };
+							hasil = { ...h, jenis: v.jenis };
 							d.hide();
 						})
 						.catch(() => {}),
@@ -422,8 +493,14 @@ bpt.bengkel.pasang = function (page) {
 			d.onhide = async () => {
 				d.$wrapper.remove();
 				if (hasil) {
-					await rahasiaMesin(b, hasil);
+					const h = hasil;
 					hasil = null;
+					await tampilRahasia({
+						judul: "Kode aktivasi PC",
+						untuk: `${h.nama} · ${h.jenis} · berlaku 30 menit (sampai ${jam(h.berlaku_sampai)})`,
+						nilai: h.kode,
+						qr: h.qr,
+					});
 					muat();
 				}
 				selesai();
@@ -432,55 +509,10 @@ bpt.bengkel.pasang = function (page) {
 		});
 	}
 
-	function rahasiaMesin(b, h) {
-		return tampilRahasia({
-			judul: "Kunci Mesin",
-			untuk: `Kunci untuk ${h.email}. Pasang di mesin sebagai key:secret.`,
-			nilai: h.kunci,
-			berkas: `mesin-${slug(b.kode)}-${slug(h.nama)}.txt`,
-		});
-	}
-
-	function gantiKunci(b) {
-		const mesin = b.mesin || [];
-		const jalan = async (m) => {
-			try {
-				const h = await panggil("ganti_kunci", { email: m.email });
-				galat();
-				await rahasiaMesin(b, { ...h, nama: m.nama || m.email.split("@")[0] });
-				muat();
-			} catch (e) {
-				galat(e);
-			}
-		};
-		const tanya = (m) =>
-			frappe.confirm(`Ganti kunci mesin ${esc(m.nama || m.email)}? Kunci lama langsung tidak berlaku.`, () => jalan(m));
-		if (mesin.length === 1) return tanya(mesin[0]);
-		const d = new frappe.ui.Dialog({
-			title: `Ganti kunci: ${esc(b.company)}`,
-			fields: [
-				{
-					fieldname: "email",
-					label: "Mesin",
-					fieldtype: "Select",
-					reqd: 1,
-					options: mesin.map((m) => ({ value: m.email, label: esc(m.nama || m.email) })),
-					default: mesin[0]?.email,
-				},
-			],
-			primary_action_label: "Lanjut",
-			primary_action: (v) => {
-				d.hide();
-				tanya(mesin.find((m) => m.email === v.email));
-			},
-		});
-		d.show();
-	}
-
 	function aktifkan(b, aktif) {
 		const teks = aktif
-			? `Aktifkan lagi ${esc(b.company)}? Pemilik dan mesinnya aktif kembali; operator tetap nonaktif sampai pemilik mengaktifkannya.`
-			: `Nonaktifkan ${esc(b.company)}? Pemilik, operator dan mesinnya dinonaktifkan dan sesinya diakhiri. Datanya tetap tersimpan.`;
+			? `Aktifkan lagi ${esc(b.company)}? Pemilik dan PC-nya aktif kembali; operator tetap nonaktif sampai pemilik mengaktifkannya.`
+			: `Nonaktifkan ${esc(b.company)}? Pemilik, operator dan PC-nya dinonaktifkan dan sesinya diakhiri. Datanya tetap tersimpan.`;
 		frappe.confirm(teks, async () => {
 			try {
 				await panggil("aktifkan", { company: b.company, aktif: aktif ? 1 : 0 });
@@ -493,15 +525,42 @@ bpt.bengkel.pasang = function (page) {
 		});
 	}
 
+	// The button stays off from the click until the call ends (a double click must not ask twice); a "No" or a
+	// closed dialog gives it back
+	function cabut(nama, tombol) {
+		let jalan = false;
+		tombol.disabled = true;
+		frappe.confirm(
+			`Cabut PC ${esc(nama)}? Sertifikat dan kuncinya langsung ditolak.`,
+			async () => {
+				jalan = true;
+				try {
+					await panggil("bpt.perangkat.cabut", { nama });
+					galat();
+					frappe.show_alert({ message: "PC dicabut.", indicator: "green" });
+				} catch (e) {
+					galat(e);
+					tombol.disabled = false;
+				}
+				muat();
+			},
+			() => {
+				if (!jalan) tombol.disabled = false;
+			}
+		);
+	}
+
 	page.set_primary_action("Bengkel Baru", () => bengkelBaru(), "add");
 	isi.on("click", "button[data-a]", function () {
+		// a PC SPBE's buttons belong to no bengkel row
+		if (this.dataset.a === "cabut") return cabut(this.dataset.pc, this);
+		if (this.dataset.a === "pcspbe") return formPc(null);
 		const b = (data.bengkel || [])[+this.dataset.i];
 		if (!b) return;
 		({
 			pemilik: () => formPemilik(b),
 			reset: () => resetPemilik(b),
-			mesin: () => formMesin(b),
-			kunci: () => gantiKunci(b),
+			pc: () => formPc(b),
 			nonaktifkan: () => aktifkan(b, false),
 			aktifkan: () => aktifkan(b, true),
 		})[this.dataset.a]?.();

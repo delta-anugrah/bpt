@@ -8,10 +8,9 @@ Dua catatan sebelum mulai:
 - **Restart `bench start` dulu.** `hooks.py` berubah pagi ini, dan worker lama masih pegang hooks lama di memori.
   Ctrl-C di tab `bench start`, jalankan lagi, lalu `cd $BENCH && bench --site cloud.localhost clear-cache`
   (ulangi untuk `onprem.localhost` dan `bpt.localhost`). Kalau lupa, hasil tes bisa aneh (hook baru tidak jalan).
-- **Jalur mesin sekarang wajib `bpt_mesin_gerbang`.** Cloud menolak `kirim` kalau rahasia gerbang tidak diset dan
-  tidak dikirim. Cek 8 di tes otomatis sudah mengurusnya sendiri. Di tes manual bagian 9, rahasia itu diset di
-  persiapan dan WAJIB dikirim lewat `--gerbang-file` (itu cara `tools/mesin_tiruan.py` membacanya: dari file, bukan
-  dari variabel lingkungan).
+- **Jalur mesin sudah dihapus (2026-11-17).** BPT tidak lagi menerima data retest dari mesin bengkel: `mesin.kirim`,
+  `tools/mesin_tiruan.py`, cek 8 di tes otomatis dan bagian 9 di panduan ini tidak ada lagi. PC di lokasi (PC BPT,
+  PC SPBE) cuma lapor dan perpanjang sertifikat; tesnya ada di `docs/uji-manual-integrasi-lokasi.md`.
 
 ## Lanjutan (sesi berikutnya)
 
@@ -25,7 +24,6 @@ Sebelum mulai:
 
 Masih dibuka:
 - Status di kartu stasiun (form BPT) kembali ke bahasa Inggris setelah update realtime, sampai halaman dimuat ulang (kosmetik).
-- Segel per retest: ditunda sampai mesin beneran dihubungkan.
 - Administrator di salinan sekarang juga wajib OTP (Abel 2026-10-29), dan tiap akun daftar OTP lewat QR di layar login pertama kali (bagian 0.2).
 - Sesudah bagian 10: putuskan push dan PR.
 
@@ -38,7 +36,7 @@ Satu BPT bisa jalan di dua tempat:
   "menarik" perubahan dari cloud. Satu-satunya yang boleh ditulis di salinan: angka Alokasi, dan itu dikirim balik ke cloud.
 - **Tunggal** (`bpt.localhost`): demo biasa, tanpa replikasi. Harus tetap jalan seperti dulu.
 
-Plus: akun Admin Pertamina di salinan (dengan 2FA), dan jalur mesin (mesin BPT kirim data retest ke cloud).
+Plus: akun Admin Pertamina di salinan (dengan 2FA).
 
 ## Persiapan (lakukan sebelum mulai)
 
@@ -120,7 +118,7 @@ Kalau bagian ini merah, berhenti dan kabari Claude. Jangan lanjut tes manual di 
 
 ### 1.1 Tes dua situs: `tools/e2e_salinan.sh`
 
-Skrip ini 11 cek otomatis (cek 1-10 dan 12) antara `cloud.localhost` dan `onprem.localhost`. Hanya untuk situs `*.localhost`,
+Skrip ini 11 cek otomatis (cek 1-7 dan 9-12; cek 8, jalur mesin, dihapus 2026-11-17) antara `cloud.localhost` dan `onprem.localhost`. Hanya untuk situs `*.localhost`,
 menolak `bpt.localhost`. Harus ada `bench start`, `python3.14`, dan `BPT_BENCH` sudah di-export (Persiapan nomor 6). Cek 7 pakai Playwright, jadi:
 
 ```bash
@@ -135,7 +133,7 @@ Urutan (sekali di awal; kalau folder `$E` sudah pernah dibuat dan di-`siapkan`, 
 ```bash
 $REPO/tools/ca_dev.sh $E                 # bikin CA dan sertifikat tes (menolak kalau $E sudah ada CA)
 $REPO/tools/e2e_salinan.sh siapkan $E    # isi data, log perubahan, klien, config, scheduler dimatikan
-$REPO/tools/e2e_salinan.sh uji $E        # cek 1-10 dan 12, berhenti di cek pertama yang gagal.
+$REPO/tools/e2e_salinan.sh uji $E        # cek 1-7 dan 9-12, berhenti di cek pertama yang gagal.
 ```
 
 Mau lewat gerbang nginx asli (Docker, bukan `gerbang_dev.py`)? Pakai folder dari `tools/ca_replikasi.sh` (bukan
@@ -151,14 +149,13 @@ Cek yang dijalankan:
 5. Gerbang dimatikan: tahap Gagal, jeda ±60 detik; gerbang nyala lagi: balik Normal.
 6. Akun pemilik BPT di salinan dan akun Pertamina di cloud: ditolak login.
 7. BPT Live di salinan sebagai Admin Pertamina: badge "Data per" muncul, tombol Asisten tidak ada.
-8. Jalur mesin: skrip menyetel `bpt_mesin` dan `bpt_mesin_gerbang` sendiri (rahasia gerbang dikirim lewat `--gerbang-file`),
-   50 retest baru dari mesin tiruan, lalu 1 baru + 10 kirim ulang (`sudah`), salinan memegang 51. Di akhir, config itu dicabut lagi.
 9. Akun di cloud: owner SMD login pertama (sandi sementara, kunci QR, OTP), ganti sandi, buka `/desk/pengguna-bengkel`; owner bikin operator, operator login dengan cara yang sama dan hanya melihat SMD; `simpan_user` ke BPT MBD ditolak (403); sandi saja tanpa OTP tidak bikin sesi.
-10. Bengkel Baru: developer cloud mendaftarkan bengkel di `/desk/bengkel` (pemilik, mesin), mesin kirim 1 retest, salinan ikut; Nonaktifkan mematikan akun dan mesin, BPT Live salinan menampilkan badge "Nonaktif".
+10. Bengkel Baru: developer cloud mendaftarkan bengkel di `/desk/bengkel` (pemilik, PC BPT), PC tiruan aktivasi dan lapor, "Cabut" membuat `lapor` berikutnya ditolak, salinan ikut; Nonaktifkan mematikan akun dan PC, BPT Live salinan menampilkan badge "Nonaktif".
+11. Data SPBE: PC SPBE tiruan (`spbe_tiruan.py`) kirim 3 kunjungan (`baru 15`), kirim ulang (`sudah 15`), state lama dengan seq lebih tinggi (`sudah 1`); setelah `putaran` salinan memegang 3 kunjungan COMPLETED dan `cocokkan` memperbaiki 0.
 12. SPK: Administrator di salinan menyimpan Surat Perintah Kerja SMD dengan PDF privat; setelah `putaran` cloud punya SPK yang sama (nama dan `sidik`) dengan satu File privat; owner SMD tiruan login (sandi + OTP) dan mengunduh PDF-nya (200, isi sama), Guest ditolak (403/404).
 
 **Hasil yang benar:** baris terakhir `E2E LULUS: checks 1-12 passed`, exit code 0.
-Kalau gagal di cek N, ada baris `GAGAL: ...`. Ulang dari cek itu: `MULAI=N $REPO/tools/e2e_salinan.sh uji $E`.
+Kalau gagal di cek N, ada baris `GAGAL: ...`. Ulang dari cek itu: `MULAI=N $REPO/tools/e2e_salinan.sh uji $E` (`MULAI=8` mulai di cek 9).
 
 Opsional, sekitar 5 menit, buat nyisir seluruh Desk di salinan sebagai Pertamina, Pertamina MOR, Administrator, lalu di cloud sebagai owner SMD dan operator yang dia buat:
 
@@ -175,8 +172,8 @@ di akhir (sudah dicoba untuk `bpt.replikasi._check` dan `skema._check`, dan `pyt
 `RBS rules ok`), tapi yang menentukan adalah tidak ada error. Yang gagal biasanya mencantumkan cara memperbaiki
 (misalnya "run bpt.setup.seed_demo first").
 
-Yang commit data sementara (buat user/mesin tiruan lalu hapus sendiri), butuh `bpt.localhost` mode tunggal dan
-Log Replikasi kosong: `log`, `sumber`, `auth`, `akun`, `akun_pemilik`, `mesin`. Jangan dijalankan di cloud atau onprem.
+Yang commit data sementara (buat user tiruan lalu hapus sendiri), butuh `bpt.localhost` mode tunggal dan
+Log Replikasi kosong: `log`, `sumber`, `auth`, `akun`, `akun_pemilik`. Jangan dijalankan di cloud atau onprem.
 
 ```bash
 cd $BENCH
@@ -203,8 +200,9 @@ bench --site cloud.localhost execute bpt.replikasi.sumber._check_gerbang
 bench --site bpt.localhost execute bpt.replikasi.akun._check
 bench --site bpt.localhost execute bpt.replikasi.akun._check_admin
 bench --site bpt.localhost execute bpt.replikasi.akun_pemilik._check
-bench --site bpt.localhost execute bpt.mesin._check
-bench --site bpt.localhost execute bpt.mesin._check_kirim
+bench --site bpt.localhost execute bpt.retest._check
+bench --site bpt.localhost execute bpt.akun_pc._check
+bench --site bpt.localhost execute bpt.retest_demo._check
 cd $REPO && python3.14 -m bpt.rbs
 ```
 
@@ -572,79 +570,12 @@ langsung setelah tengah malam). Patokan hari itu juga sudah terkunci di jumlah t
 
 ---
 
-## 9. Jalur mesin
+## 9. Jalur mesin (dihapus)
 
-Mesin BPT mengirim hasil retest ke cloud. Dites di **cloud**, lalu dilihat di salinan. Jangan dites di salinan
-(salinan menolak akun mesin).
-
-Siapkan dulu (di `$BENCH`):
-
-```bash
-# cari nama Plant Floor SMD
-bench --site cloud.localhost execute frappe.get_all --kwargs "{'doctype': 'Plant Floor', 'fields': ['name', 'bpt_kode']}"
-# rahasia gerbang mesin: 32+ karakter, file 0600 (jangan dicetak/ditempel di mana-mana).
-# Wajib: tanpa bpt_mesin_gerbang cloud menolak semua kiriman mesin.
-( umask 077; openssl rand -hex 24 > $E/gerbang_mesin )
-bench --site cloud.localhost set-config bpt_mesin 1
-bench --site cloud.localhost set-config bpt_mesin_gerbang "$(cat $E/gerbang_mesin)"
-```
-
-**H1. Bikin akun mesin**
-- Langkah: `bench --site cloud.localhost execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': '<nama Plant Floor SMD>', 'nama': 'tiruan', 'keluar': '$E/mesin.key'}"`
-- Hasil yang benar: tercetak email akun `mesin-<kode>-tiruan@mesin.invalid`; file `$E/mesin.key` ada dengan izin `-rw-------` (`ls -l $E/mesin.key`). Isi file `key:secret`, jangan dibuka di layar bersama.
-- Kalau salah: catat pesan ("Plant Floor tidak ada atau belum punya Kode BPT." artinya salah nama).
-
-**H2. Kirim data**
-- Langkah:
-  ```bash
-  python3.14 $REPO/tools/mesin_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost \
-    --kunci $E/mesin.key --gerbang-file $E/gerbang_mesin --n 20 --ulang 0.5
-  ```
-- Hasil yang benar: tercetak `baru 20` (run pertama, belum ada yang diulang), exit code 0 (`echo $?`).
-- Kalau salah: catat teks `tolak` dan kodenya, atau kode HTTP.
-
-**H3. Kirim ulang persis dijawab `sudah`**
-- Langkah: jalankan perintah H2 lagi.
-- Hasil yang benar: `baru 20, sudah 10` (setengah dari run sebelumnya dikirim ulang, tidak dobel). Jumlah Retest Tabung di cloud naik 20, bukan 30.
-- Kalau salah: catat angka. Dobel = bug serius.
-
-**H4. Rahasia gerbang wajib**
-- Langkah: jalankan H2 TANPA `--gerbang-file`.
-- Hasil yang benar: ditolak (kode HTTP 403, bukan 200), exit code 1, tidak ada retest baru. Pesan hanya "Ditolak. ID ..." tanpa alasan rinci.
-- Kalau salah (diterima): bug serius, catat.
-
-**H5. Batas harian**
-- Langkah: turunkan batas: `bench --site cloud.localhost set-config bpt_mesin_batas_harian 30 --parse` (`--parse` membuatnya angka bulat 30; angka dalam bentuk teks seperti `"30"` juga diterima, tapi teks bukan angka ditolak semua panggilan). Kirim H2 sekali lagi (`--n 20 --ulang 0`) **Tunggu 1 menit dulu** setelah `set-config`: server web menyimpan site config di memori sampai 60 detik, jadi kiriman yang terlalu cepat masih memakai batas lama (berlaku untuk semua `set-config` di panduan ini).
-- Hasil yang benar: sebagian retest `tolak` dengan kode `batas-harian` begitu total retest mesin hari itu melewati 30. Yang sudah masuk tidak hilang. Exit code 1.
-- Pulihkan: bench ini tidak punya perintah `remove-config`. Cabut kuncinya dengan nilai teks `None` (tanpa `--parse`): `bench --site cloud.localhost set-config bpt_mesin_batas_harian None`. Cek: `bench --site cloud.localhost execute frappe.conf.get --args "['bpt_mesin_batas_harian', 'UNSET']"` mencetak `UNSET`.
-- Kalau salah: catat.
-
-**H6. Salinan menerima data mesin**
-- Langkah: `putaran`. Hitung di dua situs: `bench --site <situs> execute frappe.db.count --args "['Retest Tabung', {'source': 'Mesin'}]"` (situs: `cloud.localhost`, `onprem.localhost`). Buka juga satu retest hasil mesin di onprem. (Catatan: kolom Sumber bawaannya `Mesin`, jadi retest contoh ikut terhitung; angkanya tetap harus sama di dua sisi.)
-- Hasil yang benar: dua angka sama, selisih dengan sebelum H2 adalah 20 di dua sisi. Tiap retest punya Jejak Proses. (Kolom `id_mesin` tidak ada di salinan, itu memang disengaja.)
-- Kalau salah: catat dua jumlahnya.
-
-**H7. Rekonsiliasi hari ini bersih**
-- Langkah: G1 lagi.
-- Hasil yang benar: `diperbaiki` 0.
-- Kalau salah: catat.
-
-**H8. Dasbor Proses di salinan menghitung data mesin**
-- Langkah: onprem, buka Laporan > **Dasbor Proses**, rentang hari ini.
-- Hasil yang benar: jumlah retest hari ini sama dengan hitungan SQL di salinan: `bench --site onprem.localhost execute frappe.db.count --args "['Retest Tabung', {'tanggal': '<YYYY-MM-DD hari ini>'}]"` (bentuk argumen ini sudah dicoba dan jalan).
-- Kalau salah: catat dua angkanya.
-
-**Bersih-bersih setelah bagian 9** (WAJIB, supaya situs tidak ditinggal terbuka):
-
-```bash
-bench --site cloud.localhost set-config bpt_mesin 0
-bench --site cloud.localhost set-config bpt_mesin_gerbang None       # teks "None" = cabut kuncinya (tidak ada remove-config)
-bench --site cloud.localhost set-config bpt_mesin_batas_harian None  # kalau H5 dijalankan
-rm -f $E/mesin.key $E/mesin.key.keadaan.json $E/gerbang_mesin
-```
-
-Retest tiruan boleh tinggal. Jangan jalankan skrip "cleanup" di docstring `mesin_tiruan.py` di cloud atau onprem: itu SQL mentah,
-hanya untuk situs tunggal, karena salinan akan tetap memegang baris yang dihapus.
+**Dihapus 2026-11-17.** BPT tidak lagi menerima data retest dari mesin bengkel (`mesin.kirim` dan
+`tools/mesin_tiruan.py` sudah tidak ada). PC di bengkel (PC BPT) sekarang cuma aktivasi, lapor dan perpanjang
+sertifikat: tesnya di `docs/uji-manual-integrasi-lokasi.md` dan `tools/uji_perangkat.sh`. Langkah lama H1-H8 ada di
+riwayat git (hasil 2026-10-28 masih di tabel bagian 12).
 
 ---
 
@@ -771,7 +702,7 @@ sekali, jangan ditempel ke repo.
     args: {email: "tes.operator2@sumedang.test", nama: "Tes", plant_floor: "<nama Plant Floor MBD>"}})
   ```
   (nama Plant Floor MBD: `frappe.db.get_value("Plant Floor", {"bpt_kode": "MBD"}, "name")` di console bench cloud.)
-- Hasil yang benar: 403 "Tidak diizinkan."; akun `tes.operator2@sumedang.test` tidak terbentuk. Hal yang sama untuk email Administrator, akun mesin, atau owner lain: ditolak dengan teks yang sama.
+- Hasil yang benar: 403 "Tidak diizinkan."; akun `tes.operator2@sumedang.test` tidak terbentuk. Hal yang sama untuk email Administrator, akun PC, atau owner lain: ditolak dengan teks yang sama.
 - Kalau salah (akun terbentuk): hapus lewat console bench dan catat.
 
 **J8. Demo tunggal tetap tanpa OTP**
@@ -843,7 +774,7 @@ Isi **Lulus / Gagal / Lewat** dan catatan. Kalau Gagal: tulis apa yang tampil, n
 | G4 | Rem arsip: ditahan, lalu `setujui` | Lulus | ditahan batas-arsip:Workstation Type; setujui 3 → ok, Arsip 18 → 21; setujui kedua ditolak |
 | G5 | Rem arsip kumulatif per hari | Lulus | disesuaikan: hari itu sudah 1 terarsip, jadi hapus 1 lolos (total 2), hapus 1 lagi ditahan (total 3); setujui 1 → ok |
 | G6 | Gerbang mati lalu hidup | Lulus | Gagal jaringan, jeda 70 dtk; setelah gerbang nyala dan jeda lewat: Normal |
-| H1 | Bikin akun mesin | Lulus | `mesin-smd-tiruan@mesin.invalid`, file 0600 |
+| H1 | Bikin akun mesin | Lulus | riwayat 2026-10-28 (H1-H8; bagian 9 dihapus 2026-11-17); `mesin-smd-tiruan@mesin.invalid`, file 0600 |
 | H2 | Kirim data mesin | Lulus | baru 20, exit 0 |
 | H3 | Kirim ulang dijawab `sudah` | Lulus | baru 20, sudah 10; total naik 20 per run |
 | H4 | Rahasia gerbang wajib | Lulus | HTTP 403, exit 1, tidak ada retest baru |
@@ -868,6 +799,6 @@ Isi **Lulus / Gagal / Lewat** dan catatan. Kalau Gagal: tulis apa yang tampil, n
 | J8 | Demo tunggal tetap tanpa OTP | Belum dites |  |
 | J9 | `reset_otp` dari bench | Belum dites |  |
 
-Setelah selesai: pastikan bagian bersih-bersih mesin (bagian 9) sudah dijalankan, gerbang dev dimatikan (Ctrl-C),
+Setelah selesai: pastikan gerbang dev dimatikan (Ctrl-C),
 dan kursor Status Replikasi sudah dipulihkan kalau G3 dijalankan. Cek juga Status Replikasi onprem: tahap **Normal**, bukan Berhenti
 (kalau G4/G5 meninggalkan stop, jalankan `setujui` atau `bench --site onprem.localhost execute bpt.replikasi.salinan.lanjutkan`).

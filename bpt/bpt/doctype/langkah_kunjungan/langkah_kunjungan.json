@@ -1,0 +1,130 @@
+{
+ "actions": [],
+ "creation": "2026-11-14 20:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "jenis",
+  "id_sumber",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+  "seq",
+  "user_id",
+  "user_code",
+  "phase",
+  "level_pct",
+  "pressure_kgcm2",
+  "temp_c",
+  "source",
+  "ts",
+  "samples"
+ ],
+ "fields": [
+  {
+   "fieldname": "jenis",
+   "fieldtype": "Select",
+   "label": "Jenis",
+   "options": "\nbongkar\nqc",
+   "read_only": 1
+  },
+  {
+   "fieldname": "id_sumber",
+   "fieldtype": "Data",
+   "label": "ID sumber",
+   "read_only": 1
+  },
+  {
+   "fieldname": "created_at",
+   "fieldtype": "Datetime",
+   "label": "Dibuat",
+   "read_only": 1
+  },
+  {
+   "fieldname": "updated_at",
+   "fieldtype": "Datetime",
+   "label": "Diubah",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deleted_at",
+   "fieldtype": "Datetime",
+   "label": "Dihapus",
+   "read_only": 1
+  },
+  {
+   "fieldname": "seq",
+   "fieldtype": "Long Int",
+   "label": "Seq",
+   "read_only": 1
+  },
+  {
+   "fieldname": "user_id",
+   "fieldtype": "Data",
+   "label": "ID pengguna",
+   "read_only": 1
+  },
+  {
+   "fieldname": "user_code",
+   "fieldtype": "Data",
+   "label": "Kode pengguna",
+   "read_only": 1
+  },
+  {
+   "fieldname": "phase",
+   "fieldtype": "Select",
+   "label": "Fase",
+   "options": "\nSTART\nEND",
+   "read_only": 1
+  },
+  {
+   "fieldname": "level_pct",
+   "fieldtype": "Float",
+   "label": "Level (%)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pressure_kgcm2",
+   "fieldtype": "Float",
+   "label": "Tekanan (kg/cm2)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "temp_c",
+   "fieldtype": "Float",
+   "label": "Suhu (C)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Sumber",
+   "options": "\nMANUAL\nATG",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ts",
+   "fieldtype": "Datetime",
+   "label": "Waktu",
+   "read_only": 1
+  },
+  {
+   "fieldname": "samples",
+   "fieldtype": "Long Text",
+   "label": "Sampel",
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-14 23:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Langkah Kunjungan",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

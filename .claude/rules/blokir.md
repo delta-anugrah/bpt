@@ -19,10 +19,11 @@ List) but out of reach, for everyone including Administrator. To make something 
 - `_sembunyikan_ikon` gives every non-bpt Desktop Icon `roles` = System Manager (server-side for non-admins) and
   `hidden` = 1 (Administrator), except `IKON`. Desktop, in order (`idx` in bpt's own `desktop_icon/*.json`, then
   `setup.URUTAN`): BPT 0 (Max beside a BPT role, and Pertamina), SPBE 1 (Pemilik SPBE, SPBE User), Laporan 2 and
-  Alokasi 3 (BPT owners, operators and Pertamina), Pengguna 4, Manufacturing and Stock (shown as Stasiun and
-  Persediaan; Paket Max only), System, Users (CLAUDE.md, Packages), and Vehicle Data 9 ("Data Kendaraan", bpt's own
-  placeholder: greyed, no click, no route; owners, operators, Pertamina, Pertamina MOR and System Manager; `brand.md`).
-  Their sidebars are in `blokir.SIDEBAR_TETAP`.
+  Alokasi 3 (BPT owners, operators and Pertamina), Pengguna 4, Manufacturing 5 and Stock 6 (shown as Stasiun and
+  Persediaan; Paket Max only), System 7, Users 8 (CLAUDE.md, Packages), and Data Kendaraan 9 (bpt's own: the Data
+  Kendaraan sidebar with the page `data-kendaraan` and the list of the SPBE gate DocType "SPBE"; Pertamina, Pertamina
+  MOR and System Manager only, never owners or operators; CLAUDE.md, Navigation). Their sidebars (BPT, SPBE, Laporan,
+  Alokasi, Pengguna, Data Kendaraan, Manufacturing, Stock, System, Users) are in `blokir.SIDEBAR_TETAP`.
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,
   DO, stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
 - **SPBE's sidebar (Jesse 2026-10-30)** (`workspace_sidebar/spbe.json`: Plant Floor, then Stasiun: Workstation,
@@ -62,7 +63,7 @@ List) but out of reach, for everyone including Administrator. To make something 
     and BPT is never a provider; the trailing dot spares `oauth2_logins`, the SSO consumer the on-prem copy uses) are
     refused outright. First of all, before the escape hatch and in every mode, a `Frappe-Authorization-Source`
     header other than `User` is refused (Frappe would look an API key up in another DocType and take its `user`, or
-    answer 500 for one without `api_key`; replayed by `bpt.mesin._check`).
+    answer 500 for one without `api_key`; `bpt.mesin._check` replayed it until 2026-11-17, no check does now).
     It compares names case-insensitively and judges Desk records by what they stand for (Workspace, Workspace
     Sidebar, Report, Number Card, a print's `doc`, the docs in a bulk request's body). `WEB_TOLAK`: ERPNext's
     portal lists and the website pages (/orders, /support, /contact, /about, /me, …) answer Frappe's 404 page for
@@ -108,4 +109,5 @@ List) but out of reach, for everyone including Administrator. To make something 
     all of it (including the `frappe.integrations.oauth2.*` refusal, since `tolak` returns early; OAuth Settings
     stay off, they're set in `setup`, not here). It works only in mode tunggal (`bpt_mode` unset): in
     sumber/salinan it is ignored and `blokir._check` fails while the key is set. Remove the key and migrate to
-    block again. Self-check: `bench --site bpt.localhost execute bpt.blokir._check`.
+    block again. Self-check: `bench --site bpt.localhost execute bpt.blokir._check`; it also asserts Perangkat Lokasi
+    and Notification Log stay reachable (a System Manager opens a PC row from the alarm on the bell).

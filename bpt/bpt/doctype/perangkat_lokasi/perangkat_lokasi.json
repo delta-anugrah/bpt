@@ -1,0 +1,203 @@
+{
+ "actions": [],
+ "autoname": "PL-.#####",
+ "creation": "2026-11-14 12:00:00.000000",
+ "description": "PC di lokasi (PC BPT atau PC SPBE): identitasnya dibuat di cloud lewat kode aktivasi. Baris hanya diubah oleh sistem.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "pc_section",
+  "jenis",
+  "plant_floor",
+  "spbe",
+  "user",
+  "status",
+  "kode_hash",
+  "kode_berlaku_sampai",
+  "sidik",
+  "sidik_lama",
+  "sidik_lama_sampai",
+  "sertifikat_sampai",
+  "laporan_section",
+  "terakhir_lapor",
+  "antrian",
+  "tertua",
+  "karantina",
+  "karantina_dialarm",
+  "versi_agen"
+ ],
+ "fields": [
+  {
+   "fieldname": "pc_section",
+   "fieldtype": "Section Break",
+   "label": "PC"
+  },
+  {
+   "fieldname": "jenis",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Jenis",
+   "no_copy": 1,
+   "options": "\nSPBE\nBPT",
+   "reqd": 1
+  },
+  {
+   "fieldname": "plant_floor",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "BPT",
+   "mandatory_depends_on": "eval:doc.jenis == \"BPT\"",
+   "no_copy": 1,
+   "options": "Plant Floor"
+  },
+  {
+   "fieldname": "spbe",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "SPBE",
+   "no_copy": 1,
+   "options": "SPBE",
+   "read_only": 1
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "Akun",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "\nMenunggu aktivasi\nAktif\nDicabut"
+  },
+  {
+   "fieldname": "kode_hash",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Sidik kode aktivasi",
+   "length": 64,
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "kode_berlaku_sampai",
+   "fieldtype": "Datetime",
+   "label": "Kode berlaku sampai",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sidik",
+   "fieldtype": "Data",
+   "label": "Sidik sertifikat",
+   "length": 64,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sidik_lama",
+   "fieldtype": "Data",
+   "label": "Sidik sertifikat lama",
+   "length": 64,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sidik_lama_sampai",
+   "fieldtype": "Datetime",
+   "label": "Sertifikat lama berlaku sampai",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sertifikat_sampai",
+   "fieldtype": "Datetime",
+   "label": "Sertifikat berlaku sampai",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "laporan_section",
+   "fieldtype": "Section Break",
+   "label": "Laporan"
+  },
+  {
+   "fieldname": "terakhir_lapor",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Lapor terakhir",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "antrian",
+   "fieldtype": "Int",
+   "label": "Antrian",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "tertua",
+   "fieldtype": "Datetime",
+   "label": "Antrian tertua",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "karantina",
+   "fieldtype": "Int",
+   "label": "Karantina",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "karantina_dialarm",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Karantina sudah dialarm",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "versi_agen",
+   "fieldtype": "Data",
+   "label": "Versi agen",
+   "length": 20,
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "issingle": 0,
+ "links": [],
+ "modified": "2026-11-17 19:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Perangkat Lokasi",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 0,
+   "print": 0,
+   "read": 1,
+   "report": 0,
+   "role": "System Manager",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

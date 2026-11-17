@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-11-09 16:15:00.000000",
- "description": "Mesin contoh untuk demo: mengirim retest seperti mesin asli ke BPT data contoh, lalu mati otomatis.",
+ "description": "Retest contoh untuk demo: mengisi retest ke BPT data contoh, lalu mati otomatis.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -107,10 +107,10 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-10 01:30:00.000000",
+ "modified": "2026-11-17 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
- "name": "Mesin Demo",
+ "name": "Retest Demo",
  "owner": "Administrator",
  "permissions": [
   {
