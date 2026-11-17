@@ -184,7 +184,7 @@ Check every change against the bypass classes found so far:
     other child DocType (`ANAK_METODE`, `ANAK_API`: v1 and v2 resource paths, `/copy` too; leak hunt 2026-11-14), so a
     child's name is no oracle. SPBE text: `<`, `>`, control characters and lone surrogates refused by the door
     (`teks-tidak-aman`) and `nama_spbe`, `kode`, `kota` by `nama_aman`. The `kirim` door: the SPBE's named lock, the
-    daily cap, `langkah-penuh`, `id-spbe-lain`, a non-SPBE caller refused (`spbe:bukan-spbe`). Replayed in
+    daily cap, retired jenis never stored (`DIHENTIKAN`), `driver_name` the only personal field of a visit, `id-spbe-lain`, a non-SPBE caller refused (`spbe:bukan-spbe`). Replayed in
     `peran._cek_spbe_gerbang`, `_cek_spbe_pintu` and `_cek_anak`, `spbe._check_data`, `spbe._check_kirim` and
     `tools/kendaraan_desk.mjs`.
 24. Private Files on a scoped record (station 12 camera: `bpt/kamera.py`, `hooks.py` `permission_query_conditions`

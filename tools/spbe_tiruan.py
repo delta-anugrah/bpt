@@ -5,7 +5,9 @@ docs/superpowers/specs/2026-11-14-kontrak-spbe-v1.md), proving the SPBE path end
 
 Python standard library only; Python 3.14 (`python3.14`).
 Per visit one batch item each: a `perusahaan` (its name holds `&` and a quote, Review Focus 4), a `kendaraan`, a
-`visit` IN_SITE and a `bongkar`; with `--perbarui` also the same visit COMPLETED (newer `updated_at`, higher `seq`).
+`dokumen` and a `visit` IN_SITE with `driver_name` (a quote); with `--perbarui` also the same visit COMPLETED (newer
+`updated_at`, higher `seq`). `--lama` adds one `awak` and one `bongkar` per visit, as a sender from before
+2026-11-17 would: the cloud answers them `sudah` and stores nothing (contract section 11).
 The state file (`<kunci>.keadaan.json`) keeps the next `seq` and the last run's items: `--ulang` resends them
 (answered `sudah`); `--basi` resends the last run's first visit as IN_SITE with its first `updated_at` and a new,
 higher `seq` (Review Focus 1: after a `--perbarui` run it must answer `sudah` and leave COMPLETED).
@@ -88,11 +90,16 @@ def iso(t: datetime) -> str:
 	return t.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
+PENGEMUDI = "Ujang Ma'ruf"  # the visits' driver_name (a quote, like the company's `&`)
+
+
 def kunjungan(acak: random.Random, t: datetime) -> list[tuple[str, dict]]:
-	"""(jenis, data) of one visit: its company, vehicle, the visit IN_SITE and a bongkar row."""
+	"""(jenis, data) of one visit: its company, vehicle, document and the visit IN_SITE with its driver's name (the
+	five jenis the cloud keeps since 2026-11-17)."""
 	uid = lambda: str(uuid.UUID(int=acak.getrandbits(128), version=4))  # noqa: E731
-	p, k, v = uid(), uid(), uid()
+	p, k, d, v = uid(), uid(), uid(), uid()
 	plat = f"B {acak.randint(1000, 9999)} T{chr(65 + acak.randrange(26))}"
+	nomor = f"SPA/{acak.randint(10000, 99999)}"
 	pt = {"company_code": "TRP-TIRU", "company_name": "PT Tiruan & Angkut 'Gas'"}
 	umum = {"created_at": iso(t), "updated_at": iso(t)}
 	return [
@@ -101,14 +108,29 @@ def kunjungan(acak: random.Random, t: datetime) -> list[tuple[str, dict]]:
 			"id": k, **umum, "plate_display": plat, "plate_key": plat.replace(" ", ""), "type": "SKID_TANK",
 			"company_id": p, "status": "ACTIVE", "kir_valid_until": "2027-06-30", **pt,
 		}),
+		("dokumen", {
+			"id": d, **umum, "type": "SPA", "number": nomor, "company_id": p, "vehicle_id": k, "qty": "15000.000",
+			"uom": "KG", "product": "LPG_BULK", "valid_from": iso(t - timedelta(days=1)),
+			"valid_to": iso(t + timedelta(days=1)), "status": "IN_USE", "plate": plat, **pt,
+		}),
 		("visit", {
-			"id": v, **umum, "flow": "RECEIVING", "vehicle_id": k, "in_attempt_id": uid(), "gate_in_at": iso(t),
-			"state": "IN_SITE", "flags": [], "plate": plat, "vehicle_type": "SKID_TANK", **pt,
+			"id": v, **umum, "flow": "RECEIVING", "vehicle_id": k, "document_id": d, "in_attempt_id": uid(),
+			"gate_in_at": iso(t), "state": "IN_SITE", "flags": [], "plate": plat, "vehicle_type": "SKID_TANK",
+			"document_type": "SPA", "document_number": nomor, "driver_name": PENGEMUDI, **pt,
 		}),
-		("bongkar", {
-			"id": uid(), **umum, "visit_id": v, "phase": "START", "level_pct": 80.0, "pressure_kgcm2": 7.0,
-			"temp_c": 30.0, "source": "MANUAL", "ts": iso(t),
-		}),
+	]
+
+
+def lama(acak: random.Random, t: datetime, satu: list[dict]) -> list[tuple[str, dict]]:
+	"""An old sender's crew (with its name, which v1 never allowed) and bongkar row for one visit (`--lama`)."""
+	uid = lambda: str(uuid.UUID(int=acak.getrandbits(128), version=4))  # noqa: E731
+	umum = {"created_at": iso(t), "updated_at": iso(t)}
+	v = next(k["data"] for k in satu if k["jenis"] == "visit")
+	return [
+		("awak", {"id": uid(), **umum, "code": "AMT-TIRU", "role": "AMT", "company_id": uid(), "status": "ACTIVE",
+			"company_code": v["company_code"], "company_name": v["company_name"], "name": PENGEMUDI}),
+		("bongkar", {"id": uid(), **umum, "visit_id": v["id"], "phase": "START", "level_pct": 80.0,
+			"pressure_kgcm2": 7.0, "temp_c": 30.0, "source": "MANUAL", "ts": iso(t)}),
 	]
 
 
@@ -163,6 +185,7 @@ def main(argv=None) -> int:
 	p.add_argument("--perbarui", action="store_true", help="also send each visit COMPLETED")
 	p.add_argument("--ulang", action="store_true", help="resend the last run's items (expects sudah)")
 	p.add_argument("--basi", action="store_true", help="resend the last run's first visit as IN_SITE, higher seq")
+	p.add_argument("--lama", action="store_true", help="also send an old sender's awak and bongkar (expects sudah)")
 	p.add_argument("--seed", type=int, default=1)
 	a = p.parse_args(argv)
 	if not 1 <= a.n <= 100 or a.ulang and a.basi:
@@ -213,6 +236,8 @@ def main(argv=None) -> int:
 		for _ in range(a.n):
 			satu = [item(j, d) for j, d in kunjungan(acak, t)]
 			kejadian += satu
+			if a.lama:
+				kejadian += [item(j, d) for j, d in lama(acak, t, satu)]
 			if a.perbarui:
 				v = dict(next(k for k in satu if k["jenis"] == "visit")["data"])
 				selesai = iso(t + timedelta(seconds=1))

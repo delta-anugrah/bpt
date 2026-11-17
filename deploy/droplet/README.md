@@ -115,7 +115,7 @@ while the switch runs.
 
 Administrator, sidebar Sistem, section Demo, **SPBE Demo** (`bpt/spbe_demo.py`): tick Aktif, a SPBE code (made when
 missing) and its MOR, Simpan. The first minute fills 10 hours of history on Data Kendaraan (invented companies, vehicles,
-crews, documents, bongkar/QC, GR/GI, overrides); then every minute one truck leaves and another comes in, shown without a reload.
+documents, a driver's name per visit, overrides); then every minute one truck leaves and another comes in, shown without a reload.
 It switches itself off after Nyala selama. Each minute is one short step of the scheduler (under a second). The rows stay
 until the next refresh. It fills the gate data of the DocType "SPBE" (Data Kendaraan), not an SPBE Plant Floor.
 

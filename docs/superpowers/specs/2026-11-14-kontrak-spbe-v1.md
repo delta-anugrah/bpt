@@ -13,6 +13,11 @@ Names updated 2026-11-17 (no wire change for `spbe.kirim`): the device host is `
 `mesin.<domain>`), and the retest helpers this contract borrowed from `bpt/mesin.py` now live in `bpt/retest.py`;
 `mesin.kirim` itself was removed.
 
+**Changed 2026-11-17 (Abel, product decision; section 11):** the cloud keeps five jenis, `visit`, `kendaraan`,
+`perusahaan`, `dokumen`, `override`, and a visit carries its driver's name (`driver_name`, 4.1). `transaksi`, `bongkar`,
+`qc` and `awak` are retired: a sender no longer emits them, and the cloud answers an old sender's item `sudah` and stores
+nothing. Their section 4 tables stay as the record of what an old sender may still send.
+
 ---
 
 ## 1. Request
@@ -34,7 +39,7 @@ Names updated 2026-11-17 (no wire change for `spbe.kirim`): the device host is `
 |---|---|---|
 | `event_id` | string | UUID, lowercase canonical (`$defs.uuid`); spbe-gate `outbox.event_id` (UUIDv7) |
 | `seq` | int | 1..9007199254740991; spbe-gate `outbox.seq` (bigserial), strictly increasing per PC |
-| `jenis` | string | one of `visit`, `transaksi`, `override`, `bongkar`, `qc`, `kendaraan`, `perusahaan`, `dokumen`, `awak` |
+| `jenis` | string | one of `visit`, `transaksi`, `override`, `bongkar`, `qc`, `kendaraan`, `perusahaan`, `dokumen`, `awak` (`transaksi`, `bongkar`, `qc`, `awak` retired 2026-11-17: `sudah`, not stored, section 11) |
 | `data` | object | the row, per section 4 |
 
 No other key. Within one batch `event_id` and `seq` are unique (`event_id-ganda`, `seq-ganda`).
@@ -137,8 +142,9 @@ R = required (present, not null), O = optional (absent or null). Lengths are cha
 | `document_type` | enum | O | display: `documents.type`, `SPA`, `LO`, `DO`, `SPP`, `BPPK` |
 | `document_number` | text 1..50 | O | display: `documents.number` |
 | `crew_code` | code | O | display: `crews.code` (e.g. `AMT-001`), `^[A-Za-z0-9._-]{1,20}$` |
+| `driver_name` | text 1..100 | O | display: `crews.name` of `crew_id`, the driver's name and nothing else of the crew (no licence or id number); added 2026-11-17, section 11 |
 
-### 4.2 `transaksi` (`transactions`)
+### 4.2 `transaksi` (`transactions`), retired 2026-11-17: `sudah`, not stored
 
 | Key | Type | R/O | Rule |
 |---|---|---|---|
@@ -173,7 +179,7 @@ R = required (present, not null), O = optional (absent or null). Lengths are cha
 
 Excluded: `photo_ref`.
 
-### 4.4 `bongkar` (`unloading_params`)
+### 4.4 `bongkar` (`unloading_params`), retired 2026-11-17: `sudah`, not stored
 
 | Key | Type | R/O | Rule |
 |---|---|---|---|
@@ -189,7 +195,7 @@ Excluded: `photo_ref`.
 | `user_id` | id | O | |
 | `user_code` | code | O | display |
 
-### 4.5 `qc` (`qc_samplings`)
+### 4.5 `qc` (`qc_samplings`), retired 2026-11-17: `sudah`, not stored
 
 | Key | Type | R/O | Rule |
 |---|---|---|---|
@@ -252,7 +258,7 @@ Pertamina needs it), `signature_ref`.
 | `company_name` | text 1..100 | R | display |
 | `plate` | text 1..20 | O | display: the document's vehicle |
 
-### 4.9 `awak` (`crews`)
+### 4.9 `awak` (`crews`), retired 2026-11-17: `sudah`, not stored (the driver's name rides on the visit, 4.1)
 
 | Key | Type | R/O | Rule |
 |---|---|---|---|
@@ -313,8 +319,14 @@ Langkah Kunjungan fields: `jenis`, `id_sumber`, `created_at`, `updated_at`, `del
 (qc). Links between rows stay as id text (Data 36), not Link fields, so arrival order never matters except for the
 child rows.
 
+Since 2026-11-17 only `visit`, `override`, `kendaraan`, `perusahaan` and `dokumen` are written (`driver_name` into
+Kunjungan SPBE's Data field `driver_name`, label Pengemudi). Transaksi SPBE, Awak SPBE and Langkah Kunjungan keep the
+rows stored before (no destructive migration: they still replicate and are scoped as below), and nothing new lands in
+them.
+
 Not sent in v1: `attempts`, `gate_events`, `checklists`, `rfid_tags`, `crew_vehicle_links`, `site_company_links`,
-`face_templates`, `users`, `lanes`, `sites`, `device_heartbeats`.
+`face_templates`, `users`, `lanes`, `sites`, `device_heartbeats`; since 2026-11-17 also `transactions`,
+`unloading_params`, `qc_samplings`, `crews`.
 
 **Replication to the on-prem copy** (`replikasi/skema.py` `REPLIKA`): all nine DocTypes and SPBE replicate; in each,
 every field is `ya` except `seq` (`tidak`: sync bookkeeping). Langkah Kunjungan goes with its parent. No stored `<` or
@@ -340,6 +352,9 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 - apply: `id-spbe-lain`, `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
   40; an update of an existing row is fine), `validasi`
 
+Since 2026-11-17 `induk-tidak-ada` and `langkah-penuh` are no longer answered (a `bongkar` or `qc` item is `sudah`). An
+item of a retired jenis still gets the envelope codes above; its `data` is not checked.
+
 ---
 
 ## 8. spbe-gate side (Task 4.1) and the hand-off to the agent
@@ -348,6 +363,10 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
   `documents`, `crews` adds one `outbox` row **in the same SQL transaction**: `kind` = the table name, `payload` =
   that row's `data` exactly as section 4 (excluded keys left out, display fields added, decimals as strings, uuids
   lowercase, timestamps `isoformat()` with zone). `outbox.seq bigserial` (new migration).
+- Since 2026-11-17 (section 11) only `visits`, `overrides`, `vehicles`, `companies` and `documents` enqueue; a visit's
+  `driver_name` is its crew's `crews.name`, sent as a display field (cut to 100 characters, characters the cloud
+  refuses removed, null when empty), never the crew row itself. Unsent rows of the four retired kinds are marked sent
+  by that migration, so they never leave the PC.
 - `updated_at` on those writes = `clock_timestamp()` (section 3).
 - kind -> jenis: `visits` `visit`, `transactions` `transaksi`, `overrides` `override`, `unloading_params` `bongkar`,
   `qc_samplings` `qc`, `vehicles` `kendaraan`, `companies` `perusahaan`, `documents` `dokumen`, `crews` `awak`. The
@@ -457,7 +476,8 @@ after `valid_from`, decimals > 0, real dates, `teks-tidak-aman` on lone surrogat
         "company_name": {"$ref": "#/$defs/nama_pt"},
         "document_type": {"enum": ["SPA", "LO", "DO", "SPP", "BPPK", null]},
         "document_number": {"$ref": "#/$defs/no_dok_n"},
-        "crew_code": {"$ref": "#/$defs/kode_n"}
+        "crew_code": {"$ref": "#/$defs/kode_n"},
+        "driver_name": {"anyOf": [{"$ref": "#/$defs/nama_pt"}, {"type": "null"}]}
       }
     },
     "transaksi": {
@@ -633,7 +653,7 @@ only shared keys; anything else unlisted fails (the cloud answers `field-asing`)
     "out_attempt_id": null, "gate_in_at": "2026-11-14T02:10:04.120345+00:00", "gate_out_at": null,
     "state": "IN_SITE", "flags": ["ANPR_MISS"], "plate": "B 9123 KXA", "vehicle_type": "SKID_TANK",
     "company_code": "TRP-001", "company_name": "PT Angkut Gas Nusantara", "document_type": "SPA",
-    "document_number": "SPA-2026-000123", "crew_code": "AMT-001"}},
+    "document_number": "SPA-2026-000123", "crew_code": "AMT-001", "driver_name": "Budi Santoso"}},
   {"event_id": "019a8f40-0101-7b2b-9d1e-3f5a6b7c8d91", "seq": 1047, "jenis": "bongkar", "data": {
     "id": "019a8f40-0100-7a00-8a00-000000000002", "created_at": "2026-11-14T02:31:00.5+00:00",
     "updated_at": "2026-11-14T02:31:00.5+00:00", "deleted_at": null,
@@ -642,6 +662,8 @@ only shared keys; anything else unlisted fails (the cloud answers `field-asing`)
     "user_id": "019a0000-0000-7000-8000-0000000000e1", "user_code": "GK-01"}}
 ]}
 ```
+
+The `bongkar` item is what a sender from before 2026-11-17 sends: answered `sudah`, nothing stored (section 11).
 
 ---
 
@@ -655,3 +677,21 @@ The wire is unchanged, so this stays v1. What was corrected to match the code (P
 - 7: the child cap is 40 per visit, not 50: the on-prem copy's page check (`periksa.ANAK_MAKS` 40) refuses a parent
   with more child rows and would stop pulling everything; `spbe._check` asserts `LANGKAH_MAKS <= periksa.ANAK_MAKS`.
 - 6: `seq` is a Long Int (bigint) on every SPBE DocType, not an Int, so the contract's largest seq is stored exactly.
+
+**2026-11-17, five jenis and the driver's name (Abel, product decision; bpt v0.0.34, spbe-gate migration 0004).** Data
+Kendaraan shows per visit the plate, company, driver, gate in, gate out, duration and the visit's state; nothing else of
+the gate is kept.
+
+- 4.1: `visit` gets the optional display field `driver_name` (text 1..100, the section 2 text rules, so `<`, `>` and
+  control characters are `teks-tidak-aman`): `crews.name` of the visit's crew. It is the only crew field the cloud
+  holds; licence and id numbers stay excluded (data minimisation, UU PDP).
+- 4.2, 4.4, 4.5, 4.9: `transaksi`, `bongkar`, `qc`, `awak` are retired. The sender stops emitting them. The cloud
+  still takes such an item through the item envelope (section 1, codes of section 7) and answers `sudah` without
+  checking or storing its `data`. Why `sudah` and not a refusal: a PC in the field that still sends them never has a
+  batch refused, and the agent does not park and alarm them (any permanent code is karantina) or retry them forever
+  (a temporary code); `sudah` means "nothing more to do" to the agent and stores nothing we decided not to keep. The
+  audit line counts them (`abaikan`). Rows of Transaksi SPBE, Awak SPBE and Langkah Kunjungan stored before stay
+  (no destructive migration); they keep replicating and stay scoped by MOR.
+- Why still v1: an old sender's batch works unchanged (the key is optional, the retired jenis answer `sudah`). The
+  one order that matters: **the cloud first.** A sender with `driver_name` reaching a cloud older than v0.0.34 gets
+  `field-asing` for every visit, so bpt v0.0.34 ships before spbe-gate's migration 0004 reaches a PC.

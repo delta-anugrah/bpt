@@ -72,10 +72,11 @@
 #      Company with its gudang, and the registered PT's Alokasi row put back unlinked.
 #  11. SPBE data (bpt/spbe.py, Phase 4): perangkat._uji_siapkan (the gate secret from <folder>/per/gerbang_perangkat),
 #      spbe.siapkan_uji makes the test SPBE UJI-E2E11 (MOR 3), its PC row Aktif and account (<folder>/spbe11.key and
-#      .sertifikat, 0600); tools/spbe_tiruan.py posts 3 visits with --perbarui (`baru 15`: company, vehicle, visit,
-#      bongkar, the visit COMPLETED), --ulang (`sudah 15`), --basi (the first IN_SITE state, higher seq: `sudah 1`,
-#      still COMPLETED); putaran -> the copy holds 3 COMPLETED visits with one langkah row each, the `&` company
-#      name as sent, every seq 0 or empty (never replicated), and cocokkan of today repairs 0. Cleanup (also on failure, and
+#      .sertifikat, 0600); tools/spbe_tiruan.py posts 3 visits with --perbarui --lama (`baru 15, sudah 6`: company,
+#      vehicle, document, visit with its driver_name, the visit COMPLETED; an old sender's awak and bongkar answered
+#      sudah and not stored), --ulang (`sudah 21`), --basi (the first IN_SITE state, higher seq: `sudah 1`, still
+#      COMPLETED); putaran -> the copy holds 3 COMPLETED visits with the driver's name and no langkah row, the `&`
+#      company name as sent, every seq 0 or empty (never replicated), and cocokkan of today repairs 0. Cleanup (also on failure, and
 #      before the run): the SPBE and its rows on the copy (flag bpt_replikasi, deleted not archived), then
 #      _uji_bersihkan on the cloud (PC row, account, SPBE and its data, the device config put back), the key files.
 #  12. SPK (spec 2026-11-15, Hybrid push): Administrator on the copy uploads a private PDF and saves a Surat Perintah
@@ -1661,12 +1662,12 @@ export E2E_SPBE11=$SPBE11 E2E_KUNCI11=$KUNCI11
 hapus_spbe() {
 	rm -f "$KUNCI11" "$KUNCI11.sertifikat" "$KUNCI11.keadaan.json"
 	py "$ONPREM" <<'PY'
-from bpt import spbe
+from bpt import peran
 s = os.environ["E2E_SPBE11"]
 lama = frappe.flags.bpt_replikasi
 frappe.flags.bpt_replikasi = True  # the copy's fence (kunci.tolak_tulis)
 try:
-	for dt in sorted({d for d in spbe.JENIS.values() if d != "Langkah Kunjungan"}):
+	for dt in peran.SPBE_DATA:
 		for n in frappe.get_all(dt, filters={"spbe": s}, pluck="name"):
 			frappe.delete_doc(dt, n, ignore_permissions=True, force=True)
 	if frappe.db.exists("SPBE", s):
@@ -1690,16 +1691,17 @@ PY
 tiruan11() { python3.14 "$REPO/tools/spbe_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$KUNCI11" --gerbang-file "$PER/gerbang_perangkat" --seed "$SEED11" "$@"; }
 # the bench caches site config up to 60 s: the first batch waits for the new gate secret
 for coba in $(seq 1 10); do
-	KIRIM11=$(tiruan11 --n 3 --perbarui) && break
+	KIRIM11=$(tiruan11 --n 3 --perbarui --lama) && break
 	echo "$KIRIM11 (retry $coba)"
 	[ "$coba" -lt 10 ] || { echo "GAGAL: the first SPBE batch never passed"; exit 1; }
 	sleep 10
 done
 echo "$KIRIM11"
-[ "$KIRIM11" = "baru 15, sudah 0, tolak 0" ] || { echo "GAGAL: the first batch did not answer baru 15"; exit 1; }
+# 3 x (company, vehicle, document, visit) + 3 visits COMPLETED; an old sender's awak and bongkar per visit: sudah 6
+[ "$KIRIM11" = "baru 15, sudah 6, tolak 0" ] || { echo "GAGAL: the first batch did not answer baru 15, sudah 6"; exit 1; }
 ULANG11=$(tiruan11 --ulang) || true
 echo "$ULANG11"
-[ "$ULANG11" = "baru 0, sudah 15, tolak 0" ] || { echo "GAGAL: the resend did not answer sudah 15"; exit 1; }
+[ "$ULANG11" = "baru 0, sudah 21, tolak 0" ] || { echo "GAGAL: the resend did not answer sudah 21"; exit 1; }
 # an older visit state (IN_SITE, its first updated_at) with a higher seq: sudah, the visit stays COMPLETED
 BASI11=$(tiruan11 --basi) || true
 echo "$BASI11"
@@ -1708,7 +1710,10 @@ py "$CLOUD" <<'PY'
 s = os.environ["E2E_SPBE11"]
 k = frappe.get_all("Kunjungan SPBE", filters={"spbe": s}, fields=["name", "state"])
 cek(len(k) == 3 and all(x.state == "COMPLETED" for x in k), f"the cloud's visits of {s}: {k}")
-print("cloud:", len(k), "visits COMPLETED")
+# the retired jenis (contract 11): answered sudah, nothing stored
+cek(not frappe.db.count("Awak SPBE", {"spbe": s}), f"the cloud stored an old sender's awak of {s}")
+cek(not frappe.db.count("Langkah Kunjungan", {"parent": ("in", [x.name for x in k])}), "the cloud stored a bongkar")
+print("cloud:", len(k), "visits COMPLETED, no awak or bongkar stored")
 PY
 putaran
 py "$ONPREM" <<'PY'
@@ -1719,23 +1724,22 @@ s = os.environ["E2E_SPBE11"]
 cek(frappe.db.exists("SPBE", s), f"the copy has no SPBE {s}")
 k = frappe.get_all("Kunjungan SPBE", filters={"spbe": s}, fields=["name", "state"])
 cek(len(k) == 3 and all(x.state == "COMPLETED" for x in k), f"the copy's visits of {s}: {k}")
-for x in k:
-	n = frappe.db.count("Langkah Kunjungan", {"parent": x.name, "parenttype": "Kunjungan SPBE"})
-	cek(n == 1, f"visit {x.name} holds {n} langkah rows on the copy, want 1")
+supir = set(frappe.get_all("Kunjungan SPBE", filters={"spbe": s}, pluck="driver_name"))
+cek(supir == {"Ujang Ma'ruf"}, f"Kunjungan SPBE.driver_name on the copy: {supir}")
+cek(frappe.db.count("Dokumen SPBE", {"spbe": s}) == 3, f"the copy's documents of {s}")
+cek(not frappe.db.count("Langkah Kunjungan", {"parent": ("in", [x.name for x in k])}), "a langkah row on the copy")
 nama = set(frappe.get_all("Perusahaan SPBE", filters={"spbe": s}, pluck="nama"))
 cek(nama == {"PT Tiruan & Angkut 'Gas'"}, f"Perusahaan SPBE.nama on the copy: {nama}")
 # seq is the PC's sync bookkeeping, never replicated (skema "tidak"): the copy's column keeps its default (a Long Int
 # column has none, so NULL; never the cloud's value)
-for dt in sorted(set(spbe.JENIS.values()) - {"Langkah Kunjungan"}):
+for dt in sorted(spbe.JENIS.values()):
 	seq = set(frappe.get_all(dt, filters={"spbe": s}, pluck="seq"))
 	cek(seq <= {0, None}, f"{dt}.seq on the copy is {seq}, want 0 or empty")
-anak = set(frappe.get_all("Langkah Kunjungan", filters={"parent": ("in", [x.name for x in k])}, pluck="seq"))
-cek(anak and anak <= {0, None}, f"Langkah Kunjungan.seq on the copy is {anak}, want 0 or empty")
 h = cocok.cocokkan(salinan.Klien(), getdate(add_days(nowdate(), -1)), getdate(nowdate()))
 print("cocokkan:", {a: b for a, b in h.items() if a != "lebih"}, "lebih", h["lebih"][:5])
 cek(h["hasil"] == "ok" and h["selesai"], f"cocokkan {h['hasil']} {h['alasan']}")
 cek(h["diperbaiki"] == 0 and h["lebih"] == [] and not h["ditolak"], "the copy's SPBE data differs from the cloud's")
-print("on-prem:", len(k), "visits COMPLETED, 1 langkah each, the & name as sent, seq not replicated, cocokkan 0")
+print("on-prem:", len(k), "visits COMPLETED with their driver, the & name as sent, seq not replicated, cocokkan 0")
 PY
 trap gerbang_turun EXIT
 hapus_spbe

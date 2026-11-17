@@ -2501,7 +2501,7 @@ def _uji_bersihkan(folder: str) -> str:
 			clear_sessions(user, force=True)
 			frappe.delete_doc("User", user, ignore_permissions=True, force=True)
 	# the test SPBEs (after their PC rows, which link them) and what spbe.kirim stored for them
-	from bpt import spbe as spbe_mod
+	from bpt.peran import SPBE_DATA
 
 	jalur_spbe = os.path.join(folder, SPBE_UJI)
 	spbe = []
@@ -2509,7 +2509,7 @@ def _uji_bersihkan(folder: str) -> str:
 		with open(jalur_spbe) as f:
 			spbe = [b.strip() for b in f if re.fullmatch(r"UJI-[A-Z0-9-]{1,16}", b.strip())]
 	for s in spbe:
-		for dt in sorted({d for d in spbe_mod.JENIS.values() if d != "Langkah Kunjungan"}):
+		for dt in SPBE_DATA:  # all seven: rows of the retired jenis stored before 2026-11-17 too
 			for n in frappe.get_all(dt, filters={"spbe": s}, pluck="name"):
 				frappe.delete_doc(dt, n, ignore_permissions=True, force=True)
 		if frappe.db.exists("SPBE", s):
