@@ -14,9 +14,11 @@ const serve = route => {   // twintest.html as index.html, the newest built bund
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
-const out = {};
+const out = {}, fails = [], check = (ok, what) => { if (!ok) fails.push(what); };
+const pinsBy = () => Object.fromEntries([...document.getElementById('host').shadowRoot.querySelectorAll('.pin')]   // station number (or icon) -> label
+  .map(p => [p.querySelector('.n')?.textContent, p.querySelector('.t')?.textContent]));
 try {
-  for (const mode of ['data', 'sim']) {
+  for (const mode of ['data', 'sim', 'peran']) {
     const page = await browser.newPage({viewport: {width: 1440, height: 860}});
     const errs = []; page.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); }); page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errs.push(m.text()); });
     await page.route('http://twin.test/**', serve);
@@ -35,7 +37,32 @@ try {
         canvas: [q('canvas').width, q('canvas').height], stylesInDocument: document.querySelectorAll('style').length,
       };
     });
+    if (mode === 'peran') {
+      // records go to the twin station of their role (kunci), not of their number (Jesse 2026-10-29)
+      const p = await page.evaluate(`(${pinsBy})()`);
+      check(p[9] === 'X Sandblast Uji', 'kunci blast (no 9) labels the sandblaster, twin station 9: ' + p[9]);
+      check(p[8] === 'Uji Hidrostatik' && p[3] === 'Evakuasi Gas', 'kunci hydro (no 3) labels the uji tekan, twin 8; twin 3 keeps its name: ' + [p[3], p[8]]);
+      check(p[16] === 'Seal Tape Katup · Gangguan' && p[10] === 'Pemeriksaan Ketebalan Plat Body Tabung',
+        'kunci seal (no 10, Sumedang\'s Seal Tape Katup) labels the seal tape station, twin 16, with its status; twin 10 keeps its name: ' + [p[10], p[16]]);
+      check(p[13] === 'Penambahan Plat Balancer' && !Object.values(p).some(t => /Tebal Cat/.test(t)) && Object.values(p).filter(t => /Gangguan/.test(t)).length === 1,
+        'kunci tebalcat (a 14-station role the default twin lacks) changes no station, not even its status: ' + JSON.stringify(p));
+      // the Asisten names records by number: stasiun 10 opens the seal tape station, 3 the uji tekan, each with its record's
+      // count; 13 matched nothing
+      const panel = () => page.evaluate(() => document.getElementById('host').shadowRoot.getElementById('panel').innerText.replace(/\s+/g, ' '));
+      r.perintah = await page.evaluate(() => [twin.perintah({aksi: 'stasiun', stasiun: 13}), twin.perintah({aksi: 'stasiun', stasiun: 10})]);
+      await page.waitForTimeout(1400);
+      const p16 = await panel();
+      r.perintah.push(await page.evaluate(() => twin.perintah({aksi: 'stasiun', stasiun: 3})));
+      await page.waitForTimeout(1400);
+      const p8 = await panel();
+      check(r.perintah.join() === 'false,true,true' && /Stasiun 16 .*Seal Tape Katup/i.test(p16) && /Diproses hari ini 99\b/.test(p16)
+        && /Stasiun 8 .*Uji Hidrostatik/i.test(p8) && /Diproses hari ini 777\b/.test(p8),
+        'perintah stasiun 10 → twin 16 with per_station[10], 3 → twin 8 with per_station[3]; 13 refused: ' + r.perintah + ' ' + p16.slice(0, 160) + ' | ' + p8.slice(0, 160));
+    }
     if (mode === 'data') {
+      const pd = await page.evaluate(`(${pinsBy})()`);
+      check(pd[16] === 'Seal Tape Valve' && pd[17] === 'Pasangan Valve' && pd[19] === 'Penimbangan Akhir · Uji Kualitas Cat' && !Object.values(pd).some(t => /Seal tape · valve tirus/.test(t)),
+        'station 16 is the seal tape station (its own pin, no seal tape label at Pasangan Valve, now 17): ' + [pd[16], pd[17], pd[19]]);
       // station 8: escaped name, Gangguan chip, open-in-AutoERP link
       await page.evaluate(() => [...document.getElementById('host').shadowRoot.querySelectorAll('.pin')].find(p => p.textContent.includes('Uji Tekan')).click());
       await page.waitForTimeout(400);
@@ -53,16 +80,25 @@ try {
       r.log = await page.evaluate(() => LOG);
       // Asisten BPT camera commands: a station opens its panel, bad input is refused, zoom and views move the camera
       r.exposed = await page.evaluate(() => window.bpt.live.twin === window.twin);   // the bundle registers the twin
-      r.perintah = await page.evaluate(() => [{aksi: 'stasiun', stasiun: 17}, {aksi: 'stasiun', stasiun: 0}, {aksi: 'stasiun', stasiun: 99},
+      r.perintah = await page.evaluate(() => [{aksi: 'stasiun', stasiun: 16}, {aksi: 'stasiun', stasiun: 0}, {aksi: 'stasiun', stasiun: 99},
         {aksi: 'stasiun', stasiun: '3; alert(1)'}, {aksi: 'terbang'}].map(c => twin.perintah(c)));
       await page.waitForTimeout(1400);
       r.perintahPanel = await page.evaluate(() => document.getElementById('host').shadowRoot.getElementById('panel').innerText.replace(/\s+/g, ' ').slice(0, 80));
+      check(r.perintah.join() === 'true,false,false,false,false' && /Stasiun 16 .*Seal Tape Valve/i.test(r.perintahPanel), 'perintah stasiun 16 opens the seal tape station, bad input refused: ' + r.perintah + ' ' + r.perintahPanel);
       const view = {x: 300, y: 200, width: 600, height: 400}, shot = () => page.screenshot({clip: view});
       const z0 = await shot();
       r.zoomMasuk = await page.evaluate(() => twin.perintah({aksi: 'zoom_masuk', kali: 2})); await page.waitForTimeout(1000);
       const z1 = await shot();
       r.zoomMoved = Buffer.compare(z0, z1) !== 0;
-      r.views = await page.evaluate(() => [twin.perintah({aksi: 'denah'}), twin.perintah({aksi: 'zoom_keluar', kali: 9})]); await page.waitForTimeout(1600);
+      r.views = [await page.evaluate(() => twin.perintah({aksi: 'denah'}))]; await page.waitForTimeout(1600);
+      // in the plan view, station 16's pin stands in the ruang ganti (plan x 12.2..17.2, y -0.8..6.6): its plan point from the
+      // pins of stations 1 (-0.4, -6.4) and 13 (-14.6, 8.6), whose screen points scale linearly with the plan seen from above
+      const at = await page.evaluate(() => Object.fromEntries([...document.getElementById('host').shadowRoot.querySelectorAll('.pin')]
+        .map(p => [p.querySelector('.n')?.textContent, [parseFloat(p.style.left), parseFloat(p.style.top)]])));
+      const sx = (at[13][0] - at[1][0]) / -14.2, sy = (at[13][1] - at[1][1]) / 15;
+      r.seal16 = [-.4 + (at[16][0] - at[1][0]) / sx, -6.4 + (at[16][1] - at[1][1]) / sy].map(v => +v.toFixed(2));
+      check(r.seal16[0] > 12.2 && r.seal16[0] < 17.2 && r.seal16[1] > -.8 && r.seal16[1] < 6.6, 'station 16 stands in the ruang ganti: plan ' + r.seal16);
+      r.views.push(await page.evaluate(() => twin.perintah({aksi: 'zoom_keluar', kali: 9}))); await page.waitForTimeout(1600);
       await page.screenshot({path: OUT + 'twintest_denah.jpg', type: 'jpeg', quality: 85});
       // zoomed all the way out: 3 wheel notches within 0.6 s ask the page for the Pertamina map (onPeta)
       await page.evaluate(() => twin.perintah({aksi: 'zoom_keluar', kali: 5})); await page.waitForTimeout(2500); await page.mouse.move(700, 430); for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(60); }
@@ -78,7 +114,7 @@ try {
       r.resumedMoving = Buffer.compare(c, d) !== 0;
       await page.evaluate(() => twin.dispose()); await page.waitForTimeout(300);
       r.afterDispose = await page.evaluate(() => document.getElementById('host').shadowRoot.innerHTML.length);
-    } else {
+    } else if (mode === 'sim') {
       await page.screenshot({path: OUT + 'twintest_sim.jpg', type: 'jpeg', quality: 85});
     }
     r.errors = errs;
@@ -86,4 +122,7 @@ try {
     await page.close();
   }
   console.log(JSON.stringify(out, null, 1));
+  for (const m in out) check(!out[m].errors.length, `no errors (${m}): ` + out[m].errors.slice(0, 4));
+  console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'twintest ok');
+  process.exitCode = fails.length ? 1 : 0;
 } finally { await browser.close(); }

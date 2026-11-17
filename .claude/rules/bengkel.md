@@ -9,7 +9,7 @@ paths:
 
 Spec `docs/superpowers/specs/2026-11-06-bengkel-baru-design.md`, plan `docs/superpowers/plans/2026-11-06-bengkel-baru.md`
 (Abel 2026-11-06). Why: after deploy our team never goes into the server's terminal again; the terminal is only for
-`make setup-*`. Before this a bengkel's Company, gudang, Plant Floor and 18 Workstations existed only through the
+`make setup-*`. Before this a bengkel's Company, gudang, Plant Floor and Workstations existed only through the
 sample path of `seed_demo`, and its owner and machines through bench commands (`pasang`'s CSV, `mesin.buat_mesin`).
 
 ## Where
@@ -40,9 +40,9 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
   Abbreviation and BPT code `^[A-Z0-9]{2,5}$`, MOR 1-8, coordinates inside Indonesia's box (`LINTANG`, `BUJUR`), package
   Pro or Max. Known gap: `lipat_nama` does not fold accents (MariaDB does): a wrong message, nothing left behind.
 - **`buat_bengkel`** builds through `setup.pasang_situs(s, contoh=False)`, the seed's own code (Company with no
-  accounting, one gudang, Plant Floor with `bpt_data_contoh` 0, the 18 Workstations of `setup.STATIONS`), then the
+  accounting, one gudang, Plant Floor with `bpt_data_contoh` 0, the Workstations of its layout, `setup._tata(kode)`: the default 19 of `setup.STATIONS`, each with its role key `bpt_kunci`), then the
   package through the Company document (`peran.ubah`). All of it under one savepoint: any failure half way (ERPNext's
-  Company insert, an abbreviation race, fewer than 18 Workstations after `pasang_situs`) rolls everything back, clears
+  Company insert, an abbreviation race, fewer Workstations than its layout after `pasang_situs`) rolls everything back, clears
   ERPNext's messages and answers `GAGAL` ("Gagal memproses. Coba lagi.", class name to bpt.akun.log only, never
   `frappe.log_error`); a deadlock that took the savepoint with it falls back to a full rollback, still `GAGAL`. A code
   with a leftover Workstation named `<kode>-…` is refused on `kode` before any write (`pasang_situs` skips a station
@@ -101,7 +101,7 @@ sample path of `seed_demo`, and its owner and machines through bench commands (`
 
 - `bench --site bpt.localhost execute bpt.bengkel._check`: faked cloud (`konfig_uji`), rolled back, needs `seed_demo`.
   Guards per mode and caller, register (picked, typed, folded names), a half-made bengkel (also a leftover station,
-  fewer than 18 stations, a lost savepoint), wrong inputs, one owner and a double click, reset, machine name collision,
+  fewer stations than its layout, a lost savepoint), wrong inputs, one owner and a double click, reset, machine name collision,
   the last-sent EXPLAINs, package, the deactivated bengkel's back doors (a login-manager stub whose logout commits and a
   failing second save: nothing half done; a hand-disabled owner and machine stay off through 0 and 1, `ganti_kunci`
   refuses the machine; `cek_login`/`tolak_sesi` refuse an owner enabled again by SQL), no secret in a log.

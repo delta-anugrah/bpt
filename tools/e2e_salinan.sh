@@ -64,11 +64,11 @@
 #      temporary password, adds a machine and reads its key from the secret dialog (into a 0600 file); the owner
 #      signs in by QR + OTP with that password, changes it, gets "not found" on /desk/bengkel (and 403 from
 #      bengkel.daftar) and makes an operator on pengguna-bengkel; tools/mesin_tiruan.py posts one retest with the key
-#      (`baru 1`); putaran -> the copy holds the Plant Floor, its 18 Workstations and the retest. The developer signs
+#      (`baru 1`); putaran -> the copy holds the Plant Floor, its 19 Workstations and the retest. The developer signs
 #      in again (password + OTP) and clicks Nonaktifkan: owner, operator and machine disabled, the machine's next
 #      batch refused, the row marked Nonaktif; putaran -> the copy's Plant Floor is bpt_nonaktif and its BPT Live
 #      (as a throwaway Admin Pertamina) shows the "Nonaktif" badge on that BPT. Cleanup (also on failure, and before
-#      the run): the accounts, then on the copy (flag bpt_replikasi, deleted not archived: 18 Workstations would trip
+#      the run): the accounts, then on the copy (flag bpt_replikasi, deleted not archived: 19 Workstations would trip
 #      the archive brake) and on the cloud the retests, cylinders, Workstations, Plant Floor, Company with its gudang,
 #      and the registered PT's Alokasi row put back unlinked; bpt_mesin 0 and bpt_mesin_gerbang removed.
 #  12. SPK (spec 2026-11-15, Hybrid push): Administrator on the copy uploads a private PDF and saves a Surat Perintah
@@ -849,7 +849,7 @@ MESIN_KUNCI="$E/mesin.key"  # key:secret of the machine account: a 0600 file, ne
 MESIN_GERBANG="$E/gerbang_mesin"  # the cloud requires bpt_mesin_gerbang while machines are on; also a 0600 file
 SEED=$(date +%s)
 hapus_mesin() {
-	rm -f "$MESIN_KUNCI" "$MESIN_KUNCI.keadaan.json" "$MESIN_GERBANG"
+	rm -f "$MESIN_KUNCI" "$MESIN_KUNCI.keadaan.json" "$MESIN_GERBANG" "$E/mesin_tata.json"
 	py "$CLOUD" <<'PY'
 from frappe.installer import update_site_config
 from bpt import mesin
@@ -874,6 +874,12 @@ from bpt import mesin
 pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
 cek(pf, "no SMD Plant Floor on the cloud")
 print(mesin.buat_mesin(pf, "e2e-tiruan", os.path.join(E, "mesin.key")))
+# SMD numbers its own 18 stations (setup.TATA, Jesse 2026-10-29): the fake machine's trails follow that layout
+import json
+from bpt import setup
+tata = setup._tata("SMD")
+with open(os.path.join(E, "mesin_tata.json"), "w") as f:
+	json.dump({"kunci": tata["kunci"], "menit": tata["menit"]}, f)
 rahasia = secrets.token_urlsafe(40)
 with os.fdopen(os.open(os.path.join(E, "gerbang_mesin"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
 	os.fchmod(f.fileno(), 0o600)
@@ -885,8 +891,8 @@ PY
 [ "$(stat -f %Lp "$MESIN_KUNCI" 2>/dev/null || stat -c %a "$MESIN_KUNCI")" = 600 ] || { echo "GAGAL: key file is not 0600"; exit 1; }
 # the machine posts straight to the cloud (not through the replication gate): run 1 sends 50 new retests, run 2 one
 # more and resends 20 % of run 1's, which the cloud must answer `sudah`
-KIRIM1=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --gerbang-file "$MESIN_GERBANG" --n 50 --seed "$SEED" | tee /dev/stderr)
-KIRIM2=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --gerbang-file "$MESIN_GERBANG" --n 1 --ulang 0.2 --seed "$SEED" | tee /dev/stderr)
+KIRIM1=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --gerbang-file "$MESIN_GERBANG" --tata "$E/mesin_tata.json" --n 50 --seed "$SEED" | tee /dev/stderr)
+KIRIM2=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$MESIN_KUNCI" --gerbang-file "$MESIN_GERBANG" --tata "$E/mesin_tata.json" --n 1 --ulang 0.2 --seed "$SEED" | tee /dev/stderr)
 echo "$KIRIM1" | grep -q 'baru 50,' || { echo "GAGAL: run 1 did not answer baru 50"; exit 1; }
 echo "$KIRIM2" | grep -q 'baru 1,' || { echo "GAGAL: run 2 did not answer baru 1"; exit 1; }
 echo "$KIRIM2" | grep -q 'sudah 10,' || { echo "GAGAL: run 2 did not answer sudah 10"; exit 1; }
@@ -1153,7 +1159,7 @@ SEED10=$(date +%s)
 export E2E_DEV10=$DEV10 E2E_PEMILIK10=$PEMILIK10 E2E_OP10=$OP10 E2E_ADMIN10=$ADMIN10
 # what the run made, by the names it stored in e2e.json (bengkel10). Only a bengkel this check registered (not a
 # sample BPT, not a seed company) is touched. The copy first: it is fenced (flag bpt_replikasi) and deletes, not
-# archives: 18 Workstations of ~160 would trip the archive brake (arsip.BATAS_PERSEN) and stop the puller; the
+# archives: 19 Workstations of ~160 would trip the archive brake (arsip.BATAS_PERSEN) and stop the puller; the
 # cloud's change log then names rows the copy no longer holds, which the next page skips.
 HAPUS_BENGKEL='
 from bpt import peran, setup
@@ -1503,20 +1509,20 @@ b = keadaan()["bengkel10"]
 pf = frappe.db.get_value("Plant Floor", b["pf"], ["name", "company", "bpt_kode", "bpt_data_contoh", "bpt_mor"], as_dict=True)
 cek(pf and pf.company == b["company"] and pf.bpt_kode == b["abbr"] and not pf.bpt_data_contoh and pf.bpt_mor == f"MOR {b['mor']}", f"the Plant Floor is wrong: {pf}")
 cek(frappe.db.get_value("Company", b["company"], "abbr") == b["abbr"], "the Company's abbreviation")
-cek(frappe.db.count("Workstation", {"plant_floor": pf.name}) == 18, "the bengkel has not 18 Workstations")
+cek(frappe.db.count("Workstation", {"plant_floor": pf.name}) == 19, "the bengkel has not the default layout's 19 Workstations (setup.STATIONS)")
 cek(frappe.db.get_value("Alokasi Tabung", b["pf"], "plant_floor") == pf.name, "the registered PT's Alokasi row is not linked")
 rt = frappe.get_all("Retest Tabung", filters={"id_mesin": ("like", f"%:TIRUAN-{os.environ['E2E_SEED10']}-%")}, fields=["name", "plant_floor", "source"])
 cek(len(rt) == 1 and rt[0].plant_floor == pf.name and rt[0].source == "Mesin", f"the machine's retest: {rt}")
 cek(not frappe.get_all("Retest Tabung", filters={"plant_floor": pf.name, "name": ("!=", rt[0].name)}), "the bengkel got sample retests")
 simpan("bengkel10_retest", rt[0].name)
-print("cloud:", pf.name, pf.bpt_kode, "18 Workstations, retest", rt[0].name)
+print("cloud:", pf.name, pf.bpt_kode, "19 Workstations, retest", rt[0].name)
 PY
 putaran
 py "$ONPREM" <<'PY'
 b = keadaan()["bengkel10"]
 cek(frappe.db.exists("Plant Floor", b["pf"]), "the copy has no Plant Floor of the new bengkel")
 n = frappe.db.count("Workstation", {"plant_floor": b["pf"]})
-cek(n == 18, f"the copy holds {n} of its 18 Workstations")
+cek(n == 19, f"the copy holds {n} of its 19 Workstations (setup.STATIONS)")
 rt = keadaan()["bengkel10_retest"]
 cek(frappe.db.get_value("Retest Tabung", rt, "plant_floor") == b["pf"], f"the copy has no {rt}")
 cek(not frappe.db.get_value("Plant Floor", b["pf"], "bpt_nonaktif"), "the copy marks the bengkel Nonaktif already")
@@ -1577,7 +1583,7 @@ from frappe.twofactor import get_otpsecret_for_, set_default
 from bpt.replikasi import akun
 b = keadaan()["bengkel10"]
 cek(frappe.db.get_value("Plant Floor", b["pf"], "bpt_nonaktif") == 1, "the copy's Plant Floor is not bpt_nonaktif")
-cek(frappe.db.count("Workstation", {"plant_floor": b["pf"]}) == 18, "the copy lost Workstations on Nonaktifkan")
+cek(frappe.db.count("Workstation", {"plant_floor": b["pf"]}) == 19, "the copy lost Workstations on Nonaktifkan")
 EMAIL = os.environ["E2E_ADMIN10"]
 pw = akun.buat_admin(EMAIL)
 set_default(f"{EMAIL}_otplogin", 1)  # enrolled: /login shows no QR

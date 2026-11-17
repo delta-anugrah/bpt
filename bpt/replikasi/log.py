@@ -343,6 +343,15 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_check probe on Alokasi Tabung, which is not replicated; rolled back",
 	),
 	("bpt/peran.py", 'frappe.db.set_value("Plant Floor"'): (2, "_check: L1 moved-BPT probe, rolled back"),
+	("bpt/peran.py", 'frappe.db.set_value("Workstation"'): (
+		1,
+		"_cek_spbe_kosong: a throwaway SPBE station's downtime start, rolled back",
+	),
+	("bpt/setup.py", "update `tabPlant Floor`"): (
+		1,
+		"ensure_setup: bpt_jenis backfill, logged by catat_banyak right after",
+	),
+	("bpt/setup.py", 'frappe.db.set_value("Workstation"'): (1, "_isi_kunci: logged by catat right after"),
 	("bpt/replikasi/simpan.py", "insert into `tab{"): (1, "simpan: logged by catat_banyak at its end"),
 	("bpt/replikasi/arsip.py", "delete from `tab{"): (
 		2,

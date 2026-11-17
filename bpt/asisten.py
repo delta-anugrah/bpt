@@ -67,6 +67,14 @@ NAMA_AGREGAT = {"COUNT": "Jumlah", "SUM": "Total", "AVG": "Rata-rata", "MIN": "T
 # who may ask: owners and operators on the Max package, and Pertamina; what each reads is bpt/peran.py's scope
 PERAN = (peran.MAX, peran.PERTAMINA, peran.PERTAMINA_MOR)
 
+
+def _penanya():
+	"""PERAN, and Paket Max only beside a BPT role: an SPBE-only owner or operator's Max is no BPT's (an Asisten for the
+	SPBE comes later; Phase 2, 2026-10-30). The panel (asisten.bundle.js) mounts for the same users."""
+	frappe.only_for(PERAN)
+	frappe.only_for(peran.PERAN_BPT)
+
+
 SYSTEM = """You are Asisten BPT, a read-only data analyst inside PERTA PAS (built on ERPNext) for LPG 3 kg cylinder \
 retest workshops (BPT, Bengkel Pemeliharaan Tabung). The context message lists the BPTs this person may see: an \
 operator one BPT, an owner (Pemilik BPT) its company's BPTs, Pertamina every BPT and a Pertamina MOR office the BPTs \
@@ -88,22 +96,25 @@ that their BPT's administrator makes changes; you may offer to open the record s
 ## The plant
 The process follows Pertamina's Panduan BPT 2025, §7, in this order: unload, seleksi, evakuasi gas, leakage test, \
 pelepasan valve, test valve, handguard/footring, functional test (uji tekan), sandblasting, plate thickness, inside \
-check, penimbangan (PERTA PAS), plat balancer, stamping, painting and screen printing, pasangan valve, leakage test \
-akhir, final weighing and paint check. There is no annealing zone. A BPT's station numbers and names are the ones in \
-its records (ringkasan_bpt's stations, kendali_twin's stasiun), and they may differ from this list (some BPTs still \
-have an older 14-station layout); never correct a station's number or name from this list. A station is a \
-Workstation (field bpt_stasiun) on its BPT's Plant Floor. Each \
+check, penimbangan (PERTA PAS), plat balancer, stamping, painting and screen printing, seal tape valve (split out \
+of pasangan valve as its own station), pasangan valve, leakage test akhir, final weighing and paint check. Only a \
+BPT with an annealing station (an Annealing station among its stations) does R4, and only its R4 cylinders pass \
+that station. A BPT's station numbers and names are the ones in its records (ringkasan_bpt's stations, kendali_twin's \
+stasiun), and they may differ from this list (a BPT may have a layout of its own, with other \
+stations in another order, such as weighing before sandblasting); never correct a station's number, name or order \
+from this list. A station is a Workstation (field bpt_stasiun) on its \
+BPT's Plant Floor. Each \
 BPT is a Plant Floor (code bpt_kode) owned by one company. With several BPTs, filter on plant_floor (Retest Tabung) or \
 bpt_terakhir (Tabung LPG), say which BPT every figure is for, and compare BPTs when asked. A BPT in a filter or a tool \
 argument is its Plant Floor name (PT Sumedang Indah); its code (SMD) is accepted too. Workstation status: Production \
 (Desk: Produksi) and Idle are running; Off, Problem, Maintenance (Pemeliharaan) and Setup (Pengaturan) mean the \
 station is down. "Bermasalah", "rusak", "mati" or "tidak jalan" is status in [Problem, Maintenance] (the two that \
 log downtime and show as down in BPT Live); "berhenti" or "tidak produksi" adds Off and Setup. Per-station counts are lower by design where a step doesn't apply to every cylinder (plat balancer only for \
-underweight ones, sandblasting not for R1, the functional test and stamping not for R2) and after a reject; don't \
-report those as problems.
+underweight ones, sandblasting not for R1, the functional test and stamping not for R2, a paint thickness station of \
+its own only for a sample of 1 in 20) and after a reject; don't report those as problems.
 
 ## Rules (Panduan BPT 2025 and the client's RBS weight rules)
-Job class (kelas, set at Seleksi): R1 Retest, R2 Repaint, R3 Retest-Repaint, R4 Repair Welding dan Annealing. \
+Job class (kelas, set at selection): R1 Retest, R2 Repaint, R3 Retest-Repaint, R4 Repair Welding dan Annealing. \
 A cylinder is afkir at the first check it fails, in this order: leakage test at 8 kg/cm² in the water tank (reason \
 Bocor); functional test at 18,6 kg/cm² held 30 s, permanent expansion P2/P1 above 10 % (Pengembangan); plate \
 thinner than 1,905 mm (Tebal Plat); needing more than 4 balancing plates (Berat). Marked weight 5,00 kg, weighed to \
@@ -655,7 +666,7 @@ def struktur_data(doctype):
 
 	return {
 		"doctype": meta.name,
-		"modul": meta.module,
+		"modul": frappe._(meta.module, lang="id"),  # as the desktop names it: Manufacturing reads Stasiun
 		"bisa_disubmit": bool(meta.is_submittable),
 		"kolom": kolom(meta),
 		"tabel_anak": {
@@ -834,7 +845,7 @@ def isi(spec) -> dict:
 			out.append(_isi_bagian(b))
 		except (ValueError, TypeError) as e:
 			raise ValueError(f"Bagian {i}: {e}") from e
-	terlihat = frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_data_contoh"])
+	terlihat = frappe.get_list("Plant Floor", filters=peran.BPT, fields=["name", "bpt_data_contoh"])
 	# the cover names what every section shares (one BPT, one date span); else the BPTs the reader sees
 	bpt = _sama(out, "plant_floor", ("=",))
 	if bpt is not None and not any(p.name == bpt for p in terlihat):
@@ -913,7 +924,8 @@ def buat_laporan(judul=None, bagian=None):
 
 
 def _jumlah_stasiun(pf=None) -> int:
-	"""The BPT's stations (18 in Panduan BPT 2025 §7); read from the records so the twin and the rules agree."""
+	"""The BPT's stations (19 on the default layout: Panduan BPT 2025 §7's 18 and the seal tape, setup.STATIONS; 18 at
+	SMD, in its own order, setup.STATIONS_SMD); read from the records so the twin and the rules agree."""
 	return frappe.db.count("Workstation", {"plant_floor": pf or default_plant_floor(), "bpt_stasiun": (">", 0)}) or 1
 
 
@@ -938,7 +950,7 @@ def kendali_twin(aksi=None, stasiun=None, kali=None, bpt=None, mor=None):
 	if aksi in ("peta", "mor"):
 		if bpt not in (None, ""):
 			raise ValueError("aksi peta dan mor tidak memakai bpt; untuk masuk ke satu BPT pakai aksi awal dengan bpt.")
-		terlihat = frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["bpt_mor"])
+		terlihat = frappe.get_list("Plant Floor", filters=peran.BPT, fields=["bpt_mor"])
 		salinan = _mor_salinan(terlihat)
 		if len(terlihat) < 2 and not salinan:
 			raise ValueError("Tidak ada peta: penanya ini hanya melihat satu BPT. Pakai aksi awal untuk tampilan BPT-nya.")
@@ -949,6 +961,8 @@ def kendali_twin(aksi=None, stasiun=None, kali=None, bpt=None, mor=None):
 			cmd["mor"] = mor
 	if bpt not in (None, ""):
 		pf = _nama_sah("Plant Floor", [bpt], "bpt")[0]
+		if pf not in bpt_terlihat():  # an SPBE: readable, but no BPT Live, and its stations are read below without permissions
+			raise ValueError(f"'bpt': Plant Floor '{bpt}' bukan BPT; pilih dari: {', '.join(bpt_terlihat())} (nama atau kode BPT).")
 	nama = None
 	if aksi == "stasiun":
 		# no bpt: where the panel runs the move, the BPT this answer's moves last switched to (each passed _nama_sah), else
@@ -1462,7 +1476,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	_wajib_aktif()
 	# ponytail: no per-user rate limit (frappe.rate_limiter keys by IP); set a spend limit on the Anthropic key
 	# ponytail: synchronous; production gunicorn cuts requests at 120 s -> frappe.enqueue + realtime if answers get long
-	frappe.only_for(PERAN)
+	_penanya()
 	frappe.local.cache.pop("bpt_laporan", None)
 	frappe.local.cache.pop("bpt_twin", None)
 	frappe.local.cache.pop("bpt_buka", None)
@@ -1470,7 +1484,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	convo = _messages(messages)
 	request_id = request_id if isinstance(request_id, str) and len(request_id) <= 64 else None
 	user = frappe.session.user
-	bpt = frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_kode", "bpt_mor", "warehouse"], order_by="creation asc")
+	bpt = frappe.get_list("Plant Floor", filters=peran.BPT, fields=["name", "bpt_kode", "bpt_mor", "warehouse"], order_by="creation asc")
 	# the BPT open in BPT Live (the panel's guess, bpt.live.twin.terbuka): kendali_twin's station names and range, if readable
 	if terbuka in {p.name for p in bpt}:
 		frappe.local.cache["bpt_terbuka"] = terbuka
@@ -1591,7 +1605,7 @@ def unduh(laporan: str, format: str):
 	"""Download a report the panel got from `tanya` as xlsx, pdf or pptx. The spec comes back from the browser, so it
 	is checked and filled again as the user, read-only; the file is built in memory and never saved."""
 	_wajib_aktif()
-	frappe.only_for(PERAN)
+	_penanya()
 	if format not in ("xlsx", "pdf", "pptx"):
 		frappe.throw("Format harus xlsx, pdf atau pptx.")
 	try:
@@ -1683,7 +1697,8 @@ def _check():
 	# lock 2 plus the data path: counts by status for the latest day equal BPT Live's KPIs (one BPT; Administrator
 	# sees every BPT, so ringkasan_bpt without a plant is the short multi-BPT form)
 	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
-	assert len(json.loads(run_tool("ringkasan_bpt", {})[0]).get("bpt", [])) == len(bpt_terlihat()) > 1, "run bpt.setup.seed_demo"
+	# the short form covers the first 10 BPTs (its note says "Hanya 10 dari N BPT.")
+	assert len(json.loads(run_tool("ringkasan_bpt", {})[0]).get("bpt", [])) == min(len(bpt_terlihat()), 10) > 1, "run bpt.setup.seed_demo"
 	snap = json.loads(run_tool("ringkasan_bpt", {"plant_floor": pf})[0])
 	res, err = run_tool(
 		"cari_data",
@@ -1704,9 +1719,9 @@ def _check():
 	from bpt.setup import OPERATOR as operator
 	from bpt.setup import PERTAMINA_USER
 
-	# a BPT outside SMD's MOR: _check_navigasi needs one mor3 may not read (MOR 3 has five sample BPTs)
+	# a BPT (not the sample SPBE) outside SMD's MOR: _check_navigasi needs one mor3 may not read (MOR 3 has six sample BPTs)
 	mor = frappe.db.get_value("Plant Floor", pf, "bpt_mor")
-	lain = frappe.db.get_value("Plant Floor", {"bpt_kode": ("is", "set"), "bpt_mor": ("!=", mor)})
+	lain = frappe.db.get_value("Plant Floor", {**peran.BPT, "bpt_mor": ("!=", mor)})
 	assert lain, "no BPT outside SMD's MOR: run bpt.setup.seed_demo first"
 	frappe.set_user(operator)  # an SMD operator: one BPT
 	try:
@@ -1727,7 +1742,8 @@ def _check():
 		assert {"Tabung LPG", "Retest Tabung", "Plant Floor"} <= allowed(), allowed()
 		assert not {"Workstation", "Workstation Type", "Downtime Entry", "Stock Entry", "Delivery Note", "Stock Ledger Entry", "Item",
 			"Warehouse", "Customer"} & allowed(), allowed()
-		assert {b["plant"]["name"] for b in json.loads(run_tool("ringkasan_bpt", {})[0])["bpt"]} == set(bpt_terlihat()) >= {pf, lain}
+		assert {b["plant"]["name"] for b in json.loads(run_tool("ringkasan_bpt", {})[0])["bpt"]} == set(bpt_terlihat()[:10])
+		assert set(bpt_terlihat()) >= {pf, lain}
 		kode = frappe.db.get_value("Plant Floor", lain, "bpt_kode").lower()  # a BPT named by its code, any case
 		assert not run_tool("kendali_twin", {"aksi": "awal", "bpt": kode})[1] and frappe.local.cache["bpt_twin"][-1]["bpt"] == lain
 		# the station's name comes through its BPT: Pertamina reads no Workstation
@@ -1740,9 +1756,30 @@ def _check():
 		assert not run_tool("kendali_twin", {"aksi": "awal", "bpt": pf})[1]  # a switch in this answer: later moves run there
 		res = json.loads(run_tool("kendali_twin", {"aksi": "stasiun", "stasiun": 7})[0])
 		assert res["stasiun"] == frappe.db.get_value("Workstation", {"plant_floor": pf, "bpt_stasiun": 7}), res
+		# an SPBE Pertamina reads: no BPT Live, so no move there and no station name read for it (review 2026-10-31)
+		if spbe := frappe.db.get_value("Plant Floor", {**peran.LOKASI, "bpt_jenis": "SPBE"}, "bpt_kode"):
+			frappe.local.cache.pop("bpt_twin", None)  # a fresh answer: the 5 moves above are its limit
+			res, salah = run_tool("kendali_twin", {"aksi": "stasiun", "stasiun": 3, "bpt": spbe})
+			assert salah and "bukan BPT" in res, f"kendali_twin moved to an SPBE: {res}"
+		else:
+			print("asisten: no SPBE seeded (bpt.setup.seed_demo), kendali_twin's refusal of one not replayed")
 	finally:
 		frappe.local.cache.pop("bpt_twin", None), frappe.local.cache.pop("bpt_terbuka", None)
 		frappe.set_user("Administrator")
+	# an SPBE operator on Max (setup.SITUS): no Asisten until the SPBE has one (Phase 2, 2026-10-30)
+	from bpt.setup import SITUS
+
+	spbe = next((s["operator"] for s in SITUS if s["jenis"] == "SPBE" and frappe.db.exists("User", s["operator"])), None)
+	if spbe:
+		frappe.set_user(spbe)
+		try:
+			assert peran.MAX in frappe.get_roles(), f"{spbe} has no Paket Max: run bpt.setup.seed_demo"
+			peran.ditolak(_penanya, spbe)
+			peran.ditolak(lambda: unduh("{}", "xlsx"), spbe)
+		finally:
+			frappe.set_user("Administrator")
+	else:
+		print("asisten: no sample SPBE operator (bpt.setup.seed_demo), its refusal not replayed")
 
 	_check_laporan(snap, pf)
 	_check_navigasi(pf, lain)
@@ -2141,7 +2178,7 @@ def _check_laporan(snap, pf):
 		berkas.xlsx({**l2, "bagian": [{**l2["bagian"][0], "keterangan": ket}]})
 		dua["bagian"][1]["data"]["filters"] = satu[1:]  # one section without the BPT: the cover falls back
 		l2 = isi(dua)
-		assert l2["cakupan"] == _sampul_bpt(frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")})) and l2["periode"], l2
+		assert l2["cakupan"] == _sampul_bpt(frappe.get_list("Plant Floor", filters=peran.BPT)) and l2["periode"], l2
 
 		# injection through record text: a formula, HTML, and a formula as a chart label (pptx chart data)
 		tbl["baris"][0][2], tbl["baris"][1][2] = "=1+1", "<img src=x onerror=alert(1)>"

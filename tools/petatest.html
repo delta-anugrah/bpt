@@ -7,8 +7,11 @@
 // Pertamina MOR user (?dua=1 gives it a second BPT in MOR 3); ?pf=<name> opens on that BPT, like route_options.plant_floor.
 const P = new URLSearchParams(location.search);
 window.LOG = {xcall: [], subs: [], routes: [], alerts: []};
-const names = ['', 'Pengosongan Gas', 'Uji Kebocoran', 'Uji Hidrostatik', 'Cek Fisik', 'Cek Berat', 'Plat + Las', 'Lepas Katup', 'Uji Katup', 'Seal Tape Katup', 'Sandblast', 'Cat Ulang', 'Uji Kebocoran Ulang', 'Tebal Cat', 'Timbang Akhir'];
-const ops = {6: 2, 9: 2, 10: 1, 11: 2, 13: 1};
+// PT Sumedang Indah's 18 stations (its own layout, 2026-10-29), served for every BPT: the default (19-station) twin matches
+// these records by role (api.twin_snapshot kunci), SMD's own twin (twin14.js) by the same keys
+const names = ['', 'Pengosongan Gas', 'Uji Kebocoran', 'Uji Hidrostatik', 'Cek Fisik', 'Cek Berat', 'Plat + Las', 'Stamping', 'Lepas Katup', 'Uji Katup', 'Seal Tape Katup', 'Sandblast', 'Tebal Plat', 'Cek Bagian Dalam', 'Cat Ulang', 'Pasang Katup', 'Uji Kebocoran Ulang', 'Tebal Cat', 'Timbang Akhir'];
+const ops = {6: 2, 7: 1, 10: 2, 11: 1, 12: 1, 13: 1, 14: 2, 17: 1};
+const keys = ['', 'evak', 'leak', 'hydro', 'press', 'pas', 'las', 'stamp', 'valve', 'vtest', 'seal', 'blast', 'ut', 'dalam', 'cat', 'pasang', 'leak2', 'tebalcat', 'akhir'];
 const situs = (mor, name, kode, area, lintang, bujur, processed) => ({name, kode, area, mor, lintang, bujur, data_contoh: true, date_label: '15 Okt 2026',
   kpis: {processed, lulus: processed - 28, afkir: 28, pass_rate: 100 * (processed - 28) / processed}});
 const SEMUA = [
@@ -32,9 +35,9 @@ const SITES = (NYATA.length && P.get('nyata') === 'hanya' ? NYATA : MOR ? [SEMUA
   // ?nonaktif=<kode>: that bengkel is deactivated (Plant Floor.bpt_nonaktif)
   .map(s => ({...s, nonaktif: s.kode === P.get('nonaktif')}));
 const snap = s => ({plant: {name: s.name, kode: s.kode, area: s.area, target: 2000, data_contoh: true},
-  stations: names.slice(1).map((n, i) => ({no: i + 1, name: n, workstation: `${s.kode}-${String(i + 1).padStart(2, '0')} ${n}`, auto: ![6, 9, 10, 11, 13, 14].includes(i + 1), operators: ops[i + 1] || 0, status: 'Production'})),
+  stations: names.slice(1).map((n, i) => ({no: i + 1, kunci: keys[i + 1], name: n, workstation: `${s.kode}-${String(i + 1).padStart(2, '0')} ${n}`, auto: ![6, 7, 10, 11, 12, 13, 14, 17, 18].includes(i + 1), operators: ops[i + 1] || 0, status: 'Production'})),
   date: '2026-10-15', date_label: '15 Okt 2026',
-  kpis: {...s.kpis, afkir_bocor: 4, afkir_pengembangan: 9, afkir_tebal: 2, afkir_berat: s.kpis.afkir - 15, lanes: {OK: 503, T1: 201, T2: 250, T3: 249, T4: 230, AFKIR: 19}, operators: 10},
+  kpis: {...s.kpis, afkir_bocor: 4, afkir_pengembangan: 9, afkir_tebal: 2, afkir_berat: s.kpis.afkir - 15, lanes: {OK: 503, T1: 201, T2: 250, T3: 249, T4: 230, AFKIR: 19}, operators: 13},
   per_station: {1: s.kpis.processed}, recent: [], recent_afkir: []});
 let rt = null;
 window.frappe = {
@@ -58,7 +61,9 @@ window.frappe = {
     const d = P.get('salinan') ? {data_per: P.get('salinan'), jeda_menit: +(P.get('jeda') || 1), tahap: 'Siap'} : null;
     setTimeout(() => callback({message: method === 'bpt.api.status_salinan' ? d : null}), 50);
   },
-  realtime: {on(ev, fn) { if (ev === 'bpt_twin') rt = fn; }, doc_subscribe(dt, name) { LOG.subs.push(dt + ' ' + name); }},
+  // doc_subscribe as Frappe's: a room it already joined (open_docs) is skipped, a new one joins at once
+  realtime: {on(ev, fn) { if (ev === 'bpt_twin') rt = fn; }, open_docs: new Set(), doc_subscribe(dt, name) {
+    if (this.open_docs.has(dt + ':' + name)) return; this.open_docs.add(dt + ':' + name); LOG.subs.push(dt + ' ' + name); }},
   utils: {escape_html: t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), debounce: (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }},
   set_route(...a) { LOG.routes.push(a.join('/')); }, get_prev_route: () => [], show_alert(o) { LOG.alerts.push(o.message); },
 };

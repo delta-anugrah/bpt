@@ -11,8 +11,13 @@ import frappe
 from bpt import peran
 from bpt.replikasi import mode
 
-PERAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK, peran.OPERATOR, "System Manager")
-TERCAKUP = (peran.PEMILIK, peran.OPERATOR)
+# an SPBE's owner and operator too (Jesse 2026-10-30), scoped by `atur` like a BPT's
+PERAN = (
+	peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK, peran.OPERATOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE,
+	"System Manager",
+)
+TERCAKUP = peran.TERCAKUP
+OPERATOR = (peran.OPERATOR, peran.OPERATOR_SPBE)  # given one site
 DIPILIH = ("bpt_peran", "bpt_perusahaan", "bpt_bpt", "bpt_mor")
 
 
@@ -36,7 +41,7 @@ def isi(doc, method=None):
 		fields=["allow", "for_value"])
 	doc.bpt_perusahaan = next((i.for_value for i in izin if i.allow == "Company"), None)
 	pfs = [i.for_value for i in izin if i.allow == "Plant Floor"]
-	doc.bpt_bpt = pfs[0] if doc.bpt_peran == peran.OPERATOR and len(pfs) == 1 else None
+	doc.bpt_bpt = pfs[0] if doc.bpt_peran in OPERATOR and len(pfs) == 1 else None
 
 
 def sebelum(doc, method=None):
@@ -65,9 +70,9 @@ def sebelum(doc, method=None):
 		frappe.throw("Peran tidak dikenal.")
 	if pilih in TERCAKUP and not doc.get("bpt_perusahaan"):
 		frappe.throw("Pilih Perusahaan untuk peran ini.")
-	if pilih == peran.OPERATOR and not doc.get("bpt_bpt"):
+	if pilih in OPERATOR and not doc.get("bpt_bpt"):
 		frappe.throw("Pilih BPT untuk operator.")
-	if pilih == peran.OPERATOR and frappe.db.get_value("Plant Floor", doc.bpt_bpt, "company") != doc.bpt_perusahaan:
+	if pilih in OPERATOR and frappe.db.get_value("Plant Floor", doc.bpt_bpt, "company") != doc.bpt_perusahaan:
 		frappe.throw(f"BPT {doc.bpt_bpt} bukan milik {doc.bpt_perusahaan}.")  # before any write; atur checks again
 	if pilih == peran.PERTAMINA_MOR and not doc.get("bpt_mor"):
 		frappe.throw("Pilih MOR untuk peran Pertamina MOR.")
@@ -75,7 +80,7 @@ def sebelum(doc, method=None):
 		doc.bpt_mor = None
 	if pilih not in TERCAKUP:
 		doc.bpt_perusahaan = None
-	if pilih != peran.OPERATOR:
+	if pilih not in OPERATOR:
 		doc.bpt_bpt = None
 	# Paket Max goes with the scope: atur gives it back to an owner or operator of a Max company
 	buang = set(PERAN) | ({peran.MAX} if pilih not in TERCAKUP else set())
@@ -88,9 +93,9 @@ def sesudah(doc, method=None):
 	pilih = doc.get("bpt_peran")
 	if not _aktif(doc) or not pilih or not doc.flags.bpt_pengguna:
 		return
-	if pilih == peran.PEMILIK:
+	if pilih in peran.PEMILIK_SEMUA:
 		peran.atur(doc.name, doc.bpt_perusahaan)
-	elif pilih == peran.OPERATOR:
+	elif pilih in OPERATOR:
 		peran.atur(doc.name, doc.bpt_perusahaan, doc.bpt_bpt)  # refuses a BPT of another company
 	elif pilih != peran.PERTAMINA_MOR:
 		peran._tulis(doc.name, set())  # Pertamina and System Manager read every BPT: no scope rows left behind
@@ -100,7 +105,7 @@ def _check():
 	"""bench --site bpt.localhost execute bpt.pengguna._check: each role through the form's save path; rolled back."""
 	from bpt.replikasi import konfig_uji
 
-	pf = frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "company"], limit=2)
+	pf = frappe.get_all("Plant Floor", filters=peran.BPT, fields=["name", "company"], limit=2)
 	assert pf, "needs seed_demo"
 	email = "uji-pengguna-baru@contoh.test"
 	izin = lambda allow: frappe.get_all("User Permission", filters={"user": email, "allow": allow}, pluck="for_value")

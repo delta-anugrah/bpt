@@ -77,15 +77,16 @@ from bpt.replikasi import mode, wajib_2fa
 
 ADMIN = "Admin Pertamina"
 PERAN_SALINAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, ADMIN)
-# Mesin BPT: a machine posts to the cloud only (bpt/mesin.py), so the copy refuses it like an owner
-PERAN_CLOUD = (peran.PEMILIK, peran.OPERATOR, peran.MAX, mesin.PERAN)
+# Mesin BPT: a machine posts to the cloud only (bpt/mesin.py), so the copy refuses it like an owner; an SPBE's owner and
+# operator (Jesse 2026-10-30) are owners' accounts like a BPT's
+PERAN_CLOUD = (*peran.TERCAKUP, peran.MAX, mesin.PERAN)
 SYSMAN = "System Manager"
 SEMUA = "All"  # the automatic role of every user, Website Users too: its flag turns 2FA on for everyone
 # the roles whose 2FA flag `pastikan` turns on, per mode: the copy's people and the cloud's (All covers every
 # user, the named ones keep it on if someone clears All's flag by hand)
 PERLU_2FA: dict[str, tuple[str, ...]] = {
 	"salinan": (*PERAN_SALINAN, SYSMAN, SEMUA),
-	"sumber": (peran.PEMILIK, peran.OPERATOR, peran.MAX, SYSMAN, SEMUA),
+	"sumber": (*peran.TERCAKUP, peran.MAX, SYSMAN, SEMUA),
 }
 # the name the OTP app shows next to the code: one per server, so a phone holding both accounts tells them
 # apart

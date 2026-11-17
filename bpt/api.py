@@ -13,13 +13,14 @@ def default_plant_floor() -> str | None:
 
 
 def bpt_terlihat() -> list[str]:
-	"""The BPTs this user may read, oldest first: every BPT for Pertamina, its own for an owner or operator."""
-	return frappe.get_list("Plant Floor", filters={"bpt_kode": ("is", "set")}, pluck="name", order_by="creation asc")
+	"""The BPTs this user may read, oldest first: every BPT for Pertamina, its own for an owner or operator. BPTs only
+	(peran.BPT): an owner's SPBE is in its scope, not on BPT screens."""
+	return frappe.get_list("Plant Floor", filters=peran.BPT, pluck="name", order_by="creation asc")
 
 
 def _hari(pf: str):
 	"""The latest day with retests at `pf`, and that day's counts by status, reject reason and PAS lane. `functional_test`:
-	the cylinders that went through station 8's pressure test (p1 is read only there: R2 and a Bocor afkir skip it)."""
+	the cylinders that went through the uji tekan station's pressure test (8 by default, 3 at SMD, 9 at CMG) (p1 is read only there: R2 and a Bocor afkir skip it)."""
 	day = frappe.db.sql("select max(tanggal) from `tabRetest Tabung` where plant_floor = %s", pf)[0][0]
 	rows = frappe.db.sql(
 		"""select status, alasan_afkir, jalur_pas, count(*) n, sum(p1 > 0) uji from `tabRetest Tabung`
@@ -45,7 +46,7 @@ def peta() -> dict:
 	frappe.has_permission("Retest Tabung", "read", throw=True)
 	sites = frappe.get_list(
 		"Plant Floor",
-		filters={"bpt_kode": ("is", "set")},
+		filters=peran.BPT,  # BPTs only: the bundle's TWIN_SENDIRI and map copies know no SPBE
 		fields=["name", "bpt_kode", "bpt_kota", "bpt_wilayah", "bpt_lintang", "bpt_bujur", "bpt_data_contoh", "bpt_mor"],
 		order_by="creation asc",
 	)
@@ -86,8 +87,9 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 	The moving cylinders are the twin's own simulation; nothing here describes them."""
 	frappe.has_permission("Retest Tabung", "read", throw=True)
 	pf = plant_floor or default_plant_floor()
-	# one answer for "no such BPT" and "not yours", so nobody learns another company's BPT names
-	if not isinstance(pf, str) or not frappe.db.exists("Plant Floor", pf) or not peran.boleh("Plant Floor", "read", doc=pf):
+	# one answer for "no such BPT" and "not yours", so nobody learns another company's BPT names; an SPBE is no BPT (its
+	# own twin comes in Phase 3)
+	if not isinstance(pf, str) or not frappe.db.exists("Plant Floor", peran.BPT | {"name": pf}) or not peran.boleh("Plant Floor", "read", doc=pf):
 		frappe.throw("Belum ada BPT yang bisa Anda lihat.", frappe.PermissionError if pf else frappe.ValidationError)
 	plant = frappe.db.get_value(
 		"Plant Floor",
@@ -98,7 +100,10 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 	stations = frappe.get_all(
 		"Workstation",
 		filters={"plant_floor": pf, "bpt_stasiun": [">", 0]},
-		fields=["name", "workstation_name", "workstation_type", "bpt_stasiun", "bpt_jumlah_operator", "status", "bpt_mati_sejak"],
+		fields=[
+			"name", "workstation_name", "workstation_type", "bpt_stasiun", "bpt_kunci", "bpt_jumlah_operator", "status",
+			"bpt_mati_sejak",
+		],
 		order_by="bpt_stasiun asc",
 	)
 	day, rows, totals = _hari(pf)
@@ -123,6 +128,8 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 		"stations": [
 			{
 				"no": s.bpt_stasiun,
+				# the twin places a record by this role key, not by `no` (setup.KUNCI; Jesse 2026-10-29)
+				"kunci": s.bpt_kunci or None,
 				"name": s.workstation_name.split(" ", 1)[-1] if s.workstation_name.startswith(f"{plant.bpt_kode}-") else s.workstation_name,
 				# the twin's "Buka workstation" link: only for who may open it (not Pertamina, not the Pro package)
 				"workstation": s.name if buka_ws else None,

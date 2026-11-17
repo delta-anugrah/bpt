@@ -5,16 +5,18 @@ It is a separate app on a clean AutoERP (ERPNext), or on upstream ERPNext at Aut
 `2231252`); the setup steps for both are in `.claude/skills/setup-bench/SKILL.md`.
 
 - **Records:** Tabung LPG (cylinder register), Retest Tabung (one per visit, RBS rules applied on save) with its
-  Jejak Proses Tabung trail (the 18 stations of Panduan BPT 2025; PT Sumedang Indah's twin still draws its 14).
+  Jejak Proses Tabung trail (19 stations by default: Panduan BPT 2025's 18 plus a seal tape station; PT Sumedang
+  Indah has its own 18, in its own order; PT CIAYUMAJAKUNING GAS its own 22).
 - **Factory and stations:** ERPNext's own Plant Floor (one per BPT) and Workstation (one per station), with a few `bpt_`
   custom fields.
 - **BPT Live** (`/desk/bpt-live`): the 3D digital twin. Plant, stations, operators, station status and the daily totals
   come from the records; the cylinders moving on the conveyors are a simulation.
 - **Packages:** per company, Pro (retests, cylinders, Laporan, Alokasi) or Max (also BPT Live, Asisten BPT, stations,
   downtime, stock and DOs); Pertamina has its own plan.
-- **Navigation:** its own icons on the app rail: BPT (BPT Live; the Max package and Pertamina), Laporan (Dasbor
-  Proses, Rekap Harian, Status Stasiun) and Alokasi (Pertamina's daily allocation per BPT and each BPT's Surat Perintah Kerja, the signed SPK PDF), plus Data Kendaraan (a greyed "Segera Hadir" placeholder for
-  SPBE Gate data).
+- **Navigation:** its own icons on the app rail: BPT (BPT Live; the Max package and Pertamina), SPBE (an SPBE's, an
+  LPG filling plant's, owner and operator, whose records come later), Laporan (Dasbor Proses, Rekap Harian, Status
+  Stasiun) and Alokasi (Pertamina's daily allocation per BPT and each BPT's Surat Perintah Kerja, the signed SPK PDF),
+  plus Data Kendaraan (a greyed "Segera Hadir" placeholder for SPBE Gate data).
 - **Replication** (`bpt/replikasi/`, off unless site config `bpt_mode` is set): the cloud side of a cloud/on-prem
   split; design in `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`.
 
@@ -28,7 +30,7 @@ First-time setup of a cloud or on-prem server: `make setup-cloud` / `make setup-
 ```bash
 bench get-app --soft-link <path to this repo>
 bench --site bpt.localhost install-app bpt               # after the site's setup wizard (.claude/skills/setup-bench/SKILL.md)
-bench --site bpt.localhost execute bpt.setup.seed_demo   # 33 sample BPTs, four per Pertamina MOR, five in MOR 3 (DATA CONTOH)
+bench --site bpt.localhost execute bpt.setup.seed_demo   # 34 sample BPTs (four per Pertamina MOR, six in MOR 3) and one SPBE (DATA CONTOH)
 ```
 
 `python3.14 -m bpt.rbs` self-checks the RBS rules (grams; the weight rules are the client's

@@ -1,4 +1,4 @@
-"""Station 12's camera (PERTA PAS weighing): one panorama of the turning cylinder, read by nexio-pro-vision (NRP and
+"""The weighing station's camera (PERTA PAS, role `pas`: station 12 on the default layout): one panorama of the turning cylinder, read by nexio-pro-vision (NRP and
 production date), stored on a Retest Tabung with its photo and shown in BPT Live (Abel 2026-11-15, demo 2026-11-16).
 
 shortcut: demo path only. `terima` runs in mode tunggal for a System Manager (`isi_contoh` is the bench path that
@@ -23,7 +23,7 @@ FOTO_MAKS = 6_000_000  # bytes of the decoded JPEG `terima` takes
 LEBAR_MAKS = 4000  # px: a panorama is long and low; wider is scaled down before it is stored
 PIKSEL_MAKS = 40_000_000  # nexio's panorama is ~17000 x 400 (7 Mpx); Pillow only refuses above ~179 Mpx
 POLA_ID = re.compile(r"[A-Za-z0-9._-]{1,40}", re.ASCII)
-COBA_BANGKIT = 30  # sample retests tried until one reaches station 12 (an early afkir never gets there)
+COBA_BANGKIT = 30  # sample retests tried until one reaches the weighing (an early afkir never gets there)
 
 
 def _teks(nama: str, x) -> str | None:
@@ -79,12 +79,17 @@ def kondisi_file(user: str | None = None, doctype: str | None = None) -> str:
 	return f"(ifnull(`tabFile`.`attached_to_doctype`, '') != 'Retest Tabung' or `tabFile`.`attached_to_name` in ({boleh}))"
 
 
-def _retest(id_kamera: str, no_seri_asli: str | None, kode_bpt: str | None = None) -> dict:
-	"""A sample retest that passes station 12, its cylinder identified by the registered serial when given."""
+def _retest(
+	id_kamera: str, no_seri_asli: str | None, kode_bpt: str | None = None, tata: dict | None = None
+) -> dict:
+	"""A sample retest that passes the weighing (`pas`, station 12 on the default layout) on the BPT's own layout
+	`tata` (setup._tata; Jesse 2026-10-29), its cylinder identified by the registered serial when given."""
 	seed = zlib.crc32(id_kamera.encode()) % 10**6
+	kunci = (tata or {}).get("kunci") or tiruan.KUNCI
+	pas = next(k for k, v in kunci.items() if v == "pas")
 	for nomor in range(1, COBA_BANGKIT + 1):
-		r = tiruan.bangkit(seed, nomor, datetime.now(tiruan.ZONA))
-		if any(j["langkah"] == 12 for j in r.get("jejak", [])):
+		r = tiruan.bangkit(seed, nomor, datetime.now(tiruan.ZONA), kunci, (tata or {}).get("menit"))
+		if any(j["langkah"] == pas for j in r.get("jejak", [])):
 			break
 	r["id_mesin"] = f"kamera-{id_kamera}"
 	if no_seri_asli:
@@ -124,7 +129,9 @@ def terima(
 	jpeg = _foto(foto) if foto else None
 
 	kode_bpt = frappe.db.get_value("Plant Floor", plant_floor, "bpt_kode")
-	data, kode = mesin.periksa_retest(_retest(id_kamera, no_seri_asli, kode_bpt), plant_floor)
+	data, kode = mesin.periksa_retest(
+		_retest(id_kamera, no_seri_asli, kode_bpt, mesin._tata(plant_floor)), plant_floor
+	)
 	if kode:
 		frappe.throw(f"Retest ditolak: {kode}")
 	jaga = frappe._dict(
@@ -259,7 +266,9 @@ def _check():
 	assert "bpt.kamera.kondisi_file" in frappe.get_hooks("permission_query_conditions").get("File", []), (
 		"the cached hooks lack kamera.kondisi_file on File: restart bench start, then clear-cache"
 	)
-	pf = frappe.db.get_value("Plant Floor", {"bpt_data_contoh": 1}, "name")
+	pf = frappe.db.get_value(
+		"Plant Floor", {"bpt_data_contoh": 1, "bpt_jenis": "BPT"}, "name"
+	)  # an SPBE has no retests
 	assert pf, "run bpt.setup.seed_demo first"
 	buf = io.BytesIO()
 	Image.new("RGB", (5000, 300), (90, 90, 90)).save(buf, "JPEG")
@@ -275,7 +284,8 @@ def _check():
 		assert h["hasil"] == "baru" and h["cocok"] == 1, h
 		d = frappe.get_doc("Retest Tabung", h["nama"])
 		assert d.foto_kamera and d.foto_kamera.startswith("/private/files/"), d.foto_kamera
-		assert any(j.langkah == 12 for j in d.jejak_proses), "the retest must reach station 12"
+		pas = next(k for k, v in mesin._tata(pf)["kunci"].items() if v == "pas")
+		assert any(j.langkah == pas for j in d.jejak_proses), "the retest must reach the weighing (pas)"
 		assert terima(pf, idk, "OK")["hasil"] == "sudah", "a resend must answer sudah"
 		h2 = terima(pf, idk + "b", "NG", "106-002-000000", None, 40, None, f"106-002-{ekor}")
 		assert h2["cocok"] == 0, h2

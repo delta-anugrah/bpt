@@ -12,6 +12,9 @@ from bpt.replikasi import log, salinan_atau_asing
 
 TABUNG = "TBG-3KG"
 GUDANG = "Gudang BPT"
+# the non-group warehouses ERPNext makes with every company (Company.create_default_warehouses), in English or, named in
+# the site language, Indonesian ("Toko - SMD"): BPT has one gudang, so ensure_masters deletes these while empty
+GUDANG_ERPNEXT = ("Stores", "Work In Progress", "Finished Goods", "Goods In Transit")
 # (item code, name, group, uom)
 BARANG = [
 	(TABUNG, "Tabung LPG 3 kg", "Products", "Nos"),
@@ -24,9 +27,10 @@ BARANG = [
 	("SC-SEAL-HIDRO", "Seal Mesin Hidrostatik", "Consumable", "Nos"),
 	("SC-ELEKTRODA-LAS", "Elektroda Las", "Consumable", "Kg"),
 ]
-# DATA CONTOH: use per cylinder that passed a §7 station -> (item, station, qty per cylinder). Valves are counted from
-# the records instead (Retest Tabung.valve_diganti: valve afkir at Test Valve Awal, a new one fitted).
-PEMAKAIAN = [("PASIR-BLAST", 9, 0.5), ("CAT", 15, 0.12), ("SEAL-TAPE", 16, 0.3)]
+# DATA CONTOH: use per cylinder that passed a station -> (item, the station's role key, qty per cylinder). By key, since
+# each BPT numbers its own layout (Workstation.bpt_kunci; SMD's seal tape is 10, the default's 16, Jesse 2026-10-29).
+# Valves are counted from the records instead (Retest Tabung.valve_diganti: valve afkir at the valve test, a new one fitted).
+PEMAKAIAN = [("PASIR-BLAST", "blast", 0.5), ("CAT", "cat", 0.12), ("SEAL-TAPE", "seal", 0.3)]
 
 
 def gudang(company: str) -> str:
@@ -34,9 +38,11 @@ def gudang(company: str) -> str:
 
 
 def ensure_masters(company: str):
-	"""The gudang and the items. Idempotent; runs from ensure_setup for every BPT company. Every other warehouse
-	without stock ledger (ERPNext's four defaults) is deleted: one BPT, one gudang. ponytail: one BPT per company
-	(tutup_hari's closed-day check is per company); a second BPT of one company needs a gudang and a check per plant."""
+	"""The gudang and the items. Idempotent; runs from setup._siapkan_perusahaan for every BPT company (and the default
+	one). ERPNext's four default warehouses (GUDANG_ERPNEXT) are deleted while they have no stock ledger: one BPT, one
+	gudang. Any other warehouse stays: an SPBE's tanks, or a gudang someone added (until 2026-10-30 every empty warehouse
+	went, an SPBE's too). ponytail: one BPT per company (tutup_hari's closed-day check is per company); a second BPT of
+	one company needs a gudang and a check per plant."""
 	wh = gudang(company)
 	if not frappe.db.exists("Warehouse", wh):
 		induk = frappe.db.get_value("Warehouse", {"company": company, "is_group": 1, "parent_warehouse": ("is", "not set")})
@@ -48,7 +54,8 @@ def ensure_masters(company: str):
 	# Cleared before the deletes: on a fresh site the wizard points it at "Stores", which then can't be deleted.
 	if frappe.db.get_single_value("Stock Settings", "default_warehouse"):
 		frappe.db.set_single_value("Stock Settings", "default_warehouse", None)
-	for lain in frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "name": ("!=", wh)}, pluck="name"):
+	bawaan = (*GUDANG_ERPNEXT, *(frappe._(n, lang="id") for n in GUDANG_ERPNEXT))
+	for lain in frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "warehouse_name": ("in", bawaan)}, pluck="name"):
 		if not frappe.db.exists("Stock Ledger Entry", {"warehouse": lain}):
 			frappe.delete_doc("Warehouse", lain, ignore_permissions=True)
 	for pf in frappe.get_all("Plant Floor", filters={"company": company, "warehouse": ("is", "not set")}, pluck="name"):
@@ -117,12 +124,15 @@ def tutup_hari(plant_floor: str, tanggal: str) -> str:
 			(plant_floor, tanggal),
 		)
 	)
+	# the trail counts steps by this BPT's station numbers
+	no = dict(frappe.get_all("Workstation", filters={"plant_floor": plant_floor, "bpt_kunci": ("is", "set")},
+		fields=["bpt_kunci", "bpt_stasiun"], as_list=True))
 	lulus, afkir = hasil.get("Lulus", 0), hasil.get("Afkir", 0)
 	kw = dict(tanggal=tanggal, bpt_tanggal=tanggal)
 	entry(company, "Material Receipt", [(TABUNG, lulus + afkir)], jam="16:00:00", **kw)
 	# ponytail: fails the whole day when a consumable runs out (no negative stock); restock and run it again
 	bahan = [("PLAT-50G", plat), ("KATUP", katup)]
-	bahan += [(item, round(lewat.get(langkah, 0) * per, 2)) for item, langkah, per in PEMAKAIAN]
+	bahan += [(item, round(lewat.get(no.get(kunci), 0) * per, 2)) for item, kunci, per in PEMAKAIAN]
 	entry(company, "Material Issue", bahan, **kw)
 	return f"{tanggal}: {lulus} lulus, {afkir} afkir, {plat} plat"
 
@@ -145,10 +155,12 @@ def hari_terbuka(plant_floor: str) -> list:
 
 
 def bpt_tutup() -> list[str]:
-	"""The Plant Floors whose days `tutup_kemarin` closes: BPTs with a code and sample data (`bpt_data_contoh` 1). A real
-	bengkel's consumables use sample rates (`PEMAKAIAN`) and would fail every day on an empty gudang (Bengkel Baru
-	spec call 7, Abel 2026-11-06), so it is left out."""
-	return frappe.get_all("Plant Floor", filters={"bpt_kode": ("is", "set"), "bpt_data_contoh": 1}, pluck="name")
+	"""The Plant Floors whose days `tutup_kemarin` closes: BPTs (an SPBE has no retests) with sample data
+	(`bpt_data_contoh` 1). A real bengkel's consumables use sample rates (`PEMAKAIAN`) and would fail every day on an
+	empty gudang (Bengkel Baru spec call 7, Abel 2026-11-06), so it is left out."""
+	from bpt import peran  # peran imports stok
+
+	return frappe.get_all("Plant Floor", filters=peran.BPT | {"bpt_data_contoh": 1}, pluck="name")
 
 
 def tutup_kemarin():

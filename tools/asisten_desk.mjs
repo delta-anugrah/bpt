@@ -1,6 +1,6 @@
 // Asisten BPT end to end in real Desk on bpt.localhost:8001 (bench start must be running; costs a few Haiku calls).
 // Logs in like `bench browse` (a session made with LoginManager.login_as, deleted at the end), then:
-//   1. from a list page, a question about station 10 of SMD then "masuk ke station nya" opens BPT Live on station 10;
+//   1. from a list page, a question about station 11 of SMD then "masuk ke station nya" opens BPT Live on station 11;
 //   2. a report question shows the PDF/Excel/PowerPoint buttons and the PDF downloads through bpt.asisten.unduh;
 //   3. buka_halaman, one question per jenis: a filtered list (and, as Administrator, the stations of a BPT named in the
 //      question), a report with its dates, a record's form, each landing with
@@ -45,19 +45,20 @@ try {
   await page.waitForSelector('#bpt-asisten', {state: 'attached', timeout: 30000});
   await page.locator('#bpt-asisten').locator('#fab').click();
 
-  // 1. camera, Jesse's conversation of 2026-10-16: a data question about station 10, then "masuk ke station nya"
-  await tanya(page, 'Sudah berapa tabung yang lewat stasiun 10 di PT Sumedang Indah hari ini?');  // named: Administrator sees every BPT
+  // 1. camera, Jesse's conversation of 2026-10-16: a data question about a station, then "masuk ke station nya". He asked about
+  // station 10, then SMD's Sandblast; since SMD's 18 stations (2026-10-29) the Sandblast is station 11
+  await tanya(page, 'Sudah berapa tabung yang lewat stasiun 11 di PT Sumedang Indah hari ini?');  // named: Administrator sees every BPT
   const jawab = await tanya(page, 'masuk ke station nya');
   await page.waitForURL(/\/desk\/bpt-live/, {timeout: 20000}).catch(() => {});
   check(/bpt-live/.test(page.url()), 'the answer opened BPT Live: ' + page.url() + ' | ' + jawab.slice(0, 120));
   const panel = await page.waitForFunction(() => {
     const t = document.querySelector('.bpt-live-host')?.shadowRoot?.getElementById('panel')?.innerText || '';
-    return /STASIUN 10/i.test(t) && t;
+    return /STASIUN 11/i.test(t) && t;
   }, null, {timeout: 30000}).then(h => h.jsonValue()).catch(() => '');
-  check(/Sandblast/i.test(panel), 'the twin flew to station 10 (Sandblast): ' + String(panel).slice(0, 80));
+  check(/Sandblast/i.test(panel), 'the twin flew to station 11 (Sandblast): ' + String(panel).slice(0, 80));
   check(!(await S(page, `return [...r.querySelectorAll('.msg.err')].map(e => e.textContent).join()`)), 'no error bubble in the panel');
   await page.waitForTimeout(1500);
-  await page.screenshot({path: OUT + 'desk_twin_stasiun10.jpg', type: 'jpeg', quality: 85});
+  await page.screenshot({path: OUT + 'desk_twin_stasiun11.jpg', type: 'jpeg', quality: 85});
 
   // 2. a report and a real PDF download through bpt.asisten.unduh
   await tanya(page, 'Buatkan laporan jumlah retest per status hari ini sebagai grafik pai.');

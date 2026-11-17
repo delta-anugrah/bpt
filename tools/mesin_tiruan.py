@@ -12,6 +12,12 @@ is refused by the cloud (`waktu_baca-rentang`), so do not `--ulang` after a long
 
     python3.14 tools/mesin_tiruan.py --url https://bpt.example --kunci mesin.key [--n 20] [--ulang 0.2] [--seed 1]
         [--terus --jeda 30] [--ca ca.pem] [--host bpt.localhost] [--keadaan file.json] [--gerbang-file file]
+        [--tata tata.json]
+
+A step's `langkah` is the machine's BPT's own station number (Jesse 2026-10-29: each BPT numbers its own layout).
+Without `--tata` the trails follow the default 19 stations; for a BPT with its own layout (SMD, CMG, UJB) pass its
+layout as JSON, `{"kunci": {"1": "evak", ...}, "menit": {"evak": -6, ...}}`, e.g. from the bench:
+`bench --site <site> execute bpt.setup._tata --args "['SMD']"` (its `kunci` and `menit`).
 
 The key file is `key:secret` as written by `bench --site <site> execute bpt.mesin.buat_mesin --kwargs
 "{'plant_floor': ..., 'nama': ..., 'keluar': ...}"` (keep it 0600; the script warns otherwise); the secret is never
@@ -197,6 +203,9 @@ def main(argv=None) -> int:
 		"without nginx; the cloud requires it while bpt_mesin is on",
 	)
 	p.add_argument("--keadaan", help="state file (default <kunci>.keadaan.json)")
+	p.add_argument(
+		"--tata", help="JSON file with the BPT's layout {kunci, menit} (default: the 19-station default)"
+	)
 	a = p.parse_args(argv)
 	if not 1 <= a.n <= 200 or not 0 <= a.ulang <= 1 or a.jeda < 0:
 		p.error("--n 1-200, --ulang 0-1, --jeda >= 0")
@@ -217,6 +226,15 @@ def main(argv=None) -> int:
 				gerbang = f.read().strip() or None
 		except OSError as e:
 			gagal_pakai(f"--gerbang-file tidak terbaca: {e.strerror}")
+	kunci_tata = menit_tata = None
+	if a.tata:
+		try:
+			with open(a.tata) as f:
+				tata = json.load(f)
+			kunci_tata = {int(k): v for k, v in tata["kunci"].items()}
+			menit_tata = tata["menit"]
+		except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+			gagal_pakai(f"--tata tidak terbaca: {e}")
 	berkas = a.keadaan or a.kunci + ".keadaan.json"
 	keadaan = muat_keadaan(berkas, a.seed)
 	bersih, no = True, 0
@@ -226,7 +244,10 @@ def main(argv=None) -> int:
 			seconds=a.n + 1
 		)  # a hair in the past, never ahead of the cloud
 		nomor = keadaan["berikut"]
-		baru = [bangkit(a.seed, nomor + i, sekarang + timedelta(seconds=i)) for i in range(a.n)]
+		baru = [
+			bangkit(a.seed, nomor + i, sekarang + timedelta(seconds=i), kunci_tata, menit_tata)
+			for i in range(a.n)
+		]
 		ulang = keadaan["terakhir"][: int(len(keadaan["terakhir"]) * a.ulang)]
 		status, jawab, ms = kirim(a.url, auth, a.host, konteks, ulang + baru, gerbang)
 		bersih = ringkas(no, status, jawab, ms, len(ulang) + len(baru)) and bersih

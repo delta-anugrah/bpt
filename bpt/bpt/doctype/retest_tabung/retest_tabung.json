@@ -154,7 +154,7 @@
    "label": "Evakuasi Gas"
   },
   {
-   "description": "Sisa LPG yang dievakuasi di stasiun 3 (Evakuasi Gas)",
+   "description": "Sisa LPG yang dievakuasi di stasiun Evakuasi Gas",
    "fieldname": "gas_dibuang",
    "fieldtype": "Float",
    "label": "Gas Dibuang (kg)",
@@ -315,7 +315,7 @@
    "collapsible": 1,
    "fieldname": "sec_kamera",
    "fieldtype": "Section Break",
-   "label": "Kamera Stasiun 12"
+   "label": "Kamera Penimbangan (PERTA PAS)"
   },
   {
    "fieldname": "kamera_status",
@@ -392,7 +392,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-15 21:10:00.000000",
+ "modified": "2026-11-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Retest Tabung",

@@ -47,17 +47,23 @@ on_session_creation = ["bpt.replikasi.akun.cek_login"]
 # first line of LoginManager.login(), before should_run_2fa: installs Administrator's OTP on a copy in a fresh worker
 # (.claude/rules/replikasi.md)
 before_login = ["bpt.replikasi.akun.pasang_2fa"]
-# Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through
+# Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through.
+# Downtime Entry's by its site (bpt/peran.py): through its Workstation alone, a user with no station yet read every one
 # Surat Perintah Kerja follows the same scope, minus operators (bpt/spk.py); its `boleh` is also the PDF's download fence
 # File: Frappe lists every File attached to a readable DocType; an SPK's only for who may read that SPK (spk.kondisi_berkas)
 permission_query_conditions = {
 	"Alokasi Tabung": "bpt.alokasi.kondisi",
 	"Surat Perintah Kerja": "bpt.spk.kondisi",
+	"Downtime Entry": "bpt.peran.kondisi_downtime",
 	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
 	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
 	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file"],
 }
-has_permission = {"Alokasi Tabung": "bpt.alokasi.boleh", "Surat Perintah Kerja": "bpt.spk.boleh"}
+has_permission = {
+	"Alokasi Tabung": "bpt.alokasi.boleh",
+	"Surat Perintah Kerja": "bpt.spk.boleh",
+	"Downtime Entry": "bpt.peran.boleh_downtime",
+}
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
 	"frappe.desk.form.linked_with.get": "bpt.blokir.terhubung",
@@ -137,6 +143,8 @@ doc_events = {
 		"validate": "bpt.peran.jaga_izin",
 		# ubah on on_update (insert and every save, K2), after jaga_izin's refusal
 		"on_update": ["bpt.peran.jaga_izin", "bpt.peran.ubah"],
+		# a Company permission removed in Desk re-scopes its user, once the row is gone
+		"after_delete": "bpt.peran.ubah",
 	},
 	# a Pertamina MOR user's region (User.bpt_mor); validate: no role of the other mode (replikasi/akun.py)
 	# (on_update too: `ignore_validate` skips validate)

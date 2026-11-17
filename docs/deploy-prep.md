@@ -78,10 +78,10 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 
 ## Data and users
 
-- `seed_demo` is DATA CONTOH: 33 sample BPTs (four per MOR, five in MOR 3; demo users only on SMD and MBD) and demo users without passwords (a dev site may give them one shared password with its own site
+- `seed_demo` is DATA CONTOH: 34 sample BPTs (four per MOR, six in MOR 3; demo users only on SMD and MBD), one sample SPBE (TPM) and demo users without passwords (a dev site may give them one shared password with its own site
   config key `bpt_demo_sandi`, never a deployed site; on the demo server `deploy/droplet/akun_demo.py` recreates them as
   `@example.test` with the passwords in `akun-demo.txt`: random, or chosen with `atur-sandi.sh`). Don't run it on a real site, or
-  delete the sample BPTs and the `*.test` users before go-live.
+  delete the sample sites (the 34 BPTs and PT Tampomas Elpiji) and the `*.test` users before go-live.
 - `seed_demo` (and `seed_panjang.py`) also writes sample allocations (`alokasi.contoh`, DATA CONTOH) onto every
   Alokasi Tabung row, including the 106 real BPTs of Pertamina's registered list (`bpt/terdaftar.json`), whose rows
   `alokasi.sinkron` creates on every migrate of every site. On a seeded site, reset `alokasi_harian` and `annealing`
@@ -105,7 +105,7 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     (or Administrator) signs in with its OTP and opens Pengguna › Bengkel (`/desk/bengkel`, System Manager, mode sumber
     only). "Bengkel Baru": pick the PT from Pertamina's registered list (MOR, town and coordinates fill in; a PT not on the
     list: "PT lain (ketik)"), type the abbreviation (2-5 capitals or digits; the BPT code follows it), check the package
-    (Max by default). It makes the Company (no accounting), its gudang, the Plant Floor and the 18 Workstations, with no
+    (Max by default). It makes the Company (no accounting), its gudang, the Plant Floor and the Workstations of its layout (19 by default, `setup._tata`), with no
     sample data (`bpt_data_contoh` 0: no daily stock closing). The wizard then asks for the owner (name, e-mail, a
     temporary password random or typed) and a machine (its name); each secret shows once in a dialog headed "SIMPAN
     SEKARANG, tidak ditampilkan lagi" (Salin; the machine key also Unduh as a file): give the password to the owner and

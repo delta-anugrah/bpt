@@ -12,7 +12,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 | `nginx_bpt.py` | The `smagri.conf` editor `nginx-bpt.sh` calls: replaces only bpt's blocks and proves sawit's bytes are unchanged (`python3 nginx_bpt.py periksa`). |
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
 | `nginx-demo-bpt.sh` | The first demo-bpt block (2026-10-22). Run it once on a first install only, before certbot (Install, HTTPS: `nginx-bpt.sh pasang` refuses without the Let's Encrypt certificate it creates); after certbot every change is `nginx-bpt.sh pasang` (or its other subcommands). |
-| `seed_panjang.py` | seed_demo's steps committed per BPT (30 days pass Frappe's 200,000-write guard otherwise); called by `refresh-demo.sh`. |
+| `seed_panjang.py` | seed_demo's steps committed per site (30 days pass Frappe's 200,000-write guard otherwise); called by `refresh-demo.sh`. |
 | `refresh-demo.sh`, `akun_demo.py`, `atur-sandi.sh` | Fresh sample data and demo logins for the demo day, and chosen passwords for those logins (below). |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
 
@@ -68,7 +68,7 @@ response's `X-Accel-Buffering: no`).
 (as `deploy`, in `~/bpt`) removes bpt's web containers, restores the base backup in `dasar/` and migrates it to the image's version, seeds 30 days (falls back
 to 7 if that fails), recreates the demo logins (`akun_demo.py`: `pertamina@`, `mor3@` and `operator@example.test`,
 passwords in `akun-demo.txt`, chmod 600, with Administrator's: one already in that file is kept, a missing one is
-random) and brings bpt back up. 30 days (≈310,000 retests) took 85 min, 7 days about 20 min. A RAM guard stops the seed
+random) and brings bpt back up. 30 days (≈310,000 retests, with eight BPTs; Ciayu adds ~12 %, Abel's 25 small ones and Ujung Berung more) took 85 min, 7 days about 20 min. A RAM guard stops the seed
 below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at 04:30:
 `nohup setsid bash -c 'sleep $(( $(date -d "tomorrow 04:30" +%s) - $(date +%s) )); ./refresh-demo.sh 30 > refresh.log 2>&1' &`.
 Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted. Chosen passwords instead of
@@ -77,7 +77,7 @@ characters; empty keeps the current one), writes them to `akun-demo.txt` and app
 keeps them. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
-Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`): a full refresh takes about 2.5 h. Each BPT's data
+Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`; 34 and an SPBE since the 2026-11-17 merge, MOR 3 six): a full refresh takes about 2.5 h. Each BPT's data
 ends on the day the seed reaches it, so the script refuses to start from 20:00 on (`PAKSA=1` overrides): start it
 by 17:00, or at 01:00 the night before (unattended, as above with `01:00`).
 
@@ -92,7 +92,7 @@ then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`.
 ### Mesin Demo: live retests during the demo
 
 Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
-contoh** ticked (the default) every sample BPT gets 6 retests a minute (33 BPTs: 198 a minute; about 5 KB of database per
+contoh** ticked (the default) every sample BPT gets 6 retests a minute (34 BPTs: 204 a minute; about 5 KB of database per
 retest, so ~60 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
 20). They are sent one by one, spread over each minute (Semua: each BPT +1 about every 10 s; one BPT at 20: +1 about
 every 3 s). Within a minute BPT Live counts up without a reload (a map copy follows its template BPT, so it counts up too). This needs the scheduler to tick every minute:

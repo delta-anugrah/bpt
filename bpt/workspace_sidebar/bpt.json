@@ -71,7 +71,7 @@
    "icon": "tool",
    "indent": 1,
    "keep_closed": 0,
-   "label": "Mesin",
+   "label": "Stasiun",
    "link_type": "DocType",
    "show_arrow": 0,
    "type": "Section Break"
@@ -110,7 +110,8 @@
    "link_to": "Plant Floor",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "filters": "[[\"Plant Floor\", \"bpt_jenis\", \"=\", \"BPT\"]]"
   },
   {
    "child": 1,
@@ -243,7 +244,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-09 16:20:00.000000",
+ "modified": "2026-11-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "BPT",

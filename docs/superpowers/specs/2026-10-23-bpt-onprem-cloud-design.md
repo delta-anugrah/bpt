@@ -144,13 +144,16 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 | DocType | Field yang dikirim | Sengaja tidak dikirim |
 | --- | --- | --- |
 | Workstation Type | `workstation_type`, `description` | `hour_rate`, `workstation_costs` (biaya) |
-| Plant Floor | `floor_name`, `company` (hanya teks namanya), `bpt_kode`, `bpt_kota`, `bpt_wilayah`, `bpt_target_harian`, `bpt_operator_keliling`, `bpt_data_contoh`, `bpt_lintang`, `bpt_bujur`, `bpt_mor`, `bpt_nonaktif` (bengkel dinonaktifkan, Bengkel Baru 2026-11-06) | `warehouse` (stok) |
-| Workstation | `workstation_name`, `workstation_type`, `plant_floor`, `status`, `production_capacity`, `bpt_stasiun`, `bpt_jumlah_operator`, `bpt_mati_sejak` | `hour_rate`, `workstation_costs`, `working_hours`, `holiday_list`, `warehouse`, `on_status_image`, `off_status_image` (file), `disabled`, `description` (teks bebas), `total_working_hours` |
+| Plant Floor | `floor_name`, `company` (hanya teks namanya), `bpt_kode`, `bpt_jenis` (BPT atau SPBE, Jesse 2026-10-30), `bpt_kota`, `bpt_wilayah`, `bpt_target_harian`, `bpt_operator_keliling`, `bpt_data_contoh`, `bpt_lintang`, `bpt_bujur`, `bpt_mor`, `bpt_nonaktif` (bengkel dinonaktifkan, Bengkel Baru 2026-11-06) | `warehouse` (stok) |
+| Workstation | `workstation_name`, `workstation_type`, `plant_floor`, `status`, `production_capacity`, `bpt_stasiun`, `bpt_kunci` (peran stasiun di twin, Jesse 2026-10-29), `bpt_jumlah_operator`, `bpt_mati_sejak` | `hour_rate`, `workstation_costs`, `working_hours`, `holiday_list`, `warehouse`, `on_status_image`, `off_status_image` (file), `disabled`, `description` (teks bebas), `total_working_hours` |
 | Tabung LPG | `tabung_code`, `kode_pabrikan`, `no_seri`, `tahun_pembuatan`, `berat_tertulis`, `status`, `retest_terakhir`, `bpt_terakhir`, `retest_berikutnya`, `jumlah_retest` | `do_terakhir` (permlevel 1, data DO) |
 | Retest Tabung | semua field operasionalnya (`tabung` sampai `torsi_valve`), lima field `kamera_*` (hasil baca kamera stasiun 12) dan anak `jejak_proses` | `id_mesin` (kunci idempotensi jalur mesin, §6.7; `REPLIKA` `tidak`), `foto_kamera` (file foto panorama; `tidak` sampai ada replikasi foto) |
 | Jejak Proses Tabung (anak) | `idx`, `langkah`, `stasiun`, `waktu`, `sumber`, `hasil`, `status`, `bukti` | - |
 
 - Untuk semua DocType: `name`, `creation`, `modified`, `docstatus`, dan `idx` ikut dikirim.
+- `Plant Floor.bpt_jenis` (BPT atau SPBE, ditambahkan 2026-10-30) ikut dikirim. Layar BPT (BPT Live, peta, Alokasi,
+  Laporan) hanya menampilkan `bpt_jenis` = BPT (`peran.BPT`). Kalau tidak dikirim, salinan mengisi default-nya (BPT),
+  dan SPBE yang tersalin akan muncul sebagai BPT.
 - `owner` dan `modified_by` berisi email user cloud (data pribadi), jadi **tidak** dikirim. Di on-prem keduanya diisi
   user replikasi lokal. `_comments`, `_assign`, `_liked_by`, `_user_tags`, `_seen` juga tidak dikirim.
 - Tidak pernah disalin: User, Has Role, User Permission, Company, Warehouse, Item, semua dokumen stok, Delivery Note,
@@ -497,7 +500,8 @@ API-nya dibangun sekarang dan diuji dengan mesin tiruan.
 - `bpt_buka_semua` tidak berlaku di mode sumber dan salinan: `boot` mengabaikannya dan `_check` gagal kalau diisi.
 - `allow_error_traceback = 0` di semua mode (bawaan Frappe 1, yang menampilkan traceback ke user Desk saat error 500).
 - `enable_telemetry = 0` di semua mode (diatur `ensure_setup`; `replikasi.auth._check` meng-assert-nya): dengan `FRAPPE_SENTRY_DSN` terpasang, telemetri akan mengirim body request dan header gerbang `X-BPT-*`.
-- `setup.ensure_setup`: di mode salinan, loop company dari Plant Floor (`bpt_companies`) hanya untuk company default.
+- `setup._siapkan_perusahaan` (dari `ensure_setup`): di mode salinan, gudang (`stok.ensure_masters`) hanya untuk
+  company default, bukan untuk company tiap Plant Floor BPT.
   Tanpa itu `migrate` on-prem gagal, karena company BPT tidak disalin.
 - `bpt_mode` diisi sebelum `install-app bpt`, karena `after_install` juga menjalankan `ensure_setup`.
 - User hanya Pertamina, Pertamina MOR, dan Admin Pertamina (§7.1). Akun owner atau operator tidak bisa dibuat atau
@@ -833,8 +837,8 @@ Satu baris tiap keputusan, dengan harganya.
 1. `pengiriman._pindah` mengubah status Tabung LPG (Siap Kirim dan Beredar) dengan SQL mentah, tanpa hook dan tanpa
    menaikkan `modified`. Sinkron akan melewatkan pengiriman DO dan pembatalannya. Perbaikan: catat di log perubahan dan
    naikkan `modified`/`modified_by` di UPDATE yang sama (P1). **Sudah:** `modified`/`modified_by` naik (P1) dan `log.catat_banyak` mencatatnya (P2).
-2. `setup.ensure_setup` menyiapkan gudang untuk setiap company yang disebut Plant Floor. Di salinan company itu tidak
-   ada, jadi `migrate` gagal. Perbaikan: mode salinan hanya memproses company default (P3).
+2. `setup._siapkan_perusahaan` (dari `ensure_setup`) menyiapkan gudang untuk setiap company yang disebut Plant Floor
+   BPT. Di salinan company itu tidak ada, jadi `migrate` gagal. Perbaikan: mode salinan hanya memproses company default (P3).
 3. Izin user MOR diperbarui lewat doc_events (`peran.ubah`), yang tidak jalan saat simpan apa adanya. Perbaikan:
    panggil `peran.sinkron()` dan `alokasi.sinkron()` setelah halaman yang mengubah Plant Floor atau Workstation (P3).
 4. `RetestTabung.after_insert` dan Workstation `on_update` punya efek samping (jumlah retest, status, downtime).

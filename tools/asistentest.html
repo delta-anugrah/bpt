@@ -18,7 +18,8 @@ window.frappe = {
     LOG.answersAtRoute.push(document.getElementById('bpt-asisten').shadowRoot.querySelectorAll('.msg.b').length);
     if (s === 'bpt-live') setTimeout(() => { window.bpt = {live: {twin: {perintah: (c) => (LOG.twin.push(c), true)}}}; }, 400); },
   route_options: null,
-  user: {has_role: (r) => P.get('role') !== 'none' && [].concat(r).includes('Paket Max')},  // Frappe takes a role or a list
+  // an owner on Max: the panel needs Paket Max with a BPT role (asisten.bundle.js); Frappe takes a role or a list
+  user: {has_role: (r) => P.get('role') !== 'none' && [].concat(r).some((x) => ['Paket Max', 'Pemilik BPT'].includes(x))},
   utils: {copy_to_clipboard: (t) => LOG.copied.push(t), is_mac: () => P.get('mac') === '1'},
   realtime: {on: (ev, fn) => ev === 'bpt_asisten' && (onRealtime = fn)},
   xcall(method, args, type) {

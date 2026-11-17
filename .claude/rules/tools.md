@@ -26,11 +26,15 @@ ports) or fix the script.
 - `node rec.mjs [t]`: the frames for the 43 s voiceover film, or one still at t seconds. The ffmpeg line that adds the voiceover is in its header.
 - `node spbe_rec.mjs [t …]`: the same for SPBE Live's ~30 s film (`out/spbe_frames/`), or stills at the given seconds.
 - `node twintest.mjs`: tests the built bundle outside Frappe (data mode, escaping, CSS isolation, pause/resume/dispose,
-  `perintah` camera commands). Run `bench build --app bpt` first.
+  `perintah` camera commands), plus station 16 (the seal tape pin, and in the plan view its spot inside the ruang
+  ganti) and a `#peran` mode: records matched by `kunci`, not number (the sandblaster, the uji tekan, Sumedang's seal
+  tape on station 16, a role the twin lacks ignored), with `perintah` still counting by record number. Prints
+  `twintest ok` or `FAIL` and the failures, and sets the exit code. Run `bench build --app bpt` first.
 - `node asisten_desk.mjs`: Asisten BPT end to end in real Desk; needs `bench start` and costs a few Haiku calls.
   - It logs in the way `bench browse` does, with a throwaway session it deletes at the end.
-  - From a list page it asks "Sudah berapa tabung yang lewat stasiun 10 di PT Sumedang Indah hari ini?", then "masuk
-    ke station nya", which must open BPT Live on station 10 (it expects "Sandblast", a 14-station name); a report's
+  - From a list page it asks "Sudah berapa tabung yang lewat stasiun 11 di PT Sumedang Indah hari ini?", then "masuk
+    ke station nya", which must open BPT Live on station 11 (it expects "Sandblast", SMD's 18-station name; 10 before
+    2026-10-29); a report's
     PDF must download through `unduh`; `buka_halaman` must land each jenis (a filtered list, a report with its dates,
     a form) with no dialog; and (2+ BPTs) "Tunjukkan MOR 3" must open the map.
   - It puts back the list and report settings (saved filters) Desk wrote for the user.
@@ -40,12 +44,17 @@ ports) or fix the script.
   Indonesia, a MOR user kept in its MOR, Asisten moves with `bpt`, one BPT → no map, at most 2 WebGL canvases, the transition
   end open, the copy's "Data per" badge through a stubbed `frappe.call` of `bpt.api.status_salinan`: none outside a copy, `?salinan=HH:MM`, `&jeda=25` the warning;
   Bengkel Baru, Abel 2026-11-06: `?nyata=1` adds a real bengkel (`data_contoh` false) named like a registered BPT in other
-  case and spacing, which must be one pin with no dot beside it, while map copies still read Sumedang; `?nyata=hanya`
+  case and spacing, which must be one pin with no dot beside it, while map copies still read a sample BPT; `?nyata=hanya`
   (real bengkels only) must give no map copies; `?nonaktif=<kode>` deactivates that BPT: greyed pin and "Nonaktif" on its
-  card, the badge on its twin only, gone on the map, never on a copy of it). Run `bench build --app bpt` first.
+  card, the badge on its twin only, gone on the map, never on a copy of it). A map copy's twin must show its own 19
+  station names (`namaSendiri`); a MOR 3 copy reads MBD's snapshot as Pertamina, Sumedang's as a MOR 3 user. Sumedang's
+  own twin must pin its 18 stations by role (7 Stamping, 11 Sandblast, 12 Tebal Plat, 13 Cek Bagian Dalam, 15 Pasang
+  Katup, 18 Timbang Akhir). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
-  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3; Pemilik MBD straight into its BPT; Operator
-  SMD; then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
+  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (Sumedang and Ciayu), its search into a map copy (19 stations,
+  no record links) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
+  (7 Stamping, 11 Sandblast, 12 Tebal Plat, 15 Pasang Katup; twin14's built-in names equal SMD's records', so this passes
+  before a reseed too); then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
   `out/peta_desk_*.jpg`.
 - `node spk_desk.mjs`: Surat Perintah Kerja in real Desk on bpt.localhost (mode tunggal; needs `bench start`, migrate,
   seed_demo; bench-made sessions like `bench browse`). A MOR 1 SPK (MBD) is made through bench first; then Pertamina
@@ -56,12 +65,14 @@ ports) or fix the script.
   or sidebar item, its list API and its BPT's PDF answer 403, and `get_open_count` on the Alokasi row (with
   `items` naming SPK) returns no SPK count. Fails on any dialog, console error or 4xx/5xx of its pages. Deletes its SPKs (nomor
   `UJI-SPK-DESK…`), their files and sessions at the end. Stills to `out/spk_*.jpg`.
-- `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate, `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
+- `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate: Pertamina, or Paket Max
+  beside a BPT role, as `asisten._penanya`; its `has_role` stub must answer for both; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), faked voice in and out, mute, `bicara` sent as 0 for a typed question and 1 for a spoken one (only a spoken one is summarized and gets a voice token), a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, "download pdf" after Percakapan baru refused, a spoken "… download pdf" and "download excel" downloading only when the voice ends (`LOG.pemutar`, `bpt.suara.ucapan_unduh` stubbed), BPT Live placement, phone width, map moves to `perintah`, `buka` to
   `route_options` + `set_route` after the answer; `?tts=ok|gagal&tunda=<ms>` stubs `bpt.suara.ucap`: the answer's
   token plays the MP3 instead of the browser's voice, a failed call stays silent with "Suara tidak tersedia saat ini." (MediaSource is off in the stub, so the whole-file path runs; the streamed path and `CADANGAN` are checked only in real Desk) and no error
   shown, mute while the audio loads plays nothing, a typed "pakai suara" answered aloud with the answer held until its audio is ready and "Menyiapkan suara" as the step). Run `bench build --app bpt` first.
-- `node desk_crawl.mjs [user ...]`: every screen each role can reach in real Desk (needs `bench start`; read-only): every
+- `node desk_crawl.mjs [user ...]` (default: Administrator, Pertamina, `mor3` and SMD's and MBD's owners and operators,
+  no SPBE-only user; for an SPBE change pass `operator@tampomas.test pemilik@sumedang.test`): every screen each role can reach in real Desk (needs `bench start`; read-only): every
   sidebar item, Saved Filters, the filter popover, the report view, the first record (every tab, its PDF), the new
   form where the user may create (never saved), every report and its PDF, Pencarian and Pemberitahuan. Fails on any
   API error, error dialog or alert, JS error, server traceback or new Error Log row; the list is in
@@ -159,12 +170,12 @@ ports) or fix the script.
   `frappe.last_response` after Tutup); the owner signs in by QR + OTP with the typed password, changes it, gets no
   Bengkel page and a 403 from `bengkel.daftar`, and makes an operator through `akun_pemilik`; `mesin_tiruan.py` posts one
   retest (`baru 1`; `bpt_mesin` 1 and `bpt_mesin_gerbang` from `gerbang_mesin10`), the cloud holds the Plant Floor
-  (`bpt_data_contoh` 0), 18 Workstations, the linked Alokasi row and the retest, `putaran`, the copy holds them; the
+  (`bpt_data_contoh` 0), 19 Workstations, the linked Alokasi row and the retest, `putaran`, the copy holds them; the
   developer signs in again (password + OTP) and clicks Nonaktifkan: the row reads Nonaktif, owner, operator and machine
   are disabled with no session, the machine's next run fails, `putaran`, the copy's Plant Floor is `bpt_nonaktif` and its
   BPT Live, as a throwaway Admin Pertamina, shows the "Nonaktif" badge on that BPT (still `e2e_bengkel_nonaktif.png`).
   Cleanup (also on failure, and before the run): the accounts, then the bengkel on the copy (flag `bpt_replikasi`,
-  deleted not archived: 18 Workstations would trip the archive brake) and on the cloud (retests, cylinders, machine,
+  deleted not archived: 19 Workstations would trip the archive brake) and on the cloud (retests, cylinders, machine,
   Workstations, Plant Floor, Company and its gudang; the registered PT's Alokasi row put back unlinked), `bpt_mesin` 0,
   the files. Check 12, the SPK push (spec 2026-11-15): Administrator on the copy saves a Surat Perintah Kerja for SMD
   with a private PDF, `putaran` (the row answers `perlu_berkas`, then goes with its file), the copy's `spk_terkirim`
@@ -260,6 +271,6 @@ ports) or fix the script.
   `localhost:8080` keep their own sign-ins); Safari doesn't resolve `*.localhost`.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
-- `python3 port_twin.py`: see `twin.md`.
+- `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`: see `twin.md`.
 - `python3 peta_satelit.py`: rebuilds the map's two satellite textures (`twin.md`). Its downloads (~125 MB) are cached in
   `tools/out/peta_data`, and NOAA's server sometimes answers 503; the script retries.

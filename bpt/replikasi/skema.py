@@ -26,6 +26,7 @@ REPLIKA = {
 			"floor_name",
 			"company",
 			"bpt_kode",
+			"bpt_jenis",  # BPT or SPBE (Jesse 2026-10-30): the copy's BPT screens (peran.BPT) must not take an SPBE for a BPT
 			"bpt_kota",
 			"bpt_wilayah",
 			"bpt_target_harian",
@@ -46,6 +47,7 @@ REPLIKA = {
 			"status",
 			"production_capacity",
 			"bpt_stasiun",
+			"bpt_kunci",  # the station's role: the copy's twin places records by it (Jesse 2026-10-29)
 			"bpt_jumlah_operator",
 			"bpt_mati_sejak",
 		),

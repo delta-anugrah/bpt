@@ -77,13 +77,29 @@ frappe.ui.Sidebar.prototype.set_sidebar_for_page = function () {
 	return set_sidebar_for_page.call(this);
 };
 // A screen in no sidebar the user has (Pelanggan or Company on a full page load, the own User form; System and Users
-// are only for System Managers) got an empty sidebar: fall back to BPT's, or Laporan's on the Pro package (no BPT).
+// are only for System Managers) got an empty sidebar: fall back to BPT's, Laporan's on the Pro package (no BPT), or
+// SPBE's for an SPBE-only owner or operator.
 const set_workspace_sidebar = frappe.ui.Sidebar.prototype.set_workspace_sidebar;
 frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
 	const hasil = set_workspace_sidebar.apply(this, a);
 	const ada = frappe.boot.workspace_sidebar_item || {};
-	if (!this.sidebar_title && (ada.bpt || ada.laporan)) this.setup(ada.bpt ? "BPT" : "Laporan");
+	const ganti = ["BPT", "Laporan", "SPBE"].find((s) => ada[s.toLowerCase()]);
+	if (!this.sidebar_title && ganti) this.setup(ganti);
 	return hasil;
+};
+// Plant Floor's list follows the sidebar it opens under: BPT's lists the BPTs, SPBE's the SPBEs (bpt_jenis, a standard
+// filter). The SPBE tile opens it with only {sidebar}, and the list kept its last filter: a dual owner saw its BPT under
+// SPBE (review 2026-10-31). before_refresh runs on every show; Plant Floor has no list settings of its own.
+frappe.listview_settings["Plant Floor"] = {
+	onload(lv) {
+		const before_refresh = lv.before_refresh;
+		lv.before_refresh = function (...a) {
+			return Promise.resolve(before_refresh.apply(this, a)).then(() => {
+				const jenis = frappe.app.sidebar?.sidebar_title, f = this.page.fields_dict.bpt_jenis;
+				if (["BPT", "SPBE"].includes(jenis) && f && f.get_value() !== jenis) return f.set_value(jenis);
+			});
+		};
+	},
 };
 // A list's late refresh sets route_options to null after the next route is parsed, and the Sidebar's own "change"
 // handler reads route_options.sidebar unguarded. Registered before the Sidebar exists, so this one runs first.

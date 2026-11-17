@@ -1,17 +1,23 @@
 // Loaded on demand by the BPT Live page (frappe.require("bpt_live.bundle.js")); three.js is bundled from this app's node_modules.
 import { mount } from "./bpt_live/twin.js";
 import { mount as mount14 } from "./bpt_live/twin14.js";
+import { mount as mountCym } from "./bpt_live/twin_cym.js";
+import { mount as mountUjb } from "./bpt_live/twin_ujb.js";
 import { mountPeta, lipat } from "./bpt_live/peta.js";
 
 frappe.provide("bpt.live");
-// BPTs that keep the 14-station twin (tools/port_twin14.py), by BPT code; the rest get the 18-station one (Jesse 2026-10-21)
-const TWIN_14 = new Set(["SMD"]);
+// BPTs with a twin of their own, by BPT code: Sumedang's (tools/port_twin14.py, Jesse 2026-10-21), PT CIAYUMAJAKUNING GAS's
+// (CMG) from Jesse's drawing of BPT Ciayu (tools/port_twin_cym.py, 2026-11-03), Ujung Berung's static one from its scan
+// (tools/port_twin_ujb.py, 2026-11-17); the rest get the default (19-station) one
+const TWIN_SENDIRI = { SMD: mount14, CMG: mountCym, UJB: mountUjb };
 // Pertamina's list of registered BPTs is Pertamina's view of its network: bpt.api.peta sends it only to its roles (and
 // System Managers; a MOR user only its MOR's rows), never in this bundle, which anyone can download (audit 2026-10-26)
 // Map copies (Jesse 2026-10-22): a registered BPT with coordinates and no records of its own is a site too, a copy of its
 // MOR's real BPT (the template) with the numbers scaled by a factor fixed per name (0.55-1.45) and the pass rate moved by up
 // to 0.6 points. No records: only the map and the twin know them (not the Asisten, Laporan or lists), and nothing in a
-// copy's twin links to the template's records. `maya` holds the template's name.
+// copy's twin links to the template's records. `maya` holds the template's name. A copy gets the default (19-station) twin, so
+// its template is a sample BPT (data_contoh) on that twin (not in TWIN_SENDIRI), its MOR's if it has one (Jesse 2026-10-29);
+// failing that one on a twin of its own, whose stations go on the default twin by role (salin).
 const acak = (nama) => [...nama].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261022) >>> 0;
 const faktor = (nama) => 0.55 + ((acak(nama) % 1000) / 1000) * 0.9;
 function skala(k = {}, nama) {
@@ -48,7 +54,10 @@ function denganSalinan(real, mor, terdaftar = []) {
 	const salinan = terdaftar
 		.filter((t) => t.lat != null && t.lon != null && (!mor || t.mor === +mor) && !ada.has(lipat(t.nama)))
 		.flatMap((t) => {
-			const pola = real.find((s) => s.data_contoh && +s.mor === t.mor) || real.find((s) => s.data_contoh);
+			// a sample BPT only (Abel: a real bengkel's figures never stand in for a copy's)
+			const contoh = real.filter((s) => s.data_contoh);
+			const pola = contoh.find((s) => +s.mor === t.mor && !TWIN_SENDIRI[s.kode]) || contoh.find((s) => !TWIN_SENDIRI[s.kode])
+				|| contoh.find((s) => +s.mor === t.mor) || contoh[0];
 			return pola ? [{ name: t.nama, kode: kodeDari(t.nama, pakai), area: t.kota, mor: t.mor, lintang: t.lat, bujur: t.lon,
 				date_label: pola.date_label, data_contoh: pola.data_contoh, otomasi: t.otomasi || "", kpis: skala(pola.kpis, t.nama), maya: pola.name }] : [];
 		});
@@ -58,8 +67,9 @@ function denganSalinan(real, mor, terdaftar = []) {
 const salin = (snap, s) => ({
 	...snap,
 	plant: { ...snap.plant, name: s.name, kode: s.kode, area: s.area },
-	// the stations run: the template's live faults are its own, not every copy's
-	stations: (snap.stations || []).map((st) => ({ ...st, workstation: null, status: "Production", berhenti_sejak: null })),
+	// only each station's number and role (kunci): the twin keeps its own §7 names, modes and operators, not the template's
+	// (Sumedang's 14 would name the sandblaster "Seal Tape Katup"), and they run: the template's live faults are its own
+	stations: (snap.stations || []).map(({ no, kunci }) => ({ no, kunci, status: "Production" })),
 	kpis: skala(snap.kpis, s.name),
 	per_station: Object.fromEntries(Object.entries(snap.per_station || {}).map(([n, v]) => [n, Math.round(v * faktor(s.name))])),
 	recent: [],
@@ -123,7 +133,7 @@ const AWAN_CSS = `:host{position:absolute;inset:0;pointer-events:none;overflow:h
   font:700 12px var(--font-stack, Inter, system-ui, sans-serif);letter-spacing:.04em;box-shadow:0 6px 24px rgba(20,40,90,.16),0 1px 3px rgba(20,40,90,.1);
   pointer-events:none;transition:opacity .2s}
 .awan.tutup ~ .nonaktif,.awan.lewat ~ .nonaktif{opacity:0}
-/* station 12's camera (bpt/kamera.py, Abel 2026-11-15): the newest panorama and what the AI read, bottom centre */
+/* the weighing station's camera (bpt/kamera.py, Abel 2026-11-15): the newest panorama and what the AI read, bottom centre */
 .kamera{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(600px,calc(100% - 32px));background:#fff;color:#0f1b33;
   border-radius:14px;box-shadow:0 10px 32px rgba(20,40,90,.2),0 1px 3px rgba(20,40,90,.1);pointer-events:auto;transition:opacity .2s;overflow:hidden}
 .awan.tutup ~ .kamera,.awan.lewat ~ .kamera{opacity:0}
@@ -258,7 +268,8 @@ bpt.live.halaman = (host) => {
 		r.append(d);
 	};
 
-	// station 12's camera card (snapshot.kamera, bpt/kamera.py): the newest panorama large, the others as thumbnails.
+	// the weighing station's camera card (snapshot.kamera, bpt/kamera.py; station 12 on the default layout): the newest
+	// panorama large, the others as thumbnails.
 	// Every value through textContent; the image URL only from the snapshot (a private file Frappe serves to who may read
 	// the retest). Hidden until a BPT has a camera photo; kept folded or open across refreshes.
 	let kameraPilih = null, kameraLipat = false;
@@ -269,7 +280,7 @@ bpt.live.halaman = (host) => {
 		if (!k) {
 			k = document.createElement("div");
 			k.className = "kamera";
-			k.innerHTML = `<div class="kep"><span class="titik"></span><span>KAMERA STASIUN 12 · PERTA PAS</span><span class="n"></span></div>
+			k.innerHTML = `<div class="kep"><span class="titik"></span><span>KAMERA PENIMBANGAN · PERTA PAS</span><span class="n"></span></div>
 				<div class="isi"><div class="gulir" title="Klik untuk memperbesar"><img class="foto" alt="Foto panorama tabung"></div><div class="ket"><div><div class="lbl">No. Seri (AI Kamera)</div><div class="seri"></div></div>
 				<span class="chip"></span><div class="lbl prod"></div></div><div class="bawah"><span class="thumbs"></span>
 				<button type="button" class="buka">Buka retest</button></div></div>`;
@@ -358,8 +369,8 @@ bpt.live.halaman = (host) => {
 			kosong("");
 			// each BPT's simulated cylinders move their own way (seed from its name); scrolling out past the limit opens the map
 			const seed = [...pf].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261013);
-			// a copy gets the 18-station twin whatever its initials spell
-			twin = (!salinan && TWIN_14.has(snapshot.plant.kode) ? mount14 : mount)(host, { ...opsi, snapshot, seed, onPeta: sites.length >= 2 ? keMap : undefined });   // its own intro is the dive from high above
+			// a copy gets the default (19-station) twin whatever its initials spell
+			twin = ((!salinan && TWIN_SENDIRI[snapshot.plant.kode]) || mount)(host, { ...opsi, snapshot, seed, onPeta: sites.length >= 2 ? keMap : undefined });   // its own intro is the dive from high above
 			twin.pause();     // ...held under the logo, so the dive in starts the moment the logo goes
 			geser();
 			tandaNonaktif(!salinan && !!sites.find((s) => s.name === pf)?.nonaktif);

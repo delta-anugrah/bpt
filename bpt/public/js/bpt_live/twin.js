@@ -164,7 +164,9 @@ export function mount(host, opts = {}) {
   let DAY_TARGET = 2000;
 
   // The 18 steps of Panduan BPT 2025 §7 (p.59-67) in that order, as in bpt-overhaul/research/standard_relayout.md and the ERP's
-  // Jejak Proses (gtm-os/rbs_03_jejak.py). Index = station number. key: stable role id; xy: plan point; path: the conveyor it stands
+  // Jejak Proses (gtm-os/rbs_03_jejak.py), plus seal tape split out of §7.18 Pasangan Valve as its own station 16, in the ruang
+  // ganti, as at PT Sumedang Indah (Jesse 2026-10-29): 19 stations.
+  // Index = station number. key: stable role id; xy: plan point; path: the conveyor it stands
   // on (none = off the line); ops: operators there; ring: floor ring radius (≥ 2 = a room, outline only); src: the ERP's data source.
   const ST = [
     {gone: true},                                                    // no station 0; kept so index = station number
@@ -183,13 +185,14 @@ export function mount(host, opts = {}) {
     {key: 'las', n: 'Penambahan Plat Balancer', auto: false, ops: 3, xy: [-14.6, 8.6], dwell: 1.4, ring: 2.1, src: 'Stasiun las · timbang ulang · 2 juru las + 1 operator troli'},
     {key: 'stamp', n: 'Stamping / Pemarkaan', auto: false, ops: 1, xy: [-9.0, 11.4], path: 'OK', dwell: .6, ring: .6, src: 'Alat stamping · foto'},
     {key: 'cat', n: 'Pengecatan dan Penyablonan Tabung', auto: false, ops: 3, xy: [2.6, 12.0], path: 'C', dwell: 1.4, ring: .95, src: 'Booth cat · konveyor gantung'},
-    {key: 'pasang', n: 'Pasangan Valve', auto: true, ops: 1, xy: [4.0, 5.6], path: 'F', dwell: .8, ring: .9, src: 'Mesin pasang valve · torsi meter'},
+    {key: 'seal', n: 'Seal Tape Valve', auto: false, ops: 2, xy: [14.45, 2.9], dwell: .6, ring: 2, src: '2 mesin seal tape · ruang ganti'},
+    {key: 'pasang', n: 'Pasangan Valve', auto: true, ops: 0, xy: [4.0, 5.6], path: 'F', dwell: .8, ring: .9, src: 'Mesin pasang valve · torsi meter'},
     {key: 'leak2', n: 'Leakage Test Akhir', auto: true, ops: 0, xy: [4.0, 2.0], path: 'F', dwell: 1, ring: 1, src: 'Bak test · sensor tekanan'},
     {key: 'akhir', n: 'Penimbangan Akhir · Uji Kualitas Cat', auto: true, ops: 1, xy: [6.4, -4.2], path: 'F', dwell: .8, ring: .7, src: 'Timbangan inline · coating thickness tester'},
   ];
   const K = Object.fromEntries(ST.flatMap((s, i) => s.key ? [[s.key, i]] : []));   // role -> station number
   let OPERATORS = ST.reduce((a, s) => a + (s.ops || 0), 0);
-  console.assert(ST.length === 19 && Object.keys(K).length === 18, '18 stations');
+  console.assert(ST.length === 20 && Object.keys(K).length === 19, '19 stations');
   const PARAMS = {
     bongkar: [['Alat', 'Troli tangan (§5.23)'], ['Dok', 'Masuk & keluar · lantai setinggi bak truk, 110 cm (§8.1)']],
     seleksi: [['Dicatat', 'Nomor seri + timbang awal (Tabel 4.2 #2)'], ['Kelas', 'R1–R4 (§7.3)']],
@@ -209,7 +212,9 @@ export function mount(host, opts = {}) {
       ['Angkut', 'Operator + troli, masuk & keluar']],
     stamp: [['Masa uji', '+5 tahun dari stempel terakhir (§7.15)'], ['Alat', 'Stamping manual (§5.13)']],
     cat: [['Booth', 'Tirai air · konveyor gantung (§5.3)'], ['Tebal cat', '≥ 40 µm (Tabel 4.2 #16)'], ['Sablon', 'Logo PERTAMINA · neck ring merah · inisial BPT 8 × 8 cm (§7.17)']],
-    pasang: [['Torsi', '11 Nm (Tabel 4.2 #19)'], ['Seal tape', 'Valve tirus · sisa 3–4 ulir (§7.18)'], ['Valve', `Dari peti OK stasiun ${K.vtest}`]],
+    seal: [['Mesin', '2 mesin seal tape (meja kecil)'], ['Seal tape', 'Valve tirus · sisa 3–4 ulir (§7.18)'], ['Lokasi', 'Ruang ganti (bersama loker)'],
+      ['Valve', `Dari peti OK stasiun ${K.vtest} → stasiun ${K.pasang}`]],
+    pasang: [['Torsi', '11 Nm (Tabel 4.2 #19)'], ['Valve', `Sudah diseal tape di stasiun ${K.seal}`]],
     leak2: [['Tekanan', '8 kg/cm² · terendam di bak test (§7.19)'], ['Dicek', 'Valve, las neck ring, las body']],
     akhir: [['Berat', 'Sesuai spesifikasi tabung (Tabel 4.2 #21 p.28)'], ['Rentang lolos', '4,950–5,050 kg (aturan RBS)'],
       ['Uji kualitas cat', 'Sampel per SNI 1452 · cross cut (Tabel 4.2 #22 p.28, Lampiran 1.1 p.89)'], ['Tebal cat', '≥ 40 µm (Tabel 4.2 #16 p.27)'], ['Lalu', `Dimuat ke truk (stasiun ${K.bongkar})`]],
@@ -230,7 +235,8 @@ export function mount(host, opts = {}) {
     las: (c, n) => `${n} plat · ${kg(finalW(c))} kg`,
     stamp: () => `Masa uji s.d. ${DUE}`,
     cat: c => `${c.thick} µm (≥ 40)${c.sablon ? ' · sablon · neck ring merah' : ''}`,   // thickness at the booth; sablon + red neck ring at the sablon spot
-    pasang: () => 'Torsi 11 Nm · seal tape',
+    seal: () => 'Seal tape · valve tirus · sisa 3–4 ulir',
+    pasang: () => 'Torsi 11 Nm',
     leak2: () => '8 kg/cm² · tanpa bocor',
     akhir: c => `${kg(finalW(c))} kg · cat ${c.thick} µm`,
   };
@@ -240,9 +246,17 @@ export function mount(host, opts = {}) {
   const DOWN = {Off: {txt: 'Mati', col: '#9aa3ad'}, Problem: {txt: 'Gangguan', col: '#ff6b6b'}, Maintenance: {txt: 'Perawatan', col: '#f6a24a'}, Setup: {txt: 'Persiapan', col: '#7fb0ff'}};
   function applyData(snap) {
     data = snap;
+    // a record goes to the twin station of its role (kunci, Workstation.bpt_kunci), not of its number: a BPT may hold another
+    // layout's stations (PT Sumedang Indah's 14, a map copy of it), where number 9 is Seal Tape Katup, not the sandblaster.
+    // A role this twin doesn't have is left out; a record without kunci (older server) keeps the old rule, by number. no is
+    // kept for what is keyed by the record's number (per_station, Asisten's stasiun); a field the record leaves out (a map
+    // copy's name, mode, operators) keeps the twin's own
     for (const w of snap.stations || []) {
-      const st = ST[w.no]; if (!st || st.gone) continue;
-      Object.assign(st, {n: w.name, auto: w.auto, ops: w.operators, down: DOWN[w.status] || null, ws: w.workstation});
+      const st = ST[w.kunci ? ST.findIndex(s => s.key === w.kunci) : w.no]; if (!st || st.gone) continue;
+      Object.assign(st, {no: w.no, down: DOWN[w.status] || null, ws: w.workstation});
+      if (w.name) st.n = w.name;
+      if (w.auto != null) st.auto = w.auto;
+      if (w.operators != null) st.ops = w.operators;
     }
     const p = snap.plant || {};
     Object.assign(PLANT, {name: p.name || PLANT.name, code: p.kode || PLANT.code, area: p.area || PLANT.area});
@@ -434,8 +448,25 @@ export function mount(host, opts = {}) {
     img.src = ASSET + 'board_bpt.png';
     return t;
   }
+  function papanTruk() {                               // the truck board's lower three lines (name, NIR, address) for this BPT
+    const cv = Object.assign(document.createElement('canvas'), {width: 2800, height: 700}), g = cv.getContext('2d');   // 10 px/cm
+    const t = Object.assign(new THREE.CanvasTexture(cv), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
+    const img = new Image();
+    img.onload = () => {
+      // make_sign.py: green panel x 60-220 cm, these lines Arial Narrow at x 66 cm, cap 5 cm (70 px), cap tops 36/46.5/57 cm
+      g.drawImage(img, 0, 0, 2800, 700); g.fillStyle = '#c1d137'; g.fillRect(605, 335, 1590, 360);
+      g.fillStyle = '#000';
+      const line = (txt, y) => { let f = 70; do g.font = `400 ${f--}px "Arial Narrow", Arial, sans-serif`; while (g.measureText(txt).width > 1480 && f > 20); g.fillText(txt, 660, y); };
+      line(PLANT.name.toUpperCase().replace(/^PT /, 'PT. '), 410);
+      line('NIR : X.X.XXXXXX', 515);
+      line(`Jl. ........................................  ${PLANT.area.split(',')[0]}`, 620);
+      t.needsUpdate = true;
+    };
+    img.src = ASSET + 'truck_board_pso.png';
+    return t;
+  }
   const tex = src => Object.assign(new THREE.TextureLoader().load(ASSET + src), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
-  const TEX = {bpt: data ? papan() : tex('board_bpt.png'), safety: tex('board_safety.png'), apar: tex('apar_sign.png'), pso: tex('truck_board_pso.png'), flam: tex('flammable.png')};
+  const TEX = {bpt: data ? papan() : tex('board_bpt.png'), safety: tex('board_safety.png'), apar: tex('apar_sign.png'), pso: data ? papanTruk() : tex('truck_board_pso.png'), flam: tex('flammable.png')};
   // an image board w x h centred on pos, facing yaw (0 = plan south), on a backing plate (none: the image is all there is)
   function board(parent, t, w, h, pos, yaw, back) {
     const g = new THREE.Group(), p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: t, alphaTest: .5}));
@@ -531,7 +562,7 @@ export function mount(host, opts = {}) {
       this.doneLive = 0; this.afkirLive = 0;
       this.count = ST.map(() => 0); this.hist = ST.map(() => []); this.recentAfkir = [];
       this.cyl = []; this.slots = new Array(MAX).fill(null); this.cage = []; this.cageN = 0;
-      this.bench = {q: [], cur: null}; this.hookT = 0;
+      this.bench = {q: [], cur: null}; this.hookT = 0; this.sealT = 0;
       this.buildShell(); this.buildLine();
       this.trucks = [new Truck(this, 'in'), new Truck(this, 'out')];
       this.pick.push(...this.trucks.map(t => t.g));
@@ -598,9 +629,9 @@ export function mount(host, opts = {}) {
       const walk = (x0, y0, x1, y1) => { const a = P0(x0, y0), b = P0(x1, y1); box(Math.abs(b.x - a.x) + .08, .012, Math.abs(b.z - a.z) + .08, mat.green, (a.x + b.x) / 2, 0, (a.z + b.z) / 2, g).castShadow = false; };
       walk(-10.95, 7.0, -10.95, 12.85); walk(-12.0, 8.8, -12.0, 12.85);          // troli walkway beside the OK lane
       walk(9.0, -4.7, 9.0, 9.4); walk(10.4, -4.7, 10.4, 9.4);                      // east aisle
-      // ruang ganti (east annex middle): lockers on the east wall, two benches, helmet shelf
+      // ruang ganti (east annex middle): lockers on the east wall, helmet shelf; shared with the seal tape station (its two machines
+      // stand where the room's two sitting benches were, Jesse 2026-10-29), the way in from the door (y 2.0..3.4) kept clear
       for (let i = 0; i < 11; i++) { const p = P0(16.75, -.2 + i * .58); box(.5, 1.9, .55, i % 2 ? mat.locker : mat.locker2, p.x, 0, p.z, g); }
-      for (const y of [.8, 4.6]) { const p = P0(14.6, y); box(.4, .45, 2.4, mat.bench, p.x, 0, p.z, g); }
       { const p = P0(12.65, 5.4); box(.3, .05, 1.6, mat.steel, p.x, 1.3, p.z, g);
         for (let i = 0; i < 3; i++) { const h = new THREE.Mesh(new THREE.SphereGeometry(.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat.orange); h.position.copy(P0(12.65, 4.85 + i * .45)).setY(1.35); g.add(h); } }
       // kompresor room
@@ -828,11 +859,21 @@ export function mount(host, opts = {}) {
           man(4.6, 9.05);                                                             // sablon; also lifts them off the hook
           top = 3.9; break;
         }
-        case 'pasang':                               // second valve fitting machine, torque readout 11 Nm (Tabel 4.2 #19); seal-tape bench beside it (§7.18)
-          top = valveMachine(); box(.05, .22, .32, mat.screen, -.64, 1.55, 0, g);
-          P(2.9, 5.6, .6, .78, 1.0, mat.steel);
-          for (let i = 0; i < 3; i++) PC(2.9, 5.3 + i * .14, .06, .05, mat.white, .78);   // PTFE tape rolls
-          man(2.3, 5.6); break;
+        case 'seal': {                               // seal tape on tapered valves (§7.18), in the ruang ganti: 2 small bench machines as at PT Sumedang Indah
+          const cab = M('#2b2f38'), tape = M('#1f6fe0');
+          for (const y of [1.0, 4.8]) {                // where the room's benches were, either side of the way in from the door
+            const b = local(14.6, y);
+            box(1.2, .78, .7, mat.steel, b.x, 0, b.z, g);                                  // bench
+            box(.6, .5, .5, cab, b.x - .1, .78, b.z, g);                                   // machine cabinet
+            box(.3, .22, .03, mat.screen, b.x - .1, 1.05, b.z + .27, g);                   // touchscreen on the operator's (south) side
+            for (let i = 0; i < 3; i++) cyl(.07, .05, tape, b.x + .42 - i * .12, .785, b.z + .22, g);   // PTFE spools
+            for (let i = 0; i < 4; i++) cyl(.028, .08, mat.brass, b.x - .45 + i * .07, .78, b.z + .2, g);   // valves from the vtest OK crate
+            man(14.6, y - .85).rotation.y = Math.PI / 2;                                   // faces north, at the machine
+          }
+          top = 2.0; break;
+        }
+        case 'pasang':                               // second valve fitting machine, torque readout 11 Nm (Tabel 4.2 #19); its valves come seal-taped (station 'seal')
+          top = valveMachine(); box(.05, .22, .32, mat.screen, -.64, 1.55, 0, g); break;
         case 'akhir': {                              // inline scale with LCD (Tabel 4.2 #21) + coating thickness check by an operator beside the run (#22)
           box(.62, .04, .62, mat.steel, 0, BELT - .04, 0, g);
           box(.06, 1.15, .06, mat.dark, -.55, 0, 0, g); box(.08, .22, .34, mat.dark, -.55, 1.15, 0, g);
@@ -919,6 +960,7 @@ export function mount(host, opts = {}) {
         e.h = hasil(c, K.cat); if (r) r.h = e.h; return;
       }
       const k = st.k, key = ST[k].key;
+      if (key === 'pasang' && !c.log[K.seal]) { this.log(c, K.seal); this.sealT = 1.2; }   // its valve comes from the seal tape benches (ruang ganti)
       c.at = k; c.wait = ST[k].dwell; this.log(c, k);
       if (key === 'valve') this.bench.q.push(c);                          // its valve goes to the Test Valve Awal bench (benchStep)
       else if (key === 'hydro' && c.exp > 10) { this.hydroAfkir++; this.afkirLive++; c.after = () => this.place(c, 'afkirH', 0); }   // straight off at the hydro station
@@ -980,7 +1022,7 @@ export function mount(host, opts = {}) {
           if (c.d >= leg.to - 1e-6) this.legEnd(c);
         }
       }
-      this.porterStep(dt); this.gudangStep(dt); this.benchStep(dt);
+      this.porterStep(dt); this.gudangStep(dt); this.benchStep(dt); this.sealT -= dt * this.speed;
       // a painter hooks the front cylinder of the OK lane onto the chain whenever there is a gap
       this.hookT -= dt * this.speed;
       if (this.hookT <= 0 && this.clear('C', 0)) {
@@ -1078,6 +1120,7 @@ export function mount(host, opts = {}) {
       const key = ST[k].key;
       if (key === 'bongkar') { const t = this.trucks[0], dock = t.st === 'dock'; return {busy: dock && t.n > 0, cur: null, queue: dock ? t.n : 0}; }
       if (key === 'vtest') return {busy: !!this.bench.cur, cur: this.bench.cur?.c, queue: this.bench.q.length};
+      if (key === 'seal') return {busy: this.sealT > 0, cur: null, queue: 0};
       if (key === 'las') {
         const t = this.gd.tables.filter(Boolean);
         return {busy: !!t.length, cur: t[0], queue: this.gd.antre.length + this.porter.load.filter(c => !c.welded && plates(c.w0) > 0).length + this.cyl.filter(c => c.s === 'move' && c.route[c.leg].p === 'PLAT').length};
@@ -1141,7 +1184,7 @@ export function mount(host, opts = {}) {
     label('⤓', COL.manual, 'Turun gantungan', UNHOOK.clone().setY(1.9), `Tabung diturunkan dari konveyor gantung (cat) ke konveyor lantai menuju ${ST[K.pasang].n} (stasiun ${K.pasang})`);
     label('✎', COL.manual, 'Sablon · neck ring merah', B(5.2, 9.3, 1.6), `Sablon logo PERTAMINA dan inisial BPT, neck ring dicat merah (bagian dari stasiun ${K.cat})`);
     label('⚙', '#f6e7a6', 'Kompresor', B(15.0, -2.6, 1.9), 'Ruang kompresor: udara tekan untuk mesin uji dan konveyor');
-    label('⌂', '#e3e9f2', 'Ruang Ganti', B(14.7, 3.0, 2.3), 'Ruang ganti operator: loker, bangku, rak helm');
+    label('⌂', '#e3e9f2', 'Ruang Ganti', B(14.7, 6.0, 2.3), `Ruang ganti operator: loker, rak helm; juga ${ST[K.seal].n} (stasiun ${K.seal})`);
     label('↓', '#dbe7fb', 'Masuk · dari SPBE', B(-.4, -5, 1.7), `Pintu masuk: tabung dibongkar dari truk SPBE dengan troli ke lini A (stasiun ${K.bongkar})`);
     label('↑', '#dbe7fb', 'Keluar · ke SPBE', B(6.4, -5, 1.7), `Pintu keluar: tabung lolos penimbangan akhir dimuat ke truk (stasiun ${K.bongkar})`);
     s.trucks.forEach(t => { const tv = V(0, 0, 0); t.pin = pin(`<span class="n" style="background:#dbe7fb">⛟</span><span class="t">${t.out ? 'Truk keluar' : 'Truk masuk'} · ${t.plate}</span>`, '', () => tv.copy(t.g.position).setY(3.3), () => select({type: 'truck', t})); t.pin.truck = t; });
@@ -1229,7 +1272,7 @@ export function mount(host, opts = {}) {
     return `<div class="ph"><div class="ic" style="background:${st.auto ? COL.auto : COL.manual};color:#0f1b33">${k}</div><div><div class="ey">Stasiun ${k} · ${st.auto ? 'Otomatis' : 'Manual'}</div><h3>${esc(st.n)}</h3><div class="mut">${st.src}</div></div><button class="x" data-close>×</button></div>
     <div class="chips"><span class="chip ${st.auto ? 'auto' : 'man'}">${st.auto ? 'Auto' : 'Manual'}</span>${st.down ? `<span class="chip bad">${st.down.txt}</span>` : `<span class="chip ${ss.held ? 'warn' : ss.busy ? 'ok' : ''}">${ss.held ? 'Tertahan' : ss.busy ? 'Memproses' : 'Siap'}</span>`}${st.cam ? `<span class="chip rec">${st.cam} merekam</span>` : ''}${st.ops ? `<span class="chip">${st.ops} operator · Shift A</span>` : ''}</div>
     <div class="grid">
-      <div class="st"><small>Diproses hari ini</small><b>${num(data ? data.per_station?.[k] || 0 : s.processed(k))}</b></div>
+      <div class="st"><small>Diproses hari ini</small><b>${num(data ? data.per_station?.[st.no] || 0 : s.processed(k))}</b></div>
       <div class="st"><small>Antrian</small><b>${ss.queue}</b></div>
       <div class="st" style="grid-column:1/-1"><small>Di stasiun</small><b style="font-size:13px">${ss.cur ? `<span class="li" data-cyl="${ss.cur.id}" style="padding:0">${ss.cur.id}</span>` : '—'}</b></div>
     </div>${rows}${lanes}${st.ws ? `<div class="li" data-open="Workstation|${esc(st.ws)}">Buka workstation di PERTA PAS →</div>` : ''}
@@ -1391,11 +1434,11 @@ export function mount(host, opts = {}) {
   return {
     update(snap) { applyData(snap); fillHeader(); buildPins(); refreshUI(true); },
     // Asisten BPT moves the camera with this (bpt/asisten.py kendali_twin): the same moves as a pin tap and the buttons.
-    // {aksi: 'stasiun', stasiun: 1..18} | {aksi: 'zoom_masuk' | 'zoom_keluar', kali: 1..5} | {aksi: 'awal' | 'denah'}
+    // {aksi: 'stasiun', stasiun: 1..19} | {aksi: 'zoom_masuk' | 'zoom_keluar', kali: 1..5} | {aksi: 'awal' | 'denah'}
     perintah({aksi, stasiun, kali} = {}) {
       const n = Math.min(Math.max(Math.round(+kali) || 1, 1), 5);
       if (aksi === 'stasiun') {
-        const k = +stasiun;
+        const no = +stasiun, k = data ? ST.findIndex(s => s.no === no) : no;   // the Asisten counts records (bpt_stasiun): the station that record matched
         if (!Number.isInteger(k) || !ST[k] || ST[k].gone) return false;
         select({type: 'station', k});
         return true;

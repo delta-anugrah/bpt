@@ -111,7 +111,7 @@ def sinkron() -> int:
 	# `nonaktif` follows its Plant Floor's `bpt_nonaktif` (Abel 2026-11-06): not a figure, so cek_tulis lets it change on
 	# the cloud, and not replicated (each side derives it from its own Plant Floor)
 	for pf in frappe.get_all(
-		"Plant Floor", filters={"bpt_kode": ("is", "set")}, fields=["name", "bpt_mor", "bpt_nonaktif"], order_by="creation"
+		"Plant Floor", filters=peran.BPT, fields=["name", "bpt_mor", "bpt_nonaktif"], order_by="creation"
 	):
 		nama, na = per_pf.get(pf.name) or ada.get(lipat_nama(pf.name)), int(bool(pf.bpt_nonaktif))
 		if not nama:
@@ -183,9 +183,12 @@ def baca_saja_cloud() -> None:
 
 def contoh() -> str:
 	"""Sample allocations (DATA CONTOH, Jesse 2026-10-22), fixed per BPT name so a rerun gives the same figures. A BPT with
-	records gets about 5 % above its latest day's volume (api._hari), rounded to 50, and no annealing (its sample retests
-	have no R4, which needs one); a registered BPT gets 800-1,800 tabung a day in steps of 50 and annealing about one in
-	three. Overwrites whatever is there: `bench --site bpt.localhost execute bpt.alokasi.contoh`, or setup.seed_demo."""
+	records gets about 5 % above its latest day's volume (api._hari), rounded to 50, and annealing where it has an
+	annealing station (Workstation bpt_kunci "anneal", Ciayu; only there are sample retests R4, Jesse 2026-11-03); a
+	registered BPT gets 800-1,800 tabung a day in steps of 50 and annealing about one in three. A row a person edited
+	(modified_by isn't Administrator) keeps its figures: seed_demo wiped Pertamina's edits of PT ADAM JAYA ABADI and PT
+	SAMUDERA INDONESIA TERBARU on 2026-10-30. Overwrites the rest: `bench --site bpt.localhost execute
+	bpt.alokasi.contoh`, or setup.seed_demo."""
 	from bpt.api import _hari
 	from bpt.replikasi import mode
 
@@ -193,10 +196,14 @@ def contoh() -> str:
 		frappe.throw(
 			"Alokasi contoh tidak jalan di mode sumber: angkanya dari salinan on-prem.", frappe.ValidationError
 		)
-	for r in frappe.get_all(DT, fields=["name", "plant_floor"]):
+	anneal = set(frappe.get_all("Workstation", filters={"bpt_kunci": "anneal"}, pluck="plant_floor"))
+	for r in frappe.get_all(DT, fields=["name", "plant_floor", "modified_by"]):
+		if r.modified_by != "Administrator":
+			continue
 		h = int(hashlib.md5(r.name.encode()).hexdigest(), 16)
 		if r.plant_floor:
-			alokasi, annealing = round((_hari(r.plant_floor)[2]["processed"] or 1200) * 1.05 / 50) * 50, 0
+			alokasi = round((_hari(r.plant_floor)[2]["processed"] or 1200) * 1.05 / 50) * 50
+			annealing = int(r.plant_floor in anneal)
 		else:
 			alokasi, annealing = 800 + h % 21 * 50, int(h >> 8 & 0xFF < 85)
 		frappe.db.set_value(DT, r.name, {"alokasi_harian": alokasi, "annealing": annealing}, update_modified=False)

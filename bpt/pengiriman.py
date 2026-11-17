@@ -134,7 +134,7 @@ def isi(qty: int, company: str) -> list[dict]:
 def _cek_tanpa_contoh():
 	"""A real bengkel (`bpt_data_contoh` 0) is not in the daily stock closing (Bengkel Baru, Abel 2026-11-06). Writes
 	inside the caller's transaction; `_check` rolls it back."""
-	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": ("is", "set"), "bpt_data_contoh": 1})
+	pf = frappe.db.get_value("Plant Floor", peran.BPT | {"bpt_data_contoh": 1})
 	assert pf, "run bpt.setup.seed_demo first"
 	assert pf in stok.bpt_tutup(), "a sample BPT is closed daily"
 	# a document save, not db.set_value: the change-log write scanner (log.tulis_tak_tercatat) flags the latter
@@ -220,7 +220,7 @@ def _check():
 		# siap[1] leaves: shipped again and retested by another company's machine (mesin.kirim takes a Beredar
 		# cylinder), so it is (Siap Kirim, no DO) at that BPT. Cancelling the return must not pull it back
 		lain = frappe.db.get_value(
-			"Plant Floor", {"company": ("!=", company), "bpt_kode": ("is", "set")}, "name"
+			"Plant Floor", peran.BPT | {"company": ("!=", company)}, "name"
 		)
 		assert lain, "a second company's BPT is needed: run bpt.setup.seed_demo"
 		t = frappe.get_doc("Tabung LPG", siap[1])

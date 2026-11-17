@@ -30,13 +30,17 @@ closing is that line instead of `PENUTUP_LAPORAN`; the line is "Mengunduh lapora
 `asistentest.mjs` replays all of it.
 Voice input: Chrome, or Safari with Siri or Dictation on (Safari sends no "end" after an error, and may never mark a result
 final; the panel handles both). Firefox has none yet.
-- `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST, Paket Max (owners and operators on Max), Pertamina or Pertamina MOR) and `_check`.
+- `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST) and `_check`. `tanya` and `unduh` call `_penanya`:
+  `PERAN` and a BPT role (`peran.PERAN_BPT`), so Pertamina, Pertamina MOR, or Paket Max beside Pemilik BPT or BPT User.
+  An SPBE-only owner or operator on Max is refused, and the panel mounts for the same users (Jesse 2026-10-30).
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
   translation), which the answers must use, and the latest day with retests (`dasbor.hari_terakhir`). `ringkasan_bpt`
   without a plant summarises each BPT, ranked by cylinders processed, pass rate to 2 decimals (rounded to 1, three BPTs
-  looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live switch to that BPT.
+  looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live switch to that BPT, and refuses an SPBE
+  ("bukan BPT": Pertamina reads its Plant Floor, but it has no BPT Live). `asisten._check` replays that refusal, and the
+  sample SPBE operator's refusal by `_penanya` and `unduh`.
   `public/js/asisten.bundle.js` holds the panel, loaded through `app_include_js`; the chat panel is at most 480 x 760
   px, narrower on a small screen (Samuel via Abel 2026-11-09).
 - While an answer is on its way the panel lists the steps so far (Samuel via Abel 2026-11-09: people didn't know what it
@@ -54,7 +58,7 @@ final; the panel handles both). Firefox has none yet.
 - Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh`, `suara.ucap` and `suara.ucapan_unduh`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy. No data reaches the Anthropic API or ElevenLabs from a copy (T17).
 - It must never be able to write. Four locks keep it that way: it only has read tools, it reads as the asking user
   (`get_list`, `get_doc` + `check_permission`; two deliberate exceptions read through a BPT the asker may read:
-  `ringkasan_bpt` via `api.twin_snapshot`, and `kendali_twin`'s station count and name), a module allow-list (BPT,
+  `ringkasan_bpt` via `api.twin_snapshot`, and `kendali_twin`'s station count and name, never an SPBE's), a module allow-list (BPT,
   Manufacturing, Stock) also covers dotted fields, and each tool runs in `read_only()` (MariaDB `START TRANSACTION READ ONLY`). Keep all four.
 - Never pass model input to Frappe as a field expression or a function dict: the dict path injects SQL
   (`frappe/database/query.py`, EXTRACT). Aggregates come from an enum.

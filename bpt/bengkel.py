@@ -2,7 +2,7 @@
 the cloud (design: docs/superpowers/specs/2026-11-06-bengkel-baru-design.md, Abel 2026-11-06).
 
 Why: after deploy our team never goes into the server's terminal again; the terminal is only for `make setup-*`
-(Abel 2026-11-06). Before this a bengkel's Company, gudang, Plant Floor and 18 Workstations existed only through
+(Abel 2026-11-06). Before this a bengkel's Company, gudang, Plant Floor and Workstations existed only through
 the sample path of `seed_demo`. `buat_bengkel` builds them through the same code (`setup.pasang_situs`, with
 `contoh` False: `bpt_data_contoh` 0, no sample retests, stock or DOs), so the seed and the screen never diverge.
 
@@ -142,8 +142,8 @@ def _cek_kode(nilai, data: dict) -> str:
 		_salah_di("kode", "Kode BPT 2 sampai 5 huruf besar atau angka.")
 	if frappe.db.exists("Plant Floor", {"bpt_kode": nilai}):
 		_salah_di("kode", "Kode BPT ini sudah dipakai.")
-	# `pasang_situs` names the stations "<kode>-NN <name>" and skips one that exists: a leftover station of that
-	# code would leave the new bengkel with fewer than 18 (the code is [A-Z0-9], no LIKE wildcard)
+	# `pasang_situs` names the stations "<kode>-NN <name>": a leftover station of that code would clash with the new
+	# bengkel's (the code is [A-Z0-9], no LIKE wildcard)
 	if frappe.db.sql("select name from `tabWorkstation` where name like %s limit 1", (f"{nilai}-%",)):
 		_salah_di("kode", "Kode BPT ini sudah dipakai stasiun lain.")
 	return nilai
@@ -285,7 +285,7 @@ def daftar() -> dict:
 	bengkel = []
 	for pf in frappe.get_all(
 		"Plant Floor",
-		filters={"bpt_kode": ("is", "set")},
+		filters=peran.BPT,  # an SPBE is no bengkel
 		fields=[
 			"name", "company", "bpt_kode", "bpt_mor", "bpt_kota", "bpt_wilayah", "bpt_lintang", "bpt_bujur",
 			"bpt_nonaktif",
@@ -326,8 +326,9 @@ def daftar() -> dict:
 def buat_bengkel(
 	nama_pt, singkatan, kode, mor, lintang, bujur, paket, kota="", wilayah="", dari_daftar=0
 ) -> dict:
-	"""Register a bengkel: its Company (no accounting, the package), gudang, Plant Floor and the 18 Workstations
-	of `setup.STATIONS`, through `setup.pasang_situs` (the seed's code). Every check comes before the first write
+	"""Register a bengkel: its Company (no accounting, the package), gudang, Plant Floor and the Workstations of its
+	layout (`setup._tata`: the default 19 of `setup.STATIONS`, each with its role key), through `setup.pasang_situs`
+	(the seed's code). Every check comes before the first write
 	(`ATURAN`, each refusal a `Salah` on its field); the writes run under one savepoint, and any failure there
 	(ERPNext's Company insert half way, a race on the abbreviation) rolls all of them back and answers `GAGAL`.
 	The Plant Floor's doc_events log it and its Workstations for replication and give it its Alokasi row."""
@@ -351,7 +352,7 @@ def buat_bengkel(
 			contoh=False,
 		)
 		ada = frappe.db.count("Workstation", {"plant_floor": pf})
-		if ada != len(setup.STATIONS):  # never a bengkel with fewer stations: the whole creation rolls back
+		if ada != len(setup._tata(v["kode"])["stasiun"]):  # never a bengkel with fewer stations: all rolls back
 			raise RuntimeError(f"pasang_situs made {ada} Workstations")
 		if frappe.db.get_value("Company", nama, "bpt_paket") != v["paket"]:
 			# through the document, so `peran.ubah` re-scopes the company's users and Paket Max follows
@@ -758,10 +759,10 @@ def _cek_jaga():
 def _cek_buat():
 	frappe.set_user("Administrator")
 	log_awal = frappe.db.count("Log Replikasi")
-	hasil = buat_bengkel("PT Uji Bengkel", "UJB", "UJB", 3, -6.9, 107.6, "Pro")
+	hasil = buat_bengkel("PT Uji Bengkel", "UJX", "UJX", 3, -6.9, 107.6, "Pro")
 	assert hasil == {"plant_floor": "PT Uji Bengkel", "company": "PT Uji Bengkel"}, hasil
 	c = frappe.db.get_value("Company", "PT Uji Bengkel", ["abbr", "bpt_paket"], as_dict=True)
-	assert c and c.abbr == "UJB" and c.bpt_paket == "Pro", c
+	assert c and c.abbr == "UJX" and c.bpt_paket == "Pro", c
 	gd = stok.gudang("PT Uji Bengkel")
 	assert frappe.db.exists("Warehouse", gd), f"no gudang {gd}"
 	pf = frappe.db.get_value(
@@ -770,11 +771,14 @@ def _cek_buat():
 		["company", "bpt_kode", "bpt_data_contoh", "bpt_mor", "warehouse", "bpt_lintang", "bpt_bujur"],
 		as_dict=True,
 	)
-	assert pf and pf.company == "PT Uji Bengkel" and pf.bpt_kode == "UJB" and pf.bpt_mor == "MOR 3", pf
+	assert pf and pf.company == "PT Uji Bengkel" and pf.bpt_kode == "UJX" and pf.bpt_mor == "MOR 3", pf
 	assert pf.bpt_data_contoh == 0 and pf.warehouse == gd, pf
 	ws = sorted(frappe.get_all("Workstation", filters={"plant_floor": "PT Uji Bengkel"}, pluck="name"))
-	assert len(ws) == 18, ws
-	assert ws == sorted(f"UJB-{no:02d} {nama}" for no, nama, _, _ in setup.STATIONS), ws
+	assert len(ws) == len(setup.STATIONS), ws  # the default layout, 19 (Jesse 2026-10-29)
+	assert ws == sorted(f"UJX-{no:02d} {nama}" for no, nama, _, _ in setup.STATIONS), ws
+	kunci = dict(frappe.get_all("Workstation", filters={"plant_floor": "PT Uji Bengkel"}, fields=["bpt_stasiun", "bpt_kunci"],
+		as_list=True))
+	assert kunci == setup.KUNCI, ("every station with its role key", kunci)
 	assert frappe.db.exists("Alokasi Tabung", {"plant_floor": "PT Uji Bengkel"}), "no Alokasi row"
 	baris = frappe.get_all(
 		"Log Replikasi",
@@ -789,7 +793,7 @@ def _cek_buat():
 	b = next((x for x in d["bengkel"] if x["company"] == "PT Uji Bengkel"), None)
 	assert b, "daftar left the new bengkel out"
 	assert b["pemilik"] == [] and b["mesin"] == [] and b["operator"] == 0, b
-	assert b["singkatan"] == "UJB" and b["paket"] == "Pro" and b["kode"] == "UJB" and b["mor"] == 3, b
+	assert b["singkatan"] == "UJX" and b["paket"] == "Pro" and b["kode"] == "UJX" and b["mor"] == 3, b
 	assert b["nonaktif"] == 0 and b["plant_floor"] == "PT Uji Bengkel", b
 	smd = next(x for x in d["bengkel"] if x["kode"] == "SMD")
 	assert PEMILIK_UJI in {p["email"] for p in smd["pemilik"]}, smd["pemilik"]
@@ -823,7 +827,7 @@ def _cek_salah():
 		("nama_pt", ""),
 		("nama_pt", "x" * 141),
 		("singkatan", "ab"),
-		("singkatan", "UJB"),
+		("singkatan", "UJX"),
 		("singkatan", "SMD"),
 		("singkatan", "ABCDEF"),
 		("kode", "SMD"),
@@ -871,7 +875,7 @@ def _cek_gagal_tengah():
 
 def _cek_gagal_lain():
 	"""Final review 8 and 11: a leftover station of the code is refused before any write; a `pasang_situs` that
-	leaves fewer than 18 stations, and a savepoint lost to a deadlock, both answer GAGAL with nothing left."""
+	leaves fewer stations than its layout, and a savepoint lost to a deadlock, both answer GAGAL with nothing left."""
 	frappe.db.savepoint("cek_sisa")
 	frappe.get_doc({"doctype": "Workstation", "workstation_name": "UJW-01 Sisa"}).insert(ignore_permissions=True)
 	_salah(lambda: buat_bengkel("PT Uji Sisa", "UJW", "UJW", 3, -6.9, 107.6, "Pro"), "kode")
@@ -891,7 +895,8 @@ def _cek_gagal_lain():
 
 	def kurang(s, contoh=True):
 		pf = asli(s, contoh=contoh)
-		terakhir = f"{s['kode']}-18 {setup.STATIONS[-1][1]}"
+		no, nama, _, _ = setup._tata(s["kode"])["stasiun"][-1]
+		terakhir = f"{s['kode']}-{no:02d} {nama}"
 		frappe.delete_doc("Workstation", terakhir, force=True, ignore_permissions=True)
 		return pf
 
@@ -944,8 +949,8 @@ PEMILIK_DUA = "pemilik.dua@uji.invalid"
 OPERATOR_BARU = "operator@uji.invalid"
 SYSMAN_UJI = "sysman@uji.invalid"
 SANDI_KETIK = "Kuda-Lari-Pagi-73"
-MESIN_UJI = "mesin-ujb-timbang-1@mesin.invalid"
-MESIN_MATI = "mesin-ujb-timbang-2@mesin.invalid"  # disabled by hand (its key leaked)
+MESIN_UJI = "mesin-ujx-timbang-1@mesin.invalid"
+MESIN_MATI = "mesin-ujx-timbang-2@mesin.invalid"  # disabled by hand (its key leaked)
 PEMILIK_LAMA = "pemilik.lama@uji.invalid"  # a departed owner, disabled by hand
 
 
@@ -1007,7 +1012,7 @@ def _cek_dua_kali():
 	assert not frappe.db.exists("User", "pemilik.lain@uji.invalid")
 	_salah(lambda: buat_pemilik(BENGKEL_UJI, PEMILIK_BARU, "Pemilik Uji"), "email")
 	assert len(_pengguna_peran(BENGKEL_UJI, peran.PEMILIK)) == 1, "two owners"
-	_salah(lambda: buat_bengkel(BENGKEL_UJI, "UJB", "UJB", 3, -6.9, 107.6, "Pro"), "nama_pt", TEKS_ADA)
+	_salah(lambda: buat_bengkel(BENGKEL_UJI, "UJX", "UJX", 3, -6.9, 107.6, "Pro"), "nama_pt", TEKS_ADA)
 
 
 def _cek_reset(rahasia: list):
@@ -1058,7 +1063,7 @@ def _cek_mesin_ada(rahasia: list):
 	assert key2 != key and secret2 != secret
 	assert not frappe.db.exists("User", {"api_key": key}), "the old key still names the machine"
 	assert frappe.db.get_value("User", MESIN_UJI, "api_key") == key2
-	for siapa in (OPERATOR_UJI, PEMILIK_BARU, "mesin-ujb-tidak-ada@mesin.invalid", "Administrator"):
+	for siapa in (OPERATOR_UJI, PEMILIK_BARU, "mesin-ujx-tidak-ada@mesin.invalid", "Administrator"):
 		assert _ditolak(lambda siapa=siapa: ganti_kunci(siapa)), f"ganti_kunci ran on {siapa}"
 	assert _ditolak(lambda: buat_mesin("PT Tidak Ada", "Timbang 1")), "a machine for an unknown BPT"
 

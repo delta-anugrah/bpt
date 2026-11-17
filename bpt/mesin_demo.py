@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 import frappe
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from bpt import kamera, mesin, tiruan
+from bpt import kamera, mesin, peran, tiruan
 from bpt.replikasi import mode
 
 DT = "Mesin Demo"
@@ -28,7 +28,7 @@ KUNCI = "bpt_mesin_demo_jalan"  # one minute at a time: the job id and a Redis l
 # "Semua BPT contoh" (Abel 2026-11-09: every BPT moves on the map, one tick to switch it on): a fixed rate per BPT,
 # one every 10 s each (Abel 2026-11-10; 33 BPTs: 198 a minute, a few s of work a run; ~5 KB of database per retest, ~60 MB an hour)
 SEMUA_PER_BPT = 6
-SAH = {"bpt_data_contoh": 1, "bpt_nonaktif": 0, "bpt_kode": ("is", "set")}
+SAH = peran.BPT | {"bpt_data_contoh": 1, "bpt_nonaktif": 0}  # an SPBE has no retests
 
 
 def _bpt_sah(pf) -> bool:
@@ -147,6 +147,7 @@ def _jalan(rentang: float = RENTANG) -> int:
 		frappe._dict(
 			pf=pf,
 			stasiun=mesin._stasiun(pf),
+			tata=mesin._tata(pf),  # its own layout: a step is that BPT's station number (Jesse 2026-10-29)
 			jaga=frappe._dict(user=PENGIRIM, plant_floor=pf, harian=harian, tabung_baru=0),
 			hari={},
 			penuh=False,
@@ -178,7 +179,9 @@ def _jalan(rentang: float = RENTANG) -> int:
 			# switched off, or turned on again (a new seri) meanwhile: stop without writing
 			if str(_nilai("aktif") or "0") != "1" or str(_nilai("seri")) != str(seri):
 				break
-		data, kode = mesin.periksa_retest(tiruan.bangkit(seri, nomor, datetime.now(tiruan.ZONA)), t.pf)
+		data, kode = mesin.periksa_retest(
+			tiruan.bangkit(seri, nomor, datetime.now(tiruan.ZONA), t.tata["kunci"], t.tata["menit"]), t.pf
+		)
 		nomor += 1
 		h = {"hasil": "tolak", "alasan": kode} if kode else mesin._simpan(t.jaga, data, t.stasiun, t.hari)
 		if h["hasil"] == "baru":
@@ -209,9 +212,7 @@ def _check():
 
 	tabel = ("Retest Tabung", "Jejak Proses Tabung", "Tabung LPG")
 	sebelum = {t: frappe.db.count(t) for t in tabel}
-	contoh = frappe.db.get_value(
-		"Plant Floor", {"bpt_data_contoh": 1, "bpt_nonaktif": 0, "bpt_kode": ("is", "set")}
-	)
+	contoh = frappe.db.get_value("Plant Floor", SAH)
 	assert contoh, "no sample BPT: run bpt.setup.seed_demo first"
 	commit_asli = frappe.db.commit
 	frappe.db.commit = lambda *a, **k: None

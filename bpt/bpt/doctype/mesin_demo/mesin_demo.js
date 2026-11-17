@@ -3,7 +3,7 @@
 frappe.ui.form.on("Mesin Demo", {
 	setup(frm) {
 		frm.set_query("plant_floor", () => ({
-			filters: { bpt_data_contoh: 1, bpt_kode: ["is", "set"] },
+			filters: { bpt_data_contoh: 1, bpt_kode: ["is", "set"], bpt_jenis: "BPT" },
 		}));
 	},
 });

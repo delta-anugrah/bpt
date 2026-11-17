@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 
 import frappe
 
-from bpt import rbs, replikasi, utils
+from bpt import replikasi, utils
 
 PERAN = "Mesin BPT"  # the machine account's only role (Website User, no Desk, no DocType permission)
 METODE = ("bpt.mesin.kirim",)  # the only method a machine account may call
@@ -110,9 +110,13 @@ def _alamat(plant_floor: str, nama: str) -> tuple[str, str]:
 	after `ip` in `buat_mesin` (the order its refusals always had)."""
 	if replikasi.mode() not in MODE_MESIN:
 		frappe.throw("buat_mesin hanya untuk bpt_mode tunggal atau sumber.", frappe.ValidationError)
-	kode = isinstance(plant_floor, str) and frappe.db.get_value("Plant Floor", plant_floor, "bpt_kode")
+	kode, jenis = (
+		isinstance(plant_floor, str) and frappe.db.get_value("Plant Floor", plant_floor, ["bpt_kode", "bpt_jenis"])
+	) or (None, None)
 	if not kode or not _slug(kode):
 		frappe.throw("Plant Floor tidak ada atau belum punya Kode BPT.", frappe.ValidationError)
+	if jenis == "SPBE":  # a machine posts retests: an SPBE has none (Jesse 2026-10-30)
+		frappe.throw("Mesin hanya untuk BPT, bukan SPBE.", frappe.ValidationError)
 	if not _slug(nama):
 		frappe.throw("Nama mesin kosong: pakai huruf, angka atau tanda minus.", frappe.ValidationError)
 	return kode, _email(kode, nama)
@@ -230,7 +234,9 @@ def batas_harian() -> int | None:
 # that fails is answered `tolak` with a short code, never the value or an exception's text.
 JENDELA_BATAS = 60  # seconds of the per-account limit's window
 BODY_MAKS = 1_000_000  # bytes of one request (nginx's mesin block caps it too, P4)
-JEJAK_MAKS = 18
+# steps of the longest station layout (setup.TATA: CMG's 22, setup._check_seed asserts it); a retest's steps are
+# checked against its own BPT's layout (`_tata`): a step's number is that layout's station (Jesse 2026-10-29)
+JEJAK_MAKS = 22
 TEKS_MAKS = 140
 HARI_MUNDUR = 30  # waktu_baca at most this many days old ...
 MENIT_MAJU = 5  # ... and at most this many minutes ahead of the cloud's clock
@@ -253,7 +259,7 @@ TURUNAN = (
 	"retest_ke",
 	"source",
 )
-TURUNAN_JEJAK = ("stasiun", "sumber")  # from the BPT's Workstation and setup.SUMBER
+TURUNAN_JEJAK = ("stasiun", "sumber")  # from the BPT's Workstation and its layout's sources (setup._tata)
 # measured values: (kind, low, high); None or a missing key leaves the field empty
 UKUR = {
 	"gas_dibuang": ("float", 0, 3),
@@ -355,14 +361,25 @@ def _waktu_baca(x) -> datetime:
 	return t
 
 
-def _jejak(x) -> list[dict]:
+def _tata(plant_floor: str) -> dict:
+	"""The BPT's station layout (setup._tata by its code), once per request."""
+	from bpt import setup
+
+	simpan = frappe.local.cache.setdefault("bpt_tata", {})
+	if plant_floor not in simpan:
+		simpan[plant_floor] = setup._tata(frappe.db.get_value("Plant Floor", plant_floor, "bpt_kode"))
+	return simpan[plant_floor]
+
+
+def _jejak(x, maks: int = JEJAK_MAKS) -> list[dict]:
+	"""The trail's steps, numbered 1..`maks` (its BPT's station count)."""
 	from bpt.replikasi.periksa import POLA_BUKTI
 
 	if x is None:
 		return []
 	if type(x) is not list:
 		raise _Tolak("jejak-tipe")
-	if len(x) > JEJAK_MAKS:
+	if len(x) > maks:
 		raise _Tolak("jejak-rentang")
 	baris, langkah = [], set()
 	for j in x:
@@ -372,7 +389,7 @@ def _jejak(x) -> list[dict]:
 			raise _Tolak("field-turunan")
 		if not KUNCI_JEJAK.issuperset(j):
 			raise _Tolak("field-asing")
-		k = _nilai("langkah", j.get("langkah"), ("int", 1, JEJAK_MAKS))
+		k = _nilai("langkah", j.get("langkah"), ("int", 1, maks))
 		if k is None or k in langkah:
 			raise _Tolak("langkah-rentang")
 		langkah.add(k)
@@ -453,7 +470,7 @@ def _periksa(r: dict, plant_floor: str) -> dict:
 		raise _Tolak("p1-wajib")
 	if p1 is not None and p2 > p1:
 		raise _Tolak("p2-rentang")
-	data["jejak"] = _jejak(r.get("jejak"))
+	data["jejak"] = _jejak(r.get("jejak"), len(_tata(plant_floor)["stasiun"]))
 	if kelas == "R4" and not _annealing(plant_floor):  # R4 needs an annealing zone (rbs.TANPA)
 		raise _Tolak("kelas-annealing")
 	return data
@@ -503,9 +520,8 @@ def _stasiun(plant_floor: str) -> dict[int, str]:
 
 def _tulis(jaga: frappe._dict, data: dict, kunci: str, stasiun: dict[int, str]) -> tuple[str, bool]:
 	"""Insert one retest (and its cylinder when new) through the controller. Runs inside a savepoint. Returns the
-	retest's name and whether the cylinder was new."""
-	from bpt import setup
-
+	retest's name and whether the cylinder was new. A step is named and sourced by its BPT's layout."""
+	tata = _tata(jaga.plant_floor)
 	t = data["tabung"]
 	# the cylinder row locked first: two retests of one cylinder (two batches at once) take turns, and
 	# retest_ke and jumlah_retest are read from the latest committed row
@@ -557,8 +573,8 @@ def _tulis(jaga: frappe._dict, data: dict, kunci: str, stasiun: dict[int, str]) 
 			"jejak_proses": [
 				{
 					**j,
-					"stasiun": stasiun.get(j["langkah"]) or setup.STATIONS[j["langkah"] - 1][1],
-					"sumber": setup.SUMBER[j["langkah"]],
+					"stasiun": stasiun.get(j["langkah"]) or tata["stasiun"][j["langkah"] - 1][1],
+					"sumber": tata["sumber"][tata["kunci"][j["langkah"]]],
 				}
 				for j in data["jejak"]
 			],
@@ -918,7 +934,7 @@ def _check_buat():
 		email2, key2, secret2 = siapkan_mesin(pf, "uji", rotasi=True)
 		assert email2 == baru and key2 != key1 and secret2 != secret1, "a rotation kept the old key"
 		assert not frappe.db.get_value("User", {"api_key": key1}, "name"), "the old key still names a user"
-		lain_pf = frappe.db.get_value("Plant Floor", {"bpt_kode": ("not in", [SITUS_UJI, ""])}, "name")
+		lain_pf = frappe.db.get_value("Plant Floor", {"bpt_kode": ("not in", [SITUS_UJI, ""]), "bpt_jenis": "BPT"}, "name")
 		if lain_pf:
 			# a rotation through another BPT's code names another e-mail: refused, never moved
 			assert _ditolak(lambda: siapkan_mesin(lain_pf, "uji", rotasi=True)), "rotated into another BPT"
@@ -996,7 +1012,12 @@ def _check_wsgi():
 			kw["json"] = json_body
 		if form:
 			kw["data"] = form
+		alt = getattr(frappe.local, "db", None)
 		resp = (client or Client(app)).open(path, **kw)
+		# the request connected anew and, in-process, nothing runs its frappe.destroy; a refused token request's
+		# traceback kept the previous connection alive, one per call, past MariaDB's 151 (2026-11-17, Python 3.14)
+		if alt is not None and alt is not getattr(frappe.local, "db", None):
+			alt.close()
 		frappe.set_user("Administrator")
 		terakhir["teks"] = resp.get_data(as_text=True)
 		try:
@@ -1638,6 +1659,8 @@ def _hapus_uji(awalan_id: str, awalan_kode: str) -> None:
 
 def _retest_uji(id_mesin: str, kode: str, waktu_baca: str) -> dict:
 	"""A valid sample retest (kelas R3) for the checks that need real batches over HTTP."""
+	from bpt import setup
+
 	return {
 		"id_mesin": id_mesin,
 		"waktu_baca": waktu_baca,
@@ -1660,8 +1683,8 @@ def _retest_uji(id_mesin: str, kode: str, waktu_baca: str) -> dict:
 		"stempel_terbaca": 1,
 		"jejak": [
 			{"langkah": k, "waktu": f"08:{k:02d}:00", "hasil": "ok", "status": "Lulus"}
-			for k in range(1, 19)
-			if k not in rbs.TANPA["R3"]
+			# by the code, no query: the parallel-batch check builds these in threads, which have no frappe.local
+			for k in range(1, len(setup._tata(SITUS_UJI)["stasiun"]) + 1)
 		],
 	}
 
@@ -1705,10 +1728,11 @@ def _uji_kirim(akun: list):
 	from werkzeug.wrappers import Request
 
 	import bpt.mesin as ini
-	from bpt import rbs, setup
+	from bpt import rbs
 	from bpt.replikasi import konfig_uji
 
 	pf = _lantai_uji()
+	tata = _tata(pf)  # SMD's own 18 stations (setup.TATA)
 	# the second BPT is the demo operator's, so api.find can be asked as a reader of that BPT
 	pf2 = frappe.db.get_value("User Permission", {"user": OPERATOR_2, "allow": "Plant Floor"}, "for_value")
 	assert pf2 and pf2 != pf and frappe.db.get_value("Plant Floor", pf2, "bpt_kode"), (
@@ -1762,10 +1786,10 @@ def _uji_kirim(akun: list):
 				"waktu": f"08:{k:02d}:00",
 				"hasil": "ok · 8 kg/cm²",
 				"status": "Lulus",
-				"bukti": f"IMG-SMD-{k:02d}-080000.jpg" if k in (8, 12) else "",
+				"bukti": f"IMG-SMD-{k:02d}-080000.jpg" if tata["kunci"][k] in ("hydro", "pas") else "",
 			}
-			for k in range(1, 19)
-			if k not in rbs.TANPA[kelas]
+			for k in range(1, len(tata["stasiun"]) + 1)
+			if tata["kunci"][k] not in rbs.TANPA[kelas]
 		]
 
 	def contoh(id_mesin=None, kode_tabung=None, **ubah):
@@ -1852,9 +1876,10 @@ def _uji_kirim(akun: list):
 				fields=["langkah", "stasiun", "sumber", "waktu", "idx"],
 				order_by="idx",
 			)
-			assert [j.langkah for j in jj] == list(range(1, 19)), [j.langkah for j in jj]
+			assert [j.langkah for j in jj] == list(range(1, len(tata["stasiun"]) + 1)), [j.langkah for j in jj]
 			ws1 = frappe.db.get_value("Workstation", {"plant_floor": pf, "bpt_stasiun": 1}, "name")
-			assert jj[0].stasiun == (ws1 or setup.STATIONS[0][1]) and jj[0].sumber == setup.SUMBER[1], jj[0]
+			assert jj[0].stasiun == (ws1 or tata["stasiun"][0][1]), jj[0]
+			assert jj[0].sumber == tata["sumber"][tata["kunci"][1]], jj[0]
 			for dt, nama in (("Retest Tabung", r.name), ("Tabung LPG", k1)):
 				assert frappe.db.count("Log Replikasi", {"ref_doctype": dt, "nama": nama}), (
 					f"no log row for {dt}"
