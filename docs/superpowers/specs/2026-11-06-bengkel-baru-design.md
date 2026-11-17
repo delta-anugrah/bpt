@@ -1,5 +1,8 @@
 # Bengkel Baru: register a BPT, its owner and its machine from Desk (cloud)
 
+> Superseded for machines by Phase 2 (site PCs): a machine key and "Ganti kunci" no longer exist on the cloud. See
+> `.claude/rules/bengkel.md` (Tambah PC, Cabut) and `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md`.
+
 Date: 2026-11-06. Owner: Abel. Status: design approved in chat (Abel 2026-11-06), this document awaiting review.
 
 ## Why

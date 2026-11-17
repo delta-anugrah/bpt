@@ -146,13 +146,16 @@ its registered BPT's level, a registered glass dot gets the colour in its centre
 inside a MOR a legend sits bottom-left (only when one of its BPTs has a level). Map only, not in the twin (Samuel).
 
 **Kamera Stasiun 12** (Abel 2026-11-15, demo; `bpt/kamera.py`). `api.twin_snapshot` sends `kamera`, the BPT's 6
-newest retests with a `foto_kamera` (Mesin Demo's retests carry a borrowed one, `kamera.pinjam_foto`). `bpt_live.bundle.js`
-`kartuKamera` draws a card at the bottom centre of the controller's shadow root (`twin.js` is generated): the newest
-panorama (a click shows it at the screen's width), "No. Seri (AI Kamera)", OK/NG, keyakinan, thumbnails and "Buka
-retest". Values go through `textContent`; the image URL only from the snapshot (a private File Frappe serves to who may
-read the retest; File lists are scoped by `kamera.kondisi_file`). Hidden without a photo, kept folded or open across
-refreshes, redrawn on every snapshot refetch, removed on the way back to the map; a map copy never carries it. Not on the
-on-prem copy until photo replication exists. No browser test covers it yet.
+newest retests with a `foto_kamera` (Mesin Demo's retests carry a borrowed one, `kamera.pinjam_foto`). `bpt_live.bundle.js` `kartuKamera` draws a card at the bottom centre of the
+controller's shadow root (`twin.js` is generated): the newest panorama (the whole turn fitted to the card's width, a click shows it at the screen's width, hint "Klik untuk memperbesar"; Abel 2026-11-16),
+"No. Seri (AI Kamera)", OK/NG, keyakinan, thumbnails and "Buka retest" (the Cocok/Tidak cocok line was dropped for
+the demo, Abel 2026-11-16: the cylinder isn't identified before station 12 yet, `docs/question.md` #1; `kamera_cocok`
+is still stored).
+Values go through `textContent`; the image URL only from the snapshot (a private File Frappe serves to who may read the
+retest; File lists are scoped by `kamera.kondisi_file`). Hidden without a photo, kept folded or open across refreshes,
+redrawn on every snapshot refetch, removed on the way back to the map; a map copy never carries it. Not on the on-prem
+copy until photo replication exists. No browser test covers it yet (checked by hand, 2026-11-15).
+
 **Live updates.** `utils.publish` sends `bpt_twin` to the Plant Floor's doc room after the commit, and the bundle
 refetches `twin_snapshot` (or `peta` on the map). The bundle joins every visible BPT's room once, and again on every
 socket.io `connect`: a reconnect gets a new socket with no rooms while Frappe's `open_docs` still skips

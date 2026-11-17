@@ -239,7 +239,7 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 	pf = (
 		plant_floor
 		or frappe.db.get_value("Plant Floor", {"name": ["like", "%BUDI GAS%"], "bpt_data_contoh": 1}, "name")
-		or frappe.db.get_value("Plant Floor", {"bpt_data_contoh": 1}, "name")
+		or frappe.db.get_value("Plant Floor", {"bpt_data_contoh": 1, "bpt_jenis": "BPT"}, "name")
 	)
 	if not pf:
 		frappe.throw("Belum ada BPT contoh: jalankan bpt.setup.seed_demo dulu.")

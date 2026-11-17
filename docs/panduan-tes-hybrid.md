@@ -582,23 +582,25 @@ Siapkan dulu (di `$BENCH`):
 ```bash
 # cari nama Plant Floor SMD
 bench --site cloud.localhost execute frappe.get_all --kwargs "{'doctype': 'Plant Floor', 'fields': ['name', 'bpt_kode']}"
-# rahasia gerbang mesin: 32+ karakter, file 0600 (jangan dicetak/ditempel di mana-mana).
-# Wajib: tanpa bpt_mesin_gerbang cloud menolak semua kiriman mesin.
-( umask 077; openssl rand -hex 24 > $E/gerbang_mesin )
-bench --site cloud.localhost set-config bpt_mesin 1
-bench --site cloud.localhost set-config bpt_mesin_gerbang "$(cat $E/gerbang_mesin)"
+# CA perangkat (root offline + perantara) dan rahasia gerbang mesin (32+ karakter, file 0600, jangan dicetak).
+# Wajib: tanpa bpt_mesin_gerbang cloud menolak semua kiriman mesin, dan tanpa bpt_ca_perangkat PC tidak bisa aktivasi.
+tools/ca_perangkat.sh root $E/per
+tools/ca_perangkat.sh turunan $E/per
+( umask 077; openssl rand -hex 24 > $E/per/gerbang_mesin )
+# mengisi bpt_ca_perangkat, bpt_mesin_gerbang dan bpt_mesin di site config cloud (nilai lama disimpan untuk _uji_bersihkan)
+bench --site cloud.localhost execute bpt.perangkat._uji_siapkan --args "['$E/per']"
 ```
 
-**H1. Bikin akun mesin**
-- Langkah: `bench --site cloud.localhost execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': '<nama Plant Floor SMD>', 'nama': 'tiruan', 'keluar': '$E/mesin.key'}"`
-- Hasil yang benar: tercetak email akun `mesin-<kode>-tiruan@mesin.invalid`; file `$E/mesin.key` ada dengan izin `-rw-------` (`ls -l $E/mesin.key`). Isi file `key:secret`, jangan dibuka di layar bersama.
-- Kalau salah: catat pesan ("Plant Floor tidak ada atau belum punya Kode BPT." artinya salah nama).
+**H1. Bikin PC Mesin (akun mesin di cloud dibuat lewat aktivasi, bukan `buat_mesin`)**
+- Langkah: `bench --site cloud.localhost execute bpt.perangkat._uji_tambah --args "['SMD', 'Mesin', '$E/kode']"` (ini sama dengan "Tambah PC" di halaman Bengkel; kodenya masuk ke file `$E/kode`). Lalu aktivasi PC tiruan: `python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis Mesin --kode-file $E/kode --dir $E/pc --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_mesin`
+- Hasil yang benar: tercetak `aktif PL-xxxxx Mesin`; folder `$E/pc` berisi `token`, `sertifikat.pem`, dan lainnya, semuanya `-rw-------`. Jangan buka isi `token` di layar bersama.
+- Kalau salah: catat pesan (`gagal 403 ...` artinya rahasia gerbang atau kode salah; `gagal 503` artinya `bpt_ca_perangkat` belum benar).
 
 **H2. Kirim data**
 - Langkah:
   ```bash
   python3.14 $REPO/tools/mesin_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost \
-    --kunci $E/mesin.key --gerbang-file $E/gerbang_mesin --n 20 --ulang 0.5
+    --kunci $E/pc/token --gerbang-file $E/per/gerbang_mesin --sertifikat-file $E/pc/sertifikat.pem --n 20 --ulang 0.5
   ```
 - Hasil yang benar: tercetak `baru 20` (run pertama, belum ada yang diulang), exit code 0 (`echo $?`).
 - Kalau salah: catat teks `tolak` dan kodenya, atau kode HTTP.
@@ -637,11 +639,11 @@ bench --site cloud.localhost set-config bpt_mesin_gerbang "$(cat $E/gerbang_mesi
 **Bersih-bersih setelah bagian 9** (WAJIB, supaya situs tidak ditinggal terbuka):
 
 ```bash
-bench --site cloud.localhost set-config bpt_mesin 0
-bench --site cloud.localhost set-config bpt_mesin_gerbang None       # teks "None" = cabut kuncinya (tidak ada remove-config)
-bench --site cloud.localhost set-config bpt_mesin_batas_harian None  # kalau H5 dijalankan
-rm -f $E/mesin.key $E/mesin.key.keadaan.json $E/gerbang_mesin
+bench --site cloud.localhost execute bpt.perangkat._uji_bersihkan --args "['$E/per']"  # hapus PC tiruan dan akunnya, pulihkan site config lama
+bench --site cloud.localhost set-config bpt_mesin_batas_harian None  # kalau H5 dijalankan (teks "None" = cabut kuncinya, tidak ada remove-config)
 ```
+
+Lalu hapus folder `$E/per` dan `$E/pc` serta file `$E/kode` (kuncinya ada di dalamnya). Kalau `_uji_bersihkan` belum sempat jalan, pastikan `bpt_mesin` dan `bpt_mesin_gerbang` di cloud tidak tertinggal terisi.
 
 Retest tiruan boleh tinggal. Jangan jalankan skrip "cleanup" di docstring `mesin_tiruan.py` di cloud atau onprem: itu SQL mentah,
 hanya untuk situs tunggal, karena salinan akan tetap memegang baris yang dihapus.

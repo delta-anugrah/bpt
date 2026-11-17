@@ -32,9 +32,11 @@ after_migrate = "bpt.setup.ensure_setup"
 # tembolok.pasang: Frappe redis_cache answered None when another request stored the key mid-call (bpt/tembolok.py)
 # replikasi.sumber.saring_gerbang: layer 0 of the replication gate, before the user is known: a gate request runs
 # exactly its path's method with no session (no `cmd` or `sid` field; nginx can't see a body)
+# perangkat_gerbang.saring: layer 0 of the device host mesin.<domain>: exactly its five paths, the gate secret, no cmd/sid, a certificate except for aktivasi
 before_request = [
 	"bpt.tembolok.pasang",
 	"bpt.replikasi.sumber.saring_gerbang",
+	"bpt.perangkat_gerbang.saring",
 	"bpt.utils.relax_snapshot_isolation",
 	"bpt.utils.assets_segar",
 	"bpt.brand.bahasa_tamu",
@@ -51,6 +53,12 @@ before_login = ["bpt.replikasi.akun.pasang_2fa"]
 # Downtime Entry's by its site (bpt/peran.py): through its Workstation alone, a user with no station yet read every one
 # Surat Perintah Kerja follows the same scope, minus operators (bpt/spk.py); its `boleh` is also the PDF's download fence
 # File: Frappe lists every File attached to a readable DocType; an SPK's only for who may read that SPK (spk.kondisi_berkas)
+# SPBE gate data (bpt/peran.py, SPBE_DATA; DocType "SPBE", not the SPBE Plant Floor): Pertamina every SPBE, a
+# Pertamina MOR user its MOR's; keep the list in step
+_SPBE_DATA = (
+	*("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE"),
+	*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"),
+)
 permission_query_conditions = {
 	"Alokasi Tabung": "bpt.alokasi.kondisi",
 	"Surat Perintah Kerja": "bpt.spk.kondisi",
@@ -58,11 +66,18 @@ permission_query_conditions = {
 	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
 	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
 	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file"],
+	"SPBE": "bpt.peran.kondisi_spbe",
+	**{dt: "bpt.peran.kondisi_data_spbe" for dt in _SPBE_DATA},
+	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
+	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
 }
+# Langkah Kunjungan's entry is a second layer Frappe does not call today: a child row is judged by its parent visit
+# (has_child_permission; a row loaded on its own gets its parent from utils.muat_induk)
 has_permission = {
 	"Alokasi Tabung": "bpt.alokasi.boleh",
 	"Surat Perintah Kerja": "bpt.spk.boleh",
 	"Downtime Entry": "bpt.peran.boleh_downtime",
+	**{dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *_SPBE_DATA, "Langkah Kunjungan")},
 }
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
@@ -209,5 +224,9 @@ scheduler_events = {
 	"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan"],
 	"daily_long": ["bpt.replikasi.cocok.malam"],
 	"weekly_long": ["bpt.replikasi.cocok.penuh"],
-	"cron": {"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal", "bpt.mesin_demo.jalan"]},
+	"cron": {
+		"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal", "bpt.mesin_demo.jalan", "bpt.spbe_demo.jalan"],
+		# site PCs that went quiet or pile up: a bell alarm for the System Managers, cloud only (bpt/perangkat.py)
+		"*/5 * * * *": ["bpt.perangkat.alarm"],
+	},
 }

@@ -254,12 +254,14 @@ fi
 # --- main vhost ---
 if [ -n "$UTAMA" ]; then
 	for jalur in "${SUMBER}tarik" /api/method/bpt.mesin.kirim /api/method/bpt.mesin.kirim/ \
-		/api/v2/method/bpt.replikasi.sumber.tarik /api/v1/method/bpt.mesin.kirim; do
+		/api/v2/method/bpt.replikasi.sumber.tarik /api/v1/method/bpt.mesin.kirim \
+		/api/method/bpt.spbe.kirim /api/method/bpt.perangkat.aktivasi /api/v2/method/bpt.perangkat.lapor; do
 		minta_utama "$UTAMA$jalur"
 		harap "utama-jalur $jalur" 404
 	done
 	# Frappe runs a `cmd` field whatever the path: the replication and machine methods by that spelling
-	for kueri in "cmd=bpt.replikasi.sumber.tarik" "%63md=bpt.mesin.kirim" "x=1&CMD=bpt%2Ereplikasi.sumber.ambil"; do
+	for kueri in "cmd=bpt.replikasi.sumber.tarik" "%63md=bpt.mesin.kirim" "x=1&CMD=bpt%2Ereplikasi.sumber.ambil" \
+		"cmd=bpt.perangkat.aktivasi" "%63md=bpt.spbe.kirim"; do
 		minta_utama "$UTAMA/?$kueri"
 		harap "utama-kueri /?$kueri" 404
 	done

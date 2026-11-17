@@ -7,7 +7,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 
 | File | What |
 |---|---|
-| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). On a laptop `make setup` / `make up` run the same file as project `bpt-local` with a locally built image (README.md, Make commands). |
+| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). On a laptop `make setup` / `make up` run the same file plus `tools/compose.lokal.yml` (local only, never on the droplet) as project `bpt-local` with a locally built image (README.md, Make commands). |
 | `nginx-bpt.sh` | Run with sudo: bpt's whole nginx part (the replication gate and the hardened demo-bpt vhost) in one managed region of `smagri.conf` plus `/etc/nginx/bpt/`; every change tested, restored on failure. Gerbang replikasi (P4), below. |
 | `nginx_bpt.py` | The `smagri.conf` editor `nginx-bpt.sh` calls: replaces only bpt's blocks and proves sawit's bytes are unchanged (`python3 nginx_bpt.py periksa`). |
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
@@ -91,7 +91,7 @@ then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`.
 
 ### Mesin Demo: live retests during the demo
 
-Administrator, BPT sidebar, Mesin, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
+Administrator, sidebar Sistem, section Demo, **Mesin Demo** (`bpt/mesin_demo.py`): tick Aktif, Simpan. With **Semua BPT
 contoh** ticked (the default) every sample BPT gets 6 retests a minute (34 BPTs: 204 a minute; about 5 KB of database per
 retest, so ~60 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
 20). They are sent one by one, spread over each minute (Semua: each BPT +1 about every 10 s; one BPT at 20: +1 about
@@ -109,6 +109,14 @@ once, and again after every refresh: `docker compose run --rm tools bash -c 'ben
 bpt.kamera.isi_contoh'` (PT BUDI GAS UTAMA; a rerun answers `sudah`). BPT Live then shows the camera card there, and
 every Mesin Demo retest borrows one of those photos and reads (`kamera.pinjam_foto`), so each sample BPT gets the card
 while the switch runs.
+
+### SPBE Demo: live gate data during the demo
+
+Administrator, sidebar Sistem, section Demo, **SPBE Demo** (`bpt/spbe_demo.py`): tick Aktif, a SPBE code (made when
+missing) and its MOR, Simpan. The first minute fills 10 hours of history on Data Kendaraan (invented companies, vehicles,
+crews, documents, bongkar/QC, GR/GI, overrides); then every minute one truck leaves and another comes in, shown without a reload.
+It switches itself off after Nyala selama. Each minute is one short step of the scheduler (under a second). The rows stay
+until the next refresh. It fills the gate data of the DocType "SPBE" (Data Kendaraan), not an SPBE Plant Floor.
 
 ## New version
 
@@ -358,6 +366,44 @@ bundle (before step 1), then `sudo bash /opt/bpt-nginx/deploy/droplet/nginx-bpt.
 
 The dry run of every path is local only: `nginx-bpt.sh`'s header (`CONF`, `DIR_BPT`, `DIR_CADANGAN`, `NGINX_CMD` with
 `uji/nginx_docker.sh`, refused as root).
+
+## CA perangkat (integrasi lokasi, Fase 1)
+
+The device CA signs the certificates of the site PCs that will reach the cloud's `mesin.<domain>` host: an offline root
+and a 2-year intermediate the cloud signs with. It is made on the offline laptop with `tools/ca_perangkat.sh`, never on
+the server, in a folder outside git (0700). The root key never leaves that folder.
+
+```bash
+tools/ca_perangkat.sh root ~/bpt-ca-perangkat
+tools/ca_perangkat.sh turunan ~/bpt-ca-perangkat
+```
+
+Three files leave the folder (the rest, `root/` and `turunan/`, stays offline):
+
+- `bpt_ca_perangkat.pem` (0600: the intermediate's private key, its certificate, the root certificate) goes to the
+  server as `sites/<site>/private/bpt_ca_perangkat.pem` (the sites volume, never the image, mode 0600), then
+  `bench --site <site> set-config bpt_ca_perangkat <absolute path of that file>`.
+- `perangkat-rantai.crt` and `perangkat-crl.pem` go to `/etc/nginx/bpt/` when the device host is installed (a later
+  task; nginx's `ssl_crl` checks both levels, so the CRL file holds the root's and the intermediate's).
+
+Yearly: `tools/ca_perangkat.sh crl ~/bpt-ca-perangkat`, then copy the new `perangkat-crl.pem` to nginx and reload.
+nginx refuses every device certificate once that file passes its nextUpdate (365 days). The intermediate expires after
+730 days; its renewal is not built yet. `tools/uji_ca_perangkat.sh <new scratch folder>` is the self-test.
+
+### Host mesin (not installed yet)
+
+The device host's nginx block exists as a config source (`deploy/nginx/bpt-mesin.conf.in`, rendered by
+`deploy/nginx/render.py mesin`) and a local harness (`tools/nginx_lokal.sh naik ... --perangkat`,
+`tools/uji_gerbang_mesin.sh`), but `nginx-bpt.sh` does not render or install it yet. When it is installed:
+
+- DNS: `mesin-bpt.smagri.id` only (DNS only, never Cloudflare-proxied: mTLS ends at our nginx); port 443 by SNI.
+- A Let's Encrypt certificate for that name, linked in `/etc/nginx/bpt/` as `mesin-server.crt` and `mesin-server.key`.
+- The five include files beside it: `mesin-server.{crt,key}`, `perangkat-rantai.crt`, `perangkat-crl.pem` and
+  `mesin-gerbang.conf` (exactly `set $bpt_gerbang_mesin "<48 hex>";`).
+- `bpt_mesin_gerbang` on the cloud must equal `mesin-gerbang.conf`'s value; write it from a 0600 file, never on a command line.
+  Set it before `bpt_mesin` is switched on: with it on, `mesin.kirim` also needs the `X-BPT-Sertifikat` header this host
+  sends (a PEM-shaped client certificate), else the app's layer 0 refuses it (`0m:gerbang-config`, `0m:gerbang`, `0m:sertifikat`).
+- The code bundle `render.py` reads must also hold `bpt/perangkat_gerbang.py`, `bpt/mesin.py`, `bpt/spbe.py` and `bpt/perangkat.py`.
 
 ## Remove after the demo (deletes the demo's data)
 

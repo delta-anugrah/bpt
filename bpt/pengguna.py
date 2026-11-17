@@ -61,11 +61,10 @@ def sebelum(doc, method=None):
 	if not pilih or not any(doc.has_value_changed(f) for f in DIPILIH):
 		return
 	doc.flags.bpt_pengguna = True
-	from bpt import mesin
 	from bpt.replikasi import akun
 
-	if {r.role for r in doc.get("roles", [])} & {mesin.PERAN, akun.ADMIN}:
-		frappe.throw("Akun mesin dan Admin Pertamina tidak diatur dari form ini.")
+	if {r.role for r in doc.get("roles", [])} & {*akun.PERAN_PC, akun.ADMIN}:
+		frappe.throw("Akun mesin, akun PC SPBE dan Admin Pertamina tidak diatur dari form ini.")
 	if pilih not in PERAN:
 		frappe.throw("Peran tidak dikenal.")
 	if pilih in TERCAKUP and not doc.get("bpt_perusahaan"):
@@ -210,6 +209,15 @@ def _check():
 			try:
 				m.save()
 				raise AssertionError("a machine account got a BPT role")
+			except frappe.ValidationError:
+				pass
+			# nor a SPBE PC's account (Gate SPBE, Task 2.2b)
+			g = frappe.get_doc({"doctype": "User", "email": "uji-pengguna-spbe@contoh.test", "first_name": "Uji",
+				"send_welcome_email": 0, "roles": [{"role": "Gate SPBE"}]}).insert()
+			g.bpt_peran = peran.PERTAMINA
+			try:
+				g.save()
+				raise AssertionError("a Gate SPBE account got a BPT role")
 			except frappe.ValidationError:
 				pass
 

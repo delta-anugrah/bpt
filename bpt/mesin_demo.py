@@ -1,5 +1,5 @@
-"""The demo switch (Abel 2026-11-09): a sample machine an Administrator turns on from Desk ("Mesin Demo", BPT sidebar,
-Mesin) so a client sees today's figures move during a demo, and turns off afterwards so the server's database is not
+"""The demo switch (Abel 2026-11-09): a sample machine an Administrator turns on from Desk ("Mesin Demo", sidebar Sistem,
+Demo) so a client sees today's figures move during a demo, and turns off afterwards so the server's database is not
 filled for nothing. It stores retests through the machine path itself (`mesin.periksa_retest` and `mesin._simpan`:
 the same checks, controller, `id_mesin` key, daily cap per BPT and realtime update of BPT Live), from a scheduler job
 inside the site: no token, no machine account, no `bpt_mesin` config and nothing opened to the internet. Only in mode

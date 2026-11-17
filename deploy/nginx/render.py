@@ -3,8 +3,16 @@
 
 	render.py replikasi --host H --port P --situs S --hulu URL --dir D [--gema]
 	render.py utama --situs S --hulu URL --dir D (--sertifikat-le DIR | --lokal) [--gema]
+	render.py mesin --host H --port P --situs S --hulu URL --dir D
 	render.py periksa
 
+`mesin` is the device host mesin.<domain> (bpt-mesin.conf.in, integrasi-lokasi Task 1.2): `limit_req_zone`s, a
+`log_format`, an `upstream` and one `server` on port P (443 is fine: SNI beside other vhosts) with TLS 1.3 and an
+optional client certificate from the device CA, one `location =` per `bpt.perangkat_gerbang.METODE` (POST only, a
+fixed upstream path, a verified certificate except on `TANPA_SERTIFIKAT`). Its include files in --dir:
+mesin-server.crt, mesin-server.key, perangkat-rantai.crt, perangkat-crl.pem and mesin-gerbang.conf (exactly
+`set $bpt_gerbang_mesin "<48 hex>";`). For a local test pass `--hulu http://127.0.0.1:8099` to reuse the
+replication render's echo block.
 `replikasi` is the replication gate (bpt-replikasi.conf.in): `limit_req_zone`, `log_format`, an `upstream` and one
 `server` on port P with TLS 1.3 and client certificates, one `location =` per `bpt.replikasi.sumber.METODE`, each
 limited to the HTTP method of its `@frappe.whitelist(methods=[...])` line in sumber.py and refusing a `cmd` or `sid`
@@ -46,6 +54,16 @@ METODE_SAH = ("tarik", "ringkasan", "daftar", "ambil", "alokasi", "spk")
 UKURAN_SERVER = "2m"  # the server block's client_max_body_size
 UKURAN_BADAN = {"spk": "12m"}  # per location; every other method keeps UKURAN_SERVER
 GEMA = "127.0.0.1:8099"
+PERANGKAT_PY = REPO / "bpt" / "perangkat_gerbang.py"
+MESIN_PY = REPO / "bpt" / "mesin.py"
+METODE_PERANGKAT_SAH = (
+	"bpt.mesin.kirim",
+	"bpt.spbe.kirim",
+	"bpt.perangkat.lapor",
+	"bpt.perangkat.perpanjang",
+	"bpt.perangkat.aktivasi",
+)
+TANPA_SERTIFIKAT_SAH = ("bpt.perangkat.aktivasi",)
 EMPAT_KOSONG = tuple(
 	f'proxy_set_header {h} "";'
 	for h in ("X-BPT-Gerbang", "X-BPT-Sertifikat", "X-BPT-IP", "X-BPT-Gerbang-Mesin")
@@ -87,14 +105,14 @@ class Tolak(Exception):
 	"""A refused input: exit 2 with the message."""
 
 
-def _metode_dari(berkas: Path, awalan: str) -> tuple:
+def _metode_dari(berkas: Path, awalan: str, nama_tabel: str = "METODE") -> tuple:
 	try:
 		teks = berkas.read_text(encoding="utf-8")
 	except OSError as e:
 		raise Tolak(f"tidak bisa membaca {berkas}: {e}") from None
-	m = re.search(r"^METODE = \((.*?)\)", teks, re.M | re.S)
+	m = re.search(rf"^{nama_tabel} = \((.*?)\)", teks, re.M | re.S)
 	if not m:
-		raise Tolak(f"baris `METODE = (...)` tidak ditemukan di {berkas}")
+		raise Tolak(f"baris `{nama_tabel} = (...)` tidak ditemukan di {berkas}")
 	nama = re.findall(r"\"([^\"]*)\"", m.group(1))
 	if any(not n.startswith(awalan) for n in nama):
 		raise Tolak(f"METODE di {berkas} memuat nama tanpa awalan {awalan!r}: {nama}")
@@ -128,6 +146,46 @@ def metode() -> tuple:
 	if sorted(dari_dev) != sorted(dari_sumber) or len(dari_dev) != len(dari_sumber):
 		raise Tolak(f"METODE di {GERBANG_DEV_PY} {dari_dev} berbeda dari {SUMBER_PY} {dari_sumber}")
 	return dari_sumber
+
+
+def metode_perangkat() -> tuple:
+	"""The five dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
+	nama = tuple("bpt." + n for n in _metode_dari(PERANGKAT_PY, "bpt."))
+	if sorted(nama) != sorted(METODE_PERANGKAT_SAH) or len(set(nama)) != len(nama):
+		raise Tolak(f"METODE di {PERANGKAT_PY} bukan tepat {METODE_PERANGKAT_SAH}: {nama}")
+	return nama
+
+
+def tanpa_sertifikat() -> tuple:
+	"""The methods open without a client certificate: exactly TANPA_SERTIFIKAT_SAH, all inside METODE."""
+	nama = tuple("bpt." + n for n in _metode_dari(PERANGKAT_PY, "bpt.", "TANPA_SERTIFIKAT"))
+	if nama != TANPA_SERTIFIKAT_SAH or not set(nama) <= set(metode_perangkat()):
+		raise Tolak(f"TANPA_SERTIFIKAT di {PERANGKAT_PY} bukan tepat {TANPA_SERTIFIKAT_SAH}: {nama}")
+	return nama
+
+
+def whitelist_perangkat() -> dict:
+	"""name -> (the one HTTP method, allow_guest) of each device method, read from its `@frappe.whitelist(...)` line
+	(a comment line above the decorator is fine); refused unless every one has exactly one such line."""
+	hasil = {}
+	for nama in metode_perangkat():
+		bagian = nama.split(".")
+		berkas = REPO.joinpath(*bagian[:-2], bagian[-2] + ".py")
+		try:
+			teks = berkas.read_text(encoding="utf-8")
+		except OSError as e:
+			raise Tolak(f"tidak bisa membaca {berkas}: {e}") from None
+		m = re.findall(
+			r'^@frappe\.whitelist\((allow_guest=True, )?methods=\["(GET|POST)"\]\)\ndef ' + bagian[-1] + r"\(",
+			teks,
+			re.M,
+		)
+		if len(m) != 1:
+			raise Tolak(
+				f'{berkas}: `def {bagian[-1]}` tanpa tepat satu @frappe.whitelist(methods=["GET"|"POST"])'
+			)
+		hasil[nama] = (m[0][1], bool(m[0][0]))
+	return hasil
 
 
 def _nama(nilai: str, apa: str) -> str:
@@ -207,6 +265,67 @@ def replikasi(host: str, port: int, situs: str, hulu: str, dir_: str, gema: bool
 	return teks + (BLOK_GEMA if gema else "")
 
 
+# one copy of the proxy lines of a device location (the aktivasi one and the four others cannot drift apart)
+KEPALA_MESIN = """        proxy_pass @SKEMA@://bpt_mesin_hulu/api/method/@METODE@$is_args$args;
+        proxy_http_version 1.1;
+        proxy_read_timeout 60s;
+        proxy_set_header Host @SITUS@;
+        proxy_set_header X-Frappe-Site-Name @SITUS@;
+        proxy_set_header Connection "";
+        proxy_set_header X-BPT-Gerbang-Mesin $bpt_gerbang_mesin;
+        proxy_set_header X-BPT-Sertifikat $ssl_client_escaped_cert;
+        proxy_set_header X-BPT-IP $remote_addr;
+        proxy_set_header X-BPT-Gerbang "";
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Real-IP "";
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Proto "";
+        proxy_set_header Forwarded "";
+        proxy_set_header Cookie "";"""
+
+
+def mesin(host: str, port: int, situs: str, hulu: str, dir_: str) -> str:
+	"""The device host block (bpt-mesin.conf.in): one `location =` per perangkat_gerbang.METODE."""
+	daftar = metode_perangkat()
+	sertifikat = tanpa_sertifikat()
+	http = whitelist_perangkat()
+	if not 1 <= port <= 65535:
+		raise Tolak(f"--port tidak sah: {port}")
+	if port == 80:
+		raise Tolak("--port 80 tidak sah untuk host perangkat (TLS wajib; 443 boleh: SNI bersama vhost lain)")
+	skema, alamat = _hulu(hulu)
+	teks = (DI_SINI / "bpt-mesin.conf.in").read_text(encoding="utf-8")
+	m = re.search(r"^@ULANG@\n(.*?)^@ULANG_SELESAI@\n", teks, re.M | re.S)
+	if not m:
+		raise Tolak("bpt-mesin.conf.in: bagian @ULANG@ ... @ULANG_SELESAI@ tidak ditemukan")
+	lokasi = "".join(
+		m.group(1)
+		.replace("@KEPALA@", KEPALA_MESIN)
+		.replace("@METODE@", nama)
+		.replace("@HTTP@", http[nama][0])
+		for nama in daftar
+		if nama not in sertifikat
+	)
+	teks = teks[: m.start()] + lokasi + teks[m.end() :]
+	akt = sertifikat[0]
+	teks = (
+		teks.replace("@KEPALA_AKTIVASI@", KEPALA_MESIN.replace("@METODE@", akt))
+		.replace("@HTTP_AKTIVASI@", http[akt][0])
+		.replace("@AKTIVASI@", akt)
+	)
+	return _isi(
+		teks,
+		{
+			"HOST": _nama(host, "--host"),
+			"PORT": str(port),
+			"SITUS": _nama(situs, "--situs"),
+			"SKEMA": skema,
+			"HULU": alamat,
+			"DIR": _dir(dir_),
+		},
+	)
+
+
 def utama(
 	situs: str, hulu: str, dir_: str, sertifikat_le: str = "", lokal: bool = False, gema: bool = False
 ) -> str:
@@ -265,8 +384,17 @@ def periksa() -> int:
 	ul = utama("situs.contoh.test", "http://127.0.0.1:8090", d, lokal=True)
 	rg = replikasi("localhost", 8443, "cloud.localhost", "http://host.docker.internal:8001", d, gema=True)
 	ug = utama("cloud.localhost", "http://host.docker.internal:8001", d, lokal=True, gema=True)
+	mz = mesin("mesin.contoh.test", 443, "situs.contoh.test", "http://127.0.0.1:8090", d)
+	mg = mesin("localhost", 8445, "cloud.localhost", "http://127.0.0.1:8099", d)
 
-	for nama, t in (("replikasi", r), ("utama", u), ("utama --lokal", ul), ("replikasi --gema", rg)):
+	for nama, t in (
+		("replikasi", r),
+		("utama", u),
+		("utama --lokal", ul),
+		("replikasi --gema", rg),
+		("mesin", mz),
+		("mesin lokal", mg),
+	):
 		cek("$proxy_add_x_forwarded_for" not in t, f"{nama}: tanpa $proxy_add_x_forwarded_for")
 		cek(not re.search(r"@[A-Z_]+@", t), f"{nama}: tanpa placeholder tersisa")
 		cek(not re.search(r"(?m)^\s*http\s*\{", t), f"{nama}: tanpa pembungkus http {{}}")
@@ -401,7 +529,7 @@ def periksa() -> int:
 	# main vhost
 	for nama, t in (("utama", u), ("utama --lokal", ul)):
 		lok = _blok(t, "location")
-		cek(len(lok) == 5, f"{nama}: lima location")
+		cek(len(lok) == 7, f"{nama}: tujuh location")
 		for k, isi in lok:
 			b = _baris(isi)
 			if any(x.startswith("proxy_pass") for x in b):
@@ -418,6 +546,9 @@ def periksa() -> int:
 		for wajib in (
 			"location ^~ /api/method/bpt.replikasi.",
 			"location = /api/method/bpt.mesin.kirim",
+			"location = /api/method/bpt.spbe.kirim",
+			"location ^~ /api/method/bpt.perangkat.",
+			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.|mesin\\.kirim|spbe\\.kirim|perangkat\\.)",
 			"location /socket.io",
 			"location /",
 		):
@@ -427,9 +558,9 @@ def periksa() -> int:
 			f"{nama}: Authorization 403",
 		)
 		cek(
-			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi|mesin)") {'
+			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi|mesin|spbe|perangkat)") {'
 			in _baris(t),
-			f"{nama}: kueri cmd=bpt.replikasi/bpt.mesin 404",
+			f"{nama}: kueri cmd=bpt.replikasi/mesin/spbe/perangkat 404",
 		)
 		cek(f"include {d}/cloudflare.conf;" in _baris(t), f"{nama}: include cloudflare.conf")
 		cek("real_ip_header CF-Connecting-IP;" in _baris(t), f"{nama}: real_ip_header CF-Connecting-IP")
@@ -456,6 +587,125 @@ def periksa() -> int:
 	)
 	cek("ssl" not in ul.replace("ssl_client", ""), "utama --lokal: tanpa TLS")
 
+	# device host
+	mp = metode_perangkat()
+	cek(
+		sorted(mp) == sorted(METODE_PERANGKAT_SAH) and len(set(mp)) == len(mp),
+		"perangkat_gerbang.METODE = lima nama yang disematkan",
+	)
+	cek(tanpa_sertifikat() == TANPA_SERTIFIKAT_SAH, "perangkat_gerbang.TANPA_SERTIFIKAT = aktivasi saja")
+	cek("bpt.mesin.kirim" in _metode_dari(MESIN_PY, ""), "mesin.py METODE memuat bpt.mesin.kirim")
+	wl = whitelist_perangkat()
+	cek(
+		wl == {m: ("POST", m in TANPA_SERTIFIKAT_SAH) for m in METODE_PERANGKAT_SAH},
+		"whitelist: semua POST, allow_guest hanya aktivasi",
+	)
+	zona = ("limit_req_zone $binary_remote_addr zone=bpt_mesin:10m rate=10r/s;",) + (
+		"limit_req_zone $binary_remote_addr zone=bpt_mesin_aktivasi:1m rate=6r/m;",
+	)
+	for nama, t, port, alamat in (("mesin", mz, 443, None), ("mesin lokal", mg, 8445, "127.0.0.1:8099")):
+		lok = _blok(t, "location")
+		persis = sorted(k for k, _ in lok if k.startswith("location ="))
+		harap = sorted(f"location = /api/method/{m}" for m in METODE_PERANGKAT_SAH)
+		cek(persis == harap, f"{nama}: tepat lima `location =` (satu per METODE)")
+		cek(
+			sorted(k for k, _ in lok) == sorted([*harap, "location /"]),
+			f"{nama}: selain itu hanya `location /`",
+		)
+		for k, isi in lok:
+			b = _baris(isi)
+			if k == "location /":
+				cek(b == ["return 404;"], f"{nama}: `location /` hanya return 404")
+				continue
+			n = k.rsplit(" ", 1)[1].replace("/api/method/", "")
+			kepala = f"{nama} {n}"
+			cek("limit_except POST {" in b and "deny all;" in b, f"{kepala}: limit_except POST saja")
+			i = b.index(pola_kueri) if pola_kueri in b else -1
+			cek(i >= 0 and b[i + 1 : i + 2] == ["return 404;"], f"{kepala}: kueri cmd/sid ke 404")
+			for wajib in (
+				f"proxy_pass http://bpt_mesin_hulu/api/method/{n}$is_args$args;",
+				"proxy_read_timeout 60s;",
+				"proxy_set_header Host situs.contoh.test;" if t is mz else "proxy_set_header Host cloud.localhost;",
+				"proxy_set_header X-Frappe-Site-Name situs.contoh.test;"
+				if t is mz
+				else "proxy_set_header X-Frappe-Site-Name cloud.localhost;",
+				"proxy_set_header X-BPT-Gerbang-Mesin $bpt_gerbang_mesin;",
+				"proxy_set_header X-BPT-Sertifikat $ssl_client_escaped_cert;",
+				"proxy_set_header X-BPT-IP $remote_addr;",
+				'proxy_set_header X-BPT-Gerbang "";',
+				'proxy_set_header X-Forwarded-For "";',
+				'proxy_set_header X-Real-IP "";',
+				'proxy_set_header X-Forwarded-Host "";',
+				'proxy_set_header X-Forwarded-Proto "";',
+				'proxy_set_header Forwarded "";',
+				'proxy_set_header Cookie "";',
+				'proxy_set_header Connection "";',
+			):
+				cek(wajib in b, f"{kepala}: {wajib}")
+			cek(
+				not any(x.lower().startswith("proxy_set_header authorization") for x in b),
+				f"{kepala}: Authorization lewat (tanpa proxy_set_header Authorization)",
+			)
+			lengkap = ["if ($ssl_client_verify != SUCCESS) {", "return 403;"]
+			if n in TANPA_SERTIFIKAT_SAH:
+				cek(
+					not any(x in b for x in lengkap)
+					and "limit_req zone=bpt_mesin_aktivasi burst=5 nodelay;" in b
+					and "limit_req zone=bpt_mesin burst=40 nodelay;" in b,
+					f"{kepala}: tanpa sertifikat, dua batas laju",
+				)
+			else:
+				j = b.index(lengkap[0]) if lengkap[0] in b else -1
+				cek(
+					j >= 0 and b[j + 1 : j + 2] == [lengkap[1]] and "limit_req" not in " ".join(b),
+					f"{kepala}: sertifikat wajib (403), batas laju dari server",
+				)
+		(_, srv), *lain = _blok(t, "server")
+		cek(not lain, f"{nama}: satu blok server")
+		b = _baris(re.sub(r"(?s)location[^{]*\{.*", "", srv))
+		cek(
+			[x for x in b if x.startswith("ssl_protocols")] == ["ssl_protocols TLSv1.3;"],
+			f"{nama}: TLSv1.3 saja",
+		)
+		for wajib in (
+			f"listen {port} ssl;",
+			"ssl_session_tickets off;",
+			"ssl_session_cache off;",
+			f"ssl_certificate {d}/mesin-server.crt;",
+			f"ssl_certificate_key {d}/mesin-server.key;",
+			f"ssl_client_certificate {d}/perangkat-rantai.crt;",
+			"ssl_verify_client optional;",
+			"ssl_verify_depth 2;",
+			f"ssl_crl {d}/perangkat-crl.pem;",
+			"client_max_body_size 1m;",
+			"limit_req zone=bpt_mesin burst=40 nodelay;",
+			"limit_req_status 429;",
+			f"include {d}/mesin-gerbang.conf;",
+			"underscores_in_headers off;",
+			"set_real_ip_from 192.0.2.255/32;",
+			"add_header Content-Security-Policy \"default-src 'none'\" always;",
+			"access_log /var/log/nginx/bpt-mesin.access.log bpt_mesin;",
+		):
+			cek(wajib in b, f"{nama} server: {wajib}")
+		cek("ssl_verify_client on;" not in b, f"{nama} server: bukan ssl_verify_client on")
+		cek(
+			not any(x.startswith(("allow ", "deny ")) for x in b),
+			f"{nama} server: tanpa allow/deny (alamat situs berubah)",
+		)
+		cek(all(z in _baris(t) for z in zona), f"{nama}: dua zona limit_req")
+		gm = [x for x in _baris(t) if x.lower().startswith("proxy_set_header x-bpt-gerbang-mesin ")]
+		cek(
+			gm == ["proxy_set_header X-BPT-Gerbang-Mesin $bpt_gerbang_mesin;"] * len(METODE_PERANGKAT_SAH),
+			f"{nama}: X-BPT-Gerbang-Mesin hanya dari $bpt_gerbang_mesin, satu per location",
+		)
+		cek(
+			not re.search(r"(?m)^\s*set\s+\$bpt_gerbang_mesin", t),
+			f"{nama}: $bpt_gerbang_mesin tidak di-set di teks render",
+		)
+		cek("$request " not in t and '"$request"' not in t, f"{nama}: log tanpa query string")
+		if alamat:
+			cek(f"server {alamat};" in _baris(t), f"{nama}: hulu {alamat}")
+
 	# echo
 	cek(rg.count("listen 127.0.0.1:8099;") == 1, "replikasi --gema: satu blok gema")
 	cek("server 127.0.0.1:8099;" in _baris(rg), "replikasi --gema: hulu ke gema")
@@ -473,6 +723,12 @@ def periksa() -> int:
 		("port 80", lambda: replikasi("a.test", 80, "b.test", "http://127.0.0.1:1", d)),
 		("port 443", lambda: replikasi("a.test", 443, "b.test", "http://127.0.0.1:1", d)),
 		("host huruf besar", lambda: replikasi("A.test", 8443, "b.test", "http://127.0.0.1:1", d)),
+		("mesin port 80", lambda: mesin("a.test", 80, "b.test", "http://127.0.0.1:1", d)),
+		("mesin port 0", lambda: mesin("a.test", 0, "b.test", "http://127.0.0.1:1", d)),
+		("mesin port 70000", lambda: mesin("a.test", 70000, "b.test", "http://127.0.0.1:1", d)),
+		("mesin host huruf besar", lambda: mesin("A.test", 443, "b.test", "http://127.0.0.1:1", d)),
+		("mesin situs dengan ;", lambda: mesin("a.test", 443, "a.test; }", "http://127.0.0.1:1", d)),
+		("mesin hulu dengan jalur", lambda: mesin("a.test", 443, "b.test", "http://127.0.0.1:1/x", d)),
 	):
 		try:
 			fn()
@@ -508,12 +764,20 @@ def main(argv=None) -> int:
 	)
 	pu.add_argument("--lokal", action="store_true", help="UJI LOKAL: HTTP polos di 8080, tanpa blok 80/443")
 	pu.add_argument("--gema", action="store_true", help="UJI SAJA: blok gema internal sebagai hulu")
+	pm = sub.add_parser("mesin", help="blok host perangkat mesin.<domain>")
+	pm.add_argument("--host", required=True, help="server_name host perangkat")
+	pm.add_argument("--port", required=True, type=int)
+	pm.add_argument("--situs", required=True, help="Host ke hulu (situs cloud)")
+	pm.add_argument("--hulu", required=True, help="http(s)://host:port bench cloud")
+	pm.add_argument("--dir", required=True, help="folder berkas include, mis. /etc/nginx/bpt")
 	sub.add_parser("periksa", help="uji mandiri")
 	a = p.parse_args(argv)
 	try:
 		if a.perintah == "periksa":
 			return periksa()
-		if a.perintah == "replikasi":
+		if a.perintah == "mesin":
+			sys.stdout.write(mesin(a.host, a.port, a.situs, a.hulu, a.dir))
+		elif a.perintah == "replikasi":
 			sys.stdout.write(replikasi(a.host, a.port, a.situs, a.hulu, a.dir, a.gema))
 		else:
 			sys.stdout.write(utama(a.situs, a.hulu, a.dir, a.sertifikat_le, a.lokal, a.gema))

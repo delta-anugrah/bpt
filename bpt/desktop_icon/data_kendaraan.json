@@ -5,13 +5,14 @@
  "doctype": "Desktop Icon",
  "hidden": 0,
  "icon": "truck",
- "icon_type": "App",
+ "icon_type": "Link",
  "idx": 9,
- "label": "Vehicle Data",
- "link_type": "External",
- "modified": "2026-11-17 12:00:00.000000",
+ "label": "Data Kendaraan",
+ "link_to": "Data Kendaraan",
+ "link_type": "Workspace Sidebar",
+ "modified": "2026-11-17 18:00:00.000000",
  "modified_by": "Administrator",
- "name": "Vehicle Data",
+ "name": "Data Kendaraan",
  "owner": "Administrator",
  "restrict_removal": 1,
  "roles": [
@@ -23,12 +24,6 @@
   },
   {
    "role": "Pertamina MOR"
-  },
-  {
-   "role": "BPT User"
-  },
-  {
-   "role": "Pemilik BPT"
   }
  ],
  "standard": 1

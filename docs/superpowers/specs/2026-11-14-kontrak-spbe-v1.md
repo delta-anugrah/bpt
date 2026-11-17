@@ -1,0 +1,653 @@
+# SPBE data contract v1: `POST bpt.spbe.kirim`
+
+Status: **frozen v1, 2026-11-14** (Task 1.3 of `docs/superpowers/plans/2026-11-14-integrasi-lokasi-cloud.md`;
+Samuel's review of who reads Data Kendaraan: Pertamina and Pertamina MOR, decided). Producer: spbe-gate (branch
+`dev`, edge schema `edge/spbe_edge/db/models.py`, migrations `0001`, `0002`); carrier: `agen-lokasi` on the PC SPBE;
+consumer: bpt `bpt/spbe.py` in mode sumber. Transport, identity, batch-level HTTP answers and the agent's behaviour:
+`2026-11-14-kontrak-perangkat-v1.md`. Mirror for the spbe-gate repo: `spbe-gate/docs/SPEC-SYNC-BPT.md` (this file is
+the source; on any difference this file wins).
+
+A change to anything below is a v2 (`versi: 2`), never an in-place edit.
+
+---
+
+## 1. Request
+
+`POST https://mesin.<domain>/api/method/bpt.spbe.kirim`, client cert + `Authorization: token <key>:<secret>` of a
+`Gate SPBE` account whose Perangkat Lokasi row is `Aktif`, `jenis` `SPBE` (device contract 1.4).
+
+```json
+{"versi": 1, "kejadian": [{"event_id": "019a8f3e-...", "seq": 1041, "jenis": "visit", "data": {...}}]}
+```
+
+- `versi`: integer `1`.
+- `kejadian`: 1..500 items; whole body at most 1 MB (nginx 413 above; the app 417).
+- Otherwise: 417 `Parameter tidak valid. ID <id>`, nothing looked at.
+
+### Item
+
+| Key | Type | Rule |
+|---|---|---|
+| `event_id` | string | UUID, lowercase canonical (`$defs.uuid`); spbe-gate `outbox.event_id` (UUIDv7) |
+| `seq` | int | 1..9007199254740991; spbe-gate `outbox.seq` (bigserial), strictly increasing per PC |
+| `jenis` | string | one of `visit`, `transaksi`, `override`, `bongkar`, `qc`, `kendaraan`, `perusahaan`, `dokumen`, `awak` |
+| `data` | object | the row, per section 4 |
+
+No other key. Within one batch `event_id` and `seq` are unique (`event_id-ganda`, `seq-ganda`).
+
+---
+
+## 2. Common value rules
+
+| Kind | Wire form | Check |
+|---|---|---|
+| id | lowercase UUID text | `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$` |
+| decimal (spbe-gate `Numeric(14,3)`) | **JSON string** | `^-?[0-9]{1,11}(\.[0-9]{1,3})?$`; a JSON number is `<field>-tipe` |
+| float (spbe-gate `Float`) | JSON number | finite; ranges per field |
+| int | JSON integer | not a bool, not `35.0` |
+| bool | JSON `true`/`false` | |
+| timestamp | ISO 8601 with zone | `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z\|[+-][0-9]{2}:[0-9]{2})$`, year 2000..2099; naive refused |
+| date | `YYYY-MM-DD` | a real calendar date |
+| enum | exact uppercase string | as listed |
+| text | string | length limit per field; **no `<` or `>`**, no control characters (U+0000..U+001F, U+007F..U+009F), no U+2028/U+2029, no lone surrogate: `teks-tidak-aman`. Ampersand, quotes and backtick pass the door (spbe-gate forms refuse them, Task 4.1; every bpt screen escapes text) |
+
+Field codes as in `mesin.kirim`: `<field>-wajib` (missing or null where required), `<field>-tipe`, `<field>-rentang`.
+
+- **Every `data`** has `id`, `created_at`, `updated_at` (required) and may have `deleted_at` (timestamp or null:
+  spbe-gate's soft delete, stored, never a hard delete).
+- **Ignored keys** (accepted, dropped, never stored): `site_id`. The SPBE is the account's (Perangkat Lokasi `spbe`),
+  never the payload's (`mesin.DIABAIKAN` rule).
+- **Excluded keys** (UU PDP and files that never leave the PC): any key not listed for the jenis is `field-asing`,
+  and in particular `face_templates`, `embedding_enc`, `frame_ref`, `photo_ref`, `photo_refs`, `signature_ref`,
+  `name` on `awak` (crew name), `license_no`, `agent_rep_name`, `pin_hash`, `payload`, `notes`.
+- **Display fields** (marked "display" below) are the related row's values at the moment spbe-gate wrote the
+  outbox row, so a visit shows its plate, company, document and crew without waiting for those rows.
+
+---
+
+## 3. Processing (bpt `spbe.kirim`)
+
+1. Device check and envelope (device contract 1.4, section 1 above).
+2. Take the SPBE's named lock (`GET_LOCK`, 5 s, the `mesin.nama_kunci` pattern on the SPBE name); busy: 503
+   `{"versi": 1, "id": ..., "kode": "sibuk", "hasil": []}`, nothing written.
+3. Items in ascending `seq`. For each: validate (writes nothing), then apply in its own savepoint and commit. The
+   first item answered with a **temporary** code makes every later item of the batch `tolak` `tunda` without being
+   looked at, so nothing is applied out of order. A permanent refusal does not stop the batch. An item with no usable
+   `seq` sorts first and keeps its permanent code.
+4. Apply = **upsert by `data.id`** (Frappe `name` = the id) in the jenis's DocType (section 6):
+   - no row: insert -> `baru`;
+   - a row of **another SPBE** with that name: `tolak` `id-spbe-lain` (permanent; a PC never writes another site's
+     row);
+   - a row of this SPBE: compare `(updated_at, seq)` of the item with the row's stored `(updated_at, seq)`. Item
+     greater -> overwrite every field from the item -> `baru`; equal or smaller -> nothing written -> `sudah` (a
+     resend, or an older state arriving after a newer one: Review Focus 4).
+   - `bongkar` and `qc` are child rows of their visit: the Kunjungan SPBE `data.visit_id` of this SPBE must exist,
+     else `tolak` `induk-tidak-ada` (permanent: in seq order the visit came first, so it was refused or never
+     enqueued; alarm). The same compare applies per child row (`id_sumber`).
+5. Daily cap per SPBE: items answered `baru` per SPBE per calendar day (cloud zone), site config
+   `bpt_spbe_batas_harian`, default **20000**, a positive int or its digits; malformed refuses every call (403,
+   `spbe:harian-config`). Past it: `batas-harian` (temporary) before any write. `sudah` never counts.
+6. A unique clash or deadlock retries the item (4 tries in all), then `bentrok`; any other Frappe ValidationError
+   is `validasi`; Frappe's messages are cleared.
+7. `data.updated_at` or `data.created_at` more than 5 minutes ahead of the cloud's clock: `waktu-depan`
+   (temporary, never a permanent code; the agent retries with backoff and raises its NTP alarm `jam-salah`, Review
+   Focus 5). No lower bound on master rows (they can be years old). For `visit`, `transaksi` and `override` (the
+   event rows the copy reconciles per SPBE and day of `created_at`, bpt `cocok.HARIAN`): `created_at` more than 5
+   minutes after `updated_at`, or older than 10 years (`cocok.TAHUN_MAKS`), is `created_at-rentang` (permanent: a
+   row dated outside the reconciliation windows would never be compared; a PC with a dead clock battery).
+8. One audit line per batch in `logs/bpt.spbe.log` (`hasil`, `id`, `user`, `spbe`, `baru`, `sudah`, `tolak`, `ms`;
+   never a payload). After the last commit, one realtime publish on the SPBE's doc room (Task 4.3).
+
+Why `(updated_at, seq)`: `updated_at` survives a database restored from an older backup (where `seq` restarts
+lower); `seq` breaks ties within one transaction. **spbe-gate must set `updated_at` with `clock_timestamp()`, not
+`now()`** on every write that enqueues (section 8): `now()` is the transaction's start, so two transactions updating
+one row can store a later write with an earlier `updated_at`, and the cloud would keep the stale state.
+
+---
+
+## 4. `data` per jenis
+
+R = required (present, not null), O = optional (absent or null). Lengths are characters.
+
+### 4.1 `visit` (spbe-gate `visits`)
+
+| Key | Type | R/O | Rule |
+|---|---|---|---|
+| `id`, `created_at`, `updated_at` | id, timestamp, timestamp | R | |
+| `deleted_at` | timestamp | O | |
+| `site_id` | id | O | ignored |
+| `flow` | enum | R | `RECEIVING`, `DISPATCH` |
+| `vehicle_id` | id | R | |
+| `crew_id` | id | O | |
+| `document_id` | id | O | null only after an override |
+| `in_attempt_id` | id | R | joins `override.attempt_id` |
+| `out_attempt_id` | id | O | joins `override.attempt_id` |
+| `gate_in_at` | timestamp | R | |
+| `gate_out_at` | timestamp | O | |
+| `state` | enum | R | `IN_SITE`, `COMPLETED`, `CANCELLED` |
+| `flags` | array of strings | R | 0..20 items, each `^[A-Z0-9_]{1,40}$`, no repeats (`[]` when none) |
+| `plate` | text 1..20 | R | display: `vehicles.plate_display` |
+| `vehicle_type` | enum | R | display: `vehicles.type`, `SKID_TANK`, `AGENT_TRUCK` |
+| `company_code` | code | R | display: the vehicle's `companies.code`, `^[A-Za-z0-9._-]{1,20}$` |
+| `company_name` | text 1..100 | R | display: `companies.name` |
+| `document_type` | enum | O | display: `documents.type`, `SPA`, `LO`, `DO`, `SPP`, `BPPK` |
+| `document_number` | text 1..50 | O | display: `documents.number` |
+| `crew_code` | code | O | display: `crews.code` (e.g. `AMT-001`), `^[A-Za-z0-9._-]{1,20}$` |
+
+### 4.2 `transaksi` (`transactions`)
+
+| Key | Type | R/O | Rule |
+|---|---|---|---|
+| `id`, `created_at`, `updated_at` | | R | |
+| `deleted_at` | timestamp | O | |
+| `visit_id` | id | R | (no parent check: Transaksi SPBE is its own DocType) |
+| `kind` | enum | R | `GR`, `GI` |
+| `document_id` | id | O | |
+| `qty` | decimal | R | > 0 |
+| `uom` | enum | R | `KG`, `CYL` |
+| `qty_document` | decimal | O | >= 0 |
+| `variance` | decimal | O | may be negative |
+| `posted_to_erp_at` | timestamp | O | |
+| `erp_ref` | text 1..64 | O | |
+| `plate` | text 1..20 | R | display |
+| `document_number` | text 1..50 | O | display |
+
+### 4.3 `override` (`overrides`)
+
+| Key | Type | R/O | Rule |
+|---|---|---|---|
+| `id`, `created_at`, `updated_at` | | R | |
+| `deleted_at` | timestamp | O | |
+| `attempt_id` | id | R | a visit's `in_attempt_id`/`out_attempt_id` when the override let it through; a `REJECT` has no visit |
+| `user_id` | id | O | |
+| `hold_code` | string | R | `^[A-Z0-9_]{1,40}$` (e.g. `FACE_MISMATCH`) |
+| `action` | enum | R | `ALLOW`, `REJECT` |
+| `reason` | text 10..500 | R | |
+| `lane_code` | code | R | display: `lanes.code` of the attempt (e.g. `IN-1`), `^[A-Za-z0-9._-]{1,20}$` |
+| `plate` | text 1..20 | O | display: the attempt's vehicle; null for an unknown vehicle |
+| `user_code` | code | O | display: `users.code` of `user_id`, `^[A-Za-z0-9._-]{1,20}$` |
+
+Excluded: `photo_ref`.
+
+### 4.4 `bongkar` (`unloading_params`)
+
+| Key | Type | R/O | Rule |
+|---|---|---|---|
+| `id`, `created_at`, `updated_at` | | R | |
+| `deleted_at` | timestamp | O | |
+| `visit_id` | id | R | parent, must exist (section 3) |
+| `phase` | enum | R | `START`, `END` |
+| `level_pct` | float | R | 0..100 |
+| `pressure_kgcm2` | float | R | 0..50 |
+| `temp_c` | float | R | -20..80 |
+| `source` | enum | R | `MANUAL`, `ATG` |
+| `ts` | timestamp | R | |
+| `user_id` | id | O | |
+| `user_code` | code | O | display |
+
+### 4.5 `qc` (`qc_samplings`)
+
+| Key | Type | R/O | Rule |
+|---|---|---|---|
+| `id`, `created_at`, `updated_at` | | R | |
+| `deleted_at` | timestamp | O | |
+| `visit_id` | id | R | parent, must exist |
+| `samples` | array | R | 1..100 objects `{"weight_kg": float > 0 and <= 100, "leak_ok": bool}`, no other key |
+| `user_id` | id | O | |
+| `user_code` | code | O | display |
+
+Excluded: `agent_rep_name` (a third party's personal name; v1 sends none, decision 2026-11-14, revisit in v2 if
+Pertamina needs it), `signature_ref`.
+
+### 4.6 `kendaraan` (`vehicles`)
+
+| Key | Type | R/O | Rule |
+|---|---|---|---|
+| `id`, `created_at`, `updated_at` | | R | |
+| `deleted_at` | timestamp | O | |
+| `plate_display` | text 1..20 | R | |
+| `plate_key` | string | R | `^[A-Z0-9]{1,15}$` |
+| `type` | enum | R | `SKID_TANK`, `AGENT_TRUCK` |
+| `company_id` | id | R | |
+| `capacity_kg` | decimal | O | > 0 and <= 100000 (skid tank) |
+| `capacity_cylinders` | int | O | 1..100000 (agent truck) |
+| `kir_valid_until` | date | O | |
+| `status` | enum | R | `ACTIVE`, `BLOCKED` |
+| `company_code` | code | R | display |
+| `company_name` | text 1..100 | R | display |
+
+### 4.7 `perusahaan` (`companies`)
+
+| Key | Type | R/O | Rule |
+|---|---|---|---|
+| `id`, `created_at`, `updated_at` | | R | |
+| `deleted_at` | timestamp | O | |
+| `code` | code | R | `^[A-Za-z0-9._-]{1,20}$` (e.g. `TRP-001`; unique per PC only, never across SPBEs) |
+| `name` | text 1..100 | R | |
+| `kind` | enum | R | `TRANSPORTER`, `AGENT` |
+
+### 4.8 `dokumen` (`documents`)
+
+| Key | Type | R/O | Rule |
+|---|---|---|---|
+| `id`, `created_at`, `updated_at` | | R | |
+| `deleted_at` | timestamp | O | |
+| `site_id` | id | O | ignored |
+| `type` | enum | R | `SPA`, `LO`, `DO`, `SPP`, `BPPK` |
+| `number` | text 1..50 | R | |
+| `company_id` | id | R | |
+| `vehicle_id` | id | O | |
+| `qty` | decimal | R | > 0 |
+| `uom` | enum | R | `KG`, `CYL` |
+| `product` | enum | R | `LPG_BULK`, `LPG_3KG`, `LPG_5_5KG`, `LPG_12KG`, `LPG_50KG` |
+| `valid_from` | timestamp | R | |
+| `valid_to` | timestamp | R | after `valid_from`, else `valid_to-rentang` |
+| `status` | enum | R | `OPEN`, `IN_USE`, `CONSUMED`, `CANCELLED` |
+| `erp_ref` | text 1..64 | O | |
+| `company_code` | code | R | display |
+| `company_name` | text 1..100 | R | display |
+| `plate` | text 1..20 | O | display: the document's vehicle |
+
+### 4.9 `awak` (`crews`)
+
+| Key | Type | R/O | Rule |
+|---|---|---|---|
+| `id`, `created_at`, `updated_at` | | R | |
+| `deleted_at` | timestamp | O | |
+| `code` | code | R | `^[A-Za-z0-9._-]{1,20}$` (e.g. `AMT-001`) |
+| `role` | enum | R | `AMT`, `DRIVER` |
+| `company_id` | id | R | |
+| `license_valid_until` | date | O | |
+| `status` | enum | R | `ACTIVE`, `INACTIVE` |
+| `consent_at` | timestamp | O | when biometric consent was given; null = none or withdrawn |
+| `company_code` | code | R | display |
+| `company_name` | text 1..100 | R | display |
+
+Excluded: `name`, `license_no`, and everything in `face_templates`.
+
+---
+
+## 5. Answer (200)
+
+```json
+{"message": {"versi": 1, "id": "a1b2c3d4e5f60718",
+  "hasil": [
+    {"event_id": "019a8f3e-7c11-7a2b-9d1e-3f5a6b7c8d90", "hasil": "baru"},
+    {"event_id": "019a8f3e-7c12-7c4d-8e2f-4a6b7c8d9e01", "hasil": "sudah"},
+    {"event_id": "019a8f3e-7c13-7e6f-9f3a-5b7c8d9e0f12", "hasil": "tolak", "alasan": "field-asing"}
+  ]}}
+```
+
+One entry per item, in the request's order; `event_id` echoed only when it had the right shape, else null. `alasan`
+only with `tolak`. `id` is 16 lowercase hex, the audit line's id.
+
+---
+
+## 6. Where each jenis lands (bpt DocTypes) and what replicates
+
+Every row also gets `spbe` (Link SPBE, from Perangkat Lokasi `spbe`) and `seq` (Long Int, a bigint: the last applied
+item's seq, so 2^53 - 1 is stored exactly).
+Field names equal the wire keys, except: Frappe `name` = `data.id`; `flags` -> `penanda` (Small Text, comma-joined;
+`flags` clashes with Frappe's `Document.flags`); company `name` -> `nama`; a child row's `id` -> `id_sumber`;
+`samples` -> Long Text holding the compact JSON. Timestamps are Datetime(6) in the cloud's zone; decimals Float
+with 3 decimals (they are display figures, not money).
+
+| jenis | spbe-gate table | bpt DocType | Named by |
+|---|---|---|---|
+| `visit` | `visits` | Kunjungan SPBE | `data.id` |
+| `bongkar` | `unloading_params` | Langkah Kunjungan (child of Kunjungan SPBE, table field `langkah`), `jenis` = `bongkar` | `id_sumber` = `data.id` |
+| `qc` | `qc_samplings` | Langkah Kunjungan, `jenis` = `qc` | `id_sumber` = `data.id` |
+| `transaksi` | `transactions` | Transaksi SPBE | `data.id` |
+| `override` | `overrides` | **Override SPBE** (new: a `REJECT` has no visit, and an `ALLOW` arrives before its visit) | `data.id` |
+| `kendaraan` | `vehicles` | Kendaraan SPBE | `data.id` |
+| `perusahaan` | `companies` | Perusahaan SPBE | `data.id` |
+| `dokumen` | `documents` | Dokumen SPBE | `data.id` |
+| `awak` | `crews` | **Awak SPBE** (new: code, role, company, licence validity, consent; never a name) | `data.id` |
+
+Langkah Kunjungan fields: `jenis`, `id_sumber`, `created_at`, `updated_at`, `deleted_at`, `seq`, `user_id`,
+`user_code`, and per jenis `phase`, `level_pct`, `pressure_kgcm2`, `temp_c`, `source`, `ts` (bongkar) or `samples`
+(qc). Links between rows stay as id text (Data 36), not Link fields, so arrival order never matters except for the
+child rows.
+
+Not sent in v1: `attempts`, `gate_events`, `checklists`, `rfid_tags`, `crew_vehicle_links`, `site_company_links`,
+`face_templates`, `users`, `lanes`, `sites`, `device_heartbeats`.
+
+**Replication to the on-prem copy** (`replikasi/skema.py` `REPLIKA`): all nine DocTypes and SPBE replicate; in each,
+every field is `ya` except `seq` (`tidak`: sync bookkeeping). Langkah Kunjungan goes with its parent. No stored `<` or
+`>` (refused at the door, section 2), so `skema.sudut_tersimpan` holds. Read scope (Task 4.2): Pertamina every row,
+Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
+
+---
+
+## 7. Refusal codes (`alasan`)
+
+**Temporary:** `batas-harian`, `bentrok`, `waktu-depan`, `tunda`.
+
+**Permanent** (agent: karantina + alarm):
+
+- envelope per item: `kejadian-tipe` (an item that is not an object), `field-asing` (an unknown key at item or `data`
+  level, or an excluded key), `event_id-wajib`, `event_id-tipe`, `event_id-rentang`, `event_id-ganda`, `seq-wajib`,
+  `seq-tipe`, `seq-rentang`, `seq-ganda`, `jenis-wajib`, `jenis-tipe`, `jenis-rentang`, `data-wajib`, `data-tipe`
+- values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`,
+  `samples-rentang`, `flags-rentang`, ...); `teks-tidak-aman` (any text with `<`, `>`, a control character or a lone
+  surrogate); `created_at-rentang` also for a `visit`, `transaksi` or `override` whose `created_at` is more than 5
+  minutes after its `updated_at` or older than 10 years (section 3 step 7); the 10-year bound applies to an update
+  of an existing row too, so such a row can no longer be changed (accepted: pilot data is new)
+- apply: `id-spbe-lain`, `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
+  40; an update of an existing row is fine), `validasi`
+
+---
+
+## 8. spbe-gate side (Task 4.1) and the hand-off to the agent
+
+- Every write to `visits`, `transactions`, `overrides`, `unloading_params`, `qc_samplings`, `vehicles`, `companies`,
+  `documents`, `crews` adds one `outbox` row **in the same SQL transaction**: `kind` = the table name, `payload` =
+  that row's `data` exactly as section 4 (excluded keys left out, display fields added, decimals as strings, uuids
+  lowercase, timestamps `isoformat()` with zone). `outbox.seq bigserial` (new migration).
+- `updated_at` on those writes = `clock_timestamp()` (section 3).
+- kind -> jenis: `visits` `visit`, `transactions` `transaksi`, `overrides` `override`, `unloading_params` `bongkar`,
+  `qc_samplings` `qc`, `vehicles` `kendaraan`, `companies` `perusahaan`, `documents` `dokumen`, `crews` `awak`. The
+  edge-only kinds (`attempts`, `gate_events`, `checklists`) are no longer enqueued (their consumer, the spbe-gate
+  central, is gone); old unsent rows of them are marked sent by the migration.
+- Hand-off (pre-freeze edit 2026-11-14, before any implementation): the agent never touches PostgreSQL. spbe-edge
+  serves a loopback-only HTTP hand-off on `127.0.0.1:8471`, outside the web's `/api` proxy, with `Authorization:
+  Bearer <64 hex>` read from a token file (0600, path configurable). `GET /serah/v1/ambil?batas=1..500` returns
+  `{"baris": [{"event_id", "seq", "kind", "payload"}]}`: unsent rows (`sent_at IS NULL`) ordered by `seq`, `kind` =
+  the contract `jenis`, `payload` = the contract `data`. The agent inserts them into its own queue (ignoring an
+  `event_id` it holds), commits, then calls `POST /serah/v1/tandai {"event_ids": [...]}`, which sets `sent_at =
+  now()` (meaning "handed to agen-lokasi"), idempotent. Errors 401, 422, 503. A crash between the two takes the rows
+  again and the insert ignores them. Taking by `sent_at IS NULL` and marking by `event_id`, never by a seq cursor or
+  range, is required: a bigserial value is taken at insert and committed later, so a cursor would skip it.
+- First start (and after Task 4.1 ships on a PC with data): a one-off fill enqueues every existing row of the nine
+  tables in this order: `companies`, `vehicles`, `crews`, `documents`, `visits`, `transactions`, `overrides`,
+  `unloading_params`, `qc_samplings`.
+- SPEC-EDGE §8's uplink (`POST {central}/sync/ingest`) is replaced by this hand-off.
+
+---
+
+## 9. JSON Schema (draft 2020-12)
+
+The agent may validate before sending; the cloud is the authority (it also checks what a schema cannot: `valid_to`
+after `valid_from`, decimals > 0, real dates, `teks-tidak-aman` on lone surrogates, uniqueness inside a batch).
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://perta-pas.invalid/schema/spbe-kirim-v1.json",
+  "title": "bpt.spbe.kirim v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["versi", "kejadian"],
+  "properties": {
+    "versi": {"const": 1},
+    "kejadian": {"type": "array", "minItems": 1, "maxItems": 500, "items": {"$ref": "#/$defs/kejadian"}}
+  },
+  "$defs": {
+    "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "uuid_n": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"type": "null"}]},
+    "waktu": {"type": "string", "maxLength": 40, "pattern": "^(20)[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$"},
+    "waktu_n": {"anyOf": [{"$ref": "#/$defs/waktu"}, {"type": "null"}]},
+    "tanggal_n": {"anyOf": [{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, {"type": "null"}]},
+    "desimal": {"type": "string", "pattern": "^-?[0-9]{1,11}(\\.[0-9]{1,3})?$"},
+    "desimal_n": {"anyOf": [{"$ref": "#/$defs/desimal"}, {"type": "null"}]},
+    "aman": {"type": "string", "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"},
+    "kode": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,20}$"},
+    "kode_n": {"anyOf": [{"$ref": "#/$defs/kode"}, {"type": "null"}]},
+    "plat": {"allOf": [{"$ref": "#/$defs/aman"}, {"minLength": 1, "maxLength": 20}]},
+    "plat_n": {"anyOf": [{"$ref": "#/$defs/plat"}, {"type": "null"}]},
+    "nama_pt": {"allOf": [{"$ref": "#/$defs/aman"}, {"minLength": 1, "maxLength": 100}]},
+    "no_dok": {"allOf": [{"$ref": "#/$defs/aman"}, {"minLength": 1, "maxLength": 50}]},
+    "no_dok_n": {"anyOf": [{"$ref": "#/$defs/no_dok"}, {"type": "null"}]},
+    "erp_n": {"anyOf": [{"allOf": [{"$ref": "#/$defs/aman"}, {"minLength": 1, "maxLength": 64}]}, {"type": "null"}]},
+    "baris": {
+      "type": "object",
+      "required": ["id", "created_at", "updated_at"],
+      "properties": {
+        "id": {"$ref": "#/$defs/uuid"},
+        "created_at": {"$ref": "#/$defs/waktu"},
+        "updated_at": {"$ref": "#/$defs/waktu"},
+        "deleted_at": {"$ref": "#/$defs/waktu_n"}
+      }
+    },
+    "kejadian": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "seq", "jenis", "data"],
+      "properties": {
+        "event_id": {"$ref": "#/$defs/uuid"},
+        "seq": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "jenis": {"enum": ["visit", "transaksi", "override", "bongkar", "qc", "kendaraan", "perusahaan", "dokumen", "awak"]},
+        "data": {"type": "object"}
+      },
+      "allOf": [
+        {"if": {"properties": {"jenis": {"const": "visit"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/visit"}}}},
+        {"if": {"properties": {"jenis": {"const": "transaksi"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/transaksi"}}}},
+        {"if": {"properties": {"jenis": {"const": "override"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/override"}}}},
+        {"if": {"properties": {"jenis": {"const": "bongkar"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/bongkar"}}}},
+        {"if": {"properties": {"jenis": {"const": "qc"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/qc"}}}},
+        {"if": {"properties": {"jenis": {"const": "kendaraan"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/kendaraan"}}}},
+        {"if": {"properties": {"jenis": {"const": "perusahaan"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/perusahaan"}}}},
+        {"if": {"properties": {"jenis": {"const": "dokumen"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/dokumen"}}}},
+        {"if": {"properties": {"jenis": {"const": "awak"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/awak"}}}}
+      ]
+    },
+    "visit": {
+      "$ref": "#/$defs/baris",
+      "unevaluatedProperties": false,
+      "required": ["flow", "vehicle_id", "in_attempt_id", "gate_in_at", "state", "flags", "plate", "vehicle_type", "company_code", "company_name"],
+      "properties": {
+        "site_id": {"$ref": "#/$defs/uuid_n"},
+        "flow": {"enum": ["RECEIVING", "DISPATCH"]},
+        "vehicle_id": {"$ref": "#/$defs/uuid"},
+        "crew_id": {"$ref": "#/$defs/uuid_n"},
+        "document_id": {"$ref": "#/$defs/uuid_n"},
+        "in_attempt_id": {"$ref": "#/$defs/uuid"},
+        "out_attempt_id": {"$ref": "#/$defs/uuid_n"},
+        "gate_in_at": {"$ref": "#/$defs/waktu"},
+        "gate_out_at": {"$ref": "#/$defs/waktu_n"},
+        "state": {"enum": ["IN_SITE", "COMPLETED", "CANCELLED"]},
+        "flags": {"type": "array", "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z0-9_]{1,40}$"}},
+        "plate": {"$ref": "#/$defs/plat"},
+        "vehicle_type": {"enum": ["SKID_TANK", "AGENT_TRUCK"]},
+        "company_code": {"$ref": "#/$defs/kode"},
+        "company_name": {"$ref": "#/$defs/nama_pt"},
+        "document_type": {"enum": ["SPA", "LO", "DO", "SPP", "BPPK", null]},
+        "document_number": {"$ref": "#/$defs/no_dok_n"},
+        "crew_code": {"$ref": "#/$defs/kode_n"}
+      }
+    },
+    "transaksi": {
+      "$ref": "#/$defs/baris",
+      "unevaluatedProperties": false,
+      "required": ["visit_id", "kind", "qty", "uom", "plate"],
+      "properties": {
+        "visit_id": {"$ref": "#/$defs/uuid"},
+        "kind": {"enum": ["GR", "GI"]},
+        "document_id": {"$ref": "#/$defs/uuid_n"},
+        "qty": {"$ref": "#/$defs/desimal"},
+        "uom": {"enum": ["KG", "CYL"]},
+        "qty_document": {"$ref": "#/$defs/desimal_n"},
+        "variance": {"$ref": "#/$defs/desimal_n"},
+        "posted_to_erp_at": {"$ref": "#/$defs/waktu_n"},
+        "erp_ref": {"$ref": "#/$defs/erp_n"},
+        "plate": {"$ref": "#/$defs/plat"},
+        "document_number": {"$ref": "#/$defs/no_dok_n"}
+      }
+    },
+    "override": {
+      "$ref": "#/$defs/baris",
+      "unevaluatedProperties": false,
+      "required": ["attempt_id", "hold_code", "action", "reason", "lane_code"],
+      "properties": {
+        "attempt_id": {"$ref": "#/$defs/uuid"},
+        "user_id": {"$ref": "#/$defs/uuid_n"},
+        "hold_code": {"type": "string", "pattern": "^[A-Z0-9_]{1,40}$"},
+        "action": {"enum": ["ALLOW", "REJECT"]},
+        "reason": {"allOf": [{"$ref": "#/$defs/aman"}, {"minLength": 10, "maxLength": 500}]},
+        "lane_code": {"$ref": "#/$defs/kode"},
+        "plate": {"$ref": "#/$defs/plat_n"},
+        "user_code": {"$ref": "#/$defs/kode_n"}
+      }
+    },
+    "bongkar": {
+      "$ref": "#/$defs/baris",
+      "unevaluatedProperties": false,
+      "required": ["visit_id", "phase", "level_pct", "pressure_kgcm2", "temp_c", "source", "ts"],
+      "properties": {
+        "visit_id": {"$ref": "#/$defs/uuid"},
+        "phase": {"enum": ["START", "END"]},
+        "level_pct": {"type": "number", "minimum": 0, "maximum": 100},
+        "pressure_kgcm2": {"type": "number", "minimum": 0, "maximum": 50},
+        "temp_c": {"type": "number", "minimum": -20, "maximum": 80},
+        "source": {"enum": ["MANUAL", "ATG"]},
+        "ts": {"$ref": "#/$defs/waktu"},
+        "user_id": {"$ref": "#/$defs/uuid_n"},
+        "user_code": {"$ref": "#/$defs/kode_n"}
+      }
+    },
+    "qc": {
+      "$ref": "#/$defs/baris",
+      "unevaluatedProperties": false,
+      "required": ["visit_id", "samples"],
+      "properties": {
+        "visit_id": {"$ref": "#/$defs/uuid"},
+        "samples": {
+          "type": "array", "minItems": 1, "maxItems": 100,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["weight_kg", "leak_ok"],
+            "properties": {"weight_kg": {"type": "number", "exclusiveMinimum": 0, "maximum": 100}, "leak_ok": {"type": "boolean"}}
+          }
+        },
+        "user_id": {"$ref": "#/$defs/uuid_n"},
+        "user_code": {"$ref": "#/$defs/kode_n"}
+      }
+    },
+    "kendaraan": {
+      "$ref": "#/$defs/baris",
+      "unevaluatedProperties": false,
+      "required": ["plate_display", "plate_key", "type", "company_id", "status", "company_code", "company_name"],
+      "properties": {
+        "plate_display": {"$ref": "#/$defs/plat"},
+        "plate_key": {"type": "string", "pattern": "^[A-Z0-9]{1,15}$"},
+        "type": {"enum": ["SKID_TANK", "AGENT_TRUCK"]},
+        "company_id": {"$ref": "#/$defs/uuid"},
+        "capacity_kg": {"$ref": "#/$defs/desimal_n"},
+        "capacity_cylinders": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 100000}, {"type": "null"}]},
+        "kir_valid_until": {"$ref": "#/$defs/tanggal_n"},
+        "status": {"enum": ["ACTIVE", "BLOCKED"]},
+        "company_code": {"$ref": "#/$defs/kode"},
+        "company_name": {"$ref": "#/$defs/nama_pt"}
+      }
+    },
+    "perusahaan": {
+      "$ref": "#/$defs/baris",
+      "unevaluatedProperties": false,
+      "required": ["code", "name", "kind"],
+      "properties": {
+        "code": {"$ref": "#/$defs/kode"},
+        "name": {"$ref": "#/$defs/nama_pt"},
+        "kind": {"enum": ["TRANSPORTER", "AGENT"]}
+      }
+    },
+    "dokumen": {
+      "$ref": "#/$defs/baris",
+      "unevaluatedProperties": false,
+      "required": ["type", "number", "company_id", "qty", "uom", "product", "valid_from", "valid_to", "status", "company_code", "company_name"],
+      "properties": {
+        "site_id": {"$ref": "#/$defs/uuid_n"},
+        "type": {"enum": ["SPA", "LO", "DO", "SPP", "BPPK"]},
+        "number": {"$ref": "#/$defs/no_dok"},
+        "company_id": {"$ref": "#/$defs/uuid"},
+        "vehicle_id": {"$ref": "#/$defs/uuid_n"},
+        "qty": {"$ref": "#/$defs/desimal"},
+        "uom": {"enum": ["KG", "CYL"]},
+        "product": {"enum": ["LPG_BULK", "LPG_3KG", "LPG_5_5KG", "LPG_12KG", "LPG_50KG"]},
+        "valid_from": {"$ref": "#/$defs/waktu"},
+        "valid_to": {"$ref": "#/$defs/waktu"},
+        "status": {"enum": ["OPEN", "IN_USE", "CONSUMED", "CANCELLED"]},
+        "erp_ref": {"$ref": "#/$defs/erp_n"},
+        "company_code": {"$ref": "#/$defs/kode"},
+        "company_name": {"$ref": "#/$defs/nama_pt"},
+        "plate": {"$ref": "#/$defs/plat_n"}
+      }
+    },
+    "awak": {
+      "$ref": "#/$defs/baris",
+      "unevaluatedProperties": false,
+      "required": ["code", "role", "company_id", "status", "company_code", "company_name"],
+      "properties": {
+        "code": {"$ref": "#/$defs/kode"},
+        "role": {"enum": ["AMT", "DRIVER"]},
+        "company_id": {"$ref": "#/$defs/uuid"},
+        "license_valid_until": {"$ref": "#/$defs/tanggal_n"},
+        "status": {"enum": ["ACTIVE", "INACTIVE"]},
+        "consent_at": {"$ref": "#/$defs/waktu_n"},
+        "company_code": {"$ref": "#/$defs/kode"},
+        "company_name": {"$ref": "#/$defs/nama_pt"}
+      }
+    },
+    "jawaban": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["versi", "id", "hasil"],
+      "properties": {
+        "versi": {"const": 1},
+        "id": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+        "kode": {"const": "sibuk"},
+        "hasil": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["event_id", "hasil"],
+            "properties": {
+              "event_id": {"$ref": "#/$defs/uuid_n"},
+              "hasil": {"enum": ["baru", "sudah", "tolak"]},
+              "alasan": {"type": "string", "pattern": "^[a-z0-9_-]{1,40}$"}
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+`unevaluatedProperties: false` with the `$ref` to `baris` makes `id`, `created_at`, `updated_at`, `deleted_at` the
+only shared keys; anything else unlisted fails (the cloud answers `field-asing`). `jawaban` is `message`'s content.
+
+---
+
+## 10. Example batch
+
+```json
+{"versi": 1, "kejadian": [
+  {"event_id": "019a8f3e-7c11-7a2b-9d1e-3f5a6b7c8d90", "seq": 1041, "jenis": "visit", "data": {
+    "id": "019a8f3e-7b00-7a00-8a00-000000000001", "created_at": "2026-11-14T02:10:04.120345+00:00",
+    "updated_at": "2026-11-14T02:10:04.120345+00:00", "deleted_at": null,
+    "site_id": "019a0000-0000-7000-8000-000000000001", "flow": "RECEIVING",
+    "vehicle_id": "019a0000-0000-7000-8000-0000000000a1", "crew_id": "019a0000-0000-7000-8000-0000000000c1",
+    "document_id": "019a0000-0000-7000-8000-0000000000d1", "in_attempt_id": "019a8f3e-7a00-7a00-8a00-000000000001",
+    "out_attempt_id": null, "gate_in_at": "2026-11-14T02:10:04.120345+00:00", "gate_out_at": null,
+    "state": "IN_SITE", "flags": ["ANPR_MISS"], "plate": "B 9123 KXA", "vehicle_type": "SKID_TANK",
+    "company_code": "TRP-001", "company_name": "PT Angkut Gas Nusantara", "document_type": "SPA",
+    "document_number": "SPA-2026-000123", "crew_code": "AMT-001"}},
+  {"event_id": "019a8f40-0101-7b2b-9d1e-3f5a6b7c8d91", "seq": 1047, "jenis": "bongkar", "data": {
+    "id": "019a8f40-0100-7a00-8a00-000000000002", "created_at": "2026-11-14T02:31:00.5+00:00",
+    "updated_at": "2026-11-14T02:31:00.5+00:00", "deleted_at": null,
+    "visit_id": "019a8f3e-7b00-7a00-8a00-000000000001", "phase": "START", "level_pct": 82.5,
+    "pressure_kgcm2": 7.2, "temp_c": 31, "source": "MANUAL", "ts": "2026-11-14T02:31:00.5+00:00",
+    "user_id": "019a0000-0000-7000-8000-0000000000e1", "user_code": "GK-01"}}
+]}
+```
+
+---
+
+## 11. Changes after freeze
+
+The wire is unchanged, so this stays v1. What was corrected to match the code (Phase 4):
+
+- 3.3: an item with no usable `seq` sorts first and keeps its permanent code, so it never hides behind a later item.
+- 7: `langkah-penuh` stays a permanent code. The agent (`agen-lokasi`) treats any non-temporary code as karantina (the
+  item is parked and alarmed, not retried), so a visit that holds 40 child rows parks the 41st.
+- 7: the child cap is 40 per visit, not 50: the on-prem copy's page check (`periksa.ANAK_MAKS` 40) refuses a parent
+  with more child rows and would stop pulling everything; `spbe._check` asserts `LANGKAH_MAKS <= periksa.ANAK_MAKS`.
+- 6: `seq` is a Long Int (bigint) on every SPBE DocType, not an Int, so the contract's largest seq is stored exactly.

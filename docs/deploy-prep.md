@@ -107,16 +107,23 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     list: "PT lain (ketik)"), type the abbreviation (2-5 capitals or digits; the BPT code follows it), check the package
     (Max by default). It makes the Company (no accounting), its gudang, the Plant Floor and the Workstations of its layout (19 by default, `setup._tata`), with no
     sample data (`bpt_data_contoh` 0: no daily stock closing). The wizard then asks for the owner (name, e-mail, a
-    temporary password random or typed) and a machine (its name); each secret shows once in a dialog headed "SIMPAN
-    SEKARANG, tidak ditampilkan lagi" (Salin; the machine key also Unduh as a file): give the password to the owner and
-    the key file to the machine's vendor over a safe channel. "Lewati" skips either; the row's "Tambah Pemilik" / "Tambah
-    Mesin" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then adds its operators on its own
+    temporary password random or typed) and a PC ("Jenis PC": Mesin, or SPBE, which needs an existing SPBE row: our team
+    creates SPBE rows in Desk first, Data Kendaraan sidebar, SPBE list, then "Tambah PC SPBE"); each secret shows once in a dialog headed
+    "SIMPAN SEKARANG, tidak ditampilkan lagi" (Salin; no Unduh): the owner's temporary password, and the PC's one-time
+    activation code (text and QR, valid 30 minutes). Give the password to the owner and the code to whoever installs the
+    PC, over a safe channel; the PC trades the code for its own account, key and certificate. "Lewati" skips either; the
+    row's "Tambah Pemilik" / "Tambah PC" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then
+    adds its operators on its own
     Pengguna screen. Later on the row: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
-    QR), "Ganti kunci" (the old machine key dies at once), the package, and "Nonaktifkan" (its enabled owner, operators and
-    machines disabled and signed out, its machines refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
-    on the cloud and the copy; its records stay) / "Aktifkan" (only the owners and machines Nonaktifkan switched off come
-    back; one disabled by hand stays off; operators stay off for the owner to switch on). The page warns "Endpoint mesin belum aktif di server ini." until `bpt_mesin` is 1 with its gate secret
-    (Machine ingestion, below).
+    QR), "Cabut" on a PC (its key and certificate are refused at once; there is no key rotation: replace a PC with Cabut
+    and a new code), the package, and "Nonaktifkan" (its enabled owner, operators and Mesin PC accounts disabled and
+    signed out, its Mesin PCs refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
+    on the cloud and the copy; its records stay; a SPBE PC follows no bengkel, only Cabut stops it) / "Aktifkan" (only the
+    owners and Mesin PC accounts Nonaktifkan switched off come
+    back; one disabled by hand or Cabut stays off; operators stay off for the owner to switch on). The page warns
+    "Aktivasi PC belum aktif di server ini." when the gate secret `bpt_mesin_gerbang` is missing or
+    the device CA bundle (`bpt_ca_perangkat`) is not usable, `perangkat.ca_siap()` (`bpt_mesin` is not asked; Machine
+    ingestion and Site PCs, below).
   - **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email> [SALINAN_URL= SALINAN_TOKEN=
     SALINAN_SERTIFIKAT= SALINAN_KUNCI= SALINAN_CA= SALINAN_PROXY=] [SALINAN_NANTI=1]`. It sets `bpt_mode salinan` (refused
     on a site that already holds BPT data: a copy starts empty), migrates, writes the `bpt_salinan_*` keys given,
@@ -165,8 +172,9 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - Secrets (DB root password, Anthropic key, site `encryption_key`) outside git; site_config.json is per server.
 - Run `leak-hunter` (`.claude/agents/`) on any change to permissions, APIs, Asisten or reports before deploying it.
 - Header auth (API key, OAuth bearer, Basic) is refused for everyone but Administrator and System Manager, plus the
-  replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) and machine accounts for
-  `bpt.mesin.kirim` in tunggal or sumber (Machine ingestion, below) (`replikasi.auth.saring_token`),
+  replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) and PC accounts (Mesin BPT, Gate
+  SPBE) for their own `perangkat.METODE_PERAN` methods in tunggal or sumber (Machine ingestion, below)
+  (`replikasi.auth.saring_token`),
   and the OAuth provider is off. A `Frappe-Authorization-Source` header other than `User` is refused for everyone
   (`blokir.tolak`). On the on-prem copy header auth is refused for everyone, Administrator included (a
   token skips the copy's 2FA): automate the copy with `bench execute`, never an API key. `bpt.replikasi.auth._check`
@@ -179,24 +187,44 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" is accepted too). Rules:
 `.claude/rules/replikasi.md` (Machine ingestion); design §6.7.
 
-- Accounts: on the cloud, the Bengkel page's "Tambah Mesin" (a new machine, never a rotation) and "Ganti kunci" (above,
-  Onboarding a bengkel). The bench command stays for tunggal and scripts: `bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar':
-  ...}"` (tunggal or sumber only; never over HTTP). It writes `key:secret` to `keluar` (0600, no symlink) and
-  rotates on a rerun (the old key dies). Hand the file to the machine's vendor over a safe channel.
+- Accounts: on the cloud, the Bengkel page's "Tambah PC" (a one-time activation code; the PC makes its own account and
+  key, never a key file or a rotation) and "Cabut" (above, Onboarding a bengkel). The bench command stays for tunggal
+  and scripts only: `bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar':
+  ...}"` (mode tunggal; never over HTTP; on the cloud it answers "Di cloud pakai Tambah PC di halaman Bengkel."). It
+  writes `key:secret` to `keluar` (0600, no symlink) and rotates on a rerun (the old key dies). Hand the file to the
+  machine's vendor over a safe channel.
+- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `perangkat.jaga` on `mesin.kirim`, and `spbe.kirim`; Phase 2
+  and 4) need mode sumber, `bpt_mesin_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key,
+  intermediate certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"), but not `bpt_mesin`,
+  which gates `mesin.kirim` only. `spbe.kirim` is up whenever mode sumber, the device gate and the CA are. A key-only machine account (made before Phase 2, no PC row) is
+  refused on the cloud (`perangkat:tidak-ada`): add its PC. Runbook: a thief with a PC's token, its old certificate and
+  its old key can renew inside the 7-day overlap after a renewal, so retire old keys with the disk, and "Cabut" ends it.
+  Activations are capped at about 60 new PC accounts an hour per site by Frappe's `throttle_user_limit`; for a 600-site
+  rollout raise it in site config for the rollout day or spread the days.
+- Release note (v0.0.32): the new reconciliation key shapes (`"<spbe>|<YYYY-MM-DD>"` for Kunjungan, Transaksi and
+  Override SPBE) need cloud and copy upgraded together (an old copy stops pulling, tahap Berhenti, `ringkasan-bentuk`);
+  run `migrate` on both (the date indexes of `cocok.pastikan`). After both sites are migrated, if the copy shows tahap
+  Berhenti with alasan `ringkasan-bentuk`, run `bench --site <copy> execute bpt.replikasi.salinan.lanjutkan`.
 - `bpt_mesin_ip` (optional): `{"<machine email>": ["<CIDR>", ...]}`. A machine with an entry must call from inside it,
   read from `X-BPT-IP`. That header is trusted only together with `bpt_mesin_gerbang`.
 - `bpt_mesin_gerbang` (a random secret, at least 32 characters; **required whenever `bpt_mesin` is 1, in tunggal
   and sumber alike, with no opt-out**, else every machine call is refused `mesin:gerbang-config`): nginx's `mesin.<domain>` server block must overwrite
-  `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (to be built; not in P4's gate, `.claude/rules/replikasi.md` P4 Still open). When it is set, every machine call must carry
+  `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (the config source and local harness are built, `deploy/nginx/bpt-mesin.conf.in`; not installed on the droplet yet, `deploy/droplet/README.md` "Host mesin", `.claude/rules/replikasi.md` P4 Still open). When it is set, every machine call must carry
   it; when a machine has an IP list and it is not set, or it is malformed (not a string of 32+), machine calls are
-  refused (fail closed). The main vhost must not forward either header, and must keep refusing `Authorization`.
+  refused (fail closed). The app's device layer 0 (`bpt/perangkat_gerbang.py`) judges it first and answers `0m:gerbang-config`
+  or `0m:gerbang`, before the machine gate's own `mesin:gerbang-config` / `mesin:gerbang`. The main vhost must not forward either header, and must keep refusing `Authorization`.
 - `bpt_mesin_batas_panggil` (optional, default 60): calls per 60 s per machine account, a positive integer (or its
   digits as a string); a bool, float or anything else refuses every machine call (fail closed). Over it: 429.
-- nginx (not built yet, `.claude/rules/replikasi.md` P4 Still open): its own hostname `mesin.<domain>` and a server block that forwards one path only,
-  `POST /api/method/bpt.mesin.kirim` (everything else 404 or 444), with the two overwritten headers above, TLS, and
+- nginx (config source built, droplet install open, `.claude/rules/replikasi.md` P4 Still open): its own hostname `mesin.<domain>` and a server block
+  (`deploy/nginx/bpt-mesin.conf.in`, `render.py mesin`) that forwards five paths only, each POST to a fixed upstream path:
+  `bpt.mesin.kirim`, `bpt.spbe.kirim`, `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi`
+  (everything else 404), with the two overwritten headers above plus `X-BPT-Sertifikat` (the verified client
+  certificate from the device CA; `mesin.kirim` is refused by layer 0 without a PEM-shaped one, `0m:sertifikat`), TLS 1.3, and
   `client_max_body_size 1m`. The main vhost never serves `kirim` to machines. The machine path stays off until
   `bpt_mesin` is `1`; set it on the cloud (tunggal or sumber) site only, never on the copy. Dev check:
   `tools/e2e_salinan.sh uji` step 8. The dev check posts straight to the bench, also with `GERBANG=nginx`.
+- `bpt_spbe_batas_panggil` (optional, default 60): `spbe.kirim` calls per 60 s per SPBE PC account; `bpt_spbe_batas_harian`
+  (optional, default 20000): `baru` items per SPBE per day. A malformed value refuses every call (fail closed).
 - `bpt_mesin_batas_harian` (optional, default 4000): retests stored from machines per BPT and per insertion day (every account of the
   BPT counts, a resend does not, and a back-dated `waktu_baca` does not buy more), and also per claimed day (`tanggal`),
   below the copy's reconciliation limit of 5000 rows per BPT-day. Past it a retest is refused `batas-harian` before
@@ -207,7 +235,7 @@ Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" i
   of that reason says `ditahan`: how many were held back); the batch line in
   `bpt.mesin.log` also counts `tabung_baru` (new cylinders). `Retest Tabung.id_mesin` is stored only by `kirim`.
 - Limits: at most 200 retests per batch and a 1 MB body (`mesin.BODY_MAKS`); nginx's `mesin.<domain>` block needs
-  `client_max_body_size 1m` too (to be built; not in P4's gate), because Frappe parses the body before `kirim` sees its size.
+  `client_max_body_size 1m` too (set in `deploy/nginx/bpt-mesin.conf.in`; not installed on the droplet yet), because Frappe parses the body before `kirim` sees its size.
 - What a vendor sees: 200 with `{versi, id, hasil}` (one `baru`/`sudah`/`tolak` + code per retest), 417 "Parameter
   tidak valid. ID" (batch shape), 417 "Gagal memproses. ID" (unexpected error: only the retest in flight is rolled
   back, the earlier ones were committed one by one and stay, so a resend answers `sudah` for them; a deadlock is
