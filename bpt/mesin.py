@@ -1012,7 +1012,12 @@ def _check_wsgi():
 			kw["json"] = json_body
 		if form:
 			kw["data"] = form
+		alt = getattr(frappe.local, "db", None)
 		resp = (client or Client(app)).open(path, **kw)
+		# the request connected anew and, in-process, nothing runs its frappe.destroy; a refused token request's
+		# traceback kept the previous connection alive, one per call, past MariaDB's 151 (2026-11-17, Python 3.14)
+		if alt is not None and alt is not getattr(frappe.local, "db", None):
+			alt.close()
 		frappe.set_user("Administrator")
 		terakhir["teks"] = resp.get_data(as_text=True)
 		try:
@@ -1654,6 +1659,8 @@ def _hapus_uji(awalan_id: str, awalan_kode: str) -> None:
 
 def _retest_uji(id_mesin: str, kode: str, waktu_baca: str) -> dict:
 	"""A valid sample retest (kelas R3) for the checks that need real batches over HTTP."""
+	from bpt import setup
+
 	return {
 		"id_mesin": id_mesin,
 		"waktu_baca": waktu_baca,
@@ -1676,7 +1683,8 @@ def _retest_uji(id_mesin: str, kode: str, waktu_baca: str) -> dict:
 		"stempel_terbaca": 1,
 		"jejak": [
 			{"langkah": k, "waktu": f"08:{k:02d}:00", "hasil": "ok", "status": "Lulus"}
-			for k in range(1, len(_tata(_lantai_uji())["stasiun"]) + 1)
+			# by the code, no query: the parallel-batch check builds these in threads, which have no frappe.local
+			for k in range(1, len(setup._tata(SITUS_UJI)["stasiun"]) + 1)
 		],
 	}
 

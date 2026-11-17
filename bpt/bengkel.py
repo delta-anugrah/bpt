@@ -949,8 +949,8 @@ PEMILIK_DUA = "pemilik.dua@uji.invalid"
 OPERATOR_BARU = "operator@uji.invalid"
 SYSMAN_UJI = "sysman@uji.invalid"
 SANDI_KETIK = "Kuda-Lari-Pagi-73"
-MESIN_UJI = "mesin-ujb-timbang-1@mesin.invalid"
-MESIN_MATI = "mesin-ujb-timbang-2@mesin.invalid"  # disabled by hand (its key leaked)
+MESIN_UJI = "mesin-ujx-timbang-1@mesin.invalid"
+MESIN_MATI = "mesin-ujx-timbang-2@mesin.invalid"  # disabled by hand (its key leaked)
 PEMILIK_LAMA = "pemilik.lama@uji.invalid"  # a departed owner, disabled by hand
 
 
@@ -1063,7 +1063,7 @@ def _cek_mesin_ada(rahasia: list):
 	assert key2 != key and secret2 != secret
 	assert not frappe.db.exists("User", {"api_key": key}), "the old key still names the machine"
 	assert frappe.db.get_value("User", MESIN_UJI, "api_key") == key2
-	for siapa in (OPERATOR_UJI, PEMILIK_BARU, "mesin-ujb-tidak-ada@mesin.invalid", "Administrator"):
+	for siapa in (OPERATOR_UJI, PEMILIK_BARU, "mesin-ujx-tidak-ada@mesin.invalid", "Administrator"):
 		assert _ditolak(lambda siapa=siapa: ganti_kunci(siapa)), f"ganti_kunci ran on {siapa}"
 	assert _ditolak(lambda: buat_mesin("PT Tidak Ada", "Timbang 1")), "a machine for an unknown BPT"
 

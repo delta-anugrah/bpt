@@ -500,9 +500,10 @@ P4's nginx mTLS gate (`ca_replikasi.sh`, `nginx_lokal.sh`, `uji_gerbang.sh`, `GE
    dated 10–16 Oct like SMD's (backup `20261029_212250-bpt_localhost-database.sql.gz`), then reseeded again the same
    day on the 19 (seal tape at 16; backup `20261029_232849-bpt_localhost-database.sql.gz`). SMD's own 18 stations
    (Jesse 2026-10-29) are in the code and its twin; backup `20261030_003115-bpt_localhost-database.sql.gz` taken.
-   Left: wipe and reseed SMD's sample data on them; the permission system refused Claude the wipe, so Jesse runs it.
-   Until then `_check_seed` fails on SMD, and its twin links, Status Stasiun, Operator KPI (10, not 13) and the
-   Asisten still read its 14 old stations. Keep `twin14.js`: it is SMD's own twin, not a leftover.
+   Done 2026-11-17 on bpt.localhost with the merge of main: SMD wiped and reseeded on its own 18, the old CYM site
+   deleted for Abel's CMG (on Ciayu's 22-station twin), Abel's 25 small BPTs seeded on 19, all dated 10–16 Oct;
+   `_check_seed` passes for every site (backup before: `20261117_134349-bpt_localhost-database.sql.gz`). Keep
+   `twin14.js`: it is SMD's own twin, not a leftover.
    **Merge of main into feat/bpt-ciayu (2026-11-17)**: after `migrate`, wipe and reseed onto their layouts every
    sample BPT that has stations of another one (Abel's 25 small BPTs and any of the base eight seeded on main's 18
    stations: `_check_seed` names them), and the old CYM site (Plant Floor/Company "PT Ciayumajakuning Gas", stations

@@ -408,7 +408,11 @@ def _check():
 			)
 			assert tolak_jalan("/api/method/frappe.desk.form.load.getdoc", doctype="Delivery Note", name="x")
 			# ensure_setup's company loop: the default company at most (the BPT companies are not copied)
-			assert set(setup._perusahaan_setup("X-Default")) <= {"X-Default"}
+			disiapkan = []
+			with patch.object(setup, "_tanpa_akuntansi", disiapkan.append), patch.object(stok, "ensure_masters", disiapkan.append):
+				setup._siapkan_perusahaan()
+			default = frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")
+			assert set(disiapkan) <= {default}, f"a copy set up companies besides the default: {set(disiapkan)}"
 		with konfig_uji(bpt_mode="sumber"):
 			wt("Cek Sumber").insert().delete()  # the cloud writes as always
 			assert asisten.aktif() and hanya_baca() == [] and not salinan_atau_asing()

@@ -176,7 +176,7 @@ try {
   const after = await page.evaluate(n => LOG.xcall.slice(n), before);
   check(after.join() === `bpt.api.twin_snapshot ${MBD}`, 'bpt_twin refetches the active BPT only: ' + after);
   const subs = await page.evaluate(() => LOG.subs);
-  check(subs.filter(x => x.includes(MBD)).length === 2 && subs.filter(x => x.includes(SMD)).length === 2, 'visible BPT rooms subscribed (twice): ' + subs);
+  check(subs.filter(x => x.includes(MBD)).length === 1 && subs.filter(x => x.includes(SMD)).length === 1, 'visible BPT rooms subscribed (once each, the queue skips joined rooms): ' + subs);
 
   await page.evaluate(() => { ctl.jeda(); return ctl.tampil(null); });
   check((await page.evaluate(() => MAXC)) <= 2, 'never more than 2 WebGL canvases: ' + (await page.evaluate(() => MAXC)));
@@ -342,8 +342,9 @@ try {
     'no registered dot beside the real bengkel');
   let xAwal = await page.evaluate(() => LOG.xcall.length);
   await tap(page, '.pin', 'PT KUWERA PANDU KARYA'); await onTwin(page, 'PT KUWERA PANDU KARYA');
-  check((await page.evaluate(n => LOG.xcall.slice(n), xAwal)).join() === 'bpt.api.twin_snapshot ' + SMD,
-    'a copy reads a sample BPT (Sumedang), never the real bengkel listed first: ' + (await page.evaluate(n => LOG.xcall.slice(n), xAwal)));
+  // a sample BPT on the default twin (MBD; Sumedang has its own twin), never the real bengkel listed first
+  check((await page.evaluate(n => LOG.xcall.slice(n), xAwal)).join() === 'bpt.api.twin_snapshot ' + MBD,
+    'a copy reads a sample default-twin BPT (MBD), never the real bengkel listed first: ' + (await page.evaluate(n => LOG.xcall.slice(n), xAwal)));
   check(!page.errs.length, 'no console errors (real bengkel): ' + page.errs.slice(0, 4));
   await page.close();
   page = await open('?roles=Pertamina&nyata=hanya');

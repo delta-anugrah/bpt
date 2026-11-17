@@ -61,7 +61,9 @@ window.frappe = {
     const d = P.get('salinan') ? {data_per: P.get('salinan'), jeda_menit: +(P.get('jeda') || 1), tahap: 'Siap'} : null;
     setTimeout(() => callback({message: method === 'bpt.api.status_salinan' ? d : null}), 50);
   },
-  realtime: {on(ev, fn) { if (ev === 'bpt_twin') rt = fn; }, doc_subscribe(dt, name) { LOG.subs.push(dt + ' ' + name); }},
+  // doc_subscribe as Frappe's: a room it already joined (open_docs) is skipped, a new one joins at once
+  realtime: {on(ev, fn) { if (ev === 'bpt_twin') rt = fn; }, open_docs: new Set(), doc_subscribe(dt, name) {
+    if (this.open_docs.has(dt + ':' + name)) return; this.open_docs.add(dt + ':' + name); LOG.subs.push(dt + ' ' + name); }},
   utils: {escape_html: t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), debounce: (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }},
   set_route(...a) { LOG.routes.push(a.join('/')); }, get_prev_route: () => [], show_alert(o) { LOG.alerts.push(o.message); },
 };

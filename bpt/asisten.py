@@ -1697,7 +1697,8 @@ def _check():
 	# lock 2 plus the data path: counts by status for the latest day equal BPT Live's KPIs (one BPT; Administrator
 	# sees every BPT, so ringkasan_bpt without a plant is the short multi-BPT form)
 	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
-	assert len(json.loads(run_tool("ringkasan_bpt", {})[0]).get("bpt", [])) == len(bpt_terlihat()) > 1, "run bpt.setup.seed_demo"
+	# the short form covers the first 10 BPTs (its note says "Hanya 10 dari N BPT.")
+	assert len(json.loads(run_tool("ringkasan_bpt", {})[0]).get("bpt", [])) == min(len(bpt_terlihat()), 10) > 1, "run bpt.setup.seed_demo"
 	snap = json.loads(run_tool("ringkasan_bpt", {"plant_floor": pf})[0])
 	res, err = run_tool(
 		"cari_data",
@@ -1741,7 +1742,8 @@ def _check():
 		assert {"Tabung LPG", "Retest Tabung", "Plant Floor"} <= allowed(), allowed()
 		assert not {"Workstation", "Workstation Type", "Downtime Entry", "Stock Entry", "Delivery Note", "Stock Ledger Entry", "Item",
 			"Warehouse", "Customer"} & allowed(), allowed()
-		assert {b["plant"]["name"] for b in json.loads(run_tool("ringkasan_bpt", {})[0])["bpt"]} == set(bpt_terlihat()) >= {pf, lain}
+		assert {b["plant"]["name"] for b in json.loads(run_tool("ringkasan_bpt", {})[0])["bpt"]} == set(bpt_terlihat()[:10])
+		assert set(bpt_terlihat()) >= {pf, lain}
 		kode = frappe.db.get_value("Plant Floor", lain, "bpt_kode").lower()  # a BPT named by its code, any case
 		assert not run_tool("kendali_twin", {"aksi": "awal", "bpt": kode})[1] and frappe.local.cache["bpt_twin"][-1]["bpt"] == lain
 		# the station's name comes through its BPT: Pertamina reads no Workstation

@@ -88,7 +88,7 @@ try {
   await level(page, `bpt:${MBD}`);
   await page.waitForTimeout(2500);
   s = await state(page);
-  check(s.map?.bpt.join() === MBD, 'MOR 1 shows Mebidangro: ' + JSON.stringify(s));
+  check(s.map?.bpt.includes(MBD), 'MOR 1 shows Mebidangro (beside its other sample BPTs): ' + JSON.stringify(s));
   await page.screenshot({path: OUT + 'peta_desk_mor1.jpg', type: 'jpeg', quality: 85});
   await tapCard(page, MBD);
   await until(page, `(() => { const t = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')); return t && t.shadowRoot.getElementById('siteId').textContent.includes(${JSON.stringify(MBD)}); })()`, 'MBD twin');

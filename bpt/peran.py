@@ -1664,11 +1664,12 @@ def _cek_spbe(minta):
 		"apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
 	assert set(izin()) == {("Company", UJI_SPBE)} and MAX not in frappe.get_roles(pengguna), f"no role, yet scoped: {izin()}"
 	# the role after the Company permission (Desk's order) scopes the user; with no site yet it is refused (fail closed)
+	# and gets no Paket Max (K1: atur gives it only with a site)
 	u = frappe.get_doc("User", pengguna)
 	u.add_roles(PEMILIK)
-	assert ("Warehouse", induk) in izin() and MAX in frappe.get_roles(pengguna), f"ubah missed the role given second: {izin()}"
+	assert ("Warehouse", induk) in izin() and MAX not in frappe.get_roles(pengguna), f"ubah missed the role given second: {izin()}"
 	segar = lambda d: d.modified == frappe.db.get_value(d.doctype, d.name, "modified")  # noqa: E731
-	assert MAX in {r.role for r in u.roles} and segar(u),"Desk's User form kept the copy from before Paket Max (TimestampMismatchError next)"
+	assert MAX not in {r.role for r in u.roles} and segar(u), "Desk's User form kept a stale copy (TimestampMismatchError next)"
 	assert _tanpa_cakupan_saya(pengguna) and pengguna in tanpa_cakupan(), "an owner with no Plant Floor permission isn't refused"
 	frappe.set_user(pengguna)
 	assert minta("/api/method/bpt.api.default_plant_floor"), "saring let an owner with no Plant Floor permission through"
@@ -1681,6 +1682,7 @@ def _cek_spbe(minta):
 		"bpt_stasiun": 6, "production_capacity": 1, "status": "Production"}
 	).insert(ignore_permissions=True).name
 	assert {("Plant Floor", UJI_SPBE), ("Workstation", ws)} <= set(izin()), f"an SPBE isn't in its owner's scope: {izin()}"
+	assert MAX in frappe.get_roles(pengguna), "the owner's first site didn't bring Paket Max (a Max company)"
 	assert not _tanpa_cakupan_saya(pengguna), "an owner of an SPBE is refused"
 	assert not alokasi.sinkron() and not frappe.db.exists(alokasi.DT, {"plant_floor": UJI_SPBE}), "an SPBE got an Alokasi row"
 	setup._isi_kunci()
