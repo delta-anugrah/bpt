@@ -3,8 +3,8 @@
 //   Pertamina: Indonesia with 8 MOR cards and no pins, MOR 1 shows PT Mebidangro Gas, its card dives into the twin,
 //     Peta goes back out to Indonesia, MOR 3 into PT Sumedang Indah, Peta again, MOR 1 and the MBD pin into its twin;
 //     stock and DOs are refused; never more than 2 WebGL canvases.
-//   Pertamina MOR (mor3): only MOR 3 (Sumedang, Ciayu and the map copies), no stock, other MORs' twins refused; the search into a
-//     copy, and into Ciayu's own 22-station twin.
+//   Pertamina MOR (mor3): only MOR 3 (Sumedang, Ciayu, Ujung Berung and the map copies), no stock, other MORs' twins refused;
+//     the search into a copy, into Ciayu's own 22-station twin and into Ujung Berung's own static 12-station twin.
 //   Pemilik MBD: straight into its own BPT, no Peta button, one BPT from bpt.api.peta, Sumedang's twin refused.
 //   Operator SMD: straight into Sumedang, its own 18-station twin.
 //   Pemilik SMD and Pertamina against the paths the tenant leak hunt found (2026-10-20, bpt/peran.py `saring`): Frappe's
@@ -16,7 +16,7 @@ import {execFileSync} from 'child_process';
 import {mkdirSync} from 'fs';
 
 const BENCH = process.env.HOME + '/Desktop/bpt-bench', SITE = 'http://bpt.localhost:8001', OUT = new URL('out/', import.meta.url).pathname;
-const SMD = 'PT Sumedang Indah', MBD = 'PT Mebidangro Gas', CYM = 'PT Ciayumajakuning Gas';
+const SMD = 'PT Sumedang Indah', MBD = 'PT Mebidangro Gas', CYM = 'PT Ciayumajakuning Gas', UJB = 'PT Patra Trading Ujung Berung';
 const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site="bpt.localhost", sites_path=".")\nfrappe.connect()\n${code}`],
   {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
 const login = user => py(`from frappe.auth import CookieManager, LoginManager
@@ -129,17 +129,18 @@ try {
   check(!page.errs.length, 'no console errors (Pertamina): ' + page.errs.join(' | ').slice(0, 300));
   await page.context().close();
 
-  // Pertamina MOR 3: its MOR's map (Sumedang, Ciayu and the map copies of Pertamina's registered BPTs, Jesse 2026-10-22), no
-  // way out to Indonesia; the server serves only its 2 BPTs; no stock, other MORs refused
+  // Pertamina MOR 3: its MOR's map (Sumedang, Ciayu, Ujung Berung and the map copies of Pertamina's registered BPTs, Jesse
+  // 2026-10-22), no way out to Indonesia; the server serves only its 3 BPTs; no stock, other MORs refused
   page = await open('mor3@contoh.test');
   await level(page, `bpt:${SMD}`);
   await until(page, settled, 'clouds open on MOR 3');
   await page.waitForTimeout(2000);
   s = await state(page);
   const pm = await apiJson(page, 'bpt.api.peta');
-  check(!s.site && !s.map?.mor.length && s.map?.bpt.includes(SMD) && s.map.bpt.includes(CYM) && s.map.bpt.length > 80 && pm.message?.mor === 3
-    && pm.message.sites.map(x => x.name).sort().join() === [CYM, SMD].join() && s.map.bpt.filter(n => n.toUpperCase() === CYM.toUpperCase()).length === 1,
-    'mor3: its MOR 3 map, Sumedang, Ciayu (no copy beside it) and the copies; the server serves only those 2: ' + JSON.stringify([s.map?.bpt.length, s.site, pm.message?.mor]));
+  check(!s.site && !s.map?.mor.length && s.map?.bpt.includes(SMD) && s.map.bpt.includes(CYM) && s.map.bpt.includes(UJB) && s.map.bpt.length > 80 && pm.message?.mor === 3
+    && pm.message.sites.map(x => x.name).sort().join() === [CYM, UJB, SMD].join()
+    && [CYM, UJB].every(b => s.map.bpt.filter(n => n.toUpperCase() === b.toUpperCase()).length === 1),
+    'mor3: its MOR 3 map, Sumedang, Ciayu and Ujung Berung (no copy beside either) and the copies; the server serves only those 3: ' + JSON.stringify([s.map?.bpt.length, s.site, pm.message?.mor]));
   await page.screenshot({path: OUT + 'peta_desk_mor3.jpg', type: 'jpeg', quality: 85});
   // the header's search into a copy: its default (19-station) twin under its own name, Sumedang's numbers scaled, no record links
   const cari = page.locator('.cari input');
@@ -172,6 +173,21 @@ try {
   const sc = await apiJson(page, 'bpt.api.twin_snapshot', {plant_floor: CYM});
   check(r4 > 0 && sc.message?.per_station?.[16] === r4, `mor3: Ciayu's furnace counts the day's R4 (${r4}): ` + JSON.stringify(sc.message?.per_station));
   await page.screenshot({path: OUT + 'peta_desk_cym.jpg', type: 'jpeg', quality: 85});
+  // Ujung Berung's own static twin (tools/bpt_live_ujb.html, Jesse 2026-11-17): its 12 stations pinned by its records' names
+  await page.evaluate(() => bpt.live.twin.perintah({aksi: 'mor', mor: 3}));
+  await level(page, `bpt:${UJB}`);
+  await until(page, settled, 'clouds open on MOR 3 for Ujung Berung');
+  await cari.fill('ujung berung'); await page.waitForTimeout(300);
+  await cari.press('Enter');
+  await until(page, `(() => { const t = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')); return t && getComputedStyle(t).display !== 'none' && t.shadowRoot.getElementById('siteId').textContent.includes(${JSON.stringify(UJB)}); })()`, 'Ujung Berung\'s twin from the search');
+  await until(page, settled, 'clouds part over Ujung Berung');
+  await page.waitForTimeout(2000);
+  const pu = await page.evaluate(() => Object.fromEntries([...[...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')).shadowRoot.querySelectorAll('.pin')]
+    .map(p => [p.querySelector('.n')?.textContent, p.querySelector('.t')?.textContent.split(' · ')[0]]).filter(([n]) => /^\d+$/.test(n))));
+  const su = (await apiJson(page, 'bpt.api.twin_snapshot', {plant_floor: UJB})).message;
+  check(su?.stations?.length === 12 && Object.keys(pu).length === 12 && su.stations.every(w => pu[w.no] === w.name) && pu[7] === 'Uji Hidrostatik' && pu[11] === 'Pengecatan',
+    "mor3: Ujung Berung's own 12 stations, by its records: " + JSON.stringify([pu, su?.stations?.map(w => [w.no, w.name])]));
+  await page.screenshot({path: OUT + 'peta_desk_ujb.jpg', type: 'jpeg', quality: 85});
   check(await api(page, 'bpt.api.twin_snapshot', {plant_floor: MBD}) === 403 && await api(page, 'frappe.client.get_list', {doctype: 'Stock Entry'}) === 403, 'mor3: another MOR and stock are refused');
   // the MOR leak hunt's paths (2026-10-20)
   check(await api(page, 'erpnext.stock.utils.get_latest_stock_qty', {item_code: 'TBG-3KG'}) === 403, 'mor3: ERPNext stock helpers are refused');

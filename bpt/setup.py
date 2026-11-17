@@ -34,6 +34,9 @@ SITUS = [
 	_S("PT Mamminasata Gas", "MMS", "Kab. Maros", "Sulawesi Selatan", 7, -5.00, 119.57, 37, 0.88),
 	_S("PT Ambon Manise Gas", "AMB", "Kota Ambon", "Maluku", 8, -3.70, 128.18, 38, 0.80),
 	_S("PT Ciayumajakuning Gas", "CYM", "Kab. Cirebon", "Jawa Barat", 3, -6.783245, 108.624455, 39, 0.9),
+	# BPT Ujung Berung, the name on Pertamina's registered list so its Alokasi row and map pin link (Jesse 2026-11-17);
+	# where Jesse filmed it, 0.4 km from the list's address point
+	_S("PT Patra Trading Ujung Berung", "UJB", "Kota Bandung", "Jawa Barat", 3, -6.938, 107.6937, 40, 0.86),
 	# an SPBE owned by SMD's owner, as its own PT (Jesse 2026-10-30: an owner usually runs a BPT and an SPBE)
 	_S("PT Tampomas Elpiji", "TPM", "Kab. Sumedang", "Jawa Barat", 3, -6.83, 107.96, 0, 0, "pemilik@sumedang.test",
 		"operator@tampomas.test", jenis="SPBE"),
@@ -206,12 +209,54 @@ SUMBER_CYM = {
 }
 # neighbours at least 1 minute apart, so _buat_retest's 0-1 minute jitter never puts a step before the previous one
 MENIT_CYM = {**MENIT, "valve": -14.4, "bersih": -13.4, "vtest": -12.3, "dalam": -1.2, "anneal": 20, "sablon": 52}
+# PT Patra Trading Ujung Berung's own layout (Jesse 2026-11-17), only the stations his walkthrough video and Polycam
+# scan of 16 Nov show: no Handguard press, Tebal Plat, Bagian Dalam, Stamping, Seal Tape, second leak test or final
+# weighing. So no Tebal Plat afkir and no stamp code there (_buat_retest). Its paint line is an overhead hanger loop
+# through two spray booths and a drying rail. Operators = its twin's ST.ops (tools/bpt_live_ujb.html), 12, none roaming.
+STATIONS_UJB = [
+	(1, "Bongkar Muat Tabung", "Manual", 2),
+	(2, "Seleksi Tabung", "Manual", 1),
+	(3, "Evakuasi Gas", "Otomatis", 0),
+	(4, "Leakage Test", "Otomatis", 0),
+	(5, "Buka Valve", "Otomatis", 0),
+	(6, "Test Valve", "Manual", 1),
+	(7, "Uji Hidrostatik", "Manual", 1),
+	(8, "Sandblast", "Manual", 1),
+	(9, "Penimbangan", "Manual", 1),
+	(10, "Plat Balancer + Las", "Manual", 2),
+	(11, "Pengecatan", "Manual", 3),
+	(12, "Pasang Valve", "Otomatis", 0),
+]
+KUNCI_UJB = {
+	1: "bongkar", 2: "seleksi", 3: "evak", 4: "leak", 5: "valve", 6: "vtest", 7: "hydro", 8: "blast", 9: "pas", 10: "las",
+	11: "cat", 12: "pasang",
+}
+# written out, not spread from SUMBER/MENIT: _check_seed wants exactly the layout's keys
+SUMBER_UJB = {
+	"bongkar": "Truk SPBE · gerbang · troli",
+	"seleksi": "Area Tabung Kusam · Kusam Kadaluarsa",
+	"evak": "Bangku evakuasi 8 kepala · cerobong buang",
+	"leak": "Bak leakage test · konveyor rol",
+	"valve": "Press buka valve pneumatik",
+	"vtest": "Bangku valve test",
+	"hydro": "Panel hidrostatik 4 kepala · timer · CAM 1",
+	"blast": "Mesin sandblast · elevator · dust collector",
+	"pas": "PERTA PAS · CAM 2 · timbangan meja",
+	"las": "Balancer · meja las",
+	"cat": "2 booth cat · konveyor gantung · rel pengering",
+	"pasang": "Press pasang valve · torsi meter",
+}
+MENIT_UJB = {
+	"bongkar": -20, "seleksi": -18.5, "evak": -15, "leak": -12.8, "valve": -11.2, "vtest": -9.8, "hydro": -7, "blast": -3,
+	"pas": 0, "las": 8, "cat": 40, "pasang": 58,
+}
 # A BPT's layout by its code; every other BPT has the default one. Its stations (number, name, type, operators), their
 # role keys, the trail's sources and minutes, and the plant floor's roaming operators.
 TATA_BAKU = dict(stasiun=STATIONS, kunci=KUNCI, sumber=SUMBER, menit=MENIT, keliling=0)
 TATA = {
 	"SMD": dict(stasiun=STATIONS_SMD, kunci=KUNCI_SMD, sumber=SUMBER_SMD, menit=MENIT_SMD, keliling=2),
 	"CYM": dict(stasiun=STATIONS_CYM, kunci=KUNCI_CYM, sumber=SUMBER_CYM, menit=MENIT_CYM, keliling=0),
+	"UJB": dict(stasiun=STATIONS_UJB, kunci=KUNCI_UJB, sumber=SUMBER_UJB, menit=MENIT_UJB, keliling=0),
 }
 # a station's name in any layout -> its role key, for the backfill (_isi_kunci); "Seal Tape Katup" (SMD) and "Seal Tape
 # Valve" are both `seal`
@@ -902,6 +947,9 @@ def _buat_retest(
 			if tebal < rbs.TEBAL_MIN and rbs.jumlah_plat(g) > rbs.PLAT_MAKS:
 				# never both: rbs names the thin plate (§7 order), SMD weighs first and would stop at Berat (Jesse 2026-10-29)
 				g = 2 * round(rng.uniform(4760, 5040) / 2)
+			# a BPT without a plate-thickness station (UJB) never measures it: no Tebal Plat afkir there. The draws above
+			# stay, so every other BPT's sample is unchanged
+			tebal = tebal if "ut" in no else 0
 			alasan = rbs.alasan_afkir(g, p1, p2, bocor, tebal)
 			last = no[rbs.LANGKAH_AFKIR[alasan]] if alasan else len(t["stasiun"])
 			g = g if no["pas"] <= last else None  # afkir before PERTA PAS: never weighed
@@ -912,14 +960,16 @@ def _buat_retest(
 			uji_cat = bool(cat) and random.Random(name + ":tebalcat").random() < 0.05  # SMD's Tebal Cat: 1 in 20
 			valve = no["vtest"] <= last and rng.random() < 0.04
 			# SMD stamps before it checks the plate, so its Tebal Plat afkirs carry a stamp too
-			stempel = f"{add_years(day, rbs.INTERVAL_TAHUN):%m%y}-{kode}" if no["stamp"] <= last and kelas != "R2" else ""
+			stempel = (
+				f"{add_years(day, rbs.INTERVAL_TAHUN):%m%y}-{kode}" if no.get("stamp", last + 1) <= last and kelas != "R2" else ""
+			)
 			retest.append(
 				{
 					**std, "name": name, "tabung": code, "plant_floor": pf, "waktu_baca": waktu, "tanggal": day, "retest_ke": 1,
 					"kelas": kelas, "status": "Afkir" if alasan else "Lulus", "alasan_afkir": alasan or "", "jalur_pas": lane,
 					"source": "Mesin", "gas_dibuang": gas,
 					# numeric columns are NOT NULL DEFAULT 0 and bulk_insert skips the None -> 0 a normal insert does
-					"bocor_awal": int(bocor), "valve_diganti": int(valve), "tebal_plat": tebal if no["ut"] <= last else 0,
+					"bocor_awal": int(bocor), "valve_diganti": int(valve), "tebal_plat": tebal if no.get("ut", last + 1) <= last else 0,
 					"berat_tertulis": 5.0, "berat_aktual": g / 1000 if g else 0, "jumlah_plat": plat or 0,
 					"berat_akhir": akhir / 1000 if akhir and not alasan else 0, "p1": p1 or 0, "p2": p2 or 0,
 					"persen_pengembangan": rbs.persen_pengembangan(p1, p2), "tebal_cat": cat,
@@ -969,7 +1019,7 @@ def _check_seed():
 	# the layouts (Jesse 2026-10-29): numbered 1..N in line order, one role key per station, a source and a minute for
 	# every key (from the weighing, rising along the line), and every key the seed and the rules name. Per layout (None:
 	# the default): stations, operators (each twin's ST.ops) and roaming operators
-	harap = {None: (19, 18, 0), "SMD": (18, 11, 2), "CYM": (22, 20, 0)}
+	harap = {None: (19, 18, 0), "SMD": (18, 11, 2), "CYM": (22, 20, 0), "UJB": (12, 12, 0)}
 	assert set(harap) == {None, *TATA}, "a layout in TATA with no expectation here"
 	for kode, (n, ops, keliling) in harap.items():
 		t = _tata(kode)
@@ -980,11 +1030,13 @@ def _check_seed():
 		assert set(t["sumber"]) == set(t["menit"]) == set(kunci) and t["menit"]["pas"] == 0, t["menit"]
 		menit = [t["menit"][k] for k in kunci]
 		assert menit == sorted(menit) and len(set(menit)) == n, ("the trail's minutes run along the line", menit)
-		assert {*rbs.LANGKAH_AFKIR.values(), *rbs.TANPA["R1"], *rbs.TANPA["R2"], "vtest", "seal"} <= set(kunci), kunci
+		# every key the seed, the rules and the twins' port need; the plate thickness, the stamping and the seal tape may
+		# be missing (UJB has none of them, Jesse 2026-11-17)
+		assert {"evak", "leak", "vtest", "hydro", "blast", "pas", "las"} <= set(kunci), kunci
 		# §7's order (rbs.alasan_afkir) and the line's agree on the leak and uji tekan afkirs; the plate and the weight
 		# come in either order (SMD weighs first), and the seed never fails both
 		no = {k: i for i, k in t["kunci"].items()}
-		assert no["leak"] < no["hydro"] < min(no["ut"], no["pas"]), no
+		assert no["leak"] < no["hydro"] < min(no.get("ut", no["pas"]), no["pas"]), no
 	# the twins match station records by role key: the backfill reads every layout's names, each to its own key. SMD's
 	# seal tape and the default's share `seal`, so a MOR 3 map copy of SMD puts SMD's seal tape record on it
 	assert all(
@@ -1021,7 +1073,7 @@ def _check_seed():
 			assert ("anneal" in kunci) == (r["kelas"] == "R4" and r["status"] == "Lulus"), (r["name"], r["kelas"], kunci)
 			# the readings are exactly where the trail went: SMD weighs its Tebal Plat afkirs, never measures its Berat ones
 			assert bool(r["p1"]) == ("hydro" in kunci) and bool(r["berat_aktual"]) == (no["pas"] <= nomor[-1]), r["name"]
-			assert bool(r["tebal_plat"]) == (no["ut"] <= nomor[-1]), r["name"]
+			assert bool(r["tebal_plat"]) == (no.get("ut", nomor[-1] + 1) <= nomor[-1]), r["name"]
 			# bulk-inserted, so no validate: the record must be what Retest Tabung.validate would derive
 			g = round(r["berat_aktual"] * 1000) or None
 			assert (rbs.alasan_afkir(g, r["p1"], r["p2"], r["bocor_awal"], r["tebal_plat"]) or "") == r["alasan_afkir"], r["name"]
@@ -1032,18 +1084,23 @@ def _check_seed():
 				assert [s for _, s, _, _ in jalan].count("Gagal") == 1
 			else:
 				assert nomor[-1] == len(t["stasiun"]) and {s for _, s, _, _ in jalan} == {"Lulus"}, r["name"]
-				# every fitted valve passes the seal tape station first, whatever the job class (Jesse 2026-10-29)
-				assert any(k == "seal" and "seal tape" in h.lower() for k, (_, _, h, _) in zip(kunci, jalan)), (r["name"], nomor)
-				assert rbs.TOL_MIN <= round(r["berat_akhir"] * 1000) <= rbs.TOL_MAX and r["tebal_plat"] >= rbs.TEBAL_MIN
+				# every fitted valve passes the seal tape station first, whatever the job class (Jesse 2026-10-29), where
+				# the BPT has one
+				assert "seal" not in no or any(
+					k == "seal" and "seal tape" in h.lower() for k, (_, _, h, _) in zip(kunci, jalan)
+				), (r["name"], nomor)
+				assert rbs.TOL_MIN <= round(r["berat_akhir"] * 1000) <= rbs.TOL_MAX
+				assert r["tebal_plat"] >= rbs.TEBAL_MIN if "ut" in no else not r["tebal_plat"], r["name"]
 				assert r["kelas"] == "R1" or r["tebal_cat"] >= rbs.CAT_MIN
-				assert bool(r["kode_stempel"]) == (r["kelas"] != "R2")
+				assert bool(r["kode_stempel"]) == (r["kelas"] != "R2" and "stamp" in no), r["name"]
 			if "tebalcat" in kunci:  # SMD's paint thickness: a sample of the painted cylinders that passed
 				assert r["status"] == "Lulus" and r["tebal_cat"] >= rbs.CAT_MIN, r["name"]
 				cat_diuji += 1
 		assert all(r["kode_stempel"].endswith(f"-{kode}") for r in retest if r["kode_stempel"]), "stamp carries the BPT's code"
 		assert all(j["bukti"].startswith(f"IMG-{kode}-") for j in jejak if j["bukti"])
 		alasan = Counter(r["alasan_afkir"] for r in retest if r["alasan_afkir"])
-		assert set(alasan) == set(rbs.LANGKAH_AFKIR), (kode, alasan)  # every reject reason shows up in the sample
+		# every reject reason the layout has a station for shows up in the sample
+		assert set(alasan) == {a for a, k in rbs.LANGKAH_AFKIR.items() if k in no}, (kode, alasan)
 		assert len(tabung) == len(retest)
 		assert any(r["kelas"] == "R4" for r in retest) == ("anneal" in no), (kode, "R4 only where the layout anneals")
 		dicat = sum(r["status"] == "Lulus" and r["tebal_cat"] > 0 for r in retest)

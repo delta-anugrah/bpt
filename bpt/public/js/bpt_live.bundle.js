@@ -2,12 +2,14 @@
 import { mount } from "./bpt_live/twin.js";
 import { mount as mount14 } from "./bpt_live/twin14.js";
 import { mount as mountCym } from "./bpt_live/twin_cym.js";
+import { mount as mountUjb } from "./bpt_live/twin_ujb.js";
 import { mountPeta } from "./bpt_live/peta.js";
 
 frappe.provide("bpt.live");
 // BPTs with a twin of their own, by BPT code: Sumedang's (tools/port_twin14.py, Jesse 2026-10-21) and Ciayu's from its drawing
-// (tools/port_twin_cym.py, 2026-11-03); the rest get the default (19-station) one
-const TWIN_SENDIRI = { SMD: mount14, CYM: mountCym };
+// (tools/port_twin_cym.py, 2026-11-03), Ujung Berung's static one from its scan (tools/port_twin_ujb.py, 2026-11-17); the rest get
+// the default (19-station) one
+const TWIN_SENDIRI = { SMD: mount14, CYM: mountCym, UJB: mountUjb };
 // Pertamina's list of registered BPTs is Pertamina's view of its network: bpt.api.peta sends it only to its roles (and
 // System Managers; a MOR user only its MOR's rows), never in this bundle, which anyone can download (audit 2026-10-26)
 // Map copies (Jesse 2026-10-22): a registered BPT with coordinates and no records of its own is a site too, a copy of its
