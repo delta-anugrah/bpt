@@ -8,13 +8,12 @@ paths:
 Which of these to run for a change: the `/run-checks` skill. Run `npm ci` in `tools/` once (they use
 `playwright-core`); their paths resolve from the script, so any working directory does.
 
-All of these use the Playwright Chromium in `~/Library/Caches/ms-playwright/chromium-1228` (the Apple Silicon build,
-started with `--use-angle=metal`, so macOS only). The path is hard-coded: `npx playwright-core install chromium`
-installs the build of the pinned playwright-core (1.58.2), which may carry another number, so check the folder
-name and symlink `chromium-1228` to it or fix the scripts.
+All of these use the Chromium build of the pinned playwright-core (1.58.2: `chromium-1208` in
+`~/Library/Caches/ms-playwright`, installed by `npx playwright-core install chromium`), started with
+`--use-angle=metal`, so macOS only. Env `BPT_CHROME` (a Chrome or Chromium executable) overrides it.
 
 Paths and values fixed to the original Mac: the bench at `~/Desktop/bpt-bench` (`asisten_desk`, `desk_crawl`,
-`peta_desk`, `masuk.sh`; `desk_crawl` also reads `logs/bench-start.log` there, which must exist), the site `bpt.localhost` at
+`peta_desk`, `masuk.sh`; `desk_crawl` also reads `logs/bench-start.log` there, which must exist; env `BPT_BENCH` and `CRAWL_SITE` change the bench and the site), the site `bpt.localhost` at
 http://bpt.localhost:8001, the standalone demos under `~/Desktop/MotionClone` (`probe*`, `stills`, `rec`,
 `spbe_*`) and `port_twin*.py` (see `twin.md`). On another machine, match them (symlinks, the same
 ports) or fix the script.
@@ -43,32 +42,235 @@ ports) or fix the script.
 - `node petatest.mjs`: tests the built BPT Live map/switcher outside Frappe with stubs (the registered list from
   `bpt/terdaftar.json` through the stubbed `bpt.api.peta`, Pertamina roles only; Indonesia → MOR → BPT → Peta →
   Indonesia, a MOR user kept in its MOR, Asisten moves with `bpt`, one BPT → no map, at most 2 WebGL canvases, the transition
-  end open). A map copy's twin must show its own 19 station names (`namaSendiri`); a MOR 3 copy reads MBD's snapshot
-  as Pertamina, Sumedang's as a MOR 3 user. Sumedang's own twin must pin its 18 stations by role (7 Stamping,
-  11 Sandblast, 12 Tebal Plat, 13 Cek Bagian Dalam, 15 Pasang Katup, 18 Timbang Akhir). Run `bench build --app bpt` first.
+  end open, the copy's "Data per" badge through a stubbed `frappe.call` of `bpt.api.status_salinan`: none outside a copy, `?salinan=HH:MM`, `&jeda=25` the warning;
+  Bengkel Baru, Abel 2026-11-06: `?nyata=1` adds a real bengkel (`data_contoh` false) named like a registered BPT in other
+  case and spacing, which must be one pin with no dot beside it, while map copies still read a sample BPT; `?nyata=hanya`
+  (real bengkels only) must give no map copies; `?nonaktif=<kode>` deactivates that BPT: greyed pin and "Nonaktif" on its
+  card, the badge on its twin only, gone on the map, never on a copy of it). A map copy's twin must show its own 19
+  station names (`namaSendiri`); a MOR 3 copy reads MBD's snapshot as Pertamina, Sumedang's as a MOR 3 user. Sumedang's
+  own twin must pin its 18 stations by role (7 Stamping, 11 Sandblast, 12 Tebal Plat, 13 Cek Bagian Dalam, 15 Pasang
+  Katup, 18 Timbang Akhir). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
   into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (Sumedang and Ciayu), its search into a map copy (19 stations,
   no record links) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
   (7 Stamping, 11 Sandblast, 12 Tebal Plat, 15 Pasang Katup; twin14's built-in names equal SMD's records', so this passes
   before a reseed too); then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
   `out/peta_desk_*.jpg`.
+- `node spk_desk.mjs`: Surat Perintah Kerja in real Desk on bpt.localhost (mode tunggal; needs `bench start`, migrate,
+  seed_demo; bench-made sessions like `bench browse`). A MOR 1 SPK (MBD) is made through bench first; then Pertamina
+  fills a new SMD SPK and uploads its PDF through the Attach dialog (no public toggle; saved private with a 64-hex
+  `sidik`, the PDF read only afterwards); `mor3` lists MOR 3's only; `pemilik.smd` lists and opens its own (read only),
+  downloads its PDF (200), gets 403 on the MBD PDF, also after an `upload_file` with that bare `file_url` (refused),
+  and its File list (`attached_to_doctype` SPK) shows its own SPK's file only; `operator.smd` has no SPK read in boot
+  or sidebar item, its list API and its BPT's PDF answer 403, and `get_open_count` on the Alokasi row (with
+  `items` naming SPK) returns no SPK count. Fails on any dialog, console error or 4xx/5xx of its pages. Deletes its SPKs (nomor
+  `UJI-SPK-DESK…`), their files and sessions at the end. Stills to `out/spk_*.jpg`.
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate: Pertamina, or Paket Max
-  beside a BPT role, as `asisten._penanya`; its `has_role` stub must answer for both; CSS and key isolation, history,
-  errors, faked voice in and out, mute, BPT Live placement, phone width, map moves to `perintah`, `buka` to
-  `route_options` + `set_route` after the answer). Run `bench build --app bpt` first.
+  beside a BPT role, as `asisten._penanya`; its `has_role` stub must answer for both; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
+  errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), faked voice in and out, mute, `bicara` sent as 0 for a typed question and 1 for a spoken one (only a spoken one is summarized and gets a voice token), a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, "download pdf" after Percakapan baru refused, a spoken "… download pdf" and "download excel" downloading only when the voice ends (`LOG.pemutar`, `bpt.suara.ucapan_unduh` stubbed), BPT Live placement, phone width, map moves to `perintah`, `buka` to
+  `route_options` + `set_route` after the answer; `?tts=ok|gagal&tunda=<ms>` stubs `bpt.suara.ucap`: the answer's
+  token plays the MP3 instead of the browser's voice, a failed call stays silent with "Suara tidak tersedia saat ini." (MediaSource is off in the stub, so the whole-file path runs; the streamed path and `CADANGAN` are checked only in real Desk) and no error
+  shown, mute while the audio loads plays nothing, a typed "pakai suara" answered aloud with the answer held until its audio is ready and "Menyiapkan suara" as the step). Run `bench build --app bpt` first.
 - `node desk_crawl.mjs [user ...]` (default: Administrator, Pertamina, `mor3` and SMD's and MBD's owners and operators,
   no SPBE-only user; for an SPBE change pass `operator@tampomas.test pemilik@sumedang.test`): every screen each role can reach in real Desk (needs `bench start`; read-only): every
   sidebar item, Saved Filters, the filter popover, the report view, the first record (every tab, its PDF), the new
   form where the user may create (never saved), every report and its PDF, Pencarian and Pemberitahuan. Fails on any
   API error, error dialog or alert, JS error, server traceback or new Error Log row; the list is in
   `out/desk_crawl.json`. Don't edit `.py` files while it runs: the dev server restarts and drops its requests.
+  Users without a CRAWL_RAHASIA_FILE entry get a bench-made session (`login`, never /login), which sets
+  `frappe.flags.bpt_sesi_bench`: the only way any user, Administrator included, skips its OTP on a copy or a cloud (`replikasi/akun.py`).
 - `node demo_tes.mjs`: load test of the live demo at https://demo-bpt.smagri.id (not the local bench): logs in as
   Administrator and the three `@example.test` logins with the passwords in the droplet's `~/bpt/akun-demo.txt` (read over
   `ssh autoerpprod`, never printed), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF
   and two Asisten questions (a few Haiku calls), and fails on 4xx/5xx, a JS error, an error dialog or a screen slower than
   15 s. Stills to `out/demo_*.jpg`. Record the droplet's RAM meanwhile (`deploy/droplet/README.md`).
+- `python3.14 tools/mesin_tiruan.py --url <site> --kunci <key file> [--n 20] [--ulang 0.2] [--seed 1] [--terus --jeda 30] [--ca file] [--gerbang-file file] [--host name]`:
+  a fake BPT machine (standard library only; from `bpt` only `bpt/tiruan.py`, the retest builder it shares with the
+  Mesin Demo switch, no frappe) that posts sample retests to `bpt.mesin.kirim`. The key
+  file is what `bench --site <site> execute bpt.mesin.buat_mesin` wrote; the site needs `set-config bpt_mesin 1` while it
+  runs (set it back to 0). `id_mesin` is `TIRUAN-<seed>-<nomor>`; a state file `<key file>.keadaan.json` carries the next
+  number, so each run continues, and `--ulang 0.5` resends that fraction of the last run's new retests (answered
+  `sudah`). Prints `baru/sudah/tolak` per kiriman; exit 1 on any `tolak` or HTTP other than 200, 2 on bad arguments or
+  key file. It commits real rows: the docstring has the cleanup commands (only `TIRUAN` rows). On this Mac:
+  `--url http://127.0.0.1:8001 --host bpt.localhost`. TLS is always verified.
+- `tools/ca_replikasi.sh init|server|klien|cabut|crl|uji|sidik|periksa` (P4): the PRIVATE CA behind the real nginx mTLS
+  gate (unlike `ca_dev.sh`, with an `openssl ca` database, so it revokes and publishes a CRL). Folder (0700, keys 0600,
+  never inside a git repo): `ca.{key,crt}` (CN `BPT Replikasi CA`, 825 days, pathlen 0), `server-<host>.{key,crt}`
+  (serverAuth, SAN DNS only), `klien-<cn>.{key,crt}` (clientAuth; prints its `sidik`), `crl.pem` (365 days: `crl`
+  re-issues it, `cabut` revokes then re-issues), all EC P-256 with both key identifiers, leaves 365 days (both were
+  90/30 before Abel 2026-11-07: one renewal a year; the cloud's `sidik` list still revokes at once). `uji` makes the
+  negative-test fixtures (`klien-kedaluwarsa`, `klien-dicabut`, `liar/` with another CA's `klien-liar`), needed by
+  `uji_gerbang.sh`: on the production folder (`~/bpt-ca`, kept 0700) run it only for the droplet check
+  (`deploy/droplet/README.md`, Gerbang replikasi step 6). It revokes `klien-dicabut` in that CA's `crl.pem`, so on the
+  droplet the `dicabut` check fails until `nginx-bpt.sh ganti-crl` has published that CRL. `periksa <new scratch folder>` is the self-test (ends `periksa: lulus`). It refuses an
+  existing `ca.key`, an existing leaf and a name outside `[a-z0-9.-]`. Keep `ca.key` off the server.
+- `tools/nginx_lokal.sh naik <ca folder> [--gema] [--izin <cidr>]` / `turun` (P4, LOCAL TEST ONLY): the real nginx gate
+  in Docker (container `bpt-nginx-uji`, `nginx:$NGINX_VERSI-alpine`, the version is one variable at the top), config from
+  `deploy/nginx/render.py`. Replication on `127.0.0.1:${PORT:-8443}` (server name `localhost`), the main vhost on plain
+  HTTP `127.0.0.1:${PORT_UTAMA:-8444}` (stands in for Cloudflare), upstream `http://host.docker.internal:8001` with Host
+  `cloud.localhost`, or nginx's internal echo with `--gema` (no bench needed). A missing `server-localhost.*` is issued
+  with `ca_replikasi.sh server`, a missing `gerbang` secret generated; include files go to `<ca folder>/nginx/`. The
+  allowlist and `cloudflare.conf` default to the Docker gateway address the container sees (printed). Runs `nginx -t` in
+  a throwaway container first. Needs Docker Desktop running. `uji-kosong <ca folder>` proves the gate fails closed:
+  with an empty `replikasi-gerbang.conf` (it holds `set $bpt_gerbang "<48 hex>";`) `nginx -t` must refuse (scratch copy).
+- `tools/uji_gerbang.sh <base-url> <ca folder> [--gema] [--utama <url>] [--host <name>] [--klien <cn>] [--tanpa-batas]
+  [--ip <addr>] [--izin]` (P4): the gate's negative and header checks against any base URL (local or the droplet): no
+  certificate, another CA, expired, revoked (400 each), TLS 1.2 (curl 35), other paths incl. encoded and dotted (404),
+  a `cmd` or `sid` query field in any case or percent-encoding (404), PUT/DELETE/POST on `tarik` and GET on `alokasi`
+  and `spk` (403), 3 MB body on `alokasi` (413), 13 MB on `spk` (413; its own limit is 12m), with `--gema` 3 MB on
+  `spk` (200), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers the
+  upstream sees and the copy's own GET/POST still passing with their query, and with `--utama` the main vhost
+  (replication and machine paths 404, `/?cmd=bpt.replikasi…`/`bpt.mesin…` 404, `Authorization` 403, with `--gema` every
+  `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist checks (403 on a gate
+  path, an unknown path and a `cmd` query; after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
+  certificate's name). One line per check, exit 1 on any failure. Local run:
+  `tools/nginx_lokal.sh naik <f> --gema && tools/uji_gerbang.sh https://127.0.0.1:8443 <f> --gema --utama http://127.0.0.1:8444`.
+- `tools/ca_dev.sh <folder>`, `python3.14 tools/gerbang_dev.py ...`, `tools/e2e_salinan.sh siapkan|uji <folder>`: the
+  two-site replication test (P3 Task 13), DEV ONLY. `ca_dev.sh` makes a throwaway CA, a server certificate for
+  `localhost` and a client certificate `onprem` (EC P-256, both key identifiers: Python 3.13+ refuses a certificate
+  without an Authority Key Identifier), keys and the gate secret `gerbang` 0600, prints the client certificate's
+  SHA-256 (`sidik`); it refuses a folder inside a git repo or an existing CA. `gerbang_dev.py` stands in for nginx
+  (stdlib only): listens on 127.0.0.1 only, TLS with a client certificate from that CA required, forwards only
+  `/api/method/bpt.replikasi.sumber.<tarik|ringkasan|daftar|ambil|alokasi|spk>` to `--ke` with `--host` (a body
+  above `BODY_MAKS` 2 MB is 413, `BODY_MAKS_METODE` 12 MB for `spk`, like nginx), overwrites
+  `X-BPT-Gerbang`, `X-BPT-Sertifikat` (escaped PEM) and `X-BPT-IP` (the peer) and drops `X-Forwarded-*`,
+  `X-Real-IP`, `Cookie` (like nginx's `Cookie ""`) and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
+  needs the MariaDB root password; `--db-host 127.0.0.1 --db-port 3307`, how: `/setup-bench` section 6):
+  `cloud.localhost` (bpt_mode sumber) and `onprem.localhost` (salinan), erpnext, the wizard WITHOUT a user
+  (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
+  (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
+  folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
+  `uji` starts its own gate and runs checks 1-10 and 12, stopping at the first failure (exit 1): initial load with equal
+  counts and a clean 35-day `cocokkan`; a Workstation status, a Workstation Type rename (and back) and a DO submit and
+  cancel follow; a deleted retest is archived; an Alokasi edit reaches the cloud with its `modified` unchanged; gate
+  down gives Gagal with a ~60 s backoff and recovery; an owner on the copy and a Pertamina user on the cloud (roles
+  by SQL, with a no-role control sign-in first; deleted afterwards) are refused; BPT Live on the copy as an Admin
+  Pertamina (temporary password, OTP from the stored secret, `ganti_sandi` 417 on a wrong old password) shows "Data
+  per HH:MM" and no Asisten button, no JS error (Playwright; still `e2e_bpt_live.png` in the folder); the machine
+  path: a machine account for SMD on the cloud (key `<folder>/mesin.key` 0600, `bpt_mesin` 1), `mesin_tiruan.py`
+  posts 50 new retests to the cloud's `kirim`, then 1 new and 10 resent (`sudah 10`), `putaran`, and the copy holds
+  all 51 (found by name: `id_mesin` is never replicated; source Mesin, trail rows), a `cocokkan` of today repairs 0
+  and Dasbor Proses on the copy counts the day as SQL does. The account, `bpt_mesin` and the key files go at the end
+  (also on failure); the retests stay, and every run has a new seed. The cloud requires the gate secret while
+  machines are on (in every mode), so step 8 also sets `bpt_mesin_gerbang` from a 0600 file (`gerbang_mesin` in the folder) and
+  `mesin_tiruan.py --gerbang-file` sends it as `X-BPT-Gerbang-Mesin` (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run resends); the cleanup removes both. Checks 8 and 10 post to `$WEB` (the bench) directly, in `dev` and
+  `nginx` mode alike; `bpt_mesin` 1 and `bpt_mesin_gerbang` are set on the dev cloud only for them. Check 9, the cloud's accounts (spec §7.2): an SMD owner
+  (`peran.atur`, temporary password from `akun.beri_sandi_sementara` through a 0600 file) signs in with /login's step 1
+  carrying `qrcode.kunci` and an OTP made from that key, changes the password in Desk's dialog, opens
+  `/desk/pengguna-bengkel` with no dialog; through `akun_pemilik` it makes an SMD operator and its temporary password,
+  the operator signs in the same way in its own browser context and `get_list` Retest Tabung holds SMD only;
+  `simpan_user` with MBD's Plant Floor is a 403 and makes no user; the owner's password alone then passes step 1
+  (200, `tmp_id`) but shows no QR and makes no session; `/login`'s forgot-password (the operator, an unknown address)
+  answers 200 with the Indonesian refusal in the button and no dialog. The three accounts go at the end (also on failure, and before the run).
+  Check 10, Bengkel Baru (Abel 2026-11-06): a throwaway developer (System Manager, temporary password, its password and OTP
+  key kept in a 0600 file `bengkel_e2e.json` in the folder) signs in by QR + OTP and on `/desk/bengkel` registers the
+  first registered PT that is no bengkel yet (picked in the Autocomplete; a random `Q…` abbreviation typed, the code
+  follows), types its owner's temporary password (the secret dialog shows it back and ignores Esc), adds machine "E2E
+  Timbang" and reads its `key:secret` from the dialog into `bengkel_mesin.key` (0600; gone from DOM and
+  `frappe.last_response` after Tutup); the owner signs in by QR + OTP with the typed password, changes it, gets no
+  Bengkel page and a 403 from `bengkel.daftar`, and makes an operator through `akun_pemilik`; `mesin_tiruan.py` posts one
+  retest (`baru 1`; `bpt_mesin` 1 and `bpt_mesin_gerbang` from `gerbang_mesin10`), the cloud holds the Plant Floor
+  (`bpt_data_contoh` 0), 19 Workstations, the linked Alokasi row and the retest, `putaran`, the copy holds them; the
+  developer signs in again (password + OTP) and clicks Nonaktifkan: the row reads Nonaktif, owner, operator and machine
+  are disabled with no session, the machine's next run fails, `putaran`, the copy's Plant Floor is `bpt_nonaktif` and its
+  BPT Live, as a throwaway Admin Pertamina, shows the "Nonaktif" badge on that BPT (still `e2e_bengkel_nonaktif.png`).
+  Cleanup (also on failure, and before the run): the accounts, then the bengkel on the copy (flag `bpt_replikasi`,
+  deleted not archived: 19 Workstations would trip the archive brake) and on the cloud (retests, cylinders, machine,
+  Workstations, Plant Floor, Company and its gudang; the registered PT's Alokasi row put back unlinked), `bpt_mesin` 0,
+  the files. Check 12, the SPK push (spec 2026-11-15): Administrator on the copy saves a Surat Perintah Kerja for SMD
+  with a private PDF, `putaran` (the row answers `perlu_berkas`, then goes with its file), the copy's `spk_terkirim`
+  passes the SPK's `modified` and alasan is not `spk-gagal`; the cloud holds the SPK under the same name and `sidik`
+  with one private File whose content hashes to it; a throwaway SMD owner (`peran.atur`, password + OTP through the
+  shared `login` helper) downloads the file over HTTP (200, same SHA-256), Guest gets 403/404. The owner goes at the
+  end (also on failure, and before the run); the SPK stays on both sites. `login` is defined outside check 6, so
+  `MULAI=12` runs check 12 alone. About 2 minutes. `MULAI=6` starts at a later check.
+  `GERBANG=nginx` (default `dev`) puts the real nginx of `nginx_lokal.sh` (Docker, container `bpt-nginx-uji`, removed on
+  exit; check 5's gate down and up removes the container and creates it again, re-rendering the config and running
+  `nginx -t` each time) in place of `gerbang_dev.py`, over a `ca_replikasi.sh` folder
+  instead of a `ca_dev.sh` one: `ca_replikasi.sh init <f>`, `server <f> localhost`, `klien <f> onprem`, then
+  `GERBANG=nginx tools/e2e_salinan.sh siapkan <f>` (makes the missing `gerbang` secret, and lists the Docker gateway
+  address, not 127.0.0.1, as the client's ip: that is the peer nginx sees) and `GERBANG=nginx tools/e2e_salinan.sh uji <f>`.
+  The upstream is the bench on `host.docker.internal:8001`, fixed in `nginx_lokal.sh`: leave `WEB` at its default in
+  nginx mode (it steers the script's own browser and API calls and the machine posts of checks 8 and 10, which go
+  straight to the bench, never through nginx: the main vhost never serves `mesin.kirim` and the `mesin.<domain>` block
+  is not built, `.claude/rules/replikasi.md` P4 Still open), and `bench start` must run, with its Redis cache (13001): a
+  dead cache makes `tarik` answer 500 (`sumber:500 http`, `muat_awal` gagal) and a dead web server a 502
+  (`sumber:502 http`). A `ca_replikasi.sh cabut` run (the revocation timing in replikasi.md) revokes that folder's
+  `klien-onprem`, so the next nginx run needs a fresh folder. Check 7 needs `npm ci` in this checkout's `tools/` (a new worktree has no `node_modules`).
+  `tools/e2e_salinan.sh crawl <folder>` is the copy's Desk crawl: three accounts made through `akun` (a Pertamina
+  user, a Pertamina MOR user of MOR 3, a throwaway Admin Pertamina that creates them) sign in for real (password, OTP,
+  `ganti_sandi`), plus Administrator by session, and `desk_crawl.mjs` (env `CRAWL_SITE`, `CRAWL_RAHASIA_FILE`,
+  `BPT_BENCH`) walks every sidebar item; then the cloud as an SMD owner, the operator it makes through `akun_pemilik`
+  and a throwaway developer (System Manager: its Pengguna sidebar holds the Bengkel page) (all real sign-ins; first it runs the stock reposts check 2's DOs queued, since `siapkan` turned the scheduler off);
+  accounts and the 0600 secret file are removed afterwards. About 5 minutes. `desk_crawl.mjs` skips the PDF of a
+  cancelled record unless Print Settings allow it, as Desk hides Print there. It writes on both sites (DO, a deleted retest, an Admin Pertamina `admin.e2e@...` removed at the end of
+  check 7, also on failure; its temporary password and OTP secret go through a 0600 file in the folder, never an env
+  var): test sites only. It refuses any site that is not `*.localhost` or is `bpt.localhost`, checks both modes before
+  `siapkan` writes anything, and writes the gate secret from its file (never on a `set-config` command line). About 4 minutes, a minute of it the backoff.
+  Every OTP these tests send (checks 6, 7, 9 and `desk_crawl.mjs`'s real sign-ins) waits for a fresh 30 s window when
+  less than 3 s are left (pyotp verifies the current window only; check 9 once failed on a window edge, 2026-11-04).
+- `tools/pasang_server.sh cloud|onprem` (via `make setup-cloud` / `make setup-onprem`, `make help`): first-time setup of a real
+  server from the bench, the plumbing around `bpt/pasang.py`; the variables are in the script's header. From a terminal
+  (`KETIK`) a missing variable is asked (`tanya`/`wajib`/`ya_tidak`, then a summary and "Lanjut?"); one given is never
+  asked; without a terminal a missing required one is refused. Steps, printed as
+  `== n.`: input check (exit 2, nothing run), `pasang.awal` (mode guard), set `bpt_mode`, migrate, on-prem `SALINAN_*` config
+  (`bpt_salinan_*`), scheduler (`JADWAL=0` leaves it), `pasang.cloud|onprem`, the self-checks, `pasang.periksa`, `pasang.sandi_akhir` (hidden prompts for Administrator's and the developer's passwords; left without one: prints BELUM, exit 3). It refuses `ADMIN_PASSWORD` in its environment or with a value in the compose `.env`, a `BENCH_CMD` naming the compose file any way but one `-f <yml>`, and
+  `bpt.localhost` (case and a trailing dot normalised), `SITE=all`, anything that is not a plain site name and, with the
+  default `BENCH_CMD`, a site missing from the bench. `BENCH_CMD` is `bench` or a Docker form
+  (`docker compose -f <yml> exec backend bench`). Any other `BENCH_CMD` runs from your current folder and ignores `BPT_BENCH`, so run it from the folder a relative `-f` path is relative to. `SANDI_KE` is a 0600 file appended to, one site+time header per block; the host's
+  terminal (`[ -t 1 ]`) is passed as `layar`, so a pipe, `exec -T` or CI needs `SANDI_KE` (the typed passwords need stdin and stdout both a terminal, `KETIK`); a relative `SANDI_KE`/`TOKEN_KE` is made
+  absolute and refused with another `BENCH_CMD`; both are refused under `sites/*/public` and `sites/assets`. Self-checks: `replikasi._check`,
+  `replikasi.skema._check`, `utils._check` on both, plus `blokir._check` and `alokasi._check_mode` on the cloud; skema, blokir
+  and alokasi run with `kosong=True`, so a new, empty server skips only what needs sample data (no Retest Tabung; no sample owner, so a real Pemilik BPT stands in when there is one, no sample operator; a registered BPT's Alokasi row stands in). On-prem drops
+  `blokir._check`, which asserts tunggal's open screens, and `replikasi.kunci._check`, which needs demo users `seed_demo` never makes on
+  a copy. `deploy/pemilik.contoh.csv` is the owners file example. Test on `cloud.localhost` / `onprem.localhost` with
+  `bench --site <site> execute bpt.pasang._check` (rolled back; never bpt.localhost); `e2e_salinan.sh` covers `sumber.buat_klien`.
+- `tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|dev|sisa` (via `make setup`, `make up`, `make akun`, `make api-key`,
+  `make api-keys`, `make down`, `make update`, `make dev`; `sisa` has no make target; README.md, Make commands).
+  `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, and `elevenlabs_api_key` since
+  2026-11-08) (`pilih_satu`; `NAME=` skips the question) and writes it
+  into the site's `site_config.json` from Python, read at a hidden prompt and passed as `-e BPT_KUNCI` (never on a
+  command line); Frappe caches site config 60 s per process, so no restart. `api-keys` prints each as set (last 4
+  characters) or empty. Both go through `py_situs`: `exec` in the running backend (about 1 s), else a plain `docker run`
+  of `bpt:local` on the `bpt-local_sites` volume (about 10 s; `compose run tools` took 20 s).
+  `setup` (Abel 2026-11-05, after erp-internal's first `make up`):
+  needs a terminal; asks the wizard (otomatis or tangan), the company and abbreviation (`tanya_perusahaan`, filled in
+  with PT Sumedang Indah / SMD like erp-internal, Abel 2026-11-06: PT Sumedang Indah must keep SMD and another name may
+  not take a code of `setup.SITUS`, since ERPNext abbreviations are unique and seed_demo makes those companies; another
+  name is an extra company without a BPT; also refused: a name with `` < > " ' & ` `` and an abbreviation over 10
+  letters), all three kept in `.local/wizard` (printf %q, sourced on a rerun; a file with WIZARD only falls back to PT
+  Sumedang Indah / SMD) and passed to the tools container as `-e COMPANY -e ABBR`, and the accounts (`tools/tanya.sh`:
+  a checklist of Administrator, Pertamina, Pertamina MOR with its MOR, Pemilik BPT and Operator BPT of PT Sumedang
+  Indah, all ticked; typed passwords, optionally one for every demo account) before anything long, then runs the
+  first-time setup below. Right after new-site `tools/akun_lokal.py admin` gives Administrator its typed password
+  and `ADMIN_PASSWORD` leaves `.local/.env`; the wizard by hand turns `id` on, starts the stack, prints the values,
+  polls `frappe.is_setup_complete` in `backend` every 10 s, says to keep the browser closed until "Siap", then refuses unless the site language is `id` and the typed
+  company exists (seed_demo needs the Indonesian roots), and stops the app containers before bpt is
+  installed; after `seed_demo`, `tools/akun_lokal.py semua` makes the accounts (`peran.atur` / `atur_mor`) and
+  `.local/akun-siap` is written. `tools/akun_lokal.py` is piped in with `BPT_AKUN` (JSON) passed as `-e BPT_AKUN`,
+  never a value on a command line or a file. `up` and `update` refuse without `.local/siap` ("jalankan make setup
+  dulu"); `akun` asks the accounts again on a set-up stack. The first-time setup: bpt the way the demo runs it, on this computer: the image `bpt:local` built from the repo with
+  `deploy/Containerfile` (uncommitted changes included; `deploy/check_image.sh` runs on it) and
+  `deploy/droplet/docker-compose.yml` unchanged, as compose project `bpt-local` with `--project-directory .local`
+  (its `.env`: generated `MARIADB_ROOT_PASSWORD`, and `ADMIN_PASSWORD` until Administrator's typed password replaces it, 0600; `.local/` is in `.gitignore` and
+  `.dockerignore`). The first run (no `.local/siap`) makes the site `bpt-docker.localhost` (new-site with erpnext
+  through `frappe.installer._new_site` from Python, so the passwords come from the tools container's environment and
+  never reach a command line, rolled back on failure; the Indonesian wizard for the typed company from Python,
+  Administrator only; bpt, migrate, `host_name`, scheduler), runs `seed_demo` and the accounts, then waits for `ping`
+  on `127.0.0.1:8090` with that Host. Each step skips what is done, so a stopped run continues; later `make up` runs
+  `up -d` only. A stack set up before `make setup` keeps its old `.local/akun-demo.txt` (random logins of
+  `deploy/droplet/akun_demo.py`, which still serves the droplet); nothing writes it any more. `update` rebuilds the image, stops the app containers (web, workers, scheduler,
+  socketio), migrates and starts. `dev` starts the bench's MariaDB (when `$BPT_BENCH/docker-compose.yml` exists),
+  stops what an earlier `bench start` of that bench left running: the Procfile's processes (honcho, Redis, `bench
+  serve`, socketio, `bench watch`, `bench schedule`, the workers) whose working folder is inside the bench (their
+  command lines don't name it), and esbuild only once orphaned; never a bench command running meanwhile (migrate,
+  execute, console, build, a `_check`), another bench's processes or a shell (`tools/lokal.sh sisa` lists them, stops
+  nothing). Then `bench start`, its output also in `logs/bench-start.log`: emptied at each start, mode 600, without
+  Werkzeug's debugger PIN (with it and network reach to :8001, the dev server's /console runs Python). The host
+  is `bpt-docker.localhost` because cookies ignore ports (the bench's `bpt.localhost:8001` and erp-internal's
+  `localhost:8080` keep their own sign-ins); Safari doesn't resolve `*.localhost`.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
 - `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`: see `twin.md`.
-- `python3 peta_satelit.py`: rebuilds the map's two satellite textures (`twin.md`). Its downloads (~130 MB) are cached in
+- `python3 peta_satelit.py`: rebuilds the map's two satellite textures (`twin.md`). Its downloads (~125 MB) are cached in
   `tools/out/peta_data`, and NOAA's server sometimes answers 503; the script retries.

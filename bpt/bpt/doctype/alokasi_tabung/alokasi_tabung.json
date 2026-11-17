@@ -10,7 +10,10 @@
   "mor",
   "alokasi_harian",
   "annealing",
-  "plant_floor"
+  "otomasi",
+  "plant_floor",
+  "nonaktif",
+  "diubah_salinan"
  ],
  "fields": [
   {
@@ -48,16 +51,50 @@
    "label": "Annealing"
   },
   {
+   "description": "Tingkat otomasi BPT, jadi warna pin di peta BPT Live (merah, biru, hijau). Diisi tim PERTA PAS.",
+   "fieldname": "otomasi",
+   "fieldtype": "Select",
+   "label": "Otomasi",
+   "options": "\nManual\nSemi Otomatis\nOtomatis Penuh",
+   "permlevel": 1,
+   "read_only_depends_on": "eval:!frappe.user.has_role('System Manager')"
+  },
+  {
    "fieldname": "plant_floor",
    "fieldtype": "Link",
    "label": "BPT (data PERTA PAS)",
    "options": "Plant Floor",
    "read_only": 1,
    "permlevel": 1
+  },
+  {
+   "default": "0",
+   "description": "Bengkel dinonaktifkan (ikut BPT-nya, diisi otomatis)",
+   "fieldname": "nonaktif",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Nonaktif",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "description": "Waktu ubah baris di salinan on-prem yang terakhir diterima cloud (replikasi, §6.6)",
+   "fieldname": "diubah_salinan",
+   "fieldtype": "Datetime",
+   "label": "Diubah di salinan",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "permlevel": 1
   }
  ],
- "links": [],
- "modified": "2026-10-26 12:30:00.000000",
+ "links": [
+  {
+   "link_doctype": "Surat Perintah Kerja",
+   "link_fieldname": "alokasi"
+  }
+ ],
+ "modified": "2026-11-15 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Alokasi Tabung",

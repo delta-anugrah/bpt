@@ -238,3 +238,45 @@ input[type="checkbox"]:not(:checked):not(:disabled):not(:focus):not(.disabled-de
 .ce-block:has(> .ce-block__content > div:empty:only-child) {
 	display: none;
 }
+
+/* The app version (Abel 2026-11-04): under the login card (bpt/versi.py) and at the foot of Desk's user menus
+   (brand.bundle.js), muted and small, never a menu item */
+.bpt-versi {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+	cursor: default;
+	user-select: text;
+}
+.frappe-menu .bpt-versi {
+	padding: 6px 12px 4px;
+}
+
+/* "Data Kendaraan" (Vehicle Data, desktop_icon/vehicle_data.json, Abel 2026-11-09): data from SPBE Gate, not built
+   yet. Shown greyed with a "Segera Hadir" badge and not clickable: no route and no screen behind it. The badge
+   text comes from --bpt-segera, which brand.bundle.js sets through __() */
+.desktop-icon[data-id="Vehicle Data"] {
+	pointer-events: none;
+	cursor: default;
+	position: relative;
+}
+.desktop-icon[data-id="Vehicle Data"] .icon-container {
+	opacity: 0.45;
+}
+.desktop-icon[data-id="Vehicle Data"] .icon-title {
+	color: var(--text-muted);
+}
+.desktop-icon[data-id="Vehicle Data"]::after {
+	content: var(--bpt-segera, "Segera Hadir");
+	position: absolute;
+	top: -6px;
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 1px 6px;
+	border-radius: 999px;
+	font-size: 10px;
+	line-height: 16px;
+	white-space: nowrap;
+	background: var(--bg-orange, #fff7ed);
+	color: var(--text-on-orange, #c2410c);
+	border: 1px solid var(--border-color);
+}

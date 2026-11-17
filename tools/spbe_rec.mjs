@@ -9,7 +9,7 @@ import {mkdirSync, readFileSync, rmSync} from 'fs';
 
 const SRC = process.env.HOME + '/Desktop/MotionClone/spbe-live/', OUT = new URL('out/', import.meta.url).pathname, FR = OUT + 'spbe_frames/', FPS = 30;
 const STILLS = process.argv.slice(2).map(Number);
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 const HOOK = '\nwindow.__spbe = {camera, controls, W: (x, y, h = 0) => B(x, y, h)};\n';
 
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});

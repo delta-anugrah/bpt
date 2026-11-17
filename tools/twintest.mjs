@@ -11,7 +11,7 @@ const serve = route => {   // twintest.html as index.html, the newest built bund
   const p = f === 'index.html' ? new URL('twintest.html', import.meta.url).pathname : f === 'bpt_live.bundle.js' ? BUNDLE : APP + f;
   return existsSync(p) ? route.fulfill({path: p}) : route.fulfill({status: 404});
 };
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
 const out = {}, fails = [], check = (ok, what) => { if (!ok) fails.push(what); };

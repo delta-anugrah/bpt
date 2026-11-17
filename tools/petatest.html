@@ -2,7 +2,7 @@
 <style>html,body{margin:0;height:100%;font-family:serif}.bpt-live-host{position:fixed;inset:0;z-index:5}</style></head>
 <body><div class="bpt-live-host" id="host"></div>
 <script>
-// Stubs for what bpt.live.halaman uses from Desk: frappe.xcall (peta, twin_snapshot, find), realtime, utils.debounce,
+// Stubs for what bpt.live.halaman uses from Desk: frappe.xcall (peta, twin_snapshot, find), frappe.call (status_salinan), realtime, utils.debounce,
 // set_route. ?n=0..8 BPTs the user may read (the 8 sample BPTs, one per MOR, as bpt.api.peta serves them); ?mor=3 is a
 // Pertamina MOR user (?dua=1 gives it a second BPT in MOR 3); ?pf=<name> opens on that BPT, like route_options.plant_floor.
 const P = new URLSearchParams(location.search);
@@ -25,8 +25,15 @@ const SEMUA = [
   situs(8, 'PT Ambon Manise Gas', 'AMB', 'Kota Ambon, Maluku', -3.70, 128.18, 1250),
 ];
 const MOR = P.get('mor') ? +P.get('mor') : null;
-const SITES = MOR ? [SEMUA[2], ...(P.get('dua') ? [situs(3, 'PT Banten <b>Contoh</b>', 'BTC', 'Kab. Serang, Banten', -6.12, 106.15, 1100)] : [])]
-  : P.get('n') === '1' ? [SEMUA[2]] : SEMUA.slice(0, +(P.get('n') ?? 8));
+// ?nyata=1: a real bengkel (data_contoh false) in MOR 3, listed before Sumedang, named like a registered BPT but in other case
+// and spacing; ?nyata=hanya: only real bengkels (MOR 3 and MOR 1), so no sample template for the map copies
+const nyata = (mor, name, kode, lintang, bujur) => ({...situs(mor, name, kode, 'Kab. Bandung, Jawa Barat', lintang, bujur, 900), data_contoh: false});
+const NYATA = P.get('nyata') === 'hanya' ? [nyata(3, 'PT Bengkel Nyata', 'BNY', -6.95, 107.6), nyata(1, 'PT Bengkel Utara', 'BNU', 3.6, 98.7)]
+  : P.get('nyata') ? [nyata(3, 'Pt Budi  Gas Utama ', 'BGU', -6.95, 107.6)] : [];
+const SITES = (NYATA.length && P.get('nyata') === 'hanya' ? NYATA : MOR ? [SEMUA[2], ...(P.get('dua') ? [situs(3, 'PT Banten <b>Contoh</b>', 'BTC', 'Kab. Serang, Banten', -6.12, 106.15, 1100)] : [])]
+  : P.get('n') === '1' ? [SEMUA[2]] : [...NYATA, ...SEMUA.slice(0, +(P.get('n') ?? 8))])
+  // ?nonaktif=<kode>: that bengkel is deactivated (Plant Floor.bpt_nonaktif)
+  .map(s => ({...s, nonaktif: s.kode === P.get('nonaktif')}));
 const snap = s => ({plant: {name: s.name, kode: s.kode, area: s.area, target: 2000, data_contoh: true},
   stations: names.slice(1).map((n, i) => ({no: i + 1, kunci: keys[i + 1], name: n, workstation: `${s.kode}-${String(i + 1).padStart(2, '0')} ${n}`, auto: ![6, 7, 10, 11, 12, 13, 14, 17, 18].includes(i + 1), operators: ops[i + 1] || 0, status: 'Production'})),
   date: '2026-10-15', date_label: '15 Okt 2026',
@@ -46,6 +53,13 @@ window.frappe = {
       if (method === 'bpt.api.twin_snapshot') return s ? ok(snap(s)) : no(new Error('PermissionError'));
       ok(null);
     }, 50));
+  },
+  // bpt.api.status_salinan, the copy's "Data per" badge: null outside mode salinan; ?salinan=HH:MM answers as a copy
+  // (?jeda=25 makes it more than 10 minutes behind)
+  call({method, callback}) {
+    LOG.xcall.push(method + ' ');
+    const d = P.get('salinan') ? {data_per: P.get('salinan'), jeda_menit: +(P.get('jeda') || 1), tahap: 'Siap'} : null;
+    setTimeout(() => callback({message: method === 'bpt.api.status_salinan' ? d : null}), 50);
   },
   realtime: {on(ev, fn) { if (ev === 'bpt_twin') rt = fn; }, doc_subscribe(dt, name) { LOG.subs.push(dt + ' ' + name); }},
   utils: {escape_html: t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), debounce: (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }},

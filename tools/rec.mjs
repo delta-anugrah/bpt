@@ -7,7 +7,7 @@ import {mkdirSync, readFileSync, rmSync} from 'fs';
 
 const SRC = process.env.HOME + '/Desktop/MotionClone/bpt-live/', OUT = new URL('out/', import.meta.url).pathname, FR = OUT + 'frames/', FPS = 30;
 const ONLY = process.argv[2] ? +process.argv[2] : null;
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 // the live demo, plus a hook at the end of its module for the camera and the side panel
 const HOOK = '\nwindow.__bpt = {camera, controls, V, W: (x, y, z = 0) => B(x, y, z), center: () => CENTER.clone(), pick: s => { sel = s; refreshUI(true); }};\n';
 

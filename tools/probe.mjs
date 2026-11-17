@@ -5,7 +5,7 @@ import {readFileSync} from 'fs';
 import {dirname} from 'path';
 
 const MIN = +(process.argv[2] || 30), FILE = process.argv[3] || process.env.HOME + '/Desktop/MotionClone/bpt-live/index.html', DIR = dirname(FILE) + '/';
-const EXE = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const EXE = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 const browser = await chromium.launch({executablePath: EXE, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
 try {
   const page = await browser.newPage({viewport: {width: 1280, height: 720}});

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Checks a built bpt image before it is pushed: the apps and their pinned commits, Python, Node 24.22.1, the bundles Desk loads,
-# PDFs (WeasyPrint needs Pango) and no credentials baked in. Each of these fails silently on the droplet otherwise.
+# PDFs (WeasyPrint needs Pango), no credentials baked in, and bpt.__version__ equal to a release tag. Each of these fails
+# silently on the droplet otherwise.
 #
-#   deploy/check_image.sh ghcr.io/delta-anugrah/bpt:v0.0.1
+#   deploy/check_image.sh ghcr.io/delta-anugrah/bpt:v0.0.8
+#   deploy/check_image.sh bpt:local                        (make setup's image: the version is printed, not compared)
 set -euo pipefail
 
 IMAGE="${1:?usage: $0 <image>}"
+TAG=${IMAGE##*:}
 
-docker run --rm --entrypoint bash "$IMAGE" -c '
+docker run --rm -e TAG="$TAG" --entrypoint bash "$IMAGE" -c '
 	set -euo pipefail
 	cd /home/frappe/frappe-bench
 	gagal() { echo "GAGAL: $*"; exit 1; }
@@ -37,5 +40,9 @@ docker run --rm --entrypoint bash "$IMAGE" -c '
 	# File names only, never the match itself: a real token must not reach the CI log.
 	kena=$(grep -rlE "x-access-token:|gh[po]_[A-Za-z0-9]{20}|sk-ant-[A-Za-z0-9]" apps sites BUILD_INFO 2>/dev/null || true)
 	[ -z "$kena" ] || gagal "kredensial di dalam image? $(echo "$kena" | head -20 | tr "\n" " ")"
-	echo "OK: $(tr "\n" " " < BUILD_INFO)"
+
+	# A release tag (vX.Y.Z) must be the version /login and the user menus show (bpt/versi.py)
+	versi=$(env/bin/python -c "import bpt; print(bpt.__version__)") || gagal "bpt.__version__"
+	[[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ "v$versi" = "$TAG" ] || gagal "tag $TAG, bpt.__version__ $versi"
+	echo "OK: $(tr "\n" " " < BUILD_INFO) versi v$versi"
 '

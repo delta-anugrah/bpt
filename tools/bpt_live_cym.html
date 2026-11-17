@@ -149,7 +149,7 @@ const num = n => Math.round(n).toLocaleString('id-ID');
 const clock = (d = new Date()) => d.toLocaleTimeString('id-ID', {hour12: false}).replace(/\./g, ':');
 const DUE = (d => `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear() + 5}`)(new Date());   // stamping: masa uji +5 years (§7.15 p.64)
 
-const PLANT = {code: 'CYM', name: 'PT Ciayumajakuning Gas', area: 'Kab. Cirebon, Jawa Barat', plate: 'E', base: 1236, speed: 1.0};
+const PLANT = {code: 'CMG', name: 'PT Ciayumajakuning Gas', area: 'Kab. Cirebon, Jawa Barat', plate: 'E', base: 1236, speed: 1.0};
 const DAY_TARGET = 2000;
 
 // BPT Ciayu's own 22 stations (Jesse 2026-11-03, from his hand-drawn floor plan): Panduan BPT 2025 §7's order on Ciayu's drawn

@@ -9,6 +9,7 @@ from collections import Counter
 import frappe
 
 from bpt import peran, stok
+from bpt.replikasi import log
 from bpt.stok import TABUNG
 
 
@@ -85,17 +86,29 @@ def _pindah(doc, dari, ke, wajib=False):
 	kode = tuple(r.tabung for r in doc.get("bpt_tabung"))
 	if not kode:
 		return
-	ada = frappe.db.sql_list(
-		"""select name from `tabTabung LPG` where name in %s and status = %s and ifnull(do_terakhir, '') = %s
-		for update""",
-		(kode, dari[0], dari[1] or ""),
+	# only cylinders still at this company's BPTs, both directions: a return DO's cancel matches (Siap Kirim, no DO),
+	# which a cylinder another company's machine has since retested also is (mesin.kirim takes Beredar cylinders)
+	milik = tuple(peran.bpt_dari(doc.company))
+	ada = (
+		frappe.db.sql_list(
+			"""select name from `tabTabung LPG` where name in %s and status = %s and ifnull(do_terakhir, '') = %s
+			and bpt_terakhir in %s for update""",
+			(kode, dari[0], dari[1] or "", milik),
+		)
+		if milik
+		else []
 	)
 	if wajib and len(ada) != len(kode):
 		frappe.throw(f"Status tabung berubah sejak DO dibuat: {', '.join(sorted(set(kode) - set(ada))[:10])}")
 	if ada:
+		# Bump modified/modified_by too: without it, replication sync and matching never see a DO's shipping or
+		# its cancellation (design §15 item 1).
 		frappe.db.sql(
-			"update `tabTabung LPG` set status = %s, do_terakhir = %s where name in %s", (ke[0], ke[1], tuple(ada))
+			"""update `tabTabung LPG` set status = %s, do_terakhir = %s, modified = %s, modified_by = %s
+			where name in %s""",
+			(ke[0], ke[1], frappe.utils.now(), frappe.session.user, tuple(ada)),
 		)
+		log.catat_banyak("Tabung LPG", ada)
 
 
 @frappe.whitelist()
@@ -116,6 +129,19 @@ def isi(qty: int, company: str) -> list[dict]:
 		order_by="retest_terakhir asc, name asc",
 		limit=min(int(qty), 5000),
 	)
+
+
+def _cek_tanpa_contoh():
+	"""A real bengkel (`bpt_data_contoh` 0) is not in the daily stock closing (Bengkel Baru, Abel 2026-11-06). Writes
+	inside the caller's transaction; `_check` rolls it back."""
+	pf = frappe.db.get_value("Plant Floor", peran.BPT | {"bpt_data_contoh": 1})
+	assert pf, "run bpt.setup.seed_demo first"
+	assert pf in stok.bpt_tutup(), "a sample BPT is closed daily"
+	# a document save, not db.set_value: the change-log write scanner (log.tulis_tak_tercatat) flags the latter
+	doc = frappe.get_doc("Plant Floor", pf)
+	doc.bpt_data_contoh = 0
+	doc.save(ignore_permissions=True)
+	assert pf not in stok.bpt_tutup(), "a real bengkel must not be in the daily stock closing"
 
 
 def _check():
@@ -163,7 +189,16 @@ def _check():
 		assert hari_ini not in [r["tabung"] for r in isi(5000, company)]
 		dn = do(siap).insert(ignore_permissions=True)
 		assert dn.bpt_tabung[0].retest and dn.bpt_tabung[0].berat_akhir, "retest and weight are filled in"
+		sebelum = dict(
+			frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, fields=["name", "modified"], as_list=True)
+		)
 		dn.submit()
+		for name, modified, oleh in frappe.get_all(
+			"Tabung LPG", filters={"name": ("in", siap)}, fields=["name", "modified", "modified_by"], as_list=True
+		):
+			assert modified > sebelum[name] and oleh == "Administrator", (
+				"shipping must touch modified (design §15 item 1)"
+			)
 		assert frappe.db.get_value("Delivery Note", dn.name, "status") == "Completed"
 		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, pluck="do_terakhir")) == {dn.name}
 		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, pluck="status")) == {"Beredar"}
@@ -177,19 +212,34 @@ def _check():
 		from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_return
 
 		ret = make_sales_return(dn.name)
-		ret.items[0].qty = -1
-		ret.bpt_tabung = ret.bpt_tabung[:1]
+		ret.items[0].qty = -2
+		ret.bpt_tabung = ret.bpt_tabung[:2]
 		ret.insert(ignore_permissions=True)
 		ret.submit()
 		assert frappe.db.get_value("Tabung LPG", siap[0], ["status", "do_terakhir"]) == ("Siap Kirim", None)
+		# siap[1] leaves: shipped again and retested by another company's machine (mesin.kirim takes a Beredar
+		# cylinder), so it is (Siap Kirim, no DO) at that BPT. Cancelling the return must not pull it back
+		lain = frappe.db.get_value(
+			"Plant Floor", peran.BPT | {"company": ("!=", company)}, "name"
+		)
+		assert lain, "a second company's BPT is needed: run bpt.setup.seed_demo"
+		t = frappe.get_doc("Tabung LPG", siap[1])
+		t.bpt_terakhir = lain
+		t.save(ignore_permissions=True)
 		ret.cancel()
 		assert frappe.db.get_value("Tabung LPG", siap[0], ["status", "do_terakhir"]) == ("Beredar", dn.name)
+		assert frappe.db.get_value("Tabung LPG", siap[1], ["status", "do_terakhir", "bpt_terakhir"]) == (
+			"Siap Kirim",
+			None,
+			lain,
+		), "a return DO's cancel took back another company's cylinder"
 
 		# a cylinder retested after shipping keeps its new state when the old DO is cancelled
 		frappe.db.set_value("Tabung LPG", siap[2], {"status": "Afkir"}, update_modified=False)
 		dn.reload()
 		dn.cancel()
 		assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[:2])}, pluck="status")) == {"Siap Kirim"}
+		assert frappe.db.get_value("Tabung LPG", siap[1], "bpt_terakhir") == lain
 		assert not any(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[:2])}, pluck="do_terakhir"))
 		assert frappe.db.get_value("Tabung LPG", siap[2], "status") == "Afkir"
 		frappe.db.set_value("Tabung LPG", siap[2], {"status": "Siap Kirim", "do_terakhir": None}, update_modified=False)
@@ -221,6 +271,7 @@ def _check():
 		assert di_gudang == lulus + afk - dikirim, (di_gudang, lulus, afk, dikirim)  # afkir stays on site
 		assert frappe.db.count("Warehouse", {"company": company, "is_group": 0}) == 1, "one BPT, one gudang"
 		assert not frappe.db.count("GL Entry"), "stock and DOs post no GL"
+		_cek_tanpa_contoh()
 	finally:
 		frappe.db.rollback()
 	return "ok"

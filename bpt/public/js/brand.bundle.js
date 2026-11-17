@@ -3,9 +3,41 @@
 // and ERPNext ship point at frappe/erpnext docs (AutoERP emptied ERPNext's base URL, so those point nowhere).
 const HIDDEN = ["About", "Frappe Support"];
 const create_menu = frappe.ui.create_menu;
-frappe.ui.create_menu = (opts) =>
-	create_menu({ ...opts, menu_items: (opts.menu_items || []).filter((i) => !HIDDEN.includes(i.label)) });
+frappe.ui.create_menu = (opts) => {
+	const menu = create_menu({ ...opts, menu_items: (opts.menu_items || []).filter((i) => !HIDDEN.includes(i.label)) });
+	// the Desktop page's avatar menu ends with the app version (below); make() redraws the menu on every open
+	if (menu && $(opts.parent).is(".desktop-avatar")) {
+		const make = menu.make;
+		menu.make = function (...a) {
+			make.apply(this, a);
+			if (versi()) $('<div class="bpt-versi"></div>').text(versi()).appendTo(this.template);
+		};
+	}
+	return menu;
+};
 frappe.help.help_links = {};
+
+// The app version (`v0.0.8`, bpt.__version__ through Frappe's own boot.versions) at the foot of Desk's two user menus
+// (Abel 2026-11-04): the Desktop page's avatar menu (above) and the sidebar's user dropdown, the one with My Settings
+// and Log out. This Frappe has no Settings dialog, erp-internal's place for it; /login gets it from bpt/versi.py.
+// Only an X.Y.Z version is written, as text.
+function versi() {
+	const v = frappe.boot?.versions?.bpt;
+	return typeof v === "string" && /^\d+\.\d+\.\d+$/.test(v) ? `v${v}` : "";
+}
+$(document).on("show.bs.dropdown", ".dropdown-navbar-user", function () {
+	const menu = $(this).find("#toolbar-user");
+	if (!versi() || !menu.length || menu.children(".bpt-versi").length) return;
+	menu.append('<div class="dropdown-divider"></div>', $('<div class="dropdown-item-text bpt-versi"></div>').text(versi()));
+});
+
+// Desk opens full width (Abel 2026-10-28): forms and lists centred in a narrow column looked untidy. Only the default
+// changes: the avatar menu's "Lebar Penuh" still toggles it, and that choice is kept per browser.
+try {
+	if (localStorage.container_fullwidth === undefined) localStorage.container_fullwidth = "true";
+} catch (e) {
+	// storage blocked: Frappe's own default (narrow) stays
+}
 
 // Desktop tiles: bpt ships shadcn-style tiles (zinc + Lucide glyph) for the Frappe/ERPNext icons in
 // public/icons/desktop_icons/{solid,subtle}/<label>.svg. Frappe only looks in the icon's own app, so bpt goes first.
@@ -16,6 +48,25 @@ frappe.utils.get_desktop_icon = function (label, variant) {
 		return `/${url}?v=${frappe.boot.bpt_ikon_versi}`;
 	return get_desktop_icon.call(this, label, variant);
 };
+// Desktop icons not built yet (Data Kendaraan, Abel 2026-11-09): greyed with a "Segera Hadir" badge and not clickable
+// (bpt_theme.bundle.css, keyed on the same labels). They have no route, so the search bar and the sidebar's Workspaces
+// menu, which read frappe.boot.desktop_icons too, leave them out.
+const SEGERA = ["Vehicle Data"];
+document.documentElement.style.setProperty("--bpt-segera", JSON.stringify(__("Coming Soon")));
+const tanpaSegera = (fn) =>
+	function (...a) {
+		const asli = frappe.boot.desktop_icons;
+		frappe.boot.desktop_icons = (asli || []).filter((i) => !SEGERA.includes(i.label));
+		try {
+			return fn.apply(this, a);
+		} finally {
+			frappe.boot.desktop_icons = asli;
+		}
+	};
+if (frappe.search?.utils?.get_desktop_icons)
+	frappe.search.utils.get_desktop_icons = tanpaSegera(frappe.search.utils.get_desktop_icons);
+const SH = frappe.ui.SidebarHeader?.prototype;
+if (SH?.fetch_related_icons) SH.fetch_related_icons = tanpaSegera(SH.fetch_related_icons);
 
 // A Tree view (Gudang) or a page picks the first sidebar that lists it, so Stock → Gudang jumped to the BPT sidebar.
 // Keep the current sidebar when it lists the route too, as Frappe already does for lists and forms.

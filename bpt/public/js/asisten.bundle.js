@@ -31,7 +31,7 @@ button:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,tran
 .pill.jawab{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;border-radius:14px}
 .pill:empty,.panel.open~.pill{display:none}
 .panel{position:absolute;bottom:72px;right:var(--bpt-asisten-right,0);left:var(--bpt-asisten-left,auto);
-  width:400px;height:min(640px,calc(100vh - 124px));height:min(640px,calc(100dvh - 124px));display:none;flex-direction:column;
+  width:min(480px,calc(100vw - 32px));height:min(760px,calc(100vh - 124px));height:min(760px,calc(100dvh - 124px));display:none;flex-direction:column;
   background:var(--bg);border:1px solid var(--border);border-radius:var(--border-radius-xl,14px);
   box-shadow:var(--shadow-xl,0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1));overflow:hidden}
 .panel.open{display:flex}
@@ -63,10 +63,25 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
 .b tbody tr:hover td{background:color-mix(in srgb,var(--muted) 50%,transparent)}
 .b tr:last-child td{border-bottom:0}
 .b code{font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--muted);border-radius:4px;padding:1px 4px}
+.b .ket{margin:-2px 0 6px;color:var(--muted-fg);font-size:12px;line-height:1.5}
 .b svg{display:block;width:100%;height:auto;margin:6px 0;border:1px solid var(--border);border-radius:var(--r)}
 .b section{margin-top:12px}
 .b section h2{font-size:13px;margin:10px 0 4px}
 .b .catatan{color:var(--muted-fg);font-size:12px}
+/* a report section in the chat: a chart alone, a table's first 10 rows; a click opens it large with every row */
+.log section svg+table,.log section svg~.catatan,.log section tbody tr:nth-child(n+11){display:none}
+.log section .perbesar{cursor:zoom-in}
+.log section .perbesar:hover{border-color:var(--ring)}
+.lebar{position:fixed;inset:0;z-index:1;display:grid;place-items:center;padding:16px;background:rgb(0 0 0/.5)}
+.lebar .isi{position:relative;width:min(1100px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:16px 20px 20px;background:var(--bg);border:1px solid var(--border);border-radius:var(--border-radius-xl,14px);
+  box-shadow:var(--shadow-xl,0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1))}
+.lebar #lebarTutup{position:sticky;top:0;float:right;margin:-8px -12px 0 8px;background:var(--bg);z-index:1}
+.lebar section{margin:0}
+.lebar section h2{font-size:15px;margin:0 0 4px}
+.lebar svg{max-height:60vh}
+.lebar table{display:table;width:100%;max-width:none;overflow:visible}
+.lebar thead th{position:sticky;top:-16px;background:var(--bg);box-shadow:inset 0 -1px var(--border)}
 .acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .acts button{height:24px;padding:0 8px;border-radius:var(--r);font-size:12px;font-weight:500;
   border:1px solid var(--border);background:var(--bg);color:var(--fg);box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:background-color .15s}
@@ -84,6 +99,17 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
   -webkit-background-clip:text;background-clip:text;color:transparent;animation:kilau 2s linear infinite}
 @keyframes kilau{from{background-position:100% 0}to{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){.prog:not(:empty){animation:none;background:none;color:var(--muted-fg)}}
+.langkah{display:flex;flex-direction:column;gap:4px;padding:0 16px 8px;font-size:13px;color:var(--muted-fg)}
+.langkah:empty{display:none}
+.langkah .ok::before{content:"✓";display:inline-block;width:16px;color:var(--fg)}
+.langkah .kini::before{content:"";display:inline-block;width:8px;height:8px;margin:0 8px 1px 2px;border-radius:50%;
+  background:var(--fg);animation:denyut 1.2s ease-in-out infinite}
+.langkah .kini .teks{background:linear-gradient(90deg,var(--muted-fg) 35%,var(--fg) 50%,var(--muted-fg) 65%) 0 0/250% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:kilau 2s linear infinite}
+.langkah .dtk{margin-left:6px;font-variant-numeric:tabular-nums}
+@keyframes denyut{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.langkah .kini::before,.langkah .kini .teks{animation:none;background:var(--fg)}
+  .langkah .kini .teks{background:none;color:var(--muted-fg)}}
 form{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;margin:0 12px 12px;padding:8px;
   border:1px solid var(--border);border-radius:var(--border-radius-lg,10px);background:color-mix(in srgb,var(--muted) 30%,var(--bg));
   box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:border-color .15s,box-shadow .15s}
@@ -115,6 +141,31 @@ const CONTOH = [
 	"Bandingkan jumlah afkir per alasan selama seminggu terakhir.",
 ];
 
+const FORMAT_UNDUH = [["xlsx", "Excel"], ["pdf", "PDF"], ["pptx", "PowerPoint"]];
+
+// "download excel", "unduh pdf dan ppt", spoken or typed (Abel 2026-11-09). Alone it downloads the last report in the
+// chat, with no question to the server; inside a question ("buat laporan … terus download excel") the files come once
+// that report is made. Returns null, or {format: [...], saja: true when nothing but the command was said}.
+const UNDUH_KATA = /\b(?:down\s?load\w*|donlot\w*|(?:di|meng)?unduh\w*)\b/gi;
+const UNDUH_FORMAT = [
+	["xlsx", /\b(?:excel|eksel|xlsx?|spreadsheet)(?:nya)?\b/gi],
+	["pdf", /\bpdf(?:nya)?\b/gi],
+	["pptx", /\b(?:pptx?|power\s?point|powerpoin|slide)(?:nya)?\b/gi],
+];
+// words that may sit around the command alone; any other word makes it a question for the server
+const UNDUH_SISA =
+	/\b(?:tolong|coba|dong|ya|yah|aja|saja|deh|sih|bro|bang|kak|pak|bu|mas|mbak|lagi|juga|sekarang|semua\w*|dan|sama|serta|terus|lalu|file\w*|berkas\w*|laporan\w*|report\w*|nya|tadi|itu|ini|yang|terakhir|dalam|dlm|sebagai|format|jadi|ke|versi|bentuk|please|pakai|pake|pakek|dengan|lewat|via|suara|suarakan|bacakan)\b/gi;
+function mintaUnduh(text) {
+	const ada = (re) => text.search(re) >= 0; // search ignores a /g regex's lastIndex
+	if (!ada(UNDUH_KATA)) return null;
+	const format = UNDUH_FORMAT.filter(([, re]) => ada(re)).map(([f]) => f);
+	if (!format.length) return null;
+	let sisa = text.replace(UNDUH_KATA, " ");
+	for (const [, re] of UNDUH_FORMAT) sisa = sisa.replace(re, " ");
+	sisa = sisa.replace(UNDUH_SISA, " ").replace(/[\s,.!?&+/-]+/g, "");
+	return { format, saja: !sisa };
+}
+
 // voice: a tap of the right Option key (right Alt elsewhere) on its own, labelled with the key's own symbol on a Mac
 const KEY = window.frappe?.utils?.is_mac?.() ? "ketuk ⌥ kanan" : "ketuk Alt kanan";
 
@@ -127,12 +178,16 @@ const HTML = `
     <button class="ib" id="tutup" title="Tutup" aria-label="Tutup">${svg("x")}</button>
   </header>
   <div class="log" id="log" aria-live="polite"></div>
+  <div class="langkah" id="langkah" aria-live="polite"></div>
   <div class="prog" id="prog"></div>
   <form id="form">
     <textarea id="q" rows="2" maxlength="8000" placeholder="Tanya data BPT…"></textarea>
     <button class="ib mic" id="mic" type="button" title="Bicara (${KEY})" aria-label="Bicara">${svg("mic")}</button>
     <button class="ib send" id="kirim" type="submit" title="Kirim" aria-label="Kirim">${svg("send")}</button>
   </form>
+</div>
+<div class="lebar" id="lebar" role="dialog" aria-modal="true" aria-label="Laporan diperbesar" hidden>
+  <div class="isi" tabindex="-1"><button class="ib" id="lebarTutup" type="button" title="Tutup" aria-label="Tutup">${svg("x")}</button><div class="b" id="lebarIsi"></div></div>
 </div>
 <div class="pill" id="pill" aria-live="polite"></div>
 <button class="fab" id="fab" title="Asisten BPT · ${KEY} untuk bicara" aria-label="Asisten BPT">${MARK}</button>`;
@@ -164,14 +219,66 @@ function mount() {
 	const bisaDengar = !!SR && window.isSecureContext;
 	if (!bisaDengar) mic.hidden = true;
 
-	let history = [], busy = false, reqId = null, rec = null, muted = false;
+	// terakhir: the last report's buttons; detached once the chat is cleared, so isConnected tells if it is still there
+	let history = [], busy = false, reqId = null, rec = null, muted = false, terakhir = null;
 	try {
 		muted = localStorage.getItem("bpt-asisten-senyap") === "1";
 	} catch (e) {}
 
-	const diam = () => window.speechSynthesis && speechSynthesis.cancel();
+	let audio = null, akhirBicara = null; // akhirBicara: ends bicara's promise when the voice stops for any reason
+	const diam = () => {
+		akhirBicara?.();
+		akhirBicara = null;
+		if (window.speechSynthesis) speechSynthesis.cancel();
+		if (audio) {
+			audio.pause();
+			URL.revokeObjectURL(audio.src);
+			audio = null;
+		}
+	};
 	const scroll = () => (log.scrollTop = log.scrollHeight);
 	const status = (t) => (pill.classList.remove("jawab"), (prog.textContent = pill.textContent = t));
+	// While an answer is on its way (Samuel via Abel 2026-11-09: people didn't know what it was doing): the steps so far,
+	// ticked, the current one pulsing with the seconds since the question. The clock runs even when realtime is down.
+	const langkahEl = $("langkah");
+	let jalan = null;
+	const gambarLangkah = () => {
+		if (!jalan) return langkahEl.replaceChildren();
+		const dtk = Math.floor((Date.now() - jalan.mulai) / 1000);
+		langkahEl.replaceChildren(
+			...jalan.daftar.map((t, i) => {
+				const el = document.createElement("div");
+				const kini = i === jalan.daftar.length - 1;
+				el.className = kini ? "kini" : "ok";
+				const s = document.createElement("span");
+				s.className = "teks";
+				s.textContent = kini ? t : t.replace(/…$/, "");
+				el.append(s);
+				if (kini && dtk) {
+					const d = document.createElement("span");
+					d.className = "dtk";
+					d.textContent = `· ${dtk} dtk`;
+					el.append(d);
+				}
+				return el;
+			})
+		);
+		scroll();
+	};
+	const langkah = (t) => {
+		if (!t) return;
+		pill.classList.remove("jawab");
+		pill.textContent = t; // the pill shows the current step when the chat is closed (a spoken question)
+		if (!jalan) {
+			jalan = { daftar: [t], mulai: Date.now(), jam: setInterval(gambarLangkah, 1000) };
+		} else if (jalan.daftar.at(-1) !== t) jalan.daftar.push(t);
+		gambarLangkah();
+	};
+	const langkahSelesai = () => {
+		if (jalan) clearInterval(jalan.jam);
+		jalan = null;
+		gambarLangkah();
+	};
 	const dengarTampil = (on) => {
 		mic.classList.toggle("on", on);
 		fab.classList.toggle("on", on);
@@ -213,6 +320,22 @@ function mount() {
 	function jawaban(r) {
 		const d = bubble("b", "");
 		d.innerHTML = r.html; // sanitized on the server (nh3 allow-list: no links, images or styles beyond text-align)
+		// a report's sections (laporan.pratinjau): the chart, or else the table, opens the section large
+		for (const s of d.querySelectorAll("section")) {
+			const el = s.querySelector("svg") || s.querySelector("table");
+			if (!el) continue;
+			el.classList.add("perbesar");
+			el.tabIndex = 0;
+			el.setAttribute("role", "button");
+			el.setAttribute("aria-label", "Perbesar " + (s.querySelector("h2")?.textContent || "bagian"));
+			const n = el.tagName === "TABLE" ? el.tBodies[0]?.rows.length || 0 : 0;
+			if (n > 10) {
+				const p = document.createElement("p");
+				p.className = "catatan lagi";
+				p.textContent = `10 dari ${n} baris · klik tabel untuk melihat semua`;
+				el.after(p);
+			}
+		}
 		const acts = document.createElement("div");
 		acts.className = "acts";
 		const salin = document.createElement("button");
@@ -221,13 +344,15 @@ function mount() {
 		salin.onclick = () => frappe.utils.copy_to_clipboard(r.markdown); // also works on a plain-http Desk
 		acts.appendChild(salin);
 		if (r.laporan) {
-			for (const [format, label] of [["xlsx", "Excel"], ["pdf", "PDF"], ["pptx", "PowerPoint"]]) {
+			for (const [format, label] of FORMAT_UNDUH) {
 				const b = document.createElement("button");
 				b.type = "button";
 				b.textContent = label;
+				b.dataset.format = format;
 				b.onclick = () => unduh(b, r.laporan, format);
 				acts.appendChild(b);
 			}
+			terakhir = acts;
 		}
 		d.appendChild(acts);
 		scroll();
@@ -300,43 +425,195 @@ function mount() {
 		}
 	}
 
-	function bicara(text) {
-		if (muted || !text || !window.speechSynthesis) return;
-		diam();
+	function suaraBrowser(text, selesai) {
+		if (!window.speechSynthesis) return selesai();
 		const u = new SpeechSynthesisUtterance(text);
 		u.lang = "id-ID";
+		u.onend = u.onerror = selesai;
 		speechSynthesis.speak(u);
+	}
+
+	// The voice of an answer's token (the server has an ElevenLabs key: bpt.suara.ucap, Abel 2026-11-08), streamed: an
+	// Audio ready once CADANGAN seconds are buffered (Abel 2026-11-09; a shorter answer once whole) while the rest keeps
+	// loading, or null (no token, a refused or failed call, nothing within SIAP_MAKS). ElevenLabs makes audio ~3x faster
+	// than it plays, so a started voice doesn't stall. Without MediaSource for MP3: the whole file, as before.
+	const CADANGAN = 10;
+	const SIAP_MAKS = 20000;
+	async function siapkanSuara(token) {
+		if (!token || muted) return null;
+		const res = await fetch("/api/method/bpt.suara.ucap", {
+			method: "POST",
+			headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json" },
+			body: JSON.stringify({ token }),
+		}).catch(() => null);
+		if (!res?.ok || !(res.headers.get("Content-Type") || "").startsWith("audio/")) return null;
+		const habis = (x) => new Promise((ok) => setTimeout(() => ok(x), SIAP_MAKS));
+		if (!res.body || !window.MediaSource?.isTypeSupported?.("audio/mpeg")) {
+			const utuh = res.blob().then((b) => new Audio(URL.createObjectURL(b)));
+			return Promise.race([utuh, habis(null)]).catch(() => null);
+		}
+		const ms = new MediaSource();
+		const a = new Audio();
+		a.src = URL.createObjectURL(ms);
+		const terisi = () => (a.buffered?.length ? a.buffered.end(a.buffered.length - 1) : 0);
+		return new Promise((siap) => {
+			const jaga = setTimeout(() => siap(terisi() > 0 ? a : null), SIAP_MAKS); // a stalled stream: what came
+			const beres = () => (clearTimeout(jaga), siap(terisi() > 0 ? a : null));
+			ms.addEventListener(
+				"sourceopen",
+				async () => {
+					try {
+						const sb = ms.addSourceBuffer("audio/mpeg");
+						const baca = res.body.getReader();
+						for (;;) {
+							const { done, value } = await baca.read();
+							if (done) break;
+							sb.appendBuffer(value);
+							await new Promise((ok) => sb.addEventListener("updateend", ok, { once: true }));
+							if (terisi() >= CADANGAN) beres();
+						}
+						ms.endOfStream();
+					} catch (e) {
+						try {
+							ms.endOfStream(); // broken midway (or cut off by diam): what came still plays to its end
+						} catch (e2) {}
+					}
+					beres();
+				},
+				{ once: true }
+			);
+		});
+	}
+
+	// Resolves when the voice has finished, was cut off (mute, close, a new question) or never started: a download
+	// asked by voice starts then (Abel 2026-11-09). BICARA_MAKS: a voice that never reports its end.
+	// `eleven` (the site speaks with ElevenLabs) but no audio: a failed call or the hourly cap, so no voice at all, never
+	// the browser's (female) one (Abel 2026-11-09); a site without the key: the browser's voice, as before.
+	const BICARA_MAKS = 90000;
+	function bicara(text, a, eleven) {
+		if (muted || !text) {
+			if (a) URL.revokeObjectURL(a.src); // muted while the audio loaded: nothing plays
+			return Promise.resolve();
+		}
+		diam();
+		return new Promise((selesai) => {
+			const jaga = setTimeout(selesai, BICARA_MAKS);
+			akhirBicara = () => (clearTimeout(jaga), selesai());
+			const habis = () => akhirBicara?.();
+			if (!a) return eleven ? habis() : suaraBrowser(text, habis);
+			a.onended = () => audio === a && diam();
+			audio = a;
+			a.play().catch(() => audio === a && diam()); // autoplay refused: silent, like a failed call
+		});
+	}
+
+	// the answer's bubble says the voice is missing, so a silent spoken answer isn't a mystery
+	function tanpaSuara(bubbleEl) {
+		const p = document.createElement("p");
+		p.className = "catatan";
+		p.textContent = "Suara tidak tersedia saat ini.";
+		bubbleEl?.appendChild(p);
+	}
+
+	const klikUnduh = (acts, format) => {
+		for (const f of format) acts.querySelector(`[data-format="${f}"]`)?.click();
+	};
+
+	// "jawab pakai suara", "bacakan": a typed question asking for a spoken answer (Abel 2026-11-09)
+	const MINTA_SUARA = /\b(?:pake|pakai|pakek|dengan|lewat|via)\s+suara\b|\bsuarakan\b|\bbacakan\b/i;
+
+	// The pill shows a short answer for a few seconds when the chat is closed (a spoken question)
+	function sekilas(t) {
+		if (!t) return;
+		pill.textContent = t;
+		pill.classList.add("jawab");
+		setTimeout(() => pill.textContent === t && status(""), 6000);
+	}
+
+	// "download excel" alone: the last report's own buttons, so the file is the one on screen. Spoken: the voice says
+	// "Mengunduh laporan sebagai …" first (bpt.suara.ucapan_unduh: fixed text, ElevenLabs), then the download starts.
+	async function unduhTerakhir(format, suara) {
+		const tutupan = !panel.classList.contains("open");
+		if (!terakhir?.isConnected) {
+			const t = "Belum ada laporan di chat ini. Minta dulu, misalnya: buat laporan retest minggu ini.";
+			bubble("b", t);
+			if (suara) buka();
+			return;
+		}
+		const acts = terakhir;
+		const nama = format.map((f) => FORMAT_UNDUH.find(([k]) => k === f)[1]);
+		// the same words as the voice (suara.teks_unduh)
+		const daftar = `${nama.length > 1 ? nama.slice(0, -1).join(", ") + " dan " : ""}${nama.at(-1)}`;
+		const t = `Mengunduh laporan sebagai ${daftar}. Rinciannya ada di layar dan di file ${daftar} yang diunduh.`;
+		bubble("b", t);
+		if (suara && tutupan) sekilas(t);
+		if (suara && !muted) {
+			// fetch, not frappe.xcall: a refusal must stay silent, never a dialog
+			const token = await fetch("/api/method/bpt.suara.ucapan_unduh", {
+				method: "POST",
+				headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json", Accept: "application/json" },
+				body: JSON.stringify({ format: format.join(",") }),
+			})
+				.then((res) => (res.ok ? res.json() : {}))
+				.then((j) => j.message ?? null) // "": the site has ElevenLabs but no voice now
+				.catch(() => "");
+			const pemutar = await siapkanSuara(token);
+			if (typeof token === "string" && !pemutar) tanpaSuara(log.lastElementChild);
+			await bicara(t, pemutar, typeof token === "string");
+		}
+		klikUnduh(acts, format);
 	}
 
 	async function kirimTanya(text, suara) {
 		text = (text || "").trim();
 		if (!text || busy) return;
+		suara = suara || MINTA_SUARA.test(text);
 		if (rec) {
 			q.value = ""; // sent by hand (Enter, a chip) while listening: stop, and send nothing more
 			rec.abort();
 		}
 		diam();
 		bubble("u", text);
+		const minta = mintaUnduh(text);
+		if (minta?.saja) return unduhTerakhir(minta.format, suara); // not in history: it is no question for the model
 		history.push({ role: "user", content: text });
 		let h = history.slice(-12);
 		if (h[0].role !== "user") h = h.slice(1);
 		busy = true;
 		kirim.disabled = mic.disabled = true;
 		reqId = Math.random().toString(36).slice(2);
-		status("Berpikir…");
-		let sekilas = "";
+		status("");
+		langkah("Memahami pertanyaan…");
+		let pendek = "";
 		try {
 			// the BPT open in BPT Live: a station move without a BPT runs there, so its names and count come from there
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka }, "POST");
+			// bicara: only a spoken question is answered aloud, so only then the server summarizes and asks for a voice token
+			const args = { messages: JSON.stringify(h), request_id: reqId, terbuka, bicara: suara ? 1 : 0 };
+			if (minta) args.unduh = minta.format.join(","); // a spoken report then ends with "Mengunduh laporan sebagai …"
+			const r = await frappe.xcall("bpt.asisten.tanya", args, "POST");
 			// a spoken question, maybe asked with the chat closed: it opens only for something to read (an error, a report,
 			// a table or chart). A move, a screen or a plain answer is spoken, and the pill shows it for a few seconds.
 			if (suara && (r.error || r.laporan || /<table|<svg/.test(r.html || ""))) buka();
-			else if (suara && !panel.classList.contains("open")) sekilas = r.ucapan || "";
+			else if (suara && !panel.classList.contains("open")) pendek = r.ucapan || "";
 			if (r.error) throw new Error(r.error);
+			// the text and the voice come together (Abel 2026-11-09: the voice started ~5 s after the text, it felt broken)
+			let pemutar = null;
+			if (suara && r.suara && !muted) {
+				langkah("Menyiapkan suara…");
+				pemutar = await siapkanSuara(r.suara);
+			}
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
-			if (suara) bicara(r.ucapan);
+			// r.suara: a token, or "" when the site has ElevenLabs but no voice now (the hourly cap); absent without a key
+			const eleven = typeof r.suara === "string";
+			if (suara && eleven && !muted && !pemutar) tanpaSuara(log.lastElementChild);
+			// "… terus download pdf": the file starts once the voice has said so and finished (at once when typed)
+			const selesai = suara ? bicara(r.ucapan, pemutar, eleven) : Promise.resolve();
+			if (minta && r.laporan) {
+				const acts = terakhir;
+				selesai.then(() => klikUnduh(acts, minta.format));
+			}
 			if (r.twin?.length) kendaliTwin(r.twin);
 			if (r.buka?.route) bukaHalaman(r.buka);
 		} catch (e) {
@@ -344,15 +621,12 @@ function mount() {
 			if (suara) buka();
 			bubble("b err", e instanceof Error ? e.message : "Gagal menghubungi server.");
 		} finally {
+			langkahSelesai();
 			busy = false;
 			reqId = null;
 			kirim.disabled = mic.disabled = false;
 			status("");
-			if (sekilas) {
-				pill.textContent = sekilas;
-				pill.classList.add("jawab");
-				setTimeout(() => pill.textContent === sekilas && status(""), 6000);
-			}
+			sekilas(pendek);
 		}
 	}
 
@@ -416,7 +690,47 @@ function mount() {
 		q.focus();
 	}
 
+	// One report section large, every row of its table (the chat shows 10); Esc, the X or a click outside closes it
+	const lebar = $("lebar"), lebarIsi = $("lebarIsi");
+	let asal = null;
+	function perbesar(s) {
+		const c = s.cloneNode(true);
+		c.querySelector(".lagi")?.remove();
+		for (const el of c.querySelectorAll(".perbesar")) {
+			el.classList.remove("perbesar");
+			el.removeAttribute("tabindex");
+			el.removeAttribute("role");
+			el.removeAttribute("aria-label");
+		}
+		lebarIsi.replaceChildren(c);
+		lebar.hidden = false;
+		lebar.querySelector(".isi").scrollTop = 0;
+		asal = s.querySelector(".perbesar");
+		$("lebarTutup").focus();
+	}
+	function kecilkan() {
+		if (lebar.hidden) return;
+		lebar.hidden = true;
+		lebarIsi.replaceChildren();
+		asal?.focus();
+		asal = null;
+	}
+	log.addEventListener("click", (e) => {
+		const el = e.target.closest?.(".perbesar");
+		if (el) perbesar(el.closest("section"));
+	});
+	log.addEventListener("keydown", (e) => {
+		if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("perbesar")) {
+			e.preventDefault();
+			perbesar(e.target.closest("section"));
+		}
+	});
+	lebar.addEventListener("click", (e) => e.target === lebar && kecilkan());
+	lebar.addEventListener("keydown", (e) => e.key === "Escape" && (e.preventDefault(), kecilkan()));
+	$("lebarTutup").onclick = kecilkan;
+
 	function tutup() {
+		kecilkan();
 		panel.classList.remove("open");
 		diam();
 		if (rec) {
@@ -456,7 +770,7 @@ function mount() {
 			$("form").requestSubmit();
 		}
 	};
-	frappe.realtime.on("bpt_asisten", (m) => m && m.id === reqId && status(m.langkah));
+	frappe.realtime.on("bpt_asisten", (m) => m && m.id === reqId && langkah(m.langkah));
 	// Voice: tap the right Option/Alt key on its own to start listening, tap again to stop (it also stops by itself after
 	// a pause). Only a tap counts: another key or a click while it is down (⌥ shortcuts, ⌥+e accents), or holding it
 	// longer than a second, doesn't. Listens with the chat closed; it opens for an answer to read (see kirimTanya).
@@ -492,6 +806,8 @@ function mount() {
 $(document).on("app_ready", () => {
 	// the same users as bpt.asisten._penanya: Pertamina, or Paket Max beside a BPT role (an SPBE-only owner or operator on
 	// Max has no Asisten yet); what each reads is bpt/peran.py's scope
+	// the on-prem copy has no Asisten (bpt.asisten.aktif): its data must not reach the Anthropic API. Unknown flag = off
+	if (!frappe.boot.bpt_asisten) return;
 	const punya = (r) => frappe.user.has_role(r);
 	const boleh = punya(["Pertamina", "Pertamina MOR"]) || (punya("Paket Max") && punya(["Pemilik BPT", "BPT User"]));
 	if (boleh && !document.getElementById("bpt-asisten")) mount();

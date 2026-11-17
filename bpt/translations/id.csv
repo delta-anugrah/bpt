@@ -197,3 +197,25 @@ Stock Projected Qty,Stok Gudang
 More Info,Info Lainnya
 Delivery Note Item,Barang DO
 You haven't created a {0} yet,Belum ada {0}
+Workstation Status,Status Stasiun
+Status Illustration,Ilustrasi Status
+Inactive Status,Status Nonaktif
+Workstation Dashboard,Dasbor Stasiun
+Plant Dashboard,Dasbor BPT
+Workstations,Stasiun
+Floor,Denah
+Operating Costs (Per Hour),Biaya Operasional (per Jam)
+Net Hour Rate,Tarif Bersih per Jam
+Operating Components Cost,Biaya Komponen Operasional
+Downtime Reason,Alasan Downtime
+Create Workstation,Tambah Stasiun
+Off,Mati
+Idle,Siaga
+Problem,Bermasalah
+Verification,Verifikasi
+Verification Code,Kode verifikasi
+Verify,Verifikasi
+Verifying...,Memeriksa...
+Invalid Login. Try again.,Gagal masuk. Coba lagi.
+Vehicle Data,Data Kendaraan
+Coming Soon,Segera Hadir

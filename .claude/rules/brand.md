@@ -18,24 +18,39 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 
 - `setup._ensure_brand` (every migrate) sets Website, Navbar and System Settings, hides the Help items in
   `BANTUAN_SEMBUNYI` (About, Frappe Support, and the four upstream ERPNext adds), turns off the "Sent via" email
-  footer, and adds `id` Translation rows for labels that name Frappe/AutoERP/ERPNext. It also writes two security settings, not
+  footer, and adds `id` Translation rows for labels that name Frappe/AutoERP/ERPNext. It also writes three security settings, not
   brand: System Settings `allow_error_traceback` = 0 (Frappe's default 1 shows a full traceback to any Desk user on a
-  500), and OAuth Settings `enable_dynamic_client_registration` = 0 in a separate save (`.claude/rules/peran.md`, token auth).
+  500), `enable_telemetry` = 0 (with `FRAPPE_SENTRY_DSN` set, `capture_exception` would send the request body and the
+  X-BPT-* gate headers; `replikasi.auth._check` asserts it), and OAuth Settings `enable_dynamic_client_registration` = 0 in a separate save (`.claude/rules/peran.md`, token auth).
 - bpt runs on AutoERP or on upstream ERPNext at AutoERP's base (`83f5c03`, 2026-02-17): AutoERP only renames
   ERPNext's brand (desktop folder "ERPNext" → "AutoERP", "ERPNext Settings", help links). `setup.IKON` and
   `TERJEMAHAN` carry both names, so a desk looks the same on either.
 - `bpt/translations/id.csv`: Indonesian for Frappe strings its own `id` file leaves English or translates
-  literally (menus, theme dialog, list/report menus, login, 403/404). bpt loads last, so its rows win; a row with a
+  literally (menus, theme dialog, list/report menus, login, 403/404, the station and BPT form labels, the station statuses Off/Idle/Problem). The Plant Floor
+  station board prints a status without `__()`, so `peran.stasiun_lantai` translates it server-side. bpt loads last, so its rows win; a row with a
   third column only matches calls with that context. Needs `bench clear-cache`. `brand.bahasa_tamu`
   (`before_request`) gives guests the site language instead of their browser's.
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
-  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi and SPBE are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE and Vehicle Data are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
   `python3 tools/desktop_icons.py` regenerates them (`BLUE` picks the blue ones); new files need `bench clear-cache`.
   Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
   `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never
   destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.
+  It also makes Desk open full width (`localStorage.container_fullwidth` defaults to true; "Lebar Penuh" still
+  toggles it per browser). `TERJEMAHAN` turns the sidebar's "Collapse" into "Tutup sidebar".
+- Desktop icons not built yet (`brand.bundle.js` `SEGERA`, now "Vehicle Data", Abel 2026-11-09): `desktop_icon/vehicle_data.json`
+  (Indonesian "Data Kendaraan", glyph `truck`, idx 8, icon_type App so it needs no sidebar; later data from SPBE Gate)
+  shows greyed, not clickable, with a "Segera Hadir" badge (`bpt_theme.bundle.css`, `.desktop-icon[data-id="Vehicle Data"]`,
+  `pointer-events: none`; the badge text is `--bpt-segera`, set from `__("Coming Soon")`, `id.csv`). It has no route, so
+  the bundle hides `SEGERA` labels from the search bar (`frappe.search.utils.get_desktop_icons`) and the sidebar's
+  Workspaces menu (`SidebarHeader.fetch_related_icons`). To release it: drop it from `SEGERA` and the CSS, give it a link.
+- The app version (Abel 2026-11-04, as in erp-internal): `v` + `bpt.__version__` (e.g. `v0.0.8`), a muted line `.bpt-versi`
+  (theme CSS) under /login's card (`bpt/versi.py`, `update_website_context`) and at the foot of Desk's two user
+  menus (`brand.bundle.js`, from `frappe.boot.versions.bpt`): the sidebar's user dropdown (`#toolbar-user`, with My
+  Settings and Log out; added when it opens) and the Desktop page's avatar menu (its `create_menu`). This Frappe has
+  no Settings dialog, erp-internal's place for it. Only an X.Y.Z version is ever written, as text.
 - Logos: `public/images/perta-pas-mark.svg` (the P; Desk, favicon, splash) and `perta-pas-logo.svg` (P + PAS, black
   letters, light surfaces only: login, website, email). Don't set `app_logo_url` in hooks: with three apps,
   `get_app_logo()` falls back to Frappe's logo.

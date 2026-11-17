@@ -1,0 +1,85 @@
+# BPT replication gate (spec §6.2 layers 1-3), rendered by deploy/nginx/render.py: edit the source, not the output.
+# One dedicated port: TLS 1.3, a client certificate from BPT's private CA (CRL on), an IP allowlist, and exactly the
+# six `bpt.replikasi.sumber.METODE` endpoints, each proxied to a FIXED upstream path with its one HTTP method; every
+# other path is 404. The headers the cloud trusts (X-BPT-Gerbang, X-BPT-Sertifikat, X-BPT-IP) are always overwritten
+# here; the client's are never passed on. nginx pins the path and the query, not the body: Frappe also runs a `cmd`
+# field and resumes a `sid` field from a body, so the app's layer 0 (`sumber.saring_gerbang`) refuses those.
+limit_req_zone $binary_remote_addr zone=bpt_replikasi:1m rate=5r/s;
+# no query string in the log ($uri, not $request): `ambil`'s query is long
+log_format bpt_replikasi '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent $request_time';
+
+# an upstream block: proxy_pass below holds variables, and a named group needs no resolver
+upstream bpt_replikasi_hulu {
+    server @HULU@;
+}
+
+server {
+    listen @PORT@ ssl;
+    server_name @HOST@;
+    server_tokens off;
+    underscores_in_headers off;
+    # a server-local realip list replaces any inherited http-level one (sawit's Cloudflare ranges, if any): only this
+    # unused documentation address is trusted, so $remote_addr (X-BPT-IP, the allowlist) stays the TCP peer
+    set_real_ip_from 192.0.2.255/32;
+
+    ssl_certificate @DIR@/replikasi-server.crt;
+    ssl_certificate_key @DIR@/replikasi-server.key;
+    ssl_protocols TLSv1.3;
+    ssl_session_tickets off;
+    # no resumed session: every connection presents (and is checked against the CRL with) its client certificate
+    ssl_session_cache off;
+    ssl_client_certificate @DIR@/replikasi-ca.crt;
+    ssl_verify_client on;
+    ssl_verify_depth 1;
+    ssl_crl @DIR@/replikasi-crl.pem;
+
+    access_log /var/log/nginx/bpt-replikasi.access.log bpt_replikasi;
+    client_max_body_size 2m;
+    limit_req zone=bpt_replikasi burst=20 nodelay;
+    limit_req_status 429;
+    add_header Content-Security-Policy "default-src 'none'" always;
+
+    include @DIR@/replikasi-izin.conf;
+    deny all;
+
+    # the gate secret: the include holds exactly `set $bpt_gerbang "<48 hex>";`. A missing or empty include leaves
+    # $bpt_gerbang undefined, and `nginx -t` refuses the config (fails closed, never passes the client's header on)
+    include @DIR@/replikasi-gerbang.conf;
+
+    # every other path: 404, answered by try_files (after the access phase), so an address off the allowlist gets
+    # 403 here too; `return` would answer in the rewrite phase, before allow/deny. The root does not exist
+    location / {
+        root /nonexistent-bpt-replikasi;
+        try_files /.tidak-ada =404;
+    }
+@ULANG@
+    location = /api/method/bpt.replikasi.sumber.@METODE@ {
+        limit_except @HTTP@ {
+            deny all;
+        }
+        # the server's 2m, except `spk` (one PDF of at most 10 MB plus its rows): render.py UKURAN_BADAN
+        client_max_body_size @BADAN@;
+        # a `cmd` or `sid` query field (any case, any letter percent-encoded) would make Frappe run another method
+        # or resume a Desk session: sent to `location /` (404 after the access phase)
+        if ($args ~* "(^|[&;])((c|%63)(m|%6d)|(s|%73)(i|%69))(d|%64)(=|[&;]|$)") {
+            rewrite ^ /.tolak last;
+        }
+        proxy_pass @SKEMA@://bpt_replikasi_hulu/api/method/bpt.replikasi.sumber.@METODE@$is_args$args;
+        proxy_http_version 1.1;
+        proxy_read_timeout 120s;
+        proxy_set_header Host @SITUS@;
+        proxy_set_header X-Frappe-Site-Name @SITUS@;
+        proxy_set_header Connection "";
+        proxy_set_header X-BPT-Gerbang $bpt_gerbang;
+        proxy_set_header X-BPT-Sertifikat $ssl_client_escaped_cert;
+        proxy_set_header X-BPT-IP $remote_addr;
+        proxy_set_header X-BPT-Gerbang-Mesin "";
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Real-IP "";
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Proto "";
+        proxy_set_header Forwarded "";
+        proxy_set_header Cookie "";
+    }
+@ULANG_SELESAI@
+}

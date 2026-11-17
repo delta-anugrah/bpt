@@ -44,6 +44,10 @@ OPERATOR_SPBE = "SPBE User"
 # owners and operators of a company on the Max package (Company.bpt_paket; blank counts as Max): BPT Live, Asisten BPT,
 # stations, downtime, stock and DOs. Pro keeps retests, cylinders and Laporan (Jesse 2026-10-22). Given only by `atur`.
 MAX = "Paket Max"
+# BPT sidebar links only Administrator and System Managers keep, and only in mode tunggal (`boot`): owners read
+# Company (BACA_PRO), so "Perusahaan (Paket)" would show them the package form; on the cloud the package is set on
+# the Bengkel page (bengkel.ubah_paket), and the copy holds no package (Company is not replicated)
+SIDEBAR_ADMIN = ("Company", "Mesin Demo")  # the package and the demo switch: Administrator's, in tunggal only
 DIATUR = ("Company", "Warehouse", "Plant Floor", "Workstation")  # the User Permissions this module owns
 TERCAKUP = (PEMILIK, OPERATOR, PEMILIK_SPBE, OPERATOR_SPBE)  # the roles `atur` scopes by company
 PEMILIK_SEMUA = (PEMILIK, PEMILIK_SPBE)  # owners read the union of their companies' sites; operators keep their site(s)
@@ -69,33 +73,51 @@ def bpt_dari(company: str) -> list[str]:
 def atur(user: str, company: str | list, plant_floor: str | list | None = None):
 	"""Scope `user` to `company` (one or several): an owner (`PEMILIK_SEMUA`) to every site of those and of the companies it
 	already holds, so a one-company call (seed_demo, deploy/droplet/akun_demo.py, the CLI) never drops its other PT; an
-	operator to the given site(s), else every site of the companies. Idempotent: one `_tulis` drops what no longer
-	applies. Paket Max if any of the companies isn't Pro (one tier per owner, Jesse 2026-10-30)."""
+	operator to the given site(s) (an empty list is none, never all: fix round 2 I5), else (`plant_floor` None) every site
+	of the companies. An account an owner created stays that company's (leak hunt H1). Idempotent: one `_tulis` drops what
+	no longer applies. Paket Max if any of the companies isn't Pro (one tier per owner, Jesse 2026-10-30)."""
+	from bpt.replikasi import akun
+
 	diminta = [company] if isinstance(company, str) else list(company)
-	lama = frappe.get_all("User Permission", filters={"user": user, "allow": "Company"}, pluck="for_value") if set(PEMILIK_SEMUA) & set(frappe.get_roles(user)) else []
+	dibuat = akun.dibuat_pemilik(user)
+	if dibuat and set(diminta) != {dibuat}:  # an account an owner created stays that company's (leak hunt H1)
+		frappe.throw(akun.TIDAK, frappe.PermissionError)
+	pemilik = not dibuat and set(PEMILIK_SEMUA) & set(frappe.get_roles(user))
+	lama = frappe.get_all("User Permission", filters={"user": user, "allow": "Company"}, pluck="for_value") if pemilik else []
 	perusahaan = frappe.get_all("Company", filters={"name": ("in", diminta + lama)}, fields=["name", "bpt_paket"], order_by="creation")
 	companies = [c.name for c in perusahaan]
 	if hilang := set(diminta) - set(companies):
 		frappe.throw(f"Perusahaan {', '.join(sorted(hilang))} tidak ada.")
-	pfs = [plant_floor] if isinstance(plant_floor, str) else list(plant_floor or [])
-	if any(frappe.db.get_value("Plant Floor", pf, "company") not in companies for pf in pfs):
-		frappe.throw(f"BPT {', '.join(pfs)} bukan milik {', '.join(companies)}.")
-	pfs = pfs or frappe.get_all("Plant Floor", filters=LOKASI | {"company": ("in", companies)}, pluck="name", order_by="creation")
+	if plant_floor is None:
+		pfs = frappe.get_all("Plant Floor", filters=LOKASI | {"company": ("in", companies)}, pluck="name", order_by="creation")
+	else:
+		pfs = [plant_floor] if isinstance(plant_floor, str) else list(plant_floor)
+		if any(frappe.db.get_value("Plant Floor", pf, "company") not in companies for pf in pfs):
+			frappe.throw(f"BPT {', '.join(pfs)} bukan milik {', '.join(companies)}.")
 	root = frappe.get_all("Warehouse", filters={"company": ("in", companies), "is_group": 1, "parent_warehouse": ("is", "not set")}, pluck="name")
 	ingin = [*(("Company", c) for c in companies), *(("Warehouse", w) for w in root), *(("Plant Floor", pf) for pf in pfs)]
 	if pfs:
 		ingin += [("Workstation", ws) for ws in frappe.get_all("Workstation", filters={"plant_floor": ("in", pfs)}, pluck="name")]
 	_tulis(user, ingin)
-	_paket(user, any(c.bpt_paket != "Pro" for c in perusahaan))
+	# no Paket Max without a site, owner or operator (J4, K1): with no Workstation permission Max's downtime
+	# list would be every site's, and its screens filter stations by those permissions
+	_paket(user, any(c.bpt_paket != "Pro" for c in perusahaan) and bool(pfs))
 
 
 def _paket(user: str, maks: bool):
 	"""Paket Max on or off: `atur` by the companies' package, `sinkron` off for a user that lost its owner or operator role
 	(Max stayed, and with it Max's screens on the old scope: review 2026-10-30)."""
-	if maks != (MAX in frappe.get_roles(user)):
+	from bpt.replikasi import akun
+
+	# a user holding a role this mode forbids can't be saved (akun.cek_user); it can't sign in either, so skip it
+	# instead of failing migrate
+	if maks != (MAX in frappe.get_roles(user)) and not akun.terlarang(akun.peran_user(user) | {MAX}):
 		frappe.flags.bpt_peran = True  # the User save must not run sinkron again
 		try:
 			u = frappe.get_doc("User", user)
+			# the owner's screen (replikasi.akun_pemilik) runs this in an owner's session, who has no write on
+			# User; atur is not whitelisted, its callers check the target first
+			u.flags.ignore_permissions = True
 			u.add_roles(MAX) if maks else u.remove_roles(MAX)
 		finally:
 			frappe.flags.bpt_peran = False
@@ -160,11 +182,18 @@ def sinkron(user: str | None = None):
 	for u in frappe.get_all("User", filters={"bpt_mor": ("is", "set"), "enabled": 1} | ({"name": user} if user else {}), fields=["name", "bpt_mor"]):
 		if PERTAMINA_MOR in frappe.get_roles(u.name):
 			atur_mor(u.name, int(u.bpt_mor.split()[-1]))
+	from bpt.replikasi import akun
+
 	per_user = {}
 	for up in frappe.get_all("User Permission", filters={"allow": "Company"} | ({"user": user} if user else {}), fields=["user", "for_value"], order_by="creation"):
 		per_user.setdefault(up.user, []).append(up.for_value)
 	for u, companies in per_user.items():
 		if frappe.db.get_value("User", u, "enabled") is None:
+			continue
+		# an owner-created account with a Company permission of another company (written past atur): no scope at
+		# all, fail closed, instead of failing a migrate or another user's save (leak hunt H1)
+		if (d := akun.dibuat_pemilik(u)) and any(c != d for c in companies):
+			_tulis(u, [])
 			continue
 		roles = set(frappe.get_roles(u))
 		if not roles & set(TERCAKUP):
@@ -175,6 +204,29 @@ def sinkron(user: str | None = None):
 		else:
 			pfs = frappe.get_all("User Permission", filters={"user": u, "allow": "Plant Floor"}, pluck="for_value")
 			atur(u, companies, [pf for pf in pfs if frappe.db.get_value("Plant Floor", pf, "company") in companies])
+
+
+def jaga_izin(doc, method=None):
+	"""doc_events User Permission `validate` (insert and edit): an account an owner created
+	(`User.bpt_dibuat_pemilik`) gets no Company, Plant Floor, Workstation or Warehouse permission outside that
+	company, whoever writes it (fix round 2 I1: an edited Company row skipped `ubah`, which runs on insert
+	only). `_tulis` (flag `bpt_peran`) writes only what `atur` derived after its own company check."""
+	if frappe.flags.bpt_peran or doc.allow not in DIATUR:
+		return
+	from bpt.replikasi import akun
+
+	dibuat = akun.dibuat_pemilik(doc.user)
+	if not dibuat:
+		return
+	situs = set(frappe.get_all("Plant Floor", filters=LOKASI | {"company": dibuat}, pluck="name"))  # a BPT or an SPBE
+	sah = {
+		"Company": lambda v: v == dibuat,
+		"Plant Floor": lambda v: v in situs,
+		"Workstation": lambda v: frappe.db.get_value("Workstation", v, "plant_floor") in situs,
+		"Warehouse": lambda v: frappe.db.get_value("Warehouse", v, "company") == dibuat,
+	}[doc.allow]
+	if not sah(doc.for_value):
+		frappe.throw(akun.TIDAK, frappe.PermissionError)
 
 
 def ubah(doc, method=None):
@@ -189,9 +241,19 @@ def ubah(doc, method=None):
 			for user in frappe.get_all("User Permission", filters={"allow": "Company", "for_value": doc.name}, pluck="user", distinct=True):
 				sinkron(user)
 	elif doc.doctype == "User Permission":
-		# an edit may move the row to another company, user or doctype: the old user is re-scoped too (review 2026-10-30)
+		# on insert, every edit that changes the row (K2) and after_delete. An edit may move the row to another company,
+		# user or doctype: the old user is re-scoped too (review 2026-10-30). A Plant Floor added in Desk after the Company
+		# brings its stations and Paket Max now (J1: without its Workstation permissions a Max operator's downtime list
+		# was every BPT's until the next sinkron)
 		lama = doc.get_doc_before_save() or doc
-		if "Company" in (doc.allow, lama.allow):
+		berubah = lama is doc or (lama.user, lama.allow, lama.for_value) != (doc.user, doc.allow, doc.for_value)
+		if berubah and {"Company", "Plant Floor"} & {doc.allow, lama.allow}:
+			if method != "after_delete" and doc.allow == "Company":
+				from bpt.replikasi import akun
+
+				dibuat = akun.dibuat_pemilik(doc.user)
+				if dibuat and dibuat != doc.for_value:  # refuse in Desk, not clear (H1)
+					frappe.throw(akun.TIDAK, frappe.PermissionError)
 			for user in dict.fromkeys((doc.user, lama.user)):
 				sinkron(user)
 				# sinkron walks only users that still hold a Company permission: the last one gone takes the rest with it.
@@ -213,10 +275,12 @@ def ubah(doc, method=None):
 	elif doc.doctype == "Workstation" and (doc.flags.in_insert or doc.has_value_changed("plant_floor")):
 		sinkron()
 	elif doc.doctype == "Plant Floor" and (
-		doc.flags.in_insert or any(doc.has_value_changed(f) for f in ("company", "bpt_kode", "bpt_jenis", "bpt_mor"))
+		doc.flags.in_insert
+		or any(doc.has_value_changed(f) for f in ("company", "bpt_kode", "bpt_jenis", "bpt_mor", "bpt_nonaktif"))
 	):
-		sinkron()
-		# its Alokasi row and MOR now, not at the next migrate (alokasi imports peran)
+		if doc.flags.in_insert or any(doc.has_value_changed(f) for f in ("company", "bpt_kode", "bpt_jenis", "bpt_mor")):
+			sinkron()
+		# its Alokasi row, MOR and Nonaktif mark now, not at the next migrate (alokasi imports peran)
 		from bpt import alokasi
 
 		alokasi.sinkron()
@@ -251,6 +315,14 @@ DILARANG = ("frappe.desk.treeview.", "frappe.core.doctype.prepared_report.prepar
 STOK = ("Stock Projected Qty", "Stock Ledger", "Stock Balance")  # rows have no Company column: Frappe's row filter lets
 # another company's rows through, so the company filter itself is held to the user's own
 TOLAK = "Tidak diizinkan untuk BPT Anda."
+# single-record reads and permission probes: a child row named here is judged by its parent DocType alone (Frappe's
+# has_child_permission finds no parent_doc on a name or a row loaded on its own), so a Delivery Note reader read
+# another BPT's Delivery Note Item by name (leak hunt 2026-11-14). Desk reads child rows only through the parent.
+ANAK_METODE = {
+	"frappe.client.get", "frappe.client.has_permission", "frappe.client.get_doc_permissions",
+	"frappe.desk.form.load.getdoc", "frappe.desk.form.load.get_docinfo", "frappe.realtime.has_permission",
+}
+ANAK_API = {"read_doc", "copy_doc"}  # /api/resource/<dt>/<name>, /api/v2/document/<dt>/<name>[/copy]
 
 
 def boleh(doctype, ptype="read", doc=None, user=None) -> bool:
@@ -269,13 +341,16 @@ def saring(*args, **kwargs):
 	stock or other tenants without a permission check are refused."""
 	if not getattr(frappe.local, "request", None) or _bebas(frappe.session.user):
 		return
-	from bpt.blokir import dalam, panggilan
+	from bpt.blokir import _docs, dalam, panggilan
 
 	fd, user = frappe.form_dict, frappe.session.user
 	kind, nama, args = panggilan()  # resolved as Frappe will run it: no spelling of the path slips past
 	method = nama if kind == "method" else ""
 	path = nama if kind == "web" else frappe.request.path
-	if method in ("logout", "frappe.auth.logout", "login") or kind == "web":
+	# ganti_sandi is open to every user, scope or not: a marked account (temporary password) must reach it
+	# with an empty scope; it changes only the caller's own password, needs the old one, is rate-limited and
+	# works wherever 2FA is required (sumber, salinan)
+	if method in ("logout", "frappe.auth.logout", "login", "bpt.replikasi.akun.ganti_sandi") or kind == "web":
 		pass
 	elif _tanpa_cakupan_saya(user):  # a scoped role with no scope would see every BPT: refuse instead
 		frappe.throw("Akun Anda belum diberi BPT. Hubungi admin.", frappe.PermissionError)
@@ -296,6 +371,14 @@ def saring(*args, **kwargs):
 		# a doctype room's list_update carries every record's name and who saved it, of every BPT
 		if any(frappe.permissions.get_user_permissions(user).get(dt) for dt in DIATUR):
 			frappe.throw(TOLAK, frappe.PermissionError)
+	anak = []
+	if method in ANAK_METODE:
+		# every candidate: get_docinfo judges `doc` even when `doctype` names a parent
+		anak = [fd.get("doctype"), *(d.get("doctype") for d in _docs())]
+	elif kind == "api" and nama in ANAK_API:
+		anak = [args.get("doctype")]
+	if any(dt and frappe.is_table(str(dt)) for dt in anak):
+		frappe.throw(TOLAK, frappe.PermissionError)
 	# a document's methods (e.g. Plant Floor.make_stock_entry fills any warehouse's qty) need write permission, also
 	# through REST: /api/v2/document/<dt>/<name>/method/<m>, and v1's run_method (GET runs it with read only)
 	doc = None
@@ -310,15 +393,19 @@ def saring(*args, **kwargs):
 		if not dt or not boleh(dt, ptype, doc=dn if dn and frappe.db.exists(dt, dn) else None):
 			frappe.throw(TOLAK, frappe.PermissionError)
 	# Frappe answers a record the user can't read with a 500 (IndexError hiding the PermissionError) and an Error Log
-	if method == "frappe.desk.notifications.get_open_count" and not (
-		fd.get("doctype") and boleh(fd.get("doctype"), "read", doc=fd.get("name"))
-	):
-		frappe.throw(TOLAK, frappe.PermissionError)
+	if method == "frappe.desk.notifications.get_open_count":
+		if not (fd.get("doctype") and boleh(fd.get("doctype"), "read", doc=fd.get("name"))):
+			frappe.throw(TOLAK, frappe.PermissionError)
+		fd["items"] = json.dumps(_hitung_boleh(fd.get("doctype"), fd.get("items")))
 	if path == "/printview" or method.startswith(CETAK):
 		dt = fd.get("doctype") or fd.get("doc")
 		names = fd.get("name")
 		names = json.loads(names) if isinstance(names, str) and names.startswith("[") else [names]
-		if dt and any(n and not boleh(dt, "read", doc=n) for n in names):
+		# a child row is judged by its parent DocType alone (boleh with a name has no parent_doc), so a Delivery Note
+		# reader printed another company's Delivery Note Item: no print of a table at all (leak hunt 2026-11-14)
+		if any(frappe.is_table(str(t)) for t in _dt_cetak(fd)) or (
+			dt and any(n and not boleh(dt, "read", doc=n) for n in names)
+		):
 			if path == "/printview":  # a page: Frappe's 404, as blokir answers, not its error page with the traceback
 				from frappe.website.page_renderers.not_found_page import NotFoundPage
 				from werkzeug.exceptions import HTTPException
@@ -330,6 +417,38 @@ def saring(*args, **kwargs):
 			frappe.throw(TOLAK, frappe.PermissionError)
 		fd.pop("user", None)  # run() filters the rows as this user: never another one
 		fd["filters"] = _filter_laporan(fd.get("report_name"), fd.get("filters"))
+
+
+def _hitung_boleh(doctype: str, items) -> list[str]:
+	"""get_open_count's `items` (the client's, or the form dashboard's own) without the DocTypes the user may not read:
+	Frappe counts them with get_all, so an operator learned its BPT's SPK count from the Alokasi form."""
+	if items is None:
+		items = [i for g in frappe.get_meta(doctype).get_dashboard_data().transactions for i in g.get("items")]
+	elif isinstance(items, str):
+		try:
+			items = json.loads(items)
+		except ValueError:
+			items = []
+	if not isinstance(items, list):
+		return []
+	return [d for d in items if isinstance(d, str) and frappe.db.exists("DocType", d) and boleh(d, "read")]
+
+
+def _dt_cetak(fd) -> list:
+	"""Every DocType a print request names: `doctype`, `doc`, a JSON doc's `doctype` and each key of
+	download_multi_pdf's dict form {doctype: [names]}."""
+	hasil = []
+	for v in (fd.get("doctype"), fd.get("doc")):
+		if isinstance(v, str) and v.lstrip().startswith("{"):
+			try:
+				v = json.loads(v)
+			except ValueError:
+				pass
+		if isinstance(v, dict):
+			hasil += [v.get("doctype"), *v]
+		elif v:
+			hasil.append(v)
+	return [t for t in hasil if t]
 
 
 def _tanpa_cakupan_saya(user: str) -> bool:
@@ -345,39 +464,93 @@ def _tanpa_cakupan_saya(user: str) -> bool:
 
 def boot(bootinfo):
 	"""extend_bootinfo: ERPNext's boot lists every company (name, abbreviation, default accounts); keep the ones this
-	user may read."""
-	if _bebas(frappe.session.user):
-		return
-	# Frappe lists a module's sidebar for anyone reading one doctype in it, and a page picks the first sidebar that lists
-	# it: Pro and Pertamina read Plant Floor, so its form opened under a Manufacturing sidebar of that one item. Without
-	# Max: no Manufacturing or Stock sidebar; Pro (owners and operators) no BPT sidebar either: Laporan and Alokasi are its only ones.
-	roles, sidebar = set(frappe.get_roles()), bootinfo.get("workspace_sidebar_item") or {}
-	if MAX not in roles:
-		for s in ("manufacturing", "stock"):
-			sidebar.pop(s, None)
-		if roles & {OPERATOR, PEMILIK} and not roles & {PERTAMINA, PERTAMINA_MOR}:
+	user may read. First the copy's flags (every user, Administrator too), which never fail Desk."""
+	try:
+		from bpt import asisten
+		from bpt.replikasi import kunci, mode
+
+		bootinfo.bpt_mode = mode()
+		bootinfo.bpt_hanya_baca = kunci.hanya_baca()
+		bootinfo.bpt_asisten = asisten.aktif()
+		# an account with a temporary password: Desk shows the change-password dialog (replikasi/akun.py)
+		from bpt.replikasi import akun
+
+		bootinfo.bpt_sandi_sementara = akun.perlu_ganti(frappe.session.user)
+	except Exception:
+		try:
+			frappe.log_error("BPT: peran.boot kunci")
+		except Exception:  # boot must never fail, not even in its error path
+			pass
+		# no Asisten button when the flags are unknown (fail closed); the server fence answers any write anyway
+		bootinfo.setdefault("bpt_asisten", False)
+		bootinfo.setdefault("bpt_hanya_baca", [])
+		bootinfo.setdefault("bpt_sandi_sementara", False)
+	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed
+		from bpt.replikasi import mode
+
+		bebas = _bebas(frappe.session.user)
+		bpt_sb = (bootinfo.get("workspace_sidebar_item") or {}).get("bpt")
+		if bpt_sb and "items" in bpt_sb and (not bebas or mode() != "tunggal"):
+			# an item of another shape is left alone: Administrator's Desk must not lose its sidebars over it
+			bpt_sb["items"] = [i for i in bpt_sb["items"] if not (isinstance(i, dict) and i.get("link_to") in SIDEBAR_ADMIN)]
+		if bebas:
+			return
+		# Frappe lists a module's sidebar for anyone reading one doctype in it, and a page picks the first sidebar that lists
+		# it: Pro and Pertamina read Plant Floor, so its form opened under a Manufacturing sidebar of that one item. Without
+		# Max: no Manufacturing or Stock sidebar; Pro (owners and operators) no BPT sidebar either: Laporan and Alokasi are its only ones.
+		roles, sidebar = set(frappe.get_roles()), bootinfo.get("workspace_sidebar_item") or {}
+		if MAX not in roles:
+			for s in ("manufacturing", "stock"):
+				sidebar.pop(s, None)
+			if roles & {OPERATOR, PEMILIK} and not roles & {PERTAMINA, PERTAMINA_MOR}:
+				sidebar.pop("bpt", None)
+			elif roles & {PERTAMINA, PERTAMINA_MOR} and not roles & {OPERATOR, PEMILIK}:
+				# Pertamina's plan (Jesse 2026-10-22): the twin, Laporan, Alokasi and the Asisten. BPT's sidebar is BPT Live alone:
+				# the records are Laporan's (its Data section)
+				if sidebar.get("bpt"):
+					items = sidebar["bpt"].get("items") or []
+					sidebar["bpt"] = {**sidebar["bpt"], "items": [i for i in items if i.get("link_to") == "bpt-live"]}
+		# SPBE's sidebar has module Manufacturing so an SPBE-only user gets it (Frappe sends a sidebar only to readers of
+		# its module): everyone else reading Plant Floor got it too
+		if not roles & set(PERAN_SPBE):
+			sidebar.pop("spbe", None)
+		# an SPBE-only owner or operator on Max: BPT's icon, sidebar, BPT Live and Beranda all take Paket Max, but none is
+		# theirs. Typed, /desk/bpt-live and /desk/bpt show "not found" (blokir.bundle.js halamanAsing: not in page_info)
+		if not roles & set(PERAN_BPT):
 			sidebar.pop("bpt", None)
-		elif roles & {PERTAMINA, PERTAMINA_MOR} and not roles & {OPERATOR, PEMILIK}:
-			# Pertamina's plan (Jesse 2026-10-22): the twin, Laporan, Alokasi and the Asisten. BPT's sidebar is BPT Live alone:
-			# the records are Laporan's (its Data section)
-			if sidebar.get("bpt"):
-				sidebar["bpt"] = {**sidebar["bpt"], "items": [i for i in sidebar["bpt"]["items"] if i.get("link_to") == "bpt-live"]}
-	# SPBE's sidebar has module Manufacturing so an SPBE-only user gets it (Frappe sends a sidebar only to readers of its
-	# module): everyone else reading Plant Floor got it too
-	if not roles & set(PERAN_SPBE):
-		sidebar.pop("spbe", None)
-	# an SPBE-only owner or operator on Max: BPT's icon, sidebar, BPT Live and Beranda all take Paket Max, but none is
-	# theirs. Typed, /desk/bpt-live and /desk/bpt show "not found" (blokir.bundle.js halamanAsing: not in page_info)
-	if not roles & set(PERAN_BPT):
-		sidebar.pop("bpt", None)
-		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != "BPT"]
-		(bootinfo.get("page_info") or {}).pop("bpt-live", None)
-		if isinstance(bootinfo.get("workspaces"), dict):
-			bootinfo.workspaces["pages"] = [w for w in bootinfo.workspaces.get("pages") or [] if w.get("name") != "BPT"]
-	bootinfo.docs = [
-		d for d in bootinfo.get("docs") or []
-		if d.get("doctype") != ":Company" or boleh("Company", "read", doc=d.get("name"))
-	]
+			bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != "BPT"]
+			(bootinfo.get("page_info") or {}).pop("bpt-live", None)
+			if isinstance(bootinfo.get("workspaces"), dict):
+				bootinfo.workspaces["pages"] = [w for w in bootinfo.workspaces.get("pages") or [] if w.get("name") != "BPT"]
+		bootinfo.docs = [
+			d for d in bootinfo.get("docs") or []
+			if d.get("doctype") != ":Company" or boleh("Company", "read", doc=d.get("name"))
+		]
+	except Exception:
+		_boot_tertutup(bootinfo)
+
+
+def _boot_tertutup(bootinfo):
+	"""boot's error path: no BPT, Manufacturing or Stock sidebar and no company in the boot, rather than more than the
+	user may see. Never raises."""
+	try:
+		sidebar = bootinfo.get("workspace_sidebar_item")
+		if isinstance(sidebar, dict):
+			for s in ("bpt", "manufacturing", "stock", "spbe"):
+				sidebar.pop(s, None)
+	except Exception:
+		pass
+	try:
+		bootinfo.docs = [d for d in bootinfo.get("docs") or [] if isinstance(d, dict) and d.get("doctype") != ":Company"]
+	except Exception:
+		try:
+			bootinfo.docs = []
+		except Exception:
+			pass
+	try:
+		frappe.log_error("BPT: peran.boot")
+	except Exception:
+		pass
 
 
 def _situs_saya(user: str) -> set | None:
@@ -502,18 +675,29 @@ def stok_bin(item_code, warehouse, company=None, include_child_warehouses=False)
 	return get_bin_details(item_code, warehouse, company, include_child_warehouses)
 
 
+BARU_LANTAI = "new-plant-floor-"  # Frappe's name for a Plant Floor form not saved yet
+
+
 @frappe.whitelist()
 def stasiun_lantai(**kwargs):
 	"""workstation.get_workstations: the Plant Floor visual's stations and their status."""
 	from erpnext.manufacturing.doctype.workstation.workstation import get_workstations
 
 	pf = kwargs.get("plant_floor")
+	# an unsaved Plant Floor form asks with its temporary name: the read check answered 404 and a red dialog for a
+	# System Manager on the cloud (e2e crawl, 2026-11-06). Only that name shape, so no other name becomes an oracle
+	if isinstance(pf, str) and pf.startswith(BARU_LANTAI) and not frappe.db.exists("Plant Floor", pf):
+		return []
 	if not pf or not boleh("Plant Floor", "read", doc=pf):  # without a plant it lists every station
 		frappe.throw(TOLAK, frappe.PermissionError)
 	if not boleh("Workstation"):  # the station board is Max (Pro and Pertamina have no station screens): none
 		return []
 	kwargs.pop("cmd", None)
-	return get_workstations(**kwargs)
+	baris = get_workstations(**kwargs)
+	for b in baris:  # ERPNext's board template prints the status as is, no __(): "Production" (Abel 2026-10-28)
+		if isinstance(b, dict) and b.get("status"):
+			b["status"] = frappe._(b["status"])
+	return baris
 
 
 def dn_web(doc, ptype="read", user=None, verbose=False):
@@ -533,15 +717,155 @@ def ditolak(fn, siapa):
 
 
 def tanpa_cakupan() -> list[str]:
-	"""Enabled `TERCAKUP` / Paket Max users without both a Company and a Plant Floor permission, and Pertamina MOR users
-	with no Plant Floor permission: they see every BPT."""
-	pengguna = frappe.get_all("Has Role", filters={"role": ("in", (*TERCAKUP, MAX)), "parenttype": "User"}, pluck="parent", distinct=True)
-	pf = set(frappe.get_all("User Permission", filters={"allow": "Plant Floor"}, pluck="user"))
-	punya = set(frappe.get_all("User Permission", filters={"allow": "Company"}, pluck="user")) & pf
-	mor = frappe.get_all("Has Role", filters={"role": PERTAMINA_MOR, "parenttype": "User"}, pluck="parent", distinct=True)
-	punya |= (set(mor) - set(pengguna)) & pf
-	pengguna += mor
-	return sorted(u for u in pengguna if u not in punya and u != "Administrator" and frappe.db.get_value("User", u, "enabled"))
+	"""Enabled users `_tanpa_cakupan_saya` would refuse, judged from the database: a `TERCAKUP` / Paket Max
+	holder with no Company or no Plant Floor permission (owners too, L1), and a Pertamina MOR (without those
+	roles) with no Plant Floor permission. Pertamina reads every BPT anyway. Without the refusal they would see
+	every BPT."""
+	bpt_peran = {*TERCAKUP, MAX}
+	roles: dict[str, set] = {}
+	saring_peran = {"role": ("in", (*bpt_peran, PERTAMINA_MOR, PERTAMINA)), "parenttype": "User"}
+	for r in frappe.get_all("Has Role", filters=saring_peran, fields=["parent", "role"]):
+		roles.setdefault(r.parent, set()).add(r.role)
+	izin: dict[str, set] = {}
+	saring_izin = {"allow": ("in", ("Company", "Plant Floor"))}
+	for up in frappe.get_all("User Permission", filters=saring_izin, fields=["user", "allow"]):
+		izin.setdefault(up.user, set()).add(up.allow)
+
+	def kosong(u, rs):
+		if PERTAMINA in rs or not rs & (bpt_peran | {PERTAMINA_MOR}):
+			return False
+		ada = izin.get(u, set())
+		if PERTAMINA_MOR in rs and not rs & bpt_peran:
+			return "Plant Floor" not in ada
+		return "Company" not in ada or "Plant Floor" not in ada  # owners too (L1)
+
+	return sorted(
+		u
+		for u, rs in roles.items()
+		if u != "Administrator" and kosong(u, rs) and frappe.db.get_value("User", u, "enabled")
+	)
+
+
+def _cek_anak(minta):
+	"""A child row read on its own (leak hunt 2026-11-14): Frappe's has_child_permission judged it by the parent
+	DocType only, so any Delivery Note or Retest Tabung reader opened another BPT's row by name, and
+	`has_permission(child, doc=<name>)` answered for it. Replays every door `saring` shuts and Tabung Dikirim's own
+	load_from_db; no SPBE DocType, so it runs on main too."""
+	from frappe.client import get as ambil
+
+	from bpt import setup
+
+	situs = {s["kode"]: s for s in setup.SITUS}
+	smd, mbd = situs["SMD"], situs["MBD"]
+
+	def baris(dt, company=None, pf=None):
+		if pf:
+			induk = frappe.get_all("Retest Tabung", filters={"plant_floor": pf}, pluck="name", limit=1)
+		else:
+			induk = frappe.get_all("Delivery Note", filters={"company": company}, pluck="name", limit=20)
+		nama = frappe.db.get_value(dt, {"parent": ("in", induk or [""])}, "name")
+		assert nama, f"no {dt} row of {company or pf}: run bpt.setup.seed_demo first"
+		return nama
+
+	dikirim = {k: baris("Tabung Dikirim", company=s["company"]) for k, s in (("SMD", smd), ("MBD", mbd))}
+	item_smd = baris("Delivery Note Item", company=smd["company"])
+	jejak = {k: baris("Jejak Proses Tabung", pf=s["pf"]) for k, s in (("SMD", smd), ("MBD", mbd))}
+
+	def sebagai(user, fungsi):
+		frappe.set_user(user)
+		try:
+			return fungsi()
+		finally:
+			frappe.set_user("Administrator")
+			frappe.local.form_dict = frappe._dict()
+
+	def baca(dt, nama):
+		try:
+			ambil(dt, nama)
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			return False
+		return True
+
+	m = "/api/method/"
+	for user in (mbd["operator"], mbd["pemilik"]):
+		assert MAX in frappe.get_roles(user) and boleh("Delivery Note", user=user), f"{user} must read DOs (Max)"
+		# the controllers' own load_from_db (muat_induk), behind saring's refusal
+		for dt, punya in (("Tabung Dikirim", dikirim), ("Jejak Proses Tabung", jejak)):
+			assert not sebagai(user, lambda: baca(dt, punya["SMD"])), f"{user} opens SMD's {dt} by frappe.client.get"
+			assert sebagai(user, lambda: baca(dt, punya["MBD"])), f"{user} can't open its own {dt}"
+		for dt, nama in (("Tabung Dikirim", dikirim["SMD"]), ("Delivery Note Item", item_smd),
+			("Jejak Proses Tabung", jejak["SMD"])):
+			assert sebagai(user, lambda: minta(m + "frappe.client.get", doctype=dt, name=nama)), (
+				f"{user} reads {dt} {nama} by frappe.client.get"
+			)
+		# prints: a child row is judged by its parent DocType alone there too, so every print door refuses a table
+		dni = "Delivery Note Item"
+		for path, form in (
+			("/printview", {"doctype": dni, "name": item_smd, "format": "Standard"}),
+			("/printview/", {"doctype": dni, "name": item_smd, "format": "Standard"}),
+			(m + "frappe.utils.print_format.download_pdf", {"doctype": dni, "name": item_smd}),
+			(m + "bpt.cetak.pdf", {"doctype": dni, "name": item_smd}),
+			(m + "frappe.utils.print_format.download_multi_pdf", {"doctype": dni, "name": json.dumps([item_smd])}),
+			(m + "frappe.utils.print_format.download_multi_pdf", {"doctype": json.dumps({dni: [item_smd]}), "name": "x"}),
+			(m + "frappe.www.printview.get_html_and_style", {"doc": dni, "name": item_smd}),
+		):
+			assert sebagai(user, lambda: minta(path, **form)), f"{user} prints {dni} {item_smd} through {path}"
+		do_mbd = frappe.db.get_value("Tabung Dikirim", dikirim["MBD"], "parent")
+		assert not sebagai(user, lambda: minta("/printview", doctype="Delivery Note", name=do_mbd, format="Standard")), (
+			f"{user} can't print its own DO {do_mbd}"
+		)
+
+	def cetak_anak(dt, nama):
+		from bpt import cetak
+
+		try:
+			cetak.pdf(dt, nama)
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			return False
+		return True
+
+	# cetak's own layer, behind saring: a direct call (a job, a future caller) refuses a table too
+	for dt, nama in (("Jejak Proses Tabung", jejak["SMD"]), ("Delivery Note Item", item_smd)):
+		assert not sebagai(mbd["operator"], lambda: cetak_anak(dt, nama)), f"cetak.pdf prints SMD's {dt} for the MBD operator"
+	# Pertamina reads every Retest Tabung, still no child row on its own
+	assert sebagai(setup.PERTAMINA_USER, lambda: minta(m + "frappe.client.get", doctype="Jejak Proses Tabung",
+		name=jejak["SMD"])), "Pertamina reads a Jejak row by frappe.client.get"
+	assert not sebagai(setup.PERTAMINA_USER, lambda: minta(m + "frappe.desk.form.load.getdoc", doctype="Retest Tabung",
+		name=frappe.db.get_value("Jejak Proses Tabung", jejak["SMD"], "parent"))), "Pertamina's Retest Tabung form is refused"
+	for user in (mbd["operator"], setup.MOR_USER):
+		nama = jejak["SMD"] if user != setup.MOR_USER else jejak["MBD"]  # mor3 is MOR 3: MBD is MOR 1
+		dt = "Jejak Proses Tabung"
+		for path, form in (
+			(m + "frappe.client.has_permission", {"doctype": dt, "docname": nama}),
+			(m + "frappe.client.get_doc_permissions", {"doctype": dt, "docname": nama}),
+			(m + "frappe.realtime.has_permission", {"doctype": dt, "name": nama}),
+			(m + "frappe.desk.form.load.getdoc", {"doctype": dt, "name": nama}),
+			(m + "frappe.desk.form.load.get_docinfo", {"doctype": dt, "name": nama}),
+			# a parent in `doctype`, the child in `doc`: get_docinfo judges `doc`
+			(m + "frappe.desk.form.load.get_docinfo", {
+				"doctype": "Retest Tabung", "doc": frappe.as_json({"doctype": dt, "name": nama}),
+			}),
+			(m + "frappe.client.get/", {"doctype": dt, "name": nama}),  # v1 drops what follows a "/"
+			("/api/method/run", {"cmd": "frappe.client.get", "doctype": dt, "name": nama}),
+			(f"/api/resource/{dt}/{nama}", {}),
+			(f"/api/v2/document/{dt}/{nama}", {}),
+			(f"/api/v2/document/{dt}/{nama}/copy", {}),
+		):
+			assert sebagai(user, lambda: minta(path, **form)), f"{user} reaches {dt} {nama} through {path}"
+	# what a parent form needs stays open: the list of its rows with parent=, and the parent itself
+	assert not sebagai(mbd["operator"], lambda: minta(
+		m + "frappe.client.get_list", doctype="Tabung Dikirim", parent="Delivery Note", fields='["name"]'
+	)), "a child list with parent= is refused"
+	assert not sebagai(mbd["operator"], lambda: minta(
+		m + "frappe.desk.form.load.getdoc", doctype="Delivery Note",
+		name=frappe.db.get_value("Tabung Dikirim", dikirim["MBD"], "parent"),
+	)), "the operator's own DO form is refused"
+	assert not sebagai(mbd["operator"], lambda: minta(
+		m + "frappe.desk.form.load.getdoc", doctype="Retest Tabung",
+		name=frappe.db.get_value("Jejak Proses Tabung", jejak["MBD"], "parent"),
+	)), "the operator's own Retest Tabung form (with its Jejak rows) is refused"
 
 
 def _cek_dasbor(pfs: set, user: str):
@@ -560,6 +884,42 @@ def _cek_dasbor(pfs: set, user: str):
 	assert jumlah("Sebaran tebal cat (µm)") == dicat, (user, "paint histogram")
 	kode = set(frappe.get_all("Plant Floor", filters={"name": ("in", list(pfs))}, pluck="bpt_kode"))
 	assert (set(g["Gas dibuang per BPT (kg)"]["labels"]) == kode) if len(pfs) > 1 else "Gas dibuang per BPT (kg)" not in g, user
+
+
+def _cek_nonaktif(pf: str, pertamina: str):
+	"""A deactivated bengkel (`Plant Floor.bpt_nonaktif`, Abel 2026-11-06) is marked "Nonaktif" on BPT Live's map
+	(`api.peta`), its Alokasi row and Rekap Harian's Status column. Writes inside _check's rollback."""
+	from frappe.desk.query_report import run
+
+	from bpt import alokasi, api, utils
+
+	frappe.set_user(pertamina)
+	sites = api.peta()["sites"]
+	assert sites and all(type(s.get("nonaktif")) is bool for s in sites), "api.peta sends no nonaktif per site"
+	assert not any(s["nonaktif"] for s in sites), "a seeded BPT is nonaktif: reactivate it (bengkel.aktifkan)"
+	frappe.set_user("Administrator")
+	utils.relax_snapshot_isolation()  # MariaDB 1020 on the document save
+	doc = frappe.get_doc("Plant Floor", pf)
+	doc.bpt_nonaktif = 1
+	doc.save(ignore_permissions=True)
+	frappe.set_user(pertamina)
+	assert {s["name"] for s in api.peta()["sites"] if s["nonaktif"]} == {pf}, "api.peta: the deactivated BPT is not nonaktif"
+	frappe.set_user("Administrator")
+	# on the save itself (peran.ubah), and still after a migrate's sinkron
+	assert frappe.db.get_value(alokasi.DT, {"plant_floor": pf}, "nonaktif") == 1, (
+		"its Alokasi row is not nonaktif on save (peran.ubah; restart bench start after a hooks.py edit?)")
+	alokasi.sinkron()
+	assert frappe.db.get_value(alokasi.DT, {"plant_floor": pf}, "nonaktif") == 1, "its Alokasi row is not nonaktif"
+	assert not frappe.db.count(alokasi.DT, {"nonaktif": 1, "plant_floor": ("!=", pf)}), "another Alokasi row is nonaktif"
+	frappe.set_user(pertamina)
+	rows = run("Rekap Harian", {"from_date": "2000-01-01", "to_date": "2100-01-01"})["result"]
+	assert any(r["plant_floor"] == pf for r in rows), "no Rekap Harian row for the deactivated BPT"
+	assert all(r.get("status") == ("Nonaktif" if r["plant_floor"] == pf else "") for r in rows), "Rekap Harian's Status"
+	frappe.set_user("Administrator")
+	doc.reload()
+	doc.bpt_nonaktif = 0
+	doc.save(ignore_permissions=True)
+	assert not frappe.db.count(alokasi.DT, {"nonaktif": 1}), "reactivated, its Alokasi row stays nonaktif"
 
 
 def _check():
@@ -623,6 +983,144 @@ def _check():
 	# no search index rows for the throwaway records: a worker moves the queue into __global_search (MyISAM) after the rollback
 	cari, frappe.local.conf.disable_global_search = frappe.local.conf.get("disable_global_search"), 1
 	try:
+		# an operator whose BPTs are all another company's gets no BPT, never every BPT: atur's [] is none,
+		# None is all (fix round 2 I5); with no BPT it has no scope, so saring refuses it outright
+		cek, smd, mbd = "cek-peran-kosong@contoh.invalid", situs["SMD"], situs["MBD"]
+		frappe.get_doc({"doctype": "User", "email": cek, "first_name": "Cek", "send_welcome_email": 0,
+			"roles": [{"role": OPERATOR}]}).insert(ignore_permissions=True)
+		atur(cek, smd["company"], [])
+		assert not frappe.db.count("User Permission", {"user": cek, "allow": "Plant Floor"}), (
+			"atur([]) gave every BPT")
+		frappe.db.set_value("Company", smd["company"], "bpt_paket", "Max")  # rolled back at the end
+		atur(cek, smd["company"], [])
+		assert MAX not in set(frappe.get_all("Has Role", filters={"parent": cek}, pluck="role")), (
+			"atur gave Paket Max to an operator with no BPT (J4)")
+		_tulis(cek, {("Company", smd["company"]), ("Plant Floor", mbd["pf"])})
+		sinkron(cek)
+		assert not frappe.db.count("User Permission", {"user": cek, "allow": "Plant Floor"}), (
+			"sinkron widened an operator with only foreign BPTs")
+		assert cek in tanpa_cakupan() and _tanpa_cakupan_saya(cek), (
+			"an operator with no BPT is not refused as scope-less")
+		frappe.set_user(cek)
+		assert minta("/api/method/frappe.client.get_list", doctype="Retest Tabung"), (
+			"a BPT-less operator listed retests")
+		frappe.set_user("Administrator")
+		frappe.delete_doc("User", cek, force=True, ignore_permissions=True)
+		# J5: a Pertamina MOR who also holds BPT User, with a Company but no BPT permission, is listed too
+		cek_mor = "cek-peran-mor@contoh.invalid"
+		frappe.get_doc({"doctype": "User", "email": cek_mor, "first_name": "Cek", "send_welcome_email": 0,
+			"roles": [{"role": OPERATOR}, {"role": PERTAMINA_MOR}]}).insert(ignore_permissions=True)
+		_tulis(cek_mor, {("Company", smd["company"])})
+		assert _tanpa_cakupan_saya(cek_mor) and cek_mor in tanpa_cakupan(), (
+			"tanpa_cakupan missed a MOR + BPT User")
+		frappe.delete_doc("User", cek_mor, force=True, ignore_permissions=True)
+		# J1: an operator scoped in Desk, a Company and then a Plant Floor permission (no manual sinkron),
+		# gets the BPT's stations and Paket Max, and its downtime list stays inside them
+		cek_desk = "cek-peran-desk@contoh.invalid"
+		frappe.get_doc({"doctype": "User", "email": cek_desk, "first_name": "Cek", "send_welcome_email": 0,
+			"roles": [{"role": OPERATOR}]}).insert(ignore_permissions=True)
+		for allow, nilai in (("Company", smd["company"]), ("Plant Floor", smd["pf"])):
+			frappe.get_doc({"doctype": "User Permission", "user": cek_desk, "allow": allow,
+				"for_value": nilai, "apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
+		ws_smd = set(frappe.get_all("Workstation", filters={"plant_floor": smd["pf"]}, pluck="name"))
+		ws_cek = set(frappe.get_all("User Permission", filters={"user": cek_desk, "allow": "Workstation"},
+			pluck="for_value"))
+		assert ws_smd and ws_cek == ws_smd, (
+			f"a Desk-scoped operator got stations {len(ws_cek)} of {len(ws_smd)}")
+		peran_desk = set(frappe.get_all("Has Role", filters={"parent": cek_desk}, pluck="role"))
+		assert MAX in peran_desk, "no Paket Max on Max"
+		frappe.clear_cache(user=cek_desk)
+		frappe.set_user(cek_desk)
+		mati = {d.workstation
+			for d in frappe.get_list("Downtime Entry", fields=["workstation"], limit_page_length=0)}
+		frappe.set_user("Administrator")
+		assert mati <= ws_smd, (
+			f"a Desk-scoped operator listed other BPTs' downtime: {sorted(mati - ws_smd)[:5]}")
+		frappe.delete_doc("User", cek_desk, force=True, ignore_permissions=True)
+		# K1: an owner of a Max company with no BPT yet gets no Paket Max: with no Workstation permission its
+		# downtime list (no company field) would be every BPT's. A bare Company row (db_insert: no chart of
+		# accounts), rolled back
+		kosong = "Cek Peran Tanpa BPT"
+		frappe.get_doc({"doctype": "Company", "company_name": kosong, "abbr": "CPTB",
+			"default_currency": "IDR", "country": "Indonesia", "bpt_paket": "Max"}).db_insert()
+		cek_pemilik = "cek-peran-pemilik@contoh.invalid"
+		frappe.get_doc({"doctype": "User", "email": cek_pemilik, "first_name": "Cek", "send_welcome_email": 0,
+			"roles": [{"role": PEMILIK}]}).insert(ignore_permissions=True)
+		atur(cek_pemilik, kosong)
+		assert MAX not in set(frappe.get_all("Has Role", filters={"parent": cek_pemilik}, pluck="role")), (
+			"atur gave Paket Max to an owner with no BPT (K1)")
+		frappe.clear_cache(user=cek_pemilik)
+		frappe.set_user(cek_pemilik)
+		try:
+			mati = frappe.get_list("Downtime Entry", pluck="name", limit_page_length=0)
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			mati = []
+		frappe.set_user("Administrator")
+		assert not mati, f"an owner with no BPT listed {len(mati)} downtime entries (K1)"
+		# L1: an owner with a Company but no Plant Floor permission is scope-less: Retest Tabung and Tabung
+		# LPG link only a Plant Floor, so Frappe would list every BPT's rows. Refused outright (fail closed)
+		assert _tanpa_cakupan_saya(cek_pemilik) and cek_pemilik in tanpa_cakupan(), (
+			"an owner with no BPT is not scope-less (L1)")
+		frappe.set_user(cek_pemilik)
+		for dt in ("Retest Tabung", "Tabung LPG"):
+			assert minta("/api/method/frappe.client.get_list", doctype=dt), (
+				f"an owner with no BPT listed {dt} (L1)")
+		frappe.set_user("Administrator")
+		frappe.delete_doc("User", cek_pemilik, force=True, ignore_permissions=True)
+		# L1: an owner whose only BPT moved to another company keeps its Company permission and loses the BPT:
+		# refused, never every BPT's rows. Plant Floor's company is set only once in a form, so by SQL plus
+		# the next sinkron (migrate's); moved back afterwards
+		frappe.db.set_value("Plant Floor", mbd["pf"], "company", smd["company"])
+		sinkron(mbd["pemilik"])
+		try:
+			assert not frappe.db.count("User Permission", {"user": mbd["pemilik"], "allow": "Plant Floor"}), (
+				"an owner kept a BPT that moved to another company (L1)")
+			frappe.clear_cache(user=mbd["pemilik"])
+			assert _tanpa_cakupan_saya(mbd["pemilik"]), "an owner whose BPT moved away is not scope-less (L1)"
+			frappe.set_user(mbd["pemilik"])
+			for dt in ("Retest Tabung", "Tabung LPG"):
+				assert minta("/api/method/frappe.client.get_list", doctype=dt), (
+					f"an owner whose BPT moved away listed {dt} (L1)")
+		finally:
+			frappe.set_user("Administrator")
+			frappe.db.set_value("Plant Floor", mbd["pf"], "company", mbd["company"])
+			sinkron(mbd["pemilik"])
+		pf_pemilik = set(frappe.get_all("User Permission",
+			filters={"user": mbd["pemilik"], "allow": "Plant Floor"}, pluck="for_value"))
+		assert pf_pemilik == {mbd["pf"]}, "moving the BPT back did not restore its owner's scope"
+		# K2: an unmarked operator's Plant Floor permission edited in Desk to another company's BPT re-runs
+		# sinkron: no station of that BPT, and it doesn't see it
+		cek_edit = "cek-peran-edit@contoh.invalid"
+		frappe.get_doc({"doctype": "User", "email": cek_edit, "first_name": "Cek", "send_welcome_email": 0,
+			"roles": [{"role": OPERATOR}]}).insert(ignore_permissions=True)
+		atur(cek_edit, smd["company"], smd["pf"])
+		up = frappe.get_doc("User Permission", {"user": cek_edit, "allow": "Plant Floor"})
+		up.for_value = mbd["pf"]
+		up.save(ignore_permissions=True)
+		ws_mbd = set(frappe.get_all("Workstation", filters={"plant_floor": mbd["pf"]}, pluck="name"))
+		ws_cek = set(frappe.get_all("User Permission", filters={"user": cek_edit, "allow": "Workstation"},
+			pluck="for_value"))
+		assert not ws_cek & ws_mbd and ws_cek <= ws_smd, (
+			f"an edited Plant Floor permission kept or gave stations: {len(ws_cek)} (K2)")
+		pf_cek = set(frappe.get_all("User Permission", filters={"user": cek_edit, "allow": "Plant Floor"},
+			pluck="for_value"))
+		assert mbd["pf"] not in pf_cek, (
+			"sinkron kept another company's Plant Floor permission after an edit (K2)")
+		ws_pf = {frappe.db.get_value("Workstation", w, "plant_floor") for w in ws_cek}
+		assert ws_pf <= pf_cek, (
+			f"stations of {sorted(ws_pf - pf_cek)} stayed after their Plant Floor permission was edited (K2)")
+		frappe.clear_cache(user=cek_edit)
+		frappe.set_user(cek_edit)
+		try:
+			terlihat = set(api.bpt_terlihat())
+		except frappe.PermissionError:
+			frappe.clear_messages()
+			terlihat = set()
+		frappe.set_user("Administrator")
+		assert mbd["pf"] not in terlihat, (
+			"an edited Plant Floor permission let an operator see another company's BPT (K2)")
+		frappe.delete_doc("User", cek_edit, force=True, ignore_permissions=True)
 		for kode, s in situs.items():
 			lain = [x for x in semua if x != s["pf"]]
 			for user in (s["pemilik"], s["operator"]):
@@ -681,6 +1179,8 @@ def _check():
 				for pf in lain:
 					ditolak(lambda p=pf: stasiun_lantai(plant_floor=p), user)
 				ditolak(lambda: stasiun_lantai(), user)
+				# an unsaved form's temporary name: empty, no 404 dialog (e2e crawl 2026-11-06)
+				assert stasiun_lantai(plant_floor=BARU_LANTAI + "abcdefghij") == [], user
 				jalan_pintas(user, s["pf"], sorted(other)[0])
 				hasil[user] = len(lihat("Retest Tabung", "name"))
 				# Laporan: rows, chart and summary from its own BPT only; the latest day equals BPT Live's KPIs
@@ -708,7 +1208,8 @@ def _check():
 				"Workstation Type", "Downtime Entry"):
 			assert not frappe.has_permission(dt, "read"), f"Pertamina reads {dt}"
 		roles = set(frappe.get_roles())
-		assert not any({r.role for r in frappe.get_doc("Desktop Icon", i).roles} & roles for i in ("Manufacturing", "Stock", "AutoERP"))
+		assert not any({r.role for r in frappe.get_doc("Desktop Icon", i).roles} & roles for i in ("Manufacturing", "Stock", "AutoERP", "ERPNext")
+			if frappe.db.exists("Desktop Icon", i))
 		ditolak(lambda: run("Downtime Analysis", {"from_date": "2000-01-01", "to_date": "2100-01-01"}), "Pertamina")
 		assert minta("/api/method/" + DILARANG[1], "POST", report_name="Stock Balance", filters="{}"), "Pertamina: a background report"
 		assert stasiun_lantai(plant_floor=semua[0]) == [], "Pertamina sees the station board"
@@ -718,6 +1219,59 @@ def _check():
 			"spbe": {}}, docs=[])
 		boot(bi)
 		assert bi.workspace_sidebar_item == {"bpt": {"items": [{"link_to": "bpt-live"}]}, "laporan": {}, "alokasi": {}}, bi.workspace_sidebar_item
+		# boot never fails: a BPT sidebar without items, or with an item of another shape (the second drops it)
+		bi = frappe._dict(workspace_sidebar_item={"bpt": {"label": "BPT"}, "laporan": {}}, docs=[])
+		boot(bi)
+		assert bi.workspace_sidebar_item == {"bpt": {"label": "BPT", "items": []}, "laporan": {}}, bi.workspace_sidebar_item
+		bi = frappe._dict(workspace_sidebar_item={"bpt": {"items": [1, {"link_to": "bpt-live"}]}, "laporan": {}}, docs=[])
+		log_asli = frappe.log_error
+		frappe.log_error = lambda *a, **k: None  # nothing written to Error Log by the check
+		try:
+			boot(bi)
+		finally:
+			frappe.log_error = log_asli
+		assert bi.workspace_sidebar_item == {"laporan": {}}, bi.workspace_sidebar_item
+		# the Company filter's permission check failing: boot still answers, with no company (fail closed)
+		import bpt.peran as ini
+
+		boleh_asli, ini.boleh = ini.boleh, lambda *a, **k: 1 / 0
+		frappe.log_error = lambda *a, **k: None
+		try:
+			bi = frappe._dict(
+				workspace_sidebar_item={"bpt": {"items": bpt_items}, "laporan": {}},
+				docs=[{"doctype": ":Company", "name": "x"}, {"doctype": "Lain", "name": "y"}],
+			)
+			boot(bi)
+		finally:
+			ini.boleh, frappe.log_error = boleh_asli, log_asli
+		assert bi.docs == [{"doctype": "Lain", "name": "y"}], bi.docs
+		assert bi.workspace_sidebar_item == {"laporan": {}}, bi.workspace_sidebar_item
+		# "Perusahaan (Paket)" (SIDEBAR_ADMIN): Administrator keeps it in tunggal only; an owner reads Company but never
+		# gets the link, and on the cloud nobody does (the package is the Bengkel page's)
+		from bpt.replikasi import konfig_uji
+
+		def sidebar_bpt(user):
+			frappe.set_user(user)
+			b = frappe._dict(workspace_sidebar_item={"bpt": {"items": [{"link_to": "Plant Floor"}, {"link_to": "Company"}, {"link_to": "Mesin Demo"}]},
+				"laporan": {}}, docs=[])
+			boot(b)
+			return [i["link_to"] for i in b.workspace_sidebar_item.get("bpt", {}).get("items", [])]
+
+		pemilik_mbd = situs["MBD"]["pemilik"]
+		assert frappe.has_permission("Company", "read", user=pemilik_mbd), "the owner no longer reads Company: drop this test"
+		for user in (pemilik_mbd, situs["MBD"]["operator"]):
+			assert sidebar_bpt(user) == ["Plant Floor"], f"{user} sees Perusahaan (Paket)"
+		frappe.set_user(pemilik_mbd)  # the list the link opens: its own company, read only
+		assert frappe.get_list("Company", pluck="name") == [situs["MBD"]["company"]], "the owner lists another company"
+		assert not frappe.has_permission("Company", "write"), "the owner writes Company (its package)"
+		for user in (setup.PERTAMINA_USER, setup.MOR_USER):
+			assert not frappe.has_permission("Company", "read", user=user), f"{user} reads Company"
+		with konfig_uji(bpt_mode="tunggal"):
+			assert sidebar_bpt("Administrator") == ["Plant Floor", "Company", "Mesin Demo"], "Administrator lost Perusahaan (Paket) or Mesin Demo"
+		for m in ("sumber", "salinan", "Salinan"):  # an unknown mode too: fail closed
+			with konfig_uji(bpt_mode=m):
+				assert sidebar_bpt("Administrator") == ["Plant Floor"], f"mode {m} shows Perusahaan (Paket)"
+		frappe.set_user(setup.PERTAMINA_USER)
 		assert not {r.role for r in frappe.get_doc("Workspace", "BPT").roles} & roles, "Pertamina has Beranda"
 		for ikon in ("BPT", "Laporan", "Alokasi"):
 			assert {r.role for r in frappe.get_doc("Desktop Icon", ikon).roles} & roles, f"Pertamina lost the {ikon} icon"
@@ -776,7 +1330,11 @@ def _check():
 		assert not alokasi.sinkron(), "a renamed BPT got a second Alokasi row"
 		frappe.db.sql(f"update `tab{alokasi.DT}` set name = %s, bpt = %s where name = 'BPT UJI LAMA'", (mbd_baris, mbd_baris))
 		frappe.set_user(setup.PERTAMINA_USER)  # Pertamina's registered list only to its roles (api.peta; not in the bundle)
-		assert api.peta()["terdaftar"] == alokasi.terdaftar(), "Pertamina gets the whole registered list"
+		# api.peta adds each registered BPT's automation level (the pin colour, alokasi.otomasi_peta)
+		def daftar_peta():
+			return [{k: v for k, v in t.items() if k != "otomasi"} for t in api.peta()["terdaftar"]]
+
+		assert daftar_peta() == alokasi.terdaftar(), "Pertamina gets the whole registered list"
 		frappe.set_user(setup.PERTAMINA_USER)
 		assert len(frappe.get_list(alokasi.DT, pluck="name")) == n_semua, "Pertamina sees every allocation"
 		d = frappe.get_doc(alokasi.DT, mbd_baris)
@@ -797,7 +1355,7 @@ def _check():
 		d.mor = "MOR 1"
 		ditolak(d.save, "mor3 moves a row to another MOR")
 		exp = [t for t in alokasi.terdaftar() if f"MOR {t['mor']}" == mor_ini]
-		assert exp and api.peta()["terdaftar"] == exp, "mor3 gets its MOR's registered BPTs, and only those"
+		assert exp and daftar_peta() == exp, "mor3 gets its MOR's registered BPTs, and only those"
 		frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", "MOR 1", update_modified=False)  # no registered BPT there
 		assert not api.peta()["terdaftar"], "a MOR 1 user gets MOR 3's registered BPTs"
 		frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", mor_ini, update_modified=False)
@@ -812,6 +1370,18 @@ def _check():
 				assert [r.plant_floor for r in baris] == [situs[kode]["pf"]], (user, baris)
 				assert not api.peta()["terdaftar"], f"{user} gets Pertamina's registered list"
 				ditolak(lambda b=baris[0].name: frappe.get_doc(alokasi.DT, b).check_permission("write"), f"{user} writes its allocation")
+				# on the cloud (mode sumber) the figures are the copy's (§6.6; leak hunt Task 11): no save path opens them, and a
+				# client's `flags` (in_insert would make cek_tulis treat the row as new) never reach the document
+				from bpt.replikasi import konfig_uji
+
+				with konfig_uji(bpt_mode="sumber"):
+					b = baris[0].name
+					sebelum = frappe.db.get_value(alokasi.DT, b, ["alokasi_harian", "annealing", "modified"])
+					ditolak(lambda b=b: frappe.client.set_value(alokasi.DT, b, "alokasi_harian", 5), f"{user} sets its allocation (cloud)")
+					simpan = {"doctype": alokasi.DT, "name": b, "alokasi_harian": 0, "annealing": 0, "modified": str(sebelum[2]),
+						"flags": {"in_insert": 1, "ignore_validate": 1, "ignore_permissions": 1}}
+					ditolak(lambda s=simpan: frappe.client.save(dict(s)), f"{user} saves its allocation with flags (cloud)")
+					assert frappe.db.get_value(alokasi.DT, b, ["alokasi_harian", "annealing", "modified"]) == sebelum, f"{user} changed it"
 		frappe.set_user("Administrator")
 		# the Pro package (Jesse 2026-10-22): retests, cylinders and Laporan stay; BPT Live, the Asisten, stations, downtime,
 		# stock and DOs go. Saving the company re-scopes its users (doc_events; after editing hooks.py restart bench start)
@@ -858,6 +1428,8 @@ def _check():
 		_cek_spbe(minta)
 		_cek_spbe_kosong(minta)
 		_cek_dua_pemilik()
+		_cek_nonaktif(situs["SMD"]["pf"], setup.PERTAMINA_USER)
+		_cek_anak(minta)
 	finally:
 		frappe.set_user("Administrator")
 		frappe.local.form_dict = frappe._dict()

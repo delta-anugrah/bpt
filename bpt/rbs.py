@@ -21,7 +21,7 @@ TORSI = 11  # Nm, valve (Tabel 4.2 #19)
 # Job class (Tabel 4.2 #18): R1 Retest, R2 Repaint, R3 Retest-Repaint, R4 Repair Welding dan Annealing.
 # The stations each class skips, by role key (setup.KUNCI), not number: each BPT numbers its own layout (Jesse
 # 2026-10-29). R1 isn't blasted; R2 skips uji tekan and stamping; every class passes the seal tape. R4 needs an
-# annealing station: only a BPT with one (Ciayu, setup.TATA["CYM"]; Jesse 2026-11-03) does R4, and only R4 passes it.
+# annealing station: only a BPT with one (Ciayu, setup.TATA["CMG"]; Jesse 2026-11-03) does R4, and only R4 passes it.
 TANPA = {"R1": {"blast"}, "R2": {"hydro", "stamp"}, "R3": set(), "R4": set()}
 
 

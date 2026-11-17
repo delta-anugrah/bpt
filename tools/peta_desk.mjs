@@ -3,7 +3,8 @@
 //   Pertamina: Indonesia with 8 MOR cards and no pins, MOR 1 shows PT Mebidangro Gas, its card dives into the twin,
 //     Peta goes back out to Indonesia, MOR 3 into PT Sumedang Indah, Peta again, MOR 1 and the MBD pin into its twin;
 //     stock and DOs are refused; never more than 2 WebGL canvases.
-//   Pertamina MOR (mor3): only MOR 3 (Sumedang, Ciayu, Ujung Berung and the map copies), no stock, other MORs' twins refused;
+//   Pertamina MOR (mor3): only MOR 3 (its six sample BPTs, Ciayu and Ujung Berung among them, and the map copies), no stock,
+//     other MORs' twins refused;
 //     the search into a copy, into Ciayu's own 22-station twin and into Ujung Berung's own static 12-station twin.
 //   Pemilik MBD: straight into its own BPT, no Peta button, one BPT from bpt.api.peta, Sumedang's twin refused.
 //   Operator SMD: straight into Sumedang, its own 18-station twin.
@@ -16,13 +17,15 @@ import {execFileSync} from 'child_process';
 import {mkdirSync} from 'fs';
 
 const BENCH = process.env.HOME + '/Desktop/bpt-bench', SITE = 'http://bpt.localhost:8001', OUT = new URL('out/', import.meta.url).pathname;
-const SMD = 'PT Sumedang Indah', MBD = 'PT Mebidangro Gas', CYM = 'PT Ciayumajakuning Gas', UJB = 'PT Patra Trading Ujung Berung';
+const SMD = 'PT Sumedang Indah', MBD = 'PT Mebidangro Gas', CMG = 'PT CIAYUMAJAKUNING GAS', UJB = 'PT Patra Trading Ujung Berung';
+// MOR 3's sample BPTs (setup.SITUS): Abel's three small ones beside Sumedang, Ciayu (CMG) and Ujung Berung
+const MOR3 = [SMD, CMG, UJB, 'PT BUDI GAS UTAMA', 'PT ADHI PETROGAS SARANA', 'PT ANDALAS KRISNA UTAMA'];
 const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site="bpt.localhost", sites_path=".")\nfrappe.connect()\n${code}`],
   {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
 const login = user => py(`from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
 frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
 const fails = [], check = (ok, what) => { if (!ok) fails.push(what); }, sids = [];
@@ -129,20 +132,21 @@ try {
   check(!page.errs.length, 'no console errors (Pertamina): ' + page.errs.join(' | ').slice(0, 300));
   await page.context().close();
 
-  // Pertamina MOR 3: its MOR's map (Sumedang, Ciayu, Ujung Berung and the map copies of Pertamina's registered BPTs, Jesse
-  // 2026-10-22), no way out to Indonesia; the server serves only its 3 BPTs; no stock, other MORs refused
+  // Pertamina MOR 3: its MOR's map (its six sample BPTs and the map copies of Pertamina's registered BPTs, Jesse
+  // 2026-10-22), no way out to Indonesia; the server serves only those six; no stock, other MORs refused
   page = await open('mor3@contoh.test');
   await level(page, `bpt:${SMD}`);
   await until(page, settled, 'clouds open on MOR 3');
   await page.waitForTimeout(2000);
   s = await state(page);
   const pm = await apiJson(page, 'bpt.api.peta');
-  check(!s.site && !s.map?.mor.length && s.map?.bpt.includes(SMD) && s.map.bpt.includes(CYM) && s.map.bpt.includes(UJB) && s.map.bpt.length > 80 && pm.message?.mor === 3
-    && pm.message.sites.map(x => x.name).sort().join() === [CYM, UJB, SMD].join()
-    && [CYM, UJB].every(b => s.map.bpt.filter(n => n.toUpperCase() === b.toUpperCase()).length === 1),
-    'mor3: its MOR 3 map, Sumedang, Ciayu and Ujung Berung (no copy beside either) and the copies; the server serves only those 3: ' + JSON.stringify([s.map?.bpt.length, s.site, pm.message?.mor]));
+  check(!s.site && !s.map?.mor.length && MOR3.every(b => s.map?.bpt.includes(b)) && s.map.bpt.length > 80 && pm.message?.mor === 3
+    && pm.message.sites.map(x => x.name).sort().join() === [...MOR3].sort().join()
+    && MOR3.every(b => s.map.bpt.filter(n => n.toUpperCase() === b.toUpperCase()).length === 1),
+    'mor3: its MOR 3 map, its six sample BPTs (no copy beside any) and the copies; the server serves only those six: ' + JSON.stringify([s.map?.bpt.length, s.site, pm.message?.mor]));
   await page.screenshot({path: OUT + 'peta_desk_mor3.jpg', type: 'jpeg', quality: 85});
-  // the header's search into a copy: its default (19-station) twin under its own name, Sumedang's numbers scaled, no record links
+  // the header's search into a copy: its default (19-station) twin under its own name, a MOR 3 sample BPT's numbers scaled,
+  // no record links
   const cari = page.locator('.cari input');
   await cari.fill('kuwera'); await page.waitForTimeout(300);
   await cari.press('Enter');
@@ -155,22 +159,22 @@ try {
   check(s.site?.includes('PT KUWERA PANDU KARYA') && /19/.test(salinan.tab) && !salinan.links && s.canvases <= 2,
     'the search dives into a copy: 19 stations, no record links: ' + JSON.stringify([s, salinan]));
   await page.screenshot({path: OUT + 'peta_desk_salinan.jpg', type: 'jpeg', quality: 85});
-  // Ciayu's own twin (tools/bpt_live_cym.html, Jesse 2026-11-03): 22 stations named by its records, the annealing furnace at 16
+  // Ciayu's own twin (CMG, tools/bpt_live_cym.html, Jesse 2026-11-03): 22 stations named by its records, the annealing furnace at 16
   // counting that day's R4 (the station panel's Diproses hari ini is per_station)
   await page.evaluate(() => bpt.live.twin.perintah({aksi: 'mor', mor: 3}));   // back to the map, where the search is
-  await level(page, `bpt:${CYM}`);
+  await level(page, `bpt:${CMG}`);
   await until(page, settled, 'clouds open on MOR 3 again');
   await cari.fill('ciayumajakuning'); await page.waitForTimeout(300);
   await cari.press('Enter');
-  await until(page, `(() => { const t = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')); return t && getComputedStyle(t).display !== 'none' && t.shadowRoot.getElementById('siteId').textContent.includes(${JSON.stringify(CYM)}); })()`, 'Ciayu\'s twin from the search');
+  await until(page, `(() => { const t = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')); return t && getComputedStyle(t).display !== 'none' && t.shadowRoot.getElementById('siteId').textContent.includes(${JSON.stringify(CMG)}); })()`, 'Ciayu\'s twin from the search');
   await until(page, settled, 'clouds part over Ciayu');
   await page.waitForTimeout(2000);
   const pc = await page.evaluate(() => Object.fromEntries([...[...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')).shadowRoot.querySelectorAll('.pin')]
     .map(p => [p.querySelector('.n')?.textContent, p.querySelector('.t')?.textContent.split(' · ')[0]]).filter(([n]) => /^\d+$/.test(n))));
   check(Object.keys(pc).length === 22 && pc[6] === 'Pembersih Seal Tape' && pc[9] === 'Fungsional Test' && pc[16] === 'Annealing' && pc[18] === 'Sablon' && pc[22]?.startsWith('Penimbangan Akhir'),
     "mor3: Ciayu's own 22 stations, by its records: " + JSON.stringify(pc));
-  const r4 = +py(`print(frappe.db.sql("select count(*) from \`tabRetest Tabung\` where plant_floor=%s and kelas='R4' and status='Lulus' and tanggal=(select max(tanggal) from \`tabRetest Tabung\` where plant_floor=%s)", (${JSON.stringify(CYM)},) * 2)[0][0])`);
-  const sc = await apiJson(page, 'bpt.api.twin_snapshot', {plant_floor: CYM});
+  const r4 = +py(`print(frappe.db.sql("select count(*) from \`tabRetest Tabung\` where plant_floor=%s and kelas='R4' and status='Lulus' and tanggal=(select max(tanggal) from \`tabRetest Tabung\` where plant_floor=%s)", (${JSON.stringify(CMG)},) * 2)[0][0])`);
+  const sc = await apiJson(page, 'bpt.api.twin_snapshot', {plant_floor: CMG});
   check(r4 > 0 && sc.message?.per_station?.[16] === r4, `mor3: Ciayu's furnace counts the day's R4 (${r4}): ` + JSON.stringify(sc.message?.per_station));
   await page.screenshot({path: OUT + 'peta_desk_cym.jpg', type: 'jpeg', quality: 85});
   // Ujung Berung's own static twin (tools/bpt_live_ujb.html, Jesse 2026-11-17): its 12 stations pinned by its records' names

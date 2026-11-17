@@ -7,6 +7,7 @@ nilai (value column indexes), baris (rows as lists), jumlah, terpotong}.
 """
 
 import base64
+import functools
 import html
 import io
 import math
@@ -152,77 +153,123 @@ def svg_grafik(b) -> str:
 	return "".join(out) + "</svg>"
 
 
-def html_bagian(b, max_rows: int, tabel_grafik: bool = True) -> str:
-	"""One section as HTML: heading, chart and table, every value escaped (the PDF body and the chat preview)."""
-	out = [f"<section><h2>{html.escape(b['judul'])}</h2>"]
-	grafik = b["tampil"] != "tabel"
-	if grafik:
+def html_bagian(b, max_rows: int, nomor: int | None = None) -> str:
+	"""One section as HTML: heading, source and filters, chart and table, every value escaped (the PDF body and the chat
+	preview)."""
+	no = f"<span class='no'>{nomor}</span>" if nomor else ""
+	out = [f"<section><h2>{no}{html.escape(b['judul'])}</h2>"]
+	if b.get("keterangan"):
+		out.append(f"<p class='ket'>{html.escape(b['keterangan'])}</p>")
+	if b["tampil"] != "tabel":
 		out.append(svg_grafik(b))
-	if not grafik or tabel_grafik:
-		kanan = ' style="text-align:right"'
-		out.append("<table><thead><tr>")
-		out += [f"<th{kanan if b['angka'][j] else ''}>{html.escape(k)}</th>" for j, k in enumerate(b["kolom"])]
-		out.append("</tr></thead><tbody>")
-		for r in b["baris"][:max_rows]:
-			out.append(
-				"<tr>" + "".join(f"<td{kanan if b['angka'][j] else ''}>{html.escape(sel(b, j, v))}</td>" for j, v in enumerate(r)) + "</tr>"
-			)
-		out.append("</tbody></table>")
-		catatan = [f"+{angka(b['jumlah'] - max_rows)} baris lagi"] if b["jumlah"] > max_rows else []
-		if b["terpotong"]:
-			catatan.append(f"hanya {angka(b['jumlah'])} baris pertama")
-		if catatan:
-			out.append(f'<p class="catatan">{html.escape(" · ".join(catatan))}</p>')
+	kanan = ' style="text-align:right"'
+	out.append("<table><thead><tr>")
+	out += [f"<th{kanan if b['angka'][j] else ''}>{html.escape(k)}</th>" for j, k in enumerate(b["kolom"])]
+	out.append("</tr></thead><tbody>")
+	for r in b["baris"][:max_rows]:
+		out.append(
+			"<tr>" + "".join(f"<td{kanan if b['angka'][j] else ''}>{html.escape(sel(b, j, v))}</td>" for j, v in enumerate(r)) + "</tr>"
+		)
+	out.append("</tbody></table>")
+	catatan = [f"+{angka(b['jumlah'] - max_rows)} baris lagi"] if b["jumlah"] > max_rows else []
+	if b["terpotong"]:
+		catatan.append(f"hanya {angka(b['jumlah'])} baris pertama")
+	if catatan:
+		out.append(f'<p class="catatan">{html.escape(" · ".join(catatan))}</p>')
 	return "".join(out) + "</section>"
 
 
 def pratinjau(lap) -> str:
-	"""The report as it shows in the chat: charts, and the first rows of each table."""
-	return f"<h3>{html.escape(lap['judul'])}</h3>" + "".join(html_bagian(b, 10, tabel_grafik=False) for b in lap["bagian"])
+	"""The report as it shows in the chat: every section with all its rows (at most MAX_ROWS, 200). The panel shows a
+	chart alone and a table's first 10 rows, and opens a section large, every row, on a click (Abel 2026-11-09: "+N baris
+	lagi" confused users)."""
+	return f"<h3>{html.escape(lap['judul'])}</h3>" + "".join(html_bagian(b, len(b["baris"])) for b in lap["bagian"])
 
 
-def _data_uri(path: Path) -> str:
-	return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
+@functools.cache
+def _logo(i: int) -> bytes:
+	"""A logo at print size: perta-logo.png is 1546 px wide (188 KB), and every file carried all of it."""
+	from PIL import Image
+
+	img = Image.open(LOGOS[i])
+	img.thumbnail((800, 180))
+	out = io.BytesIO()
+	img.save(out, "PNG", optimize=True)
+	return out.getvalue()
+
+
+def _data_uri(i: int) -> str:
+	return "data:image/png;base64," + base64.b64encode(_logo(i)).decode()
+
+
+def info_sampul(lap) -> list[tuple[str, str]]:
+	"""The cover's facts, in every format: what it covers, when, who made it."""
+	baris = [("Cakupan", lap.get("cakupan") or lap["bpt"])]
+	if lap.get("periode"):
+		baris.append(("Periode", lap["periode"]))
+	return baris + [("Dibuat", lap["waktu"]), ("Oleh", lap["oleh"]), ("Isi", f"{len(lap['bagian'])} bagian")]
+
+
+def _css(teks: str) -> str:
+	"""Text for a CSS content string: anything but letters and plain punctuation escaped."""
+	return "".join(c if c.isalnum() or c in " ·-.,()" else f"\\{ord(c):x} " for c in teks)
 
 
 def pdf(lap) -> bytes:
 	from weasyprint import HTML
 
 	kaki = f"{lap['bpt']}{' · DATA CONTOH' if lap['data_contoh'] else ''}"
-	kaki_css = "".join(c if c.isalnum() or c in " ·-.,()" else f"\\{ord(c):x} " for c in kaki)
+	huruf = "8pt Helvetica, Arial, sans-serif"
 	css = f"""
-@page {{ size: A4; margin: 18mm 16mm 20mm;
-  @bottom-left {{ content: "{kaki_css}"; font: 8pt Helvetica, Arial, sans-serif; color: {ABU}; }}
-  @bottom-right {{ content: "Halaman " counter(page) " dari " counter(pages); font: 8pt Helvetica, Arial, sans-serif; color: {ABU}; }} }}
-@page :first {{ @bottom-left {{ content: none; }} @bottom-right {{ content: none; }} }}
-body {{ font: 10pt/1.45 Helvetica, Arial, sans-serif; color: #1f272e; }}
-.sampul {{ page-break-after: always; padding-top: 30mm; }}
-.sampul .logo img {{ height: 13mm; margin-right: 10mm; vertical-align: middle; }}
-.sampul h1 {{ font-size: 26pt; color: {BIRU}; margin: 28mm 0 4mm; }}
-.sampul .bpt {{ font-size: 15pt; font-weight: bold; letter-spacing: .5pt; }}
-.sampul .info {{ color: {ABU}; margin-top: 3mm; }}
-.contoh {{ display: inline-block; margin-top: 10mm; padding: 2mm 5mm; border: 1.5pt solid {MERAH}; color: {MERAH}; font-weight: bold; }}
-.garis {{ height: 3pt; background: {MERAH}; width: 40mm; margin-top: 6mm; }}
-h2 {{ color: {BIRU}; font-size: 13pt; border-bottom: 1.5pt solid {MERAH}; padding-bottom: 1mm; margin-top: 8mm; }}
+@page {{ size: A4; margin: 22mm 16mm 20mm;
+  @top-left {{ content: "{_css(lap['judul'])}"; font: {huruf}; color: {ABU}; }}
+  @top-right {{ content: "PERTA PAS"; font: bold {huruf}; color: {BIRU}; }}
+  @bottom-left {{ content: "{_css(kaki)}"; font: {huruf}; color: {ABU}; }}
+  @bottom-right {{ content: "Halaman " counter(page) " dari " counter(pages); font: {huruf}; color: {ABU}; }} }}
+@page :first {{ @top-left {{ content: none; }} @top-right {{ content: none; }}
+  @bottom-left {{ content: none; }} @bottom-right {{ content: none; }} }}
+body {{ font: 10pt/1.5 Helvetica, Arial, sans-serif; color: #1f272e; }}
+.sampul {{ page-break-after: always; padding-top: 12mm; }}
+.sampul .logo img {{ height: 12mm; margin-right: 10mm; vertical-align: middle; }}
+.sampul .jenis {{ margin-top: 40mm; color: {ABU}; font-size: 10pt; letter-spacing: 1.5pt; text-transform: uppercase; }}
+.sampul h1 {{ font-size: 28pt; line-height: 1.15; color: {BIRU}; margin: 3mm 0 0; }}
+.garis {{ height: 3pt; background: {MERAH}; width: 40mm; margin: 7mm 0 9mm; }}
+.sampul table.info {{ width: auto; font-size: 10.5pt; margin: 0; }}
+.sampul table.info td {{ border: 0; padding: 1.2mm 8mm 1.2mm 0; background: none; }}
+.sampul table.info td:first-child {{ color: {ABU}; }}
+.sampul table.info td:last-child {{ font-weight: bold; }}
+.contoh {{ display: inline-block; margin-top: 9mm; padding: 2mm 5mm; border: 1.5pt solid {MERAH}; color: {MERAH}; font-weight: bold; letter-spacing: .5pt; }}
+.daftar {{ margin-top: 22mm; border-top: .5pt solid #d5dbe0; padding-top: 5mm; }}
+.daftar h3 {{ font-size: 9pt; color: {ABU}; letter-spacing: 1pt; text-transform: uppercase; margin: 0 0 2mm; }}
+.daftar ol {{ margin: 0; padding-left: 5mm; }}
+.daftar li {{ padding: .6mm 0; }}
+.ringkasan {{ background: #F3F7FB; border-left: 3pt solid {BIRU}; padding: 3mm 5mm; margin: 2mm 0 4mm; }}
+.ringkasan p:first-child {{ margin-top: 0; }} .ringkasan p:last-child, .ringkasan ul:last-child {{ margin-bottom: 0; }}
+h2 {{ color: {BIRU}; font-size: 13pt; border-bottom: 1.5pt solid {MERAH}; padding-bottom: 1mm; margin: 9mm 0 1.5mm; }}
+h2 .no {{ color: {MERAH}; margin-right: 2mm; }}
+.ket {{ color: {ABU}; font-size: 8.5pt; margin: 0 0 3mm; }}
 section {{ page-break-inside: avoid; }}
 svg {{ width: 100%; height: auto; margin: 2mm 0; }}
 table {{ width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-top: 2mm; }}
-th {{ background: {BIRU}; color: #fff; text-align: left; padding: 1.2mm 2mm; }}
-td {{ border-bottom: .5pt solid #d5dbe0; padding: 1mm 2mm; }}
+thead {{ display: table-header-group; }}
+th {{ background: {BIRU}; color: #fff; text-align: left; padding: 1.5mm 2mm; }}
+td {{ border-bottom: .5pt solid #d5dbe0; padding: 1.2mm 2mm; }}
+tbody tr:nth-child(even) td {{ background: #F5F7F9; }}
 .catatan {{ color: {ABU}; font-size: 8pt; }}
 """
-	logos = "".join(f'<img src="{_data_uri(p)}">' for p in LOGOS)
+	logos = "".join(f'<img src="{_data_uri(i)}">' for i in range(len(LOGOS)))
+	info = "".join(f"<tr><td>{html.escape(k)}</td><td>{html.escape(v)}</td></tr>" for k, v in info_sampul(lap))
+	daftar = "".join(f"<li>{html.escape(b['judul'])}</li>" for b in lap["bagian"])
 	isi = [
 		f"<html><head><meta charset='utf-8'><style>{css}</style></head><body>",
-		f"<div class='sampul'><div class='logo'>{logos}</div><h1>{html.escape(lap['judul'])}</h1>",
-		f"<div class='bpt'>{html.escape(lap['bpt'])}</div>",
-		f"<div class='info'>Dibuat {html.escape(lap['waktu'])} oleh {html.escape(lap['oleh'])}</div><div class='garis'></div>",
+		f"<div class='sampul'><div class='logo'>{logos}</div><div class='jenis'>Laporan BPT</div>",
+		f"<h1>{html.escape(lap['judul'])}</h1><div class='garis'></div><table class='info'>{info}</table>",
 		"<div class='contoh'>DATA CONTOH</div>" if lap["data_contoh"] else "",
-		"</div>",
+		f"<div class='daftar'><h3>Isi laporan</h3><ol>{daftar}</ol></div></div>",
 	]
 	if lap["ringkasan"]:
-		isi.append(f"<h2>Ringkasan</h2>{html_aman(lap['ringkasan'])}")
-	isi += [html_bagian(b, MAX_PDF_BARIS) for b in lap["bagian"]]
+		isi.append(f"<h2>Ringkasan</h2><div class='ringkasan'>{html_aman(lap['ringkasan'])}</div>")
+	isi += [html_bagian(b, MAX_PDF_BARIS, nomor=i) for i, b in enumerate(lap["bagian"], 1)]
 	isi.append("</body></html>")
 	return HTML(string="".join(isi), url_fetcher=_fetcher()).write_pdf()
 
@@ -262,29 +309,48 @@ def xlsx(lap) -> bytes:
 	wb = Workbook()
 	ws = wb.active
 	ws.title = "Ringkasan"
-	x = 0
-	for p in LOGOS:  # side by side inside the wide column A, 40 px high
-		img = Image(str(p))
-		img.width, img.height = img.width * 40 / img.height, 40
+	for i in range(len(LOGOS)):  # one per column (A, B), 34 px high: an offset past its column's width gets clamped
+		img = Image(io.BytesIO(_logo(i)))
+		img.width, img.height = img.width * 34 / img.height, 34
 		img.anchor = OneCellAnchor(
-			_from=AnchorMarker(col=0, row=0, colOff=pixels_to_EMU(x), rowOff=pixels_to_EMU(4)),
+			_from=AnchorMarker(col=i, row=0, colOff=0, rowOff=pixels_to_EMU(6)),
 			ext=XDRPositiveSize2D(pixels_to_EMU(img.width), pixels_to_EMU(img.height)),
 		)
 		ws.add_image(img)
-		x += img.width + 30
-	ws.column_dimensions["A"].width = 110
-	tulis(ws, 5, 1, lap["judul"], font=Font(size=16, bold=True, color=BIRU[1:]))
-	tulis(ws, 6, 1, lap["bpt"], font=Font(bold=True))
-	tulis(ws, 7, 1, f"Dibuat {lap['waktu']} oleh {lap['oleh']}", font=Font(color=ABU[1:]))
+	ws.sheet_view.showGridLines = False
+	ws.column_dimensions["A"].width = 24
+	ws.column_dimensions["B"].width = 34
+	ws.column_dimensions["C"].width = 90
+	abu, biru, atas = Font(color=ABU[1:]), Font(bold=True, color=BIRU[1:]), Alignment(wrap_text=True, vertical="top")
+	tulis(ws, 4, 1, "LAPORAN BPT", font=abu)
+	tulis(ws, 5, 1, lap["judul"], font=Font(size=18, bold=True, color=BIRU[1:]))
+	baris = 6
+	for k, v in info_sampul(lap):
+		baris += 1
+		tulis(ws, baris, 1, k, font=abu)
+		tulis(ws, baris, 2, v, font=Font(bold=True))
 	if lap["data_contoh"]:
-		tulis(ws, 8, 1, "DATA CONTOH", font=Font(bold=True, color=MERAH[1:]))
-	baris = 10
+		baris += 1
+		tulis(ws, baris, 1, "DATA CONTOH", font=Font(bold=True, color=MERAH[1:]))
 	if lap["ringkasan"]:
-		tulis(ws, baris, 1, "Ringkasan", font=Font(bold=True, color=BIRU[1:]))
+		baris += 2
+		tulis(ws, baris, 1, "Ringkasan", font=biru)
 		for line in _polos(lap["ringkasan"]):
 			baris += 1
-			tulis(ws, baris, 1, line, alignment=Alignment(wrap_text=True, vertical="top"))
-	tulis(ws, baris + 2, 1, "Isi: " + " · ".join(f"{i}. {b['judul']}" for i, b in enumerate(lap["bagian"], 1)))
+			ws.merge_cells(start_row=baris, start_column=1, end_row=baris, end_column=3)
+			tulis(ws, baris, 1, line, alignment=atas)
+			ws.row_dimensions[baris].height = 15 * max(1, math.ceil(len(line) / 130))
+	baris += 2
+	tulis(ws, baris, 1, "Isi laporan", font=biru)
+	putih, isi_biru = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor=BIRU[1:])
+	baris += 1
+	for j, k in enumerate(("No", "Bagian (sheet)", "Sumber dan filter"), 1):
+		tulis(ws, baris, j, k, font=putih, fill=isi_biru)
+	for i, b in enumerate(lap["bagian"], 1):
+		baris += 1
+		tulis(ws, baris, 1, str(i))
+		tulis(ws, baris, 2, b["judul"], alignment=atas)
+		tulis(ws, baris, 3, b.get("keterangan", ""), alignment=atas, font=abu)
 
 	jenis = {"batang": BarChart, "garis": LineChart, "pai": PieChart}
 	for i, b in enumerate(lap["bagian"], 1):
@@ -310,8 +376,12 @@ def xlsx(lap) -> bytes:
 			ws.column_dimensions[get_column_letter(j)].width = min(panjang + 3, 50)
 		ws.freeze_panes = "A2"
 		ws.auto_filter.ref = ws.dimensions
+		bawah = len(b["baris"]) + 3  # below the table: the header row stays row 1 (freeze, filter, chart references)
+		if b.get("keterangan"):
+			tulis(ws, bawah, 1, b["keterangan"], font=Font(italic=True, color=ABU[1:]))
+			bawah += 1
 		if b["terpotong"]:
-			tulis(ws, len(b["baris"]) + 3, 1, f"Hanya {angka(b['jumlah'])} baris pertama.", font=Font(italic=True, color=ABU[1:]))
+			tulis(ws, bawah, 1, f"Hanya {angka(b['jumlah'])} baris pertama.", font=Font(italic=True, color=ABU[1:]))
 		if b["tampil"] in jenis:
 			chart = jenis[b["tampil"]]()
 			chart.title = b["judul"]
@@ -331,6 +401,7 @@ def pptx(lap) -> bytes:
 	from pptx.chart.data import CategoryChartData
 	from pptx.dml.color import RGBColor
 	from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+	from pptx.enum.text import PP_ALIGN
 	from pptx.util import Inches, Pt
 
 	rgb = lambda c: RGBColor.from_string(c[1:])  # noqa: E731
@@ -347,32 +418,47 @@ def pptx(lap) -> bytes:
 			p.font.name, p.font.size, p.font.bold, p.font.color.rgb = "Arial", Pt(size), bold, rgb(warna)
 		return tf
 
-	def slide(judul):
+	jumlah = 1 + bool(lap["ringkasan"]) + len(lap["bagian"])
+
+	def kotak(s, x, y, w, h, warna):
+		k = s.shapes.add_shape(1, Inches(x), Inches(y), Inches(w), Inches(h))
+		k.fill.solid()
+		k.fill.fore_color.rgb = rgb(warna)
+		k.line.fill.background()
+		return k
+
+	def slide(judul, ket=""):
 		s = prs.slides.add_slide(prs.slide_layouts[6])
-		teks(s, 0.6, 0.35, 12, 0.8, judul, 26, True, BIRU)
-		bar = s.shapes.add_shape(1, Inches(0.6), Inches(1.1), Inches(1.6), Inches(0.06))
-		bar.fill.solid()
-		bar.fill.fore_color.rgb = rgb(MERAH)
-		bar.line.fill.background()
+		kotak(s, 0, 0, 0.18, 7.5, BIRU)  # the brand edge, as on the cover
+		teks(s, 0.6, 0.3, 12.1, 0.7, judul, 26, True, BIRU)
+		kotak(s, 0.6, 1.0, 1.6, 0.06, MERAH)
+		if ket:
+			teks(s, 0.6, 1.1, 12.1, 0.4, ket, 11, warna=ABU)
 		teks(s, 0.6, 7.0, 9, 0.35, kaki, 10, warna=ABU)
+		no = teks(s, 10.7, 7.0, 2.0, 0.35, f"{len(prs.slides)} / {jumlah}", 10, warna=ABU)
+		no.paragraphs[0].alignment = PP_ALIGN.RIGHT
 		return s
 
 	s = prs.slides.add_slide(prs.slide_layouts[6])
-	s.shapes.add_picture(str(LOGOS[0]), Inches(0.8), Inches(0.7), height=Inches(0.75))
-	s.shapes.add_picture(str(LOGOS[1]), Inches(9.6), Inches(0.7), height=Inches(0.75))
-	teks(s, 0.8, 2.6, 11.7, 1.5, lap["judul"], 40, True, BIRU)
-	teks(s, 0.8, 4.0, 11.7, 0.6, lap["bpt"], 22, True)
-	teks(s, 0.8, 4.7, 11.7, 0.5, f"Dibuat {lap['waktu']} oleh {lap['oleh']}", 14, warna=ABU)
+	kotak(s, 0, 0, 0.18, 7.5, BIRU)
+	s.shapes.add_picture(io.BytesIO(_logo(0)), Inches(0.8), Inches(0.7), height=Inches(0.6))
+	s.shapes.add_picture(io.BytesIO(_logo(1)), Inches(3.6), Inches(0.7), height=Inches(0.6))
+	teks(s, 0.8, 2.0, 11.7, 0.4, "LAPORAN BPT", 13, warna=ABU)
+	teks(s, 0.8, 2.4, 11.7, 1.4, lap["judul"], 38, True, BIRU)
+	kotak(s, 0.8, 3.95, 1.6, 0.06, MERAH)
+	for i, (k, v) in enumerate(info_sampul(lap)):
+		teks(s, 0.8, 4.25 + i * 0.4, 1.6, 0.4, k, 14, warna=ABU)
+		teks(s, 2.4, 4.25 + i * 0.4, 10, 0.4, v, 14, True)
 	if lap["data_contoh"]:
-		teks(s, 0.8, 5.6, 4, 0.5, "DATA CONTOH", 16, True, MERAH)
+		teks(s, 9.6, 6.6, 3, 0.5, "DATA CONTOH", 16, True, MERAH).paragraphs[0].alignment = PP_ALIGN.RIGHT
 
 	if lap["ringkasan"]:
 		baris = _polos(lap["ringkasan"])
-		teks(slide("Ringkasan"), 0.8, 1.5, 11.7, 5.3, baris[:12] + (["…"] if len(baris) > 12 else []), 16)
+		teks(slide("Ringkasan"), 0.8, 1.6, 11.7, 5.2, baris[:12] + (["…"] if len(baris) > 12 else []), 16)
 
 	jenis = {"batang": XL_CHART_TYPE.COLUMN_CLUSTERED, "garis": XL_CHART_TYPE.LINE_MARKERS, "pai": XL_CHART_TYPE.PIE}
-	for b in lap["bagian"]:
-		s = slide(b["judul"])
+	for i, b in enumerate(lap["bagian"], 1):
+		s = slide(f"{i}. {b['judul']}", b.get("keterangan", ""))
 		if b["tampil"] in jenis:
 			labels, series = _seri(b)
 			data = CategoryChartData()
@@ -380,7 +466,7 @@ def pptx(lap) -> bytes:
 			data.categories = ["'" + x if x[:1] in "={" or LINK.match(x) else x for x in labels]
 			for nama, vals in series:
 				data.add_series(nama, vals)
-			chart = s.shapes.add_chart(jenis[b["tampil"]], Inches(0.8), Inches(1.4), Inches(11.7), Inches(5.4), data).chart
+			chart = s.shapes.add_chart(jenis[b["tampil"]], Inches(0.8), Inches(1.6), Inches(11.7), Inches(5.2), data).chart
 			chart.font.name, chart.font.size = "Arial", Pt(12)
 			chart.has_legend = b["tampil"] == "pai" or len(series) > 1
 			if chart.has_legend:  # BOTTOM: an explicit RIGHT leaves the chart blank in macOS Quick Look and Keynote previews
@@ -404,7 +490,7 @@ def pptx(lap) -> bytes:
 				plot.data_labels.number_format_is_linked = False
 		else:
 			rows = b["baris"][:MAX_SLIDE_BARIS]
-			tabel = s.shapes.add_table(len(rows) + 1, len(b["kolom"]), Inches(0.6), Inches(1.4), Inches(12.1), Inches(0.4)).table
+			tabel = s.shapes.add_table(len(rows) + 1, len(b["kolom"]), Inches(0.6), Inches(1.6), Inches(12.1), Inches(0.4)).table
 			for j, k in enumerate(b["kolom"]):
 				tabel.cell(0, j).text = k
 			for i, r in enumerate(rows, 1):

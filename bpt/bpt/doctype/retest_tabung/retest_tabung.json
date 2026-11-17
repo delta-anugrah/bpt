@@ -43,8 +43,18 @@
   "tebal_cat",
   "col_6",
   "torsi_valve",
+  "sec_kamera",
+  "kamera_status",
+  "kamera_no_seri",
+  "kamera_produksi",
+  "kamera_yakin",
+  "kamera_cocok",
+  "col_kamera",
+  "foto_kamera",
   "sec_jejak",
-  "jejak_proses"
+  "jejak_proses",
+  "sec_mesin",
+  "id_mesin"
  ],
  "fields": [
   {
@@ -302,6 +312,59 @@
    "set_only_once": 1
   },
   {
+   "collapsible": 1,
+   "fieldname": "sec_kamera",
+   "fieldtype": "Section Break",
+   "label": "Kamera Penimbangan (PERTA PAS)"
+  },
+  {
+   "fieldname": "kamera_status",
+   "fieldtype": "Select",
+   "label": "Hasil Kamera",
+   "options": "\nOK\nNG",
+   "read_only": 1
+  },
+  {
+   "description": "Nomor yang dibaca AI dari foto panorama, bukan nomor seri terdaftar",
+   "fieldname": "kamera_no_seri",
+   "fieldtype": "Data",
+   "label": "No. Seri (AI Kamera)",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "kamera_produksi",
+   "fieldtype": "Data",
+   "label": "Tanggal Produksi (AI Kamera)",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "kamera_yakin",
+   "fieldtype": "Percent",
+   "label": "Keyakinan AI",
+   "precision": "1",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "No. Seri (AI Kamera) sama dengan nomor seri tabung terdaftar",
+   "fieldname": "kamera_cocok",
+   "fieldtype": "Check",
+   "label": "Cocok dengan No. Seri",
+   "read_only": 1
+  },
+  {
+   "fieldname": "col_kamera",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "foto_kamera",
+   "fieldtype": "Attach Image",
+   "label": "Foto Panorama",
+   "read_only": 1
+  },
+  {
    "fieldname": "sec_jejak",
    "fieldtype": "Section Break",
    "label": "Jejak Proses"
@@ -311,10 +374,25 @@
    "fieldtype": "Table",
    "label": "Jejak Proses",
    "options": "Jejak Proses Tabung"
+  },
+  {
+   "fieldname": "sec_mesin",
+   "fieldtype": "Section Break",
+   "label": "Mesin"
+  },
+  {
+   "description": "Kunci idempotensi dari mesin BPT (bpt.mesin.kirim): akun mesin + ID ini tidak pernah masuk dua kali",
+   "fieldname": "id_mesin",
+   "fieldtype": "Data",
+   "label": "ID Mesin",
+   "length": 140,
+   "no_copy": 1,
+   "read_only": 1,
+   "unique": 1
   }
  ],
  "links": [],
- "modified": "2026-10-30 09:00:00.000000",
+ "modified": "2026-11-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Retest Tabung",

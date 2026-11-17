@@ -1,7 +1,7 @@
 """seed_demo for many days (refresh-demo.sh): the same steps, committed per site (the sample SPBE gets no records).
-seed_demo commits once at the end, and 30 days of nine BPTs pass Frappe's 200,000-writes-per-transaction guard
-(TooManyWritesError at a DO submit, 2026-10-22), which rolls everything back. Run inside `tools`:
-cd sites && ../env/bin/python /out/seed_panjang.py 30
+seed_demo commits once at the end, and 30 days of the sample BPTs (34 and an SPBE since 2026-11-17) pass Frappe's
+200,000-writes-per-transaction guard (TooManyWritesError at a DO submit, 2026-10-22), which rolls everything back.
+Run inside `tools`: cd sites && ../env/bin/python /out/seed_panjang.py 30
 """
 
 import os

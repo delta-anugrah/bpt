@@ -1,5 +1,5 @@
 import frappe
-from frappe.utils import formatdate
+from frappe.utils import formatdate, get_datetime, now_datetime
 
 from bpt import alokasi, peran
 
@@ -20,7 +20,7 @@ def bpt_terlihat() -> list[str]:
 
 def _hari(pf: str):
 	"""The latest day with retests at `pf`, and that day's counts by status, reject reason and PAS lane. `functional_test`:
-	the cylinders that went through the uji tekan station's pressure test (8 by default, 3 at SMD, 9 at CYM) (p1 is read only there: R2 and a Bocor afkir skip it)."""
+	the cylinders that went through the uji tekan station's pressure test (8 by default, 3 at SMD, 9 at CMG) (p1 is read only there: R2 and a Bocor afkir skip it)."""
 	day = frappe.db.sql("select max(tanggal) from `tabRetest Tabung` where plant_floor = %s", pf)[0][0]
 	rows = frappe.db.sql(
 		"""select status, alasan_afkir, jalur_pas, count(*) n, sum(p1 > 0) uji from `tabRetest Tabung`
@@ -50,6 +50,11 @@ def peta() -> dict:
 		fields=["name", "bpt_kode", "bpt_kota", "bpt_wilayah", "bpt_lintang", "bpt_bujur", "bpt_data_contoh", "bpt_mor"],
 		order_by="creation asc",
 	)
+	# a deactivated bengkel (bengkel.aktifkan, Abel 2026-11-06) stays on the map, marked: the flag is permlevel 1, so it is
+	# read past get_list's field permissions, for the BPTs get_list already scoped
+	nonaktif = set(
+		frappe.get_all("Plant Floor", filters={"name": ("in", [p.name for p in sites]), "bpt_nonaktif": 1}, pluck="name")
+	) if sites else set()
 	out = []
 	for p in sites:
 		day, _, kpis = _hari(p.name)
@@ -62,6 +67,7 @@ def peta() -> dict:
 				"lintang": p.bpt_lintang or None,
 				"bujur": p.bpt_bujur or None,
 				"data_contoh": bool(p.bpt_data_contoh),
+				"nonaktif": p.name in nonaktif,
 				"date_label": formatdate(day, "d MMM yyyy") if day else "belum ada data",
 				"kpis": kpis,
 			}
@@ -69,7 +75,9 @@ def peta() -> dict:
 	# a Pertamina MOR user's map opens on its region (bpt/peran.py)
 	mor = frappe.db.get_value("User", frappe.session.user, "bpt_mor") if peran.PERTAMINA_MOR in frappe.get_roles() else None
 	# Pertamina's registered list for the map copies, only to whom may see it (never in the public bundle)
-	return {"sites": out, "mor": int(mor.split()[-1]) if mor else None, "terdaftar": alokasi.terdaftar_terlihat()}
+	terdaftar = alokasi.terdaftar_terlihat()
+	alokasi.otomasi_peta(out, terdaftar)  # each pin's colour (Samuel 2026-11-13)
+	return {"sites": out, "mor": int(mor.split()[-1]) if mor else None, "terdaftar": terdaftar}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -154,7 +162,57 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 			order_by="waktu_baca desc",
 			limit=4,
 		),
+		# station 12's camera (bpt/kamera.py): the newest panoramas; the private file URL opens only for who may read
+		# the retest
+		"kamera": frappe.get_all(
+			"Retest Tabung",
+			filters={"plant_floor": pf, "foto_kamera": ["is", "set"]},
+			fields=[
+				"name",
+				"tabung",
+				"waktu_baca",
+				"kamera_status",
+				"kamera_no_seri",
+				"kamera_produksi",
+				"kamera_yakin",
+				"kamera_cocok",
+				"foto_kamera",
+			],
+			order_by="creation desc",
+			limit=6,
+		),
 	}
+
+
+@frappe.whitelist(methods=["GET"])
+def status_salinan() -> dict | None:
+	"""BPT Live's "Data per" badge on the on-prem copy: when its data was last current with the cloud.
+
+	None everywhere but a copy, and for a signed-in user who may not open the BPT Live page. Guest is refused.
+	Status Replikasi is System Manager read only, so it is read here with no permission check, and only these three
+	derived values leave: `data_per` ("HH:MM" in the site's time zone, "" when never pulled), `jeda_menit` (whole
+	minutes since then, 0 when never pulled) and `tahap`. Never the cursor, the reason code or any error."""
+	from bpt.replikasi import salinan_atau_asing
+	from bpt.replikasi.salinan import STATUS
+
+	if frappe.session.user == "Guest":
+		raise frappe.PermissionError
+	if not salinan_atau_asing():  # an unknown mode counts as a copy
+		return None
+	try:  # a copy not yet migrated has no Status Replikasi table: the badge stays silent, never a 500
+		if not frappe.get_cached_doc("Page", "bpt-live").is_permitted():
+			return None
+		terakhir = frappe.db.get_single_value(STATUS, "data_per")
+		tahap = frappe.db.get_single_value(STATUS, "tahap")
+	except Exception:
+		frappe.clear_last_message()
+		return None
+	hasil = {"data_per": "", "jeda_menit": 0, "tahap": tahap if tahap in ("Normal", "Gagal", "Berhenti") else ""}
+	waktu = get_datetime(terakhir) if terakhir else None
+	if waktu and waktu.year > 2000:  # a cleared Datetime can read back as 0001-01-01
+		hasil["data_per"] = waktu.strftime("%H:%M")
+		hasil["jeda_menit"] = max(0, int((now_datetime() - waktu).total_seconds() // 60))
+	return hasil
 
 
 @frappe.whitelist(methods=["GET"])
@@ -164,7 +222,10 @@ def find(q: str) -> dict | None:
 	for doctype in ("Retest Tabung", "Tabung LPG"):
 		if frappe.db.exists(doctype, q) and peran.boleh(doctype, "read", doc=q):
 			return {"doctype": doctype, "name": q}
-	name = frappe.db.get_value("Tabung LPG", {"no_seri": q}, "name")
-	if name and peran.boleh("Tabung LPG", "read", doc=name):
-		return {"doctype": "Tabung LPG", "name": name}
+	# a serial is not unique (a machine can create a cylinder with another BPT's serial): the first match the
+	# user may read, never the first match overall checked afterwards, which would hide the user's own cylinder
+	if q and peran.boleh("Tabung LPG", "read"):
+		for name in frappe.get_list("Tabung LPG", filters={"no_seri": q}, pluck="name", limit=20):
+			if peran.boleh("Tabung LPG", "read", doc=name):
+				return {"doctype": "Tabung LPG", "name": name}
 	return None

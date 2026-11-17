@@ -16,18 +16,19 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | Code | Doc |
 |---|---|
 | `bpt/hooks.py` | CLAUDE.md App map (`bpt/hooks.py`), plus the rule of the module a hook points to |
-| `bpt/setup.py`: fields, permissions, seed, `STATIONS`, `STATIONS_SMD`, `STATIONS_CYM`, `TATA`, `SITUS` | CLAUDE.md App map (`bpt/setup.py`), "Sites and stations"; SMD's and CYM's layouts also `.claude/rules/twin.md` |
+| `bpt/setup.py`: fields, permissions, seed, `STATIONS`, `STATIONS_SMD`, `STATIONS_CMG`, `TATA`, `SITUS` | CLAUDE.md App map (`bpt/setup.py`), "Sites and stations"; SMD's and CMG's layouts also `.claude/rules/twin.md` |
 | `bpt/setup.py` icons and sidebars, `bpt/blokir.py`, `blokir.bundle.js` | `.claude/rules/blokir.md`, `/blokir-access` |
 | `bpt/cetak.py`, `bpt/templates/`, `setup._cetak`, `setup.CETAK_SEMBUNYI` | `.claude/rules/cetak.md` |
 | `pyproject.toml` `[tool.ruff]`, `.editorconfig`, `.eslintrc` | `.claude/rules/code-style.md` |
 | `bpt/peran.py`, roles, demo users | CLAUDE.md App map (`bpt/peran.py`), `.claude/rules/peran.md`, `leak-hunter` |
 | `bpt/rbs.py`, `bpt/api.py`, `bpt/stok.py`, `bpt/pengiriman.py`, `bpt/utils.py` | CLAUDE.md App map (`utils.nama_aman` also `.claude/rules/twin.md`, `peran.md`, `leak-hunter`) |
-| `bpt/replikasi/`, `auth_hooks`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
+| `bpt/replikasi/` (mode, skema, simpan, log, sumber) | `.claude/rules/replikasi.md`, CLAUDE.md App map and Commands, `/run-checks`, design spec Status |
+| `auth_hooks`, `bpt/replikasi/auth.py`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
-| `bpt/asisten.py`, `bpt/laporan.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
-| `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/dasbor.py`, `bpt/bpt/report/` | CLAUDE.md App map (Alokasi, Laporan), `.claude/rules/twin.md` (map copies), `peran.md` |
+| `bpt/asisten.py`, `bpt/laporan.py`, `bpt/suara.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
+| `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/spk.py`, `bpt/bpt/doctype/surat_perintah_kerja/`, `public/js/surat_perintah_kerja*.js`, `tools/spk_desk.mjs`, `bpt/dasbor.py`, `bpt/bpt/report/`, `bpt/bpt/page/dasbor_proses/`, `public/js/dasbor.bundle.js`, `Company.bpt_paket` | CLAUDE.md App map (Alokasi, Surat Perintah Kerja, Laporan, Packages), `.claude/rules/twin.md` (map copies, Automation level), `peran.md` (SPK scope), `replikasi.md` (SPK push), `tools.md`, spec `docs/superpowers/specs/2026-11-15-spk-alokasi.md` |
 | `deploy/` | `deploy/droplet/README.md`, `docs/deploy-prep.md` |
-| DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md` |
+| DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md`; a field on a replicated DocType also `bpt/replikasi/skema.py` (`REPLIKA`), `.claude/rules/replikasi.md` and the design spec §5 table |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/bpt_live_14.html`, `tools/bpt_live_cym.html` | `.claude/rules/twin.md`, `/port-twin` |
 | `tools/` | `.claude/rules/tools.md`, `/run-checks` |
 | a new or renamed `_check` | CLAUDE.md Commands, `/run-checks` |
@@ -44,7 +45,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
    - every `paths:` glob in `.claude/rules/*.md` still matches a tracked file (`git ls-files`);
    - every file, command and skill a doc names still exists;
    - a decision keeps its "(name YYYY-MM-DD)";
-   - numbers in docs match the code tables they come from (`setup.STATIONS`, `STATIONS_SMD`, `STATIONS_CYM`, `SITUS`, `rbs` constants);
+   - numbers in docs match the code tables they come from (`setup.STATIONS`, `STATIONS_SMD`, `STATIONS_CMG`, `SITUS`, `rbs` constants);
    - CLAUDE.md doesn't grow past about 200 lines plus its temporary Status block; detail for one area belongs
      in its rule.
 

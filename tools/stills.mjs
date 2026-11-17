@@ -3,7 +3,7 @@ import {chromium} from 'playwright-core';
 import {mkdirSync, readFileSync} from 'fs';
 
 const SRC = process.env.HOME + '/Desktop/MotionClone/bpt-live/', OUT = new URL('out/', import.meta.url).pathname, PRE = process.argv[2] || 'still';
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 const HOOK = '\nwindow.__bpt = {camera, controls, W: (x, y, z = 0) => B(x, y, z)};\n';
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});

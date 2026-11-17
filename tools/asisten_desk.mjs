@@ -21,7 +21,7 @@ print(json.dumps({k: [frappe.safe_decode(frappe.cache.hget("_user_settings", f"{
 const sid = py(`from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
 frappe.local.login_manager.login_as(${JSON.stringify(USER)}); frappe.db.commit(); print(frappe.session.sid)`);
-const exe = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
 const fails = [], check = (ok, what) => { if (!ok) fails.push(what); };

@@ -10,6 +10,8 @@ window.$ = () => ({on: (ev, fn) => ev === 'app_ready' && ready.push(fn)});
 let onRealtime = () => {};
 window.frappe = {
   csrf_token: 'tok-123',
+  // peran.boot's flag (false on the on-prem copy); ?asisten=0 is the copy, ?asisten=tanpa a boot without it
+  boot: P.get('asisten') === 'tanpa' ? {} : {bpt_asisten: P.get('asisten') !== '0'},
   get_route_str: () => LOG.route,
   // Frappe's set_route takes the parts as arguments; route_options are what the next view reads (then null again)
   set_route: (...r) => { const s = r.join('/'); LOG.routes.push(s); LOG.ro.push(frappe.route_options); frappe.route_options = null; LOG.route = s;
@@ -22,8 +24,10 @@ window.frappe = {
   realtime: {on: (ev, fn) => ev === 'bpt_asisten' && (onRealtime = fn)},
   xcall(method, args, type) {
     const msgs = JSON.parse(args.messages);
-    LOG.calls.push({method, type, n: msgs.length, roles: msgs.map(m => m.role).join(','), last: msgs.at(-1).content});
-    return new Promise(res => setTimeout(() => {
+    LOG.calls.push({method, type, n: msgs.length, roles: msgs.map(m => m.role).join(','), last: msgs.at(-1).content, bicara: args.bicara, unduh: args.unduh});
+    // ?tts=ok|gagal: the server has an ElevenLabs key, so each answer carries a voice token (bpt.suara.izinkan)
+    return new Promise(jawab => setTimeout(() => {
+      const res = (o) => jawab(P.get('tts') && o.ucapan ? {...o, suara: 'tkn-' + LOG.calls.length} : o);
       onRealtime({id: 'someone-else', langkah: 'WRONG'});
       onRealtime({id: args.request_id, langkah: 'Mencari di Retest Tabung…'});
       const laporan = msgs.at(-1).content.includes('laporan');
@@ -38,7 +42,11 @@ window.frappe = {
         html: '<p>Menuju stasiun 5.</p>', twin: [{aksi: 'stasiun', stasiun: 5}, {aksi: 'zoom_masuk', kali: 2}]}), 300);
       setTimeout(() => res(msgs.at(-1).content.includes('ERROR') ? {error: 'Layanan AI sedang tidak bisa dihubungi.'} : laporan ? {
         markdown: 'Laporan afkir siap.', ucapan: 'Laporan afkir siap.',
-        html: '<p>Laporan afkir siap.</p><h3>Afkir</h3><section><h2>Per hari</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"><rect x="60" y="40" width="40" height="200" fill="#0068B4"/></svg></section>',
+        // as laporan.pratinjau sends it: a chart section with its table, a table section with 15 rows
+        html: '<p>Laporan afkir siap.</p><h3>Afkir</h3><section><h2>Per hari</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"><rect x="60" y="40" width="40" height="200" fill="#0068B4"/></svg>'
+          + '<table><thead><tr><th>Tanggal</th><th>Afkir</th></tr></thead><tbody><tr><td>16 Okt</td><td>28</td></tr></tbody></table></section>'
+          + '<section><h2>Daftar afkir</h2><table><thead><tr><th>No. Seri</th></tr></thead><tbody>'
+          + Array.from({length: 15}, (_, i) => `<tr><td>SN-${i + 1}</td></tr>`).join('') + '</tbody></table></section>',
         laporan: JSON.stringify({judul: 'Afkir', bagian: [{judul: 'Per hari', tampil: 'batang', data: {doctype: 'Retest Tabung'}}], ringkasan: 'Laporan afkir siap.'}),
       } : {
         markdown: '1.452 tabung diretest, 28 afkir.\n\n| Status | Jumlah |\n|---|---:|\n| Lulus | 1.424 |',
@@ -65,6 +73,25 @@ else {
 }
 Object.defineProperty(window, 'speechSynthesis', {configurable: true, value: {speak: (u) => LOG.spoken.push(u.text + '|' + u.lang), cancel() {}}});
 window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+// bpt.suara.ucap: ?tts=ok answers MP3 audio, ?tts=gagal a 417 (no credits, ElevenLabs down); Audio records what plays
+// bpt.suara.ucapan_unduh ("download excel" said alone): a token with ?tts, else none
+LOG.ucap = []; LOG.audio = []; LOG.jeda = 0; LOG.ucapanUnduh = []; LOG.pemutar = [];
+const fetchAsli = window.fetch;
+window.fetch = (url, opt) => {
+  if (String(url).includes('bpt.suara.ucapan_unduh')) {
+    LOG.ucapanUnduh.push(JSON.parse(opt.body).format);
+    return Promise.resolve(new Response(JSON.stringify(P.get('tts') ? {message: 'tkn-unduh'} : {}), {headers: {'Content-Type': 'application/json'}}));
+  }
+  if (!String(url).includes('bpt.suara.ucap')) return fetchAsli(url, opt);
+  LOG.ucap.push({token: JSON.parse(opt.body).token, csrf: opt.headers['X-Frappe-CSRF-Token']});
+  return new Promise(ok => setTimeout(() => ok(P.get('tts') === 'ok'
+    ? new Response(new Blob(['ID3'], {type: 'audio/mpeg'}), {headers: {'Content-Type': 'audio/mpeg'}})
+    : new Response('{"exc_type":"ValidationError"}', {status: 417, headers: {'Content-Type': 'application/json'}})), Number(P.get('tunda') || 50)));
+};
+// the stub's audio is no real MP3: the panel takes its whole-file path (the streamed one is checked in real Desk)
+window.MediaSource = undefined;
+// LOG.pemutar: the players, so a test ends one (onended) when it wants
+window.Audio = class { constructor(src) { this.src = src; LOG.pemutar.push(this); } play() { LOG.audio.push(this.src.slice(0, 5)); return Promise.resolve(); } pause() { LOG.jeda++; } };
 window.addEventListener('keydown', (e) => LOG.keysAtWindow.push(e.key));   // Frappe's shortcut listener lives here
 </script>
 <script src="asisten.bundle.js"></script>

@@ -3,22 +3,21 @@ import { mount } from "./bpt_live/twin.js";
 import { mount as mount14 } from "./bpt_live/twin14.js";
 import { mount as mountCym } from "./bpt_live/twin_cym.js";
 import { mount as mountUjb } from "./bpt_live/twin_ujb.js";
-import { mountPeta } from "./bpt_live/peta.js";
+import { mountPeta, lipat } from "./bpt_live/peta.js";
 
 frappe.provide("bpt.live");
-// BPTs with a twin of their own, by BPT code: Sumedang's (tools/port_twin14.py, Jesse 2026-10-21) and Ciayu's from its drawing
-// (tools/port_twin_cym.py, 2026-11-03), Ujung Berung's static one from its scan (tools/port_twin_ujb.py, 2026-11-17); the rest get
-// the default (19-station) one
-const TWIN_SENDIRI = { SMD: mount14, CYM: mountCym, UJB: mountUjb };
+// BPTs with a twin of their own, by BPT code: Sumedang's (tools/port_twin14.py, Jesse 2026-10-21), PT CIAYUMAJAKUNING GAS's
+// (CMG) from Jesse's drawing of BPT Ciayu (tools/port_twin_cym.py, 2026-11-03), Ujung Berung's static one from its scan
+// (tools/port_twin_ujb.py, 2026-11-17); the rest get the default (19-station) one
+const TWIN_SENDIRI = { SMD: mount14, CMG: mountCym, UJB: mountUjb };
 // Pertamina's list of registered BPTs is Pertamina's view of its network: bpt.api.peta sends it only to its roles (and
 // System Managers; a MOR user only its MOR's rows), never in this bundle, which anyone can download (audit 2026-10-26)
 // Map copies (Jesse 2026-10-22): a registered BPT with coordinates and no records of its own is a site too, a copy of its
 // MOR's real BPT (the template) with the numbers scaled by a factor fixed per name (0.55-1.45) and the pass rate moved by up
 // to 0.6 points. No records: only the map and the twin know them (not the Asisten, Laporan or lists), and nothing in a
 // copy's twin links to the template's records. `maya` holds the template's name. A copy gets the default (19-station) twin, so
-// its template is a BPT on that twin (not in TWIN_SENDIRI), its MOR's if it has one (Jesse 2026-10-29); a MOR 3 user sees only
-// Sumedang and Ciayu, both on twins of their own, so the first of them is the template and its stations go on the default
-// twin by role (salin).
+// its template is a sample BPT (data_contoh) on that twin (not in TWIN_SENDIRI), its MOR's if it has one (Jesse 2026-10-29);
+// failing that one on a twin of its own, whose stations go on the default twin by role (salin).
 const acak = (nama) => [...nama].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261022) >>> 0;
 const faktor = (nama) => 0.55 + ((acak(nama) % 1000) / 1000) * 0.9;
 function skala(k = {}, nama) {
@@ -47,16 +46,20 @@ function kodeDari(nama, pakai) {
 	pakai.add(kode);
 	return kode;
 }
-// sites (bpt.api.peta) plus the copies a user with Pertamina's list may see: a Pertamina MOR user only its own MOR's
+// sites (bpt.api.peta) plus the copies a user with Pertamina's list may see: a Pertamina MOR user only its own MOR's.
+// The template is a sample BPT only (data_contoh): a real bengkel's numbers never appear under another name; with no
+// sample BPT there are no copies (Abel 2026-11-06)
 function denganSalinan(real, mor, terdaftar = []) {
-	const ada = new Set(real.map((s) => String(s.name).toUpperCase())), pakai = new Set(real.map((s) => s.kode));
+	const ada = new Set(real.map((s) => lipat(s.name))), pakai = new Set(real.map((s) => s.kode));
 	const salinan = terdaftar
-		.filter((t) => t.lat != null && t.lon != null && (!mor || t.mor === +mor) && !ada.has(t.nama.toUpperCase()))
+		.filter((t) => t.lat != null && t.lon != null && (!mor || t.mor === +mor) && !ada.has(lipat(t.nama)))
 		.flatMap((t) => {
-			const pola = real.find((s) => +s.mor === t.mor && !TWIN_SENDIRI[s.kode]) || real.find((s) => !TWIN_SENDIRI[s.kode])
-				|| real.find((s) => +s.mor === t.mor) || real[0];
+			// a sample BPT only (Abel: a real bengkel's figures never stand in for a copy's)
+			const contoh = real.filter((s) => s.data_contoh);
+			const pola = contoh.find((s) => +s.mor === t.mor && !TWIN_SENDIRI[s.kode]) || contoh.find((s) => !TWIN_SENDIRI[s.kode])
+				|| contoh.find((s) => +s.mor === t.mor) || contoh[0];
 			return pola ? [{ name: t.nama, kode: kodeDari(t.nama, pakai), area: t.kota, mor: t.mor, lintang: t.lat, bujur: t.lon,
-				date_label: pola.date_label, data_contoh: pola.data_contoh, kpis: skala(pola.kpis, t.nama), maya: pola.name }] : [];
+				date_label: pola.date_label, data_contoh: pola.data_contoh, otomasi: t.otomasi || "", kpis: skala(pola.kpis, t.nama), maya: pola.name }] : [];
 		});
 	return [...real, ...salinan];
 }
@@ -119,6 +122,40 @@ const AWAN_CSS = `:host{position:absolute;inset:0;pointer-events:none;overflow:h
 .aksi button:hover{background:#eef3fc;color:#0455b5}
 .aksi button[hidden]{display:none}
 .aksi svg{width:18px;height:18px}
+/* the copy's "Data per" badge, bottom-right; the warning class when the data is more than 10 minutes behind */
+.data-per{position:absolute;right:20px;bottom:20px;padding:6px 12px;border-radius:999px;background:#fff;color:#0f1b33;
+  font:600 12px var(--font-stack, Inter, system-ui, sans-serif);box-shadow:0 6px 24px rgba(20,40,90,.16),0 1px 3px rgba(20,40,90,.1);
+  pointer-events:none;transition:opacity .2s}
+.awan.tutup ~ .data-per,.awan.lewat ~ .data-per{opacity:0}
+.data-per.peringatan{background:#fff4e0;color:#8a4b00}
+/* a deactivated bengkel's twin (Plant Floor.bpt_nonaktif, Abel 2026-11-06): grey, above the "Data per" badge's place */
+.nonaktif{position:absolute;right:20px;bottom:64px;padding:6px 12px;border-radius:999px;background:#e8ebf0;color:#3d4a60;
+  font:700 12px var(--font-stack, Inter, system-ui, sans-serif);letter-spacing:.04em;box-shadow:0 6px 24px rgba(20,40,90,.16),0 1px 3px rgba(20,40,90,.1);
+  pointer-events:none;transition:opacity .2s}
+.awan.tutup ~ .nonaktif,.awan.lewat ~ .nonaktif{opacity:0}
+/* the weighing station's camera (bpt/kamera.py, Abel 2026-11-15): the newest panorama and what the AI read, bottom centre */
+.kamera{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(600px,calc(100% - 32px));background:#fff;color:#0f1b33;
+  border-radius:14px;box-shadow:0 10px 32px rgba(20,40,90,.2),0 1px 3px rgba(20,40,90,.1);pointer-events:auto;transition:opacity .2s;overflow:hidden}
+.awan.tutup ~ .kamera,.awan.lewat ~ .kamera{opacity:0}
+.kamera .kep{display:flex;align-items:center;gap:8px;padding:9px 14px;font-weight:700;font-size:12px;letter-spacing:.03em;cursor:pointer;user-select:none}
+.kamera .kep .titik{width:8px;height:8px;border-radius:50%;background:#e5322d;box-shadow:0 0 0 3px rgba(229,50,45,.18);animation:kdenyut 1.6s infinite}
+@keyframes kdenyut{50%{opacity:.35}}
+.kamera .kep .n{margin-left:auto;font-weight:600;color:#5d6b85}
+.kamera.lipat .isi{display:none}
+.kamera .gulir{overflow-x:auto;background:#1b2333;scrollbar-width:thin}
+.kamera .foto{display:block;width:100%;height:auto;cursor:zoom-in;border:0}
+.kamera .ket{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 14px 4px;align-items:center}
+.kamera .seri{font:700 18px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+.kamera .lbl{font-size:11px;color:#5d6b85}
+.kamera .chip{justify-self:end;padding:3px 10px;border-radius:999px;font-weight:700;font-size:12px}
+.kamera .chip.ok{background:#e3f6e8;color:#14743a}.kamera .chip.ng{background:#fde8e7;color:#b3261e}.kamera .bawah{display:flex;align-items:center;gap:6px;padding:6px 14px 12px}
+.kamera .thumb{width:64px;height:28px;object-fit:cover;border-radius:4px;border:2px solid transparent;cursor:pointer;background:#1b2333}
+.kamera .thumb.on{border-color:#0455b5}
+.kamera .buka{margin-left:auto;border:0;background:#eef3fc;color:#0455b5;border-radius:999px;padding:5px 12px;font-weight:600;font-size:12px;font-family:inherit;cursor:pointer}
+.kamera-besar{position:absolute;inset:0;background:rgba(10,16,30,.88);display:flex;flex-direction:column;justify-content:center;pointer-events:auto;cursor:zoom-out;z-index:5}
+.kamera-besar .gulir{overflow-x:auto;padding:0 16px}
+.kamera-besar img{display:block;width:100%;height:auto}
+.kamera-besar .t{color:#fff;text-align:center;padding:12px;font-weight:600}
 .kosong{position:absolute;inset:0;display:grid;place-items:center;color:#5d6b85;font-size:14px;pointer-events:auto;background:#eef2fa}`;
 const KEMBALI_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
 const PETA_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>';
@@ -220,11 +257,88 @@ bpt.live.halaman = (host) => {
 		d.textContent = t;
 		r.append(d);
 	};
+	// "Nonaktif" on a deactivated bengkel's twin (bpt.api.peta's `nonaktif`); twin.js is generated, so the badge is ours.
+	// A map copy never carries it: it is not that bengkel
+	const tandaNonaktif = (on) => {
+		r.querySelector(".nonaktif")?.remove();
+		if (!on) return;
+		const d = document.createElement("div");
+		d.className = "nonaktif";
+		d.textContent = "Nonaktif";
+		r.append(d);
+	};
+
+	// the weighing station's camera card (snapshot.kamera, bpt/kamera.py; station 12 on the default layout): the newest
+	// panorama large, the others as thumbnails.
+	// Every value through textContent; the image URL only from the snapshot (a private file Frappe serves to who may read
+	// the retest). Hidden until a BPT has a camera photo; kept folded or open across refreshes.
+	let kameraPilih = null, kameraLipat = false;
+	const kartuKamera = (daftar) => {
+		const ada = Array.isArray(daftar) && daftar.length;
+		let k = r.querySelector(".kamera");
+		if (!ada) return k?.remove();
+		if (!k) {
+			k = document.createElement("div");
+			k.className = "kamera";
+			k.innerHTML = `<div class="kep"><span class="titik"></span><span>KAMERA PENIMBANGAN · PERTA PAS</span><span class="n"></span></div>
+				<div class="isi"><div class="gulir" title="Klik untuk memperbesar"><img class="foto" alt="Foto panorama tabung"></div><div class="ket"><div><div class="lbl">No. Seri (AI Kamera)</div><div class="seri"></div></div>
+				<span class="chip"></span><div class="lbl prod"></div></div><div class="bawah"><span class="thumbs"></span>
+				<button type="button" class="buka">Buka retest</button></div></div>`;
+			k.querySelector(".kep").onclick = () => k.classList.toggle("lipat", (kameraLipat = !kameraLipat));
+			r.append(k);
+		}
+		k.classList.toggle("lipat", kameraLipat);
+		if (!daftar.some((x) => x.name === kameraPilih)) kameraPilih = daftar[0].name;
+		const tulis = () => {
+			const x = daftar.find((d) => d.name === kameraPilih) || daftar[0];
+			k.querySelector(".n").textContent = `${daftar.length} foto terakhir`;
+			const img = k.querySelector(".foto");
+			if (img.getAttribute("src") !== x.foto_kamera) img.src = x.foto_kamera;
+			img.onclick = () => {
+				const b = document.createElement("div");
+				b.className = "kamera-besar";
+				b.innerHTML = `<div class="gulir"><img alt="Foto panorama tabung"></div><div class="t"></div>`;
+				b.querySelector("img").src = x.foto_kamera;
+				b.querySelector(".t").textContent = `${x.tabung} · No. Seri (AI Kamera) ${x.kamera_no_seri || "-"} · klik untuk menutup`;
+				b.onclick = () => b.remove();
+				r.append(b);
+			};
+			k.querySelector(".seri").textContent = x.kamera_no_seri || "tidak terbaca";
+			const chip = k.querySelector(".chip");
+			chip.textContent = x.kamera_status || "-";
+			chip.className = "chip " + (x.kamera_status === "OK" ? "ok" : "ng");
+			const yakin = x.kamera_yakin != null ? ` · yakin ${Math.round(x.kamera_yakin)}%` : "";
+			k.querySelector(".prod").textContent = `Produksi: ${x.kamera_produksi || "-"}${yakin} · ${x.tabung} · ${String(x.waktu_baca || "").slice(11, 16)}`;
+			k.querySelector(".buka").onclick = () => frappe.set_route("Form", "Retest Tabung", x.name);
+			const th = k.querySelector(".thumbs");
+			th.replaceChildren(
+				...daftar.slice(0, 6).map((d) => {
+					const t = document.createElement("img");
+					t.className = "thumb" + (d.name === x.name ? " on" : "");
+					t.alt = d.tabung;
+					t.title = `${d.tabung} · ${d.kamera_no_seri || "-"}`;
+					t.src = d.foto_kamera;
+					t.onclick = () => ((kameraPilih = d.name), tulis());
+					return t;
+				})
+			);
+		};
+		tulis();
+	};
 
 	// only BPTs this user may read (bpt.api.peta); a link or a move to another one stays where it is, without the server's 403
 	const boleh = (pf) => sites.some((s) => s.name === pf);
 	// show_alert renders HTML, and pf may come from the URL (?plant_floor=)
 	const tolak = (pf) => frappe.show_alert({ message: `BPT tidak ditemukan: ${frappe.utils.escape_html(String(pf))}`, indicator: "orange" });
+
+	// the open BPT rides in the URL (?plant_floor=, read back by tampil), so a refresh lands on it again instead of the
+	// map (Abel 2026-11-10); the map takes it off
+	const simpanUrl = (pf) => {
+		const u = new URL(location.href);
+		if (pf) u.searchParams.set("plant_floor", pf);
+		else u.searchParams.delete("plant_floor");
+		history.replaceState(history.state, "", u);
+	};
 
 	// one BPT at a time: dispose the old twin before mounting the next, so contexts never pile up
 	async function masuk(pf) {
@@ -259,7 +373,12 @@ bpt.live.halaman = (host) => {
 			twin = ((!salinan && TWIN_SENDIRI[snapshot.plant.kode]) || mount)(host, { ...opsi, snapshot, seed, onPeta: sites.length >= 2 ? keMap : undefined });   // its own intro is the dive from high above
 			twin.pause();     // ...held under the logo, so the dive in starts the moment the logo goes
 			geser();
+			tandaNonaktif(!salinan && !!sites.find((s) => s.name === pf)?.nonaktif);
+			kameraPilih = null;
+			kartuKamera(salinan ? null : snapshot.kamera);   // a map copy is not that BPT: no photos
 			aktif = last = snapshot.plant.name;
+			simpanUrl(pf);
+			dulukan(sumberAktif());
 			tampilTombol();
 		} finally {
 			busy = false;     // free as soon as the clouds start to part: a tap during the reveal counts
@@ -280,6 +399,10 @@ bpt.live.halaman = (host) => {
 			twin.dispose();
 			twin = null;
 			aktif = null;
+			simpanUrl(null);
+			tandaNonaktif(false);
+			kartuKamera(null);
+			r.querySelector(".kamera-besar")?.remove();
 			host.style.display = "none";
 			petaHost.style.display = "";
 			kembali.classList.add("gelap");
@@ -306,26 +429,110 @@ bpt.live.halaman = (host) => {
 		await buka(petaHost);
 	}
 
+	// "Data per HH:MM" badge, on the on-prem copy only (bpt.api.status_salinan answers null elsewhere). Polled every
+	// 60 s while the page shows; leaving it (jeda) clears the interval and removes the badge, so coming back never stacks
+	// intervals. A failed poll is silent (no dialog on a kept screen): the badge stays as it was, or never appears.
+	let lencana = null, denyut = null, putaran = 0;  // putaran: a poll answering after jeda() is ignored
+	const pasangLencana = (d) => {
+		if (!d || typeof d !== "object") return lencana?.remove(), (lencana = null);
+		if (!lencana) {
+			lencana = document.createElement("div");
+			r.append(lencana);
+		}
+		const tunda = d.jeda_menit > 10;
+		lencana.className = "data-per" + (tunda || !d.data_per ? " peringatan" : "");
+		lencana.textContent = !d.data_per ? "Data belum tersedia" : tunda ? `Data tertunda · Data per ${d.data_per}` : `Data per ${d.data_per}`;
+	};
+	const segarLencana = () => {
+		const ini = putaran;
+		frappe.call({ method: "bpt.api.status_salinan", type: "GET", silent: true, freeze: false, callback: (x) => ini === putaran && denyut && pasangLencana(x?.message), error: () => {} });
+	};
+	const mulaiLencana = () => {
+		if (denyut) return;
+		denyut = setInterval(segarLencana, 60000);
+		segarLencana();
+	};
+	const hentiLencana = () => {
+		putaran++;
+		clearInterval(denyut);
+		denyut = null;
+		lencana?.remove();
+		lencana = null;
+	};
+
 	// live refresh: bpt publishes "bpt_twin" to a plant floor's room after every relevant commit
+	// a map copy has no room of its own: it follows its template's (`maya`), refetched and scaled like on entry, so every
+	// BPT on the map counts up while Mesin Demo runs, not only the sample ones (Abel 2026-11-10, on PT RAKKA ABADI JAYA)
+	const salinanAktif = () => sites.find((s) => s.name === aktif && s.maya);
+	const sumberAktif = () => salinanAktif()?.maya || aktif;
 	const segarTwin = frappe.utils.debounce(() => {
-		const pf = aktif;
-		if (pf) frappe.xcall("bpt.api.twin_snapshot", { plant_floor: pf }, "GET").then((s) => pf === aktif && twin?.update(s));
+		const pf = aktif, salinan = salinanAktif();
+		if (pf)
+			frappe.xcall("bpt.api.twin_snapshot", { plant_floor: salinan ? salinan.maya : pf }, "GET")
+				.then((s) => pf === aktif && (twin?.update(salinan ? salin(s, salinan) : s), kartuKamera(salinan ? null : s.kamera)));
 	}, 400);
-	const segarPeta = frappe.utils.debounce(
-		() => frappe.xcall("bpt.api.peta", {}, "GET").then((d) => ((sites = denganSalinan(d.sites || [], mor, terdaftar)), peta?.update(sites))),
-		400
-	);
+	// the map hears every BPT: Mesin Demo's "Semua" sends ~2 events a second, which a debounce would either follow with
+	// ~2 api.peta calls a second or (longer) never fire at all; so at most one refetch every 3 s
+	let petaNanti = null;
+	const segarPeta = () => {
+		if (petaNanti) return;
+		petaNanti = setTimeout(() => {
+			petaNanti = null;
+			frappe.xcall("bpt.api.peta", {}, "GET").then((d) => ((sites = denganSalinan(d.sites || [], mor, terdaftar)), peta?.update(sites)));
+		}, 3000);
+	};
 	frappe.realtime.on("bpt_twin", (m) => {
 		if (!m) return;
-		if (twin && m.plant_floor === aktif) segarTwin();
+		if (twin && m.plant_floor === sumberAktif()) segarTwin();
 		else if (!twin && peta) segarPeta();
 	});
-	// every visible BPT's room once (not the copies': no Plant Floor); subscribe calls are throttled (1/s), so each goes out
-	// twice, 1.1 s apart
-	const langganan = () =>
-		sites.filter((s) => !s.maya).forEach((s, i) =>
-			[0, 1].forEach((n) => setTimeout(() => frappe.realtime.doc_subscribe("Plant Floor", s.name), (2 * i + n) * 1100))
-		);
+	// every visible BPT's room (not the copies': no Plant Floor). Frappe drops a doc_subscribe within 1 s of the last one,
+	// so they go out one per 1.1 s from a queue, the open BPT first: with 32 BPTs a fixed order reached the open one
+	// only after up to 70 s and its twin never counted up meanwhile (Abel 2026-11-10). A dropped call is simply sent
+	// again on the next tick (open_docs holds only the rooms really joined)
+	let antri = [], pompa = null;
+	const masukRoom = (n) => frappe.realtime.open_docs?.has(`Plant Floor:${n}`);
+	const jalanAntri = () => {
+		if (pompa) return;
+		const tick = () => {
+			antri = antri.filter((n) => !masukRoom(n));
+			if (!antri.length) return clearInterval(pompa), (pompa = null);
+			frappe.realtime.doc_subscribe("Plant Floor", antri[0]);
+		};
+		pompa = setInterval(tick, 1100);
+		tick();
+	};
+	const dulukan = (pf) => {
+		if (!pf || masukRoom(pf) || !sites.some((s) => s.name === pf && !s.maya)) return;
+		antri = [pf, ...antri.filter((n) => n !== pf)];
+		jalanAntri();
+	};
+	const langganan = (dulu) => {
+		antri = sites.filter((s) => !s.maya).map((s) => s.name);
+		jalanAntri();
+		dulukan(dulu);
+	};
+	// a reconnect (socket.io restart, sleep, network blip) gives a new socket with no rooms, while Frappe's open_docs still
+	// says subscribed and skips doc_subscribe: the twin stopped updating until a refresh (Abel 2026-11-06). So on every
+	// reconnect forget our rooms, join them again and refetch what changed meanwhile
+	// (the first connect too: joining a room twice is harmless)
+	frappe.realtime.on("connect", () => {
+		sites.filter((s) => !s.maya).forEach((s) => frappe.realtime.open_docs?.delete(`Plant Floor:${s.name}`));
+		langganan(aktif);
+		if (twin) segarTwin();
+		else if (peta) segarPeta();
+	});
+	// socket.io never retries a connect its server refused, and Frappe's realtime refuses one whenever its auth fetch to the
+	// web server fails (a busy dev server: "Unauthorized: TypeError: fetch failed"), so the page stayed dead until a refresh
+	let ulang = null;
+	frappe.realtime.on("connect_error", () => {
+		if (ulang) return;
+		ulang = setTimeout(() => {
+			ulang = null;
+			const s = frappe.realtime.socket;
+			if (s && !s.connected) s.connect();
+		}, 10000);
+	});
 
 	// Asisten's map moves: {aksi: "peta"} the home level (Indonesia or a MOR user's region), {aksi: "mor", mor} into a MOR
 	async function gerakPeta({ aksi, mor: m }) {
@@ -375,6 +582,7 @@ bpt.live.halaman = (host) => {
 	return {
 		tampil(ro) {
 			bpt.live.twin = proxy;
+			mulaiLencana();
 			const pf = ro?.plant_floor;
 			if (!siap) {
 				// the first view loads under the same mark as a dive into a BPT (Jesse 2026-10-22); masuk and petaAwal open it
@@ -383,7 +591,7 @@ bpt.live.halaman = (host) => {
 					mor = d.mor || null;
 					terdaftar = d.terdaftar || [];
 					sites = denganSalinan(d.sites || [], mor, terdaftar);
-					langganan();
+					langganan(pf);
 					if (pf && boleh(pf)) return masuk(pf);
 					if (pf) tolak(pf);          // a link to someone else's BPT: their own view instead, not a blank page
 					if (sites.length >= 2) return petaAwal();
@@ -401,6 +609,7 @@ bpt.live.halaman = (host) => {
 			});
 		},
 		jeda() {
+			hentiLencana();
 			twin?.pause();
 			peta?.pause();
 		},
