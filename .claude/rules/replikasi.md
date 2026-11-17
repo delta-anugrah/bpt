@@ -713,7 +713,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   PC makes its own account and key at `aktivasi`) and cut by `perangkat.cabut`; there is no key rotation on the cloud
   (`ganti_kunci` and the key-only machine helpers are gone): a replacement is Cabut plus a new PC;
   `aktifkan(company, aktif)` sets `Plant Floor.bpt_nonaktif`
-  (permlevel 1, replicated, `skema` `field`) through the document: 0 disables the enabled owners, operators and
+  (permlevel 1, replicated, `skema` `field`) through the document: 0 disables the enabled owners, operators (SPBE roles of `peran.TERCAKUP` too) and
   PC BPT accounts (found by `User.bpt_mesin_bpt`; a SPBE PC follows no bengkel, only Cabut stops it), marks them
   `User.bpt_nonaktif_bengkel`, ends their sessions and
   clears its PCs' waiting activation codes, 1 brings back only the marked owners and
@@ -745,7 +745,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     user has a `bpt_perangkat_ip` entry, `X-BPT-Gerbang-Perangkat` (nginx's `perangkat.<domain>` block overwrites it)
     must equal it (`hmac.compare_digest`; not a string of 32+ fails closed); then, with an entry, `X-BPT-IP` inside it
     (a malformed list fails closed for every PC). Refusals `pc:<alasan>` (bukan-token, sumber-auth, sesi,
-    bentuk-token, kunci-lain, mode, peran, metode, ip-config, gerbang-config, gerbang, ip-rusak, ip) go through
+    bentuk-token, kunci-lain, mode, peran, metode, konfig-lama: a leftover pre-rename `bpt_mesin_ip` or `bpt_mesin_gerbang`,
+    `auth.KONFIG_LAMA`, checked before the IP list and secret, ip-config, gerbang-config, gerbang, ip-rusak, ip) go through
     `replikasi.tolak_terbatas` (one audit line per user and full reason per minute, `ditahan` on the next).
     `blokir.tolak` refuses a `Frappe-Authorization-Source` other than User for everyone.
   - **Retest core** (`retest.py`, no HTTP door; used by Retest Demo and `kamera.py`): `periksa_retest(r, plant_floor)`

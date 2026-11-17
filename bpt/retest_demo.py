@@ -26,7 +26,7 @@ DURASI = {"30 menit": 30, "60 menit": 60, "120 menit": 120, "180 menit": 180}
 DURASI_MENIT = (10, 720)
 KUNCI = "bpt_mesin_demo_jalan"  # one minute at a time: the job id and a Redis lock (a run takes ~56 s)
 # "Semua BPT contoh" (Abel 2026-11-09: every BPT moves on the map, one tick to switch it on): a fixed rate per BPT,
-# one every 10 s each (Abel 2026-11-10; 33 BPTs: 198 a minute, a few s of work a run; ~5 KB of database per retest, ~60 MB an hour)
+# one every 10 s each (Abel 2026-11-10; 34 BPTs: 204 a minute, a few s of work a run; ~5 KB of database per retest, ~60 MB an hour)
 SEMUA_PER_BPT = 6
 SAH = peran.BPT | {"bpt_data_contoh": 1, "bpt_nonaktif": 0}  # an SPBE has no retests
 

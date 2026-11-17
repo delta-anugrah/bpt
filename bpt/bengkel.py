@@ -623,7 +623,8 @@ def aktifkan(company, aktif) -> None:
 				d.set(FIELD_NONAKTIF, 1)
 			elif aktif and d.get(FIELD_NONAKTIF):
 				roles = _peran_kunci(u)
-				if peran.PEMILIK in roles or peran.OPERATOR not in roles:  # owners and machines, never operators
+				# owners (BPT or SPBE) and PCs come back, never operators of either kind
+				if roles & set(peran.PEMILIK_SEMUA) or not roles & {peran.OPERATOR, peran.OPERATOR_SPBE}:
 					d.enabled = 1
 				d.set(FIELD_NONAKTIF, 0)
 			else:

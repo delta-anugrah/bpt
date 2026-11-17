@@ -87,12 +87,12 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   Paket Max.
 - **Deactivate.** `aktifkan(company, aktif)` sets `Plant Floor.bpt_nonaktif` (Check, permlevel 1, read only,
   replicated; set by this method only) on each of the company's BPTs through the document (the change log records it,
-  the copy shows the marker). 0: the enabled owners, operators and PC BPT accounts (found by `User.bpt_mesin_bpt`; a SPBE PC's is empty, so
+  the copy shows the marker). 0: the enabled owners, operators (the SPBE roles of `peran.TERCAKUP` too) and PC BPT accounts (found by `User.bpt_mesin_bpt`; a SPBE PC's is empty, so
   a SPBE PC follows no bengkel and only Cabut stops it) are disabled (never Administrator or a System Manager), marked `User.bpt_nonaktif_bengkel` (Check, permlevel 1, hidden, read only, no_copy; `setup.py`), and
   their sessions ended (`akun._akhiri_sesi`, before and after the saves), and the waiting activation codes of its PCs
   are cleared (a code made before Nonaktifkan would else activate later: it answers the bad-code 403 anyway). 1: only
-  the marked owners and PC BPT accounts come
-  back; a marked operator stays off for the owner to switch on; every mark is cleared. So an owner or PC disabled
+  the marked owners (BPT or SPBE) and PC BPT accounts come
+  back; a marked operator (BPT or SPBE) stays off for the owner to switch on; every mark is cleared. So an owner or PC disabled
   on purpose before (a departed owner, a leaked key, a Cabut PC: `perangkat.cabut` clears its mark) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
   is locked first (`buat_pemilik` and `akun_pemilik.simpan_user` take it too, then read `bpt_nonaktif` with a locking
   read), the targets and their roles are locking reads (`SQL_AKUN_COMPANY`, `SQL_PC_BPT`, `SQL_PERAN_KUNCI`; an
