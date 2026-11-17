@@ -1,13 +1,13 @@
 #!/bin/bash
-# Negative and header checks for the device host mesin.<domain> (nginx, integrasi-lokasi Phase 1, Task 1.2c).
+# Negative and header checks for the device host perangkat.<domain> (nginx, integrasi-lokasi Phase 1, Task 1.2c).
 # Phase 1 runs against nginx's internal echo upstream only (`tools/nginx_lokal.sh naik <ca folder> --gema --perangkat
 # <device ca folder>`); Phase 2 extends it for the real flow.
 #
-# Usage: tools/uji_gerbang_mesin.sh <base-url> <ca folder> <device ca folder> [--tanpa-batas]
+# Usage: tools/uji_gerbang_perangkat.sh <base-url> <ca folder> <device ca folder> [--tanpa-batas]
 #   <base-url>        the device host, e.g. https://127.0.0.1:8445 (sent as `localhost`, the server certificate's name)
 #   <ca folder>       a tools/ca_replikasi.sh folder: ca.crt (trusts the server certificate) and klien-onprem.* (a
 #                     certificate of ANOTHER CA, which the device host must refuse)
-#   <device ca folder> a tools/ca_perangkat.sh folder with `turunan` and `uji` made, and gerbang_mesin
+#   <device ca folder> a tools/ca_perangkat.sh folder with `turunan` and `uji` made, and gerbang_perangkat
 #   --tanpa-batas     skip the two rate-limit checks (12 and 60 parallel requests)
 # Run it at most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 2 of them.
 # One line per check (`ok` or `GAGAL` and what); exit 1 on any failure, 2 on a usage error. Never prints the secret.
@@ -62,13 +62,13 @@ bersih() {
 trap bersih EXIT
 
 M=/api/method/
-EMPAT=(bpt.mesin.kirim bpt.spbe.kirim bpt.perangkat.lapor bpt.perangkat.perpanjang)
+TIGA=(bpt.spbe.kirim bpt.perangkat.lapor bpt.perangkat.perpanjang)
 AKTIVASI=${M}bpt.perangkat.aktivasi
 SAH=(--cert "$P/klien-uji.crt" --key "$P/klien-uji.key")
 GAGAL=0
 KODE=000
 KELUAR=0
-g_gerbang="" g_ip="" g_xff="" g_auth="" g_uri="" g_sert="" g_mesin=""
+g_gerbang="" g_ip="" g_xff="" g_auth="" g_uri="" g_sert="" g_perangkat=""
 
 ok() { printf 'ok     %s\n' "$1"; }
 gagal() {
@@ -98,7 +98,7 @@ sama() {
 	if [ "$3" = "$2" ]; then
 		ok "$1: $4"
 	elif [ "${5:-}" = rahasia ]; then
-		gagal "$1: bukan rahasia gerbang mesin"
+		gagal "$1: bukan rahasia gerbang perangkat"
 	else
 		gagal "$1: harap '$2', dapat '$3'"
 	fi
@@ -106,13 +106,13 @@ sama() {
 
 # baca_gema: the echo's seven fields of the last answer
 baca_gema() {
-	g_gerbang="" g_ip="" g_xff="" g_auth="" g_uri="" g_sert="" g_mesin=""
+	g_gerbang="" g_ip="" g_xff="" g_auth="" g_uri="" g_sert="" g_perangkat=""
 	# seven fields = six separators; any other body is not the echo, so no field is read from it
 	if [ "$(tr -cd '|' <"$BADAN" | wc -c | tr -d ' ')" != 6 ]; then
 		gagal "gema: badan jawaban bukan tujuh kolom (curl $KELUAR, status $KODE)"
 		return 0
 	fi
-	IFS='|' read -r g_gerbang g_ip g_xff g_auth g_uri g_sert g_mesin <"$BADAN" || true
+	IFS='|' read -r g_gerbang g_ip g_xff g_auth g_uri g_sert g_perangkat <"$BADAN" || true
 }
 
 # ip_bukan_palsu <check>: X-BPT-IP is the TCP peer, never the forged address
@@ -131,9 +131,9 @@ if [ "$KELUAR" = 6 ] || [ "$KELUAR" = 7 ] || [ "$KELUAR" = 28 ]; then
 	exit 1
 fi
 # made by `nginx_lokal.sh naik --perangkat`, so only a running host proves it exists
-[ -f "$PER/gerbang_mesin" ] || { echo "Berkas tidak ada: $PER/gerbang_mesin (dibuat oleh tools/nginx_lokal.sh naik --perangkat)" >&2; exit 2; }
-RAHASIA=$(tr -d ' \n' <"$PER/gerbang_mesin")
-[[ $RAHASIA =~ ^[0-9a-f]{48}$ ]] || { echo "$PER/gerbang_mesin harus berisi 48 hex huruf kecil" >&2; exit 2; }
+[ -f "$PER/gerbang_perangkat" ] || { echo "Berkas tidak ada: $PER/gerbang_perangkat (dibuat oleh tools/nginx_lokal.sh naik --perangkat)" >&2; exit 2; }
+RAHASIA=$(tr -d ' \n' <"$PER/gerbang_perangkat")
+[[ $RAHASIA =~ ^[0-9a-f]{48}$ ]] || { echo "$PER/gerbang_perangkat harus berisi 48 hex huruf kecil" >&2; exit 2; }
 
 # --- aktivasi-lolos: the one method open without a certificate ---
 baca_gema
@@ -142,19 +142,19 @@ if [ "$KODE" != 200 ]; then
 else
 	sama "aktivasi-lolos request_uri" "$AKTIVASI" "$g_uri" "$g_uri"
 	sama "aktivasi-lolos sertifikat" 0 "$g_sert" "tidak ada"
-	sama "aktivasi-lolos X-BPT-Gerbang-Mesin" "$RAHASIA" "$g_mesin" "rahasia gerbang mesin" rahasia
+	sama "aktivasi-lolos X-BPT-Gerbang-Perangkat" "$RAHASIA" "$g_perangkat" "rahasia gerbang perangkat" rahasia
 	sama "aktivasi-lolos X-BPT-Gerbang" "" "$g_gerbang" "kosong"
 	sama "aktivasi-lolos X-Forwarded-For" "" "$g_xff" "kosong"
 fi
 
-# --- tanpa-sertifikat: the four device methods need one ---
-for m in "${EMPAT[@]}"; do
+# --- tanpa-sertifikat: the three device methods need one ---
+for m in "${TIGA[@]}"; do
 	minta -X POST -d "" "$BASE$M$m"
 	harap "tanpa-sertifikat $m" 403
 done
 
 # --- sertifikat-lolos ---
-for m in "${EMPAT[@]}"; do
+for m in "${TIGA[@]}"; do
 	minta -X POST -d "" "${SAH[@]}" -H 'Authorization: token a:b' "$BASE$M$m"
 	baca_gema
 	if [ "$KODE" != 200 ]; then
@@ -163,31 +163,31 @@ for m in "${EMPAT[@]}"; do
 		sama "sertifikat-lolos $m request_uri" "$M$m" "$g_uri" "$g_uri"
 		sama "sertifikat-lolos $m sertifikat" 1 "$g_sert" "ada"
 		sama "sertifikat-lolos $m Authorization" "token a:b" "$g_auth" "diteruskan"
-		sama "sertifikat-lolos $m X-BPT-Gerbang-Mesin" "$RAHASIA" "$g_mesin" "rahasia gerbang mesin" rahasia
+		sama "sertifikat-lolos $m X-BPT-Gerbang-Perangkat" "$RAHASIA" "$g_perangkat" "rahasia gerbang perangkat" rahasia
 	fi
 done
 
 # --- timpa: forged headers are overwritten or emptied ---
-minta -X POST -d "" -H 'X-BPT-Sertifikat: palsu' -H 'X-BPT-Gerbang-Mesin: palsu' -H 'X-BPT-IP: 1.2.3.4' \
+minta -X POST -d "" -H 'X-BPT-Sertifikat: palsu' -H 'X-BPT-Gerbang-Perangkat: palsu' -H 'X-BPT-IP: 1.2.3.4' \
 	-H 'X-BPT-Gerbang: palsu' -H 'X-Forwarded-For: 1.2.3.4' "$BASE$AKTIVASI"
 baca_gema
 if [ "$KODE" != 200 ]; then
 	gagal "timpa aktivasi: harap 200, dapat $KODE (curl $KELUAR)"
 else
 	sama "timpa aktivasi sertifikat" 0 "$g_sert" "dikosongkan (tanpa sertifikat)"
-	sama "timpa aktivasi X-BPT-Gerbang-Mesin" "$RAHASIA" "$g_mesin" "rahasia gerbang mesin" rahasia
+	sama "timpa aktivasi X-BPT-Gerbang-Perangkat" "$RAHASIA" "$g_perangkat" "rahasia gerbang perangkat" rahasia
 	ip_bukan_palsu "timpa aktivasi"
 	sama "timpa aktivasi X-BPT-Gerbang" "" "$g_gerbang" "kosong"
 	sama "timpa aktivasi X-Forwarded-For" "" "$g_xff" "kosong"
 fi
-minta -X POST -d "" "${SAH[@]}" -H 'X-BPT-Sertifikat: palsu' -H 'X-BPT-Gerbang-Mesin: palsu' \
+minta -X POST -d "" "${SAH[@]}" -H 'X-BPT-Sertifikat: palsu' -H 'X-BPT-Gerbang-Perangkat: palsu' \
 	-H 'X-BPT-IP: 1.2.3.4' -H 'X-BPT-Gerbang: palsu' -H 'X-Forwarded-For: 1.2.3.4' "$BASE${M}bpt.spbe.kirim"
 baca_gema
 if [ "$KODE" != 200 ]; then
 	gagal "timpa spbe.kirim: harap 200, dapat $KODE (curl $KELUAR)"
 else
 	sama "timpa spbe.kirim sertifikat" 1 "$g_sert" "sertifikat asli"
-	sama "timpa spbe.kirim X-BPT-Gerbang-Mesin" "$RAHASIA" "$g_mesin" "rahasia gerbang mesin" rahasia
+	sama "timpa spbe.kirim X-BPT-Gerbang-Perangkat" "$RAHASIA" "$g_perangkat" "rahasia gerbang perangkat" rahasia
 	ip_bukan_palsu "timpa spbe.kirim"
 	sama "timpa spbe.kirim X-BPT-Gerbang" "" "$g_gerbang" "kosong"
 	sama "timpa spbe.kirim X-Forwarded-For" "" "$g_xff" "kosong"
@@ -196,53 +196,53 @@ fi
 # --- a presented certificate that fails: 400 on every path, aktivasi included ---
 minta -X POST -d "" --cert "$P/liar/klien-liar.crt" --key "$P/liar/klien-liar.key" "$BASE$AKTIVASI"
 harap "ca-liar aktivasi" 400
-minta -X POST -d "" --cert "$P/liar/klien-liar.crt" --key "$P/liar/klien-liar.key" "$BASE${M}bpt.mesin.kirim"
-harap "ca-liar kirim" 400
+minta -X POST -d "" --cert "$P/liar/klien-liar.crt" --key "$P/liar/klien-liar.key" "$BASE${M}bpt.perangkat.lapor"
+harap "ca-liar lapor" 400
 minta -X POST -d "" --cert "$P/klien-kedaluwarsa.crt" --key "$P/klien-kedaluwarsa.key" "$BASE$AKTIVASI"
 harap "kedaluwarsa aktivasi" 400
-minta -X POST -d "" --cert "$P/klien-dicabut.crt" --key "$P/klien-dicabut.key" "$BASE${M}bpt.mesin.kirim"
-harap "dicabut kirim" 400
-minta -X POST -d "" --cert "$CA/klien-onprem.crt" --key "$CA/klien-onprem.key" "$BASE${M}bpt.mesin.kirim"
-harap "replikasi-ca kirim (sertifikat CA replikasi)" 400
+minta -X POST -d "" --cert "$P/klien-dicabut.crt" --key "$P/klien-dicabut.key" "$BASE${M}bpt.perangkat.lapor"
+harap "dicabut lapor" 400
+minta -X POST -d "" --cert "$CA/klien-onprem.crt" --key "$CA/klien-onprem.key" "$BASE${M}bpt.perangkat.lapor"
+harap "replikasi-ca lapor (sertifikat CA replikasi)" 400
 
 # --- tls12 ---
-minta -X POST -d "" "${SAH[@]}" --tls-max 1.2 "$BASE${M}bpt.mesin.kirim"
+minta -X POST -d "" "${SAH[@]}" --tls-max 1.2 "$BASE${M}bpt.perangkat.lapor"
 if [ "$KELUAR" = 35 ]; then
 	ok "tls12: jabat tangan ditolak (curl 35)"
 else
 	gagal "tls12: harap jabat tangan gagal (curl 35), dapat curl $KELUAR status $KODE"
 fi
 
-# --- jalur: anything but the five exact paths is 404 ---
-for jalur in /api/method/ping /login "${M}bpt.mesin.kirimx" "${M}bpt.mesin.kirim/" \
-	"${M}bpt.mesin.%6birim%2f..%2fping" /api/v2/method/bpt.mesin.kirim "${M}bpt.replikasi.sumber.tarik" \
-	"${M}bpt.perangkat.aktivasi/../../ping"; do
+# --- jalur: anything but the four exact paths is 404 ---
+for jalur in /api/method/ping /login "${M}bpt.perangkat.laporx" "${M}bpt.perangkat.lapor/" \
+	"${M}bpt.perangkat.%6capor%2f..%2fping" /api/v2/method/bpt.perangkat.lapor "${M}bpt.replikasi.sumber.tarik" \
+	"${M}bpt.perangkat.aktivasi/../../ping" "${M}bpt.mesin.kirim"; do  # the last: the removed retest path
 	minta -X POST -d "" "${SAH[@]}" --path-as-is "$BASE$jalur"
 	harap "jalur $jalur" 404
 done
 
 # --- encoded: nginx matches the decoded path and proxies the fixed one ---
-minta -X POST -d "" "${SAH[@]}" "$BASE${M}bpt.mesin.%6birim"
+minta -X POST -d "" "${SAH[@]}" "$BASE${M}bpt.perangkat.%6capor"
 baca_gema
-sama "encoded %6birim" "200 ${M}bpt.mesin.kirim" "$KODE $g_uri" "200, jalur tetap diteruskan"
+sama "encoded %6capor" "200 ${M}bpt.perangkat.lapor" "$KODE $g_uri" "200, jalur tetap diteruskan"
 
 # --- kueri: a cmd or sid field in any case or percent-encoding ---
 for kueri in "cmd=ping" "versi=1&sid=x" "%63md=x"; do
-	minta -X POST -d "" "${SAH[@]}" "$BASE${M}bpt.mesin.kirim?$kueri"
-	harap "kueri kirim?$kueri" 404
+	minta -X POST -d "" "${SAH[@]}" "$BASE${M}bpt.perangkat.lapor?$kueri"
+	harap "kueri lapor?$kueri" 404
 done
 minta -X POST -d "" "$BASE$AKTIVASI?C%6DD=ping"
 harap "kueri aktivasi?C%6DD=ping" 404
 
 # --- metode: POST only ---
 for metode in GET PUT; do
-	minta -X "$metode" "${SAH[@]}" "$BASE${M}bpt.mesin.kirim"
-	harap "metode $metode kirim" 403
+	minta -X "$metode" "${SAH[@]}" "$BASE${M}bpt.perangkat.lapor"
+	harap "metode $metode lapor" 403
 done
 
 # --- badan ---
 head -c 2097152 /dev/zero >"$BESAR"
-minta -X POST "${SAH[@]}" -H 'Content-Type: application/octet-stream' --data-binary "@$BESAR" "$BASE${M}bpt.mesin.kirim"
+minta -X POST "${SAH[@]}" -H 'Content-Type: application/octet-stream' --data-binary "@$BESAR" "$BASE${M}bpt.perangkat.lapor"
 harap "badan 2 MB" 413
 
 # --- rate limits, last: they leave the IP throttled for a while ---
@@ -266,7 +266,7 @@ if [ "$TANPA_BATAS" = 0 ]; then
 	else
 		gagal "batas-aktivasi: tidak ada 429 dari 12 permintaan paralel (curl $KELUAR)"
 	fi
-	paralel 60 "$BASE${M}bpt.mesin.kirim" "${SAH[@]}"
+	paralel 60 "$BASE${M}bpt.perangkat.lapor" "${SAH[@]}"
 	if [ "$n429" -ge 1 ]; then
 		ok "batas: $n429 dari 60 permintaan paralel dapat 429"
 	else
@@ -275,8 +275,8 @@ if [ "$TANPA_BATAS" = 0 ]; then
 fi
 
 if [ "$GAGAL" = 0 ]; then
-	echo "uji_gerbang_mesin: semua lulus"
+	echo "uji_gerbang_perangkat: semua lulus"
 	exit 0
 fi
-echo "uji_gerbang_mesin: $GAGAL gagal"
+echo "uji_gerbang_perangkat: $GAGAL gagal"
 exit 1

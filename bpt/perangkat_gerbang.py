@@ -1,13 +1,13 @@
-"""Layer 0 of the device host `mesin.<domain>` (integrasi-lokasi plan Phase 1, Task 1.2), the twin of the replication
-gate's `sumber.saring_gerbang` (`.claude/rules/replikasi.md`, Endpoint guard), keyed on `X-BPT-Gerbang-Mesin`.
+"""Layer 0 of the device host `perangkat.<domain>` (integrasi-lokasi plan Phase 1, Task 1.2), the twin of the replication
+gate's `sumber.saring_gerbang` (`.claude/rules/replikasi.md`, Endpoint guard), keyed on `X-BPT-Gerbang-Perangkat`.
 
 Why it exists: nginx's device block pins the path (`location =` for exactly `METODE`) and the query, but it cannot see
 a body, and Frappe dispatches on a `cmd` field (query or body) and resumes a `sid` field before it looks at the path.
 So an allowed device path could run any allow_guest method as Guest, or any whitelisted method as a Desk user, and
 `bpt.perangkat.aktivasi` is itself allow_guest and open without a client certificate. This hook (before_request, right
-after `sumber.saring_gerbang`) judges a request that carries `X-BPT-Gerbang-Mesin`, uses one of `JALUR`, or runs a
+after `sumber.saring_gerbang`) judges a request that carries `X-BPT-Gerbang-Perangkat`, uses one of `JALUR`, or runs a
 `METODE` method by any spelling (`cmd`, /api/v2, a trailing slash); it then needs mode tunggal or sumber, the gate
-secret (`bpt_mesin_gerbang`, constant time), exactly a device path, no `cmd`, no `sid` and no session, the path's own
+secret (`bpt_perangkat_gerbang`, constant time), exactly a device path, no `cmd`, no `sid` and no session, the path's own
 method (`blokir.panggilan()`), and a PEM-shaped client certificate (`X-BPT-Sertifikat`, nginx's escaped PEM; only its
 base64 between the PEM markers is decoded here, nginx verified the chain) except
 on `TANPA_SERTIFIKAT`. Every refusal is `replikasi.tolak_terbatas` ("Ditolak. ID ...", the reason `0m:<alasan>` only in
@@ -25,7 +25,6 @@ from bpt import replikasi
 
 # the device host's methods (integrasi-lokasi plan Task 1.2); nginx's `location =` list must match (render.py periksa)
 METODE = (
-	"bpt.mesin.kirim",
 	"bpt.spbe.kirim",
 	"bpt.perangkat.lapor",
 	"bpt.perangkat.perpanjang",
@@ -48,7 +47,7 @@ def sidik() -> str:
 
 def _dinilai(req, kiriman: str) -> bool:
 	"""Whether layer 0 judges this request (`sumber._dinilai_gerbang` with this host's tables): it came through the
-	device host (`X-BPT-Gerbang-Mesin` set: the main vhost empties it), its path is a device path, or it runs a device
+	device host (`X-BPT-Gerbang-Perangkat` set: the main vhost empties it), its path is a device path, or it runs a device
 	method by another spelling (`cmd`, /api/v2, a trailing slash). If the call cannot be resolved, `blokir.tolak`
 	fails on it next."""
 	if kiriman or req.path in JALUR:
@@ -71,7 +70,7 @@ def saring() -> None:
 	req = getattr(frappe.local, "request", None)
 	if not req:
 		return
-	kiriman = frappe.get_request_header("X-BPT-Gerbang-Mesin") or ""
+	kiriman = frappe.get_request_header("X-BPT-Gerbang-Perangkat") or ""
 	if not _dinilai(req, kiriman):
 		return
 	from bpt import blokir
@@ -81,7 +80,7 @@ def saring() -> None:
 	info = {"user": user, "path": replikasi.jalur()}
 	if replikasi.mode() not in MODE:
 		replikasi.tolak_terbatas("0m:mode", **info)
-	gerbang = replikasi.konfig("bpt_mesin_gerbang")
+	gerbang = replikasi.konfig("bpt_perangkat_gerbang")
 	if not isinstance(gerbang, str) or len(gerbang) < 32:
 		replikasi.tolak_terbatas("0m:gerbang-config", **info)
 	if not hmac.compare_digest(gerbang.encode(), kiriman.encode("utf-8", "replace")):
@@ -150,7 +149,7 @@ def _tanpa_saring():
 		saring = asli
 
 
-AKUN_DESK = "cek-gerbang-mesin-desk@contoh.invalid"  # a Desk user whose session id rides a device call
+AKUN_DESK = "cek-gerbang-pc-desk@contoh.invalid"  # a Desk user whose session id rides a device call
 
 
 def _check():
@@ -197,11 +196,11 @@ def _check():
 		cara = frappe.allowed_http_methods_for_whitelisted_func.get(fn)
 		assert cara == ["POST"], f"{m} allows {cara}, want POST only"
 		assert (fn in frappe.guest_methods) == (m in TANPA_SERTIFIKAT), f"{m}: allow_guest must be aktivasi's only"
-		if m in ("bpt.mesin.kirim", "bpt.perangkat.aktivasi"):
+		if m == "bpt.perangkat.aktivasi":
 			continue
 		replikasi.reset_tolak()
 		with (
-			replikasi.konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=gerbang),
+			replikasi.konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=gerbang),
 			perangkat._gerbang_uji(gerbang),
 			perangkat._sidik_uji(sumber.sidik(sert)),
 		):
@@ -213,7 +212,7 @@ def _check():
 	rahasia_badan = "badan-" + secrets.token_hex(8)  # a body value that must never reach the audit log
 	pfx = "/api/method/"
 	aktivasi = pfx + "bpt.perangkat.aktivasi"
-	g = {"X-BPT-Gerbang-Mesin": gerbang, "X-BPT-IP": "203.0.113.7"}
+	g = {"X-BPT-Gerbang-Perangkat": gerbang, "X-BPT-IP": "203.0.113.7"}
 	gs = {**g, "X-BPT-Sertifikat": sert}
 	ajax = {"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"}
 
@@ -275,7 +274,7 @@ def _check():
 
 	relax_snapshot_isolation()  # bench execute skips before_request; match what a request sees
 	bersihkan_akun()
-	frappe.get_doc(doctype="User", email=AKUN_DESK, first_name="Cek Gerbang Mesin", send_welcome_email=0).insert(
+	frappe.get_doc(doctype="User", email=AKUN_DESK, first_name="Cek Gerbang PC", send_welcome_email=0).insert(
 		ignore_permissions=True
 	)
 	frappe.db.commit()
@@ -284,13 +283,13 @@ def _check():
 	frappe.local.request = Request(EnvironBuilder(path="/").get_environ())
 	frappe.local.request_ip = "127.0.0.1"
 	try:
-		sid = Session(user=AKUN_DESK, resume=False, full_name="Cek Gerbang Mesin", user_type="System User").sid
+		sid = Session(user=AKUN_DESK, resume=False, full_name="Cek Gerbang PC", user_type="System User").sid
 	finally:
 		frappe.local.request = lama_req
 		frappe.set_user("Administrator")
 	frappe.db.commit()
 	try:
-		with replikasi.konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=gerbang):
+		with replikasi.konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=gerbang):
 			# controls: a request layer 0 does not judge is untouched, and the session is real
 			code, data, body = call(pfx + "ping", "GET")
 			assert code == 200 and data.get("message") == "pong", f"control: ping: {code} {body[:200]}"
@@ -308,7 +307,7 @@ def _check():
 			# the CSR) into Error Log for any exception answered >= 500 (Phase 2 Task 2.2a review, Important 1)
 			galat_awal = frappe.db.count("Error Log")
 			penanda = "PENANDA" + secrets.token_hex(8)
-			badan = {"kode": penanda, "jenis": "Mesin", "csr": penanda, "versi_agen": "1.0.0"}
+			badan = {"kode": penanda, "jenis": "BPT", "csr": penanda, "versi_agen": "1.0.0"}
 			for apa, mode_uji in (("no CA", "sumber"), ("mode tunggal", "tunggal")):
 				# pinned: a cloud whose real config holds a CA must still meet the no-CA case
 				with replikasi.konfig_uji(bpt_mode=mode_uji, bpt_ca_perangkat=None):
@@ -389,7 +388,7 @@ def _check():
 			ditolak("jalur", code, body, "v2 path through the device host")
 			code, _, body = call(pfx + "frappe.auth.get_logged_user", headers=g)
 			ditolak("jalur", code, body, "another method through the device host")
-			code, _, body = call(pfx + "bpt.replikasi.sumber.tarik", "GET", headers={"X-BPT-Gerbang-Mesin": gerbang})
+			code, _, body = call(pfx + "bpt.replikasi.sumber.tarik", "GET", headers={"X-BPT-Gerbang-Perangkat": gerbang})
 			assert code == 403 and (sebab(body) or "").startswith("tolak:0:"), (
 				f"tarik through the device host: the replication layer 0 must answer first: {code} {body[:200]}"
 			)
@@ -397,31 +396,31 @@ def _check():
 			# the secret: missing, wrong, broken config
 			code, _, body = call(aktivasi, headers={"X-BPT-IP": "203.0.113.7"})
 			ditolak("gerbang", code, body, "aktivasi without the gate secret")
-			code, _, body = call(aktivasi, headers={**g, "X-BPT-Gerbang-Mesin": "x" * 48})
+			code, _, body = call(aktivasi, headers={**g, "X-BPT-Gerbang-Perangkat": "x" * 48})
 			ditolak("gerbang", code, body, "a wrong gate secret")
 			for apa, nilai in (
 				("unset", None),
 				("short", "x" * 31),
 				("not text", 12345678901234567890123456789012),
 			):
-				with replikasi.konfig_uji(bpt_mesin_gerbang=nilai):
-					kirim = {**g, "X-BPT-Gerbang-Mesin": nilai if isinstance(nilai, str) else gerbang}
+				with replikasi.konfig_uji(bpt_perangkat_gerbang=nilai):
+					kirim = {**g, "X-BPT-Gerbang-Perangkat": nilai if isinstance(nilai, str) else gerbang}
 					code, _, body = call(aktivasi, headers=kirim)
 				ditolak("gerbang-config", code, body, f"gate secret {apa}")
 
-			# Review Focus 1: a device method by another door (the main vhost empties X-BPT-Gerbang-Mesin)
+			# Review Focus 1: a device method by another door (the main vhost empties X-BPT-Gerbang-Perangkat)
 			for path in (
 				"/?" + urlencode({"cmd": "bpt.perangkat.aktivasi"}),
 				"/api/v2/method/bpt.perangkat.aktivasi",
 				"/api/method/bpt.perangkat.aktivasi/",
-				"/api/method/bpt.mesin.kirim/",
-				"/app?" + urlencode({"cmd": "bpt.mesin.kirim"}),
+				"/api/method/bpt.perangkat.lapor/",
+				"/app?" + urlencode({"cmd": "bpt.perangkat.lapor"}),
 			):
 				code, _, body = call(path, headers=ajax)
 				ditolak("gerbang", code, body, f"device method outside the gate: {path}")
 			# a private file's path with a form `cmd` and no header
-			code, _, body = call("/private/files/x", headers=ajax, form={"cmd": "bpt.mesin.kirim"})
-			ditolak("gerbang", code, body, "private file path with form cmd=bpt.mesin.kirim")
+			code, _, body = call("/private/files/x", headers=ajax, form={"cmd": "bpt.perangkat.lapor"})
+			ditolak("gerbang", code, body, "private file path with form cmd=bpt.perangkat.lapor")
 
 			# the mode
 			for m in ("salinan", "sumbr"):

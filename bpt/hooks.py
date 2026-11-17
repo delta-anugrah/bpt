@@ -32,7 +32,7 @@ after_migrate = "bpt.setup.ensure_setup"
 # tembolok.pasang: Frappe redis_cache answered None when another request stored the key mid-call (bpt/tembolok.py)
 # replikasi.sumber.saring_gerbang: layer 0 of the replication gate, before the user is known: a gate request runs
 # exactly its path's method with no session (no `cmd` or `sid` field; nginx can't see a body)
-# perangkat_gerbang.saring: layer 0 of the device host mesin.<domain>: exactly its five paths, the gate secret, no cmd/sid, a certificate except for aktivasi
+# perangkat_gerbang.saring: layer 0 of the device host perangkat.<domain>: exactly its four paths, the gate secret, no cmd/sid, a certificate except for aktivasi
 before_request = [
 	"bpt.tembolok.pasang",
 	"bpt.replikasi.sumber.saring_gerbang",
@@ -225,7 +225,7 @@ scheduler_events = {
 	"daily_long": ["bpt.replikasi.cocok.malam"],
 	"weekly_long": ["bpt.replikasi.cocok.penuh"],
 	"cron": {
-		"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal", "bpt.mesin_demo.jalan", "bpt.spbe_demo.jalan"],
+		"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal", "bpt.retest_demo.jalan", "bpt.spbe_demo.jalan"],
 		# site PCs that went quiet or pile up: a bell alarm for the System Managers, cloud only (bpt/perangkat.py)
 		"*/5 * * * *": ["bpt.perangkat.alarm"],
 	},

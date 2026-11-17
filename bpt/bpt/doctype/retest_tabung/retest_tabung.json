@@ -381,7 +381,7 @@
    "label": "Mesin"
   },
   {
-   "description": "Kunci idempotensi dari mesin BPT (bpt.mesin.kirim): akun mesin + ID ini tidak pernah masuk dua kali",
+   "description": "Kunci idempotensi (bpt/retest.py): pengirim + ID ini tidak pernah masuk dua kali",
    "fieldname": "id_mesin",
    "fieldtype": "Data",
    "label": "ID Mesin",
@@ -392,7 +392,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-17 18:00:00.000000",
+ "modified": "2026-11-17 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Retest Tabung",

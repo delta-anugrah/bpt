@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, mesin.py, bengkel.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, perangkat_gerbang.py, bengkel.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -82,7 +82,7 @@ Check every change against the bypass classes found so far:
     `auth_hooks` → `replikasi.auth.saring_token` refuses header auth (token, bearer, Basic) for anyone but
     Administrator and System Manager in standalone only, for everyone (Administrator included) on the cloud
     (`tolak:token-sumber`, OAuth bearer included), on the copy and on an unknown mode, plus the replication user for `sumber.METODE` only (layer 4b, item 15) and PC accounts for
-    their role's `perangkat.METODE_PERAN` methods only (`auth._saring_mesin`, items 19 and 21). Look
+    their role's `perangkat.METODE_PERAN` methods only (`auth._saring_pc`, items 19 and 21). Look
     for a new endpoint, hook or integration user that relies on
     `frappe.session.user` in `before_request`; `frappe.integrations.oauth2.*` no longer refused by `blokir`; or OAuth
     dynamic registration back on (`setup` sets it off).
@@ -105,7 +105,7 @@ Check every change against the bypass classes found so far:
     so a Guest `cmd` or a Desk `sid` skips 4b and `_jaga`; layer 0 (`sumber.saring_gerbang`, before_request) must
     stay right after `tembolok.pasang` and judge every request with `X-BPT-Gerbang`, a gate path or a `METODE` call.
     The device host has the same layer 0: `perangkat_gerbang.saring` (third in before_request, keyed on
-    `X-BPT-Gerbang-Mesin`, `METODE` = `mesin.kirim`, `spbe.kirim`, `perangkat.lapor/perpanjang/aktivasi`). Check that it
+    `X-BPT-Gerbang-Perangkat`, `METODE` = `spbe.kirim`, `perangkat.lapor/perpanjang/aktivasi`). Check that it
     judges a `METODE` call by any spelling (`cmd`, v2, trailing slash), refuses `cmd`, `sid` and a session, and that
     `perangkat_gerbang.sidik()` (of `X-BPT-Sertifikat`) is trusted only on a request layer 0 passed.
 16. Copy fence (`replikasi/kunci.py`): a write path that skips `kunci.tolak_tulis` events (`doc_events` `"*"`, all six),
@@ -120,25 +120,23 @@ Check every change against the bypass classes found so far:
     installed by the `before_login` hook `pasang_2fa`: Frappe signs in before before_request; `cek_login` wants the note);
     the only skip is `frappe.flags.bpt_sesi_bench`, which no request may set; `reset_otp`/`reset_otp_admin`/`buat_admin` are bench only; the owner's screen (`akun_pemilik`) writes users only through `kelola`-checked targets and marks them `bpt_dibuat_pemilik`.
     The first-sign-in QR (`_qr_login`, wraps `get_verification_obj`) hands the OTP secret only after the password, only
-    to an unenrolled user `_boleh_daftar` passes (no forbidden role, machine or expired temporary password; allowed IPs and login hours pass).
-19. Machine accounts (`bpt/mesin.py`, `auth._saring_mesin`): anything a Mesin BPT token reaches beyond
-    `bpt.mesin.kirim`, `bpt.perangkat.lapor` and `bpt.perangkat.perpanjang` (another method, REST, a page or file, `cmd`
-    spellings; `bpt.spbe.kirim` and `aktivasi` too: a Mesin BPT token must not reach them), and a Gate SPBE token
-    beyond `bpt.spbe.kirim`, `lapor` and `perpanjang` (`perangkat.METODE_PERAN`); a cookie session, Basic, another user's
-    key or a `Frappe-Authorization-Source` other than User (`blokir.tolak` refuses that header for everyone); an
-    account holding any role besides its one PC role (both PC roles together is `mesin:peran`); `X-BPT-IP` trusted without the `X-BPT-Gerbang-Mesin` secret
-    (`bpt_mesin_gerbang`) that nginx's `mesin.<domain>` block overwrites (config source built, Device host layer 0 in `replikasi.md`; droplet install open); `mesin.buat_mesin` or `mesin.siapkan_mesin`
-    whitelisted, or either taking over a real account (`bengkel.buat_mesin`/`ganti_kunci` no longer exist, Task 2.2c: a
-    key-only machine is refused on the cloud by `mesin.buat_mesin`, and a PC there comes from `perangkat.tambah` behind
-    `bengkel._jaga`: mode sumber, a System Manager by its own Has Role rows); a machine of a deactivated BPT (`Plant Floor.bpt_nonaktif`)
-    passing `_jaga_mesin` (`mesin:nonaktif`); a refusal any user can loop that writes an unthrottled audit line; the BPT taken from the payload
-    instead of `User.bpt_mesin_bpt`; a machine working on the copy. `kirim`: the BPT never from the payload
-    (`plant_floor`/`bpt` ignored); never another BPT's cylinder (`tabung-bpt-lain` unless its `bpt_terakhir` is the
-    machine's BPT or it is Beredar; an empty `bpt_terakhir` is refused too), an existing cylinder's identity fields never
-    overwritten, a foreign `do_terakhir` cleared through a logged save; idempotency per account (`<user>:<id_mesin>`);
-    answers carry short codes only (no exception text, no echo of a malformed `id_mesin`, Frappe's messages cleared);
-    the per-account rate limit before any write; nothing stored for a refused retest (savepoint); `api.find` by serial
-    returns the first match the caller may read (a machine-made duplicate serial must not hide a tenant's cylinder).
+    to an unenrolled user `_boleh_daftar` passes (no forbidden role, PC account or expired temporary password; allowed IPs and login hours pass).
+19. PC accounts (`bpt/akun_pc.py`, `auth._saring_pc`; BPT takes no retests from machines since 2026-11-17, so no PC
+    reaches a retest write): anything a PC BPT token reaches beyond `bpt.perangkat.lapor` and
+    `bpt.perangkat.perpanjang` (another method, REST, a page or file, `cmd` spellings; `bpt.spbe.kirim`, `aktivasi` and
+    the retired `bpt.mesin.kirim` too), and a Gate SPBE token beyond `bpt.spbe.kirim`, `lapor` and `perpanjang`
+    (`perangkat.METODE_PERAN`); a cookie session, Basic, another user's key or a `Frappe-Authorization-Source` other
+    than User (`blokir.tolak` refuses that header for everyone); an account holding any role besides its one PC role
+    (both PC roles together is `pc:peran`); a PC token on the cloud without the `X-BPT-Gerbang-Perangkat` secret
+    (`bpt_perangkat_gerbang`, required in mode sumber, fail closed), or `X-BPT-IP` trusted without it (nginx's
+    `perangkat.<domain>` block overwrites both); `akun_pc.siapkan_pc_bpt` or `_buat_akun` whitelisted, or either
+    taking over a real account (a PC comes only from `perangkat.tambah` behind `bengkel._jaga`, then `aktivasi`); a PC
+    of a deactivated BPT passing `perangkat.jaga` (`perangkat:nonaktif`); a refusal any user can loop that writes an
+    unthrottled audit line; a PC working on the copy. The retest core (`bpt/retest.py`, used by Retest Demo and
+    `kamera.terima`): never another BPT's cylinder (`tabung-bpt-lain` unless its `bpt_terakhir` is this BPT or it is
+    Beredar; an empty `bpt_terakhir` is refused too), an existing cylinder's identity fields never overwritten, a
+    foreign `do_terakhir` cleared through a logged save, `id_mesin` only through `_tulis` (`flags.bpt_mesin`), and no
+    new HTTP door onto it without the checks the old `kirim` had (account-bound BPT, rate limit, daily cap).
 20. Bengkel page (`bpt/bengkel.py`, `bengkel.bundle.js`, `.claude/rules/bengkel.md`): every whitelisted method (`daftar`,
     `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan`, plus `perangkat.tambah` for a PC) behind
     `_jaga` (mode exactly sumber; Administrator or System Manager by its own Has Role rows, never `frappe.get_roles`);
@@ -146,7 +144,7 @@ Check every change against the bypass classes found so far:
     carrying `kode_hash` or `sidik`; a secret (temporary password, a PC's activation code or QR) outside its one response (an audit line,
     Error Log, boot, a URL, `frappe.last_response` after the dialog closes); a name, abbreviation or code with
     `` < > " ' & ` `` stored (BPT Live and the Pengguna screens draw them); a deactivated bengkel's back doors (an owner
-    switching an operator on, a machine posting, a reset re-enabling an account); a second owner from two tabs; a half-made bengkel left behind. Found 2026-11-06 and fixed (replayed in `bengkel._check`,
+    switching an operator on, a PC reporting, a reset re-enabling an account); a second owner from two tabs; a half-made bengkel left behind. Found 2026-11-06 and fixed (replayed in `bengkel._check`,
     `_check_paralel`, `alokasi._check_mode`): `aktifkan` committing mid-request through Frappe's logout on a User save
     (`login_manager` must be set aside); an account committed by another tab while `aktifkan(0)` or
     `akun_pemilik.simpan_user` waited, missed by a plain (snapshot) read (lock the Company row first, then locking
@@ -186,7 +184,7 @@ Check every change against the bypass classes found so far:
     other child DocType (`ANAK_METODE`, `ANAK_API`: v1 and v2 resource paths, `/copy` too; leak hunt 2026-11-14), so a
     child's name is no oracle. SPBE text: `<`, `>`, control characters and lone surrogates refused by the door
     (`teks-tidak-aman`) and `nama_spbe`, `kode`, `kota` by `nama_aman`. The `kirim` door: the SPBE's named lock, the
-    daily cap, `langkah-penuh`, `id-spbe-lain`, a Mesin token refused (`spbe:bukan-spbe`). Replayed in
+    daily cap, `langkah-penuh`, `id-spbe-lain`, a non-SPBE caller refused (`spbe:bukan-spbe`). Replayed in
     `peran._cek_spbe_gerbang`, `_cek_spbe_pintu` and `_cek_anak`, `spbe._check_data`, `spbe._check_kirim` and
     `tools/kendaraan_desk.mjs`.
 24. Private Files on a scoped record (station 12 camera: `bpt/kamera.py`, `hooks.py` `permission_query_conditions`
@@ -194,13 +192,13 @@ Check every change against the bypass classes found so far:
     the attached DOCTYPE, so an owner or operator must not list another BPT's Retest Tabung attachments through
     `frappe.client.get_list("File")`, reportview or `get_count`; a user without Retest Tabung read (Guest, a PC account)
     lists none (and the condition must not raise). `foto_kamera` and the SPK PDF (`spk.kondisi_berkas`, item 21) are the attachments on
-    scoped records today; a new one needs the same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `mesin_demo._jalan`, mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no caller outside `mesin_demo`). `kamera.terima` is System Manager
+    scoped records today; a new one needs the same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `retest_demo._jalan`, mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no caller outside `retest_demo`). `kamera.terima` is System Manager
     and mode tunggal only; `pinjam_foto` runs from the demo cron, no endpoint. Replayed in `kamera._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.mesin._check_kirim` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spk._check` and `bpt.replikasi.salinan._check_spk` (rolled back), `bpt.spbe._check_kirim` and `bpt.spbe._check_data` (rolled back), `bpt.kamera._check` (rolled back, needs `seed_demo`) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi` and `sumber.spk`) are also worth
-running; `node tools/spk_desk.mjs` replays the SPK bypasses in real Desk. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.sumber._check_gerbang` (layer 0: a `cmd` or `sid` riding a gate path), `bpt.replikasi.akun._check`, `bpt.mesin._check` (part 3) and `bpt.replikasi.log._check` (part 2) also replay
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.retest._check` and `bpt.akun_pc._check` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spk._check` and `bpt.replikasi.salinan._check_spk` (rolled back), `bpt.spbe._check_kirim` and `bpt.spbe._check_data` (rolled back), `bpt.kamera._check` (rolled back, needs `seed_demo`) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi` and `sumber.spk`) are also worth
+running; `node tools/spk_desk.mjs` replays the SPK bypasses in real Desk. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.sumber._check_gerbang` (layer 0: a `cmd` or `sid` riding a gate path), `bpt.replikasi.akun._check` and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to
 run rather than running them yourself.

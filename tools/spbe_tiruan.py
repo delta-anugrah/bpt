@@ -3,7 +3,7 @@ r"""Fake PC SPBE: posts sample SPBE Gate events to `bpt.spbe.kirim` (contract
 docs/superpowers/specs/2026-11-14-kontrak-spbe-v1.md), proving the SPBE path end to end on the cloud (mode sumber;
 `kirim` has no tunggal path, so on bpt.localhost use `bench execute bpt.spbe.isi_uji` instead).
 
-Python standard library only (the HTTP helpers are `tools/mesin_tiruan.py`'s); Python 3.14 (`python3.14`).
+Python standard library only; Python 3.14 (`python3.14`).
 Per visit one batch item each: a `perusahaan` (its name holds `&` and a quote, Review Focus 4), a `kendaraan`, a
 `visit` IN_SITE and a `bongkar`; with `--perbarui` also the same visit COMPLETED (newer `updated_at`, higher `seq`).
 The state file (`<kunci>.keadaan.json`) keeps the next `seq` and the last run's items: `--ulang` resends them
@@ -11,17 +11,19 @@ The state file (`<kunci>.keadaan.json`) keeps the next `seq` and the last run's 
 higher `seq` (Review Focus 1: after a `--perbarui` run it must answer `sudah` and leave COMPLETED).
 
     python3.14 tools/spbe_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost --kunci token \
-        --gerbang-file gerbang_mesin [--n 3] [--perbarui] [--ulang] [--basi] [--seed 1] [--ca ca.pem]
+        --gerbang-file gerbang_perangkat [--n 3] [--perbarui] [--ulang] [--basi] [--seed 1] [--ca ca.pem]
 
 The key file is `key:secret` (an activated PC's `token` from `tools/pc_tiruan.py`, or `bench execute
 bpt.spbe.siapkan_uji`'s file); `<kunci>.sertifikat` (the PC's PEM, escaped or not) goes as `X-BPT-Sertifikat`, as
-nginx's mesin block sends it. `--gerbang-file` sends `X-BPT-Gerbang-Mesin` for a bench reached without nginx.
+nginx's device host block sends it. `--gerbang-file` sends `X-BPT-Gerbang-Perangkat` for a bench reached without
+nginx.
 Prints `baru/sudah/tolak`; exit 0 when HTTP 200 with no `tolak`, 1 on any `tolak`, HTTP other than 200 or a
 malformed answer, 2 on bad arguments or an unreadable file. Never prints the key. TLS is always verified.
 Rows it stores stay: remove them with the SPBE (`perangkat._uji_bersihkan` for a `UJI-` SPBE)."""
 
 import argparse
 import json
+import os
 import random
 import ssl
 import sys
@@ -31,12 +33,55 @@ import urllib.parse
 import urllib.request
 import uuid
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mesin_tiruan import _bersih, _TanpaAlih, gagal_pakai, muat_kunci, simpan_keadaan
 
 VERSI = 1
+
+
+def gagal_pakai(pesan: str):
+	print(pesan, file=sys.stderr)
+	sys.exit(2)
+
+
+def muat_kunci(path: str) -> str:
+	"""`key:secret` from the file as an Authorization value. Never echoed."""
+	try:
+		with open(path) as f:
+			isi = f.read().strip()
+	except OSError as e:
+		gagal_pakai(f"Berkas kunci tidak terbaca ({path}): {e.strerror}")
+	if isi.count(":") != 1 or not all(isi.split(":")):
+		gagal_pakai(f"Isi berkas kunci harus key:secret ({path}).")
+	try:
+		if os.stat(path).st_mode & 0o077:
+			print(f"Peringatan: {path} bisa dibaca grup/orang lain, ubah ke chmod 600.", file=sys.stderr)
+	except OSError:
+		pass
+	return f"token {isi}"
+
+
+def simpan_keadaan(path: str, keadaan: dict) -> bool:
+	tmp = path + ".tmp"
+	try:
+		with open(tmp, "w") as f:
+			json.dump(keadaan, f)
+		os.replace(tmp, path)
+	except OSError as e:
+		print(f"Peringatan: keadaan tidak tersimpan ({path}): {e.strerror}", file=sys.stderr)
+		return False
+	return True
+
+
+class _TanpaAlih(urllib.request.HTTPRedirectHandler):
+	"""Never follow a redirect: urllib would resend the Authorization header (and a POST as a GET) to wherever it
+	points. Returning None makes the 3xx an HTTPError, so it counts as HTTP other than 200."""
+
+	def redirect_request(self, req, fp, code, msg, headers, newurl):
+		return None
+
+
+def _bersih(x, maks=60) -> str:
+	"""A server-controlled string made safe for the terminal: printable characters only."""
+	return "".join(c for c in str(x) if c.isprintable())[:maks]
 
 
 def iso(t: datetime) -> str:
@@ -80,7 +125,7 @@ def kirim(url, auth, host, konteks, kejadian, gerbang, sertifikat) -> tuple:
 	if host:
 		req.add_header("Host", host)
 	if gerbang:
-		req.add_header("X-BPT-Gerbang-Mesin", gerbang)
+		req.add_header("X-BPT-Gerbang-Perangkat", gerbang)
 	if sertifikat:
 		req.add_header("X-BPT-Sertifikat", sertifikat)
 	try:
@@ -112,7 +157,7 @@ def main(argv=None) -> int:
 	p.add_argument("--url", required=True, help="site URL, e.g. http://127.0.0.1:8001")
 	p.add_argument("--kunci", required=True, help="file with key:secret; <kunci>.sertifikat holds the PC's PEM")
 	p.add_argument("--host", help="Host header, for a bench reached by 127.0.0.1")
-	p.add_argument("--gerbang-file", help="file with bpt_mesin_gerbang, sent as X-BPT-Gerbang-Mesin (bench without nginx)")
+	p.add_argument("--gerbang-file", help="file with bpt_perangkat_gerbang, sent as X-BPT-Gerbang-Perangkat (bench without nginx)")
 	p.add_argument("--ca", help="PEM file of a private CA to trust (verification is always on)")
 	p.add_argument("--n", type=int, default=3, help="visits per run (1-100, default 3)")
 	p.add_argument("--perbarui", action="store_true", help="also send each visit COMPLETED")

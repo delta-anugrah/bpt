@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-r"""Fake site PC (PC Mesin or PC SPBE): activation, heartbeat and renewal against the device host, as `agen-lokasi`
+r"""Fake site PC (PC BPT or PC SPBE): activation, heartbeat and renewal against the device host, as `agen-lokasi`
 will do them (contract `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md`, sections 2-4).
 
 Python standard library plus the `openssl` binary (env `OPENSSL`, default /opt/homebrew/bin/openssl) for the key and
 the CSR; needs Python 3.14 (`python3.14`). DEV AND TEST ONLY.
 
-    python3.14 tools/pc_tiruan.py aktivasi --url U --jenis Mesin|SPBE --kode-file F --dir D [--ca PEM]
+    python3.14 tools/pc_tiruan.py aktivasi --url U --jenis BPT|SPBE --kode-file F --dir D [--ca PEM]
         [--gerbang-file G --host H]
     python3.14 tools/pc_tiruan.py lapor --url U --dir D [...]
     python3.14 tools/pc_tiruan.py perpanjang --url U --dir D [...]
@@ -13,7 +13,7 @@ the CSR; needs Python 3.14 (`python3.14`). DEV AND TEST ONLY.
 
 Two modes. Through nginx (`--url https://localhost:8445 --ca <replication ca.crt>`): TLS verified against `--ca`, and
 after activation the PC presents `klien.pem` (leaf + intermediate) with `kunci.pem`. Straight to the bench (`--url
-http://127.0.0.1:8001 --host cloud.localhost --gerbang-file <file>`): it sends the gate secret as `X-BPT-Gerbang-Mesin`
+http://127.0.0.1:8001 --host cloud.localhost --gerbang-file <file>`): it sends the gate secret as `X-BPT-Gerbang-Perangkat`
 and, after activation, its own leaf URL-escaped as `X-BPT-Sertifikat`, as nginx would.
 
 `aktivasi` makes an EC P-256 key (`openssl ecparam`) and a CSR (`openssl req -subj /CN=pc`), posts the code read from
@@ -44,7 +44,7 @@ import urllib.request
 
 VERSI_AGEN = "1.0.0"
 OPENSSL = os.environ.get("OPENSSL") or "/opt/homebrew/bin/openssl"
-JENIS = ("Mesin", "SPBE")
+JENIS = ("BPT", "SPBE")
 BERKAS = ("kunci.pem", "sertifikat.pem", "rantai.pem", "klien.pem", "token", "nama")
 POLA_JAWAB = {"api_key": r"[0-9a-f]{32}", "api_secret": r"[0-9a-f]{64}", "nama": r"PL-[0-9]{5,9}"}
 PEM_SERT = "-----BEGIN CERTIFICATE-----"
@@ -117,7 +117,7 @@ def kirim(a, metode: str, badan: dict, d: str | None = None) -> tuple:
 	if a.host:
 		req.add_header("Host", a.host)
 	if a.gerbang:
-		req.add_header("X-BPT-Gerbang-Mesin", a.gerbang)
+		req.add_header("X-BPT-Gerbang-Perangkat", a.gerbang)
 	konteks = ssl.create_default_context(cafile=a.ca) if a.ca else ssl.create_default_context()
 	if d:
 		req.add_header("Authorization", "token " + baca(os.path.join(d, "token")).strip())
@@ -265,7 +265,7 @@ def main(argv=None) -> int:
 	umum = argparse.ArgumentParser(add_help=False)
 	umum.add_argument("--url", required=True, help="device host (https://...) or the bench (http://127.0.0.1:8001)")
 	umum.add_argument("--ca", help="PEM of the CA that signed the server certificate (verification is always on)")
-	umum.add_argument("--gerbang-file", help="bench mode: file with the gate secret, sent as X-BPT-Gerbang-Mesin")
+	umum.add_argument("--gerbang-file", help="bench mode: file with the gate secret, sent as X-BPT-Gerbang-Perangkat")
 	umum.add_argument("--host", help="Host header, for a bench reached by 127.0.0.1")
 	s = sub.add_parser("aktivasi", parents=[umum])
 	s.add_argument("--jenis", required=True, choices=JENIS)

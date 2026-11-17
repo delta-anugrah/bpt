@@ -146,7 +146,7 @@ its registered BPT's level, a registered glass dot gets the colour in its centre
 inside a MOR a legend sits bottom-left (only when one of its BPTs has a level). Map only, not in the twin (Samuel).
 
 **Kamera Stasiun 12** (Abel 2026-11-15, demo; `bpt/kamera.py`). `api.twin_snapshot` sends `kamera`, the BPT's 6
-newest retests with a `foto_kamera` (Mesin Demo's retests carry a borrowed one, `kamera.pinjam_foto`). `bpt_live.bundle.js` `kartuKamera` draws a card at the bottom centre of the
+newest retests with a `foto_kamera` (Retest Demo's retests carry a borrowed one, `kamera.pinjam_foto`). `bpt_live.bundle.js` `kartuKamera` draws a card at the bottom centre of the
 controller's shadow root (`twin.js` is generated): the newest panorama (the whole turn fitted to the card's width, a click shows it at the screen's width, hint "Klik untuk memperbesar"; Abel 2026-11-16),
 "No. Seri (AI Kamera)", OK/NG, keyakinan, thumbnails and "Buka retest" (the Cocok/Tidak cocok line was dropped for
 the demo, Abel 2026-11-16: the cylinder isn't identified before station 12 yet, `docs/question.md` #1; `kamera_cocok`
@@ -166,11 +166,11 @@ refresh (Abel 2026-11-06).
 Joining goes through a queue, one `doc_subscribe` per 1.1 s (Frappe drops one within 1 s of the last), the open BPT
 first (`dulukan`): with 32 BPTs a fixed order reached the open one after up to 70 s, and on the demo its twin never
 counted up meanwhile (Abel 2026-11-10). A dropped call is sent again on the next tick; `open_docs` holds only rooms
-really joined. On the map every BPT's event refetches `peta`, at most once per 3 s (Mesin Demo's Semua sends ~2 events
+really joined. On the map every BPT's event refetches `peta`, at most once per 3 s (Retest Demo's Semua sends ~2 events
 a second, which a debounce would chase or never fire on). The open BPT rides in the URL (`?plant_floor=`, set by
 `masuk`, removed by `keMap`), so a refresh lands on it again instead of the map. A map copy has no room: its twin
 follows its template's (`maya`, `sumberAktif`), refetching the template's snapshot and scaling it with `salin` as on
-entry, so a copy counts up too (Abel 2026-11-10 tried Mesin Demo on PT RAKKA ABADI JAYA, a copy of Sumedang).
+entry, so a copy counts up too (Abel 2026-11-10 tried the demo switch, then named Mesin Demo, on PT RAKKA ABADI JAYA, a copy of Sumedang).
 
 Desk caches page scripts (`bpt_live.js`) in the browser's localStorage until `bench clear-cache`, and a hard reload
 doesn't clear them. Bundles are hashed and reload fresh. So hooks other code depends on go in a bundle, never in the

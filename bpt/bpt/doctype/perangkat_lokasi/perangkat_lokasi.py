@@ -15,9 +15,9 @@ class PerangkatLokasi(Document):
 	# a Desk or API save would skip their checks and audit (the Status Replikasi pattern, replikasi.md)
 	def validate(self):
 		_tolak()
-		# Frappe enforces mandatory_depends_on in the form only: a Mesin PC needs its BPT on the server too
-		if self.jenis == "Mesin" and not self.plant_floor:
-			frappe.throw("BPT wajib untuk PC Mesin.", frappe.MandatoryError)
+		# Frappe enforces mandatory_depends_on in the form only: a PC BPT needs its BPT on the server too
+		if self.jenis == "BPT" and not self.plant_floor:
+			frappe.throw("BPT wajib untuk PC BPT.", frappe.MandatoryError)
 
 	def on_trash(self):
 		_tolak()

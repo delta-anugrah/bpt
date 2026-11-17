@@ -1,14 +1,21 @@
-# Device API contract v1: site PCs to the bpt cloud (`mesin.<domain>`)
+# Device API contract v1: site PCs to the bpt cloud (`perangkat.<domain>`)
 
 Status: **frozen v1, 2026-11-14.** Three tracks code against it in parallel: bpt cloud (Frappe), `agen-lokasi`
 (Python), spbe-gate. A change to anything below is a v2: new `versi`, both sides updated, never an in-place edit.
 Plan: `docs/superpowers/plans/2026-11-14-integrasi-lokasi-cloud.md` (Global Constraints, Tasks 1.2, 2.2, 2.3, 3.2,
-5.1). SPBE payloads: `2026-11-14-kontrak-spbe-v1.md` (same folder). Existing machine door: `bpt/mesin.py`,
-`.claude/rules/replikasi.md` (Machine ingestion).
+5.1). SPBE payloads: `2026-11-14-kontrak-spbe-v1.md` (same folder). Rules: `.claude/rules/replikasi.md` (Site PCs;
+PC accounts and the retest core).
 
-Binding decisions: one PC SPBE and one PC Mesin per site, each straight to the cloud (mode sumber), no spbe-gate
-central. Cylinder identity is a QR sticker holding the Tabung LPG code. PCs are activated at our office. Station
-machines post JSON over HTTP on the LAN to the PC Mesin (format in section 9).
+**Changed 2026-11-17 (product decision: BPT takes no retest data from bengkel machines).** `jenis` "Mesin" became
+"BPT" (the PC BPT: the station camera software, nexio-pro-vision, plus agen-lokasi), role `Mesin BPT` became `PC BPT`,
+and the retest door `bpt.mesin.kirim` was removed: sections 5 and 9 are history. The host is `perangkat.<domain>`
+(was `mesin.<domain>`), the header `X-BPT-Gerbang-Perangkat` (was `X-BPT-Gerbang-Mesin`), site config
+`bpt_perangkat_gerbang` (was `bpt_mesin_gerbang`), the token gate `auth._saring_pc`; on the cloud the gate secret is
+always required for a PC token.
+
+Binding decisions: one PC SPBE and one PC BPT per site, each straight to the cloud (mode sumber), no spbe-gate
+central. PCs are activated at our office. (Until 2026-11-17: cylinder identity by QR sticker and station machines
+posting to the PC over the LAN, section 9.)
 
 Conventions: field names and codes are exact; UI and error messages are Indonesian, verbatim. "ISO" means ISO 8601
 with a zone (`2026-11-14T09:12:30+07:00` or `...Z`); a naive time is refused. All bodies are UTF-8 JSON.
@@ -19,24 +26,24 @@ with a zone (`2026-11-14T09:12:30+07:00` or `...Z`); a naive time is refused. Al
 
 ### 1.1 Paths
 
-Host `mesin.<domain>`, HTTPS only (server certificate from a public CA), POST only, `Content-Type:
+Host `perangkat.<domain>`, HTTPS only (server certificate from a public CA), POST only, `Content-Type:
 application/json`, body at most **1 MB** (nginx answers 413 above it; the app checks again).
 
 | Path | Client cert | Token | Who |
 |---|---|---|---|
 | `/api/method/bpt.perangkat.aktivasi` | no | no (Guest) | an unactivated PC |
-| `/api/method/bpt.perangkat.perpanjang` | yes | yes | PC SPBE, PC Mesin |
-| `/api/method/bpt.perangkat.lapor` | yes | yes | PC SPBE, PC Mesin |
-| `/api/method/bpt.mesin.kirim` | yes | yes | PC Mesin (role `Mesin BPT`) |
+| `/api/method/bpt.perangkat.perpanjang` | yes | yes | PC SPBE, PC BPT |
+| `/api/method/bpt.perangkat.lapor` | yes | yes | PC SPBE, PC BPT (role `PC BPT`) |
 | `/api/method/bpt.spbe.kirim` | yes | yes | PC SPBE (role `Gate SPBE`) |
 
-Any other path or method on this host: nginx 404. No `cmd` or `sid` (query, form, JSON or cookie) on any of the five;
+Any other path or method on this host (the removed `bpt.mesin.kirim` included): nginx 404. No `cmd` or `sid` (query,
+form, JSON or cookie) on any of the four;
 layer 0 (`perangkat_gerbang.saring`) refuses it.
 
 ### 1.2 Client certificate (mTLS)
 
 - nginx: `ssl_verify_client optional`, `ssl_client_certificate` = the offline **root** only, `ssl_verify_depth 2`.
-  For the four cert paths nginx answers 403 unless `$ssl_client_verify = SUCCESS`.
+  For the three cert paths nginx answers 403 unless `$ssl_client_verify = SUCCESS`.
 - The PC presents leaf + intermediate (the `sertifikat` and `rantai` it received, concatenated in that order).
 - Leaf: 90 days, CN = the Perangkat Lokasi row name (`nama`), `extendedKeyUsage clientAuth`, `keyUsage
   digitalSignature` (critical), `basicConstraints CA:FALSE` (critical), SKI and AKI (Python 3.13+ refuses a chain
@@ -52,37 +59,37 @@ layer 0 (`perangkat_gerbang.saring`) refuses it.
 
 | Header | Value | On |
 |---|---|---|
-| `X-BPT-Gerbang-Mesin` | the gate secret (site config `bpt_mesin_gerbang`, 32+ characters) | all five |
-| `X-BPT-Sertifikat` | `$ssl_client_escaped_cert` (URL-escaped PEM of the leaf; empty when there is no cert) | all five (empty on aktivasi) |
-| `X-BPT-IP` | `$remote_addr` | all five |
+| `X-BPT-Gerbang-Perangkat` | the gate secret (site config `bpt_perangkat_gerbang`, 32+ characters) | all four |
+| `X-BPT-Sertifikat` | `$ssl_client_escaped_cert` (URL-escaped PEM of the leaf; empty when there is no cert) | all four (empty on aktivasi) |
+| `X-BPT-IP` | `$remote_addr` | all four |
 
 **There is no `X-BPT-Sidik` header** (binding, Phase 1 plan): nginx's `$ssl_client_fingerprint` is SHA-1, so nginx
 forwards the PEM and the app computes the SHA-256 sidik itself (`bpt.perangkat_gerbang.sidik()`), as the P4
 replication gate does (`deploy/nginx/render.py`).
 
-### 1.4 App rule per request (the four cert paths)
+### 1.4 App rule per request (the three cert paths)
 
 In order; any failure answers **403 `Ditolak. ID <16 hex>`** (`frappe.PermissionError`), the reason only in the audit
 log, throttled like `replikasi.tolak_terbatas`:
 
-1. Layer 0 (`perangkat_gerbang.saring`, `before_request`): exactly one of the five paths, POST, `X-BPT-Gerbang-Mesin`
-   equal to site config `bpt_mesin_gerbang` (`hmac.compare_digest`), no `cmd`/`sid`, no session,
-   `blokir.panggilan()` equal to the path's method, and a non-empty `X-BPT-Sertifikat` on the four cert paths. Audit
+1. Layer 0 (`perangkat_gerbang.saring`, `before_request`): exactly one of the four paths, POST, `X-BPT-Gerbang-Perangkat`
+   equal to site config `bpt_perangkat_gerbang` (`hmac.compare_digest`), no `cmd`/`sid`, no session,
+   `blokir.panggilan()` equal to the path's method, and a non-empty `X-BPT-Sertifikat` on the three cert paths. Audit
    codes `tolak:0m:<alasan>`.
-2. Token gate (`auth.saring_token`, extended `_saring_mesin`): `Authorization: token <api_key>:<api_secret>` of the
-   caller itself; role `Mesin BPT` may call `mesin.kirim`, `perangkat.lapor`, `perangkat.perpanjang`; role `Gate SPBE`
-   may call `spbe.kirim`, `perangkat.lapor`, `perangkat.perpanjang`. Nothing else.
+2. Token gate (`auth.saring_token`, `_saring_pc`): `Authorization: token <api_key>:<api_secret>` of the
+   caller itself; role `PC BPT` may call `perangkat.lapor`, `perangkat.perpanjang`; role `Gate SPBE`
+   may call `spbe.kirim`, `perangkat.lapor`, `perangkat.perpanjang`. Nothing else. In mode sumber the gate secret is
+   always required here too (`pc:gerbang-config`, `pc:gerbang`).
 3. Device check (`perangkat.jaga`, first in each method): the gate secret again (mode `sumber`,
-   `X-BPT-Gerbang-Mesin` equal to `bpt_mesin_gerbang`, so no method leans on the cached hook alone), the caller's
-   Perangkat Lokasi row (by `user`) exists, `status` = `Aktif`, its `jenis` fits the method (`Mesin` for `mesin.kirim`,
-   `SPBE` for `spbe.kirim`), the BPT is not deactivated (a Mesin PC only: a SPBE PC has none), and `perangkat_gerbang.sidik(X-BPT-Sertifikat)` equals the
+   `X-BPT-Gerbang-Perangkat` equal to `bpt_perangkat_gerbang`, so no method leans on the cached hook alone), the caller's
+   Perangkat Lokasi row (by `user`) exists, `status` = `Aktif`, its `jenis` fits the method (`SPBE` for
+   `spbe.kirim`), the BPT is not deactivated (a PC BPT only: a SPBE PC has none), and `perangkat_gerbang.sidik(X-BPT-Sertifikat)` equals the
    row's `sidik`, or its `sidik_lama` while `sidik_lama_sampai` is in the future (section 3). Audit reasons, logged as
    `tolak:perangkat:<x>`: `perangkat:mode`, `gerbang-config`, `gerbang`, `tidak-ada`, `status`, `jenis`, `nonaktif`,
    `sidik`.
 
-Applies in mode `sumber`. In mode `tunggal` (dev, demo, `tools/mesin_tiruan.py`) only `mesin.kirim` works, keeping
-today's behaviour without step 3; `lapor`, `perpanjang` and `spbe.kirim` are refused `perangkat:mode` and `aktivasi`
-answers 503. Mode `salinan` refuses everything (as today).
+Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang` and `spbe.kirim` are refused
+`perangkat:mode` and `aktivasi` answers 503 (until 2026-11-17 only `mesin.kirim` worked there). Mode `salinan` refuses everything (as today).
 
 ### 1.5 Frappe envelope
 
@@ -97,35 +104,34 @@ answers 503. Mode `salinan` refuses everything (as today).
 |---|---|---|
 | aktivasi, failed codes per `X-BPT-IP` | 5 per 10 min | 429 |
 | aktivasi, failed codes site-wide | 100 per hour (20 let 4 addresses lock every PC out; 60-bit codes leave margin) | 429 |
-| `mesin.kirim` per account | 60 calls per 60 s (`bpt_mesin_batas_panggil`, existing) | 429 |
 | `spbe.kirim` per account | 60 calls per 60 s (`bpt_spbe_batas_panggil`) | 429 |
 | `perangkat.lapor` per account | 5 calls per 60 s | 429 |
 | `perangkat.perpanjang` per account | 5 calls per hour | 429 |
 
-Redis counters, `incrby` then `expire` when the count is 1 or the key has no TTL (the `mesin._jaga_mesin` pattern).
+Redis counters, `incrby` then `expire` when the count is 1 or the key has no TTL (the `sumber._jaga` pattern).
 nginx `limit_req` on top (Task 1.2 picks the zone).
 
 ---
 
 ## 2. `POST bpt.perangkat.aktivasi`
 
-`@frappe.whitelist(allow_guest=True, methods=["POST"])`, only through `mesin.<domain>` (layer 0 requires the gate
+`@frappe.whitelist(allow_guest=True, methods=["POST"])`, only through `perangkat.<domain>` (layer 0 requires the gate
 secret), no client cert, no token.
 
 ### 2.1 Request
 
 ```json
-{"kode": "7KQ4-M2ZD-9XHT", "jenis": "Mesin", "csr": "-----BEGIN CERTIFICATE REQUEST-----\n...\n-----END CERTIFICATE REQUEST-----\n", "versi_agen": "1.0.0"}
+{"kode": "7KQ4-M2ZD-9XHT", "jenis": "BPT", "csr": "-----BEGIN CERTIFICATE REQUEST-----\n...\n-----END CERTIFICATE REQUEST-----\n", "versi_agen": "1.0.0"}
 ```
 
 | Field | Type | Rule |
 |---|---|---|
 | `kode` | string, at most 40 characters | normalised: uppercase, remove spaces and `-`, `O`->`0`, `I`->`1`, `L`->`1`; then must match `^[0-9A-HJKMNP-TV-Z]{12}$` (Crockford base32, 60 bits) |
-| `jenis` | `"SPBE"` or `"Mesin"` | the agent's installed role; must equal the row's `jenis` |
+| `jenis` | `"SPBE"` or `"BPT"` (`"Mesin"` until 2026-11-17) | the agent's installed role; must equal the row's `jenis` |
 | `csr` | PEM string, at most 8192 characters | PKCS#10, signature valid (proof of possession), key EC P-256 or RSA 3072/4096; subject and extensions ignored |
 | `versi_agen` | string | `^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$` |
 
-**Added to the brief:** `jenis` is required, so a `Mesin` code used by an SPBE install is refused (Review Focus 2).
+**Added to the brief:** `jenis` is required, so a `BPT` code used by an SPBE install is refused (Review Focus 2).
 
 The code is shown once on the Bengkel page (`perangkat.tambah`) as text `XXXX-XXXX-XXXX` and as a QR holding the same
 14 characters. Stored as `kode_hash` = lowercase hex SHA-256 of the normalised 12 characters; valid 30 minutes
@@ -134,7 +140,7 @@ The code is shown once on the Bengkel page (`perangkat.tambah`) as text `XXXX-XX
 ### 2.2 Checks, in order
 
 0. Before the checks below, in this order: mode not `sumber` -> 503 (a plain response, see 2.4); the gate secret
-   (`X-BPT-Gerbang-Mesin`) -> 403 `Ditolak. ID <id>` (`perangkat:mode`, `perangkat:gerbang-config`,
+   (`X-BPT-Gerbang-Perangkat`) -> 403 `Ditolak. ID <id>` (`perangkat:mode`, `perangkat:gerbang-config`,
    `perangkat:gerbang`); the CA bundle unusable -> 503; a non-Guest session (a token riding the call) -> 403
    (`perangkat:sesi`).
 1. Rate limit (section 1.6): over it -> 429, nothing else looked at.
@@ -145,7 +151,7 @@ The code is shown once on the Bengkel page (`perangkat.tambah`) as text `XXXX-XX
    code (if real) stays usable for the right flow until it expires. A code of a deactivated bengkel gets the same 403
    (audit `tolak:nonaktif`, counted).
 4. CSR: else 400. Not counted as a failed code; the code is not consumed.
-5. One transaction: the user (`mesin.siapkan_mesin` for `Mesin`; the `Gate SPBE` twin for `SPBE`), a fresh API key
+5. One transaction: the user (`akun_pc.siapkan_pc_bpt` for `BPT`; `perangkat.siapkan_spbe` for `SPBE`), a fresh API key
    and secret, a leaf signed by the device intermediate (`bpt_ca_perangkat`), row `sidik`, `sertifikat_sampai`,
    `versi_agen`, `kode_hash` cleared, `status` = `Aktif`. Commit, then answer.
 
@@ -166,7 +172,7 @@ or the secret.
   "sertifikat": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n",
   "rantai": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n",
   "nama": "PL-00012",
-  "jenis": "Mesin",
+  "jenis": "BPT",
   "sertifikat_sampai": "2027-02-12T21:05:00+07:00"
 }}
 ```
@@ -178,7 +184,7 @@ or the secret.
 | `sertifikat` | PEM, the leaf |
 | `rantai` | PEM, the device intermediate only (not the root) |
 | `nama` | the Perangkat Lokasi row name, naming series `PL-.#####` (`^PL-[0-9]{5,9}$`); also the leaf's CN |
-| `jenis` | `SPBE` or `Mesin` |
+| `jenis` | `SPBE` or `BPT` |
 | `sertifikat_sampai` | ISO, the leaf's `notAfter` in the cloud's zone |
 
 The agent writes `/etc/perta-pas/{kunci.pem, sertifikat.pem, rantai.pem, token}` (0600, owner `pertapas`), `token` =
@@ -255,7 +261,7 @@ Answer:
 - `perpanjang`: true when now >= `sertifikat_sampai` - 30 days, or the caller presented `sidik_lama`.
 - `waktu_server`: the cloud's now, ISO with milliseconds and the cloud's offset (Asia/Jakarta, `+07:00`). The agent
   measures skew as `waktu_server - (t_sent + t_received) / 2`; above 5 minutes either way it raises `jam-salah`. The
-  offset is also the zone the PC Mesin uses for jejak `waktu` (section 9.4).
+  offset was also the zone of jejak `waktu` in the removed section 9.4.
 - Stores `terakhir_lapor`, `antrian`, `tertua`, `karantina`, `versi_agen`. Required addition to Task 2.1, done:
   fields `tertua` (Datetime), `karantina` (Int). The cloud alarm (`perangkat.alarm`, every 5 minutes, Task 2.3b)
   fires on no `lapor` for 5 minutes (`lapor-basi`), `antrian` above 1000, `karantina` above what was last alarmed
@@ -265,7 +271,11 @@ Answer:
 
 ---
 
-## 5. `POST bpt.mesin.kirim` (existing, restated; v1 shape unchanged)
+## 5. `POST bpt.mesin.kirim` (REMOVED 2026-11-17; history)
+
+The door is gone: BPT takes no retest data from bengkel machines. The check of one retest lives on, without HTTP, in
+`bpt/retest.py` (`periksa_retest`, `_simpan`), used by Retest Demo and the camera demo. The rest of this section is
+the v1 text as frozen.
 
 Request `{"versi": 1, "retest": [ ...1..200 retests... ]}` (`versi` int 1 or `"1"`, never a bool). Each retest is
 flat:
@@ -319,8 +329,8 @@ BPT's lock was busy 5 s; nothing written).
 ## 6. `POST bpt.spbe.kirim`
 
 Request `{"versi": 1, "kejadian": [ ...1..500 items... ]}`, 1 MB. Payloads, processing, codes and the JSON Schema:
-`2026-11-14-kontrak-spbe-v1.md`. Same envelope rules, batch-level answers and HTTP statuses as `mesin.kirim`
-(section 5), with `kejadian` for `retest` and `event_id` for `id_mesin` in the answer.
+`2026-11-14-kontrak-spbe-v1.md`. Same envelope rules, batch-level answers and HTTP statuses as the removed `mesin.kirim`
+(section 5, history), with `kejadian` for `retest` and `event_id` for `id_mesin` in the answer.
 
 ---
 
@@ -337,7 +347,8 @@ Request `{"versi": 1, "kejadian": [ ...1..500 items... ]}`, 1 MB. Payloads, proc
 | `waktu-depan` | both | event time more than 5 minutes ahead of the cloud (mesin: `waktu_baca`; spbe: `data.updated_at`); also raises `jam-salah` |
 | `tunda` | spbe | an earlier item of this batch (lower `seq`) got a temporary code; this one was not looked at |
 
-**Permanent** (move to `karantina`, raise `karantina`), `mesin.kirim`, exactly as `bpt/mesin.py` emits them:
+**Permanent** (move to `karantina`, raise `karantina`), `mesin.kirim` (removed 2026-11-17; the codes now come from
+`retest.periksa_retest`, no HTTP door), as `bpt/mesin.py` emitted them:
 
 - `retest-tipe`, `field-turunan`, `field-asing`
 - `id_mesin-wajib`, `id_mesin-tipe`, `id_mesin-rentang` (also: `<user>:<id_mesin>` over 140), `id_mesin-ganda`,
@@ -373,9 +384,9 @@ Request `{"versi": 1, "kejadian": [ ...1..500 items... ]}`, 1 MB. Payloads, proc
 
 ## 8. Agent behaviour (`agen-lokasi`, Task 3.2)
 
-- **Queue:** SQLite (WAL) under `/var/lib/perta-pas/`. One queue per PC. Order: enqueue order (PC Mesin: the
-  collector's close order; PC SPBE: spbe-gate's outbox `seq`).
-- **Batch:** the oldest waiting items, at most **200** (`mesin.kirim`) or **500** (`spbe.kirim`), and at most 1 MB
+- **Queue:** SQLite (WAL) under `/var/lib/perta-pas/`. One queue per PC. Order: enqueue order (PC SPBE: spbe-gate's outbox
+  `seq`; the PC Mesin's collector order is history since 2026-11-17).
+- **Batch:** the oldest waiting items, at most **500** (`spbe.kirim`; 200 for the removed `mesin.kirim`), and at most 1 MB
   serialised (cut the batch before it passes).
 - **Loop:** send a batch every 1 s while items wait, poll every 5 s when idle. One request in flight at a time.
   HTTP timeouts: connect 10 s, whole request 60 s.
@@ -404,7 +415,9 @@ Request `{"versi": 1, "kejadian": [ ...1..500 items... ]}`, 1 MB. Payloads, proc
 
 ---
 
-## 9. LAN format v1: station machine -> PC Mesin
+## 9. LAN format v1: station machine -> PC Mesin (REMOVED 2026-11-17; history)
+
+No longer used: the PC at a BPT (PC BPT) assembles no retests and the cloud has no retest door. Kept as the v1 text.
 
 ### 9.1 Transport
 
@@ -516,7 +529,8 @@ before answering 200.
 2. `aktivasi` takes `jenis` (2.1).
 3. Perangkat Lokasi gains `sidik_lama`, `sidik_lama_sampai`, `tertua`, `karantina` (and `spbe`, Phase 4); rows named `PL-.#####` (2.3, 3, 4).
    Done (Task 2.1).
-4. `mesin.kirim` answers `waktu-depan` for a future `waktu_baca` and runs the device check in mode sumber (5).
+4. `mesin.kirim` answers `waktu-depan` for a future `waktu_baca` and runs the device check in mode sumber (5; the door
+   was removed 2026-11-17).
 5. `lapor` answers `waktu_server` (4).
 
 ---
@@ -527,7 +541,7 @@ The wire is unchanged, so this stays v1. What was corrected to match the code (P
 
 - 1.2: the leaf also carries `keyUsage digitalSignature` (critical), SKI and AKI.
 - 1.4: step 3 re-checks the gate secret and the BPT's deactivation; the reasons now include `mode`, `gerbang-config`,
-  `gerbang` and `nonaktif`; in mode tunggal only `mesin.kirim` works.
+  `gerbang` and `nonaktif`; in mode tunggal only `mesin.kirim` worked (removed 2026-11-17).
 - 1.6: the site-wide failed-code limit is 100 per hour, not 20 (four addresses could lock every PC out).
 - 2.2 and 2.4: the order of `aktivasi` (mode, gate secret, CA, session, then the counters); a plain 503 response, not an
   exception (Error Log would hold the code and the CSR); 403 for the gate secret and for a session riding the call;
@@ -542,3 +556,9 @@ The wire is unchanged, so this stays v1. What was corrected to match the code (P
   SPBE (SPBE); the account of a SPBE PC is `spbe-<SPBE kode>-<nama>@mesin.invalid` with no BPT.
 - 9.3 and 9.6 (LAN side of `agen-lokasi`): `tebal_plat` of 0 or less is refused `tebal_plat-rentang`; further codes
   422 `json-tipe` and `hasil-tipe`, 404 `jalur` (another path) and 501 (a method other than POST).
+- 2026-11-17 (v0.0.33, product decision): jenis `Mesin` became `BPT` and role `Mesin BPT` became `PC BPT`
+  (migrate patches `jenis_pc_bpt`, `peran_pc_bpt`); `bpt.mesin.kirim` was removed (sections 5 and 9 are history, a
+  PC BPT calls only `lapor` and `perpanjang`); host `perangkat.<domain>`, header `X-BPT-Gerbang-Perangkat`, config
+  `bpt_perangkat_gerbang`, required on the cloud for every PC token. New accounts are `pc-<kode>-<nama>@pc-bpt.invalid`
+  and `spbe-<SPBE kode>-<nama>@pc-spbe.invalid`; older ones keep `@mesin.invalid`. Wire change for agen-lokasi:
+  `aktivasi` takes `"jenis": "BPT"`.

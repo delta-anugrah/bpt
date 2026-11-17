@@ -10,19 +10,19 @@
 # naik: starts container bpt-nginx-uji (nginx:$NGINX_VERSI-alpine) with
 #   127.0.0.1:${PORT:-8443}       the replication gate (TLS 1.3, client certificate, server name `localhost`)
 #   127.0.0.1:${PORT_UTAMA:-8444} the main vhost on plain HTTP, standing in for Cloudflare-terminated traffic
-#   127.0.0.1:${PORT_MESIN:-8445} with --perangkat: the device host (server name `localhost`, the same server
-#                                 certificate, client certificates of the device CA, tools/uji_gerbang_mesin.sh)
+#   127.0.0.1:${PORT_PERANGKAT:-8445} with --perangkat: the device host (server name `localhost`, the same server
+#                                 certificate, client certificates of the device CA, tools/uji_gerbang_perangkat.sh)
 # upstream http://host.docker.internal:8001 (the cloud bench), Host cloud.localhost; with --gema nginx's internal echo
 # instead (no bench needed). <ca folder> is a tools/ca_replikasi.sh folder; a missing server certificate
 # `server-localhost.*` is issued with `ca_replikasi.sh server <folder> localhost`, a missing gate secret `gerbang`
 # (48 hex characters, 0600) is generated. The include files go into <folder>/nginx/ (mounted at /etc/nginx/bpt).
 # <device ca folder> is a tools/ca_perangkat.sh folder with `turunan` made (perangkat-rantai.crt, perangkat-crl.pem);
-# its device host secret `gerbang_mesin` (48 hex characters, 0600) is generated when missing.
+# its device host secret `gerbang_perangkat` (48 hex characters, 0600) is generated when missing.
 # --izin is the replication allowlist (default: the Docker gateway address the container sees, i.e. this Mac);
 # cloudflare.conf trusts that same gateway, so a local CF-Connecting-IP counts as Cloudflare's.
 # `nginx -t` runs in a throwaway container first; an invalid config leaves nothing running.
 # uji-kosong: writes the same files, then proves `nginx -t` REFUSES them with an empty replikasi-gerbang.conf (and with
-#   --perangkat an empty mesin-gerbang.conf) (scratch copies; the running container, if any, is left alone).
+#   --perangkat an empty perangkat-gerbang.conf) (scratch copies; the running container, if any, is left alone).
 #   turun: removes the container.
 set -euo pipefail
 umask 077
@@ -33,7 +33,7 @@ WADAH=bpt-nginx-uji
 GAMBAR=nginx:$NGINX_VERSI-alpine
 PORT=${PORT:-8443}
 PORT_UTAMA=${PORT_UTAMA:-8444}
-PORT_MESIN=${PORT_MESIN:-8445}
+PORT_PERANGKAT=${PORT_PERANGKAT:-8445}
 HULU=http://host.docker.internal:8001
 SITUS=cloud.localhost
 DIR_WADAH=/etc/nginx/bpt
@@ -128,19 +128,19 @@ naik() {
 		exit 2
 	fi
 
-	local rahasia_mesin=""
+	local rahasia_perangkat=""
 	if [ -n "$per" ]; then
 		for b in perangkat-rantai.crt perangkat-crl.pem; do
 			[ -f "$per/$b" ] || { echo "Berkas tidak ada: $per/$b (jalankan tools/ca_perangkat.sh turunan dulu)" >&2; exit 2; }
 		done
-		if [ ! -f "$per/gerbang_mesin" ]; then
-			"$OPENSSL" rand -hex 24 >"$per/gerbang_mesin"
-			chmod 600 "$per/gerbang_mesin"
-			echo "Rahasia gerbang mesin dibuat: $per/gerbang_mesin"
+		if [ ! -f "$per/gerbang_perangkat" ]; then
+			"$OPENSSL" rand -hex 24 >"$per/gerbang_perangkat"
+			chmod 600 "$per/gerbang_perangkat"
+			echo "Rahasia gerbang perangkat dibuat: $per/gerbang_perangkat"
 		fi
-		rahasia_mesin=$(tr -d ' \n' <"$per/gerbang_mesin")
-		if [[ ! $rahasia_mesin =~ ^[0-9a-f]{48}$ ]]; then
-			echo "Isi $per/gerbang_mesin harus 48 karakter hex." >&2
+		rahasia_perangkat=$(tr -d ' \n' <"$per/gerbang_perangkat")
+		if [[ ! $rahasia_perangkat =~ ^[0-9a-f]{48}$ ]]; then
+			echo "Isi $per/gerbang_perangkat harus 48 karakter hex." >&2
 			exit 2
 		fi
 	fi
@@ -181,11 +181,11 @@ naik() {
 	if [ -n "$per" ]; then
 		cp -f "$per/perangkat-rantai.crt" "$n/perangkat-rantai.crt"
 		cp -f "$per/perangkat-crl.pem" "$n/perangkat-crl.pem"
-		cp -f "$f/server-localhost.crt" "$n/mesin-server.crt"
-		cp -f "$f/server-localhost.key" "$n/mesin-server.key"
-		# shellcheck disable=SC2016 # $bpt_gerbang_mesin is an nginx variable, written literally
-		printf 'set $bpt_gerbang_mesin "%s";\n' "$rahasia_mesin" >"$n/mesin-gerbang.conf"
-		python3 "$REPO/deploy/nginx/render.py" mesin --host localhost --port 8445 --situs "$SITUS" \
+		cp -f "$f/server-localhost.crt" "$n/perangkat-server.crt"
+		cp -f "$f/server-localhost.key" "$n/perangkat-server.key"
+		# shellcheck disable=SC2016 # $bpt_gerbang_perangkat is an nginx variable, written literally
+		printf 'set $bpt_gerbang_perangkat "%s";\n' "$rahasia_perangkat" >"$n/perangkat-gerbang.conf"
+		python3 "$REPO/deploy/nginx/render.py" perangkat --host localhost --port 8445 --situs "$SITUS" \
 			--hulu "$hulu_utama" --dir "$DIR_WADAH" >>"$n/bpt.conf"
 	fi
 	cat >"$n/nginx.conf" <<EOF
@@ -202,7 +202,7 @@ EOF
 
 	if [ "$GERBANG_KOSONG" = 1 ]; then
 		uji_kosong "$n" replikasi-gerbang.conf bpt_gerbang
-		[ -z "$per" ] || uji_kosong "$n" mesin-gerbang.conf bpt_gerbang_mesin
+		[ -z "$per" ] || uji_kosong "$n" perangkat-gerbang.conf bpt_gerbang_perangkat
 		return
 	fi
 	if docker container inspect "$WADAH" >/dev/null 2>&1; then
@@ -214,7 +214,7 @@ EOF
 		exit 1
 	fi
 	local porta=(-p "127.0.0.1:$PORT:8443" -p "127.0.0.1:$PORT_UTAMA:8080")
-	[ -z "$per" ] || porta+=(-p "127.0.0.1:$PORT_MESIN:8445")
+	[ -z "$per" ] || porta+=(-p "127.0.0.1:$PORT_PERANGKAT:8445")
 	docker run -d --name "$WADAH" "${mount[@]}" --add-host host.docker.internal:host-gateway \
 		"${porta[@]}" "$GAMBAR" >/dev/null
 
@@ -232,7 +232,7 @@ EOF
 	echo "Kontainer $WADAH berjalan ($GAMBAR)."
 	echo "  replikasi: https://localhost:$PORT (sertifikat server-localhost, klien dari CA $f)"
 	echo "  utama:     http://127.0.0.1:$PORT_UTAMA"
-	[ -z "$per" ] || echo "  perangkat: https://localhost:$PORT_MESIN (sertifikat server-localhost, klien dari CA perangkat $per)"
+	[ -z "$per" ] || echo "  perangkat: https://localhost:$PORT_PERANGKAT (sertifikat server-localhost, klien dari CA perangkat $per)"
 	if [ "$gema" = 1 ]; then
 		echo "  hulu:      gema internal ($GEMA)"
 	else

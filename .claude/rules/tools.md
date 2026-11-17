@@ -93,20 +93,6 @@ those with the port free.
   `ssh autoerpprod`, never printed), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF
   and two Asisten questions (a few Haiku calls), and fails on 4xx/5xx, a JS error, an error dialog or a screen slower than
   15 s. Stills to `out/demo_*.jpg`. Record the droplet's RAM meanwhile (`deploy/droplet/README.md`).
-- `python3.14 tools/mesin_tiruan.py --url <site> --kunci <key file> [--n 20] [--ulang 0.2] [--seed 1] [--terus --jeda 30] [--ca file] [--gerbang-file file] [--sertifikat-file pem] [--klien-cert pem --klien-key pem] [--host name]`:
-  a fake BPT machine (standard library only; from `bpt` only `bpt/tiruan.py`, the retest builder it shares with the
-  Mesin Demo switch, no frappe) that posts sample retests to `bpt.mesin.kirim`. The key
-  file is what `bench --site <site> execute bpt.mesin.buat_mesin` wrote (tunggal), or an activated PC's `token`
-  (`pc_tiruan.py`, the cloud); `--klien-cert`/`--klien-key` (both or neither, else exit 2) present that PC's
-  `klien.pem`/`kunci.pem` to the device host's mTLS (`uji_perangkat.sh`); the site needs `set-config bpt_mesin 1` while it
-  runs (set it back to 0). `id_mesin` is `TIRUAN-<seed>-<nomor>`; a state file `<key file>.keadaan.json` carries the next
-  number, so each run continues, and `--ulang 0.5` resends that fraction of the last run's new retests (answered
-  `sudah`). Prints `baru/sudah/tolak` per kiriman; exit 1 on any `tolak` or HTTP other than 200, 2 on bad arguments or
-  key file. `--sertifikat-file` (only with `--gerbang-file`; an unreadable file or one without `-----BEGIN
-  CERTIFICATE-----` exits 2) sends the PEM URL-escaped as `X-BPT-Sertifikat`, as nginx's mesin block does: the app's
-  device layer 0 (`bpt/perangkat_gerbang.py`) wants a PEM-shaped one on `kirim`, and on the cloud the device check
-  (`perangkat.jaga`) wants the PC's own leaf (`<pc dir>/sertifikat.pem`). It commits real rows: the docstring has the cleanup commands (only `TIRUAN` rows). On this Mac:
-  `--url http://127.0.0.1:8001 --host bpt.localhost`. TLS is always verified.
 - `node kendaraan_desk.mjs`: Data Kendaraan in real Desk (needs `bench start` with socketio and seed_demo's users; Phase 4
   Task 3). bpt.localhost is tunggal, where `spbe.kirim` is refused, so it fills SPBE-UJI1 (MOR 1) and SPBE-UJI3 (MOR 3)
   with `bench execute bpt.spbe.isi_uji` (rows stay). Pertamina's boot carries the desktop icon labelled "Data
@@ -116,7 +102,7 @@ those with the port free.
   page's "Tambah PC SPBE" and a row's "Tambah PC" with jenis SPBE show the SPBE field (closed with Batal, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `python3.14 tools/spbe_tiruan.py --url <site> --kunci <key file> [--host name] [--gerbang-file f] [--n 3] [--perbarui]
-  [--ulang] [--basi] [--seed 1] [--ca pem]`: a fake PC SPBE (standard library, `mesin_tiruan.py`'s HTTP helpers) posting
+  [--ulang] [--basi] [--seed 1] [--ca pem]`: a fake PC SPBE (standard library only, self-contained) posting
   to `bpt.spbe.kirim` on the cloud: per visit a `perusahaan` (name with `&` and a quote), a `kendaraan`, a `visit`
   IN_SITE and a `bongkar`; `--perbarui` adds the visit COMPLETED; `--ulang` resends the last run (`sudah`); `--basi`
   resends the last run's first visit IN_SITE with a higher `seq` (after a `--perbarui` run: `sudah`, Review Focus 1).
@@ -161,24 +147,25 @@ those with the port free.
   a throwaway container first. Needs Docker Desktop running. `uji-kosong <ca folder>` proves the gate fails closed:
   with an empty `replikasi-gerbang.conf` (it holds `set $bpt_gerbang "<48 hex>";`) `nginx -t` must refuse (scratch copy).
   `--perangkat <folder>` (a `ca_perangkat.sh` folder with `turunan` made; integrasi-lokasi Task 1.2c) adds the device host
-  on `127.0.0.1:${PORT_MESIN:-8445}` (server name `localhost`, the replication folder's `server-localhost.*` as
-  `mesin-server.*`, `perangkat-rantai.crt` and `perangkat-crl.pem` copied in, upstream the bench or, with `--gema`, the
-  echo). Its secret is `<folder>/gerbang_mesin` (48 hex, 0600, generated when missing), written into `mesin-gerbang.conf`
-  as `set $bpt_gerbang_mesin "<48 hex>";`. `uji-kosong ... --perangkat` also proves an empty `mesin-gerbang.conf` fails
-  `nginx -t` (`unknown "bpt_gerbang_mesin" variable`): two `ok     gerbang-kosong` lines. Running `ca_replikasi.sh uji` after
+  on `127.0.0.1:${PORT_PERANGKAT:-8445}` (server name `localhost`, the replication folder's `server-localhost.*` as
+  `perangkat-server.*`, `perangkat-rantai.crt` and `perangkat-crl.pem` copied in, upstream the bench or, with `--gema`, the
+  echo). Its secret is `<folder>/gerbang_perangkat` (48 hex, 0600, generated when missing), written into `perangkat-gerbang.conf`
+  as `set $bpt_gerbang_perangkat "<48 hex>";`. `uji-kosong ... --perangkat` also proves an empty `perangkat-gerbang.conf` fails
+  `nginx -t` (`unknown "bpt_gerbang_perangkat" variable`): two `ok     gerbang-kosong` lines. Running `ca_replikasi.sh uji` after
   `naik` revokes `klien-dicabut` in the CRL: run `naik` again so the container holds the new `crl.pem`. The same goes for
   `ca_perangkat.sh uji` or `crl` after `naik`: they rewrite `perangkat-crl.pem`, so `naik` again.
-- `tools/uji_gerbang_mesin.sh <base-url> <ca folder> <device ca folder> [--tanpa-batas]` (Task 1.2c): the device host's
+- `tools/uji_gerbang_perangkat.sh <base-url> <ca folder> <device ca folder> [--tanpa-batas]` (Task 1.2c; `uji_gerbang_mesin.sh`
+  until 2026-11-17): the device host's
   nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
   `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
-  `X-BPT-Gerbang-Mesin`); the other four methods are 403 without one and pass with `klien-uji` (header set, `Authorization`
-  forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Mesin`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
-  or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (a
-  `liar` and an expired one on `aktivasi`, the others on `kirim`); TLS 1.2 fails (curl 35); every other path (suffix, trailing slash, encoded or dotted, v2, a replication
-  method) is 404 and `%6birim` is matched but proxied as the fixed `kirim`; a `cmd`/`sid` query field is 404; GET/PUT
-  on `kirim` 403; a 2 MB body 413; the rate limits give a 429 (`aktivasi` 12 parallel, `kirim` 60 parallel). Run it at
+  `X-BPT-Gerbang-Perangkat`); the other three methods (`spbe.kirim`, `lapor`, `perpanjang`) are 403 without one and pass with `klien-uji` (header set, `Authorization`
+  forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Perangkat`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
+  or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (on
+  `aktivasi` and `lapor`); TLS 1.2 fails (curl 35); every other path (suffix, trailing slash, encoded or dotted, v2, a replication
+  method, the removed `bpt.mesin.kirim`) is 404 and `%6capor` is matched but proxied as the fixed `lapor`; a `cmd`/`sid` query field is 404; GET/PUT
+  on `lapor` 403; a 2 MB body 413; the rate limits give a 429 (`aktivasi` 12 parallel, `lapor` 60 parallel). Run it at
   most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 2 of them. Ends
-  `uji_gerbang_mesin: semua lulus` (exit 1 on a failure, 2 on usage); never prints the secret. Fixtures: a
+  `uji_gerbang_perangkat: semua lulus` (exit 1 on a failure, 2 on usage); never prints the secret. Fixtures: a
   `ca_replikasi.sh init` + `klien <f> onprem` folder, and `ca_perangkat.sh root`, `turunan`, `uji` on a device folder.
   Its header checks read nginx's echo, so it passes only behind `naik --gema`; behind the bench (`naik` without
   `--gema`) every non-echo check still passes and the 16 echo checks fail by design (Task 2.3c, 2026-11-14); the
@@ -186,7 +173,7 @@ those with the port free.
 - `python3.14 tools/pc_tiruan.py aktivasi|lapor|perpanjang|siap --url U [--ca PEM] [--gerbang-file G --host H] ...`
   (integrasi-lokasi Phase 2, Task 2.3c): a fake site PC, standard library plus the `openssl` binary (env `OPENSSL`,
   default `/opt/homebrew/bin/openssl`) for an EC P-256 key and its CSR (`-subj /CN=pc`; the key written by openssl into
-  a 0600 file made first, never on argv). `aktivasi --jenis Mesin|SPBE --kode-file F --dir D` posts contract 2.1
+  a 0600 file made first, never on argv). `aktivasi --jenis BPT|SPBE --kode-file F --dir D` posts contract 2.1
   (`versi_agen` 1.0.0) and writes into D (made 0700; a non-empty one refused, exit 2) six files, each 0600 and new
   (`O_CREAT|O_EXCL|O_NOFOLLOW`): `kunci.pem`, `sertifikat.pem`, `rantai.pem`, `klien.pem` (leaf + intermediate),
   `token` (`key:secret`), `nama`; prints `aktif <nama> <jenis>`; a refused call drops the key, so D can be reused.
@@ -195,33 +182,31 @@ those with the port free.
   `siap [--tunggu 90]` posts an empty aktivasi every 10 s until it answers 417 (past the gate and the CA: the bench
   caches site config up to 60 s). Two modes: through nginx (`--url https://localhost:8445 --ca <rep>/ca.crt`, the
   client certificate presented over TLS) or straight to the bench (`--url http://127.0.0.1:8001 --host
-  cloud.localhost --gerbang-file G`: `X-BPT-Gerbang-Mesin` from the file and the PC's own leaf as `X-BPT-Sertifikat`).
+  cloud.localhost --gerbang-file G`: `X-BPT-Gerbang-Perangkat` from the file and the PC's own leaf as `X-BPT-Sertifikat`).
   An HTTP error prints `gagal <status> <first _server_messages text>`, exit 1. Never prints the token, a key, a CSR
   or the code; never follows a redirect.
 - `tools/uji_perangkat.sh <rep folder> <per folder>` (Task 2.3c): the PC flow over real HTTP through the device host
   to the cloud bench. Fixtures, each its own call: `mktemp -d`, `ca_replikasi.sh init <S>/rep`, `server <S>/rep
   localhost`, `ca_perangkat.sh root <S>/per`, `turunan <S>/per`; Docker running; `nginx_lokal.sh naik <S>/rep
   --perangkat <S>/per` (bench upstream, not `--gema`); `bench start`. Steps: `siapkan` (`perangkat._uji_siapkan`:
-  the cloud's `bpt_ca_perangkat`, `bpt_mesin_gerbang` from `<per>/gerbang_mesin`, `bpt_mesin` 1, the old values to
-  `<per>/uji_perangkat_lama.json`; counters cleared), `siap`, `mesin` (`_uji_tambah SMD Mesin`, aktivasi, the six
+  the cloud's `bpt_ca_perangkat`, `bpt_perangkat_gerbang` from `<per>/gerbang_perangkat`, the old values to
+  `<per>/uji_perangkat_lama.json`; counters cleared), `siap`, `pc bpt` (`_uji_tambah SMD BPT`, aktivasi, the six
   files 0600), `replay` (the spent code: 403), `balapan` (one code, two aktivasi at once: one wins, one 403, one
   account; it found the deadlock fixed in `perangkat._aktivasi`), `lapor` (`perpanjang false`), `perpanjang` (409,
-  no `*.baru` left), `perpanjang 200` (the Mesin PC row's `sertifikat_sampai` moved 10 days ahead with
+  no `*.baru` left), `perpanjang 200` (the PC BPT row's `sertifikat_sampai` moved 10 days ahead with
   `frappe.db.set_value`: `lapor` says `perpanjang true`, `pc_tiruan.py perpanjang` prints `diperpanjang`, no `*.baru`,
-  a new `sertifikat.pem`, the six files 0600, the next `lapor` on the new leaf says `perpanjang false`; `kirim` then
-  runs on the renewed leaf), `kirim` (`mesin_tiruan.py` with the PC's token and certificate: `baru 2`), `spbe` (a SPBE PC on
+  a new `sertifikat.pem`, the six files 0600, the next `lapor` on the new leaf says `perpanjang false`), `spbe` (a SPBE PC on
   the test SPBE `UJI-SPBE`, which `_uji_tambah UJI-SPBE SPBE` makes when missing and lists in
   `<per>/uji_perangkat_spbe`: one `perusahaan` event through `spbe.kirim` is 200 `baru`, the resend `sudah`, an
-  empty batch 417 "Parameter tidak valid.", `mesin.kirim` 403), `silang` (the Mesin token with the
-  SPBE certificate: 403, audit `perangkat:sidik`), `tanpa cert` (403 from nginx), `jenis lain` (a Mesin code as
-  SPBE: 403, then as Mesin: ok), `cabut` (`bench execute bpt.perangkat.cabut`: Dicabut, `lapor` 401, `mesin_tiruan`
-  exit 1), `bersihkan` (`_uji_bersihkan`: the listed PC rows and their accounts, then the listed test SPBEs and the
+  empty batch 417 "Parameter tidak valid."), `silang` (the PC BPT token with the
+  SPBE certificate: 403, audit `perangkat:sidik`), `tanpa cert` (403 from nginx), `jenis lain` (a BPT code as
+  SPBE: 403, then as BPT: ok), `cabut` (`bench execute bpt.perangkat.cabut`: Dicabut, `lapor` 401), `bersihkan` (`_uji_bersihkan`: the listed PC rows and their accounts, then the listed test SPBEs and the
   SPBE data stored for them, the test SPBEs' `bpt_spbe_*` counters (`bpt_spbe_batas:spbe-uji-*`,
   `bpt_spbe_harian:UJI-*` only: a shared cloud's real caps stay), the old config back; also on EXIT).
-  The retests stay. nginx lets aktivasi through 6 a minute (burst 5), so the script spaces its activations 11 s
+  nginx lets aktivasi through 6 a minute (burst 5), so the script spaces its activations 11 s
   apart (about 3 minutes in all); leave a minute between runs. Last line `uji_perangkat: semua lulus`, exit 1 on a
   failure, 2 on usage; never prints a secret. The bench helpers (`perangkat._uji_siapkan`, `_uji_tambah`,
-  `_uji_massal` (N Mesin + M SPBE PCs into a new 0700 folder for the load test, see replikasi.md Site PCs),
+  `_uji_massal` (N BPT + M SPBE PCs into a new 0700 folder for the load test, see replikasi.md Site PCs),
   `_uji_bersihkan`, never whitelisted) refuse unless `sumber.cek_gerbang_boleh` passes and the real `bpt_mode` is
   sumber.
 - `tools/uji_gerbang.sh <base-url> <ca folder> [--gema] [--utama <url>] [--host <name>] [--klien <cn>] [--tanpa-batas]
@@ -231,7 +216,7 @@ those with the port free.
   and `spk` (403), 3 MB body on `alokasi` (413), 13 MB on `spk` (413; its own limit is 12m), with `--gema` 3 MB on
   `spk` (200), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers the
   upstream sees and the copy's own GET/POST still passing with their query, and with `--utama` the main vhost
-  (replication and machine paths 404, `/?cmd=bpt.replikasi…`/`bpt.mesin…` 404, `Authorization` 403, with `--gema` every
+  (replication and device paths 404, `/?cmd=bpt.replikasi…`/`bpt.perangkat…`/`bpt.spbe…` 404, `Authorization` 403, with `--gema` every
   `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist checks (403 on a gate
   path, an unknown path and a `cmd` query; after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
   certificate's name). One line per check, exit 1 on any failure. Local run:
@@ -251,25 +236,18 @@ those with the port free.
   (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
   (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
   folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
-  `uji` starts its own gate and runs the twelve checks, stopping at the first failure (exit 1): initial load with equal
+  `uji` starts its own gate and runs the eleven checks (1-7, 9-12; check 8, the machine path, was removed 2026-11-17
+  and `MULAI=8` starts at 9), stopping at the first failure (exit 1): initial load with equal
   counts and a clean 35-day `cocokkan`; a Workstation status, a Workstation Type rename (and back) and a DO submit and
   cancel follow; a deleted retest is archived; an Alokasi edit reaches the cloud with its `modified` unchanged; gate
   down gives Gagal with a ~60 s backoff and recovery; an owner on the copy and a Pertamina user on the cloud (roles
   by SQL, with a no-role control sign-in first; deleted afterwards) are refused; BPT Live on the copy as an Admin
   Pertamina (temporary password, OTP from the stored secret, `ganti_sandi` 417 on a wrong old password) shows "Data
-  per HH:MM" and no Asisten button, no JS error (Playwright; still `e2e_bpt_live.png` in the folder); the machine
-  path from a real PC Mesin (Task 2.3c): `perangkat._uji_siapkan` sets the cloud's device config (`bpt_ca_perangkat`,
-  `bpt_mesin_gerbang`, `bpt_mesin` 1) from `<folder>/per` (made when missing with `ca_perangkat.sh root` + `turunan`,
-  plus its 0600 gate secret `gerbang_mesin`), `_uji_tambah SMD Mesin <folder>/kode8`, `pc_tiruan.py siap` and
-  `aktivasi` straight to the bench (`--host`, `--gerbang-file`; state in `<folder>/pc8`), then `mesin_tiruan.py
-  --kunci <pc8>/token --sertifikat-file <pc8>/sertifikat.pem` (the real leaf, so `perangkat.jaga` passes) posts 50
-  new retests to the cloud's `kirim`, then 1 new and 10 resent (`sudah 10`), `putaran`, and the copy holds all 51
-  (found by name: `id_mesin` is never replicated; source Mesin, trail rows), a `cocokkan` of today repairs 0 and
-  Dasbor Proses on the copy counts the day as SQL does. `_uji_bersihkan` (the PC row and its account, the old device
-  config back), the PC folder and the code go at the end (also on failure, and before the run); the retests stay,
-  and every run has a new seed (a `sibuk` 503 counts as a failed kiriman and does not advance its state: the next run
-  resends). Checks 8 and 10 post to `$WEB` (the bench) directly, in `dev` and `nginx` mode alike (the device host is
-  `uji_perangkat.sh`'s); the device config is set on the dev cloud only for them. Check 9, the cloud's accounts (spec §7.2): an SMD owner
+  per HH:MM" and no Asisten button, no JS error (Playwright; still `e2e_bpt_live.png` in the folder). Checks 10 and 11 set the cloud's
+  device config with `perangkat._uji_siapkan` (`bpt_ca_perangkat`, `bpt_perangkat_gerbang`) from `<folder>/per` (made
+  when missing with `ca_perangkat.sh root` + `turunan`, plus its 0600 gate secret `gerbang_perangkat`) and post to
+  `$WEB` (the bench) directly, in `dev` and `nginx` mode alike (the device host is `uji_perangkat.sh`'s); the device
+  config is set on the dev cloud only for them. Check 9, the cloud's accounts (spec §7.2): an SMD owner
   (`peran.atur`, temporary password from `akun.beri_sandi_sementara` through a 0600 file) signs in with /login's step 1
   carrying `qrcode.kunci` and an OTP made from that key, changes the password in Desk's dialog, opens
   `/desk/pengguna-bengkel` with no dialog; through `akun_pemilik` it makes an SMD operator and its temporary password,
@@ -283,17 +261,17 @@ those with the port free.
   follows), types its owner's temporary password (the secret dialog shows it back and ignores Esc) and skips the
   wizard's PC step; the owner signs in by QR + OTP with the typed password, changes it, gets no Bengkel page and a 403
   from `bengkel.daftar`, and makes an operator through `akun_pemilik`. Then (Task 2.3c; the device config from
-  `_uji_siapkan`, as in check 8) "Tambah PC" on the row, jenis Mesin, "Buat kode": the code is read from `.bpt-rahasia
+  `_uji_siapkan`) "Tambah PC" on the row, jenis BPT (the default), "Buat kode": the code is read from `.bpt-rahasia
   input` with `.bpt-rahasia img.qr` visible, written by the test process to `<folder>/kode10` (0600), and after Tutup
   it is gone from the DOM, `frappe.last_response` and `frappe.last_request`; `pc_tiruan.py aktivasi` (bench mode,
   `<folder>/pc10`): the row's PC reads Aktif and "lapor belum pernah"; `pc_tiruan.py lapor`: the heartbeat shows
-  ("antrian 0"); `mesin_tiruan.py` posts one retest (`baru 1`); "Cabut" confirmed: the PC reads Dicabut (still
-  `e2e_bengkel_pc.png`) and `mesin_tiruan.py` exits 1. The cloud holds the Plant Floor (`bpt_data_contoh` 0), 19
-  Workstations, the linked Alokasi row and the retest, `putaran`, the copy holds them. A second, live PC
-  (`_uji_tambah <abbr> Mesin`, `<folder>/pc10b`, its own seed) activates and posts `baru 1` with its account enabled;
+  ("antrian 0"); "Cabut" confirmed: the PC reads Dicabut (still `e2e_bengkel_pc.png`) and its next
+  `pc_tiruan.py lapor` is refused (no retest is posted since 2026-11-17). The cloud holds the Plant Floor
+  (`bpt_data_contoh` 0), 19 Workstations and the linked Alokasi row, `putaran`, the copy holds them. A second, live PC
+  (`_uji_tambah <abbr> BPT`, `<folder>/pc10b`) activates and reports (`lapor`) with its account enabled;
   the developer signs in again (password + OTP) and clicks Nonaktifkan: the row reads Nonaktif, owner, operator and
   both PC accounts are disabled with no session (the live one marked `bpt_nonaktif_bengkel`), the live PC's next
-  run fails and stores nothing, `putaran`, the copy's Plant Floor is `bpt_nonaktif` and its BPT Live, as a
+  `lapor` is refused, `putaran`, the copy's Plant Floor is `bpt_nonaktif` and its BPT Live, as a
   throwaway Admin Pertamina, shows the "Nonaktif" badge on that BPT (still `e2e_bengkel_nonaktif.png`). Cleanup (also
   on failure, and before the run): the accounts, `_uji_bersihkan` (the PC row and its account, the device config
   back), then the bengkel on the copy (flag `bpt_replikasi`, deleted not archived: 19 Workstations would trip the
@@ -305,7 +283,7 @@ those with the port free.
   with one private File whose content hashes to it; a throwaway SMD owner (`peran.atur`, password + OTP through the
   shared `login` helper) downloads the file over HTTP (200, same SHA-256), Guest gets 403/404. The owner goes at the
   end (also on failure, and before the run); the SPK stays on both sites. `login` is defined outside check 6, so
-  `MULAI=12` runs check 12 alone. `MULAI=6` starts at a later check.
+  `MULAI=12` runs check 12 alone. `MULAI=6` starts at a later check (`MULAI=8` at 9).
   `GERBANG=nginx` (default `dev`) puts the real nginx of `nginx_lokal.sh` (Docker, container `bpt-nginx-uji`, removed on
   exit; check 5's gate down and up removes the container and creates it again, re-rendering the config and running
   `nginx -t` each time) in place of `gerbang_dev.py`, over a `ca_replikasi.sh` folder
@@ -313,10 +291,10 @@ those with the port free.
   `GERBANG=nginx tools/e2e_salinan.sh siapkan <f>` (makes the missing `gerbang` secret, and lists the Docker gateway
   address, not 127.0.0.1, as the client's ip: that is the peer nginx sees) and `GERBANG=nginx tools/e2e_salinan.sh uji <f>`.
   The upstream is the bench on `host.docker.internal:8001`, fixed in `nginx_lokal.sh`: leave `WEB` at its default in
-  nginx mode (it steers the script's own browser and API calls and the machine posts of checks 8 and 10, which go
-  straight to the bench, never through nginx: the main vhost never serves `mesin.kirim`, and the `mesin.<domain>` block
-  is not part of this e2e: its config source exists (`deploy/nginx/bpt-mesin.conf.in`) and `tools/nginx_lokal.sh ... --perangkat` with
-  `tools/uji_gerbang_mesin.sh` is its harness, `.claude/rules/replikasi.md` Device host layer 0), and `bench start` must run, with its Redis cache (13001): a
+  nginx mode (it steers the script's own browser and API calls and the PC posts of checks 10 and 11, which go
+  straight to the bench, never through nginx: the main vhost never serves the device methods, and the `perangkat.<domain>` block
+  is not part of this e2e: its config source exists (`deploy/nginx/bpt-perangkat.conf.in`) and `tools/nginx_lokal.sh ... --perangkat` with
+  `tools/uji_gerbang_perangkat.sh` is its harness, `.claude/rules/replikasi.md` Device host layer 0), and `bench start` must run, with its Redis cache (13001): a
   dead cache makes `tarik` answer 500 (`sumber:500 http`, `muat_awal` gagal) and a dead web server a 502
   (`sumber:502 http`). A `ca_replikasi.sh cabut` run (the revocation timing in replikasi.md) revokes that folder's
   `klien-onprem`, so the next nginx run needs a fresh folder. Check 7 needs `npm ci` in this checkout's `tools/` (a new worktree has no `node_modules`).

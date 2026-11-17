@@ -9,11 +9,15 @@ the source; on any difference this file wins).
 
 A change to anything below is a v2 (`versi: 2`), never an in-place edit.
 
+Names updated 2026-11-17 (no wire change for `spbe.kirim`): the device host is `perangkat.<domain>` (was
+`mesin.<domain>`), and the retest helpers this contract borrowed from `bpt/mesin.py` now live in `bpt/retest.py`;
+`mesin.kirim` itself was removed.
+
 ---
 
 ## 1. Request
 
-`POST https://mesin.<domain>/api/method/bpt.spbe.kirim`, client cert + `Authorization: token <key>:<secret>` of a
+`POST https://perangkat.<domain>/api/method/bpt.spbe.kirim`, client cert + `Authorization: token <key>:<secret>` of a
 `Gate SPBE` account whose Perangkat Lokasi row is `Aktif`, `jenis` `SPBE` (device contract 1.4).
 
 ```json
@@ -51,12 +55,12 @@ No other key. Within one batch `event_id` and `seq` are unique (`event_id-ganda`
 | enum | exact uppercase string | as listed |
 | text | string | length limit per field; **no `<` or `>`**, no control characters (U+0000..U+001F, U+007F..U+009F), no U+2028/U+2029, no lone surrogate: `teks-tidak-aman`. Ampersand, quotes and backtick pass the door (spbe-gate forms refuse them, Task 4.1; every bpt screen escapes text) |
 
-Field codes as in `mesin.kirim`: `<field>-wajib` (missing or null where required), `<field>-tipe`, `<field>-rentang`.
+Field codes as in the retest core (`retest.periksa_retest`, formerly `mesin.kirim`): `<field>-wajib` (missing or null where required), `<field>-tipe`, `<field>-rentang`.
 
 - **Every `data`** has `id`, `created_at`, `updated_at` (required) and may have `deleted_at` (timestamp or null:
   spbe-gate's soft delete, stored, never a hard delete).
 - **Ignored keys** (accepted, dropped, never stored): `site_id`. The SPBE is the account's (Perangkat Lokasi `spbe`),
-  never the payload's (`mesin.DIABAIKAN` rule).
+  never the payload's (`retest.DIABAIKAN` rule).
 - **Excluded keys** (UU PDP and files that never leave the PC): any key not listed for the jenis is `field-asing`,
   and in particular `face_templates`, `embedding_enc`, `frame_ref`, `photo_ref`, `photo_refs`, `signature_ref`,
   `name` on `awak` (crew name), `license_no`, `agent_rep_name`, `pin_hash`, `payload`, `notes`.
@@ -68,7 +72,7 @@ Field codes as in `mesin.kirim`: `<field>-wajib` (missing or null where required
 ## 3. Processing (bpt `spbe.kirim`)
 
 1. Device check and envelope (device contract 1.4, section 1 above).
-2. Take the SPBE's named lock (`GET_LOCK`, 5 s, the `mesin.nama_kunci` pattern on the SPBE name); busy: 503
+2. Take the SPBE's named lock (`GET_LOCK`, 5 s, the `retest.nama_kunci` pattern on the SPBE name); busy: 503
    `{"versi": 1, "id": ..., "kode": "sibuk", "hasil": []}`, nothing written.
 3. Items in ascending `seq`. For each: validate (writes nothing), then apply in its own savepoint and commit. The
    first item answered with a **temporary** code makes every later item of the batch `tolak` `tunda` without being

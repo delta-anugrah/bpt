@@ -1910,7 +1910,7 @@ def _cek_putaran(db2):
 	# nothing in salinan.py is reachable over HTTP; the cron hook is there
 	for nama, x in list(modul.items()):
 		assert not (callable(x) and x in frappe.whitelisted), f"salinan.{nama} is whitelisted"
-	# beside the Mesin Demo's tick (bpt.mesin_demo.jalan, same cron)
+	# beside the Retest Demo's tick (bpt.retest_demo.jalan, same cron)
 	assert "bpt.replikasi.salinan.putaran_terjadwal" in hooks.scheduler_events["cron"]["* * * * *"]
 
 	# 1. another mode: home at once, nothing asked

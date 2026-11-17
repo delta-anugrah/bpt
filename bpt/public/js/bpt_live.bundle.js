@@ -462,7 +462,7 @@ bpt.live.halaman = (host) => {
 
 	// live refresh: bpt publishes "bpt_twin" to a plant floor's room after every relevant commit
 	// a map copy has no room of its own: it follows its template's (`maya`), refetched and scaled like on entry, so every
-	// BPT on the map counts up while Mesin Demo runs, not only the sample ones (Abel 2026-11-10, on PT RAKKA ABADI JAYA)
+	// BPT on the map counts up while Retest Demo runs, not only the sample ones (Abel 2026-11-10, on PT RAKKA ABADI JAYA)
 	const salinanAktif = () => sites.find((s) => s.name === aktif && s.maya);
 	const sumberAktif = () => salinanAktif()?.maya || aktif;
 	const segarTwin = frappe.utils.debounce(() => {
@@ -471,7 +471,7 @@ bpt.live.halaman = (host) => {
 			frappe.xcall("bpt.api.twin_snapshot", { plant_floor: salinan ? salinan.maya : pf }, "GET")
 				.then((s) => pf === aktif && (twin?.update(salinan ? salin(s, salinan) : s), kartuKamera(salinan ? null : s.kamera)));
 	}, 400);
-	// the map hears every BPT: Mesin Demo's "Semua" sends ~2 events a second, which a debounce would either follow with
+	// the map hears every BPT: Retest Demo's "Semua" sends ~2 events a second, which a debounce would either follow with
 	// ~2 api.peta calls a second or (longer) never fire at all; so at most one refetch every 3 s
 	let petaNanti = null;
 	const segarPeta = () => {

@@ -42,15 +42,7 @@
 #      417, not a logout): the "Data per" badge shows, the Asisten button does not.
 #      The account is removed afterwards (also on failure); its temporary password and OTP secret pass through a
 #      0600 file in <folder>, never an environment variable.
-#   8. the machine path (mesin.py) from a real PC Mesin: perangkat._uji_siapkan sets the cloud's device config from
-#      <folder>/per (a tools/ca_perangkat.sh root + turunan folder, made when missing, with its gate secret
-#      gerbang_mesin), _uji_tambah makes an SMD PC and its code (<folder>/kode8, 0600), tools/pc_tiruan.py activates
-#      it straight on the bench (<folder>/pc8); tools/mesin_tiruan.py posts with the PC's token and its own leaf as
-#      `--sertifikat-file` (so the device check passes): 50 new retests, then 1 new plus 10 resent (`sudah`);
-#      putaran -> the copy holds the 51 (found by name: id_mesin is never replicated, source Mesin, trail rows),
-#      cocokkan today repairs 0, and Dasbor Proses on the copy counts the day's retests as SQL does. Afterwards
-#      _uji_bersihkan deletes the PC row and its account and puts the device config back; the PC folder and code go;
-#      the retests stay (each run has a new seed in id_mesin, so a rerun sends new ones).
+#   (8. was the machine path, removed 2026-11-17: BPT takes no retest data from machines. The numbers stay.)
 #   9. the cloud's accounts (spec §7.2): an SMD owner (peran.atur; temporary password from
 #      akun.beri_sandi_sementara through a 0600 file in <folder>) signs in with /login's step 1 carrying
 #      qrcode.kunci and an OTP made from it, changes the password in Desk's dialog and opens
@@ -65,20 +57,20 @@
 #      picked from Pertamina's registered list (abbreviation typed, the rest from the pick), types its owner's
 #      temporary password and skips the wizard's PC step; the owner signs in by QR + OTP with that password, changes
 #      it, gets "not found" on /desk/bengkel (and 403 from bengkel.daftar) and makes an operator on pengguna-bengkel.
-#      Then "Tambah PC" on the row (jenis Mesin, "Buat kode"): the code is read from the secret dialog (and its QR
-#      seen) into a 0600 file and is gone from the DOM, frappe.last_response and last_request after Tutup;
-#      tools/pc_tiruan.py activates the PC with it (the row: Aktif, "lapor belum pernah"), reports (the row's heartbeat
-#      shows), tools/mesin_tiruan.py posts one retest (`baru 1`); "Cabut" (confirmed): the PC reads Dicabut and its
-#      next batch is refused (still e2e_bengkel_pc.png). putaran -> the copy holds the Plant Floor, its 18
-#      Workstations and the retest. A second, live PC (_uji_tambah, <folder>/pc10b) activates and posts `baru 1`.
+#      Then "Tambah PC" on the row (jenis BPT, the default, "Buat kode"): the code is read from the secret dialog (and
+#      its QR seen) into a 0600 file and is gone from the DOM, frappe.last_response and last_request after Tutup;
+#      tools/pc_tiruan.py activates the PC with it (the row: Aktif, "lapor belum pernah") and reports (the row's
+#      heartbeat shows); "Cabut" (confirmed): the PC reads Dicabut and its next `lapor` is refused (still
+#      e2e_bengkel_pc.png). putaran -> the copy holds the Plant Floor and its Workstations. A second, live PC
+#      (_uji_tambah, <folder>/pc10b) activates and reports.
 #      The developer signs in again (password + OTP) and clicks Nonaktifkan: owner, operator and both PC accounts
-#      disabled, the live PC's next batch refused, the row marked Nonaktif; putaran -> the copy's
+#      disabled, the live PC's next `lapor` refused, the row marked Nonaktif; putaran -> the copy's
 #      Plant Floor is bpt_nonaktif and its BPT Live (as a throwaway Admin Pertamina) shows the "Nonaktif" badge on that
 #      BPT. Cleanup (also on failure, and before the run): the accounts, the PC row and its account with the device
 #      config put back (perangkat._uji_bersihkan), then on the copy (flag bpt_replikasi, deleted not archived: 18
 #      Workstations would trip the archive brake) and on the cloud the retests, cylinders, Workstations, Plant Floor,
 #      Company with its gudang, and the registered PT's Alokasi row put back unlinked.
-#  11. SPBE data (bpt/spbe.py, Phase 4): perangkat._uji_siapkan (the gate secret from <folder>/per/gerbang_mesin),
+#  11. SPBE data (bpt/spbe.py, Phase 4): perangkat._uji_siapkan (the gate secret from <folder>/per/gerbang_perangkat),
 #      spbe.siapkan_uji makes the test SPBE UJI-E2E11 (MOR 3), its PC row Aktif and account (<folder>/spbe11.key and
 #      .sertifikat, 0600); tools/spbe_tiruan.py posts 3 visits with --perbarui (`baru 15`: company, vehicle, visit,
 #      bongkar, the visit COMPLETED), --ulang (`sudah 15`), --basi (the first IN_SITE state, higher seq: `sudah 1`,
@@ -155,7 +147,8 @@ fi
 export E2E_IP_KLIEN=$IP_KLIEN
 
 langkah() { printf '\n== %s\n' "$*"; }
-MULAI=${MULAI:-1}  # MULAI=6 starts at check 6 (to re-run a later check after a fix; the earlier ones are skipped)
+MULAI=${MULAI:-1}  # MULAI=6 starts at check 6 (to re-run a later check after a fix; the earlier ones are skipped;
+                   # there is no check 8, so MULAI=8 starts at 9)
 ikut() { [ "$1" -ge "$MULAI" ]; }
 
 # py <site>: runs the Python on stdin against <site> as Administrator, in the bench's env. Helpers in scope:
@@ -234,16 +227,16 @@ frappe.db.commit()
 print("removed on", frappe.local.site + ":", os.environ["E2E_HAPUS"])
 '
 
-# checks 8 and 10: the cloud's device config for a real PC (perangkat._uji_siapkan / _uji_bersihkan) from a device CA
-# folder <folder>/per (tools/ca_perangkat.sh root + turunan, made when missing) and its gate secret gerbang_mesin
-# (0600, read from the file by the cloud, sent by pc_tiruan.py and mesin_tiruan.py as --gerbang-file)
+# checks 10 and 11: the cloud's device config for a real PC (perangkat._uji_siapkan / _uji_bersihkan) from a device CA
+# folder <folder>/per (tools/ca_perangkat.sh root + turunan, made when missing) and its gate secret gerbang_perangkat
+# (0600, read from the file by the cloud, sent by pc_tiruan.py and spbe_tiruan.py as --gerbang-file)
 PER="$E/per"
 per_siap() {
 	if [ ! -f "$PER/bpt_ca_perangkat.pem" ]; then
 		"$REPO/tools/ca_perangkat.sh" root "$PER" >>"$E/per.log"
 		"$REPO/tools/ca_perangkat.sh" turunan "$PER" >>"$E/per.log"
 	fi
-	[ -f "$PER/gerbang_mesin" ] || (umask 077 && python3.14 -c 'import secrets; print(secrets.token_hex(24))' >"$PER/gerbang_mesin")
+	[ -f "$PER/gerbang_perangkat" ] || (umask 077 && python3.14 -c 'import secrets; print(secrets.token_hex(24))' >"$PER/gerbang_perangkat")
 }
 UJI_SIAPKAN='
 from bpt import perangkat
@@ -257,7 +250,7 @@ print(perangkat._uji_bersihkan(os.path.join(E, "per")))
 pc() {
 	local sub=$1
 	shift
-	python3.14 "$REPO/tools/pc_tiruan.py" "$sub" --url "$WEB" --host "$CLOUD" --gerbang-file "$PER/gerbang_mesin" "$@"
+	python3.14 "$REPO/tools/pc_tiruan.py" "$sub" --url "$WEB" --host "$CLOUD" --gerbang-file "$PER/gerbang_perangkat" "$@"
 }
 
 if [ "$aksi" = siapkan ]; then
@@ -885,74 +878,6 @@ trap gerbang_turun EXIT
 hapus_admin
 fi
 # --------------------------------------------------------------------------------------------------------------
-if ikut 8; then
-langkah "8. machine path: a PC Mesin activated -> cloud kirim -> putaran -> the copy has the retests, cocokkan 0, Dasbor Proses"
-PC8="$E/pc8"      # the PC's state folder (pc_tiruan.py): key, leaf, chain, token, all 0600
-KODE8="$E/kode8"  # its one-time code: a 0600 file, never an env var or argument
-SEED=$(date +%s)
-hapus_mesin() {
-	rm -f "$PC8"/* "$KODE8"
-	rmdir "$PC8" 2>/dev/null || true
-	py "$CLOUD" <<<"$UJI_BERSIHKAN"  # the PC row and its account; the cloud's device config put back
-}
-trap 'gerbang_turun; hapus_mesin' EXIT
-hapus_mesin  # a run that died before its cleanup
-per_siap
-py "$CLOUD" <<<"$UJI_SIAPKAN"
-E2E_KODE=$KODE8 py "$CLOUD" <<'PY'
-from bpt import perangkat
-print("PC Mesin:", perangkat._uji_tambah("SMD", "Mesin", os.environ["E2E_KODE"]))
-PY
-pc siap  # the bench caches site config up to 60 s
-AKTIF8=$(pc aktivasi --jenis Mesin --kode-file "$KODE8" --dir "$PC8") || { echo "GAGAL: aktivasi: $AKTIF8"; exit 1; }
-echo "$AKTIF8"
-[ "$(stat -f %Lp "$PC8/token" 2>/dev/null || stat -c %a "$PC8/token")" = 600 ] || { echo "GAGAL: token file is not 0600"; exit 1; }
-# the PC posts straight to the cloud bench with its own token and leaf (as nginx's X-BPT-Sertifikat, so the device
-# check passes): run 1 sends 50 new retests, run 2 one more and resends 20 % of run 1's, answered `sudah`
-KIRIM1=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$PC8/token" --gerbang-file "$PER/gerbang_mesin" --sertifikat-file "$PC8/sertifikat.pem" --n 50 --seed "$SEED" | tee /dev/stderr)
-KIRIM2=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$PC8/token" --gerbang-file "$PER/gerbang_mesin" --sertifikat-file "$PC8/sertifikat.pem" --n 1 --ulang 0.2 --seed "$SEED" | tee /dev/stderr)
-echo "$KIRIM1" | grep -q 'baru 50,' || { echo "GAGAL: run 1 did not answer baru 50"; exit 1; }
-echo "$KIRIM2" | grep -q 'baru 1,' || { echo "GAGAL: run 2 did not answer baru 1"; exit 1; }
-echo "$KIRIM2" | grep -q 'sudah 10,' || { echo "GAGAL: run 2 did not answer sudah 10"; exit 1; }
-py "$CLOUD" <<PY
-n = frappe.db.sql("select count(*) from \`tabRetest Tabung\` where locate('TIRUAN-$SEED-', id_mesin) > 0")[0][0]
-cek(n == 51, f"the cloud holds {n} TIRUAN-$SEED retests, want 51")
-# id_mesin is cloud-side bookkeeping and never replicated (skema "tidak"): the copy's rows are found by name
-nama = frappe.db.sql("select name from \`tabRetest Tabung\` where locate('TIRUAN-$SEED-', id_mesin) > 0 order by name", pluck=True)
-simpan("mesin_nama", nama)
-print("cloud:", n, "retests TIRUAN-$SEED, e.g.", nama[:2])
-PY
-putaran
-py "$ONPREM" <<PY
-from frappe.utils import add_days, getdate, nowdate
-from bpt import dasbor
-from bpt.replikasi import cocok, salinan
-nama = keadaan()["mesin_nama"]
-rt = frappe.get_all("Retest Tabung", filters={"name": ("in", nama)}, fields=["name", "source", "plant_floor", "tanggal", "id_mesin"])
-cek(len(rt) == 51, f"the copy holds {len(rt)} of the machine's 51 retests")
-cek(all(r.source == "Mesin" and not r.id_mesin for r in rt), "a copied machine retest has the wrong source or carries id_mesin")
-j = frappe.db.count("Jejak Proses Tabung", {"parent": ("in", nama)})
-print("on-prem:", len(rt), "retests,", j, "trail rows")
-cek(j > 0, "the copy has no trail rows of the machine's retests")
-h = cocok.cocokkan(salinan.Klien(), getdate(add_days(nowdate(), -1)), getdate(nowdate()))
-print("cocokkan:", {k: v for k, v in h.items() if k != "lebih"}, "lebih", h["lebih"][:5])
-cek(h["hasil"] == "ok" and h["selesai"], f"cocokkan {h['hasil']} {h['alasan']}")
-cek(h["diperbaiki"] == 0 and h["lebih"] == [] and not h["ditolak"], "the copy's machine retests differ from the cloud's")
-# Dasbor Proses on the copy counts them: the retests' BPT over the days they fall on (a run across midnight
-# spans two), its chart total equal to SQL's and at least all 51 (Administrator sees every BPT)
-pf = rt[0].plant_floor
-dari, sampai = min(r.tanggal for r in rt), max(r.tanggal for r in rt)
-d = dasbor.data(str(dari), str(sampai), pf)
-g = next(x for x in d["grafik"] if x["judul"] == "Lolos dan afkir per hari")
-hari = int(sum(sum(ds["values"]) for ds in g["data"]["datasets"]))
-sql = frappe.db.count("Retest Tabung", {"plant_floor": pf, "tanggal": ("between", [dari, sampai])})
-print("Dasbor Proses (on-prem):", pf, dari, sampai, "chart total", hari, "SQL", sql, "ada", d.get("ada"))
-cek(d.get("ada") and hari == sql and hari >= 51, f"Dasbor Proses counts {hari}, SQL {sql}, want equal and at least 51")
-PY
-trap gerbang_turun EXIT
-hapus_mesin
-fi
-# --------------------------------------------------------------------------------------------------------------
 if ikut 9; then
 langkah "9. cloud: owner signs in by QR + OTP, its Pengguna screen, an operator it makes, MBD refused"
 PEMILIK=pemilik.e2e@contoh.invalid
@@ -1177,9 +1102,8 @@ KODE10="$E/kode10"               # the activation code read from the secret dial
 PC10B="$E/pc10b"                 # a second PC, live (not revoked), for the Nonaktifkan part
 KODE10B="$E/kode10b"
 SEED10=$(date +%s)
-SEED10B=$((SEED10 + 1))
 export E2E_DEV10=$DEV10 E2E_PEMILIK10=$PEMILIK10 E2E_OP10=$OP10 E2E_ADMIN10=$ADMIN10
-export E2E_PC10=$PC10 E2E_KODE10=$KODE10 E2E_SEED10=$SEED10 E2E_REPO=$REPO E2E_GERBANG="$PER/gerbang_mesin"
+export E2E_PC10=$PC10 E2E_KODE10=$KODE10 E2E_SEED10=$SEED10 E2E_REPO=$REPO E2E_GERBANG="$PER/gerbang_perangkat"
 # what the run made, by the names it stored in e2e.json (bengkel10). Only a bengkel this check registered (not a
 # sample BPT, not a seed company) is touched. The copy first: it is fenced (flag bpt_replikasi) and deletes, not
 # archives: 19 Workstations of ~160 would trip the archive brake (arsip.BATAS_PERSEN) and stop the puller; the
@@ -1286,23 +1210,20 @@ print("bengkel:", t["nama"], "MOR", t["mor"], "abbr", abbr, "; developer", DEV)
 PY
 [ "$(stat -f %Lp "$RAHASIA10" 2>/dev/null || stat -c %a "$RAHASIA10")" = 600 ] || { echo "GAGAL: secret file is not 0600"; exit 1; }
 per_siap
-py "$CLOUD" <<<"$UJI_SIAPKAN"  # bpt_mesin 1, the gate secret and the device CA: the PC activates in step A
+py "$CLOUD" <<<"$UJI_SIAPKAN"  # the gate secret and the device CA: the PC activates in step A
 # the browser parts: one script, three steps (E2E_LANGKAH), each signing in afresh from the 0600 file
 IFS= read -r -d '' SIGN10 <<'JS' || true  # read, not $(cat <<...): macOS's bash 3.2 misparses a heredoc inside $( )
 import {chromium} from 'playwright-core';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
 const R = process.env.E2E_RAHASIA_FILE;
-// the fake PC and machine, straight to the cloud bench (the gate secret from its 0600 file; the PC's leaf as nginx's
-// X-BPT-Sertifikat). pcTiruan throws on a non-zero exit; mesinTiruan returns {status, stdout}
+// the fake PC, straight to the cloud bench (the gate secret from its 0600 file; the PC's leaf as nginx's
+// X-BPT-Sertifikat). pcTiruan throws on a non-zero exit (the error carries status and stdout)
 const LANGSUNG = ['--url', process.env.E2E_WEB, '--host', process.env.E2E_CLOUD, '--gerbang-file', process.env.E2E_GERBANG];
 const pcTiruan = (sub, ...a) =>
   execFileSync('python3.14', [process.env.E2E_REPO + '/tools/pc_tiruan.py', sub, ...LANGSUNG, ...a], {encoding: 'utf8'}).trim();
-const mesinTiruan = () => spawnSync('python3.14', [process.env.E2E_REPO + '/tools/mesin_tiruan.py', ...LANGSUNG,
-  '--kunci', process.env.E2E_PC10 + '/token', '--sertifikat-file', process.env.E2E_PC10 + '/sertifikat.pem',
-  '--n', '1', '--seed', process.env.E2E_SEED10], {encoding: 'utf8'});
 const baca = () => JSON.parse(fs.readFileSync(R, 'utf8'));
 const tulis = (o) => { fs.writeFileSync(R, JSON.stringify(o), {mode: 0o600}); fs.chmodSync(R, 0o600); };
 const keadaan = JSON.parse(fs.readFileSync(process.env.E2E_DIR + '/e2e.json', 'utf8')).bengkel10;
@@ -1412,7 +1333,7 @@ const bukaBengkel = async (page) => {
 };
 JS
 # step A: the developer registers the bengkel and its owner (typed temporary password); the owner signs in and makes
-# an operator; the developer adds a PC Mesin, which activates, reports, posts one retest and is revoked
+# an operator; the developer adds a PC BPT, which activates, reports and is revoked
 (cd "$REPO/tools" && { printf '%s\n' "$SIGN10"; cat; } <<'JS' | E2E_RAHASIA_FILE="$RAHASIA10" node --input-type=module -)
 try {
   const {E2E_DEV10: DEV, E2E_PEMILIK10: PEMILIK, E2E_OP10: OP} = process.env;
@@ -1515,11 +1436,11 @@ try {
   await tanpaDialog(owner, 'pengguna-bengkel');
   await tanpaDialog(dev, '/desk/bengkel');
 
-  // Tambah PC on the bengkel's row: jenis Mesin (the default), "Buat kode"; the code shows once, as text and QR
+  // Tambah PC on the bengkel's row: jenis BPT (the default), "Buat kode"; the code shows once, as text and QR
   await (await bukaBengkel(dev)).locator('button[data-a="pc"]').click();
   const f = modal(dev, 'PC:');
   await f.waitFor({state: 'visible', timeout: 30000});
-  if ((await f.locator('select[data-fieldname="jenis"]').inputValue()) !== 'Mesin') gagal('Jenis PC is not Mesin by default');
+  if ((await f.locator('select[data-fieldname="jenis"]').inputValue()) !== 'BPT') gagal('Jenis PC is not BPT by default');
   [r] = await Promise.all([
     dev.waitForResponse((x) => x.url().includes('bpt.perangkat.tambah'), {timeout: 60000}),
     f.locator('.modal-footer .btn-primary').click(),
@@ -1542,11 +1463,11 @@ try {
   }, [kode, kode.replace(/-/g, '')]);
   if (sisa) gagal('the code is left in the DOM, frappe.last_response or frappe.last_request');
 
-  // the PC activates with it (pc_tiruan.py, straight to the bench), reports, posts one retest
+  // the PC activates with it (pc_tiruan.py, straight to the bench) and reports
   console.log('pc_tiruan siap:', pcTiruan('siap'));
-  const aktif = pcTiruan('aktivasi', '--jenis', 'Mesin', '--kode-file', process.env.E2E_KODE10, '--dir', process.env.E2E_PC10);
+  const aktif = pcTiruan('aktivasi', '--jenis', 'BPT', '--kode-file', process.env.E2E_KODE10, '--dir', process.env.E2E_PC10);
   console.log('pc_tiruan aktivasi:', aktif);
-  const nama = (aktif.match(/^aktif (PL-[0-9]+) Mesin$/) || gagal('aktivasi answered ' + aktif))[1];
+  const nama = (aktif.match(/^aktif (PL-[0-9]+) BPT$/) || gagal('aktivasi answered ' + aktif))[1];
   const pcTeks = async () => {
     const b = await bukaBengkel(dev);
     const p = b.locator('.pc').filter({hasText: nama});
@@ -1560,11 +1481,8 @@ try {
   t = await pcTeks();
   console.log('PC after lapor:', JSON.stringify(t));
   if (!t.includes('antrian 0') || t.includes('lapor belum pernah')) gagal('the PC shows no heartbeat');
-  let k = mesinTiruan();
-  console.log('mesin_tiruan:', k.stdout.trim());
-  if (k.status !== 0 || !/baru 1,/.test(k.stdout)) gagal('the PC did not answer baru 1');
 
-  // Cabut from the row: confirmed, the PC reads Dicabut, its next batch is refused
+  // Cabut from the row: confirmed, the PC reads Dicabut, its next heartbeat is refused
   await (await bukaBengkel(dev)).locator(`button[data-a="cabut"][data-pc="${nama}"]`).click();
   const ya = dev.locator('.modal.show').filter({hasText: 'Cabut PC'}).locator('.modal-footer .btn-primary');
   await ya.waitFor({state: 'visible', timeout: 30000});
@@ -1581,9 +1499,14 @@ try {
     gagal('the PC is not Dicabut');
   await dev.screenshot({path: process.env.E2E_DIR + '/e2e_bengkel_pc.png'});
   console.log('still:', process.env.E2E_DIR + '/e2e_bengkel_pc.png');
-  k = mesinTiruan();
-  console.log('mesin_tiruan after Cabut: exit', k.status, k.stdout.trim());
-  if (k.status !== 1) gagal('a revoked PC still posts (exit ' + k.status + ')');
+  let k = null;
+  try {
+    pcTiruan('lapor', '--dir', process.env.E2E_PC10);
+  } catch (e) {
+    k = e;
+  }
+  console.log('pc_tiruan lapor after Cabut: exit', k?.status ?? 0, String(k?.stdout ?? '').trim());
+  if (k?.status !== 1) gagal('a revoked PC still reports (exit ' + (k?.status ?? 0) + ')');
   await tanpaDialog(dev, '/desk/bengkel after Cabut');
 } catch (e) {
   await gambarGagal(e);
@@ -1595,18 +1518,14 @@ for f in "$KODE10" "$PC10/token" "$PC10/kunci.pem"; do
 	[ "$(stat -f %Lp "$f" 2>/dev/null || stat -c %a "$f")" = 600 ] || { echo "GAGAL: $f is not 0600"; exit 1; }
 done
 py "$CLOUD" <<'PY'
-from bpt import mesin
 b = keadaan()["bengkel10"]
 pf = frappe.db.get_value("Plant Floor", b["pf"], ["name", "company", "bpt_kode", "bpt_data_contoh", "bpt_mor"], as_dict=True)
 cek(pf and pf.company == b["company"] and pf.bpt_kode == b["abbr"] and not pf.bpt_data_contoh and pf.bpt_mor == f"MOR {b['mor']}", f"the Plant Floor is wrong: {pf}")
 cek(frappe.db.get_value("Company", b["company"], "abbr") == b["abbr"], "the Company's abbreviation")
 cek(frappe.db.count("Workstation", {"plant_floor": pf.name}) == 19, "the bengkel has not the default layout's 19 Workstations (setup.STATIONS)")
 cek(frappe.db.get_value("Alokasi Tabung", b["pf"], "plant_floor") == pf.name, "the registered PT's Alokasi row is not linked")
-rt = frappe.get_all("Retest Tabung", filters={"id_mesin": ("like", f"%:TIRUAN-{os.environ['E2E_SEED10']}-%")}, fields=["name", "plant_floor", "source"])
-cek(len(rt) == 1 and rt[0].plant_floor == pf.name and rt[0].source == "Mesin", f"the machine's retest: {rt}")
-cek(not frappe.get_all("Retest Tabung", filters={"plant_floor": pf.name, "name": ("!=", rt[0].name)}), "the bengkel got sample retests")
-simpan("bengkel10_retest", rt[0].name)
-print("cloud:", pf.name, pf.bpt_kode, "19 Workstations, retest", rt[0].name)
+cek(not frappe.db.count("Retest Tabung", {"plant_floor": pf.name}), "the bengkel got sample retests")
+print("cloud:", pf.name, pf.bpt_kode, "19 Workstations")
 PY
 putaran
 py "$ONPREM" <<'PY'
@@ -1614,24 +1533,22 @@ b = keadaan()["bengkel10"]
 cek(frappe.db.exists("Plant Floor", b["pf"]), "the copy has no Plant Floor of the new bengkel")
 n = frappe.db.count("Workstation", {"plant_floor": b["pf"]})
 cek(n == 19, f"the copy holds {n} of its 19 Workstations (setup.STATIONS)")
-rt = keadaan()["bengkel10_retest"]
-cek(frappe.db.get_value("Retest Tabung", rt, "plant_floor") == b["pf"], f"the copy has no {rt}")
 cek(not frappe.db.get_value("Plant Floor", b["pf"], "bpt_nonaktif"), "the copy marks the bengkel Nonaktif already")
-print("on-prem:", b["pf"], n, "Workstations,", rt)
+print("on-prem:", b["pf"], n, "Workstations")
 PY
 
-# a second PC on the bengkel, live (the first one is revoked): it posts now, so the Nonaktifkan below has something
-# to cut. Its code comes from _uji_tambah (listed for _uji_bersihkan); its own seed keeps the counts apart
+# a second PC on the bengkel, live (the first one is revoked): it reports now, so the Nonaktifkan below has something
+# to cut. Its code comes from _uji_tambah (listed for _uji_bersihkan)
 E2E_KODE=$KODE10B py "$CLOUD" <<'PY'
 from bpt import perangkat
-nama = perangkat._uji_tambah(keadaan()["bengkel10"]["abbr"], "Mesin", os.environ["E2E_KODE"])
+nama = perangkat._uji_tambah(keadaan()["bengkel10"]["abbr"], "BPT", os.environ["E2E_KODE"])
 simpan("pc10b", nama)
 print("second PC:", nama)
 PY
-AKTIF10B=$(pc aktivasi --jenis Mesin --kode-file "$KODE10B" --dir "$PC10B") || { echo "GAGAL: second PC aktivasi: $AKTIF10B"; exit 1; }
+AKTIF10B=$(pc aktivasi --jenis BPT --kode-file "$KODE10B" --dir "$PC10B") || { echo "GAGAL: second PC aktivasi: $AKTIF10B"; exit 1; }
 echo "$AKTIF10B"
-KIRIM10B=$(python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$PC10B/token" --gerbang-file "$PER/gerbang_mesin" --sertifikat-file "$PC10B/sertifikat.pem" --n 1 --seed "$SEED10B" | tee /dev/stderr)
-echo "$KIRIM10B" | grep -q 'baru 1,' || { echo "GAGAL: the live second PC did not answer baru 1"; exit 1; }
+LAPOR10B=$(pc lapor --dir "$PC10B") || { echo "GAGAL: the live second PC's lapor: $LAPOR10B"; exit 1; }
+echo "second PC lapor: $LAPOR10B"
 py "$CLOUD" <<'PY'
 u = frappe.db.get_value("Perangkat Lokasi", keadaan()["pc10b"], "user")
 cek(u and frappe.db.get_value("User", u, "enabled") == 1, f"the second PC's account {u} is not enabled before Nonaktifkan")
@@ -1667,18 +1584,13 @@ try {
   await browser.close();
 }
 JS
-# the live second PC, which posted before: its next batch is refused now
-if python3.14 "$REPO/tools/mesin_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$PC10B/token" --gerbang-file "$PER/gerbang_mesin" --sertifikat-file "$PC10B/sertifikat.pem" --n 1 --seed "$SEED10B"; then
-	echo "GAGAL: a deactivated bengkel's PC still posts"; exit 1
+# the live second PC, which reported before: its next heartbeat is refused now
+if pc lapor --dir "$PC10B"; then
+	echo "GAGAL: a deactivated bengkel's PC still reports"; exit 1
 fi
 echo "the deactivated bengkel's live PC was refused (above)"
-E2E_SEED10B=$SEED10B py "$CLOUD" <<'PY'
-from bpt import peran
+py "$CLOUD" <<'PY'
 b = keadaan()["bengkel10"]
-n = frappe.db.count("Retest Tabung", {"id_mesin": ("like", f"%:TIRUAN-{os.environ['E2E_SEED10']}-%")})
-cek(n == 1, f"the cloud holds {n} retests of the revoked PC, want 1")
-n = frappe.db.count("Retest Tabung", {"id_mesin": ("like", f"%:TIRUAN-{os.environ['E2E_SEED10B']}-%")})
-cek(n == 1, f"the cloud holds {n} retests of the live PC, want 1 (the one before Nonaktifkan)")
 cek(frappe.db.get_value("Plant Floor", b["pf"], "bpt_nonaktif") == 1, "Plant Floor.bpt_nonaktif is not set")
 cek(frappe.db.get_value("Alokasi Tabung", {"plant_floor": b["pf"]}, "nonaktif") == 1, "the Alokasi row is not nonaktif")
 pc_hidup = frappe.db.get_value("Perangkat Lokasi", keadaan()["pc10b"], "user")
@@ -1770,12 +1682,12 @@ PY
 trap 'gerbang_turun; hapus_spbe' EXIT
 hapus_spbe  # a run that died before its cleanup
 per_siap
-py "$CLOUD" <<<"$UJI_SIAPKAN"  # the gate secret bpt_mesin_gerbang from <folder>/per/gerbang_mesin, old config kept
+py "$CLOUD" <<<"$UJI_SIAPKAN"  # the gate secret bpt_perangkat_gerbang from <folder>/per/gerbang_perangkat, old config kept
 py "$CLOUD" <<'PY'
 from bpt import spbe
 print("PC SPBE:", spbe.siapkan_uji(kode=os.environ["E2E_SPBE11"], mor="MOR 3", keluar=os.environ["E2E_KUNCI11"]))
 PY
-tiruan11() { python3.14 "$REPO/tools/spbe_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$KUNCI11" --gerbang-file "$PER/gerbang_mesin" --seed "$SEED11" "$@"; }
+tiruan11() { python3.14 "$REPO/tools/spbe_tiruan.py" --url "$WEB" --host "$CLOUD" --kunci "$KUNCI11" --gerbang-file "$PER/gerbang_perangkat" --seed "$SEED11" "$@"; }
 # the bench caches site config up to 60 s: the first batch waits for the new gate secret
 for coba in $(seq 1 10); do
 	KIRIM11=$(tiruan11 --n 3 --perbarui) && break

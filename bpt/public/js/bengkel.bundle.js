@@ -7,7 +7,7 @@
 //   closes only by its own button, and is dropped (variable and DOM) when it closes. Typed passwords travel as
 //   `pwd_sementara` and are never logged.
 // - A PC is added with `bpt.perangkat.tambah` (a dotted name goes as is; a bare one is `bpt.bengkel.<name>`): a PC
-//   Mesin on a bengkel's row, a PC SPBE on a SPBE (`lokasi`, picked from `daftar().spbe`); SPBE PCs list in their
+//   BPT on a bengkel's row, a PC SPBE on a SPBE (`lokasi`, picked from `daftar().spbe`); SPBE PCs list in their
 //   own "PC SPBE" section (`pc_spbe`), since they belong to no bengkel.
 // - Every name is escaped (`esc`) or written with .text()/.val().
 frappe.provide("bpt.bengkel");
@@ -17,7 +17,7 @@ const KUNCI_SALAH = "bpt_salah"; // bengkel.KUNCI_SALAH
 const KOP_RAHASIA = "SIMPAN SEKARANG, tidak ditampilkan lagi"; // pasang.KOP_RAHASIA
 const LAIN = "__lain__"; // the pick's "PT lain (ketik)"
 const PAKET = ["Pro", "Max"];
-const JENIS_PC = ["Mesin", "SPBE"]; // perangkat.JENIS
+const JENIS_PC = ["BPT", "SPBE"]; // perangkat.JENIS
 const MOR = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `MOR ${n}` }));
 const SANDI = ["Acak", "Ketik sendiri"];
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
@@ -187,7 +187,7 @@ bpt.bengkel.pasang = function (page) {
 		page.main
 	);
 	const galat = (e) => isi.find(".galat").text(e ? e.message : "");
-	let data = { bengkel: [], terdaftar: [], mesin_aktif: true };
+	let data = { bengkel: [], terdaftar: [], pc_aktif: true };
 
 	async function muat() {
 		isi.find(".tabel").html('<div class="pesan">Memuat…</div>');
@@ -198,7 +198,7 @@ bpt.bengkel.pasang = function (page) {
 			return galat(e);
 		}
 		galat();
-		isi.find(".peringatan").prop("hidden", !!data.mesin_aktif).text("Aktivasi PC belum aktif di server ini.");
+		isi.find(".peringatan").prop("hidden", !!data.pc_aktif).text("Aktivasi PC belum aktif di server ini.");
 		const baris = data.bengkel || [];
 		const tabel = baris.length
 			? `<table><thead><tr><th>PT</th><th>Singkatan</th><th>MOR</th><th>Paket</th><th>Pemilik</th><th>Operator</th><th>PC</th><th></th></tr></thead><tbody>${baris
@@ -447,7 +447,7 @@ bpt.bengkel.pasang = function (page) {
 	// A PC (a machine's or a SPBE's): the cloud makes a one-time code, shown once as a QR and as text. No key, no
 	// rotation: to replace a PC, "Cabut" it and add another. Resolves when done, skipped or closed.
 	// `b` null: the PC SPBE section's button (jenis SPBE only). A PC SPBE belongs to the SPBE picked in `lokasi`
-	// (Phase 4); a PC Mesin to the row's bengkel.
+	// (Phase 4); a PC BPT to the row's bengkel.
 	function formPc(b, lewati = false) {
 		return new Promise((selesai) => {
 			let hasil = null;
@@ -463,7 +463,7 @@ bpt.bengkel.pasang = function (page) {
 						label: "Jenis PC",
 						fieldtype: "Select",
 						options: (b ? JENIS_PC : ["SPBE"]).join("\n"),
-						default: b ? "Mesin" : "SPBE",
+						default: b ? "BPT" : "SPBE",
 						read_only: b ? 0 : 1,
 						reqd: 1,
 					},

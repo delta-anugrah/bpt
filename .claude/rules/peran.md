@@ -79,12 +79,12 @@ on the diff.
     (`Company.bpt_paket`), which also gives or takes Paket Max.
   `ubah` reloads the doc that fired it when `sinkron` saved it again (Desk's next save was "modified after you have
   opened it"). After editing these hooks, restart `bench start` (CLAUDE.md, Commands).
-- Mesin BPT (a BPT machine PC's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`) and
-  Gate SPBE (a SPBE gate PC's Website User, same shape, `akun.PERAN_PC` holds both) are not reading roles:
-  `.claude/rules/replikasi.md`, Machine ingestion and Site PCs. The retests a machine stores are scoped like any other
-  (by `plant_floor`); the end-to-end test (`tools/e2e_salinan.sh` check 8) shows the copy receives them. A machine
-  belongs to a BPT, never an SPBE Plant Floor (`mesin._alamat`), and its trail steps are that BPT's own station numbers
-  (`mesin._tata`: `setup._tata` by its code).
+- PC BPT (a bengkel PC's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`, a stored name)
+  and Gate SPBE (a SPBE gate PC's Website User, same shape, `akun.PERAN_PC` holds both) are not reading roles and post
+  no retests (only `lapor`/`perpanjang`; Gate SPBE also `spbe.kirim`): `.claude/rules/replikasi.md`, PC accounts and
+  Site PCs. A PC BPT belongs to a BPT, never an SPBE Plant Floor (`akun_pc._alamat`). The retest core's records
+  (Retest Demo, the camera demo) are scoped like any other (by `plant_floor`), their trail steps that BPT's own station
+  numbers (`retest._tata`: `setup._tata` by its code).
 - Who creates owners and PCs (Bengkel Baru, Abel 2026-11-06): on the cloud our team, from the Bengkel page
   (`bpt/bengkel.py`, System Manager or Administrator by its own Has Role rows, mode sumber only; `bengkel.md`): first
   the bengkel (Company and BPT), then one enabled owner per bengkel (exactly Pemilik BPT, scope from `peran.atur`, Paket
@@ -94,19 +94,19 @@ on the diff.
   BPT User, Pemilik SPBE, SPBE User, System Manager, plus Company (and the site for an operator, or MOR); the scope
   comes from `atur`/`atur_mor`. Its fields
   (`bpt_peran`, `bpt_mor`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`) are permlevel 1 and `pengguna._aktif` checks
-  System Manager again; Paket Max, Mesin BPT, Gate SPBE and Admin Pertamina are never chosen there, and an account
-  already holding a PC role (`akun.PERAN_PC`: Mesin BPT, Gate SPBE) or Admin Pertamina is refused ("Akun mesin, akun PC
+  System Manager again; Paket Max, PC BPT, Gate SPBE and Admin Pertamina are never chosen there, and an account
+  already holding a PC role (`akun.PERAN_PC`: PC BPT, Gate SPBE) or Admin Pertamina is refused ("Akun PC BPT, akun PC
   SPBE dan Admin Pertamina tidak diatur dari form ini."); `pengguna.sebelum` acts only when `bpt_peran`, `bpt_perusahaan`,
   `bpt_bpt` or `bpt_mor` changed in that save (a stale stored choice, e.g. scope moved by User Permissions, must not
   come back on a list toggle or an `add_roles` save, leak hunt 2026-11-09); `bpt_sandi` (must equal `bpt_sandi_ulang`) feeds
   `new_password` and is never stored; Administrator, Guest and every mode but tunggal are skipped. A deactivated bengkel
-  (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and Mesin PC accounts are
-  disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and Mesin PC accounts;
+  (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and PC BPT accounts are
+  disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and PC BPT accounts;
   a SPBE PC has no BPT, follows no bengkel and is stopped only by Cabut) and
   refused at sign-in and per request (`akun.bengkel_nonaktif`).
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
   Admin Pertamina, and on the copy (`salinan`) none may hold an owner or operator role (`TERCAKUP`: the SPBE's too),
-  Paket Max, Mesin BPT or Gate SPBE (`akun.PERAN_CLOUD`): not saved, not signed in, an open session ended. `peran._paket` leaves
+  Paket Max, PC BPT or Gate SPBE (`akun.PERAN_CLOUD`): not saved, not signed in, an open session ended. `peran._paket` leaves
   the Paket Max of such a user alone (migrate must not fail). Tunggal has no limit.
 - Owner writes (cloud only, spec §7.2 B, `replikasi/akun_pemilik.py`, `.claude/rules/replikasi.md`): a Pemilik BPT is the one scoped role that writes accounts, through the Pengguna screen's four methods and nowhere else (no User write by Desk permission). It may create and change only operators of its own company (BPT User, plus Paket Max by the package): `kelola` judges the target from its own Has Role and User Permission rows, and a refused one is the generic "Tidak diizinkan.". A created account is marked `User.bpt_dibuat_pemilik` (the field keeps `ignore_user_permissions`: without it Frappe's new User form filled it with the creator's default company and marked every Desk-made account; patch `tanda_pemilik_salah` cleared the marks on accounts whose `owner` is Administrator or a System Manager and not a Pemilik BPT; an owner-made mark stays even if its owner was deleted or demoted, else H1 would come back, demo and leak hunt 2026-11-09) and stays that company's operator (`akun.cek_user`, `cek_peran_baru` and `peran.atur` refuse another role or company, `peran.jaga_izin` refuses a permission outside the company's sites, BPT or SPBE, inserted or edited). Process note (leak hunt N3): an existing unmarked operator that an owner can manage (`kelola`) is just as owner-controlled, since the owner could have reset its 2FA and set its password; to make such an account an owner, System Manager or Pertamina user, treat it as a fresh account: `akun.reset_otp` it (new OTP and temporary password handed over by our team) or create a new one. Scope comes only from `peran.atur`; it needs exactly one Company permission and the BPTs' Plant Floor permissions. Per-owner limits: 10 new accounts and 10 temporary passwords or 2FA resets per hour. The screen manages BPT operators only: an SPBE's owner has none yet.
 - Admin Pertamina (Task 10, `replikasi/akun.py`) also holds Pertamina, so it reads every BPT like Pertamina (not scoped to one); on the Pengguna screen it manages
@@ -179,10 +179,10 @@ on the diff.
     `tolak:token-sumber`, OAuth bearer included: the cloud wants every Desk user's OTP, ruling R3); on the copy (or an
     unknown mode) for everyone, Administrator included, since a token skips the copy's 2FA. The replication user (role `Replikasi BPT`)
     may use a token too, but only for `replikasi.sumber.METODE`, only in mode sumber; any other request of it,
-    cookie session included, is refused (layer 4b). A PC account (exactly one of `Mesin BPT` and `Gate SPBE`; the copy refuses both, `akun.PERAN_CLOUD`) likewise
-    may call only its role's methods in `perangkat.METODE_PERAN` (Mesin BPT: `bpt.mesin.kirim`, `lapor`, `perpanjang`;
-    Gate SPBE: `bpt.spbe.kirim`, `lapor`, `perpanjang`), by its own token, in tunggal or sumber (`auth._saring_mesin`),
-    and on the cloud only behind the device check `perangkat.jaga`. The OAuth provider that could mint such a bearer is off: `setup` sets `enable_dynamic_client_registration`
+    cookie session included, is refused (layer 4b). A PC account (exactly one of `PC BPT` and `Gate SPBE`; the copy refuses both, `akun.PERAN_CLOUD`) likewise
+    may call only its role's methods in `perangkat.METODE_PERAN` (PC BPT: `lapor`, `perpanjang`;
+    Gate SPBE: `bpt.spbe.kirim`, `lapor`, `perpanjang`), by its own token, in tunggal or sumber (`auth._saring_pc`),
+    and on the cloud only with the device gate secret and behind the device check `perangkat.jaga`. The OAuth provider that could mint such a bearer is off: `setup` sets `enable_dynamic_client_registration`
     = 0 and `blokir` refuses `frappe.integrations.oauth2.*` (not `oauth2_logins`, the SSO consumer). Self-check:
     `bpt.replikasi.auth._check` (real HTTP, not a direct hook call). Design:
     `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` §15 items 9-10.
@@ -217,7 +217,7 @@ on the diff.
     Its first step, before the `_bebas` return: `SIDEBAR_ADMIN` (`Company`, the BPT sidebar's "Perusahaan (Paket)") leaves the
     BPT sidebar for everyone but `_bebas` users (owners read Company, `BACA_PRO`), and for everyone, Administrator included,
     when `mode() != "tunggal"` (the cloud sets the package on the Bengkel page, `bengkel.ubah_paket`; the copy has no package).
-    Likewise `SIDEBAR_DEMO` (Mesin Demo and SPBE Demo, which `setup._sidebar_sistem` appends to Frappe's System sidebar under
+    Likewise `SIDEBAR_DEMO` (Retest Demo and SPBE Demo, which `setup._sidebar_sistem` appends to Frappe's System sidebar under
     a "Demo" section every migrate, Abel 2026-11-16) and that section leave the System sidebar outside mode tunggal. An item of another shape is left in place, so an admin's Desk never falls to `_boot_tertutup` over it. `peran._check`
     asserts it (owner and operator never, Administrator in tunggal only, not in sumber, salinan or a typo'd mode; the
     owner's Company list holds its own company, read only; Pertamina and MOR read no Company). In that try,
@@ -230,7 +230,7 @@ on the diff.
     `spk.kondisi_berkas`, each ANDed with Frappe's own) keeps a Retest Tabung attachment only when its retest is in the
     user's own Retest Tabung list; a user without Retest Tabung read (Guest, a PC account) lists none, and Administrator
     and System Manager get no extra condition. The image itself (`/private/files/...`) already follows the retest's
-    read; exception, Mesin Demo (Abel 2026-11-16): `kamera.pinjam_foto` attaches one file to many sample retests (a File
+    read; exception, Retest Demo (Abel 2026-11-16): `kamera.pinjam_foto` attaches one file to many sample retests (a File
     row each, `db_insert`), and Frappe lets anyone who reads one of them download the URL. Accepted: sample BPTs in mode
     tunggal only; `kamera.terima`'s photos stay one file per retest. Restart `bench start` after editing `hooks.py`.
     `kamera._check` replays it with two operators.

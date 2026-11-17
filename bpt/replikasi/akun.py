@@ -2,7 +2,7 @@
 2026-10-23-bpt-onprem-cloud-design.md, §7.1 and T27). Why this module exists:
 
 Pertamina's people (Pertamina, Pertamina MOR, Admin Pertamina) have accounts only on the on-prem copy, and the BPT
-owners, operators and machines (Pemilik BPT, BPT User, Paket Max, Mesin BPT) only on the cloud. On the cloud nobody
+owners, operators and site PCs (Pemilik BPT, BPT User, Paket Max, PC BPT) only on the cloud. On the cloud nobody
 at Pertamina may hold an account (their credentials would sit on a server Pertamina does not run); on the copy
 nobody else may (the copy is Pertamina's, read-only, and has no BPT companies).
 
@@ -72,16 +72,16 @@ from datetime import timedelta
 import frappe
 from frappe.utils import get_datetime, now_datetime
 
-from bpt import mesin, peran, replikasi
+from bpt import akun_pc, peran, replikasi
 from bpt.replikasi import mode, wajib_2fa
 
 ADMIN = "Admin Pertamina"
 PERAN_SALINAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, ADMIN)
-# The accounts of site PCs: Mesin BPT (bpt/mesin.py) and Gate SPBE (`perangkat.PERAN_SPBE`; a literal here because
+# The accounts of site PCs: PC BPT (bpt/akun_pc.py) and Gate SPBE (`perangkat.PERAN_SPBE`; a literal here because
 # perangkat imports this module, `_check` asserts they agree). They reach the cloud only, by token, so the copy
 # refuses them like an owner and nobody signs in with a password. An SPBE's owner and operator (Jesse 2026-10-30)
 # are owners' accounts like a BPT's (peran.TERCAKUP)
-PERAN_PC = (mesin.PERAN, "Gate SPBE")
+PERAN_PC = (akun_pc.PERAN, "Gate SPBE")
 PERAN_CLOUD = (*peran.TERCAKUP, peran.MAX, *PERAN_PC)
 SYSMAN = "System Manager"
 SEMUA = "All"  # the automatic role of every user, Website Users too: its flag turns 2FA on for everyone
@@ -204,7 +204,7 @@ def bengkel_nonaktif(user: str, peran_ini: set | None = None) -> bool:
 		return False
 	if peran_ini is None:
 		peran_ini = peran_user(user)
-	if not peran_ini & {peran.PEMILIK, peran.OPERATOR} or SYSMAN in peran_ini:  # aktifkan never locks one out
+	if not peran_ini & set(peran.TERCAKUP) or SYSMAN in peran_ini:  # aktifkan never locks one out
 		return False
 	try:
 		return bool(frappe.db.sql(SQL_BENGKEL_NONAKTIF, user))
@@ -447,8 +447,8 @@ def cek_login(login_manager=None, *args, **kwargs):
 		return
 	peran_ini = peran_user(user)
 	pc = peran_ini & set(PERAN_PC)
-	if pc:  # a PC account signs in by token only, in every mode (auth._saring_mesin)
-		_tolak_user(user, "akun-login", pc, "akun-mesin")
+	if pc:  # a PC account signs in by token only, in every mode (auth._saring_pc)
+		_tolak_user(user, "akun-login", pc, "akun-pc")
 		_hapus_kunci(user)
 		_gagal()
 	if mode() == "tunggal":
@@ -1582,15 +1582,15 @@ def _check():
 			cek_login(frappe._dict(user="Administrator"))
 			frappe.flags.bpt_2fa_admin = False
 			# a session the bench makes itself skips the OTP for anyone, never the machine refusal
-			mesin_c = _user_uji(AKUN_UJI[6])
-			_peran_sql(mesin_c.name, mesin.PERAN)
+			pc_c = _user_uji(AKUN_UJI[6])
+			_peran_sql(pc_c.name, akun_pc.PERAN)
 			frappe.local.request, frappe.local.form_dict = None, frappe._dict()
 			frappe.flags.bpt_sesi_bench = True
 			try:
 				cek_login(frappe._dict(user=pemilik_c.name))
 				cek_login(frappe._dict(user="Administrator"))
 				assert _ditolak(
-					lambda: cek_login(frappe._dict(user=mesin_c.name)), frappe.AuthenticationError, login=True
+					lambda: cek_login(frappe._dict(user=pc_c.name)), frappe.AuthenticationError, login=True
 				), "a machine signed in by a bench session on the cloud"
 				# a SPBE PC's account (Gate SPBE) is refused the same way (Task 2.2b)
 				spbe_c = _user_uji("cek-akun-spbe@contoh.invalid")
@@ -2864,7 +2864,7 @@ def _check_admin():
 			# a machine account or the replication user (roles written with SQL: the copy refuses them on
 			# save) is no account to reset: the same answer as a missing one (fix round 2 F4)
 			for email, peran_x in (
-				("cek-otp-mesin@contoh.invalid", mesin.PERAN),
+				("cek-otp-pc@contoh.invalid", akun_pc.PERAN),
 				("cek-otp-spbe@contoh.invalid", "Gate SPBE"),
 				("cek-otp-replikasi@contoh.invalid", replikasi.PERAN),
 			):
@@ -2875,7 +2875,7 @@ def _check_admin():
 				"Guest",
 				"guest",
 				"tidak-ada@contoh.invalid",
-				"cek-otp-mesin@contoh.invalid",
+				"cek-otp-pc@contoh.invalid",
 				"cek-otp-spbe@contoh.invalid",
 				"cek-otp-replikasi@contoh.invalid",
 			):

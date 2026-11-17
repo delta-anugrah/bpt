@@ -49,7 +49,7 @@ MAX = "Paket Max"
 # the Bengkel page (bengkel.ubah_paket), and the copy holds no package (Company is not replicated)
 SIDEBAR_ADMIN = ("Company",)  # the package: Administrator's, in tunggal only
 # the demo switches, in Frappe's System sidebar since 2026-11-16 (`setup._sidebar_sistem`): tunggal only (`boot`)
-SIDEBAR_DEMO = ("Mesin Demo", "SPBE Demo")
+SIDEBAR_DEMO = ("Retest Demo", "SPBE Demo")
 DIATUR = ("Company", "Warehouse", "Plant Floor", "Workstation")  # the User Permissions this module owns
 TERCAKUP = (PEMILIK, OPERATOR, PEMILIK_SPBE, OPERATOR_SPBE)  # the roles `atur` scopes by company
 PEMILIK_SEMUA = (PEMILIK, PEMILIK_SPBE)  # owners read the union of their companies' sites; operators keep their site(s)
@@ -1570,7 +1570,7 @@ def _check():
 		def sidebar_sistem():  # the demo switches (SIDEBAR_DEMO) and their Demo section: tunggal only
 			frappe.set_user("Administrator")
 			b = frappe._dict(workspace_sidebar_item={"system": {"items": [{"link_to": "Error Log", "type": "Link"},
-				{"type": "Section Break", "label": "Demo"}, {"link_to": "Mesin Demo", "type": "Link"},
+				{"type": "Section Break", "label": "Demo"}, {"link_to": "Retest Demo", "type": "Link"},
 				{"link_to": "SPBE Demo", "type": "Link"}]}}, docs=[])
 			boot(b)
 			return [i.get("link_to") or i["label"] for i in b.workspace_sidebar_item["system"]["items"]]
@@ -1586,7 +1586,7 @@ def _check():
 			assert not frappe.has_permission("Company", "read", user=user), f"{user} reads Company"
 		with konfig_uji(bpt_mode="tunggal"):
 			assert sidebar_bpt("Administrator") == ["Plant Floor", "Company"], "Administrator lost Perusahaan (Paket)"
-			assert sidebar_sistem() == ["Error Log", "Demo", "Mesin Demo", "SPBE Demo"], "Administrator lost the demo switches"
+			assert sidebar_sistem() == ["Error Log", "Demo", "Retest Demo", "SPBE Demo"], "Administrator lost the demo switches"
 		for m in ("sumber", "salinan", "Salinan"):  # an unknown mode too: fail closed
 			with konfig_uji(bpt_mode=m):
 				assert sidebar_bpt("Administrator") == ["Plant Floor"], f"mode {m} shows Perusahaan (Paket)"

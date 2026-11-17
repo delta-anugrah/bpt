@@ -12,7 +12,7 @@ then every item checked by exact type and range (`periksa_kejadian`, writes noth
 `(updated_at, seq)` greater than the stored pair overwrites every field, equal or smaller answers `sudah`, so an
 older state arriving after a newer one never rolls it back. The first temporary refusal makes the rest of the batch
 `tunda`, so nothing is applied out of order. No text holding `<` or `>` is stored (the on-prem copy refuses it);
-`&`, quotes and backtick are, and every screen escapes them. Reached only through `mesin.<domain>`: layer 0
+`&`, quotes and backtick are, and every screen escapes them. Reached only through `perangkat.<domain>`: layer 0
 (`perangkat_gerbang.saring`) refuses every other door, and the token gate admits only a Gate SPBE account."""
 
 import json
@@ -26,7 +26,7 @@ from decimal import Decimal
 
 import frappe
 
-from bpt import mesin, replikasi, utils
+from bpt import retest, replikasi, utils
 
 VERSI = 1
 BATAS_KEJADIAN = 500  # items per batch
@@ -209,7 +209,7 @@ def _waktu(nama: str, x) -> datetime:
 def _teks(nama: str, x, lo: int, hi: int) -> str:
 	if type(x) is not str:
 		raise _Tolak(f"{nama}-tipe")
-	if "<" in x or ">" in x or mesin._KONTROL.search(x) or not mesin._utf8(x):
+	if "<" in x or ">" in x or retest._KONTROL.search(x) or not retest._utf8(x):
 		raise _Tolak("teks-tidak-aman")
 	if not lo <= len(x) <= hi:
 		raise _Tolak(f"{nama}-rentang")
@@ -465,10 +465,10 @@ def _tulis_anak(jaga: frappe._dict, d: dict) -> str:
 
 
 def _terapkan(jaga: frappe._dict, d: dict) -> tuple[str, str | None]:
-	"""One item in its own savepoint with `mesin._simpan`'s retry: a unique clash (a parallel batch inserted the id)
-	or a deadlock is tried again, `mesin.TRIES` in all, then `bentrok`; another Frappe ValidationError is
+	"""One item in its own savepoint with `retest._simpan`'s retry: a unique clash (a parallel batch inserted the id)
+	or a deadlock is tried again, `retest.TRIES` in all, then `bentrok`; another Frappe ValidationError is
 	`validasi`, its message cleared. A `baru` is committed at once (the next item's savepoint starts clean)."""
-	for coba in range(1, mesin.TRIES + 1):
+	for coba in range(1, retest.TRIES + 1):
 		sp = f"bpt_spbe_{secrets.token_hex(6)}"
 		frappe.db.savepoint(sp)
 		try:
@@ -476,7 +476,7 @@ def _terapkan(jaga: frappe._dict, d: dict) -> tuple[str, str | None]:
 		except frappe.UniqueValidationError, frappe.DuplicateEntryError:
 			frappe.db.rollback(save_point=sp)
 			frappe.clear_messages()
-			if coba == mesin.TRIES:
+			if coba == retest.TRIES:
 				return "tolak", "bentrok"
 			continue
 		except frappe.QueryDeadlockError:
@@ -484,7 +484,7 @@ def _terapkan(jaga: frappe._dict, d: dict) -> tuple[str, str | None]:
 			# earlier `baru` was committed); releasing those is harmless, a `sudah` wrote nothing
 			frappe.db.rollback()
 			frappe.clear_messages()
-			if coba == mesin.TRIES:
+			if coba == retest.TRIES:
 				return "tolak", "bentrok"
 			time.sleep(0.05 * coba)
 			continue
@@ -571,13 +571,13 @@ def _kiriman_sah(versi, kejadian) -> bool:
 		return False
 	req = getattr(frappe.local, "request", None)
 	if req is not None and (
-		(req.content_length or 0) > mesin.BODY_MAKS or len(req.get_data(cache=True) or b"") > mesin.BODY_MAKS
+		(req.content_length or 0) > retest.BODY_MAKS or len(req.get_data(cache=True) or b"") > retest.BODY_MAKS
 	):
 		return False
 	return True
 
 
-# untyped parameters, as mesin.kirim: Frappe's type check must never answer first
+# untyped parameters, as perangkat.aktivasi: Frappe's type check must never answer first
 @frappe.whitelist(methods=["POST"])
 def kirim(versi=None, kejadian=None, **kwargs):
 	from bpt import perangkat
@@ -594,11 +594,11 @@ def _kirim(versi, kejadian):
 	if not _kiriman_sah(versi, kejadian):
 		audit(hasil="tolak:parameter", id=jaga.id, user=jaga.user, spbe=jaga.spbe)
 		frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
-	kunci, dipegang = mesin.nama_kunci("spbe:" + jaga.spbe), False
+	kunci, dipegang = retest.nama_kunci("spbe:" + jaga.spbe), False
 	try:
 		# nothing written yet: committed first, so the lock's holder sees what the last batch of this SPBE committed
 		frappe.db.commit()
-		if not mesin._ambil_kunci(kunci):
+		if not retest._ambil_kunci(kunci):
 			replikasi.audit_terbatas("spbe-sibuk", jaga.user, hasil="sibuk", id=jaga.id, user=jaga.user, spbe=jaga.spbe)
 			frappe.local.response.http_status_code = 503
 			return {"versi": VERSI, "id": jaga.id, "kode": "sibuk", "hasil": []}
@@ -609,11 +609,11 @@ def _kirim(versi, kejadian):
 		# never Frappe's 500 (its error log keeps the frames' locals); every earlier `baru` was committed and stays
 		frappe.db.rollback()
 		frappe.clear_messages()
-		audit(hasil="galat", id=jaga.id, user=jaga.user, spbe=jaga.spbe, galat=mesin._kode_galat(e))
+		audit(hasil="galat", id=jaga.id, user=jaga.user, spbe=jaga.spbe, galat=retest._kode_galat(e))
 		frappe.throw(f"Gagal memproses. ID {jaga.id}", frappe.ValidationError)
 	finally:
 		if dipegang:
-			mesin._lepas_kunci(kunci)  # the named lock never outlives the batch
+			retest._lepas_kunci(kunci)  # the named lock never outlives the batch
 	return {"versi": VERSI, "id": jaga.id, "hasil": hasil}
 
 
@@ -1509,7 +1509,7 @@ def _uji_kirim(akun: list):
 	# jaga on a faked sumber: the row's name under `nama`, the SPBE, never `name`
 	g = secrets.token_hex(24)
 	with (
-		konfig_uji(bpt_mode="sumber", bpt_mesin_gerbang=g),
+		konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=g),
 		perangkat._gerbang_uji(g),
 		perangkat._sidik_uji(sidik["CEK-A"]),
 	):
@@ -1528,7 +1528,7 @@ def _uji_kirim(akun: list):
 		# a held lock: 503 sibuk, nothing written
 		db2 = log._koneksi_kedua()
 		try:
-			assert db2.sql("select get_lock(%s, 0)", mesin.nama_kunci("spbe:CEK-A"))[0][0] == 1
+			assert db2.sql("select get_lock(%s, 0)", retest.nama_kunci("spbe:CEK-A"))[0][0] == 1
 			n = jumlah()
 			h = kirim(versi=1, kejadian=[contoh("perusahaan")])
 			assert h == {"versi": 1, "id": h["id"], "kode": "sibuk", "hasil": []}, h

@@ -1,4 +1,4 @@
-"""The SPBE Demo switch (Abel 2026-11-16): the SPBE Gate twin of Mesin Demo (`bpt/mesin_demo.py`). An Administrator
+"""The SPBE Demo switch (Abel 2026-11-16): the SPBE Gate twin of Retest Demo (`bpt/retest_demo.py`). An Administrator
 turns it on from Desk (sidebar Sistem, Demo) so a client sees Data Kendaraan move during a demo: the first minute
 fills 10 hours of history (companies, vehicles, crews, documents, visits with bongkar/QC, GR/GI and overrides), then
 every minute one truck leaves and one comes in (`spbe.demo_langkah`, through `spbe.proses`: the same checks as a real PC's
@@ -10,7 +10,7 @@ import re
 import frappe
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from bpt import mesin_demo
+from bpt import retest_demo
 from bpt.replikasi import mode
 
 DT = "SPBE Demo"
@@ -33,9 +33,9 @@ def periksa(doc) -> None:
 	ada = frappe.db.get_value("SPBE", doc.spbe, "mor")
 	if ada and ada != doc.mor:
 		frappe.throw(f"SPBE {doc.spbe} sudah ada di {ada}.")
-	menit = mesin_demo._menit(doc)
+	menit = retest_demo._menit(doc)
 	if not menit:
-		frappe.throw(f"Pilih durasi, atau isi Custom {mesin_demo.DURASI_MENIT[0]} sampai {mesin_demo.DURASI_MENIT[1]} menit.")
+		frappe.throw(f"Pilih durasi, atau isi Custom {retest_demo.DURASI_MENIT[0]} sampai {retest_demo.DURASI_MENIT[1]} menit.")
 	lama = doc.get_doc_before_save()
 	if not lama or not lama.aktif or (lama.spbe, lama.durasi, lama.durasi_menit) != (doc.spbe, doc.durasi, doc.durasi_menit):
 		doc.sampai = add_to_date(now_datetime(), minutes=menit)

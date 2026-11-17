@@ -68,7 +68,7 @@ def _harian(doctype: str) -> tuple[str, str] | None:
 
 HARIAN = tuple(dt for dt in PARTISI if _harian(dt))
 # indexes on the date-partitioned SPBE DocTypes: ringkasan's range reads (date), daftar's partition (place, date).
-# Retest Tabung has its own (mesin.INDEKS holds (plant_floor, tanggal)).
+# Retest Tabung has its own (retest.INDEKS holds (plant_floor, tanggal)).
 INDEKS = ("bpt_cocok_tanggal", "bpt_cocok_tempat_tanggal")
 
 

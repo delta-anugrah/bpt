@@ -302,17 +302,11 @@ def bersihkan() -> int:
 TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/pengiriman.py", "update `tabTabung LPG`"): (1, "_pindah: logged by catat_banyak right after"),
 	("bpt/pengiriman.py", 'frappe.db.set_value("Tabung LPG"'): (2, "_check test setup, rolled back"),
-	("bpt/mesin.py", 'frappe.db.set_value("Plant Floor"'): (1, "_check_buat: a long bpt_kode, rolled back"),
-	("bpt/mesin_demo.py", 'frappe.db.set_value("Plant Floor"'): (
+	("bpt/akun_pc.py", 'frappe.db.set_value("Plant Floor"'): (1, "_check: a long bpt_kode, rolled back"),
+	("bpt/retest_demo.py", 'frappe.db.set_value("Plant Floor"'): (
 		6,
 		"_check: a deactivated or non-sample BPT (single and Semua), rolled back",
 	),
-	("bpt/mesin.py", "update `tabRetest Tabung`"): (1, "_check_kirim: back-dates creation, rolled back"),
-	("bpt/mesin.py", "delete from `tabRetest Tabung`"): (
-		1,
-		"_check_wsgi cleanup: tunggal site only (mode tunggal records no log)",
-	),
-	("bpt/mesin.py", "delete from `tabTabung LPG`"): (1, "_check_wsgi cleanup: tunggal site only"),
 	("bpt/bengkel.py", "update `tabPlant Floor`"): (
 		2,
 		"_check_paralel: a second connection marks SMD deactivated and puts it back in finally; tunggal site only "

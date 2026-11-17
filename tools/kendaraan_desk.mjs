@@ -130,7 +130,7 @@ try {
   if (pc) {
     await pc.click();
     await page.waitForSelector('.modal.show [data-fieldname="jenis"] select', {timeout: 10000});
-    check(!(await page.isVisible(dlg)), 'Tambah PC (Mesin): the SPBE field shows');
+    check(!(await page.isVisible(dlg)), 'Tambah PC (BPT): the SPBE field shows');
     await page.selectOption('.modal.show [data-fieldname="jenis"] select', 'SPBE');
     await page.waitForTimeout(500);
     check(await page.isVisible(dlg), 'Tambah PC with jenis SPBE: no SPBE field');

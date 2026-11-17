@@ -1,12 +1,12 @@
 #!/bin/bash
 # A fake PC over real HTTP through the nginx device host to the cloud bench (integrasi-lokasi Phase 2, Task 2.3c):
-# activation, a replayed and a raced code, the heartbeat, a renewal (409, then 200), a machine batch, a SPBE PC, a
-# crossed certificate, no certificate, a code of the other kind, the revoke. DEV ONLY: writes on the cloud site (PC rows, their
-# accounts, two retests that stay) and sets its device config for the run (put back at the end, also on failure).
+# activation of a PC BPT, a replayed and a raced code, the heartbeat, a renewal (409, then 200), a SPBE PC, a
+# crossed certificate, no certificate, a code of the other kind, the revoke. DEV ONLY: writes on the cloud site (PC rows,
+# their accounts) and sets its device config for the run (put back at the end, also on failure).
 #
 # Usage: tools/uji_perangkat.sh <ca folder> <device ca folder>
 #   <ca folder>        a tools/ca_replikasi.sh folder with `init` and `server <folder> localhost` (ca.crt trusts the host)
-#   <device ca folder> a tools/ca_perangkat.sh folder with `root` and `turunan` made; its gerbang_mesin is written by
+#   <device ca folder> a tools/ca_perangkat.sh folder with `root` and `turunan` made; its gerbang_perangkat is written by
 #                      `tools/nginx_lokal.sh naik <ca folder> --perangkat <device ca folder>`, which must be up
 # Env: BPT_BENCH (the bench), CLOUD (default cloud.localhost, bpt_mode sumber), U (default https://localhost:8445).
 # Every failed code counts against aktivasi's limit (5 per address per 10 minutes; a run spends 3): `_uji_siapkan`
@@ -37,7 +37,7 @@ case "$SITUS" in
 	*.localhost) ;;
 	*) echo "Ditolak: $SITUS bukan situs uji *.localhost" >&2; exit 2 ;;
 esac
-for f in "$CA" "$PER/bpt_ca_perangkat.pem" "$PER/gerbang_mesin"; do
+for f in "$CA" "$PER/bpt_ca_perangkat.pem" "$PER/gerbang_perangkat"; do
 	[ -f "$f" ] || { echo "Berkas tidak ada: $f (lihat petunjuk pemakaian)" >&2; exit 2; }
 done
 
@@ -58,7 +58,6 @@ aktivasi() {
 	sleep 11
 	pc aktivasi --url "$U" --ca "$CA" "$@"
 }
-mesin() { python3.14 "$REPO/tools/mesin_tiruan.py" --url "$U" --ca "$CA" "$@"; }
 KELUAR=0 KELUARAN=""
 # jalan <cmd...>: runs it, keeps its output and exit code (never aborts the script)
 jalan() {
@@ -110,30 +109,30 @@ if [ "$hasil" = siap ]; then ok "siapkan"; else gagal "siapkan: $hasil (lihat $S
 jalan pc siap --url "$U" --ca "$CA" --tunggu 90
 [ "$KELUAR" = 0 ] && ok "siap: $KELUARAN" || { gagal "siap: $KELUARAN"; exit 1; }
 
-# --- mesin: a Mesin code, aktivasi, the six files ---
-PLM=$(bx bpt.perangkat._uji_tambah --args "['SMD', 'Mesin', '$S/kode_m']")
-jalan aktivasi --jenis Mesin --kode-file "$S/kode_m" --dir "$S/pc_m"
-if [ "$KELUAR" = 0 ] && [ "$KELUARAN" = "aktif $PLM Mesin" ]; then ok "mesin: $KELUARAN"; else gagal "mesin: $KELUAR $KELUARAN"; fi
-if salah=$(mode600 "$S/pc_m"); then ok "mesin: enam berkas 0600"; else gagal "mesin: berkas bukan 0600: $salah"; fi
+# --- pc bpt: a BPT code, aktivasi, the six files ---
+PLM=$(bx bpt.perangkat._uji_tambah --args "['SMD', 'BPT', '$S/kode_m']")
+jalan aktivasi --jenis BPT --kode-file "$S/kode_m" --dir "$S/pc_m"
+if [ "$KELUAR" = 0 ] && [ "$KELUARAN" = "aktif $PLM BPT" ]; then ok "pc bpt: $KELUARAN"; else gagal "pc bpt: $KELUAR $KELUARAN"; fi
+if salah=$(mode600 "$S/pc_m"); then ok "pc bpt: enam berkas 0600"; else gagal "pc bpt: berkas bukan 0600: $salah"; fi
 
 # --- replay: the same code again ---
-jalan aktivasi --jenis Mesin --kode-file "$S/kode_m" --dir "$S/pc_m2"
+jalan aktivasi --jenis BPT --kode-file "$S/kode_m" --dir "$S/pc_m2"
 case "$KELUAR $KELUARAN" in
 	"1 gagal 403 Kode aktivasi tidak sah"*) ok "replay: $KELUARAN" ;;
 	*) gagal "replay: $KELUAR $KELUARAN" ;;
 esac
 
 # --- balapan (Review Focus 1): one code, two activations at once: exactly one wins, one account ---
-PLB=$(bx bpt.perangkat._uji_tambah --args "['SMD', 'Mesin', '$S/kode_b']")
+PLB=$(bx bpt.perangkat._uji_tambah --args "['SMD', 'BPT', '$S/kode_b']")
 sleep 22  # two aktivasi tokens of nginx's bucket
-pc aktivasi --url "$U" --ca "$CA" --jenis Mesin --kode-file "$S/kode_b" --dir "$S/pc_b1" >"$S/b1" 2>&1 &
+pc aktivasi --url "$U" --ca "$CA" --jenis BPT --kode-file "$S/kode_b" --dir "$S/pc_b1" >"$S/b1" 2>&1 &
 p1=$!
-pc aktivasi --url "$U" --ca "$CA" --jenis Mesin --kode-file "$S/kode_b" --dir "$S/pc_b2" >"$S/b2" 2>&1 &
+pc aktivasi --url "$U" --ca "$CA" --jenis BPT --kode-file "$S/kode_b" --dir "$S/pc_b2" >"$S/b2" 2>&1 &
 p2=$!
 r1=0 r2=0
 wait "$p1" || r1=$?
 wait "$p2" || r2=$?
-menang=$(cat "$S/b1" "$S/b2" | grep -c "^aktif $PLB Mesin$") || true
+menang=$(cat "$S/b1" "$S/b2" | grep -c "^aktif $PLB BPT$") || true
 kalah=$(cat "$S/b1" "$S/b2" | grep -c '^gagal 403 ') || true
 if [ "$((r1 + r2))" = 1 ] && [ "$menang" = 1 ] && [ "$kalah" = 1 ]; then
 	ok "balapan: satu aktif, satu gagal 403"
@@ -141,7 +140,7 @@ else
 	gagal "balapan: keluar $r1/$r2, aktif $menang, gagal-403 $kalah: $(head -1 "$S/b1") | $(head -1 "$S/b2")"
 fi
 plb=$(printf '%s' "$PLB" | tr '[:upper:]' '[:lower:]')
-n=$(bx frappe.db.count --kwargs "{'dt': 'User', 'filters': {'name': ['like', '%-$plb@mesin.invalid']}}") || true
+n=$(bx frappe.db.count --kwargs "{'dt': 'User', 'filters': {'name': ['like', '%-$plb@pc-bpt.invalid']}}") || true
 [ "$n" = 1 ] && ok "balapan: satu akun" || gagal "balapan: $n akun untuk $PLB"
 
 # --- lapor ---
@@ -160,7 +159,7 @@ case "$KELUAR $KELUARAN $sisa" in
 esac
 
 # --- perpanjang 200: the row's sertifikat_sampai moved 10 days ahead (inside the 30-day window); lapor says renew,
-# the PC renews, swaps in the new leaf and key, and the next calls (lapor, kirim) present the new leaf ---
+# the PC renews, swaps in the new leaf and key, and the next calls (lapor) present the new leaf ---
 DEKAT=$(date -v+10d '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date -d '+10 days' '+%Y-%m-%d %H:%M:%S')
 bx frappe.db.set_value --args "['Perangkat Lokasi', '$PLM', 'sertifikat_sampai', '$DEKAT']" >/dev/null
 jalan pc lapor --url "$U" --ca "$CA" --dir "$S/pc_m"
@@ -183,13 +182,8 @@ case "$KELUAR $KELUARAN" in
 	*) gagal "perpanjang 200: lapor baru $KELUAR $KELUARAN" ;;
 esac
 
-# --- kirim: the machine path with the PC's own token and certificate ---
-SEED=$(date +%s)
-jalan mesin --kunci "$S/pc_m/token" --klien-cert "$S/pc_m/klien.pem" --klien-key "$S/pc_m/kunci.pem" --n 2 --seed "$SEED"
-if [ "$KELUAR" = 0 ] && printf '%s' "$KELUARAN" | grep -q 'baru 2,'; then ok "kirim: baru 2"; else gagal "kirim: $KELUAR $KELUARAN"; fi
-
 # --- spbe: a SPBE PC on a test SPBE (made by _uji_tambah, removed by _uji_bersihkan) stores a batch through
-# spbe.kirim (baru, then sudah on the resend), gets 417 for an empty batch, and is refused mesin.kirim ---
+# spbe.kirim (baru, then sudah on the resend), and gets 417 for an empty batch ---
 PLS=$(bx bpt.perangkat._uji_tambah --args "['UJI-SPBE', 'SPBE', '$S/kode_s']")
 jalan aktivasi --jenis SPBE --kode-file "$S/kode_s" --dir "$S/pc_s"
 if [ "$KELUAR" = 0 ] && [ "$KELUARAN" = "aktif $PLS SPBE" ]; then ok "spbe: $KELUARAN"; else gagal "spbe: $KELUAR $KELUARAN"; fi
@@ -207,10 +201,8 @@ minta -X POST -H @"$S/hdr_s" -H 'Content-Type: application/json' "${SERT_S[@]}" 
 if [ "$KODE" = 200 ] && grep -q '"hasil": *"sudah"' "$S/badan"; then ok "spbe: kirim ulang sudah"; else gagal "spbe: kirim ulang $KODE"; fi
 minta -X POST -H @"$S/hdr_s" -H 'Content-Type: application/json' "${SERT_S[@]}" -d '{"versi": 1, "kejadian": []}' "$M/bpt.spbe.kirim"
 if [ "$KODE" = 417 ] && grep -q 'Parameter tidak valid' "$S/badan"; then ok "spbe: kosong 417"; else gagal "spbe: kosong $KODE"; fi
-minta -X POST -H @"$S/hdr_s" -H 'Content-Type: application/json' "${SERT_S[@]}" -d '{"versi": 1, "retest": []}' "$M/bpt.mesin.kirim"
-[ "$KODE" = 403 ] && ok "spbe: mesin.kirim 403" || gagal "spbe: mesin.kirim $KODE"
 
-# --- silang: the Mesin PC's token with the SPBE PC's certificate ---
+# --- silang: the PC BPT's token with the SPBE PC's certificate ---
 minta -X POST -H @"$S/hdr_m" -H 'Content-Type: application/json' "${SERT_S[@]}" -d "$LAPOR" "$M/bpt.perangkat.lapor"
 id=$(grep -o 'Ditolak\. ID [0-9a-f]\{16\}' "$S/badan" | head -1 | sed 's/.* //') || true
 sebab=""
@@ -227,17 +219,17 @@ fi
 minta -X POST -H @"$S/hdr_m" -H 'Content-Type: application/json' -d "$LAPOR" "$M/bpt.perangkat.lapor"
 [ "$KODE" = 403 ] && ok "tanpa cert: 403" || gagal "tanpa cert: $KODE"
 
-# --- jenis lain: a Mesin code installed as SPBE is refused and stays usable for Mesin ---
-PLJ=$(bx bpt.perangkat._uji_tambah --args "['SMD', 'Mesin', '$S/kode_j']")
+# --- jenis lain: a BPT code installed as SPBE is refused and stays usable for BPT ---
+PLJ=$(bx bpt.perangkat._uji_tambah --args "['SMD', 'BPT', '$S/kode_j']")
 jalan aktivasi --jenis SPBE --kode-file "$S/kode_j" --dir "$S/pc_j1"
 case "$KELUAR $KELUARAN" in
 	"1 gagal 403 "*) ok "jenis lain: SPBE $KELUARAN" ;;
 	*) gagal "jenis lain: SPBE $KELUAR $KELUARAN" ;;
 esac
-jalan aktivasi --jenis Mesin --kode-file "$S/kode_j" --dir "$S/pc_j2"
-if [ "$KELUAR" = 0 ] && [ "$KELUARAN" = "aktif $PLJ Mesin" ]; then ok "jenis lain: Mesin $KELUARAN"; else gagal "jenis lain: Mesin $KELUAR $KELUARAN"; fi
+jalan aktivasi --jenis BPT --kode-file "$S/kode_j" --dir "$S/pc_j2"
+if [ "$KELUAR" = 0 ] && [ "$KELUARAN" = "aktif $PLJ BPT" ]; then ok "jenis lain: BPT $KELUARAN"; else gagal "jenis lain: BPT $KELUAR $KELUARAN"; fi
 
-# --- cabut: our office revokes the Mesin PC; its still-valid certificate and token stop at once ---
+# --- cabut: our office revokes the PC BPT; its still-valid certificate and token stop at once ---
 bx bpt.perangkat.cabut --kwargs "{'nama': '$PLM'}" >/dev/null
 status=$(bx frappe.db.get_value --args "['Perangkat Lokasi', '$PLM', 'status']")
 [ "$status" = Dicabut ] && ok "cabut: $PLM Dicabut" || gagal "cabut: status $status"
@@ -246,8 +238,6 @@ case "$KELUAR $KELUARAN" in
 	"1 gagal 401"* | "1 gagal 403"*) ok "cabut: lapor ${KELUARAN%% Ditolak*}" ;;
 	*) gagal "cabut: lapor $KELUAR $KELUARAN" ;;
 esac
-jalan mesin --kunci "$S/pc_m/token" --klien-cert "$S/pc_m/klien.pem" --klien-key "$S/pc_m/kunci.pem" --n 1 --seed "$SEED"
-[ "$KELUAR" = 1 ] && ok "cabut: mesin_tiruan keluar 1" || gagal "cabut: mesin_tiruan keluar $KELUAR"
 
 # --- bersihkan ---
 hasil=$(bx bpt.perangkat._uji_bersihkan --args "['$PER']") || true

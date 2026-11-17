@@ -1,11 +1,11 @@
-"""The demo switch (Abel 2026-11-09): a sample machine an Administrator turns on from Desk ("Mesin Demo", sidebar Sistem,
-Demo) so a client sees today's figures move during a demo, and turns off afterwards so the server's database is not
-filled for nothing. It stores retests through the machine path itself (`mesin.periksa_retest` and `mesin._simpan`:
+"""The demo switch (Abel 2026-11-09): sample retests an Administrator turns on from Desk ("Retest Demo", sidebar
+Sistem, Demo) so a client sees today's figures move during a demo, and turns off afterwards so the server's database
+is not filled for nothing. It stores retests through the retest core (`retest.periksa_retest` and `retest._simpan`:
 the same checks, controller, `id_mesin` key, daily cap per BPT and realtime update of BPT Live), from a scheduler job
-inside the site: no token, no machine account, no `bpt_mesin` config and nothing opened to the internet. Only in mode
-tunggal (the demo), only for a sample BPT (`bpt_data_contoh` 1, not deactivated), and it switches itself off after
-its Durasi (`durasi`, or `durasi_menit` for Custom) or at the daily cap. Retests carry `id_mesin` `mesin-demo:TIRUAN-<seri>-<n>` and source Mesin; the next
-`refresh-demo.sh` (it restores the base backup) removes them."""
+inside the site: no token, no account and nothing opened to the internet. Only in mode tunggal (the demo), only for a
+sample BPT (`bpt_data_contoh` 1, not deactivated), and it switches itself off after its Durasi (`durasi`, or
+`durasi_menit` for Custom) or at the daily cap. Retests carry `id_mesin` `mesin-demo:TIRUAN-<seri>-<n>` (a stored
+prefix, kept) and source Mesin; the next `refresh-demo.sh` (it restores the base backup) removes them."""
 
 import time
 from datetime import datetime, timedelta
@@ -13,11 +13,11 @@ from datetime import datetime, timedelta
 import frappe
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from bpt import kamera, mesin, peran, tiruan
+from bpt import kamera, peran, retest, tiruan
 from bpt.replikasi import mode
 
-DT = "Mesin Demo"
-PENGIRIM = "mesin-demo"  # the idempotency key's account part (`mesin._simpan`); not a User
+DT = "Retest Demo"
+PENGIRIM = "mesin-demo"  # the idempotency key's sender part (`retest._simpan`; stored in id_mesin, kept); not a User
 RENTANG = 56  # seconds a minute's retests are spread over, one by one (the next minute's job starts after it)
 CEK = 5  # seconds between checks of the switch (and the status fields on the form)
 PER_MENIT = (1, 60)
@@ -34,8 +34,8 @@ SAH = peran.BPT | {"bpt_data_contoh": 1, "bpt_nonaktif": 0}  # an SPBE has no re
 def _bpt_sah(pf) -> bool:
 	if not pf:
 		return False
-	b = frappe.db.get_value("Plant Floor", pf, ["bpt_data_contoh", "bpt_nonaktif", "bpt_kode"], as_dict=True)
-	return bool(b and b.bpt_data_contoh and not b.bpt_nonaktif and b.bpt_kode)
+	b = frappe.db.get_value("Plant Floor", pf, ["bpt_data_contoh", "bpt_nonaktif", "bpt_kode", "bpt_jenis"], as_dict=True)
+	return bool(b and b.bpt_data_contoh and not b.bpt_nonaktif and b.bpt_kode and b.bpt_jenis == "BPT")
 
 
 def _semua_bpt() -> list[str]:
@@ -49,12 +49,12 @@ def _menit(doc) -> int | None:
 
 
 def periksa(doc) -> None:
-	"""Mesin Demo `validate`: a switch turned on (or moved to another BPT or duration) starts a new run."""
+	"""Retest Demo `validate`: a switch turned on (or moved to another BPT or duration) starts a new run."""
 	if not doc.aktif:
 		doc.sampai = None
 		return
 	if mode() != "tunggal":
-		frappe.throw("Mesin Demo hanya untuk situs demo (mode tunggal).")
+		frappe.throw("Retest Demo hanya untuk situs demo (mode tunggal).")
 	if doc.semua:
 		if not _semua_bpt():
 			frappe.throw("Belum ada BPT data contoh yang aktif.")
@@ -101,10 +101,10 @@ def jalan() -> None:
 		if mode() != "tunggal" or str(_nilai("aktif") or "0") != "1":
 			return
 		# one at a time: a minute still running keeps its job id, so this enqueue is skipped
-		frappe.enqueue("bpt.mesin_demo.putar", queue="default", job_id=KUNCI, deduplicate=True)
+		frappe.enqueue("bpt.retest_demo.putar", queue="default", job_id=KUNCI, deduplicate=True)
 	except Exception:
 		try:
-			frappe.log_error("BPT: mesin demo")
+			frappe.log_error("BPT: retest demo")
 		except Exception:
 			pass
 
@@ -122,7 +122,7 @@ def putar() -> None:
 	except Exception:
 		frappe.db.rollback()
 		try:
-			frappe.log_error("BPT: mesin demo")
+			frappe.log_error("BPT: retest demo")
 		except Exception:
 			pass
 
@@ -133,9 +133,7 @@ def _jalan(rentang: float = RENTANG) -> int:
 	d = frappe.get_single(DT)
 	if not d.aktif:
 		return 0
-	harian = (
-		mesin.batas_harian()
-	)  # the site's own cap, like a real machine's (fail closed: a broken one stops it)
+	harian = retest.batas_harian()  # the site's own cap (fail closed: a broken one stops it)
 	# a BPT that stopped being sample data (a real bengkel) is never written: Semua skips it, a single BPT switches off
 	daftar = _semua_bpt() if d.semua else [d.plant_floor] if _bpt_sah(d.plant_floor) else []
 	if not d.sampai or now_datetime() >= get_datetime(d.sampai) or not daftar or harian is None:
@@ -146,8 +144,8 @@ def _jalan(rentang: float = RENTANG) -> int:
 	tujuan = [
 		frappe._dict(
 			pf=pf,
-			stasiun=mesin._stasiun(pf),
-			tata=mesin._tata(pf),  # its own layout: a step is that BPT's station number (Jesse 2026-10-29)
+			stasiun=retest._stasiun(pf),
+			tata=retest._tata(pf),  # its own layout: a step is that BPT's station number (Jesse 2026-10-29)
 			jaga=frappe._dict(user=PENGIRIM, plant_floor=pf, harian=harian, tabung_baru=0),
 			hari={},
 			penuh=False,
@@ -179,20 +177,18 @@ def _jalan(rentang: float = RENTANG) -> int:
 			# switched off, or turned on again (a new seri) meanwhile: stop without writing
 			if str(_nilai("aktif") or "0") != "1" or str(_nilai("seri")) != str(seri):
 				break
-		data, kode = mesin.periksa_retest(
+		data, kode = retest.periksa_retest(
 			tiruan.bangkit(seri, nomor, datetime.now(tiruan.ZONA), t.tata["kunci"], t.tata["menit"]), t.pf
 		)
 		nomor += 1
-		h = {"hasil": "tolak", "alasan": kode} if kode else mesin._simpan(t.jaga, data, t.stasiun, t.hari)
+		h = {"hasil": "tolak", "alasan": kode} if kode else retest._simpan(t.jaga, data, t.stasiun, t.hari)
 		if h["hasil"] == "baru":
 			baru += 1
 			if foto:
 				kamera.pinjam_foto(h["nama"], foto[nomor % len(foto)])
 		elif h["hasil"] == "tolak":
 			tolak[h["alasan"]] = tolak.get(h["alasan"], 0) + 1
-			if (
-				h["alasan"] == "batas-harian"
-			):  # this BPT's daily machine cap (mesin.batas_harian): done for today
+			if h["alasan"] == "batas-harian":  # this BPT's daily cap (retest.batas_harian): done for today
 				t.penuh = True
 				if all(x.penuh for x in tujuan):  # every BPT at its cap: stop for today
 					catat()
@@ -201,12 +197,12 @@ def _jalan(rentang: float = RENTANG) -> int:
 	else:
 		catat()
 	nama = daftar[0] if len(daftar) == 1 and not d.semua else f"semua ({len(daftar)})"
-	mesin.audit(hasil="demo", user=PENGIRIM, plant_floor=nama, baru=baru, tolak=tolak)
+	retest.audit(hasil="demo", user=PENGIRIM, plant_floor=nama, baru=baru, tolak=tolak)
 	return baru
 
 
 def _check():
-	"""`bench --site bpt.localhost execute bpt.mesin_demo._check`: the switch's rules and one run, rolled back
+	"""`bench --site bpt.localhost execute bpt.retest_demo._check`: the switch's rules and one run, rolled back
 	(frappe.db.commit is a no-op inside it; row counts compared). Needs seed_demo."""
 	from bpt.replikasi import konfig_uji
 
@@ -267,10 +263,10 @@ def _check():
 		)
 		assert r and str(r[0].tanggal) == frappe.utils.today(), r
 
-		# the site's daily machine cap applies (leak hunt 2026-11-09): a cap below today's count stores nothing
-		with konfig_uji(bpt_mesin_batas_harian=1):
-			assert _jalan(rentang=0) == 0, "the demo ignored bpt_mesin_batas_harian"
-		with konfig_uji(bpt_mesin_batas_harian="rusak"):
+		# the site's daily retest cap applies (leak hunt 2026-11-09): a cap below today's count stores nothing
+		with konfig_uji(bpt_retest_batas_harian=1):
+			assert _jalan(rentang=0) == 0, "the demo ignored bpt_retest_batas_harian"
+		with konfig_uji(bpt_retest_batas_harian="rusak"):
 			assert _jalan(rentang=0) == 0 and str(_nilai("aktif")) != "1", (
 				"a broken cap did not switch it off"
 			)
@@ -299,7 +295,7 @@ def _check():
 		assert hitung()[contoh] == awal[contoh], "Semua wrote a non-sample BPT"
 		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 1)
 		# every BPT at the daily cap: nothing stored, switched off
-		with konfig_uji(bpt_mesin_batas_harian=1):
+		with konfig_uji(bpt_retest_batas_harian=1):
 			assert _jalan(rentang=0) == 0 and str(_nilai("aktif")) != "1", (
 				"Semua at the cap did not switch off"
 			)

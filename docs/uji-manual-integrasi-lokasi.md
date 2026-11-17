@@ -3,10 +3,18 @@
 Untuk Abel. Cakupan: bpt #41 (v0.0.29), #42 (v0.0.30), #44 (v0.0.31), #43 (hotfix), lokasi-lanjutan (v0.0.32, bagian 9); agen-lokasi #1, #2, #3, #4; spbe-gate #8.
 Waktu: sekitar 120 sampai 150 menit. Bagian 1B, 2A dan 9A masing-masing makan 3 sampai 10 menit sendiri.
 
+**Berubah sejak v0.0.33 (2026-11-17):** BPT tidak lagi menerima data retest dari mesin bengkel. `bpt.mesin.kirim` dan
+`tools/mesin_tiruan.py` dihapus, jenis PC "Mesin" jadi "BPT", peran "Mesin BPT" jadi "PC BPT", gerbang perangkat jadi
+`perangkat.<domain>` (header `X-BPT-Gerbang-Perangkat`, config `bpt_perangkat_gerbang`, file rahasia
+`gerbang_perangkat`). Langkah yang mengirim retest dari PC (agen PC BPT di bagian 4B, kolom `mesin.kirim` di uji
+beban bagian 8 dan 9) tidak berlaku lagi di cloud ini sampai agen-lokasi menyusul.
+
 Istilah singkat:
 
-- **PC lokasi**: komputer kecil di bengkel (PC Mesin) atau di SPBE (PC SPBE). Dia kirim data ke cloud.
-- **Gerbang perangkat**: pintu khusus di cloud (`mesin.<domain>`) yang cuma boleh dilewati PC lokasi. Di tes lokal diwakili nginx di Docker (port 8445).
+- **PC lokasi**: komputer kecil di bengkel (PC BPT: software kamera stasiun nexio-pro-vision plus agen-lokasi) atau di
+  SPBE (PC SPBE: mini server spbe-gate plus agen-lokasi). PC BPT cuma lapor dan perpanjang sertifikat; PC SPBE juga
+  kirim data SPBE ke cloud.
+- **Gerbang perangkat**: pintu khusus di cloud (`perangkat.<domain>`) yang cuma boleh dilewati PC lokasi. Di tes lokal diwakili nginx di Docker (port 8445).
 - **Kode aktivasi**: kode sekali pakai (30 menit) dari halaman Bengkel. PC menukarnya dengan identitasnya sendiri.
 - **Cabut**: matikan identitas satu PC saat itu juga.
 
@@ -16,7 +24,7 @@ Istilah singkat:
 
 **Yang harus ada:**
 
-- Repo bpt sudah berisi #41, #42, #44, #43 dan lokasi-lanjutan. Tanda aman: `/login` menampilkan `v0.0.32` atau lebih baru.
+- Repo bpt sudah berisi #41, #42, #44, #43 dan lokasi-lanjutan. Tanda aman: `/login` menampilkan `v0.0.33` atau lebih baru (nama PC BPT dan gerbang perangkat di panduan ini).
 - Docker Desktop jalan (bagian 1B, 2A, 4).
 - Aplikasi OTP di HP (cloud.localhost minta OTP, termasuk Administrator).
 - Situs `cloud.localhost` dan `onprem.localhost` sudah ada (dari tes hybrid sebelumnya) dan ada di `/etc/hosts`.
@@ -38,7 +46,7 @@ Alasannya: socketio bench mengecek login ke `127.0.0.1:8001`. Kalau yang jawab s
 | `tools/uji_perangkat.sh` lewat nginx (2A) | nginx di Docker meneruskan ke `host.docker.internal:8001`, alamat itu tetap dan tidak bisa diganti. Kalau spbe-gate yang pegang, jawabannya 404 di langkah `siap` |
 | `kendaraan_desk.mjs` (6A, bagian live-nya) | socketio bench mengecek login ke `127.0.0.1:8001`. Dua langkah live gagal kalau spbe-gate yang jawab |
 
-Ada jalan pintas lewat IP LAN laptop (`pc_tiruan.py` menerima http polos ke IP yang diisi di env `BPT_HOST_IP`; `mesin_tiruan.py`, `spbe_tiruan.py` dan `uji_beban.py` menerima IP LAN tanpa env), tapi update live tetap mati, jadi lebih aman matikan spbe-gate saja.
+Ada jalan pintas lewat IP LAN laptop (`pc_tiruan.py` menerima http polos ke IP yang diisi di env `BPT_HOST_IP`; `spbe_tiruan.py` dan `uji_beban.py` menerima IP LAN tanpa env), tapi update live tetap mati, jadi lebih aman matikan spbe-gate saja.
 
 Cek siapa yang pegang 8001:
 
@@ -196,13 +204,13 @@ $REPO/tools/nginx_lokal.sh naik $E/rep --gema --perangkat $E/per
 4. Tes gerbang (jalankan paling sering sekali semenit):
 
 ```bash
-$REPO/tools/uji_gerbang_mesin.sh https://localhost:8445 $E/rep $E/per
+$REPO/tools/uji_gerbang_perangkat.sh https://localhost:8445 $E/rep $E/per
 ```
 
 5. Coba sendiri tanpa sertifikat:
 
 ```bash
-curl -sk -o /dev/null -w "%{http_code}\n" https://localhost:8445/api/method/bpt.mesin.kirim
+curl -sk -o /dev/null -w "%{http_code}\n" -X POST https://localhost:8445/api/method/bpt.perangkat.lapor
 ```
 
 6. Coba jalur yang tidak dikenal:
@@ -217,7 +225,7 @@ curl -sk -o /dev/null -w "%{http_code}\n" https://localhost:8445/api/method/frap
 $REPO/tools/nginx_lokal.sh turun
 ```
 
-**Yang harus terlihat:** langkah 4 berakhir `uji_gerbang_mesin: semua lulus`. Langkah 5 mencetak `403` (butuh sertifikat). Langkah 6 mencetak `404` (jalur lain tidak ada). Alamat dasar harus berbentuk `https://<host>[:port]` tanpa jalur (`https://localhost:8445` sah; `https://127.0.0.1:8445` juga sah dan dikirim sebagai `localhost`). Argumennya persis tiga (alamat, folder CA replikasi, folder CA perangkat), `--tanpa-batas` opsional.
+**Yang harus terlihat:** langkah 4 berakhir `uji_gerbang_perangkat: semua lulus`. Langkah 5 mencetak `403` (butuh sertifikat). Langkah 6 mencetak `404` (jalur lain tidak ada). Alamat dasar harus berbentuk `https://<host>[:port]` tanpa jalur (`https://localhost:8445` sah; `https://127.0.0.1:8445` juga sah dan dikirim sebagai `localhost`). Argumennya persis tiga (alamat, folder CA replikasi, folder CA perangkat), `--tanpa-batas` opsional.
 
 ---
 
@@ -251,7 +259,7 @@ $REPO/tools/uji_perangkat.sh $E/rep $E/per
 $REPO/tools/nginx_lokal.sh turun
 ```
 
-**Yang harus terlihat:** baris terakhir `uji_perangkat: semua lulus`. Langkah yang diuji: aktivasi, pakai ulang kode ditolak (403), dua aktivasi sekaligus (satu menang), lapor, perpanjang belum waktunya (409), perpanjang sungguhan (200: tanggal habis sertifikat digeser 10 hari, `lapor` bilang `perpanjang true`, sertifikat baru, lapor lagi `perpanjang false`), kirim `baru 2`, PC SPBE, token Mesin dengan sertifikat SPBE ditolak, tanpa sertifikat ditolak, Cabut.
+**Yang harus terlihat:** baris terakhir `uji_perangkat: semua lulus`. Langkah yang diuji: aktivasi, pakai ulang kode ditolak (403), dua aktivasi sekaligus (satu menang), lapor, perpanjang belum waktunya (409), perpanjang sungguhan (200: tanggal habis sertifikat digeser 10 hari, `lapor` bilang `perpanjang true`, sertifikat baru, lapor lagi `perpanjang false`), PC SPBE, token PC BPT dengan sertifikat SPBE ditolak, tanpa sertifikat ditolak, Cabut.
 
 ### 2B. Manual di halaman Bengkel
 
@@ -260,11 +268,11 @@ $REPO/tools/nginx_lokal.sh turun
 **Persiapan** (satu perintah per blok; ini mengisi config cloud, lalu **tunggu 1 menit** karena server menyimpan config sampai 60 detik):
 
 ```bash
-openssl rand -hex 24 > $E/per/gerbang_mesin
+openssl rand -hex 24 > $E/per/gerbang_perangkat
 ```
 
 ```bash
-chmod 600 $E/per/gerbang_mesin
+chmod 600 $E/per/gerbang_perangkat
 ```
 
 ```bash
@@ -272,7 +280,7 @@ cd $BENCH && bench --site cloud.localhost execute bpt.perangkat._uji_siapkan --a
 ```
 
 ```bash
-python3.14 $REPO/tools/pc_tiruan.py siap --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_mesin
+python3.14 $REPO/tools/pc_tiruan.py siap --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
 `siap` menunggu sampai cloud siap (maks 90 detik). Kalau 127.0.0.1:8001 dipegang spbe-gate dan kamu tidak mau mematikannya: tambahkan `BPT_HOST_IP=<IP LAN laptop>` di depan perintah `pc_tiruan.py` dan ganti `--url` jadi `http://<IP LAN laptop>:8001` (kodenya mengizinkan; belum pernah dijalankan di sini, dan bench harus listen di semua alamat).
@@ -282,7 +290,7 @@ python3.14 $REPO/tools/pc_tiruan.py siap --url http://127.0.0.1:8001 --host clou
 1. Login Administrator di `http://cloud.localhost:8001/login`, buka `/desk/bengkel`.
 2. Pastikan tidak ada peringatan "Aktivasi PC belum aktif di server ini.".
 3. Pastikan tidak ada tombol "Tambah Mesin" dan "Ganti kunci" di baris bengkel.
-4. Di baris PT Sumedang Indah, klik **Tambah PC**. Biarkan jenis **Mesin**, klik **Buat kode**.
+4. Di baris PT Sumedang Indah, klik **Tambah PC**. Biarkan jenis **BPT**, klik **Buat kode**.
 5. Kode muncul sekali: QR dan teks `XXXX-XXXX-XXXX`, judul "SIMPAN SEKARANG, tidak ditampilkan lagi".
 6. Simpan kode ke file (ketik atau tempel kodenya, Enter, lalu Ctrl-D):
 
@@ -298,27 +306,22 @@ chmod 600 $E/kode
 8. Aktifkan PC tiruan:
 
 ```bash
-python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis Mesin --kode-file $E/kode --dir $E/pc --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_mesin
+python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis BPT --kode-file $E/kode --dir $E/pc --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
 9. Reload halaman Bengkel: status PC jadi **Aktif**, ada teks "sertifikat s.d. ...".
 10. PC lapor (heartbeat):
 
 ```bash
-python3.14 $REPO/tools/pc_tiruan.py lapor --dir $E/pc --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_mesin
+python3.14 $REPO/tools/pc_tiruan.py lapor --dir $E/pc --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
 11. Reload Bengkel: teks kecil berisi "lapor <waktu> · antrian 0".
-12. Kirim satu retest dari PC itu (butuh `--kunci` dan `--sertifikat-file` dari folder PC):
-
-```bash
-python3.14 $REPO/tools/mesin_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost --kunci $E/pc/token --gerbang-file $E/per/gerbang_mesin --sertifikat-file $E/pc/sertifikat.pem --n 2
-```
-
+12. (Dulu: kirim retest dari PC. Dihapus 2026-11-17, PC BPT tidak kirim retest.)
 13. Pakai ulang kode yang sama (kode sudah terpakai), folder baru:
 
 ```bash
-python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis Mesin --kode-file $E/kode --dir $E/pc-ulang --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_mesin
+python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis BPT --kode-file $E/kode --dir $E/pc-ulang --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
 14. Klik **Cabut** di baris PC, konfirmasi "Cabut PC <nama>? Sertifikat dan kuncinya langsung ditolak.".
@@ -328,11 +331,11 @@ python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis Mesin --kode-file $E/kode -
 
 **Yang harus terlihat:**
 
-- Langkah 8: `aktif PL-xxxxx Mesin`; folder `$E/pc` berisi `token`, `sertifikat.pem`, `kunci.pem`, `klien.pem`, `rantai.pem`, `nama`, semuanya `-rw-------`.
+- Langkah 8: `aktif PL-xxxxx BPT`; folder `$E/pc` berisi `token`, `sertifikat.pem`, `kunci.pem`, `klien.pem`, `rantai.pem`, `nama`, semuanya `-rw-------`.
 - Langkah 10: `perpanjang false waktu_server <waktu>`.
-- Langkah 12: `kiriman 1: dikirim 2, baru 2, sudah 0, tolak 0, HTTP 200, ... ms`, exit code 0. Kode dengan tanda hubung (`XXXX-XXXX-XXXX`) tidak perlu dibersihkan: server membuang `-` dan spasi sendiri.
+- Kode dengan tanda hubung (`XXXX-XXXX-XXXX`) tidak perlu dibersihkan: server membuang `-` dan spasi sendiri.
 - Langkah 13: `gagal 403 ...` (kode tidak sah atau sudah terpakai), tidak ada PC baru.
-- Langkah 16: `gagal 401 ...` (paling sering: Cabut mengganti kunci akunnya, jadi token lama ditolak sebelum pemeriksaan perangkat) atau `gagal 403 ...` (pemeriksaan perangkat, `Ditolak. ID ...`), keduanya benar. Langkah 12 diulang juga ditolak, exit code 1.
+- Langkah 16: `gagal 401 ...` (paling sering: Cabut mengganti kunci akunnya, jadi token lama ditolak sebelum pemeriksaan perangkat) atau `gagal 403 ...` (pemeriksaan perangkat, `Ditolak. ID ...`), keduanya benar.
 - Langkah 17: dialog punya kolom **SPBE** (pilih SPBE). Klik Batal, tidak ada yang dibuat.
 - Kode tidak pernah muncul lagi setelah dialog ditutup (buka lagi halaman: tidak ada kode, hanya status).
 - Opsional: tunggu 30 menit tanpa aktivasi, baris PC menunggu berubah jadi "Kode habis".
@@ -350,13 +353,13 @@ Tiap 5 menit cloud mengecek PC yang diam lebih dari 5 menit, antrian lebih dari 
 1. Buat PC kedua (kode baru, simpan seperti 2B langkah 6 tapi ke `$E/kode2`):
 
 ```bash
-cd $BENCH && bench --site cloud.localhost execute bpt.perangkat._uji_tambah --args "['SMD', 'Mesin', '$E/kode2']"
+cd $BENCH && bench --site cloud.localhost execute bpt.perangkat._uji_tambah --args "['SMD', 'BPT', '$E/kode2']"
 ```
 
 2. Aktifkan, **jangan** lapor sesudahnya:
 
 ```bash
-python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis Mesin --kode-file $E/kode2 --dir $E/pc2 --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_mesin
+python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis BPT --kode-file $E/kode2 --dir $E/pc2 --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
 3. Tunggu 6 menit.
@@ -371,7 +374,7 @@ cd $BENCH && bench --site cloud.localhost execute bpt.perangkat.alarm
 
 **Yang harus terlihat:**
 
-- Langkah 5: satu pemberitahuan berbunyi mirip `PC PL-xxxxx (Mesin, SMD): lapor-basi`. Klik: membuka baris PC.
+- Langkah 5: satu pemberitahuan berbunyi mirip `PC PL-xxxxx (BPT, SMD): lapor-basi`. Klik: membuka baris PC.
 - Langkah 6: tidak ada pemberitahuan baru (satu per PC per jam).
 - Yang dicetak perintah `alarm`: jumlah pemberitahuan yang baru dibuat (satu per penerima: tiap System Manager aktif ditambah Administrator, jadi minimal `1`). Kalau tidak ada yang dibuat (langkah 6), tidak mencetak apa-apa, karena `bench execute` hanya mencetak hasil yang bukan 0. Tidak boleh ada `Traceback`.
 - Kondisi lain (antrian 1000, karantina, data tertua 3 hari) dites otomatis, bukan manual:
@@ -384,7 +387,11 @@ Harus selesai tanpa `Traceback` atau `AssertionError`.
 
 ---
 
-## 4. Agen PC Mesin (agen-lokasi #1 dan #2)
+## 4. Agen PC BPT (agen-lokasi #1 dan #2; dulu "PC Mesin")
+
+**4B tidak berlaku sejak v0.0.33 (2026-11-17):** cloud tidak lagi menerima retest dari PC (`mesin.kirim` dihapus,
+jenis "Mesin" jadi "BPT"), jadi agen yang merakit dan mengirim retest akan ditolak. Langkah 4B di bawah adalah riwayat
+v0.0.32, tunggu agen-lokasi menyesuaikan.
 
 Program di PC lokasi: aktivasi, antrian offline (SQLite), kirim berkelompok lewat mTLS, lapor tiap 60 detik, perpanjang sertifikat. PC Mesin juga membuka server kecil (port 8470) yang menerima bacaan dari mesin stasiun, lalu merakit satu retest per tabung.
 
@@ -516,19 +523,19 @@ cd $BENCH && bench --site cloud.localhost execute bpt.spbe.siapkan_uji --kwargs 
 2. Kirim 3 kunjungan:
 
 ```bash
-python3.14 $REPO/tools/spbe_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost --kunci $E/spbe1 --gerbang-file $E/per/gerbang_mesin --n 3
+python3.14 $REPO/tools/spbe_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost --kunci $E/spbe1 --gerbang-file $E/per/gerbang_perangkat --n 3
 ```
 
 3. Kirim ulang persis yang tadi:
 
 ```bash
-python3.14 $REPO/tools/spbe_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost --kunci $E/spbe1 --gerbang-file $E/per/gerbang_mesin --n 3 --ulang
+python3.14 $REPO/tools/spbe_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost --kunci $E/spbe1 --gerbang-file $E/per/gerbang_perangkat --n 3 --ulang
 ```
 
 4. Kirim tambahan "kunjungan selesai":
 
 ```bash
-python3.14 $REPO/tools/spbe_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost --kunci $E/spbe1 --gerbang-file $E/per/gerbang_mesin --n 3 --perbarui
+python3.14 $REPO/tools/spbe_tiruan.py --url http://127.0.0.1:8001 --host cloud.localhost --kunci $E/spbe1 --gerbang-file $E/per/gerbang_perangkat --n 3 --perbarui
 ```
 
 5. Buka di cloud (Administrator): `/desk/kunjungan-spbe`, `/desk/perusahaan-spbe`, `/desk/kendaraan-spbe`.
@@ -573,7 +580,7 @@ curl -s -H "Authorization: Bearer $(cat $GATE/.devdata/serah-token)" "http://127
 5. Kirim ke cloud lewat pengirim dev (pengganti agen):
 
 ```bash
-cd $GATE/edge && uv run python -m spbe_edge.sync.kirim_bpt --serah http://127.0.0.1:8471 --serah-token-file ../.devdata/serah-token --bpt http://127.0.0.1:8001 --host cloud.localhost --token-file $E/spbe1 --gerbang-file $E/per/gerbang_mesin --sertifikat-file $E/spbe1.sertifikat --sekali
+cd $GATE/edge && uv run python -m spbe_edge.sync.kirim_bpt --serah http://127.0.0.1:8471 --serah-token-file ../.devdata/serah-token --bpt http://127.0.0.1:8001 --host cloud.localhost --token-file $E/spbe1 --gerbang-file $E/per/gerbang_perangkat --sertifikat-file $E/spbe1.sertifikat --sekali
 ```
 
 6. Jalankan langkah 5 sekali lagi.
@@ -794,7 +801,10 @@ $REPO/tools/masuk.sh operator@mebidangro.test
 
 ## 8. Alat uji beban (agen-lokasi #3)
 
-Mensimulasikan banyak PC Mesin dan PC SPBE yang kirim data, lalu menghitung kecepatan (p50, p95, p99) dan jumlah penolakan. Bukan uji beban skala penuh (600 + 600 PC butuh server staging).
+**Sebagian tidak berlaku sejak v0.0.33:** bagian `mesin.kirim` alat ini ditolak cloud (jalur itu dihapus). Hasil di bawah
+adalah riwayat v0.0.32; jalankan ulang setelah agen-lokasi menyesuaikan.
+
+Mensimulasikan banyak PC (dulu PC Mesin) dan PC SPBE yang kirim data, lalu menghitung kecepatan (p50, p95, p99) dan jumlah penolakan. Bukan uji beban skala penuh (600 + 600 PC butuh server staging).
 
 ### 8A. Tes unit
 
@@ -808,12 +818,12 @@ cd $AGEN && .venv/bin/python -m pytest -q tests/test_uji_beban.py
 
 ### 8B. Smoke ke cloud lokal
 
-**Akun:** tidak perlu login. **Spbe-gate `make dev` harus mati.** Perlu PC Mesin aktif (`$E/pc2` dari bagian 3, belum dicabut) dan PC SPBE tiruan (`$E/spbe1` dari 5A). Config cloud dari 2B masih terpasang.
+**Akun:** tidak perlu login. **Spbe-gate `make dev` harus mati.** Perlu PC BPT aktif (`$E/pc2` dari bagian 3, belum dicabut) dan PC SPBE tiruan (`$E/spbe1` dari 5A). Config cloud dari 2B masih terpasang.
 
 **Langkah:**
 
 ```bash
-cd $AGEN && .venv/bin/python tools/uji_beban.py --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_mesin --mesin $E/pc2 --spbe $E/spbe1 --detik 60 --jeda-mesin 5 --isi-mesin 2 --jeda-spbe 5 --isi-spbe 4
+cd $AGEN && .venv/bin/python tools/uji_beban.py --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat --mesin $E/pc2 --spbe $E/spbe1 --detik 60 --jeda-mesin 5 --isi-mesin 2 --jeda-spbe 5 --isi-spbe 4
 ```
 
 **Yang harus terlihat:**
@@ -834,7 +844,7 @@ Kalau perintah bench gagal dengan `QueueOverloaded`: antrean kerja di bench penu
 
 ### 9A. PC massal, uji beban, ringkasan alarm
 
-PC uji dibuat sekaligus lewat satu perintah bench (tanpa HTTP aktivasi), lalu alat uji beban dari agen-lokasi memakainya. Hanya untuk bench dev (`cloud.localhost`). Mesin cuma dipasang di BPT contoh yang aktif.
+PC uji dibuat sekaligus lewat satu perintah bench (tanpa HTTP aktivasi), lalu alat uji beban dari agen-lokasi memakainya. Hanya untuk bench dev (`cloud.localhost`). PC BPT cuma dipasang di BPT contoh yang aktif.
 
 **Akun:** tidak perlu login untuk langkah 1 sampai 6. Langkah 7 dan 8: `Administrator` di `http://cloud.localhost:8001` (lonceng). Langkah 5 memakai IP LAN laptop, jadi bench harus listen di semua alamat (bawaan `make dev`).
 
@@ -852,7 +862,7 @@ cd $BENCH && bench --site cloud.localhost execute bpt.perangkat._uji_bersihkan -
 cd $BENCH && bench --site cloud.localhost execute bpt.perangkat._uji_siapkan --args "['$E/per']"
 ```
 
-3. Buat 70 PC Mesin dan 30 PC SPBE. Folder tujuan harus **baru** dan di luar `sites/`:
+3. Buat 70 PC BPT dan 30 PC SPBE. Folder tujuan harus **baru** dan di luar `sites/`:
 
 ```bash
 cd $BENCH && bench --site cloud.localhost execute bpt.perangkat._uji_massal --args "[70, 30, '$E/massal']"
@@ -871,7 +881,7 @@ export IP=<IP dari perintah di atas>
 5. Tunggu sekitar 1 menit sejak langkah 2, lalu jalankan uji beban 5 menit:
 
 ```bash
-cd $AGEN && .venv/bin/python tools/uji_beban.py --url http://$IP:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_mesin --massal $E/massal --detik 300
+cd $AGEN && .venv/bin/python tools/uji_beban.py --url http://$IP:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat --massal $E/massal --detik 300
 ```
 
 6. Selesai uji beban, **jangan bersihkan dulu**. Tunggu 6 menit (PC uji berhenti lapor, jadi dianggap diam), lalu picu alarm:
@@ -913,7 +923,7 @@ cd $BENCH && bench --site bpt.localhost execute bpt.perangkat._check_massal
 
 **Yang harus terlihat:**
 
-- Langkah 3: `{'mesin': 70, 'spbe': 30, 'keluar': '.../massal'}` (hitungan beberapa detik). Folder `$E/massal` berisi `mesin-001` ... `mesin-070` dan `spbe-001` ... `spbe-030`, tiap folder enam berkas (`token`, `sertifikat.pem`, `kunci.pem`, `klien.pem`, `rantai.pem`, `nama`), semuanya `-rw-------`.
+- Langkah 3: `{'bpt': 70, 'spbe': 30, 'keluar': '.../massal'}` (hitungan beberapa detik). Folder `$E/massal` berisi `bpt-001` ... `bpt-070` dan `spbe-001` ... `spbe-030`, tiap folder enam berkas (`token`, `sertifikat.pem`, `kunci.pem`, `klien.pem`, `rantai.pem`, `nama`), semuanya `-rw-------`.
 - Langkah 5: tabel per metode, lalu baris terakhir `Target (...): LULUS`. Kalau `TIDAK LULUS` dengan banyak 403 di menit pertama, config belum terbaca server: ulangi dari langkah 5 setelah menunggu semenit lagi.
 - Langkah 6 dan 7: **satu** pemberitahuan (bukan seratus) berbunyi mirip `100 PC bermasalah: lapor-basi 100. PL-xxxxx, PL-xxxxx, ... (+90 lainnya)`. Angkanya bisa beda sedikit kalau ada PC lain yang juga diam. Isinya hitungan per alasan, lalu 10 nama pertama. Kalau diklik, pemberitahuannya membuka daftar PC yang Aktif (`/desk/perangkat-lokasi?status=Aktif`), bukan satu baris PC. Maksimal 20 PC bermasalah masih berupa satu pemberitahuan per PC; di atas itu jadi satu ringkasan.
 - Langkah 8: tidak ada pemberitahuan baru (satu per PC per jam), perintah tidak mencetak apa-apa.
@@ -993,7 +1003,7 @@ rm -rf ~/bpt-e2e-lanjutan
 5. Cek config cloud tidak tertinggal terisi (harus `UNSET` atau nilai aslimu):
 
 ```bash
-cd $BENCH && bench --site cloud.localhost execute frappe.conf.get --args "['bpt_mesin_gerbang', 'UNSET']"
+cd $BENCH && bench --site cloud.localhost execute frappe.conf.get --args "['bpt_perangkat_gerbang', 'UNSET']"
 ```
 
 **Yang harus terlihat:** langkah 1 mencetak mirip `bersih: N PC dihapus, N SPBE dihapus, konfig dipulihkan`. Langkah 5 mencetak `UNSET`. Retest tiruan, kunjungan SPBE uji di `bpt.localhost`, dan SPBE contoh tetap tinggal (disengaja). Bagian 9A sudah membersihkan PC ujinya sendiri, jadi di sini perintah ini bisa mencetak `0 PC dihapus`; itu wajar. PC yang dibuat lewat tombol "Tambah PC" di halaman Bengkel (bagian 2B) tidak ikut terhapus karena tidak tercatat di daftar skrip; dia tinggal berstatus Dicabut di `cloud.localhost`, aman dibiarkan.
@@ -1006,16 +1016,16 @@ Isi kolom Hasil: lulus / gagal (catat pesan) / dilewati (alasan).
 
 | No | Tes | Bagian | Perlu spbe-gate mati | Hasil |
 | --- | --- | --- | --- | --- |
-| 1 | `v0.0.32` terlihat di /login | 0 | tidak | |
+| 1 | `v0.0.33` (atau lebih baru) terlihat di /login | 0 | tidak | |
 | 2 | `uji_ca_perangkat: lulus` | 1A | tidak | |
 | 3 | `render.py periksa` lulus | 1A | tidak | |
 | 4 | `perangkat_gerbang._check` dan `sumber._check_gerbang` | 1A | tidak | |
-| 5 | `uji_gerbang_mesin: semua lulus`, curl 403 dan 404 | 1B | tidak | |
+| 5 | `uji_gerbang_perangkat: semua lulus`, curl 403 dan 404 | 1B | tidak | |
 | 6 | `uji_perangkat: semua lulus` | 2A | ya | |
 | 7 | Tambah PC: kode muncul sekali, status Menunggu aktivasi | 2B | ya | |
-| 8 | Aktivasi: Aktif, lapor tampil, kirim `baru 2` | 2B | ya | |
+| 8 | Aktivasi: Aktif, lapor tampil | 2B | ya | |
 | 9 | Kode terpakai ditolak (403) | 2B | ya | |
-| 10 | Cabut: Dicabut, lapor dan kirim ditolak | 2B | ya | |
+| 10 | Cabut: Dicabut, lapor ditolak | 2B | ya | |
 | 11 | Tidak ada "Tambah Mesin" atau "Ganti kunci" | 2B | ya | |
 | 12 | Alarm `lapor-basi` di lonceng, tidak berulang dalam sejam | 3 | ya | |
 | 13 | `_check_umur` lulus | 3 | tidak | |

@@ -4,7 +4,7 @@ BPT for an operator) and the password on the first tab; the roles checklist and 
 
 The fields (`bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`; `bpt_mor` already existed) are permlevel 1, so only a
 System Manager writes them; `sebelum` checks that again. Nothing happens outside mode tunggal: the cloud and the copy
-manage accounts on their Pengguna screens. Paket Max, Mesin BPT and Admin Pertamina are never chosen here."""
+manage accounts on their Pengguna screens. Paket Max, PC BPT and Admin Pertamina are never chosen here."""
 
 import frappe
 
@@ -64,7 +64,7 @@ def sebelum(doc, method=None):
 	from bpt.replikasi import akun
 
 	if {r.role for r in doc.get("roles", [])} & {*akun.PERAN_PC, akun.ADMIN}:
-		frappe.throw("Akun mesin, akun PC SPBE dan Admin Pertamina tidak diatur dari form ini.")
+		frappe.throw("Akun PC BPT, akun PC SPBE dan Admin Pertamina tidak diatur dari form ini.")
 	if pilih not in PERAN:
 		frappe.throw("Peran tidak dikenal.")
 	if pilih in TERCAKUP and not doc.get("bpt_perusahaan"):
@@ -203,8 +203,8 @@ def _check():
 			assert akun.dibuat_pemilik(email) == pf[0].company, "the patch cleared an owner-made account's mark"
 
 			# a machine account is never given a BPT role here
-			m = frappe.get_doc({"doctype": "User", "email": "uji-pengguna-mesin@contoh.test", "first_name": "Uji",
-				"send_welcome_email": 0, "roles": [{"role": "Mesin BPT"}]}).insert()
+			m = frappe.get_doc({"doctype": "User", "email": "uji-pengguna-pc@contoh.test", "first_name": "Uji",
+				"send_welcome_email": 0, "roles": [{"role": "PC BPT"}]}).insert()
 			m.bpt_peran = peran.PERTAMINA
 			try:
 				m.save()

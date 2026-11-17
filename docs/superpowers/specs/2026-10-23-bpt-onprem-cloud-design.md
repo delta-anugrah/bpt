@@ -4,6 +4,13 @@
 > machine is a site PC added with "Tambah PC" and activated by a one-time code; there is no key rotation through
 > `buat_mesin` there (Cabut plus a new PC replaces it). See `.claude/rules/replikasi.md` (Site PCs) and
 > `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md`.
+>
+> Note (2026-11-17): the machine path of section 6.7 (and A8, T24, PM, the `Mesin BPT` row in section 7) is REMOVED:
+> BPT takes no retest data from bengkel machines. `bpt.mesin.kirim`, `buat_mesin` and `tools/mesin_tiruan.py` are gone;
+> role `Mesin BPT` is `PC BPT` (a bengkel PC that only reports: `lapor`, `perpanjang`), PC jenis `Mesin` is `BPT`, the
+> device host `mesin.<domain>` is `perangkat.<domain>` with header `X-BPT-Gerbang-Perangkat` and config
+> `bpt_perangkat_gerbang`, and `bpt_mesin_batas_harian` is `bpt_retest_batas_harian` (`bpt/retest.py`). The text
+> below is kept as the design history.
 
 - **Tanggal:** 2026-10-23
 - **Revisi:** 1, setelah review builder dan review keamanan pada hari yang sama. Perubahan besarnya:
@@ -33,7 +40,7 @@
   `daftar`, `ambil`; `periksa`; `arsip`; `terapkan`; penarik; rekonsiliasi `cocok`; pagar read-only salinan `kunci`, commit 67d6add; akun per mode dan 2FA `akun.py`, T27, tugas 9; layar Admin Pertamina `pengguna-pertamina`, T26, tugas 10: sandi sementara lewat penanda server + gerbang, bukan reset paksa Frappe; reset 2FA oleh Admin Pertamina; dorong Alokasi on-prem → cloud §6.6, tugas 11: `sumber.alokasi` + `salinan.dorong_alokasi`, dicocokkan per Plant Floor, angka cloud read-only); tugas 12 selesai (`salinan._check_alokasi`, `alokasi._check_mode`; DocType Arsip Replikasi dan Status Replikasi),
   tugas 13 (e2e dua situs: `tools/ca_dev.sh`, `gerbang_dev.py`, `e2e_salinan.sh`; menemukan galat AKI dan "< 1,905") selesai 2026-10-27, tugas 14 (penutupan docs) berjalan. Jalur mesin (§6.7) tugas 1-5 selesai (akun mesin + gerbang token, `kirim`, `tools/mesin_tiruan.py`, langkah 8 di `e2e_salinan.sh`; batas harian per BPT `bpt_mesin_batas_harian`, rahasia gerbang wajib di cloud). **Akun di cloud (§7.2, 2026-10-29) dibangun:** 2FA OTP wajib di mode sumber (`wajib_2fa`), `akun.reset_otp` (bench, akun mana pun), layar owner `pengguna-bengkel` (`replikasi/akun_pemilik.py`), cek 9 dan `crawl` cloud di `e2e_salinan.sh`. **Setup server satu perintah (`pasang.py`, 2026-10-29) dibangun:** `make setup-cloud` dan `make setup-onprem`, `bpt.pasang._check`. Sisa: tugas 14 dan P4. **Pembaruan 2026-11-06:** P4 (gerbang nginx mTLS) sudah dibangun dan
 dites lokal (CA privat, template dan `render.py`, Docker nginx dengan `uji_gerbang.sh`, e2e lewat nginx asli, installer
-droplet, lapis 0 `sumber.saring_gerbang`); yang tersisa hanya rollout ke droplet (dijalankan Abel dengan root). **Pembaruan 2026-11-14:** integrasi-lokasi Fase 1 menambah CA perangkat (root offline + intermediate) dan lapis 0 untuk host `mesin.<domain>` (`bpt/perangkat_gerbang.py`, kunci `X-BPT-Gerbang-Mesin`), lihat `2026-11-14-kontrak-perangkat-v1.md` dan `2026-11-14-kontrak-spbe-v1.md`; pasang di droplet belum. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
+droplet, lapis 0 `sumber.saring_gerbang`); yang tersisa hanya rollout ke droplet (dijalankan Abel dengan root). **Pembaruan 2026-11-14:** integrasi-lokasi Fase 1 menambah CA perangkat (root offline + intermediate) dan lapis 0 untuk host `perangkat.<domain>` (dulu `mesin.<domain>`; `bpt/perangkat_gerbang.py`, kunci `X-BPT-Gerbang-Perangkat`), lihat `2026-11-14-kontrak-perangkat-v1.md` dan `2026-11-14-kontrak-spbe-v1.md`; pasang di droplet belum. Rencana P1 sisa dan P2: `docs/superpowers/plans/2026-10-23-bpt-onprem-cloud-p1-p2.md`.
 - **Catatan 2026-10-26:** PR #5 (Alokasi, Laporan, paket Pro/Max; Jesse 2026-10-22) di-merge ke branch ini. Asumsi
   yang terdampak diberi catatan bertanggal di §2, §3, §5 dan §7; pertanyaan terbukanya dijawab di revisi 3.
 - **Permintaan:** Mas Samuel (Jesse), 2026-10-23: owner mau cloud, Pertamina mau on-prem, keamanannya dipelajari,
@@ -115,8 +122,8 @@ cloud memakainya untuk membuat baris Alokasi, dan di cloud hanya System Manager 
  BPT (owner, operator)                        CLOUD KITA (data center Indonesia)
  browser --HTTPS + 2FA-->  app.<domain>  -->  Aplikasi BPT (bpt_mode = sumber)  <-- DB + Log Replikasi
    (cookie saja; header Authorization ditolak)       ^              ^
- Mesin BPT --HTTPS + token mesin--> mesin.<domain> --+              | hanya bpt.replikasi.sumber.METODE
-   (server block sendiri: 1 path bpt.mesin.kirim, rate limit; §6.7)                 | (tarik, ringkasan, daftar, ambil, alokasi)
+ PC BPT/SPBE --HTTPS + mTLS + token--> perangkat.<domain> --+        | hanya bpt.replikasi.sumber.METODE
+   (server block sendiri: 4 path perangkat/spbe, rate limit; dulu mesin.<domain>) | (tarik, ringkasan, daftar, ambil, alokasi)
                            replikasi.<domain>  (server block sendiri: mTLS, daftar IP, gerbang, rate limit)
                                                                     ^
  ---------------------------- internet -----------------------------+---------------------
@@ -415,7 +422,7 @@ sama dengan `tarik`.
 - Alokasi Tabung tidak di `REPLIKA`, jadi tidak ada log perubahan untuknya di cloud. Tulisan di cloud memakai
   `frappe.db.set_value(..., update_modified=False)` dan masuk `log.TULIS_TERCATAT` dengan alasan itu.
 
-### 6.7 Jalur mesin: mesin BPT → cloud (revisi 3)
+### 6.7 Jalur mesin: mesin BPT → cloud (revisi 3; DIHAPUS 2026-11-17, riwayat)
 
 Mesin di BPT mengirim hasil retest ke cloud. Begitu jadi Retest Tabung di cloud, perubahan itu tercatat di log
 (doc_events biasa) dan ikut ditarik on-prem, tanpa kode tambahan di jalur replikasi. Mesin sungguhan belum ada, jadi
@@ -551,7 +558,7 @@ ditampilkan sekali, ke terminal atau ke berkas `SANDI_KE` (0600), tidak pernah k
 | Cloud | Pemilik BPT | owner bengkel | semua BPT milik perusahaannya |
 | Cloud | BPT User | operator | satu BPT |
 | Cloud | Paket Max | tambahan owner/operator paket Max | twin, stasiun, stok, DO, Asisten |
-| Cloud | Mesin BPT | akun mesin | hanya kirim retest lewat token (`mesin.kirim`) |
+| Cloud | PC BPT (dulu Mesin BPT) | akun PC di bengkel | hanya `lapor` dan `perpanjang` lewat token; kirim retest (`mesin.kirim`) dihapus 2026-11-17 |
 | On-prem | Administrator | tim kita | akses penuh, wajib OTP |
 | On-prem | Pertamina | orang Pertamina | semua BPT |
 | On-prem | Pertamina MOR | orang Pertamina wilayah | BPT di satu MOR |
