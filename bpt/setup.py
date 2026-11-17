@@ -890,12 +890,16 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 	another layout, wipe its stations and sample data first. An SPBE gets its company, site, stations and users only (Phase 2).
 
 	Explicit only (never on install). Idempotent: companies, plants, stations and users are created once and records
-	are only seeded for a plant that has none (their trails follow its layout). Bulk-inserted, so the RBS rules are
+	are only seeded for a plant that has none (their trails follow its layout); committed per site, so a failure keeps
+	the sites done and a rerun continues. Bulk-inserted, so the RBS rules are
 	applied here (same functions as validate). Refused on a copy: its data comes from the cloud."""
 	if salinan_atau_asing():  # an unknown mode counts as a copy (seed_demo runs without migrate's mode check)
 		frappe.throw("seed_demo tidak jalan di mode salinan: datanya dari cloud.", frappe.ValidationError)
 	ensure_setup()
-	out = [_seed_situs(s, days, per_day) for s in SITUS]
+	out = []
+	for s in SITUS:  # commit per site: 35 sites in one transaction pass Frappe's 200,000-writes guard (rolled back)
+		out.append(_seed_situs(s, days, per_day))
+		frappe.db.commit()
 	_pengguna_pertamina()
 	_login_demo()  # the new users' logins now, not at the next migrate (only where bpt_demo_sandi opts in)
 	alokasi.sinkron()

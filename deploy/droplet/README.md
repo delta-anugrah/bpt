@@ -12,7 +12,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 | `nginx_bpt.py` | The `smagri.conf` editor `nginx-bpt.sh` calls: replaces only bpt's blocks and proves sawit's bytes are unchanged (`python3 nginx_bpt.py periksa`). |
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
 | `nginx-demo-bpt.sh` | The first demo-bpt block (2026-10-22). Run it once on a first install only, before certbot (Install, HTTPS: `nginx-bpt.sh pasang` refuses without the Let's Encrypt certificate it creates); after certbot every change is `nginx-bpt.sh pasang` (or its other subcommands). |
-| `seed_panjang.py` | seed_demo's steps committed per site (30 days pass Frappe's 200,000-write guard otherwise); called by `refresh-demo.sh`. |
+| `seed_panjang.py` | seed_demo's steps for many days (30): seed_demo commits per site too, but one BPT's 30 days alone pass Frappe's 200,000-write guard, so this raises it; called by `refresh-demo.sh`. |
 | `refresh-demo.sh`, `akun_demo.py`, `atur-sandi.sh` | Fresh sample data and demo logins for the demo day, and chosen passwords for those logins (below). |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
 

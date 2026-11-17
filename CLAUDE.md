@@ -82,7 +82,7 @@ bench --site bpt.localhost migrate
 bench build --app bpt                                     # utils.assets_segar (before_request) re-reads the bundle
                                                           # list when assets.json changes; before it, Desk linked
                                                           # deleted CSS for up to 10 minutes after every build
-bench --site bpt.localhost execute bpt.setup.seed_demo    # sample sites (setup.SITUS: 9 BPTs, 1 SPBE); seeds only a BPT with no records
+bench --site bpt.localhost execute bpt.setup.seed_demo    # sample sites (setup.SITUS: 34 BPTs, 1 SPBE); seeds only a BPT with no records; commits per site, a rerun continues
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
 bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, Laporan, Alokasi, APIs, the SPBE roles) and Pro loses Max; the BPT sidebar's Company link is Administrator's in tunggal only; rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # Asisten BPT's read-only locks; no API call
@@ -208,7 +208,8 @@ so use `python3.14`).
     - Downtime Entry `operator` (Employee) is optional and hidden. Operators are only counted
       (`bpt_jumlah_operator`, `bpt_operator_keliling`), never named.
   - `seed_demo` (refused in mode salinan) creates every site in `SITUS` through `pasang_situs` (shared with the Bengkel
-    page); an SPBE gets its company, Plant Floor, stations (`STATIONS_SPBE`) and users only, no retests, stock, DOs,
+    page), committing after each site (35 in one transaction passed Frappe's 200,000-writes guard and rolled back,
+    2026-11-17; a failure midway keeps the sites done and a rerun continues); an SPBE gets its company, Plant Floor, stations (`STATIONS_SPBE`) and users only, no retests, stock, DOs,
     downtime or Alokasi. A BPT: company, Plant Floor with MOR and map coordinates, its stations by its layout
     (`setup.TATA` through `_tata(kode)`: 19 by default, 18 at SMD, 22 at CMG, 12 at UJB), each with its role key
     `bpt_kunci`, made only for a site with no stations, about 7 days of retests whose trails follow that layout,
