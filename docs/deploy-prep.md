@@ -387,7 +387,7 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   - Portainer on 127.0.0.1:9443. Only 22, 80 and 443 are public.
 - **Size.** DigitalOcean Basic Regular: 2 vCPU, 3.8 GB RAM, 2 GB swap, 48 GB disk (34 GB free). The CPU idles. The
   AutoERP stack (two gunicorn workers) uses about 1.5 GB; the lowest available RAM over 2026-10-18..22 was 1.77 GB.
-  bpt at about 1.3 GB (its caps) is the floor (reports, PDFs and Asisten may lag); about 1.5 GB is comfortable, which leaves the
+  bpt at about 1.5 GB (its caps since mariadb went to 600m, 2026-11-18) is comfortable, which leaves the
   droplet almost nothing. For headroom, resize it "CPU and RAM only" to 8 GB: reversible, but it needs a power-off of
   a few minutes. Docker and nginx start at boot and every container has `restart: unless-stopped`, so all apps come
   back by themselves. Measured on the live bpt stack (2026-10-22): idle about 400 MB; during the 7-day seed (about

@@ -141,7 +141,7 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
-    # 400m: a 30-day seed (refresh-demo.sh) took 7 days' worth to 268-289 MB.
+    # 400m (a 30-day seed took 7 days' worth to 268-289 MB) was killed by the reseed's bulk inserts on 2026-11-18: 600m.
     mem_limit: 600m
     cpus: 1.0
 

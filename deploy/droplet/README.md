@@ -7,7 +7,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 
 | File | What |
 |---|---|
-| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.3 GB (always-on; backend 450m after the load test). On a laptop `make setup` / `make up` run the same file plus `tools/compose.lokal.yml` (local only, never on the droplet) as project `bpt-local` with a locally built image (README.md, Make commands). |
+| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.5 GB (always-on; backend 450m after the load test, mariadb 600m since 2026-11-18). On a laptop `make setup` / `make up` run the same file plus `tools/compose.lokal.yml` (local only, never on the droplet) as project `bpt-local` with a locally built image (README.md, Make commands). |
 | `nginx-bpt.sh` | Run with sudo: bpt's whole nginx part (the replication gate and the hardened demo-bpt vhost) in one managed region of `smagri.conf` plus `/etc/nginx/bpt/`; every change tested, restored on failure. Gerbang replikasi (P4), below. |
 | `nginx_bpt.py` | The `smagri.conf` editor `nginx-bpt.sh` calls: replaces only bpt's blocks and proves sawit's bytes are unchanged (`python3 nginx_bpt.py periksa`). |
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
@@ -47,7 +47,7 @@ Then, in the same `tools` container: the Indonesian wizard from `bench --site "$
 `set-config host_name https://demo-bpt.smagri.id`, `enable-scheduler`, Website Settings `disable_signup` 1, a base
 backup copied to `/home/deploy/bpt/dasar/`, `execute bpt.setup.seed_demo`, and every `_check` (CLAUDE.md, Commands). Last,
 `docker compose up -d && docker compose rm -f configurator`. `seed_demo` (7 days) takes about 20 min; its process
-peaks near 370 MB and mariadb near its 400m cap (300m then). Don't run it during an AutoERP deploy.
+peaks near 370 MB and mariadb near its 400m cap (300m then, 600m since 2026-11-18). Don't run it during an AutoERP deploy.
 
 HTTPS (Abel, with sudo): Cloudflare record `A demo-bpt` **Proxied** first (the origin's 80/443 are closed to the
 internet, only Cloudflare reaches them, so HTTP-01 on a DNS only record times out), then `sudo bash ~/bpt/nginx-demo-bpt.sh` and
