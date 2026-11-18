@@ -90,7 +90,7 @@ final; the panel handles both). Firefox has none yet.
   once a shorter one is whole, while the rest keeps loading (ElevenLabs makes audio ~3x faster than it plays: a 410-character
   answer whose whole file took 12 s now starts after ~5 s, with 10.3 s buffered); a stall plays what came after
   `SIAP_MAKS` 20 s, nothing came: no voice. Without MediaSource for MP3 it waits for the whole file. The step
-  "Menyiapkan suara…" shows meanwhile; mute meanwhile plays nothing. A typed question asking for a spoken answer (`MINTA_SUARA`: "pakai/pake/dengan/lewat suara", "bacakan", "suarakan") counts as spoken (`bicara` 1). Optional `elevenlabs_voice_id` (a plain
+  "Menyiapkan suara…" shows meanwhile; mute meanwhile plays nothing. A typed question asking for a spoken answer (`MINTA_SUARA`: "pakai/pake/pakek/dengan/lewat/via suara", "bacakan", "suarakan") counts as spoken (`bicara` 1). Optional `elevenlabs_voice_id` (a plain
   id only: it goes into the URL) and `elevenlabs_model`. Errors go to the `bpt.asisten` log (status and 300 characters
   of the body, never the key). The spoken text (`ucapan`, at most 450 characters, about 20-30 s spoken, Abel 2026-11-09; `UCAPAN_MAKS` = `suara.MAKS_TEKS`) goes to ElevenLabs, a second third
   party. It covers the whole answer, kept short (Samuel via Abel 2026-11-09: ElevenLabs bills per character): `_ucapan` turns
