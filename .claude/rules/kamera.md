@@ -25,9 +25,13 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   `claude-sonnet-5-5`; 20 s timeout; `bpt_kamera_batas_harian` calls a day, default 2000, 0 = off, counted from the
   rows) reads the panorama cut into 4 overlapping strips (`tumpuk`). Both fields pass the format with no `?`: settled
   ("Dibaca Claude"). Anything else (no key, the cap, an error, bad JSON, a `?`): `kirim` to Telegram. Never raises.
-- `kirim`: the stacked image to the group with nexio's (and Claude's) read, a 24 h panorama link and buttons (**AI
-  benar** only when nexio's read passes the format, **Tidak terbaca**). The team taps, or replies
-  `106-002-170315 10 2017` (`urai`; `-` for an unreadable part: NG, keeping what was read). First answer wins
+- `kirim`: the stacked image to the group with a short caption (Abel 2026-11-18: the BPT, `jawab sebelum HH:MM`,
+  the reads labelled **Pro Vision** and Claude, never "nexio", the answer's shape, a 24 h panorama link) and
+  buttons: **Jawab** (`_minta`: a prompt naming the row with `force_reply` opens the reply box for whoever tapped;
+  a reply to it counts only when the replied message is the bot's own, `_baris_minta`; the prompt is deleted once
+  answered), **Pro Vision benar** only when Pro Vision's read passes the format, **Tidak terbaca**. A plain message
+  is invisible to the bot (privacy mode). The team taps, or replies
+  `106-002-170315 10-2017` (`urai`; dashes, spaces and the labels `NRP`/`PROD` optional; `-` for an unreadable part: NG, keeping what was read). First answer wins
   (`selesai` locks the row `for_update`); the caption is edited after.
 - Cron `tutup` (every minute): Menunggu rows older than `bpt_kamera_batas_menit` (5, waiting on Samuel) become
   nexio's read with NG ("Lewat Batas"). A late answer gets "Sudah lewat batas.".

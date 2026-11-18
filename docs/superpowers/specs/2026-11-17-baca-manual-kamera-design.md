@@ -114,10 +114,11 @@ read arrives (kamera.terima today, the future upload path later)
    format and hold no `?`. A daily cap on Claude calls (`bpt_kamera_batas_harian`, count) sends the rest to Telegram.
    Tokens used are stored on the row (internal cost report).
 4. Job `kirim`: the stacked image to the group with `sendPhoto`, the caption (nexio's and Claude's reads, the panorama
-   link) and buttons **AI benar** (shown only when nexio's read passes the format) and **Tidak terbaca**. On 429 it
-   waits `retry_after`.
+   link) and buttons **Jawab**, **Pro Vision benar** (shown only when nexio's read passes the format) and
+   **Tidak terbaca**. On 429 it waits `retry_after`. The group sees nexio as "Pro Vision" (Abel 2026-11-18).
 5. The team answers:
-   - **AI benar**: nexio's read, OK. **Tidak terbaca**: nexio's read, NG.
+   - **Jawab**: a prompt that opens the reply box (`force_reply`); the reply is parsed as below.
+   - **Pro Vision benar**: nexio's read, OK. **Tidak terbaca**: nexio's read, NG.
    - A reply: parsed as NRP (12 digits, any separators, stored 3-3-6) plus month and year. Parsed: OK. Not parsed: the
      bot answers "Format salah, contoh: 106-002-170315 10 2017" and keeps waiting.
    - `-` for an unreadable part (`106-002-170315 -`, `- 10 2017`): NG, keeping what the person read.

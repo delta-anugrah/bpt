@@ -43,11 +43,11 @@ POTONG, TINDIH = (
 	120,
 )  # the panorama cut into 4 overlapping strips, stacked (Telegram's ratio limit, Claude's size)
 COBA_KIRIM = 3
-CONTOH_BALAS = "106-002-170315 10 2017"
+CONTOH_BALAS = "106-002-170315 10-2017"
 
 POLA_NRP = re.compile(r"\d{3}-\d{3}-\d{6}")
 POLA_PROD = re.compile(r"\s*(?:PROD\s*)?(\d{1,2})\s*[-/. ]?\s*(\d{4})\s*", re.I)
-POLA_BALAS = re.compile(r"\s*(-|\d[\d\s./-]*?\d)\s+(-|(?:PROD\s*)?\d{1,2}\s*[-/. ]?\s*\d{4})\s*", re.I)
+POLA_BALAS = re.compile(r"\s*(?:NRP\s*)?(-|\d[\d\s./-]*?\d)\s+(-|(?:PROD\s*)?\d{1,2}\s*[-/. ]?\s*\d{4})\s*", re.I)
 
 PROMPT = """Gambar ini panorama badan tabung LPG 3 kg, dipotong jadi beberapa strip yang ditumpuk dari atas ke \
 bawah (strip berikutnya lanjutan ke kanan, sedikit tumpang tindih). Cari dua tulisan timbul/cetak:
@@ -374,20 +374,38 @@ def _isi(x) -> str:
 	return html.escape(str(x)) if x not in (None, "") else "-"
 
 
+def _prod(x) -> str:
+	"""`PROD 10-2017` shown as `10-2017`."""
+	return _isi(re.sub(r"^\s*PROD\s*", "", str(x), flags=re.I) if x else x)
+
+
 def _keterangan(r, cek: bool, token: str) -> str:
-	baris = [f"<b>{'Cek acak' if cek else 'Baca NRP + tanggal produksi'}</b> · {_isi(r.name)}"]
-	baris.append(f"nexio: {_isi(r.ai_no_seri)} · {_isi(r.ai_produksi)} ({_isi(r.ai_status)})")
-	if r.claude_no_seri or r.claude_produksi:
-		baris.append(f"Claude: {_isi(r.claude_no_seri)} · {_isi(r.claude_produksi)}")
+	"""Short on purpose (Abel 2026-11-18): who reads it should see at a glance what to answer and how."""
+	panorama = f'🔍 <a href="{html.escape(_url_panorama(token))}">Panorama</a> · {_isi(r.name)}'
 	if cek:
-		baris.append(f"Tercatat: {_isi(r.no_seri)} · {_isi(r.produksi)} ({_isi(r.hasil)})")
-	baris.append(f'<a href="{html.escape(_url_panorama(token))}">Panorama penuh</a> (24 jam)')
-	if cek:
-		baris.append("Salah? Tekan Salah lalu balas foto ini dengan angka yang benar.")
-	else:
-		baris.append(
-			f"Balas foto ini: <code>{CONTOH_BALAS}</code>. Bagian yang tidak terbaca tulis <code>-</code>."
+		return "\n".join(
+			[
+				f"📋 <b>Cek acak</b> · {_isi(r.plant_floor)}",
+				f"Tercatat: <code>{_isi(r.no_seri)}</code> · <code>{_prod(r.produksi)}</code>",
+				"",
+				"Cocok dengan foto? ✅ <b>Benar</b>",
+				"Salah? ✏️ <b>Salah</b>, lalu <b>Reply</b> foto ini dengan angka yang benar.",
+				panorama,
+			]
 		)
+	batas = add_to_date(get_datetime(r.creation), minutes=_angka("bpt_kamera_batas_menit", BATAS_MENIT))
+	baris = [
+		f"📷 <b>{_isi(r.plant_floor)}</b> · ⏰ jawab sebelum <b>{batas:%H:%M}</b>",
+		f"Pro Vision: <code>{_isi(r.ai_no_seri)}</code> · <code>{_prod(r.ai_produksi)}</code>",
+	]
+	if r.claude_no_seri or r.claude_produksi:
+		baris.append(f"Claude: <code>{_isi(r.claude_no_seri)}</code> · <code>{_prod(r.claude_produksi)}</code>")
+	baris += [
+		"",
+		f"✏️ Tekan <b>Jawab</b>, ketik: <code>{CONTOH_BALAS}</code>",
+		"Angka tak terbaca tulis <code>-</code>",
+		panorama,
+	]
 	return "\n".join(baris)
 
 
@@ -395,14 +413,17 @@ def _tombol(r, cek: bool) -> dict:
 	if cek:
 		baris = [
 			[
-				{"text": "Benar", "callback_data": f"y:{r.name}"},
-				{"text": "Salah", "callback_data": f"n:{r.name}"},
+				{"text": "✅ Benar", "callback_data": f"y:{r.name}"},
+				{"text": "✏️ Salah", "callback_data": f"n:{r.name}"},
 			]
 		]
 	else:
-		baris = [[{"text": "Tidak terbaca", "callback_data": f"t:{r.name}"}]]
+		baris = [
+			[{"text": "✏️ Jawab", "callback_data": f"j:{r.name}"}],
+			[{"text": "❌ Tidak terbaca", "callback_data": f"t:{r.name}"}],
+		]
 		if normal_nrp(r.ai_no_seri) and normal_prod(r.ai_produksi):
-			baris[0].insert(0, {"text": "AI benar", "callback_data": f"b:{r.name}"})
+			baris[1].insert(0, {"text": "✅ Pro Vision benar", "callback_data": f"b:{r.name}"})
 	return {"inline_keyboard": baris}
 
 
@@ -445,6 +466,7 @@ def _umumkan(row: str, teks: str) -> None:
 			chat_id=_conf("bpt_telegram_grup"),
 			message_id=int(pesan),
 			caption=teks,
+			parse_mode="HTML",
 			reply_markup={"inline_keyboard": []},
 		)
 	except Exception as e:
@@ -482,6 +504,45 @@ def _baris_pesan(pesan_id) -> dict | None:
 		["name", "jenis", "status", "cek", "ai_status", "ai_no_seri", "ai_produksi"],
 		as_dict=True,
 	)
+
+
+def _baris_minta(asal: dict) -> dict | None:
+	"""A reply to the bot's own "ketik jawaban" prompt (`_minta`): its row is named in the prompt's text. Only the
+	bot's own messages count (its id is the token's first part)."""
+	dari = asal.get("from") if isinstance(asal.get("from"), dict) else {}
+	teks = asal.get("text") if isinstance(asal.get("text"), str) else ""
+	bot = str(_conf("bpt_telegram_token") or "").partition(":")[0]
+	m = re.search(r"\bBK-\d{7}\b", teks)
+	if not (m and bot and str(dari.get("id")) == bot):
+		return None
+	return frappe.db.get_value(
+		DT, m[0], ["name", "jenis", "status", "cek", "ai_status", "ai_no_seri", "ai_produksi"], as_dict=True
+	)
+
+
+def _minta(row: str, dari: dict, grup: str) -> None:
+	"""The Jawab button: a prompt that opens the reply box for whoever tapped (force_reply, selective to them),
+	with the answer's shape as the box's placeholder. Never raises."""
+	nama = html.escape(_orang(dari)[0])
+	sebut = f'<a href="tg://user?id={int(dari["id"])}">{nama}</a>' if isinstance(dari.get("id"), int) else nama
+	try:
+		_tg(
+			"sendMessage",
+			chat_id=grup,
+			text=f"✏️ {sebut}, ketik NRP dan PROD untuk {row}:\n<code>{CONTOH_BALAS}</code>",
+			parse_mode="HTML",
+			reply_markup={"force_reply": True, "selective": True, "input_field_placeholder": CONTOH_BALAS},
+		)
+	except Exception as e:
+		frappe.log_error("BPT: baca kamera minta", type(e).__name__)
+
+
+def _hapus(grup: str, pesan_id) -> None:
+	"""Remove the bot's own prompt once answered (the group stays tidy). Never raises."""
+	try:
+		_tg("deleteMessage", chat_id=grup, message_id=int(pesan_id))
+	except Exception as e:
+		frappe.log_error("BPT: baca kamera hapus", type(e).__name__)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -532,9 +593,14 @@ def _tombol_ditekan(q: dict, grup: str) -> None:
 		return
 	aksi, _, nama = q["data"].partition(":")
 	r = _baris_pesan(pesan.get("message_id"))
-	if not r or r.name != nama or aksi not in ("b", "t", "y", "n"):
+	if not r or r.name != nama or aksi not in ("b", "t", "y", "n", "j"):
 		return
 	orang, oid = _orang(q.get("from") or {})
+	if aksi == "j":
+		if r.jenis != "Ragu" or r.status != "Menunggu":
+			return _jawab(_sudah(r.name), callback=q.get("id"))
+		_jawab("Ketik jawabannya di kotak pesan.", callback=q.get("id"))
+		return _minta(r.name, q.get("from") or {}, grup)
 	if aksi in ("b", "t"):
 		if aksi == "b" and not (normal_nrp(r.ai_no_seri) and normal_prod(r.ai_produksi)):
 			return
@@ -559,13 +625,17 @@ def _tombol_ditekan(q: dict, grup: str) -> None:
 		return _umumkan(r.name, _ringkas(r.name, orang))
 	_ubah(r.name, cek="Salah", penjawab=orang, penjawab_id=oid)
 	frappe.db.commit()
-	_jawab("Balas foto ini dengan angka yang benar.", callback=q.get("id"))
+	_jawab("Ketik angka yang benar di kotak pesan.", callback=q.get("id"))
+	_minta(r.name, q.get("from") or {}, grup)
 
 
 def _balasan(m: dict, grup: str) -> None:
 	if str((m.get("chat") or {}).get("id")) != grup or not isinstance(m.get("reply_to_message"), dict):
 		return
-	r = _baris_pesan(m["reply_to_message"].get("message_id"))
+	asal = m["reply_to_message"]
+	r = _baris_pesan(asal.get("message_id"))
+	minta = None if r else asal.get("message_id")  # answered through a Jawab prompt
+	r = r or _baris_minta(asal)
 	if not r:
 		return
 	orang, oid = _orang(m.get("from") or {})
@@ -575,13 +645,17 @@ def _balasan(m: dict, grup: str) -> None:
 		return _jawab(_sudah(r.name), **balas)
 	hasil = urai(m.get("text") if isinstance(m.get("text"), str) else "")
 	if not hasil:
-		return _jawab(f"Format salah, contoh: {CONTOH_BALAS} (bagian tak terbaca: -)", **balas)
+		return _jawab(
+			f"Format salah. Tulis NRP, bulan, tahun, contoh: {CONTOH_BALAS} (yang tidak terbaca: -)", **balas
+		)
 	nrp, prod = hasil
 	ai = {"no_seri": r.ai_no_seri, "produksi": r.ai_produksi}
 	if koreksi:
 		_koreksi(r.name, nrp, prod, ai, orang, oid)
 		frappe.db.commit()
 		_jawab("Koreksi tercatat.", **balas)
+		if minta:
+			_hapus(grup, minta)
 		return _umumkan(r.name, _ringkas(r.name, orang))
 	if "-" in (nrp, prod):
 		ok = selesai(
@@ -599,6 +673,8 @@ def _balasan(m: dict, grup: str) -> None:
 	if not ok:
 		return _jawab(_sudah(r.name), **balas)
 	_jawab("Tercatat.", **balas)
+	if minta:
+		_hapus(grup, minta)
 	_umumkan(r.name, _ringkas(r.name, orang))
 
 
@@ -610,10 +686,14 @@ def _sudah(row: str) -> str:
 
 def _ringkas(row: str, orang=None) -> str:
 	r = frappe.db.get_value(DT, row, ["status", "cek", "hasil", "no_seri", "produksi"], as_dict=True)
-	tanda = "⏰" if r.status == "Lewat Batas" else "✅"
-	label = r.cek if r.cek and r.cek != "Menunggu" else r.status
-	siapa = f" · {orang}" if orang else ""
-	return f"{tanda} {row} · {label}{siapa}\n{r.no_seri or '-'} · {r.produksi or '-'} ({r.hasil or '-'})"
+	tanda = {"Lewat Batas": "⏰", "Tidak Terbaca": "❌"}.get(r.status, "✅")
+	label = f"Cek {r.cek.lower()}" if r.cek and r.cek != "Menunggu" else r.status
+	siapa = f" · {html.escape(orang)}" if orang else ""
+	# HTML <code>: Telegram would otherwise turn the digits into phone-number links
+	return (
+		f"{tanda} <code>{_isi(r.no_seri)}</code> · <code>{_prod(r.produksi)}</code> · {_isi(r.hasil)}\n"
+		f"{_isi(label)}{siapa} · {_isi(row)}"
+	)
 
 
 # ---------------------------------------------------------------- crons
@@ -634,7 +714,7 @@ def tutup() -> None:
 			ok = selesai(r.name, "Lewat Batas", "NG", r.ai_no_seri, r.ai_produksi)
 			frappe.db.commit()
 			if ok:
-				_umumkan(r.name, _ringkas(r.name) + "\nLewat batas, dicatat NG.")
+				_umumkan(r.name, _ringkas(r.name))
 		except Exception as e:
 			frappe.db.rollback()
 			frappe.log_error("BPT: baca kamera tutup", type(e).__name__)
@@ -727,7 +807,7 @@ def teks_rekap(hari: date) -> str:
 		[
 			f"Rekap kamera {hari.strftime('%d-%m-%Y')}",
 			f"Foto kamera: {semua}",
-			f"Dibaca nexio langsung: {max(0, semua - len(ragu_))}",
+			f"Dibaca Pro Vision langsung: {max(0, semua - len(ragu_))}",
 			f"Ragu: {len(ragu_)} (Claude {hitung('Dibaca Claude')}, tim {tim}, lewat batas {hitung('Lewat Batas')}, "
 			f"menunggu {hitung('Menunggu')})",
 			f"Cek acak dijawab: {len(cek)} (salah {salah})",
@@ -948,7 +1028,7 @@ def _check():
 
 	def tg_palsu(metode, berkas=None, **data):
 		kirim_tg.append((metode, data))
-		return {"message_id": next(nomor)} if metode == "sendPhoto" else {}
+		return {"message_id": next(nomor)} if metode in ("sendPhoto", "sendMessage") else {}
 
 	def claude_palsu(gambar):
 		if isinstance(claude_jawab.get("x"), Exception):
@@ -994,14 +1074,14 @@ def _check():
 			"Retest Tabung", nama, ["kamera_status", "kamera_no_seri", "kamera_produksi"], as_dict=True
 		)
 
-	def balas(pesan_id, teks, chat="-1001", rahasia="rahasia-uji"):
+	def balas(pesan_id, teks, chat="-1001", rahasia="rahasia-uji", asal=None):
 		u = {
 			"message": {
 				"message_id": 9000 + next(urut),
 				"chat": {"id": int(chat)},
 				"text": teks,
 				"from": {"id": 77, "first_name": "Tim", "username": "tim1"},
-				"reply_to_message": {"message_id": pesan_id},
+				"reply_to_message": {"message_id": pesan_id, **(asal or {})},
 			}
 		}
 		return proses(rahasia, json.dumps(u))
@@ -1067,11 +1147,14 @@ def _check():
 				assert r.status == "Menunggu" and r.pesan_id and r.token_hash, (kasus, r)
 				metode, data = kirim_tg[-1]
 				assert metode == "sendPhoto" and data["chat_id"] == "-1001", kasus
-				tombol = [b["text"] for b in data["reply_markup"]["inline_keyboard"][0]]
-				assert tombol == ["Tidak terbaca"], (
+				tombol = [b["text"] for baris_ in data["reply_markup"]["inline_keyboard"] for b in baris_]
+				assert tombol == ["✏️ Jawab", "❌ Tidak terbaca"], (
 					kasus,
 					tombol,
-				)  # nexio's read fails the format: no "AI benar"
+				)  # nexio's read fails the format: no "nexio benar"
+				assert "jawab sebelum" in data["caption"] and "Jawab" in data["caption"], data["caption"]
+				assert urai("NRP 106-002-170315 PROD 10-2017") == ("106-002-170315", "PROD 10-2017")
+				assert urai(CONTOH_BALAS) == ("106-002-170315", "PROD 10-2017")
 			with replikasi.konfig_uji(bpt_kamera_kunci=None):
 				h = bacaan("NG", "1", "2", 10)
 				baca(baris(h["nama"]).name)
@@ -1093,8 +1176,8 @@ def _check():
 			claude_jawab["x"] = RuntimeError("putus")
 			baca(baris(h["nama"]).name)
 			r = baris(h["nama"])
-			tombol = [b["text"] for b in kirim_tg[-1][1]["reply_markup"]["inline_keyboard"][0]]
-			assert tombol == ["AI benar", "Tidak terbaca"], tombol
+			tombol = [b["text"] for baris_ in kirim_tg[-1][1]["reply_markup"]["inline_keyboard"] for b in baris_]
+			assert tombol == ["✏️ Jawab", "✅ Pro Vision benar", "❌ Tidak terbaca"], tombol
 			pid = int(r.pesan_id)
 			assert balas(pid, "106-002-170315 10 2017", rahasia="salah") == 403, "a wrong secret is refused"
 			assert balas(pid, "106-002-170315 10 2017", rahasia="") == 403
@@ -1127,6 +1210,24 @@ def _check():
 			)
 			tekan(pid, f"t:{r.name}")
 			assert kamera_(h["nama"]).kamera_status == "OK"
+
+			# the Jawab button: a prompt with the reply box open; a reply to it settles the row, the prompt goes
+			h = bacaan("NG", "106002-17031", "106002-17031", 90.7)
+			claude_jawab["x"] = RuntimeError("putus")
+			baca(baris(h["nama"]).name)
+			r = baris(h["nama"])
+			tekan(int(r.pesan_id), f"j:{r.name}")
+			metode, data = kirim_tg[-1]
+			assert metode == "sendMessage" and data["reply_markup"]["force_reply"] and r.name in data["text"], data
+			prompt = {"from": {"id": 123, "is_bot": True}, "text": data["text"]}
+			palsu = {"from": {"id": 77}, "text": f"isi {r.name}"}
+			balas(7777, "106-002-170315 10-2017", asal=palsu)
+			assert baris(h["nama"]).status == "Menunggu", "a reply to someone else's message naming the row is ignored"
+			balas(7778, "106-002-170315 10-2017", asal=prompt)
+			assert baris(h["nama"]).status == "Dibaca Tim" and kamera_(h["nama"]).kamera_no_seri == "106-002-170315"
+			assert any(m == "deleteMessage" for m, _ in kirim_tg[-3:]), "the prompt is removed"
+			tekan(int(r.pesan_id), f"j:{r.name}")
+			assert kirim_tg[-1][1].get("text") == "Sudah dijawab.", "no prompt for a settled row"
 
 			# the buttons: AI benar, Tidak terbaca, and a half read with `-`
 			for data_, st, hasil in (("b", "AI Benar", "OK"), ("t", "Tidak Terbaca", "NG")):
@@ -1247,8 +1348,8 @@ def _check():
 				r = baris(h["nama"])
 				assert r.status == "Dibaca Claude" and r.cek == "Menunggu" and r.pesan_id, r
 				assert [b["text"] for b in kirim_tg[-1][1]["reply_markup"]["inline_keyboard"][0]] == [
-					"Benar",
-					"Salah",
+					"✅ Benar",
+					"✏️ Salah",
 				]
 				tekan(int(r.pesan_id), f"n:{r.name}")
 				assert baris(h["nama"]).cek == "Salah"
