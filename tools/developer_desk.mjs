@@ -77,17 +77,21 @@ try {
     check(await page.locator(`button:has-text("${label}")`).count() > 0, `no ${label} button`);
   }
   await page.screenshot({path: OUT + 'developer_setelan.jpg', quality: 70});
-  await page.locator('button:has-text("Tes kirim ke grup")').first().click();
-  await page.waitForSelector('.alert-message, #alert-container .alert', {timeout: 15000})
-    .catch(() => fails.push('Tes kirim ke grup: no alert'));
-  await page.screenshot({path: OUT + 'developer_tes.jpg', quality: 70});
+  // a configured site would really post to the team's group: click only where Telegram is not set up
+  if (py('from bpt import baca_manual\nprint(baca_manual.terpasang())') === 'False') {
+    await page.locator('button:has-text("Tes kirim ke grup")').first().click();
+    await page.waitForSelector('.alert-message, #alert-container .alert', {timeout: 15000})
+      .catch(() => fails.push('Tes kirim ke grup: no alert'));
+    await page.screenshot({path: OUT + 'developer_tes.jpg', quality: 70});
+  } else console.log('Tes kirim ke grup: skipped (Telegram is set up here)');
   await dialog(page, 'Administrator setelan-kamera');
-  // a value typed in the form is what the feature reads (integration); put back blank after
+  // a value typed in the form is what the feature reads (integration); the site's own value put back after
+  const lama = await page.evaluate(() => cur_frm.doc.batas_menit || '');
   await page.evaluate(async () => { cur_frm.set_value('batas_menit', '3'); await cur_frm.save(); });
   await page.waitForTimeout(1500);
   check(py('print(frappe.db.get_single_value("Setelan Kamera", "batas_menit"))') === '3', 'the form did not store batas_menit');
   check(py('from bpt import baca_manual\nprint(baca_manual._angka("bpt_kamera_batas_menit", 1))') === '3.0', 'baca_manual does not read the form');
-  await page.evaluate(async () => { cur_frm.set_value('batas_menit', ''); await cur_frm.save(); });
+  await page.evaluate(async v => { cur_frm.set_value('batas_menit', v); await cur_frm.save(); }, lama);
   await page.waitForTimeout(1000);
   await dialog(page, 'Administrator save');
   for (const path of ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/perangkat-lokasi']) {

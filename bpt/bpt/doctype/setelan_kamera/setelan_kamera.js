@@ -30,6 +30,10 @@ function tampil(frm, st) {
 		baris(wadah, "Status", "Status belum bisa dimuat.", "var(--red-600)");
 		return;
 	}
+	if (st.mode === false) {
+		baris(wadah, "Status", "Fitur ini tidak dipakai di mode server ini.", "var(--orange-600)");
+		return;
+	}
 	baris(wadah, "Fitur", st.aktif ? "Aktif" : "Mati: " + kenapa_mati(st), st.aktif ? "var(--green-600)" : "var(--orange-600)");
 	baris(wadah, "Kunci Claude", st.kunci_claude ? "Terisi" : "Belum diisi (make api-key): semua bacaan ragu langsung ke grup");
 	if (st.token) {
@@ -82,8 +86,10 @@ function tombol(frm, label, metode) {
 
 frappe.ui.form.on("Setelan Kamera", {
 	refresh(frm) {
-		tombol(frm, "Tes kirim ke grup", "tes_kirim");
-		tombol(frm, "Pasang webhook", "pasang");
+		if (["tunggal", "sumber", undefined, null, ""].includes(frappe.boot.bpt_mode)) {  // unset is tunggal
+			tombol(frm, "Tes kirim ke grup", "tes_kirim");
+			tombol(frm, "Pasang webhook", "pasang");
+		}
 		muat(frm);
 	},
 });

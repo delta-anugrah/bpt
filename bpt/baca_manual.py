@@ -368,8 +368,9 @@ def baca(row: str) -> None:
 # ---------------------------------------------------------------- Telegram
 
 
-def _tg(metode: str, berkas: dict | None = None, **data) -> dict:
-	"""One Bot API call. Raises _Tunggu on 429 and RuntimeError (no URL, so no token) on any other failure."""
+def _tg(metode: str, berkas: dict | None = None, *, detik: int = 20, **data) -> dict:
+	"""One Bot API call (`detik`: the request timeout). Raises _Tunggu on 429 and RuntimeError (no URL, so no token)
+	on any other failure."""
 	import requests
 
 	# named *_token so Frappe redacts it if a traceback with locals is ever logged
@@ -377,10 +378,10 @@ def _tg(metode: str, berkas: dict | None = None, **data) -> dict:
 	try:
 		if berkas:
 			isi = {k: json.dumps(v) if isinstance(v, dict | list) else v for k, v in data.items()}
-			r = requests.post(token_url, data=isi, files=berkas, timeout=20)
+			r = requests.post(token_url, data=isi, files=berkas, timeout=detik)
 		else:
 			# getUpdates long-polls for `timeout` seconds (dengar)
-			r = requests.post(token_url, json=data, timeout=20 + int(data.get("timeout") or 0))
+			r = requests.post(token_url, json=data, timeout=detik + int(data.get("timeout") or 0))
 	except requests.RequestException as e:
 		raise RuntimeError(f"telegram {metode}: {type(e).__name__}") from None
 	try:
@@ -1019,7 +1020,7 @@ def _siapkan_rahasia() -> None:
 	if replikasi.mode() not in ("tunggal", "sumber"):
 		frappe.throw("Hanya di mode tunggal atau cloud (sumber).")
 	if not (_conf("bpt_telegram_token") and _conf("bpt_telegram_grup")):
-		frappe.throw("Isi dulu bpt_telegram_token dan bpt_telegram_grup (make api-key).")
+		frappe.throw("Isi dulu token bot (make api-key) dan ID grup (form Setelan Kamera atau make api-key).")
 	if not _conf("bpt_telegram_rahasia"):
 		from frappe.installer import update_site_config
 
@@ -1053,17 +1054,38 @@ def uji_grup() -> str:
 # ---------------------------------------------------------------- Setelan Kamera screen (Developer menu)
 
 
-def _jaga_dev() -> None:
-	"""The Setelan Kamera screen's methods: a System Manager (or Administrator), in a mode where the feature runs."""
-	if replikasi.mode() not in ("tunggal", "sumber") or "System Manager" not in frappe.get_roles():
+def _jaga_dev() -> bool:
+	"""The Setelan Kamera screen's methods: a System Manager (or Administrator), else PermissionError. False in a mode
+	where the feature never runs (the copy, a typo): the caller answers a line, not a dialog (final review 2026-11-19)."""
+	if "System Manager" not in frappe.get_roles():
 		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
+	return replikasi.mode() in ("tunggal", "sumber")
+
+
+def _sebab(e: Exception) -> str:
+	"""What a setup screen tells the team about a Telegram failure. `_tg`'s RuntimeError carries the HTTP status and
+	Telegram's description, never the URL (so never the token); only the status is used here."""
+	if isinstance(e, _Tunggu):
+		return "Telegram sibuk, coba lagi sebentar."
+	teks = str(e) if isinstance(e, RuntimeError) and str(e).startswith("telegram ") else ""
+	kode = re.search(r": (\d{3})\b", teks)
+	if kode:
+		return {
+			"400": "ID grup salah, atau bot belum masuk grup.",
+			"401": "Token bot salah.",
+			"403": "Bot dikeluarkan dari grup.",
+			"404": "Token bot salah.",
+		}.get(kode[1], f"Telegram menolak ({kode[1]}).")
+	return "Telegram tidak terjangkau." if teks else f"Gagal: {type(e).__name__}"
 
 
 @frappe.whitelist(methods=["GET"])
 def status() -> dict:
 	"""What the Setelan Kamera form shows: which keys are set (yes/no only, never a value), the bot and its webhook,
-	today's Claude calls and their estimated cost, reads waiting. A Telegram failure is its class name, never a dialog."""
-	_jaga_dev()
+	today's Claude calls and their estimated cost, reads waiting. A Telegram failure is `_sebab`'s line, never a
+	dialog; Telegram gets 5 s per call, so a form refresh never hangs on it."""
+	if not _jaga_dev():
+		return {"ok": False, "mode": False}
 	hasil = {
 		"ok": True,
 		"aktif": aktif(),
@@ -1078,15 +1100,15 @@ def status() -> dict:
 	}
 	if hasil["token"]:
 		try:
-			hasil["bot"] = _tg("getMe").get("username")
-			w = _tg("getWebhookInfo")
+			hasil["bot"] = _tg("getMe", detik=5).get("username")
+			w = _tg("getWebhookInfo", detik=5)
 			hasil["webhook"] = {
 				"host": urlparse(w.get("url") or "").hostname,
 				"galat": str(w.get("last_error_message") or "")[:120] or None,
 				"tunggu": w.get("pending_update_count") or 0,
 			}
-		except Exception as e:  # the token may sit in the text: the class name only
-			hasil["bot"], hasil["webhook"], hasil["tg_galat"] = None, None, type(e).__name__
+		except Exception as e:
+			hasil["bot"], hasil["webhook"], hasil["tg_galat"] = None, None, _sebab(e)
 	baris = frappe.get_all(
 		DT,
 		filters={"creation": [">=", today()], "claude_token_masuk": [">", 0]},
@@ -1103,15 +1125,16 @@ def status() -> dict:
 
 def _coba(fungsi) -> dict:
 	"""A button's action: {ok, pesan}, never a dialog (a kept screen shows none, Jesse 2026-10-21)."""
-	_jaga_dev()
+	if not _jaga_dev():
+		return {"ok": False, "pesan": "Tidak dipakai di mode ini."}
 	try:
 		return {"ok": True, "pesan": fungsi()}
 	except frappe.ValidationError as e:  # our own frappe.throw texts (what to fill in first): no secret in them
 		frappe.clear_messages()
 		return {"ok": False, "pesan": str(e)}
-	except Exception as e:  # Telegram's text may carry the token: the class name only
+	except Exception as e:
 		frappe.clear_messages()
-		return {"ok": False, "pesan": f"Gagal: {type(e).__name__}"}
+		return {"ok": False, "pesan": _sebab(e)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1747,18 +1770,31 @@ def _check():
 			setel(aktif=1)
 			assert aktif()
 
+			# a setup screen says what is wrong (final review 2026-11-19), never the token
+			galat = {}
+
 			def tg_rusak(metode, berkas=None, **data):
-				raise RuntimeError("telegram getMe: 401 bot 123:uji")
+				galat["detik"] = data.get("detik")
+				raise galat["x"]
 
 			globals()["_tg"] = tg_rusak
 			try:
-				st = status()
-				assert st["ok"] and st["aktif"] and st["bot"] is None and st["tg_galat"] == "RuntimeError", st
-				assert st["token"] and st["rahasia"] and st["kunci_claude"] and st["grup"], st
-				assert not any(x in json.dumps(st, default=str) for x in ("123:uji", "rahasia-uji", "kunci-uji")), st
-				for f in (tes_kirim, pasang):
-					hasil = f()
-					assert hasil["ok"] is False and "123:uji" not in hasil["pesan"], hasil
+				for x, harap in (
+					(RuntimeError("telegram getMe: 401 bot 123:uji"), "Token bot salah."),
+					(RuntimeError("telegram sendMessage: 400 Bad Request: chat not found 123:uji"),
+						"ID grup salah, atau bot belum masuk grup."),
+					(RuntimeError("telegram getMe: ConnectionError"), "Telegram tidak terjangkau."),
+					(ValueError("123:uji"), "Gagal: ValueError"),
+				):
+					galat["x"] = x
+					st = status()
+					assert st["ok"] and st["aktif"] and st["bot"] is None and st["tg_galat"] == harap, (x, st)
+					assert galat["detik"] == 5, "status waits at most 5 s for Telegram"
+					assert st["token"] and st["rahasia"] and st["kunci_claude"] and st["grup"], st
+					assert not any(y in json.dumps(st, default=str) for y in ("123:uji", "rahasia-uji", "kunci-uji")), st
+					for f in (tes_kirim, pasang):
+						hasil = f()
+						assert hasil == {"ok": False, "pesan": harap}, (x, hasil)
 				assert not frappe.message_log, "a caught failure must not leave a dialog"
 			finally:
 				globals()["_tg"] = tg_palsu
@@ -1789,13 +1825,13 @@ def _check():
 				frappe.set_user("Administrator")
 		frappe.clear_document_cache("Setelan Kamera", "Setelan Kamera")
 		assert not frappe.get_single("Setelan Kamera").batas_harian, "a refused set_value changed the form"
-		with replikasi.konfig_uji(**{**conf, "bpt_mode": "salinan"}):
-			try:
-				status()
-			except frappe.PermissionError:
-				frappe.clear_messages()
-			else:
-				raise AssertionError("status runs on the on-prem copy")
+		# on the copy (or a typo'd mode) a System Manager who types /desk/setelan-kamera gets a line, never a dialog
+		for m in ("salinan", "Salinan"):
+			with replikasi.konfig_uji(**{**conf, "bpt_mode": m}):
+				assert status() == {"ok": False, "mode": False}, m
+				for f in (tes_kirim, pasang):
+					assert f() == {"ok": False, "pesan": "Tidak dipakai di mode ini."}, m
+				assert not frappe.message_log, m
 		# every log line of the faked failures: the type only, never a secret
 		for a, _ in catatan:
 			assert not any(x in str(a) for x in ("123:uji", "rahasia-uji", "kunci-uji")), a

@@ -13,7 +13,8 @@ ANGKA = {
 	"batas_harian": (int, 0, 100000),
 	"acak_harian": (int, 0, 500),
 }
-POLA_GRUP = re.compile(r"-?\d{1,20}")  # a Telegram chat id; the webhook compares it as text, so no stray space
+# a Telegram chat id; the webhook compares it as text, so no stray space
+POLA_GRUP = re.compile(r"-?\d{1,20}")
 
 
 class SetelanKamera(Document):
