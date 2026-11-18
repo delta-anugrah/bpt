@@ -112,14 +112,17 @@ those with the port free.
   SPBE-UJI1 is empty; the SMD owner has no icon and gets "not found"; on cloud.localhost as Administrator the Bengkel
   page's "Tambah PC SPBE" and a row's "Tambah PC" with jenis SPBE show the SPBE field (closed with Batal, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
-- `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19; a mode tunggal site with seed_demo's
-  users; env `CRAWL_SITE` default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s
-  navigation timeout). As Administrator: the Developer icon and its tunggal sidebar (Kamera, Demo, Perusahaan (Paket),
-  Perangkat; no Bengkel page, no Replikasi), no Company in the BPT sidebar and no demo switch in System;
-  /desk/setelan-kamera shows the status box and both buttons, Tes kirim ke grup answers an alert (never a dialog),
+- `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
+  table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
+  default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
+  `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (tunggal Kamera, Demo,
+  Perusahaan (Paket), Perangkat; sumber Kamera, Bengkel page, Perangkat; salinan Replikasi), no Company in the BPT
+  sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and both
+  buttons (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
-  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after); every Developer link opens with no
-  dialog; the desktop tile opens Setelan Kamera. As the SMD owner: no icon or sidebar, `bpt.baca_manual.status` 403.
+  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); every
+  Developer link opens with no dialog; the desktop tile opens the first link. A user without System Manager (the SMD
+  owner, a cloud owner, a copy's Pertamina user without a temporary password): no icon or sidebar, `status` 403.
   Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). Stills
   `out/developer_*.jpg`; last line `developer_desk: lulus`.
 - `python3.14 tools/spbe_tiruan.py --url <site> --kunci <key file> [--host name] [--gerbang-file f] [--n 3] [--perbarui]
