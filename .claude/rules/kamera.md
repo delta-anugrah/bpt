@@ -65,8 +65,12 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   `aktif()` adds the form's Aktif tick (new holds, sends, spot checks, `acak`, `rekap`), so reads already held when the
   switch goes off still settle. The secret is made by `pasang_webhook`, `uji_grup` or `dengar`, never typed.
 - Setelan Kamera screen (Developer menu): `baca_manual.status` (GET), `tes_kirim`, `pasang` (POST, wrappers of
-  `uji_grup` and `pasang_webhook`) are whitelisted, System Manager only in tunggal or sumber (`_jaga_dev`), and answer
-  `{ok, pesan}` with an exception's class name only (never a dialog, never a token). `status` says only whether each
+  `uji_grup` and `pasang_webhook`) are whitelisted, System Manager only (`_jaga_dev`; another role PermissionError), and
+  answer `{ok, pesan}`, never a dialog, never a token: `_sebab` turns a Telegram failure into what to fix from `_tg`'s
+  HTTP status only (400 group id or bot not in the group, 401/404 token, 403 bot removed, no status: unreachable, 429:
+  busy, else `Gagal: <class>`). Outside tunggal and sumber `status` answers `{ok: False, mode: False}` and the buttons
+  "Tidak dipakai di mode ini." (the form shows a line; final review 2026-11-19). `status` calls Telegram with a 5 s
+  timeout (`_tg(..., detik=5)`). `status` says only whether each
   key is set, never its value. `pasang` registers `get_url()`, which follows the request's Host unless the site's
   `host_name` is set: keep `host_name` on the cloud. The form's bounds (leak hunt 2026-11-19: 1e300 minutes overflowed
   `add_to_date` and stranded held reads): Batas jawab 0.25-60 min, Yakin 0-100, Batas Claude 0-100000, Cek acak 0-500,

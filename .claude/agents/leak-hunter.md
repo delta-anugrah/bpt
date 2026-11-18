@@ -209,8 +209,9 @@ Check every change against the bypass classes found so far:
     every Version diff (getdoc's docinfo ignores permlevel: `kamera._pasang` saves with `ignore_version=True`).
     No bot token, Claude key or webhook secret in a log, an Error Log or a response. `dengar` and `uji_ragu` are bench
     only (not whitelisted); `pasang_webhook` and `uji_grup` are reachable over HTTP only through the Setelan Kamera
-    form's `pasang` and `tes_kirim` (with `status`: System Manager in tunggal or sumber, `_jaga_dev`; answers
-    `{ok, pesan}` with a class name only; `status` says whether each key is set, never its value). Setelan Kamera holds
+    form's `pasang` and `tes_kirim` (with `status`: System Manager only, `_jaga_dev`; outside tunggal and sumber a
+    plain "not in this mode" answer; `{ok, pesan}` where `_sebab` maps only `_tg`'s HTTP status to a fixed text, never
+    Telegram's description or the token; `status` says whether each key is set, never its value). Setelan Kamera holds
     no secret field, System Manager only, with bounds on its numbers (2026-11-19). Replayed in `baca_manual._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
