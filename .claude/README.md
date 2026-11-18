@@ -40,6 +40,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `/port-twin` | Changing the 3D twin (the only way that lasts) |
 | `/blokir-access` | A screen, report or method must become reachable or blocked for a role |
 | `/setup-bench` | A machine with no bench yet (runs only when you type it) |
+| `/reseed-layout [days]` | After a release changed a BPT's station layout: moves the sample data onto it, keeping accounts, Alokasi and SPK (deletes data; runs only when you type it) |
 
 ### Agents
 

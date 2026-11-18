@@ -482,6 +482,14 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"aktifkan(0) clears waiting activation codes: Perangkat Lokasi is not replicated (skema)",
 	),
+	("deploy/droplet/hapus_contoh.py", "delete from `tab{"): (
+		1,
+		"wipes the sample BPTs before a reseed on new layouts; refused unless mode tunggal (no change log)",
+	),
+	("deploy/droplet/hapus_contoh.py", 'frappe.db.set_value("Plant Floor"'): (
+		2,
+		"resets bpt_operator_keliling in mode tunggal only (no change log); --cek's non-sample probe, rolled back",
+	),
 	("bpt/perangkat.py", 'frappe.db.set_value("Plant Floor"'): (
 		11,
 		"_check_aktivasi and _check_umur: a deactivated bengkel on a tunggal check site, and the alarm's and the"
@@ -536,7 +544,8 @@ def tulis_tak_tercatat() -> list[str]:
 			hasil += _ganjil(f.relative_to(akar).as_posix(), f.read_text())
 	# an allowlist entry whose text is gone is stale
 	for (rel, potong), (n, _) in TULIS_TERCATAT.items():
-		if n and not (akar / rel).exists():
+		# deploy/ is not in the image (.dockerignore): its entries are judged only where the folder exists
+		if n and not (akar / rel).exists() and (akar / rel.split("/")[0]).is_dir():
 			hasil.append(f"{rel}: {potong} (file missing)")
 	return hasil
 

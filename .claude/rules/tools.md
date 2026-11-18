@@ -330,8 +330,11 @@ those with the port free.
   `blokir._check`, which asserts tunggal's open screens, and `replikasi.kunci._check`, which needs demo users `seed_demo` never makes on
   a copy. `deploy/pemilik.contoh.csv` is the owners file example. Test on `cloud.localhost` / `onprem.localhost` with
   `bench --site <site> execute bpt.pasang._check` (rolled back; never bpt.localhost); `e2e_salinan.sh` covers `sumber.buat_klien`.
-- `tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|dev|sisa` (via `make setup`, `make up`, `make akun`, `make api-key`,
-  `make api-keys`, `make down`, `make update`, `make dev`; `sisa` has no make target; README.md, Make commands).
+- `tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|reseed|dev|sisa` (via `make setup`, `make up`, `make akun`, `make api-key`,
+  `make api-keys`, `make down`, `make update`, `make reseed`, `make dev`; `sisa` has no make target; README.md, Make commands).
+  `reseed` (2026-11-18) runs `deploy/droplet/reseed-layout.sh` against project `bpt-local` (`DAYS` default 7,
+  `HAPUS_CONTOH=bpt-docker.localhost` confirms): the sample data wiped and reseeded on new station layouts
+  (`deploy/droplet/README.md`, Move sample data to new layouts).
   `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, and `elevenlabs_api_key` since
   2026-11-08) (`pilih_satu`; `NAME=` skips the question) and writes it
   into the site's `site_config.json` from Python, read at a hidden prompt and passed as `-e BPT_KUNCI` (never on a
