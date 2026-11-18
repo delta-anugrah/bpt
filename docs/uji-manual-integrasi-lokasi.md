@@ -393,7 +393,7 @@ Harus selesai tanpa `Traceback` atau `AssertionError`.
 jenis "Mesin" jadi "BPT"), jadi agen yang merakit dan mengirim retest akan ditolak. Langkah 4B di bawah adalah riwayat
 v0.0.32, tunggu agen-lokasi menyesuaikan.
 
-Program di PC lokasi: aktivasi, antrian offline (SQLite), kirim berkelompok lewat mTLS, lapor tiap 60 detik, perpanjang sertifikat. PC Mesin juga membuka server kecil (port 8470) yang menerima bacaan dari mesin stasiun, lalu merakit satu retest per tabung.
+Program di PC lokasi: aktivasi, antrian offline (SQLite), kirim berkelompok lewat mTLS, lapor tiap 60 detik, perpanjang sertifikat. Dulu (sampai 2026-11-17, sudah dihapus) PC Mesin juga membuka server kecil (port 8470) yang menerima bacaan dari mesin stasiun, lalu merakit satu retest per tabung.
 
 ### 4A. Tes unit (tanpa jaringan, spbe-gate boleh nyala)
 

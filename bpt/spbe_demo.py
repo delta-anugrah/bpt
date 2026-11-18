@@ -1,6 +1,6 @@
 """The SPBE Demo switch (Abel 2026-11-16): the SPBE Gate twin of Retest Demo (`bpt/retest_demo.py`). An Administrator
 turns it on from Desk (sidebar Sistem, Demo) so a client sees Data Kendaraan move during a demo: the first minute
-fills 10 hours of history (companies, vehicles, crews, documents, visits with bongkar/QC, GR/GI and overrides), then
+fills 10 hours of history (companies, vehicles, documents, visits with their driver's name, overrides), then
 every minute one truck leaves and one comes in (`spbe.demo_langkah`, through `spbe.proses`: the same checks as a real PC's
 `spbe.kirim`, realtime by `publish_spbe`). Only in mode tunggal (the demo), and it switches itself off after its
 Durasi. The data is invented (DEMO_PT, DEMO_KENDARAAN in `bpt/spbe.py`); `refresh-demo.sh` removes it on the droplet."""
@@ -109,8 +109,13 @@ def _check() -> str:
 			dalam = frappe.db.count("Kunjungan SPBE", {"spbe": kode, "state": "IN_SITE"})
 			assert 2 <= dalam <= 3, f"{dalam} demo trucks inside, not 2 to 3"
 			assert int(_nilai("terkirim")) > 0 and str(_nilai("aktif")) == "1", "counters not written or switched off"
-			for jenis in ("Dokumen SPBE", "Awak SPBE", "Transaksi SPBE", "Override SPBE"):
+			for jenis in ("Dokumen SPBE", "Override SPBE"):
 				assert frappe.db.count(jenis, {"spbe": kode}), f"no {jenis} in the demo data"
+			# the five jenis the cloud keeps (2026-11-17): no crews, transactions or proses records; drivers named
+			for jenis in ("Awak SPBE", "Transaksi SPBE"):
+				assert not frappe.db.count(jenis, {"spbe": kode}), f"{jenis} in the demo data"
+			kosong = frappe.db.count("Kunjungan SPBE", {"spbe": kode, "driver_name": ("in", ("", None))})
+			assert not kosong, f"{kosong} demo visits without a driver's name"
 			frappe.db.set_single_value(DT, "sampai", add_to_date(now_datetime(), minutes=-1))
 			jalan()
 			assert str(_nilai("aktif")) == "0", "a run past its Durasi did not switch off"

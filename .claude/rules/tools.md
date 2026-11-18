@@ -97,14 +97,18 @@ those with the port free.
   Task 3). bpt.localhost is tunggal, where `spbe.kirim` is refused, so it fills SPBE-UJI1 (MOR 1) and SPBE-UJI3 (MOR 3)
   with `bench execute bpt.spbe.isi_uji` (rows stay). Pertamina's boot carries the desktop icon labelled "Data
   Kendaraan" (Frappe matches an icon to its sidebar by label; "Vehicle Data" never showed). Pertamina picks SPBE-UJI3: a visit stored meanwhile shows within
-  5 s without a reload, then reads "Selesai" after `isi_uji(perbarui=1)`; mor3 lists MOR 3 only and `spbe.data` for
+  5 s without a reload, then reads "Selesai" after `isi_uji(perbarui=1)`; the columns Pengemudi (third, isi_uji's
+  "Ujang Ma'ruf" as text), Status (fifth) and Durasi (eighth, in minutes); env `CRAWL_SITE` names another tunggal site
+  (default bpt.localhost), `KENDARAAN_NAV_MS` raises the 30 s navigation timeout on a loaded machine; mor3 lists MOR 3 only and `spbe.data` for
   SPBE-UJI1 is empty; the SMD owner has no icon and gets "not found"; on cloud.localhost as Administrator the Bengkel
   page's "Tambah PC SPBE" and a row's "Tambah PC" with jenis SPBE show the SPBE field (closed with Batal, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `python3.14 tools/spbe_tiruan.py --url <site> --kunci <key file> [--host name] [--gerbang-file f] [--n 3] [--perbarui]
-  [--ulang] [--basi] [--seed 1] [--ca pem]`: a fake PC SPBE (standard library only, self-contained) posting
-  to `bpt.spbe.kirim` on the cloud: per visit a `perusahaan` (name with `&` and a quote), a `kendaraan`, a `visit`
-  IN_SITE and a `bongkar`; `--perbarui` adds the visit COMPLETED; `--ulang` resends the last run (`sudah`); `--basi`
+  [--ulang] [--basi] [--lama] [--seed 1] [--ca pem]`: a fake PC SPBE (standard library only, self-contained) posting
+  to `bpt.spbe.kirim` on the cloud: per visit a `perusahaan` (name with `&` and a quote), a `kendaraan`, a `dokumen`
+  and a `visit` IN_SITE with `driver_name` "Ujang Ma'ruf"; `--perbarui` adds the visit COMPLETED; `--lama` adds an old
+  sender's `awak` (with a name) and `bongkar` per visit, answered `sudah`, nothing stored (contract section 11);
+  `--ulang` resends the last run (`sudah`); `--basi`
   resends the last run's first visit IN_SITE with a higher `seq` (after a `--perbarui` run: `sudah`, Review Focus 1).
   `<key file>.sertifikat` goes as `X-BPT-Sertifikat`; state in `<key file>.keadaan.json`. Key and certificate from an
   activated PC (`pc_tiruan.py`) or `bench --site cloud.localhost execute bpt.spbe.siapkan_uji --kwargs "{'kode':
@@ -276,7 +280,7 @@ those with the port free.
   on failure, and before the run): the accounts, `_uji_bersihkan` (the PC row and its account, the device config
   back), then the bengkel on the copy (flag `bpt_replikasi`, deleted not archived: 19 Workstations would trip the
   archive brake) and on the cloud (the page's PC rows, retests, cylinders, Workstations, Plant Floor, Company and its gudang; the
-  registered PT's Alokasi row put back unlinked), the files. About 3 minutes. Check 11 (SPBE data, Phase 4): `perangkat._uji_siapkan`, `spbe.siapkan_uji` (test SPBE `UJI-E2E11`, MOR 3, key `<folder>/spbe11.key` + `.sertifikat`), `spbe_tiruan.py` `--n 3 --perbarui` (`baru 15`), `--ulang` (`sudah 15`), `--basi` (`sudah 1`, still COMPLETED), `putaran`, then on the copy 3 COMPLETED visits with one langkah row each, the `&` company name as sent, every `seq` 0 or empty (never replicated) and `cocokkan` of today 0; cleanup (also on failure, and before the run) deletes the SPBE on the copy (flag `bpt_replikasi`) and runs `_uji_bersihkan` on the cloud.
+  registered PT's Alokasi row put back unlinked), the files. About 3 minutes. Check 11 (SPBE data, Phase 4): `perangkat._uji_siapkan`, `spbe.siapkan_uji` (test SPBE `UJI-E2E11`, MOR 3, key `<folder>/spbe11.key` + `.sertifikat`), `spbe_tiruan.py` `--n 3 --perbarui --lama` (`baru 15, sudah 6`), `--ulang` (`sudah 21`), `--basi` (`sudah 1`, still COMPLETED), `putaran`, then on the copy 3 COMPLETED visits with the driver's name "Ujang Ma'ruf", 3 documents and no langkah rows, the `&` company name as sent, every `seq` 0 or empty (never replicated) and `cocokkan` of today 0; cleanup (also on failure, and before the run) deletes the SPBE on the copy (flag `bpt_replikasi`) and runs `_uji_bersihkan` on the cloud.
   Check 12, the SPK push (spec 2026-11-15): Administrator on the copy saves a Surat Perintah Kerja for SMD
   with a private PDF, `putaran` (the row answers `perlu_berkas`, then goes with its file), the copy's `spk_terkirim`
   passes the SPK's `modified` and alasan is not `spk-gagal`; the cloud holds the SPK under the same name and `sidik`

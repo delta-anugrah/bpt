@@ -308,12 +308,16 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (contract 3.3: not looked at; an item without a usable `seq` sorts first and keeps its permanent code); `updated_at` or `created_at` more than
   `MENIT_MAJU` 5 minutes ahead of the cloud's clock `waktu-depan` (temporary; every jenis, `max(updated_at, created_at) > depan`); the day's Redis count (`bpt_spbe_harian:<spbe>:<date>`) at the cap
   `batas-harian`; else an upsert by `data.id` in its own savepoint (`retest._simpan`'s retry: `bentrok` after
-  `retest.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; `created_at-rentang` (permanent, `periksa`) for a `visit`, `transaksi` or `override` (`JENIS[jenis] in cocok.HARIAN`) whose `created_at` is more than `MENIT_MAJU` after its `updated_at` or older than `cocok.TAHUN_MAKS` 10 years: a row dated outside the copy's reconciliation windows would never be compared (masters have no lower bound; the 10-year bound applies to an update of an existing row too, accepted: pilot data is new); a stored
-  `(updated_at, seq)` equal or newer `sudah`. `bongkar`/`qc` are `Langkah Kunjungan` rows of this SPBE's visit
-  (`induk-tidak-ada` otherwise), compared per `id_sumber`, at most `LANGKAH_MAKS` 40 per visit (a new row past it
-  `langkah-penuh`, permanent; an update of a held row applies: one record must stay far under the copy's `UKURAN_MAKS`,
-  else `tarik` answers `terlalu-besar` for ever, and within `periksa.ANAK_MAKS` 40, else the copy refuses the page
-  `anak-terlalu-banyak` and stops pulling; `spbe._check` asserts `LANGKAH_MAKS <= periksa.ANAK_MAKS`); the parent's `updated_at`/`seq` stay. `seq` is a Long Int (bigint) on every SPBE DocType, so the
+  `retest.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; `created_at-rentang` (permanent, `periksa`) for a `visit` or `override` (`JENIS[jenis] in cocok.HARIAN`) whose `created_at` is more than `MENIT_MAJU` after its `updated_at` or older than `cocok.TAHUN_MAKS` 10 years: a row dated outside the copy's reconciliation windows would never be compared (masters have no lower bound; the 10-year bound applies to an update of an existing row too, accepted: pilot data is new); a stored
+  `(updated_at, seq)` equal or newer `sudah`. **Five jenis (Abel 2026-11-17, contract section 11):** the cloud keeps
+  `visit`, `override`, `kendaraan`, `perusahaan`, `dokumen`. `awak`, `transaksi`, `bongkar`, `qc` are `DIHENTIKAN`: they
+  pass the item envelope (keys, `event_id`, `seq`, `jenis`, a dict `data`; the `-ganda` checks and `tunda` still apply)
+  and are answered `sudah` with their `data` neither checked nor stored, so a PC in the field never has a batch refused
+  or an item parked; the audit line counts them (`abaikan`). `induk-tidak-ada` and `langkah-penuh` no longer occur.
+  Rows stored before stay (Awak SPBE, Transaksi SPBE, Langkah Kunjungan; no destructive migration). A visit's optional
+  `driver_name` (text 1..100, the `teks` rules) is its only personal field: a licence or id number is `field-asing`;
+  `spbe._check` asserts that and that 100 fits the column (`periksa.NAMA_MAKS`). Deploy bpt v0.0.34 before spbe-gate's
+  migration 0004: an older cloud answers `field-asing` for `driver_name`. `seq` is a Long Int (bigint) on every SPBE DocType, so the
   contract's 2^53 - 1 is stored exactly (`_check_kirim` case `seq-maks`); it is `tidak` in `skema`, never sent. Any `baru`:
   `utils.publish_spbe(spbe)` (event `bpt_spbe` on the SPBE's doc room, after commit). One audit line per batch in
   `logs/bpt.spbe.log`, never a payload. Writes are Documents only (`log._check` has no entry for it). Checks:
@@ -331,16 +335,18 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `tools/kendaraan_desk.mjs`. `data` leaves out rows with `deleted_at` (`HIDUP`). Dev helpers (bench only):
   `spbe.siapkan_uji` (cloud) and `spbe.isi_uji` (tunggal, a `*.localhost` site or `bpt_cek_gerbang` 1 only: the demo
   droplet is tunggal too; guards shared as `_jaga_uji`), `spbe.isi_demo(kode, mor, aksi)` (same guards, Abel 2026-11-16:
-  every jenis filled with invented companies and plates, `riwayat` = masters plus 10 hours of visits, `masuk` one
-  truck in, `keluar` the oldest demo truck inside completes; uuid5 ids, so `keluar` rebuilds the same document and
-  children), `spbe.demo_langkah(kode, mor)` (the SPBE Demo switch's step, `bpt/spbe_demo.py`: the history first, then
+  the five kept jenis with invented companies, plates and a driver's name per visit (`DEMO_KENDARAAN`), no crews,
+  transactions or bongkar/qc, `riwayat` = masters plus 10 hours of visits, `masuk` one truck in, `keluar` the oldest
+  demo truck inside completes; uuid5 ids, so `keluar` rebuilds the same document; `isi_uji`'s visits carry the driver
+  `ISI_PENGEMUDI`, "Ujang Ma'ruf"), `spbe.demo_langkah(kode, mor)` (the SPBE Demo switch's step, `bpt/spbe_demo.py`: the history first, then
   one truck out and one in every minute, two `_isi_demo` aksi `otomatis` calls; guarded by `_jaga_tunggal` only, no site guard, since the
   demo droplet is tunggal; `isi_uji` and `isi_demo` keep `_jaga_uji`), `tools/spbe_tiruan.py` (`tools.md`); e2e check 11 runs the whole path on two sites.
 - **SPBE DocTypes** (Phase 4, all replicated, read by System Manager, Pertamina and Pertamina MOR, its MOR's:
   `peran.kondisi_spbe`/`kondisi_data_spbe`/`boleh_spbe`, `peran.md`): **SPBE** (named by `kode`, with `mor`; `kode`,
   `nama_spbe` and `kota` refuse HTML characters, `utils.NAMA_FIELD`/`TEKS_FIELD`; our team creates the rows in Desk), and per
-  SPBE, named by the PC's `data.id`: **Perusahaan SPBE**, **Kendaraan SPBE**, **Awak SPBE**, **Dokumen SPBE**, **Kunjungan
-  SPBE** (child **Langkah Kunjungan**: bongkar and qc rows), **Transaksi SPBE**, **Override SPBE**. Each data row keeps `seq`
+  SPBE, named by the PC's `data.id`: **Perusahaan SPBE**, **Kendaraan SPBE**, **Awak SPBE** (no longer filled), **Dokumen SPBE**,
+  **Kunjungan SPBE** (`driver_name`, label Pengemudi; child **Langkah Kunjungan**, bongkar and qc rows, no longer filled),
+  **Transaksi SPBE** (no longer filled), **Override SPBE**; since 2026-11-17 old rows of the three stay and replicate. Each data row keeps `seq`
   (Long Int, the PC's sync order, never replicated) and `deleted_at` (such a row is left off Data Kendaraan); `spbe` is
   indexed (the MOR subqueries). Two SPBE concepts coexist: this DocType "SPBE" (the gate data, scope Pertamina/MOR, PC
   role Gate SPBE) and Samuel's SPBE site, a Plant Floor with `bpt_jenis` SPBE (map, stations, downtime; roles Pemilik
@@ -349,11 +355,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   a Link to the sidebar `workspace_sidebar/data_kendaraan.json` (in `blokir.SIDEBAR_TETAP`: Page `data-kendaraan` first,
   then the SPBE list), roles System Manager, Pertamina, Pertamina MOR only (owners and operators lost it: Samuel's
   decision), on every package. Page `data-kendaraan` (same roles) → `public/js/data_kendaraan.bundle.js`: one SPBE
-  picked, its 200 newest visits (Plat, Perusahaan, Jenis, Status Di dalam/Selesai/Batal, Masuk, Keluar, Dokumen,
+  picked, its 200 newest visits (Plat, Perusahaan, Pengemudi (`driver_name`, Abel 2026-11-17), Jenis, Status Di
+  dalam/Selesai/Batal, Masuk, Keluar, Durasi (in the browser: gate in to gate out, to now while IN_SITE), Dokumen,
   Hold/Override, its codes and actions in plain words: the bundle's `HOLD`, `AKSI`) and its vehicles, on two tabs Kunjungan and Kendaraan with their counts (Abel 2026-11-16), from
   `spbe.data`; a visit's Dokumen cell opens "Detail Dokumen" (a Dialog: the document's `KOLOM_DOKUMEN`, read by `get_list`,
   so MOR-scoped, sent as each visit's `dokumen`). Gate data only (Samuel 2026-11-16): no product, quantity or GR/GI;
-  cylinder figures belong to the SPBE's own system, BPT's to BPT (Transaksi SPBE is still received and replicated);
+  cylinder figures belong to the SPBE's own system, BPT's to BPT (since 2026-11-17 Transaksi SPBE is no longer filled);
   every value through `textContent`; live by the SPBE's doc room
   (`bpt_spbe`, payload `{spbe}`, `utils.publish_spbe`; the copy publishes after each page, `salinan.setelah_commit`), left
   on page hide; a failed call is the inline "Data belum bisa dimuat.", never a dialog. Test: `node tools/kendaraan_desk.mjs`.
@@ -780,9 +787,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   a second, live PC reports, then "Nonaktifkan" disables the accounts and refuses that live PC's next `lapor`, and the copy's BPT Live shows the "Nonaktif" badge. Its cleanup deletes
   the bengkel on the copy first (flag `bpt_replikasi`, not archived: 19 Workstations of ~160 would trip the archive
   brake), then on the cloud. Check 11 (SPBE data, Phase 4 Task 4, 2026-11-14): `spbe.siapkan_uji` makes the test SPBE
-  `UJI-E2E11` with an Aktif PC row and account on the cloud, `spbe_tiruan.py` posts 3 visits (`baru 15`), resends them
-  (`sudah 15`) and an older IN_SITE state with a higher seq (`sudah 1`, still COMPLETED); after `putaran` the copy holds
-  the 3 COMPLETED visits with one langkah row each, the `&` company name as sent and every `seq` 0 or empty (never replicated), and `cocokkan`
+  `UJI-E2E11` with an Aktif PC row and account on the cloud, `spbe_tiruan.py --lama` posts 3 visits (`baru 15, sudah 6`:
+  company, vehicle, document, visit with `driver_name`, the visit COMPLETED; an old sender's `awak` and `bongkar` answered
+  `sudah`, not stored), resends them (`sudah 21`) and an older IN_SITE state with a higher seq (`sudah 1`, still
+  COMPLETED); after `putaran` the copy holds the 3 COMPLETED visits with the driver's name, 3 documents, no langkah row, the `&` company name as sent and every `seq` 0 or empty (never replicated), and `cocokkan`
   repairs 0; cleanup deletes the SPBE on the copy first (flag `bpt_replikasi`), then `_uji_bersihkan` on the cloud.
   Check 12 (SPK push, 2026-11-15): an SPK with a PDF saved on the copy reaches the cloud after one puller round
   (`perlu_berkas`, then its file) under the same name and `sidik`, with one private File; a throwaway SMD owner

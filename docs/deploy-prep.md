@@ -203,6 +203,11 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   Override SPBE) need cloud and copy upgraded together (an old copy stops pulling, tahap Berhenti, `ringkasan-bentuk`);
   run `migrate` on both (the date indexes of `cocok.pastikan`). After both sites are migrated, if the copy shows tahap
   Berhenti with alasan `ringkasan-bentuk`, run `bench --site <copy> execute bpt.replikasi.salinan.lanjutkan`.
+- Release note (v0.0.34, Abel 2026-11-17): `spbe.kirim` keeps five jenis; `awak`, `transaksi`, `bongkar`, `qc` are
+  answered `sudah` and not stored; a visit carries optional `driver_name` (new field Kunjungan SPBE.driver_name,
+  replicated). Migrate cloud and copy (the copy's page check refuses a field it lacks). Ship it before spbe-gate's
+  migration 0004 reaches a PC SPBE: an older cloud answers `field-asing` for every visit with `driver_name`. Rows
+  already stored (Awak, Transaksi, Langkah Kunjungan) stay.
 - `bpt_perangkat_ip` (optional): `{"<PC email>": ["<CIDR>", ...]}`. A PC with an entry must call from inside it,
   read from `X-BPT-IP`. That header is trusted only together with `bpt_perangkat_gerbang`.
 - `bpt_perangkat_gerbang` (a random secret, at least 32 characters; **always required in mode sumber, with no

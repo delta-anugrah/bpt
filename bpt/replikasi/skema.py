@@ -153,6 +153,7 @@ REPLIKA = {
 			*("spbe", "created_at", "updated_at", "deleted_at", "flow", "vehicle_id", "crew_id", "document_id"),
 			*("in_attempt_id", "out_attempt_id", "gate_in_at", "gate_out_at", "state", "penanda", "plate"),
 			*("vehicle_type", "company_code", "company_name", "document_type", "document_number", "crew_code"),
+			"driver_name",
 		),
 		"anak": {"langkah": "Langkah Kunjungan"},
 		"tidak": ("seq",),

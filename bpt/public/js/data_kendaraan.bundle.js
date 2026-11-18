@@ -46,6 +46,14 @@ const JENIS = { SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen" };
 const STATUS = { ACTIVE: "Aktif", BLOCKED: "Diblokir" };
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
 const tanggal = (s) => (s ? frappe.datetime.str_to_user(s) : "");
+// gate in to gate out; a truck still inside counts up to now (stored times are the system zone, as system_datetime)
+function durasi(k) {
+	const ujung = k.gate_out_at || (k.state === "IN_SITE" ? frappe.datetime.system_datetime() : null);
+	if (!k.gate_in_at || !ujung) return "";
+	const ms = frappe.datetime.str_to_obj(ujung) - frappe.datetime.str_to_obj(k.gate_in_at);
+	const m = Math.max(0, Math.round(ms / 60000));
+	return m < 60 ? `${m} menit` : `${Math.floor(m / 60)} jam ${m % 60} menit`;
+}
 
 bpt.kendaraan.pasang = function (page, wrapper) {
 	if (!document.getElementById("bpt-kendaraan-css"))
@@ -154,14 +162,16 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		pilihan.val(d.pilih || "");
 		tabel(
 			".kunjungan",
-			["Plat", "Perusahaan", "Jenis", "Status", "Masuk", "Keluar", "Dokumen", "Hold/Override"],
+			["Plat", "Perusahaan", "Pengemudi", "Jenis", "Status", "Masuk", "Keluar", "Durasi", "Dokumen", "Hold/Override"],
 			(d.kunjungan || []).map((k) => [
 				k.plate,
 				k.company_name,
+				k.driver_name,
 				JENIS[k.vehicle_type] || k.vehicle_type,
 				KEADAAN[k.state] || k.state,
 				waktu(k.gate_in_at),
 				waktu(k.gate_out_at),
+				durasi(k),
 				selDokumen(k),
 				(k.override || []).map((o) => `${HOLD[o.hold_code] || o.hold_code}: ${AKSI[o.action] || o.action}`).join(", "),
 			])

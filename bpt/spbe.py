@@ -13,7 +13,12 @@ then every item checked by exact type and range (`periksa_kejadian`, writes noth
 older state arriving after a newer one never rolls it back. The first temporary refusal makes the rest of the batch
 `tunda`, so nothing is applied out of order. No text holding `<` or `>` is stored (the on-prem copy refuses it);
 `&`, quotes and backtick are, and every screen escapes them. Reached only through `perangkat.<domain>`: layer 0
-(`perangkat_gerbang.saring`) refuses every other door, and the token gate admits only a Gate SPBE account."""
+(`perangkat_gerbang.saring`) refuses every other door, and the token gate admits only a Gate SPBE account.
+
+Since 2026-11-17 (Abel; contract section 11) the cloud keeps five jenis: visit (with the driver's name only), kendaraan,
+perusahaan, dokumen, override. An old sender's `awak`, `transaksi`, `bongkar` or `qc` passes the item envelope and
+is answered `sudah` with its `data` neither checked nor stored: a PC in the field never has a batch refused or an
+item parked for it, and nothing we decided not to keep lands (data minimisation). Rows stored before stay."""
 
 import json
 import logging
@@ -40,18 +45,14 @@ SEQ_MAKS = 9007199254740991
 SEMENTARA = ("batas-harian", "bentrok", "waktu-depan", "tunda")
 JENIS = {
 	"visit": "Kunjungan SPBE",
-	"transaksi": "Transaksi SPBE",
 	"override": "Override SPBE",
-	"bongkar": "Langkah Kunjungan",
-	"qc": "Langkah Kunjungan",
 	"kendaraan": "Kendaraan SPBE",
 	"perusahaan": "Perusahaan SPBE",
 	"dokumen": "Dokumen SPBE",
-	"awak": "Awak SPBE",
 }
-ANAK = ("bongkar", "qc")  # child rows of their visit (table field `langkah`)
+# retired 2026-11-17 (contract 11): accepted from old senders, answered `sudah`, never checked past the envelope or stored
+DIHENTIKAN = frozenset(("awak", "transaksi", "bongkar", "qc"))
 INDUK = "Kunjungan SPBE"
-LANGKAH_MAKS = 40  # child rows per visit, at most periksa.ANAK_MAKS; a new one past it is `langkah-penuh` (permanent)
 KUNCI_KEJADIAN = frozenset(("event_id", "seq", "jenis", "data"))
 
 # (spec, required) per wire key; contract sections 2 and 4
@@ -63,6 +64,7 @@ UMUM = {
 }
 DIABAIKAN = ("site_id",)  # accepted, never stored: the SPBE is the account's
 PLAT, NAMA_PT, NO_DOK, ERP = ("teks", 1, 20), ("teks", 1, 100), ("teks", 1, 50), ("teks", 1, 64)
+NAMA_ORANG = ("teks", 1, 100)
 DOK = ("enum", ("SPA", "LO", "DO", "SPP", "BPPK"))
 SPEK = {
 	"visit": {
@@ -83,19 +85,8 @@ SPEK = {
 		"document_type": (DOK, False),
 		"document_number": (NO_DOK, False),
 		"crew_code": (("kode",), False),
-	},
-	"transaksi": {
-		"visit_id": (("id",), True),
-		"kind": (("enum", ("GR", "GI")), True),
-		"document_id": (("id",), False),
-		"qty": (("desimal", 0, None, True), True),
-		"uom": (("enum", ("KG", "CYL")), True),
-		"qty_document": (("desimal", 0, None, False), False),
-		"variance": (("desimal", None, None, False), False),
-		"posted_to_erp_at": (("waktu",), False),
-		"erp_ref": (ERP, False),
-		"plate": (PLAT, True),
-		"document_number": (NO_DOK, False),
+		# the visit crew's name and nothing else of the crew (no licence, no id number): Data Kendaraan's Pengemudi
+		"driver_name": (NAMA_ORANG, False),
 	},
 	"override": {
 		"attempt_id": (("id",), True),
@@ -105,23 +96,6 @@ SPEK = {
 		"reason": (("teks", 10, 500), True),
 		"lane_code": (("kode",), True),
 		"plate": (PLAT, False),
-		"user_code": (("kode",), False),
-	},
-	"bongkar": {
-		"visit_id": (("id",), True),
-		"phase": (("enum", ("START", "END")), True),
-		"level_pct": (("float", 0, 100), True),
-		"pressure_kgcm2": (("float", 0, 50), True),
-		"temp_c": (("float", -20, 80), True),
-		"source": (("enum", ("MANUAL", "ATG")), True),
-		"ts": (("waktu",), True),
-		"user_id": (("id",), False),
-		"user_code": (("kode",), False),
-	},
-	"qc": {
-		"visit_id": (("id",), True),
-		"samples": (("sampel",), True),
-		"user_id": (("id",), False),
 		"user_code": (("kode",), False),
 	},
 	"kendaraan": {
@@ -157,16 +131,6 @@ SPEK = {
 		"company_name": (NAMA_PT, True),
 		"plate": (PLAT, False),
 	},
-	"awak": {
-		"code": (("kode",), True),
-		"role": (("enum", ("AMT", "DRIVER")), True),
-		"company_id": (("id",), True),
-		"license_valid_until": (("tanggal",), False),
-		"status": (("enum", ("ACTIVE", "INACTIVE")), True),
-		"consent_at": (("waktu",), False),
-		"company_code": (("kode",), True),
-		"company_name": (NAMA_PT, True),
-	},
 }
 GANTI_NAMA = {"flags": "penanda", "name": "nama"}  # wire key -> field (Document.flags, Frappe's name)
 
@@ -179,8 +143,6 @@ POLA_DESIMAL = re.compile(r"-?[0-9]{1,11}(\.[0-9]{1,3})?", re.ASCII)
 POLA_KODE = re.compile(r"[A-Za-z0-9._-]{1,20}", re.ASCII)
 POLA_PENANDA = re.compile(r"[A-Z0-9_]{1,40}", re.ASCII)
 PENANDA_MAKS = 20
-SAMPEL = (1, 100)  # items of `samples`
-KUNCI_SAMPEL = frozenset(("weight_kg", "leak_ok"))
 
 
 class _Tolak(Exception):
@@ -251,7 +213,7 @@ def _nilai(nama: str, x, spek: tuple):
 		if (lo is not None and (d <= lo if lo_terbuka else d < lo)) or (hi is not None and d > hi):
 			raise _Tolak(f"{nama}-rentang")
 		return float(d) + 0.0
-	if jenis in ("float", "int"):
+	if jenis == "int":
 		return _angka(nama, x, jenis, spek[1], spek[2])
 	if jenis in ("enum", "pola", "kode"):
 		if type(x) is not str:
@@ -268,28 +230,13 @@ def _nilai(nama: str, x, spek: tuple):
 		if len(x) > PENANDA_MAKS or len(set(x)) != len(x) or not all(POLA_PENANDA.fullmatch(p) for p in x):
 			raise _Tolak(f"{nama}-rentang")
 		return ",".join(x)
-	if jenis == "sampel":
-		if type(x) is not list or any(type(s) is not dict for s in x):
-			raise _Tolak(f"{nama}-tipe")
-		if not SAMPEL[0] <= len(x) <= SAMPEL[1]:
-			raise _Tolak(f"{nama}-rentang")
-		for s in x:
-			if not KUNCI_SAMPEL.issuperset(s):
-				raise _Tolak("field-asing")
-			if set(s) != KUNCI_SAMPEL:
-				raise _Tolak(f"{nama}-rentang")
-			if type(s["leak_ok"]) is not bool:
-				raise _Tolak(f"{nama}-tipe")
-			w = _angka(nama, s["weight_kg"], "float", 0, 100)
-			if w <= 0:
-				raise _Tolak(f"{nama}-rentang")
-		return json.dumps(x, separators=(",", ":"))
 	raise ValueError(f"spbe: unknown spec {jenis}")  # a table typo, never the caller's fault
 
 
 def periksa_kejadian(k) -> tuple[dict | None, str | None]:
 	"""One item: ({event_id, seq, jenis, id, updated_at, nilai}, None) with `nilai` the DocType fields (every key of
-	the jenis, None when absent or null), or (None, the refusal's code). Writes nothing."""
+	the jenis, None when absent or null), ({event_id, seq, jenis, abaikan}, None) for a retired jenis, or (None, the
+	refusal's code). Writes nothing."""
 	try:
 		return _periksa(k), None
 	except _Tolak as e:
@@ -317,13 +264,15 @@ def _periksa(k) -> dict:
 		raise _Tolak("jenis-wajib")
 	if type(jenis) is not str:
 		raise _Tolak("jenis-tipe")
-	if jenis not in JENIS:
+	if jenis not in JENIS and jenis not in DIHENTIKAN:
 		raise _Tolak("jenis-rentang")
 	data = k.get("data")
 	if data is None:
 		raise _Tolak("data-wajib")
 	if type(data) is not dict:
 		raise _Tolak("data-tipe")
+	if jenis in DIHENTIKAN:
+		return {"event_id": ev, "seq": seq, "jenis": jenis, "abaikan": True}
 	spek = {**UMUM, **SPEK[jenis]}
 	if any(kunci not in spek and kunci not in DIABAIKAN for kunci in data):
 		raise _Tolak("field-asing")
@@ -417,8 +366,6 @@ def _lebih_baru(d: dict, ada) -> bool:
 
 def _tulis(jaga: frappe._dict, d: dict) -> str:
 	"""Apply one checked item (inside the caller's savepoint): `baru` or `sudah`, or _Tolak."""
-	if d["jenis"] in ANAK:
-		return _tulis_anak(jaga, d)
 	dt = JENIS[d["jenis"]]
 	ada = frappe.db.get_value(dt, d["id"], ["spbe", "updated_at", "seq"], as_dict=True, for_update=True)
 	if not ada:
@@ -434,32 +381,6 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	doc = frappe.get_doc(dt, d["id"])
 	doc.update(d["nilai"])
 	doc.seq = d["seq"]
-	doc.save(ignore_permissions=True)
-	return "baru"
-
-
-def _tulis_anak(jaga: frappe._dict, d: dict) -> str:
-	"""A bongkar or qc row of its visit (this SPBE's, row-locked), compared per row by `id_sumber`. The parent's own
-	`updated_at` and `seq` stay; its save records the change for replication."""
-	nilai = dict(d["nilai"])
-	induk = frappe.db.get_value(INDUK, {"name": nilai.pop("visit_id"), "spbe": jaga.spbe}, "name", for_update=True)
-	if not induk:
-		raise _Tolak("induk-tidak-ada")
-	doc = frappe.get_doc(INDUK, induk)
-	nilai.update(jenis=d["jenis"], id_sumber=d["id"], seq=d["seq"])
-	# shortcut: a child id reappearing under another visit is added again, not moved, and a child whose jenis changes
-	# keeps the old jenis' fields; spbe-gate never does either, revisit if it starts to
-	row = next((r for r in doc.langkah if r.id_sumber == d["id"]), None)
-	if row is None:
-		if len(doc.langkah) >= LANGKAH_MAKS:
-			# one visit's record must stay far under the copy's page cap (salinan.UKURAN_MAKS), else `tarik`
-			# answers terlalu-besar forever and the copy's puller stops for everything (leak-hunter, Task 3)
-			raise _Tolak("langkah-penuh")
-		doc.append("langkah", nilai)
-	elif _lebih_baru(d, row):
-		row.update(nilai)
-	else:
-		return "sudah"
 	doc.save(ignore_permissions=True)
 	return "baru"
 
@@ -529,12 +450,15 @@ def proses(jaga: frappe._dict, kejadian: list) -> list[dict]:
 	kunci = _kunci_harian(jaga.spbe)
 	harian = int(frappe.cache.get(kunci) or 0)
 	depan = frappe.utils.now_datetime() + timedelta(minutes=MENIT_MAJU)
-	sementara = False
+	sementara, abaikan = False, 0
 	for _, i, d in sorted(siap, key=lambda x: x[:2]):
 		if sementara:
 			jadi, alasan = "tolak", "tunda"
 		elif "tolak" in d:
 			jadi, alasan = "tolak", d["tolak"]
+		elif "abaikan" in d:
+			jadi, alasan = "sudah", None  # a retired jenis: the sender may forget it, nothing is stored
+			abaikan += 1
 		elif max(d["updated_at"], d["nilai"]["created_at"]) > depan:
 			jadi, alasan = "tolak", "waktu-depan"
 		elif harian >= jaga.harian:
@@ -552,7 +476,8 @@ def proses(jaga: frappe._dict, kejadian: list) -> list[dict]:
 	if jumlah["baru"]:
 		utils.publish_spbe(jaga.spbe)  # sent at the final commit
 	audit(
-		hasil="ok", id=jaga.id, user=jaga.user, spbe=jaga.spbe, **jumlah, ms=round((time.monotonic() - mulai) * 1000)
+		hasil="ok", id=jaga.id, user=jaga.user, spbe=jaga.spbe, **jumlah, abaikan=abaikan,
+		ms=round((time.monotonic() - mulai) * 1000),
 	)
 	return hasil
 
@@ -624,7 +549,7 @@ KUNJUNGAN_MAKS = 200  # newest visits by gate_in_at
 KENDARAAN_MAKS = 500
 HIDUP = {"deleted_at": ("is", "not set")}  # a row the PC deleted (contract 4) is no live data
 KOLOM_KUNJUNGAN = (
-	*("name", "plate", "company_name", "vehicle_type", "state", "gate_in_at", "gate_out_at"),
+	*("name", "plate", "company_name", "driver_name", "vehicle_type", "state", "gate_in_at", "gate_out_at"),
 	*("document_type", "document_number", "penanda", "in_attempt_id", "out_attempt_id", "document_id"),
 )
 # a visit's document, shown when its Dokumen cell is clicked (Abel 2026-11-16). Gate data only: no product, quantity
@@ -746,9 +671,13 @@ def _sidik_dari(sertifikat: str) -> str:
 	return sumber.sidik(sertifikat)
 
 
+ISI_PENGEMUDI = "Ujang Ma'ruf"  # isi_uji's driver; kendaraan_desk.mjs reads it back as text
+
+
 def isi_uji(kode: str, mor: str, n: int = 1, perbarui: int = 0) -> dict:
 	"""Sample SPBE data in mode tunggal for the Desk test (`tools/kendaraan_desk.mjs`): the SPBE row if missing, then
-	`n` visits (a company named with `&`, its vehicle, the visit IN_SITE, a bongkar row) through `proses` with a hand-made
+	`n` visits (a company named with `&`, its vehicle, the visit IN_SITE with a driver named with a quote,
+	`ISI_PENGEMUDI`) through `proses` with a hand-made
 	`jaga` (no HTTP: `kirim` has no tunggal path); with `perbarui` the newest visit of the SPBE turns COMPLETED (newer
 	`updated_at`, higher seq). Committed, `publish_spbe` sent. Returns the counts and the plates.
 	bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI1', 'mor': 'MOR 1'}" """
@@ -795,10 +724,7 @@ def isi_uji(kode: str, mor: str, n: int = 1, perbarui: int = 0) -> dict:
 			{"jenis": "visit", "data": {
 				"id": v, **umum, "flow": "RECEIVING", "vehicle_id": k, "in_attempt_id": uid(), "gate_in_at": t,
 				"state": "IN_SITE", "flags": [], "plate": plat, "vehicle_type": "SKID_TANK", **pt,
-			}},
-			{"jenis": "bongkar", "data": {
-				"id": uid(), **umum, "visit_id": v, "phase": "START", "level_pct": 80.0, "pressure_kgcm2": 7.0,
-				"temp_c": 30.0, "source": "MANUAL", "ts": t,
+				"driver_name": ISI_PENGEMUDI,
 			}},
 		]
 	for j, kej in enumerate(kejadian):
@@ -834,20 +760,20 @@ def _jaga_tunggal(kode: str, mor: str) -> frappe._dict:
 	return frappe._dict(user="Administrator", spbe=kode, perangkat="", id=secrets.token_hex(8), harian=BATAS_HARIAN)
 
 
-# DEMO data (Abel 2026-11-16): invented companies and plates, every jenis of the contract filled
+# DEMO data (Abel 2026-11-16): invented companies, plates and drivers; the five jenis the cloud keeps (2026-11-17)
 DEMO_PT = (
 	("TRP-SAG", "PT Sinar Angkut Gas", "TRANSPORTER"),
 	("TRP-MTN", "PT Mitra Tangki Nusantara", "TRANSPORTER"),
 	("AGN-PRG", "PT Agen Gas Priangan & Co", "AGENT"),
 )
-# (plate, type, company index, status, driver code, crew role)
+# (plate, type, company index, status, driver code, driver name)
 DEMO_KENDARAAN = (
-	("D 9012 AG", "SKID_TANK", 0, "ACTIVE", "AMT-0112", "AMT"),
-	("D 9467 KT", "SKID_TANK", 0, "ACTIVE", "AMT-0187", "AMT"),
-	("B 9134 TN", "SKID_TANK", 1, "ACTIVE", "AMT-0241", "AMT"),
-	("D 9821 MN", "SKID_TANK", 1, "BLOCKED", "AMT-0266", "AMT"),
-	("D 8155 PR", "AGENT_TRUCK", 2, "ACTIVE", "DRV-0310", "DRIVER"),
-	("D 8402 GA", "AGENT_TRUCK", 2, "ACTIVE", "DRV-0335", "DRIVER"),
+	("D 9012 AG", "SKID_TANK", 0, "ACTIVE", "AMT-0112", "Asep Sunandar"),
+	("D 9467 KT", "SKID_TANK", 0, "ACTIVE", "AMT-0187", "Dedi Kurniawan"),
+	("B 9134 TN", "SKID_TANK", 1, "ACTIVE", "AMT-0241", "Rahmat Hidayat"),
+	("D 9821 MN", "SKID_TANK", 1, "BLOCKED", "AMT-0266", "Yayan Ruhiyat"),
+	("D 8155 PR", "AGENT_TRUCK", 2, "ACTIVE", "DRV-0310", "Ujang Ma'ruf"),
+	("D 8402 GA", "AGENT_TRUCK", 2, "ACTIVE", "DRV-0335", "Cecep Supriatna"),
 )
 DEMO_HOLD = (
 	("QTY_MISMATCH", "Selisih timbang 0,4 persen dari SPA, masih dalam toleransi, disetujui supervisor."),
@@ -858,10 +784,10 @@ DEMO_HOLD = (
 
 def isi_demo(kode: str, mor: str, aksi: str = "riwayat", n: int = 14) -> dict:
 	"""Full sample SPBE Gate data in mode tunggal, through `proses` like `isi_uji`, for a demo of Data Kendaraan.
-	`riwayat`: the companies, vehicles (one BLOCKED), crews and `n` visits over the last 10 hours: COMPLETED ones with
-	their document, bongkar START/END or QC, a GR/GI transaction and now and then an override, one CANCELLED (the blocked
-	vehicle, REJECT), the last two IN_SITE. `masuk`: one more truck IN_SITE. `keluar`: the oldest IN_SITE visit completes.
-	Ids are uuid5 of the SPBE and the visit, so a visit rebuilt by `keluar` keeps its document and children.
+	`riwayat`: the companies, vehicles (one BLOCKED) and `n` visits over the last 10 hours, each with its driver's name:
+	COMPLETED ones with their document and now and then an override, one CANCELLED (the blocked vehicle, REJECT), the
+	last two IN_SITE. `masuk`: one more truck IN_SITE. `keluar`: the oldest IN_SITE visit completes.
+	Ids are uuid5 of the SPBE and the visit, so a visit rebuilt by `keluar` keeps its document.
 	bench --site bpt-docker.localhost execute bpt.spbe.isi_demo --kwargs "{'kode': 'SPBE-BDG1', 'mor': 'MOR 3'}" """
 	assert aksi in ("riwayat", "masuk", "keluar"), f"aksi is riwayat, masuk or keluar, not {aksi!r}"
 	return _isi_demo(_jaga_uji(kode, mor), kode, aksi, n)
@@ -945,37 +871,31 @@ def _isi_demo(jaga: frappe._dict, kode: str, aksi: str, n: int = 14) -> dict:
 
 
 def _demo_master(idk, kini) -> list[dict]:
-	"""The demo's companies, vehicles and crews (`isi_demo`)."""
+	"""The demo's companies and vehicles (`isi_demo`)."""
 	t = kini.isoformat()
 	umum = {"created_at": t, "updated_at": t}
 	hasil = [
 		{"jenis": "perusahaan", "data": {"id": idk(f"p{i}"), **umum, "code": c, "name": nama, "kind": jenis}}
 		for i, (c, nama, jenis) in enumerate(DEMO_PT)
 	]
-	for j, (plat, tipe, p, status, awak, peran) in enumerate(DEMO_KENDARAAN):
+	for j, (plat, tipe, p, status, *_) in enumerate(DEMO_KENDARAAN):
 		pt = {"company_id": idk(f"p{p}"), "company_code": DEMO_PT[p][0], "company_name": DEMO_PT[p][1]}
 		muat = {"capacity_kg": "15000.000"} if tipe == "SKID_TANK" else {"capacity_cylinders": 560}
-		hasil += [
-			{"jenis": "kendaraan", "data": {
-				"id": idk(f"k{j}"), **umum, "plate_display": plat, "plate_key": plat.replace(" ", ""), "type": tipe,
-				"status": status, "kir_valid_until": f"2027-0{j % 9 + 1}-28", **muat, **pt,
-			}},
-			{"jenis": "awak", "data": {
-				"id": idk(f"a{j}"), **umum, "code": awak, "role": peran, "status": "ACTIVE", "consent_at": t,
-				"license_valid_until": "2026-11-20" if j == 2 else f"2028-0{j + 1}-15", **pt,
-			}},
-		]
+		hasil.append({"jenis": "kendaraan", "data": {
+			"id": idk(f"k{j}"), **umum, "plate_display": plat, "plate_key": plat.replace(" ", ""), "type": tipe,
+			"status": status, "kir_valid_until": f"2027-0{j % 9 + 1}-28", **muat, **pt,
+		}})
 	return hasil
 
 
 def _demo_kunjungan(idk, vid, kend, masuk, state, kini, keluar=None, override=False) -> list[dict]:
-	"""One demo visit and everything a gate records for it (`isi_demo`). Values are drawn from `random.Random(vid)`,
-	so `keluar` rebuilding an IN_SITE visit sends the same document and START reading."""
+	"""One demo visit, its document and override (`isi_demo`). Values are drawn from `random.Random(vid)`, so `keluar`
+	rebuilding an IN_SITE visit sends the same document."""
 	import random
 	from datetime import timedelta
 
 	r = random.Random(vid)
-	plat, tipe, p, _status, awak, _peran = DEMO_KENDARAAN[kend]
+	plat, tipe, p, _status, awak, pengemudi = DEMO_KENDARAAN[kend]
 	terima = tipe == "SKID_TANK"
 	iso = lambda x: x.isoformat()  # noqa: E731
 	if state == "COMPLETED" and keluar is None:
@@ -999,7 +919,8 @@ def _demo_kunjungan(idk, vid, kend, masuk, state, kini, keluar=None, override=Fa
 		"id": vid, **umum, "flow": "RECEIVING" if terima else "DISPATCH", "vehicle_id": idk(f"k{kend}"),
 		"crew_id": idk(f"a{kend}"), "document_id": dok, "in_attempt_id": in_upaya, "gate_in_at": iso(masuk),
 		"state": state, "flags": ["MANUAL_OVERRIDE"] if override or state == "CANCELLED" else [], "plate": plat,
-		"vehicle_type": tipe, "document_type": jenis_dok, "document_number": nomor, "crew_code": awak, **pt,
+		"vehicle_type": tipe, "document_type": jenis_dok, "document_number": nomor, "crew_code": awak,
+		"driver_name": pengemudi, **pt,
 	}
 	if keluar:
 		visit.update(out_attempt_id=out_upaya, gate_out_at=iso(keluar))
@@ -1017,35 +938,6 @@ def _demo_kunjungan(idk, vid, kend, masuk, state, kini, keluar=None, override=Fa
 			"id": idk(f"{vid}:ovr"), **umum, "attempt_id": in_upaya, "hold_code": hold, "action": "ALLOW",
 			"reason": alasan, "lane_code": "IN-1", "plate": plat, "user_code": "SPV-01",
 		}})
-	petugas = {"user_code": f"GK-0{r.randint(1, 4)}"}
-	if terima:
-		level = round(r.uniform(78, 85), 1)
-		hasil.append({"jenis": "bongkar", "data": {
-			"id": idk(f"{vid}:b1"), **umum, "visit_id": vid, "phase": "START", "level_pct": level,
-			"pressure_kgcm2": round(r.uniform(6.5, 8.0), 1), "temp_c": round(r.uniform(28, 33), 1), "source": "ATG",
-			"ts": iso(masuk + timedelta(minutes=8)), **petugas,
-		}})
-	if not keluar:
-		return hasil
-	if terima:
-		hasil.append({"jenis": "bongkar", "data": {
-			"id": idk(f"{vid}:b2"), **umum, "visit_id": vid, "phase": "END", "level_pct": round(r.uniform(4, 8), 1),
-			"pressure_kgcm2": round(r.uniform(2.5, 4.0), 1), "temp_c": round(r.uniform(28, 33), 1), "source": "ATG",
-			"ts": iso(keluar - timedelta(minutes=10)), **petugas,
-		}})
-		qty = qty_dok - r.randint(0, 80)
-	else:
-		hasil.append({"jenis": "qc", "data": {
-			"id": idk(f"{vid}:qc"), **umum, "visit_id": vid, **petugas,
-			"samples": [{"weight_kg": round(r.uniform(2.98, 3.04), 2), "leak_ok": True} for _ in range(3)],
-		}})
-		qty = qty_dok
-	hasil.append({"jenis": "transaksi", "data": {
-		"id": idk(f"{vid}:trx"), **umum, "visit_id": vid, "kind": "GR" if terima else "GI", "document_id": dok,
-		"qty": f"{qty}.000", "uom": "KG" if terima else "CYL", "qty_document": f"{qty_dok}.000",
-		"variance": f"{qty - qty_dok}.000", "posted_to_erp_at": iso(keluar), "erp_ref": f"MIGO-{r.randint(5000000, 5999999)}",
-		"plate": plat, "document_number": nomor,
-	}})
 	return hasil
 
 
@@ -1102,12 +994,17 @@ def _check() -> str:
 	DocTypes, the whitelist shape, the temporary codes."""
 	kontrak = _kontrak()
 	sembilan = {"visit", "transaksi", "override", "bongkar", "qc", "kendaraan", "perusahaan", "dokumen", "awak"}
-	assert set(JENIS) == sembilan, sorted(JENIS)
-	assert set(SPEK) | set(ANAK) == sembilan, sorted(SPEK)
+	assert set(JENIS) == set(SPEK) == {"visit", "override", "kendaraan", "perusahaan", "dokumen"}, sorted(JENIS)
+	assert set(JENIS) | DIHENTIKAN == sembilan and not set(JENIS) & DIHENTIKAN, sorted(DIHENTIKAN)
+	# data minimisation (2026-11-17): the driver's name is the only personal field of a visit
+	assert "driver_name" in SPEK["visit"] and not {"license_no", "name"} & set(SPEK["visit"]), sorted(SPEK["visit"])
 	if kontrak:
 		tabel, sementara = kontrak
+		# the retired jenis keep their section 4 tables (what an old sender may still send)
 		assert set(tabel) == sembilan, f"contract sections: {sorted(tabel)}"
 		for j, kunci in tabel.items():
+			if j in DIHENTIKAN:
+				continue
 			kita = {k: w for k, (_, w) in {**UMUM, **SPEK[j]}.items()}
 			lain = {k: w for k, w in kunci.items() if k not in DIABAIKAN}
 			assert kita == lain, f"{j}: SPEK {sorted(kita.items())} != contract {sorted(lain.items())}"
@@ -1115,25 +1012,22 @@ def _check() -> str:
 	else:
 		print(f"spbe._check: {KONTRAK} not found, contract comparison skipped")
 	assert SEMENTARA == ("batas-harian", "bentrok", "waktu-depan", "tunda"), SEMENTARA
-	from bpt.replikasi import periksa
-
-	# a visit the cloud accepts must pass the copy's page check, else the copy stops pulling everything
-	assert LANGKAH_MAKS <= periksa.ANAK_MAKS, f"LANGKAH_MAKS {LANGKAH_MAKS} > periksa.ANAK_MAKS {periksa.ANAK_MAKS}"
 	for j, dt in JENIS.items():
 		meta = frappe.get_meta(dt)
 		for k in (*UMUM, *SPEK[j]):
-			if k == "id" or (j in ANAK and k == "visit_id"):
+			if k == "id":
 				continue
 			f = GANTI_NAMA.get(k, k)
 			assert meta.has_field(f), f"{dt} has no field {f} (wire key {k} of {j}): run migrate"
-		if j in ANAK:
-			assert meta.istable and meta.has_field("id_sumber") and meta.has_field("jenis"), dt
-			assert meta.get_field("seq").fieldtype == "Long Int", f"{dt}.seq must be a Long Int: run migrate"
-		else:
-			assert meta.has_field("spbe") and meta.has_field("seq"), dt
-			# the contract's seq reaches 2^53; the MOR scope's subqueries filter on `spbe`
-			assert meta.get_field("seq").fieldtype == "Long Int", f"{dt}.seq must be a Long Int: run migrate"
-			assert meta.get_field("spbe").search_index, f"{dt}.spbe needs search_index: run migrate"
+		assert meta.has_field("spbe") and meta.has_field("seq"), dt
+		# the contract's seq reaches 2^53; the MOR scope's subqueries filter on `spbe`
+		assert meta.get_field("seq").fieldtype == "Long Int", f"{dt}.seq must be a Long Int: run migrate"
+		assert meta.get_field("spbe").search_index, f"{dt}.spbe needs search_index: run migrate"
+	# the copy's page check takes a text field up to its column length: the door's limit must fit in it
+	from bpt.replikasi import periksa
+
+	panjang = frappe.get_meta(INDUK).get_field("driver_name").length or periksa.NAMA_MAKS
+	assert NAMA_ORANG[2] <= panjang, f"driver_name holds {panjang}, the door allows {NAMA_ORANG[2]}"
 	assert frappe.allowed_http_methods_for_whitelisted_func[kirim] == ["POST"], "kirim must be POST only"
 	assert kirim in frappe.whitelisted and kirim not in frappe.guest_methods, "kirim must be whitelisted, not Guest"
 	return "ok"
@@ -1244,6 +1138,7 @@ def _uji_kirim(akun: list):
 				"in_attempt_id": uid(), "out_attempt_id": None, "gate_in_at": t, "gate_out_at": None,
 				"state": "IN_SITE", "flags": ["ANPR_MISS"], "plate": "B 9123 KXA", "vehicle_type": "SKID_TANK",
 				**pt, "document_type": "SPA", "document_number": "SPA-2026-000123", "crew_code": "AMT-001",
+				"driver_name": "Budi Santoso",
 			},
 			"transaksi": {
 				"visit_id": uid(), "kind": "GR", "document_id": None, "qty": "24000.5", "uom": "KG",
@@ -1329,26 +1224,44 @@ def _uji_kirim(akun: list):
 	assert satu(ja, v4)["hasil"] == "baru"
 	assert frappe.db.get_value("Kunjungan SPBE", vid, ["crew_code", "seq"]) == ("AMT-002", v4["seq"])
 
-	# anak: a bongkar row of the visit, then newer and older states of it
-	b = contoh("bongkar", visit_id=vid)
-	assert satu(ja, b)["hasil"] == "baru"
-	langkah = frappe.get_all("Langkah Kunjungan", filters={"parent": vid}, fields=["jenis", "id_sumber", "level_pct"])
-	assert [(r.jenis, r.id_sumber, r.level_pct) for r in langkah] == [("bongkar", b["data"]["id"], 82.5)], langkah
-	assert frappe.db.get_value("Kunjungan SPBE", vid, "seq") == v4["seq"], "a child row moved the visit's seq"
-	b2 = lagi(b, level_pct=60.0, updated_at=iso(kini))
-	assert satu(ja, b2)["hasil"] == "baru"
-	# anak-lama: older updated_at, higher seq: nothing written
-	b3 = lagi(b, level_pct=10.0, updated_at=iso(kini - timedelta(hours=1)))
-	assert satu(ja, b3)["hasil"] == "sudah"
-	assert frappe.get_all("Langkah Kunjungan", filters={"parent": vid}, pluck="level_pct") == [60.0]
+	# retired jenis (contract 11, 2026-11-17): an old sender's batch loses nothing, and none of them is stored
+	n = jumlah()
+	lama = [
+		contoh("perusahaan"), contoh("awak"), contoh("transaksi", visit_id=vid), contoh("bongkar", visit_id=vid),
+		contoh("qc", visit_id=vid), contoh("visit"),
+	]
+	assert kode(proses(ja, lama)) == ["baru", "sudah", "sudah", "sudah", "sudah", "baru"]
+	sesudah = jumlah()
+	for dt in ("Awak SPBE", "Transaksi SPBE", "Langkah Kunjungan"):
+		assert sesudah[dt] == n[dt], f"a retired jenis stored a {dt} row"
+	assert kode(proses(ja, lama[1:5])) == ["sudah"] * 4, "a resent retired item"
+	# their data is never looked at (a crew name, a licence number, a bad value); the item envelope still is
+	aneh = [
+		contoh("awak", name="Budi", license_no="3201"), contoh("qc", samples="x"),
+		{**contoh("bongkar"), "event_id": "x"}, {**contoh("transaksi"), "data": []}, {**contoh("awak"), "x": 1},
+	]
+	assert kode(proses(ja, aneh)) == ["sudah", "sudah", "event_id-rentang", "data-tipe", "field-asing"]
+	assert jumlah() == sesudah, "a retired item with odd data wrote rows"
 
-	# induk-tidak-ada: a qc for an unknown visit, and CEK-B's bongkar for CEK-A's visit
-	assert kode([satu(ja, contoh("qc"))]) == ["induk-tidak-ada"]
-	assert kode([satu(jb, contoh("bongkar", visit_id=vid))]) == ["induk-tidak-ada"]
-	qc = contoh("qc", visit_id=vid)
-	assert satu(ja, qc)["hasil"] == "baru"
-	sampel = frappe.db.get_value("Langkah Kunjungan", {"id_sumber": qc["data"]["id"]}, "samples")
-	assert sampel == '[{"weight_kg":3.02,"leak_ok":true}]', sampel
+	# driver_name (2026-11-17): the visit's one personal field, the text rules of a company name
+	d = contoh("visit", driver_name="Ujang Ma'ruf & Co")
+	assert satu(ja, d)["hasil"] == "baru"
+	assert frappe.db.get_value(INDUK, d["data"]["id"], "driver_name") == "Ujang Ma'ruf & Co"
+	salah_nama = (
+		("Budi <b>", "teks-tidak-aman"), ("Budi\x00", "teks-tidak-aman"), ("A" * 101, "driver_name-rentang"),
+		("", "driver_name-rentang"), (7, "driver_name-tipe"), (["Budi"], "driver_name-tipe"),
+	)
+	for nama, harap in salah_nama:
+		c = contoh("visit", driver_name=nama)
+		assert kode([satu(ja, c)]) == [harap], (nama, harap)
+		assert not frappe.db.exists(INDUK, c["data"]["id"]), f"a refused driver name {nama!r} stored a visit"
+	assert satu(ja, contoh("visit", driver_name="A" * 100))["hasil"] == "baru"
+	# an old sender's visit has none (stored empty); the next state carrying it fills it in
+	tanpa = contoh("visit", driver_name=_HAPUS)
+	assert satu(ja, tanpa)["hasil"] == "baru"
+	assert frappe.db.get_value(INDUK, tanpa["data"]["id"], "driver_name") in (None, "")
+	assert satu(ja, lagi(tanpa, driver_name="Dedi", updated_at=iso(kini)))["hasil"] == "baru"
+	assert frappe.db.get_value(INDUK, tanpa["data"]["id"], "driver_name") == "Dedi"
 
 	# spbe-lain: CEK-B sends CEK-A's visit id
 	asing = contoh("visit", id=vid, state="CANCELLED", updated_at=iso(kini))
@@ -1358,14 +1271,11 @@ def _uji_kirim(akun: list):
 	# site_id: accepted, ignored
 	assert satu(ja, contoh("visit", site_id="apa saja"))["hasil"] == "baru"
 
-	# field-asing: an excluded key, a crew name, a third party's name, an unknown item key
+	# field-asing: an excluded key, a licence number or a crew name on a visit, an unknown item key
 	x = contoh("perusahaan")
 	x["x"] = 1
-	salah = [contoh("visit", photo_ref="f.jpg"), contoh("awak", name="Budi"), contoh("qc", visit_id=vid, agent_rep_name="Ani"), x]
+	salah = [contoh("visit", photo_ref="f.jpg"), contoh("visit", license_no="3201"), contoh("visit", crew_name="Budi"), x]
 	assert kode(proses(ja, salah)) == ["field-asing"] * 4
-	assert kode([satu(ja, contoh("qc", visit_id=vid, samples=[{"weight_kg": 1, "leak_ok": True, "foto": 1}]))]) == [
-		"field-asing"
-	]
 
 	# teks-tidak-aman: <, a control character, U+2028, a lone surrogate; nothing stored
 	for teks in ("PT <b>", "PT A\x07", "PT A" + chr(0x2028) + "B", "PT \ud800"):
@@ -1381,10 +1291,10 @@ def _uji_kirim(akun: list):
 
 	# the value rules
 	kasus = [
-		(contoh("transaksi", qty=5), "qty-tipe"),  # a decimal is a JSON string
+		(contoh("dokumen", qty=5), "qty-tipe"),  # a decimal is a JSON string
 		(contoh("dokumen", qty="0"), "qty-rentang"),
 		(contoh("dokumen", qty="1.2345"), "qty-tipe"),
-		(contoh("transaksi", variance="-3.5"), "baru"),
+		(contoh("kendaraan", capacity_kg="-3.5"), "capacity_kg-rentang"),
 		(contoh("dokumen", valid_to=iso(kini - timedelta(days=1))), "valid_to-rentang"),
 		(contoh("visit", updated_at="2026-11-14T02:10:04"), "updated_at-tipe"),
 		(contoh("visit", updated_at="1999-11-14T02:10:04Z"), "updated_at-rentang"),
@@ -1392,8 +1302,7 @@ def _uji_kirim(akun: list):
 		(contoh("kendaraan", kir_valid_until="2027-02-30"), "kir_valid_until-rentang"),
 		(contoh("kendaraan", capacity_cylinders=35.0), "capacity_cylinders-tipe"),
 		(contoh("kendaraan", capacity_cylinders=True), "capacity_cylinders-tipe"),
-		(contoh("bongkar", visit_id=vid, temp_c=81), "temp_c-rentang"),
-		(contoh("bongkar", visit_id=vid, level_pct=float("nan")), "level_pct-tipe"),
+		(contoh("kendaraan", capacity_cylinders=float("nan")), "capacity_cylinders-tipe"),
 		(contoh("visit", state="DONE"), "state-rentang"),
 		(contoh("visit", flags=["a"]), "flags-rentang"),
 		(contoh("visit", flags=["A", "A"]), "flags-rentang"),
@@ -1405,12 +1314,8 @@ def _uji_kirim(akun: list):
 		(contoh("visit", company_code="TRP 001"), "company_code-rentang"),
 		(contoh("override", reason="pendek"), "reason-rentang"),
 		(contoh("override", hold_code="face"), "hold_code-rentang"),
-		(contoh("qc", visit_id=vid, samples=[]), "samples-rentang"),
-		(contoh("qc", visit_id=vid, samples=[{"weight_kg": 0, "leak_ok": True}]), "samples-rentang"),
-		(contoh("qc", visit_id=vid, samples=[{"weight_kg": 1, "leak_ok": 1}]), "samples-tipe"),
 		# created_at of an event row (cocok.HARIAN): within the copy's reconciliation windows, not after updated_at
 		(contoh("visit", created_at=iso(kini - timedelta(days=3662))), "created_at-rentang"),
-		(contoh("transaksi", created_at=iso(kini - timedelta(days=3662))), "created_at-rentang"),
 		(contoh("override", created_at=iso(kini - timedelta(days=3662))), "created_at-rentang"),
 		(contoh("perusahaan", created_at=iso(kini - timedelta(days=3662))), "baru"),  # a master: no bound
 		(contoh("visit", created_at=iso(kini + timedelta(minutes=5))), "created_at-rentang"),  # updated_at -1 min
@@ -1434,14 +1339,17 @@ def _uji_kirim(akun: list):
 	], jawab
 	assert jawab[0]["event_id"] is None and jawab[1]["event_id"] is None and jawab[2]["event_id"], jawab
 
-	# waktu-depan (Review Focus 2): 6 minutes ahead, then two more: nothing stored
-	depan = [contoh("perusahaan", updated_at=iso(kini + timedelta(minutes=6))), contoh("perusahaan"), contoh("awak")]
+	# waktu-depan (Review Focus 2): ahead of the real clock, not of `kini` (this check can run for minutes), then two
+	# more: nothing stored
+	maju = iso(datetime.now(UTC) + timedelta(minutes=30))
+	depan = [contoh("perusahaan", updated_at=maju), contoh("perusahaan"), contoh("awak")]
 	n = jumlah()
-	assert kode(proses(ja, depan)) == ["waktu-depan", "tunda", "tunda"]
+	jawab = kode(proses(ja, depan))
+	assert jawab == ["waktu-depan", "tunda", "tunda"], (jawab, datetime.now(UTC) - kini)
 	assert jumlah() == n, "a batch after waktu-depan wrote rows"
 	assert satu(ja, contoh("perusahaan", updated_at=iso(kini + timedelta(minutes=4))))["hasil"] == "baru"
 	# created_at ahead of the clock is waktu-depan too (a PC clock ahead), for an event row and a master alike
-	t6 = iso(kini + timedelta(minutes=6))
+	t6 = iso(datetime.now(UTC) + timedelta(minutes=30))
 	ahead = [contoh("visit", created_at=t6, updated_at=t6), contoh("perusahaan", created_at=t6), contoh("awak")]
 	n = jumlah()
 	assert kode(proses(ja, ahead)) == ["waktu-depan", "tunda", "tunda"]
@@ -1449,7 +1357,7 @@ def _uji_kirim(akun: list):
 	assert jumlah() == n, "a created_at ahead of the clock wrote rows"
 	# tunda wins over a permanent code after the first temporary one (contract 3.3); before it the code stays
 	f1 = contoh("perusahaan", photo_ref="x")
-	dep = contoh("perusahaan", updated_at=iso(kini + timedelta(minutes=6)))
+	dep = contoh("perusahaan", updated_at=iso(datetime.now(UTC) + timedelta(minutes=30)))
 	f2 = contoh("perusahaan", photo_ref="x")
 	tanpa_seq = {**contoh("perusahaan"), "seq": "9"}
 	assert kode(proses(ja, [f2, dep, tanpa_seq, f1])) == ["tunda", "waktu-depan", "seq-tipe", "field-asing"]
@@ -1478,15 +1386,6 @@ def _uji_kirim(akun: list):
 	besar = contoh("perusahaan", seq=SEQ_MAKS)
 	assert kode([satu(ja, besar)]) == ["baru"], "seq 2^53 - 1 was refused: is every SPBE seq a Long Int? (migrate)"
 	assert frappe.db.get_value("Perusahaan SPBE", besar["data"]["id"], "seq") == SEQ_MAKS
-
-	# langkah-penuh: a visit holds at most LANGKAH_MAKS child rows; an update of a held row still applies
-	ada = frappe.db.count("Langkah Kunjungan", {"parent": vid})
-	isi = [contoh("qc", visit_id=vid) for _ in range(LANGKAH_MAKS - ada + 1)]
-	assert kode(proses(ja, isi)) == ["baru"] * (LANGKAH_MAKS - ada) + ["langkah-penuh"]
-	assert frappe.db.count("Langkah Kunjungan", {"parent": vid}) == LANGKAH_MAKS
-	baru_qc = lagi(isi[0], samples=[{"weight_kg": 2.9, "leak_ok": False}], updated_at=iso(kini))
-	assert satu(ja, baru_qc)["hasil"] == "baru", "an update of a held child row was refused"
-	assert frappe.db.count("Langkah Kunjungan", {"parent": vid}) == LANGKAH_MAKS
 
 	# the publish: once per batch with a `baru`, on the SPBE's doc room
 	terbit, asli = [], utils.publish_spbe
@@ -1583,6 +1482,7 @@ def _check_data() -> str:
 				{
 					"doctype": INDUK, "name": nama, "spbe": kode, "flow": "RECEIVING", "state": "IN_SITE",
 					"plate": f"B 1 {kode[-1]}", "company_name": "PT A & B 'Jaya'", "vehicle_type": "SKID_TANK",
+					"driver_name": f"Ujang Ma'ruf {kode[-1]}",
 					"gate_in_at": frappe.utils.now_datetime(), "in_attempt_id": masuk,
 				}
 			).insert(ignore_permissions=True)
@@ -1643,11 +1543,14 @@ def _check_data() -> str:
 		)
 		k = m3["kunjungan"][0]
 		assert k.company_name == "PT A & B 'Jaya'", f"the company name came back changed: {k.company_name!r}"
+		assert k.driver_name == "Ujang Ma'ruf 3", f"the driver's name came back changed: {k.driver_name!r}"
+		# the driver's name reaches a reader of its SPBE only: mor3's answer for MOR 1 holds no visit (checked below)
 		assert k["override"] == [{"hold_code": "FACE_MISMATCH", "action": "ALLOW"}], k["override"]
 		assert "in_attempt_id" not in k and k.state == "IN_SITE", k
 		m1 = sebagai(setup.MOR_USER, "CEK-SPBE-1")
 		assert set(m1) == kunci and m1["kunjungan"] == [] and m1["kendaraan"] == [] and m1["pilih"] is None, m1
-		assert sebagai(setup.PERTAMINA_USER, "CEK-SPBE-1")["kunjungan"], "Pertamina must read MOR 1's visits"
+		p1 = sebagai(setup.PERTAMINA_USER, "CEK-SPBE-1")["kunjungan"]
+		assert [x.driver_name for x in p1] == ["Ujang Ma'ruf 1"], f"Pertamina must read MOR 1's visits: {p1}"
 		frappe.set_user(pemilik)
 		try:
 			data()

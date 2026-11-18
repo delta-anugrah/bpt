@@ -28,6 +28,7 @@
   "document_type",
   "document_number",
   "crew_code",
+  "driver_name",
   "langkah"
  ],
  "fields": [
@@ -172,6 +173,12 @@
    "read_only": 1
   },
   {
+   "fieldname": "driver_name",
+   "fieldtype": "Data",
+   "label": "Pengemudi",
+   "read_only": 1
+  },
+  {
    "fieldname": "langkah",
    "fieldtype": "Table",
    "label": "Langkah",
@@ -181,7 +188,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-11-14 23:00:00.000000",
+ "modified": "2026-11-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Kunjungan SPBE",
