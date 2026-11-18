@@ -1568,9 +1568,14 @@ def _check():
 				jalan_pintas(user, s["pf"], sorted(other)[0])
 				hasil[user] = len(lihat("Retest Tabung", "name"))
 				# the lists' scope condition (kondisi_situs, load test 2026-11-19): its own BPT, nothing lost to it
-				assert kondisi_situs(user, "Retest Tabung") == f"`tabRetest Tabung`.`plant_floor` in ({frappe.db.escape(s['pf'])})", user
-				assert hasil[user] == frappe.db.count("Retest Tabung", {"plant_floor": s["pf"]}), (user, "kondisi_situs hid a retest")
-				assert len(lihat("Tabung LPG", "name")) == frappe.db.count("Tabung LPG", {"bpt_terakhir": s["pf"]}), (user, "Tabung LPG")
+				# an owner of two PTs (SMD's also owns the SPBE TPM) lists both sites: the condition is its whole scope
+				lingkup = sorted(frappe.get_all("User Permission", filters={"user": user, "allow": "Plant Floor"},
+					pluck="for_value", distinct=True))
+				assert s["pf"] in lingkup, user
+				assert kondisi_situs(user, "Retest Tabung") == "`tabRetest Tabung`.`plant_floor` in ({})".format(
+					", ".join(frappe.db.escape(p) for p in lingkup)), user
+				assert hasil[user] == frappe.db.count("Retest Tabung", {"plant_floor": ["in", lingkup]}), (user, "kondisi_situs hid a retest")
+				assert len(lihat("Tabung LPG", "name")) == frappe.db.count("Tabung LPG", {"bpt_terakhir": ["in", lingkup]}), (user, "Tabung LPG")
 				# Laporan: rows, chart and summary from its own BPT only; the latest day equals BPT Live's KPIs
 				rh = run("Rekap Harian", {"from_date": "2000-01-01", "to_date": "2100-01-01"})
 				assert {r["plant_floor"] for r in rh["result"]} == {s["pf"]}, user
