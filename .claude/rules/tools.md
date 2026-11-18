@@ -116,8 +116,9 @@ those with the port free.
   users; env `CRAWL_SITE` default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s
   navigation timeout). As Administrator: the Developer icon and its tunggal sidebar (Kamera, Demo, Perusahaan (Paket),
   Perangkat; no Bengkel page, no Replikasi), no Company in the BPT sidebar and no demo switch in System;
-  /desk/setelan-kamera shows the status box and both buttons, Tes kirim ke grup answers an alert (never a dialog); a
-  value saved on the form is what `baca_manual._angka` reads (then put back blank); every Developer link opens with no
+  /desk/setelan-kamera shows the status box and both buttons, Tes kirim ke grup answers an alert (never a dialog),
+  clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
+  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after); every Developer link opens with no
   dialog; the desktop tile opens Setelan Kamera. As the SMD owner: no icon or sidebar, `bpt.baca_manual.status` 403.
   Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). Stills
   `out/developer_*.jpg`; last line `developer_desk: lulus`.
