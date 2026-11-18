@@ -302,6 +302,11 @@ def bersihkan() -> int:
 TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/pengiriman.py", "update `tabTabung LPG`"): (1, "_pindah: logged by catat_banyak right after"),
 	("bpt/pengiriman.py", 'frappe.db.set_value("Tabung LPG"'): (2, "_check test setup, rolled back"),
+	# baca_manual._check (PR #55/#57; entries added 2026-11-19): a held read's fields and Baca Kamera's clock moved
+	# for the deadline cases; Baca Kamera is not replicated, the Retest Tabung write is rolled back
+	("bpt/baca_manual.py", 'frappe.db.set_value( "Retest Tabung"'): (1, "_check: a settled read's fields, rolled back"),
+	("bpt/baca_manual.py", "frappe.db.set_value( DT,"): (3, "_check: Baca Kamera (not replicated), rolled back"),
+	("bpt/baca_manual.py", "frappe.db.set_value(DT,"): (3, "_check: Baca Kamera (not replicated), rolled back"),
 	("bpt/akun_pc.py", 'frappe.db.set_value("Plant Floor"'): (1, "_check: a long bpt_kode, rolled back"),
 	("bpt/retest_demo.py", 'frappe.db.set_value("Plant Floor"'): (
 		6,
