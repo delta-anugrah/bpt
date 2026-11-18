@@ -16,7 +16,7 @@ import {mkdirSync, writeFileSync, readFileSync, rmSync, statSync} from 'fs';
 import crypto from 'node:crypto';
 
 const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', SITE_NAME = process.env.CRAWL_SITE || 'bpt.localhost',
-  SITE = `http://${SITE_NAME}:8001`, OUT = new URL('out/', import.meta.url).pathname;
+  SITE = `http://${SITE_NAME}:${process.env.CRAWL_PORT || 8001}`, OUT = new URL('out/', import.meta.url).pathname;
 const LOG = BENCH + '/logs/bench-start.log';
 const USERS = process.argv.slice(2).length ? process.argv.slice(2) : ['Administrator', 'pertamina@contoh.test', 'mor3@contoh.test',
   'pemilik@sumedang.test', 'operator@sumedang.test', 'pemilik@mebidangro.test', 'operator@mebidangro.test'];
