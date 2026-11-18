@@ -162,7 +162,24 @@ until the next refresh. It fills the gate data of the DocType "SPBE" (Data Kenda
 First, in the PR the release comes from, set `__version__` in `bpt/__init__.py` to `X.Y.Z`: it is the version
 /login and Desk's user menus show (`bpt/versi.py`), `.github/workflows/image.yml` refuses a tag that differs, and
 `deploy/check_image.sh` checks the image holds it. After the merge, tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d && docker compose rm -f configurator`, then
-`docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart. When the
+`docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart.
+
+Then restart the web server and check that Desk links the new bundle. On v0.0.37 (2026-11-18) the fresh `backend`
+kept the previous release's bundle list in memory after `up -d` and `clear-cache`: /desk linked
+`bpt_live.bundle.5UHMIMZN.js`, a file the image no longer has, which Cloudflare still served from its cache, so
+BPT Live showed the old twin with no error. A restart of `backend` fixed it (v0.0.36 had not hit it; why the new
+container read the old list is not proven). The two hashes below must match; if not, restart `backend` again:
+
+```bash
+docker compose restart backend
+docker compose exec -T backend grep -o 'bpt_live.bundle.js": *"[^"]*' sites/assets/assets.json
+```
+
+and the bundle Desk links, with a signed-in `sid` cookie (yours from the browser, or a temporary session made in
+`bench console`, deleted afterwards): `curl -s -b "sid=<sid>" https://<domain>/desk/bpt-live | grep -o
+'bpt_live\.bundle\.[A-Z0-9]*\.js'`. Then open BPT Live with Cmd+Shift+R.
+
+When the
 release changed a BPT's station layout, move the sample data next (Move sample data to new layouts, above).
 
 Last, remove old bpt images, keeping the newest three (each is about 3.6 GB; 14 old ones filled the disk to 89 %,
