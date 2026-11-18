@@ -389,6 +389,6 @@ those with the port free.
   mode 0600. `--no-seri-asli` is the demo cylinder's registered serial; the bridge sends it so `kamera_cocok` is derived and stored (the card no longer shows Cocok/Tidak cocok, `twin.md`).
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
-- `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`: see `twin.md`.
+- `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`, `port_twin_ujb.py`: see `twin.md`; `spanduk.py` is a helper three of them import (the name banner), not run alone.
 - `python3 peta_satelit.py`: rebuilds the map's two satellite textures (`twin.md`). Its downloads (~125 MB) are cached in
   `tools/out/peta_data`, and NOAA's server sometimes answers 503; the script retries.

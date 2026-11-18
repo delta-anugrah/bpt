@@ -282,6 +282,9 @@ return {
 };""", 'loop tail')
 assert 'document.addEventListener' not in J and 'innerWidth' not in J and "document.getElementById" not in J, 'leftover globals'
 
+from spanduk import spanduk  # noqa: E402
+J = spanduk(J, 'board(g, TEX.bpt, 4, 1.2, B(2.9, -5.37, 3.4), 0, mat.green);', -3, 12.83, 17)   # Sumedang's name banner on every twin (Abel 2026-11-18)
+
 tl = lambda t: t.replace('\\', '\\\\').replace('`', '\\`').replace('${', '\\${')   # safe inside a JS template literal
 ind = lambda t: '\n'.join(('  ' + ln) if ln.strip() else ln for ln in t.split('\n'))
 out = f"""// BPT Live: the 3D twin of a BPT (Bengkel Pemeliharaan Tabung) for the bpt app.
