@@ -59,7 +59,7 @@ const LAYAR = {
 	dasbor: (u) => panggil(u.sid, "dasbor.data", "bpt.dasbor.data"),
 	rekap: (u) => panggil(u.sid, "rekap_harian", "frappe.desk.query_report.run", { report_name: "Rekap Harian", filters: {}, ignore_prepared_report: 1 }),
 	async retest(u) {
-		const a = { doctype: "Retest Tabung", fields: ["`tabRetest Tabung`.`name`", "`tabRetest Tabung`.`status`", "`tabRetest Tabung`.`tanggal`", "`tabRetest Tabung`.`plant_floor`"], filters: [], order_by: "`tabRetest Tabung`.`creation` desc", start: 0, page_length: 20, with_comment_count: 1 };
+		const a = { doctype: "Retest Tabung", fields: ["`tabRetest Tabung`.`name`", "`tabRetest Tabung`.`status`", "`tabRetest Tabung`.`tanggal`", "`tabRetest Tabung`.`plant_floor`"], filters: [], order_by: "`tabRetest Tabung`.`waktu_baca` desc", start: 0, page_length: 20, with_comment_count: 1 };
 		await Promise.all([
 			panggil(u.sid, "reportview.get", "frappe.desk.reportview.get", a, true),
 			panggil(u.sid, "reportview.get_count", "frappe.desk.reportview.get_count", { doctype: "Retest Tabung", filters: [], distinct: false }, true),

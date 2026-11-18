@@ -163,7 +163,8 @@ retest; File lists are scoped by `kamera.kondisi_file`). Hidden without a photo,
 redrawn on every snapshot refetch, removed on the way back to the map; a map copy never carries it. Not on the on-prem
 copy until photo replication exists. No browser test covers it yet (checked by hand, 2026-11-15).
 
-**Live updates.** `utils.publish` sends `bpt_twin` to the Plant Floor's doc room after the commit, and the bundle
+**Live updates.** `utils.publish` first raises the BPT's cache version (`ingatan.naikkan`, after the commit, so the
+refetch reads fresh `api._hari_singgah`/`_per_stasiun` figures, not the cached ones: `bpt/ingatan.py`), then sends `bpt_twin` to the Plant Floor's doc room after the commit, and the bundle
 refetches `twin_snapshot` (or `peta` on the map). The bundle joins every visible BPT's room once, and again on every
 socket.io `connect`: a reconnect gets a new socket with no rooms while Frappe's `open_docs` still skips
 `doc_subscribe`, so it deletes its rooms from `open_docs` first and refetches what changed meanwhile. socket.io never

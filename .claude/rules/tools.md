@@ -96,7 +96,11 @@ those with the port free.
   Live (`api.peta` + `twin_snapshot`), Dasbor (`dasbor.data`), Rekap Harian (`query_report.run`), the Retest Tabung
   list (`reportview.get` + `get_count`), Data Kendaraan (`spbe.data`, Pertamina roles only); `BPT_LT_LAYAR` limits them
   (`bptLive,dasbor,rekap,retest,kendaraan`). Prints count, errors and p50/p95/max per call. Pair it with MariaDB's slow
-  log to find the queries (2026-11-18: MariaDB's one core is the limit from ~50 users).
+  log to find the queries. The Retest Tabung list call sorts like Desk (the DocType's `waktu_baca desc`). 100 users,
+  2026-11-18: MariaDB's one core the limit, 4.9 requests/s, median ~15 s; 2026-11-19 after `bpt/ingatan.py`,
+  `peran.kondisi_situs` and `retest.INDEKS_DAFTAR`: 18 requests/s, median ~2.9 s, the one gunicorn process the limit;
+  with 3 workers (`deploy/droplet/README.md`, Server size) 30 requests/s, median ~1.1 s. Run it after a restart twice: the
+  first run warms Frappe's and the screens' caches.
 - `node demo_tes.mjs`: load test of the live demo at https://demo-bpt.smagri.id (not the local bench): logs in as
   Administrator and the three `@example.test` logins with the passwords in the droplet's `~/bpt/akun-demo.txt` (read over
   `ssh autoerpprod`, never printed), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF

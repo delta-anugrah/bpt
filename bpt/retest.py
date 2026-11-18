@@ -26,9 +26,11 @@ BATAS_HARIAN = 4000  # retests stored per BPT and day (`bpt_retest_batas_harian`
 def pastikan() -> None:
 	"""Called by `setup.ensure_setup`: the daily caps count a BPT's retests by insertion day and by claimed day;
 	composite indexes keep both counts to that BPT's rows (without them one scans a day's rows or the whole table's
-	tail). Idempotent."""
+	tail). Also the lists' indexes, INDEKS_DAFTAR. Idempotent."""
 	for kolom, nama in INDEKS.items():
 		frappe.db.add_index("Retest Tabung", ["plant_floor", kolom], nama)
+	for nama, (dt, kolom) in INDEKS_DAFTAR.items():
+		frappe.db.add_index(dt, kolom, nama)
 
 
 # column -> index on (plant_floor, column). Stored index names, kept from the machine path (renaming would leave
@@ -36,6 +38,16 @@ def pastikan() -> None:
 INDEKS = {
 	"creation": "bpt_mesin_pf_creation",
 	"tanggal": "bpt_mesin_pf_tanggal",
+}
+
+# The Retest Tabung and Tabung LPG lists' default order (each DocType's sort_field): for Pertamina over the whole table,
+# for a scoped user per BPT behind peran.kondisi_situs (load test 2026-11-19: an owner's Retest Tabung list 0.96 s,
+# its count 0.49 s, Tabung LPG 0.59 s; with these and kondisi_situs 5-8 ms). Index name -> (DocType, columns).
+INDEKS_DAFTAR = {
+	"bpt_waktu_baca": ("Retest Tabung", ["waktu_baca"]),
+	"bpt_pf_waktu_baca": ("Retest Tabung", ["plant_floor", "waktu_baca"]),
+	"bpt_retest_terakhir": ("Tabung LPG", ["retest_terakhir"]),
+	"bpt_pf_retest_terakhir": ("Tabung LPG", ["bpt_terakhir", "retest_terakhir"]),
 }
 
 

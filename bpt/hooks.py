@@ -47,8 +47,10 @@ before_request = [
 # A sign-in of a user holding a role this server's mode forbids makes no session (bpt/replikasi/akun.py, §7.1)
 on_session_creation = ["bpt.replikasi.akun.cek_login"]
 # first line of LoginManager.login(), before should_run_2fa: installs Administrator's OTP on a copy in a fresh worker
-# (.claude/rules/replikasi.md)
-before_login = ["bpt.replikasi.akun.pasang_2fa"]
+# (.claude/rules/replikasi.md). relax_snapshot_isolation: Frappe signs in inside init_request, before before_request,
+# so two sign-ins of one account at once (a shared demo login) failed the second with "Deadlock Occurred" (MariaDB
+# 11.6+ error 1020 on tabUser's last_login; load test 2026-11-19)
+before_login = ["bpt.utils.relax_snapshot_isolation", "bpt.replikasi.akun.pasang_2fa"]
 # Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through.
 # Downtime Entry's by its site (bpt/peran.py): through its Workstation alone, a user with no station yet read every one
 # Surat Perintah Kerja follows the same scope, minus operators (bpt/spk.py); its `boleh` is also the PDF's download fence
@@ -63,6 +65,9 @@ permission_query_conditions = {
 	"Alokasi Tabung": "bpt.alokasi.kondisi",
 	"Surat Perintah Kerja": "bpt.spk.kondisi",
 	"Downtime Entry": "bpt.peran.kondisi_downtime",
+	# AND the user's own BPTs, so MariaDB uses the BPT index (Frappe's OR on an empty link kept it off; peran.kondisi_situs)
+	"Retest Tabung": "bpt.peran.kondisi_situs",
+	"Tabung LPG": "bpt.peran.kondisi_situs",
 	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
 	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
 	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file"],
@@ -150,6 +155,9 @@ doc_events = {
 		"validate": "bpt.utils.nama_aman",
 		"before_rename": "bpt.utils.nama_aman",
 		"on_update": ["bpt.utils.plant_floor_changed", "bpt.peran.ubah"],
+		# a BPT deleted, or renamed onto a freed name, must not inherit the cached figures of the old one (bpt/ingatan.py)
+		"after_rename": "bpt.utils.plant_floor_changed",
+		"on_trash": "bpt.utils.plant_floor_changed",
 	},
 	"Workstation Type": {"validate": "bpt.utils.nama_aman", "before_rename": "bpt.utils.nama_aman"},
 	# validate: an owner-created account keeps every scope permission inside its company (peran.jaga_izin)
