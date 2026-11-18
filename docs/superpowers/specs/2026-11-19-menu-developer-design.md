@@ -31,7 +31,7 @@ One desktop icon, **Developer** (Abel's label, though the rest of the UI is Indo
    leaves the BPT sidebar (`SIDEBAR_ADMIN` goes; the Company list keeps `bpt_paket` as a column).
 4. **Setelan Kamera**: Single DocType, System Manager read/write, not replicated, module BPT. Fields: `aktif` (Check,
    default 1), `grup` (Data, the group's negative id), `batas_menit`, `yakin_min`, `batas_harian`, `acak_harian`
-   (Int/Float, blank = default), `awasi_sampai` (Date), `model` (Data). `baca_manual._conf`/`_angka` read the DocType
+   (Data checked as numbers: Frappe stores a blank Int as 0, and `batas_harian` 0 means Claude off; blank = default), `awasi_sampai` (Date), `model` (Data). `baca_manual._conf`/`_angka` read the DocType
    first, then site config (`replikasi.konfig`), then the module default, so the demo droplet's current config keeps
    working with an empty form. `aktif()` also needs `aktif` = 1. Edits are tracked (Version) like any form.
    - Status box (form HTML field, filled by a whitelisted GET `baca_manual.status`, System Manager, never a secret):
