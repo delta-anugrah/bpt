@@ -759,26 +759,22 @@ def _sembunyikan_ikon():
 	_sidebar_sistem()
 
 
-# The demo switches in Frappe's System sidebar (Abel 2026-11-16: Administrator's tools, not the BPT sidebar): Frappe
-# re-syncs system.json on migrate, so they are appended again every time. `peran.boot` drops them outside mode tunggal.
-SISTEM_DEMO = (("Retest Demo", "cpu"), ("SPBE Demo", "truck"))
+# The demo switches sat in Frappe's System sidebar from 2026-11-16 (appended here every migrate); since 2026-11-19 they
+# are in the Developer sidebar (`workspace_sidebar/developer.json`), so this takes them, and their Demo section, out.
+SISTEM_DEMO = ("Retest Demo", "SPBE Demo")
 
 
 def _sidebar_sistem():
 	if not frappe.db.exists("Workspace Sidebar", "System"):
 		return
 	sidebar = frappe.get_doc("Workspace Sidebar", "System")
-	ada = {i.link_to for i in sidebar.items if i.type == "Link"}
-	if all(dt in ada for dt, _ in SISTEM_DEMO):
-		return
-	if not any(i.type == "Section Break" and i.label == "Demo" for i in sidebar.items):
-		sidebar.append("items", {"type": "Section Break", "label": "Demo", "icon": "play", "collapsible": 1})
-	for dt, ikon in SISTEM_DEMO:
-		if dt not in ada:
-			sidebar.append(
-				"items", {"type": "Link", "label": dt, "link_to": dt, "link_type": "DocType", "child": 1, "icon": ikon}
-			)
-	sidebar.save(ignore_permissions=True)
+	sisa = [
+		i for i in sidebar.items
+		if not (i.link_to in SISTEM_DEMO or (i.type == "Section Break" and i.label == "Demo"))
+	]
+	if len(sisa) != len(sidebar.items):
+		sidebar.set("items", sisa)
+		sidebar.save(ignore_permissions=True)
 
 
 # Labels Frappe/ERPNext pass through __() that still name them; the site language is Indonesian.
