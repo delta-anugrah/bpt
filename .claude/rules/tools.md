@@ -99,7 +99,7 @@ those with the port free.
   Kendaraan" (Frappe matches an icon to its sidebar by label; "Vehicle Data" never showed). Pertamina picks SPBE-UJI3: a visit stored meanwhile shows within
   5 s without a reload, then reads "Selesai" after `isi_uji(perbarui=1)`; the columns Pengemudi (third, isi_uji's
   "Ujang Ma'ruf" as text), Status (fifth) and Durasi (eighth, in minutes); env `CRAWL_SITE` names another tunggal site
-  (default bpt.localhost); mor3 lists MOR 3 only and `spbe.data` for
+  (default bpt.localhost), `KENDARAAN_NAV_MS` raises the 30 s navigation timeout on a loaded machine; mor3 lists MOR 3 only and `spbe.data` for
   SPBE-UJI1 is empty; the SMD owner has no icon and gets "not found"; on cloud.localhost as Administrator the Bengkel
   page's "Tambah PC SPBE" and a row's "Tambah PC" with jenis SPBE show the SPBE field (closed with Batal, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.

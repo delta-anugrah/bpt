@@ -42,6 +42,8 @@ async function open(site, user, path, {izin4xx = false} = {}) {
   sids.push([site, sid]);
   const ctx = await browser.newContext({viewport: {width: 1440, height: 900}});
   const page = await ctx.newPage();
+  // a loaded dev machine can take over 30 s for a cold /app: KENDARAAN_NAV_MS raises the navigation timeout
+  page.setDefaultNavigationTimeout(Number(process.env.KENDARAAN_NAV_MS) || 30000);
   page.errs = [];
   page.on('pageerror', e => page.errs.push('js: ' + e.message));
   page.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource|Unauthorized|403|404/.test(m.text()) && page.errs.push('console: ' + m.text()));
