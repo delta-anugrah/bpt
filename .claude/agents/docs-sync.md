@@ -19,6 +19,8 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `bpt/setup.py`: fields, permissions, seed, `STATIONS`, `STATIONS_SMD`, `STATIONS_CMG`, `TATA`, `SITUS` | CLAUDE.md App map (`bpt/setup.py`), "Sites and stations"; SMD's and CMG's layouts also `.claude/rules/twin.md` |
 | `bpt/setup.py` icons and sidebars, `bpt/blokir.py`, `blokir.bundle.js` | `.claude/rules/blokir.md`, `/blokir-access` |
 | `bpt/cetak.py`, `bpt/templates/`, `setup._cetak`, `setup.CETAK_SEMBUNYI` | `.claude/rules/cetak.md` |
+| `bpt/kamera.py`, `bpt/baca_manual.py`, `bpt/bpt/doctype/baca_kamera/`, `bpt/bpt/doctype/setelan_kamera/` | `.claude/rules/kamera.md`, CLAUDE.md App map and Commands, `/run-checks`, `leak-hunter` (camera item), `docs/deploy-prep.md`, `deploy/droplet/README.md` |
+| `bpt/desktop_icon/developer.json`, `bpt/workspace_sidebar/developer.json`, `blokir.DEVELOPER_MODE` | CLAUDE.md Navigation, `.claude/rules/blokir.md`, `/run-checks` |
 | `pyproject.toml` `[tool.ruff]`, `.editorconfig`, `.eslintrc` | `.claude/rules/code-style.md` |
 | `bpt/peran.py`, roles, demo users | CLAUDE.md App map (`bpt/peran.py`), `.claude/rules/peran.md`, `leak-hunter` |
 | `bpt/rbs.py`, `bpt/api.py`, `bpt/stok.py`, `bpt/pengiriman.py`, `bpt/utils.py` | CLAUDE.md App map (`utils.nama_aman` also `.claude/rules/twin.md`, `peran.md`, `leak-hunter`) |

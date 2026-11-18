@@ -4,7 +4,7 @@
 
 **Goal:** One System Manager desktop icon "Developer" gathering our team's tools, plus a Setelan Kamera form that replaces `bench set-config` for the camera's non-secret settings.
 
-**Architecture:** New Single DocType `Setelan Kamera` read by `baca_manual._conf` before site config; new `desktop_icon/developer.json` + `workspace_sidebar/developer.json`; `peran.boot` prunes the Developer sidebar per mode from one table, replacing `SIDEBAR_ADMIN`/`SIDEBAR_DEMO`.
+**Architecture:** New Single DocType `Setelan Kamera` read by `baca_manual._conf` before site config; new `desktop_icon/developer.json` + `workspace_sidebar/developer.json`; `blokir._pangkas` prunes the Developer sidebar per mode from one table, replacing `SIDEBAR_ADMIN`/`SIDEBAR_DEMO`.
 
 **Tech Stack:** Frappe (develop 2231252), Python 3.14, Desk JS, bench `_check` self-checks.
 

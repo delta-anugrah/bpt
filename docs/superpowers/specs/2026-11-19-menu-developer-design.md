@@ -11,7 +11,7 @@ One desktop icon, **Developer** (Abel's label, though the rest of the UI is Indo
 
 1. Desktop icon and sidebar **Developer** (`desktop_icon/developer.json`, `workspace_sidebar/developer.json`, idx 10,
    after Data Kendaraan; role System Manager; in `blokir.SIDEBAR_TETAP`).
-2. Items, each kept only in its mode(s), by one table (`peran.DEVELOPER_MODE`, link -> modes), pruned in `peran.boot`
+2. Items, each kept only in its mode(s), by one table (`blokir.DEVELOPER_MODE`, link -> modes), pruned in `blokir._pangkas` (built: `peran.boot` keeps a second layer)
    like `SIDEBAR_DEMO` today:
 
    | Section | Item | Modes |
@@ -26,7 +26,7 @@ One desktop icon, **Developer** (Abel's label, though the rest of the UI is Indo
 
    A Section Break left empty is dropped. An unknown mode keeps nothing (fail closed).
 3. Moves: Retest Demo and SPBE Demo leave Frappe's System sidebar (`setup._sidebar_sistem` and `SISTEM_DEMO` become a
-   one-time removal of what they appended; `SIDEBAR_DEMO` pruning moves to the new table); Bengkel leaves the Pengguna
+   one-time removal of what they appended; `SIDEBAR_DEMO` and `SIDEBAR_ADMIN` are removed); Bengkel leaves the Pengguna
    sidebar (its page, `HALAMAN_MODE`/`HALAMAN_PERAN` and `bengkel._jaga` stay as they are); "Perusahaan (Paket)"
    leaves the BPT sidebar (`SIDEBAR_ADMIN` goes; the Company list keeps `bpt_paket` as a column).
 4. **Setelan Kamera**: Single DocType, System Manager read/write, not replicated, module BPT. Fields: `aktif` (Check,

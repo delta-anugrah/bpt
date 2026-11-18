@@ -13,7 +13,7 @@ All of these use the Chromium build of the pinned playwright-core (1.58.2: `chro
 `--use-angle=metal`, so macOS only. Env `BPT_CHROME` (a Chrome or Chromium executable) overrides it.
 
 Paths and values fixed to the original Mac: the bench at `~/Desktop/bpt-bench` (`asisten_desk`, `desk_crawl`,
-`peta_desk`, `masuk.sh`; `desk_crawl` also reads `logs/bench-start.log` there, which must exist; env `BPT_BENCH` and `CRAWL_SITE` change the bench and the site), the site `bpt.localhost` at
+`peta_desk`, `masuk.sh`; `desk_crawl` also reads `logs/bench-start.log` there, which must exist; env `BPT_BENCH` and `CRAWL_SITE` change the bench and the site, `CRAWL_PORT` the web port, default 8001), the site `bpt.localhost` at
 http://bpt.localhost:8001, the standalone demos under `~/Desktop/MotionClone` (`probe*`, `stills`, `rec`,
 `spbe_*`) and `port_twin*.py` (see `twin.md`). On another machine, match them (symlinks, the same
 ports) or fix the script.
@@ -112,6 +112,15 @@ those with the port free.
   SPBE-UJI1 is empty; the SMD owner has no icon and gets "not found"; on cloud.localhost as Administrator the Bengkel
   page's "Tambah PC SPBE" and a row's "Tambah PC" with jenis SPBE show the SPBE field (closed with Batal, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
+- `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19; a mode tunggal site with seed_demo's
+  users; env `CRAWL_SITE` default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s
+  navigation timeout). As Administrator: the Developer icon and its tunggal sidebar (Kamera, Demo, Perusahaan (Paket),
+  Perangkat; no Bengkel page, no Replikasi), no Company in the BPT sidebar and no demo switch in System;
+  /desk/setelan-kamera shows the status box and both buttons, Tes kirim ke grup answers an alert (never a dialog); a
+  value saved on the form is what `baca_manual._angka` reads (then put back blank); every Developer link opens with no
+  dialog; the desktop tile opens Setelan Kamera. As the SMD owner: no icon or sidebar, `bpt.baca_manual.status` 403.
+  Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). Stills
+  `out/developer_*.jpg`; last line `developer_desk: lulus`.
 - `python3.14 tools/spbe_tiruan.py --url <site> --kunci <key file> [--host name] [--gerbang-file f] [--n 3] [--perbarui]
   [--ulang] [--basi] [--lama] [--seed 1] [--ca pem]`: a fake PC SPBE (standard library only, self-contained) posting
   to `bpt.spbe.kirim` on the cloud: per visit a `perusahaan` (name with `&` and a quote), a `kendaraan`, a `dokumen`
@@ -315,7 +324,7 @@ those with the port free.
   user, a Pertamina MOR user of MOR 3, a throwaway Admin Pertamina that creates them) sign in for real (password, OTP,
   `ganti_sandi`), plus Administrator by session, and `desk_crawl.mjs` (env `CRAWL_SITE`, `CRAWL_RAHASIA_FILE`,
   `BPT_BENCH`) walks every sidebar item; then the cloud as an SMD owner, the operator it makes through `akun_pemilik`
-  and a throwaway developer (System Manager: its Pengguna sidebar holds the Bengkel page) (all real sign-ins; first it runs the stock reposts check 2's DOs queued, since `siapkan` turned the scheduler off);
+  and a throwaway developer (System Manager: its Developer sidebar holds the Bengkel page) (all real sign-ins; first it runs the stock reposts check 2's DOs queued, since `siapkan` turned the scheduler off);
   accounts and the 0600 secret file are removed afterwards. About 5 minutes. `desk_crawl.mjs` skips the PDF of a
   cancelled record unless Print Settings allow it, as Desk hides Print there. It writes on both sites (DO, a deleted retest, an Admin Pertamina `admin.e2e@...` removed at the end of
   check 7, also on failure; its temporary password and OTP secret go through a 0600 file in the folder, never an env

@@ -3,6 +3,7 @@ paths:
   - "bpt/baca_manual.py"
   - "bpt/kamera.py"
   - "bpt/bpt/doctype/baca_kamera/**"
+  - "bpt/bpt/doctype/setelan_kamera/**"
   - "tools/kamera_jembatan.py"
 ---
 
@@ -58,8 +59,18 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
 
 ## Guards
 
-- Off unless `bpt_telegram_token`, `bpt_telegram_grup` and `bpt_telegram_rahasia` are set; modes tunggal and sumber
-  only (never salinan). The secret is made by `pasang_webhook`, `uji_grup` or `dengar`, never typed.
+- Off unless `bpt_telegram_token`, `bpt_telegram_grup` (site config or the Setelan Kamera form) and
+  `bpt_telegram_rahasia` are set; modes tunggal and sumber only (never salinan). Two levels (2026-11-19): `terpasang()`
+  is that configuration in an allowed mode (the webhook, `tutup`/`putaran`'s reminders and deadline, the panorama link),
+  `aktif()` adds the form's Aktif tick (new holds, sends, spot checks, `acak`, `rekap`), so reads already held when the
+  switch goes off still settle. The secret is made by `pasang_webhook`, `uji_grup` or `dengar`, never typed.
+- Setelan Kamera screen (Developer menu): `baca_manual.status` (GET), `tes_kirim`, `pasang` (POST, wrappers of
+  `uji_grup` and `pasang_webhook`) are whitelisted, System Manager only in tunggal or sumber (`_jaga_dev`), and answer
+  `{ok, pesan}` with an exception's class name only (never a dialog, never a token). `status` says only whether each
+  key is set, never its value. `pasang` registers `get_url()`, which follows the request's Host unless the site's
+  `host_name` is set: keep `host_name` on the cloud. The form's bounds (leak hunt 2026-11-19: 1e300 minutes overflowed
+  `add_to_date` and stranded held reads): Batas jawab 0.25-60 min, Yakin 0-100, Batas Claude 0-100000, Cek acak 0-500,
+  the group id digits only.
 - Webhook `telegram` (Guest, POST): 403 without the secret header (`hmac.compare_digest`); acts only on the group's
   taps and replies to a message the bot sent for that row (`pesan_id`, and the row name in the button), or to the
   bot's own Jawab/Salah prompt or reminder (`_baris_minta`: the prompt's sender id is the bot's, the row named in its text);
@@ -79,11 +90,22 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
 
 ## Setup and testing
 
-- Keys: `make api-key` (`bpt_kamera_kunci`, `bpt_telegram_token` from @BotFather, `bpt_telegram_grup`, the group's
-  negative id); on the droplet `set-config` the same way as `anthropic_api_key` (deploy/droplet/README.md).
-- A server with HTTPS: `bench --site <site> execute bpt.baca_manual.pasang_webhook` once. A laptop has no public
+- Settings: the **Setelan Kamera** form (Developer menu, System Manager, tunggal and sumber; Abel 2026-11-19; Single
+  DocType, not replicated): Aktif, ID Grup Telegram, Model Claude, Batas jawab (menit), Yakin minimum, Batas Claude per
+  hari (0 = Claude off), Cek acak per hari, Awasi Claude sampai. `baca_manual._conf` reads the form first (`SETELAN`:
+  site config key to field), then site config, then the module default, so a server set up with `set-config` keeps
+  working with an empty form. The numbers are Data fields checked as numbers (a blank must stay "default", not 0).
+  Its status box shows which keys are set, the bot, the webhook host and last error, today's Claude calls and their
+  estimated cost (`HARGA`), reads waiting; buttons Tes kirim ke grup and Pasang webhook.
+- Keys (never on the form): `make api-key` (`bpt_kamera_kunci`, `bpt_telegram_token` from @BotFather,
+  `bpt_telegram_grup`, the group's negative id, or type that one on the form); on the droplet `set-config` the same
+  way as `anthropic_api_key` (deploy/droplet/README.md).
+- A server with HTTPS: the form's Pasang webhook, or `bench --site <site> execute bpt.baca_manual.pasang_webhook` once. A laptop has no public
   URL: `bpt.baca_manual.dengar --kwargs "{'menit': 10}"` pulls the group's updates instead (and ticks `putaran`: reminders and the deadline).
 - `uji_grup` sends one test message; `uji_ragu --kwargs "{'nomor': 2}"` sends sample photo 2 through the real path
   (tunggal, a sample BPT; commits a sample retest).
 - `bpt.baca_manual._check`: Claude and Telegram faked, no network, rolled back (needs migrate and seed_demo; fakes
-  mode tunggal, so a sumber site works too).
+  mode tunggal, so a sumber site works too). It empties the Setelan Kamera form inside its transaction (site config
+  decides), then replays form, then site config, then default; the bounds; `aktif` vs `terpasang`; `status`,
+  `tes_kirim`, `pasang` (no secret, no dialog) and the form refused to Guest, owners, operators, Pertamina, MOR, a PC
+  account and the copy; it clears the document cache after the rollback.

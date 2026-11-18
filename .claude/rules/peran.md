@@ -217,14 +217,13 @@ on the diff.
       `twin_snapshot`'s refusal.
   - `peran.boot` sets `bpt_mode`, `bpt_hanya_baca` and `bpt_asisten` first, for every user, in a try block that never fails (its error log is guarded too; on failure no Asisten).
     The rest of boot (the `_bebas` check, roles, the sidebar pruning, the `:Company` filter through `boleh`) is in a second try.
-    Its first step, before the `_bebas` return: `SIDEBAR_ADMIN` (`Company`, the BPT sidebar's "Perusahaan (Paket)") leaves the
-    BPT sidebar for everyone but `_bebas` users (owners read Company, `BACA_PRO`), and for everyone, Administrator included,
-    when `mode() != "tunggal"` (the cloud sets the package on the Bengkel page, `bengkel.ubah_paket`; the copy has no package).
-    Likewise `SIDEBAR_DEMO` (Retest Demo and SPBE Demo, which `setup._sidebar_sistem` appends to Frappe's System sidebar under
-    a "Demo" section every migrate, Abel 2026-11-16) and that section leave the System sidebar outside mode tunggal. An item of another shape is left in place, so an admin's Desk never falls to `_boot_tertutup` over it. `peran._check`
-    asserts it (owner and operator never, Administrator in tunggal only, not in sumber, salinan or a typo'd mode; the
-    owner's Company list holds its own company, read only; Pertamina and MOR read no Company). In that try,
-    on any exception `_boot_tertutup` drops the BPT, Manufacturing, Stock and SPBE sidebars and every `:Company` doc (fail closed),
+    "Perusahaan (Paket)" (Company) and the demo switches live in the Developer sidebar since 2026-11-19 (System Manager
+    only, by mode: `blokir.DEVELOPER_MODE`, `blokir.md`); the BPT and System sidebars no longer carry them. As a second
+    layer under `blokir._pangkas` (skipped by `bpt_buka_semua` or its own error; leak hunt 2026-11-19), boot drops the
+    Developer sidebar and any BPT-sidebar Company link (a row not yet migrated) for every non-`_bebas` user (owners read
+    Company, `BACA_PRO`). `peran._check` asserts it for the MBD owner and operator, that the BPT and System sidebars lost
+    those links, the owner's Company list holds its own company, read only, and Pertamina and MOR read no Company. In that try,
+    on any exception `_boot_tertutup` drops the BPT, Manufacturing, Stock, SPBE and Developer sidebars and every `:Company` doc (fail closed),
     with a guarded error log; a BPT sidebar without `items` is tolerated. `peran._check` asserts a missing `items`, an item of
     another shape and a failing Company permission check.
   - Private Files on a scoped record (leak hunt 2026-11-15, the station 12 camera's `foto_kamera`): Frappe's File list

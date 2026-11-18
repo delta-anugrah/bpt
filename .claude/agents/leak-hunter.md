@@ -207,8 +207,11 @@ Check every change against the bypass classes found so far:
     hash, 404 alike for every other token, rate-limited. Baca Kamera is System Manager only (lists, get, reports,
     export, search, the Asisten); `Retest Tabung.kamera_yakin` is permlevel 1 and out of `twin_snapshot`, `skema` and
     every Version diff (getdoc's docinfo ignores permlevel: `kamera._pasang` saves with `ignore_version=True`).
-    No bot token, Claude key or webhook secret in a log, an Error Log or a response. `pasang_webhook`, `uji_grup`,
-    `dengar` and `uji_ragu` are bench only (not whitelisted). Replayed in `baca_manual._check`.
+    No bot token, Claude key or webhook secret in a log, an Error Log or a response. `dengar` and `uji_ragu` are bench
+    only (not whitelisted); `pasang_webhook` and `uji_grup` are reachable over HTTP only through the Setelan Kamera
+    form's `pasang` and `tes_kirim` (with `status`: System Manager in tunggal or sumber, `_jaga_dev`; answers
+    `{ok, pesan}` with a class name only; `status` says whether each key is set, never its value). Setelan Kamera holds
+    no secret field, System Manager only, with bounds on its numbers (2026-11-19). Replayed in `baca_manual._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`

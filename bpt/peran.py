@@ -490,6 +490,13 @@ def boot(bootinfo):
 		# it: Pro and Pertamina read Plant Floor, so its form opened under a Manufacturing sidebar of that one item. Without
 		# Max: no Manufacturing or Stock sidebar; Pro (owners and operators) no BPT sidebar either: Laporan and Alokasi are its only ones.
 		roles, sidebar = set(frappe.get_roles()), bootinfo.get("workspace_sidebar_item") or {}
+		# a second layer under blokir._pangkas (skipped by bpt_buka_semua or its own error): our team's Developer menu,
+		# and the package link a BPT sidebar row not yet migrated may still hold (before 2026-11-19 it was there)
+		sidebar.pop("developer", None)
+		if isinstance((sidebar.get("bpt") or {}).get("items"), list):
+			sidebar["bpt"]["items"] = [
+				i for i in sidebar["bpt"]["items"] if not (isinstance(i, dict) and i.get("link_to") == "Company")
+			]
 		if MAX not in roles:
 			for s in ("manufacturing", "stock"):
 				sidebar.pop(s, None)
@@ -527,7 +534,7 @@ def _boot_tertutup(bootinfo):
 	try:
 		sidebar = bootinfo.get("workspace_sidebar_item")
 		if isinstance(sidebar, dict):
-			for s in ("bpt", "manufacturing", "stock", "spbe"):
+			for s in ("bpt", "manufacturing", "stock", "spbe", "developer"):
 				sidebar.pop(s, None)
 	except Exception:
 		pass
@@ -1548,6 +1555,18 @@ def _check():
 			sistem = {i.link_to or i.label for i in frappe.get_doc("Workspace Sidebar", "System").items}
 			assert not {"Retest Demo", "SPBE Demo", "Demo"} & sistem, "the System sidebar keeps the demo switches: migrate"
 		pemilik_mbd = situs["MBD"]["pemilik"]
+		# boot's own second layer (leak hunt 2026-11-19): blokir._pangkas may be skipped (bpt_buka_semua) or fail
+		for user in (pemilik_mbd, situs["MBD"]["operator"]):
+			frappe.set_user(user)
+			b = frappe._dict(workspace_sidebar_item={"developer": {"items": [{"type": "Link", "link_to": "Setelan Kamera"}]},
+				"bpt": {"items": [{"link_to": "Plant Floor"}, {"link_to": "Company"}]}, "laporan": {}}, docs=[])
+			boot(b)
+			assert "developer" not in b.workspace_sidebar_item, f"{user} got the Developer sidebar"
+			assert "Company" not in [i["link_to"] for i in b.workspace_sidebar_item.get("bpt", {}).get("items", [])], user
+		frappe.set_user("Administrator")
+		b = frappe._dict(workspace_sidebar_item={"developer": {"items": []}}, docs=[])
+		_boot_tertutup(b)
+		assert "developer" not in b.workspace_sidebar_item, "_boot_tertutup keeps the Developer sidebar"
 		assert frappe.has_permission("Company", "read", user=pemilik_mbd), "the owner no longer reads Company: drop this test"
 		frappe.set_user(pemilik_mbd)  # the list a typed /desk/company opens: its own company, read only
 		assert frappe.get_list("Company", pluck="name") == [situs["MBD"]["company"]], "the owner lists another company"

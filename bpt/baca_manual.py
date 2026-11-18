@@ -1029,7 +1029,9 @@ def _siapkan_rahasia() -> None:
 
 def pasang_webhook() -> str:
 	"""bench --site <site> execute bpt.baca_manual.pasang_webhook: registers this site's public URL with Telegram (on a
-	server reachable over HTTPS). Makes the webhook secret if missing. Never whitelisted."""
+	server reachable over HTTPS). Makes the webhook secret if missing. Also the Setelan Kamera form's Pasang webhook
+	button (`pasang`, System Manager). It registers `get_url()`, which follows the request's Host unless the site's
+	`host_name` is set: keep `host_name` on the cloud so Telegram (and the secret it sends back) goes only there."""
 	_siapkan_rahasia()
 	_tg(
 		"setWebhook",
@@ -1090,7 +1092,7 @@ def status() -> dict:
 		filters={"creation": [">=", today()], "claude_token_masuk": [">", 0]},
 		fields=["claude_token_masuk", "claude_token_keluar"],
 	)
-	harga = HARGA.get(_conf("bpt_kamera_model") or MODEL)
+	harga = HARGA.get(str(_conf("bpt_kamera_model") or MODEL))
 	masuk = sum(int(b.claude_token_masuk or 0) for b in baris)
 	keluar = sum(int(b.claude_token_keluar or 0) for b in baris)
 	hasil["claude_hari_ini"] = len(baris)
@@ -1714,14 +1716,22 @@ def _check():
 		setel(model=None, batas_harian=None, batas_menit=None)
 		assert not {"bpt_telegram_token", "bpt_telegram_rahasia", "bpt_kamera_kunci"} & set(SETELAN), "a secret on the form"
 		assert not {"token", "rahasia", "kunci"} & {d.fieldname for d in frappe.get_meta("Setelan Kamera").fields}
-		for salah in ("abc", "-1", "1e400"):
+		# bounds (leak hunt 2026-11-19: 1e300 minutes overflowed add_to_date and stranded every held read)
+		for salah in (
+			{"batas_menit": "abc"}, {"batas_menit": "-1"}, {"batas_menit": "1e400"}, {"batas_menit": "1e300"},
+			{"batas_menit": "100000"}, {"batas_menit": "0.1"}, {"yakin_min": "150"}, {"acak_harian": "1000"},
+			{"batas_harian": "1000000"}, {"grup": "abc"}, {"grup": "-100 1"},
+		):
 			try:
-				setel(batas_menit=salah)
+				setel(**salah)
 			except frappe.ValidationError:
 				frappe.clear_messages()
 			else:
-				raise AssertionError(f"batas_menit {salah!r} was saved")
+				raise AssertionError(f"{salah} was saved")
 			setelan.reload()
+		setel(grup=" -1001 ")
+		assert setelan.grup == "-1001", "the group id is stored without spaces (the webhook compares it as text)"
+		setel(grup=None)
 		try:
 			setel(batas_harian="2.5")  # a count is a whole number
 		except frappe.ValidationError:
@@ -1755,18 +1765,30 @@ def _check():
 			st = status()
 			assert st["tg_galat"] is None and st["menunggu"] >= 0 and st["claude_hari_ini"] >= 1, st
 			assert st["biaya_usd"] is not None, "the default model is priced (HARGA)"
-		for pengguna in ("Guest",):
+		# every role but System Manager: no method, no read or write of the form (leak hunt 2026-11-19)
+		from frappe import client as klien_frappe
+
+		lain =["pemilik@sumedang.test", "operator@sumedang.test", "pertamina@contoh.test", "mor3@contoh.test"]
+		lain += frappe.get_all("Has Role", {"role": "PC BPT", "parenttype": "User"}, pluck="parent", limit=1)
+		for pengguna in ["Guest", *(u for u in lain if frappe.db.exists("User", u))]:
 			frappe.set_user(pengguna)
 			try:
-				for f in (status, tes_kirim, pasang):
+				for f in (
+					status, tes_kirim, pasang,
+					lambda: klien_frappe.get("Setelan Kamera", "Setelan Kamera"),
+					lambda: klien_frappe.get_single_value("Setelan Kamera", "model"),
+					lambda: klien_frappe.set_value("Setelan Kamera", "Setelan Kamera", "batas_harian", "0"),
+				):
 					try:
 						f()
 					except frappe.PermissionError:
 						frappe.clear_messages()
 					else:
-						raise AssertionError(f"{pengguna} ran {f.__name__}")
+						raise AssertionError(f"{pengguna} ran {getattr(f, '__name__', 'a form read or write')}")
 			finally:
 				frappe.set_user("Administrator")
+		frappe.clear_document_cache("Setelan Kamera", "Setelan Kamera")
+		assert not frappe.get_single("Setelan Kamera").batas_harian, "a refused set_value changed the form"
 		with replikasi.konfig_uji(**{**conf, "bpt_mode": "salinan"}):
 			try:
 				status()
