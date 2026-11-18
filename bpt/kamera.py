@@ -105,11 +105,34 @@ def terima(
 	plant_floor, id_kamera, status, no_seri=None, produksi=None, yakin=None, foto=None, no_seri_asli=None
 ):
 	"""One camera inspection: a new retest at `plant_floor` with the camera's read and photo. Idempotent by
-	`id_kamera` (nexio's inspection id): a resend answers `sudah` and changes nothing."""
+	`id_kamera` (nexio's inspection id): a resend answers `sudah` and changes nothing. A doubtful read is held for
+	the second reader (`baca_manual`): photo stored, camera fields blank, `ditahan` 1."""
+	return _terima(
+		plant_floor, id_kamera, status, no_seri, produksi, yakin, foto, no_seri_asli, cadangan=True
+	)
+
+
+def _terima(
+	plant_floor,
+	id_kamera,
+	status,
+	no_seri=None,
+	produksi=None,
+	yakin=None,
+	foto=None,
+	no_seri_asli=None,
+	cadangan=False,
+):
+	"""`terima`'s core. `cadangan`: a real camera read may go to the second reader; `isi_contoh`'s fixed sample
+	reads never do (they are written as nexio gave them)."""
+	from bpt import baca_manual
+
 	frappe.only_for("System Manager")
 	if replikasi.mode() != "tunggal":
 		frappe.throw("Kamera demo hanya di mode tunggal.")
-	if not isinstance(plant_floor, str) or not frappe.db.exists("Plant Floor", peran.BPT | {"name": plant_floor}):
+	if not isinstance(plant_floor, str) or not frappe.db.exists(
+		"Plant Floor", peran.BPT | {"name": plant_floor}
+	):
 		frappe.throw("BPT tidak ada.")
 	if not isinstance(id_kamera, str) or not POLA_ID.fullmatch(id_kamera):
 		frappe.throw("id_kamera tidak valid.")
@@ -143,7 +166,13 @@ def terima(
 	h = retest._simpan(jaga, data, retest._stasiun(plant_floor), {})
 	if h["hasil"] != "baru":
 		return h
-	doc = _pasang(h["nama"], status, no_seri, produksi, yakin, {"content": jpeg} if jpeg else None)
+	berkas = {"content": jpeg} if jpeg else None
+	if cadangan and jpeg and baca_manual.aktif() and baca_manual.ragu(status, no_seri, produksi, yakin):
+		_pasang(h["nama"], None, None, None, yakin, berkas)
+		baca_manual.masuk(h["nama"], plant_floor, status, no_seri, produksi, yakin)
+		utils.publish(plant_floor)
+		return {**h, "cocok": 0, "ditahan": 1}
+	doc = _pasang(h["nama"], status, no_seri, produksi, yakin, berkas)
 	utils.publish(plant_floor)
 	return {**h, "cocok": doc.kamera_cocok}
 
@@ -177,11 +206,24 @@ def _pasang(nama: str, status, no_seri, produksi, yakin, berkas: dict | None, ur
 	return doc
 
 
+# real camera reads (not `isi_contoh`'s samples, not Retest Demo's borrowed photos): baca_manual's spot checks and recap
+ASLI = [
+	["id_mesin", "like", f"{PENGIRIM}:kamera-%"],
+	["id_mesin", "not like", f"{PENGIRIM}:kamera-contoh-%"],
+	["foto_kamera", "like", "/private/files/%"],
+]
+
+
 def contoh_foto() -> list:
-	"""The bridge's latest camera reads with a photo; Retest Demo lends them to its retests (`pinjam_foto`)."""
+	"""The bridge's latest camera reads with a photo; Retest Demo lends them to its retests (`pinjam_foto`). A read
+	still held by the second reader (blank status) is skipped: Retest Demo never lends a blank read."""
 	return frappe.get_all(
 		"Retest Tabung",
-		filters={"id_mesin": ["like", f"{PENGIRIM}:%"], "foto_kamera": ["like", "/private/files/%"]},
+		filters={
+			"id_mesin": ["like", f"{PENGIRIM}:%"],
+			"foto_kamera": ["like", "/private/files/%"],
+			"kamera_status": ["in", ["OK", "NG"]],
+		},
 		fields=["foto_kamera", "kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_yakin"],
 		order_by="creation desc",
 		limit=6,  # the newest only: reads before 2026-11-16 03:40 used nexio's 3-turn setting (three strips per photo)
@@ -249,7 +291,7 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 	for berkas, status, no_seri, produksi, yakin in CONTOH:
 		with open(os.path.join(folder, berkas), "rb") as f:
 			foto = base64.b64encode(f.read()).decode()
-		h = terima(pf, f"contoh-{berkas[0]}", status, no_seri, produksi, yakin, foto, NRP_CONTOH)
+		h = _terima(pf, f"contoh-{berkas[0]}", status, no_seri, produksi, yakin, foto, NRP_CONTOH)
 		hasil.append({"foto": berkas, **h})
 	frappe.db.commit()
 	return hasil

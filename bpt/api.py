@@ -163,7 +163,7 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 			limit=4,
 		),
 		# station 12's camera (bpt/kamera.py): the newest panoramas; the private file URL opens only for who may read
-		# the retest
+		# the retest. No confidence: who read a cylinder (nexio, Claude, the team) is internal (bpt/baca_manual.py)
 		"kamera": frappe.get_all(
 			"Retest Tabung",
 			filters={"plant_floor": pf, "foto_kamera": ["is", "set"]},
@@ -174,7 +174,6 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 				"kamera_status",
 				"kamera_no_seri",
 				"kamera_produksi",
-				"kamera_yakin",
 				"kamera_cocok",
 				"foto_kamera",
 			],

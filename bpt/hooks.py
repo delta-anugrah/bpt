@@ -225,7 +225,16 @@ scheduler_events = {
 	"daily_long": ["bpt.replikasi.cocok.malam"],
 	"weekly_long": ["bpt.replikasi.cocok.penuh"],
 	"cron": {
-		"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal", "bpt.retest_demo.jalan", "bpt.spbe_demo.jalan"],
+		"* * * * *": [
+			"bpt.replikasi.salinan.putaran_terjadwal",
+			"bpt.retest_demo.jalan",
+			"bpt.spbe_demo.jalan",
+			# the camera's second reader: held reads past BATAS become NG (bpt/baca_manual.py; no-op unless configured)
+			"bpt.baca_manual.tutup",
+		],
+		# its spot checks (a few an hour) and the daily recap to the team's Telegram group
+		"0 * * * *": ["bpt.baca_manual.acak"],
+		"0 7 * * *": ["bpt.baca_manual.rekap"],
 		# site PCs that went quiet or pile up: a bell alarm for the System Managers, cloud only (bpt/perangkat.py)
 		"*/5 * * * *": ["bpt.perangkat.alarm"],
 	},

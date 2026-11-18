@@ -1,0 +1,1260 @@
+"""The second reader of station 12's camera (Abel 2026-11-17/18): when nexio-pro-vision's read of a cylinder's NRP
+and production date is doubtful, Claude reads the same panorama; when Claude is unsure too, our team reads it in a
+Telegram group. The retest's camera fields stay blank until one of them settles, or turn NG at `BATAS`. Pertamina
+sees a camera result like any other; who read it lives only in Baca Kamera (internal, never replicated).
+
+Spot checks (a fixed count a day, plus every Claude-settled read during the pilot's watch period) and a daily recap
+measure how often each reader is wrong; a spot check marked wrong is corrected by a reply.
+
+Design: docs/superpowers/specs/2026-11-17-baca-manual-kamera-design.md. Off unless `bpt_telegram_token`,
+`bpt_telegram_grup` and `bpt_telegram_rahasia` are set (reads then behave as before); modes tunggal and sumber
+only. No secret ever goes into a log or an error text: Telegram's URL carries the token, so a request error is logged
+by its type only."""
+
+import base64
+import hashlib
+import hmac
+import html
+import io
+import json
+import random
+import re
+import secrets
+import time
+from datetime import date, timedelta
+
+import frappe
+from frappe.rate_limiter import rate_limit
+from frappe.utils import add_to_date, get_datetime, getdate, now_datetime, today
+
+from bpt import replikasi, utils
+
+DT = "Baca Kamera"
+MODEL = "claude-sonnet-5-5"  # site config bpt_kamera_model overrides (a comparison may pick another)
+YAKIN_MIN = 90.0  # nexio's confidence below this is doubtful (tune from the spot checks)
+TAHUN_MIN = 1990
+BATAS_MENIT = 5  # hold time until NG; bpt_kamera_batas_menit overrides (waiting on Samuel)
+BATAS_HARIAN = 2000  # Claude calls a day; bpt_kamera_batas_harian overrides; past it reads go to Telegram
+ACAK_HARIAN = 20  # spot checks a day; bpt_kamera_acak_harian overrides
+WAKTU_CLAUDE = 20  # s
+TOKEN_JAM = 24  # the panorama link's life
+POTONG, TINDIH = (
+	4,
+	120,
+)  # the panorama cut into 4 overlapping strips, stacked (Telegram's ratio limit, Claude's size)
+COBA_KIRIM = 3
+CONTOH_BALAS = "106-002-170315 10 2017"
+
+POLA_NRP = re.compile(r"\d{3}-\d{3}-\d{6}")
+POLA_PROD = re.compile(r"\s*(?:PROD\s*)?(\d{1,2})\s*[-/. ]?\s*(\d{4})\s*", re.I)
+POLA_BALAS = re.compile(r"\s*(-|\d[\d\s./-]*?\d)\s+(-|(?:PROD\s*)?\d{1,2}\s*[-/. ]?\s*\d{4})\s*", re.I)
+
+PROMPT = """Gambar ini panorama badan tabung LPG 3 kg, dipotong jadi beberapa strip yang ditumpuk dari atas ke \
+bawah (strip berikutnya lanjutan ke kanan, sedikit tumpang tindih). Cari dua tulisan timbul/cetak:
+1. NRP (nomor seri), 12 digit format 3-3-6, contoh 106-002-170315.
+2. Tanggal produksi: "PROD" lalu bulan 2 digit dan tahun 4 digit, contoh PROD 10-2017.
+Jawab HANYA JSON: {"no_seri": "...", "produksi": "..."}.
+Kalau tidak terbaca, isi null. Jangan menebak digit yang tidak terlihat: tulis ? untuk digit yang ragu."""
+
+
+class _Tunggu(Exception):
+	"""Telegram's 429: wait `detik`."""
+
+	def __init__(self, detik: int):
+		self.detik = detik
+
+
+# ---------------------------------------------------------------- config and formats
+
+
+def _conf(kunci: str, bawaan=None):
+	return replikasi.konfig(kunci, bawaan)
+
+
+def aktif() -> bool:
+	"""The Telegram path is configured, in a mode that may write retests (never the on-prem copy)."""
+	return replikasi.mode() in ("tunggal", "sumber") and all(
+		_conf(k) for k in ("bpt_telegram_token", "bpt_telegram_grup", "bpt_telegram_rahasia")
+	)
+
+
+def _angka(nama: str, bawaan: float) -> float:
+	nilai = _conf(nama)
+	if nilai in (None, ""):
+		return bawaan
+	try:
+		return float(nilai)  # 0 is a real value (bpt_kamera_batas_harian 0: Claude off)
+	except TypeError, ValueError:
+		return bawaan
+
+
+def normal_nrp(s) -> str | None:
+	"""12 digits, any separators, as 3-3-6; anything else (a `?`, 11 digits) is None."""
+	if not isinstance(s, str) or "?" in s:
+		return None
+	d = re.sub(r"[\s./-]", "", s)
+	return f"{d[:3]}-{d[3:6]}-{d[6:]}" if re.fullmatch(r"\d{12}", d) else None
+
+
+def normal_prod(s) -> str | None:
+	"""`PROD MM-YYYY` for a month 01-12 and a year from TAHUN_MIN to this year, else None."""
+	if not isinstance(s, str) or "?" in s:
+		return None
+	m = POLA_PROD.fullmatch(s)
+	if not m:
+		return None
+	bulan, tahun = int(m[1]), int(m[2])
+	if not 1 <= bulan <= 12 or not TAHUN_MIN <= tahun <= date.today().year:
+		return None
+	return f"PROD {bulan:02d}-{tahun}"
+
+
+def ragu(status, no_seri, produksi, yakin) -> bool:
+	"""nexio's read is doubtful: NG, no or low confidence, or a value that doesn't pass the format."""
+	try:
+		yakin = float(yakin)
+	except TypeError, ValueError:
+		return True
+	return (
+		status != "OK"
+		or yakin < _angka("bpt_kamera_yakin_min", YAKIN_MIN)
+		or not normal_nrp(no_seri)
+		or not normal_prod(produksi)
+	)
+
+
+def urai(teks) -> tuple[str, str] | None:
+	"""A team reply: (nrp or "-", production or "-"), normalised; None when it doesn't parse."""
+	m = POLA_BALAS.fullmatch(teks or "")
+	if not m:
+		return None
+	nrp = "-" if m[1] == "-" else normal_nrp(m[1])
+	prod = "-" if m[2] == "-" else normal_prod(m[2])
+	return (nrp, prod) if nrp and prod else None
+
+
+# ---------------------------------------------------------------- the hold
+
+
+def _ubah(nama: str, **nilai) -> None:
+	frappe.flags.bpt_baca_kamera = True
+	try:
+		doc = frappe.get_doc(DT, nama)
+		doc.update(nilai)
+		doc.save(ignore_permissions=True)
+	finally:
+		frappe.flags.bpt_baca_kamera = False
+
+
+def _baru(**nilai) -> str:
+	frappe.flags.bpt_baca_kamera = True
+	try:
+		return frappe.get_doc({"doctype": DT, **nilai}).insert(ignore_permissions=True).name
+	finally:
+		frappe.flags.bpt_baca_kamera = False
+
+
+def masuk(nama: str, plant_floor: str, status, no_seri, produksi, yakin) -> str:
+	"""A doubtful read on retest `nama` (its photo attached, camera fields blank): the Baca Kamera row, and the
+	Claude job after the commit. Returns the row's name."""
+	row = _baru(
+		retest=nama,
+		plant_floor=plant_floor,
+		jenis="Ragu",
+		status="Menunggu",
+		ai_status=status,
+		ai_no_seri=no_seri,
+		ai_produksi=produksi,
+		ai_yakin=yakin,
+	)
+	frappe.enqueue("bpt.baca_manual.baca", row=row, queue="default", enqueue_after_commit=True)
+	return row
+
+
+def selesai(row: str, status: str, hasil: str, no_seri, produksi, penjawab=None, penjawab_id=None) -> bool:
+	"""Settle a held read once: the row locked, still Menunggu; the retest's camera fields written. False when
+	someone (or `tutup`) settled it first."""
+	from bpt import kamera
+
+	r = frappe.db.get_value(
+		DT, row, ["status", "retest", "plant_floor", "ai_yakin"], as_dict=True, for_update=True
+	)
+	if not r or r.status != "Menunggu":
+		return False
+	kamera._pasang(r.retest, hasil, no_seri, produksi, r.ai_yakin, None)
+	_ubah(
+		row,
+		status=status,
+		hasil=hasil,
+		no_seri=no_seri,
+		produksi=produksi,
+		penjawab=penjawab,
+		penjawab_id=penjawab_id,
+		waktu_jawab=now_datetime(),
+	)
+	utils.publish(r.plant_floor)
+	return True
+
+
+def _koreksi(row: str, nrp: str, prod: str, ai: dict, penjawab, penjawab_id) -> None:
+	"""A spot check marked wrong, corrected by a reply: the one path that rewrites a written read."""
+	from bpt import kamera
+
+	r = frappe.db.get_value(DT, row, ["retest", "plant_floor", "ai_yakin"], as_dict=True)
+	hasil = "NG" if "-" in (nrp, prod) else "OK"
+	nrp = ai["no_seri"] if nrp == "-" else nrp
+	prod = ai["produksi"] if prod == "-" else prod
+	kamera._pasang(r.retest, hasil, nrp, prod, r.ai_yakin, None)
+	_ubah(
+		row,
+		cek="Dikoreksi",
+		hasil=hasil,
+		no_seri=nrp,
+		produksi=prod,
+		penjawab=penjawab,
+		penjawab_id=penjawab_id,
+		waktu_jawab=now_datetime(),
+	)
+	utils.publish(r.plant_floor)
+
+
+# ---------------------------------------------------------------- Claude
+
+
+def tumpuk(jpeg: bytes) -> bytes:
+	"""The panorama cut into POTONG strips with TINDIH px overlap, stacked top to bottom (about 1090 x 400)."""
+	from PIL import Image
+
+	img = Image.open(io.BytesIO(jpeg)).convert("RGB")
+	w, h = img.size
+	lebar = max(1, (w + TINDIH * (POTONG - 1)) // POTONG)
+	hasil = Image.new("RGB", (lebar, h * POTONG), "white")
+	for i in range(POTONG):
+		x = max(0, min(i * (lebar - TINDIH), w - lebar))
+		hasil.paste(img.crop((x, 0, x + lebar, h)), (0, i * h))
+	keluar = io.BytesIO()
+	hasil.save(keluar, "JPEG", quality=90)
+	return keluar.getvalue()
+
+
+def _claude(gambar: bytes) -> dict:
+	"""Claude's read of the stacked image: {no_seri, produksi, masuk, keluar}; raises on any failure."""
+	import anthropic
+
+	klien = anthropic.Anthropic(api_key=_conf("bpt_kamera_kunci"), timeout=WAKTU_CLAUDE, max_retries=1)
+	r = klien.messages.create(
+		model=_conf("bpt_kamera_model") or MODEL,
+		max_tokens=4000,  # the model thinks before it answers (test 2026-11-18: 400 left the answer empty)
+		messages=[
+			{
+				"role": "user",
+				"content": [
+					{
+						"type": "image",
+						"source": {
+							"type": "base64",
+							"media_type": "image/jpeg",
+							"data": base64.b64encode(gambar).decode(),
+						},
+					},
+					{"type": "text", "text": PROMPT},
+				],
+			}
+		],
+	)
+	teks = "".join(b.text for b in r.content if b.type == "text").strip()
+	teks = re.sub(r"^```(?:json)?\s*|\s*```$", "", teks)
+	data = json.loads(teks)
+	if not isinstance(data, dict):
+		raise ValueError("bukan objek")
+	return {
+		"no_seri": data.get("no_seri") if isinstance(data.get("no_seri"), str) else None,
+		"produksi": data.get("produksi") if isinstance(data.get("produksi"), str) else None,
+		"masuk": r.usage.input_tokens,
+		"keluar": r.usage.output_tokens,
+	}
+
+
+def _sisa_claude() -> bool:
+	"""Under today's cap of Claude calls (counted from the rows, so a restart can't reset it)."""
+	dipakai = frappe.db.count(DT, {"creation": [">=", today()], "claude_token_masuk": [">", 0]})
+	return dipakai < _angka("bpt_kamera_batas_harian", BATAS_HARIAN)
+
+
+def _foto(retest: str) -> bytes:
+	url = frappe.db.get_value("Retest Tabung", retest, "foto_kamera")
+	return frappe.get_doc("File", {"file_url": url, "attached_to_name": retest}).get_content()
+
+
+def baca(row: str) -> None:
+	"""Job: Claude reads a held panorama; an answer that passes the format with no `?` settles it, anything else
+	(no key, the cap, an error, a timeout, bad JSON, a `?`) goes to Telegram. Never raises."""
+	try:
+		r = frappe.db.get_value(DT, row, ["status", "retest"], as_dict=True)
+		if not r or r.status != "Menunggu":
+			return
+		c = None
+		if _conf("bpt_kamera_kunci") and _sisa_claude():
+			try:
+				c = _claude(tumpuk(_foto(r.retest)))
+			except Exception as e:
+				# the type only: an SDK error's text may echo request details
+				frappe.log_error("BPT: baca kamera Claude", type(e).__name__)
+		if c:
+			_ubah(
+				row,
+				claude_no_seri=(c["no_seri"] or "")[:140],
+				claude_produksi=(c["produksi"] or "")[:140],
+				claude_token_masuk=c["masuk"],
+				claude_token_keluar=c["keluar"],
+			)
+			nrp, prod = normal_nrp(c["no_seri"]), normal_prod(c["produksi"])
+			if nrp and prod and selesai(row, "Dibaca Claude", "OK", nrp, prod):
+				frappe.db.commit()
+				if awasi():
+					kirim(row, cek=True)
+				return
+		frappe.db.commit()
+		kirim(row)
+	except Exception:
+		frappe.db.rollback()
+		frappe.log_error("BPT: baca kamera")
+		try:
+			kirim(row)
+		except Exception:
+			frappe.log_error("BPT: baca kamera kirim")
+
+
+# ---------------------------------------------------------------- Telegram
+
+
+def _tg(metode: str, berkas: dict | None = None, **data) -> dict:
+	"""One Bot API call. Raises _Tunggu on 429 and RuntimeError (no URL, so no token) on any other failure."""
+	import requests
+
+	url = f"https://api.telegram.org/bot{_conf('bpt_telegram_token')}/{metode}"
+	try:
+		if berkas:
+			isi = {k: json.dumps(v) if isinstance(v, dict | list) else v for k, v in data.items()}
+			r = requests.post(url, data=isi, files=berkas, timeout=20)
+		else:
+			# getUpdates long-polls for `timeout` seconds (dengar)
+			r = requests.post(url, json=data, timeout=20 + int(data.get("timeout") or 0))
+	except requests.RequestException as e:
+		raise RuntimeError(f"telegram {metode}: {type(e).__name__}") from None
+	try:
+		j = r.json()
+	except ValueError:
+		j = {}
+	if r.status_code == 429:
+		raise _Tunggu(int((j.get("parameters") or {}).get("retry_after") or 5))
+	if not j.get("ok"):
+		raise RuntimeError(f"telegram {metode}: {r.status_code} {str(j.get('description'))[:120]}")
+	return j.get("result") or {}
+
+
+def _tg_ulang(metode: str, berkas: dict | None = None, **data) -> dict:
+	for coba in range(COBA_KIRIM):
+		try:
+			return _tg(metode, berkas, **data)
+		except _Tunggu as t:
+			if coba == COBA_KIRIM - 1:
+				raise RuntimeError(f"telegram {metode}: 429") from None
+			time.sleep(min(t.detik, 60))
+	return {}
+
+
+def _url_panorama(token: str) -> str:
+	return f"{frappe.utils.get_url()}/api/method/bpt.baca_manual.panorama?t={token}"
+
+
+def _isi(x) -> str:
+	return html.escape(str(x)) if x not in (None, "") else "-"
+
+
+def _keterangan(r, cek: bool, token: str) -> str:
+	baris = [f"<b>{'Cek acak' if cek else 'Baca NRP + tanggal produksi'}</b> · {_isi(r.name)}"]
+	baris.append(f"nexio: {_isi(r.ai_no_seri)} · {_isi(r.ai_produksi)} ({_isi(r.ai_status)})")
+	if r.claude_no_seri or r.claude_produksi:
+		baris.append(f"Claude: {_isi(r.claude_no_seri)} · {_isi(r.claude_produksi)}")
+	if cek:
+		baris.append(f"Tercatat: {_isi(r.no_seri)} · {_isi(r.produksi)} ({_isi(r.hasil)})")
+	baris.append(f'<a href="{html.escape(_url_panorama(token))}">Panorama penuh</a> (24 jam)')
+	if cek:
+		baris.append("Salah? Tekan Salah lalu balas foto ini dengan angka yang benar.")
+	else:
+		baris.append(
+			f"Balas foto ini: <code>{CONTOH_BALAS}</code>. Bagian yang tidak terbaca tulis <code>-</code>."
+		)
+	return "\n".join(baris)
+
+
+def _tombol(r, cek: bool) -> dict:
+	if cek:
+		baris = [
+			[
+				{"text": "Benar", "callback_data": f"y:{r.name}"},
+				{"text": "Salah", "callback_data": f"n:{r.name}"},
+			]
+		]
+	else:
+		baris = [[{"text": "Tidak terbaca", "callback_data": f"t:{r.name}"}]]
+		if normal_nrp(r.ai_no_seri) and normal_prod(r.ai_produksi):
+			baris[0].insert(0, {"text": "AI benar", "callback_data": f"b:{r.name}"})
+	return {"inline_keyboard": baris}
+
+
+def kirim(row: str, cek: bool = False) -> None:
+	"""Send a row's stacked panorama to the group, with its caption, buttons and a 24-hour panorama link. A held
+	read (Menunggu) or a spot check (`cek`). Commits."""
+	if not aktif():
+		return
+	r = frappe.get_doc(DT, row)
+	if r.pesan_id or (not cek and r.status != "Menunggu"):
+		return
+	token = secrets.token_urlsafe(32)
+	_ubah(
+		row,
+		token_hash=_hash(token),
+		token_habis=add_to_date(now_datetime(), hours=TOKEN_JAM),
+		**({"cek": "Menunggu"} if cek else {}),
+	)
+	frappe.db.commit()
+	pesan = _tg_ulang(
+		"sendPhoto",
+		{"photo": ("panorama.jpg", tumpuk(_foto(r.retest)), "image/jpeg")},
+		chat_id=_conf("bpt_telegram_grup"),
+		caption=_keterangan(r, cek, token),
+		parse_mode="HTML",
+		reply_markup=_tombol(r, cek),
+	)
+	_ubah(row, pesan_id=str(pesan.get("message_id") or ""), waktu_kirim=now_datetime())
+	frappe.db.commit()
+
+
+def _umumkan(row: str, teks: str) -> None:
+	"""The caption after a row is settled: who and what, buttons removed. Never raises (the write is already in)."""
+	pesan = frappe.db.get_value(DT, row, "pesan_id")
+	if not pesan:
+		return
+	try:
+		_tg(
+			"editMessageCaption",
+			chat_id=_conf("bpt_telegram_grup"),
+			message_id=int(pesan),
+			caption=teks,
+			reply_markup={"inline_keyboard": []},
+		)
+	except Exception as e:
+		frappe.log_error("BPT: baca kamera umumkan", type(e).__name__)
+
+
+def _jawab(teks: str, chat=None, balas=None, callback=None) -> None:
+	try:
+		if callback:
+			_tg("answerCallbackQuery", callback_query_id=callback, text=teks)
+		else:
+			_tg("sendMessage", chat_id=chat, text=teks, reply_to_message_id=balas)
+	except Exception as e:
+		frappe.log_error("BPT: baca kamera jawab", type(e).__name__)
+
+
+def _hash(token: str) -> str:
+	return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _orang(u: dict) -> tuple[str, str]:
+	nama = " ".join(x for x in (u.get("first_name"), u.get("last_name")) if isinstance(x, str)).strip()
+	if isinstance(u.get("username"), str):
+		nama = f"{nama} (@{u['username']})".strip()
+	return (nama or "?")[:140], str(u.get("id") or "")[:40]
+
+
+def _baris_pesan(pesan_id) -> dict | None:
+	if not isinstance(pesan_id, int):
+		return None
+	return frappe.db.get_value(
+		DT,
+		{"pesan_id": str(pesan_id)},
+		["name", "jenis", "status", "cek", "ai_status", "ai_no_seri", "ai_produksi"],
+		as_dict=True,
+	)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def telegram():
+	"""Telegram's webhook. Refused (403) without the secret header; acts only on the team group's button taps and
+	replies to the bot's own photos; anything else is 200 and ignored, so Telegram never retries it."""
+	kode = proses(
+		frappe.get_request_header("X-Telegram-Bot-Api-Secret-Token") or "",
+		frappe.request.get_data(as_text=True) if frappe.request else "",
+	)
+	frappe.local.response.http_status_code = kode
+	return {"ok": kode == 200}
+
+
+def proses(rahasia: str, badan: str) -> int:
+	"""The webhook's core (the self-check calls it without HTTP): the HTTP status to answer."""
+	if not aktif():
+		return 200
+	if not hmac.compare_digest(rahasia.encode(), str(_conf("bpt_telegram_rahasia")).encode()):
+		return 403
+	try:
+		upd = json.loads(badan or "{}")
+	except ValueError:
+		return 200
+	if not isinstance(upd, dict):
+		return 200
+	grup = str(_conf("bpt_telegram_grup"))
+	pengguna = frappe.session.user
+	# the writes below are the system's (ignore_permissions); the team is not a User
+	frappe.set_user("Administrator")
+	try:
+		if isinstance(upd.get("callback_query"), dict):
+			_tombol_ditekan(upd["callback_query"], grup)
+		elif isinstance(upd.get("message"), dict):
+			_balasan(upd["message"], grup)
+	finally:
+		frappe.set_user(pengguna)
+	return 200
+
+
+def _tombol_ditekan(q: dict, grup: str) -> None:
+	pesan = q.get("message") or {}
+	if str((pesan.get("chat") or {}).get("id")) != grup or not isinstance(q.get("data"), str):
+		return
+	aksi, _, nama = q["data"].partition(":")
+	r = _baris_pesan(pesan.get("message_id"))
+	if not r or r.name != nama or aksi not in ("b", "t", "y", "n"):
+		return
+	orang, oid = _orang(q.get("from") or {})
+	if aksi in ("b", "t"):
+		if aksi == "b" and not (normal_nrp(r.ai_no_seri) and normal_prod(r.ai_produksi)):
+			return
+		if aksi == "b":
+			ok = selesai(
+				r.name, "AI Benar", "OK", normal_nrp(r.ai_no_seri), normal_prod(r.ai_produksi), orang, oid
+			)
+		else:
+			ok = selesai(r.name, "Tidak Terbaca", "NG", r.ai_no_seri, r.ai_produksi, orang, oid)
+		frappe.db.commit()
+		if not ok:
+			return _jawab(_sudah(r.name), callback=q.get("id"))
+		_jawab("Tercatat.", callback=q.get("id"))
+		return _umumkan(r.name, _ringkas(r.name, orang))
+	# a spot check
+	if r.cek not in ("Menunggu", "Salah"):
+		return _jawab("Sudah dicek.", callback=q.get("id"))
+	if aksi == "y":
+		_ubah(r.name, cek="Benar", penjawab=orang, penjawab_id=oid, waktu_jawab=now_datetime())
+		frappe.db.commit()
+		_jawab("Tercatat benar.", callback=q.get("id"))
+		return _umumkan(r.name, _ringkas(r.name, orang))
+	_ubah(r.name, cek="Salah", penjawab=orang, penjawab_id=oid)
+	frappe.db.commit()
+	_jawab("Balas foto ini dengan angka yang benar.", callback=q.get("id"))
+
+
+def _balasan(m: dict, grup: str) -> None:
+	if str((m.get("chat") or {}).get("id")) != grup or not isinstance(m.get("reply_to_message"), dict):
+		return
+	r = _baris_pesan(m["reply_to_message"].get("message_id"))
+	if not r:
+		return
+	orang, oid = _orang(m.get("from") or {})
+	balas = dict(chat=grup, balas=m.get("message_id"))
+	koreksi = r.cek in ("Menunggu", "Salah")
+	if not koreksi and (r.jenis != "Ragu" or r.status != "Menunggu"):
+		return _jawab(_sudah(r.name), **balas)
+	hasil = urai(m.get("text") if isinstance(m.get("text"), str) else "")
+	if not hasil:
+		return _jawab(f"Format salah, contoh: {CONTOH_BALAS} (bagian tak terbaca: -)", **balas)
+	nrp, prod = hasil
+	ai = {"no_seri": r.ai_no_seri, "produksi": r.ai_produksi}
+	if koreksi:
+		_koreksi(r.name, nrp, prod, ai, orang, oid)
+		frappe.db.commit()
+		_jawab("Koreksi tercatat.", **balas)
+		return _umumkan(r.name, _ringkas(r.name, orang))
+	if "-" in (nrp, prod):
+		ok = selesai(
+			r.name,
+			"Dibaca Tim",
+			"NG",
+			ai["no_seri"] if nrp == "-" else nrp,
+			ai["produksi"] if prod == "-" else prod,
+			orang,
+			oid,
+		)
+	else:
+		ok = selesai(r.name, "Dibaca Tim", "OK", nrp, prod, orang, oid)
+	frappe.db.commit()
+	if not ok:
+		return _jawab(_sudah(r.name), **balas)
+	_jawab("Tercatat.", **balas)
+	_umumkan(r.name, _ringkas(r.name, orang))
+
+
+def _sudah(row: str) -> str:
+	return (
+		"Sudah lewat batas." if frappe.db.get_value(DT, row, "status") == "Lewat Batas" else "Sudah dijawab."
+	)
+
+
+def _ringkas(row: str, orang=None) -> str:
+	r = frappe.db.get_value(DT, row, ["status", "cek", "hasil", "no_seri", "produksi"], as_dict=True)
+	tanda = "⏰" if r.status == "Lewat Batas" else "✅"
+	label = r.cek if r.cek and r.cek != "Menunggu" else r.status
+	siapa = f" · {orang}" if orang else ""
+	return f"{tanda} {row} · {label}{siapa}\n{r.no_seri or '-'} · {r.produksi or '-'} ({r.hasil or '-'})"
+
+
+# ---------------------------------------------------------------- crons
+
+
+def tutup() -> None:
+	"""Cron every minute: held reads older than BATAS become nexio's read with NG."""
+	if not aktif():
+		return
+	batas = add_to_date(now_datetime(), minutes=-_angka("bpt_kamera_batas_menit", BATAS_MENIT))
+	for r in frappe.get_all(
+		DT,
+		filters={"jenis": "Ragu", "status": "Menunggu", "creation": ["<", batas]},
+		fields=["name", "ai_no_seri", "ai_produksi"],
+		limit=200,
+	):
+		try:
+			ok = selesai(r.name, "Lewat Batas", "NG", r.ai_no_seri, r.ai_produksi)
+			frappe.db.commit()
+			if ok:
+				_umumkan(r.name, _ringkas(r.name) + "\nLewat batas, dicatat NG.")
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error("BPT: baca kamera tutup")
+
+
+def awasi() -> bool:
+	"""The pilot's watch period: every Claude-settled read is also sent as a spot check."""
+	sampai = _conf("bpt_kamera_awasi_sampai")
+	try:
+		return bool(sampai) and getdate(sampai) >= getdate(today())
+	except Exception:
+		return False
+
+
+def _kandidat_acak(sejak) -> list:
+	"""Real camera reads settled by nexio since `sejak` with no Baca Kamera row (sample reads excluded)."""
+	from bpt import kamera
+
+	sudah = frappe.get_all(DT, filters={"creation": [">=", add_to_date(sejak, days=-1)]}, pluck="retest")
+	return [
+		n
+		for n in frappe.get_all(
+			"Retest Tabung",
+			filters=[*kamera.ASLI, ["creation", ">=", sejak], ["kamera_status", "=", "OK"]],
+			pluck="name",
+			limit=500,
+		)
+		if n not in sudah
+	]
+
+
+def acak() -> None:
+	"""Cron every hour: about ACAK_HARIAN / 24 random nexio-settled reads of the last hour as spot checks
+	(Claude-settled ones are sent by `baca` during the watch period)."""
+	if not aktif():
+		return
+	target = _angka("bpt_kamera_acak_harian", ACAK_HARIAN)
+	jumlah = int(target // 24) + (1 if random.random() < (target % 24) / 24 else 0)
+	calon = _kandidat_acak(add_to_date(now_datetime(), hours=-1))
+	for nama in random.sample(calon, min(jumlah, len(calon))):
+		try:
+			d = frappe.db.get_value(
+				"Retest Tabung",
+				nama,
+				["plant_floor", "kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_yakin"],
+				as_dict=True,
+			)
+			row = _baru(
+				retest=nama,
+				plant_floor=d.plant_floor,
+				jenis="Cek Acak",
+				status="Dibaca nexio",
+				ai_status=d.kamera_status,
+				ai_no_seri=d.kamera_no_seri,
+				ai_produksi=d.kamera_produksi,
+				ai_yakin=d.kamera_yakin,
+				hasil=d.kamera_status,
+				no_seri=d.kamera_no_seri,
+				produksi=d.kamera_produksi,
+			)
+			frappe.db.commit()
+			kirim(row, cek=True)
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error("BPT: baca kamera acak")
+
+
+def teks_rekap(hari: date) -> str:
+	from bpt import kamera
+
+	awal, akhir = f"{hari} 00:00:00", f"{hari} 23:59:59.999999"
+	rows = frappe.get_all(
+		DT,
+		filters={"creation": ["between", [awal, akhir]]},
+		fields=["jenis", "status", "cek", "claude_token_masuk", "claude_token_keluar"],
+	)
+	semua = len(
+		frappe.get_all(
+			"Retest Tabung", filters=[*kamera.ASLI, ["creation", "between", [awal, akhir]]], pluck="name"
+		)
+	)
+	ragu_ = [r for r in rows if r.jenis == "Ragu"]
+	hitung = lambda s: sum(1 for r in ragu_ if r.status == s)  # noqa: E731
+	tim = hitung("AI Benar") + hitung("Dibaca Tim") + hitung("Tidak Terbaca")
+	cek = [r for r in rows if r.cek in ("Benar", "Dikoreksi")]
+	salah = sum(1 for r in cek if r.cek == "Dikoreksi")
+	masuk = sum(r.claude_token_masuk or 0 for r in rows)
+	keluar = sum(r.claude_token_keluar or 0 for r in rows)
+	return "\n".join(
+		[
+			f"Rekap kamera {hari.strftime('%d-%m-%Y')}",
+			f"Foto kamera: {semua}",
+			f"Dibaca nexio langsung: {max(0, semua - len(ragu_))}",
+			f"Ragu: {len(ragu_)} (Claude {hitung('Dibaca Claude')}, tim {tim}, lewat batas {hitung('Lewat Batas')}, "
+			f"menunggu {hitung('Menunggu')})",
+			f"Cek acak dijawab: {len(cek)} (salah {salah})",
+			f"Token Claude: {masuk:,} masuk, {keluar:,} keluar".replace(",", "."),
+		]
+	)
+
+
+def rekap() -> None:
+	"""Cron 07:00: yesterday's recap to the group."""
+	if not aktif():
+		return
+	try:
+		_tg_ulang(
+			"sendMessage",
+			chat_id=_conf("bpt_telegram_grup"),
+			text=teks_rekap(getdate(today()) - timedelta(days=1)),
+		)
+	except Exception as e:
+		frappe.log_error("BPT: baca kamera rekap", type(e).__name__)
+
+
+# ---------------------------------------------------------------- the panorama page
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=30, seconds=60)
+def panorama(t=None):
+	"""The full panorama behind a 24-hour token: the image alone, no BPT, NRP or other data."""
+	from werkzeug.wrappers import Response
+
+	kode, isi = halaman(t)
+	if kode != 200:
+		return Response("Tidak ditemukan.", status=404, mimetype="text/plain")
+	return Response(
+		isi,
+		mimetype="text/html",
+		headers={
+			"Cache-Control": "no-store",
+			"Referrer-Policy": "no-referrer",
+			"X-Robots-Tag": "noindex",
+			"Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+		},
+	)
+
+
+def halaman(t) -> tuple[int, str]:
+	"""The panorama page's core: (200, html) for a valid, unexpired token, else (404, "")."""
+	if not isinstance(t, str) or not 20 <= len(t) <= 100:
+		return 404, ""
+	r = frappe.db.get_value(DT, {"token_hash": _hash(t)}, ["retest", "token_habis"], as_dict=True)
+	if not r or not r.token_habis or get_datetime(r.token_habis) < now_datetime():
+		return 404, ""
+	try:
+		gambar = base64.b64encode(_foto(r.retest)).decode()
+	except Exception:
+		return 404, ""
+	return 200, (
+		'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+		"<title>Panorama</title><style>html,body{margin:0;height:100%;background:#111}"
+		"div{height:100%;overflow-x:auto;display:flex;align-items:center}img{height:96vh;display:block}</style>"
+		f'<div><img alt="Panorama tabung" src="data:image/jpeg;base64,{gambar}"></div>'
+	)
+
+
+# ---------------------------------------------------------------- bench helpers
+
+
+def _siapkan_rahasia() -> None:
+	"""The webhook's secret is ours to make, never typed by a person: made once, kept in site config."""
+	if replikasi.mode() not in ("tunggal", "sumber"):
+		frappe.throw("Hanya di mode tunggal atau cloud (sumber).")
+	if not (_conf("bpt_telegram_token") and _conf("bpt_telegram_grup")):
+		frappe.throw("Isi dulu bpt_telegram_token dan bpt_telegram_grup (make api-key).")
+	if not _conf("bpt_telegram_rahasia"):
+		from frappe.installer import update_site_config
+
+		update_site_config("bpt_telegram_rahasia", secrets.token_urlsafe(32))
+		frappe.local.conf.bpt_telegram_rahasia = frappe.get_site_config().get("bpt_telegram_rahasia")
+
+
+def pasang_webhook() -> str:
+	"""bench --site <site> execute bpt.baca_manual.pasang_webhook: registers this site's public URL with Telegram (on a
+	server reachable over HTTPS). Makes the webhook secret if missing. Never whitelisted."""
+	_siapkan_rahasia()
+	_tg(
+		"setWebhook",
+		url=f"{frappe.utils.get_url()}/api/method/bpt.baca_manual.telegram",
+		secret_token=_conf("bpt_telegram_rahasia"),
+		allowed_updates=["message", "callback_query"],
+		drop_pending_updates=True,
+	)
+	return f"Webhook terpasang: {frappe.utils.get_url()}"
+
+
+def uji_grup() -> str:
+	"""bench --site <site> execute bpt.baca_manual.uji_grup: one test message to the group (bot and group id work)."""
+	_siapkan_rahasia()
+	_tg("sendMessage", chat_id=_conf("bpt_telegram_grup"), text="Bot kamera BPT tersambung.")
+	return "Terkirim. Cek grupnya."
+
+
+def dengar(menit: int = 10) -> str:
+	"""bench --site <site> execute bpt.baca_manual.dengar --kwargs "{'menit': 10}": a laptop has no public HTTPS
+	URL for the webhook, so this pulls the group's taps and replies (getUpdates) for `menit` minutes and handles them
+	exactly as the webhook would. Removes a registered webhook first (Telegram allows one or the other). Dev only."""
+	_siapkan_rahasia()
+	_tg("deleteWebhook", drop_pending_updates=False)
+	grup, akhir, offset, n = str(_conf("bpt_telegram_grup")), time.time() + 60 * int(menit), None, 0
+	print(f"Mendengar grup {menit} menit (Ctrl+C untuk berhenti)...")
+	while time.time() < akhir:
+		try:
+			upd = _tg("getUpdates", timeout=25, offset=offset, allowed_updates=["message", "callback_query"])
+		except _Tunggu as t:
+			time.sleep(t.detik)
+			continue
+		for u in upd if isinstance(upd, list) else []:
+			offset = u["update_id"] + 1
+			frappe.set_user("Administrator")
+			if isinstance(u.get("callback_query"), dict):
+				_tombol_ditekan(u["callback_query"], grup)
+			elif isinstance(u.get("message"), dict):
+				_balasan(u["message"], grup)
+			frappe.db.commit()
+			n += 1
+		# the crons a running bench would run: BATAS
+		tutup()
+		frappe.db.commit()
+	return f"Selesai: {n} pesan diproses."
+
+
+def uji_ragu(nomor: int = 2, plant_floor: str | None = None) -> dict:
+	"""bench --site <site> execute bpt.baca_manual.uji_ragu --kwargs "{'nomor': 2}": one doubtful camera read from
+	sample photo `nomor` (bpt/kamera_contoh/, nexio's own read of it) at a sample BPT, through the real path: held,
+	Claude, then the group. Mode tunggal (the demo path `kamera.terima`); commits a sample retest."""
+	import os
+
+	from bpt import kamera
+
+	berkas, status, no_seri, produksi, yakin = kamera.CONTOH[int(nomor) - 1]
+	pf = plant_floor or frappe.db.get_value("Plant Floor", {"bpt_data_contoh": 1, "bpt_jenis": "BPT"}, "name")
+	if not pf or not frappe.db.get_value("Plant Floor", pf, "bpt_data_contoh"):
+		frappe.throw("Hanya untuk BPT contoh: jalankan bpt.setup.seed_demo dulu.")
+	if not ragu(status, no_seri, produksi, yakin):
+		status, yakin = (
+			"NG",
+			50,
+		)  # a sample nexio read well (1, 3, 5) is made doubtful so the test reaches the group
+	with open(os.path.join(os.path.dirname(kamera.__file__), "kamera_contoh", berkas), "rb") as f:
+		foto = base64.b64encode(f.read()).decode()
+	frappe.set_user("Administrator")
+	h = kamera._terima(
+		pf,
+		f"uji-{frappe.generate_hash(length=8)}",
+		status,
+		no_seri,
+		produksi,
+		yakin,
+		foto,
+		None,
+		cadangan=True,
+	)
+	frappe.db.commit()
+	return h
+
+
+# ---------------------------------------------------------------- self-check
+
+
+def _check():
+	"""bench --site <site> execute bpt.baca_manual._check: the doubt rule, formats, the hold, Claude accept/refuse
+	(faked), the fallback to Telegram (faked: no network), the webhook's refusals, first answer wins, BATAS, the
+	panorama token, spot checks with a correction, the recap, and that sample reads never enter; rolled back.
+	Needs a sample BPT (bpt.setup.seed_demo). Runs on tunggal and sumber sites (mode faked to tunggal)."""
+	import requests
+	from PIL import Image
+
+	from bpt import kamera
+	from bpt.replikasi import skema
+
+	frappe.set_user("Administrator")
+	# formats (Abel 2026-11-18: NRP 3-3-6, production 2-digit month and 4-digit year)
+	assert normal_nrp("106 002 170315") == "106-002-170315" and normal_nrp("106-002-17031?") is None
+	assert normal_nrp("106002-17031") is None and normal_nrp("16942911") is None
+	for teks in ("PROD 10-2017", "PROD10-2017", "PROD 10 -2017", "10 2017", "prod 3/2019"):
+		assert normal_prod(teks), teks
+	for teks in (
+		"106002-17031",
+		"16942911",
+		"PROD 13-2017",
+		"PROD 10-1989",
+		f"PROD 01-{date.today().year + 1}",
+	):
+		assert normal_prod(teks) is None, teks
+	assert urai("106-002-170315 10 2017") == ("106-002-170315", "PROD 10-2017")
+	assert urai("106 002 170315 PROD 10-2017") == ("106-002-170315", "PROD 10-2017")
+	assert urai("106-002-170315 -") == ("106-002-170315", "-") and urai("- 10 2017") == ("-", "PROD 10-2017")
+	assert urai("halo") is None and urai("106-002-17031 10 2017") is None and urai("") is None
+	# the five sample reads: 2 and 4 doubtful; 5 is wrong but confident and well-formed (the spot checks' job)
+	assert [ragu(st, ns, pr, yk) for _, st, ns, pr, yk in kamera.CONTOH] == [False, True, False, True, False]
+	assert ragu("OK", "106-002-170315", "PROD 10-2017", None), "no confidence is doubtful"
+	assert ragu("OK", "106-002-170315", "PROD 10-2017", 50), "low confidence is doubtful"
+	# never replicated, never readable by anyone but a System Manager, never written outside this module
+	assert DT not in skema.REPLIKA and "kamera_yakin" in skema.REPLIKA["Retest Tabung"]["tidak"]
+	assert {p.role for p in frappe.get_meta(DT).permissions} == {"System Manager"}
+	meta = frappe.get_meta("Retest Tabung")
+	assert meta.get_field("kamera_no_seri").label == "No. Seri (Kamera)", "run bench migrate"
+	assert meta.get_field("kamera_yakin").hidden and meta.get_field("kamera_yakin").permlevel == 1
+
+	pf = frappe.db.get_value("Plant Floor", {"bpt_data_contoh": 1, "bpt_jenis": "BPT"}, "name")
+	assert pf, "run bpt.setup.seed_demo first"
+	buf = io.BytesIO()
+	Image.new("RGB", (4000, 100), (120, 160, 40)).save(buf, "JPEG")
+	assert Image.open(io.BytesIO(tumpuk(buf.getvalue()))).size == (1090, 400)
+
+	kirim_tg, antre, claude_jawab = [], [], {}
+	nomor = iter(range(5000, 6000))
+
+	def tg_palsu(metode, berkas=None, **data):
+		kirim_tg.append((metode, data))
+		return {"message_id": next(nomor)} if metode == "sendPhoto" else {}
+
+	def claude_palsu(gambar):
+		if isinstance(claude_jawab.get("x"), Exception):
+			raise claude_jawab["x"]
+		return {**claude_jawab["x"], "masuk": 900, "keluar": 400}
+
+	asli = dict(
+		tg=globals()["_tg"],
+		claude=globals()["_claude"],
+		enqueue=frappe.enqueue,
+		commit=frappe.db.commit,
+		log=frappe.log_error,
+	)
+	globals()["_tg"], globals()["_claude"] = tg_palsu, claude_palsu
+	# the faked failures would leave Error Log rows (they commit on their own); kept for the assertion messages
+	catatan = []
+	frappe.log_error = lambda *a, **k: catatan.append((a, frappe.get_traceback()))
+	frappe.enqueue = lambda *a, **k: antre.append(k.get("row"))
+	frappe.db.commit = lambda *a, **k: None  # retest._simpan and the jobs commit; keep this check rolled back
+	conf = dict(
+		bpt_mode="tunggal",
+		bpt_telegram_token="123:uji",
+		bpt_telegram_grup="-1001",
+		bpt_telegram_rahasia="rahasia-uji",
+		bpt_kamera_kunci="kunci-uji",
+		bpt_kamera_awasi_sampai=None,
+	)
+	urut = iter(range(1, 1000))
+
+	def bacaan(status, no_seri, produksi, yakin, cadangan=True):
+		idk = f"cekbaca-{frappe.generate_hash(length=8)}"
+		# a different photo each time: Frappe gives identical files one URL
+		b = io.BytesIO()
+		Image.new("RGB", (4000, 100), tuple(random.randrange(256) for _ in range(3))).save(b, "JPEG")
+		f = base64.b64encode(b.getvalue()).decode()
+		return kamera._terima(pf, idk, status, no_seri, produksi, yakin, f, None, cadangan=cadangan)
+
+	def baris(nama):
+		return frappe.db.get_value(DT, {"retest": nama, "jenis": "Ragu"}, "*", as_dict=True)
+
+	def kamera_(nama):
+		return frappe.db.get_value(
+			"Retest Tabung", nama, ["kamera_status", "kamera_no_seri", "kamera_produksi"], as_dict=True
+		)
+
+	def balas(pesan_id, teks, chat="-1001", rahasia="rahasia-uji"):
+		u = {
+			"message": {
+				"message_id": 9000 + next(urut),
+				"chat": {"id": int(chat)},
+				"text": teks,
+				"from": {"id": 77, "first_name": "Tim", "username": "tim1"},
+				"reply_to_message": {"message_id": pesan_id},
+			}
+		}
+		return proses(rahasia, json.dumps(u))
+
+	def tekan(pesan_id, data, chat="-1001"):
+		u = {
+			"callback_query": {
+				"id": "q1",
+				"data": data,
+				"from": {"id": 78, "first_name": "Ani"},
+				"message": {"message_id": pesan_id, "chat": {"id": int(chat)}},
+			}
+		}
+		return proses("rahasia-uji", json.dumps(u))
+
+	try:
+		# off (no Telegram config): a doubtful read is written as it is, as before
+		with replikasi.konfig_uji(bpt_mode="tunggal", bpt_telegram_token=None):
+			h = bacaan("NG", "106002-17031", "106002-17031", 90.7)
+		assert "ditahan" not in h and kamera_(h["nama"]).kamera_status == "NG", h
+		with replikasi.konfig_uji(**conf):
+			assert aktif()
+			# a sample read (isi_contoh's path) is never held
+			h = bacaan("NG", "16942911", "16942911", 64.3, cadangan=False)
+			assert "ditahan" not in h and not baris(h["nama"])
+			# a confident well-formed read is written at once
+			h = bacaan("OK", "106-002-170315", "PROD 10-2017", 97.9)
+			assert "ditahan" not in h and kamera_(h["nama"]).kamera_status == "OK"
+			# doubtful: photo stored, fields blank, a Menunggu row, the Claude job queued
+			h = bacaan("NG", "106002-17031", "106002-17031", 90.7)
+			r = baris(h["nama"])
+			assert h.get("ditahan") == 1 and r.status == "Menunggu" and antre[-1] == r.name, (h, r)
+			d = frappe.db.get_value(
+				"Retest Tabung", h["nama"], ["kamera_status", "foto_kamera"], as_dict=True
+			)
+			assert not d.kamera_status and d.foto_kamera.startswith("/private/files/"), d
+			assert not [c for c in kamera.contoh_foto() if c.foto_kamera == d.foto_kamera], (
+				"a held read is lent"
+			)
+			# Claude settles it: format passes, no `?`; no Telegram outside the watch period
+			claude_jawab["x"] = {"no_seri": "106 002 170315", "produksi": "PROD 10-2017"}
+			n = len(kirim_tg)
+			baca(r.name)
+			r = baris(h["nama"])
+			assert r.status == "Dibaca Claude" and r.claude_token_masuk == 900, r
+			assert kamera_(h["nama"]) == {
+				"kamera_status": "OK",
+				"kamera_no_seri": "106-002-170315",
+				"kamera_produksi": "PROD 10-2017",
+			}, kamera_(h["nama"])
+			assert len(kirim_tg) == n, "a Claude-settled read sends nothing outside the watch period"
+			# Claude unsure (`?`), failing, keyless or over the cap: Telegram, never stuck
+			for kasus, ubah in (
+				("ragu", {"x": {"no_seri": "10?-002-170315", "produksi": "PROD 10-2017"}}),
+				("json", {"x": ValueError("bukan json")}),
+				("api", {"x": RuntimeError("putus")}),
+			):
+				claude_jawab.update(ubah)
+				h = bacaan("NG", "106002-17031", "106002-17031", 90.7)
+				r = baris(h["nama"])
+				baca(r.name)
+				r = baris(h["nama"])
+				assert r.status == "Menunggu" and r.pesan_id and r.token_hash, (kasus, r)
+				metode, data = kirim_tg[-1]
+				assert metode == "sendPhoto" and data["chat_id"] == "-1001", kasus
+				tombol = [b["text"] for b in data["reply_markup"]["inline_keyboard"][0]]
+				assert tombol == ["Tidak terbaca"], (
+					kasus,
+					tombol,
+				)  # nexio's read fails the format: no "AI benar"
+			with replikasi.konfig_uji(bpt_kamera_kunci=None):
+				h = bacaan("NG", "1", "2", 10)
+				baca(baris(h["nama"]).name)
+				assert baris(h["nama"]).pesan_id and not baris(h["nama"]).claude_token_masuk, (
+					"no key: Telegram"
+				)
+			with replikasi.konfig_uji(bpt_kamera_batas_harian=0):
+				claude_jawab["x"] = {"no_seri": "106-002-170315", "produksi": "PROD 10-2017"}
+				h = bacaan("NG", "1", "2", 10)
+				baca(baris(h["nama"]).name)
+				assert baris(h["nama"]).status == "Menunggu" and baris(h["nama"]).pesan_id, (
+					"over the cap: Telegram"
+				)
+
+			# the webhook: a held read answered by a reply; refusals first
+			h = bacaan(
+				"OK", "106-002-170315", "PROD 10-2017", 50
+			)  # well-formed but unsure: "AI benar" offered
+			claude_jawab["x"] = RuntimeError("putus")
+			baca(baris(h["nama"]).name)
+			r = baris(h["nama"])
+			tombol = [b["text"] for b in kirim_tg[-1][1]["reply_markup"]["inline_keyboard"][0]]
+			assert tombol == ["AI benar", "Tidak terbaca"], tombol
+			pid = int(r.pesan_id)
+			assert balas(pid, "106-002-170315 10 2017", rahasia="salah") == 403, "a wrong secret is refused"
+			assert balas(pid, "106-002-170315 10 2017", rahasia="") == 403
+			assert (
+				balas(pid, "106-002-170315 10 2017", chat="-1002") == 200
+				and baris(h["nama"]).status == "Menunggu"
+			)
+			assert balas(4242, "106-002-170315 10 2017") == 200 and baris(h["nama"]).status == "Menunggu"
+			assert tekan(pid, "b:BK-palsu") == 200 and baris(h["nama"]).status == "Menunggu", (
+				"row name must match"
+			)
+			assert proses("rahasia-uji", "bukan json") == 200 and proses("rahasia-uji", "[1]") == 200
+			n = len(kirim_tg)
+			balas(pid, "halo")
+			assert "Format salah" in kirim_tg[-1][1]["text"] and baris(h["nama"]).status == "Menunggu"
+			balas(pid, "106 002 170316 PROD 11-2018")
+			r = baris(h["nama"])
+			assert r.status == "Dibaca Tim" and r.penjawab == "Tim (@tim1)" and r.penjawab_id == "77", r
+			assert kamera_(h["nama"]) == {
+				"kamera_status": "OK",
+				"kamera_no_seri": "106-002-170316",
+				"kamera_produksi": "PROD 11-2018",
+			}
+			assert any(m == "editMessageCaption" for m, _ in kirim_tg[n:]), "the caption is updated"
+			# first answer wins: a later reply or tap changes nothing
+			balas(pid, "999-999-999999 01 2000")
+			assert (
+				kirim_tg[-1][1]["text"] == "Sudah dijawab."
+				and kamera_(h["nama"]).kamera_no_seri == "106-002-170316"
+			)
+			tekan(pid, f"t:{r.name}")
+			assert kamera_(h["nama"]).kamera_status == "OK"
+
+			# the buttons: AI benar, Tidak terbaca, and a half read with `-`
+			for data_, st, hasil in (("b", "AI Benar", "OK"), ("t", "Tidak Terbaca", "NG")):
+				h = bacaan("OK", "106 002 170315", "PROD10-2017", 50)
+				baca(baris(h["nama"]).name)
+				r = baris(h["nama"])
+				assert tekan(int(r.pesan_id), f"{data_}:{r.name}") == 200
+				r = baris(h["nama"])
+				assert r.status == st and r.hasil == hasil and r.penjawab == "Ani", r
+			assert kamera_(h["nama"]).kamera_no_seri == "106 002 170315", "Tidak terbaca keeps nexio's read"
+			h = bacaan("NG", "16942911", "16942911", 64.3)
+			baca(baris(h["nama"]).name)
+			balas(int(baris(h["nama"]).pesan_id), "- 10 2017")
+			assert kamera_(h["nama"]) == {
+				"kamera_status": "NG",
+				"kamera_no_seri": "16942911",
+				"kamera_produksi": "PROD 10-2017",
+			}, kamera_(h["nama"])
+			assert tekan(int(baris(h["nama"]).pesan_id), f"b:{baris(h['nama']).name}") == 200
+
+			# BATAS: an unanswered read becomes NG; a late answer is refused
+			h = bacaan("NG", "106002-17031", "106002-17031", 90.7)
+			baca(baris(h["nama"]).name)
+			r = baris(h["nama"])
+			frappe.db.set_value(
+				DT, r.name, "creation", add_to_date(now_datetime(), minutes=-6), update_modified=False
+			)
+			tutup()
+			assert baris(h["nama"]).status == "Lewat Batas" and kamera_(h["nama"]).kamera_status == "NG"
+			assert kamera_(h["nama"]).kamera_no_seri == "106002-17031", "BATAS keeps nexio's read"
+			balas(int(r.pesan_id), "106-002-170315 10 2017")
+			assert (
+				kirim_tg[-1][1]["text"] == "Sudah lewat batas." and kamera_(h["nama"]).kamera_status == "NG"
+			)
+
+			# the panorama link: valid, wrong, expired
+			token = "t" * 43
+			frappe.db.set_value(
+				DT, r.name, {"token_hash": _hash(token), "token_habis": add_to_date(now_datetime(), hours=1)}
+			)
+			kode, isi = halaman(token)
+			assert kode == 200 and "data:image/jpeg;base64," in isi and pf not in isi, (
+				"the page shows only the photo"
+			)
+			assert (
+				halaman("x" * 43) == (404, "")
+				and halaman(None) == (404, "")
+				and halaman("pendek") == (404, "")
+			)
+			frappe.db.set_value(DT, r.name, "token_habis", add_to_date(now_datetime(), hours=-1))
+			assert halaman(token) == (404, ""), "an expired token"
+
+			# the watch period: a Claude-settled read goes out as a spot check; Salah, then a reply, corrects it
+			with replikasi.konfig_uji(bpt_kamera_awasi_sampai=today()):
+				claude_jawab["x"] = {"no_seri": "106-002-170815", "produksi": "PROD 10-2017"}
+				h = bacaan("NG", "106002-17031", "106002-17031", 90.7)
+				baca(baris(h["nama"]).name)
+				r = baris(h["nama"])
+				assert r.status == "Dibaca Claude" and r.cek == "Menunggu" and r.pesan_id, r
+				assert [b["text"] for b in kirim_tg[-1][1]["reply_markup"]["inline_keyboard"][0]] == [
+					"Benar",
+					"Salah",
+				]
+				tekan(int(r.pesan_id), f"n:{r.name}")
+				assert baris(h["nama"]).cek == "Salah"
+				balas(int(r.pesan_id), "106-002-170315 10 2017")
+				r = baris(h["nama"])
+				assert r.cek == "Dikoreksi" and kamera_(h["nama"]).kamera_no_seri == "106-002-170315", r
+				balas(int(r.pesan_id), "999-999-999999 01 2000")
+				assert kamera_(h["nama"]).kamera_no_seri == "106-002-170315", (
+					"a corrected spot check is closed"
+				)
+
+			# hourly spot checks pick real nexio-settled reads only
+			h_ok = bacaan("OK", "106-002-170315", "PROD 10-2017", 97.9)
+			h_contoh = bacaan("OK", "106-002-170315", "PROD 10-2017", 97.9, cadangan=False)
+			calon = _kandidat_acak(add_to_date(now_datetime(), hours=-1))
+			assert h_ok["nama"] in calon, "a fresh nexio read is a spot-check candidate"
+			frappe.db.set_value(
+				"Retest Tabung", h_contoh["nama"], "id_mesin", f"{kamera.PENGIRIM}:kamera-contoh-9"
+			)
+			assert h_contoh["nama"] not in _kandidat_acak(add_to_date(now_datetime(), hours=-1)), (
+				"a sample read"
+			)
+			# only this check's reads: the site's own recent reads would make the pick depend on its data
+			h_ok2 = bacaan("OK", "106-002-170316", "PROD 11-2018", 95)
+			calon = [h_ok["nama"], h_ok2["nama"]]
+			asli_kandidat = globals()["_kandidat_acak"]
+			globals()["_kandidat_acak"] = lambda sejak: list(calon)
+			try:
+				with replikasi.konfig_uji(bpt_kamera_acak_harian=48):
+					acak()
+			finally:
+				globals()["_kandidat_acak"] = asli_kandidat
+			cek = frappe.get_all(DT, filters={"jenis": "Cek Acak"}, fields=["retest", "cek", "status"])
+			assert len([c for c in cek if c.retest in calon]) == 2 and all(
+				c.cek == "Menunggu" for c in cek
+			), (cek, catatan[-1:])
+			tekan(
+				int(frappe.db.get_value(DT, {"jenis": "Cek Acak"}, "pesan_id")),
+				f"y:{frappe.db.get_value(DT, {'jenis': 'Cek Acak'}, 'name')}",
+			)
+			assert frappe.db.exists(DT, {"jenis": "Cek Acak", "cek": "Benar"})
+
+			# the recap counts today's rows
+			rekap_ = teks_rekap(getdate(today()))
+			assert (
+				"Ragu:" in rekap_
+				and "Claude 2" in rekap_
+				and "lewat batas 1" in rekap_
+				and "salah 1" in rekap_
+			), rekap_
+
+			# a Telegram failure never leaks the token
+			asli_post = requests.post
+			requests.post = lambda *a, **k: (_ for _ in ()).throw(requests.ConnectionError(f"{a[0]} gagal"))
+			try:
+				asli["tg"]("sendMessage", chat_id="-1001", text="x")
+			except RuntimeError as e:
+				assert "123:uji" not in str(e) and "ConnectionError" in str(e), e
+			else:
+				raise AssertionError("a failed request must raise")
+			finally:
+				requests.post = asli_post
+			# Baca Kamera is written by this module only
+			try:
+				frappe.get_doc(DT, r.name).save()
+			except frappe.PermissionError:
+				frappe.clear_messages()
+			else:
+				raise AssertionError("a direct save must be refused")
+		with replikasi.konfig_uji(**{**conf, "bpt_mode": "salinan"}):
+			assert not aktif(), "never on the on-prem copy"
+		print("baca_manual._check: OK")
+	finally:
+		frappe.db.rollback()
+		globals()["_tg"], globals()["_claude"] = asli["tg"], asli["claude"]
+		frappe.enqueue, frappe.db.commit, frappe.log_error = asli["enqueue"], asli["commit"], asli["log"]

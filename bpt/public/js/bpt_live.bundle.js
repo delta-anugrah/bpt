@@ -133,7 +133,7 @@ const AWAN_CSS = `:host{position:absolute;inset:0;pointer-events:none;overflow:h
   font:700 12px var(--font-stack, Inter, system-ui, sans-serif);letter-spacing:.04em;box-shadow:0 6px 24px rgba(20,40,90,.16),0 1px 3px rgba(20,40,90,.1);
   pointer-events:none;transition:opacity .2s}
 .awan.tutup ~ .nonaktif,.awan.lewat ~ .nonaktif{opacity:0}
-/* the weighing station's camera (bpt/kamera.py, Abel 2026-11-15): the newest panorama and what the AI read, bottom centre */
+/* the weighing station's camera (bpt/kamera.py, Abel 2026-11-15): the newest panorama and its read, bottom centre */
 .kamera{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(600px,calc(100% - 32px));background:#fff;color:#0f1b33;
   border-radius:14px;box-shadow:0 10px 32px rgba(20,40,90,.2),0 1px 3px rgba(20,40,90,.1);pointer-events:auto;transition:opacity .2s;overflow:hidden}
 .awan.tutup ~ .kamera,.awan.lewat ~ .kamera{opacity:0}
@@ -148,7 +148,7 @@ const AWAN_CSS = `:host{position:absolute;inset:0;pointer-events:none;overflow:h
 .kamera .seri{font:700 18px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
 .kamera .lbl{font-size:11px;color:#5d6b85}
 .kamera .chip{justify-self:end;padding:3px 10px;border-radius:999px;font-weight:700;font-size:12px}
-.kamera .chip.ok{background:#e3f6e8;color:#14743a}.kamera .chip.ng{background:#fde8e7;color:#b3261e}.kamera .bawah{display:flex;align-items:center;gap:6px;padding:6px 14px 12px}
+.kamera .chip{background:#eef1f6;color:#5d6b85}.kamera .chip.ok{background:#e3f6e8;color:#14743a}.kamera .chip.ng{background:#fde8e7;color:#b3261e}.kamera .bawah{display:flex;align-items:center;gap:6px;padding:6px 14px 12px}
 .kamera .thumb{width:64px;height:28px;object-fit:cover;border-radius:4px;border:2px solid transparent;cursor:pointer;background:#1b2333}
 .kamera .thumb.on{border-color:#0455b5}
 .kamera .buka{margin-left:auto;border:0;background:#eef3fc;color:#0455b5;border-radius:999px;padding:5px 12px;font-weight:600;font-size:12px;font-family:inherit;cursor:pointer}
@@ -281,7 +281,7 @@ bpt.live.halaman = (host) => {
 			k = document.createElement("div");
 			k.className = "kamera";
 			k.innerHTML = `<div class="kep"><span class="titik"></span><span>KAMERA PENIMBANGAN · PERTA PAS</span><span class="n"></span></div>
-				<div class="isi"><div class="gulir" title="Klik untuk memperbesar"><img class="foto" alt="Foto panorama tabung"></div><div class="ket"><div><div class="lbl">No. Seri (AI Kamera)</div><div class="seri"></div></div>
+				<div class="isi"><div class="gulir" title="Klik untuk memperbesar"><img class="foto" alt="Foto panorama tabung"></div><div class="ket"><div><div class="lbl">No. Seri (Kamera)</div><div class="seri"></div></div>
 				<span class="chip"></span><div class="lbl prod"></div></div><div class="bawah"><span class="thumbs"></span>
 				<button type="button" class="buka">Buka retest</button></div></div>`;
 			k.querySelector(".kep").onclick = () => k.classList.toggle("lipat", (kameraLipat = !kameraLipat));
@@ -299,16 +299,17 @@ bpt.live.halaman = (host) => {
 				b.className = "kamera-besar";
 				b.innerHTML = `<div class="gulir"><img alt="Foto panorama tabung"></div><div class="t"></div>`;
 				b.querySelector("img").src = x.foto_kamera;
-				b.querySelector(".t").textContent = `${x.tabung} · No. Seri (AI Kamera) ${x.kamera_no_seri || "-"} · klik untuk menutup`;
+				b.querySelector(".t").textContent = `${x.tabung} · No. Seri (Kamera) ${x.kamera_no_seri || "-"} · klik untuk menutup`;
 				b.onclick = () => b.remove();
 				r.append(b);
 			};
-			k.querySelector(".seri").textContent = x.kamera_no_seri || "tidak terbaca";
+			// a blank status is a read still being settled (bpt/baca_manual.py holds it until a result is final)
+			const baca = !x.kamera_status;
+			k.querySelector(".seri").textContent = baca ? "Membaca…" : x.kamera_no_seri || "tidak terbaca";
 			const chip = k.querySelector(".chip");
-			chip.textContent = x.kamera_status || "-";
-			chip.className = "chip " + (x.kamera_status === "OK" ? "ok" : "ng");
-			const yakin = x.kamera_yakin != null ? ` · yakin ${Math.round(x.kamera_yakin)}%` : "";
-			k.querySelector(".prod").textContent = `Produksi: ${x.kamera_produksi || "-"}${yakin} · ${x.tabung} · ${String(x.waktu_baca || "").slice(11, 16)}`;
+			chip.textContent = baca ? "…" : x.kamera_status;
+			chip.className = "chip " + (baca ? "" : x.kamera_status === "OK" ? "ok" : "ng");
+			k.querySelector(".prod").textContent = `Produksi: ${baca ? "…" : x.kamera_produksi || "-"} · ${x.tabung} · ${String(x.waktu_baca || "").slice(11, 16)}`;
 			k.querySelector(".buka").onclick = () => frappe.set_route("Form", "Retest Tabung", x.name);
 			const th = k.querySelector(".thumbs");
 			th.replaceChildren(
