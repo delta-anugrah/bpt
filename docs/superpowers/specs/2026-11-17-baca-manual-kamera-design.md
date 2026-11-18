@@ -147,7 +147,7 @@ Stored form of the production date for Claude's and the team's reads: `PROD MM-Y
 - **Salah**: the bot sends the same `force_reply` prompt as Jawab (`_minta`; same parsing, `-` for NG). The
   correction is written with `_pasang` and the row marked "Dikoreksi". This is the one path that changes a written read.
 - **Daily recap** at 07:00 WIB: yesterday's reads by reader ("Dibaca Pro Vision langsung", Claude, team, past
-  `BATAS`), spot checks right and wrong per reader, Claude calls and tokens.
+  `BATAS`), spot checks answered and wrong (one line, not split by reader), Claude calls and tokens.
 - Spot-check figures are internal: never shown as an accuracy figure to Pertamina.
 
 ### Telegram webhook
