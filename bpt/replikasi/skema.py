@@ -110,14 +110,14 @@ REPLIKA = {
 			"kamera_status",
 			"kamera_no_seri",
 			"kamera_produksi",
-			"kamera_yakin",
 			"kamera_cocok",
 		),
 		"anak": {"jejak_proses": "Jejak Proses Tabung"},
 		# the machine's idempotency key is cloud-side bookkeeping; the copy gets the retests, not the key.
 		# shortcut: foto_kamera stays on the cloud (the copy would get a URL to a file it lacks) until photo
-		# replication (plan kamera-stasiun-12 task D) is built
-		"tidak": ("id_mesin", "foto_kamera"),
+		# replication (plan kamera-stasiun-12 task D) is built. kamera_yakin is nexio's own confidence: internal, never
+		# shown to Pertamina (Abel 2026-11-17, docs/superpowers/specs/2026-11-17-baca-manual-kamera-design.md)
+		"tidak": ("id_mesin", "foto_kamera", "kamera_yakin"),
 	},
 	# SPBE Gate data (Phase 4; contract kontrak-spbe-v1.md): the SPBE, then its data. `seq` is the PC's sync
 	# bookkeeping, not data: never sent

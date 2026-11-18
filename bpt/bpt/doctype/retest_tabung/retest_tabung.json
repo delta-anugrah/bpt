@@ -325,30 +325,35 @@
    "read_only": 1
   },
   {
-   "description": "Nomor yang dibaca AI dari foto panorama, bukan nomor seri terdaftar",
+   "description": "Nomor yang dibaca dari foto panorama, bukan nomor seri terdaftar",
    "fieldname": "kamera_no_seri",
    "fieldtype": "Data",
-   "label": "No. Seri (AI Kamera)",
+   "label": "No. Seri (Kamera)",
    "length": 140,
    "read_only": 1
   },
   {
    "fieldname": "kamera_produksi",
    "fieldtype": "Data",
-   "label": "Tanggal Produksi (AI Kamera)",
+   "label": "Tanggal Produksi (Kamera)",
    "length": 140,
    "read_only": 1
   },
   {
    "fieldname": "kamera_yakin",
    "fieldtype": "Percent",
-   "label": "Keyakinan AI",
+   "label": "Keyakinan nexio (internal)",
    "precision": "1",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1,
+   "permlevel": 1,
+   "description": "Internal: tidak ditampilkan dan tidak direplikasi (Abel 2026-11-17)",
+   "print_hide": 1,
+   "report_hide": 1
   },
   {
    "default": "0",
-   "description": "No. Seri (AI Kamera) sama dengan nomor seri tabung terdaftar",
+   "description": "No. Seri (Kamera) sama dengan nomor seri tabung terdaftar",
    "fieldname": "kamera_cocok",
    "fieldtype": "Check",
    "label": "Cocok dengan No. Seri",
@@ -392,7 +397,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-17 19:00:00.000000",
+ "modified": "2026-11-18 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Retest Tabung",
@@ -438,6 +443,12 @@
    "read": 1,
    "report": 1,
    "role": "Pertamina MOR"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
   }
  ],
  "row_format": "Dynamic",

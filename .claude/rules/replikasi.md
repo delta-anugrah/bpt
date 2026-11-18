@@ -66,8 +66,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `_comments`, `do_terakhir`, `warehouse`, costs, `operator`, ...) can never appear in `kolom()`.
 - SQL is generated: column names only from `kolom()` (backticked), values only as `%s` parameters, no `select *`.
   `REPLIKA` is in dependency order (links exist before the record). Replicated: Workstation Type, Plant Floor,
-  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung; its five `kamera_*` fields are sent, `foto_kamera`
-  is `tidak` until photo replication exists, plan kamera-stasiun-12 task D; `bpt/kamera.py`, a tunggal-only demo, also
+  Workstation, Tabung LPG, Retest Tabung (with Jejak Proses Tabung; four `kamera_*` fields are sent (status, no_seri, produksi, cocok); `kamera_yakin` (nexio's own
+  confidence, internal, Abel 2026-11-17) and `foto_kamera` are `tidak`, the photo until photo replication exists, plan kamera-stasiun-12 task D; `bpt/kamera.py`, a tunggal-only demo, also
   stores through `retest._simpan` under the fixed sender `kamera-demo`, no PC account, no gate), and since Phase 4 SPBE, then Perusahaan, Kendaraan,
   Awak, Dokumen, Kunjungan (with Langkah Kunjungan), Transaksi and Override SPBE (`seq` is `tidak` on each). Not: Downtime Entry (design rev 3: the copy has no downtime screen; the
   Workstation's `status` and `bpt_mati_sejak` still replicate), Alokasi Tabung (the
@@ -157,6 +157,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `aktivasi` path, the other doors (`/?cmd=`, v2, trailing slash, `/app?cmd=`), the throttle, no secret, body, sid or
   certificate in the log. Test helpers: `_sertifikat_uji()` (escaped PEM of a fresh self-signed P-256 certificate) and
   `_tanpa_saring()` (layer 0 off inside, for checks of the layers behind it).
+- **Baca Kamera** (`bpt/baca_manual.py`, `.claude/rules/kamera.md`) is outside `REPLIKA`: the camera's second-reader log
+  stays on the cloud (or the demo). The feature is off in mode salinan, so the copy has no Telegram or Anthropic egress
+  from it; the copy gets each retest held (blank camera fields), then its settled fields.
 - **Site PCs** (`bpt/perangkat.py`, DocType `Perangkat Lokasi`, integrasi-lokasi Phase 2, started in Task 2.1): a PC at
   a bengkel (`jenis` BPT, account role PC BPT: the PC running the station camera software, nexio-pro-vision, and
   agen-lokasi; `jenis` Mesin and role Mesin BPT until 2026-11-17, patches `peran_pc_bpt` and `jenis_pc_bpt`) or a SPBE
