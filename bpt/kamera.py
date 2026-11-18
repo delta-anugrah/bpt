@@ -202,7 +202,9 @@ def _pasang(nama: str, status, no_seri, produksi, yakin, berkas: dict | None, ur
 			}
 		).insert(ignore_permissions=True)
 		doc.foto_kamera = f.file_url
-	doc.save(ignore_permissions=True)
+	# no Version row: its diff would carry kamera_yakin (permlevel 1) to every reader of the retest through
+	# getdoc's docinfo, and show when a held read was settled (leak hunt 2026-11-18)
+	doc.save(ignore_permissions=True, ignore_version=True)  # save() overwrites flags.ignore_version
 	return doc
 
 

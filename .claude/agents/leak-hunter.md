@@ -199,7 +199,8 @@ Check every change against the bypass classes found so far:
     message the bot didn't send for that row, or a button whose row name doesn't match its message is ignored (200);
     first answer wins; off in salinan. `panorama` (GET) must serve only the image behind an unexpired token stored as a
     hash, 404 alike for every other token, rate-limited. Baca Kamera is System Manager only (lists, get, reports,
-    export, search, the Asisten); `Retest Tabung.kamera_yakin` is permlevel 1 and out of `twin_snapshot` and `skema`.
+    export, search, the Asisten); `Retest Tabung.kamera_yakin` is permlevel 1 and out of `twin_snapshot`, `skema` and
+    every Version diff (getdoc's docinfo ignores permlevel: `kamera._pasang` saves with `ignore_version=True`).
     No bot token, Claude key or webhook secret in a log, an Error Log or a response. `pasang_webhook`, `uji_grup`,
     `dengar` and `uji_ragu` are bench only (not whitelisted). Replayed in `baca_manual._check`.
 

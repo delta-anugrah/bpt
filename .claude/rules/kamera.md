@@ -55,8 +55,14 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   hash; no BPT, NRP or other data; CSP `default-src 'none'`, `no-store`; anything else 404.
 - Baca Kamera: System Manager read only, no Desk create, saved only with `frappe.flags.bpt_baca_kamera`, not in
   `skema.REPLIKA`.
-- Secrets: Telegram's URL holds the token, so `_tg` raises `RuntimeError` with the error type only; Claude errors are
-  logged by type only.
+- Secrets: Telegram's URL holds the token (`token_url`, redacted by name), so `_tg` raises `RuntimeError` with the
+  error type only; every handler logs the exception type only, never a traceback with locals (they hold the caption's
+  panorama token or the webhook secret). `proses` never answers 500.
+- No Version rows: `kamera._pasang` saves with `ignore_version=True`. A Version's diff reached every reader through
+  getdoc's docinfo, permlevel ignored, so `kamera_yakin` leaked (leak hunt 2026-11-18); patch `versi_tanpa_yakin`
+  cleaned the old rows. It also hides when a held read was settled.
+- Deploy order: the cloud before the copy. A copy that drops `kamera_yakin` first would refuse the cloud's pages that
+  still carry it, and its pull would stop (fails closed). Values already on the copy stay, hidden by permlevel 1.
 
 ## Setup and testing
 

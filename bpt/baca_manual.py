@@ -316,13 +316,14 @@ def baca(row: str) -> None:
 				return
 		frappe.db.commit()
 		kirim(row)
-	except Exception:
+	except Exception as e:
+		# the type only, never a traceback with locals: they hold the caption's panorama token
 		frappe.db.rollback()
-		frappe.log_error("BPT: baca kamera")
+		frappe.log_error("BPT: baca kamera", type(e).__name__)
 		try:
 			kirim(row)
-		except Exception:
-			frappe.log_error("BPT: baca kamera kirim")
+		except Exception as e2:
+			frappe.log_error("BPT: baca kamera kirim", type(e2).__name__)
 
 
 # ---------------------------------------------------------------- Telegram
@@ -332,14 +333,15 @@ def _tg(metode: str, berkas: dict | None = None, **data) -> dict:
 	"""One Bot API call. Raises _Tunggu on 429 and RuntimeError (no URL, so no token) on any other failure."""
 	import requests
 
-	url = f"https://api.telegram.org/bot{_conf('bpt_telegram_token')}/{metode}"
+	# named *_token so Frappe redacts it if a traceback with locals is ever logged
+	token_url = f"https://api.telegram.org/bot{_conf('bpt_telegram_token')}/{metode}"
 	try:
 		if berkas:
 			isi = {k: json.dumps(v) if isinstance(v, dict | list) else v for k, v in data.items()}
-			r = requests.post(url, data=isi, files=berkas, timeout=20)
+			r = requests.post(token_url, data=isi, files=berkas, timeout=20)
 		else:
 			# getUpdates long-polls for `timeout` seconds (dengar)
-			r = requests.post(url, json=data, timeout=20 + int(data.get("timeout") or 0))
+			r = requests.post(token_url, json=data, timeout=20 + int(data.get("timeout") or 0))
 	except requests.RequestException as e:
 		raise RuntimeError(f"telegram {metode}: {type(e).__name__}") from None
 	try:
@@ -463,7 +465,8 @@ def _hash(token: str) -> str:
 	return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _orang(u: dict) -> tuple[str, str]:
+def _orang(u) -> tuple[str, str]:
+	u = u if isinstance(u, dict) else {}
 	nama = " ".join(x for x in (u.get("first_name"), u.get("last_name")) if isinstance(x, str)).strip()
 	if isinstance(u.get("username"), str):
 		nama = f"{nama} (@{u['username']})".strip()
@@ -493,11 +496,11 @@ def telegram():
 	return {"ok": kode == 200}
 
 
-def proses(rahasia: str, badan: str) -> int:
+def proses(secret_token: str, badan: str) -> int:
 	"""The webhook's core (the self-check calls it without HTTP): the HTTP status to answer."""
 	if not aktif():
 		return 200
-	if not hmac.compare_digest(rahasia.encode(), str(_conf("bpt_telegram_rahasia")).encode()):
+	if not hmac.compare_digest(secret_token.encode(), str(_conf("bpt_telegram_rahasia")).encode()):
 		return 403
 	try:
 		upd = json.loads(badan or "{}")
@@ -514,6 +517,10 @@ def proses(rahasia: str, badan: str) -> int:
 			_tombol_ditekan(upd["callback_query"], grup)
 		elif isinstance(upd.get("message"), dict):
 			_balasan(upd["message"], grup)
+	except Exception as e:
+		# never a 500: Frappe would log the request with its locals (the secret); Telegram would retry
+		frappe.db.rollback()
+		frappe.log_error("BPT: baca kamera webhook", type(e).__name__)
 	finally:
 		frappe.set_user(pengguna)
 	return 200
@@ -628,9 +635,9 @@ def tutup() -> None:
 			frappe.db.commit()
 			if ok:
 				_umumkan(r.name, _ringkas(r.name) + "\nLewat batas, dicatat NG.")
-		except Exception:
+		except Exception as e:
 			frappe.db.rollback()
-			frappe.log_error("BPT: baca kamera tutup")
+			frappe.log_error("BPT: baca kamera tutup", type(e).__name__)
 
 
 def awasi() -> bool:
@@ -690,9 +697,9 @@ def acak() -> None:
 			)
 			frappe.db.commit()
 			kirim(row, cek=True)
-		except Exception:
+		except Exception as e:
 			frappe.db.rollback()
-			frappe.log_error("BPT: baca kamera acak")
+			frappe.log_error("BPT: baca kamera acak", type(e).__name__)
 
 
 def teks_rekap(hari: date) -> str:
@@ -769,7 +776,7 @@ def panorama(t=None):
 
 def halaman(t) -> tuple[int, str]:
 	"""The panorama page's core: (200, html) for a valid, unexpired token, else (404, "")."""
-	if not isinstance(t, str) or not 20 <= len(t) <= 100:
+	if not aktif() or not isinstance(t, str) or not 20 <= len(t) <= 100:
 		return 404, ""
 	r = frappe.db.get_value(DT, {"token_hash": _hash(t)}, ["retest", "token_habis"], as_dict=True)
 	if not r or not r.token_habis or get_datetime(r.token_habis) < now_datetime():
@@ -1169,8 +1176,68 @@ def _check():
 				and halaman(None) == (404, "")
 				and halaman("pendek") == (404, "")
 			)
+			with replikasi.konfig_uji(bpt_telegram_token=None):
+				assert halaman(token) == (404, ""), "the page is off with the feature (and on the copy)"
 			frappe.db.set_value(DT, r.name, "token_habis", add_to_date(now_datetime(), hours=-1))
 			assert halaman(token) == (404, ""), "an expired token"
+
+			# leak hunt 2026-11-18: no Version diff carries kamera_yakin (getdoc's docinfo ignores permlevel)
+			assert not frappe.get_all(
+				"Version",
+				filters={
+					"ref_doctype": "Retest Tabung",
+					"data": ["like", "%kamera_yakin%"],
+					"docname": ["in", frappe.get_all(DT, pluck="retest")],
+				},
+				limit=1,
+			), (
+				"a camera write left a Version with kamera_yakin",
+				frappe.get_all(
+					"Version",
+					filters={"ref_doctype": "Retest Tabung", "data": ["like", "%kamera_yakin%"],
+						"docname": ["in", frappe.get_all(DT, pluck="retest")]},
+					fields=["docname", "data", "creation"], limit=2,
+				),
+			)
+			from bpt.patches import versi_tanpa_yakin
+
+			lama = frappe.get_doc(
+				{
+					"doctype": "Version",
+					"ref_doctype": "Retest Tabung",
+					"docname": r.retest,
+					"data": json.dumps({"changed": [["kamera_yakin", None, 90.7]]}),
+				}
+			).insert(ignore_permissions=True)
+			sisa = frappe.get_doc(
+				{
+					"doctype": "Version",
+					"ref_doctype": "Retest Tabung",
+					"docname": r.retest,
+					"data": json.dumps(
+						{"changed": [["kamera_yakin", None, 50], ["kamera_status", None, "NG"]]}
+					),
+				}
+			).insert(ignore_permissions=True)
+			versi_tanpa_yakin.execute()
+			assert not frappe.db.exists("Version", lama.name), "a yakin-only Version is deleted"
+			assert "kamera_yakin" not in frappe.db.get_value("Version", sisa.name, "data"), "the rest is kept"
+			# a malformed update from someone holding the secret is 200 and logged by type only, never a 500
+			u = {
+				"callback_query": {
+					"id": "q",
+					"data": "t:x",
+					"from": [1],
+					"message": {"message_id": 1, "chat": []},
+				}
+			}
+			assert proses("rahasia-uji", json.dumps(u)) == 200
+			assert (
+				proses(
+					"rahasia-uji", json.dumps({"message": {"chat": {"id": -1001}, "reply_to_message": []}})
+				)
+				== 200
+			)
 
 			# the watch period: a Claude-settled read goes out as a spot check; Salah, then a reply, corrects it
 			with replikasi.konfig_uji(bpt_kamera_awasi_sampai=today()):
@@ -1253,6 +1320,9 @@ def _check():
 				raise AssertionError("a direct save must be refused")
 		with replikasi.konfig_uji(**{**conf, "bpt_mode": "salinan"}):
 			assert not aktif(), "never on the on-prem copy"
+		# every log line of the faked failures: the type only, never a secret
+		for a, _ in catatan:
+			assert not any(x in str(a) for x in ("123:uji", "rahasia-uji", "kunci-uji")), a
 		print("baca_manual._check: OK")
 	finally:
 		frappe.db.rollback()

@@ -11,3 +11,4 @@ bpt.patches.tanda_pemilik_salah
 bpt.patches.otomasi_contoh
 bpt.patches.ikon_data_kendaraan
 bpt.patches.jenis_pc_bpt
+bpt.patches.versi_tanpa_yakin
