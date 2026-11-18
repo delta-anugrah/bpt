@@ -526,8 +526,8 @@ export function mount(host, opts = {}) {
           c.fillText(nama, 64, 120); t.needsUpdate = true;
         };
         logos.forEach(im => im.onload = draw); draw();
-        const s = new THREE.Mesh(new THREE.PlaneGeometry(15, 1.875), new THREE.MeshBasicMaterial({map: t}));
-        s.position.copy(B(0, 15.83, 4.2)); g.add(s);
+        const s = new THREE.Mesh(new THREE.PlaneGeometry(17, 2.125), new THREE.MeshBasicMaterial({map: t}));
+        s.position.copy(B(8.83, 1, 3.7)); s.rotation.y = -1.5708; g.add(s);
       }
       for (const y of [6.3, 7.2, 8.1]) at(-10.2, y, .06, 2.45, .1, mat.frame, -.14);
       board(g, TEX.safety, 2.21, 1.82, B(-10.23, 7.2, 1.4), -Math.PI / 2);
