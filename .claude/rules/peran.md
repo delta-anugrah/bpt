@@ -53,7 +53,7 @@ on the diff.
   (applicable to that DocType or to all), so it only narrows: a row with an empty link is hidden from scoped users (the
   link is required or always set). No permission (Pertamina, Administrator, System Manager): no condition. With
   `retest.INDEKS_DAFTAR` (each list's `sort_field`, alone and after the link) both lists take 5-8 ms.
-  `_check` replays it (`_cek_situs`, and per role: the count equals its BPT's; `_cek_tembolok`: Dasbor and Rekap Harian through the cache, first of all, before any write). The screens' cache (`bpt/ingatan.py`)
+  `_check` replays it (`_cek_situs`, and per role: the condition equals the user's whole Plant Floor scope, an owner of two PTs listing both sites, and the Retest Tabung and Tabung LPG counts equal that scope's; `_cek_tembolok`: Dasbor and Rekap Harian through the cache, first of all, before any write). The screens' cache (`bpt/ingatan.py`)
   keys Dasbor and Rekap Harian on `api.bpt_terlihat()`, so their cached answers are shared only by users with the same
   BPTs; a BPT's latest day (`api._hari_singgah`, `_per_stasiun`) is keyed by that BPT and read only after `peta`'s
   scoped list or `twin_snapshot`'s own refusal.
