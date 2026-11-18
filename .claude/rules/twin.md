@@ -10,6 +10,8 @@ paths:
   - "tools/port_twin*.py"
   - "tools/bpt_live_14.html"
   - "tools/bpt_live_cym.html"
+  - "tools/bpt_live_ujb.html"
+  - "tools/spanduk.py"
   - "tools/twintest.*"
   - "tools/petatest.*"
   - "tools/probe*.mjs"
@@ -21,14 +23,15 @@ paths:
 # The twin (BPT Live)
 
 To change the twin, follow the `/port-twin` skill. A hook (`.claude/hooks/guard_generated.py`) refuses hand edits
-to `twin.js`, `twin14.js` and `twin_cym.js`.
+to `twin.js`, `twin14.js`, `twin_cym.js` and `twin_ujb.js`.
 
 `twin.js` is generated. `python3 tools/port_twin.py` ports the standalone demo into it, adding the Shadow DOM, data mode
 (from `twin_snapshot`), escaping, a per-BPT sim `seed`, `onPeta` (three wheel notches past the zoom-out limit) and,
 in data mode, a name board and truck side boards (`papanTruk`, over `truck_board_pso.png`) drawn with the BPT's own name
 and area (`board_bpt.png` and the truck board are painted for SMD). `port_twin.py`, `port_twin_ujb.py` and
 `port_twin_cym.py` also hang Sumedang's long name banner (twin14's `signTexture`: name, Pertamina and PERTA logos) on
-the inner face of the tall back wall, from `tools/spanduk.py` (Abel 2026-11-18). The twin's textures are copied into `public/images/`; copy them again when the standalone's change.
+the inner face of the tall back wall, from `tools/spanduk.py` (Abel 2026-11-18). `twin.js` got it by applying that substitution to the output (the
+standalone was not on Abel's Mac); the next real port reproduces it. The twin's textures are copied into `public/images/`; copy them again when the standalone's change.
 Make changes in the standalone and re-port; a hand edit to `twin.js` is lost on the next port.
 
 The ports' paths are fixed to the original Mac: `port_twin.py` reads `~/Desktop/MotionClone/bpt-live/index.html`, and
