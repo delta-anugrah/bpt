@@ -75,6 +75,11 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   Abel 2026-11-08); without the key in the browser's own voice; with the key a failure is silent (Abel 2026-11-09). The audio streams: nginx must not buffer `bpt.suara.ucap` (the response sends `X-Accel-Buffering: no`). The spoken text (Claude's summary of
   the answer and its report data, at most 450 characters, Abel 2026-11-09, plus the fixed line "Mengunduh laporan
   sebagai …" for a spoken download) goes to ElevenLabs, a third party: list it in the PDP/DPIA material. Off on the on-prem copy.
+- Camera second reader (optional, `.claude/rules/kamera.md`): `set-config bpt_kamera_kunci` (a separate Anthropic key with its
+  own spend limit), `bpt_telegram_token`, `bpt_telegram_grup`, then `bench --site <site> execute bpt.baca_manual.pasang_webhook`
+  once (Telegram posts only to HTTPS on 443, 80, 88 or 8443; nginx must pass `POST /api/method/bpt.baca_manual.telegram` and
+  `GET /api/method/bpt.baca_manual.panorama`). Egress: api.anthropic.com and api.telegram.org. The doubtful panoramas (the
+  cylinder only, Abel 2026-11-17) go to Anthropic and Telegram: list both in the PDP/DPIA material. Off on the on-prem copy.
 
 ## Data and users
 
@@ -332,7 +337,7 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   `long` queue (`cocok.malam` daily, `cocok.penuh` weekly).
 - **Copy egress:** the only outbound traffic is mTLS HTTPS to the cloud replication host (through the optional proxy), which
   must allow exactly the 6 methods `tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi`, `spk`, with a request body
-  limit of at least 12 MB (an SPK push carries one PDF). No Anthropic egress (the Asisten is off
+  limit of at least 12 MB (an SPK push carries one PDF). No Anthropic or Telegram egress (the camera's second reader is off there too; the Asisten is off
   on the copy). The only other outbound is the internal SMTP for OTP enrolment.
 - **Salinan (on-prem copy):** the replicated DocTypes are read-only for everyone (`replikasi.kunci`), and there is no
   Asisten, stock, DO or sign-up (Website Settings `disable_signup` is set by migrate); `seed_demo` is refused. After

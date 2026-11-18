@@ -60,6 +60,9 @@ The Administrator password: the `Administrator` line of `/home/deploy/bpt/akun-d
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
 'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`. The voice key (optional) the same way
 with `elevenlabs_api_key`; without it the Asisten speaks with the browser's voice, with it a failed call stays silent.
+The camera's second reader (optional, `.claude/rules/kamera.md`): `bpt_kamera_kunci`, `bpt_telegram_token` and
+`bpt_telegram_grup` the same way, then once `docker compose exec backend bench --site demo-bpt.smagri.id execute
+bpt.baca_manual.pasang_webhook`. Off without them; `kamera.isi_contoh`'s samples are never held, so the demo is unchanged.
 The voice streams: every nginx in front of the bench must keep the default `proxy_buffering` behaviour (it honours the
 response's `X-Accel-Buffering: no`).
 

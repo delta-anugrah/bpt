@@ -159,7 +159,7 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 | Plant Floor | `floor_name`, `company` (hanya teks namanya), `bpt_kode`, `bpt_jenis` (BPT atau SPBE, Jesse 2026-10-30), `bpt_kota`, `bpt_wilayah`, `bpt_target_harian`, `bpt_operator_keliling`, `bpt_data_contoh`, `bpt_lintang`, `bpt_bujur`, `bpt_mor`, `bpt_nonaktif` (bengkel dinonaktifkan, Bengkel Baru 2026-11-06) | `warehouse` (stok) |
 | Workstation | `workstation_name`, `workstation_type`, `plant_floor`, `status`, `production_capacity`, `bpt_stasiun`, `bpt_kunci` (peran stasiun di twin, Jesse 2026-10-29), `bpt_jumlah_operator`, `bpt_mati_sejak` | `hour_rate`, `workstation_costs`, `working_hours`, `holiday_list`, `warehouse`, `on_status_image`, `off_status_image` (file), `disabled`, `description` (teks bebas), `total_working_hours` |
 | Tabung LPG | `tabung_code`, `kode_pabrikan`, `no_seri`, `tahun_pembuatan`, `berat_tertulis`, `status`, `retest_terakhir`, `bpt_terakhir`, `retest_berikutnya`, `jumlah_retest` | `do_terakhir` (permlevel 1, data DO) |
-| Retest Tabung | semua field operasionalnya (`tabung` sampai `torsi_valve`), lima field `kamera_*` hasil baca kamera stasiun 12 (`kamera_status`, `kamera_no_seri`, `kamera_produksi`, `kamera_yakin`, `kamera_cocok`) dan anak `jejak_proses` | `id_mesin` (kunci idempotensi jalur mesin, §6.7; `REPLIKA` `tidak`), `foto_kamera` (file foto panorama kamera stasiun 12 di cloud; `tidak` sampai replikasi foto dibangun, Abel 2026-11-15) |
+| Retest Tabung | semua field operasionalnya (`tabung` sampai `torsi_valve`), empat field `kamera_*` hasil baca kamera stasiun 12 (`kamera_status`, `kamera_no_seri`, `kamera_produksi`, `kamera_cocok`) dan anak `jejak_proses` | `id_mesin` (kunci idempotensi jalur mesin, §6.7; `REPLIKA` `tidak`), `foto_kamera` (file foto panorama kamera stasiun 12 di cloud; `tidak` sampai replikasi foto dibangun, Abel 2026-11-15), `kamera_yakin` (keyakinan nexio, internal, Abel 2026-11-17) |
 | Jejak Proses Tabung (anak) | `idx`, `langkah`, `stasiun`, `waktu`, `sumber`, `hasil`, `status`, `bukti` | - |
 
 - Untuk semua DocType: `name`, `creation`, `modified`, `docstatus`, dan `idx` ikut dikirim.
@@ -179,7 +179,7 @@ Aturannya: **yang tidak tercantum tidak dikirim**. Tabel `REPLIKA` jadi satu-sat
 - `bukti` (Jejak) berisi nama file foto kamera di langkah 8 dan 12 (`IMG-SMD-...-08-...jpg`). Teksnya ikut sebagai
   nama saja; file-nya tidak (bukan tujuan).
 - Field baru `Retest Tabung.id_mesin` (kunci idempotensi jalur mesin, §6.7) masuk `tidak`: on-prem tidak memakainya.
-- Field `Retest Tabung.foto_kamera` (foto kamera stasiun 12, demo 2026-11-16) juga masuk `tidak`: URL-nya menunjuk file yang tidak ada di on-prem. Lima field `kamera_*` ikut dikirim.
+- Field `Retest Tabung.foto_kamera` (foto kamera stasiun 12, demo 2026-11-16) juga masuk `tidak`: URL-nya menunjuk file yang tidak ada di on-prem. Empat field `kamera_*` ikut dikirim; `kamera_yakin` juga `tidak` (internal). DocType Baca Kamera (log pembaca kedua kamera, `bpt/baca_manual.py`) tidak direplikasi.
 - Baris log lama untuk Downtime Entry yang masih ada di cloud dilewati `tarik` (DocType di luar `REPLIKA` sudah
   dilewati sejak P2). Belum ada site on-prem, jadi tidak ada salinan Downtime Entry yang perlu dibersihkan.
 

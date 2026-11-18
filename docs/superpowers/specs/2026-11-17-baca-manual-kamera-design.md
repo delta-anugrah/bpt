@@ -39,7 +39,7 @@ result; who read it is internal (Abel 2026-11-17). Claude cuts the team's load a
 ## Constraints (facts found 2026-11-17/18, on `main` v0.0.35)
 
 - The camera fields on Retest Tabung (`kamera_status`, `kamera_no_seri`, `kamera_produksi`, `kamera_yakin`,
-  `kamera_cocok`) are in `skema.REPLIKA`; `foto_kamera` is `tidak` (the photo stays on the cloud until photo
+  `kamera_cocok`) were in `skema.REPLIKA` before this change (`kamera_yakin` moves to `tidak`, below); `foto_kamera` is `tidak` (the photo stays on the cloud until photo
   replication). A DocType not in `REPLIKA` is not replicated.
 - A read lands through `kamera.terima` (demo path) and is written by `kamera._pasang`, which `pinjam_foto` also calls;
   `isi_contoh` stores five fixed sample reads through `terima`, two of them NG. The new step hooks where a real camera

@@ -335,8 +335,9 @@ those with the port free.
   `reseed` (2026-11-18) runs `deploy/droplet/reseed-layout.sh` against project `bpt-local` (`DAYS` default 7,
   `HAPUS_CONTOH=bpt-docker.localhost` confirms): the sample data wiped and reseeded on new station layouts
   (`deploy/droplet/README.md`, Move sample data to new layouts).
-  `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, and `elevenlabs_api_key` since
-  2026-11-08) (`pilih_satu`; `NAME=` skips the question) and writes it
+  `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, `elevenlabs_api_key` since
+  2026-11-08, and since 2026-11-18 the camera's second reader: `bpt_kamera_kunci`, `bpt_telegram_token`, `bpt_telegram_grup`;
+  its webhook secret `bpt_telegram_rahasia` is made by `baca_manual`, never typed, `.claude/rules/kamera.md`) (`pilih_satu`; `NAME=` skips the question) and writes it
   into the site's `site_config.json` from Python, read at a hidden prompt and passed as `-e BPT_KUNCI` (never on a
   command line); Frappe caches site config 60 s per process, so no restart. `api-keys` prints each as set (last 4
   characters) or empty. Both go through `py_situs`: `exec` in the running backend (about 1 s), else a plain `docker run`
@@ -386,7 +387,8 @@ those with the port free.
   `/api/inspections`, from the newest at start (no backfill), and posts to `bpt.kamera.terima` an OK at most every
   `--jeda-ok` s and an NG only after `--jeda-ng` s without a send (nexio inspects about once a second), with the
   inspection's panorama from `/snapshot`. The key file is an Administrator or System Manager `api_key:api_secret`,
-  mode 0600. `--no-seri-asli` is the demo cylinder's registered serial; the bridge sends it so `kamera_cocok` is derived and stored (the card no longer shows Cocok/Tidak cocok, `twin.md`).
+  mode 0600. `--no-seri-asli` is the demo cylinder's registered serial; the bridge sends it so `kamera_cocok` is derived and stored (the card no longer shows Cocok/Tidak cocok, `twin.md`). With the second reader configured
+  (`kamera.md`) a doubtful read answers `ditahan` 1, `cocok` 0: the camera fields fill in once it is settled.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
 - `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`, `port_twin_ujb.py`: see `twin.md`; `spanduk.py` is a helper three of them import (the name banner), not run alone.

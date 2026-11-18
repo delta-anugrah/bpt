@@ -194,10 +194,18 @@ Check every change against the bypass classes found so far:
     lists none (and the condition must not raise). `foto_kamera` and the SPK PDF (`spk.kondisi_berkas`, item 21) are the attachments on
     scoped records today; a new one needs the same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `retest_demo._jalan`, mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no caller outside `retest_demo`). `kamera.terima` is System Manager
     and mode tunggal only; `pinjam_foto` runs from the demo cron, no endpoint. Replayed in `kamera._check`.
+25. The camera's second reader (`bpt/baca_manual.py`, `.claude/rules/kamera.md`): two Guest doors. `telegram` (POST)
+    must answer 403 without the right `X-Telegram-Bot-Api-Secret-Token` and change nothing; another chat, a reply to a
+    message the bot didn't send for that row, or a button whose row name doesn't match its message is ignored (200);
+    first answer wins; off in salinan. `panorama` (GET) must serve only the image behind an unexpired token stored as a
+    hash, 404 alike for every other token, rate-limited. Baca Kamera is System Manager only (lists, get, reports,
+    export, search, the Asisten); `Retest Tabung.kamera_yakin` is permlevel 1 and out of `twin_snapshot` and `skema`.
+    No bot token, Claude key or webhook secret in a log, an Error Log or a response. `pasang_webhook`, `uji_grup`,
+    `dengar` and `uji_ragu` are bench only (not whitelisted). Replayed in `baca_manual._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.retest._check` and `bpt.akun_pc._check` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spk._check` and `bpt.replikasi.salinan._check_spk` (rolled back), `bpt.spbe._check_kirim` and `bpt.spbe._check_data` (rolled back), `bpt.kamera._check` (rolled back, needs `seed_demo`) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi` and `sumber.spk`) are also worth
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.retest._check` and `bpt.akun_pc._check` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spk._check` and `bpt.replikasi.salinan._check_spk` (rolled back), `bpt.spbe._check_kirim` and `bpt.spbe._check_data` (rolled back), `bpt.kamera._check` (rolled back, needs `seed_demo`), `bpt.baca_manual._check` (rolled back) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi` and `sumber.spk`) are also worth
 running; `node tools/spk_desk.mjs` replays the SPK bypasses in real Desk. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.sumber._check_gerbang` (layer 0: a `cmd` or `sid` riding a gate path), `bpt.replikasi.akun._check` and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to

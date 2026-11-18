@@ -12,7 +12,7 @@ tabungnya perlu diperbarui). Tiap pertanyaan ada saran kami; cukup jawab "setuju
    benar-benar punya QR/barcode/RFID? Kalau tidak, pilihannya: urutan di konveyor, atau kamera tambahan
    di stasiun 1/2 yang membaca NRP. Saran: pakai QR/label kalau sudah ada; kalau belum, kamera di stasiun 2.
 2. Format NRP di stamp (contoh `NP-P-106-002-170`) itu sama dengan nomor seri yang dicatat di stasiun 2,
-   atau beda? Saran: NRP hasil kamera disimpan di kolom sendiri "No. Seri (AI Kamera)" lalu dibandingkan.
+   atau beda? Saran: NRP hasil kamera disimpan di kolom sendiri "No. Seri (Kamera)" (sejak 2026-11-18; dulu "AI Kamera") lalu dibandingkan.
 3. "Perlu diperbarui" kalau NG itu maksudnya apa di lapangan: stamp ulang, ganti identitas, atau tabung
    ditahan/afkir? Saran: sistem cuma menandai dan melaporkan, keputusan tetap di operator.
 

@@ -144,7 +144,10 @@ on the diff.
     follows Desk permission (ERPNext's allows any DO of a readable customer, and the sample customer is shared).
   - Tabung LPG `do_terakhir` is permlevel 1 (read only by Paket Max and System Manager: not Pertamina, not the Pro
     package); Asisten refuses a Link column to a doctype the asker
-    can't read.
+    can't read. Retest Tabung `kamera_yakin` (nexio's confidence) is permlevel 1 and hidden: System Manager only.
+  - The camera's second reader (`bpt/baca_manual.py`, `.claude/rules/kamera.md`): Baca Kamera is System Manager read
+    only and never replicated; two Guest doors, `telegram` (POST, secret header, the group's replies and taps on the
+    bot's own messages only) and `panorama` (GET, 24 h hashed token, 30 a minute, the image alone).
   - Second round, after the MOR role (2026-10-20): only the `erpnext.*` methods in `peran.ERPNEXT_BOLEH` (what BPT's
     screens call, crawled per role) are allowed, because many ERPNext stock helpers have no permission check;
     `frappe.desk.treeview.*` is refused; `get_user_permissions` is pinned to the caller; the cancel-all tree needs
