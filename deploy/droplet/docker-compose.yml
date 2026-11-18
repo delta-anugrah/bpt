@@ -3,7 +3,7 @@
 # - its own project, MariaDB, Redis, volumes and network: nothing is shared with AutoERP;
 # - only 127.0.0.1:8090 open; the host's nginx + certbot face the internet (Cloudflare Full (strict));
 # - a memory cap on every container and a high oom_score_adj, so when RAM runs out bpt dies, not production.
-#   The always-on caps add up to about 1.3 GB; raise them (to 1.3 GB at most) only after the RAM test in deploy/droplet/README.md.
+#   The always-on caps add up to about 1.5 GB (mariadb raised 400m -> 600m on 2026-11-18, Abel: the seed was killed at 400m); raise them further only after the RAM test in deploy/droplet/README.md.
 name: bpt
 
 x-logging: &logging
@@ -142,7 +142,7 @@ services:
       retries: 10
       start_period: 30s
     # 400m: a 30-day seed (refresh-demo.sh) took 7 days' worth to 268-289 MB.
-    mem_limit: 400m
+    mem_limit: 600m
     cpus: 1.0
 
   redis-cache:
