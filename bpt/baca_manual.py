@@ -33,7 +33,10 @@ DT = "Baca Kamera"
 MODEL = "claude-sonnet-5-5"  # site config bpt_kamera_model overrides (a comparison may pick another)
 YAKIN_MIN = 90.0  # nexio's confidence below this is doubtful (tune from the spot checks)
 TAHUN_MIN = 1990
-BATAS_MENIT = 5  # hold time until NG; bpt_kamera_batas_menit overrides (waiting on Samuel)
+BATAS_MENIT = 1  # answer time once the photo is in the group; bpt_kamera_batas_menit overrides (Abel 2026-11-18)
+INGAT_DETIK = 10  # a reminder this often until answered or BATAS (Abel 2026-11-18: so the team notices)
+JAGA_DETIK = 55  # one `jaga` job ticks this long, every INGAT_DETIK; the cron starts the next
+KUNCI_JAGA = "bpt_baca_kamera_jaga"
 BATAS_HARIAN = 2000  # Claude calls a day; bpt_kamera_batas_harian overrides; past it reads go to Telegram
 ACAK_HARIAN = 20  # spot checks a day; bpt_kamera_acak_harian overrides
 WAKTU_CLAUDE = 20  # s
@@ -171,15 +174,17 @@ def masuk(nama: str, plant_floor: str, status, no_seri, produksi, yakin) -> str:
 	return row
 
 
-def selesai(row: str, status: str, hasil: str, no_seri, produksi, penjawab=None, penjawab_id=None) -> bool:
-	"""Settle a held read once: the row locked, still Menunggu; the retest's camera fields written. False when
-	someone (or `tutup`) settled it first."""
+def selesai(
+	row: str, status: str, hasil: str, no_seri, produksi, penjawab=None, penjawab_id=None, boleh=("Menunggu",)
+) -> bool:
+	"""Settle a held read once: the row locked, its status in `boleh` (Menunggu; a late answer also Lewat Batas);
+	the retest's camera fields written. False when someone (or the deadline) settled it first."""
 	from bpt import kamera
 
 	r = frappe.db.get_value(
 		DT, row, ["status", "retest", "plant_floor", "ai_yakin"], as_dict=True, for_update=True
 	)
-	if not r or r.status != "Menunggu":
+	if not r or r.status not in boleh:
 		return False
 	kamera._pasang(r.retest, hasil, no_seri, produksi, r.ai_yakin, None)
 	_ubah(
@@ -393,9 +398,9 @@ def _keterangan(r, cek: bool, token: str) -> str:
 				panorama,
 			]
 		)
-	batas = add_to_date(get_datetime(r.creation), minutes=_angka("bpt_kamera_batas_menit", BATAS_MENIT))
+	batas = add_to_date(now_datetime(), minutes=_angka("bpt_kamera_batas_menit", BATAS_MENIT))
 	baris = [
-		f"📷 <b>{_isi(r.plant_floor)}</b> · ⏰ jawab sebelum <b>{batas:%H:%M}</b>",
+		f"📷 <b>{_isi(r.plant_floor)}</b> · ⏰ jawab sebelum <b>{batas:%H:%M:%S}</b>",
 		f"Pro Vision: <code>{_isi(r.ai_no_seri)}</code> · <code>{_prod(r.ai_produksi)}</code>",
 	]
 	if r.claude_no_seri or r.claude_produksi:
@@ -455,9 +460,16 @@ def kirim(row: str, cek: bool = False) -> None:
 	frappe.db.commit()
 
 
-def _umumkan(row: str, teks: str) -> None:
-	"""The caption after a row is settled: who and what, buttons removed. Never raises (the write is already in)."""
-	pesan = frappe.db.get_value(DT, row, "pesan_id")
+def _umumkan(row: str, teks: str, tombol: list | None = None) -> None:
+	"""The caption after a row is settled: who and what, buttons removed (or `tombol`), the reminder deleted. Never
+	raises (the write is already in)."""
+	pesan, ingat, minta = frappe.db.get_value(DT, row, ["pesan_id", "pesan_ingat", "pesan_minta"]) or (None,) * 3
+	if ingat or minta:
+		_ubah(row, pesan_ingat=None, pesan_minta=None)
+		frappe.db.commit()
+		for x in (ingat, minta):
+			if x:
+				_hapus(_conf("bpt_telegram_grup"), x)
 	if not pesan:
 		return
 	try:
@@ -467,7 +479,7 @@ def _umumkan(row: str, teks: str) -> None:
 			message_id=int(pesan),
 			caption=teks,
 			parse_mode="HTML",
-			reply_markup={"inline_keyboard": []},
+			reply_markup={"inline_keyboard": tombol or []},
 		)
 	except Exception as e:
 		frappe.log_error("BPT: baca kamera umumkan", type(e).__name__)
@@ -525,8 +537,9 @@ def _minta(row: str, dari: dict, grup: str) -> None:
 	with the answer's shape as the box's placeholder. Never raises."""
 	nama = html.escape(_orang(dari)[0])
 	sebut = f'<a href="tg://user?id={int(dari["id"])}">{nama}</a>' if isinstance(dari.get("id"), int) else nama
+	lama = frappe.db.get_value(DT, row, "pesan_minta")
 	try:
-		_tg(
+		pesan = _tg(
 			"sendMessage",
 			chat_id=grup,
 			text=f"✏️ {sebut}, ketik NRP dan PROD untuk {row}:\n<code>{CONTOH_BALAS}</code>",
@@ -535,6 +548,11 @@ def _minta(row: str, dari: dict, grup: str) -> None:
 		)
 	except Exception as e:
 		frappe.log_error("BPT: baca kamera minta", type(e).__name__)
+		return
+	_ubah(row, pesan_minta=str((pesan or {}).get("message_id") or "") or None)
+	frappe.db.commit()
+	if lama:
+		_hapus(grup, lama)  # one prompt per row: a second tap replaces the first
 
 
 def _hapus(grup: str, pesan_id) -> None:
@@ -597,7 +615,7 @@ def _tombol_ditekan(q: dict, grup: str) -> None:
 		return
 	orang, oid = _orang(q.get("from") or {})
 	if aksi == "j":
-		if r.jenis != "Ragu" or r.status != "Menunggu":
+		if r.jenis != "Ragu" or r.status not in ("Menunggu", "Lewat Batas"):
 			return _jawab(_sudah(r.name), callback=q.get("id"))
 		_jawab("Ketik jawabannya di kotak pesan.", callback=q.get("id"))
 		return _minta(r.name, q.get("from") or {}, grup)
@@ -634,28 +652,25 @@ def _balasan(m: dict, grup: str) -> None:
 		return
 	asal = m["reply_to_message"]
 	r = _baris_pesan(asal.get("message_id"))
-	minta = None if r else asal.get("message_id")  # answered through a Jawab prompt
 	r = r or _baris_minta(asal)
 	if not r:
 		return
 	orang, oid = _orang(m.get("from") or {})
 	balas = dict(chat=grup, balas=m.get("message_id"))
 	koreksi = r.cek in ("Menunggu", "Salah")
-	if not koreksi and (r.jenis != "Ragu" or r.status != "Menunggu"):
+	telat = r.status == "Lewat Batas"  # a late answer still fixes the record (Abel 2026-11-18)
+	if not koreksi and (r.jenis != "Ragu" or r.status not in ("Menunggu", "Lewat Batas")):
 		return _jawab(_sudah(r.name), **balas)
-	hasil = urai(m.get("text") if isinstance(m.get("text"), str) else "")
+	teks = m.get("text") if isinstance(m.get("text"), str) else ""
+	hasil = urai(teks)
 	if not hasil:
-		return _jawab(
-			f"Format salah. Tulis NRP, bulan, tahun, contoh: {CONTOH_BALAS} (yang tidak terbaca: -)", **balas
-		)
+		return _jawab(_salah_format(teks), **balas)
 	nrp, prod = hasil
 	ai = {"no_seri": r.ai_no_seri, "produksi": r.ai_produksi}
 	if koreksi:
 		_koreksi(r.name, nrp, prod, ai, orang, oid)
 		frappe.db.commit()
 		_jawab("Koreksi tercatat.", **balas)
-		if minta:
-			_hapus(grup, minta)
 		return _umumkan(r.name, _ringkas(r.name, orang))
 	if "-" in (nrp, prod):
 		ok = selesai(
@@ -666,16 +681,30 @@ def _balasan(m: dict, grup: str) -> None:
 			ai["produksi"] if prod == "-" else prod,
 			orang,
 			oid,
+			boleh=("Lewat Batas",) if telat else ("Menunggu",),
 		)
 	else:
-		ok = selesai(r.name, "Dibaca Tim", "OK", nrp, prod, orang, oid)
+		ok = selesai(
+			r.name, "Dibaca Tim", "OK", nrp, prod, orang, oid, boleh=("Lewat Batas",) if telat else ("Menunggu",)
+		)
 	frappe.db.commit()
 	if not ok:
 		return _jawab(_sudah(r.name), **balas)
 	_jawab("Tercatat.", **balas)
-	if minta:
-		_hapus(grup, minta)
-	_umumkan(r.name, _ringkas(r.name, orang))
+	_umumkan(r.name, _ringkas(r.name, orang))  # also deletes the Jawab prompt and the reminder
+
+
+def _salah_format(teks: str) -> str:
+	"""What is wrong with a reply that doesn't parse, so the person fixes it at once (Abel 2026-11-18: an NRP one
+	digit short read as a format error)."""
+	contoh = f"Contoh: {CONTOH_BALAS} (yang tidak terbaca: -)"
+	m = re.fullmatch(r"\s*(?:NRP\s*)?([\d\s./-]+?)\s+(?:PROD\s*)?(\d{1,2})\s*[-/. ]?\s*(\d{4})\s*", teks or "", re.I)
+	if m and m[1].strip() != "-":
+		angka = len(re.sub(r"\D", "", m[1]))
+		if angka != 12:
+			return f"NRP harus 12 angka, yang terketik {angka}. {contoh}"
+		return f"Bulan atau tahun produksi tidak valid. {contoh}"
+	return f"Format salah. Tulis NRP, bulan, tahun. {contoh}"
 
 
 def _sudah(row: str) -> str:
@@ -700,24 +729,98 @@ def _ringkas(row: str, orang=None) -> str:
 
 
 def tutup() -> None:
-	"""Cron every minute: held reads older than BATAS become nexio's read with NG."""
+	"""Cron every minute: hands the minute to `jaga` (reminders every INGAT_DETIK and the deadline need ticks finer
+	than a cron's) and returns at once, as `retest_demo.jalan` does. Never raises."""
+	try:
+		if aktif():
+			frappe.enqueue("bpt.baca_manual.jaga", queue="default", job_id=KUNCI_JAGA, deduplicate=True)
+	except Exception as e:
+		frappe.log_error("BPT: baca kamera tutup", type(e).__name__)
+
+
+def jaga() -> None:
+	"""One minute of ticks: `putaran` every INGAT_DETIK for JAGA_DETIK. One at a time (a cache lock). Never raises."""
+	try:
+		kunci = frappe.cache.make_key(KUNCI_JAGA)
+		if not frappe.cache.set(kunci, 1, nx=True, ex=JAGA_DETIK * 2):
+			return
+		try:
+			akhir = time.time() + JAGA_DETIK
+			while True:
+				putaran()
+				# shortcut: holds the one worker while reads are held; a stack with Retest Demo needs a second worker
+				if not frappe.db.exists(DT, {"jenis": "Ragu", "status": "Menunggu"}):
+					break
+				if time.time() + INGAT_DETIK > akhir:
+					break
+				time.sleep(INGAT_DETIK)
+		finally:
+			frappe.cache.delete(kunci)
+	except Exception as e:
+		frappe.db.rollback()
+		frappe.log_error("BPT: baca kamera jaga", type(e).__name__)
+
+
+def _tenggat(r):
+	"""When a held read closes: BATAS after its photo reached the group (Abel 2026-11-18: the team gets the whole
+	minute, not what Claude left of it); a row not sent yet (Claude still reading, or a send failing) gets BATAS plus
+	two minutes from its creation."""
+	batas = _angka("bpt_kamera_batas_menit", BATAS_MENIT)
+	if r.waktu_kirim:
+		return add_to_date(get_datetime(r.waktu_kirim), minutes=batas)
+	return add_to_date(get_datetime(r.creation), minutes=batas + 2)
+
+
+def putaran() -> None:
+	"""One tick: held reads past their deadline become Pro Vision's read with NG (the caption keeps Jawab: a late
+	answer still fixes the record); the others still waiting in the group get a reminder. Commits per row."""
 	if not aktif():
 		return
-	batas = add_to_date(now_datetime(), minutes=-_angka("bpt_kamera_batas_menit", BATAS_MENIT))
+	sekarang = now_datetime()
 	for r in frappe.get_all(
 		DT,
-		filters={"jenis": "Ragu", "status": "Menunggu", "creation": ["<", batas]},
-		fields=["name", "ai_no_seri", "ai_produksi"],
+		filters={"jenis": "Ragu", "status": "Menunggu"},
+		fields=["name", "creation", "waktu_kirim", "pesan_id", "ai_no_seri", "ai_produksi"],
+		order_by="creation asc",
 		limit=200,
 	):
 		try:
-			ok = selesai(r.name, "Lewat Batas", "NG", r.ai_no_seri, r.ai_produksi)
-			frappe.db.commit()
-			if ok:
-				_umumkan(r.name, _ringkas(r.name))
+			tenggat = _tenggat(r)
+			if sekarang >= tenggat:
+				ok = selesai(r.name, "Lewat Batas", "NG", r.ai_no_seri, r.ai_produksi)
+				frappe.db.commit()
+				if ok:
+					_umumkan(
+						r.name,
+						_ringkas(r.name),
+						tombol=[[{"text": "✏️ Jawab (telat)", "callback_data": f"j:{r.name}"}]],
+					)
+			elif r.pesan_id and (sekarang - get_datetime(r.waktu_kirim)).total_seconds() >= INGAT_DETIK - 2:
+				_ingatkan(r.name, r.pesan_id, int((tenggat - sekarang).total_seconds()))
 		except Exception as e:
 			frappe.db.rollback()
-			frappe.log_error("BPT: baca kamera tutup", type(e).__name__)
+			frappe.log_error("BPT: baca kamera putaran", type(e).__name__)
+
+
+def _ingatkan(row: str, pesan_id: str, sisa: int) -> None:
+	"""A reminder replying to the photo, so phones ring again; the previous one is deleted first, so the group holds
+	one per read."""
+	grup = _conf("bpt_telegram_grup")
+	lama = frappe.db.get_value(DT, row, "pesan_ingat")
+	try:
+		pesan = _tg(
+			"sendMessage",
+			chat_id=grup,
+			text=f"⏰ {max(sisa, 0)} detik lagi · {row}\nTekan ✏️ Jawab di foto ini.",
+			reply_to_message_id=int(pesan_id),
+		)
+	except Exception as e:
+		frappe.log_error("BPT: baca kamera ingatkan", type(e).__name__)
+		return
+	_ubah(row, pesan_ingat=str((pesan or {}).get("message_id") or "") or None)
+	frappe.db.commit()
+	if lama:
+		_hapus(grup, lama)
 
 
 def awasi() -> bool:
@@ -920,9 +1023,13 @@ def dengar(menit: int = 10) -> str:
 	print(f"Mendengar grup {menit} menit (Ctrl+C untuk berhenti)...")
 	while time.time() < akhir:
 		try:
-			upd = _tg("getUpdates", timeout=25, offset=offset, allowed_updates=["message", "callback_query"])
+			upd = _tg("getUpdates", timeout=INGAT_DETIK, offset=offset, allowed_updates=["message", "callback_query"])
 		except _Tunggu as t:
 			time.sleep(t.detik)
+			continue
+		except RuntimeError as e:  # a network hiccup must not end the listener
+			print(e)
+			time.sleep(2)
 			continue
 		for u in upd if isinstance(upd, list) else []:
 			offset = u["update_id"] + 1
@@ -933,8 +1040,8 @@ def dengar(menit: int = 10) -> str:
 				_balasan(u["message"], grup)
 			frappe.db.commit()
 			n += 1
-		# the crons a running bench would run: BATAS
-		tutup()
+		# what `jaga` does on a running bench: reminders and the deadline
+		putaran()
 		frappe.db.commit()
 	return f"Selesai: {n} pesan diproses."
 
@@ -1193,6 +1300,10 @@ def _check():
 			n = len(kirim_tg)
 			balas(pid, "halo")
 			assert "Format salah" in kirim_tg[-1][1]["text"] and baris(h["nama"]).status == "Menunggu"
+			balas(pid, "10600217031 10 2017")  # Abel 2026-11-18: one digit short
+			assert kirim_tg[-1][1]["text"].startswith("NRP harus 12 angka, yang terketik 11"), kirim_tg[-1][1]
+			balas(pid, "106-002-170315 13 2017")
+			assert kirim_tg[-1][1]["text"].startswith("Bulan atau tahun"), kirim_tg[-1][1]
 			balas(pid, "106 002 170316 PROD 11-2018")
 			r = baris(h["nama"])
 			assert r.status == "Dibaca Tim" and r.penjawab == "Tim (@tim1)" and r.penjawab_id == "77", r
@@ -1219,6 +1330,10 @@ def _check():
 			tekan(int(r.pesan_id), f"j:{r.name}")
 			metode, data = kirim_tg[-1]
 			assert metode == "sendMessage" and data["reply_markup"]["force_reply"] and r.name in data["text"], data
+			minta1 = baris(h["nama"]).pesan_minta
+			tekan(int(r.pesan_id), f"j:{r.name}")
+			data = kirim_tg[-1][1] if kirim_tg[-1][0] == "sendMessage" else kirim_tg[-2][1]
+			assert ("deleteMessage", {"chat_id": "-1001", "message_id": int(minta1)}) in kirim_tg, "one prompt per row"
 			prompt = {"from": {"id": 123, "is_bot": True}, "text": data["text"]}
 			palsu = {"from": {"id": 77}, "text": f"isi {r.name}"}
 			balas(7777, "106-002-170315 10-2017", asal=palsu)
@@ -1248,20 +1363,62 @@ def _check():
 			}, kamera_(h["nama"])
 			assert tekan(int(baris(h["nama"]).pesan_id), f"b:{baris(h['nama']).name}") == 200
 
-			# BATAS: an unanswered read becomes NG; a late answer is refused
+			# reminders every INGAT_DETIK (one at a time), then BATAS from the send: NG, Jawab kept; a late answer fixes it
 			h = bacaan("NG", "106002-17031", "106002-17031", 90.7)
 			baca(baris(h["nama"]).name)
 			r = baris(h["nama"])
+			n = len(kirim_tg)
+			putaran()
+			assert len(kirim_tg) == n, "no reminder right after the photo"
 			frappe.db.set_value(
-				DT, r.name, "creation", add_to_date(now_datetime(), minutes=-6), update_modified=False
+				DT, r.name, "waktu_kirim", add_to_date(now_datetime(), seconds=-20), update_modified=False
 			)
-			tutup()
+			putaran()
+			metode, data = kirim_tg[-1]
+			assert metode == "sendMessage" and "detik lagi" in data["text"], data
+			assert data["reply_to_message_id"] == int(r.pesan_id), "the reminder replies to the photo"
+			ingat1 = baris(h["nama"]).pesan_ingat
+			putaran()
+			ingat2 = baris(h["nama"]).pesan_ingat
+			assert ingat1 and ingat2 and ingat1 != ingat2, (ingat1, ingat2)
+			assert ("deleteMessage", {"chat_id": "-1001", "message_id": int(ingat1)}) in kirim_tg, "old reminder removed"
+			frappe.db.set_value(
+				DT, r.name, "waktu_kirim", add_to_date(now_datetime(), minutes=-2), update_modified=False
+			)
+			putaran()
 			assert baris(h["nama"]).status == "Lewat Batas" and kamera_(h["nama"]).kamera_status == "NG"
 			assert kamera_(h["nama"]).kamera_no_seri == "106002-17031", "BATAS keeps nexio's read"
-			balas(int(r.pesan_id), "106-002-170315 10 2017")
-			assert (
-				kirim_tg[-1][1]["text"] == "Sudah lewat batas." and kamera_(h["nama"]).kamera_status == "NG"
-			)
+			assert not baris(h["nama"]).pesan_ingat, "the last reminder goes with the deadline"
+			edit = [d for m, d in kirim_tg if m == "editMessageCaption"][-1]
+			assert edit["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == f"j:{r.name}", "Jawab kept"
+			tekan(int(r.pesan_id), f"j:{r.name}")
+			assert kirim_tg[-1][0] == "sendMessage" and kirim_tg[-1][1]["reply_markup"]["force_reply"]
+			balas(int(r.pesan_id), "106-002-170315 10-2017")
+			assert baris(h["nama"]).status == "Dibaca Tim" and kamera_(h["nama"]) == {
+				"kamera_status": "OK",
+				"kamera_no_seri": "106-002-170315",
+				"kamera_produksi": "PROD 10-2017",
+			}, "a late answer still fixes the record"
+			balas(int(r.pesan_id), "999-999-999999 01-2000")
+			assert kirim_tg[-1][1]["text"] == "Sudah dijawab." and kamera_(h["nama"]).kamera_no_seri == "106-002-170315"
+			# a row never sent (Claude stuck) closes BATAS + 2 minutes after it came in
+			h2 = bacaan("NG", "106002-17031", "106002-17031", 90.7)
+			r2 = baris(h2["nama"])
+			putaran()
+			assert baris(h2["nama"]).status == "Menunggu"
+			frappe.db.set_value(DT, r2.name, "creation", add_to_date(now_datetime(), minutes=-4), update_modified=False)
+			putaran()
+			assert baris(h2["nama"]).status == "Lewat Batas"
+			tutup()  # the cron only enqueues `jaga`
+			# a reply to a reminder (the bot's own message naming the row) answers like a prompt reply
+			h3 = bacaan("NG", "106002-17031", "106002-17031", 90.7)
+			baca(baris(h3["nama"]).name)
+			r3 = baris(h3["nama"])
+			frappe.db.set_value(DT, r3.name, "waktu_kirim", add_to_date(now_datetime(), seconds=-20), update_modified=False)
+			putaran()
+			ingat = kirim_tg[-1][1]
+			balas(int(baris(h3["nama"]).pesan_ingat), "106-002-170315 10-2017", asal={"from": {"id": 123}, "text": ingat["text"]})
+			assert baris(h3["nama"]).status == "Dibaca Tim" and not baris(h3["nama"]).pesan_ingat
 
 			# the panorama link: valid, wrong, expired
 			token = "t" * 43

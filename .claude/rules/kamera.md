@@ -33,8 +33,14 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   is invisible to the bot (privacy mode). The team taps, or replies
   `106-002-170315 10-2017` (`urai`; dashes, spaces and the labels `NRP`/`PROD` optional; `-` for an unreadable part: NG, keeping what was read). First answer wins
   (`selesai` locks the row `for_update`); the caption is edited after.
-- Cron `tutup` (every minute): Menunggu rows older than `bpt_kamera_batas_menit` (5, waiting on Samuel) become
-  nexio's read with NG ("Lewat Batas"). A late answer gets "Sudah lewat batas.".
+- Cron `tutup` (every minute) only enqueues job `jaga` (job id and cache lock `KUNCI_JAGA`: one at a time), which
+  runs `putaran` every `INGAT_DETIK` (10 s) for `JAGA_DETIK` (55 s). Abel 2026-11-18: the deadline is
+  `bpt_kamera_batas_menit` (default 1) after the photo reached the group (`waktu_kirim`; a row never sent: creation +
+  BATAS + 2 min, `_tenggat`); until then each tick sends a reminder replying to the photo ("⏰ N detik lagi",
+  `_ingatkan`; the previous one deleted, its id in `pesan_ingat`, so phones ring every 10 s but the group holds one).
+  Past it: nexio's read with NG ("Lewat Batas"), the caption keeps **Jawab (telat)**, and a late answer still fixes
+  the record (`selesai(boleh=("Lewat Batas",))`, then "Dibaca Tim"). The cylinder stays on the line: the NRP is
+  identity, not a pass/fail. `dengar` ticks `putaran` the same way on a laptop.
 - Spot checks: until `bpt_kamera_awasi_sampai` (a date) every Claude-settled read is also sent with **Benar** /
   **Salah**; cron `acak` (hourly) sends about `bpt_kamera_acak_harian` (20) a day of nexio-settled reads. Salah, then
   a reply, corrects the retest ("Dikoreksi"): the one path that rewrites a written read. Cron `rekap` (07:00) posts
@@ -54,7 +60,7 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   only (never salinan). The secret is made by `pasang_webhook`, `uji_grup` or `dengar`, never typed.
 - Webhook `telegram` (Guest, POST): 403 without the secret header (`hmac.compare_digest`); acts only on the group's
   taps and replies to a message the bot sent for that row (`pesan_id`, and the row name in the button), or to the
-  bot's own Jawab/Salah prompt (`_baris_minta`: the prompt's sender id is the bot's, the row named in its text);
+  bot's own Jawab/Salah prompt or reminder (`_baris_minta`: the prompt's sender id is the bot's, the row named in its text);
   everything else 200 and ignored. Its writes run as Administrator inside `proses`, which restores the user.
 - `panorama` (Guest, GET, 30 a minute per IP): one image as a data URI behind a 24 h token stored only as a SHA-256
   hash; no BPT, NRP or other data; CSP `default-src 'none'`, `no-store`; anything else 404.
@@ -74,7 +80,7 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
 - Keys: `make api-key` (`bpt_kamera_kunci`, `bpt_telegram_token` from @BotFather, `bpt_telegram_grup`, the group's
   negative id); on the droplet `set-config` the same way as `anthropic_api_key` (deploy/droplet/README.md).
 - A server with HTTPS: `bench --site <site> execute bpt.baca_manual.pasang_webhook` once. A laptop has no public
-  URL: `bpt.baca_manual.dengar --kwargs "{'menit': 10}"` pulls the group's updates instead (and runs `tutup`).
+  URL: `bpt.baca_manual.dengar --kwargs "{'menit': 10}"` pulls the group's updates instead (and ticks `putaran`: reminders and the deadline).
 - `uji_grup` sends one test message; `uji_ragu --kwargs "{'nomor': 2}"` sends sample photo 2 through the real path
   (tunggal, a sample BPT; commits a sample retest).
 - `bpt.baca_manual._check`: Claude and Telegram faked, no network, rolled back (needs migrate and seed_demo; fakes

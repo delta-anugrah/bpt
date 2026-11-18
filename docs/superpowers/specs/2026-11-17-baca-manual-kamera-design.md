@@ -1,6 +1,6 @@
 # Design: second reader for the station 12 camera (Claude, then the team on Telegram)
 
-Status: draft rev 2, 2026-11-18 (Abel). Open: the hold time `BATAS` (Samuel).
+Status: draft rev 2, 2026-11-18 (Abel). `BATAS` decided 1 minute (Abel 2026-11-18); Samuel's answer may still change it.
 
 ## Intent
 
@@ -82,9 +82,9 @@ once the photos and keys exist, which is why the model is a config value. Page:
 3. Team only (rev 1 of this design). Slower, every doubtful read waits for a person. Kept as the last step.
 4. Record NG at once and correct later. Dropped: Pertamina would see NG turn into OK.
 
-Hold, don't record: the camera fields stay blank until a reader settles or `BATAS` runs out, then NG. Waiting on
-Samuel: if an NG cylinder must be pulled off the line at station 12 on the spot, `BATAS` becomes seconds and this
-design must be revisited.
+Hold, don't record: the camera fields stay blank until a reader settles or `BATAS` runs out, then NG. Abel
+2026-11-18: an NG cylinder is not pulled off the line (the NRP is identity, not a pass/fail), and a late answer
+still fixes the record.
 
 ## Design
 
@@ -98,7 +98,7 @@ read arrives (kamera.terima today, the future upload path later)
          Claude reads -> both fields pass the format, no "?"  -> write, row "Dibaca Claude"
                       -> otherwise, error, timeout or daily cap -> job `kirim` to Telegram
          team answers  -> write ("AI Benar", "Dibaca Tim", "Tidak Terbaca")
-         BATAS passes  -> write the nexio read as NG ("Lewat Batas")
+         BATAS passes  -> write the nexio read as NG ("Lewat Batas"; 1 min from the send, reminders every 10 s, a late answer still fixes it)
 ```
 
 1. `baca_manual.ragu(read)`: NG, confidence below `YAKIN_MIN` (module table, start 90), the NRP not matching
@@ -131,8 +131,11 @@ read arrives (kamera.terima today, the future upload path later)
      `<code>` so Telegram doesn't link them): `✅ NRP · MM-YYYY · OK` over `<status> · <person> · <row>`, buttons
      removed; a later answer gets "Sudah dijawab".
 6. The result is written with `_pasang` (no `kamera_yakin`), then `utils.publish`; replication carries it.
-7. A cron every minute closes Menunggu rows older than `BATAS` (config, default 5 minutes): nexio's read as NG, caption
-   `⏰ nrp · prod · NG` over `Lewat Batas · <row>`. A late answer gets "Sudah lewat batas".
+7. Revised 2026-11-18 (Abel): `BATAS` is 1 minute (config) counted from the photo reaching the group. A reminder
+   replying to the photo every 10 seconds ("⏰ N detik lagi", the previous one deleted) until then, from job `jaga`
+   (enqueued by the minute cron, ticking every 10 s). Past it: nexio's read as NG, caption `⏰ nrp · prod · NG` over
+   `Lewat Batas · <row>` with a **Jawab (telat)** button; a late answer still fixes the record ("Dibaca Tim"). The
+   cylinder is not pulled off the line: the NRP is identity, not a pass/fail.
 
 Stored form of the production date for Claude's and the team's reads: `PROD MM-YYYY` (nexio's own form varies, e.g.
 "PROD 10 -2017"; normalising nexio's is left for later).
@@ -177,7 +180,7 @@ Not in `skema.REPLIKA`, read by System Manager only, no Desk create, written onl
 `plant_floor`, `jenis` (Ragu, Cek Acak), `ai_status`, `ai_no_seri`, `ai_produksi`, `ai_yakin`, `claude_no_seri`,
 `claude_produksi`, `claude_token_masuk`, `claude_token_keluar`, `status` (Menunggu, Dibaca Claude, AI Benar, Dibaca
 Tim, Tidak Terbaca, Lewat Batas, Dibaca nexio for a spot check), `cek` (Menunggu, Benar, Salah, Dikoreksi), `no_seri`, `produksi`, `penjawab`, `penjawab_id` (Telegram),
-`waktu_kirim`, `waktu_jawab`, `pesan_id`, `token_hash`, `token_habis`. Its list view is the internal report.
+`waktu_kirim`, `waktu_jawab`, `pesan_id`, `pesan_ingat` and `pesan_minta` (the reminder's and the Jawab prompt's message ids, hidden), `token_hash`, `token_habis`. Its list view is the internal report.
 
 ### What Pertamina sees
 
@@ -207,5 +210,5 @@ Each step is usable on its own and ships as its own PR from `main`.
 
 ## Open
 
-- `BATAS`: Samuel, must an NG cylinder be pulled off the line at once? "Seconds" means redesign.
+- `BATAS`: 1 minute for now (Abel 2026-11-18); confirm with Samuel.
 - Model comparison (Gemini 3.1 Pro and others) on 30-50 photos of different cylinders, before the pilot.

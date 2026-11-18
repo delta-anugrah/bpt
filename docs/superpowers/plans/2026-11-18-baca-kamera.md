@@ -18,7 +18,8 @@ API, Pillow.
 
 - Modes tunggal and sumber only; never salinan. Off without `bpt_telegram_token` (reads behave as today).
 - Config only in site config: `bpt_telegram_token`, `bpt_telegram_grup`, `bpt_telegram_rahasia`, `bpt_kamera_kunci`,
-  `bpt_kamera_model` (default `claude-sonnet-5-5`), `bpt_kamera_batas_menit` (default 5),
+  `bpt_kamera_model` (default `claude-sonnet-5-5`), `bpt_kamera_batas_menit` (default 5; 1 since the 2026-11-18 revision, from the send, reminders every 10 s, late answers
+  allowed: `.claude/rules/kamera.md`),
   `bpt_kamera_batas_harian` (default 2000), `bpt_kamera_acak_harian` (default 20), `bpt_kamera_awasi_sampai` (date).
 - No secret in a log or an error message. Indonesian UI, no `__()`. No em dash in user-facing text.
 - Formats: NRP `^\d{3}-\d{3}-\d{6}$`; production `PROD MM-YYYY`, month 01-12, year 1990 to this year.
@@ -27,7 +28,8 @@ API, Pillow.
 ## Review Focus
 
 - A Telegram update for a row already closed (late answer, double tap from two people at once): first wins, the rest
-  get "Sudah dijawab" / "Sudah lewat batas", nothing rewritten.
+  get "Sudah dijawab", nothing rewritten; since the 2026-11-18 revision a late answer after BATAS still fixes the
+  record, and the second one gets "Sudah dijawab".
 - Claude down, slow or answering non-JSON: the read goes to Telegram, never stuck, never raises out of the job.
 - A forged webhook (no or wrong secret, another chat, a reply to a message that isn't ours): ignored, 200, no write.
 - `isi_contoh`, `pinjam_foto` and `kamera._check` with the feature off: unchanged behaviour.
@@ -64,7 +66,7 @@ a System Manager permlevel 1 row), `replikasi/skema.py` (`kamera_yakin` to `tida
 ### Task 4: Telegram: `kirim`, webhook `telegram`, `tutup` cron, `panorama`, `pasang_webhook`
 
 - [ ] `_check` with `_tg` faked: send stores `pesan_id`; buttons; reply parsing incl. `-`; first answer wins; late
-  answers; forged secret/chat; `tutup` after `BATAS`; panorama token valid/expired/wrong.
+  answers; forged secret/chat; `putaran` (reminders, then `BATAS` from the send, then a late answer); panorama token valid/expired/wrong.
 - Addendum 2026-11-18 (after the real-bot test): short caption, Pro Vision label, Jawab button with a `force_reply`
   prompt (`_minta`, `_baris_minta`, `_hapus`); `_check` replays a forged prompt reply.
 
