@@ -25,16 +25,18 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   `claude-sonnet-5-5`; 20 s timeout; `bpt_kamera_batas_harian` calls a day, default 2000, 0 = off, counted from the
   rows) reads the panorama cut into 4 overlapping strips (`tumpuk`). Both fields pass the format with no `?`: settled
   ("Dibaca Claude"). Anything else (no key, the cap, an error, bad JSON, a `?`): `kirim` to Telegram. Never raises.
-- `kirim`: the stacked image to the group with a short caption (Abel 2026-11-18: the BPT, `jawab sebelum HH:MM`,
+- `kirim`: the stacked image to the group with a short caption (Abel 2026-11-18: the BPT, `jawab sebelum HH:MM:SS`,
   the reads labelled **Pro Vision** and Claude, never "nexio", the answer's shape, a 24 h panorama link) and
   buttons: **Jawab** (`_minta`: a prompt naming the row with `force_reply` opens the reply box for whoever tapped;
-  a reply to it counts only when the replied message is the bot's own, `_baris_minta`; the prompt is deleted once
-  answered), **Pro Vision benar** only when Pro Vision's read passes the format, **Tidak terbaca**. A plain message
+  a reply to it counts only when the replied message is the bot's own, `_baris_minta`; one prompt per row: a second
+  tap deletes the first, `pesan_minta`; `_umumkan` deletes the prompt and the reminder once the row settles), **Pro Vision benar** only when Pro Vision's read passes the format, **Tidak terbaca**. A plain message
   is invisible to the bot (privacy mode). The team taps, or replies
-  `106-002-170315 10-2017` (`urai`; dashes, spaces and the labels `NRP`/`PROD` optional; `-` for an unreadable part: NG, keeping what was read). First answer wins
+  `106-002-170315 10-2017` (`urai`; dashes, spaces and the labels `NRP`/`PROD` optional; `-` for an unreadable part: NG, keeping what was read; a reply that
+  doesn't parse gets what is wrong, `_salah_format`: "NRP harus 12 angka, yang terketik N", a bad month or year, or
+  the general format line). First answer wins
   (`selesai` locks the row `for_update`); the caption is edited after.
 - Cron `tutup` (every minute) only enqueues job `jaga` (job id and cache lock `KUNCI_JAGA`: one at a time), which
-  runs `putaran` every `INGAT_DETIK` (10 s) for `JAGA_DETIK` (55 s). Abel 2026-11-18: the deadline is
+  runs `putaran` every `INGAT_DETIK` (10 s) for `JAGA_DETIK` (55 s), leaving as soon as no read is held. Abel 2026-11-18: the deadline is
   `bpt_kamera_batas_menit` (default 1) after the photo reached the group (`waktu_kirim`; a row never sent: creation +
   BATAS + 2 min, `_tenggat`); until then each tick sends a reminder replying to the photo ("⏰ N detik lagi",
   `_ingatkan`; the previous one deleted, its id in `pesan_ingat`, so phones ring every 10 s but the group holds one).
