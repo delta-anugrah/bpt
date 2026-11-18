@@ -220,8 +220,8 @@ BPT_MEM_MARIADB=1600m      # buffer pool plus ~500 MB
 
 Then `docker compose up -d` (recreates backend and mariadb). Unset, every value stays as above. Load test 2026-11-19
 (`tools/uji_beban.mjs`, 100 users, local stack, 146k retests; `.claude/rules/tools.md`; never run it against this
-droplet): the default sizes give 18 requests/s, every screen's median ~2.9 s; the values above 30 requests/s, median
-~1.1 s, with the laptop's own CPU the limit.
+droplet): v0.0.38 at the default sizes 6.7 requests/s, every screen's median ~13 s; v0.0.39 at the same sizes 61
+requests/s, medians 20-45 ms, p95 under 1 s. The values above are headroom for more users, PDFs and the Asisten.
 
 ## Planned, not done yet (Abel 2026-10-30)
 
