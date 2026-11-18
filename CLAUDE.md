@@ -6,7 +6,7 @@ It runs on a clean AutoERP (our ERPNext fork, branch `main`) in its own bench an
 
 This file is the brief. Each area's detail is a rule in `.claude/rules/`, which loads when you open a file it covers;
 read it before changing that area. Workflows: `/run-checks` (before calling a change done), `/port-twin`,
-`/blokir-access`, `/setup-bench`. Reviewers: the `docs-sync` agent after any change, `leak-hunter` after touching
+`/blokir-access`, `/setup-bench`, `/reseed-layout` (sample data onto new station layouts; deletes data, so only when asked). Reviewers: the `docs-sync` agent after any change, `leak-hunter` after touching
 permissions, APIs, Asisten or reports. How the team uses all this: `.claude/README.md`. Going to a server: `docs/deploy-prep.md`;
 the image and the temporary demo stack: `deploy/droplet/README.md`.
 
@@ -50,7 +50,7 @@ The paths are those of the original dev Mac (Jesse's). On another machine, set y
 
 From this repo: `make dev` runs `bench start` in the bench (its MariaDB container first; what an earlier one left
 running is stopped). `make setup` (first time: wizard automatic or by hand, its company (default PT Sumedang Indah / SMD), an account per role with typed passwords)
-then `make up` / `make akun` / `make api-key` (the Asisten's keys: Claude, and ElevenLabs for its voice; hidden prompt; `make api-keys` lists) / `make down` / `make update` run bpt in Docker the way the demo does, with DATA CONTOH,
+then `make up` / `make akun` / `make api-key` (the Asisten's keys: Claude, and ElevenLabs for its voice; hidden prompt; `make api-keys` lists) / `make down` / `make update` / `make reseed` (sample data onto new layouts, `HAPUS_CONTOH=bpt-docker.localhost`) run bpt in Docker the way the demo does, with DATA CONTOH,
 on `http://bpt-docker.localhost:8090` (README.md, Make commands; `tools/lokal.sh`; `make up` refuses before `make setup`).
 
 From the bench (`$BPT_BENCH`; `~/Desktop/bpt-bench` on the original Mac):
@@ -92,7 +92,9 @@ bench --site bpt.localhost execute bpt.blokir._check      # unused modules unrea
 bench --site bpt.localhost execute bpt.cetak._check       # PDFs: the fetcher's limits, form, bulk and report PDFs
 bench --site bpt.localhost execute bpt.setup._check_seed  # SITUS (34 BPTs, 4 per MOR, MOR 3 six; 1 SPBE), sample trails on each BPT's
                                                           # own layout, tiruan's default layout; then the seeded sites' stations (an SPBE's:
-                                                          # STATIONS_SPBE) and BPTs' trails (fails on a site not reseeded); no writes
+                                                          # STATIONS_SPBE) and BPTs' trails (fails on a site not reseeded; a step may name
+                                                          # the layout's station or the BPT's Workstation, as the retest core does,
+                                                          # `setup._jejak_salah`); no writes
 bench --site bpt.localhost execute bpt.replikasi._check        # bpt_mode switch fails closed, wajib_2fa everywhere but tunggal; no writes
 bench --site bpt.localhost execute bpt.replikasi.skema._check  # every field of a replicated DocType is classified; no stored < or > in sent text columns (`sudut_tersimpan`); no writes
 bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer: round trip, no controller side effects; rolled back

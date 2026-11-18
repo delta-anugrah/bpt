@@ -12,8 +12,11 @@ import frappe
 frappe.init(site=os.environ["SITE"], sites_path=".")
 frappe.connect()
 
-from bpt import alokasi, setup  # noqa: E402
+from bpt import alokasi, setup, utils
 
+# this script skips the before_request hook: without it MariaDB 11.8 fails the seed with error 1020 when a scheduler
+# job writes meanwhile (2026-11-18)
+utils.relax_snapshot_isolation()
 days = int(sys.argv[1])
 # one BPT's 30 days still pass 200,000 (its DOs post a ledger row per cylinder); the guard is for runaway requests
 frappe.db.MAX_WRITES_PER_TRANSACTION = 5_000_000

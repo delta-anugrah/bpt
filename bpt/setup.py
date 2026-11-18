@@ -1340,15 +1340,47 @@ def _check_seed():
 		assert [tuple(w) for w in ws] == [(k, t["kunci"][k], ty, ops) for k, _, ty, ops in t["stasiun"]], (
 			f"{pf}: its stations aren't its layout (setup._tata); it needs the reseed")
 		assert frappe.db.get_value("Plant Floor", pf, "bpt_operator_keliling") == t["keliling"], (pf, "roaming operators")
-	for pf, k, nama in frappe.db.sql(
-		"""select r.plant_floor, j.langkah, j.stasiun from `tabJejak Proses Tabung` j join `tabRetest Tabung` r
-		on r.name = j.parent where j.parenttype = 'Retest Tabung' and r.plant_floor in %s
-		group by r.plant_floor, j.langkah, j.stasiun""",
-		[[pf for pf, s in situs.items() if s["jenis"] == "BPT"] or [""]],
-	):
-		st = _tata(situs[pf]["kode"])["stasiun"]
-		assert 1 <= k <= len(st) and st[k - 1][1] == nama, f"{pf}: its trails name step {k} {nama!r}; it needs the reseed"
+	salah = _jejak_salah(
+		frappe.db.sql(
+			"""select r.plant_floor, j.langkah, j.stasiun from `tabJejak Proses Tabung` j join `tabRetest Tabung` r
+			on r.name = j.parent where j.parenttype = 'Retest Tabung' and r.plant_floor in %s
+			group by r.plant_floor, j.langkah, j.stasiun""",
+			[[pf for pf, s in situs.items() if s["jenis"] == "BPT"] or [""]],
+		),
+		situs,
+	)
+	assert not salah, f"{salah[0][0]}: its trails name step {salah[0][1]} {salah[0][2]!r}; it needs the reseed"
+	# both names pass and an old layout's does not (the droplet's camera retests failed the check, 2026-11-18)
+	pf, ws1 = next(
+		(pf, w)
+		for pf, s in situs.items()
+		if s["jenis"] == "BPT" and (w := frappe.db.get_value("Workstation", {"plant_floor": pf, "bpt_stasiun": 1}))
+	)
+	satu = _tata(situs[pf]["kode"])["stasiun"][0][1]
+	assert not _jejak_salah([(pf, 1, satu), (pf, 1, ws1)], situs), (pf, "the layout's name and the Workstation's pass")
+	assert _jejak_salah([(pf, 1, "Stasiun Tata Lama")], situs), (pf, "an old layout's station name fails")
 	return f"ok: {sum(s['jenis'] == 'BPT' for s in SITUS)} sites (BPTs x 2 days), afkir {dict(semua)}, kelas {dict(kelas)}; database: {len(situs)} sites on their layouts"
+
+
+def _jejak_salah(baris, situs: dict) -> list[tuple]:
+	"""The trail rows `(plant_floor, langkah, stasiun)` that don't name their step on the BPT's layout. Two names are
+	right: the layout's own (the seed writes it) and that BPT's Workstation for the step (the retest core,
+	`retest._stasiun`, used by the camera and Retest Demo, writes e.g. "BGU-01 Membongkar dan Memuat Tabung")."""
+	baris = [tuple(b) for b in baris]
+	ws: dict[tuple, set] = {}
+	for pf, k, nama in frappe.get_all(
+		"Workstation",
+		filters={"plant_floor": ("in", list({b[0] for b in baris}) or [""]), "bpt_stasiun": (">", 0)},
+		fields=["plant_floor", "bpt_stasiun", "name"],
+		as_list=True,
+	):
+		ws.setdefault((pf, k), set()).add(nama)
+	salah = []
+	for pf, k, nama in baris:
+		st = _tata(situs[pf]["kode"])["stasiun"]
+		if not (1 <= k <= len(st) and (st[k - 1][1] == nama or nama in ws.get((pf, k), ()))):
+			salah.append((pf, k, nama))
+	return salah
 
 
 # the Tebal Plat station's (`ut`) afkir trail text; bpt/patches/jejak_tanpa_sudut.py rewrote the old "< 1,905"

@@ -15,6 +15,10 @@
 #   tools/lokal.sh api-keys lists those keys: set (last 4 characters) or empty.
 #   tools/lokal.sh down     stops the containers; the data stays in the Docker volumes.
 #   tools/lokal.sh update   after a git pull: rebuilds the image from this repo and migrates; the data stays.
+#   tools/lokal.sh reseed   after an update that changed station layouts (setup.TATA): wipes the sample BPTs'
+#                           records and stations and seeds DAYS days (default 7, ~20 min) on the new layouts with
+#                           deploy/droplet/reseed-layout.sh; accounts, companies, Plant Floors, Alokasi and SPK stay.
+#                           HAPUS_CONTOH=bpt-docker.localhost confirms it.
 #   tools/lokal.sh dev      for coding: the bench (BPT_BENCH, default ../bpt-bench beside this repo): its MariaDB
 #                           container (when the bench has a docker-compose.yml), what an earlier bench start left
 #                           running stopped, then bench start (Ctrl+C stops it). Its output also goes to the bench's
@@ -479,6 +483,19 @@ update() {
 	selesai
 }
 
+# The sample data moved onto new station layouts (deploy/droplet/reseed-layout.sh, as on the demo droplet): accounts,
+# companies, Plant Floors, Alokasi and SPK stay. Run make update first, so the image holds the new layouts.
+reseed() {
+	[ -f "$LOKAL/siap" ] || belum_setup
+	docker_siap
+	local akar
+	akar=$(pwd -P)
+	case "$akar" in *[[:space:]]*) gagal "folder repo berisi spasi: BPT_COMPOSE_ARGS dipisah per spasi." ;; esac
+	HAPUS_CONTOH=${HAPUS_CONTOH:-} ENV_FILE="$akar/$LOKAL/.env" PORT=$PORT \
+		BPT_COMPOSE_ARGS="-p bpt-local --project-directory $akar/$LOKAL -f $akar/deploy/droplet/docker-compose.yml -f $akar/tools/compose.lokal.yml" \
+		deploy/droplet/reseed-layout.sh "${DAYS:-7}"
+}
+
 folder_bench() {
 	local bench=${BPT_BENCH:-}
 	[ -n "$bench" ] || bench="$(cd .. && pwd -P)/bpt-bench"
@@ -558,7 +575,8 @@ case "${1:-}" in
 	api-keys) api_keys ;;
 	down) down ;;
 	update) update ;;
+	reseed) reseed ;;
 	dev) dev ;;
 	sisa) sisa ;;
-	*) echo "usage: tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|dev|sisa (or make setup, make up, make akun, make api-key, make api-keys, make down, make update, make dev)" >&2; exit 2 ;;
+	*) echo "usage: tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|reseed|dev|sisa (or make setup, make up, make akun, make api-key, make api-keys, make down, make update, make reseed, make dev)" >&2; exit 2 ;;
 esac

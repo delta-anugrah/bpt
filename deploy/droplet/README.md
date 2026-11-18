@@ -14,6 +14,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 | `nginx-demo-bpt.sh` | The first demo-bpt block (2026-10-22). Run it once on a first install only, before certbot (Install, HTTPS: `nginx-bpt.sh pasang` refuses without the Let's Encrypt certificate it creates); after certbot every change is `nginx-bpt.sh pasang` (or its other subcommands). |
 | `seed_panjang.py` | seed_demo's steps for many days (30): seed_demo commits per site too, but one BPT's 30 days alone pass Frappe's 200,000-write guard, so this raises it; called by `refresh-demo.sh`. |
 | `refresh-demo.sh`, `akun_demo.py`, `atur-sandi.sh` | Fresh sample data and demo logins for the demo day, and chosen passwords for those logins (below). |
+| `reseed-layout.sh`, `hapus_contoh.py` | Sample data moved onto new station layouts, keeping accounts, Alokasi and SPK (Move sample data to new layouts, below); also `make reseed` on a laptop. |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
 
 The image comes from `.github/workflows/image.yml` (tag `vX.Y.Z` → `ghcr.io/delta-anugrah/bpt:vX.Y.Z`). The droplet
@@ -89,6 +90,43 @@ seed (no restore, no container stopped; copy the new `seed_panjang.py` first):
 then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`. The 24 BPTs of v0.0.19 (`bagian`
 0.20-0.30) take about an hour. Watch `free -m` meanwhile (the refresh's RAM guard is not around it).
 
+### Move sample data to new layouts (accounts, Alokasi and SPK stay)
+
+`seed_demo` keeps a BPT's stations once it has some, so a release that changes a BPT's layout (`setup.TATA`) shows
+the old stations until the sample data is laid out again. `refresh-demo.sh` would do it, but it restores the base
+backup of 2026-11-08 and so loses every account, SPK record and setting made since. Instead, after the migrate of
+that release (New version, below), as `deploy` in `~/bpt` with the new `reseed-layout.sh`, `hapus_contoh.py` and
+`seed_panjang.py` copied there:
+
+```bash
+HAPUS_CONTOH=<the SITE of .env> nohup setsid ./reseed-layout.sh 30 > reseed.log 2>&1 &
+```
+
+- `hapus_contoh.py` deletes, in one transaction, every Retest Tabung (with its trail and its camera photos, File rows
+  and files), Tabung LPG, Downtime Entry, the sample companies' DOs (Tabung Dikirim, Packed Item, items), Stock
+  Entries, Stock Ledger Entries, Bins and Repost Item Valuations, and the sample BPTs' Workstations (their working
+  hours and User Permissions); it resets `Plant Floor.bpt_operator_keliling` to the layout's and switches Retest Demo
+  and SPBE Demo off. It says each count. Users, companies, Plant Floors, Alokasi, SPK and the SPBE gate data stay.
+- Refused (exit 2, nothing deleted) without `HAPUS_CONTOH` equal to the site name, in any mode but tunggal, or while
+  any Plant Floor is not sample data (`bpt_data_contoh` 0: a real bengkel). Also refused from 20:00 like the refresh
+  (`PAKSA=1` overrides). `cd sites && ../env/bin/python /out/hapus_contoh.py --cek` in `tools` replays the refusals,
+  rolled back.
+- The scheduler and the queue are stopped while it runs and brought back on any exit with `docker compose up -d
+  --no-deps scheduler queue` (not `start`, which refuses once `configurator` was removed and left them Exited for 8
+  hours, 2026-11-18); any `configurator` container is removed, and the script fails (non-zero) unless both run. A
+  scheduler job writing beside the seed made MariaDB 11.8 fail it with error 1020 (2026-11-18). The web stays up;
+  each BPT's BPT Live is empty until the seed reaches it.
+- Before the seed it restarts `mariadb` and waits until it is healthy (the web loses the database for a few
+  seconds): a MariaDB that had run a while sat near its 400 MB cap and was killed by the seed's bulk inserts, twice on
+  the laptop from 320 MB, while a freshly started one (180 MB) peaked at 320 MB and passed (2026-11-18).
+- Then `seed_panjang.py` (30 days took about 2.5 h for 34 BPTs), with the refresh's RAM guard (`ram-reseed.log`),
+  then `peran.sinkron`, `kamera.isi_contoh`, clear-cache, `setup._check_seed` (its exit code counts, no pipe) and a
+  ping. Exit 0 only when every step passed; read `reseed.log`. After a failed seed only `peran.sinkron` and
+  clear-cache run: the camera's 5 retests on a BPT not seeded yet would make the rerun skip it.
+- A seed that failed part way (on the laptop, 2026-11-18, MariaDB restarted at its 400 MB cap mid-seed and the BPT in
+  flight was rolled back) keeps the BPTs it finished: run it again with `TANPA_HAPUS=1` (same `HAPUS_CONTOH`), which
+  skips the wipe and seeds only the BPTs still empty.
+
 ### Retest Demo: live retests during the demo
 
 Administrator, sidebar Sistem, section Demo, **Retest Demo** (`bpt/retest_demo.py`; Mesin Demo before v0.0.33, renamed
@@ -124,7 +162,19 @@ until the next refresh. It fills the gate data of the DocType "SPBE" (Data Kenda
 First, in the PR the release comes from, set `__version__` in `bpt/__init__.py` to `X.Y.Z`: it is the version
 /login and Desk's user menus show (`bpt/versi.py`), `.github/workflows/image.yml` refuses a tag that differs, and
 `deploy/check_image.sh` checks the image holds it. After the merge, tag `vX.Y.Z`, wait for the image, set `BPT_IMAGE` in `.env`, `docker compose pull && docker compose up -d && docker compose rm -f configurator`, then
-`docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart.
+`docker compose run --rm tools bash -c 'bench --site "$SITE" migrate'`. Only bpt's containers restart. When the
+release changed a BPT's station layout, move the sample data next (Move sample data to new layouts, above).
+
+Last, remove old bpt images, keeping the newest three (each is about 3.6 GB; 14 old ones filled the disk to 89 %,
+2026-11-18, despite the weekly prune in `docs/deploy-prep.md`; why it did not catch them is not checked yet). Only `ghcr.io/delta-anugrah/bpt` tags, never another image, never `docker system prune` (the droplet
+also runs AutoERP and the autograde demo). List them newest first, keep the running one (`BPT_IMAGE`) and the two
+before it, and remove the rest by tag:
+
+```bash
+docker image ls ghcr.io/delta-anugrah/bpt --format '{{.CreatedAt}}  {{.Repository}}:{{.Tag}}  {{.Size}}' | sort -r
+docker image rm ghcr.io/delta-anugrah/bpt:v0.0.NN   # one per old tag; Docker refuses one a container still uses
+df -h /
+```
 
 Going to v0.0.33 or later from an older version: the migrate renames Mesin Demo to Retest Demo and role Mesin BPT to
 PC BPT (patches `retest_demo`, `peran_pc_bpt`, `jenis_pc_bpt`), and the site config keys and nginx header changed

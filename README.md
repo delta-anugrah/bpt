@@ -38,7 +38,7 @@ bench --site bpt.localhost execute bpt.setup.seed_demo   # 34 sample BPTs (four 
 
 #### Make commands
 
-From this repo (`Makefile`; `tools/lokal.sh` does the work of `make setup`, `up`, `akun`, `api-key`, `api-keys`, `down`, `update` and `dev`):
+From this repo (`Makefile`; `tools/lokal.sh` does the work of `make setup`, `up`, `akun`, `api-key`, `api-keys`, `down`, `update`, `reseed` and `dev`):
 
 | Command | What it does |
 |---|---|
@@ -50,6 +50,7 @@ From this repo (`Makefile`; `tools/lokal.sh` does the work of `make setup`, `up`
 | `make api-keys` | Lists those keys: set (with its last 4 characters) or empty. About a second while the stack is up, about 10 s after `make down`. |
 | `make down` | Stops the stack; the data stays in its Docker volumes. |
 | `make update` | After `git pull`: rebuilds the image from this repo, stops the app containers (web, workers, scheduler, socketio), migrates, starts the stack. The data stays. Needs `make setup` first. |
+| `make reseed` | After a `make update` that changed station layouts (`setup.TATA`): wipes the sample BPTs' records and stations and seeds `DAYS` days (default 7, about 20 minutes) on the new layouts, with the demo droplet's `deploy/droplet/reseed-layout.sh`. Accounts, companies, Plant Floors, Alokasi and SPK stay. It deletes data, so it asks for `HAPUS_CONTOH=bpt-docker.localhost` (`make reseed HAPUS_CONTOH=bpt-docker.localhost`); refused in another mode or with a BPT that is not sample data. After a seed that failed part way, `TANPA_HAPUS=1` continues it without wiping. Detail: `deploy/droplet/README.md`, Move sample data to new layouts. |
 | `make dev` | For coding (not Docker): the bench in `BPT_BENCH` (default `../bpt-bench`, beside this repo): starts its MariaDB container when it has a `docker-compose.yml`, stops what an earlier `bench start` of that bench left running (only its Procfile processes, judged by working folder: never a bench command running meanwhile, never another bench's; `tools/lokal.sh sisa` lists them without stopping anything), then `bench start`. Its output also goes to the bench's `logs/bench-start.log` (this run only, mode 600, without the debugger PIN), which `tools/desk_crawl.mjs` reads. Ctrl+C stops it. Without a bench it says so. |
 | `make setup-cloud` / `make setup-onprem` | First-time setup of a cloud or on-prem server (`docs/deploy-prep.md`; variables in `tools/pasang_server.sh`). |
 

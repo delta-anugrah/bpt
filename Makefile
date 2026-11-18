@@ -10,6 +10,8 @@
 #   make api-keys  list the API keys: set (last 4 characters) or empty
 #   make down      stop it; the data stays
 #   make update    after git pull: rebuild the image from this repo and migrate; the data stays
+#   make reseed    after make update changed station layouts: sample data wiped and reseeded on them (DAYS=7,
+#                  HAPUS_CONTOH=bpt-docker.localhost confirms); accounts, Alokasi and SPK stay
 #   make dev       for coding: the bench (BPT_BENCH, default ../bpt-bench beside this repo): its MariaDB, then
 #                  bench start (what an earlier one left running is stopped first)
 #
@@ -25,7 +27,7 @@ export SITE DEV_EMAIL ADMIN_EMAIL PEMILIK REPLIKASI_EMAIL TOKEN_KE SANDI_KE JADW
 export SALINAN_URL SALINAN_TOKEN SALINAN_SERTIFIKAT SALINAN_KUNCI SALINAN_CA SALINAN_PROXY SALINAN_NANTI
 
 .DEFAULT_GOAL := help
-.PHONY: help setup up akun api-key api-keys down update dev setup-cloud setup-onprem
+.PHONY: help setup up akun api-key api-keys down update reseed dev setup-cloud setup-onprem
 
 help:
 	@echo "On your computer (README.md \"Make commands\"):"
@@ -37,6 +39,8 @@ help:
 	@echo "  make api-keys  list the API keys: set (last 4 characters) or empty"
 	@echo "  make down      stop it; the data stays"
 	@echo "  make update    after git pull: rebuild the image from this repo and migrate; the data stays"
+	@echo "  make reseed    after an update that changed station layouts: sample data wiped and reseeded (DAYS=7;"
+	@echo "                 HAPUS_CONTOH=bpt-docker.localhost confirms); accounts, Alokasi and SPK stay"
 	@echo "  make dev       for coding: the bench's MariaDB, then bench start in $(BPT_BENCH)"
 	@echo "First-time server setup (docs/deploy-prep.md):"
 	@echo "  make setup-cloud SITE=<site> DEV_EMAIL=<email> [PEMILIK=<csv>] [REPLIKASI_EMAIL=] [TOKEN_KE=] [SANDI_KE=] [JADWAL=0] [BENCH_CMD=] [BPT_BENCH=]"
@@ -64,6 +68,9 @@ down:
 
 update:
 	@tools/lokal.sh update
+
+reseed:
+	@DAYS=$(DAYS) HAPUS_CONTOH=$(HAPUS_CONTOH) TANPA_HAPUS=$(TANPA_HAPUS) tools/lokal.sh reseed
 
 dev:
 	@tools/lokal.sh dev

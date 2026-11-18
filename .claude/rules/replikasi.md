@@ -369,7 +369,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `deploy/**`: those calls with the DocType as a string or in a variable, `_bulk`, `frappe.qb.update` and SQL on a
   named or variable table; `log._check` fails on a new one. Once logged (or proven to touch no replicated DocType),
   add it to `log.TULIS_TERCATAT` with its count and the reason (`setup.isi_proses_contoh` was missed until
-  2026-10-26). Patches under `bpt/patches/` are scanned too: one that writes a replicated DocType by SQL logs it
+  2026-10-26). An entry whose file is missing counts as stale only where its top folder exists: `deploy/` is not in
+  the Docker image (`.dockerignore`), so `deploy/droplet/hapus_contoh.py`'s entries (mode tunggal only, no change log)
+  are judged in a checkout. Patches under `bpt/patches/` are scanned too: one that writes a replicated DocType by SQL logs it
   and gets its entry (`jejak_tanpa_sudut`); a patch that must not run on a copy returns only for mode exactly
   `salinan` and calls `pastikan_mode()` first, so a typo'd mode fails migrate instead of marking the patch done.
 - **No merge of a replicated record** outside mode tunggal (final review I2): doc_events `"*"` `before_rename` →
