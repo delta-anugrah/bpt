@@ -1,12 +1,12 @@
 """The long name banner of Sumedang's twin (tools/bpt_live_14.html, signTexture) for the other twins' port scripts.
 
-spanduk(J, anchor, x, y, w) puts it after the source line `anchor`: a w-metre banner on the inner face of the tall back
-wall at plan (x, y), facing the camera, with this BPT's name (PLANT.name, set from the snapshot before the build) and
+spanduk(J, anchor, x, y, w, yaw, h) puts it after the source line `anchor`: a w-metre banner on the inner face of a tall
+wall at plan (x, y), turned by yaw (0 faces plan south, -pi/2 plan west), its centre h metres up, with this BPT's name (PLANT.name, set from the snapshot before the build) and
 the Pertamina and PERTA logos. Desk only: it needs ASSET, which the port adds.
 """
 
 
-def spanduk(J, anchor, x, y, w=17):
+def spanduk(J, anchor, x, y, w=17, yaw=0, h=4.2):
 	if J.count(anchor) != 1:
 		raise SystemExit(f'FAIL [spanduk] ({J.count(anchor)} matches): {anchor!r}')
 	kode = (
@@ -30,7 +30,7 @@ def spanduk(J, anchor, x, y, w=17):
 		"      };\n"
 		"      logos.forEach(im => im.onload = draw); draw();\n"
 		f"      const s = new THREE.Mesh(new THREE.PlaneGeometry({w}, {w / 8}), new THREE.MeshBasicMaterial({{map: t}}));\n"
-		f"      s.position.copy(B({x}, {y}, 4.2)); g.add(s);\n"
+		f"      s.position.copy(B({x}, {y}, {h}));{f' s.rotation.y = {yaw};' if yaw else ''} g.add(s);\n"
 		"    }"
 	)
 	return J.replace(anchor, anchor + '\n    ' + kode)

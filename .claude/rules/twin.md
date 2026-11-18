@@ -30,7 +30,7 @@ to `twin.js`, `twin14.js`, `twin_cym.js` and `twin_ujb.js`.
 in data mode, a name board and truck side boards (`papanTruk`, over `truck_board_pso.png`) drawn with the BPT's own name
 and area (`board_bpt.png` and the truck board are painted for SMD). `port_twin.py`, `port_twin_ujb.py` and
 `port_twin_cym.py` also hang Sumedang's long name banner (twin14's `signTexture`: name, Pertamina and PERTA logos) on
-the inner face of the tall back wall, from `tools/spanduk.py` (Abel 2026-11-18). `twin.js` got it by applying that substitution to the output (the
+the inner face of the tall back wall (Ujung Berung: the long east wall the camera faces), from `tools/spanduk.py` (Abel 2026-11-18). `twin.js` got it by applying that substitution to the output (the
 standalone was not on Abel's Mac); the next real port reproduces it. The twin's textures are copied into `public/images/`; copy them again when the standalone's change.
 Make changes in the standalone and re-port; a hand edit to `twin.js` is lost on the next port.
 
