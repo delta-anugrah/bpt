@@ -519,7 +519,8 @@ def _baris_pesan(pesan_id) -> dict | None:
 
 
 def _baris_minta(asal: dict) -> dict | None:
-	"""A reply to the bot's own "ketik jawaban" prompt (`_minta`): its row is named in the prompt's text. Only the
+	"""A reply to the bot's own "ketik jawaban" prompt (`_minta`) or reminder (`_ingatkan`): its row is named in the
+	message's text. Only the
 	bot's own messages count (its id is the token's first part)."""
 	dari = asal.get("from") if isinstance(asal.get("from"), dict) else {}
 	teks = asal.get("text") if isinstance(asal.get("text"), str) else ""

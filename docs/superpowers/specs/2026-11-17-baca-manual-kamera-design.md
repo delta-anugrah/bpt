@@ -114,18 +114,19 @@ read arrives (kamera.terima today, the future upload path later)
    format and hold no `?`. A daily cap on Claude calls (`bpt_kamera_batas_harian`, count) sends the rest to Telegram.
    Tokens used are stored on the row (internal cost report).
 4. Job `kirim`: the stacked image to the group with `sendPhoto`, a short caption (Abel 2026-11-18: the BPT,
-   "jawab sebelum HH:MM", the Pro Vision read and Claude's when it gave one, "Tekan Jawab, ketik: 106-002-170315
+   "jawab sebelum HH:MM:SS", the Pro Vision read and Claude's when it gave one, "Tekan Jawab, ketik: 106-002-170315
    10-2017", the `-` hint, the panorama link and the row name) and buttons **Jawab**, **Pro Vision benar** (shown only
    when nexio's read passes the format) and **Tidak terbaca**. On 429 it waits `retry_after`. The group sees nexio as
    "Pro Vision".
 5. The team answers:
    - **Jawab**: a `force_reply` prompt (selective, mentioning who tapped) that names the row and opens the reply box.
      A reply to it counts only when the replied message is the bot's own (`_baris_minta`: sender id equals the token's
-     prefix, row name read from the prompt text); the prompt is deleted once answered (`_hapus`).
+     prefix, row name read from the prompt text); one prompt per row (a second tap deletes the first); the prompt and the reminder are deleted once the row settles.
    - **Pro Vision benar**: nexio's read, OK. **Tidak terbaca**: nexio's read, NG.
    - A reply (to the photo or the prompt): parsed as NRP (12 digits, any separators, stored 3-3-6) plus month and
-     year; the labels `NRP` and `PROD` are optional. Parsed: OK. Not parsed: the bot answers "Format salah. Tulis NRP,
-     bulan, tahun, contoh: 106-002-170315 10-2017 (yang tidak terbaca: -)" and keeps waiting.
+     year; the labels `NRP` and `PROD` are optional. Parsed: OK. Not parsed: the bot says what is wrong and keeps waiting:
+     "NRP harus 12 angka, yang terketik N. Contoh: …", "Bulan atau tahun produksi tidak valid. Contoh: …", or
+     "Format salah. Tulis NRP, bulan, tahun. Contoh: 106-002-170315 10-2017 (yang tidak terbaca: -)".
    - `-` for an unreadable part (`106-002-170315 -`, `- 10 2017`): NG, keeping what the person read.
    - First answer wins (row locked with `for_update`); the caption becomes two lines in HTML (`parse_mode`, digits in
      `<code>` so Telegram doesn't link them): `✅ NRP · MM-YYYY · OK` over `<status> · <person> · <row>`, buttons
@@ -157,7 +158,7 @@ Stored form of the production date for Claude's and the team's reads: `PROD MM-Y
 
 - `bpt.baca_manual.telegram` (`allow_guest`, POST). Refuses unless `X-Telegram-Bot-Api-Secret-Token` equals the
   config (constant-time compare). Acts only on updates from chat `bpt_telegram_grup` that answer a message it sent for
-  a Baca Kamera row (the photo, or its own Jawab/Salah prompt). Everything else is ignored with 200.
+  a Baca Kamera row (the photo, or its own Jawab/Salah prompt or reminder). Everything else is ignored with 200.
 - Anyone in the group may answer (Abel 2026-11-17): the group is private, only admins add members, the invite link is
   off; removing someone ends their access.
 - Registered by a bench command `baca_manual.pasang_webhook` after the keys are set.
