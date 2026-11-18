@@ -88,6 +88,15 @@ those with the port free.
   `out/desk_crawl.json`. Don't edit `.py` files while it runs: the dev server restarts and drops its requests.
   Users without a CRAWL_RAHASIA_FILE entry get a bench-made session (`login`, never /login), which sets
   `frappe.flags.bpt_sesi_bench`: the only way any user, Administrator included, skips its OTP on a copy or a cloud (`replikasi/akun.py`).
+- `BPT_LT_SANDI=<password> node tools/uji_beban.mjs [users=10] [seconds=60]`: the main-screen load test, against the
+  LOCAL Docker stack only (`make up`, http://bpt-docker.localhost:8090; it refuses any URL not `*.localhost`: the demo
+  droplet shares its server with sawit production). Plain Node `fetch`, no `npm ci` or Chromium. Each virtual user signs
+  in with its own session as one of `BPT_LT_AKUN` (comma-separated; default `lt-pertamina,lt-mor3,lt-pemilik,lt-operator`
+  `@loadtest.invalid`, made by hand on the local site, one password), then loops a screen and 1-3 s of thinking: BPT
+  Live (`api.peta` + `twin_snapshot`), Dasbor (`dasbor.data`), Rekap Harian (`query_report.run`), the Retest Tabung
+  list (`reportview.get` + `get_count`), Data Kendaraan (`spbe.data`, Pertamina roles only); `BPT_LT_LAYAR` limits them
+  (`bptLive,dasbor,rekap,retest,kendaraan`). Prints count, errors and p50/p95/max per call. Pair it with MariaDB's slow
+  log to find the queries (2026-11-18: MariaDB's one core is the limit from ~50 users).
 - `node demo_tes.mjs`: load test of the live demo at https://demo-bpt.smagri.id (not the local bench): logs in as
   Administrator and the three `@example.test` logins with the passwords in the droplet's `~/bpt/akun-demo.txt` (read over
   `ssh autoerpprod`, never printed), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF
