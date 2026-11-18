@@ -243,7 +243,7 @@ so use `python3.14`).
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
-    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, Laporan and Alokasi; BPT's sidebar is
+    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, Laporan, Alokasi and Data Kendaraan; BPT's sidebar is
     BPT Live alone (`peran.boot` keeps only that link; no Beranda, workspace roles); the records are in Laporan's Data
     section.
   - Station and BPT setup stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
@@ -323,7 +323,7 @@ so use `python3.14`).
 - **Alokasi** (`bpt/alokasi.py`, DocType Alokasi Tabung; desktop icon and sidebar `alokasi.json`, in `SIDEBAR_TETAP`;
   Jesse 2026-10-22): Pertamina's daily tabung allocation per BPT and whether it has annealing. One row per BPT in the
   network (`sinkron()`, every migrate, creates only what is missing): every BPT Plant Floor (`peran.BPT`; linked, an SPBE gets none) and
-  every BPT on Pertamina's registered list (`bpt/terdaftar.json`, the one source), ~113. Named by the BPT
+  every BPT on Pertamina's registered list (`bpt/terdaftar.json`, the one source), 106. Named by the BPT
   (`autoname field:bpt`), opens as the Report grid, edited in place: ID (the BPT; Frappe's, not removable, so `bpt` is
   neither in the list nor a standard filter nor the title field) · MOR · Alokasi (tabung/hari) · Annealing. Scope by a
   query condition and a `has_permission` hook (`kondisi`, `boleh`; Frappe's User Permission filter lets rows with no
@@ -444,7 +444,7 @@ so use `python3.14`).
   - **Perangkat Lokasi**, a site PC (bengkel or SPBE) and what it last reported; not replicated, system-written (`bpt/perangkat.py`).
   - **Alokasi Tabung**, Pertamina's daily allocation per BPT, named by the BPT (`bpt/alokasi.py`; Alokasi, above).
   - **Surat Perintah Kerja**, an SPK and its private PDF per BPT, `SPK-.YYYY.-.#####`, not replicated (pushed; `bpt/spk.py`; Surat Perintah Kerja, above).
-  - **SPBE** (the gate DocType, not the SPBE Plant Floor below) and its seven data DocTypes (Perusahaan, Kendaraan, Awak, Dokumen, Kunjungan with child Langkah Kunjungan, Transaksi, Override; Phase 4, replicated, scoped by MOR, fed by spbe-gate through `spbe.kirim`): `.claude/rules/replikasi.md`, SPBE DocTypes. Known gap: not linked to the SPBE Plant Floor yet.
+  - **SPBE** (the gate DocType, not the SPBE Plant Floor below) and its seven data DocTypes (Perusahaan, Kendaraan, Awak, Dokumen, Kunjungan with child Langkah Kunjungan, Transaksi, Override; Phase 4, replicated, scoped by MOR, fed by spbe-gate through `spbe.kirim`; since 2026-11-17 only Perusahaan, Kendaraan, Dokumen, Kunjungan and Override are filled, Awak, Transaksi and Langkah Kunjungan keep their old rows): `.claude/rules/replikasi.md`, SPBE DocTypes. Known gap: not linked to the SPBE Plant Floor yet.
 - Plant Floor and Workstation:
   - A site is a Plant Floor, `bpt_jenis` (Jenis Lokasi) BPT or SPBE (default BPT, a standard filter; `ensure_setup`
     fills blanks with BPT; Jesse 2026-10-30); a station is a Workstation (`bpt_stasiun` 1–19; 1–18 at SMD, 1–22 at CMG, 1–12 at UJB, `setup.TATA`;
