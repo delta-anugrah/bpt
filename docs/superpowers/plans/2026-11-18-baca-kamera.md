@@ -65,6 +65,8 @@ a System Manager permlevel 1 row), `replikasi/skema.py` (`kamera_yakin` to `tida
 
 - [ ] `_check` with `_tg` faked: send stores `pesan_id`; buttons; reply parsing incl. `-`; first answer wins; late
   answers; forged secret/chat; `tutup` after `BATAS`; panorama token valid/expired/wrong.
+- Addendum 2026-11-18 (after the real-bot test): short caption, Pro Vision label, Jawab button with a `force_reply`
+  prompt (`_minta`, `_baris_minta`, `_hapus`); `_check` replays a forged prompt reply.
 
 ### Task 5: spot checks, corrections, daily recap
 

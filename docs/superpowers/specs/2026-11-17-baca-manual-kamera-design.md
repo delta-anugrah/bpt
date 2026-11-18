@@ -113,20 +113,26 @@ read arrives (kamera.terima today, the future upload path later)
    can't see. Claude never sees nexio's read (an independent second reader). Accepted only if both fields pass the
    format and hold no `?`. A daily cap on Claude calls (`bpt_kamera_batas_harian`, count) sends the rest to Telegram.
    Tokens used are stored on the row (internal cost report).
-4. Job `kirim`: the stacked image to the group with `sendPhoto`, the caption (nexio's and Claude's reads, the panorama
-   link) and buttons **Jawab**, **Pro Vision benar** (shown only when nexio's read passes the format) and
-   **Tidak terbaca**. On 429 it waits `retry_after`. The group sees nexio as "Pro Vision" (Abel 2026-11-18).
+4. Job `kirim`: the stacked image to the group with `sendPhoto`, a short caption (Abel 2026-11-18: the BPT,
+   "jawab sebelum HH:MM", the Pro Vision read and Claude's when it gave one, "Tekan Jawab, ketik: 106-002-170315
+   10-2017", the `-` hint, the panorama link and the row name) and buttons **Jawab**, **Pro Vision benar** (shown only
+   when nexio's read passes the format) and **Tidak terbaca**. On 429 it waits `retry_after`. The group sees nexio as
+   "Pro Vision".
 5. The team answers:
-   - **Jawab**: a prompt that opens the reply box (`force_reply`); the reply is parsed as below.
+   - **Jawab**: a `force_reply` prompt (selective, mentioning who tapped) that names the row and opens the reply box.
+     A reply to it counts only when the replied message is the bot's own (`_baris_minta`: sender id equals the token's
+     prefix, row name read from the prompt text); the prompt is deleted once answered (`_hapus`).
    - **Pro Vision benar**: nexio's read, OK. **Tidak terbaca**: nexio's read, NG.
-   - A reply: parsed as NRP (12 digits, any separators, stored 3-3-6) plus month and year. Parsed: OK. Not parsed: the
-     bot answers "Format salah, contoh: 106-002-170315 10 2017" and keeps waiting.
+   - A reply (to the photo or the prompt): parsed as NRP (12 digits, any separators, stored 3-3-6) plus month and
+     year; the labels `NRP` and `PROD` are optional. Parsed: OK. Not parsed: the bot answers "Format salah. Tulis NRP,
+     bulan, tahun, contoh: 106-002-170315 10-2017 (yang tidak terbaca: -)" and keeps waiting.
    - `-` for an unreadable part (`106-002-170315 -`, `- 10 2017`): NG, keeping what the person read.
-   - First answer wins (row locked with `for_update`); the caption becomes `✅ <name>: <value>`, buttons removed; a
-     later answer gets "Sudah dijawab".
+   - First answer wins (row locked with `for_update`); the caption becomes two lines in HTML (`parse_mode`, digits in
+     `<code>` so Telegram doesn't link them): `✅ NRP · MM-YYYY · OK` over `<status> · <person> · <row>`, buttons
+     removed; a later answer gets "Sudah dijawab".
 6. The result is written with `_pasang` (no `kamera_yakin`), then `utils.publish`; replication carries it.
 7. A cron every minute closes Menunggu rows older than `BATAS` (config, default 5 minutes): nexio's read as NG, caption
-   "⏰ Lewat batas, dicatat NG". A late answer gets "Sudah lewat batas".
+   `⏰ nrp · prod · NG` over `Lewat Batas · <row>`. A late answer gets "Sudah lewat batas".
 
 Stored form of the production date for Claude's and the team's reads: `PROD MM-YYYY` (nexio's own form varies, e.g.
 "PROD 10 -2017"; normalising nexio's is left for later).
@@ -137,17 +143,18 @@ Stored form of the production date for Claude's and the team's reads: `PROD MM-Y
   settled is also sent with **Benar** / **Salah**. These do not hold the retest (already written).
 - **Spot checks** after that: `bpt_kamera_acak_harian` (default 20) random reads a day, from nexio-OK and Claude-OK,
   with the same buttons. A fixed count, not a share, so the team's load doesn't grow with the network.
-- **Salah**: the bot asks for the right value as a reply (same parsing; `-` for NG). The correction is written with
-  `_pasang` and the row marked "Dikoreksi". This is the one path that changes a written read.
-- **Daily recap** at 07:00 WIB: yesterday's reads by reader (nexio, Claude, team, past `BATAS`), spot checks right and
-  wrong per reader, Claude calls and tokens.
+- Their caption: "Cek acak", the BPT, the recorded read ("Tercatat"), "Cocok dengan foto? Benar / Salah".
+- **Salah**: the bot sends the same `force_reply` prompt as Jawab (`_minta`; same parsing, `-` for NG). The
+  correction is written with `_pasang` and the row marked "Dikoreksi". This is the one path that changes a written read.
+- **Daily recap** at 07:00 WIB: yesterday's reads by reader ("Dibaca Pro Vision langsung", Claude, team, past
+  `BATAS`), spot checks right and wrong per reader, Claude calls and tokens.
 - Spot-check figures are internal: never shown as an accuracy figure to Pertamina.
 
 ### Telegram webhook
 
 - `bpt.baca_manual.telegram` (`allow_guest`, POST). Refuses unless `X-Telegram-Bot-Api-Secret-Token` equals the
   config (constant-time compare). Acts only on updates from chat `bpt_telegram_grup` that answer a message it sent for
-  a Baca Kamera row. Everything else is ignored with 200.
+  a Baca Kamera row (the photo, or its own Jawab/Salah prompt). Everything else is ignored with 200.
 - Anyone in the group may answer (Abel 2026-11-17): the group is private, only admins add members, the invite link is
   off; removing someone ends their access.
 - Registered by a bench command `baca_manual.pasang_webhook` after the keys are set.
@@ -169,7 +176,7 @@ Stored form of the production date for Claude's and the team's reads: `PROD MM-Y
 Not in `skema.REPLIKA`, read by System Manager only, no Desk create, written only by `baca_manual`. Fields: `retest`,
 `plant_floor`, `jenis` (Ragu, Cek Acak), `ai_status`, `ai_no_seri`, `ai_produksi`, `ai_yakin`, `claude_no_seri`,
 `claude_produksi`, `claude_token_masuk`, `claude_token_keluar`, `status` (Menunggu, Dibaca Claude, AI Benar, Dibaca
-Tim, Tidak Terbaca, Lewat Batas, Benar, Dikoreksi), `no_seri`, `produksi`, `penjawab`, `penjawab_id` (Telegram),
+Tim, Tidak Terbaca, Lewat Batas, Dibaca nexio for a spot check), `cek` (Menunggu, Benar, Salah, Dikoreksi), `no_seri`, `produksi`, `penjawab`, `penjawab_id` (Telegram),
 `waktu_kirim`, `waktu_jawab`, `pesan_id`, `token_hash`, `token_habis`. Its list view is the internal report.
 
 ### What Pertamina sees

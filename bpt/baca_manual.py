@@ -548,7 +548,7 @@ def _hapus(grup: str, pesan_id) -> None:
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def telegram():
 	"""Telegram's webhook. Refused (403) without the secret header; acts only on the team group's button taps and
-	replies to the bot's own photos; anything else is 200 and ignored, so Telegram never retries it."""
+	replies to the bot's own photos or Jawab/Salah prompts; anything else is 200 and ignored, so Telegram never retries it."""
 	kode = proses(
 		frappe.get_request_header("X-Telegram-Bot-Api-Secret-Token") or "",
 		frappe.request.get_data(as_text=True) if frappe.request else "",

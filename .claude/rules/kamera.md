@@ -53,8 +53,9 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
 - Off unless `bpt_telegram_token`, `bpt_telegram_grup` and `bpt_telegram_rahasia` are set; modes tunggal and sumber
   only (never salinan). The secret is made by `pasang_webhook`, `uji_grup` or `dengar`, never typed.
 - Webhook `telegram` (Guest, POST): 403 without the secret header (`hmac.compare_digest`); acts only on the group's
-  taps and replies to a message the bot sent for that row (`pesan_id`, and the row name in the button); everything
-  else 200 and ignored. Its writes run as Administrator inside `proses`, which restores the user.
+  taps and replies to a message the bot sent for that row (`pesan_id`, and the row name in the button), or to the
+  bot's own Jawab/Salah prompt (`_baris_minta`: the prompt's sender id is the bot's, the row named in its text);
+  everything else 200 and ignored. Its writes run as Administrator inside `proses`, which restores the user.
 - `panorama` (Guest, GET, 30 a minute per IP): one image as a data URI behind a 24 h token stored only as a SHA-256
   hash; no BPT, NRP or other data; CSP `default-src 'none'`, `no-store`; anything else 404.
 - Baca Kamera: System Manager read only, no Desk create, saved only with `frappe.flags.bpt_baca_kamera`, not in
