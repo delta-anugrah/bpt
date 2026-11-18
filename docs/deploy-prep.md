@@ -80,6 +80,8 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   once (Telegram posts only to HTTPS on 443, 80, 88 or 8443; nginx must pass `POST /api/method/bpt.baca_manual.telegram` and
   `GET /api/method/bpt.baca_manual.panorama`). Egress: api.anthropic.com and api.telegram.org. The doubtful panoramas (the
   cylinder only, Abel 2026-11-17) go to Anthropic and Telegram: list both in the PDP/DPIA material. Off on the on-prem copy.
+  Needs the scheduler and a worker on `default` that is not busy: job `jaga` ticks every 10 s for up to ~55 s a minute while
+  a read is held (reminders, the 1-minute deadline); give the camera path a worker of its own where other long jobs run.
 
 ## Data and users
 

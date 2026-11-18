@@ -29,6 +29,8 @@
   "penjawab",
   "penjawab_id",
   "pesan_id",
+  "pesan_ingat",
+  "pesan_minta",
   "cek",
   "col_tim",
   "waktu_kirim",
@@ -194,6 +196,22 @@
    "read_only": 1
   },
   {
+   "fieldname": "pesan_ingat",
+   "fieldtype": "Data",
+   "label": "ID Pesan Pengingat",
+   "length": 40,
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "pesan_minta",
+   "fieldtype": "Data",
+   "label": "ID Pesan Jawab",
+   "length": 40,
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "cek",
    "fieldtype": "Select",
    "label": "Cek",
@@ -238,7 +256,7 @@
  "in_create": 1,
  "issingle": 0,
  "links": [],
- "modified": "2026-11-18 15:00:00.000000",
+ "modified": "2026-11-18 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Baca Kamera",

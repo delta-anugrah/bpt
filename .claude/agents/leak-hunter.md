@@ -199,6 +199,10 @@ Check every change against the bypass classes found so far:
     message the bot didn't send for that row, or a button whose row name doesn't match its message is ignored (200);
     a reply to a Jawab/Salah prompt counts only when the prompt's sender is the bot (`_baris_minta`; the prompt names
     its row in text, not `pesan_id`), so a reply to anyone else's message naming a `BK-` number is ignored;
+    a late answer (reply or Jawab on a Lewat Batas row) counts only for jenis Ragu and settles under
+    `selesai(boleh=("Lewat Batas",))`, locked `for_update`, so the first still wins; a reply to a reminder ("⏰ N detik lagi", the bot's own
+    message naming its row) counts like a prompt reply, the same `_baris_minta` bot-sender check; reminders and
+    prompts carry only the row name and a countdown, no NRP or token;
     first answer wins; off in salinan. `panorama` (GET) must serve only the image behind an unexpired token stored as a
     hash, 404 alike for every other token, rate-limited. Baca Kamera is System Manager only (lists, get, reports,
     export, search, the Asisten); `Retest Tabung.kamera_yakin` is permlevel 1 and out of `twin_snapshot`, `skema` and

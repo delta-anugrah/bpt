@@ -63,6 +63,8 @@ with `elevenlabs_api_key`; without it the Asisten speaks with the browser's voic
 The camera's second reader (optional, `.claude/rules/kamera.md`): `bpt_kamera_kunci`, `bpt_telegram_token` and
 `bpt_telegram_grup` the same way, then once `docker compose exec backend bench --site demo-bpt.smagri.id execute
 bpt.baca_manual.pasang_webhook`. Off without them; `kamera.isi_contoh`'s samples are never held, so the demo is unchanged.
+It needs the scheduler (every minute): while a read is held, job `jaga` holds the one worker up to ~55 s a minute for
+the 10 s reminders, so with Retest Demo on as well add a second worker on `default` or the photo reaches the group late.
 The voice streams: every nginx in front of the bench must keep the default `proxy_buffering` behaviour (it honours the
 response's `X-Accel-Buffering: no`).
 
@@ -142,7 +144,7 @@ every 3 s). Within a minute BPT Live counts up without a reload (a map copy foll
 demo once every 2 to 4 minutes (2026-11-10). On a stack set up before v0.0.25:
 `docker compose run --rm tools bench set-config -gp scheduler_tick_interval 60 && docker compose restart scheduler`. Untick Aktif and Simpan after the demo; it
 also switches itself off after Nyala selama (30, 60, 120 or 180 menit, default 60, or Custom 10-720 menit) or at each BPT's daily retest cap (`bpt_retest_batas_harian`, default 4,000; `retest.batas_harian`). While on it holds the
-stack's one worker about 56 s a minute, so other background jobs wait under a minute. Nothing is opened to the internet and no PC account
+stack's one worker about 56 s a minute, so other background jobs wait under a minute (the camera's `jaga` too: see above). Nothing is opened to the internet and no PC account
 is needed: the scheduler job stores the retests through the retest core inside the site (`bpt/retest.py`). The retests (`id_mesin`
 `mesin-demo:TIRUAN-…`, a kept stored key) stay until the next refresh, which restores the base backup.
 
