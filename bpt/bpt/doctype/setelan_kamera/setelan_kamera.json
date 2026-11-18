@@ -1,0 +1,105 @@
+{
+ "actions": [],
+ "creation": "2026-11-19 12:00:00.000000",
+ "description": "Setelan pembaca kedua kamera stasiun penimbangan (Claude dan grup Telegram tim). Kosong = pakai setelan server, lalu nilai bawaan. Token bot dan kunci Claude diatur lewat make api-key.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "aktif",
+  "grup",
+  "model",
+  "col_1",
+  "batas_menit",
+  "yakin_min",
+  "batas_harian",
+  "acak_harian",
+  "awasi_sampai",
+  "status_section",
+  "status_html"
+ ],
+ "fields": [
+  {
+   "default": "1",
+   "description": "Matikan untuk menghentikan pembacaan Claude dan kiriman ke grup. Bacaan yang sudah dikirim tetap bisa dijawab.",
+   "fieldname": "aktif",
+   "fieldtype": "Check",
+   "label": "Aktif"
+  },
+  {
+   "description": "Angka negatif, contoh -1001234567890. Kosong = setelan server.",
+   "fieldname": "grup",
+   "fieldtype": "Data",
+   "label": "ID Grup Telegram"
+  },
+  {
+   "description": "Bawaan claude-sonnet-5-5.",
+   "fieldname": "model",
+   "fieldtype": "Data",
+   "label": "Model Claude"
+  },
+  {
+   "fieldname": "col_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Waktu tim menjawab sejak foto masuk grup. Bawaan 1.",
+   "fieldname": "batas_menit",
+   "fieldtype": "Data",
+   "label": "Batas jawab (menit)"
+  },
+  {
+   "description": "Bacaan Pro Vision di bawah angka ini dibaca ulang. Bawaan 90.",
+   "fieldname": "yakin_min",
+   "fieldtype": "Data",
+   "label": "Yakin minimum Pro Vision (%)"
+  },
+  {
+   "description": "0 = Claude mati, semua ke grup. Bawaan 2000.",
+   "fieldname": "batas_harian",
+   "fieldtype": "Data",
+   "label": "Batas Claude per hari"
+  },
+  {
+   "description": "Bacaan Pro Vision yang dicek tim tiap hari. Bawaan 20.",
+   "fieldname": "acak_harian",
+   "fieldtype": "Data",
+   "label": "Cek acak per hari"
+  },
+  {
+   "description": "Sampai tanggal ini, tiap bacaan Claude juga dikirim ke grup untuk dicek.",
+   "fieldname": "awasi_sampai",
+   "fieldtype": "Date",
+   "label": "Awasi Claude sampai"
+  },
+  {
+   "fieldname": "status_section",
+   "fieldtype": "Section Break",
+   "label": "Status"
+  },
+  {
+   "fieldname": "status_html",
+   "fieldtype": "HTML",
+   "label": "Status"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-19 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Setelan Kamera",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
