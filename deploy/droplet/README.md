@@ -116,6 +116,9 @@ HAPUS_CONTOH=<the SITE of .env> nohup setsid ./reseed-layout.sh 30 > reseed.log 
   hours, 2026-11-18); any `configurator` container is removed, and the script fails (non-zero) unless both run. A
   scheduler job writing beside the seed made MariaDB 11.8 fail it with error 1020 (2026-11-18). The web stays up;
   each BPT's BPT Live is empty until the seed reaches it.
+- Before the seed it restarts `mariadb` and waits until it is healthy (the web loses the database for a few
+  seconds): a MariaDB that had run a while sat near its 400 MB cap and was killed by the seed's bulk inserts, twice on
+  the laptop from 320 MB, while a freshly started one (180 MB) peaked at 320 MB and passed (2026-11-18).
 - Then `seed_panjang.py` (30 days took about 2.5 h for 34 BPTs), with the refresh's RAM guard (`ram-reseed.log`),
   then `peran.sinkron`, `kamera.isi_contoh`, clear-cache, `setup._check_seed` (its exit code counts, no pipe) and a
   ping. Exit 0 only when every step passed; read `reseed.log`. After a failed seed only `peran.sinkron` and

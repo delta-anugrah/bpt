@@ -77,6 +77,13 @@ else
 	tools tools bash -c "cd sites && ../env/bin/python /out/hapus_contoh.py" || gagal "hapus_contoh gagal: tidak ada yang dihapus (satu transaksi)"
 fi
 
+# A MariaDB that has run a while keeps its memory near the 400 MB cap, and the seed's bulk inserts then got mariadbd
+# killed: twice on the laptop, from 320 MB, while a seed on a freshly started one (180 MB) peaked at 320 MB and passed
+# (2026-11-18). Restart it first; the web loses the database for a few seconds.
+log "MariaDB dimulai ulang supaya memorinya segar untuk seed"
+dc restart mariadb >/dev/null || gagal "MariaDB gagal dimulai ulang"
+dc up -d --no-deps --wait mariadb >/dev/null || gagal "MariaDB tidak sehat setelah dimulai ulang"
+
 log "isi data contoh $DAYS hari (seed_panjang.py)"
 tools --name bpt-seed tools bash -c "cd sites && ../env/bin/python /out/seed_panjang.py $DAYS" &
 pid=$!

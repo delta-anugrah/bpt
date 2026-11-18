@@ -438,4 +438,7 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
 - Other memory users: AutoERP's deploys (migrate), its nightly backup (02:15) and monthly restore test (03:45 on the
   2nd), and a root `resource-check.sh` every 15 minutes (`/opt/monitor`, unreadable as `deploy`). It alerts Discord on any Exited container except `autoerp-configurator`,
   so after every `docker compose up -d` or `restart` of bpt: `docker compose rm -f configurator`.
+- A layout reseed (`deploy/droplet/reseed-layout.sh`) restarts mariadb right before its seed: a mariadb that had run a
+  while sat near its 400m cap and was killed by the bulk inserts (laptop, 2026-11-18). The web loses the database for
+  a few seconds; the script removes `configurator` itself and checks that scheduler and queue run again.
 - The droplet's GHCR login is the account `supportusahaai`; it needs read access to the bpt repo to pull its image.
