@@ -71,11 +71,11 @@ const SB = (page, key) => page.evaluate(k => {
 // what each mode keeps (blokir.DEVELOPER_MODE), the pages to open, the tile's first link, a non-System-Manager to try
 const MODE = py('from bpt.replikasi import mode\nprint(mode())');
 const HARAP = {
-  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'Demo', 'Retest Demo', 'SPBE Demo', 'Bengkel', 'Company'],
-    buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company'],
+  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'Demo', 'Retest Demo', 'SPBE Demo', 'Bengkel', 'Company', 'Sistem', 'kunci-api'],
+    buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/kunci-api'],
     tile: /setelan-kamera/, lain: 'pemilik@sumedang.test'},
-  sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'Bengkel', 'bengkel', 'Perangkat', 'Perangkat Lokasi'],
-    buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi'], tile: /setelan-kamera/,
+  sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'Bengkel', 'bengkel', 'Perangkat', 'Perangkat Lokasi', 'Sistem', 'kunci-api'],
+    buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi', '/desk/kunci-api'], tile: /setelan-kamera/,
     lain: py('print((frappe.get_all("Has Role", {"role": "Pemilik BPT", "parenttype": "User"}, pluck="parent", limit=1) or [""])[0])')},
   salinan: {sb: ['Replikasi', 'Status Replikasi', 'Arsip Replikasi'], buka: ['/desk/status-replikasi', '/desk/arsip-replikasi'],
     // a Pertamina user without a temporary password (an expired one is refused at sign-in, rightly)
@@ -100,11 +100,35 @@ try {
   await page.waitForFunction(p => new RegExp(p).test(document.querySelector('[data-fieldname="status_html"]')?.textContent || ''),
     pola.source, {timeout: 15000}).catch(() => fails.push('Setelan Kamera: no status line'));
   const kotak = await page.textContent('[data-fieldname="status_html"]').catch(() => '');
-  if (FITUR) check(/make api-key/.test(kotak), 'the status box does not point to make api-key: ' + kotak.slice(0, 200));
+  if (FITUR) check(/Kunci API/.test(kotak), 'the status box does not point to Developer > Kunci API: ' + kotak.slice(0, 200));
   for (const label of ['Tes kirim ke grup', 'Pasang webhook']) {
     check((await page.locator(`button:has-text("${label}")`).count() > 0) === FITUR, `${label} button shown: ${!FITUR}`);
   }
   await page.screenshot({path: OUT + `developer_setelan_${MODE}.jpg`, quality: 70});
+  if (HARAP.sb.includes('kunci-api')) {
+    // Kunci API (bpt/kunci_api.py): each key set or empty with at most its last 4 characters, never a whole key
+    await pergi(page, '/desk/kunci-api');
+    const akar = '.page-container[data-page-route="kunci-api"]';
+    await page.waitForSelector(akar + ' .bpt-kunci .kartu', {timeout: 15000}).catch(() => fails.push('Kunci API: no keys'));
+    const isi = await page.textContent(akar).catch(() => '');
+    check(await page.locator(akar + ' .bpt-kunci .kartu').count() === 6, 'Kunci API: not six keys: ' + isi.slice(0, 200));
+    check(await page.locator(akar + ' .bpt-kunci .indicator-pill').count() === 6, 'Kunci API: a key without its status');
+    check(await page.locator(akar + ' .page-actions button:has-text("Tes semua")').count() > 0, 'Kunci API: no Tes semua button');
+    const kunci = JSON.parse(py('import json\nfrom bpt import kunci_api\nc = frappe.get_site_config()\nprint(json.dumps([c[k] for k in kunci_api.KUNCI if k != "elevenlabs_voice_id" and isinstance(c.get(k), str) and len(c[k]) > 4]))'));
+    check(kunci.every(v => !isi.includes(v)), 'Kunci API shows a whole key');
+    // typing in the dialog sends nothing (Frappe's password strength check posts every keyup otherwise)
+    const kirim = [];
+    page.on('request', r => /test_password_strength|kunci_api\.simpan/.test(r.url()) && kirim.push(r.url()));
+    await page.locator(akar + ' .kartu .tombol .btn:last-child').first().click();  // Isi/Ganti, not Tes (a real call)
+    await page.locator('.modal.show input[data-fieldname="pwd_sandi"]').waitFor({timeout: 10000});
+    await page.locator('.modal.show input[data-fieldname="pwd_sandi"]').pressSequentially('bukan-sandi-uji', {delay: 20});
+    await page.waitForTimeout(1500);
+    check(!kirim.length, 'Kunci API dialog sent what was typed: ' + kirim.join(', '));
+    await page.keyboard.press('Escape');
+    await page.screenshot({path: OUT + `developer_kunci_${MODE}.jpg`, quality: 70});
+    await dialog(page, 'Administrator kunci-api');
+    await pergi(page, '/desk/setelan-kamera');
+  }
   await dialog(page, 'Administrator setelan-kamera');
   // a configured site would really post to the team's group: click only where Telegram is not set up
   if (FITUR && py('from bpt import baca_manual\nprint(baca_manual.terpasang())') === 'False') {
