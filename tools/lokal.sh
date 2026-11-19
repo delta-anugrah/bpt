@@ -57,6 +57,7 @@ GAMBAR=bpt:local
 SITUS=bpt-docker.localhost
 PORT=8090
 URL="http://$SITUS:$PORT"
+export BPT_PORT=$PORT  # an exported BPT_PORT in the caller's shell must not move the local stack off 8090
 COMPOSE=(docker compose -p bpt-local --project-directory "$LOKAL" -f deploy/droplet/docker-compose.yml -f tools/compose.lokal.yml)
 
 gagal() { echo "gagal: $*" >&2; exit 1; }
