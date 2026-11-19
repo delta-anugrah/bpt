@@ -65,7 +65,10 @@ The camera's second reader (optional, `.claude/rules/kamera.md`): `bpt_kamera_ku
 bpt.baca_manual.pasang_webhook`. Off without them; `kamera.isi_contoh`'s samples are never held, so the demo is unchanged.
 From v0.0.40 the group id, model, deadline, thresholds and caps are also on the Setelan Kamera form (Developer icon,
 System Manager), with Tes kirim ke grup and Pasang webhook buttons; from v0.0.41 the bot token and the Claude and OpenRouter keys
-are on Developer > Kunci API (or `set-config`); the webhook secret is made by `baca_manual`, never typed.
+are on Developer > Kunci API (or `set-config`); the webhook secret is made by `baca_manual`, never typed. From v0.0.43
+Developer > Kamera > Uji Model runs up to 10 panoramas through the ticked models: real calls, each one costs (an
+OpenRouter model spends its credit), and a big test holds the stack's one worker for minutes, delaying the camera's
+jobs: run it off the line's busy hours.
 It needs the scheduler (every minute): while a read is held, job `jaga` holds the one worker up to ~55 s a minute for
 the 10 s reminders, so with Retest Demo on as well add a second worker on `default` or the photo reaches the group late.
 The voice streams: every nginx in front of the bench must keep the default `proxy_buffering` behaviour (it honours the

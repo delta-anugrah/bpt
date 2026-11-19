@@ -10,6 +10,8 @@ paths:
   - "tools/desk_crawl.mjs"
   - "bpt/kunci_api.py"
   - "bpt/bpt/page/kunci_api/**"
+  - "bpt/uji_model.py"
+  - "bpt/bpt/page/uji_model/**"
 ---
 
 # Only BPT is used: `setup._sembunyikan_ikon` and `bpt/blokir.py`
@@ -115,7 +117,8 @@ List) but out of reach, for everyone including Administrator. To make something 
   - Mode salinan (the on-prem copy) shuts more: `SALINAN_TUTUP` (Delivery Note, Stock Entry, Warehouse, Customer, Item, Bin, Stock Ledger Entry) and `SALINAN_METODE` (`sign_up`), laid over the cached set by `_salinan()` so a mode change needs no cache clear. It also shuts the stock reports (`SALINAN_LAPORAN`: the copy pulls no stock, so they are always empty) and drops the Stock and Users desktop icons (`SALINAN_IKON`; Users read "Pengguna" beside Admin Pertamina's own) and the Stock sidebar from boot (an unknown mode too, fail closed). In every mode `_pangkas` drops sidebar links to a blocked doctype, report or page, and a Section Break left with no link (`_tanpa_tertutup`). `blokir.bundle.js` has a second block driven by `frappe.boot.bpt_hanya_baca`: `can_create/write/delete/submit/cancel/import` are false for those doctypes and their forms disable (`replikasi.md`, read-only fence).
   - The Pengguna screens (sidebar and icon "Pengguna", in `SIDEBAR_TETAP`; icon roles Admin Pertamina, Pemilik BPT, System Manager), each in one mode only (`HALAMAN_MODE`): Admin Pertamina's page `pengguna-pertamina` on the copy (salinan), the owner's page `pengguna-bengkel` (role Pemilik BPT, its operators, `replikasi/akun_pemilik.py`; both in `pengguna.bundle.js` `JENIS`) and our team's page `bengkel` (role System Manager, `bpt/bengkel.py`, `bengkel.bundle.js`, Abel 2026-11-06) on the cloud (sumber). `_salinan()` adds a page to the blocked set in every mode but its own (a typo'd mode blocks all three, tunggal all three) and the sidebar outside `MODE_PENGGUNA`; `_pangkas` drops the sidebar's links to the pages this user may not open (`_halaman_pengguna`: `HALAMAN_PERAN` gives each page its role, judged by the user's own Has Role rows, and whether Administrator opens it: the copy's page and `bengkel` yes, the owner's screen no, since Administrator holds every role and would land on a refusal) and, through `_pengguna_terlihat`, the icon and sidebar when none is left (outside `MODE_PENGGUNA` always; on the cloud only an owner keeps it (`pengguna-bengkel`; only `HALAMAN_PENGGUNA` count, so `bengkel`, linked from Developer since 2026-11-19, keeps no Pengguna icon); on the copy a System Manager without Admin Pertamina keeps nothing; any error hides them). The methods refuse by mode themselves (`akun._jaga_admin`, `akun_pemilik._jaga`). A user with a temporary password is further gated in `akun.tolak_sesi` (only the password change, logout and the Desk shell).
   - **The Developer menu (Abel 2026-11-19)**: icon and sidebar "Developer" (`desktop_icon/developer.json`,
-    `workspace_sidebar/developer.json`), System Manager only, our team's tools: Setelan Kamera, Baca Kamera (Kamera),
+    `workspace_sidebar/developer.json`), System Manager only, our team's tools: Setelan Kamera, Baca Kamera and the
+    page `uji-model` (Kamera; Uji Model, `bpt/uji_model.py`, `kamera.md`),
     Retest Demo, SPBE Demo (Demo), the `bengkel` page and Company as "Perusahaan (Paket)" (Bengkel), Perangkat Lokasi,
     Status and Arsip Replikasi, and last section Sistem with the page `kunci-api` (Kunci API, `bpt/kunci_api.py`: our
     team replaces the API keys in `site_config.json` from Desk, write-only, the caller's own password again, 5 wrong
@@ -126,7 +129,7 @@ List) but out of reach, for everyone including Administrator. To make something 
     again after every save; check `bpt.kunci_api._check`, which
     writes and removes a throwaway key in the real site_config.json). `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo and
     Company: tunggal; `bengkel` and Perangkat Lokasi: sumber, a PC registers on the cloud only, Abel 2026-11-19;
-    replikasi: salinan; `kunci-api`: tunggal, sumber); `_pangkas` keeps a Link only in its modes
+    replikasi: salinan; `kunci-api` and `uji-model`: tunggal, sumber); `_pangkas` keeps a Link only in its modes
     (`_menurut_mode`; a link not listed stays, an unknown mode keeps none), drops a Section Break left empty, and drops
     the sidebar and the icon when no Link is left. Frappe sends the sidebar (module BPT) to any BPT reader, so a user
     without System Manager loses it here and again in `peran.boot` (second layer). Navigation only: every page and
