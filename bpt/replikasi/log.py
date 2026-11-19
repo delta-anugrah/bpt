@@ -427,6 +427,9 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	),
 	("bpt/replikasi/log.py", "frappe.db.set_value(dt,"): (1, "the scanner probe in _check: a test string"),
 	("bpt/alokasi.py", "frappe.db.set_value(DT,"): (5, "Alokasi Tabung, which is not replicated"),
+	("bpt/baca_manual.py", "frappe.db.set_value(DT,"): (3, "_check: Baca Kamera, not replicated, rolled back"),
+	("bpt/baca_manual.py", "frappe.db.set_value( DT,"): (3, "_check: Baca Kamera, not replicated, rolled back"),
+	("bpt/baca_manual.py", 'frappe.db.set_value( "Retest Tabung"'): (1, "_check: a sample read's id_mesin, rolled back"),
 	("bpt/replikasi/sumber.py", "frappe.db.set_value( DT,"): (
 		1,
 		"alokasi: the copy's push on the cloud; Alokasi Tabung tidak di REPLIKA (design §6.6)",

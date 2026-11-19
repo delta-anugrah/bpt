@@ -8,7 +8,7 @@ paths:
 Which of these to run for a change: the `/run-checks` skill. Run `npm ci` in `tools/` once (they use
 `playwright-core`); their paths resolve from the script, so any working directory does.
 
-All of these use the Chromium build of the pinned playwright-core (1.58.2: `chromium-1208` in
+All the browser tests use the Chromium build of the pinned playwright-core (1.58.2: `chromium-1208` in
 `~/Library/Caches/ms-playwright`, installed by `npx playwright-core install chromium`), started with
 `--use-angle=metal`, so macOS only. Env `BPT_CHROME` (a Chrome or Chromium executable) overrides it.
 
@@ -92,11 +92,17 @@ those with the port free.
   LOCAL Docker stack only (`make up`, http://bpt-docker.localhost:8090; it refuses any URL not `*.localhost`: the demo
   droplet shares its server with sawit production). Plain Node `fetch`, no `npm ci` or Chromium. Each virtual user signs
   in with its own session as one of `BPT_LT_AKUN` (comma-separated; default `lt-pertamina,lt-mor3,lt-pemilik,lt-operator`
-  `@loadtest.invalid`, made by hand on the local site, one password), then loops a screen and 1-3 s of thinking: BPT
+  `@loadtest.invalid`, made by hand on the local site with one password, through the User form's "Peran BPT" as
+  System Manager: `lt-pertamina` Pertamina, `lt-mor3` Pertamina MOR with MOR 3, `lt-pemilik` Pemilik BPT of PT Sumedang
+  Indah, `lt-operator` BPT User of PT Sumedang Indah's BPT), then loops a screen and 1-3 s of thinking: BPT
   Live (`api.peta` + `twin_snapshot`), Dasbor (`dasbor.data`), Rekap Harian (`query_report.run`), the Retest Tabung
   list (`reportview.get` + `get_count`), Data Kendaraan (`spbe.data`, Pertamina roles only); `BPT_LT_LAYAR` limits them
   (`bptLive,dasbor,rekap,retest,kendaraan`). Prints count, errors and p50/p95/max per call. Pair it with MariaDB's slow
-  log to find the queries (2026-11-18: MariaDB's one core is the limit from ~50 users).
+  log to find the queries. The Retest Tabung list call sorts like Desk (the DocType's `waktu_baca desc`). 100 users at
+  the compose's default sizes, 2026-11-19: v0.0.38 6.7 requests/s, median ~13 s (MariaDB's one core the limit); v0.0.39
+  (`bpt/ingatan.py`, `peran.kondisi_situs`, `retest.INDEKS_DAFTAR`) 61 requests/s, medians 20-45 ms, p95 under 1 s. Run
+  it twice after a restart (the first warms Frappe's and the screens' caches), with the laptop otherwise idle: an image
+  build alongside cut the same code to 18 requests/s.
 - `node demo_tes.mjs`: load test of the live demo at https://demo-bpt.smagri.id (not the local bench): logs in as
   Administrator and the three `@example.test` logins with the passwords in the droplet's `~/bpt/akun-demo.txt` (read over
   `ssh autoerpprod`, never printed), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF

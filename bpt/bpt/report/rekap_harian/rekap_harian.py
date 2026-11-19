@@ -5,6 +5,8 @@ own row filter skips the chart and the summary."""
 import frappe
 from frappe.utils import formatdate
 
+from bpt import ingatan
+from bpt.api import bpt_terlihat
 from bpt.dasbor import lingkup
 
 ALASAN = ("Bocor", "Pengembangan", "Tebal Plat", "Berat")  # afkir reasons, in §7 order (rbs.LANGKAH_AFKIR)
@@ -12,7 +14,14 @@ JALUR = ("OK", "T1", "T2", "T3", "T4")  # the twin's PAS lane chips; its AFKIR l
 
 
 def execute(filters=None):
-	dari, sampai, pfs = lingkup(filters)
+	"""Cached per BPT list and dates (bpt/ingatan.py, as Dasbor Proses): one answer a minute for every user with the same BPTs."""
+	f = frappe._dict(filters or {})
+	pfs = [p for p in bpt_terlihat() if not f.plant_floor or p == f.plant_floor]
+	return ingatan.ingat("rekap_harian", [pfs, f.from_date, f.to_date], lambda: _execute(f, pfs))
+
+
+def _execute(filters, pfs):
+	dari, sampai, pfs = lingkup(filters, pfs)
 	columns = [
 		{"fieldname": "tanggal", "label": "Tanggal", "fieldtype": "Date", "width": 110},
 		{"fieldname": "plant_floor", "label": "BPT", "fieldtype": "Link", "options": "Plant Floor", "width": 200},

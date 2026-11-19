@@ -36,8 +36,13 @@ def relax_snapshot_isolation(*args, **kwargs):
 
 
 def publish(plant_floor: str | None):
-	"""Tell open BPT Live pages of this plant floor to refetch their snapshot (after the commit, so they read it)."""
+	"""Tell open BPT Live pages of this plant floor to refetch their snapshot (after the commit, so they read it).
+	First, also after the commit, raise its cache version (bpt/ingatan.py): the refetch then reads the new figures, and
+	a request between the write and the commit can't cache the old ones under the new version."""
 	if plant_floor:
+		from bpt import ingatan
+
+		frappe.db.after_commit.add(lambda: ingatan.naikkan(plant_floor))
 		frappe.publish_realtime(
 			"bpt_twin", {"plant_floor": plant_floor}, doctype="Plant Floor", docname=plant_floor, after_commit=True
 		)

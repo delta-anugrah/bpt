@@ -577,6 +577,27 @@ def boleh_downtime(doc, ptype=None, user=None) -> bool:
 	return situs is None or doc.get("bpt_plant_floor") in situs
 
 
+# DocType -> its Plant Floor link that User Permissions scope (kondisi_situs)
+KOLOM_SITUS = {"Retest Tabung": "plant_floor", "Tabung LPG": "bpt_terakhir"}
+
+
+def kondisi_situs(user=None, doctype=None) -> str:
+	"""permission_query_conditions for Retest Tabung and Tabung LPG: `AND <link> IN (the user's Plant Floor
+	permissions)`, beside Frappe's own `(ifnull(<link>, '') = '' OR <link> IN (...))`. Frappe's OR keeps MariaDB off
+	the link's index: an owner's list read every retest (0.96 s, its count 0.49 s; load test 2026-11-19). The same
+	permissions as Frappe's (applicable to this DocType or to all), so the scope only narrows: a row with an empty link,
+	which Frappe lets through, is hidden from a scoped user (the field is required on Retest Tabung and always set on
+	Tabung LPG). No permission (Pertamina, Administrator, System Manager): no condition, as Frappe."""
+	kolom = KOLOM_SITUS.get(doctype)
+	if not kolom:
+		return ""
+	izin = frappe.permissions.get_user_permissions(user or frappe.session.user).get("Plant Floor", [])
+	situs = sorted({p.get("doc") for p in izin if not p.get("applicable_for") or p.get("applicable_for") == doctype})
+	if not situs:
+		return ""
+	return f"`tab{doctype}`.`{kolom}` in ({', '.join(frappe.db.escape(p) for p in situs)})"
+
+
 def _nama_laporan(nama) -> str:
 	"""The report Frappe runs for `nama`: MariaDB finds a Report by its name in any case, so "downtime analysis" ran
 	Downtime Analysis past every exact-case check here (leak hunt 2026-10-31); a Custom Report runs its reference."""
@@ -942,6 +963,56 @@ def _cek_anak(minta):
 	)), "the operator's own Retest Tabung form (with its Jejak rows) is refused"
 
 
+def _cek_situs():
+	"""kondisi_situs against made-up User Permissions: Frappe's applicable_for rule, escaping, no condition without one."""
+	asli = frappe.permissions.get_user_permissions
+	izin = {"Plant Floor": [{"doc": "A"}, {"doc": "B'x", "applicable_for": "Tabung LPG"}, {"doc": "C", "applicable_for": "Workstation"}]}
+	frappe.permissions.get_user_permissions = lambda user=None: izin
+	try:
+		assert kondisi_situs("x", "Retest Tabung") == "`tabRetest Tabung`.`plant_floor` in ('A')", kondisi_situs("x", "Retest Tabung")
+		assert kondisi_situs("x", "Tabung LPG") == f"`tabTabung LPG`.`bpt_terakhir` in ('A', {frappe.db.escape("B'x")})"
+		assert kondisi_situs("x", "Downtime Entry") == "", "kondisi_situs on a DocType it doesn't know"
+		izin["Plant Floor"] = [{"doc": "C", "applicable_for": "Workstation"}]
+		assert kondisi_situs("x", "Retest Tabung") == "", "a permission for another DocType only must not narrow (Frappe's rule)"
+		izin.clear()
+		assert kondisi_situs("x", "Retest Tabung") == "", "no Plant Floor permission (Pertamina): no condition"
+	finally:
+		frappe.permissions.get_user_permissions = asli
+	hook = frappe.get_hooks("permission_query_conditions")
+	assert all("bpt.peran.kondisi_situs" in hook.get(dt, []) for dt in KOLOM_SITUS), (
+		"kondisi_situs is not hooked: restart bench start, then clear-cache")
+
+
+def _cek_tembolok():
+	"""Dasbor Proses and Rekap Harian through the screens' cache (bpt/ingatan.py), before _check writes anything (a writing
+	transaction skips the cache): an operator after Pertamina warmed it gets its own BPT's figures only, nothing of
+	another BPT, and Pertamina after it every BPT again (leak hunt 2026-11-19)."""
+	from bpt import api, dasbor, setup
+	from bpt.bpt.report.rekap_harian.rekap_harian import execute
+
+	assert not frappe.db.transaction_writes, "_cek_tembolok must run before _check's first write"
+	pf = dict(frappe.get_all("Plant Floor", filters={"bpt_kode": ("in", ["SMD", "MBD"])}, fields=["bpt_kode", "name"], as_list=True))
+	assert len(pf) == 2, "run bpt.setup.seed_demo first"
+	rentang = {"from_date": "2000-01-01", "to_date": "2100-01-01"}
+
+	def sebaran(d):  # every retest falls in one bucket of the gas histogram
+		return sum(next(g for g in d["grafik"] if g["judul"] == "Sisa gas per tabung (kg)")["data"]["datasets"][0]["values"])
+
+	try:
+		for user in (setup.PERTAMINA_USER, setup.OPERATOR, setup.PERTAMINA_USER):
+			frappe.set_user(user)
+			n = frappe.db.count("Retest Tabung", {"plant_floor": ("in", api.bpt_terlihat())})
+			assert user != setup.OPERATOR or api.bpt_terlihat() == [pf["SMD"]], "the SMD operator reads another BPT"
+			for _ in range(2):  # the second answer comes from the cache
+				assert sebaran(dasbor.data(**rentang)) == n, (user, "Dasbor through the cache")
+				assert execute(dict(rentang))[4][0]["value"] == n, (user, "Rekap Harian through the cache")
+		frappe.set_user(setup.OPERATOR)
+		assert not dasbor.data(**rentang, plant_floor=pf["MBD"])["ada"], "the SMD operator got MBD's Dasbor"
+		assert not execute({**rentang, "plant_floor": pf["MBD"]})[1], "the SMD operator got MBD's Rekap Harian"
+	finally:
+		frappe.set_user("Administrator")
+
+
 def _cek_dasbor(pfs: set, user: str):
 	"""Dasbor Proses as the current user: every figure from its own BPTs only (dasbor.data runs SQL over bpt_terlihat)."""
 	from bpt import dasbor
@@ -1232,6 +1303,9 @@ def _check():
 
 	from bpt import api, blokir, pengiriman, setup
 
+	_cek_situs()
+	_cek_tembolok()
+
 	def minta(path, verb="GET", **form):  # saring on a request as Frappe would route it; True = refused
 		frappe.local.request = Request(EnvironBuilder(path=path, method=verb).get_environ())
 		frappe.local.form_dict = frappe._dict(form)
@@ -1483,6 +1557,15 @@ def _check():
 				assert stasiun_lantai(plant_floor=BARU_LANTAI + "abcdefghij") == [], user
 				jalan_pintas(user, s["pf"], sorted(other)[0])
 				hasil[user] = len(lihat("Retest Tabung", "name"))
+				# the lists' scope condition (kondisi_situs, load test 2026-11-19): its own BPT, nothing lost to it
+				# an owner of two PTs (SMD's also owns the SPBE TPM) lists both sites: the condition is its whole scope
+				lingkup = sorted(frappe.get_all("User Permission", filters={"user": user, "allow": "Plant Floor"},
+					pluck="for_value", distinct=True))
+				assert s["pf"] in lingkup, user
+				assert kondisi_situs(user, "Retest Tabung") == "`tabRetest Tabung`.`plant_floor` in ({})".format(
+					", ".join(frappe.db.escape(p) for p in lingkup)), user
+				assert hasil[user] == frappe.db.count("Retest Tabung", {"plant_floor": ["in", lingkup]}), (user, "kondisi_situs hid a retest")
+				assert len(lihat("Tabung LPG", "name")) == frappe.db.count("Tabung LPG", {"bpt_terakhir": ["in", lingkup]}), (user, "Tabung LPG")
 				# Laporan: rows, chart and summary from its own BPT only; the latest day equals BPT Live's KPIs
 				rh = run("Rekap Harian", {"from_date": "2000-01-01", "to_date": "2100-01-01"})
 				assert {r["plant_floor"] for r in rh["result"]} == {s["pf"]}, user
