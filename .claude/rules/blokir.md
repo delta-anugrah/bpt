@@ -102,6 +102,12 @@ List) but out of reach, for everyone including Administrator. To make something 
   - Console/API reads (`frappe.client.get_list`, `get_value`, link search) stay open on purpose: ERPNext's own
     forms use them.
   - `rapikan_form` hides the parts of kept forms that belong to blocked modules (`SEMBUNYI`, Property Setters).
+    Company keeps its name, abbreviation, currency, country, contact and package, with placeholders
+    (`setup.CONTOH_PERUSAHAAN`); `SEMBUNYI["Company"]` hides the rest (is_group, holiday list, letter head, tax id,
+    domain, parent company, reporting currency, the establishment/incorporation/commencement dates, fax, description,
+    registration, the other tabs). No "New Company" (Abel 2026-11-19): setup sets Company `in_create` (the form's
+    menu) and `_pangkas` moves Company from boot `user.can_create` to `in_create` (Frappe's boot reads tabDocType, not
+    the Property Setter); the Bengkel page and the seed still insert companies (`blokir._check` asserts it).
     It limits Stock Entry to Receipt/Issue (`public/js/stock_entry.js`) and turns off auto-indent and
     two Notification rules.
   - Mode salinan (the on-prem copy) shuts more: `SALINAN_TUTUP` (Delivery Note, Stock Entry, Warehouse, Customer, Item, Bin, Stock Ledger Entry) and `SALINAN_METODE` (`sign_up`), laid over the cached set by `_salinan()` so a mode change needs no cache clear. It also shuts the stock reports (`SALINAN_LAPORAN`: the copy pulls no stock, so they are always empty) and drops the Stock and Users desktop icons (`SALINAN_IKON`; Users read "Pengguna" beside Admin Pertamina's own) and the Stock sidebar from boot (an unknown mode too, fail closed). In every mode `_pangkas` drops sidebar links to a blocked doctype, report or page, and a Section Break left with no link (`_tanpa_tertutup`). `blokir.bundle.js` has a second block driven by `frappe.boot.bpt_hanya_baca`: `can_create/write/delete/submit/cancel/import` are false for those doctypes and their forms disable (`replikasi.md`, read-only fence).
@@ -109,8 +115,9 @@ List) but out of reach, for everyone including Administrator. To make something 
   - **The Developer menu (Abel 2026-11-19)**: icon and sidebar "Developer" (`desktop_icon/developer.json`,
     `workspace_sidebar/developer.json`), System Manager only, our team's tools: Setelan Kamera, Baca Kamera (Kamera),
     Retest Demo, SPBE Demo (Demo), the `bengkel` page and Company as "Perusahaan (Paket)" (Bengkel), Perangkat Lokasi,
-    Status and Arsip Replikasi. `DEVELOPER_MODE` maps each `link_to` to its modes (kamera and Perangkat Lokasi: tunggal,
-    sumber; demo and Company: tunggal; `bengkel`: sumber; replikasi: salinan); `_pangkas` keeps a Link only in its modes
+    Status and Arsip Replikasi. `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo and
+    Company: tunggal; `bengkel` and Perangkat Lokasi: sumber, a PC registers on the cloud only, Abel 2026-11-19;
+    replikasi: salinan); `_pangkas` keeps a Link only in its modes
     (`_menurut_mode`; a link not listed stays, an unknown mode keeps none), drops a Section Break left empty, and drops
     the sidebar and the icon when no Link is left. Frappe sends the sidebar (module BPT) to any BPT reader, so a user
     without System Manager loses it here and again in `peran.boot` (second layer). Navigation only: every page and

@@ -60,11 +60,11 @@ The Administrator password: the `Administrator` line of `/home/deploy/bpt/akun-d
 The Asisten key, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
 'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`. The voice key (optional) the same way
 with `elevenlabs_api_key`; without it the Asisten speaks with the browser's voice, with it a failed call stays silent.
-The camera's second reader (optional, `.claude/rules/kamera.md`): `bpt_kamera_kunci`, `bpt_telegram_token` and
+The camera's second reader (optional, `.claude/rules/kamera.md`): `bpt_kamera_kunci` (and `bpt_openrouter_kunci` for an OpenRouter model), `bpt_telegram_token` and
 `bpt_telegram_grup` the same way, then once `docker compose exec backend bench --site demo-bpt.smagri.id execute
 bpt.baca_manual.pasang_webhook`. Off without them; `kamera.isi_contoh`'s samples are never held, so the demo is unchanged.
-From v0.0.39 the group id, model, deadline, thresholds and caps are also on the Setelan Kamera form (Developer icon,
-System Manager), with Tes kirim ke grup and Pasang webhook buttons; the token, the webhook secret and the Claude key
+From v0.0.40 the group id, model, deadline, thresholds and caps are also on the Setelan Kamera form (Developer icon,
+System Manager), with Tes kirim ke grup and Pasang webhook buttons; the token, the webhook secret and the Claude and OpenRouter keys
 stay `set-config` only.
 It needs the scheduler (every minute): while a read is held, job `jaga` holds the one worker up to ~55 s a minute for
 the 10 s reminders, so with Retest Demo on as well add a second worker on `default` or the photo reaches the group late.
@@ -137,7 +137,7 @@ HAPUS_CONTOH=<the SITE of .env> nohup setsid ./reseed-layout.sh 30 > reseed.log 
 
 ### Retest Demo: live retests during the demo
 
-Administrator, Developer icon (sidebar Sistem before v0.0.39), section Demo, **Retest Demo** (`bpt/retest_demo.py`; Mesin Demo before v0.0.33, renamed
+Administrator, Developer icon (sidebar Sistem before v0.0.40), section Demo, **Retest Demo** (`bpt/retest_demo.py`; Mesin Demo before v0.0.33, renamed
 by migrate, its settings kept): tick Aktif, Simpan. With **Semua BPT
 contoh** ticked (the default) every sample BPT gets 6 retests a minute (34 BPTs: 204 a minute; about 5 KB of database per
 retest, so ~60 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
@@ -159,7 +159,7 @@ while the switch runs.
 
 ### SPBE Demo: live gate data during the demo
 
-Administrator, Developer icon (sidebar Sistem before v0.0.39), section Demo, **SPBE Demo** (`bpt/spbe_demo.py`): tick Aktif, a SPBE code (made when
+Administrator, Developer icon (sidebar Sistem before v0.0.40), section Demo, **SPBE Demo** (`bpt/spbe_demo.py`): tick Aktif, a SPBE code (made when
 missing) and its MOR, Simpan. The first minute fills 10 hours of history on Data Kendaraan (invented companies, vehicles,
 documents, a driver's name per visit, overrides); then every minute one truck leaves and another comes in, shown without a reload.
 It switches itself off after Nyala selama. Each minute is one short step of the scheduler (under a second). The rows stay

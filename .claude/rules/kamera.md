@@ -22,10 +22,14 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   `baca` after the commit; `terima` answers `{"ditahan": 1, "cocok": 0}`.
 - Never held: `isi_contoh` (`_terima(cadangan=False)`), Retest Demo's borrowed photos (`pinjam_foto`; `contoh_foto`
   skips a held read, blank status). Real reads for spot checks and the recap: `kamera.ASLI`.
-- Job `baca`: Claude (`bpt_kamera_kunci`, a key separate from the Asisten's; model `bpt_kamera_model`, default
-  `claude-sonnet-5-5`; 20 s timeout; `bpt_kamera_batas_harian` calls a day, default 2000, 0 = off, counted from the
-  rows) reads the panorama cut into 4 overlapping strips (`tumpuk`). Both fields pass the format with no `?`: settled
-  ("Dibaca Claude"). Anything else (no key, the cap, an error, bad JSON, a `?`): `kirim` to Telegram. Never raises.
+- Job `baca`: the chosen model (`bpt_kamera_model`, default `claude-sonnet-5-5`; a bare Claude id goes through the
+  Anthropic SDK with `bpt_kamera_kunci`, a key separate from the Asisten's, 20 s timeout; a `vendor/model` id through
+  OpenRouter, `_openrouter`, key `bpt_openrouter_kunci`, 60 s `WAKTU_OR`, Abel 2026-11-19; `bpt_kamera_batas_harian`
+  calls a day whichever model, default 2000, 0 = off, counted from the rows) reads the panorama cut into 4 overlapping
+  strips (`tumpuk`). Each call's cost goes to Baca Kamera `biaya_usd` (Claude by `HARGA`: sonnet-5-5 2/10, opus-5-5
+  4/20, haiku-5-5 0.10/0.50 USD per 1M in/out; OpenRouter by the answer's `usage.cost`). Both fields pass the format
+  with no `?`: settled ("Dibaca Claude"). Anything else (no key for the chosen model's provider, the cap, an error, bad
+  JSON, a `?`): `kirim` to Telegram. Never raises.
 - `kirim`: the stacked image to the group with a short caption (Abel 2026-11-18: the BPT, `jawab sebelum HH:MM:SS`,
   the reads labelled **Pro Vision** and Claude, never "nexio", the answer's shape, a 24 h panorama link) and
   buttons: **Jawab** (`_minta`: a prompt naming the row with `force_reply` opens the reply box for whoever tapped;
@@ -95,13 +99,18 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
 ## Setup and testing
 
 - Settings: the **Setelan Kamera** form (Developer menu, System Manager, tunggal and sumber; Abel 2026-11-19; Single
-  DocType, not replicated): Aktif, ID Grup Telegram, Model Claude, Batas jawab (menit), Yakin minimum, Batas Claude per
+  DocType, not replicated): Aktif, ID Grup Telegram (the group "BPT - PERTA PAS Kamera"; the id is the number at the end of its Telegram Web URL),
+  Model pembaca (a Select: blank = claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5, openai/gpt-5.5,
+  google/gemini-3.1-pro-preview, qwen/qwen4-max), Batas jawab (menit), Yakin minimum, Batas Claude per
   hari (0 = Claude off), Cek acak per hari, Awasi Claude sampai. `baca_manual._conf` reads the form first (`SETELAN`:
   site config key to field), then site config, then the module default, so a server set up with `set-config` keeps
-  working with an empty form. The numbers are Data fields checked as numbers (a blank must stay "default", not 0).
-  Its status box shows which keys are set, the bot, the webhook host and last error, today's Claude calls and their
-  estimated cost (`HARGA`), reads waiting; buttons Tes kirim ke grup and Pasang webhook.
-- Keys (never on the form): `make api-key` (`bpt_kamera_kunci`, `bpt_telegram_token` from @BotFather,
+  working with an empty form. The numbers are Data fields checked as numbers (a blank must stay "default", not 0);
+  their placeholders show the defaults (placeholders only, so site config still applies).
+  Its status box shows the model and its provider (`model`, `penyedia`: Anthropic or OpenRouter), whether that
+  provider's key is set (`kunci`), the bot, the webhook host and last error, today's calls and their cost (`biaya_usd`,
+  the sum of today's Baca Kamera `biaya_usd`), reads waiting; buttons Tes kirim ke grup and Pasang webhook.
+- Keys (never on the form): `make api-key` (`bpt_kamera_kunci`, `bpt_openrouter_kunci` only for an OpenRouter model,
+  `bpt_telegram_token` from @BotFather,
   `bpt_telegram_grup`, the group's negative id, or type that one on the form); on the droplet `set-config` the same
   way as `anthropic_api_key` (deploy/droplet/README.md).
 - A server with HTTPS: the form's Pasang webhook, or `bench --site <site> execute bpt.baca_manual.pasang_webhook` once. A laptop has no public

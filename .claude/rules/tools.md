@@ -365,7 +365,7 @@ those with the port free.
   `HAPUS_CONTOH=bpt-docker.localhost` confirms): the sample data wiped and reseeded on new station layouts
   (`deploy/droplet/README.md`, Move sample data to new layouts).
   `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, `elevenlabs_api_key` since
-  2026-11-08, and since 2026-11-18 the camera's second reader: `bpt_kamera_kunci`, `bpt_telegram_token`, `bpt_telegram_grup`;
+  2026-11-08, and since 2026-11-18 the camera's second reader: `bpt_kamera_kunci`, `bpt_openrouter_kunci` (since 2026-11-19, the OpenRouter models), `bpt_telegram_token`, `bpt_telegram_grup`;
   its webhook secret `bpt_telegram_rahasia` is made by `baca_manual`, never typed, `.claude/rules/kamera.md`) (`pilih_satu`; `NAME=` skips the question) and writes it
   into the site's `site_config.json` from Python, read at a hidden prompt and passed as `-e BPT_KUNCI` (never on a
   command line); Frappe caches site config 60 s per process, so no restart. `api-keys` prints each as set (last 4
