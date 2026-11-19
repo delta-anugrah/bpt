@@ -46,6 +46,17 @@ on the diff.
   Plant Floor permissions (`_situs_saya`; fail closed: a scoped user with none reads none, `1=0`). The field is
   `ignore_user_permissions=1`, not a User Permission link: Frappe's report row filter ORs a doctype's permission
   doctypes (`query_report.has_match`) and Downtime Analysis has no Plant Floor column, so the link let every row through.
+- **Lists by site, fast (load test 2026-11-19).** Frappe filters Retest Tabung and Tabung LPG by a User Permission as
+  `(ifnull(<link>, '') = '' OR <link> IN (...))`, and the OR keeps MariaDB off the link's index: an owner's Retest Tabung
+  list read every retest (0.96 s, its count 0.49 s). `hooks.py` `permission_query_conditions` → `peran.kondisi_situs`
+  ANDs `<link> IN (...)` (`KOLOM_SITUS`: `plant_floor`, `bpt_terakhir`) from the same Plant Floor permissions Frappe uses
+  (applicable to that DocType or to all), so it only narrows: a row with an empty link is hidden from scoped users (the
+  link is required or always set). No permission (Pertamina, Administrator, System Manager): no condition. With
+  `retest.INDEKS_DAFTAR` (each list's `sort_field`, alone and after the link) both lists take 5-8 ms.
+  `_check` replays it (`_cek_situs`, and per role: the condition equals the user's whole Plant Floor scope, an owner of two PTs listing both sites, and the Retest Tabung and Tabung LPG counts equal that scope's; `_cek_tembolok`: Dasbor and Rekap Harian through the cache, first of all, before any write). The screens' cache (`bpt/ingatan.py`)
+  keys Dasbor and Rekap Harian on `api.bpt_terlihat()`, so their cached answers are shared only by users with the same
+  BPTs; a BPT's latest day (`api._hari_singgah`, `_per_stasiun`) is keyed by that BPT and read only after `peta`'s
+  scoped list or `twin_snapshot`'s own refusal.
 - **Several companies per owner (Jesse 2026-10-30).** An owner usually runs a BPT and an SPBE as two PTs and reads the
   union of their scopes. `atur(user, company | [companies], plant_floor=None)` adds an owner's existing Company
   permissions to the given companies, so a one-company call (`seed_demo`, `deploy/droplet/akun_demo.py`, the CLI) never

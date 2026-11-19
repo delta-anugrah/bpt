@@ -210,6 +210,11 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   Override SPBE) need cloud and copy upgraded together (an old copy stops pulling, tahap Berhenti, `ringkasan-bentuk`);
   run `migrate` on both (the date indexes of `cocok.pastikan`). After both sites are migrated, if the copy shows tahap
   Berhenti with alasan `ringkasan-bentuk`, run `bench --site <copy> execute bpt.replikasi.salinan.lanjutkan`.
+- Release note (v0.0.39, load test 2026-11-19): `migrate` adds four list indexes (`retest.INDEKS_DAFTAR`:
+  `bpt_waktu_baca`, `bpt_pf_waktu_baca` on Retest Tabung, `bpt_retest_terakhir`, `bpt_pf_retest_terakhir` on Tabung LPG;
+  seconds on 150k rows, longer on the demo's 620k). `hooks.py` changed (`before_login`, two
+  `permission_query_conditions`, two Plant Floor events): restart the backend and workers, then `clear-cache`. The
+  compose sizes are env-tunable (`deploy/droplet/README.md`, Server size); unset they stay as before.
 - Release note (v0.0.34, Abel 2026-11-17): `spbe.kirim` keeps five jenis; `awak`, `transaksi`, `bongkar`, `qc` are
   answered `sudah` and not stored; a visit carries optional `driver_name` (new field Kunjungan SPBE.driver_name,
   replicated). Migrate cloud and copy (the copy's page check refuses a field it lacks). Ship it before spbe-gate's
@@ -422,7 +427,7 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   1. A proxied A record on Cloudflare for the new name (there is no wildcard).
   2. bpt as its own compose project (`/home/deploy/bpt`) with its own MariaDB 11.8 (AutoERP's is 10.6 and is production),
      Redis and volumes, on 127.0.0.1:8090.
-  3. `mem_limit` on every container, about 1.5 GB in total (backend 450m, mariadb 600m since 2026-11-18) (one gunicorn worker, one queue worker), and a high
+  3. `mem_limit` on every container, about 1.5 GB in total (backend 450m, mariadb 600m since 2026-11-18; defaults since 2026-11-19, `BPT_MEM_BACKEND`/`BPT_MEM_MARIADB` and the other `BPT_*` sizes raise them: `deploy/droplet/README.md`, Server size) (one gunicorn worker, one queue worker), and a high
      `oom_score_adj`, so bpt dies first, like the autograde demo.
   4. A new `server` block at the end of `/etc/nginx/sites-available/smagri.conf` (sawit's rule: one file for every
      domain; back it up first; `deploy/droplet/nginx-demo-bpt.sh` does this and restores the backup if the test

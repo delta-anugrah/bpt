@@ -64,12 +64,14 @@ services:
     <<: *backend
     environment:
       <<: *backend-env
-      GUNICORN_WORKERS: "1"
+      # BPT_GUNICORN_WORKERS / BPT_CPU_BACKEND / BPT_MEM_BACKEND (the compose .env): a bigger server than the shared
+      # droplet raises them; one worker is one Python process, i.e. one core (load test 2026-11-19, README.md)
+      GUNICORN_WORKERS: "${BPT_GUNICORN_WORKERS:-1}"
       GUNICORN_THREADS: "4"
       GUNICORN_TIMEOUT: "120"
     # 450m: at 300m it sat at the cap in the 2026-10-23 load test (Surat Jalan PDF 32 s); the server had 1.37 GB left.
-    mem_limit: 450m
-    cpus: 1.0
+    mem_limit: ${BPT_MEM_BACKEND:-450m}
+    cpus: ${BPT_CPU_BACKEND:-1.0}
 
   # One worker for every queue: a demo has few jobs.
   queue:
@@ -128,7 +130,7 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --character-set-client-handshake=FALSE
       - --skip-name-resolve
-      - --innodb-buffer-pool-size=128M
+      - --innodb-buffer-pool-size=${BPT_INNODB_BUFFER:-128M}
       - --performance-schema=OFF
       - --max-connections=60
     environment:
@@ -142,8 +144,8 @@ services:
       retries: 10
       start_period: 30s
     # 400m (a 30-day seed took 7 days' worth to 268-289 MB) was killed by the reseed's bulk inserts on 2026-11-18: 600m.
-    mem_limit: 600m
-    cpus: 1.0
+    mem_limit: ${BPT_MEM_MARIADB:-600m}
+    cpus: ${BPT_CPU_MARIADB:-1.0}
 
   redis-cache:
     image: redis:6.2-alpine

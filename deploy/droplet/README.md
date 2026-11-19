@@ -204,6 +204,25 @@ PC BPT (patches `retest_demo`, `peran_pc_bpt`, `jenis_pc_bpt`), and the site con
 replikasi and (when installed) perangkat nginx blocks together (`nginx-bpt.sh`, below): an old block only empties the
 old `X-BPT-Gerbang-Mesin` header.
 
+## Server size (100 users at once)
+
+The compose file's sizes fit the shared droplet: one gunicorn worker (one Python process, so one core however many
+threads), MariaDB on one core with a 128 MB buffer pool. A bigger server raises them in the compose `.env`, no file edit:
+
+```sh
+BPT_GUNICORN_WORKERS=3     # one per core given to the backend
+BPT_CPU_BACKEND=3.0
+BPT_MEM_BACKEND=1200m      # 3 workers held 320 MB in the load test; a PDF adds up to ~300 MB
+BPT_CPU_MARIADB=2.0
+BPT_INNODB_BUFFER=1G       # Jejak Proses Tabung alone is ~600 MB at 150k retests
+BPT_MEM_MARIADB=1600m      # buffer pool plus ~500 MB
+```
+
+Then `docker compose up -d` (recreates backend and mariadb). Unset, every value stays as above. Load test 2026-11-19
+(`tools/uji_beban.mjs`, 100 users, local stack, 146k retests; `.claude/rules/tools.md`; never run it against this
+droplet): v0.0.38 at the default sizes 6.7 requests/s, every screen's median ~13 s; v0.0.39 at the same sizes 61
+requests/s, medians 20-45 ms, p95 under 1 s. The values above are headroom for more users, PDFs and the Asisten.
+
 ## Planned, not done yet (Abel 2026-10-30)
 
 Done 2026-11-09: the User form's "Peran BPT" section on the first tab (role, Perusahaan/BPT or MOR, Kata Sandi and its confirmation; no
