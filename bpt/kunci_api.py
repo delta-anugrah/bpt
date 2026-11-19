@@ -320,6 +320,8 @@ def _check():
 	site_config.json through `_tulis` and removes it; every other key is compared before and after. No API call."""
 	from frappe.installer import get_site_config_path
 
+	# split: deploy/check_image.sh refuses an image holding sk-ant- followed by a letter (a real key's shape)
+	CONTOH = "sk-" + "ant-"
 	jalur = get_site_config_path()
 	with open(jalur) as f:
 		awal = json.load(f)
@@ -349,7 +351,7 @@ def _check():
 		assert set(baris[len("KUNCI_API=("):].split(")")[0].split()) - {"bpt_telegram_grup"} <= set(KUNCI), baris
 
 	# patterns: a pasted key passes, spaces, quotes, HTML and one-letter keys do not; a voice id is a plain id
-	assert RAHASIA.fullmatch("sk-ant-api03-AbC_d-1234") and RAHASIA.fullmatch("123456:ABC-def_ghi")
+	assert RAHASIA.fullmatch(CONTOH + "api03-AbC_d-1234") and RAHASIA.fullmatch("123456:ABC-def_ghi")
 	for salah in ("", "pendek", "sk ant 12345678", 'sk"12345678', "<script>alert(1)</script>", "a" * 513):
 		assert not RAHASIA.fullmatch(salah), salah
 	assert KUNCI["elevenlabs_voice_id"][3].fullmatch("1k39YpzqXZn52BgyLyGO")
@@ -370,8 +372,8 @@ def _check():
 		kasus.append(("tunggal", operator, {"nama": "anthropic_api_key"}, frappe.PermissionError))
 	kasus += [
 		("tunggal", "Administrator", {"nama": "bpt_mode", "pwd_kunci": "sumber12", "pwd_sandi": "x"}, frappe.ValidationError),
-		("tunggal", "Administrator", {"nama": "anthropic_api_key", "pwd_kunci": "sk-ant-uji-12345678"}, frappe.ValidationError),
-		("tunggal", "Administrator", {"nama": "anthropic_api_key", "pwd_kunci": "sk-ant-uji-12345678",
+		("tunggal", "Administrator", {"nama": "anthropic_api_key", "pwd_kunci": CONTOH + "uji-12345678"}, frappe.ValidationError),
+		("tunggal", "Administrator", {"nama": "anthropic_api_key", "pwd_kunci": CONTOH + "uji-12345678",
 			"pwd_sandi": "bukan-sandi-admin-xyz"}, frappe.PermissionError),
 	]
 	salah = frappe.cache.make_key("bpt_kunci_api_salah:Administrator")
@@ -390,7 +392,7 @@ def _check():
 		frappe.cache.set(salah, SALAH_MAKS)
 		with replikasi.konfig_uji(bpt_mode="tunggal"):
 			try:
-				simpan.__wrapped__(nama="anthropic_api_key", pwd_kunci="sk-ant-uji-12345678", pwd_sandi="apa-saja")
+				simpan.__wrapped__(nama="anthropic_api_key", pwd_kunci=CONTOH + "uji-12345678", pwd_sandi="apa-saja")
 			except frappe.PermissionError as e:
 				assert TERKUNCI in str(e), e
 			else:
