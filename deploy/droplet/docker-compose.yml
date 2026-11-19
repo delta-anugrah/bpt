@@ -1,7 +1,7 @@
 # The temporary BPT demo on the smagri droplet (/home/deploy/bpt), next to AutoERP and the autograde demo, which must keep
 # running. Derived from /opt/autoerp/docker-compose.prod.yml (frappe_docker's compose.yaml + MariaDB), with:
 # - its own project, MariaDB, Redis, volumes and network: nothing is shared with AutoERP;
-# - only 127.0.0.1:8090 open; the host's nginx + certbot face the internet (Cloudflare Full (strict));
+# - only 127.0.0.1:8090 open (BPT_PORT in .env; a second stack on the same host also sets COMPOSE_PROJECT_NAME); the host's nginx + certbot face the internet (Cloudflare Full (strict));
 # - a memory cap on every container and a high oom_score_adj, so when RAM runs out bpt dies, not production.
 #   The always-on caps add up to about 1.5 GB (mariadb raised 400m -> 600m on 2026-11-18, Abel: the seed was killed at 400m); raise them further only after the RAM test in deploy/droplet/README.md.
 name: bpt
@@ -113,7 +113,7 @@ services:
     volumes:
       - sites:/home/frappe/frappe-bench/sites
     ports:
-      - "127.0.0.1:8090:8080"
+      - "127.0.0.1:${BPT_PORT:-8090}:8080"
     mem_limit: 20m
     depends_on:
       - backend
