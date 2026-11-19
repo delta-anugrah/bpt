@@ -42,6 +42,10 @@ The paths are those of the original dev Mac (Jesse's). On another machine, set y
 - The developer runs anything that asks for the MariaDB root password (`bench new-site`, `drop-site`) in their own
   terminal; Claude never does (`.claude/settings.json` denies both).
 - Indonesian UI only, no `__()`. Keep the twin's process story; fix bugs and wrong numbers only.
+- **The repo is English** (Abel 2026-11-19): comments, docstrings, docs, commit messages, PR titles and bodies
+  (`.github/pull_request_template.md`), release notes. Only text the app shows stays Indonesian. Existing code
+  names (functions, files, DocTypes, fields, API methods, config values) stay as they are: DocTypes, fields, methods
+  and config live in databases and are called by site PCs; renaming internal names is a separate, per-module job.
 - **No error dialog on a kept screen, ever** (Jesse 2026-10-21), and `boot` must never fail: an error there takes Desk
   down for everyone (`.claude/rules/blokir.md`).
 - `twin.js`, `twin14.js` and `twin_cym.js` are generated: change their source and re-port (`/port-twin`). A hook refuses hand edits.

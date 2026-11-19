@@ -1,37 +1,37 @@
-# Pertanyaan: kamera tabung di stasiun 12
+# Questions: cylinder camera at station 12
 
-Untuk Mas Samuel. Konteks: webcam di stasiun 12 (Penimbangan, mesin PERTA PAS) memotret panorama bahu
-tabung, nexio-pro-vision membaca NRP dan tahun produksi dari stamp, lalu fotonya dipakai sebagai identitas
-tabung (jawaban Mas Samuel 15 Nov: tiap tabung punya foto dari stasiun 12, NG tetap dilaporkan, artinya
-tabungnya perlu diperbarui). Tiap pertanyaan ada saran kami; cukup jawab "setuju" kalau cocok.
+For Mas Samuel. Context: the webcam at station 12 (Penimbangan, the PERTA PAS machine) photographs a panorama of the cylinder
+shoulder, nexio-pro-vision reads the NRP and production year from the stamp, then the photo is used as the cylinder's
+identity (Mas Samuel's answer of 15 Nov: every cylinder has a photo from station 12, NG is still reported, meaning the
+cylinder needs to be updated). Each question comes with our suggestion; just answer "agreed" if it fits.
 
-## Identitas tabung
+## Cylinder identity
 
-1. Sebelum stasiun 12, data tiap stasiun (gas, leak test, uji tekan, dst.) digabung per tabung pakai apa?
-   Rancangan PC BPT sekarang menganggap ada QR di tabung yang di-scan di stasiun 1/2. Apakah tabung
-   benar-benar punya QR/barcode/RFID? Kalau tidak, pilihannya: urutan di konveyor, atau kamera tambahan
-   di stasiun 1/2 yang membaca NRP. Saran: pakai QR/label kalau sudah ada; kalau belum, kamera di stasiun 2.
-2. Format NRP di stamp (contoh `NP-P-106-002-170`) itu sama dengan nomor seri yang dicatat di stasiun 2,
-   atau beda? Saran: NRP hasil kamera disimpan di kolom sendiri "No. Seri (Kamera)" (sejak 2026-11-18; dulu "AI Kamera") lalu dibandingkan.
-3. "Perlu diperbarui" kalau NG itu maksudnya apa di lapangan: stamp ulang, ganti identitas, atau tabung
-   ditahan/afkir? Saran: sistem cuma menandai dan melaporkan, keputusan tetap di operator.
+1. Before station 12, how is each station's data (gas, leak test, pressure test, etc.) joined per cylinder?
+   The current PC BPT design assumes there is a QR on the cylinder that is scanned at station 1/2. Does the cylinder
+   really have a QR/barcode/RFID? If not, the options are: the order on the conveyor, or an extra camera
+   at station 1/2 that reads the NRP. Suggestion: use the QR/label if one already exists; if not, a camera at station 2.
+2. Is the NRP format on the stamp (example `NP-P-106-002-170`) the same as the serial number recorded at station 2,
+   or different? Suggestion: the NRP from the camera is stored in its own column "No. Seri (Kamera)" (since 2026-11-18; formerly "AI Kamera") and then compared.
+3. What does "needs to be updated" when NG mean in the field: re-stamp, change the identity, or the cylinder
+   is held/rejected (afkir)? Suggestion: the system only flags and reports, the decision stays with the operator.
 
-## Ukuran dan penyimpanan foto
+## Photo size and storage
 
-4. Satu foto panorama sekitar 300 KB. 1.000 tabung/hari x 600 BPT = kira-kira 180 GB/hari, 65 TB/tahun.
-   Foto disimpan berapa lama? Saran: foto asli 1 tahun (atau sampai retest berikutnya), setelah itu
-   dihapus; hasil teks (NRP, tahun, OK/NG) disimpan selamanya.
-5. Boleh dikecilkan sebelum dikirim (misal lebar 1600 px, kualitas JPEG 80, sekitar 100 KB)?
-   Saran: boleh, selama NRP masih terbaca jelas di foto.
-6. Foto disimpan di mana di cloud: disk server biasa atau object storage (S3/R2)? Saran: object storage,
-   karena disk server tidak cukup untuk 600 BPT.
-7. On-prem Pertamina ikut menyimpan semua foto? Itu butuh disk besar di server Pertamina. Saran: ikut
-   disalin, dengan masa simpan sama seperti nomor 4. Untuk demo: semua foto dikirim.
+4. One panorama photo is about 300 KB. 1,000 cylinders/day x 600 BPTs = roughly 180 GB/day, 65 TB/year.
+   How long are photos kept? Suggestion: the original photo for 1 year (or until the next retest), after that it is
+   deleted; the text results (NRP, year, OK/NG) are kept forever.
+5. May it be downsized before sending (e.g. width 1600 px, JPEG quality 80, about 100 KB)?
+   Suggestion: yes, as long as the NRP is still clearly readable in the photo.
+6. Where are photos stored in the cloud: ordinary server disk or object storage (S3/R2)? Suggestion: object storage,
+   because server disk is not enough for 600 BPTs.
+7. Does Pertamina's on-prem also store all the photos? That needs a large disk on Pertamina's server. Suggestion: copy them too,
+   with the same retention as number 4. For the demo: all photos are sent.
 
-## Operasional
+## Operations
 
-8. Kalau internet bengkel putus berhari-hari, foto menumpuk di PC BPT. Berapa hari harus muat?
-   Saran: 7 hari (sekitar 2 GB per bengkel).
-9. Webcam yang dipakai di lapangan sama dengan demo (EMEET)? Tabung diputar otomatis atau oleh operator?
-10. Siapa yang boleh melihat foto: pemilik bengkel dan operatornya, Pertamina, MOR? Saran: sama seperti
-    yang boleh melihat data retest tabung itu.
+8. If the workshop's internet is down for days, photos pile up on the PC BPT. How many days must it hold?
+   Suggestion: 7 days (about 2 GB per workshop).
+9. Is the webcam used in the field the same as in the demo (EMEET)? Is the cylinder rotated automatically or by the operator?
+10. Who may see the photos: the workshop owner and its operators, Pertamina, the MOR? Suggestion: the same as
+    who may see that cylinder's retest data.
