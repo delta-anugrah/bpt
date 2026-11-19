@@ -1858,7 +1858,7 @@ def _check():
 		for salah in (
 			{"batas_menit": "abc"}, {"batas_menit": "-1"}, {"batas_menit": "1e400"}, {"batas_menit": "1e300"},
 			{"batas_menit": "100000"}, {"batas_menit": "0.1"}, {"yakin_min": "150"}, {"acak_harian": "1000"},
-			{"batas_harian": "1000000"}, {"grup": "abc"}, {"grup": "-100 1"},
+			{"batas_harian": "1000000"}, {"grup": "abc"}, {"grup": "-100 1"}, {"grup": "5535276163"},
 		):
 			try:
 				setel(**salah)

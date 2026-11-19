@@ -78,7 +78,7 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   key is set, never its value. `pasang` registers `get_url()`, which follows the request's Host unless the site's
   `host_name` is set: keep `host_name` on the cloud. The form's bounds (leak hunt 2026-11-19: 1e300 minutes overflowed
   `add_to_date` and stranded held reads): Batas jawab 0.25-60 min, Yakin 0-100, Batas Claude 0-100000, Cek acak 0-500,
-  the group id digits only.
+  the group id a minus sign and digits (a positive id is a person or the bot; "5535276163" is refused).
 - Webhook `telegram` (Guest, POST): 403 without the secret header (`hmac.compare_digest`); acts only on the group's
   taps and replies to a message the bot sent for that row (`pesan_id`, and the row name in the button), or to the
   bot's own Jawab/Salah prompt or reminder (`_baris_minta`: the prompt's sender id is the bot's, the row named in its text);
@@ -99,7 +99,7 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
 ## Setup and testing
 
 - Settings: the **Setelan Kamera** form (Developer menu, System Manager, tunggal and sumber; Abel 2026-11-19; Single
-  DocType, not replicated): Aktif, ID Grup Telegram (the group "BPT - PERTA PAS Kamera"; the id is the number at the end of its Telegram Web URL),
+  DocType, not replicated): Aktif, ID Grup Telegram (the group "BPT - PERTA PAS Kamera"; the id is the number at the end of its Telegram Web URL, minus sign included; the form refuses one without it, which is a person or the bot, not a group),
   Model pembaca (a Select: blank = claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5, openai/gpt-5.5,
   google/gemini-3.1-pro-preview, qwen/qwen4-max), Batas jawab (menit), Yakin minimum, Batas Claude per
   hari (0 = Claude off), Cek acak per hari, Awasi Claude sampai. `baca_manual._conf` reads the form first (`SETELAN`:

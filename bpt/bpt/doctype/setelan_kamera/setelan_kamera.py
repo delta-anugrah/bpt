@@ -13,8 +13,9 @@ ANGKA = {
 	"batas_harian": (int, 0, 100000),
 	"acak_harian": (int, 0, 500),
 }
-# a Telegram chat id; the webhook compares it as text, so no stray space
-POLA_GRUP = re.compile(r"-?\d{1,20}")
+# a Telegram group id: negative (a positive id is a person or the bot, Abel typed the bot chat's 2026-11-19); the
+# webhook compares it as text, so no stray space
+POLA_GRUP = re.compile(r"-\d{1,20}")
 
 
 class SetelanKamera(Document):
@@ -34,5 +35,5 @@ class SetelanKamera(Document):
 				frappe.throw(f"{label}: harus angka{bulat} {bawah} sampai {atas}.")
 		self.grup = (self.grup or "").strip()
 		if self.grup and not POLA_GRUP.fullmatch(self.grup):
-			frappe.throw("ID Grup Telegram: angka saja, contoh -1001234567890.")
+			frappe.throw("ID Grup Telegram: angka dengan tanda minus di depan, contoh -1001234567890. Angka tanpa minus itu chat pribadi atau bot, bukan grup.")
 		self.model = (self.model or "").strip()

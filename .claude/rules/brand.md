@@ -59,7 +59,8 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - Loading states (Abel 2026-11-19): every one shows the PERTA PAS mark (`perta-pas-mark.svg`, the splash's) breathing
   (`bpt-denyut`, theme CSS; `prefers-reduced-motion` stops it): Frappe's freeze overlay (`#freeze .freeze-message`), a
   list's `.frappe-list .freeze`, a query report's loading `.msg-box` (found by its `#icon-table` svg, which is hidden),
-  and our pages' class `bpt-memuat` (the "Memuat…" div of the `dasbor`, `bengkel` and `pengguna` bundles). A new
+  and our pages' class `bpt-memuat` (the "Memuat…" div of the `dasbor`, `bengkel` and `pengguna` bundles, Data
+  Kendaraan until its first answer and on a switch of SPBE, the Setelan Kamera status box until its first answer). A new
   page's loading text takes `bpt-memuat`; no JS draws the mark.
 - Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`
   variables mapped to the Desk tokens; new panel styling should use those variables, never fixed colours.

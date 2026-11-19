@@ -60,6 +60,14 @@ function tampil(frm, st) {
 }
 
 function muat(frm) {
+	const wadah = frm.fields_dict.status_html.$wrapper.get(0);
+	if (!wadah.childElementCount) {
+		// the P mark until the status is in (Abel 2026-11-19); a refresh keeps the old status meanwhile
+		const m = document.createElement("div");
+		m.className = "bpt-memuat";
+		m.textContent = "Memuat…";
+		wadah.replaceChildren(m);
+	}
 	frappe.call({
 		method: SM + "status",
 		type: "GET",
