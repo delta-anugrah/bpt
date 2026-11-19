@@ -13,7 +13,7 @@ All of these use the Chromium build of the pinned playwright-core (1.58.2: `chro
 `--use-angle=metal`, so macOS only. Env `BPT_CHROME` (a Chrome or Chromium executable) overrides it.
 
 Paths and values fixed to the original Mac: the bench at `~/Desktop/bpt-bench` (`asisten_desk`, `desk_crawl`,
-`peta_desk`, `masuk.sh`; `desk_crawl` also reads `logs/bench-start.log` there, which must exist; env `BPT_BENCH` and `CRAWL_SITE` change the bench and the site, `CRAWL_PORT` the web port, default 8001), the site `bpt.localhost` at
+`peta_desk`, `masuk.sh`; `desk_crawl` also reads `logs/bench-start.log` there, which must exist; env `BPT_BENCH` and `CRAWL_SITE` change the bench and the site, `CRAWL_PORT` the web port, default 8001; `BPT_DOCKER=1` with `CRAWL_SITE=bpt-docker.localhost CRAWL_PORT=8090` crawls the local Docker stack, its Python in the backend container and only Error Log rows on the server's side, no bench log), the site `bpt.localhost` at
 http://bpt.localhost:8001, the standalone demos under `~/Desktop/MotionClone` (`probe*`, `stills`, `rec`,
 `spbe_*`) and `port_twin*.py` (see `twin.md`). On another machine, match them (symlinks, the same
 ports) or fix the script.
@@ -123,8 +123,9 @@ those with the port free.
   form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); every
   Developer link opens with no dialog; the desktop tile opens the first link. A user without System Manager (the SMD
   owner, a cloud owner, a copy's Pertamina user without a temporary password): no icon or sidebar, `status` 403.
-  Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). Stills
-  `out/developer_*.jpg`; last line `developer_desk: lulus`.
+  Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). On the local
+  Docker stack: `BPT_DOCKER=1 CRAWL_SITE=bpt-docker.localhost BPT_PORT=8090` (the helper runs in the backend
+  container). Stills `out/developer_*.jpg`; last line `developer_desk: lulus`.
 - `python3.14 tools/spbe_tiruan.py --url <site> --kunci <key file> [--host name] [--gerbang-file f] [--n 3] [--perbarui]
   [--ulang] [--basi] [--lama] [--seed 1] [--ca pem]`: a fake PC SPBE (standard library only, self-contained) posting
   to `bpt.spbe.kirim` on the cloud: per visit a `perusahaan` (name with `&` and a quote), a `kendaraan`, a `dokumen`

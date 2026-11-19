@@ -18,8 +18,12 @@ import {mkdirSync} from 'fs';
 
 const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', OUT = new URL('out/', import.meta.url).pathname;
 const SITE = process.env.CRAWL_SITE || 'bpt.localhost', PORT = process.env.BPT_PORT || '8001';
-const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(SITE)}, sites_path=".")\nfrappe.connect()\n${code}`],
-  {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
+// BPT_DOCKER=1: the local Docker stack (make up, bpt-docker.localhost:8090); its backend container runs the Python
+const [PY, PRE] = process.env.BPT_DOCKER
+  ? ['docker', ['compose', '-p', 'bpt-local', 'exec', '-T', '-w', '/home/frappe/frappe-bench/sites', 'backend', '/home/frappe/frappe-bench/env/bin/python']]
+  : [BENCH + '/env/bin/python', []];
+const py = code => execFileSync(PY, [...PRE, '-c', `import frappe\nfrappe.init(site=${JSON.stringify(SITE)}, sites_path=".")\nfrappe.connect()\n${code}`],
+  {cwd: process.env.BPT_DOCKER ? undefined : BENCH + '/sites'}).toString().trim().split('\n').pop();
 const login = user => py(`from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
 frappe.flags.bpt_sesi_bench = True  # the bench's own session: no OTP on the cloud or the copy (replikasi/akun.py)
