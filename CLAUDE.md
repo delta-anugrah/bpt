@@ -331,6 +331,9 @@ so use `python3.14`).
     in the twin's words, `berhenti_sejak`, cylinders per station that day from `per_station`).
   - A query-report route not in `boot.user.all_reports` shows "not found" (`blokir.bundle.js` `laporanAsing`):
     Frappe's get_script answered 403 with a blank page.
+  - Frappe turns a script report into a queued prepared report after one run over 15 s (`disable_prepared_report`
+    doesn't stop it; Status Stasiun on the local Docker stack, 2026-11-19): `ensure_setup` resets bpt's reports on
+    every migrate, and `blokir._check` fails on one still queued.
 - **Alokasi** (`bpt/alokasi.py`, DocType Alokasi Tabung; desktop icon and sidebar `alokasi.json`, in `SIDEBAR_TETAP`;
   Jesse 2026-10-22): Pertamina's daily tabung allocation per BPT and whether it has annealing. One row per BPT in the
   network (`sinkron()`, every migrate, creates only what is missing): every BPT Plant Floor (`peran.BPT`; linked, an SPBE gets none) and
