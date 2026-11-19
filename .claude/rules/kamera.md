@@ -105,7 +105,9 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   hari (0 = Claude off), Cek acak per hari, Awasi Claude sampai. `baca_manual._conf` reads the form first (`SETELAN`:
   site config key to field), then site config, then the module default, so a server set up with `set-config` keeps
   working with an empty form. The numbers are Data fields checked as numbers (a blank must stay "default", not 0);
-  their placeholders show the defaults (placeholders only, so site config still applies).
+  their placeholders show the defaults (placeholders only, so site config still applies); the model Select's reads
+  "claude-sonnet-5-5 (bawaan)". Frappe's ControlData skips a placeholder on a Single DocType, so the form's JS
+  `refresh()` sets `df.placeholder` on the Data inputs itself (Abel 2026-11-19).
   Its status box shows the model and its provider (`model`, `penyedia`: Anthropic or OpenRouter), whether that
   provider's key is set (`kunci`), the bot, the webhook host and last error, today's calls and their cost (`biaya_usd`,
   the sum of today's Baca Kamera `biaya_usd`), reads waiting; buttons Tes kirim ke grup and Pasang webhook.

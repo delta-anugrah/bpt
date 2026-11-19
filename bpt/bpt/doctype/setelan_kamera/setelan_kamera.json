@@ -37,6 +37,7 @@
    "fieldname": "model",
    "fieldtype": "Select",
    "label": "Model pembaca",
+   "placeholder": "claude-sonnet-5-5 (bawaan)",
    "options": "\nclaude-sonnet-5-5\nclaude-opus-5-5\nclaude-haiku-5-5\nopenai/gpt-5.5\ngoogle/gemini-3.1-pro-preview\nqwen/qwen4-max"
   },
   {
@@ -90,7 +91,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-19 15:00:00.000000",
+ "modified": "2026-11-19 15:20:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Setelan Kamera",

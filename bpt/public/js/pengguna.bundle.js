@@ -104,7 +104,7 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 	let daftar = null;
 
 	async function muat() {
-		isi.find(".tabel").html('<div class="pesan">Memuat…</div>');
+		isi.find(".tabel").html('<div class="pesan bpt-memuat">Memuat…</div>');
 		try {
 			daftar = await kirim("daftar", {}, "GET");
 			baris = J.baris(daftar);

@@ -250,3 +250,37 @@ input[type="checkbox"]:not(:checked):not(:disabled):not(:focus):not(.disabled-de
 .frappe-menu .bpt-versi {
 	padding: 6px 12px 4px;
 }
+
+/* Every loading state shows the PERTA PAS mark of the start-up splash, breathing (Abel 2026-11-19): Frappe's freeze
+   overlay, a list's and a report's "Loading...", and our own pages' `.bpt-memuat` (Dasbor, Bengkel, Pengguna) */
+#freeze .freeze-message::before,
+.frappe-list .freeze::before,
+.msg-box:has(> svg use[href="#icon-table"])::before,
+.bpt-memuat::before {
+	content: "";
+	display: block;
+	width: 48px;
+	height: 48px;
+	margin: 0 auto 12px;
+	background: url("/assets/bpt/images/perta-pas-mark.svg") center / contain no-repeat;
+	animation: bpt-denyut 1.2s ease-in-out infinite;
+}
+.frappe-list .freeze {
+	flex-direction: column;
+}
+.msg-box:has(> svg use[href="#icon-table"]) > svg {
+	display: none;
+}
+.bpt-memuat {
+	text-align: center;
+	color: var(--text-muted);
+	padding: 32px 0;
+}
+@keyframes bpt-denyut {
+	0%, 100% { opacity: 1; transform: scale(1); }
+	50% { opacity: .45; transform: scale(.92); }
+}
+@media (prefers-reduced-motion: reduce) {
+	#freeze .freeze-message::before, .frappe-list .freeze::before,
+	.msg-box:has(> svg use[href="#icon-table"])::before, .bpt-memuat::before { animation: none; }
+}

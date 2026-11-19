@@ -87,6 +87,11 @@ function tombol(frm, label, metode) {
 
 frappe.ui.form.on("Setelan Kamera", {
 	refresh(frm) {
+		// Frappe's ControlData skips the placeholder on a Single DocType (set_input_attributes returns before it): the
+		// defaults (Abel 2026-11-19) are put on here
+		for (const f of Object.values(frm.fields_dict)) {
+			if (f.df.placeholder && f.$input && f.df.fieldtype !== "Select") f.$input.attr("placeholder", f.df.placeholder);
+		}
 		if (["tunggal", "sumber", undefined, null, ""].includes(frappe.boot.bpt_mode)) {  // unset is tunggal
 			tombol(frm, "Tes kirim ke grup", "tes_kirim");
 			tombol(frm, "Pasang webhook", "pasang");
