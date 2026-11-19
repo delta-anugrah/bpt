@@ -44,6 +44,7 @@ DEVELOPER_MODE = {
 	"kunci-api": ("tunggal", "sumber"),  # the API keys (bpt/kunci_api.py); the copy runs none of their features
 	"Setelan Kamera": ("tunggal", "sumber"),
 	"Baca Kamera": ("tunggal", "sumber"),
+	"uji-model": ("tunggal", "sumber"),  # one panorama through several models (bpt/uji_model.py), where the keys live
 	"Retest Demo": ("tunggal",),
 	"SPBE Demo": ("tunggal",),
 	"bengkel": ("sumber",),
@@ -987,10 +988,10 @@ def _check(kosong=False):
 		with open(frappe.get_app_path("bpt", "workspace_sidebar", "pengguna.json")) as f:
 			assert "bengkel" not in {i.get("link_to") for i in json.load(f)["items"]}, "Bengkel left in the Pengguna sidebar"
 		for mode_uji, siapa, harap in (
-			("tunggal", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "Demo", "Retest Demo", "SPBE Demo",
-				"Bengkel", "Company", "Sistem", "kunci-api"]),
-			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "Bengkel", "bengkel", "Perangkat",
-				"Perangkat Lokasi", "Sistem", "kunci-api"]),
+			("tunggal", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Demo", "Retest Demo",
+				"SPBE Demo", "Bengkel", "Company", "Sistem", "kunci-api"]),
+			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Bengkel", "bengkel",
+				"Perangkat", "Perangkat Lokasi", "Sistem", "kunci-api"]),
 			("salinan", "Administrator", ["Replikasi", "Status Replikasi", "Arsip Replikasi"]),
 			("Salinan", "Administrator", None),  # unknown: nothing, and no icon
 			("tunggal", pemilik, None),  # not a System Manager

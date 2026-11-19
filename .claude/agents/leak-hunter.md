@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, uji_model.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -223,10 +223,19 @@ Check every change against the bypass classes found so far:
     only the four providers' fixed URLs with the stored value and answers fixed texts: never the provider's body (it
     may echo the key) nor an exception's text (requests puts the URL, so the Telegram token, in it). Replayed in
     `kunci_api._check` and `developer_desk.mjs`.
+27. Uji Model (`bpt/uji_model.py`, page `uji-model`, 2026-11-19): every method refuses anyone but a System Manager
+    (`baca_manual._jaga_dev`) and answers a line outside tunggal and sumber; `uji` accepts only a model from Setelan
+    Kamera's Select (no free model id, so no arbitrary OpenRouter spend), at most 6, an image opened by PIL as JPEG or
+    PNG only (an EPS would reach Ghostscript), at most 40 MP (decompression bomb), 20000 x 4000 px (JPEG's side limit,
+    `tumpuk`'s 4x canvas) and 12 MB, re-encoded, any failure a fixed text (no 500 whose Error Log keeps the upload);
+    rate limited by IP and `UJI_PER_JAM` per user (the IP may be client-picked behind a proxy). A test lives in the cache keyed by a random id and
+    holds its user: `hasil` refuses another user. No key, provider body or exception text reaches the page (`_sebab`:
+    a fixed text from the type or HTTP status), and the error log gets the type only. Nothing goes into the DB.
+    Replayed in `uji_model._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
-replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.retest._check` and `bpt.akun_pc._check` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spk._check` and `bpt.replikasi.salinan._check_spk` (rolled back), `bpt.spbe._check_kirim` and `bpt.spbe._check_data` (rolled back), `bpt.kamera._check` (rolled back, needs `seed_demo`), `bpt.baca_manual._check` (rolled back), `bpt.kunci_api._check` (writes and removes a throwaway key in the real site_config.json) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi` and `sumber.spk`) are also worth
+replays the known bypasses over HTTP when `bench start` runs. `bpt.replikasi.kunci._check`, `bpt.replikasi.akun._check_admin` (rolled back), `bpt.retest._check` and `bpt.akun_pc._check` (rolled back), `bpt.bengkel._check` (rolled back), `bpt.spk._check` and `bpt.replikasi.salinan._check_spk` (rolled back), `bpt.spbe._check_kirim` and `bpt.spbe._check_data` (rolled back), `bpt.kamera._check` (rolled back, needs `seed_demo`), `bpt.baca_manual._check` (rolled back), `bpt.uji_model._check` (models faked, cache keys only), `bpt.kunci_api._check` (writes and removes a throwaway key in the real site_config.json) and `bpt.replikasi.sumber._check` (covers `sumber.alokasi` and `sumber.spk`) are also worth
 running; `node tools/spk_desk.mjs` replays the SPK bypasses in real Desk. `bpt.replikasi.auth._check`, `bpt.replikasi.sumber._check`, `bpt.replikasi.sumber._check_gerbang` (layer 0: a `cmd` or `sid` riding a gate path), `bpt.replikasi.akun._check` and `bpt.replikasi.log._check` (part 2) also replay
 bypasses over real HTTP or the real sequencer, but they COMMIT (a throwaway user or client, log rows, all cleaned up;
 they refuse unless the site is tunggal with an empty Log Replikasi), so list them under CHECK for the developer to

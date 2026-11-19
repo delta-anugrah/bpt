@@ -289,9 +289,10 @@ def _lewat_or(model: str) -> bool:
 	return "/" in model
 
 
-def _kunci():
-	"""The API key of the chosen model's provider (both set on Developer > Kunci API or by make api-key, never on the form)."""
-	return _conf("bpt_openrouter_kunci" if _lewat_or(_model()) else "bpt_kamera_kunci")
+def _kunci(model: str | None = None):
+	"""The API key of `model`'s provider, by default the chosen model's (both set on Developer > Kunci API or by make
+	api-key, never on the form)."""
+	return _conf("bpt_openrouter_kunci" if _lewat_or(model or _model()) else "bpt_kamera_kunci")
 
 
 def _biaya(model: str, masuk: int, keluar: int) -> float:
@@ -321,7 +322,7 @@ def _openrouter(gambar: bytes, model: str) -> dict:
 	try:
 		r = requests.post(
 			URL_OR,
-			headers={"Authorization": f"Bearer {_kunci()}", "X-Title": "PERTA PAS"},
+			headers={"Authorization": f"Bearer {_kunci(model)}", "X-Title": "PERTA PAS"},
 			json={
 				"model": model,
 				"max_tokens": 4000,
@@ -355,15 +356,16 @@ def _openrouter(gambar: bytes, model: str) -> dict:
 	)
 
 
-def _claude(gambar: bytes) -> dict:
-	"""The chosen model's read of the stacked image: {no_seri, produksi, masuk, keluar, biaya (USD)}; raises on any
-	failure. Claude through the Anthropic SDK, a `vendor/model` through OpenRouter (Abel 2026-11-19)."""
-	model = _model()
+def _claude(gambar: bytes, model: str | None = None) -> dict:
+	"""`model`'s read (by default the chosen one's) of the stacked image: {no_seri, produksi, masuk, keluar, biaya
+	(USD)}; raises on any failure. Claude through the Anthropic SDK, a `vendor/model` through OpenRouter (Abel
+	2026-11-19). Also Developer > Uji Model's reader (bpt/uji_model.py)."""
+	model = model or _model()
 	if _lewat_or(model):
 		return _openrouter(gambar, model)
 	import anthropic
 
-	klien = anthropic.Anthropic(api_key=_kunci(), timeout=WAKTU_CLAUDE, max_retries=1)
+	klien = anthropic.Anthropic(api_key=_kunci(model), timeout=WAKTU_CLAUDE, max_retries=1)
 	r = klien.messages.create(
 		model=model,
 		max_tokens=4000,  # the model thinks before it answers (test 2026-11-18: 400 left the answer empty)

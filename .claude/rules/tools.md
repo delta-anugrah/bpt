@@ -128,7 +128,9 @@ those with the port free.
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
   form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists six keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
-  dialog sends no request (Frappe's password strength check is off; nothing is saved); every
+  dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/uji-model shows one
+  card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real
+  read costs: `uji_model._check` fakes the models); every
   Developer link opens with no dialog; the desktop tile opens the first link. A user without System Manager (the SMD
   owner, a cloud owner, a copy's Pertamina user without a temporary password): no icon or sidebar, `status` 403.
   Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). On the local

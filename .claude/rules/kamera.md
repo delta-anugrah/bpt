@@ -5,6 +5,8 @@ paths:
   - "bpt/bpt/doctype/baca_kamera/**"
   - "bpt/bpt/doctype/setelan_kamera/**"
   - "tools/kamera_jembatan.py"
+  - "bpt/uji_model.py"
+  - "bpt/bpt/page/uji_model/**"
 ---
 
 # Station 12's camera and its second reader (`bpt/kamera.py`, `bpt/baca_manual.py`)
@@ -44,7 +46,9 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   runs `putaran` every `INGAT_DETIK` (10 s) for `JAGA_DETIK` (55 s), leaving as soon as no read is held. Abel 2026-11-18: the deadline is
   `bpt_kamera_batas_menit` (default 1) after the photo reached the group (`waktu_kirim`; a row never sent: creation +
   BATAS + 2 min, `_tenggat`); until then each tick sends a reminder replying to the photo ("⏰ N detik lagi",
-  `_ingatkan`; the previous one deleted, its id in `pesan_ingat`, so phones ring every 10 s but the group holds one).
+  `_ingatkan`; the previous one deleted, its id in `pesan_ingat`, so phones ring every 10 s but the group holds one;
+  it reads the row again before and after sending, since an answer can land mid-send and `_umumkan` deletes only the
+  reminder it saw: demo 2026-11-19 left "11 detik lagi" in the group 4 s after the answer).
   Past it: nexio's read with NG ("Lewat Batas"), the caption keeps **Jawab (telat)**, and a late answer still fixes
   the record (`selesai(boleh=("Lewat Batas",))`, then "Dibaca Tim"). The cylinder stays on the line: the NRP is
   identity, not a pass/fail. `dengar` ticks `putaran` the same way on a laptop.
@@ -117,10 +121,20 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   way as `anthropic_api_key` (deploy/droplet/README.md).
 - A server with HTTPS: the form's Pasang webhook, or `bench --site <site> execute bpt.baca_manual.pasang_webhook` once. A laptop has no public
   URL: `bpt.baca_manual.dengar --kwargs "{'menit': 10}"` pulls the group's updates instead (and ticks `putaran`: reminders and the deadline).
+- Choosing the model: Developer > Kamera > **Uji Model** (`bpt/uji_model.py`, page `uji-model`, Abel 2026-11-19).
+  Upload one panorama, tick up to 6 of the Select's models (`uji_model.model_pilihan`; a model whose provider has no
+  key is greyed out), optionally type the right NRP and date; each model's read, format Lolos/Ragu (what the line would
+  do), time and cost show side by side. It calls `_claude(gambar, model)`, the line's prompt, keys and stacking; one
+  background job per model, the page polls `hasil`; image and answers only in the cache for 15 min, readable by the
+  test's own user; nothing stored, not in `bpt_kamera_batas_harian`. System Manager, tunggal and sumber. The upload is
+  JPEG or PNG only, at most 12 MB, 40 MP and 20000 x 4000 px; 30 tests per user an hour (`UJI_PER_JAM`) and 20 per
+  10 min per IP (leak hunt 2026-11-19). "Potong jadi 4 strip" (on by default, as on the line) can be turned off to send
+  the plain panorama.
 - `uji_grup` sends one test message; `uji_ragu --kwargs "{'nomor': 2}"` sends sample photo 2 through the real path
   (tunggal, a sample BPT; commits a sample retest).
 - `bpt.baca_manual._check`: Claude and Telegram faked, no network, rolled back (needs migrate and seed_demo; fakes
   mode tunggal, so a sumber site works too). It empties the Setelan Kamera form inside its transaction (site config
-  decides), then replays form, then site config, then default; the bounds; `aktif` vs `terpasang`; `status`,
+  decides), then replays form, then site config, then default; the bounds; an answer landing while a reminder is
+  sent (no reminder stays); `aktif` vs `terpasang`; `status`,
   `tes_kirim`, `pasang` (no secret, no dialog) and the form refused to Guest, owners, operators, Pertamina, MOR, a PC
   account and the copy; it clears the document cache after the rollback.
