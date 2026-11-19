@@ -124,6 +124,11 @@ def _check():
 	email = "uji-pengguna-baru@contoh.test"
 	izin = lambda allow: frappe.get_all("User Permission", filters={"user": email, "allow": allow}, pluck="for_value")
 	asli = frappe.session.user
+	# nothing may commit: a hook on the password path (`replikasi.akun._hapus_kunci`) committed mid-check, so on the
+	# demo the rollback below kept Administrator's test password and four test accounts, a System Manager among them
+	# (2026-11-19)
+	asli_commit = frappe.db.commit
+	frappe.db.commit = lambda *a, **k: None
 	try:
 		frappe.set_user("Administrator")
 		with konfig_uji(bpt_mode="tunggal"):
@@ -271,6 +276,8 @@ def _check():
 			assert "System Manager" not in {r.role for r in u.roles}, "the form acted outside tunggal"
 			assert set(frappe.get_roles(email)) == sebelum_
 	finally:
+		frappe.db.commit = asli_commit
 		frappe.set_user(asli)
 		frappe.db.rollback()
+	assert not frappe.db.exists("User", email), "pengguna._check left its test account"
 	print("ok")
