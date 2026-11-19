@@ -39,6 +39,12 @@ List) but out of reach, for everyone including Administrator. To make something 
 - **`bpt/blokir.py`** makes everything else unreachable, in three layers:
   - **Data.** Blocked doctypes get `restrict_to_domain` = the inactive Domain "BPT Nonaktif". That drops them from
     every boot list (search bar, New, link "create", Connections, notifications). Blocked reports get `disabled`.
+  - **Roles (Abel 2026-11-19).** ERPNext's own roles (Accounts, Delivery, Analytics, Auditor, ...) read as if BPT
+    used them, so `_sembunyikan_peran` (in `terapkan`) gives the same inactive Domain to every role outside
+    `PERAN_TETAP` (Frappe's core roles and bpt's) that no user holds besides Administrator and System Managers (the
+    setup wizard gives its first System Manager every ERPNext role). Permission Manager and the User form's role
+    list (`get_all_roles`) then skip them; DocPerms and Has Role rows stay. Never delete them: Frappe recreates a role
+    named in a DocType's permissions on every DocType sync. A new bpt role goes into `PERAN_TETAP` (`_check` asserts the constants).
   - **Gate.** `tolak` in `before_request` answers 403 to Desk views and writes of a blocked doctype, report, page or
     workspace. `getdoctype`, link search and `get_value` stay open, because ERPNext forms need them.
   - **Beranda on the copy.** `blokir.beranda` (override of `get_desktop_page`) leaves out the workspace shortcuts to the
