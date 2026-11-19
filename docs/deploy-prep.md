@@ -76,10 +76,12 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   the answer and its report data, at most 450 characters, Abel 2026-11-09, plus the fixed line "Mengunduh laporan
   sebagai …" for a spoken download) goes to ElevenLabs, a third party: list it in the PDP/DPIA material. Off on the on-prem copy.
 - Camera second reader (optional, `.claude/rules/kamera.md`): `set-config bpt_kamera_kunci` (a separate Anthropic key with its
-  own spend limit), `bpt_telegram_token`, `bpt_telegram_grup`, then `bench --site <site> execute bpt.baca_manual.pasang_webhook`
+  own spend limit; `bpt_openrouter_kunci` too when Setelan Kamera picks a vendor/model), `bpt_telegram_token`, `bpt_telegram_grup`, then `bench --site <site> execute bpt.baca_manual.pasang_webhook`
   once (Telegram posts only to HTTPS on 443, 80, 88 or 8443; nginx must pass `POST /api/method/bpt.baca_manual.telegram` and
-  `GET /api/method/bpt.baca_manual.panorama`). Egress: api.anthropic.com and api.telegram.org. The doubtful panoramas (the
-  cylinder only, Abel 2026-11-17) go to Anthropic and Telegram: list both in the PDP/DPIA material. Off on the on-prem copy.
+  `GET /api/method/bpt.baca_manual.panorama`). Egress: api.anthropic.com, api.telegram.org and, for an OpenRouter model, openrouter.ai. The doubtful panoramas (the
+  cylinder only, Abel 2026-11-17) go to Anthropic and Telegram (with an OpenRouter model also OpenRouter and that model's vendor): list them in the PDP/DPIA material. Off on the on-prem copy.
+  From v0.0.40 the non-secret settings are the Setelan Kamera form (Developer icon) with a Pasang webhook button; keep the
+  site's `host_name` set on the cloud, since `pasang_webhook` registers `get_url()`.
   Needs the scheduler and a worker on `default` that is not busy: job `jaga` ticks every 10 s for up to ~55 s a minute while
   a read is held (reminders, the 1-minute deadline); give the camera path a worker of its own where other long jobs run.
 

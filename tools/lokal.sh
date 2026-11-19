@@ -386,10 +386,11 @@ akun() {
 # The site_config keys that hold a third-party API key (Abel 2026-11-06). Kept in the site's own site_config.json in
 # the sites volume, not .local/.env: the app reads it through frappe.conf, which Frappe caches for 60 s per process,
 # so a new key takes effect within a minute without a restart. Add a row here for the next one.
-KUNCI_API=(anthropic_api_key elevenlabs_api_key bpt_kamera_kunci bpt_telegram_token bpt_telegram_grup)
+KUNCI_API=(anthropic_api_key elevenlabs_api_key bpt_kamera_kunci bpt_openrouter_kunci bpt_telegram_token bpt_telegram_grup)
 KUNCI_API_KET=("Asisten BPT (Claude). Workspace key from platform.claude.com, scope Workspace, not Organization"
 	"Suara Asisten (ElevenLabs). Key from elevenlabs.io Developers > API Keys: Text to Speech only, with a credit limit"
 	"Pembaca kedua kamera (Claude). Kunci terpisah dari Asisten, workspace sendiri dengan batas belanja (bpt/baca_manual.py)"
+	"Pembaca kedua kamera lewat OpenRouter (model berawalan vendor/ di Setelan Kamera). Key dari openrouter.ai dengan batas kredit"
 	"Bot Telegram pembaca kamera. Token dari @BotFather (/newbot)"
 	"ID grup Telegram tim pembaca kamera, angka negatif seperti -1001234567890")
 

@@ -553,6 +553,12 @@ def ensure_setup():
 	make_property_setter("Company", "bpt_paket", "in_list_view", 1, "Check", validate_fields_for_doctype=False)
 	for field in ("parent_company", "accounts_frozen_till_date", "role_allowed_for_frozen_entries"):  # accounting
 		make_property_setter("Company", field, "in_list_view", 0, "Check", validate_fields_for_doctype=False)
+	# the form keeps what BPT uses (blokir.SEMBUNYI hides the rest), with examples; no "New": a bengkel comes from the
+	# Bengkel page or the seed, whose inserts in_create doesn't touch (blokir._pangkas drops it from the boot too)
+	make_property_setter("Company", None, "in_create", 1, "Check", for_doctype=True)
+	for field, contoh in CONTOH_PERUSAHAAN.items():
+		if frappe.get_meta("Company").get_field(field):
+			make_property_setter("Company", field, "placeholder", contoh, "Data", validate_fields_for_doctype=False)
 	_siapkan_perusahaan()
 	_cetak()
 	_sembunyikan_ikon()
@@ -601,6 +607,12 @@ def _isi_kunci():
 		if kunci := _kunci(ws.workstation_name):
 			frappe.db.set_value("Workstation", ws.name, "bpt_kunci", kunci, update_modified=False)
 			log.catat("Workstation", ws.name)  # set_value skips doc_events (a no-op outside mode sumber)
+
+
+CONTOH_PERUSAHAAN = {  # the Company form's placeholders (setup, after the package's Property Setters)
+	"company_name": "PT Contoh Gas", "abbr": "CTH", "default_currency": "IDR", "country": "Indonesia",
+	"phone_no": "022 1234567", "email": "bpt@contoh.co.id", "website": "https://contoh.co.id",
+}
 
 
 CETAK_SEMBUNYI = {
@@ -759,26 +771,22 @@ def _sembunyikan_ikon():
 	_sidebar_sistem()
 
 
-# The demo switches in Frappe's System sidebar (Abel 2026-11-16: Administrator's tools, not the BPT sidebar): Frappe
-# re-syncs system.json on migrate, so they are appended again every time. `peran.boot` drops them outside mode tunggal.
-SISTEM_DEMO = (("Retest Demo", "cpu"), ("SPBE Demo", "truck"))
+# The demo switches sat in Frappe's System sidebar from 2026-11-16 (appended here every migrate); since 2026-11-19 they
+# are in the Developer sidebar (`workspace_sidebar/developer.json`), so this takes them, and their Demo section, out.
+SISTEM_DEMO = ("Retest Demo", "SPBE Demo")
 
 
 def _sidebar_sistem():
 	if not frappe.db.exists("Workspace Sidebar", "System"):
 		return
 	sidebar = frappe.get_doc("Workspace Sidebar", "System")
-	ada = {i.link_to for i in sidebar.items if i.type == "Link"}
-	if all(dt in ada for dt, _ in SISTEM_DEMO):
-		return
-	if not any(i.type == "Section Break" and i.label == "Demo" for i in sidebar.items):
-		sidebar.append("items", {"type": "Section Break", "label": "Demo", "icon": "play", "collapsible": 1})
-	for dt, ikon in SISTEM_DEMO:
-		if dt not in ada:
-			sidebar.append(
-				"items", {"type": "Link", "label": dt, "link_to": dt, "link_type": "DocType", "child": 1, "icon": ikon}
-			)
-	sidebar.save(ignore_permissions=True)
+	sisa = [
+		i for i in sidebar.items
+		if not (i.link_to in SISTEM_DEMO or (i.type == "Section Break" and i.label == "Demo"))
+	]
+	if len(sisa) != len(sidebar.items):
+		sidebar.set("items", sisa)
+		sidebar.save(ignore_permissions=True)
 
 
 # Labels Frappe/ERPNext pass through __() that still name them; the site language is Indonesian.

@@ -22,6 +22,7 @@ import re
 import secrets
 import time
 from datetime import date, timedelta
+from urllib.parse import urlparse
 
 import frappe
 from frappe.rate_limiter import rate_limit
@@ -70,15 +71,52 @@ class _Tunggu(Exception):
 # ---------------------------------------------------------------- config and formats
 
 
+# What a System Manager may change on the Setelan Kamera form (Developer menu, Abel 2026-11-19): site config key ->
+# form field. A blank field falls back to site config, then the module default, so a server set up by set-config keeps
+# working with an empty form. Secrets (bot token, webhook secret, Claude key) are never on it: make api-key only.
+SETELAN = {
+	"bpt_telegram_grup": "grup",
+	"bpt_kamera_batas_menit": "batas_menit",
+	"bpt_kamera_yakin_min": "yakin_min",
+	"bpt_kamera_batas_harian": "batas_harian",
+	"bpt_kamera_acak_harian": "acak_harian",
+	"bpt_kamera_awasi_sampai": "awasi_sampai",
+	"bpt_kamera_model": "model",
+}
+# USD per million tokens in / out for the Claude models (uji-banding/pemakaian.py, 2026-11-18); an OpenRouter model's
+# cost comes from its own answer (usage.cost)
+HARGA = {"claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0), "claude-haiku-5-5": (0.10, 0.50)}
+URL_OR = "https://openrouter.ai/api/v1/chat/completions"
+WAKTU_OR = 60  # s; OpenRouter's thinking models answer slower than Claude (uji-banding 2026-11-19)
+
+
+def _setelan():
+	try:
+		return frappe.get_cached_doc("Setelan Kamera")
+	except Exception:  # before the migrate that makes the DocType: site config alone, as before
+		return None
+
+
 def _conf(kunci: str, bawaan=None):
+	if kunci in SETELAN and (s := _setelan()) is not None:
+		nilai = s.get(SETELAN[kunci])
+		if nilai not in (None, ""):
+			return nilai
 	return replikasi.konfig(kunci, bawaan)
 
 
-def aktif() -> bool:
-	"""The Telegram path is configured, in a mode that may write retests (never the on-prem copy)."""
+def terpasang() -> bool:
+	"""The Telegram path is configured, in a mode that may write retests (never the on-prem copy). The webhook, the
+	deadline ticks and the panorama link follow this, so reads held before the form's switch went off still settle."""
 	return replikasi.mode() in ("tunggal", "sumber") and all(
 		_conf(k) for k in ("bpt_telegram_token", "bpt_telegram_grup", "bpt_telegram_rahasia")
 	)
+
+
+def aktif() -> bool:
+	"""Configured and not switched off on the Setelan Kamera form: new holds, sends, spot checks and the recap."""
+	s = _setelan()
+	return terpasang() and not (s is not None and s.get("aktif") in (0, "0"))
 
 
 def _angka(nama: str, bawaan: float) -> float:
@@ -242,13 +280,92 @@ def tumpuk(jpeg: bytes) -> bytes:
 	return keluar.getvalue()
 
 
+def _model() -> str:
+	return str(_conf("bpt_kamera_model") or MODEL)
+
+
+def _lewat_or(model: str) -> bool:
+	"""A model named `vendor/model` goes through OpenRouter; a bare Claude id through the Anthropic SDK."""
+	return "/" in model
+
+
+def _kunci():
+	"""The API key of the chosen model's provider (both set by make api-key, never on the form)."""
+	return _conf("bpt_openrouter_kunci" if _lewat_or(_model()) else "bpt_kamera_kunci")
+
+
+def _biaya(model: str, masuk: int, keluar: int) -> float:
+	harga = HARGA.get(model)
+	return round((masuk * harga[0] + keluar * harga[1]) / 1e6, 6) if harga else 0.0
+
+
+def _jawaban(teks: str, masuk: int, keluar: int, biaya: float) -> dict:
+	teks = re.sub(r"^```(?:json)?\s*|\s*```$", "", (teks or "").strip())
+	data = json.loads(teks)
+	if not isinstance(data, dict):
+		raise ValueError("bukan objek")
+	return {
+		"no_seri": data.get("no_seri") if isinstance(data.get("no_seri"), str) else None,
+		"produksi": data.get("produksi") if isinstance(data.get("produksi"), str) else None,
+		"masuk": int(masuk or 0),
+		"keluar": int(keluar or 0),
+		"biaya": float(biaya or 0),
+	}
+
+
+def _openrouter(gambar: bytes, model: str) -> dict:
+	"""One OpenRouter call (as uji-banding/banding.py's tanya_or). Raises RuntimeError with the status only: the
+	request carries the key, so neither its URL details nor its body go into an error text."""
+	import requests
+
+	try:
+		r = requests.post(
+			URL_OR,
+			headers={"Authorization": f"Bearer {_kunci()}", "X-Title": "PERTA PAS"},
+			json={
+				"model": model,
+				"max_tokens": 4000,
+				"usage": {"include": True},
+				"messages": [
+					{
+						"role": "user",
+						"content": [
+							{
+								"type": "image_url",
+								"image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(gambar).decode()},
+							},
+							{"type": "text", "text": PROMPT},
+						],
+					}
+				],
+			},
+			timeout=WAKTU_OR,
+		)
+	except requests.RequestException as e:
+		raise RuntimeError(f"openrouter: {type(e).__name__}") from None
+	if r.status_code != 200:
+		raise RuntimeError(f"openrouter: {r.status_code}")
+	d = r.json()
+	u = d.get("usage") or {}
+	return _jawaban(
+		(d["choices"][0]["message"].get("content") or ""),
+		u.get("prompt_tokens"),
+		u.get("completion_tokens"),
+		u.get("cost"),
+	)
+
+
 def _claude(gambar: bytes) -> dict:
-	"""Claude's read of the stacked image: {no_seri, produksi, masuk, keluar}; raises on any failure."""
+	"""The chosen model's read of the stacked image: {no_seri, produksi, masuk, keluar, biaya (USD)}; raises on any
+	failure. Claude through the Anthropic SDK, a `vendor/model` through OpenRouter (Abel 2026-11-19)."""
+	model = _model()
+	if _lewat_or(model):
+		return _openrouter(gambar, model)
 	import anthropic
 
-	klien = anthropic.Anthropic(api_key=_conf("bpt_kamera_kunci"), timeout=WAKTU_CLAUDE, max_retries=1)
+	klien = anthropic.Anthropic(api_key=_kunci(), timeout=WAKTU_CLAUDE, max_retries=1)
 	r = klien.messages.create(
-		model=_conf("bpt_kamera_model") or MODEL,
+		model=model,
 		max_tokens=4000,  # the model thinks before it answers (test 2026-11-18: 400 left the answer empty)
 		messages=[
 			{
@@ -267,17 +384,9 @@ def _claude(gambar: bytes) -> dict:
 			}
 		],
 	)
-	teks = "".join(b.text for b in r.content if b.type == "text").strip()
-	teks = re.sub(r"^```(?:json)?\s*|\s*```$", "", teks)
-	data = json.loads(teks)
-	if not isinstance(data, dict):
-		raise ValueError("bukan objek")
-	return {
-		"no_seri": data.get("no_seri") if isinstance(data.get("no_seri"), str) else None,
-		"produksi": data.get("produksi") if isinstance(data.get("produksi"), str) else None,
-		"masuk": r.usage.input_tokens,
-		"keluar": r.usage.output_tokens,
-	}
+	teks = "".join(b.text for b in r.content if b.type == "text")
+	masuk, keluar = r.usage.input_tokens, r.usage.output_tokens
+	return _jawaban(teks, masuk, keluar, _biaya(model, masuk, keluar))
 
 
 def _sisa_claude() -> bool:
@@ -299,7 +408,7 @@ def baca(row: str) -> None:
 		if not r or r.status != "Menunggu":
 			return
 		c = None
-		if _conf("bpt_kamera_kunci") and _sisa_claude():
+		if _kunci() and _sisa_claude():
 			try:
 				c = _claude(tumpuk(_foto(r.retest)))
 			except Exception as e:
@@ -312,6 +421,7 @@ def baca(row: str) -> None:
 				claude_produksi=(c["produksi"] or "")[:140],
 				claude_token_masuk=c["masuk"],
 				claude_token_keluar=c["keluar"],
+				biaya_usd=c.get("biaya") or 0,
 			)
 			nrp, prod = normal_nrp(c["no_seri"]), normal_prod(c["produksi"])
 			if nrp and prod and selesai(row, "Dibaca Claude", "OK", nrp, prod):
@@ -334,8 +444,9 @@ def baca(row: str) -> None:
 # ---------------------------------------------------------------- Telegram
 
 
-def _tg(metode: str, berkas: dict | None = None, **data) -> dict:
-	"""One Bot API call. Raises _Tunggu on 429 and RuntimeError (no URL, so no token) on any other failure."""
+def _tg(metode: str, berkas: dict | None = None, *, detik: int = 20, **data) -> dict:
+	"""One Bot API call (`detik`: the request timeout). Raises _Tunggu on 429 and RuntimeError (no URL, so no token)
+	on any other failure."""
 	import requests
 
 	# named *_token so Frappe redacts it if a traceback with locals is ever logged
@@ -343,10 +454,10 @@ def _tg(metode: str, berkas: dict | None = None, **data) -> dict:
 	try:
 		if berkas:
 			isi = {k: json.dumps(v) if isinstance(v, dict | list) else v for k, v in data.items()}
-			r = requests.post(token_url, data=isi, files=berkas, timeout=20)
+			r = requests.post(token_url, data=isi, files=berkas, timeout=detik)
 		else:
 			# getUpdates long-polls for `timeout` seconds (dengar)
-			r = requests.post(token_url, json=data, timeout=20 + int(data.get("timeout") or 0))
+			r = requests.post(token_url, json=data, timeout=detik + int(data.get("timeout") or 0))
 	except requests.RequestException as e:
 		raise RuntimeError(f"telegram {metode}: {type(e).__name__}") from None
 	try:
@@ -578,7 +689,7 @@ def telegram():
 
 def proses(secret_token: str, badan: str) -> int:
 	"""The webhook's core (the self-check calls it without HTTP): the HTTP status to answer."""
-	if not aktif():
+	if not terpasang():
 		return 200
 	if not hmac.compare_digest(secret_token.encode(), str(_conf("bpt_telegram_rahasia")).encode()):
 		return 403
@@ -733,7 +844,7 @@ def tutup() -> None:
 	"""Cron every minute: hands the minute to `jaga` (reminders every INGAT_DETIK and the deadline need ticks finer
 	than a cron's) and returns at once, as `retest_demo.jalan` does. Never raises."""
 	try:
-		if aktif():
+		if terpasang():
 			frappe.enqueue("bpt.baca_manual.jaga", queue="default", job_id=KUNCI_JAGA, deduplicate=True)
 	except Exception as e:
 		frappe.log_error("BPT: baca kamera tutup", type(e).__name__)
@@ -775,7 +886,7 @@ def _tenggat(r):
 def putaran() -> None:
 	"""One tick: held reads past their deadline become Pro Vision's read with NG (the caption keeps Jawab: a late
 	answer still fixes the record); the others still waiting in the group get a reminder. Commits per row."""
-	if not aktif():
+	if not terpasang():
 		return
 	sekarang = now_datetime()
 	for r in frappe.get_all(
@@ -960,7 +1071,7 @@ def panorama(t=None):
 
 def halaman(t) -> tuple[int, str]:
 	"""The panorama page's core: (200, html) for a valid, unexpired token, else (404, "")."""
-	if not aktif() or not isinstance(t, str) or not 20 <= len(t) <= 100:
+	if not terpasang() or not isinstance(t, str) or not 20 <= len(t) <= 100:
 		return 404, ""
 	r = frappe.db.get_value(DT, {"token_hash": _hash(t)}, ["retest", "token_habis"], as_dict=True)
 	if not r or not r.token_habis or get_datetime(r.token_habis) < now_datetime():
@@ -985,7 +1096,7 @@ def _siapkan_rahasia() -> None:
 	if replikasi.mode() not in ("tunggal", "sumber"):
 		frappe.throw("Hanya di mode tunggal atau cloud (sumber).")
 	if not (_conf("bpt_telegram_token") and _conf("bpt_telegram_grup")):
-		frappe.throw("Isi dulu bpt_telegram_token dan bpt_telegram_grup (make api-key).")
+		frappe.throw("Isi dulu token bot (make api-key) dan ID grup (form Setelan Kamera atau make api-key).")
 	if not _conf("bpt_telegram_rahasia"):
 		from frappe.installer import update_site_config
 
@@ -995,7 +1106,9 @@ def _siapkan_rahasia() -> None:
 
 def pasang_webhook() -> str:
 	"""bench --site <site> execute bpt.baca_manual.pasang_webhook: registers this site's public URL with Telegram (on a
-	server reachable over HTTPS). Makes the webhook secret if missing. Never whitelisted."""
+	server reachable over HTTPS). Makes the webhook secret if missing. Also the Setelan Kamera form's Pasang webhook
+	button (`pasang`, System Manager). It registers `get_url()`, which follows the request's Host unless the site's
+	`host_name` is set: keep `host_name` on the cloud so Telegram (and the secret it sends back) goes only there."""
 	_siapkan_rahasia()
 	_tg(
 		"setWebhook",
@@ -1012,6 +1125,103 @@ def uji_grup() -> str:
 	_siapkan_rahasia()
 	_tg("sendMessage", chat_id=_conf("bpt_telegram_grup"), text="Bot kamera BPT tersambung.")
 	return "Terkirim. Cek grupnya."
+
+
+# ---------------------------------------------------------------- Setelan Kamera screen (Developer menu)
+
+
+def _jaga_dev() -> bool:
+	"""The Setelan Kamera screen's methods: a System Manager (or Administrator), else PermissionError. False in a mode
+	where the feature never runs (the copy, a typo): the caller answers a line, not a dialog (final review 2026-11-19)."""
+	if "System Manager" not in frappe.get_roles():
+		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
+	return replikasi.mode() in ("tunggal", "sumber")
+
+
+def _sebab(e: Exception) -> str:
+	"""What a setup screen tells the team about a Telegram failure. `_tg`'s RuntimeError carries the HTTP status and
+	Telegram's description, never the URL (so never the token); only the status is used here."""
+	if isinstance(e, _Tunggu):
+		return "Telegram sibuk, coba lagi sebentar."
+	teks = str(e) if isinstance(e, RuntimeError) and str(e).startswith("telegram ") else ""
+	kode = re.search(r": (\d{3})\b", teks)
+	if kode:
+		return {
+			"400": "ID grup salah, atau bot belum masuk grup.",
+			"401": "Token bot salah.",
+			"403": "Bot dikeluarkan dari grup.",
+			"404": "Token bot salah.",
+		}.get(kode[1], f"Telegram menolak ({kode[1]}).")
+	return "Telegram tidak terjangkau." if teks else f"Gagal: {type(e).__name__}"
+
+
+@frappe.whitelist(methods=["GET"])
+def status() -> dict:
+	"""What the Setelan Kamera form shows: which keys are set (yes/no only, never a value), the bot and its webhook,
+	today's Claude calls and their estimated cost, reads waiting. A Telegram failure is `_sebab`'s line, never a
+	dialog; Telegram gets 5 s per call, so a form refresh never hangs on it."""
+	if not _jaga_dev():
+		return {"ok": False, "mode": False}
+	hasil = {
+		"ok": True,
+		"aktif": aktif(),
+		"terpasang": terpasang(),
+		"token": bool(_conf("bpt_telegram_token")),
+		"rahasia": bool(_conf("bpt_telegram_rahasia")),
+		"model": _model(),
+		"penyedia": "OpenRouter" if _lewat_or(_model()) else "Anthropic",
+		"kunci": bool(_kunci()),  # the chosen model's provider's key
+		"grup": bool(_conf("bpt_telegram_grup")),
+		"bot": None,
+		"webhook": None,
+		"tg_galat": None,
+	}
+	if hasil["token"]:
+		try:
+			hasil["bot"] = _tg("getMe", detik=5).get("username")
+			w = _tg("getWebhookInfo", detik=5)
+			hasil["webhook"] = {
+				"host": urlparse(w.get("url") or "").hostname,
+				"galat": str(w.get("last_error_message") or "")[:120] or None,
+				"tunggu": w.get("pending_update_count") or 0,
+			}
+		except Exception as e:
+			hasil["bot"], hasil["webhook"], hasil["tg_galat"] = None, None, _sebab(e)
+	baris = frappe.get_all(
+		DT,
+		filters={"creation": [">=", today()], "claude_token_masuk": [">", 0]},
+		pluck="biaya_usd",
+	)
+	hasil["claude_hari_ini"] = len(baris)
+	hasil["biaya_usd"] = round(sum(float(b or 0) for b in baris), 4)
+	hasil["menunggu"] = frappe.db.count(DT, {"status": "Menunggu"})
+	return hasil
+
+
+def _coba(fungsi) -> dict:
+	"""A button's action: {ok, pesan}, never a dialog (a kept screen shows none, Jesse 2026-10-21)."""
+	if not _jaga_dev():
+		return {"ok": False, "pesan": "Tidak dipakai di mode ini."}
+	try:
+		return {"ok": True, "pesan": fungsi()}
+	except frappe.ValidationError as e:  # our own frappe.throw texts (what to fill in first): no secret in them
+		frappe.clear_messages()
+		return {"ok": False, "pesan": str(e)}
+	except Exception as e:
+		frappe.clear_messages()
+		return {"ok": False, "pesan": _sebab(e)}
+
+
+@frappe.whitelist(methods=["POST"])
+def tes_kirim() -> dict:
+	"""The form's Tes kirim ke grup button: `uji_grup`."""
+	return _coba(uji_grup)
+
+
+@frappe.whitelist(methods=["POST"])
+def pasang() -> dict:
+	"""The form's Pasang webhook button: `pasang_webhook` (a server with a public HTTPS address only)."""
+	return _coba(pasang_webhook)
 
 
 def dengar(menit: int = 10) -> str:
@@ -1141,7 +1351,7 @@ def _check():
 	def claude_palsu(gambar):
 		if isinstance(claude_jawab.get("x"), Exception):
 			raise claude_jawab["x"]
-		return {**claude_jawab["x"], "masuk": 900, "keluar": 400}
+		return {**claude_jawab["x"], "masuk": 900, "keluar": 400, "biaya": 0.0058}
 
 	asli = dict(
 		tg=globals()["_tg"],
@@ -1205,7 +1415,16 @@ def _check():
 		}
 		return proses("rahasia-uji", json.dumps(u))
 
+	assert frappe.db.exists("DocType", "Setelan Kamera"), "run bench migrate (Setelan Kamera)"
+	setelan = frappe.get_single("Setelan Kamera")
+
+	def setel(**nilai):
+		setelan.update(nilai)
+		setelan.save()
+
 	try:
+		# an empty form (the site's own settings would steer every case below): site config decides, as before
+		setel(aktif=1, **{f: None for f in SETELAN.values()})
 		# off (no Telegram config): a doubtful read is written as it is, as before
 		with replikasi.konfig_uji(bpt_mode="tunggal", bpt_telegram_token=None):
 			h = bacaan("NG", "106002-17031", "106002-17031", 90.7)
@@ -1234,7 +1453,7 @@ def _check():
 			n = len(kirim_tg)
 			baca(r.name)
 			r = baris(h["nama"])
-			assert r.status == "Dibaca Claude" and r.claude_token_masuk == 900, r
+			assert r.status == "Dibaca Claude" and r.claude_token_masuk == 900 and r.biaya_usd == 0.0058, r
 			assert kamera_(h["nama"]) == {
 				"kamera_status": "OK",
 				"kamera_no_seri": "106-002-170315",
@@ -1370,7 +1589,9 @@ def _check():
 			r = baris(h["nama"])
 			n = len(kirim_tg)
 			putaran()
-			assert len(kirim_tg) == n, "no reminder right after the photo"
+			# only this photo's messages: a run past a minute lets earlier sections' held rows reach their deadline here
+			ini = [d for _, d in kirim_tg[n:] if d.get("reply_to_message_id") == int(r.pesan_id) or r.name in str(d)]
+			assert not ini, ("no reminder right after the photo", ini)
 			frappe.db.set_value(
 				DT, r.name, "waktu_kirim", add_to_date(now_datetime(), seconds=-20), update_modified=False
 			)
@@ -1579,11 +1800,159 @@ def _check():
 				raise AssertionError("a direct save must be refused")
 		with replikasi.konfig_uji(**{**conf, "bpt_mode": "salinan"}):
 			assert not aktif(), "never on the on-prem copy"
+		# Setelan Kamera (Developer menu, Abel 2026-11-19): the form, then site config, then the module default
+		with replikasi.konfig_uji(bpt_kamera_model="dari-config", bpt_kamera_batas_harian=5):
+			assert _conf("bpt_kamera_model") == "dari-config"
+			assert _angka("bpt_kamera_batas_menit", BATAS_MENIT) == BATAS_MENIT
+			assert _angka("bpt_kamera_batas_harian", BATAS_HARIAN) == 5
+			setel(batas_harian="0", model="claude-opus-5-5")
+			assert _angka("bpt_kamera_batas_harian", BATAS_HARIAN) == 0, "the form's 0 is real: Claude off"
+			assert _conf("bpt_kamera_model") == "claude-opus-5-5"
+			setel(batas_harian="7", batas_menit="2.5")
+			assert _angka("bpt_kamera_batas_harian", BATAS_HARIAN) == 7
+			assert _angka("bpt_kamera_batas_menit", BATAS_MENIT) == 2.5
+		setel(model=None, batas_harian=None, batas_menit=None)
+		# the model's provider (Abel 2026-11-19): a `vendor/model` through OpenRouter with its own key, its cost from
+		# the answer; Claude's from HARGA
+		assert _biaya("claude-sonnet-5-5", 1_000_000, 1_000_000) == 12.0 and _biaya("lain", 5, 5) == 0.0
+		assert _biaya("claude-haiku-5-5", 1_000_000, 0) == 0.1 and _biaya("claude-opus-5-5", 0, 1_000_000) == 20.0
+		pilihan = frappe.get_meta("Setelan Kamera").get_field("model").options.split("\n")
+		assert pilihan[0] == "" and MODEL in pilihan and set(HARGA) <= set(pilihan), pilihan
+		assert all(_lewat_or(m) for m in pilihan if m and m not in HARGA), "a non-Claude model without a vendor/"
+		import requests
+
+		post_asli, kirim_or = requests.post, {}
+
+		class _Balas:
+			status_code = 200
+
+			def json(self):
+				return {
+					"choices": [{"message": {"content": '```json\n{"no_seri": "106-002-170315", "produksi": null}\n```'}}],
+					"usage": {"prompt_tokens": 1500, "completion_tokens": 300, "cost": 0.0042},
+				}
+
+		def post_palsu(url, **k):
+			kirim_or.update(url=url, **k)
+			return _Balas()
+
+		with replikasi.konfig_uji(bpt_openrouter_kunci="or-uji", bpt_kamera_kunci="kunci-uji"):
+			setel(model="openai/gpt-5.5")
+			assert _kunci() == "or-uji" and status()["penyedia"] == "OpenRouter"
+			requests.post = post_palsu
+			try:
+				hasil = asli["claude"](b"x")  # the real one (claude_palsu stands in for it)
+			finally:
+				requests.post = post_asli
+			assert hasil == {"no_seri": "106-002-170315", "produksi": None, "masuk": 1500, "keluar": 300, "biaya": 0.0042}
+			assert kirim_or["url"] == URL_OR and kirim_or["json"]["model"] == "openai/gpt-5.5"
+			assert kirim_or["headers"]["Authorization"] == "Bearer or-uji" and kirim_or["timeout"] == WAKTU_OR
+			setel(model="claude-haiku-5-5")
+			assert _kunci() == "kunci-uji"
+			with replikasi.konfig_uji(bpt_kamera_kunci=None):
+				assert not _kunci(), "OpenRouter's key never stands in for Claude's"
+		setel(model=None)
+		assert not {"bpt_telegram_token", "bpt_telegram_rahasia", "bpt_kamera_kunci", "bpt_openrouter_kunci"} & set(SETELAN), "a secret on the form"
+		assert not {"token", "rahasia", "kunci"} & {d.fieldname for d in frappe.get_meta("Setelan Kamera").fields}
+		# bounds (leak hunt 2026-11-19: 1e300 minutes overflowed add_to_date and stranded every held read)
+		for salah in (
+			{"batas_menit": "abc"}, {"batas_menit": "-1"}, {"batas_menit": "1e400"}, {"batas_menit": "1e300"},
+			{"batas_menit": "100000"}, {"batas_menit": "0.1"}, {"yakin_min": "150"}, {"acak_harian": "1000"},
+			{"batas_harian": "1000000"}, {"grup": "abc"}, {"grup": "-100 1"}, {"grup": "5535276163"},
+		):
+			try:
+				setel(**salah)
+			except frappe.ValidationError:
+				frappe.clear_messages()
+			else:
+				raise AssertionError(f"{salah} was saved")
+			setelan.reload()
+		setel(grup=" -1001 ")
+		assert setelan.grup == "-1001", "the group id is stored without spaces (the webhook compares it as text)"
+		setel(grup=None)
+		try:
+			setel(batas_harian="2.5")  # a count is a whole number
+		except frappe.ValidationError:
+			frappe.clear_messages()
+			setelan.reload()
+		else:
+			raise AssertionError("batas_harian 2.5 was saved")
+		with replikasi.konfig_uji(**conf):
+			setel(aktif=0)
+			assert not aktif(), "the form's switch is off"
+			# what was already sent still settles: the webhook judges answers, the deadline ticks run
+			assert terpasang() and proses("salah", "{}") == 403 and proses("rahasia-uji", "{}") == 200
+			setel(aktif=1)
+			assert aktif()
+
+			# a setup screen says what is wrong (final review 2026-11-19), never the token
+			galat = {}
+
+			def tg_rusak(metode, berkas=None, **data):
+				galat["detik"] = data.get("detik")
+				raise galat["x"]
+
+			globals()["_tg"] = tg_rusak
+			try:
+				for x, harap in (
+					(RuntimeError("telegram getMe: 401 bot 123:uji"), "Token bot salah."),
+					(RuntimeError("telegram sendMessage: 400 Bad Request: chat not found 123:uji"),
+						"ID grup salah, atau bot belum masuk grup."),
+					(RuntimeError("telegram getMe: ConnectionError"), "Telegram tidak terjangkau."),
+					(ValueError("123:uji"), "Gagal: ValueError"),
+				):
+					galat["x"] = x
+					st = status()
+					assert st["ok"] and st["aktif"] and st["bot"] is None and st["tg_galat"] == harap, (x, st)
+					assert galat["detik"] == 5, "status waits at most 5 s for Telegram"
+					assert st["token"] and st["rahasia"] and st["kunci"] and st["grup"], st
+					assert not any(y in json.dumps(st, default=str) for y in ("123:uji", "rahasia-uji", "kunci-uji", "or-uji")), st
+					for f in (tes_kirim, pasang):
+						hasil = f()
+						assert hasil == {"ok": False, "pesan": harap}, (x, hasil)
+				assert not frappe.message_log, "a caught failure must not leave a dialog"
+			finally:
+				globals()["_tg"] = tg_palsu
+			st = status()
+			assert st["tg_galat"] is None and st["menunggu"] >= 0 and st["claude_hari_ini"] >= 1, st
+			assert st["biaya_usd"] >= 0.0058 and st["penyedia"] == "Anthropic", st
+		# every role but System Manager: no method, no read or write of the form (leak hunt 2026-11-19)
+		from frappe import client as klien_frappe
+
+		lain =["pemilik@sumedang.test", "operator@sumedang.test", "pertamina@contoh.test", "mor3@contoh.test"]
+		lain += frappe.get_all("Has Role", {"role": "PC BPT", "parenttype": "User"}, pluck="parent", limit=1)
+		for pengguna in ["Guest", *(u for u in lain if frappe.db.exists("User", u))]:
+			frappe.set_user(pengguna)
+			try:
+				for f in (
+					status, tes_kirim, pasang,
+					lambda: klien_frappe.get("Setelan Kamera", "Setelan Kamera"),
+					lambda: klien_frappe.get_single_value("Setelan Kamera", "model"),
+					lambda: klien_frappe.set_value("Setelan Kamera", "Setelan Kamera", "batas_harian", "0"),
+				):
+					try:
+						f()
+					except frappe.PermissionError:
+						frappe.clear_messages()
+					else:
+						raise AssertionError(f"{pengguna} ran {getattr(f, '__name__', 'a form read or write')}")
+			finally:
+				frappe.set_user("Administrator")
+		frappe.clear_document_cache("Setelan Kamera", "Setelan Kamera")
+		assert not frappe.get_single("Setelan Kamera").batas_harian, "a refused set_value changed the form"
+		# on the copy (or a typo'd mode) a System Manager who types /desk/setelan-kamera gets a line, never a dialog
+		for m in ("salinan", "Salinan"):
+			with replikasi.konfig_uji(**{**conf, "bpt_mode": m}):
+				assert status() == {"ok": False, "mode": False}, m
+				for f in (tes_kirim, pasang):
+					assert f() == {"ok": False, "pesan": "Tidak dipakai di mode ini."}, m
+				assert not frappe.message_log, m
 		# every log line of the faked failures: the type only, never a secret
 		for a, _ in catatan:
 			assert not any(x in str(a) for x in ("123:uji", "rahasia-uji", "kunci-uji")), a
 		print("baca_manual._check: OK")
 	finally:
 		frappe.db.rollback()
+		frappe.clear_document_cache("Setelan Kamera", "Setelan Kamera")  # the cache outlives the rollback
 		globals()["_tg"], globals()["_claude"] = asli["tg"], asli["claude"]
 		frappe.enqueue, frappe.db.commit, frappe.log_error = asli["enqueue"], asli["commit"], asli["log"]

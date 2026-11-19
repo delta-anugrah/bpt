@@ -63,6 +63,9 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		<div class="tab"><button data-tab="kunjungan" class="aktif">Kunjungan<span class="n"></span></button>
 			<button data-tab="kendaraan">Kendaraan<span class="n"></span></button></div>
 		<div class="bungkus kunjungan"></div><div class="bungkus kendaraan" style="display:none"></div></div>`).appendTo(page.main);
+	// the P mark until the data is in (Abel 2026-11-19): first load and a switch to another SPBE
+	const memuat = () => isi.find(".bungkus").html('<div class="bpt-memuat">Memuat…</div>');
+	memuat();
 	isi.find(".tab button").on("click", function () {
 		const t = this.dataset.tab;
 		isi.find(".tab button").removeClass("aktif");
@@ -230,6 +233,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		keluar();
 		pilih = baru;
 		masuk();
+		memuat();
 		muat();
 	});
 	$(wrapper).on("hide", () => {

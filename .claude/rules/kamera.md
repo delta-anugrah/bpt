@@ -3,6 +3,7 @@ paths:
   - "bpt/baca_manual.py"
   - "bpt/kamera.py"
   - "bpt/bpt/doctype/baca_kamera/**"
+  - "bpt/bpt/doctype/setelan_kamera/**"
   - "tools/kamera_jembatan.py"
 ---
 
@@ -21,10 +22,14 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   `baca` after the commit; `terima` answers `{"ditahan": 1, "cocok": 0}`.
 - Never held: `isi_contoh` (`_terima(cadangan=False)`), Retest Demo's borrowed photos (`pinjam_foto`; `contoh_foto`
   skips a held read, blank status). Real reads for spot checks and the recap: `kamera.ASLI`.
-- Job `baca`: Claude (`bpt_kamera_kunci`, a key separate from the Asisten's; model `bpt_kamera_model`, default
-  `claude-sonnet-5-5`; 20 s timeout; `bpt_kamera_batas_harian` calls a day, default 2000, 0 = off, counted from the
-  rows) reads the panorama cut into 4 overlapping strips (`tumpuk`). Both fields pass the format with no `?`: settled
-  ("Dibaca Claude"). Anything else (no key, the cap, an error, bad JSON, a `?`): `kirim` to Telegram. Never raises.
+- Job `baca`: the chosen model (`bpt_kamera_model`, default `claude-sonnet-5-5`; a bare Claude id goes through the
+  Anthropic SDK with `bpt_kamera_kunci`, a key separate from the Asisten's, 20 s timeout; a `vendor/model` id through
+  OpenRouter, `_openrouter`, key `bpt_openrouter_kunci`, 60 s `WAKTU_OR`, Abel 2026-11-19; `bpt_kamera_batas_harian`
+  calls a day whichever model, default 2000, 0 = off, counted from the rows) reads the panorama cut into 4 overlapping
+  strips (`tumpuk`). Each call's cost goes to Baca Kamera `biaya_usd` (Claude by `HARGA`: sonnet-5-5 2/10, opus-5-5
+  4/20, haiku-5-5 0.10/0.50 USD per 1M in/out; OpenRouter by the answer's `usage.cost`). Both fields pass the format
+  with no `?`: settled ("Dibaca Claude"). Anything else (no key for the chosen model's provider, the cap, an error, bad
+  JSON, a `?`): `kirim` to Telegram. Never raises.
 - `kirim`: the stacked image to the group with a short caption (Abel 2026-11-18: the BPT, `jawab sebelum HH:MM:SS`,
   the reads labelled **Pro Vision** and Claude, never "nexio", the answer's shape, a 24 h panorama link) and
   buttons: **Jawab** (`_minta`: a prompt naming the row with `force_reply` opens the reply box for whoever tapped;
@@ -58,8 +63,22 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
 
 ## Guards
 
-- Off unless `bpt_telegram_token`, `bpt_telegram_grup` and `bpt_telegram_rahasia` are set; modes tunggal and sumber
-  only (never salinan). The secret is made by `pasang_webhook`, `uji_grup` or `dengar`, never typed.
+- Off unless `bpt_telegram_token`, `bpt_telegram_grup` (site config or the Setelan Kamera form) and
+  `bpt_telegram_rahasia` are set; modes tunggal and sumber only (never salinan). Two levels (2026-11-19): `terpasang()`
+  is that configuration in an allowed mode (the webhook, `tutup`/`putaran`'s reminders and deadline, the panorama link),
+  `aktif()` adds the form's Aktif tick (new holds, sends, spot checks, `acak`, `rekap`), so reads already held when the
+  switch goes off still settle. The secret is made by `pasang_webhook`, `uji_grup` or `dengar`, never typed.
+- Setelan Kamera screen (Developer menu): `baca_manual.status` (GET), `tes_kirim`, `pasang` (POST, wrappers of
+  `uji_grup` and `pasang_webhook`) are whitelisted, System Manager only (`_jaga_dev`; another role PermissionError), and
+  answer `{ok, pesan}`, never a dialog, never a token: `_sebab` turns a Telegram failure into what to fix from `_tg`'s
+  HTTP status only (400 group id or bot not in the group, 401/404 token, 403 bot removed, no status: unreachable, 429:
+  busy, else `Gagal: <class>`). Outside tunggal and sumber `status` answers `{ok: False, mode: False}` and the buttons
+  "Tidak dipakai di mode ini." (the form shows a line; final review 2026-11-19). `status` calls Telegram with a 5 s
+  timeout (`_tg(..., detik=5)`). `status` says only whether each
+  key is set, never its value. `pasang` registers `get_url()`, which follows the request's Host unless the site's
+  `host_name` is set: keep `host_name` on the cloud. The form's bounds (leak hunt 2026-11-19: 1e300 minutes overflowed
+  `add_to_date` and stranded held reads): Batas jawab 0.25-60 min, Yakin 0-100, Batas Claude 0-100000, Cek acak 0-500,
+  the group id a minus sign and digits (a positive id is a person or the bot; "5535276163" is refused).
 - Webhook `telegram` (Guest, POST): 403 without the secret header (`hmac.compare_digest`); acts only on the group's
   taps and replies to a message the bot sent for that row (`pesan_id`, and the row name in the button), or to the
   bot's own Jawab/Salah prompt or reminder (`_baris_minta`: the prompt's sender id is the bot's, the row named in its text);
@@ -79,11 +98,29 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
 
 ## Setup and testing
 
-- Keys: `make api-key` (`bpt_kamera_kunci`, `bpt_telegram_token` from @BotFather, `bpt_telegram_grup`, the group's
-  negative id); on the droplet `set-config` the same way as `anthropic_api_key` (deploy/droplet/README.md).
-- A server with HTTPS: `bench --site <site> execute bpt.baca_manual.pasang_webhook` once. A laptop has no public
+- Settings: the **Setelan Kamera** form (Developer menu, System Manager, tunggal and sumber; Abel 2026-11-19; Single
+  DocType, not replicated): Aktif, ID Grup Telegram (the group "BPT - PERTA PAS Kamera"; the id is the number at the end of its Telegram Web URL, minus sign included; the form refuses one without it, which is a person or the bot, not a group),
+  Model pembaca (a Select: blank = claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5, openai/gpt-5.5,
+  google/gemini-3.1-pro-preview, qwen/qwen4-max), Batas jawab (menit), Yakin minimum, Batas Claude per
+  hari (0 = Claude off), Cek acak per hari, Awasi Claude sampai. `baca_manual._conf` reads the form first (`SETELAN`:
+  site config key to field), then site config, then the module default, so a server set up with `set-config` keeps
+  working with an empty form. The numbers are Data fields checked as numbers (a blank must stay "default", not 0);
+  their placeholders show the defaults (placeholders only, so site config still applies); the model Select's reads
+  "claude-sonnet-5-5 (bawaan)". Frappe's ControlData skips a placeholder on a Single DocType, so the form's JS
+  `refresh()` sets `df.placeholder` on the Data inputs itself (Abel 2026-11-19).
+  Its status box shows the model and its provider (`model`, `penyedia`: Anthropic or OpenRouter), whether that
+  provider's key is set (`kunci`), the bot, the webhook host and last error, today's calls and their cost (`biaya_usd`,
+  the sum of today's Baca Kamera `biaya_usd`), reads waiting; buttons Tes kirim ke grup and Pasang webhook.
+- Keys (never on the form): `make api-key` (`bpt_kamera_kunci`, `bpt_openrouter_kunci` only for an OpenRouter model,
+  `bpt_telegram_token` from @BotFather,
+  `bpt_telegram_grup`, the group's negative id, or type that one on the form); on the droplet `set-config` the same
+  way as `anthropic_api_key` (deploy/droplet/README.md).
+- A server with HTTPS: the form's Pasang webhook, or `bench --site <site> execute bpt.baca_manual.pasang_webhook` once. A laptop has no public
   URL: `bpt.baca_manual.dengar --kwargs "{'menit': 10}"` pulls the group's updates instead (and ticks `putaran`: reminders and the deadline).
 - `uji_grup` sends one test message; `uji_ragu --kwargs "{'nomor': 2}"` sends sample photo 2 through the real path
   (tunggal, a sample BPT; commits a sample retest).
 - `bpt.baca_manual._check`: Claude and Telegram faked, no network, rolled back (needs migrate and seed_demo; fakes
-  mode tunggal, so a sumber site works too).
+  mode tunggal, so a sumber site works too). It empties the Setelan Kamera form inside its transaction (site config
+  decides), then replays form, then site config, then default; the bounds; `aktif` vs `terpasang`; `status`,
+  `tes_kirim`, `pasang` (no secret, no dialog) and the form refused to Guest, owners, operators, Pertamina, MOR, a PC
+  account and the copy; it clears the document cache after the rollback.

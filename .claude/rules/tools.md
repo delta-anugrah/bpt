@@ -13,7 +13,7 @@ All the browser tests use the Chromium build of the pinned playwright-core (1.58
 `--use-angle=metal`, so macOS only. Env `BPT_CHROME` (a Chrome or Chromium executable) overrides it.
 
 Paths and values fixed to the original Mac: the bench at `~/Desktop/bpt-bench` (`asisten_desk`, `desk_crawl`,
-`peta_desk`, `masuk.sh`; `desk_crawl` also reads `logs/bench-start.log` there, which must exist; env `BPT_BENCH` and `CRAWL_SITE` change the bench and the site), the site `bpt.localhost` at
+`peta_desk`, `masuk.sh`; `desk_crawl` also reads `logs/bench-start.log` there, which must exist; env `BPT_BENCH` and `CRAWL_SITE` change the bench and the site, `CRAWL_PORT` the web port, default 8001; `BPT_DOCKER=1` with `CRAWL_SITE=bpt-docker.localhost CRAWL_PORT=8090` crawls the local Docker stack, its Python in the backend container and only Error Log rows on the server's side, no bench log), the site `bpt.localhost` at
 http://bpt.localhost:8001, the standalone demos under `~/Desktop/MotionClone` (`probe*`, `stills`, `rec`,
 `spbe_*`) and `port_twin*.py` (see `twin.md`). On another machine, match them (symlinks, the same
 ports) or fix the script.
@@ -118,6 +118,20 @@ those with the port free.
   SPBE-UJI1 is empty; the SMD owner has no icon and gets "not found"; on cloud.localhost as Administrator the Bengkel
   page's "Tambah PC SPBE" and a row's "Tambah PC" with jenis SPBE show the SPBE field (closed with Batal, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
+- `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
+  table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
+  default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
+  `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (tunggal Kamera, Demo,
+  Perusahaan (Paket), Perangkat; sumber Kamera, Bengkel page, Perangkat; salinan Replikasi), no Company in the BPT
+  sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and both
+  buttons (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
+  clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
+  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); every
+  Developer link opens with no dialog; the desktop tile opens the first link. A user without System Manager (the SMD
+  owner, a cloud owner, a copy's Pertamina user without a temporary password): no icon or sidebar, `status` 403.
+  Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). On the local
+  Docker stack: `BPT_DOCKER=1 CRAWL_SITE=bpt-docker.localhost BPT_PORT=8090` (the helper runs in the backend
+  container). Stills `out/developer_*.jpg`; last line `developer_desk: lulus`.
 - `python3.14 tools/spbe_tiruan.py --url <site> --kunci <key file> [--host name] [--gerbang-file f] [--n 3] [--perbarui]
   [--ulang] [--basi] [--lama] [--seed 1] [--ca pem]`: a fake PC SPBE (standard library only, self-contained) posting
   to `bpt.spbe.kirim` on the cloud: per visit a `perusahaan` (name with `&` and a quote), a `kendaraan`, a `dokumen`
@@ -321,7 +335,7 @@ those with the port free.
   user, a Pertamina MOR user of MOR 3, a throwaway Admin Pertamina that creates them) sign in for real (password, OTP,
   `ganti_sandi`), plus Administrator by session, and `desk_crawl.mjs` (env `CRAWL_SITE`, `CRAWL_RAHASIA_FILE`,
   `BPT_BENCH`) walks every sidebar item; then the cloud as an SMD owner, the operator it makes through `akun_pemilik`
-  and a throwaway developer (System Manager: its Pengguna sidebar holds the Bengkel page) (all real sign-ins; first it runs the stock reposts check 2's DOs queued, since `siapkan` turned the scheduler off);
+  and a throwaway developer (System Manager: its Developer sidebar holds the Bengkel page) (all real sign-ins; first it runs the stock reposts check 2's DOs queued, since `siapkan` turned the scheduler off);
   accounts and the 0600 secret file are removed afterwards. About 5 minutes. `desk_crawl.mjs` skips the PDF of a
   cancelled record unless Print Settings allow it, as Desk hides Print there. It writes on both sites (DO, a deleted retest, an Admin Pertamina `admin.e2e@...` removed at the end of
   check 7, also on failure; its temporary password and OTP secret go through a 0600 file in the folder, never an env
@@ -351,7 +365,7 @@ those with the port free.
   `HAPUS_CONTOH=bpt-docker.localhost` confirms): the sample data wiped and reseeded on new station layouts
   (`deploy/droplet/README.md`, Move sample data to new layouts).
   `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, `elevenlabs_api_key` since
-  2026-11-08, and since 2026-11-18 the camera's second reader: `bpt_kamera_kunci`, `bpt_telegram_token`, `bpt_telegram_grup`;
+  2026-11-08, and since 2026-11-18 the camera's second reader: `bpt_kamera_kunci`, `bpt_openrouter_kunci` (since 2026-11-19, the OpenRouter models), `bpt_telegram_token`, `bpt_telegram_grup`;
   its webhook secret `bpt_telegram_rahasia` is made by `baca_manual`, never typed, `.claude/rules/kamera.md`) (`pilih_satu`; `NAME=` skips the question) and writes it
   into the site's `site_config.json` from Python, read at a hidden prompt and passed as `-e BPT_KUNCI` (never on a
   command line); Frappe caches site config 60 s per process, so no restart. `api-keys` prints each as set (last 4

@@ -190,7 +190,7 @@ bpt.bengkel.pasang = function (page) {
 	let data = { bengkel: [], terdaftar: [], pc_aktif: true };
 
 	async function muat() {
-		isi.find(".tabel").html('<div class="pesan">Memuat…</div>');
+		isi.find(".tabel").html('<div class="pesan bpt-memuat">Memuat…</div>');
 		try {
 			data = (await panggil("daftar", {}, "GET")) || data;
 		} catch (e) {

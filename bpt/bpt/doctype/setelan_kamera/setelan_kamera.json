@@ -1,0 +1,112 @@
+{
+ "actions": [],
+ "creation": "2026-11-19 12:00:00.000000",
+ "description": "Setelan pembaca kedua kamera stasiun penimbangan (Claude dan grup Telegram tim). Kosong = pakai setelan server, lalu nilai bawaan. Token bot, kunci Claude dan kunci OpenRouter diatur lewat make api-key.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "aktif",
+  "grup",
+  "model",
+  "col_1",
+  "batas_menit",
+  "yakin_min",
+  "batas_harian",
+  "acak_harian",
+  "awasi_sampai",
+  "status_section",
+  "status_html"
+ ],
+ "fields": [
+  {
+   "default": "1",
+   "description": "Matikan untuk menghentikan pembacaan Claude dan kiriman ke grup. Bacaan yang sudah dikirim tetap bisa dijawab.",
+   "fieldname": "aktif",
+   "fieldtype": "Check",
+   "label": "Aktif"
+  },
+  {
+   "description": "ID grup \"BPT - PERTA PAS Kamera\": buka grup itu (bukan chat bot-nya) di web.telegram.org, ID-nya angka di ujung URL termasuk tanda minus, mis. #-1001234567890 atau #-5535276163. Kosong = setelan server.",
+   "fieldname": "grup",
+   "fieldtype": "Data",
+   "label": "ID Grup Telegram",
+   "placeholder": "-1001234567890"
+  },
+  {
+   "description": "Kosong = claude-sonnet-5-5. Model Claude lewat kunci Claude; model berawalan vendor/ lewat OpenRouter (kunci bpt_openrouter_kunci). Kedua kunci diisi lewat make api-key.",
+   "fieldname": "model",
+   "fieldtype": "Select",
+   "label": "Model pembaca",
+   "placeholder": "claude-sonnet-5-5 (bawaan)",
+   "options": "\nclaude-sonnet-5-5\nclaude-opus-5-5\nclaude-haiku-5-5\nopenai/gpt-5.5\ngoogle/gemini-3.1-pro-preview\nqwen/qwen4-max"
+  },
+  {
+   "fieldname": "col_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Waktu tim menjawab sejak foto masuk grup. Bawaan 1.",
+   "fieldname": "batas_menit",
+   "fieldtype": "Data",
+   "label": "Batas jawab (menit)",
+   "placeholder": "1"
+  },
+  {
+   "description": "Bacaan Pro Vision di bawah angka ini dibaca ulang. Bawaan 90.",
+   "fieldname": "yakin_min",
+   "fieldtype": "Data",
+   "label": "Yakin minimum Pro Vision (%)",
+   "placeholder": "90"
+  },
+  {
+   "description": "0 = Claude mati, semua ke grup. Bawaan 2000.",
+   "fieldname": "batas_harian",
+   "fieldtype": "Data",
+   "label": "Batas Claude per hari",
+   "placeholder": "2000"
+  },
+  {
+   "description": "Bacaan Pro Vision yang dicek tim tiap hari. Bawaan 20.",
+   "fieldname": "acak_harian",
+   "fieldtype": "Data",
+   "label": "Cek acak per hari",
+   "placeholder": "20"
+  },
+  {
+   "description": "Sampai tanggal ini, tiap bacaan Claude juga dikirim ke grup untuk dicek.",
+   "fieldname": "awasi_sampai",
+   "fieldtype": "Date",
+   "label": "Awasi Claude sampai"
+  },
+  {
+   "fieldname": "status_section",
+   "fieldtype": "Section Break",
+   "label": "Status"
+  },
+  {
+   "fieldname": "status_html",
+   "fieldtype": "HTML",
+   "label": "Status"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-19 15:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Setelan Kamera",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

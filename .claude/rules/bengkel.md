@@ -17,9 +17,10 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 ## Where
 
 - Page `bengkel` (`/desk/bengkel`, roles System Manager; `bpt/bpt/page/bengkel/`), drawn by
-  `public/js/bengkel.bundle.js`. It sits in the Pengguna sidebar beside the owner's `pengguna-bengkel` and opens in
-  mode sumber only (`blokir.HALAMAN_MODE`; `HALAMAN_PERAN` keeps it in the boot of Administrator and of a System
-  Manager by its own Has Role rows, `blokir.md`). The Pengguna desktop icon's roles include System Manager for it.
+  `public/js/bengkel.bundle.js`. It sits in the Developer sidebar (section Bengkel, since 2026-11-19;
+  `blokir.DEVELOPER_MODE`: sumber only) and opens in mode sumber only (`blokir.HALAMAN_MODE`; `HALAMAN_PERAN` keeps
+  it in the boot of Administrator and of a System Manager by its own Has Role rows, `blokir.md`). It no longer keeps
+  the Pengguna icon (`blokir.HALAMAN_PENGGUNA`).
 - Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan` (POST).
   Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
   `perangkat.tambah` and cut through `perangkat.cabut` (both whitelisted in `bpt/perangkat.py`, guarded by this
