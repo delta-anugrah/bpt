@@ -107,7 +107,7 @@ changed files.
 | `seed` | `cd "$BENCH" && bench --site bpt.localhost execute bpt.setup._check_seed` |
 | build | `cd "$BENCH" && bench build --app bpt` (before any test of `bpt/public/`) |
 | `twintest`, `petatest`, `asistentest` | `node tools/<name>.mjs` (built bundle, no bench needed) |
-| `peta_desk`, `desk_crawl`, `asisten_desk`, `spk_desk` | `node tools/<name>.mjs` (needs `bench start` and the seeded demo users; `desk_crawl` takes users as arguments: its defaults have no SPBE-only user, so for an SPBE change pass `operator@tampomas.test pemilik@sumedang.test`) |
+| `peta_desk`, `desk_crawl`, `asisten_desk`, `spk_desk` | `node tools/<name>.mjs` (needs `bench start` and the seeded demo users; `desk_crawl` takes users as arguments: its defaults have no SPBE-only user, so for an SPBE change pass `operator@tampomas.test pemilik@sumedang.test`; `desk_crawl` and `developer_desk` also run against `make up`'s Docker stack: `BPT_DOCKER=1 CRAWL_SITE=bpt-docker.localhost CRAWL_PORT=8090`, `BPT_PORT=8090` for `developer_desk`, `.claude/rules/tools.md`) |
 | `versi` (no writes; renders /login through the WSGI app) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.versi._check` |
 | `tembolok` (writes and deletes its own throwaway Redis keys only) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.tembolok._check` |
 
