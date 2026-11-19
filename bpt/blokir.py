@@ -44,7 +44,7 @@ DEVELOPER_MODE = {
 	"kunci-api": ("tunggal", "sumber"),  # the API keys (bpt/kunci_api.py); the copy runs none of their features
 	"Setelan Kamera": ("tunggal", "sumber"),
 	"Baca Kamera": ("tunggal", "sumber"),
-	"uji-model": ("tunggal", "sumber"),  # one panorama through several models (bpt/uji_model.py), where the keys live
+	"uji-model": ("tunggal", "sumber"),  # up to 10 panoramas through several models (bpt/uji_model.py), where the keys live
 	"Retest Demo": ("tunggal",),
 	"SPBE Demo": ("tunggal",),
 	"bengkel": ("sumber",),

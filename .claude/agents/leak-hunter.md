@@ -225,10 +225,11 @@ Check every change against the bypass classes found so far:
     `kunci_api._check` and `developer_desk.mjs`.
 27. Uji Model (`bpt/uji_model.py`, page `uji-model`, 2026-11-19): every method refuses anyone but a System Manager
     (`baca_manual._jaga_dev`) and answers a line outside tunggal and sumber; `uji` accepts only a model from Setelan
-    Kamera's Select (no free model id, so no arbitrary OpenRouter spend), at most 6, an image opened by PIL as JPEG or
-    PNG only (an EPS would reach Ghostscript), at most 40 MP (decompression bomb), 20000 x 4000 px (JPEG's side limit,
-    `tumpuk`'s 4x canvas) and 12 MB, re-encoded, any failure a fixed text (no 500 whose Error Log keeps the upload);
-    rate limited by IP and `UJI_PER_JAM` per user (the IP may be client-picked behind a proxy). A test lives in the cache keyed by a random id and
+    Kamera's Select (no free model id, so no arbitrary OpenRouter spend), at most 6, and at most 10 images, each opened
+    by PIL as JPEG or PNG only (an EPS would reach Ghostscript), at most 40 MP (decompression bomb), 20000 x 4000 px
+    (JPEG's side limit, `tumpuk`'s 4x canvas) and 5 MB, re-encoded, any failure a fixed text (no 500 whose Error Log
+    keeps the upload); rate limited by IP and `PANGGILAN_PER_JAM` model calls per user (the IP may be client-picked
+    behind a proxy). The job's threads get the keys as arguments and touch no frappe.local. A test lives in the cache keyed by a random id and
     holds its user: `hasil` refuses another user. No key, provider body or exception text reaches the page (`_sebab`:
     a fixed text from the type or HTTP status), and the error log gets the type only. Nothing goes into the DB.
     Replayed in `uji_model._check`.
