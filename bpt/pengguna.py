@@ -30,6 +30,17 @@ def _aktif(doc) -> bool:
 	)
 
 
+def _boleh_sandi(doc) -> bool:
+	"""Whether this save may set the user's password from the Peran BPT section: mode tunggal and a System Manager,
+	never Guest, and Administrator only by Administrator."""
+	return (
+		mode() == "tunggal"
+		and doc.name != "Guest"
+		and (doc.name != "Administrator" or frappe.session.user == "Administrator")
+		and "System Manager" in frappe.get_roles()
+	)
+
+
 def isi(doc, method=None):
 	"""doc_events User `onload`: the form shows the user's real role and scope, whatever wrote them."""
 	if not _aktif(doc):
@@ -50,12 +61,16 @@ def sebelum(doc, method=None):
 	sandi, ulang = doc.get("bpt_sandi"), doc.get("bpt_sandi_ulang")
 	doc.bpt_sandi = doc.bpt_sandi_ulang = None
 	pilih = doc.get("bpt_peran")
+	if sandi or ulang:
+		# a typed password is set or refused, never dropped: Administrator's was dropped while the save said
+		# "Disimpan" (demo 2026-11-19). Administrator's own password only by Administrator.
+		if not _boleh_sandi(doc):
+			frappe.throw("Kata sandi akun ini tidak bisa diganti dari form ini.")
+		if sandi != ulang:
+			frappe.throw("Konfirmasi kata sandi tidak sama.")
+		doc.new_password = sandi
 	if not _aktif(doc):
 		return
-	if (sandi or ulang) and sandi != ulang:
-		frappe.throw("Konfirmasi kata sandi tidak sama.")
-	if sandi:
-		doc.new_password = sandi
 	# only a choice made now: a stored value gone stale (scope moved by User Permissions, a script) must not come
 	# back on a list toggle or an add_roles save (leak hunt 2026-11-09)
 	if not pilih or not any(doc.has_value_changed(f) for f in DIPILIH):
@@ -221,6 +236,32 @@ def _check():
 			except frappe.ValidationError:
 				pass
 
+			# Administrator's own password from the form (demo 2026-11-19: it was dropped while the save said
+			# "Disimpan"); another System Manager may not set it
+			admin = frappe.get_doc("User", "Administrator")
+			admin.bpt_sandi = admin.bpt_sandi_ulang = "Uji-Sandi-Admin-9137"
+			admin.save()
+			assert check_password("Administrator", "Uji-Sandi-Admin-9137"), "Administrator's password not set"
+			frappe.set_user(sm["email"])
+			admin = frappe.get_doc("User", "Administrator")
+			admin.bpt_sandi = admin.bpt_sandi_ulang = "Uji-Sandi-Lain-9137"
+			try:
+				sebelum(admin)
+				raise AssertionError("another System Manager set Administrator's password")
+			except frappe.ValidationError:
+				pass
+			assert not admin.get("new_password")
+			frappe.set_user("Administrator")
+
+		# outside tunggal a typed password is refused, never dropped
+		with konfig_uji(bpt_mode="sumber"):
+			u = frappe.get_doc("User", email)
+			u.bpt_sandi = u.bpt_sandi_ulang = "Uji-Sandi-Lain-9137"
+			try:
+				sebelum(u)
+				raise AssertionError("a password was dropped outside tunggal")
+			except frappe.ValidationError:
+				pass
 		# outside tunggal the fields change nothing
 		with konfig_uji(bpt_mode="sumber"):
 			u = frappe.get_doc("User", email)
