@@ -62,7 +62,7 @@ final; the panel handles both). Firefox has none yet.
   Manufacturing, Stock) also covers dotted fields, and each tool runs in `read_only()` (MariaDB `START TRANSACTION READ ONLY`). Keep all four.
 - Never pass model input to Frappe as a field expression or a function dict: the dict path injects SQL
   (`frappe/database/query.py`, EXTRACT). Aggregates come from an enum.
-- The key lives in site config, set by the site's owner (never pasted into a chat): `bench --site bpt.localhost set-config anthropic_api_key …` on the bench, `make api-key` on the local Docker stack. Questions
+- The key lives in site config, set by the site's owner (never pasted into a chat): Developer > Kunci API (`bpt/kunci_api.py`), or as fallback `bench --site bpt.localhost set-config anthropic_api_key …` on the bench, `make api-key` on the local Docker stack. Questions
   and the rows it reads go to Anthropic. Calls are logged to the `bpt.asisten` log file. The model is Claude Haiku
   5.5 (`MODEL`), Jesse's choice. Users only ever see a generic error; the log holds the real cause.
 - Spoken answers (`bpt/suara.py`, Samuel via Abel 2026-11-08: a male voice; the browser's Indonesian voice is female
@@ -70,7 +70,7 @@ final; the panel handles both). Firefox has none yet.
   only for the models in `BAHASA`). A free ElevenLabs account may use only premade voices through the API (a library
   voice answers 402 `paid_plan_required`, and the answer stays silent with "Suara tidak tersedia saat ini."); Flash v2.5 and Multilingual v2 sounded bad with
   Charlie (Abel 2026-11-08, for the demo). The Indonesian library voice Bian (`BIAN`) is far more natural: on a paid
-  plan set `elevenlabs_voice_id` to it. The free plan is for personal use only. With site config `elevenlabs_api_key` set (`make api-key`; a key allowed Text to
+  plan set `elevenlabs_voice_id` to it (Developer > Kunci API). The free plan is for personal use only. With site config `elevenlabs_api_key` set (Developer > Kunci API or `make api-key`; a key allowed Text to
   Speech only, with a credit limit), `tanya` returns `suara`, a one-time token from `suara.izinkan(ucapan)` (only when the panel sends `bicara` 1: a spoken question; a typed one gets no summary and no token, only the plain start of the answer, at most 300 characters, in `ucapan` for the pill), kept in
   Redis as plain JSON for that user 300 s (`UMUR`); at most `BATAS_JAM` (60) tokens per user per hour, then `suara`
   is "" (a prompt can make the spoken text nearly free-form). The panel POSTs it to `bpt.suara.ucap` (roles

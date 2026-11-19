@@ -168,9 +168,32 @@
    "link_type": "DocType",
    "show_arrow": 0,
    "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "key",
+   "indent": 1,
+   "keep_closed": 0,
+   "label": "Sistem",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Section Break"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "key",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Kunci API",
+   "link_to": "kunci-api",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
   }
  ],
- "modified": "2026-11-19 12:00:00.000000",
+ "modified": "2026-11-19 15:30:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Developer",

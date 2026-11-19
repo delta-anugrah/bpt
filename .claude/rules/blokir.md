@@ -8,6 +8,8 @@ paths:
   - "bpt/desktop_icon/**"
   - "bpt/bpt/workspace/**"
   - "tools/desk_crawl.mjs"
+  - "bpt/kunci_api.py"
+  - "bpt/bpt/page/kunci_api/**"
 ---
 
 # Only BPT is used: `setup._sembunyikan_ikon` and `bpt/blokir.py`
@@ -115,9 +117,16 @@ List) but out of reach, for everyone including Administrator. To make something 
   - **The Developer menu (Abel 2026-11-19)**: icon and sidebar "Developer" (`desktop_icon/developer.json`,
     `workspace_sidebar/developer.json`), System Manager only, our team's tools: Setelan Kamera, Baca Kamera (Kamera),
     Retest Demo, SPBE Demo (Demo), the `bengkel` page and Company as "Perusahaan (Paket)" (Bengkel), Perangkat Lokasi,
-    Status and Arsip Replikasi. `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo and
+    Status and Arsip Replikasi, and last section Sistem with the page `kunci-api` (Kunci API, `bpt/kunci_api.py`: our
+    team replaces the API keys in `site_config.json` from Desk, write-only, the caller's own password again, 5 wrong
+    passwords lock it for an hour, audit in `bpt.akun.log` without the value; cards grouped by `KUNCI`'s section
+    (Asisten BPT, Kamera penimbangan), the voice picked by name (Charlie, Bian or another id); Tes semua and a Tes per key (`kunci_api.tes`: one cheap call
+    per provider from the stored value, Anthropic's model list, OpenRouter's key info, ElevenLabs speaking "Tes." with
+    the stored voice, Telegram getMe; a fixed text per status, never the provider's body or an exception's text), run
+    again after every save; check `bpt.kunci_api._check`, which
+    writes and removes a throwaway key in the real site_config.json). `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo and
     Company: tunggal; `bengkel` and Perangkat Lokasi: sumber, a PC registers on the cloud only, Abel 2026-11-19;
-    replikasi: salinan); `_pangkas` keeps a Link only in its modes
+    replikasi: salinan; `kunci-api`: tunggal, sumber); `_pangkas` keeps a Link only in its modes
     (`_menurut_mode`; a link not listed stays, an unknown mode keeps none), drops a Section Break left empty, and drops
     the sidebar and the icon when no Link is left. Frappe sends the sidebar (module BPT) to any BPT reader, so a user
     without System Manager loses it here and again in `peran.boot` (second layer). Navigation only: every page and

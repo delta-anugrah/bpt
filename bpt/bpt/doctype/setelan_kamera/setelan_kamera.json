@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-11-19 12:00:00.000000",
- "description": "Setelan pembaca kedua kamera stasiun penimbangan (Claude dan grup Telegram tim). Kosong = pakai setelan server, lalu nilai bawaan. Token bot, kunci Claude dan kunci OpenRouter diatur lewat make api-key.",
+ "description": "Setelan pembaca kedua kamera stasiun penimbangan (Claude dan grup Telegram tim). Kosong = pakai setelan server, lalu nilai bawaan. Token bot, kunci Claude dan kunci OpenRouter diganti di Developer > Kunci API.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -33,7 +33,7 @@
    "placeholder": "-1001234567890"
   },
   {
-   "description": "Kosong = claude-sonnet-5-5. Model Claude lewat kunci Claude; model berawalan vendor/ lewat OpenRouter (kunci bpt_openrouter_kunci). Kedua kunci diisi lewat make api-key.",
+   "description": "Kosong = claude-sonnet-5-5. Model Claude lewat kunci Claude; model berawalan vendor/ lewat OpenRouter (kunci bpt_openrouter_kunci). Kedua kunci diisi di Developer > Kunci API.",
    "fieldname": "model",
    "fieldtype": "Select",
    "label": "Model pembaca",

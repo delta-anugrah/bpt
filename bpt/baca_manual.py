@@ -73,7 +73,7 @@ class _Tunggu(Exception):
 
 # What a System Manager may change on the Setelan Kamera form (Developer menu, Abel 2026-11-19): site config key ->
 # form field. A blank field falls back to site config, then the module default, so a server set up by set-config keeps
-# working with an empty form. Secrets (bot token, webhook secret, Claude key) are never on it: make api-key only.
+# working with an empty form. Secrets (bot token, webhook secret, Claude key) are never on it: Developer > Kunci API (bpt/kunci_api.py) or make api-key.
 SETELAN = {
 	"bpt_telegram_grup": "grup",
 	"bpt_kamera_batas_menit": "batas_menit",
@@ -290,7 +290,7 @@ def _lewat_or(model: str) -> bool:
 
 
 def _kunci():
-	"""The API key of the chosen model's provider (both set by make api-key, never on the form)."""
+	"""The API key of the chosen model's provider (both set on Developer > Kunci API or by make api-key, never on the form)."""
 	return _conf("bpt_openrouter_kunci" if _lewat_or(_model()) else "bpt_kamera_kunci")
 
 
@@ -1096,7 +1096,7 @@ def _siapkan_rahasia() -> None:
 	if replikasi.mode() not in ("tunggal", "sumber"):
 		frappe.throw("Hanya di mode tunggal atau cloud (sumber).")
 	if not (_conf("bpt_telegram_token") and _conf("bpt_telegram_grup")):
-		frappe.throw("Isi dulu token bot (make api-key) dan ID grup (form Setelan Kamera atau make api-key).")
+		frappe.throw("Isi dulu token bot (Developer > Kunci API) dan ID grup (form Setelan Kamera).")
 	if not _conf("bpt_telegram_rahasia"):
 		from frappe.installer import update_site_config
 

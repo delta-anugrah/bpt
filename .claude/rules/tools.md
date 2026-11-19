@@ -122,11 +122,13 @@ those with the port free.
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
   default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
   `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (tunggal Kamera, Demo,
-  Perusahaan (Paket), Perangkat; sumber Kamera, Bengkel page, Perangkat; salinan Replikasi), no Company in the BPT
+  Perusahaan (Paket), Sistem; sumber Kamera, Bengkel page, Perangkat, Sistem; salinan Replikasi), no Company in the BPT
   sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and both
   buttons (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
-  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); every
+  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists six keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
+  provider calls; `kunci_api._check` fakes them), and typing in its
+  dialog sends no request (Frappe's password strength check is off; nothing is saved); every
   Developer link opens with no dialog; the desktop tile opens the first link. A user without System Manager (the SMD
   owner, a cloud owner, a copy's Pertamina user without a temporary password): no icon or sidebar, `status` 403.
   Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). On the local

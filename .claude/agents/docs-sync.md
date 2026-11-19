@@ -29,6 +29,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
 | `bpt/asisten.py`, `bpt/laporan.py`, `bpt/suara.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
 | `bpt/pengguna.py`, `public/js/user.js` | CLAUDE.md App map (`bpt/hooks.py`, `bpt/setup.py`), `.claude/rules/peran.md`, `leak-hunter` |
+| `bpt/kunci_api.py`, `bpt/bpt/page/kunci_api/` | CLAUDE.md App map and Commands, `.claude/rules/blokir.md` (Developer menu), `asisten.md` and `kamera.md` (key setup), `/run-checks`, `leak-hunter`, `deploy/droplet/README.md`, `docs/deploy-prep.md`, `tools/lokal.sh` `KUNCI_API` and README |
 | `bpt/bengkel.py`, `public/js/bengkel.bundle.js` | `.claude/rules/bengkel.md`, CLAUDE.md App map, `/run-checks`, `leak-hunter` |
 | `bpt/retest_demo.py`, `bpt/tiruan.py`, `bpt/bpt/doctype/retest_demo/` | CLAUDE.md App map, `.claude/rules/tools.md`, `/run-checks`, `deploy/droplet/README.md` (Retest Demo) |
 | `bpt/akun_pc.py`, `bpt/retest.py`, `bpt/perangkat.py` | `.claude/rules/replikasi.md` (Site PCs, PC accounts and the retest core), CLAUDE.md App map |

@@ -41,7 +41,7 @@ One desktop icon, **Developer** (Abel's label, though the rest of the UI is Indo
    - Buttons **Tes kirim ke grup** (`uji_grup`) and **Pasang webhook** (`pasang_webhook`): whitelisted POST wrappers,
      System Manager, mode tunggal/sumber, result as an alert.
    - The bot token, the webhook secret and the Claude key stay out of the DocType and the screen: `make api-key` /
-     `set-config` only.
+     `set-config` only. (Superseded 2026-11-19: the keys are replaced on Developer > Kunci API, `bpt/kunci_api.py`.)
 5. Bump `__version__`; docs: CLAUDE.md (Navigation, App map), `.claude/rules/kamera.md`, `blokir.md`, `peran.md`.
 
 ## Non-goals

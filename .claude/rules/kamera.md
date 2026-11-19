@@ -111,7 +111,7 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   Its status box shows the model and its provider (`model`, `penyedia`: Anthropic or OpenRouter), whether that
   provider's key is set (`kunci`), the bot, the webhook host and last error, today's calls and their cost (`biaya_usd`,
   the sum of today's Baca Kamera `biaya_usd`), reads waiting; buttons Tes kirim ke grup and Pasang webhook.
-- Keys (never on the form): `make api-key` (`bpt_kamera_kunci`, `bpt_openrouter_kunci` only for an OpenRouter model,
+- Keys (never on the form): Developer > Kunci API (`bpt/kunci_api.py`; the group id stays on the form) or `make api-key` (`bpt_kamera_kunci`, `bpt_openrouter_kunci` only for an OpenRouter model,
   `bpt_telegram_token` from @BotFather,
   `bpt_telegram_grup`, the group's negative id, or type that one on the form); on the droplet `set-config` the same
   way as `anthropic_api_key` (deploy/droplet/README.md).

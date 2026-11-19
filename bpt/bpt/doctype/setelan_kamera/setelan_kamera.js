@@ -16,7 +16,7 @@ function baris(isi, label, nilai, warna) {
 
 function kenapa_mati(st) {
 	const kurang = [];
-	if (!st.token) kurang.push("token bot belum diisi (make api-key)");
+	if (!st.token) kurang.push("token bot belum diisi (Developer > Kunci API)");
 	if (!st.grup) kurang.push("ID grup belum diisi");
 	if (!st.rahasia) kurang.push("webhook belum dipasang");
 	if (st.terpasang && !st.aktif) kurang.push("dimatikan di form ini");
@@ -36,7 +36,7 @@ function tampil(frm, st) {
 	}
 	baris(wadah, "Fitur", st.aktif ? "Aktif" : "Mati: " + kenapa_mati(st), st.aktif ? "var(--green-600)" : "var(--orange-600)");
 	baris(wadah, "Model", st.model + " (" + st.penyedia + ")");
-	baris(wadah, "Kunci " + st.penyedia, st.kunci ? "Terisi" : "Belum diisi (make api-key): semua bacaan ragu langsung ke grup");
+	baris(wadah, "Kunci " + st.penyedia, st.kunci ? "Terisi" : "Belum diisi (Developer > Kunci API): semua bacaan ragu langsung ke grup");
 	if (st.token) {
 		baris(wadah, "Bot", st.bot ? "@" + st.bot : "Tidak tersambung (" + (st.tg_galat || "galat") + ")", st.bot ? null : "var(--red-600)");
 		const w = st.webhook;
@@ -55,7 +55,7 @@ function tampil(frm, st) {
 	const cat = document.createElement("div");
 	cat.className = "text-muted small";
 	cat.style.marginTop = "8px";
-	cat.textContent = "Token bot, kunci Claude dan kunci OpenRouter diatur lewat make api-key, tidak di layar ini.";
+	cat.textContent = "Token bot, kunci Claude dan kunci OpenRouter diganti di Developer > Kunci API.";
 	wadah.append(cat);
 }
 
