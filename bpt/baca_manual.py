@@ -916,8 +916,11 @@ def putaran() -> None:
 
 def _ingatkan(row: str, pesan_id: str, sisa: int) -> None:
 	"""A reminder replying to the photo, so phones ring again; the previous one is deleted first, so the group holds
-	one per read."""
+	one per read. An answer can land while it is sent (demo 2026-11-19: "11 detik lagi" 4 s after the answer, left in
+	the group: `_umumkan` had already deleted what it saw), so the row is read again before and after."""
 	grup = _conf("bpt_telegram_grup")
+	if frappe.db.get_value(DT, row, "status") != "Menunggu":
+		return
 	lama = frappe.db.get_value(DT, row, "pesan_ingat")
 	try:
 		pesan = _tg(
@@ -929,10 +932,16 @@ def _ingatkan(row: str, pesan_id: str, sisa: int) -> None:
 	except Exception as e:
 		frappe.log_error("BPT: baca kamera ingatkan", type(e).__name__)
 		return
-	_ubah(row, pesan_ingat=str((pesan or {}).get("message_id") or "") or None)
+	baru = str((pesan or {}).get("message_id") or "") or None
+	_ubah(row, pesan_ingat=baru)
 	frappe.db.commit()
 	if lama:
 		_hapus(grup, lama)
+	if baru and frappe.db.get_value(DT, row, "status") != "Menunggu":
+		# settled meanwhile: `_umumkan` may have run before `baru` was stored
+		_ubah(row, pesan_ingat=None)
+		frappe.db.commit()
+		_hapus(grup, baru)
 
 
 def awasi() -> bool:
@@ -1641,6 +1650,31 @@ def _check():
 			ingat = kirim_tg[-1][1]
 			balas(int(baris(h3["nama"]).pesan_ingat), "106-002-170315 10-2017", asal={"from": {"id": 123}, "text": ingat["text"]})
 			assert baris(h3["nama"]).status == "Dibaca Tim" and not baris(h3["nama"]).pesan_ingat
+			# an answer landing while a reminder is sent (demo 2026-11-19): that reminder is deleted, none stays
+			n = len(kirim_tg)
+			_ingatkan(r3.name, r3.pesan_id, 30)
+			assert len(kirim_tg) == n, ("no reminder for a settled row", kirim_tg[n:])
+			h4 = bacaan("NG", "106002-17031", "106002-17031", 90.7)
+			baca(baris(h4["nama"]).name)
+			r4 = baris(h4["nama"])
+
+			telat = []
+
+			def tg_balapan(metode, berkas=None, **data):
+				hasil = tg_palsu(metode, berkas, **data)
+				if metode == "sendMessage" and "detik lagi" in data.get("text", ""):
+					telat.append(hasil["message_id"])
+					selesai(r4.name, "Dibaca Tim", "OK", "106-002-170315", "PROD 10-2017")
+					_umumkan(r4.name, "jawaban")
+				return hasil
+
+			globals()["_tg"] = tg_balapan
+			try:
+				_ingatkan(r4.name, r4.pesan_id, 30)
+			finally:
+				globals()["_tg"] = tg_palsu
+			assert telat and not baris(h4["nama"]).pesan_ingat, "the late reminder's id stays"
+			assert ("deleteMessage", {"chat_id": "-1001", "message_id": telat[0]}) in kirim_tg, "late reminder left"
 
 			# the panorama link: valid, wrong, expired
 			token = "t" * 43
