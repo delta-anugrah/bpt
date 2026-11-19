@@ -23,6 +23,14 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from bpt.replikasi import konfig, mode, salinan_atau_asing
 
 DOMAIN = "BPT Nonaktif"
+# Roles that stay in Permission Manager and the User form's role list (Abel 2026-11-19: ERPNext's own roles read as
+# if BPT used them). Frappe's core roles, then bpt's (peran, replikasi.akun, akun_pc, perangkat, replikasi; `_check`
+# asserts the constants are here). Every other role nobody holds gets the inactive DOMAIN in `terapkan`.
+PERAN_TETAP = frozenset({
+	"Administrator", "Guest", "All", "Desk User", "System Manager",
+	"Pertamina", "Pertamina MOR", "Admin Pertamina", "Pemilik BPT", "BPT User", "Pemilik SPBE", "SPBE User",
+	"Paket Max", "PC BPT", "Gate SPBE", "Replikasi BPT",
+})
 # whole modules nobody at a BPT uses
 MODUL = (
 	# ERPNext: buying, selling, accounting, taxes, HR-ish setup, and the Manufacturing/Stock parts BPT doesn't use
@@ -292,6 +300,50 @@ def _salinan(b: dict[str, list]) -> dict[str, list]:
 	return b
 
 
+def peran_tersembunyi() -> list[str]:
+	"""Roles to hide: not in PERAN_TETAP and held by no user other than Administrator and System Managers (a role
+	someone else holds stays visible, so it can be reviewed and taken away). Administrator has a row of every role
+	and the setup wizard gives its first System Manager every ERPNext role; both reach everything anyway.
+	Nothing while bpt_buka_semua is set."""
+	if buka():
+		return []
+	sm = {"Administrator", "Guest", *frappe.get_all(
+		"Has Role", filters={"parenttype": "User", "role": "System Manager"}, pluck="parent"
+	)}
+	dipegang = set(frappe.get_all(
+		"Has Role", filters={"parenttype": "User", "parent": ("not in", sorted(sm))}, pluck="role", distinct=True
+	))
+	return sorted(r for r in frappe.get_all("Role", pluck="name") if r not in PERAN_TETAP and r not in dipegang)
+
+
+def _sembunyikan_peran():
+	"""Only the display: Permission Manager and User.get_all_roles skip a role restricted to an inactive domain.
+	Its DocPerms and Has Role rows stay; deleting would not last, since Frappe recreates a role named in a DocType's
+	permissions on every DocType sync (make_module_and_roles)."""
+	role = frappe.qb.DocType("Role")
+	frappe.qb.update(role).set(role.restrict_to_domain, None).where(role.restrict_to_domain == DOMAIN).run()
+	sembunyi = peran_tersembunyi()
+	if sembunyi:
+		frappe.qb.update(role).set(role.restrict_to_domain, DOMAIN).where(role.name.isin(sembunyi)).run()
+
+
+def _cek_peran():
+	"""ERPNext's unused roles are hidden, bpt's and Frappe's core ones and any held role stay (called by _check)."""
+	from frappe.core.doctype.user.user import get_all_roles
+
+	from bpt import akun_pc, peran, perangkat, replikasi
+	from bpt.replikasi import akun
+
+	kode = {*peran.PERAN_BPT, *peran.PERAN_SPBE, peran.MAX, akun.ADMIN, akun_pc.PERAN, perangkat.PERAN_SPBE, replikasi.PERAN}
+	assert kode <= PERAN_TETAP, f"add {kode - PERAN_TETAP} to blokir.PERAN_TETAP"
+	sembunyi = set(peran_tersembunyi())
+	assert not sembunyi & PERAN_TETAP
+	ada = set(frappe.get_all("Role", filters={"restrict_to_domain": DOMAIN}, pluck="name"))
+	assert ada == sembunyi, f"run migrate (blokir.terapkan): {sorted(ada ^ sembunyi)[:5]}"
+	tampil = set(get_all_roles())
+	assert not tampil & sembunyi and {peran.PEMILIK, peran.OPERATOR} <= tampil, "role list after hiding"
+
+
 def blokir() -> dict[str, list]:
 	"""The blocked set, cached; empty while bpt_buka_semua is set."""
 	if buka():
@@ -314,6 +366,7 @@ def terapkan():
 	frappe.qb.update(dt).set(dt.restrict_to_domain, None).where(dt.restrict_to_domain == DOMAIN).run()
 	if b["doctype"]:
 		frappe.qb.update(dt).set(dt.restrict_to_domain, DOMAIN).where(dt.name.isin(b["doctype"])).run()
+	_sembunyikan_peran()
 	# reports: only ever re-enable the ones we switched off
 	mati = set(frappe.parse_json(frappe.db.get_default("bpt_laporan_mati") or "[]"))
 	nyala = sorted(mati - set(b["report"]))
@@ -792,6 +845,7 @@ def _check(kosong=False):
 	assert frappe.db.get_value("DocType", "Sales Invoice", "restrict_to_domain") == DOMAIN
 	assert frappe.db.get_value("Report", "General Ledger", "disabled") == 1
 	assert not frappe.db.exists("Has Domain", {"parent": "Domain Settings", "domain": DOMAIN})
+	_cek_peran()
 	assert not frappe.get_all("Web Form", filters={"doc_type": ("in", b["doctype"]), "published": 1})
 
 	def ditolak(path, verb="GET", **form):
