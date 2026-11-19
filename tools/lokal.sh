@@ -21,7 +21,8 @@
 #                           HAPUS_CONTOH=bpt-docker.localhost confirms it.
 #   tools/lokal.sh dev      for coding: the bench (BPT_BENCH, default ../bpt-bench beside this repo): its MariaDB
 #                           container (when the bench has a docker-compose.yml), what an earlier bench start left
-#                           running stopped, then bench start (Ctrl+C stops it). Its output also goes to the bench's
+#                           running stopped, then bench start (Ctrl+C stops it); after a new commit it also migrates
+#                           bpt.localhost once bench start is up (logs/bpt-migrate.log). Its output also goes to the bench's
 #                           logs/bench-start.log (this run only, mode 600, without Werkzeug's debugger PIN), which
 #                           tools/desk_crawl.mjs reads.
 #   tools/lokal.sh sisa     lists what dev would stop (PID, parent, command line); stops nothing.
@@ -541,6 +542,28 @@ sisa() {
 	done
 }
 
+# A git pull changes the code, not the site: new icons, DocTypes and fields reach bpt.localhost only through migrate
+# (Abel 2026-11-19: the Developer icon was missing after a pull). So dev migrates once per new commit of the checkout
+# the bench serves, in the background once bench start is up (migrate needs its Redis). bench watch rebuilds the assets.
+segarkan() {
+	local bench=$1 sha lama tanda
+	tanda="$bench/logs/bpt-migrate-terakhir"
+	sha=$(git -C "$bench/apps/bpt" rev-parse HEAD 2>/dev/null) || return 0
+	lama=$(cat "$tanda" 2>/dev/null || true)
+	[ "$sha" = "$lama" ] && return 0
+	for _ in $(seq 1 90); do
+		curl -fsS -H "Host: bpt.localhost" http://127.0.0.1:8001/api/method/ping 2>/dev/null | grep -q pong && break
+		sleep 2
+	done
+	echo "== Kode bpt berubah sejak migrate terakhir: migrate bpt.localhost (log: logs/bpt-migrate.log)"
+	if (cd "$bench" && bench --site bpt.localhost migrate >logs/bpt-migrate.log 2>&1); then
+		echo "$sha" >"$tanda"
+		echo "== Migrate selesai: muat ulang browser."
+	else
+		echo "== Migrate gagal: lihat $bench/logs/bpt-migrate.log" >&2
+	fi
+}
+
 dev() {
 	local bench sisa
 	bench=$(folder_bench)
@@ -563,6 +586,7 @@ dev() {
 		[ -z "$sisa" ] || kill -9 $sisa 2>/dev/null || true
 	fi
 	echo "bench start di $bench (http://bpt.localhost:8001; Ctrl+C untuk berhenti)"
+	segarkan "$bench" &
 	cd "$bench"
 	# logs/bench-start.log holds this run only (tools/desk_crawl.mjs reads its tracebacks), mode 600, and never
 	# Werkzeug's debugger PIN: with it and network reach to :8001, the dev server's /console runs Python as you

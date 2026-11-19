@@ -408,7 +408,9 @@ those with the port free.
   serve`, socketio, `bench watch`, `bench schedule`, the workers) whose working folder is inside the bench (their
   command lines don't name it), and esbuild only once orphaned; never a bench command running meanwhile (migrate,
   execute, console, build, a `_check`), another bench's processes or a shell (`tools/lokal.sh sisa` lists them, stops
-  nothing). Then `bench start`, its output also in `logs/bench-start.log`: emptied at each start, mode 600, without
+  nothing). Then `bench start`, plus (Abel 2026-11-19) a background `segarkan`: when `git rev-parse HEAD` of
+  `$BPT_BENCH/apps/bpt` differs from `logs/bpt-migrate-terakhir`, it waits up to 3 minutes for `ping`, migrates
+  `bpt.localhost` (`logs/bpt-migrate.log`) and stores the commit only on success; `bench watch` rebuilds the assets. Its output also in `logs/bench-start.log`: emptied at each start, mode 600, without
   Werkzeug's debugger PIN (with it and network reach to :8001, the dev server's /console runs Python). The host
   is `bpt-docker.localhost` because cookies ignore ports (the bench's `bpt.localhost:8001` and erp-internal's
   `localhost:8080` keep their own sign-ins); Safari doesn't resolve `*.localhost`.

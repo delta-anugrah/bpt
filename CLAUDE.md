@@ -53,7 +53,7 @@ The paths are those of the original dev Mac (Jesse's). On another machine, set y
 ## Commands
 
 From this repo: `make dev` runs `bench start` in the bench (its MariaDB container first; what an earlier one left
-running is stopped). `make setup` (first time: wizard automatic or by hand, its company (default PT Sumedang Indah / SMD), an account per role with typed passwords)
+running is stopped; after a new commit it migrates bpt.localhost in the background, `logs/bpt-migrate.log`). `make setup` (first time: wizard automatic or by hand, its company (default PT Sumedang Indah / SMD), an account per role with typed passwords)
 then `make up` / `make akun` / `make api-key` (the Asisten's keys: Claude, and ElevenLabs for its voice; hidden prompt; `make api-keys` lists) / `make down` / `make update` / `make reseed` (sample data onto new layouts, `HAPUS_CONTOH=bpt-docker.localhost`) run bpt in Docker the way the demo does, with DATA CONTOH,
 on `http://bpt-docker.localhost:8090` (README.md, Make commands; `tools/lokal.sh`; `make up` refuses before `make setup`).
 
