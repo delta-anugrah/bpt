@@ -92,7 +92,7 @@ bench --site bpt.localhost execute bpt.peran._check       # each role sees only 
 bench --site bpt.localhost execute bpt.asisten._check     # Asisten BPT's read-only locks; no API call
 bench --site bpt.localhost execute bpt.suara._check       # Asisten's spoken answers (ElevenLabs): one-time token per answer and user (a raced token makes one call), the 60/hour cap per user, roles, copy refused, `ucapan_unduh` fixed text only, the MP3 streamed as a werkzeug Response with `X-Accel-Buffering: no`, a stream cut midway, past the cap `ucapan_unduh` answers "" with a key and None without, a non-requests exception caught, the key never in the log, voice and model from config; requests.post faked, no call, no credits; Redis keys only
 bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downtime log, stock closing; rolled back
-bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable, ERPNext's unused roles hidden from Permission Manager; bpt_buka_semua refused outside mode tunggal; no writes
+bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable, ERPNext's unused roles hidden from Permission Manager, no BPT report queued as a prepared report; bpt_buka_semua refused outside mode tunggal; no writes
 bench --site bpt.localhost execute bpt.cetak._check       # PDFs: the fetcher's limits, form, bulk and report PDFs
 bench --site bpt.localhost execute bpt.setup._check_seed  # SITUS (34 BPTs, 4 per MOR, MOR 3 six; 1 SPBE), sample trails on each BPT's
                                                           # own layout, tiruan's default layout; then the seeded sites' stations (an SPBE's:
