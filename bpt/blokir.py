@@ -47,7 +47,7 @@ DEVELOPER_MODE = {
 	"SPBE Demo": ("tunggal",),
 	"bengkel": ("sumber",),
 	"Company": ("tunggal",),  # the package; on the cloud the Bengkel page sets it, the copy has none
-	"Perangkat Lokasi": ("tunggal", "sumber"),
+	"Perangkat Lokasi": ("sumber",),  # a PC registers on the cloud only (Abel 2026-11-19)
 	"Status Replikasi": ("salinan",),
 	"Arsip Replikasi": ("salinan",),
 }
@@ -124,7 +124,13 @@ SEMBUNYI = {
 		"account", "customer", "warehouse_type", "default_in_transit_warehouse",
 		"is_rejected_warehouse", "parent_warehouse", "is_group",  # one gudang per BPT (stok.py): no tree
 	),
-	"Company": ("accounts_tab", "accounts_closing_tab", "buying_and_selling_tab", "stock_tab"),
+	"Company": (
+		"accounts_tab", "accounts_closing_tab", "buying_and_selling_tab", "stock_tab", "dashboard_tab",
+		# BPT keeps the name, abbreviation, currency, country, package and contact (Abel 2026-11-19)
+		"is_group", "default_holiday_list", "default_letter_head", "tax_id", "domain", "date_of_establishment",
+		"parent_company", "reporting_currency", "date_of_incorporation", "date_of_commencement", "fax",
+		"company_description", "registration_info", "registration_details",
+	),
 	"Workstation": ("over_heads", "workstation_costs", "holiday_list", "dashboard_tab", "disabled"),  # Job Cards tab; disabled crashes ERPNext's status broadcast
 }
 
@@ -654,6 +660,11 @@ def _pangkas(bootinfo, b):
 	user = bootinfo.get("user") or {}
 	if user.get("all_reports"):
 		user["all_reports"] = {k: v for k, v in user["all_reports"].items() if k not in rp}
+	# no "New Company" anywhere (list, link fields): a bengkel comes from the Bengkel page or the seed (Abel 2026-11-19).
+	# Frappe's boot reads in_create from tabDocType, not setup's Property Setter, which only covers the form's menu
+	if "Company" in (user.get("can_create") or []):
+		user["can_create"] = [d for d in user["can_create"] if d != "Company"]
+		user["in_create"] = [*(user.get("in_create") or []), "Company"]
 	recent = user.get("recent")
 	recent = (frappe.parse_json(recent) if isinstance(recent, str) else recent) or []
 	if recent:
@@ -964,11 +975,19 @@ def _check(kosong=False):
 			item_dev = json.load(f)["items"]
 		assert {i["link_to"] for i in item_dev if i["type"] == "Link"} == set(DEVELOPER_MODE), "DEVELOPER_MODE vs developer.json"
 		assert "bengkel" not in {i.get("link_to") for i in item_pengguna}
+		# no "New Company" (Abel 2026-11-19): the boot, the form's meta, and the form keeps only what BPT uses
+		boot_uji = frappe._dict(user={"can_create": ["Company", "Plant Floor"], "in_create": []})
+		_pangkas(boot_uji, blokir())
+		assert boot_uji.user["can_create"] == ["Plant Floor"] and "Company" in boot_uji.user["in_create"], boot_uji.user
+		meta_pt = frappe.get_meta("Company")
+		assert meta_pt.in_create, "run bench migrate (setup's Company in_create)"
+		assert all(meta_pt.get_field(f).hidden for f in SEMBUNYI["Company"] if meta_pt.get_field(f)), "run bench migrate"
+		assert not any(meta_pt.get_field(f).hidden for f in ("company_name", "abbr", "bpt_paket"))
 		with open(frappe.get_app_path("bpt", "workspace_sidebar", "pengguna.json")) as f:
 			assert "bengkel" not in {i.get("link_to") for i in json.load(f)["items"]}, "Bengkel left in the Pengguna sidebar"
 		for mode_uji, siapa, harap in (
 			("tunggal", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "Demo", "Retest Demo", "SPBE Demo",
-				"Bengkel", "Company", "Perangkat", "Perangkat Lokasi"]),
+				"Bengkel", "Company"]),
 			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "Bengkel", "bengkel", "Perangkat",
 				"Perangkat Lokasi"]),
 			("salinan", "Administrator", ["Replikasi", "Status Replikasi", "Arsip Replikasi"]),

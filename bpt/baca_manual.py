@@ -83,7 +83,11 @@ SETELAN = {
 	"bpt_kamera_awasi_sampai": "awasi_sampai",
 	"bpt_kamera_model": "model",
 }
-HARGA = {"claude-sonnet-5-5": (2.0, 10.0)}  # USD per million tokens in / out (uji-banding/pemakaian.py, 2026-11-18)
+# USD per million tokens in / out for the Claude models (uji-banding/pemakaian.py, 2026-11-18); an OpenRouter model's
+# cost comes from its own answer (usage.cost)
+HARGA = {"claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0), "claude-haiku-5-5": (0.10, 0.50)}
+URL_OR = "https://openrouter.ai/api/v1/chat/completions"
+WAKTU_OR = 60  # s; OpenRouter's thinking models answer slower than Claude (uji-banding 2026-11-19)
 
 
 def _setelan():
@@ -276,13 +280,92 @@ def tumpuk(jpeg: bytes) -> bytes:
 	return keluar.getvalue()
 
 
+def _model() -> str:
+	return str(_conf("bpt_kamera_model") or MODEL)
+
+
+def _lewat_or(model: str) -> bool:
+	"""A model named `vendor/model` goes through OpenRouter; a bare Claude id through the Anthropic SDK."""
+	return "/" in model
+
+
+def _kunci():
+	"""The API key of the chosen model's provider (both set by make api-key, never on the form)."""
+	return _conf("bpt_openrouter_kunci" if _lewat_or(_model()) else "bpt_kamera_kunci")
+
+
+def _biaya(model: str, masuk: int, keluar: int) -> float:
+	harga = HARGA.get(model)
+	return round((masuk * harga[0] + keluar * harga[1]) / 1e6, 6) if harga else 0.0
+
+
+def _jawaban(teks: str, masuk: int, keluar: int, biaya: float) -> dict:
+	teks = re.sub(r"^```(?:json)?\s*|\s*```$", "", (teks or "").strip())
+	data = json.loads(teks)
+	if not isinstance(data, dict):
+		raise ValueError("bukan objek")
+	return {
+		"no_seri": data.get("no_seri") if isinstance(data.get("no_seri"), str) else None,
+		"produksi": data.get("produksi") if isinstance(data.get("produksi"), str) else None,
+		"masuk": int(masuk or 0),
+		"keluar": int(keluar or 0),
+		"biaya": float(biaya or 0),
+	}
+
+
+def _openrouter(gambar: bytes, model: str) -> dict:
+	"""One OpenRouter call (as uji-banding/banding.py's tanya_or). Raises RuntimeError with the status only: the
+	request carries the key, so neither its URL details nor its body go into an error text."""
+	import requests
+
+	try:
+		r = requests.post(
+			URL_OR,
+			headers={"Authorization": f"Bearer {_kunci()}", "X-Title": "PERTA PAS"},
+			json={
+				"model": model,
+				"max_tokens": 4000,
+				"usage": {"include": True},
+				"messages": [
+					{
+						"role": "user",
+						"content": [
+							{
+								"type": "image_url",
+								"image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(gambar).decode()},
+							},
+							{"type": "text", "text": PROMPT},
+						],
+					}
+				],
+			},
+			timeout=WAKTU_OR,
+		)
+	except requests.RequestException as e:
+		raise RuntimeError(f"openrouter: {type(e).__name__}") from None
+	if r.status_code != 200:
+		raise RuntimeError(f"openrouter: {r.status_code}")
+	d = r.json()
+	u = d.get("usage") or {}
+	return _jawaban(
+		(d["choices"][0]["message"].get("content") or ""),
+		u.get("prompt_tokens"),
+		u.get("completion_tokens"),
+		u.get("cost"),
+	)
+
+
 def _claude(gambar: bytes) -> dict:
-	"""Claude's read of the stacked image: {no_seri, produksi, masuk, keluar}; raises on any failure."""
+	"""The chosen model's read of the stacked image: {no_seri, produksi, masuk, keluar, biaya (USD)}; raises on any
+	failure. Claude through the Anthropic SDK, a `vendor/model` through OpenRouter (Abel 2026-11-19)."""
+	model = _model()
+	if _lewat_or(model):
+		return _openrouter(gambar, model)
 	import anthropic
 
-	klien = anthropic.Anthropic(api_key=_conf("bpt_kamera_kunci"), timeout=WAKTU_CLAUDE, max_retries=1)
+	klien = anthropic.Anthropic(api_key=_kunci(), timeout=WAKTU_CLAUDE, max_retries=1)
 	r = klien.messages.create(
-		model=_conf("bpt_kamera_model") or MODEL,
+		model=model,
 		max_tokens=4000,  # the model thinks before it answers (test 2026-11-18: 400 left the answer empty)
 		messages=[
 			{
@@ -301,17 +384,9 @@ def _claude(gambar: bytes) -> dict:
 			}
 		],
 	)
-	teks = "".join(b.text for b in r.content if b.type == "text").strip()
-	teks = re.sub(r"^```(?:json)?\s*|\s*```$", "", teks)
-	data = json.loads(teks)
-	if not isinstance(data, dict):
-		raise ValueError("bukan objek")
-	return {
-		"no_seri": data.get("no_seri") if isinstance(data.get("no_seri"), str) else None,
-		"produksi": data.get("produksi") if isinstance(data.get("produksi"), str) else None,
-		"masuk": r.usage.input_tokens,
-		"keluar": r.usage.output_tokens,
-	}
+	teks = "".join(b.text for b in r.content if b.type == "text")
+	masuk, keluar = r.usage.input_tokens, r.usage.output_tokens
+	return _jawaban(teks, masuk, keluar, _biaya(model, masuk, keluar))
 
 
 def _sisa_claude() -> bool:
@@ -333,7 +408,7 @@ def baca(row: str) -> None:
 		if not r or r.status != "Menunggu":
 			return
 		c = None
-		if _conf("bpt_kamera_kunci") and _sisa_claude():
+		if _kunci() and _sisa_claude():
 			try:
 				c = _claude(tumpuk(_foto(r.retest)))
 			except Exception as e:
@@ -346,6 +421,7 @@ def baca(row: str) -> None:
 				claude_produksi=(c["produksi"] or "")[:140],
 				claude_token_masuk=c["masuk"],
 				claude_token_keluar=c["keluar"],
+				biaya_usd=c.get("biaya") or 0,
 			)
 			nrp, prod = normal_nrp(c["no_seri"]), normal_prod(c["produksi"])
 			if nrp and prod and selesai(row, "Dibaca Claude", "OK", nrp, prod):
@@ -1092,7 +1168,9 @@ def status() -> dict:
 		"terpasang": terpasang(),
 		"token": bool(_conf("bpt_telegram_token")),
 		"rahasia": bool(_conf("bpt_telegram_rahasia")),
-		"kunci_claude": bool(_conf("bpt_kamera_kunci")),
+		"model": _model(),
+		"penyedia": "OpenRouter" if _lewat_or(_model()) else "Anthropic",
+		"kunci": bool(_kunci()),  # the chosen model's provider's key
 		"grup": bool(_conf("bpt_telegram_grup")),
 		"bot": None,
 		"webhook": None,
@@ -1112,13 +1190,10 @@ def status() -> dict:
 	baris = frappe.get_all(
 		DT,
 		filters={"creation": [">=", today()], "claude_token_masuk": [">", 0]},
-		fields=["claude_token_masuk", "claude_token_keluar"],
+		pluck="biaya_usd",
 	)
-	harga = HARGA.get(str(_conf("bpt_kamera_model") or MODEL))
-	masuk = sum(int(b.claude_token_masuk or 0) for b in baris)
-	keluar = sum(int(b.claude_token_keluar or 0) for b in baris)
 	hasil["claude_hari_ini"] = len(baris)
-	hasil["biaya_usd"] = round((masuk * harga[0] + keluar * harga[1]) / 1e6, 4) if harga else None
+	hasil["biaya_usd"] = round(sum(float(b or 0) for b in baris), 4)
 	hasil["menunggu"] = frappe.db.count(DT, {"status": "Menunggu"})
 	return hasil
 
@@ -1276,7 +1351,7 @@ def _check():
 	def claude_palsu(gambar):
 		if isinstance(claude_jawab.get("x"), Exception):
 			raise claude_jawab["x"]
-		return {**claude_jawab["x"], "masuk": 900, "keluar": 400}
+		return {**claude_jawab["x"], "masuk": 900, "keluar": 400, "biaya": 0.0058}
 
 	asli = dict(
 		tg=globals()["_tg"],
@@ -1378,7 +1453,7 @@ def _check():
 			n = len(kirim_tg)
 			baca(r.name)
 			r = baris(h["nama"])
-			assert r.status == "Dibaca Claude" and r.claude_token_masuk == 900, r
+			assert r.status == "Dibaca Claude" and r.claude_token_masuk == 900 and r.biaya_usd == 0.0058, r
 			assert kamera_(h["nama"]) == {
 				"kamera_status": "OK",
 				"kamera_no_seri": "106-002-170315",
@@ -1730,14 +1805,54 @@ def _check():
 			assert _conf("bpt_kamera_model") == "dari-config"
 			assert _angka("bpt_kamera_batas_menit", BATAS_MENIT) == BATAS_MENIT
 			assert _angka("bpt_kamera_batas_harian", BATAS_HARIAN) == 5
-			setel(batas_harian="0", model="dari-form")
+			setel(batas_harian="0", model="claude-opus-5-5")
 			assert _angka("bpt_kamera_batas_harian", BATAS_HARIAN) == 0, "the form's 0 is real: Claude off"
-			assert _conf("bpt_kamera_model") == "dari-form"
+			assert _conf("bpt_kamera_model") == "claude-opus-5-5"
 			setel(batas_harian="7", batas_menit="2.5")
 			assert _angka("bpt_kamera_batas_harian", BATAS_HARIAN) == 7
 			assert _angka("bpt_kamera_batas_menit", BATAS_MENIT) == 2.5
 		setel(model=None, batas_harian=None, batas_menit=None)
-		assert not {"bpt_telegram_token", "bpt_telegram_rahasia", "bpt_kamera_kunci"} & set(SETELAN), "a secret on the form"
+		# the model's provider (Abel 2026-11-19): a `vendor/model` through OpenRouter with its own key, its cost from
+		# the answer; Claude's from HARGA
+		assert _biaya("claude-sonnet-5-5", 1_000_000, 1_000_000) == 12.0 and _biaya("lain", 5, 5) == 0.0
+		assert _biaya("claude-haiku-5-5", 1_000_000, 0) == 0.1 and _biaya("claude-opus-5-5", 0, 1_000_000) == 20.0
+		pilihan = frappe.get_meta("Setelan Kamera").get_field("model").options.split("\n")
+		assert pilihan[0] == "" and MODEL in pilihan and set(HARGA) <= set(pilihan), pilihan
+		assert all(_lewat_or(m) for m in pilihan if m and m not in HARGA), "a non-Claude model without a vendor/"
+		import requests
+
+		post_asli, kirim_or = requests.post, {}
+
+		class _Balas:
+			status_code = 200
+
+			def json(self):
+				return {
+					"choices": [{"message": {"content": '```json\n{"no_seri": "106-002-170315", "produksi": null}\n```'}}],
+					"usage": {"prompt_tokens": 1500, "completion_tokens": 300, "cost": 0.0042},
+				}
+
+		def post_palsu(url, **k):
+			kirim_or.update(url=url, **k)
+			return _Balas()
+
+		with replikasi.konfig_uji(bpt_openrouter_kunci="or-uji", bpt_kamera_kunci="kunci-uji"):
+			setel(model="openai/gpt-5.5")
+			assert _kunci() == "or-uji" and status()["penyedia"] == "OpenRouter"
+			requests.post = post_palsu
+			try:
+				hasil = asli["claude"](b"x")  # the real one (claude_palsu stands in for it)
+			finally:
+				requests.post = post_asli
+			assert hasil == {"no_seri": "106-002-170315", "produksi": None, "masuk": 1500, "keluar": 300, "biaya": 0.0042}
+			assert kirim_or["url"] == URL_OR and kirim_or["json"]["model"] == "openai/gpt-5.5"
+			assert kirim_or["headers"]["Authorization"] == "Bearer or-uji" and kirim_or["timeout"] == WAKTU_OR
+			setel(model="claude-haiku-5-5")
+			assert _kunci() == "kunci-uji"
+			with replikasi.konfig_uji(bpt_kamera_kunci=None):
+				assert not _kunci(), "OpenRouter's key never stands in for Claude's"
+		setel(model=None)
+		assert not {"bpt_telegram_token", "bpt_telegram_rahasia", "bpt_kamera_kunci", "bpt_openrouter_kunci"} & set(SETELAN), "a secret on the form"
 		assert not {"token", "rahasia", "kunci"} & {d.fieldname for d in frappe.get_meta("Setelan Kamera").fields}
 		# bounds (leak hunt 2026-11-19: 1e300 minutes overflowed add_to_date and stranded every held read)
 		for salah in (
@@ -1790,8 +1905,8 @@ def _check():
 					st = status()
 					assert st["ok"] and st["aktif"] and st["bot"] is None and st["tg_galat"] == harap, (x, st)
 					assert galat["detik"] == 5, "status waits at most 5 s for Telegram"
-					assert st["token"] and st["rahasia"] and st["kunci_claude"] and st["grup"], st
-					assert not any(y in json.dumps(st, default=str) for y in ("123:uji", "rahasia-uji", "kunci-uji")), st
+					assert st["token"] and st["rahasia"] and st["kunci"] and st["grup"], st
+					assert not any(y in json.dumps(st, default=str) for y in ("123:uji", "rahasia-uji", "kunci-uji", "or-uji")), st
 					for f in (tes_kirim, pasang):
 						hasil = f()
 						assert hasil == {"ok": False, "pesan": harap}, (x, hasil)
@@ -1800,7 +1915,7 @@ def _check():
 				globals()["_tg"] = tg_palsu
 			st = status()
 			assert st["tg_galat"] is None and st["menunggu"] >= 0 and st["claude_hari_ini"] >= 1, st
-			assert st["biaya_usd"] is not None, "the default model is priced (HARGA)"
+			assert st["biaya_usd"] >= 0.0058 and st["penyedia"] == "Anthropic", st
 		# every role but System Manager: no method, no read or write of the form (leak hunt 2026-11-19)
 		from frappe import client as klien_frappe
 

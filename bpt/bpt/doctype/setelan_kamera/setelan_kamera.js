@@ -35,7 +35,8 @@ function tampil(frm, st) {
 		return;
 	}
 	baris(wadah, "Fitur", st.aktif ? "Aktif" : "Mati: " + kenapa_mati(st), st.aktif ? "var(--green-600)" : "var(--orange-600)");
-	baris(wadah, "Kunci Claude", st.kunci_claude ? "Terisi" : "Belum diisi (make api-key): semua bacaan ragu langsung ke grup");
+	baris(wadah, "Model", st.model + " (" + st.penyedia + ")");
+	baris(wadah, "Kunci " + st.penyedia, st.kunci ? "Terisi" : "Belum diisi (make api-key): semua bacaan ragu langsung ke grup");
 	if (st.token) {
 		baris(wadah, "Bot", st.bot ? "@" + st.bot : "Tidak tersambung (" + (st.tg_galat || "galat") + ")", st.bot ? null : "var(--red-600)");
 		const w = st.webhook;
@@ -48,13 +49,13 @@ function tampil(frm, st) {
 	baris(
 		wadah,
 		"Hari ini",
-		st.claude_hari_ini + " panggilan Claude" + (st.biaya_usd == null ? "" : ", perkiraan US$ " + st.biaya_usd.toFixed(4)),
+		st.claude_hari_ini + " panggilan model, biaya US$ " + (st.biaya_usd || 0).toFixed(4),
 	);
 	baris(wadah, "Menunggu jawaban", String(st.menunggu));
 	const cat = document.createElement("div");
 	cat.className = "text-muted small";
 	cat.style.marginTop = "8px";
-	cat.textContent = "Token bot dan kunci Claude diatur lewat make api-key, tidak di layar ini.";
+	cat.textContent = "Token bot, kunci Claude dan kunci OpenRouter diatur lewat make api-key, tidak di layar ini.";
 	wadah.append(cat);
 }
 

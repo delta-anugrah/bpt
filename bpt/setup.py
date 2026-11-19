@@ -553,6 +553,12 @@ def ensure_setup():
 	make_property_setter("Company", "bpt_paket", "in_list_view", 1, "Check", validate_fields_for_doctype=False)
 	for field in ("parent_company", "accounts_frozen_till_date", "role_allowed_for_frozen_entries"):  # accounting
 		make_property_setter("Company", field, "in_list_view", 0, "Check", validate_fields_for_doctype=False)
+	# the form keeps what BPT uses (blokir.SEMBUNYI hides the rest), with examples; no "New": a bengkel comes from the
+	# Bengkel page or the seed, whose inserts in_create doesn't touch (blokir._pangkas drops it from the boot too)
+	make_property_setter("Company", None, "in_create", 1, "Check", for_doctype=True)
+	for field, contoh in CONTOH_PERUSAHAAN.items():
+		if frappe.get_meta("Company").get_field(field):
+			make_property_setter("Company", field, "placeholder", contoh, "Data", validate_fields_for_doctype=False)
 	_siapkan_perusahaan()
 	_cetak()
 	_sembunyikan_ikon()
@@ -601,6 +607,12 @@ def _isi_kunci():
 		if kunci := _kunci(ws.workstation_name):
 			frappe.db.set_value("Workstation", ws.name, "bpt_kunci", kunci, update_modified=False)
 			log.catat("Workstation", ws.name)  # set_value skips doc_events (a no-op outside mode sumber)
+
+
+CONTOH_PERUSAHAAN = {  # the Company form's placeholders (setup, after the package's Property Setters)
+	"company_name": "PT Contoh Gas", "abbr": "CTH", "default_currency": "IDR", "country": "Indonesia",
+	"phone_no": "022 1234567", "email": "bpt@contoh.co.id", "website": "https://contoh.co.id",
+}
 
 
 CETAK_SEMBUNYI = {

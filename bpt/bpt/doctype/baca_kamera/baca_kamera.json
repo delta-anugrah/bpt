@@ -25,6 +25,7 @@
   "col_claude",
   "claude_token_masuk",
   "claude_token_keluar",
+  "biaya_usd",
   "sec_tim",
   "penjawab",
   "penjawab_id",
@@ -169,6 +170,14 @@
    "read_only": 1
   },
   {
+   "read_only": 1,
+   "fieldname": "biaya_usd",
+   "fieldtype": "Float",
+   "precision": "6",
+   "label": "Biaya (USD)",
+   "description": "Biaya panggilan model ini: Claude dihitung dari harga per token, OpenRouter dari jawabannya."
+  },
+  {
    "fieldname": "sec_tim",
    "fieldtype": "Section Break",
    "label": "Telegram"
@@ -256,7 +265,7 @@
  "in_create": 1,
  "issingle": 0,
  "links": [],
- "modified": "2026-11-18 18:30:00.000000",
+ "modified": "2026-11-19 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Baca Kamera",

@@ -3,7 +3,7 @@
 // `bench start`'s web) name it. Each user signs in like `bench browse` (a session deleted at the end, no OTP: the
 // bench flag), as kendaraan_desk.mjs does.
 //   Administrator: the Developer icon and its sidebar for the site's mode (`HARAP`: tunggal Kamera, Demo, Perusahaan
-//     (Paket), Perangkat; sumber Kamera, Bengkel page, Perangkat; salinan Replikasi only); no Company in the BPT
+//     (Paket); sumber Kamera, Bengkel page, Perangkat; salinan Replikasi only); no Company in the BPT
 //     sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and both
 //     buttons (salinan: a "not in this mode" line, no button, no dialog); Tes kirim ke grup answers an alert, clicked
 //     only where Telegram is not set up; a value saved on the form is what the feature reads (the site's own value put
@@ -71,8 +71,8 @@ const SB = (page, key) => page.evaluate(k => {
 // what each mode keeps (blokir.DEVELOPER_MODE), the pages to open, the tile's first link, a non-System-Manager to try
 const MODE = py('from bpt.replikasi import mode\nprint(mode())');
 const HARAP = {
-  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'Demo', 'Retest Demo', 'SPBE Demo', 'Bengkel', 'Company', 'Perangkat',
-    'Perangkat Lokasi'], buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/perangkat-lokasi'],
+  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'Demo', 'Retest Demo', 'SPBE Demo', 'Bengkel', 'Company'],
+    buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company'],
     tile: /setelan-kamera/, lain: 'pemilik@sumedang.test'},
   sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'Bengkel', 'bengkel', 'Perangkat', 'Perangkat Lokasi'],
     buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi'], tile: /setelan-kamera/,
