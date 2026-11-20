@@ -457,7 +457,10 @@ async function baca(page) {
 
 frappe.pages["uji-model"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({ parent: wrapper, title: "Uji Model", single_column: true });
-	page.set_primary_action("Baca", () => baca(page));
+	// no promise back: Frappe's set_action re-enables the button when it resolves, before the job's polling ends
+	page.set_primary_action("Baca", () => {
+		baca(page);
+	});
 	wrapper.uji_page = page;
 	bangun(page);
 };

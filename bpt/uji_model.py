@@ -161,7 +161,7 @@ def uji(gambar=None, model=None, tumpuk=1) -> dict:
 		for i in range(len(jpeg)):
 			langsung[f"{i}|{m}"] = _simpan(uid, i, m, {"ok": False, "pesan": "Kunci belum diisi (Developer > Kunci API)."})
 	if berkunci:
-		frappe.enqueue("bpt.uji_model._jalan", queue="long", timeout=WAKTU_JOB, uid=uid)
+		frappe.enqueue("bpt.uji_model._jalan", queue="long", timeout=WAKTU_JOB, job_id=f"uji_model:{uid}", uid=uid)
 	return {
 		"ok": True,
 		"id": uid,
@@ -269,7 +269,21 @@ def hasil(id=None) -> dict:
 			x = frappe.cache.get_value(f"{akar}:hasil:{i}|{m}")
 			if x:
 				h[f"{i}|{m}"] = x
-	return {"ok": True, "hasil": h, "selesai": len(h) == info["n"] * len(info["model"])}
+	semua = info["n"] * len(info["model"])
+	if len(h) < semua and _job_mati(id):  # killed (out of memory, timeout): answer the rest, no 20-minute spinner
+		for i in range(info["n"]):
+			for m in info["model"]:
+				h.setdefault(f"{i}|{m}", {"gambar": i, "model": m, "ok": False, "pesan": "Job berhenti sebelum model ini menjawab, coba lagi dengan lebih sedikit foto atau model."})
+	return {"ok": True, "hasil": h, "selesai": len(h) == semua}
+
+
+def _job_mati(uid: str) -> bool:
+	from frappe.utils.background_jobs import get_job_status
+
+	try:
+		return get_job_status(f"uji_model:{uid}") in ("failed", "stopped", "canceled")  # rq's JobStatus is a str Enum
+	except Exception:
+		return False
 
 
 # ---------------------------------------------------------------- self-check
@@ -347,11 +361,20 @@ def _check():
 		lihat = Image.open(io.BytesIO(base64.b64decode(h["gambar"][0].split(",", 1)[1])))
 		assert lihat.size == (1090, 400), ("stacked like production", lihat.size)
 		assert set(h["hasil"]) == {"0|openai/gpt-5.5", "1|openai/gpt-5.5"} and "Kunci API" in h["hasil"]["0|openai/gpt-5.5"]["pesan"]
-		assert antre == [{"queue": "long", "timeout": WAKTU_JOB, "uid": h["id"]}], antre
+		assert antre == [{"queue": "long", "timeout": WAKTU_JOB, "job_id": f"uji_model:{h['id']}", "uid": h["id"]}], antre
 		assert int(frappe.cache.get(jam)) == 2, "only the keyed calls count toward the hourly cap"
 		r = hasil(h["id"])
 		assert r["ok"] and not r["selesai"] and set(r["hasil"]) == set(h["hasil"])
 		assert hasil(h["id"] + ":gambar:0") == {"ok": False, "pesan": "Uji ini sudah kedaluwarsa, unggah lagi."}
+		mati = globals()["_job_mati"]
+		globals()["_job_mati"] = lambda uid: uid == h["id"]  # the worker killed the job (out of memory)
+		try:
+			r = hasil(h["id"])
+			assert r["selesai"] and "Job berhenti" in r["hasil"]["1|claude-sonnet-5-5"]["pesan"], r
+			assert "Kunci API" in r["hasil"]["0|openai/gpt-5.5"]["pesan"], "a stored answer stays"
+		finally:
+			globals()["_job_mati"] = mati
+		assert not _job_mati(h["id"]), "a job never enqueued is not dead"
 
 		dipanggil = []
 
