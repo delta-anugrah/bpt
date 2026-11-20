@@ -32,6 +32,24 @@ PARALEL = 6  # model calls at once inside the job
 WAKTU_JOB = 1200  # s: 60 calls, 6 at a time, up to 60 s each, and a margin
 PANGGILAN_PER_JAM = 300  # model calls per user an hour: rate_limit keys on an IP a proxy may let the client pick
 KUNCI_CACHE = "bpt_uji_model:"
+# USD per photo read, measured on demo-bpt 2026-11-19 (3 sample panoramas, stacked; opus from HARGA, 2x sonnet). A
+# guide for the page's price tags and the estimate before Baca, not a bill: thinking length varies per photo.
+PERKIRAAN = {
+	"claude-sonnet-5-5": 0.006,
+	"claude-opus-5-5": 0.012,
+	"claude-haiku-5-5": 0.0005,
+	"openai/gpt-5.5": 0.026,
+	"google/gemini-3.1-pro-preview": 0.032,
+	"qwen/qwen4-max": 0.0032,
+}
+MAHAL, SEDANG = 0.02, 0.005  # USD per photo: from these up a model is tagged Mahal (red) / Sedang (orange)
+
+
+def tingkat(usd: float | None) -> str:
+	"""The page's price tag: Mahal, Sedang, Murah, or "" for a model with no estimate yet."""
+	if usd is None:
+		return ""
+	return "Mahal" if usd >= MAHAL else "Sedang" if usd >= SEDANG else "Murah"
 
 
 def model_pilihan() -> list[str]:
@@ -59,6 +77,8 @@ def daftar() -> dict:
 				"model": m,
 				"penyedia": "OpenRouter" if baca_manual._lewat_or(m) else "Anthropic",
 				"kunci": bool(baca_manual._kunci(m)),
+				"perkiraan": PERKIRAAN.get(m),
+				"tingkat": tingkat(PERKIRAAN.get(m)),
 			}
 			for m in model_pilihan()
 		],
@@ -141,7 +161,7 @@ def uji(gambar=None, model=None, tumpuk=1) -> dict:
 		for i in range(len(jpeg)):
 			langsung[f"{i}|{m}"] = _simpan(uid, i, m, {"ok": False, "pesan": "Kunci belum diisi (Developer > Kunci API)."})
 	if berkunci:
-		frappe.enqueue("bpt.uji_model._jalan", queue="long", timeout=WAKTU_JOB, uid=uid)
+		frappe.enqueue("bpt.uji_model._jalan", queue="long", timeout=WAKTU_JOB, job_id=f"uji_model:{uid}", uid=uid)
 	return {
 		"ok": True,
 		"id": uid,
@@ -249,7 +269,21 @@ def hasil(id=None) -> dict:
 			x = frappe.cache.get_value(f"{akar}:hasil:{i}|{m}")
 			if x:
 				h[f"{i}|{m}"] = x
-	return {"ok": True, "hasil": h, "selesai": len(h) == info["n"] * len(info["model"])}
+	semua = info["n"] * len(info["model"])
+	if len(h) < semua and _job_mati(id):  # killed (out of memory, timeout): answer the rest, no 20-minute spinner
+		for i in range(info["n"]):
+			for m in info["model"]:
+				h.setdefault(f"{i}|{m}", {"gambar": i, "model": m, "ok": False, "pesan": "Job berhenti sebelum model ini menjawab, coba lagi dengan lebih sedikit foto atau model."})
+	return {"ok": True, "hasil": h, "selesai": len(h) == semua}
+
+
+def _job_mati(uid: str) -> bool:
+	from frappe.utils.background_jobs import get_job_status
+
+	try:
+		return get_job_status(f"uji_model:{uid}") in ("failed", "stopped", "canceled")  # rq's JobStatus is a str Enum
+	except Exception:
+		return False
 
 
 # ---------------------------------------------------------------- self-check
@@ -288,6 +322,9 @@ def _check():
 		assert kartu["claude-sonnet-5-5"]["kunci"] and kartu["claude-sonnet-5-5"]["penyedia"] == "Anthropic"
 		assert not kartu["openai/gpt-5.5"]["kunci"] and kartu["openai/gpt-5.5"]["penyedia"] == "OpenRouter"
 		assert "kunci-uji" not in frappe.as_json(d), "a key reached the page"
+		assert set(PERKIRAAN) == set(pilihan), ("every Setelan Kamera model needs its price in PERKIRAAN", pilihan)
+		assert kartu["google/gemini-3.1-pro-preview"]["tingkat"] == "Mahal" and kartu["claude-haiku-5-5"]["tingkat"] == "Murah"
+		assert kartu["claude-sonnet-5-5"]["tingkat"] == "Sedang" and tingkat(None) == ""
 
 		def gb(ukuran=(4000, 100), fmt="PNG", warna=(120, 160, 40)):
 			b = io.BytesIO()
@@ -324,11 +361,20 @@ def _check():
 		lihat = Image.open(io.BytesIO(base64.b64decode(h["gambar"][0].split(",", 1)[1])))
 		assert lihat.size == (1090, 400), ("stacked like production", lihat.size)
 		assert set(h["hasil"]) == {"0|openai/gpt-5.5", "1|openai/gpt-5.5"} and "Kunci API" in h["hasil"]["0|openai/gpt-5.5"]["pesan"]
-		assert antre == [{"queue": "long", "timeout": WAKTU_JOB, "uid": h["id"]}], antre
+		assert antre == [{"queue": "long", "timeout": WAKTU_JOB, "job_id": f"uji_model:{h['id']}", "uid": h["id"]}], antre
 		assert int(frappe.cache.get(jam)) == 2, "only the keyed calls count toward the hourly cap"
 		r = hasil(h["id"])
 		assert r["ok"] and not r["selesai"] and set(r["hasil"]) == set(h["hasil"])
 		assert hasil(h["id"] + ":gambar:0") == {"ok": False, "pesan": "Uji ini sudah kedaluwarsa, unggah lagi."}
+		mati = globals()["_job_mati"]
+		globals()["_job_mati"] = lambda uid: uid == h["id"]  # the worker killed the job (out of memory)
+		try:
+			r = hasil(h["id"])
+			assert r["selesai"] and "Job berhenti" in r["hasil"]["1|claude-sonnet-5-5"]["pesan"], r
+			assert "Kunci API" in r["hasil"]["0|openai/gpt-5.5"]["pesan"], "a stored answer stays"
+		finally:
+			globals()["_job_mati"] = mati
+		assert not _job_mati(h["id"]), "a job never enqueued is not dead"
 
 		dipanggil = []
 

@@ -1,8 +1,11 @@
 // Uji Model (System Manager, modes tunggal/sumber; bpt/uji_model.py, Abel 2026-11-19): up to 10 panoramas, several
-// models, their reads side by side per photo and a summary per model. Every value goes in through textContent; a
-// refusal is a line on the page, never an error dialog (Jesse 2026-10-21).
+// models, their reads side by side per photo and a summary per model. Price tags and an estimate before Baca (so a
+// developer stays in budget), a right answer per photo, a progress line while the job runs (Baca disabled), and
+// sortable Format, Waktu and Biaya columns. Every value goes in through textContent; a refusal is a line on the page,
+// never an error dialog (Jesse 2026-10-21).
 const UM = "bpt.uji_model.";
 const TUNGGU_DETIK = 1250; // the job's timeout (uji_model.WAKTU_JOB) and a margin: past it an unanswered call is marked
+const WARNA = { Mahal: "red", Sedang: "orange", Murah: "green" };
 
 function panggil(metode, args, tipe) {
 	return new Promise((selesai, gagal) =>
@@ -25,6 +28,8 @@ function el(tag, kelas, teks) {
 	return e;
 }
 
+const usd = (x) => "US$ " + (x || 0).toFixed(4);
+
 const CSS = `
 .bpt-uji{padding:var(--padding-md) 15px 24px}
 .bpt-uji .kop{color:var(--text-muted);margin:0 0 var(--margin-lg)}
@@ -36,24 +41,39 @@ const CSS = `
 .bpt-uji .pilih{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border-color);border-radius:var(--border-radius-md);
  padding:10px 12px;background:var(--card-bg);cursor:pointer}
 .bpt-uji .pilih.mati{opacity:.55;cursor:not-allowed}
+.bpt-uji .pilih.mahal{border-color:var(--red-300)}
 .bpt-uji .pilih input{margin-top:3px}
+.bpt-uji .pilih .judul{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .bpt-uji .ket{color:var(--text-muted);font-size:var(--text-sm)}
-.bpt-uji .kecil{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.bpt-uji .kecil figure{margin:0;font-size:var(--text-xs);color:var(--text-muted);max-width:220px}
-.bpt-uji .kecil img{width:220px;height:auto;border:1px solid var(--border-color);border-radius:var(--border-radius-sm);display:block}
+.bpt-uji .perkiraan{font-size:var(--text-sm);margin-top:8px}
+.bpt-uji .perkiraan.mahal{color:var(--red-600);font-weight:600}
+.bpt-uji .foto-isi{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.bpt-uji .foto-isi .satu{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;border:1px solid var(--border-color);
+ border-radius:var(--border-radius-md);padding:8px 10px}
+.bpt-uji .foto-isi figure{margin:0;font-size:var(--text-xs);color:var(--text-muted);flex:1 1 260px;min-width:0}
+.bpt-uji .foto-isi img{width:100%;height:auto;border:1px solid var(--border-color);border-radius:var(--border-radius-sm);display:block}
+.bpt-uji .foto-isi input{width:170px}
+.bpt-uji .salin{font-size:var(--text-xs);background:none;border:0;padding:0;color:var(--text-muted);text-decoration:underline;cursor:pointer}
 .bpt-uji .gambar{max-width:100%;border:1px solid var(--border-color);border-radius:var(--border-radius-md);margin:4px 0 6px}
 .bpt-uji table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}
 .bpt-uji th,.bpt-uji td{border-bottom:1px solid var(--border-color);padding:8px 6px;text-align:left;vertical-align:top}
 .bpt-uji th{color:var(--text-muted);font-weight:500}
+.bpt-uji th.urut{cursor:pointer;user-select:none;white-space:nowrap}
+.bpt-uji th.urut:hover{color:var(--text-color)}
 .bpt-uji td.angka{font-variant-numeric:tabular-nums;white-space:nowrap}
 .bpt-uji .ok{color:var(--green-600)}
 .bpt-uji .salah{color:var(--red-600)}
 .bpt-uji .proses{color:var(--text-muted)}
 .bpt-uji .pesan{color:var(--red-600);margin-top:8px}
 .bpt-uji .tabel{overflow-x:auto}
+.bpt-uji .jalan{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border-color);
+ border-radius:var(--border-radius-md);background:var(--subtle-fg);margin-bottom:var(--margin-sm)}
+.bpt-uji .jalan::before{content:"";width:28px;height:28px;flex:none;background:url("/assets/bpt/images/perta-pas-mark.svg") center/contain no-repeat;
+ animation:bpt-denyut 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.bpt-uji .jalan::before{animation:none}}
 .bpt-uji .foto{border-top:1px solid var(--border-color);padding-top:var(--padding-sm);margin-top:var(--margin-md)}`;
 
-// the typed answer, normalised like baca_manual.normal_nrp / normal_prod, to mark each read right or wrong
+// a typed answer, normalised like baca_manual.normal_nrp / normal_prod, to mark each read right or wrong
 const angka = (s) => (s || "").replace(/\D/g, "");
 function prodDari(s) {
 	const m = /(\d{1,2})\D*(\d{4})/.exec(s || "");
@@ -67,11 +87,14 @@ function bangun(page) {
 	const akar = el("div", "bpt-uji");
 	akar.append(el("style", null, CSS));
 	akar.append(el("p", "kop",
-		"Unggah satu atau beberapa panorama tabung, centang model yang mau dibandingkan, lalu tekan Baca. Setiap model membaca gambar yang sama dengan perintah yang sama seperti di lini. Hasil tidak disimpan sebagai retest dan tidak masuk batas harian, tapi biaya panggilannya tetap terpakai (jumlah foto × jumlah model)."));
+		"Unggah satu atau beberapa panorama tabung, centang model yang mau dibandingkan, lalu tekan Baca. Setiap model membaca gambar yang sama dengan perintah yang sama seperti di lini. Hasil tidak disimpan sebagai retest dan tidak masuk batas harian, tapi biaya panggilannya tetap terpakai (jumlah foto × jumlah model): perhatikan label Mahal dan perkiraan biaya sebelum menekan Baca."));
 	wadah.append(akar);
-	const s = (page.uji = { akar, pilih: new Set(), hasil: {}, gambar: [], nama: [], maks: 10, maksMb: 5 });
+	const s = (page.uji = {
+		akar, pilih: new Set(), model: {}, hasil: {}, gambar: [], nama: [], jawab: [], maks: 10, maksMb: 5,
+		urut: { kolom: null, naik: true }, sibuk: false,
+	});
 
-	akar.append(el("h4", null, "1. Gambar"));
+	akar.append(el("h4", null, "1. Gambar dan jawaban benar"));
 	const baris = el("div", "baris");
 	const berkas = el("input");
 	berkas.type = "file";
@@ -85,16 +108,18 @@ function bangun(page) {
 	labelTumpuk.style.alignItems = "center";
 	labelTumpuk.append(tumpuk, el("span", null, " Potong jadi 4 strip seperti di lini (disarankan)"));
 	baris.append(berkas, labelTumpuk);
-	const kecil = el("div", "kecil");
-	s.infoGambar = el("div", "ket");
-	akar.append(baris, s.infoGambar, kecil);
+	akar.append(baris, el("div", "ket",
+		"Jawaban benar per foto boleh dikosongkan; kalau diisi, tiap bacaan ditandai ✓ atau ✗ dan dihitung di ringkasan."));
+	s.fotoIsi = el("div", "foto-isi");
+	akar.append(s.fotoIsi);
 	s.tumpuk = tumpuk;
 	berkas.onchange = async () => {
 		const f = [...berkas.files];
 		s.gambar = [];
 		s.nama = [];
-		kecil.replaceChildren();
-		s.infoGambar.textContent = "";
+		s.jawab = [];
+		s.fotoIsi.replaceChildren();
+		perkiraan(page);
 		if (!f.length) return;
 		if (f.length > s.maks) return galat(page, `Paling banyak ${s.maks} gambar sekali uji.`);
 		const besar = f.find((x) => x.size > s.maksMb * 1024 * 1024);
@@ -112,37 +137,18 @@ function bangun(page) {
 			return galat(page, "Gambar tidak bisa dibaca.");
 		}
 		s.nama = f.map((x) => x.name);
-		for (let i = 0; i < f.length; i++) {
-			const fig = el("figure");
-			const img = el("img");
-			img.src = s.gambar[i];
-			fig.append(img, el("figcaption", null, `${i + 1}. ${s.nama[i]}`));
-			kecil.append(fig);
-		}
+		s.jawab = f.map(() => ({ nrp: "", prod: "" }));
+		isiFoto(page);
 		galat(page, "");
-		hitungBiaya(page);
+		perkiraan(page);
 	};
 
-	akar.append(el("h4", null, "2. Jawaban benar (opsional, sama untuk semua foto; untuk menandai benar atau salah)"));
-	const jb = el("div", "baris");
-	const nrp = el("input", "form-control");
-	nrp.placeholder = "106-002-170315";
-	const prod = el("input", "form-control");
-	prod.placeholder = "10-2017";
-	const lNrp = el("label", null, "NRP");
-	lNrp.append(nrp);
-	const lProd = el("label", null, "Tanggal produksi");
-	lProd.append(prod);
-	jb.append(lNrp, lProd);
-	akar.append(jb);
-	s.nrp = nrp;
-	s.prod = prod;
-	nrp.oninput = prod.oninput = () => tabel(page);
-
-	akar.append(el("h4", null, "3. Model"));
+	akar.append(el("h4", null, "2. Model"));
 	s.daftar = el("div", "model");
 	s.daftar.append(el("div", "bpt-memuat", "Memuat…"));
 	akar.append(s.daftar);
+	s.infoBiaya = el("div", "perkiraan");
+	akar.append(s.infoBiaya);
 
 	s.pesan = el("div", "pesan");
 	akar.append(s.pesan);
@@ -152,15 +158,58 @@ function bangun(page) {
 	akar.append(s.tabel);
 }
 
+// one row per photo: its thumbnail and its own right answer (photos of different cylinders have different NRPs)
+function isiFoto(page) {
+	const s = page.uji;
+	s.fotoIsi.replaceChildren();
+	s.gambar.forEach((src, i) => {
+		const satu = el("div", "satu");
+		const fig = el("figure");
+		const img = el("img");
+		img.src = src;
+		fig.append(img, el("figcaption", null, `${i + 1}. ${s.nama[i]}`));
+		const kolom = (label, kunci, contoh) => {
+			const l = el("label", null, label);
+			const inp = el("input", "form-control");
+			inp.placeholder = contoh;
+			inp.value = s.jawab[i][kunci];
+			inp.oninput = () => {
+				s.jawab[i][kunci] = inp.value;
+				tabel(page);
+			};
+			l.append(inp);
+			return l;
+		};
+		satu.append(fig, kolom("NRP benar", "nrp", "mis. 106-002-170315"), kolom("Produksi benar", "prod", "mis. 10-2017"));
+		if (i === 0 && s.gambar.length > 1) {
+			const salin = el("button", "salin", "Salin ke semua foto");
+			salin.type = "button";
+			salin.onclick = () => {
+				s.jawab = s.jawab.map(() => ({ ...s.jawab[0] }));
+				isiFoto(page);
+				tabel(page);
+			};
+			satu.append(salin);
+		}
+		s.fotoIsi.append(satu);
+	});
+}
+
 function galat(page, t) {
 	page.uji.pesan.textContent = t || "";
 }
 
-function hitungBiaya(page) {
+// calls and their estimated cost before Baca (uji_model.PERKIRAAN: measured per photo, a guide, not a bill)
+function perkiraan(page) {
 	const s = page.uji;
-	const n = s.gambar.length * s.pilih.size;
-	s.infoGambar.textContent = s.gambar.length
-		? `${s.gambar.length} gambar × ${s.pilih.size} model = ${n} panggilan.`
+	const n = s.gambar.length;
+	const pilih = [...s.pilih];
+	const total = pilih.reduce((a, m) => a + (s.model[m]?.perkiraan || 0) * n, 0);
+	const mahal = pilih.filter((m) => s.model[m]?.tingkat === "Mahal");
+	s.infoBiaya.className = "perkiraan" + (mahal.length ? " mahal" : "");
+	s.infoBiaya.textContent = n && pilih.length
+		? `${n} gambar × ${pilih.length} model = ${n * pilih.length} panggilan, perkiraan ${usd(total)}.` +
+		  (mahal.length ? ` Model mahal dicentang: ${mahal.join(", ")}.` : "")
 		: "";
 }
 
@@ -175,7 +224,8 @@ function model(page, d) {
 	s.maks = d.maks_gambar || s.maks;
 	s.maksMb = d.maks_mb || s.maksMb;
 	for (const m of d.model) {
-		const kotak = el("label", "pilih" + (m.kunci ? "" : " mati"));
+		s.model[m.model] = m;
+		const kotak = el("label", "pilih" + (m.kunci ? "" : " mati") + (m.tingkat === "Mahal" ? " mahal" : ""));
 		const cek = el("input");
 		cek.type = "checkbox";
 		cek.disabled = !m.kunci;
@@ -183,15 +233,19 @@ function model(page, d) {
 		if (cek.checked) s.pilih.add(m.model);
 		cek.onchange = () => {
 			cek.checked ? s.pilih.add(m.model) : s.pilih.delete(m.model);
-			hitungBiaya(page);
+			perkiraan(page);
 		};
 		const isi = el("div");
-		isi.append(el("div", null, m.model + (m.model === d.dipakai ? " (dipakai di lini)" : "")));
-		isi.append(el("div", "ket", m.penyedia + (m.kunci ? "" : ": kunci belum diisi (Developer > Kunci API)")));
+		const judul = el("div", "judul");
+		judul.append(el("span", null, m.model + (m.model === d.dipakai ? " (dipakai di lini)" : "")));
+		if (m.tingkat) judul.append(el("span", "indicator-pill " + WARNA[m.tingkat], m.tingkat));
+		isi.append(judul);
+		isi.append(el("div", "ket", m.penyedia + (m.perkiraan != null ? ` · ±${usd(m.perkiraan)} per gambar` : "") +
+			(m.kunci ? "" : " · kunci belum diisi (Developer > Kunci API)")));
 		kotak.append(cek, isi);
 		s.daftar.append(kotak);
 	}
-	hitungBiaya(page);
+	perkiraan(page);
 }
 
 function sel(teks, benar, cocok) {
@@ -203,58 +257,119 @@ function sel(teks, benar, cocok) {
 	return td;
 }
 
+// a sortable header: a click sorts by `kolom` low to high, a second click high to low (Abel 2026-11-19)
+function kepala(page, judul, kolom) {
+	const s = page.uji;
+	if (!kolom) return el("th", null, judul);
+	const aktif = s.urut.kolom === kolom;
+	const th = el("th", "urut", judul + (aktif ? (s.urut.naik ? " ▲" : " ▼") : " ↕"));
+	th.title = "Urutkan";
+	th.onclick = () => {
+		s.urut = { kolom, naik: aktif ? !s.urut.naik : true };
+		tabel(page);
+	};
+	return th;
+}
+
+// rows sorted by the chosen column; a model with no number yet (reading, failed) stays last either way
+function urutkan(page, baris, nilai) {
+	const { kolom, naik } = page.uji.urut;
+	if (!kolom) return baris;
+	return [...baris].sort((a, b) => {
+		const x = nilai(a, kolom), y = nilai(b, kolom);
+		if (x == null || y == null) return (x == null) - (y == null);
+		return naik ? x - y : y - x;
+	});
+}
+
 function tabel(page) {
 	const s = page.uji;
-	if (!s.urut) return;
-	const nrpBenar = angka(s.nrp.value);
-	const prodBenar = prodDari(s.prod.value);
+	if (!s.urutModel) return;
 	const isi = [];
+	const benarDi = (i) => ({ nrp: angka(s.jawab[i]?.nrp), prod: prodDari(s.jawab[i]?.prod) });
+	const adaJawaban = s.jawab.some((j) => angka(j.nrp) || prodDari(j.prod));
+	const n = s.uji.length;
 
-	// summary per model: over the photos it answered
+	// summary per model, over the photos it answered
+	const ringkas = s.urutModel.map((m) => {
+		const semua = s.uji.map((_, i) => [i, s.hasil[`${i}|${m}`]]).filter(([, h]) => h);
+		const ok = semua.filter(([, h]) => h.ok);
+		const waktu = semua.filter(([, h]) => h.detik != null).map(([, h]) => h.detik);
+		return {
+			m,
+			semua: semua.length,
+			gagal: semua.length - ok.length,
+			nrp: ok.filter(([i, h]) => benarDi(i).nrp && angka(h.nrp) === benarDi(i).nrp).length,
+			prod: ok.filter(([i, h]) => benarDi(i).prod && prodHasil(h) === benarDi(i).prod).length,
+			lolos: ok.filter(([, h]) => h.nrp && h.prod).length,
+			waktu: waktu.length ? waktu.reduce((a, x) => a + x, 0) / waktu.length : null,
+			biaya: ok.reduce((a, [, h]) => a + (h.biaya || 0), 0),
+		};
+	});
+	// a model with no answer yet, or only failures, has nothing to rank by: last, like a failed call per photo
+	const nilaiRingkas = (r, k) => {
+		if (r.semua === r.gagal) return null;
+		return k === "format" ? r.lolos / (r.semua - r.gagal) : k === "waktu" ? r.waktu : k === "biaya" ? r.biaya : null;
+	};
 	const ring = el("table");
 	const kr = el("tr");
-	for (const h of ["Model", "Selesai", "NRP benar", "Tanggal benar", "Lolos format", "Rata-rata waktu", "Biaya"]) kr.append(el("th", null, h));
+	kr.append(
+		kepala(page, "Model"), kepala(page, "Selesai"), kepala(page, "NRP benar"), kepala(page, "Tanggal benar"),
+		kepala(page, "Lolos format", "format"), kepala(page, "Rata-rata waktu", "waktu"), kepala(page, "Biaya", "biaya"),
+	);
 	ring.append(kr);
 	let total = 0;
-	for (const m of s.urut) {
-		const semua = s.uji.map((_, i) => s.hasil[`${i}|${m}`]).filter(Boolean);
-		const ok = semua.filter((h) => h.ok);
-		const biaya = ok.reduce((a, h) => a + (h.biaya || 0), 0);
-		total += biaya;
-		const waktu = semua.filter((h) => h.detik != null);
+	for (const r of urutkan(page, ringkas, nilaiRingkas)) {
+		total += r.biaya;
 		const tr = el("tr");
+		const pil = s.model[r.m]?.tingkat;
+		const nama = el("td");
+		nama.append(el("span", null, r.m + " "));
+		if (pil) nama.append(el("span", "indicator-pill " + WARNA[pil], pil));
 		tr.append(
-			el("td", null, m),
-			el("td", "angka", `${semua.length}/${s.uji.length}` + (semua.length - ok.length ? ` (${semua.length - ok.length} gagal)` : "")),
-			el("td", "angka", nrpBenar ? `${ok.filter((h) => angka(h.nrp) === nrpBenar).length}/${s.uji.length}` : "-"),
-			el("td", "angka", prodBenar ? `${ok.filter((h) => prodHasil(h) === prodBenar).length}/${s.uji.length}` : "-"),
-			el("td", "angka", `${ok.filter((h) => h.nrp && h.prod).length}/${s.uji.length}`),
-			el("td", "angka", waktu.length ? (waktu.reduce((a, h) => a + h.detik, 0) / waktu.length).toFixed(1) + " dtk" : "-"),
-			el("td", "angka", "US$ " + biaya.toFixed(4)),
+			nama,
+			el("td", "angka", `${r.semua}/${n}` + (r.gagal ? ` (${r.gagal} gagal)` : "")),
+			el("td", "angka", adaJawaban ? `${r.nrp}/${n}` : "-"),
+			el("td", "angka", adaJawaban ? `${r.prod}/${n}` : "-"),
+			el("td", "angka", `${r.lolos}/${n}`),
+			el("td", "angka", r.waktu != null ? r.waktu.toFixed(1) + " dtk" : "-"),
+			el("td", "angka", usd(r.biaya)),
 		);
 		ring.append(tr);
 	}
 	const kaki = el("tr");
 	const td = el("td", "ket", "Total");
 	td.colSpan = 6;
-	kaki.append(td, el("td", "angka", "US$ " + total.toFixed(4)));
+	kaki.append(td, el("td", "angka", usd(total)));
 	ring.append(kaki);
-	isi.push(el("h5", null, "Ringkasan per model"), ring, el("p", "ket",
-		"Lolos format: NRP 3-3-6 dan bulan-tahun produksi terbaca tanpa ?, jadi di lini bacaan itu langsung dipakai. Selain itu di lini fotonya diteruskan ke grup Telegram."));
 
-	// one table per photo
+	const jumlah = s.urutModel.length * n;
+	const masuk = Object.keys(s.hasil).length;
+	if (s.sibuk) isi.push(el("div", "jalan", `Sedang membaca: ${masuk} dari ${jumlah} panggilan selesai. Tombol Baca aktif lagi setelah semua selesai.`));
+	isi.push(el("h5", null, "Ringkasan per model"), ring, el("p", "ket",
+		"Lolos format: NRP 3-3-6 dan bulan-tahun produksi terbaca tanpa ?, jadi di lini bacaan itu langsung dipakai. Selain itu di lini fotonya diteruskan ke grup Telegram. Klik judul Lolos format, Waktu atau Biaya untuk mengurutkan."));
+
+	// one table per photo, sorted the same way
+	const nilaiFoto = (h, k) => {
+		if (!h?.ok) return null;
+		return k === "format" ? (h.nrp && h.prod ? 1 : 0) : k === "waktu" ? h.detik : k === "biaya" ? h.biaya || 0 : null;
+	};
 	s.uji.forEach((src, i) => {
+		const benar = benarDi(i);
 		const blok = el("div", "foto");
 		blok.append(el("h5", null, `Foto ${i + 1}${s.namaUji[i] ? ": " + s.namaUji[i] : ""}`));
 		const img = el("img", "gambar");
 		img.src = src; // the server's re-encoded data:image/jpeg URI
 		blok.append(img);
 		const t = el("table");
-		const kepala = el("tr");
-		for (const h of ["Model", "NRP", "Tanggal produksi", "Format", "Waktu", "Biaya"]) kepala.append(el("th", null, h));
-		t.append(kepala);
-		for (const m of s.urut) {
-			const h = s.hasil[`${i}|${m}`];
+		const kp = el("tr");
+		kp.append(
+			kepala(page, "Model"), kepala(page, "NRP"), kepala(page, "Tanggal produksi"),
+			kepala(page, "Format", "format"), kepala(page, "Waktu", "waktu"), kepala(page, "Biaya", "biaya"),
+		);
+		t.append(kp);
+		const baris = s.urutModel.map((m) => ({ m, h: s.hasil[`${i}|${m}`] }));
+		for (const { m, h } of urutkan(page, baris, (b, k) => nilaiFoto(b.h, k))) {
 			const tr = el("tr");
 			tr.append(el("td", null, m));
 			if (!h) {
@@ -267,11 +382,11 @@ function tabel(page) {
 				tr.append(c, el("td", "angka", h.detik != null ? h.detik + " dtk" : "-"), el("td", "angka", "-"));
 			} else {
 				tr.append(
-					sel(h.no_seri, nrpBenar, angka(h.nrp) === nrpBenar),
-					sel(h.produksi, prodBenar, prodHasil(h) === prodBenar),
+					sel(h.no_seri, benar.nrp, angka(h.nrp) === benar.nrp),
+					sel(h.produksi, benar.prod, prodHasil(h) === benar.prod),
 					el("td", h.nrp && h.prod ? "ok" : "salah", h.nrp && h.prod ? "Lolos" : "Ragu: ke grup"),
 					el("td", "angka", h.detik + " dtk"),
-					el("td", "angka", "US$ " + (h.biaya || 0).toFixed(4)),
+					el("td", "angka", usd(h.biaya)),
 				);
 			}
 			t.append(tr);
@@ -282,21 +397,36 @@ function tabel(page) {
 	s.tabel.replaceChildren(...isi);
 }
 
+function sibuk(page, ya) {
+	page.uji.sibuk = ya;
+	page.btn_primary?.prop("disabled", ya);
+	page.btn_primary?.text(ya ? "Membaca…" : "Baca");
+}
+
 async function baca(page) {
 	const s = page.uji;
+	if (s.sibuk) return;
 	galat(page, "");
 	if (!s.gambar.length) return galat(page, "Pilih gambar dulu.");
 	if (!s.pilih.size) return galat(page, "Centang minimal satu model.");
 	clearInterval(s.jam);
-	page.btn_primary?.prop("disabled", true);
+	sibuk(page, true);
 	try {
 		const r = await panggil("uji", { gambar: JSON.stringify(s.gambar), model: JSON.stringify([...s.pilih]), tumpuk: s.tumpuk.checked ? 1 : 0 }, "POST");
-		if (!r?.ok) return galat(page, r?.pesan || "Tidak berhasil.");
-		s.urut = [...s.pilih];
+		if (!r?.ok) {
+			sibuk(page, false);
+			return galat(page, r?.pesan || "Tidak berhasil.");
+		}
+		s.urutModel = [...s.pilih];
 		s.uji = r.gambar;
 		s.namaUji = [...s.nama];
 		s.hasil = r.hasil || {};
 		s.habis = false;
+		const selesai = () => {
+			clearInterval(s.jam);
+			sibuk(page, false);
+		};
+		if (Object.keys(s.hasil).length === s.urutModel.length * s.uji.length) selesai(); // every model without a key
 		tabel(page);
 		const mulai = Date.now();
 		const tanya = async () => {
@@ -304,31 +434,33 @@ async function baca(page) {
 			try {
 				const h = await panggil("hasil", { id: r.id }, "GET");
 				if (!h?.ok) {
-					clearInterval(s.jam);
+					selesai();
 					return galat(page, h?.pesan || "Hasil tidak bisa dimuat.");
 				}
 				s.hasil = h.hasil;
-				if (h.selesai) clearInterval(s.jam);
+				if (h.selesai) selesai();
 			} catch (t) {
 				galat(page, t);
 			}
 			if (Date.now() - mulai > TUNGGU_DETIK * 1000) {
-				clearInterval(s.jam);
 				s.habis = true;
+				selesai();
 			}
 			tabel(page);
 		};
 		s.jam = setInterval(tanya, 2000);
 	} catch (t) {
+		sibuk(page, false);
 		galat(page, t);
-	} finally {
-		page.btn_primary?.prop("disabled", false);
 	}
 }
 
 frappe.pages["uji-model"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({ parent: wrapper, title: "Uji Model", single_column: true });
-	page.set_primary_action("Baca", () => baca(page));
+	// no promise back: Frappe's set_action re-enables the button when it resolves, before the job's polling ends
+	page.set_primary_action("Baca", () => {
+		baca(page);
+	});
 	wrapper.uji_page = page;
 	bangun(page);
 };

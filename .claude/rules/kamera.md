@@ -123,9 +123,17 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   URL: `bpt.baca_manual.dengar --kwargs "{'menit': 10}"` pulls the group's updates instead (and ticks `putaran`: reminders and the deadline).
 - Choosing the model: Developer > Kamera > **Uji Model** (`bpt/uji_model.py`, page `uji-model`, Abel 2026-11-19).
   Upload 1 to 10 panoramas (`MAKS_GAMBAR`), tick up to 6 of the Select's models (`uji_model.model_pilihan`; a model
-  whose provider has no key is greyed out), optionally type the right NRP and date (one for all photos); each photo
-  gets a table of each model's read, format Lolos/Ragu (what the line would do), time and cost, and a summary per model
-  counts right NRPs and dates, Lolos, average time and cost. It calls `_claude(gambar, model, kunci)`, the line's
+  whose provider has no key is greyed out), optionally type each photo's right NRP and date ("Salin ke semua foto"
+  copies the first); each photo gets a table of each model's read, format Lolos/Ragu (what the line would do), time and
+  cost, and a summary per model counts right NRPs and dates, Lolos, average time and cost. Format, Waktu and Biaya sort
+  low to high and back (a call still reading or failed, and a model with no successful answer, stays last). Each model card shows its price per photo and a
+  tag (`uji_model.PERKIRAAN`, measured on demo-bpt 2026-11-19, a guide not a bill; `tingkat`: Mahal from US$ 0.02, red,
+  Sedang from 0.005, orange, else Murah, green), and the line under the cards gives the calls and their estimated cost
+  before Baca, naming any Mahal model ticked; a new model in Setelan Kamera's Select needs its row in `PERKIRAAN`
+  (`_check`). While the job runs a progress line ("N dari M panggilan") shows the P mark and Baca is disabled until
+  every call is in or the wait ends (the Baca action returns no promise: Frappe's `set_action` re-enables the button
+  when one resolves). A job the worker killed (out of memory: it was at the queue container's old 140 MiB, now `BPT_MEM_QUEUE` 500m; job id
+  `uji_model:<id>`) answers its missing calls "Job berhenti…" at the next poll (`_job_mati`). It calls `_claude(gambar, model, kunci)`, the line's
   prompt, keys and stacking. One background job per test on the `long` queue (`WAKTU_JOB` 20 min) runs the calls 6 at
   a time in threads (`PARALEL`; keys resolved first, threads touch no frappe.local), storing each answer as it comes;
   the page polls `hasil`. On the demo's single worker a big test holds it for minutes, delaying the camera's own jobs:

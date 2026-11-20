@@ -7,7 +7,7 @@ containers. Server facts: `docs/deploy-prep.md`, Target server. The plan:
 
 | File | What |
 |---|---|
-| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.5 GB (always-on; backend 450m after the load test, mariadb 600m since 2026-11-18). On a laptop `make setup` / `make up` run the same file plus `tools/compose.lokal.yml` (local only, never on the droplet) as project `bpt-local` with a locally built image (README.md, Make commands). |
+| `docker-compose.yml` | `/home/deploy/bpt/docker-compose.yml`: bpt's own stack on `127.0.0.1:8090`, capped at about 1.9 GB (always-on; backend 450m after the load test, mariadb 600m since 2026-11-18, queue 500m since 2026-11-20). On a laptop `make setup` / `make up` run the same file plus `tools/compose.lokal.yml` (local only, never on the droplet) as project `bpt-local` with a locally built image (README.md, Make commands). |
 | `nginx-bpt.sh` | Run with sudo: bpt's whole nginx part (the replication gate and the hardened demo-bpt vhost) in one managed region of `smagri.conf` plus `/etc/nginx/bpt/`; every change tested, restored on failure. Gerbang replikasi (P4), below. |
 | `nginx_bpt.py` | The `smagri.conf` editor `nginx-bpt.sh` calls: replaces only bpt's blocks and proves sawit's bytes are unchanged (`python3 nginx_bpt.py periksa`). |
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
@@ -68,7 +68,8 @@ System Manager), with Tes kirim ke grup and Pasang webhook buttons; from v0.0.41
 are on Developer > Kunci API (or `set-config`); the webhook secret is made by `baca_manual`, never typed. From v0.0.43
 Developer > Kamera > Uji Model runs up to 10 panoramas through the ticked models: real calls, each one costs (an
 OpenRouter model spends its credit), and a big test holds the stack's one worker for minutes, delaying the camera's
-jobs: run it off the line's busy hours.
+jobs: run it off the line's busy hours. From v0.0.45 each model card shows a price tag (Mahal, Sedang, Murah) and the
+page an estimated cost before Baca (a guide, `uji_model.PERKIRAAN`).
 It needs the scheduler (every minute): while a read is held, job `jaga` holds the one worker up to ~55 s a minute for
 the 10 s reminders, so with Retest Demo on as well add a second worker on `default` or the photo reaches the group late.
 The voice streams: every nginx in front of the bench must keep the default `proxy_buffering` behaviour (it honours the
@@ -222,6 +223,7 @@ BPT_MEM_BACKEND=1200m      # 3 workers held 320 MB in the load test; a PDF adds 
 BPT_CPU_MARIADB=2.0
 BPT_INNODB_BUFFER=1G       # Jejak Proses Tabung alone is ~600 MB at 150k retests
 BPT_MEM_MARIADB=1600m      # buffer pool plus ~500 MB
+BPT_MEM_QUEUE=500m         # the default; Uji Model's job was killed out of memory at 140m (2026-11-20)
 ```
 
 Then `docker compose up -d` (recreates backend and mariadb). Unset, every value stays as above. Load test 2026-11-19
