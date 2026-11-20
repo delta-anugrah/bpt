@@ -32,6 +32,24 @@ PARALEL = 6  # model calls at once inside the job
 WAKTU_JOB = 1200  # s: 60 calls, 6 at a time, up to 60 s each, and a margin
 PANGGILAN_PER_JAM = 300  # model calls per user an hour: rate_limit keys on an IP a proxy may let the client pick
 KUNCI_CACHE = "bpt_uji_model:"
+# USD per photo read, measured on demo-bpt 2026-11-19 (3 sample panoramas, stacked; opus from HARGA, 2x sonnet). A
+# guide for the page's price tags and the estimate before Baca, not a bill: thinking length varies per photo.
+PERKIRAAN = {
+	"claude-sonnet-5-5": 0.006,
+	"claude-opus-5-5": 0.012,
+	"claude-haiku-5-5": 0.0005,
+	"openai/gpt-5.5": 0.026,
+	"google/gemini-3.1-pro-preview": 0.032,
+	"qwen/qwen4-max": 0.0032,
+}
+MAHAL, SEDANG = 0.02, 0.005  # USD per photo: from these up a model is tagged Mahal (red) / Sedang (orange)
+
+
+def tingkat(usd: float | None) -> str:
+	"""The page's price tag: Mahal, Sedang, Murah, or "" for a model with no estimate yet."""
+	if usd is None:
+		return ""
+	return "Mahal" if usd >= MAHAL else "Sedang" if usd >= SEDANG else "Murah"
 
 
 def model_pilihan() -> list[str]:
@@ -59,6 +77,8 @@ def daftar() -> dict:
 				"model": m,
 				"penyedia": "OpenRouter" if baca_manual._lewat_or(m) else "Anthropic",
 				"kunci": bool(baca_manual._kunci(m)),
+				"perkiraan": PERKIRAAN.get(m),
+				"tingkat": tingkat(PERKIRAAN.get(m)),
 			}
 			for m in model_pilihan()
 		],
@@ -288,6 +308,9 @@ def _check():
 		assert kartu["claude-sonnet-5-5"]["kunci"] and kartu["claude-sonnet-5-5"]["penyedia"] == "Anthropic"
 		assert not kartu["openai/gpt-5.5"]["kunci"] and kartu["openai/gpt-5.5"]["penyedia"] == "OpenRouter"
 		assert "kunci-uji" not in frappe.as_json(d), "a key reached the page"
+		assert set(PERKIRAAN) == set(pilihan), ("every Setelan Kamera model needs its price in PERKIRAAN", pilihan)
+		assert kartu["google/gemini-3.1-pro-preview"]["tingkat"] == "Mahal" and kartu["claude-haiku-5-5"]["tingkat"] == "Murah"
+		assert kartu["claude-sonnet-5-5"]["tingkat"] == "Sedang" and tingkat(None) == ""
 
 		def gb(ukuran=(4000, 100), fmt="PNG", warna=(120, 160, 40)):
 			b = io.BytesIO()

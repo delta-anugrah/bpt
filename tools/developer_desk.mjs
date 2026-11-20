@@ -136,6 +136,7 @@ try {
     await page.waitForSelector(akar + ' .bpt-uji .pilih', {timeout: 15000}).catch(() => fails.push('Uji Model: no models'));
     const jumlah = Number(py('from bpt import uji_model\nprint(len(uji_model.model_pilihan()))'));
     check(await page.locator(akar + ' .bpt-uji .pilih').count() === jumlah, `Uji Model: not ${jumlah} models`);
+    check(await page.locator(akar + ' .bpt-uji .pilih .indicator-pill').count() === jumlah, 'Uji Model: a model without its price tag');
     const kirim = [];
     page.on('request', r => /uji_model\.uji/.test(r.url()) && kirim.push(r.url()));
     await page.locator(akar + ' .page-actions button:has-text("Baca")').click();
