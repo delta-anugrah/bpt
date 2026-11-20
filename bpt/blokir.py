@@ -844,6 +844,8 @@ def _check(kosong=False):
 		return "buka: nothing blocked"
 	assert frappe.db.get_value("DocType", "Sales Invoice", "restrict_to_domain") == DOMAIN
 	assert frappe.db.get_value("Report", "General Ledger", "disabled") == 1
+	antre = frappe.get_all("Report", filters={"module": "BPT", "prepared_report": 1}, pluck="name")
+	assert not antre, f"{antre} became prepared reports (a run took over 15 s): run migrate (setup.ensure_setup resets them)"
 	assert not frappe.db.exists("Has Domain", {"parent": "Domain Settings", "domain": DOMAIN})
 	_cek_peran()
 	assert not frappe.get_all("Web Form", filters={"doc_type": ("in", b["doctype"]), "published": 1})

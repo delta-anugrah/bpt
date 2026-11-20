@@ -566,6 +566,9 @@ def ensure_setup():
 	alokasi.baca_saja_cloud()  # on the cloud the figures are the copy's, read-only (§6.6)
 	blokir.rapikan_form()
 	blokir.terapkan()
+	# Frappe turns a script report into a queued "prepared report" after one run over 15 s (Report.execute_script_report,
+	# disable_prepared_report doesn't stop it); our screens, peran._check and the Asisten read `result` at once
+	frappe.db.set_value("Report", {"module": "BPT", "prepared_report": 1}, "prepared_report", 0, update_modified=False)
 	_ensure_brand()
 	_login_demo()
 	peran.sinkron()
