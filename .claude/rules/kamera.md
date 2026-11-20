@@ -132,7 +132,7 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   before Baca, naming any Mahal model ticked; a new model in Setelan Kamera's Select needs its row in `PERKIRAAN`
   (`_check`). While the job runs a progress line ("N dari M panggilan") shows the P mark and Baca is disabled until
   every call is in or the wait ends (the Baca action returns no promise: Frappe's `set_action` re-enables the button
-  when one resolves). A job the worker killed (out of memory: the demo's queue container has 140 MiB, job id
+  when one resolves). A job the worker killed (out of memory: it was at the queue container's old 140 MiB, now `BPT_MEM_QUEUE` 500m; job id
   `uji_model:<id>`) answers its missing calls "Job berhenti…" at the next poll (`_job_mati`). It calls `_claude(gambar, model, kunci)`, the line's
   prompt, keys and stacking. One background job per test on the `long` queue (`WAKTU_JOB` 20 min) runs the calls 6 at
   a time in threads (`PARALEL`; keys resolved first, threads touch no frappe.local), storing each answer as it comes;
