@@ -68,8 +68,9 @@ System Manager), with Tes kirim ke grup and Pasang webhook buttons; from v0.0.41
 are on Developer > Kunci API (or `set-config`); the webhook secret is made by `baca_manual`, never typed. From v0.0.43
 Developer > Kamera > Uji Model runs up to 10 panoramas through the ticked models: real calls, each one costs (an
 OpenRouter model spends its credit), and a big test holds the stack's one worker for minutes, delaying the camera's
-jobs: run it off the line's busy hours. From v0.0.45 each model card shows a price tag (Mahal, Sedang, Murah) and the
-page an estimated cost before Baca (a guide, `uji_model.PERKIRAAN`).
+jobs: run it off the line's busy hours. From v0.0.46 each model card shows a price tag (Mahal, Sedang, Murah) and the
+page an estimated cost before Baca (a guide, `uji_model.PERKIRAAN`); the queue container's cap is 500m (`BPT_MEM_QUEUE`; at
+140m the test's job was killed), so copy the repo's `docker-compose.yml` to the server with this version.
 It needs the scheduler (every minute): while a read is held, job `jaga` holds the one worker up to ~55 s a minute for
 the 10 s reminders, so with Retest Demo on as well add a second worker on `default` or the photo reaches the group late.
 The voice streams: every nginx in front of the bench must keep the default `proxy_buffering` behaviour (it honours the
