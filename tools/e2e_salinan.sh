@@ -1321,15 +1321,15 @@ const tanpaDialog = async (page, layar, boleh = []) => {
   if (page.galat.length) gagal(`JS errors on ${layar}: ` + page.galat.join(' | ').slice(0, 300));
 };
 const modal = (page, judul) => page.locator('.modal.show').filter({has: page.locator('.modal-title', {hasText: judul})});
-// the Bengkel page as the developer; resolves to the table row of this check's bengkel (or null)
+// the Bengkel page as the developer; resolves to the card of this check's bengkel (or null)
 const bukaBengkel = async (page) => {
   await page.goto(page.base + '/desk/bengkel');
-  await page.locator('.bpt-bengkel .tabel table, .bpt-bengkel .tabel .pesan:not(:has-text("Memuat"))').first().waitFor({state: 'visible', timeout: 60000});
+  await page.locator('.bpt-bengkel .daftar .kisi, .bpt-bengkel .daftar .pesan:not(:has-text("Memuat"))').first().waitFor({state: 'visible', timeout: 60000});
   await page.waitForTimeout(1000);
   const galat = (await page.locator('.bpt-bengkel .galat').textContent()).trim();
   if (galat) gagal('the Bengkel page shows an error: ' + galat);
   await tanpaDialog(page, '/desk/bengkel');
-  const baris = page.locator('.bpt-bengkel tbody tr').filter({hasText: keadaan.company});
+  const baris = page.locator('.bpt-bengkel .kartu').filter({hasText: keadaan.company});
   return (await baris.count()) ? baris.first() : null;
 };
 JS
@@ -1574,8 +1574,8 @@ try {
   console.log('aktifkan(0):', r.status());
   if (r.status() !== 200) gagal('aktifkan answered ' + r.status());
   await dev.waitForTimeout(1500);
-  baris = dev.locator('.bpt-bengkel tbody tr').filter({hasText: keadaan.company}).first();
-  const lencana = (await baris.locator('.lencana').textContent().catch(() => '')).trim();
+  baris = dev.locator('.bpt-bengkel .kartu').filter({hasText: keadaan.company}).first();
+  const lencana = (await baris.locator('.chip.mati').textContent().catch(() => '')).trim();
   console.log('row badge:', JSON.stringify(lencana), 'Aktifkan button:', await baris.locator('button[data-a="aktifkan"]').count());
   if (lencana !== 'Nonaktif' || !(await baris.locator('button[data-a="aktifkan"]').count())) gagal('the row is not marked Nonaktif');
   await tanpaDialog(dev, '/desk/bengkel after Nonaktifkan');

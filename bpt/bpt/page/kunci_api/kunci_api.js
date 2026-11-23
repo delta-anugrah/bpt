@@ -52,8 +52,10 @@ const CSS = `
 .bpt-kunci .judul{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bpt-kunci .ket{color:var(--text-muted);font-size:var(--text-sm);margin-top:4px}
 .bpt-kunci .aksi{display:flex;flex-direction:column;align-items:flex-end;gap:6px;white-space:nowrap}
-.bpt-kunci .hapus{font-size:var(--text-xs);color:var(--text-muted);cursor:pointer;background:none;border:0;padding:0}
-.bpt-kunci .hapus:hover{color:var(--red-600);text-decoration:underline}
+.bpt-kunci .btn-default{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500}
+.bpt-kunci .btn-default:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}
+.bpt-kunci .hapus{font-size:var(--text-xs);color:var(--red-600,#dc2626);cursor:pointer;background:var(--card-bg);border:1px solid var(--red-200,#fecaca);border-radius:var(--border-radius-sm,6px);padding:2px 8px}
+.bpt-kunci .hapus:hover{background:var(--red-50,#fef2f2);border-color:var(--red-400,#f87171)}
 .bpt-kunci .tombol{display:flex;gap:6px}
 .bpt-kunci .hasil{font-size:var(--text-sm);margin-top:6px}
 .bpt-kunci .hasil.ok{color:var(--green-600)}

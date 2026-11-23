@@ -173,7 +173,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `sidik_lama_sampai` (certificate fingerprint, the previous one valid for a grace window), `sertifikat_sampai`, and
   what `lapor` stores: `terakhir_lapor`, `antrian`, `tertua`, `karantina`, `karantina_dialarm`, `versi_agen`; every
   field `no_copy`. Identity is made in the cloud (the PC's key never leaves it). The only permission row is System
-  Manager read; a row changes only through `bpt.perangkat` (tambah, aktivasi, lapor, perpanjang, cabut), which set
+  Manager read; a row changes only through `bpt.perangkat` (tambah, aktivasi, lapor, perpanjang, cabut; each calls `kabar` right after its write), which set
   `frappe.flags.bpt_perangkat`: the controller's `validate` and `on_trash` refuse every other insert, save or
   delete, Administrator included ("Perangkat Lokasi hanya diubah oleh sistem.", the Status Replikasi pattern). Not
   replicated: not in `skema.REPLIKA` or `ANAK` (`skema.kolom` refuses it), the copy holds the DocType empty and never
@@ -257,6 +257,11 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     new random key and secret (never returned), its `bpt_nonaktif_bengkel` mark cleared (`bengkel.aktifkan(1)` must not
     bring it back) and its sessions ended; every device method then answers `perangkat:status`. nginx's CRL is the
     permanent cut at TLS.
+  - **`kabar(nama)`** (Abel 2026-11-23, rehearsal snag 15): Frappe's `list_update` `{"doctype": "Perangkat Lokasi",
+    "name": nama}` on that DocType's room, after commit, from `tambah`, `_aktivasi`, `_lapor`, `perpanjang` and `cabut`;
+    the row name only. Only a user who reads Perangkat Lokasi (System Manager) joins the room; the Bengkel page and the
+    PC list refresh from it (`bengkel.md`, Live refresh). Load: one event a minute per PC (600 PCs about 10 a second);
+    the page refetches at most every 3 s. Check: `_check_umur` asserts lapor's event.
   - **`METODE_PERAN`** (`perangkat.py`): role to the methods its token may call (PC BPT: `lapor`, `perpanjang`;
     Gate SPBE: `spbe.kirim`, `lapor`, `perpanjang`). `auth._saring_pc` and `perangkat.pengguna_pc` read it; an account
     must hold exactly one of the two roles (both is `pc:peran`).
@@ -346,7 +351,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   demo droplet is tunggal; `isi_uji` and `isi_demo` keep `_jaga_uji`), `tools/spbe_tiruan.py` (`tools.md`); e2e check 11 runs the whole path on two sites.
 - **SPBE DocTypes** (Phase 4, all replicated, read by System Manager, Pertamina and Pertamina MOR, its MOR's:
   `peran.kondisi_spbe`/`kondisi_data_spbe`/`boleh_spbe`, `peran.md`): **SPBE** (named by `kode`, with `mor`; `kode`,
-  `nama_spbe` and `kota` refuse HTML characters, `utils.NAMA_FIELD`/`TEKS_FIELD`; our team creates the rows in Desk), and per
+  `nama_spbe` and `kota` refuse HTML characters, `utils.NAMA_FIELD`/`TEKS_FIELD`; our team creates the rows in Desk or with Daftar SPBE on the Bengkel page), and per
   SPBE, named by the PC's `data.id`: **Perusahaan SPBE**, **Kendaraan SPBE**, **Awak SPBE** (no longer filled), **Dokumen SPBE**,
   **Kunjungan SPBE** (`driver_name`, label Pengemudi; child **Langkah Kunjungan**, bongkar and qc rows, no longer filled),
   **Transaksi SPBE** (no longer filled), **Override SPBE**; since 2026-11-17 old rows of the three stay and replicate. Each data row keeps `seq`
@@ -721,7 +726,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (`setup.pasang_situs(contoh=False)`: Company, gudang, Plant Floor, its layout's Workstations (19 by default), logged by their doc_events), its
   one owner and its PCs from Desk; mode exactly sumber, every method behind `_jaga`. What touches this file: the
   owner's temporary password may be typed (`akun.beri_sandi_sementara(email, pwd)`, `akun.sandi_lemah`'s rule, never
-  logged); a PC is added by `perangkat.tambah` (a one-time activation code and QR, shown once, valid 30 minutes; the
+  logged); the page is one card per bengkel and per SPBE, registers an SPBE (Daftar SPBE, `frappe.client.insert`) and
+  refreshes live from `perangkat.kabar`; a PC is added by `perangkat.tambah` (a one-time activation code and QR, shown once, valid 30 minutes; the
   PC makes its own account and key at `aktivasi`) and cut by `perangkat.cabut`; there is no key rotation on the cloud
   (`ganti_kunci` and the key-only machine helpers are gone): a replacement is Cabut plus a new PC;
   `aktifkan(company, aktif)` sets `Plant Floor.bpt_nonaktif`

@@ -124,8 +124,10 @@ try {
 
   // cloud: the Bengkel page's PC SPBE section and dialog (extra 9)
   page = await open('cloud.localhost', 'Administrator', '/desk/bengkel');
-  await page.waitForSelector('.spbe [data-a="pcspbe"]', {timeout: 30000});
-  await page.click('.spbe [data-a="pcspbe"]');
+  await page.waitForSelector('[data-tab="spbe"]', {timeout: 30000});
+  await page.click('[data-tab="spbe"]');  // Bengkel and SPBE are tabs since 2026-11-23
+  await page.waitForSelector('.bagian [data-a="pcspbe"]', {timeout: 30000});
+  await page.click('.bagian [data-a="pcspbe"]');
   const dlg = '.modal.show [data-fieldname="lokasi"]';
   await page.waitForSelector(dlg, {timeout: 10000}).catch(() => fails.push('Tambah PC SPBE: no SPBE field'));
   check(await page.isVisible(dlg), 'Tambah PC SPBE: the SPBE field is hidden');
@@ -136,6 +138,8 @@ try {
     await page.waitForTimeout(500);
   };
   await tutupDialog();
+  await page.click('[data-tab="bengkel"]');
+  await page.waitForTimeout(300);
   const pc = await page.$('[data-a="pc"]');
   if (pc) {
     await pc.click();
