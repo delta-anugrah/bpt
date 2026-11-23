@@ -25,34 +25,87 @@ const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "belum pernah");
 const jam = (s) => String(s ?? "").slice(11, 16); // "YYYY-MM-DD HH:MM:SS" -> "HH:MM"
 const tanggal = (s) => (s ? frappe.datetime.str_to_user(String(s).slice(0, 10), false, true) : "");
 const POLA_QR = /^[A-Za-z0-9+/=]+$/; // a base64 SVG: nothing else goes into the img's src
+const MENIT_BASI = 5; // perangkat.MENIT_BASI: an Aktif PC silent this long is stale (the alarm's rule)
+const POLA_KODE_SPBE = /^[A-Z0-9][A-Z0-9-]{1,19}$/; // a SPBE's kode ends up in its PC's e-mail (akun_pc._slug)
+// "YYYY-MM-DD HH:MM:SS" in the system's zone -> minutes ago (both sides in the system's zone, so they compare)
+const menitLalu = (s) => (s ? moment(frappe.datetime.system_datetime()).diff(moment(String(s).slice(0, 19)), "minutes") : null);
+function lalu(s) {
+	const m = menitLalu(s);
+	if (m === null) return "belum pernah";
+	if (m < 1) return "baru saja";
+	if (m < 60) return `${m} menit lalu`;
+	if (m < 24 * 60) return `${Math.floor(m / 60)} jam lalu`;
+	return waktu(s);
+}
+// a PC that never reported yet is just activated (its agent's first lapor follows): yellow, not stale; one that
+// stays silent is the server's alarm (`perangkat.alarm` judges it by the row's `modified`, which `daftar` doesn't send)
+const basi = (p) => p.status === "Aktif" && !!p.terakhir_lapor && menitLalu(p.terakhir_lapor) >= MENIT_BASI;
 
+// Layout (Abel 2026-11-23, "rapihin, numpuk-numpuk"): a row of counts, a search box, then one card per bengkel and
+// one per SPBE, each with its PCs as their own rows and its actions in the card's footer.
 const CSS = `
-.bpt-bengkel{padding:0 15px 24px}
-.bpt-bengkel .galat{color:var(--red-600);margin:8px 0;min-height:1.2em}
-.bpt-bengkel .peringatan{background:var(--yellow-50, #fffbeb);color:var(--yellow-800, #92400e);border:1px solid var(--yellow-200, #fde68a);border-radius:var(--border-radius);padding:8px 12px;margin:8px 0}
-.bpt-bengkel table{width:100%;background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg)}
-.bpt-bengkel th,.bpt-bengkel td{padding:8px 12px;border-bottom:1px solid var(--border-color);vertical-align:top}
-.bpt-bengkel th{color:var(--text-muted);font-weight:500;font-size:var(--text-sm)}
-.bpt-bengkel td.aksi{white-space:nowrap;text-align:right}
-.bpt-bengkel td.aksi .btn{margin:0 0 4px 4px}
-.bpt-bengkel tr.mati td:not(.aksi){opacity:.55}
-.bpt-bengkel .pc{margin-bottom:6px}
+.bpt-bengkel{padding:4px 15px 32px;--bk-hijau:var(--green-600,#16a34a);--bk-kuning:var(--yellow-500,#eab308);--bk-merah:var(--red-500,#ef4444);--bk-abu:var(--gray-400,#9ca3af)}
+.bpt-bengkel .galat{color:var(--red-600);margin:4px 0}
+.bpt-bengkel .galat:empty{display:none}
+.bpt-bengkel .peringatan{background:var(--yellow-50,#fffbeb);color:var(--yellow-800,#92400e);border:1px solid var(--yellow-200,#fde68a);border-radius:var(--border-radius-md);padding:10px 14px;margin:8px 0}
+.bpt-bengkel .ringkas{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:8px 0 16px}
+.bpt-bengkel .angka{background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg);padding:12px 16px}
+.bpt-bengkel .angka .nilai{font-size:1.6rem;font-weight:600;line-height:1.2;color:var(--heading-color)}
+.bpt-bengkel .angka .label{color:var(--text-muted);font-size:var(--text-sm)}
+.bpt-bengkel .angka.awas .nilai{color:var(--bk-merah)}
+.bpt-bengkel .alat{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.bpt-bengkel .alat input{max-width:320px}
+.bpt-bengkel .alat .hidup{margin-left:auto;color:var(--text-muted);font-size:var(--text-xs);white-space:nowrap}
+.bpt-bengkel .tab-bengkel{display:flex;gap:4px;border-bottom:1px solid var(--border-color);margin:4px 0 14px}
+.bpt-bengkel .tab-bengkel button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 14px;font-weight:500;color:var(--text-muted);font-size:var(--text-md)}
+.bpt-bengkel .tab-bengkel button:hover{color:var(--text-color)}
+.bpt-bengkel .tab-bengkel button[aria-selected=true]{color:var(--heading-color);border-bottom-color:var(--primary,#2563eb)}
+.bpt-bengkel .tab-bengkel .jumlah{color:var(--text-muted);font-weight:400;margin-left:4px}
+.bpt-bengkel .bagian{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.bpt-bengkel .bagian .catatan{color:var(--text-muted);font-size:var(--text-sm);margin-right:auto}
+.bpt-bengkel .kisi{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px}
+.bpt-bengkel .kartu{background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg);display:flex;flex-direction:column}
+.bpt-bengkel .kartu.mati{opacity:.65}
+.bpt-bengkel .kepala{display:flex;gap:12px;align-items:flex-start;padding:14px 16px 10px}
+.bpt-bengkel .kepala .judul{font-weight:600;color:var(--heading-color);font-size:var(--text-md)}
+.bpt-bengkel .kepala .sub{color:var(--text-muted);font-size:var(--text-sm);margin-top:2px}
+.bpt-bengkel .kepala .kanan{margin-left:auto;text-align:right;flex-shrink:0}
+.bpt-bengkel .kepala .kanan label{display:block;color:var(--text-muted);font-size:var(--text-xs);margin:0 0 2px}
+.bpt-bengkel select.paket{width:auto;min-width:76px}
+.bpt-bengkel .info{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:0 16px 10px;font-size:var(--text-sm)}
+.bpt-bengkel .info dt{color:var(--text-muted);font-weight:400}
+.bpt-bengkel .info dd{margin:0;word-break:break-word}
+.bpt-bengkel .daftar-pc{border-top:1px solid var(--border-color);padding:8px 16px;flex:1}
+.bpt-bengkel .daftar-pc .kop{color:var(--text-muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.04em;margin:2px 0 6px}
+.bpt-bengkel .kosong{color:var(--text-muted);font-size:var(--text-sm);padding:2px 0 6px}
+.bpt-bengkel .pc{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px dashed var(--border-color)}
+.bpt-bengkel .pc:first-of-type{border-top:0}
 .bpt-bengkel .pc.dicabut{opacity:.55}
-.bpt-bengkel .pc .btn{margin-left:4px}
-.bpt-bengkel .spbe{margin-top:16px}
-.bpt-bengkel .spbe h5 .btn{margin-left:8px}
-.bpt-bengkel .chip{display:inline-block;padding:0 6px;border-radius:var(--border-radius-full, 999px);background:var(--yellow-100, #fef3c7);color:var(--yellow-800, #92400e);font-size:var(--text-xs);font-weight:500}
-.bpt-bengkel .chip.aktif{background:var(--green-100, #dcfce7);color:var(--green-800, #166534)}
-.bpt-bengkel .chip.dicabut{background:var(--gray-200, #e5e7eb);color:var(--gray-700, #374151)}
-.bpt-bengkel .lencana{display:inline-block;margin-left:6px;padding:0 6px;border-radius:var(--border-radius-full, 999px);background:var(--red-100, #fee2e2);color:var(--red-700, #b91c1c);font-size:var(--text-xs);font-weight:500}
-.bpt-bengkel .pesan{color:var(--text-muted);padding:40px 0;text-align:center}
-.bpt-bengkel select.paket{width:auto;min-width:72px}
+.bpt-bengkel .titik{width:9px;height:9px;border-radius:50%;margin-top:6px;flex-shrink:0;background:var(--bk-abu)}
+.bpt-bengkel .titik.hijau{background:var(--bk-hijau)}.bpt-bengkel .titik.kuning{background:var(--bk-kuning)}.bpt-bengkel .titik.merah{background:var(--bk-merah)}
+.bpt-bengkel .pc .isi{flex:1;min-width:0}
+.bpt-bengkel .pc .nama{font-weight:500}
+.bpt-bengkel .pc .rinci{color:var(--text-muted);font-size:var(--text-xs);margin-top:2px}
+.bpt-bengkel .pc .btn{flex-shrink:0}
+.bpt-bengkel .chip{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:var(--yellow-100,#fef3c7);color:var(--yellow-800,#92400e);font-size:var(--text-xs);font-weight:500;vertical-align:1px}
+.bpt-bengkel .chip.aktif{background:var(--green-100,#dcfce7);color:var(--green-800,#166534)}
+.bpt-bengkel .chip.basi{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
+.bpt-bengkel .chip.dicabut{background:var(--gray-200,#e5e7eb);color:var(--gray-700,#374151)}
+.bpt-bengkel .chip.mati{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
+.bpt-bengkel .kaki{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--border-color)}
+.bpt-bengkel .btn.tombol{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500}
+.bpt-bengkel .btn.tombol:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}
+.bpt-bengkel .btn.tombol.utama{background:var(--btn-primary,#171717);border-color:var(--btn-primary,#171717);color:var(--neutral,#fff)}
+.bpt-bengkel .btn.tombol.bahaya{margin-left:auto;color:var(--red-600,#dc2626);border-color:var(--red-200,#fecaca)}
+.bpt-bengkel .btn.tombol.bahaya-kecil{color:var(--red-600,#dc2626)}
+.bpt-bengkel .btn.tombol.bahaya:hover,.bpt-bengkel .btn.tombol.bahaya-kecil:hover{background:var(--red-50,#fef2f2);border-color:var(--red-400,#f87171)}
+.bpt-bengkel .pesan{color:var(--text-muted);padding:32px 0;text-align:center;background:var(--card-bg);border:1px dashed var(--border-color);border-radius:var(--border-radius-lg)}
+@media (max-width:767px){.bpt-bengkel .kisi{grid-template-columns:1fr}.bpt-bengkel .alat{flex-wrap:wrap}.bpt-bengkel .alat input{max-width:none}}
 .bpt-bengkel-dialog .bpt-salah{color:var(--red-600);font-size:var(--text-sm);margin-top:4px}
 .bpt-bengkel-dialog input[data-fieldname=singkatan],.bpt-bengkel-dialog input[data-fieldname=kode]{text-transform:uppercase}
 .bpt-rahasia .kop{font-weight:600;color:var(--red-600);margin-bottom:8px}
 .bpt-rahasia input{font-family:var(--font-stack-monospace, monospace)}
-.bpt-rahasia img.qr{display:block;width:200px;height:200px;margin:0 auto 12px}
-@media (max-width:767px){.bpt-bengkel{overflow-x:auto}}`;
+.bpt-rahasia img.qr{display:block;width:200px;height:200px;margin:0 auto 12px}`;
 
 // Frappe's error callback gets the parsed body of a 417 and nothing for a 403 (the PermissionError handler runs
 // first with the body): the server's message and, for a `Salah`, its field
@@ -183,100 +236,181 @@ function tampilRahasia({ judul, untuk, nilai, qr }) {
 
 bpt.bengkel.pasang = function (page) {
 	if (!document.getElementById("bpt-bengkel-css")) $(`<style id="bpt-bengkel-css">${CSS}</style>`).appendTo(document.head);
-	const isi = $('<div class="bpt-bengkel"><div class="peringatan" hidden></div><div class="galat"></div><div class="tabel"></div></div>').appendTo(
-		page.main
-	);
+	const isi = $(`<div class="bpt-bengkel">
+		<div class="peringatan" hidden></div>
+		<div class="galat"></div>
+		<div class="ringkas"></div>
+		<div class="tab-bengkel" role="tablist"></div>
+		<div class="alat"><input type="search" class="form-control cari" placeholder="Cari PT, kode, kota, SPBE atau PC…">
+			<span class="hidup">Diperbarui otomatis saat PC aktivasi, lapor atau dicabut</span></div>
+		<div class="daftar"></div>
+	</div>`).appendTo(page.main);
 	const galat = (e) => isi.find(".galat").text(e ? e.message : "");
-	let data = { bengkel: [], terdaftar: [], pc_aktif: true };
+	let data = { bengkel: [], terdaftar: [], pc_aktif: true, spbe: [], pc_spbe: [] };
+	let dimuat = false;
+	let cari = "";
+	let tab = "bengkel"; // Abel 2026-11-23: Bengkel and SPBE as tabs, not one long page
 
-	async function muat() {
-		isi.find(".tabel").html('<div class="pesan bpt-memuat">Memuat…</div>');
+	// `diam`: a refresh from a PC's change or the clock, no "Memuat…" flash
+	async function muat(diam = false) {
+		if (!dimuat && !diam) isi.find(".daftar").html('<div class="pesan bpt-memuat">Memuat…</div>');
 		try {
 			data = (await panggil("daftar", {}, "GET")) || data;
 		} catch (e) {
-			isi.find(".tabel").html("");
+			if (!dimuat) isi.find(".daftar").html("");
 			return galat(e);
 		}
+		dimuat = true;
 		galat();
+		gambar();
+	}
+
+	function gambar() {
 		isi.find(".peringatan").prop("hidden", !!data.pc_aktif).text("Aktivasi PC belum aktif di server ini.");
-		const baris = data.bengkel || [];
-		const tabel = baris.length
-			? `<table><thead><tr><th>PT</th><th>Singkatan</th><th>MOR</th><th>Paket</th><th>Pemilik</th><th>Operator</th><th>PC</th><th></th></tr></thead><tbody>${baris
-					.map((b, i) => barisHtml(b, i))
-					.join("")}</tbody></table>`
-			: '<div class="pesan">Belum ada bengkel.</div>';
-		isi.find(".tabel").html(tabel + bagianSpbe());
+		const semuaPc = [...(data.bengkel || []).flatMap((b) => b.pc || []), ...(data.pc_spbe || [])];
+		const bengkel = data.bengkel || [];
+		const angka = [
+			["Bengkel aktif", `${bengkel.filter((b) => !b.nonaktif).length}/${bengkel.length}`],
+			["SPBE", (data.spbe || []).length],
+			["PC aktif", semuaPc.filter((p) => p.status === "Aktif" && !basi(p)).length],
+			["Menunggu aktivasi", semuaPc.filter((p) => p.status === "Menunggu aktivasi").length],
+			["Tidak lapor", semuaPc.filter(basi).length, true],
+		];
+		isi.find(".ringkas").html(
+			angka
+				.map(([l, n, awas]) => `<div class="angka${awas && n ? " awas" : ""}"><div class="nilai">${esc(n)}</div><div class="label">${esc(l)}</div></div>`)
+				.join("")
+		);
+		const tabs = [
+			["bengkel", "Bengkel", bengkel.length],
+			["spbe", "SPBE", (data.spbe || []).length],
+		];
+		isi.find(".tab-bengkel").html(
+			tabs
+				.map(([k, l, n]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}<span class="jumlah">${n}</span></button>`)
+				.join("")
+		);
+		isi.find(".daftar").html(tab === "spbe" ? bagianSpbe() : bagianBengkel());
 	}
 
-	// a SPBE PC belongs to a SPBE, not a bengkel (Phase 4): its own section under the table, with its own button
+	// the search: a card stays when its own words or one of its PCs' names hold every typed word
+	const cocok = (...teks) => {
+		const kata = cari.toLowerCase().split(/\s+/).filter(Boolean);
+		const semua = teks.join(" ").toLowerCase();
+		return kata.every((k) => semua.includes(k));
+	};
+
+	function bagianBengkel() {
+		const semua = data.bengkel || [];
+		const kartu = semua
+			.map((b, i) => [b, i])
+			.filter(([b]) => cocok(b.company, b.singkatan, b.kode, b.kota, b.mor ? `MOR ${b.mor}` : "", ...(b.pc || []).map((p) => p.nama)))
+			.map(([b, i]) => kartuBengkel(b, i))
+			.join("");
+		return `${
+			kartu ? `<div class="kisi">${kartu}</div>` : `<div class="pesan">${semua.length ? "Tidak ada yang cocok." : "Belum ada bengkel. Klik Bengkel Baru."}</div>`
+		}`;
+	}
+
+	// a SPBE PC belongs to a SPBE, not a bengkel (Phase 4): one card per SPBE with its PCs; a PC whose SPBE is gone
+	// keeps a card of its own so it can still be cut
 	function bagianSpbe() {
+		const spbe = data.spbe || [];
 		const pcs = data.pc_spbe || [];
-		const daftarPc = pcs.length
-			? pcs.map((p) => pcHtml(p, `${esc(p.nama)} · SPBE ${esc(p.spbe || "-")}`)).join("")
-			: '<span class="text-muted">Belum ada</span>';
-		return `<div class="spbe"><h5>PC SPBE <button class="btn btn-xs btn-default" data-a="pcspbe">Tambah PC SPBE</button></h5>${daftarPc}</div>`;
+		const dikenal = new Set(spbe.map((s) => s.nama));
+		const yatim = pcs.filter((p) => !dikenal.has(p.spbe));
+		const kartu = [
+			...spbe
+				.filter((s) => cocok(s.nama, s.nama_spbe, s.mor, ...pcs.filter((p) => p.spbe === s.nama).map((p) => p.nama)))
+				.map((s) => kartuSpbe(s, pcs.filter((p) => p.spbe === s.nama))),
+			yatim.length && cocok("tanpa spbe", ...yatim.map((p) => p.nama)) ? kartuSpbe(null, yatim) : "",
+		].join("");
+		return `<div class="bagian"><span class="catatan">Daftarkan SPBE dulu, lalu tambah PC di kartunya.</span>
+			<button class="btn btn-sm tombol utama" data-a="spbebaru">+ Daftar SPBE</button>
+			<button class="btn btn-sm tombol" data-a="pcspbe">Tambah PC SPBE</button></div>${
+			kartu ? `<div class="kisi">${kartu}</div>` : `<div class="pesan">${spbe.length ? "Tidak ada yang cocok." : "Belum ada SPBE. Klik Daftar SPBE dulu, baru Tambah PC SPBE."}</div>`
+		}`;
 	}
 
-	const chip = (p) =>
-		p.status === "Aktif"
-			? '<span class="chip aktif">Aktif</span>'
-			: p.status === "Dicabut"
-			? '<span class="chip dicabut">Dicabut</span>'
-			: `<span class="chip">${esc(p.status)}</span>${
-					!p.kode_berlaku_sampai
-						? ""
-						: // both stamps are the system's zone, "YYYY-MM-DD HH:MM:SS": they compare as text
-						String(p.kode_berlaku_sampai).slice(0, 19) < frappe.datetime.system_datetime()
-						? ' <span class="text-muted small">Kode habis</span>'
-						: ` <span class="text-muted small">sampai ${esc(jam(p.kode_berlaku_sampai))}</span>`
-			  }`;
-	const rinci = (p) =>
-		[
-			p.sertifikat_sampai ? `sertifikat s.d. ${tanggal(p.sertifikat_sampai)}` : "",
-			`lapor ${waktu(p.terakhir_lapor)}`,
-			`antrian ${p.antrian ?? 0}`,
-			p.karantina > 0 ? `karantina ${p.karantina}` : "",
-		]
-			.filter(Boolean)
-			.map(esc)
-			.join(" · ");
-	// one PC: `judul` is already escaped
-	const pcHtml = (p, judul) =>
-		`<div class="pc${p.status === "Dicabut" ? " dicabut" : ""}"><div>${judul} ${chip(p)}${
-			p.status === "Dicabut" ? "" : `<button class="btn btn-xs btn-default" data-a="cabut" data-pc="${esc(p.nama)}">Cabut</button>`
-		}</div><div class="text-muted small">${rinci(p)}</div></div>`;
+	// status of one PC: a dot, a chip and what it last said
+	function statusPc(p) {
+		if (p.status === "Dicabut") return { titik: "", chip: '<span class="chip dicabut">Dicabut</span>' };
+		if (p.status === "Aktif") {
+			if (basi(p)) return { titik: "merah", chip: '<span class="chip basi">Tidak lapor</span>' };
+			return { titik: p.terakhir_lapor ? "hijau" : "kuning", chip: '<span class="chip aktif">Aktif</span>' };
+		}
+		// both stamps are the system's zone, "YYYY-MM-DD HH:MM:SS": they compare as text
+		const habis = p.kode_berlaku_sampai && String(p.kode_berlaku_sampai).slice(0, 19) < frappe.datetime.system_datetime();
+		return {
+			titik: habis ? "" : "kuning",
+			chip: `<span class="chip">${esc(p.status)}</span>`,
+			catatan: !p.kode_berlaku_sampai ? "" : habis ? "Kode habis, buat PC baru" : `kode berlaku sampai ${jam(p.kode_berlaku_sampai)}`,
+		};
+	}
 
-	function barisHtml(b, i) {
+	function pcHtml(p, label) {
+		const s = statusPc(p);
+		const rinci =
+			p.status === "Menunggu aktivasi"
+				? [s.catatan]
+				: [
+						`lapor ${lalu(p.terakhir_lapor)}`,
+						p.sertifikat_sampai ? `sertifikat s.d. ${tanggal(p.sertifikat_sampai)}` : "",
+						`antrian ${p.antrian ?? 0}`,
+						p.karantina > 0 ? `karantina ${p.karantina}` : "",
+						p.versi_agen ? `agen ${p.versi_agen}` : "",
+				  ];
+		return `<div class="pc${p.status === "Dicabut" ? " dicabut" : ""}"><span class="titik ${s.titik}"></span>
+			<div class="isi"><div class="nama">${esc(label)}${s.chip}</div><div class="rinci">${rinci.filter(Boolean).map(esc).join(" · ")}</div></div>${
+			p.status === "Dicabut" ? "" : `<button class="btn btn-xs tombol bahaya-kecil" data-a="cabut" data-pc="${esc(p.nama)}">Cabut</button>`
+		}</div>`;
+	}
+
+	const daftarPc = (pcs, kosong) =>
+		`<div class="daftar-pc"><div class="kop">PC (${pcs.length})</div>${
+			pcs.length ? pcs.map((p) => pcHtml(p, p.nama)).join("") : `<div class="kosong">${kosong}</div>`
+		}</div>`;
+
+	function kartuBengkel(b, i) {
 		const pemilik = (b.pemilik || []).length
 			? b.pemilik
 					.map(
-						(p) => `<div>${esc(p.email)}${p.sandi_sementara ? ' <span class="text-muted small">(belum login)</span>' : ""}${
-							p.aktif ? "" : ' <span class="text-muted small">(nonaktif)</span>'
-						}</div>`
+						(p) =>
+							`<div>${esc(p.email)}${p.sandi_sementara ? ' <span class="text-muted">(belum login)</span>' : ""}${
+								p.aktif ? "" : ' <span class="text-muted">(nonaktif)</span>'
+							}</div>`
 					)
 					.join("")
-			: '<span class="text-muted">Belum ada</span>';
-		const pc = (b.pc || []).length
-			? b.pc.map((p) => pcHtml(p, `${esc(p.nama)} · ${esc(p.jenis)}`)).join("")
 			: '<span class="text-muted">Belum ada</span>';
 		const paket = `<select class="form-control input-xs paket" data-i="${i}">${PAKET.map(
 			(p) => `<option value="${p}"${b.paket === p ? " selected" : ""}>${p}</option>`
 		).join("")}</select>`;
 		const aktifPemilik = (b.pemilik || []).some((p) => p.aktif);
-		const tombol = (a, label) => `<button class="btn btn-xs btn-default" data-a="${a}" data-i="${i}">${label}</button>`;
+		const tombol = (a, label, kelas = "") => `<button class="btn btn-sm tombol ${kelas}" data-a="${a}" data-i="${i}">${label}</button>`;
 		const aksi = b.nonaktif
-			? tombol("aktifkan", "Aktifkan")
+			? tombol("aktifkan", "Aktifkan lagi", "utama")
 			: [
-					aktifPemilik ? tombol("reset", "Reset OTP Pemilik") : tombol("pemilik", "Tambah Pemilik"),
-					tombol("pc", "Tambah PC"),
-					tombol("nonaktifkan", "Nonaktifkan"),
+					tombol("pc", "+ Tambah PC"),
+					aktifPemilik ? tombol("reset", "Reset OTP Pemilik") : tombol("pemilik", "+ Tambah Pemilik"),
+					tombol("nonaktifkan", "Nonaktifkan", "bahaya"),
 			  ].join("");
-		return `<tr class="${b.nonaktif ? "mati" : ""}">
-			<td>${esc(b.company)}${b.nonaktif ? '<span class="lencana">Nonaktif</span>' : ""}<div class="text-muted small">${esc(b.kode)}${
-			b.kota ? " · " + esc(b.kota) : ""
-		}</div></td>
-			<td>${esc(b.singkatan)}</td><td>${b.mor ? "MOR " + esc(b.mor) : ""}</td><td>${paket}</td>
-			<td>${pemilik}</td><td>${esc(b.operator ?? 0)}</td><td>${pc}</td><td class="aksi">${aksi}</td></tr>`;
+		const sub = [b.singkatan, b.kode !== b.singkatan ? `kode ${b.kode}` : "", b.kota, b.mor ? `MOR ${b.mor}` : ""].filter(Boolean);
+		return `<div class="kartu${b.nonaktif ? " mati" : ""}">
+			<div class="kepala"><div><div class="judul">${esc(b.company)}${b.nonaktif ? '<span class="chip mati">Nonaktif</span>' : ""}</div>
+				<div class="sub">${sub.map(esc).join(" · ")}</div></div>
+				<div class="kanan"><label>Paket</label>${paket}</div></div>
+			<dl class="info"><dt>Pemilik</dt><dd>${pemilik}</dd><dt>Operator</dt><dd>${esc(b.operator ?? 0)}</dd></dl>
+			${daftarPc(b.pc || [], "Belum ada PC. Klik Tambah PC.")}
+			<div class="kaki">${aksi}</div></div>`;
+	}
+
+	// `s` null: the PCs whose SPBE no longer exists
+	function kartuSpbe(s, pcs) {
+		return `<div class="kartu"><div class="kepala"><div>
+				<div class="judul">${s ? esc(s.nama_spbe) : "Tanpa SPBE"}</div>
+				<div class="sub">${s ? [s.nama, s.mor].map(esc).join(" · ") : "SPBE-nya sudah dihapus"}</div></div></div>
+			${daftarPc(pcs, "Belum ada PC. Klik Tambah PC.")}
+			${s ? `<div class="kaki"><button class="btn btn-sm tombol" data-a="pcspbe" data-spbe="${esc(s.nama)}">+ Tambah PC</button></div>` : ""}</div>`;
 	}
 
 	// ---------- Bengkel Baru, then Pemilik, then PC ----------
@@ -446,9 +580,9 @@ bpt.bengkel.pasang = function (page) {
 
 	// A PC (a machine's or a SPBE's): the cloud makes a one-time code, shown once as a QR and as text. No key, no
 	// rotation: to replace a PC, "Cabut" it and add another. Resolves when done, skipped or closed.
-	// `b` null: the PC SPBE section's button (jenis SPBE only). A PC SPBE belongs to the SPBE picked in `lokasi`
-	// (Phase 4); a PC BPT to the row's bengkel.
-	function formPc(b, lewati = false) {
+	// `b` null: the SPBE section's buttons (jenis SPBE only; a SPBE card's passes its SPBE in `spbePilih`). A PC SPBE
+	// belongs to the SPBE picked in `lokasi` (Phase 4); a PC BPT to the card's bengkel.
+	function formPc(b, lewati = false, spbePilih = "") {
 		return new Promise((selesai) => {
 			let hasil = null;
 			const spbe = (data.spbe || []).map((s) => ({
@@ -472,8 +606,9 @@ bpt.bengkel.pasang = function (page) {
 						label: "SPBE",
 						fieldtype: "Select",
 						options: spbe,
+						default: spbePilih || undefined,
 						depends_on: "eval:doc.jenis=='SPBE'", // none picked: the server's "SPBE tidak ada." under it, no dialog
-						description: spbe.length ? "" : "Belum ada SPBE. Tambahkan dulu di daftar SPBE.",
+						description: spbe.length ? "" : "Belum ada SPBE. Klik Daftar SPBE dulu.",
 					},
 				],
 				primary_action_label: "Buat kode",
@@ -507,6 +642,41 @@ bpt.bengkel.pasang = function (page) {
 			};
 			d.show();
 		});
+	}
+
+	// A SPBE (the gate DocType "SPBE", rehearsal snag 14: there was no way to it from this page, and /desk/spbe/new
+	// was easy to miss for the SPBE Plant Floor's form). System Manager creates it by its DocPerm; the server's
+	// `utils.nama_aman` still refuses HTML characters. Then straight to its first PC, like Bengkel Baru.
+	function spbeBaru() {
+		const d = dialog({
+			title: "Daftar SPBE",
+			fields: [
+				{ fieldname: "kode", label: "Kode", fieldtype: "Data", reqd: 1, description: "Huruf besar, angka atau tanda minus, misal SPBE-CRB1. Tidak bisa diubah nanti." },
+				{ fieldname: "nama_spbe", label: "Nama SPBE", fieldtype: "Data", reqd: 1 },
+				{ fieldname: "mor", label: "MOR", fieldtype: "Select", options: [{ value: "", label: "" }, ...MOR.map((m) => ({ value: m.label, label: m.label }))], reqd: 1 },
+				{ fieldname: "kota", label: "Kota", fieldtype: "Data" },
+			],
+			primary_action_label: "Simpan",
+			primary_action: (v) =>
+				d
+					.kirim(async () => {
+						const kode = String(v.kode || "").trim().toUpperCase();
+						if (!POLA_KODE_SPBE.test(kode)) throw Object.assign(new Error("Pakai 2 sampai 20 huruf besar, angka atau tanda minus."), { field: "kode" });
+						if ((data.spbe || []).some((s) => s.nama.toUpperCase() === kode)) throw Object.assign(new Error("Kode SPBE ini sudah ada."), { field: "kode" });
+						await panggil("frappe.client.insert", { doc: { doctype: "SPBE", kode, nama_spbe: v.nama_spbe, mor: v.mor, kota: v.kota || "" } });
+						return kode;
+					})
+					.then(async (kode) => {
+						d.hide();
+						frappe.show_alert({ message: `SPBE ${esc(kode)} didaftarkan.`, indicator: "green" });
+						tab = "spbe";
+						await muat(true);
+						await formPc(null, true, kode);
+						muat(true);
+					})
+					.catch(() => {}),
+		});
+		d.show();
 	}
 
 	function aktifkan(b, aktif) {
@@ -554,7 +724,8 @@ bpt.bengkel.pasang = function (page) {
 	isi.on("click", "button[data-a]", function () {
 		// a PC SPBE's buttons belong to no bengkel row
 		if (this.dataset.a === "cabut") return cabut(this.dataset.pc, this);
-		if (this.dataset.a === "pcspbe") return formPc(null);
+		if (this.dataset.a === "pcspbe") return formPc(null, false, this.dataset.spbe || "");
+		if (this.dataset.a === "spbebaru") return spbeBaru();
 		const b = (data.bengkel || [])[+this.dataset.i];
 		if (!b) return;
 		({
@@ -579,6 +750,37 @@ bpt.bengkel.pasang = function (page) {
 		}
 		muat();
 	});
+	isi.on("click", "button[data-tab]", function () {
+		tab = this.dataset.tab;
+		gambar();
+	});
+	isi.on("input", "input.cari", function () {
+		cari = this.value;
+		gambar();
+	});
+
+	// Live (rehearsal snag 15): perangkat.kabar sends Frappe's `list_update` on Perangkat Lokasi's room after a PC is
+	// added, activates, reports, renews or is cut. A list view calls realtime.off("list_update") for every handler,
+	// so `tampil` (each page show) hooks it again. One refetch at most every 3 s, only while the page shows; a
+	// minute's tick redraws "lapor N menit lalu" and the stale marks without a call.
+	const tampak = () => page.wrapper.is(":visible");
+	let tunda = null;
+	const dengar = (d) => {
+		if (d?.doctype !== "Perangkat Lokasi" || tunda || !tampak()) return;
+		tunda = setTimeout(() => {
+			tunda = null;
+			muat(true);
+		}, 3000);
+	};
+	function tampil() {
+		frappe.realtime.doctype_subscribe("Perangkat Lokasi");
+		frappe.realtime.off("list_update", dengar);
+		frappe.realtime.on("list_update", dengar);
+		if (dimuat) muat(true);
+	}
+	setInterval(() => dimuat && tampak() && gambar(), 60000);
+
+	tampil();
 	muat();
-	return { muat };
+	return { muat, tampil };
 };

@@ -117,14 +117,14 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     list: "PT lain (ketik)"), type the abbreviation (2-5 capitals or digits; the BPT code follows it), check the package
     (Max by default). It makes the Company (no accounting), its gudang, the Plant Floor and the Workstations of its layout (19 by default, `setup._tata`), with no
     sample data (`bpt_data_contoh` 0: no daily stock closing). The wizard then asks for the owner (name, e-mail, a
-    temporary password random or typed) and a PC ("Jenis PC": BPT, the PC running the station camera software and agen-lokasi, or SPBE, which needs an existing SPBE row: our team
-    creates SPBE rows in Desk first, Data Kendaraan sidebar, SPBE list, then "Tambah PC SPBE"); each secret shows once in a dialog headed
+    temporary password random or typed) and a PC ("Jenis PC": BPT, the PC running the station camera software and agen-lokasi, or SPBE, which needs an existing SPBE: "Daftar SPBE"
+    on the Bengkel page first (code, name, MOR, city), then its card's "Tambah PC"); each secret shows once in a dialog headed
     "SIMPAN SEKARANG, tidak ditampilkan lagi" (Salin; no Unduh): the owner's temporary password, and the PC's one-time
     activation code (text and QR, valid 30 minutes). Give the password to the owner and the code to whoever installs the
     PC, over a safe channel; the PC trades the code for its own account, key and certificate. "Lewati" skips either; the
-    row's "Tambah Pemilik" / "Tambah PC" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then
+    card's "Tambah Pemilik" / "Tambah PC" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then
     adds its operators on its own
-    Pengguna screen. Later on the row: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
+    Pengguna screen. Later on the card: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
     QR), "Cabut" on a PC (its key and certificate are refused at once; there is no key rotation: replace a PC with Cabut
     and a new code), the package, and "Nonaktifkan" (its enabled owner, operators and PC BPT accounts disabled and
     signed out, its PC BPTs refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian

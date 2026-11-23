@@ -35,6 +35,11 @@ const CSS = `
 .bpt-uji .kop{color:var(--text-muted);margin:0 0 var(--margin-lg)}
 .bpt-uji h4{font-size:var(--text-md);font-weight:600;margin:var(--margin-lg) 0 var(--margin-sm)}
 .bpt-uji h5{font-size:var(--text-base);font-weight:600;margin:var(--margin-md) 0 var(--margin-xs)}
+.bpt-uji input[type=file]{font-size:var(--text-sm);color:var(--text-muted)}
+.bpt-uji input[type=file]::file-selector-button,.bpt-uji .btn-default{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);
+ box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500;color:var(--text-color);border-radius:var(--border-radius-sm,6px);cursor:pointer}
+.bpt-uji input[type=file]::file-selector-button{padding:5px 12px;margin-right:10px}
+.bpt-uji input[type=file]::file-selector-button:hover,.bpt-uji .btn-default:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}
 .bpt-uji .baris{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .bpt-uji .baris label{display:flex;flex-direction:column;gap:4px;font-size:var(--text-sm);color:var(--text-muted)}
 .bpt-uji .model{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
