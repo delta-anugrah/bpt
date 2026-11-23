@@ -63,7 +63,7 @@ const CSS = `
 .bpt-bengkel .tab-bengkel .jumlah{color:var(--text-muted);font-weight:400;margin-left:4px}
 .bpt-bengkel .bagian{display:flex;align-items:center;gap:8px;margin:0 0 12px}
 .bpt-bengkel .bagian .catatan{color:var(--text-muted);font-size:var(--text-sm);margin-right:auto}
-.bpt-bengkel .kisi{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px}
+.bpt-bengkel .kisi{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:14px}
 .bpt-bengkel .kartu{background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg);display:flex;flex-direction:column}
 .bpt-bengkel .kartu.mati{opacity:.65}
 .bpt-bengkel .kepala{display:flex;gap:12px;align-items:flex-start;padding:14px 16px 10px}
@@ -92,7 +92,8 @@ const CSS = `
 .bpt-bengkel .chip.basi{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
 .bpt-bengkel .chip.dicabut{background:var(--gray-200,#e5e7eb);color:var(--gray-700,#374151)}
 .bpt-bengkel .chip.mati{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
-.bpt-bengkel .kaki{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--border-color)}
+.bpt-bengkel .kaki{display:flex;flex-wrap:nowrap;gap:6px;padding:12px 16px;border-top:1px solid var(--border-color)}
+.bpt-bengkel .kaki .btn{white-space:nowrap;padding:4px 10px;font-size:var(--text-sm)}
 .bpt-bengkel .btn.tombol{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500}
 .bpt-bengkel .btn.tombol:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}
 .bpt-bengkel .btn.tombol.utama{background:var(--btn-primary,#171717);border-color:var(--btn-primary,#171717);color:var(--neutral,#fff)}
@@ -100,7 +101,7 @@ const CSS = `
 .bpt-bengkel .btn.tombol.bahaya-kecil{color:var(--red-600,#dc2626)}
 .bpt-bengkel .btn.tombol.bahaya:hover,.bpt-bengkel .btn.tombol.bahaya-kecil:hover{background:var(--red-50,#fef2f2);border-color:var(--red-400,#f87171)}
 .bpt-bengkel .pesan{color:var(--text-muted);padding:32px 0;text-align:center;background:var(--card-bg);border:1px dashed var(--border-color);border-radius:var(--border-radius-lg)}
-@media (max-width:767px){.bpt-bengkel .kisi{grid-template-columns:1fr}.bpt-bengkel .alat{flex-wrap:wrap}.bpt-bengkel .alat input{max-width:none}}
+@media (max-width:767px){.bpt-bengkel .kaki{flex-wrap:wrap}.bpt-bengkel .kisi{grid-template-columns:1fr}.bpt-bengkel .alat{flex-wrap:wrap}.bpt-bengkel .alat input{max-width:none}}
 .bpt-bengkel-dialog .bpt-salah{color:var(--red-600);font-size:var(--text-sm);margin-top:4px}
 .bpt-bengkel-dialog input[data-fieldname=singkatan],.bpt-bengkel-dialog input[data-fieldname=kode]{text-transform:uppercase}
 .bpt-rahasia .kop{font-weight:600;color:var(--red-600);margin-bottom:8px}
