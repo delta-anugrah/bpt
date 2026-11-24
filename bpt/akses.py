@@ -99,6 +99,15 @@ GRUP = (
 # On the cloud the copy owns Alokasi and SPK and pushes them every minute: a cloud edit would be overwritten silently
 # (Abel 2026-11-24), so these switches cannot be turned on there.
 TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-prem"}
+# role -> feature -> why it can never be on: the feature's DocTypes would read the whole network, and the role's User
+# Permissions don't narrow them. A MOR user has only Plant Floor and Workstation permissions (`peran.atur_mor`), no
+# Company or Warehouse, so stock, DOs and customers would be every company's (review 2026-11-24). Checked per role:
+# the owners and operators hold Company/Warehouse scope (and Max), Pertamina reads the whole network by design,
+# Admin Pertamina projects only its own screen (`HANYA`); stations, retests, Alokasi, SPK and the SPBE gate data are
+# narrowed for a MOR user by its Plant Floor/Workstation permissions or their own MOR hooks.
+TANPA_CAKUPAN = {
+	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
+}
 MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own Pengguna screen
 
 _CACHE = "bpt_akses_baris"
@@ -167,7 +176,9 @@ def boleh(fitur: str, user: str | None = None) -> bool:
 		return False
 	max_ = peran.MAX in roles
 	return any(
-		peran_boleh(r, fitur) and (max_ or r not in peran.TERCAKUP or fitur not in PERLU_MAX)
+		peran_boleh(r, fitur)
+		and (max_ or r not in peran.TERCAKUP or fitur not in PERLU_MAX)
+		and fitur not in TANPA_CAKUPAN.get(r, {})
 		for r in roles & set(ATUR)
 	)
 
@@ -266,6 +277,7 @@ def _fitur_desk(peran_: str) -> set[str]:
 	f = set(baris().get(peran_, ()))
 	if peran_ in peran.TERCAKUP:
 		f -= PERLU_MAX
+	f -= set(TANPA_CAKUPAN.get(peran_, ()))
 	if peran_ in HANYA:
 		f &= HANYA[peran_]
 	return f
@@ -360,7 +372,8 @@ def _terapkan_peran(ada_peran: set[str]) -> int:
 								"parenttype": pt,
 								"parentfield": "roles",
 								"role": r,
-								"idx": len(punya) + 1,
+								# after the highest: deletes leave gaps, so a count could repeat an idx
+								"idx": (frappe.db.sql("select max(idx) from `tabHas Role` where parent=%s and parenttype=%s", (p, pt))[0][0] or 0) + 1,
 							}
 						).db_insert()
 						punya.add(r)
@@ -463,6 +476,7 @@ def daftar() -> dict:
 		"bawaan": {r: _urut(f) for r, f in BAWAAN.items()},
 		"perlu_max": _urut(PERLU_MAX),
 		"terkunci": terkunci(),
+		"terkunci_peran": {r: dict(f) for r, f in TANPA_CAKUPAN.items()},
 	}
 
 
@@ -496,9 +510,10 @@ def simpan(aktif=None) -> dict:
 	lama = baris()
 	kunci = terkunci()
 	for r, f in baru.items():
-		tambah = (f - lama.get(r, frozenset())) & set(kunci)
+		k = {**kunci, **TANPA_CAKUPAN.get(r, {})}
+		tambah = (f - lama.get(r, frozenset())) & set(k)
 		if tambah:
-			frappe.throw(f"{FITUR[sorted(tambah)[0]]}: {kunci[sorted(tambah)[0]]}.")
+			frappe.throw(f"{FITUR[sorted(tambah)[0]]}: {k[sorted(tambah)[0]]}.")
 	semua = {r: baru.get(r, lama.get(r, frozenset())) for r in ATUR}
 	berubah = {
 		r: {"nyala": _urut(semua[r] - lama.get(r, frozenset())), "mati": _urut(lama.get(r, frozenset()) - semua[r])}
@@ -725,6 +740,28 @@ def _check_terapkan() -> None:
 	terapkan()
 	assert potret() == harap, "back to the defaults must give today's grants again"
 	assert _terapkan() == 0
+
+	# no stock or DO switch for a role without company scope: stored past simpan, still no DocPerm; simpan refuses it
+	from bpt.replikasi import konfig_uji
+
+	mor = peran.PERTAMINA_MOR
+	_tulis({**BAWAAN, mor: BAWAAN[mor] | {"kirim", "stok"}})
+	terapkan()
+	bocor = [k for k in potret()[mor] if k.split(":")[1] in {t[0] for f in ("stok", "kirim") for t in DOCTYPE_FITUR[f]}]
+	assert not bocor, f"MOR got network-wide stock/DO rows: {bocor}"
+	_tulis(BAWAAN)
+	terapkan()
+	with konfig_uji(bpt_mode="tunggal"):
+		assert set(daftar()["terkunci_peran"][mor]) == {"stok", "kirim"}
+		for f in ("stok", "kirim"):
+			try:
+				simpan.__wrapped__(json.dumps({mor: [*sorted(BAWAAN[mor]), f]}))
+			except frappe.ValidationError:
+				pass
+			else:
+				raise AssertionError(f"simpan accepted {mor} + {f}")
+	lupa()
+	assert baris() == BAWAAN, "a refused simpan wrote rows"
 
 
 def _check_simpan(uji: dict, beri) -> None:

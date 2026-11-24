@@ -139,8 +139,10 @@ bpt.akses.pasang = function (page) {
 					const c = el("input");
 					c.type = "checkbox";
 					c.checked = pilih[r].has(f);
-					c.disabled = !!kunciMode;
-					c.title = `${r}: ${label[f]}`;
+					// a role whose scope can't narrow this feature (MOR: no company scope for stock and DOs)
+					const kunciPeran = (data.terkunci_peran || {})[r]?.[f];
+					c.disabled = !!(kunciMode || kunciPeran);
+					c.title = kunciPeran ? `${r}: ${label[f]} (${kunciPeran})` : `${r}: ${label[f]}`;
 					c.setAttribute("aria-label", c.title);
 					c.onchange = () => {
 						if (c.checked) pilih[r].add(f);
@@ -176,6 +178,8 @@ bpt.akses.pasang = function (page) {
 			// a feature locked in this mode keeps what is stored: the server refuses turning it on here
 			for (const f of Object.keys(data.terkunci))
 				for (const r of data.atur) lama[r].has(f) ? pilih[r].add(f) : pilih[r].delete(f);
+			for (const [r, fs] of Object.entries(data.terkunci_peran || {}))
+				for (const f of Object.keys(fs)) if (pilih[r]) lama[r].has(f) ? pilih[r].add(f) : pilih[r].delete(f);
 			gambar();
 			tandai(true);
 		};
