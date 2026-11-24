@@ -2,11 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One Developer screen where our team switches each feature on or off per role. It also adds two optional or new paths:
-- Pertamina, Pertamina MOR and Admin Pertamina may sign in on the cloud, but only when their `login` switch is turned on (default off);
+**Goal:** One Developer screen where our team switches each feature on or off per role. It also changes three things while on-prem is pending:
+- Pertamina, Pertamina MOR and Admin Pertamina sign in on the cloud (switch `login`, default on);
+- Alokasi and SPK are filled on the cloud as long as no on-prem copy is connected;
 - SPBE owners and operators read their own SPBE gate data.
-
-At the defaults, nothing else changes.
 
 **Architecture:**
 - The switches live in a Single DocType, **Setelan Akses**, with child rows `(peran, fitur)` meaning "on".
@@ -21,10 +20,11 @@ At the defaults, nothing else changes.
 
 ## Decisions (the spec)
 
-- **On-prem stays as built** (Samuel's design, Abel 2026-11-24): Pertamina signs in on the copy, and Alokasi and SPK are filled there and pushed to the cloud. Do not change salinan behaviour.
-- **Defaults reproduce today's behaviour exactly.** A switch only changes something when someone turns it.
+- **On-prem is pending, not cancelled** (Samuel 2026-11-24: "di pending dlu aja, kedepannya pasti jadi"). Keep every salinan code path working and unchanged; nothing in this plan may need undoing when on-prem is installed.
+- **While on-prem is pending, Pertamina works on the cloud** (Abel 2026-11-24). Pertamina, Pertamina MOR and Admin Pertamina sign in there, and the Pertamina account screen works there. When on-prem is installed, the team switches their `login` off on the cloud.
+- **One owner for Alokasi and SPK at a time, decided automatically.** The cloud (sumber) accepts Alokasi figure edits and SPK uploads, per `alokasi_ubah` and `spk_ubah`, only while no on-prem copy is connected. "Connected" means the site config `bpt_replikasi_klien` is set (`sumber.buat_klien` writes it). Once it is set, the cloud refuses those writes exactly as today (`alokasi.TOLAK_CLOUD`, `spk.TOLAK_CLOUD`), and the Setelan Akses screen shows the two rows locked with "diisi di on-prem". Reason: the copy pushes figures every minute, and two writers would overwrite each other silently.
+- **Hand-over when on-prem arrives** (write in `.claude/rules/replikasi.md` and `docs/deploy-prep.md`): before the copy's first `dorong_alokasi` or `dorong_spk`, its Alokasi rows and SPKs must be filled from the cloud once, or the copy's empty figures overwrite the cloud's. Building that one-time import is out of scope here. Document it as a required step.
 - OTP stays mandatory for every account; there is no switch for it.
-- **Alokasi and SPK stay owned by the copy.** On the cloud, `alokasi_ubah` and `spk_ubah` are shown locked with the note "diisi di on-prem". The copy pushes figures every minute, so a cloud edit would be overwritten silently. Moving ownership is a separate decision, not a switch.
 - **Columns of the screen:**
   - Seven roles can be changed (`ATUR`): Pertamina, Pertamina MOR, Admin Pertamina, Pemilik BPT, BPT User, Pemilik SPBE, SPBE User.
   - Four are shown locked (`KUNCI`):
@@ -54,7 +54,8 @@ At the defaults, nothing else changes.
   - `pengguna_bengkel`: Kelola akun operator sendiri
   - `pengguna_pertamina`: Kelola akun Pertamina
 - **`BAWAAN` (defaults)** is the table Abel approved, with these changes:
-  - `login` is **off** for Pertamina, Pertamina MOR and Admin Pertamina (the cloud refuses them today);
+  - `login` is **on** for Pertamina, Pertamina MOR and Admin Pertamina (on-prem pending);
+  - `alokasi_ubah` and `spk_ubah` are on for Pertamina and Pertamina MOR. The MOR scope is unchanged: a MOR user edits only its own MOR;
   - Admin Pertamina gets Pertamina's column plus `pengguna_pertamina`;
   - Pertamina loses `pengguna_pertamina`;
   - Pemilik SPBE and SPBE User get `data_kendaraan`.
@@ -192,7 +193,7 @@ At the defaults, nothing else changes.
 
 - [ ] **Step 1:** Extend `akses._check`, rolled back:
   - with `BAWAAN`, `terapkan()` produces exactly today's grants for every `ATUR` role. Snapshot today's grants first, inside the check, from tabCustom DocPerm, Has Role on Page and Report, and Desktop Icon roles;
-  - the only expected difference, listed in the check, is SPBE roles on Data Kendaraan. Admin Pertamina's grants equal today's (its `login` is off on the cloud);
+  - the expected differences, listed in the check, are SPBE roles on Data Kendaraan, Admin Pertamina on the cloud pages, and Pertamina/MOR Alokasi and SPK write on the cloud (Task 6);
   - turning Pertamina's `rekap` off removes Pertamina from Report Rekap Harian's roles, and turning it on adds it back;
   - running `terapkan()` twice changes nothing the second time.
 - [ ] **Step 2:** Run the check. Expected: fails.
@@ -260,11 +261,11 @@ At the defaults, nothing else changes.
 - Consumes: `akses.peran_boleh`, `akses.simpan`'s session end (Task 2).
 - Produces: none new.
 
-With `BAWAAN` the cloud still refuses all three Pertamina roles, exactly as today. The checks keep their current assertions at the defaults and add the switched-on case.
+With `BAWAAN`, the cloud accepts all three Pertamina roles (with OTP). With `login` switched off, the cloud refuses them exactly as today.
 
 - [ ] **Step 1:** Edit the checks first:
-  - at the defaults, the existing refusals are unchanged;
-  - with Pertamina's `login` switched on, a Pertamina user signs in on the cloud with OTP;
+  - at the defaults, a Pertamina user signs in on the cloud with OTP;
+  - with `login` off, the old refusals hold unchanged (same texts and audit lines);
   - Review Focus 1: switch Pertamina's `login` back off with `akses.simpan` while a real session of a throwaway Pertamina user exists. The next WSGI request with that `sid` answers 401 and the Sessions row is gone (part 2 style: commits, cleans up in `finally`).
 - [ ] **Step 2:** Run `bench --site bpt.localhost execute bpt.replikasi.akun._check`. Expected: fails on the sumber block.
 - [ ] **Step 3:** Implement.
@@ -276,11 +277,18 @@ With `BAWAAN` the cloud still refuses all three Pertamina roles, exactly as toda
   - `bench --site bpt.localhost execute bpt.replikasi.auth._check`
 - [ ] **Step 5:** Commit `feat(akun): Pertamina roles sign in on the cloud when their switch allows`.
 
-### Task 6: Alokasi and SPK switches on the cloud (locked, no behaviour change)
+### Task 6: Alokasi and SPK edited on the cloud while no on-prem is connected
 
-**Changed 2026-11-24:** the copy keeps owning Alokasi and SPK. On the cloud, `cek_tulis`, `baca_saja_cloud` and `spk.cek_tulis` stay as they are. In mode sumber, the Setelan Akses screen shows `alokasi_ubah` and `spk_ubah` locked with "diisi di on-prem", and `akses.simpan` refuses to turn them on there (add this to Task 2's test). The steps below are kept **only** for a later decision to move ownership; do not execute them now.
+**Changed 2026-11-24 (final):** execute this task, with one rule added on top of the steps below. `akses.ada_salinan() -> bool` returns True when the site config `bpt_replikasi_klien` is set, and True also when reading it fails (fail closed). When it is True, every sumber refusal of today applies unchanged:
+- `cek_tulis` (both modules);
+- the `baca_saja_cloud` Property Setter;
+- `jaga_berkas`.
 
-#### (Not now) Alokasi and SPK edited on the cloud
+The Setelan Akses screen shows the two rows locked. Add to the checks:
+- with `bpt_replikasi_klien` set through `konfig_uji`, a Pertamina save is refused with `TOLAK_CLOUD`;
+- with it unset, the save passes.
+
+#### Alokasi and SPK edited on the cloud
 
 **Files:**
 - Modify: `bpt/alokasi.py`:
