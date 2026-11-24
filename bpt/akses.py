@@ -324,6 +324,10 @@ EKSTRA = {peran.PERTAMINA: {("Alokasi Tabung", 0): "export", ("Surat Perintah Ke
 # Admin Pertamina always also holds Pertamina (akun.buat_admin, simpan_user), which serves its other screens: only its
 # own screen is projected for it, so its Desk rows stay as they were
 HANYA = {akun.ADMIN: frozenset({"pengguna_pertamina"})}
+# Tabung LPG for a BPT role whose `kirim` is on (fix round 2, 2026-11-24): the rights `retest` gives it, never to an
+# SPBE role (it ships no cylinders) or Paket Max (an SPBE-only Max user would read the DocType)
+KIRIM_TABUNG_PERAN = (peran.PEMILIK, peran.OPERATOR)
+KIRIM_TABUNG = tuple(t for t in DOCTYPE_FITUR["retest"] if t[0] == "Tabung LPG")
 # Page, Report and Desktop Icon -> the features that put a role on it (any one of them)
 HALAMAN_FITUR = {
 	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"},
@@ -423,6 +427,11 @@ def _hak_mau() -> dict[tuple[str, str, int], frozenset[str]]:
 			mau[(dt, r, lv)] |= set(hak.split())
 		for (dt, lv), hak in EKSTRA.get(r, {}).items():
 			if mau[(dt, r, lv)]:
+				mau[(dt, r, lv)] |= set(hak.split())
+		# a BPT's DO ships its cylinders: `kirim` keeps Tabung LPG readable with `retest` off. kirim is PERLU_MAX, so it is
+		# never projected for an owner or operator; this row is, and the hook gate (`kondisi`) still refuses a non-Max user
+		if r in KIRIM_TABUNG_PERAN and "kirim" in baris().get(r, ()):
+			for dt, lv, hak in KIRIM_TABUNG:
 				mau[(dt, r, lv)] |= set(hak.split())
 	return {k: frozenset(v) if "read" in v else frozenset() for k, v in mau.items()}
 
@@ -1105,6 +1114,27 @@ def _check_gerbang_isi() -> None:
 	assert not frappe.get_list("Retest Tabung", pluck="name", limit=1), "retest off: Retest Tabung still listed"
 	sebagai(operator, {**BAWAAN, peran.OPERATOR: BAWAAN[peran.OPERATOR] - {"retest", "kirim"}})
 	assert not frappe.get_list("Tabung LPG", pluck="name", limit=1), "retest and kirim off: Tabung LPG still listed"
+
+	# the same after terapkan (fix round 2): BPT User with retest off and kirim on keeps its Tabung LPG DocPerm, so a
+	# Max operator's DO still finds its own cylinders; Retest Tabung goes
+	from bpt import pengiriman
+
+	sebagai(operator, tanpa(peran.OPERATOR, "retest"))
+	frappe.set_user("Administrator")
+	terapkan()
+	ada = potret()[peran.OPERATOR]
+	assert "dt:Tabung LPG:0:read,report,print" in ada, f"retest off, kirim on: BPT User lost Tabung LPG: {ada}"
+	assert not [k for k in ada if k.startswith("dt:Retest Tabung:")], f"retest off: BPT User kept Retest Tabung: {ada}"
+	frappe.clear_cache(user=operator)
+	frappe.set_user(operator)
+	assert frappe.has_permission("Tabung LPG", "read"), "retest off, kirim on: the Max operator can't read Tabung LPG"
+	milik = set(frappe.get_list("Tabung LPG", pluck="bpt_terakhir", distinct=True))
+	assert milik == {smd["pf"]}, f"retest off, kirim on: the operator's cylinders are {milik}"
+	assert pengiriman.isi(3, smd["company"]), "retest off, kirim on: pengiriman.isi finds no cylinder for the DO"
+	sebagai(operator)
+	frappe.set_user("Administrator")
+	terapkan()
+	assert "dt:Tabung LPG:0:read,report,print" in potret()[peran.OPERATOR]
 
 	# SPBE User with retest on (and projected): its scope reads no BPT's retests (Review Focus 4)
 	sebagai(op_spbe, {**BAWAAN, peran.OPERATOR_SPBE: BAWAAN[peran.OPERATOR_SPBE] | {"retest"}})
