@@ -1137,7 +1137,17 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 		for u in semua:
 			assert frappe.db.get_value("User", u, "enabled"), f"{u} disabled by a failed aktifkan"
 
+		# Setelan Akses (Abel 2026-11-24): with the owner's and operator's cloud `login` off, their accounts are
+		# refused roles on the cloud, yet Nonaktifkan still saves them disabled
+		from bpt import akses
+
+		akses._tulis({
+			**akses.BAWAAN,
+			peran.PEMILIK: akses.BAWAAN[peran.PEMILIK] - {"login"},
+			peran.OPERATOR: akses.BAWAAN[peran.OPERATOR] - {"login"},
+		})
 		aktifkan(BENGKEL_UJI, 0)
+		akses._tulis(akses.BAWAAN)
 	finally:
 		User.validate = validate_asli
 		frappe.local.login_manager = lm_asli

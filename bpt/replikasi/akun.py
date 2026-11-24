@@ -266,6 +266,10 @@ def cek_user(doc, method=None):
 		_cek_dibuat_pemilik(doc)
 	if doc.name in BEBAS or terlarang(r.role for r in doc.get("roles") or []) == set():
 		return
+	# the cloud: `login` is a runtime switch, so a user whose role lost it must still be saved disabled (an admin's or
+	# owner's deactivation, bengkel.aktifkan(0)); only an enabled user with a refused role is refused (Abel 2026-11-24)
+	if mode() == "sumber" and not doc.enabled:
+		return
 	frappe.throw(TOLAK, frappe.ValidationError)
 
 
@@ -1830,6 +1834,22 @@ def _check():
 			finally:
 				frappe.local.request = None
 				frappe.set_user("Administrator")
+			# fix round 1: an Admin Pertamina (its own `login` on) still deactivates that user after Pertamina's switch
+			# went off, and cannot enable it again
+			dengan(a=ADMIN)
+			adm_uji = _user_uji(AKUN_UJI[8], ADMIN, pt)
+			frappe.set_user(adm_uji.name)
+			try:
+				simpan_user(pt_uji.name, "Cek Akun", pt, aktif=0)
+				assert not frappe.db.get_value("User", pt_uji.name, "enabled"), "the deactivation did not save"
+				assert _ditolak(lambda: simpan_user(pt_uji.name, "Cek Akun", pt, aktif=1)), (
+					"a Pertamina user was enabled again with its switch off"
+				)
+			finally:
+				frappe.set_user("Administrator")
+			assert not frappe.db.get_value("User", pt_uji.name, "enabled")
+			akses._tulis(akses.BAWAAN)
+			frappe.delete_doc("User", adm_uji.name, force=True, ignore_permissions=True)
 			frappe.delete_doc("User", pt_uji.name, force=True, ignore_permissions=True)
 			# owner on the cloud: the role rule lets it in (its OTP is replayed above; a bench session skips
 			# it)
