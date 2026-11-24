@@ -1099,7 +1099,11 @@ def _daftar(doctype, filters) -> dict:
 
 def laporan_boleh() -> dict[str, str]:
 	"""The query and script reports this user may open in Desk, lowercased name (and Indonesian label) -> name: in the
-	module allow-list, not disabled (blokir disables blocked ones) or blocked, permitted, their doctype readable."""
+	module allow-list, not disabled (blokir disables blocked ones) or blocked, permitted, their doctype readable, and a
+	report behind a Setelan Akses switch (`akses.LAPORAN_FITUR`) only with one of its features on: the tools run
+	in-process, past `peran.saring` (leak hunt RISK 3)."""
+	from bpt import akses
+
 	cache = frappe.local.cache.setdefault("bpt_asisten_laporan", {})
 	user = frappe.session.user
 	if user not in cache:
@@ -1112,6 +1116,7 @@ def laporan_boleh() -> dict[str, str]:
 			if (
 				r.ref_doctype and peran.boleh(r.ref_doctype) and peran.boleh(r.ref_doctype, "report")
 				and not _diblok(["query-report", r.name]) and frappe.get_doc("Report", r.name).is_permitted()
+				and (r.name not in akses.LAPORAN_FITUR or any(akses._lolos(f) for f in akses.LAPORAN_FITUR[r.name]))
 			):
 				# every way the context and the screens name it: Stock Ledger, Buku Persediaan, Buku Stok, Stock Ledger (Buku Stok)
 				for k in (r.name, frappe._(r.name, lang="id"), _label_id(r.name), _dengan_label(r.name)):
@@ -1612,6 +1617,9 @@ def unduh(laporan: str, format: str):
 	is checked and filled again as the user, read-only; the file is built in memory and never saved."""
 	_wajib_aktif()
 	_penanya()
+	from bpt import akses
+
+	akses.wajib("unduh")  # Setelan Akses: a download, like an export or a PDF (leak hunt RISK 3)
 	if format not in ("xlsx", "pdf", "pptx"):
 		frappe.throw("Format harus xlsx, pdf atau pptx.")
 	try:

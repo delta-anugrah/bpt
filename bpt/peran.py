@@ -427,11 +427,11 @@ def saring(*args, **kwargs):
 
 
 # Setelan Akses (bpt/akses.py, Abel 2026-11-24): method (exact, or a prefix ending in ".") -> the feature it needs
-# (a set: any one of them).
+# (a set: any one of them; a tuple: every one of them).
 # ganti_sandi stays open to everyone (a marked account's own password change), so it is not akun's here.
 METODE_FITUR = {
 	"bpt.asisten.tanya": "asisten",
-	"bpt.asisten.unduh": "asisten",
+	"bpt.asisten.unduh": ("asisten", "unduh"),  # a download is a download, from the Asisten too (leak hunt RISK 3)
 	"bpt.suara.": "suara",
 	"bpt.api.twin_snapshot": "bpt_live",
 	"bpt.api.peta": "bpt_live",
@@ -449,11 +449,10 @@ def _fitur_metode(method: str, fd) -> None:
 	"""saring's last step: a method behind a switch that is off answers 403; a report (run or export) by its name too."""
 	from bpt import akses
 
-	perlu = [
-		{f} if isinstance(f, str) else f
-		for m, f in METODE_FITUR.items()
-		if method == m or (m.endswith(".") and method.startswith(m))
-	]
+	perlu = []
+	for m, f in METODE_FITUR.items():
+		if method == m or (m.endswith(".") and method.startswith(m)):
+			perlu += [{x} for x in f] if isinstance(f, tuple) else [{f} if isinstance(f, str) else f]
 	if method in LAPORAN:  # any one of the report's features (LAPORAN_FITUR)
 		perlu.append(akses.LAPORAN_FITUR.get(_nama_laporan(fd.get("report_name")), set()))
 	if any(p and not any(akses._lolos(f) for f in p) for p in perlu):

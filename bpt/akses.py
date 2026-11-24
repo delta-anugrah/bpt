@@ -1,8 +1,10 @@
 """Setelan Akses: which features each role has, switched from Desk (Abel 2026-11-24).
 
 A feature is a screen or a right (`FITUR`); a role's switches are stored as rows of the Single DocType Setelan Akses
-(`Akses Peran`: one row = one feature on for one role). `BAWAAN` is what every role has today, so a site with no rows,
-or with the DocType not migrated yet, behaves exactly as before. Only the seven `ATUR` roles can be changed; the four
+(`Akses Peran`: one row = one feature on for one role). A site with no rows, or with the DocType not migrated yet, runs
+on `bawaan()`: `BAWAAN` (on-prem pending: what every role had before, plus Pertamina's three signing in on the cloud
+and the SPBE roles' Data Kendaraan), or `BAWAAN_ONPREM` on a cloud with a copy connected (Pertamina's three without
+cloud `login`, the rule from before Setelan Akses). Only the seven `ATUR` roles can be changed; the four
 `KUNCI` roles are shown locked. The data boundary (own site, own MOR, own companies), the Developer menu, Administrator
 and the OTP are never switches. `boleh` is the one question the rest of the app asks.
 """
@@ -73,8 +75,9 @@ _PERTAMINA = {
 	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan",
 }  # fmt: skip
 # an SPBE role: its Plant Floor and (Max) stations, plus the Stock sidebar and DOs that Paket Max's BACA grants an
-# SPBE-only Max user today (no BPT Live, Beranda, Asisten, retests, reports or Alokasi: peran.md, SPBE roles)
-_SPBE = {"login", "spbe", "data_kendaraan", "stasiun", "stok", "kirim"}
+# SPBE-only Max user today (no BPT Live, Beranda, Asisten, retests, reports or Alokasi: peran.md, SPBE roles), and
+# `unduh`: list export and the DO / stock PDFs were theirs on main (final review I1)
+_SPBE = {"login", "spbe", "data_kendaraan", "stasiun", "stok", "kirim", "unduh"}
 BAWAAN: dict[str, frozenset[str]] = {
 	# the region's rows only, but the same screens and edits (Alokasi, SPK) as Pertamina
 	peran.PERTAMINA: frozenset(_PERTAMINA),
@@ -87,9 +90,9 @@ BAWAAN: dict[str, frozenset[str]] = {
 	peran.PEMILIK_SPBE: frozenset(_SPBE),
 	peran.OPERATOR_SPBE: frozenset(_SPBE),
 }
-# Pertamina's three sign in where Pertamina's data lives: on the copy once it is installed. The hand-over
-# (`.claude/rules/replikasi.md`, `docs/deploy-prep.md`) switches their cloud `login` off, which is this table; the
-# checks replay the cloud's refusals with it.
+# Pertamina's three sign in where Pertamina's data lives: on the copy once it is installed. A cloud with a copy
+# connected seeds this table (`bawaan`) and refuses them whatever is stored (`akun._tanpa_login`, `terkunci_peran`), so
+# the hand-over needs no manual switch; the checks replay the cloud's refusals with it.
 PERTAMINA_SEMUA = (peran.PERTAMINA, peran.PERTAMINA_MOR, akun.ADMIN)
 BAWAAN_ONPREM: dict[str, frozenset[str]] = {
 	r: f - {"login"} if r in PERTAMINA_SEMUA else f for r, f in BAWAAN.items()
@@ -642,6 +645,21 @@ def terkunci() -> dict[str, str]:
 	return dict(TERKUNCI_SUMBER) if replikasi.mode() == "sumber" and ada_salinan() else {}
 
 
+# Pertamina's three on a cloud with a copy connected: they sign in on the copy, so the cloud refuses them whatever the
+# stored switch says (`akun._tanpa_login`, leak hunt RISK 1) and the screen shows their `login` locked
+TERKUNCI_SALINAN = {"login": "login di on-prem"}
+
+
+def terkunci_peran() -> dict[str, dict[str, str]]:
+	"""Role -> feature -> why it cannot be turned on for that role: `TANPA_CAKUPAN` always, plus Pertamina's three's
+	`login` on a cloud with a copy connected."""
+	hasil = {r: dict(f) for r, f in TANPA_CAKUPAN.items()}
+	if replikasi.mode() == "sumber" and ada_salinan():
+		for r in PERTAMINA_SEMUA:
+			hasil.setdefault(r, {}).update(TERKUNCI_SALINAN)
+	return hasil
+
+
 def _urut(f) -> list[str]:
 	return [k for k in FITUR if k in f]
 
@@ -660,7 +678,7 @@ def daftar() -> dict:
 		"bawaan": {r: _urut(f) for r, f in bawaan().items()},
 		"perlu_max": _urut(PERLU_MAX),
 		"terkunci": terkunci(),
-		"terkunci_peran": {r: dict(f) for r, f in TANPA_CAKUPAN.items()},
+		"terkunci_peran": terkunci_peran(),
 	}
 
 
@@ -688,13 +706,14 @@ def _baca(aktif) -> dict[str, frozenset[str]]:
 @rate_limit(limit=10, seconds=300)
 def simpan(aktif=None) -> dict:
 	"""Store the switches of the roles in `aktif` (JSON `{peran: [fitur]}`; roles left out keep theirs), apply them,
-	drop the boot of every affected user and end the sessions of users who lost `login` through every role."""
+	drop the boot of every affected user and end the sessions of users the sign-in would now refuse (`login` judged per
+	side, `akun._tanpa_login`)."""
 	_jaga("akses-simpan")
 	baru = _baca(aktif)
 	lama = baris()
-	kunci = terkunci()
+	kunci, kunci_peran = terkunci(), terkunci_peran()
 	for r, f in baru.items():
-		k = {**kunci, **TANPA_CAKUPAN.get(r, {})}
+		k = {**kunci, **kunci_peran.get(r, {})}
 		tambah = (f - lama.get(r, frozenset())) & set(k)
 		if tambah:
 			frappe.throw(f"{FITUR[sorted(tambah)[0]]}: {k[sorted(tambah)[0]]}.")
@@ -717,7 +736,8 @@ def simpan(aktif=None) -> dict:
 		calon = frappe.get_all(
 			"Has Role", filters={"parenttype": "User", "role": ["in", hilang]}, pluck="parent", distinct=True
 		)
-		keluar = [u for u in calon if u not in ("Administrator", "Guest") and not boleh("login", u)]
+		# per side, as the sign-in judges (`akun._tanpa_login`): a role of the side that lost login ends the session
+		keluar = [u for u in calon if u not in ("Administrator", "Guest") and akun._tanpa_login(akun.peran_user(u))]
 		if keluar:
 			akun._akhiri_sesi(keluar)  # not frappe.sessions.clear_sessions: its delete_session commits mid-request
 	akun.audit("akses-simpan", "Setelan Akses", berubah=berubah, sesi_diakhiri=len(keluar))
@@ -732,6 +752,8 @@ def _check() -> None:
 	for r, f in BAWAAN.items():
 		assert f <= set(FITUR), (r, f - set(FITUR))
 	assert PERLU_MAX <= set(FITUR)
+	for r in ATUR:  # every role exported or printed on main: list export, report export, PDFs (final review I1)
+		assert "unduh" in BAWAAN[r] and "unduh" in BAWAAN_ONPREM[r], f"{r} lost unduh at the defaults"
 	for r in PERTAMINA_SEMUA:
 		assert "login" in BAWAAN[r], r  # on-prem pending: Pertamina works on the cloud (Abel 2026-11-24)
 		assert BAWAAN_ONPREM[r] == BAWAAN[r] - {"login"}, r  # the hand-over turns only their login off
@@ -1037,6 +1059,19 @@ def _check_simpan(uji: dict, beri) -> None:
 	sesi = lambda u: frappe.db.count("Sessions", {"user": u})  # noqa: E731
 	assert sesi(operator) == 0, "BPT User lost login: its session must end"
 	assert sesi(dua) == 1, "an owner keeps login: its session stays"
+	# judged per side like the sign-in (`akun._tanpa_login`, final review M3): an owner who also holds Pertamina loses
+	# its session when Pertamina's login goes off, since its next request is refused anyway
+	campur = "uji-akses-campur@contoh.invalid"
+	beri(campur, peran.PERTAMINA, peran.PEMILIK)
+	frappe.db.sql(
+		"insert into `tabSessions` (sid, user, lastupdate, sessiondata) values (%s, %s, now(), '{}')",
+		(frappe.generate_hash(length=20), campur),
+	)
+	with konfig_uji(bpt_mode="tunggal"):
+		simpan.__wrapped__(json.dumps({peran.PERTAMINA: sorted(baris()[peran.PERTAMINA] - {"login"})}))
+	assert sesi(campur) == 0, "Pertamina lost login: an owner also holding Pertamina kept its session"
+	with konfig_uji(bpt_mode="tunggal"):
+		simpan.__wrapped__(json.dumps({peran.PERTAMINA: sorted(baris()[peran.PERTAMINA] | {"login"})}))
 
 	# the cloud with a copy connected (`ada_salinan`): alokasi_ubah / spk_ubah locked, adding them refused, keeping a
 	# stored one allowed. Without a copy (on-prem pending) nothing is locked there
@@ -1083,6 +1118,22 @@ def _check_simpan(uji: dict, beri) -> None:
 		simpan.__wrapped__(json.dumps({mor: sorted(sebelum[mor] | {"spk_ubah"})}))
 	lupa()
 	assert "spk_ubah" in baris()[mor], "no copy connected: the cloud refused spk_ubah"
+
+	# leak hunt RISK 1: with a copy connected Pertamina's three sign in on the copy only, so their cloud `login` is
+	# locked on the screen and turning it on is refused (the sign-in refuses them whatever is stored, akun._tanpa_login)
+	with konfig_uji(bpt_mode="sumber", **klien):
+		for r in PERTAMINA_SEMUA:
+			assert "login" in daftar()["terkunci_peran"][r], f"{r}: login not locked with a copy connected"
+		assert "login" not in daftar()["terkunci_peran"].get(peran.PEMILIK, {}), "an owner's login locked"
+	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+		assert "login" not in daftar()["terkunci_peran"].get(peran.PERTAMINA, {}), "no copy: Pertamina's login locked"
+	_tulis({**baris(), peran.PERTAMINA: baris()[peran.PERTAMINA] - {"login"}})
+	sebelum = baris()
+	ditolak_salinan(json.dumps({peran.PERTAMINA: sorted(sebelum[peran.PERTAMINA] | {"login"})}))
+	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+		simpan.__wrapped__(json.dumps({peran.PERTAMINA: sorted(sebelum[peran.PERTAMINA] | {"login"})}))
+	lupa()
+	assert "login" in baris()[peran.PERTAMINA], "no copy connected: the cloud refused Pertamina's login"
 
 	# the defaults per site and the patch (fix round 1): a cloud with a copy connected seeds and keeps BAWAAN_ONPREM
 	from bpt.patches import akses_login_pertamina as tambalan
@@ -1208,6 +1259,27 @@ def _check_gerbang_isi() -> None:
 	sebagai(operator, tanpa(peran.OPERATOR, "unduh"))
 	assert minta("/api/method/frappe.desk.query_report.export_query", "POST", **rekap), "unduh off: export passed"
 	assert not minta(jalur, **rekap), "unduh off took the report itself"
+	# leak hunt RISK 3: the Asisten's download needs unduh too, at the gate and in the method
+	assert minta("/api/method/bpt.asisten.unduh", "POST"), "unduh off: the Asisten's download passed saring"
+	peran.ditolak(lambda: asisten.unduh("{}", "xlsx"), "unduh off: asisten.unduh")
+	# and its report list follows stok/stasiun (in-process, past saring): stok off drops the stock reports
+	sebagai(operator)
+	frappe.local.cache.pop("bpt_asisten_laporan", None)
+	assert "Stock Ledger" in asisten.laporan_boleh().values(), "the SMD operator has no Stock Ledger with the defaults"
+	sebagai(operator, tanpa(peran.OPERATOR, "stok"))
+	frappe.local.cache.pop("bpt_asisten_laporan", None)
+	boleh_lap = set(asisten.laporan_boleh().values())
+	assert not boleh_lap & {"Stock Ledger", "Stock Projected Qty"}, f"stok off: the Asisten offers {boleh_lap}"
+	sebagai(operator, tanpa(peran.OPERATOR, "stasiun"))
+	frappe.local.cache.pop("bpt_asisten_laporan", None)
+	assert "Downtime Analysis" not in asisten.laporan_boleh().values(), "stasiun off: the Asisten offers Downtime Analysis"
+	frappe.local.cache.pop("bpt_asisten_laporan", None)
+
+	# final review I1: the SPBE roles and a Pro BPT owner keep their exports and prints at the defaults
+	sebagai(op_spbe)
+	assert not minta("/api/method/frappe.desk.reportview.export_query", "POST", doctype="Plant Floor"), (
+		"an SPBE User's list export refused at the defaults")
+	wajib("unduh")  # cetak.pdf / _banyak / laporan's first line
 
 	# operator.smd, stok off: Paket Max's own DocPerm still reads Stock Entry, the hooks hide it
 	se = frappe.get_all("Stock Entry", filters={"company": smd["company"]}, pluck="name", limit=1)
@@ -1281,6 +1353,10 @@ def _check_gerbang_isi() -> None:
 	peran.ditolak(lambda: api.twin_snapshot(mbd["pf"]), "a Pro owner's twin_snapshot")
 	peran.ditolak(api.peta, "a Pro owner's peta")
 	assert minta("/api/method/bpt.api.twin_snapshot", plant_floor=mbd["pf"]), "a Pro owner's twin_snapshot passed saring"
+	assert not minta("/api/method/frappe.desk.reportview.export_query", "POST", doctype="Retest Tabung"), (
+		"a Pro owner's Retest Tabung export refused at the defaults")
+	assert not minta("/api/method/frappe.desk.query_report.export_query", "POST", **rekap), (
+		"a Pro owner's Rekap Harian export refused at the defaults")
 
 	# boot never fails: Setelan Akses rows gone, broken ones stored
 	frappe.set_user("Administrator")
