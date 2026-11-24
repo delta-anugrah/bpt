@@ -365,8 +365,8 @@ def _check():
 	assert DT not in skema.REPLIKA and DT not in skema.ANAK, "SPK is pushed on its own path, never pulled"
 	hak = {(p.role, p.permlevel): tuple(int(p.get(k) or 0) for k in PTYPE) for p in meta.permissions}
 	assert hak == HAK, f"SPK DocPerms: {hak}"
-	assert hooks.permission_query_conditions.get(DT) == "bpt.spk.kondisi", "permission_query_conditions"
-	assert hooks.has_permission.get(DT) == "bpt.spk.boleh", "has_permission"
+	assert "bpt.spk.kondisi" in hooks.permission_query_conditions.get(DT), "permission_query_conditions"
+	assert "bpt.spk.boleh" in hooks.has_permission.get(DT), "has_permission"
 	assert "bpt.spk.kondisi_berkas" in frappe.get_hooks("permission_query_conditions").get("File", []), (
 		"the cached hooks lack spk.kondisi_berkas on File: restart bench start, then clear-cache"
 	)

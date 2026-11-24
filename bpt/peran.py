@@ -415,6 +415,41 @@ def saring(*args, **kwargs):
 			frappe.throw(TOLAK, frappe.PermissionError)
 		fd.pop("user", None)  # run() filters the rows as this user: never another one
 		fd["filters"] = _filter_laporan(fd.get("report_name"), fd.get("filters"))
+	_fitur_metode(method, fd)
+
+
+# Setelan Akses (bpt/akses.py, Abel 2026-11-24): method (exact, or a prefix ending in ".") -> the feature it needs
+# (a set: any one of them).
+# ganti_sandi stays open to everyone (a marked account's own password change), so it is not akun's here.
+METODE_FITUR = {
+	"bpt.asisten.tanya": "asisten",
+	"bpt.asisten.unduh": "asisten",
+	"bpt.suara.": "suara",
+	"bpt.api.twin_snapshot": "bpt_live",
+	"bpt.api.peta": "bpt_live",
+	"bpt.dasbor.data": "dasbor",
+	"bpt.dasbor.hari_terakhir": {"dasbor", "rekap"},  # Rekap Harian's default dates too (rekap_harian.js)
+	"frappe.desk.query_report.export_query": "unduh",
+	"frappe.desk.reportview.export_query": "unduh",
+	"bpt.spbe.data": "data_kendaraan",
+	"bpt.replikasi.akun_pemilik.": "pengguna_bengkel",
+	**{f"bpt.replikasi.akun.{m}": "pengguna_pertamina" for m in ("daftar", "simpan_user", "sandi_sementara", "reset_2fa")},
+}
+
+
+def _fitur_metode(method: str, fd) -> None:
+	"""saring's last step: a method behind a switch that is off answers 403; a report (run or export) by its name too."""
+	from bpt import akses
+
+	perlu = [
+		{f} if isinstance(f, str) else f
+		for m, f in METODE_FITUR.items()
+		if method == m or (m.endswith(".") and method.startswith(m))
+	]
+	if method in LAPORAN:  # any one of the report's features (LAPORAN_FITUR)
+		perlu.append(akses.LAPORAN_FITUR.get(_nama_laporan(fd.get("report_name")), set()))
+	if any(p and not any(akses._lolos(f) for f in p) for p in perlu):
+		frappe.throw(akses.TOLAK, frappe.PermissionError)
 
 
 def _hitung_boleh(doctype: str, items) -> list[str]:
@@ -520,6 +555,9 @@ def boot(bootinfo):
 			(bootinfo.get("page_info") or {}).pop("bpt-live", None)
 			if isinstance(bootinfo.get("workspaces"), dict):
 				bootinfo.workspaces["pages"] = [w for w in bootinfo.workspaces.get("pages") or [] if w.get("name") != "BPT"]
+		from bpt import akses
+
+		akses.pangkas(bootinfo)  # Setelan Akses: the screens of the features this user has off
 		bootinfo.docs = [
 			d for d in bootinfo.get("docs") or []
 			if d.get("doctype") != ":Company" or boleh("Company", "read", doc=d.get("name"))
@@ -1091,7 +1129,9 @@ def _cek_spbe_gerbang(pemilik: str, operator: str, minta=None):
 	for hook, per_dt in ingin.items():
 		h = frappe.get_hooks(hook)
 		for dt, fungsi in per_dt.items():
-			assert h.get(dt) == [fungsi], f"hooks.py {hook}[{dt}] is {h.get(dt)}, want [{fungsi}] (keep _SPBE_DATA in step)"
+			# first: the scope; Setelan Akses's switch (akses.kondisi / boleh_doc) may follow it
+			assert (h.get(dt) or [None])[0] == fungsi, (
+				f"hooks.py {hook}[{dt}] is {h.get(dt)}, want [{fungsi}, …] (keep _SPBE_DATA in step)")
 	frappe.set_user("Administrator")
 	# no HTML in a SPBE's typed text: it is replicated (the copy stops on a `<`) and drawn on screens
 	# (Frappe's own validate_name refuses `<`/`>` in a name; the kode case checks one it lets through)
@@ -1849,7 +1889,10 @@ def _boot():
 	# cache, and every "not in" assert passed on nothing (review 2026-10-31)
 	frappe.get_user().build_permissions()
 	frappe.cache.hdel("desktop_icons", frappe.session.user)
-	bi = frappe._dict(workspaces=get_workspace_sidebar_items(), page_info=get_allowed_pages(), docs=[], user={})
+	bi = frappe._dict(
+		workspaces=get_workspace_sidebar_items(), page_info=get_allowed_pages(), docs=[],
+		user=frappe._dict(all_reports=frappe.get_user().get_all_reports()),
+	)  # fmt: skip
 	bi.workspace_sidebar_item = get_sidebar_items([w["name"] for w in bi.workspaces["pages"]])
 	bi.desktop_icons = get_desktop_icons(bootinfo=bi)
 	blokir.boot(bi)
@@ -1920,7 +1963,7 @@ def _cek_spbe_kosong(minta):
 
 	frappe.set_user("Administrator")
 	assert frappe.db.count("Downtime Entry"), "no downtime to hide: run bpt.setup.seed_demo"
-	assert frappe.get_hooks("permission_query_conditions").get("Downtime Entry") == ["bpt.peran.kondisi_downtime"], (
+	assert "bpt.peran.kondisi_downtime" in frappe.get_hooks("permission_query_conditions").get("Downtime Entry", []), (
 		"Downtime Entry's scope hook isn't loaded: bench clear-cache, and restart bench start after editing hooks.py")
 	for ws in frappe.get_all("Workstation", filters={"plant_floor": UJI_SPBE}, pluck="name"):
 		frappe.delete_doc("Workstation", ws, ignore_permissions=True)

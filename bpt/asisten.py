@@ -4,7 +4,7 @@ Four locks keep it read-only:
 1. Claude only gets the read tools below. None of them writes, and none takes SQL or an expression.
 2. Every read runs as the person asking: `frappe.get_list` and `get_doc` + `check_permission`, the same rules as
    Desk. Two exceptions are deliberate, both through a BPT the asker may read: `ringkasan_bpt` reuses
-   `api.twin_snapshot` (doctype + plant checks, then aggregates), the data BPT Live already shows, and `kendali_twin`
+   `api.snapshot` (doctype + plant checks, then aggregates), the data BPT Live already shows, and `kendali_twin`
    counts that BPT's stations and reads one station's name (Pertamina reads no Workstation).
 3. A module allow-list (`MODULES`) for the doctype and for every dotted field, even for Administrator.
 4. Each tool runs in `read_only()`: MariaDB rejects every write (error 1792 -> frappe.InReadOnlyMode).
@@ -30,8 +30,8 @@ from frappe.utils.xlsxutils import ILLEGAL_CHARACTERS_RE
 
 from bpt import blokir, peran, suara
 from bpt import laporan as berkas  # report files; `unduh` takes an argument named laporan
-from bpt.api import bpt_terlihat, default_plant_floor, twin_snapshot
-from bpt.dasbor import hari_terakhir
+from bpt.api import bpt_terlihat, default_plant_floor, snapshot
+from bpt.dasbor import hari_akhir
 from bpt.replikasi import salinan_atau_asing
 
 MODEL = "claude-haiku-5-5"  # Jesse 2026-10-16: cheapest current model; "claude-opus-5-5" if answers fall short
@@ -73,6 +73,9 @@ def _penanya():
 	SPBE comes later; Phase 2, 2026-10-30). The panel (asisten.bundle.js) mounts for the same users."""
 	frappe.only_for(PERAN)
 	frappe.only_for(peran.PERAN_BPT)
+	from bpt import akses
+
+	akses.wajib("asisten")  # Setelan Akses
 
 
 SYSTEM = """You are Asisten BPT, a read-only data analyst inside PERTA PAS (built on ERPNext) for LPG 3 kg cylinder \
@@ -616,7 +619,7 @@ def build_query(doctype, fields=None, filters=None, aggregates=None, group_by=No
 
 def _ringkas(pf):
 	"""BPT Live's snapshot with the pass rate to 2 decimals: rounded to 1, three BPTs at 97,6 % looked tied."""
-	s = twin_snapshot(pf)
+	s = snapshot(pf)
 	k = s["kpis"]
 	k["pass_rate"] = round(100 * k["lulus"] / k["processed"], 2) if k["processed"] else 0
 	return s
@@ -1502,7 +1505,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 				# name first: the model used whatever came first in every filter, and the codes matched nothing
 				f"BPT yang boleh dilihat penanya ini: {daftar_bpt or 'belum ada'}. "
 				# so a report needs no ringkasan_bpt round first (Abel 2026-11-09: reports took 4 rounds, ~15 s)
-				f"Hari terakhir dengan data retest di BPT-nya: {hari_terakhir()['to_date']}. "
+				f"Hari terakhir dengan data retest di BPT-nya: {hari_akhir()['to_date']}. "
 				f"Doctype yang boleh dibaca penanya ini (nama layarnya di PERTA PAS dalam kurung): "
 				f"{', '.join(map(_dengan_label, sorted(allowed())))}. Doctype lain tertutup juga bagi penanya ini di PERTA PAS. "
 				f"Laporan yang bisa dibuka (buka_halaman) dengan filternya: {_daftar_laporan() or 'tidak ada'}."

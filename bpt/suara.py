@@ -100,9 +100,10 @@ def teks_unduh(formats: list[str]) -> str:
 def ucapan_unduh(format: str) -> str | None:
 	"""A voice token for "Mengunduh laporan sebagai …" when "download excel" was said alone (no `tanya` call, so no
 	answer token): fixed text from `teks_unduh`, never text from the browser; `izinkan`'s hourly cap holds."""
-	from bpt import asisten  # asisten imports this module
+	from bpt import akses, asisten  # asisten imports this module
 
 	asisten._wajib_aktif()
+	akses.wajib("suara")  # Setelan Akses
 	frappe.only_for(asisten.PERAN)
 	formats = format_unduh(format)
 	if not formats:
@@ -128,9 +129,10 @@ def ucap(token: str):
 	"""The audio (MP3) of the answer `token` stands for, in `SUARA`'s voice, streamed as ElevenLabs makes it (Abel
 	2026-11-09): a long answer took 12 s to arrive whole, and the panel fell back to the browser's female voice. The
 	panel starts playing once 10 s are buffered (`CADANGAN`); ElevenLabs makes audio about 3x faster than it plays."""
-	from bpt import asisten  # asisten imports this module
+	from bpt import akses, asisten  # asisten imports this module
 
 	asisten._wajib_aktif()  # off on the copy, like the Asisten itself: no data leaves Pertamina's server
+	akses.wajib("suara")  # Setelan Akses
 	frappe.only_for(asisten.PERAN)
 	teks = _ambil(token)
 	# named *_key: Frappe's traceback-with-locals snapshot masks locals whose name holds "key", not "kunci"
