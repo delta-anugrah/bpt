@@ -207,22 +207,29 @@ SALINAN_TUTUP = ("Delivery Note", "Stock Entry", "Warehouse", "Customer", "Item"
 # icon. Frappe's Users icon goes too: it reads "Pengguna" beside Admin Pertamina's own (Abel 2026-10-28)
 SALINAN_LAPORAN = ("Stock Projected Qty", "Stock Ledger")
 SALINAN_IKON = ("Stock", "Users")
-# The Pengguna screens, each in one mode only: Admin Pertamina's on the copy (`akun._jaga_admin`), the
+# The Pengguna screens, each in its own modes: Admin Pertamina's on the copy (`akun._jaga_admin`), the
 # owner's on the cloud (`akun_pemilik._jaga`, Abel 2026-10-29). A page is blocked in every other mode (a
 # typo too); the "Pengguna" sidebar and icon exist only in `MODE_PENGGUNA` and leave the boot elsewhere
 # (`_pangkas`). The methods refuse by mode themselves.
 # The Bengkel page (`bpt/bengkel.py`, Abel 2026-11-06) is our team's on the cloud: it registers bengkels and
 # their owners and PCs, so it shares the sumber mode with the owner's screen; since 2026-11-19 it sits in the Developer
 # sidebar, so only `HALAMAN_PENGGUNA` decide whether the Pengguna icon shows.
-HALAMAN_MODE = {"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber", "bengkel": "sumber"}
+# Since 2026-11-24 (Abel) Admin Pertamina's screen opens on the cloud too, for an Admin Pertamina that Setelan Akses
+# lets sign in there (`akun.MODE_ADMIN`).
+HALAMAN_MODE = {
+	"pengguna-pertamina": ("salinan", "sumber"),
+	"pengguna-bengkel": ("sumber",),
+	"bengkel": ("sumber",),
+}
 HALAMAN_PENGGUNA = ("pengguna-pertamina", "pengguna-bengkel")
 MODE_PENGGUNA = ("salinan", "sumber")
-# who opens each Pengguna page: (the role in the user's own Has Role rows, whether Administrator does). Own rows,
-# never frappe.get_roles: Administrator holds every role and would see the owner's screen, which refuses it.
+# who opens each Pengguna page: (the role in the user's own Has Role rows, the modes where Administrator does). Own
+# rows, never frappe.get_roles: Administrator holds every role and would see the owner's screen, which refuses it. On
+# the cloud Administrator keeps the bench (and Setelan Akses), so Admin Pertamina's screen stays out of its boot there.
 HALAMAN_PERAN = {
-	"pengguna-pertamina": ("Admin Pertamina", True),
-	"pengguna-bengkel": ("Pemilik BPT", False),
-	"bengkel": ("System Manager", True),
+	"pengguna-pertamina": ("Admin Pertamina", ("salinan",)),
+	"pengguna-bengkel": ("Pemilik BPT", ()),
+	"bengkel": ("System Manager", ("sumber",)),
 }
 PENGGUNA = "Pengguna"  # the sidebar and the desktop icon
 SALINAN_METODE = ("frappe.core.doctype.user.user.sign_up",)  # no sign-up: accounts are made by Admin Pertamina
@@ -289,7 +296,7 @@ def _salinan(b: dict[str, list]) -> dict[str, list]:
 	clear. An unknown mode fails closed: it shuts what a copy shuts AND keeps both Pengguna screens blocked.
 	"""
 	m = mode()
-	b = {**b, "page": sorted(set(b["page"]) | {p for p, di in HALAMAN_MODE.items() if m != di})}
+	b = {**b, "page": sorted(set(b["page"]) | {p for p, di in HALAMAN_MODE.items() if m not in di})}
 	if m not in MODE_PENGGUNA:
 		b["sidebar"] = sorted(set(b["sidebar"]) | {PENGGUNA})
 	if salinan_atau_asing():
@@ -784,8 +791,8 @@ def _halaman_pengguna() -> set[str]:
 		roles = akun.peran_user(user) if user and user != "Guest" else set()
 		boleh = set()
 		for p, (role, admin) in HALAMAN_PERAN.items():
-			buka = admin if user == "Administrator" else role in roles
-			if buka and HALAMAN_MODE.get(p) == m:
+			buka = m in admin if user == "Administrator" else role in roles
+			if buka and m in HALAMAN_MODE.get(p, ()):
 				boleh.add(p)
 		return boleh
 	except Exception:
@@ -907,24 +914,25 @@ def _check(kosong=False):
 		assert ditolak(m + "frappe.desk.form.load.getdoc/x/y", doctype="Account", name="x")
 		assert ditolak("/api/v2/method/frappe.desk.form.load.getdoc", doctype="Account", name="x")
 		assert ditolak(m + "frappe.desk.desk_page.getpage/", name="backups")
-		# the Pengguna screens: Admin Pertamina's on the copy only (akun._check_admin), the owner's on the
-		# cloud only (akun_pemilik._check); a typo'd mode opens neither, tunggal neither (must not change)
+		# the Pengguna screens: Admin Pertamina's on the copy and (Abel 2026-11-24) the cloud (akun._check_admin), the
+		# owner's on the cloud only (akun_pemilik._check); a typo'd mode opens neither, tunggal neither
 		from bpt.replikasi import konfig_uji
 
 		for mode_uji in ("tunggal", "sumber", "salinan", "sumbr", "Salinan"):
 			with konfig_uji(bpt_mode=mode_uji):
 				for halaman, buka_di in (
-					("pengguna-pertamina", "salinan"), ("pengguna-bengkel", "sumber"), ("bengkel", "sumber")
+					("pengguna-pertamina", ("salinan", "sumber")), ("pengguna-bengkel", ("sumber",)),
+					("bengkel", ("sumber",)),
 				):
 					tutup = ditolak(m + "frappe.desk.desk_page.getpage", name=halaman)
-					assert tutup == (mode_uji != buka_di), (
+					assert tutup == (mode_uji not in buka_di), (
 						f"{halaman} in {mode_uji!r}: open in {buka_di} only"
 					)
 					assert ("bengkel" in blokir()["page"]) == (mode_uji != "sumber"), (mode_uji, "bengkel")
 		assert HALAMAN_MODE == {
-			"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber", "bengkel": "sumber"
+			"pengguna-pertamina": ("salinan", "sumber"), "pengguna-bengkel": ("sumber",), "bengkel": ("sumber",)
 		}, HALAMAN_MODE
-		assert set(MODE_PENGGUNA) == set(HALAMAN_MODE.values())
+		assert set(MODE_PENGGUNA) == {m_ for ms in HALAMAN_MODE.values() for m_ in ms}
 		assert set(HALAMAN_PERAN) == set(HALAMAN_MODE), "every Pengguna page needs its role in HALAMAN_PERAN"
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
 		assert not set(HALAMAN_MODE) & set(b["page"]), "a Pengguna page is in the cached blocked set"
@@ -975,7 +983,8 @@ def _check(kosong=False):
 			for siapa, mode_uji, harap in (
 				("sm@uji.invalid", "sumber", {"bengkel"}), ("sm@uji.invalid", "salinan", set()),
 				("sm@uji.invalid", "tunggal", set()),
-				("adm@uji.invalid", "salinan", {"pengguna-pertamina"}), ("adm@uji.invalid", "sumber", set()),
+				("adm@uji.invalid", "salinan", {"pengguna-pertamina"}),
+				("adm@uji.invalid", "sumber", {"pengguna-pertamina"}),  # the cloud keeps its icon (2026-11-24)
 				("adm@uji.invalid", "tunggal", set()),
 			):
 				frappe.session.user = siapa

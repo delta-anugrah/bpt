@@ -569,6 +569,14 @@ def _check():
 						}
 					).insert(ignore_permissions=True)
 				), f"a Has Role row {role} was inserted on an owner-created account"
+			# H1 holds when Setelan Akses lets Pertamina sign in on the cloud (Abel 2026-11-24)
+			from bpt import akses
+
+			akses._tulis({**akses.BAWAAN, peran.PERTAMINA: akses.BAWAAN[peran.PERTAMINA] | {"login"}})
+			assert tolak_teks(lambda: frappe.get_doc("User", baru).add_roles(peran.PERTAMINA)), (
+				"an owner-created account was given Pertamina once its switch was on"
+			)
+			akses._tulis(akses.BAWAAN)
 			u = frappe.get_doc("User", baru)
 			u.set(akun.FIELD_PEMILIK, None)
 			assert tolak_teks(u.save), "the owner-created marker was cleared"
