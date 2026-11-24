@@ -60,21 +60,23 @@ KUNCI = ("System Manager", peran.MAX, *PC)
 PERLU_MAX = frozenset({"bpt_live", "asisten", "suara", "beranda", "stasiun", "stok", "kirim"})
 
 # Defaults = what each role reaches today (CLAUDE.md "Packages", peran.py, setup.BACA*, page/report/icon roles), plus
-# Abel's 2026-11-24 changes: `login` off for the three Pertamina roles (the cloud refuses them; they sign in on the
-# copy), Admin Pertamina = Pertamina + `pengguna_pertamina`, Pertamina without it, `data_kendaraan` for the SPBE roles.
+# Abel's 2026-11-24 changes: `login` on for the three Pertamina roles (on-prem is pending, so Pertamina works on the
+# cloud; `BAWAAN_ONPREM` is the table once a copy is installed), Admin Pertamina = Pertamina + `pengguna_pertamina`,
+# Pertamina without it, `data_kendaraan` for the SPBE roles.
 _PROSES = {"retest", "dasbor", "rekap", "status_stasiun", "unduh", "alokasi_lihat"}  # every BPT role, any package
 _MAKS = PERLU_MAX  # Max beside a BPT role
-# Pertamina: BPT Live, Asisten (+ voice), the records and reports, Alokasi and SPK (edits too: it fills them on the
-# copy), Data Kendaraan. No Beranda, stations, stock, DOs or SPBE sidebar (peran.boot drops it for Pertamina).
+# Pertamina: cloud sign-in, BPT Live, Asisten (+ voice), the records and reports, Alokasi and SPK (edits too: on the
+# cloud while no copy is connected, `ubah_cloud`, else on the copy), Data Kendaraan. No Beranda, stations, stock, DOs
+# or SPBE sidebar (peran.boot drops it for Pertamina).
 _PERTAMINA = {
-	"bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
+	"login", "bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
 	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan",
 }  # fmt: skip
 # an SPBE role: its Plant Floor and (Max) stations, plus the Stock sidebar and DOs that Paket Max's BACA grants an
 # SPBE-only Max user today (no BPT Live, Beranda, Asisten, retests, reports or Alokasi: peran.md, SPBE roles)
 _SPBE = {"login", "spbe", "data_kendaraan", "stasiun", "stok", "kirim"}
 BAWAAN: dict[str, frozenset[str]] = {
-	# login off; the region's rows only, but the same screens and edits (Alokasi, SPK) as Pertamina
+	# the region's rows only, but the same screens and edits (Alokasi, SPK) as Pertamina
 	peran.PERTAMINA: frozenset(_PERTAMINA),
 	peran.PERTAMINA_MOR: frozenset(_PERTAMINA),
 	akun.ADMIN: frozenset(_PERTAMINA | {"pengguna_pertamina"}),
@@ -84,6 +86,13 @@ BAWAAN: dict[str, frozenset[str]] = {
 	peran.OPERATOR: frozenset({"login"} | _PROSES | _MAKS),
 	peran.PEMILIK_SPBE: frozenset(_SPBE),
 	peran.OPERATOR_SPBE: frozenset(_SPBE),
+}
+# Pertamina's three sign in where Pertamina's data lives: on the copy once it is installed. The hand-over
+# (`.claude/rules/replikasi.md`, `docs/deploy-prep.md`) switches their cloud `login` off, which is this table; the
+# checks replay the cloud's refusals with it.
+PERTAMINA_SEMUA = (peran.PERTAMINA, peran.PERTAMINA_MOR, akun.ADMIN)
+BAWAAN_ONPREM: dict[str, frozenset[str]] = {
+	r: f - {"login"} if r in PERTAMINA_SEMUA else f for r, f in BAWAAN.items()
 }
 
 # the screen's row groups, every FITUR key once, in FITUR's order
@@ -96,8 +105,8 @@ GRUP = (
 	("SPBE", ["spbe", "data_kendaraan"]),
 	("Kelola akun", ["pengguna_bengkel", "pengguna_pertamina"]),
 )
-# On the cloud the copy owns Alokasi and SPK and pushes them every minute: a cloud edit would be overwritten silently
-# (Abel 2026-11-24), so these switches cannot be turned on there.
+# On a cloud with a copy connected (`ada_salinan`) the copy owns Alokasi and SPK and pushes them every minute: a cloud
+# edit would be overwritten silently (Abel 2026-11-24), so these switches cannot be turned on there.
 TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-prem"}
 # role -> feature -> why it can never be on: the feature's DocTypes would read the whole network, and the role's User
 # Permissions don't narrow them. A MOR user has only Plant Floor and Workstation permissions (`peran.atur_mor`), no
@@ -592,9 +601,31 @@ def _jaga(aksi: str) -> str:
 	return user
 
 
+def ada_salinan() -> bool:
+	"""Is an on-prem copy connected to this cloud? Site config `bpt_replikasi_klien` set (the replication client list
+	`sumber.buat_klien`'s runbook fills). While it is, the copy owns Alokasi and SPK and pushes them every minute, so
+	the cloud refuses those writes (Abel 2026-11-24: one owner at a time, decided automatically). A config that cannot
+	be read counts as connected: fail closed."""
+	try:
+		return bool(replikasi.konfig("bpt_replikasi_klien"))
+	except Exception:
+		return True
+
+
+def ubah_cloud(fitur: str) -> bool:
+	"""On the cloud: may the session's user write Alokasi figures (`alokasi_ubah`) or SPKs (`spk_ubah`) itself? Only
+	while no copy is connected, and by its own switches (`boleh`: Pertamina's three by their Has Role rows, System
+	Manager always, owners and operators not by default). The scope (a MOR user its own MOR) stays the permission hooks'.
+	Any error: no."""
+	try:
+		return not ada_salinan() and boleh(fitur)
+	except Exception:
+		return False
+
+
 def terkunci() -> dict[str, str]:
-	"""Feature -> why it cannot be turned on in this mode."""
-	return dict(TERKUNCI_SUMBER) if replikasi.mode() == "sumber" else {}
+	"""Feature -> why it cannot be turned on in this mode: Alokasi and SPK edits on a cloud with a copy connected."""
+	return dict(TERKUNCI_SUMBER) if replikasi.mode() == "sumber" and ada_salinan() else {}
 
 
 def _urut(f) -> list[str]:
@@ -687,10 +718,26 @@ def _check() -> None:
 	for r, f in BAWAAN.items():
 		assert f <= set(FITUR), (r, f - set(FITUR))
 	assert PERLU_MAX <= set(FITUR)
-	for r in (peran.PERTAMINA, peran.PERTAMINA_MOR, akun.ADMIN):
-		assert "login" not in BAWAAN[r], r  # the cloud refuses them today
+	for r in PERTAMINA_SEMUA:
+		assert "login" in BAWAAN[r], r  # on-prem pending: Pertamina works on the cloud (Abel 2026-11-24)
+		assert BAWAAN_ONPREM[r] == BAWAAN[r] - {"login"}, r  # the hand-over turns only their login off
+		assert {"alokasi_ubah", "spk_ubah"} <= BAWAAN[r], r
 	for r in (peran.PEMILIK, peran.OPERATOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
-		assert "login" in BAWAAN[r], r
+		assert "login" in BAWAAN[r] and BAWAAN_ONPREM[r] == BAWAAN[r], r
+		assert not {"alokasi_ubah", "spk_ubah"} & BAWAAN[r], r
+	# ada_salinan: the config set means a copy is connected; unreadable counts as connected (fail closed)
+	from bpt.replikasi import konfig_uji
+
+	with konfig_uji(bpt_replikasi_klien=None):
+		assert not ada_salinan()
+	with konfig_uji(bpt_replikasi_klien={"klien@contoh.invalid": {}}):
+		assert ada_salinan()
+	asli_konfig = replikasi.konfig
+	try:
+		replikasi.konfig = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("uji"))
+		assert ada_salinan(), "an unreadable config must count as a connected copy"
+	finally:
+		replikasi.konfig = asli_konfig
 	assert BAWAAN[akun.ADMIN] == BAWAAN[peran.PERTAMINA] | {"pengguna_pertamina"}
 	assert "pengguna_pertamina" not in BAWAAN[peran.PERTAMINA]
 
@@ -839,7 +886,10 @@ _HARI_INI = {
 	peran.PEMILIK_SPBE: ["dt:Company:0:read,export", "dt:Plant Floor:0:read,export", "icon:SPBE"],
 	peran.OPERATOR_SPBE: ["dt:Company:0:read,export", "dt:Plant Floor:0:read,export", "icon:SPBE"],
 }  # fmt: skip
-# the one planned difference (Abel 2026-11-24): the SPBE roles get Data Kendaraan
+# the one planned difference in Desk's role tables (Abel 2026-11-24): the SPBE roles get Data Kendaraan. The other
+# 2026-11-24 changes write no row here: `login` is no Desk grant (akun's gates read it), Admin Pertamina's screen on
+# the cloud is `blokir.HALAMAN_MODE`'s, and Pertamina/MOR held Alokasi and SPK write already (`_HARI_INI`); on the
+# cloud `alokasi.cek_tulis` and `spk.cek_tulis` decide by `ubah_cloud`
 _BEDA = {
 	r: ["page:data-kendaraan", "icon:Data Kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA))]
 	for r in (peran.PEMILIK_SPBE, peran.OPERATOR_SPBE)
@@ -974,19 +1024,32 @@ def _check_simpan(uji: dict, beri) -> None:
 	assert sesi(operator) == 0, "BPT User lost login: its session must end"
 	assert sesi(dua) == 1, "an owner keeps login: its session stays"
 
-	# the cloud: alokasi_ubah / spk_ubah locked, adding them refused, keeping a stored one allowed
-	with konfig_uji(bpt_mode="sumber"):
+	# the cloud with a copy connected (`ada_salinan`): alokasi_ubah / spk_ubah locked, adding them refused, keeping a
+	# stored one allowed. Without a copy (on-prem pending) nothing is locked there
+	klien = {"bpt_replikasi_klien": {"klien@contoh.invalid": {}}}
+	with konfig_uji(bpt_mode="sumber", **klien):
 		d = daftar()
 		assert d["terkunci"] == {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-prem"}, d["terkunci"]
+	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+		assert daftar()["terkunci"] == {}, "no copy connected: Alokasi and SPK are the cloud's to switch"
 	sebelum = baris()
 	pemilik = sorted(sebelum[peran.PEMILIK])
 	assert "alokasi_ubah" not in pemilik and "alokasi_ubah" in sebelum[peran.PERTAMINA]
-	ditolak("Administrator", json.dumps({peran.PEMILIK: [*pemilik, "alokasi_ubah"]}), mode="sumber")
-	ditolak("Administrator", json.dumps({peran.PEMILIK: [*pemilik, "spk_ubah"]}), mode="sumber")
-	with konfig_uji(bpt_mode="sumber"):
+
+	def ditolak_salinan(aktif):
+		with konfig_uji(**klien):
+			ditolak("Administrator", aktif, mode="sumber")
+
+	ditolak_salinan(json.dumps({peran.PEMILIK: [*pemilik, "alokasi_ubah"]}))
+	ditolak_salinan(json.dumps({peran.PEMILIK: [*pemilik, "spk_ubah"]}))
+	with konfig_uji(bpt_mode="sumber", **klien):
 		simpan.__wrapped__(json.dumps({peran.PERTAMINA: sorted(sebelum[peran.PERTAMINA] - {"rekap"})}))
 	lupa()
 	assert "alokasi_ubah" in baris()[peran.PERTAMINA] and "rekap" not in baris()[peran.PERTAMINA]
+	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+		simpan.__wrapped__(json.dumps({peran.PEMILIK: [*pemilik, "spk_ubah"]}))
+	lupa()
+	assert "spk_ubah" in baris()[peran.PEMILIK], "no copy connected: the cloud refused spk_ubah"
 
 
 def _check_gerbang() -> None:

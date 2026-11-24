@@ -368,16 +368,18 @@ def _rencana_cloud(
 
 
 def _login_admin() -> None:
-	"""Setelan Akses: switch Admin Pertamina's `login` on (the cloud refuses it by default), the other roles' switches
-	as they are. Pertamina's and MOR's stay a System Manager's call."""
+	"""Setelan Akses: Admin Pertamina signs in on the cloud by default while on-prem is pending (`akses.BAWAAN`, Abel
+	2026-11-24), so nothing is switched here: the defaults are seeded if no switch was ever stored (`pastikan`), and a
+	`login` a System Manager switched off stays off: the run stops with that reason instead of turning it back on."""
 	from bpt import akses  # akses imports akun, which pasang imports
 
-	tabel = akses.baris()
-	if "login" in tabel.get(akun.ADMIN, frozenset()):
-		return
-	akses._tulis({**tabel, akun.ADMIN: tabel.get(akun.ADMIN, frozenset()) | {"login"}})
-	akses.terapkan()
-	akun.audit("akses-login-admin", "Setelan Akses", oleh_pasang=True)
+	akses.pastikan()
+	akses.lupa()
+	if not akses.peran_boleh(akun.ADMIN, "login"):
+		frappe.throw(
+			"Login cloud Admin Pertamina dimatikan di Setelan Akses. Nyalakan dulu di Developer > Setelan Akses, "
+			"lalu jalankan ulang."
+		)
 
 
 # --- cloud -----------------------------------------------------------------------------------------------------
@@ -807,15 +809,18 @@ def _check_aman(tmp: str) -> None:
 		{"doctype": "User", "email": u, "first_name": "T", "send_welcome_email": 0, "roles": [{"role": akun.SYSMAN}]}
 	).insert(ignore_permissions=True)
 	frappe.db.savepoint("pasang_terlarang")
+	if mode() == "sumber":
+		from bpt import akses
+
+		akses._tulis(akses.BAWAAN_ONPREM)  # once on-prem is installed the cloud refuses Pertamina's roles
 	_tambah_peran_sql(u, "Pertamina" if mode() == "sumber" else modul_peran.PEMILIK)
 	assert akun.user_terlarang(u)
 	teks = _ditolak(lambda: periksa("cloud" if mode() == "sumber" else "onprem", salinan_nanti=1))
 	assert "peran terlarang" in teks, teks  # periksa lists only the first 5 names
 	if mode() == "sumber":
-		# with Pertamina's Setelan Akses `login` on, a Pertamina account is the cloud's own (Abel 2026-11-24)
-		from bpt import akses
-
-		akses._tulis({**akses.BAWAAN, "Pertamina": akses.BAWAAN["Pertamina"] | {"login"}})
+		# at the defaults (Pertamina's `login` on, on-prem pending) a Pertamina account is the cloud's own (Abel
+		# 2026-11-24)
+		akses._tulis(akses.BAWAAN)
 		assert not akun.user_terlarang(u)
 		try:
 			periksa("cloud", salinan_nanti=1)
@@ -1115,21 +1120,23 @@ def _check_cloud():
 			finally:
 				sys.stdout = asli_out
 
-			# ADMIN_EMAIL (optional, Abel 2026-11-24): the first Admin Pertamina of the cloud, its Setelan Akses
-			# `login` switched on so it can sign in; Pertamina's and MOR's switches stay as they were
+			# ADMIN_EMAIL (optional, Abel 2026-11-24): the first Admin Pertamina of the cloud. Its Setelan Akses `login`
+			# is on by default (on-prem pending); one a System Manager switched off stays off and the run stops
 			from bpt import akses
 
 			adm, rahasia_adm = "admin.cek@contoh.invalid", os.path.join(tmp, "rahasia-admin.txt")
-			akses._tulis(akses.BAWAAN)
 			_ditolak(lambda: cloud(dev, baris_own, admin=dev, sandi_ke=rahasia_adm, _lewati=lewati))
 			_ditolak(lambda: cloud(dev, baris_own, admin=own, sandi_ke=rahasia_adm, _lewati=lewati))
-			assert not akses.peran_boleh(akun.ADMIN, "login") and not ada(adm)
+			akses._tulis(akses.BAWAAN_ONPREM)
+			teks = _ditolak(lambda: cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati))
+			assert "Setelan Akses" in teks, teks
+			assert not akses.peran_boleh(akun.ADMIN, "login") and not ada(adm), "a switched-off login was turned on"
+			akses._tulis(akses.BAWAAN)
 			h3 = cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati)
 			s3 = {(s["langkah"], s["target"]): s["hasil"] for s in h3["langkah"]}
 			assert s3[("admin_pertamina", adm)] == "dibuat" and s3[("developer", dev)] == "sudah", s3
 			assert {akun.ADMIN, "Pertamina"} <= akun.peran_user(adm) and not akun.user_terlarang(adm)
-			assert akses.peran_boleh(akun.ADMIN, "login")
-			assert not akses.peran_boleh("Pertamina", "login") and not akses.peran_boleh("Pertamina MOR", "login")
+			assert akses.baris() == akses.BAWAAN, "pasang changed the switches"
 			isi3 = open(rahasia_adm).read()
 			pw = isi3.split(f"Sandi sementara {adm}: ")[1].split("\n")[0]
 			assert len(pw) >= 12 and pw not in str(h3), "a secret leaked into the return value"

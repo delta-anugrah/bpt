@@ -1480,7 +1480,12 @@ def _check():
 		# the rule: standalone allows everything, each mode refuses the other's roles, an unknown mode both
 		from bpt import akses
 
-		akses._tulis(akses.BAWAAN)  # the defaults (rolled back): the cloud refuses Pertamina's three as before
+		# the defaults (on-prem pending, Abel 2026-11-24): the cloud lets every role in; rolled back
+		akses._tulis(akses.BAWAAN)
+		with konfig_uji(bpt_mode="sumber"):
+			assert terlarang(semua) == set(), "at the defaults the cloud keeps Pertamina's three"
+		# once on-prem is installed (`BAWAAN_ONPREM`): the cloud refuses Pertamina's three as before
+		akses._tulis(akses.BAWAAN_ONPREM)
 		assert terlarang(semua) == set()
 		with konfig_uji(bpt_mode="sumber"):
 			assert terlarang(semua) == set(PERAN_SALINAN)
@@ -1491,7 +1496,7 @@ def _check():
 		pt, mor, pem, op = peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK, peran.OPERATOR
 
 		def dengan(**ubah):
-			akses._tulis({r: akses.BAWAAN[r] ^ ({"login"} if r in ubah.values() else set()) for r in akses.ATUR})
+			akses._tulis({r: akses.BAWAAN_ONPREM[r] ^ ({"login"} if r in ubah.values() else set()) for r in akses.ATUR})
 
 		dengan(a=pt)
 		with konfig_uji(bpt_mode="sumber"):
@@ -1509,12 +1514,12 @@ def _check():
 			assert terlarang({pem}) == {pem}, "an owner with login off is refused on the cloud"
 			assert terlarang({pem, op}) == set(), "an operator role with login on lets the user in"
 			assert terlarang({pem, pt}) == {pem, pt}, "both sides off: both refused"
-		akses._tulis(akses.BAWAAN)
+		akses._tulis(akses.BAWAAN_ONPREM)
 		with konfig_uji(bpt_mode="sumber"):
 			assert terlarang({pem, pt}) == {pt}, "an owner's switch never lets a Pertamina role in"
 		with konfig_uji(bpt_mode=None):
 			assert terlarang(semua) == set(), "standalone ignores the switches"
-		akses._tulis(akses.BAWAAN)
+		akses._tulis(akses.BAWAAN_ONPREM)
 		with konfig_uji(bpt_mode="sumbr"):
 			assert terlarang(semua) == semua, "an unknown mode must fail closed"
 		pastikan()
@@ -1823,7 +1828,7 @@ def _check():
 			finally:
 				frappe.local.request = None
 				frappe.set_user("Administrator")
-			akses._tulis(akses.BAWAAN)
+			akses._tulis(akses.BAWAAN_ONPREM)
 			assert _ditolak(lambda: cek_login(lm_pt), frappe.AuthenticationError, login=True), (
 				"cek_login let a Pertamina user in with its switch off"
 			)
@@ -1848,7 +1853,7 @@ def _check():
 			finally:
 				frappe.set_user("Administrator")
 			assert not frappe.db.get_value("User", pt_uji.name, "enabled")
-			akses._tulis(akses.BAWAAN)
+			akses._tulis(akses.BAWAAN_ONPREM)
 			frappe.delete_doc("User", adm_uji.name, force=True, ignore_permissions=True)
 			frappe.delete_doc("User", pt_uji.name, force=True, ignore_permissions=True)
 			# owner on the cloud: the role rule lets it in (its OTP is replayed above; a bench session skips
@@ -2472,14 +2477,15 @@ def _check_http():
 			frappe.cache.delete_value(f"one_time_login_key:{kunci}")
 			assert not sid and not sesi_ada(i), f"login_via_key signed in on the cloud: {code} {sid}"
 
-		# 5. the cloud and Setelan Akses (Abel 2026-11-24, Review Focus 1): at the defaults a Pertamina user's OTP
-		# sign-in makes no session; with Pertamina's `login` on it signs in with its OTP; switched off again through
-		# `akses.simpan`, that open session answers 401 at its next request and its Sessions row is gone
+		# 5. the cloud and Setelan Akses (Abel 2026-11-24, Review Focus 1): with Pertamina's `login` off (on-prem
+		# installed, `BAWAAN_ONPREM`) a Pertamina user's OTP sign-in makes no session; at the defaults (on-prem
+		# pending) it signs in with its OTP; switched off again through `akses.simpan`, that open session answers 401
+		# at its next request and its Sessions row is gone
 		from bpt import akses
 
 		segar()
 		akses_awal = (akses.baris(), frappe.db.get_single_value("Setelan Akses", "terisi", cache=False))
-		akses._tulis(akses.BAWAAN)
+		akses._tulis(akses.BAWAAN_ONPREM)
 		_user_uji(_j, peran.PERTAMINA)
 		update_password(_j, pw)
 		set_default(f"{_j}_otplogin", 1)
@@ -2487,18 +2493,18 @@ def _check_http():
 		with konfig_uji(bpt_mode="sumber"):
 			code, sid, isi = masuk_otp(_j, pw)
 			assert not sid and not sesi_ada(_j), (
-				f"a Pertamina user signed in on the cloud at the defaults: {code} {sid}"
+				f"a Pertamina user signed in on the cloud with its login off: {code} {sid}"
 			)
 			assert isi.get("message") == GENERIK, f"the refusal is an oracle: {str(isi)[:200]}"
 			segar()
-			akses._tulis({**akses.BAWAAN, peran.PERTAMINA: akses.BAWAAN[peran.PERTAMINA] | {"login"}})
+			akses._tulis(akses.BAWAAN)
 			frappe.db.commit()
 			code, sid, isi = masuk_otp(_j, pw)
-			assert code == 200 and sid and sesi_ada(_j), f"Pertamina's switch on, OTP sign-in: {code} {str(isi)[:200]}"
-			assert halaman(sid) == 200, "the switched-on Pertamina user's session was refused"
+			assert code == 200 and sid and sesi_ada(_j), f"at the defaults, OTP sign-in: {code} {str(isi)[:200]}"
+			assert halaman(sid) == 200, "a Pertamina user's session was refused at the defaults"
 			segar()
 			frappe.set_user("Administrator")
-			akses.simpan.__wrapped__(json.dumps({peran.PERTAMINA: sorted(akses.BAWAAN[peran.PERTAMINA])}))
+			akses.simpan.__wrapped__(json.dumps({peran.PERTAMINA: sorted(akses.BAWAAN_ONPREM[peran.PERTAMINA])}))
 			frappe.db.commit()
 			assert not sesi_ada(_j), "akses.simpan left the session of a user who lost login"
 			code, _, isi = minta("/api/method/frappe.auth.get_logged_user", sid=sid, method="GET")
@@ -2625,10 +2631,11 @@ def _check_admin():
 			tanpa_minta()
 
 			# 1. the mode and the caller: every method answers "Tidak diizinkan." before it looks at anything. The
-			# cloud too while Admin Pertamina's Setelan Akses `login` is off (the default): its sign-in is refused there
+			# cloud too while Admin Pertamina's Setelan Akses `login` is off (on-prem installed, `BAWAAN_ONPREM`): its
+			# sign-in is refused there
 			from bpt import akses
 
-			akses._tulis(akses.BAWAAN)
+			akses._tulis(akses.BAWAAN_ONPREM)
 			for mode_uji in ("tunggal", "sumber", "sumbr"):
 				with konfig_uji(bpt_mode=mode_uji):
 					for fn, arg in (
@@ -2644,10 +2651,11 @@ def _check_admin():
 						f"buat_admin ran in {mode_uji}"
 					)
 			assert not frappe.db.exists("User", c)
-			# with its `login` on, the cloud opens the screen to an Admin Pertamina (Abel 2026-11-24): it lists,
-			# and the bench makes the first one there; a plain Pertamina user still gets nothing
+			# with its `login` on (the default while on-prem is pending), the cloud opens the screen to an Admin
+			# Pertamina (Abel 2026-11-24): it lists, and the bench makes the first one there; a plain Pertamina user
+			# still gets nothing
 			frappe.set_user("Administrator")
-			akses._tulis({**akses.BAWAAN, ADMIN: akses.BAWAAN[ADMIN] | {"login"}})
+			akses._tulis(akses.BAWAAN)
 			frappe.set_user(a)
 			with konfig_uji(bpt_mode="sumber"):
 				assert isinstance(daftar(), list), "an Admin Pertamina with login on was refused on the cloud"
@@ -2658,7 +2666,7 @@ def _check_admin():
 				assert {ADMIN, peran.PERTAMINA} <= peran_user(j), "buat_admin made no Admin Pertamina on the cloud"
 			frappe.set_user("Administrator")
 			frappe.delete_doc("User", j, force=True, ignore_permissions=True)
-			akses._tulis(akses.BAWAAN)
+			akses._tulis(akses.BAWAAN_ONPREM)
 			frappe.set_user(h)
 			for fn, arg in (
 				(daftar, ()),
