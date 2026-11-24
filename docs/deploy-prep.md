@@ -295,12 +295,16 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
      the copy's Alokasi rows (figures and annealing) and its SPKs with their PDFs from the cloud, once. Otherwise the
      copy's empty figures (zeros from `alokasi.sinkron`) overwrite the cloud's, and SPKs uploaded on the cloud never
      reach the copy (the push only goes copy to cloud). There is no import tool yet (out of scope of the Setelan Akses
-     plan): build or do it by hand before go-live, and check the counts on both sides.
+     plan): build or do it by hand before go-live, and check the counts on both sides. The import must also move the
+     copy's naming-series counter for `SPK-.YYYY.-.#####` past the highest cloud-made SPK of each year (`tabSeries`,
+     key `SPK-<YYYY>-`), else the copy's next SPK reuses a cloud name and `sumber.spk` answers `tolak` for it.
   2. Set `bpt_replikasi_klien` on the cloud and, in the same step (required: `sumber.buat_klien` does not write the
      config, so nothing does it for you), `bench --site <cloud> execute bpt.alokasi.baca_saja_cloud` (or `migrate`):
      the refusals hold at once, but the screens offer the figures as editable, and answer with a dialog, until it runs.
-  3. On the cloud, switch `login` off for Pertamina, Pertamina MOR and Admin Pertamina (Developer > Setelan Akses;
-     the table `akses.BAWAAN_ONPREM`): their open cloud sessions end at once, and they sign in on the copy.
+  3. Nothing to switch for Pertamina's sign-in (automatic since 2026-11-24, leak hunt RISK 1): with
+     `bpt_replikasi_klien` set the cloud refuses Pertamina, Pertamina MOR and Admin Pertamina whatever Setelan Akses
+     says (`akun._tanpa_login`), ends their open cloud sessions at their next request (`tolak_sesi`), and locks their
+     `login` on the Setelan Akses screen. They sign in on the copy.
 - **Do not turn on sumber on an internet-facing host before the nginx replication server block exists (P4/P5).**
   The block, its installer and the runbook are built (`deploy/droplet/README.md`, "Gerbang replikasi (P4)"), but the
   rule stays in force until the droplet rollout (P4 plan Task 7) is done and `tools/uji_gerbang.sh` passes against it.

@@ -5,8 +5,10 @@ Pertamina's people (Pertamina, Pertamina MOR, Admin Pertamina) have accounts onl
 owners, operators and site PCs (Pemilik BPT, BPT User, Paket Max, PC BPT) only on the cloud. On the cloud nobody
 at Pertamina may hold an account (their credentials would sit on a server Pertamina does not run); on the copy
 nobody else may (the copy is Pertamina's, read-only, and has no BPT companies). Since 2026-11-24 (Abel) the
-cloud's rule is Setelan Akses's `login` switch per role (`_tanpa_login`): off for Pertamina's three by default,
-so the cloud refuses them as before until a System Manager switches one on; the copy's rule is unchanged.
+cloud's rule is Setelan Akses's `login` switch per role (`_tanpa_login`): `akses.BAWAAN` (on-prem pending) has it on
+for every role, so Pertamina's three work on the cloud; `akses.BAWAAN_ONPREM` (the defaults of a cloud with a copy
+connected) has it off for them, the rule from before. Once a copy is connected (`akses.ada_salinan`) the cloud refuses
+Pertamina's three whatever the switch says; the copy's rule is unchanged.
 
 `terlarang` is the one rule. It is enforced at four places so that no single bypass opens it:
 - `cek_user` (User validate, after Frappe has applied the Role Profiles) and `cek_peran_baru` (a Has Role row
@@ -170,7 +172,8 @@ RE_KONTROL = re.compile(r"[\x00-\x1f\x7f]")
 def terlarang(roles) -> set[str]:
 	"""The roles that may not exist on this server: the copy's on the cloud, the cloud's on the copy, none in
 	standalone. An unknown mode fails closed: every role of either side is refused. On the cloud Setelan Akses's
-	`login` decides instead (`_tanpa_login`); at its defaults that is exactly the copy's three."""
+	`login` decides instead (`_tanpa_login`): nothing at `akses.BAWAAN` (on-prem pending), the copy's three at
+	`BAWAAN_ONPREM` and always once a copy is connected."""
 	roles = set(roles or ())
 	if mode() == "tunggal":
 		return set()
@@ -185,11 +188,16 @@ def _tanpa_login(roles: set) -> set[str]:
 	"""The cloud's refused roles by Setelan Akses `login` (Abel 2026-11-24), judged per side: Pertamina's three
 	(`PERAN_SALINAN`) are refused unless one of them the user holds has `login` on (an Admin Pertamina also holds
 	Pertamina), the owners and operators (`peran.TERCAKUP`) likewise. One side's switch never lets the other side's
-	roles in, so at `BAWAAN` (Pertamina's three off, the owners' on) this is today's rule. Paket Max and the PC roles
-	are no switch's. `akses.baris` falls back to `BAWAAN` on any error."""
+	roles in. At `akses.BAWAAN` (on-prem pending) every side is let in; at `BAWAAN_ONPREM` Pertamina's three are refused
+	(the rule from before Setelan Akses). On a cloud with a copy connected (`akses.ada_salinan`) Pertamina's three are
+	refused whatever the switch says (leak hunt RISK 1: switches stored before the copy came would keep them signing in;
+	fail closed, an unreadable config counts as connected). Paket Max and the PC roles are no switch's. `akses.baris`
+	falls back to `akses.bawaan()` on any error."""
 	from bpt import akses  # akses imports this module
 
 	hasil = set()
+	if mode() == "sumber" and akses.ada_salinan():
+		hasil |= roles & set(PERAN_SALINAN)
 	for sisi in (PERAN_SALINAN, peran.TERCAKUP):
 		ada = roles & set(sisi)
 		if ada and not any(akses.peran_boleh(r, "login") for r in ada):
@@ -264,12 +272,18 @@ def cek_user(doc, method=None):
 	controller's, which has already turned Role Profiles into roles, so `doc.roles` is the final list."""
 	if doc.name not in BEBAS:
 		_cek_dibuat_pemilik(doc)
-	if doc.name in BEBAS or terlarang(r.role for r in doc.get("roles") or []) == set():
+	if doc.name in BEBAS:
+		return
+	ini = terlarang(r.role for r in doc.get("roles") or [])
+	if not ini:
 		return
 	# the cloud: `login` is a runtime switch, so a user whose role lost it must still be saved disabled (an admin's or
-	# owner's deactivation, bengkel.aktifkan(0)); only an enabled user with a refused role is refused (Abel 2026-11-24)
+	# owner's deactivation, bengkel.aktifkan(0)); only an enabled user with a refused role is refused (Abel 2026-11-24).
+	# A disabled save never ADDS a refused role (leak hunt RISK 4): it may only keep the ones it already held
 	if mode() == "sumber" and not doc.enabled:
-		return
+		lama = doc.get_doc_before_save()
+		if lama is not None and ini <= {r.role for r in lama.get("roles") or []}:
+			return
 	frappe.throw(TOLAK, frappe.ValidationError)
 
 
@@ -1828,6 +1842,38 @@ def _check():
 			finally:
 				frappe.local.request = None
 				frappe.set_user("Administrator")
+			# leak hunt RISK 1: a copy connected to a cloud whose switches were stored with Pertamina's `login` on
+			# keeps Pertamina off the cloud at once, whatever the switch says (sign-in, open session, the screen)
+			akses._tulis(akses.BAWAAN)
+			with konfig_uji(bpt_replikasi_klien={"klien@contoh.invalid": {}}):
+				assert terlarang({pt}) == {pt} and terlarang({mor, ADMIN}) == {mor, ADMIN}, (
+					"a connected copy left Pertamina's roles on the cloud"
+				)
+				assert terlarang({pem, op}) == set(), "a connected copy refused the cloud's own roles"
+				frappe.flags.bpt_sesi_bench = True
+				try:
+					assert _ditolak(lambda: cek_login(lm_pt), frappe.AuthenticationError, login=True), (
+						"cek_login let a Pertamina user in with a copy connected"
+					)
+				finally:
+					frappe.flags.bpt_sesi_bench = False
+				frappe.set_user(pt_uji.name)
+				frappe.local.request = frappe._dict(path="/app")
+				try:
+					assert _ditolak(tolak_sesi, frappe.AuthenticationError), "tolak_sesi kept Pertamina with a copy connected"
+				finally:
+					frappe.local.request = None
+					frappe.set_user("Administrator")
+				assert "login" in akses.daftar()["terkunci_peran"][pt], "login not locked for Pertamina with a copy"
+				try:
+					akses.simpan.__wrapped__(json.dumps({pt: sorted(akses.BAWAAN[pt])}))
+				except frappe.ValidationError:
+					frappe.clear_messages()
+					raise AssertionError("simpan refused a save that keeps the stored login") from None
+				akses._tulis(akses.BAWAAN_ONPREM)
+				assert _ditolak(lambda: akses.simpan.__wrapped__(json.dumps({pt: sorted(akses.BAWAAN[pt])})), teks=None), (
+					"simpan turned Pertamina's login on with a copy connected"
+				)
 			akses._tulis(akses.BAWAAN_ONPREM)
 			assert _ditolak(lambda: cek_login(lm_pt), frappe.AuthenticationError, login=True), (
 				"cek_login let a Pertamina user in with its switch off"
@@ -1854,6 +1900,15 @@ def _check():
 				frappe.set_user("Administrator")
 			assert not frappe.db.get_value("User", pt_uji.name, "enabled")
 			akses._tulis(akses.BAWAAN_ONPREM)
+			# leak hunt RISK 4: a disabled user is saved with a role it already held, never given a forbidden one
+			with konfig_uji(bpt_replikasi_klien={"klien@contoh.invalid": {}}):
+				mati = _user_uji(AKUN_UJI[9], pem)
+				mati.enabled = 0
+				mati.save(ignore_permissions=True)
+				mati.append("roles", {"role": pt})
+				assert _ditolak(lambda: mati.save(ignore_permissions=True)), "a disabled user gained Pertamina on the cloud"
+				assert pt not in peran_user(mati.name)
+				frappe.delete_doc("User", mati.name, force=True, ignore_permissions=True)
 			frappe.delete_doc("User", adm_uji.name, force=True, ignore_permissions=True)
 			frappe.delete_doc("User", pt_uji.name, force=True, ignore_permissions=True)
 			# owner on the cloud: the role rule lets it in (its OTP is replayed above; a bench session skips

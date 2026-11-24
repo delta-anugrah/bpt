@@ -377,6 +377,8 @@ def _login_admin() -> None:
 	from bpt import akses  # akses imports akun, which pasang imports
 
 	akses.lupa()
+	if akses.ada_salinan():  # the cloud refuses Pertamina's roles whatever is stored (akun._tanpa_login, RISK 1)
+		frappe.throw("Cloud ini sudah tersambung ke on-prem: Admin Pertamina dibuat di on-prem (make setup-onprem).")
 	if not akses.peran_boleh(akun.ADMIN, "login"):
 		frappe.throw(
 			"Login cloud Admin Pertamina dimatikan di Setelan Akses. Nyalakan dulu di Developer > Setelan Akses, "
@@ -823,11 +825,16 @@ def _check_aman(tmp: str) -> None:
 		# at the defaults (Pertamina's `login` on, on-prem pending) a Pertamina account is the cloud's own (Abel
 		# 2026-11-24)
 		akses._tulis(akses.BAWAAN)
-		assert not akun.user_terlarang(u)
-		try:
-			periksa("cloud", salinan_nanti=1)
-		except frappe.ValidationError as e:
-			assert "peran terlarang" not in str(e), str(e)
+		# with a copy connected (cloud.localhost's two-site setup has one) Pertamina stays refused whatever is stored
+		# (leak hunt RISK 1); without one it is the cloud's own
+		with replikasi.konfig_uji(bpt_replikasi_klien={"klien@contoh.invalid": {}}):
+			assert akun.user_terlarang(u), "a connected copy left a Pertamina account on the cloud"
+		with replikasi.konfig_uji(bpt_replikasi_klien=None):
+			assert not akun.user_terlarang(u)
+			try:
+				periksa("cloud", salinan_nanti=1)
+			except frappe.ValidationError as e:
+				assert "peran terlarang" not in str(e), str(e)
 	frappe.db.rollback(save_point="pasang_terlarang")
 	if mode() == "sumber":
 		from bpt import akses
@@ -1129,27 +1136,33 @@ def _check_cloud():
 			adm, rahasia_adm = "admin.cek@contoh.invalid", os.path.join(tmp, "rahasia-admin.txt")
 			_ditolak(lambda: cloud(dev, baris_own, admin=dev, sandi_ke=rahasia_adm, _lewati=lewati))
 			_ditolak(lambda: cloud(dev, baris_own, admin=own, sandi_ke=rahasia_adm, _lewati=lewati))
-			akses._tulis(akses.BAWAAN_ONPREM)
-			teks = _ditolak(lambda: cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati))
-			assert "Setelan Akses" in teks, teks
-			assert not akses.peran_boleh(akun.ADMIN, "login") and not ada(adm), "a switched-off login was turned on"
-			akses._tulis(akses.BAWAAN)
-			h3 = cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati)
-			s3 = {(s["langkah"], s["target"]): s["hasil"] for s in h3["langkah"]}
-			assert s3[("admin_pertamina", adm)] == "dibuat" and s3[("developer", dev)] == "sudah", s3
-			assert {akun.ADMIN, "Pertamina"} <= akun.peran_user(adm) and not akun.user_terlarang(adm)
-			assert akses.baris() == akses.BAWAAN, "pasang changed the switches"
-			isi3 = open(rahasia_adm).read()
-			pw = isi3.split(f"Sandi sementara {adm}: ")[1].split("\n")[0]
-			assert len(pw) >= 12 and pw not in str(h3), "a secret leaked into the return value"
-			h4 = cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati)
-			assert {(s["langkah"], s["target"]): s["hasil"] for s in h4["langkah"]}[("admin_pertamina", adm)] == "sudah"
-			assert open(rahasia_adm).read() == isi3, "a rerun issued the admin a new password"
-			try:
-				periksa("cloud")
-			except frappe.ValidationError as e:
-				assert "peran terlarang" not in str(e), str(e)
-			frappe.delete_doc("User", adm, force=True, ignore_permissions=True)
+			# a cloud with a copy connected (cloud.localhost's real config has one) makes no Admin Pertamina: it signs in
+			# on the copy (leak hunt RISK 1)
+			with replikasi.konfig_uji(bpt_replikasi_klien={"klien@contoh.invalid": {}}):
+				teks = _ditolak(lambda: cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati))
+				assert "on-prem" in teks and not ada(adm), teks
+			with replikasi.konfig_uji(bpt_replikasi_klien=None):
+				akses._tulis(akses.BAWAAN_ONPREM)
+				teks = _ditolak(lambda: cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati))
+				assert "Setelan Akses" in teks, teks
+				assert not akses.peran_boleh(akun.ADMIN, "login") and not ada(adm), "a switched-off login was turned on"
+				akses._tulis(akses.BAWAAN)
+				h3 = cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati)
+				s3 = {(s["langkah"], s["target"]): s["hasil"] for s in h3["langkah"]}
+				assert s3[("admin_pertamina", adm)] == "dibuat" and s3[("developer", dev)] == "sudah", s3
+				assert {akun.ADMIN, "Pertamina"} <= akun.peran_user(adm) and not akun.user_terlarang(adm)
+				assert akses.baris() == akses.BAWAAN, "pasang changed the switches"
+				isi3 = open(rahasia_adm).read()
+				pw = isi3.split(f"Sandi sementara {adm}: ")[1].split("\n")[0]
+				assert len(pw) >= 12 and pw not in str(h3), "a secret leaked into the return value"
+				h4 = cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati)
+				assert {(s["langkah"], s["target"]): s["hasil"] for s in h4["langkah"]}[("admin_pertamina", adm)] == "sudah"
+				assert open(rahasia_adm).read() == isi3, "a rerun issued the admin a new password"
+				try:
+					periksa("cloud")
+				except frappe.ValidationError as e:
+					assert "peran terlarang" not in str(e), str(e)
+				frappe.delete_doc("User", adm, force=True, ignore_permissions=True)
 			akses._tulis(akses.BAWAAN)
 
 			_check_sandi(dev)

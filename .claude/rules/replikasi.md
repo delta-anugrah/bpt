@@ -645,9 +645,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   by default) uploads and cancels on the cloud, scoped by `spk.boleh` and `jaga_berkas`'s write check; deletes stay
   refused (`TOLAK_HAPUS`). **Hand-over when on-prem arrives (required):** before the copy's first `dorong_alokasi`
   or `dorong_spk`, fill its Alokasi rows and SPKs (with PDFs) from the cloud once, or the copy's empty figures
-  overwrite the cloud's and cloud-made SPKs never reach the copy; then set `bpt_replikasi_klien` and migrate the
-  cloud, and switch Pertamina's three roles' `login` off there (`akses.BAWAAN_ONPREM`). The one-time import is not
-  built yet (`docs/deploy-prep.md`, Hand-over). Checks: `bpt.spk._check`, `bpt.replikasi.salinan._check_spk` (rolled back, fake client),
+  overwrite the cloud's and cloud-made SPKs never reach the copy; the import also moves the copy's `SPK-.YYYY.-.#####`
+  naming-series counter past the cloud-made SPKs, else the copy's next SPK reuses a name and `sumber.spk` answers
+  `tolak`. Then set `bpt_replikasi_klien` and, in the same step, migrate the cloud (or run
+  `alokasi.baca_saja_cloud`). Pertamina's three roles need no switch: with a copy connected the cloud refuses them
+  whatever their `login` says (`akun._tanpa_login`, leak hunt RISK 1) and the screen locks it. The one-time import is
+  not built yet (`docs/deploy-prep.md`, Hand-over). Checks: `bpt.spk._check`, `bpt.replikasi.salinan._check_spk` (rolled back, fake client),
   `bpt.replikasi.sumber._check` section 14 (`_cek_spk`, WSGI), e2e check 12.
 - `putaran(klien=None)` (cron `* * * * *` → `putaran_terjadwal`, which never raises): `mode() == "salinan"` else
   `bukan-salinan`; `GET_LOCK("bpt_salinan:<db>", 0)` held elsewhere → `sibuk` (no wait, no write but one
