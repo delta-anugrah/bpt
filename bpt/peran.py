@@ -557,7 +557,14 @@ def boot(bootinfo):
 				bootinfo.workspaces["pages"] = [w for w in bootinfo.workspaces.get("pages") or [] if w.get("name") != "BPT"]
 		from bpt import akses
 
-		akses.pangkas(bootinfo)  # Setelan Akses: the screens of the features this user has off
+		try:  # Setelan Akses: the screens of the features this user has off. Navigation only (the gates are the lock), so
+			# an error here skips the pruning instead of closing everyone's boot
+			akses.pangkas(bootinfo)
+		except Exception:
+			try:
+				frappe.log_error("BPT: akses.pangkas")
+			except Exception:
+				pass
 		bootinfo.docs = [
 			d for d in bootinfo.get("docs") or []
 			if d.get("doctype") != ":Company" or boleh("Company", "read", doc=d.get("name"))

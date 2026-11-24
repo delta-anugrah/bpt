@@ -1587,7 +1587,10 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	# "" when the site speaks with ElevenLabs but not now (the hourly cap): the panel stays silent, never the browser's
 	# female voice (Abel 2026-11-09); no key at all: no "suara", the browser's voice
 	if bicara and suara.ada():
-		out["suara"] = suara.izinkan(ucapan) or ""
+		from bpt import akses
+
+		# Setelan Akses's `suara` off: no token (ucap would refuse it), silent like the cap
+		out["suara"] = (akses._lolos("suara") and suara.izinkan(ucapan)) or ""
 	gerak = frappe.local.cache.pop("bpt_twin", None)
 	if gerak and r is not None and r.stop_reason != "refusal":
 		out["twin"] = gerak  # the panel opens BPT Live and runs these camera moves in order

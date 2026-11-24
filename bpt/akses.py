@@ -214,31 +214,43 @@ def wajib(fitur: str) -> None:
 		frappe.throw(TOLAK, frappe.PermissionError)
 
 
-def fitur_doctype(doctype) -> str | None:
-	"""The feature that gives a read of `doctype`, or None when none does or it is the data boundary (`DASAR`: Plant
-	Floor and Company stay readable to a BPT's owner and operator whatever the SPBE switch says)."""
+def fitur_doctype(doctype) -> frozenset[str] | None:
+	"""The features that give a read of `doctype` (any one is enough), or None when none does or it is the data
+	boundary (`DASAR`: Plant Floor and Company stay readable to a BPT's owner and operator whatever the SPBE switch
+	says)."""
 	return _FITUR_DT.get(doctype)
 
 
-def kondisi(user=None, doctype=None) -> str:
-	"""permission_query_conditions for every DocType a feature reads: "" when allowed, "1=0" when the feature is off.
-	Paket Max's own DocPerms (a KUNCI role, never projected) would otherwise keep a switched-off Max feature open.
-	Never raises: on error, no condition (the DocPerms, projected from the switches, decide)."""
+def _boleh_dt(doctype, user) -> bool:
+	"""May `user` read `doctype` as far as the switches go? Any of its features on. On error, judged by `BAWAAN`; if
+	even that fails, refused (only a broken database gets there)."""
+	fs = fitur_doctype(doctype)
+	if not fs:
+		return True
 	try:
-		f = fitur_doctype(doctype)
-		return "" if not f or _lolos(f, user) else "1=0"
+		return any(_lolos(f, user) for f in fs)
 	except Exception:
-		return ""
+		try:
+			user = user or frappe.session.user
+			roles = _peran_user(user)
+			if user in ("Administrator", "Guest") or "System Manager" in roles or not roles & set(ATUR):
+				return True
+			return any(boleh(f, user, BAWAAN) for f in fs)
+		except Exception:
+			return False
+
+
+def kondisi(user=None, doctype=None) -> str:
+	"""permission_query_conditions for every DocType a feature reads: "" when allowed, "1=0" when every feature that
+	reads it is off. Paket Max's own DocPerms (a KUNCI role, never projected) would otherwise keep a switched-off Max
+	feature open. Never raises."""
+	return "" if _boleh_dt(doctype, user) else "1=0"
 
 
 def boleh_doc(doc, ptype=None, user=None) -> bool:
 	"""has_permission for the same DocTypes, per record. True when allowed: Frappe's has_controller_permissions reads a
 	falsy answer (None too) as a refusal, so "let Frappe decide" is True here, not None. Never raises."""
-	try:
-		f = fitur_doctype(getattr(doc, "doctype", None))
-		return not f or _lolos(f, user)
-	except Exception:
-		return True
+	return _boleh_dt(getattr(doc, "doctype", None), user)
 
 
 def _tulis(aktif: dict[str, frozenset[str]]) -> None:
@@ -327,13 +339,17 @@ IKON_FITUR = {
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip
 _DOCTYPE_DIATUR = tuple(sorted({t[0] for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}))
-# DocType -> the feature whose switch gates its reads (`kondisi`, `boleh_doc`, hooks.py); DASAR's are never gated
-_FITUR_DT = {
-	dt: f
-	for f, ts in reversed(DOCTYPE_FITUR.items())
-	for dt, lv, hak in ts
-	if lv == 0 and "read" in hak.split() and dt not in {t[0] for d in DASAR.values() for t in d}
-}
+# DocTypes a feature uses without owning them: a DO's form searches and fetches its Item and Warehouse (and the
+# stock of one, Bin), and `pengiriman.isi` and the Tabung Dikirim picker read Tabung LPG (review 2026-11-24)
+JUGA = {"Item": {"kirim"}, "Warehouse": {"kirim"}, "Bin": {"kirim"}, "Tabung LPG": {"kirim"}}
+_DASAR_DT = {t[0] for d in DASAR.values() for t in d}
+# DocType -> the features whose switches gate its reads, any one on (`kondisi`, `boleh_doc`, hooks.py); DASAR's are
+# never gated
+_FITUR_DT: dict[str, frozenset[str]] = {}
+for _f, _ts in DOCTYPE_FITUR.items():
+	for _dt, _lv, _hak in _ts:
+		if _lv == 0 and "read" in _hak.split() and _dt not in _DASAR_DT:
+			_FITUR_DT[_dt] = _FITUR_DT.get(_dt, frozenset()) | {_f} | JUGA.get(_dt, set())
 # Page / Report / Workspace -> the features that keep it in a user's boot (any one); `pangkas`
 WORKSPACE_FITUR = {"BPT": {"beranda"}}
 
@@ -363,7 +379,7 @@ def pangkas(bootinfo) -> None:
 
 	kecil = lambda xs: {x.lower() for x in xs}  # noqa: E731
 	ditutup = {
-		"doctype": kecil(dt for dt, f in _FITUR_DT.items() if f in mati),
+		"doctype": kecil(dt for dt, fs in _FITUR_DT.items() if fs <= mati),
 		"page": kecil(halaman),
 		"report": kecil(laporan),
 		"workspace": kecil(ruang),
@@ -965,7 +981,20 @@ def _check_simpan(uji: dict, beri) -> None:
 
 
 def _check_gerbang() -> None:
-	"""Task 4 (inside `_check`'s rollback): the switches at request, permission and boot level, as seed_demo's users."""
+	"""Task 4 (inside `_check`'s rollback): the switches at request, permission and boot level, as seed_demo's users.
+	Global search off while it runs (like peran._check): __global_search is MyISAM, outside the rollback."""
+	from bpt import utils
+
+	utils.relax_snapshot_isolation()  # bench execute runs no before_request: MariaDB 11.6+ error 1020 on tabSingles
+	cari, frappe.local.conf.disable_global_search = frappe.local.conf.get("disable_global_search"), 1
+	try:
+		_check_gerbang_isi()
+	finally:
+		frappe.local.conf.disable_global_search = cari
+		frappe.db.sql("delete from `__global_search` where name in %s", [("Uji Akses SPBE", "uji-akses-spbe@contoh.invalid")])
+
+
+def _check_gerbang_isi() -> None:
 	from werkzeug.test import EnvironBuilder
 	from werkzeug.wrappers import Request
 
@@ -1050,7 +1079,7 @@ def _check_gerbang() -> None:
 	assert se, f"no Stock Entry at {smd['company']}: run bpt.setup.seed_demo (and the stock closing) first"
 	sebagai(operator)
 	assert frappe.get_list("Stock Entry", pluck="name"), "the SMD operator lists no Stock Entry with the defaults"
-	assert peran.boleh("Stock Entry", "read", doc=se[0])
+	assert peran.boleh("Stock Entry", "read", doc=se[0]), "the SMD operator can't read its Stock Entry with the defaults"
 	sebagai(operator, tanpa(peran.OPERATOR, "stok"))
 	assert frappe.get_list("Stock Entry", pluck="name") == [], "stok off: the operator still lists Stock Entry"
 	assert not frappe.has_permission("Stock Entry", "read", doc=se[0]), "stok off: one SMD Stock Entry still readable"
@@ -1058,6 +1087,24 @@ def _check_gerbang() -> None:
 	assert frappe.get_list("Delivery Note", pluck="name", limit=1), "stok off took the DOs (kirim) too"
 	stok = peran._boot().workspace_sidebar_item.get("stock") or {}
 	assert not any(i.get("link_to") == "Stock Entry" for i in stok.get("items") or []), "stok off: Stock Entry in a sidebar"
+
+	# a DocType two features read follows either (review 2026-11-24): stok off, kirim on, the DO's own Item and
+	# Warehouse stay readable; retest off, kirim on, its cylinders too (hook level: the operator keeps its DocPerms here)
+	frappe.set_user("Administrator")
+	dn = frappe.get_all("Delivery Note", filters={"company": smd["company"], "docstatus": 1}, pluck="name", limit=1)
+	assert dn, f"no submitted DO at {smd['company']}: run bpt.setup.seed_demo first"
+	baris = frappe.get_all("Delivery Note Item", filters={"parent": dn[0]}, fields=["item_code", "warehouse"], limit=1)[0]
+	sebagai(operator, tanpa(peran.OPERATOR, "stok"))
+	assert peran.boleh("Item", "read", doc=baris.item_code), "stok off, kirim on: the DO's Item unreadable"
+	assert baris.warehouse in frappe.get_list("Warehouse", pluck="name"), "stok off, kirim on: the DO's gudang not listed"
+	assert peran.boleh("Warehouse", "read", doc=baris.warehouse), "stok off, kirim on: the DO's gudang unreadable"
+	sebagai(operator, {**BAWAAN, peran.OPERATOR: BAWAAN[peran.OPERATOR] - {"stok", "kirim"}})
+	assert not frappe.get_list("Item", pluck="name", limit=1), "stok and kirim off: Item still listed"
+	sebagai(operator, tanpa(peran.OPERATOR, "retest"))
+	assert frappe.get_list("Tabung LPG", pluck="name", limit=1), "retest off, kirim on: no Tabung LPG for the DO"
+	assert not frappe.get_list("Retest Tabung", pluck="name", limit=1), "retest off: Retest Tabung still listed"
+	sebagai(operator, {**BAWAAN, peran.OPERATOR: BAWAAN[peran.OPERATOR] - {"retest", "kirim"}})
+	assert not frappe.get_list("Tabung LPG", pluck="name", limit=1), "retest and kirim off: Tabung LPG still listed"
 
 	# SPBE User with retest on (and projected): its scope reads no BPT's retests (Review Focus 4)
 	sebagai(op_spbe, {**BAWAAN, peran.OPERATOR_SPBE: BAWAAN[peran.OPERATOR_SPBE] | {"retest"}})
@@ -1079,7 +1126,7 @@ def _check_gerbang() -> None:
 	peran.ditolak(api.peta, "a Pro owner's peta")
 	assert minta("/api/method/bpt.api.twin_snapshot", plant_floor=mbd["pf"]), "a Pro owner's twin_snapshot passed saring"
 
-	# boot never fails: Setelan Akses rows gone, broken ones stored, then akses itself raising
+	# boot never fails: Setelan Akses rows gone, broken ones stored
 	frappe.set_user("Administrator")
 	where = {"parent": "Setelan Akses", "parenttype": "Setelan Akses"}
 	frappe.db.delete("Akses Peran", where)
@@ -1096,15 +1143,20 @@ def _check_gerbang() -> None:
 		frappe.set_user(u)
 		bi = peran._boot()
 		assert isinstance(bi, dict) and "bpt-live" not in bi.page_info, f"{u}: everything off, BPT Live still in boot"
+
+	# akses itself raising: pangkas is skipped (navigation only), the normal sidebars stay, never _boot_tertutup;
+	# kondisi and boleh_doc answer from BAWAAN
+	sebagai(operator)
+	biasa = set(peran._boot().workspace_sidebar_item)
+	assert {"bpt", "stock"} <= biasa, f"the SMD operator's sidebars: {biasa}"
 	modul = __import__(__name__, fromlist=["_lolos"])
 	asli = modul._lolos
 	try:
 		modul._lolos = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("uji"))
-		for u in demo:
-			frappe.set_user(u)
-			bi = peran._boot()  # _boot_tertutup: no BPT, Manufacturing or Stock sidebar
-			assert not {"bpt", "manufacturing", "stock"} & set(bi.workspace_sidebar_item), f"{u}: not closed on error"
-			assert kondisi(u, "Stock Entry") == "" and boleh_doc(frappe._dict(doctype="Stock Entry"), "read", u) is True
+		assert set(peran._boot().workspace_sidebar_item) == biasa, "a pangkas error changed the operator's sidebars"
+		assert kondisi(operator, "Stock Entry") == "", "on error the BAWAAN answer (stok on for a Max operator)"
+		assert boleh_doc(frappe._dict(doctype="Stock Entry"), "read", operator) is True
+		assert kondisi(pertamina, "Stock Entry") == "1=0", "on error Pertamina (no stok in BAWAAN) must stay refused"
 	finally:
 		modul._lolos = asli
 		frappe.set_user("Administrator")
