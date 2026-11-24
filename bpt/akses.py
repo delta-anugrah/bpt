@@ -114,8 +114,12 @@ TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-
 # the owners and operators hold Company/Warehouse scope (and Max), Pertamina reads the whole network by design,
 # Admin Pertamina projects only its own screen (`HANYA`); stations, retests, Alokasi, SPK and the SPBE gate data are
 # narrowed for a MOR user by its Plant Floor/Workstation permissions or their own MOR hooks.
+# Owners and operators never write Alokasi or SPK (Pertamina's; fix round 1, 2026-11-24): never projected (no write
+# DocPerm), never `boleh`, so `ubah_cloud` and the cloud's fences never let them in either.
+_PERTAMINA_SAJA = {"alokasi_ubah": "hanya Pertamina yang mengisi", "spk_ubah": "hanya Pertamina yang mengisi"}
 TANPA_CAKUPAN = {
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
+	**{r: dict(_PERTAMINA_SAJA) for r in peran.TERCAKUP},
 }
 MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own Pengguna screen
 
@@ -134,8 +138,18 @@ def _terisi() -> bool:
 	return bool(frappe.db.get_single_value("Setelan Akses", "terisi", cache=False))
 
 
+def bawaan() -> dict[str, frozenset[str]]:
+	"""This site's defaults: `BAWAAN_ONPREM` on a cloud with a copy connected (Pertamina signs in on the copy),
+	else `BAWAAN`. A mode that cannot be read gives `BAWAAN_ONPREM` (fail closed: fewer cloud sign-ins)."""
+	try:
+		salinan = replikasi.mode() == "sumber" and ada_salinan()
+	except Exception:
+		salinan = True
+	return BAWAAN_ONPREM if salinan else BAWAAN
+
+
 def baris() -> dict[str, frozenset[str]]:
-	"""Role -> features on. The stored rows once `terisi`, else `BAWAAN` (not yet seeded, DocType missing, or any
+	"""Role -> features on. The stored rows once `terisi`, else `bawaan()` (not yet seeded, DocType missing, or any
 	error: boot never fails). Rows for an unknown role or feature are ignored; with `terisi` a role without rows is all
 	off, so a System Manager can switch everything off."""
 	ada = getattr(frappe.local, _CACHE, None)
@@ -154,9 +168,9 @@ def baris() -> dict[str, frozenset[str]]:
 					hasil[r.peran].add(r.fitur)
 			hasil = {r: frozenset(f) for r, f in hasil.items()}
 		else:
-			hasil = BAWAAN
+			hasil = bawaan()
 	except Exception:
-		hasil = BAWAAN
+		hasil = bawaan()
 	setattr(frappe.local, _CACHE, hasil)
 	return hasil
 
@@ -278,7 +292,7 @@ def _tulis(aktif: dict[str, frozenset[str]]) -> None:
 
 
 def pastikan() -> None:
-	"""Once, while Setelan Akses is not `terisi`: seed `BAWAAN` when there are no rows (rows already there are kept),
+	"""Once, while Setelan Akses is not `terisi`: seed `bawaan()` when there are no rows (rows already there are kept),
 	then mark it `terisi`. Never touches rows a person saved."""
 	try:
 		if not frappe.db.table_exists("Akses Peran") or _terisi():
@@ -291,7 +305,7 @@ def pastikan() -> None:
 		frappe.db.set_single_value("Setelan Akses", "terisi", 1)
 		lupa()
 	else:
-		_tulis(BAWAAN)
+		_tulis(bawaan())
 
 
 # Projection: what a feature turns on in Desk's own role tables. Rights per (DocType, permlevel) are unioned over the
@@ -643,7 +657,7 @@ def daftar() -> dict:
 		"atur": list(ATUR),
 		"kunci": list(KUNCI),
 		"aktif": {r: _urut(f) for r, f in baris().items()},
-		"bawaan": {r: _urut(f) for r, f in BAWAAN.items()},
+		"bawaan": {r: _urut(f) for r, f in bawaan().items()},
 		"perlu_max": _urut(PERLU_MAX),
 		"terkunci": terkunci(),
 		"terkunci_peran": {r: dict(f) for r, f in TANPA_CAKUPAN.items()},
@@ -1036,20 +1050,69 @@ def _check_simpan(uji: dict, beri) -> None:
 	pemilik = sorted(sebelum[peran.PEMILIK])
 	assert "alokasi_ubah" not in pemilik and "alokasi_ubah" in sebelum[peran.PERTAMINA]
 
+	# owners and operators never get Alokasi/SPK edits, in any mode (fix round 1): locked, refused, never projected
+	for r in peran.TERCAKUP:
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah"}, r
+	for m in ("tunggal", "sumber"):
+		ditolak("Administrator", json.dumps({peran.PEMILIK: [*pemilik, "alokasi_ubah"]}), mode=m)
+		ditolak("Administrator", json.dumps({peran.OPERATOR: [*sorted(sebelum[peran.OPERATOR]), "spk_ubah"]}), mode=m)
+	_tulis({**sebelum, peran.PEMILIK: sebelum[peran.PEMILIK] | {"spk_ubah", "alokasi_ubah"}})  # past simpan
+	terapkan()
+	ada = [k for k in potret()[peran.PEMILIK] if k.startswith(("dt:Alokasi Tabung:", "dt:Surat Perintah Kerja:"))]
+	assert not [k for k in ada if "write" in k or "create" in k], f"an owner got Alokasi/SPK write: {ada}"
+	assert not boleh("spk_ubah", uji["pemilik"]), "boleh gave an owner spk_ubah"
+	_tulis(sebelum)
+	terapkan()
+
+	# a MOR user's spk_ubah turned off, then on again: refused with a copy connected, accepted without
+	mor = peran.PERTAMINA_MOR
+	with konfig_uji(bpt_mode="tunggal"):
+		simpan.__wrapped__(json.dumps({mor: sorted(sebelum[mor] - {"spk_ubah"})}))
+	sebelum = baris()
+
 	def ditolak_salinan(aktif):
 		with konfig_uji(**klien):
 			ditolak("Administrator", aktif, mode="sumber")
 
-	ditolak_salinan(json.dumps({peran.PEMILIK: [*pemilik, "alokasi_ubah"]}))
-	ditolak_salinan(json.dumps({peran.PEMILIK: [*pemilik, "spk_ubah"]}))
+	ditolak_salinan(json.dumps({mor: sorted(sebelum[mor] | {"spk_ubah"})}))
 	with konfig_uji(bpt_mode="sumber", **klien):
 		simpan.__wrapped__(json.dumps({peran.PERTAMINA: sorted(sebelum[peran.PERTAMINA] - {"rekap"})}))
 	lupa()
 	assert "alokasi_ubah" in baris()[peran.PERTAMINA] and "rekap" not in baris()[peran.PERTAMINA]
 	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
-		simpan.__wrapped__(json.dumps({peran.PEMILIK: [*pemilik, "spk_ubah"]}))
+		simpan.__wrapped__(json.dumps({mor: sorted(sebelum[mor] | {"spk_ubah"})}))
 	lupa()
-	assert "spk_ubah" in baris()[peran.PEMILIK], "no copy connected: the cloud refused spk_ubah"
+	assert "spk_ubah" in baris()[mor], "no copy connected: the cloud refused spk_ubah"
+
+	# the defaults per site and the patch (fix round 1): a cloud with a copy connected seeds and keeps BAWAAN_ONPREM
+	from bpt.patches import akses_login_pertamina as tambalan
+
+	with konfig_uji(bpt_mode="sumber", **klien):
+		assert bawaan() == BAWAAN_ONPREM and daftar()["bawaan"] == {r: _urut(f) for r, f in BAWAAN_ONPREM.items()}
+		frappe.db.delete("Akses Peran", {"parent": "Setelan Akses", "parenttype": "Setelan Akses"})
+		frappe.db.set_single_value("Setelan Akses", "terisi", 0)
+		lupa()
+		assert baris() == BAWAAN_ONPREM, "an unseeded cloud with a copy must not let Pertamina in"
+		pastikan()
+		lupa()
+		assert baris() == BAWAAN_ONPREM, "pastikan seeded BAWAAN on a cloud with a copy"
+	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+		assert bawaan() == BAWAAN
+	with konfig_uji(bpt_mode="tunggal", **klien):
+		assert bawaan() == BAWAAN, "a copy's config means nothing outside sumber"
+	asli = {**BAWAAN_ONPREM, peran.PEMILIK: BAWAAN_ONPREM[peran.PEMILIK] - {"rekap"}}  # a person's choice
+	_tulis(asli)
+	with konfig_uji(bpt_mode="sumber", **klien):
+		tambalan.execute()
+		lupa()
+		assert baris() == asli, "the patch opened cloud sign-in on a cloud with a copy"
+	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+		tambalan.execute()
+		lupa()
+		assert baris() == {**BAWAAN, peran.PEMILIK: asli[peran.PEMILIK]}, baris()
+		tambalan.execute()  # once more: nothing new
+		lupa()
+		assert baris() == {**BAWAAN, peran.PEMILIK: asli[peran.PEMILIK]}
 
 
 def _check_gerbang() -> None:

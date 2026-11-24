@@ -348,10 +348,12 @@ def _rencana(norm: dict, lewati=()) -> list[dict]:
 		else:
 			rencana.append(baris("pemilik", r["email"], "sudah", r["company"]))
 	if norm["admin"]:
+		if not norm["admin_ada"]:
+			_login_admin()  # refused before anything is written
 		rencana.append(
 			baris("admin_pertamina", norm["admin"], "sudah", "")
 			if norm["admin_ada"]
-			else baris("admin_pertamina", norm["admin"], "dibuat", "Setelan Akses: Admin Pertamina boleh login cloud")
+			else baris("admin_pertamina", norm["admin"], "dibuat", "Setelan Akses: login cloud Admin Pertamina menyala")
 		)
 	repl = norm["repl"]
 	rencana.append(
@@ -368,12 +370,12 @@ def _rencana_cloud(
 
 
 def _login_admin() -> None:
-	"""Setelan Akses: Admin Pertamina signs in on the cloud by default while on-prem is pending (`akses.BAWAAN`, Abel
-	2026-11-24), so nothing is switched here: the defaults are seeded if no switch was ever stored (`pastikan`), and a
-	`login` a System Manager switched off stays off: the run stops with that reason instead of turning it back on."""
+	"""Setelan Akses: Admin Pertamina signs in on the cloud by its `login` switch, on by default while on-prem is
+	pending (`akses.bawaan()`, Abel 2026-11-24; off on a cloud with a copy connected). Nothing is switched here: a
+	`login` that is off (a System Manager's choice, or a copy connected) stops the run in the planner, before any
+	write, instead of being turned back on. Read only."""
 	from bpt import akses  # akses imports akun, which pasang imports
 
-	akses.pastikan()
 	akses.lupa()
 	if not akses.peran_boleh(akun.ADMIN, "login"):
 		frappe.throw(
@@ -426,8 +428,8 @@ def cloud(
 ) -> dict:
 	"""Bench only: first-time accounts of the cloud (mode sumber). Order: validate, plan, check the secrets'
 	target, fill the change log, Administrator's OTP, the developer, the owners, the first Admin Pertamina (optional
-	`admin`, ADMIN_EMAIL, like `onprem`; Abel 2026-11-24: its Setelan Akses `login` is switched on first, so it can
-	sign in on the cloud), the replication user. Returns `{"langkah": [{"langkah", "target", "hasil", "catatan"}]}`;
+	`admin`, ADMIN_EMAIL, like `onprem`; Abel 2026-11-24: only while its Setelan Akses `login` is on, the default
+	while on-prem is pending; `_login_admin` refuses the run in the planner otherwise), the replication user. Returns `{"langkah": [{"langkah", "target", "hasil", "catatan"}]}`;
 	secrets go to `Keluaran` only. `_lewati` is for `_check` (steps that commit)."""
 	norm = _normal(developer, pemilik, replikasi_email, token_ke, admin)
 	rencana = _rencana(norm, _lewati)

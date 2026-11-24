@@ -41,7 +41,7 @@ on the diff.
   root Warehouse, its sites' Plant Floors (`LOKASI`) and their Workstations. Frappe filters on a doc's own Link fields
   only, so all four are needed (Retest Tabung and Tabung LPG link a Plant Floor, Downtime Entry a Workstation, the
   stock reports a Warehouse). Pertamina has none. `atur_mor` covers every site of the MOR, and gives no Company or
-  Warehouse permission, so Setelan Akses never lets a MOR user have `stok` or `kirim` (`akses.TANPA_CAKUPAN`: locked
+  Warehouse permission, so Setelan Akses never lets a MOR user have `stok` or `kirim` (`akses.TANPA_CAKUPAN`, which also keeps `alokasi_ubah` and `spk_ubah` from every owner and operator role: locked
   on the screen, refused by `simpan`, never projected, never `boleh`): those DocTypes would read every company's.
 - **Downtime Entry by site (Jesse 2026-10-30).** Through its Workstation alone, a Max user whose site has no station
   yet (no Workstation permission) read every company's downtime. `Downtime Entry.bpt_plant_floor` (Lokasi: `fetch_from`
