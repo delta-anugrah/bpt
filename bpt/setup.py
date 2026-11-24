@@ -329,11 +329,12 @@ PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
 def ensure_setup():
 	"""Custom fields, workstation types and read access for BPT users. Safe to run again (install and migrate)."""
-	from bpt import akun_pc, perangkat, retest
+	from bpt import akses, akun_pc, perangkat, retest
 	from bpt.replikasi import akun, cocok, pastikan_mode
 
 	pastikan_mode()  # an unknown bpt_mode stops migrate before anything is written
 	akun.pastikan()  # the role Admin Pertamina; on a copy also 2FA for Pertamina's roles (replikasi/akun.py)
+	akses.pastikan()  # Setelan Akses's defaults, once (bpt/akses.py)
 	akun_pc.pastikan()  # the role PC BPT (bpt/akun_pc.py)
 	retest.pastikan()  # Retest Tabung's daily-cap indexes (bpt/retest.py)
 	perangkat.pastikan()  # the role Gate SPBE (bpt/perangkat.py)

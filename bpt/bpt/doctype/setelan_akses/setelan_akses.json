@@ -1,0 +1,39 @@
+{
+ "actions": [],
+ "creation": "2026-11-24 10:00:00.000000",
+ "description": "Fitur yang menyala per peran. Satu baris = satu fitur menyala untuk satu peran. Diatur dari layar Setelan Akses.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "baris"
+ ],
+ "fields": [
+  {
+   "fieldname": "baris",
+   "fieldtype": "Table",
+   "label": "Baris",
+   "options": "Akses Peran"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-24 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Setelan Akses",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
