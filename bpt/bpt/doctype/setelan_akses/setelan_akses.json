@@ -5,9 +5,18 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "terisi",
   "baris"
  ],
  "fields": [
+  {
+   "default": "0",
+   "fieldname": "terisi",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Sudah diatur",
+   "read_only": 1
+  },
   {
    "fieldname": "baris",
    "fieldtype": "Table",
@@ -18,20 +27,18 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-24 10:00:00.000000",
+ "modified": "2026-11-24 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Setelan Akses",
  "owner": "Administrator",
  "permissions": [
   {
-   "create": 1,
    "read": 1,
-   "role": "System Manager",
-   "write": 1
+   "role": "System Manager"
   }
  ],
- "read_only": 0,
+ "read_only": 1,
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],

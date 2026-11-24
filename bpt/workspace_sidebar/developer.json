@@ -195,6 +195,18 @@
   {
    "child": 1,
    "collapsible": 1,
+   "icon": "lock",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Setelan Akses",
+   "link_to": "setelan-akses",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
    "icon": "key",
    "indent": 0,
    "keep_closed": 0,
@@ -205,7 +217,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-19 20:00:00.000000",
+ "modified": "2026-11-24 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Developer",

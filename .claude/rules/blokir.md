@@ -135,7 +135,7 @@ List) but out of reach, for everyone including Administrator. To make something 
     again after every save; check `bpt.kunci_api._check`, which
     writes and removes a throwaway key in the real site_config.json). `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo and
     Company: tunggal; `bengkel` and Perangkat Lokasi: sumber, a PC registers on the cloud only, Abel 2026-11-19;
-    replikasi: salinan; `kunci-api` and `uji-model`: tunggal, sumber); `_pangkas` keeps a Link only in its modes
+    replikasi: salinan; `kunci-api`, `uji-model` and `setelan-akses` (Setelan Akses, `bpt/akses.py`, section Sistem before Kunci API): tunggal, sumber); `_pangkas` keeps a Link only in its modes
     (`_menurut_mode`; a link not listed stays, an unknown mode keeps none), drops a Section Break left empty, and drops
     the sidebar and the icon when no Link is left. Frappe sends the sidebar (module BPT) to any BPT reader, so a user
     without System Manager loses it here and again in `peran.boot` (second layer). Navigation only: every page and
