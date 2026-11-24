@@ -278,14 +278,28 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
      at start), then `migrate`. The first migrate creates the table `tabLog Replikasi`; switch to sumber only after
      a migrate with this code.
   2. `set-config bpt_mode sumber` and `set-config bpt_replikasi_gerbang <random 32+ chars>`, then `migrate` again
-     (it reapplies the `blokir` data layer for the new mode, and `ensure_setup` makes Alokasi's `alokasi_harian` and
-     `annealing` read-only through a Property Setter: on the cloud only the copy's push writes them). Then wait 60 s or restart the workers: Frappe caches
-     site_config for 60 s (`frappe/config.py`), and a worker still reading the old mode writes no log rows.
+     (it reapplies the `blokir` data layer for the new mode). Then wait 60 s or restart the workers: Frappe caches
+     site_config for 60 s (`frappe/config.py`), and a worker still reading the old mode writes no log rows. While no
+     copy is connected (`bpt_replikasi_klien` unset, on-prem pending, Abel 2026-11-24) Pertamina, Pertamina MOR and
+     Admin Pertamina sign in on the cloud and Pertamina/MOR fill Alokasi and SPKs there (Setelan Akses `login`,
+     `alokasi_ubah`, `spk_ubah`, on by default).
   3. `bench --site <site> execute bpt.replikasi.log.isi_awal` (logs every existing record, so the first on-prem
      load can go through `tarik`).
   4. `bench --site <site> execute bpt.replikasi.sumber.buat_klien --kwargs "{'email': '<email>', 'keluar': '<file>'}"` (creates the
      replication user and writes its `key:secret` to a NEW 0600 file; `make setup-cloud` does steps 2-4 and the accounts).
-  5. Fill `bpt_replikasi_klien` for that user.
+  5. Fill `bpt_replikasi_klien` for that user, but only as part of the on-prem hand-over below.
+- **Hand-over when on-prem arrives (required, in this order).** Until then the cloud owns Alokasi and SPK; once
+  `bpt_replikasi_klien` is set the copy owns them and pushes them every minute, and the cloud refuses those writes
+  (`akses.ada_salinan`, `alokasi.TOLAK_CLOUD`, `spk.TOLAK_CLOUD`).
+  1. Before the copy's first `dorong_alokasi` / `dorong_spk` (its first puller round with `bpt_mode salinan`), fill
+     the copy's Alokasi rows (figures and annealing) and its SPKs with their PDFs from the cloud, once. Otherwise the
+     copy's empty figures (zeros from `alokasi.sinkron`) overwrite the cloud's, and SPKs uploaded on the cloud never
+     reach the copy (the push only goes copy to cloud). There is no import tool yet (out of scope of the Setelan Akses
+     plan): build or do it by hand before go-live, and check the counts on both sides.
+  2. Set `bpt_replikasi_klien` on the cloud, then `migrate` the cloud (or `bench --site <cloud> execute
+     bpt.alokasi.baca_saja_cloud`): the refusals hold at once, the screens show the two figures read-only from then on.
+  3. On the cloud, switch `login` off for Pertamina, Pertamina MOR and Admin Pertamina (Developer > Setelan Akses;
+     the table `akses.BAWAAN_ONPREM`): their open cloud sessions end at once, and they sign in on the copy.
 - **Do not turn on sumber on an internet-facing host before the nginx replication server block exists (P4/P5).**
   The block, its installer and the runbook are built (`deploy/droplet/README.md`, "Gerbang replikasi (P4)"), but the
   rule stays in force until the droplet rollout (P4 plan Task 7) is done and `tools/uji_gerbang.sh` passes against it.
@@ -341,8 +355,9 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   seed's Tebal Plat afkir text had one ("< 1,905"); `bpt.patches.jejak_tanpa_sudut` rewrites it on `migrate`, so
   migrate the cloud before `isi_awal`. A System Manager typing `<` or `>` into a replicated field on the cloud stops
   the copy the same way (fix the value on the cloud, then `salinan.lanjutkan` on the copy).
-- **Setup wizard and modes:** the wizard's own user gets every role, and the cloud refuses Pertamina roles on save;
-  run the wizard without a user (Administrator only), or create users afterwards with the roles of their mode.
+- **Setup wizard and modes:** the wizard's own user gets every role, and the cloud refuses a role whose Setelan Akses
+  `login` is off on save (Pertamina's three once on-prem is installed); run the wizard without a user (Administrator
+  only), or create users afterwards with the roles of their mode.
 - **Copy processes:** the scheduler must run (`putaran_terjadwal` fires every minute) and a worker must serve the
   `long` queue (`cocok.malam` daily, `cocok.penuh` weekly).
 - **Copy egress:** the only outbound traffic is mTLS HTTPS to the cloud replication host (through the optional proxy), which
@@ -385,8 +400,9 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   admin never gets System Manager. Keep Frappe's Recorder (Desk > Recorder) off on the copy: it stores each request's raw form, passwords included, unsanitized. The copy also pins the password policy (zxcvbn score 2 or more); on an existing copy the first `migrate` that adds
   the policy keys ends every session once (everyone signs in again with the OTP). Every action writes a
   JSON line to `sites/<site>/logs/bpt.akun.log` (no passwords).
-- Pertamina accounts exist only on the copy, owner and operator accounts only on the cloud: a user holding the other
-  mode's role is refused at sign-in (`Invalid login credentials`, the reason only in the audit log) and an open
+- Once on-prem is installed (hand-over above), Pertamina accounts exist only on the copy, owner and operator accounts
+  only on the cloud; while it is pending Pertamina's accounts live on the cloud (Setelan Akses `login`, its first Admin
+  Pertamina from `make setup-cloud ADMIN_EMAIL=...`). A user holding a role its server refuses is refused at sign-in (`Invalid login credentials`, the reason only in the audit log) and an open
   session ends. Setting a mode on a site that already has such users does not delete them: they just can't get in.
 
 ## Target server: the smagri.id droplet

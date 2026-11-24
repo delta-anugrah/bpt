@@ -120,7 +120,7 @@ on the diff.
   a SPBE PC has no BPT, follows no bengkel and is stopped only by Cabut) and
   refused at sign-in and per request (`akun.bengkel_nonaktif`).
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
-  Admin Pertamina while that role's Setelan Akses `login` is off (the default; Abel 2026-11-24: switched on, the
+  Admin Pertamina while that role's Setelan Akses `login` is off (on-prem installed, `akses.BAWAAN_ONPREM`; Abel 2026-11-24: on by default while on-prem is pending, the
   cloud keeps and signs them in with the OTP; an owner or operator role with `login` off is refused the same way),
   and on the copy (`salinan`) none may hold an owner or operator role (`TERCAKUP`: the SPBE's too),
   Paket Max, PC BPT or Gate SPBE (`akun.PERAN_CLOUD`): not saved, not signed in, an open session ended. `peran._paket` leaves
@@ -258,7 +258,7 @@ on the diff.
     `has_permission` → `alokasi.boleh`): Frappe's User Permission filter lets a row with an empty `plant_floor`
     through, and Pertamina's registered BPTs have none, so without them owners and operators would list those rows.
     Pertamina reads and writes every row, a MOR user its MOR's, an owner or operator reads its own BPT's row only
-    (`alokasi._lingkup`). On the cloud (mode sumber) nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
+    (`alokasi._lingkup`). On the cloud (mode sumber) with a copy connected nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push); while none is (`akses.ada_salinan`, on-prem pending) a user with Setelan Akses `alokasi_ubah` writes them there, a MOR user its own MOR's rows only (SPK the same by `spk_ubah`). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
     replays it.
   - **SPK scope** (Surat Perintah Kerja, `bpt/spk.py`, Abel 2026-11-15; spec `docs/superpowers/specs/2026-11-15-spk-alokasi.md`):
     the same two-hook shape (`spk.kondisi`, `spk.boleh`) on `spk._lingkup`, which is `alokasi._lingkup` minus operators:

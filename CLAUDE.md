@@ -357,9 +357,12 @@ so use `python3.14`).
   never in a bundle: `/assets` is public (audit 2026-10-26).
   Hybrid split (§6.6, Task 11): the on-prem copy owns the figures and its puller pushes them to the cloud
   (`salinan.dorong_alokasi` → `sumber.alokasi`), matched by Plant Floor; registered BPTs' rows (no Plant Floor) stay
-  on the copy. On the cloud (mode sumber) `alokasi_harian` and `annealing` are
-  read-only for everyone (Property Setter from `alokasi.baca_saja_cloud`; `alokasi.cek_tulis` refuses a change, or a
-  new row with figures, without `frappe.flags.bpt_replikasi`) and `contoh()` is refused (`seed_demo` skips it).
+  on the copy. On the cloud (mode sumber) with a copy connected (`akses.ada_salinan`: `bpt_replikasi_klien` set)
+  `alokasi_harian` and `annealing` are read-only for everyone (Property Setter from `alokasi.baca_saja_cloud`;
+  `alokasi.cek_tulis` refuses a change, or a new row with figures, without `frappe.flags.bpt_replikasi`); while
+  on-prem is pending (none connected, Abel 2026-11-24) a user with Setelan Akses `alokasi_ubah` (Pertamina, Pertamina
+  MOR) writes them there, SPKs likewise by `spk_ubah` (hand-over: `docs/deploy-prep.md`). `contoh()` is refused on
+  the cloud either way (`seed_demo` skips it).
   Column `nonaktif` (read only, permlevel 1, not replicated) follows its Plant Floor's `bpt_nonaktif`; names match by
   `bengkel.lipat_nama` (`bengkel.md`).
   Field `otomasi` (Manual / Semi Otomatis / Otomatis Penuh, `alokasi.OTOMASI`; Jesse and Samuel 2026-11-13): how
