@@ -1630,6 +1630,36 @@ def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
 	# Pertamina, MOR 3 and System Manager read the linked row too
 	assert kode in {s.name for s in sebagai(setup.PERTAMINA_USER)["spbe"]}, "Pertamina lost a linked SPBE"
 	assert kode in {s.name for s in sebagai(setup.MOR_USER)["spbe"]}, "mor3 lost MOR 3's linked SPBE"
+	# the data boundary is no switch (fix round 1): with `data_kendaraan` switched on for Pemilik BPT and BPT User, a
+	# BPT-only owner still reads no gate row (spbe.data refused, the lists empty)
+	from bpt import akses
+
+	mbd = next(s["pemilik"] for s in setup.SITUS if s["kode"] == "MBD")
+	semula = akses.baris()
+	akses._tulis({r: set(f) | ({"data_kendaraan"} if r in (peran.PEMILIK, peran.OPERATOR) else set()) for r, f in semula.items()})
+	akses.terapkan()
+	akses.lupa()
+	try:
+		assert akses.boleh("data_kendaraan", mbd), "the switch did not reach the BPT owner: the case proves nothing"
+		frappe.set_user(mbd)
+		try:
+			data()
+		except frappe.PermissionError:
+			frappe.clear_messages()
+		else:
+			raise AssertionError(f"{mbd} read spbe.data with data_kendaraan on")
+		for dt in ("SPBE", INDUK, "Kendaraan SPBE"):
+			try:
+				baris = frappe.get_list(dt, pluck="name", limit_page_length=0)
+			except frappe.PermissionError:
+				frappe.clear_messages()
+				baris = []
+			assert not baris, f"{mbd} lists {dt} with data_kendaraan on: {baris[:3]}"
+	finally:
+		frappe.set_user("Administrator")
+		akses._tulis(semula)
+		akses.terapkan()
+		akses.lupa()
 	# an empty scope and a code with a quote are escaped SQL that matches nothing / exactly
 	assert peran._spbe_di("x", []) == "1=0" and peran._spbe_di("x", ["A'B"]) == "x in ('A\\'B')", peran._spbe_di("x", ["A'B"])
 

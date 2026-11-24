@@ -565,12 +565,23 @@ def daftar_spbe(kode, nama_spbe, mor="", kota="", plant_floor="") -> dict:
 		_salah_di("plant_floor", "Pilih SPBE (lokasi) yang belum terdaftar.")
 	if mor in (None, ""):
 		mor = frappe.db.get_value("Plant Floor", plant_floor, "bpt_mor") or ""
-	if mor not in {f"MOR {n}" for n in peran.MOR}:
+	if not isinstance(mor, str) or mor not in {f"MOR {n}" for n in peran.MOR}:
 		_salah_di("mor", f"Pilih MOR {min(peran.MOR)} sampai {max(peran.MOR)}.")
 	doc = frappe.get_doc(
 		{"doctype": "SPBE", "kode": kode, "nama_spbe": nama_spbe, "mor": mor, "kota": kota, "plant_floor": plant_floor}
 	)
-	doc.insert(ignore_permissions=True)
+	frappe.db.savepoint("bengkel_spbe")
+	try:
+		doc.insert(ignore_permissions=True)
+	except (frappe.UniqueValidationError, frappe.DuplicateEntryError) as e:
+		# a double submit (two tabs) passed the pre-checks together: the unique index decides, answered like them.
+		# The other tab's row is outside this snapshot, so judge by the error: a name clash is the code, a unique
+		# column (`plant_floor`, the only one besides the name) the site
+		frappe.db.rollback(save_point="bengkel_spbe")
+		frappe.clear_messages()
+		if isinstance(e, frappe.DuplicateEntryError):
+			_salah_di("kode", "Kode SPBE ini sudah ada.")
+		_salah_di("plant_floor", "Pilih SPBE (lokasi) yang belum terdaftar.")
 	akun.audit(aksi, kode, plant_floor=plant_floor, mor=mor)
 	return {"spbe": doc.name, "plant_floor": plant_floor}
 
@@ -1126,12 +1137,23 @@ def _cek_daftar_spbe():
 	_salah(lambda: daftar_spbe("cek ds1", "SPBE Uji", "", "", pf), "kode")
 	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE <b>", "", "", pf), "nama_spbe")
 	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE Uji", "MOR 9", "", pf), "mor")
+	for mor_aneh in (3, ["MOR 3"], {"x": 1}):  # not a string: the field's answer, never a 500 (fix round 1)
+		_salah(lambda m=mor_aneh: daftar_spbe("CEK-DS1", "SPBE Uji", m, "", pf), "mor")
 	h = daftar_spbe("CEK-DS1", "SPBE Uji", "", "Sumedang", pf)
 	assert h == {"spbe": "CEK-DS1", "plant_floor": pf}, h
 	row = frappe.db.get_value("SPBE", "CEK-DS1", ["mor", "plant_floor", "kota"], as_dict=True)
 	assert (row.mor, row.plant_floor, row.kota) == (mor, pf, "Sumedang"), f"MOR not from the Plant Floor: {row}"
 	assert all(x["nama"] != pf for x in daftar()["lokasi_spbe"]), "a linked SPBE still offered"
 	_salah(lambda: daftar_spbe("CEK-DS2", "SPBE Dua", "", "", pf), "plant_floor")  # already linked
+	# a second tab that passed the pre-checks before the first committed: the unique index answers inline
+	global _lokasi_spbe
+	asli = _lokasi_spbe
+	_lokasi_spbe = lambda: [{"nama": pf, "mor": mor}]  # noqa: E731
+	try:
+		_salah(lambda: daftar_spbe("CEK-DS2", "SPBE Dua", "", "", pf), "plant_floor", "Pilih SPBE (lokasi) yang belum terdaftar.")
+	finally:
+		_lokasi_spbe = asli
+	assert not frappe.db.exists("SPBE", "CEK-DS2") and frappe.db.exists("SPBE", "CEK-DS1"), "the race left a row or lost one"
 	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE Lagi", "", "", pf), "kode")  # the code is taken
 	for siapa in (PEMILIK_UJI, OPERATOR_UJI, PERTAMINA_UJI):
 		frappe.set_user(siapa)
