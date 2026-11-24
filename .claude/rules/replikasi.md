@@ -358,11 +358,14 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (Long Int, the PC's sync order, never replicated) and `deleted_at` (such a row is left off Data Kendaraan); `spbe` is
   indexed (the MOR subqueries). Two SPBE concepts coexist: this DocType "SPBE" (the gate data, scope Pertamina/MOR, PC
   role Gate SPBE) and Samuel's SPBE site, a Plant Floor with `bpt_jenis` SPBE (map, stations, downtime; roles Pemilik
-  SPBE and SPBE User, `peran.md`). Known gap: the SPBE gate DocType and the SPBE Plant Floor are not linked yet.
+  SPBE and SPBE User, `peran.md`). Linked since Task 7 (2026-11-24): `SPBE.plant_floor` (Link Plant Floor jenis SPBE,
+  unique, `skema` `field`; adding it changed the SPBE row hash, so cloud and copy upgrade together), set by Daftar SPBE
+  (`bengkel.daftar_spbe`); that SPBE's owner and operator read its gate rows (`peran.lingkup_spbe`).
 - **Data Kendaraan page** (Abel 2026-11-09, released Phase 4 Task 3, 2026-11-14): `desktop_icon/data_kendaraan.json` (labelled "Data Kendaraan" like its sidebar: Frappe's `DesktopIcon.is_permitted` finds the sidebar by the icon's label, so the old "Vehicle Data" icon never showed; patch `ikon_data_kendaraan` drops it, Abel 2026-11-16), idx 9,
   a Link to the sidebar `workspace_sidebar/data_kendaraan.json` (in `blokir.SIDEBAR_TETAP`: Page `data-kendaraan` first,
-  then the SPBE list), roles System Manager, Pertamina, Pertamina MOR only (owners and operators lost it: Samuel's
-  decision), on every package. Page `data-kendaraan` (same roles) → `public/js/data_kendaraan.bundle.js`: one SPBE
+  then the SPBE list), roles System Manager, Pertamina, Pertamina MOR, plus Pemilik SPBE and SPBE User through Setelan
+  Akses `data_kendaraan` (2026-11-24; BPT owners and operators never: Samuel's decision), on every package;
+  `spbe.PERAN_DATA` lists all five, the rows are scoped by `peran.lingkup_spbe`. Page `data-kendaraan` (same roles) → `public/js/data_kendaraan.bundle.js`: one SPBE
   picked, its 200 newest visits (Plat, Perusahaan, Pengemudi (`driver_name`, Abel 2026-11-17), Jenis, Status Di
   dalam/Selesai/Batal, Masuk, Keluar, Durasi (in the browser: gate in to gate out, to now while IN_SITE), Dokumen,
   Hold/Override, its codes and actions in plain words: the bundle's `HOLD`, `AKSI`) and its vehicles, on two tabs Kunjungan and Kendaraan with their counts (Abel 2026-11-16), from
@@ -726,7 +729,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (`setup.pasang_situs(contoh=False)`: Company, gudang, Plant Floor, its layout's Workstations (19 by default), logged by their doc_events), its
   one owner and its PCs from Desk; mode exactly sumber, every method behind `_jaga`. What touches this file: the
   owner's temporary password may be typed (`akun.beri_sandi_sementara(email, pwd)`, `akun.sandi_lemah`'s rule, never
-  logged); the page is one card per bengkel and per SPBE, registers an SPBE (Daftar SPBE, `frappe.client.insert`) and
+  logged); the page is one card per bengkel and per SPBE, registers an SPBE linked to its SPBE site (Daftar SPBE, `bengkel.daftar_spbe`) and
   refreshes live from `perangkat.kabar`; a PC is added by `perangkat.tambah` (a one-time activation code and QR, shown once, valid 30 minutes; the
   PC makes its own account and key at `aktivasi`) and cut by `perangkat.cabut`; there is no key rotation on the cloud
   (`ganti_kunci` and the key-only machine helpers are gone): a replacement is Cabut plus a new PC;

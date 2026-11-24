@@ -26,7 +26,8 @@ List) but out of reach, for everyone including Administrator. To make something 
   Alokasi 3 (BPT owners, operators and Pertamina), Pengguna 4, Manufacturing 5 and Stock 6 (shown as Stasiun and
   Persediaan; Paket Max only), System 7, Users 8 (CLAUDE.md, Packages), and Data Kendaraan 9 (bpt's own: the Data
   Kendaraan sidebar with the page `data-kendaraan` and the list of the SPBE gate DocType "SPBE"; Pertamina, Pertamina
-  MOR and System Manager only, never owners or operators; CLAUDE.md, Navigation), and Developer 10 (bpt's own, System
+  MOR and System Manager, plus an SPBE's owner and operator by Setelan Akses `data_kendaraan` (their own SPBE's rows,
+  `peran.md`), never a BPT's owner or operator; CLAUDE.md, Navigation), and Developer 10 (bpt's own, System
   Manager only: our team's tools by mode, below). Their sidebars (BPT, SPBE, Laporan,
   Alokasi, Pengguna, Data Kendaraan, Developer, Manufacturing, Stock, System, Users) are in `blokir.SIDEBAR_TETAP`.
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,

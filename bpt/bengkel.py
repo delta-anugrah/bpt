@@ -306,6 +306,7 @@ def daftar() -> dict:
 		"terdaftar": terdaftar,
 		"pc_aktif": pc_aktif,
 		"spbe": spbe,  # the Tambah PC dialog's pick for a PC SPBE
+		"lokasi_spbe": _lokasi_spbe(),  # Daftar SPBE's pick: SPBE sites with no gate row yet
 		"pc_spbe": pc_spbe,  # SPBE PCs belong to no bengkel: their own section, newest first
 	}
 
@@ -533,6 +534,47 @@ def ubah_paket(company, paket) -> None:
 	akun.audit(aksi, company, company=company, paket=paket, sebelum=sebelum)
 
 
+RE_KODE_SPBE = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,19}$")  # bundle's POLA_KODE_SPBE: the code ends up in its PC's e-mail
+
+
+def _lokasi_spbe() -> list[dict]:
+	"""The SPBE sites (Plant Floor jenis SPBE) no gate row links yet: Daftar SPBE's pick."""
+	terpakai = set(frappe.get_all("SPBE", filters={"plant_floor": ("is", "set")}, pluck="plant_floor"))
+	return [
+		{"nama": p.name, "mor": p.bpt_mor or ""}
+		for p in frappe.get_all("Plant Floor", filters={"bpt_jenis": "SPBE"}, fields=["name", "bpt_mor"], order_by="name asc")
+		if p.name not in terpakai
+	]
+
+
+@frappe.whitelist(methods=["POST"])
+def daftar_spbe(kode, nama_spbe, mor="", kota="", plant_floor="") -> dict:
+	"""Daftar SPBE (Task 7, 2026-11-24): the SPBE gate row, linked to its SPBE site (`plant_floor`, a Plant Floor of
+	jenis SPBE no gate row links yet), so that SPBE's owner and operator read its gate data (`peran.lingkup_spbe`).
+	`mor` blank takes the Plant Floor's `bpt_mor`. Every check before the write; refusals are `Salah` on their field."""
+	aksi = "bengkel:daftar_spbe"
+	_jaga(aksi, kode if isinstance(kode, str) else "")
+	kode = kode.strip().upper() if isinstance(kode, str) else ""
+	if not RE_KODE_SPBE.match(kode):
+		_salah_di("kode", "Pakai 2 sampai 20 huruf besar, angka atau tanda minus.")
+	if frappe.db.exists("SPBE", kode):
+		_salah_di("kode", "Kode SPBE ini sudah ada.")
+	nama_spbe = _teks(nama_spbe, "nama_spbe", "Nama SPBE", True)
+	kota = _teks(kota or None, "kota", "Kota", False)
+	if not isinstance(plant_floor, str) or not plant_floor or plant_floor not in {x["nama"] for x in _lokasi_spbe()}:
+		_salah_di("plant_floor", "Pilih SPBE (lokasi) yang belum terdaftar.")
+	if mor in (None, ""):
+		mor = frappe.db.get_value("Plant Floor", plant_floor, "bpt_mor") or ""
+	if mor not in {f"MOR {n}" for n in peran.MOR}:
+		_salah_di("mor", f"Pilih MOR {min(peran.MOR)} sampai {max(peran.MOR)}.")
+	doc = frappe.get_doc(
+		{"doctype": "SPBE", "kode": kode, "nama_spbe": nama_spbe, "mor": mor, "kota": kota, "plant_floor": plant_floor}
+	)
+	doc.insert(ignore_permissions=True)
+	akun.audit(aksi, kode, plant_floor=plant_floor, mor=mor)
+	return {"spbe": doc.name, "plant_floor": plant_floor}
+
+
 FIELD_NONAKTIF = "bpt_nonaktif_bengkel"  # User: switched off by aktifkan(0), so aktifkan(1) brings it back
 
 # `aktifkan`'s targets, read with locking reads after the Company lock (leak hunt RISK 2): an owner `buat_pemilik`
@@ -685,6 +727,7 @@ def _cek_jaga():
 		lambda: perangkat.tambah("PT Sumedang Indah", "BPT"),
 		lambda: ubah_paket("PT Sumedang Indah", "Pro"),
 		lambda: aktifkan("PT Sumedang Indah", 0),
+		lambda: daftar_spbe("CEK-JAGA", "SPBE Jaga", "MOR 3", "", _spbe_lantai()),
 	)
 	frappe.set_user("Administrator")
 	for m in ("tunggal", "salinan", "Sumber", "sumber "):
@@ -732,7 +775,7 @@ def _cek_buat():
 	assert ("Plant Floor", "PT Uji Bengkel") in {(b.ref_doctype, b.nama) for b in baris}, "Plant Floor not logged"
 	assert set(ws) <= {b.nama for b in baris if b.ref_doctype == "Workstation"}, "Workstations not logged"
 	d = daftar()
-	assert set(d) == {"bengkel", "terdaftar", "pc_aktif", "spbe", "pc_spbe"}, d.keys()
+	assert set(d) == {"bengkel", "terdaftar", "pc_aktif", "spbe", "pc_spbe", "lokasi_spbe"}, d.keys()
 	b = next((x for x in d["bengkel"] if x["company"] == "PT Uji Bengkel"), None)
 	assert b, "daftar left the new bengkel out"
 	assert set(b) == KUNCI_BARIS, f"daftar's row keys: {sorted(b)}"
@@ -1053,6 +1096,64 @@ def _cek_pc(rahasia: list):
 	perangkat.cabut(ts["nama"])
 	ps = next(p for p in daftar()["pc_spbe"] if p["nama"] == ts["nama"])
 	assert ps["status"] == "Dicabut", ps
+
+
+def _spbe_lantai() -> str:
+	"""The seeded sample SPBE's Plant Floor (TPM), for `_cek_daftar_spbe` and `_cek_jaga`."""
+	pf = next(s["pf"] for s in setup.SITUS if s["jenis"] == "SPBE")
+	assert frappe.db.exists("Plant Floor", pf), f"{pf} is not seeded: run bpt.setup.seed_demo first"
+	return pf
+
+
+def _cek_daftar_spbe():
+	"""Task 7 (2026-11-24): Daftar SPBE links the gate row to its SPBE Plant Floor. Refused: a BPT, an unknown Plant
+	Floor, one already linked, a taken or malformed code; the MOR defaults from the Plant Floor; `daftar().lokasi_spbe`
+	lists the SPBE Plant Floors with no gate row yet. A new SPBE row on the cloud without a Plant Floor is refused by
+	its controller (Desk), the checks' own `_spbe_uji` rows excepted."""
+	frappe.set_user("Administrator")
+	pf = _spbe_lantai()
+	ada = frappe.db.get_value("SPBE", {"plant_floor": pf})
+	if ada:  # a real gate row: unlinked inside the rollback, through the document (no unlogged write)
+		doc = frappe.get_doc("SPBE", ada)
+		doc.plant_floor = None
+		doc.save(ignore_permissions=True)
+	mor = frappe.db.get_value("Plant Floor", pf, "bpt_mor")
+	assert {"nama": pf, "mor": mor} in daftar()["lokasi_spbe"], daftar()["lokasi_spbe"]
+	assert all(x["nama"] != "PT Sumedang Indah" for x in daftar()["lokasi_spbe"]), "a BPT offered as an SPBE"
+	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE Uji", "", "", "PT Sumedang Indah"), "plant_floor")
+	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE Uji", "", "", "PT Tidak Ada"), "plant_floor")
+	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE Uji", "", "", ""), "plant_floor")
+	_salah(lambda: daftar_spbe("cek ds1", "SPBE Uji", "", "", pf), "kode")
+	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE <b>", "", "", pf), "nama_spbe")
+	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE Uji", "MOR 9", "", pf), "mor")
+	h = daftar_spbe("CEK-DS1", "SPBE Uji", "", "Sumedang", pf)
+	assert h == {"spbe": "CEK-DS1", "plant_floor": pf}, h
+	row = frappe.db.get_value("SPBE", "CEK-DS1", ["mor", "plant_floor", "kota"], as_dict=True)
+	assert (row.mor, row.plant_floor, row.kota) == (mor, pf, "Sumedang"), f"MOR not from the Plant Floor: {row}"
+	assert all(x["nama"] != pf for x in daftar()["lokasi_spbe"]), "a linked SPBE still offered"
+	_salah(lambda: daftar_spbe("CEK-DS2", "SPBE Dua", "", "", pf), "plant_floor")  # already linked
+	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE Lagi", "", "", pf), "kode")  # the code is taken
+	for siapa in (PEMILIK_UJI, OPERATOR_UJI, PERTAMINA_UJI):
+		frappe.set_user(siapa)
+		assert _ditolak(lambda: daftar_spbe("CEK-DS3", "SPBE Tiga", "", "", pf)), f"{siapa} registered an SPBE"
+	frappe.set_user("Administrator")
+	assert not frappe.db.exists("SPBE", "CEK-DS2") and not frappe.db.exists("SPBE", "CEK-DS3")
+	# the controller: on the cloud a new gate row needs its SPBE Plant Floor (Desk's New SPBE, frappe.client.insert)
+	try:
+		frappe.get_doc({"doctype": "SPBE", "kode": "CEK-DS4", "nama_spbe": "SPBE Empat", "mor": "MOR 3"}).insert()
+	except frappe.ValidationError:
+		frappe.clear_messages()
+	else:
+		raise AssertionError("a new SPBE without a Plant Floor was saved on the cloud")
+	try:
+		frappe.get_doc(
+			{"doctype": "SPBE", "kode": "CEK-DS4", "nama_spbe": "SPBE Empat", "mor": "MOR 3", "plant_floor": "PT Sumedang Indah"}
+		).insert()
+	except frappe.ValidationError:
+		frappe.clear_messages()
+	else:
+		raise AssertionError("an SPBE gate row linked to a BPT was saved")
+	assert frappe.allowed_http_methods_for_whitelisted_func[daftar_spbe] == ["POST"], "daftar_spbe must be POST only"
 
 
 def _cek_ubah_paket():
@@ -1424,14 +1525,16 @@ def _check():
 		assert frappe.db.exists("User", u), f"no {u}: run bpt.setup.seed_demo first"
 	assert frappe.db.has_column("Plant Floor", "bpt_nonaktif"), "run bench migrate first: Plant Floor.bpt_nonaktif"
 	assert frappe.allowed_http_methods_for_whitelisted_func[daftar] == ["GET"]
-	for fn in (buat_bengkel, buat_pemilik, reset_pemilik, ubah_paket, aktifkan):
+	for fn in (buat_bengkel, buat_pemilik, reset_pemilik, ubah_paket, aktifkan, daftar_spbe):
 		assert fn in frappe.whitelisted, f"{fn.__name__} is not whitelisted"
 		assert frappe.allowed_http_methods_for_whitelisted_func[fn] == ["POST"], fn.__name__
 	buka = {
 		n for n, f in vars(sys.modules[__name__]).items() if callable(f) and f in frappe.whitelisted
 		and getattr(f, "__module__", None) == __name__
 	}
-	assert buka == {"daftar", "buat_bengkel", "buat_pemilik", "reset_pemilik", "ubah_paket", "aktifkan"}, (
+	assert buka == {
+		"daftar", "buat_bengkel", "buat_pemilik", "reset_pemilik", "ubah_paket", "aktifkan", "daftar_spbe"
+	}, (
 		f"whitelisted in bengkel: {sorted(buka)} (the key-only machine helpers are gone, Task 2.2c)"
 	)
 
@@ -1466,6 +1569,7 @@ def _check():
 			_cek_dua_kali()
 			_cek_reset(rahasia)
 			_cek_pc(rahasia)
+			_cek_daftar_spbe()
 			_cek_ubah_paket()
 			_cek_nonaktif_pintu(mulai, rahasia)
 			_cek_rahasia(rahasia, mulai, sejak, mulai_pc)

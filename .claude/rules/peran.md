@@ -28,7 +28,8 @@ on the diff.
   scoped like a BPT's: `ensure_setup` creates them; they read Company (`akses.DASAR`) and Plant Floor (Setelan Akses's
   `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA`, and their sidebar is SPBE's. They get no Retest Tabung,
   Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten; since 2026-11-24 they hold the Data Kendaraan page, icon and
-  the SPBE gate DocTypes' read (`data_kendaraan`), which `peran.boleh_spbe` still answers with nothing. Scope checks use `TERCAKUP` (all four owner and operator roles); BPT screens need a BPT role (`PERAN_BPT`:
+  the SPBE gate DocTypes' read (`data_kendaraan`), scoped to the gate rows linked to their own SPBE site (SPBE gate
+  data, below; Task 7). Scope checks use `TERCAKUP` (all four owner and operator roles); BPT screens need a BPT role (`PERAN_BPT`:
   Pemilik BPT, BPT User, Pertamina, Pertamina MOR): `peran.boot`, `alokasi._lingkup`, `asisten._penanya`.
 - `peran.boot` and the sidebars: Frappe lists a module's sidebar for anyone reading one doctype in it, and a page opens
   in the first sidebar that lists it (Plant Floor's form opened in a one-item Manufacturing sidebar). So without Max
@@ -287,9 +288,14 @@ on the diff.
     by User Permissions (Frappe's filter knows no MOR): `hooks.py` `permission_query_conditions` SPBE → `kondisi_spbe`,
     the seven `SPBE_DATA` DocTypes → `kondisi_data_spbe` (a subquery on `tabSPBE.mor`, so each `spbe` Link carries
     `search_index`), Langkah Kunjungan → `kondisi_langkah`, and `has_permission` → `boleh_spbe` for all of them
-    (`mor_spbe`: None for Administrator, System Manager and Pertamina, the user's `bpt_mor` for Pertamina MOR, "" for
-    everyone else, so owners and operators, Pemilik SPBE and SPBE User included, read nothing; the DocPerms give only
-    those three roles a read). Keep `hooks._SPBE_DATA` in step with `peran.SPBE_DATA`. Langkah Kunjungan's rows are
+    (`lingkup_spbe`: None for Administrator, System Manager and Pertamina, the user's `bpt_mor` for Pertamina MOR, for
+    Pemilik SPBE and SPBE User the list of gate rows whose `SPBE.plant_floor` is one of the user's Plant Floor
+    permissions (escaped `in (...)`, an empty list `1=0`), "" for everyone else, a BPT-only owner or operator
+    included; Task 7, 2026-11-24). A gate row without `plant_floor` is read by Pertamina, its MOR and System Manager
+    only. The boundary is never a Setelan Akses switch: `data_kendaraan` (`akses.kondisi`/`boleh_doc`, hooked after
+    these) only narrows it. `SPBE.plant_floor` is unique, an SPBE Plant Floor only (`SPBE.validate`), and on the
+    cloud required for a new row (Daftar SPBE, `bengkel.daftar_spbe`; test SPBEs from `perangkat._spbe_uji` set
+    `flags.tanpa_lokasi`). Checks: `spbe._check_data` (`_cek_data_spbe`: TPM's operator and owner), `peran._check`. Keep `hooks._SPBE_DATA` in step with `peran.SPBE_DATA`. Langkah Kunjungan's rows are
     judged by their Kunjungan (next item); its own `has_permission` entry is a second layer Frappe does not call today.
   - A child row is judged by its parent (leak hunt 2026-11-14). Frappe's `has_child_permission` reads `parent_doc`,
     which a row loaded on its own lacked, so `frappe.client.get` of another BPT's Jejak Proses Tabung, another MOR's

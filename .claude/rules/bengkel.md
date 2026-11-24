@@ -21,7 +21,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `blokir.DEVELOPER_MODE`: sumber only) and opens in mode sumber only (`blokir.HALAMAN_MODE`; `HALAMAN_PERAN` keeps
   it in the boot of Administrator and of a System Manager by its own Has Role rows, `blokir.md`). It no longer keeps
   the Pengguna icon (`blokir.HALAMAN_PENGGUNA`).
-- Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan` (POST).
+- Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan`,
+  `daftar_spbe` (POST).
   Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
   `perangkat.tambah` and cut through `perangkat.cabut` (both whitelisted in `bpt/perangkat.py`, guarded by this
   module's `_jaga`, and `_lantai` for `tambah`).
@@ -129,10 +130,15 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   error line). Every value through `esc`. The stale or backed-up PC alarm (a Notification Log per System Manager) is
   `perangkat.alarm` (`replikasi.md`, Site PCs); the page's "Tidak lapor" is narrower: a never-reported Aktif PC
   alarms after 5 minutes but is yellow here (`daftar` sends no `modified`).
-- **Daftar SPBE** (rehearsal snags 14 and 6, 2026-11-23): a dialog (Kode, Nama SPBE, MOR, Kota) that inserts the SPBE
-  gate DocType through `frappe.client.insert` by the System Manager's own DocPerm (no new method here;
-  `utils.nama_aman` still refuses HTML characters). The client checks the code against `^[A-Z0-9][A-Z0-9-]{1,19}$` (it
-  ends up in the PC's e-mail) and against `daftar().spbe`, then opens Tambah PC for that SPBE.
+- **Daftar SPBE** (rehearsal snags 14 and 6, 2026-11-23; linked to its site in Task 7, 2026-11-24): a dialog (SPBE
+  (lokasi), Kode, Nama SPBE, MOR, Kota) that calls `daftar_spbe(kode, nama_spbe, mor, kota, plant_floor)` (POST,
+  `_jaga`). "SPBE (lokasi)" is required, a Select of `daftar().lokasi_spbe` (SPBE Plant Floors no gate row links
+  yet); picking one fills the MOR, and a blank MOR takes the Plant Floor's `bpt_mor` on the server. The server
+  refuses, as `Salah` on its field: a code not `RE_KODE_SPBE` (`^[A-Z0-9][A-Z0-9-]{1,19}$`, it ends up in the PC's
+  e-mail) or taken, a name or city with HTML characters, a Plant Floor that is a BPT, unknown or already linked, a MOR
+  outside 1-8; audit `bengkel:daftar_spbe`. The link gives that SPBE's owner and operator its gate data
+  (`peran.md`, SPBE gate data). Then it opens Tambah PC for that SPBE. On the cloud `SPBE.validate` refuses a new gate
+  row without a Plant Floor (Desk's New SPBE too).
 - **Live refresh** (snag 15, 2026-11-23): `perangkat.kabar(nama)` publishes Frappe's `list_update` (`{doctype,
   name}` only) on the Perangkat Lokasi room after commit, from `tambah`, `aktivasi`, `lapor`, `perpanjang` and
   `cabut`; only its readers (System Manager) join the room. The page subscribes and refetches `daftar` at most every

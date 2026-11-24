@@ -771,9 +771,11 @@ def dn_web(doc, ptype="read", user=None, verbose=False):
 	return boleh("Delivery Note", "read", doc=doc, user=user)
 
 
-# SPBE Gate data (Phase 4): Pertamina reads every SPBE, a Pertamina MOR user its MOR's, nobody else anything (the
-# DocPerms give only System Manager, Pertamina and Pertamina MOR a read). Frappe's User Permission filter knows no
-# MOR, so the scope is two hooks per DocType (hooks.py), like Alokasi Tabung's
+# SPBE Gate data (Phase 4): Pertamina reads every SPBE, a Pertamina MOR user its MOR's, an SPBE's owner and operator
+# (Pemilik SPBE, SPBE User; Setelan Akses `data_kendaraan`, 2026-11-24) the gate rows linked (`SPBE.plant_floor`) to one
+# of their own Plant Floors, nobody else anything. A gate row with no Plant Floor is Pertamina's, MOR's and System
+# Manager's only. Frappe's User Permission filter knows no MOR and no gate row's Plant Floor, so the scope is two
+# hooks per DocType (hooks.py), like Alokasi Tabung's. The boundary is never a switch: Setelan Akses only narrows it
 SPBE_DATA = (
 	"Perusahaan SPBE",
 	"Kendaraan SPBE",
@@ -785,66 +787,87 @@ SPBE_DATA = (
 )
 
 
-def mor_spbe(user: str) -> str | None:
-	"""The SPBEs `user` reads: None every SPBE (Administrator, System Manager, Pertamina), a MOR ("MOR 3") for a
-	Pertamina MOR user whose `bpt_mor` is one of MOR, "" none (anyone else, a MOR user without a valid MOR included)."""
+def lingkup_spbe(user: str) -> None | str | list[str]:
+	"""The SPBE gate rows `user` reads: None every one (Administrator, System Manager, Pertamina); a MOR ("MOR 3") for
+	a Pertamina MOR user whose `bpt_mor` is one of MOR ("" without a valid one); for Pemilik SPBE and SPBE User the
+	codes of the gate rows whose `plant_floor` is one of the user's Plant Floor permissions (a list, maybe empty);
+	"" none for anyone else (a BPT-only owner or operator included)."""
 	roles = set(frappe.get_roles(user))
 	if user == "Administrator" or roles & {"System Manager", PERTAMINA}:
 		return None
 	if PERTAMINA_MOR in roles:
 		mor = frappe.db.get_value("User", user, "bpt_mor") or ""
 		return mor if mor in {f"MOR {n}" for n in MOR} else ""
+	if roles & set(PERAN_SPBE):
+		situs = {p.doc for p in frappe.permissions.get_user_permissions(user).get("Plant Floor", [])}
+		# a gate row without plant_floor never matches `in`: Pertamina's, MOR's and System Manager's only
+		return sorted(frappe.get_all("SPBE", filters={"plant_floor": ("in", sorted(situs))}, pluck="name")) if situs else []
 	return ""
+
+
+def _spbe_di(kolom: str, lingkup: str | list[str]) -> str:
+	"""SQL: the SPBE code in `kolom` is within `lingkup` (a MOR or a list of codes, escaped); nothing matches "1=0"."""
+	if isinstance(lingkup, list):
+		return f"{kolom} in ({', '.join(frappe.db.escape(k) for k in lingkup)})" if lingkup else "1=0"
+	if not lingkup:
+		return "1=0"
+	return f"{kolom} in (select `name` from `tabSPBE` where `mor` = {frappe.db.escape(lingkup)})"
 
 
 def kondisi_spbe(user=None) -> str:
 	"""permission_query_conditions of SPBE."""
-	mor = mor_spbe(user or frappe.session.user)
-	if mor is None:
+	lingkup = lingkup_spbe(user or frappe.session.user)
+	if lingkup is None:
 		return ""
-	return f"`tabSPBE`.`mor` = {frappe.db.escape(mor)}" if mor else "1=0"
+	if isinstance(lingkup, str):
+		return f"`tabSPBE`.`mor` = {frappe.db.escape(lingkup)}" if lingkup else "1=0"
+	return _spbe_di("`tabSPBE`.`name`", lingkup)
 
 
 def kondisi_data_spbe(user=None, doctype=None) -> str:
 	"""permission_query_conditions of the SPBE_DATA DocTypes (Frappe passes `doctype`; without one, none)."""
-	mor = mor_spbe(user or frappe.session.user)
-	if mor is None:
+	lingkup = lingkup_spbe(user or frappe.session.user)
+	if lingkup is None:
 		return ""
-	if not mor or doctype not in SPBE_DATA:
+	if doctype not in SPBE_DATA:
 		return "1=0"
-	return f"`tab{doctype}`.`spbe` in (select `name` from `tabSPBE` where `mor` = {frappe.db.escape(mor)})"
+	return _spbe_di(f"`tab{doctype}`.`spbe`", lingkup)
 
 
 def kondisi_langkah(user=None) -> str:
 	"""permission_query_conditions of Langkah Kunjungan, a second layer: Frappe's qb engine already scopes a child
-	list by the parent's conditions and a single row by `has_child_permission` on the parent; this holds the MOR rule
-	of the visit should Frappe go back to db_query, which checked only the parent's read (review of Phase 4 Task 1)."""
-	mor = mor_spbe(user or frappe.session.user)
-	if mor is None:
+	list by the parent's conditions and a single row by `has_child_permission` on the parent; this holds the visit's
+	rule should Frappe go back to db_query, which checked only the parent's read (review of Phase 4 Task 1)."""
+	lingkup = lingkup_spbe(user or frappe.session.user)
+	if lingkup is None:
 		return ""
-	if not mor:
-		return "1=0"
+	syarat = _spbe_di("k.`spbe`", lingkup)
+	if syarat == "1=0":
+		return syarat
 	return (
 		"`tabLangkah Kunjungan`.`parenttype` = 'Kunjungan SPBE' and `tabLangkah Kunjungan`.`parent` in "
-		"(select k.`name` from `tabKunjungan SPBE` k join `tabSPBE` s on s.`name` = k.`spbe` "
-		f"where s.`mor` = {frappe.db.escape(mor)})"
+		f"(select k.`name` from `tabKunjungan SPBE` k where {syarat})"
 	)
 
 
 def boleh_spbe(doc, ptype=None, user=None) -> bool:
 	"""has_permission of SPBE, SPBE_DATA and Langkah Kunjungan (its visit's SPBE): the same rule per row. The
 	Langkah branch is a second layer: Frappe judges a child row by `has_child_permission` on its parent visit first."""
-	mor = mor_spbe(user or frappe.session.user)
-	if mor is None:
+	lingkup = lingkup_spbe(user or frappe.session.user)
+	if lingkup is None:
 		return True
-	if not mor:
+	if not lingkup:
 		return False
 	if doc.doctype == "SPBE":
-		punya = doc.mor
+		spbe, punya = doc.name, doc.mor
 	else:
 		spbe = doc.spbe if doc.doctype in SPBE_DATA else frappe.db.get_value("Kunjungan SPBE", doc.parent, "spbe")
-		punya = spbe and frappe.db.get_value("SPBE", spbe, "mor")
-	return bool(punya) and punya == mor
+		punya = None
+	if not spbe:
+		return False
+	if isinstance(lingkup, list):
+		return spbe in lingkup
+	return (punya or frappe.db.get_value("SPBE", spbe, "mor")) == lingkup
 
 
 def ditolak(fn, siapa):
@@ -1221,7 +1244,9 @@ def _cek_spbe_gerbang(pemilik: str, operator: str, minta=None):
 	)
 	frappe.clear_messages()
 	assert frappe.has_permission("Kunjungan SPBE", doc=SPBE_UJI[1][2], user=setup.MOR_USER), "mor3 can't open its visit"
-	assert mor_spbe(setup.PERTAMINA_USER) is None and mor_spbe(pemilik) == "", "mor_spbe"
+	# pemilik.smd also owns TPM (Pemilik SPBE): a list of the gate rows linked to its sites, none of the test rows
+	assert lingkup_spbe(setup.PERTAMINA_USER) is None and lingkup_spbe(setup.MOR_USER) == "MOR 3", "lingkup_spbe"
+	assert lingkup_spbe(operator) == "" and not set(lingkup_spbe(pemilik) or []) & set(kode_uji), "lingkup_spbe"
 	mor = frappe.db.get_value("User", setup.MOR_USER, "bpt_mor")
 	frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", "", update_modified=False)
 	try:
