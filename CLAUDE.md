@@ -199,9 +199,11 @@ so use `python3.14`).
   - `ensure_setup` (mode salinan: the default company only, sign-up off) first calls `replikasi.pastikan_mode` (an unknown `bpt_mode` stops migrate), then `akun.pastikan` (role Admin Pertamina, which manages Pertamina accounts through `akun.simpan_user` and friends; on a copy 2FA by OTP app for every user, ends old sessions), then `akun_pc.pastikan`, `retest.pastikan` (the daily cap's indexes) and `perangkat.pastikan` (roles PC BPT and Gate SPBE, `desk_access` 0), then `cocok.pastikan` (the date indexes of Kunjungan, Transaksi and Override SPBE for reconciliation), then adds the custom
     fields (among them `User.bpt_dibuat_pemilik`, the owner-created marker, `User.bpt_nonaktif_bengkel`, what Nonaktifkan switched off, `bengkel.md`, and the User form's "Peran BPT" section: `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`, `pengguna.py`; `bpt_dibuat_pemilik` has `ignore_user_permissions` (Frappe filled it from the default company on a new form, patch `tanda_pemilik_salah`); User `quick_entry` 0 and `send_welcome_email` default 0 are Property Setters), the Workstation Types Otomatis/Manual (then `_isi_kunci`) and the role permissions: the owner and
     operator roles (BPT User, Pemilik BPT, and Pemilik SPBE and SPBE User, which it creates) read Plant Floor and Company
-    (`BACA_PRO`), Paket Max reads the rest (`BACA`: stations, downtime, stock, DOs, plus report on the stock views; it
-    takes them off those four on every migrate), Pertamina reads
-    the BPT only (`BACA_PERTAMINA`; no station or downtime screens, Jesse 2026-10-22). `_siapkan_perusahaan` turns
+    (`akses.DASAR`; an SPBE role's Plant Floor through Setelan Akses's `spbe`), Paket Max reads the rest (`BACA`: stations,
+    downtime, stock, DOs, plus report on the stock views), Pertamina reads
+    the BPT only (`akses.DASAR`; no station or downtime screens, Jesse 2026-10-22). Since Setelan Akses (2026-11-24) every
+    grant to the seven `akses.ATUR` roles (DocPerms, Page, Report and Desktop Icon roles) is written by `akses.terapkan`,
+    last in `ensure_setup` and on every Setelan Akses save; only Paket Max's grant stays here. `_siapkan_perusahaan` turns
     accounting off on every Company and sets up the gudang (`stok.ensure_masters`) only for a BPT's company and the
     default one (a copy: the default only); then `peran.sinkron`. Via `_ensure_brand` it also
     turns off three Frappe defaults: `allow_error_traceback`, `enable_telemetry` (no Sentry) and OAuth dynamic client registration (`.claude/rules/brand.md`).
@@ -274,7 +276,7 @@ so use `python3.14`).
     SPBE as two PTs, Jesse 2026-10-30), and `atur` writes the union (either owner role, `PEMILIK_SEMUA`).
   - **BPT User** (operator) reads one site.
   - **Pemilik SPBE** and **SPBE User** (`PERAN_SPBE`, Jesse 2026-10-30): the same for an SPBE, on SPBE's sidebar
-    (`BACA_PRO`, Max adds `BACA`). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten. Cloud
+    (Company by `akses.DASAR`, Plant Floor by Setelan Akses's `spbe`, Max adds `BACA`). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten. Cloud
     roles like a BPT's owner and operator (`akun.PERAN_CLOUD`).
   - **Admin Pertamina**: copy mode only, also holds Pertamina (reads like Pertamina), manages Pertamina's accounts (Pertamina, Pertamina MOR, Admin Pertamina) on the Pengguna screen (`replikasi/akun.py`, `.claude/rules/replikasi.md`).
   - **Paket Max**, beside any `TERCAKUP` role, adds the Max package (above). Only `atur` gives it, and only with a site.

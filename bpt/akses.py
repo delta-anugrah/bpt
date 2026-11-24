@@ -10,6 +10,7 @@ and the OTP are never switches. `boleh` is the one question the rest of the app 
 import json
 
 import frappe
+from frappe.permissions import setup_custom_perms
 from frappe.rate_limiter import rate_limit
 
 from bpt import akun_pc, peran, replikasi
@@ -203,8 +204,227 @@ def pastikan() -> None:
 		_tulis(BAWAAN)
 
 
+# Projection: what a feature turns on in Desk's own role tables. Rights per (DocType, permlevel) are unioned over the
+# role's features; a row left without `read` is no row (Ubah Alokasi alone opens nothing). The rights are those Desk
+# held before Setelan Akses (`_HARI_INI`), and Paket Max's (setup.BACA, add_permission's read + export) for what only
+# Max had: a TERCAKUP role never gets a PERLU_MAX feature here, Paket Max's own grant serves it.
+DOCTYPE_FITUR: dict[str, tuple[tuple[str, int, str], ...]] = {
+	"retest": (("Retest Tabung", 0, "read report export print"), ("Tabung LPG", 0, "read report print")),
+	"stasiun": (
+		("Workstation", 0, "read export"), ("Workstation Type", 0, "read export"),
+		("Downtime Entry", 0, "read report export"),
+	),
+	"stok": (
+		("Stock Entry", 0, "read report export"), ("Item", 0, "read report export"), ("Warehouse", 0, "read export"),
+		("Bin", 0, "read export"), ("Stock Ledger Entry", 0, "read report export"), ("Stock Settings", 0, "read export"),
+	),
+	"kirim": (("Delivery Note", 0, "read report export print"), ("Customer", 0, "read export")),
+	"alokasi_lihat": (("Alokasi Tabung", 0, "read report"), ("Alokasi Tabung", 1, "read")),
+	"alokasi_ubah": (("Alokasi Tabung", 0, "write"),),
+	"spk_lihat": (("Surat Perintah Kerja", 0, "read report"),),
+	"spk_ubah": (("Surat Perintah Kerja", 0, "write create"),),
+	# an SPBE's Plant Floor; its stations stay Max through Paket Max's own grant
+	"spbe": (("Plant Floor", 0, "read export"),),
+	"data_kendaraan": tuple((dt, 0, "read report") for dt in ("SPBE", *peran.SPBE_DATA)),
+}  # fmt: skip
+# never a switch (the data boundary): a BPT's owner and operator read their site and company, Pertamina the BPTs, an
+# SPBE role its company (setup.BACA_PRO / BACA_PERTAMINA until 2026-11-24)
+_SITUS = (("Plant Floor", 0, "read export"), ("Company", 0, "read export"))
+DASAR: dict[str, tuple[tuple[str, int, str], ...]] = {
+	peran.PEMILIK: _SITUS,
+	peran.OPERATOR: _SITUS,
+	peran.PERTAMINA: (("Plant Floor", 0, "read export"),),
+	peran.PERTAMINA_MOR: (("Plant Floor", 0, "read export"),),
+	peran.PEMILIK_SPBE: (("Company", 0, "read export"),),
+	peran.OPERATOR_SPBE: (("Company", 0, "read export"),),
+}
+# extra rights one role had on a row it holds (Pertamina downloads Alokasi and SPK; a MOR user never did)
+EKSTRA = {peran.PERTAMINA: {("Alokasi Tabung", 0): "export", ("Surat Perintah Kerja", 0): "export"}}
+# Admin Pertamina always also holds Pertamina (akun.buat_admin, simpan_user), which serves its other screens: only its
+# own screen is projected for it, so its Desk rows stay as they were
+HANYA = {akun.ADMIN: frozenset({"pengguna_pertamina"})}
+# Page, Report and Desktop Icon -> the features that put a role on it (any one of them)
+HALAMAN_FITUR = {
+	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"},
+	"pengguna-bengkel": {"pengguna_bengkel"}, "pengguna-pertamina": {"pengguna_pertamina"},
+}  # fmt: skip
+LAPORAN_FITUR = {
+	"Rekap Harian": {"rekap"}, "Status Stasiun": {"status_stasiun"},
+	"Stock Projected Qty": {"stok"}, "Stock Ledger": {"stok"}, "Downtime Analysis": {"stasiun"},  # setup.LAPORAN
+}  # fmt: skip
+IKON_FITUR = {
+	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
+	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe"}, "Data Kendaraan": {"data_kendaraan"},
+	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
+}  # fmt: skip
+_DOCTYPE_DIATUR = tuple(sorted({t[0] for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}))
+
+
+def _fitur_desk(peran_: str) -> set[str]:
+	"""The features `terapkan` projects for a role: its switches, minus PERLU_MAX for an owner or operator, cut to
+	`HANYA`."""
+	f = set(baris().get(peran_, ()))
+	if peran_ in peran.TERCAKUP:
+		f -= PERLU_MAX
+	if peran_ in HANYA:
+		f &= HANYA[peran_]
+	return f
+
+
+def _hak_mau() -> dict[tuple[str, str, int], frozenset[str]]:
+	"""(doctype, role, permlevel) -> the rights `terapkan` wants, for every managed row (empty: no row)."""
+	tingkat = {(t[0], t[1]) for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}
+	mau = {(dt, r, lv): set() for r in ATUR for dt, lv in tingkat}
+	for r in ATUR:
+		f = _fitur_desk(r)
+		for dt, lv, hak in (*DASAR.get(r, ()), *(t for k in f for t in DOCTYPE_FITUR.get(k, ()))):
+			mau[(dt, r, lv)] |= set(hak.split())
+		for (dt, lv), hak in EKSTRA.get(r, {}).items():
+			if mau[(dt, r, lv)]:
+				mau[(dt, r, lv)] |= set(hak.split())
+	return {k: frozenset(v) if "read" in v else frozenset() for k, v in mau.items()}
+
+
+def _hak_ada(dt: str) -> dict[tuple[str, int], frozenset[str]]:
+	"""(role, permlevel) -> the rights Desk reads for an ATUR role on `dt` now (Custom DocPerm if any, else DocPerm)."""
+	tabel = "Custom DocPerm" if frappe.db.exists("Custom DocPerm", {"parent": dt}) else "DocPerm"
+	ada = {}
+	for p in frappe.get_all(tabel, filters={"parent": dt, "role": ["in", list(ATUR)]}, fields=["role", "permlevel", *_HAK]):
+		ada[(p.role, p.permlevel)] = ada.get((p.role, p.permlevel), frozenset()) | {h for h in _HAK if p.get(h)}
+	return ada
+
+
+def _peran_ada() -> set[str]:
+	return set(frappe.get_all("Role", filters={"name": ["in", list(ATUR)]}, pluck="name"))
+
+
+def _terapkan_doctype(ada_peran: set[str]) -> set[str]:
+	"""Make every managed DocPerm row what `_hak_mau` says; returns the DocTypes changed. A DocType still on its JSON
+	DocPerms moves to Custom DocPerm (Frappe copies them first) only when a row must change."""
+	mau = _hak_mau()
+	berubah = set()
+	for dt in _DOCTYPE_DIATUR:
+		if not frappe.db.exists("DocType", dt):
+			continue
+		ada = _hak_ada(dt)
+		beda = [
+			(r, lv, hak)
+			for (d, r, lv), hak in mau.items()
+			if d == dt and r in ada_peran and ada.get((r, lv), frozenset()) != hak
+		]
+		if not beda:
+			continue
+		setup_custom_perms(dt)
+		for r, lv, hak in beda:
+			frappe.db.delete("Custom DocPerm", {"parent": dt, "role": r, "permlevel": lv})
+			if hak:
+				frappe.get_doc(
+					{
+						"doctype": "Custom DocPerm",
+						"parent": dt,
+						"parenttype": "DocType",
+						"parentfield": "permissions",
+						"role": r,
+						"permlevel": lv,
+						**{h: int(h in hak) for h in _HAK},
+					}
+				).insert(ignore_permissions=True)
+		berubah.add(dt)
+	return berubah
+
+
+def _terapkan_peran(ada_peran: set[str]) -> int:
+	"""Put each ATUR role on, or off, the Pages, Reports and Desktop Icons of its features: the record's own roles and
+	its Custom Role when it has one (a Page allows the union of both, boot reads a Report's Custom Role alone)."""
+	fitur = {r: _fitur_desk(r) for r in ada_peran}
+	n = 0
+	for jenis, tabel in (("Page", HALAMAN_FITUR), ("Report", LAPORAN_FITUR), ("Desktop Icon", IKON_FITUR)):
+		for nama, butuh in tabel.items():
+			if not frappe.db.exists(jenis, nama):
+				continue
+			induk = [(jenis, nama)]
+			if jenis != "Desktop Icon":
+				cr = frappe.db.get_value("Custom Role", {jenis.lower(): nama})
+				if cr:
+					induk.append(("Custom Role", cr))
+			for pt, p in induk:
+				punya = set(frappe.get_all("Has Role", filters={"parent": p, "parenttype": pt}, pluck="role"))
+				for r in ada_peran:
+					mau = bool(fitur[r] & butuh)
+					if mau and r not in punya:
+						frappe.get_doc(
+							{
+								"doctype": "Has Role",
+								"name": frappe.generate_hash(length=10),
+								"parent": p,
+								"parenttype": pt,
+								"parentfield": "roles",
+								"role": r,
+								"idx": len(punya) + 1,
+							}
+						).db_insert()
+						punya.add(r)
+						n += 1
+					elif not mau and r in punya:
+						frappe.db.delete("Has Role", {"parent": p, "parenttype": pt, "role": r})
+						punya.discard(r)
+						n += 1
+	return n
+
+
+def _bersih_cache(doctypes) -> None:
+	"""Drop what Desk cached from the rows `terapkan` writes: each DocType's meta and permissions, and every user's
+	page, report and icon lists and boot (user hashes, all users at once)."""
+	for dt in doctypes:
+		frappe.clear_cache(doctype=dt)
+	frappe.cache.delete_value(["has_role:Page", "has_role:Report", "desktop_icons", "bootinfo"])
+
+
+def _terapkan() -> int:
+	"""`terapkan`'s work; the number of rows changed (0 on a second run)."""
+	ada_peran = _peran_ada()
+	dts = _terapkan_doctype(ada_peran)
+	n = len(dts) + _terapkan_peran(ada_peran)
+	if n:
+		_bersih_cache(dts)
+	return n
+
+
 def terapkan() -> None:
-	"""Apply the switches to Desk's own permissions (DocPerms, pages, icons). Filled in Task 3."""
+	"""Apply the switches to Desk's own role tables for the `ATUR` roles: DocPerms (`DOCTYPE_FITUR`, `DASAR`), Page,
+	Report and Desktop Icon roles. DB rows only, never JSON; the `KUNCI` roles' rows are never touched. Idempotent. Runs
+	last in `setup.ensure_setup`, after migrate synced the JSON roles back, and from `simpan`."""
+	_terapkan()
+
+
+_HAK = ("read", "write", "create", "delete", "submit", "cancel", "amend", "report", "export", "import", "print",
+	"email", "share", "select", "if_owner")  # fmt: skip
+
+
+def potret() -> dict[str, list[str]]:
+	"""What Desk grants each `ATUR` role now, as Desk reads it: the effective DocPerms (Custom DocPerm where a DocType
+	has any, else its DocPerm) as `dt:<doctype>:<permlevel>:<rights>`, and `page:`, `report:`, `icon:` rows (a Page
+	counts its own roles plus its Custom Role; a Report its Custom Role when it has one, else its own; Desktop Icon its
+	own). For the checks and the Task 3 baseline."""
+	hasil = {r: set() for r in ATUR}
+	kustom = set(frappe.get_all("Custom DocPerm", pluck="parent", distinct=True))
+	for tabel in ("Custom DocPerm", "DocPerm"):
+		for p in frappe.get_all(tabel, filters={"role": ["in", list(ATUR)]}, fields=["parent", "role", "permlevel", *_HAK]):
+			if (tabel == "Custom DocPerm") != (p.parent in kustom):
+				continue
+			hak = ",".join(h for h in _HAK if p.get(h))
+			if hak:
+				hasil[p.role].add(f"dt:{p.parent}:{p.permlevel}:{hak}")
+	cr = {(c.page, c.report): c.name for c in frappe.get_all("Custom Role", fields=["name", "page", "report"])}
+	for jenis, kunci in (("Page", "page"), ("Report", "report"), ("Desktop Icon", "icon")):
+		for h in frappe.get_all("Has Role", filters={"parenttype": jenis, "role": ["in", list(ATUR)]}, fields=["parent", "role"]):
+			if jenis == "Report" and (None, h.parent) in cr:
+				continue  # boot reads the Custom Role alone
+			hasil[h.role].add(f"{kunci}:{h.parent}")
+	for (page, report), nama in cr.items():
+		for r in frappe.get_all("Has Role", filters={"parent": nama, "parenttype": "Custom Role", "role": ["in", list(ATUR)]}, pluck="role"):
+			hasil[r].add(f"page:{page}" if page else f"report:{report}")
+	return {r: sorted(v) for r, v in hasil.items()}
 
 
 def _jaga(aksi: str) -> str:
@@ -417,11 +637,94 @@ def _check() -> None:
 		assert baris()[peran.OPERATOR] == frozenset(), "pastikan overwrote saved rows"
 
 		_check_simpan(uji, beri)
+		_check_terapkan()
 	finally:
 		frappe.db.rollback()
 		frappe.set_user("Administrator")
 		lupa()
+		_bersih_cache(_DOCTYPE_DIATUR)  # terapkan cleared caches while its rows existed
 	print("akses._check: ok")
+
+
+# What Desk granted each ATUR role before Setelan Akses (2026-11-24, `potret()` on bpt.localhost before Task 3's first
+# migrate): BACA_PRO/BACA_PERTAMINA from setup.py, the DocType JSON permissions, page, report and icon roles. With
+# `BAWAAN`, `terapkan` must give exactly this plus `_BEDA`.
+_HARI_INI = {
+	peran.PERTAMINA: [
+		"dt:Alokasi Tabung:0:read,write,report,export", "dt:Alokasi Tabung:1:read", "dt:Awak SPBE:0:read,report",
+		"dt:Dokumen SPBE:0:read,report", "dt:Kendaraan SPBE:0:read,report", "dt:Kunjungan SPBE:0:read,report",
+		"dt:Override SPBE:0:read,report", "dt:Perusahaan SPBE:0:read,report", "dt:Plant Floor:0:read,export",
+		"dt:Retest Tabung:0:read,report,export,print", "dt:SPBE:0:read,report",
+		"dt:Surat Perintah Kerja:0:read,write,create,report,export", "dt:Tabung LPG:0:read,report,print",
+		"dt:Transaksi SPBE:0:read,report", "icon:Alokasi", "icon:BPT", "icon:Data Kendaraan", "icon:Laporan",
+		"page:bpt-live", "page:dasbor-proses", "page:data-kendaraan", "report:Rekap Harian", "report:Status Stasiun",
+	],
+	peran.PERTAMINA_MOR: [
+		"dt:Alokasi Tabung:0:read,write,report", "dt:Alokasi Tabung:1:read", "dt:Awak SPBE:0:read,report",
+		"dt:Dokumen SPBE:0:read,report", "dt:Kendaraan SPBE:0:read,report", "dt:Kunjungan SPBE:0:read,report",
+		"dt:Override SPBE:0:read,report", "dt:Perusahaan SPBE:0:read,report", "dt:Plant Floor:0:read,export",
+		"dt:Retest Tabung:0:read,report,export,print", "dt:SPBE:0:read,report",
+		"dt:Surat Perintah Kerja:0:read,write,create,report", "dt:Tabung LPG:0:read,report,print",
+		"dt:Transaksi SPBE:0:read,report", "icon:Alokasi", "icon:BPT", "icon:Data Kendaraan", "icon:Laporan",
+		"page:bpt-live", "page:dasbor-proses", "page:data-kendaraan", "report:Rekap Harian", "report:Status Stasiun",
+	],
+	akun.ADMIN: ["dt:Arsip Replikasi:0:read", "dt:Status Replikasi:0:read", "icon:Pengguna", "page:pengguna-pertamina"],
+	peran.PEMILIK: [
+		"dt:Alokasi Tabung:0:read,report", "dt:Alokasi Tabung:1:read", "dt:Company:0:read,export",
+		"dt:Plant Floor:0:read,export", "dt:Retest Tabung:0:read,report,export,print",
+		"dt:Surat Perintah Kerja:0:read,report", "dt:Tabung LPG:0:read,report,print", "icon:Alokasi", "icon:Laporan",
+		"icon:Pengguna", "page:dasbor-proses", "page:pengguna-bengkel", "report:Rekap Harian", "report:Status Stasiun",
+	],
+	peran.OPERATOR: [
+		"dt:Alokasi Tabung:0:read,report", "dt:Alokasi Tabung:1:read", "dt:Company:0:read,export",
+		"dt:Plant Floor:0:read,export", "dt:Retest Tabung:0:read,report,export,print",
+		"dt:Tabung LPG:0:read,report,print", "icon:Alokasi", "icon:Laporan", "page:dasbor-proses",
+		"report:Rekap Harian", "report:Status Stasiun",
+	],
+	peran.PEMILIK_SPBE: ["dt:Company:0:read,export", "dt:Plant Floor:0:read,export", "icon:SPBE"],
+	peran.OPERATOR_SPBE: ["dt:Company:0:read,export", "dt:Plant Floor:0:read,export", "icon:SPBE"],
+}  # fmt: skip
+# the one planned difference (Abel 2026-11-24): the SPBE roles get Data Kendaraan
+_BEDA = {
+	r: ["page:data-kendaraan", "icon:Data Kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA))]
+	for r in (peran.PEMILIK_SPBE, peran.OPERATOR_SPBE)
+}
+
+
+def _check_terapkan() -> None:
+	"""`terapkan` (inside `_check`'s rollback): the defaults give today's grants plus `_BEDA`, a switch moves its role,
+	a PERLU_MAX feature gives an owner nothing, a second run changes nothing."""
+	harap = {r: sorted(set(_HARI_INI[r]) | set(_BEDA.get(r, ()))) for r in ATUR}
+	_tulis(BAWAAN)
+	terapkan()
+	ada = potret()
+	for r in ATUR:
+		assert ada[r] == harap[r], (r, "lebih", set(ada[r]) - set(harap[r]), "kurang", set(harap[r]) - set(ada[r]))
+	assert _terapkan() == 0, "a second terapkan changed rows"
+
+	# Pertamina's rekap off: off Report Rekap Harian; back on: on again. Nobody else moves.
+	_tulis({**BAWAAN, peran.PERTAMINA: BAWAAN[peran.PERTAMINA] - {"rekap"}})
+	terapkan()
+	ada = potret()
+	assert "report:Rekap Harian" not in ada[peran.PERTAMINA], ada[peran.PERTAMINA]
+	assert ada[peran.PERTAMINA_MOR] == harap[peran.PERTAMINA_MOR]
+	assert "Pertamina" not in frappe.get_all("Has Role", filters={"parent": "Rekap Harian", "parenttype": "Report"}, pluck="role")
+	_tulis(BAWAAN)
+	terapkan()
+	assert "report:Rekap Harian" in potret()[peran.PERTAMINA]
+
+	# a PERLU_MAX feature gives an owner no DocPerm (Paket Max's own grant serves it); Pertamina gets it
+	_tulis({**BAWAAN, peran.PERTAMINA: BAWAAN[peran.PERTAMINA] | {"stasiun"}})
+	terapkan()
+	ada = potret()
+	assert not [k for k in ada[peran.PEMILIK] if k.startswith("dt:Workstation:")], ada[peran.PEMILIK]
+	assert "dt:Workstation:0:read,export" in ada[peran.PERTAMINA] and "report:Downtime Analysis" in ada[peran.PERTAMINA], ada
+	# the KUNCI roles' rows are never touched
+	assert frappe.db.exists("Custom DocPerm", {"parent": "Workstation", "role": peran.MAX}), "Paket Max lost Workstation"
+	_tulis(BAWAAN)
+	terapkan()
+	assert potret() == harap, "back to the defaults must give today's grants again"
+	assert _terapkan() == 0
 
 
 def _check_simpan(uji: dict, beri) -> None:

@@ -25,9 +25,10 @@ on the diff.
   `setup.KUNCI_SPBE` at seed) and `setup._siapkan_perusahaan`'s gudang. Pertamina's Plant Floor read covers SPBE
   sites too, while no BPT screen shows them; `_check` replays both.
 - **The SPBE roles (Jesse 2026-10-30).** Pemilik SPBE and SPBE User (`PERAN_SPBE`) are an SPBE's owner and operator,
-  scoped like a BPT's: `ensure_setup` creates them and gives them `BACA_PRO` (Plant Floor, Company), Paket Max adds
-  `BACA`, and their sidebar is SPBE's. They get no Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or
-  Asisten. Scope checks use `TERCAKUP` (all four owner and operator roles); BPT screens need a BPT role (`PERAN_BPT`:
+  scoped like a BPT's: `ensure_setup` creates them; they read Company (`akses.DASAR`) and Plant Floor (Setelan Akses's
+  `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA`, and their sidebar is SPBE's. They get no Retest Tabung,
+  Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten; since 2026-11-24 they hold the Data Kendaraan page, icon and
+  the SPBE gate DocTypes' read (`data_kendaraan`), which `peran.boleh_spbe` still answers with nothing. Scope checks use `TERCAKUP` (all four owner and operator roles); BPT screens need a BPT role (`PERAN_BPT`:
   Pemilik BPT, BPT User, Pertamina, Pertamina MOR): `peran.boot`, `alokasi._lingkup`, `asisten._penanya`.
 - `peran.boot` and the sidebars: Frappe lists a module's sidebar for anyone reading one doctype in it, and a page opens
   in the first sidebar that lists it (Plant Floor's form opened in a one-item Manufacturing sidebar). So without Max
@@ -232,7 +233,7 @@ on the diff.
     only, by mode: `blokir.DEVELOPER_MODE`, `blokir.md`); the BPT and System sidebars no longer carry them. As a second
     layer under `blokir._pangkas` (skipped by `bpt_buka_semua` or its own error; leak hunt 2026-11-19), boot drops the
     Developer sidebar and any BPT-sidebar Company link (a row not yet migrated) for every non-`_bebas` user (owners read
-    Company, `BACA_PRO`). `peran._check` asserts it for the MBD owner and operator, that the BPT and System sidebars lost
+    Company, `akses.DASAR`). `peran._check` asserts it for the MBD owner and operator, that the BPT and System sidebars lost
     those links, the owner's Company list holds its own company, read only, and Pertamina and MOR read no Company. In that try,
     on any exception `_boot_tertutup` drops the BPT, Manufacturing, Stock, SPBE and Developer sidebars and every `:Company` doc (fail closed),
     with a guarded error log; a BPT sidebar without `items` is tolerated. `peran._check` asserts a missing `items`, an item of
