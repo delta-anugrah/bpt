@@ -580,6 +580,8 @@ def _akhiri_sesi(pengguna=None):
 	for x in sid:
 		frappe.db.sql("delete from `tabSessions` where sid = %s", [x])
 		frappe.cache.hdel("session", x)
+		# again after the commit: a request of that user meanwhile reads the uncommitted row and caches it anew
+		frappe.db.after_commit.add(lambda x=x: frappe.cache.hdel("session", x))
 
 
 # ---------- Task 10: Admin Pertamina manages Pertamina's accounts on the copy ----------

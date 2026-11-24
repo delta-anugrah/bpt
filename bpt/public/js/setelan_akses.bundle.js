@@ -7,7 +7,7 @@ frappe.provide("bpt.akses");
 const AK = "bpt.akses.";
 const KUNCI_KET = {
 	"System Manager": "Selalu semua",
-	"Paket Max": "Paket, di Perusahaan (Paket)",
+	"Paket Max": "Syarat fitur Max, di Perusahaan (Paket)",
 	"PC BPT": "Tanpa fitur",
 	"Gate SPBE": "Tanpa fitur",
 };
@@ -155,7 +155,8 @@ bpt.akses.pasang = function (page) {
 					const c = el("input");
 					c.type = "checkbox";
 					c.disabled = true;
-					c.checked = r === "System Manager" || (r === "Paket Max" && perluMax.has(f));
+					// Paket Max alone grants nothing: it only lets an owner's or operator's Max rows count
+					c.checked = r === "System Manager";
 					c.setAttribute("aria-label", `${r}: ${label[f]} (terkunci)`);
 					sel.append(c);
 					baris.append(sel);
