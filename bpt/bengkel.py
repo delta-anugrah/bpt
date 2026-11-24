@@ -551,7 +551,8 @@ def _lokasi_spbe() -> list[dict]:
 def daftar_spbe(kode, nama_spbe, mor="", kota="", plant_floor="") -> dict:
 	"""Daftar SPBE (Task 7, 2026-11-24): the SPBE gate row, linked to its SPBE site (`plant_floor`, a Plant Floor of
 	jenis SPBE no gate row links yet), so that SPBE's owner and operator read its gate data (`peran.lingkup_spbe`).
-	`mor` blank takes the Plant Floor's `bpt_mor`. Every check before the write; refusals are `Salah` on their field."""
+	`mor` blank takes the Plant Floor's `bpt_mor`, any other MOR is refused (leak hunt RISK 2). Every check before the
+	write; refusals are `Salah` on their field."""
 	aksi = "bengkel:daftar_spbe"
 	_jaga(aksi, kode if isinstance(kode, str) else "")
 	kode = kode.strip().upper() if isinstance(kode, str) else ""
@@ -563,10 +564,15 @@ def daftar_spbe(kode, nama_spbe, mor="", kota="", plant_floor="") -> dict:
 	kota = _teks(kota or None, "kota", "Kota", False)
 	if not isinstance(plant_floor, str) or not plant_floor or plant_floor not in {x["nama"] for x in _lokasi_spbe()}:
 		_salah_di("plant_floor", "Pilih SPBE (lokasi) yang belum terdaftar.")
+	# the gate row's MOR is always its site's: a MOR picked by hand would hand its gate data to that MOR (leak hunt
+	# RISK 2); `mor` may only repeat it
+	pf_mor = frappe.db.get_value("Plant Floor", plant_floor, "bpt_mor") or ""
 	if mor in (None, ""):
-		mor = frappe.db.get_value("Plant Floor", plant_floor, "bpt_mor") or ""
+		mor = pf_mor
 	if not isinstance(mor, str) or mor not in {f"MOR {n}" for n in peran.MOR}:
 		_salah_di("mor", f"Pilih MOR {min(peran.MOR)} sampai {max(peran.MOR)}.")
+	if mor != pf_mor:
+		_salah_di("mor", f"MOR harus sama dengan MOR lokasinya ({pf_mor or 'belum diisi'}).")
 	doc = frappe.get_doc(
 		{"doctype": "SPBE", "kode": kode, "nama_spbe": nama_spbe, "mor": mor, "kota": kota, "plant_floor": plant_floor}
 	)
@@ -1139,10 +1145,14 @@ def _cek_daftar_spbe():
 	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE Uji", "MOR 9", "", pf), "mor")
 	for mor_aneh in (3, ["MOR 3"], {"x": 1}):  # not a string: the field's answer, never a 500 (fix round 1)
 		_salah(lambda m=mor_aneh: daftar_spbe("CEK-DS1", "SPBE Uji", m, "", pf), "mor")
+	# leak hunt RISK 2: the gate row's MOR is its site's, never one picked by hand (that MOR would read its gate data)
+	lain = "MOR 1" if mor != "MOR 1" else "MOR 2"
+	_salah(lambda: daftar_spbe("CEK-DS1", "SPBE Uji", lain, "", pf), "mor")
 	h = daftar_spbe("CEK-DS1", "SPBE Uji", "", "Sumedang", pf)
 	assert h == {"spbe": "CEK-DS1", "plant_floor": pf}, h
 	row = frappe.db.get_value("SPBE", "CEK-DS1", ["mor", "plant_floor", "kota"], as_dict=True)
 	assert (row.mor, row.plant_floor, row.kota) == (mor, pf, "Sumedang"), f"MOR not from the Plant Floor: {row}"
+	_cek_spbe_ikut_lantai(pf, mor, lain)
 	assert all(x["nama"] != pf for x in daftar()["lokasi_spbe"]), "a linked SPBE still offered"
 	_salah(lambda: daftar_spbe("CEK-DS2", "SPBE Dua", "", "", pf), "plant_floor")  # already linked
 	# a second tab that passed the pre-checks before the first committed: the unique index answers inline
@@ -1176,6 +1186,57 @@ def _cek_daftar_spbe():
 	else:
 		raise AssertionError("an SPBE gate row linked to a BPT was saved")
 	assert frappe.allowed_http_methods_for_whitelisted_func[daftar_spbe] == ["POST"], "daftar_spbe must be POST only"
+
+
+def _cek_spbe_ikut_lantai(pf: str, mor: str, lain: str):
+	"""Leak hunt RISK 2 (inside `_cek_daftar_spbe`, gate row CEK-DS1 on `pf`): `SPBE.validate` refuses a MOR other
+	than its Plant Floor's, a Plant Floor MOR move carries the gate row (through its document, so it is logged), and a
+	gate row with data is never moved to another SPBE site (its history would go to that site's owner)."""
+	gerbang = frappe.get_doc("SPBE", "CEK-DS1")
+	gerbang.mor = lain
+	try:
+		gerbang.save(ignore_permissions=True)
+	except frappe.ValidationError:
+		frappe.clear_messages()
+	else:
+		raise AssertionError("SPBE.validate kept a MOR other than its Plant Floor's")
+	lantai = frappe.get_doc("Plant Floor", pf)
+	lantai.bpt_mor = lain
+	lantai.save(ignore_permissions=True)
+	assert frappe.db.get_value("SPBE", "CEK-DS1", "mor") == lain, "a Plant Floor MOR move left its gate row behind"
+	lantai.reload()
+	lantai.bpt_mor = mor
+	lantai.save(ignore_permissions=True)
+	assert frappe.db.get_value("SPBE", "CEK-DS1", "mor") == mor
+	# a second SPBE site, and a data row on the gate: moving the gate there is refused. Global search off meanwhile
+	# (like peran._check): __global_search is MyISAM, outside the rollback
+	cari, frappe.local.conf.disable_global_search = frappe.local.conf.get("disable_global_search"), 1
+	try:
+		kedua = frappe.get_doc(
+			{"doctype": "Plant Floor", "floor_name": "Cek Bengkel SPBE", "company": lantai.company, "bpt_kode": "CBS",
+			 "bpt_jenis": "SPBE", "bpt_mor": mor}
+		).insert(ignore_permissions=True).name  # fmt: skip
+	finally:
+		frappe.local.conf.disable_global_search = cari
+		frappe.db.sql("delete from `__global_search` where name = %s", "Cek Bengkel SPBE")
+	frappe.db.savepoint("cek_spbe_data")
+	frappe.get_doc(
+		{"doctype": "Perusahaan SPBE", "name": "cek-ds1-pt", "spbe": "CEK-DS1", "nama": "PT Cek", "code": "CEK"}
+	).db_insert()
+	gerbang = frappe.get_doc("SPBE", "CEK-DS1")
+	gerbang.plant_floor = kedua
+	try:
+		gerbang.save(ignore_permissions=True)
+	except frappe.ValidationError:
+		frappe.clear_messages()
+	else:
+		raise AssertionError("a gate row with data moved to another SPBE site")
+	frappe.db.rollback(save_point="cek_spbe_data")  # the data row goes
+	gerbang.reload()
+	gerbang.plant_floor = kedua  # no data yet: a fresh gate may still be pointed at the right site
+	gerbang.save(ignore_permissions=True)
+	gerbang.plant_floor = pf
+	gerbang.save(ignore_permissions=True)
 
 
 def _cek_ubah_paket():

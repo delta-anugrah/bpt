@@ -661,15 +661,15 @@ bpt.bengkel.pasang = function (page) {
 					options: [{ value: "", label: "" }, ...lokasi],
 					reqd: 1,
 					description: lokasi.length ? "Pemilik dan operator lokasi ini akan melihat data gerbangnya." : "Belum ada lokasi SPBE yang belum terdaftar.",
-					// the MOR follows the site's unless picked by hand
+					// the MOR is always the site's (the server refuses another one: leak hunt RISK 2)
 					onchange: () => {
 						const p = (data.lokasi_spbe || []).find((x) => x.nama === d.get_value("plant_floor"));
-						if (p && p.mor) d.set_value("mor", p.mor);
+						d.set_value("mor", (p && p.mor) || "");
 					},
 				},
 				{ fieldname: "kode", label: "Kode", fieldtype: "Data", reqd: 1, description: "Huruf besar, angka atau tanda minus, misal SPBE-CRB1. Tidak bisa diubah nanti." },
 				{ fieldname: "nama_spbe", label: "Nama SPBE", fieldtype: "Data", reqd: 1 },
-				{ fieldname: "mor", label: "MOR", fieldtype: "Select", options: [{ value: "", label: "" }, ...MOR.map((m) => ({ value: m.label, label: m.label }))] },
+				{ fieldname: "mor", label: "MOR", fieldtype: "Data", read_only: 1, description: "Ikut MOR lokasinya." },
 				{ fieldname: "kota", label: "Kota", fieldtype: "Data" },
 			],
 			primary_action_label: "Simpan",

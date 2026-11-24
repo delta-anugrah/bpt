@@ -278,6 +278,14 @@ def ubah(doc, method=None):
 	):
 		if doc.flags.in_insert or any(doc.has_value_changed(f) for f in ("company", "bpt_kode", "bpt_jenis", "bpt_mor")):
 			sinkron()
+		# an SPBE site's MOR move carries its gate row, through the document so the change log sends it (leak hunt RISK 2:
+		# the old MOR would keep reading that SPBE's gate data)
+		if not doc.flags.in_insert and doc.has_value_changed("bpt_mor"):
+			gerbang = frappe.db.get_value("SPBE", {"plant_floor": doc.name})
+			if gerbang:
+				g = frappe.get_doc("SPBE", gerbang)
+				g.mor = doc.bpt_mor
+				g.save(ignore_permissions=True)
 		# its Alokasi row, MOR and Nonaktif mark now, not at the next migrate (alokasi imports peran)
 		from bpt import alokasi
 
