@@ -133,10 +133,15 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 - **Daftar SPBE** (rehearsal snags 14 and 6, 2026-11-23; linked to its site in Task 7, 2026-11-24): a dialog (SPBE
   (lokasi), Kode, Nama SPBE, MOR, Kota) that calls `daftar_spbe(kode, nama_spbe, mor, kota, plant_floor)` (POST,
   `_jaga`). "SPBE (lokasi)" is required, a Select of `daftar().lokasi_spbe` (SPBE Plant Floors no gate row links
-  yet); picking one fills the MOR, and a blank MOR takes the Plant Floor's `bpt_mor` on the server. The server
+  yet); picking one fills the MOR, which is a read-only field in the dialog (the bundle shows it from the picked site).
+  The gate row's MOR is always its site's `bpt_mor` (leak hunt RISK 2, 2026-11-24): a MOR picked by hand would hand the gate's
+  data to that MOR. A blank MOR takes the Plant Floor's on the server. The server
   refuses, as `Salah` on its field: a code not `RE_KODE_SPBE` (`^[A-Z0-9][A-Z0-9-]{1,19}$`, it ends up in the PC's
   e-mail) or taken, a name or city with HTML characters, a Plant Floor that is a BPT, unknown or already linked, a MOR
-  outside 1-8; audit `bengkel:daftar_spbe`. The link gives that SPBE's owner and operator its gate data
+  outside 1-8 or other than the Plant Floor's; audit `bengkel:daftar_spbe`. Later the tie holds in the document too:
+  `SPBE.validate` refuses a `mor` other than its Plant Floor's, a Plant Floor `bpt_mor` change carries the gate row's `mor`
+  (`peran.ubah`, through the document so the change log sends it), and a gate row that already has data (any `peran.SPBE_DATA`
+  DocType) cannot be moved to another `plant_floor`, in every mode (setting it from empty or clearing it stays allowed). The link gives that SPBE's owner and operator its gate data
   (`peran.md`, SPBE gate data). Then it opens Tambah PC for that SPBE. On the cloud `SPBE.validate` refuses a new gate
   row without a Plant Floor (Desk's New SPBE too).
 - **Live refresh** (snag 15, 2026-11-23): `perangkat.kabar(nama)` publishes Frappe's `list_update` (`{doctype,

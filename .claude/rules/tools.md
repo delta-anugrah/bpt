@@ -131,7 +131,10 @@ those with the port free.
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
   form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists six keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
-  dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/uji-model shows one price-tagged
+  dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber,
+  Sistem before Kunci API) shows the matrix (21 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
+  not editable, the "Kembalikan bawaan" and "Simpan" buttons; on sumber with a copy connected 2 rows are locked "diisi di on-prem",
+  none elsewhere: cloud.localhost's own config holds `bpt_replikasi_klien`), nothing is saved; /desk/uji-model shows one price-tagged
   card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real
   read costs: `uji_model._check` fakes the models); every
   Developer link opens with no dialog; the desktop tile opens the first link. A user without System Manager (the SMD
@@ -273,7 +276,7 @@ those with the port free.
   `X-Real-IP`, `Cookie` (like nginx's `Cookie ""`) and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
   needs the MariaDB root password; `--db-host 127.0.0.1 --db-port 3307`, how: `/setup-bench` section 6):
   `cloud.localhost` (bpt_mode sumber) and `onprem.localhost` (salinan), erpnext, the wizard WITHOUT a user
-  (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
+  (Administrator only: its user gets every role, and the cloud, which `siapkan` connects to the copy through `bpt_replikasi_klien`, refuses Pertamina's roles whatever their `login` switch says), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
   (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
   folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
   `uji` starts its own gate and runs the eleven checks (1-7, 9-12; check 8, the machine path, was removed 2026-11-17

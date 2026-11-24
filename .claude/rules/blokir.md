@@ -8,6 +8,8 @@ paths:
   - "bpt/desktop_icon/**"
   - "bpt/bpt/workspace/**"
   - "tools/desk_crawl.mjs"
+  - "bpt/akses.py"
+  - "bpt/bpt/page/setelan_akses/**"
   - "bpt/kunci_api.py"
   - "bpt/bpt/page/kunci_api/**"
   - "bpt/uji_model.py"

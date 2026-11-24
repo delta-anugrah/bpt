@@ -120,7 +120,9 @@ on the diff.
   a SPBE PC has no BPT, follows no bengkel and is stopped only by Cabut) and
   refused at sign-in and per request (`akun.bengkel_nonaktif`).
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
-  Admin Pertamina while that role's Setelan Akses `login` is off (on-prem installed, `akses.BAWAAN_ONPREM`; Abel 2026-11-24: on by default while on-prem is pending, the
+  Admin Pertamina while that role's Setelan Akses `login` is off, or a copy is connected (`akses.ada_salinan`: site config
+  `bpt_replikasi_klien` set; `akun._tanpa_login` refuses Pertamina's three then whatever is stored, so the hand-over needs no manual
+  switch; `akses.BAWAAN_ONPREM` is the seeded table there; Abel 2026-11-24: on by default while on-prem is pending, the
   cloud keeps and signs them in with the OTP; an owner or operator role with `login` off is refused the same way),
   and on the copy (`salinan`) none may hold an owner or operator role (`TERCAKUP`: the SPBE's too),
   Paket Max, PC BPT or Gate SPBE (`akun.PERAN_CLOUD`): not saved, not signed in, an open session ended. `peran._paket` leaves
@@ -317,3 +319,61 @@ on the diff.
     `_cek_spbe_pintu` also replays every single-record door on Langkah Kunjungan as mor3 (has_permission,
     get_doc_permissions, realtime.has_permission, getdoc, get_docinfo by `doctype` and by `doc`, client.get,
     /api/resource, /api/v2/document and `/copy`): each refused.
+
+## Setelan Akses (`bpt/akses.py`, Abel 2026-11-24)
+
+Which features each role has, switched from Desk (Developer > Sistem > Setelan Akses, page `setelan-akses`, System Manager,
+modes tunggal and sumber). The roles and packages above are its defaults; a switch only narrows what those rules give, it never
+widens a scope. Read this before changing a whitelisted method, a list hook, a role grant in `setup.py` or a `BAWAAN` row.
+
+- **Tables.** `FITUR`: 21 features (the screen's rows, `GRUP` in screen order). `ATUR`: the seven roles a System Manager can
+  switch (Pertamina, Pertamina MOR, Admin Pertamina, Pemilik BPT, BPT User, Pemilik SPBE, SPBE User). `KUNCI`: four roles
+  shown locked, never stored or projected (System Manager all on, Paket Max set in Perusahaan (Paket), PC BPT and Gate SPBE
+  all off: their device rights stay `perangkat.METODE_PERAN`). Storage: Single **Setelan Akses** (`terisi`) with child
+  **Akses Peran** (`peran`, `fitur`; one row = a feature on for a role). Never a switch: the data boundary (own site, own MOR, own
+  companies, `akses.DASAR`), the Developer menu, Administrator, the OTP.
+- **Defaults.** `BAWAAN` is what every role had before plus (2026-11-24) `login` for Pertamina's three while on-prem is pending, Admin
+  Pertamina = Pertamina + `pengguna_pertamina`, `data_kendaraan` for the SPBE roles; every ATUR role has `unduh` (the SPBE roles too,
+  final review I1: list export, DO and stock PDFs were theirs on main). `BAWAAN_ONPREM` is `BAWAAN` minus Pertamina's three `login`
+  (the rule from before Setelan Akses). `bawaan()` gives `BAWAAN_ONPREM` on a cloud with a copy connected (`ada_salinan()`), else
+  `BAWAAN`; an unreadable mode or config counts as connected (fail closed). Rows are read by `baris()`: the stored ones once `terisi`
+  (a role with no rows is all off), else `bawaan()`; any error gives `bawaan()`, so boot never fails.
+  `pastikan` (in `ensure_setup`) seeds `bawaan()` once and never touches rows a person saved: a site stored before a default changed
+  (the SPBE `unduh`, Pertamina's `login`) keeps its rows. Patch `akses_login_pertamina` adds Pertamina's three `login` rows once to a
+  stored site, and does nothing on a cloud with a copy connected; other new defaults on a stored site are set by hand on the screen.
+- **`boleh(fitur, user)`**: the union over the user's own Has Role rows in `ATUR` (never `frappe.get_roles`: Administrator holds
+  them all); Administrator and System Manager always, a PC account never. `PERLU_MAX` features (`bpt_live`, `asisten`, `suara`, `beranda`,
+  `stasiun`, `stok`, `kirim`) count for an owner or operator role (`TERCAKUP`) only with Paket Max; `TANPA_CAKUPAN` features never
+  count for that role (stock and DOs for a MOR user: no Company or Warehouse scope, so they would read every company's; `alokasi_ubah`
+  and `spk_ubah` for every owner and operator role: they never write those). `TERKUNCI_SUMBER`: `alokasi_ubah` and `spk_ubah` cannot be
+  turned on for anyone while a copy is connected (the copy owns them and pushes them every minute). `terkunci_peran()` adds, on
+  a cloud with a copy connected, `login` for Pertamina's three (`TERKUNCI_SALINAN`, "login di on-prem"): the screen locks it,
+  `simpan` refuses turning it on (keeping a stored "on" is accepted, it is not enforced), and `akun._tanpa_login` refuses those roles
+  at the sign-in, the per-request gate and `cek_user`/`cek_peran_baru` whatever is stored (leak hunt RISK 1). A disabled user may be
+  saved on the cloud only when every refused role was held before the save (`cek_user`, RISK 4).
+- **Three server layers** (all fail closed by `_lolos`/`_boleh_dt`, which judge a user holding no ATUR role as not Setelan Akses's):
+  1. `peran.METODE_FITUR`, checked last in `peran.saring` by `_fitur_metode`: a method (or a prefix ending in ".") to the feature it
+     needs (a set: any one; a tuple: every one, e.g. `bpt.asisten.unduh` needs `asisten` and `unduh`), and every route to it (v1, v2,
+     `cmd`) because it resolves through `blokir.panggilan`; a report run or export by name through `LAPORAN_FITUR`. A refusal is a
+     403 with `akses.TOLAK`. `akses.wajib(fitur)` is the same refusal first in the method itself: `cetak.pdf`, `_banyak` and `laporan`
+     (`unduh`), `suara` (`suara`), `asisten._penanya` and `unduh` (`asisten`, `unduh`), `dasbor.data` (`dasbor`), `api.twin_snapshot`
+     and `peta` (`bpt_live`). The Asisten's `laporan_boleh` offers a report in `LAPORAN_FITUR` only with one of its features on, and
+     `tanya` returns `suara: ""` with `suara` off.
+  2. List hooks: `hooks._AKSES` DocTypes carry `akses.kondisi` (`1=0` when every feature that reads the DocType is off) and
+     `akses.boleh_doc` after their scope hook. `akses._FITUR_DT` is derived from `DOCTYPE_FITUR` and `JUGA`; keep `hooks._AKSES` in
+     step (`_check` asserts it). `DASAR` DocTypes are never gated. Paket Max's own DocPerms (a KUNCI role, never projected) would
+     keep a switched-off Max feature open, which is why this layer exists. Restart `bench start` after editing the hooks.
+  3. `akses.pangkas`, called from `peran.boot` in its own try: the screens of a feature that is off leave the user's boot (pages,
+     reports, the Beranda workspace, sidebar links and a sidebar left empty, desktop icons, `bpt_asisten`). Navigation only; with an
+     error boot falls back to `BAWAAN`.
+- **Desk's own tables.** `akses.terapkan` (last in `ensure_setup`, after migrate synced the JSON roles back, and on every `simpan`)
+  makes the DocPerm (Custom DocPerm where Desk needs one), Page, Report and Desktop Icon roles of the seven ATUR roles what the
+  switches say (`DOCTYPE_FITUR`, `DASAR`, `HALAMAN_FITUR`, `LAPORAN_FITUR`, `IKON_FITUR`): DB rows only, idempotent, rights per
+  (DocType, permlevel) unioned over a role's features, a row without `read` is no row. Admin Pertamina projects only its own screen
+  (`HANYA`: it also holds Pertamina). `simpan` clears the affected users' boot and ends the sessions of users that lost `login` (judged
+  per side by `akun._tanpa_login`, not by the union, so a user holding Pertamina and Pemilik BPT is signed out when Pertamina's `login` goes).
+- **`daftar`/`simpan`** (`_jaga`: modes tunggal and sumber; Administrator or a System Manager by its own Has Role rows; `simpan` POST, rate
+  limited 10 per 5 minutes): the posted `{peran: [fitur]}` is checked whole (a role outside ATUR or a feature outside FITUR refuses all of
+  it), a locked feature cannot be turned on, one audit line per save in `bpt.akun.log` (what turned on and off per role, never a value).
+- **Checks.** `bpt.akses._check` (rolled back; tables, `baris`/`boleh`, `terapkan` against the baseline, `simpan`, the gates as
+  seed_demo's users), `node tools/developer_desk.mjs` for the screen. Run `leak-hunter` after touching it.
