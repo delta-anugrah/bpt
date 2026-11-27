@@ -9,8 +9,10 @@ condition and a has_permission hook of its own (hooks.py). The PDF is a private 
 `/private/files/...` only to a user who may read that SPK (`File.has_permission`), so `boleh` is the download fence.
 
 In the hybrid split the on-prem copy owns the SPKs and pushes them, file included, to the cloud
-(`replikasi.salinan.dorong_spk` -> `replikasi.sumber.spk`), where owners sign in. On the cloud (mode sumber) nothing
-but that push (`frappe.flags.bpt_replikasi`) inserts, changes or deletes an SPK or a File attached to one.
+(`replikasi.salinan.dorong_spk` -> `replikasi.sumber.spk`), where owners sign in. On the cloud (mode sumber) with a
+copy connected (`akses.ada_salinan`) nothing but that push (`frappe.flags.bpt_replikasi`) inserts, changes or deletes
+an SPK or a File attached to one. While on-prem is pending (no copy connected, Abel 2026-11-24) Pertamina and
+Pertamina MOR upload and cancel on the cloud by Setelan Akses `spk_ubah`; nothing deletes one there either.
 """
 
 import hashlib
@@ -215,14 +217,17 @@ def _periksa_berkas(doc) -> None:
 
 def cek_tulis(doc, method=None) -> None:
 	"""doc_events `validate`, `on_update` (`flags.ignore_validate` skips validate) and `on_trash` of an SPK. On the
-	cloud (mode sumber) the copy owns SPKs: no write without `frappe.flags.bpt_replikasi`. Outside tunggal nothing
-	deletes one (the copy pushed it; the cloud only mirrors); in tunggal the DocPerm (System Manager) decides."""
+	cloud (mode sumber) with a copy connected the copy owns SPKs: no write without `frappe.flags.bpt_replikasi`; while
+	none is (`akses.ubah_cloud`, Abel 2026-11-24) a user with `spk_ubah` uploads and cancels there, its scope still
+	`boleh`'s. Outside tunggal nothing deletes one (a history: cancel, never delete); in tunggal the DocPerm (System
+	Manager) decides."""
+	from bpt import akses  # akses imports peran, which this module imports
 	from bpt.replikasi import mode
 
 	if frappe.flags.bpt_replikasi:
 		return
 	m = mode()
-	if m == "sumber":
+	if m == "sumber" and not akses.ubah_cloud("spk_ubah"):
 		frappe.throw(TOLAK_CLOUD, frappe.PermissionError)
 	if method == "on_trash" and m != "tunggal":
 		frappe.throw(TOLAK_HAPUS, frappe.PermissionError)
@@ -263,7 +268,10 @@ def jaga_berkas(doc, method=None) -> None:
 	pasangan = {n for dt, n in pasangan if dt == DT and n}
 	if not pasangan:
 		return
-	if mode() == "sumber":
+	from bpt import akses
+
+	# the cloud: only the push, or (no copy connected) a user with `spk_ubah`, whose write on the SPK is checked below
+	if mode() == "sumber" and not akses.ubah_cloud("spk_ubah"):
 		frappe.throw(TOLAK_CLOUD, frappe.PermissionError)
 	# frappe.client.insert or set_value of attached_to skips upload_file's write check: a stranger's PDF would show in
 	# another MOR's SPK attachments. A new form's temporary name is no SPK yet (its scope is checked on save)
@@ -365,8 +373,8 @@ def _check():
 	assert DT not in skema.REPLIKA and DT not in skema.ANAK, "SPK is pushed on its own path, never pulled"
 	hak = {(p.role, p.permlevel): tuple(int(p.get(k) or 0) for k in PTYPE) for p in meta.permissions}
 	assert hak == HAK, f"SPK DocPerms: {hak}"
-	assert hooks.permission_query_conditions.get(DT) == "bpt.spk.kondisi", "permission_query_conditions"
-	assert hooks.has_permission.get(DT) == "bpt.spk.boleh", "has_permission"
+	assert "bpt.spk.kondisi" in hooks.permission_query_conditions.get(DT), "permission_query_conditions"
+	assert "bpt.spk.boleh" in hooks.has_permission.get(DT), "has_permission"
 	assert "bpt.spk.kondisi_berkas" in frappe.get_hooks("permission_query_conditions").get("File", []), (
 		"the cached hooks lack spk.kondisi_berkas on File: restart bench start, then clear-cache"
 	)
@@ -662,8 +670,49 @@ def _check():
 
 		assert ditolak(privat_lepas), "its PDF was made public"
 
-		# the cloud: nothing but the push writes an SPK or its files
-		with konfig_uji(bpt_mode="sumber"):
+		# the cloud with no copy connected (on-prem pending, Abel 2026-11-24): `spk_ubah` uploads and cancels, the scope
+		# stays the MOR's, an owner never writes, nothing deletes an SPK or its PDF
+		from bpt import akses
+
+		def teks(langkah, harus):
+			frappe.db.savepoint("cek_spk")
+			try:
+				langkah()
+			except (frappe.ValidationError, frappe.PermissionError) as e:
+				frappe.clear_messages()
+				return harus in str(e)
+			else:
+				return False
+			finally:
+				frappe.db.rollback(save_point="cek_spk")
+				frappe.set_user("Administrator")
+
+		akses._tulis(akses.BAWAAN)
+		with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+			assert not ditolak(lambda: spk_baru(pertamina, al_mbd, pdf(pertamina).file_url)), "Pertamina upload, cloud"
+			assert not ditolak(lambda: spk_baru(mor3, al_smd, pdf(mor3).file_url)), "mor3 upload for MOR 3, cloud"
+			assert ditolak(lambda: spk_baru(mor3, al_mbd, pdf(mor3).file_url)), "mor3 uploaded for MOR 1 on the cloud"
+			assert ditolak(lambda: spk_baru(pemilik_smd, al_smd, pdf(pemilik_smd).file_url)), "an owner uploaded, cloud"
+			assert not ditolak(lambda: ubah(pertamina, s_smd.name, dibatalkan=1, alasan_batal="Salah nomor")), "cancel"
+			assert ditolak(lambda: hapus(pertamina)), "Pertamina deleted an SPK on the cloud"
+			assert teks(lambda: hapus("Administrator"), TOLAK_HAPUS), "a System Manager deleted an SPK on the cloud"
+			assert ditolak(lambda: frappe.delete_doc("File", a.name, ignore_permissions=True)), "its PDF was deleted"
+			assert os.path.exists(jalur), "the refused delete removed the PDF from disk"
+			assert ditolak(tempel_lain, frappe.PermissionError), "a File attached to another MOR's SPK on the cloud"
+			# its switch off: Pertamina is refused with the old text
+			akses._tulis({**akses.BAWAAN, peran.PERTAMINA: akses.BAWAAN[peran.PERTAMINA] - {"spk_ubah"}})
+			assert teks(
+				lambda: ubah(pertamina, s_smd.name, keterangan="Cek"), TOLAK_CLOUD
+			), "Pertamina edited an SPK on the cloud with spk_ubah off"
+			akses._tulis(akses.BAWAAN)
+		# a copy connected: every refusal of before, Pertamina's upload with TOLAK_CLOUD
+		klien = {"bpt_replikasi_klien": {"cek-klien@contoh.invalid": {}}}
+		with konfig_uji(bpt_mode="sumber", **klien):
+			assert teks(lambda: spk_baru(pertamina, al_mbd, pdf(pertamina).file_url), TOLAK_CLOUD), "upload, copy on"
+			assert teks(lambda: ubah(pertamina, s_smd.name, keterangan="Cek"), TOLAK_CLOUD), "edit, copy on"
+
+		# the cloud with a copy connected: nothing but the push writes an SPK or its files
+		with konfig_uji(bpt_mode="sumber", **klien):
 			assert ditolak(lambda: spk_baru("Administrator", al_smd, pdf("Administrator").file_url)), "insert on cloud"
 			assert ditolak(lambda: ubah("Administrator", s_smd.name, keterangan="Cek")), "edit on cloud"
 

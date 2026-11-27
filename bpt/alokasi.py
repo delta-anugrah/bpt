@@ -8,11 +8,12 @@ hook of its own (hooks.py).
 
 In the hybrid split (design §6.6) the on-prem copy owns the figures: Pertamina edits them there and the puller pushes
 them to the cloud (`replikasi.salinan.dorong_alokasi` -> `replikasi.sumber.alokasi`), the one write path copy -> cloud.
-On the cloud (mode sumber) `alokasi_harian` and `annealing` are read-only for everyone, System Manager included: a
-Property Setter (`baca_saja_cloud`, from `setup.ensure_setup`) so no screen offers an edit, and `cek_tulis` as the
-last fence. Each side still creates its own rows (`sinkron`); a push is matched by the row's Plant Floor, not its
-name (a renamed BPT's row keeps the name it was created with), and registered BPTs' rows (no Plant Floor) are not
-pushed.
+On the cloud (mode sumber) with a copy connected (`akses.ada_salinan`) `alokasi_harian` and `annealing` are read-only
+for everyone, System Manager included: a Property Setter (`baca_saja_cloud`, from `setup.ensure_setup`) so no screen
+offers an edit, and `cek_tulis` as the last fence. While on-prem is pending (no copy connected, Abel 2026-11-24) the
+cloud owns them: Pertamina and Pertamina MOR edit them there by Setelan Akses `alokasi_ubah`. Each side still
+creates its own rows (`sinkron`); a push is matched by the row's Plant Floor, not its name (a renamed BPT's row keeps
+the name it was created with), and registered BPTs' rows (no Plant Floor) are not pushed.
 """
 
 import hashlib
@@ -135,15 +136,20 @@ def _nilai(field: str, x):
 
 def cek_tulis(doc, method=None):
 	"""doc_event `validate` and `on_update` of Alokasi Tabung (on_update too: `flags.ignore_validate` skips
-	validate). On the cloud (mode sumber) the figures are the copy's (§6.6): a change of `alokasi_harian`,
+	validate). While no copy is connected (`akses.ubah_cloud`, Abel 2026-11-24) a user with `alokasi_ubah` writes the
+	figures on the cloud; the rest below holds for everyone else. On the cloud (mode sumber) the figures are the
+	copy's (§6.6): a change of `alokasi_harian`,
 	`annealing` or `diubah_salinan` without `frappe.flags.bpt_replikasi` is refused, whatever the path (form, Report
 	grid, frappe.client.set_value, bulk edit, import all save the document). A new row may only carry zeros, as
 	`sinkron` creates it: an import or a delete-and-recreate would otherwise set figures the copy never sent. In
 	tunggal and salinan it does nothing. The Property Setter keeps screens from offering the edit, so nobody sees
 	this refusal in normal use."""
+	from bpt import akses  # akses imports peran, which this module imports
 	from bpt.replikasi import mode
 
 	if mode() != "sumber" or frappe.flags.bpt_replikasi:
+		return
+	if akses.ubah_cloud("alokasi_ubah"):  # no copy connected: the cloud owns the figures (Abel 2026-11-24)
 		return
 	if doc.is_new() or doc.flags.in_insert:
 		berubah = any(_nilai(f, doc.get(f)) for f in DIJAGA)
@@ -159,14 +165,17 @@ def cek_tulis(doc, method=None):
 
 
 def baca_saja_cloud() -> None:
-	"""From `setup.ensure_setup`: in mode sumber the two figures are read-only on every screen (Property Setter
-	`read_only`, so the form and the Report grid never offer an edit that `cek_tulis` would refuse with a dialog);
-	in any other mode the Property Setters are removed."""
+	"""From `setup.ensure_setup` (every migrate): in mode sumber with a copy connected (`akses.ada_salinan`) the two
+	figures are read-only on every screen (Property Setter `read_only`, so the form and the Report grid never offer an
+	edit that `cek_tulis` would refuse with a dialog); otherwise the Property Setters are removed. Setting
+	`bpt_replikasi_klien` takes effect in `cek_tulis` at once; the screens follow at the next migrate (or `bench execute
+	bpt.alokasi.baca_saja_cloud`), part of the on-prem hand-over (`docs/deploy-prep.md`)."""
 	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
+	from bpt import akses
 	from bpt.replikasi import mode
 
-	if mode() == "sumber":
+	if mode() == "sumber" and akses.ada_salinan():
 		for f in DIKIRIM:
 			make_property_setter(DT, f, "read_only", 1, "Check", validate_fields_for_doctype=False)
 		return
@@ -374,8 +383,10 @@ def _check_mode(kosong=False):
 		return langkah
 
 	lama = frappe.db.get_value(DT, nama, ["alokasi_harian", "annealing"], as_dict=True)
+	# a copy connected (`akses.ada_salinan`): the copy owns the figures, every refusal of before 2026-11-24 holds
+	klien = {"bpt_replikasi_klien": {"cek-klien@contoh.invalid": {}}}
 	try:
-		with konfig_uji(bpt_mode="sumber"):
+		with konfig_uji(bpt_mode="sumber", **klien):
 			ditolak(ubah(alokasi_harian=(lama.alokasi_harian or 0) + 50))
 			ditolak(ubah(annealing=1 - (lama.annealing or 0)))
 			ditolak(ubah(alokasi_harian=str((lama.alokasi_harian or 0) + 50)))  # a string from a client
@@ -463,6 +474,21 @@ def _check_mode(kosong=False):
 			frappe.db.rollback(save_point="cek_ps")
 		frappe.clear_cache(doctype=DT)
 
+		# no copy connected (on-prem pending, Abel 2026-11-24): the cloud is the figures' owner, by `alokasi_ubah`
+		with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+			frappe.db.savepoint("cek_ps")
+			from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+			for f in DIKIRIM:  # what an earlier migrate with a copy connected left
+				make_property_setter(DT, f, "read_only", 1, "Check", validate_fields_for_doctype=False)
+			baca_saja_cloud()
+			assert _baca_saja() == [], f"no copy connected: the read-only Property Setters stayed {_baca_saja()}"
+			frappe.db.rollback(save_point="cek_ps")
+			ditolak(lambda: contoh(), frappe.ValidationError)  # sample data never on the cloud
+			lolos(ubah(alokasi_harian=(lama.alokasi_harian or 0) + 50, annealing=1 - (lama.annealing or 0)))
+		frappe.clear_cache(doctype=DT)
+		_check_cloud_tanpa_salinan(kosong, klien, ditolak, lolos)
+
 		for m in ("tunggal", "salinan"):
 			with konfig_uji(bpt_mode=m):
 				lolos(
@@ -495,3 +521,89 @@ def _check_mode(kosong=False):
 	assert _jejak() == asli, f"the check left Alokasi Tabung changed: {asli} -> {_jejak()}"
 	assert _baca_saja() == ps_awal, f"Property Setters changed: {ps_awal} -> {_baca_saja()}"
 	return "ok"
+
+
+def _check_cloud_tanpa_salinan(kosong, klien, ditolak, lolos) -> None:
+	"""Inside `_check_mode`'s rollback: the cloud with no copy connected, per role (Task 6, Abel 2026-11-24). Pertamina
+	with `alokasi_ubah` sets a figure through the Report grid's path, a MOR user only on its own MOR's row, an operator
+	is refused with the old text, Pertamina with the switch off is refused, and with a copy connected Pertamina is
+	refused `TOLAK_CLOUD` again. Skipped on an empty server (no sample users)."""
+	from bpt import akses, setup
+	from bpt.replikasi import konfig_uji
+
+	pertamina, mor3, operator = setup.PERTAMINA_USER, setup.MOR_USER, setup.OPERATOR
+	if kosong and not frappe.db.exists("User", pertamina):
+		return
+	for u in (pertamina, mor3, operator):
+		assert frappe.db.exists("User", {"name": u, "enabled": 1}), f"no {u}: run bpt.setup.seed_demo first"
+	mor = frappe.db.get_value("User", mor3, "bpt_mor")
+	op_pf = frappe.get_all("User Permission", {"user": operator, "allow": "Plant Floor"}, pluck="for_value")
+	sendiri = frappe.db.get_value(DT, {"mor": mor, "plant_floor": ("is", "set")}, "name", order_by="name")
+	lain = frappe.db.get_value(DT, {"mor": ("!=", mor), "plant_floor": ("is", "set")}, "name", order_by="name")
+	milik_op = frappe.db.get_value(DT, {"plant_floor": ("in", op_pf or [""])}, "name")
+	assert sendiri and lain and milik_op, "no Alokasi rows for MOR 3, another MOR and the operator: run seed_demo"
+
+	def set_nilai(user, nama, nilai):
+		def langkah():
+			frappe.set_user(user)
+			try:
+				frappe.client.set_value(DT, nama, "alokasi_harian", nilai)
+			finally:
+				frappe.set_user("Administrator")
+
+		langkah.__doc__ = f"{user} sets {nama}"
+		return langkah
+
+	def teks(langkah, harus=TOLAK_CLOUD):
+		frappe.db.savepoint("cek_teks")
+		try:
+			langkah()
+		except frappe.PermissionError as e:
+			frappe.clear_messages()
+			assert harus in str(e), f"{langkah.__doc__}: refused with {e!s:.120}, not {harus}"
+		else:
+			raise AssertionError(f"{langkah.__doc__}: not refused")
+		finally:
+			frappe.db.rollback(save_point="cek_teks")
+			frappe.set_user("Administrator")
+
+	def sendiri_tersimpan():
+		set_nilai(pertamina, lain, 1234)()
+		assert frappe.db.get_value(DT, lain, "alokasi_harian") == 1234, "Pertamina's figure was not stored"
+		set_nilai(mor3, sendiri, 777)()
+		assert frappe.db.get_value(DT, sendiri, "alokasi_harian") == 777, "the MOR user's figure was not stored"
+
+	try:
+		akses._tulis(akses.BAWAAN)
+		with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+			lolos(sendiri_tersimpan)
+			# the MOR scope is not a switch: another MOR's row stays closed
+			ditolak(set_nilai(mor3, lain, 777), frappe.PermissionError)
+
+			def operator_simpan():
+				frappe.set_user(operator)
+				doc = frappe.get_doc(DT, milik_op)
+				doc.alokasi_harian = (doc.alokasi_harian or 0) + 50
+				doc.save(ignore_permissions=True)  # past its DocPerms: cek_tulis is the fence
+
+			operator_simpan.__doc__ = "an operator's save past its DocPerms"
+			teks(operator_simpan)
+			akses._tulis({**akses.BAWAAN, peran.PERTAMINA: akses.BAWAAN[peran.PERTAMINA] - {"alokasi_ubah"}})
+			akses.terapkan()  # its DocPerm write goes with the switch; cek_tulis refuses a save past it too
+
+			def pertamina_tanpa():
+				frappe.set_user(pertamina)
+				doc = frappe.get_doc(DT, lain)
+				doc.alokasi_harian = (doc.alokasi_harian or 0) + 50
+				doc.save(ignore_permissions=True)
+
+			pertamina_tanpa.__doc__ = "Pertamina with alokasi_ubah off"
+			teks(pertamina_tanpa)
+			akses._tulis(akses.BAWAAN)
+			akses.terapkan()
+		# a copy connected: Pertamina's save is refused with the old text, whatever its switch
+		with konfig_uji(bpt_mode="sumber", **klien):
+			teks(set_nilai(pertamina, lain, 1234))
+	finally:
+		frappe.set_user("Administrator")
+		akses.lupa()

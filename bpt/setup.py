@@ -329,11 +329,12 @@ PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
 def ensure_setup():
 	"""Custom fields, workstation types and read access for BPT users. Safe to run again (install and migrate)."""
-	from bpt import akun_pc, perangkat, retest
+	from bpt import akses, akun_pc, perangkat, retest
 	from bpt.replikasi import akun, cocok, pastikan_mode
 
 	pastikan_mode()  # an unknown bpt_mode stops migrate before anything is written
 	akun.pastikan()  # the role Admin Pertamina; on a copy also 2FA for Pertamina's roles (replikasi/akun.py)
+	akses.pastikan()  # Setelan Akses's defaults, once (bpt/akses.py)
 	akun_pc.pastikan()  # the role PC BPT (bpt/akun_pc.py)
 	retest.pastikan()  # Retest Tabung's daily-cap indexes (bpt/retest.py)
 	perangkat.pastikan()  # the role Gate SPBE (bpt/perangkat.py)
@@ -504,16 +505,13 @@ def ensure_setup():
 				frappe.flags.bpt_replikasi = lama
 	_isi_kunci()
 	# Read only; Administrator writes. ERPNext grants these doctypes only to its own roles. Owners and operators read
-	# stations, downtime, stock and DOs on the Max package (Paket Max), the BPT itself on both; Pertamina reads the BPT
-	# (bpt/peran.py). BPT Live and the Asisten read stations through their BPT (api.twin_snapshot, kendali_twin).
+	# stations, downtime, stock and DOs on the Max package (Paket Max), granted here. What the other roles (the ATUR
+	# roles: owners, operators, Pertamina's) read is Setelan Akses's, projected by akses.terapkan at the end.
+	# BPT Live and the Asisten read stations through their BPT (api.twin_snapshot, kendali_twin).
 	for role in (peran.PEMILIK, peran.PERTAMINA, peran.PERTAMINA_MOR, peran.MAX, *peran.PERAN_SPBE):
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(ignore_permissions=True)
-	for role, baca, laporan in (
-		(ROLE, BACA_PRO, ()), (peran.PEMILIK, BACA_PRO, ()), (peran.MAX, BACA, LAPORAN),
-		(peran.PERTAMINA, BACA_PERTAMINA, ()), (peran.PERTAMINA_MOR, BACA_PERTAMINA, ()),
-		*((r, BACA_PRO, ()) for r in peran.PERAN_SPBE),  # an SPBE's owner and operator: its site; Max adds BACA
-	):
+	for role, baca, laporan in ((peran.MAX, BACA, LAPORAN),):
 		if not frappe.db.exists("Role", role):
 			continue
 		# what a role held before (packages, and Pertamina's stations and downtime, 2026-10-22): taken off again
@@ -572,6 +570,8 @@ def ensure_setup():
 	_ensure_brand()
 	_login_demo()
 	peran.sinkron()
+	# last: migrate has synced the page, report and icon JSON roles back by now; this sets the ATUR roles' rows
+	akses.terapkan()
 
 
 def _siapkan_perusahaan():
@@ -676,18 +676,14 @@ def _tanpa_akuntansi(company: str):
 		frappe.db.set_value("Company", company, "enable_perpetual_inventory", 0)
 
 
-# Read access for owners and operators beyond their own doctypes: BACA_PRO on every package (Retest Tabung links its
-# BPT), BACA on Max (role peran.MAX)
-BACA_PRO = ("Plant Floor", "Company")
+# Read access for owners and operators beyond their own doctypes on Max (role peran.MAX). The rest (a site's Plant
+# Floor and Company on every package, Pertamina's BPTs) is akses.DASAR since Setelan Akses (2026-11-24)
 BACA = (
 	"Plant Floor", "Workstation", "Workstation Type", "Downtime Entry",
 	"Item", "Warehouse", "Stock Entry", "Stock Ledger Entry", "Delivery Note", "Customer", "Company",
 	"Stock Settings",  # the Stock Entry form reads it on load (a 403 dialog without)
 )
 LAPORAN = ("Stock Projected Qty", "Stock Ledger", "Downtime Analysis")  # Stock Balance is a background (prepared) report
-# Pertamina: the BPTs, their retests and cylinders (Retest Tabung and Tabung LPG grant it in their own JSON), BPT Live,
-# Laporan and the Asisten. No stock, DOs or customers (Jesse 2026-10-20), no station or downtime screens (2026-10-22).
-BACA_PERTAMINA = ("Plant Floor",)
 # Desktop icons besides bpt's own that stay: label -> (hidden, roles). Every other one is hidden, System Manager only.
 # Manufacturing and Stock: owners and operators on Max only (Jesse 2026-10-22), not Pertamina.
 ADMIN, MAKS = ("System Manager",), ("System Manager", peran.MAX)

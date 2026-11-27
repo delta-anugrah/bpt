@@ -71,11 +71,11 @@ const SB = (page, key) => page.evaluate(k => {
 // what each mode keeps (blokir.DEVELOPER_MODE), the pages to open, the tile's first link, a non-System-Manager to try
 const MODE = py('from bpt.replikasi import mode\nprint(mode())');
 const HARAP = {
-  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Bengkel', 'Company', 'Sistem', 'kunci-api'],
-    buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/kunci-api'],
+  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Bengkel', 'Company', 'Sistem', 'setelan-akses', 'kunci-api'],
+    buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/setelan-akses', '/desk/kunci-api'],
     tile: /setelan-kamera/, lain: 'pemilik@sumedang.test'},
-  sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Bengkel', 'bengkel', 'Perangkat', 'Perangkat Lokasi', 'Sistem', 'kunci-api'],
-    buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi', '/desk/kunci-api'], tile: /setelan-kamera/,
+  sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Bengkel', 'bengkel', 'Perangkat', 'Perangkat Lokasi', 'Sistem', 'setelan-akses', 'kunci-api'],
+    buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi', '/desk/setelan-akses', '/desk/kunci-api'], tile: /setelan-kamera/,
     lain: py('print((frappe.get_all("Has Role", {"role": "Pemilik BPT", "parenttype": "User"}, pluck="parent", limit=1) or [""])[0])')},
   salinan: {sb: ['Replikasi', 'Status Replikasi', 'Arsip Replikasi'], buka: ['/desk/status-replikasi', '/desk/arsip-replikasi'],
     // a Pertamina user without a temporary password (an expired one is refused at sign-in, rightly)
@@ -127,6 +127,24 @@ try {
     await page.keyboard.press('Escape');
     await page.screenshot({path: OUT + `developer_kunci_${MODE}.jpg`, quality: 70});
     await dialog(page, 'Administrator kunci-api');
+    await pergi(page, '/desk/setelan-kamera');
+  }
+  if (HARAP.sb.includes('setelan-akses')) {
+    // Setelan Akses (bpt/akses.py): the page (not the Single DocType's form), 21 rows x 11 columns, Max chips, nothing saved
+    await pergi(page, '/desk/setelan-akses');
+    const akar = '.page-container[data-page-route="setelan-akses"]';
+    await page.waitForSelector(akar + ' .bpt-akses tbody input', {timeout: 15000}).catch(() => fails.push('Setelan Akses: no matrix'));
+    const baris = await page.locator(akar + ' .bpt-akses tbody tr:not(.grup)').count();
+    check(baris === 21, `Setelan Akses: ${baris} feature rows, not 21`);
+    check(await page.locator(akar + ' .bpt-akses tbody input').count() === 21 * 11, 'Setelan Akses: not 21 x 11 checkboxes');
+    check(await page.locator(akar + ' .bpt-akses .chip').count() === 7, 'Setelan Akses: not 7 Max chips');
+    check(await page.locator(akar + ' .bpt-akses td.kunci input:not([disabled])').count() === 0, 'Setelan Akses: a locked column is editable');
+    const kunciMode = await page.locator(akar + ' .bpt-akses .catatan').count();
+    check(kunciMode === (MODE === 'sumber' ? 2 : 0), `Setelan Akses: ${kunciMode} rows locked in ${MODE}`);
+    check(await page.locator(akar + ' button:has-text("Kembalikan bawaan")').count() === 1 &&
+      await page.locator(akar + ' button:has-text("Simpan")').count() === 1, 'Setelan Akses: no Kembalikan bawaan / Simpan');
+    await page.screenshot({path: OUT + `developer_akses_${MODE}.jpg`, quality: 70});
+    await dialog(page, 'Administrator setelan-akses');
     await pergi(page, '/desk/setelan-kamera');
   }
   if (HARAP.sb.includes('uji-model')) {
