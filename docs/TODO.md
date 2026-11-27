@@ -2,6 +2,50 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## bptauto cloud: what is left before real data, Abel 2026-11-24
+
+Context: everyone signs in on the cloud for now. On-prem is pending, not cancelled (Samuel 2026-11-24: "kedepannya pasti
+jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers Pertamina on the cloud.
+
+**Waiting on Abel or Samuel (blocks the items below):**
+
+- Final bptauto domain (for example `bptauto.id` or `bptauto.com`), and whether the Desk is `app.` or `cloud.`. Frappe ties the domain to the site name and to every site PC's device host. Until it is chosen: no real bengkel, PC or Pertamina account, only test data on a temporary subdomain.
+- A Cloudflare R2 bucket (for example `bptauto-backup`) and an API token limited to it. The token is typed at a hidden prompt, never pasted in chat.
+- Pertamina's answer on data location (Indonesia only, or Singapore allowed). This decides the provider (DigitalOcean has no Indonesian region; AWS, GCP or Biznet Jakarta do) and whether R2 backups are allowed.
+- Questions for Samuel:
+  - BPTs owned by Pertamina itself: run on the cloud like any bengkel (proposed), or required on Pertamina's servers?
+  - Asisten on the future on-prem copy: today it is off in salinan, since it needs internet to Claude.
+
+**Production infra (proposed and agreed in chat, not started):**
+
+- Ansible, two roles:
+  - `dasar`: firewall 80/443 only, SSH key only, fail2ban, Docker, users, monitoring;
+  - `app`: the `deploy/droplet` compose stack, the nginx main vhost, the device host (`deploy/nginx/render.py perangkat`, rehearsal snag 2), backups.
+- Run the `app` role only on the sawit server (`autoerpprod`), never `dasar`: demo-bpt and sawit's settings stay untouched. Before the real move, run the full playbook on a throwaway droplet for a few hours.
+- Backups with restic to R2:
+  - encrypted, with retention of 14 daily, 8 weekly and 6 monthly;
+  - a restore test every month;
+  - the restic key kept in two places (team password manager plus one offline copy);
+  - check first whether R2 supports object lock or retention.
+- Later: a staging server before many bengkels; two app servers and a database replica only when an SLA demands it.
+- Draft of the device host installer: `~/Desktop/Projects/pertamina/testing/RENCANA-PINTU-DEVICE.md`. It is outside the repo; move its content into the Ansible plan.
+
+**Data paths not built yet:**
+
+- **Retest data from a PC BPT to the cloud.** Today only the demo shortcut exists (`kamera.terima`, mode tunggal). The machine path was removed on 2026-11-17. Decide among automatic from the PC BPT, typed by the operator, or both: operators can only read today.
+- **agen-lokasi for PC BPT** (`lapor`, `perpanjang`). agen-lokasi only supports PC SPBE today (rehearsal snag 1). This is another repo: ask Abel first.
+- **spbe-gate "send everything again"** after a PC is replaced or re-activated (rehearsal snag 12). Also another repo.
+
+**When on-prem returns:**
+
+- Before the copy's first push, move Alokasi and SPK (with the SPK name counter) from the cloud to the copy once (`docs/deploy-prep.md`).
+- Pertamina's cloud sign-in stops by itself once `bpt_replikasi_klien` is set.
+
+**API for IT Pertamina:**
+
+- Do not build it until Pertamina says which data, how often, and how they authenticate.
+- Plan: a read-only `/api/v1/...` with documented, aggregated data (not raw tables), one integration account per client, changes-since cursors from the change log, rate limits and an audit log. Our nginx acts as the gateway (certificate plus IP allowlist, like the device host); a separate gateway such as Kong comes only with many consumers.
+
 ## English code names (stage 2), Abel 2026-11-19
 
 The repo text is English (CLAUDE.md, "The repo is English"), but most of our own code names are Indonesian: about
