@@ -1,0 +1,9 @@
+# The whole bptauto cloud server: the base host, then the bpt stack. README.md says how to run it.
+- name: bptauto cloud server
+  hosts: all
+  become: true
+  roles:
+    - role: dasar
+      tags: [dasar]
+    - role: app
+      tags: [app]

@@ -1,0 +1,167 @@
+# Base host. Order matters for lock-out safety: accounts and keys first, sshd hardening last, and only after the
+# operator account has logged in by key in this same run.
+- name: Check the inputs
+  ansible.builtin.assert:
+    that:
+      - dasar_users | length > 0
+      - dasar_users | selectattr('kunci', 'defined') | map(attribute='kunci') | map('length') | min > 0
+      - dasar_sandi_hash.startswith('$6$')
+      - ansible_distribution == 'Ubuntu' and ansible_distribution_version is version('24.04', '>=')
+    fail_msg: "dasar_users (dengan kunci), dasar_sandi_hash ($6$...) dan Ubuntu 24.04+ wajib"
+    quiet: true
+
+- name: Base packages
+  ansible.builtin.apt:
+    name: [ufw, fail2ban, python3-systemd, unattended-upgrades, curl, jq, ca-certificates]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Docker from Docker's own repo (Ubuntu's docker.io lags and has no compose plugin)
+- name: Docker apt key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Docker apt repo
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: https://download.docker.com/linux/ubuntu
+    suites: "{{ ansible_distribution_release }}"
+    components: stable
+    architectures: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+    signed_by: /etc/apt/keyrings/docker.asc
+
+- name: Docker packages
+  ansible.builtin.apt:
+    name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+    state: present
+    update_cache: true
+
+- name: Docker log rotation
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: '{"log-driver": "json-file", "log-opts": {"max-size": "20m", "max-file": "3"}}'
+    mode: "0644"
+  notify: Restart docker
+
+- name: Docker running
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Accounts
+  ansible.builtin.user:
+    name: "{{ item.nama }}"
+    groups: [sudo, docker]
+    append: true
+    shell: /bin/bash
+    password: "{{ dasar_sandi_hash }}"
+  loop: "{{ dasar_users }}"
+  loop_control:
+    label: "{{ item.nama }}"
+  no_log: true
+
+- name: Account keys (exactly these)
+  ansible.posix.authorized_key:
+    user: "{{ item.nama }}"
+    key: "{{ item.kunci | join('\n') }}"
+    exclusive: true
+  loop: "{{ dasar_users }}"
+  loop_control:
+    label: "{{ item.nama }}"
+
+- name: Security updates on (Ubuntu's default unattended-upgrades, security only, no automatic reboot)
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    mode: "0644"
+
+- name: unattended-upgrades enabled
+  ansible.builtin.service:
+    name: unattended-upgrades
+    state: started
+    enabled: true
+
+- name: fail2ban sshd jail
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.d/bpt.local
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: fail2ban running
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+
+- name: ufw allows SSH from dasar_ssh_izin
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+    from_ip: "{{ item }}"
+  loop: "{{ dasar_ssh_izin }}"
+
+- name: ufw allows 80 and 443
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: ["80", "443"]
+
+- name: ufw denies the rest, on
+  community.general.ufw:
+    state: enabled
+    default: deny
+    direction: incoming
+
+- name: The operator account logs in by key before sshd is hardened
+  ansible.builtin.ping:
+  become: false
+  vars:
+    ansible_user: "{{ dasar_users[0].nama }}"
+
+- name: sshd hardening (validated before it is written)
+  ansible.builtin.template:
+    src: 10-bpt.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-bpt.conf
+    mode: "0644"
+    validate: sshd -t -f %s
+  notify: Reload ssh
+
+- name: Settings folder
+  ansible.builtin.file:
+    path: /etc/bpt
+    state: directory
+    mode: "0700"
+
+- name: Monitor settings
+  ansible.builtin.template:
+    src: pantau.env.j2
+    dest: /etc/bpt/pantau.env
+    mode: "0600"
+  no_log: true
+
+- name: Monitor script and timer
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {src: bpt-pantau, dest: /usr/local/bin/bpt-pantau, mode: "0755"}
+    - {src: bpt-pantau.service, dest: /etc/systemd/system/bpt-pantau.service, mode: "0644"}
+    - {src: bpt-pantau.timer, dest: /etc/systemd/system/bpt-pantau.timer, mode: "0644"}
+
+- name: Monitor timer on
+  ansible.builtin.systemd_service:
+    name: bpt-pantau.timer
+    state: started
+    enabled: true
+    daemon_reload: true

@@ -1,0 +1,12 @@
+# Keys of inventories/<server>/group_vars/all/rahasia.vault.yml. Encrypt it: ansible-vault encrypt <file>.
+# Never commit the filled file (*.vault.yml is gitignored).
+dasar_sandi_hash: ""            # openssl passwd -6 (OpenSSL 3; macOS: /opt/homebrew/opt/openssl@3/bin/openssl): the operator's sudo password
+vault_perangkat_gerbang: ""     # openssl rand -hex 24 (48 hex)
+vault_restic_password: ""       # openssl rand -hex 24; ALSO in the team password manager and one offline copy
+vault_cadangan_env:             # R2 Object Read & Write token, limited to the bucket
+  AWS_ACCESS_KEY_ID: ""
+  AWS_SECRET_ACCESS_KEY: ""
+  AWS_DEFAULT_REGION: auto
+vault_cloudflare_dns_token: ""  # Cloudflare API token: Zone DNS Edit on the domain only (certbot DNS-01)
+vault_ghcr_token: ""            # optional: a read:packages token if the server is not logged in to ghcr.io
+pantau_webhook: ""              # optional: Discord webhook for alerts

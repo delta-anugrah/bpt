@@ -13,3 +13,5 @@ tools/out
 # Claude Code: personal files (the shared setup in .claude/ is committed)
 .claude/settings.local.json
 CLAUDE.local.md
+# Ansible: vault files hold secrets
+deploy/ansible/**/*.vault.yml
