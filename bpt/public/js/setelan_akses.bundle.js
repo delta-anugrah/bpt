@@ -44,6 +44,7 @@ function el(tag, kelas, teks) {
 	return e;
 }
 
+// .tombol's padding-right keeps Simpan clear of the Asisten's floating button in the bottom-right corner (Abel 2026-11-28)
 const CSS = `
 .bpt-akses{padding:var(--padding-md) 15px 24px}
 .bpt-akses .kop{color:var(--text-muted);margin:0 0 var(--margin-md)}
@@ -63,7 +64,7 @@ const CSS = `
 .bpt-akses .catatan{display:block;font-size:var(--text-xs);color:var(--text-muted)}
 .bpt-akses input[type=checkbox]{width:16px;height:16px;cursor:pointer}
 .bpt-akses input[type=checkbox]:disabled{cursor:not-allowed;opacity:.55}
-.bpt-akses .tombol{display:flex;gap:8px;justify-content:flex-end;margin-top:var(--margin-md)}
+.bpt-akses .tombol{display:flex;gap:8px;justify-content:flex-end;margin-top:var(--margin-md);padding-right:88px}
 .bpt-akses .btn-default{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500}
 .bpt-akses .btn-default:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}`;
 
