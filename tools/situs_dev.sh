@@ -11,8 +11,8 @@
 #
 # Refused: a name not ending in .localhost, bpt.localhost for hapus (the main dev site), a bench .env without the
 # password or readable by group or others, a site whose database is not 127.0.0.1:3307. Env: BPT_BENCH (the bench,
-# default the folder beside this repo, as make dev). Claude never runs it (.claude/settings.json denies it, like
-# bench new-site and drop-site).
+# default the folder beside this repo, as make dev). Claude never runs it (CLAUDE.md Rules; .claude/settings.json
+# denies the bench commands it wraps).
 set -euo pipefail
 
 gagal() { echo "situs_dev: $*" >&2; exit 1; }
@@ -29,7 +29,8 @@ bench=${BPT_BENCH:-$(dirname "$repo")/bpt-bench}
 
 env_file=$bench/.env
 [[ -f $env_file ]] || gagal "$env_file tidak ada: skrip ini hanya untuk bench lokal dengan MariaDB terpasang lewat /setup-bench."
-izin=$(stat -f %Lp "$env_file" 2>/dev/null || stat -c %a "$env_file")
+# GNU first: on Linux `stat -f` is filesystem status and would succeed with junk
+izin=$(stat -c %a "$env_file" 2>/dev/null || stat -f %Lp "$env_file")
 [[ $izin == 600 || $izin == 400 ]] || gagal "$env_file harus chmod 600 (sekarang $izin)."
 sandi=$(grep -E '^MARIADB_ROOT_PASSWORD=' "$env_file" | head -1 | cut -d= -f2-)
 [[ -n $sandi ]] || gagal "MARIADB_ROOT_PASSWORD kosong di $env_file."
