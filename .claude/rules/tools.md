@@ -264,6 +264,12 @@ those with the port free.
   path, an unknown path and a `cmd` query; after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
   certificate's name). One line per check, exit 1 on any failure. Local run:
   `tools/nginx_lokal.sh naik <f> --gema && tools/uji_gerbang.sh https://127.0.0.1:8443 <f> --gema --utama http://127.0.0.1:8444`.
+- `tools/situs_dev.sh buat|hapus <name>.localhost` (Abel 2026-11-29, DEV ONLY, the developer runs it): `bench new-site`
+  (erpnext, `--mariadb-user-host-login-scope='%'`) or `drop-site` (after typing the name again) on the bench's pinned
+  MariaDB, the root password read from the bench's `chmod 600` `.env` (`MARIADB_ROOT_PASSWORD`) and passed as
+  `--db-root-password` (visible in `ps` while it runs). Refuses a name not ending in `.localhost`, a `hapus` of
+  bpt.localhost, an `.env` without the password or not 600/400, a site whose database is not 127.0.0.1:3307. For the
+  e2e pair below (`/setup-bench` section 6).
 - `tools/ca_dev.sh <folder>`, `python3.14 tools/gerbang_dev.py ...`, `tools/e2e_salinan.sh siapkan|uji <folder>`: the
   two-site replication test (P3 Task 13), DEV ONLY. `ca_dev.sh` makes a throwaway CA, a server certificate for
   `localhost` and a client certificate `onprem` (EC P-256, both key identifiers: Python 3.13+ refuses a certificate

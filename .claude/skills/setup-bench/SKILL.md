@@ -131,7 +131,10 @@ Then `/run-checks all`. Asisten BPT needs an Anthropic key that the site's owner
 ## 6. Two test sites for the replication test (optional)
 
 Only for `tools/e2e_salinan.sh` (`.claude/rules/tools.md`), never bpt.localhost. The developer runs `new-site` (it
-needs the MariaDB root password, which for the pinned container is in the bench folder's `chmod 600` `.env`):
+needs the MariaDB root password, which for the pinned container is in the bench folder's `chmod 600` `.env`).
+`tools/situs_dev.sh buat|hapus <name>.localhost` does `new-site` (with the flags below) and `drop-site` with that
+password read from the `.env`, so nothing is typed but Administrator's password; it refuses any name not ending in
+`.localhost`, a `hapus` of bpt.localhost and a database other than 127.0.0.1:3307 (dev only, never a server). By hand:
 
 ```bash
 bench new-site cloud.localhost  --db-host 127.0.0.1 --db-port 3307 --db-root-username root \
