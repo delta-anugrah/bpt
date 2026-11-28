@@ -23,6 +23,8 @@ from frappe.core.doctype.access_log.access_log import make_access_log
 from frappe.translate import print_language
 from frappe.www.printview import validate_print_permission
 
+from bpt import akses
+
 
 def _fetcher():
 	from weasyprint.urls import URLFetcher
@@ -93,6 +95,7 @@ def _bukan_anak(doctype) -> None:
 def pdf(doctype, name, format=None, doc=None, no_letterhead=0, language=None, letterhead=None, pdf_generator=None):
 	"""print_format.download_pdf: a form's PDF and the print page's PDF button."""
 	_bukan_anak(doctype)
+	akses.wajib("unduh")  # Setelan Akses
 	doc = doc or frappe.get_doc(doctype, name)
 	validate_print_permission(doc)
 	with print_language(language):
@@ -112,6 +115,7 @@ def _ukuran(opsi: dict) -> str:
 def _banyak(doctype, name, format=None, no_letterhead=False, letterhead=None, options=None) -> bytes:
 	from pypdf import PdfWriter
 
+	akses.wajib("unduh")  # Setelan Akses
 	opsi = json.loads(options) if isinstance(options, str) else (options or {})
 	if isinstance(doctype, str) and doctype.lstrip().startswith("{"):
 		doctype = json.loads(doctype)
@@ -167,6 +171,7 @@ def pdf_siap():
 @frappe.whitelist()
 def laporan(html, orientation="Landscape"):
 	"""print_format.report_to_pdf: a report's PDF (menu › PDF). The HTML links Frappe's print stylesheet."""
+	akses.wajib("unduh")  # Setelan Akses
 	make_access_log(file_type="PDF", method="PDF", page=html)
 	arah = "landscape" if orientation == "Landscape" else "portrait"
 	# Frappe shrinks the font only above 20 columns (print_template.html), so Stok Gudang's 20 ran off the page. In the

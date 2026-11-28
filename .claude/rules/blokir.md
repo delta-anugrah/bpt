@@ -8,6 +8,12 @@ paths:
   - "bpt/desktop_icon/**"
   - "bpt/bpt/workspace/**"
   - "tools/desk_crawl.mjs"
+  - "bpt/akses.py"
+  - "bpt/bpt/page/setelan_akses/**"
+  - "bpt/kunci_api.py"
+  - "bpt/bpt/page/kunci_api/**"
+  - "bpt/uji_model.py"
+  - "bpt/bpt/page/uji_model/**"
 ---
 
 # Only BPT is used: `setup._sembunyikan_ikon` and `bpt/blokir.py`
@@ -19,10 +25,13 @@ List) but out of reach, for everyone including Administrator. To make something 
 - `_sembunyikan_ikon` gives every non-bpt Desktop Icon `roles` = System Manager (server-side for non-admins) and
   `hidden` = 1 (Administrator), except `IKON`. Desktop, in order (`idx` in bpt's own `desktop_icon/*.json`, then
   `setup.URUTAN`): BPT 0 (Max beside a BPT role, and Pertamina), SPBE 1 (Pemilik SPBE, SPBE User), Laporan 2 and
-  Alokasi 3 (BPT owners, operators and Pertamina), Pengguna 4, Manufacturing and Stock (shown as Stasiun and
-  Persediaan; Paket Max only), System, Users (CLAUDE.md, Packages), and Vehicle Data 9 ("Data Kendaraan", bpt's own
-  placeholder: greyed, no click, no route; owners, operators, Pertamina, Pertamina MOR and System Manager; `brand.md`).
-  Their sidebars are in `blokir.SIDEBAR_TETAP`.
+  Alokasi 3 (BPT owners, operators and Pertamina), Pengguna 4, Manufacturing 5 and Stock 6 (shown as Stasiun and
+  Persediaan; Paket Max only), System 7, Users 8 (CLAUDE.md, Packages), and Data Kendaraan 9 (bpt's own: the Data
+  Kendaraan sidebar with the page `data-kendaraan` and the list of the SPBE gate DocType "SPBE"; Pertamina, Pertamina
+  MOR and System Manager, plus an SPBE's owner and operator by Setelan Akses `data_kendaraan` (their own SPBE's rows,
+  `peran.md`), never a BPT's owner or operator; CLAUDE.md, Navigation), and Developer 10 (bpt's own, System
+  Manager only: our team's tools by mode, below). Their sidebars (BPT, SPBE, Laporan,
+  Alokasi, Pengguna, Data Kendaraan, Developer, Manufacturing, Stock, System, Users) are in `blokir.SIDEBAR_TETAP`.
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,
   DO, stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
 - **SPBE's sidebar (Jesse 2026-10-30)** (`workspace_sidebar/spbe.json`: Plant Floor, then Stasiun: Workstation,
@@ -35,6 +44,12 @@ List) but out of reach, for everyone including Administrator. To make something 
 - **`bpt/blokir.py`** makes everything else unreachable, in three layers:
   - **Data.** Blocked doctypes get `restrict_to_domain` = the inactive Domain "BPT Nonaktif". That drops them from
     every boot list (search bar, New, link "create", Connections, notifications). Blocked reports get `disabled`.
+  - **Roles (Abel 2026-11-19).** ERPNext's own roles (Accounts, Delivery, Analytics, Auditor, ...) read as if BPT
+    used them, so `_sembunyikan_peran` (in `terapkan`) gives the same inactive Domain to every role outside
+    `PERAN_TETAP` (Frappe's core roles and bpt's) that no user holds besides Administrator and System Managers (the
+    setup wizard gives its first System Manager every ERPNext role). Permission Manager and the User form's role
+    list (`get_all_roles`) then skip them; DocPerms and Has Role rows stay. Never delete them: Frappe recreates a role
+    named in a DocType's permissions on every DocType sync. A new bpt role goes into `PERAN_TETAP` (`_check` asserts the constants).
   - **Gate.** `tolak` in `before_request` answers 403 to Desk views and writes of a blocked doctype, report, page or
     workspace. `getdoctype`, link search and `get_value` stay open, because ERPNext forms need them.
   - **Beranda on the copy.** `blokir.beranda` (override of `get_desktop_page`) leaves out the workspace shortcuts to the
@@ -62,7 +77,7 @@ List) but out of reach, for everyone including Administrator. To make something 
     and BPT is never a provider; the trailing dot spares `oauth2_logins`, the SSO consumer the on-prem copy uses) are
     refused outright. First of all, before the escape hatch and in every mode, a `Frappe-Authorization-Source`
     header other than `User` is refused (Frappe would look an API key up in another DocType and take its `user`, or
-    answer 500 for one without `api_key`; replayed by `bpt.mesin._check`).
+    answer 500 for one without `api_key`; `bpt.mesin._check` replayed it until 2026-11-17, no check does now).
     It compares names case-insensitively and judges Desk records by what they stand for (Workspace, Workspace
     Sidebar, Report, Number Card, a print's `doc`, the docs in a bulk request's body). `WEB_TOLAK`: ERPNext's
     portal lists and the website pages (/orders, /support, /contact, /about, /me, …) answer Frappe's 404 page for
@@ -84,7 +99,7 @@ List) but out of reach, for everyone including Administrator. To make something 
     - a route Frappe would hand to a Page the user doesn't have (a typed /desk/company for Pertamina), a query
       report not in `boot.user.all_reports` (`laporanAsing`: Frappe's get_script answered 403 with a blank page)
       and every blocked route show "not found"; refused website pages answer Frappe's 404 page, not a 403 with a traceback;
-    - the System and Users sidebars are only for System Managers; Show Links filters blocked and LAYAR doctypes
+    - the System, Users and Developer sidebars are only for System Managers; Show Links filters blocked and LAYAR doctypes
       before querying; a form's Connections drop LAYAR doctypes; exports offer no "Export in Background".
     Check after a change: a browser crawl of every kept list, report and form per role, typing into every filter
     and clicking every editable link field, must show no dialog and no 4xx/5xx.
@@ -100,12 +115,38 @@ List) but out of reach, for everyone including Administrator. To make something 
   - Console/API reads (`frappe.client.get_list`, `get_value`, link search) stay open on purpose: ERPNext's own
     forms use them.
   - `rapikan_form` hides the parts of kept forms that belong to blocked modules (`SEMBUNYI`, Property Setters).
+    Company keeps its name, abbreviation, currency, country, contact and package, with placeholders
+    (`setup.CONTOH_PERUSAHAAN`); `SEMBUNYI["Company"]` hides the rest (is_group, holiday list, letter head, tax id,
+    domain, parent company, reporting currency, the establishment/incorporation/commencement dates, fax, description,
+    registration, the other tabs). No "New Company" (Abel 2026-11-19): setup sets Company `in_create` (the form's
+    menu) and `_pangkas` moves Company from boot `user.can_create` to `in_create` (Frappe's boot reads tabDocType, not
+    the Property Setter); the Bengkel page and the seed still insert companies (`blokir._check` asserts it).
     It limits Stock Entry to Receipt/Issue (`public/js/stock_entry.js`) and turns off auto-indent and
     two Notification rules.
   - Mode salinan (the on-prem copy) shuts more: `SALINAN_TUTUP` (Delivery Note, Stock Entry, Warehouse, Customer, Item, Bin, Stock Ledger Entry) and `SALINAN_METODE` (`sign_up`), laid over the cached set by `_salinan()` so a mode change needs no cache clear. It also shuts the stock reports (`SALINAN_LAPORAN`: the copy pulls no stock, so they are always empty) and drops the Stock and Users desktop icons (`SALINAN_IKON`; Users read "Pengguna" beside Admin Pertamina's own) and the Stock sidebar from boot (an unknown mode too, fail closed). In every mode `_pangkas` drops sidebar links to a blocked doctype, report or page, and a Section Break left with no link (`_tanpa_tertutup`). `blokir.bundle.js` has a second block driven by `frappe.boot.bpt_hanya_baca`: `can_create/write/delete/submit/cancel/import` are false for those doctypes and their forms disable (`replikasi.md`, read-only fence).
-  - The Pengguna screens (sidebar and icon "Pengguna", in `SIDEBAR_TETAP`; icon roles Admin Pertamina, Pemilik BPT, System Manager), each in one mode only (`HALAMAN_MODE`): Admin Pertamina's page `pengguna-pertamina` on the copy (salinan), the owner's page `pengguna-bengkel` (role Pemilik BPT, its operators, `replikasi/akun_pemilik.py`; both in `pengguna.bundle.js` `JENIS`) and our team's page `bengkel` (role System Manager, `bpt/bengkel.py`, `bengkel.bundle.js`, Abel 2026-11-06) on the cloud (sumber). `_salinan()` adds a page to the blocked set in every mode but its own (a typo'd mode blocks all three, tunggal all three) and the sidebar outside `MODE_PENGGUNA`; `_pangkas` drops the sidebar's links to the pages this user may not open (`_halaman_pengguna`: `HALAMAN_PERAN` gives each page its role, judged by the user's own Has Role rows, and whether Administrator opens it: the copy's page and `bengkel` yes, the owner's screen no, since Administrator holds every role and would land on a refusal) and, through `_pengguna_terlihat`, the icon and sidebar when none is left (outside `MODE_PENGGUNA` always; on the cloud an owner keeps `pengguna-bengkel`, Administrator and System Managers `bengkel`; on the copy a System Manager without Admin Pertamina keeps nothing; any error hides them). The methods refuse by mode themselves (`akun._jaga_admin`, `akun_pemilik._jaga`). A user with a temporary password is further gated in `akun.tolak_sesi` (only the password change, logout and the Desk shell).
+  - The Pengguna screens (sidebar and icon "Pengguna", in `SIDEBAR_TETAP`; icon roles Admin Pertamina, Pemilik BPT, System Manager), each in its own modes (`HALAMAN_MODE`, a tuple per page): Admin Pertamina's page `pengguna-pertamina` on the copy (salinan) and, since 2026-11-24, the cloud (sumber: an Admin Pertamina whose Setelan Akses `login` is on keeps the Pengguna icon there; Administrator opens it on the copy only, `HALAMAN_PERAN`'s modes), the owner's page `pengguna-bengkel` (role Pemilik BPT, its operators, `replikasi/akun_pemilik.py`; both in `pengguna.bundle.js` `JENIS`) and our team's page `bengkel` (role System Manager, `bpt/bengkel.py`, `bengkel.bundle.js`, Abel 2026-11-06) on the cloud (sumber). `_salinan()` adds a page to the blocked set in every mode but its own (a typo'd mode blocks all three, tunggal all three) and the sidebar outside `MODE_PENGGUNA`; `_pangkas` drops the sidebar's links to the pages this user may not open (`_halaman_pengguna`: `HALAMAN_PERAN` gives each page its role, judged by the user's own Has Role rows, and whether Administrator opens it: the copy's page and `bengkel` yes, the owner's screen no, since Administrator holds every role and would land on a refusal) and, through `_pengguna_terlihat`, the icon and sidebar when none is left (outside `MODE_PENGGUNA` always; on the cloud only an owner keeps it (`pengguna-bengkel`; only `HALAMAN_PENGGUNA` count, so `bengkel`, linked from Developer since 2026-11-19, keeps no Pengguna icon); on the copy a System Manager without Admin Pertamina keeps nothing; any error hides them). The methods refuse by mode themselves (`akun._jaga_admin`, `akun_pemilik._jaga`). A user with a temporary password is further gated in `akun.tolak_sesi` (only the password change, logout and the Desk shell).
+  - **The Developer menu (Abel 2026-11-19)**: icon and sidebar "Developer" (`desktop_icon/developer.json`,
+    `workspace_sidebar/developer.json`), System Manager only, our team's tools: Setelan Kamera, Baca Kamera and the
+    page `uji-model` (Kamera; Uji Model, `bpt/uji_model.py`, `kamera.md`),
+    Retest Demo, SPBE Demo (Demo), the `bengkel` page and Company as "Perusahaan (Paket)" (Bengkel), Perangkat Lokasi,
+    Status and Arsip Replikasi, and last section Sistem with the page `kunci-api` (Kunci API, `bpt/kunci_api.py`: our
+    team replaces the API keys in `site_config.json` from Desk, write-only, the caller's own password again, 5 wrong
+    passwords lock it for an hour, audit in `bpt.akun.log` without the value; cards grouped by `KUNCI`'s section
+    (Asisten BPT, Kamera penimbangan), the voice picked by name (Charlie, Bian or another id); Tes semua and a Tes per key (`kunci_api.tes`: one cheap call
+    per provider from the stored value, Anthropic's model list, OpenRouter's key info, ElevenLabs speaking "Tes." with
+    the stored voice, Telegram getMe; a fixed text per status, never the provider's body or an exception's text), run
+    again after every save; check `bpt.kunci_api._check`, which
+    writes and removes a throwaway key in the real site_config.json). `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo and
+    Company: tunggal; `bengkel` and Perangkat Lokasi: sumber, a PC registers on the cloud only, Abel 2026-11-19;
+    replikasi: salinan; `kunci-api`, `uji-model` and `setelan-akses` (Setelan Akses, `bpt/akses.py`, section Sistem before Kunci API): tunggal, sumber); `_pangkas` keeps a Link only in its modes
+    (`_menurut_mode`; a link not listed stays, an unknown mode keeps none), drops a Section Break left empty, and drops
+    the sidebar and the icon when no Link is left. Frappe sends the sidebar (module BPT) to any BPT reader, so a user
+    without System Manager loses it here and again in `peran.boot` (second layer). Navigation only: every page and
+    method keeps its own guard. `blokir._check` compares the table with `developer.json` and replays each mode, a typo'd
+    one and an owner; `node tools/developer_desk.mjs` in Desk.
   - Escape hatch for maintenance: `bench --site bpt.localhost set-config -p bpt_buka_semua 1` plus a migrate lifts
     all of it (including the `frappe.integrations.oauth2.*` refusal, since `tolak` returns early; OAuth Settings
     stay off, they're set in `setup`, not here). It works only in mode tunggal (`bpt_mode` unset): in
     sumber/salinan it is ignored and `blokir._check` fails while the key is set. Remove the key and migrate to
-    block again. Self-check: `bench --site bpt.localhost execute bpt.blokir._check`.
+    block again. Self-check: `bench --site bpt.localhost execute bpt.blokir._check`; it also asserts Perangkat Lokasi
+    and Notification Log stay reachable (a System Manager opens a PC row from the alarm on the bell).

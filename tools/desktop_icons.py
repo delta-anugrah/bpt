@@ -4,7 +4,7 @@
 import os, re, urllib.request
 OUT = os.path.join(os.path.dirname(__file__), "..", "bpt", "public", "icons", "desktop_icons")
 LUCIDE = "https://unpkg.com/lucide-static@0.460.0/icons/{}.svg"
-BLUE = {"System", "Users", "Manufacturing", "Stock", "Laporan", "Alokasi", "SPBE", "Vehicle Data"}  # Jesse 2026-10-18/20: PERTA blue like the BPT tile; the rest stay zinc
+BLUE = {"System", "Users", "Manufacturing", "Stock", "Laporan", "Alokasi", "SPBE", "Data Kendaraan", "Developer"}  # Jesse 2026-10-18/20: PERTA blue like the BPT tile; the rest stay zinc
 MAP = {"Accounts Setup": "calculator", "Assets": "boxes", "Banking": "landmark", "Budget": "piggy-bank",
   "Buying": "shopping-cart", "CRM": "handshake", "Financial Reports": "chart-column", "Home": "house",
   "Invoicing": "receipt", "Manufacturing": "factory", "Payments": "credit-card", "Projects": "folder-kanban",
@@ -13,7 +13,7 @@ MAP = {"Accounts Setup": "calculator", "Assets": "boxes", "Banking": "landmark",
   "Automation": "zap", "Build": "hammer", "Data": "database", "Email": "mail", "Integrations": "plug",
   "Printing": "printer", "System": "monitor-cog", "Users": "users", "Website": "globe",
   "AutoERP Settings": "settings", "My Workspaces": "layout-grid", "Laporan": "chart-column", "Alokasi": "split",
-  "SPBE": "fuel", "Vehicle Data": "truck"}  # Laporan, Alokasi, SPBE, Vehicle Data: bpt's own (desktop_icon/*.json)
+  "SPBE": "fuel", "Data Kendaraan": "truck", "Developer": "code"}  # the last five: bpt's own (desktop_icon/*.json)
 TILE = "M38.5714 0H15.4286C6.90761 0 0 6.90761 0 15.4286V38.5714C0 47.0924 6.90761 54 15.4286 54H38.5714C47.0924 54 54 47.0924 54 38.5714V15.4286C54 6.90761 47.0924 0 38.5714 0Z"
 STYLE = {  # tile fill, 1px edge (visible on a dark Desk), glyph; blue matches bpt.svg (solid, and subtle at 9%)
   "solid": ("#18181b", "#3f3f46", "#fafafa"),

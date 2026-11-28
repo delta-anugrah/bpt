@@ -87,7 +87,7 @@ def _pindah(doc, dari, ke, wajib=False):
 	if not kode:
 		return
 	# only cylinders still at this company's BPTs, both directions: a return DO's cancel matches (Siap Kirim, no DO),
-	# which a cylinder another company's machine has since retested also is (mesin.kirim takes Beredar cylinders)
+	# which a cylinder another company has since retested also is (retest._tulis takes Beredar cylinders)
 	milik = tuple(peran.bpt_dari(doc.company))
 	ada = (
 		frappe.db.sql_list(
@@ -217,7 +217,7 @@ def _check():
 		ret.insert(ignore_permissions=True)
 		ret.submit()
 		assert frappe.db.get_value("Tabung LPG", siap[0], ["status", "do_terakhir"]) == ("Siap Kirim", None)
-		# siap[1] leaves: shipped again and retested by another company's machine (mesin.kirim takes a Beredar
+		# siap[1] leaves: shipped again and retested by another company (retest._tulis takes a Beredar
 		# cylinder), so it is (Siap Kirim, no DO) at that BPT. Cancelling the return must not pull it back
 		lain = frappe.db.get_value(
 			"Plant Floor", peran.BPT | {"company": ("!=", company)}, "name"

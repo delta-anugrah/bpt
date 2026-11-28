@@ -66,15 +66,25 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 
 ## Asisten BPT (Claude)
 
-- `bench --site <site> set-config anthropic_api_key <key>`. A workspace-scoped key, with a spend limit set on that
+- Developer > Kunci API in Desk (or `bench --site <site> set-config anthropic_api_key <key>`). A workspace-scoped key, with a spend limit set on that
   workspace in the Anthropic Console. Without it the app works but the assistant can't answer.
 - It reads only (four locks, `.claude/rules/asisten.md`); keep `asisten._check` green after any change near it.
 - Voice input uses the browser's Web Speech API: Chrome, over HTTPS (browsers block the microphone on plain HTTP).
-- Spoken answers (optional): `bench --site <site> set-config elevenlabs_api_key <key>` (`make api-key` locally), an
+- Spoken answers (optional): Developer > Kunci API, or `bench --site <site> set-config elevenlabs_api_key <key>` (`make api-key` locally), an
   ElevenLabs key allowed Text to Speech only, with a credit limit. They come in ElevenLabs' voice Charlie on Eleven v4, or Bian on a paid plan (`bpt/suara.py`,
   Abel 2026-11-08); without the key in the browser's own voice; with the key a failure is silent (Abel 2026-11-09). The audio streams: nginx must not buffer `bpt.suara.ucap` (the response sends `X-Accel-Buffering: no`). The spoken text (Claude's summary of
   the answer and its report data, at most 450 characters, Abel 2026-11-09, plus the fixed line "Mengunduh laporan
   sebagai …" for a spoken download) goes to ElevenLabs, a third party: list it in the PDP/DPIA material. Off on the on-prem copy.
+- Camera second reader (optional, `.claude/rules/kamera.md`): Developer > Kunci API or `set-config bpt_kamera_kunci` (a separate Anthropic key with its
+  own spend limit; `bpt_openrouter_kunci` too when Setelan Kamera picks a vendor/model), `bpt_telegram_token`, `bpt_telegram_grup`, then `bench --site <site> execute bpt.baca_manual.pasang_webhook`
+  once (Telegram posts only to HTTPS on 443, 80, 88 or 8443; nginx must pass `POST /api/method/bpt.baca_manual.telegram` and
+  `GET /api/method/bpt.baca_manual.panorama`). Egress: api.anthropic.com, api.telegram.org and, for an OpenRouter model, openrouter.ai. The doubtful panoramas (the
+  cylinder only, Abel 2026-11-17) go to Anthropic and Telegram (with an OpenRouter model also OpenRouter and that model's vendor): list them in the PDP/DPIA material. Off on the on-prem copy.
+  From v0.0.40 the non-secret settings are the Setelan Kamera form (Developer icon) with a Pasang webhook button; keep the
+  site's `host_name` set on the cloud, since `pasang_webhook` registers `get_url()`. From v0.0.43 Developer > Kamera >
+  Uji Model sends up to 10 uploaded panoramas to every model ticked there (real calls that cost; the same providers as above).
+  Needs the scheduler and a worker on `default` that is not busy: job `jaga` ticks every 10 s for up to ~55 s a minute while
+  a read is held (reminders, the 1-minute deadline); give the camera path a worker of its own where other long jobs run.
 
 ## Data and users
 
@@ -107,16 +117,22 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
     list: "PT lain (ketik)"), type the abbreviation (2-5 capitals or digits; the BPT code follows it), check the package
     (Max by default). It makes the Company (no accounting), its gudang, the Plant Floor and the Workstations of its layout (19 by default, `setup._tata`), with no
     sample data (`bpt_data_contoh` 0: no daily stock closing). The wizard then asks for the owner (name, e-mail, a
-    temporary password random or typed) and a machine (its name); each secret shows once in a dialog headed "SIMPAN
-    SEKARANG, tidak ditampilkan lagi" (Salin; the machine key also Unduh as a file): give the password to the owner and
-    the key file to the machine's vendor over a safe channel. "Lewati" skips either; the row's "Tambah Pemilik" / "Tambah
-    Mesin" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then adds its operators on its own
-    Pengguna screen. Later on the row: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
-    QR), "Ganti kunci" (the old machine key dies at once), the package, and "Nonaktifkan" (its enabled owner, operators and
-    machines disabled and signed out, its machines refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
-    on the cloud and the copy; its records stay) / "Aktifkan" (only the owners and machines Nonaktifkan switched off come
-    back; one disabled by hand stays off; operators stay off for the owner to switch on). The page warns "Endpoint mesin belum aktif di server ini." until `bpt_mesin` is 1 with its gate secret
-    (Machine ingestion, below).
+    temporary password random or typed) and a PC ("Jenis PC": BPT, the PC running the station camera software and agen-lokasi, or SPBE, which needs an existing SPBE: "Daftar SPBE"
+    on the Bengkel page first (code, name, MOR, city), then its card's "Tambah PC"); each secret shows once in a dialog headed
+    "SIMPAN SEKARANG, tidak ditampilkan lagi" (Salin; no Unduh): the owner's temporary password, and the PC's one-time
+    activation code (text and QR, valid 30 minutes). Give the password to the owner and the code to whoever installs the
+    PC, over a safe channel; the PC trades the code for its own account, key and certificate. "Lewati" skips either; the
+    card's "Tambah Pemilik" / "Tambah PC" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then
+    adds its operators on its own
+    Pengguna screen. Later on the card: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
+    QR), "Cabut" on a PC (its key and certificate are refused at once; there is no key rotation: replace a PC with Cabut
+    and a new code), the package, and "Nonaktifkan" (its enabled owner, operators and PC BPT accounts disabled and
+    signed out, its PC BPTs refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
+    on the cloud and the copy; its records stay; a SPBE PC follows no bengkel, only Cabut stops it) / "Aktifkan" (only the
+    owners and PC BPT accounts Nonaktifkan switched off come
+    back; one disabled by hand or Cabut stays off; operators stay off for the owner to switch on). The page warns
+    "Aktivasi PC belum aktif di server ini." when the gate secret `bpt_perangkat_gerbang` is missing or
+    the device CA bundle (`bpt_ca_perangkat`) is not usable, `perangkat.ca_siap()` (Site PCs, below).
   - **On-prem:** `make setup-onprem SITE=<site> DEV_EMAIL=<email> ADMIN_EMAIL=<email> [SALINAN_URL= SALINAN_TOKEN=
     SALINAN_SERTIFIKAT= SALINAN_KUNCI= SALINAN_CA= SALINAN_PROXY=] [SALINAN_NANTI=1]`. It sets `bpt_mode salinan` (refused
     on a site that already holds BPT data: a copy starts empty), migrates, writes the `bpt_salinan_*` keys given,
@@ -165,8 +181,9 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
 - Secrets (DB root password, Anthropic key, site `encryption_key`) outside git; site_config.json is per server.
 - Run `leak-hunter` (`.claude/agents/`) on any change to permissions, APIs, Asisten or reports before deploying it.
 - Header auth (API key, OAuth bearer, Basic) is refused for everyone but Administrator and System Manager, plus the
-  replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) and machine accounts for
-  `bpt.mesin.kirim` in tunggal or sumber (Machine ingestion, below) (`replikasi.auth.saring_token`),
+  replication user for `replikasi.sumber.METODE` in mode sumber (Replication, below) and PC accounts (PC BPT, Gate
+  SPBE) for their own `perangkat.METODE_PERAN` methods in tunggal or sumber (Site PCs, below)
+  (`replikasi.auth.saring_token`),
   and the OAuth provider is off. A `Frappe-Authorization-Source` header other than `User` is refused for everyone
   (`blokir.tolak`). On the on-prem copy header auth is refused for everyone, Administrator included (a
   token skips the copy's 2FA): automate the copy with `bench execute`, never an API key. `bpt.replikasi.auth._check`
@@ -174,48 +191,78 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   Manager's key works in tunggal and sumber and is refused on the copy). Migrate also sets
   `allow_error_traceback` 0 and `enable_telemetry` 0 (`bpt.replikasi.auth._check` asserts both).
 
-## Machine ingestion (BPT machines post retests to the cloud)
+## Site PCs (PC BPT, PC SPBE)
 
-Off unless site config `bpt_mesin` is `1` (`bench set-config bpt_mesin 1`; "1" is accepted too). Rules:
-`.claude/rules/replikasi.md` (Machine ingestion); design §6.7.
+BPT takes no retest data from bengkel machines (2026-11-17: `mesin.kirim`, `buat_mesin` and `tools/mesin_tiruan.py`
+removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT running the station camera software
+(nexio-pro-vision) and agen-lokasi (`lapor`, `perpanjang`); a **PC SPBE** is the spbe-gate mini server with agen-lokasi
+(also `spbe.kirim`). Rules: `.claude/rules/replikasi.md` (Site PCs; PC accounts and the retest core).
 
-- Accounts: on the cloud, the Bengkel page's "Tambah Mesin" (a new machine, never a rotation) and "Ganti kunci" (above,
-  Onboarding a bengkel). The bench command stays for tunggal and scripts: `bench --site <site> execute bpt.mesin.buat_mesin --kwargs "{'plant_floor': ..., 'nama': ..., 'keluar':
-  ...}"` (tunggal or sumber only; never over HTTP). It writes `key:secret` to `keluar` (0600, no symlink) and
-  rotates on a rerun (the old key dies). Hand the file to the machine's vendor over a safe channel.
-- `bpt_mesin_ip` (optional): `{"<machine email>": ["<CIDR>", ...]}`. A machine with an entry must call from inside it,
-  read from `X-BPT-IP`. That header is trusted only together with `bpt_mesin_gerbang`.
-- `bpt_mesin_gerbang` (a random secret, at least 32 characters; **required whenever `bpt_mesin` is 1, in tunggal
-  and sumber alike, with no opt-out**, else every machine call is refused `mesin:gerbang-config`): nginx's `mesin.<domain>` server block must overwrite
-  `X-BPT-Gerbang-Mesin` with it and `X-BPT-IP` with `$remote_addr` (to be built; not in P4's gate, `.claude/rules/replikasi.md` P4 Still open). When it is set, every machine call must carry
-  it; when a machine has an IP list and it is not set, or it is malformed (not a string of 32+), machine calls are
-  refused (fail closed). The main vhost must not forward either header, and must keep refusing `Authorization`.
-- `bpt_mesin_batas_panggil` (optional, default 60): calls per 60 s per machine account, a positive integer (or its
-  digits as a string); a bool, float or anything else refuses every machine call (fail closed). Over it: 429.
-- nginx (not built yet, `.claude/rules/replikasi.md` P4 Still open): its own hostname `mesin.<domain>` and a server block that forwards one path only,
-  `POST /api/method/bpt.mesin.kirim` (everything else 404 or 444), with the two overwritten headers above, TLS, and
-  `client_max_body_size 1m`. The main vhost never serves `kirim` to machines. The machine path stays off until
-  `bpt_mesin` is `1`; set it on the cloud (tunggal or sumber) site only, never on the copy. Dev check:
-  `tools/e2e_salinan.sh uji` step 8. The dev check posts straight to the bench, also with `GERBANG=nginx`.
-- `bpt_mesin_batas_harian` (optional, default 4000): retests stored from machines per BPT and per insertion day (every account of the
-  BPT counts, a resend does not, and a back-dated `waktu_baca` does not buy more), and also per claimed day (`tanggal`),
-  below the copy's reconciliation limit of 5000 rows per BPT-day. Past it a retest is refused `batas-harian` before
-  any write. A parallel batch of the same BPT waits up to 5 s for the BPT's named lock (`GET_LOCK`), so the cap is never overshot; past that it answers HTTP 503 `sibuk` (nothing written, resend later). `migrate` adds two composite indexes on `tabRetest Tabung` for the counts. A bad value (not a positive
-  integer or its digits) or one above 4000 (`cocok.DAFTAR_MAKS` minus 1000) refuses every call. The demo's Mesin Demo
-  switch honours the same cap and switches itself off on a bad value.
-- A refused call writes at most one audit line per machine, reason and minute to `bpt.replikasi.log` (the next line
-  of that reason says `ditahan`: how many were held back); the batch line in
-  `bpt.mesin.log` also counts `tabung_baru` (new cylinders). `Retest Tabung.id_mesin` is stored only by `kirim`.
-- Limits: at most 200 retests per batch and a 1 MB body (`mesin.BODY_MAKS`); nginx's `mesin.<domain>` block needs
-  `client_max_body_size 1m` too (to be built; not in P4's gate), because Frappe parses the body before `kirim` sees its size.
-- What a vendor sees: 200 with `{versi, id, hasil}` (one `baru`/`sudah`/`tolak` + code per retest), 417 "Parameter
-  tidak valid. ID" (batch shape), 417 "Gagal memproses. ID" (unexpected error: only the retest in flight is rolled
-  back, the earlier ones were committed one by one and stay, so a resend answers `sudah` for them; a deadlock is
-  retried per retest, `TRIES` 4, then `bentrok`), 429 (rate limit), 403 "Ditolak. ID" (gate). One audit line per batch
-  in `sites/<site>/logs/bpt.mesin.log` (counts only); a `galat` line also has `baru=<n>` (stored before the error) and
-  `galat=indeks` when an index is missing (MariaDB 1176: run `migrate` after the deploy). The batch never reaches
-  Frappe's Error Log or Sentry (`kirim` empties the request form once the batch is checked). The BPT's named lock is
-  per database (`bpt_mesin:` + SHA-1 of `<db_name>:<plant_floor>`), so sites sharing one MariaDB do not block each other.
+- Accounts: on the cloud, the Bengkel page's "Tambah PC" (a one-time activation code; the PC makes its own account and
+  key, never a key file or a rotation) and "Cabut" (above, Onboarding a bengkel). There is no bench command for a PC
+  account any more.
+- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, and `spbe.kirim`; Phase 2 and 4) need mode sumber,
+  `bpt_perangkat_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key, intermediate
+  certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"). `spbe.kirim` is up whenever
+  mode sumber, the device gate and the CA are. A key-only account (made before Phase 2, no PC row) is refused on the
+  cloud (`perangkat:tidak-ada`): add its PC. Runbook: a thief with a PC's token, its old certificate and
+  its old key can renew inside the 7-day overlap after a renewal, so retire old keys with the disk, and "Cabut" ends it.
+  Activations are capped at about 60 new PC accounts an hour per site by Frappe's `throttle_user_limit`; for a 600-site
+  rollout raise it in site config for the rollout day or spread the days.
+- Release note (v0.0.32): the new reconciliation key shapes (`"<spbe>|<YYYY-MM-DD>"` for Kunjungan, Transaksi and
+  Override SPBE) need cloud and copy upgraded together (an old copy stops pulling, tahap Berhenti, `ringkasan-bentuk`);
+  run `migrate` on both (the date indexes of `cocok.pastikan`). After both sites are migrated, if the copy shows tahap
+  Berhenti with alasan `ringkasan-bentuk`, run `bench --site <copy> execute bpt.replikasi.salinan.lanjutkan`.
+- Release note (v0.0.39, load test 2026-11-19): `migrate` adds four list indexes (`retest.INDEKS_DAFTAR`:
+  `bpt_waktu_baca`, `bpt_pf_waktu_baca` on Retest Tabung, `bpt_retest_terakhir`, `bpt_pf_retest_terakhir` on Tabung LPG;
+  seconds on 150k rows, longer on the demo's 620k). `hooks.py` changed (`before_login`, two
+  `permission_query_conditions`, two Plant Floor events): restart the backend and workers, then `clear-cache`. The
+  compose sizes are env-tunable (`deploy/droplet/README.md`, Server size); unset they stay as before.
+- Release note (v0.0.34, Abel 2026-11-17): `spbe.kirim` keeps five jenis; `awak`, `transaksi`, `bongkar`, `qc` are
+  answered `sudah` and not stored; a visit carries optional `driver_name` (new field Kunjungan SPBE.driver_name,
+  replicated). Migrate cloud and copy (the copy's page check refuses a field it lacks). Ship it before spbe-gate's
+  migration 0004 reaches a PC SPBE: an older cloud answers `field-asing` for every visit with `driver_name`. Rows
+  already stored (Awak, Transaksi, Langkah Kunjungan) stay.
+- `bpt_perangkat_ip` (optional): `{"<PC email>": ["<CIDR>", ...]}`. A PC with an entry must call from inside it,
+  read from `X-BPT-IP`. That header is trusted only together with `bpt_perangkat_gerbang`.
+- `bpt_perangkat_gerbang` (a random secret, at least 32 characters; **always required in mode sumber, with no
+  opt-out**, else every PC call is refused `pc:gerbang-config`): nginx's `perangkat.<domain>` server block must overwrite
+  `X-BPT-Gerbang-Perangkat` with it and `X-BPT-IP` with `$remote_addr` (the config source and local harness are built,
+  `deploy/nginx/bpt-perangkat.conf.in`; not installed on the droplet yet, `deploy/droplet/README.md` "Host perangkat",
+  `.claude/rules/replikasi.md` P4 Still open). In tunggal it is needed only when set or when a PC has an IP list; a
+  malformed one (not a string of 32+) refuses (fail closed). The app's device layer 0 (`bpt/perangkat_gerbang.py`)
+  judges it first and answers `0m:gerbang-config` or `0m:gerbang`, before the PC token gate's own `pc:gerbang-config` /
+  `pc:gerbang`. The main vhost must not forward either header, and must keep refusing `Authorization`.
+- nginx (config source built, droplet install open, `.claude/rules/replikasi.md` P4 Still open): its own hostname
+  `perangkat.<domain>` and a server block (`deploy/nginx/bpt-perangkat.conf.in`, `render.py perangkat`) that forwards
+  four paths only, each POST to a fixed upstream path: `bpt.spbe.kirim`, `bpt.perangkat.lapor`,
+  `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi` (everything else 404), with the two overwritten headers above plus
+  `X-BPT-Sertifikat` (the verified client certificate from the device CA; all but `aktivasi` are refused by layer 0
+  without a PEM-shaped one, `0m:sertifikat`), TLS 1.3, and `client_max_body_size 1m`. The main vhost never serves the
+  device methods, and still 404s the retired `bpt.mesin.kirim`. Dev checks: `tools/uji_perangkat.sh` and
+  `tools/e2e_salinan.sh uji` checks 10 and 11 (straight to the bench, also with `GERBANG=nginx`).
+- `bpt_spbe_batas_panggil` (optional, default 60): `spbe.kirim` calls per 60 s per SPBE PC account; `bpt_spbe_batas_harian`
+  (optional, default 20000): `baru` items per SPBE per day. A malformed value refuses every call (fail closed).
+- `bpt_retest_batas_harian` (optional, default 4000): retests stored per BPT and per insertion day by the retest core
+  (Retest Demo, the station 12 camera demo), also per claimed day (`tanggal`), below the copy's reconciliation limit
+  of 5000 rows per BPT-day. `migrate` keeps two composite indexes on `tabRetest Tabung` for the counts. A bad value
+  (not a positive integer or its digits) or one above 4000 (`cocok.DAFTAR_MAKS` minus 1000) refuses; Retest Demo
+  switches itself off on it.
+- A refused PC call writes at most one audit line per account, reason and minute to `bpt.replikasi.log` (the next line
+  of that reason says `ditahan`: how many were held back). The retest core logs to `bpt.retest.log` (counts only).
+- **Upgrade note (2026-11-17, v0.0.33).** Rename on every cloud or tunggal site that set them: `bpt_mesin_gerbang` ->
+  `bpt_perangkat_gerbang`, `bpt_mesin_ip` -> `bpt_perangkat_ip`, `bpt_mesin_batas_harian` -> `bpt_retest_batas_harian`;
+  drop `bpt_mesin` and `bpt_mesin_batas_panggil`. A leftover `bpt_mesin_ip` or `bpt_mesin_gerbang` refuses every PC token
+  (`pc:konfig-lama`, `auth.KONFIG_LAMA`: else the IP list would be silently dropped). On the cloud a missing
+  `bpt_perangkat_gerbang` refuses every PC token (fail closed), so set the new key before the PCs need it. nginx: the
+  device host is now `perangkat.<domain>` (DNS name, certificate `perangkat-server.{crt,key}`, include
+  `perangkat-gerbang.conf` with `$bpt_gerbang_perangkat`, header `X-BPT-Gerbang-Perangkat`); re-render the utama,
+  replikasi and perangkat blocks together (an old block empties only `X-BPT-Gerbang-Mesin`). `migrate` runs the
+  patches `peran_pc_bpt` (role Mesin BPT -> PC BPT, its Has Role rows moved), `retest_demo` (DocType Mesin Demo ->
+  Retest Demo, settings and sidebar link kept, the old cron row removed) and `jenis_pc_bpt` (Perangkat Lokasi `jenis`
+  Mesin -> BPT). PC accounts made before keep their `@mesin.invalid` e-mails (`mesin-...`, `spbe-...`) (new ones are
+  `pc-...@pc-bpt.invalid`, `spbe-...@pc-spbe.invalid`). Restart `bench start` (or the stack) after pulling: `hooks.py`
+  now names `bpt.retest_demo.jalan`.
 
 ## Replication (hybrid cloud / on-prem, P2 cloud side)
 
@@ -231,14 +278,33 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
      at start), then `migrate`. The first migrate creates the table `tabLog Replikasi`; switch to sumber only after
      a migrate with this code.
   2. `set-config bpt_mode sumber` and `set-config bpt_replikasi_gerbang <random 32+ chars>`, then `migrate` again
-     (it reapplies the `blokir` data layer for the new mode, and `ensure_setup` makes Alokasi's `alokasi_harian` and
-     `annealing` read-only through a Property Setter: on the cloud only the copy's push writes them). Then wait 60 s or restart the workers: Frappe caches
-     site_config for 60 s (`frappe/config.py`), and a worker still reading the old mode writes no log rows.
+     (it reapplies the `blokir` data layer for the new mode). Then wait 60 s or restart the workers: Frappe caches
+     site_config for 60 s (`frappe/config.py`), and a worker still reading the old mode writes no log rows. While no
+     copy is connected (`bpt_replikasi_klien` unset, on-prem pending, Abel 2026-11-24) Pertamina, Pertamina MOR and
+     Admin Pertamina sign in on the cloud and Pertamina/MOR fill Alokasi and SPKs there (Setelan Akses `login`,
+     `alokasi_ubah`, `spk_ubah`, on by default).
   3. `bench --site <site> execute bpt.replikasi.log.isi_awal` (logs every existing record, so the first on-prem
      load can go through `tarik`).
   4. `bench --site <site> execute bpt.replikasi.sumber.buat_klien --kwargs "{'email': '<email>', 'keluar': '<file>'}"` (creates the
      replication user and writes its `key:secret` to a NEW 0600 file; `make setup-cloud` does steps 2-4 and the accounts).
-  5. Fill `bpt_replikasi_klien` for that user.
+  5. Fill `bpt_replikasi_klien` for that user, but only as part of the on-prem hand-over below.
+- **Hand-over when on-prem arrives (required, in this order).** Until then the cloud owns Alokasi and SPK; once
+  `bpt_replikasi_klien` is set the copy owns them and pushes them every minute, and the cloud refuses those writes
+  (`akses.ada_salinan`, `alokasi.TOLAK_CLOUD`, `spk.TOLAK_CLOUD`).
+  1. Before the copy's first `dorong_alokasi` / `dorong_spk` (its first puller round with `bpt_mode salinan`), fill
+     the copy's Alokasi rows (figures and annealing) and its SPKs with their PDFs from the cloud, once. Otherwise the
+     copy's empty figures (zeros from `alokasi.sinkron`) overwrite the cloud's, and SPKs uploaded on the cloud never
+     reach the copy (the push only goes copy to cloud). There is no import tool yet (out of scope of the Setelan Akses
+     plan): build or do it by hand before go-live, and check the counts on both sides. The import must also move the
+     copy's naming-series counter for `SPK-.YYYY.-.#####` past the highest cloud-made SPK of each year (`tabSeries`,
+     key `SPK-<YYYY>-`), else the copy's next SPK reuses a cloud name and `sumber.spk` answers `tolak` for it.
+  2. Set `bpt_replikasi_klien` on the cloud and, in the same step (required: `sumber.buat_klien` does not write the
+     config, so nothing does it for you), `bench --site <cloud> execute bpt.alokasi.baca_saja_cloud` (or `migrate`):
+     the refusals hold at once, but the screens offer the figures as editable, and answer with a dialog, until it runs.
+  3. Nothing to switch for Pertamina's sign-in (automatic since 2026-11-24, leak hunt RISK 1): with
+     `bpt_replikasi_klien` set the cloud refuses Pertamina, Pertamina MOR and Admin Pertamina whatever Setelan Akses
+     says (`akun._tanpa_login`), ends their open cloud sessions at their next request (`tolak_sesi`), and locks their
+     `login` on the Setelan Akses screen. They sign in on the copy.
 - **Do not turn on sumber on an internet-facing host before the nginx replication server block exists (P4/P5).**
   The block, its installer and the runbook are built (`deploy/droplet/README.md`, "Gerbang replikasi (P4)"), but the
   rule stays in force until the droplet rollout (P4 plan Task 7) is done and `tools/uji_gerbang.sh` passes against it.
@@ -271,10 +337,8 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
 - A merge (rename with "merge with existing") of a Workstation, Workstation Type, Plant Floor or any replicated
   record is refused on the cloud: the copy could never follow it. Rename only.
 - **Never set `FRAPPE_SENTRY_DSN`** (or enable telemetry): `setup` keeps System Settings `enable_telemetry` at 0 on
-  every site. With both on, Frappe's `capture_exception` would send request bodies (a machine batch) and the
-  `X-BPT-Gerbang`, `X-BPT-Gerbang-Mesin`, `X-BPT-Sertifikat` and `X-BPT-IP` headers (the gate secrets) to Sentry. A
-  deadlock or timeout during a machine batch still writes one Error Log row (System Manager only) that can hold one
-  retest's values.
+  every site. With both on, Frappe's `capture_exception` would send request bodies (a PC SPBE batch) and the
+  `X-BPT-Gerbang`, `X-BPT-Gerbang-Perangkat`, `X-BPT-Sertifikat` and `X-BPT-IP` headers (the gate secrets) to Sentry.
 - After changing `bpt_mode` (either way), run `migrate` (it reapplies the `blokir` data layer for the new mode),
   then wait 60 s or restart the workers (site_config is cached for 60 s).
 - Adding a client after the first purge (`log.bersihkan`, rows older than 30 days): note
@@ -296,19 +360,20 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   seed's Tebal Plat afkir text had one ("< 1,905"); `bpt.patches.jejak_tanpa_sudut` rewrites it on `migrate`, so
   migrate the cloud before `isi_awal`. A System Manager typing `<` or `>` into a replicated field on the cloud stops
   the copy the same way (fix the value on the cloud, then `salinan.lanjutkan` on the copy).
-- **Setup wizard and modes:** the wizard's own user gets every role, and the cloud refuses Pertamina roles on save;
-  run the wizard without a user (Administrator only), or create users afterwards with the roles of their mode.
+- **Setup wizard and modes:** the wizard's own user gets every role, and the cloud refuses a role whose Setelan Akses
+  `login` is off on save (Pertamina's three once on-prem is installed); run the wizard without a user (Administrator
+  only), or create users afterwards with the roles of their mode.
 - **Copy processes:** the scheduler must run (`putaran_terjadwal` fires every minute) and a worker must serve the
   `long` queue (`cocok.malam` daily, `cocok.penuh` weekly).
 - **Copy egress:** the only outbound traffic is mTLS HTTPS to the cloud replication host (through the optional proxy), which
   must allow exactly the 6 methods `tarik`, `ringkasan`, `daftar`, `ambil`, `alokasi`, `spk`, with a request body
-  limit of at least 12 MB (an SPK push carries one PDF). No Anthropic egress (the Asisten is off
+  limit of at least 12 MB (an SPK push carries one PDF). No Anthropic or Telegram egress (the camera's second reader is off there too; the Asisten is off
   on the copy). The only other outbound is the internal SMTP for OTP enrolment.
 - **Salinan (on-prem copy):** the replicated DocTypes are read-only for everyone (`replikasi.kunci`), and there is no
   Asisten, stock, DO or sign-up (Website Settings `disable_signup` is set by migrate); `seed_demo` is refused. After
   editing `hooks.py` restart the workers (the fence is a `doc_events` entry); after setting `bpt_mode salinan` run
   `migrate`.
-- **2FA on the cloud (akun-cloud plan, 2026-10-29):** `migrate` in mode sumber turns on the same 2FA (OTP app, issuer "PERTA PAS Cloud") for every Desk user: Pemilik BPT, BPT User, Paket Max, System Manager and Administrator. Machine accounts and the replication user sign in by token and never meet it; Administrator, System Manager and any other Desk user's token is refused on the cloud. The first `migrate` that turns it on ends every session. Runbook: (1) after that migrate run `bench --site <cloud> execute bpt.replikasi.akun.reset_otp` for Administrator (it prints `{uri, kunci}` to scan; Administrator never enrols over the web there), including clouds that ran commit a87fc55 or earlier; (2) every existing cloud account, the demo's shared-password users included, needs `reset_otp --args '["<email>"]'` before its first sign-in: /login shows the QR only to an account with a fresh temporary password, so hand over the printed temporary password in person (24 h, must be changed); (3) the developer account (System Manager) enrols the same way; (4) a mistyped `bpt_mode` fails closed (no QR for Administrator). Owners then run their operators on the Pengguna screen (`pengguna-bengkel`): create the BPT (Plant Floor) before the owner, since an owner with no BPT is refused everything. A lost phone: the owner resets an operator's 2FA on that screen; owners and developers by `reset_otp` on the bench. Frappe's forgot-password and reset links are refused on the cloud and the copy (leak hunt N1): a forgotten password is a new temporary password from the owner's screen or `reset_otp`. /login's "Lupa Kata Sandi" answers in its button "Reset sandi sendiri tidak tersedia. Hubungi admin akun Anda." for every address (no dialog), an old /update-password link says the same, and the User form's "Reset Password" button sends nothing. So a Desk user a System Manager creates on the cloud or the copy gets "Send Welcome Email" off (its link would be refused anyway) and its first password from `reset_otp --args '["<email>"]'` (cloud), the owner's Pengguna screen (operators) or the Admin Pertamina screen (copy). Temporary passwords issued before that fix show no QR: issue them again. The QR is also bound to the stored password hash (`akun.ikat_sandi`): a passlib hash-scheme or rounds change that rehashes passwords at sign-in withholds the QR from every temporary password still outstanding, so after such an upgrade issue those again. Demo (tunggal) keeps the password sign-in and Frappe's forgot-password.
+- **2FA on the cloud (akun-cloud plan, 2026-10-29):** `migrate` in mode sumber turns on the same 2FA (OTP app, issuer "PERTA PAS Cloud") for every Desk user: Pemilik BPT, BPT User, Paket Max, System Manager and Administrator, plus Pertamina, Pertamina MOR and Admin Pertamina while their Setelan Akses `login` is on (on-prem pending; none once `bpt_replikasi_klien` is set). PC accounts and the replication user sign in by token and never meet it; Administrator, System Manager and any other Desk user's token is refused on the cloud. The first `migrate` that turns it on ends every session. Runbook: (1) after that migrate run `bench --site <cloud> execute bpt.replikasi.akun.reset_otp` for Administrator (it prints `{uri, kunci}` to scan; Administrator never enrols over the web there), including clouds that ran commit a87fc55 or earlier; (2) every existing cloud account, the demo's shared-password users included, needs `reset_otp --args '["<email>"]'` before its first sign-in: /login shows the QR only to an account with a fresh temporary password, so hand over the printed temporary password in person (24 h, must be changed); (3) the developer account (System Manager) enrols the same way; (4) a mistyped `bpt_mode` fails closed (no QR for Administrator). Owners then run their operators on the Pengguna screen (`pengguna-bengkel`): create the BPT (Plant Floor) before the owner, since an owner with no BPT is refused everything. A lost phone: the owner resets an operator's 2FA on that screen; owners and developers by `reset_otp` on the bench. Frappe's forgot-password and reset links are refused on the cloud and the copy (leak hunt N1): a forgotten password is a new temporary password from the owner's screen or `reset_otp`. /login's "Lupa Kata Sandi" answers in its button "Reset sandi sendiri tidak tersedia. Hubungi admin akun Anda." for every address (no dialog), an old /update-password link says the same, and the User form's "Reset Password" button sends nothing. So a Desk user a System Manager creates on the cloud or the copy gets "Send Welcome Email" off (its link would be refused anyway) and its first password from `reset_otp --args '["<email>"]'` (cloud), the owner's Pengguna screen (operators) or the Admin Pertamina screen (copy). Temporary passwords issued before that fix show no QR: issue them again. The QR is also bound to the stored password hash (`akun.ikat_sandi`): a passlib hash-scheme or rounds change that rehashes passwords at sign-in withholds the QR from every temporary password still outstanding, so after such an upgrade issue those again. Demo (tunggal) keeps the password sign-in and Frappe's forgot-password.
 - **2FA on the copy:** `migrate` in mode salinan turns on 2FA by OTP app (issuer "PERTA PAS") for every user
   (Pertamina, Pertamina MOR, Admin Pertamina, System Manager and any desk user a System Manager adds: the flag is on
   Role "All"; a password reset after N days stays off: Frappe checks the password age
@@ -340,8 +405,9 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
   admin never gets System Manager. Keep Frappe's Recorder (Desk > Recorder) off on the copy: it stores each request's raw form, passwords included, unsanitized. The copy also pins the password policy (zxcvbn score 2 or more); on an existing copy the first `migrate` that adds
   the policy keys ends every session once (everyone signs in again with the OTP). Every action writes a
   JSON line to `sites/<site>/logs/bpt.akun.log` (no passwords).
-- Pertamina accounts exist only on the copy, owner and operator accounts only on the cloud: a user holding the other
-  mode's role is refused at sign-in (`Invalid login credentials`, the reason only in the audit log) and an open
+- Once on-prem is installed (hand-over above), Pertamina accounts exist only on the copy, owner and operator accounts
+  only on the cloud; while it is pending Pertamina's accounts live on the cloud (Setelan Akses `login`, its first Admin
+  Pertamina from `make setup-cloud ADMIN_EMAIL=...`). A user holding a role its server refuses is refused at sign-in (`Invalid login credentials`, the reason only in the audit log) and an open
   session ends. Setting a mode on a site that already has such users does not delete them: they just can't get in.
 
 ## Target server: the smagri.id droplet
@@ -357,11 +423,11 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   - Portainer on 127.0.0.1:9443. Only 22, 80 and 443 are public.
 - **Size.** DigitalOcean Basic Regular: 2 vCPU, 3.8 GB RAM, 2 GB swap, 48 GB disk (34 GB free). The CPU idles. The
   AutoERP stack (two gunicorn workers) uses about 1.5 GB; the lowest available RAM over 2026-10-18..22 was 1.77 GB.
-  bpt at about 1.3 GB (its caps) is the floor (reports, PDFs and Asisten may lag); about 1.5 GB is comfortable, which leaves the
+  bpt at about 1.9 GB (its caps since the queue went to 500m, 2026-11-20; 1.5 GB from mariadb 600m, 2026-11-18) is comfortable, which leaves the
   droplet almost nothing. For headroom, resize it "CPU and RAM only" to 8 GB: reversible, but it needs a power-off of
   a few minutes. Docker and nginx start at boot and every container has `restart: unless-stopped`, so all apps come
   back by themselves. Measured on the live bpt stack (2026-10-22): idle about 400 MB; during the 7-day seed (about
-  20 min) the seed process peaked near 370 MB, mariadb near its 300m cap (now 400m), and the server's available RAM bottomed at
+  20 min) the seed process peaked near 370 MB, mariadb near its 300m cap (400m, now 600m), and the server's available RAM bottomed at
   1079 MB. 30 days (≈310,000 retests) took 85 min. Load test 2026-10-23 (`node tools/demo_tes.mjs`): lists and forms
   1–3 s, BPT Live 12–16 s to a rendered twin, Asisten 16–30 s, a full-day Surat Jalan (1,415 cylinders) 32–34 s
   (CPU-bound in WeasyPrint); backend raised 300m → 450m (it sat at its cap); the server never went below 1.27 GB
@@ -385,7 +451,7 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   1. A proxied A record on Cloudflare for the new name (there is no wildcard).
   2. bpt as its own compose project (`/home/deploy/bpt`) with its own MariaDB 11.8 (AutoERP's is 10.6 and is production),
      Redis and volumes, on 127.0.0.1:8090.
-  3. `mem_limit` on every container, about 1.3 GB in total (backend 450m, mariadb 400m) (one gunicorn worker, one queue worker), and a high
+  3. `mem_limit` on every container, about 1.9 GB in total (backend 450m, mariadb 600m since 2026-11-18, queue 500m since 2026-11-20; defaults since 2026-11-19, `BPT_MEM_BACKEND`/`BPT_MEM_MARIADB` and the other `BPT_*` sizes raise them: `deploy/droplet/README.md`, Server size) (one gunicorn worker, one queue worker), and a high
      `oom_score_adj`, so bpt dies first, like the autograde demo.
   4. A new `server` block at the end of `/etc/nginx/sites-available/smagri.conf` (sawit's rule: one file for every
      domain; back it up first; `deploy/droplet/nginx-demo-bpt.sh` does this and restores the backup if the test
@@ -408,4 +474,7 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
 - Other memory users: AutoERP's deploys (migrate), its nightly backup (02:15) and monthly restore test (03:45 on the
   2nd), and a root `resource-check.sh` every 15 minutes (`/opt/monitor`, unreadable as `deploy`). It alerts Discord on any Exited container except `autoerp-configurator`,
   so after every `docker compose up -d` or `restart` of bpt: `docker compose rm -f configurator`.
+- A layout reseed (`deploy/droplet/reseed-layout.sh`) restarts mariadb right before its seed: a mariadb that had run a
+  while sat near its 400m cap and was killed by the bulk inserts (laptop, 2026-11-18). The web loses the database for
+  a few seconds; the script removes `configurator` itself and checks that scheduler and queue run again.
 - The droplet's GHCR login is the account `supportusahaai`; it needs read access to the bpt repo to pull its image.

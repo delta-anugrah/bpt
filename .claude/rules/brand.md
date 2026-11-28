@@ -33,19 +33,17 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
-  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE and Vehicle Data are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE and Data Kendaraan are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
+  Data Kendaraan (labelled "Vehicle Data" with an `id.csv` row until 2026-11-16) was a greyed "Segera Hadir" placeholder from 2026-11-09 until Phase 4 Task 3
+  (2026-11-14) released it: now an ordinary Link icon to the Data Kendaraan sidebar (`replikasi.md`, Data Kendaraan page); the
+  `SEGERA` wrappers, its CSS and the "Coming Soon" row are gone. An icon's label must equal its sidebar's name: Frappe
+  finds the sidebar by the label, and "Vehicle Data" was hidden from everyone (patch `ikon_data_kendaraan`).
   `python3 tools/desktop_icons.py` regenerates them (`BLUE` picks the blue ones); new files need `bench clear-cache`.
   Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
   `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never
   destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.
   It also makes Desk open full width (`localStorage.container_fullwidth` defaults to true; "Lebar Penuh" still
-  toggles it per browser). `TERJEMAHAN` turns the sidebar's "Collapse" into "Tutup sidebar".
-- Desktop icons not built yet (`brand.bundle.js` `SEGERA`, now "Vehicle Data", Abel 2026-11-09): `desktop_icon/vehicle_data.json`
-  (Indonesian "Data Kendaraan", glyph `truck`, idx 8, icon_type App so it needs no sidebar; later data from SPBE Gate)
-  shows greyed, not clickable, with a "Segera Hadir" badge (`bpt_theme.bundle.css`, `.desktop-icon[data-id="Vehicle Data"]`,
-  `pointer-events: none`; the badge text is `--bpt-segera`, set from `__("Coming Soon")`, `id.csv`). It has no route, so
-  the bundle hides `SEGERA` labels from the search bar (`frappe.search.utils.get_desktop_icons`) and the sidebar's
-  Workspaces menu (`SidebarHeader.fetch_related_icons`). To release it: drop it from `SEGERA` and the CSS, give it a link.
+  toggles it per browser). `TERJEMAHAN` turns the sidebar's "Collapse" into "Tutup sidebar". It also overrides the Sidebar's `set_sidebar_for_page` (keep the current sidebar when it lists the route) and `set_workspace_sidebar`: a one-part (Page) route takes a sidebar that lists the page (Frappe read `route[1]` and fell to the page's module, so Data Kendaraan from the Workspaces menu kept BPT's; Abel 2026-11-16), and with no sidebar left it falls back to BPT's, or Laporan's on Pro.
 - The app version (Abel 2026-11-04, as in erp-internal): `v` + `bpt.__version__` (e.g. `v0.0.8`), a muted line `.bpt-versi`
   (theme CSS) under /login's card (`bpt/versi.py`, `update_website_context`) and at the foot of Desk's two user
   menus (`brand.bundle.js`, from `frappe.boot.versions.bpt`): the sidebar's user dropdown (`#toolbar-user`, with My
@@ -58,5 +56,11 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   for Desk and /login, light and dark. Its selectors are stronger than Frappe's on purpose (login.bundle.css loads
   after it). Fields are white with an inset 1px ring (`--bpt-input-bg`), grid cells keep Frappe's look. The twin
   keeps its own palette.
+- Loading states (Abel 2026-11-19): every one shows the PERTA PAS mark (`perta-pas-mark.svg`, the splash's) breathing
+  (`bpt-denyut`, theme CSS; `prefers-reduced-motion` stops it): Frappe's freeze overlay (`#freeze .freeze-message`), a
+  list's `.frappe-list .freeze`, a query report's loading `.msg-box` (found by its `#icon-table` svg, which is hidden),
+  and our pages' class `bpt-memuat` (the "Memuat…" div of the `dasbor`, `bengkel` and `pengguna` bundles, Data
+  Kendaraan until its first answer and on a switch of SPBE, the Setelan Kamera status box until its first answer). A new
+  page's loading text takes `bpt-memuat`; no JS draws the mark.
 - Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`
   variables mapped to the Desk tokens; new panel styling should use those variables, never fixed colours.

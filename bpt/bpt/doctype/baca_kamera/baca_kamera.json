@@ -1,0 +1,287 @@
+{
+ "actions": [],
+ "autoname": "BK-.#######",
+ "creation": "2026-11-18 15:00:00.000000",
+ "description": "Log internal pembaca kedua kamera stasiun 12 (Claude, tim di Telegram). Tidak direplikasi. Baris hanya diubah oleh sistem.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sec_bacaan",
+  "retest",
+  "plant_floor",
+  "jenis",
+  "status",
+  "no_seri",
+  "produksi",
+  "hasil",
+  "col_ai",
+  "ai_status",
+  "ai_no_seri",
+  "ai_produksi",
+  "ai_yakin",
+  "sec_claude",
+  "claude_no_seri",
+  "claude_produksi",
+  "col_claude",
+  "claude_token_masuk",
+  "claude_token_keluar",
+  "biaya_usd",
+  "sec_tim",
+  "penjawab",
+  "penjawab_id",
+  "pesan_id",
+  "pesan_ingat",
+  "pesan_minta",
+  "cek",
+  "col_tim",
+  "waktu_kirim",
+  "waktu_jawab",
+  "token_hash",
+  "token_habis"
+ ],
+ "fields": [
+  {
+   "fieldname": "sec_bacaan",
+   "fieldtype": "Section Break",
+   "label": "Bacaan"
+  },
+  {
+   "fieldname": "retest",
+   "fieldtype": "Link",
+   "label": "Retest Tabung",
+   "options": "Retest Tabung",
+   "in_list_view": 1,
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "plant_floor",
+   "fieldtype": "Link",
+   "label": "BPT",
+   "options": "Plant Floor",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "jenis",
+   "fieldtype": "Select",
+   "label": "Jenis",
+   "options": "\nRagu\nCek Acak",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "\nMenunggu\nDibaca Claude\nAI Benar\nDibaca Tim\nTidak Terbaca\nLewat Batas\nDibaca nexio",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "no_seri",
+   "fieldtype": "Data",
+   "label": "No. Seri Akhir",
+   "length": 140,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "produksi",
+   "fieldtype": "Data",
+   "label": "Produksi Akhir",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "hasil",
+   "fieldtype": "Select",
+   "label": "Hasil Akhir",
+   "options": "\nOK\nNG",
+   "read_only": 1
+  },
+  {
+   "fieldname": "col_ai",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "ai_status",
+   "fieldtype": "Select",
+   "label": "nexio: Status",
+   "options": "\nOK\nNG",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ai_no_seri",
+   "fieldtype": "Data",
+   "label": "nexio: No. Seri",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ai_produksi",
+   "fieldtype": "Data",
+   "label": "nexio: Produksi",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ai_yakin",
+   "fieldtype": "Float",
+   "label": "nexio: Yakin",
+   "precision": "1",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sec_claude",
+   "fieldtype": "Section Break",
+   "label": "Claude"
+  },
+  {
+   "fieldname": "claude_no_seri",
+   "fieldtype": "Data",
+   "label": "Claude: No. Seri",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "claude_produksi",
+   "fieldtype": "Data",
+   "label": "Claude: Produksi",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "col_claude",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "claude_token_masuk",
+   "fieldtype": "Int",
+   "label": "Token Masuk",
+   "read_only": 1
+  },
+  {
+   "fieldname": "claude_token_keluar",
+   "fieldtype": "Int",
+   "label": "Token Keluar",
+   "read_only": 1
+  },
+  {
+   "read_only": 1,
+   "fieldname": "biaya_usd",
+   "fieldtype": "Float",
+   "precision": "6",
+   "label": "Biaya (USD)",
+   "description": "Biaya panggilan model ini: Claude dihitung dari harga per token, OpenRouter dari jawabannya."
+  },
+  {
+   "fieldname": "sec_tim",
+   "fieldtype": "Section Break",
+   "label": "Telegram"
+  },
+  {
+   "fieldname": "penjawab",
+   "fieldtype": "Data",
+   "label": "Penjawab",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "penjawab_id",
+   "fieldtype": "Data",
+   "label": "ID Telegram Penjawab",
+   "length": 40,
+   "read_only": 1
+  },
+  {
+   "fieldname": "pesan_id",
+   "fieldtype": "Data",
+   "label": "ID Pesan",
+   "length": 40,
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "pesan_ingat",
+   "fieldtype": "Data",
+   "label": "ID Pesan Pengingat",
+   "length": 40,
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "pesan_minta",
+   "fieldtype": "Data",
+   "label": "ID Pesan Jawab",
+   "length": 40,
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cek",
+   "fieldtype": "Select",
+   "label": "Cek",
+   "options": "\nMenunggu\nBenar\nSalah\nDikoreksi",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "col_tim",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "waktu_kirim",
+   "fieldtype": "Datetime",
+   "label": "Waktu Kirim",
+   "read_only": 1
+  },
+  {
+   "fieldname": "waktu_jawab",
+   "fieldtype": "Datetime",
+   "label": "Waktu Jawab",
+   "read_only": 1
+  },
+  {
+   "fieldname": "token_hash",
+   "fieldtype": "Data",
+   "label": "Token Hash",
+   "length": 64,
+   "search_index": 1,
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "token_habis",
+   "fieldtype": "Datetime",
+   "label": "Token Habis",
+   "read_only": 1,
+   "hidden": 1
+  }
+ ],
+ "in_create": 1,
+ "issingle": 0,
+ "links": [],
+ "modified": "2026-11-19 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Baca Kamera",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "System Manager"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "retest",
+ "track_changes": 0
+}

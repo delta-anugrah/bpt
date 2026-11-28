@@ -32,9 +32,11 @@ after_migrate = "bpt.setup.ensure_setup"
 # tembolok.pasang: Frappe redis_cache answered None when another request stored the key mid-call (bpt/tembolok.py)
 # replikasi.sumber.saring_gerbang: layer 0 of the replication gate, before the user is known: a gate request runs
 # exactly its path's method with no session (no `cmd` or `sid` field; nginx can't see a body)
+# perangkat_gerbang.saring: layer 0 of the device host perangkat.<domain>: exactly its four paths, the gate secret, no cmd/sid, a certificate except for aktivasi
 before_request = [
 	"bpt.tembolok.pasang",
 	"bpt.replikasi.sumber.saring_gerbang",
+	"bpt.perangkat_gerbang.saring",
 	"bpt.utils.relax_snapshot_isolation",
 	"bpt.utils.assets_segar",
 	"bpt.brand.bahasa_tamu",
@@ -45,24 +47,58 @@ before_request = [
 # A sign-in of a user holding a role this server's mode forbids makes no session (bpt/replikasi/akun.py, §7.1)
 on_session_creation = ["bpt.replikasi.akun.cek_login"]
 # first line of LoginManager.login(), before should_run_2fa: installs Administrator's OTP on a copy in a fresh worker
-# (.claude/rules/replikasi.md)
-before_login = ["bpt.replikasi.akun.pasang_2fa"]
+# (.claude/rules/replikasi.md). relax_snapshot_isolation: Frappe signs in inside init_request, before before_request,
+# so two sign-ins of one account at once (a shared demo login) failed the second with "Deadlock Occurred" (MariaDB
+# 11.6+ error 1020 on tabUser's last_login; load test 2026-11-19)
+before_login = ["bpt.utils.relax_snapshot_isolation", "bpt.replikasi.akun.pasang_2fa"]
 # Alokasi Tabung's scope (bpt/alokasi.py): Frappe's User Permission filter lets rows with no plant_floor through.
 # Downtime Entry's by its site (bpt/peran.py): through its Workstation alone, a user with no station yet read every one
 # Surat Perintah Kerja follows the same scope, minus operators (bpt/spk.py); its `boleh` is also the PDF's download fence
 # File: Frappe lists every File attached to a readable DocType; an SPK's only for who may read that SPK (spk.kondisi_berkas)
-permission_query_conditions = {
+# SPBE gate data (bpt/peran.py, SPBE_DATA; DocType "SPBE", not the SPBE Plant Floor): Pertamina every SPBE, a
+# Pertamina MOR user its MOR's; keep the list in step
+_SPBE_DATA = (
+	*("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE"),
+	*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"),
+)
+# Setelan Akses (bpt/akses.py): every DocType a feature reads (akses._FITUR_DT; keep in step, akses._check asserts it)
+# gets "1=0" / a refusal when the user's switch is off: Paket Max's own DocPerms are never projected from the switches.
+# ANDed with the scope hooks below (Frappe joins a list's conditions with "and"; any falsy has_permission answer
+# refuses)
+_AKSES = (
+	"Retest Tabung", "Tabung LPG", "Workstation", "Workstation Type", "Downtime Entry",
+	"Stock Entry", "Item", "Warehouse", "Bin", "Stock Ledger Entry", "Stock Settings", "Delivery Note", "Customer",
+	"Alokasi Tabung", "Surat Perintah Kerja", "SPBE", *_SPBE_DATA,
+)  # fmt: skip
+_KONDISI = {
 	"Alokasi Tabung": "bpt.alokasi.kondisi",
 	"Surat Perintah Kerja": "bpt.spk.kondisi",
 	"Downtime Entry": "bpt.peran.kondisi_downtime",
+	# AND the user's own BPTs, so MariaDB uses the BPT index (Frappe's OR on an empty link kept it off; peran.kondisi_situs)
+	"Retest Tabung": "bpt.peran.kondisi_situs",
+	"Tabung LPG": "bpt.peran.kondisi_situs",
+	"SPBE": "bpt.peran.kondisi_spbe",
+	**{dt: "bpt.peran.kondisi_data_spbe" for dt in _SPBE_DATA},
+}
+permission_query_conditions = {
+	**{dt: [*([_KONDISI[dt]] if dt in _KONDISI else []), "bpt.akses.kondisi"] for dt in _AKSES},
 	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
 	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
 	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file"],
+	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
+	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
 }
-has_permission = {
+_BOLEH = {
 	"Alokasi Tabung": "bpt.alokasi.boleh",
 	"Surat Perintah Kerja": "bpt.spk.boleh",
 	"Downtime Entry": "bpt.peran.boleh_downtime",
+	**{dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *_SPBE_DATA)},
+}
+# Langkah Kunjungan's entry is a second layer Frappe does not call today: a child row is judged by its parent visit
+# (has_child_permission; a row loaded on its own gets its parent from utils.muat_induk)
+has_permission = {
+	**{dt: [*([_BOLEH[dt]] if dt in _BOLEH else []), "bpt.akses.boleh_doc"] for dt in _AKSES},
+	"Langkah Kunjungan": "bpt.peran.boleh_spbe",
 }
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
@@ -135,6 +171,9 @@ doc_events = {
 		"validate": "bpt.utils.nama_aman",
 		"before_rename": "bpt.utils.nama_aman",
 		"on_update": ["bpt.utils.plant_floor_changed", "bpt.peran.ubah"],
+		# a BPT deleted, or renamed onto a freed name, must not inherit the cached figures of the old one (bpt/ingatan.py)
+		"after_rename": "bpt.utils.plant_floor_changed",
+		"on_trash": "bpt.utils.plant_floor_changed",
 	},
 	"Workstation Type": {"validate": "bpt.utils.nama_aman", "before_rename": "bpt.utils.nama_aman"},
 	# validate: an owner-created account keeps every scope permission inside its company (peran.jaga_izin)
@@ -209,5 +248,18 @@ scheduler_events = {
 	"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan"],
 	"daily_long": ["bpt.replikasi.cocok.malam"],
 	"weekly_long": ["bpt.replikasi.cocok.penuh"],
-	"cron": {"* * * * *": ["bpt.replikasi.salinan.putaran_terjadwal", "bpt.mesin_demo.jalan"]},
+	"cron": {
+		"* * * * *": [
+			"bpt.replikasi.salinan.putaran_terjadwal",
+			"bpt.retest_demo.jalan",
+			"bpt.spbe_demo.jalan",
+			# the camera's second reader: enqueues `jaga` (reminders, BATAS) (bpt/baca_manual.py; no-op unless configured)
+			"bpt.baca_manual.tutup",
+		],
+		# its spot checks (a few an hour) and the daily recap to the team's Telegram group
+		"0 * * * *": ["bpt.baca_manual.acak"],
+		"0 7 * * *": ["bpt.baca_manual.rekap"],
+		# site PCs that went quiet or pile up: a bell alarm for the System Managers, cloud only (bpt/perangkat.py)
+		"*/5 * * * *": ["bpt.perangkat.alarm"],
+	},
 }

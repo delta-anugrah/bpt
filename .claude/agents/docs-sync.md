@@ -19,6 +19,8 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `bpt/setup.py`: fields, permissions, seed, `STATIONS`, `STATIONS_SMD`, `STATIONS_CMG`, `TATA`, `SITUS` | CLAUDE.md App map (`bpt/setup.py`), "Sites and stations"; SMD's and CMG's layouts also `.claude/rules/twin.md` |
 | `bpt/setup.py` icons and sidebars, `bpt/blokir.py`, `blokir.bundle.js` | `.claude/rules/blokir.md`, `/blokir-access` |
 | `bpt/cetak.py`, `bpt/templates/`, `setup._cetak`, `setup.CETAK_SEMBUNYI` | `.claude/rules/cetak.md` |
+| `bpt/kamera.py`, `bpt/baca_manual.py`, `bpt/bpt/doctype/baca_kamera/`, `bpt/bpt/doctype/setelan_kamera/` | `.claude/rules/kamera.md`, CLAUDE.md App map and Commands, `/run-checks`, `leak-hunter` (camera item), `docs/deploy-prep.md`, `deploy/droplet/README.md` |
+| `bpt/desktop_icon/developer.json`, `bpt/workspace_sidebar/developer.json`, `blokir.DEVELOPER_MODE` | CLAUDE.md Navigation, `.claude/rules/blokir.md`, `/run-checks` |
 | `pyproject.toml` `[tool.ruff]`, `.editorconfig`, `.eslintrc` | `.claude/rules/code-style.md` |
 | `bpt/peran.py`, roles, demo users | CLAUDE.md App map (`bpt/peran.py`), `.claude/rules/peran.md`, `leak-hunter` |
 | `bpt/rbs.py`, `bpt/api.py`, `bpt/stok.py`, `bpt/pengiriman.py`, `bpt/utils.py` | CLAUDE.md App map (`utils.nama_aman` also `.claude/rules/twin.md`, `peran.md`, `leak-hunter`) |
@@ -26,10 +28,17 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `auth_hooks`, `bpt/replikasi/auth.py`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
 | `bpt/asisten.py`, `bpt/laporan.py`, `bpt/suara.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
+| `bpt/pengguna.py`, `public/js/user.js` | CLAUDE.md App map (`bpt/hooks.py`, `bpt/setup.py`), `.claude/rules/peran.md`, `leak-hunter` |
+| `bpt/uji_model.py`, `bpt/bpt/page/uji_model/` | CLAUDE.md App map and Commands, `.claude/rules/kamera.md` (Choosing the model), `.claude/rules/blokir.md` (Developer menu), `.claude/rules/tools.md` (developer_desk), `/run-checks`, `leak-hunter` |
+| `bpt/kunci_api.py`, `bpt/bpt/page/kunci_api/` | CLAUDE.md App map and Commands, `.claude/rules/blokir.md` (Developer menu), `asisten.md` and `kamera.md` (key setup), `/run-checks`, `leak-hunter`, `deploy/droplet/README.md`, `docs/deploy-prep.md`, `tools/lokal.sh` `KUNCI_API` and README |
+| `bpt/akses.py`, `bpt/bpt/page/setelan_akses/`, `bpt/bpt/doctype/setelan_akses/`, `bpt/bpt/doctype/akses_peran/`, `public/js/setelan_akses.bundle.js`, `peran.METODE_FITUR`, `hooks._AKSES` | CLAUDE.md (App map: `bpt/akses.py`, hooks, DocTypes, Commands, Navigation; Packages), `.claude/rules/peran.md` (Setelan Akses), `blokir.md` (Developer menu), `replikasi.md` (accounts per mode, hand-over), `asisten.md`, `cetak.md`, `tools.md` (developer_desk), `/run-checks`, `leak-hunter`, `docs/deploy-prep.md` |
+| `bpt/bengkel.py`, `public/js/bengkel.bundle.js` | `.claude/rules/bengkel.md`, CLAUDE.md App map, `/run-checks`, `leak-hunter` |
+| `bpt/retest_demo.py`, `bpt/tiruan.py`, `bpt/bpt/doctype/retest_demo/` | CLAUDE.md App map, `.claude/rules/tools.md`, `/run-checks`, `deploy/droplet/README.md` (Retest Demo) |
+| `bpt/akun_pc.py`, `bpt/retest.py`, `bpt/perangkat.py` | `.claude/rules/replikasi.md` (Site PCs, PC accounts and the retest core), CLAUDE.md App map |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/spk.py`, `bpt/bpt/doctype/surat_perintah_kerja/`, `public/js/surat_perintah_kerja*.js`, `tools/spk_desk.mjs`, `bpt/dasbor.py`, `bpt/bpt/report/`, `bpt/bpt/page/dasbor_proses/`, `public/js/dasbor.bundle.js`, `Company.bpt_paket` | CLAUDE.md App map (Alokasi, Surat Perintah Kerja, Laporan, Packages), `.claude/rules/twin.md` (map copies, Automation level), `peran.md` (SPK scope), `replikasi.md` (SPK push), `tools.md`, spec `docs/superpowers/specs/2026-11-15-spk-alokasi.md` |
 | `deploy/` | `deploy/droplet/README.md`, `docs/deploy-prep.md` |
 | DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md`; a field on a replicated DocType also `bpt/replikasi/skema.py` (`REPLIKA`), `.claude/rules/replikasi.md` and the design spec §5 table |
-| `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/bpt_live_14.html`, `tools/bpt_live_cym.html` | `.claude/rules/twin.md`, `/port-twin` |
+| `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/spanduk.py`, `tools/bpt_live_14.html`, `tools/bpt_live_cym.html`, `tools/bpt_live_ujb.html` | `.claude/rules/twin.md`, `/port-twin` |
 | `tools/` | `.claude/rules/tools.md`, `/run-checks` |
 | a new or renamed `_check` | CLAUDE.md Commands, `/run-checks` |
 | `pyproject.toml`, `package.json`, install steps | `README.md`, `/setup-bench` |

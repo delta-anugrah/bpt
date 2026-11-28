@@ -190,7 +190,7 @@ sandi_baru() {
 email_benar() { [[ $1 =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; }
 
 # The accounts, one per role a standalone site has (mode tunggal: Admin Pertamina lives on the on-prem copy only,
-# Mesin BPT is a machine's token). Keys match tools/akun_lokal.py's PERAN.
+# PC BPT is a site PC's token). Keys match tools/akun_lokal.py's PERAN.
 PROFIL=(administrator pertamina mor pemilik operator)
 LABEL=("Administrator" "Pertamina" "Pertamina MOR" "Pemilik BPT" "Operator BPT")
 KETERANGAN=(

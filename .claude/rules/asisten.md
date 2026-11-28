@@ -36,7 +36,7 @@ final; the panel handles both). Firefox has none yet.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
-  translation), which the answers must use, and the latest day with retests (`dasbor.hari_terakhir`). `ringkasan_bpt`
+  translation), which the answers must use, and the latest day with retests (`dasbor.hari_akhir`, the unswitched read under the whitelisted `hari_terakhir`). `ringkasan_bpt`
   without a plant summarises each BPT, ranked by cylinders processed, pass rate to 2 decimals (rounded to 1, three BPTs
   looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live switch to that BPT, and refuses an SPBE
   ("bukan BPT": Pertamina reads its Plant Floor, but it has no BPT Live). `asisten._check` replays that refusal, and the
@@ -58,11 +58,17 @@ final; the panel handles both). Firefox has none yet.
 - Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh`, `suara.ucap` and `suara.ucapan_unduh`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy. No data reaches the Anthropic API or ElevenLabs from a copy (T17).
 - It must never be able to write. Four locks keep it that way: it only has read tools, it reads as the asking user
   (`get_list`, `get_doc` + `check_permission`; two deliberate exceptions read through a BPT the asker may read:
-  `ringkasan_bpt` via `api.twin_snapshot`, and `kendali_twin`'s station count and name, never an SPBE's), a module allow-list (BPT,
+  `ringkasan_bpt` via `api.snapshot`, and `kendali_twin`'s station count and name, never an SPBE's), a module allow-list (BPT,
   Manufacturing, Stock) also covers dotted fields, and each tool runs in `read_only()` (MariaDB `START TRANSACTION READ ONLY`). Keep all four.
+- Setelan Akses (`bpt/akses.py`, Abel 2026-11-24): the Asisten needs the `asisten` feature (`_penanya`, `tanya`; boot `bpt_asisten`
+  is false without it), its voice needs `suara` (`tanya` answers `suara: ""` with it off; `suara.ucap` and `ucapan_unduh` call
+  `akses.wajib("suara")`), and `unduh` needs `asisten` and `unduh` (`peran.METODE_FITUR` holds the tuple, and `asisten.unduh` calls
+  `akses.wajib("unduh")` itself: a download is a download from here too). `laporan_boleh` drops a report that sits in
+  `akses.LAPORAN_FITUR` (Stock Ledger and Stock Projected Qty need `stok`, Downtime Analysis `stasiun`, Rekap Harian `rekap`, Status
+  Stasiun `status_stasiun`) unless one of its features is on for the asker; reports not in the table are unchanged. `.claude/rules/peran.md`, Setelan Akses.
 - Never pass model input to Frappe as a field expression or a function dict: the dict path injects SQL
   (`frappe/database/query.py`, EXTRACT). Aggregates come from an enum.
-- The key lives in site config, set by the site's owner (never pasted into a chat): `bench --site bpt.localhost set-config anthropic_api_key …` on the bench, `make api-key` on the local Docker stack. Questions
+- The key lives in site config, set by the site's owner (never pasted into a chat): Developer > Kunci API (`bpt/kunci_api.py`), or as fallback `bench --site bpt.localhost set-config anthropic_api_key …` on the bench, `make api-key` on the local Docker stack. Questions
   and the rows it reads go to Anthropic. Calls are logged to the `bpt.asisten` log file. The model is Claude Haiku
   5.5 (`MODEL`), Jesse's choice. Users only ever see a generic error; the log holds the real cause.
 - Spoken answers (`bpt/suara.py`, Samuel via Abel 2026-11-08: a male voice; the browser's Indonesian voice is female
@@ -70,7 +76,7 @@ final; the panel handles both). Firefox has none yet.
   only for the models in `BAHASA`). A free ElevenLabs account may use only premade voices through the API (a library
   voice answers 402 `paid_plan_required`, and the answer stays silent with "Suara tidak tersedia saat ini."); Flash v2.5 and Multilingual v2 sounded bad with
   Charlie (Abel 2026-11-08, for the demo). The Indonesian library voice Bian (`BIAN`) is far more natural: on a paid
-  plan set `elevenlabs_voice_id` to it. The free plan is for personal use only. With site config `elevenlabs_api_key` set (`make api-key`; a key allowed Text to
+  plan set `elevenlabs_voice_id` to it (Developer > Kunci API). The free plan is for personal use only. With site config `elevenlabs_api_key` set (Developer > Kunci API or `make api-key`; a key allowed Text to
   Speech only, with a credit limit), `tanya` returns `suara`, a one-time token from `suara.izinkan(ucapan)` (only when the panel sends `bicara` 1: a spoken question; a typed one gets no summary and no token, only the plain start of the answer, at most 300 characters, in `ucapan` for the pill), kept in
   Redis as plain JSON for that user 300 s (`UMUR`); at most `BATAS_JAM` (60) tokens per user per hour, then `suara`
   is "" (a prompt can make the spoken text nearly free-form). The panel POSTs it to `bpt.suara.ucap` (roles
@@ -90,7 +96,7 @@ final; the panel handles both). Firefox has none yet.
   once a shorter one is whole, while the rest keeps loading (ElevenLabs makes audio ~3x faster than it plays: a 410-character
   answer whose whole file took 12 s now starts after ~5 s, with 10.3 s buffered); a stall plays what came after
   `SIAP_MAKS` 20 s, nothing came: no voice. Without MediaSource for MP3 it waits for the whole file. The step
-  "Menyiapkan suara…" shows meanwhile; mute meanwhile plays nothing. A typed question asking for a spoken answer (`MINTA_SUARA`: "pakai/pake/dengan/lewat suara", "bacakan", "suarakan") counts as spoken (`bicara` 1). Optional `elevenlabs_voice_id` (a plain
+  "Menyiapkan suara…" shows meanwhile; mute meanwhile plays nothing. A typed question asking for a spoken answer (`MINTA_SUARA`: "pakai/pake/pakek/dengan/lewat/via suara", "bacakan", "suarakan") counts as spoken (`bicara` 1). Optional `elevenlabs_voice_id` (a plain
   id only: it goes into the URL) and `elevenlabs_model`. Errors go to the `bpt.asisten` log (status and 300 characters
   of the body, never the key). The spoken text (`ucapan`, at most 450 characters, about 20-30 s spoken, Abel 2026-11-09; `UCAPAN_MAKS` = `suara.MAKS_TEKS`) goes to ElevenLabs, a second third
   party. It covers the whole answer, kept short (Samuel via Abel 2026-11-09: ElevenLabs bills per character): `_ucapan` turns
@@ -108,7 +114,7 @@ final; the panel handles both). Firefox has none yet.
     database. Claude's answer becomes the summary.
   - Speed (Abel 2026-11-09): `SYSTEM` makes `buat_laporan` the first tool of a report, never `ringkasan_bpt` or
     `cari_data` to fetch the figures first; its result carries every section's figures for the summary, and the context
-    message names the latest day with retests (`dasbor.hari_terakhir`). Four real report questions, three runs: tool
+    message names the latest day with retests (`dasbor.hari_akhir`). Four real report questions, three runs: tool
     rounds 4/3/2/2 → mostly 1, about 9.4 s → 6.8 s, every section equal to SQL. A summary from `ringkasan_bpt` had
     given other afkir counts than the report.
   - Files are built in memory and downloaded; nothing is saved. `unduh` re-checks the spec, which comes back from

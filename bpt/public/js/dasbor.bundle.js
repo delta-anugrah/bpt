@@ -25,7 +25,7 @@ const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
 bpt.dasbor.pasang = function (page) {
 	if (!document.getElementById("bpt-dasbor-css"))
 		$(`<style id="bpt-dasbor-css">${CSS}</style>`).appendTo(document.head);
-	const isi = $('<div class="bpt-dasbor"><div class="pesan">Memuat…</div></div>').appendTo(page.main);
+	const isi = $('<div class="bpt-dasbor"><div class="pesan bpt-memuat">Memuat…</div></div>').appendTo(page.main);
 	let diam = true; // while the first load sets the filters, their change doesn't load again
 	let giliran = 0; // only the newest answer is drawn
 	const segarkan = frappe.utils.debounce(() => muat(), 300);

@@ -1,6 +1,5 @@
-"""Sample machine retests, flat as spec §6.7's batch wants them. Standard library only (no frappe import), so both
-`tools/mesin_tiruan.py` (a fake machine posting over HTTP) and `bpt/mesin_demo.py` (the demo switch, inside the
-site) build the same retests."""
+"""Sample retests, flat as spec §6.7's shape wants them, for the demo switch `bpt/retest_demo.py` and the station 12
+camera demo (`bpt/kamera.py`). Standard library only (no frappe import)."""
 
 import random
 from datetime import datetime, timedelta, timezone

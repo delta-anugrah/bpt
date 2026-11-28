@@ -205,9 +205,9 @@ sleep 4
 if [ "$GEMA" = 1 ]; then
 	# %74arik is `tarik`: the upstream must still see the fixed path, and none of the forged headers
 	minta "${SERT[@]}" -H 'X-BPT-Gerbang: palsu' -H 'X-BPT-IP: 1.2.3.4' -H 'X-Forwarded-For: 1.2.3.4' \
-		-H 'X-BPT-Sertifikat: palsu' -H 'X-BPT-Gerbang-Mesin: palsu' -H 'Authorization: token a:b' \
+		-H 'X-BPT-Sertifikat: palsu' -H 'X-BPT-Gerbang-Perangkat: palsu' -H 'Authorization: token a:b' \
 		"$BASE${SUMBER}%74arik"
-	IFS='|' read -r g_gerbang g_ip g_xff g_auth g_uri g_sert g_mesin <"$BADAN" || true
+	IFS='|' read -r g_gerbang g_ip g_xff g_auth g_uri g_sert g_perangkat <"$BADAN" || true
 	if [ "$KODE" != 200 ]; then
 		gagal "gema-timpa: harap 200 dari gema, dapat $KODE (curl $KELUAR)"
 	else
@@ -221,7 +221,7 @@ if [ "$GEMA" = 1 ]; then
 		fi
 		sama "gema-timpa X-Forwarded-For" "" "$g_xff" "kosong"
 		sama "gema-timpa X-BPT-Sertifikat" 1 "$g_sert" "ada"
-		sama "gema-timpa X-BPT-Gerbang-Mesin" "" "$g_mesin" "kosong"
+		sama "gema-timpa X-BPT-Gerbang-Perangkat" "" "$g_perangkat" "kosong"
 		sama "gema-timpa Authorization" "token a:b" "$g_auth" "diteruskan"
 		sama "gema-timpa request_uri" "${SUMBER}tarik" "$g_uri" "$g_uri"
 	fi
@@ -253,13 +253,15 @@ fi
 
 # --- main vhost ---
 if [ -n "$UTAMA" ]; then
-	for jalur in "${SUMBER}tarik" /api/method/bpt.mesin.kirim /api/method/bpt.mesin.kirim/ \
-		/api/v2/method/bpt.replikasi.sumber.tarik /api/v1/method/bpt.mesin.kirim; do
+	for jalur in "${SUMBER}tarik" /api/method/bpt.perangkat.lapor /api/method/bpt.perangkat.lapor/ \
+		/api/v2/method/bpt.replikasi.sumber.tarik /api/v1/method/bpt.perangkat.perpanjang \
+		/api/method/bpt.spbe.kirim /api/method/bpt.perangkat.aktivasi /api/v2/method/bpt.perangkat.lapor; do
 		minta_utama "$UTAMA$jalur"
 		harap "utama-jalur $jalur" 404
 	done
-	# Frappe runs a `cmd` field whatever the path: the replication and machine methods by that spelling
-	for kueri in "cmd=bpt.replikasi.sumber.tarik" "%63md=bpt.mesin.kirim" "x=1&CMD=bpt%2Ereplikasi.sumber.ambil"; do
+	# Frappe runs a `cmd` field whatever the path: the replication and device methods by that spelling
+	for kueri in "cmd=bpt.replikasi.sumber.tarik" "%63md=bpt.perangkat.lapor" "x=1&CMD=bpt%2Ereplikasi.sumber.ambil" \
+		"cmd=bpt.perangkat.aktivasi" "%63md=bpt.spbe.kirim"; do
 		minta_utama "$UTAMA/?$kueri"
 		harap "utama-kueri /?$kueri" 404
 	done
@@ -269,16 +271,16 @@ if [ -n "$UTAMA" ]; then
 	if [ "$GEMA" = 1 ]; then
 		for jalur in / /socket.io/; do
 			minta_utama -H 'X-BPT-Gerbang: palsu' -H 'X-BPT-Sertifikat: palsu' -H 'X-BPT-IP: 1.2.3.4' \
-				-H 'X-BPT-Gerbang-Mesin: palsu' -H 'X-Forwarded-For: 1.2.3.4' -H 'CF-Connecting-IP: 203.0.113.7' \
+				-H 'X-BPT-Gerbang-Perangkat: palsu' -H 'X-Forwarded-For: 1.2.3.4' -H 'CF-Connecting-IP: 203.0.113.7' \
 				"$UTAMA$jalur"
-			IFS='|' read -r g_gerbang g_ip g_xff g_auth g_uri g_sert g_mesin <"$BADAN" || true
+			IFS='|' read -r g_gerbang g_ip g_xff g_auth g_uri g_sert g_perangkat <"$BADAN" || true
 			if [ "$KODE" != 200 ]; then
 				gagal "utama-gema $jalur: harap 200 dari gema, dapat $KODE (curl $KELUAR)"
-			elif [ -z "$g_gerbang" ] && [ -z "$g_ip" ] && [ "$g_sert" = 0 ] && [ -z "$g_mesin" ] \
+			elif [ -z "$g_gerbang" ] && [ -z "$g_ip" ] && [ "$g_sert" = 0 ] && [ -z "$g_perangkat" ] \
 				&& [ "$g_xff" = 203.0.113.7 ]; then
 				ok "utama-gema $jalur: X-BPT-* kosong, X-Forwarded-For 203.0.113.7"
 			else
-				gagal "utama-gema $jalur: gerbang '$g_gerbang' ip '$g_ip' sertifikat '$g_sert' mesin '$g_mesin' xff '$g_xff'"
+				gagal "utama-gema $jalur: gerbang '$g_gerbang' ip '$g_ip' sertifikat '$g_sert' perangkat '$g_perangkat' xff '$g_xff'"
 			fi
 		done
 	fi

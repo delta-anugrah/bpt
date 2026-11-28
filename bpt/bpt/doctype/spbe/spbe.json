@@ -1,0 +1,90 @@
+{
+ "actions": [],
+ "autoname": "field:kode",
+ "creation": "2026-11-14 20:00:00.000000",
+ "description": "SPBE (stasiun pengisian bulk elpiji) yang datanya dikirim PC SPBE ke cloud. Diatur tim kami.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "kode",
+  "nama_spbe",
+  "mor",
+  "kota",
+  "plant_floor"
+ ],
+ "fields": [
+  {
+   "fieldname": "kode",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Kode",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "nama_spbe",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Nama SPBE",
+   "reqd": 1
+  },
+  {
+   "fieldname": "mor",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "MOR",
+   "options": "\nMOR 1\nMOR 2\nMOR 3\nMOR 4\nMOR 5\nMOR 6\nMOR 7\nMOR 8",
+   "reqd": 1
+  },
+  {
+   "fieldname": "kota",
+   "fieldtype": "Data",
+   "label": "Kota"
+  },
+  {
+   "description": "Lokasi SPBE (Plant Floor jenis SPBE). Pemilik dan operatornya membaca data gerbang ini.",
+   "fieldname": "plant_floor",
+   "fieldtype": "Link",
+   "label": "SPBE (lokasi)",
+   "link_filters": "[[\"Plant Floor\",\"bpt_jenis\",\"=\",\"SPBE\"]]",
+   "options": "Plant Floor",
+   "unique": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-24 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "SPBE",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 0,
+   "export": 0,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina MOR"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "nama_spbe",
+ "track_changes": 0
+}

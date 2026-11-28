@@ -673,6 +673,28 @@ export function mount(host, opts = {}) {
       // p.92), APAR at red triangle signs: 4 in the workshop, welding, annealing, office (§9.3 p.82), one 70 kg APAB
       for (const x of [-8.0, -3.9]) { const p = P0(x, -25.35); box(.14, 4.05, .14, mat.green, p.x, 0, p.z, g); }
       board(g, TEX.bpt, 4, 1.2, B(-5.95, -25.37, 3.4), 0, mat.green);
+      { // the BPT's name banner on the tall back wall, as on Sumedang's twin: name, then the Pertamina and PERTA logos
+        const cv = Object.assign(document.createElement('canvas'), {width: 2048, height: 256}), c = cv.getContext('2d');
+        const t = Object.assign(new THREE.CanvasTexture(cv), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
+        const logos = ['pertamina-logo.png', 'perta-logo.png'].map(f => Object.assign(new Image(), {src: ASSET + f}));
+        const draw = () => {
+          c.fillStyle = '#ffffff'; c.fillRect(0, 0, 2048, 256);
+          const gr = c.createLinearGradient(0, 0, 2048, 0); gr.addColorStop(0, '#e5262b'); gr.addColorStop(1, '#0455b5');
+          c.fillStyle = gr; c.fillRect(0, 232, 2048, 24);
+          let x = 1990;                                  // logos right-aligned: [Pertamina] [PERTA]
+          for (const [im, h] of [[logos[1], 128], [logos[0], 92]]) {
+            if (!im.complete || !im.naturalWidth) continue;
+            const w = im.naturalWidth * h / im.naturalHeight; x -= w; c.drawImage(im, x, 116 - h / 2, w, h); x -= 56;
+          }
+          const nama = PLANT.name.toUpperCase();
+          c.fillStyle = '#0455b5'; c.textBaseline = 'middle';
+          let fs = 120; do c.font = `800 ${fs}px Inter, Arial`; while (c.measureText(nama).width > x - 110 && --fs > 50);
+          c.fillText(nama, 64, 120); t.needsUpdate = true;
+        };
+        logos.forEach(im => im.onload = draw); draw();
+        const s = new THREE.Mesh(new THREE.PlaneGeometry(17, 2.125), new THREE.MeshBasicMaterial({map: t}));
+        s.position.copy(B(0, 24.83, 4.2)); g.add(s);
+      }
       for (const y of [-20.58, -19.5, -18.42]) { const p = B(-18.72, y, -.14); box(.06, 2.45, .1, mat.frame, p.x, p.y, p.z, g); }   // feet of the safety board
       board(g, TEX.safety, 2.21, 1.82, B(-18.75, -19.5, 1.4), -Math.PI / 2);
       const apar = (x, y, yaw) => {                  // APAR DCP on the floor, its triangle sign on a post above it, facing into the room

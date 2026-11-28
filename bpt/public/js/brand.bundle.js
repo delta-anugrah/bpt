@@ -48,25 +48,6 @@ frappe.utils.get_desktop_icon = function (label, variant) {
 		return `/${url}?v=${frappe.boot.bpt_ikon_versi}`;
 	return get_desktop_icon.call(this, label, variant);
 };
-// Desktop icons not built yet (Data Kendaraan, Abel 2026-11-09): greyed with a "Segera Hadir" badge and not clickable
-// (bpt_theme.bundle.css, keyed on the same labels). They have no route, so the search bar and the sidebar's Workspaces
-// menu, which read frappe.boot.desktop_icons too, leave them out.
-const SEGERA = ["Vehicle Data"];
-document.documentElement.style.setProperty("--bpt-segera", JSON.stringify(__("Coming Soon")));
-const tanpaSegera = (fn) =>
-	function (...a) {
-		const asli = frappe.boot.desktop_icons;
-		frappe.boot.desktop_icons = (asli || []).filter((i) => !SEGERA.includes(i.label));
-		try {
-			return fn.apply(this, a);
-		} finally {
-			frappe.boot.desktop_icons = asli;
-		}
-	};
-if (frappe.search?.utils?.get_desktop_icons)
-	frappe.search.utils.get_desktop_icons = tanpaSegera(frappe.search.utils.get_desktop_icons);
-const SH = frappe.ui.SidebarHeader?.prototype;
-if (SH?.fetch_related_icons) SH.fetch_related_icons = tanpaSegera(SH.fetch_related_icons);
 
 // A Tree view (Gudang) or a page picks the first sidebar that lists it, so Stock → Gudang jumped to the BPT sidebar.
 // Keep the current sidebar when it lists the route too, as Frappe already does for lists and forms.
@@ -81,6 +62,15 @@ frappe.ui.Sidebar.prototype.set_sidebar_for_page = function () {
 // SPBE's for an SPBE-only owner or operator.
 const set_workspace_sidebar = frappe.ui.Sidebar.prototype.set_workspace_sidebar;
 frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
+	// Frappe reads route[1] for a one-part route (a Page), finds no sidebar and falls to the page's module: Data
+	// Kendaraan opened from Workspaces kept the BPT sidebar (Abel 2026-11-16). Use a sidebar that lists the page.
+	const route = frappe.get_route();
+	const punya = route.length == 1 ? this.get_workspace_sidebars(route[0]) : [];
+	if (punya.length) {
+		if (!punya.includes(this.sidebar_title)) this.setup(punya[0]);
+		this.set_active_workspace_item();
+		return;
+	}
 	const hasil = set_workspace_sidebar.apply(this, a);
 	const ada = frappe.boot.workspace_sidebar_item || {};
 	const ganti = ["BPT", "Laporan", "SPBE"].find((s) => ada[s.toLowerCase()]);

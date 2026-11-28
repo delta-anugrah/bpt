@@ -3,7 +3,7 @@
 # - its own project, MariaDB, Redis, volumes and network: nothing is shared with AutoERP;
 # - only 127.0.0.1:8090 open; the host's nginx + certbot face the internet (Cloudflare Full (strict));
 # - a memory cap on every container and a high oom_score_adj, so when RAM runs out bpt dies, not production.
-#   The always-on caps add up to about 1.3 GB; raise them (to 1.3 GB at most) only after the RAM test in deploy/droplet/README.md.
+#   The always-on caps add up to about 1.9 GB (mariadb raised 400m -> 600m on 2026-11-18, Abel: the seed was killed at 400m; queue 140m -> 500m on 2026-11-20, Uji Model's job was killed at 140m); raise them further only after the RAM test in deploy/droplet/README.md.
 name: bpt
 
 x-logging: &logging
@@ -64,18 +64,21 @@ services:
     <<: *backend
     environment:
       <<: *backend-env
-      GUNICORN_WORKERS: "1"
+      # BPT_GUNICORN_WORKERS / BPT_CPU_BACKEND / BPT_MEM_BACKEND (the compose .env): a bigger server than the shared
+      # droplet raises them; one worker is one Python process, i.e. one core (load test 2026-11-19, README.md)
+      GUNICORN_WORKERS: "${BPT_GUNICORN_WORKERS:-1}"
       GUNICORN_THREADS: "4"
       GUNICORN_TIMEOUT: "120"
     # 450m: at 300m it sat at the cap in the 2026-10-23 load test (Surat Jalan PDF 32 s); the server had 1.37 GB left.
-    mem_limit: 450m
-    cpus: 1.0
+    mem_limit: ${BPT_MEM_BACKEND:-450m}
+    cpus: ${BPT_CPU_BACKEND:-1.0}
 
   # One worker for every queue: a demo has few jobs.
   queue:
     <<: *backend
     command: bench worker --queue short,default,long
-    mem_limit: 140m
+    # 500m: at 140m Uji Model's job (Claude and OpenRouter calls in threads, 2026-11-20) was killed out of memory
+    mem_limit: ${BPT_MEM_QUEUE:-500m}
 
   # stok.tutup_kemarin closes each day's stock at night.
   scheduler:
@@ -128,7 +131,7 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --character-set-client-handshake=FALSE
       - --skip-name-resolve
-      - --innodb-buffer-pool-size=128M
+      - --innodb-buffer-pool-size=${BPT_INNODB_BUFFER:-128M}
       - --performance-schema=OFF
       - --max-connections=60
     environment:
@@ -141,9 +144,9 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
-    # 400m: a 30-day seed (refresh-demo.sh) took 7 days' worth to 268-289 MB.
-    mem_limit: 400m
-    cpus: 1.0
+    # 400m (a 30-day seed took 7 days' worth to 268-289 MB) was killed by the reseed's bulk inserts on 2026-11-18: 600m.
+    mem_limit: ${BPT_MEM_MARIADB:-600m}
+    cpus: ${BPT_CPU_MARIADB:-1.0}
 
   redis-cache:
     image: redis:6.2-alpine

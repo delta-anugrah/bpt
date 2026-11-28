@@ -9,6 +9,7 @@ data, ...} for frappe-charts.
 import frappe
 from frappe.utils import add_days, formatdate, getdate, nowdate
 
+from bpt import akses, ingatan
 from bpt.api import bpt_terlihat
 from bpt.rbs import CAT_MIN, LANGKAH_AFKIR
 
@@ -21,20 +22,40 @@ BIRU, HIJAU, MERAH, ABU = "#0455b5", "#22c55e", "#ef4444", "#94a3b8"
 
 @frappe.whitelist(methods=["GET"])
 def hari_terakhir(plant_floor=None) -> dict:
+	"""Dasbor Proses' and Rekap Harian's default range, behind either one's Setelan Akses switch (the Asisten reads
+	`hari_akhir` itself)."""
+	if not akses._lolos("rekap"):
+		akses.wajib("dasbor")
+	return hari_akhir(plant_floor)
+
+
+def hari_akhir(plant_floor=None) -> dict:
 	"""The 7 days ending on the latest day with retests at the user's BPTs (the sample data stops on its seed day)."""
 	pfs = [p for p in bpt_terlihat() if not plant_floor or p == plant_floor]
-	akhir = pfs and frappe.db.sql("select max(tanggal) from `tabRetest Tabung` where plant_floor in %s", [pfs])[0][0]
+	return ingatan.ingat("hari_terakhir", pfs, lambda: _hari_terakhir(pfs))
+
+
+def _hari_terakhir(pfs) -> dict:
+	# max per BPT, then the max of those: MariaDB answers each BPT's from the (plant_floor, tanggal) index ("index for
+	# group-by"); one max over `plant_floor in (...)` read every row of every BPT (0.27 s at 34 BPTs, 2026-11-19)
+	akhir = pfs and frappe.db.sql(
+		"select max(m) from (select max(tanggal) m from `tabRetest Tabung` where plant_floor in %s group by plant_floor) t",
+		[pfs],
+	)[0][0]
 	akhir = getdate(akhir or nowdate())
 	return {"from_date": str(add_days(akhir, -6)), "to_date": str(akhir)}
 
 
-def lingkup(filters) -> tuple:
-	"""(from, to, BPTs) of a report or dashboard run: hari_terakhir by default, the user's BPTs narrowed to the filter's."""
+def lingkup(filters, pfs=None) -> tuple:
+	"""(from, to, BPTs) of a report or dashboard run: hari_terakhir by default, the user's BPTs narrowed to the filter's.
+	`pfs`: those BPTs, when the caller already has them (they key its cache)."""
 	f = frappe._dict(filters or {})
+	if pfs is None:
+		pfs = [p for p in bpt_terlihat() if not f.plant_floor or p == f.plant_floor]
 	if not f.from_date or not f.to_date:
-		d = hari_terakhir(f.plant_floor)
+		d = _hari_terakhir(pfs)
 		f.from_date, f.to_date = f.from_date or d["from_date"], f.to_date or d["to_date"]
-	return getdate(f.from_date), getdate(f.to_date), [p for p in bpt_terlihat() if not f.plant_floor or p == f.plant_floor]
+	return getdate(f.from_date), getdate(f.to_date), pfs
 
 
 def _ember(kolom, batas) -> str:
@@ -42,10 +63,22 @@ def _ember(kolom, batas) -> str:
 	return "case " + " ".join(f"when {kolom} {t} then {i}" for i, (_, t) in enumerate(batas) if t) + f" else {len(batas) - 1} end"
 
 
+# per (day, BPT): the cards' and charts' sums, then the two histograms' buckets; one scan of the range (four before
+# 2026-11-19: per day, per BPT and each histogram). Day and BPT totals are added up in Python from these rows.
+_JUMLAH = ("n", "lulus", "afkir", "gas", "bergas", "bocor", "blast", "r1", "sebelum", "cat", "dicat", *ALASAN)
+
+
 @frappe.whitelist(methods=["GET"])
 def data(from_date=None, to_date=None, plant_floor=None) -> dict:
-	"""Cards and charts for the range (default: hari_terakhir) at the user's BPTs (all of them, or `plant_floor`)."""
-	dari, sampai, pfs = lingkup({"from_date": from_date, "to_date": to_date, "plant_floor": plant_floor})
+	"""Cards and charts for the range (default: hari_terakhir) at the user's BPTs (all of them, or `plant_floor`).
+	Cached per BPT list and dates (bpt/ingatan.py): every user with the same BPTs shares one answer for a minute."""
+	akses.wajib("dasbor")
+	pfs = [p for p in bpt_terlihat() if not plant_floor or p == plant_floor]
+	return ingatan.ingat("dasbor", [pfs, from_date, to_date], lambda: _data(pfs, from_date, to_date))
+
+
+def _data(pfs, from_date, to_date) -> dict:
+	dari, sampai, pfs = lingkup({"from_date": from_date, "to_date": to_date}, pfs)
 	c = frappe._dict(dari=dari, sampai=sampai, hari=[], bpt=[], gas=[0] * len(GAS), cat=[0] * len(CAT))
 	if pfs:
 		v = {"pfs": pfs, "dari": dari, "sampai": sampai}
@@ -56,16 +89,25 @@ def data(from_date=None, to_date=None, plant_floor=None) -> dict:
 		kolom = f"""count(*) n, sum(status = 'Lulus') lulus, sum(status = 'Afkir') afkir, sum(gas_dibuang) gas,
 			sum(gas_dibuang > 0) bergas, sum(alasan_afkir = 'Bocor') bocor, sum(not {lewat} and ifnull(kelas, '') != 'R1') blast,
 			sum(not {lewat} and kelas = 'R1') r1, sum({lewat}) sebelum, sum(tebal_cat) cat, sum(tebal_cat > 0) dicat, """ + ", ".join(f"sum(alasan_afkir = '{a}') `{a}`" for a in ALASAN)
-		c.hari = frappe.db.sql(f"select tanggal, {kolom} from `tabRetest Tabung` where {w} group by tanggal order by tanggal", v, as_dict=True)
-		c.bpt = frappe.db.sql(f"select plant_floor, {kolom} from `tabRetest Tabung` where {w} group by plant_floor", v, as_dict=True)
+		ember = "".join(f", sum(({_ember('gas_dibuang', GAS)}) = {i}) g{i}" for i in range(len(GAS)))
+		ember += "".join(f", sum(tebal_cat > 0 and ({_ember('tebal_cat', CAT)}) = {i}) c{i}" for i in range(len(CAT)))
+		baris = frappe.db.sql(f"select tanggal, plant_floor, {kolom}{ember} from `tabRetest Tabung` where {w} group by tanggal, plant_floor", v, as_dict=True)
+		hari, bpt = {}, {}
+		for r in baris:
+			for kelompok, k, ikut in ((hari, r.tanggal, "tanggal"), (bpt, r.plant_floor, "plant_floor")):
+				t = kelompok.setdefault(k, frappe._dict({ikut: k, **dict.fromkeys(_JUMLAH, 0)}))
+				for j in _JUMLAH:
+					t[j] += float(r[j] or 0)
+			for i in range(len(GAS)):
+				c.gas[i] += int(r[f"g{i}"] or 0)
+			for i in range(len(CAT)):
+				c.cat[i] += int(r[f"c{i}"] or 0)
+		c.hari = [hari[k] for k in sorted(hari)]
+		c.bpt = list(bpt.values())
 		kode = dict(frappe.get_all("Plant Floor", filters={"name": ("in", pfs)}, fields=["name", "bpt_kode"], as_list=True))
 		for b in c.bpt:
 			b.kode = kode.get(b.plant_floor) or b.plant_floor
 		c.bpt.sort(key=lambda b: pfs.index(b.plant_floor))  # oldest BPT first, as everywhere else
-		for i, n in frappe.db.sql(f"select {_ember('gas_dibuang', GAS)} e, count(*) from `tabRetest Tabung` where {w} group by e", v):
-			c.gas[int(i)] = n
-		for i, n in frappe.db.sql(f"select {_ember('tebal_cat', CAT)} e, count(*) from `tabRetest Tabung` where {w} and tebal_cat > 0 group by e", v):
-			c.cat[int(i)] = n
 	t = frappe._dict({k: sum(float(h[k] or 0) for h in c.hari) for k in ("n", "gas", "bergas", "bocor", "blast", "cat", "dicat")})
 	kartu = [
 		{"label": "Gas dibuang", "value": f"{_angka(t.gas, 1)} kg", "indicator": "Blue"},

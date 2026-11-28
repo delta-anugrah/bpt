@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import formatdate, get_datetime, now_datetime
 
-from bpt import alokasi, peran
+from bpt import akses, alokasi, ingatan, peran
 
 LANES = ("OK", "T1", "T2", "T3", "T4", "AFKIR")
 
@@ -40,9 +40,34 @@ def _hari(pf: str):
 	return day, rows, kpis
 
 
+def _hari_singgah(pf: str):
+	"""_hari, cached until the BPT's next change (utils.publish raises its version) or a minute (bpt/ingatan.py): the map
+	read it for every BPT on every refetch (68 queries for Pertamina), the twin on each of its users' refetches. Only
+	for screens; the seed and the checks read _hari itself."""
+	return ingatan.ingat("hari", [pf, ingatan.versi(pf)], lambda: _hari(pf))
+
+
+def _per_stasiun(pf: str, day) -> dict:
+	"""Cylinders per station number at `pf` on `day` (the trail's steps), cached like _hari_singgah: it joins Jejak
+	Proses Tabung, the largest table."""
+
+	def hitung():
+		return {
+			int(k): v
+			for k, v in frappe.db.sql(
+				"""select j.langkah, count(*) from `tabJejak Proses Tabung` j join `tabRetest Tabung` r on j.parent = r.name
+				where j.parenttype = 'Retest Tabung' and r.plant_floor = %s and r.tanggal = %s group by j.langkah""",
+				(pf, day),
+			)
+		}
+
+	return ingatan.ingat("per_stasiun", [pf, day, ingatan.versi(pf)], hitung)
+
+
 @frappe.whitelist(methods=["GET"])
 def peta() -> dict:
 	"""The Pertamina map in BPT Live: the BPTs this user may read, where they are, and their latest day."""
+	akses.wajib("bpt_live")
 	frappe.has_permission("Retest Tabung", "read", throw=True)
 	sites = frappe.get_list(
 		"Plant Floor",
@@ -57,7 +82,7 @@ def peta() -> dict:
 	) if sites else set()
 	out = []
 	for p in sites:
-		day, _, kpis = _hari(p.name)
+		day, _, kpis = _hari_singgah(p.name)
 		out.append(
 			{
 				"name": p.name,
@@ -83,6 +108,13 @@ def peta() -> dict:
 
 @frappe.whitelist(methods=["GET"])
 def twin_snapshot(plant_floor: str | None = None) -> dict:
+	"""BPT Live's snapshot, behind its Setelan Akses switch. Status Stasiun and the Asisten read `snapshot` itself:
+	their own switches decide them."""
+	akses.wajib("bpt_live")
+	return snapshot(plant_floor)
+
+
+def snapshot(plant_floor: str | None = None) -> dict:
 	"""Everything BPT Live shows from the records: the plant, its stations (§7 order) and the latest day's totals.
 
 	The moving cylinders are the twin's own simulation; nothing here describes them."""
@@ -107,14 +139,8 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 		],
 		order_by="bpt_stasiun asc",
 	)
-	day, rows, totals = _hari(pf)
-	per_station = dict(
-		frappe.db.sql(
-			"""select j.langkah, count(*) from `tabJejak Proses Tabung` j join `tabRetest Tabung` r on j.parent = r.name
-			where j.parenttype = 'Retest Tabung' and r.plant_floor = %s and r.tanggal = %s group by j.langkah""",
-			(pf, day),
-		)
-	)
+	day, rows, totals = _hari_singgah(pf)
+	per_station = _per_stasiun(pf, day)
 	lanes = {lane: sum(r.n for r in rows if r.jalur_pas == lane) for lane in LANES}
 	recent_fields = ["name", "tabung", "waktu_baca", "berat_aktual", "jumlah_plat", "jalur_pas", "status", "alasan_afkir"]
 	buka_ws = peran.boleh("Workstation")
@@ -152,7 +178,7 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 			"lanes": lanes,
 			"operators": sum(s.bpt_jumlah_operator or 0 for s in stations) + (plant.bpt_operator_keliling or 0),
 		},
-		"per_station": {int(k): v for k, v in per_station.items()},
+		"per_station": per_station,
 		"recent": frappe.get_all(
 			"Retest Tabung", filters={"plant_floor": pf, "tanggal": day}, fields=recent_fields, order_by="waktu_baca desc", limit=6
 		),
@@ -164,7 +190,7 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 			limit=4,
 		),
 		# station 12's camera (bpt/kamera.py): the newest panoramas; the private file URL opens only for who may read
-		# the retest
+		# the retest. No confidence: who read a cylinder (nexio, Claude, the team) is internal (bpt/baca_manual.py)
 		"kamera": frappe.get_all(
 			"Retest Tabung",
 			filters={"plant_floor": pf, "foto_kamera": ["is", "set"]},
@@ -175,7 +201,6 @@ def twin_snapshot(plant_floor: str | None = None) -> dict:
 				"kamera_status",
 				"kamera_no_seri",
 				"kamera_produksi",
-				"kamera_yakin",
 				"kamera_cocok",
 				"foto_kamera",
 			],

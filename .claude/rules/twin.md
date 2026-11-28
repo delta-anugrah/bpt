@@ -10,6 +10,8 @@ paths:
   - "tools/port_twin*.py"
   - "tools/bpt_live_14.html"
   - "tools/bpt_live_cym.html"
+  - "tools/bpt_live_ujb.html"
+  - "tools/spanduk.py"
   - "tools/twintest.*"
   - "tools/petatest.*"
   - "tools/probe*.mjs"
@@ -21,12 +23,15 @@ paths:
 # The twin (BPT Live)
 
 To change the twin, follow the `/port-twin` skill. A hook (`.claude/hooks/guard_generated.py`) refuses hand edits
-to `twin.js`, `twin14.js` and `twin_cym.js`.
+to `twin.js`, `twin14.js`, `twin_cym.js` and `twin_ujb.js`.
 
 `twin.js` is generated. `python3 tools/port_twin.py` ports the standalone demo into it, adding the Shadow DOM, data mode
 (from `twin_snapshot`), escaping, a per-BPT sim `seed`, `onPeta` (three wheel notches past the zoom-out limit) and,
 in data mode, a name board and truck side boards (`papanTruk`, over `truck_board_pso.png`) drawn with the BPT's own name
-and area (`board_bpt.png` and the truck board are painted for SMD). The twin's textures are copied into `public/images/`; copy them again when the standalone's change.
+and area (`board_bpt.png` and the truck board are painted for SMD). `port_twin.py`, `port_twin_ujb.py` and
+`port_twin_cym.py` also hang Sumedang's long name banner (twin14's `signTexture`: name, Pertamina and PERTA logos) on
+the inner face of the tall back wall (Ujung Berung: the long east wall the camera faces), from `tools/spanduk.py` (Abel 2026-11-18). `twin.js` got it by applying that substitution to the output (the
+standalone was not on Abel's Mac); the next real port reproduces it. The twin's textures are copied into `public/images/`; copy them again when the standalone's change.
 Make changes in the standalone and re-port; a hand edit to `twin.js` is lost on the next port.
 
 The ports' paths are fixed to the original Mac: `port_twin.py` reads `~/Desktop/MotionClone/bpt-live/index.html`, and
@@ -146,14 +151,20 @@ its registered BPT's level, a registered glass dot gets the colour in its centre
 inside a MOR a legend sits bottom-left (only when one of its BPTs has a level). Map only, not in the twin (Samuel).
 
 **Kamera Stasiun 12** (Abel 2026-11-15, demo; `bpt/kamera.py`). `api.twin_snapshot` sends `kamera`, the BPT's 6
-newest retests with a `foto_kamera` (Mesin Demo's retests carry a borrowed one, `kamera.pinjam_foto`). `bpt_live.bundle.js`
-`kartuKamera` draws a card at the bottom centre of the controller's shadow root (`twin.js` is generated): the newest
-panorama (a click shows it at the screen's width), "No. Seri (AI Kamera)", OK/NG, keyakinan, thumbnails and "Buka
-retest". Values go through `textContent`; the image URL only from the snapshot (a private File Frappe serves to who may
-read the retest; File lists are scoped by `kamera.kondisi_file`). Hidden without a photo, kept folded or open across
-refreshes, redrawn on every snapshot refetch, removed on the way back to the map; a map copy never carries it. Not on the
-on-prem copy until photo replication exists. No browser test covers it yet.
-**Live updates.** `utils.publish` sends `bpt_twin` to the Plant Floor's doc room after the commit, and the bundle
+newest retests with a `foto_kamera` (Retest Demo's retests carry a borrowed one, `kamera.pinjam_foto`), without
+`kamera_yakin`; a read held by the second reader (`bpt/baca_manual.py`, `kamera.md`) has a blank `kamera_status`. `bpt_live.bundle.js` `kartuKamera` draws a card at the bottom centre of the
+controller's shadow root (`twin.js` is generated): the newest panorama (the whole turn fitted to the card's width, a click shows it at the screen's width, hint "Klik untuk memperbesar"; Abel 2026-11-16),
+"No. Seri (Kamera)", OK/NG, "Produksi: …", thumbnails and "Buka retest" (no confidence, Abel 2026-11-17; a held
+read shows "Membaca…" and a grey "…" chip) (the Cocok/Tidak cocok line was dropped for
+the demo, Abel 2026-11-16: the cylinder isn't identified before station 12 yet, `docs/question.md` #1; `kamera_cocok`
+is still stored).
+Values go through `textContent`; the image URL only from the snapshot (a private File Frappe serves to who may read the
+retest; File lists are scoped by `kamera.kondisi_file`). Hidden without a photo, kept folded or open across refreshes,
+redrawn on every snapshot refetch, removed on the way back to the map; a map copy never carries it. Not on the on-prem
+copy until photo replication exists. No browser test covers it yet (checked by hand, 2026-11-15).
+
+**Live updates.** `utils.publish` first raises the BPT's cache version (`ingatan.naikkan`, after the commit, so the
+refetch reads fresh `api._hari_singgah`/`_per_stasiun` figures, not the cached ones: `bpt/ingatan.py`), then sends `bpt_twin` to the Plant Floor's doc room after the commit, and the bundle
 refetches `twin_snapshot` (or `peta` on the map). The bundle joins every visible BPT's room once, and again on every
 socket.io `connect`: a reconnect gets a new socket with no rooms while Frappe's `open_docs` still skips
 `doc_subscribe`, so it deletes its rooms from `open_docs` first and refetches what changed meanwhile. socket.io never
@@ -163,11 +174,11 @@ refresh (Abel 2026-11-06).
 Joining goes through a queue, one `doc_subscribe` per 1.1 s (Frappe drops one within 1 s of the last), the open BPT
 first (`dulukan`): with 32 BPTs a fixed order reached the open one after up to 70 s, and on the demo its twin never
 counted up meanwhile (Abel 2026-11-10). A dropped call is sent again on the next tick; `open_docs` holds only rooms
-really joined. On the map every BPT's event refetches `peta`, at most once per 3 s (Mesin Demo's Semua sends ~2 events
+really joined. On the map every BPT's event refetches `peta`, at most once per 3 s (Retest Demo's Semua sends ~2 events
 a second, which a debounce would chase or never fire on). The open BPT rides in the URL (`?plant_floor=`, set by
 `masuk`, removed by `keMap`), so a refresh lands on it again instead of the map. A map copy has no room: its twin
 follows its template's (`maya`, `sumberAktif`), refetching the template's snapshot and scaling it with `salin` as on
-entry, so a copy counts up too (Abel 2026-11-10 tried Mesin Demo on PT RAKKA ABADI JAYA, a copy of Sumedang).
+entry, so a copy counts up too (Abel 2026-11-10 tried the demo switch, then named Mesin Demo, on PT RAKKA ABADI JAYA, a copy of Sumedang).
 
 Desk caches page scripts (`bpt_live.js`) in the browser's localStorage until `bench clear-cache`, and a hard reload
 doesn't clear them. Bundles are hashed and reload fresh. So hooks other code depends on go in a bundle, never in the

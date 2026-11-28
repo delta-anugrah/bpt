@@ -24,7 +24,7 @@ Note the method or route and the message:
 | "Modul ini tidak dipakai di BPT." | `blokir.tolak` |
 | "Tidak diizinkan untuk BPT Anda." | `peran.saring` |
 | "Akun Anda belum diberi BPT. Hubungi admin." | `peran.saring`: the user has a scoped role but no scope |
-| "API token tidak diizinkan di BPT." | `replikasi.auth.saring_token`: an API key, OAuth bearer or Basic header from anyone but Administrator / System Manager (in tunggal only: on the cloud and the copy theirs are refused too). Nothing to allow-list; use a cookie session. Two exceptions: the replication user (role `Replikasi BPT`) may call `replikasi.sumber.METODE` by token in mode sumber, and a machine account (role `Mesin BPT`) `mesin.METODE` (`bpt.mesin.kirim`) by its own token in tunggal or sumber; nothing else (`.claude/rules/replikasi.md`). A `Frappe-Authorization-Source` header other than `User` gets "Modul ini tidak dipakai di BPT." from `blokir.tolak` |
+| "API token tidak diizinkan di BPT." | `replikasi.auth.saring_token`: an API key, OAuth bearer or Basic header from anyone but Administrator / System Manager (in tunggal only: on the cloud and the copy theirs are refused too). Nothing to allow-list; use a cookie session. Two exceptions: the replication user (role `Replikasi BPT`) may call `replikasi.sumber.METODE` by token in mode sumber, and a PC account (role `PC BPT` or `Gate SPBE`) its role's `perangkat.METODE_PERAN` methods by its own token in tunggal or sumber (on the cloud only with the device gate secret); nothing else (`.claude/rules/replikasi.md`). A `Frappe-Authorization-Source` header other than `User` gets "Modul ini tidak dipakai di BPT." from `blokir.tolak` |
 | "not found" on a route | `blokir.bundle.js` or a Page the role doesn't have |
 
 ## 2. Pick the list
@@ -37,7 +37,8 @@ Note the method or route and the message:
 | a method under a blocked doctype, page or report that a kept screen calls | `bpt/blokir.py` | `METODE_BOLEH` |
 | an `erpnext.*` method a BPT screen calls, for the scoped roles | `bpt/peran.py` | `ERPNEXT_BOLEH` |
 | a whole sidebar (workspace) | `bpt/blokir.py` | `SIDEBAR_TETAP` |
-| read on a doctype or report for a role | `bpt/setup.py` | `BACA_PRO` (owners and operators, both packages), `BACA` and `LAPORAN` (Paket Max), `BACA_PERTAMINA`; our own DocTypes, reports and pages carry their roles in their JSON |
+| a role that must stay visible in Permission Manager and the User form, or a new bpt role | `bpt/blokir.py` | `PERAN_TETAP` (every other role nobody holds besides Administrator and System Managers gets the inactive Domain on migrate; `_check` asserts bpt's role constants are in it) |
+| read on a doctype or report for a role | `bpt/setup.py`, `bpt/akses.py` | `BACA` and `LAPORAN` (Paket Max) in setup.py; for the seven `akses.ATUR` roles `akses.DASAR` and the feature tables (`DOCTYPE_FITUR`, `HALAMAN_FITUR`, `LAPORAN_FITUR`, `IKON_FITUR`), which `akses.terapkan` writes over the JSON roles on every migrate |
 
 The two gates are separate: an `erpnext.*` method that lives under a blocked module (say
 `…pricing_rule.apply_pricing_rule`) needs `METODE_BOLEH` for everyone and also `ERPNEXT_BOLEH` for the scoped roles

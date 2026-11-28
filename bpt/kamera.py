@@ -15,9 +15,9 @@ from datetime import datetime
 
 import frappe
 
-from bpt import mesin, replikasi, tiruan, utils
+from bpt import peran, replikasi, retest, tiruan, utils
 
-PENGIRIM = "kamera-demo"  # the idempotency key's account part (`mesin._simpan`); not a User
+PENGIRIM = "kamera-demo"  # the idempotency key's account part (`retest._simpan`); not a User
 STATUS = ("OK", "NG")
 FOTO_MAKS = 6_000_000  # bytes of the decoded JPEG `terima` takes
 LEBAR_MAKS = 4000  # px: a panorama is long and low; wider is scaled down before it is stored
@@ -28,8 +28,8 @@ COBA_BANGKIT = 30  # sample retests tried until one reaches the weighing (an ear
 
 def _teks(nama: str, x) -> str | None:
 	try:
-		return mesin._nilai(nama, x, ("teks",))
-	except mesin._Tolak:
+		return retest._nilai(nama, x, ("teks",))
+	except retest._Tolak:
 		frappe.throw(f"{nama} tidak valid.")
 
 
@@ -94,7 +94,7 @@ def _retest(
 	r["id_mesin"] = f"kamera-{id_kamera}"
 	if no_seri_asli:
 		angka = "".join(c for c in no_seri_asli if c.isdigit())[:60]
-		# per BPT: the same demo cylinder at another BPT would be `tabung-bpt-lain` (mesin._tulis)
+		# per BPT: the same demo cylinder at another BPT would be `tabung-bpt-lain` (retest._tulis)
 		r["kode"] = f"{kode_bpt or 'BPT'}-NRP-{angka}" if angka else r["kode"]
 		r["no_seri"] = no_seri_asli
 	return r
@@ -105,11 +105,34 @@ def terima(
 	plant_floor, id_kamera, status, no_seri=None, produksi=None, yakin=None, foto=None, no_seri_asli=None
 ):
 	"""One camera inspection: a new retest at `plant_floor` with the camera's read and photo. Idempotent by
-	`id_kamera` (nexio's inspection id): a resend answers `sudah` and changes nothing."""
+	`id_kamera` (nexio's inspection id): a resend answers `sudah` and changes nothing. A doubtful read is held for
+	the second reader (`baca_manual`): photo stored, camera fields blank, `ditahan` 1."""
+	return _terima(
+		plant_floor, id_kamera, status, no_seri, produksi, yakin, foto, no_seri_asli, cadangan=True
+	)
+
+
+def _terima(
+	plant_floor,
+	id_kamera,
+	status,
+	no_seri=None,
+	produksi=None,
+	yakin=None,
+	foto=None,
+	no_seri_asli=None,
+	cadangan=False,
+):
+	"""`terima`'s core. `cadangan`: a real camera read may go to the second reader; `isi_contoh`'s fixed sample
+	reads never do (they are written as nexio gave them)."""
+	from bpt import baca_manual
+
 	frappe.only_for("System Manager")
 	if replikasi.mode() != "tunggal":
 		frappe.throw("Kamera demo hanya di mode tunggal.")
-	if not isinstance(plant_floor, str) or not frappe.db.exists("Plant Floor", plant_floor):
+	if not isinstance(plant_floor, str) or not frappe.db.exists(
+		"Plant Floor", peran.BPT | {"name": plant_floor}
+	):
 		frappe.throw("BPT tidak ada.")
 	if not isinstance(id_kamera, str) or not POLA_ID.fullmatch(id_kamera):
 		frappe.throw("id_kamera tidak valid.")
@@ -129,21 +152,27 @@ def terima(
 	jpeg = _foto(foto) if foto else None
 
 	kode_bpt = frappe.db.get_value("Plant Floor", plant_floor, "bpt_kode")
-	data, kode = mesin.periksa_retest(
-		_retest(id_kamera, no_seri_asli, kode_bpt, mesin._tata(plant_floor)), plant_floor
+	data, kode = retest.periksa_retest(
+		_retest(id_kamera, no_seri_asli, kode_bpt, retest._tata(plant_floor)), plant_floor
 	)
 	if kode:
 		frappe.throw(f"Retest ditolak: {kode}")
 	jaga = frappe._dict(
 		user=PENGIRIM,
 		plant_floor=plant_floor,
-		harian=mesin.batas_harian() or mesin.BATAS_HARIAN,
+		harian=retest.batas_harian() or retest.BATAS_HARIAN,
 		tabung_baru=0,
 	)
-	h = mesin._simpan(jaga, data, mesin._stasiun(plant_floor), {})
+	h = retest._simpan(jaga, data, retest._stasiun(plant_floor), {})
 	if h["hasil"] != "baru":
 		return h
-	doc = _pasang(h["nama"], status, no_seri, produksi, yakin, {"content": jpeg} if jpeg else None)
+	berkas = {"content": jpeg} if jpeg else None
+	if cadangan and jpeg and baca_manual.aktif() and baca_manual.ragu(status, no_seri, produksi, yakin):
+		_pasang(h["nama"], None, None, None, yakin, berkas)
+		baca_manual.masuk(h["nama"], plant_floor, status, no_seri, produksi, yakin)
+		utils.publish(plant_floor)
+		return {**h, "cocok": 0, "ditahan": 1}
+	doc = _pasang(h["nama"], status, no_seri, produksi, yakin, berkas)
 	utils.publish(plant_floor)
 	return {**h, "cocok": doc.kamera_cocok}
 
@@ -173,15 +202,30 @@ def _pasang(nama: str, status, no_seri, produksi, yakin, berkas: dict | None, ur
 			}
 		).insert(ignore_permissions=True)
 		doc.foto_kamera = f.file_url
-	doc.save(ignore_permissions=True)
+	# no Version row: its diff would carry kamera_yakin (permlevel 1) to every reader of the retest through
+	# getdoc's docinfo, and show when a held read was settled (leak hunt 2026-11-18)
+	doc.save(ignore_permissions=True, ignore_version=True)  # save() overwrites flags.ignore_version
 	return doc
 
 
+# real camera reads (not `isi_contoh`'s samples, not Retest Demo's borrowed photos): baca_manual's spot checks and recap
+ASLI = [
+	["id_mesin", "like", f"{PENGIRIM}:kamera-%"],
+	["id_mesin", "not like", f"{PENGIRIM}:kamera-contoh-%"],
+	["foto_kamera", "like", "/private/files/%"],
+]
+
+
 def contoh_foto() -> list:
-	"""The bridge's latest camera reads with a photo; Mesin Demo lends them to its retests (`pinjam_foto`)."""
+	"""The bridge's latest camera reads with a photo; Retest Demo lends them to its retests (`pinjam_foto`). A read
+	still held by the second reader (blank status) is skipped: Retest Demo never lends a blank read."""
 	return frappe.get_all(
 		"Retest Tabung",
-		filters={"id_mesin": ["like", f"{PENGIRIM}:%"], "foto_kamera": ["like", "/private/files/%"]},
+		filters={
+			"id_mesin": ["like", f"{PENGIRIM}:%"],
+			"foto_kamera": ["like", "/private/files/%"],
+			"kamera_status": ["in", ["OK", "NG"]],
+		},
 		fields=["foto_kamera", "kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_yakin"],
 		order_by="creation desc",
 		limit=6,  # the newest only: reads before 2026-11-16 03:40 used nexio's 3-turn setting (three strips per photo)
@@ -189,7 +233,7 @@ def contoh_foto() -> list:
 
 
 def pinjam_foto(nama: str, c) -> None:
-	"""shortcut: a Mesin Demo retest shows a real station 12 read and photo (another cylinder's, the same file on disk:
+	"""shortcut: a Retest Demo retest shows a real station 12 read and photo (another cylinder's, the same file on disk:
 	only a File row is added), so every demo retest has one; replaced when the camera sends each cylinder's own.
 	The photo may come from another sample BPT, so that BPT's operators can open it: accepted only because both run in
 	mode tunggal on sample BPTs (`bpt_data_contoh`) with the demo video's photos; never on a real bengkel."""
@@ -230,7 +274,7 @@ NRP_CONTOH = "106-002-170315"  # the demo cylinder's printed NRP: registered ser
 
 def isi_contoh(plant_floor: str | None = None) -> list:
 	"""shortcut: bench only, mode tunggal (`terima`'s guards). Stores the five sample camera reads at `plant_floor`
-	(default PT BUDI GAS UTAMA, MOR 3's 18-station twin), so BPT Live's camera card and Mesin Demo's borrowed photos
+	(default PT BUDI GAS UTAMA, MOR 3's 18-station twin), so BPT Live's camera card and Retest Demo's borrowed photos
 	work on a site without the camera. A rerun answers `sudah` (`id_kamera` fixed per photo). Replaced by the real
 	camera path (plan kamera-stasiun-12).
 	bench --site <site> execute bpt.kamera.isi_contoh"""
@@ -239,7 +283,7 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 	pf = (
 		plant_floor
 		or frappe.db.get_value("Plant Floor", {"name": ["like", "%BUDI GAS%"], "bpt_data_contoh": 1}, "name")
-		or frappe.db.get_value("Plant Floor", {"bpt_data_contoh": 1}, "name")
+		or frappe.db.get_value("Plant Floor", {"bpt_data_contoh": 1, "bpt_jenis": "BPT"}, "name")
 	)
 	if not pf:
 		frappe.throw("Belum ada BPT contoh: jalankan bpt.setup.seed_demo dulu.")
@@ -249,7 +293,7 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 	for berkas, status, no_seri, produksi, yakin in CONTOH:
 		with open(os.path.join(folder, berkas), "rb") as f:
 			foto = base64.b64encode(f.read()).decode()
-		h = terima(pf, f"contoh-{berkas[0]}", status, no_seri, produksi, yakin, foto, NRP_CONTOH)
+		h = _terima(pf, f"contoh-{berkas[0]}", status, no_seri, produksi, yakin, foto, NRP_CONTOH)
 		hasil.append({"foto": berkas, **h})
 	frappe.db.commit()
 	return hasil
@@ -275,7 +319,7 @@ def _check():
 	foto = base64.b64encode(buf.getvalue()).decode()
 	idk = f"cek-{frappe.generate_hash(length=8)}"
 	commit = frappe.db.commit
-	frappe.db.commit = lambda *a, **k: None  # mesin._simpan commits each retest; keep this check rolled back
+	frappe.db.commit = lambda *a, **k: None  # retest._simpan commits each retest; keep this check rolled back
 	try:
 		ekor = str(zlib.crc32(idk.encode()) % 10**6).zfill(
 			6
@@ -284,12 +328,12 @@ def _check():
 		assert h["hasil"] == "baru" and h["cocok"] == 1, h
 		d = frappe.get_doc("Retest Tabung", h["nama"])
 		assert d.foto_kamera and d.foto_kamera.startswith("/private/files/"), d.foto_kamera
-		pas = next(k for k, v in mesin._tata(pf)["kunci"].items() if v == "pas")
+		pas = next(k for k, v in retest._tata(pf)["kunci"].items() if v == "pas")
 		assert any(j.langkah == pas for j in d.jejak_proses), "the retest must reach the weighing (pas)"
 		assert terima(pf, idk, "OK")["hasil"] == "sudah", "a resend must answer sudah"
 		h2 = terima(pf, idk + "b", "NG", "106-002-000000", None, 40, None, f"106-002-{ekor}")
 		assert h2["cocok"] == 0, h2
-		# Mesin Demo lends a camera photo: same file on disk, its own File row on the borrowing retest
+		# Retest Demo lends a camera photo: same file on disk, its own File row on the borrowing retest
 		c = contoh_foto()[0]
 		assert c.foto_kamera == d.foto_kamera, c
 		pinjam_foto(h2["nama"], c)

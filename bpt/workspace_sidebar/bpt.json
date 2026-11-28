@@ -114,30 +114,6 @@
    "filters": "[[\"Plant Floor\", \"bpt_jenis\", \"=\", \"BPT\"]]"
   },
   {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "briefcase",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Perusahaan (Paket)",
-   "link_to": "Company",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "cpu",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Mesin Demo",
-   "link_to": "Mesin Demo",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link"
-  },
-  {
    "child": 0,
    "collapsible": 1,
    "icon": "stock",
@@ -244,7 +220,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-17 12:00:00.000000",
+ "modified": "2026-11-19 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "BPT",

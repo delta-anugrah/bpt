@@ -6,7 +6,7 @@
 #                           (filled in with PT Sumedang Indah / SMD, Abel 2026-11-06), and the accounts of each role
 #                           (tools/tanya.sh: typed passwords), then sets bpt up the way the demo runs it, in Docker: the
 #                           image of deploy/Containerfile, built from this repo (uncommitted changes included), run with
-#                           the demo's deploy/droplet/docker-compose.yml, with the sample data (DATA CONTOH), 30-60 min.
+#                           the demo's deploy/droplet/docker-compose.yml (plus tools/compose.lokal.yml), with the sample data (DATA CONTOH), 30-60 min.
 #                           A run that stopped continues (only the accounts are asked again); once done it says so.
 #   tools/lokal.sh up       starts the containers of a set-up stack; without one it says to run make setup first.
 #   tools/lokal.sh akun     the account questions again on a set-up stack: new accounts or new passwords.
@@ -15,9 +15,14 @@
 #   tools/lokal.sh api-keys lists those keys: set (last 4 characters) or empty.
 #   tools/lokal.sh down     stops the containers; the data stays in the Docker volumes.
 #   tools/lokal.sh update   after a git pull: rebuilds the image from this repo and migrates; the data stays.
+#   tools/lokal.sh reseed   after an update that changed station layouts (setup.TATA): wipes the sample BPTs'
+#                           records and stations and seeds DAYS days (default 7, ~20 min) on the new layouts with
+#                           deploy/droplet/reseed-layout.sh; accounts, companies, Plant Floors, Alokasi and SPK stay.
+#                           HAPUS_CONTOH=bpt-docker.localhost confirms it.
 #   tools/lokal.sh dev      for coding: the bench (BPT_BENCH, default ../bpt-bench beside this repo): its MariaDB
 #                           container (when the bench has a docker-compose.yml), what an earlier bench start left
-#                           running stopped, then bench start (Ctrl+C stops it). Its output also goes to the bench's
+#                           running stopped, then bench start (Ctrl+C stops it); after a new commit it also migrates
+#                           bpt.localhost once bench start is up (logs/bpt-migrate.log). Its output also goes to the bench's
 #                           logs/bench-start.log (this run only, mode 600, without Werkzeug's debugger PIN), which
 #                           tools/desk_crawl.mjs reads.
 #   tools/lokal.sh sisa     lists what dev would stop (PID, parent, command line); stops nothing.
@@ -53,7 +58,7 @@ GAMBAR=bpt:local
 SITUS=bpt-docker.localhost
 PORT=8090
 URL="http://$SITUS:$PORT"
-COMPOSE=(docker compose -p bpt-local --project-directory "$LOKAL" -f deploy/droplet/docker-compose.yml)
+COMPOSE=(docker compose -p bpt-local --project-directory "$LOKAL" -f deploy/droplet/docker-compose.yml -f tools/compose.lokal.yml)
 
 gagal() { echo "gagal: $*" >&2; exit 1; }
 langkah() { printf '\n== %s\n' "$*"; }
@@ -197,7 +202,7 @@ PY
 	fi
 	# seed_demo names its companies' roots in Indonesian ("Semua Departemen"); a wizard in English made "All
 	# Departments" and the seed fails half way, so check before going on.
-	py <<'PY' || gagal "ulang dari nol: make down, docker compose -p bpt-local --project-directory .local -f deploy/droplet/docker-compose.yml down -v, hapus .local/, lalu make setup (README.md)."
+	py <<'PY' || gagal "ulang dari nol: make down, docker compose -p bpt-local --project-directory .local -f deploy/droplet/docker-compose.yml -f tools/compose.lokal.yml down -v, hapus .local/, lalu make setup (README.md)."
 import os
 import sys
 import frappe
@@ -382,9 +387,13 @@ akun() {
 # The site_config keys that hold a third-party API key (Abel 2026-11-06). Kept in the site's own site_config.json in
 # the sites volume, not .local/.env: the app reads it through frappe.conf, which Frappe caches for 60 s per process,
 # so a new key takes effect within a minute without a restart. Add a row here for the next one.
-KUNCI_API=(anthropic_api_key elevenlabs_api_key)
+KUNCI_API=(anthropic_api_key elevenlabs_api_key bpt_kamera_kunci bpt_openrouter_kunci bpt_telegram_token bpt_telegram_grup)
 KUNCI_API_KET=("Asisten BPT (Claude). Workspace key from platform.claude.com, scope Workspace, not Organization"
-	"Suara Asisten (ElevenLabs). Key from elevenlabs.io Developers > API Keys: Text to Speech only, with a credit limit")
+	"Suara Asisten (ElevenLabs). Key from elevenlabs.io Developers > API Keys: Text to Speech only, with a credit limit"
+	"Pembaca kedua kamera (Claude). Kunci terpisah dari Asisten, workspace sendiri dengan batas belanja (bpt/baca_manual.py)"
+	"Pembaca kedua kamera lewat OpenRouter (model berawalan vendor/ di Setelan Kamera). Key dari openrouter.ai dengan batas kredit"
+	"Bot Telegram pembaca kamera. Token dari @BotFather (/newbot)"
+	"ID grup Telegram tim pembaca kamera, angka negatif seperti -1001234567890")
 
 # The Python on stdin, from sites/, with the environment variables named in $@ (`-e NAME` hands over this shell's
 # value, never on a command line). In the running backend when the stack is up (about a second); otherwise a plain
@@ -479,6 +488,19 @@ update() {
 	selesai
 }
 
+# The sample data moved onto new station layouts (deploy/droplet/reseed-layout.sh, as on the demo droplet): accounts,
+# companies, Plant Floors, Alokasi and SPK stay. Run make update first, so the image holds the new layouts.
+reseed() {
+	[ -f "$LOKAL/siap" ] || belum_setup
+	docker_siap
+	local akar
+	akar=$(pwd -P)
+	case "$akar" in *[[:space:]]*) gagal "folder repo berisi spasi: BPT_COMPOSE_ARGS dipisah per spasi." ;; esac
+	HAPUS_CONTOH=${HAPUS_CONTOH:-} ENV_FILE="$akar/$LOKAL/.env" PORT=$PORT \
+		BPT_COMPOSE_ARGS="-p bpt-local --project-directory $akar/$LOKAL -f $akar/deploy/droplet/docker-compose.yml -f $akar/tools/compose.lokal.yml" \
+		deploy/droplet/reseed-layout.sh "${DAYS:-7}"
+}
+
 folder_bench() {
 	local bench=${BPT_BENCH:-}
 	[ -n "$bench" ] || bench="$(cd .. && pwd -P)/bpt-bench"
@@ -520,6 +542,28 @@ sisa() {
 	done
 }
 
+# A git pull changes the code, not the site: new icons, DocTypes and fields reach bpt.localhost only through migrate
+# (Abel 2026-11-19: the Developer icon was missing after a pull). So dev migrates once per new commit of the checkout
+# the bench serves, in the background once bench start is up (migrate needs its Redis). bench watch rebuilds the assets.
+segarkan() {
+	local bench=$1 sha lama tanda
+	tanda="$bench/logs/bpt-migrate-terakhir"
+	sha=$(git -C "$bench/apps/bpt" rev-parse HEAD 2>/dev/null) || return 0
+	lama=$(cat "$tanda" 2>/dev/null || true)
+	[ "$sha" = "$lama" ] && return 0
+	for _ in $(seq 1 90); do
+		curl -fsS -H "Host: bpt.localhost" http://127.0.0.1:8001/api/method/ping 2>/dev/null | grep -q pong && break
+		sleep 2
+	done
+	echo "== Kode bpt berubah sejak migrate terakhir: migrate bpt.localhost (log: logs/bpt-migrate.log)"
+	if (cd "$bench" && bench --site bpt.localhost migrate >logs/bpt-migrate.log 2>&1); then
+		echo "$sha" >"$tanda"
+		echo "== Migrate selesai: muat ulang browser."
+	else
+		echo "== Migrate gagal: lihat $bench/logs/bpt-migrate.log" >&2
+	fi
+}
+
 dev() {
 	local bench sisa
 	bench=$(folder_bench)
@@ -542,6 +586,7 @@ dev() {
 		[ -z "$sisa" ] || kill -9 $sisa 2>/dev/null || true
 	fi
 	echo "bench start di $bench (http://bpt.localhost:8001; Ctrl+C untuk berhenti)"
+	segarkan "$bench" &
 	cd "$bench"
 	# logs/bench-start.log holds this run only (tools/desk_crawl.mjs reads its tracebacks), mode 600, and never
 	# Werkzeug's debugger PIN: with it and network reach to :8001, the dev server's /console runs Python as you
@@ -558,7 +603,8 @@ case "${1:-}" in
 	api-keys) api_keys ;;
 	down) down ;;
 	update) update ;;
+	reseed) reseed ;;
 	dev) dev ;;
 	sisa) sisa ;;
-	*) echo "usage: tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|dev|sisa (or make setup, make up, make akun, make api-key, make api-keys, make down, make update, make dev)" >&2; exit 2 ;;
+	*) echo "usage: tools/lokal.sh setup|up|akun|api-key|api-keys|down|update|reseed|dev|sisa (or make setup, make up, make akun, make api-key, make api-keys, make down, make update, make reseed, make dev)" >&2; exit 2 ;;
 esac

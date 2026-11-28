@@ -230,12 +230,28 @@ def _cek_developer(dev: str) -> None:
 			_tolak(f"{dev} sudah ada tapi bukan akun System Manager aktif. Pakai email lain.")
 
 
-def _normal(developer, pemilik, replikasi_email, token_ke) -> dict:
+def _cek_admin(adm: str) -> bool:
+	"""An existing Admin Pertamina account must already be an enabled one (never promoted or taken over); returns
+	whether it exists. Same rule on both servers."""
+	if not frappe.db.exists("User", adm):
+		return False
+	aktif = frappe.db.get_value("User", adm, ["enabled", "user_type"]) == (1, "System User")
+	if akun.ADMIN not in akun.peran_user(adm) or not aktif:
+		_tolak(f"{adm} sudah ada tapi bukan Admin Pertamina aktif. Pakai email lain.")
+	return True
+
+
+def _normal(developer, pemilik, replikasi_email, token_ke, admin=None) -> dict:
 	"""Validate every input and every existing account it names; read only. Raises ValidationError."""
 	if mode() != "sumber":
 		_tolak("bpt.pasang.cloud hanya untuk site dengan bpt_mode sumber.")
 	dev = _surel(developer, "pasang")
-	baris, dipakai, perusahaan = [], {dev}, set()
+	adm = None
+	if admin:
+		adm = _surel(admin, "pasang")
+		if adm == dev:
+			_tolak("Email developer dan Admin Pertamina harus berbeda.")
+	baris, dipakai, perusahaan = [], {dev, *([adm] if adm else [])}, set()
 	if pemilik is not None and not isinstance(pemilik, (list, tuple)):
 		_tolak("Daftar pemilik harus berupa list.")
 	for r in pemilik or []:
@@ -282,7 +298,7 @@ def _normal(developer, pemilik, replikasi_email, token_ke) -> dict:
 			_tolak(f"Berkas token {repl['token']} sudah ada: tidak ditimpa. Pakai TOKEN_KE lain.")
 		if not os.access(os.path.dirname(repl["token"]), os.W_OK | os.X_OK):
 			_tolak("Folder berkas token tidak ada atau tidak bisa ditulis.")
-	return {"dev": dev, "pemilik": baris, "repl": repl}
+	return {"dev": dev, "pemilik": baris, "repl": repl, "admin": adm, "admin_ada": bool(adm) and _cek_admin(adm)}
 
 
 def _enrol(user: str) -> bool:
@@ -331,6 +347,14 @@ def _rencana(norm: dict, lewati=()) -> list[dict]:
 			rencana.append(baris("izin_pemilik", r["email"], "dibuat", "izin perusahaan dipasang; sandi tidak diberi ulang"))
 		else:
 			rencana.append(baris("pemilik", r["email"], "sudah", r["company"]))
+	if norm["admin"]:
+		if not norm["admin_ada"]:
+			_login_admin()  # refused before anything is written
+		rencana.append(
+			baris("admin_pertamina", norm["admin"], "sudah", "")
+			if norm["admin_ada"]
+			else baris("admin_pertamina", norm["admin"], "dibuat", "Setelan Akses: login cloud Admin Pertamina menyala")
+		)
 	repl = norm["repl"]
 	rencana.append(
 		baris("replikasi", "-", "sudah") if repl["ada"] else baris("replikasi", repl["email"], "dibuat")
@@ -338,9 +362,28 @@ def _rencana(norm: dict, lewati=()) -> list[dict]:
 	return rencana
 
 
-def _rencana_cloud(developer, pemilik=None, replikasi_email=None, token_ke=None, lewati=()) -> list[dict]:
+def _rencana_cloud(
+	developer, pemilik=None, replikasi_email=None, token_ke=None, lewati=(), admin=None
+) -> list[dict]:
 	"""Read-only planner of `cloud`: validates, then lists the steps with what each would do."""
-	return _rencana(_normal(developer, pemilik, replikasi_email, token_ke), lewati)
+	return _rencana(_normal(developer, pemilik, replikasi_email, token_ke, admin), lewati)
+
+
+def _login_admin() -> None:
+	"""Setelan Akses: Admin Pertamina signs in on the cloud by its `login` switch, on by default while on-prem is
+	pending (`akses.bawaan()`, Abel 2026-11-24; off on a cloud with a copy connected). Nothing is switched here: a
+	`login` that is off (a System Manager's choice, or a copy connected) stops the run in the planner, before any
+	write, instead of being turned back on. Read only."""
+	from bpt import akses  # akses imports akun, which pasang imports
+
+	akses.lupa()
+	if akses.ada_salinan():  # the cloud refuses Pertamina's roles whatever is stored (akun._tanpa_login, RISK 1)
+		frappe.throw("Cloud ini sudah tersambung ke on-prem: Admin Pertamina dibuat di on-prem (make setup-onprem).")
+	if not akses.peran_boleh(akun.ADMIN, "login"):
+		frappe.throw(
+			"Login cloud Admin Pertamina dimatikan di Setelan Akses. Nyalakan dulu di Developer > Setelan Akses, "
+			"lalu jalankan ulang."
+		)
 
 
 # --- cloud -----------------------------------------------------------------------------------------------------
@@ -383,12 +426,14 @@ def cloud(
 	sandi_ke: str | None = None,
 	layar: int | None = None,
 	_lewati: tuple = (),
+	admin: str | None = None,
 ) -> dict:
 	"""Bench only: first-time accounts of the cloud (mode sumber). Order: validate, plan, check the secrets'
-	target, fill the change log, Administrator's OTP, the developer, the owners, the replication user. Returns
-	`{"langkah": [{"langkah", "target", "hasil", "catatan"}]}`; secrets go to `Keluaran` only. `_lewati` is for
-	`_check` (steps that commit)."""
-	norm = _normal(developer, pemilik, replikasi_email, token_ke)
+	target, fill the change log, Administrator's OTP, the developer, the owners, the first Admin Pertamina (optional
+	`admin`, ADMIN_EMAIL, like `onprem`; Abel 2026-11-24: only while its Setelan Akses `login` is on, the default
+	while on-prem is pending; `_login_admin` refuses the run in the planner otherwise), the replication user. Returns `{"langkah": [{"langkah", "target", "hasil", "catatan"}]}`;
+	secrets go to `Keluaran` only. `_lewati` is for `_check` (steps that commit)."""
+	norm = _normal(developer, pemilik, replikasi_email, token_ke, admin)
 	rencana = _rencana(norm, _lewati)
 	out = _rahasia(sandi_ke, layar)
 	hasil = {(s["langkah"], s["target"]): s for s in rencana}
@@ -413,6 +458,9 @@ def cloud(
 			peran.atur(nama, r["company"])
 			if not r["ada"]:
 				out.tambah(f"Sandi sementara {nama}", akun.beri_sandi_sementara(nama))
+		if norm["admin"] and hasil[("admin_pertamina", norm["admin"])]["hasil"] == "dibuat":
+			_login_admin()
+			out.tambah(f"Sandi sementara {norm['admin']}", akun.buat_admin(norm["admin"]))
 		repl = norm["repl"]
 		s = hasil[("replikasi", "-" if repl["ada"] else repl["email"])]
 		if s["hasil"] == "dibuat":
@@ -451,12 +499,7 @@ def _normal_onprem(developer, admin, salinan_nanti) -> dict:
 	if dev == adm:
 		_tolak("Email developer dan Admin Pertamina harus berbeda.")
 	_cek_developer(dev)
-	adm_ada = bool(frappe.db.exists("User", adm))
-	if adm_ada:
-		# only an account that already is what the step would make; never promoted or taken over
-		aktif = frappe.db.get_value("User", adm, ["enabled", "user_type"]) == (1, "System User")
-		if akun.ADMIN not in akun.peran_user(adm) or not aktif:
-			_tolak(f"{adm} sudah ada tapi bukan Admin Pertamina aktif. Pakai email lain.")
+	adm_ada = _cek_admin(adm)
 	klien = _klien_ok()
 	if not klien and not salinan_nanti:
 		_tolak(
@@ -631,7 +674,9 @@ def periksa(peran: str, salinan_nanti: int = 0) -> dict:
 		k for k, v in akun.setelan_2fa(target).items() if frappe.db.get_single_value("System Settings", k) != v
 	]
 	cek(not salah, "setelan 2FA terpasang" + (f" (belum: {', '.join(salah)})" if salah else ""))
-	# a converted tunggal site may still hold accounts of the other side and the demo password
+	# a converted tunggal site may still hold accounts of the other side and the demo password. On the cloud
+	# "forbidden" follows Setelan Akses `login` (akun.terlarang): a Pertamina account whose switch is on is the
+	# cloud's own (ADMIN_EMAIL's first Admin Pertamina), one whose switch is off still fails here
 	terlarang = sorted(
 		u for u in frappe.get_all("User", {"enabled": 1}, pluck="name") if akun.user_terlarang(u)
 	)
@@ -768,11 +813,33 @@ def _check_aman(tmp: str) -> None:
 		{"doctype": "User", "email": u, "first_name": "T", "send_welcome_email": 0, "roles": [{"role": akun.SYSMAN}]}
 	).insert(ignore_permissions=True)
 	frappe.db.savepoint("pasang_terlarang")
+	if mode() == "sumber":
+		from bpt import akses
+
+		akses._tulis(akses.BAWAAN_ONPREM)  # once on-prem is installed the cloud refuses Pertamina's roles
 	_tambah_peran_sql(u, "Pertamina" if mode() == "sumber" else modul_peran.PEMILIK)
 	assert akun.user_terlarang(u)
 	teks = _ditolak(lambda: periksa("cloud" if mode() == "sumber" else "onprem", salinan_nanti=1))
 	assert "peran terlarang" in teks, teks  # periksa lists only the first 5 names
+	if mode() == "sumber":
+		# at the defaults (Pertamina's `login` on, on-prem pending) a Pertamina account is the cloud's own (Abel
+		# 2026-11-24)
+		akses._tulis(akses.BAWAAN)
+		# with a copy connected (cloud.localhost's two-site setup has one) Pertamina stays refused whatever is stored
+		# (leak hunt RISK 1); without one it is the cloud's own
+		with replikasi.konfig_uji(bpt_replikasi_klien={"klien@contoh.invalid": {}}):
+			assert akun.user_terlarang(u), "a connected copy left a Pertamina account on the cloud"
+		with replikasi.konfig_uji(bpt_replikasi_klien=None):
+			assert not akun.user_terlarang(u)
+			try:
+				periksa("cloud", salinan_nanti=1)
+			except frappe.ValidationError as e:
+				assert "peran terlarang" not in str(e), str(e)
 	frappe.db.rollback(save_point="pasang_terlarang")
+	if mode() == "sumber":
+		from bpt import akses
+
+		akses.lupa()
 	with replikasi.konfig_uji(bpt_demo_sandi="x"):
 		teks = _ditolak(lambda: periksa("cloud" if mode() == "sumber" else "onprem", salinan_nanti=1))
 		assert "bpt_demo_sandi" in teks, teks
@@ -1061,6 +1128,42 @@ def _check_cloud():
 				cloud(dev, baris_own, _lewati=lewati)
 			finally:
 				sys.stdout = asli_out
+
+			# ADMIN_EMAIL (optional, Abel 2026-11-24): the first Admin Pertamina of the cloud. Its Setelan Akses `login`
+			# is on by default (on-prem pending); one a System Manager switched off stays off and the run stops
+			from bpt import akses
+
+			adm, rahasia_adm = "admin.cek@contoh.invalid", os.path.join(tmp, "rahasia-admin.txt")
+			_ditolak(lambda: cloud(dev, baris_own, admin=dev, sandi_ke=rahasia_adm, _lewati=lewati))
+			_ditolak(lambda: cloud(dev, baris_own, admin=own, sandi_ke=rahasia_adm, _lewati=lewati))
+			# a cloud with a copy connected (cloud.localhost's real config has one) makes no Admin Pertamina: it signs in
+			# on the copy (leak hunt RISK 1)
+			with replikasi.konfig_uji(bpt_replikasi_klien={"klien@contoh.invalid": {}}):
+				teks = _ditolak(lambda: cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati))
+				assert "on-prem" in teks and not ada(adm), teks
+			with replikasi.konfig_uji(bpt_replikasi_klien=None):
+				akses._tulis(akses.BAWAAN_ONPREM)
+				teks = _ditolak(lambda: cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati))
+				assert "Setelan Akses" in teks, teks
+				assert not akses.peran_boleh(akun.ADMIN, "login") and not ada(adm), "a switched-off login was turned on"
+				akses._tulis(akses.BAWAAN)
+				h3 = cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati)
+				s3 = {(s["langkah"], s["target"]): s["hasil"] for s in h3["langkah"]}
+				assert s3[("admin_pertamina", adm)] == "dibuat" and s3[("developer", dev)] == "sudah", s3
+				assert {akun.ADMIN, "Pertamina"} <= akun.peran_user(adm) and not akun.user_terlarang(adm)
+				assert akses.baris() == akses.BAWAAN, "pasang changed the switches"
+				isi3 = open(rahasia_adm).read()
+				pw = isi3.split(f"Sandi sementara {adm}: ")[1].split("\n")[0]
+				assert len(pw) >= 12 and pw not in str(h3), "a secret leaked into the return value"
+				h4 = cloud(dev, baris_own, admin=adm, sandi_ke=rahasia_adm, _lewati=lewati)
+				assert {(s["langkah"], s["target"]): s["hasil"] for s in h4["langkah"]}[("admin_pertamina", adm)] == "sudah"
+				assert open(rahasia_adm).read() == isi3, "a rerun issued the admin a new password"
+				try:
+					periksa("cloud")
+				except frappe.ValidationError as e:
+					assert "peran terlarang" not in str(e), str(e)
+				frappe.delete_doc("User", adm, force=True, ignore_permissions=True)
+			akses._tulis(akses.BAWAAN)
 
 			_check_sandi(dev)
 

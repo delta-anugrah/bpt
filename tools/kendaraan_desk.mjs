@@ -1,0 +1,190 @@
+// Data Kendaraan in real Desk on bpt.localhost:8001 (Phase 4 Task 3; env CRAWL_SITE names another tunggal site). Needs
+// `bench start` (web and socketio) and seed_demo's demo users. bpt.localhost is mode tunggal, where `bpt.spbe.kirim` is refused, so the SPBE data comes from
+// `bench --site bpt.localhost execute bpt.spbe.isi_uji` (run by this script from the bench folder: SPBE-UJI1 in MOR 1,
+// SPBE-UJI3 in MOR 3; their rows stay, rerunning adds visits). Each user signs in like `bench browse` (a session deleted
+// at the end), as peta_desk.mjs does.
+//   Pertamina: its boot has the "Data Kendaraan" desktop icon; /desk/data-kendaraan, picks SPBE-UJI3, a new visit stored meanwhile shows within 5 s without a reload,
+//     then the same visit turned COMPLETED reads "Selesai" within 5 s; company names with `&` and a quote show as text;
+//     the Pengemudi column shows isi_uji's driver (a quote) as text, Durasi in minutes.
+//   mor3: the select lists MOR 3's SPBEs only; bpt.spbe.data for SPBE-UJI1 answers empty lists.
+//   Operator TPM (SPBE User, Task 7 2026-11-24): the icon; the select lists only the gate row linked to its SPBE site
+//     (SPBE-UJI-TPM, linked here when no gate row is), its visits show; bpt.spbe.data for SPBE-UJI3 answers empty lists.
+//   Pemilik MBD (a BPT-only owner): no Data Kendaraan icon, /desk/data-kendaraan shows "not found".
+//   cloud.localhost as Administrator (extra 9 of Task 3): /desk/bengkel, "Tambah PC SPBE" opens the dialog with the SPBE
+//     field; a bengkel row's "Tambah PC" with jenis SPBE shows it too. Nothing is created (the dialog is closed).
+// Fails on any dialog, JS error or HTTP 4xx/5xx (but the owner's). Stills to out/kendaraan_*.jpg. Last line
+// `kendaraan_desk: lulus`.
+import {chromium} from 'playwright-core';
+import {execFileSync} from 'child_process';
+import {mkdirSync} from 'fs';
+
+const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', OUT = new URL('out/', import.meta.url).pathname;
+const SITE = process.env.CRAWL_SITE || 'bpt.localhost';  // a mode tunggal site with seed_demo's users
+const py = (site, code) => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(site)}, sites_path=".")\nfrappe.connect()\n${code}`],
+  {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
+const login = (site, user) => py(site, `from frappe.auth import CookieManager, LoginManager
+frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
+frappe.flags.bpt_sesi_bench = True  # the bench's own session: no OTP on the cloud (replikasi/akun.py)
+frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
+const isi = kwargs => JSON.parse(execFileSync('bench', ['--site', SITE, 'execute', 'bpt.spbe.isi_uji', '--kwargs', JSON.stringify(kwargs)],
+  {cwd: BENCH}).toString().trim().split('\n').pop());
+const exe = process.env.BPT_CHROME || undefined;
+mkdirSync(OUT, {recursive: true});
+// BPT_HOST_IP (opt-in): *.localhost resolved to that address (tools.md), Host headers and cookies unchanged
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal',
+  ...(process.env.BPT_HOST_IP ? ['--host-resolver-rules=MAP *.localhost ' + process.env.BPT_HOST_IP] : [])]});
+const fails = [], check = (ok, what) => { if (!ok) fails.push(what); }, sids = [];
+
+// every dialog Frappe would show is recorded
+const JAGA = `(() => { if (window.__dialog) return; window.__dialog = [];
+  for (const n of ['msgprint', 'throw']) { const o = frappe[n]; frappe[n] = function (...a) { window.__dialog.push(String(a[0]?.message || a[0] || '')); return o.apply(this, a); }; } })()`;
+
+async function open(site, user, path, {izin4xx = false} = {}) {
+  const sid = login(site, user);
+  sids.push([site, sid]);
+  const ctx = await browser.newContext({viewport: {width: 1440, height: 900}});
+  const page = await ctx.newPage();
+  // a loaded dev machine can take over 30 s for a cold /app: KENDARAAN_NAV_MS raises the navigation timeout
+  page.setDefaultNavigationTimeout(Number(process.env.KENDARAAN_NAV_MS) || 30000);
+  page.errs = [];
+  page.on('pageerror', e => page.errs.push('js: ' + e.message));
+  page.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource|Unauthorized|403|404/.test(m.text()) && page.errs.push('console: ' + m.text()));
+  page.on('response', r => r.status() >= 400 && !(izin4xx && r.status() < 500) && !/socket\.io/.test(r.url()) && page.errs.push(`http ${r.status()} ${r.url()}`));
+  const base = `http://${site}:8001`;
+  await page.goto(`${base}/app?sid=${sid}`);
+  await page.goto(base + path);
+  await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe?.boot, null, {timeout: 30000});
+  await page.evaluate(JAGA);
+  return page;
+}
+const tutup = async (page, siapa) => {
+  const dialog = await page.evaluate(() => window.__dialog || []);
+  check(!dialog.length, `${siapa}: a dialog: ${dialog.join(' | ').slice(0, 200)}`);
+  check(!page.errs.length, `${siapa}: ${page.errs.join(' | ').slice(0, 400)}`);
+  await page.context().close();
+};
+const opsi = page => page.$$eval('.bpt-kendaraan .pilih-spbe option', o => o.map(x => x.value));
+const baris = page => page.$$eval('.bpt-kendaraan .kunjungan tr', rs => rs.slice(1).map(r => [...r.cells].map(c => c.textContent)));
+
+try {
+  isi({kode: 'SPBE-UJI1', mor: 'MOR 1'});
+  isi({kode: 'SPBE-UJI3', mor: 'MOR 3'});
+
+  // Pertamina: live per SPBE
+  let page = await open(SITE, 'pertamina@contoh.test', '/desk/data-kendaraan');
+  await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
+  const semua = await opsi(page);
+  check(semua.includes('SPBE-UJI1') && semua.includes('SPBE-UJI3'), 'Pertamina lists both test SPBEs: ' + semua);
+  // Frappe shows an icon only when a sidebar carries the icon's own label (DesktopIcon.is_permitted): "Vehicle Data" never showed
+  check(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan')), 'Pertamina has no Data Kendaraan icon');
+  await page.selectOption('.bpt-kendaraan .pilih-spbe', 'SPBE-UJI3');
+  await page.waitForFunction(() => document.querySelectorAll('.bpt-kendaraan .kunjungan tr').length > 1, null, {timeout: 10000})
+    .catch(() => fails.push('SPBE-UJI3 shows no visit'));
+  const pt = (await baris(page))[0]?.[1];
+  check(pt === "PT Uji & Angkut 'Gas'", 'the company name shows as text: ' + pt);
+  // the driver's name (2026-11-17) in its own column, as text; the duration beside Keluar
+  const kepala = await page.$$eval('.bpt-kendaraan .kunjungan tr:first-child th', t => t.map(x => x.textContent));
+  check(kepala[2] === 'Pengemudi' && kepala[4] === 'Status' && kepala[7] === 'Durasi', 'the visit columns: ' + kepala);
+  const supir = (await baris(page))[0]?.[2];
+  check(supir === "Ujang Ma'ruf", "the driver's name shows as text: " + supir);
+  check(/menit$/.test((await baris(page))[0]?.[7] || ''), 'no duration: ' + (await baris(page))[0]?.[7]);
+  await page.evaluate(() => (window.__tanda = 1));
+  await page.waitForTimeout(2500);  // the doc room is joined (doc_subscribe retried every 1.1 s)
+  const baru = isi({kode: 'SPBE-UJI3', mor: 'MOR 3'}).pelat[0];
+  const lihat = (plat, status) => page.waitForFunction(([p, s]) => [...document.querySelectorAll('.bpt-kendaraan .kunjungan tr')]
+    .some(r => r.cells[0]?.textContent === p && (!s || r.cells[4]?.textContent === s)), [plat, status], {timeout: 5000}).then(() => true, () => false);
+  check(await lihat(baru), `the new visit ${baru} did not show within 5 s (socketio running?)`);
+  check(await page.evaluate(() => window.__tanda === 1), 'the page reloaded');
+  await page.screenshot({path: OUT + 'kendaraan_pertamina.jpg', type: 'jpeg', quality: 85});
+  isi({kode: 'SPBE-UJI3', mor: 'MOR 3', perbarui: 1});
+  check(await lihat(baru, 'Selesai'), `${baru} did not turn Selesai within 5 s`);
+  check(await page.evaluate(() => window.__tanda === 1), 'the page reloaded');
+  await page.screenshot({path: OUT + 'kendaraan_selesai.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'Pertamina');
+
+  // mor3: its MOR only, another MOR's SPBE answers empty lists
+  page = await open(SITE, 'mor3@contoh.test', '/desk/data-kendaraan');
+  await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
+  const mor = await opsi(page);
+  check(mor.includes('SPBE-UJI3') && !mor.includes('SPBE-UJI1'), 'mor3 lists MOR 3 only: ' + mor);
+  check(await page.$$eval('.bpt-kendaraan .pilih-spbe option', o => o.every(x => x.textContent.endsWith('(MOR 3)'))), 'mor3 sees another MOR');
+  const lain = await page.evaluate(() => frappe.call({method: 'bpt.spbe.data', type: 'GET', args: {spbe: 'SPBE-UJI1'}}).then(r => r.message));
+  check(lain && !lain.kunjungan.length && !lain.kendaraan.length, 'mor3 reads SPBE-UJI1: ' + JSON.stringify(lain).slice(0, 200));
+  await page.screenshot({path: OUT + 'kendaraan_mor3.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'mor3');
+
+  // an SPBE's operator: its own SPBE only (the gate row linked to its SPBE site)
+  isi({kode: 'SPBE-UJI-TPM', mor: 'MOR 3'});
+  const milik = py(SITE, `frappe.set_user("Administrator"); pf = "PT Tampomas Elpiji"
+k = frappe.db.get_value("SPBE", {"plant_floor": pf})
+if not k:
+    d = frappe.get_doc("SPBE", "SPBE-UJI-TPM"); d.plant_floor = pf; d.save(ignore_permissions=True); frappe.db.commit(); k = d.name
+print(k)`);
+  page = await open(SITE, 'operator@tampomas.test', '/desk/data-kendaraan');
+  await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
+  check(JSON.stringify(await opsi(page)) === JSON.stringify([milik]), `operator TPM lists only ${milik}: ` + await opsi(page));
+  check(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan')), 'operator TPM has no Data Kendaraan icon');
+  if (milik === 'SPBE-UJI-TPM')
+    await page.waitForFunction(() => document.querySelectorAll('.bpt-kendaraan .kunjungan tr').length > 1, null, {timeout: 10000})
+      .catch(() => fails.push('operator TPM sees no visit of its SPBE'));
+  const asing = await page.evaluate(() => frappe.call({method: 'bpt.spbe.data', type: 'GET', args: {spbe: 'SPBE-UJI3'}}).then(r => r.message));
+  check(asing && !asing.kunjungan.length && !asing.kendaraan.length && asing.pilih === null, 'operator TPM reads SPBE-UJI3: ' + JSON.stringify(asing).slice(0, 200));
+  await page.screenshot({path: OUT + 'kendaraan_operator_tpm.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'operator TPM');
+
+  // a BPT-only owner: no icon, the page is not found
+  page = await open(SITE, 'pemilik@mebidangro.test', '/desk', {izin4xx: true});
+  check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan'))), 'the owner has the Data Kendaraan icon');
+  await page.goto(`http://${SITE}:8001/desk/data-kendaraan`);
+  await page.waitForTimeout(3000);
+  const teks = await page.evaluate(() => document.querySelector('.page-container:not([style*="display: none"]) .page-content, .page-container:not([style*="display: none"])')?.innerText || '');
+  check(/not found|tidak ditemukan|tidak bisa menemukan/i.test(teks) && !(await page.$('.bpt-kendaraan')), 'the owner opened Data Kendaraan: ' + teks.slice(0, 120));
+  await page.screenshot({path: OUT + 'kendaraan_pemilik.jpg', type: 'jpeg', quality: 85});
+  page.errs = page.errs.filter(e => !e.startsWith('http 4'));
+  await page.context().close();
+
+  // cloud: the Bengkel page's PC SPBE section and dialog (extra 9)
+  page = await open('cloud.localhost', 'Administrator', '/desk/bengkel');
+  await page.waitForSelector('[data-tab="spbe"]', {timeout: 30000});
+  await page.click('[data-tab="spbe"]');  // Bengkel and SPBE are tabs since 2026-11-23
+  await page.waitForSelector('.bagian [data-a="pcspbe"]', {timeout: 30000});
+  await page.click('.bagian [data-a="pcspbe"]');
+  const dlg = '.modal.show [data-fieldname="lokasi"]';
+  await page.waitForSelector(dlg, {timeout: 10000}).catch(() => fails.push('Tambah PC SPBE: no SPBE field'));
+  check(await page.isVisible(dlg), 'Tambah PC SPBE: the SPBE field is hidden');
+  await page.screenshot({path: OUT + 'kendaraan_bengkel_spbe.jpg', type: 'jpeg', quality: 85});
+  const tutupDialog = async () => {  // its own secondary button (Batal), as a user closes it
+    await page.click('.modal.show .btn-modal-secondary');
+    await page.waitForSelector('.modal.show', {state: 'detached', timeout: 5000}).catch(() => {});
+    await page.waitForTimeout(500);
+  };
+  await tutupDialog();
+  // Daftar SPBE (Task 7): its SPBE (lokasi) pick; closed, nothing registered
+  await page.click('.bagian [data-a="spbebaru"]');
+  await page.waitForSelector('.modal.show [data-fieldname="plant_floor"] select', {timeout: 10000})
+    .catch(() => fails.push('Daftar SPBE: no SPBE (lokasi) field'));
+  await page.screenshot({path: OUT + 'kendaraan_daftar_spbe.jpg', type: 'jpeg', quality: 85});
+  await page.click('.modal.show .btn-modal-close');  // this dialog has no Batal
+  await page.waitForSelector('.modal.show', {state: 'detached', timeout: 5000}).catch(() => {});
+  await page.waitForTimeout(500);
+  await page.click('[data-tab="bengkel"]');
+  await page.waitForTimeout(300);
+  const pc = await page.$('[data-a="pc"]');
+  if (pc) {
+    await pc.click();
+    await page.waitForSelector('.modal.show [data-fieldname="jenis"] select', {timeout: 10000});
+    check(!(await page.isVisible(dlg)), 'Tambah PC (BPT): the SPBE field shows');
+    await page.selectOption('.modal.show [data-fieldname="jenis"] select', 'SPBE');
+    await page.waitForTimeout(500);
+    check(await page.isVisible(dlg), 'Tambah PC with jenis SPBE: no SPBE field');
+    await page.screenshot({path: OUT + 'kendaraan_bengkel_pc.jpg', type: 'jpeg', quality: 85});
+    await tutupDialog();
+  } else console.log('cloud.localhost has no bengkel row: only the PC SPBE button was checked');
+  await tutup(page, 'cloud Administrator');
+} finally {
+  await browser.close();
+  for (const [site, sid] of sids)
+    py(site, `from frappe.sessions import delete_session\ndelete_session(${JSON.stringify(sid)}, reason="kendaraan_desk.mjs")\nfrappe.db.commit(); print("ok")`);
+}
+console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'kendaraan_desk: lulus');
+process.exitCode = fails.length ? 1 : 0;

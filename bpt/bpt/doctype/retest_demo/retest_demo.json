@@ -1,0 +1,128 @@
+{
+ "actions": [],
+ "creation": "2026-11-09 16:15:00.000000",
+ "description": "Retest contoh untuk demo: mengisi retest ke BPT data contoh, lalu mati otomatis.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "aktif",
+  "semua",
+  "plant_floor",
+  "per_menit",
+  "durasi",
+  "durasi_menit",
+  "status_section",
+  "sampai",
+  "terkirim",
+  "terakhir",
+  "seri",
+  "berikut"
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "description": "Nyalakan saat demo, matikan setelah selesai. Mati sendiri setelah durasi di bawah.",
+   "fieldname": "aktif",
+   "fieldtype": "Check",
+   "label": "Aktif"
+  },
+  {
+   "default": "1",
+   "description": "Semua BPT data contoh ikut, masing-masing 6 retest per menit (1 tiap 10 detik). Hilangkan centang untuk satu BPT saja yang lebih cepat.",
+   "fieldname": "semua",
+   "fieldtype": "Check",
+   "label": "Semua BPT contoh"
+  },
+  {
+   "depends_on": "eval:!doc.semua",
+   "description": "Hanya BPT data contoh yang aktif.",
+   "fieldname": "plant_floor",
+   "fieldtype": "Link",
+   "label": "BPT",
+   "mandatory_depends_on": "eval:doc.aktif && !doc.semua",
+   "options": "Plant Floor"
+  },
+  {
+   "default": "20",
+   "depends_on": "eval:!doc.semua",
+   "description": "1 sampai 60. Dikirim satu per satu, tersebar sepanjang menit.",
+   "fieldname": "per_menit",
+   "fieldtype": "Int",
+   "label": "Retest per menit"
+  },
+  {
+   "default": "60 menit",
+   "description": "Mati sendiri setelah durasi ini, walau lupa dimatikan.",
+   "fieldname": "durasi",
+   "fieldtype": "Select",
+   "label": "Nyala selama",
+   "options": "\n30 menit\n60 menit\n120 menit\n180 menit\nCustom"
+  },
+  {
+   "depends_on": "eval:doc.durasi == \"Custom\"",
+   "description": "10 sampai 720 menit.",
+   "fieldname": "durasi_menit",
+   "fieldtype": "Int",
+   "label": "Durasi custom (menit)",
+   "mandatory_depends_on": "eval:doc.durasi == \"Custom\""
+  },
+  {
+   "fieldname": "status_section",
+   "fieldtype": "Section Break",
+   "label": "Status"
+  },
+  {
+   "fieldname": "sampai",
+   "fieldtype": "Datetime",
+   "label": "Berjalan sampai",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "terkirim",
+   "fieldtype": "Int",
+   "label": "Retest terkirim sejak dinyalakan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "terakhir",
+   "fieldtype": "Datetime",
+   "label": "Kiriman terakhir",
+   "read_only": 1
+  },
+  {
+   "fieldname": "seri",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Seri",
+   "read_only": 1
+  },
+  {
+   "fieldname": "berikut",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Nomor berikut",
+   "read_only": 1
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-18 12:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Retest Demo",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

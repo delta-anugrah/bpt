@@ -16,12 +16,18 @@ import {mkdirSync, writeFileSync, readFileSync, rmSync, statSync} from 'fs';
 import crypto from 'node:crypto';
 
 const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', SITE_NAME = process.env.CRAWL_SITE || 'bpt.localhost',
-  SITE = `http://${SITE_NAME}:8001`, OUT = new URL('out/', import.meta.url).pathname;
+  SITE = `http://${SITE_NAME}:${process.env.CRAWL_PORT || 8001}`, OUT = new URL('out/', import.meta.url).pathname;
 const LOG = BENCH + '/logs/bench-start.log';
 const USERS = process.argv.slice(2).length ? process.argv.slice(2) : ['Administrator', 'pertamina@contoh.test', 'mor3@contoh.test',
   'pemilik@sumedang.test', 'operator@sumedang.test', 'pemilik@mebidangro.test', 'operator@mebidangro.test'];
-const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(SITE_NAME)}, sites_path=".")\nfrappe.connect()\n${code}`],
-  {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
+// BPT_DOCKER=1: the local Docker stack (make up, CRAWL_SITE=bpt-docker.localhost CRAWL_PORT=8090): its backend runs the
+// Python; no bench log there, so only Error Log rows count on the server's side (`docker compose -p bpt-local logs backend`)
+const DOCKER = process.env.BPT_DOCKER;
+const [PY, PRE] = DOCKER
+  ? ['docker', ['compose', '-p', 'bpt-local', 'exec', '-T', '-w', '/home/frappe/frappe-bench/sites', 'backend', '/home/frappe/frappe-bench/env/bin/python']]
+  : [BENCH + '/env/bin/python', []];
+const py = code => execFileSync(PY, [...PRE, '-c', `import frappe\nfrappe.init(site=${JSON.stringify(SITE_NAME)}, sites_path=".")\nfrappe.connect()\n${code}`],
+  {cwd: DOCKER ? undefined : BENCH + '/sites'}).toString().trim().split('\n').pop();
 const login = user => py(`from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
 frappe.flags.bpt_sesi_bench = True  # the bench's own session: no user needs an OTP for it on a copy or a cloud (replikasi/akun.py)
@@ -29,8 +35,11 @@ frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit()
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 mkdirSync(OUT, {recursive: true});
 
-const start = py('print(frappe.utils.now())'), logFrom = statSync(LOG).size;
-const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu']});
+const start = py('print(frappe.utils.now())'), logFrom = DOCKER ? 0 : statSync(LOG).size;
+// BPT_HOST_IP (opt-in): *.localhost resolved to that address (e.g. the LAN IP while another stack holds
+// 127.0.0.1:8001), Host headers and cookies stay on the .localhost names
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu',
+  ...(process.env.BPT_HOST_IP ? ['--host-resolver-rules=MAP *.localhost ' + process.env.BPT_HOST_IP] : [])]});
 const found = [], sids = [];
 const RAHASIA = process.env.CRAWL_RAHASIA_FILE ? JSON.parse(readFileSync(process.env.CRAWL_RAHASIA_FILE, 'utf8')) : {};
 if (process.env.CRAWL_RAHASIA_FILE) rmSync(process.env.CRAWL_RAHASIA_FILE);  // read once; the shell removes it again
@@ -243,7 +252,7 @@ try {
 // the server's side: tracebacks in the bench log and new Error Log rows during the run
 // logFrom is a byte offset (statSync), so cut the bytes before decoding: a string slice moves by one per multi-byte
 // character before it and can skip the run's first tracebacks
-const log = readFileSync(LOG).subarray(logFrom).toString('utf8').split('\n');
+const log = DOCKER ? [] : readFileSync(LOG).subarray(logFrom).toString('utf8').split('\n');
 for (const [i, l] of log.entries()) if (/Traceback/.test(l)) {
   const end = (log.slice(i + 1, i + 80).find(x => /\|\s*(\w+\.)*\w*(Error|Exception)\b/.test(x)) || l).replace(/^.*?\|\s*/, '');
   if (!/^frappe\.exceptions\.PermissionError/.test(end)) found.push({user: '-', screen: 'server log', kind: 'traceback', detail: plain(end)});  // 403s: already an http finding

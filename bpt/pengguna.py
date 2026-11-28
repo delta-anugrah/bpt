@@ -4,7 +4,7 @@ BPT for an operator) and the password on the first tab; the roles checklist and 
 
 The fields (`bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`; `bpt_mor` already existed) are permlevel 1, so only a
 System Manager writes them; `sebelum` checks that again. Nothing happens outside mode tunggal: the cloud and the copy
-manage accounts on their Pengguna screens. Paket Max, Mesin BPT and Admin Pertamina are never chosen here."""
+manage accounts on their Pengguna screens. Paket Max, PC BPT and Admin Pertamina are never chosen here."""
 
 import frappe
 
@@ -30,6 +30,17 @@ def _aktif(doc) -> bool:
 	)
 
 
+def _boleh_sandi(doc) -> bool:
+	"""Whether this save may set the user's password from the Peran BPT section: mode tunggal and a System Manager,
+	never Guest, and Administrator only by Administrator."""
+	return (
+		mode() == "tunggal"
+		and doc.name != "Guest"
+		and (doc.name != "Administrator" or frappe.session.user == "Administrator")
+		and "System Manager" in frappe.get_roles()
+	)
+
+
 def isi(doc, method=None):
 	"""doc_events User `onload`: the form shows the user's real role and scope, whatever wrote them."""
 	if not _aktif(doc):
@@ -50,22 +61,25 @@ def sebelum(doc, method=None):
 	sandi, ulang = doc.get("bpt_sandi"), doc.get("bpt_sandi_ulang")
 	doc.bpt_sandi = doc.bpt_sandi_ulang = None
 	pilih = doc.get("bpt_peran")
+	if sandi or ulang:
+		# a typed password is set or refused, never dropped: Administrator's was dropped while the save said
+		# "Disimpan" (demo 2026-11-19). Administrator's own password only by Administrator.
+		if not _boleh_sandi(doc):
+			frappe.throw("Kata sandi akun ini tidak bisa diganti dari form ini.")
+		if sandi != ulang:
+			frappe.throw("Konfirmasi kata sandi tidak sama.")
+		doc.new_password = sandi
 	if not _aktif(doc):
 		return
-	if (sandi or ulang) and sandi != ulang:
-		frappe.throw("Konfirmasi kata sandi tidak sama.")
-	if sandi:
-		doc.new_password = sandi
 	# only a choice made now: a stored value gone stale (scope moved by User Permissions, a script) must not come
 	# back on a list toggle or an add_roles save (leak hunt 2026-11-09)
 	if not pilih or not any(doc.has_value_changed(f) for f in DIPILIH):
 		return
 	doc.flags.bpt_pengguna = True
-	from bpt import mesin
 	from bpt.replikasi import akun
 
-	if {r.role for r in doc.get("roles", [])} & {mesin.PERAN, akun.ADMIN}:
-		frappe.throw("Akun mesin dan Admin Pertamina tidak diatur dari form ini.")
+	if {r.role for r in doc.get("roles", [])} & {*akun.PERAN_PC, akun.ADMIN}:
+		frappe.throw("Akun PC BPT, akun PC SPBE dan Admin Pertamina tidak diatur dari form ini.")
 	if pilih not in PERAN:
 		frappe.throw("Peran tidak dikenal.")
 	if pilih in TERCAKUP and not doc.get("bpt_perusahaan"):
@@ -110,6 +124,11 @@ def _check():
 	email = "uji-pengguna-baru@contoh.test"
 	izin = lambda allow: frappe.get_all("User Permission", filters={"user": email, "allow": allow}, pluck="for_value")
 	asli = frappe.session.user
+	# nothing may commit: a hook on the password path (`replikasi.akun._hapus_kunci`) committed mid-check, so on the
+	# demo the rollback below kept Administrator's test password and four test accounts, a System Manager among them
+	# (2026-11-19)
+	asli_commit = frappe.db.commit
+	frappe.db.commit = lambda *a, **k: None
 	try:
 		frappe.set_user("Administrator")
 		with konfig_uji(bpt_mode="tunggal"):
@@ -204,15 +223,50 @@ def _check():
 			assert akun.dibuat_pemilik(email) == pf[0].company, "the patch cleared an owner-made account's mark"
 
 			# a machine account is never given a BPT role here
-			m = frappe.get_doc({"doctype": "User", "email": "uji-pengguna-mesin@contoh.test", "first_name": "Uji",
-				"send_welcome_email": 0, "roles": [{"role": "Mesin BPT"}]}).insert()
+			m = frappe.get_doc({"doctype": "User", "email": "uji-pengguna-pc@contoh.test", "first_name": "Uji",
+				"send_welcome_email": 0, "roles": [{"role": "PC BPT"}]}).insert()
 			m.bpt_peran = peran.PERTAMINA
 			try:
 				m.save()
 				raise AssertionError("a machine account got a BPT role")
 			except frappe.ValidationError:
 				pass
+			# nor a SPBE PC's account (Gate SPBE, Task 2.2b)
+			g = frappe.get_doc({"doctype": "User", "email": "uji-pengguna-spbe@contoh.test", "first_name": "Uji",
+				"send_welcome_email": 0, "roles": [{"role": "Gate SPBE"}]}).insert()
+			g.bpt_peran = peran.PERTAMINA
+			try:
+				g.save()
+				raise AssertionError("a Gate SPBE account got a BPT role")
+			except frappe.ValidationError:
+				pass
 
+			# Administrator's own password from the form (demo 2026-11-19: it was dropped while the save said
+			# "Disimpan"); another System Manager may not set it
+			admin = frappe.get_doc("User", "Administrator")
+			admin.bpt_sandi = admin.bpt_sandi_ulang = "Uji-Sandi-Admin-9137"
+			admin.save()
+			assert check_password("Administrator", "Uji-Sandi-Admin-9137"), "Administrator's password not set"
+			frappe.set_user(sm["email"])
+			admin = frappe.get_doc("User", "Administrator")
+			admin.bpt_sandi = admin.bpt_sandi_ulang = "Uji-Sandi-Lain-9137"
+			try:
+				sebelum(admin)
+				raise AssertionError("another System Manager set Administrator's password")
+			except frappe.ValidationError:
+				pass
+			assert not admin.get("new_password")
+			frappe.set_user("Administrator")
+
+		# outside tunggal a typed password is refused, never dropped
+		with konfig_uji(bpt_mode="sumber"):
+			u = frappe.get_doc("User", email)
+			u.bpt_sandi = u.bpt_sandi_ulang = "Uji-Sandi-Lain-9137"
+			try:
+				sebelum(u)
+				raise AssertionError("a password was dropped outside tunggal")
+			except frappe.ValidationError:
+				pass
 		# outside tunggal the fields change nothing
 		with konfig_uji(bpt_mode="sumber"):
 			u = frappe.get_doc("User", email)
@@ -222,6 +276,8 @@ def _check():
 			assert "System Manager" not in {r.role for r in u.roles}, "the form acted outside tunggal"
 			assert set(frappe.get_roles(email)) == sebelum_
 	finally:
+		frappe.db.commit = asli_commit
 		frappe.set_user(asli)
 		frappe.db.rollback()
+	assert not frappe.db.exists("User", email), "pengguna._check left its test account"
 	print("ok")

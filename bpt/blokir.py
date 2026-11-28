@@ -13,6 +13,7 @@ block again. It works only in mode tunggal (`bpt_mode` unset); in sumber/salinan
 Console/API reads (frappe.client.get_list, get_value, search) stay open on purpose: ERPNext's own forms need them.
 """
 
+import json
 import re
 from urllib.parse import unquote
 
@@ -22,6 +23,14 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from bpt.replikasi import konfig, mode, salinan_atau_asing
 
 DOMAIN = "BPT Nonaktif"
+# Roles that stay in Permission Manager and the User form's role list (Abel 2026-11-19: ERPNext's own roles read as
+# if BPT used them). Frappe's core roles, then bpt's (peran, replikasi.akun, akun_pc, perangkat, replikasi; `_check`
+# asserts the constants are here). Every other role nobody holds gets the inactive DOMAIN in `terapkan`.
+PERAN_TETAP = frozenset({
+	"Administrator", "Guest", "All", "Desk User", "System Manager",
+	"Pertamina", "Pertamina MOR", "Admin Pertamina", "Pemilik BPT", "BPT User", "Pemilik SPBE", "SPBE User",
+	"Paket Max", "PC BPT", "Gate SPBE", "Replikasi BPT",
+})
 # whole modules nobody at a BPT uses
 MODUL = (
 	# ERPNext: buying, selling, accounting, taxes, HR-ish setup, and the Manufacturing/Stock parts BPT doesn't use
@@ -32,7 +41,27 @@ MODUL = (
 	"Automation", "Custom", "Integrations", "Website", "Workflow",
 )
 # sidebars (and their icons) that stay; every other sidebar's doctypes, reports, pages and workspaces are blocked
-SIDEBAR_TETAP = ("BPT", "SPBE", "Laporan", "Alokasi", "Pengguna", "Manufacturing", "Stock", "System", "Users")
+SIDEBAR_TETAP = (
+	"BPT", "SPBE", "Laporan", "Alokasi", "Pengguna", "Data Kendaraan", "Developer", "Manufacturing", "Stock", "System", "Users"
+)
+# The Developer menu (Abel 2026-11-19): our team's tools in one icon and sidebar, System Manager only. A link listed
+# here stays only in its modes (an unknown mode keeps none: fail closed); the icon goes with the last link. The pages
+# and methods behind them keep their own guards: this is navigation only.
+DEVELOPER = "Developer"
+DEVELOPER_MODE = {
+	"setelan-akses": ("tunggal", "sumber"),  # feature switches per role (bpt/akses.py); the copy has its own Pengguna screen
+	"kunci-api": ("tunggal", "sumber"),  # the API keys (bpt/kunci_api.py); the copy runs none of their features
+	"Setelan Kamera": ("tunggal", "sumber"),
+	"Baca Kamera": ("tunggal", "sumber"),
+	"uji-model": ("tunggal", "sumber"),  # up to 10 panoramas through several models (bpt/uji_model.py), where the keys live
+	"Retest Demo": ("tunggal",),
+	"SPBE Demo": ("tunggal",),
+	"bengkel": ("sumber",),
+	"Company": ("tunggal",),  # the package; on the cloud the Bengkel page sets it, the copy has none
+	"Perangkat Lokasi": ("sumber",),  # a PC registers on the cloud only (Abel 2026-11-19)
+	"Status Replikasi": ("salinan",),
+	"Arsip Replikasi": ("salinan",),
+}
 # never blocked, even inside a blocked module or sidebar
 BOLEH = {
 	# what BPT works with
@@ -106,7 +135,13 @@ SEMBUNYI = {
 		"account", "customer", "warehouse_type", "default_in_transit_warehouse",
 		"is_rejected_warehouse", "parent_warehouse", "is_group",  # one gudang per BPT (stok.py): no tree
 	),
-	"Company": ("accounts_tab", "accounts_closing_tab", "buying_and_selling_tab", "stock_tab"),
+	"Company": (
+		"accounts_tab", "accounts_closing_tab", "buying_and_selling_tab", "stock_tab", "dashboard_tab",
+		# BPT keeps the name, abbreviation, currency, country, package and contact (Abel 2026-11-19)
+		"is_group", "default_holiday_list", "default_letter_head", "tax_id", "domain", "date_of_establishment",
+		"parent_company", "reporting_currency", "date_of_incorporation", "date_of_commencement", "fax",
+		"company_description", "registration_info", "registration_details",
+	),
 	"Workstation": ("over_heads", "workstation_costs", "holiday_list", "dashboard_tab", "disabled"),  # Job Cards tab; disabled crashes ERPNext's status broadcast
 }
 
@@ -172,20 +207,29 @@ SALINAN_TUTUP = ("Delivery Note", "Stock Entry", "Warehouse", "Customer", "Item"
 # icon. Frappe's Users icon goes too: it reads "Pengguna" beside Admin Pertamina's own (Abel 2026-10-28)
 SALINAN_LAPORAN = ("Stock Projected Qty", "Stock Ledger")
 SALINAN_IKON = ("Stock", "Users")
-# The Pengguna screens, each in one mode only: Admin Pertamina's on the copy (`akun._jaga_admin`), the
+# The Pengguna screens, each in its own modes: Admin Pertamina's on the copy (`akun._jaga_admin`), the
 # owner's on the cloud (`akun_pemilik._jaga`, Abel 2026-10-29). A page is blocked in every other mode (a
 # typo too); the "Pengguna" sidebar and icon exist only in `MODE_PENGGUNA` and leave the boot elsewhere
 # (`_pangkas`). The methods refuse by mode themselves.
 # The Bengkel page (`bpt/bengkel.py`, Abel 2026-11-06) is our team's on the cloud: it registers bengkels and
-# their owners and machines, so it shares the sumber mode and the Pengguna sidebar with the owner's screen.
-HALAMAN_MODE = {"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber", "bengkel": "sumber"}
+# their owners and PCs, so it shares the sumber mode with the owner's screen; since 2026-11-19 it sits in the Developer
+# sidebar, so only `HALAMAN_PENGGUNA` decide whether the Pengguna icon shows.
+# Since 2026-11-24 (Abel) Admin Pertamina's screen opens on the cloud too, for an Admin Pertamina that Setelan Akses
+# lets sign in there (`akun.MODE_ADMIN`).
+HALAMAN_MODE = {
+	"pengguna-pertamina": ("salinan", "sumber"),
+	"pengguna-bengkel": ("sumber",),
+	"bengkel": ("sumber",),
+}
+HALAMAN_PENGGUNA = ("pengguna-pertamina", "pengguna-bengkel")
 MODE_PENGGUNA = ("salinan", "sumber")
-# who opens each Pengguna page: (the role in the user's own Has Role rows, whether Administrator does). Own rows,
-# never frappe.get_roles: Administrator holds every role and would see the owner's screen, which refuses it.
+# who opens each Pengguna page: (the role in the user's own Has Role rows, the modes where Administrator does). Own
+# rows, never frappe.get_roles: Administrator holds every role and would see the owner's screen, which refuses it. On
+# the cloud Administrator keeps the bench (and Setelan Akses), so Admin Pertamina's screen stays out of its boot there.
 HALAMAN_PERAN = {
-	"pengguna-pertamina": ("Admin Pertamina", True),
-	"pengguna-bengkel": ("Pemilik BPT", False),
-	"bengkel": ("System Manager", True),
+	"pengguna-pertamina": ("Admin Pertamina", ("salinan",)),
+	"pengguna-bengkel": ("Pemilik BPT", ()),
+	"bengkel": ("System Manager", ("sumber",)),
 }
 PENGGUNA = "Pengguna"  # the sidebar and the desktop icon
 SALINAN_METODE = ("frappe.core.doctype.user.user.sign_up",)  # no sign-up: accounts are made by Admin Pertamina
@@ -252,7 +296,7 @@ def _salinan(b: dict[str, list]) -> dict[str, list]:
 	clear. An unknown mode fails closed: it shuts what a copy shuts AND keeps both Pengguna screens blocked.
 	"""
 	m = mode()
-	b = {**b, "page": sorted(set(b["page"]) | {p for p, di in HALAMAN_MODE.items() if m != di})}
+	b = {**b, "page": sorted(set(b["page"]) | {p for p, di in HALAMAN_MODE.items() if m not in di})}
 	if m not in MODE_PENGGUNA:
 		b["sidebar"] = sorted(set(b["sidebar"]) | {PENGGUNA})
 	if salinan_atau_asing():
@@ -262,6 +306,50 @@ def _salinan(b: dict[str, list]) -> dict[str, list]:
 			"report": sorted(set(b["report"]) | set(SALINAN_LAPORAN)),
 		}
 	return b
+
+
+def peran_tersembunyi() -> list[str]:
+	"""Roles to hide: not in PERAN_TETAP and held by no user other than Administrator and System Managers (a role
+	someone else holds stays visible, so it can be reviewed and taken away). Administrator has a row of every role
+	and the setup wizard gives its first System Manager every ERPNext role; both reach everything anyway.
+	Nothing while bpt_buka_semua is set."""
+	if buka():
+		return []
+	sm = {"Administrator", "Guest", *frappe.get_all(
+		"Has Role", filters={"parenttype": "User", "role": "System Manager"}, pluck="parent"
+	)}
+	dipegang = set(frappe.get_all(
+		"Has Role", filters={"parenttype": "User", "parent": ("not in", sorted(sm))}, pluck="role", distinct=True
+	))
+	return sorted(r for r in frappe.get_all("Role", pluck="name") if r not in PERAN_TETAP and r not in dipegang)
+
+
+def _sembunyikan_peran():
+	"""Only the display: Permission Manager and User.get_all_roles skip a role restricted to an inactive domain.
+	Its DocPerms and Has Role rows stay; deleting would not last, since Frappe recreates a role named in a DocType's
+	permissions on every DocType sync (make_module_and_roles)."""
+	role = frappe.qb.DocType("Role")
+	frappe.qb.update(role).set(role.restrict_to_domain, None).where(role.restrict_to_domain == DOMAIN).run()
+	sembunyi = peran_tersembunyi()
+	if sembunyi:
+		frappe.qb.update(role).set(role.restrict_to_domain, DOMAIN).where(role.name.isin(sembunyi)).run()
+
+
+def _cek_peran():
+	"""ERPNext's unused roles are hidden, bpt's and Frappe's core ones and any held role stay (called by _check)."""
+	from frappe.core.doctype.user.user import get_all_roles
+
+	from bpt import akun_pc, peran, perangkat, replikasi
+	from bpt.replikasi import akun
+
+	kode = {*peran.PERAN_BPT, *peran.PERAN_SPBE, peran.MAX, akun.ADMIN, akun_pc.PERAN, perangkat.PERAN_SPBE, replikasi.PERAN}
+	assert kode <= PERAN_TETAP, f"add {kode - PERAN_TETAP} to blokir.PERAN_TETAP"
+	sembunyi = set(peran_tersembunyi())
+	assert not sembunyi & PERAN_TETAP
+	ada = set(frappe.get_all("Role", filters={"restrict_to_domain": DOMAIN}, pluck="name"))
+	assert ada == sembunyi, f"run migrate (blokir.terapkan): {sorted(ada ^ sembunyi)[:5]}"
+	tampil = set(get_all_roles())
+	assert not tampil & sembunyi and {peran.PEMILIK, peran.OPERATOR} <= tampil, "role list after hiding"
 
 
 def blokir() -> dict[str, list]:
@@ -286,6 +374,7 @@ def terapkan():
 	frappe.qb.update(dt).set(dt.restrict_to_domain, None).where(dt.restrict_to_domain == DOMAIN).run()
 	if b["doctype"]:
 		frappe.qb.update(dt).set(dt.restrict_to_domain, DOMAIN).where(dt.name.isin(b["doctype"])).run()
+	_sembunyikan_peran()
 	# reports: only ever re-enable the ones we switched off
 	mati = set(frappe.parse_json(frappe.db.get_default("bpt_laporan_mati") or "[]"))
 	nyala = sorted(mati - set(b["report"]))
@@ -634,6 +723,11 @@ def _pangkas(bootinfo, b):
 	user = bootinfo.get("user") or {}
 	if user.get("all_reports"):
 		user["all_reports"] = {k: v for k, v in user["all_reports"].items() if k not in rp}
+	# no "New Company" anywhere (list, link fields): a bengkel comes from the Bengkel page or the seed (Abel 2026-11-19).
+	# Frappe's boot reads in_create from tabDocType, not setup's Property Setter, which only covers the form's menu
+	if "Company" in (user.get("can_create") or []):
+		user["can_create"] = [d for d in user["can_create"] if d != "Company"]
+		user["in_create"] = [*(user.get("in_create") or []), "Company"]
 	recent = user.get("recent")
 	recent = (frappe.parse_json(recent) if isinstance(recent, str) else recent) or []
 	if recent:
@@ -658,13 +752,32 @@ def _pangkas(bootinfo, b):
 		tetap -= {"stock"}
 		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") not in SALINAN_IKON]
 	if "System Manager" not in frappe.get_roles():  # their User list would lead to "Tidak ada izin untuk Pengguna"
-		tetap -= {"system", "users"}
+		tetap -= {"system", "users", DEVELOPER.lower()}  # Frappe sends Developer (module BPT) to any BPT reader
 	tutup = {"doctype": {n.lower() for n in dt}, "report": {n.lower() for n in rp}, "page": {n.lower() for n in pg}}
 	for key in list(sidebars):
 		if key not in tetap and (sidebars[key].get("label") or key).lower() not in tetap:
 			sidebars.pop(key)
 		elif isinstance(sidebars[key].get("items"), list):
-			sidebars[key]["items"] = _tanpa_tertutup(sidebars[key]["items"], tutup)
+			items = sidebars[key]["items"]
+			if key == DEVELOPER.lower():
+				items = _menurut_mode(items)
+			sidebars[key]["items"] = _tanpa_tertutup(items, tutup)
+	dev = sidebars.get(DEVELOPER.lower())
+	if dev is not None and isinstance(dev.get("items"), list) and not any(
+		isinstance(i, dict) and i.get("type") == "Link" for i in dev["items"]
+	):
+		sidebars.pop(DEVELOPER.lower())
+	if DEVELOPER.lower() not in sidebars:
+		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != DEVELOPER]
+
+
+def _menurut_mode(items: list) -> list:
+	"""The Developer sidebar's links of this mode (`DEVELOPER_MODE`); a link not listed stays."""
+	m = mode()
+	return [
+		i for i in items
+		if not (isinstance(i, dict) and i.get("type") == "Link" and m not in DEVELOPER_MODE.get(i.get("link_to"), (m,)))
+	]
 
 
 def _halaman_pengguna() -> set[str]:
@@ -678,8 +791,8 @@ def _halaman_pengguna() -> set[str]:
 		roles = akun.peran_user(user) if user and user != "Guest" else set()
 		boleh = set()
 		for p, (role, admin) in HALAMAN_PERAN.items():
-			buka = admin if user == "Administrator" else role in roles
-			if buka and HALAMAN_MODE.get(p) == m:
+			buka = m in admin if user == "Administrator" else role in roles
+			if buka and m in HALAMAN_MODE.get(p, ()):
 				boleh.add(p)
 		return boleh
 	except Exception:
@@ -688,10 +801,10 @@ def _halaman_pengguna() -> set[str]:
 
 def _pengguna_terlihat() -> bool:
 	"""Whether the Pengguna icon and sidebar stay in this user's boot: only when one of its pages opens for this
-	user in this mode. On the copy an Admin Pertamina (and Administrator); on the cloud an owner (its operators)
-	and our team, Administrator or a System Manager by its own Has Role rows (the Bengkel page). The icon's roles
-	now include System Manager, so a System Manager on the copy is held back here, not by Frappe."""
-	return mode() in MODE_PENGGUNA and bool(_halaman_pengguna())
+	user in this mode. On the copy an Admin Pertamina (and Administrator); on the cloud an owner (its operators).
+	Our team's Bengkel page moved to the Developer menu (2026-11-19), so it no longer keeps the icon. The icon's roles
+	include System Manager, so a System Manager is held back here, not by Frappe."""
+	return mode() in MODE_PENGGUNA and bool(_halaman_pengguna() & set(HALAMAN_PENGGUNA))
 
 
 def _tanpa_tertutup(items: list, tutup: dict[str, set]) -> list:
@@ -729,6 +842,8 @@ def _check(kosong=False):
 	assert "bpt-live" not in b["page"] and "print" not in b["page"]
 	assert {"Domain Settings", "Package", "Translation", "Kanban Board", "Dashboard"} <= dt
 	assert {"User", "Role", "Address Template", "Number Card", "Workspace"}.isdisjoint(dt)
+	# a System Manager opens a PC row from the alarm on the bell (Task 2.3b review, replayed in 2.4a)
+	assert {"Perangkat Lokasi", "Notification Log"}.isdisjoint(dt), "Perangkat Lokasi or Notification Log is blocked"
 	assert "Database Storage Usage By Tables" in b["report"] and "Selling" in b["sidebar"] and not {"BPT", "SPBE", "Laporan"} & set(b["sidebar"])
 	assert not (konfig("bpt_buka_semua") and mode() != "tunggal"), (
 		f"bpt_buka_semua has no effect in mode {mode()}: remove it from site_config.json"
@@ -737,7 +852,10 @@ def _check(kosong=False):
 		return "buka: nothing blocked"
 	assert frappe.db.get_value("DocType", "Sales Invoice", "restrict_to_domain") == DOMAIN
 	assert frappe.db.get_value("Report", "General Ledger", "disabled") == 1
+	antre = frappe.get_all("Report", filters={"module": "BPT", "prepared_report": 1}, pluck="name")
+	assert not antre, f"{antre} became prepared reports (a run took over 15 s): run migrate (setup.ensure_setup resets them)"
 	assert not frappe.db.exists("Has Domain", {"parent": "Domain Settings", "domain": DOMAIN})
+	_cek_peran()
 	assert not frappe.get_all("Web Form", filters={"doc_type": ("in", b["doctype"]), "published": 1})
 
 	def ditolak(path, verb="GET", **form):
@@ -760,6 +878,7 @@ def _check(kosong=False):
 		assert ditolak(m + "frappe.desk.desktop.get_desktop_page", page=frappe.as_json({"name": "Selling"}))
 		assert ditolak("/api/resource/Sales%20Invoice")
 		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Delivery Note", name="x")
+		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Perangkat Lokasi", name="x")
 		assert not ditolak(m + "frappe.desk.query_report.run", report_name="Stock Ledger")
 		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Report", name="Stock Ledger")
 		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Report", name="General Ledger")
@@ -795,24 +914,25 @@ def _check(kosong=False):
 		assert ditolak(m + "frappe.desk.form.load.getdoc/x/y", doctype="Account", name="x")
 		assert ditolak("/api/v2/method/frappe.desk.form.load.getdoc", doctype="Account", name="x")
 		assert ditolak(m + "frappe.desk.desk_page.getpage/", name="backups")
-		# the Pengguna screens: Admin Pertamina's on the copy only (akun._check_admin), the owner's on the
-		# cloud only (akun_pemilik._check); a typo'd mode opens neither, tunggal neither (must not change)
+		# the Pengguna screens: Admin Pertamina's on the copy and (Abel 2026-11-24) the cloud (akun._check_admin), the
+		# owner's on the cloud only (akun_pemilik._check); a typo'd mode opens neither, tunggal neither
 		from bpt.replikasi import konfig_uji
 
 		for mode_uji in ("tunggal", "sumber", "salinan", "sumbr", "Salinan"):
 			with konfig_uji(bpt_mode=mode_uji):
 				for halaman, buka_di in (
-					("pengguna-pertamina", "salinan"), ("pengguna-bengkel", "sumber"), ("bengkel", "sumber")
+					("pengguna-pertamina", ("salinan", "sumber")), ("pengguna-bengkel", ("sumber",)),
+					("bengkel", ("sumber",)),
 				):
 					tutup = ditolak(m + "frappe.desk.desk_page.getpage", name=halaman)
-					assert tutup == (mode_uji != buka_di), (
+					assert tutup == (mode_uji not in buka_di), (
 						f"{halaman} in {mode_uji!r}: open in {buka_di} only"
 					)
 					assert ("bengkel" in blokir()["page"]) == (mode_uji != "sumber"), (mode_uji, "bengkel")
 		assert HALAMAN_MODE == {
-			"pengguna-pertamina": "salinan", "pengguna-bengkel": "sumber", "bengkel": "sumber"
+			"pengguna-pertamina": ("salinan", "sumber"), "pengguna-bengkel": ("sumber",), "bengkel": ("sumber",)
 		}, HALAMAN_MODE
-		assert set(MODE_PENGGUNA) == set(HALAMAN_MODE.values())
+		assert set(MODE_PENGGUNA) == {m_ for ms in HALAMAN_MODE.values() for m_ in ms}
 		assert set(HALAMAN_PERAN) == set(HALAMAN_MODE), "every Pengguna page needs its role in HALAMAN_PERAN"
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
 		assert not set(HALAMAN_MODE) & set(b["page"]), "a Pengguna page is in the cached blocked set"
@@ -836,12 +956,11 @@ def _check(kosong=False):
 		item_pengguna = [
 			{"type": "Link", "link_type": "Page", "link_to": "pengguna-pertamina"},
 			{"type": "Link", "link_type": "Page", "link_to": "pengguna-bengkel"},
-			{"type": "Link", "link_type": "Page", "link_to": "bengkel"},
 		]
 		pertamina = "pertamina@contoh.test"
-		# the Bengkel page (bpt/bengkel.py, Abel 2026-11-06): our team's on the cloud, beside the owner's screen
+		# the Bengkel page (bpt/bengkel.py) sits in the Developer menu since 2026-11-19: it keeps no Pengguna icon
 		for mode_uji, siapa, terlihat in (
-			("sumber", "Administrator", True), ("sumber", pertamina, False), ("tunggal", "Administrator", False),
+			("sumber", "Administrator", False), ("sumber", pertamina, False), ("tunggal", "Administrator", False),
 			("salinan", pertamina, False), ("sumber", operator, False),
 		):
 			if siapa != "Administrator" and not ada(siapa):
@@ -864,13 +983,14 @@ def _check(kosong=False):
 			for siapa, mode_uji, harap in (
 				("sm@uji.invalid", "sumber", {"bengkel"}), ("sm@uji.invalid", "salinan", set()),
 				("sm@uji.invalid", "tunggal", set()),
-				("adm@uji.invalid", "salinan", {"pengguna-pertamina"}), ("adm@uji.invalid", "sumber", set()),
+				("adm@uji.invalid", "salinan", {"pengguna-pertamina"}),
+				("adm@uji.invalid", "sumber", {"pengguna-pertamina"}),  # the cloud keeps its icon (2026-11-24)
 				("adm@uji.invalid", "tunggal", set()),
 			):
 				frappe.session.user = siapa
 				with konfig_uji(bpt_mode=mode_uji):
 					assert _halaman_pengguna() == harap, (siapa, mode_uji, _halaman_pengguna())
-					assert _pengguna_terlihat() == bool(harap), (siapa, mode_uji)
+					assert _pengguna_terlihat() == bool(harap & set(HALAMAN_PENGGUNA)), (siapa, mode_uji)
 		finally:
 			akun_.peran_user = asli_peran
 			frappe.set_user("Administrator")
@@ -879,7 +999,7 @@ def _check(kosong=False):
 			("tunggal", "Administrator", ["BPT", "Stock", "Users"], None),
 			("tunggal", pemilik, ["BPT", "Stock", "Users"], None),
 			("sumber", pemilik, list(ikon), item_pengguna[1:2]),
-			("sumber", "Administrator", list(ikon), item_pengguna[2:]),
+			("sumber", "Administrator", ["BPT", "Stock", "Users"], None),
 			("sumber", operator, ["BPT", "Stock", "Users"], None),
 			("sumber", pertamina, ["BPT", "Stock", "Users"], None),
 			("salinan", "Administrator", ["Pengguna", "BPT"], item_pengguna[:1]),
@@ -917,6 +1037,47 @@ def _check(kosong=False):
 				assert boot_uji.workspace_sidebar_item["bpt"]["items"] == ikut, (mode_uji, boot_uji.workspace_sidebar_item)
 				assert ("stock" in boot_uji.workspace_sidebar_item) == (mode_uji == "tunggal"), mode_uji
 				assert ditolak(m + "frappe.desk.query_report.run", report_name="Stock Ledger") == (mode_uji != "tunggal"), mode_uji
+		# the Developer menu (Abel 2026-11-19): each link in its modes only, an empty section dropped, the icon with the
+		# last link; the sidebar as shipped (its JSON), so a link added there without a mode fails here
+		with open(frappe.get_app_path("bpt", "workspace_sidebar", "developer.json")) as f:
+			item_dev = json.load(f)["items"]
+		assert {i["link_to"] for i in item_dev if i["type"] == "Link"} == set(DEVELOPER_MODE), "DEVELOPER_MODE vs developer.json"
+		assert "bengkel" not in {i.get("link_to") for i in item_pengguna}
+		# no "New Company" (Abel 2026-11-19): the boot, the form's meta, and the form keeps only what BPT uses
+		boot_uji = frappe._dict(user={"can_create": ["Company", "Plant Floor"], "in_create": []})
+		_pangkas(boot_uji, blokir())
+		assert boot_uji.user["can_create"] == ["Plant Floor"] and "Company" in boot_uji.user["in_create"], boot_uji.user
+		meta_pt = frappe.get_meta("Company")
+		assert meta_pt.in_create, "run bench migrate (setup's Company in_create)"
+		assert all(meta_pt.get_field(f).hidden for f in SEMBUNYI["Company"] if meta_pt.get_field(f)), "run bench migrate"
+		assert not any(meta_pt.get_field(f).hidden for f in ("company_name", "abbr", "bpt_paket"))
+		with open(frappe.get_app_path("bpt", "workspace_sidebar", "pengguna.json")) as f:
+			assert "bengkel" not in {i.get("link_to") for i in json.load(f)["items"]}, "Bengkel left in the Pengguna sidebar"
+		for mode_uji, siapa, harap in (
+			("tunggal", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Demo", "Retest Demo",
+				"SPBE Demo", "Bengkel", "Company", "Sistem", "setelan-akses", "kunci-api"]),
+			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Bengkel", "bengkel",
+				"Perangkat", "Perangkat Lokasi", "Sistem", "setelan-akses", "kunci-api"]),
+			("salinan", "Administrator", ["Replikasi", "Status Replikasi", "Arsip Replikasi"]),
+			("Salinan", "Administrator", None),  # unknown: nothing, and no icon
+			("tunggal", pemilik, None),  # not a System Manager
+		):
+			if not ada(siapa) and siapa != "Administrator":
+				continue
+			with konfig_uji(bpt_mode=mode_uji):
+				frappe.set_user(siapa)
+				try:
+					boot_uji = frappe._dict(
+						desktop_icons=[{"label": DEVELOPER}, {"label": "BPT"}],
+						workspace_sidebar_item={"developer": {"label": DEVELOPER, "items": json.loads(json.dumps(item_dev))}},
+					)
+					_pangkas(boot_uji, blokir())
+				finally:
+					frappe.set_user("Administrator")
+			sb = boot_uji.workspace_sidebar_item.get("developer")
+			dapat = [i.get("link_to") or i["label"] for i in sb["items"]] if sb else None
+			assert dapat == harap, (mode_uji, siapa, dapat)
+			assert (DEVELOPER in [i["label"] for i in boot_uji.desktop_icons]) == bool(harap), (mode_uji, siapa)
 		# Beranda: a copy leaves out the shortcuts to the doctypes it shuts (their count call is refused by the gate and
 		# would put an error dialog on the page), a standalone site keeps them
 		frappe.set_user("Administrator")
