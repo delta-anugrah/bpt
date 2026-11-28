@@ -1,0 +1,37 @@
+---
+name: ansible-bptauto
+description: Builds or updates a bptauto cloud server with the Ansible playbook in deploy/ansible (roles dasar and app; restic backups), or runs its local test in a Multipass VM. Use when asked to set up, update, back up or restore the bptauto cloud server, or to test the playbook. Never for the sawit server (autoerpprod) or demo-bpt.
+argument-hint: "[uji | <inventory name>]"
+disable-model-invocation: true
+---
+
+# bptauto cloud server (Ansible)
+
+The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes the order and the stops.
+
+## Rules
+
+- Never run it against `autoerpprod` (sawit) or demo-bpt, whatever the inventory says. Stop and ask if a host looks
+  like one of them.
+- A real server only with Abel's explicit OK for that run. Show `--check --diff` first, then run.
+- Secrets live in `inventories/<server>/group_vars/all/rahasia.vault.yml` (ansible-vault). Never print them, never put
+  them on a command line, never commit the file.
+- Ansible never sets Administrator's or the developer's password: Abel runs `make setup-cloud` after the first run.
+- Shell commands simple, one per call (no `$(...)` chains that trigger a permission prompt); in subagent briefs too.
+
+## Local test (`uji`)
+
+1. `deploy/ansible/uji/vm.sh naik` (VM `bpt-infra-uji`, state in `~/.cache/bpt-infra-uji`; needs a local arm64
+   `bpt:local` image from `make up`).
+2. First run as `ubuntu`, switch the inventory to `deploy`, rerun: `changed=0` expected (README.md, Local test).
+3. `uji/periksa-dasar.sh`, `uji/periksa-app.sh`, `uji/periksa-cadangan.sh`: every line `ok`.
+4. The rollback case: `-e app_uji_rusak=true` must fail with `nginx -t` still ok and `bpt.conf` unchanged.
+5. `deploy/ansible/uji/vm.sh turun`. Report each result with its output; a check not run is "not tested".
+
+## Real server
+
+1. Inventory from `inventories/contoh`, vault from `vault.example.yml` (README.md, First run).
+2. DNS, device CA, R2 bucket and token ready (README.md); the restic password stored in the team password manager
+   and one offline copy before the first backup.
+3. `--check --diff`, Abel's OK, run, then `sudo systemctl start bpt-cadangan` and `sudo systemctl start bpt-uji-pulih`
+   on the server and read their journal.

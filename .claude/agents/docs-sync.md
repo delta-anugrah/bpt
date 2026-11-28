@@ -37,6 +37,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `bpt/akun_pc.py`, `bpt/retest.py`, `bpt/perangkat.py` | `.claude/rules/replikasi.md` (Site PCs, PC accounts and the retest core), CLAUDE.md App map |
 | `bpt/alokasi.py`, `bpt/terdaftar.json`, `bpt/spk.py`, `bpt/bpt/doctype/surat_perintah_kerja/`, `public/js/surat_perintah_kerja*.js`, `tools/spk_desk.mjs`, `bpt/dasbor.py`, `bpt/bpt/report/`, `bpt/bpt/page/dasbor_proses/`, `public/js/dasbor.bundle.js`, `Company.bpt_paket` | CLAUDE.md App map (Alokasi, Surat Perintah Kerja, Laporan, Packages), `.claude/rules/twin.md` (map copies, Automation level), `peran.md` (SPK scope), `replikasi.md` (SPK push), `tools.md`, spec `docs/superpowers/specs/2026-11-15-spk-alokasi.md` |
 | `deploy/` | `deploy/droplet/README.md`, `docs/deploy-prep.md` |
+| `deploy/ansible/**` (and `deploy/droplet/docker-compose.yml`, `deploy/nginx/**`, which its `app` role reads) | `deploy/ansible/README.md`, `.claude/skills/ansible-bptauto/SKILL.md`, `/run-checks` |
 | DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md`; a field on a replicated DocType also `bpt/replikasi/skema.py` (`REPLIKA`), `.claude/rules/replikasi.md` and the design spec §5 table |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/spanduk.py`, `tools/bpt_live_14.html`, `tools/bpt_live_cym.html`, `tools/bpt_live_ujb.html` | `.claude/rules/twin.md`, `/port-twin` |
 | `tools/` | `.claude/rules/tools.md`, `/run-checks` |

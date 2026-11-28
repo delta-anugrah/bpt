@@ -1,0 +1,11 @@
+# Accounts that may log in: [{nama: deploy, kunci: ["ssh-ed25519 ..."]}]. The first one is the operator account
+# later runs use (`-u deploy -K`). Key only; sudo asks for the password whose hash is dasar_sandi_hash.
+dasar_users: []
+# sha512 crypt of the sudo password (`openssl passwd -6`), from the vault
+dasar_sandi_hash: ""
+# Where SSH (22) may come from; 80 and 443 are open to all
+dasar_ssh_izin: ["0.0.0.0/0", "::/0"]
+# Monitor (bpt-pantau, every 5 minutes): a Discord-style webhook (empty: the journal only) and the limits
+pantau_webhook: ""
+pantau_disk_persen: 85
+pantau_ram_mb: 300

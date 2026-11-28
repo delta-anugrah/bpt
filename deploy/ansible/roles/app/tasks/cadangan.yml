@@ -1,0 +1,67 @@
+# Daily encrypted backups with restic (any repository: a local path in the test, R2 later) and a monthly restore test.
+# The repository password is in the vault and in /etc/bpt/restic.pass only: losing both loses every backup.
+- name: restic
+  ansible.builtin.apt:
+    name: restic
+    state: present
+
+- name: Settings folder
+  ansible.builtin.file:
+    path: /etc/bpt
+    state: directory
+    mode: "0700"
+
+- name: restic password and settings
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: /etc/bpt/{{ item.dest }}
+    mode: "0600"
+  loop:
+    - dest: restic.pass
+      content: "{{ vault_restic_password }}\n"
+    - dest: restic.env
+      content: |
+        RESTIC_REPOSITORY={{ cadangan_repo | quote }}
+        RESTIC_PASSWORD_FILE=/etc/bpt/restic.pass
+        # systemd units have no $HOME, and `restic check` needs a cache
+        RESTIC_CACHE_DIR=/var/cache/restic
+        {% for k, v in vault_cadangan_env.items() %}
+        {{ k }}={{ v | quote }}
+        {% endfor %}
+  loop_control:
+    label: "{{ item.dest }}"
+  no_log: true
+
+- name: Local repository folder
+  ansible.builtin.file:
+    path: "{{ cadangan_repo }}"
+    state: directory
+    mode: "0700"
+  when: cadangan_repo is match('^/')
+
+- name: Scripts
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /usr/local/bin/{{ item }}
+    mode: "0755"
+  loop: [bpt-restic, bpt-cadangan, bpt-uji-pulih]
+
+- name: Repository exists
+  ansible.builtin.shell: bpt-restic cat config >/dev/null 2>&1 && echo ada || { bpt-restic init >/dev/null && echo dibuat; }
+  register: app_restic_init
+  changed_when: app_restic_init.stdout == 'dibuat'
+
+- name: Units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    mode: "0644"
+  loop: [bpt-cadangan.service, bpt-cadangan.timer, bpt-uji-pulih.service, bpt-uji-pulih.timer]
+
+- name: Timers on
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: [bpt-cadangan.timer, bpt-uji-pulih.timer]

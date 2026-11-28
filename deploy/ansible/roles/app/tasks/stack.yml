@@ -1,0 +1,122 @@
+- name: Stack folder
+  ansible.builtin.file:
+    path: "{{ bpt_dir }}"
+    state: directory
+    owner: "{{ bpt_user }}"
+    group: "{{ bpt_user }}"
+    mode: "0750"
+
+- name: Compose file (deploy/droplet/docker-compose.yml)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../droplet/docker-compose.yml"
+    dest: "{{ bpt_dir }}/docker-compose.yml"
+    owner: "{{ bpt_user }}"
+    group: "{{ bpt_user }}"
+    mode: "0640"
+  register: app_compose
+
+# Generated once on the server, never leaves it, never regenerated (the database would refuse a new one)
+- name: MariaDB root password, once
+  ansible.builtin.shell: |
+    set -eu
+    umask 077
+    if grep -q '^MARIADB_ROOT_PASSWORD=.' .env 2>/dev/null; then echo sudah; exit 0; fi
+    printf 'MARIADB_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env
+    echo dibuat
+  args:
+    chdir: "{{ bpt_dir }}"
+  register: app_sandi_db
+  changed_when: app_sandi_db.stdout == 'dibuat'
+  no_log: true
+  diff: false
+
+- name: .env image and site
+  ansible.builtin.lineinfile:
+    path: "{{ bpt_dir }}/.env"
+    regexp: "^{{ item.k }}="
+    line: "{{ item.k }}={{ item.v }}"
+    owner: "{{ bpt_user }}"
+    group: "{{ bpt_user }}"
+    mode: "0600"
+  diff: false  # .env holds MARIADB_ROOT_PASSWORD: never print it under --diff
+  loop:
+    - {k: BPT_IMAGE, v: "{{ bpt_image }}"}
+    - {k: SITE, v: "{{ bpt_situs }}"}
+  register: app_env
+
+- name: Is the image here
+  ansible.builtin.command: docker image inspect --format ok {{ bpt_image }}
+  register: app_image_ada
+  changed_when: false
+  failed_when: false
+
+- name: Image from a local tar (test only)
+  when: app_image_ada.rc != 0 and app_image_arsip | length > 0
+  block:
+    - name: Copy the image tar
+      ansible.builtin.copy:
+        src: "{{ app_image_arsip }}"
+        dest: /var/tmp/bpt-image.tar
+        mode: "0600"
+    - name: Load the image
+      ansible.builtin.command: docker load -i /var/tmp/bpt-image.tar
+      changed_when: true
+    - name: Remove the tar
+      ansible.builtin.file:
+        path: /var/tmp/bpt-image.tar
+        state: absent
+
+# The token goes on stdin. Never `docker logout`: another stack on the host may depend on the login.
+- name: GHCR login (only when a token is set)
+  ansible.builtin.command:
+    cmd: docker login ghcr.io -u {{ vault_ghcr_user | default('supportusahaai') }} --password-stdin
+    stdin: "{{ vault_ghcr_token }}"
+  when: app_image_ada.rc != 0 and app_image_arsip | length == 0 and vault_ghcr_token | length > 0
+  changed_when: false
+  no_log: true
+
+- name: Pull the image (exact tags never change, so only when missing)
+  ansible.builtin.command: docker pull {{ bpt_image }}
+  when: app_image_ada.rc != 0 and app_image_arsip | length == 0
+  changed_when: true
+
+- name: Which services run
+  ansible.builtin.shell: |
+    set -eu
+    harap=$(docker compose config --services | grep -vx configurator | sort | paste -sd, -)
+    jalan=$(docker compose ps --status running --services | sort | paste -sd, -)
+    [ "$harap" = "$jalan" ] && echo semua || echo kurang
+  args:
+    chdir: "{{ bpt_dir }}"
+  register: app_jalan
+  changed_when: false
+
+# configurator runs once and exits; removed after, so a monitor never sees an Exited container
+- name: Start the stack
+  ansible.builtin.shell: |
+    set -eu
+    docker compose up -d
+    docker compose rm -f configurator
+  args:
+    chdir: "{{ bpt_dir }}"
+  when: app_compose.changed or app_env.changed or app_sandi_db.changed or app_jalan.stdout != 'semua'
+  changed_when: true
+
+- name: Backend answers
+  ansible.builtin.command: docker compose exec -T backend bench --version
+  args:
+    chdir: "{{ bpt_dir }}"
+  register: app_backend
+  retries: 30
+  delay: 5
+  until: app_backend.rc == 0
+  changed_when: false
+
+- name: Host path of the sites volume
+  ansible.builtin.command: docker volume inspect -f {% raw %}'{{ .Mountpoint }}'{% endraw %} bpt_sites
+  register: app_volume
+  changed_when: false
+
+- name: Remember the sites path
+  ansible.builtin.set_fact:
+    app_sites: "{{ app_volume.stdout }}"

@@ -1,0 +1,39 @@
+#!/bin/bash
+# Host monitor (role dasar), every 5 minutes from bpt-pantau.timer: disk use, available RAM, containers not running
+# (configurator exits by design). One alert per condition per hour, to the journal (tag bpt-pantau) and, when set, to
+# PANTAU_WEBHOOK (Discord-style JSON). Other scripts send through it: `bpt-pantau --kirim <key> <text>`.
+# `bpt-pantau --uji` sends one test line, ignoring the hourly limit.
+set -uo pipefail
+# shellcheck source=/dev/null
+[ -f /etc/bpt/pantau.env ] && . /etc/bpt/pantau.env
+STATE=/var/lib/bpt-pantau
+mkdir -p "$STATE"
+
+kirim() { # kirim <key> <text> [paksa]
+	local f="$STATE/$1"
+	if [ -z "${3:-}" ] && [ -f "$f" ] && [ $(($(date +%s) - $(stat -c %Y "$f"))) -lt 3600 ]; then
+		return 0
+	fi
+	touch "$f"
+	logger -t bpt-pantau "$2"
+	if [ -n "${PANTAU_WEBHOOK:-}" ]; then
+		curl -fsS -m 10 -H 'Content-Type: application/json' \
+			-d "$(jq -n --arg c "[$(hostname)] $2" '{content: $c}')" "$PANTAU_WEBHOOK" >/dev/null ||
+			logger -t bpt-pantau "webhook gagal"
+	fi
+}
+
+case ${1:-} in
+--uji) kirim uji "Uji bpt-pantau: pesan ini dari server." paksa; exit 0 ;;
+--kirim) kirim "$2" "$3" paksa; exit 0 ;;
+esac
+
+disk=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+[ "$disk" -gt "${PANTAU_DISK_PERSEN:-85}" ] && kirim disk "Disk / terpakai ${disk}%."
+ram=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+[ "$ram" -lt "${PANTAU_RAM_MB:-300}" ] && kirim ram "RAM tersedia tinggal ${ram} MB."
+if command -v docker >/dev/null; then
+	mati=$(docker ps -a --format '{{.Names}} {{.State}}' | awk '$2 != "running" && $1 !~ /configurator/ {print $1}' | paste -sd, -)
+	[ -n "$mati" ] && kirim kontainer "Kontainer tidak jalan: $mati."
+fi
+exit 0

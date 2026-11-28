@@ -1,0 +1,10 @@
+[Unit]
+Description=bpt monthly restore test
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bpt-uji-pulih
+Nice=10
+IOSchedulingClass=idle

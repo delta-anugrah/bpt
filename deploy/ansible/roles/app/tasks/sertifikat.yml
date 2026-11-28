@@ -1,0 +1,53 @@
+# Certificates for both names. letsencrypt: DNS-01 through Cloudflare (the Pintu Device name is DNS only and Desk sits
+# behind Cloudflare's proxy, so HTTP-01 is not dependable). sendiri: self-signed, for the local test only.
+- name: Certificate folder
+  ansible.builtin.set_fact:
+    app_sertifikat_dir: "{{ '/etc/letsencrypt/live' if app_sertifikat == 'letsencrypt' else '/etc/ssl/bpt' }}"
+
+# certbot ships the TLS options and DH parameters that render.py's main vhost includes; both modes use them
+- name: certbot packages
+  ansible.builtin.apt:
+    name: [certbot, python3-certbot-nginx, python3-certbot-dns-cloudflare]
+    state: present
+
+- name: TLS options and DH parameters (certbot's own files, kept if present)
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    remote_src: true
+    force: false
+    mode: "0644"
+  loop:
+    - {src: /usr/lib/python3/dist-packages/certbot_nginx/_internal/tls_configs/options-ssl-nginx.conf, dest: /etc/letsencrypt/options-ssl-nginx.conf}
+    - {src: /usr/lib/python3/dist-packages/certbot/ssl-dhparams.pem, dest: /etc/letsencrypt/ssl-dhparams.pem}
+
+- name: Self-signed certificates (test only)
+  when: app_sertifikat == 'sendiri'
+  ansible.builtin.shell: |
+    set -eu
+    umask 077
+    mkdir -p {{ app_sertifikat_dir }}/{{ item }}
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj "/CN={{ item }}" \
+      -addext "subjectAltName=DNS:{{ item }}" -keyout {{ app_sertifikat_dir }}/{{ item }}/privkey.pem \
+      -out {{ app_sertifikat_dir }}/{{ item }}/fullchain.pem 2>/dev/null
+  args:
+    creates: "{{ app_sertifikat_dir }}/{{ item }}/fullchain.pem"
+  loop: ["{{ bpt_situs }}", "{{ bpt_perangkat_host }}"]
+
+- name: Let's Encrypt
+  when: app_sertifikat == 'letsencrypt'
+  block:
+    - name: Cloudflare token for DNS-01 (Zone DNS Edit on the domain only)
+      ansible.builtin.copy:
+        content: "dns_cloudflare_api_token = {{ vault_cloudflare_dns_token }}\n"
+        dest: /etc/letsencrypt/bpt-cloudflare.ini
+        mode: "0600"
+      no_log: true
+
+    - name: Request each certificate once (certbot's timer renews; the hook reloads nginx)
+      ansible.builtin.command:
+        argv: [certbot, certonly, --non-interactive, --agree-tos, -m, "{{ app_le_email }}", --dns-cloudflare,
+               --dns-cloudflare-credentials, /etc/letsencrypt/bpt-cloudflare.ini, --dns-cloudflare-propagation-seconds, "30",
+               --cert-name, "{{ item }}", -d, "{{ item }}", --deploy-hook, "nginx -t && systemctl reload nginx"]
+        creates: /etc/letsencrypt/live/{{ item }}/fullchain.pem
+      loop: ["{{ bpt_situs }}", "{{ bpt_perangkat_host }}"]

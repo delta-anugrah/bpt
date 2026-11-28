@@ -1,0 +1,6 @@
+[Unit]
+Description=bpt host monitor (disk, RAM, containers)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bpt-pantau

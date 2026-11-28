@@ -1,0 +1,120 @@
+# One-off bench commands run in the compose `tools` container, which reads .env (MARIADB_ROOT_PASSWORD, SITE), so no
+# secret passes through Ansible. Every step reads first, so a rerun changes nothing.
+- name: Does the site exist
+  ansible.builtin.stat:
+    path: "{{ app_sites }}/{{ bpt_situs }}/site_config.json"
+  register: app_situs_ada
+
+# Administrator gets a random password nobody keeps: make setup-cloud asks for the real one
+- name: New site with erpnext
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - run
+      - --rm
+      - -T
+      - tools
+      - bash
+      - -c
+      - >-
+        set -euo pipefail;
+        bench new-site "$SITE" --db-root-username root --db-root-password "$MARIADB_ROOT_PASSWORD"
+        --admin-password "$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+        --mariadb-user-host-login-scope="%" --install-app erpnext
+    chdir: "{{ bpt_dir }}"
+  when: not app_situs_ada.stat.exists
+  changed_when: true
+
+- name: Setup wizard in Indonesian
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, -w, /home/frappe/frappe-bench/sites, -e, "SITE={{ bpt_situs }}", -e, COMPANY, -e, ABBR, backend, ../env/bin/python, "-"]
+    stdin: "{{ lookup('file', 'wizard_id.py') }}"
+    chdir: "{{ bpt_dir }}"
+  environment:
+    COMPANY: "{{ app_company }}"
+    ABBR: "{{ app_abbr }}"
+  register: app_wizard
+  changed_when: "'wizard selesai' in app_wizard.stdout_lines"
+
+- name: Apps on the site
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, backend, bench, --site, "{{ bpt_situs }}", list-apps]
+    chdir: "{{ bpt_dir }}"
+  register: app_apps
+  changed_when: false
+
+- name: Install bpt
+  ansible.builtin.command:
+    argv: [docker, compose, run, --rm, -T, tools, bash, -c, 'bench --site "$SITE" install-app bpt']
+    chdir: "{{ bpt_dir }}"
+  when: app_apps.stdout_lines | select('match', '^bpt\\b') | list | length == 0
+  changed_when: true
+
+# migrate once per image: the image last migrated is kept beside the stack
+- name: Image last migrated
+  ansible.builtin.slurp:
+    src: "{{ bpt_dir }}/.dimigrasi"
+  register: app_dimigrasi
+  failed_when: false
+
+- name: Backup before the migrate (an upgrade, not a first install)
+  ansible.builtin.command: /usr/local/bin/bpt-cadangan
+  args:
+    removes: /usr/local/bin/bpt-cadangan
+  when: (app_dimigrasi.content | default('') | b64decode | trim) not in ['', bpt_image]
+  changed_when: true
+
+- name: Migrate (new image)
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, backend, bench, --site, "{{ bpt_situs }}", migrate]
+    chdir: "{{ bpt_dir }}"
+  when: (app_dimigrasi.content | default('') | b64decode | trim) != bpt_image
+  changed_when: true
+
+- name: Remember the migrated image
+  ansible.builtin.copy:
+    content: "{{ bpt_image }}\n"
+    dest: "{{ bpt_dir }}/.dimigrasi"
+    owner: "{{ bpt_user }}"
+    group: "{{ bpt_user }}"
+    mode: "0640"
+
+- name: Restart the web processes after a migrate (gunicorn keeps the old assets, deploy/droplet/README.md)
+  ansible.builtin.command:
+    argv: [docker, compose, restart, backend, queue, scheduler, websocket]
+    chdir: "{{ bpt_dir }}"
+  when: (app_dimigrasi.content | default('') | b64decode | trim) != bpt_image
+  changed_when: true
+
+- name: Device CA bundle into the site's private folder (uid 1000 = frappe in the image)
+  ansible.builtin.copy:
+    src: "{{ app_ca_perangkat_bundle }}"
+    dest: "{{ app_sites }}/{{ bpt_situs }}/private/bpt_ca_perangkat.pem"
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+  no_log: true
+
+- name: Site config (host name, device gate secret, device CA)
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, -w, /home/frappe/frappe-bench/sites, -e, "SITE={{ bpt_situs }}", backend, ../env/bin/python, -c, "{{ lookup('file', 'atur_config.py') }}"]
+    stdin: "{{ {'host_name': 'https://' ~ bpt_situs, 'bpt_perangkat_gerbang': vault_perangkat_gerbang, 'bpt_ca_perangkat': '/home/frappe/frappe-bench/sites/' ~ bpt_situs ~ '/private/bpt_ca_perangkat.pem'} | to_json }}"
+    chdir: "{{ bpt_dir }}"
+  register: app_config
+  changed_when: app_config.stdout is match('berubah')
+  no_log: true
+
+- name: Scheduler state
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, backend, bench, --site, "{{ bpt_situs }}", scheduler, status]
+    chdir: "{{ bpt_dir }}"
+  register: app_jadwal
+  changed_when: false
+
+- name: Scheduler on
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, backend, bench, --site, "{{ bpt_situs }}", enable-scheduler]
+    chdir: "{{ bpt_dir }}"
+  when: "'enabled' not in app_jadwal.stdout"
+  changed_when: true
