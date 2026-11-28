@@ -116,11 +116,10 @@
       ansible.builtin.fail:
         msg: "nginx -t gagal: berkas nginx sebelumnya dikembalikan, nginx tidak di-reload"
 
+# Every run, not only on a change: a reload that failed once would otherwise never be retried
 - name: Reload nginx (never restart)
-  ansible.builtin.service:
-    name: nginx
-    state: reloaded
-  when: app_inc.changed or app_link.changed or app_site.changed or app_enabled.changed
+  ansible.builtin.command: systemctl reload nginx
+  changed_when: app_inc.changed or app_link.changed or app_site.changed or app_enabled.changed
 
 - name: nginx running
   ansible.builtin.service:

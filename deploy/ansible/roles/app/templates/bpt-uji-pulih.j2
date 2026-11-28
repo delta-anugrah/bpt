@@ -33,7 +33,9 @@ LANGKAH="restore"
 bpt-restic restore latest --tag bpt --host bpt --target "$TMP" >/dev/null
 DUMP=$(find "$TMP" -name '*-database.sql.gz' | head -1)
 SC=$(find "$TMP" -path "*/$SITE/site_config.json" | head -1)
-[ -n "$DUMP" ] && [ -n "$SC" ]
+# one test per line: in `a && b` a failing `a` does not trip set -e or the ERR trap
+[ -n "$DUMP" ]
+[ -n "$SC" ]
 
 LANGKAH="site_config live"
 MYSQL_PWD=$(grep '^MARIADB_ROOT_PASSWORD=' .env | cut -d= -f2-)
@@ -68,10 +70,12 @@ gunzip -c "$DUMP" | docker exec -i -e MYSQL_PWD "$NAMA" mariadb -uroot uji
 
 LANGKAH="bandingkan"
 read -r UJI_USER UJI_FILE < <(hitung docker exec -e MYSQL_PWD "$NAMA" mariadb -uroot uji)
-[ "$UJI_USER" -gt 0 ] && [ "$UJI_USER" -le "$LIVE_USER" ] && [ "$UJI_FILE" -le "$LIVE_FILE" ]
+[ "$UJI_USER" -gt 0 ]
+[ "$UJI_USER" -le "$LIVE_USER" ]
+[ "$UJI_FILE" -le "$LIVE_FILE" ]
 BERKAS=$(find "$TMP" -type f -path '*/files/*' | wc -l)
 LIVE_BERKAS=$(find "$SITES/$SITE/private/files" "$SITES/$SITE/public/files" -type f | wc -l)
-[ "$LIVE_BERKAS" = 0 ] || [ "$BERKAS" -gt 0 ]
+if [ "$LIVE_BERKAS" -gt 0 ]; then [ "$BERKAS" -gt 0 ]; fi
 
 PESAN="Uji pulih cadangan bpt lulus: $(basename "$DUMP"), tabUser $UJI_USER (live $LIVE_USER), tabFile $UJI_FILE (live $LIVE_FILE), berkas $BERKAS (live $LIVE_BERKAS)."
 lapor "$PESAN"

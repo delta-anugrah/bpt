@@ -28,6 +28,7 @@
   register: app_sandi_db
   changed_when: app_sandi_db.stdout == 'dibuat'
   no_log: true
+  diff: false
 
 - name: .env image and site
   ansible.builtin.lineinfile:
@@ -37,6 +38,7 @@
     owner: "{{ bpt_user }}"
     group: "{{ bpt_user }}"
     mode: "0600"
+  diff: false  # .env holds MARIADB_ROOT_PASSWORD: never print it under --diff
   loop:
     - {k: BPT_IMAGE, v: "{{ bpt_image }}"}
     - {k: SITE, v: "{{ bpt_situs }}"}

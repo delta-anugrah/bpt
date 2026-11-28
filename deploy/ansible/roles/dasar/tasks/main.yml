@@ -165,3 +165,8 @@
     state: started
     enabled: true
     daemon_reload: true
+
+# Now, not at the end of the play: if role app fails, sshd, Docker and fail2ban still run their new config, and
+# Docker is not restarted under a running stack later.
+- name: Apply the base settings now
+  ansible.builtin.meta: flush_handlers

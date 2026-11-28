@@ -11,7 +11,8 @@ lapor() {
 }
 trap 'lapor "Cadangan bpt GAGAL di langkah: $LANGKAH."' ERR
 exec 9>/run/bpt-cadangan.lock
-flock -n 9 || { echo "cadangan lain masih berjalan"; exit 1; }
+LANGKAH="kunci (cadangan lain masih berjalan)"
+flock -n 9
 cd {{ bpt_dir | quote }}
 SITES=$(docker volume inspect bpt_sites --format json | jq -r '.[0].Mountpoint')
 BK=$SITES/$SITE/private/backups
@@ -22,7 +23,9 @@ docker compose exec -T backend bench --site "$SITE" backup >/dev/null
 LANGKAH="dump terbaru"
 # Frappe names dumps YYYYMMDD_HHMMSS-<site>-database.sql.gz: the newest by name, and made in this run
 DUMP=$(find "$BK" -maxdepth 1 -name '*-database.sql.gz' -mmin -30 | sort | tail -1)
-[ -n "$DUMP" ] && [ -s "$DUMP" ]
+# one test per line: in `a && b` a failing `a` does not trip set -e or the ERR trap
+[ -n "$DUMP" ]
+[ -s "$DUMP" ]
 gzip -t "$DUMP"
 
 LANGKAH="restic backup"

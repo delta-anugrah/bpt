@@ -58,6 +58,13 @@
   register: app_dimigrasi
   failed_when: false
 
+- name: Backup before the migrate (an upgrade, not a first install)
+  ansible.builtin.command: /usr/local/bin/bpt-cadangan
+  args:
+    removes: /usr/local/bin/bpt-cadangan
+  when: (app_dimigrasi.content | default('') | b64decode | trim) not in ['', bpt_image]
+  changed_when: true
+
 - name: Migrate (new image)
   ansible.builtin.command:
     argv: [docker, compose, exec, -T, backend, bench, --site, "{{ bpt_situs }}", migrate]

@@ -40,9 +40,9 @@ A second run with nothing changed reports `changed=0`; anything else is worth re
 ## New version
 
 Set `bpt_image` to the new tag in the inventory and run the playbook. It pulls the image (only when missing), restarts
-the stack, runs `migrate` once per image (it remembers the last in `/opt/bpt/.dimigrasi`) and restarts the web
-processes (gunicorn otherwise keeps serving deleted assets, `deploy/droplet/README.md`). Take a backup first:
-`sudo systemctl start bpt-cadangan`. Rollback: the previous tag plus that backup.
+the stack, runs `bpt-cadangan` (a backup) and then `migrate` once per image (it remembers the last in
+`/opt/bpt/.dimigrasi`), and restarts the web processes (gunicorn otherwise keeps serving deleted assets,
+`deploy/droplet/README.md`). Rollback: the previous tag plus that backup (`sudo bpt-restic snapshots`).
 
 ## nginx
 
