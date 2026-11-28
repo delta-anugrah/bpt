@@ -36,7 +36,7 @@ final; the panel handles both). Firefox has none yet.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
-  translation), which the answers must use, and the latest day with retests (`dasbor.hari_terakhir`). `ringkasan_bpt`
+  translation), which the answers must use, and the latest day with retests (`dasbor.hari_akhir`, the unswitched read under the whitelisted `hari_terakhir`). `ringkasan_bpt`
   without a plant summarises each BPT, ranked by cylinders processed, pass rate to 2 decimals (rounded to 1, three BPTs
   looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live switch to that BPT, and refuses an SPBE
   ("bukan BPT": Pertamina reads its Plant Floor, but it has no BPT Live). `asisten._check` replays that refusal, and the
@@ -58,8 +58,14 @@ final; the panel handles both). Firefox has none yet.
 - Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh`, `suara.ucap` and `suara.ucapan_unduh`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy. No data reaches the Anthropic API or ElevenLabs from a copy (T17).
 - It must never be able to write. Four locks keep it that way: it only has read tools, it reads as the asking user
   (`get_list`, `get_doc` + `check_permission`; two deliberate exceptions read through a BPT the asker may read:
-  `ringkasan_bpt` via `api.twin_snapshot`, and `kendali_twin`'s station count and name, never an SPBE's), a module allow-list (BPT,
+  `ringkasan_bpt` via `api.snapshot`, and `kendali_twin`'s station count and name, never an SPBE's), a module allow-list (BPT,
   Manufacturing, Stock) also covers dotted fields, and each tool runs in `read_only()` (MariaDB `START TRANSACTION READ ONLY`). Keep all four.
+- Setelan Akses (`bpt/akses.py`, Abel 2026-11-24): the Asisten needs the `asisten` feature (`_penanya`, `tanya`; boot `bpt_asisten`
+  is false without it), its voice needs `suara` (`tanya` answers `suara: ""` with it off; `suara.ucap` and `ucapan_unduh` call
+  `akses.wajib("suara")`), and `unduh` needs `asisten` and `unduh` (`peran.METODE_FITUR` holds the tuple, and `asisten.unduh` calls
+  `akses.wajib("unduh")` itself: a download is a download from here too). `laporan_boleh` drops a report that sits in
+  `akses.LAPORAN_FITUR` (Stock Ledger and Stock Projected Qty need `stok`, Downtime Analysis `stasiun`, Rekap Harian `rekap`, Status
+  Stasiun `status_stasiun`) unless one of its features is on for the asker; reports not in the table are unchanged. `.claude/rules/peran.md`, Setelan Akses.
 - Never pass model input to Frappe as a field expression or a function dict: the dict path injects SQL
   (`frappe/database/query.py`, EXTRACT). Aggregates come from an enum.
 - The key lives in site config, set by the site's owner (never pasted into a chat): Developer > Kunci API (`bpt/kunci_api.py`), or as fallback `bench --site bpt.localhost set-config anthropic_api_key …` on the bench, `make api-key` on the local Docker stack. Questions
@@ -108,7 +114,7 @@ final; the panel handles both). Firefox has none yet.
     database. Claude's answer becomes the summary.
   - Speed (Abel 2026-11-09): `SYSTEM` makes `buat_laporan` the first tool of a report, never `ringkasan_bpt` or
     `cari_data` to fetch the figures first; its result carries every section's figures for the summary, and the context
-    message names the latest day with retests (`dasbor.hari_terakhir`). Four real report questions, three runs: tool
+    message names the latest day with retests (`dasbor.hari_akhir`). Four real report questions, three runs: tool
     rounds 4/3/2/2 → mostly 1, about 9.4 s → 6.8 s, every section equal to SQL. A summary from `ringkasan_bpt` had
     given other afkir counts than the report.
   - Files are built in memory and downloaded; nothing is saved. `unduh` re-checks the spec, which comes back from

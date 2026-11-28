@@ -3,7 +3,7 @@
 # - its own project, MariaDB, Redis, volumes and network: nothing is shared with AutoERP;
 # - only 127.0.0.1:8090 open (BPT_PORT in .env; a second stack on the same host also sets COMPOSE_PROJECT_NAME); the host's nginx + certbot face the internet (Cloudflare Full (strict));
 # - a memory cap on every container and a high oom_score_adj, so when RAM runs out bpt dies, not production.
-#   The always-on caps add up to about 1.5 GB (mariadb raised 400m -> 600m on 2026-11-18, Abel: the seed was killed at 400m); raise them further only after the RAM test in deploy/droplet/README.md.
+#   The always-on caps add up to about 1.9 GB (mariadb raised 400m -> 600m on 2026-11-18, Abel: the seed was killed at 400m; queue 140m -> 500m on 2026-11-20, Uji Model's job was killed at 140m); raise them further only after the RAM test in deploy/droplet/README.md.
 name: bpt
 
 x-logging: &logging
@@ -77,7 +77,8 @@ services:
   queue:
     <<: *backend
     command: bench worker --queue short,default,long
-    mem_limit: 140m
+    # 500m: at 140m Uji Model's job (Claude and OpenRouter calls in threads, 2026-11-20) was killed out of memory
+    mem_limit: ${BPT_MEM_QUEUE:-500m}
 
   # stok.tutup_kemarin closes each day's stock at night.
   scheduler:

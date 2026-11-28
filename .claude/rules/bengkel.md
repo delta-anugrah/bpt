@@ -21,7 +21,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `blokir.DEVELOPER_MODE`: sumber only) and opens in mode sumber only (`blokir.HALAMAN_MODE`; `HALAMAN_PERAN` keeps
   it in the boot of Administrator and of a System Manager by its own Has Role rows, `blokir.md`). It no longer keeps
   the Pengguna icon (`blokir.HALAMAN_PENGGUNA`).
-- Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan` (POST).
+- Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan`,
+  `daftar_spbe` (POST).
   Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
   `perangkat.tambah` and cut through `perangkat.cabut` (both whitelisted in `bpt/perangkat.py`, guarded by this
   module's `_jaga`, and `_lantai` for `tambah`).
@@ -64,20 +65,20 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   owners or a duplicate-key `GAGAL`; `_check_paralel`). `reset_pemilik`: `akun.reset_otp` for a bengkel's owner only
   (its own Has Role rows within {Pemilik BPT, Paket Max}, one Company permission, a bengkel not deactivated);
   Administrator, System Managers, operators, PC accounts and Pertamina accounts are the one refusal.
-- **PCs** (integrasi-lokasi Phase 2, Task 2.2c; they replaced key-only machines). "Tambah PC" on a bengkel's row opens
+- **PCs** (integrasi-lokasi Phase 2, Task 2.2c; they replaced key-only machines). "Tambah PC" in a bengkel card's footer opens
   a dialog with "Jenis PC" (BPT or SPBE; Mesin until 2026-11-17) and, for SPBE, "SPBE" (a Select fed by `daftar().spbe`, labels through
   `esc`: Frappe's Select writes them with `.html()`; Phase 4 Task 2), and "Buat kode" calls
   `bpt.perangkat.tambah(lokasi, jenis)` with `lokasi` the row's Plant Floor for BPT or the picked SPBE for SPBE (none
-  picked: the server's "SPBE tidak ada." under the field). A PC SPBE belongs to its SPBE, not a bengkel: it lists in
-  its own "PC SPBE" section under the table (`daftar().pc_spbe`, the `pc` columns plus `spbe`, newest first, with the
-  same chip and "Cabut"), whose "Tambah PC SPBE" opens the same dialog with jenis SPBE fixed (also when there is no
-  bengkel yet). The call gives a
+  picked: the server's "SPBE tidak ada." under the field). A PC SPBE belongs to its SPBE, not a bengkel: it lists on
+  its SPBE's card in tab "SPBE" (`daftar().pc_spbe`, the `pc` columns plus `spbe`, newest first, same chip and
+  "Cabut"). The card's own "Tambah PC" opens the dialog with jenis SPBE fixed and that SPBE picked; the section's
+  "Tambah PC SPBE" leaves the pick empty (also when there is no bengkel yet). The call gives a
   `Perangkat Lokasi` row Menunggu aktivasi and a one-time code, which the bundle shows once as a QR above the text
   (`tampilRahasia({judul, untuk, nilai, qr})`, the QR drawn only when it is base64 characters only, no Unduh). The
   code lives 30 minutes; the PC trades it for its account and certificate (`perangkat.aktivasi`, `replikasi.md`, Site
   PCs). No rotation and no "Ganti kunci": to replace a PC, Cabut it (below) and add another. There is no key-only
   PC account any more (`mesin.buat_mesin`, `bengkel.buat_mesin` and `ganti_kunci` are gone). `perangkat.tambah` refuses a
-  deactivated bengkel like every other method here. `perangkat.cabut(nama)` (the "Cabut" button, status column below)
+  deactivated bengkel like every other method here. `perangkat.cabut(nama)` (the "Cabut" button beside the PC's status chip, below)
   marks the row Dicabut and kills the account's key and sessions at once (`replikasi.md`, Site PCs); it works on a
   deactivated bengkel's PC too, and a Dicabut PC is never brought back by `aktifkan(1)`.
 - **Secrets.** A temporary password or a PC's activation code (and its QR) is in that one response only: those
@@ -107,19 +108,48 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   and its Workstations stay. Marked "Nonaktif": BPT Live's pin and twin (`api.peta`'s `nonaktif`, `twin.md`), the
   Alokasi row (`Alokasi Tabung.nonaktif`, follows its Plant Floor, not replicated, permlevel 1 so a Pertamina user who
   edits the figures can't flip it) and Rekap Harian's Status column (a deactivated bengkel's days; its old days stay).
-- `daftar` sends each bengkel's owners, operator count (column "Operator") and PCs (`pc`, newest first: `nama`,
+- `daftar` sends each bengkel's owners, operator count (the card's "Operator" line) and PCs (`pc`, newest first: `nama`,
   `jenis`, `status`, `kode_berlaku_sampai`, `sertifikat_sampai`, `terakhir_lapor`, `antrian`, `karantina`,
   `versi_agen`, read from `Perangkat Lokasi` by `PC_KOLOM`; never `kode_hash` or `sidik`, and `_check` asserts no code
   or hash is anywhere in the answer), the registered PTs not yet a bengkel, the SPBEs (`spbe`: `nama`, `nama_spbe`,
   `mor`) and the SPBE PCs (`pc_spbe`), and `pc_aktif` (whether the device host's gate secret `bpt_perangkat_gerbang` is set and
   `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
-  "Aktivasi PC belum aktif di server ini." when it is false. Column "PC": per PC `<nama> · <jenis>`, a status chip
-  (Menunggu aktivasi with "sampai HH:MM", Aktif, Dicabut greyed), small text "sertifikat s.d. <tanggal> · lapor
-  <waktu> · antrian <n>" (and "karantina <n>" when above 0) and a "Cabut" button on rows not Dicabut (confirm "Cabut
+  "Aktivasi PC belum aktif di server ini." when it is false.
+- **Layout** (Abel 2026-11-23, "rapihin, numpuk-numpuk"; no table any more). Five count tiles (Bengkel aktif x/y,
+  SPBE, PC aktif, Menunggu aktivasi, Tidak lapor: red above 0), two tabs "Bengkel" and "SPBE" with their counts
+  (Abel 2026-11-23; Bengkel first, Daftar SPBE switches to SPBE), a search box over the open tab (every typed word must
+  be in the card's text or one of its PCs' names). Tab "Bengkel": one card per bengkel (name, a "Nonaktif" chip,
+  `abbr · kode X (only when it differs from the abbr) · kota · MOR n`, the Paket select, Pemilik and Operator lines,
+  its PCs, a footer of outlined buttons "+ Tambah PC", "+ Tambah Pemilik" or "Reset OTP Pemilik", and a red-outlined
+  "Nonaktifkan", or "Aktifkan lagi" when deactivated). Tab "SPBE": "+ Daftar SPBE" and "Tambah PC SPBE", one card per SPBE with its PCs and its own "Tambah PC", and a "Tanpa SPBE" card for PCs whose SPBE
+  was deleted (they can still be cut). Per PC a dot and a chip: Aktif (green; yellow before its first report, "lapor
+  belum pernah"), Tidak lapor (red: Aktif, reported once, silent `MENIT_BASI` 5 min or more), Menunggu aktivasi ("kode
+  berlaku sampai HH:MM", or "Kode habis, buat PC baru"), Dicabut (greyed, no button); a detail line "lapor N menit lalu
+  · sertifikat s.d. <tanggal> · antrian <n>" plus "karantina <n>" above 0 and "agen <versi>"; "Cabut" (confirm "Cabut
   PC <nama>? Sertifikat dan kuncinya langsung ditolak.", then `bpt.perangkat.cabut`; a refusal goes to the screen's
-  error line); a waiting PC whose code has expired shows "Kode habis" instead of "sampai HH:MM"; every value through
-  `esc`. The stale or backed-up PC alarm (a Notification Log per System Manager) is `perangkat.alarm`
-  (`replikasi.md`, Site PCs).
+  error line). Every value through `esc`. The stale or backed-up PC alarm (a Notification Log per System Manager) is
+  `perangkat.alarm` (`replikasi.md`, Site PCs); the page's "Tidak lapor" is narrower: a never-reported Aktif PC
+  alarms after 5 minutes but is yellow here (`daftar` sends no `modified`).
+- **Daftar SPBE** (rehearsal snags 14 and 6, 2026-11-23; linked to its site in Task 7, 2026-11-24): a dialog (SPBE
+  (lokasi), Kode, Nama SPBE, MOR, Kota) that calls `daftar_spbe(kode, nama_spbe, mor, kota, plant_floor)` (POST,
+  `_jaga`). "SPBE (lokasi)" is required, a Select of `daftar().lokasi_spbe` (SPBE Plant Floors no gate row links
+  yet); picking one fills the MOR, which is a read-only field in the dialog (the bundle shows it from the picked site).
+  The gate row's MOR is always its site's `bpt_mor` (leak hunt RISK 2, 2026-11-24): a MOR picked by hand would hand the gate's
+  data to that MOR. A blank MOR takes the Plant Floor's on the server. The server
+  refuses, as `Salah` on its field: a code not `RE_KODE_SPBE` (`^[A-Z0-9][A-Z0-9-]{1,19}$`, it ends up in the PC's
+  e-mail) or taken, a name or city with HTML characters, a Plant Floor that is a BPT, unknown or already linked, a MOR
+  outside 1-8 or other than the Plant Floor's; audit `bengkel:daftar_spbe`. Later the tie holds in the document too:
+  `SPBE.validate` refuses a `mor` other than its Plant Floor's, a Plant Floor `bpt_mor` change carries the gate row's `mor`
+  (`peran.ubah`, through the document so the change log sends it), and a gate row that already has data (any `peran.SPBE_DATA`
+  DocType) cannot be moved to another `plant_floor`, in every mode (setting it from empty or clearing it stays allowed). The link gives that SPBE's owner and operator its gate data
+  (`peran.md`, SPBE gate data). Then it opens Tambah PC for that SPBE. On the cloud `SPBE.validate` refuses a new gate
+  row without a Plant Floor (Desk's New SPBE too).
+- **Live refresh** (snag 15, 2026-11-23): `perangkat.kabar(nama)` publishes Frappe's `list_update` (`{doctype,
+  name}` only) on the Perangkat Lokasi room after commit, from `tambah`, `aktivasi`, `lapor`, `perpanjang` and
+  `cabut`; only its readers (System Manager) join the room. The page subscribes and refetches `daftar` at most every
+  3 s while it shows, with no "Memuat…" flash. A list view calls `realtime.off("list_update")` for every handler, so
+  `bengkel.js`'s `on_page_show` calls `wrapper.bengkel.tampil()` to hook it again. A one-minute timer redraws the
+  relative times and stale marks without a call. Check: `perangkat._check_umur` asserts lapor's event.
 
 ## Checks
 

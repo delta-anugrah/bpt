@@ -7,7 +7,9 @@
 //     then the same visit turned COMPLETED reads "Selesai" within 5 s; company names with `&` and a quote show as text;
 //     the Pengemudi column shows isi_uji's driver (a quote) as text, Durasi in minutes.
 //   mor3: the select lists MOR 3's SPBEs only; bpt.spbe.data for SPBE-UJI1 answers empty lists.
-//   Pemilik SMD: no Data Kendaraan icon, /desk/data-kendaraan shows "not found".
+//   Operator TPM (SPBE User, Task 7 2026-11-24): the icon; the select lists only the gate row linked to its SPBE site
+//     (SPBE-UJI-TPM, linked here when no gate row is), its visits show; bpt.spbe.data for SPBE-UJI3 answers empty lists.
+//   Pemilik MBD (a BPT-only owner): no Data Kendaraan icon, /desk/data-kendaraan shows "not found".
 //   cloud.localhost as Administrator (extra 9 of Task 3): /desk/bengkel, "Tambah PC SPBE" opens the dialog with the SPBE
 //     field; a bengkel row's "Tambah PC" with jenis SPBE shows it too. Nothing is created (the dialog is closed).
 // Fails on any dialog, JS error or HTTP 4xx/5xx (but the owner's). Stills to out/kendaraan_*.jpg. Last line
@@ -111,8 +113,27 @@ try {
   await page.screenshot({path: OUT + 'kendaraan_mor3.jpg', type: 'jpeg', quality: 85});
   await tutup(page, 'mor3');
 
-  // the owner: no icon, the page is not found
-  page = await open(SITE, 'pemilik@sumedang.test', '/desk', {izin4xx: true});
+  // an SPBE's operator: its own SPBE only (the gate row linked to its SPBE site)
+  isi({kode: 'SPBE-UJI-TPM', mor: 'MOR 3'});
+  const milik = py(SITE, `frappe.set_user("Administrator"); pf = "PT Tampomas Elpiji"
+k = frappe.db.get_value("SPBE", {"plant_floor": pf})
+if not k:
+    d = frappe.get_doc("SPBE", "SPBE-UJI-TPM"); d.plant_floor = pf; d.save(ignore_permissions=True); frappe.db.commit(); k = d.name
+print(k)`);
+  page = await open(SITE, 'operator@tampomas.test', '/desk/data-kendaraan');
+  await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
+  check(JSON.stringify(await opsi(page)) === JSON.stringify([milik]), `operator TPM lists only ${milik}: ` + await opsi(page));
+  check(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan')), 'operator TPM has no Data Kendaraan icon');
+  if (milik === 'SPBE-UJI-TPM')
+    await page.waitForFunction(() => document.querySelectorAll('.bpt-kendaraan .kunjungan tr').length > 1, null, {timeout: 10000})
+      .catch(() => fails.push('operator TPM sees no visit of its SPBE'));
+  const asing = await page.evaluate(() => frappe.call({method: 'bpt.spbe.data', type: 'GET', args: {spbe: 'SPBE-UJI3'}}).then(r => r.message));
+  check(asing && !asing.kunjungan.length && !asing.kendaraan.length && asing.pilih === null, 'operator TPM reads SPBE-UJI3: ' + JSON.stringify(asing).slice(0, 200));
+  await page.screenshot({path: OUT + 'kendaraan_operator_tpm.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'operator TPM');
+
+  // a BPT-only owner: no icon, the page is not found
+  page = await open(SITE, 'pemilik@mebidangro.test', '/desk', {izin4xx: true});
   check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan'))), 'the owner has the Data Kendaraan icon');
   await page.goto(`http://${SITE}:8001/desk/data-kendaraan`);
   await page.waitForTimeout(3000);
@@ -124,8 +145,10 @@ try {
 
   // cloud: the Bengkel page's PC SPBE section and dialog (extra 9)
   page = await open('cloud.localhost', 'Administrator', '/desk/bengkel');
-  await page.waitForSelector('.spbe [data-a="pcspbe"]', {timeout: 30000});
-  await page.click('.spbe [data-a="pcspbe"]');
+  await page.waitForSelector('[data-tab="spbe"]', {timeout: 30000});
+  await page.click('[data-tab="spbe"]');  // Bengkel and SPBE are tabs since 2026-11-23
+  await page.waitForSelector('.bagian [data-a="pcspbe"]', {timeout: 30000});
+  await page.click('.bagian [data-a="pcspbe"]');
   const dlg = '.modal.show [data-fieldname="lokasi"]';
   await page.waitForSelector(dlg, {timeout: 10000}).catch(() => fails.push('Tambah PC SPBE: no SPBE field'));
   check(await page.isVisible(dlg), 'Tambah PC SPBE: the SPBE field is hidden');
@@ -136,6 +159,16 @@ try {
     await page.waitForTimeout(500);
   };
   await tutupDialog();
+  // Daftar SPBE (Task 7): its SPBE (lokasi) pick; closed, nothing registered
+  await page.click('.bagian [data-a="spbebaru"]');
+  await page.waitForSelector('.modal.show [data-fieldname="plant_floor"] select', {timeout: 10000})
+    .catch(() => fails.push('Daftar SPBE: no SPBE (lokasi) field'));
+  await page.screenshot({path: OUT + 'kendaraan_daftar_spbe.jpg', type: 'jpeg', quality: 85});
+  await page.click('.modal.show .btn-modal-close');  // this dialog has no Batal
+  await page.waitForSelector('.modal.show', {state: 'detached', timeout: 5000}).catch(() => {});
+  await page.waitForTimeout(500);
+  await page.click('[data-tab="bengkel"]');
+  await page.waitForTimeout(300);
   const pc = await page.$('[data-a="pc"]');
   if (pc) {
     await pc.click();

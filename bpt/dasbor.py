@@ -9,7 +9,7 @@ data, ...} for frappe-charts.
 import frappe
 from frappe.utils import add_days, formatdate, getdate, nowdate
 
-from bpt import ingatan
+from bpt import akses, ingatan
 from bpt.api import bpt_terlihat
 from bpt.rbs import CAT_MIN, LANGKAH_AFKIR
 
@@ -22,6 +22,14 @@ BIRU, HIJAU, MERAH, ABU = "#0455b5", "#22c55e", "#ef4444", "#94a3b8"
 
 @frappe.whitelist(methods=["GET"])
 def hari_terakhir(plant_floor=None) -> dict:
+	"""Dasbor Proses' and Rekap Harian's default range, behind either one's Setelan Akses switch (the Asisten reads
+	`hari_akhir` itself)."""
+	if not akses._lolos("rekap"):
+		akses.wajib("dasbor")
+	return hari_akhir(plant_floor)
+
+
+def hari_akhir(plant_floor=None) -> dict:
 	"""The 7 days ending on the latest day with retests at the user's BPTs (the sample data stops on its seed day)."""
 	pfs = [p for p in bpt_terlihat() if not plant_floor or p == plant_floor]
 	return ingatan.ingat("hari_terakhir", pfs, lambda: _hari_terakhir(pfs))
@@ -64,6 +72,7 @@ _JUMLAH = ("n", "lulus", "afkir", "gas", "bergas", "bocor", "blast", "r1", "sebe
 def data(from_date=None, to_date=None, plant_floor=None) -> dict:
 	"""Cards and charts for the range (default: hari_terakhir) at the user's BPTs (all of them, or `plant_floor`).
 	Cached per BPT list and dates (bpt/ingatan.py): every user with the same BPTs shares one answer for a minute."""
+	akses.wajib("dasbor")
 	pfs = [p for p in bpt_terlihat() if not plant_floor or p == plant_floor]
 	return ingatan.ingat("dasbor", [pfs, from_date, to_date], lambda: _data(pfs, from_date, to_date))
 

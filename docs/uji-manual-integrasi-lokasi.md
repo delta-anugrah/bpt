@@ -289,8 +289,8 @@ python3.14 $REPO/tools/pc_tiruan.py siap --url http://127.0.0.1:8001 --host clou
 
 1. Log in as Administrator at `http://cloud.localhost:8001/login`, open `/desk/bengkel`.
 2. Make sure there is no warning "Aktivasi PC belum aktif di server ini.".
-3. Make sure there are no "Tambah Mesin" and "Ganti kunci" buttons in the workshop row.
-4. In the PT Sumedang Indah row, click **Tambah PC**. Leave the type at **BPT**, click **Buat kode**.
+3. Make sure there are no "Tambah Mesin" and "Ganti kunci" buttons on the bengkel's card.
+4. On the PT Sumedang Indah card (footer), click **Tambah PC**. Leave the type at **BPT**, click **Buat kode**.
 5. The code appears once: a QR and the text `XXXX-XXXX-XXXX`, with the heading "SIMPAN SEKARANG, tidak ditampilkan lagi".
 6. Save the code to a file (type or paste the code, Enter, then Ctrl-D):
 
@@ -302,21 +302,21 @@ cat > $E/kode
 chmod 600 $E/kode
 ```
 
-7. Click **Tutup**. In the PC row, the status is **Menunggu aktivasi** with "sampai HH:MM".
+7. Click **Tutup**. In the card's PC list, the chip is **Menunggu aktivasi** with "kode berlaku sampai HH:MM".
 8. Activate the fake PC:
 
 ```bash
 python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis BPT --kode-file $E/kode --dir $E/pc --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
-9. Reload the Bengkel page: the PC status becomes **Aktif**, with the text "sertifikat s.d. ...".
+9. Within a few seconds (live; reload if not) the PC chip becomes **Aktif**, with "lapor belum pernah · sertifikat s.d. ...".
 10. The PC reports (heartbeat):
 
 ```bash
 python3.14 $REPO/tools/pc_tiruan.py lapor --dir $E/pc --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
-11. Reload Bengkel: the small text contains "lapor <waktu> · antrian 0".
+11. The small text under the PC changes to "lapor baru saja · antrian 0" by itself (live; reload if not).
 12. (Formerly: send a retest from the PC. Removed 2026-11-17, a PC BPT does not send retests.)
 13. Reuse the same code (the code is already used), a new folder:
 
@@ -324,10 +324,10 @@ python3.14 $REPO/tools/pc_tiruan.py lapor --dir $E/pc --url http://127.0.0.1:800
 python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis BPT --kode-file $E/kode --dir $E/pc-ulang --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
-14. Click **Cabut** in the PC row, confirm "Cabut PC <nama>? Sertifikat dan kuncinya langsung ditolak.".
+14. Click **Cabut** next to the PC, confirm "Cabut PC <nama>? Sertifikat dan kuncinya langsung ditolak.".
 15. The status becomes **Dicabut** (grey), and the Cabut button disappears.
 16. The revoked PC tries to report again (the command from step 10).
-17. The **PC SPBE** section below the table: click **Tambah PC SPBE** (the SPBE is created in section 5A; if the SPBE choice is empty, do step 1 of 5A first and then come back here).
+17. Open the **SPBE** tab: click **Daftar SPBE** to register one (code, name, MOR, city), or use the SPBE made in section 5A; its card has its own **Tambah PC** (the tab's **Tambah PC SPBE** asks which SPBE).
 
 **What you should see:**
 
@@ -338,7 +338,7 @@ python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis BPT --kode-file $E/kode --d
 - Step 16: `gagal 401 ...` (most often: Cabut replaces its account's key, so the old token is refused before the device check) or `gagal 403 ...` (the device check, `Ditolak. ID ...`), both are correct.
 - Step 17: the dialog has an **SPBE** field (pick an SPBE). Click Batal, nothing is created.
 - The code never appears again after the dialog is closed (open the page again: no code, only the status).
-- Optional: wait 30 minutes without activation, and the waiting PC row changes to "Kode habis".
+- Optional: wait 30 minutes without activation, and the waiting PC's note changes to "Kode habis, buat PC baru" (no reload needed).
 
 ---
 
@@ -476,7 +476,7 @@ cd $AGEN && .venv/bin/python -m agen --rahasia $E/agen-rahasia --data $E/agen-da
 ```
 
 11. On the cloud open `/desk/retest-tabung` (Administrator), sort by newest.
-12. Reload `/desk/bengkel`: the new PC is **Aktif**, "lapor ... antrian 0".
+12. Reload `/desk/bengkel`: the new PC is **Aktif**, "lapor ... antrian 0" (no reload needed).
 13. Network drop test: switch off nginx, feed 5 more cylinders, check the status, switch nginx on again:
 
 ```bash

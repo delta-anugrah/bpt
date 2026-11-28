@@ -364,7 +364,11 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	(
 		"bpt/blokir.py",
 		"frappe.qb.update(",
-	): (2, "writes DocType.restrict_to_domain, a DocType that is not replicated"),
+	): (4, "writes DocType.restrict_to_domain and Role.restrict_to_domain, neither DocType is replicated"),
+	("bpt/akses.py", "frappe.db.delete(tabel,"): (
+		3,
+		"_check: Akses Peran rows (Setelan Akses's switches, not replicated), rolled back",
+	),
 	("bpt/replikasi/cocok.py", "update `tabRetest Tabung`"): (
 		5,
 		"_check and _check_salinan: drift that skips the log on purpose (the hash must see it), rolled back",

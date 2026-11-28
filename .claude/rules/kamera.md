@@ -5,6 +5,8 @@ paths:
   - "bpt/bpt/doctype/baca_kamera/**"
   - "bpt/bpt/doctype/setelan_kamera/**"
   - "tools/kamera_jembatan.py"
+  - "bpt/uji_model.py"
+  - "bpt/bpt/page/uji_model/**"
 ---
 
 # Station 12's camera and its second reader (`bpt/kamera.py`, `bpt/baca_manual.py`)
@@ -44,7 +46,9 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   runs `putaran` every `INGAT_DETIK` (10 s) for `JAGA_DETIK` (55 s), leaving as soon as no read is held. Abel 2026-11-18: the deadline is
   `bpt_kamera_batas_menit` (default 1) after the photo reached the group (`waktu_kirim`; a row never sent: creation +
   BATAS + 2 min, `_tenggat`); until then each tick sends a reminder replying to the photo ("⏰ N detik lagi",
-  `_ingatkan`; the previous one deleted, its id in `pesan_ingat`, so phones ring every 10 s but the group holds one).
+  `_ingatkan`; the previous one deleted, its id in `pesan_ingat`, so phones ring every 10 s but the group holds one;
+  it reads the row again before and after sending, since an answer can land mid-send and `_umumkan` deletes only the
+  reminder it saw: demo 2026-11-19 left "11 detik lagi" in the group 4 s after the answer).
   Past it: nexio's read with NG ("Lewat Batas"), the caption keeps **Jawab (telat)**, and a late answer still fixes
   the record (`selesai(boleh=("Lewat Batas",))`, then "Dibaca Tim"). The cylinder stays on the line: the NRP is
   identity, not a pass/fail. `dengar` ticks `putaran` the same way on a laptop.
@@ -117,10 +121,32 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   way as `anthropic_api_key` (deploy/droplet/README.md).
 - A server with HTTPS: the form's Pasang webhook, or `bench --site <site> execute bpt.baca_manual.pasang_webhook` once. A laptop has no public
   URL: `bpt.baca_manual.dengar --kwargs "{'menit': 10}"` pulls the group's updates instead (and ticks `putaran`: reminders and the deadline).
+- Choosing the model: Developer > Kamera > **Uji Model** (`bpt/uji_model.py`, page `uji-model`, Abel 2026-11-19).
+  Upload 1 to 10 panoramas (`MAKS_GAMBAR`), tick up to 6 of the Select's models (`uji_model.model_pilihan`; a model
+  whose provider has no key is greyed out), optionally type each photo's right NRP and date ("Salin ke semua foto"
+  copies the first); each photo gets a table of each model's read, format Lolos/Ragu (what the line would do), time and
+  cost, and a summary per model counts right NRPs and dates, Lolos, average time and cost. Format, Waktu and Biaya sort
+  low to high and back (a call still reading or failed, and a model with no successful answer, stays last). Each model card shows its price per photo and a
+  tag (`uji_model.PERKIRAAN`, measured on demo-bpt 2026-11-19, a guide not a bill; `tingkat`: Mahal from US$ 0.02, red,
+  Sedang from 0.005, orange, else Murah, green), and the line under the cards gives the calls and their estimated cost
+  before Baca, naming any Mahal model ticked; a new model in Setelan Kamera's Select needs its row in `PERKIRAAN`
+  (`_check`). While the job runs a progress line ("N dari M panggilan") shows the P mark and Baca is disabled until
+  every call is in or the wait ends (the Baca action returns no promise: Frappe's `set_action` re-enables the button
+  when one resolves). A job the worker killed (out of memory: it was at the queue container's old 140 MiB, now `BPT_MEM_QUEUE` 500m; job id
+  `uji_model:<id>`) answers its missing calls "Job berhenti…" at the next poll (`_job_mati`). It calls `_claude(gambar, model, kunci)`, the line's
+  prompt, keys and stacking. One background job per test on the `long` queue (`WAKTU_JOB` 20 min) runs the calls 6 at
+  a time in threads (`PARALEL`; keys resolved first, threads touch no frappe.local), storing each answer as it comes;
+  the page polls `hasil`. On the demo's single worker a big test holds it for minutes, delaying the camera's own jobs:
+  a dev tool, use it off the line's busy hours. Images and answers only in the cache for 30 min (`UMUR`), readable by
+  the test's own user; nothing stored, not in `bpt_kamera_batas_harian`. System Manager, tunggal and sumber. Each
+  upload is JPEG or PNG only, at most 5 MB, 40 MP and 20000 x 4000 px; 300 model calls per user an hour
+  (`PANGGILAN_PER_JAM`, photos × keyed models) and 20 tests per 10 min per IP (leak hunt 2026-11-19). "Potong jadi 4
+  strip" (on by default, as on the line) can be turned off to send the plain panorama.
 - `uji_grup` sends one test message; `uji_ragu --kwargs "{'nomor': 2}"` sends sample photo 2 through the real path
   (tunggal, a sample BPT; commits a sample retest).
 - `bpt.baca_manual._check`: Claude and Telegram faked, no network, rolled back (needs migrate and seed_demo; fakes
   mode tunggal, so a sumber site works too). It empties the Setelan Kamera form inside its transaction (site config
-  decides), then replays form, then site config, then default; the bounds; `aktif` vs `terpasang`; `status`,
+  decides), then replays form, then site config, then default; the bounds; an answer landing while a reminder is
+  sent (no reminder stays); `aktif` vs `terpasang`; `status`,
   `tes_kirim`, `pasang` (no secret, no dialog) and the form refused to Guest, owners, operators, Pertamina, MOR, a PC
   account and the copy; it clears the document cache after the rollback.

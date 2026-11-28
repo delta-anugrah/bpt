@@ -115,8 +115,11 @@ those with the port free.
   5 s without a reload, then reads "Selesai" after `isi_uji(perbarui=1)`; the columns Pengemudi (third, isi_uji's
   "Ujang Ma'ruf" as text), Status (fifth) and Durasi (eighth, in minutes); env `CRAWL_SITE` names another tunggal site
   (default bpt.localhost), `KENDARAAN_NAV_MS` raises the 30 s navigation timeout on a loaded machine; mor3 lists MOR 3 only and `spbe.data` for
-  SPBE-UJI1 is empty; the SMD owner has no icon and gets "not found"; on cloud.localhost as Administrator the Bengkel
-  page's "Tambah PC SPBE" and a row's "Tambah PC" with jenis SPBE show the SPBE field (closed with Batal, nothing made).
+  SPBE-UJI1 is empty; TPM's operator (`operator@tampomas.test`, needs TPM seeded) has the icon and lists only the gate
+  row linked to its SPBE site (it fills SPBE-UJI-TPM and links it to PT Tampomas Elpiji when no gate row is; committed,
+  rows stay), and `spbe.data` for SPBE-UJI3 is empty; the MBD owner (BPT only) has no icon and gets "not found"; on
+  cloud.localhost (migrated) as Administrator the Bengkel
+  page's "Tambah PC SPBE" (tab SPBE) and a bengkel card's "Tambah PC" switched to jenis SPBE show the SPBE field (closed with Batal, nothing made), and "+ Daftar SPBE" shows its "SPBE (lokasi)" pick (closed, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
@@ -128,7 +131,12 @@ those with the port free.
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
   form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists six keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
-  dialog sends no request (Frappe's password strength check is off; nothing is saved); every
+  dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber,
+  Sistem before Kunci API) shows the matrix (21 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
+  not editable, the "Kembalikan bawaan" and "Simpan" buttons; on sumber with a copy connected 2 rows are locked "diisi di on-prem",
+  none elsewhere: cloud.localhost's own config holds `bpt_replikasi_klien`), nothing is saved; /desk/uji-model shows one price-tagged
+  card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real
+  read costs: `uji_model._check` fakes the models); every
   Developer link opens with no dialog; the desktop tile opens the first link. A user without System Manager (the SMD
   owner, a cloud owner, a copy's Pertamina user without a temporary password): no icon or sidebar, `status` 403.
   Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). On the local
@@ -268,7 +276,7 @@ those with the port free.
   `X-Real-IP`, `Cookie` (like nginx's `Cookie ""`) and every other `X-BPT-*`. `e2e_salinan.sh` needs two sites made by the developer (`bench new-site`
   needs the MariaDB root password; `--db-host 127.0.0.1 --db-port 3307`, how: `/setup-bench` section 6):
   `cloud.localhost` (bpt_mode sumber) and `onprem.localhost` (salinan), erpnext, the wizard WITHOUT a user
-  (Administrator only: its user gets every role and sumber refuses Pertamina roles), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
+  (Administrator only: its user gets every role, and the cloud, which `siapkan` connects to the copy through `bpt_replikasi_klien`, refuses Pertamina's roles whatever their `login` switch says), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
   (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
   folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
   `uji` starts its own gate and runs the eleven checks (1-7, 9-12; check 8, the machine path, was removed 2026-11-17
@@ -296,15 +304,15 @@ those with the port free.
   follows), types its owner's temporary password (the secret dialog shows it back and ignores Esc) and skips the
   wizard's PC step; the owner signs in by QR + OTP with the typed password, changes it, gets no Bengkel page and a 403
   from `bengkel.daftar`, and makes an operator through `akun_pemilik`. Then (Task 2.3c; the device config from
-  `_uji_siapkan`) "Tambah PC" on the row, jenis BPT (the default), "Buat kode": the code is read from `.bpt-rahasia
+  `_uji_siapkan`) "Tambah PC" on the bengkel's card, jenis BPT (the default), "Buat kode": the code is read from `.bpt-rahasia
   input` with `.bpt-rahasia img.qr` visible, written by the test process to `<folder>/kode10` (0600), and after Tutup
   it is gone from the DOM, `frappe.last_response` and `frappe.last_request`; `pc_tiruan.py aktivasi` (bench mode,
-  `<folder>/pc10`): the row's PC reads Aktif and "lapor belum pernah"; `pc_tiruan.py lapor`: the heartbeat shows
+  `<folder>/pc10`): the card's PC reads Aktif and "lapor belum pernah"; `pc_tiruan.py lapor`: the heartbeat shows
   ("antrian 0"); "Cabut" confirmed: the PC reads Dicabut (still `e2e_bengkel_pc.png`) and its next
   `pc_tiruan.py lapor` is refused (no retest is posted since 2026-11-17). The cloud holds the Plant Floor
   (`bpt_data_contoh` 0), 19 Workstations and the linked Alokasi row, `putaran`, the copy holds them. A second, live PC
   (`_uji_tambah <abbr> BPT`, `<folder>/pc10b`) activates and reports (`lapor`) with its account enabled;
-  the developer signs in again (password + OTP) and clicks Nonaktifkan: the row reads Nonaktif, owner, operator and
+  the developer signs in again (password + OTP) and clicks Nonaktifkan: the card reads Nonaktif (chip), owner, operator and
   both PC accounts are disabled with no session (the live one marked `bpt_nonaktif_bengkel`), the live PC's next
   `lapor` is refused, `putaran`, the copy's Plant Floor is `bpt_nonaktif` and its BPT Live, as a
   throwaway Admin Pertamina, shows the "Nonaktif" badge on that BPT (still `e2e_bengkel_nonaktif.png`). Cleanup (also
@@ -408,7 +416,9 @@ those with the port free.
   serve`, socketio, `bench watch`, `bench schedule`, the workers) whose working folder is inside the bench (their
   command lines don't name it), and esbuild only once orphaned; never a bench command running meanwhile (migrate,
   execute, console, build, a `_check`), another bench's processes or a shell (`tools/lokal.sh sisa` lists them, stops
-  nothing). Then `bench start`, its output also in `logs/bench-start.log`: emptied at each start, mode 600, without
+  nothing). Then `bench start`, plus (Abel 2026-11-19) a background `segarkan`: when `git rev-parse HEAD` of
+  `$BPT_BENCH/apps/bpt` differs from `logs/bpt-migrate-terakhir`, it waits up to 3 minutes for `ping`, migrates
+  `bpt.localhost` (`logs/bpt-migrate.log`) and stores the commit only on success; `bench watch` rebuilds the assets. Its output also in `logs/bench-start.log`: emptied at each start, mode 600, without
   Werkzeug's debugger PIN (with it and network reach to :8001, the dev server's /console runs Python). The host
   is `bpt-docker.localhost` because cookies ignore ports (the bench's `bpt.localhost:8001` and erp-internal's
   `localhost:8080` keep their own sign-ins); Safari doesn't resolve `*.localhost`.

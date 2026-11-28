@@ -61,28 +61,44 @@ _SPBE_DATA = (
 	*("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE"),
 	*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"),
 )
-permission_query_conditions = {
+# Setelan Akses (bpt/akses.py): every DocType a feature reads (akses._FITUR_DT; keep in step, akses._check asserts it)
+# gets "1=0" / a refusal when the user's switch is off: Paket Max's own DocPerms are never projected from the switches.
+# ANDed with the scope hooks below (Frappe joins a list's conditions with "and"; any falsy has_permission answer
+# refuses)
+_AKSES = (
+	"Retest Tabung", "Tabung LPG", "Workstation", "Workstation Type", "Downtime Entry",
+	"Stock Entry", "Item", "Warehouse", "Bin", "Stock Ledger Entry", "Stock Settings", "Delivery Note", "Customer",
+	"Alokasi Tabung", "Surat Perintah Kerja", "SPBE", *_SPBE_DATA,
+)  # fmt: skip
+_KONDISI = {
 	"Alokasi Tabung": "bpt.alokasi.kondisi",
 	"Surat Perintah Kerja": "bpt.spk.kondisi",
 	"Downtime Entry": "bpt.peran.kondisi_downtime",
 	# AND the user's own BPTs, so MariaDB uses the BPT index (Frappe's OR on an empty link kept it off; peran.kondisi_situs)
 	"Retest Tabung": "bpt.peran.kondisi_situs",
 	"Tabung LPG": "bpt.peran.kondisi_situs",
+	"SPBE": "bpt.peran.kondisi_spbe",
+	**{dt: "bpt.peran.kondisi_data_spbe" for dt in _SPBE_DATA},
+}
+permission_query_conditions = {
+	**{dt: [*([_KONDISI[dt]] if dt in _KONDISI else []), "bpt.akses.kondisi"] for dt in _AKSES},
 	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
 	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
 	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file"],
-	"SPBE": "bpt.peran.kondisi_spbe",
-	**{dt: "bpt.peran.kondisi_data_spbe" for dt in _SPBE_DATA},
 	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
 	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
+}
+_BOLEH = {
+	"Alokasi Tabung": "bpt.alokasi.boleh",
+	"Surat Perintah Kerja": "bpt.spk.boleh",
+	"Downtime Entry": "bpt.peran.boleh_downtime",
+	**{dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *_SPBE_DATA)},
 }
 # Langkah Kunjungan's entry is a second layer Frappe does not call today: a child row is judged by its parent visit
 # (has_child_permission; a row loaded on its own gets its parent from utils.muat_induk)
 has_permission = {
-	"Alokasi Tabung": "bpt.alokasi.boleh",
-	"Surat Perintah Kerja": "bpt.spk.boleh",
-	"Downtime Entry": "bpt.peran.boleh_downtime",
-	**{dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *_SPBE_DATA, "Langkah Kunjungan")},
+	**{dt: [*([_BOLEH[dt]] if dt in _BOLEH else []), "bpt.akses.boleh_doc"] for dt in _AKSES},
+	"Langkah Kunjungan": "bpt.peran.boleh_spbe",
 }
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)

@@ -144,6 +144,14 @@ def audit(**isi) -> None:
 	log.info(json.dumps(isi, separators=(",", ":"), default=str))
 
 
+def kabar(nama: str) -> None:
+	"""Tell the Bengkel page and the PC Lokasi list that a PC changed, so they refresh without a reload (Abel
+	2026-11-23, rehearsal snag 15). Frappe's own `list_update` on the DocType's room: only a user who reads Perangkat
+	Lokasi joins it (its one DocPerm is System Manager read). After commit, so a rolled-back change tells nobody; the
+	row's name only, nothing of its state."""
+	frappe.publish_realtime("list_update", {"doctype": DOCTYPE, "name": nama}, doctype=DOCTYPE, after_commit=True)
+
+
 def _header(nama: str) -> str:
 	req = getattr(frappe.local, "request", None)
 	return (req.headers.get(nama) if req else None) or ""
@@ -367,6 +375,7 @@ def tambah(lokasi=None, jenis=None) -> dict:
 		spbe=spbe,
 		oleh=oleh,
 	)
+	kabar(doc.name)
 	return {
 		"nama": doc.name,
 		"kode": kode,
@@ -507,6 +516,7 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		audit(hasil="tolak:csr", **baris)
 		raise
 	jawab, email = _aktifkan(pl, jenis, permintaan, versi_agen, ca, baris)
+	kabar(pl.name)
 	frappe.db.commit()
 	audit(hasil="ok", user=email, **baris)
 	return jawab
@@ -715,6 +725,7 @@ def _lapor(antrian, tertua, versi_agen, karantina, baris: dict) -> dict:
 		},
 		update_modified=False,
 	)
+	kabar(pc.nama)
 	zona = ZoneInfo(frappe.utils.get_system_timezone())
 	return {
 		"perpanjang": _perlu_perpanjang(pc),
@@ -758,6 +769,7 @@ def _perpanjang(csr, baris: dict):
 	if not pc.lama and sekarang == pc.sidik:
 		nilai.update(sidik_lama=pc.sidik, sidik_lama_sampai=now_datetime() + timedelta(days=HARI_SIDIK_LAMA))
 	frappe.db.set_value(DOCTYPE, pc.nama, nilai, update_modified=False)
+	kabar(pc.nama)
 	zona = ZoneInfo(frappe.utils.get_system_timezone())
 	jawab = {
 		"sertifikat": sertifikat,
@@ -814,6 +826,7 @@ def cabut(nama=None) -> None:
 		oleh=oleh,
 		status_lama=pc.status,
 	)
+	kabar(pc.name)
 	return None
 
 
@@ -1185,9 +1198,9 @@ def _sidik_pem(pem: str) -> str:
 def _spbe_uji(kode: str = "CEK-SPBE-3", mor: str = "MOR 3") -> str:
 	"""For checks: a SPBE row `kode` (made inside the caller's rollback when missing); returns its name."""
 	if not frappe.db.exists("SPBE", kode):
-		frappe.get_doc({"doctype": "SPBE", "kode": kode, "nama_spbe": f"SPBE Uji {kode}", "mor": mor}).insert(
-			ignore_permissions=True
-		)
+		doc = frappe.get_doc({"doctype": "SPBE", "kode": kode, "nama_spbe": f"SPBE Uji {kode}", "mor": mor})
+		doc.flags.tanpa_lokasi = True  # a test SPBE has no SPBE site (SPBE.validate's cloud rule)
+		doc.insert(ignore_permissions=True)
 	return kode
 
 
@@ -1297,12 +1310,16 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 	# jaga: a good heartbeat
 	tertua = (datetime.now(timezone(timedelta(hours=7))) - timedelta(hours=2)).replace(microsecond=0)
 	bersih()
+	frappe.local._realtime_log = []
 	j = sebagai(
 		m.user,
 		m.sidik,
 		lambda: lapor(antrian=3, tertua=tertua.isoformat(), versi_agen="1.0.1", karantina=0),
 	)
 	assert set(j) == {"perpanjang", "waktu_server"} and j["perpanjang"] is False, j
+	# snag 15: the Bengkel page hears of it after commit, on the DocType's room, by name only
+	kabar_lapor = [k for k in frappe.local._realtime_log if k[0] == "list_update"]
+	assert kabar_lapor == [["list_update", {"doctype": DOCTYPE, "name": m.nama}, f"doctype:{DOCTYPE}"]], kabar_lapor
 	pola = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}" + re.escape(ofset)
 	assert re.fullmatch(pola, j["waktu_server"]), j["waktu_server"]
 	r = row(m.nama)

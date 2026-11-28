@@ -15,6 +15,9 @@ paths:
   Frappe's own print HTML and reads only data: URIs and this site's /assets and public /files, from disk (a
   report's HTML comes from the browser). Background Print is built in the request and its link comes back in a
   dialog (the realtime notice needs socket.io). Self-check: `bench --site bpt.localhost execute bpt.cetak._check`.
+- Downloads follow Setelan Akses `unduh` (`bpt/akses.py`, Abel 2026-11-24): `cetak.pdf`, `_banyak` and `laporan` start with
+  `akses.wajib("unduh")`, and `peran.METODE_FITUR` refuses a report's and a list's Excel export (`query_report.export_query`,
+  `reportview.export_query`) the same way. Every owner, operator, SPBE and Pertamina role has it by default (`akses.BAWAAN`).
 - A DO prints as "Surat Jalan BPT" (`bpt/templates/surat_jalan.html`, installed by `setup._cetak`, the DO's
   default format): its cylinders 90 to a page in blocks (72 under the header), because WeasyPrint re-lays out a
   table it splits across pages (one 1,100-row table took a minute; now ~14 pages in seconds); every page's top
