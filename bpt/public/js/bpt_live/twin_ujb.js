@@ -158,44 +158,49 @@ export function mount(host, opts = {}) {
   const PLANT = {code: 'UJB', name: 'BPT', area: 'Indonesia', plate: 'D', base: 1060, speed: 1.0};
   let DAY_TARGET = 1350;
 
-  // BPT Ujung Berung's own 12 stations (Jesse 2026-11-17, from his walkthrough video and Polycam scan of 16 Nov): only the stations
-  // the plant has, in its own order. A STATIC twin for now: building, machines, pins, station status and the day's counts, no moving
-  // cylinders, trucks, porter or chains (movement comes later). Index = station number. key: stable role id (Workstation bpt_kunci);
-  // xy: plan point (x east, y north, m; the hall is x -9..9, y -16..16); yaw: the machine's turn (π/2: its conveyor runs west-east);
+  // BPT Petras Ujung Berung's own 14 stations (Jesse 2026-11-17), placed from the official "Peta Luasan Area Retester PT Patra
+  // Trading Ujung Berung": only its workshop, 29,55 x 15,20 m (plan x -14.78..14.78 east, y -7.6..7.6 north; the office, Ruang
+  // Las, TPS B3, compressor and Bak Chamber outside it are left out), the document's station names in process order. A STATIC
+  // twin: building, machines, pins, station status and the day's counts, no moving cylinders (movement comes later).
+  // Index = station number. key: stable role id (Workstation bpt_kunci); xy: plan point (m); yaw: the machine's turn;
   // ops: operators there; ring: floor ring radius.
   const ST = [
     {gone: true},                                                    // no station 0; kept so index = station number
-    {key: 'bongkar', n: 'Bongkar Muat Tabung', auto: false, ops: 2, xy: [-7.6, 3.4], ring: 0, src: 'Truk SPBE · gerbang · troli'},
-    {key: 'seleksi', n: 'Seleksi Tabung', auto: false, ops: 1, xy: [-6.0, .5], ring: .8, src: 'Area Tabung Kusam · Kusam Kadaluarsa'},
-    {key: 'evak', n: 'Evakuasi Gas', auto: true, ops: 0, xy: [-3.2, 10.0], ring: 1.1, src: 'Bangku evakuasi 8 kepala · cerobong buang'},
-    {key: 'leak', n: 'Leakage Test', auto: true, ops: 0, xy: [1.7, -7.2], yaw: Math.PI / 2, ring: 1.35, src: 'Bak leakage test · konveyor rol'},
-    {key: 'valve', n: 'Buka Valve', auto: true, ops: 0, xy: [3.5, -7.4], yaw: Math.PI / 2, ring: .6, src: 'Press buka valve pneumatik'},
-    {key: 'vtest', n: 'Test Valve', auto: false, ops: 1, xy: [-7.0, 13.9], ring: .8, src: 'Bangku valve test'},
-    {key: 'hydro', n: 'Uji Hidrostatik', auto: false, ops: 1, cam: 'CAM 1', xy: [-1.6, 14.3], ring: 1.1, src: 'Panel hidrostatik 4 kepala · timer · CAM 1'},
-    {key: 'blast', n: 'Sandblast', auto: false, ops: 1, xy: [0, 9.7], ring: 0, src: 'Mesin sandblast · elevator · dust collector'},
-    {key: 'pas', n: 'Penimbangan', auto: false, ops: 1, cam: 'CAM 2', xy: [-7.2, 11.0], ring: .8, src: 'PERTA PAS · CAM 2 · timbangan meja'},
-    {key: 'las', n: 'Plat Balancer + Las', auto: false, ops: 2, xy: [-.1, -14.0], ring: 1.3, src: 'Balancer · meja las'},
-    {key: 'cat', n: 'Pengecatan', auto: false, ops: 3, xy: [5.5, 0], ring: 0, src: '2 booth cat · konveyor gantung · rel pengering'},
-    {key: 'pasang', n: 'Pasang Valve', auto: true, ops: 0, xy: [-7.2, 8.6], yaw: Math.PI / 2, ring: .6, src: 'Press pasang valve · torsi meter'},
+    {key: 'bongkar', n: 'Bongkar Muat Tabung', auto: false, ops: 2, xy: [1.9, 6.8], ring: 0, src: 'Dok konveyor dinding utara · troli'},
+    {key: 'seleksi', n: 'Seleksi Tabung', auto: false, ops: 1, xy: [0, 5.0], ring: .8, src: 'Meja seleksi · timbangan digital'},
+    {key: 'evak', n: 'Evakuasi Tabung', auto: true, ops: 0, xy: [5.2, 6.7], ring: 0, src: 'Mesin evakuasi · cerobong buang'},
+    {key: 'leak', n: 'Leak Test Awal', auto: true, ops: 0, xy: [2.9, 3.4], ring: 0, src: 'Bak leak test · sensor tekanan'},
+    {key: 'valve', n: 'Open Valve', auto: true, ops: 0, xy: [7.75, 4.6], ring: .7, src: 'Mesin open valve · konveyor rol'},
+    {key: 'vtest', n: 'Test Valve', auto: false, ops: 1, xy: [11.4, 6.7], ring: .8, src: 'Bangku test valve'},
+    {key: 'hydro', n: 'Hydrostatic Test', auto: false, ops: 1, cam: 'CAM 1', xy: [14.0, 2.4], ring: 0, src: 'Panel hidrostatik dinding timur · CAM 1'},
+    {key: 'blast', n: 'Sandblasting', auto: false, ops: 1, xy: [8.0, -1.0], ring: 0, src: 'Mesin sandblasting · konveyor masuk'},
+    {key: 'pas', n: 'Penimbangan', auto: false, ops: 1, cam: 'CAM 2', xy: [11.0, -1.0], ring: .8, src: 'PERTA PAS · CAM 2 · timbangan meja'},
+    {key: 'las', n: 'Las', auto: false, ops: 2, xy: [11.0, -4.5], ring: 1.3, src: 'Meja las · plat balancer'},
+    {key: 'stamp', n: 'Stamping', auto: false, ops: 1, xy: [11.6, 3.4], ring: 0, src: 'Meja stamping · foto'},
+    {key: 'cat', n: 'Paint Booth', auto: false, ops: 2, xy: [0.5, -4.6], ring: 0, src: 'Paint booth · exhaust ke dinding selatan'},
+    {key: 'pasang', n: 'Close Valve', auto: true, ops: 0, xy: [-8.7, 1.5], ring: 0, src: 'Mesin close valve · torsi meter'},
+    {key: 'leak2', n: 'Leak Test Akhir', auto: true, ops: 0, xy: [-5.5, 6.0], ring: 0, src: 'Bak leak test akhir · sensor tekanan'},
   ];
   const K = Object.fromEntries(ST.flatMap((s, i) => s.key ? [[s.key, i]] : []));   // role -> station number
   let OPERATORS = ST.reduce((a, s) => a + (s.ops || 0), 0);
-  console.assert(ST.length === 13 && Object.keys(K).length === 12 && OPERATORS === 12, '12 stations, 12 operators');
+  console.assert(ST.length === 15 && Object.keys(K).length === 14 && OPERATORS === 12, '14 stations, 12 operators');
   const PARAMS = {
-    bongkar: [['Alat', 'Troli tangan (§5.23)'], ['Dok', 'Pintu truk di dinding barat'], ['Area', 'Tabung Kusam: terima & siap muat']],
-    seleksi: [['Dicatat', 'Nomor seri + timbang awal (Tabel 4.2 #2)'], ['Kelas', 'R1–R4 (§7.3)'], ['Area', 'Tabung Kusam · rak seleksi']],
-    evak: [['Selesai bila', 'Manometer 0, diulang (§7.4)'], ['Kepala', '8 · tabung terbalik di bangku rol'], ['Buang', 'Cerobong vent ±6 m']],
-    leak: [['Tekanan', '8 kg/cm² · terendam di bak test (§7.5)'], ['Dicek', 'Valve, las neck ring, las body'], ['Masuk', 'Konveyor rol dari gerbang barat']],
-    valve: [['Mesin', 'Press buka valve pneumatik (§5.8)'], ['Valve', `Ke ${ST[K.vtest].n} (stasiun ${K.vtest})`]],
+    bongkar: [['Alat', 'Troli tangan (§5.23)'], ['Dok', 'Dua konveyor rol di dinding utara: masuk dan keluar'], ['Muat', `Tabung lolos keluar lewat konveyor di samping ${ST[K.leak2].n}`]],
+    seleksi: [['Dicatat', 'Nomor seri + timbang awal (Tabel 4.2 #2)'], ['Kelas', 'R1–R4 (§7.3)']],
+    evak: [['Selesai bila', 'Manometer 0, diulang (§7.4)'], ['Kepala', '8 · tabung terbalik'], ['Buang', 'Cerobong vent di sisi barat mesin']],
+    leak: [['Tekanan', '8 kg/cm² · terendam di bak test (§7.5)'], ['Dicek', 'Valve, las neck ring, las body']],
+    valve: [['Mesin', 'Pembuka valve pneumatik (§5.8)'], ['Valve', `Ke ${ST[K.vtest].n} (stasiun ${K.vtest})`], ['Keluar', 'Konveyor rol ke selatan']],
     vtest: [['Tekanan', '12 kg/cm² · valve terendam (§7.7)'], ['Gagal', 'Valve afkir → diganti baru'], ['Soket', '6 (§5.9)']],
-    hydro: [['Tekanan uji', '18,6 kg/cm² (§7.9)'], ['Tahan', '30 detik'], ['Batas pengembangan', '≤ 10 % (p²/p¹ × 100 %)'], ['Titik uji', '4 · panel dinding dengan timer'],
+    hydro: [['Tekanan uji', '18,6 kg/cm² (§7.9)'], ['Tahan', '30 detik'], ['Batas pengembangan', '≤ 10 % (p²/p¹ × 100 %)'], ['Titik uji', '4 · sepanjang dinding timur'],
       ['Gagal uji', 'Afkir'], ['Bukti', 'CAM 1 · foto per tabung']],
-    blast: [['Neck ring', 'Ditutup cap karet (§7.10)'], ['Lolos', 'Tanpa sisa cat'], ['Mesin', 'Kabinet tertutup · elevator · dust collector (§5.2)']],
+    blast: [['Neck ring', 'Ditutup cap karet (§7.10)'], ['Lolos', 'Tanpa sisa cat'], ['Masuk', 'Konveyor rol dari barat']],
     pas: [['Resolusi', '0,002 kg (§5.14)'], ['Target berat', '5,000 kg'], ['Plat balancer', '0,05 kg · maks 4 (§7.14)'],
-      ['Jalur keluar', `OK → ${ST[K.cat].n} · PLAT → ${ST[K.las].n} · AFKIR`], ['Bukti', 'CAM 2 · foto timbangan']],
-    las: [['Rumus plat', '⌊(5,000 − berat) ÷ 0,05⌋ · 0 jika ≥ 4,950 kg'], ['Las', '≥ 2 cm · juru las bersertifikat (§7.14)'], ['Lokasi', 'Meja las di dinding selatan']],
-    cat: [['Booth', '2 · tirai air · konveyor gantung (§5.3)'], ['Tebal cat', '≥ 40 µm (Tabel 4.2 #16)'], ['Pengering', 'Rel gantung keliling ke selatan']],
-    pasang: [['Torsi', '11 Nm (Tabel 4.2 #19)'], ['Mesin', 'Press pasang valve pneumatik'], ['Valve', `Dari ${ST[K.vtest].n} (stasiun ${K.vtest})`]],
+      ['Jalur keluar', `OK → ${ST[K.stamp].n} · PLAT → ${ST[K.las].n} · AFKIR`], ['Bukti', 'CAM 2 · foto timbangan']],
+    las: [['Rumus plat', '⌊(5,000 − berat) ÷ 0,05⌋ · 0 jika ≥ 4,950 kg'], ['Las', '≥ 2 cm · juru las bersertifikat (§7.14)'], ['Meja', 'Meja las di sisi timur bengkel']],
+    stamp: [['Kode', 'Bulan-tahun uji berikutnya + kode BPT'], ['Masa uji', '+5 tahun'], ['Bukti', 'Foto stempel'], ['Tanpa stempel', 'R2 (cat ulang saja)']],
+    cat: [['Booth', 'Paint booth · tirai air'], ['Tebal cat', '≥ 40 µm (Tabel 4.2 #16)'], ['Exhaust', 'Ke dinding selatan']],
+    pasang: [['Torsi', '11 Nm (Tabel 4.2 #19)'], ['Mesin', 'Pemasang valve pneumatik'], ['Konveyor', 'Rol utara–selatan, 6,4 m'], ['Valve', `Dari ${ST[K.vtest].n} (stasiun ${K.vtest})`]],
+    leak2: [['Tekanan', '8 kg/cm² · terendam di bak test'], ['Dicek', 'Valve terpasang, las body'], ['Keluar', 'Konveyor dok keluar']],
   };
   const HASIL = {                                                  // the log line each station writes, with the standard's numbers (for when the twin moves)
     bongkar: () => 'Diterima dari SPBE',
@@ -208,8 +213,10 @@ export function mount(host, opts = {}) {
     blast: () => 'Bersih',
     pas: (c, n) => `${kg(c.w0)} kg → ${n > 4 ? 'afkir' : n > 0 ? n + ' plat' : 'tanpa plat'}`,
     las: (c, n) => `${n} plat · ${kg(finalW(c))} kg`,
+    stamp: () => 'Masa uji +5 tahun',
     cat: c => `${c.thick} µm (≥ 40)`,
     pasang: () => 'Torsi 11 Nm',
+    leak2: () => '8 kg/cm² · tanpa bocor',
   };
   // ---------- AutoERP data (BPT app): the real plant, stations and daily totals; the moving cylinders stay a simulation ----------
   let data = null, bpt = null;
@@ -256,7 +263,7 @@ export function mount(host, opts = {}) {
   scene.add(new THREE.HemisphereLight('#ffffff', '#c6d2ea', 1.25));
   const sun = new THREE.DirectionalLight('#ffffff', 1.7);
   sun.castShadow = true; sun.shadow.mapSize.set(3072, 3072);
-  Object.assign(sun.shadow.camera, {left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 140});   // the 18 × 32 m hall and its yard
+  Object.assign(sun.shadow.camera, {left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 140});   // the 29,55 × 15,20 m workshop and round it
   sun.shadow.bias = -0.0005;
   scene.add(sun, sun.target);
 
@@ -293,8 +300,8 @@ export function mount(host, opts = {}) {
   const valveGeo = new THREE.CylinderGeometry(.045, .05, .13, 10).translate(0, .74, 0);   // brass valve standing in the handguard
   const C_OLD = new THREE.Color('#8e9c64'), C_BARE = new THREE.Color('#9aa3ad'), C_NEW = new THREE.Color('#a6d93b');
 
-  // ---------- plan (the Polycam scan's hall, 18 x 32 m; plan x,y → three x,-z). Only the short roller conveyors the plant has. ----------
-  const BELT = .55, W = .52, HANG_Y = 2.8, RAIL_Y = 2.98;
+  // ---------- plan (the official site plan's workshop, 29,55 x 15,20 m; plan x,y → three x,-z). Only the roller conveyors it shows. ----------
+  const BELT = .55, W = .52, HX = 14.78, HY = 7.6;                 // HX, HY: the workshop's half extents
   const B = (x, y, h = BELT) => V(x, h, -y);
   class Path {
     constructor(pts, opt = {}) {
@@ -302,30 +309,28 @@ export function mount(host, opts = {}) {
     }
   }
   const PATHS = {
-    leak: new Path([[-5.0, -7.2], [2.5, -7.2]]),                    // in from the sliding gate, east into the bak test
-    valve: new Path([[3.2, -7.4], [4.3, -7.4]]),                    // under the Buka Valve press
-    pasang: new Path([[-7.8, 8.6], [-6.6, 8.6]]),                   // under the Pasang Valve press
-    evak: new Path([[-3.2, 7.4], [-3.2, 12.6]]),                    // the purging bench's roller bed
-    blast: new Path([[0, 3.4], [0, 6.3]]),                          // the sandblast's inlet
+    masuk: new Path([[1.9, HY + 1.8], [1.9, 6.2]]),                 // dock conveyor in, through the north wall (Bongkar Muat)
+    keluar: new Path([[-4.1, 6.0], [-4.1, HY + 1.8]]),              // dock conveyor out, beside Leak Test Akhir
+    leak: new Path([[2.9, 4.7], [2.9, 2.1]]),                       // through the Leak Test Awal bak
+    valve: new Path([[7.75, 5.4], [7.75, 0]]),                      // under the Open Valve machine, then south toward the sandblast
+    blast: new Path([[3.9, -1.1], [6.4, -1.1]]),                    // the sandblast's inlet, west to east
+    hydro: new Path([[13.55, 7.2], [13.55, -2.4]]),                 // the roller bed along the east wall, beside the test points
+    pasang: new Path([[-8.7, 7.3], [-8.7, 1.0]]),                   // Close Valve's long north-south roller conveyor
+    leak2: new Path([[-5.5, 7.1], [-5.5, 4.9]]),                    // through the Leak Test Akhir bak
   };
-  // the paint line's overhead hanger loop (≈ 3 m, on posts): spray booths at the north end of its east side, the drying rail the rest
-  const LOOP = [[1.6, -12.0], [7.0, -12.0], [7.0, 2.3], [1.6, 2.3]];
   const STXY = ST.map(s => s.xy || [0, 0]);
   const STPOS = STXY.map(([x, y]) => B(x, y, 0));
   // bak test: a tank sunk in a floor pit round the conveyor, its rim just under the bed, water just under the rim, ±TANK along the line;
   // a lift cradle at the stop (static here), short bridges of bed from each tank end to it (±CRADLE)
-  const DIP = new Set([K.leak]), TANK = 1.0, CRADLE = .27, RIM = BELT - .06, WATER = RIM - .04;
+  const DIP = new Set([K.leak, K.leak2]), TANK = 1.0, CRADLE = .27, RIM = BELT - .06, WATER = RIM - .04;
   const HOLE = {stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1};   // floor layers skip the pixels a pit opening marked
   Object.assign(mat.slab, HOLE); Object.assign(mat.pad, HOLE); Object.assign(mat.ground, HOLE);
 
   // ---------- world ----------
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1000), mat.ground);
   ground.rotation.x = -Math.PI / 2; ground.position.y = -.17; ground.receiveShadow = true; scene.add(ground);
-  const floors = {gudang: new THREE.MeshStandardMaterial({map: tileTexture('#e6ecf4', '#cfd8e5', 6, 12), roughness: .85})};
   const unitBox = new THREE.BoxGeometry(1, 1, 1), rollerGeo = new THREE.CylinderGeometry(1, 1, 1, 6).rotateZ(Math.PI / 2);
-  const PARTS = {
-    roller: [rollerGeo, mat.steel], railG: [unitBox, M('#3f8a52')], ohrail: [unitBox, M('#2b2f38')], ohpost: [unitBox, M('#56607a')],
-  };
+  const PARTS = {roller: [rollerGeo, mat.steel], railG: [unitBox, M('#3f8a52')]};
 
   const trees = [];
   // brand PNGs next to this page (bpt-overhaul/blender/make_sign.py); over file:// Chrome needs --allow-file-access-from-files
@@ -375,21 +380,17 @@ export function mount(host, opts = {}) {
     return Object.assign(new THREE.CanvasTexture(cv), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
   }
   Object.assign(TEX, {
-    vtest: teks(512, 140, '#ffffff', '#196641', [['VALVE TEST', 90, 72]]),
-    hydro: teks(1024, 128, '#ffffff', '#0455b5', [['HIDROSTATIK TEST', 96, 66]]),
+    vtest: teks(512, 140, '#ffffff', '#196641', [['TEST VALVE', 90, 72]]),
+    hydro: teks(1024, 128, '#ffffff', '#0455b5', [['HYDROSTATIC TEST', 96, 66]]),
     balancer: teks(512, 140, '#e5262b', '#ffffff', [['BALANCER', 96, 72]]),
-    b3: teks(512, 256, '#ffd23f', '#111111', [['⚠ B3', 120, 96], ['BAHAN BERBAHAYA', 52, 196]]),
-    eye: teks(512, 200, '#1a9e4b', '#ffffff', [['EYE WASH', 90, 100]]),
+    stamp: teks(512, 140, '#ffffff', '#111111', [['STAMPING', 96, 72]]),
+    booth: teks(512, 140, '#ffffff', '#111111', [['PAINT BOOTH', 90, 72]]),
     exit: teks(512, 200, '#1a9e4b', '#ffffff', [['EXIT', 130, 104]]),
-    gdok: teks(768, 160, '#ffffff', '#111111', [['GUDANG DOKUMEN', 90, 84]]),
-    gudang: teks(512, 160, '#ffffff', '#111111', [['GUDANG', 100, 84]]),
-    b3room: teks(1024, 160, '#ffffff', '#111111', [['GUDANG MATERIAL B3', 92, 84]]),
   });
-  if (typeof data === 'undefined' || !data) {         // standalone: the two board PNGs are painted for another BPT; Desk paints the BPT's own
+  if (typeof data === 'undefined' || !data) {         // standalone: the board PNG is painted for another BPT; Desk paints the BPT's own
     const nama = PLANT.name.toUpperCase().replace(/^PT /, 'PT. ');
     TEX.bpt = teks(1000, 300, '#ffffff', '#000000', [[nama, 60, 58, 900], ['BENGKEL PEMELIHARAAN TABUNG LPG 3 KG', 34, 118, 700], ['( RETEST, REPAIR & REPAINT PLANT )', 34, 164, 700],
       [`BPT-${PLANT.code} · NO. NIR : X.X.XXXXXX`, 30, 214, 700], [PLANT.area, 30, 260, 700]]);
-    TEX.pso = teks(1400, 350, '#c1d137', '#000000', [[nama, 70, 90], ['NIR : X.X.XXXXXX', 56, 185, 500], [`Jl. ........................  ${PLANT.area.split(',')[0]}`, 56, 270, 500]]);
   }
   // an image board w x h centred on pos, facing yaw (0 = plan south), on a backing plate (none: the image is all there is)
   function board(parent, t, w, h, pos, yaw, back) {
@@ -410,26 +411,6 @@ export function mount(host, opts = {}) {
     const helm = new THREE.Mesh(new THREE.SphereGeometry(.18, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat.orange); helm.position.y = 1.16;
     [body, strip, head, helm].forEach(m => { m.castShadow = true; g.add(m); });
     g.position.set(x, 0, z); parent.add(g); return g;
-  }
-  function makeTruck() {                              // red PSO truck: name board on both bed sides, flammable diamond under it (Gambar 4.3 p.30)
-    const g = new THREE.Group();
-    box(7.0, .3, 1.9, mat.dark, .75, .5, 0, g);
-    box(5.2, .12, 2.3, mat.frame, -.1, .8, 0, g);
-    for (const s of [-1, 1]) {
-      box(5.2, 1.08, .06, mat.red, -.1, .92, s * 1.12, g);
-      board(g, TEX.pso, 2.8, .7, V(-.1, 1.6, s * 1.13), s > 0 ? 0 : Math.PI);
-      board(g, TEX.flam, .3, .3, V(-.1, 1.08, s * 1.13), s > 0 ? 0 : Math.PI);
-    }
-    box(.06, 1.08, 2.3, mat.red, -2.7, .92, 0, g);
-    box(1.7, 1.9, 2.3, mat.red, 3.45, .55, 0, g);
-    box(1.72, .22, 2.32, mat.white, 3.45, 1.15, 0, g);
-    box(.06, .7, 2.0, mat.dark, 4.31, 1.6, 0, g);
-    const wg = new THREE.CylinderGeometry(.45, .45, .35, 16); wg.rotateX(Math.PI / 2);
-    for (const x of [-1.9, -.9, 3.5]) for (const z of [-1.0, 1.0]) { const w = new THREE.Mesh(wg, mat.dark); w.position.set(x, .45, z); w.castShadow = true; g.add(w); }
-    const load = new THREE.InstancedMesh(cylGeo, mat.cyl, 24), valves = new THREE.InstancedMesh(valveGeo, mat.brass, 24), m4 = new THREE.Matrix4();
-    for (let i = 0; i < 24; i++) { m4.makeTranslation(-2.35 + (i % 8) * .62, .92, -.7 + Math.floor(i / 8) * .7); load.setMatrixAt(i, m4); valves.setMatrixAt(i, m4); load.setColorAt(i, C_OLD); }
-    load.castShadow = true; g.add(load, valves);
-    return g;
   }
 
   // ---------- a BPT ----------
@@ -452,61 +433,25 @@ export function mount(host, opts = {}) {
       this.recentAfkir = [];
       this.buildShell(); this.buildLine();
     }
-    wall(x0, y0, x1, y1, h, m = mat.wall) {
-      const a = B(x0, y0, 0), b = B(x1, y1, 0), len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(.5);
-      return y0 === y1 ? box(len + .3, h, .3, m, mid.x, 0, mid.z, this.group) : box(.3, h, len + .3, m, mid.x, 0, mid.z, this.group);
-    }
-    floor(x0, y0, x1, y1, m) {
-      const f = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), m); f.rotation.x = -Math.PI / 2;
-      f.position.copy(B((x0 + x1) / 2, (y0 + y1) / 2, .006)); f.receiveShadow = true; this.group.add(f); return f;
-    }
     buildShell() {
       const g = this.group, P0 = (x, y) => B(x, y, 0);
       const at = (x, y, w, h, d, m, yb = 0) => { const p = P0(x, y); return box(w, h, d, m, p.x, yb, p.z, g); };   // box at plan (x, y): w along x, d along y
-      box(70, .02, 70, mat.pad, -4, -.16, 0, g).castShadow = false;
-      box(6, .03, 64, mat.road, -15, -.16, 0, g).castShadow = false;               // west yard (plan x -18..-12): the trucks stand here
-      const slab = box(18.3, .16, 32.3, mat.slab, 0, -.16, 0, g); slab.castShadow = false; this.pick.push(slab);   // clicking the floor deselects
-      // the hall, 18 x 32 m (Polycam scan): lime green walls, tall on the north and east, low on the west and south so the plant stays in
-      // view. West wall: the truck gate (y 1.7..5.0) and the big sliding gate (y -9.8..-3.9); the EXIT door to the office in the south wall
-      this.wall(-9, 16, 9, 16, 5); this.wall(9, -16, 9, 16, 5);
-      this.wall(-9, -16, -5.0, -16, 1.2); this.wall(-3.8, -16, 9, -16, 1.2);
-      this.wall(-9, -16, -9, -9.8, 1.2); this.wall(-9, -3.9, -9, 1.7, 1.2); this.wall(-9, 5.0, -9, 16, 1.2);
-      at(-9.2, 3.35, .5, .02, 3.3, M('#fff7d6'), -.01).castShadow = false;          // the bright truck gate threshold
-      for (const [y0, y1, txt] of [[1.7, 5.0, 'PINTU TRUK'], [-9.8, -3.9, 'GERBANG']]) {   // gate posts and their signs, both faces
-        const t = teks(512, 160, '#0455b5', '#ffffff', [[txt, 96, 84]]), y = (y0 + y1) / 2;
-        for (const yy of [y0, y1]) at(-9, yy, .14, 3.4, .14, mat.dark);
-        at(-9, y, .14, .14, y1 - y0, mat.dark, 3.4);
-        for (const yaw of [Math.PI / 2, -Math.PI / 2]) board(g, t, 2.0, .62, B(-9 + Math.sign(yaw) * .08, y, 3.0), yaw);
-      }
-      at(-9.4, -12.75, .08, 3.2, 5.9, mat.steel, .05); at(-9.4, -12.75, .12, .08, 6.0, mat.dark, 3.25);   // the sliding gate, slid open south along the outside
-      for (let y = -15.4; y < -9.9; y += .7) at(-9.45, y, .04, 3.1, .05, mat.dark, .1);
-      at(-9.4, -9.9, .1, .04, 12.0, mat.dark, -.02);                                 // its track
-      // Gudang Dokumen and Gudang along the west wall, red double doors on their east faces
-      this.floor(-9, -16, -6, -10.1, floors.gudang);
-      this.wall(-6, -16, -6, -10.1, 2.4); this.wall(-9, -12.6, -6, -12.6, 2.4); this.wall(-9, -10.1, -6, -10.1, 2.4);
-      const doors = (x, y, w, alongY) => {     // red double door on a wall face: two leaves and the gap between them
-        for (const s of [-1, 1]) alongY ? at(x, y + s * w / 4, .06, 2.1, w / 2 - .02, mat.door) : at(x + s * w / 4, y, w / 2 - .02, 2.1, .06, mat.door);
-        alongY ? at(x, y, .08, .1, w + .1, mat.dark, 2.1) : at(x, y, w + .1, .1, .08, mat.dark, 2.1);
-      };
-      doors(-5.82, -14.3, 1.6, true); doors(-5.82, -11.35, 1.6, true);
-      board(g, TEX.gdok, 1.5, .31, B(-5.8, -14.3, 2.3), Math.PI / 2); board(g, TEX.gudang, 1.0, .31, B(-5.8, -11.35, 2.3), Math.PI / 2);
-      for (const [x, y] of [[-8.6, -14.3], [-8.6, -11.4]]) { at(x, y, .45, 1.9, 1.8, mat.shelf); for (const h of [.6, 1.2]) at(x + .03, y, .4, .04, 1.7, mat.steel, h); }
-      // EXIT to the office: a red door in the south wall's gap, the green sign over it
-      for (const x of [-5.0, -3.8]) at(x, -16, .1, 2.3, .3, mat.dark);
-      at(-4.4, -16, 1.3, .12, .3, mat.dark, 2.2); at(-4.4, -16, 1.1, 2.15, .06, mat.door);
-      for (const yaw of [0, Math.PI]) board(g, TEX.exit, .9, .35, B(-4.4, -16 + (yaw ? .06 : -.06), 2.55), yaw);
-      // Gudang Material B3: red door, hazard signs, an eye-wash station, paint drums with white lids
-      this.wall(3.2, -14, 6.4, -14, 2.2); this.wall(3.2, -14, 3.2, -12.7, 2.2); this.wall(6.4, -14, 6.4, -12.7, 2.2);
-      this.wall(3.2, -12.7, 4.2, -12.7, 2.2); this.wall(5.4, -12.7, 6.4, -12.7, 2.2); at(4.8, -12.7, 1.3, .1, .3, mat.wall, 2.1);
-      doors(4.8, -12.6, 1.2, false);
-      board(g, TEX.b3, .5, .25, B(3.7, -12.52, 1.6), Math.PI); board(g, TEX.b3, .5, .25, B(5.9, -12.52, 1.6), Math.PI);
-      board(g, TEX.b3room, 1.6, .25, B(4.8, -12.52, 2.45), Math.PI);
-      for (let i = 0; i < 5; i++) { const p = P0(3.65 + i * .55, -13.4); cyl(.27, .88, mat.drum, p.x, 0, p.z, g); cyl(.275, .03, mat.white, p.x, .88, p.z, g); }
-      at(2.6, -13.3, .08, 1.0, .08, mat.green); cyl(.16, .08, mat.meter, P0(2.6, -13.3).x, 1.0, P0(2.6, -13.3).z, g);   // eye wash: post and bowl
-      board(g, TEX.eye, .5, .2, B(2.6, -13.24, 1.55), Math.PI, mat.white);
-      // the BPT name board on posts outside the south wall (§4.3.14 p.38), the safety board outside the truck gate (Lampiran 1.2 p.92)
-      for (const x of [-1.9, 1.9]) at(x, -16.4, .14, 4.05, .14, mat.green);
-      board(g, TEX.bpt, 4, 1.2, B(0, -16.42, 3.4), 0, mat.green);
+      box(64, .02, 44, mat.pad, 0, -.16, 0, g).castShadow = false;
+      const slab = box(2 * HX + .3, .16, 2 * HY + .3, mat.slab, 0, -.16, 0, g); slab.castShadow = false; this.pick.push(slab);   // clicking the floor deselects
+      // the workshop, lime green walls: tall on the north and east, low on the south and west so the plant stays in view. The north
+      // wall has the plan's three openings: the two dock conveyors and the EXIT door, the only way out (Jesse 2026-11-17)
+      const GAP = [[1.35, 2.45], [-4.65, -3.55], [-1.6, -.4]];       // in-dock, out-dock, EXIT
+      const cuts = [-HX - .15, ...GAP.flat().sort((a, b) => a - b), HX + .15];
+      for (let i = 0; i < cuts.length; i += 2) at((cuts[i] + cuts[i + 1]) / 2, HY, cuts[i + 1] - cuts[i], 5, .3, mat.wall);
+      for (const [x0, x1] of GAP) at((x0 + x1) / 2, HY, x1 - x0, 2.6, .3, mat.wall, 2.4);   // lintels
+      at(HX, 0, .3, 5, 2 * HY + .3, mat.wall);
+      at(0, -HY, 2 * HX + .3, 1.2, .3, mat.wall); at(-HX, 0, .3, 1.2, 2 * HY + .3, mat.wall);
+      // EXIT: a red door in its opening, the green sign over it on both faces
+      for (const x of [-1.6, -.4]) at(x, HY, .1, 2.4, .32, mat.dark);
+      at(-1.0, HY + .02, 1.1, 2.3, .06, mat.door);
+      for (const yaw of [0, Math.PI]) board(g, TEX.exit, .9, .35, B(-1.0, HY + (yaw ? .18 : -.18), 2.75), yaw);
+      // the BPT name board (§4.3.14 p.38) and the safety board (Lampiran 1.2 p.92) on the north wall's inner face
+      board(g, TEX.bpt, 4, 1.2, B(8.6, HY - .17, 3.7), 0, mat.green);
       { // the BPT's name banner on the tall back wall, as on Sumedang's twin: name, then the Pertamina and PERTA logos
         const cv = Object.assign(document.createElement('canvas'), {width: 2048, height: 256}), c = cv.getContext('2d');
         const t = Object.assign(new THREE.CanvasTexture(cv), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
@@ -526,21 +471,20 @@ export function mount(host, opts = {}) {
           c.fillText(nama, 64, 120); t.needsUpdate = true;
         };
         logos.forEach(im => im.onload = draw); draw();
-        const s = new THREE.Mesh(new THREE.PlaneGeometry(17, 2.125), new THREE.MeshBasicMaterial({map: t}));
-        s.position.copy(B(8.83, 1, 3.7)); s.rotation.y = -1.5708; g.add(s);
+        const s = new THREE.Mesh(new THREE.PlaneGeometry(13, 1.625), new THREE.MeshBasicMaterial({map: t}));
+        s.position.copy(B(14.61, 0, 3.8)); s.rotation.y = -1.5708; g.add(s);
       }
-      for (const y of [6.3, 7.2, 8.1]) at(-10.2, y, .06, 2.45, .1, mat.frame, -.14);
-      board(g, TEX.safety, 2.21, 1.82, B(-10.23, 7.2, 1.4), -Math.PI / 2);
+      board(g, TEX.safety, 2.21, 1.82, B(-11.5, HY - .17, 2.6), 0);
       const apar = (x, y, yaw) => {                  // APAR DCP on the floor, its triangle sign on a post above it, facing into the hall
         const p = P0(x, y), f = V(Math.sin(yaw), 0, Math.cos(yaw));
         cyl(.09, .55, mat.red, p.x, 0, p.z, g); cyl(.03, .08, mat.dark, p.x, .55, p.z, g);
         const q = p.clone().addScaledVector(f, -.14); box(.05, 2.2, .05, mat.dark, q.x, 0, q.z, g);
         board(g, TEX.apar, .35, .3, q.clone().addScaledVector(f, .03).setY(2.0), yaw, mat.white);
       };
-      apar(-8.6, -2.5, Math.PI / 2); apar(8.6, -6.0, -Math.PI / 2); apar(-8.6, 6.4, Math.PI / 2); apar(3.6, 15.6, 0); apar(-2.6, -15.6, Math.PI);
-      for (let t = 0; t < 60; t++) {
-        const x = R(-48, 48), z = R(-46, 46);
-        if (x > -19 && x < 13 && z > -20 && z < 21) continue;                    // the hall and the west yard
+      apar(-14.4, -2.0, Math.PI / 2); apar(14.4, -5.5, -Math.PI / 2); apar(-.1, 7.2, 0); apar(-6.0, -7.2, Math.PI); apar(9.6, 7.2, 0);
+      for (let t = 0; t < 70; t++) {
+        const x = R(-48, 48), z = R(-40, 40);
+        if (x > -20 && x < 20 && z > -14 && z < 12) continue;                   // the workshop and its surroundings
         trees.push([x, z, R(.7, 1.25)]);
       }
     }
@@ -563,35 +507,10 @@ export function mount(host, opts = {}) {
         for (const sg of [-1, 1]) for (let s = .2; s < L; s += 1.4) if (!near(s, TANK + .2)) put('railG', A.clone().addScaledVector(dir, s).addScaledVector(side, sg * W / 2).setY((BELT - .06) / 2), yaw, .05, BELT - .06, .05);
       };
       for (const P of Object.values(PATHS)) for (let i = 1; i < P.p.length; i++) piece(P.p[i - 1], P.p[i]);
-      // the paint loop: rail at RAIL_Y on posts outside it, a hook every 0.6 m; green tabung drying on most, blasted grey ones before the
-      // booths (north side); none where the rail passes over the booths' roofs or where a post would stand on the leak conveyor
-      const hangs = [], ctr = B(4.3, -4.85, RAIL_Y);
-      const noPost = ([x, y]) => (Math.abs(y + 7.2) < .9 && x < 3) || (x > 4.4 && y > -2.5);
-      for (let i = 0; i < 4; i++) {
-        const a = B(...LOOP[i], RAIL_Y), b = B(...LOOP[(i + 1) % 4], RAIL_Y), L = a.distanceTo(b), dir = b.clone().sub(a).normalize(), yaw = Math.atan2(dir.x, dir.z);
-        const out = V(dir.z, 0, -dir.x); if (out.dot(a.clone().sub(ctr)) < 0) out.negate();
-        put('ohrail', a.clone().add(b).multiplyScalar(.5), yaw, .08, .08, L + .08);
-        for (let s = 0; s < L - .01; s += 3.4) {
-          const p = a.clone().addScaledVector(dir, s), q = p.clone().addScaledVector(out, .45);
-          if (noPost([q.x, -q.z])) continue;
-          put('ohpost', q.clone().setY(RAIL_Y / 2 + .05), yaw, .08, RAIL_Y + .1, .08);
-          put('ohpost', p.clone().addScaledVector(out, .22).setY(RAIL_Y + .07), yaw, .5, .05, .05);
-        }
-        for (let s = .3; s < L - .1; s += .6) {
-          const p = a.clone().addScaledVector(dir, s), x = p.x, y = -p.z;
-          put('ohrail', p.clone().setY(HANG_Y + .1), 0, .02, .2, .02);
-          if (i === 2 && x > 4.4) continue;                                         // north side over the booths
-          if ((s / .6 | 0) % 5 === 4) continue;                                     // the odd empty hook
-          hangs.push([p, i === 2 || (i === 1 && y > 1.8) ? C_BARE : C_NEW]);
-        }
-      }
       for (const [key, list] of Object.entries(bag)) {
         const im = new THREE.InstancedMesh(PARTS[key][0], PARTS[key][1], list.length);
         list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = key !== 'roller'; im.receiveShadow = true; g.add(im);
       }
-      const hung = new THREE.InstancedMesh(cylGeo, mat.cyl, hangs.length);      // hung upside down by the foot ring, valves off (Buka Valve)
-      hangs.forEach(([p, c], i) => { dummy.position.copy(p).setY(HANG_Y); dummy.rotation.set(Math.PI, i * 1.7, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); hung.setMatrixAt(i, dummy.matrix); hung.setColorAt(i, c); });
-      hung.castShadow = true; g.add(hung);
       ST.forEach((s, k) => this.stations.push(s.gone ? null : this.buildStation(k)));
     }
     buildStation(k) {
@@ -622,6 +541,16 @@ export function mount(host, opts = {}) {
       const col = s.auto ? COL.auto : COL.manual, r = s.ring;
       if (r) { ring(r, r * 1.15, col); const d = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: .14, ...HOLE})); d.rotation.x = -Math.PI / 2; d.position.y = .01; g.add(d); }
       if (s.cam && r) ring(r * 1.2, r * 1.27, COL.cam);
+      const area = (x0, y0, x1, y1) => {             // the plan's outlined area: a thin floor line in the station's colour (the yellow boxes of the document)
+        for (const [a, b, c, d] of [[x0, y0, x1, y0], [x0, y1, x1, y1], [x0, y0, x0, y1], [x1, y0, x1, y1]]) {
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(Math.abs(c - a), .06), Math.max(Math.abs(d - b), .06)), new THREE.MeshBasicMaterial({color: col, ...HOLE}));
+          m.rotation.x = -Math.PI / 2; m.position.copy(local((a + c) / 2, (b + d) / 2)).setY(.012); m.rotation.z = -g.rotation.y; g.add(m);
+        }
+      };
+      const camPost = (x, y, lx, ly) => {           // an audit camera on a post, the box turned toward (lx, ly), its LED blinking
+        P(x, y, .08, 2.4, .08, mat.dark); P(x + lx * .15, y + ly * .15, .3, .2, .2, mat.dark, 2.35);
+        const led = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), mat.camLed), p = local(x + lx * .32, y + ly * .32); led.position.set(p.x, 2.48, p.z); g.add(led);
+      };
       const bak = n => {                             // bak test (§5.6): water tank sunk in a floor pit round the conveyor, lift cradle at the stop, n plunger heads, gauge board at 8 kg/cm²
         const X = .6, PIT = -.55, PX = X + .13, PZ = TANK + .13, FX = .85, FZ = TANK + .2;   // tank side walls ±X; pit opening ±PX × ±PZ; frame posts ±FX × ±FZ
         const mask = new THREE.Mesh(new THREE.PlaneGeometry(2 * PX, 2 * PZ), new THREE.MeshBasicMaterial({colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp}));
@@ -644,64 +573,82 @@ export function mount(host, opts = {}) {
           box(.21, .04, .06, mat.steel, sg * .355, BELT - .04, 0, cr); box(.05, 1.05, .05, mat.steel, sg * .45, BELT - .04, 0, cr);
           box(.4, .05, .05, mat.steel, sg * .65, BELT + .96, 0, cr); box(.13, .22, .13, mat.dark, sg * FX, BELT + .87, 0, cr);
         }
+        for (const [x, z] of [[-.28, -.55], [.27, .58], [-.25, .6]]) { const c = new THREE.Mesh(cylGeo, mat.cylOld), v = new THREE.Mesh(valveGeo, mat.brass); c.position.set(x, -.38, z); v.position.copy(c.position); g.add(c, v); }
         return 2.35;
       };
-      const press = () => {                          // pneumatic valve press over its short roller conveyor (local z along the line): green frame, ram, head
-        for (const x of [-.44, .44]) box(.1, 2.25, .12, mat.rack, x, 0, 0, g);
-        box(.98, .16, .22, mat.rack, 0, 2.1, 0, g);
-        cyl(.11, .55, mat.steel, 0, 1.55, 0, g); cyl(.03, .2, mat.steel, 0, 1.38, 0, g); box(.16, .05, .16, mat.dark, 0, 1.36, 0, g);
-        box(.3, .5, .2, mat.white, .66, .95, 0, g); box(.22, .1, .02, mat.screen, .66, 1.3, -.11, g);   // control box
+      const press = (o = g) => {                     // pneumatic valve machine over its roller conveyor (local z along the line): green frame, ram, head
+        for (const x of [-.44, .44]) box(.1, 2.25, .12, mat.rack, x, 0, 0, o);
+        box(.98, .16, .22, mat.rack, 0, 2.1, 0, o);
+        cyl(.11, .55, mat.steel, 0, 1.55, 0, o); cyl(.03, .2, mat.steel, 0, 1.38, 0, o); box(.16, .05, .16, mat.dark, 0, 1.36, 0, o);
+        box(.3, .5, .2, mat.white, .66, .95, 0, o); box(.22, .1, .02, mat.screen, .66, 1.3, -.11, o);   // control box
         return 2.5;
       };
+      const di = (x, y) => { const o = new THREE.Group(); o.position.copy(local(x, y)); g.add(o); return o; };   // a sub-frame at plan (x, y)
       const stack = (x, y, m, valve = true) => {    // a pallet of 24 tabung in two layers
         const p = local(x, y); box(2.0, .12, 1.5, M('#b98d5a'), p.x, 0, p.z, g);
         const ims = [new THREE.InstancedMesh(cylGeo, m, 24), ...(valve ? [new THREE.InstancedMesh(valveGeo, mat.brass, 24)] : [])], m4 = new THREE.Matrix4();
         for (let i = 0; i < 24; i++) { m4.makeTranslation(p.x - .675 + (i % 4) * .45, .12 + Math.floor(i / 12) * .8, p.z - .45 + Math.floor(i / 4) % 3 * .45); ims.forEach(im => im.setMatrixAt(i, m4)); }
         ims[0].castShadow = true; g.add(...ims);
       };
+      const troli = (x, y, f, m) => {                // an operator pushing a hand troli with one tabung (§5.23)
+        man(x, y, f); const c = Math.cos(f), sn = Math.sin(f);
+        P(x + c * .55, y + sn * .55, .45, .04, .45, mat.steel); P(x + c * .75, y + sn * .75, .04, 1.15, .04, mat.dark);
+        if (m) tbg(x + c * .55, y + sn * .55, .04, m);
+      };
       let top = 2.3;
       switch (s.key) {
-        case 'bongkar': {                            // inside the truck gate: the PSO truck parked outside, backed up to it; pallets; two operators with hand trolis (§7.2, §5.23)
-          const t = makeTruck(); t.position.copy(local(-12.3, 3.35)).setY(-.14); t.rotation.y = Math.PI - g.rotation.y; g.add(t);
-          stack(-6.5, 5.6, mat.cylOld); stack(-4.4, 3.4, mat.cylOld);
-          for (const [x, y, f] of [[-8.0, 2.6, 0], [-7.0, 4.3, Math.PI]]) { man(x, y, f); P(x + Math.cos(f) * .45, y, .3, .04, .45, mat.steel); P(x + Math.cos(f) * .6, y, .04, 1.15, .45, mat.dark); }
-          top = 2.4; break;
+        case 'bongkar': {                            // the north wall's two dock conveyors: tabung come in on the east one, leave on the west one
+          for (const y of [8.9, 8.1, 7.0, 6.5]) tbg(1.9, y, BELT, mat.cylOld);
+          for (const y of [6.7, 7.3, 8.6]) tbg(-4.1, y, BELT, mat.cylNew);
+          troli(1.0, 6.2, -Math.PI / 2, mat.cylOld); troli(-3.3, 5.4, Math.PI / 2, mat.cylNew);
+          top = 2.2; break;
         }
-        case 'seleksi': {                            // green X-braced rack with a shelf, a tabung on top; the Tabung Kusam stacks round it (Tabel 4.2 #2)
+        case 'seleksi': {                            // green X-braced rack with a shelf, a tabung on top, a scale; the Tabung Kusam pallets beside it (Tabel 4.2 #2)
           for (const x of [sx - .5, sx + .5]) for (const y of [sy - .25, sy + .25]) P(x, y, .06, 1.2, .06, mat.rack);
           for (const h of [.5, 1.15]) P(sx, sy, 1.06, .05, .56, mat.rack, h);
           for (const a of [-.55, .55]) { const b = P(sx, sy + .25, 1.12, .04, .03, mat.rack, .58); b.rotation.z = a; }
           tbg(sx - .2, sy, 1.2, mat.cylOld); tbg(sx + .25, sy, .55, mat.cylOld);
+          P(sx + 1.0, sy, .5, .1, .5, mat.white); P(sx + 1.0, sy - .2, .2, .12, .04, mat.screen, .1);   // floor scale
           man(sx + .2, sy - .75, Math.PI / 2);
-          stack(-4.4, .95, mat.cylOld); stack(-4.4, -.6, mat.cylOld); stack(-7.8, -.4, mat.cylOld);
+          stack(sx - 2.0, sy + .2, mat.cylOld); stack(sx - 2.0, sy - 1.5, mat.cylOld);
           top = 1.9; break;
         }
-        case 'evak': {                               // the 8-head purging bench: green frame, a pneumatic head and gauge per tabung, vent tubes on top, tabung upside down on the rollers (§7.4)
-          for (const y of [7.6, 10.0, 12.4]) for (const x of [sx - .45, sx + .45]) P(x, y, .08, 2.1, .08, mat.rack);
-          for (const x of [sx - .45, sx + .45]) for (const h of [1.0, 2.02]) P(x, 10, .07, .08, 4.9, mat.rack, h);
-          for (let i = 0; i < 8; i++) {
-            const y = 7.9 + i * .6;
-            P(sx, y, .9, .06, .06, mat.rack, 2.02);
-            PC(sx, y, .06, .5, mat.steel, 1.52); P(sx, y, .16, .06, .16, mat.dark, 1.44);   // pneumatic head on the tabung's foot
-            gauge(sx - .5, y, 1.75, -Math.PI / 2);
-            PC(sx + .25, y, .035, 1.3, mat.steel, 2.08);                                  // vent tube
-            tbg(sx, y, BELT + .81, mat.cylOld, {flip: true});
+        case 'evak': {                               // the 8-head evacuation machine on a green table, tabung upside down, vent tubes to the stack on its west side (§7.4)
+          rect(4.3, 6.0, 6.2, 7.4, .06, mat.rack, .75);
+          for (const x of [4.35, 6.15]) for (const y of [6.05, 7.35]) P(x, y, .08, 2.3, .08, mat.rack);
+          for (const y of [6.05, 7.35]) P(5.25, y, 1.9, .08, .08, mat.rack, 2.22);
+          for (const y of [6.35, 7.05]) for (let i = 0; i < 4; i++) {
+            const x = 4.6 + i * .45;
+            tbg(x, y, .81 + .81, mat.cylOld, {flip: true});
+            PC(x, y, .05, .45, mat.steel, 1.65); P(x, y, .14, .05, .14, mat.dark, 1.62);   // pneumatic head on the tabung's foot
+            gauge(x, y - .2, 2.0);
+            PC(x + .12, y, .03, .35, mat.steel, 2.1);                                     // vent tube up to the header
           }
-          P(sx + .25, 10.4, .07, .07, 5.0, mat.steel, 3.38);                              // vent header to the stack
-          P((sx + .25 - 4.3) / 2, 12.9, 4.3 + sx + .25 + .07, .07, .07, mat.steel, 3.38);
-          PC(-4.3, 12.9, .13, 6.2, mat.steel); PC(-4.3, 12.9, .2, .08, mat.dark, 6.2);  // vent stack, ~6 m
-          P(sx + .7, 7.3, .3, 1.2, .25, mat.white); P(sx + .7, 7.17, .2, .14, .02, mat.screen, .9);   // control box
-          top = 3.5; break;
+          P(4.95, 6.7, 2.0, .07, .07, mat.steel, 2.45); P(5.25, 6.7, .07, .07, 1.0, mat.steel, 2.45);
+          PC(3.4, 6.7, .14, 5.6, mat.steel); PC(3.4, 6.7, .21, .08, mat.dark, 5.6);    // vent stack (the plan's mark west of the machine)
+          for (const [dx, dy] of [[-.3, -.3], [.3, -.3], [-.3, .3], [.3, .3]]) P(3.4 + dx, 6.7 + dy, .06, 1.2, .06, mat.dark);
+          P(3.4, 6.7, .7, .06, .7, mat.dark, 1.2);
+          P(3.95, 6.7, 1.0, .07, .07, mat.steel, 2.45);                                   // header into the stack
+          P(6.45, 6.2, .3, 1.2, .25, mat.white); P(6.45, 6.07, .2, .14, .02, mat.screen, .9);   // control box
+          top = 2.8; break;
         }
-        case 'leak': {                               // bak test at the east end of the roller conveyor from the sliding gate (§7.5)
-          top = bak(4);
-          for (const [x, z] of [[-.28, -.55], [.27, .58], [-.25, .6]]) { const c = new THREE.Mesh(cylGeo, mat.cylOld), v = new THREE.Mesh(valveGeo, mat.brass); c.position.set(x, -.38, z); v.position.copy(c.position); g.add(c, v); }
-          for (const x of [-4.2, -3.2, -1.9]) tbg(x, -7.2, BELT, mat.cylOld);
+        case 'leak': top = bak(4); break;
+        case 'leak2': top = bak(4); break;
+        case 'valve': {
+          top = press(); tbg(sx, sy, BELT, mat.cylOld);
+          for (const y of [3.0, 2.0, 1.0]) tbg(7.75, y, BELT, mat.cylOld, {valve: false});
           break;
         }
-        case 'valve': top = press(); tbg(sx, sy, BELT, mat.cylOld); break;
-        case 'pasang': top = press(); tbg(sx, sy, BELT, mat.cylNew); box(.05, .22, .32, mat.screen, -.56, 1.55, 0, g); break;   // torque readout, 11 Nm
-        case 'vtest': {                              // VALVE TEST bench: green table, red manifold with 6 sockets, gauge (§5.9)
+        case 'pasang': {                             // Close Valve: the machine at the north end of its long conveyor, painted tabung waiting along it
+          const o = di(-8.7, 6.6); press(o);
+          P(-7.45, 7.0, 1.2, 1.3, .8, mat.white); P(-7.45, 6.58, .5, .25, .02, mat.screen, 1.0);   // the machine's cabinet, torque readout 11 Nm
+          tbg(-8.7, 6.6, BELT, mat.cylNew);
+          for (const y of [5.6, 4.6, 3.6, 2.6, 1.6]) tbg(-8.7, y, BELT, mat.cylNew, {valve: false});
+          man(-7.9, 5.6, Math.PI);
+          stack(-6.5, 1.2, mat.cylNew, false); stack(-6.5, -.5, mat.cylNew, false);        // Tabung Hasil Pengecatan, waiting for it
+          top = 2.5; break;
+        }
+        case 'vtest': {                              // TEST VALVE bench: green table, red manifold with 6 sockets, gauge (§5.9)
           P(sx, sy + .4, 1.5, .78, .7, mat.rack);
           P(sx, sy + .5, 1.1, .12, .16, mat.red, .78);
           for (let i = 0; i < 6; i++) PC(sx - .45 + i * .18, sy + .5, .03, .1, mat.brass, .9);
@@ -709,31 +656,32 @@ export function mount(host, opts = {}) {
           board(g, TEX.vtest, .9, .25, local(sx - .2, sy + .72).setY(1.2), 0, mat.white);
           man(sx, sy - .35, Math.PI / 2); top = 1.8; break;
         }
-        case 'hydro': {                              // HIDROSTATIK TEST wall panel on the north wall: 4 gauges with timers, hoses down to 4 test points (§5.10, §7.9)
-          rect(-5.9, 15.7, 2.6, 15.84, 1.5, mat.white, .8);
-          board(g, TEX.hydro, 3.0, .38, local(-1.65, 15.66).setY(2.05), 0);
-          for (const x of [-3.8, -2.6, -1.4, -.2]) {
-            gauge(x, 15.66, 1.5); P(x, 15.67, .3, .14, .03, mat.dark, 1.15); P(x, 15.65, .2, .06, .01, mat.led, 1.19);   // gauge, timer
-            P(x + .1, 15.6, .03, .85, .03, mat.dark); P(x + .1, 15.1, .03, .03, 1.0, mat.dark);                     // hose down the wall and along the floor
-            P(x, 14.6, .45, .5, .45, mat.steel); tbg(x, 14.6, .5, mat.cylOld, {valve: false});
+        case 'hydro': {                              // HYDROSTATIC TEST panel on the east wall: 4 gauges with timers, hoses to 4 test points beside the roller bed (§5.10, §7.9)
+          rect(14.55, -.1, 14.65, 3.6, 1.5, mat.white, .8);
+          board(g, TEX.hydro, 3.0, .38, local(14.52, 1.75).setY(2.05), -Math.PI / 2);
+          for (const y of [.35, 1.25, 2.15, 3.05]) {
+            gauge(14.52, y, 1.5, -Math.PI / 2); P(14.53, y, .03, .14, .3, mat.dark, 1.15); P(14.51, y, .01, .06, .2, mat.led, 1.19);   // gauge, timer
+            P(14.5, y + .1, .03, .85, .03, mat.dark); P(14.3, y + .1, .45, .03, .03, mat.dark);   // hose down the wall and to the test point
+            P(14.05, y, .45, .5, .45, mat.steel); tbg(14.05, y, .5, mat.cylOld, {valve: false});
           }
-          man(-2.0, 13.75, Math.PI / 2);
-          P(-5.2, 14.4, .08, 2.4, .08, mat.dark); P(-5.05, 14.4, .36, .2, .2, mat.dark, 2.35);   // CAM 1
-          { const led = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), mat.camLed), p = local(-4.85, 14.4); led.position.set(p.x, 2.48, p.z); g.add(led); }
+          for (const y of [5.6, 4.7, -.9, -1.8]) tbg(13.55, y, BELT, mat.cylOld, {valve: false});
+          man(13.0, 1.7, 0);
+          camPost(13.1, 4.0, .7, -.7);                                                    // CAM 1
+          area(13.2, -2.6, 14.7, 7.5);
           top = 2.6; break;
         }
-        case 'blast': {                              // sandblast (§5.2): long cabinet, inlet roller conveyor from the south, bucket elevator, dust collector with hopper (§7.10)
-          rect(-.9, 6.2, 1.0, 13.2, 2.6, mat.dkgreen); P(0, 6.18, .7, .9, .04, mat.dark, .3);
-          P(1.55, 12.6, .6, 5.0, .7, mat.dkgreen); P(1.55, 12.6, .9, .5, .9, mat.dkgreen, 5.0); P(1.2, 12.6, .7, .2, .25, mat.steel, 4.5);   // elevator, head, chute
+        case 'blast': {                              // sandblasting (§5.2): the cabinet, inlet conveyor from the west, bucket elevator, dust collector south (§7.10)
+          rect(6.4, -1.9, 9.7, -.1, 2.4, mat.dkgreen); P(6.38, -1.1, .04, .9, .7, mat.dark, .3);
+          P(9.3, .25, .6, 4.4, .6, mat.dkgreen); P(9.3, .25, .9, .5, .9, mat.dkgreen, 4.4);   // elevator and its head
           const dust = M('#7f8784', {metalness: .4});
-          P(2.9, 9.6, 1.3, 2.8, 1.3, dust, 1.7);                                         // dust collector
-          { const h = new THREE.Mesh(new THREE.ConeGeometry(.9, .8, 4).rotateY(Math.PI / 4).rotateX(Math.PI), dust), p = local(2.9, 9.6); h.position.set(p.x, 1.3, p.z); h.castShadow = true; g.add(h); }
-          for (const dx of [-.58, .58]) for (const dy of [-.58, .58]) P(2.9 + dx, 9.6 + dy, .08, 1.7, .08, mat.dark);
-          P(1.6, 9.6, 1.3, .3, .3, mat.steel, 2.95); P(.7, 9.6, .3, .4, .3, mat.steel, 2.6);   // duct from the cabinet
-          P(1.35, 7.0, .25, 1.4, .6, mat.white); P(1.49, 7.0, .02, .3, .4, mat.screen, .95);   // control panel
-          for (const y of [4.1, 5.1]) tbg(0, y, BELT, mat.cylOld, {valve: false});
-          man(.8, 4.6, Math.PI);
-          top = 2.9; break;
+          P(8.0, -3.1, 1.3, 2.4, 1.3, dust, 1.5);                                         // dust collector
+          { const h = new THREE.Mesh(new THREE.ConeGeometry(.9, .8, 4).rotateY(Math.PI / 4).rotateX(Math.PI), dust), p = local(8.0, -3.1); h.position.set(p.x, 1.1, p.z); h.castShadow = true; g.add(h); }
+          for (const dx of [-.58, .58]) for (const dy of [-.58, .58]) P(8.0 + dx, -3.1 + dy, .08, 1.5, .08, mat.dark);
+          P(8.0, -2.15, .3, .3, .7, mat.steel, 2.6);                                      // duct from the cabinet
+          P(6.1, -.35, .5, 1.4, .25, mat.white); P(6.1, -.21, .4, .3, .02, mat.screen, .95);   // control panel
+          for (const x of [4.4, 5.3]) tbg(x, -1.1, BELT, mat.cylOld, {valve: false});
+          man(5.0, -.4, -Math.PI / 2);
+          top = 2.7; break;
         }
         case 'pas': {                                // PERTA PAS: table scale on a green table inside a red frame, CAM 2 (§5.14)
           P(sx, sy, 1.0, .75, .7, mat.rack); P(sx, sy, .5, .06, .5, mat.white, .75); P(sx + .35, sy - .22, .2, .14, .05, mat.screen, .78);
@@ -746,31 +694,33 @@ export function mount(host, opts = {}) {
           man(sx + 1.0, sy, Math.PI);
           top = 2.3; break;
         }
-        case 'las': {                                // the BALANCER box and two welding benches with their machines and cables along the south wall (§7.14)
-          P(-2.2, -15.2, 1.0, 1.0, .7, mat.red); board(g, TEX.balancer, .8, .22, local(-2.2, -14.83).setY(.75), Math.PI);
-          for (const x of [-.6, 1.0]) {
-            P(x, -15.15, 1.2, .76, .7, mat.steel); tbg(x - .2, -15.15, .76, mat.cylBare, {valve: false});
-            man(x, -14.45, -Math.PI / 2);
-            P(x + .72, -15.45, .35, .55, .45, mat.blue2); PC(x + .78, -15.75, .1, 1.25, mat.drum);   // welder, gas bottle
-            P(x + .45, -15.25, .4, .02, .03, mat.dark, .02); P(x + .3, -15.0, .03, .02, .55, mat.dark, .02); P(x + .3, -15.0, .03, .74, .03, mat.dark, .02);   // cables
-          }
+        case 'las': {                                // a weld bench inside (the Ruang Las is outside the workshop): the BALANCER box, welder and gas bottle (§7.14)
+          P(sx, sy, 1.2, .76, .7, mat.steel); tbg(sx - .2, sy, .76, mat.cylBare, {valve: false});
+          P(sx + .85, sy - .15, .35, .55, .45, mat.blue2); PC(sx + .9, sy + .3, .1, 1.25, mat.drum);   // welder, gas bottle
+          P(sx + .5, sy - .1, .4, .02, .03, mat.dark, .02);
+          P(sx + 1.6, sy, 1.0, 1.0, .7, mat.red); board(g, TEX.balancer, .8, .22, local(sx + 1.6, sy + .37).setY(.75), Math.PI);
+          man(sx, sy + .65, -Math.PI / 2); man(sx + 1.6, sy + .65, -Math.PI / 2);
           top = 1.8; break;
         }
-        case 'cat': {                                // two open-front spray booths (water-curtain back wall, yellow exhaust through the roof line) facing the hanger rail; the drying rail runs south (§5.3)
-          for (const [y0, y1] of [[.2, 2.0], [-2.1, -.3]]) {
-            const ym = (y0 + y1) / 2;
-            rect(4.8, y0, 4.95, y1, 2.5, mat.booth); rect(4.96, y0 + .1, 5.0, y1 - .1, 2.1, mat.water, .25); rect(4.95, y0 + .05, 5.3, y1 - .05, .45, mat.tank);
-            rect(4.8, y0, 6.8, y0 + .08, 2.5, mat.booth); rect(4.8, y1 - .08, 6.8, y1, 2.5, mat.booth); rect(4.8, y0, 6.8, y1, .08, mat.booth, 2.5);
-            PC(5.25, ym, .22, 2.65, mat.meter, 2.58);                                     // exhaust stack, up to the roof line
-            man(7.75, ym, Math.PI); P(7.42, ym, .3, .06, .06, mat.dark, 1.0);              // painter, gun toward the curtain
-            PC(8.25, y0 + .3, .16, .35, mat.blue2); PC(8.25, y0 + .3, .17, .03, mat.white, .35);   // paint pot
-          }
-          man(1.0, 1.4, 0);                                                                // hangs the tabung on the loop
-          { const f = new THREE.Group(), p = local(8.75, -4.0); f.position.set(p.x, 2.6, p.z);   // wall fan on the east wall
-            f.add(new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, .18, 24).rotateZ(Math.PI / 2), mat.dark));
-            for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.04, .8, .14), mat.steel); b.rotation.x = i * Math.PI / 3; b.position.x = -.1; f.add(b); }
-            g.add(f); }
-          stack(5.8, 8.0, mat.cylNew, false); stack(6.4, 6.5, mat.cylNew, false);        // Tabung Hasil Pengecatan
+        case 'stamp': {                              // the stamping bench: a tabung on its stand, the punch on a column (§7.15)
+          rect(10.4, 2.9, 12.9, 3.9, .78, mat.rack);
+          tbg(11.0, 3.4, .78, mat.cylBare, {valve: false}); tbg(12.3, 3.4, .78, mat.cylBare, {valve: false});
+          P(11.6, 3.7, .12, .9, .12, mat.dark, .78); P(11.6, 3.55, .1, .1, .35, mat.dark, 1.6); PC(11.6, 3.4, .04, .3, mat.steel, 1.3);   // punch
+          board(g, TEX.stamp, .8, .22, local(11.6, 3.92).setY(1.25), 0, mat.white);
+          man(11.6, 2.4, Math.PI / 2);
+          area(10.3, 2.7, 13.0, 4.1);
+          top = 1.9; break;
+        }
+        case 'cat': {                                // the paint booth, open to the north, water curtain at the back, exhaust duct out through the south wall (§5.3)
+          rect(-.8, -5.9, -.7, -3.3, 2.5, mat.booth); rect(1.65, -5.9, 1.75, -3.3, 2.5, mat.booth);
+          rect(-.8, -5.9, 1.75, -5.8, 2.5, mat.booth); rect(-.7, -5.78, 1.65, -5.74, 2.1, mat.water, .25);
+          rect(-.8, -5.9, 1.75, -3.3, .08, mat.booth, 2.5);
+          board(g, TEX.booth, 1.1, .3, local(.475, -3.26).setY(2.25), Math.PI, mat.white);   // faces the open (north) side
+          rect(-.5, -7.45, 1.6, -5.9, 1.3, mat.pit, .2);                                   // exhaust box to the south wall
+          PC(.55, -7.1, .25, 2.6, mat.meter, 1.5);                                         // stack up past the wall
+          for (const x of [0, 1.0]) { P(x, -4.9, .5, .4, .5, mat.dark); tbg(x, -4.9, .4, mat.cylNew, {valve: false}); }   // turntables
+          man(0, -3.0, -Math.PI / 2); man(1.0, -3.0, -Math.PI / 2);
+          PC(-.3, -2.8, .16, .35, mat.blue2); PC(-.3, -2.8, .17, .03, mat.white, .35);    // paint pot
           top = 2.7; break;
         }
       }
@@ -797,7 +747,7 @@ export function mount(host, opts = {}) {
   }
 
   // ---------- camera moves ----------
-  const SITE_OFF = V(-27, 36, 39), INTRO_OFF = V(-55, 105, 120), CENTER = V(-3, 0, -1);   // centre biased left: in Desk the side panel is on the left
+  const SITE_OFF = V(-12, 30, 34), INTRO_OFF = V(-40, 95, 110), CENTER = V(-3, 0, 1);   // centre biased left: in Desk the side panel is on the left
   let fly = null;
   const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
   function flyTo(target, off, dur = 1.8) {
@@ -828,13 +778,11 @@ export function mount(host, opts = {}) {
       st.pin.st = true;
     });
     const label = (icon, bg, text, p, msg, cls = '') => pin(`<span class="n" style="background:${bg}">${icon}</span><span class="t">${text}</span>`, cls, at(p), () => toast(msg));
-    label('⇄', '#dbe7fb', 'Pintu truk / dok', B(-9.2, 3.35, 3.8), `Pintu truk: truk SPBE dibongkar dan dimuat di sini (stasiun ${K.bongkar})`);
-    label('⇆', '#dbe7fb', 'Gerbang', B(-9.2, -6.85, 3.8), `Gerbang geser: tabung masuk ke konveyor ${ST[K.leak].n} (stasiun ${K.leak})`);
-    label('▤', '#e3e9f2', 'Gudang Dokumen', B(-7.5, -14.3, 2.7), 'Gudang dokumen');
-    label('▤', '#e3e9f2', 'Gudang', B(-7.5, -11.35, 2.7), 'Gudang');
-    label('⚠', '#ffd23f', 'Gudang Material B3', B(4.8, -13.35, 2.5), 'Gudang material B3: drum cat dan bahan berbahaya; eye wash di depan pintu');
-    label('▦', '#e3e9f2', 'Tabung Kusam', B(-4.4, .2, 1.8), `Tabung Kusam: tabung dari truk menunggu ${ST[K.seleksi].n} (stasiun ${K.seleksi})`);
-    label('▦', '#e3e9f2', 'Tabung Hasil Pengecatan', B(6.0, 7.05, 1.8), `Tabung hasil pengecatan menunggu ${ST[K.pasang].n} (stasiun ${K.pasang})`);
+    label('⇣', '#dbe7fb', 'Dok masuk', B(1.9, HY + 1.2, 1.8), `Konveyor dok masuk: tabung dari truk SPBE ke ${ST[K.bongkar].n} (stasiun ${K.bongkar})`);
+    label('⇡', '#dbe7fb', 'Dok keluar', B(-4.1, HY + 1.2, 1.8), `Konveyor dok keluar: tabung lolos dimuat ke truk SPBE (stasiun ${K.bongkar})`);
+    label('⤴', '#1a9e4b', 'EXIT', B(-1.0, HY, 2.9), 'Pintu keluar (EXIT), satu-satunya di bengkel');
+    label('▦', '#e3e9f2', 'Tabung Kusam', B(-2.0, 4.3, 1.8), `Tabung Kusam: tabung dari truk menunggu ${ST[K.seleksi].n} (stasiun ${K.seleksi})`);
+    label('▦', '#e3e9f2', 'Tabung Hasil Pengecatan', B(-6.5, .35, 1.8), `Tabung hasil pengecatan menunggu ${ST[K.pasang].n} (stasiun ${K.pasang})`);
   }
   const tmpV = V(0, 0, 0), placed = [], PIN = {};
   function placePins() {
@@ -858,7 +806,7 @@ export function mount(host, opts = {}) {
   let sel = null;
   function select(s) {
     sel = s;
-    if (s?.type === 'station') flyTo(PIN[s.k] ?? STPOS[s.k], s.k === K.cat ? V(-9, 11, 13) : V(-7, 8, 9.5), 1.1);
+    if (s?.type === 'station') flyTo(PIN[s.k] ?? STPOS[s.k], s.k === K.cat ? V(-5, 8, -10) : V(-7, 8, 9.5), 1.1);   // the paint booth opens to the north
     refreshUI(true);
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -894,7 +842,7 @@ export function mount(host, opts = {}) {
     const afkirList = data ? (data.recent_afkir || []).map(r => `<div class="li" data-open="Retest Tabung|${esc(r.name)}"><span class="dot" style="background:var(--red)"></span>${esc(r.tabung)}<span class="r mut">${esc(r.alasan_afkir)}</span></div>`).join('')
       : s.recentAfkir.slice(0, 4).map(c => `<div class="li" data-cyl="${c.id}"><span class="dot" style="background:var(--red)"></span>${c.id}<span class="r mut">${c.reason}</span></div>`).join('');
     return `<div class="ph"><div class="ic">BPT</div><div><div class="ey">Bengkel Pemeliharaan Tabung · BPT-${esc(s.code)}</div><h3>${esc(s.name)}</h3><div class="mut">${esc(s.area)}</div></div></div>
-    <div class="chips"><span class="chip ok">Operasional</span><span class="chip">${ST.filter(x => !x.gone && x.auto).length} auto · ${ST.filter(x => !x.gone && !x.auto).length} manual</span><span class="chip rec">${ST.filter(x => x.cam).length} kamera audit</span><span class="chip">Produksi · Gudang · Ruang Cat</span>${data ? `<span class="chip">Data PERTA PAS · ${esc(data.date_label)}</span>` : ''}</div>
+    <div class="chips"><span class="chip ok">Operasional</span><span class="chip">${ST.filter(x => !x.gone && x.auto).length} auto · ${ST.filter(x => !x.gone && !x.auto).length} manual</span><span class="chip rec">${ST.filter(x => x.cam).length} kamera audit</span><span class="chip">Bengkel 29,55 × 15,20 m</span>${data ? `<span class="chip">Data PERTA PAS · ${esc(data.date_label)}</span>` : ''}</div>
     <div class="grid">
       <div class="st"><small>Diproses hari ini</small><b>${num(done)}</b><div class="pb"><i style="width:${Math.min(100, 100 * done / DAY_TARGET)}%"></i></div><small>target ${num(DAY_TARGET)}</small></div>
       <div class="st"><small>Stasiun berhenti</small><b>${ST.filter(x => !x.gone && x.down).length}</b><small>dari ${ST.filter(x => !x.gone).length}</small></div>

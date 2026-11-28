@@ -102,6 +102,7 @@ def peta() -> dict:
 	# Pertamina's registered list for the map copies, only to whom may see it (never in the public bundle)
 	terdaftar = alokasi.terdaftar_terlihat()
 	alokasi.otomasi_peta(out, terdaftar)  # each pin's colour (Samuel 2026-11-13)
+	alokasi.nama_situs(terdaftar, {s["name"] for s in out})  # a site registered under another name: no copy beside it
 	return {"sites": out, "mor": int(mor.split()[-1]) if mor else None, "terdaftar": terdaftar}
 
 

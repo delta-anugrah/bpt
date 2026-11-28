@@ -231,7 +231,7 @@ so use `python3.14`).
     page), committing after each site (35 in one transaction passed Frappe's 200,000-writes guard and rolled back,
     2026-11-17; a failure midway keeps the sites done and a rerun continues); an SPBE gets its company, Plant Floor, stations (`STATIONS_SPBE`) and users only, no retests, stock, DOs,
     downtime or Alokasi. A BPT: company, Plant Floor with MOR and map coordinates, its stations by its layout
-    (`setup.TATA` through `_tata(kode)`: 19 by default, 18 at SMD, 22 at CMG, 12 at UJB), each with its role key
+    (`setup.TATA` through `_tata(kode)`: 19 by default, 18 at SMD, 22 at CMG, 14 at UJB), each with its role key
     `bpt_kunci`, made only for a site with no stations, about 7 days of retests whose trails follow that layout,
     bulk-inserted, each BPT a share `bagian` of the daily volume, stock and DOs; then the demo users. Each retest gets
     `gas_dibuang` (`gas_contoh`, fixed per name: ~10 % empty, else 0.02–0.8 kg; the gas evacuation station's trail row
@@ -354,7 +354,11 @@ so use `python3.14`).
   `plant_floor` through): Pertamina edits every row, a Pertamina MOR user its own MOR's, an owner or operator reads its
   own BPT's row only. Only a System Manager changes a row's BPT, MOR or link (permlevel 1 plus `read_only_depends_on`, which the
   Report grid needs: the others see them read-only, Frappe puts back a change); Int fields store 0 for empty. A row follows its Plant Floor by the link (a renamed
-  BPT keeps its row at the next sync), and a new or moved BPT gets its row on save (`peran.ubah`). Sample
+  BPT keeps its row at the next sync), and a new or moved BPT gets its row on save (`peran.ubah`). A sample site registered
+  under another name (`setup.SITUS` `terdaftar`: BPT Petras Ujung Berung, registered as PT PATRA TRADING UJUNG BERUNG)
+  takes that registered row, linked (`sinkron`), and `api.peta` sends that registered entry under the site's name
+  (`alokasi.nama_situs`), so the map draws no copy beside it and MOR 3's registered count stays; `_check_seed` and
+  `peran._check` assert both. Sample
   figures (`contoh()`, also run by `seed_demo`, fixed per name): a BPT with records ~5 % above its latest day,
   annealing only with an annealing station (CMG, the only one with R4 retests); a registered one 800-1,800 a day,
   annealing about one in three. A row a person edited (`modified_by` isn't Administrator) keeps its figures: the seed
@@ -477,7 +481,7 @@ so use `python3.14`).
     `kamera_produksi`, `kamera_cocok` and `foto_kamera` (`bpt/kamera.py`); `kamera_yakin` (nexio's confidence) is internal:
     hidden, permlevel 1 (System Manager), not replicated (`.claude/rules/kamera.md`).
   - **Jejak Proses Tabung**, a child table of steps 1–19 on the default layout, 1–18 at SMD (its own order), 1–22 at CMG,
-    1–12 at UJB; a job class skips some by station role key (`rbs.TANPA`), none skips the seal tape. The retest core
+    1–14 at UJB; a job class skips some by station role key (`rbs.TANPA`), none skips the seal tape. The retest core
     (`retest.periksa_retest`) numbers them by its BPT's layout too (`retest._tata`, `JEJAK_MAKS` the longest). A row loaded on its
     own (`frappe.client.get`) gets its parent from `utils.muat_induk`, so Frappe judges it by its retest's BPT, not the
     DocType alone (Langkah Kunjungan and Tabung Dikirim the same; `peran._check` replays them). `peran.saring` refuses
@@ -498,7 +502,7 @@ so use `python3.14`).
   - **SPBE** (the gate DocType, not the SPBE Plant Floor below) and its seven data DocTypes (Perusahaan, Kendaraan, Awak, Dokumen, Kunjungan with child Langkah Kunjungan, Transaksi, Override; Phase 4, replicated, scoped by MOR, fed by spbe-gate through `spbe.kirim`; since 2026-11-17 only Perusahaan, Kendaraan, Dokumen, Kunjungan and Override are filled, Awak, Transaksi and Langkah Kunjungan keep their old rows): `.claude/rules/replikasi.md`, SPBE DocTypes. `SPBE.plant_floor` (Task 7, 2026-11-24) links a gate row to its SPBE Plant Floor: that SPBE's owner and operator read its gate data (`peran.lingkup_spbe`); registered with `bengkel.daftar_spbe`.
 - Plant Floor and Workstation:
   - A site is a Plant Floor, `bpt_jenis` (Jenis Lokasi) BPT or SPBE (default BPT, a standard filter; `ensure_setup`
-    fills blanks with BPT; Jesse 2026-10-30); a station is a Workstation (`bpt_stasiun` 1–19; 1–18 at SMD, 1–22 at CMG, 1–12 at UJB, `setup.TATA`;
+    fills blanks with BPT; Jesse 2026-10-30); a station is a Workstation (`bpt_stasiun` 1–19; 1–18 at SMD, 1–22 at CMG, 1–14 at UJB, `setup.TATA`;
     1–8 at an SPBE), with `bpt_kunci` (Data), its role in the twin (`.claude/rules/twin.md`; `setup._isi_kunci` fills it
     on BPT stations only, an SPBE's get `KUNCI_SPBE` at seed).
   - Never set a Workstation `disabled`: ERPNext's status broadcast crashes on it. Use the status Off, Problem or Maintenance instead.
@@ -529,8 +533,8 @@ so use `python3.14`).
 18 stations 2026-10-29: he finds it cleaner, and the Panduan is a guide), `twin14.js`, generated from
 `tools/bpt_live_14.html` (file names kept). **PT CIAYUMAJAKUNING GAS (CMG) has its own twin too** (Jesse 2026-11-03),
 built from his hand drawing of BPT Ciayu: `twin_cym.js` (file names kept from its first code, CYM), generated from
-`tools/bpt_live_cym.html` by `tools/port_twin_cym.py`. PT Patra Trading Ujung Berung (UJB) has a static one,
-`twin_ujb.js` from `tools/bpt_live_ujb.html` by `tools/port_twin_ujb.py` (Jesse 2026-11-17). With 2 or more BPTs the page opens on a map of Indonesia, then a MOR, then a BPT.
+`tools/bpt_live_cym.html` by `tools/port_twin_cym.py`. BPT Petras Ujung Berung (UJB) has a static one, its workshop from
+the official site plan, `twin_ujb.js` from `tools/bpt_live_ujb.html` by `tools/port_twin_ujb.py` (Jesse 2026-11-17). With 2 or more BPTs the page opens on a map of Indonesia, then a MOR, then a BPT.
 Mount API, the map, the Desk layout, caching and the conveyor, operator and display rules: `.claude/rules/twin.md`.
 
 Jesse's layout rules:
@@ -541,8 +545,9 @@ Jesse's layout rules:
   BPTs named as in `terdaftar.json` (PT BUDI GAS UTAMA, PT ADHI PETROGAS SARANA, PT ANDALAS KRISNA UTAMA), so they
   replace their map copies; the others are invented. MOR 3 also has PT CIAYUMAJAKUNING GAS (CMG, Kab. Cirebon,
   registered too; Abel 2026-11-12, SenSen presents to it) on Jesse's 22-station layout and twin from his drawing of BPT
-  Ciayu (2026-11-03, the CYM site before the 2026-11-17 merge), and PT Patra Trading Ujung Berung (UJB, Jesse
-  2026-11-17, registered too) on its own 12-station layout and static twin: 34 BPTs. `_check_seed` asserts 4 per MOR,
+  Ciayu (2026-11-03, the CYM site before the 2026-11-17 merge), and BPT Petras Ujung Berung (UJB, Jesse
+  2026-11-17, registered as PT PATRA TRADING UJUNG BERUNG, `terdaftar`) on its own 14-station layout and static twin from
+  the official "Peta Luasan Area Retester": 34 BPTs. `_check_seed` asserts 4 per MOR,
   MOR 3 six. One sample SPBE (Jesse 2026-10-30): PT Tampomas Elpiji (TPM, MOR 3, SMD's owner's other PT, target 10,000, no gudang),
   8 stations (`setup.STATIONS_SPBE`, SPBE Live's), keys `KUNCI_SPBE` (bongkar, cek_kosong, isi, cek_isi, koreksi,
   bocor, seal_cap, muat), kept out of `TATA` and `KUNCI_NAMA`.
@@ -559,8 +564,11 @@ Jesse's layout rules:
   7 Stamping, 8 Lepas Katup, 9 Uji Katup, 10 Seal Tape Katup, 11 Sandblast, 12 Tebal Plat, 13 Cek Bagian Dalam,
   14 Cat Ulang, 15 Pasang Katup, 16 Uji Kebocoran Ulang, 17 Tebal Cat (1 in 20), 18 Timbang Akhir.
   CMG has its own 22 in §7's order on Jesse's drawing (`setup.STATIONS_CMG`, new keys `bersih`, `anneal` (16, R4 only),
-  `sablon`; stations and layout: `.claude/rules/twin.md`), UJB its own 12 (`setup.STATIONS_UJB`: no Handguard press,
-  Tebal Plat, Bagian Dalam, Stamping, Seal Tape, second leak test or final weighing). Every BPT made by `pasang_situs`
+  `sablon`; stations and layout: `.claude/rules/twin.md`), UJB its own 14 (`setup.STATIONS_UJB`, the
+  site plan's names: 1 Bongkar Muat Tabung, 2 Seleksi Tabung, 3 Evakuasi Tabung, 4 Leak Test Awal, 5 Open Valve, 6 Test
+  Valve, 7 Hydrostatic Test (CAM 1), 8 Sandblasting, 9 Penimbangan (CAM 2), 10 Las, 11 Stamping, 12 Paint Booth, 13 Close
+  Valve, 14 Leak Test Akhir; no Handguard press, Tebal Plat, Bagian Dalam, Seal Tape or final weighing; layout:
+  `.claude/rules/twin.md`). Every BPT made by `pasang_situs`
   (the seed, the Bengkel page) gets its code's layout, the default 19 unless its code is in `setup.TATA`.
 - **What is real.** The cylinders on the conveyors are simulated. Plant, stations, status and daily totals come from records.
 

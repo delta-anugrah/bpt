@@ -21,9 +21,11 @@ MOR_USER = "mor3@contoh.test"
 # MOR (SMD the original), 25 small ones (Abel 2026-11-09: 3 per MOR, MOR 3 four with CMG, on Jesse's 22-station Ciayu
 # layout), Ujung Berung (UJB, MOR 3, Jesse 2026-11-17), and one SPBE (`jenis`, Plant Floor.bpt_jenis; Jesse
 # 2026-10-30). `bagian`: the BPT's share of seed_demo's daily volume, so they don't all show the same totals.
-_S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None, jenis="BPT": {  # noqa: E731
+# `terdaftar`: its name on Pertamina's registered list when the site goes by another (UJB)
+_S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None, jenis="BPT", terdaftar=None: {  # noqa: E731
 	"pf": pf, "kode": kode, "company": pf, "kota": kota, "wilayah": wilayah, "mor": mor, "lintang": lintang,
 	"bujur": bujur, "seed": seed, "bagian": bagian, "pemilik": pemilik, "operator": operator, "jenis": jenis,
+	"terdaftar": terdaftar,
 }
 SITUS = [
 	_S("PT Sumedang Indah", "SMD", "Kab. Sumedang", "Jawa Barat", 3, -6.86, 107.92, 26, 1, "pemilik@sumedang.test", OPERATOR),
@@ -66,9 +68,11 @@ SITUS = [
 	_S("PT Cenderawasih Gas", "CDW", "Kab. Jayapura", "Papua", 8, -2.58, 140.50, 61, 0.20),
 	_S("PT Halmahera Gas", "HLM", "Kota Ternate", "Maluku Utara", 8, 0.80, 127.38, 62, 0.25),
 	_S("PT Sorong Raya Gas", "SRG", "Kab. Sorong", "Papua Barat Daya", 8, -0.88, 131.30, 63, 0.30),
-	# BPT Ujung Berung, the name on Pertamina's registered list so its Alokasi row and map pin link (Jesse 2026-11-17);
-	# where Jesse filmed it, 0.4 km from the list's address point
-	_S("PT Patra Trading Ujung Berung", "UJB", "Kota Bandung", "Jawa Barat", 3, -6.938, 107.6937, 65, 0.86),
+	# BPT Petras Ujung Berung (Jesse 2026-11-17), registered as PT PATRA TRADING UJUNG BERUNG: `terdaftar` links that
+	# Alokasi row and map pin to it under its own name (alokasi.sinkron, alokasi.nama_situs); where Jesse filmed it, 0.4 km
+	# from the list's address point
+	_S("BPT Petras Ujung Berung", "UJB", "Kota Bandung", "Jawa Barat", 3, -6.938, 107.6937, 65, 0.86,
+		terdaftar="PT PATRA TRADING UJUNG BERUNG"),
 	# an SPBE owned by SMD's owner, as its own PT (Jesse 2026-10-30: an owner usually runs a BPT and an SPBE)
 	_S("PT Tampomas Elpiji", "TPM", "Kab. Sumedang", "Jawa Barat", 3, -6.83, 107.96, 0, 0, "pemilik@sumedang.test",
 		"operator@tampomas.test", jenis="SPBE"),
@@ -241,46 +245,50 @@ SUMBER_CMG = {
 }
 # neighbours at least 1 minute apart, so _buat_retest's 0-1 minute jitter never puts a step before the previous one
 MENIT_CMG = {**MENIT, "valve": -14.4, "bersih": -13.4, "vtest": -12.3, "dalam": -1.2, "anneal": 20, "sablon": 52}
-# PT Patra Trading Ujung Berung's own layout (Jesse 2026-11-17), only the stations his walkthrough video and Polycam
-# scan of 16 Nov show: no Handguard press, Tebal Plat, Bagian Dalam, Stamping, Seal Tape, second leak test or final
-# weighing. So no Tebal Plat afkir and no stamp code there (_buat_retest). Its paint line is an overhead hanger loop
-# through two spray booths and a drying rail. Operators = its twin's ST.ops (tools/bpt_live_ujb.html), 12, none roaming.
+# BPT Petras Ujung Berung's own layout (UJB; Jesse 2026-11-17), from the official "Peta Luasan Area Retester PT Patra
+# Trading Ujung Berung" (workshop 29,55 x 15,20 m): its 14 stations, the document's names in process order. It has no
+# Handguard press, Tebal Plat, Bagian Dalam, Seal Tape or final weighing, so no Tebal Plat afkir there (_buat_retest);
+# it stamps and has a final leak test. Operators = its twin's ST.ops (tools/bpt_live_ujb.html), 12, none roaming.
 STATIONS_UJB = [
 	(1, "Bongkar Muat Tabung", "Manual", 2),
 	(2, "Seleksi Tabung", "Manual", 1),
-	(3, "Evakuasi Gas", "Otomatis", 0),
-	(4, "Leakage Test", "Otomatis", 0),
-	(5, "Buka Valve", "Otomatis", 0),
+	(3, "Evakuasi Tabung", "Otomatis", 0),
+	(4, "Leak Test Awal", "Otomatis", 0),
+	(5, "Open Valve", "Otomatis", 0),
 	(6, "Test Valve", "Manual", 1),
-	(7, "Uji Hidrostatik", "Manual", 1),
-	(8, "Sandblast", "Manual", 1),
+	(7, "Hydrostatic Test", "Manual", 1),
+	(8, "Sandblasting", "Manual", 1),
 	(9, "Penimbangan", "Manual", 1),
-	(10, "Plat Balancer + Las", "Manual", 2),
-	(11, "Pengecatan", "Manual", 3),
-	(12, "Pasang Valve", "Otomatis", 0),
+	(10, "Las", "Manual", 2),
+	(11, "Stamping", "Manual", 1),
+	(12, "Paint Booth", "Manual", 2),
+	(13, "Close Valve", "Otomatis", 0),
+	(14, "Leak Test Akhir", "Otomatis", 0),
 ]
 KUNCI_UJB = {
 	1: "bongkar", 2: "seleksi", 3: "evak", 4: "leak", 5: "valve", 6: "vtest", 7: "hydro", 8: "blast", 9: "pas", 10: "las",
-	11: "cat", 12: "pasang",
+	11: "stamp", 12: "cat", 13: "pasang", 14: "leak2",
 }
 # written out, not spread from SUMBER/MENIT: _check_seed wants exactly the layout's keys
 SUMBER_UJB = {
-	"bongkar": "Truk SPBE · gerbang · troli",
-	"seleksi": "Area Tabung Kusam · Kusam Kadaluarsa",
-	"evak": "Bangku evakuasi 8 kepala · cerobong buang",
-	"leak": "Bak leakage test · konveyor rol",
-	"valve": "Press buka valve pneumatik",
-	"vtest": "Bangku valve test",
-	"hydro": "Panel hidrostatik 4 kepala · timer · CAM 1",
-	"blast": "Mesin sandblast · elevator · dust collector",
+	"bongkar": "Dok konveyor dinding utara · troli",
+	"seleksi": "Meja seleksi · timbangan digital",
+	"evak": "Mesin evakuasi · cerobong buang",
+	"leak": "Bak leak test · sensor tekanan",
+	"valve": "Mesin open valve · konveyor rol",
+	"vtest": "Bangku test valve",
+	"hydro": "Panel hidrostatik dinding timur · CAM 1",
+	"blast": "Mesin sandblasting · konveyor masuk",
 	"pas": "PERTA PAS · CAM 2 · timbangan meja",
-	"las": "Balancer · meja las",
-	"cat": "2 booth cat · konveyor gantung · rel pengering",
-	"pasang": "Press pasang valve · torsi meter",
+	"las": "Meja las · plat balancer",
+	"stamp": "Meja stamping · foto",
+	"cat": "Paint booth · exhaust ke dinding selatan",
+	"pasang": "Mesin close valve · torsi meter",
+	"leak2": "Bak leak test akhir · sensor tekanan",
 }
 MENIT_UJB = {
 	"bongkar": -20, "seleksi": -18.5, "evak": -15, "leak": -12.8, "valve": -11.2, "vtest": -9.8, "hydro": -7, "blast": -3,
-	"pas": 0, "las": 8, "cat": 40, "pasang": 58,
+	"pas": 0, "las": 8, "stamp": 11, "cat": 40, "pasang": 58, "leak2": 61,
 }
 # A BPT's layout by its code; every other BPT has the default one. Its stations (number, name, type, operators), their
 # role keys, the trail's sources and minutes, and the plant floor's roaming operators.
@@ -1210,7 +1218,8 @@ def _check_seed():
 	assert all(sum(s["mor"] == m for s in bpt) == (6 if m == 3 else 4) for m in range(1, 9)), "4 sample BPTs per MOR, MOR 3 six"
 	daftar = {lipat_nama(t["nama"]) for t in alokasi.terdaftar()}
 	# MOR 3's registered BPTs (PT SUMEDANG INDAH is on the list too), so none of them is also a map copy
-	assert {s["kode"] for s in SITUS if lipat_nama(s["pf"]) in daftar} == {"SMD", "BGU", "APS", "AKU", "CMG", "UJB"}, (
+	assert all(lipat_nama(s["terdaftar"]) in daftar for s in SITUS if s["terdaftar"]), "a site's `terdaftar` isn't on the list"
+	assert {s["kode"] for s in SITUS if lipat_nama(s["terdaftar"] or s["pf"]) in daftar} == {"SMD", "BGU", "APS", "AKU", "CMG", "UJB"}, (
 		"MOR 3's sample BPTs come from terdaftar.json"
 	)
 	assert all(0.2 <= s["bagian"] <= 1 and s["pf"] == s["company"] for s in bpt)
@@ -1221,7 +1230,7 @@ def _check_seed():
 	# the layouts (Jesse 2026-10-29): numbered 1..N in line order, one role key per station, a source and a minute for
 	# every key (from the weighing, rising along the line), and every key the seed and the rules name. Per layout (None:
 	# the default): stations, operators (each twin's ST.ops) and roaming operators
-	harap = {None: (19, 18, 0), "SMD": (18, 11, 2), "CMG": (22, 20, 0), "UJB": (12, 12, 0)}
+	harap = {None: (19, 18, 0), "SMD": (18, 11, 2), "CMG": (22, 20, 0), "UJB": (14, 12, 0)}
 	assert set(harap) == {None, *TATA}, "a layout in TATA with no expectation here"
 	for kode, (n, ops, keliling) in harap.items():
 		t = _tata(kode)
@@ -1232,8 +1241,8 @@ def _check_seed():
 		assert set(t["sumber"]) == set(t["menit"]) == set(kunci) and t["menit"]["pas"] == 0, t["menit"]
 		menit = [t["menit"][k] for k in kunci]
 		assert menit == sorted(menit) and len(set(menit)) == n, ("the trail's minutes run along the line", menit)
-		# every key the seed, the rules and the twins' port need; the plate thickness, the stamping and the seal tape may
-		# be missing (UJB has none of them, Jesse 2026-11-17)
+		# every key the seed, the rules and the twins' port need; the plate thickness and the seal tape may be missing
+		# (UJB has neither, Jesse 2026-11-17)
 		assert {"evak", "leak", "vtest", "hydro", "blast", "pas", "las"} <= set(kunci), kunci
 		# §7's order (rbs.alasan_afkir) and the line's agree on the leak and uji tekan afkirs; the plate and the weight
 		# come in either order (SMD weighs first), and the seed never fails both
@@ -1347,6 +1356,11 @@ def _check_seed():
 		assert [tuple(w) for w in ws] == [(k, t["kunci"][k], ty, ops) for k, _, ty, ops in t["stasiun"]], (
 			f"{pf}: its stations aren't its layout (setup._tata); it needs the reseed")
 		assert frappe.db.get_value("Plant Floor", pf, "bpt_operator_keliling") == t["keliling"], (pf, "roaming operators")
+	# a site registered under another name (`terdaftar`, UJB) has the registered row, linked, and no row of its own
+	for s in situs.values():
+		if s["terdaftar"]:
+			baris = frappe.get_all(alokasi.DT, filters={"plant_floor": s["pf"]}, pluck="name")
+			assert baris == [s["terdaftar"]] and not frappe.db.exists(alokasi.DT, s["pf"]), (s["pf"], "its Alokasi row", baris)
 	salah = _jejak_salah(
 		frappe.db.sql(
 			"""select r.plant_floor, j.langkah, j.stasiun from `tabJejak Proses Tabung` j join `tabRetest Tabung` r

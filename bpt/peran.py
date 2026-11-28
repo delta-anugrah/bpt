@@ -1783,6 +1783,7 @@ def _check():
 			_cek_dasbor(punya_bpt, user)
 		# Alokasi (Jesse 2026-10-22): Pertamina edits every row, a MOR user its own MOR's, an owner or operator reads its own
 		from bpt import alokasi
+		from bpt.bengkel import lipat_nama
 
 		frappe.set_user("Administrator")
 		assert not alokasi.sinkron(), "sinkron created rows on a second run"
@@ -1798,7 +1799,17 @@ def _check():
 		def daftar_peta():
 			return [{k: v for k, v in t.items() if k != "otomasi"} for t in api.peta()["terdaftar"]]
 
-		assert daftar_peta() == alokasi.terdaftar(), "Pertamina gets the whole registered list"
+		def harap_peta(mor=None):  # the list, a site registered under another name (UJB) under its own name (nama_situs)
+			exp = [t for t in alokasi.terdaftar() if mor in (None, f"MOR {t['mor']}")]
+			alokasi.nama_situs(exp, set(frappe.get_all("Plant Floor", filters=BPT, pluck="name")))
+			return exp
+
+		assert daftar_peta() == harap_peta(), "Pertamina gets the whole registered list"
+		# UJB (setup.SITUS `terdaftar`): its registered entry carries the site's name, so the map draws no copy beside it
+		for s in setup.SITUS:
+			if s["terdaftar"] and frappe.db.exists("Plant Floor", s["pf"]):
+				nama = {lipat_nama(t["nama"]) for t in daftar_peta()}
+				assert lipat_nama(s["pf"]) in nama and lipat_nama(s["terdaftar"]) not in nama, (s["pf"], "a map copy beside it")
 		frappe.set_user(setup.PERTAMINA_USER)
 		assert len(frappe.get_list(alokasi.DT, pluck="name")) == n_semua, "Pertamina sees every allocation"
 		d = frappe.get_doc(alokasi.DT, mbd_baris)
@@ -1818,7 +1829,7 @@ def _check():
 		assert not any(d.has_permlevel_access_to(f, permission_type="write") for f in ("bpt", "mor")), "mor3 can edit BPT or MOR"
 		d.mor = "MOR 1"
 		ditolak(d.save, "mor3 moves a row to another MOR")
-		exp = [t for t in alokasi.terdaftar() if f"MOR {t['mor']}" == mor_ini]
+		exp = harap_peta(mor_ini)
 		assert exp and daftar_peta() == exp, "mor3 gets its MOR's registered BPTs, and only those"
 		frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", "MOR 1", update_modified=False)  # no registered BPT there
 		assert not api.peta()["terdaftar"], "a MOR 1 user gets MOR 3's registered BPTs"

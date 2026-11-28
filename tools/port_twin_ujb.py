@@ -1,5 +1,5 @@
-"""Port BPT Ujung Berung's own twin (tools/bpt_live_ujb.html: its 18 x 32 m hall from Jesse's walkthrough video and Polycam
-scan, 12 stations, Jesse 2026-11-17) into the bpt app as twin_ujb.js (bpt_live.bundle.js TWIN_SENDIRI). A copy of
+"""Port BPT Petras Ujung Berung's own twin (tools/bpt_live_ujb.html: its 29,55 x 15,20 m workshop from the official site
+plan, 14 stations, Jesse 2026-11-17) into the bpt app as twin_ujb.js (bpt_live.bundle.js TWIN_SENDIRI). A copy of
 port_twin_cym.py: the source began as Ciayu's, made static (no moving cylinders, trucks, porter or chains; movement comes
 later), so the substitutions that patched the simulation are gone and the station panel and table ones read its static
 status. Every replacement must match exactly once."""
@@ -59,12 +59,12 @@ J = sub(J, "import * as THREE from 'three';\nimport { OrbitControls } from 'thre
 J = sub(J, 'const DAY_TARGET = 1350;', 'let DAY_TARGET = 1350;', 'target')
 # Desk names the BPT from its records (applyData); the source's own name is on Pertamina's registered list, which never
 # goes into a bundle (/assets is public, audit 2026-10-26)
-J = sub(J, "name: 'PT Patra Trading Ujung Berung', area: 'Kota Bandung, Jawa Barat'", "name: 'BPT', area: 'Indonesia'", 'plant name')
+J = sub(J, "name: 'BPT Petras Ujung Berung', area: 'Kota Bandung, Jawa Barat'", "name: 'BPT', area: 'Indonesia'", 'plant name')
 J = sub(J, 'const OPERATORS = ST.reduce(', 'let OPERATORS = ST.reduce(', 'operators')
 J = sub(J, 'let seed = 20261013;', 'let seed = opts.seed ?? 20261013;', 'seed')        # per BPT, so two twins don't move alike
 # the camera centre is biased so the plant clears the side panel; in Desk the panel is on the left (see the CSS above)
-J = sub(J, 'CENTER = V(2.5, 0, 0);   // centre biased right so the hall clears the side panel',
-        'CENTER = V(-3, 0, -1);   // centre biased left: in Desk the side panel is on the left', 'camera centre')
+J = sub(J, 'CENTER = V(3, 0, 1);   // centre biased right so the hall clears the side panel',
+        'CENTER = V(-3, 0, 1);   // centre biased left: in Desk the side panel is on the left', 'camera centre')
 # phones (the layout below 761px): the overview frames the whole plant, pulled back for the tall screen, without the
 # desktop's left bias; the folded site sheet opens and closes on its heading
 J = sub(J, "$('home').onclick = () =>", """const ikhtisar = () => !matchMedia('(max-width:760px)').matches ? [CENTER, SITE_OFF] : [V(0, 0, 0), SITE_OFF.clone().multiplyScalar(1.9)];
@@ -175,8 +175,8 @@ J = sub(J, """function sitePanel(s) {
   return""", 'site panel head')
 J = sub(J, '<div class="ey">Bengkel Pemeliharaan Tabung · BPT-${s.code}</div><h3>${s.name}</h3><div class="mut">${s.area}</div></div></div>',
         '<div class="ey">Bengkel Pemeliharaan Tabung · BPT-${esc(s.code)}</div><h3>${esc(s.name)}</h3><div class="mut">${esc(s.area)}</div></div></div>', 'site panel names')
-J = sub(J, '<span class="chip">Produksi · Gudang · Ruang Cat</span></div>',
-        '<span class="chip">Produksi · Gudang · Ruang Cat</span>${data ? `<span class="chip">Data PERTA PAS · ${esc(data.date_label)}</span>` : \'\'}</div>', 'site chips')
+J = sub(J, '<span class="chip">Bengkel 29,55 × 15,20 m</span></div>',
+        '<span class="chip">Bengkel 29,55 × 15,20 m</span>${data ? `<span class="chip">Data PERTA PAS · ${esc(data.date_label)}</span>` : \'\'}</div>', 'site chips')
 J = sub(J, """    <div class="st"><small>Diproses hari ini</small><b>${num(s.done + s.afkir)}</b><div class="pb"><i style="width:${Math.min(100, 100 * (s.done + s.afkir) / DAY_TARGET)}%"></i></div><small>target ${num(DAY_TARGET)}</small></div>""",
         """    <div class="st"><small>Diproses hari ini</small><b>${num(done)}</b><div class="pb"><i style="width:${Math.min(100, 100 * done / DAY_TARGET)}%"></i></div><small>target ${num(DAY_TARGET)}</small></div>""", 'site processed')
 J = sub(J, """    <div class="st"><small>Lolos</small><b>${pct(s.passRate)}%</b></div>
@@ -273,7 +273,7 @@ return {
 assert 'document.addEventListener' not in J and 'innerWidth' not in J and "document.getElementById" not in J, 'leftover globals'
 
 from spanduk import spanduk  # noqa: E402
-J = spanduk(J, 'board(g, TEX.bpt, 4, 1.2, B(0, -16.42, 3.4), 0, mat.green);', 8.83, 1, 17, -1.5708, 3.7)   # Sumedang's name banner, on the east wall the camera faces (Abel 2026-11-18)
+J = spanduk(J, 'board(g, TEX.bpt, 4, 1.2, B(8.6, HY - .17, 3.7), 0, mat.green);', 14.61, 0, 13, -1.5708, 3.8)   # Sumedang's name banner, on the east wall the camera faces (Abel 2026-11-18); 13 m: that wall is 15,20 m
 
 tl = lambda t: t.replace('\\', '\\\\').replace('`', '\\`').replace('${', '\\${')   # safe inside a JS template literal
 ind = lambda t: '\n'.join(('  ' + ln) if ln.strip() else ln for ln in t.split('\n'))

@@ -95,7 +95,10 @@ def sinkron() -> int:
 	with records keeps its link, MOR and `nonaktif` in step with its Plant Floor. Names match by `bengkel.lipat_nama` (spaces
 	trimmed and collapsed, upper case), the fold the Bengkel Baru screen refuses a typed name by (Abel 2026-11-06)."""
 	from bpt.bengkel import lipat_nama  # bengkel imports this module
+	from bpt.setup import SITUS  # setup imports this module
 
+	# a sample site registered under another name (setup.SITUS `terdaftar`, UJB) takes that registered row
+	daftar_sebagai = {s["pf"]: s["terdaftar"] for s in SITUS if s.get("terdaftar")}
 	ada = {lipat_nama(n): n for n in frappe.get_all(DT, pluck="name")}
 	# a renamed Plant Floor keeps its row (Frappe renames the link, not the row): match the link first
 	per_pf = dict(frappe.get_all(DT, filters={"plant_floor": ("is", "set")}, fields=["plant_floor", "name"], as_list=True))
@@ -114,9 +117,10 @@ def sinkron() -> int:
 	for pf in frappe.get_all(
 		"Plant Floor", filters=peran.BPT, fields=["name", "bpt_mor", "bpt_nonaktif"], order_by="creation"
 	):
-		nama, na = per_pf.get(pf.name) or ada.get(lipat_nama(pf.name)), int(bool(pf.bpt_nonaktif))
+		sebagai = daftar_sebagai.get(pf.name, pf.name)
+		nama, na = per_pf.get(pf.name) or ada.get(lipat_nama(sebagai)), int(bool(pf.bpt_nonaktif))
 		if not nama:
-			tambah(pf.name, pf.bpt_mor, pf.name, na)
+			tambah(sebagai, pf.bpt_mor, pf.name, na)
 		elif tuple(frappe.db.get_value(DT, nama, ["plant_floor", "mor", "nonaktif"])) != (pf.name, pf.bpt_mor, na):
 			frappe.db.set_value(DT, nama, {"plant_floor": pf.name, "mor": pf.bpt_mor, "nonaktif": na})
 	for t in terdaftar():
@@ -250,6 +254,21 @@ def otomasi_peta(sites: list[dict], terdaftar_: list[dict]) -> None:
 		s["otomasi"] = per_pf.get(s["name"], "")
 	for t in terdaftar_:
 		t["otomasi"] = per_nama.get(lipat_nama(t["nama"]), "")
+
+
+def nama_situs(terdaftar_: list[dict], sites: set) -> None:
+	"""api.peta: a registered BPT whose Alokasi row links one of `sites` (the Plant Floors this user sees) under another
+	name (UJB, registered as PT PATRA TRADING UJUNG BERUNG) is renamed to it in place, so the map's name match
+	(peta.js `lipat`) draws no copy pin beside the real site and the MOR's registered count stays."""
+	from bpt.bengkel import lipat_nama
+
+	pf = {
+		lipat_nama(r.name): r.plant_floor
+		for r in frappe.get_all(DT, filters={"plant_floor": ("in", list(sites) or [""])}, fields=["name", "plant_floor"])
+	}
+	for t in terdaftar_:
+		if (p := pf.get(lipat_nama(t["nama"]))) and lipat_nama(p) != lipat_nama(t["nama"]):
+			t["nama"] = p
 
 
 def _check_otomasi():
