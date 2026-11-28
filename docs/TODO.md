@@ -2,12 +2,20 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## UJB renamed on sites seeded before PR #80, Abel 2026-11-29
+
+PR #80 renames PT Patra Trading Ujung Berung to BPT Petras Ujung Berung (14 stations, registered Alokasi row PT
+PATRA TRADING UJUNG BERUNG). No patch renames an existing site, and `reseed-layout.sh` keeps Plant Floors, so on the
+demo and the Docker stack a plain reseed would add a second UJB beside the old one (two pins, the old Alokasi row).
+
+- Before the next demo deploy: rename the Company and Plant Floor (`frappe.rename_doc`), wipe UJB's sample records
+  and stations, then seed. Done this way on bpt.localhost on 2026-11-29 (with the 8 base BPTs reseeded the same night:
+  `setup._check_seed` passes, 35 sites on their layouts). Consider a patch or a `reseed-layout.sh` step instead of a
+  hand run.
+
 ## Setelan Akses follow-ups (v0.0.48, live on the demo since 2026-11-29), Abel 2026-11-28
 
 - Run `tools/e2e_salinan.sh` (two-site); not run since Setelan Akses.
-
-Local data: on bpt.localhost the base BPTs MBD, PTR, KDS, GKS, MHK, MMS, AMB and CMG still have stations of an old
-layout, so `setup._check_seed` fails until they are wiped and reseeded (SMD was reseeded on 2026-11-28).
 
 Parked, low:
 
@@ -29,19 +37,16 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
   - BPTs owned by Pertamina itself: run on the cloud like any bengkel (proposed), or required on Pertamina's servers?
   - Asisten on the future on-prem copy: today it is off in salinan, since it needs internet to Claude.
 
-**Production infra (proposed and agreed in chat, not started):**
+**Production infra (built in PR #81, not yet run on a real server):**
 
-- Ansible, two roles:
-  - `dasar`: firewall 80/443 only, SSH key only, fail2ban, Docker, users, monitoring;
-  - `app`: the `deploy/droplet` compose stack, the nginx main vhost, the device host (`deploy/nginx/render.py perangkat`, rehearsal snag 2), backups.
-- Run the `app` role only on the sawit server (`autoerpprod`), never `dasar`: demo-bpt and sawit's settings stay untouched. Before the real move, run the full playbook on a throwaway droplet for a few hours.
-- Backups with restic to R2:
-  - encrypted, with retention of 14 daily, 8 weekly and 6 monthly;
-  - a restore test every month;
-  - the restic key kept in two places (team password manager plus one offline copy);
-  - check first whether R2 supports object lock or retention.
+- The playbook is `deploy/ansible/` (roles `dasar` and `app`, restic backups to R2, monthly restore test), tested in a
+  local Multipass VM; runbook `deploy/ansible/README.md`.
+- Still open: the first real run (needs the domain, the R2 bucket and token, a Cloudflare DNS token and the Discord
+  webhook); the restic password kept in two places (team password manager plus one offline copy); the R2 lock model
+  (bucket locks, not S3 Object Lock; PR #81's notes).
+- Check that `~/Desktop/Projects/pertamina/testing/RENCANA-PINTU-DEVICE.md` is fully covered by the `app` role's
+  device host (`nginx.yml`), then drop this line.
 - Later: a staging server before many bengkels; two app servers and a database replica only when an SLA demands it.
-- Draft of the device host installer: `~/Desktop/Projects/pertamina/testing/RENCANA-PINTU-DEVICE.md`. It is outside the repo; move its content into the Ansible plan.
 
 **Data paths not built yet:**
 

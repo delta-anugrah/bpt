@@ -1,5 +1,8 @@
 # bptauto cloud infra (Ansible) Implementation Plan
 
+**Status:** built and merged in PR #81 (2026-11-29), tested in a local Multipass VM; not yet run on a real server
+(open items: `docs/TODO.md`, "Production infra"). The step boxes below were not ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** One Ansible playbook that builds a bptauto cloud server from a bare Ubuntu 24.04 host the same way every time: a hardened base (`dasar`) and the bpt stack with nginx, the Pintu Device host and encrypted backups with a monthly restore test (`app`).
