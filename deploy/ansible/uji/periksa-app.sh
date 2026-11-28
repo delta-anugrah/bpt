@@ -4,6 +4,7 @@
 # Usage: deploy/ansible/uji/periksa-app.sh <ip> <ssh key> <sudo password file> <situs> <perangkat host> <device ca folder>
 #   <device ca folder>  a tools/ca_perangkat.sh folder with `turunan` and `uji` made (klien-uji, liar/klien-liar)
 # Certificates are not verified (-k): the test VM's are self-signed. One line per check; exit 1 on any failure.
+# shellcheck disable=SC2319,SC2181 # `cek <what> $?` reads the [ ] test just before it, by design
 set -uo pipefail
 export LC_ALL=C
 [ $# -ge 6 ] || { sed -n '3,4p' "$0" | sed 's/^# //'; exit 2; }

@@ -1,7 +1,9 @@
 # Deploy prep: what a server needs
 
 Notes gathered while setting up a second machine (2026-10-22), for the day bpt goes onto a server. Each item says what
-breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKILL.md`.
+breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKILL.md`. A new bptauto cloud server is
+built by the Ansible playbook in `deploy/ansible/` (host hardening, the stack, nginx, the device host `perangkat.<domain>`, restic
+backups and a monthly restore test), which applies the items below: `deploy/ansible/README.md`.
 
 ## Versions (pin them)
 
@@ -22,6 +24,7 @@ breaks without it. The local setup steps are in `.claude/skills/setup-bench/SKIL
   `character-set-client-handshake=FALSE`.
 - Reachable from the app host only, never the internet. Root password in a secret store, not in the repo.
 - Backups: `bench --site <site> backup --with-files` on a schedule, copied off the server, and a restore tested once.
+  On a server built with `deploy/ansible/`: restic, daily, with a monthly restore test (`deploy/ansible/README.md`, Backups).
   The Surat Perintah Kerja PDFs are private files, so only `--with-files` keeps them; a cloud restored from an old
   backup gets missing SPKs and their PDFs back from the copy's daily full SPK push.
 

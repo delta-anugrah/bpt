@@ -2,6 +2,7 @@
 # Read-only checks of role dasar on a host, over SSH as the operator account.
 # Usage: deploy/ansible/uji/periksa-dasar.sh <ip> <ssh key> <sudo password file> [user, default deploy]
 # One line per check (ok / GAGAL); exit 1 on any failure.
+# shellcheck disable=SC2319,SC2181 # `cek <what> $?` reads the [ ] test just before it, by design
 set -uo pipefail
 export LC_ALL=C
 [ $# -ge 3 ] || { sed -n '3p' "$0" | sed 's/^# //'; exit 2; }

@@ -14,6 +14,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `settings.json` | Shared permissions and hooks | Every session |
 | `hooks/` | The scripts those hooks run | On every Edit/Write |
 | `../docs/deploy-prep.md` | What a server needs: pinned versions, MariaDB, Pango, site order, production, secrets | Before deploying |
+| `../deploy/ansible/README.md` | The bptauto cloud server playbook (roles `dasar`, `app`), restic backups, restore, the local Multipass test | Before building or updating that server |
 | `../deploy/droplet/README.md` | The image (`deploy/Containerfile`, `.github/workflows/image.yml`) and the demo stack on demo-bpt.smagri.id | Before tagging a release or touching the droplet |
 
 ### Rules
@@ -40,6 +41,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `/port-twin` | Changing the 3D twin (the only way that lasts) |
 | `/blokir-access` | A screen, report or method must become reachable or blocked for a role |
 | `/setup-bench` | A machine with no bench yet (runs only when you type it) |
+| `/ansible-bptauto [uji \| <inventory name>]` | Building or updating a bptauto cloud server with the Ansible playbook, or running its local Multipass test (runs only when you type it) |
 | `/reseed-layout [days]` | After a release changed a BPT's station layout: moves the sample data onto it, keeping accounts, Alokasi and SPK (deletes data; runs only when you type it) |
 
 ### Agents

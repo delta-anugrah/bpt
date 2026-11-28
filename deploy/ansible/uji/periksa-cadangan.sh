@@ -2,8 +2,9 @@
 # Checks of the backups and the restore test on a host, over SSH as deploy (sudo with the password on stdin).
 # Usage: deploy/ansible/uji/periksa-cadangan.sh <ip> <ssh key> <sudo password file> <situs>
 # It runs bpt-cadangan twice and bpt-uji-pulih once, and adds a file under private/files. TEST HOSTS ONLY: the
-# retention check makes 30 fake old snapshots in the repository and then forgets them by the real policy.
+# retention check makes 40 fake old snapshots in the repository and then forgets them by the real policy.
 # One line per check; exit 1 on any failure.
+# shellcheck disable=SC2319,SC2181 # `cek <what> $?` reads the [ ] test just before it, by design
 set -uo pipefail
 export LC_ALL=C
 [ $# -ge 4 ] || { sed -n '3p' "$0" | sed 's/^# //'; exit 2; }

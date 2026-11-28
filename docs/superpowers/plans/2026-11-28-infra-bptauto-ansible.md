@@ -85,7 +85,7 @@
 - Server: `/etc/bpt/restic.env` and `/etc/bpt/restic.pass` (0600 root); `/usr/local/bin/bpt-restic` (restic with that env, for a person restoring by hand).
 - Retention: `--keep-daily 14 --keep-weekly 8 --keep-monthly 6`.
 
-- [ ] **Step 1:** Write `uji/periksa-cadangan.sh <ip>`: `systemctl start bpt-cadangan` exits 0; latest snapshot holds the dump, `site_config.json`, `private/files`, `public/files`, `.env`; a new private file appears in the next snapshot; `systemctl start bpt-uji-pulih` exits 0 and its journal says `uji pulih: lulus`; with 20 fake old snapshots `forget` leaves the 14/8/6 shape; without the password `restic snapshots` fails.
+- [ ] **Step 1:** Write `uji/periksa-cadangan.sh <ip>`: `systemctl start bpt-cadangan` exits 0; latest snapshot holds the dump, `site_config.json`, `private/files`, `public/files` (not `.env`: its DB root password is per server); a new private file appears in the next snapshot; `systemctl start bpt-uji-pulih` exits 0 and its journal says `uji pulih: lulus`; with 20 fake old snapshots `forget` leaves the 14/8/6 shape; without the password `restic snapshots` fails.
 - [ ] **Step 2:** Run it: fails.
 - [ ] **Step 3:** restic from apt; `restic init` guarded by `restic cat config`.
 - [ ] **Step 4:** `bpt-cadangan.sh` (timer daily 01:30 Asia/Jakarta, `Persistent=true`, idle IO): `flock`; `bench --site … backup` in `backend`; newest `*-database.sql.gz` by name; `restic backup` from the sites volume's host path; `forget --prune` with the retention; delete server dumps older than 2 days; alert via `pantau_webhook` on failure.
