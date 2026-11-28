@@ -4,7 +4,7 @@ Four locks keep it read-only:
 1. Claude only gets the read tools below. None of them writes, and none takes SQL or an expression.
 2. Every read runs as the person asking: `frappe.get_list` and `get_doc` + `check_permission`, the same rules as
    Desk. Two exceptions are deliberate, both through a BPT the asker may read: `ringkasan_bpt` reuses
-   `api.twin_snapshot` (doctype + plant checks, then aggregates), the data BPT Live already shows, and `kendali_twin`
+   `api.snapshot` (doctype + plant checks, then aggregates), the data BPT Live already shows, and `kendali_twin`
    counts that BPT's stations and reads one station's name (Pertamina reads no Workstation).
 3. A module allow-list (`MODULES`) for the doctype and for every dotted field, even for Administrator.
 4. Each tool runs in `read_only()`: MariaDB rejects every write (error 1792 -> frappe.InReadOnlyMode).
@@ -30,8 +30,8 @@ from frappe.utils.xlsxutils import ILLEGAL_CHARACTERS_RE
 
 from bpt import blokir, peran, suara
 from bpt import laporan as berkas  # report files; `unduh` takes an argument named laporan
-from bpt.api import bpt_terlihat, default_plant_floor, twin_snapshot
-from bpt.dasbor import hari_terakhir
+from bpt.api import bpt_terlihat, default_plant_floor, snapshot
+from bpt.dasbor import hari_akhir
 from bpt.replikasi import salinan_atau_asing
 
 MODEL = "claude-haiku-5-5"  # Jesse 2026-10-16: cheapest current model; "claude-opus-5-5" if answers fall short
@@ -73,6 +73,9 @@ def _penanya():
 	SPBE comes later; Phase 2, 2026-10-30). The panel (asisten.bundle.js) mounts for the same users."""
 	frappe.only_for(PERAN)
 	frappe.only_for(peran.PERAN_BPT)
+	from bpt import akses
+
+	akses.wajib("asisten")  # Setelan Akses
 
 
 SYSTEM = """You are Asisten BPT, a read-only data analyst inside PERTA PAS (built on ERPNext) for LPG 3 kg cylinder \
@@ -616,7 +619,7 @@ def build_query(doctype, fields=None, filters=None, aggregates=None, group_by=No
 
 def _ringkas(pf):
 	"""BPT Live's snapshot with the pass rate to 2 decimals: rounded to 1, three BPTs at 97,6 % looked tied."""
-	s = twin_snapshot(pf)
+	s = snapshot(pf)
 	k = s["kpis"]
 	k["pass_rate"] = round(100 * k["lulus"] / k["processed"], 2) if k["processed"] else 0
 	return s
@@ -1096,7 +1099,11 @@ def _daftar(doctype, filters) -> dict:
 
 def laporan_boleh() -> dict[str, str]:
 	"""The query and script reports this user may open in Desk, lowercased name (and Indonesian label) -> name: in the
-	module allow-list, not disabled (blokir disables blocked ones) or blocked, permitted, their doctype readable."""
+	module allow-list, not disabled (blokir disables blocked ones) or blocked, permitted, their doctype readable, and a
+	report behind a Setelan Akses switch (`akses.LAPORAN_FITUR`) only with one of its features on: the tools run
+	in-process, past `peran.saring` (leak hunt RISK 3)."""
+	from bpt import akses
+
 	cache = frappe.local.cache.setdefault("bpt_asisten_laporan", {})
 	user = frappe.session.user
 	if user not in cache:
@@ -1109,6 +1116,7 @@ def laporan_boleh() -> dict[str, str]:
 			if (
 				r.ref_doctype and peran.boleh(r.ref_doctype) and peran.boleh(r.ref_doctype, "report")
 				and not _diblok(["query-report", r.name]) and frappe.get_doc("Report", r.name).is_permitted()
+				and (r.name not in akses.LAPORAN_FITUR or any(akses._lolos(f) for f in akses.LAPORAN_FITUR[r.name]))
 			):
 				# every way the context and the screens name it: Stock Ledger, Buku Persediaan, Buku Stok, Stock Ledger (Buku Stok)
 				for k in (r.name, frappe._(r.name, lang="id"), _label_id(r.name), _dengan_label(r.name)):
@@ -1502,7 +1510,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 				# name first: the model used whatever came first in every filter, and the codes matched nothing
 				f"BPT yang boleh dilihat penanya ini: {daftar_bpt or 'belum ada'}. "
 				# so a report needs no ringkasan_bpt round first (Abel 2026-11-09: reports took 4 rounds, ~15 s)
-				f"Hari terakhir dengan data retest di BPT-nya: {hari_terakhir()['to_date']}. "
+				f"Hari terakhir dengan data retest di BPT-nya: {hari_akhir()['to_date']}. "
 				f"Doctype yang boleh dibaca penanya ini (nama layarnya di PERTA PAS dalam kurung): "
 				f"{', '.join(map(_dengan_label, sorted(allowed())))}. Doctype lain tertutup juga bagi penanya ini di PERTA PAS. "
 				f"Laporan yang bisa dibuka (buka_halaman) dengan filternya: {_daftar_laporan() or 'tidak ada'}."
@@ -1584,7 +1592,10 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	# "" when the site speaks with ElevenLabs but not now (the hourly cap): the panel stays silent, never the browser's
 	# female voice (Abel 2026-11-09); no key at all: no "suara", the browser's voice
 	if bicara and suara.ada():
-		out["suara"] = suara.izinkan(ucapan) or ""
+		from bpt import akses
+
+		# Setelan Akses's `suara` off: no token (ucap would refuse it), silent like the cap
+		out["suara"] = (akses._lolos("suara") and suara.izinkan(ucapan)) or ""
 	gerak = frappe.local.cache.pop("bpt_twin", None)
 	if gerak and r is not None and r.stop_reason != "refusal":
 		out["twin"] = gerak  # the panel opens BPT Live and runs these camera moves in order
@@ -1606,6 +1617,9 @@ def unduh(laporan: str, format: str):
 	is checked and filled again as the user, read-only; the file is built in memory and never saved."""
 	_wajib_aktif()
 	_penanya()
+	from bpt import akses
+
+	akses.wajib("unduh")  # Setelan Akses: a download, like an export or a PDF (leak hunt RISK 3)
 	if format not in ("xlsx", "pdf", "pptx"):
 		frappe.throw("Format harus xlsx, pdf atau pptx.")
 	try:

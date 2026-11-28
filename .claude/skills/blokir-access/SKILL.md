@@ -38,7 +38,7 @@ Note the method or route and the message:
 | an `erpnext.*` method a BPT screen calls, for the scoped roles | `bpt/peran.py` | `ERPNEXT_BOLEH` |
 | a whole sidebar (workspace) | `bpt/blokir.py` | `SIDEBAR_TETAP` |
 | a role that must stay visible in Permission Manager and the User form, or a new bpt role | `bpt/blokir.py` | `PERAN_TETAP` (every other role nobody holds besides Administrator and System Managers gets the inactive Domain on migrate; `_check` asserts bpt's role constants are in it) |
-| read on a doctype or report for a role | `bpt/setup.py` | `BACA_PRO` (owners and operators, both packages), `BACA` and `LAPORAN` (Paket Max), `BACA_PERTAMINA`; our own DocTypes, reports and pages carry their roles in their JSON |
+| read on a doctype or report for a role | `bpt/setup.py`, `bpt/akses.py` | `BACA` and `LAPORAN` (Paket Max) in setup.py; for the seven `akses.ATUR` roles `akses.DASAR` and the feature tables (`DOCTYPE_FITUR`, `HALAMAN_FITUR`, `LAPORAN_FITUR`, `IKON_FITUR`), which `akses.terapkan` writes over the JSON roles on every migrate |
 
 The two gates are separate: an `erpnext.*` method that lives under a blocked module (say
 `…pricing_rule.apply_pricing_rule`) needs `METODE_BOLEH` for everyone and also `ERPNEXT_BOLEH` for the scoped roles

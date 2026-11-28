@@ -2,6 +2,22 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Setelan Akses follow-ups (after PR #77, v0.0.48), Abel 2026-11-28
+
+Before the demo deploy:
+
+- Tag v0.0.48, then test the switches on the Docker stack (`make update`, `http://bpt-docker.localhost:8090`).
+- Run `tools/e2e_salinan.sh` (two-site); not run on the Setelan Akses branch.
+
+Local data: on bpt.localhost the base BPTs MBD, PTR, KDS, GKS, MHK, MMS, AMB and CMG still have stations of an old
+layout, so `setup._check_seed` fails until they are wiped and reseeded (SMD was reseeded on 2026-11-28).
+
+Parked, low:
+
+- A Plant Floor save that clears `bpt_mor` while an SPBE gate row is linked shows a Frappe dialog.
+- "A gate row with data doesn't move" can be bypassed by clearing `SPBE.plant_floor`, saving, then setting another.
+- With `stok` off, opening `/desk/stock-entry` by URL shows a blank page instead of "not found" (no data shown).
+
 ## bptauto cloud: what is left before real data, Abel 2026-11-24
 
 Context: everyone signs in on the cloud for now. On-prem is pending, not cancelled (Samuel 2026-11-24: "kedepannya pasti

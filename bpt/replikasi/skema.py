@@ -121,7 +121,7 @@ REPLIKA = {
 	},
 	# SPBE Gate data (Phase 4; contract kontrak-spbe-v1.md): the SPBE, then its data. `seq` is the PC's sync
 	# bookkeeping, not data: never sent
-	"SPBE": {"field": ("kode", "nama_spbe", "mor", "kota"), "tidak": ()},
+	"SPBE": {"field": ("kode", "nama_spbe", "mor", "kota", "plant_floor"), "tidak": ()},
 	"Perusahaan SPBE": {
 		"field": ("spbe", "created_at", "updated_at", "deleted_at", "code", "nama", "kind"),
 		"tidak": ("seq",),

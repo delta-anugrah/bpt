@@ -1198,9 +1198,9 @@ def _sidik_pem(pem: str) -> str:
 def _spbe_uji(kode: str = "CEK-SPBE-3", mor: str = "MOR 3") -> str:
 	"""For checks: a SPBE row `kode` (made inside the caller's rollback when missing); returns its name."""
 	if not frappe.db.exists("SPBE", kode):
-		frappe.get_doc({"doctype": "SPBE", "kode": kode, "nama_spbe": f"SPBE Uji {kode}", "mor": mor}).insert(
-			ignore_permissions=True
-		)
+		doc = frappe.get_doc({"doctype": "SPBE", "kode": kode, "nama_spbe": f"SPBE Uji {kode}", "mor": mor})
+		doc.flags.tanpa_lokasi = True  # a test SPBE has no SPBE site (SPBE.validate's cloud rule)
+		doc.insert(ignore_permissions=True)
 	return kode
 
 

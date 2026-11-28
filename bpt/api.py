@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import formatdate, get_datetime, now_datetime
 
-from bpt import alokasi, ingatan, peran
+from bpt import akses, alokasi, ingatan, peran
 
 LANES = ("OK", "T1", "T2", "T3", "T4", "AFKIR")
 
@@ -67,6 +67,7 @@ def _per_stasiun(pf: str, day) -> dict:
 @frappe.whitelist(methods=["GET"])
 def peta() -> dict:
 	"""The Pertamina map in BPT Live: the BPTs this user may read, where they are, and their latest day."""
+	akses.wajib("bpt_live")
 	frappe.has_permission("Retest Tabung", "read", throw=True)
 	sites = frappe.get_list(
 		"Plant Floor",
@@ -106,6 +107,13 @@ def peta() -> dict:
 
 @frappe.whitelist(methods=["GET"])
 def twin_snapshot(plant_floor: str | None = None) -> dict:
+	"""BPT Live's snapshot, behind its Setelan Akses switch. Status Stasiun and the Asisten read `snapshot` itself:
+	their own switches decide them."""
+	akses.wajib("bpt_live")
+	return snapshot(plant_floor)
+
+
+def snapshot(plant_floor: str | None = None) -> dict:
 	"""Everything BPT Live shows from the records: the plant, its stations (§7 order) and the latest day's totals.
 
 	The moving cylinders are the twin's own simulation; nothing here describes them."""

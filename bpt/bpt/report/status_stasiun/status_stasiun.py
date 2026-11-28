@@ -1,9 +1,10 @@
 """Status Stasiun: BPT Live's station table as a report (Jesse 2026-10-22: Pro's reports are the twin's panels, plainer
-and not live). Read from api.twin_snapshot itself, for every BPT the user may read, so the numbers are the twin's."""
+and not live). Read from api.snapshot (BPT Live's own, without its switch), for every BPT the user may read, so
+the numbers are the twin's."""
 
 import frappe
 
-from bpt.api import bpt_terlihat, twin_snapshot
+from bpt.api import bpt_terlihat, snapshot
 
 # the twin's words for a station that isn't running (DOWN in tools/port_twin.py); anything else runs
 BERHENTI = {"Off": "Mati", "Problem": "Gangguan", "Maintenance": "Perawatan", "Setup": "Persiapan"}
@@ -24,7 +25,7 @@ def execute(filters=None):
 	]
 	data, operator = [], 0
 	for pf in (p for p in bpt_terlihat() if not f.plant_floor or p == f.plant_floor):
-		snap = twin_snapshot(pf)
+		snap = snapshot(pf)
 		operator += snap["kpis"]["operators"]
 		data += [
 			{

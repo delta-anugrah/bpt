@@ -646,15 +646,30 @@ bpt.bengkel.pasang = function (page) {
 	}
 
 	// A SPBE (the gate DocType "SPBE", rehearsal snag 14: there was no way to it from this page, and /desk/spbe/new
-	// was easy to miss for the SPBE Plant Floor's form). System Manager creates it by its DocPerm; the server's
-	// `utils.nama_aman` still refuses HTML characters. Then straight to its first PC, like Bengkel Baru.
+	// was easy to miss for the SPBE Plant Floor's form), linked to its SPBE site (Task 7, 2026-11-24: that SPBE's owner
+	// and operator then read its gate data) through `bengkel.daftar_spbe`, which checks everything again. Then straight
+	// to its first PC, like Bengkel Baru.
 	function spbeBaru() {
+		const lokasi = (data.lokasi_spbe || []).map((p) => ({ value: p.nama, label: esc(`${p.nama} · ${p.mor}`) })); // .html()
 		const d = dialog({
 			title: "Daftar SPBE",
 			fields: [
+				{
+					fieldname: "plant_floor",
+					label: "SPBE (lokasi)",
+					fieldtype: "Select",
+					options: [{ value: "", label: "" }, ...lokasi],
+					reqd: 1,
+					description: lokasi.length ? "Pemilik dan operator lokasi ini akan melihat data gerbangnya." : "Belum ada lokasi SPBE yang belum terdaftar.",
+					// the MOR is always the site's (the server refuses another one: leak hunt RISK 2)
+					onchange: () => {
+						const p = (data.lokasi_spbe || []).find((x) => x.nama === d.get_value("plant_floor"));
+						d.set_value("mor", (p && p.mor) || "");
+					},
+				},
 				{ fieldname: "kode", label: "Kode", fieldtype: "Data", reqd: 1, description: "Huruf besar, angka atau tanda minus, misal SPBE-CRB1. Tidak bisa diubah nanti." },
 				{ fieldname: "nama_spbe", label: "Nama SPBE", fieldtype: "Data", reqd: 1 },
-				{ fieldname: "mor", label: "MOR", fieldtype: "Select", options: [{ value: "", label: "" }, ...MOR.map((m) => ({ value: m.label, label: m.label }))], reqd: 1 },
+				{ fieldname: "mor", label: "MOR", fieldtype: "Data", read_only: 1, description: "Ikut MOR lokasinya." },
 				{ fieldname: "kota", label: "Kota", fieldtype: "Data" },
 			],
 			primary_action_label: "Simpan",
@@ -664,8 +679,8 @@ bpt.bengkel.pasang = function (page) {
 						const kode = String(v.kode || "").trim().toUpperCase();
 						if (!POLA_KODE_SPBE.test(kode)) throw Object.assign(new Error("Pakai 2 sampai 20 huruf besar, angka atau tanda minus."), { field: "kode" });
 						if ((data.spbe || []).some((s) => s.nama.toUpperCase() === kode)) throw Object.assign(new Error("Kode SPBE ini sudah ada."), { field: "kode" });
-						await panggil("frappe.client.insert", { doc: { doctype: "SPBE", kode, nama_spbe: v.nama_spbe, mor: v.mor, kota: v.kota || "" } });
-						return kode;
+						const h = await panggil("daftar_spbe", { kode, nama_spbe: v.nama_spbe, mor: v.mor || "", kota: v.kota || "", plant_floor: v.plant_floor || "" });
+						return h.spbe;
 					})
 					.then(async (kode) => {
 						d.hide();

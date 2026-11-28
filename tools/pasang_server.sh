@@ -15,7 +15,9 @@
 #                   Optional: a fresh cloud has no BPT yet, so the first run may skip it and say so. Read on the host.
 #   REPLIKASI_EMAIL cloud: the replication user's address (default replikasi@<site>)
 #   TOKEN_KE        cloud: where its API token is written (default <site>/private/bpt_replikasi.token, 0600)
-#   ADMIN_EMAIL     on-prem: the first Admin Pertamina (required)
+#   ADMIN_EMAIL     on-prem: the first Admin Pertamina (required). Cloud: optional (never asked); when given, the
+#                   cloud's first Admin Pertamina, its Setelan Akses `login` switched on (Pertamina's and MOR's stay off
+#                   until a System Manager switches them); its temporary password goes where the other secrets go
 #   SALINAN_URL SALINAN_TOKEN SALINAN_SERTIFIKAT SALINAN_KUNCI SALINAN_CA SALINAN_PROXY
 #                   on-prem: the replication client's site config (bpt_salinan_url, _token_file, _sertifikat,
 #                   _kunci_privat, _ca, _proxy). One not given keeps its value.
@@ -169,6 +171,7 @@ if [ "$KETIK" = 1 ]; then
 			echo "  Replikasi        : $([ "$SALINAN_NANTI" = 1 ] && echo "diisi nanti" || echo "dari variabel SALINAN_*")"
 		else
 			echo "  Berkas pemilik   : ${PEMILIK:-dilewati}"
+			echo "  Admin Pertamina  : ${ADMIN_EMAIL:-dilewati}"
 		fi
 		echo "  Penjadwal        : $([ "$JADWAL" = 1 ] && echo nyala || echo "tidak diubah")"
 		echo
@@ -293,7 +296,7 @@ if e["PASANG_PEMILIK"]:
 	kw["pemilik"] = rows
 else:
 	print("Tidak ada daftar pemilik (PEMILIK kosong): dilewati. Isi PEMILIK lalu ulangi setelah BPT ada.", file=sys.stderr)
-for k, v in (("replikasi_email", "PASANG_REPL"), ("token_ke", "PASANG_TOKEN"), ("sandi_ke", "PASANG_SANDI")):
+for k, v in (("replikasi_email", "PASANG_REPL"), ("token_ke", "PASANG_TOKEN"), ("sandi_ke", "PASANG_SANDI"), ("admin", "PASANG_ADMIN")):
 	if e[v]:
 		kw[k] = e[v]
 kw["layar"] = int(e["PASANG_LAYAR"])
