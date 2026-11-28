@@ -1,0 +1,129 @@
+# bpt's own nginx file plus its include folder. Rendered by deploy/nginx/render.py on the control machine (it reads
+# the method tables from bpt/*.py, the source of truth), so no code bundle goes to the server. Applied as one unit:
+# on a failed `nginx -t` the previous file and folder come back and nothing is reloaded.
+- name: nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+- name: Render the main vhost and the Pintu Device host (control machine)
+  ansible.builtin.command:
+    argv: "{{ ['python3', playbook_dir ~ '/../nginx/render.py'] + item }}"
+  loop:
+    - [utama, --situs, "{{ bpt_situs }}", --hulu, "http://127.0.0.1:8090", --dir, /etc/nginx/bpt,
+       --sertifikat-le, "{{ app_sertifikat_dir }}/{{ bpt_situs }}"]
+    - [perangkat, --host, "{{ bpt_perangkat_host }}", --port, "443", --situs, "{{ bpt_situs }}",
+       --hulu, "http://127.0.0.1:8090", --dir, /etc/nginx/bpt]
+  loop_control:
+    label: "{{ item[0] }}"
+  delegate_to: localhost
+  become: false
+  register: app_render
+  changed_when: false
+
+- name: Cloudflare ranges (deploy/nginx/cloudflare-ips.txt)
+  ansible.builtin.set_fact:
+    app_cf: "{{ lookup('file', playbook_dir ~ '/../nginx/cloudflare-ips.txt').splitlines() | map('trim') | reject('match', '^(#|$)') | list }}"
+
+- name: Cloudflare ranges are CIDRs
+  ansible.builtin.assert:
+    that: app_cf | length > 10 and app_cf | reject('match', '^[0-9a-f:.]+/[0-9]{1,3}$') | list | length == 0
+    quiet: true
+
+- name: Snapshot the current nginx files
+  ansible.builtin.shell: |
+    set -eu
+    rm -rf /var/backups/bpt-nginx && mkdir -p /var/backups/bpt-nginx
+    [ ! -e /etc/nginx/sites-available/bpt.conf ] || cp -a /etc/nginx/sites-available/bpt.conf /var/backups/bpt-nginx/
+    [ ! -d /etc/nginx/bpt ] || cp -a /etc/nginx/bpt /var/backups/bpt-nginx/
+  changed_when: false
+
+- name: Apply (rolled back on failure)
+  block:
+    - name: Include folder
+      ansible.builtin.file:
+        path: /etc/nginx/bpt
+        state: directory
+        mode: "0755"
+
+    - name: Include files
+      ansible.builtin.copy:
+        content: "{{ item.content | default(omit) }}"
+        src: "{{ item.src | default(omit) }}"
+        dest: /etc/nginx/bpt/{{ item.dest }}
+        mode: "{{ item.mode }}"
+      loop:
+        - {dest: cloudflare.conf, mode: "0644", content: "{{ app_cf | map('regex_replace', '^(.*)$', 'set_real_ip_from \\1;') | join('\n') }}\n"}
+        - {dest: perangkat-rantai.crt, mode: "0644", src: "{{ app_perangkat_rantai }}"}
+        - {dest: perangkat-crl.pem, mode: "0644", src: "{{ app_perangkat_crl }}"}
+        - {dest: perangkat-gerbang.conf, mode: "0600", content: "set $bpt_gerbang_perangkat \"{{ vault_perangkat_gerbang }}\";\n"}
+        - {dest: rusak.conf, mode: "0644", content: "{{ 'ini bukan nginx\n' if app_uji_rusak | bool else '' }}"}
+      loop_control:
+        label: "{{ item.dest }}"
+      register: app_inc
+      no_log: true
+
+    - name: Device host certificate (links to the certificate folder)
+      ansible.builtin.file:
+        src: "{{ app_sertifikat_dir }}/{{ bpt_perangkat_host }}/{{ item.dari }}"
+        dest: /etc/nginx/bpt/{{ item.ke }}
+        state: link
+        force: true
+      loop:
+        - {dari: fullchain.pem, ke: perangkat-server.crt}
+        - {dari: privkey.pem, ke: perangkat-server.key}
+      register: app_link
+
+    - name: Site file
+      ansible.builtin.copy:
+        content: |
+          # Managed by Ansible (role app) from deploy/nginx/render.py: do not edit by hand.
+          {% if app_uji_rusak | bool %}include /etc/nginx/bpt/rusak.conf;
+          {% endif %}
+          {{ app_render.results[0].stdout }}
+          {{ app_render.results[1].stdout }}
+        dest: /etc/nginx/sites-available/bpt.conf
+        mode: "0644"
+      register: app_site
+
+    - name: Site enabled, default site off
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        src: "{{ item.src | default(omit) }}"
+        state: "{{ item.state }}"
+      loop:
+        - {path: /etc/nginx/sites-enabled/bpt.conf, src: /etc/nginx/sites-available/bpt.conf, state: link}
+        - {path: /etc/nginx/sites-enabled/default, state: absent}
+      register: app_enabled
+
+    - name: nginx -t
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+  rescue:
+    - name: Put the previous files back
+      ansible.builtin.shell: |
+        set -eu
+        rm -rf /etc/nginx/bpt
+        [ ! -d /var/backups/bpt-nginx/bpt ] || cp -a /var/backups/bpt-nginx/bpt /etc/nginx/bpt
+        if [ -e /var/backups/bpt-nginx/bpt.conf ]; then
+          cp -a /var/backups/bpt-nginx/bpt.conf /etc/nginx/sites-available/bpt.conf
+        else
+          rm -f /etc/nginx/sites-available/bpt.conf /etc/nginx/sites-enabled/bpt.conf
+        fi
+        nginx -t
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: "nginx -t gagal: berkas nginx sebelumnya dikembalikan, nginx tidak di-reload"
+
+- name: Reload nginx (never restart)
+  ansible.builtin.service:
+    name: nginx
+    state: reloaded
+  when: app_inc.changed or app_link.changed or app_site.changed or app_enabled.changed
+
+- name: nginx running
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

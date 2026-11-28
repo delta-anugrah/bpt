@@ -1,0 +1,31 @@
+# Where the stack lives on the server and who owns it (the operator account from role dasar)
+bpt_dir: /opt/bpt
+bpt_user: deploy
+# Exact image tag, ghcr.io/delta-anugrah/bpt:vX.Y.Z (never latest)
+bpt_image: ""
+# TEST ONLY: a local `docker save` tar loaded instead of a pull (the published image is amd64-only)
+app_image_arsip: ""
+# Desk (Cloudflare proxied) and the Pintu Device host (DNS only, mTLS ends at this nginx)
+bpt_situs: ""
+bpt_perangkat_host: ""
+# The setup wizard's company
+app_company: ""
+app_abbr: ""
+# letsencrypt (certbot DNS-01 through Cloudflare) or sendiri (self-signed, TEST ONLY)
+app_sertifikat: letsencrypt
+app_le_email: ""
+# Device CA files from tools/ca_perangkat.sh, on the control machine
+app_ca_perangkat_bundle: ""
+app_perangkat_rantai: ""
+app_perangkat_crl: ""
+# TEST ONLY: writes a broken nginx include to prove the rollback (uji/periksa-app.sh)
+app_uji_rusak: false
+# restic repository: a path, or s3:https://<account>.r2.cloudflarestorage.com/<bucket>/<prefix>
+cadangan_repo: ""
+cadangan_retensi: "--keep-daily 14 --keep-weekly 8 --keep-monthly 6"
+# Secrets (vault)
+vault_perangkat_gerbang: ""
+vault_restic_password: ""
+vault_cadangan_env: {}
+vault_cloudflare_dns_token: ""
+vault_ghcr_token: ""

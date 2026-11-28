@@ -1,0 +1,25 @@
+- name: Check the inputs
+  ansible.builtin.assert:
+    that:
+      - bpt_image is match('^[a-z0-9./_-]+:[A-Za-z0-9._-]+$') and not bpt_image.endswith(':latest')
+      - bpt_situs is match('^[a-z0-9][a-z0-9.-]*[a-z0-9]$')
+      - bpt_perangkat_host is match('^[a-z0-9][a-z0-9.-]*[a-z0-9]$') and bpt_perangkat_host != bpt_situs
+      - app_company | length > 0 and app_abbr | length > 0
+      - app_sertifikat in ['letsencrypt', 'sendiri']
+      - app_sertifikat == 'sendiri' or (app_le_email | length > 0 and vault_cloudflare_dns_token | length > 0)
+      - vault_perangkat_gerbang is match('^[0-9a-f]{48}$')
+      - vault_restic_password | length >= 16 and cadangan_repo | length > 0
+      - app_ca_perangkat_bundle is file and app_perangkat_rantai is file and app_perangkat_crl is file
+    fail_msg: "Variabel app belum lengkap atau tidak sah (lihat deploy/ansible/README.md, Variabel)"
+    quiet: true
+
+- name: Stack
+  ansible.builtin.import_tasks: stack.yml
+- name: Site
+  ansible.builtin.import_tasks: situs.yml
+- name: Certificates
+  ansible.builtin.import_tasks: sertifikat.yml
+- name: nginx
+  ansible.builtin.import_tasks: nginx.yml
+- name: Backups
+  ansible.builtin.import_tasks: cadangan.yml

@@ -1,0 +1,78 @@
+#!/bin/bash
+# Monthly restore test (bpt-uji-pulih.timer): checks 5% of the repository's data, restores the latest snapshot into a
+# temporary folder, loads its dump into a throwaway MariaDB (400 MB cap, no network) and compares tabUser and tabFile
+# with the live site (restored > 0 and not above live, which only grows). The result, good or bad, goes to
+# bpt-pantau, so a silent month means the test did not run.
+set -euo pipefail
+export LC_ALL=C
+SITE={{ bpt_situs | quote }}
+LANGKAH=mulai
+NAMA=bpt-uji-pulih-$$
+lapor() {
+	if command -v bpt-pantau >/dev/null; then bpt-pantau --kirim uji-pulih "$1"; else logger -t bpt-uji-pulih "$1"; fi
+}
+trap 'lapor "Uji pulih cadangan bpt GAGAL di langkah: $LANGKAH."' ERR
+
+LANGKAH="RAM"
+SISA=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+[ "$SISA" -ge 700 ] || { LANGKAH="RAM tersedia ${SISA} MB, kurang dari 700 MB"; false; }
+
+TMP=$(mktemp -d /var/tmp/bpt-uji-pulih.XXXXXX)
+bersih() {
+	docker rm -f "$NAMA" >/dev/null 2>&1 || true
+	rm -rf "$TMP"
+}
+trap bersih EXIT
+cd {{ bpt_dir | quote }}
+SITES=$(docker volume inspect bpt_sites --format json | jq -r '.[0].Mountpoint')
+
+LANGKAH="restic check"
+bpt-restic check --read-data-subset=5% >/dev/null
+
+LANGKAH="restore"
+bpt-restic restore latest --tag bpt --host bpt --target "$TMP" >/dev/null
+DUMP=$(find "$TMP" -name '*-database.sql.gz' | head -1)
+SC=$(find "$TMP" -path "*/$SITE/site_config.json" | head -1)
+[ -n "$DUMP" ] && [ -n "$SC" ]
+
+LANGKAH="site_config live"
+MYSQL_PWD=$(grep '^MARIADB_ROOT_PASSWORD=' .env | cut -d= -f2-)
+export MYSQL_PWD
+DB=$(jq -r .db_name "$SITES/$SITE/site_config.json")
+
+LANGKAH="encryption_key"
+# present and equal to the live site's (compared, never printed)
+[ "$(jq -r '.encryption_key // ""' "$SC" | sha256sum)" = "$(jq -r '.encryption_key // ""' "$SITES/$SITE/site_config.json" | sha256sum)" ]
+jq -e '.encryption_key | length > 0' "$SC" >/dev/null
+
+LANGKAH="hitungan live"
+hitung() { # hitung <container exec prefix...> <db>
+	"$@" -N -e "SELECT (SELECT COUNT(*) FROM \`tabUser\`), (SELECT COUNT(*) FROM \`tabFile\`)"
+}
+read -r LIVE_USER LIVE_FILE < <(hitung docker compose exec -T -e MYSQL_PWD mariadb mariadb -uroot "$DB")
+
+LANGKAH="mariadb uji"
+MYSQL_PWD=$(openssl rand -hex 16)
+export MARIADB_ROOT_PASSWORD=$MYSQL_PWD
+docker run -d --name "$NAMA" --network none --memory 400m -e MARIADB_ROOT_PASSWORD mariadb:11.8.9 \
+	--innodb-buffer-pool-size=64M --performance-schema=OFF >/dev/null
+for _ in $(seq 90); do
+	docker exec "$NAMA" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1 && break
+	sleep 2
+done
+docker exec "$NAMA" healthcheck.sh --connect --innodb_initialized >/dev/null
+
+LANGKAH="muat dump"
+docker exec -e MYSQL_PWD "$NAMA" mariadb -uroot -e "CREATE DATABASE uji"
+gunzip -c "$DUMP" | docker exec -i -e MYSQL_PWD "$NAMA" mariadb -uroot uji
+
+LANGKAH="bandingkan"
+read -r UJI_USER UJI_FILE < <(hitung docker exec -e MYSQL_PWD "$NAMA" mariadb -uroot uji)
+[ "$UJI_USER" -gt 0 ] && [ "$UJI_USER" -le "$LIVE_USER" ] && [ "$UJI_FILE" -le "$LIVE_FILE" ]
+BERKAS=$(find "$TMP" -type f -path '*/files/*' | wc -l)
+LIVE_BERKAS=$(find "$SITES/$SITE/private/files" "$SITES/$SITE/public/files" -type f | wc -l)
+[ "$LIVE_BERKAS" = 0 ] || [ "$BERKAS" -gt 0 ]
+
+PESAN="Uji pulih cadangan bpt lulus: $(basename "$DUMP"), tabUser $UJI_USER (live $LIVE_USER), tabFile $UJI_FILE (live $LIVE_FILE), berkas $BERKAS (live $LIVE_BERKAS)."
+lapor "$PESAN"
+echo "uji pulih: lulus. $PESAN"

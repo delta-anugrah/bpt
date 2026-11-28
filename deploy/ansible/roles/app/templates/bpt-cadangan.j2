@@ -1,0 +1,38 @@
+#!/bin/bash
+# Daily backup (bpt-cadangan.timer): `bench backup` (database), then restic of that dump, site_config.json (its
+# encryption_key decrypts stored passwords: no restore works without it) and the private and public files, then the
+# retention ({{ cadangan_retensi }}). A failure alerts through bpt-pantau.
+set -euo pipefail
+export LC_ALL=C
+SITE={{ bpt_situs | quote }}
+LANGKAH=mulai
+lapor() {
+	if command -v bpt-pantau >/dev/null; then bpt-pantau --kirim cadangan "$1"; else logger -t bpt-cadangan "$1"; fi
+}
+trap 'lapor "Cadangan bpt GAGAL di langkah: $LANGKAH."' ERR
+exec 9>/run/bpt-cadangan.lock
+flock -n 9 || { echo "cadangan lain masih berjalan"; exit 1; }
+cd {{ bpt_dir | quote }}
+SITES=$(docker volume inspect bpt_sites --format json | jq -r '.[0].Mountpoint')
+BK=$SITES/$SITE/private/backups
+
+LANGKAH="bench backup"
+docker compose exec -T backend bench --site "$SITE" backup >/dev/null
+
+LANGKAH="dump terbaru"
+# Frappe names dumps YYYYMMDD_HHMMSS-<site>-database.sql.gz: the newest by name, and made in this run
+DUMP=$(find "$BK" -maxdepth 1 -name '*-database.sql.gz' -mmin -30 | sort | tail -1)
+[ -n "$DUMP" ] && [ -s "$DUMP" ]
+gzip -t "$DUMP"
+
+LANGKAH="restic backup"
+bpt-restic backup --quiet --tag bpt --host bpt "$DUMP" "$SITES/$SITE/site_config.json" \
+	"$SITES/$SITE/private/files" "$SITES/$SITE/public/files"
+
+LANGKAH="restic forget"
+# grouped by host and tag: the dump's file name changes daily, so restic's default grouping (paths) never expires one
+bpt-restic forget --quiet --tag bpt --group-by host,tags {{ cadangan_retensi }} --prune
+
+LANGKAH="hapus dump lama"
+find "$BK" -maxdepth 1 -type f \( -name '*.sql.gz' -o -name '*.json' -o -name '*.tar' -o -name '*.tgz' \) -mtime +1 -delete
+echo "cadangan: lulus ($(basename "$DUMP"))"

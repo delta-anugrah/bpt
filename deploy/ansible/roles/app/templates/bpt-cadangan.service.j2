@@ -1,0 +1,10 @@
+[Unit]
+Description=bpt daily backup (restic)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bpt-cadangan
+Nice=10
+IOSchedulingClass=idle

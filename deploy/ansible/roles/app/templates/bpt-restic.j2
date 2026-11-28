@@ -1,0 +1,9 @@
+#!/bin/bash
+# restic with the server's repository settings (/etc/bpt/restic.env), for the timers and for a person restoring by
+# hand: sudo bpt-restic snapshots, sudo bpt-restic restore latest --target /var/tmp/pulih
+set -euo pipefail
+set -a
+# shellcheck source=/dev/null
+. /etc/bpt/restic.env
+set +a
+exec restic "$@"
