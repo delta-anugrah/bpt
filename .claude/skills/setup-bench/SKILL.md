@@ -24,7 +24,7 @@ Missing ones on macOS: `brew install python@3.14 node yarn redis mariadb pango` 
 `mariadb` is 12.3+): `TO_DATE` is reserved there and ERPNext's tax rules fail (error 1064 near `to_date`). Use
 11.8 LTS (what Frappe tests against) or 12.2.x. Safest: a pinned container in the bench folder, `docker-compose.yml`
 with `image: mariadb:11.8.9`, `ports: ["127.0.0.1:3307:3306"]`, a named volume, the root password in a `chmod 600`
-`.env`, and the utf8mb4 flags below as `command:` args. Then `new-site` takes `--db-host 127.0.0.1 --db-port 3307 --db-root-username root
+`.env` as `MARIADB_ROOT_PASSWORD=` (`tools/situs_dev.sh` reads that name), and the utf8mb4 flags below as `command:` args. Then `new-site` takes `--db-host 127.0.0.1 --db-port 3307 --db-root-username root
 --mariadb-user-host-login-scope='%'` (the container sees Docker's gateway, not localhost). MariaDB needs utf8mb4 (`character-set-server = utf8mb4`,
 `collation-server = utf8mb4_unicode_ci`) and a running server. Ask which port it listens on; the original Mac uses
 127.0.0.1:3307 because 3306 holds another MySQL.
@@ -131,7 +131,10 @@ Then `/run-checks all`. Asisten BPT needs an Anthropic key that the site's owner
 ## 6. Two test sites for the replication test (optional)
 
 Only for `tools/e2e_salinan.sh` (`.claude/rules/tools.md`), never bpt.localhost. The developer runs `new-site` (it
-needs the MariaDB root password, which for the pinned container is in the bench folder's `chmod 600` `.env`):
+needs the MariaDB root password, which for the pinned container is in the bench folder's `chmod 600` `.env`).
+`tools/situs_dev.sh buat|hapus <name>.localhost` does `new-site` (with the flags below) and `drop-site` with that
+password read from the `.env`, so nothing is typed but Administrator's password; it refuses any name not ending in
+`.localhost`, a `hapus` of bpt.localhost and a database other than 127.0.0.1:3307 (dev only, never a server). By hand:
 
 ```bash
 bench new-site cloud.localhost  --db-host 127.0.0.1 --db-port 3307 --db-root-username root \

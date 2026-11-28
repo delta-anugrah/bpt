@@ -41,8 +41,9 @@ The paths are those of the original dev Mac (Jesse's). On another machine, set y
 - BPT code goes only in this repo. Extend ERPNext through hooks, `bpt_` custom fields (`bpt/setup.py`) and our own DocTypes.
 - No `developer_mode` on bpt.localhost; it would export ERPNext JSON into the `autoerp-main` worktree. DocType and workspace
   JSON is therefore edited by hand: bump `modified` on every edit, or migrate skips it.
-- The developer runs anything that asks for the MariaDB root password (`bench new-site`, `drop-site`) in their own
-  terminal; Claude never does (`.claude/settings.json` denies both).
+- The developer runs anything that asks for the MariaDB root password (`bench new-site`, `drop-site`, and
+  `tools/situs_dev.sh`, which runs them on a dev `*.localhost` site with the password from the bench's `.env`) in their
+  own terminal; Claude never does (`.claude/settings.json` denies the bench commands).
 - Indonesian UI only, no `__()`. Keep the twin's process story; fix bugs and wrong numbers only.
 - **The repo is English** (Abel 2026-11-19): comments, docstrings, docs, commit messages, PR titles and bodies
   (`.github/pull_request_template.md`), release notes. Only text the app shows stays Indonesian. Existing code
