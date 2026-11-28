@@ -96,7 +96,7 @@ public bundle) that have coordinates and no records are sites too (`denganSalina
 (`data_contoh`; with none no copies at all: a real bengkel's numbers never appear under another name, Abel 2026-11-06),
 the template: the first in its MOR on the 19-station twin (not in `TWIN_SENDIRI`), else the first such BPT, else its
 MOR's own on a twin of its own (`api.peta` orders by creation). Each MOR has four sample BPTs since 2026-11-09, MOR 3
-six (with CMG and UJB), and MOR 3's registered ones are sites, not copies. The copy's numbers are scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
+six (with CMG and UJB), and MOR 3's registered ones are sites, not copies (UJB under its own name: `alokasi.nama_situs`). The copy's numbers are scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
 moved by up to 0.6 points, so MOR 3's tabung total is the sum of ~93 BPTs. Entering a copy reads the template's
 `twin_snapshot` and `salin` puts it under the copy's name on the 19-station twin, without record links (recent lists empty,
 no Workstation link); it keeps only each station's `no`, `kunci` and status, so a copy shows the twin's own §7 names. They are not records: the Asisten, Laporan and lists don't know them, and nothing subscribes to
@@ -209,6 +209,16 @@ page script. The page script resets `frappe.route_options` to `{}`, never `null`
   (the uji tekan and the PAS are 18 m apart); a Kompresor in the empty NW corner (§5.1 p.40; Jesse kept it). No footbridge
   over line F (Jesse: "no bridge"). 20 operators, all at their stations, none roaming. The furnace's "Diproses hari ini" is
   the day's R4 (`per_station`); no simulated cylinder goes through it.
+- **Ujung Berung's own layout (Jesse 2026-11-17).** The official "Peta Luasan Area Retester PT Patra Trading Ujung Berung",
+  only its workshop rectangle, 29,55 × 15,20 m (plan x −14.78…14.78, y −7.6…7.6; the lobby, offices, WC, gudang, Ruang
+  Las, TPS B3, compressor, Bak Chamber, gate and parking are left out). One exit, the north wall's EXIT; the two dock
+  roller conveyors go through the north wall (in at x 1.9 to Bongkar Muat, out at x −4.1 beside Leak Test Akhir). Its 14
+  (`setup.STATIONS_UJB`) stand where the plan draws them: Evakuasi Tabung and its vent stack by the north wall, Leak
+  Test Awal, Open Valve with a roller conveyor south toward the Sandblasting and its west inlet conveyor, Test Valve and
+  Stamping in the NE, Hydrostatic Test (CAM 1) along the east wall, Close Valve's 6,4 m north-south conveyor in the
+  west, Leak Test Akhir beside the out-dock, the Paint Booth open to the north with its exhaust to the south wall.
+  Not on the plan, placed: Penimbangan (CAM 2) east of the sandblast, Las a weld bench and balancer inside on the east
+  side (its Ruang Las is outside). Static: no simulated cylinders. 12 operators at their stations, none roaming.
 - **Display.** Auto stations are green `#7ef09b`, manual stations yellow `#ffd23f`. Pin labels start collapsed.
   There is no tracked-cylinder card.
 - **No cycle time.** The station panel shows no Siklus (seconds per cylinder) in any twin, Desk or standalone (Jesse
