@@ -9,11 +9,11 @@ Open work that is agreed but not scheduled. Newest first. Remove an item when it
   storage (37 private image versions); cleaned to 5 on 2026-11-30.
 - On the next tag (v0.0.51), check `image.yml`'s run. Confirm "Remove old images (keep 5)" really deleted v0.0.46
   (the repo has Admin on the package) and the layer cache made the build shorter than the usual 4-9 min.
-- Dev sites on the bench: delete `onprem.localhost` (`tools/situs_dev.sh hapus`, replaced by `onprem2`).
-  `cloud.localhost`'s change log is dirty from 2026-10-27; keep it for the gladi and the checks that name it, or move
-  those to `cloud2.localhost` and delete it.
+- Dev sites on the bench: `onprem.localhost` is deleted (2026-11-30). `cloud.localhost`'s change log is dirty from
+  2026-10-27; keep it for the gladi and the checks that name it, or move those to `cloud2.localhost` and delete it.
 - Rerun `tools/e2e_salinan.sh` check 1 (`muat_awal`) on an empty copy with v0.0.50. On the branch only checks 2-12
-  and a read-only walk of the old log ran.
+  and a read-only walk of the old log ran. The developer empties `onprem2.localhost` first (`tools/situs_dev.sh`,
+  MariaDB root password), then Claude runs it.
 - Optional: add `"Bash(tools/situs_dev.sh *)"` to `.claude/settings.json` `deny` (the developer's call; Claude does
   not edit its own permissions).
 - Optional: rotate the bench's MariaDB root password (it was pasted in a chat on 2026-11-29; local only, 127.0.0.1).
