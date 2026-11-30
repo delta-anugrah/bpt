@@ -805,7 +805,9 @@ def _tertutup(aksi: str):
 	Everything that can fail runs inside the `try` (leak hunt 2026-11-19): the savepoint, the method, and a decorator
 	under this one (Kunci API's `rate_limit`, which reads Redis). The `pwd_*` values leave `form_dict` first (Frappe
 	already passed them as arguments), and the arguments are dropped before the generic error, so neither a failing
-	Redis nor a failing database leaves a password in a frame or form that Frappe's error snapshot stores."""
+	Redis nor a failing database leaves a password in a frame or form that Frappe's error snapshot stores. The callers
+	above (frappe.call, the whitelist's type check) still hold the arguments; Frappe snapshots only a 5xx, never this
+	417, except with developer_mode on, which bpt sites never set (CLAUDE.md)."""
 
 	def hias(fn):
 		@functools.wraps(fn)
@@ -815,8 +817,12 @@ def _tertutup(aksi: str):
 			try:
 				frappe.db.savepoint("akun_aksi")
 				return fn(*a, **k)
-			except frappe.ValidationError, frappe.PermissionError:  # rate_limit's refusal is a ValidationError
-				raise
+			except (frappe.ValidationError, frappe.PermissionError) as e:
+				# a refusal (ours, rate_limit's) passes; a 5xx one (QueueOverloaded from an enqueue) would be
+				# snapshotted with every frame's locals, so it gets the generic answer
+				if getattr(e, "http_status_code", 500) < 500:
+					raise
+				nama = type(e).__name__
 			except Exception as e:
 				nama = type(e).__name__
 			a = k = None  # the error snapshot reads this frame's locals
