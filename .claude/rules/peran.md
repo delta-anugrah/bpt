@@ -39,7 +39,8 @@ on the diff.
   alone is no BPT's: `boot` drops BPT's icon, sidebar, BPT Live (`page_info`) and Beranda workspace for a user with no
   BPT role, and "spbe" for anyone with no SPBE role, except who holds Setelan Akses `spbe_live` (Pertamina and Pertamina MOR
   by default), who keeps it with SPBE Live alone (2026-11-30: one SPBE icon, as BPT's sidebar is BPT Live alone for them;
-  any role switched on keeps it too, as long as Frappe sends it the sidebar: it reads Plant Floor).
+  any role switched on keeps it too, as long as Frappe sends it the sidebar: it reads Plant Floor). `boot` also drops
+  the `Laporan SPBE` sidebar (module Manufacturing, so every Plant Floor reader got it) for anyone without `spbe_live`.
 - Scope is native User Permissions that only `peran` writes (`atur`, and `atur_mor` for a MOR, both through
   `_tulis`; `pengguna.sesudah` calls `atur` and `_tulis`, never writes a permission itself): Company, the company's
   root Warehouse, its sites' Plant Floors (`LOKASI`) and their Workstations. Frappe filters on a doc's own Link fields

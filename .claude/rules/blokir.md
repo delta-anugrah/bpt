@@ -38,7 +38,7 @@ List) but out of reach, for everyone including Administrator. To make something 
 - **SPBE's sidebar (Jesse 2026-10-30)** (`workspace_sidebar/spbe.json`: SPBE Live (since 2026-11-30), Plant Floor, then Stasiun:
   Workstation, Downtime) has `module` Manufacturing: Frappe sends a sidebar only to readers of its module, and there is no "SPBE"
   module. So everyone reading Plant Floor got it, and `peran.boot` drops it for
-  anyone without an SPBE role, except who holds Setelan Akses `spbe_live` (Pertamina and Pertamina MOR by default): SPBE Live alone. A Pro SPBE owner sees Plant Floor only (the rest needs Max). Both
+  anyone without an SPBE role, except who holds Setelan Akses `spbe_live` (Pertamina and Pertamina MOR by default): SPBE Live alone. A Pro SPBE owner sees SPBE Live and Plant Floor (the stations need Max). Both
   sidebars' Plant Floor items filter on `bpt_jenis` (`frappe-json.md`), and `brand.bundle.js` sets the Plant Floor
   list's `bpt_jenis` filter to the sidebar title on every show (the SPBE tile opened it with the BPT filter a dual
   owner used last). A screen in no sidebar of the user's falls back to BPT's, then Laporan's, then SPBE's.

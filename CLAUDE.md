@@ -257,7 +257,8 @@ so use `python3.14`).
   - **Pro:** the Laporan and Alokasi icons (Laporan's sidebar: Dasbor Proses, the two reports, then Data: Retest Tabung, Tabung
     LPG). No BPT icon (roles Max and Pertamina) or Beranda (Max only); `peran.boot` drops the BPT, Manufacturing and
     Stock sidebars (why: `peran.md`), and `brand.bundle.js` falls back to BPT's, then Laporan's, then SPBE's sidebar.
-    A Pro SPBE owner or operator has the SPBE icon with Plant Floor only.
+    A Pro SPBE owner or operator has the SPBE icon with SPBE Live and Plant Floor (plus Laporan SPBE and Data Kendaraan
+    by Setelan Akses); stations, stock and DOs need Max.
   - **Max:** also, beside a BPT role (`peran.PERAN_BPT`), the BPT icon with BPT Live (page roles) and Asisten BPT
     (`asisten._penanya`, the button's role check; an SPBE-only Max user gets neither, `peran.boot`), Manufacturing (stations, downtime, the Plant Floor form's station board: `peran.stasiun_lantai` gives none to
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
