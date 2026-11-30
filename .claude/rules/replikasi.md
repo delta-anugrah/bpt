@@ -428,7 +428,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `link:<doctype>.<field>` (two-site e2e on the old cloud.localhost, 2026-11-30). A link to a record that no longer
   exists stays missing. Those rows come on top of `batas`, and `periksa` refuses a page of more than
   `BATAS_HALAMAN` 1000 records (`terlalu-banyak`; `muat_awal` asks 1000), so `_halaman` builds a page over it again
-  from half the log rows, down to one (the cursor moves slower, the copy never stops on it). `urutan_terakhir` is the
+  from fewer log rows (in proportion to the overshoot, at least half, down to one: the cursor moves slower, the copy
+  never stops on it). Each linked name is read once, and a row joins only under a stored name the page lacks
+  (MariaDB folds accents, `_lipat` does not: leak hunt 2026-11-30, else `nama-ganda`). Accepted: a renamed record can
+  arrive under its new name before the page with its rename, so between those pages the copy holds old and new (a BPT
+  twice on the map); the rename then archives the early row (`ditimpa`, counted by the archive brake), as when
+  `cocokkan` inserts early. `urutan_terakhir` is the
   page's last row, or `kursor` when empty. Names are compared folded
   (`_lipat`: casefold, trailing spaces dropped) like MariaDB's collation, because Frappe logs a rename's `old` as typed.
 - Every endpoint runs inside `sumber._batas_waktu(jaga, metode)`: each statement under `max_statement_time`

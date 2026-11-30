@@ -259,7 +259,10 @@ def _lengkapi(rekaman: dict) -> dict:
 	committed between isi_awal's Tabung LPG and Retest Tabung reads), or a Workstation moved to a newer BPT. The copy
 	checks every link after the page (`salinan._cek_link`) and stopped there for good. The rows added are current
 	state, come again with their own log rows, and a link to a record that no longer exists stays missing (the copy
-	still refuses it)."""
+	still refuses it). Each name is read once and a returned row joins only when its stored name is new: MariaDB also
+	folds accents, which `_lipat` does not, so a link spelled "Café" for "Cafe" would otherwise add the row every round
+	and `periksa` refuses the page (`nama-ganda`, leak hunt 2026-11-30)."""
+	diminta: dict[str, set[str]] = {}
 	for _ in range(LENGKAPI_PUTARAN):
 		perlu: dict[str, set[str]] = {}
 		for dt, daftar in rekaman.items():
@@ -272,9 +275,12 @@ def _lengkapi(rekaman: dict) -> dict:
 					)
 		baru = False
 		for target, nama in perlu.items():
-			punya = {_lipat(r["name"]) for r in rekaman.get(target, [])}
+			sudah = {r["name"] for r in rekaman.get(target, [])}
+			minta = diminta.setdefault(target, set())
+			punya = {_lipat(n) for n in sudah} | minta
 			if kurang := sorted(n for n in nama if _lipat(n) not in punya):
-				if ada := skema.baca(target, kurang):
+				minta.update(map(_lipat, kurang))
+				if ada := [r for r in skema.baca(target, kurang) if r["name"] not in sudah]:
 					rekaman.setdefault(target, []).extend(ada)
 					baru = True
 		if not baru:
@@ -288,9 +294,11 @@ def _halaman(kursor: int, batas: int) -> tuple[dict, int]:
 	`terlalu-banyak`; `muat_awal` asks 1000), so a page over it is built again from half the log rows, down to one."""
 	while True:
 		hasil, n = _halaman_satu(kursor, batas)
-		if batas <= 1 or sum(map(len, hasil["rekaman"].values())) <= BATAS_HALAMAN:
+		total = sum(map(len, hasil["rekaman"].values()))
+		if batas <= 1 or total <= BATAS_HALAMAN:
 			return hasil, n
-		batas = max(1, batas // 2)
+		# shrink in proportion to the overshoot (at least halve): one or two rebuilds, not ten
+		batas = max(1, min(batas // 2, batas * BATAS_HALAMAN // total))
 
 
 def _halaman_satu(kursor: int, batas: int) -> tuple[dict, int]:
@@ -1122,6 +1130,16 @@ def _check_halaman():
 			yatim = dict(skema.baca("Retest Tabung", [r])[0], tabung="CEK-TIDAK-ADA")
 			sisa = _lengkapi({"Retest Tabung": [yatim]}).get("Tabung LPG", [])
 			assert not sisa, f"a link to a missing record must stay missing, got {sisa}"
+			# a link spelled differently from the stored name but equal to MariaDB (an accent, here a case _lipat is
+			# made blind to): the cylinder joins once, never once per round (periksa's nama-ganda)
+			global _lipat
+			lama_lipat, _lipat = _lipat, lambda s: s
+			try:
+				beda = dict(skema.baca("Retest Tabung", [r])[0], tabung=tb.lower())
+				ejaan = _lengkapi({"Retest Tabung": [beda]}).get("Tabung LPG", [])
+			finally:
+				_lipat = lama_lipat
+			assert [d["name"] for d in ejaan] == [tb], f"the cylinder must come once, got {[d['name'] for d in ejaan]}"
 			# a page over BATAS_HALAMAN records after _lengkapi is rebuilt from fewer log rows (periksa's terlalu-banyak)
 			global BATAS_HALAMAN
 			lama_batas, BATAS_HALAMAN = BATAS_HALAMAN, 2
