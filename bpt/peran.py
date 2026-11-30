@@ -52,7 +52,7 @@ PEMILIK_SEMUA = (PEMILIK, PEMILIK_SPBE)  # owners read the union of their compan
 # the roles with BPT screens. Paket Max alone (an SPBE-only owner or operator) is no BPT's: no BPT Live, Beranda, BPT
 # icon or Asisten, though their pages and icon take Max (Phase 2, 2026-10-30)
 PERAN_BPT = (PEMILIK, OPERATOR, PERTAMINA, PERTAMINA_MOR)
-PERAN_SPBE = (PEMILIK_SPBE, OPERATOR_SPBE)  # the SPBE icon and sidebar (Pertamina's come with SPBE Live, Phase 3)
+PERAN_SPBE = (PEMILIK_SPBE, OPERATOR_SPBE)  # the SPBE icon and sidebar (Pertamina's hold SPBE Live alone)
 # every site, BPT or SPBE (scope), and a BPT only (BPT Live, the map, Alokasi, Laporan). Plant Floor.bpt_jenis, 2026-10-30
 LOKASI = {"bpt_kode": ("is", "set")}
 BPT = LOKASI | {"bpt_jenis": "BPT"}
@@ -551,9 +551,19 @@ def boot(bootinfo):
 					items = sidebar["bpt"].get("items") or []
 					sidebar["bpt"] = {**sidebar["bpt"], "items": [i for i in items if i.get("link_to") == "bpt-live"]}
 		# SPBE's sidebar has module Manufacturing so an SPBE-only user gets it (Frappe sends a sidebar only to readers of
-		# its module): everyone else reading Plant Floor got it too
+		# its module): everyone else reading Plant Floor got it too. Pertamina's keep it with SPBE Live alone, as BPT's
+		# sidebar is BPT Live alone for them (Abel 2026-11-30: one SPBE icon, like BPT); akses.pangkas then drops it
+		# with `spbe_live` off
 		if not roles & set(PERAN_SPBE):
-			sidebar.pop("spbe", None)
+			from bpt import akses
+
+			# anyone given `spbe_live` (Pertamina's by default; a role a System Manager switched it on for, else the SPBE
+			# icon it then gets would point at no sidebar, leak hunt 2026-11-30): the page alone, never Plant Floor or stations
+			if akses.boleh("spbe_live") and sidebar.get("spbe"):
+				items = sidebar["spbe"].get("items") or []
+				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") == "spbe-live"]}
+			else:
+				sidebar.pop("spbe", None)
 		# an SPBE-only owner or operator on Max: BPT's icon, sidebar, BPT Live and Beranda all take Paket Max, but none is
 		# theirs. Typed, /desk/bpt-live and /desk/bpt show "not found" (blokir.bundle.js halamanAsing: not in page_info)
 		if not roles & set(PERAN_BPT):
@@ -1963,7 +1973,7 @@ def _boot():
 def _cek_spbe_contoh(minta):
 	"""The sample SPBE (setup.SITUS; Phase 2, Jesse 2026-10-30). Its owner is SMD's: both PTs, BPT screens SMD only, both
 	icons and sidebars. Its operator on Max: its site and stations, nothing of BPT's (no records, cylinders, BPT Live,
-	Beranda, BPT icon or Asisten). A BPT's owner and Pertamina get no SPBE sidebar or icon."""
+	Beranda, BPT icon or Asisten). A BPT's owner gets no SPBE sidebar or icon; Pertamina gets them with SPBE Live alone."""
 	from frappe.desk.query_report import run
 
 	from bpt import api, asisten, blokir, dasbor, setup
@@ -2005,11 +2015,16 @@ def _cek_spbe_contoh(minta):
 	assert "spbe" in bi.workspace_sidebar_item and "SPBE" in bi.ikon, f"{spbe['operator']} lost the SPBE sidebar or icon"
 	assert "bpt" not in bi.workspace_sidebar_item and "BPT" not in bi.ikon, f"{spbe['operator']} (Max) got BPT's sidebar or icon"
 	assert "bpt-live" not in bi.page_info and "BPT" not in {w["name"] for w in bi.workspaces["pages"]}, "BPT Live or Beranda by URL"
-	for user in (next(x["pemilik"] for x in setup.SITUS if x["kode"] == "MBD"), setup.PERTAMINA_USER):
-		frappe.set_user(user)
-		bi = _boot()
-		assert "bpt" in bi.workspace_sidebar_item and "BPT" in bi.ikon, f"{user}: no BPT sidebar or icon (boot unbuilt?): the next assert proves nothing"
-		assert "spbe" not in bi.workspace_sidebar_item and "SPBE" not in bi.ikon, f"{user} got the SPBE sidebar or icon"
+	user = next(x["pemilik"] for x in setup.SITUS if x["kode"] == "MBD")
+	frappe.set_user(user)
+	bi = _boot()
+	assert "bpt" in bi.workspace_sidebar_item and "BPT" in bi.ikon, f"{user}: no BPT sidebar or icon (boot unbuilt?): the next assert proves nothing"
+	assert "spbe" not in bi.workspace_sidebar_item and "SPBE" not in bi.ikon, f"{user} got the SPBE sidebar or icon"
+	# Pertamina (Abel 2026-11-30): the SPBE icon, its sidebar holding SPBE Live alone (no Plant Floor, stations, downtime)
+	frappe.set_user(setup.PERTAMINA_USER)
+	bi = _boot()
+	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
+	assert items == ["spbe-live"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
 	frappe.set_user("Administrator")
 
 

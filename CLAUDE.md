@@ -23,7 +23,7 @@ The paths are those of the original dev Mac (Jesse's). On another machine, set y
 | `~/Desktop/bpt-bench` | The bench that runs it (not a git repo). Frappe `develop` 2231252; `apps/erpnext` → `~/Desktop/autoerp-main`, `apps/bpt` → this repo. Site `bpt.localhost` at http://bpt.localhost:8001 (socketio 9001, redis 11001/13001). `make dev` from this repo starts it (`BPT_BENCH`, default the folder beside this repo); it has no Makefile of its own. |
 | `~/Desktop/autoerp-main` | Detached worktree of AutoERP `main`; shares its git database with `~/Desktop/autoerp`. Read it, never edit it. |
 | `~/Desktop/MotionClone/bpt-live/` | The standalone demo `index.html` (one file, three@0.160.0 from the CDN) and the pitch videos. |
-| `~/Desktop/MotionClone/spbe-live/` | SPBE Live, a second standalone twin: the LPG filling plant, built on BPT Live's framework (copied, not shared). Standalone only; not in Desk. |
+| `~/Desktop/MotionClone/spbe-live/` | The first SPBE twin, standalone: the LPG filling plant, built on BPT Live's framework (copied, not shared). Not in Desk; Desk's SPBE Live (2026-11-30) is a separate hand-written twin, `bpt/public/js/spbe_live/twin_spbe.js`. |
 | MariaDB 12.2.2 | 127.0.0.1:3307 via `/tmp/mariadb.sock`. Port 3306 on this Mac is an unrelated Oracle MySQL. Not 12.3+: `TO_DATE` is reserved there, and ERPNext's `tax_rule` query (column `to_date`) fails with error 1064. Other machines: a pinned 11.8 container on 3307 (`/setup-bench`). |
 
 ## Rules
@@ -262,14 +262,14 @@ so use `python3.14`).
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
-    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, Laporan, Alokasi and Data Kendaraan; BPT's sidebar is
+    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, SPBE, Laporan, Alokasi and Data Kendaraan; SPBE's sidebar is SPBE Live alone and BPT's sidebar is
     BPT Live alone (`peran.boot` keeps only that link; no Beranda, workspace roles); the records are in Laporan's Data
     section.
   - Station and BPT setup stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
     DOs, so its cylinders stay Siap Kirim. `api.twin_snapshot` and `peta` sit behind Setelan Akses `bpt_live`
     (`peran.METODE_FITUR`, `akses.wajib`); `find` isn't gated: own data only, scoped (`peta`'s registered list is by role, below).
   - **Since 2026-11-24 the package and role rules above are the defaults** (`akses.BAWAAN`, `PERLU_MAX`) of the Developer > Sistem >
-    Setelan Akses matrix: a System Manager switches a feature on or off per role (21 features, 7 roles). The data boundary,
+    Setelan Akses matrix: a System Manager switches a feature on or off per role (22 features, 7 roles). The data boundary,
     the Developer menu, Administrator and the OTP are never switches. Detail: `.claude/rules/peran.md`, Setelan Akses.
   - A Beranda shortcut the user may not open renders an empty block; the theme hides it (`.ce-block:has(…:empty)`).
 - `bpt/peran.py`: who sees which site (Jesse 2026-10-20). A site is a Plant Floor with a code, BPT or SPBE: scope covers
@@ -418,7 +418,7 @@ so use `python3.14`).
 - `bpt/uji_model.py` + page `uji-model` (Developer > Kamera > Uji Model, Abel 2026-11-19): up to 10 panoramas through several of Setelan Kamera's models side by side with a summary per model, the line's own reader, one background job per test (calls 6 at a time in threads), nothing stored (cache only). Detail: `.claude/rules/kamera.md`, Choosing the model.
 - `bpt/kunci_api.py` + page `kunci-api` (Developer > Sistem > Kunci API, Abel 2026-11-19): our team replaces the third-party API keys (`KUNCI`: `anthropic_api_key`, `elevenlabs_api_key`, `elevenlabs_voice_id`, `bpt_kamera_kunci`, `bpt_openrouter_kunci`, `bpt_telegram_token`) from Desk instead of a terminal. Write-only (`daftar` gives set/empty and the last 4 characters), `simpan` needs the caller's own password again (5 wrong lock it an hour per user), rate limited, System Manager by own Has Role rows, modes tunggal and sumber, writes only those keys to `site_config.json` atomically under Frappe's lock, audit in `bpt.akun.log` without the value; used within a minute, no restart. Tes semua and a Tes per key (`tes`, POST, no password: one cheap call per provider with the stored value, a fixed answer text, never the key or the provider's body), also run after each save. `make api-key` and `set-config` stay as the fallback; `elevenlabs_voice_id` is here but not in `tools/lokal.sh`'s `KUNCI_API`, and a new key needs a row in both. Check: `bench --site bpt.localhost execute bpt.kunci_api._check` (writes and removes a throwaway key; no API call).
 - `bpt/akses.py` + page `setelan-akses` (Developer > Sistem > Setelan Akses, Abel 2026-11-24; modes tunggal and sumber): the matrix of
-  21 features by 7 roles (`FITUR`, `ATUR`; Paket Max, System Manager and the PC roles are shown locked) that a System Manager
+  22 features by 7 roles (`FITUR`, `ATUR`; Paket Max, System Manager and the PC roles are shown locked) that a System Manager
   switches, stored in the Single **Setelan Akses** (child **Akses Peran**) and written only through `akses.simpan`. `baris`/`boleh`
   answer from the stored rows, else from `bawaan()`; `terapkan` (last in `ensure_setup`, and on every save) projects the rows onto Desk's own
   DocPerms, Page, Report and Desktop Icon roles; three server layers refuse a feature that is off (`peran.METODE_FITUR`, the list
@@ -517,10 +517,14 @@ so use `python3.14`).
     `desktop_icon/alokasi.json`, `workspace_sidebar/alokasi.json`. The first three icons' roles are in their
     JSON (BPT: System Manager, Paket Max, Pertamina, Pertamina MOR; its workspace Beranda: System Manager, Paket Max;
     Laporan and Alokasi: System Manager, BPT User, Pemilik BPT, Pertamina, Pertamina MOR).
-  - SPBE: `desktop_icon/spbe.json` (System Manager, Pemilik SPBE, SPBE User; icon `fuel`) and `workspace_sidebar/spbe.json`
-    (module Manufacturing until Phase 3; the Plant Floor items filter on `bpt_jenis`): `.claude/rules/blokir.md`.
+  - SPBE: `desktop_icon/spbe.json` (System Manager, Pemilik SPBE, SPBE User, Pertamina, Pertamina MOR; icon `fuel`; SPBE Live first, below) and `workspace_sidebar/spbe.json`
+    (module Manufacturing: there is no SPBE module; the Plant Floor items filter on `bpt_jenis`): `.claude/rules/blokir.md`.
   - Pengguna: `desktop_icon/pengguna.json` (roles Admin Pertamina, Pemilik BPT, System Manager), `workspace_sidebar/pengguna.json`, pages `pengguna-pertamina` (copy mode only), `pengguna-bengkel` (the owner's operators, cloud mode only), `public/js/pengguna.bundle.js`; `blokir.HALAMAN_MODE` and `HALAMAN_PERAN`: each user's boot keeps only the pages it may open there (`.claude/rules/replikasi.md`, `blokir.md`). Our team's `bengkel` page (cloud only) is in those tables too but linked from Developer, not Pengguna.
   - Developer (Abel 2026-11-19): `desktop_icon/developer.json` (System Manager, idx 10) and `workspace_sidebar/developer.json`: Setelan Kamera, Baca Kamera and the page `uji-model` (Uji Model, tunggal and sumber), Retest Demo and SPBE Demo, the Bengkel page and Perusahaan (Paket), Perangkat Lokasi, Status and Arsip Replikasi, and section Sistem's pages `setelan-akses` (Setelan Akses) and `kunci-api` (Kunci API), both tunggal and sumber, each kept only in its modes (`blokir.DEVELOPER_MODE`, `.claude/rules/blokir.md`). Navigation only: every page and method keeps its own guard. Test `node tools/developer_desk.mjs`.
+  - SPBE Live (Abel 2026-11-30): page `spbe-live`, first in SPBE's sidebar (one SPBE icon, like BPT's: the icon opens it;
+    Pertamina and Pertamina MOR get the SPBE icon with SPBE Live alone, `peran.boot`), a simulated SPBE twin behind the map
+    of Indonesia (BPT Live's `peta.js`, `jenis` SPBE, no figures), by Setelan Akses `spbe_live` (Pertamina's three, the SPBE
+    roles): `.claude/rules/twin.md`, SPBE Live; test `node tools/spbe_live_desk.mjs`.
   - Data Kendaraan (Phase 4 Task 3): icon `desktop_icon/data_kendaraan.json`, idx 9 (after SPBE 1, Pengguna 4 and the ERPNext tiles; labelled like its sidebar: Frappe hid it as "Vehicle Data", patch `ikon_data_kendaraan`, Abel 2026-11-16; it replaces the old greyed "Segera Hadir" placeholder `vehicle_data.json`), page `data-kendaraan` (System Manager, Pertamina, Pertamina MOR, and since 2026-11-24 Pemilik SPBE and SPBE User for their own SPBE by Setelan Akses `data_kendaraan`; `spbe.data`, live per SPBE): `.claude/rules/replikasi.md`, Data Kendaraan page; test `node tools/kendaraan_desk.mjs`.
   - Workspace `bpt` and 3 number cards.
   - Keep those folders JSON-only; migrate parses every file in them. Editing that JSON by hand:
@@ -550,7 +554,7 @@ Jesse's layout rules:
   2026-11-17, registered as PT PATRA TRADING UJUNG BERUNG, `terdaftar`) on its own 14-station layout and static twin from
   the official "Peta Luasan Area Retester": 34 BPTs. `_check_seed` asserts 4 per MOR,
   MOR 3 six. One sample SPBE (Jesse 2026-10-30): PT Tampomas Elpiji (TPM, MOR 3, SMD's owner's other PT, target 10,000, no gudang),
-  8 stations (`setup.STATIONS_SPBE`, SPBE Live's), keys `KUNCI_SPBE` (bongkar, cek_kosong, isi, cek_isi, koreksi,
+  8 stations (`setup.STATIONS_SPBE`, the standalone SPBE Live's; Desk's SPBE Live does not read them yet), keys `KUNCI_SPBE` (bongkar, cek_kosong, isi, cek_isi, koreksi,
   bocor, seal_cap, muat), kept out of `TATA` and `KUNCI_NAMA`.
   The 19 stations (`setup.STATIONS`): Panduan BPT 2025 §7's 18 plus the seal tape, split out of §7.18 (Jesse
   2026-10-29), on the twin's existing building (`standard_relayout.md` predates the seal tape):

@@ -18,9 +18,13 @@ paths:
   - "tools/stills.mjs"
   - "tools/rec.mjs"
   - "tools/peta_satelit.py"
+  - "bpt/public/js/spbe_live/**"
+  - "bpt/public/js/spbe_live.bundle.js"
+  - "bpt/bpt/page/spbe_live/**"
+  - "tools/spbe_live_desk.mjs"
 ---
 
-# The twin (BPT Live)
+# The twins (BPT Live, SPBE Live)
 
 To change the twin, follow the `/port-twin` skill. A hook (`.claude/hooks/guard_generated.py`) refuses hand edits
 to `twin.js`, `twin14.js`, `twin_cym.js` and `twin_ujb.js`.
@@ -65,7 +69,7 @@ station with that key, ignore a key the twin doesn't have, and fall back to the 
 a station no record matches keeps its built-in name, mode and operators, and "Diproses hari ini" reads `per_station`
 through the matched record's number. `seed_demo` creates a BPT's stations only when it has none, so a BPT never gets
 a second layout beside its own (SMD gets its 18 and CMG its 22 through `setup._tata`). An SPBE's 8 stations get `setup.KUNCI_SPBE`
-at seed (bongkar … muat; not in `TATA` or `KUNCI_NAMA`), which SPBE Live will place them by in Phase 3.
+at seed (bongkar … muat; not in `TATA` or `KUNCI_NAMA`), which Desk's SPBE Live does not read yet (its twin is a simulation; SPBE Live, below).
 
 `port_twin.py` also writes the mount API: `update`, `pause`, `resume`, `dispose`, and `perintah({aksi, stasiun, kali})`.
 `perintah` is the camera control Asisten BPT uses; it reuses the twin's own `select` and `flyTo` and the button
@@ -73,7 +77,7 @@ handlers. `bpt.live.mount` registers the last mounted twin as `bpt.live.twin` (t
 
 **Several BPTs (`bpt.live.halaman` in `bpt_live.bundle.js`, the map in `bpt_live/peta.js`).** The page shows every
 BPT the user may read (`api.peta`; BPTs only, `peran.BPT`: the map copies and `TWIN_SENDIRI` know no SPBE), and
-`api.twin_snapshot` refuses a non-BPT plant like one that isn't yours (Phase 3 branches on `bpt_jenis` there). With 2 or
+`api.twin_snapshot` refuses a non-BPT plant like one that isn't yours (an SPBE's twin is the separate page `spbe-live`, SPBE Live below). With 2 or
 more and no `route_options.plant_floor` it opens on a three.js map of
 Indonesia as a satellite photo in 3D (Jesse 2026-10-22, after his Cannes route-planning reference), its cards, header,
 clock and pins frosted white glass with PERTA blue (the same day: dark glass, then opaque white, then "glass UI, keep the
@@ -184,6 +188,60 @@ Desk caches page scripts (`bpt_live.js`) in the browser's localStorage until `be
 doesn't clear them. Bundles are hashed and reload fresh. So hooks other code depends on go in a bundle, never in the
 page script. The page script resets `frappe.route_options` to `{}`, never `null`: Frappe's sidebar reads
 `route_options.sidebar` on every route change.
+
+## SPBE Live (Abel 2026-11-30)
+
+Samuel's request (2026-11-29): the digital twin of an SPBE after PERTA PAS's proposal film "SPBE CHUNUR COMPANY", scales
+only, no identification ("timbangan doang, gaada id; cuman before and after kg"), plus the seal crew who tap the caps
+("org ketok-ketok") and a water basin on the conveyor for the leak test, like the BPT's. Page `spbe-live`
+(`bpt/bpt/page/spbe_live/`), `public/js/spbe_live.bundle.js`, twin `public/js/spbe_live/twin_spbe.js`: hand-written, edited
+directly (no standalone, no port, not under the generated-file hook). It opens on BPT Live's map of Indonesia (`peta.js` with `jenis: 'SPBE'`, `angka: false`: the pins and cards
+carry names and counts only), always, even with one SPBE (Abel 2026-11-30); a pin dives into that SPBE's twin, a Kembali
+card goes back up (twin to map, MOR to Indonesia, then the previous Desk page), `?plant_floor=` opens a twin directly, and
+a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
+The camera starts at the front, from the road, so the name board reads; a "Stasiun" list on the left (each station with a
+live figure) flies to a station like its label; it and the scale panel fold to their heading (the viewer's choice kept in
+browser storage), and the cards are slightly see-through (Abel 2026-11-30).
+
+- **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `frappe.client.get_list` with the user's
+  own permissions). Every cylinder, scale reading and KPI is a simulation (seed from the name), shown with a SIMULASI badge.
+  The SPBE's 8 Workstations (`KUNCI_SPBE`) are not read yet.
+- **The floor** (x east, z south, metres): the existing chain loop, x −12…12, z −5…5, corners r 2, running west along the
+  north side, south down the west side, east along the south side, north up the east side. North of it the unload truck
+  (x −6) and the load truck (x 6) at the dock (yellow and black edge at z −12.75). Unload: two roller extension lines (x −7,
+  −5) from the truck to the loop, each with a PERTA PAS scale at z −8.6 (Timbang Kosong: under 4,95 kg sideways onto a reject
+  table and back to the truck). 12 filling scales on the south side (x −8.25 + 1.5 i, z 7.15) with 6 operators (two fillers each,
+  `KELOMPOK_ISI`, Abel 2026-11-30), the gas header overhead. East side: the leak test basin (an open tub, z 2.7…0.5; the chain stops and the cylinders
+  dip under the water), then the seal crew (3: two put the caps on, the last one taps them down with a hammer; each moves only while a filled
+  cylinder is in front of it). A cap put on sits high above the collar, bright yellow (`S_PASANG`); tapped down it sits lower
+  and darker (`S_KETOK`), as on the load truck's cargo (Abel 2026-11-30: a cap inside the collar showed only from above). Load: two extension lines (x 7, 5) from the loop to
+  the truck, each with a PERTA PAS scale (Timbang Isi: under 7,98 kg onto a reject table; the yellow-helmet carrier walks it
+  back onto the loop beside its line, from where it goes round to filling as `kurang`). One operator per extension line at
+  both scale pairs: at Timbang Kosong it fetches a rejected empty from the reject table's end and carries it back onto
+  the truck. At every scale an orange pneumatic pusher on the far side pushes a rejected cylinder off onto the reject table
+  (its plate follows the cylinder for its first 0,5 m). Stock stacks inside the loop, the LPG storage tank west of the
+  building, a 1,6 m corrugated wall on the east side (a full-height one hid filling, the leak test and the seal crew), no
+  column under the 20 m name board (on two posts above the front beam). The name board is the BPT twins' banner (`tools/spanduk.py`:
+  logos right-aligned, the name shrunk to fit beside them); the trucks' side boards are `truck_board_pso.png` (Pertamina,
+  ELPIJI) with the green panel widened and repainted "AGEN LPG 3 KG" (its second line shrunk to fit the panel). Trucks fade out and in over the road's last and first 25 m.
+- **Trucks and the road** (Abel 2026-11-30). A road runs in front of the dock (z −31). An empty unload truck and a full
+  load truck drive out forward, turn onto the road and away (the unload truck west, the load truck east); the next one comes
+  along a far lane, passes its dock and backs in (`rute`, `jalankan`; 15 m/s on the road, 2,4 backing in). Meanwhile nothing is unloaded or loaded (the load
+  lines wait at their end).
+- **Flow rules** (each one fixed a stall or a wrong number the soak found; a fill takes 9-12 s). The chain runs at 0,5 m/s.
+  Each fill operator carries every cylinder by hand (Abel 2026-11-30: nothing flies) and stays in front of its own two fillers
+  (`zona`), never chasing a cylinder further off: a full one off its scale first, then at the chain it swaps it for an empty
+  within reach (0,45 m) or sets it in the gap in front of it, else steps along its own stretch to the nearest empty; at a free
+  scale it waits at the chain and takes the nearest empty passing within reach. Every walker turns toward where it goes, then
+  walks forward (`jalanKe`); the last 0,3 m is a step without turning (turning toward a spot centimetres away spun the body:
+  the glitch). Empties join the loop only while it holds fewer than 62 % of its capacity and at most 3 per filler; one nobody
+  took stops in front of the last filler (`S_TAHAN`) and the chain queues behind it, so no empty goes on past the leak test
+  and the seal crew (they looked like missed seals). An underfilled one from Timbang Isi goes back with its seal taken off.
+  Throughput about 39 a minute.
+- **No identification.** The scale panel shows each of the four scales' last reading and the averages (kosong, isi, gas),
+  never a before/after pair per cylinder: without an ID a real system can pair them only in aggregate.
+- **Test hooks.** `bpt.spbe_live.twin` is the open twin; `_langkah(seconds)` runs the sim at once and `_uji()` says where the
+  cylinders are (each fill operator's task and step, `stat.kosongLewat`, `stat.putarIsi`: the fill operators' total turning) and each truck's state, `parkir`/`pergi`/`datang`/`mundur` (`tools/spbe_live_desk.mjs`'s 30-minute soak).
 
 ## Jesse's layout rules (the sites, stations and what is real are in CLAUDE.md)
 

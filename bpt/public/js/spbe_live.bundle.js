@@ -1,0 +1,156 @@
+// Loaded on demand by the SPBE Live page (frappe.require("spbe_live.bundle.js")); three.js is bundled from this app's node_modules.
+// The SPBEs are the SPBE Plant Floors the user may read (Frappe's own permissions and User Permissions scope the list:
+// Pertamina every SPBE, a MOR user its MOR's, an SPBE's owner and operator their own). Only the name, code, city and map
+// position reach the page; everything moving in the twin is a simulation of PERTA PAS's proposal (twin_spbe.js).
+// Like BPT Live it opens on the map of Indonesia (BPT Live's peta.js, its figures off), always, even with one SPBE (Abel
+// 2026-11-30); a pin dives into that SPBE's twin, Kembali goes back up. Calls are silent: an error is one line on the page,
+// never a dialog (a kept screen).
+import { mount } from "./spbe_live/twin_spbe.js";
+import { mountPeta } from "./bpt_live/peta.js";
+
+frappe.provide("bpt.spbe_live");
+// the sim's seed from the SPBE's name, so each SPBE runs its own (and the same one every time)
+const acak = (nama) => [...nama].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261130) >>> 0;
+const KEMBALI_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
+// BPT Live's Kembali card (bpt_live.bundle.js): white over a twin, frosted glass over the map
+const CSS = `.kembali{position:absolute;top:12px;left:16px;width:54px;height:54px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;
+  border:1px solid rgb(15 23 42/.08);border-radius:14px;background:#fff;color:#0f1b33;box-shadow:0 4px 16px rgb(15 23 42/.12);transition:background .15s}
+.kembali:hover{background:#eef3fc;color:#0455b5}
+.kembali.gelap{background:rgb(255 255 255/.45);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+  border-color:transparent;box-shadow:0 10px 30px rgb(2 10 13/.32)}
+.kembali svg{width:22px;height:22px}`;
+
+bpt.spbe_live.halaman = (host) => {
+	const ASSET = "/assets/bpt/images/";
+	// the map and the Kembali overlay are .spbe-live-host siblings, so the page's fit() places them too
+	const sibling = (z) => {
+		const el = document.createElement("div");
+		el.className = "spbe-live-host";
+		if (z) el.style.zIndex = z;
+		host.parentNode.append(el);
+		return el;
+	};
+	const petaHost = sibling(), ui = sibling(6);
+	ui.style.pointerEvents = "none";
+	const r = ui.attachShadow({ mode: "open" });
+	r.innerHTML = `<style>${CSS}</style>`;
+	const kembali = document.createElement("button");
+	Object.assign(kembali, { type: "button", className: "kembali gelap", title: "Kembali", innerHTML: KEMBALI_SVG });
+	kembali.setAttribute("aria-label", "Kembali");
+	kembali.hidden = true;
+	r.append(kembali);
+
+	let twin = null, peta = null, daftar = null, aktif = null, sibuk = false;
+	const pesan = (teks) => {
+		twin?.dispose();
+		twin = bpt.spbe_live.twin = null;
+		petaHost.style.display = "none";
+		host.style.display = "";
+		kembali.hidden = true;
+		const root = host.shadowRoot || host.attachShadow({ mode: "open" });
+		root.innerHTML = `<style>:host{display:flex;align-items:center;justify-content:center;background:#eef2fa;color:#6b7a99;font:14px var(--font-stack, Inter, system-ui, sans-serif)}</style><div></div>`;
+		root.querySelector("div").textContent = teks;
+	};
+	const situs = () =>
+		daftar.map((s) => ({
+			name: s.name,
+			kode: s.bpt_kode || "",
+			area: [s.bpt_kota, s.bpt_wilayah].filter(Boolean).join(", "),
+			mor: s.bpt_mor ? +String(s.bpt_mor).split(" ").pop() : null,
+			lintang: s.bpt_lintang || null,
+			bujur: s.bpt_bujur || null,
+			date_label: "",
+		}));
+	// a Pertamina MOR user starts in (and stays in) its region, as on BPT Live; the list itself is already scoped to it
+	const morSaya = () => {
+		if (!frappe.user.has_role("Pertamina MOR") || frappe.user.has_role("Pertamina")) return null;
+		const m = new Set(situs().map((s) => s.mor).filter(Boolean));
+		return m.size === 1 ? [...m][0] : null;
+	};
+	function keTwin(nama) {
+		const s = daftar.find((x) => x.name === nama) || daftar[0];
+		peta?.pause();
+		petaHost.style.display = "none";
+		host.style.display = "";
+		if (twin && s.name === aktif) return twin.resume();
+		twin?.dispose();
+		aktif = s.name;
+		twin = mount(host, {
+			assetBase: ASSET,
+			nama: s.name,
+			kode: s.bpt_kode || "",
+			kota: s.bpt_kota || "",
+			seed: acak(s.name),
+			situs: daftar.map((x) => ({ name: x.name, label: x.name })),
+			onPilih: (n) => keTwin(n),
+		});
+		host.shadowRoot.append(Object.assign(document.createElement("style"), { textContent: ".top{left:78px}" })); // beside Kembali
+		bpt.spbe_live.twin = twin; // the open twin, for tools/spbe_live_desk.mjs
+		kembali.classList.remove("gelap");
+		kembali.hidden = false;
+	}
+	function keMap() {
+		const dari = aktif;
+		twin?.dispose();
+		twin = bpt.spbe_live.twin = null;
+		aktif = null;
+		host.style.display = "none";
+		petaHost.style.display = "";
+		if (!peta) peta = mountPeta(petaHost, { sites: situs(), mor: morSaya(), assetBase: ASSET, onEnter: masuk, terdaftar: [], jenis: "SPBE", angka: false });
+		peta.show(dari, true);
+		kembali.classList.add("gelap");
+		kembali.hidden = false;
+	}
+	async function masuk(nama) {
+		if (sibuk) return;
+		sibuk = true;
+		try {
+			await peta?.dive(nama);
+			keTwin(nama);
+		} finally {
+			sibuk = false;
+		}
+	}
+	// one level up: a twin to the map, a MOR to Indonesia, and from the home level out of SPBE Live (the previous Desk page)
+	kembali.onclick = () => {
+		if (sibuk) return;
+		if (twin) return keMap();
+		if (!peta?.beranda()) window.history.back();
+	};
+	const muat = () =>
+		new Promise((ok) =>
+			frappe.call({
+				method: "frappe.client.get_list",
+				type: "GET",
+				// a site has a code (peran.LOKASI)
+				args: {
+					doctype: "Plant Floor",
+					filters: { bpt_jenis: "SPBE", bpt_kode: ["is", "set"] },
+					fields: ["name", "bpt_kode", "bpt_kota", "bpt_wilayah", "bpt_mor", "bpt_lintang", "bpt_bujur"],
+					order_by: "name asc",
+					limit_page_length: 0,
+				},
+				freeze: false,
+				silent: true,
+				callback: (r) => ok(r?.message || []),
+				error: () => ok(null),
+			}),
+		);
+	return {
+		async tampil(ro = {}) {
+			if (!daftar) {
+				const d = await muat();
+				if (d === null) return pesan("SPBE Live belum bisa dimuat.");
+				daftar = d;
+			}
+			if (!daftar.length) return pesan("Belum ada SPBE yang bisa Anda lihat.");
+			if (ro.plant_floor && daftar.some((x) => x.name === ro.plant_floor)) return keTwin(ro.plant_floor);
+			if (twin) return keTwin(aktif);
+			keMap();
+		},
+		jeda: () => {
+			twin?.pause();
+			peta?.pause();
+		},
+	};
+};

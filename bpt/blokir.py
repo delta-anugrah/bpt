@@ -42,7 +42,8 @@ MODUL = (
 )
 # sidebars (and their icons) that stay; every other sidebar's doctypes, reports, pages and workspaces are blocked
 SIDEBAR_TETAP = (
-	"BPT", "SPBE", "Laporan", "Alokasi", "Pengguna", "Data Kendaraan", "Developer", "Manufacturing", "Stock", "System", "Users"
+	"BPT", "SPBE", "Laporan", "Alokasi", "Pengguna", "Data Kendaraan", "Developer", "Manufacturing", "Stock",
+	"System", "Users",
 )
 # The Developer menu (Abel 2026-11-19): our team's tools in one icon and sidebar, System Manager only. A link listed
 # here stays only in its modes (an unknown mode keeps none: fail closed); the icon goes with the last link. The pages

@@ -39,6 +39,7 @@ FITUR = {
 	"spk_ubah": "Upload / batal SPK",
 	"spbe": "SPBE + stasiunnya",
 	"data_kendaraan": "Data Kendaraan",
+	"spbe_live": "SPBE Live (3D)",
 	"pengguna_bengkel": "Kelola akun operator sendiri",
 	"pengguna_pertamina": "Kelola akun Pertamina",
 }
@@ -68,16 +69,16 @@ PERLU_MAX = frozenset({"bpt_live", "asisten", "suara", "beranda", "stasiun", "st
 _PROSES = {"retest", "dasbor", "rekap", "status_stasiun", "unduh", "alokasi_lihat"}  # every BPT role, any package
 _MAKS = PERLU_MAX  # Max beside a BPT role
 # Pertamina: cloud sign-in, BPT Live, Asisten (+ voice), the records and reports, Alokasi and SPK (edits too: on the
-# cloud while no copy is connected, `ubah_cloud`, else on the copy), Data Kendaraan. No Beranda, stations, stock, DOs
-# or SPBE sidebar (peran.boot drops it for Pertamina).
+# cloud while no copy is connected, `ubah_cloud`, else on the copy), Data Kendaraan, SPBE Live (Abel 2026-11-30). No
+# Beranda, stations, stock, DOs or SPBE sidebar (peran.boot drops it for Pertamina).
 _PERTAMINA = {
 	"login", "bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
-	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan",
+	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live",
 }  # fmt: skip
 # an SPBE role: its Plant Floor and (Max) stations, plus the Stock sidebar and DOs that Paket Max's BACA grants an
 # SPBE-only Max user today (no BPT Live, Beranda, Asisten, retests, reports or Alokasi: peran.md, SPBE roles), and
 # `unduh`: list export and the DO / stock PDFs were theirs on main (final review I1)
-_SPBE = {"login", "spbe", "data_kendaraan", "stasiun", "stok", "kirim", "unduh"}
+_SPBE = {"login", "spbe", "data_kendaraan", "spbe_live", "stasiun", "stok", "kirim", "unduh"}
 BAWAAN: dict[str, frozenset[str]] = {
 	# the region's rows only, but the same screens and edits (Alokasi, SPK) as Pertamina
 	peran.PERTAMINA: frozenset(_PERTAMINA),
@@ -105,7 +106,7 @@ GRUP = (
 	("Data BPT", ["retest", "stasiun", "stok", "kirim"]),
 	("Laporan", ["dasbor", "rekap", "status_stasiun", "unduh"]),
 	("Alokasi & SPK", ["alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah"]),
-	("SPBE", ["spbe", "data_kendaraan"]),
+	("SPBE", ["spbe", "data_kendaraan", "spbe_live"]),
 	("Kelola akun", ["pengguna_bengkel", "pengguna_pertamina"]),
 )
 # On a cloud with a copy connected (`ada_salinan`) the copy owns Alokasi and SPK and pushes them every minute: a cloud
@@ -357,6 +358,7 @@ KIRIM_TABUNG = tuple(t for t in DOCTYPE_FITUR["retest"] if t[0] == "Tabung LPG")
 # Page, Report and Desktop Icon -> the features that put a role on it (any one of them)
 HALAMAN_FITUR = {
 	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"},
+	"spbe-live": {"spbe_live"},
 	"pengguna-bengkel": {"pengguna_bengkel"}, "pengguna-pertamina": {"pengguna_pertamina"},
 }  # fmt: skip
 LAPORAN_FITUR = {
@@ -365,7 +367,7 @@ LAPORAN_FITUR = {
 }  # fmt: skip
 IKON_FITUR = {
 	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
-	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe"}, "Data Kendaraan": {"data_kendaraan"},
+	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip
 _DOCTYPE_DIATUR = tuple(sorted({t[0] for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}))
@@ -746,7 +748,7 @@ def simpan(aktif=None) -> dict:
 
 def _check() -> None:
 	"""Rolled back. The tables, `baris` (defaults, ignored junk), `boleh` (package, union, PC accounts)."""
-	assert len(FITUR) == 21, len(FITUR)
+	assert len(FITUR) == 22, len(FITUR)
 	assert not set(ATUR) & set(KUNCI), "ATUR and KUNCI must be disjoint"
 	assert set(BAWAAN) == set(ATUR), "BAWAAN holds exactly the ATUR roles"
 	for r, f in BAWAAN.items():
@@ -930,6 +932,12 @@ _BEDA = {
 	r: ["page:data-kendaraan", "icon:Data Kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA))]
 	for r in (peran.PEMILIK_SPBE, peran.OPERATOR_SPBE)
 }
+# SPBE Live (Abel 2026-11-30): its page for Pertamina, its MOR users and the SPBE roles (a page, no DocPerm: it reads
+# only the SPBE Plant Floors the user already reads), first in SPBE's sidebar; the SPBE icon for Pertamina's two too
+for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
+	_BEDA[_r] = [*_BEDA.get(_r, ()), "page:spbe-live"]
+for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
+	_BEDA[_r].append("icon:SPBE")
 
 
 def _check_terapkan() -> None:
