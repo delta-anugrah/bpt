@@ -291,7 +291,7 @@ def _lengkapi(rekaman: dict) -> dict:
 def _halaman(kursor: int, batas: int) -> tuple[dict, int]:
 	"""`halaman` plus the number of log rows the page covered (for the audit line). `_lengkapi`'s rows come on top of
 	the `batas` log rows, and the copy refuses a page of more than `BATAS_HALAMAN` records (`periksa`,
-	`terlalu-banyak`; `muat_awal` asks 1000), so a page over it is built again from half the log rows, down to one."""
+	`terlalu-banyak`; `muat_awal` asks 1000), so a page over it is built again from fewer log rows (in proportion to the overshoot, at least half), down to one."""
 	while True:
 		hasil, n = _halaman_satu(kursor, batas)
 		total = sum(map(len, hasil["rekaman"].values()))
