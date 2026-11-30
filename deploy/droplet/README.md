@@ -196,7 +196,7 @@ and the bundle Desk links, with a signed-in `sid` cookie (yours from the browser
 When the
 release changed a BPT's station layout, move the sample data next (Move sample data to new layouts, above).
 
-Last, remove old bpt images, keeping the newest three (each is about 3.6 GB; 14 old ones filled the disk to 89 %,
+Last, remove old local bpt images on the droplet, keeping the newest three (each is about 3.6 GB; 14 old ones filled the disk to 89 %,
 2026-11-18, despite the weekly prune in `docs/deploy-prep.md`; why it did not catch them is not checked yet). Only `ghcr.io/delta-anugrah/bpt` tags, never another image, never `docker system prune` (the droplet
 also runs AutoERP and the autograde demo). List them newest first, keep the running one (`BPT_IMAGE`) and the two
 before it, and remove the rest by tag:
@@ -206,6 +206,14 @@ docker image ls ghcr.io/delta-anugrah/bpt --format '{{.CreatedAt}}  {{.Repositor
 docker image rm ghcr.io/delta-anugrah/bpt:v0.0.NN   # one per old tag; Docker refuses one a container still uses
 df -h /
 ```
+
+GHCR keeps only the newest five package versions (one per tag) too: `image.yml`'s last step removes older ones
+after each push (Abel 2026-11-30: 37 private tags of ~3.6 GB had piled up and storage is billed). A rollback below
+those five needs that tag rebuilt: pushing the tag again starts nothing and a workflow run can only be re-run for
+30 days, so build it from a checkout of the tag with `deploy/Containerfile` (`--platform linux/amd64`) and
+`docker push` it by hand. The step needs the repository's Admin role on the package (GHCR, package bpt, Manage
+Actions access); without it the step fails without failing the release, and old versions are removed by hand
+(`gh api -X DELETE /orgs/delta-anugrah/packages/container/bpt/versions/<id>`, a token with `delete:packages`).
 
 Going to v0.0.33 or later from an older version: the migrate renames Mesin Demo to Retest Demo and role Mesin BPT to
 PC BPT (patches `retest_demo`, `peran_pc_bpt`, `jenis_pc_bpt`), and the site config keys and nginx header changed
