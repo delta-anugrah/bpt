@@ -74,6 +74,16 @@ async function laporan(user, siapa, hanyaTpm) {
   await page.screenshot({path: OUT + `laporan_spbe_${siapa.split(' ')[0].toLowerCase()}.jpg`, type: 'jpeg', quality: 85});
   await tutup(page, siapa + ' (Laporan SPBE)');
 }
+// Desk's home grouped BPT / SPBE / Lainnya (brand.bundle.js) when the user has both; the headings and their tiles
+const beranda = async (page, siapa, harap) => {
+  await page.goto(`http://${SITE}:8001/desk`);
+  await page.waitForSelector('.desktop-icon', {timeout: 30000});
+  await page.waitForTimeout(1000);
+  const seksi = await page.evaluate(() => [...document.querySelectorAll('.bpt-seksi-beranda')].map(h => [h.textContent,
+    [...h.nextElementSibling.querySelectorAll(':scope > .desktop-icon')].map(t => t.dataset.id)]));
+  check(JSON.stringify(seksi) === JSON.stringify(harap), `${siapa}: home sections ${JSON.stringify(seksi)}`);
+  await page.screenshot({path: OUT + `beranda_${siapa.split(' ')[0].toLowerCase()}.jpg`, type: 'jpeg', quality: 85});
+};
 const akar = (page, q) => page.evaluate(q => [...document.querySelector('.spbe-live-host').shadowRoot.querySelectorAll(q)].map(e => e.textContent), q);
 
 try {
@@ -107,6 +117,7 @@ try {
   check(kpi.length === 4 && +kpi[3].replace(/\./g, '') > 0, 'KPIs: ' + kpi);
   check(skala.some(t => /kg$/.test(t)), 'scale panel shows no reading: ' + skala);
   await page.screenshot({path: OUT + 'spbe_live_pertamina.jpg', type: 'jpeg', quality: 85});
+  await beranda(page, 'Pertamina', [['BPT', ['BPT', 'Laporan', 'Alokasi']], ['SPBE', ['SPBE', 'Laporan SPBE', 'Data Kendaraan']]]);
   await tutup(page, 'Pertamina');
   await laporan('pertamina@contoh.test', 'Pertamina', false);
 
@@ -126,6 +137,7 @@ try {
   // a BPT-only owner: no icon, the page is not found
   page = await open('pemilik@mebidangro.test', '/desk', {izin4xx: true});
   check(!(await ikon(page)), 'the BPT owner has the SPBE icon');
+  await beranda(page, 'Pemilik MBD', []);
   await page.goto(`http://${SITE}:8001/desk/spbe-live`);
   await page.waitForTimeout(3000);
   const teks = await page.evaluate(() => document.querySelector('.page-container:not([style*="display: none"]) .page-content, .page-container:not([style*="display: none"])')?.innerText || '');

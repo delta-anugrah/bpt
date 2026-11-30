@@ -42,6 +42,9 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
   `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never
   destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.
+  Desk's home is grouped under the headings BPT, SPBE and Lainnya (`SEKSI_BERANDA`, on Frappe's `desktop_screen` event:
+  its one grid of tiles split into one grid per group, `.bpt-seksi-beranda`/`.bpt-seksi-grid` in the theme CSS; Abel
+  2026-11-30), only for a user with tiles in both BPT and SPBE (Pertamina, Administrator); not in Edit Layout.
   It also makes Desk open full width (`localStorage.container_fullwidth` defaults to true; "Lebar Penuh" still
   toggles it per browser). `TERJEMAHAN` turns the sidebar's "Collapse" into "Tutup sidebar". It also overrides the Sidebar's `set_sidebar_for_page` (keep the current sidebar when it lists the route) and `set_workspace_sidebar`: a one-part (Page) route takes a sidebar that lists the page (Frappe read `route[1]` and fell to the page's module, so Data Kendaraan from the Workspaces menu kept BPT's; Abel 2026-11-16), and with no sidebar left it falls back to BPT's, or Laporan's on Pro.
 - The app version (Abel 2026-11-04, as in erp-internal): `v` + `bpt.__version__` (e.g. `v0.0.8`), a muted line `.bpt-versi`

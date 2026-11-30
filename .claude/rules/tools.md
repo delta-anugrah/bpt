@@ -127,7 +127,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE") and
   `?plant_floor=` opens the twin with TPM's name; 30 simulated
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
-  the KPI cards and the scale panel show figures; TPM's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
+  the KPI cards and the scale panel show figures; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE
+  (SPBE, Laporan SPBE, Data Kendaraan), the MBD owner's has no headings (stills `out/beranda_*.jpg`); TPM's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
   no SPBE icon and "not found"; `/desk/laporan-spbe` as Pertamina and TPM's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, TPM's only for
   the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE icon or page and a 403
   on `bpt.spbe_laporan.data`. Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`, `out/laporan_spbe_*.jpg`; last line

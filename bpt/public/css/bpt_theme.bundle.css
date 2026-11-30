@@ -284,3 +284,21 @@ input[type="checkbox"]:not(:checked):not(:disabled):not(:focus):not(.disabled-de
 	#freeze .freeze-message::before, .frappe-list .freeze::before,
 	.msg-box:has(> svg use[href="#icon-table"])::before, .bpt-memuat::before { animation: none; }
 }
+
+/* Desk's home: the BPT / SPBE / Lainnya headings brand.bundle.js puts above each group of tiles (Abel 2026-11-30) */
+.bpt-seksi-beranda {
+	font-size: var(--text-sm);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--text-muted);
+	margin: 28px 0 12px;
+}
+.bpt-seksi-beranda:first-child {
+	margin-top: 0;
+}
+/* Frappe's grid is always 3 rows of 1fr: a group of one row kept two empty ones */
+.icons.bpt-seksi-grid {
+	grid-template-rows: none;
+	grid-auto-rows: auto;
+}

@@ -2,6 +2,20 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## SPBE: real scale data, then an Asisten for SPBE, Abel 2026-11-30
+
+Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE sends PERTA PAS scale readings yet.
+
+- **Waiting on Samuel:** do the PERTA PAS scales at an SPBE connect to the PC SPBE (spbe-gate) or to a device of their own?
+  If to spbe-gate, the readings (empty and full weight per cylinder, no ID) can go to the cloud through `spbe.kirim`, like
+  Data Kendaraan's events, and Laporan SPBE and SPBE Live read real figures. Message to send:
+  "Mas, timbangan PERTA PAS di SPBE nanti nyambung ke PC SPBE (spbe-gate) atau alat sendiri? Kalau ke spbe-gate, hasil
+  timbang (kosong/isi per tabung) bisa ikut dikirim ke cloud lewat jalur Data Kendaraan, jadi Laporan SPBE pakai angka asli."
+- Then an Asisten for SPBE (Abel 2026-11-30: "menarik"): Pertamina asks about SPBEs ("SPBE mana yang tolak kosongnya tinggi
+  minggu ini"), read-only like Asisten BPT, scoped by the same rules as Laporan SPBE and Data Kendaraan. Worth it only on
+  real scale data; on the sample figures it would answer made-up numbers.
+- Not planned for SPBE: Alokasi, Persediaan, Surat Jalan (Pertamina's own systems cover them).
+
 ## Renaming a sample site needs a hand step, Abel 2026-11-30
 
 v0.0.49 renamed PT Patra Trading Ujung Berung to BPT Petras Ujung Berung. No patch renames an existing site, and
