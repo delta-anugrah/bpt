@@ -70,7 +70,7 @@ _PROSES = {"retest", "dasbor", "rekap", "status_stasiun", "unduh", "alokasi_liha
 _MAKS = PERLU_MAX  # Max beside a BPT role
 # Pertamina: cloud sign-in, BPT Live, Asisten (+ voice), the records and reports, Alokasi and SPK (edits too: on the
 # cloud while no copy is connected, `ubah_cloud`, else on the copy), Data Kendaraan, SPBE Live (Abel 2026-11-30). No
-# Beranda, stations, stock, DOs or SPBE sidebar (peran.boot drops it for Pertamina).
+# Beranda, stations, stock or DOs; SPBE's sidebar holds SPBE Live alone for Pertamina (peran.boot).
 _PERTAMINA = {
 	"login", "bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
 	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live",
