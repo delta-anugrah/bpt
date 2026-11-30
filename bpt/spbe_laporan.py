@@ -5,7 +5,8 @@ every visit, nothing stored), and kept in line with SPBE Live's simulation: abou
 go back to the truck, 3-6 % come out short at Timbang Isi and are refilled (still loaded), a few in a thousand leak in
 the basin. Without an ID the scales give totals and averages only, never a before/after pair per cylinder.
 
-The page `laporan-spbe` (SPBE's sidebar, under SPBE Live) is behind Setelan Akses `spbe_live` like the twin: the SPBEs
+The page `laporan-spbe` (its own desktop icon and sidebar `Laporan SPBE`; SPBE Live hides every sidebar) is behind
+Setelan Akses `spbe_live` like the twin: the SPBEs
 are the SPBE Plant Floors the user already reads (`frappe.get_list` with its own permissions), as SPBE Live lists them.
 """
 

@@ -528,7 +528,8 @@ so use `python3.14`).
     roles): `.claude/rules/twin.md`, SPBE Live; test `node tools/spbe_live_desk.mjs`. Laporan SPBE (Abel 2026-11-30): its own
     desktop icon and sidebar (`desktop_icon/laporan_spbe.json`, idx 2 beside Laporan; SPBE Live hides every sidebar), page
     `laporan-spbe` (`bpt/spbe_laporan.py`, same switch `spbe_live`, `akses.IKON_FITUR`): a daily PERTA PAS scale recap per SPBE from made-up figures, fixed per
-    SPBE and day, nothing stored (DATA CONTOH); `twin.md`, Laporan SPBE.
+    SPBE and day, nothing stored (DATA CONTOH); `twin.md`, Laporan SPBE. Desk's home groups the tiles under BPT / SPBE / Lainnya
+    for a user with both (`brand.md`).
   - Data Kendaraan (Phase 4 Task 3): icon `desktop_icon/data_kendaraan.json`, idx 9 (after SPBE 1, Pengguna 4 and the ERPNext tiles; labelled like its sidebar: Frappe hid it as "Vehicle Data", patch `ikon_data_kendaraan`, Abel 2026-11-16; it replaces the old greyed "Segera Hadir" placeholder `vehicle_data.json`), page `data-kendaraan` (System Manager, Pertamina, Pertamina MOR, and since 2026-11-24 Pemilik SPBE and SPBE User for their own SPBE by Setelan Akses `data_kendaraan`; `spbe.data`, live per SPBE): `.claude/rules/replikasi.md`, Data Kendaraan page; test `node tools/kendaraan_desk.mjs`.
   - Workspace `bpt` and 3 number cards.
   - Keep those folders JSON-only; migrate parses every file in them. Editing that JSON by hand:

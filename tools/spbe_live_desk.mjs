@@ -146,6 +146,8 @@ try {
   await page.waitForTimeout(3000);
   check(!(await page.$('.laporan-spbe tbody tr')), 'the BPT owner opened Laporan SPBE');
   check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Laporan SPBE' && !i.hidden))), 'the BPT owner has the Laporan SPBE icon');
+  // its sidebar is module Manufacturing (any Plant Floor reader): akses.pangkas drops it with `spbe_live` off
+  check(!(await page.evaluate(() => 'laporan spbe' in (frappe.boot.workspace_sidebar_item || {}))), 'the BPT owner got the Laporan SPBE sidebar');
   const api = await page.evaluate(() => fetch('/api/method/bpt.spbe_laporan.data', {headers: {'X-Frappe-CSRF-Token': frappe.csrf_token}}).then(r => r.status));
   check(api === 403, 'the BPT owner read bpt.spbe_laporan.data: HTTP ' + api);
   await tutup(page, 'Pemilik MBD');

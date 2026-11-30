@@ -565,6 +565,12 @@ def boot(bootinfo):
 				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") == "spbe-live"]}
 			else:
 				sidebar.pop("spbe", None)
+		# Laporan SPBE's sidebar has module Manufacturing too (Abel 2026-11-30), so every Plant Floor reader got it; only
+		# who holds `spbe_live` keeps it (its icon's roles alone left a BPT owner the sidebar, docs-sync 2026-11-30)
+		from bpt import akses
+
+		if not akses.boleh("spbe_live"):
+			sidebar.pop("laporan spbe", None)
 		# an SPBE-only owner or operator on Max: BPT's icon, sidebar, BPT Live and Beranda all take Paket Max, but none is
 		# theirs. Typed, /desk/bpt-live and /desk/bpt show "not found" (blokir.bundle.js halamanAsing: not in page_info)
 		if not roles & set(PERAN_BPT):
