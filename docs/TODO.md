@@ -28,10 +28,9 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   check in that run's log whether the cache was read at all.
 - Dev sites on the bench: `onprem.localhost` is deleted (2026-11-30). `cloud.localhost`'s change log is dirty from
   2026-10-27; keep it for the gladi and the checks that name it, or move those to `cloud2.localhost` and delete it.
-- Done 2026-12-01: `tools/e2e_salinan.sh` checks 1-12 passed on a fresh `onprem2.localhost` against `cloud2.localhost`
-  (main 5a2137e; check 1's `muat_awal` loaded to cursor 83641). A fresh copy beside a cloud that already holds SPKs
-  needs its `SPK-<YYYY>-` counter moved past the cloud's (`docs/deploy-prep.md`, hand-over step 1), else check 12
-  fails on `tolak`; here `tabSeries` was set by hand to 2. Optional: let `e2e_salinan.sh siapkan` do it.
+- Optional: let `e2e_salinan.sh siapkan` move a fresh copy's `SPK-<YYYY>-` counter past the cloud's SPKs
+  (`docs/deploy-prep.md`, hand-over step 1). On 2026-12-01 a fresh `onprem2.localhost` passed checks 1-11 but check 12
+  failed on `tolak` until `tabSeries` was set by hand; then all 12 passed (main 5a2137e).
 - Optional: add `"Bash(tools/situs_dev.sh *)"` to `.claude/settings.json` `deny` (the developer's call; Claude does
   not edit its own permissions).
 - Optional: rotate the bench's MariaDB root password (it was pasted in a chat on 2026-11-29; local only, 127.0.0.1).
@@ -44,9 +43,8 @@ by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rena
 (`frappe.rename_doc`), wipe that site's sample records and stations, then `TANPA_HAPUS=1 reseed-layout.sh`.
 
 - If a sample site is renamed again, add a rename step to `reseed-layout.sh` (or a patch) instead of a one-off script.
-- Demo droplet cleanup, once v0.0.49 has run a few days without trouble: delete `~/bpt/ganti_ujb.py` (the one-off),
-  the `.bak-v0.0.48` copies of `.env`, the compose file and the three reseed scripts, and the pre-deploy DB backup
-  `20261130_103029`. Keep the last three images (47, 48, 49).
+  (The demo droplet's one-off script, old `.bak` files, logs, `cadangan-nol`, `dasar-lama` and the 20261130_103029
+  DB backup were removed on 2026-12-01; `.env.bak-v0.0.49` and the newest DB backup stay.)
 
 ## Setelan Akses follow-ups (v0.0.48, live on the demo since 2026-11-29), Abel 2026-11-28
 

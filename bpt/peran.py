@@ -598,12 +598,12 @@ def boot(bootinfo):
 
 
 def _boot_tertutup(bootinfo):
-	"""boot's error path: no BPT, Manufacturing or Stock sidebar and no company in the boot, rather than more than the
-	user may see. Never raises."""
+	"""boot's error path: no BPT, Manufacturing, Stock, SPBE, Laporan SPBE or Developer sidebar and no company in the
+	boot, rather than more than the user may see. Never raises."""
 	try:
 		sidebar = bootinfo.get("workspace_sidebar_item")
 		if isinstance(sidebar, dict):
-			for s in ("bpt", "manufacturing", "stock", "spbe", "developer"):
+			for s in ("bpt", "manufacturing", "stock", "spbe", "laporan spbe", "developer"):
 				sidebar.pop(s, None)
 	except Exception:
 		pass
@@ -1743,9 +1743,10 @@ def _check():
 			assert "developer" not in b.workspace_sidebar_item, f"{user} got the Developer sidebar"
 			assert "Company" not in [i["link_to"] for i in b.workspace_sidebar_item.get("bpt", {}).get("items", [])], user
 		frappe.set_user("Administrator")
-		b = frappe._dict(workspace_sidebar_item={"developer": {"items": []}}, docs=[])
+		b = frappe._dict(workspace_sidebar_item={"developer": {"items": []}, "laporan spbe": {"items": []}}, docs=[])
 		_boot_tertutup(b)
 		assert "developer" not in b.workspace_sidebar_item, "_boot_tertutup keeps the Developer sidebar"
+		assert "laporan spbe" not in b.workspace_sidebar_item, "_boot_tertutup keeps the Laporan SPBE sidebar"
 		assert frappe.has_permission("Company", "read", user=pemilik_mbd), "the owner no longer reads Company: drop this test"
 		frappe.set_user(pemilik_mbd)  # the list a typed /desk/company opens: its own company, read only
 		assert frappe.get_list("Company", pluck="name") == [situs["MBD"]["company"]], "the owner lists another company"
