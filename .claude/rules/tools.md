@@ -123,6 +123,13 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   cloud.localhost (migrated) as Administrator the Bengkel
   page's "Tambah PC SPBE" (tab SPBE) and a bengkel card's "Tambah PC" switched to jenis SPBE show the SPBE field (closed with Batal, nothing made), and "+ Daftar SPBE" shows its "SPBE (lokasi)" pick (closed, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
+- `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, TPM
+  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE") and
+  `?plant_floor=` opens the twin with TPM's name; 30 simulated
+  minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
+  the KPI cards and the scale panel show figures; TPM's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
+  no SPBE icon and "not found". Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`; last line
+  `spbe_live_desk: lulus`.
 - `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
   default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
@@ -134,7 +141,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists six keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
   dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber,
-  Sistem before Kunci API) shows the matrix (21 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
+  Sistem before Kunci API) shows the matrix (22 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
   not editable, the "Kembalikan bawaan" and "Simpan" buttons; on sumber with a copy connected 2 rows are locked "diisi di on-prem",
   none elsewhere: cloud.localhost's own config holds `bpt_replikasi_klien`), nothing is saved; /desk/uji-model shows one price-tagged
   card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real

@@ -1,0 +1,117 @@
+// SPBE Live in real Desk on bpt.localhost:8001 (Abel 2026-11-30; env CRAWL_SITE names another tunggal site). Needs
+// `bench start` and seed_demo's demo users (TPM, the sample SPBE). Each user signs in like `bench browse` (a session
+// deleted at the end), as kendaraan_desk.mjs does.
+//   Pertamina: the SPBE desktop icon, its sidebar holding SPBE Live alone; /desk/spbe-live opens on the map ("Pengawasan
+//     SPBE"), ?plant_floor= opens the twin with the SPBE's name; 30 simulated minutes (`_langkah`) keep cylinders flowing to the trucks (no deadlock: the loaded count grows every 5 minutes) and the
+//     KPI cards and the scale panel show figures.
+//   Operator TPM (SPBE User): the SPBE icon with SPBE Live first; the map, then its own SPBE only (no picker with one SPBE).
+//   Pemilik MBD (a BPT-only owner): no SPBE icon, /desk/spbe-live shows "not found".
+// Fails on any dialog, JS error or HTTP 4xx/5xx (but the owner's). Stills to out/spbe_live_*.jpg. Last line
+// `spbe_live_desk: lulus`.
+import {chromium} from 'playwright-core';
+import {execFileSync} from 'child_process';
+import {mkdirSync} from 'fs';
+
+const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', OUT = new URL('out/', import.meta.url).pathname;
+const SITE = process.env.CRAWL_SITE || 'bpt.localhost';
+const py = (site, code) => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(site)}, sites_path=".")\nfrappe.connect()\n${code}`],
+  {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
+const login = (site, user) => py(site, `from frappe.auth import CookieManager, LoginManager
+frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
+frappe.flags.bpt_sesi_bench = True
+frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
+mkdirSync(OUT, {recursive: true});
+const browser = await chromium.launch({executablePath: process.env.BPT_CHROME || undefined, headless: true, args: ['--use-angle=metal', '--enable-gpu']});
+const fails = [], check = (ok, what) => { if (!ok) fails.push(what); }, sids = [];
+const JAGA = `(() => { if (window.__dialog) return; window.__dialog = [];
+  for (const n of ['msgprint', 'throw']) { const o = frappe[n]; frappe[n] = function (...a) { window.__dialog.push(String(a[0]?.message || a[0] || '')); return o.apply(this, a); }; } })()`;
+
+async function open(user, path, {izin4xx = false} = {}) {
+  const sid = login(SITE, user);
+  sids.push(sid);
+  const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();
+  page.setDefaultNavigationTimeout(60000);
+  page.errs = [];
+  page.on('pageerror', e => page.errs.push('js: ' + e.message));
+  page.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource|Unauthorized|403|404/.test(m.text()) && page.errs.push('console: ' + m.text()));
+  page.on('response', r => r.status() >= 400 && !(izin4xx && r.status() < 500) && !/socket\.io/.test(r.url()) && page.errs.push(`http ${r.status()} ${r.url()}`));
+  const base = `http://${SITE}:8001`;
+  await page.goto(`${base}/app?sid=${sid}`);
+  await page.goto(base + path);
+  await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe?.boot, null, {timeout: 30000});
+  await page.evaluate(JAGA);
+  return page;
+}
+const tutup = async (page, siapa) => {
+  const dialog = await page.evaluate(() => window.__dialog || []);
+  check(!dialog.length, `${siapa}: a dialog: ${dialog.join(' | ').slice(0, 200)}`);
+  check(!page.errs.length, `${siapa}: ${page.errs.join(' | ').slice(0, 400)}`);
+  await page.context().close();
+};
+const ikon = page => page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'SPBE'));
+const sidebar = page => page.evaluate(() => (frappe.boot.workspace_sidebar_item?.spbe?.items || []).filter(i => i.type === 'Link').map(i => i.link_to));
+// the map: a .spbe-live-host whose shadow root holds peta.js's header
+const peta = page => page.waitForFunction(() => [...document.querySelectorAll('.spbe-live-host')].some(h => /Pengawasan SPBE/.test(h.shadowRoot?.querySelector('.net')?.textContent || '')), null, {timeout: 30000});
+const keTwin = async page => { await page.goto(`http://${SITE}:8001/desk/spbe-live?plant_floor=${encodeURIComponent('PT Tampomas Elpiji')}`); await page.waitForFunction(() => window.frappe?.boot); await page.evaluate(JAGA); };
+const twin = page => page.waitForFunction(() => document.querySelector('.spbe-live-host')?.shadowRoot?.querySelector('.kpi b'), null, {timeout: 30000});
+const akar = (page, q) => page.evaluate(q => [...document.querySelector('.spbe-live-host').shadowRoot.querySelectorAll(q)].map(e => e.textContent), q);
+
+try {
+  // Pertamina
+  let page = await open('pertamina@contoh.test', '/desk/spbe-live');
+  check(await ikon(page), 'Pertamina has no SPBE icon');
+  check(JSON.stringify(await sidebar(page)) === '["spbe-live"]', 'Pertamina SPBE sidebar: ' + JSON.stringify(await sidebar(page)));
+  await peta(page);
+  await page.waitForTimeout(4000);
+  await page.screenshot({path: OUT + 'spbe_live_peta.jpg', type: 'jpeg', quality: 85});
+  await keTwin(page);
+  await twin(page);
+  const nama = (await akar(page, '.nm'))[0];
+  check(nama === 'PT Tampomas Elpiji' || (await akar(page, 'select option')).includes('PT Tampomas Elpiji'), 'Pertamina: TPM not on SPBE Live: ' + nama);
+  let lalu = -1;
+  for (let m = 5; m <= 30; m += 5) {  // 30 simulated minutes, 5 at a time
+    const u = await page.evaluate(() => { bpt.spbe_live.twin._langkah(300); return bpt.spbe_live.twin._uji(); });
+    check(u.stat.dimuat > lalu, `stalled by minute ${m}: ${JSON.stringify(u)}`);
+    // the held empty's 6 s release valve (twin_spbe.js) may let a rare one through; more means the admission is off
+    check(u.stat.kosongLewat <= u.stat.dimuat * 0.01, `empty cylinders went past filling into the leak test by minute ${m}: ${u.stat.kosongLewat}`);
+    check(u.tanpaSegel === 0, `unsealed cylinders on the load lines at minute ${m}: ${u.tanpaSegel}`);
+    lalu = u.stat.dimuat;
+    // a fill operator turns about four times per cylinder (~12 rad); spinning back and forth (the glitch) is far more
+    if (m === 30) check(u.stat.putarIsi / u.stat.dimuat < 20, `fill operators turn too much: ${(u.stat.putarIsi / u.stat.dimuat).toFixed(1)} rad per loaded cylinder`);
+    if (process.env.SPBE_JEJAK) console.log(m, JSON.stringify({loop: u.loop, keadaan: u.keadaan, pengisi: u.pengisi, pesan: u.pesan, operator: u.operator, masuk: u.masuk, keluar: u.keluar, truk: u.truk, dimuat: u.stat.dimuat, putarIsi: Math.round(u.stat.putarIsi), tungguMaks: Math.round(u.stat.tungguMaks), tungguLama: u.stat.tungguLama, kosongLewat: u.stat.kosongLewat}));
+  }
+  console.log('30 simulated minutes: loaded', lalu);
+  check(lalu > 600, 'fewer than 20 a minute reach the trucks: ' + lalu);
+  await page.waitForTimeout(1500);
+  const kpi = await akar(page, '.kpi b'), skala = await akar(page, '.tb td');
+  check(kpi.length === 4 && +kpi[3].replace(/\./g, '') > 0, 'KPIs: ' + kpi);
+  check(skala.some(t => /kg$/.test(t)), 'scale panel shows no reading: ' + skala);
+  await page.screenshot({path: OUT + 'spbe_live_pertamina.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'Pertamina');
+
+  // the sample SPBE's operator
+  page = await open('operator@tampomas.test', '/desk/spbe-live');
+  check(await ikon(page), 'Operator TPM has no SPBE icon');
+  check((await sidebar(page))[0] === 'spbe-live', 'Operator TPM: SPBE Live is not first in SPBE: ' + JSON.stringify(await sidebar(page)));
+  await peta(page);
+  await keTwin(page);
+  await twin(page);
+  check((await akar(page, '.nm'))[0] === 'PT Tampomas Elpiji', 'Operator TPM: not its SPBE');
+  check(!(await akar(page, 'select')).length, 'Operator TPM sees an SPBE picker');
+  await page.screenshot({path: OUT + 'spbe_live_operator.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'Operator TPM');
+
+  // a BPT-only owner: no icon, the page is not found
+  page = await open('pemilik@mebidangro.test', '/desk', {izin4xx: true});
+  check(!(await ikon(page)), 'the BPT owner has the SPBE icon');
+  await page.goto(`http://${SITE}:8001/desk/spbe-live`);
+  await page.waitForTimeout(3000);
+  const teks = await page.evaluate(() => document.querySelector('.page-container:not([style*="display: none"]) .page-content, .page-container:not([style*="display: none"])')?.innerText || '');
+  check(/not found|tidak ditemukan|tidak bisa menemukan/i.test(teks) && !(await page.$('.spbe-live-host')), 'the BPT owner opened SPBE Live: ' + teks.slice(0, 120));
+  await tutup(page, 'Pemilik MBD');
+} finally {
+  await browser.close();
+  for (const sid of sids) py(SITE, `from frappe.sessions import delete_session\ndelete_session(${JSON.stringify(sid)}, reason="spbe_live_desk.mjs")\nfrappe.db.commit(); print("ok")`);
+}
+console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'spbe_live_desk: lulus');
+process.exitCode = fails.length ? 1 : 0;

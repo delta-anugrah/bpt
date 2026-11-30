@@ -177,6 +177,9 @@ export function mountPeta(host, opts = {}) {
   const ac = new AbortController(), on = (t, ev, fn, o = {}) => t.addEventListener(ev, fn, {signal: ac.signal, ...o});
   const ASSET = opts.assetBase || '', onEnter = opts.onEnter || (() => {});
   const RUMAH = MOR[opts.mor] ? +opts.mor : 0;      // a Pertamina MOR user's region, or Indonesia
+  // SPBE Live (Abel 2026-11-30) mounts this map too: `jenis` names the sites ('BPT' by default), and `angka: false` drops the
+  // retest figures (an SPBE has none yet): its cards and header show only names and counts
+  const JENIS = opts.jenis || 'BPT', ANGKA = opts.angka !== false;
   let sites = opts.sites || [], level = RUMAH;
 
   const canvas = root.querySelector('canvas');
@@ -298,7 +301,7 @@ export function mountPeta(host, opts = {}) {
   // built once: isi() rewrites only the title (.t) and the totals (.ks), so the search keeps its text and focus
   netEl.innerHTML = `<img src="${esc(ASSET)}pertamina-logo.png" alt="Pertamina"><div class="t"></div>` +
     `<div class="cari" title=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>` +
-    `<input type="search" placeholder="Cari BPT…" aria-label="Cari BPT" autocomplete="off" spellcheck="false"><ul class="hasil" hidden></ul></div>` +
+    `<input type="search" placeholder="Cari ${esc(JENIS)}…" aria-label="Cari ${esc(JENIS)}" autocomplete="off" spellcheck="false"><ul class="hasil" hidden></ul></div>` +
     `<span class="sp"></span><div class="ks"></div>`;
   svg.innerHTML = Object.keys(MOR).map(m => `<g data-mor="${m}"><line/><circle r="3"/></g>`).join('');
   const pemandu = [...svg.querySelectorAll('g')];
@@ -353,7 +356,7 @@ export function mountPeta(host, opts = {}) {
     hasilEl.hidden = !q;
     hasilEl.innerHTML = temuan.length
       ? temuan.map((p, i) => `<li data-i="${i}"${i === pilih ? ' class="on"' : ''}><b>${esc(p.name)}</b><small>MOR ${p.mor} · ${esc((p.area || '').split(',')[0])}</small></li>`).join('')
-      : '<li class="kosong">Tidak ada BPT dengan nama itu</li>';
+      : `<li class="kosong">Tidak ada ${esc(JENIS)} dengan nama itu</li>`;
   };
   const bukaHasil = p => { if (!p) return; cariIn.value = ''; hasilEl.hidden = true; cariIn.blur(); onEnter(p.name); };
   on(cariIn, 'input', () => { pilih = 0; daftarHasil(); });
@@ -378,25 +381,25 @@ export function mountPeta(host, opts = {}) {
       p.el.classList.toggle('nonaktif', !!s.nonaktif);
       warnaOt(p.el, s.otomasi);
       const ot = OTOMASI[s.otomasi] ? `<span class="ot"><i style="--ot:${OTOMASI[s.otomasi]}"></i>${esc(s.otomasi)}</span>` : '';
-      p.k.innerHTML = `<b class="n">${esc(s.name)}</b>${ot}${s.nonaktif ? '<span class="na">Nonaktif</span>' : ''}<small>${esc((s.area || '').split(',')[0])} · ${esc(s.date_label)}</small>` +
-        `<div class="g"><span><b>${num(k.processed || 0)}</b><small>tabung</small></span><span><b>${pct(k.pass_rate || 0)}%</b><small>lolos</small></span>` +
-        `<span><b>${num(k.afkir || 0)}</b><small>afkir</small></span></div>`;
+      p.k.innerHTML = `<b class="n">${esc(s.name)}</b>${ot}${s.nonaktif ? '<span class="na">Nonaktif</span>' : ''}<small>${esc((s.area || '').split(',')[0])}${s.date_label ? ' · ' + esc(s.date_label) : ''}</small>` +
+        (!ANGKA ? '' : `<div class="g"><span><b>${num(k.processed || 0)}</b><small>tabung</small></span><span><b>${pct(k.pass_rate || 0)}%</b><small>lolos</small></span>` +
+        `<span><b>${num(k.afkir || 0)}</b><small>afkir</small></span></div>`);
     });
     kartuMor.forEach(d => {
       const m = +d.dataset.mor, t = {...totals(sites.filter(s => +s.mor === m)), n: jumlah(m)};
       d.innerHTML = `<div class="h"><b class="n">MOR ${m}</b></div><div class="w">${esc(MOR[m].nama)}</div>` +
-        `<div class="g"><span><b>${t.n}</b><small>BPT</small></span><span><b>${num(t.p)}</b><small>tabung</small></span>` +
-        `<span><b>${pct(t.p ? 100 * t.l / t.p : 0)}%</b><small>lolos</small></span><span><b>${num(t.f)}</b><small>afkir</small></span></div>`;
+        `<div class="g"><span><b>${t.n}</b><small>${esc(JENIS)}</small></span>` + (!ANGKA ? '</div>' : `<span><b>${num(t.p)}</b><small>tabung</small></span>` +
+        `<span><b>${pct(t.p ? 100 * t.l / t.p : 0)}%</b><small>lolos</small></span><span><b>${num(t.f)}</b><small>afkir</small></span></div>`);
     });
     const t = {...totals(level ? sites.filter(s => +s.mor === level) : sites),
       n: level ? jumlah(level) : Object.keys(MOR).reduce((a, m) => a + jumlah(+m), 0)};
-    const judul = level ? `<span class="id">MOR ${level}</span><div><b>${esc(MOR[level].nama)}</b><small>Pengawasan BPT</small></div>`
-      : '<span class="id">ID</span><div><b>Pengawasan BPT</b><small>Indonesia · 8 MOR</small></div>';
+    const judul = level ? `<span class="id">MOR ${level}</span><div><b>${esc(MOR[level].nama)}</b><small>Pengawasan ${esc(JENIS)}</small></div>`
+      : `<span class="id">ID</span><div><b>Pengawasan ${esc(JENIS)}</b><small>Indonesia · 8 MOR</small></div>`;
     netEl.querySelector('.t').innerHTML = judul;
     // the legend shows inside a MOR (pins only show there) once one of its BPTs has a level
     root.querySelector('.legenda').hidden = !level || !sites.some(s => +s.mor === level && OTOMASI[s.otomasi]);
-    netEl.querySelector('.ks').innerHTML = `<div class="k"><small>BPT</small><b>${t.n}</b></div><div class="k x"><small>Tabung diproses</small><b>${num(t.p)}</b></div>` +
-      `<div class="k x"><small>Lolos</small><b>${pct(t.p ? 100 * t.l / t.p : 0)}%</b></div><div class="k x"><small>Afkir</small><b>${num(t.f)}</b></div>`;
+    netEl.querySelector('.ks').innerHTML = `<div class="k"><small>${esc(JENIS)}</small><b>${t.n}</b></div>` + (!ANGKA ? '' : `<div class="k x"><small>Tabung diproses</small><b>${num(t.p)}</b></div>` +
+      `<div class="k x"><small>Lolos</small><b>${pct(t.p ? 100 * t.l / t.p : 0)}%</b></div><div class="k x"><small>Afkir</small><b>${num(t.f)}</b></div>`);
   }
 
   // ---------- camera: a frame per level, flights between them ----------

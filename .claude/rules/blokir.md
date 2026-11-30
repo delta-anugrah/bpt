@@ -24,7 +24,8 @@ List) but out of reach, for everyone including Administrator. To make something 
 
 - `_sembunyikan_ikon` gives every non-bpt Desktop Icon `roles` = System Manager (server-side for non-admins) and
   `hidden` = 1 (Administrator), except `IKON`. Desktop, in order (`idx` in bpt's own `desktop_icon/*.json`, then
-  `setup.URUTAN`): BPT 0 (Max beside a BPT role, and Pertamina), SPBE 1 (Pemilik SPBE, SPBE User), Laporan 2 and
+  `setup.URUTAN`): BPT 0 (Max beside a BPT role, and Pertamina), SPBE 1 (Pemilik SPBE, SPBE User; since 2026-11-30 also
+  Pertamina and Pertamina MOR, whose SPBE sidebar holds the page `spbe-live` alone: Setelan Akses `spbe` or `spbe_live`), Laporan 2 and
   Alokasi 3 (BPT owners, operators and Pertamina), Pengguna 4, Manufacturing 5 and Stock 6 (shown as Stasiun and
   Persediaan; Paket Max only), System 7, Users 8 (CLAUDE.md, Packages), and Data Kendaraan 9 (bpt's own: the Data
   Kendaraan sidebar with the page `data-kendaraan` and the list of the SPBE gate DocType "SPBE"; Pertamina, Pertamina
@@ -34,10 +35,10 @@ List) but out of reach, for everyone including Administrator. To make something 
   Alokasi, Pengguna, Data Kendaraan, Developer, Manufacturing, Stock, System, Users) are in `blokir.SIDEBAR_TETAP`.
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,
   DO, stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
-- **SPBE's sidebar (Jesse 2026-10-30)** (`workspace_sidebar/spbe.json`: Plant Floor, then Stasiun: Workstation,
-  Downtime) has `module` Manufacturing: Frappe sends a sidebar only to readers of its module, and there is no "SPBE"
-  module until Phase 3's first SPBE DocType. So everyone reading Plant Floor got it, and `peran.boot` drops it for
-  anyone without an SPBE role (Pertamina too). A Pro SPBE owner sees Plant Floor only (the rest needs Max). Both
+- **SPBE's sidebar (Jesse 2026-10-30)** (`workspace_sidebar/spbe.json`: SPBE Live (since 2026-11-30), Plant Floor, then Stasiun:
+  Workstation, Downtime) has `module` Manufacturing: Frappe sends a sidebar only to readers of its module, and there is no "SPBE"
+  module. So everyone reading Plant Floor got it, and `peran.boot` drops it for
+  anyone without an SPBE role, except who holds Setelan Akses `spbe_live` (Pertamina and Pertamina MOR by default): SPBE Live alone. A Pro SPBE owner sees Plant Floor only (the rest needs Max). Both
   sidebars' Plant Floor items filter on `bpt_jenis` (`frappe-json.md`), and `brand.bundle.js` sets the Plant Floor
   list's `bpt_jenis` filter to the sidebar title on every show (the SPBE tile opened it with the BPT filter a dual
   owner used last). A screen in no sidebar of the user's falls back to BPT's, then Laporan's, then SPBE's.

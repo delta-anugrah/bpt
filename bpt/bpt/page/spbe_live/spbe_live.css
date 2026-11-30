@@ -1,0 +1,9 @@
+/* the twin fills everything right of / below Desk's own chrome; its styles live inside its shadow root */
+.spbe-live-host {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 5;
+}
