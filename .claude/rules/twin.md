@@ -231,14 +231,15 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 - **Flow rules** (each one fixed a stall or a wrong number the soak found; a fill takes 6-8 s). The chain runs at 0,5 m/s.
   Each fill operator carries every cylinder by hand (Abel 2026-11-30: nothing flies) and stays in front of its own two fillers
   (`zona`), never chasing a cylinder further off: a full one off its scale first, then at a fixed spot on the chain in front of
-  its filler (never a moving target) it swaps it for the nearest empty within reach (0,45 m) or sets it into a gap of at least
-  0,3 m; stuck there 4 s, it moves to its other filler's spot. At a free scale it waits at the chain and takes the nearest
-  empty passing within reach. Every walker turns toward where it goes, then
+  its filler (never a moving target: chasing gaps turned the body back and forth) it swaps it for the nearest empty within
+  reach (0,45 m) or sets it into a gap of at least 0,3 m. At a free scale it waits there and takes the nearest empty passing
+  within reach; an empty held at the end of filling on its own stretch stands still, so it fetches that one. Every walker turns toward where it goes, then
   walks forward (`jalanKe`); the last 0,3 m is a step without turning (turning toward a spot centimetres away spun the body:
   the glitch). Empties join the loop only while it holds fewer than 62 % of its capacity and at most 3 per filler; one nobody
   took stops just past the last filler (`S_TAHAN`, its x + 0,35 m) and the chain queues behind it, so no empty goes on past the leak test
-  and the seal crew (they looked like missed seals). An underfilled one from Timbang Isi goes back with its seal taken off.
-  Throughput about 39 a minute.
+  and the seal crew (they looked like missed seals). Shortcut: held 6 s with nobody taking it, it goes on round (`stat.kosongLewat`; the soak allows 1 %,
+  measured 0 in 30 minutes), else the queue behind it could lock the floor. An underfilled one from Timbang Isi goes back with its seal taken off.
+  Throughput about 42 a minute.
 - **No identification.** The scale panel shows each of the four scales' last reading and the averages (kosong, isi, gas),
   never a before/after pair per cylinder: without an ID a real system can pair them only in aggregate.
 - **Test hooks.** `bpt.spbe_live.twin` is the open twin; `_langkah(seconds)` runs the sim at once and `_uji()` says where the

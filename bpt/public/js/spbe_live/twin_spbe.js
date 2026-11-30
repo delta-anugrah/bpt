@@ -632,7 +632,7 @@ export function mount(host, opt = {}) {
     const n = isi.length, maju = [];
     for (let i = 0; i < n; i++) {
       const e = isi[i], d = n > 1 ? ((isi[(i + 1) % n].s - e.s + L) % L) - GAP : Infinity;
-      maju.push(e.tahan ? 0 : Math.max(0, Math.min(V_LOOP * dt, d)));
+      maju.push(e.tahan && e.tahanT <= 6 ? 0 : Math.max(0, Math.min(V_LOOP * dt, d)));
     }
     for (let i = 0; i < n; i++) {
       const e = isi[i], s0 = e.s, s1 = s0 + maju[i];
@@ -641,8 +641,11 @@ export function mount(host, opt = {}) {
       // an empty (or underfilled) cylinder nobody took stops in front of the last filler and the chain queues behind it, as an
       // accumulating chain does: an empty that went round past the leak test and the seal crew looked like a missed seal
       // (Abel 2026-11-30)
-      if (e.keadaan !== 'isi' && lewat(S_TAHAN)) { e.s = S_TAHAN; e.tahan = true; continue; }
-      if (e.keadaan !== 'isi' && lewat(S_BAK[0])) stat.kosongLewat++;
+      if (e.keadaan !== 'isi' && !e.lepas && lewat(S_TAHAN)) { e.s = S_TAHAN; e.tahan = true; e.tahanT = 0; continue; }
+      // shortcut: a held empty nobody took in 6 s goes on round (counted in kosongLewat), else the queue behind it could lock
+      // the floor; the admission below keeps it rare
+      if (e.tahan && (e.tahanT += dt) > 6) { e.tahan = false; e.lepas = true; }
+      if (e.keadaan !== 'isi' && lewat(S_BAK[0])) { stat.kosongLewat++; e.lepas = false; }
       if (e.keadaan === 'isi' && !e.segel && lewat(S_PASANG)) e.segel = 1;
       if (e.keadaan === 'isi' && e.segel === 1 && lewat(S_KETOK)) { e.segel = 2; stat.segel++; }
       if (e.keadaan === 'isi' && e.segel === 2) {
@@ -745,21 +748,20 @@ export function mount(host, opt = {}) {
       const ambil = (e) => { pindah(e, null); e.tahan = false; e.mode = 'dibawa'; e.pembawa = p; p.bawa = e; };
       if (p.tahap === 'keTimbang' && jenis === 'angkat') {
         if (jalanKe(p, diTimbang, 0, dt)) { const e = f.tabung; f.tabung = null; f.l.set('0,00 kg'); e.keadaan = 'isi'; e.mode = 'dibawa'; e.pembawa = p; p.bawa = e; p.tahap = 'taruh'; }
-      } else if (p.tahap === 'taruh') {
-        // at the chain in front of its filler (a fixed spot, never a moving target: chasing gaps and cylinders turned the
-        // body back and forth, Abel 2026-11-30): swap the full one for the nearest empty within reach (its scale is free
-        // now), else set it into the gap in front of it. Stuck there 4 s (the chain queued), it moves to its other filler
-        if (!p.spot) p.spot = f;
-        if (jalanKe(p, new THREE.Vector3(p.spot.x, 0, 5.6), Math.PI, dt)) {
-          const k = terdekat(0.45), sDepan = S_SELATAN + p.spot.x + 10, penuh = p.bawa;
-          if (k) { const sT = k.e.s; ambil(k.e); pindah(penuh, LOOP, sT); penuh.mode = 'jalan'; penuh.pembawa = null; p.tugas = {jenis: 'isi', f}; p.tahap = 'keTimbang'; p.spot = null; }
-          else if (bebas(sDepan, 0.3)) { p.bawa = null; penuh.pembawa = null; pindah(penuh, LOOP, sDepan); penuh.mode = 'jalan'; p.tugas = null; p.spot = null; }
-          else if (p.sejak > 4) { p.spot = p.fs.find((ff) => ff !== p.spot); p.sejak = 0; }
+      } else if (p.tahap === 'taruh' || p.tahap === 'tunggu') {
+        // it waits at a fixed spot on the chain in front of its filler (never a moving target: chasing gaps and cylinders
+        // turned the body back and forth, the glitch, Abel 2026-11-30) and acts on the nearest empty within reach: carrying a
+        // full one it swaps them (its scale is free now) or sets the full one into the gap in front of it; at a free scale it
+        // takes the empty
+        if (p.tahap === 'tunggu' && p.fs.some((ff) => ff !== f && selesai(ff))) { p.tugas = null; continue; }
+        // an empty held at the end of filling on its own stretch stands still, so it fetches that one (no moving target)
+        const ditahan = depan.find(({e, p: q}) => e.tahan && diZona(q));
+        if (jalanKe(p, ditahan ? new THREE.Vector3(ditahan.p.x, 0, 5.6) : diKonveyor, Math.PI, dt)) {
+          const k = terdekat(0.45), penuh = p.bawa, sDepan = S_SELATAN + x + 10;
+          if (k && penuh) { const sT = k.e.s; ambil(k.e); pindah(penuh, LOOP, sT); penuh.mode = 'jalan'; penuh.pembawa = null; p.tugas = {jenis: 'isi', f}; p.tahap = 'keTimbang'; }
+          else if (k) { ambil(k.e); p.tahap = 'keTimbang'; }
+          else if (penuh && bebas(sDepan, 0.3)) { p.bawa = null; penuh.pembawa = null; pindah(penuh, LOOP, sDepan); penuh.mode = 'jalan'; p.tugas = null; }
         }
-      } else if (p.tahap === 'tunggu') {
-        // the other scale finished meanwhile: that comes first
-        if (p.fs.some((ff) => ff !== f && selesai(ff))) p.tugas = null;
-        else if (jalanKe(p, diKonveyor, Math.PI, dt)) { const k = terdekat(0.45); if (k) { ambil(k.e); p.tahap = 'keTimbang'; } }
       } else if (p.tahap === 'keTimbang' && jalanKe(p, diTimbang, 0, dt)) { const e = p.bawa; p.bawa = null; e.pembawa = null; mulaiIsi(e, f); p.tugas = null; }
     }
     // each scale line's operator: walk to the reject table's end, carry the cylinder where it goes (Timbang Isi: onto the
