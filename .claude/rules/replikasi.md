@@ -421,7 +421,20 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   rows of a DocType outside `REPLIKA` are skipped but move the cursor. `ganti_nama` (applied first on-prem, `urutan`
   order), then `rekaman` (current rows via `skema.baca`) in `REPLIKA` order, then `hapus`. A touched name that is
   gone because a later (or not yet numbered) rename moved it away is skipped, not deleted: the rename's page carries
-  the new name. `urutan_terakhir` is the page's last row, or `kursor` when empty. Names are compared folded
+  the new name. `_lengkapi` then adds the current rows of the replicated records the page's rows (and children) link
+  to (`skema.tautan`, the links the copy's `_cek_link` checks), up to `LENGKAPI_PUTARAN` 5 levels: a page sends
+  current rows, so an early log row could point at a record first logged later (a retest `isi_awal` logged while its
+  cylinder was being made; a Workstation moved to a newer BPT), and the copy stopped for good at
+  `link:<doctype>.<field>` (two-site e2e on the old cloud.localhost, 2026-11-30). A link to a record that no longer
+  exists stays missing. Those rows come on top of `batas`, and `periksa` refuses a page of more than
+  `BATAS_HALAMAN` 1000 records (`terlalu-banyak`; `muat_awal` asks 1000), so `_halaman` builds a page over it again
+  from fewer log rows (in proportion to the overshoot, at least half, down to one: the cursor moves slower, the copy
+  never stops on it). Each linked name is read once, and a row joins only under a stored name the page lacks
+  (MariaDB folds accents, `_lipat` does not: leak hunt 2026-11-30, else `nama-ganda`). Accepted: a renamed record can
+  arrive under its new name before the page with its rename, so between those pages the copy holds old and new (a BPT
+  twice on the map); the rename then archives the early row (`ditimpa`, counted by the archive brake), as when
+  `cocokkan` inserts early. `urutan_terakhir` is the
+  page's last row, or `kursor` when empty. Names are compared folded
   (`_lipat`: casefold, trailing spaces dropped) like MariaDB's collation, because Frappe logs a rename's `old` as typed.
 - Every endpoint runs inside `sumber._batas_waktu(jaga, metode)`: each statement under `max_statement_time`
   (`BATAS_DETIK` 30), and one 30 s budget per request that `cocok` spends query by query (`cocok._jatah`: before each

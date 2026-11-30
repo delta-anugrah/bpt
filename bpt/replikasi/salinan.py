@@ -60,15 +60,8 @@ def _tolak(alasan: str):
 
 
 def _link(dt: str) -> list[tuple[str, str]]:
-	"""(fieldname, target DocType) of the sent Link fields of `dt` that point at a replicated DocType. Company is
-	not replicated, so a link to it is never checked."""
-	meta = frappe.get_meta(dt)
-	hasil = []
-	for fn in skema.kolom(dt):
-		f = meta.get_field(fn)
-		if f and f.fieldtype == "Link" and f.options in skema.REPLIKA:
-			hasil.append((fn, f.options))
-	return hasil
+	"""The links `_cek_link` checks: `skema.tautan`, shared with the cloud's page builder."""
+	return skema.tautan(dt)
 
 
 def _ada(dt: str, nama: list[str]) -> list[str]:

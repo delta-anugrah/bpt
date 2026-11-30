@@ -19,13 +19,6 @@ by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rena
 `tools/e2e_salinan.sh` passed checks 1-12 on 2026-11-30 on a fresh pair, `cloud2.localhost` and `onprem2.localhost`
 (made with `tools/situs_dev.sh`; run it with `CLOUD=cloud2.localhost ONPREM=onprem2.localhost`).
 
-`log.isi_awal` is not one snapshot. On `cloud.localhost` a retest committed while the first `isi_awal` ran (three
-`TRN1793114288-*` test cylinders, 2026-10-27) got its log row before its cylinder's. A fresh copy then stops at
-`link:Retest Tabung.tabung` in that page, and every new copy of that cloud stops the same way.
-- Make `isi_awal` safe while writes come in: one consistent snapshot, or log each retest's cylinder with it, then a
-  `_check` that replays a retest committed between the two DocTypes.
-- Until then, run `isi_awal` on a real cloud only while nothing writes (no PC, no Retest Demo).
-
 Parked, low:
 
 - A Plant Floor save that clears `bpt_mor` while an SPBE gate row is linked shows a Frappe dialog.

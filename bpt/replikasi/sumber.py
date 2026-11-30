@@ -249,8 +249,59 @@ def _lipat(nama: str) -> str:
 	return nama.casefold().rstrip(" ")
 
 
+LENGKAPI_PUTARAN = 5  # link depth a page is closed over; today's deepest chain is Retest -> Tabung -> Plant Floor
+
+
+def _lengkapi(rekaman: dict) -> dict:
+	"""The page's rows plus the current rows of the replicated records they link to that the page does not carry,
+	in `REPLIKA` order (Abel 2026-11-30, two-site e2e). A page sends current rows, so an early log row can point at a
+	record whose first log row comes later: a retest `log.isi_awal` logged while its cylinder was being made (both
+	committed between isi_awal's Tabung LPG and Retest Tabung reads), or a Workstation moved to a newer BPT. The copy
+	checks every link after the page (`salinan._cek_link`) and stopped there for good. The rows added are current
+	state, come again with their own log rows, and a link to a record that no longer exists stays missing (the copy
+	still refuses it). Each name is read once and a returned row joins only when its stored name is new: MariaDB also
+	folds accents, which `_lipat` does not, so a link spelled "Café" for "Cafe" would otherwise add the row every round
+	and `periksa` refuses the page (`nama-ganda`, leak hunt 2026-11-30)."""
+	diminta: dict[str, set[str]] = {}
+	for _ in range(LENGKAPI_PUTARAN):
+		perlu: dict[str, set[str]] = {}
+		for dt, daftar in rekaman.items():
+			for fn, target in skema.tautan(dt):
+				perlu.setdefault(target, set()).update(r[fn] for r in daftar if r.get(fn))
+			for fieldname, dt_anak in skema.REPLIKA[dt].get("anak", {}).items():
+				for fn, target in skema.tautan(dt_anak):
+					perlu.setdefault(target, set()).update(
+						a[fn] for r in daftar for a in r.get(fieldname) or [] if a.get(fn)
+					)
+		baru = False
+		for target, nama in perlu.items():
+			sudah = {r["name"] for r in rekaman.get(target, [])}
+			minta = diminta.setdefault(target, set())
+			punya = {_lipat(n) for n in sudah} | minta
+			if kurang := sorted(n for n in nama if _lipat(n) not in punya):
+				minta.update(map(_lipat, kurang))
+				if ada := [r for r in skema.baca(target, kurang) if r["name"] not in sudah]:
+					rekaman.setdefault(target, []).extend(ada)
+					baru = True
+		if not baru:
+			break
+	return {dt: rekaman[dt] for dt in skema.REPLIKA if dt in rekaman}
+
+
 def _halaman(kursor: int, batas: int) -> tuple[dict, int]:
-	"""`halaman` plus the number of log rows the page covered (for the audit line)."""
+	"""`halaman` plus the number of log rows the page covered (for the audit line). `_lengkapi`'s rows come on top of
+	the `batas` log rows, and the copy refuses a page of more than `BATAS_HALAMAN` records (`periksa`,
+	`terlalu-banyak`; `muat_awal` asks 1000), so a page over it is built again from half the log rows, down to one."""
+	while True:
+		hasil, n = _halaman_satu(kursor, batas)
+		total = sum(map(len, hasil["rekaman"].values()))
+		if batas <= 1 or total <= BATAS_HALAMAN:
+			return hasil, n
+		# shrink in proportion to the overshoot (at least halve): one or two rebuilds, not ten
+		batas = max(1, min(batas // 2, batas * BATAS_HALAMAN // total))
+
+
+def _halaman_satu(kursor: int, batas: int) -> tuple[dict, int]:
 	baris = frappe.db.sql(
 		"select `ref_doctype`, `nama`, `jenis`, `nama_lama`, `urutan` from `tabLog Replikasi` "
 		"where `urutan` > %s order by `urutan` limit %s",
@@ -303,6 +354,7 @@ def _halaman(kursor: int, batas: int) -> tuple[dict, int]:
 		hapus += [
 			{"doctype": dt, "nama": nama[k][0]} for k in sorted(hilang - lewat, key=lambda k: nama[k][1])
 		]
+	rekaman = _lengkapi(rekaman)
 	hasil = {
 		"rekaman": rekaman,
 		"hapus": hapus,
@@ -1066,6 +1118,38 @@ def _check_halaman():
 			assert rt and rt[0]["jejak_proses"], f"{r} came without its Jejak Proses"
 			assert all(set(b) == set(kolom("Jejak Proses Tabung")) for b in rt[0]["jejak_proses"])
 			assert not kunci_terlarang(h), f"a forbidden key on the wire: {kunci_terlarang(h)}"
+			# the page carries what the retest links to, though no log row of this page names them (_lengkapi)
+			tb, pf = rt[0]["tabung"], rt[0]["plant_floor"]
+			assert tb in [d["name"] for d in h["rekaman"].get("Tabung LPG", [])], f"{r}'s cylinder {tb} not sent"
+			assert pf in [d["name"] for d in h["rekaman"].get("Plant Floor", [])], f"{r}'s BPT {pf} not sent"
+			lengkap = _lengkapi({"Retest Tabung": skema.baca("Retest Tabung", [r])})
+			assert list(lengkap) == [dt for dt in skema.REPLIKA if dt in lengkap], "_lengkapi broke REPLIKA order"
+			tb_pf = frappe.db.get_value("Tabung LPG", tb, "bpt_terakhir")
+			assert {d["name"] for d in lengkap["Plant Floor"]} == {pf, tb_pf} - {None}, lengkap.get("Plant Floor")
+			assert [d["name"] for d in lengkap["Tabung LPG"]] == [tb], "the cylinder sent more than once"
+			yatim = dict(skema.baca("Retest Tabung", [r])[0], tabung="CEK-TIDAK-ADA")
+			sisa = _lengkapi({"Retest Tabung": [yatim]}).get("Tabung LPG", [])
+			assert not sisa, f"a link to a missing record must stay missing, got {sisa}"
+			# a link spelled differently from the stored name but equal to MariaDB (an accent, here a case _lipat is
+			# made blind to): the cylinder joins once, never once per round (periksa's nama-ganda)
+			global _lipat
+			lama_lipat, _lipat = _lipat, lambda s: s
+			try:
+				beda = dict(skema.baca("Retest Tabung", [r])[0], tabung=tb.lower())
+				ejaan = _lengkapi({"Retest Tabung": [beda]}).get("Tabung LPG", [])
+			finally:
+				_lipat = lama_lipat
+			assert [d["name"] for d in ejaan] == [tb], f"the cylinder must come once, got {[d['name'] for d in ejaan]}"
+			# a page over BATAS_HALAMAN records after _lengkapi is rebuilt from fewer log rows (periksa's terlalu-banyak)
+			global BATAS_HALAMAN
+			lama_batas, BATAS_HALAMAN = BATAS_HALAMAN, 2
+			try:
+				kecil = halaman(k0, 1000)
+			finally:
+				BATAS_HALAMAN = lama_batas
+			n_kecil = sum(map(len, kecil["rekaman"].values()))
+			assert kecil["ada_lagi"] and kecil["urutan_terakhir"] < h["urutan_terakhir"], "the big page was not cut"
+			assert n_kecil <= 2 or kecil["urutan_terakhir"] == k0 + 1, (n_kecil, kecil["urutan_terakhir"], k0)
 
 			k = log.urutan_terakhir()
 			h = halaman(k, 10)
