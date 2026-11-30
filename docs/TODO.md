@@ -78,14 +78,3 @@ The repo text is English (CLAUDE.md, "The repo is English"), but most of our own
   / salinan), role names. Renaming those needs data migrations on the cloud and every on-prem copy, plus changes in
   agen-lokasi and spbe-gate.
 - Update CLAUDE.md, `.claude/rules/` and the skills in the same PR as each rename.
-
-## `akun._tertutup` can leak secrets to Error Log, leak hunt 2026-11-19
-
-`bpt/replikasi/akun.py` `_tertutup` runs `frappe.db.savepoint` and the rollback outside its `try`, and Frappe's
-`rate_limit` runs before it. If Redis or the database fails there, Frappe's error snapshot stores the frame locals and
-`form_dict`, which still hold the typed key and password (`pwd_*` dict keys are not masked). Affects every method
-under `_tertutup`, Kunci API's `simpan` included.
-
-- Move the savepoint and rollback inside the `try`, and pop the `pwd_*` values from `form_dict` before any call that
-  can fail.
-- Replay a failing Redis and database in `kunci_api._check` and `replikasi.akun._check`.
