@@ -39,7 +39,7 @@ FITUR = {
 	"spk_ubah": "Upload / batal SPK",
 	"spbe": "SPBE + stasiunnya",
 	"data_kendaraan": "Data Kendaraan",
-	"spbe_live": "SPBE Live (3D)",
+	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
 	"pengguna_bengkel": "Kelola akun operator sendiri",
 	"pengguna_pertamina": "Kelola akun Pertamina",
 }
@@ -358,7 +358,7 @@ KIRIM_TABUNG = tuple(t for t in DOCTYPE_FITUR["retest"] if t[0] == "Tabung LPG")
 # Page, Report and Desktop Icon -> the features that put a role on it (any one of them)
 HALAMAN_FITUR = {
 	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"},
-	"spbe-live": {"spbe_live"},
+	"spbe-live": {"spbe_live"}, "laporan-spbe": {"spbe_live"},  # its sample scale recap rides the same switch
 	"pengguna-bengkel": {"pengguna_bengkel"}, "pengguna-pertamina": {"pengguna_pertamina"},
 }  # fmt: skip
 LAPORAN_FITUR = {
@@ -935,7 +935,7 @@ _BEDA = {
 # SPBE Live (Abel 2026-11-30): its page for Pertamina, its MOR users and the SPBE roles (a page, no DocPerm: it reads
 # only the SPBE Plant Floors the user already reads), first in SPBE's sidebar; the SPBE icon for Pertamina's two too
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
-	_BEDA[_r] = [*_BEDA.get(_r, ()), "page:spbe-live"]
+	_BEDA[_r] = [*_BEDA.get(_r, ()), "page:spbe-live", "page:laporan-spbe"]
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r].append("icon:SPBE")
 

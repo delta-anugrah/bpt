@@ -29,7 +29,7 @@ on the diff.
   `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA`, and their sidebar is SPBE's. They get no Retest Tabung,
   Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten; since 2026-11-24 they hold the Data Kendaraan page, icon and
   the SPBE gate DocTypes' read (`data_kendaraan`), scoped to the gate rows linked to their own SPBE site (SPBE gate
-  data, below; Task 7), and since 2026-11-30 the SPBE Live page (`spbe_live`, first in SPBE's sidebar, a simulation, no DocPerm: the page lists only the SPBE Plant
+  data, below; Task 7), and since 2026-11-30 the SPBE Live page (`spbe_live`, first in SPBE's sidebar, Laporan SPBE second on the same switch (`laporan-spbe`, `bpt.spbe_laporan.data` in `METODE_FITUR`, sample figures), a simulation, no DocPerm: the page lists only the SPBE Plant
   Floors the user already reads, so the switch hides a screen and is no data switch; if the twin ever reads the stations, it
   goes through a scoped method behind `stasiun`, like `api.twin_snapshot`). Scope checks use `TERCAKUP` (all four owner and operator roles); BPT screens need a BPT role (`PERAN_BPT`:
   Pemilik BPT, BPT User, Pertamina, Pertamina MOR): `peran.boot`, `alokasi._lingkup`, `asisten._penanya`.
@@ -38,7 +38,7 @@ on the diff.
   `boot` drops Manufacturing and Stock, and BPT's for Pro owners and operators (Pertamina keeps BPT Live alone). Paket Max
   alone is no BPT's: `boot` drops BPT's icon, sidebar, BPT Live (`page_info`) and Beranda workspace for a user with no
   BPT role, and "spbe" for anyone with no SPBE role, except who holds Setelan Akses `spbe_live` (Pertamina and Pertamina MOR
-  by default), who keeps it with SPBE Live alone (2026-11-30: one SPBE icon, as BPT's sidebar is BPT Live alone for them;
+  by default), who keeps it with SPBE Live and Laporan SPBE only (2026-11-30: one SPBE icon, as BPT's sidebar is BPT Live alone for them;
   any role switched on keeps it too, as long as Frappe sends it the sidebar: it reads Plant Floor).
 - Scope is native User Permissions that only `peran` writes (`atur`, and `atur_mor` for a MOR, both through
   `_tulis`; `pengguna.sesudah` calls `atur` and `_tulis`, never writes a permission itself): Company, the company's
@@ -148,7 +148,7 @@ on the diff.
   edited permission, the tier, Pertamina, Alokasi, `_isi_kunci`, `_siapkan_perusahaan` and ERPNext's default
   warehouses. Then `_cek_spbe_contoh` (the seeded TPM, skipped with a note when unseeded: its owner reads both PTs and
   BPT screens SMD only, its Max operator its 8 stations and nothing of BPT's, Laporan and BPT Live refuse an SPBE, an
-  MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live alone), `_cek_spbe_kosong` (a Max operator whose site has no station
+  MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live and Laporan SPBE only), `_cek_spbe_kosong` (a Max operator whose site has no station
   yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime), `_cek_dua_pemilik`
   (an owner holding both owner roles: the union, one default each, Max while either PT is Max), all through the
   `_boot` helper (the boot lists as Desk builds them). Its throwaway records: `UJI_SPBE`, `UJI_PEMILIK`,

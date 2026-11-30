@@ -14,7 +14,7 @@ It is a separate app on a clean AutoERP (ERPNext), or on upstream ERPNext at Aut
 - **Packages:** per company, Pro (retests, cylinders, Laporan, Alokasi) or Max (also BPT Live, Asisten BPT, stations,
   downtime, stock and DOs); Pertamina has its own plan.
 - **Navigation:** its own icons on the app rail: BPT (BPT Live; the Max package and Pertamina), SPBE (SPBE Live, a simulated 3D twin of an
-  SPBE's filling floor behind a map of Indonesia; an SPBE's owner and operator, and Pertamina), Laporan (Dasbor Proses, Rekap Harian, Status
+  SPBE's filling floor behind a map of Indonesia, and Laporan SPBE, a daily scale recap from sample figures; an SPBE's owner and operator, and Pertamina), Laporan (Dasbor Proses, Rekap Harian, Status
   Stasiun) and Alokasi (Pertamina's daily allocation per BPT and each BPT's Surat Perintah Kerja, the signed SPK PDF),
   plus Data Kendaraan (SPBE Gate visits and vehicles per SPBE, live; Pertamina and Pertamina MOR).
 - **Replication** (`bpt/replikasi/`, off unless site config `bpt_mode` is set): the cloud side of a cloud/on-prem

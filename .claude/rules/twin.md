@@ -21,6 +21,8 @@ paths:
   - "bpt/public/js/spbe_live/**"
   - "bpt/public/js/spbe_live.bundle.js"
   - "bpt/bpt/page/spbe_live/**"
+  - "bpt/bpt/page/laporan_spbe/**"
+  - "bpt/spbe_laporan.py"
   - "tools/spbe_live_desk.mjs"
 ---
 
@@ -245,6 +247,14 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 - **Test hooks.** `bpt.spbe_live.twin` is the open twin; `_langkah(seconds)` runs the sim at once and `_uji()` says where the
   cylinders are (each fill operator's task and step, `tanpaSegel`: cylinders on the load lines not yet tapped, `stat.kosongLewat`,
   `stat.putarIsi`: the fill operators' total turning, `stat.tungguMaks`/`tungguLama`: their longest wait and waits over 8 s) and each truck's state, `parkir`/`pergi`/`datang`/`mundur` (`tools/spbe_live_desk.mjs`'s 30-minute soak).
+- **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`, second in SPBE's sidebar),
+  `bpt/spbe_laporan.py` (`hari`, `data`, `_check`). A daily recap of the PERTA PAS scales per SPBE from sample figures (DATA
+  CONTOH, nothing stored), fixed per SPBE and day (crc32 seed), in line with the twin's rates (empties under 4,95 kg 2-4 %,
+  short fills 3-6 %, leaks a few in a thousand, Sundays about 60 %); no ID, so totals and averages only. `data` is behind
+  Setelan Akses `spbe_live` like the twin (`peran.METODE_FITUR`, `akses.HALAMAN_FITUR`). A range the page can send is fixed, never refused (no
+  error dialog on a kept screen): reversed dates swapped, cut to 92 days and 5,000 rows (`BARIS_MAKS`, 600 SPBEs planned);
+  the SPBEs are the user's own readable SPBE Plant Floors, none without a Plant Floor read (Setelan Akses `spbe` off). Check: `bench --site bpt.localhost execute bpt.spbe_laporan._check`; browser:
+  `tools/spbe_live_desk.mjs`.
 
 ## Jesse's layout rules (the sites, stations and what is real are in CLAUDE.md)
 
