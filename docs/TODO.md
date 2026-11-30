@@ -10,6 +10,9 @@ by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rena
 (`frappe.rename_doc`), wipe that site's sample records and stations, then `TANPA_HAPUS=1 reseed-layout.sh`.
 
 - If a sample site is renamed again, add a rename step to `reseed-layout.sh` (or a patch) instead of a one-off script.
+- Demo droplet cleanup, once v0.0.49 has run a few days without trouble: delete `~/bpt/ganti_ujb.py` (the one-off),
+  the `.bak-v0.0.48` copies of `.env`, the compose file and the three reseed scripts, and the pre-deploy DB backup
+  `20261130_103029`. Keep the last three images (47, 48, 49).
 
 ## Setelan Akses follow-ups (v0.0.48, live on the demo since 2026-11-29), Abel 2026-11-28
 
