@@ -2,6 +2,22 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Housekeeping after v0.0.50, Abel 2026-11-30
+
+- Make the repository private again once GitHub billing is fixed. It was made public on 2026-11-29 only so the
+  v0.0.48 image could build (Actions refused the job: failed payment or spending limit). The likely cause was GHCR
+  storage (37 private image versions); cleaned to 5 on 2026-11-30.
+- On the next tag (v0.0.51), check `image.yml`'s run. Confirm "Remove old images (keep 5)" really deleted v0.0.46
+  (the repo has Admin on the package) and the layer cache made the build shorter than the usual 4-9 min.
+- Dev sites on the bench: delete `onprem.localhost` (`tools/situs_dev.sh hapus`, replaced by `onprem2`).
+  `cloud.localhost`'s change log is dirty from 2026-10-27; keep it for the gladi and the checks that name it, or move
+  those to `cloud2.localhost` and delete it.
+- Rerun `tools/e2e_salinan.sh` check 1 (`muat_awal`) on an empty copy with v0.0.50. On the branch only checks 2-12
+  and a read-only walk of the old log ran.
+- Optional: add `"Bash(tools/situs_dev.sh *)"` to `.claude/settings.json` `deny` (the developer's call; Claude does
+  not edit its own permissions).
+- Optional: rotate the bench's MariaDB root password (it was pasted in a chat on 2026-11-29; local only, 127.0.0.1).
+
 ## Renaming a sample site needs a hand step, Abel 2026-11-30
 
 v0.0.49 renamed PT Patra Trading Ujung Berung to BPT Petras Ujung Berung. No patch renames an existing site, and
