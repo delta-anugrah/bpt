@@ -2,16 +2,14 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## UJB renamed on sites seeded before PR #80, Abel 2026-11-29
+## Renaming a sample site needs a hand step, Abel 2026-11-30
 
-PR #80 renames PT Patra Trading Ujung Berung to BPT Petras Ujung Berung (14 stations, registered Alokasi row PT
-PATRA TRADING UJUNG BERUNG). No patch renames an existing site, and `reseed-layout.sh` keeps Plant Floors, so on the
-demo and the Docker stack a plain reseed would add a second UJB beside the old one (two pins, the old Alokasi row).
+v0.0.49 renamed PT Patra Trading Ujung Berung to BPT Petras Ujung Berung. No patch renames an existing site, and
+`reseed-layout.sh` keeps Plant Floors, so a plain reseed would have added a second site beside the old one. It was done
+by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rename the Company and Plant Floor
+(`frappe.rename_doc`), wipe that site's sample records and stations, then `TANPA_HAPUS=1 reseed-layout.sh`.
 
-- Before the next demo deploy: rename the Company and Plant Floor (`frappe.rename_doc`), wipe UJB's sample records
-  and stations, then seed. Done this way on bpt.localhost on 2026-11-29 (with the 8 base BPTs reseeded the same night:
-  `setup._check_seed` passes, 35 sites on their layouts). Consider a patch or a `reseed-layout.sh` step instead of a
-  hand run.
+- If a sample site is renamed again, add a rename step to `reseed-layout.sh` (or a patch) instead of a one-off script.
 
 ## Setelan Akses follow-ups (v0.0.48, live on the demo since 2026-11-29), Abel 2026-11-28
 
