@@ -1,0 +1,36 @@
+{
+ "app": "bpt",
+ "creation": "2026-11-30 23:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon": "chart-line",
+ "icon_type": "Link",
+ "idx": 2,
+ "label": "Laporan SPBE",
+ "link_to": "Laporan SPBE",
+ "link_type": "Workspace Sidebar",
+ "modified": "2026-11-30 23:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "Laporan SPBE",
+ "owner": "Administrator",
+ "restrict_removal": 1,
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Pertamina"
+  },
+  {
+   "role": "Pertamina MOR"
+  },
+  {
+   "role": "Pemilik SPBE"
+  },
+  {
+   "role": "SPBE User"
+  }
+ ],
+ "standard": 1
+}

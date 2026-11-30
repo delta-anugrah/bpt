@@ -139,6 +139,7 @@ bench --site bpt.localhost execute bpt.spbe_demo._check   # SPBE Demo: a bad cod
 bench --site bpt.localhost execute bpt.spbe._check         # SPBE door's tables against the contract's section 4 and the DocTypes (seq Long Int, spbe indexed), kirim POST only; no writes
 bench --site bpt.localhost execute bpt.spbe._check_kirim   # spbe.kirim: newest (updated_at, seq) wins, retired jenis (awak, transaksi, bongkar, qc: `sudah`, nothing stored, even with odd data), `driver_name` (text rules, 100 characters), another SPBE's id, value codes, seq 2^53 - 1 stored exactly, waktu-depan/tunda (tunda also over a later permanent code), the daily cap, refused in tunggal, sibuk, envelope; rolled back
 bench --site bpt.localhost execute bpt.spbe._check_data    # Data Kendaraan's spbe.data per role: Pertamina every SPBE, mor3 MOR 3 only (another MOR's SPBE: empty lists), an owner refused, `&` returned as stored, rows with deleted_at left out; rolled back
+bench --site bpt.localhost execute bpt.spbe_laporan._check  # Laporan SPBE's sample scale recap: the same figures on every call, another day differs, sums add up, the twin's scale ranges, Sundays lighter, reversed dates swapped, a long range cut, one row per day and SPBE, per role (TPM's operator and SMD's owner TPM only, mor3 MOR 3, a BPT-only owner refused); no writes
 bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI1', 'mor': 'MOR 1'}"  # sample SPBE visits in tunggal for node tools/kendaraan_desk.mjs ('perbarui': 1 completes the newest); dev *.localhost sites only; commits, rows stay
 bench --site bpt.localhost execute bpt.spbe.isi_demo --kwargs "{'kode': 'SPBE-UJI3', 'mor': 'MOR 3'}"  # full demo SPBE data (the five jenis the cloud keeps: companies, vehicles, documents, visits with a driver's name, overrides); 'aksi': 'masuk' / 'keluar' for one truck in / out; same guards as isi_uji
 bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's methods on a faked cloud: guards, a registered or typed PT (case/space fold), a half-made bengkel rolled back, one owner (typed password, double click), reset, PCs (Tambah PC row Menunggu aktivasi, no code or hash in `daftar`, an activated PC, a hand-disabled PC stays off), package, Nonaktif and its back doors (no commit mid-way, only what it switched off comes back, sign-in refused), no secret in a log; rolled back, needs seed_demo (a real sumber site only if it opted in, `perangkat._boleh_cek`, `cek_gerbang_boleh`)
@@ -262,7 +263,7 @@ so use `python3.14`).
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
-    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, SPBE, Laporan, Alokasi and Data Kendaraan; SPBE's sidebar is SPBE Live alone and BPT's sidebar is
+    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, SPBE, Laporan, Laporan SPBE, Alokasi and Data Kendaraan; SPBE's sidebar is SPBE Live alone and BPT's sidebar is
     BPT Live alone (`peran.boot` keeps only that link; no Beranda, workspace roles); the records are in Laporan's Data
     section.
   - Station and BPT setup stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
@@ -524,7 +525,11 @@ so use `python3.14`).
   - SPBE Live (Abel 2026-11-30): page `spbe-live`, first in SPBE's sidebar (one SPBE icon, like BPT's: the icon opens it;
     Pertamina and Pertamina MOR get the SPBE icon with SPBE Live alone, `peran.boot`), a simulated SPBE twin behind the map
     of Indonesia (BPT Live's `peta.js`, `jenis` SPBE, no figures), by Setelan Akses `spbe_live` (Pertamina's three, the SPBE
-    roles): `.claude/rules/twin.md`, SPBE Live; test `node tools/spbe_live_desk.mjs`.
+    roles): `.claude/rules/twin.md`, SPBE Live; test `node tools/spbe_live_desk.mjs`. Laporan SPBE (Abel 2026-11-30): its own
+    desktop icon and sidebar (`desktop_icon/laporan_spbe.json`, idx 2 beside Laporan; SPBE Live hides every sidebar), page
+    `laporan-spbe` (`bpt/spbe_laporan.py`, same switch `spbe_live`, `akses.IKON_FITUR`): a daily PERTA PAS scale recap per SPBE from made-up figures, fixed per
+    SPBE and day, nothing stored (DATA CONTOH); `twin.md`, Laporan SPBE. Desk's home groups the tiles under BPT / SPBE / Lainnya
+    for a user with both (`brand.md`).
   - Data Kendaraan (Phase 4 Task 3): icon `desktop_icon/data_kendaraan.json`, idx 9 (after SPBE 1, Pengguna 4 and the ERPNext tiles; labelled like its sidebar: Frappe hid it as "Vehicle Data", patch `ikon_data_kendaraan`, Abel 2026-11-16; it replaces the old greyed "Segera Hadir" placeholder `vehicle_data.json`), page `data-kendaraan` (System Manager, Pertamina, Pertamina MOR, and since 2026-11-24 Pemilik SPBE and SPBE User for their own SPBE by Setelan Akses `data_kendaraan`; `spbe.data`, live per SPBE): `.claude/rules/replikasi.md`, Data Kendaraan page; test `node tools/kendaraan_desk.mjs`.
   - Workspace `bpt` and 3 number cards.
   - Keep those folders JSON-only; migrate parses every file in them. Editing that JSON by hand:

@@ -25,13 +25,13 @@ List) but out of reach, for everyone including Administrator. To make something 
 - `_sembunyikan_ikon` gives every non-bpt Desktop Icon `roles` = System Manager (server-side for non-admins) and
   `hidden` = 1 (Administrator), except `IKON`. Desktop, in order (`idx` in bpt's own `desktop_icon/*.json`, then
   `setup.URUTAN`): BPT 0 (Max beside a BPT role, and Pertamina), SPBE 1 (Pemilik SPBE, SPBE User; since 2026-11-30 also
-  Pertamina and Pertamina MOR, whose SPBE sidebar holds the page `spbe-live` alone: Setelan Akses `spbe` or `spbe_live`), Laporan 2 and
+  Pertamina and Pertamina MOR, whose SPBE sidebar holds the page `spbe-live` alone: Setelan Akses `spbe` or `spbe_live`), Laporan 2 and Laporan SPBE 2 (bpt's own, sorted after Laporan: the page `laporan-spbe` in its own sidebar, module Manufacturing like SPBE's, for Pertamina, Pertamina MOR and the SPBE roles by Setelan Akses `spbe_live`; SPBE Live hides every sidebar, Abel 2026-11-30) and
   Alokasi 3 (BPT owners, operators and Pertamina), Pengguna 4, Manufacturing 5 and Stock 6 (shown as Stasiun and
   Persediaan; Paket Max only), System 7, Users 8 (CLAUDE.md, Packages), and Data Kendaraan 9 (bpt's own: the Data
   Kendaraan sidebar with the page `data-kendaraan` and the list of the SPBE gate DocType "SPBE"; Pertamina, Pertamina
   MOR and System Manager, plus an SPBE's owner and operator by Setelan Akses `data_kendaraan` (their own SPBE's rows,
   `peran.md`), never a BPT's owner or operator; CLAUDE.md, Navigation), and Developer 10 (bpt's own, System
-  Manager only: our team's tools by mode, below). Their sidebars (BPT, SPBE, Laporan,
+  Manager only: our team's tools by mode, below). Their sidebars (BPT, SPBE, Laporan, Laporan SPBE,
   Alokasi, Pengguna, Data Kendaraan, Developer, Manufacturing, Stock, System, Users) are in `blokir.SIDEBAR_TETAP`.
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,
   DO, stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.

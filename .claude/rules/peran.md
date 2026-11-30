@@ -29,7 +29,7 @@ on the diff.
   `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA`, and their sidebar is SPBE's. They get no Retest Tabung,
   Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten; since 2026-11-24 they hold the Data Kendaraan page, icon and
   the SPBE gate DocTypes' read (`data_kendaraan`), scoped to the gate rows linked to their own SPBE site (SPBE gate
-  data, below; Task 7), and since 2026-11-30 the SPBE Live page (`spbe_live`, first in SPBE's sidebar, a simulation, no DocPerm: the page lists only the SPBE Plant
+  data, below; Task 7), and since 2026-11-30 the SPBE Live page (`spbe_live`, first in SPBE's sidebar; Laporan SPBE on the same switch: its own icon and sidebar `laporan-spbe`, `bpt.spbe_laporan.data` in `METODE_FITUR`, sample figures; a simulation, no DocPerm: the page lists only the SPBE Plant
   Floors the user already reads, so the switch hides a screen and is no data switch; if the twin ever reads the stations, it
   goes through a scoped method behind `stasiun`, like `api.twin_snapshot`). Scope checks use `TERCAKUP` (all four owner and operator roles); BPT screens need a BPT role (`PERAN_BPT`:
   Pemilik BPT, BPT User, Pertamina, Pertamina MOR): `peran.boot`, `alokasi._lingkup`, `asisten._penanya`.

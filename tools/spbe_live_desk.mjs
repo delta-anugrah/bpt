@@ -5,7 +5,9 @@
 //     SPBE"), ?plant_floor= opens the twin with the SPBE's name; 30 simulated minutes (`_langkah`) keep cylinders flowing to the trucks (no deadlock: the loaded count grows every 5 minutes) and the
 //     KPI cards and the scale panel show figures.
 //   Operator TPM (SPBE User): the SPBE icon with SPBE Live first; the map, then its own SPBE only (no picker with one SPBE).
-//   Pemilik MBD (a BPT-only owner): no SPBE icon, /desk/spbe-live shows "not found".
+//   Laporan SPBE (/desk/laporan-spbe, sample figures): DATA CONTOH, rows per day (the operator: TPM's only), sums that
+//     add up, a chart; as Pertamina and Operator TPM.
+//   Pemilik MBD (a BPT-only owner): no SPBE icon, /desk/spbe-live shows "not found", no Laporan SPBE and its data is a 403.
 // Fails on any dialog, JS error or HTTP 4xx/5xx (but the owner's). Stills to out/spbe_live_*.jpg. Last line
 // `spbe_live_desk: lulus`.
 import {chromium} from 'playwright-core';
@@ -54,6 +56,34 @@ const sidebar = page => page.evaluate(() => (frappe.boot.workspace_sidebar_item?
 const peta = page => page.waitForFunction(() => [...document.querySelectorAll('.spbe-live-host')].some(h => /Pengawasan SPBE/.test(h.shadowRoot?.querySelector('.net')?.textContent || '')), null, {timeout: 30000});
 const keTwin = async page => { await page.goto(`http://${SITE}:8001/desk/spbe-live?plant_floor=${encodeURIComponent('PT Tampomas Elpiji')}`); await page.waitForFunction(() => window.frappe?.boot); await page.evaluate(JAGA); };
 const twin = page => page.waitForFunction(() => document.querySelector('.spbe-live-host')?.shadowRoot?.querySelector('.kpi b'), null, {timeout: 30000});
+// Laporan SPBE (sample scale recap): DATA CONTOH shown, a row per day for TPM, sums that add up, a chart
+async function laporan(user, siapa, hanyaTpm) {
+  const page = await open(user, '/desk/laporan-spbe');
+  // its own desktop icon and sidebar (Abel 2026-11-30, like Laporan for the BPTs): SPBE Live hides every sidebar
+  const ik = await page.evaluate(() => ({ikon: (frappe.boot.desktop_icons || []).some(i => i.label === 'Laporan SPBE' && !i.hidden),
+    sb: (frappe.boot.workspace_sidebar_item?.['laporan spbe']?.items || []).map(i => i.link_to)}));
+  check(ik.ikon && JSON.stringify(ik.sb) === '["laporan-spbe"]', `${siapa}: Laporan SPBE icon/sidebar: ${JSON.stringify(ik)}`);
+  await page.waitForFunction(() => document.querySelectorAll('.laporan-spbe tbody tr').length, null, {timeout: 30000});
+  const t = await page.evaluate(() => ({teks: document.querySelector('.laporan-spbe').innerText, sel: [...document.querySelectorAll('.laporan-spbe tbody tr')].map(r => [...r.cells].map(c => c.innerText)), svg: !!document.querySelector('.ls-grafik svg')}));
+  check(/DATA CONTOH/.test(t.teks), `${siapa}: Laporan SPBE without DATA CONTOH`);
+  check(t.sel.length >= 7 && t.sel[hanyaTpm ? 'every' : 'some'](c => c[1] === 'PT Tampomas Elpiji'), `${siapa}: Laporan SPBE rows: ${t.sel.length} ${JSON.stringify(t.sel[0])}`);
+  const n = s => +s.replace(/\./g, '');
+  check(t.sel.every(c => n(c[2]) === n(c[3]) + n(c[4]) && n(c[7]) === n(c[4]) - n(c[6])), `${siapa}: Laporan SPBE sums: ${JSON.stringify(t.sel[0])}`);
+  check(t.svg, `${siapa}: Laporan SPBE has no chart`);
+  await page.waitForTimeout(2000);  // frappe-charts draws its lines up from zero
+  await page.screenshot({path: OUT + `laporan_spbe_${siapa.split(' ')[0].toLowerCase()}.jpg`, type: 'jpeg', quality: 85});
+  await tutup(page, siapa + ' (Laporan SPBE)');
+}
+// Desk's home grouped BPT / SPBE / Lainnya (brand.bundle.js) when the user has both; the headings and their tiles
+const beranda = async (page, siapa, harap) => {
+  await page.goto(`http://${SITE}:8001/desk`);
+  await page.waitForSelector('.desktop-icon', {timeout: 30000});
+  await page.waitForTimeout(1000);
+  const seksi = await page.evaluate(() => [...document.querySelectorAll('.bpt-seksi-beranda')].map(h => [h.textContent,
+    [...h.nextElementSibling.querySelectorAll(':scope > .desktop-icon')].map(t => t.dataset.id)]));
+  check(JSON.stringify(seksi) === JSON.stringify(harap), `${siapa}: home sections ${JSON.stringify(seksi)}`);
+  await page.screenshot({path: OUT + `beranda_${siapa.split(' ')[0].toLowerCase()}.jpg`, type: 'jpeg', quality: 85});
+};
 const akar = (page, q) => page.evaluate(q => [...document.querySelector('.spbe-live-host').shadowRoot.querySelectorAll(q)].map(e => e.textContent), q);
 
 try {
@@ -87,7 +117,9 @@ try {
   check(kpi.length === 4 && +kpi[3].replace(/\./g, '') > 0, 'KPIs: ' + kpi);
   check(skala.some(t => /kg$/.test(t)), 'scale panel shows no reading: ' + skala);
   await page.screenshot({path: OUT + 'spbe_live_pertamina.jpg', type: 'jpeg', quality: 85});
+  await beranda(page, 'Pertamina', [['BPT', ['BPT', 'Laporan', 'Alokasi']], ['SPBE', ['SPBE', 'Laporan SPBE', 'Data Kendaraan']]]);
   await tutup(page, 'Pertamina');
+  await laporan('pertamina@contoh.test', 'Pertamina', false);
 
   // the sample SPBE's operator
   page = await open('operator@tampomas.test', '/desk/spbe-live');
@@ -100,14 +132,24 @@ try {
   check(!(await akar(page, 'select')).length, 'Operator TPM sees an SPBE picker');
   await page.screenshot({path: OUT + 'spbe_live_operator.jpg', type: 'jpeg', quality: 85});
   await tutup(page, 'Operator TPM');
+  await laporan('operator@tampomas.test', 'Operator TPM', true);
 
   // a BPT-only owner: no icon, the page is not found
   page = await open('pemilik@mebidangro.test', '/desk', {izin4xx: true});
   check(!(await ikon(page)), 'the BPT owner has the SPBE icon');
+  await beranda(page, 'Pemilik MBD', []);
   await page.goto(`http://${SITE}:8001/desk/spbe-live`);
   await page.waitForTimeout(3000);
   const teks = await page.evaluate(() => document.querySelector('.page-container:not([style*="display: none"]) .page-content, .page-container:not([style*="display: none"])')?.innerText || '');
   check(/not found|tidak ditemukan|tidak bisa menemukan/i.test(teks) && !(await page.$('.spbe-live-host')), 'the BPT owner opened SPBE Live: ' + teks.slice(0, 120));
+  await page.goto(`http://${SITE}:8001/desk/laporan-spbe`);
+  await page.waitForTimeout(3000);
+  check(!(await page.$('.laporan-spbe tbody tr')), 'the BPT owner opened Laporan SPBE');
+  check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Laporan SPBE' && !i.hidden))), 'the BPT owner has the Laporan SPBE icon');
+  // its sidebar is module Manufacturing (any Plant Floor reader): akses.pangkas drops it with `spbe_live` off
+  check(!(await page.evaluate(() => 'laporan spbe' in (frappe.boot.workspace_sidebar_item || {}))), 'the BPT owner got the Laporan SPBE sidebar');
+  const api = await page.evaluate(() => fetch('/api/method/bpt.spbe_laporan.data', {headers: {'X-Frappe-CSRF-Token': frappe.csrf_token}}).then(r => r.status));
+  check(api === 403, 'the BPT owner read bpt.spbe_laporan.data: HTTP ' + api);
   await tutup(page, 'Pemilik MBD');
 } finally {
   await browser.close();

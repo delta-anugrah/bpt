@@ -49,6 +49,30 @@ frappe.utils.get_desktop_icon = function (label, variant) {
 	return get_desktop_icon.call(this, label, variant);
 };
 
+// Desk's home grouped under headings, BPT then SPBE then Lainnya (Abel 2026-11-30: with both, users mixed them up), only
+// when the user has tiles in both BPT and SPBE: an owner or operator of one sees the plain grid. Frappe draws one grid
+// (`.icons`, one page: DesktopPage.prepare); its tiles (data-id = the icon's label) move into one grid per group. Not in
+// Edit Layout, which works on that one grid.
+const SEKSI_BERANDA = [
+	["BPT", ["BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"]],
+	["SPBE", ["SPBE", "Laporan SPBE", "Data Kendaraan"]],
+];
+$(document).on("desktop_screen", (e, { desktop }) => {
+	if (desktop?.edit_mode) return;
+	const grid = desktop?.wrapper?.find(".icons").first();
+	if (!grid?.length) return;
+	const tiles = grid.children(".desktop-icon").toArray();
+	const kelompok = SEKSI_BERANDA.map(([nama, label]) => [nama, tiles.filter((t) => label.includes(t.dataset.id))]);
+	if (kelompok.some(([, t]) => !t.length)) return;
+	kelompok.push(["Lainnya", tiles.filter((t) => !kelompok.some(([, k]) => k.includes(t)))]);
+	for (const [nama, t] of kelompok) {
+		if (!t.length) continue;
+		$('<div class="bpt-seksi-beranda"></div>').text(nama).insertBefore(grid);
+		grid.clone().empty().addClass("bpt-seksi-grid").css("display", "grid").append(t).insertBefore(grid);
+	}
+	grid.remove();
+});
+
 // A Tree view (Gudang) or a page picks the first sidebar that lists it, so Stock → Gudang jumped to the BPT sidebar.
 // Keep the current sidebar when it lists the route too, as Frappe already does for lists and forms.
 const set_sidebar_for_page = frappe.ui.Sidebar.prototype.set_sidebar_for_page;
