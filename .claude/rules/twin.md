@@ -199,7 +199,7 @@ directly (no standalone, no port, not under the generated-file hook). It opens o
 carry names and counts only), always, even with one SPBE (Abel 2026-11-30); a pin dives into that SPBE's twin, a Kembali
 card goes back up (twin to map, MOR to Indonesia, then the previous Desk page), `?plant_floor=` opens a twin directly, and
 a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
-The camera starts at the front, from the road, so the name board reads; a "Stasiun" list on the left (each station with a
+The camera starts at the front, from the road (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
 live figure) flies to a station like its label; it and the scale panel fold to their heading (the viewer's choice kept in
 browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 
@@ -228,20 +228,22 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   load truck drive out forward, turn onto the road and away (the unload truck west, the load truck east); the next one comes
   along a far lane, passes its dock and backs in (`rute`, `jalankan`; 15 m/s on the road, 2,4 backing in). Meanwhile nothing is unloaded or loaded (the load
   lines wait at their end).
-- **Flow rules** (each one fixed a stall or a wrong number the soak found; a fill takes 9-12 s). The chain runs at 0,5 m/s.
+- **Flow rules** (each one fixed a stall or a wrong number the soak found; a fill takes 6-8 s). The chain runs at 0,5 m/s.
   Each fill operator carries every cylinder by hand (Abel 2026-11-30: nothing flies) and stays in front of its own two fillers
-  (`zona`), never chasing a cylinder further off: a full one off its scale first, then at the chain it swaps it for an empty
-  within reach (0,45 m) or sets it in the gap in front of it, else steps along its own stretch to the nearest empty; at a free
-  scale it waits at the chain and takes the nearest empty passing within reach. Every walker turns toward where it goes, then
+  (`zona`), never chasing a cylinder further off: a full one off its scale first, then at a fixed spot on the chain in front of
+  its filler (never a moving target) it swaps it for the nearest empty within reach (0,45 m) or sets it into a gap of at least
+  0,3 m; stuck there 4 s, it moves to its other filler's spot. At a free scale it waits at the chain and takes the nearest
+  empty passing within reach. Every walker turns toward where it goes, then
   walks forward (`jalanKe`); the last 0,3 m is a step without turning (turning toward a spot centimetres away spun the body:
   the glitch). Empties join the loop only while it holds fewer than 62 % of its capacity and at most 3 per filler; one nobody
-  took stops in front of the last filler (`S_TAHAN`) and the chain queues behind it, so no empty goes on past the leak test
+  took stops just past the last filler (`S_TAHAN`, its x + 0,35 m) and the chain queues behind it, so no empty goes on past the leak test
   and the seal crew (they looked like missed seals). An underfilled one from Timbang Isi goes back with its seal taken off.
   Throughput about 39 a minute.
 - **No identification.** The scale panel shows each of the four scales' last reading and the averages (kosong, isi, gas),
   never a before/after pair per cylinder: without an ID a real system can pair them only in aggregate.
 - **Test hooks.** `bpt.spbe_live.twin` is the open twin; `_langkah(seconds)` runs the sim at once and `_uji()` says where the
-  cylinders are (each fill operator's task and step, `stat.kosongLewat`, `stat.putarIsi`: the fill operators' total turning) and each truck's state, `parkir`/`pergi`/`datang`/`mundur` (`tools/spbe_live_desk.mjs`'s 30-minute soak).
+  cylinders are (each fill operator's task and step, `tanpaSegel`: cylinders on the load lines not yet tapped, `stat.kosongLewat`,
+  `stat.putarIsi`: the fill operators' total turning, `stat.tungguMaks`/`tungguLama`: their longest wait and waits over 8 s) and each truck's state, `parkir`/`pergi`/`datang`/`mundur` (`tools/spbe_live_desk.mjs`'s 30-minute soak).
 
 ## Jesse's layout rules (the sites, stations and what is real are in CLAUDE.md)
 
