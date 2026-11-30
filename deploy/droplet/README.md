@@ -196,7 +196,7 @@ and the bundle Desk links, with a signed-in `sid` cookie (yours from the browser
 When the
 release changed a BPT's station layout, move the sample data next (Move sample data to new layouts, above).
 
-Last, remove old bpt images, keeping the newest three (each is about 3.6 GB; 14 old ones filled the disk to 89 %,
+Last, remove old local bpt images on the droplet, keeping the newest three (each is about 3.6 GB; 14 old ones filled the disk to 89 %,
 2026-11-18, despite the weekly prune in `docs/deploy-prep.md`; why it did not catch them is not checked yet). Only `ghcr.io/delta-anugrah/bpt` tags, never another image, never `docker system prune` (the droplet
 also runs AutoERP and the autograde demo). List them newest first, keep the running one (`BPT_IMAGE`) and the two
 before it, and remove the rest by tag:
@@ -209,7 +209,8 @@ df -h /
 
 GHCR keeps only the newest five tags too: `image.yml`'s last step removes older ones after each push (Abel
 2026-11-30: 37 private tags of ~3.6 GB had piled up and storage is billed). A rollback below those five rebuilds
-the old tag. The step needs the repository's Admin role on the package (GHCR, package bpt, Manage Actions access); without it the
+the old tag: re-run that tag's workflow run in GitHub Actions (pushing the tag again does nothing); the rebuilt tag
+counts as the newest, so the step then drops the oldest of the five. The step needs the repository's Admin role on the package (GHCR, package bpt, Manage Actions access); without it the
 step fails without failing the release, and old tags are removed by hand (`gh api -X DELETE
 /orgs/delta-anugrah/packages/container/bpt/versions/<id>`, a token with `delete:packages`).
 

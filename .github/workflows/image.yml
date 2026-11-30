@@ -1,4 +1,5 @@
-# A version tag builds the bpt image, checks it and pushes it to GHCR. Nothing else: the droplet pulls the tag by hand
+# A version tag builds the bpt image, checks it, pushes it to GHCR and removes old tags (keeps 5). Nothing else: the
+# droplet pulls the tag by hand
 # (deploy/droplet/README.md), so no server key is stored here. Never a `latest` tag: what runs is always an exact tag.
 name: Build bpt image
 

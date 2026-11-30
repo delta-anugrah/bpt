@@ -467,7 +467,8 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
 - **Release like autoerp does**: its `.github/workflows/deploy.yml` (a `v*.*.*` tag builds the image and pushes it to
   ghcr, then over SSH backs up, swaps the tag in `.env`, migrates, and rolls back if unhealthy) and
   `deploy/Containerfile`. bpt's own: `deploy/Containerfile` and `.github/workflows/image.yml` build, check
-  (`deploy/check_image.sh`) and push only, with no deploy step; the droplet side is `deploy/droplet/README.md`.
+  (`deploy/check_image.sh`), push and prune old GHCR tags (keep 5), with no deploy step; the droplet side is
+  `deploy/droplet/README.md`.
   Only the first setup (site, Indonesian wizard, `install-app bpt`, seed) is done once, by
   hand, inside the container.
 - **Never build the image on the droplet**: a Frappe asset build can exhaust its RAM and take production down. Build
@@ -481,3 +482,6 @@ Proposed home of the client demo, next to the sawit apps, which must keep runnin
   while sat near its 400m cap and was killed by the bulk inserts (laptop, 2026-11-18). The web loses the database for
   a few seconds; the script removes `configurator` itself and checks that scheduler and queue run again.
 - The droplet's GHCR login is the account `supportusahaai`; it needs read access to the bpt repo to pull its image.
+- GHCR keeps the newest five bpt tags (`image.yml`'s last step, `continue-on-error`; 37 tags of ~3.6 GB had piled
+  up, 2026-11-30). A rollback below those five means rebuilding the old tag; the step needs Admin on the package
+  (`deploy/droplet/README.md`, New version).
