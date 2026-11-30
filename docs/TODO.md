@@ -28,9 +28,10 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   check in that run's log whether the cache was read at all.
 - Dev sites on the bench: `onprem.localhost` is deleted (2026-11-30). `cloud.localhost`'s change log is dirty from
   2026-10-27; keep it for the gladi and the checks that name it, or move those to `cloud2.localhost` and delete it.
-- Rerun `tools/e2e_salinan.sh` check 1 (`muat_awal`) on an empty copy with v0.0.50. On the branch only checks 2-12
-  and a read-only walk of the old log ran. The developer empties `onprem2.localhost` first (`tools/situs_dev.sh`,
-  MariaDB root password), then Claude runs it.
+- Done 2026-12-01: `tools/e2e_salinan.sh` checks 1-12 passed on a fresh `onprem2.localhost` against `cloud2.localhost`
+  (main 5a2137e; check 1's `muat_awal` loaded to cursor 83641). A fresh copy beside a cloud that already holds SPKs
+  needs its `SPK-<YYYY>-` counter moved past the cloud's (`docs/deploy-prep.md`, hand-over step 1), else check 12
+  fails on `tolak`; here `tabSeries` was set by hand to 2. Optional: let `e2e_salinan.sh siapkan` do it.
 - Optional: add `"Bash(tools/situs_dev.sh *)"` to `.claude/settings.json` `deny` (the developer's call; Claude does
   not edit its own permissions).
 - Optional: rotate the bench's MariaDB root password (it was pasted in a chat on 2026-11-29; local only, 127.0.0.1).
