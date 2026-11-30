@@ -13,7 +13,8 @@ by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rena
 
 ## Setelan Akses follow-ups (v0.0.48, live on the demo since 2026-11-29), Abel 2026-11-28
 
-- Run `tools/e2e_salinan.sh` (two-site); not run since Setelan Akses.
+`tools/e2e_salinan.sh` passed checks 1-12 on 2026-11-30 on a fresh pair, `cloud2.localhost` and `onprem2.localhost`
+(made with `tools/situs_dev.sh`; run it with `CLOUD=cloud2.localhost ONPREM=onprem2.localhost`).
 
 Parked, low:
 

@@ -229,7 +229,7 @@ The rule: **what is not listed is not sent**. The `REPLIKA` table is the single 
   - merges rows that point to the same document, then fetches the document's current state (columns from
     `REPLIKA`);
   - documents that no longer exist are sent as `hapus`, and `ganti_nama` carries the old and the new name;
-  - `batas` defaults to 500, maximum 1000;
+  - `batas` (log rows) defaults to 500, maximum 1000; the page also carries the current rows its rows link to (`_lengkapi`, 2026-11-30), and a page over 1000 records is built again from fewer log rows;
   - the response holds `versi`, `waktu_server`, `rekaman`, `hapus`, `ganti_nama`, `urutan_terakhir`, `tanda`, and
     `ada_lagi`, and is gzipped;
   - `tanda` is the fingerprint of the log row at `urutan_terakhir`: `<name>:<creation down to the microsecond>` (`log.tanda`).

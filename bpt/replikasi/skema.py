@@ -211,6 +211,19 @@ def kolom(doctype: str) -> tuple[str, ...]:
 	return STANDAR + tuple(spek["field"])
 
 
+def tautan(doctype: str) -> list[tuple[str, str]]:
+	"""(fieldname, target DocType) of the sent Link fields of `doctype` that point at a replicated DocType: the links
+	the copy checks after a page (`salinan._cek_link`) and the cloud closes a page over (`sumber._lengkapi`). Company
+	is not replicated, so a link to it is never one."""
+	meta = frappe.get_meta(doctype)
+	hasil = []
+	for fn in kolom(doctype):
+		f = meta.get_field(fn)
+		if f and f.fieldtype == "Link" and f.options in REPLIKA:
+			hasil.append((fn, f.options))
+	return hasil
+
+
 def _pilih(doctype: str, where: str) -> str:
 	# Column names come only from the REPLIKA/ANAK tables (backticked); values always go through %s.
 	return f"select {', '.join(f'`{k}`' for k in kolom(doctype))} from `tab{doctype}` where {where}"
