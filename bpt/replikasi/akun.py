@@ -800,20 +800,43 @@ def _tertutup(aksi: str):
 	Sentry the raw one) and Frappe's error snapshot the locals, so nothing here calls it: the error is cut to its class
 	name, written to bpt.akun.log, and the client gets a 417 with a generic text. Our own refusals pass untouched; the
 	method's writes are undone (savepoint). The password arguments are also named `pwd_*`, which Frappe's log sanitizer
-	masks wherever a form dict is logged anyway."""
+	masks wherever a form dict is logged anyway.
+
+	Everything that can fail runs inside the `try` (leak hunt 2026-11-19): the savepoint, the method, and a decorator
+	under this one (Kunci API's `rate_limit`, which reads Redis). The `pwd_*` values leave `form_dict` first (Frappe
+	already passed them as arguments), and the arguments are dropped before the generic error, so neither a failing
+	Redis nor a failing database leaves a password in a frame or form that Frappe's error snapshot stores. The callers
+	above (frappe.call, the whitelist's type check) still hold the arguments; Frappe snapshots only a 5xx, never this
+	417, except with developer_mode on, which bpt sites never set (CLAUDE.md)."""
 
 	def hias(fn):
 		@functools.wraps(fn)
 		def bungkus(*a, **k):
-			frappe.db.savepoint("akun_aksi")
+			for n in [n for n in frappe.form_dict or {} if str(n).startswith("pwd_")]:
+				frappe.form_dict.pop(n, None)
 			try:
+				frappe.db.savepoint("akun_aksi")
 				return fn(*a, **k)
-			except frappe.ValidationError, frappe.PermissionError:
-				raise
+			except (frappe.ValidationError, frappe.PermissionError) as e:
+				# a refusal (ours, rate_limit's) passes; a 5xx one (QueueOverloaded from an enqueue) would be
+				# snapshotted with every frame's locals, so it gets the generic answer
+				if getattr(e, "http_status_code", 500) < 500:
+					raise
+				nama = type(e).__name__
 			except Exception as e:
 				nama = type(e).__name__
-			frappe.db.rollback(save_point="akun_aksi")
-			audit("galat", aksi, jenis=nama)
+			a = k = None  # the error snapshot reads this frame's locals
+			try:
+				frappe.db.rollback(save_point="akun_aksi")
+			except Exception:
+				try:
+					frappe.db.rollback()  # the savepoint itself failed: undo the whole request
+				except Exception:
+					pass
+			try:
+				audit("galat", aksi, jenis=nama)
+			except Exception:
+				pass
 			frappe.throw("Gagal memproses. Coba lagi.", frappe.ValidationError)
 
 		return bungkus

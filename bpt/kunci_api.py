@@ -106,8 +106,8 @@ def daftar() -> list[dict]:
 
 
 @frappe.whitelist(methods=["POST"])
+@akun._tertutup("kunci_api")  # outside rate_limit: a Redis error there must not leak the typed key either
 @rate_limit(limit=10, seconds=300)
-@akun._tertutup("kunci_api")
 def simpan(nama=None, pwd_kunci=None, pwd_sandi=None, hapus=0) -> list[dict]:
 	"""Replace (or with `hapus` remove) one key of `KUNCI` after the caller's password. Argument names start with
 	`pwd_`: Frappe masks those wherever it logs a form; `_tertutup` keeps tracebacks and locals out of Error Log."""
@@ -383,7 +383,7 @@ def _check():
 			with replikasi.konfig_uji(bpt_mode=mode_uji):
 				frappe.set_user(siapa)
 				try:
-					simpan.__wrapped__(**arg)  # past rate_limit (it keys on a request's IP)
+					simpan(**arg)  # through _tertutup; rate_limit lets a call with no request through
 				except galat:
 					pass
 				else:
@@ -392,7 +392,7 @@ def _check():
 		frappe.cache.set(salah, SALAH_MAKS)
 		with replikasi.konfig_uji(bpt_mode="tunggal"):
 			try:
-				simpan.__wrapped__(nama="anthropic_api_key", pwd_kunci=CONTOH + "uji-12345678", pwd_sandi="apa-saja")
+				simpan(nama="anthropic_api_key", pwd_kunci=CONTOH + "uji-12345678", pwd_sandi="apa-saja")
 			except frappe.PermissionError as e:
 				assert TERKUNCI in str(e), e
 			else:
@@ -402,8 +402,104 @@ def _check():
 		frappe.set_user("Administrator")
 	with open(jalur) as f:
 		assert json.load(f) == awal, "a refused simpan changed site_config.json"
+	_check_tertutup()
+	with open(jalur) as f:
+		assert json.load(f) == awal, "a failing simpan changed site_config.json"
 	_check_tes()
 	print("kunci_api._check: OK")
+
+
+def _check_tertutup():
+	"""`simpan` failing below `akun._tertutup` (leak hunt 2026-11-19): Redis down in `rate_limit`, the savepoint failing,
+	then the rollback too, the write failing after the key sits in a local, and a 5xx refusal (QueueOverloaded). Each
+	answers the generic text, with no typed value in `form_dict` (asserted before any cleanup), in the error's cause or
+	context, or in any frame from `_tertutup` inward (the callers above it, frappe.call and the whitelist's type check,
+	hold the arguments by design; Frappe snapshots only a 5xx). Then rate_limit's own refusal still passes through.
+	Faked request and failures; Redis's rate-limit key is removed after."""
+	import traceback
+
+	import frappe.utils.password as sandi_frappe
+
+	global _tulis
+	kunci, sandi = "sk-rahasia-tertutup-1234567", "sandi-rahasia-tertutup"
+
+	def mati(*a, **k):
+		raise RuntimeError("mati")
+
+	def penuh(*a, **k):
+		raise frappe.QueueOverloaded("antrian penuh")
+
+	class Permintaan:
+		method = "POST"
+
+	tulis_asli, cek_asli = _tulis, sandi_frappe.check_password
+	kasus = {
+		"redis": ("cache_get",),
+		"savepoint": ("savepoint",),
+		"savepoint dan rollback": ("savepoint", "rollback"),
+		"tulis": ("tulis",),
+		"5xx": ("penuh",),
+	}
+	for judul, rusak in kasus.items():
+		frappe.set_user("Administrator")  # before form_dict: set_user starts a new one
+		frappe.form_dict.update(cmd="bpt.kunci_api.simpan", pwd_kunci=kunci, pwd_sandi=sandi)
+		frappe.local.request, frappe.local.request_ip = Permintaan(), "127.0.0.1"
+		if "cache_get" in rusak:
+			frappe.cache.get = mati
+		for nama in ("savepoint", "rollback"):
+			if nama in rusak:
+				setattr(frappe.db, nama, mati)
+		if "tulis" in rusak or "penuh" in rusak:
+			sandi_frappe.check_password = lambda *a, **k: None  # past the password, to the write
+			_tulis = mati if "tulis" in rusak else penuh
+		galat, sisa = None, None
+		try:
+			with replikasi.konfig_uji(bpt_mode="tunggal"):
+				simpan(nama="anthropic_api_key", pwd_kunci=kunci, pwd_sandi=sandi)
+		except frappe.ValidationError as e:
+			galat = e
+			sisa = [n for n in frappe.form_dict if str(n).startswith("pwd_")]
+		finally:
+			frappe.cache.__dict__.pop("get", None)
+			for nama in ("savepoint", "rollback"):
+				frappe.db.__dict__.pop(nama, None)
+			_tulis, sandi_frappe.check_password = tulis_asli, cek_asli
+			frappe.local.request = None
+			frappe.form_dict.pop("pwd_kunci", None)
+			frappe.form_dict.pop("pwd_sandi", None)
+		assert galat and "Gagal memproses" in str(galat), (judul, galat)
+		assert sisa == [], f"{judul}: form_dict kept {sisa}"
+		assert galat.__context__ is None and galat.__cause__ is None, (judul, repr(galat.__context__))
+		bingkai = [f for f, _ in traceback.walk_tb(galat.__traceback__)]
+		bingkai = bingkai[[f.f_code.co_name for f in bingkai].index("bungkus") :]  # _tertutup inward
+		for f in bingkai:
+			isi = repr(f.f_locals)
+			assert kunci not in isi and sandi not in isi, (
+				f"{judul}: {f.f_code.co_name} ({f.f_code.co_filename}:{f.f_lineno}) holds a typed secret"
+			)
+		galat = None
+
+	# rate_limit's own refusal (a 417) still reaches the caller through _tertutup, not the generic text
+	frappe.set_user("Administrator")
+	frappe.form_dict.update(cmd="bpt.kunci_api.simpan")
+	frappe.local.request, frappe.local.request_ip = Permintaan(), "127.0.0.1"
+	frappe.cache.delete_keys("rl:bpt.kunci_api.simpan:")  # the cases above that reached rate_limit counted
+	try:
+		with replikasi.konfig_uji(bpt_mode="tunggal"):
+			for _ in range(10):
+				try:
+					simpan(nama="anthropic_api_key")  # no password: refused inside, still counted
+				except frappe.ValidationError as e:
+					assert "kata sandi" in str(e), e
+			try:
+				simpan(nama="anthropic_api_key")
+			except frappe.RateLimitExceededError:
+				pass
+			else:
+				raise AssertionError("the 11th simpan in 5 minutes was not rate limited")
+	finally:
+		frappe.cache.delete_keys("rl:bpt.kunci_api.simpan:")
+		frappe.local.request = None
 
 
 def _check_tes():

@@ -15,6 +15,24 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   minggu ini"), read-only like Asisten BPT, scoped by the same rules as Laporan SPBE and Data Kendaraan. Worth it only on
   real scale data; on the sample figures it would answer made-up numbers.
 - Not planned for SPBE: Alokasi, Persediaan, Surat Jalan (Pertamina's own systems cover them).
+- Once PR #95 is merged: tag and release v0.0.52, then deploy it to the demo (migrate, build, clear-cache) and check
+  the Desk home's BPT / SPBE / Lainnya groups and Laporan SPBE there as Pertamina and as an SPBE owner.
+
+## Housekeeping after v0.0.50, Abel 2026-11-30
+
+- Make the repository private again once GitHub billing is fixed. It was made public on 2026-11-29 only so the
+  v0.0.48 image could build (Actions refused the job: failed payment or spending limit). The likely cause was GHCR
+  storage (37 private image versions); cleaned to 5 on 2026-11-30.
+- v0.0.51's `image.yml` run: "Remove old images (keep 5)" deleted v0.0.46 (GHCR holds v0.0.47-v0.0.51). The build
+  took 5 min 45 s, the cache's first fill. On v0.0.52, check the layer cache made it shorter than the usual 4-9 min.
+- Dev sites on the bench: `onprem.localhost` is deleted (2026-11-30). `cloud.localhost`'s change log is dirty from
+  2026-10-27; keep it for the gladi and the checks that name it, or move those to `cloud2.localhost` and delete it.
+- Rerun `tools/e2e_salinan.sh` check 1 (`muat_awal`) on an empty copy with v0.0.50. On the branch only checks 2-12
+  and a read-only walk of the old log ran. The developer empties `onprem2.localhost` first (`tools/situs_dev.sh`,
+  MariaDB root password), then Claude runs it.
+- Optional: add `"Bash(tools/situs_dev.sh *)"` to `.claude/settings.json` `deny` (the developer's call; Claude does
+  not edit its own permissions).
+- Optional: rotate the bench's MariaDB root password (it was pasted in a chat on 2026-11-29; local only, 127.0.0.1).
 
 ## Renaming a sample site needs a hand step, Abel 2026-11-30
 
@@ -92,14 +110,3 @@ The repo text is English (CLAUDE.md, "The repo is English"), but most of our own
   / salinan), role names. Renaming those needs data migrations on the cloud and every on-prem copy, plus changes in
   agen-lokasi and spbe-gate.
 - Update CLAUDE.md, `.claude/rules/` and the skills in the same PR as each rename.
-
-## `akun._tertutup` can leak secrets to Error Log, leak hunt 2026-11-19
-
-`bpt/replikasi/akun.py` `_tertutup` runs `frappe.db.savepoint` and the rollback outside its `try`, and Frappe's
-`rate_limit` runs before it. If Redis or the database fails there, Frappe's error snapshot stores the frame locals and
-`form_dict`, which still hold the typed key and password (`pwd_*` dict keys are not masked). Affects every method
-under `_tertutup`, Kunci API's `simpan` included.
-
-- Move the savepoint and rollback inside the `try`, and pop the `pwd_*` values from `form_dict` before any call that
-  can fail.
-- Replay a failing Redis and database in `kunci_api._check` and `replikasi.akun._check`.
