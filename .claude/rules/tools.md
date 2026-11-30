@@ -124,12 +124,12 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   page's "Tambah PC SPBE" (tab SPBE) and a bengkel card's "Tambah PC" switched to jenis SPBE show the SPBE field (closed with Batal, nothing made), and "+ Daftar SPBE" shows its "SPBE (lokasi)" pick (closed, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, TPM
-  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live and Laporan SPBE only, the page opens on the map ("Pengawasan SPBE") and
+  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE") and
   `?plant_floor=` opens the twin with TPM's name; 30 simulated
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
   the KPI cards and the scale panel show figures; TPM's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
-  no SPBE icon and "not found"; `/desk/laporan-spbe` as Pertamina and TPM's operator (DATA CONTOH, at least 7 rows, TPM's only for
-  the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE and a 403
+  no SPBE icon and "not found"; `/desk/laporan-spbe` as Pertamina and TPM's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, TPM's only for
+  the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE icon or page and a 403
   on `bpt.spbe_laporan.data`. Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`, `out/laporan_spbe_*.jpg`; last line
   `spbe_live_desk: lulus`.
 - `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`

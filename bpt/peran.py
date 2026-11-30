@@ -562,7 +562,7 @@ def boot(bootinfo):
 			# icon it then gets would point at no sidebar, leak hunt 2026-11-30): the page alone, never Plant Floor or stations
 			if akses.boleh("spbe_live") and sidebar.get("spbe"):
 				items = sidebar["spbe"].get("items") or []
-				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") in ("spbe-live", "laporan-spbe")]}
+				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") == "spbe-live"]}
 			else:
 				sidebar.pop("spbe", None)
 		# an SPBE-only owner or operator on Max: BPT's icon, sidebar, BPT Live and Beranda all take Paket Max, but none is
@@ -2025,7 +2025,7 @@ def _cek_spbe_contoh(minta):
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
 	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
-	assert items == ["spbe-live", "laporan-spbe"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
+	assert items == ["spbe-live"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
 	frappe.set_user("Administrator")
 
 

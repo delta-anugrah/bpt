@@ -33,7 +33,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
-  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE and Data Kendaraan are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE, Laporan SPBE and Data Kendaraan are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
   Data Kendaraan (labelled "Vehicle Data" with an `id.csv` row until 2026-11-16) was a greyed "Segera Hadir" placeholder from 2026-11-09 until Phase 4 Task 3
   (2026-11-14) released it: now an ordinary Link icon to the Data Kendaraan sidebar (`replikasi.md`, Data Kendaraan page); the
   `SEGERA` wrappers, its CSS and the "Coming Soon" row are gone. An icon's label must equal its sidebar's name: Frappe

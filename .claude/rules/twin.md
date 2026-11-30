@@ -247,7 +247,8 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 - **Test hooks.** `bpt.spbe_live.twin` is the open twin; `_langkah(seconds)` runs the sim at once and `_uji()` says where the
   cylinders are (each fill operator's task and step, `tanpaSegel`: cylinders on the load lines not yet tapped, `stat.kosongLewat`,
   `stat.putarIsi`: the fill operators' total turning, `stat.tungguMaks`/`tungguLama`: their longest wait and waits over 8 s) and each truck's state, `parkir`/`pergi`/`datang`/`mundur` (`tools/spbe_live_desk.mjs`'s 30-minute soak).
-- **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`, second in SPBE's sidebar),
+- **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`), its own desktop icon and sidebar
+  (`laporan_spbe.json`; SPBE Live hides every sidebar),
   `bpt/spbe_laporan.py` (`hari`, `data`, `_check`). A daily recap of the PERTA PAS scales per SPBE from sample figures (DATA
   CONTOH, nothing stored), fixed per SPBE and day (crc32 seed), in line with the twin's rates (empties under 4,95 kg 2-4 %,
   short fills 3-6 %, leaks a few in a thousand, Sundays about 60 %); no ID, so totals and averages only. `data` is behind

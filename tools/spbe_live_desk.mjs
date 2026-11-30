@@ -59,6 +59,10 @@ const twin = page => page.waitForFunction(() => document.querySelector('.spbe-li
 // Laporan SPBE (sample scale recap): DATA CONTOH shown, a row per day for TPM, sums that add up, a chart
 async function laporan(user, siapa, hanyaTpm) {
   const page = await open(user, '/desk/laporan-spbe');
+  // its own desktop icon and sidebar (Abel 2026-11-30, like Laporan for the BPTs): SPBE Live hides every sidebar
+  const ik = await page.evaluate(() => ({ikon: (frappe.boot.desktop_icons || []).some(i => i.label === 'Laporan SPBE' && !i.hidden),
+    sb: (frappe.boot.workspace_sidebar_item?.['laporan spbe']?.items || []).map(i => i.link_to)}));
+  check(ik.ikon && JSON.stringify(ik.sb) === '["laporan-spbe"]', `${siapa}: Laporan SPBE icon/sidebar: ${JSON.stringify(ik)}`);
   await page.waitForFunction(() => document.querySelectorAll('.laporan-spbe tbody tr').length, null, {timeout: 30000});
   const t = await page.evaluate(() => ({teks: document.querySelector('.laporan-spbe').innerText, sel: [...document.querySelectorAll('.laporan-spbe tbody tr')].map(r => [...r.cells].map(c => c.innerText)), svg: !!document.querySelector('.ls-grafik svg')}));
   check(/DATA CONTOH/.test(t.teks), `${siapa}: Laporan SPBE without DATA CONTOH`);
@@ -76,7 +80,7 @@ try {
   // Pertamina
   let page = await open('pertamina@contoh.test', '/desk/spbe-live');
   check(await ikon(page), 'Pertamina has no SPBE icon');
-  check(JSON.stringify(await sidebar(page)) === '["spbe-live","laporan-spbe"]', 'Pertamina SPBE sidebar: ' + JSON.stringify(await sidebar(page)));
+  check(JSON.stringify(await sidebar(page)) === '["spbe-live"]', 'Pertamina SPBE sidebar: ' + JSON.stringify(await sidebar(page)));
   await peta(page);
   await page.waitForTimeout(4000);
   await page.screenshot({path: OUT + 'spbe_live_peta.jpg', type: 'jpeg', quality: 85});
@@ -129,6 +133,7 @@ try {
   await page.goto(`http://${SITE}:8001/desk/laporan-spbe`);
   await page.waitForTimeout(3000);
   check(!(await page.$('.laporan-spbe tbody tr')), 'the BPT owner opened Laporan SPBE');
+  check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Laporan SPBE' && !i.hidden))), 'the BPT owner has the Laporan SPBE icon');
   const api = await page.evaluate(() => fetch('/api/method/bpt.spbe_laporan.data', {headers: {'X-Frappe-CSRF-Token': frappe.csrf_token}}).then(r => r.status));
   check(api === 403, 'the BPT owner read bpt.spbe_laporan.data: HTTP ' + api);
   await tutup(page, 'Pemilik MBD');

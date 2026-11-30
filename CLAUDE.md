@@ -263,8 +263,8 @@ so use `python3.14`).
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
-    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, SPBE, Laporan, Alokasi and Data Kendaraan; SPBE's sidebar is SPBE Live and Laporan SPBE only and BPT's sidebar is
-    BPT Live alone (`peran.boot` keeps only those links; no Beranda, workspace roles); the records are in Laporan's Data
+    Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, SPBE, Laporan, Laporan SPBE, Alokasi and Data Kendaraan; SPBE's sidebar is SPBE Live alone and BPT's sidebar is
+    BPT Live alone (`peran.boot` keeps only that link; no Beranda, workspace roles); the records are in Laporan's Data
     section.
   - Station and BPT setup stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
     DOs, so its cylinders stay Siap Kirim. `api.twin_snapshot` and `peta` sit behind Setelan Akses `bpt_live`
@@ -523,10 +523,11 @@ so use `python3.14`).
   - Pengguna: `desktop_icon/pengguna.json` (roles Admin Pertamina, Pemilik BPT, System Manager), `workspace_sidebar/pengguna.json`, pages `pengguna-pertamina` (copy mode only), `pengguna-bengkel` (the owner's operators, cloud mode only), `public/js/pengguna.bundle.js`; `blokir.HALAMAN_MODE` and `HALAMAN_PERAN`: each user's boot keeps only the pages it may open there (`.claude/rules/replikasi.md`, `blokir.md`). Our team's `bengkel` page (cloud only) is in those tables too but linked from Developer, not Pengguna.
   - Developer (Abel 2026-11-19): `desktop_icon/developer.json` (System Manager, idx 10) and `workspace_sidebar/developer.json`: Setelan Kamera, Baca Kamera and the page `uji-model` (Uji Model, tunggal and sumber), Retest Demo and SPBE Demo, the Bengkel page and Perusahaan (Paket), Perangkat Lokasi, Status and Arsip Replikasi, and section Sistem's pages `setelan-akses` (Setelan Akses) and `kunci-api` (Kunci API), both tunggal and sumber, each kept only in its modes (`blokir.DEVELOPER_MODE`, `.claude/rules/blokir.md`). Navigation only: every page and method keeps its own guard. Test `node tools/developer_desk.mjs`.
   - SPBE Live (Abel 2026-11-30): page `spbe-live`, first in SPBE's sidebar (one SPBE icon, like BPT's: the icon opens it;
-    Pertamina and Pertamina MOR get the SPBE icon with SPBE Live and Laporan SPBE only, `peran.boot`), a simulated SPBE twin behind the map
+    Pertamina and Pertamina MOR get the SPBE icon with SPBE Live alone, `peran.boot`), a simulated SPBE twin behind the map
     of Indonesia (BPT Live's `peta.js`, `jenis` SPBE, no figures), by Setelan Akses `spbe_live` (Pertamina's three, the SPBE
-    roles): `.claude/rules/twin.md`, SPBE Live; test `node tools/spbe_live_desk.mjs`. Second item, page `laporan-spbe`
-    (Laporan SPBE, `bpt/spbe_laporan.py`, same switch): a daily PERTA PAS scale recap per SPBE from made-up figures, fixed per
+    roles): `.claude/rules/twin.md`, SPBE Live; test `node tools/spbe_live_desk.mjs`. Laporan SPBE (Abel 2026-11-30): its own
+    desktop icon and sidebar (`desktop_icon/laporan_spbe.json`, idx 2 beside Laporan; SPBE Live hides every sidebar), page
+    `laporan-spbe` (`bpt/spbe_laporan.py`, same switch `spbe_live`, `akses.IKON_FITUR`): a daily PERTA PAS scale recap per SPBE from made-up figures, fixed per
     SPBE and day, nothing stored (DATA CONTOH); `twin.md`, Laporan SPBE.
   - Data Kendaraan (Phase 4 Task 3): icon `desktop_icon/data_kendaraan.json`, idx 9 (after SPBE 1, Pengguna 4 and the ERPNext tiles; labelled like its sidebar: Frappe hid it as "Vehicle Data", patch `ikon_data_kendaraan`, Abel 2026-11-16; it replaces the old greyed "Segera Hadir" placeholder `vehicle_data.json`), page `data-kendaraan` (System Manager, Pertamina, Pertamina MOR, and since 2026-11-24 Pemilik SPBE and SPBE User for their own SPBE by Setelan Akses `data_kendaraan`; `spbe.data`, live per SPBE): `.claude/rules/replikasi.md`, Data Kendaraan page; test `node tools/kendaraan_desk.mjs`.
   - Workspace `bpt` and 3 number cards.
