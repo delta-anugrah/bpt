@@ -40,6 +40,9 @@ jobs:
           tags: ${{ env.IMAGE }}:${{ github.ref_name }}
           load: true
           push: false
+          # layer cache between releases (Frappe and ERPNext rarely change): a rebuild redoes only bpt's layers
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Check the image
         run: deploy/check_image.sh "$IMAGE:$GITHUB_REF_NAME"
@@ -52,3 +55,14 @@ jobs:
 
       - name: Push
         run: docker push "$IMAGE:$GITHUB_REF_NAME"
+
+      # GHCR bills a private package's storage: 37 tags of ~3.6 GB had piled up by 2026-11-30 (Abel). Keep the newest
+      # five (the droplet runs one of the last three). Never fails the release: the token may lack the package's Admin
+      # role (Package settings > Manage Actions access), then old tags stay until removed by hand.
+      - name: Remove old images (keep 5)
+        continue-on-error: true
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
+        with:
+          package-name: bpt
+          package-type: container
+          min-versions-to-keep: 5

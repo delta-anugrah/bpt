@@ -207,6 +207,12 @@ docker image rm ghcr.io/delta-anugrah/bpt:v0.0.NN   # one per old tag; Docker re
 df -h /
 ```
 
+GHCR keeps only the newest five tags too: `image.yml`'s last step removes older ones after each push (Abel
+2026-11-30: 37 private tags of ~3.6 GB had piled up and storage is billed). A rollback below those five rebuilds
+the old tag. The step needs the repository's Admin role on the package (GHCR, package bpt, Manage Actions access); without it the
+step fails without failing the release, and old tags are removed by hand (`gh api -X DELETE
+/orgs/delta-anugrah/packages/container/bpt/versions/<id>`, a token with `delete:packages`).
+
 Going to v0.0.33 or later from an older version: the migrate renames Mesin Demo to Retest Demo and role Mesin BPT to
 PC BPT (patches `retest_demo`, `peran_pc_bpt`, `jenis_pc_bpt`), and the site config keys and nginx header changed
 (`docs/deploy-prep.md`, upgrade note 2026-11-17). Where the gate is installed, re-render and install the utama,
