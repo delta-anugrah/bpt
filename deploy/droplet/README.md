@@ -207,12 +207,13 @@ docker image rm ghcr.io/delta-anugrah/bpt:v0.0.NN   # one per old tag; Docker re
 df -h /
 ```
 
-GHCR keeps only the newest five tags too: `image.yml`'s last step removes older ones after each push (Abel
-2026-11-30: 37 private tags of ~3.6 GB had piled up and storage is billed). A rollback below those five rebuilds
-the old tag: re-run that tag's workflow run in GitHub Actions (pushing the tag again does nothing); the rebuilt tag
-counts as the newest, so the step then drops the oldest of the five. The step needs the repository's Admin role on the package (GHCR, package bpt, Manage Actions access); without it the
-step fails without failing the release, and old tags are removed by hand (`gh api -X DELETE
-/orgs/delta-anugrah/packages/container/bpt/versions/<id>`, a token with `delete:packages`).
+GHCR keeps only the newest five package versions (one per tag) too: `image.yml`'s last step removes older ones
+after each push (Abel 2026-11-30: 37 private tags of ~3.6 GB had piled up and storage is billed). A rollback below
+those five needs that tag rebuilt: pushing the tag again starts nothing and a workflow run can only be re-run for
+30 days, so build it from a checkout of the tag with `deploy/Containerfile` (`--platform linux/amd64`) and
+`docker push` it by hand. The step needs the repository's Admin role on the package (GHCR, package bpt, Manage
+Actions access); without it the step fails without failing the release, and old versions are removed by hand
+(`gh api -X DELETE /orgs/delta-anugrah/packages/container/bpt/versions/<id>`, a token with `delete:packages`).
 
 Going to v0.0.33 or later from an older version: the migrate renames Mesin Demo to Retest Demo and role Mesin BPT to
 PC BPT (patches `retest_demo`, `peran_pc_bpt`, `jenis_pc_bpt`), and the site config keys and nginx header changed
