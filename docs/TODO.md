@@ -15,8 +15,8 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   minggu ini"), read-only like Asisten BPT, scoped by the same rules as Laporan SPBE and Data Kendaraan. Worth it only on
   real scale data; on the sample figures it would answer made-up numbers.
 - Not planned for SPBE: Alokasi, Persediaan, Surat Jalan (Pertamina's own systems cover them).
-- Once PR #95 is merged: tag and release v0.0.52, then deploy it to the demo (migrate, build, clear-cache) and check
-  the Desk home's BPT / SPBE / Lainnya groups and Laporan SPBE there as Pertamina and as an SPBE owner.
+- v0.0.52 (Laporan SPBE, grouped Desk home) is live on the demo since 2026-12-01. Still to do by hand: open the
+  Desk home and Laporan SPBE there as Pertamina and as an SPBE owner.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
@@ -24,7 +24,8 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   v0.0.48 image could build (Actions refused the job: failed payment or spending limit). The likely cause was GHCR
   storage (37 private image versions); cleaned to 5 on 2026-11-30.
 - v0.0.51's `image.yml` run: "Remove old images (keep 5)" deleted v0.0.46 (GHCR holds v0.0.47-v0.0.51). The build
-  took 5 min 45 s, the cache's first fill. On v0.0.52, check the layer cache made it shorter than the usual 4-9 min.
+  took 5 min 45 s, the cache's first fill. v0.0.52's took 10 min 18 s, so the layer cache did not shorten it:
+  check in that run's log whether the cache was read at all.
 - Dev sites on the bench: `onprem.localhost` is deleted (2026-11-30). `cloud.localhost`'s change log is dirty from
   2026-10-27; keep it for the gladi and the checks that name it, or move those to `cloud2.localhost` and delete it.
 - Rerun `tools/e2e_salinan.sh` check 1 (`muat_awal`) on an empty copy with v0.0.50. On the branch only checks 2-12
