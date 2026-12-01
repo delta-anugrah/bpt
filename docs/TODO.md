@@ -6,10 +6,11 @@ Open work that is agreed but not scheduled. Newest first. Remove an item when it
 
 Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.terima` (a System Manager key on the PC).
 
-- **Design:** `docs/superpowers/specs/2026-11-28-jalur-retest.md` (draft for Abel's approval): the PC BPT assembles one
-  retest per cylinder and sends it whole to a new `bpt.retest.kirim` through the device host, onto the retest core;
-  photos in their own queue. Camera and scale feed nexio-pro-vision, which offers a local outbox (`/v1/outbox/...`,
-  like spbe-gate's) that agen-lokasi pulls; nexio has no scale input yet.
+- **Design:** `docs/superpowers/specs/2026-11-28-jalur-retest.md` (revision 2, 2026-12-01); **plan:**
+  `docs/superpowers/plans/2026-12-01-jalur-retest.md` (draft for Abel's approval). The PC BPT assembles one retest
+  per cylinder and sends it whole to a new `bpt.retest.kirim`; photos in their own queue to `bpt.kamera.unggah`.
+  agen-lokasi polls nexio-pro-vision (OCR) for the cameras and reads the scale itself (`agen/timbangan/`, drivers
+  dummy, serial, Modbus).
 - **For now** (Abel): a camera at station 1 (reads the NRP and production date: the cylinder's id, opens its retest) and
   one at the last station (reads it again: the retest is done). A doubtful read goes to the second reader (`baca_manual`).
 - **Photos:** every photo is sent (evidence), compressed only without loss the OCR can see. Measured on Vicki's

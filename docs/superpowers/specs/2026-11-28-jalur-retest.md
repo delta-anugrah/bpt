@@ -1,13 +1,30 @@
 # How retest data reaches the cloud (jalur retest)
 
-Status: **draft for Abel's approval, 2026-11-28.** Design only, no code. Scope: real retest records from a BPT's line to
+Status: **revision 2, 2026-12-01** (Abel's decisions of that day, below; first draft 2026-11-28). Design only, no
+code; the plan is `docs/superpowers/plans/2026-12-01-jalur-retest.md`. Scope: real retest records from a BPT's line to
 the bptauto cloud (mode sumber), and from there to the on-prem copy as today. Out of scope: station status and
 downtime, stock, DOs, the twin's simulated cylinders.
 
 Read with: `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md` (transport, identity, agent behaviour),
 `docs/superpowers/specs/2026-11-14-kontrak-spbe-v1.md` (the batch pattern this copies),
 `docs/superpowers/plans/2026-11-15-kamera-stasiun-12.md` (station 12's camera), `.claude/rules/kamera.md`,
-`.claude/rules/replikasi.md` (Site PCs, SPBE data, PC accounts and the retest core).
+`.claude/rules/replikasi.md` (Site PCs, SPBE data, PC accounts and the retest core), `docs/questions.md` (what is still
+open: K, B, P).
+
+**Decided 2026-12-01 (Abel):**
+
+- D1-D3 as recommended below: data from the PC BPT, the PC BPT assembles the retest, operators type on a local tablet
+  page.
+- D4 for now: a camera at the **first** station reads the NRP and production date (opens the cylinder's session) and
+  one at the **last** station reads it again (closes it). The stations in between wait on `docs/questions.md` B1.
+- Photos: every photo is sent, as **WebP lossless** (measured 2026-12-01 on Vicki's panoramas: 2.9 MB against 7.6 MB
+  PNG, every OCR read unchanged; lossy WebP and JPEG changed 1-7 of 116 reads; `docs/questions.md` section P).
+- The scale is read by a module of agen-lokasi with swappable drivers (dummy, serial ASCII, Modbus), not by
+  nexio-pro-vision (another job), and not a separate repo (it would need its own outbox, installer and updates). Same
+  module on the PC SPBE later (`docs/questions.md` S1).
+- Local HTTP APIs are English and version first (`/v1/...`), like spbe-gate's `/v1/outbox` and agen-lokasi's
+  `/v1/agent` (2026-12-01). Cloud methods keep the house names (`bpt.retest.kirim`, beside `bpt.spbe.kirim`).
+- Tests and demos run on dummies (fake nexio, the dummy scale driver, a fake tablet), no hardware.
 
 ## 0. Decisions this document asks for
 
@@ -16,8 +33,8 @@ Read with: `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md` (transpor
 | D1 | Reopen "no data from BPT machines" (Abel 2026-11-17, `mesin.kirim` removed) for stations that have a machine or camera | Yes, through the PC BPT only (no separate PC Mesin, no machine VLAN). Without it every figure is typed by hand, and a typed figure is exactly what Pertamina cannot trust |
 | D2 | Who assembles one retest from many stations | The PC BPT (section 3, option B) |
 | D3 | Where the operator types | A tablet page served by agen-lokasi on the PC BPT, on the BPT's LAN (not a cloud Desk page) |
-| D4 | How a cylinder is identified across stations | Open with Samuel since 2026-11-15 (`docs/questions.md` K1; Abel 2026-12-01: a camera at the first and the last station for now). This design needs one key per cylinder from the first station on (section 5). Nothing below can be built past the contract until it is answered |
-| D5 | Who typed a value | The tablet's station, never a person's name (CLAUDE.md: operators are counted, never named). Confirm with Samuel that Pertamina accepts this |
+| D4 | How a cylinder is identified across stations | Decided for now (above): the camera at the first and the last station (section 5). The stations in between: `docs/questions.md` B1 |
+| D5 | Who typed a value | The tablet's station, never a person's name (CLAUDE.md: operators are counted, never named). Open: `docs/questions.md` B3 |
 
 ## 1. Where we are
 
@@ -68,19 +85,31 @@ its daily totals come from records.
 ## 4. Data flow
 
 ```
-Machine / PLC output --\
-nexio-pro-vision (st.12)-+--> agen-lokasi on PC BPT --(queue, SQLite)--> perangkat.<domain>
-Tablet page (LAN) -------/      joins per cylinder                       bpt.retest.kirim (mTLS + token)
-                                                                          -> retest.periksa_retest / _simpan
-                                                                          -> Retest Tabung (cloud) -> on-prem copy
-photo (st.12) ------------------- separate photo queue ----------------> bpt.kamera.unggah
+camera st.1  --\                                       agen-lokasi on the PC BPT
+camera last  ---> nexio-pro-vision (OCR) --(token)---> sumber_kamera --\
+scale (USB/RS232/Modbus) ---------------------------> timbangan/   ----+--> session per cylinder
+machine output (later, B1) ------------------------> sumber_mesin  ----+      (opened st.1, closed at the last
+tablet page (LAN, /v1/...) ------------------------> loket         ----/       station or an afkir)
+                                                                                 |
+                                       queue (SQLite) <--------------------------+  one flat retest
+                                            |
+            perangkat.<domain> (mTLS + PC BPT token) --> bpt.retest.kirim --> retest core --> Retest Tabung
+            photos, own queue, WebP lossless ---------> bpt.kamera.unggah --> private File (object storage, P2)
 ```
 
 ### 4.1 On the PC BPT (agen-lokasi, kind BPT)
 
 - **Sources**, one module each, each writing to its own local table, never to another's:
-  - `sumber_kamera`: polls nexio-pro-vision's local API (plan kamera-stasiun-12 B1), keeps status, NRP, production
-    date, confidence and the photo file.
+  - `sumber_kamera`: polls nexio-pro-vision's local API for its two cameras (first and last station), from the last
+    inspection id it holds (no double read after a restart), with a bearer token (nexio's reads are open today: a
+    change in nexio, plan task N1). For each inspection it keeps status, NRP, production date, confidence and the
+    photo, re-encoded to WebP lossless with its SHA-256, before it moves its cursor; so nexio only has to keep its
+    images for as long as the agent may be down (nexio's retention setting, alarmed when the agent falls behind).
+  - `timbangan/` (the scale): one interface (`baca()` -> weight in kg, stable flag, time) and drivers chosen in
+    config: `dummy` (tests and demos), `serial` (an ASCII line over RS232 or USB-serial, with a configurable pattern:
+    most industrial weight indicators), `modbus` (RTU or TCP holding registers). Its own thread; a dead scale raises
+    the local alarm `timbangan` and never stops sending. A reading is taken when the weight is stable and attached to
+    the cylinder at the scale's station (section 5).
   - `sumber_mesin`: one adapter per machine model that has an output (Modbus TCP, serial, a file drop). Which
     machines have one is a survey item per BPT; a machine without an output is a Manual station, whatever its
     Workstation Type says, until it has one.
@@ -130,16 +159,30 @@ karantina logic need no new behaviour.
 
 ### 4.4 The photo
 
-Plan kamera-stasiun-12 C3 as written, renamed to PC BPT: after the retest is answered `baru` or `sudah`, the PC
-queues the photo and posts it to `bpt.kamera.unggah(id_mesin, berkas)` (multipart, one photo per request, re-encoded
-with Pillow, a private File on that retest, idempotent). A photo whose retest has not arrived gets the temporary
+Revision 2: two photos per cylinder (first and last station), each WebP lossless made on the PC. The retest item
+carries `foto: [{stasiun, sha256}]`; the first camera's read fills `kamera_status`, `kamera_no_seri`,
+`kamera_produksi`, `kamera_yakin`, the last camera's match fills `kamera_cocok`. After the retest is answered `baru` or
+`sudah`, the PC queues each photo and posts it to `bpt.kamera.unggah(id_mesin, stasiun, berkas)` (multipart, one photo
+per request). The cloud checks the SHA-256 against the retest's `foto` entry (a mismatch is a permanent
+`foto-sidik`), checks it decodes as an image, never re-encodes it (a lossy re-encode would undo the evidence), and
+stores it as a private File on that retest, idempotent per (retest, station). A photo whose retest has not arrived gets the temporary
 `retest-tidak-ada`. Photo size and retention wait for `docs/questions.md` P1-P5. Then remove `kamera.terima`,
 `tools/kamera_jembatan.py` and `pinjam_foto` (Retest Demo keeps working without borrowed photos).
 
 ## 5. Cylinder identity (D4)
 
-A mixed retest is only correct if every station's value is attached to the same cylinder. Options, in order of
-preference (Samuel to confirm what exists on the cylinders):
+**Decided for now (Abel 2026-12-01):** the first station's camera reads the NRP and production date and opens a
+session (key: a UUIDv7 the PC makes, `id_mesin`; the NRP is an attribute, since a read can be doubtful). The last
+station's camera reads it again and closes the session whose NRP matches (after folding spaces and dashes). A read that
+matches no open session, or a doubtful one, closes the oldest open session within a time window and marks the retest
+for review (`kamera_cocok` 0), never silently; a session never closed within the shift is sent as incomplete (an
+alarm, not a retest). A doubtful NRP is still sent: the cloud's second reader settles it (`baca_manual`), as today.
+
+The stations in between (`docs/questions.md` B1) and the scale (B2) attach by line order (option 3 below) unless they
+have a camera or a scan. That is acceptable for the pilot in shadow mode only; a scale at the last station pairs with
+the last camera by time, which is reliable.
+
+The original options, in order of preference:
 
 1. A QR or label already on the cylinder, scanned at the first station and at every station that types (tablet
    camera or a cheap USB scanner).
@@ -187,8 +230,9 @@ machine itself is not possible with today's machines.
 - How long it may hold: the cloud refuses a `waktu_baca` older than `retest.HARI_MUNDUR` 30 days (permanent,
   `waktu_baca-rentang`). The agent alarms on the cloud side through `lapor` (`antrian`, `tertua`; the existing
   `perangkat.alarm` fires at 3 days old) and locally on the tablet page from 7 days, well before 30.
-- Disk: retests are small; photos are not (~100-300 KB each, about 2 GB a week per BPT at 1,000 a day). Photo
-  retention on the PC follows question #8 (suggested 7 days after acceptance).
+- Disk: retests are small; photos are not: WebP lossless about 2.9 MB each, 2 cameras, so about 6 GB a day and 40 GB
+  a week per BPT at 1,000 cylinders a day. Photo retention on the PC follows `docs/questions.md` P4 (suggested 7 days
+  after acceptance); size the PC's disk for it.
 - The PC's clock must be right: `waktu-depan` (more than 5 minutes ahead) is temporary and raises the agent's NTP
   alarm, as on SPBE.
 
@@ -212,6 +256,9 @@ machine itself is not possible with today's machines.
 - The daily cap per BPT stays (`bpt_retest_batas_harian`); a PC flooding the cloud stops at its own BPT's cap.
 
 ## 10. What agen-lokasi needs for a PC BPT (rehearsal snag 1)
+
+Revision 2: the plan `docs/superpowers/plans/2026-12-01-jalur-retest.md` orders this per repo; the scale module is item
+3b, the camera source reads two cameras.
 
 In order; the first item alone closes snag 1 and should ship before any PC BPT is installed:
 
@@ -240,7 +287,11 @@ Deploy order as always: the cloud before agents that send a new key (an older cl
 
 ## 12. Risks and edge cases
 
-- Cylinder identity unanswered (D4): the whole design rests on it.
+- Cylinder identity (D4): the first and last cameras settle the start and the end; the stations in between attach by
+  line order until B1 is answered, so their values can land on the wrong cylinder when one leaves the line. Shadow
+  mode until then.
+- Photo volume: WebP lossless is about 3.5 TB a day at 600 BPTs x 1,000 cylinders x 2 cameras. Retention
+  (`docs/questions.md` P1) decides the cost; object storage, never the server's disk.
 - Operator typing load at Manual stations: if it is too slow, operators will batch-type at the end of the shift,
   which makes `waktu` meaningless. The pilot measures it.
 - A Workstation Type that does not match the floor (marked Otomatis, machine has no output): the manual-fallback
