@@ -7,6 +7,8 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 DAYS="${1:-30}"
+# retests a day for a full-size sample BPT: 1450 (seed_demo's); a 2 GB demo droplet takes 500 (VM test 2026-12-02)
+PER_HARI="${PER_HARI:-1450}"
 # The seed ends each BPT's data on the day it seeds that BPT: a run crossing midnight (~2.5 h for 33 BPTs) left the
 # first BPTs a day behind the rest (SMD, 2026-11-09). JAM fakes the hour for a test; PAKSA=1 overrides.
 JAM="${JAM:-$(date +%H)}"
@@ -23,7 +25,7 @@ seed() {
 	# then migrate: dasar/ predates the image's newer versions (a new DocType, field or role), which the seed needs
 	tools tools bash -c "bench --site \"\$SITE\" restore /dasar/$(basename "$DUMP") --db-root-password \"\$MARIADB_ROOT_PASSWORD\" --force && bench --site \"\$SITE\" migrate" || return 1
 	log "seed_demo days=$1"
-	tools --name bpt-seed tools bash -c "cd sites && ../env/bin/python /out/seed_panjang.py $1" &
+	tools --name bpt-seed tools bash -c "cd sites && ../env/bin/python /out/seed_panjang.py $1 $PER_HARI" &
 	local pid=$!
 	while kill -0 "$pid" 2>/dev/null; do
 		a=$(free -m | awk '/Mem/{print $7}')

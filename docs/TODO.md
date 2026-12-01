@@ -100,13 +100,25 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
   `uji_gerbang_perangkat.sh` checks rerun by `periksa-app.sh` on the VM). Left: its `replikasi` block, when on-prem returns.
 - Later: a staging server before many bengkels; two app servers and a database replica only when an SLA demands it.
 
-**Servers (Abel 2026-12-01):** two new droplets, no sharing with sawit. The cloud is 2 vCPU / 4 GB (about $24 a
-month), built with the playbook on the temporary names `bptauto.smagri.id` and `perangkat-bptauto.smagri.id`, test data
-only. When the final domain comes, rebuild it, because the site name and the PCs' device host follow the domain. The demo
-is 1 vCPU / 2 GB (about $12) only after a 2 GB Multipass test passes: 30 days of sample data kept but thinner per day,
-lower `BPT_MEM_*`, swap, and Retest Demo per BPT. Until then the demo stays on smagri. smagri itself: snapshot then
-delete, or downsize (Abel's call). Run the VM test only on a quiet laptop: on 2026-12-01 its load was 27 on 8 cores,
-from ffmpeg, Docker and two benches.
+**Servers (Abel 2026-12-01):** two new droplets in project "BPT Auto", no sharing with sawit; smagri
+(`autoerp-prod`) is not touched.
+
+- **Cloud:** droplet `bptauto-cloud-2`, 139.59.96.163, 2 vCPU / 4 GB (about $24 a month).
+  - Temporary names: `bptauto.smagri.id` (Proxied) and `device-bptauto.smagri.id` (DNS only); test data only.
+  - When the final domain comes, rebuild it, because the site name and the PCs' device host follow the domain.
+  - Role `dasar` ran on 2026-12-02: a rerun gives `changed=0`, and `periksa-dasar` passes.
+  - Role `app` waits for the Cloudflare DNS token, R2, the Telegram bot and the device CA.
+  - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault file is plain until
+    the real secrets come, then `ansible-vault encrypt`.
+- **Moratel:** the office ISP, CepatNet/Moratelindo, cannot reach some DigitalOcean SGP1 blocks: `174.138.16.0/20`
+  (the first droplet) and `163.47.8.0/22` (reserved IPs). Telkomsel and DigitalOcean itself can.
+  - The cloud now sits on 139.59.x, which Moratel reaches. Do not use reserved IPs from that pool.
+  - Before the first real PC connects, test `device-bptauto` from the main Indonesian ISPs (RIPE Atlas), and report
+    the route to CepatNet.
+- **Demo:** 1 vCPU / 2 GB (about $12) passed the VM test on 2026-12-02 (`deploy/droplet/README.md`, Demo on 2 GB):
+  `PER_HARI=500`, `BPT_MEM_MARIADB=400m`, `BPT_MEM_QUEUE=300m`, `BPT_MEM_BACKEND=450m`, swap, and Retest Demo per BPT.
+  - Next: buy it, check its IP from Moratel, and build it with the playbook.
+  - Then move the demo there; `demo-bpt.smagri.id` keeps its name.
 
 **Playbook review (2026-12-01, before the first real run).** No critical findings. The 7 important ones and most of
 the minor ones are fixed on branch `fix/ansible-production`:

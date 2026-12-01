@@ -21,7 +21,7 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
 
 ## Local test (`uji`)
 
-1. `deploy/ansible/uji/vm.sh naik` (VM `bpt-infra-uji`, state in `~/.cache/bpt-infra-uji`; needs a local arm64
+1. `deploy/ansible/uji/vm.sh naik` (`UJI_CPU=1 UJI_RAM=2G` for the demo's 2 GB size; VM `bpt-infra-uji`, state in `~/.cache/bpt-infra-uji`; needs a local arm64
    `bpt:local` image from `make up`).
 2. First run with `-e ansible_user=ubuntu` (like root on a droplet; the inventory already says `deploy`), then rerun
    as deploy: `changed=0` expected. Then an upgrade rerun with a second local tag (README.md, Local test).

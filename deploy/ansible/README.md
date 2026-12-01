@@ -45,6 +45,10 @@ ansible-vault encrypt inventories/<server>/group_vars/all/rahasia.vault.yml
    first with `--check --diff`.
 6. `make setup-cloud` on the server (`docs/deploy-prep.md`), then sign in once.
 
+The server's size: `app_env` in `vars.yml` writes compose `.env` keys (`BPT_MEM_MARIADB`, `BPT_MEM_QUEUE`,
+`BPT_MEM_BACKEND`, `BPT_GUNICORN_WORKERS`, `BPT_CPU_*`; `deploy/droplet/docker-compose.yml` has the defaults). A key
+removed from `app_env` stays in `.env` until removed by hand.
+
 A second run with nothing changed reports `changed=0`; anything else is worth reading before you go on.
 
 ## New version
@@ -118,7 +122,7 @@ requires that client certificate (`ssl_verify_client on`), the device host's blo
 ## Local test (Multipass)
 
 Everything is tested in a throwaway Multipass VM on the laptop, never on a server. The VM is 2 CPU / 4 GB / 40 GB,
-like the cloud droplet:
+like the cloud droplet (`UJI_CPU=1 UJI_RAM=2G uji/vm.sh naik` for the demo's 2 GB, `deploy/droplet/README.md`, Demo on 2 GB):
 
 ```bash
 deploy/ansible/uji/vm.sh naik     # VM bpt-infra-uji + key, inventory, test vault, device CA, image tar in ~/.cache/bpt-infra-uji

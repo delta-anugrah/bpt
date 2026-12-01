@@ -39,10 +39,11 @@
     group: "{{ bpt_user }}"
     mode: "0600"
   diff: false  # .env holds MARIADB_ROOT_PASSWORD: never print it under --diff
-  loop:
-    - {k: BPT_IMAGE, v: "{{ bpt_image }}"}
-    - {k: SITE, v: "{{ bpt_situs }}"}
-  register: app_env
+  # plus the server's size (app_env: BPT_MEM_*, BPT_GUNICORN_WORKERS, BPT_CPU_*, deploy/droplet/docker-compose.yml)
+  loop: "{{ [{'k': 'BPT_IMAGE', 'v': bpt_image}, {'k': 'SITE', 'v': bpt_situs}] + (app_env | dict2items(key_name='k', value_name='v')) }}"
+  loop_control:
+    label: "{{ item.k }}"
+  register: app_env_tulis
 
 - name: Is the image here
   ansible.builtin.command: docker image inspect --format ok {{ bpt_image }}
@@ -135,7 +136,7 @@
     docker compose rm -f configurator
   args:
     chdir: "{{ bpt_dir }}"
-  when: app_compose.changed or app_env.changed or app_sandi_db.changed or app_jalan.stdout != 'semua'
+  when: app_compose.changed or app_env_tulis.changed or app_sandi_db.changed or app_jalan.stdout != 'semua'
   changed_when: true
 
 - name: Backend answers

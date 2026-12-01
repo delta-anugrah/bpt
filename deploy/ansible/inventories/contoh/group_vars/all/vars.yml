@@ -10,6 +10,8 @@ bpt_perangkat_host: perangkat.bptauto.example
 app_company: PT Perta Solusi Energi
 app_abbr: PSE
 app_sertifikat: letsencrypt
+# the server's size, compose .env keys (deploy/ansible/README.md); e.g. the 2 GB demo:
+# app_env: {BPT_MEM_MARIADB: 400m, BPT_MEM_QUEUE: 300m, BPT_MEM_BACKEND: 450m}
 app_le_email: ops@bptauto.example
 # tools/ca_perangkat.sh output on the laptop (outside git)
 app_ca_perangkat_bundle: "{{ lookup('env', 'HOME') }}/bpt-ca-perangkat/bpt_ca_perangkat.pem"
