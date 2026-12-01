@@ -24,6 +24,15 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   `baca` after the commit; `terima` answers `{"ditahan": 1, "cocok": 0}`.
 - Never held: `isi_contoh` (`_terima(cadangan=False)`), Retest Demo's borrowed photos (`pinjam_foto`; `contoh_foto`
   skips a held read, blank status). Real reads for spot checks and the recap: `kamera.ASLI`.
+- The real path (jalur retest, Abel 2026-12-01; contract `docs/superpowers/specs/2026-12-02-kontrak-retest-v1.md`): a
+  PC BPT sends the first camera's read (`kamera_status`, `kamera_no_seri`, `kamera_produksi`, `kamera_yakin`) and the
+  last camera's match (`kamera_cocok`, kept as sent) inside its retest through `retest.kirim`, announcing its photos
+  (`foto: [{stasiun, sha256}]`, `Retest Tabung.foto_sidik`), then posts each photo to `kamera.unggah` (multipart, WebP
+  lossless `VP8L`, at most 10 MB and 40 Mpx, SHA-256 equal to the announced one, stored as sent as a private File
+  `foto-<RTB>-stNN-<hex>.webp`; `foto_kamera` and the camera fields are untouched; a daily budget per BPT
+  `bpt_kamera_foto_harian` 8000). Not held for the second reader yet: `ragu` needs the photo, which comes after the
+  retest (plan E1 adds it server-side, no wire change). Detail: `.claude/rules/replikasi.md`, PC accounts and the
+  retest core.
 - Job `baca`: the chosen model (`bpt_kamera_model`, default `claude-sonnet-5-5`; a bare Claude id goes through the
   Anthropic SDK with `bpt_kamera_kunci`, a key separate from the Asisten's, 20 s timeout; a `vendor/model` id through
   OpenRouter, `_openrouter`, key `bpt_openrouter_kunci`, 60 s `WAKTU_OR`, Abel 2026-11-19; `bpt_kamera_batas_harian`

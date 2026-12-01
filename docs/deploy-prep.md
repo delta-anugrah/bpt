@@ -238,16 +238,23 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   `pc:gerbang`. The main vhost must not forward either header, and must keep refusing `Authorization`.
 - nginx (config source built, droplet install open, `.claude/rules/replikasi.md` P4 Still open): its own hostname
   `perangkat.<domain>` and a server block (`deploy/nginx/bpt-perangkat.conf.in`, `render.py perangkat`) that forwards
-  four paths only, each POST to a fixed upstream path: `bpt.spbe.kirim`, `bpt.perangkat.lapor`,
-  `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi` (everything else 404), with the two overwritten headers above plus
-  `X-BPT-Sertifikat` (the verified client certificate from the device CA; all but `aktivasi` are refused by layer 0
-  without a PEM-shaped one, `0m:sertifikat`), TLS 1.3, and `client_max_body_size 1m`. The main vhost never serves the
-  device methods, and still 404s the retired `bpt.mesin.kirim`. Dev checks: `tools/uji_perangkat.sh` and
+  six paths only, each POST to a fixed upstream path: `bpt.spbe.kirim`, `bpt.retest.kirim`, `bpt.kamera.unggah`,
+  `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi` (everything else 404), with the two
+  overwritten headers above plus `X-BPT-Sertifikat` (the verified client certificate from the device CA; all but
+  `aktivasi` are refused by layer 0 without a PEM-shaped one, `0m:sertifikat`), TLS 1.3, and `client_max_body_size 1m`
+  (12m on `kamera.unggah`: one WebP panorama of up to 10 MB). The main vhost never serves the device methods (it 404s
+  `retest.kirim` and `kamera.unggah` too), and still 404s the retired `bpt.mesin.kirim`. Dev checks: `tools/uji_perangkat.sh` and
   `tools/e2e_salinan.sh uji` checks 10 and 11 (straight to the bench, also with `GERBANG=nginx`).
 - `bpt_spbe_batas_panggil` (optional, default 60): `spbe.kirim` calls per 60 s per SPBE PC account; `bpt_spbe_batas_harian`
   (optional, default 20000): `baru` items per SPBE per day. A malformed value refuses every call (fail closed).
+- Jalur retest (v0.0.58, contract `docs/superpowers/specs/2026-12-02-kontrak-retest-v1.md`): `bpt_retest_batas_panggil`
+  (optional, default 60) `retest.kirim` calls per 60 s per PC BPT account; `bpt_kamera_batas_unggah` (optional, default
+  120) `kamera.unggah` calls per 60 s per PC BPT account; `bpt_kamera_foto_harian` (optional, default 8000) photos
+  stored per BPT per day. A malformed value refuses every call (fail closed). Deploy the cloud first, then the copy and
+  the agent: `Jejak Proses Tabung.asal`/`alasan_manual` change the replicated row hash, and an older cloud answers
+  `field-asing` and 404 to the agent. Photos take disk (about 2.9 MB each); object storage is plan C4.
 - `bpt_retest_batas_harian` (optional, default 4000): retests stored per BPT and per insertion day by the retest core
-  (Retest Demo, the station 12 camera demo), also per claimed day (`tanggal`), below the copy's reconciliation limit
+  (Retest Demo, the station 12 camera demo and the PC BPT's door `retest.kirim`), also per claimed day (`tanggal`), below the copy's reconciliation limit
   of 5000 rows per BPT-day. `migrate` keeps two composite indexes on `tabRetest Tabung` for the counts. A bad value
   (not a positive integer or its digits) or one above 4000 (`cocok.DAFTAR_MAKS` minus 1000) refuses; Retest Demo
   switches itself off on it.

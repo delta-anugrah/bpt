@@ -100,9 +100,11 @@ on the diff.
   `ubah` reloads the doc that fired it when `sinkron` saved it again (Desk's next save was "modified after you have
   opened it"). After editing these hooks, restart `bench start` (CLAUDE.md, Commands).
 - PC BPT (a bengkel PC's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`, a stored name)
-  and Gate SPBE (a SPBE gate PC's Website User, same shape, `akun.PERAN_PC` holds both) are not reading roles and post
-  no retests (only `lapor`/`perpanjang`; Gate SPBE also `spbe.kirim`): `.claude/rules/replikasi.md`, PC accounts and
-  Site PCs. A PC BPT belongs to a BPT, never an SPBE Plant Floor (`akun_pc._alamat`). The retest core's records
+  and Gate SPBE (a SPBE gate PC's Website User, same shape, `akun.PERAN_PC` holds both) are not reading roles. A PC BPT
+  posts its own BPT's finished retests and their photos (`retest.kirim`, `kamera.unggah`, since 2026-12-02), always as
+  the BPT of its Perangkat Lokasi row (`perangkat.jaga("BPT")`, never a payload field), plus `lapor`/`perpanjang`; a Gate
+  SPBE only `spbe.kirim`, `lapor`, `perpanjang`: `.claude/rules/replikasi.md`, PC accounts and Site PCs. A photo is a
+  private File on its retest, so `kamera.kondisi_file` and the retest's read cover it (Private Files, below). A PC BPT belongs to a BPT, never an SPBE Plant Floor (`akun_pc._alamat`). The retest core's records
   (Retest Demo, the camera demo) are scoped like any other (by `plant_floor`), their trail steps that BPT's own station
   numbers (`retest._tata`: `setup._tata` by its code).
 - Who creates owners and PCs (Bengkel Baru, Abel 2026-11-06): on the cloud our team, from the Bengkel page
@@ -208,7 +210,7 @@ on the diff.
     unknown mode) for everyone, Administrator included, since a token skips the copy's 2FA. The replication user (role `Replikasi BPT`)
     may use a token too, but only for `replikasi.sumber.METODE`, only in mode sumber; any other request of it,
     cookie session included, is refused (layer 4b). A PC account (exactly one of `PC BPT` and `Gate SPBE`; the copy refuses both, `akun.PERAN_CLOUD`) likewise
-    may call only its role's methods in `perangkat.METODE_PERAN` (PC BPT: `lapor`, `perpanjang`;
+    may call only its role's methods in `perangkat.METODE_PERAN` (PC BPT: `bpt.retest.kirim`, `bpt.kamera.unggah`, `lapor`, `perpanjang`;
     Gate SPBE: `bpt.spbe.kirim`, `lapor`, `perpanjang`), by its own token, in tunggal or sumber (`auth._saring_pc`),
     and on the cloud only with the device gate secret and behind the device check `perangkat.jaga`. The OAuth provider that could mint such a bearer is off: `setup` sets `enable_dynamic_client_registration`
     = 0 and `blokir` refuses `frappe.integrations.oauth2.*` (not `oauth2_logins`, the SSO consumer). Self-check:

@@ -26,6 +26,8 @@ from bpt import replikasi
 # the device host's methods (integrasi-lokasi plan Task 1.2); nginx's `location =` list must match (render.py periksa)
 METODE = (
 	"bpt.spbe.kirim",
+	"bpt.retest.kirim",
+	"bpt.kamera.unggah",
 	"bpt.perangkat.lapor",
 	"bpt.perangkat.perpanjang",
 	"bpt.perangkat.aktivasi",
@@ -205,8 +207,13 @@ def _check():
 			perangkat._sidik_uji(sumber.sidik(sert)),
 		):
 			e = perangkat._harus(fn, frappe.PermissionError, "Ditolak. ID")
-		# spbe.kirim asks for a Gate SPBE account before the device check (Phase 4 Task 2)
-		harap = "tolak:spbe:bukan-spbe" if m == "bpt.spbe.kirim" else "tolak:perangkat:tidak-ada"
+		# spbe.kirim asks for a Gate SPBE account before the device check (Phase 4 Task 2), the retest and photo doors
+		# for a PC BPT account (jalur retest C2, C3)
+		harap = {
+			"bpt.spbe.kirim": "tolak:spbe:bukan-spbe",
+			"bpt.retest.kirim": "tolak:retest:bukan-pc",
+			"bpt.kamera.unggah": "tolak:kamera:bukan-pc",
+		}.get(m, "tolak:perangkat:tidak-ada")
 		assert perangkat._sebab(e) == harap, f"{m} as Administrator: {perangkat._sebab(e)}"
 
 	rahasia_badan = "badan-" + secrets.token_hex(8)  # a body value that must never reach the audit log
@@ -366,6 +373,21 @@ def _check():
 				ditolak("cmd", code, body, f"POST aktivasi{apa}")
 			code, _, body = call(pfx + "bpt.spbe.kirim", headers=gs, form={"cmd": "ping"})
 			ditolak("cmd", code, body, "POST spbe.kirim form cmd=ping")
+			code, _, body = call(pfx + "bpt.retest.kirim", headers=gs, json_body={"cmd": "ping", "versi": 1})
+			ditolak("cmd", code, body, "POST retest.kirim JSON cmd=ping")
+			# the photo door is multipart: a `cmd` part rides beside the file
+			batas_f = "bpt" + secrets.token_hex(8)
+			badan_f = (
+				f'--{batas_f}\r\nContent-Disposition: form-data; name="cmd"\r\n\r\nping\r\n'
+				f'--{batas_f}\r\nContent-Disposition: form-data; name="berkas"; filename="a.webp"\r\n'
+				f"Content-Type: image/webp\r\n\r\n{rahasia_badan}\r\n--{batas_f}--\r\n"
+			).encode()
+			code, _, body = call(
+				pfx + "bpt.kamera.unggah",
+				headers={**gs, "Content-Type": f"multipart/form-data; boundary={batas_f}"},
+				form=badan_f,
+			)
+			ditolak("cmd", code, body, "POST kamera.unggah multipart cmd")
 
 			# a Desk sid: query, form, cookie; a JSON sid is resumed by Frappe (the user is set)
 			code, _, body = call(aktivasi + "?" + urlencode({"sid": sid}), headers=g)

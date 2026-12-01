@@ -24,7 +24,7 @@
     # is the app's to refuse: layer 0
     # (`sumber.saring_gerbang`, `perangkat_gerbang.saring`) needs the gate secret this vhost empties, and these methods
     # need a token or a certificate
-    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi|mesin|spbe|perangkat)") {
+    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi|mesin|spbe|perangkat|retest(\.|%2e)kirim|kamera(\.|%2e)unggah)") {
         return 404;
     }
 
@@ -39,11 +39,17 @@
     location = /api/method/bpt.spbe.kirim {
         return 404;
     }
+    location = /api/method/bpt.retest.kirim {
+        return 404;
+    }
+    location = /api/method/bpt.kamera.unggah {
+        return 404;
+    }
     location ^~ /api/method/bpt.perangkat. {
         return 404;
     }
     # the same through Frappe's versioned API routes, or with a trailing slash
-    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.|mesin\.kirim|spbe\.kirim|perangkat\.) {
+    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.|mesin\.kirim|spbe\.kirim|retest\.kirim|kamera\.unggah|perangkat\.) {
         return 404;
     }
 

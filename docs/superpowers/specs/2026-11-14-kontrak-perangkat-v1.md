@@ -13,6 +13,11 @@ and the retest door `bpt.mesin.kirim` was removed: sections 5 and 9 are history.
 `bpt_perangkat_gerbang` (was `bpt_mesin_gerbang`), the token gate `auth._saring_pc`; on the cloud the gate secret is
 always required for a PC token.
 
+**Added 2026-12-02 (jalur retest, Abel 2026-12-01; additive, still v1).** Two device methods for a PC BPT:
+`bpt.retest.kirim` (finished retests) and `bpt.kamera.unggah` (one photo, multipart, body up to 12 MB), contract
+`2026-12-02-kontrak-retest-v1.md`; role `PC BPT` may call them (1.4 step 2); `lapor`'s answer to a PC BPT also
+carries `tata`, its BPT's stations (that contract's section 5).
+
 Binding decisions: one PC SPBE and one PC BPT per site, each straight to the cloud (mode sumber), no spbe-gate
 central. PCs are activated at our office. (Until 2026-11-17: cylinder identity by QR sticker and station machines
 posting to the PC over the LAN, section 9.)
@@ -35,9 +40,11 @@ application/json`, body at most **1 MB** (nginx answers 413 above it; the app ch
 | `/api/method/bpt.perangkat.perpanjang` | yes | yes | PC SPBE, PC BPT |
 | `/api/method/bpt.perangkat.lapor` | yes | yes | PC SPBE, PC BPT (role `PC BPT`) |
 | `/api/method/bpt.spbe.kirim` | yes | yes | PC SPBE (role `Gate SPBE`) |
+| `/api/method/bpt.retest.kirim` | yes | yes | PC BPT (2026-12-02) |
+| `/api/method/bpt.kamera.unggah` | yes | yes | PC BPT (2026-12-02; multipart, 12 MB) |
 
 Any other path or method on this host (the removed `bpt.mesin.kirim` included): nginx 404. No `cmd` or `sid` (query,
-form, JSON or cookie) on any of the four;
+form, JSON or cookie) on any of the six (four before 2026-12-02);
 layer 0 (`perangkat_gerbang.saring`) refuses it.
 
 ### 1.2 Client certificate (mTLS)

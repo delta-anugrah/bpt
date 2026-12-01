@@ -4,12 +4,21 @@ production date), stored on a Retest Tabung with its photo and shown in BPT Live
 shortcut: demo path only. `terima` runs in mode tunggal for a System Manager (`isi_contoh` is the bench path that
 calls it) and makes the retest itself from `tiruan.bangkit` (the other stations are simulated). Replaced after the
 demo by the real path: the camera's reads matched to the cylinder and sent through the device gate, with photo
-replication to the copy."""
+replication to the copy.
+
+The real path's photo door is `unggah` (jalur retest C3, kontrak-retest-v1 section 6): a PC BPT posts each photo its
+retest announced (`foto: [{stasiun, sha256}]` through `retest.kirim`), checked against that SHA-256 and stored as sent."""
 
 import base64
 import binascii
+import hashlib
+import hmac
 import io
+import json
+import os
 import re
+import secrets
+import uuid
 import zlib
 from datetime import datetime
 
@@ -278,8 +287,6 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 	work on a site without the camera. A rerun answers `sudah` (`id_kamera` fixed per photo). Replaced by the real
 	camera path (plan kamera-stasiun-12).
 	bench --site <site> execute bpt.kamera.isi_contoh"""
-	import os
-
 	pf = (
 		plant_floor
 		or frappe.db.get_value("Plant Floor", {"name": ["like", "%BUDI GAS%"], "bpt_data_contoh": 1}, "name")
@@ -297,6 +304,177 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 		hasil.append({"foto": berkas, **h})
 	frappe.db.commit()
 	return hasil
+
+
+# ---------- the photo door `bpt.kamera.unggah` (jalur retest C3, kontrak-retest-v1 section 6) ----------
+
+UNGGAH_FOTO_MAKS = 10 * 1024 * 1024  # bytes of one photo (WebP lossless panoramas measured ~2.9 MB, spec 4.4)
+UNGGAH_BADAN_MAKS = 12 * 1024 * 1024  # the whole multipart body; nginx's location says 12m too (render.py)
+BATAS_UNGGAH = 120  # calls per 60 s per account (site config `bpt_kamera_batas_unggah`): a backlog of 3 days drains
+# photos stored per BPT per day (site config `bpt_kamera_foto_harian`): two cameras x the retest cap; a stolen PC or a
+# buggy agent fills at most this much disk a day (leak hunt 2026-12-02)
+FOTO_HARIAN = 8000
+DETIK_HARIAN = 172800  # the daily counter's key outlives its day
+POLA_STASIUN = re.compile(r"[0-9]{1,2}", re.ASCII)
+
+
+def _jaga_unggah() -> frappe._dict:
+	"""`retest._jaga`'s order for the photo door: a PC BPT account, its call limit, mode sumber, the device check
+	(`perangkat.jaga("BPT")`: the BPT is the PC's). Every refusal "Ditolak. ID <id>", the reason in bpt.replikasi.log."""
+	from bpt import akun_pc, perangkat
+	from bpt.replikasi import akun
+
+	user = frappe.session.user
+	info = {"user": user, "path": replikasi.jalur()}
+	if akun.peran_user(user) != {akun_pc.PERAN}:
+		id = secrets.token_hex(8)
+		replikasi.audit_terbatas("kamera-bukan-pc", user, hasil="tolak:kamera:bukan-pc", id=id, **info)
+		frappe.throw(f"Ditolak. ID {id}", frappe.PermissionError)
+	batas = retest._angka_config("bpt_kamera_batas_unggah", BATAS_UNGGAH)
+	if batas is None:
+		replikasi.tolak_terbatas("kamera:batas-config", **info)
+	kunci = frappe.cache.make_key(f"bpt_kamera_unggah:{user}")
+	n = frappe.cache.incrby(kunci, 1)
+	if n == 1 or frappe.cache.ttl(kunci) == -1:
+		frappe.cache.expire(kunci, retest.JENDELA)
+	if n > batas:
+		id = secrets.token_hex(8)
+		replikasi.audit_terbatas("kamera-batas", user, hasil="tolak:kamera:batas", id=id, **info)
+		frappe.throw(f"Ditolak. ID {id}", frappe.RateLimitExceededError)
+	if replikasi.mode() != "sumber":
+		replikasi.tolak_terbatas("kamera:mode", **info)
+	row = perangkat.jaga("BPT")
+	if not row.plant_floor:
+		replikasi.tolak_terbatas("kamera:bpt", **info)
+	harian = retest._angka_config("bpt_kamera_foto_harian", FOTO_HARIAN)
+	if harian is None:
+		replikasi.tolak_terbatas("kamera:harian-config", **info)
+	return frappe._dict(user=user, plant_floor=row.plant_floor, id=secrets.token_hex(8), harian=harian)
+
+
+def _kunci_harian(plant_floor: str) -> str:
+	return frappe.cache.make_key(f"bpt_kamera_foto_harian:{plant_floor}:{frappe.utils.today()}")
+
+
+def _berkas_unggah() -> bytes | None:
+	"""Exactly one file part `berkas` and no other, read up to UNGGAH_FOTO_MAKS + 1 bytes (werkzeug spools a big
+	part to disk); None when the request is not that shape."""
+	req = getattr(frappe.local, "request", None)
+	if req is None or (req.content_length or 0) > UNGGAH_BADAN_MAKS:
+		return None
+	files = req.files
+	if set(files) != {"berkas"} or len(files.getlist("berkas")) != 1:
+		return None
+	return files["berkas"].stream.read(UNGGAH_FOTO_MAKS + 1)
+
+
+def _webp_sah(isi: bytes) -> bool:
+	"""A lossless WebP (simple `VP8L` format) that decodes. Never re-encoded: the bytes are the evidence (spec 4.4)."""
+	from PIL import Image
+
+	if len(isi) < 25 or isi[:4] != b"RIFF" or isi[8:16] != b"WEBPVP8L" or isi[20] != 0x2F:
+		return False
+	# VP8L's 14-bit width and height, read before Pillow opens it: its WebP decoder reserves width x height x 4 bytes
+	# twice in `open`, so a small file declaring 16383 x 16383 would ask for ~2 GB first (leak hunt 2026-12-02)
+	ukuran = int.from_bytes(isi[21:25], "little")
+	if ((ukuran & 0x3FFF) + 1) * (((ukuran >> 14) & 0x3FFF) + 1) > PIKSEL_MAKS:
+		return False
+	try:
+		img = Image.open(io.BytesIO(isi))
+		# the size is known before decoding: a small file that decodes to a huge bitmap is refused first
+		if img.format != "WEBP" or img.width * img.height > PIKSEL_MAKS:
+			return False
+		img.load()
+	except Exception:
+		return False
+	return True
+
+
+# untyped parameters, as retest.kirim: Frappe's type check must never answer first
+@frappe.whitelist(methods=["POST"])
+def unggah(id_mesin=None, stasiun=None, berkas=None, **kwargs):
+	"""One photo of a retest the PC sent through `retest.kirim` (kontrak-retest-v1 section 6): multipart, form fields
+	`id_mesin` and `stasiun`, the file part `berkas`. Answer `{versi, id, hasil, alasan?}`."""
+	from bpt import perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, _unggah, id_mesin, stasiun)
+
+
+def _unggah(id_mesin, stasiun):
+	jaga = _jaga_unggah()
+	isi = _berkas_unggah()
+	sah = (
+		isinstance(id_mesin, str)
+		and retest.POLA_UUID7.fullmatch(id_mesin)
+		and isinstance(stasiun, str | int)
+		and type(stasiun) is not bool
+		and POLA_STASIUN.fullmatch(str(stasiun))
+		and isi is not None
+	)
+	if not sah:
+		retest.audit(hasil="tolak:parameter", metode="unggah", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor)
+		frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
+	no = int(stasiun)
+
+	def jawab(hasil, alasan=None, **lain):
+		retest.audit(
+			hasil=f"unggah:{hasil}", alasan=alasan, id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor,
+			stasiun=no, **lain,
+		)
+		return {"versi": retest.VERSI, "id": jaga.id, "hasil": hasil, **({"alasan": alasan} if alasan else {})}
+
+	if len(isi) > UNGGAH_FOTO_MAKS:
+		return jawab("tolak", "foto-besar")
+	kunci = _kunci_harian(jaga.plant_floor)
+	if int(frappe.cache.get(kunci) or 0) >= jaga.harian:
+		return jawab("tolak", "batas-harian")  # temporary: tomorrow's budget takes it
+	# a fresh snapshot: the device check read before the lock below, and a parallel upload of this station must be seen
+	frappe.db.commit()
+	# the retest by its key (`retest._simpan`'s `<sender>:<id_mesin>`) and the PC's own BPT, locked so two uploads of
+	# one station take turns
+	r = frappe.db.sql(
+		"select name, plant_floor, foto_sidik from `tabRetest Tabung` where id_mesin = %s for update",
+		f"{jaga.user}:{id_mesin}",
+		as_dict=True,
+	)
+	if not r or r[0].plant_floor != jaga.plant_floor:
+		return jawab("tolak", "retest-tidak-ada")  # temporary: the retest may still be in the PC's queue
+	nama = r[0].name
+	try:
+		foto = {f["stasiun"]: f["sha256"] for f in json.loads(r[0].foto_sidik or "[]")}
+	except ValueError, TypeError, KeyError:
+		foto = {}
+	if no not in foto:
+		return jawab("tolak", "foto-tidak-ada")
+	if not hmac.compare_digest(hashlib.sha256(isi).hexdigest(), foto[no]):
+		return jawab("tolak", "foto-sidik")
+	if not _webp_sah(isi):
+		return jawab("tolak", "foto-format")
+	awalan = f"foto-{nama}-st{no:02d}-"
+	ada = frappe.db.get_value(
+		"File",
+		{"attached_to_doctype": "Retest Tabung", "attached_to_name": nama, "file_name": ["like", awalan + "%"]},
+		"name",
+	)
+	if ada:
+		return jawab("sudah", nama=nama)
+	frappe.get_doc(
+		{
+			"doctype": "File",
+			# a random tail: never a guessable URL (the SPK pattern)
+			"file_name": f"{awalan}{secrets.token_hex(6)}.webp",
+			"attached_to_doctype": "Retest Tabung",
+			"attached_to_name": nama,
+			"is_private": 1,  # Frappe serves it only to who may read the retest (peran's scope, kondisi_file)
+			"content": isi,
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
+	frappe.cache.incrby(kunci, 1)
+	frappe.cache.expire(kunci, DETIK_HARIAN)
+	return jawab("baru", nama=nama)
 
 
 def _check():
@@ -319,6 +497,9 @@ def _check():
 	foto = base64.b64encode(buf.getvalue()).decode()
 	idk = f"cek-{frappe.generate_hash(length=8)}"
 	commit = frappe.db.commit
+	req_asli = getattr(frappe.local, "request", None)
+	dibuat = []  # the photo door's file URLs, removed from disk after the rollback
+	replikasi.reset_tolak()
 	frappe.db.commit = lambda *a, **k: None  # retest._simpan commits each retest; keep this check rolled back
 	try:
 		ekor = str(zlib.crc32(idk.encode()) % 10**6).zfill(
@@ -370,8 +551,7 @@ def _check():
 		frappe.set_user("Administrator")
 		snap = api.twin_snapshot(pf)
 		assert snap["kamera"] and snap["kamera"][0]["name"] in (h["nama"], h2["nama"]), snap.get("kamera")
-		import os  # the sample photos isi_contoh stores must pass terima's own photo check
-
+		# the sample photos isi_contoh stores must pass terima's own photo check
 		for berkas, *_ in CONTOH:
 			with open(os.path.join(os.path.dirname(__file__), "kamera_contoh", berkas), "rb") as f:
 				assert _foto(base64.b64encode(f.read()).decode()), berkas
@@ -383,7 +563,171 @@ def _check():
 				frappe.clear_messages()
 			else:
 				raise AssertionError(f"must refuse {salah}")
+		_uji_unggah(pf, dibuat)
 		print("kamera._check: OK")
 	finally:
+		frappe.set_user("Administrator")
+		frappe.local.request = req_asli
+		frappe.local.form_dict = frappe._dict()
 		frappe.db.rollback()
 		frappe.db.commit = commit
+		frappe.cache.delete_keys("bpt_kamera_unggah:")
+		frappe.cache.delete_keys("bpt_kamera_foto_harian:")
+		replikasi.reset_tolak()
+		# the File rows are rolled back, their bytes on disk are not
+		for url in dibuat:
+			jalur = frappe.get_site_path("private", "files", url.rsplit("/", 1)[-1])
+			if url.startswith("/private/files/foto-") and os.path.exists(jalur):
+				os.remove(jalur)
+
+
+def _uji_unggah(pf: str, dibuat: list) -> None:
+	"""The photo door (C3) on a faked cloud: a throwaway PC BPT sends a retest announcing two photos through
+	`retest.proses`, then uploads them; every refusal; the stored bytes are the sent bytes. Inside `_check`'s rollback."""
+	from PIL import Image
+	from werkzeug.test import EnvironBuilder
+	from werkzeug.wrappers import Request
+
+	from bpt import perangkat
+	from bpt.replikasi import konfig_uji
+
+	email, nama_pc, sidik = retest._pc_uji(pf, "cek-unggah")
+	gerbang = secrets.token_hex(24)
+
+	def webp(lossless=True) -> bytes:
+		# noise: never the same bytes twice, so Frappe's content dedupe never points at an older run's file
+		buf = io.BytesIO()
+		Image.frombytes("RGB", (160, 40), os.urandom(160 * 40 * 3)).save(buf, "WEBP", lossless=lossless)
+		return buf.getvalue()
+
+	asli, lain, lossy = webp(), webp(), webp(lossless=False)
+	# a small VP8L header declaring 16383 x 16383: refused before Pillow reserves its canvases
+	raksasa = b"RIFF" + (30).to_bytes(4, "little") + b"WEBPVP8L" + (10).to_bytes(4, "little") + bytes([0x2F])
+	raksasa += (16382 | 16382 << 14).to_bytes(4, "little") + b"\x00" * 9
+	sha = lambda b: hashlib.sha256(b).hexdigest()  # noqa: E731
+	r = retest._retest_uji(
+		pf, str(uuid.uuid7()), f"CEKU{secrets.token_hex(3).upper()}",
+		datetime.now(tiruan.ZONA).isoformat(),
+		foto=[
+			{"stasiun": 1, "sha256": sha(asli)},
+			{"stasiun": 2, "sha256": sha(lossy)},
+			{"stasiun": 3, "sha256": sha(raksasa)},
+		],
+	)
+	for j in r["jejak"]:
+		j["asal"] = "mesin"
+	jaga = frappe._dict(user=email, plant_floor=pf, id="0" * 16, harian=retest.BATAS_HARIAN, tabung_baru=0)
+	h = retest.proses(jaga, [r])[0]
+	assert h["hasil"] == "baru", h
+	nama = h["nama"]
+
+	def kirim(id_mesin, stasiun, berkas=None):
+		"""One unggah as the PC: a multipart request carrying `berkas` parts (name -> bytes)."""
+		data = {k: (io.BytesIO(v), "f.webp", "image/webp") for k, v in (berkas or {}).items()}
+		frappe.local.request = Request(
+			EnvironBuilder(
+				path="/api/method/bpt.kamera.unggah",
+				method="POST",
+				headers={"X-BPT-Gerbang-Perangkat": gerbang, "X-BPT-IP": perangkat.IP_UJI},
+				data=data,
+			).get_environ()
+		)
+		frappe.set_user(email)
+		try:
+			return unggah(id_mesin=id_mesin, stasiun=stasiun)
+		finally:
+			frappe.set_user("Administrator")
+			frappe.clear_messages()
+
+	def kode(j):
+		return j.get("alasan") or j["hasil"]
+
+	def berkas_retest():
+		return frappe.get_all(
+			"File", filters={"attached_to_doctype": "Retest Tabung", "attached_to_name": nama}, pluck="file_url"
+		)
+
+	with konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=gerbang), perangkat._sidik_uji(sidik):
+		# baru: a private File on the retest whose bytes are the sent bytes (never re-encoded)
+		j = kirim(r["id_mesin"], "1", {"berkas": asli})
+		assert kode(j) == "baru" and j["versi"] == 1 and len(j["id"]) == 16, j
+		urls = berkas_retest()
+		dibuat.extend(urls)
+		assert len(urls) == 1 and urls[0].startswith(f"/private/files/foto-{nama}-st01-"), urls
+		with open(frappe.get_site_path("private", "files", urls[0].rsplit("/", 1)[-1]), "rb") as f:
+			assert f.read() == asli, "the stored photo is not the sent bytes"
+		assert frappe.db.get_value("File", {"file_url": urls[0]}, "is_private") == 1
+		# idempotent per (retest, station)
+		assert kode(kirim(r["id_mesin"], "1", {"berkas": asli})) == "sudah"
+		assert berkas_retest() == urls, "a resend added a File"
+		for apa, args, harap in (
+			("another photo for station 1", (r["id_mesin"], "1", {"berkas": lain}), "foto-sidik"),
+			("a station not announced", (r["id_mesin"], "4", {"berkas": asli}), "foto-tidak-ada"),
+			("a lossy WebP", (r["id_mesin"], "2", {"berkas": lossy}), "foto-format"),
+			("a 16383 x 16383 header", (r["id_mesin"], "3", {"berkas": raksasa}), "foto-format"),
+			("a retest not here yet", (str(uuid.uuid7()), "1", {"berkas": asli}), "retest-tidak-ada"),
+		):
+			assert kode(kirim(*args)) == harap, (apa, kirim(*args))
+		assert berkas_retest() == urls, "a refused photo was stored"
+		# the daily photo budget per BPT: at it, temporary `batas-harian`; malformed, every call refused
+		hari_ini = int(frappe.cache.get(_kunci_harian(pf)) or 0)
+		assert hari_ini >= 1, "the stored photo did not count against the BPT's daily budget"
+		with konfig_uji(bpt_kamera_foto_harian=hari_ini):
+			assert kode(kirim(r["id_mesin"], "1", {"berkas": asli})) == "batas-harian"
+		with konfig_uji(bpt_kamera_foto_harian="x"):
+			e = perangkat._harus(lambda: kirim(r["id_mesin"], "1", {"berkas": asli}), frappe.PermissionError, "Ditolak.")
+			assert perangkat._sebab(e) == "tolak:kamera:harian-config", perangkat._sebab(e)
+		lama = UNGGAH_FOTO_MAKS
+		globals()["UNGGAH_FOTO_MAKS"] = 10
+		try:
+			assert kode(kirim(r["id_mesin"], "1", {"berkas": asli})) == "foto-besar"
+		finally:
+			globals()["UNGGAH_FOTO_MAKS"] = lama
+		# the envelope: 417, nothing looked at
+		for apa, args in (
+			("no file part", (r["id_mesin"], "1", {})),
+			("another part name", (r["id_mesin"], "1", {"foto": asli})),
+			("two parts", (r["id_mesin"], "1", {"berkas": asli, "lain": asli})),
+			("a bad station", (r["id_mesin"], "x", {"berkas": asli})),
+			("a bad id_mesin", ("a b", "1", {"berkas": asli})),
+			("no id_mesin", (None, "1", {"berkas": asli})),
+		):
+			perangkat._harus(lambda args=args: kirim(*args), frappe.ValidationError, "Parameter tidak valid. ID")
+		# another PC of the same BPT never reaches this PC's retest (the key holds the account)
+		email2, _, sidik2 = retest._pc_uji(pf, "cek-unggah-2")
+		with perangkat._sidik_uji(sidik2):
+			frappe.local.request = Request(
+				EnvironBuilder(
+					path="/api/method/bpt.kamera.unggah", method="POST",
+					headers={"X-BPT-Gerbang-Perangkat": gerbang, "X-BPT-IP": perangkat.IP_UJI},
+					data={"berkas": (io.BytesIO(lossy), "f.webp", "image/webp")},
+				).get_environ()
+			)
+			frappe.set_user(email2)
+			try:
+				assert kode(unggah(id_mesin=r["id_mesin"], stasiun="2")) == "retest-tidak-ada"
+			finally:
+				frappe.set_user("Administrator")
+		# not a PC BPT account, and no tunggal path
+		replikasi.reset_tolak()
+		frappe.local.request = Request(
+			EnvironBuilder(
+				path="/api/method/bpt.kamera.unggah", method="POST",
+				headers={"X-BPT-Gerbang-Perangkat": gerbang, "X-BPT-IP": perangkat.IP_UJI},
+			).get_environ()
+		)
+		e = perangkat._harus(lambda: unggah(id_mesin=r["id_mesin"], stasiun="1"), frappe.PermissionError, "Ditolak.")
+		assert perangkat._sebab(e) == "tolak:kamera:bukan-pc", perangkat._sebab(e)
+		with konfig_uji(bpt_mode="tunggal"):
+			e = perangkat._harus(lambda: kirim(r["id_mesin"], "1", {"berkas": asli}), frappe.PermissionError, "Ditolak.")
+		assert perangkat._sebab(e) == "tolak:kamera:mode", perangkat._sebab(e)
+	# the photo is scoped like the retest (kondisi_file): another BPT's operator lists none
+	lain_op = frappe.db.get_value(
+		"User Permission", {"allow": "Plant Floor", "for_value": ["!=", pf], "user": ["like", "operator%"]}, "user"
+	)
+	if lain_op:
+		frappe.set_user(lain_op)
+		try:
+			assert not frappe.get_list("File", filters={"file_url": urls[0]}, pluck="name"), "another BPT lists the photo"
+		finally:
+			frappe.set_user("Administrator")
