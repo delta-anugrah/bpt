@@ -1,6 +1,7 @@
 #!/bin/bash
 # Checks of role app on a host: the stack, the main vhost and the Pintu Device host from outside (curl --resolve, so
-# no DNS is needed), the installed nginx file against a fresh local render, and file modes over SSH.
+# no DNS is needed; both on port 443, chosen by SNI), the installed nginx file against a fresh local render, file modes
+# over SSH, and last the rate limits (they leave the caller's address throttled for a while: wait a minute to rerun).
 # Usage: deploy/ansible/uji/periksa-app.sh <ip> <ssh key> <sudo password file> <situs> <perangkat host> <device ca folder>
 #   <device ca folder>  a tools/ca_perangkat.sh folder with `turunan` and `uji` made (klien-uji, liar/klien-liar)
 # Certificates are not verified (-k): the test VM's are self-signed. One line per check; exit 1 on any failure.
@@ -18,6 +19,10 @@ gagal() { printf 'GAGAL  %s\n' "$1"; GAGAL=$((GAGAL + 1)); }
 cek() { if [ "$2" = 0 ]; then ok "$1"; else gagal "$1"; fi; }
 jalan() { ssh "${OPS[@]}" -i "$KUNCI" "deploy@$IP" "$@"; }
 sudo_() { jalan "sudo -S -p '' $*" <"$SANDI"; }
+# the server speaks TLS 1.3 only (render.py utama --tls13): macOS's /usr/bin/curl (SecureTransport) can't, so a curl
+# built on OpenSSL (`brew install curl`, keg-only); CURL overrides it
+CURL=${CURL:-$(command -v /opt/homebrew/opt/curl/bin/curl || command -v curl)}
+"$CURL" --version | head -1 | grep -q OpenSSL || { echo "periksa-app: butuh curl dengan OpenSSL (brew install curl, atau CURL=...)" >&2; exit 2; }
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -25,7 +30,7 @@ trap 'rm -rf "$TMP"' EXIT
 minta() {
 	local host=$1
 	shift
-	read -r KODE JENIS < <(curl -sk -o "$TMP/badan" -w '%{http_code} %{content_type}\n' --max-time 30 \
+	read -r KODE JENIS < <("$CURL" -sk -o "$TMP/badan" -w '%{http_code} %{content_type}\n' --max-time 30 \
 		--resolve "$host:443:$IP" "$@" || echo "000 -")
 }
 harap() { # harap <check> <status> [json|html]
@@ -79,12 +84,66 @@ minta "$PER" -X POST -H 'Content-Type: application/json' -d '{}' "$U/bpt.perangk
 [[ $JENIS == application/json* ]]
 cek "perangkat: aktivasi tanpa sertifikat sampai ke aplikasi (dapat $KODE $JENIS)" $?
 
+# The Pintu Device host shares port 443 with Desk here; tools/uji_gerbang_perangkat.sh ran it on a port of its own
+# (2026-12-01). nginx picks the server block by SNI, so each name must get its own certificate and TLS rules.
+# sertifikat <host>: the subject CN the server presents for that SNI name
+sertifikat() {
+	echo | openssl s_client -connect "$IP:443" -servername "$1" 2>/dev/null | openssl x509 -noout -subject 2>/dev/null |
+		sed -n 's/.*CN *= *//p'
+}
+[ "$(sertifikat "$PER")" = "$PER" ]
+cek "port 443 berdua: $PER dapat sertifikatnya sendiri ($(sertifikat "$PER"))" $?
+[ "$(sertifikat "$SITUS")" = "$SITUS" ]
+cek "port 443 berdua: $SITUS dapat sertifikatnya sendiri ($(sertifikat "$SITUS"))" $?
+SAH=(--cert "$T/klien-uji.crt" --key "$T/klien-uji.key")
+# tls <host> <curl TLS options>: curl's exit code of a handshake to that name (35: refused). Not openssl s_client: it
+# prints "Protocol: TLSv1.2" even when the handshake failed
+tls() {
+	local host=$1 k=0
+	shift
+	"$CURL" -sk -o /dev/null --max-time 15 --resolve "$host:443:$IP" "$@" "https://$host/" || k=$?
+	echo "$k"
+}
+for host in "$PER" "$SITUS"; do
+	k=$(tls "$host" --tls-max 1.2)
+	[ "$k" = 35 ]
+	cek "port 443 berdua: TLS 1.2 ke $host ditolak saat jabat tangan (curl $k, harap 35)" $?
+	k=$(tls "$host" --tlsv1.3)
+	[ "$k" = 0 ]
+	cek "port 443 berdua: TLS 1.3 ke $host lewat (curl $k)" $?
+done
+
+# The rest of uji_gerbang_perangkat.sh's nginx checks, on the real stack (its header checks need nginx's echo
+# upstream; here they are covered by bpt.conf equalling the local render, which that script tested with the echo)
+minta "$PER" -X POST --cert "$T/klien-kedaluwarsa.crt" --key "$T/klien-kedaluwarsa.key" "$U/bpt.perangkat.aktivasi"
+harap "perangkat: sertifikat kedaluwarsa ditolak nginx" 400 html
+M=/api/method/
+for jalur in /api/method/ping /login "${M}bpt.perangkat.laporx" "${M}bpt.perangkat.lapor/" \
+	"${M}bpt.perangkat.%6capor%2f..%2fping" /api/v2/method/bpt.perangkat.lapor "${M}bpt.replikasi.sumber.tarik" \
+	"${M}bpt.perangkat.aktivasi/../../ping" "${M}bpt.mesin.kirim"; do
+	minta "$PER" -X POST "${SAH[@]}" --path-as-is "https://$PER$jalur"
+	harap "perangkat: jalur $jalur" 404
+done
+for kueri in "cmd=ping" "versi=1&sid=x" "%63md=x"; do
+	minta "$PER" -X POST "${SAH[@]}" "$U/bpt.perangkat.lapor?$kueri"
+	harap "perangkat: kueri lapor?$kueri" 404
+done
+minta "$PER" -X POST "$U/bpt.perangkat.aktivasi?C%6DD=ping"
+harap "perangkat: kueri aktivasi?C%6DD=ping" 404
+for metode in GET PUT; do
+	minta "$PER" -X "$metode" "${SAH[@]}" "$U/bpt.perangkat.lapor"
+	harap "perangkat: metode $metode lapor" 403
+done
+head -c 2097152 /dev/zero >"$TMP/besar"
+minta "$PER" -X POST "${SAH[@]}" -H 'Content-Type: application/octet-stream' --data-binary "@$TMP/besar" "$U/bpt.perangkat.lapor"
+harap "perangkat: badan 2 MB" 413
+
 # nginx file = a fresh local render (blank lines and the header line aside)
 sudo_ nginx -t >/dev/null 2>&1
 cek "nginx -t" $?
 {
 	python3 "$REPO/deploy/nginx/render.py" utama --situs "$SITUS" --hulu http://127.0.0.1:8090 --dir /etc/nginx/bpt \
-		--sertifikat-le "$(jalan "test -d /etc/letsencrypt/live/$SITUS && echo /etc/letsencrypt/live || echo /etc/ssl/bpt")/$SITUS"
+		--sertifikat-le "$(jalan "test -d /etc/letsencrypt/live/$SITUS && echo /etc/letsencrypt/live || echo /etc/ssl/bpt")/$SITUS" --tls13
 	python3 "$REPO/deploy/nginx/render.py" perangkat --host "$PER" --port 443 --situs "$SITUS" \
 		--hulu http://127.0.0.1:8090 --dir /etc/nginx/bpt
 } | grep -v '^$' >"$TMP/harap"
@@ -100,6 +159,22 @@ cek "/opt/bpt 750 deploy:deploy ($(mode /opt/bpt))" $?
 cek "/opt/bpt/.env 600 ($(mode /opt/bpt/.env))" $?
 [ "$(mode /etc/nginx/bpt/perangkat-gerbang.conf)" = "600 root:root" ]
 cek "perangkat-gerbang.conf 600 root" $?
+
+# rate limits, last: they leave this address throttled for a while. paralel <n> <url> [curl args]: n parallel POSTs,
+# prints how many answered 429
+paralel() {
+	local n=$1 url=$2 args=() i
+	shift 2
+	for ((i = 0; i < n; i++)); do args+=(-o /dev/null "$url"); done
+	"$CURL" -sk -Z --parallel-max "$n" --parallel-immediate -X POST -d "" -w '%{http_code}\n' --max-time 30 \
+		--resolve "$PER:443:$IP" "$@" "${args[@]}" | grep -c '^429$'
+}
+n=$(paralel 12 "$U/bpt.perangkat.aktivasi")
+[ "${n:-0}" -ge 1 ]
+cek "perangkat: batas aktivasi ($n dari 12 paralel dapat 429)" $?
+n=$(paralel 60 "$U/bpt.perangkat.lapor" "${SAH[@]}")
+[ "${n:-0}" -ge 1 ]
+cek "perangkat: batas lapor ($n dari 60 paralel dapat 429)" $?
 
 [ "$GAGAL" = 0 ] && echo "periksa-app: lulus" || echo "periksa-app: $GAGAL gagal"
 [ "$GAGAL" = 0 ]

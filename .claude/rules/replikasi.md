@@ -895,5 +895,5 @@ refuses those (it needs the gate secret, which that vhost empties); a PC token a
 `X-BPT-Gerbang-Perangkat` (`perangkat_gerbang.py`, Device host layer 0 above), its nginx config source and local harness
 (`deploy/nginx/bpt-perangkat.conf.in`, `render.py perangkat`, `nginx_lokal.sh --perangkat`, `uji_gerbang_perangkat.sh`) and the
 device CA split, offline root + `pathlen:0` intermediate (`tools/ca_perangkat.sh`; the replication CA stays a single
-CA). What is left: the device host's droplet install (`nginx-bpt.sh` does not render it yet; `deploy/droplet/README.md`,
-CA perangkat), CRL automation for both CAs, and the load test at 600 BPTs.
+CA). What is left: the device host's install on the demo droplet (`nginx-bpt.sh` does not render it yet; `deploy/droplet/README.md`,
+CA perangkat; on a bptauto server the Ansible role `app` installs it, `deploy/ansible/`), CRL automation for both CAs, and the load test at 600 BPTs.

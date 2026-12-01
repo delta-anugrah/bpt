@@ -24,7 +24,7 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
 1. `deploy/ansible/uji/vm.sh naik` (VM `bpt-infra-uji`, state in `~/.cache/bpt-infra-uji`; needs a local arm64
    `bpt:local` image from `make up`).
 2. First run as `ubuntu`, switch the inventory to `deploy`, rerun: `changed=0` expected (README.md, Local test).
-3. `uji/periksa-dasar.sh`, `uji/periksa-app.sh`, `uji/periksa-cadangan.sh`: every line `ok`.
+3. `uji/periksa-dasar.sh`, `uji/periksa-app.sh`, `uji/periksa-cadangan.sh`: every line `ok` (`periksa-app.sh` needs a curl built on OpenSSL, `brew install curl`, else it exits 2: the server is TLS 1.3 only; it ends with the rate limits: wait a minute before rerunning it).
 4. The rollback case: `-e app_uji_rusak=true` must fail with `nginx -t` still ok and `bpt.conf` unchanged.
 5. `deploy/ansible/uji/vm.sh turun`. Report each result with its output; a check not run is "not tested".
 

@@ -2,7 +2,7 @@
 """Renders BPT's nginx config (P4, spec §6.2) from the two templates beside this file and prints it on stdout.
 
 	render.py replikasi --host H --port P --situs S --hulu URL --dir D [--gema]
-	render.py utama --situs S --hulu URL --dir D (--sertifikat-le DIR | --lokal) [--gema]
+	render.py utama --situs S --hulu URL --dir D (--sertifikat-le DIR [--tls13] | --lokal) [--gema]
 	render.py perangkat --host H --port P --situs S --hulu URL --dir D
 	render.py periksa
 
@@ -19,7 +19,9 @@ limited to the HTTP method of its `@frappe.whitelist(methods=[...])` line in sum
 query field.
 `utama` is the hardened main vhost (bpt-utama.conf.in): certbot's shape (a port-80 redirect block and a 443 block with
 the Let's Encrypt lines from --sertifikat-le), or with --lokal one plain-HTTP `listen 8080` block standing in for
-Cloudflare-terminated traffic (the local Docker test). The output is a plain sequence of directives valid inside
+Cloudflare-terminated traffic (the local Docker test). `--tls13` replaces certbot's options (TLS 1.2 and 1.3) with
+TLS 1.3 only: the bptauto server (deploy/ansible) puts the device host on the same 443, and nginx takes the TLS
+versions from this default server before SNI picks a block; the demo droplet keeps certbot's options. The output is a plain sequence of directives valid inside
 nginx's `http {}`, no wrapper: the droplet appends it to smagri.conf (deploy/droplet/nginx_bpt.py), the local test
 wraps it (tools/nginx_lokal.sh).
 
@@ -87,6 +89,14 @@ DENGAR_LE = """    listen 443 ssl;
     ssl_certificate_key @LE@/privkey.pem;
     include /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;"""
+# --tls13 (the bptauto server, deploy/ansible): the device host shares this 443 and nginx 1.24 takes the TLS versions
+# from the address's default server (this one) before SNI picks a block, so certbot's TLSv1.2 let a PC handshake 1.2
+# there (Ansible VM test, 2026-12-01). Desk sits behind Cloudflare, which reaches the origin over TLS 1.3
+DENGAR_LE_13 = """    listen 443 ssl;
+    ssl_certificate @LE@/fullchain.pem;
+    ssl_certificate_key @LE@/privkey.pem;
+    ssl_protocols TLSv1.3;
+    ssl_session_tickets off;"""
 DENGAR_LOKAL = "    listen 8080;"
 ALIH_LE = """server {
     listen 80;
@@ -325,17 +335,20 @@ def perangkat(host: str, port: int, situs: str, hulu: str, dir_: str) -> str:
 
 
 def utama(
-	situs: str, hulu: str, dir_: str, sertifikat_le: str = "", lokal: bool = False, gema: bool = False
+	situs: str, hulu: str, dir_: str, sertifikat_le: str = "", lokal: bool = False, gema: bool = False,
+	tls13: bool = False,
 ) -> str:
 	if gema:
 		hulu = f"http://{GEMA}"
 	skema, alamat = _hulu(hulu)
 	if lokal:
+		if tls13:
+			raise Tolak("--tls13 hanya dengan --sertifikat-le")
 		dengar, alih = DENGAR_LOKAL, ""
 	else:
 		if not sertifikat_le:
 			raise Tolak("utama butuh --sertifikat-le (atau --lokal untuk uji lokal)")
-		dengar = DENGAR_LE.replace("@LE@", _dir(sertifikat_le, "--sertifikat-le"))
+		dengar = (DENGAR_LE_13 if tls13 else DENGAR_LE).replace("@LE@", _dir(sertifikat_le, "--sertifikat-le"))
 		alih = ALIH_LE
 	teks = (DI_SINI / "bpt-utama.conf.in").read_text(encoding="utf-8")
 	teks = teks.replace("@ALIH@", alih).replace("@DENGAR@", dengar)
@@ -584,6 +597,13 @@ def periksa() -> int:
 		"utama --lokal: satu blok, listen 8080",
 	)
 	cek("ssl" not in ul.replace("ssl_client", ""), "utama --lokal: tanpa TLS")
+	u13 = _baris(utama("situs.contoh.test", "http://127.0.0.1:8090", d, "/etc/letsencrypt/live/situs.contoh.test", tls13=True))
+	cek(
+		[x for x in u13 if x.startswith("ssl_protocols")] == ["ssl_protocols TLSv1.3;"]
+		and not any("options-ssl-nginx" in x for x in u13),
+		"utama --tls13: TLSv1.3 saja, tanpa opsi certbot (TLSv1.2)",
+	)
+	cek(not any(x.startswith("ssl_protocols") for x in b), "utama tanpa --tls13: opsi certbot seperti di droplet demo")
 
 	# device host
 	mp = metode_perangkat()
@@ -716,6 +736,7 @@ def periksa() -> int:
 		("dir relatif", lambda: utama("a.test", "http://127.0.0.1:8090", "etc/bpt", lokal=True)),
 		("dir dengan ..", lambda: utama("a.test", "http://127.0.0.1:8090", "/etc/../x", lokal=True)),
 		("utama tanpa sertifikat", lambda: utama("a.test", "http://127.0.0.1:8090", d)),
+		("utama --tls13 dengan --lokal", lambda: utama("a.test", "http://127.0.0.1:8090", d, lokal=True, tls13=True)),
 		("port 0", lambda: replikasi("a.test", 0, "b.test", "http://127.0.0.1:1", d)),
 		("port 80", lambda: replikasi("a.test", 80, "b.test", "http://127.0.0.1:1", d)),
 		("port 443", lambda: replikasi("a.test", 443, "b.test", "http://127.0.0.1:1", d)),
@@ -761,6 +782,9 @@ def main(argv=None) -> int:
 	)
 	pu.add_argument("--lokal", action="store_true", help="UJI LOKAL: HTTP polos di 8080, tanpa blok 80/443")
 	pu.add_argument("--gema", action="store_true", help="UJI SAJA: blok gema internal sebagai hulu")
+	pu.add_argument(
+		"--tls13", action="store_true", help="TLSv1.3 saja (host perangkat di 443 yang sama), ganti opsi certbot"
+	)
 	pm = sub.add_parser("perangkat", help="blok host perangkat perangkat.<domain>")
 	pm.add_argument("--host", required=True, help="server_name host perangkat")
 	pm.add_argument("--port", required=True, type=int)
@@ -777,7 +801,7 @@ def main(argv=None) -> int:
 		elif a.perintah == "replikasi":
 			sys.stdout.write(replikasi(a.host, a.port, a.situs, a.hulu, a.dir, a.gema))
 		else:
-			sys.stdout.write(utama(a.situs, a.hulu, a.dir, a.sertifikat_le, a.lokal, a.gema))
+			sys.stdout.write(utama(a.situs, a.hulu, a.dir, a.sertifikat_le, a.lokal, a.gema, a.tls13))
 	except Tolak as e:
 		print(f"render: {e}", file=sys.stderr)
 		return 2

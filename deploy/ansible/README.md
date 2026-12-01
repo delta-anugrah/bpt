@@ -49,7 +49,9 @@ the stack, runs `bpt-cadangan` (a backup) and then `migrate` once per image (it 
 `deploy/nginx/render.py` runs on the laptop (it reads the method tables from `bpt/*.py`), so nothing but the rendered
 text goes to the server. The file and its include folder are applied as one unit: if `nginx -t` fails, the previous
 files come back and nginx is not reloaded (the play fails). nginx is reloaded, never restarted. Ubuntu's default
-site is removed. Cloudflare's ranges come from `deploy/nginx/cloudflare-ips.txt`.
+site is removed. Cloudflare's ranges come from `deploy/nginx/cloudflare-ips.txt`. Desk's vhost is rendered `--tls13`
+(TLS 1.3 only): the device host shares port 443 and nginx takes the TLS versions from the port's default server, Desk's;
+the demo droplet keeps certbot's options.
 
 ## Backups
 
@@ -107,6 +109,16 @@ uji/periksa-app.sh $IP $U/kunci $U/sandi-deploy bpt.uji.test perangkat.uji.test 
 uji/periksa-cadangan.sh $IP $U/kunci $U/sandi-deploy bpt.uji.test
 deploy/ansible/uji/vm.sh turun    # delete the VM and ~/.cache/bpt-infra-uji
 ```
+
+`periksa-app.sh` also runs, on the real stack with Desk and the Pintu Device host sharing port 443 (2026-12-01): each
+SNI name gets its own certificate, TLS 1.2 to either name fails at the handshake and 1.3 passes (nginx 1.24 takes
+the TLS versions from Desk's block, the port's default server, so Desk is rendered `--tls13` too: it found the device
+host taking TLS 1.2 before; Cloudflare reaches the origin over TLS 1.3). The script needs a curl built on OpenSSL
+(`brew install curl`, keg-only; `CURL` overrides it): macOS's own curl has no TLS 1.3, so it cannot reach this
+server at all. Then the nginx
+checks of `tools/uji_gerbang_perangkat.sh` that need no echo upstream (an expired certificate, other paths, `cmd`/`sid`
+queries, GET/PUT, a 2 MB body) and last the rate limits (wait a minute before a rerun). The forged-header checks need
+nginx's echo: they are covered by the installed `bpt.conf` equalling the local render that script tested.
 
 The VM uses `bpt:local` (a `make up` image, arm64) because the published image is amd64-only; self-signed
 certificates (`app_sertifikat: sendiri`) and a local restic folder stand in for Let's Encrypt and R2. Not covered by

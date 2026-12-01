@@ -227,7 +227,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `ca_replikasi.sh init` + `klien <f> onprem` folder, and `ca_perangkat.sh root`, `turunan`, `uji` on a device folder.
   Its header checks read nginx's echo, so it passes only behind `naik --gema`; behind the bench (`naik` without
   `--gema`) every non-echo check still passes and the 16 echo checks fail by design (Task 2.3c, 2026-11-14); the
-  real flow behind the bench is `uji_perangkat.sh`.
+  real flow behind the bench is `uji_perangkat.sh`. `deploy/ansible/uji/periksa-app.sh` reruns the non-echo checks
+  (expired certificate, other paths, `cmd`/`sid`, GET/PUT, 2 MB, TLS 1.2 vs 1.3, 429) on the Ansible test VM, where the
+  device host shares port 443 with Desk; the echo checks stay here. It needs a curl built on OpenSSL (`brew install
+  curl`, `CURL` overrides it; exit 2 otherwise): that server is TLS 1.3 only, which macOS's curl cannot speak.
 - `python3.14 tools/pc_tiruan.py aktivasi|lapor|perpanjang|siap --url U [--ca PEM] [--gerbang-file G --host H] ...`
   (integrasi-lokasi Phase 2, Task 2.3c): a fake site PC, standard library plus the `openssl` binary (env `OPENSSL`,
   default `/opt/homebrew/bin/openssl`) for an EC P-256 key and its CSR (`-subj /CN=pc`; the key written by openssl into
