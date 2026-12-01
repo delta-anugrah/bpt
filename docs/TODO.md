@@ -17,6 +17,14 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   panoramas: WebP lossless 2.9 MB (PNG 7.6 MB) changes no read; lossy formats change 1-7 of 116
   (`docs/questions.md`, section P).
 - **Open:** `docs/questions.md` K, B and P (the stations in between, the scale's output, photo retention).
+- **Built 2026-12-02 (PRs open, for Abel's review):** bpt #112 (contract `kontrak-retest-v1`, `bpt.retest.kirim`,
+  `bpt.kamera.unggah`, `lapor` sends the layout, v0.0.58); agen-lokasi #9 (runs as a PC BPT, the scale module), #10
+  (two cameras from nexio, WebP lossless), #11 (sessions, sending, photos), stacked in that order: merge #9, #10, #11.
+  End to end through the real nginx on cloud.localhost passed (one cylinder, its retest and both photos; E1).
+- **Blocked:** a camera+scale-only retest is held on the PC (`docs/questions.md` B4: who supplies `kelas`, `kode`,
+  `kode_pabrikan`, `no_seri`, `p1`/`p2`). Lossless photos need nexio's PNG (P6, task N1, Vicki).
+- **Not yet:** the on-prem copy after `putaran` (check 13), the second reader on this door, removing the demo
+  shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs them until B4 is answered).
 - **Later, before the pilot PC is installed at a BPT** (Abel 2026-12-02: after the plan's phases):
   - A technician PIN for the PC's local pages (status, activation, tablet pairing), set and rotated by a developer on
     the Bengkel page; the cloud keeps only its hash and sends it in `lapor`'s answer (bpt and agen-lokasi). Tablets
