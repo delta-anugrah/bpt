@@ -16,7 +16,9 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   real scale data; on the sample figures it would answer made-up numbers.
 - Not planned for SPBE: Alokasi, Persediaan, Surat Jalan (Pertamina's own systems cover them).
 - Laporan SPBE and the grouped Desk home are live on the demo (v0.0.52, now v0.0.53, 2026-12-01); Abel checked
-  both in a browser as Pertamina and as an SPBE owner (2026-12-01).
+  both in a browser as Pertamina and as an SPBE owner (2026-12-01). From that check, v0.0.54 (PR #103): a screen the
+  user may not open goes back to the Desk home instead of "Mohon Maaf!", and Laporan SPBE's dates stay on one line.
+  After its deploy, open `/desk/user` as Pertamina on the demo: it must land on the home.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
@@ -52,7 +54,7 @@ Parked, low:
 
 - A Plant Floor save that clears `bpt_mor` while an SPBE gate row is linked shows a Frappe dialog.
 - "A gate row with data doesn't move" can be bypassed by clearing `SPBE.plant_floor`, saving, then setting another.
-- With `stok` off, opening `/desk/stock-entry` by URL shows a blank page instead of "not found" (no data shown).
+- With `stok` off, opening `/desk/stock-entry` by URL shows a blank page instead of going back to the Desk home (no data shown; not re-tested since the 2026-12-01 redirect).
 
 ## bptauto cloud: what is left before real data, Abel 2026-11-24
 

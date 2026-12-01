@@ -56,8 +56,10 @@ List) but out of reach, for everyone including Administrator. To make something 
   - **Beranda on the copy.** `blokir.beranda` (override of `get_desktop_page`) leaves out the workspace shortcuts to the
     doctypes a copy shuts (stock, DOs): Desk counts a doctype shortcut with a call the gate refuses, which put an error
     dialog on Beranda for Administrator (found by the copy's Desk crawl, `tools/e2e_salinan.sh crawl`).
-  - **Client.** `blokir.bundle.js` shows "not found" for blocked routes and never adds a button or menu item named
-    after one. `boot` prunes the boot lists. `boot` must never fail: an error there takes Desk down for everyone.
+  - **Client.** `blokir.bundle.js` treats blocked routes as "not found" and never adds a button or menu item named
+    after one. Since 2026-12-01 (Abel) Desk shows no "not found" or "not permitted" page at all: `frappe.show_not_found`
+    and `show_not_permitted` are wrapped to send the user to the Desk home (`/desk`, replaceState, so Back skips the
+    refused route); only on the home itself does Frappe's own page stay, else it would loop. `boot` prunes the boot lists. `boot` must never fail: an error there takes Desk down for everyone.
   - What's blocked is computed on every migrate from `MODUL`, the hidden sidebars and `ADMIN` (Frappe admin tools
     outside any sidebar), minus `BOLEH`. To keep something reachable, add it to `BOLEH`, `LAPORAN_BOLEH` or
     `HALAMAN_BOLEH`.
@@ -99,7 +101,7 @@ List) but out of reach, for everyone including Administrator. To make something 
       items (a report's Edit, User Permissions) really hide; read-only roles get no bulk Edit/Assign/Tag;
     - a route Frappe would hand to a Page the user doesn't have (a typed /desk/company for Pertamina), a query
       report not in `boot.user.all_reports` (`laporanAsing`: Frappe's get_script answered 403 with a blank page)
-      and every blocked route show "not found"; refused website pages answer Frappe's 404 page, not a 403 with a traceback;
+      and every blocked route go to "not found", which sends the user to the Desk home (Client, above); refused website pages answer Frappe's 404 page, not a 403 with a traceback;
     - the System, Users and Developer sidebars are only for System Managers; Show Links filters blocked and LAYAR doctypes
       before querying; a form's Connections drop LAYAR doctypes; exports offer no "Export in Background".
     Check after a change: a browser crawl of every kept list, report and form per role, typing into every filter

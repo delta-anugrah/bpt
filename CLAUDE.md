@@ -342,7 +342,7 @@ so use `python3.14`).
     KPI row with its Operator count; chart Lolos/Afkir per day. Column Status: "Nonaktif" (`bengkel.md`).
   - **Status Stasiun** (`plant_floor`): the twin's station table, from `api.snapshot` itself (stations, status
     in the twin's words, `berhenti_sejak`, cylinders per station that day from `per_station`).
-  - A query-report route not in `boot.user.all_reports` shows "not found" (`blokir.bundle.js` `laporanAsing`):
+  - A query-report route not in `boot.user.all_reports` is "not found", which goes back to the Desk home (`blokir.bundle.js` `laporanAsing`):
     Frappe's get_script answered 403 with a blank page.
   - Frappe turns a script report into a queued prepared report after one run over 15 s (`disable_prepared_report`
     doesn't stop it; Status Stasiun on the local Docker stack, 2026-11-19): `ensure_setup` resets bpt's reports on

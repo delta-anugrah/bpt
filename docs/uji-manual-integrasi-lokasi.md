@@ -683,8 +683,8 @@ $REPO/tools/masuk.sh pemilik@sumedang.test
 | `pertamina`, step 6 | The status of the newest visit changes to **Selesai** within 5 seconds |
 | `pertamina`, company name | A name with `&` and quotes shows as plain text |
 | `mor3` | The choice has only MOR 3's SPBE (`SPBE-UJI3`), no `SPBE-UJI1` |
-| `pemilik@sumedang.test` | No Data Kendaraan icon. The direct URL shows "not found" |
-| `operator@sumedang.test` | Same: no icon, "not found" |
+| `pemilik@sumedang.test` | No Data Kendaraan icon. The direct URL goes back to the Desk home |
+| `operator@sumedang.test` | Same: no icon, the URL goes back to the Desk home |
 | `Administrator` | All SPBEs are there |
 
 - No error dialog on any screen. If data fails to load, all that appears is a small text "Data belum bisa dimuat." on the page.
@@ -791,7 +791,7 @@ $REPO/tools/masuk.sh operator@mebidangro.test
 
 **What you should see:**
 
-- Steps 5 and 6: refused (403 or "Tidak diizinkan" / "not found"), no trail data on screen.
+- Steps 5 and 6: refused (403 or "Tidak diizinkan"; a Desk route goes back to the Desk home), no trail data on screen.
 - Step 7: the Retest Tabung form opens normally, the Jejak Proses table holds its steps.
 - Step 8: the Surat Jalan PDF prints normally.
 - Pertamina comparison: `pertamina@contoh.test` opens any SMD retest and its trail shows (this role reads all BPTs).
@@ -1040,7 +1040,7 @@ Fill in the Hasil column: lulus / gagal (note the message) / dilewati (reason).
 | 22 | `kendaraan_desk: lulus` | 6A | yes | |
 | 23 | Pertamina: all SPBEs, live in 5 seconds, "Selesai" | 6B | yes | |
 | 24 | mor3: only MOR 3's SPBE | 6B | yes | |
-| 25 | Owner and operator: no icon, "not found" | 6B | yes | |
+| 25 | Owner and operator: no icon, the URL goes back to the Desk home | 6B | yes | |
 | 26 | On-prem copy: Data Kendaraan filled (optional) | 6C | yes | |
 | 27 | The seven hotfix `_check`s pass | 7A | no | |
 | 28 | An operator of another BPT cannot read SMD's Jejak | 7B | no | |

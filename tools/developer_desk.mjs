@@ -187,7 +187,8 @@ try {
   }
   for (const path of HARAP.buka) {
     await pergi(page, path);
-    check(!(await page.locator('text=Halaman tidak ditemukan').count()), `${path}: not found`);
+    // a screen the user may not open goes back to the Desk home (Abel 2026-12-01), so check where it landed
+    check(new URL(page.url()).pathname === path && !(await page.locator('text=Halaman tidak ditemukan').count()), `${path}: not found (${page.url()})`);
     await page.screenshot({path: OUT + `developer_${MODE}${path.replaceAll('/', '_')}.jpg`, quality: 60});
     await dialog(page, 'Administrator ' + path);
   }

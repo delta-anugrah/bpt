@@ -71,7 +71,7 @@ frappe.pages["laporan-spbe"].on_page_load = function (wrapper) {
 			["Isi < 7,98 kg (diisi ulang)", "kurang_isi"], ["Bocor", "bocor"], ["Dimuat", "dimuat"],
 			["Rata-rata kosong (kg)", "rata_kosong", 2], ["Rata-rata isi (kg)", "rata_isi", 2], ["Rata-rata gas (kg)", "rata_gas", 2],
 		];
-		const baris = [...b].reverse().map((r) => `<tr><td>${frappe.datetime.str_to_user(r.tanggal)}</td><td>${esc(r.plant_floor)}</td>${kolom
+		const baris = [...b].reverse().map((r) => `<tr><td class="text-nowrap">${frappe.datetime.str_to_user(r.tanggal)}</td><td>${esc(r.plant_floor)}</td>${kolom
 			.slice(2).map(([, k, d]) => `<td class="text-right">${angka(r[k], d || 0)}</td>`).join("")}</tr>`);
 		body.find(".ls-tabel").html(`<table class="table table-bordered table-sm"><thead><tr>${kolom
 			.map(([l], i) => `<th${i > 1 ? ' class="text-right"' : ""}>${l}</th>`).join("")}</tr></thead><tbody>${baris.join("")}</tbody></table>`);

@@ -119,7 +119,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   (default bpt.localhost), `KENDARAAN_NAV_MS` raises the 30 s navigation timeout on a loaded machine; mor3 lists MOR 3 only and `spbe.data` for
   SPBE-UJI1 is empty; TPM's operator (`operator@tampomas.test`, needs TPM seeded) has the icon and lists only the gate
   row linked to its SPBE site (it fills SPBE-UJI-TPM and links it to PT Tampomas Elpiji when no gate row is; committed,
-  rows stay), and `spbe.data` for SPBE-UJI3 is empty; the MBD owner (BPT only) has no icon and gets "not found"; on
+  rows stay), and `spbe.data` for SPBE-UJI3 is empty; the MBD owner (BPT only) has no icon and lands back on the Desk home; on
   cloud.localhost (migrated) as Administrator the Bengkel
   page's "Tambah PC SPBE" (tab SPBE) and a bengkel card's "Tambah PC" switched to jenis SPBE show the SPBE field (closed with Batal, nothing made), and "+ Daftar SPBE" shows its "SPBE (lokasi)" pick (closed, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
@@ -129,7 +129,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
   the KPI cards and the scale panel show figures; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE
   (SPBE, Laporan SPBE, Data Kendaraan), the MBD owner's has no headings (stills `out/beranda_*.jpg`); TPM's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
-  no SPBE icon and "not found"; `/desk/laporan-spbe` as Pertamina and TPM's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, TPM's only for
+  no SPBE icon and lands back on the Desk home; `/desk/laporan-spbe` as Pertamina and TPM's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, TPM's only for
   the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE icon or page and a 403
   on `bpt.spbe_laporan.data`. Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`, `out/laporan_spbe_*.jpg`; last line
   `spbe_live_desk: lulus`.
@@ -149,7 +149,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   none elsewhere: cloud.localhost's own config holds `bpt_replikasi_klien`), nothing is saved; /desk/uji-model shows one price-tagged
   card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real
   read costs: `uji_model._check` fakes the models); every
-  Developer link opens with no dialog; the desktop tile opens the first link. A user without System Manager (the SMD
+  Developer link opens with no dialog and its URL stays on its own path (a refused page lands on /desk since
+  2026-12-01); the desktop tile opens the first link. A user without System Manager (the SMD
   owner, a cloud owner, a copy's Pertamina user without a temporary password): no icon or sidebar, `status` 403.
   Run it with `PYTHONPATH` set when the bench serves another checkout (its Python helper imports `bpt`). On the local
   Docker stack: `BPT_DOCKER=1 CRAWL_SITE=bpt-docker.localhost BPT_PORT=8090` (the helper runs in the backend
