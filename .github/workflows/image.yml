@@ -41,9 +41,8 @@ jobs:
           tags: ${{ env.IMAGE }}:${{ github.ref_name }}
           load: true
           push: false
-          # layer cache between releases (Frappe and ERPNext rarely change): a rebuild redoes only bpt's layers
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # No layer cache: GitHub scopes an Actions cache to the ref, so a tag never reads the previous tag's cache;
+          # v0.0.51-v0.0.52 only paid ~6 min to export one (2026-12-01). The build itself takes ~2.5 min.
 
       - name: Check the image
         run: deploy/check_image.sh "$IMAGE:$GITHUB_REF_NAME"
