@@ -3,7 +3,7 @@ Description=bpt monthly restore test
 After=docker.service
 Requires=docker.service
 # a hang, timeout or kill skips the script's own alert
-OnFailure=bpt-gagal@%n.service
+OnFailure=bpt-gagal@%N.service
 
 [Service]
 Type=oneshot

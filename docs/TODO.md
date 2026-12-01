@@ -106,8 +106,14 @@ the minor ones are fixed on branch `fix/ansible-production`:
   Discord) with the bot token kept out of argv, and an apt lock timeout.
 
 Still to do:
-- **The VM test of those fixes, on a quiet laptop.** It now covers the first run as `-e ansible_user=ubuntu`, and the
-  upgrade path is rerun with a second local tag (`deploy/ansible/README.md`, Local test).
+- Done 2026-12-01, VM test on 2 CPU / 4 GB (like the droplet):
+  - The first run as `-e ansible_user=ubuntu` found a missing stamp folder (fixed).
+  - Reruns give `changed=0`.
+  - `periksa-dasar`, `periksa-app` and `periksa-cadangan` pass. The only miss is the version line: `bpt:local` is
+    v0.0.57, the branch v0.0.55.
+  - The upgrade to a second tag ran backup, maintenance, migrate and services back in that order.
+  - The nginx rollback works.
+- Left for the real server: Let's Encrypt, R2, the GHCR pull, the Telegram alert, and Cloudflare AOP.
 - The R2 delete or lock model.
 - The root password on `bench new-site`'s command line (first run only, inside the container).
 

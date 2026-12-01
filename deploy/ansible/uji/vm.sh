@@ -38,15 +38,17 @@ naik() {
 		"$REPO/tools/ca_perangkat.sh" turunan "$UJI_DIR/ca-perangkat"
 		"$REPO/tools/ca_perangkat.sh" uji "$UJI_DIR/ca-perangkat"
 	fi
-	# Desk's client CA, standing in for Cloudflare's origin-pull CA (Authenticated Origin Pulls), and its client
+	# Desk's client CA, standing in for Cloudflare's origin-pull CA (Authenticated Origin Pulls), and its client. OpenSSL,
+	# not macOS's LibreSSL: that one makes a v1 CA without basicConstraints, which nginx refuses to verify against
 	if [ ! -f "$UJI_DIR/klien-desk/klien.crt" ]; then
-		mkdir -p "$UJI_DIR/klien-desk"
-		openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj "/CN=uji origin pull CA" \
-			-keyout "$UJI_DIR/klien-desk/ca.key" -out "$UJI_DIR/klien-desk/ca.pem" 2>/dev/null
-		openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=uji origin pull" \
-			-keyout "$UJI_DIR/klien-desk/klien.key" -out "$UJI_DIR/klien-desk/klien.csr" 2>/dev/null
-		openssl x509 -req -in "$UJI_DIR/klien-desk/klien.csr" -CA "$UJI_DIR/klien-desk/ca.pem" \
-			-CAkey "$UJI_DIR/klien-desk/ca.key" -CAcreateserial -days 365 -out "$UJI_DIR/klien-desk/klien.crt" 2>/dev/null
+		local o=${OPENSSL:-/opt/homebrew/bin/openssl} d="$UJI_DIR/klien-desk"
+		mkdir -p "$d"
+		"$o" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj "/CN=uji origin pull CA" \
+			-addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+			-keyout "$d/ca.key" -out "$d/ca.pem" 2>/dev/null
+		"$o" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj "/CN=uji origin pull" \
+			-CA "$d/ca.pem" -CAkey "$d/ca.key" -addext "basicConstraints=critical,CA:FALSE" \
+			-addext "extendedKeyUsage=clientAuth" -keyout "$d/klien.key" -out "$d/klien.crt" 2>/dev/null
 	fi
 	if [ ! -f "$UJI_DIR/bpt-image.tar" ]; then
 		echo "Menyimpan image $UJI_IMAGE ke $UJI_DIR/bpt-image.tar."
