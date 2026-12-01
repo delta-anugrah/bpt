@@ -719,6 +719,18 @@ def _ditolak(fn) -> bool:
 	return False
 
 
+def _harus_ditolak(fn, teks: str, gagal: str) -> None:
+	"""`fn` must raise a ValidationError whose message holds `teks`; else AssertionError(`gagal`)."""
+	try:
+		fn()
+	except frappe.ValidationError as e:
+		pesan = f"{e} {frappe.local.message_log[-1:]}"
+		frappe.clear_messages()
+		assert teks in pesan, f"{gagal}: refused with {pesan!r}"
+		return
+	raise AssertionError(gagal)
+
+
 def _salah(fn, field: str, teks: str | None = None) -> None:
 	try:
 		fn()
@@ -1133,6 +1145,7 @@ def _cek_daftar_spbe():
 	if ada:  # a real gate row: unlinked inside the rollback, through the document (no unlogged write)
 		doc = frappe.get_doc("SPBE", ada)
 		doc.plant_floor = None
+		doc.flags.bpt_lepas_lokasi = True  # it may hold data (kendaraan_desk's SPBE-UJI-TPM): SPBE.validate refuses that
 		doc.save(ignore_permissions=True)
 	mor = frappe.db.get_value("Plant Floor", pf, "bpt_mor")
 	assert {"nama": pf, "mor": mor} in daftar()["lokasi_spbe"], daftar()["lokasi_spbe"]
@@ -1208,6 +1221,18 @@ def _cek_spbe_ikut_lantai(pf: str, mor: str, lain: str):
 	lantai.bpt_mor = mor
 	lantai.save(ignore_permissions=True)
 	assert frappe.db.get_value("SPBE", "CEK-DS1", "mor") == mor
+	# clearing the MOR is refused by the site with its own text, not Frappe's missing-field one of the gate row (2026-12-01)
+	lantai.reload()
+	lantai.bpt_mor = ""
+	try:
+		lantai.save(ignore_permissions=True)
+	except frappe.ValidationError:
+		pesan = str(frappe.local.message_log[-1:])
+		frappe.clear_messages()
+		assert "MOR wajib diisi" in pesan, f"clearing the MOR: {pesan}"
+	else:
+		raise AssertionError("an SPBE site with a gate row lost its MOR")
+	lantai.reload()
 	# a second SPBE site, and a data row on the gate: moving the gate there is refused. Global search off meanwhile
 	# (like peran._check): __global_search is MyISAM, outside the rollback
 	cari, frappe.local.conf.disable_global_search = frappe.local.conf.get("disable_global_search"), 1
@@ -1231,6 +1256,29 @@ def _cek_spbe_ikut_lantai(pf: str, mor: str, lain: str):
 		frappe.clear_messages()
 	else:
 		raise AssertionError("a gate row with data moved to another SPBE site")
+	# the step around it (2026-12-01): clear the site, save, then set another one. Clearing is refused already
+	gerbang = frappe.get_doc("SPBE", "CEK-DS1")
+	gerbang.plant_floor = None
+	try:
+		gerbang.save(ignore_permissions=True)
+	except frappe.ValidationError:
+		frappe.clear_messages()
+	else:
+		raise AssertionError("a gate row with data was unlinked from its SPBE site")
+	# a client can't set the checks' flag: `flags` is a reserved key Frappe drops from a posted doc (leak hunt 2026-12-01)
+	from frappe.client import save as simpan_klien
+
+	d = frappe.get_doc("SPBE", "CEK-DS1").as_dict()
+	d.update(plant_floor=None, flags={"bpt_lepas_lokasi": 1})
+	_harus_ditolak(lambda: simpan_klien(frappe.as_json(d)), "dilepas", "a posted flags.bpt_lepas_lokasi unlinked a gate row")
+	# the site stays an SPBE, and is never merged, while its gate row is linked (leak hunt 2026-12-01)
+	lantai.reload()
+	lantai.bpt_jenis = "BPT"
+	_harus_ditolak(lambda: lantai.save(ignore_permissions=True), "Jenis lokasi", "a linked SPBE site turned into a BPT")
+	_harus_ditolak(
+		lambda: frappe.rename_doc("Plant Floor", pf, kedua, merge=True, force=True), "digabung", "a linked SPBE site was merged"
+	)
+	assert frappe.db.get_value("SPBE", "CEK-DS1", "plant_floor") == pf, "the merge moved the gate row"
 	frappe.db.rollback(save_point="cek_spbe_data")  # the data row goes
 	gerbang.reload()
 	gerbang.plant_floor = kedua  # no data yet: a fresh gate may still be pointed at the right site

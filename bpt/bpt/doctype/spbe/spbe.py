@@ -21,10 +21,12 @@ class SPBE(Document):
 			# carries the gate row along (peran.ubah)
 			if self.mor != lokasi.get("bpt_mor"):
 				frappe.throw(f"MOR harus sama dengan MOR lokasinya ({lokasi.get('bpt_mor') or 'belum diisi'}).", title="Data tidak valid")
-			# a gate with data never moves to another site: its history would go to that site's owner and operator
-			lama = (self.get_doc_before_save() or {}).get("plant_floor") if not self.is_new() else None
-			if lama and lama != self.plant_floor and self._punya_data():
-				frappe.throw("SPBE yang sudah punya data tidak bisa dipindah ke lokasi lain.", title="Data tidak valid")
+		# a gate with data never moves to another site: its history would go to that site's owner and operator. Unlinking
+		# it is refused too, else clearing the site, saving, then setting another one stepped around this (2026-12-01).
+		# `flags.bpt_lepas_lokasi` (code only: a client's flags never reach the document) is for the checks' rollbacks
+		lama = (self.get_doc_before_save() or {}).get("plant_floor") if not self.is_new() else None
+		if lama and lama != self.plant_floor and not self.flags.bpt_lepas_lokasi and self._punya_data():
+			frappe.throw("SPBE yang sudah punya data tidak bisa dipindah atau dilepas dari lokasinya.", title="Data tidak valid")
 		# on the cloud a new gate row is registered with its SPBE (bengkel.daftar_spbe); old rows, the copy's applier
 		# (SQL, no controller) and spbe.kirim (which never creates an SPBE row) are untouched; `tanpa_lokasi` is the
 		# checks' and bench helpers' test SPBEs (perangkat._spbe_uji)

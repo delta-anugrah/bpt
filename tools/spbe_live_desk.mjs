@@ -116,6 +116,14 @@ try {
   const kpi = await akar(page, '.kpi b'), skala = await akar(page, '.tb td');
   check(kpi.length === 4 && +kpi[3].replace(/\./g, '') > 0, 'KPIs: ' + kpi);
   check(skala.some(t => /kg$/.test(t)), 'scale panel shows no reading: ' + skala);
+  // Kembali pressed fast, three times on the twin (Abel 2026-12-01): one level each, queued behind the flight under way
+  // (they were dropped or restarted the flight home), so the third leaves SPBE Live
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate(() => [...document.querySelectorAll('.spbe-live-host')].find(h => h.shadowRoot?.querySelector('.kembali'))?.shadowRoot.querySelector('.kembali').click());
+    await page.waitForTimeout(150);
+  }
+  await page.waitForFunction(() => !location.pathname.startsWith('/desk/spbe-live'), null, {timeout: 15000}).catch(() => {});
+  check(!(await page.evaluate(() => location.pathname)).startsWith('/desk/spbe-live'), 'three fast Kembali presses on the twin did not leave SPBE Live: ' + (await page.evaluate(() => location.pathname)));
   await page.screenshot({path: OUT + 'spbe_live_pertamina.jpg', type: 'jpeg', quality: 85});
   await beranda(page, 'Pertamina', [['BPT', ['BPT', 'Laporan', 'Alokasi']], ['SPBE', ['SPBE', 'Laporan SPBE', 'Data Kendaraan']]]);
   await tutup(page, 'Pertamina');

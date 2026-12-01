@@ -222,9 +222,14 @@
 			});
 		};
 	}
+	// a list or tree of a DocType the user may not read, typed (/desk/stock-entry with Setelan Akses `stok` off, 2026-12-01):
+	// Frappe opened it and the server refused its rows, a blank page. Forms are left to Frappe: a user's own User form is
+	// readable without User in can_read
+	const dtAsing = (route) =>
+		["List", "Tree"].includes(route?.[0]) && route[1] && Array.isArray(frappe.boot.user?.can_read) && !frappe.boot.user.can_read.includes(route[1]);
 	const render = frappe.router.render;
 	frappe.router.render = function (...args) {
-		if (diblok(this.current_route) || halamanAsing(this.current_route) || laporanAsing(this.current_route))
+		if (diblok(this.current_route) || halamanAsing(this.current_route) || laporanAsing(this.current_route) || dtAsing(this.current_route))
 			return frappe.show_not_found((this.current_route || []).join("/"));
 		return render.apply(this, args);
 	};

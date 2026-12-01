@@ -292,6 +292,26 @@ def ubah(doc, method=None):
 		alokasi.sinkron()
 
 
+def jaga_mor_spbe(doc, method=None):
+	"""Plant Floor `validate`: an SPBE site whose gate row is linked keeps a MOR and stays an SPBE. `ubah` carries the MOR
+	to the gate row, whose `mor` is required, so clearing it failed with Frappe's "Nilai yang hilang untuk SPBE: MOR"
+	(2026-12-01); a site turned BPT left the gate row on a BPT, and its next save failed the same way (leak hunt)."""
+	if doc.is_new() or not frappe.db.exists("SPBE", {"plant_floor": doc.name}):
+		return
+	if not doc.get("bpt_mor"):
+		frappe.throw("MOR wajib diisi: SPBE ini sudah terdaftar di Data Kendaraan.", title="Data tidak valid")
+	if doc.get("bpt_jenis") != "SPBE":
+		frappe.throw("Jenis lokasi tidak bisa diubah: SPBE ini sudah terdaftar di Data Kendaraan.", title="Data tidak valid")
+
+
+def jaga_gabung_spbe(doc, method=None, old=None, new=None, merge=False):
+	"""Plant Floor `before_rename`: no merge of an SPBE site its gate row links. A merge rewrites `SPBE.plant_floor` by SQL,
+	past `SPBE.validate`, so a gate with data moved to the target site's owner (mode tunggal; `log.tolak_gabung` refuses
+	it elsewhere; leak hunt 2026-12-01)."""
+	if merge and frappe.db.exists("SPBE", {"plant_floor": old}):
+		frappe.throw("SPBE yang sudah terdaftar di Data Kendaraan tidak bisa digabung.", title="Data tidak valid")
+
+
 # ---------- generic Frappe and ERPNext paths that would step around the scope (tenant leak hunt 2026-10-20) ----------
 # Closed for everyone but Administrator and System Manager, who are never scoped. Every other user here only reads.
 CETAK = ("frappe.www.printview.", "frappe.utils.print_format.", "frappe.utils.weasyprint.")
@@ -1968,7 +1988,8 @@ def _boot():
 	frappe.cache.hdel("desktop_icons", frappe.session.user)
 	bi = frappe._dict(
 		workspaces=get_workspace_sidebar_items(), page_info=get_allowed_pages(), docs=[],
-		user=frappe._dict(all_reports=frappe.get_user().get_all_reports()),
+		# can_read as load_user sends it (akses.pangkas trims it, akses._check asserts that)
+		user=frappe._dict(all_reports=frappe.get_user().get_all_reports(), can_read=list(frappe.get_user().get_can_read())),
 	)  # fmt: skip
 	bi.workspace_sidebar_item = get_sidebar_items([w["name"] for w in bi.workspaces["pages"]])
 	bi.desktop_icons = get_desktop_icons(bootinfo=bi)

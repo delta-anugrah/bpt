@@ -18,7 +18,11 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
 - Laporan SPBE and the grouped Desk home are live on the demo (v0.0.52, now v0.0.53, 2026-12-01); Abel checked
   both in a browser as Pertamina and as an SPBE owner (2026-12-01). From that check, v0.0.54 (PR #103): a screen the
   user may not open goes back to the Desk home instead of "Mohon Maaf!", and Laporan SPBE's dates stay on one line.
-  After its deploy, open `/desk/user` as Pertamina on the demo: it must land on the home.
+  It is live on the demo (2026-12-01 12:55); still to check by hand there: `/desk/user` as Pertamina lands on the home.
+- v0.0.55 (PR #105, Abel 2026-12-01): SPBE Live and BPT Live no longer hang on a blank page or a stuck mark when a read
+  is refused (they say so and retry on the next show), and fast Kembali presses go up one level each (twin, MOR,
+  Indonesia, Desk) instead of doing nothing; plus the three parked Setelan Akses items below. To check by hand on the
+  demo once it is live: open SPBE Live and BPT Live, press Kembali fast on a twin.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
@@ -50,11 +54,8 @@ by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rena
 `tools/e2e_salinan.sh` passed checks 1-12 on 2026-11-30 on a fresh pair, `cloud2.localhost` and `onprem2.localhost`
 (made with `tools/situs_dev.sh`; run it with `CLOUD=cloud2.localhost ONPREM=onprem2.localhost`).
 
-Parked, low:
-
-- A Plant Floor save that clears `bpt_mor` while an SPBE gate row is linked shows a Frappe dialog.
-- "A gate row with data doesn't move" can be bypassed by clearing `SPBE.plant_floor`, saving, then setting another.
-- With `stok` off, opening `/desk/stock-entry` by URL shows a blank page instead of going back to the Desk home (no data shown; not re-tested since the 2026-12-01 redirect).
+The three parked low items (clearing an SPBE site's MOR, unlinking a gate row with data, `/desk/stock-entry` blank with
+`stok` off) are fixed in v0.0.55 (2026-12-01).
 
 ## bptauto cloud: what is left before real data, Abel 2026-11-24
 

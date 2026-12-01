@@ -4,6 +4,7 @@ import { mount as mount14 } from "./bpt_live/twin14.js";
 import { mount as mountCym } from "./bpt_live/twin_cym.js";
 import { mount as mountUjb } from "./bpt_live/twin_ujb.js";
 import { mountPeta, lipat } from "./bpt_live/peta.js";
+import { AWAN_CSS as AWAN, AWAN_HTML } from "./bpt_live/awan.js";
 
 frappe.provide("bpt.live");
 // BPTs with a twin of their own, by BPT code: Sumedang's (tools/port_twin14.py, Jesse 2026-10-21), PT CIAYUMAJAKUNING GAS's
@@ -79,31 +80,8 @@ const salin = (snap, s) => ({
 // the page script: Desk caches page scripts in localStorage until `bench clear-cache`, while this bundle is hashed.
 bpt.live.mount = (...args) => (bpt.live.twin = mount(...args));
 
-// The switch between the map and a BPT goes through the PERTA PAS mark (Jesse 2026-10-20): the view zooms and blurs
-// into white while the mark settles in the middle; it breathes while a BPT loads; then the mark and the white fade out
-// together as the next view sharpens. The classes keep their names for the tests: .awan.tutup = covered,
-// .awan.lewat = opening.
-const MARK = "/assets/bpt/images/perta-pas-mark.svg";
-const AWAN_CSS = `:host{position:absolute;inset:0;pointer-events:none;overflow:hidden;font:13px/1.4 var(--font-stack, Inter, system-ui, sans-serif)}
-.awan{position:absolute;inset:0}
-.awan.tutup{pointer-events:auto}
-.layar{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,#fff 45%,#f2f6fb);opacity:0;transition:opacity .45s cubic-bezier(.4,0,.2,1)}
-.awan.tutup .layar{opacity:1}
-.awan.lewat .layar{transition:opacity .65s cubic-bezier(.4,0,.2,1)}
-.logo{position:absolute;left:50%;top:50%;width:132px;height:132px;margin:-66px 0 0 -66px;background:url(${MARK}) center/contain no-repeat;
-  opacity:0;transform:scale(.86);transition:opacity .35s ease .15s,transform .6s cubic-bezier(.2,.8,.2,1) .15s}
-.awan.tutup .logo{opacity:1;transform:scale(1);animation:napas 1.8s ease-in-out .9s infinite alternate}
-.awan.lewat .logo{opacity:0;transform:scale(1);transition:opacity .65s cubic-bezier(.4,0,.2,1)}
-@keyframes napas{to{transform:scale(1.04)}}
-.muat{position:absolute;left:50%;top:calc(50% + 92px);width:120px;height:2px;margin-left:-60px;border-radius:2px;overflow:hidden;
-  background:#e3eaf3;opacity:0;transition:opacity .3s}
-.muat::after{content:"";position:absolute;inset:0;width:40%;border-radius:2px;background:#0455b5;animation:jalan 1.1s ease-in-out infinite}
-.awan.tutup .muat{opacity:1;transition-delay:1.4s}
-@keyframes jalan{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
-.msg{position:absolute;left:0;right:0;top:calc(50% + 108px);text-align:center;font-weight:500;font-size:13px;color:#5d6b85;opacity:0;transition:opacity .2s}
-.msg.on{opacity:1}
-@media (prefers-reduced-motion:reduce){.logo,.awan.tutup .logo{transform:none;animation:none}}
-/* Kembali: its own card at the top-left, the height of the headers beside it (the twin's bar, the map's header) */
+// The switch between the map and a BPT goes through the PERTA PAS mark (bpt_live/awan.js, shared with SPBE Live)
+const AWAN_CSS = AWAN + `/* Kembali: its own card at the top-left, the height of the headers beside it (the twin's bar, the map's header) */
 .kembali{position:absolute;top:12px;left:16px;width:54px;height:54px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;
   border:1px solid rgb(15 23 42/.08);border-radius:14px;background:#fff;color:#0f1b33;box-shadow:0 4px 16px rgb(15 23 42/.12);transition:opacity .2s,background .15s}
 .kembali:hover{background:#eef3fc;color:#0455b5}
@@ -179,7 +157,7 @@ bpt.live.halaman = (host) => {
 	// the map's search box: keys typed in an input under BPT Live stay there
 	for (const el of [host, petaHost]) el.addEventListener("keydown", (e) => e.composedPath()[0].matches?.("input, textarea") && e.stopPropagation());
 	const r = ui.attachShadow({ mode: "open" });
-	r.innerHTML = `<style>${AWAN_CSS}</style><div class="awan"><div class="layar"></div><div class="logo"></div><div class="muat"></div><div class="msg"></div></div>`;
+	r.innerHTML = `<style>${AWAN_CSS}</style>${AWAN_HTML}`;
 	const awan = r.querySelector(".awan"), msg = r.querySelector(".msg");
 	const aksi = document.createElement("div");
 	aksi.className = "aksi";
@@ -196,11 +174,27 @@ bpt.live.halaman = (host) => {
 	kembali.title = "Kembali";
 	kembali.setAttribute("aria-label", "Kembali");
 	kembali.innerHTML = KEMBALI_SVG;
-	kembali.onclick = () => {
-		if (busy) return;
+	// Presses are queued, one level each (Abel 2026-12-01): a press during a transition (a dive, the clouds, the flight
+	// home) was dropped, so clicking fast seemed to do nothing; now it runs as the next step. Leaving BPT Live drops the rest.
+	let naik = 0;
+	const satuNaik = async () => {
+		while (busy) await wait(80);   // a dive or switch under way: this press starts where it ends
 		if (twin && sites.length >= 2) return keMap("mor");
-		if (!twin && peta?.beranda()) return;
+		const terbang = !twin && peta?.beranda();
+		if (terbang) return terbang;
+		naik = 0;
 		frappe.get_prev_route().length ? history.back() : frappe.set_route();
+	};
+	kembali.onclick = async () => {
+		if (naik++) return;            // a step is running: it takes this press next
+		try {
+			while (naik > 0) {
+				await satuNaik();
+				if (naik) naik--;
+			}
+		} finally {
+			naik = 0;
+		}
 	};
 	r.append(kembali);
 	const geser = () => {
@@ -212,6 +206,9 @@ bpt.live.halaman = (host) => {
 	};
 
 	const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+	// a GET read through the request's own promise: frappe.xcall never settles when Frappe handles the failure itself (a
+	// 401, a 403 or a known exception calls neither callback nor error), which left the mark up for good (Abel 2026-12-01)
+	const panggil = (method, args) => Promise.resolve(frappe.call({ method, args, type: "GET" })).then((r) => r?.message);
 	const tenang = matchMedia("(prefers-reduced-motion: reduce)").matches;
 	// the view behind the clouds: it zooms and blurs as the camera flies in, and the next one sharpens from there
 	const kamera = (el, dalam, langsung) => {
@@ -355,7 +352,7 @@ bpt.live.halaman = (host) => {
 			let snapshot;
 			const salinan = sites.find((s) => s.name === pf && s.maya);
 			try {
-				snapshot = await frappe.xcall("bpt.api.twin_snapshot", { plant_floor: salinan ? salinan.maya : pf }, "GET");
+				snapshot = await panggil("bpt.api.twin_snapshot", { plant_floor: salinan ? salinan.maya : pf });
 				if (salinan) snapshot = salin(snapshot, salinan);
 			} catch (e) {
 				pesan("");
@@ -588,7 +585,7 @@ bpt.live.halaman = (host) => {
 			if (!siap) {
 				// the first view loads under the same mark as a dive into a BPT (Jesse 2026-10-22); masuk and petaAwal open it
 				awan.classList.add("tutup");
-				siap = frappe.xcall("bpt.api.peta", {}, "GET").then((d) => {
+				siap = panggil("bpt.api.peta", {}).then((d) => {
 					mor = d.mor || null;
 					terdaftar = d.terdaftar || [];
 					sites = denganSalinan(d.sites || [], mor, terdaftar);
@@ -600,8 +597,13 @@ bpt.live.halaman = (host) => {
 					host.style.display = "none";
 					kosong("Belum ada BPT yang bisa Anda lihat.");
 				});
-				// no BPT, or bpt.api.peta failed (Desk shows its message): never leave the mark up
-				siap.finally(() => awan.classList.contains("tutup") && buka()).catch(() => {});
+				// no BPT, or bpt.api.peta failed: never leave the mark up; a failure says so and the next show tries again
+				siap = siap.catch(() => {
+					siap = null;
+					host.style.display = "none";
+					kosong("BPT Live belum bisa dimuat.");
+				});
+				siap.finally(() => awan.classList.contains("tutup") && buka());
 				return siap;
 			}
 			return siap.then(() => {

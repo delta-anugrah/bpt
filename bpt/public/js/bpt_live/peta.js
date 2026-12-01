@@ -436,11 +436,14 @@ export function mountPeta(host, opts = {}) {
     await flyTo(bingkai(m), 1.6);
     if (n === jalan) batas();
   }
-  async function keIndonesia() {
-    if (RUMAH || !level) return;
+  // the flight home under way: Kembali pressed again during it waits for it, instead of starting it over (the level is
+  // still the MOR's until it lands, so every press restarted the flight and a fast clicker never got home, Abel 2026-12-01)
+  let pulang = null;
+  function keIndonesia() {
+    if (RUMAH || !level) return Promise.resolve();
+    if (pulang) return pulang;
     const n = ++jalan;
-    await flyTo(bingkai(0), 1.6);
-    if (n === jalan) { setLevel(0); batas(); }
+    return (pulang = flyTo(bingkai(0), 1.6).then(() => { pulang = null; if (n === jalan) { setLevel(0); batas(); } }));
   }
   isi();
 
@@ -643,7 +646,8 @@ export function mountPeta(host, opts = {}) {
       return flyTo(near(i), 1.1, easeIn);
     },
     // the back button (and Asisten's "peta") on the map: from a MOR back to Indonesia; false when already on the home level
-    beranda() { if (level === RUMAH) return false; keIndonesia(); return true; },
+    // (a promise of the landing, truthy, so Kembali can wait for it)
+    beranda() { if (level === RUMAH) return false; return keIndonesia(); },
     // into a MOR, as tapping its card (Asisten); false for a MOR this map doesn't show
     keMor(m) { if (!MOR[m] || (RUMAH && m !== RUMAH)) return false; keMor(m); return true; },
     pause() { renderer.setAnimationLoop(null); clearInterval(tikJam); },

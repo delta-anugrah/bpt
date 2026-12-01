@@ -410,8 +410,15 @@ def pangkas(bootinfo) -> None:
 	from bpt.blokir import _tanpa_tertutup
 
 	kecil = lambda xs: {x.lower() for x in xs}  # noqa: E731
+	dt_mati = {dt for dt, fs in _FITUR_DT.items() if fs <= mati}
+	# a DocType still readable by a KUNCI role's own DocPerm (Paket Max) stays in Desk's can_* lists, so its typed list
+	# URL opened and showed a blank page while the hooks refused its rows (2026-12-01): drop it, and the client sends
+	# that route home (blokir.bundle.js `dtAsing`)
+	for k, v in list(user.items()):
+		if k.startswith("can_") and isinstance(v, list):
+			user[k] = [dt for dt in v if dt not in dt_mati]
 	ditutup = {
-		"doctype": kecil(dt for dt, fs in _FITUR_DT.items() if fs <= mati),
+		"doctype": kecil(dt_mati),
 		"page": kecil(halaman),
 		"report": kecil(laporan),
 		"workspace": kecil(ruang),
@@ -1294,14 +1301,19 @@ def _check_gerbang_isi() -> None:
 	assert se, f"no Stock Entry at {smd['company']}: run bpt.setup.seed_demo (and the stock closing) first"
 	sebagai(operator)
 	assert frappe.get_list("Stock Entry", pluck="name"), "the SMD operator lists no Stock Entry with the defaults"
+	assert "Stock Entry" in peran._boot().user.can_read, "the SMD operator's boot can't read Stock Entry with the defaults"
 	assert peran.boleh("Stock Entry", "read", doc=se[0]), "the SMD operator can't read its Stock Entry with the defaults"
 	sebagai(operator, tanpa(peran.OPERATOR, "stok"))
 	assert frappe.get_list("Stock Entry", pluck="name") == [], "stok off: the operator still lists Stock Entry"
 	assert not frappe.has_permission("Stock Entry", "read", doc=se[0]), "stok off: one SMD Stock Entry still readable"
 	frappe.clear_messages()
 	assert frappe.get_list("Delivery Note", pluck="name", limit=1), "stok off took the DOs (kirim) too"
-	stok = peran._boot().workspace_sidebar_item.get("stock") or {}
+	boot = peran._boot()
+	stok = boot.workspace_sidebar_item.get("stock") or {}
 	assert not any(i.get("link_to") == "Stock Entry" for i in stok.get("items") or []), "stok off: Stock Entry in a sidebar"
+	# its typed list URL showed a blank page while Desk still listed it as readable (2026-12-01)
+	assert "Stock Entry" not in boot.user.can_read, "stok off: Stock Entry still in boot can_read"
+	assert "Delivery Note" in boot.user.can_read, "stok off took the DOs from boot can_read"
 
 	# a DocType two features read follows either (review 2026-11-24): stok off, kirim on, the DO's own Item and
 	# Warehouse stay readable; retest off, kirim on, its cylinders too (hook level: the operator keeps its DocPerms here)

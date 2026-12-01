@@ -141,7 +141,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   outside 1-8 or other than the Plant Floor's; audit `bengkel:daftar_spbe`. Later the tie holds in the document too:
   `SPBE.validate` refuses a `mor` other than its Plant Floor's, a Plant Floor `bpt_mor` change carries the gate row's `mor`
   (`peran.ubah`, through the document so the change log sends it), and a gate row that already has data (any `peran.SPBE_DATA`
-  DocType) cannot be moved to another `plant_floor`, in every mode (setting it from empty or clearing it stays allowed). The link gives that SPBE's owner and operator its gate data
+  DocType) cannot be moved to another `plant_floor` or unlinked from it, in every mode (setting it from empty stays allowed: gate rows from before Task 7 get linked once; unlinking closed the step around, clear then set another, 2026-12-01; `flags.bpt_lepas_lokasi` is the checks' rollback only). An SPBE site with a linked gate row keeps its MOR and stays an SPBE: Plant Floor `validate` → `peran.jaga_mor_spbe` ("MOR wajib diisi: …" instead of the gate row's missing-field error, "Jenis lokasi tidak bisa diubah: …"), and is never merged: `before_rename` → `peran.jaga_gabung_spbe` (a merge rewrites `SPBE.plant_floor` by SQL, past `SPBE.validate`; `log.tolak_gabung` covers modes other than tunggal). The link gives that SPBE's owner and operator its gate data
   (`peran.md`, SPBE gate data). Then it opens Tambah PC for that SPBE. On the cloud `SPBE.validate` refuses a new gate
   row without a Plant Floor (Desk's New SPBE too).
 - **Live refresh** (snag 15, 2026-11-23): `perangkat.kabar(nama)` publishes Frappe's `list_update` (`{doctype,
