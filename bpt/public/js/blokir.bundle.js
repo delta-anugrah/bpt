@@ -209,6 +209,19 @@
 	// a report this user may not run, typed or from history (Laporan's for Pertamina, 2026-10-22): Frappe's get_script
 	// answered 403 and left a blank page with a JS error. boot.user.all_reports is what the user may run
 	const laporanAsing = (route) => route?.[0] === "query-report" && route[1] && !frappe.boot.user?.all_reports?.[route[1]];
+	// a screen the user may not open goes back to the Desk home, no "Mohon Maaf!" page (Abel 2026-12-01). replaceState, so
+	// Back doesn't land on it again; on the home itself Frappe's page stays, else it would loop
+	for (const nama of ["show_not_found", "show_not_permitted"]) {
+		const asli = frappe[nama];
+		frappe[nama] = function (...a) {
+			if (/^\/(desk|app)\/?$/.test(window.location.pathname)) return asli.apply(this, a);
+			setTimeout(() => {
+				frappe.route_flags.replace_route = true;
+				frappe.router.push_state("/desk");
+				delete frappe.route_flags.replace_route;
+			});
+		};
+	}
 	const render = frappe.router.render;
 	frappe.router.render = function (...args) {
 		if (diblok(this.current_route) || halamanAsing(this.current_route) || laporanAsing(this.current_route))

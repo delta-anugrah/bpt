@@ -9,7 +9,7 @@
 //   mor3: the select lists MOR 3's SPBEs only; bpt.spbe.data for SPBE-UJI1 answers empty lists.
 //   Operator TPM (SPBE User, Task 7 2026-11-24): the icon; the select lists only the gate row linked to its SPBE site
 //     (SPBE-UJI-TPM, linked here when no gate row is), its visits show; bpt.spbe.data for SPBE-UJI3 answers empty lists.
-//   Pemilik MBD (a BPT-only owner): no Data Kendaraan icon, /desk/data-kendaraan shows "not found".
+//   Pemilik MBD (a BPT-only owner): no Data Kendaraan icon, /desk/data-kendaraan goes back to the Desk home.
 //   cloud.localhost as Administrator (extra 9 of Task 3): /desk/bengkel, "Tambah PC SPBE" opens the dialog with the SPBE
 //     field; a bengkel row's "Tambah PC" with jenis SPBE shows it too. Nothing is created (the dialog is closed).
 // Fails on any dialog, JS error or HTTP 4xx/5xx (but the owner's). Stills to out/kendaraan_*.jpg. Last line
@@ -132,13 +132,13 @@ print(k)`);
   await page.screenshot({path: OUT + 'kendaraan_operator_tpm.jpg', type: 'jpeg', quality: 85});
   await tutup(page, 'operator TPM');
 
-  // a BPT-only owner: no icon, the page is not found
+  // a BPT-only owner: no icon, the page sends it back to the Desk home (Abel 2026-12-01: no "not found" page)
   page = await open(SITE, 'pemilik@mebidangro.test', '/desk', {izin4xx: true});
   check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan'))), 'the owner has the Data Kendaraan icon');
   await page.goto(`http://${SITE}:8001/desk/data-kendaraan`);
   await page.waitForTimeout(3000);
   const teks = await page.evaluate(() => document.querySelector('.page-container:not([style*="display: none"]) .page-content, .page-container:not([style*="display: none"])')?.innerText || '');
-  check(/not found|tidak ditemukan|tidak bisa menemukan/i.test(teks) && !(await page.$('.bpt-kendaraan')), 'the owner opened Data Kendaraan: ' + teks.slice(0, 120));
+  check(new URL(page.url()).pathname === '/desk' && !(await page.$('.bpt-kendaraan')), 'the owner opened Data Kendaraan: ' + page.url() + ' ' + teks.slice(0, 120));
   await page.screenshot({path: OUT + 'kendaraan_pemilik.jpg', type: 'jpeg', quality: 85});
   page.errs = page.errs.filter(e => !e.startsWith('http 4'));
   await page.context().close();

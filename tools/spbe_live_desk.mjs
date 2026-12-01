@@ -7,7 +7,7 @@
 //   Operator TPM (SPBE User): the SPBE icon with SPBE Live first; the map, then its own SPBE only (no picker with one SPBE).
 //   Laporan SPBE (/desk/laporan-spbe, sample figures): DATA CONTOH, rows per day (the operator: TPM's only), sums that
 //     add up, a chart; as Pertamina and Operator TPM.
-//   Pemilik MBD (a BPT-only owner): no SPBE icon, /desk/spbe-live shows "not found", no Laporan SPBE and its data is a 403.
+//   Pemilik MBD (a BPT-only owner): no SPBE icon, /desk/spbe-live goes back to the Desk home, no Laporan SPBE and its data is a 403.
 // Fails on any dialog, JS error or HTTP 4xx/5xx (but the owner's). Stills to out/spbe_live_*.jpg. Last line
 // `spbe_live_desk: lulus`.
 import {chromium} from 'playwright-core';
@@ -134,14 +134,14 @@ try {
   await tutup(page, 'Operator TPM');
   await laporan('operator@tampomas.test', 'Operator TPM', true);
 
-  // a BPT-only owner: no icon, the page is not found
+  // a BPT-only owner: no icon, the page sends it back to the Desk home (Abel 2026-12-01: no "not found" page)
   page = await open('pemilik@mebidangro.test', '/desk', {izin4xx: true});
   check(!(await ikon(page)), 'the BPT owner has the SPBE icon');
   await beranda(page, 'Pemilik MBD', []);
   await page.goto(`http://${SITE}:8001/desk/spbe-live`);
   await page.waitForTimeout(3000);
   const teks = await page.evaluate(() => document.querySelector('.page-container:not([style*="display: none"]) .page-content, .page-container:not([style*="display: none"])')?.innerText || '');
-  check(/not found|tidak ditemukan|tidak bisa menemukan/i.test(teks) && !(await page.$('.spbe-live-host')), 'the BPT owner opened SPBE Live: ' + teks.slice(0, 120));
+  check(new URL(page.url()).pathname === '/desk' && !(await page.$('.spbe-live-host')), 'the BPT owner opened SPBE Live: ' + page.url() + ' ' + teks.slice(0, 120));
   await page.goto(`http://${SITE}:8001/desk/laporan-spbe`);
   await page.waitForTimeout(3000);
   check(!(await page.$('.laporan-spbe tbody tr')), 'the BPT owner opened Laporan SPBE');

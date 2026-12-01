@@ -220,7 +220,7 @@ The ones that need sample data: first run `bench --site bpt.localhost execute bp
 
 **A2. The copy has no Asisten and no stock/DO screens**
 - Steps: open `http://onprem.localhost:8001`, log in as Administrator. Look at the floating Asisten button in the corner and the icons on the Desktop. Open the BPT sidebar. Then open `/desk/delivery-note`, `/desk/stock-entry` and `/desk/query-report/Stock Ledger`.
-- Correct result: no Asisten button. Desktop without the Persediaan icon, and only one Pengguna icon. The BPT sidebar without the Persediaan and Pengiriman sections. Those three URLs are refused with a normal message (e.g. "Mohon Maaf! Saya tidak bisa menemukan apa yang Anda cari."), not a red error dialog.
+- Correct result: no Asisten button. Desktop without the Persediaan icon, and only one Pengguna icon. The BPT sidebar without the Persediaan and Pengiriman sections. Those three URLs send you back to the Desk home (no "Mohon Maaf" page, no red error dialog).
 - If wrong: take a screenshot, note the URL.
 
 **A3. The Pengguna screen exists only on the copy**

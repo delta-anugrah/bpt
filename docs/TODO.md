@@ -55,7 +55,7 @@ Parked, low:
 
 - A Plant Floor save that clears `bpt_mor` while an SPBE gate row is linked shows a Frappe dialog.
 - "A gate row with data doesn't move" can be bypassed by clearing `SPBE.plant_floor`, saving, then setting another.
-- With `stok` off, opening `/desk/stock-entry` by URL shows a blank page instead of "not found" (no data shown).
+- With `stok` off, opening `/desk/stock-entry` by URL shows a blank page instead of going back to the Desk home (no data shown; not re-tested since the 2026-12-01 redirect).
 
 ## bptauto cloud: what is left before real data, Abel 2026-11-24
 

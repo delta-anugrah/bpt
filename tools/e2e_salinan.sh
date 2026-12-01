@@ -56,7 +56,7 @@
 #      temporary password) signs in by /login's QR + OTP, changes the password and on /desk/bengkel registers a PT
 #      picked from Pertamina's registered list (abbreviation typed, the rest from the pick), types its owner's
 #      temporary password and skips the wizard's PC step; the owner signs in by QR + OTP with that password, changes
-#      it, gets "not found" on /desk/bengkel (and 403 from bengkel.daftar) and makes an operator on pengguna-bengkel.
+#      it, lands back on the Desk home from /desk/bengkel (and 403 from bengkel.daftar) and makes an operator on pengguna-bengkel.
 #      Then "Tambah PC" on the row (jenis BPT, the default, "Buat kode"): the code is read from the secret dialog (and
 #      its QR seen) into a 0600 file and is gone from the DOM, frappe.last_response and last_request after Tutup;
 #      tools/pc_tiruan.py activates the PC with it (the row: Aktif, "lapor belum pernah") and reports (the row's
