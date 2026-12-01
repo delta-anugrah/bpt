@@ -126,7 +126,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   page's "Tambah PC SPBE" (tab SPBE) and a bengkel card's "Tambah PC" switched to jenis SPBE show the SPBE field (closed with Batal, nothing made), and "+ Daftar SPBE" shows its "SPBE (lokasi)" pick (closed, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, TPM
-  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE") and
+  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
   `?plant_floor=` opens the twin with TPM's name; 30 simulated
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
   the KPI cards and the scale panel show figures; three fast Kembali presses on the twin leave SPBE Live; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE

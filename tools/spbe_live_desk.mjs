@@ -94,6 +94,20 @@ try {
   await peta(page);
   await page.waitForTimeout(4000);
   await page.screenshot({path: OUT + 'spbe_live_peta.jpg', type: 'jpeg', quality: 85});
+  // a show with frappe.route_options null (a direct load or a sidebar click leaves it so): it threw after the list came in,
+  // a blank page or "belum bisa dimuat" until a refresh (Abel 2026-12-01)
+  const nol = await page.evaluate(async () => { try { await frappe.pages['spbe-live'].ctl.tampil(null); return 'ok'; } catch (e) { return String(e); } });
+  check(nol === 'ok', 'SPBE Live with route_options null: ' + nol);
+  // a pin dives into its twin under the PERTA PAS mark (Abel 2026-12-01: a loading screen, like BPT Live)
+  await page.evaluate(() => [...document.querySelectorAll('.spbe-live-host')[1].shadowRoot.querySelectorAll('.kartu.mor')].find(k => /MOR 3/.test(k.textContent)).click());
+  await page.waitForTimeout(2200);
+  await page.evaluate(() => { window.__tutup = false; const a = document.querySelectorAll('.spbe-live-host')[2].shadowRoot.querySelector('.awan');
+    new MutationObserver(() => { if (a.classList.contains('tutup')) window.__tutup = true; }).observe(a, {attributes: true});
+    document.querySelectorAll('.spbe-live-host')[1].shadowRoot.querySelector('.pin').click(); });
+  await twin(page);
+  await page.waitForTimeout(1500);
+  const lewat = await page.evaluate(() => ({tutup: window.__tutup, kini: document.querySelectorAll('.spbe-live-host')[2].shadowRoot.querySelector('.awan').className}));
+  check(lewat.tutup && !/tutup/.test(lewat.kini), 'a pin goes into its twin under the mark, then the mark lifts: ' + JSON.stringify(lewat));
   await keTwin(page);
   await twin(page);
   const nama = (await akar(page, '.nm'))[0];

@@ -206,7 +206,10 @@ directly (no standalone, no port, not under the generated-file hook). It opens o
 carry names and counts only), always, even with one SPBE (Abel 2026-11-30); the first view loads under BPT Live's PERTA
 PAS mark (`bpt_live/awan.js`, shared) until the list is in and the map has drawn (`peta.siap`, 15 s cap), and the list is
 read through the request's own promise, so a 401/403 or a handled exception shows "SPBE Live belum bisa dimuat." instead of
-a blank page that needed a refresh, and the next show tries again (Abel 2026-12-01); a pin dives into that SPBE's twin, a Kembali
+a blank page that needed a refresh, and the next show tries again (Abel 2026-12-01). `tampil` takes a null
+`route_options` (Frappe leaves it null on a direct load and after a sidebar click; `ro.plant_floor` threw after the list
+came in, the real cause of that blank page, v0.0.56). A pin dives into that SPBE's twin under the same mark, as on BPT
+Live, and a twin back to the map or the header's picker go under it too (`lewatAwan`, Abel 2026-12-01); a Kembali
 card goes back up (twin to map, MOR to Indonesia, then the previous Desk page, or the Desk home when opened directly;
 presses queued one level each as on BPT Live), `?plant_floor=` opens a twin directly, and
 a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
