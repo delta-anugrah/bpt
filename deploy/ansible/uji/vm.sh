@@ -24,8 +24,8 @@ naik() {
 	[ -f "$UJI_DIR/kunci" ] || ssh-keygen -q -t ed25519 -N "" -C bpt-infra-uji -f "$UJI_DIR/kunci"
 	if ! multipass info "$VM" >/dev/null 2>&1; then
 		printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat "$UJI_DIR/kunci.pub")" >"$UJI_DIR/cloud-init.yml"
-		echo "Membuat VM $VM (Ubuntu 24.04, 4 CPU, 6 GB, 40 GB)."
-		multipass launch 24.04 --name "$VM" --cpus 4 --memory 6G --disk 40G --cloud-init "$UJI_DIR/cloud-init.yml"
+		echo "Membuat VM $VM (Ubuntu 24.04, 2 CPU, 4 GB, 40 GB: sama dengan droplet cloud)."
+		multipass launch 24.04 --name "$VM" --cpus 2 --memory 4G --disk 40G --cloud-init "$UJI_DIR/cloud-init.yml"
 	else
 		multipass start "$VM"
 	fi
@@ -37,6 +37,18 @@ naik() {
 		"$REPO/tools/ca_perangkat.sh" root "$UJI_DIR/ca-perangkat"
 		"$REPO/tools/ca_perangkat.sh" turunan "$UJI_DIR/ca-perangkat"
 		"$REPO/tools/ca_perangkat.sh" uji "$UJI_DIR/ca-perangkat"
+	fi
+	# Desk's client CA, standing in for Cloudflare's origin-pull CA (Authenticated Origin Pulls), and its client. OpenSSL,
+	# not macOS's LibreSSL: that one makes a v1 CA without basicConstraints, which nginx refuses to verify against
+	if [ ! -f "$UJI_DIR/klien-desk/klien.crt" ]; then
+		local o=${OPENSSL:-/opt/homebrew/bin/openssl} d="$UJI_DIR/klien-desk"
+		mkdir -p "$d"
+		"$o" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj "/CN=uji origin pull CA" \
+			-addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+			-keyout "$d/ca.key" -out "$d/ca.pem" 2>/dev/null
+		"$o" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj "/CN=uji origin pull" \
+			-CA "$d/ca.pem" -CAkey "$d/ca.key" -addext "basicConstraints=critical,CA:FALSE" \
+			-addext "extendedKeyUsage=clientAuth" -keyout "$d/klien.key" -out "$d/klien.crt" 2>/dev/null
 	fi
 	if [ ! -f "$UJI_DIR/bpt-image.tar" ]; then
 		echo "Menyimpan image $UJI_IMAGE ke $UJI_DIR/bpt-image.tar."
@@ -55,16 +67,17 @@ vault_restic_password: "$(openssl rand -hex 24)"
 vault_cadangan_env: {}
 vault_cloudflare_dns_token: ""
 vault_ghcr_token: ""
-pantau_webhook: ""
+pantau_telegram_token: ""
 EOF
 	fi
 	cat >"$UJI_DIR/hosts.yml" <<EOF
-# Local test VM (deploy/ansible/uji/vm.sh); regenerated on every naik
+# Local test VM (deploy/ansible/uji/vm.sh); regenerated on every naik. Like a real server: the inventory names the
+# operator, and only the first run passes the cloud image's account (-e ansible_user=ubuntu; root on a droplet)
 all:
   hosts:
     $VM:
       ansible_host: $alamat
-      ansible_user: ubuntu
+      ansible_user: deploy
       ansible_ssh_private_key_file: $UJI_DIR/kunci
       ansible_ssh_common_args: "-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$UJI_DIR/known_hosts"
   vars:
@@ -81,6 +94,7 @@ all:
     app_ca_perangkat_bundle: $UJI_DIR/ca-perangkat/bpt_ca_perangkat.pem
     app_perangkat_rantai: $UJI_DIR/ca-perangkat/perangkat-rantai.crt
     app_perangkat_crl: $UJI_DIR/ca-perangkat/perangkat-crl.pem
+    app_klien_ca: $UJI_DIR/klien-desk/ca.pem
     cadangan_repo: /var/backups/bpt-restic
 EOF
 	echo "VM $VM siap di $alamat. Inventori: $UJI_DIR/hosts.yml, rahasia uji: $UJI_DIR/rahasia.yml"

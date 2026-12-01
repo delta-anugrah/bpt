@@ -43,8 +43,15 @@ cek "login root ditolak" $?
 
 sudo_ fail2ban-client status sshd >/dev/null 2>&1
 cek "fail2ban jail sshd" $?
-jalan docker version >/dev/null 2>&1
-cek "docker jalan sebagai $USR" $?
+! jalan "id -nG" | tr ' ' '\n' | grep -qx docker
+cek "$USR tidak di grup docker (grup itu = root tanpa sandi)" $?
+sudo_ docker version >/dev/null 2>&1
+cek "docker jalan lewat sudo" $?
+jalan "swapon --show=NAME --noheadings" | grep -qx /swapfile
+cek "swap /swapfile aktif" $?
+sudo_ systemctl start bpt-gagal@uji-periksa.service >/dev/null 2>&1 &&
+	sudo_ journalctl -t bpt-pantau --since -2min --no-pager 2>/dev/null | grep -q 'Unit uji-periksa gagal'
+cek "bpt-gagal@ mengirim peringatan" $?
 jalan systemctl is-enabled unattended-upgrades >/dev/null 2>&1
 cek "unattended-upgrades aktif" $?
 jalan systemctl is-active bpt-pantau.timer >/dev/null 2>&1

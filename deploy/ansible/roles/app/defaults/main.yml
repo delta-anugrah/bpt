@@ -18,11 +18,18 @@ app_le_email: ""
 app_ca_perangkat_bundle: ""
 app_perangkat_rantai: ""
 app_perangkat_crl: ""
+# Desk's 443 requires a client certificate from this CA (control machine path): Cloudflare's Authenticated Origin
+# Pulls, so the origin IP (public through the DNS-only device name) serves no Desk to a caller that skips Cloudflare.
+# Turn AOP on in Cloudflare (SSL/TLS > Origin Server) before the run that sets it. Empty: off.
+app_klien_ca: "{{ playbook_dir }}/../nginx/cloudflare-origin-pull-ca.pem"
 # TEST ONLY: writes a broken nginx include to prove the rollback (uji/periksa-app.sh)
 app_uji_rusak: false
 # restic repository: a path, or s3:https://<account>.r2.cloudflarestorage.com/<bucket>/<prefix>
 cadangan_repo: ""
 cadangan_retensi: "--keep-daily 14 --keep-weekly 8 --keep-monthly 6"
+# Touched by a good backup; bpt-pantau alerts when it is older than cadangan_umur_jam
+cadangan_cap: /var/lib/bpt-cadangan/terakhir
+cadangan_umur_jam: 26
 # Secrets (vault)
 vault_perangkat_gerbang: ""
 vault_restic_password: ""

@@ -229,7 +229,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `--gema`) every non-echo check still passes and the 16 echo checks fail by design (Task 2.3c, 2026-11-14); the
   real flow behind the bench is `uji_perangkat.sh`. `deploy/ansible/uji/periksa-app.sh` reruns the non-echo checks
   (expired certificate, other paths, `cmd`/`sid`, GET/PUT, 2 MB, TLS 1.2 vs 1.3, 429) on the Ansible test VM, where the
-  device host shares port 443 with Desk; the echo checks stay here. It needs a curl built on OpenSSL (`brew install
+  device host shares port 443 with Desk; the echo checks stay here. With a 7th argument (`uji/vm.sh`'s `klien-desk`,
+  a test client CA standing in for Cloudflare's origin-pull CA) it sends that certificate to Desk and checks that a
+  visit without it, or with a device certificate, gets 400; it runs `bpt-pantau` once and expects no certificate or
+  CRL alert. Docker on the VM goes through sudo (deploy is not in the docker group). It needs a curl built on OpenSSL (`brew install
   curl`, `CURL` overrides it; exit 2 otherwise): that server is TLS 1.3 only, which macOS's curl cannot speak.
 - `python3.14 tools/pc_tiruan.py aktivasi|lapor|perpanjang|siap --url U [--ca PEM] [--gerbang-file G --host H] ...`
   (integrasi-lokasi Phase 2, Task 2.3c): a fake site PC, standard library plus the `openssl` binary (env `OPENSSL`,

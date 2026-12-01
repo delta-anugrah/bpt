@@ -2,14 +2,18 @@
 # Checks of role app on a host: the stack, the main vhost and the Pintu Device host from outside (curl --resolve, so
 # no DNS is needed; both on port 443, chosen by SNI), the installed nginx file against a fresh local render, file modes
 # over SSH, and last the rate limits (they leave the caller's address throttled for a while: wait a minute to rerun).
-# Usage: deploy/ansible/uji/periksa-app.sh <ip> <ssh key> <sudo password file> <situs> <perangkat host> <device ca folder>
+# Usage: deploy/ansible/uji/periksa-app.sh <ip> <ssh key> <sudo password file> <situs> <perangkat host> <device ca folder> [desk client folder]
 #   <device ca folder>  a tools/ca_perangkat.sh folder with `turunan` and `uji` made (klien-uji, liar/klien-liar)
+#   [desk client folder]  klien.crt and klien.key (uji/vm.sh's klien-desk): Desk requires that client certificate, as it
+#                         requires Cloudflare's on a real server (Authenticated Origin Pulls); omit it when app_klien_ca is empty
 # Certificates are not verified (-k): the test VM's are self-signed. One line per check; exit 1 on any failure.
 # shellcheck disable=SC2319,SC2181 # `cek <what> $?` reads the [ ] test just before it, by design
 set -uo pipefail
 export LC_ALL=C
 [ $# -ge 6 ] || { sed -n '3,4p' "$0" | sed 's/^# //'; exit 2; }
-IP=$1 KUNCI=$2 SANDI=$3 SITUS=$4 PER=$5 CA=$6
+IP=$1 KUNCI=$2 SANDI=$3 SITUS=$4 PER=$5 CA=$6 DESK=${7:-}
+DK=()
+[ -z "$DESK" ] || DK=(--cert "$DESK/klien.crt" --key "$DESK/klien.key")
 REPO=$(cd "$(dirname "$0")/../../.." && pwd -P)
 VERSI=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$REPO/bpt/__init__.py")
 OPS=(-o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$(dirname "$KUNCI")/known_hosts")
@@ -44,22 +48,29 @@ harap() { # harap <check> <status> [json|html]
 }
 
 # stack
-ps=$(jalan "cd /opt/bpt && docker compose ps -a --format '{{.Service}} {{.State}}'")
-harus=$(jalan "cd /opt/bpt && docker compose config --services" | grep -vx configurator | sort | paste -sd, -)
+# deploy is not in the docker group (role dasar): docker through sudo
+ps=$(sudo_ "docker compose --project-directory /opt/bpt ps -a --format '{{.Service}} {{.State}}'")
+harus=$(sudo_ "docker compose --project-directory /opt/bpt config --services" | grep -vx configurator | sort | paste -sd, -)
 jalan_=$(awk '$2 == "running" {print $1}' <<<"$ps" | sort | paste -sd, -)
 [ -n "$harus" ] && [ "$harus" = "$jalan_" ]
 cek "semua layanan jalan ($jalan_)" $?
 ! grep -q '^configurator ' <<<"$ps"
 cek "configurator sudah dihapus" $?
 
-# main vhost
-minta "$SITUS" "https://$SITUS/login"
+# main vhost (with Desk's client certificate when given: Cloudflare's, on a real server)
+minta "$SITUS" "${DK[@]}" "https://$SITUS/login"
 harap "utama /login" 200
 grep -q "v$VERSI" "$TMP/badan"
 cek "utama /login menampilkan v$VERSI" $?
-minta "$SITUS" -X POST "https://$SITUS/api/method/bpt.perangkat.lapor"
+if [ -n "$DESK" ]; then
+	minta "$SITUS" "https://$SITUS/login"
+	harap "utama: tanpa sertifikat klien (melewati Cloudflare) ditolak" 400 html
+	minta "$SITUS" --cert "$CA/turunan/klien-uji.crt" --key "$CA/turunan/klien-uji.key" "https://$SITUS/login"
+	harap "utama: sertifikat perangkat (CA lain) ditolak" 400 html
+fi
+minta "$SITUS" "${DK[@]}" -X POST "https://$SITUS/api/method/bpt.perangkat.lapor"
 harap "utama: metode perangkat ditutup" 404
-minta "$SITUS" -H 'Authorization: Basic eDp4' "https://$SITUS/api/method/frappe.auth.get_logged_user"
+minta "$SITUS" "${DK[@]}" -H 'Authorization: Basic eDp4' "https://$SITUS/api/method/frappe.auth.get_logged_user"
 harap "utama: header Authorization ditolak" 403
 minta "$SITUS" "http://$SITUS/login" --resolve "$SITUS:80:$IP"
 harap "utama: http dialihkan ke https" 301
@@ -143,7 +154,8 @@ sudo_ nginx -t >/dev/null 2>&1
 cek "nginx -t" $?
 {
 	python3 "$REPO/deploy/nginx/render.py" utama --situs "$SITUS" --hulu http://127.0.0.1:8090 --dir /etc/nginx/bpt \
-		--sertifikat-le "$(jalan "test -d /etc/letsencrypt/live/$SITUS && echo /etc/letsencrypt/live || echo /etc/ssl/bpt")/$SITUS" --tls13
+		--sertifikat-le "$(jalan "test -d /etc/letsencrypt/live/$SITUS && echo /etc/letsencrypt/live || echo /etc/ssl/bpt")/$SITUS" --tls13 \
+		${DESK:+--klien-ca /etc/nginx/bpt/klien-ca.pem}
 	python3 "$REPO/deploy/nginx/render.py" perangkat --host "$PER" --port 443 --situs "$SITUS" \
 		--hulu http://127.0.0.1:8090 --dir /etc/nginx/bpt
 } | grep -v '^$' >"$TMP/harap"
@@ -159,6 +171,22 @@ cek "/opt/bpt 750 deploy:deploy ($(mode /opt/bpt))" $?
 cek "/opt/bpt/.env 600 ($(mode /opt/bpt/.env))" $?
 [ "$(mode /etc/nginx/bpt/perangkat-gerbang.conf)" = "600 root:root" ]
 cek "perangkat-gerbang.conf 600 root" $?
+
+# bpt-pantau's app checks (pantau.d/app.conf): every certificate and the CRL read and far from expiry, no alert
+akar() { { cat "$SANDI"; cat; } | ssh "${OPS[@]}" -i "$KUNCI" "deploy@$IP" "sudo -S -p '' bash -s"; }
+peringatan=$(akar <<'SKRIP'
+rm -f /var/lib/bpt-pantau/sertifikat-* /var/lib/bpt-pantau/crl-* /var/lib/bpt-pantau/ca-*
+mulai=$(date '+%Y-%m-%d %H:%M:%S')
+sleep 1
+bpt-pantau
+journalctl -t bpt-pantau --since "$mulai" --no-pager -o cat | grep -E 'sertifikat|CRL|pantau' || true
+SKRIP
+)
+[ -z "$peringatan" ]
+cek "bpt-pantau: sertifikat dan CRL terbaca, jauh dari kedaluwarsa (${peringatan:-tanpa peringatan})" $?
+n=$(sudo_ "grep -cE '^(segar|sertifikat|crl) ' /etc/bpt/pantau.d/app.conf")
+[ "${n:-0}" -ge 6 ]
+cek "pantau.d/app.conf: cek cadangan, sertifikat dan CRL ($n baris)" $?
 
 # rate limits, last: they leave this address throttled for a while. paralel <n> <url> [curl args]: n parallel POSTs,
 # prints how many answered 429

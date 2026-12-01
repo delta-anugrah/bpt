@@ -17,3 +17,5 @@ app_perangkat_rantai: "{{ lookup('env', 'HOME') }}/bpt-ca-perangkat/perangkat-ra
 app_perangkat_crl: "{{ lookup('env', 'HOME') }}/bpt-ca-perangkat/perangkat-crl.pem"
 # Cloudflare R2 (region auto); the keys are in the vault's vault_cadangan_env
 cadangan_repo: s3:https://ACCOUNT_ID.r2.cloudflarestorage.com/BUCKET/bptauto
+# Telegram group for server alerts (chat id, e.g. -100...); the bot token is the vault's pantau_telegram_token
+pantau_telegram_chat: ""

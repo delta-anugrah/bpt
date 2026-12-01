@@ -2,9 +2,12 @@
 Description=bpt monthly restore test
 After=docker.service
 Requires=docker.service
+# a hang, timeout or kill skips the script's own alert
+OnFailure=bpt-gagal@%N.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/bpt-uji-pulih
 Nice=10
 IOSchedulingClass=idle
+TimeoutStartSec=3h

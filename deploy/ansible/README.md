@@ -6,8 +6,8 @@ or demo-bpt; those keep their own setup (`deploy/droplet/README.md`).
 
 | Role | What it owns |
 |---|---|
-| `dasar` | The host: ufw (22 from `dasar_ssh_izin`, 80, 443, nothing else), SSH by key only (no root, no password), fail2ban (sshd), Docker from Docker's repo (log rotation 20m × 3), the operator account (`deploy`, sudo with a password), security updates, and `bpt-pantau` (every 5 min: disk > 85 %, available RAM < 300 MB, a container not running; alerts to a Discord webhook). |
-| `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/`, and the backups (restic, daily, plus a monthly restore test). |
+| `dasar` | The host: ufw (22 from `dasar_ssh_izin`, 80, 443, nothing else), SSH by key only (no root, no password), fail2ban (sshd), Docker from Docker's repo (log rotation 20m × 3), a 2 GB swapfile (`dasar_swap_mb`), the operator account (`deploy`, sudo with a password, not in the `docker` group: that group is root without a password, so Docker runs through `sudo`), security updates, and `bpt-pantau` (every 5 min: disk > 85 %, available RAM < 300 MB, a container not running, a pending reboot, plus the checks other roles drop in `/etc/bpt/pantau.d/`; alerts to a Telegram group through a bot, `pantau_telegram_token` and `pantau_telegram_chat`). `bpt-gagal@<unit>` alerts when a unit with `OnFailure=` fails, times out or is killed. |
+| `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/`, the backups (restic, daily, plus a monthly restore test), and `pantau.d/app.conf`: alerts on a backup older than 26 h, a certificate within 21 days of expiry, the device CA within 90, its CRL within 30, and Desk's client CA within 180. |
 
 What it never does: set Administrator's or the developer's password, or `bpt_mode`. After the first run, Abel runs
 `make setup-cloud` (`docs/deploy-prep.md`, Data and users), which asks for those passwords at the end. The
@@ -26,23 +26,40 @@ ansible-vault encrypt inventories/<server>/group_vars/all/rahasia.vault.yml
 
 1. DNS (Cloudflare): `bpt_situs` **Proxied**, `bpt_perangkat_host` **DNS only** (mTLS ends at our nginx), both to the
    server. The Cloudflare token in the vault needs only Zone DNS Edit on that domain (certbot DNS-01).
-2. The device CA on the offline laptop (`deploy/droplet/README.md`, CA perangkat); point `app_ca_perangkat_bundle`,
+   SSL/TLS mode **Full (strict)**, and **Authenticated Origin Pulls** on (SSL/TLS > Origin Server) **before** the run:
+   Desk's 443 requires Cloudflare's client certificate (`app_klien_ca`, `deploy/nginx/cloudflare-origin-pull-ca.pem`,
+   valid to 2029-11-01). The DNS-only device name makes the origin IP public; without this a caller could reach Desk
+   directly and skip Cloudflare's WAF. Left off in Cloudflare, Desk answers every visitor 400. That certificate is
+   Cloudflare's shared one, so it proves Cloudflare, not this zone; a zone-level certificate of our own (upload it to
+   Cloudflare, point `app_klien_ca` at its CA) is the stronger option.
+2. Alerts: a Telegram bot from BotFather, added to the alert group; its token in the vault as
+   `pantau_telegram_token`, the group's chat id (`-100...`) in `vars.yml` as `pantau_telegram_chat` (both empty:
+   the journal only). A bot of its own per server: the demo's shared passwords must not reach the cloud's alerts.
+3. The device CA on the offline laptop (`deploy/droplet/README.md`, CA perangkat); point `app_ca_perangkat_bundle`,
    `app_perangkat_rantai` and `app_perangkat_crl` at its three files.
-3. First run, as root on a fresh droplet (the operator account does not exist yet):
+4. First run, as root on a fresh droplet (the operator account does not exist yet):
    `ansible-playbook -i inventories/<server> site.yml -e ansible_user=root --ask-vault-pass`.
-   It refuses root SSH at the end, after `deploy` has logged in by key.
-4. Every later run: `ansible-playbook -i inventories/<server> site.yml -K --ask-vault-pass` (as `deploy`). Look
+   Role `dasar` turns root SSH off at its end, only after the laptop has logged in as `deploy` by key (a real `ssh`
+   from the laptop, not through the root connection). If role `app` fails after that, rerun as `deploy` (step 5).
+5. Every later run: `ansible-playbook -i inventories/<server> site.yml -K --ask-vault-pass` (as `deploy`). Look
    first with `--check --diff`.
-5. `make setup-cloud` on the server (`docs/deploy-prep.md`), then sign in once.
+6. `make setup-cloud` on the server (`docs/deploy-prep.md`), then sign in once.
 
 A second run with nothing changed reports `changed=0`; anything else is worth reading before you go on.
 
 ## New version
 
-Set `bpt_image` to the new tag in the inventory and run the playbook. It pulls the image (only when missing), restarts
-the stack, runs `bpt-cadangan` (a backup) and then `migrate` once per image (it remembers the last in
-`/opt/bpt/.dimigrasi`), and restarts the web processes (gunicorn otherwise keeps serving deleted assets,
-`deploy/droplet/README.md`). Rollback: the previous tag plus that backup (`sudo bpt-restic snapshots`).
+Set `bpt_image` to the new tag in the inventory and run the playbook. It pulls the image (only when missing), then,
+while the old image still serves: a backup (`bpt-cadangan`), maintenance mode on (Desk answers 503, the scheduler
+enqueues nothing), queue and scheduler stopped. Then the new image starts without them, `migrate` runs once per image
+in the `tools` container (1400 MB; it remembers the last in `/opt/bpt/.dimigrasi`), maintenance mode goes off, queue
+and scheduler start, and the web processes restart (gunicorn otherwise keeps serving deleted assets,
+`deploy/droplet/README.md`). The newest 3 images stay, older ones are removed.
+
+A failed migrate stops the play with the site still in maintenance mode, so nobody writes to a half-migrated
+database. Rollback: the previous tag in the inventory, restore the backup just taken (Restore, below; `sudo bpt-restic
+snapshots`), then `sudo docker compose --project-directory /opt/bpt exec backend bench --site <site>
+set-maintenance-mode off` and run the playbook.
 
 ## nginx
 
@@ -51,7 +68,9 @@ text goes to the server. The file and its include folder are applied as one unit
 files come back and nginx is not reloaded (the play fails). nginx is reloaded, never restarted. Ubuntu's default
 site is removed. Cloudflare's ranges come from `deploy/nginx/cloudflare-ips.txt`. Desk's vhost is rendered `--tls13`
 (TLS 1.3 only): the device host shares port 443 and nginx takes the TLS versions from the port's default server, Desk's;
-the demo droplet keeps certbot's options.
+the demo droplet keeps certbot's options. With `app_klien_ca` set (default Cloudflare's origin-pull CA,
+`deploy/nginx/cloudflare-origin-pull-ca.pem`; empty turns it off) it is also rendered `--klien-ca`: Desk's 443 block
+requires that client certificate (`ssl_verify_client on`), the device host's block keeps its own mTLS (`optional`).
 
 ## Backups
 
@@ -62,8 +81,12 @@ the demo droplet keeps certbot's options.
 - Monthly, the 3rd at 04:30 WIB (`bpt-uji-pulih.timer`): `restic check` of 5 % of the data, restore of the latest
   snapshot into a temporary folder, its dump loaded into a throwaway MariaDB 11.8.9 (400 MB, no network), `tabUser` and
   `tabFile` compared with the live site, `encryption_key` checked. Refused under 700 MB of available RAM. The result,
-  pass or fail, goes to the webhook: a month without a message means it did not run.
-- A failure of either alerts through `bpt-pantau` (webhook `pantau_webhook`).
+  pass or fail, goes to Telegram: a month without a message means it did not run.
+- A failure of either alerts through `bpt-pantau` (Telegram): the script's own alert names the step;
+  `OnFailure=bpt-gagal@…` covers a run killed or past its 3-hour limit; and a good backup touches
+  `/var/lib/bpt-cadangan/terakhir`, so a backup that never ran or hung alerts once it is 26 h old.
+- The restore test refuses a latest snapshot older than 2 days, and removes its throwaway MariaDB with its volume
+  (`docker rm -fv`): no plaintext copy of the database stays on disk.
 - By hand: `sudo bpt-restic snapshots`, `sudo systemctl start bpt-cadangan`, `sudo systemctl start bpt-uji-pulih`.
 - The repository is encrypted with `vault_restic_password`. **Losing it loses every backup.** Keep it in the team
   password manager and one offline copy, besides the vault.
@@ -86,7 +109,7 @@ the demo droplet keeps certbot's options.
 1. Run the playbook on the new server (same inventory values, its own address).
 2. `sudo bpt-restic restore latest --target /var/tmp/pulih` (the new server has the same repository settings).
 3. Copy the dump into the sites volume and restore it:
-   `docker compose exec backend bench --site <site> restore <dump> --db-root-password ...` (the root password is in
+   `sudo docker compose exec backend bench --site <site> restore <dump> --db-root-password ...` (the root password is in
    `/opt/bpt/.env`; type it, never paste it into a shared log), then put the old `site_config.json` keys back,
    at least `encryption_key`, and the `private/files` and `public/files` folders (owner 1000:1000).
 4. `bench --site <site> migrate`, restart the stack.
@@ -94,18 +117,18 @@ the demo droplet keeps certbot's options.
 
 ## Local test (Multipass)
 
-Everything is tested in a throwaway Multipass VM on the laptop, never on a server:
+Everything is tested in a throwaway Multipass VM on the laptop, never on a server. The VM is 2 CPU / 4 GB / 40 GB,
+like the cloud droplet:
 
 ```bash
 deploy/ansible/uji/vm.sh naik     # VM bpt-infra-uji + key, inventory, test vault, device CA, image tar in ~/.cache/bpt-infra-uji
 U=~/.cache/bpt-infra-uji
 cd deploy/ansible
-ansible-playbook -i $U/hosts.yml -e @$U/rahasia.yml site.yml                       # first run (as ubuntu)
-sed -i '' 's/ansible_user: ubuntu/ansible_user: deploy/' $U/hosts.yml
-ansible-playbook -i $U/hosts.yml -e @$U/rahasia.yml -e ansible_become_password=$(cat $U/sandi-deploy) site.yml   # rerun: changed=0
+ansible-playbook -i $U/hosts.yml -e @$U/rahasia.yml -e ansible_user=ubuntu site.yml   # first run, like root on a droplet
+ansible-playbook -i $U/hosts.yml -e @$U/rahasia.yml -e ansible_become_password=$(cat $U/sandi-deploy) site.yml   # rerun as deploy: changed=0
 IP=$(uji/vm.sh ip)
 uji/periksa-dasar.sh $IP $U/kunci $U/sandi-deploy
-uji/periksa-app.sh $IP $U/kunci $U/sandi-deploy bpt.uji.test perangkat.uji.test $U/ca-perangkat
+uji/periksa-app.sh $IP $U/kunci $U/sandi-deploy bpt.uji.test perangkat.uji.test $U/ca-perangkat $U/klien-desk
 uji/periksa-cadangan.sh $IP $U/kunci $U/sandi-deploy bpt.uji.test
 deploy/ansible/uji/vm.sh turun    # delete the VM and ~/.cache/bpt-infra-uji
 ```
@@ -117,11 +140,14 @@ host taking TLS 1.2 before; Cloudflare reaches the origin over TLS 1.3). The scr
 (`brew install curl`, keg-only; `CURL` overrides it): macOS's own curl has no TLS 1.3, so it cannot reach this
 server at all. Then the nginx
 checks of `tools/uji_gerbang_perangkat.sh` that need no echo upstream (an expired certificate, other paths, `cmd`/`sid`
-queries, GET/PUT, a 2 MB body) and last the rate limits (wait a minute before a rerun). The forged-header checks need
+queries, GET/PUT, a 2 MB body), Desk's client certificate (400 without it or with a device certificate), one
+`bpt-pantau` run with no certificate or CRL alert, and last the rate limits (wait a minute before a rerun). The forged-header checks need
 nginx's echo: they are covered by the installed `bpt.conf` equalling the local render that script tested.
 
 The VM uses `bpt:local` (a `make up` image, arm64) because the published image is amd64-only; self-signed
-certificates (`app_sertifikat: sendiri`) and a local restic folder stand in for Let's Encrypt and R2. Not covered by
-the local test: the image pull from GHCR, Let's Encrypt, R2, and the webhook.
+certificates (`app_sertifikat: sendiri`), a test client CA (`$U/klien-desk`, for Cloudflare's origin-pull CA) and a
+local restic folder stand in for Let's Encrypt, Cloudflare and R2. The upgrade path: rerun with `-e bpt_image=<another
+local tag>` (for example `docker tag bpt:local bpt:local2` and its tar as `app_image_arsip`). Not covered by
+the local test: the image pull from GHCR, Let's Encrypt, R2, and the Telegram alert.
 The broken-nginx rollback: `-e app_uji_rusak=true` must fail the play with nginx still passing `nginx -t` and
 `bpt.conf` unchanged.

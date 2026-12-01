@@ -49,6 +49,7 @@
   register: app_image_ada
   changed_when: false
   failed_when: false
+  check_mode: false
 
 - name: Image from a local tar (test only)
   when: app_image_ada.rc != 0 and app_image_arsip | length > 0
@@ -80,6 +81,39 @@
   when: app_image_ada.rc != 0 and app_image_arsip | length == 0
   changed_when: true
 
+# migrate once per image: the image last migrated is kept beside the stack. An upgrade (a site migrated on another
+# image) backs up, then stops writes, before the new image starts: the new code never runs on the old schema with
+# users or jobs writing, and a failed migrate leaves the site in maintenance (503) on the backup just taken.
+- name: Image last migrated
+  ansible.builtin.slurp:
+    src: "{{ bpt_dir }}/.dimigrasi"
+  register: app_dimigrasi
+  failed_when: false
+
+- name: Is this run an upgrade
+  ansible.builtin.set_fact:
+    app_dimigrasi_ini: "{{ app_dimigrasi.content | default('') | b64decode | trim }}"
+    app_upgrade: "{{ (app_dimigrasi.content | default('') | b64decode | trim) not in ['', bpt_image] }}"
+
+- name: Upgrade, before the new image starts
+  when: app_upgrade | bool
+  block:
+    - name: Backup while the old image still serves
+      ansible.builtin.command: /usr/local/bin/bpt-cadangan
+      changed_when: true
+
+    - name: Maintenance mode on (Desk answers 503, the scheduler enqueues nothing)
+      ansible.builtin.command:
+        argv: [docker, compose, exec, -T, backend, bench, --site, "{{ bpt_situs }}", set-maintenance-mode, "on"]
+        chdir: "{{ bpt_dir }}"
+      changed_when: true
+
+    - name: Queue and scheduler stopped until the migrate is done
+      ansible.builtin.command:
+        argv: [docker, compose, stop, queue, scheduler]
+        chdir: "{{ bpt_dir }}"
+      changed_when: true
+
 - name: Which services run
   ansible.builtin.shell: |
     set -eu
@@ -90,12 +124,14 @@
     chdir: "{{ bpt_dir }}"
   register: app_jalan
   changed_when: false
+  check_mode: false
 
-# configurator runs once and exits; removed after, so a monitor never sees an Exited container
+# configurator runs once and exits; removed after, so a monitor never sees an Exited container. On an upgrade queue
+# and scheduler stay at 0 until the migrate (situs.yml starts them)
 - name: Start the stack
   ansible.builtin.shell: |
     set -eu
-    docker compose up -d
+    docker compose up -d {{ '--scale queue=0 --scale scheduler=0' if app_upgrade | bool else '' }}
     docker compose rm -f configurator
   args:
     chdir: "{{ bpt_dir }}"
@@ -111,11 +147,13 @@
   delay: 5
   until: app_backend.rc == 0
   changed_when: false
+  check_mode: false
 
 - name: Host path of the sites volume
   ansible.builtin.command: docker volume inspect -f {% raw %}'{{ .Mountpoint }}'{% endraw %} bpt_sites
   register: app_volume
   changed_when: false
+  check_mode: false
 
 - name: Remember the sites path
   ansible.builtin.set_fact:

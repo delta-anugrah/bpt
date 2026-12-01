@@ -4,6 +4,7 @@
   ansible.builtin.apt:
     name: restic
     state: present
+    lock_timeout: 600
 
 - name: Settings folder
   ansible.builtin.file:
@@ -65,3 +66,31 @@
     enabled: true
     daemon_reload: true
   loop: [bpt-cadangan.timer, bpt-uji-pulih.timer]
+
+# A first install has no backup yet: the stamp starts now, so the age alert waits a full day for the first one
+- name: Backup stamp folder
+  ansible.builtin.file:
+    path: "{{ cadangan_cap | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Backup success stamp exists
+  ansible.builtin.file:
+    path: "{{ cadangan_cap }}"
+    state: touch
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve
+
+- name: pantau.d folder
+  ansible.builtin.file:
+    path: /etc/bpt/pantau.d
+    state: directory
+    mode: "0700"
+
+# bpt-pantau (role dasar) reads these: the last good backup, the certificates and the device CRL
+- name: What bpt-pantau watches for the app
+  ansible.builtin.template:
+    src: pantau-app.conf.j2
+    dest: /etc/bpt/pantau.d/app.conf
+    mode: "0600"
