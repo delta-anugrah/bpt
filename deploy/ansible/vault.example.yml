@@ -9,4 +9,4 @@ vault_cadangan_env:             # R2 Object Read & Write token, limited to the b
   AWS_DEFAULT_REGION: auto
 vault_cloudflare_dns_token: ""  # Cloudflare API token: Zone DNS Edit on the domain only (certbot DNS-01)
 vault_ghcr_token: ""            # optional: a read:packages token if the server is not logged in to ghcr.io
-pantau_webhook: ""              # optional: Discord webhook for alerts
+pantau_telegram_token: ""       # optional: Telegram bot token for server alerts (pantau_telegram_chat in vars.yml)

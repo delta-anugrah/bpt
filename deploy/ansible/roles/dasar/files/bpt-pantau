@@ -5,7 +5,8 @@
 #   segar <key> <file> <hours>       the file was touched less than <hours> ago (a job's success stamp)
 #   sertifikat <key> <file> <days>   every certificate in the file is valid for more than <days>
 #   crl <key> <file> <days>          the CRL's nextUpdate is more than <days> away
-# Each alert goes to the journal (tag bpt-pantau) and, when set, to PANTAU_WEBHOOK (Discord-style JSON), at most once
+# Each alert goes to the journal (tag bpt-pantau) and, when set, to a Telegram chat (PANTAU_TELEGRAM_TOKEN, a bot's
+# token, and PANTAU_TELEGRAM_CHAT, the chat id; the bot must be in that group), at most once
 # an hour per key (a day for the slow ones). Other scripts send through it: `bpt-pantau --kirim <key> <text>`.
 # `bpt-pantau --uji` sends one test line.
 set -uo pipefail
@@ -22,12 +23,12 @@ kirim() { # kirim <key> <text> [seconds between repeats, 0 = always; default an 
 	fi
 	touch "$f"
 	logger -t bpt-pantau "$2"
-	if [ -n "${PANTAU_WEBHOOK:-}" ]; then
-		# the URL is its secret: through curl's config on stdin, never on the command line (`ps` shows argv)
-		printf 'url = "%s"\n' "$PANTAU_WEBHOOK" |
-			curl -fsS -m 10 -K - -H 'Content-Type: application/json' \
-				-d "$(jq -n --arg c "[$(hostname)] $2" '{content: $c}')" >/dev/null ||
-			logger -t bpt-pantau "webhook gagal"
+	if [ -n "${PANTAU_TELEGRAM_TOKEN:-}" ] && [ -n "${PANTAU_TELEGRAM_CHAT:-}" ]; then
+		# the token sits in the URL: through curl's config on stdin, never on the command line (`ps` shows argv)
+		printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$PANTAU_TELEGRAM_TOKEN" |
+			curl -fsS -m 10 -K - --data-urlencode "chat_id=$PANTAU_TELEGRAM_CHAT" \
+				--data-urlencode "text=[$(hostname)] $2" >/dev/null ||
+			logger -t bpt-pantau "kirim Telegram gagal"
 	fi
 }
 

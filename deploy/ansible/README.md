@@ -6,7 +6,7 @@ or demo-bpt; those keep their own setup (`deploy/droplet/README.md`).
 
 | Role | What it owns |
 |---|---|
-| `dasar` | The host: ufw (22 from `dasar_ssh_izin`, 80, 443, nothing else), SSH by key only (no root, no password), fail2ban (sshd), Docker from Docker's repo (log rotation 20m × 3), a 2 GB swapfile (`dasar_swap_mb`), the operator account (`deploy`, sudo with a password, not in the `docker` group: that group is root without a password, so Docker runs through `sudo`), security updates, and `bpt-pantau` (every 5 min: disk > 85 %, available RAM < 300 MB, a container not running, a pending reboot, plus the checks other roles drop in `/etc/bpt/pantau.d/`; alerts to a Discord webhook). `bpt-gagal@<unit>` alerts when a unit with `OnFailure=` fails, times out or is killed. |
+| `dasar` | The host: ufw (22 from `dasar_ssh_izin`, 80, 443, nothing else), SSH by key only (no root, no password), fail2ban (sshd), Docker from Docker's repo (log rotation 20m × 3), a 2 GB swapfile (`dasar_swap_mb`), the operator account (`deploy`, sudo with a password, not in the `docker` group: that group is root without a password, so Docker runs through `sudo`), security updates, and `bpt-pantau` (every 5 min: disk > 85 %, available RAM < 300 MB, a container not running, a pending reboot, plus the checks other roles drop in `/etc/bpt/pantau.d/`; alerts to a Telegram group through a bot, `pantau_telegram_token` and `pantau_telegram_chat`). `bpt-gagal@<unit>` alerts when a unit with `OnFailure=` fails, times out or is killed. |
 | `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/`, the backups (restic, daily, plus a monthly restore test), and `pantau.d/app.conf`: alerts on a backup older than 26 h, a certificate within 21 days of expiry, the device CA within 90, its CRL within 30, and Desk's client CA within 180. |
 
 What it never does: set Administrator's or the developer's password, or `bpt_mode`. After the first run, Abel runs
@@ -78,8 +78,8 @@ requires that client certificate (`ssl_verify_client on`), the device host's blo
 - Monthly, the 3rd at 04:30 WIB (`bpt-uji-pulih.timer`): `restic check` of 5 % of the data, restore of the latest
   snapshot into a temporary folder, its dump loaded into a throwaway MariaDB 11.8.9 (400 MB, no network), `tabUser` and
   `tabFile` compared with the live site, `encryption_key` checked. Refused under 700 MB of available RAM. The result,
-  pass or fail, goes to the webhook: a month without a message means it did not run.
-- A failure of either alerts through `bpt-pantau` (webhook `pantau_webhook`): the script's own alert names the step;
+  pass or fail, goes to Telegram: a month without a message means it did not run.
+- A failure of either alerts through `bpt-pantau` (Telegram): the script's own alert names the step;
   `OnFailure=bpt-gagal@…` covers a run killed or past its 3-hour limit; and a good backup touches
   `/var/lib/bpt-cadangan/terakhir`, so a backup that never ran or hung alerts once it is 26 h old.
 - The restore test refuses a latest snapshot older than 2 days, and removes its throwaway MariaDB with its volume
@@ -144,6 +144,6 @@ The VM uses `bpt:local` (a `make up` image, arm64) because the published image i
 certificates (`app_sertifikat: sendiri`), a test client CA (`$U/klien-desk`, for Cloudflare's origin-pull CA) and a
 local restic folder stand in for Let's Encrypt, Cloudflare and R2. The upgrade path: rerun with `-e bpt_image=<another
 local tag>` (for example `docker tag bpt:local bpt:local2` and its tar as `app_image_arsip`). Not covered by
-the local test: the image pull from GHCR, Let's Encrypt, R2, and the webhook.
+the local test: the image pull from GHCR, Let's Encrypt, R2, and the Telegram alert.
 The broken-nginx rollback: `-e app_uji_rusak=true` must fail the play with nginx still passing `nginx -t` and
 `bpt.conf` unchanged.

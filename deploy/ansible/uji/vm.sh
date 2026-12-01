@@ -65,7 +65,7 @@ vault_restic_password: "$(openssl rand -hex 24)"
 vault_cadangan_env: {}
 vault_cloudflare_dns_token: ""
 vault_ghcr_token: ""
-pantau_webhook: ""
+pantau_telegram_token: ""
 EOF
 	fi
 	cat >"$UJI_DIR/hosts.yml" <<EOF

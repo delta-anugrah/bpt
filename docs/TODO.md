@@ -75,8 +75,8 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
 
 - The playbook is `deploy/ansible/` (roles `dasar` and `app`, restic backups to R2, monthly restore test), tested in a
   local Multipass VM; runbook `deploy/ansible/README.md`.
-- Still open: the first real run (needs the domain, the R2 bucket and token, a Cloudflare DNS token and the Discord
-  webhook); the restic password kept in two places (team password manager plus one offline copy); the R2 lock model
+- Still open: the first real run (needs the domain, the R2 bucket and token, a Cloudflare DNS token and the Telegram
+  bot and group for alerts); the restic password kept in two places (team password manager plus one offline copy); the R2 lock model
   (bucket locks, not S3 Object Lock; PR #81's notes).
 - `~/Desktop/Projects/pertamina/testing/RENCANA-PINTU-DEVICE.md` is covered by the `app` role (checked 2026-12-01:
   device host on 443 by SNI, TLS 1.3 only on both names since `render.py utama --tls13`, inputs, rollback, and the
@@ -102,8 +102,8 @@ the minor ones are fixed on branch `fix/ansible-production`:
 - deploy is out of the `docker` group.
 - `bpt-pantau` checks certificate and CRL expiry.
 - Desk requires Cloudflare's origin-pull certificate (Authenticated Origin Pulls).
-- Smaller items: honest `--check`, old SSH rules removed, swap, image pruning, a reboot alert, the webhook URL kept out
-  of argv, and an apt lock timeout.
+- Smaller items: honest `--check`, old SSH rules removed, swap, image pruning, a reboot alert, alerts to Telegram (Abel 2026-12-01, not
+  Discord) with the bot token kept out of argv, and an apt lock timeout.
 
 Still to do:
 - **The VM test of those fixes, on a quiet laptop.** It now covers the first run as `-e ansible_user=ubuntu`, and the

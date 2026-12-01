@@ -5,8 +5,10 @@ dasar_users: []
 dasar_sandi_hash: ""
 # Where SSH (22) may come from; 80 and 443 are open to all
 dasar_ssh_izin: ["0.0.0.0/0", "::/0"]
-# Monitor (bpt-pantau, every 5 minutes): a Discord-style webhook (empty: the journal only) and the limits
-pantau_webhook: ""
+# Monitor (bpt-pantau, every 5 minutes): alerts to a Telegram group through a bot (token from the vault; empty: the
+# journal only), and the limits
+pantau_telegram_token: ""
+pantau_telegram_chat: ""
 # Swapfile size in MB (0: none). Droplets ship without swap
 dasar_swap_mb: 2048
 pantau_disk_persen: 85
