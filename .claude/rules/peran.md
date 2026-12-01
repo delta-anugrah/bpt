@@ -300,7 +300,7 @@ on the diff.
     permissions (escaped `in (...)`, an empty list `1=0`), "" for everyone else, a BPT-only owner or operator
     included; Task 7, 2026-11-24). A gate row without `plant_floor` is read by Pertamina, its MOR and System Manager
     only. The boundary is never a Setelan Akses switch: `data_kendaraan` (`akses.kondisi`/`boleh_doc`, hooked after
-    these) only narrows it. `SPBE.plant_floor` is unique, an SPBE Plant Floor only (`SPBE.validate`), and on the
+    these) only narrows it. `SPBE.plant_floor` is unique, an SPBE Plant Floor only, never moved or unlinked once the row has data (`SPBE.validate`, `bengkel.md`), and on the
     cloud required for a new row (Daftar SPBE, `bengkel.daftar_spbe`; test SPBEs from `perangkat._spbe_uji` set
     `flags.tanpa_lokasi`). Checks: `spbe._check_data` (`_cek_data_spbe`: TPM's operator and owner), `peran._check`. Keep `hooks._SPBE_DATA` in step with `peran.SPBE_DATA`. Langkah Kunjungan's rows are
     judged by their Kunjungan (next item); its own `has_permission` entry is a second layer Frappe does not call today.
@@ -370,8 +370,10 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
      step (`_check` asserts it). `DASAR` DocTypes are never gated. Paket Max's own DocPerms (a KUNCI role, never projected) would
      keep a switched-off Max feature open, which is why this layer exists. Restart `bench start` after editing the hooks.
   3. `akses.pangkas`, called from `peran.boot` in its own try: the screens of a feature that is off leave the user's boot (pages,
-     reports, the Beranda workspace, sidebar links and a sidebar left empty, desktop icons, `bpt_asisten`). Navigation only; with an
-     error boot falls back to `BAWAAN`.
+     reports, the Beranda workspace, sidebar links and a sidebar left empty, desktop icons, `bpt_asisten`, and since 2026-12-01 the
+     DocTypes every feature of which is off from the user's `can_*` lists: Paket Max's own DocPerm kept Stock Entry in `can_read`
+     with `stok` off, so its typed list URL opened blank; `blokir.bundle.js` `dtAsing` sends a list or tree of a DocType outside
+     `can_read` to the Desk home). Navigation only; with an error boot falls back to `BAWAAN`.
 - **Desk's own tables.** `akses.terapkan` (last in `ensure_setup`, after migrate synced the JSON roles back, and on every `simpan`)
   makes the DocPerm (Custom DocPerm where Desk needs one), Page, Report and Desktop Icon roles of the seven ATUR roles what the
   switches say (`DOCTYPE_FITUR`, `DASAR`, `HALAMAN_FITUR`, `LAPORAN_FITUR`, `IKON_FITUR`): DB rows only, idempotent, rights per

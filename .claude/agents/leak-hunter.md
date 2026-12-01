@@ -231,7 +231,7 @@ Check every change against the bypass classes found so far:
     through `cek_user`, `cek_peran_baru`, `cek_login`, `tolak_sesi`, `user_terlarang`, `buat_admin`) and a disabled user cannot gain
     one; `login` off ends sessions per side, not by the union. `simpan`: System Manager by own Has Role rows, rate limited, the
     posted JSON checked whole, a locked feature refused, no value in the audit. `boleh` never reads `frappe.get_roles`. The SPBE gate
-    row's MOR follows its Plant Floor and a gate with data never moves site. Replayed in `akses._check`, `akun._check`, `bengkel._check`.
+    row's MOR follows its Plant Floor and a gate with data never moves site or is unlinked from it (`SPBE.validate`; `flags.bpt_lepas_lokasi` only in the checks), and its SPBE site keeps a MOR, stays an SPBE (`peran.jaga_mor_spbe`) and is never merged (`peran.jaga_gabung_spbe`: a merge moves `SPBE.plant_floor` by SQL); a posted `flags` key never reaches a document (Frappe's RESERVED_KEYWORDS). Replayed in `akses._check`, `akun._check`, `bengkel._check`.
 28. Uji Model (`bpt/uji_model.py`, page `uji-model`, 2026-11-19): every method refuses anyone but a System Manager
     (`baca_manual._jaga_dev`) and answers a line outside tunggal and sumber; `uji` accepts only a model from Setelan
     Kamera's Select (no free model id, so no arbitrary OpenRouter spend), at most 6, and at most 10 images, each opened

@@ -50,11 +50,8 @@ by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rena
 `tools/e2e_salinan.sh` passed checks 1-12 on 2026-11-30 on a fresh pair, `cloud2.localhost` and `onprem2.localhost`
 (made with `tools/situs_dev.sh`; run it with `CLOUD=cloud2.localhost ONPREM=onprem2.localhost`).
 
-Parked, low:
-
-- A Plant Floor save that clears `bpt_mor` while an SPBE gate row is linked shows a Frappe dialog.
-- "A gate row with data doesn't move" can be bypassed by clearing `SPBE.plant_floor`, saving, then setting another.
-- With `stok` off, opening `/desk/stock-entry` by URL shows a blank page instead of going back to the Desk home (no data shown; not re-tested since the 2026-12-01 redirect).
+The three parked low items (clearing an SPBE site's MOR, unlinking a gate row with data, `/desk/stock-entry` blank with
+`stok` off) are fixed in v0.0.55 (2026-12-01).
 
 ## bptauto cloud: what is left before real data, Abel 2026-11-24
 

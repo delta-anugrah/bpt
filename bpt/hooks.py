@@ -168,8 +168,10 @@ doc_events = {
 		"on_trash": "bpt.utils.workstation_changed",
 	},
 	"Plant Floor": {
-		"validate": "bpt.utils.nama_aman",
-		"before_rename": "bpt.utils.nama_aman",
+		# jaga_mor_spbe: an SPBE site with a gate row keeps its MOR (the gate row's `mor` is required)
+		"validate": ["bpt.utils.nama_aman", "bpt.peran.jaga_mor_spbe"],
+		# jaga_gabung_spbe: no merge of an SPBE site with a gate row (the merge moves the gate row by SQL)
+		"before_rename": ["bpt.utils.nama_aman", "bpt.peran.jaga_gabung_spbe"],
 		"on_update": ["bpt.utils.plant_floor_changed", "bpt.peran.ubah"],
 		# a BPT deleted, or renamed onto a freed name, must not inherit the cached figures of the old one (bpt/ingatan.py)
 		"after_rename": "bpt.utils.plant_floor_changed",

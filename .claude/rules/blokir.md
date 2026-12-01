@@ -59,7 +59,8 @@ List) but out of reach, for everyone including Administrator. To make something 
   - **Client.** `blokir.bundle.js` treats blocked routes as "not found" and never adds a button or menu item named
     after one. Since 2026-12-01 (Abel) Desk shows no "not found" or "not permitted" page at all: `frappe.show_not_found`
     and `show_not_permitted` are wrapped to send the user to the Desk home (`/desk`, replaceState, so Back skips the
-    refused route); only on the home itself does Frappe's own page stay, else it would loop. `boot` prunes the boot lists. `boot` must never fail: an error there takes Desk down for everyone.
+    refused route); only on the home itself does Frappe's own page stay, else it would loop. A list or tree of a DocType
+    outside `boot.user.can_read` counts as refused too (`dtAsing`; forms are Frappe's, a user's own User form stays). `boot` prunes the boot lists. `boot` must never fail: an error there takes Desk down for everyone.
   - What's blocked is computed on every migrate from `MODUL`, the hidden sidebars and `ADMIN` (Frappe admin tools
     outside any sidebar), minus `BOLEH`. To keep something reachable, add it to `BOLEH`, `LAPORAN_BOLEH` or
     `HALAMAN_BOLEH`.
