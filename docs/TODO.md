@@ -78,8 +78,9 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
 - Still open: the first real run (needs the domain, the R2 bucket and token, a Cloudflare DNS token and the Discord
   webhook); the restic password kept in two places (team password manager plus one offline copy); the R2 lock model
   (bucket locks, not S3 Object Lock; PR #81's notes).
-- Check that `~/Desktop/Projects/pertamina/testing/RENCANA-PINTU-DEVICE.md` is fully covered by the `app` role's
-  device host (`nginx.yml`), then drop this line.
+- `~/Desktop/Projects/pertamina/testing/RENCANA-PINTU-DEVICE.md` is covered by the `app` role (checked 2026-12-01:
+  device host on 443 by SNI, TLS 1.3 only on both names since `render.py utama --tls13`, inputs, rollback, and the
+  `uji_gerbang_perangkat.sh` checks rerun by `periksa-app.sh` on the VM). Left: its `replikasi` block, when on-prem returns.
 - Later: a staging server before many bengkels; two app servers and a database replica only when an SLA demands it.
 
 **Data paths not built yet:**

@@ -11,7 +11,7 @@
     argv: "{{ ['python3', playbook_dir ~ '/../nginx/render.py'] + item }}"
   loop:
     - [utama, --situs, "{{ bpt_situs }}", --hulu, "http://127.0.0.1:8090", --dir, /etc/nginx/bpt,
-       --sertifikat-le, "{{ app_sertifikat_dir }}/{{ bpt_situs }}"]
+       --sertifikat-le, "{{ app_sertifikat_dir }}/{{ bpt_situs }}", --tls13]
     - [perangkat, --host, "{{ bpt_perangkat_host }}", --port, "443", --situs, "{{ bpt_situs }}",
        --hulu, "http://127.0.0.1:8090", --dir, /etc/nginx/bpt]
   loop_control:
