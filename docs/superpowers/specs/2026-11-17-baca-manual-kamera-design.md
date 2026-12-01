@@ -103,7 +103,7 @@ read arrives (kamera.terima today, the future upload path later)
 
 1. `baca_manual.ragu(read)`: NG, confidence below `YAKIN_MIN` (module table, start 90), the NRP not matching
    `^\d{3}-\d{3}-\d{6}$` after normalising separators, or the production date not a month 01-12 and a year from 1990 to
-   this year. Later, when a cylinder is identified before station 12 (`docs/question.md` #1): the registered serial
+   this year. Later, when a cylinder is identified before station 12 (`docs/questions.md` K1): the registered serial
    doesn't match.
 2. Only a real camera read can enter: `pinjam_foto` and `isi_contoh` write their reads as they are. `contoh_foto` skips
    a held retest (blank `kamera_status`), so Retest Demo never lends a blank read.

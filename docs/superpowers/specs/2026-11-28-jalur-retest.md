@@ -16,7 +16,7 @@ Read with: `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md` (transpor
 | D1 | Reopen "no data from BPT machines" (Abel 2026-11-17, `mesin.kirim` removed) for stations that have a machine or camera | Yes, through the PC BPT only (no separate PC Mesin, no machine VLAN). Without it every figure is typed by hand, and a typed figure is exactly what Pertamina cannot trust |
 | D2 | Who assembles one retest from many stations | The PC BPT (section 3, option B) |
 | D3 | Where the operator types | A tablet page served by agen-lokasi on the PC BPT, on the BPT's LAN (not a cloud Desk page) |
-| D4 | How a cylinder is identified across stations | Open with Samuel since 2026-11-15 (`docs/question.md` #1). This design needs one key per cylinder from the first station on (section 5). Nothing below can be built past the contract until it is answered |
+| D4 | How a cylinder is identified across stations | Open with Samuel since 2026-11-15 (`docs/questions.md` K1; Abel 2026-12-01: a camera at the first and the last station for now). This design needs one key per cylinder from the first station on (section 5). Nothing below can be built past the contract until it is answered |
 | D5 | Who typed a value | The tablet's station, never a person's name (CLAUDE.md: operators are counted, never named). Confirm with Samuel that Pertamina accepts this |
 
 ## 1. Where we are
@@ -133,7 +133,7 @@ karantina logic need no new behaviour.
 Plan kamera-stasiun-12 C3 as written, renamed to PC BPT: after the retest is answered `baru` or `sudah`, the PC
 queues the photo and posts it to `bpt.kamera.unggah(id_mesin, berkas)` (multipart, one photo per request, re-encoded
 with Pillow, a private File on that retest, idempotent). A photo whose retest has not arrived gets the temporary
-`retest-tidak-ada`. Photo size and retention wait for `docs/question.md` #4-#7. Then remove `kamera.terima`,
+`retest-tidak-ada`. Photo size and retention wait for `docs/questions.md` P1-P5. Then remove `kamera.terima`,
 `tools/kamera_jembatan.py` and `pinjam_foto` (Retest Demo keeps working without borrowed photos).
 
 ## 5. Cylinder identity (D4)

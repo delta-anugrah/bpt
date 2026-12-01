@@ -6,29 +6,23 @@ Open work that is agreed but not scheduled. Newest first. Remove an item when it
 
 Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.terima` (a System Manager key on the PC).
 
-- **Decided:** the same pattern as the PC SPBE. Camera and scale go to nexio-pro-vision on the PC BPT; nexio writes each
-  reading to a local outbox (`/v1/outbox/events`, `acks`, `resends`, as spbe-gate's); agen-lokasi sends it to a new
-  cloud door through the device host (mTLS, `perangkat.jaga("BPT")`) and on to the retest core.
-- **For now** a camera at station 1 (reads the NRP and production date: the cylinder's id, opens its retest) and at
-  the last station (reads the NRP again: the retest is done). One event per reading: NRP, station, values, time,
-  photo hash. A doubtful read goes to the second reader (`baca_manual`).
-- **Photos:** every photo is sent (evidence). Compress only without visible loss (no blur): test it on Vicki's
-  photos, the OCR result must be the same on the original and the compressed file. SHA-256 in the event, photo in
-  its own queue, object storage (R2/S3) with a retention rule.
-- **Waiting on Samuel** (the stations in between):
-  "Mas, buat PC BPT: (1) stasiun antara stasiun 1 dan akhir, mana yang ada mesinnya dan perlu datanya per tabung
-  (leak test, uji tekan, timbangan)? (2) timbangan PERTA PAS di BPT ada di stasiun berapa dan keluarannya apa (USB,
-  RS232, Modbus)? (3) foto bukti disimpan berapa lama?"
+- **Design:** `docs/superpowers/specs/2026-11-28-jalur-retest.md` (draft for Abel's approval): the PC BPT assembles one
+  retest per cylinder and sends it whole to a new `bpt.retest.kirim` through the device host, onto the retest core;
+  photos in their own queue. Camera and scale feed nexio-pro-vision, which offers a local outbox (`/v1/outbox/...`,
+  like spbe-gate's) that agen-lokasi pulls; nexio has no scale input yet.
+- **For now** (Abel): a camera at station 1 (reads the NRP and production date: the cylinder's id, opens its retest) and
+  one at the last station (reads it again: the retest is done). A doubtful read goes to the second reader (`baca_manual`).
+- **Photos:** every photo is sent (evidence), compressed only without loss the OCR can see. Measured on Vicki's
+  panoramas: WebP lossless 2.9 MB (PNG 7.6 MB) changes no read; lossy formats change 1-7 of 116
+  (`docs/questions.md`, section P).
+- **Open:** `docs/questions.md` K, B and P (the stations in between, the scale's output, photo retention).
 
 ## SPBE: real scale data, then an Asisten for SPBE, Abel 2026-11-30
 
 Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE sends PERTA PAS scale readings yet.
 
-- **Waiting on Samuel:** do the PERTA PAS scales at an SPBE connect to the PC SPBE (spbe-gate) or to a device of their own?
-  If to spbe-gate, the readings (empty and full weight per cylinder, no ID) can go to the cloud through `spbe.kirim`, like
-  Data Kendaraan's events, and Laporan SPBE and SPBE Live read real figures. Message to send:
-  "Mas, timbangan PERTA PAS di SPBE nanti nyambung ke PC SPBE (spbe-gate) atau alat sendiri? Kalau ke spbe-gate, hasil
-  timbang (kosong/isi per tabung) bisa ikut dikirim ke cloud lewat jalur Data Kendaraan, jadi Laporan SPBE pakai angka asli."
+- **Open:** `docs/questions.md` S1 (the scales: how many, where, what output). Suggestion there: a source of its own
+  beside spbe-gate, through a local reader with an outbox that agen-lokasi pulls.
 - Then an Asisten for SPBE (Abel 2026-11-30: "menarik"): Pertamina asks about SPBEs ("SPBE mana yang tolak kosongnya tinggi
   minggu ini"), read-only like Asisten BPT, scoped by the same rules as Laporan SPBE and Data Kendaraan. Worth it only on
   real scale data; on the sample figures it would answer made-up numbers.
@@ -91,9 +85,7 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
 - Final bptauto domain (for example `bptauto.id` or `bptauto.com`), and whether the Desk is `app.` or `cloud.`. Frappe ties the domain to the site name and to every site PC's device host. Until it is chosen: no real bengkel, PC or Pertamina account, only test data on a temporary subdomain.
 - A Cloudflare R2 bucket (for example `bptauto-backup`) and an API token limited to it. The token is typed at a hidden prompt, never pasted in chat.
 - Pertamina's answer on data location (Indonesia only, or Singapore allowed). This decides the provider (DigitalOcean has no Indonesian region; AWS, GCP or Biznet Jakarta do) and whether R2 backups are allowed.
-- Questions for Samuel:
-  - BPTs owned by Pertamina itself: run on the cloud like any bengkel (proposed), or required on Pertamina's servers?
-  - Asisten on the future on-prem copy: today it is off in salinan, since it needs internet to Claude.
+- Questions for Samuel and Pertamina: `docs/questions.md` C1-C3.
 
 **Production infra (built in PR #81, not yet run on a real server):**
 

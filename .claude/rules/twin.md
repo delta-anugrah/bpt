@@ -167,7 +167,7 @@ newest retests with a `foto_kamera` (Retest Demo's retests carry a borrowed one,
 controller's shadow root (`twin.js` is generated): the newest panorama (the whole turn fitted to the card's width, a click shows it at the screen's width, hint "Klik untuk memperbesar"; Abel 2026-11-16),
 "No. Seri (Kamera)", OK/NG, "Produksi: …", thumbnails and "Buka retest" (no confidence, Abel 2026-11-17; a held
 read shows "Membaca…" and a grey "…" chip) (the Cocok/Tidak cocok line was dropped for
-the demo, Abel 2026-11-16: the cylinder isn't identified before station 12 yet, `docs/question.md` #1; `kamera_cocok`
+the demo, Abel 2026-11-16: the cylinder isn't identified before station 12 yet, `docs/questions.md` K1; `kamera_cocok`
 is still stored).
 Values go through `textContent`; the image URL only from the snapshot (a private File Frappe serves to who may read the
 retest; File lists are scoped by `kamera.kondisi_file`). Hidden without a photo, kept folded or open across refreshes,
