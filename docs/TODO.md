@@ -18,10 +18,11 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
 - Laporan SPBE and the grouped Desk home are live on the demo (v0.0.52, now v0.0.53, 2026-12-01); Abel checked
   both in a browser as Pertamina and as an SPBE owner (2026-12-01). From that check, v0.0.54 (PR #103): a screen the
   user may not open goes back to the Desk home instead of "Mohon Maaf!", and Laporan SPBE's dates stay on one line.
-  After its deploy, open `/desk/user` as Pertamina on the demo: it must land on the home.
-- v0.0.55 (Abel 2026-12-01): SPBE Live and BPT Live no longer hang on a blank page or a stuck mark when a read is refused
-  (they say so and retry on the next show), and fast Kembali presses go up one level each (twin, MOR, Indonesia, Desk)
-  instead of doing nothing. After its deploy, open SPBE Live and BPT Live on the demo and press Kembali fast on a twin.
+  It is live on the demo (2026-12-01 12:55); still to check by hand there: `/desk/user` as Pertamina lands on the home.
+- v0.0.55 (PR #105, Abel 2026-12-01): SPBE Live and BPT Live no longer hang on a blank page or a stuck mark when a read
+  is refused (they say so and retry on the next show), and fast Kembali presses go up one level each (twin, MOR,
+  Indonesia, Desk) instead of doing nothing; plus the three parked Setelan Akses items below. To check by hand on the
+  demo once it is live: open SPBE Live and BPT Live, press Kembali fast on a twin.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
