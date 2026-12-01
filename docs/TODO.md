@@ -83,6 +83,42 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
   `uji_gerbang_perangkat.sh` checks rerun by `periksa-app.sh` on the VM). Left: its `replikasi` block, when on-prem returns.
 - Later: a staging server before many bengkels; two app servers and a database replica only when an SLA demands it.
 
+**Servers (Abel 2026-12-01):** two new droplets, no sharing with sawit. The cloud is 2 vCPU / 4 GB (about $24 a
+month), built with the playbook on the temporary names `bptauto.smagri.id` and `perangkat-bptauto.smagri.id`, test data
+only. When the final domain comes, rebuild it, because the site name and the PCs' device host follow the domain. The demo
+is 1 vCPU / 2 GB (about $12) only after a 2 GB Multipass test passes: 30 days of sample data kept but thinner per day,
+lower `BPT_MEM_*`, swap, and Retest Demo per BPT. Until then the demo stays on smagri. smagri itself: snapshot then
+delete, or downsize (Abel's call). Run the VM test only on a quiet laptop: on 2026-12-01 its load was 27 on 8 cores,
+from ffmpeg, Docker and two benches.
+
+**Playbook review (2026-12-01, before the first real run).** Nothing critical. Fix the important items first, test
+them in the VM, then run it on the droplet:
+
+1. A first run with `-e ansible_user=root` makes the "deploy logs in by key" ping run as root (an extra var beats a
+   task var), so a bad deploy key still gets root SSH turned off: locked out. Check deploy's login from the laptop
+   (`delegate_to: localhost`).
+2. `bpt-cadangan.service` has no `TimeoutStartSec` or `OnFailure`, and nothing alerts on an old last snapshot, so
+   backups can stop without a word. Add a timeout, an `OnFailure` alert, and an alert when the stamp is over 26 h old.
+3. On a new image the stack starts the new code before the backup and the migrate. Order it: backup, maintenance
+   mode on, scheduler and queue stopped, `up -d`, migrate, maintenance mode off.
+4. `bpt-uji-pulih` removes its MariaDB with `docker rm -f`, which keeps the anonymous volume: a plaintext copy of the
+   database stays on disk every month. Use `rm -fv` or a tmpfs.
+5. `deploy` in the `docker` group is root without a password. Drop the group (`periksa-dasar.sh` too).
+6. Nothing warns before the device CRL's `nextUpdate` or a certificate's expiry: an expired CRL refuses every PC at
+   once. Add a `bpt-pantau` check 30 days ahead.
+7. The device name is DNS only, so it shows the origin IP, and Desk takes direct TLS, which gets around Cloudflare.
+   Use Authenticated Origin Pulls on Desk's block, or a second IP for the device host.
+
+Minor items:
+- Make `--check --diff` honest: set `check_mode: false` on the read-only commands.
+- ufw rules are only ever added: remove the old ones.
+- Run migrate in the `tools` container, not `exec backend` (450 MB cap).
+- Drop certbot's dead nginx options.
+- Keep the webhook URL and the root password out of argv.
+- Add image pruning, a swapfile and a reboot-required alert.
+- Set apt `lock_timeout: 600`.
+- Decide the R2 delete or lock model (item above).
+
 **Data paths not built yet:**
 
 - **Retest data from a PC BPT to the cloud.** Today only the demo shortcut exists (`kamera.terima`, mode tunggal). The machine path was removed on 2026-11-17. Decide among automatic from the PC BPT, typed by the operator, or both: operators can only read today.
