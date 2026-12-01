@@ -120,7 +120,11 @@ its registered BPTs and its sites. Locations were researched (93 of 106 found; P
 `.awan.tutup` = covered and `.awan.lewat` = opening, the tests read them)
 (the view zooms and blurs into white, the mark breathes while it loads, then the mark and the white fade out together
 as the BPT sharpens). The first view loads under the same mark (Jesse 2026-10-22): the map lifts it when its photos and
-height maps have loaded and been drawn (`peta.siap`; at most 15 s), a BPT when its snapshot is in. Kembali (one level up: a twin to its MOR, a MOR to Indonesia, the home level or a single BPT's twin to the previous Desk page, or the Desk home when BPT Live was opened directly) is its own component in the controller's overlay: a ← card at the
+height maps have loaded and been drawn (`peta.siap`; at most 15 s), a BPT when its snapshot is in. The reads the mark
+waits on (`peta` on the first view, `twin_snapshot` on a dive) go through the request's own promise (`panggil`), not
+`frappe.xcall`, which never settles when Frappe handles a 401, 403 or known exception itself and left the mark up for
+good; the live refetches stay on `frappe.xcall` (nothing waits on them); a refused `peta` lifts the mark with
+"BPT Live belum bisa dimuat." and the next show tries again (Abel 2026-12-01). Kembali (one level up: a twin to its MOR, a MOR to Indonesia, the home level or a single BPT's twin to the previous Desk page, or the Desk home when BPT Live was opened directly; presses are queued, one level each, behind the transition under way, and the map's flight home is never restarted by a press during it, `peta.beranda()` answering a promise of the landing; leaving drops the rest, Abel 2026-12-01: fast clicks did nothing) is its own component in the controller's overlay: a ← card at the
 top-left, the height of the headers, on the map and on a twin. The twin gets no `onBack` (so no ← of its own), and the
 controller adds `.top{left:78px}` to its shadow root on mount so its header bar starts beside Kembali; the map's
 header sits beside it too and copies that bar (height, code tag), as glass and without the twin's rule, the box around
@@ -203,7 +207,8 @@ carry names and counts only), always, even with one SPBE (Abel 2026-11-30); the 
 PAS mark (`bpt_live/awan.js`, shared) until the list is in and the map has drawn (`peta.siap`, 15 s cap), and the list is
 read through the request's own promise, so a 401/403 or a handled exception shows "SPBE Live belum bisa dimuat." instead of
 a blank page that needed a refresh, and the next show tries again (Abel 2026-12-01); a pin dives into that SPBE's twin, a Kembali
-card goes back up (twin to map, MOR to Indonesia, then the previous Desk page), `?plant_floor=` opens a twin directly, and
+card goes back up (twin to map, MOR to Indonesia, then the previous Desk page, or the Desk home when opened directly;
+presses queued one level each as on BPT Live), `?plant_floor=` opens a twin directly, and
 a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
 The camera starts at the front, from the road (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
 live figure) flies to a station like its label; it and the scale panel fold to their heading (the viewer's choice kept in

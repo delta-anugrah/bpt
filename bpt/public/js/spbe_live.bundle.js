@@ -124,10 +124,27 @@ bpt.spbe_live.halaman = (host) => {
 		}
 	}
 	// one level up: a twin to the map, a MOR to Indonesia, and from the home level out of SPBE Live (the previous Desk page)
-	kembali.onclick = () => {
-		if (sibuk) return;
+	// Presses are queued, one level each, as on BPT Live (Abel 2026-12-01): a press during the dive or the flight home was
+	// dropped or restarted the flight. Opened directly (no previous Desk page), the Desk home.
+	let naik = 0;
+	const satuNaik = async () => {
+		while (sibuk) await wait(80);
 		if (twin) return keMap();
-		if (!peta?.beranda()) window.history.back();
+		const terbang = peta?.beranda();
+		if (terbang) return terbang;
+		naik = 0;
+		frappe.get_prev_route().length ? window.history.back() : frappe.set_route();
+	};
+	kembali.onclick = async () => {
+		if (naik++) return;
+		try {
+			while (naik > 0) {
+				await satuNaik();
+				if (naik) naik--;
+			}
+		} finally {
+			naik = 0;
+		}
 	};
 	const muat = () =>
 		new Promise((ok) =>

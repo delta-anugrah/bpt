@@ -58,7 +58,9 @@ those with the port free.
   card, the badge on its twin only, gone on the map, never on a copy of it). A map copy's twin must show its own 19
   station names (`namaSendiri`); a MOR 3 copy reads MBD's snapshot as Pertamina, Sumedang's as a MOR 3 user. Sumedang's
   own twin must pin its 18 stations by role (7 Stamping, 11 Sandblast, 12 Tebal Plat, 13 Cek Bagian Dalam, 15 Pasang
-  Katup, 18 Timbang Akhir). Run `bench build --app bpt` first.
+  Katup, 18 Timbang Akhir). Four fast Kembali presses on a twin must go MOR, Indonesia, then Desk once; `?gagal=1`
+  refuses `bpt.api.peta` (its stubbed `frappe.call` promise rejects, as after Frappe handled a 403): the mark lifts with
+  "BPT Live belum bisa dimuat." and the next `tampil` asks again (Abel 2026-12-01). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
   into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (Sumedang and Ciayu), its search into a map copy (19 stations,
   no record links) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4) and Ujung Berung's
@@ -127,7 +129,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE") and
   `?plant_floor=` opens the twin with TPM's name; 30 simulated
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
-  the KPI cards and the scale panel show figures; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE
+  the KPI cards and the scale panel show figures; three fast Kembali presses on the twin leave SPBE Live; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE
   (SPBE, Laporan SPBE, Data Kendaraan), the MBD owner's has no headings (stills `out/beranda_*.jpg`); TPM's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
   no SPBE icon and lands back on the Desk home; `/desk/laporan-spbe` as Pertamina and TPM's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, TPM's only for
   the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE icon or page and a 403

@@ -56,7 +56,13 @@ window.frappe = {
   },
   // bpt.api.status_salinan, the copy's "Data per" badge: null outside mode salinan; ?salinan=HH:MM answers as a copy
   // (?jeda=25 makes it more than 10 minutes behind)
-  call({method, callback}) {
+  // bpt.api.peta and twin_snapshot are read through the request's own promise (bpt_live.bundle.js `panggil`); ?gagal=1
+  // refuses peta the way Frappe does after handling a 403 itself: the promise rejects, no callback runs
+  call({method, args = {}, callback}) {
+    if (method !== 'bpt.api.status_salinan') {
+      if (method === 'bpt.api.peta' && P.get('gagal')) { LOG.xcall.push(method + ' '); return Promise.reject({status: 403}); }
+      return this.xcall(method, args).then(message => ({message}));
+    }
     LOG.xcall.push(method + ' ');
     const d = P.get('salinan') ? {data_per: P.get('salinan'), jeda_menit: +(P.get('jeda') || 1), tahap: 'Siap'} : null;
     setTimeout(() => callback({message: method === 'bpt.api.status_salinan' ? d : null}), 50);

@@ -119,6 +119,17 @@ try {
   await kembali(page); await page.waitForTimeout(100);
   check((await state(page)).routes === 1, 'Kembali on Indonesia goes to Desk');
 
+  // Kembali pressed fast, three times on a twin (Abel 2026-12-01): each press is one level, queued behind the transition
+  // under way (it was dropped, or restarted the flight home), so the third lands on Desk; a fourth is dropped there
+  await tap(page, '.kartu.mor', 'MOR 3'); await onLevel(page, 3); await page.waitForTimeout(1800);
+  await tap(page, '.pin', SMD); await onTwin(page, SMD);
+  const rute0 = (await state(page)).routes;
+  for (let i = 0; i < 4; i++) { await kembali(page); await page.waitForTimeout(120); }
+  await onMap(page); await onLevel(page, 0);
+  await page.waitForFunction(n => LOG.routes.length > n, rute0, {timeout: 10000}).catch(() => {});
+  s = await state(page);
+  check(s.routes === rute0 + 1 && s.judul === 'ID', 'four fast Kembali presses on a twin: MOR, Indonesia, then Desk once: ' + JSON.stringify(s));
+
   // inside MOR 5, its pin dives into its BPT; Peta comes back out
   await tap(page, '.kartu.mor', 'MOR 5'); await onLevel(page, 5); await page.waitForTimeout(1800);
   check((await state(page)).pins.join() === 'GKS', 'MOR 5 shows only its pin');
@@ -384,6 +395,17 @@ try {
   check(naMor3.join() === SMD, 'copies of a nonaktif template stay active: ' + naMor3.slice(0, 4));
   await tap(page, '.pin', 'PT KUWERA PANDU KARYA'); await onTwin(page, 'PT KUWERA PANDU KARYA');
   check((await tanda(page)) === null, 'a copy\'s twin: no Nonaktif badge');
+  await page.close();
+  // bpt.api.peta refused and handled by Frappe (Abel 2026-12-01: frappe.xcall never settled, the mark stayed up): the mark
+  // lifts and the page says so; the next show tries again
+  page = await open('?gagal=1');
+  await page.waitForTimeout(2500);
+  const gagal = await page.evaluate(() => ({awan: document.querySelectorAll('.bpt-live-host')[2].shadowRoot.querySelector('.awan').className,
+    kosong: document.querySelectorAll('.bpt-live-host')[2].shadowRoot.querySelector('.kosong')?.textContent || ''}));
+  check(!gagal.awan.includes('tutup') && gagal.kosong === 'BPT Live belum bisa dimuat.', 'peta refused: the mark lifts with a message: ' + JSON.stringify(gagal));
+  const n0 = await page.evaluate(() => LOG.xcall.filter(x => x.startsWith('bpt.api.peta')).length);
+  await page.evaluate(() => ctl.tampil(null)).catch(() => {});
+  check((await page.evaluate(() => LOG.xcall.filter(x => x.startsWith('bpt.api.peta')).length)) === n0 + 1, 'the next show asks bpt.api.peta again');
   await page.close();
 } finally { await browser.close(); }
 console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'petatest ok');

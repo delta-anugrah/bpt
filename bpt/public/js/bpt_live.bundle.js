@@ -174,11 +174,27 @@ bpt.live.halaman = (host) => {
 	kembali.title = "Kembali";
 	kembali.setAttribute("aria-label", "Kembali");
 	kembali.innerHTML = KEMBALI_SVG;
-	kembali.onclick = () => {
-		if (busy) return;
+	// Presses are queued, one level each (Abel 2026-12-01): a press during a transition (a dive, the clouds, the flight
+	// home) was dropped, so clicking fast seemed to do nothing; now it runs as the next step. Leaving BPT Live drops the rest.
+	let naik = 0;
+	const satuNaik = async () => {
+		while (busy) await wait(80);   // a dive or switch under way: this press starts where it ends
 		if (twin && sites.length >= 2) return keMap("mor");
-		if (!twin && peta?.beranda()) return;
+		const terbang = !twin && peta?.beranda();
+		if (terbang) return terbang;
+		naik = 0;
 		frappe.get_prev_route().length ? history.back() : frappe.set_route();
+	};
+	kembali.onclick = async () => {
+		if (naik++) return;            // a step is running: it takes this press next
+		try {
+			while (naik > 0) {
+				await satuNaik();
+				if (naik) naik--;
+			}
+		} finally {
+			naik = 0;
+		}
 	};
 	r.append(kembali);
 	const geser = () => {
@@ -190,6 +206,9 @@ bpt.live.halaman = (host) => {
 	};
 
 	const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+	// a GET read through the request's own promise: frappe.xcall never settles when Frappe handles the failure itself (a
+	// 401, a 403 or a known exception calls neither callback nor error), which left the mark up for good (Abel 2026-12-01)
+	const panggil = (method, args) => Promise.resolve(frappe.call({ method, args, type: "GET" })).then((r) => r?.message);
 	const tenang = matchMedia("(prefers-reduced-motion: reduce)").matches;
 	// the view behind the clouds: it zooms and blurs as the camera flies in, and the next one sharpens from there
 	const kamera = (el, dalam, langsung) => {
@@ -333,7 +352,7 @@ bpt.live.halaman = (host) => {
 			let snapshot;
 			const salinan = sites.find((s) => s.name === pf && s.maya);
 			try {
-				snapshot = await frappe.xcall("bpt.api.twin_snapshot", { plant_floor: salinan ? salinan.maya : pf }, "GET");
+				snapshot = await panggil("bpt.api.twin_snapshot", { plant_floor: salinan ? salinan.maya : pf });
 				if (salinan) snapshot = salin(snapshot, salinan);
 			} catch (e) {
 				pesan("");
@@ -566,7 +585,7 @@ bpt.live.halaman = (host) => {
 			if (!siap) {
 				// the first view loads under the same mark as a dive into a BPT (Jesse 2026-10-22); masuk and petaAwal open it
 				awan.classList.add("tutup");
-				siap = frappe.xcall("bpt.api.peta", {}, "GET").then((d) => {
+				siap = panggil("bpt.api.peta", {}).then((d) => {
 					mor = d.mor || null;
 					terdaftar = d.terdaftar || [];
 					sites = denganSalinan(d.sites || [], mor, terdaftar);
@@ -578,8 +597,13 @@ bpt.live.halaman = (host) => {
 					host.style.display = "none";
 					kosong("Belum ada BPT yang bisa Anda lihat.");
 				});
-				// no BPT, or bpt.api.peta failed (Desk shows its message): never leave the mark up
-				siap.finally(() => awan.classList.contains("tutup") && buka()).catch(() => {});
+				// no BPT, or bpt.api.peta failed: never leave the mark up; a failure says so and the next show tries again
+				siap = siap.catch(() => {
+					siap = null;
+					host.style.display = "none";
+					kosong("BPT Live belum bisa dimuat.");
+				});
+				siap.finally(() => awan.classList.contains("tutup") && buka());
 				return siap;
 			}
 			return siap.then(() => {
