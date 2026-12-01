@@ -116,7 +116,8 @@ same BPT when their names fold alike (`peta.js` `lipat`, as `bengkel.lipat_nama`
 bengkel registered from the list replaces its copy and its glass dot. A Pertamina MOR user gets only its own
 MOR's copies; mor3 now lands on the MOR 3 map. The 13 without coordinates only count: a MOR's BPT count is the larger of
 its registered BPTs and its sites. Locations were researched (93 of 106 found; PRIMAKARYA's is only a Jakarta head office); each one's sources and precision are in
-`tools/bpt_mor3_2026.json`. Tapping a pin dives into that BPT through the PERTA PAS mark
+`tools/bpt_mor3_2026.json`. Tapping a pin dives into that BPT through the PERTA PAS mark (`bpt_live/awan.js`, shared with SPBE Live; keep the classes
+`.awan.tutup` = covered and `.awan.lewat` = opening, the tests read them)
 (the view zooms and blurs into white, the mark breathes while it loads, then the mark and the white fade out together
 as the BPT sharpens). The first view loads under the same mark (Jesse 2026-10-22): the map lifts it when its photos and
 height maps have loaded and been drawn (`peta.siap`; at most 15 s), a BPT when its snapshot is in. Kembali (one level up: a twin to its MOR, a MOR to Indonesia, the home level or a single BPT's twin to the previous Desk page, or the Desk home when BPT Live was opened directly) is its own component in the controller's overlay: a ← card at the
@@ -198,7 +199,10 @@ only, no identification ("timbangan doang, gaada id; cuman before and after kg")
 ("org ketok-ketok") and a water basin on the conveyor for the leak test, like the BPT's. Page `spbe-live`
 (`bpt/bpt/page/spbe_live/`), `public/js/spbe_live.bundle.js`, twin `public/js/spbe_live/twin_spbe.js`: hand-written, edited
 directly (no standalone, no port, not under the generated-file hook). It opens on BPT Live's map of Indonesia (`peta.js` with `jenis: 'SPBE'`, `angka: false`: the pins and cards
-carry names and counts only), always, even with one SPBE (Abel 2026-11-30); a pin dives into that SPBE's twin, a Kembali
+carry names and counts only), always, even with one SPBE (Abel 2026-11-30); the first view loads under BPT Live's PERTA
+PAS mark (`bpt_live/awan.js`, shared) until the list is in and the map has drawn (`peta.siap`, 15 s cap), and the list is
+read through the request's own promise, so a 401/403 or a handled exception shows "SPBE Live belum bisa dimuat." instead of
+a blank page that needed a refresh, and the next show tries again (Abel 2026-12-01); a pin dives into that SPBE's twin, a Kembali
 card goes back up (twin to map, MOR to Indonesia, then the previous Desk page), `?plant_floor=` opens a twin directly, and
 a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
 The camera starts at the front, from the road (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a

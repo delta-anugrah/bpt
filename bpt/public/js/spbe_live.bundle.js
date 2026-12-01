@@ -7,6 +7,7 @@
 // never a dialog (a kept screen).
 import { mount } from "./spbe_live/twin_spbe.js";
 import { mountPeta } from "./bpt_live/peta.js";
+import { AWAN_CSS, AWAN_HTML } from "./bpt_live/awan.js";
 
 frappe.provide("bpt.spbe_live");
 // the sim's seed from the SPBE's name, so each SPBE runs its own (and the same one every time)
@@ -18,7 +19,8 @@ const CSS = `.kembali{position:absolute;top:12px;left:16px;width:54px;height:54p
 .kembali:hover{background:#eef3fc;color:#0455b5}
 .kembali.gelap{background:rgb(255 255 255/.45);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
   border-color:transparent;box-shadow:0 10px 30px rgb(2 10 13/.32)}
-.kembali svg{width:22px;height:22px}`;
+.kembali svg{width:22px;height:22px}
+.kembali[hidden]{display:none}`;
 
 bpt.spbe_live.halaman = (host) => {
 	const ASSET = "/assets/bpt/images/";
@@ -31,16 +33,26 @@ bpt.spbe_live.halaman = (host) => {
 		return el;
 	};
 	const petaHost = sibling(), ui = sibling(6);
+	petaHost.style.display = "none";
 	ui.style.pointerEvents = "none";
 	const r = ui.attachShadow({ mode: "open" });
-	r.innerHTML = `<style>${CSS}</style>`;
+	// the first view loads under BPT Live's PERTA PAS mark: the map is lifted only once its photos are drawn (peta.siap)
+	r.innerHTML = `<style>${AWAN_CSS}${CSS}</style>${AWAN_HTML}`;
+	const awan = r.querySelector(".awan");
+	const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+	const buka = async () => {
+		awan.classList.add("lewat");
+		awan.classList.remove("tutup");
+		await wait(700);
+		awan.classList.remove("lewat");
+	};
 	const kembali = document.createElement("button");
 	Object.assign(kembali, { type: "button", className: "kembali gelap", title: "Kembali", innerHTML: KEMBALI_SVG });
 	kembali.setAttribute("aria-label", "Kembali");
 	kembali.hidden = true;
 	r.append(kembali);
 
-	let twin = null, peta = null, daftar = null, aktif = null, sibuk = false;
+	let twin = null, peta = null, daftar = null, aktif = null, sibuk = false, siap = null;
 	const pesan = (teks) => {
 		twin?.dispose();
 		twin = bpt.spbe_live.twin = null;
@@ -132,21 +144,37 @@ bpt.spbe_live.halaman = (host) => {
 				},
 				freeze: false,
 				silent: true,
-				callback: (r) => ok(r?.message || []),
-				error: () => ok(null),
-			}),
+				// the request's own promise, not callback/error: Frappe calls neither on a 401, 403 or a handled exception,
+				// which left the page blank until a refresh
+			}).then(
+				(r) => ok(r?.message || []),
+				() => ok(null),
+			),
 		);
+	const pilih = (ro) => {
+		if (!daftar.length) return pesan("Belum ada SPBE yang bisa Anda lihat.");
+		if (ro.plant_floor && daftar.some((x) => x.name === ro.plant_floor)) return keTwin(ro.plant_floor);
+		if (twin) return keTwin(aktif);
+		keMap();
+	};
 	return {
-		async tampil(ro = {}) {
-			if (!daftar) {
-				const d = await muat();
-				if (d === null) return pesan("SPBE Live belum bisa dimuat.");
-				daftar = d;
+		tampil(ro = {}) {
+			if (!siap) {
+				// the first view, like BPT Live's: under the mark until the list is in and the map has drawn (15 s cap,
+				// so a stalled download never leaves the mark up); a second call meanwhile waits for this one
+				awan.classList.add("tutup");
+				siap = muat()
+					.then((d) => {
+						if (d === null) return (siap = null), pesan("SPBE Live belum bisa dimuat."); // the next show tries again
+						daftar = d;
+						pilih(ro);
+						if (peta && !twin) return Promise.race([peta.siap, wait(15000)]);
+					})
+					.catch(() => ((siap = null), pesan("SPBE Live belum bisa dimuat.")))
+					.finally(buka);
+				return siap;
 			}
-			if (!daftar.length) return pesan("Belum ada SPBE yang bisa Anda lihat.");
-			if (ro.plant_floor && daftar.some((x) => x.name === ro.plant_floor)) return keTwin(ro.plant_floor);
-			if (twin) return keTwin(aktif);
-			keMap();
+			return siap.then(() => daftar && pilih(ro));
 		},
 		jeda: () => {
 			twin?.pause();
