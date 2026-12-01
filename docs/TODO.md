@@ -25,8 +25,10 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   (2026-12-01 15:20); fast Kembali checked there in a browser as Pertamina on both twins (to Desk).
 - v0.0.56 (PR #106, Abel 2026-12-01): SPBE Live still showed "belum bisa dimuat" until a refresh after v0.0.55: the real cause was
   a null `frappe.route_options` (a direct load or a sidebar click), now handled; a pin into an SPBE's twin and back go
-  under the PERTA PAS mark. To check by hand on the demo once it is live: open SPBE Live from the sidebar and from the
-  tile, then click PT Tampomas Elpiji's pin.
+  under the PERTA PAS mark. Live on the demo (2026-12-01 16:10); checked there in a browser as Pertamina (the tile with a
+  null `route_options`, the pin under the mark).
+- v0.0.57 (PR #107, Abel 2026-12-01): SPBE Live's stations are numbered pins like the BPT twins', the name on hover. To check on
+  the demo once it is live: hover a pin on PT Tampomas Elpiji's twin.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 

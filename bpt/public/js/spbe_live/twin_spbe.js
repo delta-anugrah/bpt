@@ -54,13 +54,22 @@ select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:4px 8
 .daftar button:hover,.daftar button.aktif{background:#eef3fc}
 .daftar .tx{flex:1;min-width:0}.daftar .tx b{display:block;font-size:13px}.daftar .tx small{color:var(--muted);font-size:11px}
 .daftar .nl{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.daftar i{width:8px;height:8px;border-radius:50%;background:#f2b705;flex:none}.daftar i.auto{background:#22c55e}
+.daftar i{width:18px;height:18px;border-radius:50%;background:#ffd23f;flex:none;display:grid;place-items:center;font-style:normal;
+  font-size:10px;font-weight:800;color:#0f1b33}.daftar i.auto{background:#7ef09b}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#c7cfdd}
 .dot.ok{background:#22c55e}.dot.ng{background:#e5262b}
-.lbl{position:absolute;left:0;top:0;z-index:3;transform:translate(-50%,-100%);background:#fff;border-radius:9px;padding:4px 9px;
-  box-shadow:var(--shadow);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;pointer-events:auto;border-left:3px solid var(--blue)}
-.lbl.auto{border-left-color:#22c55e}.lbl.man{border-left-color:#f2b705}
-.lbl small{display:block;color:var(--muted);font-weight:500;font-size:10px}
+/* station pins as on the BPT twins (Abel 2026-12-01): a numbered dot, green auto, yellow manual; the name on hover */
+.lbl{position:absolute;left:0;top:0;z-index:3;display:flex;flex-direction:column;align-items:center;pointer-events:none;cursor:pointer}
+.lbl:hover,.lbl.on{z-index:5}
+.lbl .b{display:flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:3px;box-shadow:var(--shadow);font-size:11px;
+  font-weight:600;white-space:nowrap;pointer-events:auto}
+.lbl .n{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:800;color:#0f1b33;background:#ffd23f}
+.lbl.auto .n{background:#7ef09b}
+.lbl .t{display:none;padding-right:8px}
+.lbl:hover .t,.lbl.on .t{display:inline}
+.lbl.on .b{outline:2px solid var(--blue)}
+.lbl small{color:var(--muted);font-weight:500;font-size:10px;margin-left:5px}
+.lbl::after{content:"";width:2px;height:10px;background:rgba(15,27,51,.35)}
 .info{position:absolute;left:322px;bottom:16px;width:340px;padding:14px 16px;z-index:4;display:none}
 .info.buka{display:block}
 .info h3{margin:0 0 2px;font-size:14px}.info .mode{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted)}
@@ -174,7 +183,7 @@ export function mount(host, opt = {}) {
   <div class="panel card"><h3 class="lipat-h" title="Lipat / buka">Timbangan PERTA PAS</h3><table class="tb"></table><div class="muted rr"></div>
     <div class="muted">Timbangan tidak mengenali tabung (tanpa ID): yang tercatat hanya berat sebelum dan sesudah diisi.</div></div>
   <div class="info card"><button aria-label="Tutup">×</button><div class="mode"></div><h3></h3><p></p></div>
-  <div class="hint">Seret untuk memutar · scroll untuk zoom · klik label stasiun</div>`;
+  <div class="hint">Seret untuk memutar · scroll untuk zoom · klik nomor stasiun</div>`;
   const $ = (q) => root.querySelector(q);
   $('.top img').src = assetBase + 'pas-logo-transparan.png';
   $('.nm').textContent = nama;
@@ -823,20 +832,25 @@ export function mount(host, opt = {}) {
   }
 
   // station labels (HTML, projected) and the station card
-  const label = STASIUN.map((st) => {
-    const d = document.createElement('div');
-    d.className = 'lbl' + (st.auto ? ' auto' : st.man || st.mode ? ' man' : '');
-    d.textContent = st.n;
-    if (st.sub) { const s = document.createElement('small'); s.textContent = st.sub; d.append(s); }
-    d.addEventListener('click', () => pilih(st));
+  const label = STASIUN.map((st, i) => {
+    const d = document.createElement('div'), b = document.createElement('span'), n = document.createElement('span'), t = document.createElement('span');
+    d.className = 'lbl' + (st.auto ? ' auto' : '');
+    b.className = 'b'; n.className = 'n'; t.className = 't';
+    n.textContent = i + 1;
+    t.textContent = st.n;
+    if (st.sub) { const s = document.createElement('small'); s.textContent = st.sub; t.append(s); }
+    b.append(n, t); d.append(b);
+    b.addEventListener('click', () => pilih(st));
     root.append(d);
     return {st, d, v: new THREE.Vector3(...st.p)};
   });
   // the station list (Abel 2026-11-30): every station with a live figure; a click flies there like its label
   const daftar = $('.daftar'), barisSt = {};
-  for (const st of STASIUN) {
+  for (const [no, st] of STASIUN.entries()) {
     const b = document.createElement('button'), i = document.createElement('i'), tx = document.createElement('span'), nl = document.createElement('span');
     if (st.auto) i.className = 'auto';
+    i.textContent = no + 1;   // the pin's number
+    i.setAttribute('aria-hidden', 'true');
     tx.className = 'tx'; const bb = document.createElement('b'); bb.textContent = st.n; const sm = document.createElement('small'); sm.textContent = st.auto ? 'Otomatis · usulan' : 'Operator';
     tx.append(bb, sm); nl.className = 'nl';
     b.append(i, tx, nl); b.addEventListener('click', () => pilih(st)); daftar.append(b);
@@ -852,10 +866,11 @@ export function mount(host, opt = {}) {
     muat: trukMuat.keadaan === 'parkir' ? `Truk ${Math.round(isiTruk * 100)}%` : 'Truk berangkat',
   });
   const info = $('.info');
-  $('.info button').addEventListener('click', () => { info.classList.remove('buka'); for (const r of Object.values(barisSt)) r.b.classList.remove('aktif'); });
+  $('.info button').addEventListener('click', () => { info.classList.remove('buka'); for (const r of Object.values(barisSt)) r.b.classList.remove('aktif'); for (const l of label) l.d.classList.remove('on'); });
   let terbangKam = null;
   function pilih(st) {
     for (const [k, r] of Object.entries(barisSt)) r.b.classList.toggle('aktif', k === st.k);
+    for (const l of label) l.d.classList.toggle('on', l.st === st);   // the chosen pin keeps its name showing
     info.querySelector('h3').textContent = st.n + (st.sub ? ` · ${st.sub}` : '');
     info.querySelector('.mode').textContent = st.auto ? 'OTOMATIS · USULAN' : 'OPERATOR';
     info.querySelector('p').textContent = st.d;

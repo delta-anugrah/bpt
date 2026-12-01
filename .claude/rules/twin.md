@@ -214,7 +214,8 @@ card goes back up (twin to map, MOR to Indonesia, then the previous Desk page, o
 presses queued one level each as on BPT Live), `?plant_floor=` opens a twin directly, and
 a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
 The camera starts at the front, from the road (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
-live figure) flies to a station like its label; it and the scale panel fold to their heading (the viewer's choice kept in
+live figure and the pin's number) flies to a station like its pin; the stations are numbered pins as on the BPT twins, 1-7 in
+`STASIUN` order, green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
 browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 
 - **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `frappe.client.get_list` with the user's

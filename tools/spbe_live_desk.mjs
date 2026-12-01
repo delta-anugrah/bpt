@@ -112,6 +112,14 @@ try {
   await twin(page);
   const nama = (await akar(page, '.nm'))[0];
   check(nama === 'PT Tampomas Elpiji' || (await akar(page, 'select option')).includes('PT Tampomas Elpiji'), 'Pertamina: TPM not on SPBE Live: ' + nama);
+  // station pins as on the BPT twins (Abel 2026-12-01): numbers 1-7, the name only on hover
+  const pinNo = await akar(page, '.lbl .n');
+  check(pinNo.join() === '1,2,3,4,5,6,7', 'station pins are not numbered 1-7: ' + pinNo);
+  const namaPin = () => page.evaluate(() => [...document.querySelector('.spbe-live-host').shadowRoot.querySelectorAll('.lbl .t')].filter(t => getComputedStyle(t).display !== 'none').map(t => t.textContent));
+  check(!(await namaPin()).length, 'station names show without a hover: ' + (await namaPin()));
+  await page.locator('.spbe-live-host .lbl .b').nth(2).hover();
+  check((await namaPin()).join().startsWith('Pengisian'), 'hovering pin 3 does not show Pengisian: ' + (await namaPin()));
+  await page.mouse.move(5, 700);
   let lalu = -1;
   for (let m = 5; m <= 30; m += 5) {  // 30 simulated minutes, 5 at a time
     const u = await page.evaluate(() => { bpt.spbe_live.twin._langkah(300); return bpt.spbe_live.twin._uji(); });
