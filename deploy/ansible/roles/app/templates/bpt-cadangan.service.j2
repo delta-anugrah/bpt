@@ -2,9 +2,12 @@
 Description=bpt daily backup (restic)
 After=docker.service
 Requires=docker.service
+# a hang, timeout or kill skips the script's own alert
+OnFailure=bpt-gagal@%n.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/bpt-cadangan
 Nice=10
 IOSchedulingClass=idle
+TimeoutStartSec=3h

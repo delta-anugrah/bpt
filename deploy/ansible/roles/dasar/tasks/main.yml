@@ -16,6 +16,7 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+    lock_timeout: 600  # a fresh droplet's cloud-init and apt-daily hold the dpkg lock for minutes
 
 # Docker from Docker's own repo (Ubuntu's docker.io lags and has no compose plugin)
 - name: Docker apt key
@@ -39,6 +40,7 @@
     name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
     state: present
     update_cache: true
+    lock_timeout: 600
 
 - name: Docker log rotation
   ansible.builtin.copy:
@@ -53,10 +55,12 @@
     state: started
     enabled: true
 
+# Not in the docker group: that group is root without a password (`docker run -v /:/h`), and the operator's sudo
+# asks for one. Docker commands on the server go through sudo.
 - name: Accounts
   ansible.builtin.user:
     name: "{{ item.nama }}"
-    groups: [sudo, docker]
+    groups: [sudo]
     append: true
     shell: /bin/bash
     password: "{{ dasar_sandi_hash }}"
@@ -64,6 +68,19 @@
   loop_control:
     label: "{{ item.nama }}"
   no_log: true
+
+- name: Accounts out of the docker group (an older run put them there)
+  ansible.builtin.shell: |
+    set -eu
+    if id -nG {{ item.nama | quote }} | tr ' ' '\n' | grep -qx docker; then
+      gpasswd -d {{ item.nama | quote }} docker >/dev/null
+      echo dikeluarkan
+    fi
+  loop: "{{ dasar_users }}"
+  loop_control:
+    label: "{{ item.nama }}"
+  register: dasar_docker_grup
+  changed_when: "'dikeluarkan' in dasar_docker_grup.stdout"
 
 - name: Account keys (exactly these)
   ansible.posix.authorized_key:
@@ -116,17 +133,35 @@
     proto: tcp
   loop: ["80", "443"]
 
+# Narrowing dasar_ssh_izin later: the open rules go, after the new ones above are in
+- name: ufw drops the open SSH rules that dasar_ssh_izin no longer lists
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+    from_ip: "{{ item }}"
+    delete: true
+  loop: "{{ ['0.0.0.0/0', '::/0'] | difference(dasar_ssh_izin) }}"
+
 - name: ufw denies the rest, on
   community.general.ufw:
     state: enabled
     default: deny
     direction: incoming
 
+# A real SSH login from the control machine as that account. Not `ping` with a task-level ansible_user: the first
+# run passes `-e ansible_user=root`, and an extra var beats a task var, so that ping logged in as root and a bad
+# operator key still got root SSH turned off below (locked out).
 - name: The operator account logs in by key before sshd is hardened
-  ansible.builtin.ping:
+  ansible.builtin.command:
+    argv: >-
+      {{ ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-p', (hostvars[inventory_hostname].ansible_port | default(22)) | string]
+         + (['-i', hostvars[inventory_hostname].ansible_ssh_private_key_file] if hostvars[inventory_hostname].ansible_ssh_private_key_file is defined else [])
+         + (hostvars[inventory_hostname].ansible_ssh_common_args | default('')).split()
+         + [dasar_users[0].nama ~ '@' ~ (hostvars[inventory_hostname].ansible_host | default(inventory_hostname)), 'true'] }}
+  delegate_to: localhost
   become: false
-  vars:
-    ansible_user: "{{ dasar_users[0].nama }}"
+  changed_when: false
 
 - name: sshd hardening (validated before it is written)
   ansible.builtin.template:
@@ -136,11 +171,39 @@
     validate: sshd -t -f %s
   notify: Reload ssh
 
-- name: Settings folder
+- name: Swapfile (a memory spike swaps instead of the OOM killer taking a container)
+  when: dasar_swap_mb | int > 0
+  block:
+    - name: Swapfile exists
+      ansible.builtin.shell: |
+        set -eu
+        if [ -f /swapfile ]; then echo ada; exit 0; fi
+        fallocate -l {{ dasar_swap_mb | int }}M /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile >/dev/null
+        echo dibuat
+      register: dasar_swap
+      changed_when: dasar_swap.stdout == 'dibuat'
+    - name: Swap on at boot
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: /swapfile none swap sw 0 0
+    - name: Swap on now
+      ansible.builtin.shell: swapon --show=NAME --noheadings | grep -qx /swapfile || { swapon /swapfile; echo nyala; }
+      register: dasar_swapon
+      changed_when: "'nyala' in dasar_swapon.stdout"
+    - name: Swap only under pressure
+      ansible.posix.sysctl:
+        name: vm.swappiness
+        value: "10"
+        sysctl_file: /etc/sysctl.d/90-bpt.conf
+
+- name: Settings folders (pantau.d holds other roles' checks for bpt-pantau)
   ansible.builtin.file:
-    path: /etc/bpt
+    path: "{{ item }}"
     state: directory
     mode: "0700"
+  loop: [/etc/bpt, /etc/bpt/pantau.d]
 
 - name: Monitor settings
   ansible.builtin.template:
@@ -158,6 +221,7 @@
     - {src: bpt-pantau, dest: /usr/local/bin/bpt-pantau, mode: "0755"}
     - {src: bpt-pantau.service, dest: /etc/systemd/system/bpt-pantau.service, mode: "0644"}
     - {src: bpt-pantau.timer, dest: /etc/systemd/system/bpt-pantau.timer, mode: "0644"}
+    - {src: bpt-gagal@.service, dest: /etc/systemd/system/bpt-gagal@.service, mode: "0644"}
 
 - name: Monitor timer on
   ansible.builtin.systemd_service:

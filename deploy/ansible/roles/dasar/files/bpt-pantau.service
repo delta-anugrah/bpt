@@ -1,6 +1,7 @@
 [Unit]
-Description=bpt host monitor (disk, RAM, containers)
+Description=bpt host monitor (disk, RAM, containers, pantau.d checks)
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/bpt-pantau
+TimeoutStartSec=4min

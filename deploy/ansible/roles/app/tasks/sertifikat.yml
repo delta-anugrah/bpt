@@ -4,22 +4,12 @@
   ansible.builtin.set_fact:
     app_sertifikat_dir: "{{ '/etc/letsencrypt/live' if app_sertifikat == 'letsencrypt' else '/etc/ssl/bpt' }}"
 
-# certbot ships the TLS options and DH parameters that render.py's main vhost includes; both modes use them
-- name: certbot packages
+# Desk is rendered --tls13 (no certbot TLS options or DH parameters to include): certbot only gets the certificates
+- name: certbot
   ansible.builtin.apt:
-    name: [certbot, python3-certbot-nginx, python3-certbot-dns-cloudflare]
+    name: [certbot, python3-certbot-dns-cloudflare]
     state: present
-
-- name: TLS options and DH parameters (certbot's own files, kept if present)
-  ansible.builtin.copy:
-    src: "{{ item.src }}"
-    dest: "{{ item.dest }}"
-    remote_src: true
-    force: false
-    mode: "0644"
-  loop:
-    - {src: /usr/lib/python3/dist-packages/certbot_nginx/_internal/tls_configs/options-ssl-nginx.conf, dest: /etc/letsencrypt/options-ssl-nginx.conf}
-    - {src: /usr/lib/python3/dist-packages/certbot/ssl-dhparams.pem, dest: /etc/letsencrypt/ssl-dhparams.pem}
+    lock_timeout: 600
 
 - name: Self-signed certificates (test only)
   when: app_sertifikat == 'sendiri'

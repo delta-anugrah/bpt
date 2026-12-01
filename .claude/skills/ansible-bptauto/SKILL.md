@@ -23,8 +23,10 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
 
 1. `deploy/ansible/uji/vm.sh naik` (VM `bpt-infra-uji`, state in `~/.cache/bpt-infra-uji`; needs a local arm64
    `bpt:local` image from `make up`).
-2. First run as `ubuntu`, switch the inventory to `deploy`, rerun: `changed=0` expected (README.md, Local test).
-3. `uji/periksa-dasar.sh`, `uji/periksa-app.sh`, `uji/periksa-cadangan.sh`: every line `ok` (`periksa-app.sh` needs a curl built on OpenSSL, `brew install curl`, else it exits 2: the server is TLS 1.3 only; it ends with the rate limits: wait a minute before rerunning it).
+2. First run with `-e ansible_user=ubuntu` (like root on a droplet; the inventory already says `deploy`), then rerun
+   as deploy: `changed=0` expected. Then an upgrade rerun with a second local tag (README.md, Local test).
+3. `uji/periksa-dasar.sh`, `uji/periksa-app.sh` (7th argument `$U/klien-desk`, the test client CA standing in for
+   Cloudflare's origin-pull CA), `uji/periksa-cadangan.sh`: every line `ok` (`periksa-app.sh` needs a curl built on OpenSSL, `brew install curl`, else it exits 2: the server is TLS 1.3 only; it ends with the rate limits: wait a minute before rerunning it).
 4. The rollback case: `-e app_uji_rusak=true` must fail with `nginx -t` still ok and `bpt.conf` unchanged.
 5. `deploy/ansible/uji/vm.sh turun`. Report each result with its output; a check not run is "not tested".
 
@@ -32,6 +34,8 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
 
 1. Inventory from `inventories/contoh`, vault from `vault.example.yml` (README.md, First run).
 2. DNS, device CA, R2 bucket and token ready (README.md); the restic password stored in the team password manager
-   and one offline copy before the first backup.
+   and one offline copy before the first backup. Cloudflare SSL/TLS Full (strict) and Authenticated Origin Pulls ON
+   before the first run: Desk's 443 requires Cloudflare's client certificate (`app_klien_ca`); with AOP off Desk
+   answers every visitor 400.
 3. `--check --diff`, Abel's OK, run, then `sudo systemctl start bpt-cadangan` and `sudo systemctl start bpt-uji-pulih`
    on the server and read their journal.

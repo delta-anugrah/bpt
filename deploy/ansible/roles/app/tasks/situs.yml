@@ -43,6 +43,7 @@
     chdir: "{{ bpt_dir }}"
   register: app_apps
   changed_when: false
+  check_mode: false
 
 - name: Install bpt
   ansible.builtin.command:
@@ -51,25 +52,20 @@
   when: app_apps.stdout_lines | select('match', '^bpt\\b') | list | length == 0
   changed_when: true
 
-# migrate once per image: the image last migrated is kept beside the stack
-- name: Image last migrated
-  ansible.builtin.slurp:
-    src: "{{ bpt_dir }}/.dimigrasi"
-  register: app_dimigrasi
-  failed_when: false
-
-- name: Backup before the migrate (an upgrade, not a first install)
-  ansible.builtin.command: /usr/local/bin/bpt-cadangan
-  args:
-    removes: /usr/local/bin/bpt-cadangan
-  when: (app_dimigrasi.content | default('') | b64decode | trim) not in ['', bpt_image]
-  changed_when: true
-
+# Once per image (stack.yml read the marker and, on an upgrade, backed up and stopped writes). In the `tools`
+# container (1400 MB), not `exec backend`: backend's cap is shared with gunicorn and a heavy patch set ran out there.
 - name: Migrate (new image)
   ansible.builtin.command:
-    argv: [docker, compose, exec, -T, backend, bench, --site, "{{ bpt_situs }}", migrate]
+    argv: [docker, compose, run, --rm, -T, tools, bash, -c, 'bench --site "$SITE" migrate']
     chdir: "{{ bpt_dir }}"
-  when: (app_dimigrasi.content | default('') | b64decode | trim) != bpt_image
+  when: app_dimigrasi_ini != bpt_image
+  changed_when: true
+
+- name: Maintenance mode off (only after a migrate that passed)
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, backend, bench, --site, "{{ bpt_situs }}", set-maintenance-mode, "off"]
+    chdir: "{{ bpt_dir }}"
+  when: app_upgrade | bool
   changed_when: true
 
 - name: Remember the migrated image
@@ -80,12 +76,30 @@
     group: "{{ bpt_user }}"
     mode: "0640"
 
-- name: Restart the web processes after a migrate (gunicorn keeps the old assets, deploy/droplet/README.md)
-  ansible.builtin.command:
-    argv: [docker, compose, restart, backend, queue, scheduler, websocket]
+# gunicorn keeps the old assets (deploy/droplet/README.md); `up -d` brings queue and scheduler back after an upgrade
+- name: Restart the web processes after a migrate, queue and scheduler back
+  ansible.builtin.shell: |
+    set -eu
+    docker compose up -d
+    docker compose rm -f configurator
+    docker compose restart backend queue scheduler websocket
+  args:
     chdir: "{{ bpt_dir }}"
-  when: (app_dimigrasi.content | default('') | b64decode | trim) != bpt_image
+  when: app_dimigrasi_ini != bpt_image
   changed_when: true
+
+# The newest 3 images of this repository stay (a rollback is one tag away), the running one always
+- name: Old images removed
+  ansible.builtin.shell: |
+    set -eu
+    repo={{ bpt_image.rsplit(':', 1)[0] | quote }}
+    docker image ls "$repo" --format '{% raw %}{{.CreatedAt}}	{{.Repository}}:{{.Tag}}{% endraw %}' | sort -r |
+      tail -n +4 | cut -f2 | grep -vxF {{ bpt_image | quote }} | grep -v ':<none>$' |
+      while read -r img; do docker image rm "$img" >/dev/null && echo "hapus $img"; done
+  args:
+    chdir: "{{ bpt_dir }}"
+  register: app_prune
+  changed_when: app_prune.stdout | length > 0
 
 - name: Device CA bundle into the site's private folder (uid 1000 = frappe in the image)
   ansible.builtin.copy:
@@ -111,6 +125,7 @@
     chdir: "{{ bpt_dir }}"
   register: app_jadwal
   changed_when: false
+  check_mode: false
 
 - name: Scheduler on
   ansible.builtin.command:

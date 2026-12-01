@@ -40,8 +40,32 @@ bpt-restic ls latest --tag bpt | grep -q '/private/files/uji-cadangan.txt$'
 EOF
 cek "berkas baru di private/files ikut snapshot berikutnya" $?
 
+akar <<<'test -n "$(find /var/lib/bpt-cadangan/terakhir -mmin -10)"'
+cek "cadangan yang lulus memperbarui cap waktunya" $?
+
+volume_sebelum=$(akar <<<"docker volume ls -q | wc -l")
 akar <<<"systemctl start bpt-uji-pulih && journalctl -u bpt-uji-pulih -n 20 --no-pager | grep -q 'uji pulih: lulus'"
 cek "bpt-uji-pulih lulus" $?
+volume_sesudah=$(akar <<<"docker volume ls -q | wc -l")
+[ -n "$volume_sebelum" ] && [ "$volume_sebelum" = "$volume_sesudah" ]
+cek "bpt-uji-pulih tidak meninggalkan volume database ($volume_sebelum -> $volume_sesudah)" $?
+
+# a backup that stops (hang, kill, timer off) alerts by the stamp's age
+akar <<'SKRIP'
+set -e
+touch -d '-30 hours' /var/lib/bpt-cadangan/terakhir
+rm -f /var/lib/bpt-pantau/cadangan
+mulai=$(date '+%Y-%m-%d %H:%M:%S')
+sleep 1
+bpt-pantau
+journalctl -t bpt-pantau --since "$mulai" --no-pager -o cat | grep -q 'cadangan: terakhir berhasil 30 jam lalu'
+touch /var/lib/bpt-cadangan/terakhir
+rm -f /var/lib/bpt-pantau/cadangan
+SKRIP
+cek "cadangan terakhir lebih dari 26 jam: bpt-pantau memperingatkan" $?
+unit=$(akar <<<"systemctl show bpt-cadangan.service -p OnFailure -p TimeoutStartUSec" | sort | paste -sd' ' -)
+[ "$unit" = "OnFailure=bpt-gagal@bpt-cadangan.service TimeoutStartUSec=3h" ]
+cek "bpt-cadangan.service: batas 3 jam, OnFailure ke bpt-gagal@ ($unit)" $?
 
 # retention: 30 fake daily snapshots back to 40 days ago, then the policy the script uses
 sisa=$(akar <<'EOF'

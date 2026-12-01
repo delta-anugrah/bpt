@@ -38,6 +38,16 @@ naik() {
 		"$REPO/tools/ca_perangkat.sh" turunan "$UJI_DIR/ca-perangkat"
 		"$REPO/tools/ca_perangkat.sh" uji "$UJI_DIR/ca-perangkat"
 	fi
+	# Desk's client CA, standing in for Cloudflare's origin-pull CA (Authenticated Origin Pulls), and its client
+	if [ ! -f "$UJI_DIR/klien-desk/klien.crt" ]; then
+		mkdir -p "$UJI_DIR/klien-desk"
+		openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj "/CN=uji origin pull CA" \
+			-keyout "$UJI_DIR/klien-desk/ca.key" -out "$UJI_DIR/klien-desk/ca.pem" 2>/dev/null
+		openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=uji origin pull" \
+			-keyout "$UJI_DIR/klien-desk/klien.key" -out "$UJI_DIR/klien-desk/klien.csr" 2>/dev/null
+		openssl x509 -req -in "$UJI_DIR/klien-desk/klien.csr" -CA "$UJI_DIR/klien-desk/ca.pem" \
+			-CAkey "$UJI_DIR/klien-desk/ca.key" -CAcreateserial -days 365 -out "$UJI_DIR/klien-desk/klien.crt" 2>/dev/null
+	fi
 	if [ ! -f "$UJI_DIR/bpt-image.tar" ]; then
 		echo "Menyimpan image $UJI_IMAGE ke $UJI_DIR/bpt-image.tar."
 		docker save -o "$UJI_DIR/bpt-image.tar" "$UJI_IMAGE"
@@ -59,12 +69,13 @@ pantau_webhook: ""
 EOF
 	fi
 	cat >"$UJI_DIR/hosts.yml" <<EOF
-# Local test VM (deploy/ansible/uji/vm.sh); regenerated on every naik
+# Local test VM (deploy/ansible/uji/vm.sh); regenerated on every naik. Like a real server: the inventory names the
+# operator, and only the first run passes the cloud image's account (-e ansible_user=ubuntu; root on a droplet)
 all:
   hosts:
     $VM:
       ansible_host: $alamat
-      ansible_user: ubuntu
+      ansible_user: deploy
       ansible_ssh_private_key_file: $UJI_DIR/kunci
       ansible_ssh_common_args: "-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$UJI_DIR/known_hosts"
   vars:
@@ -81,6 +92,7 @@ all:
     app_ca_perangkat_bundle: $UJI_DIR/ca-perangkat/bpt_ca_perangkat.pem
     app_perangkat_rantai: $UJI_DIR/ca-perangkat/perangkat-rantai.crt
     app_perangkat_crl: $UJI_DIR/ca-perangkat/perangkat-crl.pem
+    app_klien_ca: $UJI_DIR/klien-desk/ca.pem
     cadangan_repo: /var/backups/bpt-restic
 EOF
 	echo "VM $VM siap di $alamat. Inventori: $UJI_DIR/hosts.yml, rahasia uji: $UJI_DIR/rahasia.yml"

@@ -2,7 +2,7 @@
 """Renders BPT's nginx config (P4, spec §6.2) from the two templates beside this file and prints it on stdout.
 
 	render.py replikasi --host H --port P --situs S --hulu URL --dir D [--gema]
-	render.py utama --situs S --hulu URL --dir D (--sertifikat-le DIR [--tls13] | --lokal) [--gema]
+	render.py utama --situs S --hulu URL --dir D (--sertifikat-le DIR [--tls13] [--klien-ca FILE] | --lokal) [--gema]
 	render.py perangkat --host H --port P --situs S --hulu URL --dir D
 	render.py periksa
 
@@ -21,7 +21,9 @@ query field.
 the Let's Encrypt lines from --sertifikat-le), or with --lokal one plain-HTTP `listen 8080` block standing in for
 Cloudflare-terminated traffic (the local Docker test). `--tls13` replaces certbot's options (TLS 1.2 and 1.3) with
 TLS 1.3 only: the bptauto server (deploy/ansible) puts the device host on the same 443, and nginx takes the TLS
-versions from this default server before SNI picks a block; the demo droplet keeps certbot's options. The output is a plain sequence of directives valid inside
+versions from this default server before SNI picks a block; the demo droplet keeps certbot's options. `--klien-ca`
+(with --tls13) requires a client certificate from that CA on Desk's 443 block: Cloudflare's Authenticated Origin Pulls,
+so a request that skips Cloudflare (the origin IP is public through the DNS-only device name) gets no Desk. The output is a plain sequence of directives valid inside
 nginx's `http {}`, no wrapper: the droplet appends it to smagri.conf (deploy/droplet/nginx_bpt.py), the local test
 wraps it (tools/nginx_lokal.sh).
 
@@ -336,19 +338,23 @@ def perangkat(host: str, port: int, situs: str, hulu: str, dir_: str) -> str:
 
 def utama(
 	situs: str, hulu: str, dir_: str, sertifikat_le: str = "", lokal: bool = False, gema: bool = False,
-	tls13: bool = False,
+	tls13: bool = False, klien_ca: str = "",
 ) -> str:
 	if gema:
 		hulu = f"http://{GEMA}"
 	skema, alamat = _hulu(hulu)
 	if lokal:
-		if tls13:
-			raise Tolak("--tls13 hanya dengan --sertifikat-le")
+		if tls13 or klien_ca:
+			raise Tolak("--tls13 dan --klien-ca hanya dengan --sertifikat-le")
 		dengar, alih = DENGAR_LOKAL, ""
 	else:
 		if not sertifikat_le:
 			raise Tolak("utama butuh --sertifikat-le (atau --lokal untuk uji lokal)")
 		dengar = (DENGAR_LE_13 if tls13 else DENGAR_LE).replace("@LE@", _dir(sertifikat_le, "--sertifikat-le"))
+		if klien_ca:
+			if not tls13:
+				raise Tolak("--klien-ca hanya dengan --tls13")
+			dengar += f"\n    ssl_client_certificate {_dir(klien_ca, '--klien-ca')};\n    ssl_verify_client on;"
 		alih = ALIH_LE
 	teks = (DI_SINI / "bpt-utama.conf.in").read_text(encoding="utf-8")
 	teks = teks.replace("@ALIH@", alih).replace("@DENGAR@", dengar)
@@ -604,6 +610,28 @@ def periksa() -> int:
 		"utama --tls13: TLSv1.3 saja, tanpa opsi certbot (TLSv1.2)",
 	)
 	cek(not any(x.startswith("ssl_protocols") for x in b), "utama tanpa --tls13: opsi certbot seperti di droplet demo")
+	cek(not any(x.startswith("ssl_verify_client") for x in u13 + b), "utama tanpa --klien-ca: tanpa sertifikat klien")
+	ua = utama(
+		"situs.contoh.test", "http://127.0.0.1:8090", d, "/etc/letsencrypt/live/situs.contoh.test", tls13=True,
+		klien_ca=f"{d}/cloudflare-origin-pull-ca.pem",
+	)
+	blok443 = [isi for kepala, isi in _blok(ua, "server") if "listen 443 ssl;" in _baris(isi)]
+	cek(
+		len(blok443) == 1
+		and f"ssl_client_certificate {d}/cloudflare-origin-pull-ca.pem;" in _baris(blok443[0])
+		and "ssl_verify_client on;" in _baris(blok443[0]),
+		"utama --klien-ca: blok 443 Desk minta sertifikat klien (Authenticated Origin Pulls)",
+	)
+	for salah in (
+		lambda: utama("situs.contoh.test", "http://127.0.0.1:8090", d, "/etc/x", klien_ca="/etc/ca.pem"),
+		lambda: utama("situs.contoh.test", "http://127.0.0.1:8090", d, lokal=True, klien_ca="/etc/ca.pem"),
+		lambda: utama("situs.contoh.test", "http://127.0.0.1:8090", d, "/etc/x", tls13=True, klien_ca="ca.pem"),
+	):
+		try:
+			salah()
+			cek(False, "utama --klien-ca: ditolak tanpa --tls13, dengan --lokal, atau jalur relatif")
+		except Tolak:
+			pass
 
 	# device host
 	mp = metode_perangkat()
@@ -785,6 +813,9 @@ def main(argv=None) -> int:
 	pu.add_argument(
 		"--tls13", action="store_true", help="TLSv1.3 saja (host perangkat di 443 yang sama), ganti opsi certbot"
 	)
+	pu.add_argument(
+		"--klien-ca", default="", help="CA sertifikat klien wajib di 443 Desk (Cloudflare Authenticated Origin Pulls)"
+	)
 	pm = sub.add_parser("perangkat", help="blok host perangkat perangkat.<domain>")
 	pm.add_argument("--host", required=True, help="server_name host perangkat")
 	pm.add_argument("--port", required=True, type=int)
@@ -801,7 +832,7 @@ def main(argv=None) -> int:
 		elif a.perintah == "replikasi":
 			sys.stdout.write(replikasi(a.host, a.port, a.situs, a.hulu, a.dir, a.gema))
 		else:
-			sys.stdout.write(utama(a.situs, a.hulu, a.dir, a.sertifikat_le, a.lokal, a.gema, a.tls13))
+			sys.stdout.write(utama(a.situs, a.hulu, a.dir, a.sertifikat_le, a.lokal, a.gema, a.tls13, a.klien_ca))
 	except Tolak as e:
 		print(f"render: {e}", file=sys.stderr)
 		return 2

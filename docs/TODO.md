@@ -91,33 +91,25 @@ lower `BPT_MEM_*`, swap, and Retest Demo per BPT. Until then the demo stays on s
 delete, or downsize (Abel's call). Run the VM test only on a quiet laptop: on 2026-12-01 its load was 27 on 8 cores,
 from ffmpeg, Docker and two benches.
 
-**Playbook review (2026-12-01, before the first real run).** Nothing critical. Fix the important items first, test
-them in the VM, then run it on the droplet:
+**Playbook review (2026-12-01, before the first real run).** No critical findings. The 7 important ones and most of
+the minor ones are fixed on branch `fix/ansible-production`:
 
-1. A first run with `-e ansible_user=root` makes the "deploy logs in by key" ping run as root (an extra var beats a
-   task var), so a bad deploy key still gets root SSH turned off: locked out. Check deploy's login from the laptop
-   (`delegate_to: localhost`).
-2. `bpt-cadangan.service` has no `TimeoutStartSec` or `OnFailure`, and nothing alerts on an old last snapshot, so
-   backups can stop without a word. Add a timeout, an `OnFailure` alert, and an alert when the stamp is over 26 h old.
-3. On a new image the stack starts the new code before the backup and the migrate. Order it: backup, maintenance
-   mode on, scheduler and queue stopped, `up -d`, migrate, maintenance mode off.
-4. `bpt-uji-pulih` removes its MariaDB with `docker rm -f`, which keeps the anonymous volume: a plaintext copy of the
-   database stays on disk every month. Use `rm -fv` or a tmpfs.
-5. `deploy` in the `docker` group is root without a password. Drop the group (`periksa-dasar.sh` too).
-6. Nothing warns before the device CRL's `nextUpdate` or a certificate's expiry: an expired CRL refuses every PC at
-   once. Add a `bpt-pantau` check 30 days ahead.
-7. The device name is DNS only, so it shows the origin IP, and Desk takes direct TLS, which gets around Cloudflare.
-   Use Authenticated Origin Pulls on Desk's block, or a second IP for the device host.
+- The lock-out check is now a real `ssh` from the laptop as deploy.
+- Backups get a 3 h timeout, an `OnFailure` alert, and an alert when the success stamp is over 26 h old.
+- An upgrade goes backup, maintenance mode on, queue and scheduler stopped, new image, migrate in `tools`, maintenance
+  mode off.
+- The restore test uses `docker rm -fv` and refuses a snapshot older than 2 days.
+- deploy is out of the `docker` group.
+- `bpt-pantau` checks certificate and CRL expiry.
+- Desk requires Cloudflare's origin-pull certificate (Authenticated Origin Pulls).
+- Smaller items: honest `--check`, old SSH rules removed, swap, image pruning, a reboot alert, the webhook URL kept out
+  of argv, and an apt lock timeout.
 
-Minor items:
-- Make `--check --diff` honest: set `check_mode: false` on the read-only commands.
-- ufw rules are only ever added: remove the old ones.
-- Run migrate in the `tools` container, not `exec backend` (450 MB cap).
-- Drop certbot's dead nginx options.
-- Keep the webhook URL and the root password out of argv.
-- Add image pruning, a swapfile and a reboot-required alert.
-- Set apt `lock_timeout: 600`.
-- Decide the R2 delete or lock model (item above).
+Still to do:
+- **The VM test of those fixes, on a quiet laptop.** It now covers the first run as `-e ansible_user=ubuntu`, and the
+  upgrade path is rerun with a second local tag (`deploy/ansible/README.md`, Local test).
+- The R2 delete or lock model.
+- The root password on `bench new-site`'s command line (first run only, inside the container).
 
 **Data paths not built yet:**
 

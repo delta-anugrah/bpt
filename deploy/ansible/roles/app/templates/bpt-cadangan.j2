@@ -1,7 +1,8 @@
 #!/bin/bash
 # Daily backup (bpt-cadangan.timer): `bench backup` (database), then restic of that dump, site_config.json (its
 # encryption_key decrypts stored passwords: no restore works without it) and the private and public files, then the
-# retention ({{ cadangan_retensi }}). A failure alerts through bpt-pantau.
+# retention ({{ cadangan_retensi }}). A failure alerts through bpt-pantau; a success touches {{ cadangan_cap }}, whose
+# age bpt-pantau watches (pantau.d/app.conf), so a run that hangs, is killed or never starts alerts too.
 set -euo pipefail
 export LC_ALL=C
 SITE={{ bpt_situs | quote }}
@@ -38,4 +39,7 @@ bpt-restic forget --quiet --tag bpt --group-by host,tags {{ cadangan_retensi }} 
 
 LANGKAH="hapus dump lama"
 find "$BK" -maxdepth 1 -type f \( -name '*.sql.gz' -o -name '*.json' -o -name '*.tar' -o -name '*.tgz' \) -mtime +1 -delete
+LANGKAH="cap berhasil"
+mkdir -p "$(dirname {{ cadangan_cap | quote }})"
+touch {{ cadangan_cap | quote }}
 echo "cadangan: lulus ($(basename "$DUMP"))"

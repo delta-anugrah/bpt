@@ -19,7 +19,8 @@ SISA=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
 
 TMP=$(mktemp -d /var/tmp/bpt-uji-pulih.XXXXXX)
 bersih() {
-	docker rm -f "$NAMA" >/dev/null 2>&1 || true
+	# -v: the mariadb image declares VOLUME /var/lib/mysql, so without it a plaintext copy of the database stays
+	docker rm -fv "$NAMA" >/dev/null 2>&1 || true
 	rm -rf "$TMP"
 }
 trap bersih EXIT
@@ -28,6 +29,12 @@ SITES=$(docker volume inspect bpt_sites --format json | jq -r '.[0].Mountpoint')
 
 LANGKAH="restic check"
 bpt-restic check --read-data-subset=5% >/dev/null
+
+LANGKAH="snapshot terbaru lebih dari 2 hari"
+# the latest snapshot must be recent: a restore of a weeks-old one would pass the counts below
+WAKTU=$(bpt-restic snapshots --tag bpt --host bpt --latest 1 --json | jq -r '.[-1].time // empty')
+[ -n "$WAKTU" ]
+[ $(( $(date +%s) - $(date -d "$WAKTU" +%s) )) -lt 172800 ]
 
 LANGKAH="restore"
 bpt-restic restore latest --tag bpt --host bpt --target "$TMP" >/dev/null

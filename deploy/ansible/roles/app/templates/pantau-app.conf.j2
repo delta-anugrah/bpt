@@ -1,0 +1,11 @@
+# Managed by Ansible (role app); read by bpt-pantau (role dasar). <jenis> <key> <file> <limit>
+segar cadangan {{ cadangan_cap }} {{ cadangan_umur_jam | int }}
+# Let's Encrypt renews at 30 days left: 21 means renewals have failed for 9 days
+sertifikat sertifikat-desk {{ app_sertifikat_dir }}/{{ bpt_situs }}/fullchain.pem 21
+sertifikat sertifikat-perangkat {{ app_sertifikat_dir }}/{{ bpt_perangkat_host }}/fullchain.pem 21
+# the device CA chain and its CRL: an expired CRL refuses every PC at once
+sertifikat ca-perangkat /etc/nginx/bpt/perangkat-rantai.crt 90
+crl crl-perangkat /etc/nginx/bpt/perangkat-crl.pem 30
+{% if app_klien_ca | length > 0 %}
+sertifikat ca-klien-desk /etc/nginx/bpt/klien-ca.pem 180
+{% endif %}

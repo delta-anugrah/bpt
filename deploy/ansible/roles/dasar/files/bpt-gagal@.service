@@ -1,0 +1,8 @@
+[Unit]
+Description=bpt alert: unit %i failed
+
+# OnFailure=bpt-gagal@%n.service in a unit: covers what the unit's own alert cannot (a timeout, an OOM kill, SIGKILL)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bpt-pantau --kirim gagal-%i "Unit %i gagal (journalctl -u %i)."
+TimeoutStartSec=2min

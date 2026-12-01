@@ -7,5 +7,7 @@ dasar_sandi_hash: ""
 dasar_ssh_izin: ["0.0.0.0/0", "::/0"]
 # Monitor (bpt-pantau, every 5 minutes): a Discord-style webhook (empty: the journal only) and the limits
 pantau_webhook: ""
+# Swapfile size in MB (0: none). Droplets ship without swap
+dasar_swap_mb: 2048
 pantau_disk_persen: 85
 pantau_ram_mb: 300
