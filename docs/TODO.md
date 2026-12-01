@@ -23,9 +23,8 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
 - Make the repository private again once GitHub billing is fixed. It was made public on 2026-11-29 only so the
   v0.0.48 image could build (Actions refused the job: failed payment or spending limit). The likely cause was GHCR
   storage (37 private image versions); cleaned to 5 on 2026-11-30.
-- v0.0.51's `image.yml` run: "Remove old images (keep 5)" deleted v0.0.46 (GHCR holds v0.0.47-v0.0.51). The build
-  took 5 min 45 s, the cache's first fill. v0.0.52's took 10 min 18 s, so the layer cache did not shorten it:
-  check in that run's log whether the cache was read at all.
+- `image.yml` has no layer cache since 2026-12-01: an Actions cache is scoped to its tag, so v0.0.52 never read
+  v0.0.51's and spent 6 of its 10 min exporting its own. On the next release, check the build is back near 4 min.
 - Dev sites on the bench: `onprem.localhost` is deleted (2026-11-30). `cloud.localhost`'s change log is dirty from
   2026-10-27; keep it for the gladi and the checks that name it, or move those to `cloud2.localhost` and delete it.
 - Optional: let `e2e_salinan.sh siapkan` move a fresh copy's `SPK-<YYYY>-` counter past the cloud's SPKs
