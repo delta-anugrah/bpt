@@ -574,7 +574,7 @@ cd $GATE && SUPERVISOR_PIN=4321 make up EDGE_PROCESS_PORT=8011
 4. Look at the handover contents (without printing the token to the screen; the `-s` flag hides progress):
 
 ```bash
-curl -s -H "Authorization: Bearer $(cat $GATE/.devdata/serah-token)" "http://127.0.0.1:8471/serah/v1/ambil?batas=5"
+curl -s -H "Authorization: Bearer $(cat $GATE/.devdata/serah-token)" "http://127.0.0.1:8471/outbox/v1/events?limit=5"
 ```
 
 5. Send to the cloud through the dev sender (a stand-in for the agent):
