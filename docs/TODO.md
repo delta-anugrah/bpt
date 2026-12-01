@@ -2,6 +2,24 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## PC BPT: camera at the first and the last station, Abel 2026-12-01
+
+Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.terima` (a System Manager key on the PC).
+
+- **Decided:** the same pattern as the PC SPBE. Camera and scale go to nexio-pro-vision on the PC BPT; nexio writes each
+  reading to a local outbox (`/v1/outbox/events`, `acks`, `resends`, as spbe-gate's); agen-lokasi sends it to a new
+  cloud door through the device host (mTLS, `perangkat.jaga("BPT")`) and on to the retest core.
+- **For now** a camera at station 1 (reads the NRP and production date: the cylinder's id, opens its retest) and at
+  the last station (reads the NRP again: the retest is done). One event per reading: NRP, station, values, time,
+  photo hash. A doubtful read goes to the second reader (`baca_manual`).
+- **Photos:** every photo is sent (evidence). Compress only without visible loss (no blur): test it on Vicki's
+  photos, the OCR result must be the same on the original and the compressed file. SHA-256 in the event, photo in
+  its own queue, object storage (R2/S3) with a retention rule.
+- **Waiting on Samuel** (the stations in between):
+  "Mas, buat PC BPT: (1) stasiun antara stasiun 1 dan akhir, mana yang ada mesinnya dan perlu datanya per tabung
+  (leak test, uji tekan, timbangan)? (2) timbangan PERTA PAS di BPT ada di stasiun berapa dan keluarannya apa (USB,
+  RS232, Modbus)? (3) foto bukti disimpan berapa lama?"
+
 ## SPBE: real scale data, then an Asisten for SPBE, Abel 2026-11-30
 
 Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE sends PERTA PAS scale readings yet.
