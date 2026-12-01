@@ -15,7 +15,7 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   minggu ini"), read-only like Asisten BPT, scoped by the same rules as Laporan SPBE and Data Kendaraan. Worth it only on
   real scale data; on the sample figures it would answer made-up numbers.
 - Not planned for SPBE: Alokasi, Persediaan, Surat Jalan (Pertamina's own systems cover them).
-- v0.0.52 (Laporan SPBE, grouped Desk home) is live on the demo since 2026-12-01. Still to do by hand: open the
+- Laporan SPBE and the grouped Desk home are live on the demo (v0.0.52, now v0.0.53, 2026-12-01). Still to do by hand: open the
   Desk home and Laporan SPBE there as Pertamina and as an SPBE owner.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
@@ -23,9 +23,6 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
 - Make the repository private again once GitHub billing is fixed. It was made public on 2026-11-29 only so the
   v0.0.48 image could build (Actions refused the job: failed payment or spending limit). The likely cause was GHCR
   storage (37 private image versions); cleaned to 5 on 2026-11-30.
-- `image.yml` has no layer cache since 2026-12-01: an Actions cache is scoped to its tag, so v0.0.52 never read
-  v0.0.51's and spent 6 of its 10 min exporting its own. On the next release, check the whole job is back near 4 min
-  (the build step alone took ~2.5 min).
 - Dev sites on the bench: `onprem.localhost` is deleted (2026-11-30). `cloud.localhost`'s change log is dirty from
   2026-10-27; keep it for the gladi and the checks that name it, or move those to `cloud2.localhost` and delete it.
 - Optional: let `e2e_salinan.sh siapkan` move a fresh copy's `SPK-<YYYY>-` counter past the cloud's SPKs
