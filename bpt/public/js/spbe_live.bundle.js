@@ -46,6 +46,22 @@ bpt.spbe_live.halaman = (host) => {
 		await wait(700);
 		awan.classList.remove("lewat");
 	};
+	// already covered (the first load): nothing to wait for
+	const tutup = () =>
+		awan.classList.contains("tutup") ? Promise.resolve() : (awan.classList.remove("lewat"), awan.classList.add("tutup"), wait(1000));
+	// a switch between the map and a twin goes under the mark too, as on BPT Live (Abel 2026-12-01: "supaya smooth")
+	async function lewatAwan(fn) {
+		if (sibuk) return;
+		sibuk = true;
+		try {
+			await tutup();
+			fn();
+			await wait(60);
+		} finally {
+			sibuk = false;
+			await buka();
+		}
+	}
 	const kembali = document.createElement("button");
 	Object.assign(kembali, { type: "button", className: "kembali gelap", title: "Kembali", innerHTML: KEMBALI_SVG });
 	kembali.setAttribute("aria-label", "Kembali");
@@ -94,7 +110,7 @@ bpt.spbe_live.halaman = (host) => {
 			kota: s.bpt_kota || "",
 			seed: acak(s.name),
 			situs: daftar.map((x) => ({ name: x.name, label: x.name })),
-			onPilih: (n) => keTwin(n),
+			onPilih: (n) => lewatAwan(() => keTwin(n)),
 		});
 		host.shadowRoot.append(Object.assign(document.createElement("style"), { textContent: ".top{left:78px}" })); // beside Kembali
 		bpt.spbe_live.twin = twin; // the open twin, for tools/spbe_live_desk.mjs
@@ -113,14 +129,19 @@ bpt.spbe_live.halaman = (host) => {
 		kembali.classList.add("gelap");
 		kembali.hidden = false;
 	}
+	// a pin: the camera dives toward it, the mark covers the switch, the twin comes up as the mark fades (BPT Live's masuk)
 	async function masuk(nama) {
 		if (sibuk) return;
 		sibuk = true;
 		try {
-			await peta?.dive(nama);
+			peta?.dive(nama);
+			await wait(450);
+			await tutup();
 			keTwin(nama);
+			await wait(60);
 		} finally {
 			sibuk = false;
+			await buka();
 		}
 	}
 	// one level up: a twin to the map, a MOR to Indonesia, and from the home level out of SPBE Live (the previous Desk page)
@@ -129,7 +150,7 @@ bpt.spbe_live.halaman = (host) => {
 	let naik = 0;
 	const satuNaik = async () => {
 		while (sibuk) await wait(80);
-		if (twin) return keMap();
+		if (twin) return lewatAwan(keMap);
 		const terbang = peta?.beranda();
 		if (terbang) return terbang;
 		naik = 0;
@@ -175,7 +196,11 @@ bpt.spbe_live.halaman = (host) => {
 		keMap();
 	};
 	return {
-		tampil(ro = {}) {
+		tampil(ro) {
+			// Frappe leaves frappe.route_options null on a direct load and after a sidebar click (router.js, sidebar.js): a
+			// default parameter doesn't cover null, so ro.plant_floor threw after the list came in (Abel 2026-12-01: blank page,
+			// then "belum bisa dimuat", until a refresh)
+			ro = ro || {};
 			if (!siap) {
 				// the first view, like BPT Live's: under the mark until the list is in and the map has drawn (15 s cap,
 				// so a stalled download never leaves the mark up); a second call meanwhile waits for this one
@@ -187,7 +212,11 @@ bpt.spbe_live.halaman = (host) => {
 						pilih(ro);
 						if (peta && !twin) return Promise.race([peta.siap, wait(15000)]);
 					})
-					.catch(() => ((siap = null), pesan("SPBE Live belum bisa dimuat.")))
+					.catch((e) => {
+						console.error("SPBE Live:", e); // a bug, not the server: the console keeps what it was
+						siap = null;
+						pesan("SPBE Live belum bisa dimuat.");
+					})
 					.finally(buka);
 				return siap;
 			}

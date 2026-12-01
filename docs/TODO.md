@@ -21,8 +21,12 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   It is live on the demo (2026-12-01 12:55); still to check by hand there: `/desk/user` as Pertamina lands on the home.
 - v0.0.55 (PR #105, Abel 2026-12-01): SPBE Live and BPT Live no longer hang on a blank page or a stuck mark when a read
   is refused (they say so and retry on the next show), and fast Kembali presses go up one level each (twin, MOR,
-  Indonesia, Desk) instead of doing nothing; plus the three parked Setelan Akses items below. To check by hand on the
-  demo once it is live: open SPBE Live and BPT Live, press Kembali fast on a twin.
+  Indonesia, Desk) instead of doing nothing; plus the three parked Setelan Akses items below. Live on the demo
+  (2026-12-01 15:20); fast Kembali checked there in a browser as Pertamina on both twins (to Desk).
+- v0.0.56 (PR #106, Abel 2026-12-01): SPBE Live still showed "belum bisa dimuat" until a refresh after v0.0.55: the real cause was
+  a null `frappe.route_options` (a direct load or a sidebar click), now handled; a pin into an SPBE's twin and back go
+  under the PERTA PAS mark. To check by hand on the demo once it is live: open SPBE Live from the sidebar and from the
+  tile, then click PT Tampomas Elpiji's pin.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
