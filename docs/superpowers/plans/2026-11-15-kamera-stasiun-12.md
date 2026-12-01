@@ -1,6 +1,6 @@
 # Plan: kamera tabung stasiun 12 (webcam -> nexio-pro-vision -> agen-lokasi -> bpt -> BPT Live + on-prem)
 
-Status: draft, 2026-11-15 (Abel). Open questions for Samuel: `docs/question.md`. Demo target: every photo
+Status: draft, 2026-11-15 (Abel). Open questions for Samuel: `docs/questions.md`. Demo target: every photo
 is sent (no NG-only filter).
 
 ## Goal
@@ -36,7 +36,7 @@ the on-prem copy.
 ## Decisions taken (Abel 2026-11-15)
 
 - AI serial goes in its own fields, labelled as AI: "No. Seri (AI Kamera)", never `no_seri`.
-- Demo: every photo sent. Production filter and retention: `docs/question.md` 4-7.
+- Demo: every photo sent. Production filter and retention: `docs/questions.md` P1-P5.
 - On-prem gets the photos too.
 - Open: how a cylinder is identified before station 12 (question 1). The plan keeps agen-lokasi's `qr`; the
   camera result is matched to the cylinder at station 12 (task B2).
