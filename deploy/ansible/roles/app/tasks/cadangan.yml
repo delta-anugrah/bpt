@@ -68,6 +68,12 @@
   loop: [bpt-cadangan.timer, bpt-uji-pulih.timer]
 
 # A first install has no backup yet: the stamp starts now, so the age alert waits a full day for the first one
+- name: Backup stamp folder
+  ansible.builtin.file:
+    path: "{{ cadangan_cap | dirname }}"
+    state: directory
+    mode: "0755"
+
 - name: Backup success stamp exists
   ansible.builtin.file:
     path: "{{ cadangan_cap }}"

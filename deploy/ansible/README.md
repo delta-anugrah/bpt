@@ -32,15 +32,18 @@ ansible-vault encrypt inventories/<server>/group_vars/all/rahasia.vault.yml
    directly and skip Cloudflare's WAF. Left off in Cloudflare, Desk answers every visitor 400. That certificate is
    Cloudflare's shared one, so it proves Cloudflare, not this zone; a zone-level certificate of our own (upload it to
    Cloudflare, point `app_klien_ca` at its CA) is the stronger option.
-2. The device CA on the offline laptop (`deploy/droplet/README.md`, CA perangkat); point `app_ca_perangkat_bundle`,
+2. Alerts: a Telegram bot from BotFather, added to the alert group; its token in the vault as
+   `pantau_telegram_token`, the group's chat id (`-100...`) in `vars.yml` as `pantau_telegram_chat` (both empty:
+   the journal only). A bot of its own per server: the demo's shared passwords must not reach the cloud's alerts.
+3. The device CA on the offline laptop (`deploy/droplet/README.md`, CA perangkat); point `app_ca_perangkat_bundle`,
    `app_perangkat_rantai` and `app_perangkat_crl` at its three files.
-3. First run, as root on a fresh droplet (the operator account does not exist yet):
+4. First run, as root on a fresh droplet (the operator account does not exist yet):
    `ansible-playbook -i inventories/<server> site.yml -e ansible_user=root --ask-vault-pass`.
    Role `dasar` turns root SSH off at its end, only after the laptop has logged in as `deploy` by key (a real `ssh`
-   from the laptop, not through the root connection). If role `app` fails after that, rerun as `deploy` (step 4).
-4. Every later run: `ansible-playbook -i inventories/<server> site.yml -K --ask-vault-pass` (as `deploy`). Look
+   from the laptop, not through the root connection). If role `app` fails after that, rerun as `deploy` (step 5).
+5. Every later run: `ansible-playbook -i inventories/<server> site.yml -K --ask-vault-pass` (as `deploy`). Look
    first with `--check --diff`.
-5. `make setup-cloud` on the server (`docs/deploy-prep.md`), then sign in once.
+6. `make setup-cloud` on the server (`docs/deploy-prep.md`), then sign in once.
 
 A second run with nothing changed reports `changed=0`; anything else is worth reading before you go on.
 
@@ -114,7 +117,8 @@ requires that client certificate (`ssl_verify_client on`), the device host's blo
 
 ## Local test (Multipass)
 
-Everything is tested in a throwaway Multipass VM on the laptop, never on a server:
+Everything is tested in a throwaway Multipass VM on the laptop, never on a server. The VM is 2 CPU / 4 GB / 40 GB,
+like the cloud droplet:
 
 ```bash
 deploy/ansible/uji/vm.sh naik     # VM bpt-infra-uji + key, inventory, test vault, device CA, image tar in ~/.cache/bpt-infra-uji
