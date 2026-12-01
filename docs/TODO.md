@@ -27,8 +27,8 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   a null `frappe.route_options` (a direct load or a sidebar click), now handled; a pin into an SPBE's twin and back go
   under the PERTA PAS mark. Live on the demo (2026-12-01 16:10); checked there in a browser as Pertamina (the tile with a
   null `route_options`, the pin under the mark).
-- v0.0.57 (PR #107, Abel 2026-12-01): SPBE Live's stations are numbered pins like the BPT twins', the name on hover. To check on
-  the demo once it is live: hover a pin on PT Tampomas Elpiji's twin.
+- v0.0.57 (PR #107, Abel 2026-12-01): SPBE Live's stations are numbered pins like the BPT twins', the name on hover. Live on the
+  demo (2026-12-01 17:15); checked there by Abel (2026-12-01).
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
@@ -92,7 +92,6 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
 
 - **Retest data from a PC BPT to the cloud.** Today only the demo shortcut exists (`kamera.terima`, mode tunggal). The machine path was removed on 2026-11-17. Decide among automatic from the PC BPT, typed by the operator, or both: operators can only read today.
 - **agen-lokasi for PC BPT** (`lapor`, `perpanjang`). agen-lokasi only supports PC SPBE today (rehearsal snag 1). This is another repo: ask Abel first.
-- **spbe-gate "send everything again"** after a PC is replaced or re-activated (rehearsal snag 12). Also another repo.
 
 **When on-prem returns:**
 
