@@ -85,6 +85,10 @@ The OCR runs on the PC BPT on the original frame, so the stored copy is for evid
 - **C3.** (Pertamina) Data location: Indonesia only, or Singapore allowed? Decides the provider and whether R2 backups
   are allowed.
 - **C4.** (Abel) The final domain (`bptauto.id` or `.com`, Desk on `app.` or `cloud.`), the R2 bucket and its token.
+- **C5.** (Abel) Disk encryption on the PC BPT and PC SPBE. Without it, whoever takes the disk copies the PC's key
+  and token and can send data as that BPT until it is cut (Cabut); with plain LUKS a person types a passphrase after
+  every power cut. Suggestion: LUKS unlocked by the PC's TPM 2.0 (boots alone, unreadable in another computer), if the
+  chosen mini PC has TPM 2.0. Abel 2026-12-02: thinks it is not needed; decide before the pilot.
 
 ## Answered
 

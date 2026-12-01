@@ -17,6 +17,15 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   panoramas: WebP lossless 2.9 MB (PNG 7.6 MB) changes no read; lossy formats change 1-7 of 116
   (`docs/questions.md`, section P).
 - **Open:** `docs/questions.md` K, B and P (the stations in between, the scale's output, photo retention).
+- **Later, before the pilot PC is installed at a BPT** (Abel 2026-12-02: after the plan's phases):
+  - A technician PIN for the PC's local pages (status, activation, tablet pairing), set and rotated by a developer on
+    the Bengkel page; the cloud keeps only its hash and sends it in `lapor`'s answer (bpt and agen-lokasi). Tablets
+    pair with it.
+  - `install.sh` turns off console autologin.
+  - An install checklist in agen-lokasi's runbook: BIOS password, no USB boot, locked box, an OS password per PC in the
+    team's password manager (never set from the cloud: the agent would need root, and a breached cloud would own every
+    PC).
+  - Disk encryption: Abel thinks it is not needed; open as `docs/questions.md` C5 (suggested: TPM auto-unlock).
 
 ## SPBE: real scale data, then an Asisten for SPBE, Abel 2026-11-30
 
