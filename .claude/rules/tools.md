@@ -267,12 +267,17 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   SPBE certificate: 403, audit `perangkat:sidik`), `tanpa cert` (403 from nginx), `jenis lain` (a BPT code as
   SPBE: 403, then as BPT: ok), `cabut` (`bench execute bpt.perangkat.cabut`: Dicabut, `lapor` 401), `bersihkan` (`_uji_bersihkan`: the listed PC rows and their accounts, then the listed test SPBEs and the
   SPBE data stored for them, the test SPBEs' `bpt_spbe_*` counters (`bpt_spbe_batas:spbe-uji-*`,
-  `bpt_spbe_harian:UJI-*` only: a shared cloud's real caps stay), the old config back; also on EXIT).
+  `bpt_spbe_harian:UJI-*` only: a shared cloud's real caps stay), the old config back; also on EXIT). Since jalur
+  retest E1 `_uji_bersihkan` also deletes a test PC BPT's retests (key `<pc account>:...`), their Files and the
+  `UJI-` cylinders no other retest references (`_uji_hapus_retest`, `UJI_TABUNG`). `perangkat._uji_retest(id_mesin)`
+  (read only) answers a test PC's retest with its trail and each File's SHA-256 for agen-lokasi's
+  `tests/integrasi/test_pc_bpt_lokal.py` (a PC BPT end to end through this device host: real run loop, fake nexio,
+  dummy scale, `Perakit.lengkapi`; steps in agen-lokasi's README, Tes).
   nginx lets aktivasi through 6 a minute (burst 5), so the script spaces its activations 11 s
   apart (about 3 minutes in all); leave a minute between runs. Last line `uji_perangkat: semua lulus`, exit 1 on a
   failure, 2 on usage; never prints a secret. The bench helpers (`perangkat._uji_siapkan`, `_uji_tambah`,
   `_uji_massal` (N BPT + M SPBE PCs into a new 0700 folder for the load test, see replikasi.md Site PCs),
-  `_uji_bersihkan`, never whitelisted) refuse unless `sumber.cek_gerbang_boleh` passes and the real `bpt_mode` is
+  `_uji_bersihkan`, `_uji_retest`, never whitelisted) refuse unless `sumber.cek_gerbang_boleh` passes and the real `bpt_mode` is
   sumber.
 - `tools/uji_gerbang.sh <base-url> <ca folder> [--gema] [--utama <url>] [--host <name>] [--klien <cn>] [--tanpa-batas]
   [--ip <addr>] [--izin]` (P4): the gate's negative and header checks against any base URL (local or the droplet): no

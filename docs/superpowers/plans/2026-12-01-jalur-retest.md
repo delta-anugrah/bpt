@@ -58,6 +58,10 @@ is merged and tested. Deploy order as always: the cloud first.
   scale) activates, one cylinder passes the first and last camera, the retest arrives with its two photos (same
   SHA-256), the copy holds the retest after `putaran`. Then remove the demo shortcut (`kamera.terima`,
   `tools/kamera_jembatan.py`, `pinjam_foto`); Retest Demo keeps working without borrowed photos.
+  Status 2026-12-02: the cloud half passes as agen-lokasi's `tests/integrasi/test_pc_bpt_lokal.py` (real run loop
+  through the nginx device host to cloud.localhost, SMD; read back by `perangkat._uji_retest`, cleaned by
+  `_uji_bersihkan`). Still open: the copy after `putaran` (check 13), the second reader on this path, and removing the
+  demo shortcut.
 
 ## Phase 3: stations in between (after B1, B3)
 
