@@ -15,8 +15,8 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   minggu ini"), read-only like Asisten BPT, scoped by the same rules as Laporan SPBE and Data Kendaraan. Worth it only on
   real scale data; on the sample figures it would answer made-up numbers.
 - Not planned for SPBE: Alokasi, Persediaan, Surat Jalan (Pertamina's own systems cover them).
-- Laporan SPBE and the grouped Desk home are live on the demo (v0.0.52, now v0.0.53, 2026-12-01). Still to do by hand: open the
-  Desk home and Laporan SPBE there as Pertamina and as an SPBE owner.
+- Laporan SPBE and the grouped Desk home are live on the demo (v0.0.52, now v0.0.53, 2026-12-01); Abel checked
+  both in a browser as Pertamina and as an SPBE owner (2026-12-01).
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
