@@ -248,7 +248,7 @@ on the diff.
     Developer sidebar and any BPT-sidebar Company link (a row not yet migrated) for every non-`_bebas` user (owners read
     Company, `akses.DASAR`). `peran._check` asserts it for the MBD owner and operator, that the BPT and System sidebars lost
     those links, the owner's Company list holds its own company, read only, and Pertamina and MOR read no Company. In that try,
-    on any exception `_boot_tertutup` drops the BPT, Manufacturing, Stock, SPBE and Developer sidebars and every `:Company` doc (fail closed),
+    on any exception `_boot_tertutup` drops the BPT, Manufacturing, Stock, SPBE, Laporan SPBE and Developer sidebars and every `:Company` doc (fail closed),
     with a guarded error log; a BPT sidebar without `items` is tolerated. `peran._check` asserts a missing `items`, an item of
     another shape and a failing Company permission check.
   - Private Files on a scoped record (leak hunt 2026-11-15, the station 12 camera's `foto_kamera`): Frappe's File list
