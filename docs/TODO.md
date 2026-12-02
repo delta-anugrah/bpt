@@ -135,8 +135,9 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
     the route to CepatNet.
 - **Demo:** 1 vCPU / 2 GB (about $12) passed the VM test on 2026-12-02 (`deploy/droplet/README.md`, Demo on 2 GB):
   `PER_HARI=500`, `BPT_MEM_MARIADB=400m`, `BPT_MEM_QUEUE=300m`, `BPT_MEM_BACKEND=450m`, swap. Retest Demo on all 34 BPTs works too (about 175 a minute, not 204), and the first screens after a
-  reboot take at most 3 s.
-  - Next: buy it, check its IP from Moratel, and build it with the playbook.
+  reboot take at most 3 s. BPT Live stays smooth with Retest Demo on all BPTs, and a hard power-off brings every
+  container back. PR #115: Ansible keeps `configurator`, so `docker compose start` works, and restarts frontend last.
+  - Next: buy it (`bptauto-demo`, SGP1, Ubuntu 24.04, `s-1vcpu-2gb`, SSH key `bptauto-deploy` only), check its IP from Moratel, and build it with the playbook.
   - Then move the demo there; `demo-bpt.smagri.id` keeps its name.
 
 **Playbook review (2026-12-01, before the first real run).** No critical findings. The 7 important ones and most of
