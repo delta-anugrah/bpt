@@ -91,7 +91,10 @@ below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at
 Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted. Chosen passwords instead of
 random ones: `./atur-sandi.sh` (after a refresh has finished) asks each login's with a hidden prompt (at least 8
 characters; empty keeps the current one), writes them to `akun-demo.txt` and applies them at once; every later refresh
-keeps them. Never set `bpt_demo_sandi` here
+keeps them. On the demo built with `deploy/ansible` (`/opt/bpt`, 2026-12-02) everything runs through `sudo` (`deploy`
+is not in the docker group) and `.env` has no `ADMIN_PASSWORD`: run `ssh -t <host> sudo /opt/bpt/atur-sandi.sh` once,
+Administrator's password included, and `akun_demo.py` stops with that hint until it has run; the script hands
+`akun-demo.txt` to the folder's owner, since the tools container reads it as `deploy`. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
 Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`; 34 and an SPBE since the 2026-11-17 merge, MOR 3 six): a full refresh takes about 2.5 h. Each BPT's data
@@ -254,6 +257,35 @@ swapfile, and 30 days of sample data at `PER_HARI=500` (about a third of 1450).
 - The frontend's nginx looks up backend and websocket once, at its start. After restarting backend or websocket on
   their own, restart frontend too, or it may answer 502 with the old address (seen in the VM after
   `stop`/`start mariadb backend`).
+
+## Rebuild the demo (its recovery plan)
+
+Since 2026-12-02 the demo runs on its own 2 GB droplet built with `deploy/ansible` (inventory
+`deploy/ansible/inventories/bptauto-demo`, out of git: keep a copy beside the vault password). Its data is sample
+data, so a lost or broken demo is **rebuilt, not restored**: the monthly restore test is off there
+(`cadangan_uji_pulih: false`; it needs 700 MB free, the demo has about 650), and the local restic backup only serves
+a quick rollback after a bad upgrade. Done once on 2026-12-02 in about 1.5 hours:
+
+1. A droplet: SGP1, Ubuntu 24.04, `s-1vcpu-2gb`, SSH key `bptauto-deploy` only. Check its IP from the office WiFi
+   first (Moratel cannot reach some DigitalOcean blocks, `docs/TODO.md`).
+2. The inventory's `ansible_host`, the `device-demo-bpt` DNS record (DNS only) and the Cloudflare token's IP filter
+   all get the new IP.
+3. From `deploy/ansible`: `ansible-playbook -i inventories/bptauto-demo/hosts.yml -e ansible_user=root site.yml
+   --tags dasar` (a fresh droplet has only root), then as `deploy`
+   `ansible-playbook -i inventories/bptauto-demo/hosts.yml site.yml -K --ask-vault-pass` (about 25 min; the vault's
+   password is `[BPT Demo] Ansible vault password`, the sudo one `[BPT Demo] sudo deploy password`).
+4. On the server everything goes through `sudo` (`deploy` is not in the docker group), in `/opt/bpt`: copy
+   `refresh-demo.sh`, `seed_panjang.py`, `akun_demo.py` and `atur-sandi.sh` from this folder (owner `deploy`),
+   `install -d -o deploy -g deploy -m 0750 dasar`, then the base backup of the empty site:
+   `docker compose run --rm -T -v $PWD/dasar:/dasar tools bash -c 'bench --site demo-bpt.smagri.id backup && cp "$(ls -1t sites/demo-bpt.smagri.id/private/backups/*-database.sql.gz | head -1)" /dasar/'`.
+5. `sudo bash -c 'PER_HARI=500 nohup setsid ./refresh-demo.sh 30 > refresh.log 2>&1 < /dev/null &'` (53 min for 34
+   BPTs; before 20:00 or `PAKSA=1`). On a fresh droplet its demo-logins step prints "Sandi Administrator belum ada…"
+   and the script carries on and brings bpt up; then `ssh -t <host> sudo /opt/bpt/atur-sandi.sh` sets the four logins,
+   Administrator's included.
+6. `sudo docker compose exec -T backend bench --site demo-bpt.smagri.id execute bpt.kamera.isi_contoh`, then the same
+   with `bpt.setup._check_seed` (exit 0).
+7. Cloudflare: `demo-bpt` **Proxied** to the new IP; Authenticated Origin Pulls (Global) and SSL/TLS Full (strict)
+   stay on for `smagri.id`. Then the API keys in Desk, Developer > Sistem > Kunci API.
 
 ## Server size (100 users at once)
 

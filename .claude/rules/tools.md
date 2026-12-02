@@ -108,8 +108,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   it twice after a restart (the first warms Frappe's and the screens' caches), with the laptop otherwise idle: an image
   build alongside cut the same code to 18 requests/s.
 - `node demo_tes.mjs`: load test of the live demo at https://demo-bpt.smagri.id (not the local bench): logs in as
-  Administrator and the three `@example.test` logins with the passwords in the droplet's `~/bpt/akun-demo.txt` (read over
-  `ssh autoerpprod`, never printed), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF
+  Administrator and the three `@example.test` logins with the passwords in the demo droplet's `/opt/bpt/akun-demo.txt` (read over
+  `ssh bptautodemo` as `deploy`, its owner, never printed; since 2026-12-02, before that `~/bpt` on `autoerpprod`), opens BPT Live (three tabs at once), the lists, a Retest Tabung form, a Surat Jalan PDF
   and two Asisten questions (a few Haiku calls), and fails on 4xx/5xx, a JS error, an error dialog or a screen slower than
   15 s. Stills to `out/demo_*.jpg`. Record the droplet's RAM meanwhile (`deploy/droplet/README.md`).
 - `node kendaraan_desk.mjs`: Data Kendaraan in real Desk (needs `bench start` with socketio and seed_demo's users; Phase 4

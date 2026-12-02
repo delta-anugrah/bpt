@@ -424,6 +424,8 @@ Off unless site config `bpt_mode` is set; a site without it behaves as before. D
 
 ## Target server: the smagri.id droplet
 
+Since 2026-12-02 the client demo runs on its own 2 GB droplet built with `deploy/ansible` and bpt's stack here is
+removed (`deploy/droplet/README.md`, Rebuild the demo); this section describes the old shared home.
 Proposed home of the client demo, next to the sawit apps, which must keep running. Checked read-only on 2026-10-22
 (`ssh autoerpprod`). Don't write its IP into the repo: Cloudflare hides it.
 
