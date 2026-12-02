@@ -1,0 +1,296 @@
+<!doctype html>
+<!-- The Desk's maintenance page: nginx serves it (error_page 502 503 504) while the app restarts, upgrades or is in
+     maintenance mode. Self-contained on purpose: nothing else is reachable while it shows. Never on the device host. -->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#04122b">
+<title>PERTA PAS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -63 470 470'%3E%3Cpath fill='%23e5262b' d='M133 10H378L458 150 375 292H245L222 333H127L183 238H312L358 153 312 66H100Z'/%3E%3Cpath fill='%230455b5' d='M130 125H322L337 150 322 175H193L102 332H10Z'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --malam: #04122b;
+    --dalam: #072a5c;
+    --merah: #e5262b;
+    --biru: #0455b5;
+    --kilau: #8ec5ff;
+    --teks: #f3f7fc;
+    --redup: rgba(232, 240, 252, .72);
+    --kaca: rgba(255, 255, 255, .085);
+    --tepi: rgba(255, 255, 255, .28);
+    --mx: 50%;
+    --my: 30%;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    min-height: 100dvh;
+    background: radial-gradient(120% 90% at 50% 110%, var(--dalam) 0%, var(--malam) 62%);
+    color: var(--teks);
+    font: 400 17px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+  }
+
+  /* the liquid behind the glass: brand red and blue moving like gas in a cylinder */
+  .cairan { position: fixed; inset: -20vmax; filter: blur(60px) saturate(140%); pointer-events: none; }
+  .gumpal {
+    position: absolute; border-radius: 50%; mix-blend-mode: screen; opacity: .66;
+    animation: alir 22s ease-in-out infinite alternate;
+  }
+  .g1 { width: 58vmax; height: 58vmax; left: 8%; top: 18%;
+        background: radial-gradient(circle at 35% 35%, #ff5a5f, var(--merah) 45%, transparent 70%); }
+  .g2 { width: 64vmax; height: 64vmax; right: 4%; top: 30%; animation-duration: 27s; animation-delay: -8s;
+        background: radial-gradient(circle at 60% 40%, #3d8bff, var(--biru) 48%, transparent 72%); }
+  .g3 { width: 40vmax; height: 40vmax; left: 38%; top: 52%; animation-duration: 31s; animation-delay: -15s; opacity: .55;
+        background: radial-gradient(circle, var(--kilau), transparent 65%); }
+  @keyframes alir {
+    0%   { transform: translate(0, 0) scale(1) rotate(0deg); border-radius: 50% 46% 54% 48%; }
+    33%  { transform: translate(9vmax, -6vmax) scale(1.12) rotate(40deg); border-radius: 42% 58% 46% 54%; }
+    66%  { transform: translate(-7vmax, 5vmax) scale(.92) rotate(-30deg); border-radius: 56% 44% 52% 46%; }
+    100% { transform: translate(4vmax, 8vmax) scale(1.06) rotate(20deg); border-radius: 48% 52% 44% 56%; }
+  }
+  /* fine grain so the gradients don't band */
+  .butir {
+    position: fixed; inset: 0; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* the glass pane */
+  .panel {
+    position: relative; width: min(560px, 100%);
+    padding: clamp(32px, 6vw, 52px) clamp(24px, 6vw, 48px) clamp(28px, 5vw, 40px);
+    border-radius: 36px;
+    background:
+      radial-gradient(140% 90% at var(--mx) var(--my), rgba(255,255,255,.16), transparent 55%),
+      linear-gradient(rgba(4,18,43,.22), rgba(4,18,43,.22)),
+      var(--kaca);
+    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    backdrop-filter: blur(28px) saturate(185%);
+    border: 1px solid var(--tepi);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.45),
+      inset 0 -1px 0 rgba(255,255,255,.08),
+      inset 0 0 40px rgba(142,197,255,.08),
+      0 30px 80px -20px rgba(0,0,0,.55);
+    text-align: center;
+    animation: muncul 900ms cubic-bezier(.2,.8,.2,1) both;
+  }
+  /* specular rim: brighter on the top edge, follows the pointer */
+  .panel::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: radial-gradient(60% 40% at var(--mx) 0%, rgba(255,255,255,.9), rgba(255,255,255,0) 70%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+  }
+  @keyframes muncul {
+    from { opacity: 0; transform: translateY(18px) scale(.97); filter: blur(6px); }
+    to   { opacity: 1; transform: none; filter: none; }
+  }
+
+  /* the mark in a glass lens, with a slow sweep of light across it */
+  .lensa {
+    width: 104px; height: 104px; margin: 0 auto 28px; border-radius: 50%; position: relative; overflow: hidden;
+    display: grid; place-items: center;
+    background: radial-gradient(circle at 30% 25%, rgba(255,255,255,.55), rgba(255,255,255,.12) 45%, rgba(255,255,255,.05) 70%);
+    border: 1px solid rgba(255,255,255,.4);
+    box-shadow: inset 0 2px 6px rgba(255,255,255,.5), inset 0 -10px 24px rgba(4,85,181,.25), 0 12px 32px -8px rgba(0,0,0,.5);
+    animation: napas 4.8s ease-in-out infinite;
+  }
+  .lensa svg { width: 60px; height: 60px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.25)); }
+  .lensa::after {
+    content: ""; position: absolute; inset: -40%;
+    background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.55) 50%, transparent 60%);
+    animation: sapu 4.8s ease-in-out infinite;
+  }
+  @keyframes napas { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+  @keyframes sapu  { 0%, 35% { transform: translateX(-60%); } 75%, 100% { transform: translateX(60%); } }
+
+  h1 {
+    font: 650 clamp(26px, 5.2vw, 34px)/1.15 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -.022em; text-wrap: balance;
+  }
+  .isi { margin: 14px auto 0; max-width: 38ch; color: var(--redup); text-wrap: pretty; }
+
+  /* progress: a liquid bar that fills toward the next check */
+  .status { margin-top: 30px; display: grid; gap: 12px; justify-items: center; }
+  .tabung {
+    width: min(280px, 100%); height: 8px; border-radius: 99px; overflow: hidden; position: relative;
+    background: rgba(255,255,255,.12); box-shadow: inset 0 1px 2px rgba(0,0,0,.35);
+  }
+  .tabung i {
+    position: absolute; inset: 0; transform-origin: left; transform: scaleX(0);
+    background: linear-gradient(90deg, var(--biru), var(--kilau) 60%, #fff);
+    border-radius: inherit;
+  }
+  .tabung i::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
+    animation: kilat 1.6s linear infinite;
+  }
+  @keyframes kilat { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  .ket { font-size: 14px; color: var(--redup); font-variant-numeric: tabular-nums; min-height: 1.5em; }
+
+  .aksi { margin-top: 26px; display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+  .tombol {
+    padding: 11px 22px; border-radius: 99px; font-weight: 600; font-size: 15px;
+    background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,.1));
+    border: 1px solid rgba(255,255,255,.38);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 8px 20px -8px rgba(0,0,0,.5);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s;
+  }
+  .tombol:hover { background: linear-gradient(180deg, rgba(255,255,255,.36), rgba(255,255,255,.14)); }
+  .tombol:active { transform: scale(.96); }
+
+  /* language: a glass segmented control with a sliding thumb */
+  .bahasa {
+    position: fixed; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 2;
+    display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 99px;
+    background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.26);
+    -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .bahasa::before {
+    content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 99px;
+    background: rgba(255,255,255,.26); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 2px 8px rgba(0,0,0,.25);
+    transition: transform .35s cubic-bezier(.3,1.4,.5,1);
+  }
+  .bahasa[data-pilih="en"]::before { transform: translateX(100%); }
+  .bahasa button { position: relative; padding: 6px 14px; font-size: 13px; font-weight: 600; border-radius: 99px;
+                   background: none; color: var(--redup); }
+  .bahasa button[aria-pressed="true"] { color: var(--teks); }
+
+  :focus-visible { outline: 2px solid var(--kilau); outline-offset: 3px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .panel { background: rgba(8, 30, 66, .86); }
+  }
+</style>
+</head>
+<body>
+  <div class="cairan" aria-hidden="true"><div class="gumpal g1"></div><div class="gumpal g2"></div><div class="gumpal g3"></div></div>
+  <div class="butir" aria-hidden="true"></div>
+
+  <div class="bahasa" role="group" aria-label="Bahasa / Language" data-pilih="id">
+    <button type="button" data-bahasa="id" aria-pressed="true">ID</button>
+    <button type="button" data-bahasa="en" aria-pressed="false">EN</button>
+  </div>
+
+  <main class="panel">
+    <div class="lensa" aria-hidden="true">
+      <svg viewBox="0 -63 470 470"><path fill="#e5262b" d="M133 10H378L458 150 375 292H245L222 333H127L183 238H312L358 153 312 66H100Z"/><path fill="#0455b5" d="M130 125H322L337 150 322 175H193L102 332H10Z"/></svg>
+    </div>
+    <h1 data-t="judul"></h1>
+    <p class="isi" data-t="isi"></p>
+    <div class="status">
+      <div class="tabung" aria-hidden="true"><i></i></div>
+      <p class="ket" aria-live="polite"></p>
+    </div>
+    <div class="aksi">
+      <button type="button" class="tombol" data-t="cek"></button>
+    </div>
+  </main>
+
+<script>
+(function () {
+  "use strict";
+  var TEKS = {
+    id: {
+      judul: "PERTA PAS sedang diperbarui",
+      isi: "Kami sedang memasang pembaruan. Layanan kembali dalam beberapa menit, dan halaman ini terbuka sendiri begitu siap.",
+      cek: "Periksa sekarang",
+      tunggu: function (d) { return "Memeriksa lagi dalam " + d + " detik"; },
+      memeriksa: "Memeriksa…",
+      siap: "Sudah siap, membuka…"
+    },
+    en: {
+      judul: "PERTA PAS is being updated",
+      isi: "We are installing an update. The service is back in a few minutes, and this page opens by itself as soon as it is ready.",
+      cek: "Check now",
+      tunggu: function (d) { return "Checking again in " + d + " s"; },
+      memeriksa: "Checking…",
+      siap: "Ready, opening…"
+    }
+  };
+  var JEDA = 15;
+  var bahasa = "id";
+  try { bahasa = localStorage.getItem("bpt-bahasa") || ""; } catch (e) { bahasa = ""; }
+  if (!TEKS[bahasa]) bahasa = /^id\b/i.test(navigator.language || "id") ? "id" : "en";
+
+  var ket = document.querySelector(".ket");
+  var isi = document.querySelector(".tabung i");
+  var saklar = document.querySelector(".bahasa");
+  var sisa = JEDA, sibuk = false, keadaan = "tunggu";
+
+  function tulis() {
+    var t = TEKS[bahasa];
+    document.documentElement.lang = bahasa;
+    document.title = t.judul;
+    document.querySelectorAll("[data-t]").forEach(function (el) { el.textContent = t[el.getAttribute("data-t")]; });
+    saklar.setAttribute("data-pilih", bahasa);
+    saklar.querySelectorAll("button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-bahasa") === bahasa));
+    });
+    ket.textContent = keadaan === "tunggu" ? t.tunggu(sisa) : t[keadaan];
+  }
+
+  function bar() {
+    isi.style.transition = "none";
+    isi.style.transform = "scaleX(0)";
+    void isi.offsetWidth;
+    isi.style.transition = "transform " + JEDA + "s linear";
+    isi.style.transform = "scaleX(1)";
+  }
+
+  // the app answers ping with 200 once it is up; this page (503/502/504) means it is not
+  function periksa() {
+    if (sibuk) return;
+    sibuk = true; keadaan = "memeriksa"; tulis();
+    fetch("/api/method/ping", { cache: "no-store", credentials: "same-origin" })
+      .then(function (r) {
+        if (r.ok) { keadaan = "siap"; tulis(); setTimeout(function () { location.reload(); }, 600); return; }
+        ulang();
+      })
+      .catch(ulang);
+  }
+  function ulang() { sibuk = false; sisa = JEDA; keadaan = "tunggu"; tulis(); bar(); }
+
+  setInterval(function () {
+    if (sibuk || document.hidden) return;
+    sisa -= 1;
+    if (sisa <= 0) periksa(); else tulis();
+  }, 1000);
+
+  document.querySelector(".tombol").addEventListener("click", periksa);
+  saklar.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    bahasa = b.getAttribute("data-bahasa");
+    try { localStorage.setItem("bpt-bahasa", bahasa); } catch (e2) { /* private window */ }
+    tulis();
+  });
+
+  // the glass highlight follows the pointer
+  var panel = document.querySelector(".panel");
+  window.addEventListener("pointermove", function (e) {
+    var r = panel.getBoundingClientRect();
+    panel.style.setProperty("--mx", ((e.clientX - r.left) / r.width * 100).toFixed(1) + "%");
+    panel.style.setProperty("--my", ((e.clientY - r.top) / r.height * 100).toFixed(1) + "%");
+  }, { passive: true });
+
+  tulis(); bar();
+})();
+</script>
+</body>
+</html>
