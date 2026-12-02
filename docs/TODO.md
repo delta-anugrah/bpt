@@ -24,8 +24,10 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   `bptauto.smagri.id`, device host `device-bptauto.smagri.id`), so a real PC BPT can now be tested against it; the
   demo still runs v0.0.57 (the demo shortcut `kamera.terima` stays there until B4).
 - **Blocked:** a camera+scale-only retest is held on the PC (`docs/questions.md` B4: who supplies `kelas`, `kode`,
-  `kode_pabrikan`, `no_seri`, `p1`/`p2`). Lossless photos: nexio-pro-vision PR #17 (P6, task N1; nexio's own `TODO.md`
-  and `QUESTIONS.md` track its side).
+  `kode_pabrikan`, `no_seri`, `p1`/`p2`).
+- **Lossless photos (P6, task N1):** done in nexio-pro-vision PR #17 (merged to `staging` 2026-12-02,
+  `snapshot?lossless=true`), not yet released or installed on the PC AI; the camera project must save PNG. nexio's own
+  `TODO.md` and `QUESTIONS.md` track its side (Q1: no token for now).
 - **Not yet:** the on-prem copy after `putaran` (check 13), the second reader on this door, removing the demo
   shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs them until B4 is answered).
 - **Tablet page (plan A6), on hold** (Abel 2026-12-02): not Samuel's request, it came from the design (D3). Build it
