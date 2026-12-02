@@ -20,8 +20,9 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
 - **Merged 2026-12-02:** bpt #112 (contract `kontrak-retest-v1`, `bpt.retest.kirim`, `bpt.kamera.unggah`, `lapor`
   sends the layout, v0.0.58); agen-lokasi #9 (runs as a PC BPT, the scale module), #10 (two cameras from nexio, WebP
   lossless), #11 (sessions, sending, photos). End to end through the real nginx on cloud.localhost passed (one
-  cylinder, its retest and both photos; E1). Released as v0.0.58 (2026-12-02); the demo still runs v0.0.57 (the demo
-  shortcut `kamera.terima` stays there until B4).
+  cylinder, its retest and both photos; E1). Released as v0.0.58 and live on the bptauto cloud (2026-12-02,
+  `bptauto.smagri.id`, device host `device-bptauto.smagri.id`), so a real PC BPT can now be tested against it; the
+  demo still runs v0.0.57 (the demo shortcut `kamera.terima` stays there until B4).
 - **Blocked:** a camera+scale-only retest is held on the PC (`docs/questions.md` B4: who supplies `kelas`, `kode`,
   `kode_pabrikan`, `no_seri`, `p1`/`p2`). Lossless photos: nexio-pro-vision PR #17 (P6, task N1; nexio's own `TODO.md`
   and `QUESTIONS.md` track its side).
@@ -141,9 +142,11 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
     has a valid Let's Encrypt certificate. The rerun gave `changed=0`; the first backup and restore test passed.
     setup-cloud (`pasang_server.sh cloud` on the server, `deploy/ansible/README.md` step 6) ran 2026-12-02 through the
     accounts, then stopped in `bpt.utils._check` (SPBE.validate refuses a new SPBE without a site in mode sumber; the
-    check now sets `flags.tanpa_lokasi`, in the next release). The rerun without that check (the server's copy of
-    the script, edited until the next image) passed; Administrator and the developer sign in with OTP, both OTPs reset
+    check sets `flags.tanpa_lokasi` since v0.0.58). The rerun without that check (the server's copy of the script,
+    edited by hand; copy the repo's again for the next setup) passed; Administrator and the developer sign in with OTP, both OTPs reset
     after a chat paste, and the camera bot sends to its group (its own bot, webhook on bptauto). The main vhost's nginx fix (`ganti_sandi` reachable) is live.
+    Upgraded to v0.0.58 on 2026-12-02 (`bpt_image` bumped, playbook `changed=10 failed=0`): `/login` shows v0.0.58,
+    Desk `ping` 200, the device host refuses `retest.kirim` without a certificate (403) and passes `aktivasi` to the app.
   - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault was filled with
     `isi-vault.sh` and encrypted on 2026-12-02 (vault password, deploy's sudo password, restic password and the
     device gate secret in Bitwarden; the sudo password file on the laptop is gone).
