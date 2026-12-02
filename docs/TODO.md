@@ -177,8 +177,9 @@ Still to do:
     v0.0.57, the branch v0.0.55.
   - The upgrade to a second tag ran backup, maintenance, migrate and services back in that order.
   - The nginx rollback works.
-- Left for the real server: R2 (first backup) and the Telegram alert. Done on bptauto-cloud 2026-12-02: Let's
-  Encrypt (certbot needed nginx installed first), the GHCR pull and Cloudflare AOP.
+- Done on bptauto-cloud 2026-12-02: Let's Encrypt (certbot needed nginx installed first), the GHCR pull,
+  Cloudflare AOP, the first R2 backup and restore test, and the Telegram alert (the bot had to be re-added with
+  join groups enabled). The Camera bot still has to join its group the same way.
 - The R2 delete or lock model (the bucket has no lock today; decide before real data goes in).
 - The root password on `bench new-site`'s command line (first run only, inside the container).
 

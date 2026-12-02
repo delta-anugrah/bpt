@@ -43,7 +43,8 @@ refuses a file that is already encrypted (`ansible-vault edit` then).
    directly and skip Cloudflare's WAF. Left off in Cloudflare, Desk answers every visitor 400. That certificate is
    Cloudflare's shared one, so it proves Cloudflare, not this zone; a zone-level certificate of our own (upload it to
    Cloudflare, point `app_klien_ca` at its CA) is the stronger option.
-2. Alerts: a Telegram bot from BotFather, added to the alert group; its token in the vault as
+2. Alerts: a Telegram bot from BotFather, added to the alert group (BotFather `/setjoingroups` must be Enable while
+   you add it, then Disable; a bot added while it is Disable never joins and every send answers 400 "chat not found"); its token in the vault as
    `pantau_telegram_token`, the group's chat id (`-100...`) in `vars.yml` as `pantau_telegram_chat` (both empty:
    the journal only). A bot of its own per server: the demo's shared passwords must not reach the cloud's alerts.
 3. The device CA on the offline laptop (`deploy/droplet/README.md`, CA perangkat); point `app_ca_perangkat_bundle`,
