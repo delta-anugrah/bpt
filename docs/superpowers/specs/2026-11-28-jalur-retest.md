@@ -1,7 +1,7 @@
 # How retest data reaches the cloud (jalur retest)
 
-Status: **revision 2, 2026-12-01** (Abel's decisions of that day, below; first draft 2026-11-28). Design only, no
-code; the plan is `docs/superpowers/plans/2026-12-01-jalur-retest.md`. Scope: real retest records from a BPT's line to
+Status: **revision 2, 2026-12-01** (Abel's decisions of that day, below; first draft 2026-11-28). Built in v0.0.58
+(contract `docs/superpowers/specs/2026-12-02-kontrak-retest-v1.md`); the plan is `docs/superpowers/plans/2026-12-01-jalur-retest.md`. Scope: real retest records from a BPT's line to
 the bptauto cloud (mode sumber), and from there to the on-prem copy as today. Out of scope: station status and
 downtime, stock, DOs, the twin's simulated cylinders.
 

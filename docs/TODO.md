@@ -7,7 +7,7 @@ Open work that is agreed but not scheduled. Newest first. Remove an item when it
 Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.terima` (a System Manager key on the PC).
 
 - **Design:** `docs/superpowers/specs/2026-11-28-jalur-retest.md` (revision 2, 2026-12-01); **plan:**
-  `docs/superpowers/plans/2026-12-01-jalur-retest.md` (draft for Abel's approval). The PC BPT assembles one retest
+  `docs/superpowers/plans/2026-12-01-jalur-retest.md` (approved and built, 2026-12-02). The PC BPT assembles one retest
   per cylinder and sends it whole to a new `bpt.retest.kirim`; photos in their own queue to `bpt.kamera.unggah`.
   agen-lokasi polls nexio-pro-vision (OCR) for the cameras and reads the scale itself (`agen/timbangan/`, drivers
   dummy, serial, Modbus).
@@ -20,7 +20,8 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
 - **Merged 2026-12-02:** bpt #112 (contract `kontrak-retest-v1`, `bpt.retest.kirim`, `bpt.kamera.unggah`, `lapor`
   sends the layout, v0.0.58); agen-lokasi #9 (runs as a PC BPT, the scale module), #10 (two cameras from nexio, WebP
   lossless), #11 (sessions, sending, photos). End to end through the real nginx on cloud.localhost passed (one
-  cylinder, its retest and both photos; E1). Not released or deployed yet.
+  cylinder, its retest and both photos; E1). Released as v0.0.58 (2026-12-02); the demo still runs v0.0.57 (the demo
+  shortcut `kamera.terima` stays there until B4).
 - **Blocked:** a camera+scale-only retest is held on the PC (`docs/questions.md` B4: who supplies `kelas`, `kode`,
   `kode_pabrikan`, `no_seri`, `p1`/`p2`). Lossless photos: nexio-pro-vision PR #17 (P6, task N1; nexio's own `TODO.md`
   and `QUESTIONS.md` track its side).
@@ -194,10 +195,6 @@ Still to do:
 - The R2 delete or lock model (the bucket has no lock today; decide before real data goes in).
 - The root password on `bench new-site`'s command line (first run only, inside the container).
 
-**Data paths not built yet:**
-
-- **Retest data from a PC BPT to the cloud.** Today only the demo shortcut exists (`kamera.terima`, mode tunggal). The machine path was removed on 2026-11-17. Decide among automatic from the PC BPT, typed by the operator, or both: operators can only read today.
-- **agen-lokasi for PC BPT** (`lapor`, `perpanjang`). agen-lokasi only supports PC SPBE today (rehearsal snag 1). This is another repo: ask Abel first.
 
 **When on-prem returns:**
 
