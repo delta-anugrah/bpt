@@ -128,7 +128,8 @@ HAPUS_CONTOH=<the SITE of .env> nohup setsid ./reseed-layout.sh 30 > reseed.log 
   rolled back.
 - The scheduler and the queue are stopped while it runs and brought back on any exit with `docker compose up -d
   --no-deps scheduler queue` (not `start`, which refuses once `configurator` was removed and left them Exited for 8
-  hours, 2026-11-18); any `configurator` container is removed, and the script fails (non-zero) unless both run. A
+  hours, 2026-11-18); on smagri (`/opt/monitor`) any `configurator` container is removed, elsewhere it is kept, and the
+  script fails (non-zero) unless both run. A
   scheduler job writing beside the seed made MariaDB 11.8 fail it with error 1020 (2026-11-18). The web stays up;
   each BPT's BPT Live is empty until the seed reaches it.
 - Before the seed it restarts `mariadb` and waits until it is healthy (the web loses the database for a few

@@ -219,7 +219,7 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
 - Release note (v0.0.39, load test 2026-11-19): `migrate` adds four list indexes (`retest.INDEKS_DAFTAR`:
   `bpt_waktu_baca`, `bpt_pf_waktu_baca` on Retest Tabung, `bpt_retest_terakhir`, `bpt_pf_retest_terakhir` on Tabung LPG;
   seconds on 150k rows, longer on the demo's 620k). `hooks.py` changed (`before_login`, two
-  `permission_query_conditions`, two Plant Floor events): restart the backend and workers, then `clear-cache`. The
+  `permission_query_conditions`, two Plant Floor events): restart the backend and workers, then frontend, then `clear-cache`. The
   compose sizes are env-tunable (`deploy/droplet/README.md`, Server size); unset they stay as before.
 - Release note (v0.0.34, Abel 2026-11-17): `spbe.kirim` keeps five jenis; `awak`, `transaksi`, `bongkar`, `qc` are
   answered `sudah` and not stored; a visit carries optional `driver_name` (new field Kunjungan SPBE.driver_name,
