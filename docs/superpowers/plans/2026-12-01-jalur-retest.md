@@ -41,7 +41,7 @@ is merged and tested. Deploy order as always: the cloud first.
 
 ## Phase 2: the camera path end to end
 
-- **N1 (nexio-pro-vision, ask Vicki first). Local API for the agent.** A bearer token on `GET /api/inspections` and
+- **N1 (nexio-pro-vision, shared repo: we change it ourselves, Abel 2026-12-02). Local API for the agent.** A bearer token on `GET /api/inspections` and
   `/snapshot` (read from a 0600 file, like spbe-gate's outbox token), and an image retention setting (days) so images
   stay until the agent has them. Nothing else changes in nexio.
 - **A3 (agen-lokasi). `sumber_kamera`** for two cameras (first and last station): polls from the last inspection id,

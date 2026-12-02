@@ -79,6 +79,7 @@ The OCR runs on the PC BPT on the original frame, so the stored copy is for evid
   endpoint serves the original. So the agent's WebP lossless is lossless only against that JPEG. Suggestion (plan task
   N1): `snapshot?lossless=true` answering `frame.png_base64` at full size from a project that saves PNG, plus a bearer
   token and an image retention setting; the agent already asks for it and falls back to the JPEG (agen-lokasi PR #10).
+  Abel 2026-12-02: nexio-pro-vision is a shared repo, we change it ourselves (no need to wait for Vicki).
 
 ## S. SPBE
 
