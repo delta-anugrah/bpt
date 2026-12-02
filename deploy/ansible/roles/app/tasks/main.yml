@@ -23,3 +23,5 @@
   ansible.builtin.import_tasks: nginx.yml
 - name: Backups
   ansible.builtin.import_tasks: cadangan.yml
+- name: Frontend guard
+  ansible.builtin.import_tasks: pulih.yml

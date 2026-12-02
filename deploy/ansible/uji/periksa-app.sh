@@ -212,6 +212,12 @@ sleep 3
 minta "$SITUS" "${DK[@]}" "https://$SITUS/login"
 harap "utama, backend kembali" 200
 
+# frontend guard (2026-12-03): its timer is on, and on a healthy stack it leaves the frontend alone
+mulai=$(sudo_ "docker inspect -f '{{.State.StartedAt}}' bpt-frontend-1")
+sudo_ "systemctl is-enabled bpt-frontend-pulih.timer" >/dev/null 2>&1 && sudo_ "systemctl start bpt-frontend-pulih.service" >/dev/null 2>&1 &&
+	[ "$(sudo_ "docker inspect -f '{{.State.StartedAt}}' bpt-frontend-1")" = "$mulai" ]
+cek "penjaga frontend: timer aktif, frontend sehat tidak di-restart" $?
+
 # rate limits, last: they leave this address throttled for a while. paralel <n> <url> [curl args]: n parallel POSTs,
 # prints how many answered 429
 paralel() {

@@ -1,0 +1,40 @@
+#!/bin/bash
+# Frontend guard (bpt-frontend-pulih.timer, every minute). Frappe's frontend container (nginx 1.22, `upstream` blocks)
+# resolves `backend` once, at its start: after a host reboot that starts it before the backend, or a backend that came
+# back with another address, it keeps the old one and Desk answers 502/504 until someone restarts it (found 2026-12-02
+# on the test VM). When the backend answers ping itself but the frontend does not, twice 10 s apart, the frontend
+# restarts and bpt-pantau alerts. Left alone: maintenance mode (the backend answers 503), a stopped service (an
+# upgrade, or a person), a frontend that answers.
+set -uo pipefail
+export LC_ALL=C
+SITE={{ bpt_situs | quote }}
+exec 9>/run/bpt-frontend-pulih.lock
+flock -n 9 || exit 0
+cd {{ bpt_dir | quote }} || exit 0
+
+lapor() {
+	if command -v bpt-pantau >/dev/null; then bpt-pantau --kirim frontend "$1"; else logger -t bpt-frontend-pulih "$1"; fi
+}
+jalan() { [ -n "$(docker compose ps --status running -q "$1" 2>/dev/null)" ]; }
+belakang() {
+	docker compose exec -T backend curl -s -o /dev/null -m 10 -w '%{http_code}' -H "Host: $SITE" \
+		http://127.0.0.1:8000/api/method/ping 2>/dev/null
+}
+# straight to the frontend's published port, not through the host's nginx (which turns 502 into the maintenance page)
+depan() { curl -s -o /dev/null -m 20 -w '%{http_code}' -H "Host: $SITE" http://127.0.0.1:8090/api/method/ping; }
+# 000: no answer within 20 s (the frontend waiting on the dead address) or refused
+macet() { case $1 in 502 | 504 | 000) return 0 ;; *) return 1 ;; esac }
+
+jalan backend && jalan frontend || exit 0
+[ "$(belakang)" = 200 ] || exit 0
+k=$(depan)
+macet "$k" || exit 0
+sleep 10
+jalan backend && jalan frontend || exit 0
+[ "$(belakang)" = 200 ] || exit 0
+k=$(depan)
+macet "$k" || exit 0
+
+docker compose restart frontend >/dev/null 2>&1
+sleep 5
+lapor "Frontend menjawab $k padahal backend sehat; frontend di-restart otomatis (sekarang $(depan))."
