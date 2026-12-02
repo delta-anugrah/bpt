@@ -200,7 +200,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `deploy/nginx/render.py`. Replication on `127.0.0.1:${PORT:-8443}` (server name `localhost`), the main vhost on plain
   HTTP `127.0.0.1:${PORT_UTAMA:-8444}` (stands in for Cloudflare), upstream `http://host.docker.internal:8001` with Host
   `cloud.localhost`, or nginx's internal echo with `--gema` (no bench needed). A missing `server-localhost.*` is issued
-  with `ca_replikasi.sh server`, a missing `gerbang` secret generated; include files go to `<ca folder>/nginx/`. The
+  with `ca_replikasi.sh server`, a missing `gerbang` secret generated; include files (and `pemeliharaan.html`, copied from `deploy/nginx/`) go to `<ca folder>/nginx/`. The
   allowlist and `cloudflare.conf` default to the Docker gateway address the container sees (printed). Runs `nginx -t` in
   a throwaway container first. Needs Docker Desktop running. `uji-kosong <ca folder>` proves the gate fails closed:
   with an empty `replikasi-gerbang.conf` (it holds `set $bpt_gerbang "<48 hex>";`) `nginx -t` must refuse (scratch copy).

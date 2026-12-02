@@ -102,6 +102,12 @@ The three parked low items (clearing an SPBE site's MOR, unlinking a gate row wi
 Context: everyone signs in on the cloud for now. On-prem is pending, not cancelled (Samuel 2026-11-24: "kedepannya pasti
 jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers Pertamina on the cloud.
 
+**Found 2026-12-02 (maintenance page VM test), not fixed yet:** after the host reboots, the frontend container can
+keep the backend's old address (backend started after it): Desk answers 502 (now the maintenance page) until
+`docker compose restart frontend`. Reproduced on the Multipass VM. Risk for the cloud and the demo on an unplanned
+reboot. Fix to choose: the frontend's nginx resolving the backend per request (Docker's resolver), or a boot unit that
+restarts the frontend once the backend answers `ping`, or `bpt-pantau` doing it when Desk is 502 while the backend is up.
+
 **Waiting on Abel or Samuel (blocks the items below):**
 
 - Final bptauto domain (for example `bptauto.id` or `bptauto.com`), and whether the Desk is `app.` or `cloud.`. Frappe ties the domain to the site name and to every site PC's device host. Until it is chosen: no real bengkel, PC or Pertamina account, only test data on a temporary subdomain.
