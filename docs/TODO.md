@@ -105,7 +105,6 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
 **Waiting on Abel or Samuel (blocks the items below):**
 
 - Final bptauto domain (for example `bptauto.id` or `bptauto.com`), and whether the Desk is `app.` or `cloud.`. Frappe ties the domain to the site name and to every site PC's device host. Until it is chosen: no real bengkel, PC or Pertamina account, only test data on a temporary subdomain.
-- A Cloudflare R2 bucket (for example `bptauto-backup`) and an API token limited to it. The token is typed at a hidden prompt, never pasted in chat.
 - Pertamina's answer on data location (Indonesia only, or Singapore allowed). This decides the provider (DigitalOcean has no Indonesian region; AWS, GCP or Biznet Jakarta do) and whether R2 backups are allowed.
 - Questions for Samuel and Pertamina: `docs/questions.md` C1-C3.
 
@@ -113,8 +112,7 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
 
 - The playbook is `deploy/ansible/` (roles `dasar` and `app`, restic backups to R2, monthly restore test), tested in a
   local Multipass VM; runbook `deploy/ansible/README.md`.
-- Still open: the first real run (needs the domain, the R2 bucket and token, a Cloudflare DNS token and the Telegram
-  bot and group for alerts); the restic password kept in two places (team password manager plus one offline copy); the R2 lock model
+- Still open: the first run on the final domain (the temporary smagri names below first; its inputs are ready); the restic password kept in two places (team password manager plus one offline copy); the R2 lock model
   (bucket locks, not S3 Object Lock; PR #81's notes).
 - `~/Desktop/Projects/pertamina/testing/RENCANA-PINTU-DEVICE.md` is covered by the `app` role (checked 2026-12-01:
   device host on 443 by SNI, TLS 1.3 only on both names since `render.py utama --tls13`, inputs, rollback, and the
@@ -128,9 +126,26 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
   - Temporary names: `bptauto.smagri.id` (Proxied) and `device-bptauto.smagri.id` (DNS only); test data only.
   - When the final domain comes, rebuild it, because the site name and the PCs' device host follow the domain.
   - Role `dasar` ran on 2026-12-02: a rerun gives `changed=0`, and `periksa-dasar` passes.
-  - Role `app` waits for the Cloudflare DNS token, R2, the Telegram bot and the device CA.
-  - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault file is plain until
-    the real secrets come, then `ansible-vault encrypt`.
+  - Made 2026-12-02 (secrets in Bitwarden, collection "Server & Backups", and in the vault): a Cloudflare account token (DNS Edit on
+    `smagri.id` only, client IP 139.59.96.163), R2 bucket `bptauto-cloud-backup` (Standard, no bucket lock) and an
+    Object Read & Write token limited to it and that IP; `cadangan_repo` is set in the inventory.
+  - Telegram (2026-12-02, tokens in Bitwarden, joining other groups disabled): bot "BPT Auto Cloud Monitor" in group
+    "BPT Auto Cloud - System Alerts" (`-1006006156198`, set as `pantau_telegram_chat`); bot "BPT Auto Cloud Camera"
+    in group "BPT Auto Cloud - Camera" (`-1005910156740`): its token goes in Kunci API and the group id in Setelan
+    Kamera after `make setup-cloud`, not in Ansible.
+  - Device CA made 2026-12-02 on an encrypted USB (root and intermediate keys stay there; the three files the
+    playbook reads are in `~/bpt-ca-perangkat` on Abel's Mac). `app_le_email` is set, Cloudflare is
+    Full (strict) with Global Authenticated Origin Pulls on (2026-12-02). Role `app` ran 2026-12-02 (image v0.0.57,
+    `failed=0` after the certbot fix): Desk answers 200 through Cloudflare and 400 straight to the IP, the device host
+    has a valid Let's Encrypt certificate. The rerun gave `changed=0`; the first backup and restore test passed.
+    setup-cloud (`pasang_server.sh cloud` on the server, `deploy/ansible/README.md` step 6) ran 2026-12-02 through the
+    accounts, then stopped in `bpt.utils._check` (SPBE.validate refuses a new SPBE without a site in mode sumber; the
+    check now sets `flags.tanpa_lokasi`, in the next release). The rerun without that check (the server's copy of
+    the script, edited until the next image) passed; Administrator and the developer sign in with OTP, both OTPs reset
+    after a chat paste, and the camera bot sends to its group (its own bot, webhook on bptauto). The main vhost's nginx fix (`ganti_sandi` reachable) is live.
+  - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault was filled with
+    `isi-vault.sh` and encrypted on 2026-12-02 (vault password, deploy's sudo password, restic password and the
+    device gate secret in Bitwarden; the sudo password file on the laptop is gone).
 - **Moratel:** the office ISP, CepatNet/Moratelindo, cannot reach some DigitalOcean SGP1 blocks: `174.138.16.0/20`
   (the first droplet) and `163.47.8.0/22` (reserved IPs). Telkomsel and DigitalOcean itself can.
   - The cloud now sits on 139.59.x, which Moratel reaches. Do not use reserved IPs from that pool.
@@ -140,6 +155,9 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
   `PER_HARI=500`, `BPT_MEM_MARIADB=400m`, `BPT_MEM_QUEUE=300m`, `BPT_MEM_BACKEND=450m`, swap. Retest Demo on all 34 BPTs works too (about 175 a minute, not 204), and the first screens after a
   reboot take at most 3 s. BPT Live stays smooth with Retest Demo on all BPTs, and a hard power-off brings every
   container back. PR #115: Ansible keeps `configurator`, so `docker compose start` works, and restarts frontend last.
+  - Bought 2026-12-02 (`bptauto-demo`, SGP1, reached from Moratel). Inventory `deploy/ansible/inventories/bptauto-demo`
+    (out of git; local restic repo, own device CA `~/bpt-ca-perangkat-demo`, device host `device-demo-bpt.smagri.id`).
+    The old smagri stack's nginx block in `smagri.conf` stays (sawit's file).
   - Live since 2026-12-02 16:00 on its own droplet `bptauto-demo` (Ansible, 30-day seed at `PER_HARI=500`, logins by
     `atur-sandi.sh`); the old bpt stack on smagri is removed. Its recovery plan is a rebuild, about 1.5 hours
     (`deploy/droplet/README.md`, Rebuild the demo); the first backup passed.
@@ -170,8 +188,10 @@ Still to do:
     v0.0.57, the branch v0.0.55.
   - The upgrade to a second tag ran backup, maintenance, migrate and services back in that order.
   - The nginx rollback works.
-- Left for the real server: Let's Encrypt, R2, the GHCR pull, the Telegram alert, and Cloudflare AOP.
-- The R2 delete or lock model.
+- Done on bptauto-cloud 2026-12-02: Let's Encrypt (certbot needed nginx installed first), the GHCR pull,
+  Cloudflare AOP, the first R2 backup and restore test, and the Telegram alert (the bot had to be re-added with
+  join groups enabled). The Camera bot still has to join its group the same way.
+- The R2 delete or lock model (the bucket has no lock today; decide before real data goes in).
 - The root password on `bench new-site`'s command line (first run only, inside the container).
 
 **Data paths not built yet:**

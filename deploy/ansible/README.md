@@ -2,7 +2,11 @@
 
 One playbook builds a bptauto cloud server from a bare Ubuntu 24.04 host, the same way every time. It does not deploy
 anywhere by itself: it runs only against the inventory you give it. Never point it at the sawit server (`autoerpprod`)
-or demo-bpt; those keep their own setup (`deploy/droplet/README.md`).
+or the shared smagri droplet that still serves demo-bpt next to AutoERP; those keep their own setup
+(`deploy/droplet/README.md`). The demo's own droplet (`inventories/bptauto-demo`, out of git) is built with it: 2 GB
+(`app_env`), its own device CA (`~/bpt-ca-perangkat-demo`, never the cloud's) and device host
+`device-demo-bpt.smagri.id`, backups in a local restic repository (`cadangan_repo: /var/backups/bpt-restic`: sample
+data, seeded again if the droplet is lost). `demo-bpt.smagri.id` moves to it only after it passes.
 
 | Role | What it owns |
 |---|---|
@@ -10,7 +14,7 @@ or demo-bpt; those keep their own setup (`deploy/droplet/README.md`).
 | `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/`, the backups (restic, daily, plus a monthly restore test), and `pantau.d/app.conf`: alerts on a backup older than 26 h, a certificate within 21 days of expiry, the device CA within 90, its CRL within 30, and Desk's client CA within 180. |
 
 What it never does: set Administrator's or the developer's password, or `bpt_mode`. After the first run, Abel runs
-`make setup-cloud` (`docs/deploy-prep.md`, Data and users), which asks for those passwords at the end. The
+`pasang_server.sh cloud` on the server (step 6; `make setup-cloud` where the repo is), which asks for those passwords at the end. The
 replication gate (on-prem) is not installed: on-prem is pending.
 
 ## First run on a new server
@@ -24,6 +28,13 @@ cp vault.example.yml inventories/<server>/group_vars/all/rahasia.vault.yml   # f
 ansible-vault encrypt inventories/<server>/group_vars/all/rahasia.vault.yml
 ```
 
+Or, once `dasar_sandi_hash` (`openssl passwd -6`) is in the plain file, run `./isi-vault.sh inventories/<server> "[BPT
+Cloud]"` in your own terminal (macOS: it uses `pbcopy`; never through Claude). It asks for the Cloudflare DNS token,
+the R2 key id and secret (skipped for a local `cadangan_repo: /path`, the demo: `vault_cadangan_env: {}`), the Telegram monitor token and a GHCR classic `read:packages` token (`ghp_`), all required,
+at hidden prompts (pasted from Bitwarden), generates the restic password, the device gate secret and the vault
+password (each put on the clipboard once, for Bitwarden, then cleared), writes every key and encrypts the file. It
+refuses a file that is already encrypted (`ansible-vault edit` then).
+
 1. DNS (Cloudflare): `bpt_situs` **Proxied**, `bpt_perangkat_host` **DNS only** (mTLS ends at our nginx), both to the
    server. The Cloudflare token in the vault needs only Zone DNS Edit on that domain (certbot DNS-01).
    SSL/TLS mode **Full (strict)**, and **Authenticated Origin Pulls** on (SSL/TLS > Origin Server) **before** the run:
@@ -32,18 +43,27 @@ ansible-vault encrypt inventories/<server>/group_vars/all/rahasia.vault.yml
    directly and skip Cloudflare's WAF. Left off in Cloudflare, Desk answers every visitor 400. That certificate is
    Cloudflare's shared one, so it proves Cloudflare, not this zone; a zone-level certificate of our own (upload it to
    Cloudflare, point `app_klien_ca` at its CA) is the stronger option.
-2. Alerts: a Telegram bot from BotFather, added to the alert group; its token in the vault as
+2. Alerts: a Telegram bot from BotFather, added to the alert group (BotFather `/setjoingroups` must be Enable while
+   you add it, then Disable; a bot added while it is Disable never joins and every send answers 400 "chat not found"); its token in the vault as
    `pantau_telegram_token`, the group's chat id (`-100...`) in `vars.yml` as `pantau_telegram_chat` (both empty:
    the journal only). A bot of its own per server: the demo's shared passwords must not reach the cloud's alerts.
 3. The device CA on the offline laptop (`deploy/droplet/README.md`, CA perangkat); point `app_ca_perangkat_bundle`,
    `app_perangkat_rantai` and `app_perangkat_crl` at its three files.
+   `app_le_email` in `vars.yml` is certbot's contact address for expiry notices; with `app_sertifikat: letsencrypt`
+   the role refuses to run while it is empty.
 4. First run, as root on a fresh droplet (the operator account does not exist yet):
    `ansible-playbook -i inventories/<server> site.yml -e ansible_user=root --ask-vault-pass`.
    Role `dasar` turns root SSH off at its end, only after the laptop has logged in as `deploy` by key (a real `ssh`
    from the laptop, not through the root connection). If role `app` fails after that, rerun as `deploy` (step 5).
 5. Every later run: `ansible-playbook -i inventories/<server> site.yml -K --ask-vault-pass` (as `deploy`). Look
    first with `--check --diff`.
-6. `make setup-cloud` on the server (`docs/deploy-prep.md`), then sign in once.
+6. First-time site setup (mode, developer, replication user, self-checks; `docs/deploy-prep.md`, Data and users).
+   The server has no repo and no `make`, so copy the script there and point it at the stack (`sudo`: `deploy` is
+   not in the `docker` group; `-t`: the hidden password prompts need a terminal), from the repo root:
+   `scp tools/pasang_server.sh <ssh-host>:`, then on `ssh -t <ssh-host>`:
+   `cd /opt/bpt && sudo env BENCH_CMD="docker compose -f /opt/bpt/docker-compose.yml exec backend bench" bash ~/pasang_server.sh cloud`.
+   It asks for the site, the developer and the rest one at a time; `TOKEN_KE` and `SANDI_KE` are paths inside the
+   backend container. Then sign in once.
 
 The server's size: `app_env` in `vars.yml` writes compose `.env` keys (`BPT_MEM_MARIADB`, `BPT_MEM_QUEUE`,
 `BPT_MEM_BACKEND`, `BPT_GUNICORN_WORKERS`, `BPT_CPU_*`; `deploy/droplet/docker-compose.yml` has the defaults). A key
@@ -108,7 +128,8 @@ requires that client certificate (`ssl_verify_client on`), the device host's blo
 - restic deletes `locks/` on every run and packs on prune, so it cannot run on a fully locked bucket, and an **age**
   lock does not protect a deduplicated repository (old packs that today's snapshot needs lose their lock first). Real
   protection against a stolen server key: an indefinite lock on everything except `locks/`, and pruning done from the
-  laptop with an Admin token that lifts the lock briefly. That is not built: decide it once the bucket exists.
+  laptop with an Admin token that lifts the lock briefly. That is not built. The cloud's bucket `bptauto-cloud-backup` (2026-12-02) has no lock; decide before real
+  data goes in.
   Today the server prunes itself (works with any repository, no lock).
 
 ## Restore onto a new server

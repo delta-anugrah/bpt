@@ -214,9 +214,11 @@ def _check():
 	lama = frappe.flags.bpt_replikasi
 	frappe.flags.bpt_replikasi = True
 	try:
-		spbe = frappe.get_doc({
+		doc = frappe.get_doc({
 			"doctype": "SPBE", "kode": "CEK-UTILS-SPBE", "nama_spbe": "SPBE Uji", "mor": "MOR 1", "kota": "Kota",
-		}).insert(ignore_permissions=True).name
+		})
+		doc.flags.tanpa_lokasi = True  # a test SPBE has no SPBE site (SPBE.validate's cloud rule; make setup-cloud, 2026-12-02)
+		spbe = doc.insert(ignore_permissions=True).name
 	finally:
 		frappe.flags.bpt_replikasi = lama
 	frappe.db.sql("update `tabSPBE` set kota = %s where name = %s", ("Kota & Co", spbe))

@@ -261,12 +261,18 @@ if [ -n "$UTAMA" ]; then
 	done
 	# Frappe runs a `cmd` field whatever the path: the replication and device methods by that spelling
 	for kueri in "cmd=bpt.replikasi.sumber.tarik" "%63md=bpt.perangkat.lapor" "x=1&CMD=bpt%2Ereplikasi.sumber.ambil" \
-		"cmd=bpt.perangkat.aktivasi" "%63md=bpt.spbe.kirim"; do
+		"cmd=bpt.perangkat.aktivasi" "%63md=bpt.spbe.kirim" "cmd=bpt.replikasi.%73umber.tarik" \
+		"cmd=bpt.replikasi.sumbe%72.ambil"; do
 		minta_utama "$UTAMA/?$kueri"
 		harap "utama-kueri /?$kueri" 404
 	done
 	minta_utama -H 'Authorization: token a:b' "$UTAMA/"
 	harap "utama-auth" 403
+	# Desk's own replikasi methods are not the gate's: the temporary-password change, the Pengguna screens (2026-12-02)
+	for jalur in /api/method/bpt.replikasi.akun.ganti_sandi /api/method/bpt.replikasi.akun_pemilik.daftar; do
+		minta_utama -X POST "$UTAMA$jalur"
+		if [ "$KODE" != 404 ] && [ "$KODE" != 000 ]; then ok "utama-desk $jalur: $KODE"; else gagal "utama-desk $jalur: $KODE (diblok)"; fi
+	done
 
 	if [ "$GEMA" = 1 ]; then
 		for jalur in / /socket.io/; do

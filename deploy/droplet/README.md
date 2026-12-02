@@ -3,7 +3,8 @@
 `https://demo-bpt.smagri.id`, for a client demo, on the droplet that runs AutoERP (`app.` and `demo.smagri.id`) and
 the autograde demo. Those must keep running: nothing here touches `/opt/autoerp`, `/opt/autograde-demo` or their
 containers. Server facts: `docs/deploy-prep.md`, Target server. A dedicated bptauto cloud server is not set up by hand
-like this: `deploy/ansible/README.md`. The plan:
+like this: `deploy/ansible/README.md`. The demo is moving to its own 2 GB droplet built with that playbook
+(`inventories/bptauto-demo`, `docs/TODO.md`); this page describes the one on the shared droplet until DNS moves. The plan:
 `docs/superpowers/plans/2026-10-22-demo-bpt-smagri.md`.
 
 | File | What |
@@ -331,7 +332,7 @@ client certificate from our private CA (CRL on), an allowlist of the on-prem lap
 `bpt.replikasi.sumber` endpoints (each with its one HTTP method and body limit, 2m except `spk`'s 12m for one SPK PDF;
 a `cmd` or `sid` query field 404), and the gate secret
 sent upstream; the app's layer 0 refuses the rest nginx cannot see (a `cmd` or `sid` in the body). The same run
-hardens the demo-bpt vhost (real client IP from Cloudflare only, replication and device paths, the retired `bpt.mesin.kirim`, and `cmd` queries
+hardens the demo-bpt vhost (real client IP from Cloudflare only, replication endpoint paths (`bpt.replikasi.sumber.*` only: Desk's own `replikasi.akun`/`akun_pemilik` stay reachable, 2026-12-02) and device paths, the retired `bpt.mesin.kirim`, and `cmd` queries
 naming them 404, `Authorization` 403). `nginx-bpt.sh` writes both into
 one managed region (`# >>> bpt` ... `# <<< bpt`) at the end of `smagri.conf`, replacing certbot's two demo-bpt blocks
 the first time (the certificate paths stay), and the include files into `/etc/nginx/bpt/`. Every other byte of
@@ -554,8 +555,9 @@ The dry run of every path is local only: `nginx-bpt.sh`'s header (`CONF`, `DIR_B
 ## CA perangkat (integrasi lokasi, Fase 1)
 
 The device CA signs the certificates of the site PCs that will reach the cloud's `perangkat.<domain>` host: an offline root
-and a 2-year intermediate the cloud signs with. It is made on the offline laptop with `tools/ca_perangkat.sh`, never on
-the server, in a folder outside git (0700). The root key never leaves that folder.
+and a 2-year intermediate the cloud signs with. It is made with `tools/ca_perangkat.sh`, never on the server, in a folder
+outside git (0700) on an offline laptop or an encrypted USB (APFS Encrypted, network off while it is plugged in;
+bptauto cloud 2026-12-02: USB `BPTCA`, with a `BACA-DULU.md` on it). The root key never leaves that folder.
 
 ```bash
 tools/ca_perangkat.sh root ~/bpt-ca-perangkat

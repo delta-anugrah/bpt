@@ -5,9 +5,10 @@
     app_sertifikat_dir: "{{ '/etc/letsencrypt/live' if app_sertifikat == 'letsencrypt' else '/etc/ssl/bpt' }}"
 
 # Desk is rendered --tls13 (no certbot TLS options or DH parameters to include): certbot only gets the certificates
+# nginx too: certbot refuses a --deploy-hook whose command is not on PATH yet (first real run, 2026-12-02)
 - name: certbot
   ansible.builtin.apt:
-    name: [certbot, python3-certbot-dns-cloudflare]
+    name: [certbot, python3-certbot-dns-cloudflare, nginx]
     state: present
     lock_timeout: 600
 

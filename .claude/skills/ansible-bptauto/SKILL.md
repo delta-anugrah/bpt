@@ -1,6 +1,6 @@
 ---
 name: ansible-bptauto
-description: Builds or updates a bptauto cloud server with the Ansible playbook in deploy/ansible (roles dasar and app; restic backups), or runs its local test in a Multipass VM. Use when asked to set up, update, back up or restore the bptauto cloud server, or to test the playbook. Never for the sawit server (autoerpprod) or demo-bpt.
+description: Builds or updates a bptauto cloud server with the Ansible playbook in deploy/ansible (roles dasar and app; restic backups), or runs its local test in a Multipass VM. Use when asked to set up, update, back up or restore the bptauto cloud server, or to test the playbook. Also the demo's own droplet (inventories/bptauto-demo). Never for the sawit server (autoerpprod) or the shared smagri droplet.
 argument-hint: "[uji | <inventory name>]"
 disable-model-invocation: true
 ---
@@ -11,12 +11,13 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
 
 ## Rules
 
-- Never run it against `autoerpprod` (sawit) or demo-bpt, whatever the inventory says. Stop and ask if a host looks
-  like one of them.
+- Never run it against `autoerpprod` (sawit) or the shared smagri droplet (it serves demo-bpt until DNS moves),
+  whatever the inventory says. Stop and ask if a host looks like one of them. The demo's own droplet
+  (`inventories/bptauto-demo`) is allowed.
 - A real server only with Abel's explicit OK for that run. Show `--check --diff` first, then run.
 - Secrets live in `inventories/<server>/group_vars/all/rahasia.vault.yml` (ansible-vault). Never print them, never put
   them on a command line, never commit the file.
-- Ansible never sets Administrator's or the developer's password: Abel runs `make setup-cloud` after the first run.
+- Ansible never sets Administrator's or the developer's password: Abel runs `pasang_server.sh cloud` on the server after the first run (README.md step 6; no repo or make there).
 - Shell commands simple, one per call (no `$(...)` chains that trigger a permission prompt); in subagent briefs too.
 
 ## Local test (`uji`)
@@ -32,8 +33,9 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
 
 ## Real server
 
-1. Inventory from `inventories/contoh`, vault from `vault.example.yml` (README.md, First run).
-2. DNS, device CA, R2 bucket and token, the Telegram alert bot's token and the group's chat id ready (README.md); the restic password stored in the team password manager
+1. Inventory from `inventories/contoh`, vault from `vault.example.yml` (README.md, First run). Abel fills it with
+   `isi-vault.sh` in their own terminal (hidden prompts, clipboard); never run it, never ask for the values in chat.
+2. DNS, device CA, R2 bucket and token (not for a local `cadangan_repo`, the demo), the Telegram alert bot's token and the group's chat id and `app_le_email` ready (README.md); the restic password stored in the team password manager
    and one offline copy before the first backup. Cloudflare SSL/TLS Full (strict) and Authenticated Origin Pulls ON
    before the first run: Desk's 443 requires Cloudflare's client certificate (`app_klien_ca`); with AOP off Desk
    answers every visitor 400.
@@ -41,3 +43,5 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
    on the server and read their journal; skip `bpt-uji-pulih` where the inventory sets `cadangan_uji_pulih: false`
    (the 2 GB demo, `inventories/bptauto-demo`: it refuses under 700 MB and alerts; its recovery plan is a rebuild,
    `deploy/droplet/README.md`, Rebuild the demo).
+4. `tools/pasang_server.sh cloud` on the server with `BENCH_CMD` (README.md step 6), in Abel's own terminal (hidden
+   password prompts); never run by Claude.

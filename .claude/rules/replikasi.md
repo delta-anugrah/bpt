@@ -922,10 +922,10 @@ caller's header), and `nginx_bpt.py` refuses a `smagri.conf` whose non-bpt part 
 variables are global). The gate also 404s a `cmd` or `sid` query field (any case, letters percent-encoded),
 fixes `X-Frappe-Site-Name`, turns `ssl_session_cache` off, and answers unknown paths by `try_files` (after the access
 phase), so an address off the allowlist gets 403 everywhere. A body is beyond nginx: layer 0 (Endpoint guard, above)
-refuses a body `cmd` or `sid`. The main vhost 404s a `cmd` query naming `bpt.replikasi`, `bpt.spbe`, `bpt.perangkat`,
+refuses a body `cmd` or `sid`. The main vhost 404s a `cmd` query naming `bpt.replikasi` (not Desk's own `replikasi.akun`/`akun_pemilik`, 2026-12-02; a percent-encoded letter of `sumber` is still caught), `bpt.spbe`, `bpt.perangkat`,
 `bpt.retest.kirim`, `bpt.kamera.unggah` or the retired `bpt.mesin` (the name or the dot percent-encoded; the two new
 doors by path too) and sends `X-Frappe-Site-Name $host`. Its regex misses a
-percent-encoded value (`cmd=%62pt...`) and every body `cmd`: for `bpt.replikasi.*` and the device methods layer 0
+percent-encoded value (`cmd=%62pt...`) and every body `cmd`: for `bpt.replikasi.sumber.*` and the device methods layer 0
 refuses those (it needs the gate secret, which that vhost empties); a PC token also needs `auth._saring_pc` (and
 `bpt_perangkat_gerbang`). Still open: the rest of the droplet rollout (plan Task 7; the gate itself is installed since
 2026-11-07, status in `docs/deploy-prep.md`): the full `uji_gerbang.sh` run against it, then sumber on demo-bpt

@@ -568,25 +568,34 @@ def periksa() -> int:
 			else:
 				cek(b == ["return 404;"], f"{nama} {k}: tanpa proxy, hanya return 404")
 		for wajib in (
-			"location ^~ /api/method/bpt.replikasi.",
+			"location ^~ /api/method/bpt.replikasi.sumber.",
 			"location = /api/method/bpt.mesin.kirim",
 			"location = /api/method/bpt.spbe.kirim",
 			"location = /api/method/bpt.retest.kirim",
 			"location = /api/method/bpt.kamera.unggah",
 			"location ^~ /api/method/bpt.perangkat.",
-			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.|mesin\\.kirim|spbe\\.kirim|retest\\.kirim|kamera\\.unggah|perangkat\\.)",
+			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.kirim|retest\\.kirim|kamera\\.unggah|perangkat\\.)",
 			"location /socket.io",
 			"location /",
 		):
 			cek(wajib in [k for k, _ in lok], f"{nama}: {wajib}")
+		# Desk's own replikasi methods stay reachable: the temporary-password change, the Pengguna screens (2026-12-02)
+		for desk in ("bpt.replikasi.akun.ganti_sandi", "bpt.replikasi.akun_pemilik.daftar"):
+			for k, isi in lok:
+				if _baris(isi) == ["return 404;"]:
+					cek(
+						not (k.startswith("location ^~ ") and f"/api/method/{desk}".startswith(k.split(" ", 2)[2]))
+						and not (k.startswith("location ~* ") and re.search(k.split(" ", 2)[2], f"/api/method/{desk}", re.I)),
+						f"{nama}: {desk} tidak diblok ({k})",
+					)
 		cek(
 			"if ($http_authorization) {" in _baris(t) and "return 403;" in _baris(t),
 			f"{nama}: Authorization 403",
 		)
 		cek(
-			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi|mesin|spbe|perangkat|retest(\\.|%2e)kirim|kamera(\\.|%2e)unggah)") {'
+			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi(\\.|%2e)(?!akun(\\.|%2e|_pemilik(\\.|%2e)))|mesin|spbe|perangkat|retest(\\.|%2e)kirim|kamera(\\.|%2e)unggah)") {'
 			in _baris(t),
-			f"{nama}: kueri cmd=bpt.replikasi/mesin/spbe/perangkat 404",
+			f"{nama}: kueri cmd=bpt.replikasi (kecuali akun, akun_pemilik)/mesin/spbe/perangkat 404",
 		)
 		cek(f"include {d}/cloudflare.conf;" in _baris(t), f"{nama}: include cloudflare.conf")
 		cek("real_ip_header CF-Connecting-IP;" in _baris(t), f"{nama}: real_ip_header CF-Connecting-IP")

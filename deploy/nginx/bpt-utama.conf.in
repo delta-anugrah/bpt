@@ -24,13 +24,14 @@
     # is the app's to refuse: layer 0
     # (`sumber.saring_gerbang`, `perangkat_gerbang.saring`) needs the gate secret this vhost empties, and these methods
     # need a token or a certificate
-    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi|mesin|spbe|perangkat|retest(\.|%2e)kirim|kamera(\.|%2e)unggah)") {
+    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi(\.|%2e)(?!akun(\.|%2e|_pemilik(\.|%2e)))|mesin|spbe|perangkat|retest(\.|%2e)kirim|kamera(\.|%2e)unggah)") {
         return 404;
     }
 
     # the replication endpoints and the device methods (perangkat.<domain> only) by path: refused here; any other
-    # spelling the app refuses. bpt.mesin.kirim no longer exists: its refusal stays, harmless
-    location ^~ /api/method/bpt.replikasi. {
+    # spelling the app refuses. bpt.mesin.kirim no longer exists: its refusal stays, harmless. Only replikasi.sumber:
+    # replikasi.akun and akun_pemilik are Desk's own (the temporary-password change, the Pengguna screens; 2026-12-02)
+    location ^~ /api/method/bpt.replikasi.sumber. {
         return 404;
     }
     location = /api/method/bpt.mesin.kirim {
@@ -49,7 +50,7 @@
         return 404;
     }
     # the same through Frappe's versioned API routes, or with a trailing slash
-    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.|mesin\.kirim|spbe\.kirim|retest\.kirim|kamera\.unggah|perangkat\.) {
+    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.sumber\.|mesin\.kirim|spbe\.kirim|retest\.kirim|kamera\.unggah|perangkat\.) {
         return 404;
     }
 

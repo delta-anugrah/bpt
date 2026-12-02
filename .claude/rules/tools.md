@@ -286,7 +286,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   and `spk` (403), 3 MB body on `alokasi` (413), 13 MB on `spk` (413; its own limit is 12m), with `--gema` 3 MB on
   `spk` (200), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers the
   upstream sees and the copy's own GET/POST still passing with their query, and with `--utama` the main vhost
-  (replication and device paths 404, `/?cmd=bpt.replikasi…`/`bpt.perangkat…`/`bpt.spbe…` 404, `Authorization` 403, with `--gema` every
+  (replication (`bpt.replikasi.sumber.*` only: Desk's own `replikasi.akun`/`akun_pemilik` must not answer 404, `utama-desk`, 2026-12-02) and device paths 404, `/?cmd=bpt.replikasi.sumber…` in any spelling (`%73umber`, `sumbe%72`, an encoded dot; the regex lets `cmd=bpt.replikasi.akun…` and `akun_pemilik…` through, only their path form is probed)/`bpt.perangkat…`/`bpt.spbe…` 404, `Authorization` 403, with `--gema` every
   `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist checks (403 on a gate
   path, an unknown path and a `cmd` query; after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
   certificate's name). One line per check, exit 1 on any failure. Local run:
@@ -394,7 +394,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   (`bpt_salinan_*`), scheduler (`JADWAL=0` leaves it), `pasang.cloud|onprem`, the self-checks, `pasang.periksa`, `pasang.sandi_akhir` (hidden prompts for Administrator's and the developer's passwords; left without one: prints BELUM, exit 3). It refuses `ADMIN_PASSWORD` in its environment or with a value in the compose `.env`, a `BENCH_CMD` naming the compose file any way but one `-f <yml>`, and
   `bpt.localhost` (case and a trailing dot normalised), `SITE=all`, anything that is not a plain site name and, with the
   default `BENCH_CMD`, a site missing from the bench. `BENCH_CMD` is `bench` or a Docker form
-  (`docker compose -f <yml> exec backend bench`). Any other `BENCH_CMD` runs from your current folder and ignores `BPT_BENCH`, so run it from the folder a relative `-f` path is relative to. `SANDI_KE` is a 0600 file appended to, one site+time header per block; the host's
+  (`docker compose -f <yml> exec backend bench`). Any other `BENCH_CMD` runs from your current folder and ignores `BPT_BENCH`, so run it from the folder a relative `-f` path is relative to (an Ansible-built server has no repo or make: the script is copied there and run with `-f /opt/bpt/docker-compose.yml` through `ssh -t` and `sudo env`, `deploy/ansible/README.md` step 6). `SANDI_KE` is a 0600 file appended to, one site+time header per block; the host's
   terminal (`[ -t 1 ]`) is passed as `layar`, so a pipe, `exec -T` or CI needs `SANDI_KE` (the typed passwords need stdin and stdout both a terminal, `KETIK`); a relative `SANDI_KE`/`TOKEN_KE` is made
   absolute and refused with another `BENCH_CMD`; both are refused under `sites/*/public` and `sites/assets`. Self-checks: `replikasi._check`,
   `replikasi.skema._check`, `utils._check` on both, plus `blokir._check` and `alokasi._check_mode` on the cloud; skema, blokir
