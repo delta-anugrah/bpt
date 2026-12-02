@@ -59,13 +59,17 @@
     mode: "0644"
   loop: [bpt-cadangan.service, bpt-cadangan.timer, bpt-uji-pulih.service, bpt-uji-pulih.timer]
 
-- name: Timers on
+- name: Timers (the restore test only where cadangan_uji_pulih)
   ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    state: started
-    enabled: true
+    name: "{{ item.nama }}"
+    state: "{{ 'started' if item.nyala else 'stopped' }}"
+    enabled: "{{ item.nyala }}"
     daemon_reload: true
-  loop: [bpt-cadangan.timer, bpt-uji-pulih.timer]
+  loop:
+    - {nama: bpt-cadangan.timer, nyala: true}
+    - {nama: bpt-uji-pulih.timer, nyala: "{{ cadangan_uji_pulih | bool }}"}
+  loop_control:
+    label: "{{ item.nama }}"
 
 # A first install has no backup yet: the stamp starts now, so the age alert waits a full day for the first one
 - name: Backup stamp folder

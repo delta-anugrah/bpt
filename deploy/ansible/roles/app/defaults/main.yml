@@ -33,6 +33,10 @@ cadangan_retensi: "--keep-daily 14 --keep-weekly 8 --keep-monthly 6"
 # Touched by a good backup; bpt-pantau alerts when it is older than cadangan_umur_jam
 cadangan_cap: /var/lib/bpt-cadangan/terakhir
 cadangan_umur_jam: 26
+# The monthly restore test (bpt-uji-pulih.timer). false only on a server rebuilt rather than restored, whose data can be
+# made again (the 2 GB demo: its RAM is below the test's 700 MB floor; deploy/droplet/README.md, Rebuild the demo).
+# Its script and units stay, so `systemctl start bpt-uji-pulih` still runs it by hand.
+cadangan_uji_pulih: true
 # Secrets (vault)
 vault_perangkat_gerbang: ""
 vault_restic_password: ""

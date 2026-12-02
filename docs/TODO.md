@@ -140,8 +140,13 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
   `PER_HARI=500`, `BPT_MEM_MARIADB=400m`, `BPT_MEM_QUEUE=300m`, `BPT_MEM_BACKEND=450m`, swap. Retest Demo on all 34 BPTs works too (about 175 a minute, not 204), and the first screens after a
   reboot take at most 3 s. BPT Live stays smooth with Retest Demo on all BPTs, and a hard power-off brings every
   container back. PR #115: Ansible keeps `configurator`, so `docker compose start` works, and restarts frontend last.
-  - Next: buy it (`bptauto-demo`, SGP1, Ubuntu 24.04, `s-1vcpu-2gb`, SSH key `bptauto-deploy` only), check its IP from Moratel, and build it with the playbook.
-  - Then move the demo there; `demo-bpt.smagri.id` keeps its name.
+  - Live since 2026-12-02 16:00 on its own droplet `bptauto-demo` (Ansible, 30-day seed at `PER_HARI=500`, logins by
+    `atur-sandi.sh`); the old bpt stack on smagri is removed. Its recovery plan is a rebuild, about 1.5 hours
+    (`deploy/droplet/README.md`, Rebuild the demo); the first backup passed.
+  - Apply `cadangan_uji_pulih: false` (already in its inventory) with one playbook run, Abel: the restore test refuses
+    under 700 MB free and alerted twice on 2026-12-02.
+- **Cloud restore test, production-grade target:** run `bpt-uji-pulih` on another machine (a throwaway VM or droplet
+  that pulls from R2), not beside the live site, before real data goes in. Today it runs on the cloud itself.
 
 **Playbook review (2026-12-01, before the first real run).** No critical findings. The 7 important ones and most of
 the minor ones are fixed on branch `fix/ansible-production`:

@@ -257,6 +257,35 @@ swapfile, and 30 days of sample data at `PER_HARI=500` (about a third of 1450).
   their own, restart frontend too, or it may answer 502 with the old address (seen in the VM after
   `stop`/`start mariadb backend`).
 
+## Rebuild the demo (its recovery plan)
+
+Since 2026-12-02 the demo runs on its own 2 GB droplet built with `deploy/ansible` (inventory
+`deploy/ansible/inventories/bptauto-demo`, out of git: keep a copy beside the vault password). Its data is sample
+data, so a lost or broken demo is **rebuilt, not restored**: the monthly restore test is off there
+(`cadangan_uji_pulih: false`; it needs 700 MB free, the demo has about 650), and the local restic backup only serves
+a quick rollback after a bad upgrade. Done once on 2026-12-02 in about 1.5 hours:
+
+1. A droplet: SGP1, Ubuntu 24.04, `s-1vcpu-2gb`, SSH key `bptauto-deploy` only. Check its IP from the office WiFi
+   first (Moratel cannot reach some DigitalOcean blocks, `docs/TODO.md`).
+2. The inventory's `ansible_host`, the `device-demo-bpt` DNS record (DNS only) and the Cloudflare token's IP filter
+   all get the new IP.
+3. From `deploy/ansible`: `ansible-playbook -i inventories/bptauto-demo/hosts.yml -e ansible_user=root site.yml
+   --tags dasar` (a fresh droplet has only root), then as `deploy`
+   `ansible-playbook -i inventories/bptauto-demo/hosts.yml site.yml -K --ask-vault-pass` (about 25 min; the vault's
+   password is `[BPT Demo] Ansible vault password`, the sudo one `[BPT Demo] sudo deploy password`).
+4. On the server everything goes through `sudo` (`deploy` is not in the docker group), in `/opt/bpt`: copy
+   `refresh-demo.sh`, `seed_panjang.py`, `akun_demo.py` and `atur-sandi.sh` from this folder (owner `deploy`),
+   `install -d -o deploy -g deploy -m 0750 dasar`, then the base backup of the empty site:
+   `docker compose run --rm -T -v $PWD/dasar:/dasar tools bash -c 'bench --site demo-bpt.smagri.id backup && cp "$(ls -1t sites/demo-bpt.smagri.id/private/backups/*-database.sql.gz | head -1)" /dasar/'`.
+5. `sudo bash -c 'PER_HARI=500 nohup setsid ./refresh-demo.sh 30 > refresh.log 2>&1 < /dev/null &'` (53 min for 34
+   BPTs; before 20:00 or `PAKSA=1`). On a fresh droplet its demo-logins step prints "Sandi Administrator belum ada…"
+   and the script carries on and brings bpt up; then `ssh -t <host> sudo /opt/bpt/atur-sandi.sh` sets the four logins,
+   Administrator's included.
+6. `sudo docker compose exec -T backend bench --site demo-bpt.smagri.id execute bpt.kamera.isi_contoh`, then the same
+   with `bpt.setup._check_seed` (exit 0).
+7. Cloudflare: `demo-bpt` **Proxied** to the new IP; Authenticated Origin Pulls (Global) and SSL/TLS Full (strict)
+   stay on for `smagri.id`. Then the API keys in Desk, Developer > Sistem > Kunci API.
+
 ## Server size (100 users at once)
 
 The compose file's sizes fit the shared droplet: one gunicorn worker (one Python process, so one core however many

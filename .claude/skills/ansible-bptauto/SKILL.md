@@ -38,4 +38,6 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
    before the first run: Desk's 443 requires Cloudflare's client certificate (`app_klien_ca`); with AOP off Desk
    answers every visitor 400.
 3. `--check --diff`, Abel's OK, run, then `sudo systemctl start bpt-cadangan` and `sudo systemctl start bpt-uji-pulih`
-   on the server and read their journal.
+   on the server and read their journal; skip `bpt-uji-pulih` where the inventory sets `cadangan_uji_pulih: false`
+   (the 2 GB demo, `inventories/bptauto-demo`: it refuses under 700 MB and alerts; its recovery plan is a rebuild,
+   `deploy/droplet/README.md`, Rebuild the demo).
