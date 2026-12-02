@@ -11,7 +11,7 @@ data, seeded again if the droplet is lost). `demo-bpt.smagri.id` moves to it onl
 | Role | What it owns |
 |---|---|
 | `dasar` | The host: ufw (22 from `dasar_ssh_izin`, 80, 443, nothing else), SSH by key only (no root, no password), fail2ban (sshd), Docker from Docker's repo (log rotation 20m × 3), a 2 GB swapfile (`dasar_swap_mb`), the operator account (`deploy`, sudo with a password, not in the `docker` group: that group is root without a password, so Docker runs through `sudo`), security updates, and `bpt-pantau` (every 5 min: disk > 85 %, available RAM < 300 MB, a container not running, a pending reboot, plus the checks other roles drop in `/etc/bpt/pantau.d/`; alerts to a Telegram group through a bot, `pantau_telegram_token` and `pantau_telegram_chat`). `bpt-gagal@<unit>` alerts when a unit with `OnFailure=` fails, times out or is killed. |
-| `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/`, the backups (restic, daily, plus a monthly restore test), and `pantau.d/app.conf`: alerts on a backup older than 26 h, a certificate within 21 days of expiry, the device CA within 90, its CRL within 30, and Desk's client CA within 180. |
+| `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/` (among them `pemeliharaan.html`, Desk's page for 502/503/504), the backups (restic, daily, plus a monthly restore test), and `pantau.d/app.conf`: alerts on a backup older than 26 h, a certificate within 21 days of expiry, the device CA within 90, its CRL within 30, and Desk's client CA within 180. |
 
 What it never does: set Administrator's or the developer's password, or `bpt_mode`. After the first run, Abel runs
 `pasang_server.sh cloud` on the server (step 6; `make setup-cloud` where the repo is), which asks for those passwords at the end. The
@@ -75,8 +75,8 @@ A second run with nothing changed reports `changed=0`; anything else is worth re
 ## New version
 
 Set `bpt_image` to the new tag in the inventory and run the playbook. It pulls the image (only when missing), then,
-while the old image still serves: a backup (`bpt-cadangan`), maintenance mode on (Desk answers 503, the scheduler
-enqueues nothing), queue and scheduler stopped. Then the new image starts without them, `migrate` runs once per image
+while the old image still serves: a backup (`bpt-cadangan`), maintenance mode on (Desk answers 503 with the maintenance page,
+below; the scheduler enqueues nothing), queue and scheduler stopped. Then the new image starts without them, `migrate` runs once per image
 in the `tools` container (1400 MB; it remembers the last in `/opt/bpt/.dimigrasi`), maintenance mode goes off, queue
 and scheduler start, and the web processes restart (gunicorn otherwise keeps serving deleted assets,
 `deploy/droplet/README.md`), frontend last: its nginx looks up backend and websocket once, at its start. The newest 3 images stay, older ones are removed.
@@ -96,6 +96,16 @@ site is removed. Cloudflare's ranges come from `deploy/nginx/cloudflare-ips.txt`
 the old smagri demo droplet keeps certbot's options. With `app_klien_ca` set (default Cloudflare's origin-pull CA,
 `deploy/nginx/cloudflare-origin-pull-ca.pem`; empty turns it off) it is also rendered `--klien-ca`: Desk's 443 block
 requires that client certificate (`ssl_verify_client on`), the device host's block keeps its own mTLS (`optional`).
+
+Maintenance page (Abel 2026-12-02): Desk's vhost has `proxy_intercept_errors on` and `error_page 502 503 504`, so
+while the app is down, restarting or in maintenance mode it answers with `deploy/nginx/pemeliharaan.html` (copied to
+`/etc/nginx/bpt/`, an internal location, status kept, `Retry-After 30`, `no-store`; ID/EN, it polls
+`/api/method/ping` every 15 s and reloads once the app is back). Every other code passes as sent. The device host
+and the replication gate never get it: a PC reads 503 `sibuk` as JSON (`render.py periksa` asserts both). After the
+backend stops suddenly the first request takes 10-60 s, because the Frappe frontend container waits on the dead
+backend address; an upgrade turns maintenance mode on first, so its page shows at once. A server Cloudflare cannot
+reach at all still shows Cloudflare's own 52x page. `deploy/droplet/nginx-bpt.sh` (the old smagri installer) does
+not install the page: its include folder is 0700, so there an outage would answer 404/403; use Ansible.
 
 ## Backups
 
@@ -163,6 +173,8 @@ uji/periksa-cadangan.sh $IP $U/kunci $U/sandi-deploy bpt.uji.test
 deploy/ansible/uji/vm.sh turun    # delete the VM and ~/.cache/bpt-infra-uji
 ```
 
+`periksa-app.sh` stops the backend once (2026-12-02): Desk must answer 502 or 504 with the maintenance page and the
+device host without it, then the backend and the frontend start again and Desk answers 200.
 `periksa-app.sh` also runs, on the real stack with Desk and the Pintu Device host sharing port 443 (2026-12-01): each
 SNI name gets its own certificate, TLS 1.2 to either name fails at the handshake and 1.3 passes (nginx 1.24 takes
 the TLS versions from Desk's block, the port's default server, so Desk is rendered `--tls13` too: it found the device

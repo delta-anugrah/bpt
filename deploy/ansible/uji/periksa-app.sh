@@ -188,6 +188,30 @@ n=$(sudo_ "grep -cE '^(segar|sertifikat|crl) ' /etc/bpt/pantau.d/app.conf")
 [ "${n:-0}" -ge 6 ]
 cek "pantau.d/app.conf: cek cadangan, sertifikat dan CRL ($n baris)" $?
 
+# maintenance page (Abel 2026-12-02): with the backend stopped Desk answers 502 with deploy/nginx/pemeliharaan.html,
+# the device host never does; then the backend comes back. The first request may wait up to 60 s on the frontend
+# container (its nginx keeps the dead backend's address), hence the longer time limit
+sudo_ "docker compose --project-directory /opt/bpt stop backend" >/dev/null 2>&1
+minta "$SITUS" "${DK[@]}" --max-time 90 "https://$SITUS/login"
+# 502 when the frontend fails fast, 504 when it gave up waiting on the dead backend address: both get the page
+[[ $KODE == 502 || $KODE == 504 ]] && grep -q 'PERTA PAS sedang diperbarui' "$TMP/badan"
+cek "utama, backend mati: $KODE dengan halaman pemeliharaan" $?
+minta "$PER" -X POST "https://$PER/api/method/bpt.perangkat.aktivasi"
+! grep -q 'sedang diperbarui' "$TMP/badan"
+cek "perangkat, backend mati: tanpa halaman pemeliharaan ($KODE)" $?
+akar <<'SKRIP'
+cd /opt/bpt
+docker compose start backend >/dev/null 2>&1
+for _ in $(seq 60); do
+	docker compose exec -T backend curl -fs -o /dev/null http://127.0.0.1:8000/api/method/ping && break
+	sleep 2
+done
+docker compose restart frontend >/dev/null 2>&1
+SKRIP
+sleep 3
+minta "$SITUS" "${DK[@]}" "https://$SITUS/login"
+harap "utama, backend kembali" 200
+
 # rate limits, last: they leave this address throttled for a while. paralel <n> <url> [curl args]: n parallel POSTs,
 # prints how many answered 429
 paralel() {

@@ -168,6 +168,7 @@ naik() {
 	printf 'set $bpt_gerbang "%s";\n' "$rahasia" >"$n/replikasi-gerbang.conf"
 	printf 'allow %s;\n' "$izin" >"$n/replikasi-izin.conf"
 	printf 'set_real_ip_from %s;\n' "$gw" >"$n/cloudflare.conf"
+	cp -f "$REPO/deploy/nginx/pemeliharaan.html" "$n/pemeliharaan.html"
 
 	local opsi_gema=() hulu_utama=$HULU
 	if [ "$gema" = 1 ]; then

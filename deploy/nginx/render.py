@@ -420,6 +420,9 @@ def periksa() -> int:
 		("perangkat lokal", mg),
 	):
 		cek("$proxy_add_x_forwarded_for" not in t, f"{nama}: tanpa $proxy_add_x_forwarded_for")
+		if not nama.startswith("utama"):
+			# a PC and the copy read the app's own answers (503 `sibuk` JSON): never the maintenance page
+			cek("error_page" not in t and "proxy_intercept_errors" not in t, f"{nama}: tanpa halaman pemeliharaan")
 		cek(not re.search(r"@[A-Z_]+@", t), f"{nama}: tanpa placeholder tersisa")
 		cek(not re.search(r"(?m)^\s*http\s*\{", t), f"{nama}: tanpa pembungkus http {{}}")
 		for kepala, isi in _blok(t, "server"):
@@ -553,10 +556,20 @@ def periksa() -> int:
 	# main vhost
 	for nama, t in (("utama", u), ("utama --lokal", ul)):
 		lok = _blok(t, "location")
-		cek(len(lok) == 9, f"{nama}: sembilan location")
+		cek(len(lok) == 10, f"{nama}: sepuluh location")
 		for k, isi in lok:
 			b = _baris(isi)
-			if any(x.startswith("proxy_pass") for x in b):
+			if k == "location = /__bpt_pemeliharaan.html":
+				cek(
+					b == [
+						"internal;",
+						f"alias {d}/pemeliharaan.html;",
+						'add_header Cache-Control "no-store" always;',
+						'add_header Retry-After "30" always;',
+					],
+					f"{nama}: halaman pemeliharaan internal, dari folder include",
+				)
+			elif any(x.startswith("proxy_pass") for x in b):
 				for wajib in (
 					*EMPAT_KOSONG,
 					"proxy_set_header X-Forwarded-For $remote_addr;",
@@ -577,8 +590,14 @@ def periksa() -> int:
 			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.kirim|retest\\.kirim|kamera\\.unggah|perangkat\\.)",
 			"location /socket.io",
 			"location /",
+			"location = /__bpt_pemeliharaan.html",
 		):
 			cek(wajib in [k for k, _ in lok], f"{nama}: {wajib}")
+		cek(
+			"proxy_intercept_errors on;" in _baris(t) and "error_page 502 503 504 /__bpt_pemeliharaan.html;" in _baris(t),
+			f"{nama}: 502/503/504 ke halaman pemeliharaan",
+		)
+		cek(not any(x.startswith("error_page") and "404" in x for x in _baris(t)), f"{nama}: 4xx tidak dicegat")
 		# Desk's own replikasi methods stay reachable: the temporary-password change, the Pengguna screens (2026-12-02)
 		for desk in ("bpt.replikasi.akun.ganti_sandi", "bpt.replikasi.akun_pemilik.daftar"):
 			for k, isi in lok:

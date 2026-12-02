@@ -8,6 +8,18 @@
     server_tokens off;
     client_max_body_size 50m;
 
+    # the app down, restarting or in maintenance mode: our own page (deploy/nginx/pemeliharaan.html) instead of
+    # nginx's or Frappe's, status kept. Only these three codes are intercepted, every other answer passes as sent.
+    # Desk only: the device host never gets it (a PC reads 503 `sibuk` as JSON)
+    proxy_intercept_errors on;
+    error_page 502 503 504 /__bpt_pemeliharaan.html;
+    location = /__bpt_pemeliharaan.html {
+        internal;
+        alias @DIR@/pemeliharaan.html;
+        add_header Cache-Control "no-store" always;
+        add_header Retry-After "30" always;
+    }
+
     include @DIR@/cloudflare.conf;
     real_ip_header CF-Connecting-IP;
 

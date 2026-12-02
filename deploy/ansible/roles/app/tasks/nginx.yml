@@ -64,6 +64,8 @@
           - {dest: perangkat-crl.pem, mode: "0644", src: "{{ app_perangkat_crl }}"}
           - {dest: perangkat-gerbang.conf, mode: "0600", content: "set $bpt_gerbang_perangkat \"{{ vault_perangkat_gerbang }}\";\n"}
           - {dest: rusak.conf, mode: "0644", content: "{{ 'ini bukan nginx\n' if app_uji_rusak | bool else '' }}"}
+          # Desk's page while the app is down or in maintenance (error_page 502 503 504 in the main vhost)
+          - {dest: pemeliharaan.html, mode: "0644", src: "{{ playbook_dir }}/../nginx/pemeliharaan.html"}
       loop_control:
         label: "{{ item.dest }}"
       register: app_inc
