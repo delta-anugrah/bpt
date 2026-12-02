@@ -290,7 +290,7 @@ client certificate from our private CA (CRL on), an allowlist of the on-prem lap
 `bpt.replikasi.sumber` endpoints (each with its one HTTP method and body limit, 2m except `spk`'s 12m for one SPK PDF;
 a `cmd` or `sid` query field 404), and the gate secret
 sent upstream; the app's layer 0 refuses the rest nginx cannot see (a `cmd` or `sid` in the body). The same run
-hardens the demo-bpt vhost (real client IP from Cloudflare only, replication and device paths, the retired `bpt.mesin.kirim`, and `cmd` queries
+hardens the demo-bpt vhost (real client IP from Cloudflare only, replication endpoint paths (`bpt.replikasi.sumber.*` only: Desk's own `replikasi.akun`/`akun_pemilik` stay reachable, 2026-12-02) and device paths, the retired `bpt.mesin.kirim`, and `cmd` queries
 naming them 404, `Authorization` 403). `nginx-bpt.sh` writes both into
 one managed region (`# >>> bpt` ... `# <<< bpt`) at the end of `smagri.conf`, replacing certbot's two demo-bpt blocks
 the first time (the certificate paths stay), and the include files into `/etc/nginx/bpt/`. Every other byte of

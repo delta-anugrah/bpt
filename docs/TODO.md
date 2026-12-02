@@ -134,8 +134,11 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
     playbook reads are in `~/bpt-ca-perangkat` on Abel's Mac). `app_le_email` is set, Cloudflare is
     Full (strict) with Global Authenticated Origin Pulls on (2026-12-02). Role `app` ran 2026-12-02 (image v0.0.57,
     `failed=0` after the certbot fix): Desk answers 200 through Cloudflare and 400 straight to the IP, the device host
-    has a valid Let's Encrypt certificate. Next: a rerun for `changed=0`, the first backup and restore test, then
-    `make setup-cloud`.
+    has a valid Let's Encrypt certificate. The rerun gave `changed=0`; the first backup and restore test passed.
+    setup-cloud (`pasang_server.sh cloud` on the server, `deploy/ansible/README.md` step 6) ran 2026-12-02 through the
+    accounts, then stopped in `bpt.utils._check` (SPBE.validate refuses a new SPBE without a site in mode sumber; the
+    check now sets `flags.tanpa_lokasi`, in the next release). Next: rerun it without that check for the passwords,
+    then reset Administrator's OTP (its key was pasted in a chat).
   - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault was filled with
     `isi-vault.sh` and encrypted on 2026-12-02 (vault password, deploy's sudo password, restic password and the
     device gate secret in Bitwarden; the sudo password file on the laptop is gone).

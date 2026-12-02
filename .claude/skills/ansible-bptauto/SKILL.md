@@ -17,7 +17,7 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
 - A real server only with Abel's explicit OK for that run. Show `--check --diff` first, then run.
 - Secrets live in `inventories/<server>/group_vars/all/rahasia.vault.yml` (ansible-vault). Never print them, never put
   them on a command line, never commit the file.
-- Ansible never sets Administrator's or the developer's password: Abel runs `make setup-cloud` after the first run.
+- Ansible never sets Administrator's or the developer's password: Abel runs `pasang_server.sh cloud` on the server after the first run (README.md step 6; no repo or make there).
 - Shell commands simple, one per call (no `$(...)` chains that trigger a permission prompt); in subagent briefs too.
 
 ## Local test (`uji`)
@@ -41,3 +41,5 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
    answers every visitor 400.
 3. `--check --diff`, Abel's OK, run, then `sudo systemctl start bpt-cadangan` and `sudo systemctl start bpt-uji-pulih`
    on the server and read their journal.
+4. `tools/pasang_server.sh cloud` on the server with `BENCH_CMD` (README.md step 6), in Abel's own terminal (hidden
+   password prompts); never run by Claude.

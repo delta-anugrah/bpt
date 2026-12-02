@@ -15,3 +15,6 @@ tools/out
 CLAUDE.local.md
 # Ansible: vault files hold secrets
 deploy/ansible/**/*.vault.yml
+# real inventories (IPs, chat ids, host names) stay on the operator's machine; only the example is tracked
+deploy/ansible/inventories/*
+!deploy/ansible/inventories/contoh/

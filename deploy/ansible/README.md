@@ -14,7 +14,7 @@ data, seeded again if the droplet is lost). `demo-bpt.smagri.id` moves to it onl
 | `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/`, the backups (restic, daily, plus a monthly restore test), and `pantau.d/app.conf`: alerts on a backup older than 26 h, a certificate within 21 days of expiry, the device CA within 90, its CRL within 30, and Desk's client CA within 180. |
 
 What it never does: set Administrator's or the developer's password, or `bpt_mode`. After the first run, Abel runs
-`make setup-cloud` (`docs/deploy-prep.md`, Data and users), which asks for those passwords at the end. The
+`pasang_server.sh cloud` on the server (step 6; `make setup-cloud` where the repo is), which asks for those passwords at the end. The
 replication gate (on-prem) is not installed: on-prem is pending.
 
 ## First run on a new server
@@ -57,7 +57,13 @@ refuses a file that is already encrypted (`ansible-vault edit` then).
    from the laptop, not through the root connection). If role `app` fails after that, rerun as `deploy` (step 5).
 5. Every later run: `ansible-playbook -i inventories/<server> site.yml -K --ask-vault-pass` (as `deploy`). Look
    first with `--check --diff`.
-6. `make setup-cloud` on the server (`docs/deploy-prep.md`), then sign in once.
+6. First-time site setup (mode, developer, replication user, self-checks; `docs/deploy-prep.md`, Data and users).
+   The server has no repo and no `make`, so copy the script there and point it at the stack (`sudo`: `deploy` is
+   not in the `docker` group; `-t`: the hidden password prompts need a terminal), from the repo root:
+   `scp tools/pasang_server.sh <ssh-host>:`, then on `ssh -t <ssh-host>`:
+   `cd /opt/bpt && sudo env BENCH_CMD="docker compose -f /opt/bpt/docker-compose.yml exec backend bench" bash ~/pasang_server.sh cloud`.
+   It asks for the site, the developer and the rest one at a time; `TOKEN_KE` and `SANDI_KE` are paths inside the
+   backend container. Then sign in once.
 
 The server's size: `app_env` in `vars.yml` writes compose `.env` keys (`BPT_MEM_MARIADB`, `BPT_MEM_QUEUE`,
 `BPT_MEM_BACKEND`, `BPT_GUNICORN_WORKERS`, `BPT_CPU_*`; `deploy/droplet/docker-compose.yml` has the defaults). A key

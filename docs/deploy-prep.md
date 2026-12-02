@@ -171,7 +171,9 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
     needs a value, so give it a throwaway that is never saved, inside the container: `--admin-password "$(openssl rand -hex 24)"`. The typed one replaces it.
   - **Docker:** `BENCH_CMD="docker compose -f <yml> exec backend bench"` (the yml of `deploy/droplet/README.md` is
     `deploy/droplet/docker-compose.yml`). Run it from the folder the `-f` path is relative to (the repo root for that yml): a `BENCH_CMD` other than `bench` runs from your current folder, `BPT_BENCH` is ignored. `SANDI_KE`, `TOKEN_KE` and the `SALINAN_*` paths are then paths inside the
-    container, absolute. With no host terminal, `SANDI_KE` on a mounted volume is required.
+    container, absolute. With no host terminal, `SANDI_KE` on a mounted volume is required. A server built by Ansible
+    has no repo or make: scp `tools/pasang_server.sh` there and run it with `-f /opt/bpt/docker-compose.yml` through
+    `ssh -t` and `sudo env` (`deploy/ansible/README.md`, step 6).
   - **Where P4 plugs in:** the certificates become `SALINAN_*` on the on-prem run (rerun with them), and the cloud's
     `bpt_replikasi_gerbang` and `bpt_replikasi_klien` are set by hand; `pasang.periksa` lists both as "belum" until
     then. The nginx replication block comes before the cloud is internet-facing (below).
