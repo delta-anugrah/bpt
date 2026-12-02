@@ -366,9 +366,11 @@ def _check():
 				log.catat(dt, n)
 			# one SPBE and one row of each SPBE data DocType (UUID names; a visit with a langkah row), so the page
 			# carries every REPLIKA DocType (Phase 4 Task 1)
-			frappe.get_doc(
+			spbe = frappe.get_doc(
 				{"doctype": "SPBE", "kode": "CEK-PERIKSA", "nama_spbe": "SPBE Cek Periksa", "mor": "MOR 3"}
-			).insert(ignore_permissions=True)
+			)
+			spbe.flags.tanpa_lokasi = True  # a test SPBE has no SPBE site (SPBE.validate's cloud rule, Task 7)
+			spbe.insert(ignore_permissions=True)
 			log.catat("SPBE", "CEK-PERIKSA")
 			for i, dt in enumerate(POLA_NAMA):
 				if POLA_NAMA[dt] != _UUID:

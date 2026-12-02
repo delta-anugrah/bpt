@@ -61,11 +61,17 @@ GEMA = "127.0.0.1:8099"
 PERANGKAT_PY = REPO / "bpt" / "perangkat_gerbang.py"
 METODE_PERANGKAT_SAH = (
 	"bpt.spbe.kirim",
+	"bpt.retest.kirim",
+	"bpt.kamera.unggah",
 	"bpt.perangkat.lapor",
 	"bpt.perangkat.perpanjang",
 	"bpt.perangkat.aktivasi",
 )
 TANPA_SERTIFIKAT_SAH = ("bpt.perangkat.aktivasi",)
+UKURAN_PERANGKAT = "1m"  # the device server block's client_max_body_size (device contract 1.1)
+# per device location: the photo door takes one WebP lossless panorama, at most 10 MB (kamera.UNGGAH_FOTO_MAKS), plus
+# the multipart envelope (kamera.UNGGAH_BADAN_MAKS 12 MB)
+UKURAN_BADAN_PERANGKAT = {"bpt.kamera.unggah": "12m"}
 EMPAT_KOSONG = tuple(
 	f'proxy_set_header {h} "";'
 	for h in ("X-BPT-Gerbang", "X-BPT-Sertifikat", "X-BPT-IP", "X-BPT-Gerbang-Perangkat")
@@ -159,7 +165,7 @@ def metode() -> tuple:
 
 
 def metode_perangkat() -> tuple:
-	"""The four dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
+	"""The six dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
 	nama = tuple("bpt." + n for n in _metode_dari(PERANGKAT_PY, "bpt."))
 	if sorted(nama) != sorted(METODE_PERANGKAT_SAH) or len(set(nama)) != len(nama):
 		raise Tolak(f"METODE di {PERANGKAT_PY} bukan tepat {METODE_PERANGKAT_SAH}: {nama}")
@@ -313,6 +319,7 @@ def perangkat(host: str, port: int, situs: str, hulu: str, dir_: str) -> str:
 		.replace("@KEPALA@", KEPALA_PERANGKAT)
 		.replace("@METODE@", nama)
 		.replace("@HTTP@", http[nama][0])
+		.replace("@BADAN@", UKURAN_BADAN_PERANGKAT.get(nama, UKURAN_PERANGKAT))
 		for nama in daftar
 		if nama not in sertifikat
 	)
@@ -546,7 +553,7 @@ def periksa() -> int:
 	# main vhost
 	for nama, t in (("utama", u), ("utama --lokal", ul)):
 		lok = _blok(t, "location")
-		cek(len(lok) == 7, f"{nama}: tujuh location")
+		cek(len(lok) == 9, f"{nama}: sembilan location")
 		for k, isi in lok:
 			b = _baris(isi)
 			if any(x.startswith("proxy_pass") for x in b):
@@ -564,8 +571,10 @@ def periksa() -> int:
 			"location ^~ /api/method/bpt.replikasi.",
 			"location = /api/method/bpt.mesin.kirim",
 			"location = /api/method/bpt.spbe.kirim",
+			"location = /api/method/bpt.retest.kirim",
+			"location = /api/method/bpt.kamera.unggah",
 			"location ^~ /api/method/bpt.perangkat.",
-			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.|mesin\\.kirim|spbe\\.kirim|perangkat\\.)",
+			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.|mesin\\.kirim|spbe\\.kirim|retest\\.kirim|kamera\\.unggah|perangkat\\.)",
 			"location /socket.io",
 			"location /",
 		):
@@ -575,7 +584,7 @@ def periksa() -> int:
 			f"{nama}: Authorization 403",
 		)
 		cek(
-			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi|mesin|spbe|perangkat)") {'
+			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi|mesin|spbe|perangkat|retest(\\.|%2e)kirim|kamera(\\.|%2e)unggah)") {'
 			in _baris(t),
 			f"{nama}: kueri cmd=bpt.replikasi/mesin/spbe/perangkat 404",
 		)
@@ -637,7 +646,7 @@ def periksa() -> int:
 	mp = metode_perangkat()
 	cek(
 		sorted(mp) == sorted(METODE_PERANGKAT_SAH) and len(set(mp)) == len(mp),
-		"perangkat_gerbang.METODE = empat nama yang disematkan",
+		"perangkat_gerbang.METODE = enam nama yang disematkan",
 	)
 	cek(tanpa_sertifikat() == TANPA_SERTIFIKAT_SAH, "perangkat_gerbang.TANPA_SERTIFIKAT = aktivasi saja")
 	wl = whitelist_perangkat()
@@ -652,7 +661,7 @@ def periksa() -> int:
 		lok = _blok(t, "location")
 		persis = sorted(k for k, _ in lok if k.startswith("location ="))
 		harap = sorted(f"location = /api/method/{m}" for m in METODE_PERANGKAT_SAH)
-		cek(persis == harap, f"{nama}: tepat empat `location =` (satu per METODE)")
+		cek(persis == harap, f"{nama}: tepat enam `location =` (satu per METODE)")
 		cek(
 			sorted(k for k, _ in lok) == sorted([*harap, "location /"]),
 			f"{nama}: selain itu hanya `location /`",
@@ -704,6 +713,11 @@ def periksa() -> int:
 				cek(
 					j >= 0 and b[j + 1 : j + 2] == [lengkap[1]] and "limit_req" not in " ".join(b),
 					f"{kepala}: sertifikat wajib (403), batas laju dari server",
+				)
+				ukuran = UKURAN_BADAN_PERANGKAT.get(n, UKURAN_PERANGKAT)
+				cek(
+					[x for x in b if x.startswith("client_max_body_size")] == [f"client_max_body_size {ukuran};"],
+					f"{kepala}: client_max_body_size {ukuran}",
 				)
 		(_, srv), *lain = _blok(t, "server")
 		cek(not lain, f"{nama}: satu blok server")

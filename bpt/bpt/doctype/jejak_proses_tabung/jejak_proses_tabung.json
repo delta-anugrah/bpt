@@ -11,7 +11,9 @@
   "sumber",
   "hasil",
   "status",
-  "bukti"
+  "bukti",
+  "asal",
+  "alasan_manual"
  ],
  "fields": [
   {
@@ -61,11 +63,27 @@
    "fieldname": "bukti",
    "fieldtype": "Data",
    "label": "Bukti"
+  },
+  {
+   "description": "Siapa yang memberi nilai stasiun ini: mesin, kamera, atau operator (diketik di tablet)",
+   "fieldname": "asal",
+   "fieldtype": "Select",
+   "label": "Asal Data",
+   "options": "\nmesin\nkamera\noperator",
+   "read_only": 1
+  },
+  {
+   "description": "Alasan operator mengetik nilai di stasiun Otomatis",
+   "fieldname": "alasan_manual",
+   "fieldtype": "Select",
+   "label": "Alasan Manual",
+   "options": "\nmesin-rusak\ntanpa-keluaran\nperawatan",
+   "read_only": 1
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-10-21 13:30:00.000000",
+ "modified": "2026-12-02 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Jejak Proses Tabung",

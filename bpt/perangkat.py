@@ -38,7 +38,7 @@ JENIS = {"BPT": "PC BPT", "SPBE": "Gate SPBE"}  # PC kind -> the role of its acc
 STATUS = ("Menunggu aktivasi", "Aktif", "Dicabut")
 # role -> the methods its token may call (the token gate, `auth._saring_pc`); `lapor` and `perpanjang` are shared
 METODE_PERAN = {
-	"PC BPT": ("bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
+	"PC BPT": ("bpt.retest.kirim", "bpt.kamera.unggah", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
 	"Gate SPBE": ("bpt.spbe.kirim", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
 }
 DOCTYPE = "Perangkat Lokasi"
@@ -727,10 +727,16 @@ def _lapor(antrian, tertua, versi_agen, karantina, baris: dict) -> dict:
 	)
 	kabar(pc.nama)
 	zona = ZoneInfo(frappe.utils.get_system_timezone())
-	return {
+	jawab = {
 		"perpanjang": _perlu_perpanjang(pc),
 		"waktu_server": datetime.now(zona).isoformat(timespec="milliseconds"),
 	}
+	if pc.jenis == "BPT" and pc.plant_floor:
+		from bpt import retest
+
+		# the BPT's own station numbers, role keys and types (jalur retest plan A5): the PC numbers a trail by them
+		jawab["tata"] = retest.tata_pc(pc.plant_floor)
+	return jawab
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1316,7 +1322,12 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 		m.sidik,
 		lambda: lapor(antrian=3, tertua=tertua.isoformat(), versi_agen="1.0.1", karantina=0),
 	)
-	assert set(j) == {"perpanjang", "waktu_server"} and j["perpanjang"] is False, j
+	assert set(j) == {"perpanjang", "waktu_server", "tata"} and j["perpanjang"] is False, j
+	# plan A5: a PC BPT gets its BPT's layout, numbered like the BPT's Workstations
+	harap = frappe.get_all("Workstation", filters={"plant_floor": pf, "bpt_stasiun": ["between", [1, 30]]}, pluck="bpt_stasiun")
+	assert [s["stasiun"] for s in j["tata"]] == sorted(set(harap)) and all(
+		set(s) == {"stasiun", "nama", "kunci", "jenis"} for s in j["tata"]
+	), j["tata"]
 	# snag 15: the Bengkel page hears of it after commit, on the DocType's room, by name only
 	kabar_lapor = [k for k in frappe.local._realtime_log if k[0] == "list_update"]
 	assert kabar_lapor == [["list_update", {"doctype": DOCTYPE, "name": m.nama}, f"doctype:{DOCTYPE}"]], kabar_lapor
@@ -1443,6 +1454,7 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 		ditolak("perangkat:nonaktif", m.user, sidik4, lambda: perpanjang(csr=csr_baru()))
 		# a SPBE PC belongs to a SPBE, not this bengkel: its deactivation leaves the PC alone
 		assert sebagai(s.user, s.sidik, lambda: jaga("SPBE")).spbe == _spbe_uji(), "a SPBE PC followed a bengkel"
+		assert "tata" not in sebagai(s.user, s.sidik, lapor_m()), "a SPBE PC got a BPT layout"
 	finally:
 		frappe.db.set_value("Plant Floor", pf, "bpt_nonaktif", 0)
 
@@ -2505,8 +2517,11 @@ def _uji_bersihkan(folder: str) -> str:
 	if os.path.isfile(jalur_baris):
 		with open(jalur_baris) as f:
 			nama = [b.strip() for b in f if re.fullmatch(r"PL-[0-9]{5,9}", b.strip())]
+	retest = 0
 	for n in nama:
 		user = frappe.db.get_value(DOCTYPE, n, "user")
+		if user and user.endswith("@pc-bpt.invalid"):
+			retest += _uji_hapus_retest(user)
 		if frappe.db.exists(DOCTYPE, n):
 			asal = frappe.flags.bpt_perangkat
 			frappe.flags.bpt_perangkat = True
@@ -2545,8 +2560,95 @@ def _uji_bersihkan(folder: str) -> str:
 		os.remove(jalur_baris)
 	_uji_bersih_batas()
 	return (
-		f"bersih: {len(nama)} PC dihapus, {len(spbe)} SPBE dihapus, konfig {'dipulihkan' if pulih else 'tidak diubah'}"
+		f"bersih: {len(nama)} PC dihapus, {retest} retest dihapus, {len(spbe)} SPBE dihapus, "
+		f"konfig {'dipulihkan' if pulih else 'tidak diubah'}"
 	)
+
+
+UJI_TABUNG = "UJI-"  # a test PC's cylinder codes (agen-lokasi's integration test): only these are ever deleted
+
+
+def _uji_hapus_retest(user: str) -> int:
+	"""The retests a test PC posted through `retest.kirim` (key `<user>:<id_mesin>`), their Files (the photos of
+	`kamera.unggah`) and the `UJI-` cylinders they made that no other retest references. Returns the retests deleted."""
+	awalan = user + ":"
+	baris = frappe.db.sql(
+		"select name, tabung from `tabRetest Tabung` where left(id_mesin, %s) = %s",
+		(len(awalan), awalan),
+		as_dict=True,
+	)
+	for b in baris:
+		for f in frappe.get_all(
+			"File", filters={"attached_to_doctype": "Retest Tabung", "attached_to_name": b.name}, pluck="name"
+		):
+			frappe.delete_doc("File", f, ignore_permissions=True, force=True)
+		frappe.delete_doc("Retest Tabung", b.name, ignore_permissions=True, force=True)
+	for t in {b.tabung for b in baris}:
+		if t and t.startswith(UJI_TABUNG) and not frappe.db.exists("Retest Tabung", {"tabung": t}):
+			frappe.delete_doc("Tabung LPG", t, ignore_permissions=True, force=True)
+	return len(baris)
+
+
+def _uji_retest(id_mesin: str) -> dict | None:
+	"""A test PC's retest as agen-lokasi's integration test checks it (read only): the retest whose key ends in
+	`:<id_mesin>` and belongs to a PC row of this run (`BARIS_UJI`), with its trail and the SHA-256 of each File on it.
+	bench --site cloud.localhost execute bpt.perangkat._uji_retest --args "['<id_mesin>']" """
+	from bpt.retest import POLA_UUID7
+
+	_uji_boleh()
+	folder = os.path.dirname(frappe.conf.get("bpt_ca_perangkat") or "")
+	jalur = os.path.join(folder, BARIS_UJI)
+	assert folder and os.path.isfile(jalur), "no test PC listed: run _uji_siapkan and _uji_tambah first"
+	assert isinstance(id_mesin, str) and POLA_UUID7.fullmatch(id_mesin), "id_mesin must be a UUIDv7"
+	with open(jalur) as f:
+		nama = [b.strip() for b in f if re.fullmatch(r"PL-[0-9]{5,9}", b.strip())]
+	user = frappe.get_all(DOCTYPE, filters={"name": ["in", nama or [""]]}, pluck="user")
+	kunci = [f"{u}:{id_mesin}" for u in user if u]
+	if not kunci:
+		return None
+	r = frappe.get_all(
+		"Retest Tabung",
+		filters={"id_mesin": ["in", kunci]},
+		fields=[
+			"name",
+			"plant_floor",
+			"tabung",
+			"kelas",
+			"berat_aktual",
+			"kamera_status",
+			"kamera_no_seri",
+			"kamera_produksi",
+			"kamera_cocok",
+			"foto_sidik",
+		],
+	)
+	if not r:
+		return None
+	r = r[0]
+	berkas = []
+	for f in frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": "Retest Tabung", "attached_to_name": r.name},
+		fields=["name", "file_name", "is_private"],
+		order_by="file_name",
+	):
+		isi = frappe.get_doc("File", f.name).get_content()
+		berkas.append(
+			{"file_name": f.file_name, "is_private": f.is_private, "sha256": hashlib.sha256(isi).hexdigest()}
+		)
+	jejak = frappe.get_all(
+		"Jejak Proses Tabung",
+		filters={"parent": r.name, "parenttype": "Retest Tabung"},
+		fields=["langkah", "asal", "hasil"],
+		order_by="langkah",
+	)
+	return {
+		**{k: r[k] for k in r if k != "foto_sidik"},
+		"bpt_kode": frappe.db.get_value("Plant Floor", r.plant_floor, "bpt_kode"),
+		"foto": json.loads(r.foto_sidik or "[]"),
+		"jejak": [dict(j) for j in jejak],
+		"berkas": berkas,
+	}
 
 
 def _harus_ditolak(fungsi, apa: str) -> None:

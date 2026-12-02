@@ -51,6 +51,7 @@
   "kamera_cocok",
   "col_kamera",
   "foto_kamera",
+  "foto_sidik",
   "sec_jejak",
   "jejak_proses",
   "sec_mesin",
@@ -370,6 +371,17 @@
    "read_only": 1
   },
   {
+   "description": "Foto yang diumumkan PC BPT: [{stasiun, sha256}] (kontrak-retest-v1); bpt.kamera.unggah mencocokkannya",
+   "fieldname": "foto_sidik",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Sidik Foto",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1,
+   "report_hide": 1
+  },
+  {
    "fieldname": "sec_jejak",
    "fieldtype": "Section Break",
    "label": "Jejak Proses"
@@ -397,7 +409,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-18 15:00:00.000000",
+ "modified": "2026-12-02 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Retest Tabung",

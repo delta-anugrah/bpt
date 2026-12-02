@@ -44,6 +44,13 @@ is still reported, meaning the cylinder needs to be updated). Design: `docs/supe
   scale input yet (2026-12-01: it only sends results out, over Modbus server, TCP and MQTT, and takes a trigger).
 - **B3.** Who typed a value: the tablet's station only, never a person's name (operators are counted, never named).
   Does Pertamina accept that? (jalur retest D5)
+- **B4.** Who supplies the values the retest contract requires that two cameras and a scale cannot give: `kelas`
+  (job class R1-R4), `kode` (the cylinder code), `kode_pabrikan`, `no_seri`, and `p1`/`p2` (pressure test, unless R2
+  or a leak afkir)? Until then the PC BPT builds the retest and holds it (alarm `sesi-tertahan`, agen-lokasi PR #11).
+  Options: the operator's tablet at the stations that know them (A6), a machine output (A7), or a contract change
+  (e.g. `kode` and `no_seri` from the camera's NRP). Suggestion: `no_seri` and `kode` from the camera's NRP once K2 says
+  the stamp is the serial; `kelas` and `kode_pabrikan` typed once at the first station's tablet; `p1`/`p2` from the
+  pressure test station (B1).
 
 ## P. Photos
 
@@ -68,6 +75,11 @@ The OCR runs on the PC BPT on the original frame, so the stored copy is for evid
 - **P4.** Internet down for days: how many days must the PC BPT hold? Suggestion: 7 days (about 40 GB at 2 cameras
   and WebP lossless: size the PC's disk for it).
 - **P5.** Who may see the photos? Suggestion: who may read that cylinder's retest.
+- **P6.** (Vicki) nexio-pro-vision serves its snapshot only as JPEG quality 85 (re-encoded from the saved file), and no
+  endpoint serves the original. So the agent's WebP lossless is lossless only against that JPEG. Suggestion (plan task
+  N1): `snapshot?lossless=true` answering `frame.png_base64` at full size from a project that saves PNG, plus a bearer
+  token and an image retention setting; the agent already asks for it and falls back to the JPEG (agen-lokasi PR #10).
+  Abel 2026-12-02: nexio-pro-vision is a shared repo, we change it ourselves (no need to wait for Vicki).
 
 ## S. SPBE
 

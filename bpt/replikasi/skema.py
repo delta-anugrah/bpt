@@ -117,7 +117,9 @@ REPLIKA = {
 		# shortcut: foto_kamera stays on the cloud (the copy would get a URL to a file it lacks) until photo
 		# replication (plan kamera-stasiun-12 task D) is built. kamera_yakin is nexio's own confidence: internal, never
 		# shown to Pertamina (Abel 2026-11-17, docs/superpowers/specs/2026-11-17-baca-manual-kamera-design.md)
-		"tidak": ("id_mesin", "foto_kamera", "kamera_yakin"),
+		# foto_sidik (the PC's announced photo hashes, kontrak-retest-v1) is the photo door's bookkeeping: the photos
+		# themselves stay on the cloud for now (plan C4)
+		"tidak": ("id_mesin", "foto_kamera", "kamera_yakin", "foto_sidik"),
 	},
 	# SPBE Gate data (Phase 4; contract kontrak-spbe-v1.md): the SPBE, then its data. `seq` is the PC's sync
 	# bookkeeping, not data: never sent
@@ -175,7 +177,8 @@ REPLIKA = {
 }
 ANAK = {
 	"Jejak Proses Tabung": {
-		"field": ("langkah", "stasiun", "waktu", "sumber", "hasil", "status", "bukti"),
+		# asal and alasan_manual (jalur retest spec 9): who gave a station's values, sent to the copy
+		"field": ("langkah", "stasiun", "waktu", "sumber", "hasil", "status", "bukti", "asal", "alasan_manual"),
 		"tidak": (),
 	},
 	"Langkah Kunjungan": {

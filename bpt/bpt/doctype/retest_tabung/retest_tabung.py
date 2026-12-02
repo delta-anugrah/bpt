@@ -27,9 +27,15 @@ class RetestTabung(Document):
 		self.jumlah_plat = rbs.jumlah_plat(g) if g else None
 		self.berat_akhir = rbs.berat_akhir(g) / 1000 if g and not alasan else None
 		self.jalur_pas = rbs.jalur(g, self.p1, self.p2)
-		# the station 12 camera's read is never the identity: it only says whether it matches the registered serial
-		seri = frappe.db.get_value("Tabung LPG", self.tabung, "no_seri") if self.kamera_no_seri else None
-		self.kamera_cocok = int(bool(seri) and _angka(self.kamera_no_seri) == _angka(seri))
+		# the station 12 camera's read is never the identity: it only says whether it matches the registered serial.
+		# A PC BPT's retest carries its own (its last camera matched the session, retest._tulis sets the flag); a later
+		# save keeps the stored value unless the read itself changed (the second reader settling it)
+		tetap = (self.flags.bpt_mesin and self.flags.bpt_kamera_cocok) or (
+			not self.is_new() and not self.has_value_changed("kamera_no_seri")
+		)
+		if not tetap:
+			seri = frappe.db.get_value("Tabung LPG", self.tabung, "no_seri") if self.kamera_no_seri else None
+			self.kamera_cocok = int(bool(seri) and _angka(self.kamera_no_seri) == _angka(seri))
 
 	def after_insert(self):
 		# a locking read: a plain one sees this transaction's snapshot, so two retests of one cylinder committed
