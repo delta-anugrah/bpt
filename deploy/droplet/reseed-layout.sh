@@ -50,13 +50,13 @@ if [ "${PAKSA:-0}" != 1 ] && [ "$((10#$JAM))" -ge 20 ]; then
 fi
 
 log "mulai: $SITE, $DAYS hari"
-# On every exit, failures included. Not `start`: it refuses once the one-shot configurator was removed (README: rm -f
-# configurator after every up), which left them Exited for 8 hours on the droplet (2026-11-18). --no-deps creates no
-# configurator; one left over is removed all the same, since sawit's monitor alerts on any Exited container.
+# On every exit, failures included. Not `start`: it refuses once the one-shot configurator was removed (smagri's README:
+# rm -f configurator after every up), which left them Exited for 8 hours on the droplet (2026-11-18). --no-deps creates
+# no configurator. It is removed only where sawit's monitor alerts on any Exited container (smagri, /opt/monitor).
 nyalakan() {
 	local kode=$? jalan
 	dc up -d --no-deps scheduler queue >/dev/null 2>&1 || true
-	dc rm -f configurator >/dev/null 2>&1 || true
+	[ ! -d /opt/monitor ] || dc rm -f configurator >/dev/null 2>&1 || true
 	jalan="$(dc ps --status running --services 2>/dev/null || true)"
 	if grep -qx scheduler <<<"$jalan" && grep -qx queue <<<"$jalan"; then
 		log "scheduler dan queue berjalan lagi"

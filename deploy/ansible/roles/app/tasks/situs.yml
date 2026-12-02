@@ -76,13 +76,14 @@
     group: "{{ bpt_user }}"
     mode: "0640"
 
-# gunicorn keeps the old assets (deploy/droplet/README.md); `up -d` brings queue and scheduler back after an upgrade
+# gunicorn keeps the old assets (deploy/droplet/README.md); `up -d` brings queue and scheduler back after an upgrade.
+# frontend last: its nginx resolves backend and websocket once at start, and a restart may give them new addresses
 - name: Restart the web processes after a migrate, queue and scheduler back
   ansible.builtin.shell: |
     set -eu
     docker compose up -d
-    docker compose rm -f configurator
     docker compose restart backend queue scheduler websocket
+    docker compose restart frontend
   args:
     chdir: "{{ bpt_dir }}"
   when: app_dimigrasi_ini != bpt_image
