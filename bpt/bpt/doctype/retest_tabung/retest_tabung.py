@@ -30,8 +30,10 @@ class RetestTabung(Document):
 		# the station 12 camera's read is never the identity: it only says whether it matches the registered serial.
 		# A PC BPT's retest carries its own (its last camera matched the session, retest._tulis sets the flag); a later
 		# save keeps the stored value unless the read itself changed (the second reader settling it)
-		tetap = (self.flags.bpt_mesin and self.flags.bpt_kamera_cocok) or (
-			not self.is_new() and not self.has_value_changed("kamera_no_seri")
+		tetap = (
+			(self.flags.bpt_mesin and self.flags.bpt_kamera_cocok)
+			or (not self.is_new() and not self.has_value_changed("kamera_no_seri"))
+			or (not self.is_new() and self.flags.bpt_cocok_tetap)  # kamera._pasang on a PC BPT's retest
 		)
 		if not tetap:
 			seri = frappe.db.get_value("Tabung LPG", self.tabung, "no_seri") if self.kamera_no_seri else None

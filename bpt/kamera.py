@@ -11,6 +11,7 @@ retest announced (`foto: [{stasiun, sha256}]` through `retest.kirim`), checked a
 
 import base64
 import binascii
+import contextlib
 import hashlib
 import hmac
 import io
@@ -190,6 +191,9 @@ def _pasang(nama: str, status, no_seri, produksi, yakin, berkas: dict | None, ur
 	"""Write the camera's read on retest `nama`; `berkas` ({"content": jpeg}) becomes a private File attached to this
 	retest so peran's scope covers it; `url` is a photo already attached to it (`pinjam_foto`)."""
 	doc = frappe.get_doc("Retest Tabung", nama)
+	# a PC BPT's retest (it announced photos) keeps its own kamera_cocok, the last camera's session match, while the
+	# second reader holds and settles the read; RetestTabung.validate would re-derive it from the serial
+	doc.flags.bpt_cocok_tetap = bool(doc.foto_sidik)
 	doc.kamera_status, doc.kamera_no_seri, doc.kamera_produksi, doc.kamera_yakin = (
 		status,
 		no_seri,
@@ -460,21 +464,65 @@ def _unggah(id_mesin, stasiun):
 	)
 	if ada:
 		return jawab("sudah", nama=nama)
-	frappe.get_doc(
+	tata = retest.tata_pc(jaga.plant_floor)
+	f = frappe.get_doc(
 		{
 			"doctype": "File",
 			# a random tail: never a guessable URL (the SPK pattern)
 			"file_name": f"{awalan}{secrets.token_hex(6)}.webp",
 			"attached_to_doctype": "Retest Tabung",
 			"attached_to_name": nama,
+			# the first station's photo is the camera read's, `foto_kamera` (`_foto_baca`); named here, or Frappe's
+			# attach handling adds a second File row for that field when the retest is saved
+			"attached_to_field": "foto_kamera" if tata and no == tata[0]["stasiun"] else None,
 			"is_private": 1,  # Frappe serves it only to who may read the retest (peran's scope, kondisi_file)
 			"content": isi,
 		}
 	).insert(ignore_permissions=True)
+	ditahan = _foto_baca(nama, f, jaga) if f.attached_to_field else None
 	frappe.db.commit()
 	frappe.cache.incrby(kunci, 1)
 	frappe.cache.expire(kunci, DETIK_HARIAN)
-	return jawab("baru", nama=nama)
+	if ditahan is not None:
+		utils.publish(jaga.plant_floor)
+	return jawab("baru", nama=nama, **({"ditahan": 1} if ditahan else {}))
+
+
+def _foto_baca(nama: str, f, jaga: frappe._dict) -> bool | None:
+	"""The first station's photo carries the camera read (jalur retest spec 4.4): it becomes the retest's
+	`foto_kamera` (BPT Live's camera card, the second reader's panorama), and a doubtful read is held for the second
+	reader (`baca_manual.ragu`), as `terima` holds one: camera fields blank, a Baca Kamera row, job `baca` after the
+	commit. The hold starts when the photo arrives, so its deadline counts from then. `f` is that photo's new File
+	(`_unggah` calls this only for the first station's). True held, False not, None for a retest that already has a
+	`foto_kamera`. A failure keeps the photo and the read as sent (audit line, class name only): refusing the upload
+	would make the PC resend it forever."""
+	from bpt import baca_manual
+
+	url = f.file_url
+	frappe.db.savepoint("bpt_foto_baca")
+	try:
+		d = frappe.db.get_value(
+			"Retest Tabung",
+			nama,
+			["kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_yakin", "foto_kamera"],
+			as_dict=True,
+		)
+		if d.foto_kamera:
+			return None
+		baca = (d.kamera_status, d.kamera_no_seri, d.kamera_produksi, d.kamera_yakin)
+		tahan = baca_manual.aktif() and baca_manual.ragu(*baca)
+		if tahan:
+			_pasang(nama, None, None, None, d.kamera_yakin, None, url=url)
+			baca_manual.masuk(nama, jaga.plant_floor, *baca)
+		else:
+			_pasang(nama, *baca, None, url=url)
+		return tahan
+	except Exception as e:
+		frappe.db.rollback(save_point="bpt_foto_baca")
+		retest.audit(
+			hasil="unggah:galat-baca", sebab=type(e).__name__, id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor
+		)
+		return None
 
 
 def _check():
@@ -613,6 +661,9 @@ def _uji_unggah(pf: str, dibuat: list) -> None:
 			{"stasiun": 2, "sha256": sha(lossy)},
 			{"stasiun": 3, "sha256": sha(raksasa)},
 		],
+		# a doubtful first-camera read (low confidence, an 11-digit NRP) and the PC's own session match
+		kamera_status="NG", kamera_no_seri="106-002-17031", kamera_produksi="PROD 10-2017", kamera_yakin=40.0,
+		kamera_cocok=1,
 	)
 	for j in r["jejak"]:
 		j["asal"] = "mesin"
@@ -620,6 +671,7 @@ def _uji_unggah(pf: str, dibuat: list) -> None:
 	h = retest.proses(jaga, [r])[0]
 	assert h["hasil"] == "baru", h
 	nama = h["nama"]
+	assert retest.tata_pc(pf)[0]["stasiun"] == 1, "the sample BPT's first station must be 1"
 
 	def kirim(id_mesin, stasiun, berkas=None):
 		"""One unggah as the PC: a multipart request carrying `berkas` parts (name -> bytes)."""
@@ -642,12 +694,19 @@ def _uji_unggah(pf: str, dibuat: list) -> None:
 	def kode(j):
 		return j.get("alasan") or j["hasil"]
 
-	def berkas_retest():
+	def berkas_retest_dari(n):
 		return frappe.get_all(
-			"File", filters={"attached_to_doctype": "Retest Tabung", "attached_to_name": nama}, pluck="file_url"
+			"File", filters={"attached_to_doctype": "Retest Tabung", "attached_to_name": n}, pluck="file_url"
 		)
 
-	with konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=gerbang), perangkat._sidik_uji(sidik):
+	def berkas_retest():
+		return berkas_retest_dari(nama)
+
+	with (
+		konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=gerbang),
+		perangkat._sidik_uji(sidik),
+		_baca_kedua_uji(),
+	):
 		# baru: a private File on the retest whose bytes are the sent bytes (never re-encoded)
 		j = kirim(r["id_mesin"], "1", {"berkas": asli})
 		assert kode(j) == "baru" and j["versi"] == 1 and len(j["id"]) == 16, j
@@ -657,6 +716,7 @@ def _uji_unggah(pf: str, dibuat: list) -> None:
 		with open(frappe.get_site_path("private", "files", urls[0].rsplit("/", 1)[-1]), "rb") as f:
 			assert f.read() == asli, "the stored photo is not the sent bytes"
 		assert frappe.db.get_value("File", {"file_url": urls[0]}, "is_private") == 1
+		_uji_tahan(nama, urls[0], asli)
 		# idempotent per (retest, station)
 		assert kode(kirim(r["id_mesin"], "1", {"berkas": asli})) == "sudah"
 		assert berkas_retest() == urls, "a resend added a File"
@@ -721,6 +781,29 @@ def _uji_unggah(pf: str, dibuat: list) -> None:
 		with konfig_uji(bpt_mode="tunggal"):
 			e = perangkat._harus(lambda: kirim(r["id_mesin"], "1", {"berkas": asli}), frappe.PermissionError, "Ditolak.")
 		assert perangkat._sebab(e) == "tolak:kamera:mode", perangkat._sebab(e)
+		# a confident read is not held: the first station's photo only becomes foto_kamera; another station's never does
+		satu, dua = webp(), webp()
+		r2 = retest._retest_uji(
+			pf, str(uuid.uuid7()), f"CEKU{secrets.token_hex(3).upper()}",
+			datetime.now(tiruan.ZONA).isoformat(),
+			foto=[{"stasiun": 1, "sha256": sha(satu)}, {"stasiun": 2, "sha256": sha(dua)}],
+			kamera_status="OK", kamera_no_seri="106-002-170315", kamera_produksi="PROD 10-2017", kamera_yakin=99.0,
+			kamera_cocok=1,
+		)
+		for j in r2["jejak"]:
+			j["asal"] = "mesin"
+		nama2 = retest.proses(jaga, [r2])[0]["nama"]
+		ambil = lambda: frappe.db.get_value(  # noqa: E731
+			"Retest Tabung", nama2, ["kamera_status", "kamera_no_seri", "kamera_cocok", "foto_kamera"], as_dict=True
+		)
+		assert kode(kirim(r2["id_mesin"], "2", {"berkas": dua})) == "baru"
+		assert not ambil().foto_kamera, "a photo of another station became foto_kamera"
+		assert kode(kirim(r2["id_mesin"], "1", {"berkas": satu})) == "baru"
+		dibuat.extend(f for f in berkas_retest_dari(nama2) if f not in dibuat)
+		d = ambil()
+		assert d.foto_kamera and d.foto_kamera.startswith(f"/private/files/foto-{nama2}-st01-"), d
+		assert (d.kamera_status, d.kamera_no_seri, d.kamera_cocok) == ("OK", "106-002-170315", 1), d
+		assert not frappe.db.exists("Baca Kamera", {"retest": nama2}), "a confident read was held"
 	# the photo is scoped like the retest (kondisi_file): another BPT's operator lists none
 	lain_op = frappe.db.get_value(
 		"User Permission", {"allow": "Plant Floor", "for_value": ["!=", pf], "user": ["like", "operator%"]}, "user"
@@ -731,3 +814,54 @@ def _uji_unggah(pf: str, dibuat: list) -> None:
 			assert not frappe.get_list("File", filters={"file_url": urls[0]}, pluck="name"), "another BPT lists the photo"
 		finally:
 			frappe.set_user("Administrator")
+
+
+@contextlib.contextmanager
+def _baca_kedua_uji():
+	"""For checks: the second reader switched on (`aktif`, `terpasang`) without Telegram keys, put back after."""
+	from bpt import baca_manual
+
+	asli = baca_manual.aktif, baca_manual.terpasang
+	baca_manual.aktif = baca_manual.terpasang = lambda: True
+	try:
+		yield
+	finally:
+		baca_manual.aktif, baca_manual.terpasang = asli
+
+
+def _uji_tahan(nama: str, url: str, isi: bytes) -> None:
+	"""For `_uji_unggah`: the PC's doubtful read on `nama`, held when its first station's photo `url` arrived; the
+	panorama page shows the WebP; settling it writes the read and keeps the PC's kamera_cocok. Inside the rollback."""
+	from PIL import Image
+
+	from bpt import baca_manual
+
+	ambil = lambda: frappe.db.get_value(  # noqa: E731
+		"Retest Tabung", nama, ["kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_cocok", "foto_kamera"],
+		as_dict=True,
+	)
+	d = ambil()
+	assert d.foto_kamera == url, ("the first station's photo is not foto_kamera", d.foto_kamera, url)
+	assert not d.kamera_status and not d.kamera_no_seri and not d.kamera_produksi, ("a doubtful read was not held", d)
+	assert d.kamera_cocok == 1, "holding the read re-derived the PC's kamera_cocok"
+	row = frappe.db.get_value(
+		"Baca Kamera", {"retest": nama}, ["name", "status", "jenis", "ai_status", "ai_no_seri", "ai_yakin"], as_dict=True
+	)
+	assert row and (row.status, row.jenis, row.ai_status, row.ai_no_seri, row.ai_yakin) == (
+		"Menunggu", "Ragu", "NG", "106-002-17031", 40.0
+	), row
+	assert baca_manual._foto(nama) == isi, "the second reader does not read the stored photo"
+	assert Image.open(io.BytesIO(baca_manual.tumpuk(isi))).format == "JPEG"
+	t = secrets.token_urlsafe(32)
+	baca_manual._ubah(
+		row.name,
+		token_hash=baca_manual._hash(t),
+		token_habis=frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=1),
+	)
+	kode, html = baca_manual.halaman(t)
+	assert kode == 200 and "data:image/webp;base64," in html, "the panorama page must show the WebP as WebP"
+	assert baca_manual.selesai(row.name, "Dibaca Tim", "OK", "106-002-170315", "PROD 10-2017")
+	d = ambil()
+	assert (d.kamera_status, d.kamera_no_seri, d.kamera_produksi, d.kamera_cocok) == (
+		"OK", "106-002-170315", "PROD 10-2017", 1
+	), ("settling must write the read and keep the PC's kamera_cocok", d)
