@@ -50,6 +50,7 @@ tools tools bash -c 'bench --site "$SITE" clear-cache'
 
 docker compose up -d >/dev/null 2>&1
 sleep 30
-docker compose rm -f configurator >/dev/null 2>&1
+# only where sawit's monitor alerts on an Exited container (smagri); elsewhere `docker compose start` needs it
+[ ! -d /opt/monitor ] || docker compose rm -f configurator >/dev/null 2>&1
 log "ping: $(curl -s --max-time 15 -H 'Host: demo-bpt.smagri.id' http://127.0.0.1:8090/api/method/ping)"
 log "done"

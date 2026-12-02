@@ -49,13 +49,13 @@ harap() { # harap <check> <status> [json|html]
 
 # stack
 # deploy is not in the docker group (role dasar): docker through sudo
-ps=$(sudo_ "docker compose --project-directory /opt/bpt ps -a --format '{{.Service}} {{.State}}'")
+ps=$(sudo_ "docker compose --project-directory /opt/bpt ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}'")
 harus=$(sudo_ "docker compose --project-directory /opt/bpt config --services" | grep -vx configurator | sort | paste -sd, -)
 jalan_=$(awk '$2 == "running" {print $1}' <<<"$ps" | sort | paste -sd, -)
 [ -n "$harus" ] && [ "$harus" = "$jalan_" ]
 cek "semua layanan jalan ($jalan_)" $?
-! grep -q '^configurator ' <<<"$ps"
-cek "configurator sudah dihapus" $?
+grep -q '^configurator exited 0$' <<<"$ps"
+cek "configurator selesai (exit 0), tidak dihapus" $?
 
 # main vhost (with Desk's client certificate when given: Cloudflare's, on a real server)
 minta "$SITUS" "${DK[@]}" "https://$SITUS/login"
