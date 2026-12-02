@@ -6,7 +6,7 @@
 # Usage: deploy/ansible/uji/vm.sh naik     create the VM (or start it) and write $UJI_DIR
 #        deploy/ansible/uji/vm.sh turun    delete the VM and $UJI_DIR
 #        deploy/ansible/uji/vm.sh ip       print the VM's IPv4
-# Env: UJI_DIR, UJI_IMAGE (a local arm64 image, default bpt:local: the published image is amd64-only, this Mac's VM
+# Env: UJI_DIR, UJI_CPU and UJI_RAM (default 2 and 4G, the cloud droplet), UJI_IMAGE (a local arm64 image, default bpt:local: the published image is amd64-only, this Mac's VM
 # is arm64). Only the VM named bpt-infra-uji is ever touched.
 set -euo pipefail
 umask 077
@@ -15,6 +15,8 @@ export LC_ALL=C
 VM=bpt-infra-uji
 UJI_DIR=${UJI_DIR:-$HOME/.cache/bpt-infra-uji}
 UJI_IMAGE=${UJI_IMAGE:-bpt:local}
+# the cloud droplet's size by default; the 2 GB demo test: UJI_CPU=1 UJI_RAM=2G
+UJI_CPU=${UJI_CPU:-2} UJI_RAM=${UJI_RAM:-4G}
 REPO=$(cd "$(dirname "$0")/../../.." && pwd -P)
 
 ip() { multipass info "$VM" --format csv | awk -F, 'NR==2 {print $3}'; }
@@ -24,8 +26,8 @@ naik() {
 	[ -f "$UJI_DIR/kunci" ] || ssh-keygen -q -t ed25519 -N "" -C bpt-infra-uji -f "$UJI_DIR/kunci"
 	if ! multipass info "$VM" >/dev/null 2>&1; then
 		printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat "$UJI_DIR/kunci.pub")" >"$UJI_DIR/cloud-init.yml"
-		echo "Membuat VM $VM (Ubuntu 24.04, 2 CPU, 4 GB, 40 GB: sama dengan droplet cloud)."
-		multipass launch 24.04 --name "$VM" --cpus 2 --memory 4G --disk 40G --cloud-init "$UJI_DIR/cloud-init.yml"
+		echo "Membuat VM $VM (Ubuntu 24.04, $UJI_CPU CPU, $UJI_RAM, 40 GB)."
+		multipass launch 24.04 --name "$VM" --cpus "$UJI_CPU" --memory "$UJI_RAM" --disk 40G --cloud-init "$UJI_DIR/cloud-init.yml"
 	else
 		multipass start "$VM"
 	fi

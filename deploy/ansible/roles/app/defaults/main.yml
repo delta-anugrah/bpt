@@ -8,6 +8,9 @@ app_image_arsip: ""
 # Desk (Cloudflare proxied) and the Pintu Device host (DNS only, mTLS ends at this nginx)
 bpt_situs: ""
 bpt_perangkat_host: ""
+# Extra compose .env lines for the server's size, e.g. {BPT_MEM_MARIADB: 400m} (keys in deploy/droplet/docker-compose.yml);
+# a key removed here stays in .env until removed by hand
+app_env: {}
 # The setup wizard's company
 app_company: ""
 app_abbr: ""

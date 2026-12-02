@@ -13,7 +13,7 @@ like this: `deploy/ansible/README.md`. The plan:
 | `nginx_bpt.py` | The `smagri.conf` editor `nginx-bpt.sh` calls: replaces only bpt's blocks and proves sawit's bytes are unchanged (`python3 nginx_bpt.py periksa`). |
 | `uji/` | Local test only: the `smagri.conf` fixture and `nginx_docker.sh`, the `nginx -t` stand-in for `nginx-bpt.sh`'s dry run. |
 | `nginx-demo-bpt.sh` | The first demo-bpt block (2026-10-22). Run it once on a first install only, before certbot (Install, HTTPS: `nginx-bpt.sh pasang` refuses without the Let's Encrypt certificate it creates); after certbot every change is `nginx-bpt.sh pasang` (or its other subcommands). |
-| `seed_panjang.py` | seed_demo's steps for many days (30): seed_demo commits per site too, but one BPT's 30 days alone pass Frappe's 200,000-write guard, so this raises it; called by `refresh-demo.sh`. |
+| `seed_panjang.py` | seed_demo's steps for many days (30): seed_demo commits per site too, but one BPT's 30 days alone pass Frappe's 200,000-write guard, so this raises it; called by `refresh-demo.sh` and `reseed-layout.sh`. An optional second argument sets the retests a day of a full-size BPT (default 1450); both scripts pass `PER_HARI` from the environment (a 2 GB droplet: `PER_HARI=500`, Demo on 2 GB below). |
 | `refresh-demo.sh`, `akun_demo.py`, `atur-sandi.sh` | Fresh sample data and demo logins for the demo day, and chosen passwords for those logins (below). |
 | `reseed-layout.sh`, `hapus_contoh.py` | Sample data moved onto new station layouts, keeping accounts, Alokasi and SPK (Move sample data to new layouts, below); also `make reseed` on a laptop. |
 | `.env.example` | The shape of `/home/deploy/bpt/.env` (chmod 600, created on the droplet, never in git). |
@@ -83,7 +83,8 @@ response's `X-Accel-Buffering: no`).
 (as `deploy`, in `~/bpt`) removes bpt's web containers, restores the base backup in `dasar/` and migrates it to the image's version, seeds 30 days (falls back
 to 7 if that fails), recreates the demo logins (`akun_demo.py`: `pertamina@`, `mor3@` and `operator@example.test`,
 passwords in `akun-demo.txt`, chmod 600, with Administrator's: one already in that file is kept, a missing one is
-random) and brings bpt back up. 30 days (≈310,000 retests, with eight BPTs; Ciayu adds ~12 %, Abel's 25 small ones and Ujung Berung more) took 85 min, 7 days about 20 min. A RAM guard stops the seed
+random) and brings bpt back up. 30 days (≈310,000 retests, with eight BPTs; Ciayu adds ~12 %, Abel's 25 small ones and Ujung Berung more) took 85 min, 7 days about 20 min. A 2 GB droplet runs `PER_HARI=500 ./refresh-demo.sh 30` (Demo on 2 GB, below);
+the same variable works for `reseed-layout.sh` and `make reseed`. A RAM guard stops the seed
 below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at 04:30:
 `nohup setsid bash -c 'sleep $(( $(date -d "tomorrow 04:30" +%s) - $(date +%s) )); ./refresh-demo.sh 30 > refresh.log 2>&1' &`.
 Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted. Chosen passwords instead of
@@ -100,8 +101,8 @@ by 17:00, or at 01:00 the night before (unattended, as above with `01:00`).
 
 `_seed_situs` skips a BPT that already has retests, so after a release that adds entries to `SITUS`, run only the
 seed (no restore, no container stopped; copy the new `seed_panjang.py` first):
-`docker compose run --rm -T -v "$PWD:/out" tools bash -c 'cd sites && ../env/bin/python /out/seed_panjang.py 30'`,
-then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`. The 24 BPTs of v0.0.19 (`bagian`
+`docker compose run --rm -T -v "$PWD:/out" tools bash -c 'cd sites && ../env/bin/python /out/seed_panjang.py 30'` (add `500` after `30` on a 2 GB droplet: the
+retests a day of a full-size BPT, default 1450), then `docker compose run --rm tools bash -c 'bench --site "$SITE" clear-cache'`. The 24 BPTs of v0.0.19 (`bagian`
 0.20-0.30) take about an hour. Watch `free -m` meanwhile (the refresh's RAM guard is not around it).
 
 ### Move sample data to new layouts (accounts, Alokasi and SPK stay)
@@ -221,6 +222,28 @@ PC BPT (patches `retest_demo`, `peran_pc_bpt`, `jenis_pc_bpt`), and the site con
 replikasi and (when installed) perangkat nginx blocks together (`nginx-bpt.sh`, below): an old block only empties the
 old `X-BPT-Gerbang-Mesin` header.
 
+## Demo on 2 GB (VM test 2026-12-02)
+
+A 1 vCPU / 2 GB droplet ($12) carries the demo, tested in a Multipass VM of that size built with `deploy/ansible`:
+`BPT_MEM_MARIADB=400m`, `BPT_MEM_QUEUE=300m`, `BPT_MEM_BACKEND=450m` (350m was full: backend peaked at 349 MB), a 2 GB
+swapfile, and 30 days of sample data at `PER_HARI=500` (about a third of 1450).
+
+- The seed of 34 BPTs took 29 minutes. The database ended at 1.3 GB, the RAM still free never went below 806 MB, and
+  swap was not used.
+- Load: Retest Demo on one BPT (20 a minute) plus 3 Pertamina users looping through Desk, the map, a twin, Dasbor
+  Proses and Rekap Harian.
+  - Result: 30,720 requests, no 5xx, no OOM kill.
+  - Response times averaged 0.04-0.16 s. The RAM still free never went below 661 MB, and swap peaked at 25 MB.
+  - The first calls after a restart took up to 35 s, but only because 3 users and Retest Demo hit the cold server at
+    once on the single vCPU. One user alone after a full reboot (containers down, OS page cache dropped): Desk 2.9 s,
+    Dasbor Proses 1.1 s, Status Stasiun 1.9 s, the rest under 0.3 s. No warm-up is needed.
+- Retest Demo with Semua BPT contoh (34 BPTs) plus the same 3 users for 10 minutes:
+  - 24,275 requests, no 5xx, no OOM kill; averages 0.03-0.11 s, slowest 2.1 s.
+  - 1,746 retests, about 175 a minute rather than 204: the single vCPU falls slightly behind.
+  - The RAM still free never went below 733 MB; swap peaked at 339 MB.
+- After `docker compose stop`, start the stack again with `docker compose up -d`. `docker compose start` left backend
+  and frontend down in the VM.
+
 ## Server size (100 users at once)
 
 The compose file's sizes fit the shared droplet: one gunicorn worker (one Python process, so one core however many
@@ -235,6 +258,9 @@ BPT_INNODB_BUFFER=1G       # Jejak Proses Tabung alone is ~600 MB at 150k retest
 BPT_MEM_MARIADB=1600m      # buffer pool plus ~500 MB
 BPT_MEM_QUEUE=500m         # the default; Uji Model's job was killed out of memory at 140m (2026-11-20)
 ```
+
+On a server built with `deploy/ansible/`, put the same keys in `app_env` in `vars.yml` (`deploy/ansible/README.md`)
+instead of editing `.env` by hand.
 
 Then `docker compose up -d` (recreates backend and mariadb). Unset, every value stays as above. Load test 2026-11-19
 (`tools/uji_beban.mjs`, 100 users, local stack, 146k retests; `.claude/rules/tools.md`; never run it against this

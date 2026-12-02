@@ -14,6 +14,7 @@
 #   HAPUS_CONTOH       required, equal to SITE: the confirmation (hapus_contoh.py checks it again)
 #   PAKSA=1            start from 20:00 anyway (JAM fakes the hour for a test)
 #   TANPA_HAPUS=1      skip the wipe: continue after a failed seed (seeded BPTs are skipped, the rest seeded)
+#   PER_HARI           retests a day for a full-size sample BPT, passed to seed_panjang.py; default 1450 (a 2 GB droplet: 500)
 #   BPT_COMPOSE_ARGS   extra `docker compose` arguments (project, files), split on spaces; default none
 #   ENV_FILE           the compose .env holding SITE; default .env beside this script
 #   PORT               the frontend's port on 127.0.0.1 for the final ping; default 8090
@@ -85,7 +86,7 @@ dc restart mariadb >/dev/null || gagal "MariaDB gagal dimulai ulang"
 dc up -d --no-deps --wait mariadb >/dev/null || gagal "MariaDB tidak sehat setelah dimulai ulang"
 
 log "isi data contoh $DAYS hari (seed_panjang.py)"
-tools --name bpt-seed tools bash -c "cd sites && ../env/bin/python /out/seed_panjang.py $DAYS" &
+tools --name bpt-seed tools bash -c "cd sites && ../env/bin/python /out/seed_panjang.py $DAYS ${PER_HARI:-1450}" &
 pid=$!
 if command -v free >/dev/null; then
 	# the droplet shares its RAM with other stacks: stop the seed before the kernel kills something else
