@@ -78,7 +78,7 @@ while the old image still serves: a backup (`bpt-cadangan`), maintenance mode on
 enqueues nothing), queue and scheduler stopped. Then the new image starts without them, `migrate` runs once per image
 in the `tools` container (1400 MB; it remembers the last in `/opt/bpt/.dimigrasi`), maintenance mode goes off, queue
 and scheduler start, and the web processes restart (gunicorn otherwise keeps serving deleted assets,
-`deploy/droplet/README.md`). The newest 3 images stay, older ones are removed.
+`deploy/droplet/README.md`), frontend last: its nginx looks up backend and websocket once, at its start. The newest 3 images stay, older ones are removed.
 
 A failed migrate stops the play with the site still in maintenance mode, so nobody writes to a half-migrated
 database. Rollback: the previous tag in the inventory, restore the backup just taken (Restore, below; `sudo bpt-restic

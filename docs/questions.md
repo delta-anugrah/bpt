@@ -11,11 +11,11 @@ S SPBE, C bptauto cloud.
 
 ```text
 Mas, beberapa pertanyaan buat PC BPT dan SPBE:
-1. Di BPT, stasiun antara stasiun 1 dan stasiun akhir, mana yang ada mesinnya dan perlu datanya per tabung
-   (leak test, uji tekan, timbangan)? Sisanya cukup diketik operator di tablet atau tidak dicatat?
-2. Timbangan PERTA PAS di BPT ada di stasiun berapa, dan keluarannya apa (USB, RS232, Modbus)? Begitu juga timbangan
-   di SPBE: ada berapa, di mana, dan keluarannya apa?
-3. Foto bukti tabung disimpan berapa lama? Ukuran aslinya 1 sampai 3 MB per foto, jadi ini yang paling menentukan biaya.
+1. Stempel NRP di tabung (contoh NP-P-106-002-170) isinya apa aja? Kode pabrikan + no seri? Tahun pembuatan dari PROD DATE?
+2. Mesin di BPT: uji tekan (angka P1/P2 pemuaian, satuannya apa) dan timbangan PERTA PAS (di stasiun berapa) keluarannya
+   lewat apa (USB, RS232, Modbus) atau cuma di layar? Timbangan di SPBE juga: ada berapa, di mana, keluarannya apa?
+3. Kelas R1-R4 ditentuin operator di stasiun Seleksi kan?
+4. Foto bukti tabung disimpan berapa lama? Ukuran aslinya 1 sampai 3 MB per foto, jadi ini yang paling menentukan biaya.
 ```
 
 ## K. Camera and cylinder identity
@@ -29,6 +29,8 @@ is still reported, meaning the cylinder needs to be updated). Design: `docs/supe
   stations in between: B1.
 - **K2.** Is the NRP format on the stamp (example `NP-P-106-002-170`) the same as the serial number recorded at
   station 2, or different? Suggestion: the camera's NRP is stored in its own column "No. Seri (Kamera)" and compared.
+  Since B4 (2026-12-02): does the NRP hold `kode_pabrikan` and `no_seri`, and is PROD DATE `tahun_pembuatan`? If so, the
+  camera fills all three and nobody types them.
 - **K3.** What does "needs to be updated" mean when NG: re-stamp, change the identity, or the cylinder is held or
   rejected (afkir)? Suggestion: the system only flags and reports, the decision stays with the operator.
 - **K4.** Is the webcam used in the field the same as in the demo (EMEET)? Is the cylinder rotated automatically or by
@@ -50,7 +52,9 @@ is still reported, meaning the cylinder needs to be updated). Design: `docs/supe
   Options: the operator's tablet at the stations that know them (A6), a machine output (A7), or a contract change
   (e.g. `kode` and `no_seri` from the camera's NRP). Suggestion: `no_seri` and `kode` from the camera's NRP once K2 says
   the stamp is the serial; `kelas` and `kode_pabrikan` typed once at the first station's tablet; `p1`/`p2` from the
-  pressure test station (B1).
+  pressure test station (B1). `p1`/`p2` are the expansion readings (total, then permanent) at the fixed test pressure,
+  not a pressure (`rbs.BATAS_PENGEMBANGAN`); their unit is asked in the Samuel message. `kelas` is the job class
+  (Panduan Tabel 4.2 #18) chosen at Seleksi: asked there too.
 
 ## P. Photos
 
@@ -79,7 +83,9 @@ The OCR runs on the PC BPT on the original frame, so the stored copy is for evid
   endpoint serves the original. So the agent's WebP lossless is lossless only against that JPEG. Suggestion (plan task
   N1): `snapshot?lossless=true` answering `frame.png_base64` at full size from a project that saves PNG, plus a bearer
   token and an image retention setting; the agent already asks for it and falls back to the JPEG (agen-lokasi PR #10).
-  Abel 2026-12-02: nexio-pro-vision is a shared repo, we change it ourselves (no need to wait for Vicki).
+  Abel 2026-12-02: nexio-pro-vision is a shared repo, we change it ourselves (no need to wait for Vicki). Built:
+  nexio-pro-vision PR #17 (`lossless=true` answers the kept PNG byte for byte; the project must save PNG). The token
+  is left out: nexio's reads are open to its own UI anyway (nexio `QUESTIONS.md` Q1).
 
 ## S. SPBE
 

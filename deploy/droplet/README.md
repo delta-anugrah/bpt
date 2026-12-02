@@ -24,7 +24,7 @@ pulls it with its GHCR login, account `supportusahaai` (AutoERP's deploys depend
 That account needs read access to the `delta-anugrah/bpt` repo, or the pull is denied.
 
 ⚠️ Sawit's monitor (`/opt/monitor/resource-check.sh`) alerts Discord on any Exited container except
-`autoerp-configurator`. `configurator` runs once and exits 0, so after every `docker compose up -d` or `restart`:
+`autoerp-configurator`. `configurator` runs once and exits 0, so on smagri, after every `docker compose up -d` or `restart`:
 `docker compose rm -f configurator`.
 
 ## Install (as `deploy`, in `/home/deploy/bpt`)
@@ -129,7 +129,8 @@ HAPUS_CONTOH=<the SITE of .env> nohup setsid ./reseed-layout.sh 30 > reseed.log 
   rolled back.
 - The scheduler and the queue are stopped while it runs and brought back on any exit with `docker compose up -d
   --no-deps scheduler queue` (not `start`, which refuses once `configurator` was removed and left them Exited for 8
-  hours, 2026-11-18); any `configurator` container is removed, and the script fails (non-zero) unless both run. A
+  hours, 2026-11-18); on smagri (`/opt/monitor`) any `configurator` container is removed, elsewhere it is kept, and the
+  script fails (non-zero) unless both run. A
   scheduler job writing beside the seed made MariaDB 11.8 fail it with error 1020 (2026-11-18). The web stays up;
   each BPT's BPT Live is empty until the seed reaches it.
 - Before the seed it restarts `mariadb` and waits until it is healthy (the web loses the database for a few
@@ -187,7 +188,7 @@ BPT Live showed the old twin with no error. A restart of `backend` fixed it (v0.
 container read the old list is not proven). The two hashes below must match; if not, restart `backend` again:
 
 ```bash
-docker compose restart backend
+docker compose restart backend && docker compose restart frontend   # frontend after: it looks up backend once
 docker compose exec -T backend grep -o 'bpt_live.bundle.js": *"[^"]*' sites/assets/assets.json
 ```
 
@@ -242,8 +243,17 @@ swapfile, and 30 days of sample data at `PER_HARI=500` (about a third of 1450).
   - 24,275 requests, no 5xx, no OOM kill; averages 0.03-0.11 s, slowest 2.1 s.
   - 1,746 retests, about 175 a minute rather than 204: the single vCPU falls slightly behind.
   - The RAM still free never went below 733 MB; swap peaked at 339 MB.
-- After `docker compose stop`, start the stack again with `docker compose up -d`. `docker compose start` left backend
-  and frontend down in the VM.
+- BPT Live, 3 Pertamina tabs (the map twice, SMD's twin) for 5 minutes with Semua BPT contoh on: about 1,000 live
+  updates per tab, no frame over 1 s, no console error. The server's CPU stayed about 70 % idle, RAM still free
+  828-921 MB, no swap.
+- A hard power-off brought every container back by itself (`restart: unless-stopped`), ping 200 within seconds.
+- `docker compose start` after `stop` works only while the exited `configurator` container exists: the others wait for
+  it (`service_completed_successfully`), and once it was removed `start` answers "missing dependency configurator" and
+  leaves them Exited. The Ansible-built servers keep it (bpt-pantau ignores it); only smagri removes it, for sawit's
+  monitor (`refresh-demo.sh` and `reseed-layout.sh` check `/opt/monitor`). `docker compose up -d` works either way.
+- The frontend's nginx looks up backend and websocket once, at its start. After restarting backend or websocket on
+  their own, restart frontend too, or it may answer 502 with the old address (seen in the VM after
+  `stop`/`start mariadb backend`).
 
 ## Server size (100 users at once)
 
