@@ -54,7 +54,8 @@ refuses a file that is already encrypted (`ansible-vault edit` then).
 4. First run, as root on a fresh droplet (the operator account does not exist yet):
    `ansible-playbook -i inventories/<server> site.yml -e ansible_user=root --ask-vault-pass`.
    Role `dasar` turns root SSH off at its end, only after the laptop has logged in as `deploy` by key (a real `ssh`
-   from the laptop, not through the root connection). If role `app` fails after that, rerun as `deploy` (step 5).
+   from the laptop, not through the root connection). A task failing after the hardening (later in `dasar`, or in
+   role `app`) still reloads sshd (`force_handlers: true` in `site.yml`), so root SSH is off: rerun as `deploy` (step 5).
 5. Every later run: `ansible-playbook -i inventories/<server> site.yml -K --ask-vault-pass` (as `deploy`). Look
    first with `--check --diff`.
 6. First-time site setup (mode, developer, replication user, self-checks; `docs/deploy-prep.md`, Data and users).

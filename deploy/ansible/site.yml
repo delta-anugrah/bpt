@@ -2,6 +2,8 @@
 - name: bptauto cloud server
   hosts: all
   become: true
+  # a failed task still applies notified handlers (sshd reload): a rerun would find the config unchanged and never reload
+  force_handlers: true
   roles:
     - role: dasar
       tags: [dasar]
