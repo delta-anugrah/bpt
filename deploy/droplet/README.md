@@ -3,7 +3,8 @@
 `https://demo-bpt.smagri.id`, for a client demo, on the droplet that runs AutoERP (`app.` and `demo.smagri.id`) and
 the autograde demo. Those must keep running: nothing here touches `/opt/autoerp`, `/opt/autograde-demo` or their
 containers. Server facts: `docs/deploy-prep.md`, Target server. A dedicated bptauto cloud server is not set up by hand
-like this: `deploy/ansible/README.md`. The plan:
+like this: `deploy/ansible/README.md`. The demo is moving to its own 2 GB droplet built with that playbook
+(`inventories/bptauto-demo`, `docs/TODO.md`); this page describes the one on the shared droplet until DNS moves. The plan:
 `docs/superpowers/plans/2026-10-22-demo-bpt-smagri.md`.
 
 | File | What |

@@ -44,8 +44,13 @@ buat() {
 
 echo "Tempel tiap nilai dari Bitwarden. Ketikan tidak ditampilkan."
 tanya cf     "Cloudflare DNS token" '^[A-Za-z0-9_-]{30,100}$'
-tanya r2id   "R2 Access Key ID" '^[0-9a-f]{32}$'
-tanya r2key  "R2 Secret Access Key" '^[0-9a-f]{64}$'
+# a local restic repository (cadangan_repo: /path, the demo) needs no R2 keys
+if grep -q '^cadangan_repo: */' "$inv/group_vars/all/vars.yml" 2>/dev/null; then
+  r2id="" r2key=""
+else
+  tanya r2id   "R2 Access Key ID" '^[0-9a-f]{32}$'
+  tanya r2key  "R2 Secret Access Key" '^[0-9a-f]{64}$'
+fi
 tanya tg     "Token bot Telegram monitor" '^[0-9]{6,12}:[A-Za-z0-9_-]{30,}$'
 tanya ghcr   "Token GHCR (classic, read:packages)" '^ghp_[A-Za-z0-9]{36}$'
 
@@ -62,7 +67,11 @@ printf '%s\n' "$vaultpw" >"$kerja/sandi"
   printf 'dasar_sandi_hash: "%s"\n' "$hash"
   printf 'vault_perangkat_gerbang: "%s"\n' "$gerbang"
   printf 'vault_restic_password: "%s"\n' "$restic"
-  printf 'vault_cadangan_env:\n  AWS_ACCESS_KEY_ID: "%s"\n  AWS_SECRET_ACCESS_KEY: "%s"\n  AWS_DEFAULT_REGION: auto\n' "$r2id" "$r2key"
+  if [[ -n $r2id ]]; then
+    printf 'vault_cadangan_env:\n  AWS_ACCESS_KEY_ID: "%s"\n  AWS_SECRET_ACCESS_KEY: "%s"\n  AWS_DEFAULT_REGION: auto\n' "$r2id" "$r2key"
+  else
+    printf 'vault_cadangan_env: {}\n'
+  fi
   printf 'vault_cloudflare_dns_token: "%s"\n' "$cf"
   printf 'vault_ghcr_token: "%s"\n' "$ghcr"
   printf 'pantau_telegram_token: "%s"\n' "$tg"

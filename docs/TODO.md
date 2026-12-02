@@ -130,7 +130,8 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
     "BPT Auto Cloud - System Alerts" (`-1006006156198`, set as `pantau_telegram_chat`); bot "BPT Auto Cloud Camera"
     in group "BPT Auto Cloud - Camera" (`-1005910156740`): its token goes in Kunci API and the group id in Setelan
     Kamera after `make setup-cloud`, not in Ansible.
-  - Role `app` waits for the device CA and `app_le_email` (Let's Encrypt's contact address; still empty in the
+  - Device CA made 2026-12-02 on an encrypted USB (root and intermediate keys stay there; the three files the
+    playbook reads are in `~/bpt-ca-perangkat` on Abel's Mac). Role `app` waits for `app_le_email` (Let's Encrypt's contact address; still empty in the
     inventory, and the role refuses to run without it).
   - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault was filled with
     `isi-vault.sh` and encrypted on 2026-12-02 (vault password, deploy's sudo password, restic password and the
@@ -143,7 +144,12 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
 - **Demo:** 1 vCPU / 2 GB (about $12) passed the VM test on 2026-12-02 (`deploy/droplet/README.md`, Demo on 2 GB):
   `PER_HARI=500`, `BPT_MEM_MARIADB=400m`, `BPT_MEM_QUEUE=300m`, `BPT_MEM_BACKEND=450m`, swap. Retest Demo on all 34 BPTs works too (about 175 a minute, not 204), and the first screens after a
   reboot take at most 3 s.
-  - Next: buy it, check its IP from Moratel, and build it with the playbook.
+  - Bought 2026-12-02 (`bptauto-demo`, SGP1, reached from Moratel); role `dasar` done (rerun `changed=0`,
+    `periksa-dasar` passes). Inventory `deploy/ansible/inventories/bptauto-demo` (out of git; local restic repo, own
+    device CA `~/bpt-ca-perangkat-demo`, device host `device-demo-bpt.smagri.id`).
+  - Role `app` waits for Abel: the demo's own Cloudflare DNS token, GHCR token and Telegram bot (`isi-vault.sh`,
+    `[BPT Demo]`), the `device-demo-bpt` DNS record, `app_le_email` and `pantau_telegram_chat`. Then seed
+    (`PER_HARI=500`), the demo logins and camera samples, move DNS, retire the old demo.
   - Then move the demo there; `demo-bpt.smagri.id` keeps its name.
 
 **Playbook review (2026-12-01, before the first real run).** No critical findings. The 7 important ones and most of

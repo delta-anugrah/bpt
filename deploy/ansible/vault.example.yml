@@ -1,10 +1,10 @@
 # Keys of inventories/<server>/group_vars/all/rahasia.vault.yml. Fill it with ./isi-vault.sh (README.md, First run;
-# it asks for every token, the optional ones too) or by hand, then: ansible-vault encrypt <file>.
+# it asks for every token, the optional ones too; R2's two only when cadangan_repo is not a local path) or by hand, then: ansible-vault encrypt <file>.
 # Never commit the filled file (*.vault.yml is gitignored).
 dasar_sandi_hash: ""            # openssl passwd -6 (OpenSSL 3; macOS: /opt/homebrew/opt/openssl@3/bin/openssl): the operator's sudo password
 vault_perangkat_gerbang: ""     # openssl rand -hex 24 (48 hex)
 vault_restic_password: ""       # openssl rand -hex 24; ALSO in the team password manager and one offline copy
-vault_cadangan_env:             # R2 Object Read & Write token, limited to the bucket
+vault_cadangan_env:             # R2 Object Read & Write token, limited to the bucket; {} for a local repository (the demo)
   AWS_ACCESS_KEY_ID: ""
   AWS_SECRET_ACCESS_KEY: ""
   AWS_DEFAULT_REGION: auto

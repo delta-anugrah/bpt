@@ -2,7 +2,11 @@
 
 One playbook builds a bptauto cloud server from a bare Ubuntu 24.04 host, the same way every time. It does not deploy
 anywhere by itself: it runs only against the inventory you give it. Never point it at the sawit server (`autoerpprod`)
-or demo-bpt; those keep their own setup (`deploy/droplet/README.md`).
+or the shared smagri droplet that still serves demo-bpt next to AutoERP; those keep their own setup
+(`deploy/droplet/README.md`). The demo's own droplet (`inventories/bptauto-demo`, out of git) is built with it: 2 GB
+(`app_env`), its own device CA (`~/bpt-ca-perangkat-demo`, never the cloud's) and device host
+`device-demo-bpt.smagri.id`, backups in a local restic repository (`cadangan_repo: /var/backups/bpt-restic`: sample
+data, seeded again if the droplet is lost). `demo-bpt.smagri.id` moves to it only after it passes.
 
 | Role | What it owns |
 |---|---|
@@ -26,7 +30,7 @@ ansible-vault encrypt inventories/<server>/group_vars/all/rahasia.vault.yml
 
 Or, once `dasar_sandi_hash` (`openssl passwd -6`) is in the plain file, run `./isi-vault.sh inventories/<server> "[BPT
 Cloud]"` in your own terminal (macOS: it uses `pbcopy`; never through Claude). It asks for the Cloudflare DNS token,
-the R2 key id and secret, the Telegram monitor token and a GHCR classic `read:packages` token (`ghp_`), all required,
+the R2 key id and secret (skipped for a local `cadangan_repo: /path`, the demo: `vault_cadangan_env: {}`), the Telegram monitor token and a GHCR classic `read:packages` token (`ghp_`), all required,
 at hidden prompts (pasted from Bitwarden), generates the restic password, the device gate secret and the vault
 password (each put on the clipboard once, for Bitwarden, then cleared), writes every key and encrypts the file. It
 refuses a file that is already encrypted (`ansible-vault edit` then).
