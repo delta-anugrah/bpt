@@ -90,7 +90,10 @@ below 300 MB available; `ram-refresh.log` keeps the samples. Unattended, e.g. at
 Logins: `cat ~/bpt/akun-demo.txt`, read by the presenter on the server, never pasted. Chosen passwords instead of
 random ones: `./atur-sandi.sh` (after a refresh has finished) asks each login's with a hidden prompt (at least 8
 characters; empty keeps the current one), writes them to `akun-demo.txt` and applies them at once; every later refresh
-keeps them. Never set `bpt_demo_sandi` here
+keeps them. On the demo built with `deploy/ansible` (`/opt/bpt`, 2026-12-02) everything runs through `sudo` (`deploy`
+is not in the docker group) and `.env` has no `ADMIN_PASSWORD`: run `ssh -t <host> sudo /opt/bpt/atur-sandi.sh` once,
+Administrator's password included, and `akun_demo.py` stops with that hint until it has run; the script hands
+`akun-demo.txt` to the folder's owner, since the tools container reads it as `deploy`. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
 Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`; 34 and an SPBE since the 2026-11-17 merge, MOR 3 six): a full refresh takes about 2.5 h. Each BPT's data
