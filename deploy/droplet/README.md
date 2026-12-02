@@ -234,10 +234,15 @@ swapfile, and 30 days of sample data at `PER_HARI=500` (about a third of 1450).
   Proses and Rekap Harian.
   - Result: 30,720 requests, no 5xx, no OOM kill.
   - Response times averaged 0.04-0.16 s. The RAM still free never went below 661 MB, and swap peaked at 25 MB.
-  - The first calls after a restart took up to 35 s on the single vCPU (cold cache): open the screens once before
-    a demo.
-- Not tested on 2 GB: Retest Demo with Semua BPT contoh (34 BPTs at once). Use one BPT, or resize to 4 GB for that
-  day (CPU and RAM only, reversible).
+  - The first calls after a restart took up to 35 s, but only because 3 users and Retest Demo hit the cold server at
+    once on the single vCPU. One user alone after a full reboot (containers down, OS page cache dropped): Desk 2.9 s,
+    Dasbor Proses 1.1 s, Status Stasiun 1.9 s, the rest under 0.3 s. No warm-up is needed.
+- Retest Demo with Semua BPT contoh (34 BPTs) plus the same 3 users for 10 minutes:
+  - 24,275 requests, no 5xx, no OOM kill; averages 0.03-0.11 s, slowest 2.1 s.
+  - 1,746 retests, about 175 a minute rather than 204: the single vCPU falls slightly behind.
+  - The RAM still free never went below 733 MB; swap peaked at 339 MB.
+- After `docker compose stop`, start the stack again with `docker compose up -d`. `docker compose start` left backend
+  and frontend down in the VM.
 
 ## Server size (100 users at once)
 

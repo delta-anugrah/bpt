@@ -116,7 +116,8 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
   - Before the first real PC connects, test `device-bptauto` from the main Indonesian ISPs (RIPE Atlas), and report
     the route to CepatNet.
 - **Demo:** 1 vCPU / 2 GB (about $12) passed the VM test on 2026-12-02 (`deploy/droplet/README.md`, Demo on 2 GB):
-  `PER_HARI=500`, `BPT_MEM_MARIADB=400m`, `BPT_MEM_QUEUE=300m`, `BPT_MEM_BACKEND=450m`, swap, and Retest Demo per BPT.
+  `PER_HARI=500`, `BPT_MEM_MARIADB=400m`, `BPT_MEM_QUEUE=300m`, `BPT_MEM_BACKEND=450m`, swap. Retest Demo on all 34 BPTs works too (about 175 a minute, not 204), and the first screens after a
+  reboot take at most 3 s.
   - Next: buy it, check its IP from Moratel, and build it with the playbook.
   - Then move the demo there; `demo-bpt.smagri.id` keeps its name.
 
