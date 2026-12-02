@@ -72,7 +72,7 @@ text goes to the server. The file and its include folder are applied as one unit
 files come back and nginx is not reloaded (the play fails). nginx is reloaded, never restarted. Ubuntu's default
 site is removed. Cloudflare's ranges come from `deploy/nginx/cloudflare-ips.txt`. Desk's vhost is rendered `--tls13`
 (TLS 1.3 only): the device host shares port 443 and nginx takes the TLS versions from the port's default server, Desk's;
-the demo droplet keeps certbot's options. With `app_klien_ca` set (default Cloudflare's origin-pull CA,
+the old smagri demo droplet keeps certbot's options. With `app_klien_ca` set (default Cloudflare's origin-pull CA,
 `deploy/nginx/cloudflare-origin-pull-ca.pem`; empty turns it off) it is also rendered `--klien-ca`: Desk's 443 block
 requires that client certificate (`ssl_verify_client on`), the device host's block keeps its own mTLS (`optional`).
 
@@ -85,7 +85,10 @@ requires that client certificate (`ssl_verify_client on`), the device host's blo
 - Monthly, the 3rd at 04:30 WIB (`bpt-uji-pulih.timer`): `restic check` of 5 % of the data, restore of the latest
   snapshot into a temporary folder, its dump loaded into a throwaway MariaDB 11.8.9 (400 MB, no network), `tabUser` and
   `tabFile` compared with the live site, `encryption_key` checked. Refused under 700 MB of available RAM. The result,
-  pass or fail, goes to Telegram: a month without a message means it did not run.
+  pass or fail, goes to Telegram: a month without a message means it did not run. Its timer is off where
+  `cadangan_uji_pulih: false`: the 2 GB demo, which never has 700 MB free and is rebuilt rather than restored
+  (`deploy/droplet/README.md`, Rebuild the demo). Production-grade target for the cloud: run this test on another
+  machine, not beside the live site (`docs/TODO.md`).
 - A failure of either alerts through `bpt-pantau` (Telegram): the script's own alert names the step;
   `OnFailure=bpt-gagal@…` covers a run killed or past its 3-hour limit; and a good backup touches
   `/var/lib/bpt-cadangan/terakhir`, so a backup that never ran or hung alerts once it is 26 h old.
@@ -122,7 +125,8 @@ requires that client certificate (`ssl_verify_client on`), the device host's blo
 ## Local test (Multipass)
 
 Everything is tested in a throwaway Multipass VM on the laptop, never on a server. The VM is 2 CPU / 4 GB / 40 GB,
-like the cloud droplet (`UJI_CPU=1 UJI_RAM=2G uji/vm.sh naik` for the demo's 2 GB, `deploy/droplet/README.md`, Demo on 2 GB):
+like the cloud droplet (`UJI_CPU=1 UJI_RAM=2G uji/vm.sh naik` for the demo's 2 GB, `deploy/droplet/README.md`, Demo on 2 GB;
+there add `-e cadangan_uji_pulih=false`, as the demo does, and expect `periksa-cadangan.sh`'s restore test to refuse under 700 MB):
 
 ```bash
 deploy/ansible/uji/vm.sh naik     # VM bpt-infra-uji + key, inventory, test vault, device CA, image tar in ~/.cache/bpt-infra-uji
