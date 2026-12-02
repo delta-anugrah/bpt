@@ -32,7 +32,8 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
 
 ## Real server
 
-1. Inventory from `inventories/contoh`, vault from `vault.example.yml` (README.md, First run).
+1. Inventory from `inventories/contoh`, vault from `vault.example.yml` (README.md, First run). Abel fills it with
+   `isi-vault.sh` in their own terminal (hidden prompts, clipboard); never run it, never ask for the values in chat.
 2. DNS, device CA, R2 bucket and token, the Telegram alert bot's token and the group's chat id ready (README.md); the restic password stored in the team password manager
    and one offline copy before the first backup. Cloudflare SSL/TLS Full (strict) and Authenticated Origin Pulls ON
    before the first run: Desk's 443 requires Cloudflare's client certificate (`app_klien_ca`); with AOP off Desk

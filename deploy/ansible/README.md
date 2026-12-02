@@ -24,6 +24,13 @@ cp vault.example.yml inventories/<server>/group_vars/all/rahasia.vault.yml   # f
 ansible-vault encrypt inventories/<server>/group_vars/all/rahasia.vault.yml
 ```
 
+Or, once `dasar_sandi_hash` (`openssl passwd -6`) is in the plain file, run `./isi-vault.sh inventories/<server> "[BPT
+Cloud]"` in your own terminal (macOS: it uses `pbcopy`; never through Claude). It asks for the Cloudflare DNS token,
+the R2 key id and secret, the Telegram monitor token and a GHCR classic `read:packages` token (`ghp_`), all required,
+at hidden prompts (pasted from Bitwarden), generates the restic password, the device gate secret and the vault
+password (each put on the clipboard once, for Bitwarden, then cleared), writes every key and encrypts the file. It
+refuses a file that is already encrypted (`ansible-vault edit` then).
+
 1. DNS (Cloudflare): `bpt_situs` **Proxied**, `bpt_perangkat_host` **DNS only** (mTLS ends at our nginx), both to the
    server. The Cloudflare token in the vault needs only Zone DNS Edit on that domain (certbot DNS-01).
    SSL/TLS mode **Full (strict)**, and **Authenticated Origin Pulls** on (SSL/TLS > Origin Server) **before** the run:
@@ -105,7 +112,8 @@ requires that client certificate (`ssl_verify_client on`), the device host's blo
 - restic deletes `locks/` on every run and packs on prune, so it cannot run on a fully locked bucket, and an **age**
   lock does not protect a deduplicated repository (old packs that today's snapshot needs lose their lock first). Real
   protection against a stolen server key: an indefinite lock on everything except `locks/`, and pruning done from the
-  laptop with an Admin token that lifts the lock briefly. That is not built: decide it once the bucket exists.
+  laptop with an Admin token that lifts the lock briefly. That is not built. The cloud's bucket `bptauto-cloud-backup` (2026-12-02) has no lock; decide before real
+  data goes in.
   Today the server prunes itself (works with any repository, no lock).
 
 ## Restore onto a new server

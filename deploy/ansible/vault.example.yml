@@ -1,4 +1,5 @@
-# Keys of inventories/<server>/group_vars/all/rahasia.vault.yml. Encrypt it: ansible-vault encrypt <file>.
+# Keys of inventories/<server>/group_vars/all/rahasia.vault.yml. Fill it with ./isi-vault.sh (README.md, First run;
+# it asks for every token, the optional ones too) or by hand, then: ansible-vault encrypt <file>.
 # Never commit the filled file (*.vault.yml is gitignored).
 dasar_sandi_hash: ""            # openssl passwd -6 (OpenSSL 3; macOS: /opt/homebrew/opt/openssl@3/bin/openssl): the operator's sudo password
 vault_perangkat_gerbang: ""     # openssl rand -hex 24 (48 hex)
