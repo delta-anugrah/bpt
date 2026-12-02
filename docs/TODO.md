@@ -140,8 +140,9 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
     has a valid Let's Encrypt certificate. The rerun gave `changed=0`; the first backup and restore test passed.
     setup-cloud (`pasang_server.sh cloud` on the server, `deploy/ansible/README.md` step 6) ran 2026-12-02 through the
     accounts, then stopped in `bpt.utils._check` (SPBE.validate refuses a new SPBE without a site in mode sumber; the
-    check now sets `flags.tanpa_lokasi`, in the next release). Next: rerun it without that check for the passwords,
-    then reset Administrator's OTP (its key was pasted in a chat).
+    check now sets `flags.tanpa_lokasi`, in the next release). The rerun without that check (the server's copy of
+    the script, edited until the next image) passed; Administrator and the developer sign in with OTP, both OTPs reset
+    after a chat paste, and the camera bot sends to its group (its own bot, webhook on bptauto). The main vhost's nginx fix (`ganti_sandi` reachable) is live.
   - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault was filled with
     `isi-vault.sh` and encrypted on 2026-12-02 (vault password, deploy's sudo password, restic password and the
     device gate secret in Bitwarden; the sudo password file on the laptop is gone).
