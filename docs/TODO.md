@@ -22,8 +22,8 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   lossless), #11 (sessions, sending, photos). End to end through the real nginx on cloud.localhost passed (one
   cylinder, its retest and both photos; E1). Not released or deployed yet.
 - **Blocked:** a camera+scale-only retest is held on the PC (`docs/questions.md` B4: who supplies `kelas`, `kode`,
-  `kode_pabrikan`, `no_seri`, `p1`/`p2`). Lossless photos need nexio's PNG (P6, task N1: Abel 2026-12-02, nexio is a
-  shared repo, change it directly).
+  `kode_pabrikan`, `no_seri`, `p1`/`p2`). Lossless photos: nexio-pro-vision PR #17 (P6, task N1; nexio's own `TODO.md`
+  and `QUESTIONS.md` track its side).
 - **Not yet:** the on-prem copy after `putaran` (check 13), the second reader on this door, removing the demo
   shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs them until B4 is answered).
 - **Tablet page (plan A6), on hold** (Abel 2026-12-02): not Samuel's request, it came from the design (D3). Build it

@@ -44,6 +44,9 @@ is merged and tested. Deploy order as always: the cloud first.
 - **N1 (nexio-pro-vision, shared repo: we change it ourselves, Abel 2026-12-02). Local API for the agent.** A bearer token on `GET /api/inspections` and
   `/snapshot` (read from a 0600 file, like spbe-gate's outbox token), and an image retention setting (days) so images
   stay until the agent has them. Nothing else changes in nexio.
+  Built 2026-12-02 as nexio-pro-vision PR #17: `snapshot?lossless=true` answers the kept PNG byte for byte. No token
+  (nexio's reads are open to its own UI; nexio `QUESTIONS.md` Q1), and no new retention: `outputs.images.keep` already
+  keeps the newest N (Q2).
 - **A3 (agen-lokasi). `sumber_kamera`** for two cameras (first and last station): polls from the last inspection id,
   takes status, NRP, production date, confidence and the panorama, re-encodes it to WebP lossless (Pillow) with its
   SHA-256 into the agent's photo folder (0600), then moves its cursor. Test against `tools/nexio_tiruan.py`, a fake
