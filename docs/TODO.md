@@ -143,8 +143,8 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
   - Live since 2026-12-02 16:00 on its own droplet `bptauto-demo` (Ansible, 30-day seed at `PER_HARI=500`, logins by
     `atur-sandi.sh`); the old bpt stack on smagri is removed. Its recovery plan is a rebuild, about 1.5 hours
     (`deploy/droplet/README.md`, Rebuild the demo); the first backup passed.
-  - Apply `cadangan_uji_pulih: false` (already in its inventory) with one playbook run, Abel: the restore test refuses
-    under 700 MB free and alerted twice on 2026-12-02.
+  - `cadangan_uji_pulih: false` applied 2026-12-02 (PR #118; the run changed only that timer): daily backups on, the
+    monthly restore test off, since it refuses under 700 MB free.
 - **Cloud restore test, production-grade target:** run `bpt-uji-pulih` on another machine (a throwaway VM or droplet
   that pulls from R2), not beside the live site, before real data goes in. Today it runs on the cloud itself.
 
