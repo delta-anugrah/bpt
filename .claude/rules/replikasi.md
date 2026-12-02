@@ -836,8 +836,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     Otomatis station (`_otomatis`: the Workstation Type, else the layout's; `alasan_manual-wajib`). Any caller may send
     `foto` (0..4 `{stasiun, sha256}`, distinct stations and hashes, stored as JSON in `Retest Tabung.foto_sidik`) and the
     `KAMERA` fields; a sent `kamera_cocok` is kept (`flags.bpt_kamera_cocok`; `RetestTabung.validate` re-derives it only
-    for a retest without one or when `kamera_no_seri` changes). v1 does not hold a doubtful read for the second reader
-    (it needs the photo, which comes later: plan E1). Audit one line per batch in `logs/bpt.retest.log`.
+    for a retest without one or when `kamera_no_seri` changes, unless `kamera._pasang` sets `flags.bpt_cocok_tetap` on a
+    retest with `foto_sidik`). A doubtful read is held for the second reader when its photo arrives through
+    `kamera.unggah` (below; `.claude/rules/kamera.md`). Audit one line per batch in `logs/bpt.retest.log`.
   - **Photo door `kamera.unggah`** (C3): POST multipart, form fields `id_mesin` and `stasiun`, exactly one file part
     `berkas`. `_jaga_unggah`: `kamera:bukan-pc`, limit 120 per 60 s (`bpt_kamera_batas_unggah`), `kamera:mode`,
     `perangkat.jaga("BPT")`, `kamera:bpt`, the daily photo budget's config (`bpt_kamera_foto_harian`, default 8000 per
@@ -846,7 +847,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     entry; WebP lossless simple format (`VP8L`), the VP8L header's size at most 40 Mpx before Pillow opens it, decoded,
     never re-encoded. Answers `baru` (a private File `foto-<RTB>-stNN-<12 hex>.webp` on the retest, scoped by
     `kamera.kondisi_file`), `sudah` (per retest and station), `tolak` with `retest-tidak-ada` or `batas-harian`
-    (temporary), `foto-tidak-ada`, `foto-sidik`, `foto-format`, `foto-besar`. Accepted: Frappe's content dedupe points a
+    (temporary), `foto-tidak-ada`, `foto-sidik`, `foto-format`, `foto-besar`. The first station's photo (`tata_pc`'s
+    first) also becomes the retest's `foto_kamera` and may hold a doubtful read for the second reader
+    (`kamera._foto_baca`, Abel 2026-12-03; the answer stays `baru`, the audit line adds `ditahan`). Accepted: Frappe's content dedupe points a
     row at an existing private file with the same bytes (the PC must already hold those bytes and have announced them).
   - Replication: `Jejak Proses Tabung.asal` and `alasan_manual` are `field` in `skema` (the Jejak row hash changes:
     cloud and copy upgrade together, cloud first); `foto_sidik` is `tidak`; photos are not replicated (plan C4).
@@ -855,7 +858,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     back, need seed_demo), `auth._check` part 5 (the PC gate: a PC BPT reaches both doors, a Gate SPBE gets `pc:metode`).
 
 - **Two-site test** (Task 13, §6.5, §6.6, §11 in part): `tools/e2e_salinan.sh` with `tools/ca_dev.sh` and
-  `tools/gerbang_dev.py` (dev nginx stand-in), `.claude/rules/tools.md`. Eleven checks: 1-7 and 9-12 (check 8, the machine path,
+  `tools/gerbang_dev.py` (dev nginx stand-in), `.claude/rules/tools.md`. Twelve checks: 1-7 and 9-13 (check 8, the machine path,
   was removed 2026-11-17 with `mesin.kirim`; the numbers stay, `MULAI=8` starts at 9). Check 9 (akun-cloud plan Task 4, 2026-10-29) proves the cloud's accounts on the migrated sumber site,
   not `konfig_uji`: an owner's first sign-in by /login's QR key and OTP, the temporary-password dialog, the
   `pengguna-bengkel` screen, an operator made through `akun_pemilik` that signs in the same way and reads only its BPT,
@@ -876,6 +879,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   Check 12 (SPK push, 2026-11-15): an SPK with a PDF saved on the copy reaches the cloud after one puller round
   (`perlu_berkas`, then its file) under the same name and `sidik`, with one private File; a throwaway SMD owner
   downloads it over HTTP (200, same SHA-256), Guest gets 403/404.
+  Check 13 (the PC BPT's retest, 2026-12-03): a test PC BPT at SMD posts one retest through `retest.kirim` and its two
+  photos through `kamera.unggah` (`pc_tiruan.py retest`/`unggah`); the cloud holds it with both photos and
+  `foto_kamera`; after `putaran` the copy holds the retest with its camera fields and trail `asal`, no photo,
+  `foto_sidik` or `id_mesin`, and `cocokkan` repairs 0.
   `crawl` also walks the cloud as that owner and operator and as a developer (System
   Manager: the Bengkel page is in its Developer sidebar). `tools/e2e_salinan.sh crawl` (Desk on the copy as Pertamina, Pertamina MOR and Administrator) found one:
   Beranda showed Administrator an error dialog for the Stock Entry and Delivery Note shortcuts the copy shuts

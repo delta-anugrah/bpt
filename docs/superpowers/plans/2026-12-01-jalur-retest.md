@@ -63,8 +63,10 @@ is merged and tested. Deploy order as always: the cloud first.
   `tools/kamera_jembatan.py`, `pinjam_foto`); Retest Demo keeps working without borrowed photos.
   Status 2026-12-02: the cloud half passes as agen-lokasi's `tests/integrasi/test_pc_bpt_lokal.py` (real run loop
   through the nginx device host to cloud.localhost, SMD; read back by `perangkat._uji_retest`, cleaned by
-  `_uji_bersihkan`). Still open: the copy after `putaran` (check 13), the second reader on this path, and removing the
-  demo shortcut.
+  `_uji_bersihkan`). Status 2026-12-03: check 13 built and passing (`pc_tiruan.py retest`/`unggah` instead of agen-lokasi:
+  the retest and both photos reach the cloud, the copy holds the retest after `putaran`, `cocokkan` repairs 0; checks
+  1-13 passed on cloud2/onprem2), and the second reader holds a doubtful read when the first station's photo arrives
+  (`kamera._foto_baca`, a daily hold cap per BPT). Still open: removing the demo shortcut (waits for B4).
 
 ## Phase 3: stations in between (after B1, B3)
 

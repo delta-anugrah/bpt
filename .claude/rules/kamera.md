@@ -29,10 +29,21 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   last camera's match (`kamera_cocok`, kept as sent) inside its retest through `retest.kirim`, announcing its photos
   (`foto: [{stasiun, sha256}]`, `Retest Tabung.foto_sidik`), then posts each photo to `kamera.unggah` (multipart, WebP
   lossless `VP8L`, at most 10 MB and 40 Mpx, SHA-256 equal to the announced one, stored as sent as a private File
-  `foto-<RTB>-stNN-<hex>.webp`; `foto_kamera` and the camera fields are untouched; a daily budget per BPT
-  `bpt_kamera_foto_harian` 8000). Not held for the second reader yet: `ragu` needs the photo, which comes after the
-  retest (plan E1 adds it server-side, no wire change). Detail: `.claude/rules/replikasi.md`, PC accounts and the
-  retest core.
+  `foto-<RTB>-stNN-<hex>.webp`; a daily budget per BPT `bpt_kamera_foto_harian` 8000). Second reader on this path
+  (Abel 2026-12-03, no wire change): the photo of the BPT's first station (`retest.tata_pc(...)[0]`, the camera that
+  reads) is stored with `attached_to_field` `foto_kamera` (else Frappe's attach handling adds a second File row) and
+  `kamera._foto_baca` makes it the retest's `foto_kamera` (BPT Live's camera card, the reader's panorama); a doubtful
+  read (`ragu`, with `aktif`) is held then, as `terima` holds one: camera fields blank, a Baca Kamera row, job `baca`.
+  The hold starts when that photo arrives, so the deadline counts from then; a retest whose first photo never comes
+  keeps its read as sent. The PC picks its own read, so a BPT holds at most `bpt_kamera_tahan_harian` (`TAHAN_HARIAN`
+  400) a day, counted from today's Baca Kamera rows; past it, or with a malformed value, the read stays as sent (audit
+  `unggah:tahan-batas`; leak hunt 2026-12-03: one stolen PC would otherwise spend the site-wide Claude cap and flood
+  the group for every BPT). In a savepoint: a failure keeps the photo and the read (audit `unggah:galat-baca`, class
+  name only, Frappe's messages cleared so no throw text reaches the PC), never a refused upload. A PC retest (`foto_sidik` set) keeps its own `kamera_cocok` (the last camera's
+  session match) while the read is held and settled (`_pasang` sets `flags.bpt_cocok_tetap`). The panorama page
+  serves a WebP as `image/webp`; `tumpuk` sends Claude and Telegram a JPEG either way. Not covered yet: spot checks
+  and the recap (`kamera.ASLI` lists the demo path's reads only). Detail: `.claude/rules/replikasi.md`, PC accounts
+  and the retest core.
 - Job `baca`: the chosen model (`bpt_kamera_model`, default `claude-sonnet-5-5`; a bare Claude id goes through the
   Anthropic SDK with `bpt_kamera_kunci`, a key separate from the Asisten's, 20 s timeout; a `vendor/model` id through
   OpenRouter, `_openrouter`, key `bpt_openrouter_kunci`, 60 s `WAKTU_OR`, Abel 2026-11-19; `bpt_kamera_batas_harian`

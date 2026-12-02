@@ -116,8 +116,8 @@ will post to `bpt.kamera.unggah` (section 6). Stored on the retest (`Retest Tabu
    `tolak`, `tabung_baru`, `ms`; never a payload).
 
 v1 stores the camera fields as sent. The second reader for a doubtful read (`baca_manual.ragu`, `.claude/rules/kamera.md`)
-on this path needs the photo, which arrives later through `unggah`; it is added server-side with the end-to-end path
-(plan E1), with no wire change.
+needs the photo, which arrives later through `unggah`: since 2026-12-03 the first station's photo holds a doubtful read
+when it arrives (camera fields blank until it is settled), server-side only, no wire change.
 
 ## 3. Answer (200)
 

@@ -85,6 +85,14 @@
 #      throwaway SMD owner (peran.atur, password + OTP through check 6's `login`) downloads the file over HTTP (200,
 #      same SHA-256) and Guest gets 403/404. The owner is removed afterwards (also on failure, and before the run);
 #      the SPK stays on both sites (each run makes a new one).
+#  13. The PC BPT's retest (jalur retest plan E1, 2026-12-03): _uji_siapkan, _uji_tambah SMD BPT, pc_tiruan.py
+#      aktivasi (<folder>/pc13); a retest built on the cloud (retest._retest_uji on SMD's layout, a UJI- cylinder,
+#      `asal` kamera at the first and last station, a confident read, kamera_cocok 1, two WebP lossless photos
+#      announced) goes through `pc_tiruan.py retest` (baru, a resend sudah) and both photos through `pc_tiruan.py
+#      unggah` (baru, then sudah); the cloud holds it with the camera fields as sent, two private Files with the sent
+#      SHA-256 and foto_kamera the first station's; putaran -> the copy holds it with its camera fields and `asal`, no
+#      photo, foto_sidik, foto_kamera or id_mesin, and cocokkan of today repairs 0. Cleanup (also on failure, and
+#      before the run): the retest and its cylinder on the copy (flag bpt_replikasi), then _uji_bersihkan on the cloud.
 #
 # CLOUD and ONPREM must be two different *.localhost sites and never bpt.localhost; `siapkan` checks both modes
 # before it writes anything, and writes the gate secret into site config from its file (never on a command line).
@@ -1818,4 +1826,141 @@ PY
 trap gerbang_turun EXIT
 hapus_spk
 fi
-printf '\nE2E LULUS: checks %s-12 passed\n' "$MULAI"
+
+# --------------------------------------------------------------------------------------------------------------
+if ikut 13; then
+langkah "13. a PC BPT posts a retest and its two photos -> putaran -> the copy holds the retest, the photos stay"
+PC13="$E/pc13"        # the PC's state folder (pc_tiruan.py), all 0600
+KODE13="$E/kode13"    # its activation code from _uji_tambah: 0600
+ITEM13="$E/retest13.json"
+FOTO13A="$E/foto13_awal.webp"
+FOTO13B="$E/foto13_akhir.webp"
+export E2E_KODE13=$KODE13 E2E_ITEM13=$ITEM13 E2E_FOTO13A=$FOTO13A E2E_FOTO13B=$FOTO13B
+# the copy first (flag bpt_replikasi, deleted not archived), then the cloud: _uji_bersihkan deletes the test PC's
+# retests (key <pc account>:...), their photos and its UJI- cylinders, the PC row and account, and puts the device
+# config back; the cloud's later `hapus` lines then name rows the copy no longer holds, which a page skips
+hapus_pc13() {
+	py "$ONPREM" <<'PY'
+r = keadaan().get("retest13") or {}
+lama = frappe.flags.bpt_replikasi
+frappe.flags.bpt_replikasi = True  # the copy's fence (kunci.tolak_tulis)
+try:
+	if r.get("nama") and frappe.db.exists("Retest Tabung", r["nama"]):
+		frappe.delete_doc("Retest Tabung", r["nama"], ignore_permissions=True, force=True)
+	t = r.get("tabung")
+	if t and t.startswith("UJI-") and frappe.db.exists("Tabung LPG", t) and not frappe.db.exists("Retest Tabung", {"tabung": t}):
+		frappe.delete_doc("Tabung LPG", t, ignore_permissions=True, force=True)
+finally:
+	frappe.flags.bpt_replikasi = lama
+frappe.db.commit()
+print("PC BPT retest removed on", frappe.local.site + ":", r.get("nama"))
+PY
+	py "$CLOUD" <<<"$UJI_BERSIHKAN"
+	rm -f "$KODE13" "$ITEM13" "$FOTO13A" "$FOTO13B" "$PC13"/*
+	rmdir "$PC13" 2>/dev/null || true
+}
+trap 'gerbang_turun; hapus_pc13' EXIT
+hapus_pc13  # a run that died before its cleanup
+per_siap
+py "$CLOUD" <<<"$UJI_SIAPKAN"  # the gate secret bpt_perangkat_gerbang from <folder>/per/gerbang_perangkat, old config kept
+py "$CLOUD" <<'PY'
+from bpt import perangkat
+print("PC BPT row:", perangkat._uji_tambah("SMD", "BPT", os.environ["E2E_KODE13"]))
+PY
+pc siap  # the bench caches site config up to 60 s: wait for the new gate secret and CA
+pc aktivasi --jenis BPT --kode-file "$KODE13" --dir "$PC13"
+# one cylinder through the first and the last camera, as agen-lokasi assembles it (kontrak-retest-v1 1.1): the trail on
+# SMD's own layout with `asal`, the first camera's read, the PC's own session match, two WebP lossless photos announced
+py "$CLOUD" <<'PY'
+import hashlib, io, secrets, uuid
+from datetime import datetime
+from PIL import Image
+from bpt import retest, tiruan
+pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"})
+tata = retest.tata_pc(pf)
+awal, akhir = tata[0]["stasiun"], tata[-1]["stasiun"]
+foto = {}
+for no, jalur in ((awal, os.environ["E2E_FOTO13A"]), (akhir, os.environ["E2E_FOTO13B"])):
+	buf = io.BytesIO()
+	Image.frombytes("RGB", (320, 60), os.urandom(320 * 60 * 3)).save(buf, "WEBP", lossless=True)
+	fd = os.open(jalur, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+	with os.fdopen(fd, "wb") as f:
+		f.write(buf.getvalue())
+	foto[no] = hashlib.sha256(buf.getvalue()).hexdigest()
+id_mesin = str(uuid.uuid7())
+r = retest._retest_uji(
+	pf, id_mesin, f"UJI-E2E13-{secrets.token_hex(3).upper()}", datetime.now(tiruan.ZONA).isoformat(timespec="seconds"),
+	kamera_status="OK", kamera_no_seri="106-002-170315", kamera_produksi="PROD 10-2017", kamera_yakin=97.5,
+	kamera_cocok=1, foto=[{"stasiun": no, "sha256": s} for no, s in foto.items()],
+)
+for j in r["jejak"]:
+	j["asal"] = "kamera" if j["langkah"] in (awal, akhir) else "mesin"
+fd = os.open(os.environ["E2E_ITEM13"], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w") as f:
+	json.dump([r], f)
+simpan("retest13", {"id_mesin": id_mesin, "kode": r["kode"], "awal": awal, "akhir": akhir, "foto": {str(k): v for k, v in foto.items()}})
+print("retest13:", id_mesin, "stations", awal, akhir, "jejak", len(r["jejak"]))
+PY
+ID13=$(py "$CLOUD" <<<'print(keadaan()["retest13"]["id_mesin"])' | tail -1)
+AWAL13=$(py "$CLOUD" <<<'print(keadaan()["retest13"]["awal"])' | tail -1)
+AKHIR13=$(py "$CLOUD" <<<'print(keadaan()["retest13"]["akhir"])' | tail -1)
+KIRIM13=$(pc retest --dir "$PC13" --json "$ITEM13") || { echo "$KIRIM13"; echo "GAGAL: retest.kirim refused the retest"; exit 1; }
+echo "$KIRIM13"
+case "$KIRIM13" in "baru $ID13 RTB-"*) ;; *) echo "GAGAL: retest.kirim did not answer baru"; exit 1 ;; esac
+ULANG13=$(pc retest --dir "$PC13" --json "$ITEM13") || true
+case "$ULANG13" in "sudah $ID13 RTB-"*) ;; *) echo "$ULANG13"; echo "GAGAL: the resend did not answer sudah"; exit 1 ;; esac
+for st in "$AWAL13:$FOTO13A" "$AKHIR13:$FOTO13B"; do
+	U13=$(pc unggah --dir "$PC13" --id-mesin "$ID13" --stasiun "${st%%:*}" --berkas "${st#*:}") || { echo "$U13"; echo "GAGAL: photo of station ${st%%:*} refused"; exit 1; }
+	[ "$U13" = baru ] || { echo "GAGAL: photo of station ${st%%:*} answered $U13, want baru"; exit 1; }
+	U13=$(pc unggah --dir "$PC13" --id-mesin "$ID13" --stasiun "${st%%:*}" --berkas "${st#*:}") || true
+	[ "$U13" = sudah ] || { echo "GAGAL: the photo's resend answered $U13, want sudah"; exit 1; }
+done
+echo "photos: baru, then sudah, for stations $AWAL13 and $AKHIR13"
+py "$CLOUD" <<'PY'
+import hashlib
+k = keadaan()["retest13"]
+akun = frappe.get_all("Perangkat Lokasi", filters={"user": ("like", "pc-%@pc-bpt.invalid"), "status": "Aktif"}, pluck="user")
+r = frappe.get_all("Retest Tabung", filters={"id_mesin": ("in", [f"{u}:{k['id_mesin']}" for u in akun] or [""])},
+	fields=["name", "tabung", "plant_floor", "kamera_status", "kamera_no_seri", "kamera_cocok", "foto_kamera"])
+cek(len(r) == 1, f"the cloud's retest of {k['id_mesin']}: {r}")
+r = r[0]
+cek(frappe.db.get_value("Plant Floor", r.plant_floor, "bpt_kode") == "SMD", f"{r.name} is not SMD's")
+cek((r.kamera_status, r.kamera_no_seri, r.kamera_cocok) == ("OK", "106-002-170315", 1), f"{r.name}'s camera fields: {r}")
+asal = {j.langkah: j.asal for j in frappe.get_doc("Retest Tabung", r.name).jejak_proses}
+cek(asal.get(k["awal"]) == "kamera" and asal.get(k["akhir"]) == "kamera" and "mesin" in asal.values(), f"Jejak asal: {asal}")
+f = frappe.get_all("File", filters={"attached_to_doctype": "Retest Tabung", "attached_to_name": r.name}, fields=["name", "file_url", "is_private", "attached_to_field"])
+cek(len(f) == 2 and all(x.is_private for x in f), f"{r.name}'s photos on the cloud: {f}")
+sha = {}
+for x in f:
+	isi = frappe.get_doc("File", x.name).get_content()
+	sha[x.file_url] = hashlib.sha256(isi if isinstance(isi, bytes) else isi.encode()).hexdigest()
+cek(sorted(sha.values()) == sorted(k["foto"].values()), "the stored photos are not the sent bytes")
+pertama = next(x.file_url for x in f if x.file_url.startswith(f"/private/files/foto-{r.name}-st{k['awal']:02d}-"))
+cek(r.foto_kamera == pertama, f"foto_kamera {r.foto_kamera} is not the first station's photo {pertama}")
+simpan("retest13", {**k, "nama": r.name, "tabung": r.tabung})
+print("cloud:", r.name, "SMD, camera fields as sent, kamera_cocok 1, two photos with their SHA-256, foto_kamera the first")
+PY
+putaran
+py "$ONPREM" <<'PY'
+from frappe.utils import add_days, getdate, nowdate
+from bpt.replikasi import cocok, salinan
+k = keadaan()["retest13"]
+r = frappe.db.get_value("Retest Tabung", k["nama"], ["name", "tabung", "kamera_status", "kamera_no_seri", "kamera_cocok", "foto_kamera", "foto_sidik", "id_mesin"], as_dict=True)
+cek(r, f"the copy has no {k['nama']}")
+cek((r.kamera_status, r.kamera_no_seri, r.kamera_cocok) == ("OK", "106-002-170315", 1), f"the copy's camera fields: {r}")
+# never replicated (skema `tidak`): the photo, the announced hashes, the PC's key
+cek(not r.foto_kamera and not r.foto_sidik and not r.id_mesin, f"a field kept on the cloud reached the copy: {r}")
+cek(frappe.db.exists("Tabung LPG", r.tabung), f"the copy has no cylinder {r.tabung}")
+asal = {j.langkah: j.asal for j in frappe.get_doc("Retest Tabung", r.name).jejak_proses}
+cek(asal.get(k["awal"]) == "kamera" and asal.get(k["akhir"]) == "kamera", f"the copy's Jejak asal: {asal}")
+cek(not frappe.db.count("File", {"attached_to_doctype": "Retest Tabung", "attached_to_name": r.name}), "a photo reached the copy")
+h = cocok.cocokkan(salinan.Klien(), getdate(add_days(nowdate(), -1)), getdate(nowdate()))
+print("cocokkan:", {a: b for a, b in h.items() if a != "lebih"}, "lebih", h["lebih"][:5])
+cek(h["hasil"] == "ok" and h["selesai"], f"cocokkan {h['hasil']} {h['alasan']}")
+cek(h["diperbaiki"] == 0 and h["lebih"] == [] and not h["ditolak"], "the copy's retests differ from the cloud's")
+print("on-prem:", r.name, "with its camera fields and trail sources; no photo, foto_sidik or id_mesin; cocokkan 0")
+PY
+trap gerbang_turun EXIT
+hapus_pc13
+fi
+printf '\nE2E LULUS: checks %s-13 passed\n' "$MULAI"

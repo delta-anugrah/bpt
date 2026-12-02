@@ -162,7 +162,8 @@ its registered BPT's level, a registered glass dot gets the colour in its centre
 inside a MOR a legend sits bottom-left (only when one of its BPTs has a level). Map only, not in the twin (Samuel).
 
 **Kamera Stasiun 12** (Abel 2026-11-15, demo; `bpt/kamera.py`). `api.twin_snapshot` sends `kamera`, the BPT's 6
-newest retests with a `foto_kamera` (Retest Demo's retests carry a borrowed one, `kamera.pinjam_foto`), without
+newest retests with a `foto_kamera` (Retest Demo's retests carry a borrowed one, `kamera.pinjam_foto`; a PC BPT's
+retest its first station's WebP photo, `kamera._foto_baca`, 2026-12-03), without
 `kamera_yakin`; a read held by the second reader (`bpt/baca_manual.py`, `kamera.md`) has a blank `kamera_status`. `bpt_live.bundle.js` `kartuKamera` draws a card at the bottom centre of the
 controller's shadow root (`twin.js` is generated): the newest panorama (the whole turn fitted to the card's width, a click shows it at the screen's width, hint "Klik untuk memperbesar"; Abel 2026-11-16),
 "No. Seri (Kamera)", OK/NG, "Produksi: …", thumbnails and "Buka retest" (no confidence, Abel 2026-11-17; a held

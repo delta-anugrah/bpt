@@ -318,6 +318,10 @@ BATAS_UNGGAH = 120  # calls per 60 s per account (site config `bpt_kamera_batas_
 # photos stored per BPT per day (site config `bpt_kamera_foto_harian`): two cameras x the retest cap; a stolen PC or a
 # buggy agent fills at most this much disk a day (leak hunt 2026-12-02)
 FOTO_HARIAN = 8000
+# doubtful reads a BPT's PC may hold for the second reader a day (site config `bpt_kamera_tahan_harian`): the PC picks
+# its own read, so a stolen or buggy one sending NG on every retest would spend the site-wide Claude cap and flood the
+# team's Telegram group for every BPT (leak hunt 2026-12-03); past it the read is kept as sent. 10 % of the retest cap
+TAHAN_HARIAN = 400
 DETIK_HARIAN = 172800  # the daily counter's key outlives its day
 POLA_STASIUN = re.compile(r"[0-9]{1,2}", re.ASCII)
 
@@ -511,6 +515,9 @@ def _foto_baca(nama: str, f, jaga: frappe._dict) -> bool | None:
 			return None
 		baca = (d.kamera_status, d.kamera_no_seri, d.kamera_produksi, d.kamera_yakin)
 		tahan = baca_manual.aktif() and baca_manual.ragu(*baca)
+		if tahan and not _boleh_tahan(jaga.plant_floor):
+			tahan = False
+			retest.audit(hasil="unggah:tahan-batas", id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor)
 		if tahan:
 			_pasang(nama, None, None, None, d.kamera_yakin, None, url=url)
 			baca_manual.masuk(nama, jaga.plant_floor, *baca)
@@ -519,10 +526,23 @@ def _foto_baca(nama: str, f, jaga: frappe._dict) -> bool | None:
 		return tahan
 	except Exception as e:
 		frappe.db.rollback(save_point="bpt_foto_baca")
+		frappe.clear_messages()  # a validate's throw text must not ride back to the PC in `_server_messages`
 		retest.audit(
 			hasil="unggah:galat-baca", sebab=type(e).__name__, id=jaga.id, user=jaga.user, plant_floor=jaga.plant_floor
 		)
 		return None
+
+
+def _boleh_tahan(plant_floor: str) -> bool:
+	"""Under the BPT's daily hold cap (`TAHAN_HARIAN`), counted from today's Baca Kamera rows so a restart can't reset
+	it; a malformed cap holds nothing (fail closed: the read stays as sent)."""
+	batas = retest._angka_config("bpt_kamera_tahan_harian", TAHAN_HARIAN)
+	if batas is None:
+		return False
+	n = frappe.db.count(
+		"Baca Kamera", {"jenis": "Ragu", "plant_floor": plant_floor, "creation": [">=", frappe.utils.today()]}
+	)
+	return n < batas
 
 
 def _check():
@@ -798,12 +818,51 @@ def _uji_unggah(pf: str, dibuat: list) -> None:
 		)
 		assert kode(kirim(r2["id_mesin"], "2", {"berkas": dua})) == "baru"
 		assert not ambil().foto_kamera, "a photo of another station became foto_kamera"
+		# another PC of the same BPT cannot attach or hold anything on this PC's retest (the key holds the account)
+		with perangkat._sidik_uji(sidik2):
+			frappe.local.request = Request(
+				EnvironBuilder(
+					path="/api/method/bpt.kamera.unggah", method="POST",
+					headers={"X-BPT-Gerbang-Perangkat": gerbang, "X-BPT-IP": perangkat.IP_UJI},
+					data={"berkas": (io.BytesIO(satu), "f.webp", "image/webp")},
+				).get_environ()
+			)
+			frappe.set_user(email2)
+			try:
+				assert kode(unggah(id_mesin=r2["id_mesin"], stasiun="1")) == "retest-tidak-ada"
+			finally:
+				frappe.set_user("Administrator")
+		assert not ambil().foto_kamera and not frappe.db.exists("Baca Kamera", {"retest": nama2}), "another PC reached it"
 		assert kode(kirim(r2["id_mesin"], "1", {"berkas": satu})) == "baru"
 		dibuat.extend(f for f in berkas_retest_dari(nama2) if f not in dibuat)
 		d = ambil()
 		assert d.foto_kamera and d.foto_kamera.startswith(f"/private/files/foto-{nama2}-st01-"), d
 		assert (d.kamera_status, d.kamera_no_seri, d.kamera_cocok) == ("OK", "106-002-170315", 1), d
 		assert not frappe.db.exists("Baca Kamera", {"retest": nama2}), "a confident read was held"
+		# the BPT's daily hold cap: at it, a doubtful read is kept as sent (foto_kamera still set); malformed, none held
+		ditahan = frappe.db.count(
+			"Baca Kamera", {"jenis": "Ragu", "plant_floor": pf, "creation": [">=", frappe.utils.today()]}
+		)
+		assert ditahan >= 1, "the first retest's hold did not count"
+		for batas in (ditahan, "x"):
+			tiga = webp()
+			r3 = retest._retest_uji(
+				pf, str(uuid.uuid7()), f"CEKU{secrets.token_hex(3).upper()}",
+				datetime.now(tiruan.ZONA).isoformat(),
+				foto=[{"stasiun": 1, "sha256": sha(tiga)}],
+				kamera_status="NG", kamera_no_seri="106-002-17031", kamera_produksi="PROD 10-2017", kamera_yakin=40.0,
+			)
+			for j in r3["jejak"]:
+				j["asal"] = "mesin"
+			nama3 = retest.proses(jaga, [r3])[0]["nama"]
+			with konfig_uji(bpt_kamera_tahan_harian=batas):
+				assert kode(kirim(r3["id_mesin"], "1", {"berkas": tiga})) == "baru"
+			dibuat.extend(f for f in berkas_retest_dari(nama3) if f not in dibuat)
+			d = frappe.db.get_value(
+				"Retest Tabung", nama3, ["kamera_status", "kamera_no_seri", "foto_kamera"], as_dict=True
+			)
+			assert d.foto_kamera and (d.kamera_status, d.kamera_no_seri) == ("NG", "106-002-17031"), (batas, d)
+			assert not frappe.db.exists("Baca Kamera", {"retest": nama3}), f"held past the cap {batas!r}"
 	# the photo is scoped like the retest (kondisi_file): another BPT's operator lists none
 	lain_op = frappe.db.get_value(
 		"User Permission", {"allow": "Plant Floor", "for_value": ["!=", pf], "user": ["like", "operator%"]}, "user"
@@ -844,6 +903,8 @@ def _uji_tahan(nama: str, url: str, isi: bytes) -> None:
 	assert d.foto_kamera == url, ("the first station's photo is not foto_kamera", d.foto_kamera, url)
 	assert not d.kamera_status and not d.kamera_no_seri and not d.kamera_produksi, ("a doubtful read was not held", d)
 	assert d.kamera_cocok == 1, "holding the read re-derived the PC's kamera_cocok"
+	# no Version row: its diff would carry kamera_yakin to every reader of the retest (leak hunt 2026-11-18)
+	assert not frappe.db.exists("Version", {"ref_doctype": "Retest Tabung", "docname": nama}), "the hold wrote a Version"
 	row = frappe.db.get_value(
 		"Baca Kamera", {"retest": nama}, ["name", "status", "jenis", "ai_status", "ai_no_seri", "ai_yakin"], as_dict=True
 	)

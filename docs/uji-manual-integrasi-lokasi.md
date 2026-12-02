@@ -708,7 +708,7 @@ $REPO/tools/e2e_salinan.sh siapkan $E/dev
 $REPO/tools/e2e_salinan.sh uji $E/dev
 ```
 
-**What you should see:** eleven checks run in order (slow, several minutes per check; check 11 = SPBE data: the copy holds 3 finished visits from `UJI-E2E11`); the last line is `E2E LULUS: checks 1-11 passed`. To repeat only check 11 after one full pass: `MULAI=11 $REPO/tools/e2e_salinan.sh uji $E/dev`.
+**What you should see:** twelve checks run in order (slow, several minutes per check; check 11 = SPBE data: the copy holds 3 finished visits from `UJI-E2E11`); the last line is `E2E LULUS: checks 1-13 passed`. To repeat only check 11 after one full pass: `MULAI=11 $REPO/tools/e2e_salinan.sh uji $E/dev`.
 
 ---
 
