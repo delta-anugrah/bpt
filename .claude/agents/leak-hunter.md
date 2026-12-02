@@ -198,7 +198,8 @@ Check every change against the bypass classes found so far:
     the attached DOCTYPE, so an owner or operator must not list another BPT's Retest Tabung attachments through
     `frappe.client.get_list("File")`, reportview or `get_count`; a user without Retest Tabung read (Guest, a PC account)
     lists none (and the condition must not raise). `foto_kamera` and the SPK PDF (`spk.kondisi_berkas`, item 21) are the attachments on
-    scoped records today; a new one needs the same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `retest_demo._jalan`, mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no caller outside `retest_demo`). `kamera.terima` is System Manager
+    scoped records today (a PC BPT's first-station photo from `kamera.unggah` is stored with `attached_to_field`
+    `foto_kamera` by `kamera._foto_baca` and stays scoped by `kondisi_file`); a new one needs the same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `retest_demo._jalan`, mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no caller outside `retest_demo`). `kamera.terima` is System Manager
     and mode tunggal only; `pinjam_foto` runs from the demo cron, no endpoint. Replayed in `kamera._check`.
 25. The camera's second reader (`bpt/baca_manual.py`, `.claude/rules/kamera.md`): two Guest doors. `telegram` (POST)
     must answer 403 without the right `X-Telegram-Bot-Api-Secret-Token` and change nothing; another chat, a reply to a
@@ -219,6 +220,11 @@ Check every change against the bypass classes found so far:
     plain "not in this mode" answer; `{ok, pesan}` where `_sebab` maps only `_tg`'s HTTP status to a fixed text, never
     Telegram's description or the token; `status` says whether each key is set, never its value). Setelan Kamera holds
     no secret field, System Manager only, with bounds on its numbers (2026-11-19). Replayed in `baca_manual._check`.
+    A PC BPT's photo upload may hold a read (`kamera._foto_baca`, 2026-12-03): the PC picks its own read, so a stolen
+    PC must not drain the site-wide Claude cap or flood the Telegram group; check `_boleh_tahan`
+    (`bpt_kamera_tahan_harian`, 400 a day per BPT, a malformed value holds nothing, audit `unggah:tahan-batas`),
+    that `unggah:galat-baca` logs the class name only and no throw text reaches the PC, and that the panorama page
+    serves a WebP as image/webp behind the same token rule. Replayed in `kamera._check`.
 26. Kunci API (`bpt/kunci_api.py`, page `kunci-api`, 2026-11-19): `daftar` and `simpan` refuse every mode but tunggal
     and sumber and anyone but Administrator or a System Manager by own Has Role rows; `daftar` answers at most the last
     4 characters; `simpan` writes only a name in `KUNCI` (never `bpt_mode`, the DB password or other config), a value
