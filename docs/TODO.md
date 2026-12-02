@@ -132,7 +132,10 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
     Kamera after `make setup-cloud`, not in Ansible.
   - Device CA made 2026-12-02 on an encrypted USB (root and intermediate keys stay there; the three files the
     playbook reads are in `~/bpt-ca-perangkat` on Abel's Mac). `app_le_email` is set, Cloudflare is
-    Full (strict) with Global Authenticated Origin Pulls on (2026-12-02). Next: role `app`, `--check --diff` first.
+    Full (strict) with Global Authenticated Origin Pulls on (2026-12-02). Role `app` ran 2026-12-02 (image v0.0.57,
+    `failed=0` after the certbot fix): Desk answers 200 through Cloudflare and 400 straight to the IP, the device host
+    has a valid Let's Encrypt certificate. Next: a rerun for `changed=0`, the first backup and restore test, then
+    `make setup-cloud`.
   - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault was filled with
     `isi-vault.sh` and encrypted on 2026-12-02 (vault password, deploy's sudo password, restic password and the
     device gate secret in Bitwarden; the sudo password file on the laptop is gone).
@@ -174,7 +177,8 @@ Still to do:
     v0.0.57, the branch v0.0.55.
   - The upgrade to a second tag ran backup, maintenance, migrate and services back in that order.
   - The nginx rollback works.
-- Left for the real server: Let's Encrypt, R2, the GHCR pull, the Telegram alert, and Cloudflare AOP.
+- Left for the real server: R2 (first backup) and the Telegram alert. Done on bptauto-cloud 2026-12-02: Let's
+  Encrypt (certbot needed nginx installed first), the GHCR pull and Cloudflare AOP.
 - The R2 delete or lock model (the bucket has no lock today; decide before real data goes in).
 - The root password on `bench new-site`'s command line (first run only, inside the container).
 
