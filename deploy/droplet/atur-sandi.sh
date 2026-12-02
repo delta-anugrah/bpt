@@ -32,6 +32,9 @@ done
 tmp=$(mktemp ./.akun-demo.XXXXXX)
 for akun in "${!sandi[@]}"; do printf '%s\t%s\n' "$akun" "${sandi[$akun]}"; done > "$tmp"
 mv "$tmp" "$F"
+# Under sudo (an Ansible-built server: deploy is not in the docker group) the file would be root's, and the tools
+# container reads it as the stack folder's owner: give it to that owner, still 0600.
+chown --reference=. "$F"
 
 if ! out=$(docker compose run --rm -T -v "$PWD:/out" tools bash -c 'cd sites && ../env/bin/python /out/akun_demo.py /out/akun-demo.txt' 2>&1); then
 	echo "$out" | tail -20 >&2

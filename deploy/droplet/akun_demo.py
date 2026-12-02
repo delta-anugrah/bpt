@@ -26,7 +26,9 @@ lama = {}
 if os.path.exists(sys.argv[1]):
 	with open(sys.argv[1]) as f:
 		lama = dict(b.rstrip("\n").split("\t", 1) for b in f if "\t" in b)
-admin = lama.get("Administrator") or os.environ["ADMIN_PASSWORD"]
+admin = lama.get("Administrator") or os.environ.get("ADMIN_PASSWORD")
+if not admin:  # an Ansible-built server keeps no ADMIN_PASSWORD in .env
+	sys.exit("Sandi Administrator belum ada. Jalankan atur-sandi.sh sekali dulu (isi sandi Administrator).")
 update_password("Administrator", admin)
 baris = [f"Administrator\t{admin}"]
 for email, first, last, roles, scope in AKUN:
