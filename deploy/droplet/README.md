@@ -513,8 +513,9 @@ The dry run of every path is local only: `nginx-bpt.sh`'s header (`CONF`, `DIR_B
 ## CA perangkat (integrasi lokasi, Fase 1)
 
 The device CA signs the certificates of the site PCs that will reach the cloud's `perangkat.<domain>` host: an offline root
-and a 2-year intermediate the cloud signs with. It is made on the offline laptop with `tools/ca_perangkat.sh`, never on
-the server, in a folder outside git (0700). The root key never leaves that folder.
+and a 2-year intermediate the cloud signs with. It is made with `tools/ca_perangkat.sh`, never on the server, in a folder
+outside git (0700) on an offline laptop or an encrypted USB (APFS Encrypted, network off while it is plugged in;
+bptauto cloud 2026-12-02: USB `BPTCA`, with a `BACA-DULU.md` on it). The root key never leaves that folder.
 
 ```bash
 tools/ca_perangkat.sh root ~/bpt-ca-perangkat
