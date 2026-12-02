@@ -28,9 +28,9 @@ cp vault.example.yml inventories/<server>/group_vars/all/rahasia.vault.yml   # f
 ansible-vault encrypt inventories/<server>/group_vars/all/rahasia.vault.yml
 ```
 
-Or, once `dasar_sandi_hash` (`openssl passwd -6`) is in the plain file, run `./isi-vault.sh inventories/<server> "[BPT
+Or, once `dasar_sandi_hash` (`openssl passwd -6`) is in the plain file and `vars.yml` is filled (`cadangan_repo` decides the R2 prompts), run `./isi-vault.sh inventories/<server> "[BPT
 Cloud]"` in your own terminal (macOS: it uses `pbcopy`; never through Claude). It asks for the Cloudflare DNS token,
-the R2 key id and secret (skipped for a local `cadangan_repo: /path`, the demo: `vault_cadangan_env: {}`), the Telegram monitor token and a GHCR classic `read:packages` token (`ghp_`), all required,
+the R2 key id and secret (skipped for a local `cadangan_repo: /path`, the demo: `vault_cadangan_env: {}`), the Telegram monitor token and a GHCR classic `read:packages` token (`ghp_`) of the account `vault_ghcr_user` (default `supportusahaai`), all required (by hand an empty Telegram or GHCR token is allowed),
 at hidden prompts (pasted from Bitwarden), generates the restic password, the device gate secret and the vault
 password (each put on the clipboard once, for Bitwarden, then cleared), writes every key and encrypts the file. It
 refuses a file that is already encrypted (`ansible-vault edit` then).

@@ -112,7 +112,7 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
 
 - The playbook is `deploy/ansible/` (roles `dasar` and `app`, restic backups to R2, monthly restore test), tested in a
   local Multipass VM; runbook `deploy/ansible/README.md`.
-- Still open: the first run on the final domain (the temporary smagri names below first; its inputs are ready); the restic password kept in two places (team password manager plus one offline copy); the R2 lock model
+- Still open: the first run on the final domain (the temporary smagri names below first; its inputs are ready); the R2 lock model
   (bucket locks, not S3 Object Lock; PR #81's notes).
 - `~/Desktop/Projects/pertamina/testing/RENCANA-PINTU-DEVICE.md` is covered by the `app` role (checked 2026-12-01:
   device host on 443 by SNI, TLS 1.3 only on both names since `render.py utama --tls13`, inputs, rollback, and the
@@ -145,7 +145,8 @@ jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers P
     after a chat paste, and the camera bot sends to its group (its own bot, webhook on bptauto). The main vhost's nginx fix (`ganti_sandi` reachable) is live.
   - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault was filled with
     `isi-vault.sh` and encrypted on 2026-12-02 (vault password, deploy's sudo password, restic password and the
-    device gate secret in Bitwarden; the sudo password file on the laptop is gone).
+    device gate secret in Bitwarden; the restic password also has an offline copy; the sudo password file on the
+    laptop is gone).
 - **Moratel:** the office ISP, CepatNet/Moratelindo, cannot reach some DigitalOcean SGP1 blocks: `174.138.16.0/20`
   (the first droplet) and `163.47.8.0/22` (reserved IPs). Telkomsel and DigitalOcean itself can.
   - The cloud now sits on 139.59.x, which Moratel reaches. Do not use reserved IPs from that pool.
