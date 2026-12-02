@@ -44,6 +44,8 @@ refuses a file that is already encrypted (`ansible-vault edit` then).
    the journal only). A bot of its own per server: the demo's shared passwords must not reach the cloud's alerts.
 3. The device CA on the offline laptop (`deploy/droplet/README.md`, CA perangkat); point `app_ca_perangkat_bundle`,
    `app_perangkat_rantai` and `app_perangkat_crl` at its three files.
+   `app_le_email` in `vars.yml` is certbot's contact address for expiry notices; with `app_sertifikat: letsencrypt`
+   the role refuses to run while it is empty.
 4. First run, as root on a fresh droplet (the operator account does not exist yet):
    `ansible-playbook -i inventories/<server> site.yml -e ansible_user=root --ask-vault-pass`.
    Role `dasar` turns root SSH off at its end, only after the laptop has logged in as `deploy` by key (a real `ssh`
