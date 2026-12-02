@@ -1,6 +1,6 @@
 # Plan: jalur retest (PC BPT to the cloud)
 
-Status: draft for Abel's approval, 2026-12-01. Design: `docs/superpowers/specs/2026-11-28-jalur-retest.md` (revision 2).
+Status: approved and built, 2026-12-02 (bpt v0.0.58, agen-lokasi #9-#11; a camera+scale-only retest waits on B4). Design: `docs/superpowers/specs/2026-11-28-jalur-retest.md` (revision 2).
 Open questions: `docs/questions.md` (K, B, P). Every test and demo runs on dummies: a fake nexio, the dummy scale
 driver, a fake tablet; no hardware.
 
