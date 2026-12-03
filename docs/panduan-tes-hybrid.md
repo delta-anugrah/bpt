@@ -118,7 +118,7 @@ If this part is red, stop and tell Claude. Do not continue the manual tests on a
 
 ### 1.1 Two-site test: `tools/e2e_salinan.sh`
 
-This script runs 11 automatic checks (checks 1-7 and 9-12; check 8, the machine path, was removed 2026-11-17) between `cloud.localhost` and `onprem.localhost`. Only for `*.localhost` sites,
+This script runs 12 automatic checks (checks 1-7 and 9-13; check 8, the machine path, was removed 2026-11-17) between `cloud.localhost` and `onprem.localhost`. Only for `*.localhost` sites,
 it refuses `bpt.localhost`. It needs `bench start`, `python3.14`, and `BPT_BENCH` already exported (Preparation number 6). Check 7 uses Playwright, so:
 
 ```bash
@@ -133,7 +133,7 @@ The order (once at the start; if the `$E` folder was already created and `siapka
 ```bash
 $REPO/tools/ca_dev.sh $E                 # create the test CA and certificates (refuses if $E already has a CA)
 $REPO/tools/e2e_salinan.sh siapkan $E    # fill data, change log, client, config, scheduler turned off
-$REPO/tools/e2e_salinan.sh uji $E        # checks 1-7 and 9-12, stops at the first check that fails.
+$REPO/tools/e2e_salinan.sh uji $E        # checks 1-7 and 9-13, stops at the first check that fails.
 ```
 
 Want to go through the real nginx gateway (Docker, not `gerbang_dev.py`)? Use the folder from `tools/ca_replikasi.sh` (not
@@ -154,7 +154,7 @@ The checks that run:
 11. SPBE data: the fake PC SPBE (`spbe_tiruan.py`) sends 3 visits (`baru 15`), resends (`sudah 15`), an old state with a higher seq (`sudah 1`); after `putaran` the copy holds 3 COMPLETED visits and `cocokkan` repairs 0.
 12. SPK: Administrator on the copy saves the SMD Surat Perintah Kerja with a private PDF; after `putaran` the cloud has the same SPK (name and `sidik`) with one private File; a fake SMD owner logs in (password + OTP) and downloads its PDF (200, same content), Guest is refused (403/404).
 
-**The correct result:** the last line is `E2E LULUS: checks 1-12 passed`, exit code 0.
+**The correct result:** the last line is `E2E LULUS: checks 1-13 passed`, exit code 0.
 If it fails at check N, there is a `GAGAL: ...` line. Repeat from that check: `MULAI=N $REPO/tools/e2e_salinan.sh uji $E` (`MULAI=8` starts at check 9).
 
 Optional, about 5 minutes, to crawl the whole Desk on the copy as Pertamina, Pertamina MOR, Administrator, then on the cloud as the SMD owner and the operator it created:

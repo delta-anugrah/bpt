@@ -1089,14 +1089,17 @@ def halaman(t) -> tuple[int, str]:
 	if not r or not r.token_habis or get_datetime(r.token_habis) < now_datetime():
 		return 404, ""
 	try:
-		gambar = base64.b64encode(_foto(r.retest)).decode()
+		isi = _foto(r.retest)
 	except Exception:
 		return 404, ""
+	# a PC BPT's photo is WebP lossless (kamera.unggah), the demo path's a JPEG
+	jenis = "image/webp" if isi[:4] == b"RIFF" and isi[8:12] == b"WEBP" else "image/jpeg"
+	gambar = base64.b64encode(isi).decode()
 	return 200, (
 		'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
 		"<title>Panorama</title><style>html,body{margin:0;height:100%;background:#111}"
 		"div{height:100%;overflow-x:auto;display:flex;align-items:center}img{height:96vh;display:block}</style>"
-		f'<div><img alt="Panorama tabung" src="data:image/jpeg;base64,{gambar}"></div>'
+		f'<div><img alt="Panorama tabung" src="data:{jenis};base64,{gambar}"></div>'
 	)
 
 

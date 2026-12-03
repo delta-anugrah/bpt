@@ -235,7 +235,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   visit without it, or with a device certificate, gets 400; it runs `bpt-pantau` once and expects no certificate or
   CRL alert. Docker on the VM goes through sudo (deploy is not in the docker group). It needs a curl built on OpenSSL (`brew install
   curl`, `CURL` overrides it; exit 2 otherwise): that server is TLS 1.3 only, which macOS's curl cannot speak.
-- `python3.14 tools/pc_tiruan.py aktivasi|lapor|perpanjang|siap --url U [--ca PEM] [--gerbang-file G --host H] ...`
+- `python3.14 tools/pc_tiruan.py aktivasi|lapor|perpanjang|siap|retest|unggah --url U [--ca PEM] [--gerbang-file G --host H] ...`
   (integrasi-lokasi Phase 2, Task 2.3c): a fake site PC, standard library plus the `openssl` binary (env `OPENSSL`,
   default `/opt/homebrew/bin/openssl`) for an EC P-256 key and its CSR (`-subj /CN=pc`; the key written by openssl into
   a 0600 file made first, never on argv). `aktivasi --jenis BPT|SPBE --kode-file F --dir D` posts contract 2.1
@@ -249,7 +249,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   client certificate presented over TLS) or straight to the bench (`--url http://127.0.0.1:8001 --host
   cloud.localhost --gerbang-file G`: `X-BPT-Gerbang-Perangkat` from the file and the PC's own leaf as `X-BPT-Sertifikat`).
   An HTTP error prints `gagal <status> <first _server_messages text>`, exit 1. Never prints the token, a key, a CSR
-  or the code; never follows a redirect.
+  or the code; never follows a redirect. A PC BPT's data doors (jalur retest, 2026-12-03, e2e check 13): `retest --dir D
+  --json F` posts the JSON list in F to `bpt.retest.kirim` and prints `<hasil> <id_mesin> <nama or alasan>` per item
+  (exit 1 on a `tolak`); `unggah --dir D --id-mesin X --stasiun N --berkas F` posts one photo to `bpt.kamera.unggah`
+  (multipart, part `berkas`) and prints `<hasil> [alasan]`.
 - `tools/uji_perangkat.sh <rep folder> <per folder>` (Task 2.3c): the PC flow over real HTTP through the device host
   to the cloud bench. Fixtures, each its own call: `mktemp -d`, `ca_replikasi.sh init <S>/rep`, `server <S>/rep
   localhost`, `ca_perangkat.sh root <S>/per`, `turunan <S>/per`; Docker running; `nginx_lokal.sh naik <S>/rep
@@ -312,7 +315,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   (Administrator only: its user gets every role, and the cloud, which `siapkan` connects to the copy through `bpt_replikasi_klien`, refuses Pertamina's roles whatever their `login` switch says), then bpt (env `CLOUD`, `ONPREM`, `BPT_BENCH`, `WEB`, `PORT`). `siapkan` (once): disables both schedulers
   (only the script runs `putaran`), cloud `seed_demo(days=1)` when empty, `log.isi_awal`, `buat_klien` (token in the
   folder), the cloud's gate and client config, SMD's stock day closed (so a DO ships), the copy's `bpt_salinan_*`.
-  `uji` starts its own gate and runs the eleven checks (1-7, 9-12; check 8, the machine path, was removed 2026-11-17
+  `uji` starts its own gate and runs the twelve checks (1-7, 9-13; check 8, the machine path, was removed 2026-11-17
   and `MULAI=8` starts at 9), stopping at the first failure (exit 1): initial load with equal
   counts and a clean 35-day `cocokkan`; a Workstation status, a Workstation Type rename (and back) and a DO submit and
   cancel follow; a deleted retest is archived; an Alokasi edit reaches the cloud with its `modified` unchanged; gate
@@ -359,7 +362,16 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   with one private File whose content hashes to it; a throwaway SMD owner (`peran.atur`, password + OTP through the
   shared `login` helper) downloads the file over HTTP (200, same SHA-256), Guest gets 403/404. The owner goes at the
   end (also on failure, and before the run); the SPK stays on both sites. `login` is defined outside check 6, so
-  `MULAI=12` runs check 12 alone. `MULAI=6` starts at a later check (`MULAI=8` at 9).
+  `MULAI=12` runs checks 12 and 13. `MULAI=6` starts at a later check (`MULAI=8` at 9).
+  Check 13, the PC BPT's retest (jalur retest plan E1, Abel 2026-12-03): `_uji_tambah SMD BPT` and `pc_tiruan.py
+  aktivasi` (`<folder>/pc13`), then a retest built on the cloud from `retest._retest_uji` on SMD's own layout (a `UJI-`
+  cylinder, `asal` kamera at the first and last station, mesin elsewhere, a confident read, `kamera_cocok` 1, two WebP
+  lossless photos announced) goes through `pc_tiruan.py retest` (`baru`, a resend `sudah`) and both photos through
+  `pc_tiruan.py unggah` (`baru`, then `sudah`); the cloud holds it at SMD with the camera fields as sent, the trail's
+  `asal`, two private Files with the sent SHA-256 and `foto_kamera` the first station's; after `putaran` the copy holds
+  it with its camera fields and `asal`, but no photo, `foto_sidik`, `foto_kamera` or `id_mesin`, and `cocokkan` of today
+  repairs 0. Cleanup (also on failure, and before the run): the retest and its cylinder on the copy (flag
+  `bpt_replikasi`), then `_uji_bersihkan` on the cloud. `MULAI=13` runs it alone (about 1 minute).
   `GERBANG=nginx` (default `dev`) puts the real nginx of `nginx_lokal.sh` (Docker, container `bpt-nginx-uji`, removed on
   exit; check 5's gate down and up removes the container and creates it again, re-rendering the config and running
   `nginx -t` each time) in place of `gerbang_dev.py`, over a `ca_replikasi.sh` folder

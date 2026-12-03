@@ -28,8 +28,11 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
 - **Lossless photos (P6, task N1):** done in nexio-pro-vision PR #17 (merged to `staging` 2026-12-02,
   `snapshot?lossless=true`), not yet released or installed on the PC AI; the camera project must save PNG. nexio's own
   `TODO.md` and `QUESTIONS.md` track its side (Q1: no token for now).
-- **Not yet:** the on-prem copy after `putaran` (check 13), the second reader on this door, removing the demo
-  shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs them until B4 is answered).
+- **Done 2026-12-03 (PR #126, v0.0.59, not released yet):** e2e check 13 (a fake PC BPT's
+  retest and photos reach the copy; checks 1-13 passed on cloud2/onprem2) and the second reader on this door (the
+  first station's photo holds a doubtful read, at most `bpt_kamera_tahan_harian` 400 a day per BPT).
+- **Not yet:** removing the demo shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs
+  them until B4 is answered); spot checks and the daily recap for PC reads (`kamera.ASLI` lists the demo path's only).
 - **Tablet page (plan A6), on hold** (Abel 2026-12-02): not Samuel's request, it came from the design (D3). Build it
   only after Samuel answers K2 (does the stamp hold `kode_pabrikan` and `no_seri`) and B1 (which machines have an
   output). If both are yes, only `kelas` is left to type: one tablet at Seleksi, not one per station.
@@ -95,7 +98,7 @@ by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rena
 
 ## Setelan Akses follow-ups (v0.0.48, live on the demo since 2026-11-29), Abel 2026-11-28
 
-`tools/e2e_salinan.sh` passed checks 1-12 on 2026-11-30 on a fresh pair, `cloud2.localhost` and `onprem2.localhost`
+`tools/e2e_salinan.sh` passed checks 1-12 on 2026-11-30 (1-13 on 2026-12-03) on a fresh pair, `cloud2.localhost` and `onprem2.localhost`
 (made with `tools/situs_dev.sh`; run it with `CLOUD=cloud2.localhost ONPREM=onprem2.localhost`).
 
 The three parked low items (clearing an SPBE site's MOR, unlinking a gate row with data, `/desk/stock-entry` blank with

@@ -10,6 +10,8 @@ the CSR; needs Python 3.14 (`python3.14`). DEV AND TEST ONLY.
     python3.14 tools/pc_tiruan.py lapor --url U --dir D [...]
     python3.14 tools/pc_tiruan.py perpanjang --url U --dir D [...]
     python3.14 tools/pc_tiruan.py siap --url U [--tunggu 90] [...]
+    python3.14 tools/pc_tiruan.py retest --url U --dir D --json F [...]
+    python3.14 tools/pc_tiruan.py unggah --url U --dir D --id-mesin X --stasiun N --berkas F [...]
 
 Two modes. Through nginx (`--url https://localhost:8445 --ca <replication ca.crt>`): TLS verified against `--ca`, and
 after activation the PC presents `klien.pem` (leaf + intermediate) with `kunci.pem`. Straight to the bench (`--url
@@ -23,7 +25,9 @@ Prints `aktif <nama> <jenis>`; a refused call drops the key again, so the folder
 `perpanjang <true|false> waktu_server <iso>`. `perpanjang` makes a new key and CSR as `*.baru`, and only after a 200
 renames the new key, leaf, chain and klien.pem over the old ones; prints `diperpanjang <sertifikat_sampai>`. `siap`
 posts an empty activation until the cloud answers 417 (past the gate and the CA: site config is cached up to 60 s per
-process), at most `--tunggu` seconds; prints `siap`.
+process), at most `--tunggu` seconds; prints `siap`. A PC BPT's data doors (jalur retest, kontrak-retest-v1): `retest`
+posts the JSON list in `--json` to `bpt.retest.kirim` and prints `<hasil> <id_mesin> <nama or alasan>` per item;
+`unggah` posts one photo to `bpt.kamera.unggah` (multipart) and prints `<hasil> [alasan]`.
 
 Exit 0 on success; 1 on an HTTP error (prints `gagal <status> <first _server_messages text>`, status 0 when the
 connection failed); 2 on a usage error. Never prints the token, a key, a CSR or the code. A redirect is never followed.
@@ -106,13 +110,29 @@ class _TanpaAlih(urllib.request.HTTPRedirectHandler):
 		return None
 
 
-def kirim(a, metode: str, badan: dict, d: str | None = None) -> tuple:
-	"""POST JSON to a device method. `d`: an activated PC's folder (its token, and its certificate: presented over
-	TLS, or as `X-BPT-Sertifikat` in the bench mode). Returns (HTTP status or 0, parsed JSON or None, text)."""
-	req = urllib.request.Request(
-		a.url.rstrip("/") + "/api/method/" + metode, data=json.dumps(badan).encode(), method="POST"
+def multipart(medan: dict, nama: str, isi: bytes) -> tuple[bytes, str]:
+	"""A multipart/form-data body: the text fields `medan`, then one file part `nama` (as agen-lokasi posts a photo)."""
+	batas = "bpt" + os.urandom(12).hex()
+	bagian = [
+		f'--{batas}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in medan.items()
+	]
+	bagian.append(
+		f'--{batas}\r\nContent-Disposition: form-data; name="{nama}"; filename="foto.webp"\r\n'
+		"Content-Type: image/webp\r\n\r\n".encode() + isi + b"\r\n"
 	)
-	req.add_header("Content-Type", "application/json")
+	return b"".join(bagian) + f"--{batas}--\r\n".encode(), f"multipart/form-data; boundary={batas}"
+
+
+def kirim(a, metode: str, badan: dict, d: str | None = None, berkas: tuple | None = None) -> tuple:
+	"""POST JSON to a device method, or with `berkas` ((part name, bytes)) `badan` as form fields plus that file part.
+	`d`: an activated PC's folder (its token, and its certificate: presented over TLS, or as `X-BPT-Sertifikat` in the
+	bench mode). Returns (HTTP status or 0, parsed JSON or None, text)."""
+	if berkas:
+		data, jenis = multipart(badan, *berkas)
+	else:
+		data, jenis = json.dumps(badan).encode(), "application/json"
+	req = urllib.request.Request(a.url.rstrip("/") + "/api/method/" + metode, data=data, method="POST")
+	req.add_header("Content-Type", jenis)
 	req.add_header("Accept", "application/json")
 	if a.host:
 		req.add_header("Host", a.host)
@@ -247,6 +267,47 @@ def perpanjang(a) -> int:
 	return 0
 
 
+def retest(a) -> int:
+	"""One `bpt.retest.kirim` batch (kontrak-retest-v1): the items are the JSON list in `--json`. Prints one line per
+	item, `<hasil> <id_mesin> <nama or alasan>`; exit 1 on a refused item or a non-200."""
+	_siap_dir(a.dir)
+	try:
+		item = json.loads(baca(a.json))
+	except ValueError:
+		gagal_pakai(f"{a.json} bukan JSON")
+	if not isinstance(item, list) or not item:
+		gagal_pakai(f"{a.json} harus daftar retest yang tidak kosong")
+	status, jawab, teks = kirim(a, "bpt.retest.kirim", {"versi": 1, "retest": item}, a.dir)
+	m = pesan_ok(jawab)
+	if status != 200 or m is None or not isinstance(m.get("hasil"), list):
+		return gagal(status, jawab, teks)
+	tolak = 0
+	for h in m["hasil"]:
+		h = h if isinstance(h, dict) else {}
+		tolak += h.get("hasil") not in ("baru", "sudah")
+		print(_bersih(f"{h.get('hasil')} {h.get('id_mesin')} {h.get('nama') or h.get('alasan') or ''}").rstrip())
+	return 1 if tolak else 0
+
+
+def unggah(a) -> int:
+	"""One photo to `bpt.kamera.unggah` (kontrak-retest-v1 section 6): multipart, `id_mesin`, `stasiun`, the file part
+	`berkas` read from `--berkas`. Prints `<hasil> [alasan]`; exit 1 on `tolak` or a non-200."""
+	_siap_dir(a.dir)
+	try:
+		with open(a.berkas, "rb") as f:
+			isi = f.read()
+	except OSError as e:
+		gagal_pakai(f"Berkas tidak terbaca ({a.berkas}): {e.strerror}")
+	status, jawab, teks = kirim(
+		a, "bpt.kamera.unggah", {"id_mesin": a.id_mesin, "stasiun": str(a.stasiun)}, a.dir, ("berkas", isi)
+	)
+	m = pesan_ok(jawab)
+	if status != 200 or m is None or not isinstance(m.get("hasil"), str):
+		return gagal(status, jawab, teks)
+	print(_bersih(f"{m['hasil']} {m.get('alasan') or ''}").rstrip())
+	return 1 if m["hasil"] == "tolak" else 0
+
+
 def siap(a) -> int:
 	batas = time.monotonic() + a.tunggu
 	while True:
@@ -274,6 +335,14 @@ def main(argv=None) -> int:
 	for nama in ("lapor", "perpanjang"):
 		sub.add_parser(nama, parents=[umum]).add_argument("--dir", required=True)
 	sub.add_parser("siap", parents=[umum]).add_argument("--tunggu", type=float, default=90)
+	s = sub.add_parser("retest", parents=[umum])
+	s.add_argument("--dir", required=True)
+	s.add_argument("--json", required=True, help="file holding the JSON list of retest items")
+	s = sub.add_parser("unggah", parents=[umum])
+	s.add_argument("--dir", required=True)
+	s.add_argument("--id-mesin", required=True)
+	s.add_argument("--stasiun", required=True, type=int)
+	s.add_argument("--berkas", required=True, help="the WebP lossless photo")
 	a = p.parse_args(argv)
 	bagian = urllib.parse.urlsplit(a.url)
 	if bagian.scheme not in ("http", "https") or not bagian.hostname or bagian.path not in ("", "/"):
@@ -283,7 +352,9 @@ def main(argv=None) -> int:
 	if bagian.scheme == "http" and bagian.hostname not in lokal:
 		gagal_pakai("http polos hanya untuk 127.0.0.1, localhost atau BPT_HOST_IP")
 	a.gerbang = baca(a.gerbang_file).strip() if a.gerbang_file else None
-	return {"aktivasi": aktivasi, "lapor": lapor, "perpanjang": perpanjang, "siap": siap}[a.perintah](a)
+	return {
+		"aktivasi": aktivasi, "lapor": lapor, "perpanjang": perpanjang, "siap": siap, "retest": retest, "unggah": unggah
+	}[a.perintah](a)
 
 
 if __name__ == "__main__":
