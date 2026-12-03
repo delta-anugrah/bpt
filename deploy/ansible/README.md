@@ -11,7 +11,7 @@ data, seeded again if the droplet is lost). `demo-bpt.smagri.id` moves to it onl
 | Role | What it owns |
 |---|---|
 | `dasar` | The host: ufw (22 from `dasar_ssh_izin`, 80, 443, nothing else), SSH by key only (no root, no password), fail2ban (sshd), Docker from Docker's repo (log rotation 20m × 3), a 2 GB swapfile (`dasar_swap_mb`), the operator account (`deploy`, sudo with a password, not in the `docker` group: that group is root without a password, so Docker runs through `sudo`), security updates, and `bpt-pantau` (every 5 min: disk > 85 %, available RAM < 300 MB, a container not running, a pending reboot, plus the checks other roles drop in `/etc/bpt/pantau.d/`; alerts to a Telegram group through a bot, `pantau_telegram_token` and `pantau_telegram_chat`). `bpt-gagal@<unit>` alerts when a unit with `OnFailure=` fails, times out or is killed. |
-| `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/` (among them `pemeliharaan.html`, Desk's page for 502/503/504), the backups (restic, daily, plus a monthly restore test), and `pantau.d/app.conf`: alerts on a backup older than 26 h, a certificate within 21 days of expiry, the device CA within 90, its CRL within 30, and Desk's client CA within 180. |
+| `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/` (among them `pemeliharaan.html`, Desk's page for 502/503/504), the backups (restic, daily, plus a monthly restore test), the frontend guard (`bpt-frontend-pulih`, below), and `pantau.d/app.conf`: alerts on a backup older than 26 h, a certificate within 21 days of expiry, the device CA within 90, its CRL within 30, and Desk's client CA within 180. |
 
 What it never does: set Administrator's or the developer's password, or `bpt_mode`. After the first run, Abel runs
 `pasang_server.sh cloud` on the server (step 6; `make setup-cloud` where the repo is), which asks for those passwords at the end. The
@@ -107,6 +107,17 @@ backend address; an upgrade turns maintenance mode on first, so its page shows a
 reach at all still shows Cloudflare's own 52x page. `deploy/droplet/nginx-bpt.sh` (the old smagri installer) does
 not install the page: its include folder is 0700, so there an outage would answer 404/403; use Ansible.
 
+## Frontend guard
+
+Frappe's frontend container (nginx 1.22, `upstream` blocks) resolves `backend` once, at its start. After a host reboot
+that starts it before the backend, or a backend back with another address, it kept the old one and Desk answered 502
+until `docker compose restart frontend` (found on the test VM, 2026-12-02). `bpt-frontend-pulih.timer` (every minute,
+90 s after boot) runs `/usr/local/bin/bpt-frontend-pulih`: when both containers run, the backend answers its own
+`ping` with 200 and the frontend's port (`127.0.0.1:8090`, not the host's nginx) answers 502, 504 or nothing within
+20 s, twice 10 s apart, it restarts the frontend and alerts through `bpt-pantau` (key `frontend`). Maintenance mode
+(the backend answers 503), a stopped service (an upgrade, a person) and a healthy frontend are left alone. The root
+fix, the frontend's nginx resolving per request, would change Frappe's image template; not done.
+
 ## Backups
 
 - Daily at 01:30 WIB (`bpt-cadangan.timer`): `bench backup` (database), then restic stores that dump,
@@ -174,7 +185,11 @@ deploy/ansible/uji/vm.sh turun    # delete the VM and ~/.cache/bpt-infra-uji
 ```
 
 `periksa-app.sh` stops the backend once (2026-12-02): Desk must answer 502 or 504 with the maintenance page and the
-device host without it, then the backend and the frontend start again and Desk answers 200.
+device host without it, then the backend and the frontend start again and Desk answers 200. It also checks the
+frontend guard (2026-12-03): `bpt-frontend-pulih.timer` is enabled, and one run on the healthy stack leaves the
+frontend untouched (same `StartedAt`). Its restart path was tested by hand on the VM: the backend moved to a new
+address (`docker network disconnect`, then `connect --alias backend` with another container holding the old one),
+Desk answered 502, and the guard restarted the frontend within 108 s with its `frontend` alert.
 `periksa-app.sh` also runs, on the real stack with Desk and the Pintu Device host sharing port 443 (2026-12-01): each
 SNI name gets its own certificate, TLS 1.2 to either name fails at the handshake and 1.3 passes (nginx 1.24 takes
 the TLS versions from Desk's block, the port's default server, so Desk is rendered `--tls13` too: it found the device

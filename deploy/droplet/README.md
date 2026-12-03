@@ -256,7 +256,8 @@ swapfile, and 30 days of sample data at `PER_HARI=500` (about a third of 1450).
   monitor (`refresh-demo.sh` and `reseed-layout.sh` check `/opt/monitor`). `docker compose up -d` works either way.
 - The frontend's nginx looks up backend and websocket once, at its start. After restarting backend or websocket on
   their own, restart frontend too, or it may answer 502 with the old address (seen in the VM after
-  `stop`/`start mariadb backend`).
+  `stop`/`start mariadb backend`). Servers built with `deploy/ansible` restart a stuck frontend by themselves within
+  about 2 minutes (`bpt-frontend-pulih`, `deploy/ansible/README.md`, Frontend guard); the old smagri stack had none.
 
 ## Rebuild the demo (its recovery plan)
 

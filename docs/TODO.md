@@ -109,11 +109,11 @@ The three parked low items (clearing an SPBE site's MOR, unlinking a gate row wi
 Context: everyone signs in on the cloud for now. On-prem is pending, not cancelled (Samuel 2026-11-24: "kedepannya pasti
 jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers Pertamina on the cloud.
 
-**Found 2026-12-02 (maintenance page VM test), not fixed yet:** after the host reboots, the frontend container can
-keep the backend's old address (backend started after it): Desk answers 502 (now the maintenance page) until
-`docker compose restart frontend`. Reproduced on the Multipass VM. Risk for the cloud and the demo on an unplanned
-reboot. Fix to choose: the frontend's nginx resolving the backend per request (Docker's resolver), or a boot unit that
-restarts the frontend once the backend answers `ping`, or `bpt-pantau` doing it when Desk is 502 while the backend is up.
+**Fixed 2026-12-03, apply with the playbook on the cloud and the demo:** after a host reboot the frontend container
+could keep the backend's old address (Desk 502 until `docker compose restart frontend`; found on the Multipass VM).
+Role `app` now installs `bpt-frontend-pulih` (timer, every minute): backend ping 200 but frontend 502/504/no answer
+twice 10 s apart restarts the frontend and alerts through `bpt-pantau` (`deploy/ansible/README.md`, Frontend guard).
+The root fix (the frontend's nginx resolving `backend` per request) needs a change in Frappe's image template; not done.
 
 **Waiting on Abel or Samuel (blocks the items below):**
 
