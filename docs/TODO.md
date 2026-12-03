@@ -28,7 +28,7 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
 - **Lossless photos (P6, task N1):** done in nexio-pro-vision PR #17 (merged to `staging` 2026-12-02,
   `snapshot?lossless=true`), not yet released or installed on the PC AI; the camera project must save PNG. nexio's own
   `TODO.md` and `QUESTIONS.md` track its side (Q1: no token for now).
-- **Done 2026-12-03 (branch `feat/retest-baca-kedua`, not merged or released):** e2e check 13 (a fake PC BPT's
+- **Done 2026-12-03 (PR #126, v0.0.59, not released yet):** e2e check 13 (a fake PC BPT's
   retest and photos reach the copy; checks 1-13 passed on cloud2/onprem2) and the second reader on this door (the
   first station's photo holds a doubtful read, at most `bpt_kamera_tahan_harian` 400 a day per BPT).
 - **Not yet:** removing the demo shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs
