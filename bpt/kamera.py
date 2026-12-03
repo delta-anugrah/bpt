@@ -227,6 +227,17 @@ ASLI = [
 	["id_mesin", "not like", f"{PENGIRIM}:kamera-contoh-%"],
 	["foto_kamera", "like", "/private/files/%"],
 ]
+# a PC BPT's read: its first station's photo, named by `_unggah` (`foto-<RTB>-stNN-`), never a demo path's `kamera-`
+ASLI_PC = [["foto_kamera", "like", "/private/files/foto-RTB-%"]]
+
+
+def asli(*filters, limit: int | None = None) -> list:
+	"""Names of the retests with a real camera read matching `filters`: the demo path's (`ASLI`) and a PC BPT's
+	(`ASLI_PC`, Abel 2026-12-03). The two never overlap (another photo name), so nothing is counted twice."""
+	nama = []
+	for jenis in (ASLI, ASLI_PC):
+		nama += frappe.get_all("Retest Tabung", filters=[*jenis, *filters], pluck="name", limit=limit)
+	return nama
 
 
 def contoh_foto() -> list:
@@ -839,6 +850,14 @@ def _uji_unggah(pf: str, dibuat: list) -> None:
 		assert d.foto_kamera and d.foto_kamera.startswith(f"/private/files/foto-{nama2}-st01-"), d
 		assert (d.kamera_status, d.kamera_no_seri, d.kamera_cocok) == ("OK", "106-002-170315", 1), d
 		assert not frappe.db.exists("Baca Kamera", {"retest": nama2}), "a confident read was held"
+		# spot checks and the daily recap count a PC's read too (`asli`); the held one already has its Baca Kamera row
+		from bpt import baca_manual
+		from bpt.kamera import asli as nyata  # this function's `asli` is the first photo's bytes
+
+		sejam = frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=-1)
+		assert nama2 in nyata(["creation", ">=", sejam]) and nama in nyata(["creation", ">=", sejam]), "not asli"
+		calon = baca_manual._kandidat_acak(sejam)
+		assert nama2 in calon and nama not in calon, ("spot-check candidates", nama2, nama, calon[:5])
 		# the BPT's daily hold cap: at it, a doubtful read is kept as sent (foto_kamera still set); malformed, none held
 		ditahan = frappe.db.count(
 			"Baca Kamera", {"jenis": "Ragu", "plant_floor": pf, "creation": [">=", frappe.utils.today()]}

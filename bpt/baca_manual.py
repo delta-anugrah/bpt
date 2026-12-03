@@ -963,12 +963,7 @@ def _kandidat_acak(sejak) -> list:
 	sudah = frappe.get_all(DT, filters={"creation": [">=", add_to_date(sejak, days=-1)]}, pluck="retest")
 	return [
 		n
-		for n in frappe.get_all(
-			"Retest Tabung",
-			filters=[*kamera.ASLI, ["creation", ">=", sejak], ["kamera_status", "=", "OK"]],
-			pluck="name",
-			limit=500,
-		)
+		for n in kamera.asli(["creation", ">=", sejak], ["kamera_status", "=", "OK"], limit=500)
 		if n not in sudah
 	]
 
@@ -1018,11 +1013,7 @@ def teks_rekap(hari: date) -> str:
 		filters={"creation": ["between", [awal, akhir]]},
 		fields=["jenis", "status", "cek", "claude_token_masuk", "claude_token_keluar"],
 	)
-	semua = len(
-		frappe.get_all(
-			"Retest Tabung", filters=[*kamera.ASLI, ["creation", "between", [awal, akhir]]], pluck="name"
-		)
-	)
+	semua = len(kamera.asli(["creation", "between", [awal, akhir]]))
 	ragu_ = [r for r in rows if r.jenis == "Ragu"]
 	hitung = lambda s: sum(1 for r in ragu_ if r.status == s)  # noqa: E731
 	tim = hitung("AI Benar") + hitung("Dibaca Tim") + hitung("Tidak Terbaca")
