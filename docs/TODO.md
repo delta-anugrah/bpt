@@ -28,7 +28,7 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
 - **Lossless photos (P6, task N1):** done in nexio-pro-vision PR #17 (merged to `staging` 2026-12-02,
   `snapshot?lossless=true`), not yet released or installed on the PC AI; the camera project must save PNG. nexio's own
   `TODO.md` and `QUESTIONS.md` track its side (Q1: no token for now).
-- **Done 2026-12-03 (PR #126, v0.0.59, not released yet):** e2e check 13 (a fake PC BPT's
+- **Done 2026-12-03 (PR #126, released as v0.0.60 the same day; the cloud upgrade waits on the playbook run):** e2e check 13 (a fake PC BPT's
   retest and photos reach the copy; checks 1-13 passed on cloud2/onprem2) and the second reader on this door (the
   first station's photo holds a doubtful read, at most `bpt_kamera_tahan_harian` 400 a day per BPT).
 - **Not yet:** removing the demo shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs
@@ -158,6 +158,9 @@ The root fix (the frontend's nginx resolving `backend` per request) needs a chan
     after a chat paste, and the camera bot sends to its group (its own bot, webhook on bptauto). The main vhost's nginx fix (`ganti_sandi` reachable) is live.
     Upgraded to v0.0.58 on 2026-12-02 (`bpt_image` bumped, playbook `changed=10 failed=0`): `/login` shows v0.0.58,
     Desk `ping` 200, the device host refuses `retest.kirim` without a certificate (403) and passes `aktivasi` to the app.
+    v0.0.60 tagged and its image built on 2026-12-03 (PR #126 and #128 plus the maintenance page #123 and the frontend
+    guard #127, both applied by role `app`); the inventory's `bpt_image` is set to it, the playbook run waits on Abel
+    (sudo and vault password).
   - Inventory: `deploy/ansible/inventories/bptauto-cloud`, kept out of git for now; its vault was filled with
     `isi-vault.sh` and encrypted on 2026-12-02 (vault password, deploy's sudo password, restic password and the
     device gate secret in Bitwarden; the restic password also has an offline copy; the sudo password file on the
