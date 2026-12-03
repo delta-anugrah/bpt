@@ -22,13 +22,13 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   lossless), #11 (sessions, sending, photos). End to end through the real nginx on cloud.localhost passed (one
   cylinder, its retest and both photos; E1). Released as v0.0.58 and live on the bptauto cloud (2026-12-02,
   `bptauto.smagri.id`, device host `device-bptauto.smagri.id`), so a real PC BPT can now be tested against it; the
-  demo still runs v0.0.57 (the demo shortcut `kamera.terima` stays there until B4).
+  demo runs v0.0.60 since 2026-12-03 (the demo shortcut `kamera.terima` stays there until B4).
 - **Blocked:** a camera+scale-only retest is held on the PC (`docs/questions.md` B4: who supplies `kelas`, `kode`,
   `kode_pabrikan`, `no_seri`, `p1`/`p2`).
 - **Lossless photos (P6, task N1):** done in nexio-pro-vision PR #17 (merged to `staging` 2026-12-02,
   `snapshot?lossless=true`), not yet released or installed on the PC AI; the camera project must save PNG. nexio's own
   `TODO.md` and `QUESTIONS.md` track its side (Q1: no token for now).
-- **Done 2026-12-03 (PR #126, released as v0.0.60 and live on the bptauto cloud the same day; the demo still runs v0.0.57):** e2e check 13 (a fake PC BPT's
+- **Done 2026-12-03 (PR #126, released as v0.0.60 and live on the bptauto cloud and the demo the same day):** e2e check 13 (a fake PC BPT's
   retest and photos reach the copy; checks 1-13 passed on cloud2/onprem2) and the second reader on this door (the
   first station's photo holds a doubtful read, at most `bpt_kamera_tahan_harian` 400 a day per BPT).
 - **Not yet:** removing the demo shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs
@@ -117,7 +117,7 @@ Context: everyone signs in on the cloud for now. On-prem is pending, not cancell
 jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers Pertamina on the cloud.
 
 **Fixed 2026-12-03, live on the cloud (2026-12-03, playbook `changed=15 failed=0`: timer enabled and active, the
-maintenance page in `bpt.conf`, v0.0.60) and on the demo (2026-12-03, `changed=5 failed=0`, still v0.0.57):** after a host reboot the frontend container
+maintenance page in `bpt.conf`, v0.0.60) and on the demo (2026-12-03, `changed=5 failed=0`; upgraded to v0.0.60 the same day, `changed=10 failed=0`):** after a host reboot the frontend container
 could keep the backend's old address (Desk 502 until `docker compose restart frontend`; found on the Multipass VM).
 Role `app` now installs `bpt-frontend-pulih` (timer, every minute): backend ping 200 but frontend 502/504/no answer
 twice 10 s apart restarts the frontend and alerts through `bpt-pantau` (`deploy/ansible/README.md`, Frontend guard).
