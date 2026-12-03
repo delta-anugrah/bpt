@@ -37,8 +37,9 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   1. A real PC BPT against the bptauto cloud: activate it from the Bengkel page, send one cylinder, check its retest,
      both photos, `foto_kamera` on BPT Live's camera card and, with the Telegram keys set, a doubtful read reaching the
      second reader. Not tested yet with a real PC (only e2e check 13 with `pc_tiruan.py`).
-  2. The demo to v0.0.60: set `bpt_image` in `deploy/ansible/inventories/bptauto-demo`, Abel runs the playbook (sudo
-     and vault). It also installs the maintenance page and the frontend guard there.
+  2. The demo to v0.0.61 (it still runs v0.0.57; v0.0.61 is v0.0.60 plus the UJB twin changes of PR #134):
+     `bpt_image` in `deploy/ansible/inventories/bptauto-demo` is set to v0.0.61 (2026-12-04), Abel runs the playbook
+     (sudo and vault). It also installs the maintenance page and the frontend guard there.
   3. The maintenance page seen live on the cloud (Desk while the app is stopped): only its nginx config is checked.
 - **Tablet page (plan A6), on hold** (Abel 2026-12-02): not Samuel's request, it came from the design (D3). Build it
   only after Samuel answers K2 (does the stamp hold `kode_pabrikan` and `no_seri`) and B1 (which machines have an
