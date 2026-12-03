@@ -1,0 +1,21 @@
+# Frontend guard: Frappe's frontend container keeps the backend address it resolved at its start, so after a host
+# reboot Desk could answer 502 until the frontend was restarted by hand (2026-12-02). A timer restarts it when the
+# backend is healthy and the frontend is not (templates/bpt-frontend-pulih.j2).
+- name: Frontend guard script and units
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {src: bpt-frontend-pulih.j2, dest: /usr/local/bin/bpt-frontend-pulih, mode: "0755"}
+    - {src: bpt-frontend-pulih.service.j2, dest: /etc/systemd/system/bpt-frontend-pulih.service, mode: "0644"}
+    - {src: bpt-frontend-pulih.timer.j2, dest: /etc/systemd/system/bpt-frontend-pulih.timer, mode: "0644"}
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Frontend guard timer on
+  ansible.builtin.systemd_service:
+    name: bpt-frontend-pulih.timer
+    state: started
+    enabled: true
+    daemon_reload: true
