@@ -23,7 +23,8 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   held: photo stored, `kamera_status`/`kamera_no_seri`/`kamera_produksi` blank, a Baca Kamera row (Menunggu), job
   `baca` after the commit; `terima` answers `{"ditahan": 1, "cocok": 0}`.
 - Never held: `isi_contoh` (`_terima(cadangan=False)`), Retest Demo's borrowed photos (`pinjam_foto`; `contoh_foto`
-  skips a held read, blank status). Real reads for spot checks and the recap: `kamera.ASLI`.
+  skips a held read, blank status). Real reads for spot checks and the recap: `kamera.asli()`, the demo path's
+  (`kamera.ASLI`) and, since 2026-12-03, a PC BPT's (`ASLI_PC`: `foto_kamera` named `foto-RTB-…` by `kamera.unggah`).
 - The real path (jalur retest, Abel 2026-12-01; contract `docs/superpowers/specs/2026-12-02-kontrak-retest-v1.md`): a
   PC BPT sends the first camera's read (`kamera_status`, `kamera_no_seri`, `kamera_produksi`, `kamera_yakin`) and the
   last camera's match (`kamera_cocok`, kept as sent) inside its retest through `retest.kirim`, announcing its photos
@@ -41,8 +42,8 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   the group for every BPT). In a savepoint: a failure keeps the photo and the read (audit `unggah:galat-baca`, class
   name only, Frappe's messages cleared so no throw text reaches the PC), never a refused upload. A PC retest (`foto_sidik` set) keeps its own `kamera_cocok` (the last camera's
   session match) while the read is held and settled (`_pasang` sets `flags.bpt_cocok_tetap`). The panorama page
-  serves a WebP as `image/webp`; `tumpuk` sends Claude and Telegram a JPEG either way. Not covered yet: spot checks
-  and the recap (`kamera.ASLI` lists the demo path's reads only). Detail: `.claude/rules/replikasi.md`, PC accounts
+  serves a WebP as `image/webp`; `tumpuk` sends Claude and Telegram a JPEG either way. Spot checks (`acak`) and the
+  daily recap count PC reads too (`kamera.asli()`). Detail: `.claude/rules/replikasi.md`, PC accounts
   and the retest core.
 - Job `baca`: the chosen model (`bpt_kamera_model`, default `claude-sonnet-5-5`; a bare Claude id goes through the
   Anthropic SDK with `bpt_kamera_kunci`, a key separate from the Asisten's, 20 s timeout; a `vendor/model` id through

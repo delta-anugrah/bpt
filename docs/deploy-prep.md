@@ -84,7 +84,9 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   `GET /api/method/bpt.baca_manual.panorama`). Egress: api.anthropic.com, api.telegram.org and, for an OpenRouter model, openrouter.ai. The doubtful panoramas (the
   cylinder only, Abel 2026-11-17) go to Anthropic and Telegram (with an OpenRouter model also OpenRouter and that model's vendor): list them in the PDP/DPIA material. Off on the on-prem copy. Since v0.0.59 a PC BPT's
   first-station photo (`kamera.unggah`) also feeds it on the cloud, so those panoramas go to the same parties, and each
-  BPT holds at most `bpt_kamera_tahan_harian` (default 400) a day.
+  BPT holds at most `bpt_kamera_tahan_harian` (default 400) a day. Since v0.0.60 the hourly spot checks
+  (`bpt_kamera_acak_harian`, default 20 a day) also post the photo of a confident PC read to the Telegram group, not
+  only doubtful ones; list that in the PDP/DPIA material too.
   From v0.0.40 the non-secret settings are the Setelan Kamera form (Developer icon) with a Pasang webhook button; keep the
   site's `host_name` set on the cloud, since `pasang_webhook` registers `get_url()`. From v0.0.43 Developer > Kamera >
   Uji Model sends up to 10 uploaded panoramas to every model ticked there (real calls that cost; the same providers as above).

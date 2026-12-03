@@ -32,7 +32,7 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   retest and photos reach the copy; checks 1-13 passed on cloud2/onprem2) and the second reader on this door (the
   first station's photo holds a doubtful read, at most `bpt_kamera_tahan_harian` 400 a day per BPT).
 - **Not yet:** removing the demo shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs
-  them until B4 is answered); spot checks and the daily recap for PC reads (`kamera.ASLI` lists the demo path's only).
+  them until B4 is answered). Spot checks and the daily recap count PC reads since v0.0.60 (PR #128, `kamera.asli()`).
 - **Tablet page (plan A6), on hold** (Abel 2026-12-02): not Samuel's request, it came from the design (D3). Build it
   only after Samuel answers K2 (does the stamp hold `kode_pabrikan` and `no_seri`) and B1 (which machines have an
   output). If both are yes, only `kelas` is left to type: one tablet at Seleksi, not one per station.
