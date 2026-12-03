@@ -110,7 +110,7 @@ Context: everyone signs in on the cloud for now. On-prem is pending, not cancell
 jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers Pertamina on the cloud.
 
 **Fixed 2026-12-03, live on the cloud (2026-12-03, playbook `changed=15 failed=0`: timer enabled and active, the
-maintenance page in `bpt.conf`, v0.0.60); the demo still needs the same playbook run:** after a host reboot the frontend container
+maintenance page in `bpt.conf`, v0.0.60) and on the demo (2026-12-03, `changed=5 failed=0`, still v0.0.57):** after a host reboot the frontend container
 could keep the backend's old address (Desk 502 until `docker compose restart frontend`; found on the Multipass VM).
 Role `app` now installs `bpt-frontend-pulih` (timer, every minute): backend ping 200 but frontend 502/504/no answer
 twice 10 s apart restarts the frontend and alerts through `bpt-pantau` (`deploy/ansible/README.md`, Frontend guard).
