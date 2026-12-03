@@ -273,7 +273,7 @@ return {
 assert 'document.addEventListener' not in J and 'innerWidth' not in J and "document.getElementById" not in J, 'leftover globals'
 
 from spanduk import spanduk  # noqa: E402
-J = spanduk(J, 'board(g, TEX.bpt, 4, 1.2, B(8.6, HY - .17, 3.7), 0, mat.green);', 14.61, 0, 13, -1.5708, 3.8)   # Sumedang's name banner, on the east wall the camera faces (Abel 2026-11-18); 13 m: that wall is 15,20 m
+J = spanduk(J, 'board(g, TEX.bpt, 4, 1.2, B(8.6, HY - .17, 3.7), 0, mat.green);', 14.61, 0, 13, -1.5708, 3.8)   # Sumedang's name banner, on the east wall the camera faces (Abel 2026-11-18); 13 m: that wall is 15,20 m. Samuel wants it so (2026-12-03), even though the KPI cards cover its north end on a narrow screen
 
 tl = lambda t: t.replace('\\', '\\\\').replace('`', '\\`').replace('${', '\\${')   # safe inside a JS template literal
 ind = lambda t: '\n'.join(('  ' + ln) if ln.strip() else ln for ln in t.split('\n'))

@@ -174,7 +174,7 @@ export function mount(host, opts = {}) {
     {key: 'vtest', n: 'Test Valve', auto: false, ops: 1, xy: [11.4, 6.7], ring: .8, src: 'Bangku test valve'},
     {key: 'hydro', n: 'Hydrostatic Test', auto: false, ops: 1, cam: 'CAM 1', xy: [14.0, 2.4], ring: 0, src: 'Panel hidrostatik dinding timur · CAM 1'},
     {key: 'blast', n: 'Sandblasting', auto: false, ops: 1, xy: [8.0, -1.0], ring: 0, src: 'Mesin sandblasting · konveyor masuk'},
-    {key: 'pas', n: 'Penimbangan', auto: false, ops: 1, cam: 'CAM 2', xy: [11.0, -1.0], ring: .8, src: 'PERTA PAS · CAM 2 · timbangan meja'},
+    {key: 'pas', n: 'Penimbangan', auto: false, ops: 1, cam: 'CAM 2', xy: [11.0, -1.0], ring: .8, src: 'PERTA PAS · CAM 2 · chamber OCR · timbangan meja'},
     {key: 'las', n: 'Las', auto: false, ops: 2, xy: [11.0, -4.5], ring: 1.3, src: 'Meja las · plat balancer'},
     {key: 'stamp', n: 'Stamping', auto: false, ops: 1, xy: [11.6, 3.4], ring: 0, src: 'Meja stamping · foto'},
     {key: 'cat', n: 'Paint Booth', auto: false, ops: 2, xy: [0.5, -4.6], ring: 0, src: 'Paint booth · exhaust ke dinding selatan'},
@@ -195,10 +195,12 @@ export function mount(host, opts = {}) {
       ['Gagal uji', 'Afkir'], ['Bukti', 'CAM 1 · foto per tabung']],
     blast: [['Neck ring', 'Ditutup cap karet (§7.10)'], ['Lolos', 'Tanpa sisa cat'], ['Masuk', 'Konveyor rol dari barat']],
     pas: [['Resolusi', '0,002 kg (§5.14)'], ['Target berat', '5,000 kg'], ['Plat balancer', '0,05 kg · maks 4 (§7.14)'],
-      ['Jalur keluar', `OK → ${ST[K.stamp].n} · PLAT → ${ST[K.las].n} · AFKIR`], ['Bukti', 'CAM 2 · foto timbangan']],
+      ['Chamber OCR', 'Tabung diputar satu putaran · kamera baca NRP + tanggal produksi'],
+      ['Jalur keluar', `OK → ${ST[K.stamp].n} · PLAT → ${ST[K.las].n} · AFKIR`], ['Bukti', 'CAM 2 · panorama tabung + foto timbangan']],
     las: [['Rumus plat', '⌊(5,000 − berat) ÷ 0,05⌋ · 0 jika ≥ 4,950 kg'], ['Las', '≥ 2 cm · juru las bersertifikat (§7.14)'], ['Meja', 'Meja las di sisi timur bengkel']],
     stamp: [['Kode', 'Bulan-tahun uji berikutnya + kode BPT'], ['Masa uji', '+5 tahun'], ['Bukti', 'Foto stempel'], ['Tanpa stempel', 'R2 (cat ulang saja)']],
-    cat: [['Booth', 'Paint booth · tirai air'], ['Tebal cat', '≥ 40 µm (Tabel 4.2 #16)'], ['Exhaust', 'Ke dinding selatan']],
+    cat: [['Booth', 'Paint booth · tirai air · 2 juru cat'], ['Tebal cat', '≥ 40 µm (Tabel 4.2 #16)'], ['Exhaust', 'Ke dinding selatan'],
+      ['Konveyor', 'Rel gantung bentuk O: dicat di booth, dikeringkan sampai palet dekat Close Valve']],
     pasang: [['Torsi', '11 Nm (Tabel 4.2 #19)'], ['Mesin', 'Pemasang valve pneumatik'], ['Konveyor', 'Rol utara–selatan, 6,4 m'], ['Valve', `Dari ${ST[K.vtest].n} (stasiun ${K.vtest})`]],
     leak2: [['Tekanan', '8 kg/cm² · terendam di bak test'], ['Dicek', 'Valve terpasang, las body'], ['Keluar', 'Konveyor dok keluar']],
   };
@@ -281,6 +283,11 @@ export function mount(host, opts = {}) {
     camLed: new THREE.MeshBasicMaterial({color: '#e5262b'}), led: new THREE.MeshBasicMaterial({color: '#ff3b30'}),
     green: M('#196641'), brass: M('#c9a24a', {metalness: .6}), drum: M('#1f4f99'),
     water: M('#5fa8d8', {transparent: true, opacity: .5, depthWrite: false, roughness: .15}),
+    // the paint booth's panels see-through, so the painting inside shows from the overview (Samuel 2026-12-03: "yg ketutup di belakang")
+    kaca: M('#dfe8d2', {transparent: true, opacity: .28, depthWrite: false, roughness: .2}),
+    kabut: M('#a6d93b', {transparent: true, opacity: .35, depthWrite: false}),   // the spray gun's paint mist
+    lampu: M('#ffffff', {emissive: '#ffffff', emissiveIntensity: 1.2}),            // the OCR chamber's LED bars
+    chamber: M('#2b3445', {roughness: .6}),
   };
   const COL = {auto: '#7ef09b', manual: '#ffd23f', cam: '#22d3ee'};
   function box(w, h, d, m, x = 0, y = 0, z = 0, parent) {
@@ -318,6 +325,15 @@ export function mount(host, opts = {}) {
     pasang: new Path([[-8.7, 7.3], [-8.7, 1.0]]),                   // Close Valve's long north-south roller conveyor
     leak2: new Path([[-5.5, 7.1], [-5.5, 4.9]]),                    // through the Leak Test Akhir bak
   };
+  // the paint line's overhead hanger loop on posts, back from the first twin (Samuel 2026-12-03: "rel painting2 di gantung",
+  // an O with small (0.4 m) corners, a little past Close Valve (13) on the west, well clear of the sandblast (8), never over the Tabung
+  // Hasil Pengecatan pallets): a rounded rectangle x -10.0..3.6, y -4.6..-1.7, its north leg just south of those pallets. The
+  // tabung ride it counter-clockwise: east through the paint booth under its roof on the south leg, green ones drying back
+  // west along the north leg, off at the pallets (empty hooks there), grey ones hung again west of them and down the west end.
+  // Not on the site plan (it draws only the booth). Counter-clockwise, so outside (the posts) is to the right of the way it runs.
+  const RAIL_Y = 2.4, HANG_Y = 2.25;
+  const LOOP = (([x0, y0, x1, y1], r) => [[x1 - r, y0 + r, -90], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180]]
+    .flatMap(([cx, cy, a0]) => Array.from({length: 7}, (_, i) => { const a = (a0 + i * 15) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; })))([-10.0, -4.6, 3.6, -1.7], .4);
   const STXY = ST.map(s => s.xy || [0, 0]);
   const STPOS = STXY.map(([x, y]) => B(x, y, 0));
   // bak test: a tank sunk in a floor pit round the conveyor, its rim just under the bed, water just under the rim, ±TANK along the line;
@@ -330,7 +346,7 @@ export function mount(host, opts = {}) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1000), mat.ground);
   ground.rotation.x = -Math.PI / 2; ground.position.y = -.17; ground.receiveShadow = true; scene.add(ground);
   const unitBox = new THREE.BoxGeometry(1, 1, 1), rollerGeo = new THREE.CylinderGeometry(1, 1, 1, 6).rotateZ(Math.PI / 2);
-  const PARTS = {roller: [rollerGeo, mat.steel], railG: [unitBox, M('#3f8a52')]};
+  const PARTS = {roller: [rollerGeo, mat.steel], railG: [unitBox, M('#3f8a52')], ohrail: [unitBox, M('#2b2f38')], ohpost: [unitBox, M('#56607a')]};
 
   const trees = [];
   // brand PNGs next to this page (bpt-overhaul/blender/make_sign.py); over file:// Chrome needs --allow-file-access-from-files
@@ -385,6 +401,7 @@ export function mount(host, opts = {}) {
     balancer: teks(512, 140, '#e5262b', '#ffffff', [['BALANCER', 96, 72]]),
     stamp: teks(512, 140, '#ffffff', '#111111', [['STAMPING', 96, 72]]),
     booth: teks(512, 140, '#ffffff', '#111111', [['PAINT BOOTH', 90, 72]]),
+    ocr: teks(512, 140, '#0455b5', '#ffffff', [['CHAMBER OCR', 88, 72]]),
     exit: teks(512, 200, '#1a9e4b', '#ffffff', [['EXIT', 130, 104]]),
   });
   if (typeof data === 'undefined' || !data) {         // standalone: the board PNG is painted for another BPT; Desk paints the BPT's own
@@ -482,6 +499,12 @@ export function mount(host, opts = {}) {
         board(g, TEX.apar, .35, .3, q.clone().addScaledVector(f, .03).setY(2.0), yaw, mat.white);
       };
       apar(-14.4, -2.0, Math.PI / 2); apar(14.4, -5.5, -Math.PI / 2); apar(-.1, 7.2, 0); apar(-6.0, -7.2, Math.PI); apar(9.6, 7.2, 0);
+      { // the wall exhaust fan on the east wall's south end, back from the first twin (Samuel 2026-12-03; not on the site plan)
+        const f = new THREE.Group(), p = P0(14.5, -6.8); f.position.set(p.x, 2.4, p.z);
+        f.add(new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, .18, 24).rotateZ(Math.PI / 2), mat.dark));
+        for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.04, .8, .14), mat.steel); b.rotation.x = i * Math.PI / 3; b.position.x = -.1; f.add(b); }
+        g.add(f);
+      }
       for (let t = 0; t < 70; t++) {
         const x = R(-48, 48), z = R(-40, 40);
         if (x > -20 && x < 20 && z > -14 && z < 12) continue;                   // the workshop and its surroundings
@@ -507,10 +530,38 @@ export function mount(host, opts = {}) {
         for (const sg of [-1, 1]) for (let s = .2; s < L; s += 1.4) if (!near(s, TANK + .2)) put('railG', A.clone().addScaledVector(dir, s).addScaledVector(side, sg * W / 2).setY((BELT - .06) / 2), yaw, .05, BELT - .06, .05);
       };
       for (const P of Object.values(PATHS)) for (let i = 1; i < P.p.length; i++) piece(P.p[i - 1], P.p[i]);
+      // the hanger loop (LOOP): rail segments, then posts every 3.4 m and hooks every 0.6 m by distance along the whole O.
+      // No post inside the booth, over the pallets or on the sandblast inlet; no tabung over the pallets (they come off there).
+      const hangs = [], n = LOOP.length, seg = [];
+      const diBooth = (x, y) => x > -.9 && x < 1.85 && y > -6 && y < -3.2;
+      const diPalet = (x, y) => x > -7.7 && x < -5.3 && y > -2.0 && y < 2.1;   // over or beside the pallets: where they come off
+      const diInlet = (x, y) => x > 3.4 && y > -1.6 && y < -.6;
+      for (let i = 0, s0 = 0; i < n; i++) {
+        const a = B(...LOOP[i], RAIL_Y), b = B(...LOOP[(i + 1) % n], RAIL_Y), L = a.distanceTo(b), dir = b.clone().sub(a).normalize(), yaw = Math.atan2(dir.x, dir.z);
+        put('ohrail', a.clone().add(b).multiplyScalar(.5), yaw, .08, .08, L + .02);
+        seg.push({a, dir, yaw, s0, L}); s0 += L;
+      }
+      const total = seg.reduce((t, q) => t + q.L, 0);
+      const at = s => { const q = seg.find(q => s < q.s0 + q.L) || seg[n - 1]; return [q.a.clone().addScaledVector(q.dir, s - q.s0), q]; };
+      for (let s = 1.0; s < total; s += 3.4) {
+        const [p, q] = at(s), out = V(-q.dir.z, 0, q.dir.x), r = p.clone().addScaledVector(out, .45);   // right of the way: outside
+        if (diBooth(r.x, -r.z) || diPalet(r.x, -r.z) || diInlet(r.x, -r.z)) continue;
+        put('ohpost', r.clone().setY(RAIL_Y / 2 + .05), q.yaw, .08, RAIL_Y + .1, .08);
+        put('ohpost', p.clone().addScaledVector(out, .22).setY(RAIL_Y + .07), q.yaw, .5, .05, .05);
+      }
+      for (let s = .3, i = 0; s < total; s += .6, i++) {
+        const [p] = at(s), x = p.x, y = -p.z;
+        put('ohrail', p.clone().setY(HANG_Y + .1), 0, .02, .2, .02);
+        if (i % 5 === 4 || diPalet(x, y)) continue;                               // the odd empty hook; none over the pallets
+        hangs.push([p, x < .5 && !(y > -2.0 && x > -7.7) ? C_BARE : C_NEW]);       // grey from the pallets round the west end into the booth, green after it
+      }
       for (const [key, list] of Object.entries(bag)) {
         const im = new THREE.InstancedMesh(PARTS[key][0], PARTS[key][1], list.length);
         list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = key !== 'roller'; im.receiveShadow = true; g.add(im);
       }
+      const hung = new THREE.InstancedMesh(cylGeo, mat.cyl, hangs.length);      // hung upside down by the foot ring, valves off (Open Valve)
+      hangs.forEach(([p, c], i) => { dummy.position.copy(p).setY(HANG_Y); dummy.rotation.set(Math.PI, i * 1.7, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); hung.setMatrixAt(i, dummy.matrix); hung.setColorAt(i, c); });
+      hung.castShadow = true; g.add(hung);
       ST.forEach((s, k) => this.stations.push(s.gone ? null : this.buildStation(k)));
     }
     buildStation(k) {
@@ -692,7 +743,18 @@ export function mount(host, opts = {}) {
           P(sx, sy + .42, .3, .18, .18, mat.dark, 1.84);
           { const led = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), mat.camLed), p = local(sx + .12, sy + .32); led.position.set(p.x, 1.93, p.z); g.add(led); }
           man(sx + 1.0, sy, Math.PI);
-          top = 2.3; break;
+          // the OCR chamber south of the scale (Samuel 2026-12-03), open to the south so the overview sees in: LED bars inside, the
+          // tabung on a turntable turned one full turn in front of the camera on the north wall, which unrolls it and reads NRP
+          // and production date
+          rect(10.4, -2.95, 10.5, -1.65, 2.0, mat.chamber); rect(11.5, -2.95, 11.6, -1.65, 2.0, mat.chamber);
+          rect(10.4, -1.75, 11.6, -1.65, 2.0, mat.chamber); rect(10.4, -2.95, 11.6, -1.65, .08, mat.chamber, 2.0);
+          P(11.0, -2.3, .5, .6, .5, mat.dark); PC(11.0, -2.3, .34, .06, mat.steel, .6);           // turntable on its motor base
+          tbg(11.0, -2.3, .66, mat.cylBare, {valve: false});
+          for (const x of [10.53, 11.47]) for (const y of [-2.7, -1.95]) P(x, y, .02, 1.3, .05, mat.lampu, .45);   // LED bars
+          P(11.0, -1.78, .16, .16, .12, mat.dark, 1.0); P(11.0, -1.88, .09, .09, .08, mat.steel, 1.035);   // camera and lens
+          P(11.63, -2.3, .02, .26, .4, mat.screen, 1.25);                                  // the read on a screen outside
+          board(g, TEX.ocr, 1.0, .27, local(11.0, -2.97).setY(2.25), 0, mat.white);
+          top = 2.6; break;
         }
         case 'las': {                                // a weld bench inside (the Ruang Las is outside the workshop): the BALANCER box, welder and gas bottle (§7.14)
           P(sx, sy, 1.2, .76, .7, mat.steel); tbg(sx - .2, sy, .76, mat.cylBare, {valve: false});
@@ -712,15 +774,24 @@ export function mount(host, opts = {}) {
           top = 1.9; break;
         }
         case 'cat': {                                // the paint booth, open to the north, water curtain at the back, exhaust duct out through the south wall (§5.3)
-          rect(-.8, -5.9, -.7, -3.3, 2.5, mat.booth); rect(1.65, -5.9, 1.75, -3.3, 2.5, mat.booth);
-          rect(-.8, -5.9, 1.75, -5.8, 2.5, mat.booth); rect(-.7, -5.78, 1.65, -5.74, 2.1, mat.water, .25);
-          rect(-.8, -5.9, 1.75, -3.3, .08, mat.booth, 2.5);
+          // walls and roof see-through panels on a booth frame, so the painting shows from the south (the overview looks from there)
+          rect(-.8, -5.9, -.7, -3.3, 2.5, mat.kaca); rect(1.65, -5.9, 1.75, -3.3, 2.5, mat.kaca);
+          rect(-.8, -5.9, 1.75, -5.8, 2.5, mat.kaca); rect(-.7, -5.78, 1.65, -5.74, 2.1, mat.water, .25);
+          rect(-.8, -5.9, 1.75, -3.3, .08, mat.kaca, 2.5);
+          for (const x of [-.75, 1.7]) for (const y of [-5.85, -3.35]) P(x, y, .1, 2.58, .1, mat.booth);   // frame posts
+          for (const y of [-5.85, -3.35]) P(.475, y, 2.55, .1, .1, mat.booth, 2.48);
+          for (const x of [-.75, 1.7]) P(x, -4.6, .1, .1, 2.6, mat.booth, 2.48);
           board(g, TEX.booth, 1.1, .3, local(.475, -3.26).setY(2.25), Math.PI, mat.white);   // faces the open (north) side
           rect(-.5, -7.45, 1.6, -5.9, 1.3, mat.pit, .2);                                   // exhaust box to the south wall
           PC(.55, -7.1, .25, 2.6, mat.meter, 1.5);                                         // stack up past the wall
-          for (const x of [0, 1.0]) { P(x, -4.9, .5, .4, .5, mat.dark); tbg(x, -4.9, .4, mat.cylNew, {valve: false}); }   // turntables
-          man(0, -3.0, -Math.PI / 2); man(1.0, -3.0, -Math.PI / 2);
+          // two painters inside, north of the hanger rail (LOOP's south leg at y -4.6), spraying toward the water curtain
+          for (const x of [.1, 1.1]) {
+            man(x, -3.75, -Math.PI / 2); P(x, -4.05, .05, .08, .3, mat.dark, 1.75);       // spray gun at the hung tabung
+            const k = new THREE.Mesh(new THREE.ConeGeometry(.2, .4, 14).rotateX(-Math.PI / 2), mat.kabut), p = local(x, -4.35); k.position.set(p.x, 1.8, p.z); g.add(k);   // its mist
+          }
           PC(-.3, -2.8, .16, .35, mat.blue2); PC(-.3, -2.8, .17, .03, mat.white, .35);    // paint pot
+          PC(1.5, -3.0, .05, .9, mat.dark); P(1.5, -3.0, .4, .25, .25, mat.blue2, .1);    // compressor hose reel
+          area(-2.0, -7.4, 3.2, -2.6);
           top = 2.7; break;
         }
       }
@@ -782,8 +853,7 @@ export function mount(host, opts = {}) {
     label('⇡', '#dbe7fb', 'Dok keluar', B(-4.1, HY + 1.2, 1.8), `Konveyor dok keluar: tabung lolos dimuat ke truk SPBE (stasiun ${K.bongkar})`);
     label('⤴', '#1a9e4b', 'EXIT', B(-1.0, HY, 2.9), 'Pintu keluar (EXIT), satu-satunya di bengkel');
     label('▦', '#e3e9f2', 'Tabung Kusam', B(-2.0, 4.3, 1.8), `Tabung Kusam: tabung dari truk menunggu ${ST[K.seleksi].n} (stasiun ${K.seleksi})`);
-    label('▦', '#e3e9f2', 'Tabung Hasil Pengecatan', B(-6.5, .35, 1.8), `Tabung hasil pengecatan menunggu ${ST[K.pasang].n} (stasiun ${K.pasang})`);
-  }
+    label('▦', '#e3e9f2', 'Tabung Hasil Pengecatan', B(-6.5, .35, 1.8), `Tabung hasil pengecatan menunggu ${ST[K.pasang].n} (stasiun ${K.pasang})`);}
   const tmpV = V(0, 0, 0), placed = [], PIN = {};
   function placePins() {
     const w = host.clientWidth, h = host.clientHeight; placed.length = 0;

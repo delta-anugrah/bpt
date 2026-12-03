@@ -313,9 +313,20 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   (`setup.STATIONS_UJB`) stand where the plan draws them: Evakuasi Tabung and its vent stack by the north wall, Leak
   Test Awal, Open Valve with a roller conveyor south toward the Sandblasting and its west inlet conveyor, Test Valve and
   Stamping in the NE, Hydrostatic Test (CAM 1) along the east wall, Close Valve's 6,4 m north-south conveyor in the
-  west, Leak Test Akhir beside the out-dock, the Paint Booth open to the north with its exhaust to the south wall.
+  west, Leak Test Akhir beside the out-dock, the Paint Booth (open to the north, walls and roof see-through since 2026-12-03) with its exhaust to the south wall.
   Not on the plan, placed: Penimbangan (CAM 2) east of the sandblast, Las a weld bench and balancer inside on the east
   side (its Ruang Las is outside). Static: no simulated cylinders. 12 operators at their stations, none roaming.
+  Added on Samuel's request (2026-12-03): the Penimbangan's chamber OCR south of the scale (a dark box open to the south,
+  LED bars, the tabung on a turntable, the camera on its north wall), the Paint Booth's walls and roof see-through
+  (from the overview it read as a closed box), two painters spraying inside, and the first twin's overhead hanger
+  loop back (`LOOP`, rail 2,4 m; static, nothing moves) as an O with 0,4 m corners, x -10.0..3.6, y -4.6..-1.7, from a little
+  past Close Valve (13) to well short of the sandblast (8), its north leg just south of the Tabung Hasil Pengecatan
+  pallets (never over them): grey tabung round its west end and east through the booth, green ones drying back west
+  along the north leg to those pallets, where the hooks are empty (they come off there). No pallet of grey tabung
+  waiting (Samuel asked it gone). Also back from the first twin, though the site plan lacks it: the wall exhaust fan on
+  the east wall's south end (its Gudang Material B3 came back too, then went again: Samuel, "dihilangin dulu",
+  2026-12-04). The name banner stays 13 m centred on the
+  east wall (Samuel wants it so), though the KPI cards cover its north end on a narrow screen.
 - **Display.** Auto stations are green `#7ef09b`, manual stations yellow `#ffd23f`. Pin labels start collapsed.
   There is no tracked-cylinder card.
 - **No cycle time.** The station panel shows no Siklus (seconds per cylinder) in any twin, Desk or standalone (Jesse
