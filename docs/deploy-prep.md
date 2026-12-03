@@ -82,7 +82,7 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   own spend limit; `bpt_openrouter_kunci` too when Setelan Kamera picks a vendor/model), `bpt_telegram_token`, `bpt_telegram_grup`, then `bench --site <site> execute bpt.baca_manual.pasang_webhook`
   once (Telegram posts only to HTTPS on 443, 80, 88 or 8443; nginx must pass `POST /api/method/bpt.baca_manual.telegram` and
   `GET /api/method/bpt.baca_manual.panorama`). Egress: api.anthropic.com, api.telegram.org and, for an OpenRouter model, openrouter.ai. The doubtful panoramas (the
-  cylinder only, Abel 2026-11-17) go to Anthropic and Telegram (with an OpenRouter model also OpenRouter and that model's vendor): list them in the PDP/DPIA material. Off on the on-prem copy. Since v0.0.59 a PC BPT's
+  cylinder only, Abel 2026-11-17) go to Anthropic and Telegram (with an OpenRouter model also OpenRouter and that model's vendor): list them in the PDP/DPIA material. Off on the on-prem copy. Since v0.0.60 a PC BPT's
   first-station photo (`kamera.unggah`) also feeds it on the cloud, so those panoramas go to the same parties, and each
   BPT holds at most `bpt_kamera_tahan_harian` (default 400) a day. Since v0.0.60 the hourly spot checks
   (`bpt_kamera_acak_harian`, default 20 a day) also post the photo of a confident PC read to the Telegram group, not
@@ -253,7 +253,7 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   `tools/e2e_salinan.sh uji` checks 10 and 11 (straight to the bench, also with `GERBANG=nginx`).
 - `bpt_spbe_batas_panggil` (optional, default 60): `spbe.kirim` calls per 60 s per SPBE PC account; `bpt_spbe_batas_harian`
   (optional, default 20000): `baru` items per SPBE per day. A malformed value refuses every call (fail closed).
-- Jalur retest (v0.0.58, second reader on it v0.0.59, contract `docs/superpowers/specs/2026-12-02-kontrak-retest-v1.md`): `bpt_retest_batas_panggil`
+- Jalur retest (v0.0.58, second reader on it v0.0.60, contract `docs/superpowers/specs/2026-12-02-kontrak-retest-v1.md`): `bpt_retest_batas_panggil`
   (optional, default 60) `retest.kirim` calls per 60 s per PC BPT account; `bpt_kamera_batas_unggah` (optional, default
   120) `kamera.unggah` calls per 60 s per PC BPT account; `bpt_kamera_foto_harian` (optional, default 8000) photos
   stored per BPT per day; `bpt_kamera_tahan_harian` (optional, default 400) doubtful reads the second reader may hold
