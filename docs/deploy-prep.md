@@ -248,8 +248,9 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi` (everything else 404), with the two
   overwritten headers above plus `X-BPT-Sertifikat` (the verified client certificate from the device CA; all but
   `aktivasi` are refused by layer 0 without a PEM-shaped one, `0m:sertifikat`), TLS 1.3, and `client_max_body_size 1m`
-  (12m on `kamera.unggah`: one WebP panorama of up to 10 MB). The main vhost never serves the device methods (it 404s
-  `retest.kirim` and `kamera.unggah` too), and still 404s the retired `bpt.mesin.kirim`. Dev checks: `tools/uji_perangkat.sh` and
+  (12m on `kamera.unggah`: one WebP panorama of up to 10 MB). The main vhost never serves the PC's device doors (it 404s
+  `retest.kirim`, `kamera.unggah` and `perangkat.aktivasi`/`lapor`/`perpanjang` by path; Desk's own `perangkat.tambah`
+  and `cabut`, the Bengkel page, reach the app), and still 404s the retired `bpt.mesin.kirim`. Dev checks: `tools/uji_perangkat.sh` and
   `tools/e2e_salinan.sh uji` checks 10 and 11 (straight to the bench, also with `GERBANG=nginx`).
 - `bpt_spbe_batas_panggil` (optional, default 60): `spbe.kirim` calls per 60 s per SPBE PC account; `bpt_spbe_batas_harian`
   (optional, default 20000): `baru` items per SPBE per day. A malformed value refuses every call (fail closed).
