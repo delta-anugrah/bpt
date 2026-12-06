@@ -53,6 +53,16 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
     team's password manager (never set from the cloud: the agent would need root, and a breached cloud would own every
     PC).
   - Disk encryption: Abel thinks it is not needed; open as `docs/questions.md` C5 (suggested: TPM auto-unlock).
+  - Remote access for developers (Abel 2026-12-04, on hold until a PC is installed at a real BPT): Headscale (the
+    open-source Tailscale control server) on its own small droplet, never the app's (the app faces the internet; the
+    VPN server is a key to every PC), set up by Ansible (role `dasar` plus a new role). `install.sh` joins the PC with
+    a one-time key; ACLs let only the developer group reach a PC and no PC reach another; SSH still needs each
+    developer's own key. nexio's UI is then opened through an SSH tunnel (`ssh -L 8100:127.0.0.1:8100`). Chosen over
+    building our own on-demand tunnel (weeks of security code) and over Tailscale's free plan (non-commercial only).
+    The nexio team already reaches PC AI over ZeroTier (nexio `deploy/setup-host.sh`); one VPN for both is worth
+    deciding then. Tell Pertamina in the system's security description (`docs/questions.md` C6).
+  - Done 2026-12-04 (agen-lokasi PR #12): `install.sh --bpt` closes incoming but SSH (`ufw`), so nexio-pro-vision is
+    reached from the PC only; the agent alarms on a nexio project not keeping every image as PNG and on a JPEG photo.
 
 ## SPBE: real scale data, then an Asisten for SPBE, Abel 2026-11-30
 

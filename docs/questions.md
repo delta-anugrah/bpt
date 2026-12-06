@@ -107,6 +107,10 @@ The OCR runs on the PC BPT on the original frame, so the stored copy is for evid
   and token and can send data as that BPT until it is cut (Cabut); with plain LUKS a person types a passphrase after
   every power cut. Suggestion: LUKS unlocked by the PC's TPM 2.0 (boots alone, unreadable in another computer), if the
   chosen mini PC has TPM 2.0. Abel 2026-12-02: thinks it is not needed; decide before the pilot.
+- **C6.** (Pertamina, before the pilot) Our developers reach a PC BPT remotely (camera settings, OCR models,
+  troubleshooting) through a VPN of our own (Headscale), developers only, a key per person, logged. Retest data and
+  photos never go through it. Is that accepted, and must the VPN server be in Indonesia (follows C3)? Suggestion:
+  state it in the system's security description rather than as a separate question.
 
 ## Answered
 
