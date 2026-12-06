@@ -229,7 +229,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Its header checks read nginx's echo, so it passes only behind `naik --gema`; behind the bench (`naik` without
   `--gema`) every non-echo check still passes and the 16 echo checks fail by design (Task 2.3c, 2026-11-14); the
   real flow behind the bench is `uji_perangkat.sh`. `deploy/ansible/uji/periksa-app.sh` reruns the non-echo checks
-  (expired certificate, other paths, `cmd`/`sid`, GET/PUT, 2 MB, TLS 1.2 vs 1.3, 429) on the Ansible test VM, where the
+  (expired certificate, other paths, `cmd`/`sid`, GET/PUT, 2 MB, TLS 1.2 vs 1.3, 429), and that Desk's
+  `bpt.perangkat.tambah` on the main vhost reaches the app (403, not 404), on the Ansible test VM, where the
   device host shares port 443 with Desk; the echo checks stay here. With a 7th argument (`uji/vm.sh`'s `klien-desk`,
   a test client CA standing in for Cloudflare's origin-pull CA) it sends that certificate to Desk and checks that a
   visit without it, or with a device certificate, gets 400; it runs `bpt-pantau` once and expects no certificate or
@@ -289,7 +290,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   and `spk` (403), 3 MB body on `alokasi` (413), 13 MB on `spk` (413; its own limit is 12m), with `--gema` 3 MB on
   `spk` (200), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers the
   upstream sees and the copy's own GET/POST still passing with their query, and with `--utama` the main vhost
-  (replication (`bpt.replikasi.sumber.*` only: Desk's own `replikasi.akun`/`akun_pemilik` must not answer 404, `utama-desk`, 2026-12-02) and device paths 404, `/?cmd=bpt.replikasi.sumber…` in any spelling (`%73umber`, `sumbe%72`, an encoded dot; the regex lets `cmd=bpt.replikasi.akun…` and `akun_pemilik…` through, only their path form is probed)/`bpt.perangkat…`/`bpt.spbe…` 404, `Authorization` 403, with `--gema` every
+  (replication (`bpt.replikasi.sumber.*` only: Desk's own `replikasi.akun`/`akun_pemilik` must not answer 404, `utama-desk`, 2026-12-02) and device paths 404 (`bpt.perangkat.aktivasi`/`lapor`/`perpanjang`; the Bengkel page's `perangkat.tambah` and `cabut` must not, `utama-desk`, 2026-12-07), `/?cmd=bpt.replikasi.sumber…` in any spelling (`%73umber`, `sumbe%72`, an encoded dot; the regex lets `cmd=bpt.replikasi.akun…` and `akun_pemilik…` through, only their path form is probed)/`bpt.perangkat…`/`bpt.spbe…` 404, `Authorization` 403, with `--gema` every
   `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist checks (403 on a gate
   path, an unknown path and a `cmd` query; after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
   certificate's name). One line per check, exit 1 on any failure. Local run:

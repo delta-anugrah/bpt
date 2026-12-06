@@ -197,7 +197,8 @@ host taking TLS 1.2 before; Cloudflare reaches the origin over TLS 1.3). The scr
 (`brew install curl`, keg-only; `CURL` overrides it): macOS's own curl has no TLS 1.3, so it cannot reach this
 server at all. Then the nginx
 checks of `tools/uji_gerbang_perangkat.sh` that need no echo upstream (an expired certificate, other paths, `cmd`/`sid`
-queries, GET/PUT, a 2 MB body), Desk's client certificate (400 without it or with a device certificate), one
+queries, GET/PUT, a 2 MB body), Desk's client certificate (400 without it or with a device certificate), Desk's
+`perangkat.tambah` on the main vhost answering 403 JSON from the app, not nginx's 404 (2026-12-07), one
 `bpt-pantau` run with no certificate or CRL alert, and last the rate limits (wait a minute before a rerun). The forged-header checks need
 nginx's echo: they are covered by the installed `bpt.conf` equalling the local render that script tested.
 

@@ -58,11 +58,19 @@
     location = /api/method/bpt.kamera.unggah {
         return 404;
     }
-    location ^~ /api/method/bpt.perangkat. {
+    # only the PC's three doors: Desk's own perangkat.tambah and cabut (the Bengkel page) must reach the app
+    # (a blanket bpt.perangkat. block made Tambah PC answer 404 on the cloud, 2026-12-07)
+    location ^~ /api/method/bpt.perangkat.aktivasi {
+        return 404;
+    }
+    location ^~ /api/method/bpt.perangkat.lapor {
+        return 404;
+    }
+    location ^~ /api/method/bpt.perangkat.perpanjang {
         return 404;
     }
     # the same through Frappe's versioned API routes, or with a trailing slash
-    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.sumber\.|mesin\.kirim|spbe\.kirim|retest\.kirim|kamera\.unggah|perangkat\.) {
+    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.sumber\.|mesin\.kirim|spbe\.kirim|retest\.kirim|kamera\.unggah|perangkat\.(aktivasi|lapor|perpanjang)) {
         return 404;
     }
 
