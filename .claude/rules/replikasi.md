@@ -931,10 +931,14 @@ fixes `X-Frappe-Site-Name`, turns `ssl_session_cache` off, and answers unknown p
 phase), so an address off the allowlist gets 403 everywhere. A body is beyond nginx: layer 0 (Endpoint guard, above)
 refuses a body `cmd` or `sid`. The main vhost 404s a `cmd` query naming `bpt.replikasi` (not Desk's own `replikasi.akun`/`akun_pemilik`, 2026-12-02; a percent-encoded letter of `sumber` is still caught), `bpt.spbe`, `bpt.perangkat`,
 `bpt.retest.kirim`, `bpt.kamera.unggah` or the retired `bpt.mesin` (the name or the dot percent-encoded; the two new
-doors by path too) and sends `X-Frappe-Site-Name $host`. It also answers 502/503/504 with `deploy/nginx/pemeliharaan.html`
+doors by path too) and sends `X-Frappe-Site-Name $host`. By path it 404s only the PC's three `perangkat` doors
+(`aktivasi`, `lapor`, `perpanjang`, prefix locations plus the v2 regex): Desk's own `perangkat.tambah` and `cabut` (the
+Bengkel page's Tambah PC and Cabut) must reach the app. A blanket `bpt.perangkat.` block made Tambah PC answer
+"Tidak ditemukan" on the bptauto cloud (2026-12-07; e2e check 10 calls the bench directly, past nginx);
+`deploy/ansible/uji/periksa-app.sh` now asserts `tambah` reaches the app (403 for Guest). It also answers 502/503/504 with `deploy/nginx/pemeliharaan.html`
 (internal location `/__bpt_pemeliharaan.html`, status kept, 4xx never intercepted, Abel 2026-12-02); the replication
 and device blocks carry no `error_page` (a PC reads 503 `sibuk` as JSON; `render.py periksa` asserts both, and the
-main vhost's ten locations). Its regex misses a
+main vhost's twelve locations). Its regex misses a
 percent-encoded value (`cmd=%62pt...`) and every body `cmd`: for `bpt.replikasi.sumber.*` and the device methods layer 0
 refuses those (it needs the gate secret, which that vhost empties); a PC token also needs `auth._saring_pc` (and
 `bpt_perangkat_gerbang`). Still open: the rest of the droplet rollout (plan Task 7; the gate itself is installed since

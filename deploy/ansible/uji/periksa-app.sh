@@ -70,6 +70,9 @@ if [ -n "$DESK" ]; then
 fi
 minta "$SITUS" "${DK[@]}" -X POST "https://$SITUS/api/method/bpt.perangkat.lapor"
 harap "utama: metode perangkat ditutup" 404
+# the Bengkel page's own perangkat methods must reach the app (it refuses a Guest): a blanket block broke Tambah PC
+minta "$SITUS" "${DK[@]}" -X POST "https://$SITUS/api/method/bpt.perangkat.tambah"
+harap "utama: perangkat.tambah (halaman Bengkel) sampai ke app" 403 json
 minta "$SITUS" "${DK[@]}" -H 'Authorization: Basic eDp4' "https://$SITUS/api/method/frappe.auth.get_logged_user"
 harap "utama: header Authorization ditolak" 403
 minta "$SITUS" "http://$SITUS/login" --resolve "$SITUS:80:$IP"

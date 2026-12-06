@@ -556,7 +556,7 @@ def periksa() -> int:
 	# main vhost
 	for nama, t in (("utama", u), ("utama --lokal", ul)):
 		lok = _blok(t, "location")
-		cek(len(lok) == 10, f"{nama}: sepuluh location")
+		cek(len(lok) == 12, f"{nama}: dua belas location")
 		for k, isi in lok:
 			b = _baris(isi)
 			if k == "location = /__bpt_pemeliharaan.html":
@@ -586,8 +586,10 @@ def periksa() -> int:
 			"location = /api/method/bpt.spbe.kirim",
 			"location = /api/method/bpt.retest.kirim",
 			"location = /api/method/bpt.kamera.unggah",
-			"location ^~ /api/method/bpt.perangkat.",
-			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.kirim|retest\\.kirim|kamera\\.unggah|perangkat\\.)",
+			"location ^~ /api/method/bpt.perangkat.aktivasi",
+			"location ^~ /api/method/bpt.perangkat.lapor",
+			"location ^~ /api/method/bpt.perangkat.perpanjang",
+			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.kirim|retest\\.kirim|kamera\\.unggah|perangkat\\.(aktivasi|lapor|perpanjang))",
 			"location /socket.io",
 			"location /",
 			"location = /__bpt_pemeliharaan.html",
