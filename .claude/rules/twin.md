@@ -258,7 +258,8 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   them, the camera's near plane is 0,5 m and the sun's shadow has a bias (the road flickered from afar, Abel 2026-12-08). The flow is spbe-gate's "fokus gate" (its `docs/FLOW-GATE.md`, all switches off): in, the loop, RFID + plate,
   the driver's Face ID (a driver stands at the post's window), the APD ticked, the barrier up and the visit's in time; out, RFID +
   plate, the barrier up and the out time. About 1 in 12 arrivals is held 6 s (a plate that doesn't match the tag, or a
-  face that doesn't match the crew) and allowed by the gate keeper (`stat.hold`). Trips (`rute`, `jalankan`, `trip`):
+  face that doesn't match the crew) and allowed by the gate keeper (`stat.hold`); a HOLD lands at step 0 (plate or tag) or step 2 (Face ID), never during the
+  walk or the APD tick. Trips (`rute`, `jalankan`, `trip`):
   `pergi` (out of the dock forward, west along the out lane) → `gerbangKeluar` → `jauh` (away, fading) → `luar` (2-7 s,
   a new plate and driver) → `datang` (along the access lane, fading in) → `gerbangMasuk` → `masuk` (past its dock) →
   `mundur` (backs in) → `parkir`. One truck moves in the yard at a time (`halamanSibuk`: the backing arcs cross the out
