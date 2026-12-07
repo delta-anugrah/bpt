@@ -96,7 +96,7 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
 
 ## SPBE: real scale data, then an Asisten for SPBE, Abel 2026-11-30
 
-Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE sends PERTA PAS scale readings yet.
+Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate's plates, drivers and the tank's kg too): no SPBE sends PERTA PAS scale readings yet.
 
 - **Open:** `docs/questions.md` S1 (the scales: how many, where, what output). Suggestion there: a source of its own
   beside spbe-gate, through a local reader with an outbox that agen-lokasi pulls.
@@ -118,6 +118,15 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   null `route_options`, the pin under the mark).
 - v0.0.57 (PR #107, Abel 2026-12-01): SPBE Live's stations are numbered pins like the BPT twins', the name on hover. Live on the
   demo (2026-12-01 17:15); checked there by Abel (2026-12-01).
+- v0.0.63 (Abel 2026-12-07): SPBE Live's trucks enter and leave through a simulated SPBE Gate (spbe-gate's fokus gate
+  flow, HOLDs, logbook), west of the storage tank (x -29, z -36...-26); the tank stands on 4 loadcells and shows its kg (a PERTA PAS
+  proposal); pins G1/G2/G3/T, 7 KPIs, a Gate panel. All simulated (DATA CONTOH). Not live on the demo yet.
+  Revised the same night after Abel's review: real gate hardware (a roadside RFID pole, a low plate camera, the Face ID
+  on the gate keeper's tablet), red/yellow/green lamps, IN/OUT, a 10 m road, the Pertamina logo on the tank, the driver
+  walking to the post and back, the floor ending with the road.
+- **Next (Abel 2026-12-08): one gate for in and out.** A real SPBE has a single gate; in and out share it and differ only
+  by the direction a truck comes from. Merge the two lanes' barriers, poles and cameras into one gate (one pin instead of
+  G1/G3), keep the post and the in/out flows, and have trucks wait for each other at it. Not started.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
