@@ -24,9 +24,10 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   `bptauto.smagri.id`, device host `device-bptauto.smagri.id`), so a real PC BPT can now be tested against it; the
   demo runs v0.0.60 since 2026-12-03 (the demo shortcut `kamera.terima` stays there until B4).
 - **Blocked:** a camera+scale-only retest is held on the PC (`docs/questions.md` B4: who supplies `kelas`, `kode`,
-  `kode_pabrikan`, `no_seri`, `p1`/`p2`).
-- **Lossless photos (P6, task N1):** done in nexio-pro-vision PR #17 (merged to `staging` 2026-12-02,
-  `snapshot?lossless=true`), not yet released or installed on the PC AI; the camera project must save PNG. nexio's own
+  `kode_pabrikan`, `no_seri`, `p1`/`p2`). Meanwhile a test PC can set `kamera.json` `"sesi": {"uji": true}`
+  (agen-lokasi #13, 2026-12-07): the missing keys get `UJI` sample values so retests and photos reach the cloud.
+- **Lossless photos (P6, task N1):** done in nexio-pro-vision PR #17, released as nexio v0.2.0 and installed on the
+  PC AI (2026-12-06, GPU e2e passed); the camera project must save PNG. nexio's own
   `TODO.md` and `QUESTIONS.md` track its side (Q1: no token for now).
 - **Done 2026-12-03 (PR #126, released as v0.0.60 and live on the bptauto cloud and the demo the same day):** e2e check 13 (a fake PC BPT's
   retest and photos reach the copy; checks 1-13 passed on cloud2/onprem2) and the second reader on this door (the
@@ -34,13 +35,13 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
 - **Not yet:** removing the demo shortcut (`kamera.terima`, `kamera_jembatan.py`, `pinjam_foto`: the demo still needs
   them until B4 is answered). Spot checks and the daily recap count PC reads since v0.0.60 (PR #128, `kamera.asli()`).
 - **Next (Abel 2026-12-03, suggested order):**
-  1. A real PC BPT against the bptauto cloud: activate it from the Bengkel page, send one cylinder, check its retest,
-     both photos, `foto_kamera` on BPT Live's camera card and, with the Telegram keys set, a doubtful read reaching the
-     second reader. Not tested yet with a real PC (only e2e check 13 with `pc_tiruan.py`).
-  2. The demo to v0.0.61 (it still runs v0.0.57; v0.0.61 is v0.0.60 plus the UJB twin changes of PR #134):
-     `bpt_image` in `deploy/ansible/inventories/bptauto-demo` is set to v0.0.61 (2026-12-04), Abel runs the playbook
-     (sudo and vault). It also installs the maintenance page and the frontend guard there.
-  3. The maintenance page seen live on the cloud (Desk while the app is stopped): only its nginx config is checked.
+  1. A real PC BPT against the bptauto cloud. Done 2026-12-07 on the PC AI (bengkel PT UJI PC AI, `PL-00001`):
+     activation, `lapor` with `tata`, both cameras (`nexio_tiruan.py`), sessions held as expected (B4); it found the
+     main vhost 404ing the Bengkel page's `bpt.perangkat.*` (fixed, PR #138, live). Left: with test mode on, one
+     cylinder's retest, both photos, `foto_kamera` on BPT Live's camera card and a doubtful read reaching the second
+     reader. agen-lokasi gap: activation from the CLI does not wake a running agent (restart it by hand).
+  2. ~~The demo to v0.0.61~~ done 2026-12-04 (playbook, checked by Abel).
+  3. ~~The maintenance page seen live on the cloud~~ done 2026-12-06.
 - **Tablet page (plan A6), on hold** (Abel 2026-12-02): not Samuel's request, it came from the design (D3). Build it
   only after Samuel answers K2 (does the stamp hold `kode_pabrikan` and `no_seri`) and B1 (which machines have an
   output). If both are yes, only `kelas` is left to type: one tablet at Seleksi, not one per station.
