@@ -37,9 +37,13 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
 - **Next (Abel 2026-12-03, suggested order):**
   1. A real PC BPT against the bptauto cloud. Done 2026-12-07 on the PC AI (bengkel PT UJI PC AI, `PL-00001`):
      activation, `lapor` with `tata`, both cameras (`nexio_tiruan.py`), sessions held as expected (B4); it found the
-     main vhost 404ing the Bengkel page's `bpt.perangkat.*` (fixed, PR #138, live). Left: with test mode on, one
-     cylinder's retest, both photos, `foto_kamera` on BPT Live's camera card and a doubtful read reaching the second
-     reader. agen-lokasi gap: activation from the CLI does not wake a running agent (restart it by hand).
+     main vhost 404ing the Bengkel page's `bpt.perangkat.*` (fixed, PR #138, live). With agen-lokasi test mode on
+     (#13) retests RTB-0000001.. reached the cloud (kelas R2, `UJI-` codes, sender the PC account), the photo attached
+     and on BPT Live's camera card (one photo each: the fake camera sends one image to both stations). Left:
+     - a doubtful read reaching the second reader (needs the cloud's Telegram keys);
+     - the cloud passes a retest with no weight (no scale on the PC AI: Berat Aktual 0, status Lulus); decide whether
+       a retest without `berat_aktual` should be marked for review instead (`retest.periksa_retest`);
+     - agen-lokasi: activation from the CLI does not wake a running agent (restart it by hand).
   2. ~~The demo to v0.0.61~~ done 2026-12-04 (playbook, checked by Abel).
   3. ~~The maintenance page seen live on the cloud~~ done 2026-12-06.
 - **Tablet page (plan A6), on hold** (Abel 2026-12-02): not Samuel's request, it came from the design (D3). Build it
