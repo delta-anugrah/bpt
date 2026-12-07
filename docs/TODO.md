@@ -79,7 +79,7 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
 
 ## SPBE: real scale data, then an Asisten for SPBE, Abel 2026-11-30
 
-Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE sends PERTA PAS scale readings yet.
+Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate's plates, drivers and the tank's kg too): no SPBE sends PERTA PAS scale readings yet.
 
 - **Open:** `docs/questions.md` S1 (the scales: how many, where, what output). Suggestion there: a source of its own
   beside spbe-gate, through a local reader with an outbox that agen-lokasi pulls.
@@ -101,6 +101,9 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH): no SPBE 
   null `route_options`, the pin under the mark).
 - v0.0.57 (PR #107, Abel 2026-12-01): SPBE Live's stations are numbered pins like the BPT twins', the name on hover. Live on the
   demo (2026-12-01 17:15); checked there by Abel (2026-12-01).
+- v0.0.63 (Abel 2026-12-07): SPBE Live's trucks enter and leave through a simulated SPBE Gate (spbe-gate's fokus gate
+  flow, HOLDs, logbook), right of the storage tank; the tank stands on 4 loadcells and shows its kg (a PERTA PAS
+  proposal); pins G1/G2/G3/T, 7 KPIs, a Gate panel. All simulated (DATA CONTOH). Not live on the demo yet.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 

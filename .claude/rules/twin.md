@@ -200,7 +200,7 @@ page script. The page script resets `frappe.route_options` to `{}`, never `null`
 ## SPBE Live (Abel 2026-11-30)
 
 Samuel's request (2026-11-29): the digital twin of an SPBE after PERTA PAS's proposal film "SPBE CHUNUR COMPANY", scales
-only, no identification ("timbangan doang, gaada id; cuman before and after kg"), plus the seal crew who tap the caps
+only, no identification ("timbangan doang, gaada id; cuman before and after kg"; the cylinders and scales stay anonymous, while the gate, added 2026-12-07, identifies trucks by a made-up plate and driver), plus the seal crew who tap the caps
 ("org ketok-ketok") and a water basin on the conveyor for the leak test, like the BPT's. Page `spbe-live`
 (`bpt/bpt/page/spbe_live/`), `public/js/spbe_live.bundle.js`, twin `public/js/spbe_live/twin_spbe.js`: hand-written, edited
 directly (no standalone, no port, not under the generated-file hook). It opens on BPT Live's map of Indonesia (`peta.js` with `jenis: 'SPBE'`, `angka: false`: the pins and cards
@@ -214,13 +214,13 @@ Live, and a twin back to the map or the header's picker go under it too (`lewatA
 card goes back up (twin to map, MOR to Indonesia, then the previous Desk page, or the Desk home when opened directly;
 presses queued one level each as on BPT Live), `?plant_floor=` opens a twin directly, and
 a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
-The camera starts at the front, from the road (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
+The camera starts from the south-west front, wide enough for the building, the storage tank and the gate (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
 live figure and the pin's number) flies to a station like its pin; the stations are numbered pins as on the BPT twins, 1-7 in
-`STASIUN` order, green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
+`STASIUN` order (`no`; the gate's G1 Gate Masuk, G2 Pos Gate Keeper and G3 Gate Keluar in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
 browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 
 - **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `frappe.client.get_list` with the user's
-  own permissions). Every cylinder, scale reading and KPI is a simulation (seed from the name), shown with a SIMULASI badge.
+  own permissions). Every cylinder, scale reading, KPI, the gate's plates, drivers and HOLDs and the tank's kg is a simulation (seed from the name), shown with a SIMULASI badge.
   The SPBE's 8 Workstations (`KUNCI_SPBE`) are not read yet.
 - **The floor** (x east, z south, metres): the existing chain loop, x −12…12, z −5…5, corners r 2, running west along the
   north side, south down the west side, east along the south side, north up the east side. North of it the unload truck
@@ -239,11 +239,27 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   building, a 1,6 m corrugated wall on the east side (a full-height one hid filling, the leak test and the seal crew), no
   column under the 20 m name board (on two posts above the front beam). The name board is the BPT twins' banner (`tools/spanduk.py`:
   logos right-aligned, the name shrunk to fit beside them); the trucks' side boards are `truck_board_pso.png` (Pertamina,
-  ELPIJI) with the green panel widened and repainted "AGEN LPG 3 KG" (its second line shrunk to fit the panel). Trucks fade out and in over the road's last and first 25 m.
-- **Trucks and the road** (Abel 2026-11-30). A road runs in front of the dock (z −31). An empty unload truck and a full
-  load truck drive out forward, turn onto the road and away (the unload truck west, the load truck east); the next one comes
-  along a far lane, passes its dock and backs in (`rute`, `jalankan`; 15 m/s on the road, 2,4 backing in). Meanwhile nothing is unloaded or loaded (the load
-  lines wait at their end).
+  ELPIJI) with the green panel widened and repainted "AGEN LPG 3 KG" (its second line shrunk to fit the panel). Trucks fade out and in over the access lane's last and first 25 m.
+  The storage tank's saddles stand on 4 loadcells (a PERTA PAS proposal, Abel 2026-12-07): a sprite over it and the KPI
+  "Tangki timbun" show its content in kg (`isiTangki`, about 18-19 t at start; each fill's gas comes out of it; under 6 t a
+  skid tank, not drawn, tops it up to 20 t at 60 kg/s).
+- **Trucks and the SPBE Gate** (Abel 2026-12-07; the road in front of the dock, 2026-11-30, is gone). A fence along x −36,
+  west of the storage tank (Abel picked the gate beside the tank over one in front after being told the tank's hazard zone
+  then lies next to every truck's path; the twin draws no zone), with an in lane (z −36), an out lane (z −28,6) and the
+  gate keeper's post between them (`GERBANG`). Each lane: a yellow floor loop where the truck stops, a gantry with the RFID
+  reader and the plate camera, a barrier with a red/green lamp; the Face ID kiosk stands outside the post by the cab's
+  door. The flow is spbe-gate's "fokus gate" (its `docs/FLOW-GATE.md`, all switches off): in, the loop, RFID + plate,
+  the driver's Face ID (a driver stands at the kiosk), the APD ticked, the barrier up and the visit's in time; out, RFID +
+  plate, the barrier up and the out time. About 1 in 12 arrivals is held 6 s (a plate that doesn't match the tag, or a
+  face that doesn't match the crew) and allowed by the gate keeper (`stat.hold`). Trips (`rute`, `jalankan`, `trip`):
+  `pergi` (out of the dock forward, west along the out lane) → `gerbangKeluar` → `jauh` (away, fading) → `luar` (2-7 s,
+  a new plate and driver) → `datang` (along the access lane, fading in) → `gerbangMasuk` → `masuk` (past its dock) →
+  `mundur` (backs in) → `parkir`. One truck moves in the yard at a time (`halamanSibuk`: the backing arcs cross the out
+  lane), so a truck checked in waits at its open barrier's loop and a done truck waits at its dock. Meanwhile nothing is
+  unloaded or loaded (the load lines wait at their end). The Gate panel (top right, above the scales, folds like them):
+  the in lane's steps, the out lane, the logbook's last 5 visits (plate, in → out or "di dalam"); plates and drivers'
+  names are made up (SIMULASI). KPIs add Truk di dalam, HOLD di gate, Tangki timbun; the station list moves below the KPI
+  cards however many rows they wrap to.
 - **Flow rules** (each one fixed a stall or a wrong number the soak found; a fill takes 6-8 s). The chain runs at 0,5 m/s.
   Each fill operator carries every cylinder by hand (Abel 2026-11-30: nothing flies) and stays in front of its own two fillers
   (`zona`), never chasing a cylinder further off: a full one off its scale first, then at a fixed spot on the chain in front of
@@ -256,11 +272,11 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   and the seal crew (they looked like missed seals). Shortcut: held 6 s with nobody taking it, it goes on round (`stat.kosongLewat`; the soak allows 1 %,
   measured 0 in 30 minutes), else the queue behind it could lock the floor. An underfilled one from Timbang Isi goes back with its seal taken off.
   Throughput about 42 a minute.
-- **No identification.** The scale panel shows each of the four scales' last reading and the averages (kosong, isi, gas),
+- **No identification of cylinders.** The scale panel shows each of the four scales' last reading and the averages (kosong, isi, gas),
   never a before/after pair per cylinder: without an ID a real system can pair them only in aggregate.
 - **Test hooks.** `bpt.spbe_live.twin` is the open twin; `_langkah(seconds)` runs the sim at once and `_uji()` says where the
   cylinders are (each fill operator's task and step, `tanpaSegel`: cylinders on the load lines not yet tapped, `stat.kosongLewat`,
-  `stat.putarIsi`: the fill operators' total turning, `stat.tungguMaks`/`tungguLama`: their longest wait and waits over 8 s) and each truck's state, `parkir`/`pergi`/`datang`/`mundur` (`tools/spbe_live_desk.mjs`'s 30-minute soak).
+  `stat.putarIsi`: the fill operators' total turning, `stat.tungguMaks`/`tungguLama`: their longest wait and waits over 8 s, `stat.masukGate`/`keluarGate`/`hold`: the gate's passes and holds) and each truck's state (the trips above) (`tools/spbe_live_desk.mjs`'s 30-minute soak).
 - **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`), its own desktop icon and sidebar
   (`laporan_spbe.json`; SPBE Live hides every sidebar),
   `bpt/spbe_laporan.py` (`hari`, `data`, `_check`). A daily recap of the PERTA PAS scales per SPBE from sample figures (DATA

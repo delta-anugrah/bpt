@@ -112,12 +112,13 @@ try {
   await twin(page);
   const nama = (await akar(page, '.nm'))[0];
   check(nama === 'PT Tampomas Elpiji' || (await akar(page, 'select option')).includes('PT Tampomas Elpiji'), 'Pertamina: TPM not on SPBE Live: ' + nama);
-  // station pins as on the BPT twins (Abel 2026-12-01): numbers 1-7, the name only on hover
+  // station pins as on the BPT twins (Abel 2026-12-01): numbers 1-7, the name only on hover; the gate's G1-G3 and the
+  // storage tank's T beside them (Abel 2026-12-07)
   const pinNo = await akar(page, '.lbl .n');
-  check(pinNo.join() === '1,2,3,4,5,6,7', 'station pins are not numbered 1-7: ' + pinNo);
+  check(pinNo.join() === 'G1,G2,1,2,3,4,5,6,7,G3,T', 'station pins are not G1,G2,1-7,G3,T: ' + pinNo);
   const namaPin = () => page.evaluate(() => [...document.querySelector('.spbe-live-host').shadowRoot.querySelectorAll('.lbl .t')].filter(t => getComputedStyle(t).display !== 'none').map(t => t.textContent));
   check(!(await namaPin()).length, 'station names show without a hover: ' + (await namaPin()));
-  await page.locator('.spbe-live-host .lbl .b').nth(2).hover();
+  await page.locator('.spbe-live-host .lbl .b').nth(4).hover();
   check((await namaPin()).join().startsWith('Pengisian'), 'hovering pin 3 does not show Pengisian: ' + (await namaPin()));
   await page.mouse.move(5, 700);
   let lalu = -1;
@@ -134,9 +135,13 @@ try {
   }
   console.log('30 simulated minutes: loaded', lalu);
   check(lalu > 600, 'fewer than 20 a minute reach the trucks: ' + lalu);
+  // every truck goes through the gate (Abel 2026-12-07): in and out keep pace
+  const gt = await page.evaluate(() => bpt.spbe_live.twin._uji().stat);
+  check(gt.masukGate >= 5 && Math.abs(gt.masukGate - gt.keluarGate) <= 2, 'trucks do not pass the gate: ' + JSON.stringify({masuk: gt.masukGate, keluar: gt.keluarGate}));
   await page.waitForTimeout(1500);
   const kpi = await akar(page, '.kpi b'), skala = await akar(page, '.tb td');
-  check(kpi.length === 4 && +kpi[3].replace(/\./g, '') > 0, 'KPIs: ' + kpi);
+  check(kpi.length === 7 && +kpi[3].replace(/\./g, '') > 0 && /kg$/.test(kpi[6]), 'KPIs: ' + kpi);
+  check((await akar(page, '.gerbang .kepala')).length === 3, 'no Gate panel: ' + (await akar(page, '.gerbang .kepala')));
   check(skala.some(t => /kg$/.test(t)), 'scale panel shows no reading: ' + skala);
   // Kembali pressed fast, three times on the twin (Abel 2026-12-01): one level each, queued behind the flight under way
   // (they were dropped or restarted the flight home), so the third leaves SPBE Live
