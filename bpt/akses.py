@@ -88,7 +88,8 @@ BAWAAN: dict[str, frozenset[str]] = {
 	peran.PEMILIK: frozenset({"login", "spk_lihat", "pengguna_bengkel"} | _PROSES | _MAKS),
 	# operator: its own site's screens; no SPK (no DocPerm), Alokasi read of its BPT's row only, no accounts screen
 	peran.OPERATOR: frozenset({"login"} | _PROSES | _MAKS),
-	peran.PEMILIK_SPBE: frozenset(_SPBE),
+	# an SPBE's owner manages its SPBE's operators on the same screen (Abel 2026-12-07, `akun_pemilik`)
+	peran.PEMILIK_SPBE: frozenset(_SPBE | {"pengguna_bengkel"}),
 	peran.OPERATOR_SPBE: frozenset(_SPBE),
 }
 # Pertamina's three sign in where Pertamina's data lives: on the copy once it is installed. A cloud with a copy
@@ -945,6 +946,8 @@ for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERA
 	_BEDA[_r] = [*_BEDA.get(_r, ()), "page:spbe-live", "page:laporan-spbe", "icon:Laporan SPBE"]
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r].append("icon:SPBE")
+# Pemilik SPBE manages its SPBE's operators on the owner's Pengguna screen (Abel 2026-12-07)
+_BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
 
 
 def _check_terapkan() -> None:

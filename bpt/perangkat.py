@@ -325,6 +325,15 @@ def terbitkan(csr, nama: str, ca=None) -> tuple[str, datetime, str]:
 # ---------- Tambah PC and aktivasi ----------
 
 
+def _lokasi_nonaktif(plant_floor: str | None, spbe: str | None) -> bool:
+	"""Whether a PC's site is deactivated (`Plant Floor.bpt_nonaktif`): a PC BPT's own Plant Floor, a PC SPBE's through
+	its gate row's `SPBE.plant_floor` (Abel 2026-12-07: Nonaktifkan on an SPBE stops its PCs too). A gate row with no
+	site follows nothing (only Cabut stops its PC)."""
+	if not plant_floor and spbe:
+		plant_floor = frappe.db.get_value("SPBE", spbe, "plant_floor")
+	return bool(plant_floor and frappe.db.get_value("Plant Floor", plant_floor, "bpt_nonaktif"))
+
+
 @frappe.whitelist(methods=["POST"])
 @akun._tertutup("perangkat:tambah")
 def tambah(lokasi=None, jenis=None) -> dict:
@@ -344,6 +353,8 @@ def tambah(lokasi=None, jenis=None) -> dict:
 		if not (isinstance(lokasi, str) and len(lokasi) <= 140 and frappe.db.exists("SPBE", lokasi)):
 			bengkel._salah_di("lokasi", "SPBE tidak ada.")
 		lantai, spbe = None, frappe.db.get_value("SPBE", lokasi, "name")
+		if _lokasi_nonaktif(None, spbe):  # a deactivated SPBE site gets no new PC, as a bengkel (`bengkel._lantai`)
+			akun._tidak(aksi, spbe, "nonaktif")
 	else:
 		lantai, spbe = bengkel._lantai(lokasi, aksi).name, None
 	normal = "".join(secrets.choice(ABJAD) for _ in range(KODE_PANJANG))
@@ -504,8 +515,8 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		_gagal(ip)
 		audit(hasil="tolak:kode", nama=pl.name if pl else None, **baris)
 		frappe.throw(TEKS_KODE, frappe.PermissionError)
-	if pl.plant_floor and frappe.db.get_value("Plant Floor", pl.plant_floor, "bpt_nonaktif"):
-		# a deactivated bengkel's code (made before Nonaktifkan, leak-hunter 2.4a): the caller sees a bad code
+	if _lokasi_nonaktif(pl.plant_floor, pl.spbe):
+		# a deactivated bengkel's or SPBE site's code (made before Nonaktifkan, leak-hunter 2.4a): the caller sees a bad code
 		_gagal(ip)
 		audit(hasil="tolak:nonaktif", nama=pl.name, **baris)
 		frappe.throw(TEKS_KODE, frappe.PermissionError)
@@ -619,8 +630,8 @@ def jaga(jenis: str | None = None) -> frappe._dict:
 		replikasi.tolak_terbatas("perangkat:status", **info)
 	if jenis is not None and pc.jenis != jenis:
 		replikasi.tolak_terbatas("perangkat:jenis", **info)
-	# a SPBE PC has no Plant Floor (Phase 4 Task 1): no bengkel to be deactivated
-	if pc.plant_floor and frappe.db.get_value("Plant Floor", pc.plant_floor, "bpt_nonaktif"):
+	# a SPBE PC has no Plant Floor (Phase 4 Task 1): its SPBE's site (`SPBE.plant_floor`) is the one deactivated
+	if _lokasi_nonaktif(pc.plant_floor, pc.spbe):
 		replikasi.tolak_terbatas("perangkat:nonaktif", **info)
 	s = perangkat_gerbang.sidik()  # through the module: the checks swap it (`_sidik_uji`)
 	sama = lambda a: bool(s and a) and hmac.compare_digest(s.encode(), a.encode())  # noqa: E731

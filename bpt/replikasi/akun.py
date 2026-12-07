@@ -131,9 +131,9 @@ STATUS_SANDI = (
 	"last_password_reset_date",
 	"last_reset_password_key_generated_on",
 )
-# the roles an owner's operator may hold; an account the owner's screen created never holds any other (leak
-# hunt H1, replikasi.akun_pemilik)
-PERAN_OPERATOR = frozenset({peran.OPERATOR, peran.MAX})
+# the roles an owner's operator may hold, a BPT's or an SPBE's (Abel 2026-12-07); an account the owner's screen
+# created never holds any other (leak hunt H1, replikasi.akun_pemilik)
+PERAN_OPERATOR = frozenset({peran.OPERATOR, peran.OPERATOR_SPBE, peran.MAX})
 # User field (Link Company, permlevel 1): the owner's company that created the account
 FIELD_PEMILIK = "bpt_dibuat_pemilik"
 JAM_SEMENTARA = 24  # a temporary password older than this no longer signs in
@@ -217,18 +217,25 @@ def user_terlarang(user: str) -> set[str]:
 	return terlarang(peran_user(user))
 
 
-# an owner's or operator's company with a deactivated BPT (`bengkel.aktifkan`): by its own Company permissions
+# an owner's or operator's companies, each with whether it has a deactivated site (`bengkel.aktifkan`): by its own
+# Company permissions
+# per Company permission: has a deactivated site, has an active site (a code, not deactivated)
 SQL_BENGKEL_NONAKTIF = (
-	"select 1 from `tabUser Permission` up join `tabPlant Floor` pf on pf.company = up.for_value"
-	" where up.user = %s and up.allow = 'Company' and pf.bpt_nonaktif = 1 limit 1"
+	"select up.for_value, max(ifnull(pf.bpt_nonaktif, 0)),"
+	" sum(ifnull(pf.bpt_kode, '') != '' and ifnull(pf.bpt_nonaktif, 0) = 0)"
+	" from `tabUser Permission` up left join `tabPlant Floor` pf on pf.company = up.for_value"
+	" where up.user = %s and up.allow = 'Company' group by up.for_value"
 )
 
 
 def bengkel_nonaktif(user: str, peran_ini: set | None = None) -> bool:
-	"""Whether `user` is an owner or operator (its own Has Role rows) of a company with a deactivated BPT
+	"""Whether `user` is an owner or operator (its own Has Role rows) whose every company has a deactivated site
 	(Bengkel Baru, leak hunt RISK 2, Abel 2026-11-06): defense in depth behind `aktifkan(0)`'s disable, so an
-	account that slipped through it (a race, a hand edit) signs in to nothing (`cek_login`, `tolak_sesi`).
-	Administrator and Guest never; a site that has not run migrate (no column) has no deactivated BPT."""
+	account that slipped through it (a race, a hand edit) signs in to nothing (`cek_login`, `tolak_sesi`). An owner
+	of a BPT and an SPBE (two PTs) keeps signing in while one of its companies is active, i.e. has a site and none
+	deactivated (Abel 2026-12-07; a Company permission with no site never counts as active, leak hunt 2026-12-07); an
+	operator is refused on any deactivated company. Nothing deactivated: never refused. Administrator and Guest never; a
+	site that has not run migrate (no column) has no deactivated BPT."""
 	if user in BEBAS:
 		return False
 	if peran_ini is None:
@@ -236,7 +243,12 @@ def bengkel_nonaktif(user: str, peran_ini: set | None = None) -> bool:
 	if not peran_ini & set(peran.TERCAKUP) or SYSMAN in peran_ini:  # aktifkan never locks one out
 		return False
 	try:
-		return bool(frappe.db.sql(SQL_BENGKEL_NONAKTIF, user))
+		baris = frappe.db.sql(SQL_BENGKEL_NONAKTIF, user)
+		if not any(int(r[1] or 0) for r in baris):
+			return False
+		if not peran_ini & set(peran.PEMILIK_SEMUA):
+			return True
+		return not any(int(r[2] or 0) and not int(r[1] or 0) for r in baris)
 	except Exception as e:
 		if frappe.db.is_missing_column(e):
 			return False

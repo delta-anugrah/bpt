@@ -247,7 +247,7 @@ bpt.bengkel.pasang = function (page) {
 		<div class="daftar"></div>
 	</div>`).appendTo(page.main);
 	const galat = (e) => isi.find(".galat").text(e ? e.message : "");
-	let data = { bengkel: [], terdaftar: [], pc_aktif: true, spbe: [], pc_spbe: [] };
+	let data = { bengkel: [], situs_spbe: [], terdaftar: [], pc_aktif: true, spbe: [], pc_spbe: [] };
 	let dimuat = false;
 	let cari = "";
 	let tab = "bengkel"; // Abel 2026-11-23: Bengkel and SPBE as tabs, not one long page
@@ -270,9 +270,10 @@ bpt.bengkel.pasang = function (page) {
 		isi.find(".peringatan").prop("hidden", !!data.pc_aktif).text("Aktivasi PC belum aktif di server ini.");
 		const semuaPc = [...(data.bengkel || []).flatMap((b) => b.pc || []), ...(data.pc_spbe || [])];
 		const bengkel = data.bengkel || [];
+		const nSpbe = (data.situs_spbe || []).length + spbeLama().length;
 		const angka = [
 			["Bengkel aktif", `${bengkel.filter((b) => !b.nonaktif).length}/${bengkel.length}`],
-			["SPBE", (data.spbe || []).length],
+			["SPBE", nSpbe],
 			["PC aktif", semuaPc.filter((p) => p.status === "Aktif" && !basi(p)).length],
 			["Menunggu aktivasi", semuaPc.filter((p) => p.status === "Menunggu aktivasi").length],
 			["Tidak lapor", semuaPc.filter(basi).length, true],
@@ -284,7 +285,7 @@ bpt.bengkel.pasang = function (page) {
 		);
 		const tabs = [
 			["bengkel", "Bengkel", bengkel.length],
-			["spbe", "SPBE", (data.spbe || []).length],
+			["spbe", "SPBE", nSpbe],
 		];
 		isi.find(".tab-bengkel").html(
 			tabs
@@ -306,30 +307,41 @@ bpt.bengkel.pasang = function (page) {
 		const kartu = semua
 			.map((b, i) => [b, i])
 			.filter(([b]) => cocok(b.company, b.singkatan, b.kode, b.kota, b.mor ? `MOR ${b.mor}` : "", ...(b.pc || []).map((p) => p.nama)))
-			.map(([b, i]) => kartuBengkel(b, i))
+			.map(([b, i]) => kartuBengkel(b, i, "bengkel"))
 			.join("");
 		return `${
 			kartu ? `<div class="kisi">${kartu}</div>` : `<div class="pesan">${semua.length ? "Tidak ada yang cocok." : "Belum ada bengkel. Klik Bengkel Baru."}</div>`
 		}`;
 	}
 
-	// a SPBE PC belongs to a SPBE, not a bengkel (Phase 4): one card per SPBE with its PCs; a PC whose SPBE is gone
-	// keeps a card of its own so it can still be cut
+	// gate rows registered before SPBE onboarding (no SPBE site): kept as their own cards, PCs and all
+	const spbeLama = () => (data.spbe || []).filter((s) => !s.plant_floor);
+
+	// Abel 2026-12-07: an SPBE is onboarded like a bengkel (SPBE Baru: PT, site, gate row, then owner and PC), one card
+	// per SPBE site with the bengkel card's actions. A gate row with no site and a PC whose SPBE is gone keep a card of
+	// their own, so they can still be cut
 	function bagianSpbe() {
-		const spbe = data.spbe || [];
+		const situs = data.situs_spbe || [];
+		const lama = spbeLama();
 		const pcs = data.pc_spbe || [];
-		const dikenal = new Set(spbe.map((s) => s.nama));
+		const dikenal = new Set((data.spbe || []).map((s) => s.nama));
 		const yatim = pcs.filter((p) => !dikenal.has(p.spbe));
 		const kartu = [
-			...spbe
+			...situs
+				.map((b, i) => [b, i])
+				.filter(([b]) => cocok(b.company, b.singkatan, b.kode, b.kota, b.mor ? `MOR ${b.mor}` : "", ...(b.pc || []).map((p) => p.nama)))
+				.map(([b, i]) => kartuBengkel(b, i, "spbe")),
+			...lama
 				.filter((s) => cocok(s.nama, s.nama_spbe, s.mor, ...pcs.filter((p) => p.spbe === s.nama).map((p) => p.nama)))
 				.map((s) => kartuSpbe(s, pcs.filter((p) => p.spbe === s.nama))),
 			yatim.length && cocok("tanpa spbe", ...yatim.map((p) => p.nama)) ? kartuSpbe(null, yatim) : "",
 		].join("");
-		return `<div class="bagian"><span class="catatan">Daftarkan SPBE dulu, lalu tambah PC di kartunya.</span>
-			<button class="btn btn-sm tombol utama" data-a="spbebaru">+ Daftar SPBE</button>
+		const ada = situs.length + lama.length;
+		return `<div class="bagian"><span class="catatan">SPBE Baru membuat PT, lokasi dan gerbangnya, lalu pemilik dan PC-nya.</span>
+			<button class="btn btn-sm tombol utama" data-a="spbelokasibaru">+ SPBE Baru</button>
+			<button class="btn btn-sm tombol" data-a="spbebaru" title="Lokasi SPBE yang sudah ada tapi belum punya gerbang">+ Daftar SPBE</button>
 			<button class="btn btn-sm tombol" data-a="pcspbe">Tambah PC SPBE</button></div>${
-			kartu ? `<div class="kisi">${kartu}</div>` : `<div class="pesan">${spbe.length ? "Tidak ada yang cocok." : "Belum ada SPBE. Klik Daftar SPBE dulu, baru Tambah PC SPBE."}</div>`
+			kartu ? `<div class="kisi">${kartu}</div>` : `<div class="pesan">${ada ? "Tidak ada yang cocok." : "Belum ada SPBE. Klik SPBE Baru."}</div>`
 		}`;
 	}
 
@@ -372,7 +384,8 @@ bpt.bengkel.pasang = function (page) {
 			pcs.length ? pcs.map((p) => pcHtml(p, p.nama)).join("") : `<div class="kosong">${kosong}</div>`
 		}</div>`;
 
-	function kartuBengkel(b, i) {
+	// `k`: which list the card is from, "bengkel" or "spbe" (data.situs_spbe): the click handler reads it back
+	function kartuBengkel(b, i, k) {
 		const pemilik = (b.pemilik || []).length
 			? b.pemilik
 					.map(
@@ -383,19 +396,21 @@ bpt.bengkel.pasang = function (page) {
 					)
 					.join("")
 			: '<span class="text-muted">Belum ada</span>';
-		const paket = `<select class="form-control input-xs paket" data-i="${i}">${PAKET.map(
+		const paket = `<select class="form-control input-xs paket" data-i="${i}" data-k="${k}">${PAKET.map(
 			(p) => `<option value="${p}"${b.paket === p ? " selected" : ""}>${p}</option>`
 		).join("")}</select>`;
 		const aktifPemilik = (b.pemilik || []).some((p) => p.aktif);
-		const tombol = (a, label, kelas = "") => `<button class="btn btn-sm tombol ${kelas}" data-a="${a}" data-i="${i}">${label}</button>`;
+		const tombol = (a, label, kelas = "") => `<button class="btn btn-sm tombol ${kelas}" data-a="${a}" data-i="${i}" data-k="${k}">${label}</button>`;
+		// an SPBE's PC belongs to its gate row: an SPBE site without one registers it first
+		const tambahPc = k !== "spbe" || b.gerbang ? tombol("pc", "+ Tambah PC") : tombol("gerbang", "+ Daftarkan Gerbang");
 		const aksi = b.nonaktif
 			? tombol("aktifkan", "Aktifkan lagi", "utama")
 			: [
-					tombol("pc", "+ Tambah PC"),
+					tambahPc,
 					aktifPemilik ? tombol("reset", "Reset OTP Pemilik") : tombol("pemilik", "+ Tambah Pemilik"),
 					tombol("nonaktifkan", "Nonaktifkan", "bahaya"),
 			  ].join("");
-		const sub = [b.singkatan, b.kode !== b.singkatan ? `kode ${b.kode}` : "", b.kota, b.mor ? `MOR ${b.mor}` : ""].filter(Boolean);
+		const sub = [b.singkatan, b.kode !== b.singkatan ? `kode ${b.kode}` : "", b.kota, b.mor ? `MOR ${b.mor}` : "", k === "spbe" && !b.gerbang ? "gerbang belum terdaftar" : ""].filter(Boolean);
 		return `<div class="kartu${b.nonaktif ? " mati" : ""}">
 			<div class="kepala"><div><div class="judul">${esc(b.company)}${b.nonaktif ? '<span class="chip mati">Nonaktif</span>' : ""}</div>
 				<div class="sub">${sub.map(esc).join(" · ")}</div></div>
@@ -416,14 +431,18 @@ bpt.bengkel.pasang = function (page) {
 
 	// ---------- Bengkel Baru, then Pemilik, then PC ----------
 
-	function bengkelBaru() {
+	// `spbe`: SPBE Baru (Abel 2026-12-07), the same form without Pertamina's list (it holds BPTs), through `buat_spbe`,
+	// then its owner and its first PC SPBE
+	function bengkelBaru(spbe = false) {
 		const daftar = Object.fromEntries((data.terdaftar || []).map((t) => [t.nama, t]));
 		let dariDaftar = false;
 		let kodeSendiri = false;
 		const d = dialog({
-			title: "Bengkel Baru",
+			title: spbe ? "SPBE Baru" : "Bengkel Baru",
 			fields: [
+				...(spbe ? [{ fieldname: "catatan", fieldtype: "HTML", options: '<p class="text-muted small">PT yang juga punya BPT: pakai nama PT lain untuk SPBE-nya (satu lokasi per PT), lalu centang "Pakai akun pemilik yang sudah ada" di langkah pemilik.</p>' }] : []),
 				{
+					hidden: spbe ? 1 : 0,
 					fieldname: "pilih",
 					label: "PT dari daftar Pertamina",
 					fieldtype: "Autocomplete",
@@ -437,7 +456,7 @@ bpt.bengkel.pasang = function (page) {
 				},
 				{ fieldname: "nama_pt", label: "Nama PT", fieldtype: "Data", reqd: 1 },
 				{ fieldname: "singkatan", label: "Singkatan", fieldtype: "Data", reqd: 1, description: "2 sampai 5 huruf besar atau angka, misal SMD." },
-				{ fieldname: "kode", label: "Kode BPT", fieldtype: "Data", reqd: 1, description: "Bawaan: sama dengan singkatan." },
+				{ fieldname: "kode", label: spbe ? "Kode SPBE" : "Kode BPT", fieldtype: "Data", reqd: 1, description: "Bawaan: sama dengan singkatan." },
 				{ fieldname: "mor", label: "MOR", fieldtype: "Select", options: [{ value: "", label: "" }, ...MOR], reqd: 1 },
 				{ fieldname: "kol", fieldtype: "Column Break" },
 				{ fieldname: "lintang", label: "Lintang", fieldtype: "Data", reqd: 1, description: "Contoh -6.9" },
@@ -452,7 +471,7 @@ bpt.bengkel.pasang = function (page) {
 			primary_action: (v) =>
 				d
 					.kirim(() =>
-						panggil("buat_bengkel", {
+						panggil(spbe ? "buat_spbe" : "buat_bengkel", {
 							nama_pt: v.nama_pt,
 							singkatan: String(v.singkatan || "").toUpperCase(),
 							kode: String(v.kode || "").toUpperCase(),
@@ -462,16 +481,17 @@ bpt.bengkel.pasang = function (page) {
 							paket: v.paket,
 							kota: v.kota || "",
 							wilayah: v.wilayah || "",
-							dari_daftar: dariDaftar ? 1 : 0,
+							...(spbe ? {} : { dari_daftar: dariDaftar ? 1 : 0 }),
 						})
 					)
 					.then(async (h) => {
 						d.hide();
-						frappe.show_alert({ message: `Bengkel ${esc(h.company)} dibuat.`, indicator: "green" });
-						muat();
+						frappe.show_alert({ message: `${spbe ? "SPBE" : "Bengkel"} ${esc(h.company)} dibuat.`, indicator: "green" });
+						if (spbe) tab = "spbe";
+						await muat(true);
 						const b = { company: h.company, plant_floor: h.plant_floor, kode: String(v.kode || "").toUpperCase() };
 						await formPemilik(b, true);
-						await formPc(b, true);
+						await (spbe ? formPc(null, true, h.spbe) : formPc(b, true));
 						muat();
 					})
 					.catch(() => {}),
@@ -510,17 +530,38 @@ bpt.bengkel.pasang = function (page) {
 			const d = dialog({
 				title: `Pemilik: ${esc(b.company)}`, // Dialog.set_title writes .html()
 				fields: [
-					{ fieldname: "nama", label: "Nama", fieldtype: "Data", reqd: 1 },
+					{
+						fieldname: "akun_lama",
+						label: "Pakai akun pemilik yang sudah ada",
+						fieldtype: "Check",
+						description: "Untuk pemilik yang sudah punya BPT atau SPBE lain. Sandi dan OTP-nya tetap.",
+					},
+					{ fieldname: "nama", label: "Nama", fieldtype: "Data", depends_on: "eval:!doc.akun_lama", mandatory_depends_on: "eval:!doc.akun_lama" },
 					{ fieldname: "email", label: "Surel / Email", fieldtype: "Data", options: "Email", reqd: 1 },
-					...FIELD_SANDI,
+					...FIELD_SANDI.map((f) => ({
+						...f,
+						depends_on: f.depends_on ? "eval:!doc.akun_lama && doc.cara_sandi=='Ketik sendiri'" : "eval:!doc.akun_lama",
+						mandatory_depends_on: f.mandatory_depends_on ? "eval:!doc.akun_lama && doc.cara_sandi=='Ketik sendiri'" : "eval:!doc.akun_lama",
+						reqd: 0,
+					})),
 				],
 				primary_action_label: "Simpan",
 				primary_action: (v) =>
 					d
-						.kirim(() => panggil("buat_pemilik", { plant_floor: b.plant_floor, email: v.email, nama: v.nama, pwd_sementara: sandiDari(v) }))
+						.kirim(() =>
+							panggil(
+								"buat_pemilik",
+								v.akun_lama
+									? { plant_floor: b.plant_floor, email: v.email, akun_lama: 1 }
+									: { plant_floor: b.plant_floor, email: v.email, nama: v.nama, pwd_sementara: sandiDari(v) }
+							)
+						)
 						.then((pw) => {
-							hasil = { email: v.email, pw };
+							// an existing owner gets no new password: the server answers nothing
+							if (pw) hasil = { email: v.email, pw };
+							else frappe.show_alert({ message: `${esc(v.email)} sekarang juga pemilik ${esc(b.company)}.`, indicator: "green" });
 							d.hide();
+							if (!pw) muat();
 						})
 						.catch(() => {}),
 				secondary_action_label: lewati ? "Lewati" : "Batal",
@@ -649,7 +690,8 @@ bpt.bengkel.pasang = function (page) {
 	// was easy to miss for the SPBE Plant Floor's form), linked to its SPBE site (Task 7, 2026-11-24: that SPBE's owner
 	// and operator then read its gate data) through `bengkel.daftar_spbe`, which checks everything again. Then straight
 	// to its first PC, like Bengkel Baru.
-	function spbeBaru() {
+	// `lokasiPilih`: an SPBE site card's "Daftarkan Gerbang" picks its own site
+	function spbeBaru(lokasiPilih = "") {
 		const lokasi = (data.lokasi_spbe || []).map((p) => ({ value: p.nama, label: esc(`${p.nama} · ${p.mor}`) })); // .html()
 		const d = dialog({
 			title: "Daftar SPBE",
@@ -659,6 +701,8 @@ bpt.bengkel.pasang = function (page) {
 					label: "SPBE (lokasi)",
 					fieldtype: "Select",
 					options: [{ value: "", label: "" }, ...lokasi],
+					default: lokasiPilih || undefined,
+					read_only: lokasiPilih ? 1 : 0,
 					reqd: 1,
 					description: lokasi.length ? "Pemilik dan operator lokasi ini akan melihat data gerbangnya." : "Belum ada lokasi SPBE yang belum terdaftar.",
 					// the MOR is always the site's (the server refuses another one: leak hunt RISK 2)
@@ -693,6 +737,10 @@ bpt.bengkel.pasang = function (page) {
 					.catch(() => {}),
 		});
 		d.show();
+		if (lokasiPilih) {
+			const p = (data.lokasi_spbe || []).find((x) => x.nama === lokasiPilih);
+			d.set_value("mor", (p && p.mor) || "");
+		}
 	}
 
 	function aktifkan(b, aktif) {
@@ -703,7 +751,7 @@ bpt.bengkel.pasang = function (page) {
 			try {
 				await panggil("aktifkan", { company: b.company, aktif: aktif ? 1 : 0 });
 				galat();
-				frappe.show_alert({ message: aktif ? "Bengkel diaktifkan." : "Bengkel dinonaktifkan.", indicator: "green" });
+				frappe.show_alert({ message: aktif ? "Lokasi diaktifkan." : "Lokasi dinonaktifkan.", indicator: "green" });
 			} catch (e) {
 				galat(e);
 			}
@@ -742,18 +790,21 @@ bpt.bengkel.pasang = function (page) {
 		if (this.dataset.a === "cabut") return cabut(this.dataset.pc, this);
 		if (this.dataset.a === "pcspbe") return formPc(null, false, this.dataset.spbe || "");
 		if (this.dataset.a === "spbebaru") return spbeBaru();
-		const b = (data.bengkel || [])[+this.dataset.i];
+		if (this.dataset.a === "spbelokasibaru") return bengkelBaru(true);
+		const spbe = this.dataset.k === "spbe";
+		const b = ((spbe ? data.situs_spbe : data.bengkel) || [])[+this.dataset.i];
 		if (!b) return;
 		({
 			pemilik: () => formPemilik(b),
 			reset: () => resetPemilik(b),
-			pc: () => formPc(b),
+			pc: () => (spbe ? formPc(null, false, b.gerbang) : formPc(b)),
+			gerbang: () => spbeBaru(b.plant_floor),
 			nonaktifkan: () => aktifkan(b, false),
 			aktifkan: () => aktifkan(b, true),
 		})[this.dataset.a]?.();
 	});
 	isi.on("change", "select.paket", async function () {
-		const b = (data.bengkel || [])[+this.dataset.i];
+		const b = ((this.dataset.k === "spbe" ? data.situs_spbe : data.bengkel) || [])[+this.dataset.i];
 		if (!b) return;
 		const paket = this.value;
 		this.disabled = true;

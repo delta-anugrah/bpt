@@ -2,6 +2,23 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## BPT and SPBE in one app: after v0.0.62, Abel 2026-12-07
+
+PR #143 (merged, released v0.0.62): "+ SPBE Baru" on the Bengkel page, one owner account across a BPT and an SPBE
+(`akun_lama`), Pemilik SPBE on the owner's Pengguna screen, Nonaktifkan stopping an SPBE's PC SPBEs.
+
+- **Deploy:** the bptauto cloud still runs v0.0.60/v0.0.61. Abel runs the playbook from a checkout at the v0.0.62 tag
+  with `bpt_image` v0.0.62 (`--check --diff` first; `deploy/ansible/README.md`, New version).
+- **Then test on the cloud by hand** (UI only, never a writing `_check` on a server): "+ SPBE Baru" through owner and
+  Tambah PC SPBE; sign in as that Pemilik SPBE (QR + OTP) and create an SPBE User; attach the same owner to a BPT with
+  "Pakai akun pemilik yang sudah ada" and see both sites on its Pengguna screen.
+- **Decision:** an owner of two PTs whose BPT is deactivated keeps reading that BPT's data (its User Permissions stay)
+  while its other company is active; a single-company owner loses everything. Kept as is for now (the owner's own data);
+  closing it means `peran.atur` dropping a deactivated company's Plant Floor scope.
+- **Low risk, not fixed:** `aktifkan(0)` of one company racing `buat_pemilik(akun_lama=1)` on another can leave the
+  owner disabled (no data exposed; `aktifkan(1)` brings it back). Fix: re-read `enabled` and the other companies'
+  `bpt_nonaktif` `for update` in `_pemilik_lama` after `_kunci_user`.
+
 ## PC BPT: camera at the first and the last station, Abel 2026-12-01
 
 Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.terima` (a System Manager key on the PC).

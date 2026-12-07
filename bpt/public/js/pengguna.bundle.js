@@ -1,5 +1,5 @@
 // The two Pengguna screens, one bundle (`JENIS`): Pengguna Pertamina (Admin Pertamina, on-prem copy,
-// bpt/replikasi/akun.py) and Pengguna Bengkel (Pemilik BPT, cloud, bpt/replikasi/akun_pemilik.py: the owner's
+// bpt/replikasi/akun.py) and Pengguna Bengkel (Pemilik BPT or Pemilik SPBE, cloud, bpt/replikasi/akun_pemilik.py: the owner's
 // operators). The server refuses everything else, so this only draws what `daftar` returns and calls the POST
 // methods. Errors show inside the screen, never as a dialog; a temporary password shows once in a dialog of its own.
 frappe.provide("bpt.pengguna");
@@ -33,7 +33,7 @@ const JENIS = {
 		judul_form: ["Tambah Operator", "Ubah Operator"],
 		kosong: "Belum ada operator.",
 		baris: (r) => r?.pengguna || [],
-		kolom: ["Nama", "BPT", "Status", "OTP", "Login terakhir"],
+		kolom: ["Nama", "Lokasi", "Status", "OTP", "Login terakhir"],
 		sel: (b, bpt) => [
 			`${esc(b.nama)}<div class="text-muted small">${esc(b.email)}</div>`,
 			esc(String(b.bpt || "").split(", ").map((n) => bpt[n] || n).join(", ")),
@@ -43,9 +43,10 @@ const JENIS = {
 		],
 		field: (b, daftar) => {
 			// Frappe's Select writes labels with .html(): escape them (the server fences bpt_kode too, utils.TEKS_FIELD)
-			const pilihan = (daftar?.bpt || []).map((x) => ({ value: x.nama, label: esc(x.kode ? `${x.nama} (${x.kode})` : x.nama) }));
+			// an owner of a BPT and an SPBE picks either (Abel 2026-12-07): the kind is in the label, the server gives the role
+			const pilihan = (daftar?.bpt || []).map((x) => ({ value: x.nama, label: esc(`${x.jenis || "BPT"} · ${x.kode ? `${x.nama} (${x.kode})` : x.nama}`) }));
 			const satu = pilihan.length === 1 ? pilihan[0].value : undefined;
-			return [{ fieldname: "plant_floor", label: "BPT", fieldtype: "Select", options: pilihan, reqd: 1, default: b?.bpt || satu }];
+			return [{ fieldname: "plant_floor", label: "Lokasi", fieldtype: "Select", options: pilihan, reqd: 1, default: b?.bpt || satu }];
 		},
 		simpan: (v) => ({ email: v.email, nama: v.nama, plant_floor: v.plant_floor, aktif: v.aktif ? 1 : 0 }),
 		// on the cloud /login shows the QR only with a fresh temporary password, so reset_2fa hands one out
