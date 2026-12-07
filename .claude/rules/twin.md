@@ -252,8 +252,10 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   where the truck stops (`HENTI_MASUK`, `HENTI_KELUAR`), a plain RFID pole at the roadside with an IN or OUT sign and a
   traffic light (nothing over the lane: a tall load must pass, Abel 2026-12-07), a low plate camera ahead of the stopped
   truck, IN/OUT painted on the road, and a barrier on the island whose lamps are red while empty or on HOLD, yellow while
-  checking, green when passed and opening. The Face ID is the gate keeper's tablet: the driver steps down to the post's
-  window. The flow is spbe-gate's "fokus gate" (its `docs/FLOW-GATE.md`, all switches off): in, the loop, RFID + plate,
+  checking, green when passed and opening. The Face ID is the gate keeper's tablet: the driver steps down from the cab,
+  walks to the post's window and back and climbs in (`LANGKAH_MASUK` steps 1 and 4, `PINTU_X`). The site's floor and yard
+  end at the gate line and at x 26, where the road ends; floor, yard and road never overlap, the ground lies 6 cm under
+  them, the camera's near plane is 0,5 m and the sun's shadow has a bias (the road flickered from afar, Abel 2026-12-08). The flow is spbe-gate's "fokus gate" (its `docs/FLOW-GATE.md`, all switches off): in, the loop, RFID + plate,
   the driver's Face ID (a driver stands at the post's window), the APD ticked, the barrier up and the visit's in time; out, RFID +
   plate, the barrier up and the out time. About 1 in 12 arrivals is held 6 s (a plate that doesn't match the tag, or a
   face that doesn't match the crew) and allowed by the gate keeper (`stat.hold`). Trips (`rute`, `jalankan`, `trip`):

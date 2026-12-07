@@ -153,6 +153,7 @@ const GERBANG = {x: -29, masuk: -33.4, keluar: -28.6, pos: -31, z0: -36, z1: -26
 // where a truck's centre stops on a lane's loop: in, its cab just short of the post's window; out, inside the fence
 const HENTI_MASUK = GERBANG.x - 9, HENTI_KELUAR = GERBANG.x + 7;
 const POS_X = GERBANG.x - 3;  // the post on the island between the lanes
+const PINTU_X = HENTI_MASUK + 4.2;  // the cab's door of a truck stopped at the in gate
 const X_LUAR = -96;  // where a truck appears and disappears, fading over 25 m
 const Z_PARKIR = -16.2;
 const MASUK = [-7, -5].map((x) => ({x, jalur: new Jalur([garis([x, Z_TRUK], [x, -5.42])]), tolak: new Jalur([garis([x, Z_SKALA], [x + (x < -6 ? -1.7 : 1.7), Z_SKALA])])}));
@@ -252,7 +253,7 @@ export function mount(host, opt = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xdfe6f2);
   scene.fog = new THREE.Fog(0xdfe6f2, 80, 170);
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
   // from the front, so the name board reads (Abel 2026-11-30), wide enough for the gate west of the tank (2026-12-07)
   camera.position.set(-44, 44, -80);
   const controls = new OrbitControls(camera, canvas);
@@ -265,7 +266,7 @@ export function mount(host, opt = {}) {
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-14, 30, 18);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;  // no shadow acne on the flat floors
   Object.assign(sun.shadow.camera, {left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 110});
   scene.add(sun);
 
@@ -287,13 +288,15 @@ export function mount(host, opt = {}) {
 
   // floor, dock edge, building frame
   const bidang = (w, d, m, x, y, z) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = true; scene.add(p); return p; };
-  bidang(66, 50, mat(0x9aa1ab, {roughness: 0.95}), -3, 0, -2);
-  bidang(260, 160, mat(0xd3d7dc, {roughness: 1}), 0, -0.03, -20);
-  bidang(62, 13, mat(0xc4c8ce, {roughness: 1}), -5, -0.01, -19.5);
+  // the site's floor ends where the road ends, from the gate line to x 26 (Abel 2026-12-07). The floor, the yard and the
+  // road never overlap and the ground lies 6 cm under them: overlapping planes 5 mm apart flickered from afar
+  const zJalan = (GERBANG.z0 + GERBANG.z1) / 2, xUjung = 26, xLantai = (GERBANG.x + xUjung) / 2, lebar = xUjung - GERBANG.x;
+  bidang(lebar, 36, mat(0x9aa1ab, {roughness: 0.95}), xLantai, 0, 5);
+  bidang(lebar, -13 - GERBANG.z1, mat(0xc4c8ce, {roughness: 1}), xLantai, 0, (-13 + GERBANG.z1) / 2);
+  bidang(260, 160, mat(0xd3d7dc, {roughness: 1}), 0, -0.06, -20);
   // the SPBE's road, 10 m wide like the old public road (Abel 2026-12-07): outside the gate and on through the yard
   const aspalM = mat(0x4a4f57, {roughness: 0.95}), cat = mat(0xf2f2f2, {roughness: 0.6});
-  const zJalan = (GERBANG.z0 + GERBANG.z1) / 2, xUjung = 26;
-  bidang(xUjung - X_LUAR + 6, GERBANG.z1 - GERBANG.z0, aspalM, (xUjung + X_LUAR - 6) / 2, -0.005, zJalan);
+  bidang(xUjung - X_LUAR + 6, GERBANG.z1 - GERBANG.z0, aspalM, (xUjung + X_LUAR - 6) / 2, 0, zJalan);
   box(xUjung - X_LUAR, 0.02, 0.15, cat, (xUjung + X_LUAR) / 2, 0.005, GERBANG.z0 + 0.3);
   box(GERBANG.x - 6 - X_LUAR, 0.02, 0.15, cat, (GERBANG.x - 6 + X_LUAR) / 2, 0.005, GERBANG.z1 - 0.3);
   for (let x = X_LUAR; x < GERBANG.x - 9; x += 6) box(3, 0.02, 0.15, cat, x, 0.005, zJalan);
@@ -681,12 +684,13 @@ export function mount(host, opt = {}) {
   // the gate: in (loop -> RFID + plate -> Face ID at the post -> APD ticked -> barrier up) and out (RFID + plate -> barrier
   // up). About 1 in 12 arrivals is held (a plate that doesn't match the tag, or a face that doesn't match the crew) until
   // the gate keeper allows it with a reason; the logbook keeps each visit's in and out time
-  const LANGKAH_MASUK = [['Baca RFID + plat', 1.6], ['Face ID pengemudi', 3], ['Centang APD', 2.2]];
+  // 1 and 4 are the driver's walk to the post's window and back (drawn in the frame loop)
+  const LANGKAH_MASUK = [['Baca RFID + plat', 1.6], ['Pengemudi turun ke pos', 2.4], ['Face ID pengemudi', 3], ['Centang APD', 2.2], ['Pengemudi kembali ke truk', 2.4]];
   const logbook = [];
   const jam = () => new Date(mulaiJam + stat.t * 1000).toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'});
   const gerbang = {
     masuk: {truk: null, langkah: 0, t: 0, hold: -1, holdT: 0, palang: palangMasuk,
-      mulai(t) { Object.assign(this, {truk: t, langkah: 0, t: 0, hold: acak() < 0.08 ? (acak() < 0.5 ? 0 : 1) : -1, holdT: 0}); },
+      mulai(t) { Object.assign(this, {truk: t, langkah: 0, t: 0, hold: acak() < 0.08 ? (acak() < 0.5 ? 0 : 2) : -1, holdT: 0}); },
       langkah1(dt) {
         const t = this.truk;
         if (!t) return;
@@ -1059,7 +1063,18 @@ export function mount(host, opt = {}) {
     }
     air.material.opacity = 0.5 + 0.06 * Math.sin(t * 3);
     const gm = gerbang.masuk;
-    sopir.g.visible = !!gm.truk && gm.langkah >= 1 && gm.langkah < LANGKAH_MASUK.length;
+    // the driver (Abel 2026-12-07): steps down from the cab, walks to the post's window, stays for Face ID and APD, walks
+    // back and climbs in. The first and last quarter of a walking step is the climb
+    const st = gm.truk ? gm.langkah : -1, f = st >= 0 && st < LANGKAH_MASUK.length ? Math.min(1, gm.t / LANGKAH_MASUK[st][1]) : 0;
+    sopir.g.visible = st >= 1 && st <= 4;
+    if (sopir.g.visible) {
+      const naik = st === 1 ? Math.max(0, 1 - f / 0.25) : st === 4 ? Math.max(0, (f - 0.75) / 0.25) : 0;
+      const w = st === 1 ? Math.max(0, (f - 0.25) / 0.75) : st === 4 ? Math.max(0, 1 - f / 0.75) : 1;
+      const zj = GERBANG.pos - P - 0.25;
+      sopir.g.position.set(PINTU_X + (POS_X - PINTU_X) * w, 0.9 * naik, zj - 0.5 * naik);
+      sopir.g.rotation.y = st === 1 ? (f < 0.25 ? 0 : Math.PI / 2) : st === 4 ? (f > 0.75 ? Math.PI : -Math.PI / 2) : 0;
+      langkahKaki(sopir, (st === 1 || st === 4) && naik === 0 && w > 0 && w < 1, 9);
+    }
   }
 
   // station labels (HTML, projected) and the station card
