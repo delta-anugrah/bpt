@@ -43,7 +43,8 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
      - a doubtful read reaching the second reader (needs the cloud's Telegram keys);
      - the cloud passes a retest with no weight (no scale on the PC AI: Berat Aktual 0, status Lulus); decide whether
        a retest without `berat_aktual` should be marked for review instead (`retest.periksa_retest`);
-     - agen-lokasi: activation from the CLI does not wake a running agent (restart it by hand).
+     - ~~agen-lokasi: activation from the CLI does not wake a running agent~~ fixed in agen-lokasi PR #14
+       (2026-12-07, a waiting agent notices the identity on disk within half a second); after merge, update the PC AI.
   2. ~~The demo to v0.0.61~~ done 2026-12-04 (playbook, checked by Abel).
   3. ~~The maintenance page seen live on the cloud~~ done 2026-12-06.
 - **Tablet page (plan A6), on hold** (Abel 2026-12-02): not Samuel's request, it came from the design (D3). Build it
