@@ -24,7 +24,8 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   `bptauto.smagri.id`, device host `device-bptauto.smagri.id`), so a real PC BPT can now be tested against it; the
   demo runs v0.0.60 since 2026-12-03 (the demo shortcut `kamera.terima` stays there until B4).
 - **Blocked:** a camera+scale-only retest is held on the PC (`docs/questions.md` B4: who supplies `kelas`, `kode`,
-  `kode_pabrikan`, `no_seri`, `p1`/`p2`). Meanwhile a test PC can set `kamera.json` `"sesi": {"uji": true}`
+  `kode_pabrikan`, `no_seri`, `p1`/`p2`). Abel sends Samuel the ready message at the top of `docs/questions.md`
+  (not sent yet, 2026-12-07). Meanwhile a test PC can set `kamera.json` `"sesi": {"uji": true}`
   (agen-lokasi #13, 2026-12-07): the missing keys get `UJI` sample values so retests and photos reach the cloud.
 - **Lossless photos (P6, task N1):** done in nexio-pro-vision PR #17, released as nexio v0.2.0 and installed on the
   PC AI (2026-12-06, GPU e2e passed); the camera project must save PNG. nexio's own
@@ -66,7 +67,13 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
     building our own on-demand tunnel (weeks of security code) and over Tailscale's free plan (non-commercial only).
     The nexio team already reaches PC AI over ZeroTier (nexio `deploy/setup-host.sh`); one VPN for both is worth
     deciding then. Tell Pertamina in the system's security description (`docs/questions.md` C6).
-  - Done 2026-12-04 (agen-lokasi PR #12): `install.sh --bpt` closes incoming but SSH (`ufw`), so nexio-pro-vision is
+  - nexio-pro-vision on many PC BPTs (it is a shared product, not only BPT Auto; agree with nexio's owner): keep it
+    generic, BPT logic stays in agen-lokasi. Open: (1) updates without a GitHub self-hosted runner on each PC (nexio
+    ADR 0017; 300 runners don't scale and a stolen PC carries repo access), e.g. pulling a pinned image; (2)
+    `NEXIO_API_HOST=127.0.0.1` on a PC BPT, a second layer behind the firewall; (3) a contract test in nexio's CI for
+    the API agen-lokasi uses (`/api/projects/{id}`, `/api/inspections`, `snapshot?lossless=true`); (4) one VPN,
+    ZeroTier or Headscale (above).
+  - Done (agen-lokasi PR #12, merged 2026-12-07): `install.sh --bpt` closes incoming but SSH (`ufw`), so nexio-pro-vision is
     reached from the PC only; the agent alarms on a nexio project not keeping every image as PNG and on a JPEG photo.
 
 ## SPBE: real scale data, then an Asisten for SPBE, Abel 2026-11-30
