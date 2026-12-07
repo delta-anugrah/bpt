@@ -14,3 +14,4 @@ bpt.patches.jenis_pc_bpt
 bpt.patches.versi_tanpa_yakin
 bpt.patches.akses_login_pertamina
 bpt.patches.akses_spbe_live
+bpt.patches.akses_pengguna_spbe

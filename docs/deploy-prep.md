@@ -131,11 +131,13 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
     PC, over a safe channel; the PC trades the code for its own account, key and certificate. "Lewati" skips either; the
     card's "Tambah Pemilik" / "Tambah PC" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then
     adds its operators on its own
-    Pengguna screen. Later on the card: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
+    Pengguna screen. An SPBE-only PT: tab SPBE › "+ SPBE Baru" (the same form without Pertamina's list; site, 8 stations
+    and gate row in one go, then its owner and its PC SPBE). A person running a BPT and an SPBE: register each PT, then
+    tick "Pakai akun pemilik yang sudah ada" for the second owner. Later on the card: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
     QR), "Cabut" on a PC (its key and certificate are refused at once; there is no key rotation: replace a PC with Cabut
     and a new code), the package, and "Nonaktifkan" (its enabled owner, operators and PC BPT accounts disabled and
     signed out, its PC BPTs refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
-    on the cloud and the copy; its records stay; a SPBE PC follows no bengkel, only Cabut stops it) / "Aktifkan" (only the
+    on the cloud and the copy; its records stay; on an SPBE its PC SPBEs stop too, and an owner who also runs another active PT stays enabled) / "Aktifkan" (only the
     owners and PC BPT accounts Nonaktifkan switched off come
     back; one disabled by hand or Cabut stays off; operators stay off for the owner to switch on). The page warns
     "Aktivasi PC belum aktif di server ini." when the gate secret `bpt_perangkat_gerbang` is missing or
