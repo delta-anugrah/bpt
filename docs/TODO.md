@@ -121,6 +121,12 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
 - v0.0.63 (Abel 2026-12-07): SPBE Live's trucks enter and leave through a simulated SPBE Gate (spbe-gate's fokus gate
   flow, HOLDs, logbook), right of the storage tank; the tank stands on 4 loadcells and shows its kg (a PERTA PAS
   proposal); pins G1/G2/G3/T, 7 KPIs, a Gate panel. All simulated (DATA CONTOH). Not live on the demo yet.
+  Revised the same night after Abel's review: real gate hardware (a roadside RFID pole, a low plate camera, the Face ID
+  on the gate keeper's tablet), red/yellow/green lamps, IN/OUT, a 10 m road, the Pertamina logo on the tank, the driver
+  walking to the post and back, the floor ending with the road.
+- **Next (Abel 2026-12-08): one gate for in and out.** A real SPBE has a single gate; in and out share it and differ only
+  by the direction a truck comes from. Merge the two lanes' barriers, poles and cameras into one gate (one pin instead of
+  G1/G3), keep the post and the in/out flows, and have trucks wait for each other at it. Not started.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
