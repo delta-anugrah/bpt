@@ -13,8 +13,13 @@ with no role) is the same "Tidak diizinkan." through `akun._tidak`, with the rea
 `logs/bpt.akun.log`. One oracle is accepted (as on the Admin Pertamina screen): `simpan_user` creates an
 account for an unused e-mail and refuses one that exists, so an owner learns that an e-mail has an account on
 the cloud; per-owner limits (`BATAS`) keep that slow. The caller is judged the same way (`_jaga`): mode
-exactly sumber (a typo closes the screen), the owner's own Has Role rows hold Pemilik BPT, and it has exactly
-one Company permission; Administrator is not an owner (it has the bench).
+exactly sumber (a typo closes the screen), the owner's own Has Role rows hold Pemilik BPT or Pemilik SPBE, and it
+has at least one Company permission; Administrator is not an owner (it has the bench).
+
+SPBE (Abel 2026-12-07): a Pemilik SPBE manages its SPBE's operators (SPBE User) the same way, and an owner of a BPT
+and an SPBE (two PTs) both. Each operator stays one company's and one kind's (`kelola`: exactly one of BPT User and
+SPBE User, its Plant Floors of that kind in that one company); an owner sees only the kinds its own roles name
+(`_jaga`'s `jenis`).
 
 The machinery is `akun.py`'s, reused, not copied: the audit log and the throttled refusal, the input checks,
 the temporary password and its gate (`akun.beri_sandi_sementara`, marker, 24 h expiry, `ganti_sandi`), the OTP
@@ -35,7 +40,7 @@ permission of a marked account inside its company, inserted or edited.
 
 import frappe
 
-from bpt import akun_pc, peran, replikasi
+from bpt import akses, akun_pc, peran, replikasi
 from bpt.replikasi import akun, mode
 
 PERAN_OPERATOR = akun.PERAN_OPERATOR
@@ -63,22 +68,42 @@ def _hitung(jenis: str, owner: str) -> int:
 	return n
 
 
-def _jaga(aksi: str, target="") -> tuple[str, str]:
-	"""First line of every method: the cloud, a signed-in owner (its own Has Role rows), one company. Returns
-	(owner, company)."""
+# Abel 2026-12-07: an SPBE's owner manages its SPBE's operators (SPBE User) the same way, and an owner of a BPT and an
+# SPBE (two PTs, Jesse 2026-10-30) both kinds, each scoped to one of its sites
+JENIS_PEMILIK = {peran.PEMILIK: "BPT", peran.PEMILIK_SPBE: "SPBE"}  # an owner role -> the sites whose operators it makes
+OPERATOR_JENIS = {"BPT": peran.OPERATOR, "SPBE": peran.OPERATOR_SPBE}
+
+
+class Pemilik(tuple):
+	"""`_jaga`'s answer: (owner, companies), plus `jenis`, the site kinds whose operators it manages."""
+
+	jenis: tuple = ()
+
+
+def _jaga(aksi: str, target="") -> Pemilik:
+	"""First line of every method: the cloud, a signed-in owner (its own Has Role rows hold Pemilik BPT or Pemilik
+	SPBE), at least one company. Returns (owner, companies) with `jenis` set."""
 	pengguna = frappe.session.user
 	if mode() != "sumber":
 		akun._tidak(aksi, target, "mode")
 	if pengguna in akun.BEBAS:
 		akun._tidak(aksi, target, "tamu" if pengguna != "Administrator" else "bukan-pemilik")
-	if peran.PEMILIK not in akun.peran_user(pengguna):
-		akun._tidak(aksi, target, "bukan-pemilik")
-	company = frappe.get_all(
-		"User Permission", filters={"user": pengguna, "allow": "Company"}, pluck="for_value", distinct=True
+	roles = akun.peran_user(pengguna)
+	# Per side, like akun._tanpa_login: METODE_FITUR's union must not let Pemilik BPT's switch open SPBE operators.
+	tabel = akses.baris()
+	jenis = tuple(
+		sorted({j for r, j in JENIS_PEMILIK.items() if r in roles and "pengguna_bengkel" in tabel.get(r, ())})
 	)
-	if len(company) != 1:
+	if not jenis:
+		akun._tidak(aksi, target, "bukan-pemilik")
+	company = sorted(
+		frappe.get_all("User Permission", filters={"user": pengguna, "allow": "Company"}, pluck="for_value", distinct=True)
+	)
+	if not company:
 		akun._tidak(aksi, target, "tanpa-perusahaan")
-	return pengguna, company[0]
+	hasil = Pemilik((pengguna, company))
+	hasil.jenis = jenis
+	return hasil
 
 
 def _izin(user: str, allow: str) -> list[str]:
@@ -87,40 +112,60 @@ def _izin(user: str, allow: str) -> list[str]:
 	)
 
 
-def kelola(user: str, company: str) -> bool:
-	"""Whether the owner of `company` may manage this account: an operator of that company and nothing more.
-	Judged from the database's own Has Role and User Permission rows (a role or a permission written with SQL
+def situs(company: str | list, jenis: tuple = ("BPT", "SPBE")) -> dict[str, frappe._dict]:
+	"""The sites (Plant Floors with a code) of `company` of the given kinds: name -> {company, jenis, kode}."""
+	daftar_ = [company] if isinstance(company, str) else list(company)
+	return {
+		p.name: frappe._dict(company=p.company, jenis=p.bpt_jenis, kode=p.bpt_kode or "")
+		for p in frappe.get_all(
+			"Plant Floor",
+			filters=peran.LOKASI | {"company": ("in", daftar_ or [""]), "bpt_jenis": ("in", list(jenis))},
+			fields=["name", "company", "bpt_jenis", "bpt_kode"],
+			order_by="name asc",
+		)
+	}
+
+
+def kelola(user: str, company: str | list, jenis: tuple = ("BPT", "SPBE")) -> str | None:
+	"""The company (one of `company`) whose owner may manage this account: an operator of exactly one of those
+	companies, of one kind of site (a BPT's BPT User or an SPBE's SPBE User, among `jenis`), and nothing more; None
+	otherwise. Judged from the database's own Has Role and User Permission rows (a role or a permission written with SQL
 	counts)."""
 	if not user or user in akun.BEBAS:
-		return False
-	if akun.dibuat_pemilik(user) not in (None, company):  # another company's owner made it (I2)
-		return False
+		return None
+	milik = [company] if isinstance(company, str) else list(company)
 	roles = akun.peran_user(user)
-	if peran.OPERATOR not in roles or not roles <= PERAN_OPERATOR:
-		return False
+	if not roles <= PERAN_OPERATOR:
+		return None
+	jenis_op = [j for j, r in OPERATOR_JENIS.items() if r in roles]
+	if len(jenis_op) != 1 or jenis_op[0] not in jenis:  # one kind of operator, of a kind this owner runs
+		return None
 	izin = frappe.get_all("User Permission", filters={"user": user}, fields=["allow", "for_value"])
 	if any(x.allow not in peran.DIATUR for x in izin):  # a permission of another kind: not ours to judge (H5)
-		return False
+		return None
 	per = {a: {x.for_value for x in izin if x.allow == a} for a in peran.DIATUR}
-	if per["Company"] != {company}:
-		return False
-	bpt = set(peran.bpt_dari(company))
-	if not per["Plant Floor"] or not per["Plant Floor"] <= bpt:
-		return False
-	# the root gudang and the stations atur writes: each must exist and be the company's (one of its BPTs')
-	for allow, kolom, sah in (("Warehouse", "company", {company}), ("Workstation", "plant_floor", bpt)):
+	if len(per["Company"]) != 1 or not per["Company"] <= set(milik):
+		return None
+	(c,) = per["Company"]
+	if akun.dibuat_pemilik(user) not in (None, c):  # another company's owner made it (I2)
+		return None
+	lantai = set(situs(c, (jenis_op[0],)))
+	if not per["Plant Floor"] or not per["Plant Floor"] <= lantai:
+		return None
+	# the root gudang and the stations atur writes: each must exist and be the company's (one of its sites')
+	for allow, kolom, sah in (("Warehouse", "company", {c}), ("Workstation", "plant_floor", lantai)):
 		if per[allow]:
 			isi = frappe.get_all(allow, filters={"name": ("in", list(per[allow]))}, pluck=kolom)
 			if len(isi) != len(per[allow]) or not set(isi) <= sah:
-				return False
-	return True
+				return None
+	return c
 
 
-def _target(email, aksi: str, company: str) -> str:
+def _target(email, aksi: str, p: Pemilik) -> str:
 	"""The stored name of an operator the owner manages; missing or anyone else is the same refusal."""
 	email = akun._email(email, aksi)
 	nama = frappe.db.get_value("User", email, "name")
-	if not nama or not kelola(nama, company):
+	if not nama or not kelola(nama, p[1], p.jenis):
 		akun._tidak(aksi, email, "target")
 	return nama
 
@@ -131,23 +176,17 @@ def _bpt(user: str) -> str:
 
 @frappe.whitelist(methods=["GET"])
 def daftar() -> dict:
-	"""The owner's BPTs (for the form's choice) and the operators it manages, as the screen draws them."""
+	"""The owner's sites (for the form's choice: its BPTs if it holds Pemilik BPT, its SPBEs if Pemilik SPBE) and the
+	operators it manages, as the screen draws them. The key stays `bpt` (the screen's name for a site)."""
 	from frappe.twofactor import get_default
 
-	_, company = _jaga("pemilik:daftar")
-	bpt = [
-		{"nama": pf.name, "kode": pf.bpt_kode or ""}
-		for pf in frappe.get_all(
-			"Plant Floor",
-			filters={"name": ("in", peran.bpt_dari(company) or [""])},
-			fields=["name", "bpt_kode"],
-			order_by="name asc",
-		)
-	]
+	p = _jaga("pemilik:daftar")
+	company = p[1]
+	bpt = [{"nama": n, "kode": s.kode, "jenis": s.jenis} for n, s in situs(company, p.jenis).items()]
 	kandidat = frappe.get_all(
-		"User Permission", filters={"allow": "Company", "for_value": company}, pluck="user", distinct=True
+		"User Permission", filters={"allow": "Company", "for_value": ("in", company)}, pluck="user", distinct=True
 	)
-	boleh = [u for u in kandidat if kelola(u, company)]
+	boleh = [u for u in kandidat if kelola(u, company, p.jenis)]
 	pengguna = []
 	for u in frappe.get_all(
 		"User",
@@ -171,16 +210,20 @@ def daftar() -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict:
-	"""Create or change one operator of the owner's company: name, BPT, active. A new account gets exactly BPT
-	User, System User, no welcome mail (its reset key would skip the OTP) and no password (`sandi_sementara`
+	"""Create or change one operator of one of the owner's sites: name, site, active. A new account gets exactly BPT
+	User for a BPT or SPBE User for an SPBE (Abel 2026-12-07), System User, no welcome mail (its reset key would skip the OTP) and no password (`sandi_sementara`
 	gives the first). An existing one keeps its roles; `peran.atur` then writes the scope and gives or takes
 	Paket Max by the package. While any of the company's BPTs is deactivated (`Plant Floor.bpt_nonaktif`)
-	only `aktif` 0 is accepted. Every check comes before the first write."""
+	only `aktif` 0 is accepted. An existing operator moves only to a site of its own company and kind. Every check
+	comes before the first write."""
 	aksi = "pemilik:simpan_user"
-	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
+	p = _jaga(aksi, email if isinstance(email, str) else "")
+	owner = p[0]
 	email, nama, aktif = akun._email(email, aksi), akun._nama(nama), akun._aktif(aktif)
-	if not isinstance(plant_floor, str) or plant_floor not in peran.bpt_dari(company):
+	milik = situs(p[1], p.jenis) if isinstance(plant_floor, str) else {}
+	if not isinstance(plant_floor, str) or plant_floor not in milik:
 		akun._tidak(aksi, email, "bpt")
+	company, peran_op = milik[plant_floor].company, OPERATOR_JENIS[milik[plant_floor].jenis]
 	# a deactivated bengkel (Bengkel Baru, Abel 2026-11-06): no operator of it is switched on or created active
 	# while any of the company's BPTs is marked; deactivating stays open (a dismissed employee). The Company row is
 	# locked first (`bengkel.aktifkan` takes it too) and the mark read with a locking read: a plain select reads
@@ -196,7 +239,8 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 	if ada:
 		akun._kunci_user(ada)
 		# judged under the lock: a concurrent change of its roles or scope commits before or waits
-		if not kelola(ada, company):
+		# the operator's own company and kind: an owner of two PTs can't move one across them
+		if kelola(ada, company, (milik[plant_floor].jenis,)) != company:
 			akun._tidak(aksi, email, "target")
 		lama = frappe.db.get_value("User", ada, ["first_name", "enabled"], as_dict=True)
 		sebelum = {"nama": lama.first_name, "bpt": _bpt(ada), "aktif": int(bool(lama.enabled))}
@@ -216,7 +260,7 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 			akun._tidak(aksi, email, "batas-buat")
 		doc = frappe.new_doc("User")
 		doc.email = email
-		doc.set("roles", [{"role": peran.OPERATOR}])
+		doc.set("roles", [{"role": peran_op}])
 		doc.set(akun.FIELD_PEMILIK, company)  # stays this company's operator for good (H1)
 	doc.first_name = nama
 	doc.middle_name = doc.last_name = None
@@ -229,7 +273,7 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 	peran.atur(doc.name, company, plant_floor)
 	roles = akun.peran_user(doc.name)
 	# nothing above may add a role; fail loudly
-	if peran.OPERATOR not in roles or not roles <= PERAN_OPERATOR:
+	if peran_op not in roles or not roles <= PERAN_OPERATOR or kelola(doc.name, company) != company:
 		frappe.throw(akun.TIDAK, frappe.PermissionError)
 	if not aktif:
 		akun._akhiri_sesi([doc.name])
@@ -246,10 +290,12 @@ def sandi_sementara(email: str) -> str:
 	next sign-in (`akun._gerbang_sandi`), it stops signing in after `akun.JAM_SEMENTARA` hours, and while it
 	is fresh /login shows an unenrolled operator its QR."""
 	aksi = "pemilik:sandi_sementara"
-	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
+	p = _jaga(aksi, email if isinstance(email, str) else "")
+	owner = p[0]
 	if _batas_habis("sandi", owner):  # before the lookup: no oracle at the limit (H4)
 		akun._tidak(aksi, email, "batas-sandi")
-	email = _target(email, aksi, company)
+	email = _target(email, aksi, p)
+	company = kelola(email, p[1], p.jenis)
 	pw = akun.beri_sandi_sementara(email)
 	_hitung("sandi", owner)
 	akun.audit(aksi, email, perusahaan=company)
@@ -263,10 +309,12 @@ def reset_2fa(email: str) -> str:
 	it a temporary password, returned once: on the cloud only a fresh temporary password sees the enrolment QR
 	on /login, and whoever knew the old password must not enrol first."""
 	aksi = "pemilik:reset_2fa"
-	owner, company = _jaga(aksi, email if isinstance(email, str) else "")
+	p = _jaga(aksi, email if isinstance(email, str) else "")
+	owner = p[0]
 	if _batas_habis("sandi", owner):  # before the lookup: no oracle at the limit (H4)
 		akun._tidak(aksi, email, "batas-sandi")
-	email = _target(email, aksi, company)
+	email = _target(email, aksi, p)
+	company = kelola(email, p[1], p.jenis)
 	akun.lupakan_otp(email)
 	pw = akun.beri_sandi_sementara(email)
 	_hitung("sandi", owner)
@@ -480,12 +528,18 @@ def _check():
 						)
 			assert not frappe.db.exists("User", baru)
 
-			# 2. the caller: an operator, a System Manager, Administrator, Guest, an owner with no or two
-			# companies
-			for siapa in (op_smd, sysman, "Administrator", "Guest", tanpa, dua_pemilik, pc_u, repl):
+			# 2. the caller: an operator, a System Manager, Administrator, Guest, an owner with no company
+			for siapa in (op_smd, sysman, "Administrator", "Guest", tanpa, pc_u, repl):
 				frappe.set_user(siapa)
 				for fn, arg in metode(baru):
 					assert ditolak(lambda fn=fn, arg=arg: fn(*arg)), f"{siapa} ran {fn.__name__}"
+			assert not frappe.db.exists("User", baru)
+			# an owner of two PTs (Abel 2026-12-07: Bengkel's "akun pemilik yang sudah ada") sees both companies'
+			# sites, and only the kinds its roles name
+			frappe.set_user(dua_pemilik)
+			lokasi = {x["nama"]: x["jenis"] for x in daftar()["bpt"]}
+			assert {pf_smd.name, pf_mbd.name} <= set(lokasi) and set(lokasi.values()) == {"BPT"}, lokasi
+			_cek_spbe(pemilik, ditolak)
 			assert not frappe.db.exists("User", baru)
 			frappe.set_user(pemilik)
 
@@ -674,7 +728,7 @@ def _check():
 			d = daftar()
 			assert d["bpt"] == sorted(
 				(
-					{"nama": pf, "kode": frappe.db.get_value("Plant Floor", pf, "bpt_kode")}
+					{"nama": pf, "kode": frappe.db.get_value("Plant Floor", pf, "bpt_kode"), "jenis": "BPT"}
 					for pf in peran.bpt_dari(smd)
 				),
 				key=lambda x: x["nama"],
@@ -839,6 +893,61 @@ def _check():
 	for rahasia in (*sandi, "pwd", "password", "Bukan Sandi 123!"):
 		assert rahasia not in isi, f"the audit log holds {rahasia!r}"
 	return f"ok, rows before == after: {sebelum}; " + _check_http()
+
+
+def _cek_spbe(pemilik_bpt: str, ditolak) -> None:
+	"""Section 2b of `_check` (Abel 2026-12-07): an SPBE's owner on the seeded TPM. Its sites are TPM alone, it creates
+	an SPBE User scoped to TPM (never a BPT User), is refused SMD's BPT, and SMD's BPT owner can't reach that operator
+	(and the SPBE owner can't reach SMD's operators). Runs inside `_check`'s rollback and fake cloud."""
+	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "TPM", "bpt_jenis": "SPBE"}, ["name", "company"], as_dict=True)
+	assert pf, "no TPM SPBE site: run bpt.setup.seed_demo first"
+	pf_smd = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, "name")
+	pemilik, op = UJI[18], UJI[19]
+	for jenis in BATAS:  # Redis outlives the rollback: a rerun within the hour starts clean
+		frappe.cache.delete(_kunci_batas(jenis, pemilik))
+	frappe.set_user("Administrator")
+	akun._user_uji(pemilik, peran.PEMILIK_SPBE)
+	peran.atur(pemilik, pf.company)
+	frappe.set_user(pemilik)
+	d = daftar()
+	assert d["bpt"] == [{"nama": pf.name, "kode": "TPM", "jenis": "SPBE"}], d["bpt"]
+	assert "operator@sumedang.test" not in {p["email"] for p in d["pengguna"]}
+	assert ditolak(lambda: simpan_user(op, "Operator SPBE", pf_smd)), "an SPBE owner made a BPT operator"
+	assert ditolak(lambda: sandi_sementara("operator@sumedang.test")), "an SPBE owner reached SMD's operator"
+	hasil = simpan_user(op, "Operator SPBE", pf.name)
+	assert hasil["baru"] and hasil["bpt"] == pf.name
+	roles = akun.peran_user(op)
+	assert peran.OPERATOR_SPBE in roles and peran.OPERATOR not in roles, roles
+	assert _izin(op, "Plant Floor") == [pf.name] and _izin(op, "Company") == [pf.company]
+	assert akun.dibuat_pemilik(op) == pf.company
+	assert kelola(op, pf.company) == pf.company and not kelola(op, pf.company, ("BPT",))
+	assert op in {p["email"] for p in daftar()["pengguna"]}
+	frappe.set_user(pemilik_bpt)
+	assert ditolak(lambda: sandi_sementara(op)), "SMD's BPT owner reached an SPBE operator"
+	assert op not in {p["email"] for p in daftar()["pengguna"]}
+	# leak hunt 2026-12-07: a dual owner moves no operator across kinds, and Pemilik SPBE's switch off closes the
+	# SPBE side only (METODE_FITUR judges the union)
+	dua = UJI[20]  # its own account: pemilik_bpt is SMD-only for the sections after this one
+	for jenis in BATAS:
+		frappe.cache.delete(_kunci_batas(jenis, dua))
+	frappe.set_user("Administrator")
+	akun._user_uji(dua, peran.PEMILIK)
+	frappe.get_doc("User", dua).add_roles(peran.PEMILIK_SPBE)
+	peran.atur(dua, [frappe.db.get_value("Plant Floor", pf_smd, "company"), pf.company])
+	frappe.set_user(dua)
+	assert {b["jenis"] for b in daftar()["bpt"]} == {"BPT", "SPBE"}
+	assert kelola(op, _jaga("cek")[1], ("BPT", "SPBE")) == pf.company
+	assert ditolak(lambda: simpan_user(op, "Operator SPBE", pf_smd)), "an SPBE operator moved to a BPT"
+	tabel = dict(akses.baris())
+	tabel[peran.PEMILIK_SPBE] = frozenset(tabel.get(peran.PEMILIK_SPBE, ())) - {"pengguna_bengkel"}
+	setattr(frappe.local, akses._CACHE, tabel)
+	try:
+		assert {b["jenis"] for b in daftar()["bpt"]} == {"BPT"}, "Pemilik SPBE's switch off still lists SPBE sites"
+		assert op not in {p["email"] for p in daftar()["pengguna"]}
+		assert ditolak(lambda: sandi_sementara(op)), "Pemilik SPBE's switch off still reached an SPBE operator"
+		assert ditolak(lambda: simpan_user(op, "Operator SPBE", pf.name))
+	finally:
+		setattr(frappe.local, akses._CACHE, None)
 
 
 UJI_HTTP = tuple(f"cek-pemilik-http-{x}@contoh.invalid" for x in "abcd")

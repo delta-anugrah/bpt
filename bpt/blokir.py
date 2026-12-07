@@ -228,9 +228,9 @@ MODE_PENGGUNA = ("salinan", "sumber")
 # rows, never frappe.get_roles: Administrator holds every role and would see the owner's screen, which refuses it. On
 # the cloud Administrator keeps the bench (and Setelan Akses), so Admin Pertamina's screen stays out of its boot there.
 HALAMAN_PERAN = {
-	"pengguna-pertamina": ("Admin Pertamina", ("salinan",)),
-	"pengguna-bengkel": ("Pemilik BPT", ()),
-	"bengkel": ("System Manager", ("sumber",)),
+	"pengguna-pertamina": (("Admin Pertamina",), ("salinan",)),
+	"pengguna-bengkel": (("Pemilik BPT", "Pemilik SPBE"), ()),  # an SPBE's owner too (Abel 2026-12-07)
+	"bengkel": (("System Manager",), ("sumber",)),
 }
 PENGGUNA = "Pengguna"  # the sidebar and the desktop icon
 SALINAN_METODE = ("frappe.core.doctype.user.user.sign_up",)  # no sign-up: accounts are made by Admin Pertamina
@@ -791,8 +791,8 @@ def _halaman_pengguna() -> set[str]:
 		user = frappe.session.user
 		roles = akun.peran_user(user) if user and user != "Guest" else set()
 		boleh = set()
-		for p, (role, admin) in HALAMAN_PERAN.items():
-			buka = m in admin if user == "Administrator" else role in roles
+		for p, (peran_hal, admin) in HALAMAN_PERAN.items():
+			buka = m in admin if user == "Administrator" else bool(set(peran_hal) & set(roles))
 			if buka and m in HALAMAN_MODE.get(p, ()):
 				boleh.add(p)
 		return boleh
