@@ -381,7 +381,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   address, not 127.0.0.1, as the client's ip: that is the peer nginx sees) and `GERBANG=nginx tools/e2e_salinan.sh uji <f>`.
   The upstream is the bench on `host.docker.internal:8001`, fixed in `nginx_lokal.sh`: leave `WEB` at its default in
   nginx mode (it steers the script's own browser and API calls and the PC posts of checks 10 and 11, which go
-  straight to the bench, never through nginx: the main vhost never serves the device methods, and the `perangkat.<domain>` block
+  straight to the bench, never through nginx: the main vhost never serves the PC's device doors, and the `perangkat.<domain>` block
   is not part of this e2e: its config source exists (`deploy/nginx/bpt-perangkat.conf.in`) and `tools/nginx_lokal.sh ... --perangkat` with
   `tools/uji_gerbang_perangkat.sh` is its harness, `.claude/rules/replikasi.md` Device host layer 0), and `bench start` must run, with its Redis cache (13001): a
   dead cache makes `tarik` answer 500 (`sumber:500 http`, `muat_awal` gagal) and a dead web server a 502

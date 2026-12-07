@@ -48,7 +48,7 @@ is still reported, meaning the cylinder needs to be updated). Design: `docs/supe
   Does Pertamina accept that? (jalur retest D5)
 - **B4.** Who supplies the values the retest contract requires that two cameras and a scale cannot give: `kelas`
   (job class R1-R4), `kode` (the cylinder code), `kode_pabrikan`, `no_seri`, and `p1`/`p2` (pressure test, unless R2
-  or a leak afkir)? Until then the PC BPT builds the retest and holds it (alarm `sesi-tertahan`, agen-lokasi PR #11).
+  or a leak afkir)? Until then the PC BPT builds the retest and holds it (alarm `sesi-tertahan`, agen-lokasi PR #11). A test PC can set `kamera.json` `"sesi": {"uji": true}` (agen-lokasi #13): sample values (`kelas` R2, `kode` `UJI-<id>`, `kode_pabrikan` `UJI-AGEN`, `no_seri` the NRP or `UJI`) so the path can be tested; never on a bengkel's PC.
   Options: the operator's tablet at the stations that know them (A6), a machine output (A7), or a contract change
   (e.g. `kode` and `no_seri` from the camera's NRP). Suggestion: `no_seri` and `kode` from the camera's NRP once K2 says
   the stamp is the serial; `kelas` and `kode_pabrikan` typed once at the first station's tablet; `p1`/`p2` from the
