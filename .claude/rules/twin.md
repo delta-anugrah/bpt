@@ -242,14 +242,19 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   ELPIJI) with the green panel widened and repainted "AGEN LPG 3 KG" (its second line shrunk to fit the panel). Trucks fade out and in over the access lane's last and first 25 m.
   The storage tank's saddles stand on 4 loadcells (a PERTA PAS proposal, Abel 2026-12-07): a sprite over it and the KPI
   "Tangki timbun" show its content in kg (`isiTangki`, about 18-19 t at start; each fill's gas comes out of it; under 6 t a
-  skid tank, not drawn, tops it up to 20 t at 60 kg/s).
-- **Trucks and the SPBE Gate** (Abel 2026-12-07; the road in front of the dock, 2026-11-30, is gone). A fence along x −36,
-  west of the storage tank (Abel picked the gate beside the tank over one in front after being told the tank's hazard zone
-  then lies next to every truck's path; the twin draws no zone), with an in lane (z −36), an out lane (z −28,6) and the
-  gate keeper's post between them (`GERBANG`). Each lane: a yellow floor loop where the truck stops, a gantry with the RFID
-  reader and the plate camera, a barrier with a red/green lamp; the Face ID kiosk stands outside the post by the cab's
-  door. The flow is spbe-gate's "fokus gate" (its `docs/FLOW-GATE.md`, all switches off): in, the loop, RFID + plate,
-  the driver's Face ID (a driver stands at the kiosk), the APD ticked, the barrier up and the visit's in time; out, RFID +
+  skid tank, not drawn, tops it up to 20 t at 60 kg/s). The Pertamina logo (`pertamina-logo.png`, mark and word) is
+  painted on the tank's upper west side, curved with the shell (Abel 2026-12-07).
+- **Trucks and the SPBE Gate** (Abel 2026-12-07; the public road in front of the dock, 2026-11-30, is gone). The SPBE's
+  road is 10 m wide like that road (z −36…−26). A fence along x −29, about 5 m west of the storage tank (Abel picked the
+  gate beside the tank over one in front after being told the tank's hazard zone then lies next to every truck's path;
+  the twin draws no zone; he then asked for less empty space between them), with an in lane (z −33,4), an out lane
+  (z −28,6) and an island between them with the gate keeper's post (`GERBANG`, `POS_X`). Each lane: a yellow floor loop
+  where the truck stops (`HENTI_MASUK`, `HENTI_KELUAR`), a plain RFID pole at the roadside with an IN or OUT sign and a
+  traffic light (nothing over the lane: a tall load must pass, Abel 2026-12-07), a low plate camera ahead of the stopped
+  truck, IN/OUT painted on the road, and a barrier on the island whose lamps are red while empty or on HOLD, yellow while
+  checking, green when passed and opening. The Face ID is the gate keeper's tablet: the driver steps down to the post's
+  window. The flow is spbe-gate's "fokus gate" (its `docs/FLOW-GATE.md`, all switches off): in, the loop, RFID + plate,
+  the driver's Face ID (a driver stands at the post's window), the APD ticked, the barrier up and the visit's in time; out, RFID +
   plate, the barrier up and the out time. About 1 in 12 arrivals is held 6 s (a plate that doesn't match the tag, or a
   face that doesn't match the crew) and allowed by the gate keeper (`stat.hold`). Trips (`rute`, `jalankan`, `trip`):
   `pergi` (out of the dock forward, west along the out lane) → `gerbangKeluar` → `jauh` (away, fading) → `luar` (2-7 s,

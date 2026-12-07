@@ -145,10 +145,14 @@ const LOOP = new Jalur([
   garis([12, 3], [12, -3]), {c: [10, -3], r: 2, a0: 0, a1: -Math.PI / 2},
 ], true);
 const Z_SKALA = -8.6, Z_TRUK = -12.2;
-// the SPBE Gate (Abel 2026-12-07; the road in front of the dock is gone): a fence line at x -36, west of the storage tank,
-// with an in lane (z -36) and an out lane (z -28.6) and the gate keeper's post between them. Trucks leave forward along the
-// out lane, come in along the in lane past their dock and back in; one truck moves in the yard at a time.
-const GERBANG = {x: -36, masuk: -36, keluar: -28.6, pos: -32.3};
+// the SPBE Gate (Abel 2026-12-07; the public road is gone): a fence line at x -29, close west of the storage tank, across a
+// 10 m road as wide as the old public road (z -36 to -26), an in lane (z -33.4) and an out lane (z -28.6) either side of an
+// island with the gate keeper's post. Trucks leave forward along the out lane, come in along the in lane past their dock
+// and back in; one truck moves in the yard at a time.
+const GERBANG = {x: -29, masuk: -33.4, keluar: -28.6, pos: -31, z0: -36, z1: -26};
+// where a truck's centre stops on a lane's loop: in, its cab just short of the post's window; out, inside the fence
+const HENTI_MASUK = GERBANG.x - 9, HENTI_KELUAR = GERBANG.x + 7;
+const POS_X = GERBANG.x - 3;  // the post on the island between the lanes
 const X_LUAR = -96;  // where a truck appears and disappears, fading over 25 m
 const Z_PARKIR = -16.2;
 const MASUK = [-7, -5].map((x) => ({x, jalur: new Jalur([garis([x, Z_TRUK], [x, -5.42])]), tolak: new Jalur([garis([x, Z_SKALA], [x + (x < -6 ? -1.7 : 1.7), Z_SKALA])])}));
@@ -173,10 +177,10 @@ const celup = (s) => {  // how far a cylinder dips below the belt in the basin
 };
 
 const STASIUN = [
-  {k: 'gmasuk', no: 'G1', gate: true, n: 'Gate Masuk', sub: 'RFID + plat · palang', p: [GERBANG.x - 3, 5.6, GERBANG.masuk], cam: [10, 8, -14],
-    d: 'Truk berhenti di sensor lantai. Sistem membaca stiker RFID dan plat nomor; keduanya harus menunjuk kendaraan yang sama. Lolos semua langkah: palang buka dan jam masuk tercatat. Gagal: HOLD, gate keeper memilih Izinkan (wajib alasan) atau Tolak.'},
-  {k: 'pos', no: 'G2', gate: true, n: 'Pos Gate Keeper', sub: 'Face ID · APD', p: [GERBANG.x, 3.4, GERBANG.pos], cam: [9, 6, -12],
-    d: 'Pengemudi Face ID di pos, dicocokkan hanya ke kru kendaraan itu, lalu gate keeper mencentang APD di tablet.'},
+  {k: 'gmasuk', no: 'G1', gate: true, n: 'Gate Masuk', sub: 'IN · RFID + kamera plat', p: [GERBANG.x - 1.5, 4.6, GERBANG.z0 - 0.6], cam: [10, 8, -14],
+    d: 'Truk berhenti di sensor lantai. Tiang RFID di pinggir jalan membaca stiker RFID, kamera rendah membaca plat nomor; keduanya harus menunjuk kendaraan yang sama. Lampu merah: kosong, kuning: memeriksa, hijau: lolos dan palang buka, jam masuk tercatat. Gagal: HOLD (lampu merah), gate keeper memilih Izinkan (wajib alasan) atau Tolak.'},
+  {k: 'pos', no: 'G2', gate: true, n: 'Pos Gate Keeper', sub: 'Face ID tablet · APD', p: [POS_X, 4, GERBANG.pos], cam: [9, 6, -12],
+    d: 'Pengemudi turun ke jendela pos. Gate keeper memindai wajahnya dengan tablet (Face ID, dicocokkan hanya ke kru kendaraan itu), lalu mencentang APD di tablet yang sama.'},
   {k: 'bongkar', n: 'Bongkar', mode: 'OPERATOR', p: [-6, 1, -13.5], cam: [4, 7, -9],
     d: 'Tabung kosong dibongkar dari truk ke konveyor ekstensi oleh dua operator. Truk yang sudah kosong pergi, truk berikutnya datang dan mundur ke dok.'},
   {k: 'kosong', n: 'Timbang Kosong', sub: '2 timbangan PERTA PAS', auto: true, p: [-6, 1.6, Z_SKALA], cam: [3, 6, 2],
@@ -191,8 +195,8 @@ const STASIUN = [
     d: 'Usulan: sebelum dimuat, dua timbangan PERTA PAS di ekstensi muat menimbang ulang setiap tabung. 7,98 kg ke atas lanjut ke truk; yang kurang dikembalikan operator ke pengisian.'},
   {k: 'muat', n: 'Muat ke Truk', mode: 'OPERATOR', p: [6, 1, -13.5], cam: [-4, 7, -9],
     d: 'Tabung terisi dimuat kembali ke truk agen. Truk yang sudah penuh berangkat, truk kosong berikutnya masuk.'},
-  {k: 'gkeluar', no: 'G3', gate: true, n: 'Gate Keluar', sub: 'RFID + plat · palang', p: [GERBANG.x + 3, 5.6, GERBANG.keluar], cam: [10, 8, -12],
-    d: 'Sistem membaca RFID dan plat, lalu mencari kunjungan yang masih terbuka. Ketemu: palang buka dan jam keluar tercatat.'},
+  {k: 'gkeluar', no: 'G3', gate: true, n: 'Gate Keluar', sub: 'OUT · RFID + kamera plat', p: [GERBANG.x + 1.5, 4.6, GERBANG.z1 + 0.6], cam: [10, 8, -12],
+    d: 'Tiang RFID dan kamera plat membaca truk, lalu sistem mencari kunjungan yang masih terbuka. Lampu kuning saat memeriksa; ketemu: lampu hijau, palang buka dan jam keluar tercatat.'},
   {k: 'tangki', no: 'T', auto: true, n: 'Tangki Timbun', sub: '4 loadcell · usulan', p: [-22, 4.4, 5.5], cam: [-12, 9, -22],
     d: 'Usulan: tangki timbun LPG berdiri di atas 4 loadcell, jadi isinya terbaca dalam kg. Berkurang saat tabung diisi, bertambah saat skid tank mengisi tangki.'},
 ];
@@ -286,11 +290,13 @@ export function mount(host, opt = {}) {
   bidang(66, 50, mat(0x9aa1ab, {roughness: 0.95}), -3, 0, -2);
   bidang(260, 160, mat(0xd3d7dc, {roughness: 1}), 0, -0.03, -20);
   bidang(62, 13, mat(0xc4c8ce, {roughness: 1}), -5, -0.01, -19.5);
-  // the yard inside the gate and the access lane outside it (no public road, Abel 2026-12-07)
+  // the SPBE's road, 10 m wide like the old public road (Abel 2026-12-07): outside the gate and on through the yard
   const aspalM = mat(0x4a4f57, {roughness: 0.95}), cat = mat(0xf2f2f2, {roughness: 0.6});
-  bidang(62, 18, aspalM, -5, -0.005, -31);
-  bidang(64, 15, aspalM, GERBANG.x - 32, -0.005, -32);
-  for (let x = X_LUAR; x < GERBANG.x - 2; x += 6) box(3, 0.02, 0.15, cat, x, 0.005, GERBANG.pos);
+  const zJalan = (GERBANG.z0 + GERBANG.z1) / 2, xUjung = 26;
+  bidang(xUjung - X_LUAR + 6, GERBANG.z1 - GERBANG.z0, aspalM, (xUjung + X_LUAR - 6) / 2, -0.005, zJalan);
+  box(xUjung - X_LUAR, 0.02, 0.15, cat, (xUjung + X_LUAR) / 2, 0.005, GERBANG.z0 + 0.3);
+  box(GERBANG.x - 6 - X_LUAR, 0.02, 0.15, cat, (GERBANG.x - 6 + X_LUAR) / 2, 0.005, GERBANG.z1 - 0.3);
+  for (let x = X_LUAR; x < GERBANG.x - 9; x += 6) box(3, 0.02, 0.15, cat, x, 0.005, zJalan);
   for (let i = 0; i < 30; i++) box(1, 0.06, 0.4, mat(i % 2 ? 0x22252b : 0xf2c200), -14.5 + i, 0.03, -12.75);
   const biru = mat(0x1f5fbf, {roughness: 0.5, metalness: 0.2});
   // no column under the name board at the front (it hid the board, Abel 2026-11-30): the beam spans it
@@ -312,6 +318,22 @@ export function mount(host, opt = {}) {
   const badan = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 14, 32), putih); badan.rotation.x = Math.PI / 2;
   tangki.add(badan);
   for (const z of [-7, 7]) { const k = new THREE.Mesh(new THREE.SphereGeometry(2.2, 24, 16), putih); k.position.z = z; tangki.add(k); }
+  // the Pertamina logo (its mark and the word PERTAMINA) on the side the camera sees (west), curved with the shell
+  // (Abel 2026-12-07); the word alone until the image loads
+  const logoTangki = new Image();
+  const labelTangki = kanvas(2048, 512, (g, w, h) => {
+    g.fillStyle = '#f3f5f8'; g.fillRect(0, 0, w, h);
+    if (logoTangki.naturalWidth) {
+      const lh = 400, lw = Math.min(w - 120, (lh * logoTangki.naturalWidth) / logoTangki.naturalHeight);
+      g.drawImage(logoTangki, (w - lw) / 2, (h - lh) / 2, lw, lh);
+    } else {
+      g.fillStyle = '#0b4ea2'; g.font = '900 230px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('PERTAMINA', w / 2, h / 2 + 10);
+    }
+  });
+  logoTangki.onload = () => labelTangki.ulang(); logoTangki.src = assetBase + 'pertamina-logo.png';
+  labelTangki.t.center.set(0.5, 0.5); labelTangki.t.rotation = Math.PI / 2;
+  const labelT = new THREE.Mesh(new THREE.CylinderGeometry(2.215, 2.215, 11, 24, 1, true, -Math.PI / 2 - 0.55 - 0.7, 1.4), new THREE.MeshStandardMaterial({map: labelTangki.t, roughness: 0.4}));
+  badan.add(labelT);
   tangki.traverse((m) => { m.castShadow = true; });
   tangki.position.set(-22, 2.8, -2); scene.add(tangki);
   // its saddles stand on 4 loadcells (the two outer saddles, both ends; a PERTA PAS proposal, Abel 2026-12-07)
@@ -334,46 +356,82 @@ export function mount(host, opt = {}) {
 
   // ---------- the SPBE Gate ----------
   const pagarM = mat(0x8a93a3, {transparent: true, opacity: 0.35, side: THREE.DoubleSide}), tiang = mat(0x6b7280, {metalness: 0.5});
-  const celah = [[GERBANG.keluar - 2.4, GERBANG.keluar + 2.4], [GERBANG.masuk - 2.4, GERBANG.masuk + 2.4], [GERBANG.pos - 1.6, GERBANG.pos + 1.6]];
-  for (let z = -42; z < 12; z += 2.5) {  // the fence along x -36 with gaps for both lanes and the post
-    if (celah.some(([a, b]) => z + 2.5 > a && z < b)) continue;
+  const Z_PAGAR = GERBANG.z0 - 1.5;  // the south fence, just off the road
+  for (let z = Z_PAGAR; z < 12; z += 2.5) {  // the fence along the gate line, open across the road
+    if (z + 2.5 > GERBANG.z0 - 1 && z < GERBANG.z1 + 1) continue;
     box(0.1, 2, 0.1, tiang, GERBANG.x, 1, z); box(0.04, 1.8, 2.5, pagarM, GERBANG.x, 1, z + 1.25);
   }
-  for (let x = GERBANG.x; x < 26; x += 2.5) { box(0.1, 2, 0.1, tiang, x, 1, -42); box(2.5, 1.8, 0.04, pagarM, x + 1.25, 1, -42); }
+  for (let x = GERBANG.x; x < 26; x += 2.5) { box(0.1, 2, 0.1, tiang, x, 1, Z_PAGAR); box(2.5, 1.8, 0.04, pagarM, x + 1.25, 1, Z_PAGAR); }
   const belang = kanvas(128, 16, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#d62f2a'; g.fillRect((i * w) / 8, 0, w / 8, h); } });
-  const kuningGaris = mat(0xf2c200, {roughness: 0.6});
-  // a lane: the floor loop the truck stops on, a gantry with the RFID reader and the plate camera, the barrier and its lamp.
-  // d: which side of the fence the truck stops (-1 outside, the in lane; +1 inside, the out lane); sisi: the post's side
-  function lajur(z, d, sisi) {
-    const xl = GERBANG.x + d * 4.2;
+  const kuningGaris = mat(0xf2c200, {roughness: 0.6}), hitamM = mat(0x1b1e24, {roughness: 0.5});
+  // text painted on the road, upright for the camera (its top to the north)
+  const catJalan = (teks, x, z) => {
+    const c = kanvas(256, 128, (g, w, h) => { g.fillStyle = '#fff'; g.font = '900 104px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(teks, w / 2, h / 2 + 6); });
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.7), new THREE.MeshStandardMaterial({map: c.t, transparent: true, roughness: 0.6}));
+    p.rotation.set(-Math.PI / 2, 0, Math.PI); p.position.set(x, 0.012, z); p.receiveShadow = true; scene.add(p);
+  };
+  // a sign over a reader pole, always facing the camera
+  const tanda = (teks, warna, x, y, z) => {
+    const c = kanvas(256, 128, (g, w, h) => { g.fillStyle = warna; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 22); g.fill(); g.fillStyle = '#fff'; g.font = '900 78px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(teks, w / 2, h / 2 + 4); });
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: c.t})); s.scale.set(1.6, 0.8, 1); s.position.set(x, y, z); scene.add(s);
+  };
+  // a lane (Abel 2026-12-07): the floor loop the truck stops on; a plain RFID pole at the roadside (nothing over the lane, a
+  // tall load passes); a low plate camera ahead of the stopped truck; the barrier on the island and its lamp: red empty,
+  // yellow checking, green passed and opening. arah: the trucks' heading (+1 in, east; -1 out, west); tepi: the roadside;
+  // pulau: the island's edge, where the barrier stands
+  function lajur(z, arah, henti, tepi, pulau, teks, warna) {
+    const xl = henti + arah * 3;
     for (const [w, dd, ox, oz] of [[3.2, 0.12, 0, -1.1], [3.2, 0.12, 0, 1.1], [0.12, 2.3, -1.55, 0], [0.12, 2.3, 1.55, 0]]) box(w, 0.02, dd, kuningGaris, xl + ox, 0.01, z + oz);
-    const xg = GERBANG.x + d * 1.8, zt = z + sisi * 2.3;
-    box(0.18, 5.6, 0.18, tiang, xg, 2.8, zt);
-    box(0.14, 0.14, 2.6, tiang, xg, 5.5, zt - sisi * 1.3);
-    box(0.46, 0.36, 0.14, mat(0xf5f6f8, {roughness: 0.4}), xg, 5.2, z + sisi * 0.2);      // the RFID reader
-    box(0.22, 0.22, 0.46, mat(0x1b1e24), xg, 5.25, z - sisi * 0.5);                       // the plate camera
-    const pang = box(0.5, 1.1, 0.5, mat(0xf2c200), GERBANG.x, 0.55, z + sisi * 2.4);
-    pang.castShadow = true;
-    const lm = new THREE.MeshStandardMaterial({roughness: 0.4}); const lp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), lm); lp.position.set(GERBANG.x, 1.25, z + sisi * 2.4); scene.add(lp);
-    const engsel = new THREE.Group(); engsel.position.set(GERBANG.x, 1.0, z + sisi * 2.4); scene.add(engsel);
+    const lm = new THREE.MeshStandardMaterial({color: 0xe5262b, emissive: 0xe5262b, emissiveIntensity: 0.9, roughness: 0.4});
+    const ke = Math.sign(z - tepi);  // from the roadside toward the lane
+    const xr = henti + arah * 4.5, zr = tepi - ke * 0.5;
+    box(0.14, 3.2, 0.14, tiang, xr, 1.6, zr);                                                    // the RFID pole
+    box(0.5, 0.5, 0.12, mat(0xf5f6f8, {roughness: 0.4}), xr, 2.9, zr + ke * 0.13);              // its reader, facing the lane
+    box(0.26, 0.6, 0.22, hitamM, xr, 2.1, zr + ke * 0.17);                                      // its traffic light
+    const lp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), lm); lp.position.set(xr, 2.1, zr + ke * 0.29); scene.add(lp);
+    tanda(teks, warna, xr, 3.75, zr);
+    const xk = henti + arah * 7.6, zk = tepi - ke * 0.4;                                        // the plate camera, low
+    box(0.1, 0.8, 0.1, tiang, xk, 0.4, zk);
+    const kam = box(0.24, 0.2, 0.4, hitamM, xk, 0.9, zk); kam.rotation.y = Math.atan2(-arah, ke * 0.6);
+    catJalan(teks, GERBANG.x - 17, z);
+    // the barrier: its post on the island's edge, the arm across the lane to the roadside
+    const zp = pulau, a = Math.sign(tepi - pulau);  // the arm points toward the roadside (-1: south)
+    box(0.4, 1.1, 0.4, mat(0xf2c200), GERBANG.x, 0.75, zp);
+    const lp2 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), lm); lp2.position.set(GERBANG.x, 1.42, zp); scene.add(lp2);
+    const engsel = new THREE.Group(); engsel.position.set(GERBANG.x, 1.15, zp); scene.add(engsel);
     const t = belang.t.clone(); t.needsUpdate = true; tekstur.push(t);
-    const lengan = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 4.6), new THREE.MeshStandardMaterial({map: t, roughness: 0.5}));
-    lengan.position.z = -sisi * 2.3; lengan.castShadow = true; engsel.add(lengan);
-    return {buka: 0, set(f) { this.buka = f; engsel.rotation.x = sisi * f * 1.45; const w = f > 0.9 ? 0x22c55e : 0xe5262b; lm.color.set(w); lm.emissive.set(w); lm.emissiveIntensity = 0.9; }};
+    const panjang = Math.abs(tepi - zp) - 0.2;
+    const lengan = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, panjang), new THREE.MeshStandardMaterial({map: t, roughness: 0.5}));
+    lengan.position.z = a * (panjang / 2 + 0.15); lengan.castShadow = true; engsel.add(lengan);
+    let w0 = 0xe5262b;
+    return {buka: 0,
+      set(f) { this.buka = f; engsel.rotation.x = -a * f * 1.45; },
+      lampu(w) { if (w === w0) return; w0 = w; lm.color.set(w); lm.emissive.set(w); }};
   }
-  const palangMasuk = lajur(GERBANG.masuk, -1, 1), palangKeluar = lajur(GERBANG.keluar, 1, -1);
+  const P = 0.75;  // the island's half width
+  const palangMasuk = lajur(GERBANG.masuk, 1, HENTI_MASUK, GERBANG.z0, GERBANG.pos - P + 0.25, 'IN', '#16a34a');
+  const palangKeluar = lajur(GERBANG.keluar, -1, HENTI_KELUAR, GERBANG.z1, GERBANG.pos + P - 0.25, 'OUT', '#d62f2a');
   palangMasuk.set(0); palangKeluar.set(0);
-  // the gate keeper's post between the lanes: white base, glass, blue roof; the Face ID kiosk beside the in lane
-  box(3.2, 1.1, 2.8, mat(0xf3f5f8, {roughness: 0.5}), GERBANG.x, 0.55, GERBANG.pos);
-  const kaca = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 2.8), new THREE.MeshStandardMaterial({color: 0x9cc3e8, transparent: true, opacity: 0.35, roughness: 0.1}));
-  kaca.position.set(GERBANG.x, 1.7, GERBANG.pos); scene.add(kaca);
-  box(3.6, 0.22, 3.2, mat(0x1d55b8, {roughness: 0.6}), GERBANG.x, 2.42, GERBANG.pos);
-  const tulisPos = kanvas(256, 64, (g, w, h) => { g.fillStyle = '#0455b5'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '800 30px Inter, Arial'; g.textAlign = 'center'; g.fillText('POS GATE', w / 2, 43); });
-  const papanPos = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.45), new THREE.MeshBasicMaterial({map: tulisPos.t}));
-  papanPos.position.set(GERBANG.x, 2.1, GERBANG.pos - 1.42); papanPos.rotation.y = Math.PI; scene.add(papanPos);
-  // the Face ID kiosk by the cab's door when a truck stands on the in lane's loop
-  box(0.08, 1.2, 0.08, tiang, GERBANG.x - 4, 0.6, GERBANG.masuk + 2.3);
-  box(0.36, 0.5, 0.08, mat(0x1b1e24), GERBANG.x - 4, 1.35, GERBANG.masuk + 2.26);
+  // the island between the lanes: a striped kerb, the gate keeper's post on it (Abel 2026-12-07: redrawn, no overlapping
+  // faces): a white lower wall, glass inset behind four corner posts, a blue roof with POS GATE on both long faces
+  const kerb = kanvas(64, 16, (g, w, h) => { for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#1b1e24' : '#f2c200'; g.fillRect((i * w) / 4, 0, w / 4, h); } });
+  kerb.t.wrapS = THREE.RepeatWrapping; kerb.t.repeat.set(8, 1);
+  const x0p = GERBANG.x - 6, x1p = GERBANG.x + 2;
+  box(x1p - x0p, 0.2, 2 * P, new THREE.MeshStandardMaterial({map: kerb.t, roughness: 0.7}), (x0p + x1p) / 2, 0.1, GERBANG.pos);
+  box(x1p - x0p - 0.2, 0.02, 2 * P - 0.2, mat(0xc9ced6, {roughness: 0.9}), (x0p + x1p) / 2, 0.21, GERBANG.pos);
+  const W = 2.4, D = 1.3, Y0 = 0.22;
+  box(W, 1.0, D, mat(0xf3f5f8, {roughness: 0.5}), POS_X, Y0 + 0.5, GERBANG.pos);
+  box(W + 0.06, 0.06, D + 0.06, mat(0xd5dae2), POS_X, Y0 + 1.03, GERBANG.pos);  // the window sill
+  for (const ox of [-W / 2 + 0.05, W / 2 - 0.05]) for (const oz of [-D / 2 + 0.05, D / 2 - 0.05]) box(0.1, 1.25, 0.1, mat(0xe6e9ee), POS_X + ox, Y0 + 1.68, GERBANG.pos + oz);
+  const kaca = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 1.2, D - 0.12), new THREE.MeshStandardMaterial({color: 0x9cc3e8, transparent: true, opacity: 0.3, roughness: 0.1, depthWrite: false}));
+  kaca.position.set(POS_X, Y0 + 1.66, GERBANG.pos); kaca.renderOrder = 1; scene.add(kaca);
+  const H = 0.38, YA = Y0 + 2.3 + H / 2;
+  box(W + 0.3, H, D + 0.2, mat(0x1d55b8, {roughness: 0.6}), POS_X, YA, GERBANG.pos);
+  const tulisPos = kanvas(512, 72, (g, w, h) => { g.fillStyle = '#1d55b8'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '800 44px Inter, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('POS GATE', w / 2, h / 2 + 2); });
+  for (const s of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.2, H - 0.06), new THREE.MeshBasicMaterial({map: tulisPos.t}));
+    p.position.set(POS_X, YA, GERBANG.pos + s * ((D + 0.2) / 2 + 0.01)); p.rotation.y = s > 0 ? 0 : Math.PI; scene.add(p);
+  }
 
   // the name board over the dock: SPBE name, Pertamina and PERTA logos (drawn again as each logo loads)
   let papan = null;
@@ -551,7 +609,7 @@ export function mount(host, opt = {}) {
   // a truck's trips (Abel 2026-11-30, through the gate since 2026-12-07): out of the dock forward, west along the out lane
   // to the out gate (`pergi`), on through it and away (`jauh`); the next one comes along the access lane to the in gate
   // (`datang`), through it past its dock (`masuk`) and backs in (`mundur`)
-  const HENTI_MASUK = GERBANG.x - 7, HENTI_KELUAR = GERBANG.x + 7;  // where a truck's centre stops on a lane's loop
+
   function rute(x) {
     const r = -27 - GERBANG.masuk;  // the backing arc ends on the dock's line at z -27
     return {
@@ -662,6 +720,9 @@ export function mount(host, opt = {}) {
       g.langkah1(dt);
       const tuju = g.buka() ? 1 : 0;
       if (tuju !== g.palang.buka) g.palang.set(tuju > g.palang.buka ? Math.min(1, g.palang.buka + dt / 1.2) : Math.max(0, g.palang.buka - dt / 1.5));
+      // the lamps (Abel 2026-12-07): green passed and opening, yellow checking, red empty or HOLD
+      const hold = g.truk && g.hold >= 0 && g.langkah === g.hold;
+      g.palang.lampu(tuju ? 0x22c55e : hold ? 0xe5262b : g.truk ? 0xf5b400 : 0xe5262b);
     }
     // a truck away waits a little, then comes along the access lane when the in lane is free
     for (const t of TRUK) {
@@ -719,9 +780,11 @@ export function mount(host, opt = {}) {
   });
   // a Timbang Kosong line's operator takes a rejected empty off the reject table's end and carries it back onto the
   // unload truck (Abel 2026-11-30: it moves to fetch it)
-  // the gate keeper in the post, and a truck's driver at the Face ID kiosk while it is checked in
-  orang(GERBANG.x + 0.5, GERBANG.pos, -Math.PI / 2, 'putih');
-  const sopir = orang(GERBANG.x - 4, GERBANG.masuk + 1.6, 0, 'kuning'); sopir.g.visible = false;
+  // the gate keeper in the post with the Face ID tablet, and a truck's driver at the post's window while it is checked in
+  const penjaga = orang(POS_X, GERBANG.pos + 0.1, Math.PI, 'putih');
+  penjaga.g.position.y = 0.22;
+  const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.02), hitamM); tablet.position.set(0, 1.2, 0.32); tablet.rotation.x = -0.5; penjaga.g.add(tablet);
+  const sopir = orang(POS_X, GERBANG.pos - P - 0.25, 0, 'kuning'); sopir.g.visible = false;
   // a fill operator's two fillers; it carries every cylinder between the chain and its scales by hand
   const pengisi = op.isi.map((o, j) => ({o, fs: KELOMPOK_ISI[j].map((i) => PENGISI[i]), tugas: null, tahap: '', jalan: false}));
   for (const p of pengisi) for (const f of p.fs) f.op = p;
