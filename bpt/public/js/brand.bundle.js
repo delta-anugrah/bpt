@@ -57,13 +57,16 @@ const SEKSI_BERANDA = [
 	["BPT", ["BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"]],
 	["SPBE", ["SPBE", "Laporan SPBE", "Data Kendaraan"]],
 ];
+// Stasiun and Persediaan come with Paket Max on either side, so they don't make a user a BPT one: an SPBE-only Max owner
+// saw them under a "BPT" heading (Abel 2026-12-09)
+const BERSAMA = ["Manufacturing", "Stock"];
 $(document).on("desktop_screen", (e, { desktop }) => {
 	if (desktop?.edit_mode) return;
 	const grid = desktop?.wrapper?.find(".icons").first();
 	if (!grid?.length) return;
 	const tiles = grid.children(".desktop-icon").toArray();
 	const kelompok = SEKSI_BERANDA.map(([nama, label]) => [nama, tiles.filter((t) => label.includes(t.dataset.id))]);
-	if (kelompok.some(([, t]) => !t.length)) return;
+	if (kelompok.some(([, t]) => !t.some((x) => !BERSAMA.includes(x.dataset.id)))) return;
 	kelompok.push(["Lainnya", tiles.filter((t) => !kelompok.some(([, k]) => k.includes(t)))]);
 	for (const [nama, t] of kelompok) {
 		if (!t.length) continue;

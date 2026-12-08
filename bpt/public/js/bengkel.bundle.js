@@ -27,6 +27,17 @@ const tanggal = (s) => (s ? frappe.datetime.str_to_user(String(s).slice(0, 10), 
 const POLA_QR = /^[A-Za-z0-9+/=]+$/; // a base64 SVG: nothing else goes into the img's src
 const MENIT_BASI = 5; // perangkat.MENIT_BASI: an Aktif PC silent this long is stale (the alarm's rule)
 const POLA_KODE_SPBE = /^[A-Z0-9][A-Z0-9-]{1,19}$/; // a SPBE's kode ends up in its PC's e-mail (akun_pc._slug)
+// One "Koordinat" box instead of two (Abel 2026-12-09: two boxes got typos and swaps): the "-6.8576, 107.9213" Google
+// Maps copies on a right click, or a space between. Indonesia's boxes (bengkel.LINTANG, BUJUR) don't overlap, so a
+// swapped pair is turned round; the server still judges the range. Null when it isn't two plain decimals.
+const SALAH_KOORDINAT = "Tulis lintang lalu bujur, dipisah koma. Contoh -6.8576, 107.9213";
+function uraiKoordinat(teks) {
+	const a = String(teks ?? "").trim().split(/[\s,;]+/).filter(Boolean);
+	if (a.length !== 2 || !a.every((x) => /^[-+]?\d{1,3}(\.\d+)?$/.test(x))) return null;
+	let [lintang, bujur] = a.map(Number);
+	if (lintang >= 95 && lintang <= 141 && bujur >= -11 && bujur <= 6) [lintang, bujur] = [bujur, lintang];
+	return { lintang, bujur };
+}
 // "YYYY-MM-DD HH:MM:SS" in the system's zone -> minutes ago (both sides in the system's zone, so they compare)
 const menitLalu = (s) => (s ? moment(frappe.datetime.system_datetime()).diff(moment(String(s).slice(0, 19)), "minutes") : null);
 function lalu(s) {
@@ -459,8 +470,15 @@ bpt.bengkel.pasang = function (page) {
 				{ fieldname: "kode", label: spbe ? "Kode SPBE" : "Kode BPT", fieldtype: "Data", reqd: 1, description: "Bawaan: sama dengan singkatan." },
 				{ fieldname: "mor", label: "MOR", fieldtype: "Select", options: [{ value: "", label: "" }, ...MOR], reqd: 1 },
 				{ fieldname: "kol", fieldtype: "Column Break" },
-				{ fieldname: "lintang", label: "Lintang", fieldtype: "Data", reqd: 1, description: "Contoh -6.9" },
-				{ fieldname: "bujur", label: "Bujur", fieldtype: "Data", reqd: 1, description: "Contoh 107.6" },
+				{
+					fieldname: "koordinat",
+					label: "Koordinat",
+					fieldtype: "Data",
+					reqd: 1,
+					description: "Di Google Maps klik kanan titik lokasinya, klik angka paling atas (tersalin), lalu tempel di sini. Contoh -6.8576, 107.9213",
+					onchange: () => cekKoordinat(),
+				},
+				{ fieldname: "cek_koordinat", fieldtype: "HTML", options: '<div class="text-muted small cek-koordinat"></div>' },
 				{ fieldname: "paket", label: "Paket", fieldtype: "Select", options: PAKET.join("\n"), default: "Max", reqd: 1 },
 				{ fieldname: "kota", label: "Kota", fieldtype: "Data" },
 				{ fieldname: "wilayah", label: "Wilayah", fieldtype: "Data" },
@@ -470,20 +488,26 @@ bpt.bengkel.pasang = function (page) {
 			primary_action_label: "Buat",
 			primary_action: (v) =>
 				d
-					.kirim(() =>
-						panggil(spbe ? "buat_spbe" : "buat_bengkel", {
+					.kirim(() => {
+						const k = uraiKoordinat(v.koordinat);
+						if (!k) throw Object.assign(new Error(SALAH_KOORDINAT), { field: "koordinat" });
+						return panggil(spbe ? "buat_spbe" : "buat_bengkel", {
 							nama_pt: v.nama_pt,
 							singkatan: String(v.singkatan || "").toUpperCase(),
 							kode: String(v.kode || "").toUpperCase(),
 							mor: v.mor,
-							lintang: v.lintang,
-							bujur: v.bujur,
+							lintang: k.lintang,
+							bujur: k.bujur,
 							paket: v.paket,
 							kota: v.kota || "",
 							wilayah: v.wilayah || "",
 							...(spbe ? {} : { dari_daftar: dariDaftar ? 1 : 0 }),
-						})
-					)
+						}).catch((e) => {
+							// the server's range refusal names lintang or bujur; the dialog has one box for both
+							if (e.field === "lintang" || e.field === "bujur") e.field = "koordinat";
+							throw e;
+						});
+					})
 					.then(async (h) => {
 						d.hide();
 						frappe.show_alert({ message: `${spbe ? "SPBE" : "Bengkel"} ${esc(h.company)} dibuat.`, indicator: "green" });
@@ -497,6 +521,17 @@ bpt.bengkel.pasang = function (page) {
 					.catch(() => {}),
 		});
 
+		// what the box was read as, with a link to check the point on Google Maps (numbers only reach the HTML)
+		function cekKoordinat() {
+			const el = d.fields_dict.cek_koordinat.$wrapper.find(".cek-koordinat");
+			const k = uraiKoordinat(d.get_value("koordinat"));
+			if (!d.get_value("koordinat")) return el.text("");
+			if (!k) return el.text(SALAH_KOORDINAT);
+			el.html(
+				`Lintang ${k.lintang} · Bujur ${k.bujur} · <a href="https://www.google.com/maps?q=${k.lintang},${k.bujur}" target="_blank" rel="noopener noreferrer">cek di Google Maps</a>`
+			);
+		}
+
 		function pilih(nilai) {
 			const t = daftar[nilai];
 			if (t) {
@@ -505,8 +540,7 @@ bpt.bengkel.pasang = function (page) {
 					nama_pt: t.nama,
 					mor: t.mor ? String(t.mor) : "",
 					kota: t.kota || "",
-					lintang: t.lat ?? "",
-					bujur: t.lon ?? "",
+					koordinat: t.lat != null && t.lon != null ? `${t.lat}, ${t.lon}` : "",
 				});
 				d.set_df_property("nama_pt", "read_only", 1);
 			} else {

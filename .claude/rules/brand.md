@@ -46,7 +46,9 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   its one grid of tiles split into one grid per group, `.bpt-seksi-beranda`/`.bpt-seksi-grid` in the theme CSS; Abel
   2026-11-30), only when the user has a tile in both BPT (BPT, Laporan, Alokasi,
   Manufacturing, Stock) and SPBE (SPBE, Laporan SPBE, Data Kendaraan): Pertamina, Pertamina MOR, an owner of both, a System
-  Manager; every other tile goes under Lainnya. Not in Edit Layout. A new desktop icon belongs in `SEKSI_BERANDA` (by label)
+  Manager; every other tile goes under Lainnya. Manufacturing and Stock (Stasiun, Persediaan) sit in the BPT group but
+  don't count as a BPT tile (`BERSAMA`: Paket Max gives them on either side; an SPBE-only Max owner saw them under "BPT",
+  Abel 2026-12-09). Not in Edit Layout. A new desktop icon belongs in `SEKSI_BERANDA` (by label)
   or it lands under Lainnya; keep it in step with `tools/spbe_live_desk.mjs`'s `beranda` expectations.
   It also makes Desk open full width (`localStorage.container_fullwidth` defaults to true; "Lebar Penuh" still
   toggles it per browser). `TERJEMAHAN` turns the sidebar's "Collapse" into "Tutup sidebar". It also overrides the Sidebar's `set_sidebar_for_page` (keep the current sidebar when it lists the route) and `set_workspace_sidebar`: a one-part (Page) route takes a sidebar that lists the page (Frappe read `route[1]` and fell to the page's module, so Data Kendaraan from the Workspaces menu kept BPT's; Abel 2026-11-16), and with no sidebar left it falls back to BPT's, or Laporan's on Pro.
