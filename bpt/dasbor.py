@@ -2,9 +2,13 @@
 
 Purging (the gas evacuated at the evacuation station), leak test, sandblast and painting, plus the day's lolos/afkir,
 from Retest Tabung's own fields (never the Jejak trail's step numbers: each BPT numbers its own layout, setup._tata).
+Rekonsiliasi (Abel 2026-12-08): cylinders in against machine cycles, sample figures on sample BPTs only (MESIN, selisih).
 Every chart is one function in GRAFIK: add a chart by adding a function that returns {bagian, judul, keterangan, type,
 data, ...} for frappe-charts.
 """
+
+import random
+import zlib
 
 import frappe
 from frappe.utils import add_days, formatdate, getdate, nowdate
@@ -65,7 +69,22 @@ def _ember(kolom, batas) -> str:
 
 # per (day, BPT): the cards' and charts' sums, then the two histograms' buckets; one scan of the range (four before
 # 2026-11-19: per day, per BPT and each histogram). Day and BPT totals are added up in Python from these rows.
-_JUMLAH = ("n", "lulus", "afkir", "gas", "bergas", "bocor", "blast", "r1", "sebelum", "cat", "dicat", *ALASAN)
+_JUMLAH = ("n", "lulus", "afkir", "gas", "bergas", "bocor", "blast", "r1", "sebelum", "cat", "dicat", "uji", *ALASAN)
+# Rekonsiliasi (Abel 2026-12-08, the PETRAS proposal's pages 12-13): cylinders in against the machines' own cycle counts.
+# The app has no machine counter, so a sample BPT's (bpt_data_contoh) cycles are its retests plus a gap fixed per BPT,
+# day and machine (DATA CONTOH, nothing stored, as Laporan SPBE); a real BPT gets none: invented figures would lie.
+MESIN = (("evak", "Evakuasi gas"), ("uji", "Uji tekan"))
+SELISIH = ((0.55, 0), (0.80, -1), (0.92, -2), (0.97, -3), (1.0, 1))  # (cumulative chance, cycles missing or extra)
+
+
+def _acak(*bagian) -> random.Random:
+	return random.Random(zlib.crc32("|".join(map(str, ("rekonsiliasi", *bagian))).encode()))
+
+
+def selisih(pf, tanggal, mesin) -> int:
+	"""A sample BPT's machine cycles minus the cylinders it should have cycled, that day."""
+	r = _acak(pf, tanggal, mesin).random()
+	return next(d for p, d in SELISIH if r < p)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -79,7 +98,7 @@ def data(from_date=None, to_date=None, plant_floor=None) -> dict:
 
 def _data(pfs, from_date, to_date) -> dict:
 	dari, sampai, pfs = lingkup({"from_date": from_date, "to_date": to_date}, pfs)
-	c = frappe._dict(dari=dari, sampai=sampai, hari=[], bpt=[], gas=[0] * len(GAS), cat=[0] * len(CAT))
+	c = frappe._dict(dari=dari, sampai=sampai, hari=[], bpt=[], gas=[0] * len(GAS), cat=[0] * len(CAT), rekon={}, jam=None)
 	if pfs:
 		v = {"pfs": pfs, "dari": dari, "sampai": sampai}
 		w = "plant_floor in %(pfs)s and tanggal between %(dari)s and %(sampai)s"
@@ -88,12 +107,20 @@ def _data(pfs, from_date, to_date) -> dict:
 		lewat = "ifnull(alasan_afkir, '') in ('Bocor', 'Pengembangan')"
 		kolom = f"""count(*) n, sum(status = 'Lulus') lulus, sum(status = 'Afkir') afkir, sum(gas_dibuang) gas,
 			sum(gas_dibuang > 0) bergas, sum(alasan_afkir = 'Bocor') bocor, sum(not {lewat} and ifnull(kelas, '') != 'R1') blast,
-			sum(not {lewat} and kelas = 'R1') r1, sum({lewat}) sebelum, sum(tebal_cat) cat, sum(tebal_cat > 0) dicat, """ + ", ".join(f"sum(alasan_afkir = '{a}') `{a}`" for a in ALASAN)
+			sum(not {lewat} and kelas = 'R1') r1, sum({lewat}) sebelum, sum(tebal_cat) cat, sum(tebal_cat > 0) dicat,
+			sum(p1 > 0) uji, """ + ", ".join(f"sum(alasan_afkir = '{a}') `{a}`" for a in ALASAN)
 		ember = "".join(f", sum(({_ember('gas_dibuang', GAS)}) = {i}) g{i}" for i in range(len(GAS)))
 		ember += "".join(f", sum(tebal_cat > 0 and ({_ember('tebal_cat', CAT)}) = {i}) c{i}" for i in range(len(CAT)))
 		baris = frappe.db.sql(f"select tanggal, plant_floor, {kolom}{ember} from `tabRetest Tabung` where {w} group by tanggal, plant_floor", v, as_dict=True)
 		hari, bpt = {}, {}
+		contoh = set(frappe.get_all("Plant Floor", filters={"name": ("in", pfs), "bpt_data_contoh": 1}, pluck="name"))
 		for r in baris:
+			if r.plant_floor in contoh:  # one rekonsiliasi row per day, over the sample BPTs only
+				k = c.rekon.setdefault(r.tanggal, frappe._dict(tanggal=r.tanggal, masuk=0, evak=0, harap_uji=0, uji=0))
+				k.masuk += int(r.n)
+				k.harap_uji += int(r.uji or 0)
+				k.evak += max(0, int(r.n) + selisih(r.plant_floor, r.tanggal, "evak"))
+				k.uji += max(0, int(r.uji or 0) + selisih(r.plant_floor, r.tanggal, "uji"))
 			for kelompok, k, ikut in ((hari, r.tanggal, "tanggal"), (bpt, r.plant_floor, "plant_floor")):
 				t = kelompok.setdefault(k, frappe._dict({ikut: k, **dict.fromkeys(_JUMLAH, 0)}))
 				for j in _JUMLAH:
@@ -108,6 +135,9 @@ def _data(pfs, from_date, to_date) -> dict:
 		for b in c.bpt:
 			b.kode = kode.get(b.plant_floor) or b.plant_floor
 		c.bpt.sort(key=lambda b: pfs.index(b.plant_floor))  # oldest BPT first, as everywhere else
+		if c.rekon:
+			c.jam = _per_jam(sorted(contoh), max(c.rekon))
+	c.rekon = [c.rekon[k] for k in sorted(c.rekon)]
 	t = frappe._dict({k: sum(float(h[k] or 0) for h in c.hari) for k in ("n", "gas", "bergas", "bocor", "blast", "cat", "dicat")})
 	kartu = [
 		{"label": "Gas dibuang", "value": f"{_angka(t.gas, 1)} kg", "indicator": "Blue"},
@@ -117,7 +147,40 @@ def _data(pfs, from_date, to_date) -> dict:
 		{"label": "Tabung di-sandblast", "value": _angka(t.blast), "indicator": "Grey"},
 		{"label": "Tebal cat rata-rata", "value": f"{_angka(t.cat / t.dicat if t.dicat else 0, 1)} µm", "indicator": "Green"},
 	]
+	if c.rekon:
+		masuk, evak, harap_uji, uji = (sum(k[x] for k in c.rekon) for x in ("masuk", "evak", "harap_uji", "uji"))
+		warna = lambda s: "Red" if s else "Green"  # noqa: E731
+		kartu[:0] = [
+			{"label": "Tabung masuk (BPT contoh)", "value": _angka(masuk), "indicator": "Blue"},
+			{"label": "Siklus mesin evakuasi", "value": _angka(evak), "indicator": "Blue"},
+			{"label": "Selisih evakuasi", "value": _angka(abs(masuk - evak)), "indicator": warna(masuk - evak)},
+			{"label": "Selisih uji tekan", "value": _angka(abs(harap_uji - uji)), "indicator": warna(harap_uji - uji)},
+		]
 	return {"from_date": str(dari), "to_date": str(sampai), "ada": bool(c.hari), "kartu": kartu, "grafik": [g for g in (f(c) for f in GRAFIK) if g]}
+
+
+def _per_jam(contoh, tanggal) -> dict:
+	"""{hour: [cylinders in, evakuasi cycles]} on `tanggal` at the sample BPTs, by `waktu_baca`'s hour. Each BPT's day gap
+	(`selisih`) lands on hours drawn by its own seed, so the hours add up to the day's figures."""
+	jam = {}
+	baris = frappe.db.sql("""select plant_floor, hour(waktu_baca) j, count(*) n from `tabRetest Tabung`
+		where plant_floor in %s and tanggal = %s and waktu_baca is not null group by plant_floor, j""", [contoh, tanggal], as_dict=True)
+	per_bpt = {}
+	for r in baris:
+		per_bpt.setdefault(r.plant_floor, {})[r.j] = int(r.n)
+		j = jam.setdefault(r.j, [0, 0])
+		j[0] += int(r.n)
+		j[1] += int(r.n)
+	for pf, n in per_bpt.items():
+		d, rng = selisih(pf, tanggal, "evak"), _acak(pf, tanggal, "jam")
+		for _ in range(abs(d)):
+			ada = [h for h in sorted(n) if d > 0 or n[h] > 0]
+			if not ada:
+				break
+			h = rng.choice(ada)
+			n[h] += 1 if d > 0 else -1
+			jam[h][1] += 1 if d > 0 else -1
+	return {h: jam[h] for h in sorted(jam)}
 
 
 def _angka(x, d=0) -> str:
@@ -152,6 +215,30 @@ def afkir_alasan(c):
 	return {"bagian": "Ringkasan", "judul": "Afkir menurut alasan", "keterangan": "Pemeriksaan pertama yang gagal, urut §7",
 		"type": "bar", "data": {"labels": list(ALASAN), "datasets": [{"name": "Afkir", "values": [sum(int(h[a] or 0) for h in c.hari) for a in ALASAN]}]},
 		"colors": [MERAH]}
+
+
+def rekon_jam(c):
+	if not c.jam:
+		return None
+	jam, masuk, mesin = list(c.jam), [], []
+	for h in jam:
+		masuk.append((masuk[-1] if masuk else 0) + c.jam[h][0])
+		mesin.append((mesin[-1] if mesin else 0) + c.jam[h][1])
+	return {"bagian": "Rekonsiliasi", "judul": f"Tabung masuk vs siklus mesin, {formatdate(c.rekon[-1].tanggal, 'dd-MM-yyyy')}",
+		"keterangan": "Kumulatif per jam; siklus mesin evakuasi gas. DATA CONTOH: BPT contoh saja",
+		"type": "line", "data": {"labels": [f"{h:02d}" for h in jam], "datasets": [{"name": "Tabung masuk", "values": masuk},
+			{"name": "Siklus mesin", "values": mesin}]}, "colors": [MERAH, BIRU], "lineOptions": {"dotSize": 4}}
+
+
+def rekon_hari(c):
+	if not c.rekon:
+		return None
+	return {"bagian": "Rekonsiliasi", "judul": "Selisih per hari per mesin", "keterangan":
+		"Siklus mesin dibanding tabung yang semestinya lewat; R2 dan tabung bocor tidak diuji tekan. DATA CONTOH: BPT contoh saja",
+		"type": "bar", "data": {"labels": [formatdate(k.tanggal, "dd-MM") for k in c.rekon], "datasets": [
+			{"name": "Evakuasi gas", "values": [abs(k.masuk - k.evak) for k in c.rekon]},
+			{"name": "Uji tekan", "values": [abs(k.harap_uji - k.uji) for k in c.rekon]}]},
+		"colors": [BIRU, MERAH], **HARIAN}
 
 
 def gas_per_hari(c):
@@ -214,4 +301,4 @@ def cat_per_bpt(c):
 			"yMarkers": [{"label": f"min {CAT_MIN} µm", "value": CAT_MIN}]}, "colors": [HIJAU]}
 
 
-GRAFIK = [lolos_afkir, afkir_alasan, gas_per_hari, gas_per_bpt, gas_sebaran, bocor_per_hari, bocor_per_bpt, blast_per_hari, blast_per_bpt, cat_sebaran, cat_per_bpt]
+GRAFIK = [lolos_afkir, afkir_alasan, rekon_jam, rekon_hari, gas_per_hari, gas_per_bpt, gas_sebaran, bocor_per_hari, bocor_per_bpt, blast_per_hari, blast_per_bpt, cat_sebaran, cat_per_bpt]
