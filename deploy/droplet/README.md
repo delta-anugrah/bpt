@@ -61,7 +61,7 @@ The Administrator password: the `Administrator` line of `/home/deploy/bpt/akun-d
 `atur-sandi.sh` has run (until then `grep ^ADMIN_PASSWORD .env`), read by the person who needs it, never pasted.
 The API keys: Desk, Developer > Kunci API (System Manager, asks for the password again). Fallback, typed by its owner: `read -rs K; export K; docker compose exec -T -e K backend bash -c
 'bench --site demo-bpt.smagri.id set-config anthropic_api_key "$K"'; unset K`. The voice key (optional) the same way
-with `elevenlabs_api_key`; without it the Asisten speaks with the browser's voice, with it a failed call stays silent.
+with `gemini_api_key` (Google AI Studio, paid tier); without it the voice button says the Asisten is not available, typed chat works.
 The camera's second reader (optional, `.claude/rules/kamera.md`): `bpt_kamera_kunci` (and `bpt_openrouter_kunci` for an OpenRouter model), `bpt_telegram_token` and
 `bpt_telegram_grup` the same way (or Desk, Developer > Kunci API; the group id on Setelan Kamera), then once `docker compose exec backend bench --site demo-bpt.smagri.id execute
 bpt.baca_manual.pasang_webhook`. Off without them; `kamera.isi_contoh`'s samples are never held, so the demo is unchanged.
@@ -75,8 +75,6 @@ page an estimated cost before Baca (a guide, `uji_model.PERKIRAAN`); the queue c
 140m the test's job was killed), so copy the repo's `docker-compose.yml` to the server with this version.
 It needs the scheduler (every minute): while a read is held, job `jaga` holds the one worker up to ~55 s a minute for
 the 10 s reminders, so with Retest Demo on as well add a second worker on `default` or the photo reaches the group late.
-The voice streams: every nginx in front of the bench must keep the default `proxy_buffering` behaviour (it honours the
-response's `X-Accel-Buffering: no`).
 
 ## Refresh the sample data (the morning of the demo)
 

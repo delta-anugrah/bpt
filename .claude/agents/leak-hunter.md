@@ -62,19 +62,15 @@ Check every change against the bypass classes found so far:
     back from the browser. The two deliberate permission-free reads (`ringkasan_bpt`, `kendali_twin`'s station count
     and name) take their BPT only from `_nama_sah`, this answer's moves or `tanya`'s `terbuka` membership check, and
     never an SPBE. Paket Max without a BPT role gets no Asisten (`asisten._penanya`).
-    Spoken answers (`bpt/suara.py`): `ucap` speaks only the text behind the caller's own one-time token (never text
-    from the browser), taken with one GETDEL so a racing request makes no second call; the per-user hourly cap
-    `BATAS_JAM` holds; the ElevenLabs key lives only in a local named `*_key`, every exception around the call is
-    caught, so no error snapshot or log line shows it; `_wajib_aktif` refuses on the copy. Its streamed body (`isi()`)
-    is sent after the method returned (Frappe's `destroy` runs when the stream closes): it must touch no `frappe.*`,
-    log only the user, the byte count or the exception's class name (never the key or `r.url`), and close `r`.
-    `tanya`'s `suara` is a token or "" (the cap), never text.
-    `tanya`'s `bicara` is only a flag that turns speech on: the spoken text is built on the server from the answer
-    (`_ucapan`, `_ringkas_ucapan`, whose Claude call sends only the answer text and has no tools), never from the browser.
-    `tanya`'s `unduh` is read only through `suara.format_unduh` (allow-list xlsx/pdf/pptx, at most 3, no repeats), so it
-    picks among fixed words in the closing. `suara.ucapan_unduh` is a second token source ("download excel" said alone):
-    it must refuse any format outside that allow-list (no free text to ElevenLabs), keep `_wajib_aktif` and
-    `frappe.only_for(asisten.PERAN)`, and its tokens must count against `BATAS_JAM` (`izinkan`).
+    Voice (`bpt/suara.py`, Gemini Live, Jesse 2026-12-07): the key never reaches a browser; `sesi` mints a single-use
+    token (`uses` 1, 15 min, a new session within 2 min) whose `bidiGenerateContentSetup` locks model, voice, the
+    persona (`asisten.SYSTEM` + `_konteks` of the asker) and the tools, so the browser cannot change them; the key lives
+    only in a local named `*_key` and every exception around the call is caught (no error snapshot or log line shows
+    it). `alat` runs a relayed tool only through `asisten.jalankan` → `run_tool` (the same four locks, as the asker,
+    `read_only()`), never a name outside `TOOL_FNS`, and its side data (`twin`, `buka`, `laporan`) comes from the same
+    tools as `tanya`'s. Both methods keep `_wajib_aktif` (off on the copy), `_penanya`, `akses.wajib("suara")` and the
+    per-user hourly caps (`BATAS_SESI`, `BATAS_ALAT`); `peran.METODE_FITUR` gates `bpt.suara.` on `asisten` and `suara`.
+    `unduh_laporan` is answered by the panel and never reaches the server.
 11. Scope writes: only `peran.atur`, `atur_mor` and `_tulis` write User Permissions, and the cache is cleared after
     commit.
 12. Request order (`replikasi/auth.py`): `before_request` (`blokir.tolak`, `peran.saring`) runs before `validate_auth`

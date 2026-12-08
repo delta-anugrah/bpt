@@ -33,17 +33,11 @@ KUNCI = {
 		"Otak Asisten BPT. Kunci API dari platform.claude.com (diawali sk-ant-), pakai workspace dengan batas belanja.",
 		RAHASIA,
 	),
-	"elevenlabs_api_key": (
+	"gemini_api_key": (
 		"Asisten BPT",
-		"Kunci ElevenLabs",
-		"Suara Asisten saat menjawab. Kunci dari elevenlabs.io > Developers > API Keys, izin Text to Speech saja. Kosong = suara browser.",
+		"Kunci Gemini",
+		"Suara Asisten: percakapan langsung lewat Gemini Live. Kunci dari aistudio.google.com > Get API key, pakai paket berbayar (paket gratis boleh memakai percakapan untuk melatih model Google).",
 		RAHASIA,
-	),
-	"elevenlabs_voice_id": (
-		"Asisten BPT",
-		"ID suara",
-		"Suara yang dipakai. Kosong = Charlie (gratis). Bian, bahasa Indonesia (paket berbayar): 1k39YpzqXZn52BgyLyGO.",
-		re.compile(r"[A-Za-z0-9]{1,64}"),  # suara._suara's rule: it goes into the URL path
 	),
 	"bpt_kamera_kunci": (
 		"Kamera penimbangan",
@@ -152,7 +146,6 @@ def simpan(nama=None, pwd_kunci=None, pwd_sandi=None, hapus=0) -> list[dict]:
 # answer is a fixed text per HTTP status, never the provider's body (it may echo the key) nor an exception's text
 # (requests puts the URL, the Telegram token included, in it).
 TES_DETIK = 10
-TES_TEKS = "Tes."  # the ElevenLabs test speaks this: 4 characters of credit
 DITOLAK = "Kunci ditolak: salah, dicabut, atau izinnya kurang."
 
 
@@ -193,43 +186,12 @@ def _tes_openrouter(nilai: str, _conf: dict) -> dict:
 	return hasil
 
 
-ELEVENLABS = {
-	"invalid_api_key": DITOLAK,
-	"missing_permissions": "Kunci benar, tapi tidak punya izin Text to Speech.",
-	"quota_exceeded": "Kredit ElevenLabs habis.",
-	"voice_not_found": "ID suara tidak ditemukan di akun ElevenLabs ini.",
-	"paid_plan_required": "Suara ini butuh paket ElevenLabs berbayar. Pilih Charlie atau upgrade paket.",
-}
-
-
-def _tes_elevenlabs(_nilai: str, conf: dict) -> dict:
-	"""Speaks TES_TEKS with the stored key, voice and model, exactly as `suara.ucap` will: a key allowed Text to
-	Speech only cannot read /v1/user, and a library voice on a free plan fails only here (402)."""
-	from bpt import suara
-
-	api_key = conf.get("elevenlabs_api_key")
-	if not isinstance(api_key, str) or not api_key:
-		return {"ok": False, "pesan": "Kunci ElevenLabs belum diisi."}
-	v = conf.get("elevenlabs_voice_id")
-	v = v if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9]{1,64}", v) else suara.SUARA
-	r = _panggil("POST", suara.URL.format(v), params={"output_format": suara.FORMAT}, stream=True,
-		headers={"xi-api-key": api_key, "Accept": "audio/mpeg"},
-		json={"text": TES_TEKS, "model_id": conf.get("elevenlabs_model") or suara.MODEL})
-	try:
-		hasil = _status(r, {
-			402: "Suara ini butuh paket ElevenLabs berbayar. Pilih Charlie atau upgrade paket.",
-			404: "ID suara tidak ditemukan di akun ElevenLabs ini.",
-		})
-		if not hasil["ok"] and r.status_code in (400, 401, 403, 422):
-			# ElevenLabs answers a wrong key with 400 and names the cause in detail.code (only the code is read)
-			try:
-				kode = str(((r.json() or {}).get("detail") or {}).get("code") or "")
-			except (ValueError, AttributeError):
-				kode = ""
-			hasil["pesan"] = ELEVENLABS.get(kode, hasil["pesan"])
-		return hasil
-	finally:
-		r.close()
+def _tes_gemini(nilai: str, _conf: dict) -> dict:
+	# listing models costs nothing; an ephemeral token (what suara.sesi asks for) needs the same key
+	r = _panggil("GET", "https://generativelanguage.googleapis.com/v1beta/models", params={"pageSize": 1},
+		headers={"x-goog-api-key": nilai})
+	# Google answers a wrong key with 400 API_KEY_INVALID
+	return _status(r, {400: DITOLAK})
 
 
 def _tes_telegram(nilai: str, _conf: dict) -> dict:
@@ -249,8 +211,7 @@ TES = {
 	"anthropic_api_key": _tes_anthropic,
 	"bpt_kamera_kunci": _tes_anthropic,
 	"bpt_openrouter_kunci": _tes_openrouter,
-	"elevenlabs_api_key": _tes_elevenlabs,
-	"elevenlabs_voice_id": _tes_elevenlabs,  # the voice is tested by speaking with it
+	"gemini_api_key": _tes_gemini,
 	"bpt_telegram_token": _tes_telegram,
 }
 
@@ -266,8 +227,6 @@ def tes(nama=None) -> dict:
 		frappe.throw("Kunci tidak dikenal.")
 	conf = frappe.get_site_config()
 	nilai = conf.get(nama)
-	if nama == "elevenlabs_voice_id":
-		nilai = nilai or "bawaan"  # Charlie needs no stored id: still worth a test
 	if not isinstance(nilai, str) or not nilai:
 		return {"ok": None, "pesan": "Belum diisi."}
 	try:
@@ -350,12 +309,10 @@ def _check():
 			baris = next(b for b in f if b.startswith("KUNCI_API=("))
 		assert set(baris[len("KUNCI_API=("):].split(")")[0].split()) - {"bpt_telegram_grup"} <= set(KUNCI), baris
 
-	# patterns: a pasted key passes, spaces, quotes, HTML and one-letter keys do not; a voice id is a plain id
+	# patterns: a pasted key passes, spaces, quotes, HTML and one-letter keys do not
 	assert RAHASIA.fullmatch(CONTOH + "api03-AbC_d-1234") and RAHASIA.fullmatch("123456:ABC-def_ghi")
 	for salah in ("", "pendek", "sk ant 12345678", 'sk"12345678', "<script>alert(1)</script>", "a" * 513):
 		assert not RAHASIA.fullmatch(salah), salah
-	assert KUNCI["elevenlabs_voice_id"][3].fullmatch("1k39YpzqXZn52BgyLyGO")
-	assert not KUNCI["elevenlabs_voice_id"][3].fullmatch("../../v1/user")
 
 	# daftar never carries more than the last 4 characters
 	with replikasi.konfig_uji(bpt_mode="tunggal"):
@@ -526,11 +483,9 @@ def _check_tes():
 		("bpt_kamera_kunci", Jawab(429), False, "Batas pemakaian"),
 		("bpt_openrouter_kunci", Jawab(200, {"data": {"limit_remaining": 0}}), False, "kreditnya habis"),
 		("bpt_openrouter_kunci", Jawab(200, {"data": {"limit_remaining": None}}), True, "Berfungsi."),
-		("elevenlabs_api_key", Jawab(402), False, "paket ElevenLabs berbayar"),
-		("elevenlabs_voice_id", Jawab(404), False, "tidak ditemukan"),
-		("elevenlabs_api_key", Jawab(400, {"detail": {"code": "invalid_api_key"}}), False, DITOLAK),
-		("elevenlabs_api_key", Jawab(401, {"detail": {"code": "quota_exceeded"}}), False, "Kredit ElevenLabs habis"),
-		("elevenlabs_api_key", Jawab(400, {"detail": "teks"}), False, "kode 400"),
+		("gemini_api_key", Jawab(200), True, "Berfungsi."),
+		("gemini_api_key", Jawab(400), False, DITOLAK),
+		("gemini_api_key", Jawab(429), False, "Batas pemakaian"),
 		("bpt_telegram_token", Jawab(200, {"result": {"username": "bpt_uji_bot"}}), True, "@bpt_uji_bot"),
 		("bpt_telegram_token", Jawab(200, {"result": {"username": "<b>x</b>"}}), True, "Berfungsi."),
 		("bpt_telegram_token", Jawab(404), False, "Token bot salah"),

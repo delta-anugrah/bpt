@@ -31,7 +31,7 @@ async function tanya(page, q) {
   await page.locator('#bpt-asisten').locator('#q').fill(q);
   await page.keyboard.press('Enter');
   await page.waitForFunction(n => document.getElementById('bpt-asisten').shadowRoot.querySelectorAll('.msg.b').length > n
-    && !document.getElementById('bpt-asisten').shadowRoot.getElementById('kirim').disabled, n, {timeout: 120000});
+    && !document.getElementById('bpt-asisten').shadowRoot.getElementById('go').disabled, n, {timeout: 120000});
   return S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).innerText`);
 }
 try {

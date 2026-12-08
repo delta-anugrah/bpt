@@ -72,12 +72,12 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
 - Developer > Kunci API in Desk (or `bench --site <site> set-config anthropic_api_key <key>`). A workspace-scoped key, with a spend limit set on that
   workspace in the Anthropic Console. Without it the app works but the assistant can't answer.
 - It reads only (four locks, `.claude/rules/asisten.md`); keep `asisten._check` green after any change near it.
-- Voice input uses the browser's Web Speech API: Chrome, over HTTPS (browsers block the microphone on plain HTTP).
-- Spoken answers (optional): Developer > Kunci API, or `bench --site <site> set-config elevenlabs_api_key <key>` (`make api-key` locally), an
-  ElevenLabs key allowed Text to Speech only, with a credit limit. They come in ElevenLabs' voice Charlie on Eleven v4, or Bian on a paid plan (`bpt/suara.py`,
-  Abel 2026-11-08); without the key in the browser's own voice; with the key a failure is silent (Abel 2026-11-09). The audio streams: nginx must not buffer `bpt.suara.ucap` (the response sends `X-Accel-Buffering: no`). The spoken text (Claude's summary of
-  the answer and its report data, at most 450 characters, Abel 2026-11-09, plus the fixed line "Mengunduh laporan
-  sebagai …" for a spoken download) goes to ElevenLabs, a third party: list it in the PDP/DPIA material. Off on the on-prem copy.
+- Voice (optional, Jesse 2026-12-07): Developer > Kunci API, or `bench --site <site> set-config gemini_api_key <key>` (`make api-key` locally), a
+  Google AI Studio key on a **paid tier** (the free tier may use conversations to improve Google's products). The browser talks to Gemini Live
+  over a WebSocket with a single-use token from `bpt.suara.sesi`, so it needs HTTPS (the microphone) and egress from the user's browser to
+  `generativelanguage.googleapis.com`; the key stays on the server. The conversation's audio, its transcript and the rows the tools read go to
+  Google, a third party: list it in the PDP/DPIA material. Off on the on-prem copy. Without the key every screen works and the voice button answers
+  "Asisten sedang tidak tersedia." About $0.023 a minute of two-way talk; at most 30 sessions per user an hour (`suara.BATAS_SESI`).
 - Camera second reader (optional, `.claude/rules/kamera.md`): Developer > Kunci API or `set-config bpt_kamera_kunci` (a separate Anthropic key with its
   own spend limit; `bpt_openrouter_kunci` too when Setelan Kamera picks a vendor/model), `bpt_telegram_token`, `bpt_telegram_grup`, then `bench --site <site> execute bpt.baca_manual.pasang_webhook`
   once (Telegram posts only to HTTPS on 443, 80, 88 or 8443; nginx must pass `POST /api/method/bpt.baca_manual.telegram` and

@@ -80,10 +80,16 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `UJI-SPK-DESK…`), their files and sessions at the end. Stills to `out/spk_*.jpg`.
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate: Pertamina, or Paket Max
   beside a BPT role, as `asisten._penanya`; its `has_role` stub must answer for both; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
-  errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), faked voice in and out, mute, `bicara` sent as 0 for a typed question and 1 for a spoken one (only a spoken one is summarized and gets a voice token), a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, "download pdf" after Percakapan baru refused, a spoken "… download pdf" and "download excel" downloading only when the voice ends (`LOG.pemutar`, `bpt.suara.ucapan_unduh` stubbed), BPT Live placement, phone width, map moves to `perintah`, `buka` to
-  `route_options` + `set_route` after the answer; `?tts=ok|gagal&tunda=<ms>` stubs `bpt.suara.ucap`: the answer's
-  token plays the MP3 instead of the browser's voice, a failed call stays silent with "Suara tidak tersedia saat ini." (MediaSource is off in the stub, so the whole-file path runs; the streamed path and `CADANGAN` are checked only in real Desk) and no error
-  shown, mute while the audio loads plays nothing, a typed "pakai suara" answered aloud with the answer held until its audio is ready and "Menyiapkan suara" as the step). Run `bench build --app bpt` first.
+  errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), the round button (wave, arrow, cross), `tanya` sent with
+  `messages`, `request_id` and `terbuka` only, a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, "download pdf" after Percakapan baru refused, BPT Live placement, phone width, map moves to `perintah`, `buka` to
+  `route_options` + `set_route` after the answer. The voice (Gemini Live, Jesse 2026-12-07): the test serves fake `/assets/bpt/vendor/genai.mjs` and `orb-ui.mjs`
+  (the SDK hands its callbacks to `window.LIVE`, the test plays Google's side), Chromium's fake microphone, and stubs `bpt.suara.sesi`/`alat`
+  (`?sesi=error`, `?mic=tolak`, `?tunda=<ms>`): only a lone right-⌥ tap opens the panel talking, the token with the CSRF header and v1beta, 16 kHz PCM
+  streamed, captions under the orb and in the thread (question, tool chip, answer), a tool relayed to `alat` and its record sent back, typed text going into
+  the session, a second tap ending it, the spoken turn in the next typed history; a report bringing the thread back with the session on, `unduh_laporan`
+  answered by the panel (the spoken answer as the report's `ringkasan`), camera moves and screens while talking, a cancelled call unanswered, an unknown tool's
+  error, goAway's "Mulai lagi", Tutup and Percakapan baru ending it, a typed "bacakan" asked by voice; no key, a denied microphone and plain http each say why in
+  the chat. Run `bench build --app bpt` first.
 - `node desk_crawl.mjs [user ...]` (default: Administrator, Pertamina, `mor3` and SMD's and MBD's owners and operators,
   no SPBE-only user; for an SPBE change pass `operator@tampomas.test pemilik@sumedang.test`): every screen each role can reach in real Desk (needs `bench start`; read-only): every
   sidebar item, Saved Filters, the filter popover, the report view, the first record (every tab, its PDF), the new
@@ -143,7 +149,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and both
   buttons (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
-  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists six keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
+  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists five keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
   dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber,
   Sistem before Kunci API) shows the matrix (22 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
@@ -420,8 +426,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `reseed` (2026-11-18) runs `deploy/droplet/reseed-layout.sh` against project `bpt-local` (`DAYS` default 7,
   `HAPUS_CONTOH=bpt-docker.localhost` confirms): the sample data wiped and reseeded on new station layouts
   (`deploy/droplet/README.md`, Move sample data to new layouts).
-  `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, `elevenlabs_api_key` since
-  2026-11-08, and since 2026-11-18 the camera's second reader: `bpt_kamera_kunci`, `bpt_openrouter_kunci` (since 2026-11-19, the OpenRouter models), `bpt_telegram_token`, `bpt_telegram_grup`;
+  `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, `gemini_api_key` (the Asisten's voice since 2026-12-07; `elevenlabs_api_key`
+  2026-11-08 to 2026-12-07), and since 2026-11-18 the camera's second reader: `bpt_kamera_kunci`, `bpt_openrouter_kunci` (since 2026-11-19, the OpenRouter models), `bpt_telegram_token`, `bpt_telegram_grup`;
   its webhook secret `bpt_telegram_rahasia` is made by `baca_manual`, never typed, `.claude/rules/kamera.md`) (`pilih_satu`; `NAME=` skips the question) and writes it
   into the site's `site_config.json` from Python, read at a hidden prompt and passed as `-e BPT_KUNCI` (never on a
   command line); Frappe caches site config 60 s per process, so no restart. `api-keys` prints each as set (last 4

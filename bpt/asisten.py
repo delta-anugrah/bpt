@@ -28,7 +28,7 @@ from frappe.utils import format_datetime, now_datetime
 from frappe.utils.number_format import NUMBER_FORMAT_MAP
 from frappe.utils.xlsxutils import ILLEGAL_CHARACTERS_RE
 
-from bpt import blokir, peran, suara
+from bpt import blokir, peran
 from bpt import laporan as berkas  # report files; `unduh` takes an argument named laporan
 from bpt.api import bpt_terlihat, default_plant_floor, snapshot
 from bpt.dasbor import hari_akhir
@@ -1395,74 +1395,6 @@ def _tanpa_tabel(text: str) -> str:
 	return "\n\n".join(out) or text
 
 
-def _ucapan(text: str) -> str:
-	"""The answer as plain speech: every paragraph and bullet point, without tables, code and markdown symbols. Each
-	line ends as a sentence, so the voice pauses between bullets. `_ringkas_ucapan` shortens it before it is spoken."""
-	baris, kode = [], False
-	for line in _tanpa_tabel(text).splitlines():
-		b = line.strip()
-		if b.startswith("```"):
-			kode = not kode
-			continue
-		if kode or b.startswith("|") or re.fullmatch(r"[-*_=\s]*", b):  # tables, code, empty lines and rules
-			continue
-		b = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", b)  # a link reads its text
-		b = re.sub(r"^(?:#+|>+|[-*+•])\s+", "", b)  # heading, quote and bullet marks; a number stays
-		b = re.sub(r"\s+", " ", re.sub(r"[*`#>|~]", "", b.replace("_", " "))).strip()
-		if b:
-			baris.append(b if b[-1] in ".!?:;," else b + ".")
-	return " ".join(baris)
-
-
-# Samuel via Abel 2026-11-09: the voice must stay short, ElevenLabs bills per character. A spoken answer longer than
-# this is summarized by Claude (`_ringkas_ucapan`); the summary is cut here too, whatever the model wrote
-UCAPAN_MAKS = suara.MAKS_TEKS  # 450: about 20-30 seconds spoken (Abel 2026-11-09)
-RINGKAS = (
-	"Ringkas jawaban asisten berikut untuk dibacakan dengan suara (20-30 detik): bahasa Indonesia lisan, paling "
-	f"banyak 5 kalimat dan {UCAPAN_MAKS} karakter, tanpa markdown, tanpa daftar, tanpa tabel. Rangkum juga isi tabel "
-	"dan grafiknya, termasuk data laporan kalau ada: angka terpenting (total, tertinggi, terendah, tren), nama BPT "
-	"dan kesimpulannya. Angka hanya dari teks ini. Sebut bahwa rinciannya ada di layar kalau ada tabel, grafik atau "
-	"laporan. Tulis ringkasannya saja."
-)
-# a report's spoken summary ends with these, added by the server so the cut never drops them (Abel 2026-11-09)
-PENUTUP_LAPORAN = "Laporan ini bisa diunduh sebagai Excel, PDF, dan PowerPoint. Rinciannya ada di layar."
-
-
-def _ringkas_ucapan(client, text: str, usage: dict, lap: dict | None = None, penutup: str = PENUTUP_LAPORAN) -> str:
-	"""What the voice reads: the answer as speech when it is short and has no report, else Claude's short summary of
-	it and of the report's sections `lap` (tables and charts the answer doesn't repeat; one small call, no tools). A
-	failed call falls back to the answer's start; never an error for a spoken answer."""
-	ucapan = _ucapan(text)
-	if len(ucapan) <= UCAPAN_MAKS and not lap:
-		return ucapan
-	isi_ringkas = text
-	if lap:  # the first rows of each section: enough for totals and peaks, and a small call
-		data = [{"judul": b["judul"], "kolom": b["kolom"], "jumlah_baris": b["jumlah"], "baris": b["baris"][:10]} for b in lap["bagian"]]
-		isi_ringkas += "\n\nData laporan yang tampil di layar (JSON):\n" + json.dumps(data, ensure_ascii=False, default=str)[:8000]
-		isi_ringkas += "\n\nJangan sebut layar atau unduhan: kalimat penutupnya ditambahkan sendiri."
-	try:
-		r = client.messages.create(
-			model=MODEL,
-			max_tokens=600,
-			system=RINGKAS,
-			messages=[{"role": "user", "content": isi_ringkas}],
-			thinking={"type": "disabled"},  # with report data it thought through all 600 tokens and wrote nothing
-		)
-		for k in ("input_tokens", "output_tokens"):
-			usage[k] = usage.get(k, 0) + (getattr(r.usage, k, 0) or 0)
-		ringkas = _ucapan("\n\n".join(b.text for b in r.content if b.type == "text"))
-	except Exception as e:  # anything: a spoken answer never fails the answer itself
-		_log().error({"user": frappe.session.user, "ringkas": repr(e) if isinstance(e, anthropic.APIError) else type(e).__name__})
-		ringkas = ""
-	if not ringkas:
-		ringkas = ucapan
-	maks = UCAPAN_MAKS - (len(penutup) + 1 if lap else 0)
-	if len(ringkas) > maks:
-		potong = ringkas[: maks + 1]  # cut after the last whole sentence that fits, else at the limit
-		ringkas = potong[: max(potong.rfind(". "), potong.rfind("? ")) + 1] or potong[:maks]
-	return f"{ringkas} {penutup}" if lap else ringkas
-
-
 def aktif() -> bool:
 	"""False on the on-prem copy: the Asisten needs egress to the Anthropic API and would carry Pertamina's data
 	abroad (spec §7, T17). An unknown mode counts as a copy (fail closed). Boot hides its button (`bpt_asisten`)
@@ -1475,48 +1407,80 @@ def _wajib_aktif():
 		frappe.throw("Asisten tidak tersedia di server ini.", frappe.PermissionError)
 
 
-@frappe.whitelist(methods=["POST"])
-def tanya(messages: str, request_id: str | None = None, terbuka: str | None = None, bicara=None, unduh=None) -> dict:
-	"""Answer the last question in `messages` (JSON list of {role, content}) from the ERP data, read-only. `bicara`:
-	the question was spoken, so the answer will be: its `ucapan` is summarized and gets a voice token. `unduh`: the
-	question also said "download excel" ("xlsx,pdf"): a report's spoken summary ends with "Mengunduh laporan sebagai
-	…", and the panel starts the download when the voice ends (Abel 2026-11-09)."""
-	_wajib_aktif()
-	# ponytail: no per-user rate limit (frappe.rate_limiter keys by IP); set a spend limit on the Anthropic key
-	# ponytail: synchronous; production gunicorn cuts requests at 120 s -> frappe.enqueue + realtime if answers get long
-	_penanya()
-	frappe.local.cache.pop("bpt_laporan", None)
-	frappe.local.cache.pop("bpt_twin", None)
-	frappe.local.cache.pop("bpt_buka", None)
-	frappe.local.cache.pop("bpt_terbuka", None)
-	convo = _messages(messages)
-	request_id = request_id if isinstance(request_id, str) and len(request_id) <= 64 else None
-	user = frappe.session.user
+def _mulai(terbuka=None) -> list:
+	"""Fresh per-request state for one answer (a typed `tanya` or one voice tool call, `jalankan`): the tools leave the
+	report, camera moves and screen they made in frappe.local.cache. Returns the asker's BPTs; `terbuka`, the BPT open
+	in BPT Live (the panel's guess, bpt.live.twin.terbuka), is kept for kendali_twin only when it is one of them."""
+	for k in ("bpt_laporan", "bpt_twin", "bpt_buka", "bpt_terbuka"):
+		frappe.local.cache.pop(k, None)
 	bpt = frappe.get_list("Plant Floor", filters=peran.BPT, fields=["name", "bpt_kode", "bpt_mor", "warehouse"], order_by="creation asc")
-	# the BPT open in BPT Live (the panel's guess, bpt.live.twin.terbuka): kendali_twin's station names and range, if readable
 	if terbuka in {p.name for p in bpt}:
 		frappe.local.cache["bpt_terbuka"] = terbuka
+	return bpt
+
+
+def _konteks(bpt) -> str:
+	"""The context message beside SYSTEM, for Claude (`tanya`) and Gemini Live (`suara.sesi`) alike."""
 	gudang = "Warehouse" in allowed()  # its name in the context: the model looked it up before every stock report
 	daftar_bpt = "; ".join(
 		f"{p.name} (kode {p.bpt_kode}, {p.bpt_mor or 'tanpa MOR'}" + (f", gudang {p.warehouse})" if gudang and p.warehouse else ")")
 		for p in bpt
 	)
-	convo.append(
-		{
-			"role": "system",
-			"content": (
-				f"Sekarang {format_datetime(now_datetime(), 'EEEE, d MMMM yyyy HH:mm')} (zona waktu situs). "
-				f"Penanya: {frappe.utils.get_fullname(user)}. "
-				# name first: the model used whatever came first in every filter, and the codes matched nothing
-				f"BPT yang boleh dilihat penanya ini: {daftar_bpt or 'belum ada'}. "
-				# so a report needs no ringkasan_bpt round first (Abel 2026-11-09: reports took 4 rounds, ~15 s)
-				f"Hari terakhir dengan data retest di BPT-nya: {hari_akhir()['to_date']}. "
-				f"Doctype yang boleh dibaca penanya ini (nama layarnya di PERTA PAS dalam kurung): "
-				f"{', '.join(map(_dengan_label, sorted(allowed())))}. Doctype lain tertutup juga bagi penanya ini di PERTA PAS. "
-				f"Laporan yang bisa dibuka (buka_halaman) dengan filternya: {_daftar_laporan() or 'tidak ada'}."
-			),
-		}
+	return (
+		f"Sekarang {format_datetime(now_datetime(), 'EEEE, d MMMM yyyy HH:mm')} (zona waktu situs). "
+		f"Penanya: {frappe.utils.get_fullname(frappe.session.user)}. "
+		# name first: the model used whatever came first in every filter, and the codes matched nothing
+		f"BPT yang boleh dilihat penanya ini: {daftar_bpt or 'belum ada'}. "
+		# so a report needs no ringkasan_bpt round first (Abel 2026-11-09: reports took 4 rounds, ~15 s)
+		f"Hari terakhir dengan data retest di BPT-nya: {hari_akhir()['to_date']}. "
+		f"Doctype yang boleh dibaca penanya ini (nama layarnya di PERTA PAS dalam kurung): "
+		f"{', '.join(map(_dengan_label, sorted(allowed())))}. Doctype lain tertutup juga bagi penanya ini di PERTA PAS. "
+		f"Laporan yang bisa dibuka (buka_halaman) dengan filternya: {_daftar_laporan() or 'tidak ada'}."
 	)
+
+
+def _sisi(out: dict, ringkasan: str = "", jadi: bool = True) -> dict:
+	"""What the tools left for the panel to act on: camera moves (`twin`), a screen to open (`buka`) and a report
+	(`laporan`, the opaque spec the panel sends back to `unduh`, and `html`, its server-built preview). `jadi` False
+	(a refusal) drops them all."""
+	gerak = frappe.local.cache.pop("bpt_twin", None)
+	buka = frappe.local.cache.pop("bpt_buka", None)
+	dibuat = frappe.local.cache.pop("bpt_laporan", None)
+	if not jadi:
+		return out
+	if gerak:
+		out["twin"] = gerak  # the panel opens BPT Live and runs these camera moves in order
+	if buka:
+		out["buka"] = buka  # the panel sets frappe.route_options and routes there
+	if dibuat:
+		spec, lap = dibuat
+		out["html"] = berkas.html_aman(ringkasan) + berkas.pratinjau(lap)  # pratinjau: server-built, every value escaped
+		# an opaque string for the browser: JSON numbers would round on the way back to unduh
+		out["laporan"] = json.dumps({**spec, "ringkasan": ringkasan[:6000]}, ensure_ascii=False, separators=(",", ":"))
+	return out
+
+
+def jalankan(name: str, args, terbuka=None) -> dict:
+	"""One tool call Gemini Live made in a voice session, relayed by the panel (`suara.alat`): the same tools, locks and
+	scope as `tanya`'s loop. `hasil` goes back to the model; the rest is for the panel. The caller checked the asker."""
+	_mulai(terbuka)
+	hasil, salah = run_tool(name, args)
+	_log().info({"user": frappe.session.user, "suara": name, "salah": salah})
+	return _sisi({"hasil": hasil, "salah": salah})
+
+
+@frappe.whitelist(methods=["POST"])
+def tanya(messages: str, request_id: str | None = None, terbuka: str | None = None) -> dict:
+	"""Answer the last question in `messages` (JSON list of {role, content}) from the ERP data, read-only. Typed
+	questions only: the voice is Gemini Live (`bpt/suara.py`, Jesse 2026-12-07)."""
+	_wajib_aktif()
+	# ponytail: no per-user rate limit (frappe.rate_limiter keys by IP); set a spend limit on the Anthropic key
+	# ponytail: synchronous; production gunicorn cuts requests at 120 s -> frappe.enqueue + realtime if answers get long
+	_penanya()
+	convo = _messages(messages)
+	request_id = request_id if isinstance(request_id, str) and len(request_id) <= 64 else None
+	user = frappe.session.user
+	convo.append({"role": "system", "content": _konteks(_mulai(terbuka))})
 	key = frappe.conf.get("anthropic_api_key")
 	if not key:  # never fall back to an ANTHROPIC_API_KEY or `ant` profile that happens to be on the server
 		_log().error({"user": user, "error": "anthropic_api_key missing in site config"})
@@ -1561,54 +1525,17 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 		_log().error({"user": user, "error": repr(e)})
 		return {"error": TIDAK_TERSEDIA}
 
-	if r is not None and r.stop_reason == "refusal":
+	jadi = r is not None and r.stop_reason != "refusal"
+	if not jadi and r is not None:
 		text = "Maaf, permintaan ini tidak bisa saya jawab."
 	else:
 		text = "\n\n".join(b.text for b in (r.content if r else []) if b.type == "text").strip()
 		if r is not None and r.stop_reason == "max_tokens":
 			note = "\n\n_Jawaban terpotong karena terlalu panjang._"
 		text = (text or "Maaf, saya belum menemukan jawabannya.") + note
-	dibuat = frappe.local.cache.pop("bpt_laporan", None)
-	if r is None or r.stop_reason == "refusal":
-		dibuat = None
-	bicara = bicara in (1, "1", True, "true")
-	if bicara:
-		formats = suara.format_unduh(unduh)
-		penutup = suara.teks_unduh(formats) if formats else PENUTUP_LAPORAN
-		ucapan = _ringkas_ucapan(client, text, usage, dibuat[1] if dibuat else None, penutup)
-	else:
-		ucapan = _ucapan(text)[:300]  # typed: only the pill could show it
-	_log().info(
-		{
-			"user": user,
-			"tools": tools_used,
-			"usage": usage,
-			"detik": round(time.monotonic() - mulai, 1),
-			"ucapan": len(ucapan) if bicara else 0,  # characters ElevenLabs may bill for this answer
-		}
-	)
-	out = {"markdown": text, "html": berkas.html_aman(text), "ucapan": ucapan}
-	# the panel speaks it in ElevenLabs' voice through suara.ucap (Abel 2026-11-08); a typed question is not spoken
-	# "" when the site speaks with ElevenLabs but not now (the hourly cap): the panel stays silent, never the browser's
-	# female voice (Abel 2026-11-09); no key at all: no "suara", the browser's voice
-	if bicara and suara.ada():
-		from bpt import akses
-
-		# Setelan Akses's `suara` off: no token (ucap would refuse it), silent like the cap
-		out["suara"] = (akses._lolos("suara") and suara.izinkan(ucapan)) or ""
-	gerak = frappe.local.cache.pop("bpt_twin", None)
-	if gerak and r is not None and r.stop_reason != "refusal":
-		out["twin"] = gerak  # the panel opens BPT Live and runs these camera moves in order
-	buka = frappe.local.cache.pop("bpt_buka", None)
-	if buka and r is not None and r.stop_reason != "refusal":
-		out["buka"] = buka  # the panel sets frappe.route_options and routes there
-	if dibuat:
-		spec, lap = dibuat
-		ringkasan = _tanpa_tabel(text)  # the answer, written after the data, is the summary; the report has the tables
-		out["html"] = berkas.html_aman(ringkasan) + berkas.pratinjau(lap)  # pratinjau: server-built, every value escaped
-		# an opaque string for the browser: JSON numbers would round on the way back to unduh
-		out["laporan"] = json.dumps({**spec, "ringkasan": ringkasan[:6000]}, ensure_ascii=False, separators=(",", ":"))
-	return out
+	_log().info({"user": user, "tools": tools_used, "usage": usage, "detik": round(time.monotonic() - mulai, 1)})
+	# a report: the answer, written after the data, is the summary; the report has the tables
+	return _sisi({"markdown": text, "html": berkas.html_aman(text)}, _tanpa_tabel(text), jadi)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -2116,60 +2043,6 @@ def _check_laporan(snap, pf):
 		assert _tanpa_tabel("Hari ini 36 afkir.\n\nRingkasan per status:\n\n| a |\n|---|\n\nLulus 97,7%.") == (
 			"Hari ini 36 afkir.\n\nLulus 97,7%."
 		)
-		# the spoken answer is the whole text: paragraphs and bullets, no table, code, link target or markdown mark
-		panjang = "Kalimat panjang tentang retest. " * 40
-		assert _ucapan(
-			"## Ringkasan\n\n**36 afkir** hari ini, _lihat_ [laporan](/desk/x).\n\n- Bocor 20\n* Berat 16\n1. SMD naik\n\n"
-			"Per status:\n\n| a |\n|---|\n| 1 |\n\n```\nkode\n```\n\n---\n\n> Catatan akhir\n\n" + panjang
-		) == (
-			"Ringkasan. 36 afkir hari ini, lihat laporan. Bocor 20. Berat 16. 1. SMD naik. Catatan akhir. "
-			+ panjang.strip()
-		)
-		# a spoken answer: a short one as it is, a long one summarized by one small call, cut to UCAPAN_MAKS; a failed
-		# call falls back to the answer's start (fake client: no API call)
-		from types import SimpleNamespace
-
-		dikirim, jawab = [], ["**Ringkas:** 36 afkir. " + "Kalimat lagi. " * 60]
-
-		class Klien:
-			class messages:
-				def create(**kw):
-					dikirim.append(kw)
-					if jawab[0] is None:
-						# made without its request: the SDK's HTTP package differs by version (httpx, then httpx2)
-						raise anthropic.APIConnectionError.__new__(anthropic.APIConnectionError)
-					return SimpleNamespace(
-						content=[SimpleNamespace(type="text", text=jawab[0])],
-						usage=SimpleNamespace(input_tokens=5, output_tokens=7),
-					)
-
-		pakai = {}
-		assert _ringkas_ucapan(Klien, "Hari ini **36 afkir**.", pakai) == "Hari ini 36 afkir." and not dikirim
-		hasil = _ringkas_ucapan(Klien, panjang, pakai)
-		assert dikirim[-1]["system"] == RINGKAS and dikirim[-1]["messages"][0]["content"] == panjang, dikirim
-		assert hasil.startswith("Ringkas: 36 afkir.") and hasil.endswith(".") and len(hasil) <= UCAPAN_MAKS, hasil
-		assert pakai == {"input_tokens": 5, "output_tokens": 7}, pakai
-		jawab[0] = None
-		hasil = _ringkas_ucapan(Klien, panjang, pakai)
-		assert len(dikirim) == 2 and panjang.startswith(hasil) and len(hasil) <= UCAPAN_MAKS, hasil
-		jawab[0] = "Laporan 36 afkir, tertinggi SMD."
-		lap_uji = {"bagian": [{"judul": "Afkir per BPT", "kolom": ["BPT", "Afkir"], "jumlah": 12, "baris": [["SMD", 30]] * 12}]}
-		assert _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji) == "Laporan 36 afkir, tertinggi SMD. " + PENUTUP_LAPORAN
-		jawab[0] = "Kalimat panjang. " * 40  # a long summary: cut so the closing still fits
-		akhir = _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji)
-		assert akhir.endswith(". " + PENUTUP_LAPORAN) and len(akhir) <= UCAPAN_MAKS, akhir
-		# "… terus download pdf": the closing says the download instead (Abel 2026-11-09), still within the limit
-		unduh = suara.teks_unduh(suara.format_unduh("pdf,zip,pdf"))
-		assert unduh == "Mengunduh laporan sebagai PDF. Rinciannya ada di layar dan di file PDF yang diunduh.", unduh
-		akhir = _ringkas_ucapan(Klien, "Laporan siap.", pakai, lap_uji, unduh)
-		assert akhir.endswith(". " + unduh) and len(akhir) <= UCAPAN_MAKS, akhir
-		dikirim.pop()
-		dikirim.pop()
-		kirim = dikirim.pop()["messages"][0]["content"]
-		assert kirim.startswith("Laporan siap.") and "Afkir per BPT" in kirim and kirim.count('["SMD", 30]') == 10, kirim
-		dikirim.pop()
-		jawab[0] = SimpleNamespace()  # not text: an unexpected error, still the plain fallback
-		assert _ringkas_ucapan(Klien, panjang, pakai) == hasil and len(dikirim) == 2
 		lap = isi(spec)
 		pai, garis, tbl = lap["bagian"]
 		assert dict(zip((r[0] for r in pai["baris"]), (r[1] for r in pai["baris"]), strict=True)) == {
