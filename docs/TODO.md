@@ -130,6 +130,10 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
   lamp per device, the gate green only after every device is green; pins G1/G2/T. Open with Samuel/Abel: the real
   side trucks enter from and the longest truck (the drawing's orientation kept), the plate camera's ~60° angle (test on
   site).
+- v0.0.65 (Abel 2026-12-08): Dasbor Proses section Rekonsiliasi (the PETRAS pilot proposal's pages 12-13): four cards
+  (tabung masuk, evakuasi machine cycles, gap evakuasi and uji tekan), a cumulative per-hour line and the gap per day per
+  machine; machine cycles are DATA CONTOH on sample BPTs only. The card row is 5 columns (two rows of 5). Not live on the
+  demo yet. Spec `docs/superpowers/specs/2026-12-08-rekonsiliasi-dasbor-design.md`.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 

@@ -1131,7 +1131,25 @@ def _cek_dasbor(pfs: set, user: str):
 
 	akhir = frappe.db.sql("select max(tanggal) from `tabRetest Tabung` where plant_floor in %s", [list(pfs)])[0][0]
 	assert dasbor.hari_terakhir()["to_date"] == str(akhir), (user, dasbor.hari_terakhir())
-	g = {x["judul"]: x["data"] for x in dasbor.data("2000-01-01", "2100-01-01")["grafik"]}
+	d = dasbor.data("2000-01-01", "2100-01-01")
+	g = {x["judul"]: x["data"] for x in d["grafik"]}
+	# Rekonsiliasi (sample BPTs only): cards, the per-day gaps and the per-hour line agree with each other and with SQL
+	contoh = frappe.get_all("Plant Floor", filters={"name": ("in", list(pfs)), "bpt_data_contoh": 1}, pluck="name")
+	kartu = {k["label"]: int(k["value"].replace(".", "")) for k in d["kartu"] if k["label"].startswith(("Tabung masuk", "Siklus", "Selisih"))}
+	if contoh:
+		masuk = frappe.db.count("Retest Tabung", {"plant_floor": ("in", contoh)})
+		assert kartu["Tabung masuk (BPT contoh)"] == masuk, (user, "Rekonsiliasi: Tabung masuk", kartu, masuk)
+		assert kartu["Selisih evakuasi"] == abs(masuk - kartu["Siklus mesin evakuasi"]), (user, kartu)
+		harian = g["Selisih per hari per mesin"]["datasets"]
+		assert all(v >= 0 for ds in harian for v in ds["values"]) and sum(harian[0]["values"]) >= kartu["Selisih evakuasi"], (user, kartu)
+		jam = next(x for x in d["grafik"] if x["judul"].startswith("Tabung masuk vs siklus mesin"))["data"]["datasets"]
+		akhir_contoh = frappe.db.sql("select max(tanggal) from `tabRetest Tabung` where plant_floor in %s", [contoh])[0][0]
+		di_akhir = frappe.db.sql("""select count(*) from `tabRetest Tabung` where plant_floor in %s and tanggal = %s
+			and waktu_baca is not null""", [contoh, akhir_contoh])[0][0]
+		assert jam[0]["values"][-1] == di_akhir, (user, "Rekonsiliasi: the per-hour line ends at the last day's count")
+		assert jam[0]["values"] == sorted(jam[0]["values"]) and jam[1]["values"] == sorted(jam[1]["values"]), (user, "cumulative")
+	else:
+		assert not kartu and not any(j.startswith(("Tabung masuk vs", "Selisih per hari")) for j in g), (user, "Rekonsiliasi on a real BPT")
 	n, bocor, blast, dicat = frappe.db.sql("""select count(*), sum(alasan_afkir = 'Bocor'),
 		sum(ifnull(alasan_afkir, '') not in ('Bocor', 'Pengembangan') and ifnull(kelas, '') != 'R1'), sum(tebal_cat > 0)
 		from `tabRetest Tabung` where plant_floor in %s""", [list(pfs)])[0]
