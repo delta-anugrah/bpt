@@ -5,12 +5,17 @@ frappe.provide("bpt.dasbor");
 
 const CSS = `
 .bpt-dasbor{padding:0 15px 24px}
-.bpt-dasbor .kartu{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:4px 0 8px}
+.bpt-dasbor .kartu{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:4px 0 8px}
 .bpt-dasbor .kartu>div,.bpt-dasbor .grafik{background:var(--card-bg);border:1px solid var(--border-color);
 	border-radius:var(--border-radius-lg);box-shadow:var(--shadow-sm);padding:12px 16px;min-width:0}
-.bpt-dasbor .kartu .l{color:var(--text-muted);font-size:var(--text-sm);display:flex;align-items:center;gap:6px}
-.bpt-dasbor .kartu .l i{width:8px;height:8px;border-radius:50%;flex:none}
-.bpt-dasbor .kartu .v{font-size:var(--text-xl);font-weight:600;margin-top:4px;color:var(--heading-color)}
+/* rows of 5 (Abel 2026-12-08): every label keeps two lines' height, so every figure sits on the same line */
+.bpt-dasbor .kartu .l{color:var(--text-muted);font-size:var(--text-sm);line-height:1.4;min-height:2.8em;
+	display:flex;align-items:flex-start;gap:6px}
+.bpt-dasbor .kartu .l i{width:8px;height:8px;border-radius:50%;flex:none;margin-top:.45em}
+.bpt-dasbor .kartu .v{font-size:var(--text-xl);font-weight:600;margin-top:4px;color:var(--heading-color);
+	white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1199px){.bpt-dasbor .kartu{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:575px){.bpt-dasbor .kartu{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .bpt-dasbor h4{font-size:var(--text-lg);font-weight:600;margin:24px 0 10px;color:var(--heading-color)}
 .bpt-dasbor .kisi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .bpt-dasbor .kisi>.grafik:last-child:nth-child(odd){grid-column:1/-1}

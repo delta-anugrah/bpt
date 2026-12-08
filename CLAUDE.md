@@ -324,7 +324,11 @@ so use `python3.14`).
   The twin's moving cylinders, queues and trucks are simulated, so no report shows them.
   - **Dasbor Proses** (Page `dasbor-proses`, first in the sidebar, so the icon opens it; `bpt/dasbor.py`,
     `public/js/dasbor.bundle.js`; Jesse 2026-10-22): the processes in charts, from Retest Tabung's own fields (never Jejak
-    step numbers): Ringkasan (lolos/afkir per day, afkir by reason), Evakuasi gas (`gas_dibuang` per day, per BPT and
+    step numbers): Ringkasan (lolos/afkir per day, afkir by reason), Rekonsiliasi (Abel 2026-12-08, the PETRAS pilot
+    proposal's pages 12-13: cylinders in against the evakuasi and uji tekan machines' cycles, four cards first in the
+    row, a cumulative per-hour line of the last day and the gap per day per machine; the app has no machine counter, so
+    the cycles are DATA CONTOH: retests plus a gap fixed per BPT, day and machine (`dasbor.selisih`), on sample BPTs
+    only, `bpt_data_contoh`; a real BPT gets no cards or charts), Evakuasi gas (`gas_dibuang` per day, per BPT and
     its spread), Leak test (bocor per day, rate per BPT), Sandblast (blasted / R1 skipped / afkir before it, per day and
     per BPT; SMD weighs before it blasts, so its Berat afkirs, ~1 %, count as blasted here and in `peran._cek_dasbor`,
     a `ponytail:` in `dasbor.py`), Pengecatan (thickness spread against `rbs.CAT_MIN`, average per BPT with a 40 µm
