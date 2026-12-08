@@ -121,8 +121,8 @@ per topic (`SYSTEM_BPT`: today's plant, rules, records, stock sections; `SYSTEM_
   this account: say so in one sentence and offer help with <topic> instead." The other topic is never named or described.
 - both: "Answer only about BPT and SPBE in PERTA PAS."
 
-Identity (my call, Abel can change it): the Asisten calls itself "Asisten BPT", "Asisten SPBE" or "Asisten PERTA PAS"
-(both topics), and the panel title follows (`frappe.boot.bpt_asisten_topik`, below).
+Identity (Abel 2026-12-09): the Asisten is "Asisten PERTA PAS" for every user, whatever its topics; the panel title,
+the button and the persona say so (was "Asisten BPT").
 
 Claude's prompt cache: `tanya` sends `system=sistem(topik)`; three variants exist, each cached on its own.
 `suara.setelan` puts the same text in the locked token's `systemInstruction`.
