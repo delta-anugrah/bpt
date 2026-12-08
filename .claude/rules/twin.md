@@ -216,7 +216,7 @@ presses queued one level each as on BPT Live), `?plant_floor=` opens a twin dire
 a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
 The camera starts from the south-west front, wide enough for the building, the storage tank and the gate (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
 live figure and the pin's number) flies to a station like its pin; the stations are numbered pins as on the BPT twins, 1-7 in
-`STASIUN` order (`no`; the gate's G1 Gate Masuk, G2 Pos Gate Keeper and G3 Gate Keluar in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
+`STASIUN` order (`no`; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
 browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 
 - **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `frappe.client.get_list` with the user's
@@ -244,28 +244,38 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   "Tangki timbun" show its content in kg (`isiTangki`, about 18-19 t at start; each fill's gas comes out of it; under 6 t a
   skid tank, not drawn, tops it up to 20 t at 60 kg/s). The Pertamina logo (`pertamina-logo.png`, mark and word) is
   painted on the tank's upper west side, curved with the shell (Abel 2026-12-07).
-- **Trucks and the SPBE Gate** (Abel 2026-12-07; the public road in front of the dock, 2026-11-30, is gone). The SPBE's
-  road is 10 m wide like that road (z −36…−26). A fence along x −29, about 5 m west of the storage tank (Abel picked the
-  gate beside the tank over one in front after being told the tank's hazard zone then lies next to every truck's path;
-  the twin draws no zone; he then asked for less empty space between them), with an in lane (z −33,4), an out lane
-  (z −28,6) and an island between them with the gate keeper's post (`GERBANG`, `POS_X`). Each lane: a yellow floor loop
-  where the truck stops (`HENTI_MASUK`, `HENTI_KELUAR`), a plain RFID pole at the roadside with an IN or OUT sign and a
-  traffic light (nothing over the lane: a tall load must pass, Abel 2026-12-07), a low plate camera ahead of the stopped
-  truck, IN/OUT painted on the road, and a barrier on the island whose lamps are red while empty or on HOLD, yellow while
-  checking, green when passed and opening. The Face ID is the gate keeper's tablet: the driver steps down from the cab,
-  walks to the post's window and back and climbs in (`LANGKAH_MASUK` steps 1 and 4, `PINTU_X`). The site's floor and yard
+- **Trucks and the SPBE Gate** (Abel 2026-12-07; the public road in front of the dock, 2026-11-30, is gone; one gate for in
+  and out since 2026-12-08, as a real SPBE has, design artifact C1trpo1dLEychMa4SNHxyF). A fence along x −29, about 5 m west
+  of the storage tank (Abel picked the gate beside the tank over one in front after being told the tank's hazard zone then
+  lies next to every truck's path; the twin draws no zone; he then asked for less empty space between them), across one
+  8 m lane (z −35…−27, `GERBANG`; trucks up to 6 m, so no centre island) used in turns: in heading east, out heading west,
+  both along its middle (z −31). Two 4 m barrier arms, one from each side, open together; the gate lamp sits on both
+  barrier posts. A stop line 2,5 m before the barrier in each direction (`HENTI_MASUK`, `HENTI_KELUAR`: the truck's
+  front on it). Trucks drive on the left with the driver on the right, so the driver side is south coming in and north
+  going out. Devices (`alat`), each with a small lamp grey idle, yellow reading, green read: an RFID pole (purple, with an
+  IN or OUT sign; nothing over the lane, a tall load must pass) at the roadside on the driver's side 4 m before each stop
+  line, reading over the truck's last 12 m before it; a plate camera (blue, on a low post) just before the barrier on the
+  approach side, IN on the south near the post and OUT on the north, reading once the truck has stopped (its angle to
+  the plate is about 60°, to be tested on site); the Face ID tablet on the post's west wall. The gate lamp is red while
+  empty or on HOLD, yellow while checking, and green only once every device of that direction is green. The gate
+  keeper's post stands south of the lane on the barrier line (`POS_X`, `POS_Z`). The driver coming in steps down on the
+  south side, walks straight to the tablet (east of the RFID pole, west of the plate camera: past no device) and back
+  and climbs in (`LANGKAH_MASUK` steps 1 and 4, `SOPIR_PINTU`, `SOPIR_TABLET`); going out there is no Face ID. IN and OUT
+  are painted on the lane either side of the gate. The site's floor and yard
   end at the gate line and at x 26, where the road ends; floor, yard and road never overlap, the ground lies 6 cm under
-  them, the camera's near plane is 0,5 m and the sun's shadow has a bias (the road flickered from afar, Abel 2026-12-08). The flow is spbe-gate's "fokus gate" (its `docs/FLOW-GATE.md`, all switches off): in, the loop, RFID + plate,
-  the driver's Face ID (a driver stands at the post's window), the APD ticked, the barrier up and the visit's in time; out, RFID +
-  plate, the barrier up and the out time. About 1 in 12 arrivals is held 6 s (a plate that doesn't match the tag, or a
+  them, the camera's near plane is 0,5 m and the sun's shadow has a bias (the road flickered from afar, Abel 2026-12-08). The flow is spbe-gate's "fokus gate" (its `docs/FLOW-GATE.md`, all switches off): in, RFID while approaching, the
+  plate at the stop line, the driver's Face ID, the APD ticked, the barrier up and the visit's in time; out, RFID while
+  approaching, the plate, the barrier up and the out time. About 1 in 12 arrivals is held 6 s (a plate that doesn't match the tag, or a
   face that doesn't match the crew) and allowed by the gate keeper (`stat.hold`); a HOLD lands at step 0 (plate or tag) or step 2 (Face ID), never during the
   walk or the APD tick. Trips (`rute`, `jalankan`, `trip`):
-  `pergi` (out of the dock forward, west along the out lane) → `gerbangKeluar` → `jauh` (away, fading) → `luar` (2-7 s,
-  a new plate and driver) → `datang` (along the access lane, fading in) → `gerbangMasuk` → `masuk` (past its dock) →
-  `mundur` (backs in) → `parkir`. One truck moves in the yard at a time (`halamanSibuk`: the backing arcs cross the out
-  lane), so a truck checked in waits at its open barrier's loop and a done truck waits at its dock. Meanwhile nothing is
+  `pergi` (out of the dock forward, west along the lane) → `gerbangKeluar` → `jauh` (away, fading) → `luar` (2-7 s,
+  a new plate and driver) → `datang` (along the lane, fading in) → `gerbangMasuk` → `masuk` (past its dock) →
+  `mundur` (backs in) → `parkir`. The lane is used in turns (`lajurDipakai`, `LAJUR_MASUK`, `LAJUR_KELUAR`): no truck
+  comes in while one is on its way out (`pergi` to the end of `jauh`), and none leaves its dock while one comes in; one
+  truck moves in the yard at a time (`halamanSibuk`), so a truck checked in waits at the closed barrier and a done
+  truck waits at its dock. Meanwhile nothing is
   unloaded or loaded (the load lines wait at their end). The Gate panel (top right, above the scales, folds like them):
-  the in lane's steps, the out lane, the logbook's last 5 visits (plate, in → out or "di dalam"); plates and drivers'
+  Masuk's steps (or "Truk menunggu giliran lajur"), Keluar, the logbook's last 5 visits (plate, in → out or "di dalam"); plates and drivers'
   names are made up (SIMULASI). KPIs add Truk di dalam, HOLD di gate, Tangki timbun; the station list moves below the KPI
   cards however many rows they wrap to.
 - **Flow rules** (each one fixed a stall or a wrong number the soak found; a fill takes 6-8 s). The chain runs at 0,5 m/s.
