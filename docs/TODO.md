@@ -2,6 +2,18 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Dasbor Rekonsiliasi: after v0.0.65, Abel 2026-12-08
+
+PR #148: Dasbor Proses section Rekonsiliasi (the PETRAS pilot proposal's pages 12-13): four cards (tabung masuk,
+evakuasi machine cycles, gap evakuasi and uji tekan), a cumulative per-hour line and the gap per day per machine; the
+card row is 5 columns (two rows of 5). Spec `docs/superpowers/specs/2026-12-08-rekonsiliasi-dasbor-design.md`.
+
+- **Release and demo:** tag v0.0.65, then refresh demo-bpt.smagri.id (Docker test with `make up` first; run
+  `kamera.isi_contoh` again after the refresh).
+- **Real figures later:** the machine cycles are DATA CONTOH on sample BPTs only (`dasbor.selisih`); a real BPT shows no
+  Rekonsiliasi. Real cycles need a machine counter from the PC BPT (the jalur retest's `asal` mesin rows, or B1's
+  `sumber_mesin`), parked while the focus is the demo (Abel 2026-12-08).
+
 ## BPT and SPBE in one app: after v0.0.62, Abel 2026-12-07
 
 PR #143 (merged, released v0.0.62): "+ SPBE Baru" on the Bengkel page, one owner account across a BPT and an SPBE
@@ -130,10 +142,6 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
   lamp per device, the gate green only after every device is green; pins G1/G2/T. Open with Samuel/Abel: the real
   side trucks enter from and the longest truck (the drawing's orientation kept), the plate camera's ~60° angle (test on
   site).
-- v0.0.65 (Abel 2026-12-08): Dasbor Proses section Rekonsiliasi (the PETRAS pilot proposal's pages 12-13): four cards
-  (tabung masuk, evakuasi machine cycles, gap evakuasi and uji tekan), a cumulative per-hour line and the gap per day per
-  machine; machine cycles are DATA CONTOH on sample BPTs only. The card row is 5 columns (two rows of 5). Not live on the
-  demo yet. Spec `docs/superpowers/specs/2026-12-08-rekonsiliasi-dasbor-design.md`.
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
