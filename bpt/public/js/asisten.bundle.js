@@ -1,10 +1,12 @@
-// Asisten BPT: the floating read-only AI assistant on every Desk page. bpt/asisten.py does the reading;
-// this is only the panel, voice in (Web Speech, id-ID) and voice out. Everything renders in a shadow root so
-// no style leaks into Desk, and key events stop at the host so typing never fires Frappe's shortcuts.
+// Asisten BPT: the floating read-only AI assistant on every Desk page. Typed questions go to Claude (bpt/asisten.py
+// `tanya`); talking is a live conversation with Gemini Live straight from this browser (bpt/suara.py mints a single-use
+// token and relays each tool call; Jesse 2026-12-07, after the cow ERP's assistant). Everything renders in a shadow
+// root so no style leaks into Desk, and key events stop at the host so typing never fires Frappe's shortcuts.
 
-// Styled after shadcn/ui's chat components (Message, Bubble, Marker, InputGroup, Button) on the Desk theme
-// tokens, which reach into the shadow root; the fallbacks are shadcn's zinc values. User turns are a "default"
-// bubble, answers a "ghost" one (full width, no surface), errors "destructive", progress a shimmering Marker.
+// Styled after shadcn/ui's chat components (Message, Bubble, Marker, InputGroup, Button) on the Desk theme tokens,
+// which reach into the shadow root; the fallbacks are shadcn's zinc values. The talking view is the cow ERP's (one round
+// button: wave to talk, arrow to send, cross to stop; the thread fades out, an orb and live captions take its place).
+const EASE = "cubic-bezier(.3,.9,.3,1)";
 const CSS = `
 :host{all:initial;display:block;font:14px/1.5 var(--font-stack,system-ui,-apple-system,"Segoe UI",sans-serif);
   --bg:var(--modal-bg,#fff);--fg:var(--text-color,#09090b);--muted:var(--surface-gray-2,#f4f4f5);
@@ -15,21 +17,13 @@ const CSS = `
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;cursor:pointer;outline:none}
 button:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent)}
-/* the PERTA PAS mark on a white disc (Jesse 2026-10-20); red with a mic while listening */
+/* the PERTA PAS mark on a white disc (Jesse 2026-10-20, kept 2026-12-07); a ring while a voice session runs */
 .fab{width:60px;height:60px;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--fg);
   box-shadow:var(--shadow-lg,0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1));display:grid;place-items:center;
   transition:transform .15s,box-shadow .15s}
 .fab:hover{transform:translateY(-1px);box-shadow:var(--shadow-xl,0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1))}
 .fab img{width:34px;height:34px;display:block}
-.fab svg{width:24px;height:24px}
-.fab.on{background:var(--destructive);border-color:var(--destructive);color:#fff}
-/* voice with the chat closed: what is heard and what the server is doing, beside the button */
-.pill{position:absolute;right:72px;bottom:14px;max-width:min(320px,calc(100vw - 100px));padding:6px 12px;border-radius:999px;
-  border:1px solid var(--border);background:var(--bg);color:var(--fg);font-size:13px;line-height:1.4;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;box-shadow:var(--shadow-lg,0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1))}
-/* a spoken answer with the chat closed: up to two lines, for a few seconds */
-.pill.jawab{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;border-radius:14px}
-.pill:empty,.panel.open~.pill{display:none}
+.fab.on{box-shadow:0 0 0 3px var(--primary),var(--shadow-lg,0 10px 15px -3px rgb(0 0 0/.1))}
 .panel{position:absolute;bottom:72px;right:var(--bpt-asisten-right,0);left:var(--bpt-asisten-left,auto);
   width:min(480px,calc(100vw - 32px));height:min(760px,calc(100vh - 124px));height:min(760px,calc(100dvh - 124px));display:none;flex-direction:column;
   background:var(--bg);border:1px solid var(--border);border-radius:var(--border-radius-xl,14px);
@@ -42,12 +36,17 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
   color:var(--muted-fg);transition:background-color .15s,color .15s}
 .ib:hover{background:var(--muted);color:var(--fg)}
 .ib svg{width:16px;height:16px}
+.utama{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;container-type:size}
 .log{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px;display:flex;flex-direction:column;gap:20px;
-  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent)}
+  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);
+  transition:opacity .28s ease,transform .45s ${EASE}}
 .log::after{content:"";flex:0 0 4px}
-.msg{min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.625}
+.bicara .log{opacity:0;transform:translateY(12px) scale(.985)}
+.msg{min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.625;animation:naik .32s ${EASE} both}
+@keyframes naik{from{opacity:0;transform:translateY(6px)}}
 .u{align-self:flex-end;max-width:80%;padding:8px 12px;border-radius:12px;background:var(--primary);color:var(--primary-fg);white-space:pre-wrap}
 .b{align-self:stretch;max-width:100%}
+.b.lisan{white-space:pre-wrap}
 .b.err{align-self:flex-start;max-width:80%;padding:8px 12px;border-radius:12px;color:var(--alert-text-danger,#b91c1c);
   background:color-mix(in srgb,var(--destructive) 10%,transparent)}
 .b p{margin:0 0 10px}.b p:last-child{margin-bottom:0}
@@ -93,12 +92,13 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
 .chips button{border:1px solid var(--border);background:var(--bg);border-radius:var(--r);padding:8px 12px;
   text-align:left;font-size:13px;font-weight:500;line-height:1.4;box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:background-color .15s}
 .chips button:hover{background:var(--muted)}
+/* what the voice model looked at, under the spoken question */
+.alat{display:flex;flex-wrap:wrap;gap:6px;margin-top:-12px}
+.alat span{font-size:12px;font-weight:500;color:var(--muted-fg);background:var(--muted);border-radius:999px;padding:2px 10px}
+.note{align-self:center;text-align:center;color:var(--muted-fg);font-size:12.5px}
+.note button{font-weight:600;font-size:12.5px;color:var(--fg);background:none;border:0;padding:2px 6px;text-decoration:underline}
 .prog{padding:0 16px 8px;font-size:13px;color:var(--muted-fg)}
 .prog:empty{display:none}
-.prog:not(:empty){background:linear-gradient(90deg,var(--muted-fg) 35%,var(--fg) 50%,var(--muted-fg) 65%) 0 0/250% 100%;
-  -webkit-background-clip:text;background-clip:text;color:transparent;animation:kilau 2s linear infinite}
-@keyframes kilau{from{background-position:100% 0}to{background-position:0 0}}
-@media (prefers-reduced-motion:reduce){.prog:not(:empty){animation:none;background:none;color:var(--muted-fg)}}
 .langkah{display:flex;flex-direction:column;gap:4px;padding:0 16px 8px;font-size:13px;color:var(--muted-fg)}
 .langkah:empty{display:none}
 .langkah .ok::before{content:"✓";display:inline-block;width:16px;color:var(--fg)}
@@ -107,32 +107,57 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
 .langkah .kini .teks{background:linear-gradient(90deg,var(--muted-fg) 35%,var(--fg) 50%,var(--muted-fg) 65%) 0 0/250% 100%;
   -webkit-background-clip:text;background-clip:text;color:transparent;animation:kilau 2s linear infinite}
 .langkah .dtk{margin-left:6px;font-variant-numeric:tabular-nums}
+@keyframes kilau{from{background-position:100% 0}to{background-position:0 0}}
 @keyframes denyut{50%{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.langkah .kini::before,.langkah .kini .teks{animation:none;background:var(--fg)}
-  .langkah .kini .teks{background:none;color:var(--muted-fg)}}
-form{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;margin:0 12px 12px;padding:8px;
-  border:1px solid var(--border);border-radius:var(--border-radius-lg,10px);background:color-mix(in srgb,var(--muted) 30%,var(--bg));
+/* talking: the orb alone in the middle; with the first words it moves up and the captions get the room below */
+.suara{position:absolute;inset:0;display:grid;grid-template-rows:1fr 0fr;justify-items:center;padding:0 16px;
+  opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s .25s,grid-template-rows .6s ${EASE};--k:1}
+.bicara .suara{opacity:1;visibility:visible;transition:opacity .35s ease .1s,grid-template-rows .6s ${EASE}}
+.suara.cc{grid-template-rows:0fr 1fr;--k:.56}
+@container (max-height:520px){.suara{--k:.72}.suara.cc{--k:.42}}
+.panggung{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:14px 0 8px}
+/* the orb is orb-ui's, drawn at one size (a 340px box); --k scales the drawing, so a resize never rebuilds its shader */
+.orb{position:relative;width:calc(196px*var(--k));height:calc(196px*var(--k));transition:width .6s ${EASE},height .6s ${EASE}}
+.orb>div{position:absolute;left:50%;top:50%;width:340px;height:340px;translate:-50% -50%;scale:var(--k);
+  transition:scale .6s ${EASE};pointer-events:none}
+.orb.datar>div{width:187px;height:187px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--bg),var(--primary) 85%)}
+.keadaan{color:var(--muted-fg);font-size:13px;min-height:20px;text-align:center}
+.kata{justify-self:stretch;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:14px 2px 0;
+  font-size:clamp(16px,4.4cqw,20px);line-height:1.45;letter-spacing:-.01em;overflow-wrap:anywhere;
+  -webkit-mask-image:linear-gradient(#0000,#000 22px);mask-image:linear-gradient(#0000,#000 22px)}
+.kata::-webkit-scrollbar{display:none}
+.kata p{margin:0 0 14px}
+.kata .ku{color:var(--muted-fg);font-style:italic;font-size:.82em}
+.kata span{animation:pudar .9s ease-out both}  /* the newest words arrive pale */
+@keyframes pudar{from{opacity:.3}}
+/* the text box with its one round button: wave (talk) while empty, arrow (send) once typed, cross while talking */
+form{display:flex;align-items:flex-end;gap:6px;margin:0 12px 12px;padding:6px 6px 6px 12px;
+  border:1px solid var(--border);border-radius:22px;background:var(--bg);
   box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:border-color .15s,box-shadow .15s}
 form:focus-within{border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent)}
-textarea{flex:1 1 100%;resize:none;font:inherit;font-size:14px;color:inherit;background:transparent;border:0;padding:4px 6px;
-  min-height:44px;max-height:140px;outline:none;field-sizing:content}  /* ponytail: grows in Chrome/Edge; Safari/Firefox keep 44px and scroll */
+textarea{flex:1;resize:none;font:inherit;font-size:14px;color:inherit;background:transparent;border:0;padding:7px 0;
+  min-height:36px;max-height:140px;outline:none;field-sizing:content}  /* ponytail: grows in Chrome/Edge; Safari/Firefox scroll */
 textarea::placeholder{color:var(--muted-fg)}
-.mic.on{background:var(--destructive);color:#fff}
-.send{border-radius:999px;background:var(--primary);color:var(--primary-fg)}
-.send:hover{background:var(--primary);color:var(--primary-fg);opacity:.9}
+.go{flex:0 0 36px;width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;padding:0;
+  background:var(--primary);color:var(--primary-fg);transition:opacity .15s,transform .15s}
+.go:hover{opacity:.9}.go:active{transform:scale(.92)}
+.go svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;
+  animation:putar .3s cubic-bezier(.2,1.3,.4,1)}
+@keyframes putar{from{opacity:0;transform:scale(.5) rotate(-45deg)}}
+@media (pointer:coarse){textarea{font-size:16px}.go{flex-basis:40px;width:40px;height:40px}}
 [disabled]{opacity:.5;cursor:default;pointer-events:none}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;transition-delay:0s!important;animation:none!important}
+  .langkah .kini .teks{background:none;color:var(--muted-fg)}}
 @media (max-width:480px){.panel{position:fixed;left:12px;right:12px;bottom:108px;width:auto;height:calc(100vh - 134px);height:calc(100dvh - 134px)}.kb{display:none}}
 `;
 
 const ICON = {
-	mic: '<rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-	send: '<path d="M4 12l16-8-6 16-2-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
 	x: '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 	baru: '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-	suara: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-	senyap: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
+// the round button's three faces (the cow ERP's): wave = talk, arrow = send, cross = end the voice session
+const WAJAH = { wave: "M4 8.2v3.6M8 4.6v10.8M12 6.6v6.8M16 8.6v2.8", arrow: "M10 16V4.5M5 9l5-5 5 5", cross: "M5.5 5.5l9 9M14.5 5.5l-9 9" };
 const MARK = '<img src="/assets/bpt/images/perta-pas-mark.svg" alt="" aria-hidden="true">'; // the button's face (bpt/brand.py MARK)
 
 const CONTOH = [
@@ -143,9 +168,9 @@ const CONTOH = [
 
 const FORMAT_UNDUH = [["xlsx", "Excel"], ["pdf", "PDF"], ["pptx", "PowerPoint"]];
 
-// "download excel", "unduh pdf dan ppt", spoken or typed (Abel 2026-11-09). Alone it downloads the last report in the
-// chat, with no question to the server; inside a question ("buat laporan … terus download excel") the files come once
-// that report is made. Returns null, or {format: [...], saja: true when nothing but the command was said}.
+// "download excel", "unduh pdf dan ppt", typed (Abel 2026-11-09; spoken, Gemini calls unduh_laporan). Alone it downloads
+// the last report in the chat, with no question to the server; inside a question ("buat laporan … terus download excel")
+// the files come once that report is made. Returns null, or {format: [...], saja: true when nothing but the command}.
 const UNDUH_KATA = /\b(?:down\s?load\w*|donlot\w*|(?:di|meng)?unduh\w*)\b/gi;
 const UNDUH_FORMAT = [
 	["xlsx", /\b(?:excel|eksel|xlsx?|spreadsheet)(?:nya)?\b/gi],
@@ -154,7 +179,7 @@ const UNDUH_FORMAT = [
 ];
 // words that may sit around the command alone; any other word makes it a question for the server
 const UNDUH_SISA =
-	/\b(?:tolong|coba|dong|ya|yah|aja|saja|deh|sih|bro|bang|kak|pak|bu|mas|mbak|lagi|juga|sekarang|semua\w*|dan|sama|serta|terus|lalu|file\w*|berkas\w*|laporan\w*|report\w*|nya|tadi|itu|ini|yang|terakhir|dalam|dlm|sebagai|format|jadi|ke|versi|bentuk|please|pakai|pake|pakek|dengan|lewat|via|suara|suarakan|bacakan)\b/gi;
+	/\b(?:tolong|coba|dong|ya|yah|aja|saja|deh|sih|bro|bang|kak|pak|bu|mas|mbak|lagi|juga|sekarang|semua\w*|dan|sama|serta|terus|lalu|file\w*|berkas\w*|laporan\w*|report\w*|nya|tadi|itu|ini|yang|terakhir|dalam|dlm|sebagai|format|jadi|ke|versi|bentuk|please)\b/gi;
 function mintaUnduh(text) {
 	const ada = (re) => text.search(re) >= 0; // search ignores a /g regex's lastIndex
 	if (!ada(UNDUH_KATA)) return null;
@@ -166,31 +191,132 @@ function mintaUnduh(text) {
 	return { format, saja: !sisa };
 }
 
-// voice: a tap of the right Option key (right Alt elsewhere) on its own, labelled with the key's own symbol on a Mac
+// "jawab pakai suara", "bacakan": a typed question asking for a spoken answer goes into a voice session (Abel 2026-11-09)
+const MINTA_SUARA = /\b(?:pake|pakai|pakek|dengan|lewat|via)\s+suara\b|\bsuarakan\b|\bbacakan\b/i;
+
+// voice: a tap of the right Option key (right Alt elsewhere), labelled with the key's own symbol on a Mac
 const KEY = window.frappe?.utils?.is_mac?.() ? "ketuk ⌥ kanan" : "ketuk Alt kanan";
+
+// what each tool is doing, while the voice model waits for it (bpt.asisten._langkah's words)
+const LANGKAH = {
+	ringkasan_bpt: () => "Membaca ringkasan BPT…",
+	struktur_data: (a) => `Melihat struktur ${a.doctype || "data"}…`,
+	cari_data: (a) => `Mencari di ${a.doctype || "data"}…`,
+	buka_dokumen: (a) => `Membuka ${a.doctype || "dokumen"}…`,
+	buat_laporan: () => "Menyusun laporan…",
+	kendali_twin: () => "Menyiapkan BPT Live…",
+	buka_halaman: () => "Menyiapkan halaman…",
+	unduh_laporan: () => "Mengunduh laporan…",
+};
+
+// ---------- Gemini Live audio: 16-bit little-endian PCM both ways, base64 on the wire (ported from the cow ERP)
+const b64 = (pcm) => {
+	const u8 = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+	let s = "";
+	for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+	return btoa(s);
+};
+function pcmOf(data) {
+	const bytes = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
+	return new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+}
+// The microphone, in the audio thread: whatever rate the device runs at -> 16 kHz mono, 40 ms chunks.
+// ponytail: box-filter resampling (each output sample is the mean of the inputs it covers): fine for speech; use a
+// proper low-pass if recognition suffers on a noisy mic.
+const MIC = `registerProcessor("bpt-mic", class extends AudioWorkletProcessor {
+	constructor() { super(); this.out = new Int16Array(640); this.n = this.sum = this.cnt = this.pos = 0; }
+	process(inputs) {
+		const x = inputs[0][0];
+		if (!x) return true;
+		for (let i = 0; i < x.length; i++) {
+			this.sum += x[i]; this.cnt++; this.pos += 16000;
+			if (this.pos < sampleRate) continue;
+			this.pos -= sampleRate;
+			this.out[this.n++] = Math.max(-1, Math.min(1, this.sum / this.cnt)) * 32767;
+			this.sum = this.cnt = 0;
+			if (this.n === this.out.length) { this.port.postMessage(this.out.slice()); this.n = 0; }
+		}
+		return true;
+	}
+});`;
+let micUrl;
+const MIC_ERR = {
+	NotAllowedError:
+		"Izinkan mikrofon di browser untuk bicara. Di Mac, izinkan juga di Pengaturan Sistem → Privasi & Keamanan → Mikrofon.",
+	NotFoundError: "Mikrofon tidak ditemukan di perangkat ini.",
+	NotReadableError: "Mikrofon sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu coba lagi.",
+};
+const EARLY = 375; // microphone chunks (40 ms each) kept while the connection is being made: 15 s
+
+// The two vendored modules (bpt/public/vendor, from the cow ERP), fetched while the page is idle so a tap waits for
+// neither: the Gemini SDK (1.3 MB) and the orb (orb-ui's "cloud" theme with React, 190 kB). Imported by a variable URL,
+// so esbuild leaves them out of this bundle. A failed download is not kept: the next try asks again under a new URL.
+const VENDOR = "/assets/bpt/vendor/";
+const muat = (url) => import(url);
+let sdkP, orbP, sdkTry = 0;
+const sdk = () =>
+	(sdkP ||= muat(`${VENDOR}genai.mjs${sdkTry ? `?r=${sdkTry}` : ""}`).catch((e) => {
+		sdkP = null;
+		sdkTry++;
+		throw e;
+	}));
+const orbUi = () => (orbP ||= muat(`${VENDOR}orb-ui.mjs`));
 
 const HTML = `
 <div class="panel" role="dialog" aria-label="Asisten BPT">
   <header>
     <div class="t">Asisten BPT<small>hanya membaca data<span class="kb"> · ${KEY} untuk bicara</span></small></div>
-    <button class="ib" id="mute"></button>
     <button class="ib" id="baru" title="Percakapan baru" aria-label="Percakapan baru">${svg("baru")}</button>
     <button class="ib" id="tutup" title="Tutup" aria-label="Tutup">${svg("x")}</button>
   </header>
-  <div class="log" id="log" aria-live="polite"></div>
+  <div class="utama" id="utama">
+    <div class="log" id="log" role="log" aria-live="polite"></div>
+    <div class="suara" id="suara" inert>
+      <div class="panggung"><div class="orb" id="orb" aria-hidden="true"><div></div></div>
+        <div class="keadaan" id="keadaan" role="status"></div></div>
+      <div class="kata" id="kata" role="log" aria-live="polite"></div>
+    </div>
+  </div>
   <div class="langkah" id="langkah" aria-live="polite"></div>
   <div class="prog" id="prog"></div>
   <form id="form">
-    <textarea id="q" rows="2" maxlength="8000" placeholder="Tanya data BPT…"></textarea>
-    <button class="ib mic" id="mic" type="button" title="Bicara (${KEY})" aria-label="Bicara">${svg("mic")}</button>
-    <button class="ib send" id="kirim" type="submit" title="Kirim" aria-label="Kirim">${svg("send")}</button>
+    <textarea id="q" rows="1" maxlength="8000" placeholder="Tanya data BPT…" aria-label="Pertanyaan"></textarea>
+    <button class="go" id="go" type="submit"></button>
   </form>
 </div>
 <div class="lebar" id="lebar" role="dialog" aria-modal="true" aria-label="Laporan diperbesar" hidden>
   <div class="isi" tabindex="-1"><button class="ib" id="lebarTutup" type="button" title="Tutup" aria-label="Tutup">${svg("x")}</button><div class="b" id="lebarIsi"></div></div>
 </div>
-<div class="pill" id="pill" aria-live="polite"></div>
 <button class="fab" id="fab" title="Asisten BPT · ${KEY} untuk bicara" aria-label="Asisten BPT">${MARK}</button>`;
+
+// a POST to bpt, its message or an Error with a text for the user: never Frappe's dialog (no error dialog on a kept
+// screen, Jesse 2026-10-21). `keepalive`-free: nothing here outlives the page.
+async function panggil(method, args) {
+	let res;
+	try {
+		res = await fetch(`/api/method/${method}`, {
+			method: "POST",
+			headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json", Accept: "application/json" },
+			body: JSON.stringify(args),
+		});
+	} catch (e) {
+		throw new Error("Server tidak bisa dihubungi. Periksa sambungan, lalu coba lagi.");
+	}
+	if (!res.ok) throw new Error(await pesanServer(res));
+	return (await res.json()).message;
+}
+
+async function pesanServer(res, bawaan = "Asisten sedang bermasalah. Coba lagi sebentar lagi.") {
+	try {
+		const j = await res.json();
+		if (j.session_expired || res.status === 403) return "Sesi berakhir atau akses ditolak; muat ulang halaman.";
+		const m = JSON.parse(JSON.parse(j._server_messages)[0]).message;
+		// Frappe messages can carry markup; DOMParser builds an inert document, so this only reads the text
+		return (m && new DOMParser().parseFromString(m, "text/html").body.textContent.trim()) || bawaan;
+	} catch (e) {
+		return bawaan;
+	}
+}
 
 function mount() {
 	const host = document.createElement("div");
@@ -213,33 +339,24 @@ function mount() {
 	root.innerHTML = `<style>${CSS}</style>${HTML}`;
 	const $ = (id) => root.getElementById(id);
 	const panel = root.querySelector(".panel");
-	const log = $("log"), prog = $("prog"), q = $("q"), mic = $("mic"), mute = $("mute"), kirim = $("kirim"), fab = $("fab"), pill = $("pill");
-
-	const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-	const bisaDengar = !!SR && window.isSecureContext;
-	if (!bisaDengar) mic.hidden = true;
+	const log = $("log"), prog = $("prog"), q = $("q"), go = $("go"), fab = $("fab");
+	const utama = $("utama"), lapisan = $("suara"), kata = $("kata"), keadaan = $("keadaan");
 
 	// terakhir: the last report's buttons; detached once the chat is cleared, so isConnected tells if it is still there
-	let history = [], busy = false, reqId = null, rec = null, muted = false, terakhir = null;
-	try {
-		muted = localStorage.getItem("bpt-asisten-senyap") === "1";
-	} catch (e) {}
+	let history = [], busy = false, reqId = null, terakhir = null;
+	let v = null; // the voice session while one runs
+	const wave = new Float32Array(256);
+	// the orb is there before the first tap (idle: it shows nothing); without it, a plain circle
+	let orb = null;
+	orbUi().then(
+		(m) => (orb = m.mountOrb(root.querySelector(".orb>div"), { theme: "cloud", size: 340 })),
+		() => $("orb").classList.add("datar")
+	);
+	setTimeout(() => sdk().catch(() => {}), 1500);
 
-	let audio = null, akhirBicara = null; // akhirBicara: ends bicara's promise when the voice stops for any reason
-	const diam = () => {
-		akhirBicara?.();
-		akhirBicara = null;
-		if (window.speechSynthesis) speechSynthesis.cancel();
-		if (audio) {
-			audio.pause();
-			URL.revokeObjectURL(audio.src);
-			audio = null;
-		}
-	};
 	const scroll = () => (log.scrollTop = log.scrollHeight);
-	const status = (t) => (pill.classList.remove("jawab"), (prog.textContent = pill.textContent = t));
-	// While an answer is on its way (Samuel via Abel 2026-11-09: people didn't know what it was doing): the steps so far,
-	// ticked, the current one pulsing with the seconds since the question. The clock runs even when realtime is down.
+	// While a typed answer is on its way (Samuel via Abel 2026-11-09: people didn't know what it was doing): the steps so
+	// far, ticked, the current one pulsing with the seconds since the question. The clock runs even when realtime is down.
 	const langkahEl = $("langkah");
 	let jalan = null;
 	const gambarLangkah = () => {
@@ -267,11 +384,8 @@ function mount() {
 	};
 	const langkah = (t) => {
 		if (!t) return;
-		pill.classList.remove("jawab");
-		pill.textContent = t; // the pill shows the current step when the chat is closed (a spoken question)
-		if (!jalan) {
-			jalan = { daftar: [t], mulai: Date.now(), jam: setInterval(gambarLangkah, 1000) };
-		} else if (jalan.daftar.at(-1) !== t) jalan.daftar.push(t);
+		if (!jalan) jalan = { daftar: [t], mulai: Date.now(), jam: setInterval(gambarLangkah, 1000) };
+		else if (jalan.daftar.at(-1) !== t) jalan.daftar.push(t);
 		gambarLangkah();
 	};
 	const langkahSelesai = () => {
@@ -279,22 +393,12 @@ function mount() {
 		jalan = null;
 		gambarLangkah();
 	};
-	const dengarTampil = (on) => {
-		mic.classList.toggle("on", on);
-		fab.classList.toggle("on", on);
-		fab.innerHTML = on ? svg("mic") : MARK;
-	};
-	const showMute = () => {
-		mute.innerHTML = svg(muted ? "senyap" : "suara");
-		mute.title = muted ? "Suara mati" : "Suara hidup";
-		mute.setAttribute("aria-label", mute.title);
-	};
 
-	function bubble(cls, text) {
+	function bubble(cls, text, sebelum) {
 		const d = document.createElement("div");
 		d.className = `msg ${cls}`;
 		d.textContent = text;
-		log.appendChild(d);
+		log.insertBefore(d, sebelum?.isConnected ? sebelum : null);
 		scroll();
 		return d;
 	}
@@ -304,21 +408,23 @@ function mount() {
 		const d = bubble("b", "");
 		const p = document.createElement("p");
 		p.className = "hint";
-		p.textContent = "Saya hanya membaca data BPT, produksi dan stok, sesuai izin Anda. Coba tanya:";
+		p.textContent = "Saya hanya membaca data BPT, produksi dan stok, sesuai izin Anda. Ketik, atau tekan tombol gelombang untuk bicara. Coba tanya:";
 		const chips = document.createElement("div");
 		chips.className = "chips";
 		for (const c of CONTOH) {
 			const b = document.createElement("button");
 			b.type = "button";
 			b.textContent = c;
-			b.onclick = () => kirimTanya(c, false);
+			b.onclick = () => kirimTanya(c);
 			chips.appendChild(b);
 		}
 		d.append(p, chips);
 	}
 
-	function jawaban(r) {
-		const d = bubble("b", "");
+	// An answer: Claude's (r.markdown, r.html sanitized on the server by nh3) or a report the voice model made (r.html is
+	// the server-built preview). `r` stays mutable: a spoken report gets its summary when the turn ends (commit).
+	function jawaban(r, sebelum) {
+		const d = bubble("b", "", sebelum);
 		d.innerHTML = r.html; // sanitized on the server (nh3 allow-list: no links, images or styles beyond text-align)
 		// a report's sections (laporan.pratinjau): the chart, or else the table, opens the section large
 		for (const s of d.querySelectorAll("section")) {
@@ -341,7 +447,7 @@ function mount() {
 		const salin = document.createElement("button");
 		salin.type = "button";
 		salin.textContent = "Salin";
-		salin.onclick = () => frappe.utils.copy_to_clipboard(r.markdown); // also works on a plain-http Desk
+		salin.onclick = () => frappe.utils.copy_to_clipboard(r.markdown || d.textContent); // also works on a plain-http Desk
 		acts.appendChild(salin);
 		if (r.laporan) {
 			for (const [format, label] of FORMAT_UNDUH) {
@@ -358,7 +464,8 @@ function mount() {
 		scroll();
 		// a long answer is read from its question down, not from its end (short ones stay at the bottom)
 		const tanya = d.previousElementSibling;
-		if (tanya) log.scrollTop += tanya.getBoundingClientRect().top - log.getBoundingClientRect().top - 16;
+		if (tanya && !v) log.scrollTop += tanya.getBoundingClientRect().top - log.getBoundingClientRect().top - 16;
+		return d;
 	}
 
 	// The file is built on the server from the same read-only queries and comes back as a download; nothing is saved.
@@ -372,7 +479,7 @@ function mount() {
 				headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json", Accept: "application/json" },
 				body: JSON.stringify({ laporan, format }), // the server sends the spec as a string; it goes back untouched
 			});
-			if (!res.ok) throw new Error(await pesanServer(res));
+			if (!res.ok) throw new Error(await pesanServer(res, "Gagal mengunduh."));
 			const nama = (res.headers.get("Content-Disposition") || "").match(/filename="?([^";]+)/)?.[1] || `laporan.${format}`;
 			const a = document.createElement("a");
 			a.href = URL.createObjectURL(await res.blob());
@@ -397,10 +504,8 @@ function mount() {
 		}
 		let twin = null;
 		for (let i = 0; i < 75 && !(twin = window.bpt?.live?.twin); i++) await new Promise((ok) => setTimeout(ok, 200));
-		// the chat may be closed (a spoken move): it opens so the failure is seen
-		const gagal = (t) => (bubble("b err", t), buka());
-		if (!twin) return gagal("BPT Live belum siap; coba lagi sebentar.");
-		if (!twin.perintah) return gagal("BPT Live perlu dimuat ulang: tekan Cmd+Shift+R, lalu coba lagi.");
+		if (!twin) return bubble("b err", "BPT Live belum siap; coba lagi sebentar.");
+		if (!twin.perintah) return bubble("b err", "BPT Live perlu dimuat ulang: tekan Cmd+Shift+R, lalu coba lagi.");
 		gerak.forEach((g, i) => setTimeout(() => twin.perintah(g), i * 1300));
 	}
 
@@ -413,275 +518,353 @@ function mount() {
 		frappe.set_route(...b.route);
 	}
 
-	async function pesanServer(res) {
-		try {
-			const j = await res.json();
-			if (j.session_expired || res.status === 403) return "Sesi berakhir atau akses ditolak; muat ulang halaman.";
-			const m = JSON.parse(JSON.parse(j._server_messages)[0]).message;
-			// Frappe messages can carry markup; DOMParser builds an inert document, so this only reads the text
-			return (m && new DOMParser().parseFromString(m, "text/html").body.textContent.trim()) || "Gagal mengunduh.";
-		} catch (e) {
-			return "Gagal mengunduh.";
-		}
-	}
-
-	function suaraBrowser(text, selesai) {
-		if (!window.speechSynthesis) return selesai();
-		const u = new SpeechSynthesisUtterance(text);
-		u.lang = "id-ID";
-		u.onend = u.onerror = selesai;
-		speechSynthesis.speak(u);
-	}
-
-	// The voice of an answer's token (the server has an ElevenLabs key: bpt.suara.ucap, Abel 2026-11-08), streamed: an
-	// Audio ready once CADANGAN seconds are buffered (Abel 2026-11-09; a shorter answer once whole) while the rest keeps
-	// loading, or null (no token, a refused or failed call, nothing within SIAP_MAKS). ElevenLabs makes audio ~3x faster
-	// than it plays, so a started voice doesn't stall. Without MediaSource for MP3: the whole file, as before.
-	const CADANGAN = 10;
-	const SIAP_MAKS = 20000;
-	async function siapkanSuara(token) {
-		if (!token || muted) return null;
-		const res = await fetch("/api/method/bpt.suara.ucap", {
-			method: "POST",
-			headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json" },
-			body: JSON.stringify({ token }),
-		}).catch(() => null);
-		if (!res?.ok || !(res.headers.get("Content-Type") || "").startsWith("audio/")) return null;
-		const habis = (x) => new Promise((ok) => setTimeout(() => ok(x), SIAP_MAKS));
-		if (!res.body || !window.MediaSource?.isTypeSupported?.("audio/mpeg")) {
-			const utuh = res.blob().then((b) => new Audio(URL.createObjectURL(b)));
-			return Promise.race([utuh, habis(null)]).catch(() => null);
-		}
-		const ms = new MediaSource();
-		const a = new Audio();
-		a.src = URL.createObjectURL(ms);
-		const terisi = () => (a.buffered?.length ? a.buffered.end(a.buffered.length - 1) : 0);
-		return new Promise((siap) => {
-			const jaga = setTimeout(() => siap(terisi() > 0 ? a : null), SIAP_MAKS); // a stalled stream: what came
-			const beres = () => (clearTimeout(jaga), siap(terisi() > 0 ? a : null));
-			ms.addEventListener(
-				"sourceopen",
-				async () => {
-					try {
-						const sb = ms.addSourceBuffer("audio/mpeg");
-						const baca = res.body.getReader();
-						for (;;) {
-							const { done, value } = await baca.read();
-							if (done) break;
-							sb.appendBuffer(value);
-							await new Promise((ok) => sb.addEventListener("updateend", ok, { once: true }));
-							if (terisi() >= CADANGAN) beres();
-						}
-						ms.endOfStream();
-					} catch (e) {
-						try {
-							ms.endOfStream(); // broken midway (or cut off by diam): what came still plays to its end
-						} catch (e2) {}
-					}
-					beres();
-				},
-				{ once: true }
-			);
-		});
-	}
-
-	// Resolves when the voice has finished, was cut off (mute, close, a new question) or never started: a download
-	// asked by voice starts then (Abel 2026-11-09). BICARA_MAKS: a voice that never reports its end.
-	// `eleven` (the site speaks with ElevenLabs) but no audio: a failed call or the hourly cap, so no voice at all, never
-	// the browser's (female) one (Abel 2026-11-09); a site without the key: the browser's voice, as before.
-	const BICARA_MAKS = 90000;
-	function bicara(text, a, eleven) {
-		if (muted || !text) {
-			if (a) URL.revokeObjectURL(a.src); // muted while the audio loaded: nothing plays
-			return Promise.resolve();
-		}
-		diam();
-		return new Promise((selesai) => {
-			const jaga = setTimeout(selesai, BICARA_MAKS);
-			akhirBicara = () => (clearTimeout(jaga), selesai());
-			const habis = () => akhirBicara?.();
-			if (!a) return eleven ? habis() : suaraBrowser(text, habis);
-			a.onended = () => audio === a && diam();
-			audio = a;
-			a.play().catch(() => audio === a && diam()); // autoplay refused: silent, like a failed call
-		});
-	}
-
-	// the answer's bubble says the voice is missing, so a silent spoken answer isn't a mystery
-	function tanpaSuara(bubbleEl) {
-		const p = document.createElement("p");
-		p.className = "catatan";
-		p.textContent = "Suara tidak tersedia saat ini.";
-		bubbleEl?.appendChild(p);
-	}
-
 	const klikUnduh = (acts, format) => {
 		for (const f of format) acts.querySelector(`[data-format="${f}"]`)?.click();
 	};
 
-	// "jawab pakai suara", "bacakan": a typed question asking for a spoken answer (Abel 2026-11-09)
-	const MINTA_SUARA = /\b(?:pake|pakai|pakek|dengan|lewat|via)\s+suara\b|\bsuarakan\b|\bbacakan\b/i;
-
-	// The pill shows a short answer for a few seconds when the chat is closed (a spoken question)
-	function sekilas(t) {
-		if (!t) return;
-		pill.textContent = t;
-		pill.classList.add("jawab");
-		setTimeout(() => pill.textContent === t && status(""), 6000);
-	}
-
-	// "download excel" alone: the last report's own buttons, so the file is the one on screen. Spoken: the voice says
-	// "Mengunduh laporan sebagai …" first (bpt.suara.ucapan_unduh: fixed text, ElevenLabs), then the download starts.
-	async function unduhTerakhir(format, suara) {
-		const tutupan = !panel.classList.contains("open");
+	// "download excel" alone, typed or by the voice model's unduh_laporan: the last report's own buttons, so the file is
+	// the one on screen. Returns whether there was one.
+	function unduhTerakhir(format) {
 		if (!terakhir?.isConnected) {
-			const t = "Belum ada laporan di chat ini. Minta dulu, misalnya: buat laporan retest minggu ini.";
-			bubble("b", t);
-			if (suara) buka();
-			return;
+			bubble("b", "Belum ada laporan di chat ini. Minta dulu, misalnya: buat laporan retest minggu ini.");
+			return false;
 		}
-		const acts = terakhir;
 		const nama = format.map((f) => FORMAT_UNDUH.find(([k]) => k === f)[1]);
-		// the same words as the voice (suara.teks_unduh)
 		const daftar = `${nama.length > 1 ? nama.slice(0, -1).join(", ") + " dan " : ""}${nama.at(-1)}`;
-		const t = `Mengunduh laporan sebagai ${daftar}. Rinciannya ada di layar dan di file ${daftar} yang diunduh.`;
-		bubble("b", t);
-		if (suara && tutupan) sekilas(t);
-		if (suara && !muted) {
-			// fetch, not frappe.xcall: a refusal must stay silent, never a dialog
-			const token = await fetch("/api/method/bpt.suara.ucapan_unduh", {
-				method: "POST",
-				headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, "Content-Type": "application/json", Accept: "application/json" },
-				body: JSON.stringify({ format: format.join(",") }),
-			})
-				.then((res) => (res.ok ? res.json() : {}))
-				.then((j) => j.message ?? null) // "": the site has ElevenLabs but no voice now
-				.catch(() => "");
-			const pemutar = await siapkanSuara(token);
-			if (typeof token === "string" && !pemutar) tanpaSuara(log.lastElementChild);
-			await bicara(t, pemutar, typeof token === "string");
-		}
-		klikUnduh(acts, format);
+		if (!v) bubble("b", `Mengunduh laporan sebagai ${daftar}. Rinciannya ada di layar dan di file ${daftar} yang diunduh.`);
+		klikUnduh(terakhir, format);
+		return true;
 	}
 
-	async function kirimTanya(text, suara) {
+	// ----- typed questions: Claude. While a voice session runs, the text goes into it and the answer comes back spoken.
+	async function kirimTanya(text) {
 		text = (text || "").trim();
 		if (!text || busy) return;
-		suara = suara || MINTA_SUARA.test(text);
-		if (rec) {
-			q.value = ""; // sent by hand (Enter, a chip) while listening: stop, and send nothing more
-			rec.abort();
+		if (v) {
+			if (!v.session) return v.antre.push(text); // still connecting: sent as soon as it opens
+			commit(v); // what follows is a new turn
+			v.live.user = { text, el: bubble("u", text), line: said(v, "user", text) };
+			v.session.sendRealtimeInput({ text });
+			return;
 		}
-		diam();
+		if (MINTA_SUARA.test(text)) {
+			startVoice([text]);
+			return;
+		}
 		bubble("u", text);
 		const minta = mintaUnduh(text);
-		if (minta?.saja) return unduhTerakhir(minta.format, suara); // not in history: it is no question for the model
+		if (minta?.saja) return unduhTerakhir(minta.format); // not in history: it is no question for the model
 		history.push({ role: "user", content: text });
 		let h = history.slice(-12);
 		if (h[0].role !== "user") h = h.slice(1);
 		busy = true;
-		kirim.disabled = mic.disabled = true;
+		dress();
 		reqId = Math.random().toString(36).slice(2);
-		status("");
+		prog.textContent = "";
 		langkah("Memahami pertanyaan…");
-		let pendek = "";
 		try {
 			// the BPT open in BPT Live: a station move without a BPT runs there, so its names and count come from there
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-			// bicara: only a spoken question is answered aloud, so only then the server summarizes and asks for a voice token
-			const args = { messages: JSON.stringify(h), request_id: reqId, terbuka, bicara: suara ? 1 : 0 };
-			if (minta) args.unduh = minta.format.join(","); // a spoken report then ends with "Mengunduh laporan sebagai …"
-			const r = await frappe.xcall("bpt.asisten.tanya", args, "POST");
-			// a spoken question, maybe asked with the chat closed: it opens only for something to read (an error, a report,
-			// a table or chart). A move, a screen or a plain answer is spoken, and the pill shows it for a few seconds.
-			if (suara && (r.error || r.laporan || /<table|<svg/.test(r.html || ""))) buka();
-			else if (suara && !panel.classList.contains("open")) pendek = r.ucapan || "";
+			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka }, "POST");
 			if (r.error) throw new Error(r.error);
-			// the text and the voice come together (Abel 2026-11-09: the voice started ~5 s after the text, it felt broken)
-			let pemutar = null;
-			if (suara && r.suara && !muted) {
-				langkah("Menyiapkan suara…");
-				pemutar = await siapkanSuara(r.suara);
-			}
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
-			// r.suara: a token, or "" when the site has ElevenLabs but no voice now (the hourly cap); absent without a key
-			const eleven = typeof r.suara === "string";
-			if (suara && eleven && !muted && !pemutar) tanpaSuara(log.lastElementChild);
-			// "… terus download pdf": the file starts once the voice has said so and finished (at once when typed)
-			const selesai = suara ? bicara(r.ucapan, pemutar, eleven) : Promise.resolve();
-			if (minta && r.laporan) {
-				const acts = terakhir;
-				selesai.then(() => klikUnduh(acts, minta.format));
-			}
+			if (minta && r.laporan) klikUnduh(terakhir, minta.format); // "… terus download pdf": once the report is shown
 			if (r.twin?.length) kendaliTwin(r.twin);
 			if (r.buka?.route) bukaHalaman(r.buka);
 		} catch (e) {
 			history.pop(); // keep the history valid: it must end with an answered question
-			if (suara) buka();
 			bubble("b err", e instanceof Error ? e.message : "Gagal menghubungi server.");
 		} finally {
 			langkahSelesai();
 			busy = false;
 			reqId = null;
-			kirim.disabled = mic.disabled = false;
-			status("");
-			sekilas(pendek);
+			dress();
 		}
 	}
 
-	// Listens until the speaker pauses for HENING ms (or taps the key again), then sends what was heard. Continuous, so the
-	// browser doesn't end it at the first short pause; nothing heard for SEPI ms ends it unsent.
-	const HENING = 2000, SEPI = 8000;
-	let jeda = null;
-	function dengar() {
-		if (rec) return rec.stop();
-		if (!bisaDengar || busy) return q.focus();
-		diam();
-		rec = new SR();
-		rec.lang = "id-ID";
-		rec.interimResults = true;
-		rec.continuous = true;
-		const r0 = rec;
-		let terdengar = false; // only words heard are sent: a typed draft in the box stays there
-		const tunggu = (ms) => (clearTimeout(jeda), (jeda = setTimeout(() => rec === r0 && r0.stop(), ms)));
-		rec.onresult = (e) => {
-			q.value = pill.textContent = Array.from(e.results, (x) => x[0].transcript).join("");
-			terdengar = true;
-			tunggu(HENING);
-		};
-		const selesai = () => {
-			clearTimeout(jeda);
-			rec = null;
-			dengarTampil(false);
-			pill.textContent = "";
-		};
-		rec.onerror = (e) => {
-			if (e.error === "no-speech" || e.error === "aborted") return; // nothing heard, or closed: onend resets
-			selesai(); // Safari sends no "end" after a permission or service error
-			buka(); // the message shows in the chat, also when listening started with it closed
-			prog.textContent =
-				e.error === "not-allowed"
-					? "Izinkan mikrofon di browser untuk bicara. Di Mac, izinkan juga di Pengaturan Sistem → Privasi & Keamanan → Mikrofon."
-					: e.error === "service-not-allowed" // Safari: Siri and Dictation are off, or speech recognition is denied
-						? "Pengenalan suara tidak tersedia. Di Safari (Mac), nyalakan Siri atau Dikte di Pengaturan Sistem, atau pakai Chrome."
-						: "Suara tidak terbaca, coba lagi.";
-		};
-		rec.onend = () => {
-			if (rec !== r0) return; // Chrome ends after an error too: onerror already reset, and its hint stays
-			selesai();
-			if (prog.textContent === "Mendengarkan…") prog.textContent = "";
-			const t = q.value.trim();
-			// sent as heard, final or not: Safari may never mark a result final
-			if (terdengar && t && !busy) {
-				q.value = "";
-				kirimTanya(t, true);
-			} else if (t) buka();
-		};
-		dengarTampil(true);
-		status("Mendengarkan…");
-		rec.onstart = () => tunggu(SEPI); // from when it listens: a first-use mic prompt can take longer
-		rec.start();
+	// The round button: send what is typed; with nothing typed, start talking or stop talking.
+	const dress = () => {
+		const [label, wajah] = q.value.trim() ? ["Kirim", "arrow"] : v ? ["Akhiri percakapan suara", "cross"] : [`Bicara (${KEY})`, "wave"];
+		go.disabled = busy && !v;
+		if (go.title === label) return;
+		go.title = label;
+		go.setAttribute("aria-label", label);
+		go.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${WAJAH[wajah]}"/></svg>`;
+	};
+
+	// ----- voice: Gemini Live from this browser, ported from the cow ERP's asisten.js (written from Google's Live API
+	// docs as read on 2026-12-03, run against a real token that day):
+	//   the token is used "as if it were an API key", Live API only, v1beta; the server locked the whole setup into it, so
+	//   the model and config passed below change nothing (Google's own sample passes them too);
+	//   sendRealtimeInput({audio | text}) with 16 kHz PCM in; serverContent.modelTurn.parts[].inlineData (24 kHz PCM) and
+	//   the transcriptions out; every tool is BLOCKING (the model waits for the record, then speaks), answered with
+	//   sendToolResponse; serverContent.interrupted drops the queued audio; goAway comes before the ~10-minute limit.
+	// ponytail: no session resumption, so one voice conversation ends at about ten minutes and "Mulai lagi" starts a fresh
+	// one. Add sessionResumption to the token and reconnect on goAway when conversations run longer.
+	async function startVoice(antre = []) {
+		if (v || busy) return;
+		buka();
+		if (!isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
+			return bubble("b err", "Mikrofon hanya bisa dipakai lewat HTTPS dengan browser yang mendukungnya (Chrome, Edge, Safari). Pertanyaan tetap bisa diketik.");
+		}
+		// the audio context is made inside the tap, or the browser starts it suspended
+		const me = (v = {
+			ctx: new AudioContext(), playing: new Set(), playAt: 0, live: {}, cancelled: new Set(),
+			pending: 0, mic: 0, lm: 0, lo: 0, early: [], antre: [...antre], laporan: [], t0: performance.now(),
+		});
+		me.ctx.resume?.().catch(() => {});
+		kata.textContent = "";
+		lapisan.classList.remove("cc");
+		stage(true);
+		frame();
+		try {
+			// Everything at once: the token (the server asks Google for it), the microphone, the SDK and the microphone's
+			// worklet. The user is heard from the moment the microphone is on: what is said while the connection is still
+			// being made is kept (up to 15 s) and sent first.
+			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
+			const token = panggil("bpt.suara.sesi", { terbuka }).then((s) => {
+				if (s?.error || !s?.token) throw new Error(s?.error || "Asisten suara belum bisa tersambung.");
+				return s;
+			});
+			const mic = navigator.mediaDevices
+				.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })
+				.then((stream) => {
+					me.stream = stream;
+					if (v !== me) release(me); // ended while the browser was still asking
+					return stream;
+				});
+			micUrl ||= URL.createObjectURL(new Blob([MIC], { type: "text/javascript" }));
+			const mods = Promise.all([sdk(), me.ctx.audioWorklet.addModule(micUrl)]);
+			const ears = Promise.all([mic, mods]).then(([stream]) => {
+				if (v !== me) return;
+				const ear = new AudioWorkletNode(me.ctx, "bpt-mic", { numberOfOutputs: 0 });
+				me.ctx.createMediaStreamSource(stream).connect(ear);
+				ear.port.onmessage = ({ data }) => {
+					let sum = 0;
+					for (const x of data) sum += x * x;
+					me.mic = Math.sqrt(sum / data.length) / 32768;
+					const audio = { data: b64(data), mimeType: "audio/pcm;rate=16000" };
+					if (me.session) me.session.sendRealtimeInput({ audio });
+					else if (me.early.length < EARLY) me.early.push(audio);
+				};
+				me.out = me.ctx.createAnalyser();
+				me.out.fftSize = wave.length;
+				me.out.connect(me.ctx.destination);
+				me.hearing = true;
+			});
+			const [s, [{ GoogleGenAI }]] = await Promise.all([token, mods, ears]);
+			if (v !== me) return;
+			const ai = new GoogleGenAI({ apiKey: s.token, httpOptions: { apiVersion: "v1beta" } });
+			const session = await ai.live.connect({
+				model: s.model,
+				config: s.config,
+				callbacks: {
+					onmessage: (m) => v === me && heard(me, m),
+					onerror: () => {}, // a close always follows
+					onclose: () => {
+						if (v !== me || !me.session) return;
+						endVoice(me.leaving ? "Sesi suara sudah mencapai batas waktunya." : "Sambungan suara terputus.", true);
+					},
+				},
+			});
+			if (v !== me) return session.close();
+			for (const audio of me.early) session.sendRealtimeInput({ audio });
+			me.early = [];
+			me.session = session;
+			for (const t of me.antre.splice(0)) kirimTanya(t);
+		} catch (e) {
+			if (v !== me) return;
+			console.warn("asisten: voice", e?.name, e?.message); // the SDK's messages do not carry the token
+			endVoice();
+			bubble("b err", MIC_ERR[e?.name] || e?.message || "Asisten suara belum bisa tersambung. Coba lagi sebentar lagi.");
+		}
+	}
+
+	function heard(me, m) {
+		// one message from Gemini Live
+		const sc = m.serverContent;
+		if (m.goAway) me.leaving = true;
+		for (const id of m.toolCallCancellation?.ids || []) me.cancelled.add(id);
+		for (const fc of m.toolCall?.functionCalls || []) runTool(me, fc);
+		if (!sc) return;
+		if (sc.interrupted) {
+			// the user spoke over the answer: stop it now
+			for (const src of me.playing) {
+				src.onended = null;
+				src.stop();
+			}
+			me.playing.clear();
+			me.playAt = 0;
+		}
+		for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) play(me, p.inlineData);
+		if (sc.inputTranscription?.text) caption(me, "user", sc.inputTranscription.text);
+		if (sc.outputTranscription?.text) caption(me, "model", sc.outputTranscription.text);
+		if (sc.turnComplete || sc.interrupted) commit(me);
+	}
+	function play(me, { data, mimeType }) {
+		// gapless: each chunk starts where the one before ends
+		const pcm = pcmOf(data);
+		if (!pcm.length) return;
+		const buf = me.ctx.createBuffer(1, pcm.length, +/rate=(\d+)/.exec(mimeType || "")?.[1] || 24000);
+		const ch = buf.getChannelData(0);
+		for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+		const src = me.ctx.createBufferSource();
+		src.buffer = buf;
+		src.connect(me.out || me.ctx.destination);
+		me.playAt = Math.max(me.playAt, me.ctx.currentTime + 0.04);
+		src.start(me.playAt);
+		me.playAt += buf.duration;
+		me.playing.add(src);
+		src.onended = () => me.playing.delete(src);
+	}
+	// Captions: under the orb everything said in this session is written as it is spoken, the newest words pale; the
+	// same words fill the thread underneath, so the conversation is there when the talking stops.
+	// ponytail: the transcripts arrive on their own clock, so a question is placed above the answer that is forming;
+	// words of a second question that land before the first turn completes join the first.
+	function said(me, role, text, line) {
+		line ||= kata.insertBefore(Object.assign(document.createElement("p"), { className: role === "user" ? "ku" : "" }),
+			(role === "user" && me.live.model?.line) || null);
+		line.appendChild(Object.assign(document.createElement("span"), { textContent: text }));
+		lapisan.classList.add("cc");
+		kata.scrollTop = kata.scrollHeight;
+		return line;
+	}
+	function caption(me, role, text) {
+		// the question above the answer forming and above what the tools showed; the answer at the end
+		const above = role === "user" ? me.live.model?.el || me.live.alat : null;
+		const b = (me.live[role] ||= { text: "", el: bubble(role === "user" ? "u" : "b lisan", "", above) });
+		b.text += text;
+		b.el.textContent = b.text.trim();
+		b.line = said(me, role, text, b.line);
+	}
+	function commit(me) {
+		const u = me.live.user?.text.trim(), m = me.live.model?.text.trim();
+		// a typed follow-up to Claude sees what was said
+		if (u && m) history.push({ role: "user", content: u }, { role: "assistant", content: m });
+		// a report made in this turn gets the spoken answer as its summary (what tanya's reports get from Claude's text)
+		for (const r of me.laporan.splice(0)) {
+			try {
+				r.laporan = JSON.stringify({ ...JSON.parse(r.laporan), ringkasan: (m || "").slice(0, 6000) });
+				r.markdown = m || "";
+			} catch (e) {}
+		}
+		me.live = {};
+	}
+	// every tool but unduh_laporan runs on the server (read-only there, as this user); a chip shows what it looks at
+	async function runTool(me, fc) {
+		const args = fc.args || {};
+		const teks = (LANGKAH[fc.name] || (() => "Membaca data…"))(args);
+		if (!me.live.alat) {
+			me.live.alat = log.appendChild(Object.assign(document.createElement("div"), { className: "alat" }));
+		}
+		me.live.alat.appendChild(Object.assign(document.createElement("span"), { textContent: teks.replace(/…$/, "") }));
+		me.tool = teks;
+		me.pending++;
+		let response;
+		try {
+			if (fc.name === "unduh_laporan") {
+				const format = (Array.isArray(args.format) ? args.format : []).filter((f) => FORMAT_UNDUH.some(([k]) => k === f));
+				response = format.length && unduhTerakhir(format)
+					? { result: "Unduhan dimulai." }
+					: { error: format.length ? "Belum ada laporan di chat ini." : "Format harus xlsx, pdf atau pptx." };
+			} else {
+				const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
+				const r = await panggil("bpt.suara.alat", { name: fc.name, args, terbuka });
+				response = r.salah ? { error: r.hasil } : { result: r.hasil };
+				if (v === me && !me.cancelled.has(fc.id)) {
+					if (r.laporan) {
+						// a report is for reading: the thread comes back while the conversation goes on
+						me.laporan.push(Object.assign(r, { markdown: "" }));
+						jawaban(r, me.live.model?.el);
+						lihatLog(me);
+					}
+					if (r.twin?.length) kendaliTwin(r.twin);
+					if (r.buka?.route) bukaHalaman(r.buka);
+				}
+			}
+		} catch (e) {
+			response = { error: e.message || "Gagal." };
+		}
+		me.pending--;
+		if (v !== me || me.cancelled.has(fc.id) || !me.session) return;
+		me.session.sendToolResponse({ functionResponses: [{ id: fc.id, name: fc.name, response }] });
+	}
+	function release(me) {
+		// the microphone, the speaker and the socket; safe to call twice
+		me.stream?.getTracks().forEach((t) => t.stop());
+		if (me.ctx.state !== "closed") me.ctx.close();
+		me.session?.close();
+	}
+	function endVoice(why, again) {
+		const me = v;
+		if (!me) return;
+		v = null;
+		cancelAnimationFrame(me.raf);
+		commit(me);
+		release(me);
+		stage(false);
+		prog.textContent = "";
+		orb?.set({ state: "idle" });
+		scroll();
+		if (!why) return;
+		const n = bubble("note", why);
+		if (again) {
+			const b = n.appendChild(Object.assign(document.createElement("button"), { type: "button", textContent: "Mulai lagi" }));
+			b.onclick = () => (n.remove(), startVoice());
+		}
+	}
+
+	// a report arrived while talking: the thread instead of the orb, the session's state on the line under it
+	function lihatLog(me) {
+		me.lihat = true;
+		utama.classList.remove("bicara");
+		log.inert = false;
+		lapisan.inert = true;
+		scroll();
+	}
+	// the voice view: the thread out and the orb in, or back; CSS animates both ways
+	function stage(talk) {
+		utama.classList.toggle("bicara", talk);
+		fab.classList.toggle("on", talk);
+		log.inert = talk;
+		lapisan.inert = !talk;
+		dress();
+	}
+	// Each frame: the line under the orb, and the orb's signal (it comes up from a dot, draws in while the user speaks
+	// and swells with the assistant's voice).
+	function frame() {
+		const me = v;
+		if (!me) return;
+		me.raf = requestAnimationFrame(frame);
+		const talking = me.playing.size > 0;
+		// no spinner while Gemini connects: the microphone is already on and what is said is kept
+		const [txt, mode] = !me.hearing
+			? ["", "listening"]
+			: !me.session && me.early.length >= EARLY
+				? ["Menyambungkan…", "listening"]
+				: me.pending
+					? [me.tool, "thinking"]
+					: talking
+						? ["", "speaking"]
+						: ["Mendengarkan…", "listening"];
+		if (keadaan.textContent !== txt) keadaan.textContent = txt;
+		const baris = me.lihat ? `Sesi suara aktif · ${txt || "Berbicara…"}` : "";
+		if (prog.textContent !== baris) prog.textContent = baris;
+		let lo = 0;
+		if (talking && me.out) {
+			me.out.getFloatTimeDomainData(wave);
+			for (const x of wave) lo += x * x;
+			lo = Math.sqrt(lo / wave.length);
+		}
+		me.lo += (lo - me.lo) * 0.2;
+		me.lm += (me.mic - me.lm) * 0.2;
+		const input = Math.min(1, me.lm * 6), output = Math.min(1, me.lo * 5);
+		const sig = `${mode} ${input.toFixed(1)} ${output.toFixed(1)}`; // tell the orb only what changed
+		if (orb && sig !== me.sig) {
+			me.sig = sig;
+			orb.set({ state: mode, inputVolume: input, outputVolume: output });
+		}
 	}
 
 	function buka() {
@@ -732,49 +915,41 @@ function mount() {
 	function tutup() {
 		kecilkan();
 		panel.classList.remove("open");
-		diam();
-		if (rec) {
-			q.value = ""; // closing while listening cancels; onend must not reopen the chat with the words
-			rec.abort();
-		}
+		endVoice(); // a live microphone always has its panel in view: closing it ends the conversation
 	}
 
-	$("fab").onclick = () => (panel.classList.contains("open") ? tutup() : buka());
+	fab.onclick = () => (panel.classList.contains("open") ? tutup() : buka());
 	$("tutup").onclick = tutup;
 	$("baru").onclick = () => {
 		if (busy) return;
+		endVoice();
 		history = [];
-		diam();
 		kosong();
 		q.focus();
 	};
-	mute.onclick = () => {
-		muted = !muted;
-		if (muted) diam();
-		try {
-			localStorage.setItem("bpt-asisten-senyap", muted ? "1" : "0");
-		} catch (e) {}
-		showMute();
-	};
-	mic.onclick = dengar;
+	q.oninput = dress;
 	$("form").onsubmit = (e) => {
 		e.preventDefault();
-		if (busy) return; // keep the typed follow-up until the answer is in
 		const t = q.value;
+		if (!t.trim()) return v ? endVoice() : startVoice(); // ended by the user: nothing to say
+		if (busy && !v) return; // keep the typed follow-up until the answer is in
 		q.value = "";
-		kirimTanya(t, false);
+		dress();
+		kirimTanya(t);
 	};
 	q.onkeydown = (e) => {
 		if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
 			e.preventDefault();
-			$("form").requestSubmit();
+			if (q.value.trim()) $("form").requestSubmit(); // Enter on an empty box does nothing: only the button talks
 		}
 	};
 	frappe.realtime.on("bpt_asisten", (m) => m && m.id === reqId && langkah(m.langkah));
-	// Voice: tap the right Option/Alt key on its own to start listening, tap again to stop (it also stops by itself after
-	// a pause). Only a tap counts: another key or a click while it is down (⌥ shortcuts, ⌥+e accents), or holding it
-	// longer than a second, doesn't. Listens with the chat closed; it opens for an answer to read (see kirimTanya).
-	// Without speech input it opens to type. Capture phase on window, so it sees keys before Frappe's handlers.
+	// leaving the tab ends the conversation: a live microphone in a tab nobody watches
+	document.addEventListener("visibilitychange", () => document.hidden && endVoice("Sesi suara dihentikan karena halaman ditinggalkan.", true));
+	addEventListener("pagehide", () => endVoice());
+	// Voice: tap the right Option/Alt key on its own to open the panel talking, tap again to stop (Jesse 2026-12-07).
+	// Only a tap counts: another key or a click while it is down (⌥ shortcuts, ⌥+e accents), or holding it longer than a
+	// second, doesn't. Capture phase on window, so it sees keys before Frappe's handlers.
 	// ponytail: AltGr layouts (right Alt is AltGraph, or sends Ctrl too) don't get the tap; add another key if one is ever used
 	let ketuk = 0;
 	window.addEventListener(
@@ -795,18 +970,19 @@ function mount() {
 			ketuk = 0;
 			if (!tap) return;
 			e.preventDefault(); // Windows: a lone Alt tap would focus the browser's menu
-			if (!bisaDengar || busy) buka();
-			dengar();
+			if (v) endVoice();
+			else if (busy) buka();
+			else startVoice();
 		},
 		true
 	);
-	showMute();
+	dress();
 }
 
 $(document).on("app_ready", () => {
 	// the same users as bpt.asisten._penanya: Pertamina, or Paket Max beside a BPT role (an SPBE-only owner or operator on
 	// Max has no Asisten yet); what each reads is bpt/peran.py's scope
-	// the on-prem copy has no Asisten (bpt.asisten.aktif): its data must not reach the Anthropic API. Unknown flag = off
+	// the on-prem copy has no Asisten (bpt.asisten.aktif): its data must not reach Anthropic or Google. Unknown flag = off
 	if (!frappe.boot.bpt_asisten) return;
 	const punya = (r) => frappe.user.has_role(r);
 	const boleh = punya(["Pertamina", "Pertamina MOR"]) || (punya("Paket Max") && punya(["Pemilik BPT", "BPT User"]));

@@ -368,7 +368,7 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
      403 with `akses.TOLAK`. `akses.wajib(fitur)` is the same refusal first in the method itself: `cetak.pdf`, `_banyak` and `laporan`
      (`unduh`), `suara` (`suara`), `asisten._penanya` and `unduh` (`asisten`, `unduh`), `dasbor.data` (`dasbor`), `api.twin_snapshot`
      and `peta` (`bpt_live`). The Asisten's `laporan_boleh` offers a report in `LAPORAN_FITUR` only with one of its features on, and
-     `tanya` returns `suara: ""` with `suara` off.
+     `suara.sesi` and `suara.alat` refuse with `suara` off (`akses.wajib("suara")`; `bpt.suara.` needs `asisten` and `suara` in `METODE_FITUR`).
   2. List hooks: `hooks._AKSES` DocTypes carry `akses.kondisi` (`1=0` when every feature that reads the DocType is off) and
      `akses.boleh_doc` after their scope hook. `akses._FITUR_DT` is derived from `DOCTYPE_FITUR` and `JUGA`; keep `hooks._AKSES` in
      step (`_check` asserts it). `DASAR` DocTypes are never gated. Paket Max's own DocPerms (a KUNCI role, never projected) would

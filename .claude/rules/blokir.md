@@ -136,9 +136,9 @@ List) but out of reach, for everyone including Administrator. To make something 
     Status and Arsip Replikasi, and last section Sistem with the page `kunci-api` (Kunci API, `bpt/kunci_api.py`: our
     team replaces the API keys in `site_config.json` from Desk, write-only, the caller's own password again, 5 wrong
     passwords lock it for an hour, audit in `bpt.akun.log` without the value; cards grouped by `KUNCI`'s section
-    (Asisten BPT, Kamera penimbangan), the voice picked by name (Charlie, Bian or another id); Tes semua and a Tes per key (`kunci_api.tes`: one cheap call
-    per provider from the stored value, Anthropic's model list, OpenRouter's key info, ElevenLabs speaking "Tes." with
-    the stored voice, Telegram getMe; a fixed text per status, never the provider's body or an exception's text), run
+    (Asisten BPT, Kamera penimbangan); Tes semua and a Tes per key (`kunci_api.tes`: one cheap call
+    per provider from the stored value, Anthropic's model list, OpenRouter's key info, Gemini's model list,
+    Telegram getMe; a fixed text per status, never the provider's body or an exception's text), run
     again after every save; check `bpt.kunci_api._check`, which
     writes and removes a throwaway key in the real site_config.json). `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo and
     Company: tunggal; `bengkel` and Perangkat Lokasi: sumber, a PC registers on the cloud only, Abel 2026-11-19;

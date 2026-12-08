@@ -34,14 +34,6 @@ function lupakan() {
 	frappe.last_response = null;
 }
 
-// the voices `suara.py` knows by name (a voice id is no secret: shown by name, picked from a list)
-const SUARA = [
-	{ id: "", nama: "Charlie", ket: "bawaan, gratis" },
-	{ id: "1k39YpzqXZn52BgyLyGO", nama: "Bian", ket: "bahasa Indonesia, paket ElevenLabs berbayar" },
-];
-const LAIN = "ID lain";
-const namaSuara = (akhir) => SUARA.find((v) => v.id && v.id.slice(-4) === akhir)?.nama;
-
 const CSS = `
 .bpt-kunci{padding:var(--padding-md) 15px 24px}
 .bpt-kunci .kop{color:var(--text-muted);margin:0 0 var(--margin-lg)}
@@ -64,24 +56,8 @@ const CSS = `
 @media (max-width:640px){.bpt-kunci .kartu{flex-direction:column;align-items:stretch}.bpt-kunci .aksi{align-items:flex-start}}`;
 
 function ubah(page, k, hapus) {
-	const suara = k.nama === "elevenlabs_voice_id" && !hapus;
 	const fields = [];
-	if (suara) {
-		fields.push(
-			{
-				fieldname: "pilih",
-				label: "Suara",
-				fieldtype: "Select",
-				options: [...SUARA.map((v) => `${v.nama} (${v.ket})`), LAIN].join("\n"),
-				default: `${SUARA[0].nama} (${SUARA[0].ket})`,
-				reqd: 1,
-			},
-			{ fieldname: "id_lain", label: "ID suara", fieldtype: "Data", depends_on: `eval:doc.pilih=='${LAIN}'`,
-				description: "Dari elevenlabs.io > Voices > ikon salin ID." },
-		);
-	} else if (!hapus) {
-		fields.push({ fieldname: "pwd_kunci", label: k.label, fieldtype: "Password", reqd: 1, description: k.ket });
-	}
+	if (!hapus) fields.push({ fieldname: "pwd_kunci", label: k.label, fieldtype: "Password", reqd: 1, description: k.ket });
 	fields.push(
 		{ fieldname: "pwd_sandi", label: "Kata sandi akun Anda", fieldtype: "Password", reqd: 1,
 			description: "Untuk memastikan yang mengganti benar-benar Anda." },
@@ -93,23 +69,15 @@ function ubah(page, k, hapus) {
 		primary_action_label: hapus ? "Hapus" : "Simpan",
 		primary_action: (v) => {
 			salah("");
-			let isi = v.pwd_kunci || "";
-			let kosongkan = hapus;
-			if (suara) {
-				const p = SUARA.find((s) => v.pilih === `${s.nama} (${s.ket})`);
-				if (p) {
-					isi = p.id;
-					kosongkan = !p.id; // Charlie is the code's default: no id stored
-				} else isi = (v.id_lain || "").trim();
-				if (!kosongkan && !isi) return salah("Isi ID suara.");
-			}
+			const isi = v.pwd_kunci || "";
+			const kosongkan = hapus;
 			d.disable_primary_action();
 			panggil("simpan", { nama: k.nama, pwd_kunci: isi, pwd_sandi: v.pwd_sandi, hapus: kosongkan ? 1 : 0 }, "POST")
 				.then((daftar) => {
 					d.hide();
 					frappe.show_alert({ message: frappe.utils.escape_html(k.label) + (hapus ? " dihapus." : " tersimpan."), indicator: "green" }, 7);
 					tampil(page, daftar);
-					if (!kosongkan || k.nama === SUARA_ID) tesKunci(page, k.nama); // a new key (or voice) is tested at once
+					if (!kosongkan) tesKunci(page, k.nama); // a new key is tested at once
 					else delete HASIL[k.nama];
 				})
 				.catch((t) => salah(t))
@@ -143,8 +111,6 @@ function ubah(page, k, hapus) {
 
 // the last test result per key, kept across re-renders: {ok: true|false|null, pesan} or {proses: true}
 const HASIL = {};
-const SUARA_KUNCI = "elevenlabs_api_key";
-const SUARA_ID = "elevenlabs_voice_id";
 
 function tesKunci(page, nama) {
 	HASIL[nama] = { proses: true };
@@ -152,11 +118,7 @@ function tesKunci(page, nama) {
 	return panggil("tes", { nama }, "POST")
 		.then((h) => (HASIL[nama] = h || { ok: false, pesan: "Tes gagal dijalankan." }))
 		.catch((t) => (HASIL[nama] = { ok: false, pesan: t }))
-		.finally(() => {
-			// the voice and the ElevenLabs key are one call: the same result for both cards
-			if (nama === SUARA_KUNCI || nama === SUARA_ID) HASIL[nama === SUARA_KUNCI ? SUARA_ID : SUARA_KUNCI] = HASIL[nama];
-			tampil(page, page.daftar);
-		});
+		.finally(() => tampil(page, page.daftar));
 }
 
 async function tesSemua(page) {
@@ -165,7 +127,7 @@ async function tesSemua(page) {
 	page.btn_primary?.prop("disabled", true);
 	try {
 		for (const k of daftar) {
-			if (k.nama === SUARA_ID || !k.terisi) continue; // the voice rides on the key's test; an empty key: nothing
+			if (!k.terisi) continue; // an empty key: nothing to test
 			await tesKunci(page, k.nama);
 		}
 	} finally {
@@ -206,13 +168,7 @@ function tampil(page, daftar) {
 		const kartu = el("div", "kartu");
 		const isi = el("div", "isi");
 		const judul = el("div", "judul", k.label);
-		let status;
-		if (k.nama === "elevenlabs_voice_id") {
-			status = k.terisi ? namaSuara(k.akhir) || "ID …" + k.akhir : "Charlie (bawaan)";
-			judul.append(el("span", "indicator-pill " + (k.terisi ? "green" : "gray"), status));
-		} else {
-			judul.append(el("span", "indicator-pill " + (k.terisi ? "green" : "gray"), k.terisi ? "Terisi ••••" + k.akhir : "Belum diisi"));
-		}
+		judul.append(el("span", "indicator-pill " + (k.terisi ? "green" : "gray"), k.terisi ? "Terisi ••••" + k.akhir : "Belum diisi"));
 		isi.append(judul, el("div", "ket", k.ket));
 		const h = HASIL[k.nama];
 		if (h) {
@@ -221,19 +177,19 @@ function tampil(page, daftar) {
 		}
 		const aksi = el("div", "aksi");
 		const tombol = el("div", "tombol");
-		if (k.terisi || k.nama === SUARA_ID) {
+		if (k.terisi) {
 			const t = el("button", "btn btn-sm btn-default", "Tes");
 			t.disabled = !!h?.proses;
 			t.onclick = () => tesKunci(page, k.nama);
 			tombol.append(t);
 		}
 		const utama = el("button", "btn btn-sm " + (k.terisi ? "btn-default" : "btn-primary"),
-			k.nama === "elevenlabs_voice_id" ? "Pilih suara" : k.terisi ? "Ganti" : "Isi");
+			k.terisi ? "Ganti" : "Isi");
 		utama.onclick = () => ubah(page, k, false);
 		tombol.append(utama);
 		aksi.append(tombol);
 		if (k.terisi) {
-			const h = el("button", "hapus", k.nama === "elevenlabs_voice_id" ? "Kembali ke Charlie" : "Hapus");
+			const h = el("button", "hapus", "Hapus");
 			h.onclick = () => ubah(page, k, true);
 			aksi.append(h);
 		}

@@ -452,7 +452,7 @@ def saring(*args, **kwargs):
 METODE_FITUR = {
 	"bpt.asisten.tanya": "asisten",
 	"bpt.asisten.unduh": ("asisten", "unduh"),  # a download is a download, from the Asisten too (leak hunt RISK 3)
-	"bpt.suara.": "suara",
+	"bpt.suara.": ("asisten", "suara"),  # Gemini Live: the Asisten's voice (suara.sesi, suara.alat)
 	"bpt.api.twin_snapshot": "bpt_live",
 	"bpt.api.peta": "bpt_live",
 	"bpt.dasbor.data": "dasbor",

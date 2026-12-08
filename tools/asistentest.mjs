@@ -1,5 +1,6 @@
 // Test the bundled Asisten BPT panel outside Frappe: role gate, CSS isolation, key isolation, chat history,
-// progress, errors, voice in/out (faked), mute, BPT Live placement, phone width. No server or API call.
+// progress, errors, the Gemini Live voice session (SDK, orb and microphone faked), BPT Live placement, phone width.
+// No server or API call.
 // Tests the last `bench build --app bpt` (bpt/public/dist); screenshots land in out/.
 import {chromium} from 'playwright-core';
 import {mkdirSync, readdirSync, statSync} from 'fs';
@@ -7,26 +8,40 @@ import {mkdirSync, readdirSync, statSync} from 'fs';
 const APP = new URL('../bpt/public/', import.meta.url).pathname, OUT = new URL('out/', import.meta.url).pathname;
 const BUNDLE = readdirSync(APP + 'dist/js').filter(f => /^asisten\.bundle\.[^.]+\.js$/.test(f)).map(f => APP + 'dist/js/' + f)
   .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+// The vendored modules (bpt/public/vendor), faked: the Gemini SDK hands the test its callbacks and records what the panel
+// sends (window.LIVE); the orb records its states (window.ORB).
+const GENAI = `export class GoogleGenAI {
+  constructor(o) { (window.LIVE ||= {}).opsi = o; }
+  get live() { return {connect: async (a) => {
+    Object.assign(window.LIVE, {model: a.model, config: a.config, cb: a.callbacks, sent: [], tools: [], closed: 0});
+    return {sendRealtimeInput: (x) => LIVE.sent.push(x), sendToolResponse: (x) => LIVE.tools.push(...x.functionResponses), close: () => LIVE.closed++};
+  }}; }
+}`;
+const ORB = `export function mountOrb(el) { (window.ORB ||= []).push('mount'); return {set: (s) => ORB.push(s.state), destroy() {}}; }`;
 const serve = route => {
-  const f = new URL(route.request().url()).pathname.slice(1);
+  const url = new URL(route.request().url()), f = url.pathname.slice(1);
+  if (f === 'assets/bpt/vendor/genai.mjs') return route.fulfill({body: GENAI, contentType: 'text/javascript'});
+  if (f === 'assets/bpt/vendor/orb-ui.mjs') return route.fulfill({body: ORB, contentType: 'text/javascript'});
   return f === 'index.html' ? route.fulfill({path: new URL('asistentest.html', import.meta.url).pathname})
     : f === 'asisten.bundle.js' ? route.fulfill({path: BUNDLE}) : route.fulfill({status: 404});
 };
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 mkdirSync(OUT, {recursive: true});
-const browser = await chromium.launch({executablePath: exe, headless: true});
+// a fake microphone (Chromium's beep), granted without a prompt; audio may play without a gesture
+const browser = await chromium.launch({executablePath: exe, headless: true,
+  args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required']});
 const fails = [], check = (ok, what) => { if (!ok) fails.push(what); };
 
 async function open(query = '', viewport = {width: 1440, height: 860}, origin = 'https://asisten.test') {
-  const page = await browser.newPage({viewport});
+  const page = await browser.newPage({viewport, permissions: origin.startsWith('https') ? ['microphone'] : []});
   const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && errs.push(m.text()));
   await page.route(origin + '/**', serve);
   await page.goto(`${origin}/index.html${query}`);
   page.errs = errs;
   return page;
 }
-// wait until the n-th call was answered: the send button is enabled again
-const idle = (page, n = 1) => page.waitForFunction(n => LOG.calls.length >= n && !document.getElementById('bpt-asisten').shadowRoot.getElementById('kirim').disabled, n, {timeout: 5000});
+// wait until the n-th call was answered: the round button is enabled again
+const idle = (page, n = 1) => page.waitForFunction(n => LOG.calls.length >= n && !document.getElementById('bpt-asisten').shadowRoot.getElementById('go').disabled, n, {timeout: 5000});
 const S = (page, js) => page.evaluate(`(() => { const r = document.getElementById('bpt-asisten')?.shadowRoot; ${js} })()`);
 
 try {
@@ -41,20 +56,22 @@ try {
     await page.close();
   }
 
-  // chat flow on a secure origin without speech support: mic hidden
+  // chat flow
   page = await open();
   const host = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('bpt-asisten')); return [s.position, s.right, s.bottom, s.zIndex]; });
   check(host.join() === 'fixed,20px,32px,1030', 'host fixed bottom-right (32px up) z 1030: ' + host);
   check((await S(page, `return r.querySelector('.kb').textContent`)) === ' · ketuk Alt kanan untuk bicara', 'Windows/Linux shows the right Alt tap');
-  check(await S(page, `return getComputedStyle(r.getElementById('mic')).display === 'none'`), 'mic hidden without SpeechRecognition');
   await page.locator('#fab').click();
   check(await S(page, `return r.querySelector('.panel').classList.contains('open') && r.querySelectorAll('.chips button').length === 3`), 'panel opens with 3 examples');
   const iso = await S(page, `return [getComputedStyle(r.querySelector('.panel')).backgroundColor, getComputedStyle(r.querySelector('.fab')).color]`);
   check(!iso.some(c => c === 'rgb(255, 0, 0)'), 'Desk CSS does not reach the shadow root: ' + iso);
   check(await page.evaluate(() => getComputedStyle(document.getElementById('probe')).fontFamily === 'serif'), 'panel CSS does not leak into Desk');
 
+  // the one round button: a wave to talk while the box is empty, an arrow once something is typed
+  check((await S(page, `return r.getElementById('go').title + '|' + r.getElementById('go').querySelector('path').getAttribute('d').slice(0, 6)`)) === 'Bicara (ketuk Alt kanan)|M4 8.2', 'empty box: the wave, to talk');
   await page.locator('#q').click();
   await page.keyboard.type('T? <b>x</b>');
+  check((await S(page, `return r.getElementById('go').title`)) === 'Kirim', 'typed: the arrow, to send');
   check(!(await page.evaluate(() => LOG.keysAtWindow.length)), 'typed keys never reach window shortcuts: ' + (await page.evaluate(() => LOG.keysAtWindow)));
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => LOG.calls.length === 1);
@@ -66,7 +83,6 @@ try {
   const first = await S(page, `const m = r.querySelectorAll('.msg'); return {user: m[1].innerHTML, bot: m[2].querySelector('table') && m[2].querySelector('td[style]').style.textAlign, prog: r.getElementById('langkah').textContent + r.getElementById('prog').textContent}`);
   check(first.user === 'T? &lt;b&gt;x&lt;/b&gt;', 'user text escaped: ' + first.user);
   check(first.bot === 'right' && first.prog === '', 'answer table rendered, progress cleared');
-  check(!(await page.evaluate(() => LOG.spoken.length)), 'typed question is not spoken');
   await S(page, `r.querySelector('.acts button').click()`);
   await page.waitForTimeout(50);
   check((await page.evaluate(() => LOG.copied[0] || '')).startsWith('1.452 tabung'), 'Salin copies the markdown');
@@ -80,7 +96,7 @@ try {
   await page.keyboard.press('Enter');
   await idle(page, 3);
   const calls = await page.evaluate(() => LOG.calls);
-  check(calls.length === 3 && calls.every(c => c.method === 'bpt.asisten.tanya' && c.type === 'POST' && c.bicara === 0), 'three POST calls to bpt.asisten.tanya, typed: not spoken');
+  check(calls.length === 3 && calls.every(c => c.method === 'bpt.asisten.tanya' && c.type === 'POST' && c.args === 'messages,request_id,terbuka'), 'three POST calls to bpt.asisten.tanya with messages, request_id, terbuka only: ' + calls.map(c => c.args));
   check(calls[2].roles === 'user,assistant,user' && calls[2].last === 'dan kemarin?', 'failed turn dropped from history: ' + calls[2].roles);
   await page.screenshot({path: OUT + 'asisten_panel.jpg', type: 'jpeg', quality: 85});
 
@@ -139,7 +155,7 @@ try {
   await page.keyboard.press('Enter');
   for (let i = 0; i < 50 && posts.length < 4; i++) await page.waitForTimeout(100);  // posts is counted here, not in the page
   check((await page.evaluate(() => LOG.calls.length)) === 5 && posts.slice(2).map(p => p.format).join() === 'xlsx,pdf',
-    'a spoken/typed download command fetches the last report, no tanya call: ' + JSON.stringify(posts.slice(2)));
+    'a typed download command fetches the last report, no tanya call: ' + JSON.stringify(posts.slice(2)));
   check(await S(page, `return [...r.querySelectorAll('.msg.b:not(.err)')].at(-1).textContent === 'Mengunduh laporan sebagai Excel dan PDF. Rinciannya ada di layar dan di file Excel dan PDF yang diunduh.'`), 'the panel says what it downloads');
   // inside a question: the report is made, then its PDF comes by itself
   const [auto] = await Promise.all([
@@ -195,194 +211,166 @@ try {
   check(!page.errs.length, 'no console errors (navigation): ' + page.errs);
   await page.close();
 
-  // voice: a tap of right ⌥ listens with the chat closed (the button and a pill show it), what is heard is sent after a 2 s
-  // pause, an answer with a table opens the chat and it is spoken; mute silences it
-  page = await open('?voice=1&mac=1');
+  // ---------- voice: Gemini Live (Jesse 2026-12-07). The SDK is faked: the test plays Google's side through LIVE.cb.
+  const PCM = Buffer.alloc(9600).toString('base64');  // 0.2 s of 24 kHz silence, as serverContent's inlineData
+  const live = (page, n = 1) => page.waitForFunction(n => window.LIVE?.cb && LOG.sesi.length >= n, n, {timeout: 5000});
+  const dari = (page, m) => page.evaluate(m => LIVE.cb.onmessage(m), m);
+  const lihat = `const u = r.getElementById('utama'), go = r.getElementById('go'); return {open: r.querySelector('.panel').classList.contains('open'),
+    bicara: u.classList.contains('bicara'), fab: r.getElementById('fab').classList.contains('on'), go: go.title, prog: r.getElementById('prog').textContent,
+    keadaan: r.getElementById('keadaan').textContent, kata: r.getElementById('kata').textContent}`;
+
+  // the right ⌥ tap opens the panel already talking; only a lone tap counts
+  page = await open('?mac=1');
   check((await S(page, `return r.querySelector('.kb').textContent + '|' + r.getElementById('fab').title`)) === ' · ketuk ⌥ kanan untuk bicara|Asisten BPT · ketuk ⌥ kanan untuk bicara', 'a Mac shows the right ⌥ tap');
-  check(!(await S(page, `return getComputedStyle(r.getElementById('mic')).display === 'none'`)), 'mic shown with SpeechRecognition on a secure origin');
-  const closed = `const p = r.getElementById('pill'); return {open: r.querySelector('.panel').classList.contains('open'), on: r.getElementById('fab').classList.contains('on'), pill: getComputedStyle(p).display === 'none' ? '' : p.textContent}`;
-  // only a lone tap of the right ⌥ counts: not the left one, not a ⌥ combination (shortcuts, ⌥+e accents), not a long hold
+  check((await S(page, `return r.getElementById('fab').querySelector('img').getAttribute('src')`)) === '/assets/bpt/images/perta-pas-mark.svg', 'the corner button is the PERTA PAS mark');
   await page.keyboard.press('AltLeft');
   await page.keyboard.down('AltRight'); await page.keyboard.press('KeyE'); await page.keyboard.up('AltRight');
   await page.keyboard.down('AltRight'); await page.mouse.click(5, 5); await page.keyboard.up('AltRight');
   await page.keyboard.down('AltRight'); await page.waitForTimeout(1100); await page.keyboard.up('AltRight');
-  check((await page.evaluate(() => LOG.recStarted)) === 0, 'left ⌥, a ⌥ combination, ⌥ with a click and a long hold do not listen');
+  check(!(await page.evaluate(() => LOG.sesi.length)), 'left ⌥, a ⌥ combination, ⌥ with a click and a long hold start nothing');
   await page.keyboard.press('AltRight');
-  const v0 = await S(page, closed);
-  check(!v0.open && v0.on && v0.pill === 'Mendengarkan…', 'a tap of right ⌥ listens with the chat closed: ' + JSON.stringify(v0));
-  await page.waitForTimeout(1500);
-  const v1 = await S(page, closed);
-  check(!v1.open && v1.on && v1.pill === 'berapa tabung hari ini' && !(await page.evaluate(() => LOG.calls.length)), 'it keeps listening through a short pause, the pill shows the words: ' + JSON.stringify(v1));
-  await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.getElementById('pill').textContent === 'Mencari di Retest Tabung…', null, {timeout: 2000});
-  const v1b = await S(page, closed);
-  check(!v1b.open && !v1b.on && (await page.evaluate(() => LOG.recStopped)) === 1, 'after about 2 s of silence it stops and sends, chat still closed: ' + JSON.stringify(v1b));
-  await page.screenshot({path: OUT + 'asisten_voice.jpg', type: 'jpeg', quality: 85, clip: {x: 1040, y: 760, width: 400, height: 100}});
+  await live(page);
+  let st = await S(page, lihat);
+  check(st.open && st.bicara && st.fab && st.go === 'Akhiri percakapan suara', 'a tap of right ⌥ opens the panel talking, the button is the cross: ' + JSON.stringify(st));
+  const sesi = await page.evaluate(() => ({sesi: LOG.sesi, opsi: LIVE.opsi, model: LIVE.model, config: LIVE.config}));
+  check(sesi.sesi.length === 1 && sesi.sesi[0].csrf === 'tok-123' && 'terbuka' in sesi.sesi[0], 'the token comes from bpt.suara.sesi with the CSRF header: ' + JSON.stringify(sesi.sesi));
+  check(sesi.opsi.apiKey === 'auth_tokens/uji' && sesi.opsi.httpOptions.apiVersion === 'v1beta' && sesi.model === 'gemini-4-live' && sesi.config.responseModalities[0] === 'AUDIO',
+    'the SDK connects with the single-use token on v1beta: ' + JSON.stringify(sesi));
+  await page.waitForFunction(() => LIVE.sent.some(x => x.audio?.mimeType === 'audio/pcm;rate=16000' && x.audio.data.length > 1000), null, {timeout: 5000}).catch(() => {});
+  check(await page.evaluate(() => LIVE.sent.some(x => x.audio?.mimeType === 'audio/pcm;rate=16000')), 'the microphone streams 16 kHz PCM');
+  // what is heard is written under the orb and into the thread
+  await dari(page, {serverContent: {inputTranscription: {text: 'berapa afkir '}}});
+  await dari(page, {serverContent: {inputTranscription: {text: 'minggu ini?'}}});
+  st = await S(page, lihat);
+  check(st.kata === 'berapa afkir minggu ini?' && (await S(page, `return r.querySelector('.msg.u')?.textContent`)) === 'berapa afkir minggu ini?', 'the question is captioned and in the thread: ' + st.kata);
+  // a tool call goes to bpt.suara.alat, the orb says what it reads, the answer goes back to Gemini
+  await dari(page, {toolCall: {functionCalls: [{id: 't1', name: 'cari_data', args: {doctype: 'Retest Tabung'}}]}});
+  await page.waitForTimeout(80);
+  check((await S(page, lihat)).keadaan === 'Mencari di Retest Tabung…', 'while the tool runs the orb says what it reads');
+  await page.waitForFunction(() => LIVE.tools.length === 1, null, {timeout: 3000}).catch(() => {});
+  const t1 = await page.evaluate(() => ({alat: LOG.alat[0], resp: LIVE.tools[0]}));
+  check(t1.alat?.name === 'cari_data' && t1.alat.args.doctype === 'Retest Tabung' && t1.alat.csrf === 'tok-123' && 'terbuka' in t1.alat,
+    'the tool call is relayed to bpt.suara.alat: ' + JSON.stringify(t1.alat));
+  check(t1.resp?.id === 't1' && t1.resp.name === 'cari_data' && t1.resp.response.result === '{"baris":[{"count_name":28}]}', 'its record goes back to Gemini: ' + JSON.stringify(t1.resp));
+  // the spoken answer: audio plays, the words are captioned; the thread reads question, what was looked at, answer
+  await dari(page, {serverContent: {modelTurn: {parts: [{inlineData: {data: PCM, mimeType: 'audio/pcm;rate=24000'}}]}, outputTranscription: {text: 'Ada 28 afkir.'}}});
+  await dari(page, {serverContent: {turnComplete: true}});
+  const urut = await S(page, `return [...r.getElementById('log').children].map(c => c.className + ':' + c.textContent.slice(0, 24)).join('|')`);
+  check(urut.endsWith('msg u:berapa afkir minggu ini?|alat:Mencari di Retest Tabung|msg b lisan:Ada 28 afkir.'), 'thread order: question, tool, answer: ' + urut);
+  // the user talks over the answer: its audio stops, nothing breaks
+  await dari(page, {serverContent: {modelTurn: {parts: [{inlineData: {data: PCM, mimeType: 'audio/pcm;rate=24000'}}]}}});
+  await dari(page, {serverContent: {interrupted: true}});
+  // typed text during a voice session goes into it, not to Claude
+  await page.locator('#q').fill('dan kemarin?');
+  await page.keyboard.press('Enter');
+  check(await page.evaluate(() => LIVE.sent.some(x => x.text === 'dan kemarin?') && !LOG.calls.length), 'typed text while talking goes into the voice session');
+  await page.screenshot({path: OUT + 'asisten_suara.jpg', type: 'jpeg', quality: 85});
+  // a second tap ends it; the thread comes back with the conversation; a typed follow-up to Claude knows what was said
+  await page.keyboard.press('AltRight');
+  st = await S(page, lihat);
+  check(!st.bicara && !st.fab && st.go === 'Bicara (ketuk ⌥ kanan)' && (await page.evaluate(() => LIVE.closed)) === 1, 'a second tap ends the session: ' + JSON.stringify(st));
+  await page.locator('#q').fill('lalu bulan lalu?');
+  await page.keyboard.press('Enter');
   await idle(page, 1);
-  const v2 = await S(page, closed);
-  const vl = await S(page, `return [...r.querySelectorAll('.msg')].map(m => m.className.replace('msg ', '')).join()`);
-  check(v2.open && !v2.on && v2.pill === '' && vl === 'u,b', 'an answer with a table opens the chat with the question and answer: ' + JSON.stringify(v2) + ' ' + vl);
-  const v = await page.evaluate(() => ({rec: LOG.recStarted, last: LOG.calls.at(-1)?.last, bicara: LOG.calls.at(-1)?.bicara, spoken: LOG.spoken}));
-  check(v.rec === 1 && v.last === 'berapa tabung hari ini' && v.bicara === 1, 'one tap listens and sends the transcript: ' + JSON.stringify(v));
-  check(v.spoken[0] === '1.452 tabung diretest, 28 afkir.|id-ID', 'voice question answered aloud in id-ID');
-  // a second tap stops at once and sends, without waiting for the pause
-  await S(page, `r.getElementById('tutup')?.click()`);
-  await page.keyboard.press('AltRight'); await page.waitForTimeout(300); await page.keyboard.press('AltRight');
-  await page.waitForFunction(() => LOG.calls.length === 2, null, {timeout: 700}).catch(() => {});
-  check((await page.evaluate(() => [LOG.calls.length, LOG.recStopped])).join() === '2,2', 'a second tap stops listening and sends right away');
-  await idle(page, 2);
-  await S(page, `r.getElementById('mute').click()`);
-  await S(page, `r.getElementById('mic').click()`);
-  await idle(page, 3);
-  check((await page.evaluate(() => [LOG.spoken.length, localStorage.getItem('bpt-asisten-senyap')])).join() === '2,1', 'mute silences the next answer and is remembered');
-  // Enter while listening sends the words once: the recognizer is dropped, so its late result is no second question
-  await S(page, `r.getElementById('mic').click()`); await page.waitForTimeout(300);
-  await S(page, `r.getElementById('q').focus()`); await page.keyboard.press('Enter');
-  await page.waitForTimeout(2600);
-  check((await page.evaluate(() => [LOG.calls.length, LOG.calls.at(-1).last])).join() === '4,berapa tabung hari ini' && !(await S(page, closed)).on, 'Enter while listening sends once and stops listening');
+  const lanjut = await page.evaluate(() => LOG.calls[0]);
+  check(lanjut.roles === 'user,assistant,user' && lanjut.first === 'berapa afkir minggu ini?' && lanjut.last === 'lalu bulan lalu?', 'the spoken turn is in the typed history: ' + JSON.stringify(lanjut));
+  check((await page.evaluate(() => ORB.join())).includes('listening'), 'the orb follows the session: ' + (await page.evaluate(() => ORB.join())));
   check(!page.errs.length, 'no console errors (voice): ' + page.errs);
   await page.close();
 
-  // spoken moves, screens and plain answers keep the chat closed (spoken, and the pill shows the answer); a report opens it
-  page = await open('?voice=1');
-  const lisan = async (u, n) => { await page.evaluate(u => (window.UCAP = u), u); await page.keyboard.press('AltRight'); await idle(page, n); return S(page, closed); };
-  let w = await lisan('ke stasiun 5', 1);
-  check(!w.open && w.pill === 'Menuju stasiun 5.', 'a spoken camera move keeps the chat closed, the pill shows the answer: ' + JSON.stringify(w));
-  await page.waitForFunction(() => LOG.twin.length >= 2, null, {timeout: 5000}).catch(() => {});
-  check((await page.evaluate(() => [LOG.twin.length, LOG.spoken.at(-1)])).join() === '2,Menuju stasiun 5.|id-ID', 'the move runs and is spoken');
-  w = await lisan('buka daftar afkir', 2);
-  check(!w.open && w.pill === 'Dibuka.' && (await page.evaluate(() => LOG.routes.at(-1))) === 'List/Retest Tabung', 'a spoken screen opens it with the chat closed: ' + JSON.stringify(w));
-  w = await lisan('buat laporan afkir', 3);
-  const lap = await S(page, `return [...[...r.querySelectorAll('.msg.b')].at(-1).querySelectorAll('.acts button')].map(b => b.textContent).join()`);
-  check(w.open && w.pill === '' && lap === 'Salin,Excel,PDF,PowerPoint', 'a spoken report opens the chat with its buttons: ' + JSON.stringify(w) + ' ' + lap);
-  check(!page.errs.length, 'no console errors (voice, closed): ' + page.errs);
-  await page.close();
-
-  // ElevenLabs' voice (bpt.suara.ucap, Abel 2026-11-08): the answer's token plays the server's audio instead of the browser's
-  // voice; a failed call falls back to the browser's voice; mute while the audio loads plays nothing
-  const ucapkan = async (page, u, n) => { await page.evaluate(u => (window.UCAP = u), u); await page.keyboard.press('AltRight'); await idle(page, n); };
-  page = await open('?voice=1&tts=ok');
-  await ucapkan(page, 'ke stasiun 5', 1);
-  await page.waitForFunction(() => LOG.audio.length === 1, null, {timeout: 3000}).catch(() => {});
-  let t = await page.evaluate(() => ({ucap: LOG.ucap, audio: LOG.audio, spoken: LOG.spoken}));
-  check(t.ucap.length === 1 && t.ucap[0].token === 'tkn-1' && t.ucap[0].csrf === 'tok-123' && t.audio.join() === 'blob:' && !t.spoken.length,
-    'a spoken answer with a token plays its audio, not the browser voice: ' + JSON.stringify(t));
-  check(!page.errs.length, 'no console errors (ElevenLabs): ' + page.errs);
-  await page.close();
-  page = await open('?voice=1&tts=gagal');
-  await ucapkan(page, 'ke stasiun 5', 1);
-  await page.waitForTimeout(500);
-  t = await page.evaluate(() => ({ucap: LOG.ucap.length, audio: LOG.audio, spoken: LOG.spoken}));
-  // Abel 2026-11-09: never the browser's female voice once the site has an ElevenLabs key; the answer says so instead
-  check(t.ucap === 1 && !t.audio.length && !t.spoken.length, 'a failed voice call stays silent, no browser voice: ' + JSON.stringify(t));
-  check(await S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).querySelector('.catatan')?.textContent === 'Suara tidak tersedia saat ini.'`), 'the answer notes the missing voice');
-  check(!page.errs.length && !(await S(page, `return r.querySelectorAll('.msg.err').length`)), 'no error shown for a failed voice call: ' + page.errs);
-  await page.close();
-  page = await open('?voice=1&tts=ok&tunda=800');
-  // not ucapkan: it waits for the answer, which now waits for the audio
-  await page.evaluate(() => (window.UCAP = 'ke stasiun 5'));
-  await page.keyboard.press('AltRight');
-  await page.waitForFunction(() => LOG.ucap.length === 1, null, {timeout: 3000}).catch(() => {});
-  await S(page, `r.getElementById('mute').click()`);
-  await page.waitForTimeout(1000);
-  t = await page.evaluate(() => ({ucap: LOG.ucap.length, audio: LOG.audio, spoken: LOG.spoken}));
-  check(t.ucap === 1 && !t.audio.length && !t.spoken.length, 'mute while the audio loads plays nothing: ' + JSON.stringify(t));
-  await page.close();
-
-  // Abel 2026-11-09: a download asked by voice starts only after the voice has said "Mengunduh laporan sebagai …"
-  page = await open('?voice=1&tts=ok');
-  const diunduh = [];
+  // what the tools show: a report brings the thread back, unduh_laporan downloads it, camera moves and screens run
+  page = await open();
+  const unduhan = [];
   await page.route('**/api/method/bpt.asisten.unduh', route => {
-    diunduh.push(JSON.parse(route.request().postData()).format);
+    const b = JSON.parse(route.request().postData());
+    unduhan.push({format: b.format, ringkasan: JSON.parse(b.laporan).ringkasan});
     return route.fulfill({status: 200, body: 'x', headers: {'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename=a.pdf'}});
   });
-  const akhiri = () => page.evaluate(() => LOG.pemutar.at(-1).onended());
-  await ucapkan(page, 'buat laporan afkir terus download pdf', 1);
-  await page.waitForFunction(() => LOG.audio.length === 1, null, {timeout: 3000}).catch(() => {});
-  await page.waitForTimeout(300);
-  check((await page.evaluate(() => LOG.calls[0].unduh)) === 'pdf' && !diunduh.length, 'a spoken "… download pdf" sends unduh and waits while the voice plays: ' + diunduh);
-  await akhiri();
-  await page.waitForTimeout(300);
-  check(diunduh.join() === 'pdf', 'the PDF starts when the voice ends: ' + diunduh);
-  await page.evaluate(() => (window.UCAP = 'download excel'));
-  await page.keyboard.press('AltRight');
-  await page.waitForFunction(() => LOG.audio.length === 2, null, {timeout: 5000}).catch(() => {});
-  await page.waitForTimeout(300);
-  t = await page.evaluate(() => ({calls: LOG.calls.length, ucapanUnduh: LOG.ucapanUnduh, token: LOG.ucap.at(-1)?.token}));
-  check(t.calls === 1 && t.ucapanUnduh.join() === 'xlsx' && t.token === 'tkn-unduh' && diunduh.join() === 'pdf',
-    '"download excel" alone speaks its fixed line first, no tanya, no download yet: ' + JSON.stringify(t) + ' ' + diunduh);
-  check(await S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).textContent === 'Mengunduh laporan sebagai Excel. Rinciannya ada di layar dan di file Excel yang diunduh.'`), 'the panel shows the same line');
-  await akhiri();
-  await page.waitForTimeout(300);
-  check(diunduh.join() === 'pdf,xlsx', 'the Excel starts when that line ends: ' + diunduh);
-  check(!page.errs.length, 'no console errors (download by voice): ' + page.errs);
+  await page.locator('#fab').click();
+  await S(page, `r.getElementById('go').click()`);
+  await live(page);
+  const jawabAlat = (n) => page.waitForFunction(n => LIVE.tools.length >= n, n, {timeout: 3000}).catch(() => {});
+  await dari(page, {serverContent: {inputTranscription: {text: 'buat laporan afkir'}}});
+  await dari(page, {toolCall: {functionCalls: [{id: 'r1', name: 'buat_laporan', args: {judul: 'Afkir'}}]}});
+  await jawabAlat(1);
+  st = await S(page, lihat);
+  const kartu = await S(page, `return [...[...r.querySelectorAll('.msg.b')].at(-1).querySelectorAll('.acts button')].map(b => b.textContent).join()`);
+  check(!st.bicara && st.prog.startsWith('Sesi suara aktif') && kartu === 'Salin,Excel,PDF,PowerPoint', 'a report shows the thread, the session goes on: ' + JSON.stringify(st) + ' ' + kartu);
+  await dari(page, {serverContent: {outputTranscription: {text: 'Laporan afkir sudah tampil.'}}});
+  await dari(page, {serverContent: {turnComplete: true}});
+  await dari(page, {toolCall: {functionCalls: [{id: 'u1', name: 'unduh_laporan', args: {format: ['pdf']}}]}});
+  await jawabAlat(2);
+  for (let i = 0; i < 30 && !unduhan.length; i++) await page.waitForTimeout(100);
+  const u1 = await page.evaluate(() => ({resp: LIVE.tools[1], alat: LOG.alat.map(a => a.name)}));
+  check(unduhan.length === 1 && unduhan[0].format === 'pdf' && unduhan[0].ringkasan === 'Laporan afkir sudah tampil.', 'unduh_laporan downloads the report, its summary the spoken answer: ' + JSON.stringify(unduhan));
+  check(u1.resp.response.result === 'Unduhan dimulai.' && u1.alat.join() === 'buat_laporan', 'unduh_laporan is answered by the panel, never relayed: ' + JSON.stringify(u1));
+  await dari(page, {toolCall: {functionCalls: [{id: 'u2', name: 'unduh_laporan', args: {format: ['zip']}}]}});
+  await jawabAlat(3);
+  check((await page.evaluate(() => LIVE.tools[2].response.error)) === 'Format harus xlsx, pdf atau pptx.' && unduhan.length === 1, 'an unknown format downloads nothing');
+  await dari(page, {toolCall: {functionCalls: [{id: 'k1', name: 'kendali_twin', args: {aksi: 'stasiun', stasiun: 5}}]}});
+  await jawabAlat(4);
+  await page.waitForFunction(() => LOG.twin.length === 1, null, {timeout: 6000}).catch(() => {});
+  await dari(page, {toolCall: {functionCalls: [{id: 'b1', name: 'buka_halaman', args: {jenis: 'daftar'}}]}});
+  await jawabAlat(5);
+  const nav2 = await page.evaluate(() => ({routes: LOG.routes, twin: LOG.twin, ro: LOG.ro}));
+  check(nav2.routes.join() === 'bpt-live,List/Retest Tabung' && JSON.stringify(nav2.twin) === '[{"aksi":"stasiun","stasiun":5}]' && nav2.ro[1]?.status[1] === 'Afkir',
+    'camera moves and screens run while talking: ' + JSON.stringify(nav2));
+  // a cancelled call gets no answer; an unknown tool answers an error
+  await dari(page, {toolCall: {functionCalls: [{id: 'c1', name: 'ringkasan_bpt', args: {}}]}});
+  await dari(page, {toolCallCancellation: {ids: ['c1']}});
+  await page.waitForTimeout(500);
+  check(!(await page.evaluate(() => LIVE.tools.some(t => t.id === 'c1'))), 'a cancelled tool call is not answered');
+  await dari(page, {toolCall: {functionCalls: [{id: 'x1', name: 'tidak_ada', args: {}}]}});
+  await jawabAlat(6);
+  check((await page.evaluate(() => LIVE.tools.at(-1))).response.error?.includes('tidak ada'), 'an unknown tool answers an error');
+  // Google ends the connection at its limit: a note with "Mulai lagi", which starts a fresh session
+  await dari(page, {goAway: {timeLeft: '1s'}});
+  await page.evaluate(() => LIVE.cb.onclose());
+  const note = await S(page, `const n = r.querySelector('.msg.note'); return n && n.firstChild.textContent + '|' + n.querySelector('button').textContent`);
+  check(note === 'Sesi suara sudah mencapai batas waktunya.|Mulai lagi', 'the time limit leaves a note to start again: ' + note);
+  await S(page, `r.querySelector('.msg.note button').click()`);
+  await live(page, 2);
+  check((await S(page, lihat)).bicara, '"Mulai lagi" starts a new session');
+  // closing the panel ends it
+  await S(page, `r.getElementById('tutup').click()`);
+  check((await page.evaluate(() => LIVE.closed)) === 1 && !(await S(page, lihat)).open, 'closing the panel ends the session');
+  check(!page.errs.length, 'no console errors (voice tools): ' + page.errs);
   await page.close();
 
-  // Abel 2026-11-09: "pakai suara" in a typed question answers aloud; the answer shows only once its audio is ready, with
-  // "Menyiapkan suara…" as the step meanwhile (the voice used to start ~5 s after the text)
-  page = await open('?tts=ok&tunda=800');
-  await S(page, `r.getElementById('fab').click()`);
-  await page.locator('#q').fill('berapa tabung hari ini, jawab pakai suara');
+  // "bacakan …" typed: a voice session, the text sent into it once it opens, nothing to Claude
+  page = await open();
+  await page.locator('#fab').click();
+  await page.locator('#q').fill('bacakan jumlah afkir hari ini');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => LOG.ucap.length === 1, null, {timeout: 3000}).catch(() => {});
-  await page.waitForTimeout(100);
-  const tunggu = await S(page, `return {msg: r.querySelectorAll('.msg').length, langkah: r.getElementById('langkah').textContent}`);
-  check(tunggu.msg === 2 && tunggu.langkah.includes('Menyiapkan suara'), 'the answer waits for its audio, the step says so: ' + JSON.stringify(tunggu));
-  await idle(page);
-  await page.waitForTimeout(100);
-  t = await page.evaluate(() => ({bicara: LOG.calls[0].bicara, audio: LOG.audio.length, spoken: LOG.spoken}));
-  const sesudah = await S(page, `return r.querySelectorAll('.msg').length`);
-  check(t.bicara === 1 && t.audio === 1 && !t.spoken.length && sesudah === 3, 'a typed "pakai suara" is answered aloud: ' + JSON.stringify(t) + ' ' + sesudah);
-  check(!page.errs.length, 'no console errors (typed voice): ' + page.errs);
+  await live(page);
+  await page.waitForFunction(() => LIVE.sent.some(x => x.text), null, {timeout: 3000}).catch(() => {});
+  check(await page.evaluate(() => LIVE.sent.some(x => x.text === 'bacakan jumlah afkir hari ini') && !LOG.calls.length), 'a typed "bacakan" is asked by voice');
+  // Percakapan baru ends the session and clears the thread
+  await S(page, `r.getElementById('baru').click()`);
+  check((await page.evaluate(() => LIVE.closed)) === 1 && !(await S(page, lihat)).bicara, 'Percakapan baru ends the voice session');
   await page.close();
 
-  // Safari quirks: an error with no "end" must not leave the mic stuck; a result never marked final is still sent
-  page = await open('?voice=1&sr=error');
-  await page.keyboard.press('AltRight');
-  await page.waitForTimeout(250);
-  const se = await S(page, `return {open: r.querySelector('.panel').classList.contains('open'), on: r.getElementById('fab').classList.contains('on'), prog: r.getElementById('prog').textContent}`);
-  check(se.open && !se.on && se.prog.includes('Siri atau Dikte'), 'Safari service error: chat opens with the Siri/Dikte hint, mic reset: ' + JSON.stringify(se));
-  await page.keyboard.press('AltRight');
-  check((await page.evaluate(() => LOG.recStarted)) === 2, 'after an error with no end, a tap listens again');
-  await page.close();
-  page = await open('?voice=1&sr=nofinal');
-  await page.keyboard.press('AltRight');
-  await page.waitForFunction(() => LOG.calls.length === 1, null, {timeout: 3500}).catch(() => {});
-  check((await page.evaluate(() => LOG.calls[0]?.last)) === 'berapa tabung hari ini', 'a result never marked final is sent after the pause');
-  await page.close();
-  // Chrome's end after an error sends nothing: the words stay in the box and the hint stays
-  page = await open('?voice=1&sr=neterr');
-  await page.keyboard.press('AltRight');
-  await page.waitForTimeout(2600);
-  const ne = await S(page, `return {open: r.querySelector('.panel').classList.contains('open'), q: r.getElementById('q').value, prog: r.getElementById('prog').textContent}`);
-  check(ne.open && ne.q === 'berapa tabung' && ne.prog === 'Suara tidak terbaca, coba lagi.' && !(await page.evaluate(() => LOG.calls.length)), 'an error then end: nothing sent, words and hint kept: ' + JSON.stringify(ne));
-  await page.close();
-  // nothing said: it stops by itself after about 8 s, sends nothing and leaves the chat closed; a typed draft is not sent
-  page = await open('?voice=1&sr=sunyi');
-  await page.keyboard.press('AltRight');
-  await page.waitForTimeout(8300);
-  const ss = await S(page, closed);
-  check(!ss.open && !ss.on && ss.pill === '' && !(await page.evaluate(() => LOG.calls.length)), 'silence: it stops listening, sends nothing, chat closed: ' + JSON.stringify(ss));
-  await S(page, `r.getElementById('q').value = 'draf belum dikirim'`);
-  await page.keyboard.press('AltRight');
-  await page.waitForTimeout(8300);
-  const sd = await S(page, `return {open: r.querySelector('.panel').classList.contains('open'), q: r.getElementById('q').value}`);
-  check(sd.open && sd.q === 'draf belum dikirim' && !(await page.evaluate(() => LOG.calls.length)), 'silence keeps a typed draft in the box, unsent: ' + JSON.stringify(sd));
-  check(!page.errs.length, 'no console errors (Safari quirks): ' + page.errs);
-  await page.close();
-
-  // insecure origin (a LAN IP): no mic even with SpeechRecognition
-  page = await open('?voice=1', undefined, 'http://asisten.test');
-  check(await S(page, `return getComputedStyle(r.getElementById('mic')).display === 'none'`), 'mic hidden on an insecure origin');
-  await page.keyboard.press('AltRight');
-  check(await S(page, `return r.querySelector('.panel').classList.contains('open') && r.activeElement === r.getElementById('q')`), 'without speech input the tap opens the chat to type');
-  await page.close();
-
+  // no voice: a site without a Gemini key, a denied microphone, an insecure origin: an error in the chat, never a dialog
+  for (const [q, origin, teks] of [
+    ['?sesi=error', 'https://asisten.test', 'Asisten sedang tidak tersedia.'],
+    ['?mic=tolak', 'https://asisten.test', 'Izinkan mikrofon di browser'],
+    ['', 'http://asisten.test', 'Mikrofon hanya bisa dipakai lewat HTTPS'],
+  ]) {
+    page = await open(q, undefined, origin);
+    await page.locator('#fab').click();
+    await S(page, `r.getElementById('go').click()`);
+    await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.querySelector('.msg.err'), null, {timeout: 3000}).catch(() => {});
+    st = await S(page, lihat);
+    const err = await S(page, `return r.querySelector('.msg.err')?.textContent || ''`);
+    check(err.startsWith(teks) && !st.bicara && st.go.startsWith('Bicara'), `no voice (${origin}${q}): the chat says why: ` + err);
+    await page.close();
+  }
   // BPT Live: the chat stays bottom-right there too (the twin moves its own panels left); phone width: the panel fits
   page = await open();
   await page.evaluate(() => document.body.setAttribute('data-route', 'bpt-live'));
   await page.locator('#fab').click();
-  const live = await page.evaluate(() => { const h = document.getElementById('bpt-asisten'); const p = h.shadowRoot.querySelector('.panel').getBoundingClientRect(); return [getComputedStyle(h).right, Math.round(innerWidth - p.right)]; });
-  check(live[0] === '20px' && live[1] === 20, 'BPT Live: button and panel stay on the right: ' + live);
+  const kanan = await page.evaluate(() => { const h = document.getElementById('bpt-asisten'); const p = h.shadowRoot.querySelector('.panel').getBoundingClientRect(); return [getComputedStyle(h).right, Math.round(innerWidth - p.right)]; });
+  check(kanan[0] === '20px' && kanan[1] === 20, 'BPT Live: button and panel stay on the right: ' + kanan);
   await page.close();
   page = await open('', {width: 390, height: 844});
   await page.locator('#fab').click();

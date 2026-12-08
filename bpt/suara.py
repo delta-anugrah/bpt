@@ -1,226 +1,232 @@
-"""Asisten BPT's spoken answers in one fixed male voice (Samuel via Abel 2026-11-08: "suara ... diubah ke yang cowo").
+"""Asisten BPT's voice: a live conversation over Gemini Live (Jesse 2026-12-07, after the cow ERP's assistant).
 
-The panel spoke with the browser's own speech (Web Speech API, since the first Asisten, 2026-10-21): the voice is the
-machine's, female for Indonesian in Chrome and on macOS, with no male one to pick. Now ElevenLabs' premade voice
-"Charlie" on Eleven v4 (Abel 2026-11-08, for the demo): a free ElevenLabs account may only use premade voices through the
-API (a library voice answers 402 "paid_plan_required"). The Indonesian library voice "Bian" (`BIAN`) sounds far more
-natural; on a paid plan set `elevenlabs_voice_id` to it. The free plan is for personal use only. The key stays on the
-server: the browser gets audio, never the key.
+Until 2026-12-07 the panel took turns: the browser's speech recognition heard the question, Claude answered (`tanya`)
+and ElevenLabs read a summary aloud. Now the browser talks to Gemini Live itself, over a WebSocket, with the microphone
+open from the tap and the answer interruptible; typed questions stay Claude's (`asisten.tanya`).
 
-Only the answer `asisten.tanya` just gave can be spoken: `izinkan` keeps its `ucapan` under a one-time token for that
-user, and `ucap` speaks what the token holds, never text from the browser. The one other source is `ucapan_unduh`
-("download excel" said alone, no `tanya` call): its token holds only the fixed line of `teks_unduh`, built from
-`format_unduh`'s allow-list, under the same hourly cap. So the key is no free text-to-speech service
-for a Desk user, and one answer costs at most one call. The audio streams (`ucap`); the panel plays it once 10 s are
-buffered. No key at all: the panel uses the browser's voice. With a key, a failed call, the hourly cap or a refusal
-leave the answer silent with "Suara tidak tersedia saat ini.", never the browser's female voice (Abel 2026-11-09).
-Never a dialog (no dialog on a kept screen, `.claude/rules/blokir.md`).
+The key never leaves this server. `sesi` mints a single-use ephemeral token (`v1beta/auth_tokens`) with the whole
+session locked into it: model, voice, the persona (`asisten.SYSTEM` plus the asker's context) and the tools, so a
+browser can neither read the key nor change what the model is or may call ("the setup message from the Live API
+connection is ignored", Google's reference). Every tool the model calls comes back through the browser to `alat`,
+which runs it as the signed-in user with the Asisten's four locks (`asisten.run_tool`: read tools only, the asker's
+permissions, the module allow-list, a read-only transaction), so the voice reads exactly what typed chat reads.
 
-Site config, set by the site's owner (never pasted into a chat): `elevenlabs_api_key` (an ElevenLabs key allowed Text to
-Speech only, with a credit limit); `elevenlabs_voice_id` and `elevenlabs_model` override `SUARA` and `MODEL`.
+The conversation's audio and transcript go to Google, a third party: use a paid-tier key (the free tier may use
+conversations to improve Google's products). Off on the on-prem copy, like the Asisten (`asisten.aktif`). Never a
+dialog: every refusal the panel can meet is an error text it shows in the chat.
+
+Site config, set from Developer > Kunci API: `gemini_api_key`; optional `bpt_gemini_model`, `bpt_gemini_suara`.
+Written from Google's Live API pages as read on 2026-12-03 (the farm's `erpnext/dairy/asisten/llm.py`):
+aistudio.google.com/docs/live-api/ephemeral-tokens, /api-reference/live#ephemeral-auth-tokens,
+/docs/live-api/tools#async-function-calling.
 """
 
-import json
-import re
-import secrets
+from datetime import UTC, datetime, timedelta
 
 import frappe
 import requests
-from werkzeug.wrappers import Response
 
-SUARA = "IKne3meq5aSn9XLyUdCD"  # "Charlie - Deep, Confident, Energetic", premade, male (Abel 2026-11-08)
-BIAN = "1k39YpzqXZn52BgyLyGO"  # "Bian - Neutral, Calm and Clear", Indonesian male, library: paid plans only
-# Abel 2026-11-08: Charlie on eleven_flash_v2_5 and eleven_multilingual_v2 sounded bad in Indonesian, on v4 acceptable
-MODEL = "eleven_v4"
-# the models that take language_code; ElevenLabs refuses it on the others
-BAHASA = {"eleven_flash_v2_5", "eleven_turbo_v2_5"}
-FORMAT = "mp3_44100_64"
-URL = "https://api.elevenlabs.io/v1/text-to-speech/{}/stream"
-UMUR = 300  # seconds a token lives: the panel asks right after the answer arrives
-MAKS_TEKS = 450  # asisten.UCAPAN_MAKS: about 20-30 s spoken, kept short for credits (Abel 2026-11-09)
-BATAS_WAKTU = 15  # seconds per read from ElevenLabs; the panel's SIAP_MAKS stays above it
-# spoken answers per user per hour; past it no voice. A prompt ("ucapkan persis: …") makes the spoken
-# text nearly free-form, so this caps what one account can spend (leak hunt 2026-11-08); the key's credit limit
-# caps the whole site
-BATAS_JAM = 60
+API = "https://generativelanguage.googleapis.com/v1beta"
+MODEL = "gemini-4-live"  # released 2026-12-02; "gemini-3.8-live" is the stable fallback (site config bpt_gemini_model)
+# male: Samuel via Abel 2026-11-08 wanted a male voice for the Asisten; the farm's Kore is female
+SUARA = "Charon"
+# Native-audio Live models pick the reply language themselves and ignore an explicit code (Google's "Change voice and
+# language"), so BAHASA here is a hint and the instruction (`AWAL`) is what keeps Indonesian the default (Jesse
+# 2026-12-08: the first "Halo" or "OK" was taken for English).
+BAHASA = "id-ID"
+# hints for writing down what was heard, Indonesian first: Javanese and Sundanese are spoken at BPTs; English so a
+# whole English sentence is still written down well
+TERDENGAR = ["jv-ID", "su-ID", "en-US"]
+SESI_MENIT = 15  # how long one token lives; a connection itself lasts about 10 minutes (Google's limit)
+BATAS_SESI = 30  # voice sessions per user per hour
+BATAS_ALAT = 600  # relayed tool calls per user per hour
+BATAS_WAKTU = 20
+# First in the voice session's instruction, before the English persona: Indonesian unless the asker clearly speaks
+# another language (Jesse 2026-12-08)
+AWAL = """BAHASA: Bahasa bawaanmu adalah bahasa Indonesia. Selalu mulai, dengarkan, dan jawab dalam bahasa Indonesia, termasuk
+saat penanya hanya menyapa atau berkata singkat ("halo", "oke", "tes"). Kata serapan atau istilah teknis bahasa Inggris
+di tengah kalimat Indonesia (download, report, leak test, sandblast) tetap berarti penanya berbahasa Indonesia. Pindah ke
+bahasa lain (Inggris, Jawa, Sunda, atau lainnya) hanya bila penanya jelas berbicara dalam bahasa itu sepanjang satu
+kalimat utuh atau memintanya; kembali ke bahasa Indonesia bila penanya kembali berbahasa Indonesia.
 
+"""
+# Live only: the spoken answer is all the user gets, and a report or a table is already on the screen
+SUARA_TAMBAHAN = """
 
-def _kunci() -> str:
-	return frappe.conf.get("elevenlabs_api_key") or ""
-
-
-def ada() -> bool:
-	"""The site speaks with ElevenLabs: then a missing token means silence, not the browser's voice."""
-	return bool(_kunci())
-
-
-def _suara() -> str:
-	v = frappe.conf.get("elevenlabs_voice_id")  # it goes into the URL path: a plain id only
-	return v if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9]{1,64}", v) else SUARA
-
-
-def _nama(token: str) -> str:
-	return f"bpt_suara:{token}"
-
-
-def izinkan(teks: str) -> str | None:
-	"""A one-time token to speak `teks` for the current user, or None (no key, nothing to say, the hourly cap)."""
-	teks = (teks or "").strip()[:MAKS_TEKS] if isinstance(teks, str) else ""
-	if not teks or not _kunci():
-		return None
-	jam = frappe.cache.make_key(f"bpt_suara_jam:{frappe.session.user}")
-	n = frappe.cache.incr(jam)
-	if n == 1:
-		frappe.cache.expire(jam, 3600)
-	if n > BATAS_JAM:
-		return None
-	token = secrets.token_urlsafe(24)
-	isi = json.dumps({"user": frappe.session.user, "teks": teks})
-	frappe.cache.set(frappe.cache.make_key(_nama(token)), isi, ex=UMUR)  # plain JSON: _ambil reads it raw
-	return token
+Kamu sedang BERBICARA dengan penanya lewat suara (Gemini Live), bukan mengetik. Jawab singkat dalam bahasa lisan:
+paling banyak 3-4 kalimat, tanpa markdown, tanpa tabel, tanpa daftar panjang. Sebut angka terpenting saja dan bulatkan
+kalau wajar. Laporan dari buat_laporan, layar dari buka_halaman dan gerakan kamera dari kendali_twin langsung tampil di
+layar penanya: cukup sebut apa yang tampil, jangan bacakan isinya baris demi baris. Kalau penanya minta laporan
+diunduh (Excel, PDF, PowerPoint), panggil unduh_laporan dengan formatnya. Kalau penanya memotong, berhenti dan dengarkan.
+Ingat aturan BAHASA di awal: bahasa Indonesia kecuali penanya jelas memakai bahasa lain."""
+# answered by the panel itself, never by `alat`: it clicks the last report's own download buttons
+UNDUH_LAPORAN = {
+	"name": "unduh_laporan",
+	"description": (
+		"Unduh laporan terakhir yang tampil di chat (dari buat_laporan) sebagai Excel, PDF dan/atau PowerPoint. "
+		"Panggil setelah laporannya dibuat."
+	),
+	"parametersJsonSchema": {
+		"type": "object",
+		"properties": {
+			"format": {"type": "array", "items": {"type": "string", "enum": ["xlsx", "pdf", "pptx"]}},
+		},
+		"required": ["format"],
+	},
+}
 
 
-NAMA_FORMAT = {"xlsx": "Excel", "pdf": "PDF", "pptx": "PowerPoint"}
-
-
-def format_unduh(nilai) -> list[str]:
-	"""The panel's "download excel" formats ("xlsx,pdf"): known ones only, in order, no repeats."""
-	return list(dict.fromkeys(f for f in nilai.split(",")[:3] if f in NAMA_FORMAT)) if isinstance(nilai, str) else []
-
-
-def teks_unduh(formats: list[str]) -> str:
-	"""What the voice says before a "download excel" starts (Abel 2026-11-09: the user should hear it, and where the
-	figures are: on screen and in the file)."""
-	nama = [NAMA_FORMAT[f] for f in formats]
-	daftar = (", ".join(nama[:-1]) + " dan " if len(nama) > 1 else "") + nama[-1]
-	return f"Mengunduh laporan sebagai {daftar}. Rinciannya ada di layar dan di file {daftar} yang diunduh."
-
-
-@frappe.whitelist(methods=["POST"])
-def ucapan_unduh(format: str) -> str | None:
-	"""A voice token for "Mengunduh laporan sebagai …" when "download excel" was said alone (no `tanya` call, so no
-	answer token): fixed text from `teks_unduh`, never text from the browser; `izinkan`'s hourly cap holds."""
-	from bpt import akses, asisten  # asisten imports this module
+def _jaga():
+	"""Who may talk: the Asisten's askers (`_penanya`: roles, a BPT role, Setelan Akses `asisten`) with `suara` on, not
+	on the copy. peran.METODE_FITUR gates both methods at the door too."""
+	from bpt import akses, asisten
 
 	asisten._wajib_aktif()
-	akses.wajib("suara")  # Setelan Akses
-	frappe.only_for(asisten.PERAN)
-	formats = format_unduh(format)
-	if not formats:
-		frappe.throw("Format harus xlsx, pdf atau pptx.")
-	# "": a key but no voice now (the cap): the panel stays silent; None: no key, the browser's voice
-	return izinkan(teks_unduh(formats)) or ("" if ada() else None)
+	asisten._penanya()
+	akses.wajib("suara")
 
 
-def _ambil(token) -> str:
-	"""The text behind a token of this user, once: read and deleted in one Redis step (GETDEL), so two requests
-	racing with one token make one paid call, not two (leak hunt 2026-11-08)."""
-	if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
-		frappe.throw("Suara tidak tersedia.", frappe.PermissionError)
-	mentah = frappe.cache.getdel(frappe.cache.make_key(_nama(token)))
-	isi = json.loads(mentah) if mentah else None
-	if not isinstance(isi, dict) or isi.get("user") != frappe.session.user:
-		frappe.throw("Suara tidak tersedia.", frappe.PermissionError)
-	return isi["teks"]
+def _batas(apa: str, per_jam: int) -> bool:
+	"""At most `per_jam` of `apa` for this user in one hour (Frappe's limiter keys by IP, which a client picks)."""
+	kunci = frappe.cache.make_key(f"bpt_suara_{apa}:{frappe.session.user}")
+	# the hour starts with the key (SET NX EX): an INCR then EXPIRE left a key with no expiry when a worker died between
+	# them, and that user had no voice for good (leak hunt 2026-12-08)
+	frappe.cache.set(kunci, 0, ex=3600, nx=True)
+	return frappe.cache.incr(kunci) <= per_jam
+
+
+def _waktu(menit: int) -> str:
+	return (datetime.now(UTC) + timedelta(minutes=menit)).isoformat().replace("+00:00", "Z")
+
+
+def deklarasi() -> list[dict]:
+	"""The Asisten's tools for Gemini: the same JSON Schemas Claude gets (`parametersJsonSchema` takes JSON Schema as it
+	is), BLOCKING so the model waits for the record before it speaks, plus the panel's own `unduh_laporan`."""
+	from bpt import asisten
+
+	fns = [
+		{"name": t["name"], "description": t["description"], "parametersJsonSchema": t["input_schema"]} for t in asisten.TOOLS
+	]
+	return [{**f, "behavior": "BLOCKING"} for f in [*fns, UNDUH_LAPORAN]]
+
+
+def setelan(terbuka=None) -> dict:
+	"""One voice session, in the shape the browser SDK's live.connect takes: voice, language, persona, tools."""
+	from bpt import asisten
+
+	return {
+		"responseModalities": ["AUDIO"],
+		"speechConfig": {
+			"languageCode": BAHASA,
+			"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": frappe.conf.get("bpt_gemini_suara") or SUARA}},
+		},
+		"systemInstruction": {
+			"parts": [{"text": AWAL + asisten.SYSTEM + SUARA_TAMBAHAN + "\n\n" + asisten._konteks(asisten._mulai(terbuka))}]
+		},
+		"tools": [{"functionDeclarations": deklarasi()}],
+		# hints for the transcript (else "Halo" is written "Alô"); the model itself follows any language
+		"inputAudioTranscription": {"languageCodes": [BAHASA, *TERDENGAR]},
+		"outputAudioTranscription": {},
+		"contextWindowCompression": {"slidingWindow": {}},
+	}
 
 
 @frappe.whitelist(methods=["POST"])
-def ucap(token: str):
-	"""The audio (MP3) of the answer `token` stands for, in `SUARA`'s voice, streamed as ElevenLabs makes it (Abel
-	2026-11-09): a long answer took 12 s to arrive whole, and the panel fell back to the browser's female voice. The
-	panel starts playing once 10 s are buffered (`CADANGAN`); ElevenLabs makes audio about 3x faster than it plays."""
-	from bpt import akses, asisten  # asisten imports this module
+def sesi(terbuka: str | None = None) -> dict:
+	"""A single-use token for one voice conversation: {token, model, config} (config only the audio mode, never the
+	locked setup), or {error} the panel shows. The browser
+	talks to Gemini Live with it; the key stays here."""
+	from bpt import asisten
 
-	asisten._wajib_aktif()  # off on the copy, like the Asisten itself: no data leaves Pertamina's server
-	akses.wajib("suara")  # Setelan Akses
-	frappe.only_for(asisten.PERAN)
-	teks = _ambil(token)
+	_jaga()
 	# named *_key: Frappe's traceback-with-locals snapshot masks locals whose name holds "key", not "kunci"
-	api_key = _kunci()
+	api_key = frappe.conf.get("gemini_api_key")
 	if not api_key:
-		frappe.throw("Suara tidak tersedia.")
-	model = frappe.conf.get("elevenlabs_model") or MODEL
-	badan = {"text": teks, "model_id": model}
-	if model in BAHASA:
-		badan["language_code"] = "id"  # numbers read as Indonesian: "1.452" a thousand, not a decimal
+		asisten._log().error({"user": frappe.session.user, "suara": "gemini_api_key missing in site config"})
+		return {"error": asisten.TIDAK_TERSEDIA}
+	if not _batas("sesi", BATAS_SESI):
+		return {"error": "Terlalu banyak sesi suara dalam satu jam. Coba lagi nanti, atau ketik pertanyaannya."}
+	model = frappe.conf.get("bpt_gemini_model") or MODEL
+	config = setelan(terbuka)
+	generation = {k: config[k] for k in ("responseModalities", "speechConfig")}
+	terkunci = {"model": f"models/{model}", "generationConfig": generation}
+	terkunci.update({k: v for k, v in config.items() if k not in generation})
 	try:
 		r = requests.post(
-			URL.format(_suara()),
-			params={"output_format": FORMAT},
-			headers={"xi-api-key": api_key, "Accept": "audio/mpeg"},
-			json=badan,
-			timeout=BATAS_WAKTU,  # per read: a stream that stalls this long ends
-			stream=True,
+			f"{API}/auth_tokens",
+			headers={"x-goog-api-key": api_key},
+			json={
+				"uses": 1,
+				"expireTime": _waktu(SESI_MENIT),
+				"newSessionExpireTime": _waktu(2),
+				"bidiGenerateContentSetup": terkunci,
+			},
+			timeout=BATAS_WAKTU,
 		)
 		r.raise_for_status()
-	except Exception as e:  # anything, not only RequestException: nothing may escape to an error snapshot
+		token = r.json()["name"]
+	except Exception as e:  # anything: nothing may escape to an error snapshot, and the key is never logged
 		res = getattr(e, "response", None)
-		# ElevenLabs' error body names the cause (quota, voice not in My Voices, key not allowed); it never holds the key
+		try:  # Google's error status and the start of its message name the cause; never the body, which can quote the setup
+			galat = res.json().get("error") or {}
+			isi = f"{galat.get('status')}: {str(galat.get('message'))[:120]}"
+		except Exception:
+			isi = ""
 		asisten._log().error(
-			{
-				"user": frappe.session.user,
-				"suara": type(e).__name__,
-				"status": getattr(res, "status_code", None),
-				"isi": (res.text[:300] if res is not None else ""),
-			}
+			{"user": frappe.session.user, "suara": type(e).__name__, "status": getattr(res, "status_code", None), "isi": isi}
 		)
-		frappe.throw("Suara tidak tersedia.")
-	# the body is sent after this method returned (Frappe's destroy runs when the stream closes): only this logger
-	# object and the open stream, no frappe calls, and never the key (`_check` asserts the closure)
-	log, user = asisten._log(), frappe.session.user
+		return {"error": asisten.TIDAK_TERSEDIA}
+	asisten._log().info({"user": frappe.session.user, "suara": "sesi", "model": model})
+	# never the setup itself: Google ignores the browser's copy for a locked token, and the persona's examples name a
+	# sample company (leak hunt 2026-12-08)
+	return {"token": token, "model": model, "config": {"responseModalities": config["responseModalities"]}}
 
-	def isi():
-		n = 0
+
+@frappe.whitelist(methods=["POST"])
+def alat(name: str, args=None, terbuka: str | None = None) -> dict:
+	"""A tool call the voice model made, relayed by the panel: run as the signed-in user, read-only (`asisten.jalankan`).
+	{hasil, salah} plus what the panel acts on (`twin`, `buka`, `laporan` + `html`)."""
+	from bpt import asisten
+
+	_jaga()
+	if not _batas("alat", BATAS_ALAT):
+		return {"hasil": "Terlalu banyak permintaan suara dalam satu jam.", "salah": True}
+	if isinstance(args, str):
 		try:
-			for potong in r.iter_content(4096):
-				n += len(potong)
-				yield potong
-		except Exception as e:  # mid-stream: the panel plays what came; the log names the cause, never the key
-			log.error({"user": user, "suara": type(e).__name__, "bytes": n})
-		finally:
-			r.close()
-		log.info({"user": user, "suara": len(teks), "bytes": n})
-
-	# X-Accel-Buffering: nginx (the droplet's gateway) would hold the whole body before sending it
-	return Response(isi(), mimetype="audio/mpeg", headers={"X-Accel-Buffering": "no"}, direct_passthrough=True)
+			args = frappe.parse_json(args)
+		except ValueError:
+			args = None
+	return asisten.jalankan(name, args if isinstance(args, dict) else {}, terbuka)
 
 
 def _check():
-	"""Tokens, roles and the request to ElevenLabs, with `requests.post` faked: no API call, no credits.
-	Needs `bpt.setup.seed_demo` (the demo users)."""
-	from bpt import asisten
+	"""The token request, the relayed tools and the refusals, with `requests.post` faked: no API call. Needs
+	`bpt.setup.seed_demo` (the demo users); rolled back."""
+	from bpt import akses, asisten, peran, setup
 	from bpt.setup import OPERATOR, PERTAMINA_USER
 
-	# the site's own settings go aside: the check asserts the defaults, then sets its own
-	asli = {
-		k: frappe.local.conf.pop(k, None)
-		for k in ("elevenlabs_api_key", "elevenlabs_voice_id", "elevenlabs_model")
-	}
-	asli_post = requests.post
-	terkirim = []
+	spbe_op = next(x for x in setup.SITUS if x["jenis"] == "SPBE")["operator"]
+	assert frappe.db.exists("User", OPERATOR), "run bpt.setup.seed_demo first"
+	asli = {k: frappe.local.conf.pop(k, None) for k in ("gemini_api_key", "bpt_gemini_model", "bpt_gemini_suara")}
+	asli_post, asli_log, asli_aktif = requests.post, asisten._log, asisten.aktif
+	terkirim, catatan, status = [], [], [200]
 
 	class Jawab:
-		def __init__(self, status=200):
-			self.status_code, self.text, self.ditutup = status, '{"detail":"quota_exceeded"}', False
-
-		def iter_content(self, n):
-			yield b"ID3-"
-			if putus[0]:
-				raise requests.ConnectionError("putus")
-			yield b"palsu"
-
-		def close(self):
-			self.ditutup = True
+		def __init__(self, s):
+			self.status_code, self.text = s, '{"error":{"message":"API key not valid"}}'
 
 		def raise_for_status(self):
 			if self.status_code >= 400:
 				raise requests.HTTPError(response=self)
 
-	status = [200]
-	putus = [False]  # the stream breaks after its first chunk
-	balapan = []  # a token to replay from inside the call: a second request racing the first
-	catatan = []
-	asli_log = asisten._log
+		def json(self):
+			return {"name": "auth_tokens/palsu"}
+
+	def palsu(url, **kw):
+		terkirim.append((url, kw))
+		if status[0] == 0:
+			raise ValueError("bukan RequestException")
+		return Jawab(status[0])
 
 	class Log:
 		def info(self, x):
@@ -228,163 +234,122 @@ def _check():
 
 		error = info
 
-	def palsu(url, **kw):
-		terkirim.append((url, kw))
-		if balapan:
-			assert ditolak(balapan.pop()), "a token raced while its call runs must be refused"
-		if status[0] == 0:
-			raise ValueError("bukan RequestException")
-		return Jawab(status[0])
+	def nol():
+		for u in (OPERATOR, PERTAMINA_USER, spbe_op, "operator@mebidangro.test"):
+			for apa in ("sesi", "alat"):
+				frappe.cache.delete(frappe.cache.make_key(f"bpt_suara_{apa}:{u}"))
 
-	def jam_nol():
-		for u in (OPERATOR, PERTAMINA_USER, "Guest"):
-			frappe.cache.delete(frappe.cache.make_key(f"bpt_suara_jam:{u}"))
-
-	def ditolak(token):
+	def ditolak(fn):
 		try:
-			ucap(token)
-		except frappe.ValidationError, frappe.PermissionError:
+			fn()
+		except frappe.PermissionError:
 			frappe.clear_messages()
 			return True
 		return False
 
 	try:
-		requests.post = palsu
-		asisten._log = Log
-		jam_nol()
+		requests.post, asisten._log = palsu, lambda: Log()
+		nol()
 		frappe.set_user(OPERATOR)
-		frappe.local.conf["elevenlabs_api_key"] = ""
-		assert izinkan("Halo.") is None, "no key: no token, the panel uses the browser's voice"
-		frappe.local.conf["elevenlabs_api_key"] = "kunci-uji"
-		assert izinkan("") is None and izinkan(None) is None and izinkan(123) is None
+		assert sesi() == {"error": asisten.TIDAK_TERSEDIA} and not terkirim, "no key: an error text, no call"
+		frappe.local.conf["gemini_api_key"] = "kunci-uji-gemini"
 
-		# a token speaks its own text once, for its own user, with the voice, model and language set here
-		t = izinkan("  1.452 tabung diretest. " + "x" * 500)
-		jawab = ucap(t)
-		bebas = jawab.response.gi_frame.f_code.co_freevars  # what the streamed body holds after ucap returned
-		assert "api_key" not in bebas and "frappe" not in bebas, bebas
-		assert (
-			jawab.mimetype == "audio/mpeg"
-			and jawab.headers["X-Accel-Buffering"] == "no"
-			and b"".join(jawab.response) == b"ID3-palsu"
-		), jawab
-		assert catatan[-1] == {"user": OPERATOR, "suara": MAKS_TEKS, "bytes": 9}, catatan[-1]
+		# the token: single use, short-lived, the whole setup locked in it
+		pf = frappe.get_list("Plant Floor", filters=peran.BPT, pluck="name", limit=1)[0]
+		out = sesi(terbuka=pf)
+		assert out["token"] == "auth_tokens/palsu" and out["model"] == MODEL, out
 		url, kw = terkirim[-1]
-		assert (
-			url == URL.format(SUARA)
-			and url.endswith("/stream")
-			and kw["headers"]["xi-api-key"] == "kunci-uji"
-			and kw["timeout"] == BATAS_WAKTU
-			and kw["stream"] is True
-		), kw
-		# the stream breaks midway: what came is sent, the log names it
-		putus[0] = True
-		jawab = ucap(izinkan("Halo."))
-		assert b"".join(jawab.response) == b"ID3-" and catatan[-2] == {"user": OPERATOR, "suara": "ConnectionError", "bytes": 4}, catatan[-2:]
-		putus[0] = False
-		terkirim.pop()
-		assert kw["json"]["model_id"] == MODEL and ("language_code" in kw["json"]) == (MODEL in BAHASA), kw[
-			"json"
-		]
-		assert kw["json"]["text"].startswith("1.452 tabung") and len(kw["json"]["text"]) == MAKS_TEKS, kw[
-			"json"
-		]
-		assert ditolak(t) and len(terkirim) == 1, "a token is used once"
+		badan, kunci = kw["json"], kw["headers"]["x-goog-api-key"]
+		assert url == f"{API}/auth_tokens" and kunci == "kunci-uji-gemini" and kw["timeout"] == BATAS_WAKTU, kw
+		assert badan["uses"] == 1 and badan["expireTime"].endswith("Z") and badan["newSessionExpireTime"].endswith("Z")
+		setup_ = badan["bidiGenerateContentSetup"]
+		assert setup_["model"] == f"models/{MODEL}" and "speechConfig" not in setup_, setup_
+		gen = setup_["generationConfig"]
+		assert gen["responseModalities"] == ["AUDIO"] and gen["speechConfig"]["languageCode"] == BAHASA
+		assert gen["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == SUARA
+		teks = setup_["systemInstruction"]["parts"][0]["text"]
+		assert teks.startswith(AWAL + asisten.SYSTEM) and SUARA_TAMBAHAN in teks and pf in teks, "persona + the asker's context"
+		# Indonesian by default, other languages still heard (Jesse 2026-12-08)
+		assert AWAL.startswith("BAHASA: Bahasa bawaanmu adalah bahasa Indonesia")
+		assert setup_["inputAudioTranscription"]["languageCodes"] == [BAHASA, "jv-ID", "su-ID", "en-US"]
+		fns = setup_["tools"][0]["functionDeclarations"]
+		assert {f["name"] for f in fns} == {t["name"] for t in asisten.TOOLS} | {"unduh_laporan"}, fns
+		assert all(f["behavior"] == "BLOCKING" and f["parametersJsonSchema"]["type"] == "object" for f in fns)
+		assert "parameters" not in fns[0], "JSON Schema only: the two fields are mutually exclusive"
+		# the browser gets the token, never the setup (persona, context, tools)
+		assert out["config"] == {"responseModalities": ["AUDIO"]} and set(out) == {"token", "model", "config"}, out
+		# model and voice from site config
+		frappe.local.conf.update({"bpt_gemini_model": "gemini-3.8-live", "bpt_gemini_suara": "Puck"})
+		sesi()
+		setup_ = terkirim[-1][1]["json"]["bidiGenerateContentSetup"]
+		assert setup_["model"] == "models/gemini-3.8-live"
+		assert setup_["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Puck"
 
-		# another user's token, a made-up one, a malformed one: refused before any call
-		t = izinkan("Rahasia operator.")
-		frappe.set_user(PERTAMINA_USER)
-		assert (
-			ditolak(t)
-			and ditolak("A" * 32)
-			and ditolak("../../x")
-			and ditolak({"a": 1})
-			and len(terkirim) == 1
-		)
-		frappe.set_user(OPERATOR)
-		assert ditolak(t), "the other user's attempt burned the token"
-
-		# a role without the Asisten is refused, even with its own token
-		frappe.set_user("Guest")
-		t = izinkan("Halo.")
-		assert ditolak(t) and len(terkirim) == 1
-
-		# ElevenLabs refuses: a generic refusal, the body in the log, never the key
-		frappe.set_user(OPERATOR)
-		status[0] = 401
-		assert ditolak(izinkan("Halo.")) and len(terkirim) == 2
-		status[0] = 0  # not a RequestException: still caught, logged, refused
-		assert ditolak(izinkan("Halo.")) and len(terkirim) == 3
+		# Google refuses, or anything else breaks: the generic text, the cause logged, never the key
+		for s in (401, 0):
+			status[0] = s
+			assert sesi() == {"error": asisten.TIDAK_TERSEDIA}
 		status[0] = 200
-		assert catatan and "kunci-uji" not in repr(catatan), "the key never reaches the log"
+		assert catatan and "kunci-uji-gemini" not in repr(catatan), "the key never reaches the log"
 
-		# two requests racing with one token: one call (GETDEL)
-		t = izinkan("Halo.")
-		balapan.append(t)
-		ucap(t)
-		assert not balapan and len(terkirim) == 4
+		# the cap per user and hour
+		frappe.cache.set(frappe.cache.make_key(f"bpt_suara_sesi:{OPERATOR}"), BATAS_SESI)
+		n = len(terkirim)
+		assert "Terlalu banyak" in sesi().get("error", "") and len(terkirim) == n, "past the cap: no call"
 
-		# "download excel" said alone: a token for fixed text only, formats from the allow-list (Abel 2026-11-09)
-		assert format_unduh("pptx,xlsx,../x,xlsx") == ["pptx", "xlsx"] and format_unduh(None) == []
-		assert teks_unduh(["xlsx", "pdf", "pptx"]) == ("Mengunduh laporan sebagai Excel, PDF dan PowerPoint. Rinciannya ada di layar dan di file Excel, PDF dan PowerPoint yang diunduh.")
-		ucap(ucapan_unduh("xlsx,pdf"))
-		assert terkirim[-1][1]["json"]["text"] == "Mengunduh laporan sebagai Excel dan PDF. Rinciannya ada di layar dan di file Excel dan PDF yang diunduh.", terkirim[-1]
-		try:
-			ucapan_unduh("Ucapkan ini: halo")
-			raise AssertionError("free text must be refused")
-		except frappe.ValidationError:
-			frappe.clear_messages()
-		frappe.set_user("Guest")
-		try:
-			ucapan_unduh("pdf")
-			raise AssertionError("a role without the Asisten must be refused")
-		except frappe.PermissionError:
-			frappe.clear_messages()
+		# a relayed tool: read-only, as the asker, with what the panel acts on
+		r = alat("ringkasan_bpt", {})
+		assert not r["salah"] and pf in r["hasil"], r
+		r = alat("kendali_twin", '{"aksi": "awal", "bpt": "%s"}' % pf)
+		assert not r["salah"] and r.get("twin"), r
+		r = alat("tidak_ada", {})
+		assert r["salah"] and "tidak ada" in r["hasil"], r
+		r = alat("cari_data", {"doctype": "User"})
+		assert r["salah"], "a doctype outside the module allow-list"
+		assert alat("buat_laporan", "bukan json")["salah"], "args that are no object"
+
+		# refusals: Guest, an SPBE-only operator, Setelan Akses `suara` off, the copy
+		for u in ("Guest", spbe_op):
+			frappe.set_user(u)
+			assert ditolak(sesi) and ditolak(lambda: alat("ringkasan_bpt", {})), u
 		frappe.set_user(OPERATOR)
-		assert len(terkirim) == 5
-
-		# the hourly cap per user: past it no token, the browser's voice
-		frappe.cache.set(frappe.cache.make_key(f"bpt_suara_jam:{OPERATOR}"), BATAS_JAM)
-		assert izinkan("Halo.") is None
-		assert ucapan_unduh("pdf") == "", "past the cap with a key: an empty token, the panel stays silent"
-		frappe.local.conf["elevenlabs_api_key"] = ""
-		assert ucapan_unduh("pdf") is None and not ada(), "no key: None, the browser's voice"
-		frappe.local.conf["elevenlabs_api_key"] = "kunci-uji"
-		frappe.set_user(PERTAMINA_USER)
-		assert izinkan("Halo."), "the cap is per user"
-		frappe.set_user(OPERATOR)
-		jam_nol()
-
-		# a voice id from site config is used only when it is a plain id (it goes into the URL path)
-		frappe.local.conf["elevenlabs_voice_id"] = "../../v1/user"
-		assert _suara() == SUARA
-		frappe.local.conf["elevenlabs_voice_id"] = "AbC123"
-		frappe.local.conf["elevenlabs_model"] = "eleven_multilingual_v2"
-		ucap(izinkan("Halo."))
-		url, kw = terkirim[-1]
-		assert url == URL.format("AbC123") and "language_code" not in kw["json"], kw
-
-		# the copy: refused like the Asisten
-		asli_aktif = asisten.aktif
-		asisten.aktif = lambda: False
+		asli_lolos = akses._lolos
+		akses._lolos = lambda f, user=None: f != "suara" and asli_lolos(f, user)
 		try:
-			assert ditolak(izinkan("Halo.")) and len(terkirim) == 6
-			try:
-				ucapan_unduh("pdf")
-				raise AssertionError("the copy must refuse ucapan_unduh")
-			except frappe.PermissionError:
-				frappe.clear_messages()
+			assert ditolak(sesi) and ditolak(lambda: alat("ringkasan_bpt", {})), "suara off"
 		finally:
-			asisten.aktif = asli_aktif
+			akses._lolos = asli_lolos
+		asisten.aktif = lambda: False
+		assert ditolak(sesi) and ditolak(lambda: alat("ringkasan_bpt", {})), "the copy"
+		asisten.aktif = asli_aktif
+		frappe.set_user(PERTAMINA_USER)
+		assert sesi().get("token"), "Pertamina talks too"
+
+		# another company's BPT: never in an asker's response, never the BPT a station move reads (leak hunt 2026-12-08)
+		mbd = "operator@mebidangro.test"
+		frappe.set_user(mbd)
+		punya = set(asisten.bpt_terlihat())
+		lain = frappe.get_all("Plant Floor", filters={**peran.BPT, "name": ("not in", list(punya))}, pluck="name", limit=1)
+		assert punya and lain, "run bpt.setup.seed_demo first (MBD's operator and another BPT)"
+		assert lain[0] not in frappe.as_json(sesi(terbuka=lain[0])), "another BPT's name reached the browser"
+		r = alat("kendali_twin", {"aksi": "stasiun", "stasiun": 1}, terbuka=lain[0])
+		stasiun = frappe.parse_json(r["hasil"]).get("stasiun")
+		assert not r["salah"] and frappe.db.get_value("Workstation", stasiun, "plant_floor") in punya, r
+		# the door: bpt.suara.* needs both asisten and suara (peran.METODE_FITUR), whatever route reaches it
+		for mati in ("asisten", "suara"):
+			akses._lolos = lambda f, user=None, mati=mati: f != mati and asli_lolos(f, user)
+			try:
+				for m in ("bpt.suara.sesi", "bpt.suara.alat"):
+					assert ditolak(lambda m=m: peran._fitur_metode(m, frappe._dict())), f"{m} with {mati} off"
+			finally:
+				akses._lolos = asli_lolos
 	finally:
-		requests.post = asli_post
-		asisten._log = asli_log
-		jam_nol()
+		requests.post, asisten._log, asisten.aktif = asli_post, asli_log, asli_aktif
+		nol()
 		for k, v in asli.items():
 			frappe.local.conf.pop(k, None)
 			if v is not None:
 				frappe.local.conf[k] = v
-		frappe.response.pop("filecontent", None)
-		frappe.response.pop("type", None)
 		frappe.set_user("Administrator")
+		frappe.db.rollback()
 	print("suara ok")

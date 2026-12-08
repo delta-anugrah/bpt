@@ -111,10 +111,10 @@ try {
     const akar = '.page-container[data-page-route="kunci-api"]';
     await page.waitForSelector(akar + ' .bpt-kunci .kartu', {timeout: 15000}).catch(() => fails.push('Kunci API: no keys'));
     const isi = await page.textContent(akar).catch(() => '');
-    check(await page.locator(akar + ' .bpt-kunci .kartu').count() === 6, 'Kunci API: not six keys: ' + isi.slice(0, 200));
-    check(await page.locator(akar + ' .bpt-kunci .indicator-pill').count() === 6, 'Kunci API: a key without its status');
+    check(await page.locator(akar + ' .bpt-kunci .kartu').count() === 5, 'Kunci API: not five keys: ' + isi.slice(0, 200));
+    check(await page.locator(akar + ' .bpt-kunci .indicator-pill').count() === 5, 'Kunci API: a key without its status');
     check(await page.locator(akar + ' .page-actions button:has-text("Tes semua")').count() > 0, 'Kunci API: no Tes semua button');
-    const kunci = JSON.parse(py('import json\nfrom bpt import kunci_api\nc = frappe.get_site_config()\nprint(json.dumps([c[k] for k in kunci_api.KUNCI if k != "elevenlabs_voice_id" and isinstance(c.get(k), str) and len(c[k]) > 4]))'));
+    const kunci = JSON.parse(py('import json\nfrom bpt import kunci_api\nc = frappe.get_site_config()\nprint(json.dumps([c[k] for k in kunci_api.KUNCI if isinstance(c.get(k), str) and len(c[k]) > 4]))'));
     check(kunci.every(v => !isi.includes(v)), 'Kunci API shows a whole key');
     // typing in the dialog sends nothing (Frappe's password strength check posts every keyup otherwise)
     const kirim = [];
