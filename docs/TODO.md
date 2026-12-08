@@ -19,11 +19,12 @@ card row is 5 columns (two rows of 5). Spec `docs/superpowers/specs/2026-12-08-r
 PR #143 (merged, released v0.0.62): "+ SPBE Baru" on the Bengkel page, one owner account across a BPT and an SPBE
 (`akun_lama`), Pemilik SPBE on the owner's Pengguna screen, Nonaktifkan stopping an SPBE's PC SPBEs.
 
-- **Deploy:** the bptauto cloud still runs v0.0.60/v0.0.61. Abel runs the playbook from a checkout at the v0.0.62 tag
-  with `bpt_image` v0.0.62 (`--check --diff` first; `deploy/ansible/README.md`, New version).
-- **Then test on the cloud by hand** (UI only, never a writing `_check` on a server): "+ SPBE Baru" through owner and
-  Tambah PC SPBE; sign in as that Pemilik SPBE (QR + OTP) and create an SPBE User; attach the same owner to a BPT with
-  "Pakai akun pemilik yang sudah ada" and see both sites on its Pengguna screen.
+- **Deployed** on the bptauto cloud 2026-12-08 (v0.0.62).
+- **Tested on the cloud by Abel 2026-12-08/09** (UI only): "+ SPBE Baru" (PT UJI PC AI SPBE) through its owner and the
+  PC SPBE code; that Pemilik SPBE signed in (incognito) and created an SPBE User on its Pengguna screen. Found: its home
+  showed Stasiun and Persediaan under a "BPT" heading (fixed in v0.0.66, PR #149).
+- **Still to test on the cloud:** attach the same owner to a BPT with "Pakai akun pemilik yang sudah ada" and see both
+  sites on its Pengguna screen.
 - **Decision:** an owner of two PTs whose BPT is deactivated keeps reading that BPT's data (its User Permissions stay)
   while its other company is active; a single-company owner loses everything. Kept as is for now (the owner's own data);
   closing it means `peran.atur` dropping a deactivated company's Plant Floor scope.
@@ -142,6 +143,9 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
   lamp per device, the gate green only after every device is green; pins G1/G2/T. Open with Samuel/Abel: the real
   side trucks enter from and the longest truck (the drawing's orientation kept), the plate camera's ~60° angle (test on
   site).
+- v0.0.66 (PR #149, Abel 2026-12-09): Bengkel Baru and SPBE Baru take one Koordinat box ("lat, lon" pasted from Google
+  Maps); Desk's home groups ignore Stasiun and Persediaan (an SPBE-only Max owner saw them under "BPT"). Not tested in
+  Desk yet; no Desk test of an SPBE-only Max owner's home (`tools/spbe_live_desk.mjs` checks Pertamina and MBD only).
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 

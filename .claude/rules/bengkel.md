@@ -44,7 +44,10 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   Plant Floor "PT ini sudah terdaftar sebagai bengkel.". So a pick and a match land on the same Alokasi row (its link
   set by `alokasi.sinkron`, which matches with the same fold) and BPT Live shows one dot (`peta.js` `lipat`).
   Abbreviation and BPT code `^[A-Z0-9]{2,5}$`, MOR 1-8, coordinates inside Indonesia's box (`LINTANG`, `BUJUR`), package
-  Pro or Max. Known gap: `lipat_nama` does not fold accents (MariaDB does): a wrong message, nothing left behind.
+  Pro or Max. The dialog has one "Koordinat" box (Abel 2026-12-09): the "lat, lon" Google Maps copies on a right
+  click, split by `uraiKoordinat` in the bundle (a swapped pair turned round: Indonesia's two boxes don't overlap),
+  shown back under the box with a "cek di Google Maps" link; the server API keeps `lintang` and `bujur`, and their
+  refusal is shown under Koordinat. Known gap: `lipat_nama` does not fold accents (MariaDB does): a wrong message, nothing left behind.
 - **`buat_bengkel`** builds through `setup.pasang_situs(s, contoh=False)`, the seed's own code (Company with no
   accounting, one gudang, Plant Floor with `bpt_data_contoh` 0, the Workstations of its layout, `setup._tata(kode)`: the default 19 of `setup.STATIONS`, each with its role key `bpt_kunci`), then the
   package through the Company document (`peran.ubah`). All of it under one savepoint: any failure half way (ERPNext's
