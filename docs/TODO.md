@@ -124,9 +124,12 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
   Revised the same night after Abel's review: real gate hardware (a roadside RFID pole, a low plate camera, the Face ID
   on the gate keeper's tablet), red/yellow/green lamps, IN/OUT, a 10 m road, the Pertamina logo on the tank, the driver
   walking to the post and back, the floor ending with the road.
-- **Next (Abel 2026-12-08): one gate for in and out.** A real SPBE has a single gate; in and out share it and differ only
-  by the direction a truck comes from. Merge the two lanes' barriers, poles and cameras into one gate (one pin instead of
-  G1/G3), keep the post and the in/out flows, and have trucks wait for each other at it. Not started.
+- v0.0.64 (Abel 2026-12-08): one gate for in and out (design artifact C1trpo1dLEychMa4SNHxyF): one 8 m lane used in
+  turns, two 4 m arms opening together, the post south on the barrier line with the Face ID tablet on its west wall,
+  stop lines 2,5 m before the gate, a purple RFID pole on the driver side and a blue plate camera per direction, a small
+  lamp per device, the gate green only after every device is green; pins G1/G2/T. Open with Samuel/Abel: the real
+  side trucks enter from and the longest truck (the drawing's orientation kept), the plate camera's ~60° angle (test on
+  site).
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 

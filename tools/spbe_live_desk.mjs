@@ -112,10 +112,10 @@ try {
   await twin(page);
   const nama = (await akar(page, '.nm'))[0];
   check(nama === 'PT Tampomas Elpiji' || (await akar(page, 'select option')).includes('PT Tampomas Elpiji'), 'Pertamina: TPM not on SPBE Live: ' + nama);
-  // station pins as on the BPT twins (Abel 2026-12-01): numbers 1-7, the name only on hover; the gate's G1-G3 and the
-  // storage tank's T beside them (Abel 2026-12-07)
+  // station pins as on the BPT twins (Abel 2026-12-01): numbers 1-7, the name only on hover; the gate's G1 (one gate for
+  // in and out since 2026-12-08), its post G2 and the storage tank's T beside them (Abel 2026-12-07)
   const pinNo = await akar(page, '.lbl .n');
-  check(pinNo.join() === 'G1,G2,1,2,3,4,5,6,7,G3,T', 'station pins are not G1,G2,1-7,G3,T: ' + pinNo);
+  check(pinNo.join() === 'G1,G2,1,2,3,4,5,6,7,T', 'station pins are not G1,G2,1-7,T: ' + pinNo);
   const namaPin = () => page.evaluate(() => [...document.querySelector('.spbe-live-host').shadowRoot.querySelectorAll('.lbl .t')].filter(t => getComputedStyle(t).display !== 'none').map(t => t.textContent));
   check(!(await namaPin()).length, 'station names show without a hover: ' + (await namaPin()));
   await page.locator('.spbe-live-host .lbl .b').nth(4).hover();
