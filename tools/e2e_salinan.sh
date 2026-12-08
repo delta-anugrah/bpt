@@ -1363,8 +1363,8 @@ try {
   await d.locator('.awesomplete li', {hasText: keadaan.company}).first().click();
   await dev.waitForTimeout(500);
   const nilai = await dev.evaluate(() => cur_dialog.get_values(true));
-  console.log('picked:', JSON.stringify({nama_pt: nilai.nama_pt, mor: nilai.mor, lintang: nilai.lintang, bujur: nilai.bujur}));
-  if (nilai.nama_pt !== keadaan.company || String(nilai.mor) !== String(keadaan.mor) || !nilai.lintang)
+  console.log('picked:', JSON.stringify({nama_pt: nilai.nama_pt, mor: nilai.mor, koordinat: nilai.koordinat}));
+  if (nilai.nama_pt !== keadaan.company || String(nilai.mor) !== String(keadaan.mor) || !/^-?\d+(\.\d+)?, -?\d+(\.\d+)?$/.test(nilai.koordinat || ''))
     gagal('the pick did not fill the form from the registered list');
   await d.locator('input[data-fieldname="singkatan"]').fill(keadaan.abbr);
   if ((await d.locator('input[data-fieldname="kode"]').inputValue()) !== keadaan.abbr) gagal('Kode BPT did not follow Singkatan');

@@ -44,8 +44,8 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.
   Desk's home is grouped under the headings BPT, SPBE and Lainnya (`SEKSI_BERANDA`, on Frappe's `desktop_screen` event:
   its one grid of tiles split into one grid per group, `.bpt-seksi-beranda`/`.bpt-seksi-grid` in the theme CSS; Abel
-  2026-11-30), only when the user has a tile in both BPT (BPT, Laporan, Alokasi,
-  Manufacturing, Stock) and SPBE (SPBE, Laporan SPBE, Data Kendaraan): Pertamina, Pertamina MOR, an owner of both, a System
+  2026-11-30), only when the user has a tile in both BPT (BPT, Laporan, Alokasi)
+  and SPBE (SPBE, Laporan SPBE, Data Kendaraan): Pertamina, Pertamina MOR, an owner of both, a System
   Manager; every other tile goes under Lainnya. Manufacturing and Stock (Stasiun, Persediaan) sit in the BPT group but
   don't count as a BPT tile (`BERSAMA`: Paket Max gives them on either side; an SPBE-only Max owner saw them under "BPT",
   Abel 2026-12-09). Not in Edit Layout. A new desktop icon belongs in `SEKSI_BERANDA` (by label)

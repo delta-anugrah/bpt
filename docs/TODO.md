@@ -130,6 +130,9 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
   lamp per device, the gate green only after every device is green; pins G1/G2/T. Open with Samuel/Abel: the real
   side trucks enter from and the longest truck (the drawing's orientation kept), the plate camera's ~60° angle (test on
   site).
+- v0.0.66 (PR #149, Abel 2026-12-09): Bengkel Baru and SPBE Baru take one Koordinat box ("lat, lon" pasted from Google
+  Maps); Desk's home groups ignore Stasiun and Persediaan (an SPBE-only Max owner saw them under "BPT"). Not tested in
+  Desk yet; no Desk test of an SPBE-only Max owner's home (`tools/spbe_live_desk.mjs` checks Pertamina and MBD only).
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
