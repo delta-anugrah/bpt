@@ -348,7 +348,8 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 
 
 def _buang_contoh_lama() -> dict:
-	"""Abel 2026-12-09: the older sample photos (the 2026-11-16 video panoramas, `contoh-1..5`) are gone from the demo.
+	"""Abel 2026-12-09: the older sample photos (the 2026-11-16 video panoramas, `contoh-1..5`; since v0.0.85 also the misread
+	p03, p06 and p09, Abel 2026-12-10) are gone from the demo.
 	Every retest showing one, the old sample row and each Retest Demo retest that borrowed it, borrows a current sample
 	instead (`pinjam_foto`, round robin), then the old JPEGs leave the disk after the commit (a rollback keeps them)."""
 	kini = [f"{PENGIRIM}:kamera-contoh-{b[:-4]}" for b, *_ in CONTOH]
