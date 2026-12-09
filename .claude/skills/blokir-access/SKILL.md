@@ -38,6 +38,7 @@ Note the method or route and the message:
 | an `erpnext.*` method a BPT screen calls, for the scoped roles | `bpt/peran.py` | `ERPNEXT_BOLEH` |
 | a whole sidebar (workspace) | `bpt/blokir.py` | `SIDEBAR_TETAP` |
 | a role that must stay visible in Permission Manager and the User form, or a new bpt role | `bpt/blokir.py` | `PERAN_TETAP` (every other role nobody holds besides Administrator and System Managers gets the inactive Domain on migrate; `_check` asserts bpt's role constants are in it) |
+| write on a doctype for Paket Max | `bpt/setup.py` | `TULIS` (ptypes per doctype) and `STASIUN_UBAH` (the Workstation fields left at permlevel 0), applied by `_tulis_max`/`_kunci_stasiun` on every migrate; the seven `akses.ATUR` roles never get a write from `akses.terapkan` |
 | read on a doctype or report for a role | `bpt/setup.py`, `bpt/akses.py` | `BACA` and `LAPORAN` (Paket Max) in setup.py; for the seven `akses.ATUR` roles `akses.DASAR` and the feature tables (`DOCTYPE_FITUR`, `HALAMAN_FITUR`, `LAPORAN_FITUR`, `IKON_FITUR`), which `akses.terapkan` writes over the JSON roles on every migrate |
 
 The two gates are separate: an `erpnext.*` method that lives under a blocked module (say

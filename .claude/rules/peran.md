@@ -26,7 +26,7 @@ on the diff.
   sites too, while no BPT screen shows them; `_check` replays both.
 - **The SPBE roles (Jesse 2026-10-30).** Pemilik SPBE and SPBE User (`PERAN_SPBE`) are an SPBE's owner and operator,
   scoped like a BPT's: `ensure_setup` creates them; they read Company (`akses.DASAR`) and Plant Floor (Setelan Akses's
-  `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA`, and their sidebar is SPBE's. They get no Retest Tabung,
+  `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA` and `TULIS` (its stations' status; a DO finds no cylinder at an SPBE), and their sidebar is SPBE's. They get no Retest Tabung,
   Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live (the Asisten since 2026-12-09 on their SPBE topic only, `asisten.topik`, `.claude/rules/asisten.md`); since 2026-11-24 they hold the Data Kendaraan page, icon and
   the SPBE gate DocTypes' read (`data_kendaraan`), scoped to the gate rows linked to their own SPBE site (SPBE gate
   data, below; Task 7), and since 2026-11-30 the SPBE Live page (`spbe_live`, first in SPBE's sidebar; Laporan SPBE on the same switch: its own icon and sidebar `laporan-spbe`, `bpt.spbe_laporan.data` in `METODE_FITUR`, sample figures; a simulation, no DocPerm: the page lists only the SPBE Plant
@@ -373,7 +373,9 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
   2. List hooks: `hooks._AKSES` DocTypes carry `akses.kondisi` (`1=0` when every feature that reads the DocType is off) and
      `akses.boleh_doc` after their scope hook. `akses._FITUR_DT` is derived from `DOCTYPE_FITUR` and `JUGA`; keep `hooks._AKSES` in
      step (`_check` asserts it). `DASAR` DocTypes are never gated. Paket Max's own DocPerms (a KUNCI role, never projected) would
-     keep a switched-off Max feature open, which is why this layer exists. Restart `bench start` after editing the hooks.
+     keep a switched-off Max feature open, which is why this layer exists. Its write rows too (`setup.TULIS`): `boleh_doc`
+     judges every ptype, so `stasiun` off refuses a station status change and `kirim` off a DO create, submit or cancel
+     (no separate write switch). Restart `bench start` after editing the hooks.
   3. `akses.pangkas`, called from `peran.boot` in its own try: the screens of a feature that is off leave the user's boot (pages,
      reports, the Beranda workspace, sidebar links and a sidebar left empty, desktop icons, `bpt_asisten`, and since 2026-12-01 the
      DocTypes every feature of which is off from the user's `can_*` lists: Paket Max's own DocPerm kept Stock Entry in `can_read`
@@ -382,7 +384,9 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
 - **Desk's own tables.** `akses.terapkan` (last in `ensure_setup`, after migrate synced the JSON roles back, and on every `simpan`)
   makes the DocPerm (Custom DocPerm where Desk needs one), Page, Report and Desktop Icon roles of the seven ATUR roles what the
   switches say (`DOCTYPE_FITUR`, `DASAR`, `HALAMAN_FITUR`, `LAPORAN_FITUR`, `IKON_FITUR`): DB rows only, idempotent, rights per
-  (DocType, permlevel) unioned over a role's features, a row without `read` is no row. Admin Pertamina projects only its own screen
+  (DocType, permlevel) unioned over a role's features, a row without `read` is no row. `stasiun` projects Workstation level 0
+  `read export` and level 1 `read`: every field but `status` is permlevel 1 (`setup._kunci_stasiun`), and without that row the
+  station fields read empty. Admin Pertamina projects only its own screen
   (`HANYA`: it also holds Pertamina). `simpan` clears the affected users' boot and ends the sessions of users that lost `login` (judged
   per side by `akun._tanpa_login`, not by the union, so a user holding Pertamina and Pemilik BPT is signed out when Pertamina's `login` goes).
 - **`daftar`/`simpan`** (`_jaga`: modes tunggal and sumber; Administrator or a System Manager by its own Has Role rows; `simpan` POST, rate

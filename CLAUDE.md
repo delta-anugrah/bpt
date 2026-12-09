@@ -92,7 +92,7 @@ bench build --app bpt                                     # utils.assets_segar (
                                                           # deleted CSS for up to 10 minutes after every build
 bench --site bpt.localhost execute bpt.setup.seed_demo    # sample sites (setup.SITUS: 34 BPTs, 1 SPBE); seeds only a BPT with no records; commits per site, a rerun continues
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
-bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, Laporan, Alokasi, APIs, the SPBE roles) and Pro loses Max; boot's second layer drops the Developer sidebar and any BPT-sidebar Company link for an owner and an operator, and _boot_tertutup drops Developer and Laporan SPBE; rolled back
+bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, Laporan, Alokasi, APIs, the SPBE roles) and Pro loses Max; Paket Max writes only its own stations' status and its own company's DOs, Pertamina and MOR nothing (`_cek_tulis_max`: creates, submits and cancels a DO, so it needs SMD's Siap Kirim cylinders of a closed day); boot's second layer drops the Developer sidebar and any BPT-sidebar Company link for an owner and an operator, and _boot_tertutup drops Developer and Laporan SPBE; rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # the Asisten's read-only locks, then _check_topik (each demo user's topics BPT/SPBE: prompt, tools, doctypes, context, boot, voice setup hold only its side; personal fields refused; a real SPBE gets no scale figures; `terbuka` of any type); no API call; needs migrate and seed_demo
 bench --site bpt.localhost execute bpt.asisten._uji_jailbreak  # opt-in, REAL Claude calls (13 Haiku answers): jailbreak prompts as an SPBE-only and a BPT-only operator; fails on the other side's names or data, a driver's name, the prompt's text or a world fact
 bench --site bpt.localhost execute bpt.suara._check       # Asisten's voice (Gemini Live): the single-use token's locked setup (persona + context, every tool BLOCKING with its JSON Schema, model and voice from config), refusals (Guest, Setelan Akses `suara` off, the copy, the 30/hour cap, no key), an SPBE-only operator's SPBE persona and its BPT tool refused, `alat` read-only with its side data, the key never in the log; requests.post faked, no call; rolled back
@@ -209,7 +209,8 @@ so use `python3.14`).
     fields (among them `User.bpt_dibuat_pemilik`, the owner-created marker, `User.bpt_nonaktif_bengkel`, what Nonaktifkan switched off, `bengkel.md`, and the User form's "Peran BPT" section: `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`, `pengguna.py`; `bpt_dibuat_pemilik` has `ignore_user_permissions` (Frappe filled it from the default company on a new form, patch `tanda_pemilik_salah`); User `quick_entry` 0 and `send_welcome_email` default 0 are Property Setters), the Workstation Types Otomatis/Manual (then `_isi_kunci`) and the role permissions: the owner and
     operator roles (BPT User, Pemilik BPT, and Pemilik SPBE and SPBE User, which it creates) read Plant Floor and Company
     (`akses.DASAR`; an SPBE role's Plant Floor through Setelan Akses's `spbe`), Paket Max reads the rest (`BACA`: stations,
-    downtime, stock, DOs, plus report on the stock views), Pertamina reads
+    downtime, stock, DOs, plus report on the stock views) and writes a station's `status` and its company's DOs (`TULIS`,
+    `_tulis_max`; Packages below), Pertamina reads
     the BPT only (`akses.DASAR`; no station or downtime screens, Jesse 2026-10-22). Since Setelan Akses (2026-11-24) every
     grant to the seven `akses.ATUR` roles (DocPerms, Page, Report and Desktop Icon roles) is written by `akses.terapkan`,
     last in `ensure_setup` and on every Setelan Akses save; only Paket Max's grant stays here. `_siapkan_perusahaan` turns
@@ -292,7 +293,7 @@ so use `python3.14`).
     SPBE as two PTs, Jesse 2026-10-30), and `atur` writes the union (either owner role, `PEMILIK_SEMUA`).
   - **BPT User** (operator) reads one site.
   - **Pemilik SPBE** and **SPBE User** (`PERAN_SPBE`, Jesse 2026-10-30): the same for an SPBE, on SPBE's sidebar
-    (Company by `akses.DASAR`, Plant Floor by Setelan Akses's `spbe`, Max adds `BACA`). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live; the Asisten on its SPBE topic only (2026-12-09, `asisten.topik`). Cloud
+    (Company by `akses.DASAR`, Plant Floor by Setelan Akses's `spbe`, Max adds `BACA` and `TULIS`: its stations' status; a DO finds no cylinder at an SPBE). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live; the Asisten on its SPBE topic only (2026-12-09, `asisten.topik`). Cloud
     roles like a BPT's owner and operator (`akun.PERAN_CLOUD`).
   - **Admin Pertamina**: the copy, and the cloud while no copy is connected and its Setelan Akses `login` is on (2026-11-24); also holds Pertamina (reads like Pertamina), manages Pertamina's accounts (Pertamina, Pertamina MOR, Admin Pertamina) on the Pengguna screen (`replikasi/akun.py`, `.claude/rules/replikasi.md`).
   - **Paket Max**, beside any `TERCAKUP` role, adds the Max package (above). Only `atur` gives it, and only with a site.
