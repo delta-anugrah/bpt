@@ -255,7 +255,7 @@ def contoh_foto() -> list:
 		],
 		fields=["foto_kamera", "kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_yakin"],
 		order_by="creation desc",
-		limit=len(CONTOH),  # the newest only, so Retest Demo lends the ten samples (7 OK : 3 NG), not older reads
+		limit=len(CONTOH),  # the newest only, so Retest Demo lends the twelve samples (7 OK : 5 NG), not older reads
 	)
 
 
@@ -286,14 +286,15 @@ def pinjam_foto(nama: str, c) -> None:
 	_pasang(nama, c.kamera_status, c.kamera_no_seri, c.kamera_produksi, c.kamera_yakin, None, c.foto_kamera)
 
 
-# Ten real panoramas of the PC AI's replay (run1127, the r14 model) in bpt/kamera_contoh/, 7 OK and 3 NG, each with its
-# production date read (Abel 2026-12-09): the demo droplet has no camera, so `isi_contoh` stores them as if a camera had
+# Twelve real panoramas of the PC AI's replay (run1127, the r14 model) in bpt/kamera_contoh/, 7 OK and 5 NG; the first
+# ten with their production date read (Abel 2026-12-09), the last two read nothing at all (Abel 2026-12-09: "tidak
+# terbaca", a worn stamp: r14 read no NRP on any of the cylinder's panoramas, and no PROD by eye): the demo droplet has no camera, so `isi_contoh` stores them as if a camera had
 # sent them. NRP and PROD exactly as the station's ocr-nrp/ocr-prod tools read that panorama with r14 (2,490 panoramas
 # scanned, these where PROD reads), misreads included, NRP written 3-3-6 as `baca_manual.normal_nrp` does and PROD
 # `PROD MM-YYYY` as `normal_prod` does (r14 gave e.g. "104027161201", "PROD112019"; the card shows the text as stored,
 # Abel 2026-12-09: one format on every card); `yakin` is r14's NRP confidence x 100. The last field is the
 # cylinder's registered NRP (its label; an NPB label's middle 12 digits), so `kamera_cocok` is derived per cylinder.
-# In this order the camera card's six newest hold 4 OK and 2 NG.
+# In this order the camera card's six newest hold 3 OK and 3 NG.
 CONTOH = (
 	("p01.jpg", "OK", "104-027-161201", "PROD 01-2019", 99.8, "104-027-161201"),
 	("p02.jpg", "OK", "106-002-170727", "PROD 11-2019", 100.0, "106-002-170727"),
@@ -305,11 +306,13 @@ CONTOH = (
 	("p08.jpg", "OK", "201-002-100685", "PROD 03-2014", 98.4, "201-002-100685"),
 	("p09.jpg", "NG", "310-020-701062", "PROD 11-2019", 89.5, "106-002-170727"),  # another line of text read as NRP
 	("p10.jpg", "OK", "207-027-100712", "PROD 11-2012", 99.7, "207-027-100712"),
+	("p11.jpg", "NG", "", "", 0.0, ""),  # cylinder w1612-3, 2026-11-25 091349-265: stamp worn, nothing read
+	("p12.jpg", "NG", "", "", 0.0, ""),  # cylinder w1612-5, 2026-11-25 091509-773: stamp worn, nothing read
 )
 
 
 def isi_contoh(plant_floor: str | None = None) -> list:
-	"""shortcut: bench only, mode tunggal (`terima`'s guards). Stores the ten sample camera reads at `plant_floor`
+	"""shortcut: bench only, mode tunggal (`terima`'s guards). Stores the twelve sample camera reads at `plant_floor`
 	(default PT BUDI GAS UTAMA, MOR 3's 18-station twin), so BPT Live's camera card and Retest Demo's borrowed photos
 	work on a site without the camera. A rerun answers `sudah` (`id_kamera` fixed per photo). Replaced by the real
 	camera path (plan kamera-stasiun-12).
@@ -348,7 +351,7 @@ def _buang_contoh_lama() -> dict:
 	Every retest showing one, the old sample row and each Retest Demo retest that borrowed it, borrows a current sample
 	instead (`pinjam_foto`, round robin), then the old JPEGs leave the disk after the commit (a rollback keeps them)."""
 	kini = [f"{PENGIRIM}:kamera-contoh-{b[:-4]}" for b, *_ in CONTOH]
-	# the current ten by id, not `contoh_foto`'s newest: an old sample stored later would count as a current one
+	# the current twelve by id, not `contoh_foto`'s newest: an old sample stored later would count as a current one
 	baru = frappe.get_all(
 		"Retest Tabung",
 		filters=[["id_mesin", "in", kini], ["foto_kamera", "like", "/private/files/%"], ["kamera_status", "in", ["OK", "NG"]]],
