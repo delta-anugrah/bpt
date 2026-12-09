@@ -74,6 +74,7 @@ _KONDISI = {
 	"Alokasi Tabung": "bpt.alokasi.kondisi",
 	"Surat Perintah Kerja": "bpt.spk.kondisi",
 	"Downtime Entry": "bpt.peran.kondisi_downtime",
+	"Customer": "bpt.peran.kondisi_pelanggan",
 	# AND the user's own BPTs, so MariaDB uses the BPT index (Frappe's OR on an empty link kept it off; peran.kondisi_situs)
 	"Retest Tabung": "bpt.peran.kondisi_situs",
 	"Tabung LPG": "bpt.peran.kondisi_situs",
@@ -95,6 +96,7 @@ _BOLEH = {
 	"Alokasi Tabung": "bpt.alokasi.boleh",
 	"Surat Perintah Kerja": "bpt.spk.boleh",
 	"Downtime Entry": "bpt.peran.boleh_downtime",
+	"Customer": "bpt.peran.boleh_pelanggan",
 	**{dt: "bpt.peran.boleh_spbe" for dt in ("SPBE", *_SPBE_DATA)},
 }
 # Langkah Kunjungan's entry is a second layer Frappe does not call today: a child row is judged by its parent visit
@@ -110,6 +112,9 @@ override_whitelisted_methods = {
 	"frappe.desk.search.search_link": "bpt.blokir.cari_tautan",
 	# Beranda without the shortcuts to the doctypes a copy shuts (stock, DOs): their count call is refused by the gate
 	"frappe.desk.desktop.get_desktop_page": "bpt.blokir.beranda",
+	# the DO form's customer details: its addresses without ERPNext's Address read check, once saring checked the call
+	"erpnext.accounts.party.get_party_details": "bpt.pengiriman.detail_pihak",
+	"frappe.client.validate_link_and_fetch": "bpt.pengiriman.cek_tautan",
 	# the scope (bpt/peran.py): a report chart from the user's own rows; ERPNext endpoints with no permission check
 	"frappe.desk.query_report.run": "bpt.peran.laporan",
 	"erpnext.manufacturing.doctype.plant_floor.plant_floor.get_stock_summary": "bpt.peran.stok_lantai",
@@ -226,6 +231,8 @@ doc_events = {
 		"validate": "bpt.spk.jaga_berkas",
 		"on_update": "bpt.spk.jaga_berkas",
 	},
+	# a customer belongs to one company (peran.kondisi_pelanggan), or is a sample
+	"Customer": {"validate": "bpt.pengiriman.cek_pelanggan"},
 	# DO per tabung (bpt/pengiriman.py)
 	"Delivery Note": {
 		# before ERPNext's validate, whose return checks name another company's DO's customer and items
