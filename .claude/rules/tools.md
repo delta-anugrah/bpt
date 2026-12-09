@@ -146,8 +146,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
   `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (tunggal Kamera, Demo,
   Perusahaan (Paket), Sistem; sumber Kamera, Bengkel page, Perangkat, Sistem; salinan Replikasi), no Company in the BPT
-  sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and both
-  buttons (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
+  sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
+  (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
   form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists five keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
