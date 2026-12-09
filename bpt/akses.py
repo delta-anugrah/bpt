@@ -22,7 +22,7 @@ from bpt.replikasi import akun
 FITUR = {
 	"login": "Boleh login cloud",
 	"bpt_live": "BPT Live (peta + 3D)",
-	"asisten": "Asisten BPT (chat)",
+	"asisten": "Asisten PERTA PAS (chat)",
 	"suara": "Suara Asisten",
 	"beranda": "Beranda BPT",
 	"retest": "Retest Tabung & Tabung LPG",
@@ -78,7 +78,7 @@ _PERTAMINA = {
 # an SPBE role: its Plant Floor and (Max) stations, plus the Stock sidebar and DOs that Paket Max's BACA grants an
 # SPBE-only Max user today (no BPT Live, Beranda, Asisten, retests, reports or Alokasi: peran.md, SPBE roles), and
 # `unduh`: list export and the DO / stock PDFs were theirs on main (final review I1)
-_SPBE = {"login", "spbe", "data_kendaraan", "spbe_live", "stasiun", "stok", "kirim", "unduh"}
+_SPBE = {"login", "spbe", "data_kendaraan", "spbe_live", "stasiun", "stok", "kirim", "unduh", "asisten", "suara"}
 BAWAAN: dict[str, frozenset[str]] = {
 	# the region's rows only, but the same screens and edits (Alokasi, SPK) as Pertamina
 	peran.PERTAMINA: frozenset(_PERTAMINA),
@@ -207,6 +207,13 @@ def boleh(fitur: str, user: str | None = None, tabel: dict | None = None) -> boo
 		return True
 	if not roles & set(ATUR):  # a PC account (or nobody) has no features, whatever else it holds
 		return False
+	return boleh_peran(fitur, roles, tabel)
+
+
+def boleh_peran(fitur: str, roles, tabel: dict | None = None) -> bool:
+	"""`boleh` over the given own roles only (one side's: the Asisten's BPT or SPBE topic, `asisten.topik`); Paket Max
+	still counts when it is among them. No Administrator or System Manager shortcut: the caller decides those."""
+	roles = frozenset(roles)
 	tabel = baris() if tabel is None else tabel
 	max_ = peran.MAX in roles
 	return any(
