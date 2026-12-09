@@ -4,7 +4,7 @@ Open work that is agreed but not scheduled. Newest first. Remove an item when it
 
 ## New camera samples and Simulasi salah baca: v0.0.69, Abel 2026-12-09
 
-Ten panoramas from the PC AI replay (run1127, Vicki's demo set) replace the five old ones, 7 OK : 3 NG; Setelan Kamera
+PR #155 (approved and merged 2026-12-09; release and demo deploy still to do). Ten panoramas from the PC AI replay (run1127, Vicki's demo set) replace the five old ones, 7 OK : 3 NG; Setelan Kamera
 gets "Simulasi salah baca" (a sample NG read through Claude, then the Telegram group; mode tunggal).
 
 - **After the deploy:** run `kamera.isi_contoh` on the demo (needs sudo docker). The old `contoh-1..5` rows stay as
