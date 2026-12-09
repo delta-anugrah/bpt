@@ -36,8 +36,10 @@ Note the method or route and the message:
 | a page | `bpt/blokir.py` | `HALAMAN_BOLEH` |
 | a method under a blocked doctype, page or report that a kept screen calls | `bpt/blokir.py` | `METODE_BOLEH` |
 | an `erpnext.*` method a BPT screen calls, for the scoped roles | `bpt/peran.py` | `ERPNEXT_BOLEH` |
+| an `erpnext.*` call of the Delivery Note form (Paket Max) | `bpt/peran.py` | `ERPNEXT_DO` (method -> allowed arguments, fixed values, company argument name) or `DOK_DO` ((doctype, method) -> its own arguments); `_cek_do` refuses any other argument, scopes every company, warehouse, customer and address, and checks doctypes, dates and `transaction_type` |
 | a whole sidebar (workspace) | `bpt/blokir.py` | `SIDEBAR_TETAP` |
 | a role that must stay visible in Permission Manager and the User form, or a new bpt role | `bpt/blokir.py` | `PERAN_TETAP` (every other role nobody holds besides Administrator and System Managers gets the inactive Domain on migrate; `_check` asserts bpt's role constants are in it) |
+| write on a doctype for Paket Max | `bpt/setup.py` | `TULIS` (ptypes per doctype), `STASIUN_UBAH` (the Workstation fields left at permlevel 0) and `PILIH` (Customer Group and Territory: select only, the DO form's link check), applied by `_tulis_max`/`_kunci_stasiun` on every migrate (`_kunci_stasiun` also gives System Manager and Manufacturing User write at Workstation permlevel 1); the seven `akses.ATUR` roles never get a write from `akses.terapkan` |
 | read on a doctype or report for a role | `bpt/setup.py`, `bpt/akses.py` | `BACA` and `LAPORAN` (Paket Max) in setup.py; for the seven `akses.ATUR` roles `akses.DASAR` and the feature tables (`DOCTYPE_FITUR`, `HALAMAN_FITUR`, `LAPORAN_FITUR`, `IKON_FITUR`), which `akses.terapkan` writes over the JSON roles on every migrate |
 
 The two gates are separate: an `erpnext.*` method that lives under a blocked module (say
@@ -52,7 +54,7 @@ The two gates are separate: an `erpnext.*` method that lives under a blocked mod
 | a view, Tree view or create-menu item in Desk | `bpt/public/js/blokir.bundle.js` | `VIEW_TOLAK`, `POHON_TOLAK`, `MENU_TOLAK` |
 
 Before adding to `ERPNEXT_BOLEH`, read the method: many ERPNext stock helpers check no permission. If it doesn't,
-override it in `hooks.py` with a wrapper that checks the record first, like `peran.stok_bin`.
+override it in `hooks.py` with a wrapper that checks the record first, like `peran.stok_bin`. A call only the DO form makes goes into `ERPNEXT_DO`/`DOK_DO` instead, and `_cek_tulis_max` must replay an own and a foreign value.
 
 ## 3. Easy to break
 

@@ -432,29 +432,36 @@ def ensure_setup():
 					report_hide=1),
 			],
 			"Workstation": [
+				# permlevel 1: a Max owner or operator changes a station's status only (`_kunci_stasiun`)
 				dict(
 					fieldname="bpt_stasiun",
 					fieldtype="Int",
 					label="Stasiun BPT (urutan proses)",  # SMD numbers its own order, not §7's (Jesse 2026-10-29)
 					insert_after="workstation_type",
 					in_list_view=1,
+					permlevel=1,
 				),
 				dict(
 					fieldname="bpt_kunci",
 					fieldtype="Data",
 					label="Peran Stasiun (twin)",
-					description="Peran stasiun ini di BPT Live: twin mencocokkan stasiun dengan kunci ini, bukan dengan nomornya",
+					description="Peran stasiun ini di BPT Live, diisi tim kami",
 					insert_after="bpt_stasiun",
 					read_only=1,
+					permlevel=1,
 				),
-				dict(fieldname="bpt_jumlah_operator", fieldtype="Int", label="Jumlah Operator", insert_after="bpt_kunci"),
+				dict(
+					fieldname="bpt_jumlah_operator", fieldtype="Int", label="Jumlah Operator", insert_after="bpt_kunci",
+					permlevel=1,
+				),
 				dict(
 					fieldname="bpt_mati_sejak",
 					fieldtype="Datetime",
 					label="Berhenti Sejak",
-					description="Diisi otomatis saat status Problem/Maintenance; jadi Downtime Entry saat kembali jalan",
+					description="Diisi otomatis saat stasiun berhenti; tercatat sebagai downtime saat jalan lagi",
 					insert_after="bpt_jumlah_operator",
 					read_only=1,
+					permlevel=1,
 				),
 			],
 			"Stock Entry": [
@@ -512,7 +519,7 @@ def ensure_setup():
 			finally:
 				frappe.flags.bpt_replikasi = lama
 	_isi_kunci()
-	# Read only; Administrator writes. ERPNext grants these doctypes only to its own roles. Owners and operators read
+	# Read, plus `TULIS` on Max (station status and DOs, `_tulis_max`). ERPNext grants these doctypes only to its own roles. Owners and operators read
 	# stations, downtime, stock and DOs on the Max package (Paket Max), granted here. What the other roles (the ATUR
 	# roles: owners, operators, Pertamina's) read is Setelan Akses's, projected by akses.terapkan at the end.
 	# BPT Live and the Asisten read stations through their BPT (api.twin_snapshot, kendali_twin).
@@ -540,6 +547,7 @@ def ensure_setup():
 			update_permission_property("Delivery Note", role, 0, "print", 1)
 		for report in laporan:
 			_izinkan_laporan(report, role)
+	_tulis_max()
 	# Items are shared by every BPT company: a company-scoped user must still open one whose defaults name another
 	make_property_setter("Item Default", "company", "ignore_user_permissions", 1, "Check", validate_fields_for_doctype=False)
 	# no HR: a downtime is a machine's, never a named operator's
@@ -692,6 +700,58 @@ BACA = (
 	"Stock Settings",  # the Stock Entry form reads it on load (a 403 dialog without)
 )
 LAPORAN = ("Stock Projected Qty", "Stock Ledger", "Downtime Analysis")  # Stock Balance is a background (prepared) report
+# Write on Max (Abel 2026-12-09): owners and operators had no role that wrote a station's status or a DO, so a real BPT
+# could record neither a breakdown nor a shipment. They change their own stations' status (a Problem stamps the downtime,
+# `utils.catat_downtime`) and make, submit and cancel their own company's DOs (`pengiriman.validate` checks every
+# cylinder). Scope is the User Permissions' (`peran.atur`); Setelan Akses `stasiun`/`kirim` off refuses the write too
+# (`akses.boleh_doc` judges every ptype). No delete, rename or amend; a Workstation is never created here.
+TULIS = {"Workstation": ("write",), "Delivery Note": ("write", "create", "submit", "cancel")}
+# every other Workstation field is permlevel 1, which Max only reads: Frappe puts a level-1 value back on save
+# (`validate_higher_perm_levels`) and the form shows it read only, so a station's name, number, site, type, working
+# hours and `disabled` (ERPNext's status broadcast crashes on it) stay our team's
+STASIUN_UBAH = ("status",)
+# The DO form validates the customer's group and territory links (validate_link_and_fetch): shared masters, no tenant data
+PILIH = ("Customer Group", "Territory")
+
+
+def _tulis_max() -> None:
+	"""Paket Max's write rows (`TULIS`) and the station field lock (`_kunci_stasiun`); idempotent, every migrate."""
+	if not frappe.db.exists("Role", peran.MAX):
+		return
+	_kunci_stasiun()
+	for dt, hak in TULIS.items():
+		if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": peran.MAX, "permlevel": 0}):
+			add_permission(dt, peran.MAX)
+		for ptype in hak:
+			update_permission_property(dt, peran.MAX, 0, ptype, 1)
+		frappe.clear_cache(doctype=dt)
+	for dt in PILIH:  # select only: the link check, no list or form
+		if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": peran.MAX, "permlevel": 0}):
+			add_permission(dt, peran.MAX)
+			update_permission_property(dt, peran.MAX, 0, "read", 0)
+		update_permission_property(dt, peran.MAX, 0, "select", 1)
+		frappe.clear_cache(doctype=dt)
+
+
+def _kunci_stasiun() -> None:
+	"""Every Workstation field but `STASIUN_UBAH` to permlevel 1 (bpt's own fields are permlevel 1 in their Custom
+	Field), and Paket Max reads level 1 (the list's Stasiun column, the form)."""
+	meta = frappe.get_meta("Workstation", cached=False)
+	for df in meta.fields:
+		if df.fieldname in STASIUN_UBAH or df.fieldtype in frappe.model.display_fieldtypes or df.get("is_custom_field"):
+			continue
+		if (df.permlevel or 0) != 1:
+			make_property_setter(
+				"Workstation", df.fieldname, "permlevel", 1, "Int", validate_fields_for_doctype=False
+			)
+	if not frappe.db.exists("Custom DocPerm", {"parent": "Workstation", "role": peran.MAX, "permlevel": 1}):
+		add_permission("Workstation", peran.MAX, 1)
+	# who wrote every field before the lock still does: our team (System Manager, ERPNext's Manufacturing User)
+	for role in ("System Manager", "Manufacturing User"):
+		if not frappe.db.exists("Custom DocPerm", {"parent": "Workstation", "role": role, "permlevel": 1}):
+			add_permission("Workstation", role, 1)
+		update_permission_property("Workstation", role, 1, "write", 1)
+	frappe.clear_cache(doctype="Workstation")
 # Desktop icons besides bpt's own that stay: label -> (hidden, roles). Every other one is hidden, System Manager only.
 # Manufacturing and Stock: owners and operators on Max only (Jesse 2026-10-22), not Pertamina.
 ADMIN, MAKS = ("System Manager",), ("System Manager", peran.MAX)

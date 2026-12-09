@@ -38,12 +38,26 @@ Check every change against the bypass classes found so far:
    `frappe.get_list` and `get_doc` + `check_permission` don't. A check that may say no uses `peran.boleh`.
 2. `ignore_permissions`, `ignore_user_permissions`, `frappe.flags.ignore_permissions`, `frappe.set_user`, and
    fields a role may not read (permlevel 1: Tabung LPG `do_terakhir`, `User.bpt_mor`, `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`;
-   `pengguna.py` is their only writer).
+   `pengguna.py` is their only writer; every Workstation field but `status` (Paket Max writes only `status`),
+   `setup._kunci_stasiun`). Paket Max writes Workstation `status` and Delivery Note (`setup.TULIS`, 2026-12-09): check
+   every write path for scope (`plant_floor`, company), a station moved to another BPT, and a DO touching another
+   company's cylinders. A `has_permission` hook that judges `doc`'s fields judges the values the request sent, and
+   permlevel 1 resets them only after the check: a write must be judged on the stored record (`peran.tersimpan`,
+   `spk._baris`: stored only; `alokasi.boleh`: the stored and the sent values must both be in scope; replay both
+   directions, the user's own row sent with another MOR and another MOR's row sent with its own). Also replay what skips every check: document methods `rename`
+   (`validate_rename=False`) and `discard`, `update_document_title`, `client.rename_doc`, a child row saved on its
+   own (`savedocs`/`bulk_update` too), `frappe.desk.form.save.discard` of anything but a DO, a decoy `method` field on a
+   REST document method, a DN's `return_against`/`amended_from` of another company or a sales reference (`saring`'s
+   `DOK_TOLAK`, `GANTI_NAMA`, `TANPA_METODE`, `ANAK_TULIS_*`, `ERPNEXT_DO`/`DOK_DO` with `_cek_do`;
+   `pengiriman.sebelum`'s `TANPA_ACUAN`; leak hunt 2026-12-09).
 3. Routing: anything that matches a path or method name by hand instead of `blokir.panggilan` / `blokir.kanonik`;
    v1 and v2 API routes, `run_doc_method`, method aliases, calling an override's target directly, the mapper
    (`PERANTARA`).
 4. ERPNext helpers: an `erpnext.*` method added to `peran.ERPNEXT_BOLEH` or reachable without it. Does it filter
-   by the caller's company and warehouse?
+   by the caller's company and warehouse? One in `peran.ERPNEXT_DO`/`DOK_DO`: does `_cek_do` see every company,
+   warehouse, customer and address among its arguments, and refuse an argument Desk doesn't send, a doctype outside
+   `DT_DO`, a date that isn't `YYYY-MM-DD` (`posting_date` reaches `tax_rule.get_tax_template`'s SQL), a buying
+   `transaction_type` and a stored DO named as `name`/`parent` the user can't read?
 5. Reports: the company/warehouse hold (`peran.saring`, `peran.laporan`), a `user` argument, exports
    (`form_params`), charts built from every row; a report name in another case or a Custom Report (MariaDB runs the
    same report: `peran._nama_laporan`); a background report (`make_prepared_report`, refused by `peran.DILARANG`).
@@ -202,7 +216,7 @@ Check every change against the bypass classes found so far:
     `frappe.client.get_list("File")`, reportview or `get_count`; a user without Retest Tabung read (Guest, a PC account)
     lists none (and the condition must not raise). `foto_kamera` and the SPK PDF (`spk.kondisi_berkas`, item 21) are the attachments on
     scoped records today (a PC BPT's first-station photo from `kamera.unggah` is stored with `attached_to_field`
-    `foto_kamera` by `kamera._foto_baca` and stays scoped by `kondisi_file`); a new one needs the same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `retest_demo._jalan`, mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no caller outside `retest_demo`). `kamera.terima` is System Manager
+    `foto_kamera` by `kamera._foto_baca` and stays scoped by `kondisi_file`); a new one needs the same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `retest_demo._jalan` and `kamera._buang_contoh_lama`, the bench-only `isi_contoh` re-pointing sample `kamera-contoh-*` retests; mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no other caller). `kamera.terima` is System Manager
     and mode tunggal only; `pinjam_foto` runs from the demo cron, no endpoint. Replayed in `kamera._check`.
 25. The camera's second reader (`bpt/baca_manual.py`, `.claude/rules/kamera.md`): two Guest doors. `telegram` (POST)
     must answer 403 without the right `X-Telegram-Bot-Api-Secret-Token` and change nothing; another chat, a reply to a
@@ -218,7 +232,9 @@ Check every change against the bypass classes found so far:
     export, search, the Asisten); `Retest Tabung.kamera_yakin` is permlevel 1 and out of `twin_snapshot`, `skema` and
     every Version diff (getdoc's docinfo ignores permlevel: `kamera._pasang` saves with `ignore_version=True`).
     No bot token, Claude key or webhook secret in a log, an Error Log or a response. `dengar` and `uji_ragu` are bench
-    only (not whitelisted); `pasang_webhook` and `uji_grup` are reachable over HTTP only through the Setelan Kamera
+    only (not whitelisted); `simulasi` (the form's Simulasi salah baca, 2026-12-09) is a third HTTP door: POST,
+    `_jaga_dev`, mode tunggal only (else a fixed line), the reader on, 10 an hour per user; it spends a model call and
+    posts to the group, its refusals replayed in `baca_manual._check`; `pasang_webhook` and `uji_grup` are reachable over HTTP only through the Setelan Kamera
     form's `pasang` and `tes_kirim` (with `status`: System Manager only, `_jaga_dev`; outside tunggal and sumber a
     plain "not in this mode" answer; `{ok, pesan}` where `_sebab` maps only `_tg`'s HTTP status to a fixed text, never
     Telegram's description or the token; `status` says whether each key is set, never its value). Setelan Kamera holds

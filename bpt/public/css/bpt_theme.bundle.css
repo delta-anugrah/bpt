@@ -178,16 +178,11 @@ html:root,
 .datatable .dt-header .dt-row.dt-row-filter[data-is-filter] {
 	display: none !important;
 }
-/* ...and the hint under the grid that explains them (">5, <10 or =324"). In a query report Frappe's malformed
-   `<span">` (an element named `span"`) wraps the execution time too, so the hint goes invisible and the time stays. */
-.comparison-message {
+/* ...and the hint under the grid that explains them (">5, <10 or =324"), and in a query report the execution time
+   beside it (Abel 2026-12-09: technical, not for users). The report footer's tree buttons sit outside `.col-md-12`. */
+.comparison-message,
+.report-footer > .col-md-12 {
 	display: none;
-}
-.report-footer .col-md-12 > :first-child {
-	visibility: hidden;
-}
-.report-footer .col-md-12 .pull-right {
-	visibility: visible;
 }
 /* a report view's "Tambahkan Grup" (Frappe's Group By): not wanted (Jesse 2026-10-22), and its tooltip read "Results are
    Grouped by undefined" in English. Hidden, not removed: the report view still calls the control on every refresh. */
@@ -280,9 +275,25 @@ input[type="checkbox"]:not(:checked):not(:disabled):not(:focus):not(.disabled-de
 	0%, 100% { opacity: 1; transform: scale(1); }
 	50% { opacity: .45; transform: scale(.92); }
 }
+/* Smooth scroll for jumps (anchors, scrollIntoView, back to top), Abel 2026-12-09: CSS only, wheel scrolling untouched.
+   A chart card on Dasbor Proses fades up as it scrolls into view (dasbor.bundle.js adds `.muncul`). */
+html {
+	scroll-behavior: smooth;
+}
+.bpt-dasbor .grafik {
+	opacity: 0;
+	transform: translateY(12px);
+	transition: opacity .5s ease, transform .5s ease;
+}
+.bpt-dasbor .grafik.muncul {
+	opacity: 1;
+	transform: none;
+}
 @media (prefers-reduced-motion: reduce) {
 	#freeze .freeze-message::before, .frappe-list .freeze::before,
 	.msg-box:has(> svg use[href="#icon-table"])::before, .bpt-memuat::before { animation: none; }
+	html { scroll-behavior: auto; }
+	.bpt-dasbor .grafik { opacity: 1; transform: none; transition: none; }
 }
 
 /* Desk's home: the BPT / SPBE / Lainnya headings brand.bundle.js puts above each group of tiles (Abel 2026-11-30) */

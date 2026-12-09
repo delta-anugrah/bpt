@@ -4,8 +4,8 @@
 // bench flag), as kendaraan_desk.mjs does.
 //   Administrator: the Developer icon and its sidebar for the site's mode (`HARAP`: tunggal Kamera, Demo, Perusahaan
 //     (Paket); sumber Kamera, Bengkel page, Perangkat; salinan Replikasi only); no Company in the BPT
-//     sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and both
-//     buttons (salinan: a "not in this mode" line, no button, no dialog); Tes kirim ke grup answers an alert, clicked
+//     sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
+//     (salinan: a "not in this mode" line, no button, no dialog); Tes kirim ke grup answers an alert, clicked
 //     only where Telegram is not set up; a value saved on the form is what the feature reads (the site's own value put
 //     back); every Developer link opens with no dialog; the tile opens the first link.
 //   A user without System Manager (the SMD owner, a cloud owner, a copy's Pertamina user): no Developer icon or
@@ -104,6 +104,9 @@ try {
   for (const label of ['Tes kirim ke grup', 'Pasang webhook']) {
     check((await page.locator(`button:has-text("${label}")`).count() > 0) === FITUR, `${label} button shown: ${!FITUR}`);
   }
+  // never clicked: it spends a model call and posts to the group
+  const simulasi = await page.locator('button:has-text("Simulasi salah baca")').count() > 0;
+  check(simulasi === (MODE === 'tunggal'), `Simulasi salah baca button shown: ${simulasi}`);
   await page.screenshot({path: OUT + `developer_setelan_${MODE}.jpg`, quality: 70});
   if (HARAP.sb.includes('kunci-api')) {
     // Kunci API (bpt/kunci_api.py): each key set or empty with at most its last 4 characters, never a whole key

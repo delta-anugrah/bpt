@@ -26,6 +26,7 @@ const CSS = `
 @media (max-width:767px){.bpt-dasbor .kisi{grid-template-columns:minmax(0,1fr)}}`;
 const WARNA = { Blue: "var(--blue-500)", Red: "var(--red-500)", Green: "var(--green-500)", Grey: "var(--gray-500)" };
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
+const GERAK = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 bpt.dasbor.pasang = function (page) {
 	if (!document.getElementById("bpt-dasbor-css"))
@@ -66,6 +67,8 @@ bpt.dasbor.pasang = function (page) {
 	}
 
 	function gambar(d) {
+		pengamat.disconnect();  // the cards of the last draw go with isi.empty()
+		tunggu.clear();
 		isi.empty();
 		$(`<div class="kartu">${d.kartu
 			.map((k) => `<div><div class="l"><i style="background:${WARNA[k.indicator] || WARNA.Grey}"></i>${esc(k.label)}</div>
@@ -84,13 +87,35 @@ bpt.dasbor.pasang = function (page) {
 			}
 			const kotak = $(`<div class="grafik"><div class="j">${esc(judul)}</div><div class="k">${esc(keterangan)}</div>
 				<div class="c"></div></div>`).appendTo(kisi);
+			// Entry animation (Abel 2026-12-09): drawn at zero, then updated to the real values as the card scrolls into
+			// view, so frappe-charts' own update animation grows the bars and lines. Every Dasbor chart is an axis chart.
+			const nol = { ...opsi.data, datasets: opsi.data.datasets.map((s) => ({ ...s, values: s.values.map(() => 0) })) };
 			// seriesLabelSpaceRatio: frappe-charts gives a label 60 % of its slot (7 px a letter) and cut "Pengembangan"
-			new frappe.Chart(kotak.find(".c")[0], {
+			const chart = new frappe.Chart(kotak.find(".c")[0], {
 				height: 240,
 				...opsi,
+				data: GERAK ? nol : opsi.data,
 				axisOptions: { xIsSeries: 0, seriesLabelSpaceRatio: 1, ...opsi.axisOptions },
 			});
+			amati(kotak[0], () => GERAK && chart.update(opsi.data));
 		}
+	}
+
+	// one observer per page: a card fades up and its chart grows once, the first time a fifth of it is in view
+	const tunggu = new Map();
+	const pengamat = new IntersectionObserver((entri) => {
+		for (const e of entri) {
+			if (!e.isIntersecting) continue;
+			pengamat.unobserve(e.target);
+			e.target.classList.add("muncul");
+			const jalan = tunggu.get(e.target);
+			tunggu.delete(e.target);
+			if (jalan) setTimeout(jalan, 150);
+		}
+	}, { threshold: 0.2 });
+	function amati(el, jalan) {
+		tunggu.set(el, jalan);
+		pengamat.observe(el);
 	}
 
 	muat(true);

@@ -26,7 +26,7 @@ on the diff.
   sites too, while no BPT screen shows them; `_check` replays both.
 - **The SPBE roles (Jesse 2026-10-30).** Pemilik SPBE and SPBE User (`PERAN_SPBE`) are an SPBE's owner and operator,
   scoped like a BPT's: `ensure_setup` creates them; they read Company (`akses.DASAR`) and Plant Floor (Setelan Akses's
-  `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA`, and their sidebar is SPBE's. They get no Retest Tabung,
+  `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA` and `TULIS` (its stations' status; a DO only beside a BPT role, `peran.tersimpan`), and their sidebar is SPBE's. They get no Retest Tabung,
   Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live (the Asisten since 2026-12-09 on their SPBE topic only, `asisten.topik`, `.claude/rules/asisten.md`); since 2026-11-24 they hold the Data Kendaraan page, icon and
   the SPBE gate DocTypes' read (`data_kendaraan`), scoped to the gate rows linked to their own SPBE site (SPBE gate
   data, below; Task 7), and since 2026-11-30 the SPBE Live page (`spbe_live`, first in SPBE's sidebar; Laporan SPBE on the same switch: its own icon and sidebar `laporan-spbe`, `bpt.spbe_laporan.data` in `METODE_FITUR`, sample figures; a simulation, no DocPerm: the page lists only the SPBE Plant
@@ -154,7 +154,8 @@ on the diff.
   warehouses. Then `_cek_spbe_contoh` (the seeded TPM, skipped with a note when unseeded: its owner reads both PTs and
   BPT screens SMD only, its Max operator its 8 stations and nothing of BPT's, Laporan and BPT Live refuse an SPBE, an
   MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live alone), `_cek_spbe_kosong` (a Max operator whose site has no station
-  yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime), `_cek_dua_pemilik`
+  yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime; before that, another company's station sent with its own `plant_floor` is
+  refused, `peran.tersimpan`), `_cek_tulis_max` (Paket Max's writes and the 2026-12-09 bypasses, below, including the DO form's `ERPNEXT_DO`/`DOK_DO` calls with own and foreign values, a Supplier party, `savedocs`/`bulk_update` of a child row, a station's discard, a decoy `method` field and a station with no site; `_cek_spbe_kosong` replays that an SPBE-only Max gets no DO), `_cek_dua_pemilik`
   (an owner holding both owner roles: the union, one default each, Max while either PT is Max), all through the
   `_boot` helper (the boot lists as Desk builds them). Its throwaway records: `UJI_SPBE`, `UJI_PEMILIK`,
   `UJI_OPERATOR`, `UJI_DUA`, `UJI_STASIUN`. It writes inside its rollback, but `__global_search` is MyISAM and redis
@@ -178,7 +179,7 @@ on the diff.
     only and never replicated; two Guest doors, `telegram` (POST, secret header, the group's replies and taps on the
     bot's own messages only) and `panorama` (GET, 24 h hashed token, 30 a minute, the image alone).
   - Second round, after the MOR role (2026-10-20): only the `erpnext.*` methods in `peran.ERPNEXT_BOLEH` (what BPT's
-    screens call, crawled per role) are allowed, because many ERPNext stock helpers have no permission check;
+    screens call, crawled per role) are allowed, because many ERPNext stock helpers have no permission check (since 2026-12-09 the Delivery Note form's own calls are the exception: `ERPNEXT_DO`/`DOK_DO`, below);
     `frappe.desk.treeview.*` is refused; `get_user_permissions` is pinned to the caller; the cancel-all tree needs
     cancel permission; scoped users get no doctype-wide realtime room (their lists don't live-refresh); boot drops
     the companies a user can't read; a scoped role with no scope is refused outright (fail closed); the Plant
@@ -193,7 +194,16 @@ on the diff.
   - Final sweep (2026-10-21): the search bar's global search (`peran.cari_global`, an override) keeps only records
     the user may read (Frappe checked the doctype only: owners saw other BPTs' DOs and gudang) and that still exist;
     `get_open_count` on an unreadable record is a 403, not Frappe's 500; Company's `check_if_transactions_exist`
-    runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators on Max print their own DOs (Delivery Note is in `BACA`).
+    runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators on Max print their own DOs (Delivery Note is in `BACA`), and since 2026-12-09 make, submit and cancel them and change their own stations' `status` (`setup.TULIS`; every other Workstation field is permlevel 1, `setup._kunci_stasiun`; replayed by `_cek_tulis_max`). Its leak hunt (2026-12-09) closed what that write opened:
+    - a write is judged on the stored record (`peran.tersimpan`, first in Workstation's and Delivery Note's `has_permission`; Alokasi's `boleh` judges the stored and the sent `mor`): Frappe checks the values sent, so a sent `company`/`plant_floor`/`mor` of the user's own passed and permlevel 1 put the stored one back (another company's DO cancelled and taken over, another company's station status set by a Max user with no Workstation permission, another MOR's Alokasi figure);
+    - a DO is written only beside a BPT role (`tersimpan`);
+    - `saring` refuses, for every scoped user: `rename` and `discard` as document methods (`DOK_TOLAK`; `rename(validate_rename=False)` skips `before_rename`, the permission check and `validate_name`, so HTML landed in a station name), `frappe.desk.form.save.discard` for any doctype but Delivery Note (docstatus 2 by `db_set` hid a station; a draft DO goes on to `Document.discard`'s write check), `GANTI_NAMA` (`update_document_title`, `client.rename_doc`), every document method on `TANPA_METODE` (Workstation, Delivery Note), and a child row written on its own (`ANAK_TULIS_METODE`, which holds `savedocs` and `bulk_update`, and `ANAK_TULIS_API`); the document method Frappe runs is read from the path (v2) or `run_method` (v1), so a `method` field sent beside it is ignored;
+    - `pengiriman.sebelum` (before_validate) refuses a `return_against` or `amended_from` of another company's or an unreadable DO, before ERPNext's return checks name its customer and items.
+    - `pengiriman.sebelum` also refuses a DO row against a Sales Order, Sales Invoice or Pick List (`TANPA_ACUAN`): a BPT sells nothing, and those references pull in any company's document; `pengiriman.validate` answers a missing and another company's cylinder with one message ("Tabung tidak ditemukan di BPT …"), so serials are no oracle;
+    - `tersimpan` refuses a Workstation write whose stored `plant_floor` is not one of the user's sites (Frappe lets an empty link through);
+    - `peran.boot` drops Delivery Note from an SPBE-only Max user's `can_create`/`can_write`/`can_submit`/`can_cancel` (no New button);
+    - `setup.PILIH`: Paket Max selects (no read) Customer Group and Territory, for the DO form's `validate_link_and_fetch`; System Manager and Manufacturing User keep write on Workstation permlevel 1 (`_kunci_stasiun`).
+    The DO form's own `erpnext.*` calls are not in `ERPNEXT_BOLEH`: they sit in `peran.ERPNEXT_DO` (value: `(allowed arguments, fixed values, the argument naming the company when it isn't company)`) and `DOK_DO` (`Delivery Note.process_item_selection`, value: its own allowed arguments). `_cek_do` lets them through only for a user who may create a DO beside a BPT role, with only the arguments Desk sends (each entry's allow-list; anything else is refused) and its fixed values (`doctype` Delivery Note, `party_type` Customer, `master_doctype` Sales Taxes and Charges Template). Anywhere in the arguments (JSON strings, nested rows): every `company`, `customer`, `party` and warehouse one the user reads, an Address linked to a Company or Customer it reads (`ALAMAT_DO`), a `doctype`/`parenttype` of the DO's own tables (`DT_DO`), a `*_date` as `YYYY-MM-DD` and a `*_time` as `HH:MM[:SS]`, no POS profile or account (`KOSONG_DO`; `tax_template` passes only as a Sales Taxes and Charges Template of the `company` sent beside it), a string that does not parse as JSON or a document that is not an object refused, `transaction_type` selling only (buying read every company's last purchase rate), and a stored DO named (as a `name` or `parent`, at any level, with or without a `doctype` beside it) only if the user reads it. Why: `get_party_details`' `posting_date` went into `tax_rule.get_tax_template`'s SQL as is (an injection), and a purchase `doctype` rendered any `company_address` (leak hunt 2026-12-09). A missing and a foreign value get the same refusal. `saring` judges `run_doc_method` by `dt`/`dn` when sent, as Frappe runs it (a `docs` beside it is a decoy). Add a call there only after reading the method and replaying an own and a foreign value in `_cek_tulis_max`; anything else goes into `ERPNEXT_BOLEH` only after a scope check.
     A report call with no top-level `report_name` (export_query's `form_params`) is a 403, not Frappe's 500.
   - Accepted, low: every Desk user can list User and Item names (Frappe's Desk User select), and Connections counts
     on the shared Item/Customer count every company. The User list is "not found" for non-System-Managers (search bar
@@ -262,14 +272,15 @@ on the diff.
     user's own Retest Tabung list; a user without Retest Tabung read (Guest, a PC account) lists none, and Administrator
     and System Manager get no extra condition. The image itself (`/private/files/...`) already follows the retest's
     read; exception, Retest Demo (Abel 2026-11-16): `kamera.pinjam_foto` attaches one file to many sample retests (a File
-    row each, `db_insert`), and Frappe lets anyone who reads one of them download the URL. Accepted: sample BPTs in mode
+    row each, `db_insert`; also `isi_contoh`'s `_buang_contoh_lama` re-pointing old sample retests), and Frappe lets anyone who reads one of them download the URL. Accepted: sample BPTs in mode
     tunggal only; `kamera.terima`'s photos stay one file per retest. Restart `bench start` after editing `hooks.py`.
     `kamera._check` replays it with two operators.
   - Alokasi Tabung's scope is two hooks of its own (`hooks.py`: `permission_query_conditions` → `alokasi.kondisi`,
     `has_permission` → `alokasi.boleh`): Frappe's User Permission filter lets a row with an empty `plant_floor`
     through, and Pertamina's registered BPTs have none, so without them owners and operators would list those rows.
     Pertamina reads and writes every row, a MOR user its MOR's, an owner or operator reads its own BPT's row only
-    (`alokasi._lingkup`). On the cloud (mode sumber) with a copy connected nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push); while none is (`akses.ada_salinan`, on-prem pending) a user with Setelan Akses `alokasi_ubah` writes them there, a MOR user its own MOR's rows only (SPK the same by `spk_ubah`). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
+    (`alokasi._lingkup`); `boleh` judges a stored row by both its stored and its sent `mor`/`plant_floor` (own row moved to another MOR: refused; another MOR's row sent with its own: refused) (leak
+    hunt 2026-12-09; unlike `spk._baris`, which judges the stored row alone). On the cloud (mode sumber) with a copy connected nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push); while none is (`akses.ada_salinan`, on-prem pending) a user with Setelan Akses `alokasi_ubah` writes them there, a MOR user its own MOR's rows only (SPK the same by `spk_ubah`). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
     replays it.
   - **SPK scope** (Surat Perintah Kerja, `bpt/spk.py`, Abel 2026-11-15; spec `docs/superpowers/specs/2026-11-15-spk-alokasi.md`):
     the same two-hook shape (`spk.kondisi`, `spk.boleh`) on `spk._lingkup`, which is `alokasi._lingkup` minus operators:
@@ -318,7 +329,9 @@ on the diff.
     on the single-record doors `ANAK_METODE` (`frappe.client.get`, `has_permission`, `get_doc_permissions`,
     `load.getdoc`, `get_docinfo`, `realtime.has_permission`) and `ANAK_API` (v1 `/api/resource/<child>/<name>`, v2
     `/api/v2/document/<child>/<name>` and `/copy`), for every user but `_bebas` ones. Desk reads child rows only
-    through the parent form, and lists with `parent=` stay open. The print doors too: `saring`'s print block refuses
+    through the parent form, and lists with `parent=` stay open. A child row written on its own is refused the same
+    way (`ANAK_TULIS_METODE`, `ANAK_TULIS_API`): the parent's permlevel-1 reset reloads from the database, so a row
+    saved alone kept its change (2026-12-09). The print doors too: `saring`'s print block refuses
     any table DocType a print request names (`_dt_cetak`: `doctype`, `doc`, a JSON doc's `doctype` and every key of
     download_multi_pdf's `{doctype: [names]}`; `/printview` answers Frappe's 404 page, the methods `TOLAK`), and
     `cetak._bukan_anak` refuses a table in `cetak.pdf` and `_banyak` as a second layer (a Paket Max owner printed
@@ -373,7 +386,9 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
   2. List hooks: `hooks._AKSES` DocTypes carry `akses.kondisi` (`1=0` when every feature that reads the DocType is off) and
      `akses.boleh_doc` after their scope hook. `akses._FITUR_DT` is derived from `DOCTYPE_FITUR` and `JUGA`; keep `hooks._AKSES` in
      step (`_check` asserts it). `DASAR` DocTypes are never gated. Paket Max's own DocPerms (a KUNCI role, never projected) would
-     keep a switched-off Max feature open, which is why this layer exists. Restart `bench start` after editing the hooks.
+     keep a switched-off Max feature open, which is why this layer exists. Its write rows too (`setup.TULIS`): `boleh_doc`
+     judges every ptype, so `stasiun` off refuses a station status change and `kirim` off a DO create, submit or cancel
+     (no separate write switch). Restart `bench start` after editing the hooks.
   3. `akses.pangkas`, called from `peran.boot` in its own try: the screens of a feature that is off leave the user's boot (pages,
      reports, the Beranda workspace, sidebar links and a sidebar left empty, desktop icons, `bpt_asisten`, and since 2026-12-01 the
      DocTypes every feature of which is off from the user's `can_*` lists: Paket Max's own DocPerm kept Stock Entry in `can_read`
@@ -382,7 +397,9 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
 - **Desk's own tables.** `akses.terapkan` (last in `ensure_setup`, after migrate synced the JSON roles back, and on every `simpan`)
   makes the DocPerm (Custom DocPerm where Desk needs one), Page, Report and Desktop Icon roles of the seven ATUR roles what the
   switches say (`DOCTYPE_FITUR`, `DASAR`, `HALAMAN_FITUR`, `LAPORAN_FITUR`, `IKON_FITUR`): DB rows only, idempotent, rights per
-  (DocType, permlevel) unioned over a role's features, a row without `read` is no row. Admin Pertamina projects only its own screen
+  (DocType, permlevel) unioned over a role's features, a row without `read` is no row. `stasiun` projects Workstation level 0
+  `read export` and level 1 `read`: every field but `status` is permlevel 1 (`setup._kunci_stasiun`), and without that row the
+  station fields read empty. Admin Pertamina projects only its own screen
   (`HANYA`: it also holds Pertamina). `simpan` clears the affected users' boot and ends the sessions of users that lost `login` (judged
   per side by `akun._tanpa_login`, not by the union, so a user holding Pertamina and Pemilik BPT is signed out when Pertamina's `login` goes).
 - **`daftar`/`simpan`** (`_jaga`: modes tunggal and sumber; Administrator or a System Manager by its own Has Role rows; `simpan` POST, rate

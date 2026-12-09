@@ -2,6 +2,39 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Paket Max writes station status and DOs: v0.0.71, Abel 2026-12-09
+
+Branch `feat/max-tulis-stasiun-do`. Max owners and operators change their own stations' status and make, submit and
+cancel their own company's DOs in Desk; the DO form's ERPNext calls are allow-listed and scoped (`peran.ERPNEXT_DO`).
+PR #160 (merged, tagged v0.0.71 2026-12-09). Deploy to the demo (migrate writes the grants:
+`setup._tulis_max`; hooks.py changed, so the backend restarts); tell the team. Not tested yet:
+a customer that has an address (the sample customer has none), so try one on the demo.
+
+## Bounding box on the camera card: after the demo, Abel 2026-12-09
+
+Not for the demo: the panorama alone is clear enough, and a box drawn into the photo would also go to Claude and the
+Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's camera path is real:
+
+- nexio sends the NRP and PROD text boxes (pixel coordinates on the panorama) beside the read; the PC BPT passes them
+  through `retest.kirim`/`kamera.unggah` (a contract change, kontrak-retest-v1 bump).
+- Stored as data on the retest (a new hidden JSON field, not replicated like `foto_kamera`), never burned into the photo.
+- BPT Live's camera card and the Retest Tabung form draw it as an overlay that can be switched off.
+- A box means "where the camera found the text", not who settled the value (Claude or the team may have changed it).
+
+## Camera samples: one NRP format and the old photos gone: v0.0.73, Abel 2026-12-09
+
+v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `isi_contoh` run. PR #161 (merged
+2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; released as v0.0.72 (PR #162, 2026-12-09; it carries #160 too), not the one to deploy. Still to do: deploy v0.0.73 (PR #163, merged and tagged 2026-12-09) to the demo, then run `kamera.isi_contoh`
+again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
+new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
+
+- **NRP format question** (open, for Samuel/Vicki): the stamp reads `NPB 1-113-002-211031-6`; nexio and the PC AI's
+  register keep the middle 12 digits. If Pertamina's NRP is the whole label, nexio and bpt's No. Seri change after the demo.
+- **Production date:** PROD reads on about 1 in 10 PC AI panoramas: the camera often cuts the handguard's top row,
+  which the PC AI team should frame in.
+- **PC AI GPU:** an unattended upgrade on 2026-12-05 moved the NVIDIA userspace to 595.112 while the loaded kernel
+  module is 595.99 (up since 2026-10-12): `nvidia-smi` fails until a reboot; hold the driver packages afterwards.
+
 ## Asisten PERTA PAS: after v0.0.68, Abel 2026-12-09
 
 PR #152 (v0.0.67): the Asisten for SPBE owners and operators, one "Asisten PERTA PAS" per user, BPT and/or SPBE topics

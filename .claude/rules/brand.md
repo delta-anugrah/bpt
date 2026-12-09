@@ -5,6 +5,7 @@ paths:
   - "bpt/public/css/**"
   - "bpt/public/js/brand.bundle.js"
   - "bpt/public/js/asisten.bundle.js"
+  - "bpt/public/js/dasbor.bundle.js"
   - "bpt/public/icons/**"
   - "bpt/public/images/**"
   - "bpt/translations/**"
@@ -70,5 +71,10 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   and our pages' class `bpt-memuat` (the "Memuat…" div of the `dasbor`, `bengkel` and `pengguna` bundles, Data
   Kendaraan until its first answer and on a switch of SPBE, the Setelan Kamera status box until its first answer). A new
   page's loading text takes `bpt-memuat`; no JS draws the mark.
+- Motion and the report footer (Abel 2026-12-09): the theme sets smooth scroll for jumps (`html`, CSS only, wheel
+  scrolling untouched, off under `prefers-reduced-motion`); Dasbor Proses chart cards fade up when `dasbor.bundle.js`
+  adds `.muncul` as they scroll into view, and each chart grows from zero then; a query report's whole footer
+  `.col-md-12` (the comparison tip and "Waktu Eksekusi") is hidden, its tree buttons stay. Technical text (code paths,
+  method names, contract names) never goes into a field or DocType description users see.
 - Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`
   variables mapped to the Desk tokens; new panel styling should use those variables, never fixed colours.
