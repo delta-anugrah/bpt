@@ -286,23 +286,24 @@ def pinjam_foto(nama: str, c) -> None:
 	_pasang(nama, c.kamera_status, c.kamera_no_seri, c.kamera_produksi, c.kamera_yakin, None, c.foto_kamera)
 
 
-# Ten real panoramas of the PC AI's replay (run1127, the r14 model, Vicki's demo set 2026-12-09) in
-# bpt/kamera_contoh/, 7 OK and 3 NG (Abel 2026-12-09): the demo droplet has no camera, so `isi_contoh` stores them as
-# if a camera had sent them. NRP as r14 read that panorama, misreads included; r14 reads no production date, so
-# `produksi` is blank (the card shows "-"); `yakin` is the share of the cylinder's turns that read this NRP. The last
-# field is the cylinder's registered NRP (its label), so `kamera_cocok` is derived per cylinder. In this order the
-# camera card's six newest hold 4 OK and 2 NG.
+# Ten real panoramas of the PC AI's replay (run1127, the r14 model) in bpt/kamera_contoh/, 7 OK and 3 NG, each with its
+# production date read (Abel 2026-12-09): the demo droplet has no camera, so `isi_contoh` stores them as if a camera had
+# sent them. NRP and PROD exactly as the station's ocr-nrp/ocr-prod tools read that panorama with r14 (2,490 panoramas
+# scanned, these where PROD reads), misreads included, PROD written `PROD MM-YYYY` as `baca_manual.normal_prod`
+# does (r14 gave e.g. "PROD112019"; the card shows the text as stored); `yakin` is r14's NRP confidence x 100. The last field is the
+# cylinder's registered NRP (its label; an NPB label's middle 12 digits), so `kamera_cocok` is derived per cylinder.
+# In this order the camera card's six newest hold 4 OK and 2 NG.
 CONTOH = (
-	("p01.jpg", "OK", "106-002-170724", "", 89.5, "106-002-170724"),
-	("p02.jpg", "OK", "104-002-180248", "", 100.0, "104-002-180248"),
-	("p03.jpg", "NG", "201-027-100262", "", 9.1, "201-027-100762"),
-	("p04.jpg", "OK", "104-002-140009", "", 95.2, "104-002-140009"),
-	("p05.jpg", "OK", "106-002-170727", "", 76.5, "106-002-170727"),
-	("p06.jpg", "NG", "", "", 0.0, ""),  # the stamp side never reached the camera: no NRP read
-	("p07.jpg", "OK", "207-027-100712", "", 85.7, "207-027-100712"),
-	("p08.jpg", "OK", "201-002-130628", "", 100.0, "201-002-130628"),
-	("p09.jpg", "NG", "173-002-211031", "", 14.3, "113-002-211031"),
-	("p10.jpg", "OK", "201-027-100762", "", 90.0, "201-027-100762"),
+	("p01.jpg", "OK", "104027161201", "PROD 01-2019", 99.8, "104-027-161201"),
+	("p02.jpg", "OK", "106-002-170727", "PROD 11-2019", 100.0, "106-002-170727"),
+	("p03.jpg", "NG", "110402720157", "PROD 11-2021", 99.8, "104-027-201579"),  # the digits shifted
+	("p04.jpg", "OK", "106-003-130588", "PROD 03-2014", 100.0, "106-003-130588"),
+	("p05.jpg", "OK", "113-002-211031", "PROD 02-2021", 97.8, "113-002-211031"),
+	("p06.jpg", "NG", "", "PROD 11-2012", 0.0, ""),  # the NRP stamp is worn away: no NRP read
+	("p07.jpg", "OK", "104-027-201579", "PROD 11-2021", 98.5, "104-027-201579"),
+	("p08.jpg", "OK", "201-002-100685", "PROD 03-2014", 98.4, "201-002-100685"),
+	("p09.jpg", "NG", "310020701062", "PROD 11-2019", 89.5, "106-002-170727"),  # another line of text read as NRP
+	("p10.jpg", "OK", "207-027-100712", "PROD 11-2012", 99.7, "207-027-100712"),
 )
 
 

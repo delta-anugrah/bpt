@@ -9,7 +9,11 @@ gets "Simulasi salah baca" (a sample NG read through Claude, then the Telegram g
 
 - **After the deploy:** run `kamera.isi_contoh` on the demo (needs sudo docker). The old `contoh-1..5` rows stay as
   older reads.
-- **Production date:** the r14 model reads no PROD, so the samples show "-" there until a model reads it.
+- **Production date** (follow-up PR, also in v0.0.69): the samples were re-picked from a full r14 scan of the PC AI's
+  replay panoramas with the station's ocr-prod tool, so each shows the PROD read. PROD reads on about 1 in 10
+  panoramas: the camera often cuts the handguard's top row, which the PC AI team should frame in.
+- **PC AI GPU:** an unattended upgrade on 2026-12-05 moved the NVIDIA userspace to 595.112 while the loaded kernel
+  module is 595.99 (up since 2026-10-12): `nvidia-smi` fails until a reboot; hold the driver packages afterwards.
 
 ## Dasbor Rekonsiliasi: after v0.0.66, Abel 2026-12-08
 
