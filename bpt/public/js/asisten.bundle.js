@@ -266,16 +266,18 @@ const EARLY = 375; // microphone chunks (40 ms each) kept while the connection i
 // The two vendored modules (bpt/public/vendor, from the cow ERP), fetched while the page is idle so a tap waits for
 // neither: the Gemini SDK (1.3 MB) and the orb (orb-ui's "cloud" theme with React, 190 kB). Imported by a variable URL,
 // so esbuild leaves them out of this bundle. A failed download is not kept: the next try asks again under a new URL.
+// Named .js, not .mjs: the frontend image's nginx serves .mjs as application/octet-stream, which a browser refuses
+// as a module (the voice never loaded on the demo or the cloud, 2026-12-09).
 const VENDOR = "/assets/bpt/vendor/";
 const muat = (url) => import(url);
 let sdkP, orbP, sdkTry = 0;
 const sdk = () =>
-	(sdkP ||= muat(`${VENDOR}genai.mjs${sdkTry ? `?r=${sdkTry}` : ""}`).catch((e) => {
+	(sdkP ||= muat(`${VENDOR}genai.js${sdkTry ? `?r=${sdkTry}` : ""}`).catch((e) => {
 		sdkP = null;
 		sdkTry++;
 		throw e;
 	}));
-const orbUi = () => (orbP ||= muat(`${VENDOR}orb-ui.mjs`));
+const orbUi = () => (orbP ||= muat(`${VENDOR}orb-ui.js`));
 
 const HTML = `
 <div class="panel" role="dialog" aria-label="Asisten PERTA PAS">

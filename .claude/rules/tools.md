@@ -82,7 +82,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `?role=none` no topic and no button; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), the round button (wave, arrow, cross), `tanya` sent with
   `messages`, `request_id` and `terbuka` only, a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, "download pdf" after Percakapan baru refused, BPT Live placement, phone width, map moves to `perintah`, `buka` to
-  `route_options` + `set_route` after the answer. The voice (Gemini Live, Jesse 2026-12-07): the test serves fake `/assets/bpt/vendor/genai.mjs` and `orb-ui.mjs`
+  `route_options` + `set_route` after the answer. The voice (Gemini Live, Jesse 2026-12-07): the test serves fake `/assets/bpt/vendor/genai.js` and `orb-ui.js`
   (the SDK hands its callbacks to `window.LIVE`, the test plays Google's side), Chromium's fake microphone, and stubs `bpt.suara.sesi`/`alat`
   (`?sesi=error`, `?mic=tolak`, `?tunda=<ms>`): only a lone right-⌥ tap opens the panel talking, the token with the CSRF header and v1beta, 16 kHz PCM
   streamed, captions under the orb and in the thread (question, tool chip, answer), a tool relayed to `alat` and its record sent back, typed text going into
