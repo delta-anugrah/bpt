@@ -272,7 +272,7 @@ on the diff.
     user's own Retest Tabung list; a user without Retest Tabung read (Guest, a PC account) lists none, and Administrator
     and System Manager get no extra condition. The image itself (`/private/files/...`) already follows the retest's
     read; exception, Retest Demo (Abel 2026-11-16): `kamera.pinjam_foto` attaches one file to many sample retests (a File
-    row each, `db_insert`), and Frappe lets anyone who reads one of them download the URL. Accepted: sample BPTs in mode
+    row each, `db_insert`; also `isi_contoh`'s `_buang_contoh_lama` re-pointing old sample retests), and Frappe lets anyone who reads one of them download the URL. Accepted: sample BPTs in mode
     tunggal only; `kamera.terima`'s photos stay one file per retest. Restart `bench start` after editing `hooks.py`.
     `kamera._check` replays it with two operators.
   - Alokasi Tabung's scope is two hooks of its own (`hooks.py`: `permission_query_conditions` → `alokasi.kondisi`,

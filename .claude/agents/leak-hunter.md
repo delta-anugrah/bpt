@@ -216,7 +216,7 @@ Check every change against the bypass classes found so far:
     `frappe.client.get_list("File")`, reportview or `get_count`; a user without Retest Tabung read (Guest, a PC account)
     lists none (and the condition must not raise). `foto_kamera` and the SPK PDF (`spk.kondisi_berkas`, item 21) are the attachments on
     scoped records today (a PC BPT's first-station photo from `kamera.unggah` is stored with `attached_to_field`
-    `foto_kamera` by `kamera._foto_baca` and stays scoped by `kondisi_file`); a new one needs the same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `retest_demo._jalan`, mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no caller outside `retest_demo`). `kamera.terima` is System Manager
+    `foto_kamera` by `kamera._foto_baca` and stays scoped by `kondisi_file`); a new one needs the same condition. The image URL (`/private/files/...`) follows the retest's read, except borrowed demo photos: `kamera.pinjam_foto` (only from `retest_demo._jalan` and `kamera._buang_contoh_lama`, the bench-only `isi_contoh` re-pointing sample `kamera-contoh-*` retests; mode tunggal, sample BPTs) shares one file across retests of different BPTs; it must never run on real data (no other caller). `kamera.terima` is System Manager
     and mode tunggal only; `pinjam_foto` runs from the demo cron, no endpoint. Replayed in `kamera._check`.
 25. The camera's second reader (`bpt/baca_manual.py`, `.claude/rules/kamera.md`): two Guest doors. `telegram` (POST)
     must answer 403 without the right `X-Telegram-Bot-Api-Secret-Token` and change nothing; another chat, a reply to a

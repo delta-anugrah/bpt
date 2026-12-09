@@ -21,10 +21,10 @@ Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's 
 - BPT Live's camera card and the Retest Tabung form draw it as an overlay that can be switched off.
 - A box means "where the camera found the text", not who settled the value (Claude or the team may have changed it).
 
-## Camera samples in one NRP format: v0.0.72, Abel 2026-12-09
+## Camera samples: one NRP format and the old photos gone: v0.0.73, Abel 2026-12-09
 
 v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `isi_contoh` run. PR #161 (merged
-2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; released as v0.0.72 (PR #162, 2026-12-09; it carries #160 too). Still to do: deploy the demo, then run `kamera.isi_contoh`
+2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; released as v0.0.72 (PR #162, 2026-12-09; it carries #160 too), not the one to deploy. Still to do: deploy v0.0.73 (PR #163) to the demo, then run `kamera.isi_contoh`
 again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
 new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
 
