@@ -2,6 +2,13 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Paket Max writes station status and DOs: v0.0.71, Abel 2026-12-09
+
+Branch `feat/max-tulis-stasiun-do`. Max owners and operators change their own stations' status and make, submit and
+cancel their own company's DOs in Desk; the DO form's ERPNext calls are allow-listed and scoped (`peran.ERPNEXT_DO`).
+After it merges: tag v0.0.71 and deploy (migrate writes the grants: `setup._tulis_max`); tell the team. Not tested yet:
+a customer that has an address (the sample customer has none), so try one on the demo.
+
 ## Bounding box on the camera card: after the demo, Abel 2026-12-09
 
 Not for the demo: the panorama alone is clear enough, and a box drawn into the photo would also go to Claude and the
