@@ -2,14 +2,13 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## Dasbor Rekonsiliasi: after v0.0.65, Abel 2026-12-08
+## Dasbor Rekonsiliasi: after v0.0.66, Abel 2026-12-08
 
 PR #148: Dasbor Proses section Rekonsiliasi (the PETRAS pilot proposal's pages 12-13): four cards (tabung masuk,
 evakuasi machine cycles, gap evakuasi and uji tekan), a cumulative per-hour line and the gap per day per machine; the
 card row is 5 columns (two rows of 5). Spec `docs/superpowers/specs/2026-12-08-rekonsiliasi-dasbor-design.md`.
+Released in v0.0.66 (no v0.0.65 tag) and live on the demo since 2026-12-09.
 
-- **Release and demo:** tag v0.0.65, then refresh demo-bpt.smagri.id (Docker test with `make up` first; run
-  `kamera.isi_contoh` again after the refresh).
 - **Real figures later:** the machine cycles are DATA CONTOH on sample BPTs only (`dasbor.selisih`); a real BPT shows no
   Rekonsiliasi. Real cycles need a machine counter from the PC BPT (the jalur retest's `asal` mesin rows, or B1's
   `sumber_mesin`), parked while the focus is the demo (Abel 2026-12-08).
@@ -54,7 +53,7 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
   lossless), #11 (sessions, sending, photos). End to end through the real nginx on cloud.localhost passed (one
   cylinder, its retest and both photos; E1). Released as v0.0.58 and live on the bptauto cloud (2026-12-02,
   `bptauto.smagri.id`, device host `device-bptauto.smagri.id`), so a real PC BPT can now be tested against it; the
-  demo runs v0.0.60 since 2026-12-03 (the demo shortcut `kamera.terima` stays there until B4).
+  demo ran v0.0.60 from 2026-12-03, v0.0.66 since 2026-12-09 (the demo shortcut `kamera.terima` stays there until B4).
 - **Blocked:** a camera+scale-only retest is held on the PC (`docs/questions.md` B4: who supplies `kelas`, `kode`,
   `kode_pabrikan`, `no_seri`, `p1`/`p2`). Abel sends Samuel the ready message at the top of `docs/questions.md`
   (not sent yet, 2026-12-07). Meanwhile a test PC can set `kamera.json` `"sesi": {"uji": true}`
@@ -136,7 +135,7 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
   demo (2026-12-01 17:15); checked there by Abel (2026-12-01).
 - v0.0.63 (Abel 2026-12-07): SPBE Live's trucks enter and leave through a simulated SPBE Gate (spbe-gate's fokus gate
   flow, HOLDs, logbook), west of the storage tank (x -29, z -36...-26); the tank stands on 4 loadcells and shows its kg (a PERTA PAS
-  proposal); pins G1/G2/G3/T, 7 KPIs, a Gate panel. All simulated (DATA CONTOH). Not live on the demo yet.
+  proposal); pins G1/G2/G3/T, 7 KPIs, a Gate panel. All simulated (DATA CONTOH). Live on the demo since 2026-12-08.
   Revised the same night after Abel's review: real gate hardware (a roadside RFID pole, a low plate camera, the Face ID
   on the gate keeper's tablet), red/yellow/green lamps, IN/OUT, a 10 m road, the Pertamina logo on the tank, the driver
   walking to the post and back, the floor ending with the road.
@@ -147,8 +146,8 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
   side trucks enter from and the longest truck (the drawing's orientation kept), the plate camera's ~60° angle (test on
   site).
 - v0.0.66 (PR #149, Abel 2026-12-09): Bengkel Baru and SPBE Baru take one Koordinat box ("lat, lon" pasted from Google
-  Maps); Desk's home groups ignore Stasiun and Persediaan (an SPBE-only Max owner saw them under "BPT"). Not tested in
-  Desk yet; no Desk test of an SPBE-only Max owner's home (`tools/spbe_live_desk.mjs` checks Pertamina and MBD only).
+  Maps); Desk's home groups ignore Stasiun and Persediaan (an SPBE-only Max owner saw them under "BPT"). Live on the demo
+  since 2026-12-09 (Ansible). Not tested in Desk yet; no Desk test of an SPBE-only Max owner's home (`tools/spbe_live_desk.mjs` checks Pertamina and MBD only).
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
