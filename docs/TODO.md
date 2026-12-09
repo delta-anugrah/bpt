@@ -2,6 +2,12 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## SPBE Demo fills a chosen SPBE site: v0.0.76, Abel 2026-12-09
+
+Branch `feat/spbe-demo-lokasi`. Lokasi SPBE on SPBE Demo links (or makes) PT Chunur's gate row, so its owner and
+operator see the demo data on Data Kendaraan. Deploy to the demo (migrate adds the field), then tick Lokasi SPBE =
+PT Chunur and check Data Kendaraan as Chunur's owner. The old `SPBE-BDG1` test rows stay until the next refresh.
+
 ## Paket Max writes station status and DOs: v0.0.71, Abel 2026-12-09
 
 Branch `feat/max-tulis-stasiun-do`. Max owners and operators change their own stations' status and make, submit and

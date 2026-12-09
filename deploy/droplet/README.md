@@ -170,8 +170,9 @@ and Retest Demo take the newest.
 
 ### SPBE Demo: live gate data during the demo
 
-Administrator, Developer icon (sidebar Sistem before v0.0.40), section Demo, **SPBE Demo** (`bpt/spbe_demo.py`): tick Aktif, a SPBE code (made when
-missing) and its MOR, Simpan. The first minute fills 10 hours of history on Data Kendaraan (invented companies, vehicles,
+Administrator, Developer icon (sidebar Sistem before v0.0.40), section Demo, **SPBE Demo** (`bpt/spbe_demo.py`): tick Aktif, pick **Lokasi SPBE** (PT Chunur:
+its gate row is made and linked when missing, code and MOR follow the site, so Chunur's owner and operator see the data too;
+left empty, a test SPBE code and its MOR, linked to no site), Simpan. The first minute fills 10 hours of history on Data Kendaraan (invented companies, vehicles,
 documents, a driver's name per visit, overrides); then every minute one truck leaves and another comes in, shown without a reload.
 It switches itself off after Nyala selama. Each minute is one short step of the scheduler (under a second). The rows stay
 until the next refresh. It fills the gate data of the DocType "SPBE" (Data Kendaraan), not an SPBE Plant Floor.
