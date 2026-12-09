@@ -29,6 +29,7 @@ the role) takes the rest away.
 """
 
 import json
+import re
 
 import frappe
 
@@ -332,18 +333,35 @@ ERPNEXT_BOLEH = {
 	"erpnext.stock.get_item_details.get_bin_details",  # overridden: stok_bin
 }
 # The Delivery Note form's own calls (Paket Max writes DOs, setup.TULIS; crawled 2026-12-09): only for a user who may
-# create a DO beside a BPT role, and every company, warehouse and customer they are sent must be one the user reads
-# (`_cek_do`). Value: the argument that names a company when it isn't called `company`.
+# create a DO beside a BPT role, with only the arguments Desk sends (anything else is refused: get_party_details'
+# posting_date went into tax_rule.get_tax_template's SQL as is, and company_address rendered any Address; leak hunt
+# 2026-12-09), fixed values where Desk sends one, and every company, warehouse, customer and address one the user reads
+# (`_cek_do`). Value: (the arguments allowed, the fixed values, the argument naming the company when it isn't `company`).
 ERPNEXT_DO = {
-	"erpnext.accounts.party.get_party_details": None,
-	"erpnext.setup.doctype.company.company.get_default_company_address": "name",
-	"erpnext.controllers.accounts_controller.get_default_taxes_and_charges": None,
-	"erpnext.stock.get_item_details.apply_price_list": None,
-	"erpnext.accounts.doctype.pricing_rule.pricing_rule.apply_pricing_rule": None,
-}
-DOK_DO = {("Delivery Note", "process_item_selection")}  # the item row's fetch (transaction.js item_code); saves nothing
+	"erpnext.accounts.party.get_party_details": (
+		{"party", "party_type", "company", "posting_date", "bill_date", "price_list", "currency", "doctype",
+		 "fetch_payment_terms_template"},
+		{"doctype": "Delivery Note", "party_type": "Customer"}, None),
+	"erpnext.setup.doctype.company.company.get_default_company_address": (
+		{"name", "existing_address", "sort_key"}, {}, "name"),
+	"erpnext.controllers.accounts_controller.get_default_taxes_and_charges": (
+		{"master_doctype", "tax_template", "company"}, {"master_doctype": "Sales Taxes and Charges Template"}, None),
+	"erpnext.stock.get_item_details.apply_price_list": ({"ctx", "args", "doc", "as_doc"}, {}, None),
+	"erpnext.accounts.doctype.pricing_rule.pricing_rule.apply_pricing_rule": ({"args", "doc"}, {}, None),
+}  # fmt: skip
+# the item row's fetch (transaction.js item_code); saves nothing. Its own arguments besides the document
+DOK_DO = {("Delivery Note", "process_item_selection"): {"item_idx"}}
+FORM_DO = {"cmd", "_"}  # Frappe's own form keys, on every call
+# a document-like argument (ctx, args, doc, docs) names only these doctypes: the DO, its child tables
+DT_DO = {"Delivery Note", "Delivery Note Item", "Tabung Dikirim", "Packed Item", "Sales Taxes and Charges",
+	"Sales Team", "Pricing Rule Detail", "Payment Schedule"}  # fmt: skip
 KUNCI_DO = {"company": "Company", "customer": "Customer", "warehouse": "Warehouse", "set_warehouse": "Warehouse",
 	"target_warehouse": "Warehouse", "from_warehouse": "Warehouse", "set_target_warehouse": "Warehouse"}  # fmt: skip
+ALAMAT_DO = {"customer_address", "company_address", "shipping_address_name", "dispatch_address_name",
+	"party_address", "shipping_address", "dispatch_address", "existing_address"}  # Address names (not *_display text)
+KOSONG_DO = {"pos_profile", "is_pos", "account", "debit_to", "party_account", "tax_template"}  # nothing a DO form sends
+TANGGAL = re.compile(r"\d{4}-\d{2}-\d{2}")
+JAM = re.compile(r"\d{1,2}:\d{2}(:\d{2}(\.\d{1,6})?)?")
 # document methods that only read, run on load by a form a read-only role opens
 BACA_SAJA = {("Company", "check_if_transactions_exist")}
 LAPORAN = ("frappe.desk.query_report.run", "frappe.desk.query_report.export_query")
@@ -417,7 +435,7 @@ def saring(*args, **kwargs):
 		fd.pop("query", None)  # ERPNext's custom link queries run raw SQL on any table (get_filtered_child_rows)
 	for m in filter(None, (method, dalam(method))):  # the mapper's `method` is a call of its own
 		if m == method and m in ERPNEXT_DO:
-			_cek_do(user, fd, ERPNEXT_DO[m])
+			_cek_do(user, fd, *ERPNEXT_DO[m])
 		elif m.startswith("erpnext.") and m not in ERPNEXT_BOLEH:
 			frappe.throw(TOLAK, frappe.PermissionError)
 		if m.startswith(DILARANG):
@@ -454,16 +472,21 @@ def saring(*args, **kwargs):
 	# through REST: /api/v2/document/<dt>/<name>/method/<m>, and v1's run_method (GET runs it with read only)
 	doc = None
 	if method in ("run_doc_method", "runserverobj"):
+		# as Frappe's run_doc_method: `dt`/`dn` when sent, else the sent document (a `docs` beside a `dt` is a decoy)
 		docs = fd.get("docs") or fd.get("document")
-		doc = (json.loads(docs) if isinstance(docs, str) else docs) if docs else {"doctype": fd.get("dt"), "name": fd.get("dn")}
+		doc = {"doctype": fd.get("dt"), "name": fd.get("dn") or fd.get("dt")} if fd.get("dt") or not docs else (
+			json.loads(docs) if isinstance(docs, str) else docs)
 	elif kind == "api" and (nama == "execute_doc_method" or "run_method" in fd):
 		doc = {"doctype": args.get("doctype"), "name": args.get("name")}
 	if doc is not None:
+		if not isinstance(doc, dict):
+			frappe.throw(TOLAK, frappe.PermissionError)
 		dt, dn = doc.get("doctype"), doc.get("name")
 		# the method Frappe runs: v2's from the path (a `method` field beside it is a decoy), v1's `run_method`
 		m = (args.get("method") or fd.get("run_method")) if kind == "api" else fd.get("method")
 		if (dt, m) in DOK_DO:
-			_cek_do(user, doc, None)
+			metode_arg = DOK_DO[(dt, m)] | ({"method"} if kind == "api" else {"docs", "document", "dt", "dn", "method", "args", "arg"})
+			_cek_do(user, fd, metode_arg, {}, None)
 		elif m in DOK_TOLAK or dt in TANPA_METODE:
 			frappe.throw(TOLAK, frappe.PermissionError)
 		ptype = "read" if (dt, m) in BACA_SAJA else "write"
@@ -497,11 +520,15 @@ def saring(*args, **kwargs):
 	_fitur_metode(method, fd)
 
 
-def _cek_do(user: str, nilai, kunci_company: str | None) -> None:
-	"""The DO form's calls (ERPNEXT_DO, DOK_DO): a user who may create a DO beside a BPT role, and every company,
-	warehouse and customer anywhere in the arguments (JSON strings, nested rows) one it reads. ERPNext's helpers check
-	none: another company's addresses, taxes, party account and warehouse stock came back (leak hunt 2026-12-09)."""
+def _cek_do(user: str, nilai, boleh_arg: set, tetap: dict, kunci_company: str | None) -> None:
+	"""The DO form's calls (ERPNEXT_DO, DOK_DO): a user who may create a DO beside a BPT role; only the arguments in
+	`boleh_arg` (besides Frappe's own), `tetap`'s values as given, and anywhere in the arguments (JSON strings, nested
+	rows): every company, warehouse, customer and address one it reads, a doctype of the DO's own, a date or time in its
+	plain form, and no POS profile or account. ERPNext's helpers check none of it (leak hunt 2026-12-09)."""
 	if not (set(PERAN_BPT) & set(frappe.get_roles(user)) and boleh("Delivery Note", "create", user=user)):
+		frappe.throw(TOLAK, frappe.PermissionError)
+	nilai = dict(nilai)
+	if set(nilai) - boleh_arg - FORM_DO or any(nilai.get(k) not in (None, "", v) for k, v in tetap.items()):
 		frappe.throw(TOLAK, frappe.PermissionError)
 	if kunci_company:
 		_cek_nilai("Company", nilai.get(kunci_company), user)
@@ -513,21 +540,52 @@ def _cek_do(user: str, nilai, kunci_company: str | None) -> None:
 			try:
 				v = json.loads(v)
 			except ValueError:
-				return
+				frappe.throw(TOLAK, frappe.PermissionError)
 		if isinstance(v, dict):
 			for k, x in v.items():
-				if k in KUNCI_DO:
-					_cek_nilai(KUNCI_DO[k], x, user)
-				elif k == "party" and x:  # get_party_details: a DO's party is a Customer, nothing else
-					if v.get("party_type") not in (None, "", "Customer"):
-						frappe.throw(TOLAK, frappe.PermissionError)
-					_cek_nilai("Customer", x, user)
+				if not isinstance(k, str):
+					frappe.throw(TOLAK, frappe.PermissionError)
+				_cek_kunci_do(k, x, v, user)
 				jalan(x, kedalaman + 1)
 		elif isinstance(v, list):
 			for x in v:
 				jalan(x, kedalaman + 1)
 
-	jalan(dict(nilai))
+	jalan(nilai)
+
+
+def _cek_kunci_do(k: str, x, induk: dict, user: str) -> None:
+	"""One key of a DO-form call's arguments (`_cek_do`)."""
+	if k in KUNCI_DO:
+		_cek_nilai(KUNCI_DO[k], x, user)
+	elif k == "party" and x:  # get_party_details: a DO's party is a Customer, nothing else
+		if induk.get("party_type") not in (None, "", "Customer"):
+			frappe.throw(TOLAK, frappe.PermissionError)
+		_cek_nilai("Customer", x, user)
+	elif k in ALAMAT_DO and x:
+		_cek_alamat(x, user)
+	elif k in KOSONG_DO and x and not (k == "tax_template" and _templat_saya(x, induk, user)):
+		frappe.throw(TOLAK, frappe.PermissionError)
+	elif k in ("doctype", "parenttype") and x and x not in DT_DO:
+		frappe.throw(TOLAK, frappe.PermissionError)
+	elif (k.endswith("_date") or k == "date") and x and not (isinstance(x, str) and TANGGAL.fullmatch(x)):
+		frappe.throw(TOLAK, frappe.PermissionError)  # tax_rule.get_tax_template pastes posting_date into its SQL
+	elif k.endswith("_time") and x and not (isinstance(x, str) and JAM.fullmatch(x)):
+		frappe.throw(TOLAK, frappe.PermissionError)
+
+
+def _cek_alamat(nama, user: str) -> None:
+	"""An Address the DO form names: one linked to a Company or a Customer the user reads (same answer for missing)."""
+	links = frappe.get_all("Dynamic Link", filters={"parenttype": "Address", "parent": nama if isinstance(nama, str) else "",
+		"link_doctype": ("in", ("Company", "Customer"))}, fields=["link_doctype", "link_name"])  # fmt: skip
+	if not any(boleh(r.link_doctype, "read", doc=r.link_name, user=user) for r in links):
+		frappe.throw(TOLAK, frappe.PermissionError)
+
+
+def _templat_saya(nama, induk: dict, user: str) -> bool:
+	"""get_default_taxes_and_charges' tax_template: a Sales Taxes and Charges Template of the company sent beside it."""
+	return isinstance(nama, str) and bool(induk.get("company")) and frappe.db.get_value(
+		"Sales Taxes and Charges Template", nama, "company") == induk.get("company")
 
 
 def _cek_nilai(doctype: str, nama, user: str) -> None:
@@ -2197,6 +2255,16 @@ def _cek_tulis_max(situs: dict, minta):
 			assert minta(gp, "POST", party=pelanggan, party_type="Customer", company=mbd["company"]), f"{user}: MBD's party details"
 			assert minta(gp, "POST", party="tidak-ada", party_type="Customer", company=company), f"{user}: a missing customer"
 			assert minta(gp, "POST", party=pelanggan, party_type="Supplier", company=company), f"{user}: a Supplier party"
+			# only Desk's arguments, its fixed values, a plain date: posting_date went into tax_rule's SQL as is, and a
+			# purchase doctype rendered any company_address (leak hunt 2026-12-09)
+			sendiri = {"party": pelanggan, "party_type": "Customer", "company": company, "doctype": "Delivery Note"}
+			assert not minta(gp, "POST", posting_date="2026-12-09", **sendiri), f"{user}: a plain posting_date"
+			for salah in ({"posting_date": "2000-01-01') or 1=1 -- -"}, {"posting_date": "09-12-2026"},
+				{"doctype": "Purchase Order"}, {"company_address": "x-Billing"}, {"account": "x"}, {"pos_profile": "x"}):
+				assert minta(gp, "POST", **{**sendiri, **salah}), f"{user}: get_party_details with {salah}"
+			pajak = m + "erpnext.controllers.accounts_controller.get_default_taxes_and_charges"
+			assert not minta(pajak, "POST", master_doctype="Sales Taxes and Charges Template", tax_template="", company=company), user
+			assert minta(pajak, "POST", master_doctype="Purchase Taxes and Charges Template", company=company), f"{user}: master_doctype"
 			assert not minta(alamat, "POST", name=company), f"{user}: own company address"
 			assert minta(alamat, "POST", name=mbd["company"]), f"{user}: MBD's company address"
 			harga = m + "erpnext.stock.get_item_details.apply_price_list"
@@ -2209,6 +2277,12 @@ def _cek_tulis_max(situs: dict, minta):
 			assert not minta(m + "run_doc_method", "POST", docs=json.dumps(baru), **pilih), f"{user}: own item fetch"
 			baru["items"][0]["warehouse"] = stok.gudang(mbd["company"])
 			assert minta(m + "run_doc_method", "POST", docs=json.dumps(baru), **pilih), f"{user}: MBD's warehouse in an item fetch"
+			baru["items"][0]["warehouse"] = stok.gudang(company)
+			for salah in ({"is_pos": 1, "pos_profile": "x"}, {"posting_date": "x' or '1"}, {"doctype": "Sales Invoice"}):
+				assert minta(m + "run_doc_method", "POST", docs=json.dumps({**baru, **salah}), **pilih), f"{user}: item fetch {salah}"
+			# Frappe runs dt/dn when both are sent: an own new DO in docs is no cover for another company's DO
+			assert minta(m + "run_doc_method", "POST", docs=json.dumps(baru), dt="Delivery Note", dn=dn_lain.name, **pilih), (
+				f"{user}: docs decoy beside dt/dn")
 			assert minta(m + "run_doc_method", "POST", dt="Workstation", dn=ws, **pilih), f"{user}: item fetch on a station"
 			# a station whose site is empty is nobody's (Frappe lets an empty link through)
 			frappe.db.set_value("Workstation", ws_lain, "plant_floor", None, update_modified=False)
