@@ -358,10 +358,10 @@ DT_DO = {"Delivery Note", "Delivery Note Item", "Tabung Dikirim", "Packed Item",
 KUNCI_DO = {"company": "Company", "customer": "Customer", "warehouse": "Warehouse", "set_warehouse": "Warehouse",
 	"target_warehouse": "Warehouse", "from_warehouse": "Warehouse", "set_target_warehouse": "Warehouse"}  # fmt: skip
 ALAMAT_DO = {"customer_address", "company_address", "shipping_address_name", "dispatch_address_name",
-	"party_address", "shipping_address", "dispatch_address", "existing_address"}  # Address names (not *_display text)
+	"party_address", "existing_address"}  # Address names (a DO's shipping_address/dispatch_address are printed text)
 KOSONG_DO = {"pos_profile", "is_pos", "account", "debit_to", "party_account", "tax_template"}  # nothing a DO form sends
-TANGGAL = re.compile(r"\d{4}-\d{2}-\d{2}")
-JAM = re.compile(r"\d{1,2}:\d{2}(:\d{2}(\.\d{1,6})?)?")
+TANGGAL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+JAM = re.compile(r"[0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?")
 # document methods that only read, run on load by a form a read-only role opens
 BACA_SAJA = {("Company", "check_if_transactions_exist")}
 LAPORAN = ("frappe.desk.query_report.run", "frappe.desk.query_report.export_query")
@@ -567,6 +567,12 @@ def _cek_kunci_do(k: str, x, induk: dict, user: str) -> None:
 	elif k in KOSONG_DO and x and not (k == "tax_template" and _templat_saya(x, induk, user)):
 		frappe.throw(TOLAK, frappe.PermissionError)
 	elif k in ("doctype", "parenttype") and x and x not in DT_DO:
+		frappe.throw(TOLAK, frappe.PermissionError)
+	elif k == "transaction_type" and x not in (None, "", "selling"):  # buying read every company's last purchase rate
+		frappe.throw(TOLAK, frappe.PermissionError)
+	elif k == "name" and induk.get("doctype") == "Delivery Note" and x and isinstance(x, str) and (
+		frappe.db.exists("Delivery Note", x) and not boleh("Delivery Note", "read", doc=x, user=user)
+	):  # pricing reads a stored DO's posting_date by this name: another company's is none of the user's
 		frappe.throw(TOLAK, frappe.PermissionError)
 	elif (k.endswith("_date") or k == "date") and x and not (isinstance(x, str) and TANGGAL.fullmatch(x)):
 		frappe.throw(TOLAK, frappe.PermissionError)  # tax_rule.get_tax_template pastes posting_date into its SQL
@@ -2278,7 +2284,14 @@ def _cek_tulis_max(situs: dict, minta):
 			baru["items"][0]["warehouse"] = stok.gudang(mbd["company"])
 			assert minta(m + "run_doc_method", "POST", docs=json.dumps(baru), **pilih), f"{user}: MBD's warehouse in an item fetch"
 			baru["items"][0]["warehouse"] = stok.gudang(company)
-			for salah in ({"is_pos": 1, "pos_profile": "x"}, {"posting_date": "x' or '1"}, {"doctype": "Sales Invoice"}):
+			assert not minta(m + "run_doc_method", "POST", docs=json.dumps({**baru, "shipping_address": "<p>x</p>"}), **pilih), (
+				f"{user}: a DO's printed shipping address")
+			harga_lain = json.dumps({"company": company, "transaction_type": "buying", "items": []})
+			assert minta(harga, "POST", ctx=harga_lain), f"{user}: a buying price list call"
+			assert minta(harga, "POST", ctx=json.dumps({"company": company, "doctype": "Delivery Note", "name": dn_lain.name})), (
+				f"{user}: another company's DO named in a price list call")
+			for salah in ({"is_pos": 1, "pos_profile": "x"}, {"posting_date": "x' or '1"}, {"posting_date": "２０２６-12-09"},
+				{"doctype": "Sales Invoice"}):
 				assert minta(m + "run_doc_method", "POST", docs=json.dumps({**baru, **salah}), **pilih), f"{user}: item fetch {salah}"
 			# Frappe runs dt/dn when both are sent: an own new DO in docs is no cover for another company's DO
 			assert minta(m + "run_doc_method", "POST", docs=json.dumps(baru), dt="Delivery Note", dn=dn_lain.name, **pilih), (
