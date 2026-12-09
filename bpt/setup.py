@@ -995,8 +995,11 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 def _seed_situs(s: dict, days: int, per_day: int) -> str:
 	pf = pasang_situs(s, contoh=True)
 	if s["jenis"] == "SPBE":  # its fills, stock and twin come later (Phases 3-4): no records, stock, DOs or Alokasi
-		_pengguna_situs(s)
-		return f"{pf}: SPBE, its stations and users only"
+		# its owner and operator only on a dev site that opts in to demo logins, for the checks and Desk tests: on the
+		# demo and the cloud our team makes them by hand (Abel 2026-12-09)
+		if frappe.get_file_json(frappe.get_site_path("site_config.json")).get("bpt_demo_sandi"):
+			_pengguna_situs(s)
+		return f"{pf}: SPBE and its stations"
 	if not frappe.db.exists("Retest Tabung", {"plant_floor": pf}):
 		n0 = _seri_rtb()
 		used = set(frappe.get_all("Tabung LPG", pluck="name"))  # another BPT's cylinders keep their codes

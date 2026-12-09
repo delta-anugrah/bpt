@@ -583,7 +583,7 @@ Jesse's layout rules:
   Ciayu (2026-11-03, the CYM site before the 2026-11-17 merge), and BPT Petras Ujung Berung (UJB, Jesse
   2026-11-17, registered as PT PATRA TRADING UJUNG BERUNG, `terdaftar`) on its own 14-station layout and static twin from
   the official "Peta Luasan Area Retester": 34 BPTs. `_check_seed` asserts 4 per MOR,
-  MOR 3 six. One sample SPBE (Jesse 2026-10-30): PT Chunur (CNR, Kab. Cianjur, MOR 3; PT Tampomas Elpiji, TPM, Kab. Sumedang until Abel 2026-12-09, patch `spbe_chunur`, which keeps a renamed site's Company abbreviation TPM while a new seed makes CNR; SMD's owner's other PT, target 10,000, no gudang),
+  MOR 3 six. One sample SPBE (Jesse 2026-10-30): PT Chunur (CNR, Kab. Cianjur, MOR 3; PT Tampomas Elpiji, TPM, Kab. Sumedang until Abel 2026-12-09, patch `spbe_chunur`, accounts untouched; its owner and operator are seeded only on a dev site with `bpt_demo_sandi`, on the demo our team makes them by hand; the patch keeps a renamed site's Company abbreviation TPM while a new seed makes CNR; SMD's owner's other PT, target 10,000, no gudang),
   8 stations (`setup.STATIONS_SPBE`, the standalone SPBE Live's; Desk's SPBE Live does not read them yet), keys `KUNCI_SPBE` (bongkar, cek_kosong, isi, cek_isi, koreksi,
   bocor, seal_cap, muat), kept out of `TATA` and `KUNCI_NAMA`.
   The 19 stations (`setup.STATIONS`): Panduan BPT 2025 §7's 18 plus the seal tape, split out of §7.18 (Jesse

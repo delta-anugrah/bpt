@@ -24,9 +24,9 @@ Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's 
 ## Sample SPBE renamed to PT Chunur: v0.0.75, Abel 2026-12-09
 
 PT Tampomas Elpiji (TPM, Kab. Sumedang) is now PT Chunur (CNR, Kab. Cianjur), after the proposal film "SPBE CHUNUR
-COMPANY"; its operator is `operator@chunur.test`. Deploy v0.0.75 to the demo: migrate runs patch `spbe_chunur` (renames
-the seeded Company, Plant Floor and stations, records kept; makes the operator again where it was deleted, as on the
-demo). Then check SPBE Live, Laporan SPBE and Data Kendaraan on the demo. Remove this entry once checked.
+COMPANY". Migrate runs patch `spbe_chunur` (renames the seeded Company, Plant Floor and stations, records kept, no
+account touched). Its owner and operator are seeded only on a dev site with `bpt_demo_sandi`; on the demo our team makes
+them by hand. Check SPBE Live, Laporan SPBE and Data Kendaraan on the demo, then remove this entry.
 
 ## User list columns and Plant Floor tabs: v0.0.74, Abel 2026-12-09
 
