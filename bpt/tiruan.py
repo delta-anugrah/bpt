@@ -53,6 +53,10 @@ MENIT = {
 	"akhir": 75.4,
 }
 TEBAL_MIN, BATAS_PENGEMBANGAN, PLAT_MAKS = 1.905, 10.0, 4  # mm, %, plates (rbs)
+# The odds of each afkir reason in the sample data, shared by `setup._buat_retest` (the seed) and `bangkit` (Retest
+# Demo, the camera demo). Abel 2026-12-09: a demo with every retest green looks fake, so about 8 % of the cylinders
+# fail, spread over the four reasons (they were 0.5, 0.65, 0.3 and 1.3 %, about 2.7 % together).
+P_BOCOR, P_KEMBANG, P_TIPIS, P_RINGAN = 0.02, 0.022, 0.012, 0.04  # leak, expansion, thin plate, underweight
 
 
 def _plat(g: int) -> int:
@@ -62,8 +66,8 @@ def _plat(g: int) -> int:
 def bangkit(
 	seed: int, nomor: int, sekarang: datetime, kunci: dict | None = None, menit: dict | None = None
 ) -> dict:
-	"""One retest, flat as spec 6.7 wants it, with the spread of `setup._buat_retest`: leak about 0.5 %, expansion
-	about 0.65 %, weights 4.64-5.04 kg, a trail of the layout's steps cut by the class and the first failed check.
+	"""One retest, flat as spec 6.7 wants it, with the spread of `setup._buat_retest`: the afkir odds above (about 8 %
+	in all), weights 4.64-5.04 kg, a trail of the layout's steps cut by the class and the first failed check.
 	`kunci` (station number -> role key) and `menit` (role key -> minutes from the weighing) are the BPT's layout
 	(setup._tata), the default 19 stations when not given; steps are numbered by it and every rule goes by role key."""
 	from bpt.rbs import LANGKAH_AFKIR, TANPA  # standard library too
@@ -74,14 +78,14 @@ def bangkit(
 	waktu = sekarang
 	kelas = rng.choices([k for k, _ in KELAS], [w for _, w in KELAS])[0]
 	uji_tekan = kelas != "R2"
-	bocor = rng.random() < 0.005
+	bocor = rng.random() < P_BOCOR
 	p1, p2 = (rng.randint(30, 36), rng.randint(0, 2)) if uji_tekan else (None, None)
-	if uji_tekan and not bocor and rng.random() < 0.0065:
+	if uji_tekan and not bocor and rng.random() < P_KEMBANG:
 		p2 = rng.randint(4, 5)
 	if bocor:  # afkir at the leak test: it never reaches uji tekan
 		p1 = p2 = None
-	tebal = round(rng.uniform(1.80, 1.90) if rng.random() < 0.003 else rng.uniform(1.95, 2.30), 3)
-	g = 2 * round((rng.uniform(4640, 4749) if rng.random() < 0.013 else rng.uniform(4760, 5040)) / 2)
+	tebal = round(rng.uniform(1.80, 1.90) if rng.random() < P_TIPIS else rng.uniform(1.95, 2.30), 3)
+	g = 2 * round((rng.uniform(4640, 4749) if rng.random() < P_RINGAN else rng.uniform(4760, 5040)) / 2)
 	if tebal < TEBAL_MIN and _plat(g) > PLAT_MAKS:
 		# never both: rbs names the thin plate (§7 order), and SMD weighs before it checks the plate
 		g = 2 * round(rng.uniform(4760, 5040) / 2)

@@ -766,6 +766,10 @@ DEMO_PT = (
 	("TRP-SAG", "PT Sinar Angkut Gas", "TRANSPORTER"),
 	("TRP-MTN", "PT Mitra Tangki Nusantara", "TRANSPORTER"),
 	("AGN-PRG", "PT Agen Gas Priangan & Co", "AGENT"),
+	("TRP-LGJ", "PT Lintas Gas Jabar", "TRANSPORTER"),
+	("TRP-CBN", "PT Cibatu Angkutan Energi", "TRANSPORTER"),
+	("AGN-CJR", "PT Agen Gas Cianjur Mandiri", "AGENT"),
+	("AGN-SKB", "CV Sukabumi Gas Sejahtera", "AGENT"),
 )
 # (plate, type, company index, status, driver code, driver name)
 DEMO_KENDARAAN = (
@@ -775,7 +779,17 @@ DEMO_KENDARAAN = (
 	("D 9821 MN", "SKID_TANK", 1, "BLOCKED", "AMT-0266", "Yayan Ruhiyat"),
 	("D 8155 PR", "AGENT_TRUCK", 2, "ACTIVE", "DRV-0310", "Ujang Ma'ruf"),
 	("D 8402 GA", "AGENT_TRUCK", 2, "ACTIVE", "DRV-0335", "Cecep Supriatna"),
+	# Abel 2026-12-09: a demo with six trucks repeated; the first six keep their order (a rerun keeps their ids)
+	("T 9210 KS", "SKID_TANK", 3, "ACTIVE", "AMT-0318", "Wawan Setiawan"),
+	("E 9338 BD", "SKID_TANK", 3, "ACTIVE", "AMT-0342", "Iwan Gunawan"),
+	("F 9406 CJ", "SKID_TANK", 4, "ACTIVE", "AMT-0377", "Dadang Suhendar"),
+	("Z 9115 SM", "SKID_TANK", 4, "BLOCKED", "AMT-0391", "Nanang Kosasih"),
+	("F 8231 CJ", "AGENT_TRUCK", 5, "ACTIVE", "DRV-0412", "Agus Salim"),
+	("Z 8344 GR", "AGENT_TRUCK", 5, "ACTIVE", "DRV-0436", "Tono Hartono"),
+	("F 8590 SB", "AGENT_TRUCK", 6, "ACTIVE", "DRV-0451", "Hendra Wijaya"),
+	("D 8617 BN", "AGENT_TRUCK", 6, "ACTIVE", "DRV-0478", "Budi Santoso"),
 )
+DEMO_AKTIF = [j for j, k in enumerate(DEMO_KENDARAAN) if k[3] == "ACTIVE"]  # the trucks a visit may use, in order
 DEMO_HOLD = (
 	("QTY_MISMATCH", "Selisih timbang 0,4 persen dari SPA, masih dalam toleransi, disetujui supervisor."),
 	("LICENSE_EXPIRED", "SIM awak habis minggu ini, surat perpanjangan sudah ditunjukkan, diizinkan sekali."),
@@ -833,7 +847,7 @@ def _isi_demo(jaga: frappe._dict, kode: str, aksi: str, n: int = 14) -> dict:
 			if i == n // 2:
 				kend, state = 3, "CANCELLED"
 			else:
-				kend, state = [0, 1, 2, 4, 5][i % 5], "IN_SITE" if i >= n - 2 else "COMPLETED"
+				kend, state = DEMO_AKTIF[i % len(DEMO_AKTIF)], "IN_SITE" if i >= n - 2 else "COMPLETED"
 			kejadian += _demo_kunjungan(idk, idk(f"v{i}"), kend, masuk, state, kini, override=i % 4 == 1)
 			pelat.append(DEMO_KENDARAAN[kend][0])
 	else:

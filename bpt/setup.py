@@ -9,7 +9,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from frappe.permissions import add_permission, update_permission_property
 from frappe.utils import add_years, getdate, now_datetime, nowdate
 
-from bpt import alokasi, blokir, pengguna, peran, rbs, stok
+from bpt import alokasi, blokir, pengguna, peran, rbs, stok, tiruan
 from bpt.brand import BRAND, LOGO, MARK
 from bpt.replikasi import log, mode, salinan_atau_asing
 
@@ -1195,15 +1195,15 @@ def _buat_retest(
 			uji_tekan = kelas != "R2"  # R2 (repaint only) skips the functional test (§7.9)
 			# every reading first; a cylinder that fails a check never reaches the stations after it, which keep none.
 			# R4's leak is at a weld seam: repaired and annealed, never afkir
-			bocor = rng.random() < 0.005 and kelas != "R4"
+			bocor = rng.random() < tiruan.P_BOCOR and kelas != "R4"
 			p1, p2 = (rng.randint(30, 36), rng.randint(0, 2)) if uji_tekan else (None, None)
-			if uji_tekan and not bocor and rng.random() < 0.0065:
+			if uji_tekan and not bocor and rng.random() < tiruan.P_KEMBANG:
 				p2 = rng.randint(4, 5)
 			if bocor:  # afkir at the leak test: never reaches uji tekan, so no readings (api functional_test)
 				p1 = p2 = None
-			tebal = round(rng.uniform(1.80, 1.90) if rng.random() < 0.003 else rng.uniform(1.95, 2.30), 3)
+			tebal = round(rng.uniform(1.80, 1.90) if rng.random() < tiruan.P_TIPIS else rng.uniform(1.95, 2.30), 3)
 			# weighed at PERTA PAS in 2 g steps (0,002 kg, §5.14)
-			g = 2 * round((rng.uniform(4640, 4749) if rng.random() < 0.013 else rng.uniform(4760, 5040)) / 2)
+			g = 2 * round((rng.uniform(4640, 4749) if rng.random() < tiruan.P_RINGAN else rng.uniform(4760, 5040)) / 2)
 			if tebal < rbs.TEBAL_MIN and rbs.jumlah_plat(g) > rbs.PLAT_MAKS:
 				# never both: rbs names the thin plate (§7 order), SMD weighs first and would stop at Berat (Jesse 2026-10-29)
 				g = 2 * round(rng.uniform(4760, 5040) / 2)
@@ -1476,7 +1476,36 @@ def _jejak_salah(baris, situs: dict) -> list[tuple]:
 
 # the Tebal Plat station's (`ut`) afkir trail text; bpt/patches/jejak_tanpa_sudut.py rewrote the old "< 1,905"
 TEBAL_AFKIR = "di bawah 1,905"
-PELANGGAN = "SPPBE Contoh (DATA CONTOH)"
+PELANGGAN_LAMA = "SPPBE Contoh (DATA CONTOH)"  # the one customer every sample DO had until v0.0.78
+# DATA CONTOH: the SPBEs and agents the sample DOs ship to (Abel 2026-12-09: one customer on every DO looked fake)
+PELANGGAN = [
+	"SPBE Cibatu Jaya (DATA CONTOH)",
+	"SPBE Sumber Energi Priangan (DATA CONTOH)",
+	"SPBE Karya Gas Mandiri (DATA CONTOH)",
+	"SPBE Tirta Elpiji Lestari (DATA CONTOH)",
+	"SPBE Bumi Sentosa Gas (DATA CONTOH)",
+	"SPBE Mitra Nusa Elpiji (DATA CONTOH)",
+	"Agen Gas Sejahtera Abadi (DATA CONTOH)",
+	"Agen Gas Harapan Makmur (DATA CONTOH)",
+]
+
+
+def pelanggan_do(pf: str, day) -> str:
+	"""The customer of a sample DO: fixed per BPT and day (crc32, not hash(): Python salts str hashes per process)."""
+	import zlib
+
+	return PELANGGAN[zlib.crc32(f"{pf}:{day}".encode()) % len(PELANGGAN)]
+
+
+def buat_pelanggan() -> None:
+	"""The sample customers, made when missing."""
+	for nama in PELANGGAN:
+		if not frappe.db.exists("Customer", nama):
+			frappe.get_doc(
+				{"doctype": "Customer", "customer_name": nama, "customer_type": "Company",
+				"customer_group": "Commercial", "territory": "Indonesia"}
+			).insert(ignore_permissions=True)
+
 # DATA CONTOH: opening stock in the gudang -> (item, qty)
 STOK_AWAL = [
 	("PLAT-50G", 20000), ("CAT", 2000), ("SEAL-TAPE", 5000), ("PASIR-BLAST", 8000), ("KATUP", 500),
@@ -1489,7 +1518,7 @@ def _seed_do(pf: str, company: str, day, kirim):
 	kode = frappe.get_all("Retest Tabung", filters={"plant_floor": pf, "tanggal": day, "status": "Lulus"}, pluck="tabung")
 	dn = frappe.get_doc(
 		{
-			"doctype": "Delivery Note", "customer": PELANGGAN, "company": company, "set_posting_time": 1,
+			"doctype": "Delivery Note", "customer": pelanggan_do(pf, kirim), "company": company, "set_posting_time": 1,
 			"posting_date": kirim, "posting_time": "08:00:00",
 			"items": [
 				{"item_code": stok.TABUNG, "qty": len(kode), "rate": 0, "allow_zero_valuation_rate": 1,
@@ -1508,11 +1537,7 @@ def _seed_stok(pf: str) -> str:
 	Once per plant: skipped when a closed day exists."""
 	company = frappe.db.get_value("Plant Floor", pf, "company")
 	stok.ensure_masters(company)
-	if not frappe.db.exists("Customer", PELANGGAN):
-		frappe.get_doc(
-			{"doctype": "Customer", "customer_name": PELANGGAN, "customer_type": "Company", "customer_group": "Commercial",
-			"territory": "Indonesia"}
-		).insert(ignore_permissions=True)
+	buat_pelanggan()
 	if frappe.db.exists("Stock Entry", {"company": company, "bpt_tanggal": ("is", "set")}):
 		return "stock already seeded"
 	today = getdate(nowdate())

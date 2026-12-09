@@ -247,6 +247,8 @@ doctype_list_js = {
 	"Warehouse": "public/js/warehouse_list.js",
 	"Surat Perintah Kerja": "public/js/surat_perintah_kerja_list.js",
 	"User": "public/js/user_list.js",
+	"Retest Tabung": "public/js/retest_tabung_list.js",
+	"Tabung LPG": "public/js/tabung_lpg_list.js",
 }
 
 # Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py). Every minute the on-prem
