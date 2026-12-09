@@ -570,9 +570,9 @@ def _cek_kunci_do(k: str, x, induk: dict, user: str) -> None:
 		frappe.throw(TOLAK, frappe.PermissionError)
 	elif k == "transaction_type" and x not in (None, "", "selling"):  # buying read every company's last purchase rate
 		frappe.throw(TOLAK, frappe.PermissionError)
-	elif k == "name" and induk.get("doctype") == "Delivery Note" and x and isinstance(x, str) and (
+	elif k in ("name", "parent") and x and isinstance(x, str) and (
 		frappe.db.exists("Delivery Note", x) and not boleh("Delivery Note", "read", doc=x, user=user)
-	):  # pricing reads a stored DO's posting_date by this name: another company's is none of the user's
+	):  # pricing reads a stored DO's posting_date by name, at any level and with or without a doctype beside it
 		frappe.throw(TOLAK, frappe.PermissionError)
 	elif (k.endswith("_date") or k == "date") and x and not (isinstance(x, str) and TANGGAL.fullmatch(x)):
 		frappe.throw(TOLAK, frappe.PermissionError)  # tax_rule.get_tax_template pastes posting_date into its SQL
@@ -2290,6 +2290,10 @@ def _cek_tulis_max(situs: dict, minta):
 			assert minta(harga, "POST", ctx=harga_lain), f"{user}: a buying price list call"
 			assert minta(harga, "POST", ctx=json.dumps({"company": company, "doctype": "Delivery Note", "name": dn_lain.name})), (
 				f"{user}: another company's DO named in a price list call")
+			assert minta(harga, "POST", ctx=json.dumps({"company": company, "items": [{"name": dn_lain.name}]})), (
+				f"{user}: another company's DO named in an item row")
+			assert minta(harga, "POST", ctx=json.dumps({"company": company, "items": [{"parent": dn_lain.name}]})), (
+				f"{user}: another company's DO as an item row's parent")
 			for salah in ({"is_pos": 1, "pos_profile": "x"}, {"posting_date": "x' or '1"}, {"posting_date": "２０２６-12-09"},
 				{"doctype": "Sales Invoice"}):
 				assert minta(m + "run_doc_method", "POST", docs=json.dumps({**baru, **salah}), **pilih), f"{user}: item fetch {salah}"
