@@ -37,7 +37,7 @@ to `twin.js`, `twin14.js`, `twin_cym.js` and `twin_ujb.js`.
 in data mode, a name board and truck side boards (`papanTruk`, over `truck_board_pso.png`) drawn with the BPT's own name
 and area (`board_bpt.png` and the truck board are painted for SMD). `port_twin.py`, `port_twin_ujb.py` and
 `port_twin_cym.py` also hang Sumedang's long name banner (twin14's `signTexture`: name, Pertamina and PERTA logos) on
-the inner face of the tall back wall (Ujung Berung: the long east wall the camera faces), from `tools/spanduk.py` (Abel 2026-11-18). `twin.js` got it by applying that substitution to the output (the
+the inner face of the tall back wall (Ujung Berung: the long east wall the camera faces), from `tools/spanduk.py` (Abel 2026-11-18; since 2026-12-10 UJB's source holds the banner and the truck boards, `tools/papan_truk.py`, as text, and `port_twin_ujb.py` only asserts them, so an edit to either module needs the same hand edit in `tools/bpt_live_ujb.html`). `twin.js` got it by applying that substitution to the output (the
 standalone was not on Abel's Mac); the next real port reproduces it. The twin's textures are copied into `public/images/`; copy them again when the standalone's change.
 Make changes in the standalone and re-port; a hand edit to `twin.js` is lost on the next port.
 
@@ -382,7 +382,7 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   lifts `LIFT` 0,45 m more); the load never slides (as twin_cym): the masuk truck is emptied from the tailgate row forward and the keluar truck filled
   from the cab row back, so the front stays full, the hand-off reaching across the bed; a dock man stands at each. A new tabung as soon as the masuk conveyor has room (at most one every `TIAP` 1,7 s, twin_cym's cadence); the line runs at Penimbangan's carrier's pace, about 85 to 90 an hour. A stopped station (records) stops its bed
   and tables. `Site.step(dt)` runs it with the loop's capped dt, 12 minutes before the first frame. The standalone
-  exposes `globalThis.ujb` (not in Desk) for the motion check (scratch `ujb_motion.mjs`: collisions of carriers, carried
+  exposes `globalThis.ujb` (not in Desk) for the motion check (a throwaway Playwright script, not kept in the repo, 2026-12-10: collisions of carriers, carried
   and resting tabung with every solid, spacing, step and turn bounds, the station order, throughput, the trucks, the loop's full hooks, every bed against
   machines and walls).
   Small loops: the OCR turntable (a turn in 4 s), the stamp punch, the spray mist, the wall fan.
