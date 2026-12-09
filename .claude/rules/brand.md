@@ -5,6 +5,7 @@ paths:
   - "bpt/public/css/**"
   - "bpt/public/js/brand.bundle.js"
   - "bpt/public/js/asisten.bundle.js"
+  - "bpt/public/js/dasbor.bundle.js"
   - "bpt/public/icons/**"
   - "bpt/public/images/**"
   - "bpt/translations/**"
