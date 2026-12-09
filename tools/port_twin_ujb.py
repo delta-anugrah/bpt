@@ -1,11 +1,15 @@
 """Port BPT Petras Ujung Berung's own twin (tools/bpt_live_ujb.html: its 29,55 x 15,20 m workshop from the official site
 plan, 14 stations, Jesse 2026-11-17) into the bpt app as twin_ujb.js (bpt_live.bundle.js TWIN_SENDIRI). A copy of
-port_twin_cym.py: the source began as Ciayu's, made static (no moving cylinders, trucks, porter or chains; movement comes
-later), so the substitutions that patched the simulation are gone and the station panel and table ones read its static
-status. Every replacement must match exactly once."""
+port_twin_cym.py: the source began as Ciayu's, without trucks, porter or chains, so the substitutions that patched Ciayu's
+simulation are gone. Since 2026-12-09 it runs its own simulation, which the port keeps as is: tabung come off a truck, go
+through stations 1..14 in order (roller beds, tables, carriers walking them between stations, the paint loop) and onto the
+other truck (Site.step). Every replacement must match exactly once."""
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from papan_truk import PAPAN_TRUK  # noqa: E402  the trucks' side board, the same in every twin that has trucks
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bpt_live_ujb.html')
 OUT = os.path.expanduser('~/Desktop/bpt/bpt/public/js/bpt_live/twin_ujb.js')
@@ -109,45 +113,10 @@ J = sub(J, "new THREE.TextureLoader().load(src)", "new THREE.TextureLoader().loa
 J = sub(J, "const TEX = {bpt: tex('board_bpt.png'),", """const TEX = {bpt: data ? papan() : tex('board_bpt.png'),""", 'board tex')
 # so is the trucks' side board (truck_board_pso.png, Gambar 4.3 p.30: "PT. SUMEDANG INDAH … Kab. Sumedang")
 J = sub(J, "pso: tex('truck_board_pso.png'),", "pso: data ? papanTruk() : tex('truck_board_pso.png'),", 'truck board tex')
-J = sub(J, "const tex = src =>", """function papan() {                                   // the board's logos with this BPT's lines in the middle panel
-  const cv = Object.assign(document.createElement('canvas'), {width: 2000, height: 600}), g = cv.getContext('2d');
-  const t = Object.assign(new THREE.CanvasTexture(cv), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
-  const img = new Image();
-  img.onload = () => {
-    g.drawImage(img, 0, 0, 2000, 600); g.fillStyle = '#fff'; g.fillRect(408, 15, 1184, 570);
-    g.fillStyle = '#000'; g.textAlign = 'right';
-    const line = (txt, y, px, w = 900) => { g.font = `${w} ${px}px "Arial Narrow", Arial, sans-serif`; let f = px;
-      while (g.measureText(txt).width > 1110 && f > 20) g.font = `${w} ${--f}px "Arial Narrow", Arial, sans-serif`; g.fillText(txt, 1568, y); };
-    line(PLANT.name.toUpperCase().replace(/^PT /, 'PT. '), 152, 110);
-    line('BENGKEL PEMELIHARAAN TABUNG LPG 3 KG', 238, 58, 700);
-    line('( RETEST, REPAIR & REPAINT PLANT )', 322, 70, 700);
-    line(`BPT-${PLANT.code}`, 400, 58, 700);
-    line('NO. NIR : X.X.XXXXXX', 470, 70, 700);
-    line(PLANT.area, 545, 58, 700);
-    t.needsUpdate = true;
-  };
-  img.src = ASSET + 'board_bpt.png';
-  return t;
-}
-function papanTruk() {                               // the truck board's lower three lines (name, NIR, address) for this BPT
-  const cv = Object.assign(document.createElement('canvas'), {width: 2800, height: 700}), g = cv.getContext('2d');   // 10 px/cm
-  const t = Object.assign(new THREE.CanvasTexture(cv), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
-  const img = new Image();
-  img.onload = () => {
-    // make_sign.py: green panel x 60-220 cm, these lines Arial Narrow at x 66 cm, cap 5 cm (70 px), cap tops 36/46.5/57 cm
-    g.drawImage(img, 0, 0, 2800, 700); g.fillStyle = '#c1d137'; g.fillRect(605, 335, 1590, 360);
-    g.fillStyle = '#000';
-    const line = (txt, y) => { let f = 70; do g.font = `400 ${f--}px "Arial Narrow", Arial, sans-serif`; while (g.measureText(txt).width > 1480 && f > 20); g.fillText(txt, 660, y); };
-    line(PLANT.name.toUpperCase().replace(/^PT /, 'PT. '), 410);
-    line('NIR : X.X.XXXXXX', 515);
-    line(`Jl. ........................................  ${PLANT.area.split(',')[0]}`, 620);
-    t.needsUpdate = true;
-  };
-  img.src = ASSET + 'truck_board_pso.png';
-  return t;
-}
-const tex = src =>""", 'board canvas')
-# a stopped station shows only in its pin, panel and table (a static twin holds no cylinders)
+# papan() and papanTruk() (tools/papan_truk.py, shared with CMG) are in the source, so the standalone draws the same boards; only its ASSET goes
+assert PAPAN_TRUK in J and 'function papan() {' in J, 'the source must hold papanTruk() as tools/papan_truk.py has it, and papan()'
+J = sub(J, "const ASSET = '';                                   // standalone: images beside this page (Desk: opts.assetBase)\n", "", 'standalone asset')
+# a stopped station stops its roller bed and its tables (Site.step reads st.down) and shows in its pin, panel and table
 J = sub(J, "const bpt = new Site(PLANT);", "bpt = new Site(PLANT);", 'site')
 J = sub(J, "const pinsEl = document.getElementById('pins');", "const pinsEl = byId('pins');", 'pins el')
 J = sub(J, "    const c = st.auto ? COL.auto : COL.manual;\n", "    const c = st.down ? st.down.col : st.auto ? COL.auto : COL.manual;\n", 'pin colour')
@@ -273,16 +242,17 @@ return {
 assert 'document.addEventListener' not in J and 'innerWidth' not in J and "document.getElementById" not in J, 'leftover globals'
 
 from spanduk import spanduk  # noqa: E402
-J = spanduk(J, 'board(g, TEX.bpt, 4, 1.2, B(8.6, HY - .17, 3.7), 0, mat.green);', 14.61, 0, 13, -1.5708, 3.8)   # Sumedang's name banner, on the east wall the camera faces (Abel 2026-11-18); 13 m: that wall is 15,20 m. Samuel wants it so (2026-12-03), even though the KPI cards cover its north end on a narrow screen
+_a = 'board(g, TEX.bpt, 4, 1.2, B(8.6, HY - .17, 3.7), 0, mat.green);'
+assert spanduk(_a, _a, 14.61, 0, 13, -1.5708, 3.8) in J, 'the source must hold the name banner exactly as tools/spanduk.py makes it'   # Sumedang's name banner, on the east wall the camera faces (Abel 2026-11-18); 13 m: that wall is 15,20 m. Samuel wants it so (2026-12-03), even though the KPI cards cover its north end on a narrow screen
 
 tl = lambda t: t.replace('\\', '\\\\').replace('`', '\\`').replace('${', '\\${')   # safe inside a JS template literal
 ind = lambda t: '\n'.join(('  ' + ln) if ln.strip() else ln for ln in t.split('\n'))
 out = f"""// BPT Live: the 3D twin of a BPT (Bengkel Pemeliharaan Tabung) for the bpt app.
-// Generated from tools/bpt_live_ujb.html (BPT Ujung Berung's own static twin) by tools/port_twin_ujb.py, one mountable module:
+// Generated from tools/bpt_live_ujb.html (BPT Ujung Berung's own twin) by tools/port_twin_ujb.py, one mountable module:
 // mount(host, {{assetBase, snapshot, seed, onBack, onOpen, onSearch, onPeta}}) -> {{update, perintah, pause, resume, dispose}}.
 // It renders into a shadow root (no global CSS, no global listeners) and is sized by its host element.
 // With an AutoERP snapshot the plant, stations, operators, station status and daily totals are real;
-// this twin is static: no simulated cylinders move in it yet.
+// the tabung, their carriers and the two trucks are a simulation.
 import * as THREE from 'three';
 import {{OrbitControls}} from 'three/examples/jsm/controls/OrbitControls.js';
 

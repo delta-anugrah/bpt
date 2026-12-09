@@ -6,6 +6,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from papan_truk import PAPAN_TRUK  # noqa: E402  the trucks' side board, the same in every twin that has trucks
+
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bpt_live_cym.html')
 OUT = os.path.expanduser('~/Desktop/bpt/bpt/public/js/bpt_live/twin_cym.js')
 h = open(SRC).read()
@@ -128,24 +131,7 @@ J = sub(J, "const tex = src =>", """function papan() {                          
   img.src = ASSET + 'board_bpt.png';
   return t;
 }
-function papanTruk() {                               // the truck board's lower three lines (name, NIR, address) for this BPT
-  const cv = Object.assign(document.createElement('canvas'), {width: 2800, height: 700}), g = cv.getContext('2d');   // 10 px/cm
-  const t = Object.assign(new THREE.CanvasTexture(cv), {colorSpace: THREE.SRGBColorSpace, anisotropy: 4});
-  const img = new Image();
-  img.onload = () => {
-    // make_sign.py: green panel x 60-220 cm, these lines Arial Narrow at x 66 cm, cap 5 cm (70 px), cap tops 36/46.5/57 cm
-    g.drawImage(img, 0, 0, 2800, 700); g.fillStyle = '#c1d137'; g.fillRect(605, 335, 1590, 360);
-    g.fillStyle = '#000';
-    const line = (txt, y) => { let f = 70; do g.font = `400 ${f--}px "Arial Narrow", Arial, sans-serif`; while (g.measureText(txt).width > 1480 && f > 20); g.fillText(txt, 660, y); };
-    line(PLANT.name.toUpperCase().replace(/^PT /, 'PT. '), 410);
-    line('NIR : X.X.XXXXXX', 515);
-    line(`Jl. ........................................  ${PLANT.area.split(',')[0]}`, 620);
-    t.needsUpdate = true;
-  };
-  img.src = ASSET + 'truck_board_pso.png';
-  return t;
-}
-const tex = src =>""", 'board canvas')
+""" + PAPAN_TRUK + """const tex = src =>""", 'board canvas')
 # a stopped station (Workstation status in AutoERP) holds its cylinder; the line backs up behind it
 J = sub(J, "        if (c.wait > 0) { c.wait -= dt * this.speed; if (c.wait <= 0 && c.after) { const f = c.after; c.after = null; f(); } continue; }",
         """        if (c.wait > 0) {

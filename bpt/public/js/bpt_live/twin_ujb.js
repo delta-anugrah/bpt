@@ -1,9 +1,9 @@
 // BPT Live: the 3D twin of a BPT (Bengkel Pemeliharaan Tabung) for the bpt app.
-// Generated from tools/bpt_live_ujb.html (BPT Ujung Berung's own static twin) by tools/port_twin_ujb.py, one mountable module:
+// Generated from tools/bpt_live_ujb.html (BPT Ujung Berung's own twin) by tools/port_twin_ujb.py, one mountable module:
 // mount(host, {assetBase, snapshot, seed, onBack, onOpen, onSearch, onPeta}) -> {update, perintah, pause, resume, dispose}.
 // It renders into a shadow root (no global CSS, no global listeners) and is sized by its host element.
 // With an AutoERP snapshot the plant, stations, operators, station status and daily totals are real;
-// this twin is static: no simulated cylinders move in it yet.
+// the tabung, their carriers and the two trucks are a simulation.
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 
@@ -160,30 +160,30 @@ export function mount(host, opts = {}) {
 
   // BPT Petras Ujung Berung's own 14 stations (Jesse 2026-11-17), placed from the official "Peta Luasan Area Retester PT Patra
   // Trading Ujung Berung": only its workshop, 29,55 x 15,20 m (plan x -14.78..14.78 east, y -7.6..7.6 north; the office, Ruang
-  // Las, TPS B3, compressor and Bak Chamber outside it are left out), the document's station names in process order. A STATIC
-  // twin: building, machines, pins, station status and the day's counts, no moving cylinders (movement comes later).
+  // Las, TPS B3, compressor and Bak Chamber outside it are left out), the document's station names in process order. Building,
+  // machines, pins, station status and the day's counts; sample tabung go through stations 1..14 in order (Site.step).
   // Index = station number. key: stable role id (Workstation bpt_kunci); xy: plan point (m); yaw: the machine's turn;
   // ops: operators there; ring: floor ring radius.
   const ST = [
     {gone: true},                                                    // no station 0; kept so index = station number
-    {key: 'bongkar', n: 'Bongkar Muat Tabung', auto: false, ops: 2, xy: [1.9, 6.8], ring: 0, src: 'Dok konveyor dinding utara · troli'},
-    {key: 'seleksi', n: 'Seleksi Tabung', auto: false, ops: 1, xy: [0, 5.0], ring: .8, src: 'Meja seleksi · timbangan digital'},
+    {key: 'bongkar', n: 'Bongkar Muat Tabung', auto: false, ops: 3, xy: [1.9, 6.8], ring: 0, src: 'Dok konveyor dinding utara · truk'},
+    {key: 'seleksi', n: 'Seleksi Tabung', auto: false, ops: 2, xy: [0, 5.0], ring: .8, src: 'Meja seleksi · timbangan digital'},
     {key: 'evak', n: 'Evakuasi Tabung', auto: true, ops: 0, xy: [5.2, 6.7], ring: 0, src: 'Mesin evakuasi · cerobong buang'},
-    {key: 'leak', n: 'Leak Test Awal', auto: true, ops: 0, xy: [2.9, 3.4], ring: 0, src: 'Bak leak test · sensor tekanan'},
-    {key: 'valve', n: 'Open Valve', auto: true, ops: 0, xy: [7.75, 4.6], ring: .7, src: 'Mesin open valve · konveyor rol'},
+    {key: 'leak', n: 'Leak Test Awal', auto: true, ops: 1, xy: [2.9, 3.4], ring: 0, src: 'Bak leak test · sensor tekanan'},
+    {key: 'valve', n: 'Open Valve', auto: true, ops: 1, xy: [7.75, 4.6], ring: .7, src: 'Mesin open valve · konveyor rol'},
     {key: 'vtest', n: 'Test Valve', auto: false, ops: 1, xy: [11.4, 6.7], ring: .8, src: 'Bangku test valve'},
-    {key: 'hydro', n: 'Hydrostatic Test', auto: false, ops: 1, cam: 'CAM 1', xy: [14.0, 2.4], ring: 0, src: 'Panel hidrostatik dinding timur · CAM 1'},
-    {key: 'blast', n: 'Sandblasting', auto: false, ops: 1, xy: [8.0, -1.0], ring: 0, src: 'Mesin sandblasting · konveyor masuk'},
+    {key: 'hydro', n: 'Hydrostatic Test', auto: false, ops: 2, cam: 'CAM 1', xy: [14.0, 2.4], ring: 0, src: 'Panel hidrostatik dinding timur · CAM 1'},
+    {key: 'blast', n: 'Sandblasting', auto: false, ops: 2, xy: [8.0, -1.0], ring: 0, src: 'Mesin sandblasting · konveyor masuk'},
     {key: 'pas', n: 'Penimbangan', auto: false, ops: 1, cam: 'CAM 2', xy: [11.0, -1.0], ring: .8, src: 'PERTA PAS · CAM 2 · chamber OCR · timbangan meja'},
     {key: 'las', n: 'Las', auto: false, ops: 2, xy: [11.0, -4.5], ring: 1.3, src: 'Meja las · plat balancer'},
     {key: 'stamp', n: 'Stamping', auto: false, ops: 1, xy: [11.6, 3.4], ring: 0, src: 'Meja stamping · foto'},
-    {key: 'cat', n: 'Paint Booth', auto: false, ops: 2, xy: [0.5, -4.6], ring: 0, src: 'Paint booth · exhaust ke dinding selatan'},
-    {key: 'pasang', n: 'Close Valve', auto: true, ops: 0, xy: [-8.7, 1.5], ring: 0, src: 'Mesin close valve · torsi meter'},
-    {key: 'leak2', n: 'Leak Test Akhir', auto: true, ops: 0, xy: [-5.5, 6.0], ring: 0, src: 'Bak leak test akhir · sensor tekanan'},
+    {key: 'cat', n: 'Paint Booth', auto: false, ops: 3, xy: [0.5, -4.6], ring: 0, src: 'Paint booth · exhaust ke dinding selatan'},
+    {key: 'pasang', n: 'Close Valve', auto: true, ops: 1, xy: [-8.7, 1.5], ring: 0, src: 'Mesin close valve · torsi meter'},
+    {key: 'leak2', n: 'Leak Test Akhir', auto: true, ops: 1, xy: [-5.5, 6.0], ring: 0, src: 'Bak leak test akhir · sensor tekanan'},
   ];
   const K = Object.fromEntries(ST.flatMap((s, i) => s.key ? [[s.key, i]] : []));   // role -> station number
   let OPERATORS = ST.reduce((a, s) => a + (s.ops || 0), 0);
-  console.assert(ST.length === 15 && Object.keys(K).length === 14 && OPERATORS === 12, '14 stations, 12 operators');
+  console.assert(ST.length === 15 && Object.keys(K).length === 14 && OPERATORS === 21, '14 stations, 21 operators (10 of them the carriers, PORTERS)');
   const PARAMS = {
     bongkar: [['Alat', 'Troli tangan (§5.23)'], ['Dok', 'Dua konveyor rol di dinding utara: masuk dan keluar'], ['Muat', `Tabung lolos keluar lewat konveyor di samping ${ST[K.leak2].n}`]],
     seleksi: [['Dicatat', 'Nomor seri + timbang awal (Tabel 4.2 #2)'], ['Kelas', 'R1–R4 (§7.3)']],
@@ -312,32 +312,119 @@ export function mount(host, opts = {}) {
   const B = (x, y, h = BELT) => V(x, h, -y);
   class Path {
     constructor(pts, opt = {}) {
-      const h = opt.h ?? BELT; this.p = pts.map(([x, y]) => B(x, y, h)); Object.assign(this, opt);
+      const h = opt.h ?? BELT; this.p = pts.map(([x, y]) => B(x, y, h)); this.cum = [0];
+      for (let i = 1; i < this.p.length; i++) this.cum.push(this.cum[i - 1] + this.p[i].distanceTo(this.p[i - 1]));
+      this.len = this.cum[this.cum.length - 1]; Object.assign(this, opt);
     }
+    seg(d) { let i = 1; while (i < this.cum.length - 1 && this.cum[i] < d) i++; return i; }
+    at(d, out = V(0, 0, 0)) { const i = this.seg(d), a = this.cum[i - 1]; return out.lerpVectors(this.p[i - 1], this.p[i], Math.min(1, Math.max(0, (d - a) / (this.cum[i] - a || 1)))); }
+    dir(d) { const i = this.seg(d); return this.p[i].clone().sub(this.p[i - 1]).normalize(); }
   }
   const PATHS = {
     masuk: new Path([[1.9, HY + 1.8], [1.9, 6.2]]),                 // dock conveyor in, through the north wall (Bongkar Muat)
     keluar: new Path([[-4.1, 6.0], [-4.1, HY + 1.8]]),              // dock conveyor out, beside Leak Test Akhir
     leak: new Path([[2.9, 4.7], [2.9, 2.1]]),                       // through the Leak Test Awal bak
-    valve: new Path([[7.75, 5.4], [7.75, 0]]),                      // under the Open Valve machine, then south toward the sandblast
+    valve: new Path([[7.75, 5.4], [7.75, 3.0]]),                    // under the Open Valve machine (main's ran on to y 0, into the sandblast cabinet)
     blast: new Path([[3.9, -1.1], [6.4, -1.1]]),                    // the sandblast's inlet, west to east
     hydro: new Path([[13.55, 7.2], [13.55, -2.4]]),                 // the roller bed along the east wall, beside the test points
     pasang: new Path([[-8.7, 7.3], [-8.7, 1.0]]),                   // Close Valve's long north-south roller conveyor
     leak2: new Path([[-5.5, 7.1], [-5.5, 4.9]]),                    // through the Leak Test Akhir bak
   };
+  // What moves (Abel 2026-12-09): every sample tabung comes off the masuk truck, goes through stations 1..14 in order and onto the
+  // keluar truck. The live twins' numbers (twin.js, twin14, twin_cym): one belt speed BELT_V for beds and the paint chain alike, GAP
+  // between a tabung and the one ahead (it waits when it is too close, so two never touch), their dwells at a machine, the bak's
+  // DIP_D dip down 25 % / hold 50 % / up 25 % of it, and every hand-off as their tween: 0.4 s with a 0.3 m lift. The plan's beds
+  // never meet, so the carriers (PORTERS) take a tabung off a bed's end or a table and put it on the next; the sandblast inlet runs
+  // on into the cabinet, and the tabung comes out of its east door BLAST_T s later.
+  // n: node; a, b: plan ends, the way the tabung go (ends kept clear of walls and machines); v: 'lepas' the valve comes off at the
+  // stop, 'pasang' it goes on there; at: the machine on the bed, where each tabung waits `tahan` s while it does `fx` (celup: the
+  // bak's cradle dips it, tekan: the press ram comes down onto the valve); mesin: the bed ends inside a machine; k: the station whose
+  // stop (records) stops the bed. A new tabung off the masuk truck every TIAP s (± 10 %) while the dock conveyor has room: the line then
+  // runs at its slowest carrier's pace (Penimbangan's, one man for PAS -> Las/Stamping -> paint line), about 90 an hour.
+  const TIER2 = 1.74, LIFT = .45, BELT_V = 1.6, GAP = .9, TWEEN = .4, HOP = .3, DIP_D = .96, RAM = .12, TIAP = 1.7, ISI = .75, BLAST_T = 6, CAP = 160;
+  const ARUS = [
+    {n: 'masuk', k: 'bongkar', a: [1.9, HY + 1.8], b: [1.9, 6.2]},
+    {n: 'leak', k: 'leak', a: [2.9, 4.7], b: [2.9, 2.1], at: ST[K.leak].xy, tahan: 1, fx: 'celup'},
+    {n: 'valve', k: 'valve', a: [7.75, 5.4], b: [7.75, 3.0], v: 'lepas', at: ST[K.valve].xy, tahan: .7, fx: 'tekan'},
+    {n: 'blast', k: 'blast', a: [3.9, -1.1], b: [6.95, -1.1], mesin: true},                                               // into the cabinet (x 6.4..9.7)
+    {n: 'hydro', k: 'hydro', a: [13.55, 7.0], b: [13.55, -2.4], at: [13.55, 1.7], tahan: 1.5},
+    {n: 'pasang', k: 'pasang', a: [-8.7, 1.0], b: [-8.7, 6.6], v: 'pasang', at: [-8.7, 6.6], tahan: .8, fx: 'tekan'},   // ends at the machine: picked up there
+    {n: 'leak2', k: 'leak2', a: [-5.5, 6.4], b: [-5.5, 4.9], at: ST[K.leak2].xy, tahan: 1, fx: 'celup'},                 // put on between the bak frame's posts
+    {n: 'keluar', k: 'bongkar', a: [-4.1, 6.0], b: [-4.1, HY + 1.8]},
+  ];
+  // Round 3 (Abel 2026-12-09): every tabung goes through stations 1..14 in order. Between stations that no conveyor joins an
+  // operator carries it by hand (one at a time), walking like the live twins' porter (PORTER: 2 m/s, turns at most 5 rad/s on the
+  // spot, walks only when facing within 0.35 rad of his way). Tables (MEJA) hold a tabung for a station's work; a place there is
+  // booked when he picks it up, so he never arrives with nowhere to put it down. n: node; k: station logged when it lands there.
+  const MEJA = {
+    seleksi: {k: K.seleksi, slot: [[1.0, 5.05, .1]], lama: () => 2},                                // the floor scale
+    evak: {k: K.evak, balik: true, slot: [6.35, 7.05].flatMap(y => [4.6, 5.05, 5.5, 5.95].map(x => [x, y, 1.62])), lama: () => 8, keep: 5},   // upside down under its 8 heads
+    keluarBlast: {slot: [[9.95, -.8, .55]], lama: () => 0},                                          // the sandblast cabinet's out tray
+    pas: {k: K.pas, slot: [[10.95, -1.0, .81]], lama: () => 2},
+    las: {k: K.las, slot: [[10.65, -4.5, .76]], lama: c => 1.5 + plates(c.w0) * .8},
+    stamp: {k: K.stamp, slot: [[11.0, 3.4, .78], [12.3, 3.4, .78]], lama: () => 2.4},
+  };
+  const LANJUT = {masuk: 'seleksi', seleksi: 'evak', evak: 'leak', leak: 'valve', valve: 'hydro', hydro: 'blast', keluarBlast: 'pas',
+    pas: c => laneOf(c.w0) === 'PLAT' ? 'las' : 'stamp', las: 'stamp', stamp: 'rel', rel: 'pasang', pasang: 'leak2', leak2: 'keluar'};
+  const PORTER = {v: 2.0, tick: .15, turn: 5}, TANGAN = .38, TANGAN_Y = .3;   // twin_cym's porter; the tabung rides 0.38 m in front of him, foot 0.3 m up
+  // the carriers: stops [n node (none: he only turns there, so a tabung never swings through a machine), xy where he stands, f the way
+  // he faces (0 east, π/2 north), ambil: takes painted tabung off the hanger loop]; jalan[i]: waypoints from stop i to the next.
+  // k: the station he works for (its operator count). Ways keep him and his tabung clear of every machine, pallet and post.
+  const PI = Math.PI, H = PI / 2;
+  const PORTERS = [
+    {k: 'bongkar', stops: [{n: 'masuk', xy: [.95, 6.15], f: 0}, {n: 'seleksi', xy: [.95, 6.15], f: -H}]},
+    {k: 'seleksi', stops: [{n: 'seleksi', xy: [1.65, 5.0], f: PI}, {n: 'evak', xy: [5.2, 5.35], f: H}, {n: 'leak', xy: [2.9, 5.6], f: -H}],
+      jalan: [[[2.3, 5.35]], [[3.3, 5.6]], [[2.2, 5.35]]]},
+    {k: 'leak', stops: [{n: 'leak', xy: [2.9, 1.0], f: H}, {n: 'valve', xy: [6.8, 5.7], f: 0}], jalan: [[[4.3, 1.0], [6.5, 4.9]], [[6.5, 4.9], [4.3, 1.0]]]},
+    {k: 'valve', stops: [{n: 'valve', xy: [8.7, 3.0], f: PI}, {n: 'hydro', xy: [12.6, 6.4], f: 0}],
+      jalan: [[[9.1, 3.4], [9.1, 5.6], [12.6, 5.6]], [[12.6, 5.6], [9.1, 5.6], [9.1, 3.4]]]},
+    {k: 'hydro', stops: [{n: 'hydro', xy: [13.55, -3.45], f: H}, {n: 'blast', xy: [3.0, -1.1], f: 0}],
+      jalan: [[[13.55, -4.9], [13.0, -5.8], [9.0, -5.8], [6.4, -4.4], [4.6, -2.4], [3.5, -2.1], [3.0, -1.6]],
+        [[3.0, -1.6], [3.5, -2.1], [4.6, -2.4], [6.4, -4.4], [9.0, -5.8], [13.0, -5.8], [13.55, -4.9]]]},
+    {k: 'blast', stops: [{n: 'keluarBlast', xy: [10.8, .15], f: PI}, {n: 'pas', xy: [10.8, .15], f: -H}]},
+    {k: 'pas', stops: [{n: 'pas', xy: [12.2, -1.1], f: PI}, {n: 'stamp', xy: [12.3, 2.2], f: H}, {n: 'rel', xy: [3.0, -3.4], f: 0}, {n: 'las', xy: [10.6, -3.45], f: -H}],
+      jalan: [[[12.1, 1.8]], [[12.1, 1.8], [12.1, -3.2], [10.3, -3.5], [9.6, -4.2], [6.4, -4.4], [4.4, -3.4]],
+        [[4.4, -3.4], [6.4, -4.4], [9.6, -4.2], [10.0, -3.6]], [[12.1, -3.2]]]},
+    {k: 'cat', stops: [{n: 'rel', ambil: true, xy: [-8.8, -1.2], f: -H}, {n: 'pasang', xy: [-8.8, .05], f: H}]},
+    {k: 'pasang', stops: [{n: 'pasang', xy: [-7.4, 6.3], f: PI}, {xy: [-7.4, 6.3], f: -H}, {n: 'leak2', xy: [-7.4, 6.3], f: 0}, {xy: [-7.4, 6.3], f: -H}]},
+    {k: 'leak2', stops: [{n: 'leak2', xy: [-5.5, 4.0], f: H}, {n: 'keluar', xy: [-4.1, 5.0], f: H}], jalan: [[[-4.6, 4.2], [-4.1, 4.5]], [[-4.1, 4.5], [-4.6, 4.2]]]},
+  ];
+  const HANG = [3.6, -3.4], LEPAS = [-8.8, -1.7];   // where tabung go onto the loop (its east leg) and come off it (north leg, past drying)
+  // path locks: a carrier walks a way only when no other holds any 0.25 m cell within RAD of it; he keeps the cells round where he
+  // stands. So two never meet (no stand lies within 2 RAD of another carrier's way, checked at start: no one ever waits forever).
+  const SEL = .25, RAD = .65;
+  const selOf = (x, y) => (Math.round(x / SEL) + 400) * 1000 + Math.round(y / SEL) + 400;
+  function cakup(pts, out = new Set()) {             // the cells within RAD of a polyline (plan points)
+    const r = Math.ceil(RAD / SEL);
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[Math.min(i + 1, pts.length - 1)], L = Math.hypot(bx - ax, by - ay);
+      for (let s = 0; s <= L + 1e-9; s += .1) {
+        const x = ax + (bx - ax) * (L ? s / L : 0), y = ay + (by - ay) * (L ? s / L : 0);
+        for (let i2 = -r; i2 <= r; i2++) for (let j = -r; j <= r; j++) {
+          const cx = (Math.round(x / SEL) + i2) * SEL, cy = (Math.round(y / SEL) + j) * SEL;
+          if (Math.hypot(cx - x, cy - y) <= RAD) out.add(selOf(cx, cy));
+        }
+        if (!L) break;
+      }
+    }
+    return out;
+  }
+  const sm = t => (t = Math.min(1, Math.max(0, t))) * t * (3 - 2 * t);            // smoothstep 0..1
+  const naik = p => p > 0 ? Math.min(1, 4 * p, 4 * (1 - p)) : 0;                   // the live twins' dipOf: down 25 %, hold 50 %, up 25 % of a wait
+  const tmpC = new THREE.Color();
   // the paint line's overhead hanger loop on posts, back from the first twin (Samuel 2026-12-03: "rel painting2 di gantung",
   // an O with small (0.4 m) corners, a little past Close Valve (13) on the west, well clear of the sandblast (8), never over the Tabung
   // Hasil Pengecatan pallets): a rounded rectangle x -10.0..3.6, y -4.6..-1.7, its north leg just south of those pallets. The
-  // tabung ride it counter-clockwise: east through the paint booth under its roof on the south leg, green ones drying back
-  // west along the north leg, off at the pallets (empty hooks there), grey ones hung again west of them and down the west end.
-  // Not on the site plan (it draws only the booth). Counter-clockwise, so outside (the posts) is to the right of the way it runs.
+  // tabung ride it clockwise (Abel 2026-12-09, stations in order): hung at HANG on the east leg, west through the paint booth under
+  // its roof on the south leg, drying up the west end to LEPAS on the north leg by Close Valve, where they come off.
+  // Not on the site plan (it draws only the booth). LOOP runs counter-clockwise (its distance s), so outside (the posts) is to its right.
   const RAIL_Y = 2.4, HANG_Y = 2.25;
   const LOOP = (([x0, y0, x1, y1], r) => [[x1 - r, y0 + r, -90], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180]]
     .flatMap(([cx, cy, a0]) => Array.from({length: 7}, (_, i) => { const a = (a0 + i * 15) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; })))([-10.0, -4.6, 3.6, -1.7], .4);
   const STXY = ST.map(s => s.xy || [0, 0]);
   const STPOS = STXY.map(([x, y]) => B(x, y, 0));
   // bak test: a tank sunk in a floor pit round the conveyor, its rim just under the bed, water just under the rim, ±TANK along the line;
-  // a lift cradle at the stop (static here), short bridges of bed from each tank end to it (±CRADLE)
+  // a lift cradle at the stop (dips each tabung, Site.step), short bridges of bed from each tank end to it (±CRADLE)
   const DIP = new Set([K.leak, K.leak2]), TANK = 1.0, CRADLE = .27, RIM = BELT - .06, WATER = RIM - .04;
   const HOLE = {stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1};   // floor layers skip the pixels a pit opening marked
   Object.assign(mat.slab, HOLE); Object.assign(mat.pad, HOLE); Object.assign(mat.ground, HOLE);
@@ -404,10 +491,8 @@ export function mount(host, opts = {}) {
     ocr: teks(512, 140, '#0455b5', '#ffffff', [['CHAMBER OCR', 88, 72]]),
     exit: teks(512, 200, '#1a9e4b', '#ffffff', [['EXIT', 130, 104]]),
   });
-  if (typeof data === 'undefined' || !data) {         // standalone: the board PNG is painted for another BPT; Desk paints the BPT's own
-    const nama = PLANT.name.toUpperCase().replace(/^PT /, 'PT. ');
-    TEX.bpt = teks(1000, 300, '#ffffff', '#000000', [[nama, 60, 58, 900], ['BENGKEL PEMELIHARAAN TABUNG LPG 3 KG', 34, 118, 700], ['( RETEST, REPAIR & REPAINT PLANT )', 34, 164, 700],
-      [`BPT-${PLANT.code} · NO. NIR : X.X.XXXXXX`, 30, 214, 700], [PLANT.area, 30, 260, 700]]);
+  if (typeof data === 'undefined' || !data) {         // standalone: the boards as Desk paints them (papan, papanTruk above), for this BPT
+    TEX.bpt = papan(); TEX.pso = papanTruk();
   }
   // an image board w x h centred on pos, facing yaw (0 = plan south), on a backing plate (none: the image is all there is)
   function board(parent, t, w, h, pos, yaw, back) {
@@ -429,6 +514,71 @@ export function mount(host, opts = {}) {
     [body, strip, head, helm].forEach(m => { m.castShadow = true; g.add(m); });
     g.position.set(x, 0, z); parent.add(g); return g;
   }
+  // the two SPBE trucks, copied from twin_cym (makeTruck, Truck, the arrive/dock/leave/away cycle, one truck manoeuvring at a time,
+  // reversing into the dock; h -.14 the yard). They come along the road north of the workshop and back up to the dock conveyors
+  // through the north wall: the masuk truck at x 1.9, the keluar truck at x -4.1, rear 9.75 (the wall's outside face is at 7.75).
+  const TRUCK_PATHS = {
+    in: [new Path([[60, 18.5], [5.9, 18.5], [1.9, 15.5], [1.9, 12.5]], {h: -.14, rev: [2, 3]}), new Path([[1.9, 12.5], [1.9, 16], [-1.5, 21.5], [-60, 21.5]], {h: -.14})],
+    out: [new Path([[60, 19.5], [-1.6, 19.5], [-4.1, 16.0], [-4.1, 12.5]], {h: -.14, rev: [2, 3]}), new Path([[-4.1, 12.5], [-4.1, 16], [-7.5, 21.5], [-60, 21.5]], {h: -.14})],
+  };
+  function makeTruck(out) {                           // red PSO truck: name board on both bed sides, flammable diamond under it (Gambar 4.3 p.30)
+    const g = new THREE.Group();
+    box(7.0, .3, 1.9, mat.dark, .75, .5, 0, g);
+    box(5.2, .12, 2.3, mat.frame, -.1, .8, 0, g);
+    for (const s of [-1, 1]) {
+      box(5.2, 1.08, .06, mat.red, -.1, .92, s * 1.12, g);
+      board(g, TEX.pso, 2.8, .7, V(-.1, 1.6, s * 1.13), s > 0 ? 0 : Math.PI);
+      board(g, TEX.flam, .3, .3, V(-.1, 1.08, s * 1.13), s > 0 ? 0 : Math.PI);
+    }
+    box(.06, .5, 2.3, mat.red, -2.73, .3, 0, g);         // the tailgate let down (twin_cym's stands up): tabung go over it at the dock
+    box(1.7, 1.9, 2.3, mat.red, 3.45, .55, 0, g);
+    box(1.72, .22, 2.32, mat.white, 3.45, 1.15, 0, g);
+    box(.06, .7, 2.0, mat.dark, 4.31, 1.6, 0, g);
+    const wg = new THREE.CylinderGeometry(.45, .45, .35, 16); wg.rotateX(Math.PI / 2);
+    for (const x of [-1.9, -.9, 3.5]) for (const z of [-1.0, 1.0]) { const w = new THREE.Mesh(wg, mat.dark); w.position.set(x, .45, z); w.castShadow = true; g.add(w); }
+    const load = new THREE.InstancedMesh(cylGeo, mat.cyl, 48); load.castShadow = true;
+    const parts = [load, new THREE.InstancedMesh(valveGeo, mat.brass, 48)];   // UJB has no sablon: no red neck rings on the finished load
+    for (let i = 0; i < 48; i++) load.setColorAt(i, out ? C_NEW : C_OLD);
+    g.add(...parts);
+    return {g, load, parts};
+  }
+  class Truck {
+    constructor(site, dir) {
+      Object.assign(this, makeTruck(dir === 'out'));
+      this.site = site; this.dir = dir; this.out = dir === 'out';
+      this.paths = TRUCK_PATHS[dir];
+      this.st = 'dock'; this.t = 0; this.timer = 0;
+      this.n = this.out ? 24 : 30;   // part way through at the first frame; the masuk truck arrives full, the keluar truck leaves full
+      this.off = 0;
+      site.group.add(this.g);
+    }
+    // the load as 8 rows of 3 across the bed (twin_cym's grid, front to back) in two tiers (48, Abel 2026-12-10). As on twin_cym it never
+    // slides: the masuk truck is emptied from the tailgate row forward, the keluar truck filled from the cab row back, so the front stays full
+    kolom(j) { return this.out ? 7 - Math.floor(j / 6) : Math.floor(j / 6); }
+    target() { return 0; }
+    diam() { return Math.abs(this.off - this.target()) < 1e-6; }
+    atas(j) { return (j % 6 < 3) !== this.out; }   // top tier: the masuk truck is emptied top first, the keluar truck filled bottom first
+    slot(j, out = V(0, 0, 0)) { return out.set(-2.35 + (this.kolom(j) + this.off) * .62, this.atas(j) ? TIER2 : .92, -.7 + (j % 3) * .7); }
+    dunia(j) { this.g.updateMatrixWorld(); return this.slot(j).applyMatrix4(this.g.matrixWorld); }   // a slot in world space
+    update(dt) {
+      const busy = this.site.trucks.some(o => o !== this && (o.st === 'arrive' || o.st === 'leave'));   // one truck on the apron at a time
+      if (this.st === 'arrive') { this.t += dt / 6; if (this.t >= 1) this.st = 'dock'; }
+      else if (this.st === 'leave') { this.t += dt / 6; if (this.t >= 1) { this.st = 'away'; this.timer = this.out ? R(.5, 1.5) : R(1, 3); } }
+      else if (this.st === 'away') { this.timer -= dt; if (this.timer <= 0 && !busy) { this.st = 'arrive'; this.t = 0; this.n = this.out ? 0 : 48; this.snap = true; this.off = this.target(); } }
+      else if (this.st === 'dock' && (this.out ? this.n >= 48 : this.n <= 0) && !busy && !this.site.muat && !this.site.isiMuat) { this.st = 'leave'; this.t = 0; }
+      const [pa, pl] = this.paths, k = Math.min(1, this.t);
+      const [P, d] = this.st === 'arrive' ? [pa, pa.len * (1 - (1 - k) ** 3)] : this.st === 'dock' ? [pa, pa.len] : [pl, pl.len * k ** 3];
+      P.at(d, this.g.position); const dir = P.dir(d), tgt = Math.atan2(-dir.z, dir.x) + (P.rev?.includes(P.seg(d)) ? Math.PI : 0);   // reversing into the dock
+      const da = Math.atan2(Math.sin(tgt - this.g.rotation.y), Math.cos(tgt - this.g.rotation.y));     // steer round the corners instead of snapping
+      this.g.rotation.y += this.st === 'dock' || this.snap ? da : da * Math.min(1, dt * 5); this.snap = false;
+      this.g.visible = this.st !== 'away';
+      const t = this.target(), v = BELT_V / .62 * dt;
+      this.off += Math.max(-v, Math.min(v, t - this.off));
+      const js = this.out ? [...Array(this.n).keys()] : Array.from({length: this.n}, (_, i) => 48 - this.n + i);
+      js.forEach((j, i) => { dummy.position.copy(this.slot(j)); dummy.rotation.set(0, j * 2.4, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); this.parts.forEach(p => p.setMatrixAt(i, dummy.matrix)); });
+      this.parts.forEach(p => { p.count = this.n; p.instanceMatrix.needsUpdate = true; });
+    }
+  }
 
   // ---------- a BPT ----------
   const dummy = new THREE.Object3D();
@@ -436,7 +586,7 @@ export function mount(host, opts = {}) {
     constructor(def) {
       Object.assign(this, def);
       this.group = new THREE.Group(); scene.add(this.group);
-      this.pick = []; this.stations = []; this.cradle = {};
+      this.pick = []; this.stations = []; this.cradle = {}; this.ram = {}; this.kabut = []; this.t = 0; this.kerja = [];
       this.pExp = R(.004, .009); this.pW = R(.008, .018);
       // today's sample numbers, from ONE set of figures: base cylinders passed, the PAS lanes, the uji tekan's rejects
       const b = this.base, sh = laneShares();
@@ -448,7 +598,277 @@ export function mount(host, opts = {}) {
       this.seedCount = ST.map((_, k) => k === K.las ? this.lanes.PLAT : k > K.las ? b - (k - K.las) * 4 : k === K.pas ? 0
         : pasN + (K.pas - k) * 3 + (k <= K.hydro ? this.hydroAfkir : 0));
       this.recentAfkir = [];
-      this.buildShell(); this.buildLine();
+      this.buildShell(); this.buildLine(); this.buildArus();
+      for (let i = 0; i < 14400; i++) this.step(.05);   // twelve minutes of running before the first frame, so every bed holds its queue
+    }
+    buildArus() {                                    // the nodes (beds, tables), the trucks, the carriers; one instanced mesh for every tabung, one for valves
+      const site = this;
+      this.cyl = []; this.seq = 0; this.urut = 0; this.kabinet = []; this.muat = null; this.intakeT = 0; this.kunci = new Map(); this.doneLive = 0;
+      this.node = {};
+      for (const d of ARUS) {
+        const a = B(...d.a), b = B(...d.b), dir = b.clone().sub(a).normalize();
+        this.node[d.n] = {...d, a, dir, len: a.distanceTo(b), stop: d.at ? Math.min(a.distanceTo(b), B(...d.at).sub(a).dot(dir)) : Infinity, antri: [],
+          terima() { const q = this.antri; return !q.length || q.length < 2 && q[q.length - 1].s >= GAP; },   // put down only GAP behind the last one, two at most: the fillers keep the bed busy
+          taruh(c) { this.antri.push(c); Object.assign(c, {s: 0, w: 0, ok: !this.tahan, di: this.n, st: 'ban', ban: this, dicatat: false}); c.pos.copy(this.a); if (this.n === 'masuk') site.log(c, K.bongkar); },
+          siap() { const c = this.antri[0]; return c && !this.mesin && this.antri.length > (this.keep || 0) && c.ok && c.s >= this.len - 1e-6 ? c : null; },   // keep: a queue stays on the bed   // the front one, waiting at the end
+          ambil() { this.antri.shift().ban = null; },
+        };
+      }
+      for (const [n, d] of Object.entries(MEJA)) this.node[n] = {n, ...d, slot: d.slot.map(([x, y, h], i) => ({i, p: B(x, y, h), c: null, rsv: null, t: 0, seq: 0})),
+        terima() { return this.slot.some(s => !s.c && !s.rsv); },
+        taruh(c) {
+          const s = c.rsv || this.slot.find(s => !s.c && !s.rsv); c.rsv = s.rsv = null; s.c = c; s.t = this.lama(c); s.seq = ++site.urut;
+          Object.assign(c, {di: this.n, st: 'meja', meja: s, balik: !!this.balik}); c.pos.copy(s.p); if (this.k) site.log(c, this.k);
+        },
+        siap() { let b = null, n = 0; for (const s of this.slot) if (s.c) { n++; if (s.t <= 0 && (!b || s.seq < b.seq)) b = s; } return b && n > (this.keep || 0) ? b.c : null; },   // first in, first out
+        ambil(c) { c.meja.c = null; c.meja = null; c.balik = false; },
+      };
+      this.trucks = [new Truck(this, 'in'), new Truck(this, 'out')];
+      const cap = CAP;
+      this.cylIM = new THREE.InstancedMesh(cylGeo, mat.cyl, cap); this.valveIM = new THREE.InstancedMesh(valveGeo, mat.brass, cap);
+      for (const im of [this.cylIM, this.valveIM]) { im.count = 0; im.frustumCulled = false; im.castShadow = true; this.group.add(im); }
+      this.cylIM.setColorAt(0, C_OLD);
+      // the beds' filler tabung (Abel 2026-12-10, round 7): not tracked through 1..14, they keep every bed moving (isiStep)
+      this.isiIM = new THREE.InstancedMesh(cylGeo, mat.cyl, 120); this.isiV = new THREE.InstancedMesh(valveGeo, mat.brass, 120); this.isiMuat = null;
+      for (const im of [this.isiIM, this.isiV]) { im.count = 0; im.frustumCulled = false; im.castShadow = true; this.group.add(im); }
+      this.isiIM.setColorAt(0, C_OLD);
+      // the carriers, each with his ways (Path, at the floor) and the lock cells of every way and every stand
+      this.porter = PORTERS.map((d, id) => {
+        const m = d.stops.length, legs = [], legSel = [], standSel = d.stops.map(s => cakup([s.xy]));
+        for (let i = 0; i < m; i++) {
+          const pts = [d.stops[i].xy, ...(d.jalan?.[i] || []), d.stops[(i + 1) % m].xy];
+          legs.push(new Path(pts, {h: 0})); legSel.push(cakup(pts));
+        }
+        const fig = person(this.group, 0, 0), p = {id, ...d, legs, legSel, standSel, i: 0, walk: null, d: 0, next: 0, yaw: d.stops[0].f, pos: B(...d.stops[0].xy, 0), load: null, tick: 0, fig};
+        fig.userData.porter = p; return p;
+      });
+      for (const p of this.porter) console.assert(this.ambilSel(p, p.standSel[0]), 'carrier stands apart');
+      for (const p of this.porter) for (const q of this.porter) if (p !== q) for (const s of p.standSel) for (const L of q.legSel) console.assert(![...s].some(x => L.has(x)), `stand of carrier ${p.id} clear of carrier ${q.id}'s ways`);
+      const r = this.rel, near = ([x, y]) => { let b = 0, bd = Infinity; for (let s = 0; s < r.total; s += .02) { const [q] = r.at(s), dd = Math.hypot(q.x - x, -q.z - y); if (dd < bd) { bd = dd; b = s; } } return b; };
+      r.sH = near(HANG); r.sT = near(LEPAS); r.kait = new Array(r.nH).fill(null);
+    }
+    log(c, k) { console.assert(!c.log.length || k > c.log[c.log.length - 1], 'stations in order'); c.log.push(k); }
+    baru() { const c = {id: ++this.seq, log: [], pos: V(0, 0, 0), w0: Math.round(R(W_LO, W_HI) / 2) * 2, cat: 0, katup: true, blasted: false, spin: 0}; c.spin = c.id * 2.4; this.cyl.push(c); return c; }
+    lanjut(c) { const f = LANJUT[c.di]; return typeof f === 'function' ? f(c) : f; }
+    ambilSel(p, set) {
+      for (const k of set) { const o = this.kunci.get(k); if (o !== undefined && o !== p) return false; }
+      for (const k of set) this.kunci.set(k, p); return true;
+    }
+    lepasSel(p, keep) { for (const [k, o] of this.kunci) if (o === p && !keep.has(k)) this.kunci.delete(k); }
+    stepArus(L, dt) {
+      if (ST[K[L.k]].down) return;                   // a stopped station (records: Workstation status) stops its bed
+      const q = L.antri;
+      for (let i = 0; i < q.length; i++) {
+        const c = q[i];
+        if (c.ok && c.s >= L.len) continue;                                                      // at the end: waits to be picked up
+        if (!c.ok && c.s >= L.stop) {                                                      // at the machine
+          if (!c.dicatat) { c.dicatat = true; this.log(c, K[L.k]); }
+          const p = (c.w += dt) / L.tahan;
+          if (L.v === 'lepas' && p >= .5) c.katup = false; if (L.v === 'pasang' && p >= .5) c.katup = true;
+          if (p >= 1) c.ok = true; continue;
+        }
+        c.s = Math.min(c.s + BELT_V * dt, i ? q[i - 1].s - GAP : L.len, c.ok ? L.len : L.stop);   // never closer than GAP to the one ahead
+      }
+      if (L.mesin && q.length > (L.keep || 0) && q[0].s >= L.len && this.kabinet.length < 2) {   // into the sandblast cabinet (two at a time): out on its tray BLAST_T s later
+        const c = q.shift(); c.ban = null; c.st = 'kabinet'; c.t = BLAST_T; c.blasted = true; this.log(c, K.blast); this.kabinet.push(c);
+      }
+    }
+    intake(dt) {                                     // the masuk truck's tabung onto the dock conveyor, one every TIAP s when it has room
+      const tin = this.trucks[0], m = this.node.masuk;
+      if ((this.intakeT -= dt) > 0 || tin.st !== 'dock' || tin.n <= 0 || !tin.diam() || !m.terima()) return;
+      const c = this.baru(); c.rp = tin.dunia(48 - tin.n); c.rf = c.hop = 0; c.key = 'truk'; c.lift = tin.atas(48 - tin.n) ? LIFT : 0;
+      tin.n--; m.taruh(c); this.intakeT = TIAP * R(.9, 1.1) * (this.t < 360 ? .25 : 1);   // four times as fast the first 6 min, to fill the queues
+    }
+    loadOut() {                                      // the keluar conveyor's front tabung up onto the keluar truck (counted when it lands)
+      const t = this.trucks[1], k = this.node.keluar;
+      if (this.muat) { if (!this.muat.tw) { const c = this.muat; this.muat = null; t.n++; this.doneLive++; this.cyl.splice(this.cyl.indexOf(c), 1); } return; }
+      const c = k.siap();
+      if (c && t.st === 'dock' && t.n < 48 && t.diam() && !this.isiMuat) { k.ambil(c); c.st = 'muat'; c.di = 'truk'; c.lift = t.atas(t.n) ? LIFT : 0; c.pos.copy(t.dunia(t.n)); this.muat = c; }
+    }
+    // every bed carries filler tabung end to end at BELT_V, one every ISI s (the dock beds at the trucks' TIAP): the masuk truck hands
+    // them down and the keluar truck takes them up like the tracked ones (one at a time), the rest fade in at the bed's start and out at
+    // its end. A filler keeps clear of the tracked tabung: it fades within 0.9 m of one and is dropped when it would reach one ahead,
+    // so the tracked one takes its place. A stopped station's bed stops its fillers too.
+    isiStep(dt) {
+      const tin = this.trucks[0], tout = this.trucks[1];
+      let n = 0, nv = 0; const terbang = [];
+      const put = (p, sc, c, valve) => { if (n >= 120) return; dummy.position.copy(p); dummy.rotation.set(0, n * 2.4, 0); dummy.scale.setScalar(Math.max(.001, sc)); dummy.updateMatrix();
+        this.isiIM.setMatrixAt(n, dummy.matrix); this.isiIM.setColorAt(n++, c); if (valve) this.isiV.setMatrixAt(nv++, dummy.matrix); };
+      const tween = (f, dt) => { const k = f.tw.t = Math.min(1, f.tw.t + dt / TWEEN), e = sm(k); return V(0, 0, 0).lerpVectors(f.tw.a, f.tw.b, e).setY(f.tw.a.y + (f.tw.b.y - f.tw.a.y) * e + Math.sin(PI * k) * f.tw.L); };
+      for (const L of ARUS) {
+        const nd = this.node[L.n], list = nd.isi || (nd.isi = []), jalan = !ST[K[L.k]].down, warna = ['pasang', 'leak2', 'keluar'].includes(L.n) ? C_NEW : C_OLD;
+        if (jalan) {
+          nd.isiT = (nd.isiT || 0) - dt;
+          if (nd.isiT <= 0 && !nd.antri.some(c => c.s < GAP)) {
+            if (L.n !== 'masuk') { list.push({s: 0}); nd.isiT = ISI; }
+            else if (tin.st === 'dock' && tin.n > 0 && tin.diam()) {     // the dock man hands one down from the tailgate rows
+              const j = 48 - tin.n; list.push({s: 0, tw: {a: tin.dunia(j), b: nd.a.clone(), t: 0, L: HOP + (tin.atas(j) ? LIFT : 0)}}); tin.n--; nd.isiT = TIAP;
+            }
+          }
+        }
+        for (let i = list.length - 1; i >= 0; i--) {
+          const f = list[i];
+          if (f.tw) { const p = tween(f, dt); if (f.tw.t >= 1) f.tw = null; terbang.push(p); continue; }
+          if (f.naik) { const p = tween(f.naik, dt); if (f.naik.tw.t >= 1) { list.splice(i, 1); this.isiMuat = null; tout.n++; } else terbang.push(p); continue; }
+          if (jalan) f.s += BELT_V * dt;
+          let d = Infinity; for (const c of nd.antri) { const dd = c.s - f.s; if (dd >= 0 && dd < GAP * .55) d = -1; d = d < 0 ? d : Math.min(d, Math.abs(dd)); }
+          if (d < 0 || f.s >= nd.len) {
+            if (L.n === 'keluar' && d > GAP && tout.st === 'dock' && tout.n < 48 && tout.diam() && !this.isiMuat && !this.muat) {   // up onto the keluar truck
+              const j = tout.n; f.naik = {tw: {a: nd.a.clone().addScaledVector(nd.dir, nd.len), b: tout.dunia(j), t: 0, L: HOP + (tout.atas(j) ? LIFT : 0)}}; this.isiMuat = f; continue;
+            }
+            list.splice(i, 1); continue;
+          }
+          const ujung = L.n === 'masuk' ? 1 : sm(f.s / .45), akhir = L.n === 'keluar' ? 1 : sm((nd.len - f.s) / .9), sc = ujung * akhir * (d === Infinity ? 1 : sm((d - .45) / .45));
+          const valve = !['blast', 'hydro'].includes(L.n) && !(L.n === 'valve' && f.s >= nd.stop) && !(L.n === 'pasang' && f.s < nd.stop);
+          put(nd.a.clone().addScaledVector(nd.dir, f.s), sc, warna, valve);
+        }
+      }
+      this.isiN = n; for (const p of terbang) put(p, 1, p.x > -1 ? C_OLD : C_NEW, true);   // then the hand-offs at the trucks (masuk dock x 1.9, keluar -4.1)
+      this.isiIM.count = n; this.isiV.count = nv; this.isiIM.instanceMatrix.needsUpdate = this.isiV.instanceMatrix.needsUpdate = true;
+      if (this.isiIM.instanceColor) this.isiIM.instanceColor.needsUpdate = true;
+    }
+    // nobody stands still (Abel 2026-12-10): the station men and the dock men work in place, turning to the bed and bending over it; a
+    // carrier waiting at his stand does the same (his body only: a tabung in his hands stays put)
+    kerjaStep(t) {
+      for (const k of this.kerja) { k.m.rotation.y = k.f + .45 * Math.sin(1.6 * t + k.ph); k.m.rotation.z = -.08 * Math.max(0, Math.sin(2.3 * t + k.ph)); }
+      for (const p of this.porter) if (!p.walk) { const ph = p.id * 1.3; p.fig.rotation.y = p.yaw + (p.load ? 0 : .4 * Math.sin(1.6 * t + ph)); p.fig.rotation.z = -(p.load ? .08 : .18) * Math.max(0, Math.sin(2.3 * t + ph)); }
+        else p.fig.rotation.z = 0;
+    }
+    kabinetStep(dt) {
+      for (const c of this.kabinet) c.t -= dt;
+      const c = this.kabinet[0], tray = this.node.keluarBlast;
+      if (c && c.t <= 0 && tray.terima()) { this.kabinet.shift(); c.rp = B(9.7, -.8, .55); c.hop = 0; c.tw = null; tray.taruh(c); }   // out of the cabinet's east door
+    }
+    // the paint line: every hook rides the O clockwise at the belt speed (the live twins' chains run at BELT_V). A carrier hangs a
+    // tabung on the first empty hook passing HANG (east leg), it goes south and west through the booth (grey turns green), north up
+    // the west end and east to LEPAS, where the cat carrier takes it off when his hands are free (else it goes round again)
+    relStep(dt) {
+      const r = this.rel, pitch = r.total / r.nH, off0 = r.off;
+      r.off = (r.off - BELT_V * dt + r.total) % r.total;
+      const lewat = (s0, s1, x) => s0 >= s1 ? x <= s0 && x > s1 : x <= s0 || x > s1;   // passed x going from s0 down to s1
+      const siapDi = n => this.porter.find(p => !p.walk && p.siap && p.stops[p.i].n === 'rel' && !!p.stops[p.i].ambil === (n === 'ambil')
+        && (n === 'ambil' ? !p.load : p.load && this.lanjut(p.load) === 'rel'));
+      for (let i = 0; i < r.nH; i++) {
+        const s0 = ((i + .5) * pitch + off0) % r.total, s1 = ((i + .5) * pitch + r.off) % r.total, [p] = r.at(s1), c = r.kait[i];
+        dummy.position.copy(p).setY(HANG_Y + .1); dummy.rotation.set(0, 0, 0); dummy.scale.set(.02, .2, .02); dummy.updateMatrix(); r.hooks.setMatrixAt(i, dummy.matrix);
+        if (i % 5 !== 4 && i % 2) { dummy.scale.setScalar(.001); dummy.updateMatrix(); r.hung.setMatrixAt(i, dummy.matrix); continue; }   // every other hook empty: a gap between tabung (Abel 2026-12-10)
+        if (i % 5 !== 4) {                                         // main's hung tabung: off over the pallets (x -8.8..-5.3 on the north leg), on past them
+          const x = p.x, y = -p.z, palet = y > -2.0 ? (x < -8.8 ? -8.8 - x : x > -5.3 ? x + 5.3 : 0) : 9;
+          dummy.position.setY(HANG_Y); dummy.rotation.set(PI, i * 1.7, 0); dummy.scale.setScalar(Math.max(.001, sm(palet / .5))); dummy.updateMatrix(); r.hung.setMatrixAt(i, dummy.matrix);
+          r.hung.setColorAt(i, tmpC.lerpColors(C_BARE, C_NEW, y > -2.0 ? +(x < -7) : x > 3.2 ? 0 : y < -4.4 ? sm((1.75 - x) / 2.55) : 1));
+          continue;
+        }
+        if (c) {
+          if (lewat(s0, s1, r.sT) && c.cat >= 1) { const q = siapDi('ambil'); if (q) { r.kait[i] = null; q.load = c; c.st = 'bawa'; c.kait = null; continue; } }
+          c.pos.copy(p).setY(HANG_Y);
+          const x = p.x, y = -p.z;
+          if (y < -4.4 && x < 1.75) c.cat = Math.max(c.cat, Math.min(1, (1.75 - x) / 2.55));   // sprayed going west through the booth
+        } else if (lewat(s0, s1, r.sH)) {
+          const q = siapDi('kait');
+          if (q) { const c = q.load; q.load = null; r.kait[i] = c; Object.assign(c, {st: 'kait', kait: i, di: 'rel'}); this.log(c, K.cat); c.pos.copy(p).setY(HANG_Y); }
+        }
+      }
+      r.hooks.instanceMatrix.needsUpdate = r.hung.instanceMatrix.needsUpdate = r.hung.instanceColor.needsUpdate = true;
+    }
+    // a carrier (twin_cym porterStep): turns at most PORTER.turn rad/s, walks only when facing his way, acts every PORTER.tick s at a stop
+    porterStep(p, dt) {
+      const st = p.stops[p.i];
+      let tgt = st.f;
+      if (p.walk) { const dir = p.walk.dir(p.d); tgt = Math.atan2(-dir.z, dir.x); }
+      const da = Math.atan2(Math.sin(tgt - p.yaw), Math.cos(tgt - p.yaw)), mx = PORTER.turn * dt;
+      p.yaw += Math.max(-mx, Math.min(mx, da)); p.yaw = Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw));
+      p.siap = !p.walk && Math.abs(da) < .05;
+      if (p.walk) {
+        if (Math.abs(da) < .35) { p.d = Math.min(p.walk.len, p.d + PORTER.v * dt); p.walk.at(p.d, p.pos); }
+        if (p.d >= p.walk.len) { p.walk = null; p.i = p.next; p.tick = 0; this.lepasSel(p, p.standSel[p.i]); }
+      } else if (p.siap && (p.tick -= dt) <= 0) { p.tick = PORTER.tick; this.porterAct(p); }
+      p.fig.position.copy(p.pos); p.fig.rotation.y = p.yaw;
+      if (p.load) p.load.pos.set(p.pos.x + TANGAN * Math.cos(p.yaw), TANGAN_Y, p.pos.z - TANGAN * Math.sin(p.yaw));
+    }
+    porterAct(p) {
+      const st = p.stops[p.i];
+      if (p.load) {
+        const c = p.load;
+        if (this.lanjut(c) !== st.n) return this.pergi(p);
+        if (st.n === 'rel') return;                                  // relStep hangs it on the next empty hook
+        const nd = this.node[st.n];
+        if (nd.slot || nd.terima()) { p.load = null; nd.taruh(c); }   // a table's place was booked when he picked it up
+        return;
+      }
+      if (st.n && st.n !== 'rel') {
+        const nd = this.node[st.n], c = nd.siap();
+        if (c && this.bisa(p, c, true)) { nd.ambil(c); if (st.n === 'valve') this.log(c, K.vtest); p.load = c; c.st = 'bawa'; return; }   // its valve goes to Test Valve
+        if (nd.slot?.some(s => s.c && s.t > 0 && s.t < 3 && this.bisa(p, s.c, false, true))) return;   // one nearly done here: wait for it
+      }
+      if (!st.n || p.stops.some((s, j) => j !== p.i && this.ada(p, s))) this.pergi(p);
+    }
+    ada(p, s) { if (!s.n) return false; if (s.ambil) return true; if (s.n === 'rel') return false; const c = this.node[s.n].siap(); return !!c && this.bisa(p, c, false); }
+    bisa(p, c, pesan, kira) {                        // he can take c: it goes to another of his stops, and a table there has a place for it
+      const nx = this.lanjut(c);
+      if (!p.stops.some(s => s.n === nx && !s.ambil)) return false;
+      const nd = this.node[nx];
+      if (kira || !nd?.slot) return true;
+      const s = nd.slot.find(s => !s.c && !s.rsv); if (!s) return false;
+      if (pesan) { s.rsv = c; c.rsv = s; } return true;
+    }
+    pergi(p) {
+      const j = (p.i + 1) % p.stops.length, leg = p.legs[p.i];
+      if (leg.len < 1e-6) { p.i = j; p.tick = 0; return; }           // same place: he only turns
+      if (this.ambilSel(p, p.legSel[p.i])) { p.walk = leg; p.d = 0; p.next = j; }
+    }
+    step(dt) {                                       // one frame: dt in seconds (the loop caps it, so a tab coming back never jumps)
+      const t = this.t += dt;
+      for (const tr of this.trucks) tr.update(dt);
+      this.intake(dt);
+      for (const L of ARUS) this.stepArus(this.node[L.n], dt);
+      for (const nd of Object.values(this.node)) if (nd.slot && !ST[nd.k || K.blast].down) for (const s of nd.slot) if (s.c) s.t -= dt;
+      this.kabinetStep(dt);
+      this.relStep(dt);
+      for (const p of this.porter) this.porterStep(p, dt);
+      this.loadOut();
+      this.isiStep(dt);
+      this.kerjaStep(t);
+      // where each tabung is (pos), then drawn through the live twins' hand-off tween: a new place (key) or a jump over 0.2 m starts it,
+      // 0.4 s smoothstep with a 0.3 m lift; a carried or hooked one follows its hand or hook exactly
+      const fase = {};
+      for (const L of ARUS) { const nd = this.node[L.n]; for (const c of nd.antri) {
+        const tunggu = !c.ok && c.s >= nd.stop, p = tunggu ? c.w / nd.tahan : 0;
+        if (tunggu) fase[L.n] = p;
+        c.pos.copy(nd.a).addScaledVector(nd.dir, Math.min(c.s, nd.len));
+        if (nd.fx === 'celup') c.pos.y -= DIP_D * naik(p);
+      } }
+      for (const L of ARUS) {
+        if (L.fx === 'celup') this.cradle[K[L.k]].position.y = -DIP_D * naik(fase[L.n] || 0);
+        if (L.fx === 'tekan') this.ram[L.k].position.y = RAM * (1 - naik(fase[L.n] || 0));   // rests RAM up, comes down onto the valve
+      }
+      let n = 0, nv = 0;
+      for (const c of this.cyl) {
+        if (c.st === 'kabinet') { c.vis = false; continue; }
+        const key = c.st === 'ban' ? 'ban:' + c.di : c.st === 'meja' ? 'meja:' + c.di + c.meja.i : c.st === 'bawa' ? 'bawa' : c.st;
+        const ikut = c.st === 'bawa' || c.st === 'kait', f = c.st === 'kait' || c.balik ? PI : 0;
+        if (!c.rp) { c.rp = c.pos.clone(); c.rf = f; c.hop = 0; c.key = key; }
+        if (key !== c.key || !ikut && !c.tw && c.rp.distanceTo(c.pos) > .2) { c.tw = {p: c.rp.clone().setY(c.rp.y - c.hop), f: c.rf, t: 0, h: c.hop, L: HOP + (c.lift || 0)}; c.lift = 0; }   // a truck's top tier: lifted clear of the tier under it
+        c.key = key;
+        if (c.tw) {
+          const k = c.tw.t = Math.min(1, c.tw.t + dt / TWEEN), e = sm(k);
+          c.hop = Math.max(Math.sin(PI * k) * c.tw.L, c.tw.h * (1 - e));
+          c.rp.lerpVectors(c.tw.p, c.pos, e); c.rp.y += c.hop; c.rf = c.tw.f + (f - c.tw.f) * e;
+          if (k >= 1) { c.tw = null; c.hop = 0; }
+        } else { c.rp.copy(c.pos); c.rf = f; }
+        if (n >= CAP) break;
+        dummy.position.copy(c.rp); dummy.rotation.set(c.rf, c.spin, 0); dummy.scale.setScalar(1); dummy.updateMatrix();   // a fixed turn per tabung, as the live twins
+        c.vis = true;
+        this.cylIM.setMatrixAt(n, dummy.matrix); this.cylIM.setColorAt(n++, c.blasted ? tmpC.lerpColors(C_BARE, C_NEW, c.cat) : C_OLD);
+        if (c.katup) this.valveIM.setMatrixAt(nv++, dummy.matrix);
+      }
+      this.cylIM.count = n; this.valveIM.count = nv;
+      this.cylIM.instanceMatrix.needsUpdate = this.valveIM.instanceMatrix.needsUpdate = true;
+      if (this.cylIM.instanceColor) this.cylIM.instanceColor.needsUpdate = true;
+      // small loop motions at the machines
+      this.fan.rotation.x += dt * 5;
+      this.putar.rotation.y = t * Math.PI / 2;                                     // the OCR turntable: one turn in 4 s
+      { const p = t % 2.4 / 2.4; this.punch.position.y = this.punch.userData.y - (p < .15 ? Math.sin(p / .15 * Math.PI) * .1 : 0); }   // a stamp every 2,4 s
+      this.kabut.forEach((k, i) => k.scale.setScalar(.85 + .15 * Math.sin(t * 9 + i * 2)));
     }
     buildShell() {
       const g = this.group, P0 = (x, y) => B(x, y, 0);
@@ -503,11 +923,11 @@ export function mount(host, opts = {}) {
         const f = new THREE.Group(), p = P0(14.5, -6.8); f.position.set(p.x, 2.4, p.z);
         f.add(new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, .18, 24).rotateZ(Math.PI / 2), mat.dark));
         for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.04, .8, .14), mat.steel); b.rotation.x = i * Math.PI / 3; b.position.x = -.1; f.add(b); }
-        g.add(f);
+        g.add(f); this.fan = f;
       }
       for (let t = 0; t < 70; t++) {
         const x = R(-48, 48), z = R(-40, 40);
-        if (x > -20 && x < 20 && z > -14 && z < 12) continue;                   // the workshop and its surroundings
+        if (x > -20 && x < 20 && z > -14 && z < 12 || z > -26 && z < -7) continue;   // the workshop and its surroundings, the trucks' road
         trees.push([x, z, R(.7, 1.25)]);
       }
     }
@@ -532,7 +952,7 @@ export function mount(host, opts = {}) {
       for (const P of Object.values(PATHS)) for (let i = 1; i < P.p.length; i++) piece(P.p[i - 1], P.p[i]);
       // the hanger loop (LOOP): rail segments, then posts every 3.4 m and hooks every 0.6 m by distance along the whole O.
       // No post inside the booth, over the pallets or on the sandblast inlet; no tabung over the pallets (they come off there).
-      const hangs = [], n = LOOP.length, seg = [];
+      const n = LOOP.length, seg = [];
       const diBooth = (x, y) => x > -.9 && x < 1.85 && y > -6 && y < -3.2;
       const diPalet = (x, y) => x > -7.7 && x < -5.3 && y > -2.0 && y < 2.1;   // over or beside the pallets: where they come off
       const diInlet = (x, y) => x > 3.4 && y > -1.6 && y < -.6;
@@ -549,19 +969,19 @@ export function mount(host, opts = {}) {
         put('ohpost', r.clone().setY(RAIL_Y / 2 + .05), q.yaw, .08, RAIL_Y + .1, .08);
         put('ohpost', p.clone().addScaledVector(out, .22).setY(RAIL_Y + .07), q.yaw, .5, .05, .05);
       }
-      for (let s = .3, i = 0; s < total; s += .6, i++) {
-        const [p] = at(s), x = p.x, y = -p.z;
-        put('ohrail', p.clone().setY(HANG_Y + .1), 0, .02, .2, .02);
-        if (i % 5 === 4 || diPalet(x, y)) continue;                               // the odd empty hook; none over the pallets
-        hangs.push([p, x < .5 && !(y > -2.0 && x > -7.7) ? C_BARE : C_NEW]);       // grey from the pallets round the west end into the booth, green after it
-      }
+      // the hooks move (relStep) clockwise; the line's own tabung on every fifth hook are drawn with the rest (Site.step), upside down
+      // by the foot ring, valves off (Open Valve)
+      // hooks GAP apart (0.9 m, twin_cym's chain spacing; main's 0.6 was denser than any live twin); every fifth carries the line's own
+      // tabung (relStep), the others are full (hung) and ride round, grey before the booth, green after it, off along the pallets by
+      // Close Valve and on again past them
+      const nH = Math.round(total / GAP / 5) * 5, hooks = new THREE.InstancedMesh(...PARTS.ohrail, nH), hung = new THREE.InstancedMesh(cylGeo, mat.cyl, nH);
+      for (let i = 0; i < nH; i++) hung.setColorAt(i, C_BARE);
+      hooks.frustumCulled = hung.frustumCulled = false; hung.castShadow = true; g.add(hooks, hung);
+      this.rel = {at, total, nH, hooks, hung, off: 0};
       for (const [key, list] of Object.entries(bag)) {
         const im = new THREE.InstancedMesh(PARTS[key][0], PARTS[key][1], list.length);
         list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = key !== 'roller'; im.receiveShadow = true; g.add(im);
       }
-      const hung = new THREE.InstancedMesh(cylGeo, mat.cyl, hangs.length);      // hung upside down by the foot ring, valves off (Open Valve)
-      hangs.forEach(([p, c], i) => { dummy.position.copy(p).setY(HANG_Y); dummy.rotation.set(Math.PI, i * 1.7, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); hung.setMatrixAt(i, dummy.matrix); hung.setColorAt(i, c); });
-      hung.castShadow = true; g.add(hung);
       ST.forEach((s, k) => this.stations.push(s.gone ? null : this.buildStation(k)));
     }
     buildStation(k) {
@@ -572,7 +992,7 @@ export function mount(host, opts = {}) {
       const P = (x, y, w, h, d, m, yb = 0) => { const p = local(x, y); return box(swap ? d : w, h, swap ? w : d, m, p.x, yb, p.z, g); };   // box at plan (x, y): w along plan x, d along plan y
       const rect = (x0, y0, x1, y1, h, m, yb = 0) => P((x0 + x1) / 2, (y0 + y1) / 2, Math.abs(x1 - x0), h, Math.abs(y1 - y0), m, yb);
       const PC = (x, y, r, h, m, yb = 0) => { const p = local(x, y); return cyl(r, h, m, p.x, yb, p.z, g); };
-      const man = (x, y, face) => { const p = local(x, y), m = person(g, p.x, p.z); if (face !== undefined) m.rotation.y = face - g.rotation.y; return m; };   // face: plan heading (0 east, π/2 north)
+      const man = (x, y, face) => { const p = local(x, y), m = person(g, p.x, p.z); if (face !== undefined) m.rotation.y = face - g.rotation.y; this.kerja.push({m, f: m.rotation.y, ph: this.kerja.length * 1.7}); return m; };   // face: plan heading (0 east, π/2 north)
       const tbg = (x, y, h, m, {flip = false, valve = true} = {}) => {   // one tabung at plan (x, y), base at h (upside down: its foot at h + .81)
         const p = local(x, y), o = new THREE.Group(); o.position.set(p.x, h, p.z); o.rotation.x = flip ? Math.PI : 0;
         const c = new THREE.Mesh(cylGeo, m); c.castShadow = true; o.add(c);
@@ -627,10 +1047,11 @@ export function mount(host, opts = {}) {
         for (const [x, z] of [[-.28, -.55], [.27, .58], [-.25, .6]]) { const c = new THREE.Mesh(cylGeo, mat.cylOld), v = new THREE.Mesh(valveGeo, mat.brass); c.position.set(x, -.38, z); v.position.copy(c.position); g.add(c, v); }
         return 2.35;
       };
-      const press = (o = g) => {                     // pneumatic valve machine over its roller conveyor (local z along the line): green frame, ram, head
+      const press = (o, key) => {                    // pneumatic valve machine over its roller conveyor (local z along the line): green frame, ram, head
         for (const x of [-.44, .44]) box(.1, 2.25, .12, mat.rack, x, 0, 0, o);
         box(.98, .16, .22, mat.rack, 0, 2.1, 0, o);
-        cyl(.11, .55, mat.steel, 0, 1.55, 0, o); cyl(.03, .2, mat.steel, 0, 1.38, 0, o); box(.16, .05, .16, mat.dark, 0, 1.36, 0, o);
+        const ram = this.ram[key] = new THREE.Group(); o.add(ram);                   // the rod and head come down on each tabung's valve (step)
+        cyl(.11, .55, mat.steel, 0, 1.55, 0, o); cyl(.03, .2, mat.steel, 0, 1.38, 0, ram); box(.16, .05, .16, mat.dark, 0, 1.36, 0, ram);
         box(.3, .5, .2, mat.white, .66, .95, 0, o); box(.22, .1, .02, mat.screen, .66, 1.3, -.11, o);   // control box
         return 2.5;
       };
@@ -641,17 +1062,10 @@ export function mount(host, opts = {}) {
         for (let i = 0; i < 24; i++) { m4.makeTranslation(p.x - .675 + (i % 4) * .45, .12 + Math.floor(i / 12) * .8, p.z - .45 + Math.floor(i / 4) % 3 * .45); ims.forEach(im => im.setMatrixAt(i, m4)); }
         ims[0].castShadow = true; g.add(...ims);
       };
-      const troli = (x, y, f, m) => {                // an operator pushing a hand troli with one tabung (§5.23)
-        man(x, y, f); const c = Math.cos(f), sn = Math.sin(f);
-        P(x + c * .55, y + sn * .55, .45, .04, .45, mat.steel); P(x + c * .75, y + sn * .75, .04, 1.15, .04, mat.dark);
-        if (m) tbg(x + c * .55, y + sn * .55, .04, m);
-      };
       let top = 2.3;
       switch (s.key) {
         case 'bongkar': {                            // the north wall's two dock conveyors: tabung come in on the east one, leave on the west one
-          for (const y of [8.9, 8.1, 7.0, 6.5]) tbg(1.9, y, BELT, mat.cylOld);
-          for (const y of [6.7, 7.3, 8.6]) tbg(-4.1, y, BELT, mat.cylNew);
-          troli(1.0, 6.2, -Math.PI / 2, mat.cylOld); troli(-3.3, 5.4, Math.PI / 2, mat.cylNew);
+          man(1.0, 8.85, 0); man(-3.2, 8.85, Math.PI);                                    // on the yard at the tailgates: they hand tabung off and onto the trucks
           top = 2.2; break;
         }
         case 'seleksi': {                            // green X-braced rack with a shelf, a tabung on top, a scale; the Tabung Kusam pallets beside it (Tabel 4.2 #2)
@@ -670,7 +1084,6 @@ export function mount(host, opts = {}) {
           for (const y of [6.05, 7.35]) P(5.25, y, 1.9, .08, .08, mat.rack, 2.22);
           for (const y of [6.35, 7.05]) for (let i = 0; i < 4; i++) {
             const x = 4.6 + i * .45;
-            tbg(x, y, .81 + .81, mat.cylOld, {flip: true});
             PC(x, y, .05, .45, mat.steel, 1.65); P(x, y, .14, .05, .14, mat.dark, 1.62);   // pneumatic head on the tabung's foot
             gauge(x, y - .2, 2.0);
             PC(x + .12, y, .03, .35, mat.steel, 2.1);                                     // vent tube up to the header
@@ -686,16 +1099,11 @@ export function mount(host, opts = {}) {
         case 'leak': top = bak(4); break;
         case 'leak2': top = bak(4); break;
         case 'valve': {
-          top = press(); tbg(sx, sy, BELT, mat.cylOld);
-          for (const y of [3.0, 2.0, 1.0]) tbg(7.75, y, BELT, mat.cylOld, {valve: false});
-          break;
+          top = press(g, 'valve'); break;
         }
         case 'pasang': {                             // Close Valve: the machine at the north end of its long conveyor, painted tabung waiting along it
-          const o = di(-8.7, 6.6); press(o);
+          const o = di(-8.7, 6.6); press(o, 'pasang');
           P(-7.45, 7.0, 1.2, 1.3, .8, mat.white); P(-7.45, 6.58, .5, .25, .02, mat.screen, 1.0);   // the machine's cabinet, torque readout 11 Nm
-          tbg(-8.7, 6.6, BELT, mat.cylNew);
-          for (const y of [5.6, 4.6, 3.6, 2.6, 1.6]) tbg(-8.7, y, BELT, mat.cylNew, {valve: false});
-          man(-7.9, 5.6, Math.PI);
           stack(-6.5, 1.2, mat.cylNew, false); stack(-6.5, -.5, mat.cylNew, false);        // Tabung Hasil Pengecatan, waiting for it
           top = 2.5; break;
         }
@@ -715,14 +1123,13 @@ export function mount(host, opts = {}) {
             P(14.5, y + .1, .03, .85, .03, mat.dark); P(14.3, y + .1, .45, .03, .03, mat.dark);   // hose down the wall and to the test point
             P(14.05, y, .45, .5, .45, mat.steel); tbg(14.05, y, .5, mat.cylOld, {valve: false});
           }
-          for (const y of [5.6, 4.7, -.9, -1.8]) tbg(13.55, y, BELT, mat.cylOld, {valve: false});
           man(13.0, 1.7, 0);
           camPost(13.1, 4.0, .7, -.7);                                                    // CAM 1
           area(13.2, -2.6, 14.7, 7.5);
           top = 2.6; break;
         }
         case 'blast': {                              // sandblasting (§5.2): the cabinet, inlet conveyor from the west, bucket elevator, dust collector south (§7.10)
-          rect(6.4, -1.9, 9.7, -.1, 2.4, mat.dkgreen); P(6.38, -1.1, .04, .9, .7, mat.dark, .3);
+          rect(6.4, -1.9, 9.7, -.1, 2.4, mat.dkgreen); P(6.38, -1.1, .04, .9, .7, mat.dark, .3); P(9.71, -.8, .02, .9, .7, mat.dark, .3); P(9.95, -.8, .45, .55, .5, mat.steel);   // the east door and the out tray a carrier takes them from
           P(9.3, .25, .6, 4.4, .6, mat.dkgreen); P(9.3, .25, .9, .5, .9, mat.dkgreen, 4.4);   // elevator and its head
           const dust = M('#7f8784', {metalness: .4});
           P(8.0, -3.1, 1.3, 2.4, 1.3, dust, 1.5);                                         // dust collector
@@ -730,26 +1137,23 @@ export function mount(host, opts = {}) {
           for (const dx of [-.58, .58]) for (const dy of [-.58, .58]) P(8.0 + dx, -3.1 + dy, .08, 1.5, .08, mat.dark);
           P(8.0, -2.15, .3, .3, .7, mat.steel, 2.6);                                      // duct from the cabinet
           P(6.1, -.35, .5, 1.4, .25, mat.white); P(6.1, -.21, .4, .3, .02, mat.screen, .95);   // control panel
-          for (const x of [4.4, 5.3]) tbg(x, -1.1, BELT, mat.cylOld, {valve: false});
           man(5.0, -.4, -Math.PI / 2);
           top = 2.7; break;
         }
         case 'pas': {                                // PERTA PAS: table scale on a green table inside a red frame, CAM 2 (§5.14)
           P(sx, sy, 1.0, .75, .7, mat.rack); P(sx, sy, .5, .06, .5, mat.white, .75); P(sx + .35, sy - .22, .2, .14, .05, mat.screen, .78);
-          tbg(sx - .05, sy, .81, mat.cylBare, {valve: false});
           for (const x of [sx - .65, sx + .65]) for (const y of [sy - .5, sy + .5]) P(x, y, .08, 2.1, .08, mat.red);
           for (const y of [sy - .5, sy + .5]) P(sx, y, 1.38, .08, .08, mat.red, 2.02);
           for (const x of [sx - .65, sx + .65]) P(x, sy, .08, .08, 1.08, mat.red, 2.02);
           P(sx, sy + .42, .3, .18, .18, mat.dark, 1.84);
           { const led = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), mat.camLed), p = local(sx + .12, sy + .32); led.position.set(p.x, 1.93, p.z); g.add(led); }
-          man(sx + 1.0, sy, Math.PI);
           // the OCR chamber south of the scale (Samuel 2026-12-03), open to the south so the overview sees in: LED bars inside, the
           // tabung on a turntable turned one full turn in front of the camera on the north wall, which unrolls it and reads NRP
           // and production date
           rect(10.4, -2.95, 10.5, -1.65, 2.0, mat.chamber); rect(11.5, -2.95, 11.6, -1.65, 2.0, mat.chamber);
           rect(10.4, -1.75, 11.6, -1.65, 2.0, mat.chamber); rect(10.4, -2.95, 11.6, -1.65, .08, mat.chamber, 2.0);
           P(11.0, -2.3, .5, .6, .5, mat.dark); PC(11.0, -2.3, .34, .06, mat.steel, .6);           // turntable on its motor base
-          tbg(11.0, -2.3, .66, mat.cylBare, {valve: false});
+          this.putar = tbg(11.0, -2.3, .66, mat.cylBare, {valve: false});                // turned by step
           for (const x of [10.53, 11.47]) for (const y of [-2.7, -1.95]) P(x, y, .02, 1.3, .05, mat.lampu, .45);   // LED bars
           P(11.0, -1.78, .16, .16, .12, mat.dark, 1.0); P(11.0, -1.88, .09, .09, .08, mat.steel, 1.035);   // camera and lens
           P(11.63, -2.3, .02, .26, .4, mat.screen, 1.25);                                  // the read on a screen outside
@@ -757,25 +1161,26 @@ export function mount(host, opts = {}) {
           top = 2.6; break;
         }
         case 'las': {                                // a weld bench inside (the Ruang Las is outside the workshop): the BALANCER box, welder and gas bottle (§7.14)
-          P(sx, sy, 1.2, .76, .7, mat.steel); tbg(sx - .2, sy, .76, mat.cylBare, {valve: false});
+          P(sx, sy, 1.2, .76, .7, mat.steel);
           P(sx + .85, sy - .15, .35, .55, .45, mat.blue2); PC(sx + .9, sy + .3, .1, 1.25, mat.drum);   // welder, gas bottle
           P(sx + .5, sy - .1, .4, .02, .03, mat.dark, .02);
           P(sx + 1.6, sy, 1.0, 1.0, .7, mat.red); board(g, TEX.balancer, .8, .22, local(sx + 1.6, sy + .37).setY(.75), Math.PI);
-          man(sx, sy + .65, -Math.PI / 2); man(sx + 1.6, sy + .65, -Math.PI / 2);
+          man(sx, sy - .65, Math.PI / 2); man(sx + 1.6, sy - .65, Math.PI / 2);        // south of the bench: the carriers come from the north
           top = 1.8; break;
         }
         case 'stamp': {                              // the stamping bench: a tabung on its stand, the punch on a column (§7.15)
           rect(10.4, 2.9, 12.9, 3.9, .78, mat.rack);
-          tbg(11.0, 3.4, .78, mat.cylBare, {valve: false}); tbg(12.3, 3.4, .78, mat.cylBare, {valve: false});
-          P(11.6, 3.7, .12, .9, .12, mat.dark, .78); P(11.6, 3.55, .1, .1, .35, mat.dark, 1.6); PC(11.6, 3.4, .04, .3, mat.steel, 1.3);   // punch
+          P(11.6, 3.7, .12, .9, .12, mat.dark, .78); P(11.6, 3.55, .1, .1, .35, mat.dark, 1.6); this.punch = PC(11.6, 3.4, .04, .3, mat.steel, 1.3); this.punch.userData.y = this.punch.position.y;   // punch (step strikes it)
           board(g, TEX.stamp, .8, .22, local(11.6, 3.92).setY(1.25), 0, mat.white);
-          man(11.6, 2.4, Math.PI / 2);
+          man(11.25, 2.4, Math.PI / 2);                                                  // west of the carrier's stand
           area(10.3, 2.7, 13.0, 4.1);
           top = 1.9; break;
         }
         case 'cat': {                                // the paint booth, open to the north, water curtain at the back, exhaust duct out through the south wall (§5.3)
           // walls and roof see-through panels on a booth frame, so the painting shows from the south (the overview looks from there)
-          rect(-.8, -5.9, -.7, -3.3, 2.5, mat.kaca); rect(1.65, -5.9, 1.75, -3.3, 2.5, mat.kaca);
+          for (const [x0, x1] of [[-.8, -.7], [1.65, 1.75]]) {                        // side walls with the hanger rail's slot (y -4.6), the tabung pass through it
+            rect(x0, -5.9, x1, -4.95, 2.5, mat.kaca); rect(x0, -4.25, x1, -3.3, 2.5, mat.kaca); rect(x0, -4.95, x1, -4.25, 1.3, mat.kaca);
+          }
           rect(-.8, -5.9, 1.75, -5.8, 2.5, mat.kaca); rect(-.7, -5.78, 1.65, -5.74, 2.1, mat.water, .25);
           rect(-.8, -5.9, 1.75, -3.3, .08, mat.kaca, 2.5);
           for (const x of [-.75, 1.7]) for (const y of [-5.85, -3.35]) P(x, y, .1, 2.58, .1, mat.booth);   // frame posts
@@ -787,7 +1192,7 @@ export function mount(host, opts = {}) {
           // two painters inside, north of the hanger rail (LOOP's south leg at y -4.6), spraying toward the water curtain
           for (const x of [.1, 1.1]) {
             man(x, -3.75, -Math.PI / 2); P(x, -4.05, .05, .08, .3, mat.dark, 1.75);       // spray gun at the hung tabung
-            const k = new THREE.Mesh(new THREE.ConeGeometry(.2, .4, 14).rotateX(-Math.PI / 2), mat.kabut), p = local(x, -4.35); k.position.set(p.x, 1.8, p.z); g.add(k);   // its mist
+            const k = new THREE.Mesh(new THREE.ConeGeometry(.2, .4, 14).rotateX(-Math.PI / 2), mat.kabut), p = local(x, -4.35); k.position.set(p.x, 1.8, p.z); g.add(k); this.kabut.push(k);   // its mist (pulses in step)
           }
           PC(-.3, -2.8, .16, .35, mat.blue2); PC(-.3, -2.8, .17, .03, mat.white, .35);    // paint pot
           PC(1.5, -3.0, .05, .9, mat.dark); P(1.5, -3.0, .4, .25, .25, mat.blue2, .1);    // compressor hose reel
@@ -806,6 +1211,7 @@ export function mount(host, opts = {}) {
   }
 
   bpt = new Site(PLANT);
+  if (typeof data === 'undefined') globalThis.ujb = {bpt, GAP, BELT_V, BELT, DIP_D, HOP, HANG_Y, K, STPOS, PORTER, PORTERS, HANG, LEPAS, TANGAN, TANGAN_Y, ARUS, MEJA, PATHS, W, OPERATORS, camera, controls};   // standalone only: the motion tests read the sim
   { // all trees in two instanced meshes
     const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), mat.tree, trees.length);
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.12, .16, 1.2, 6), mat.trunk, trees.length);
@@ -904,7 +1310,7 @@ export function mount(host, opts = {}) {
       ['Functional Test', num(D.functional_test), `uji tekan · ${num(D.afkir_pengembangan)} afkir`], ['Lolos', pct(D.pass_rate) + '%', 'rentang 4,950–5,050 kg'],
       ['Afkir', num(D.afkir), `${num(D.afkir_bocor)} bocor · ${num(D.afkir_pengembangan)} uji tekan · ${num(D.afkir_tebal)} tebal · ${num(D.afkir_berat)} berat`],
       ['Operator', num(D.operators), 'Shift A · tanpa identitas']];
-    return [['Tabung hari ini', num(s.done + s.afkir), 'data contoh · tampilan statis'], ['Lolos', pct(s.passRate) + '%', 'rentang 4,950–5,050 kg'],
+    return [['Tabung hari ini', num(s.done + s.afkir), 'data contoh'], ['Lolos', pct(s.passRate) + '%', 'rentang 4,950–5,050 kg'],
       ['Afkir', num(s.afkir), `${num(s.hydroAfkir)} uji tekan · ${num(s.lanes.AFKIR)} berat`], ['Operator', OPERATORS, 'Shift A · tanpa identitas']];
   }
   function sitePanel(s) {
@@ -1013,6 +1419,7 @@ export function mount(host, opts = {}) {
   const loop = () => {
     try {
       const dt = Math.min(clk.getDelta(), .05);
+      bpt.step(dt);
       if (fly) {
         fly.t += dt; const k = ease(Math.min(1, fly.t / fly.dur));
         camera.position.lerpVectors(fly.p0, fly.p1, k); controls.target.lerpVectors(fly.t0, fly.t1, k);

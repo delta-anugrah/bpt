@@ -6,7 +6,7 @@
 //   Pertamina MOR (mor3): only MOR 3 (its sample BPTs, every registered BPT with a location since 2026-12-09, Ciayu and BPT Petras Ujung Berung among them; no copy
 //     of Ujung Berung's registered name, PT PATRA TRADING UJUNG BERUNG, beside it), no stock,
 //     other MORs' twins refused;
-//     the search into a copy, into Ciayu's own 22-station twin and into Ujung Berung's own static 14-station twin.
+//     the search into a copy, into Ciayu's own 22-station twin and into Ujung Berung's own 14-station twin.
 //   Pemilik MBD: straight into its own BPT, no Peta button, one BPT from bpt.api.peta, Sumedang's twin refused.
 //   Operator SMD: straight into Sumedang, its own 18-station twin.
 //   Pemilik SMD and Pertamina against the paths the tenant leak hunt found (2026-10-20, bpt/peran.py `saring`): Frappe's
@@ -182,7 +182,7 @@ try {
   const sc = await apiJson(page, 'bpt.api.twin_snapshot', {plant_floor: CMG});
   check(r4 > 0 && sc.message?.per_station?.[16] === r4, `mor3: Ciayu's furnace counts the day's R4 (${r4}): ` + JSON.stringify(sc.message?.per_station));
   await page.screenshot({path: OUT + 'peta_desk_cym.jpg', type: 'jpeg', quality: 85});
-  // Ujung Berung's own static twin (tools/bpt_live_ujb.html, from its official site plan, Jesse 2026-11-17): its 14 stations
+  // Ujung Berung's own twin (tools/bpt_live_ujb.html, from its official site plan, Jesse 2026-11-17): its 14 stations
   // pinned by its records' names
   await page.evaluate(() => bpt.live.twin.perintah({aksi: 'mor', mor: 3}));
   await level(page, `bpt:${UJB}`);

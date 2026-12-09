@@ -573,8 +573,9 @@ so use `python3.14`).
 18 stations 2026-10-29: he finds it cleaner, and the Panduan is a guide), `twin14.js`, generated from
 `tools/bpt_live_14.html` (file names kept). **PT CIAYUMAJAKUNING GAS (CMG) has its own twin too** (Jesse 2026-11-03),
 built from his hand drawing of BPT Ciayu: `twin_cym.js` (file names kept from its first code, CYM), generated from
-`tools/bpt_live_cym.html` by `tools/port_twin_cym.py`. BPT Petras Ujung Berung (UJB) has a static one, its workshop from
-the official site plan, `twin_ujb.js` from `tools/bpt_live_ujb.html` by `tools/port_twin_ujb.py` (Jesse 2026-11-17). With 2 or more BPTs the page opens on a map of Indonesia, then a MOR, then a BPT.
+`tools/bpt_live_cym.html` by `tools/port_twin_cym.py`. BPT Petras Ujung Berung (UJB) has its own, its workshop from
+the official site plan, `twin_ujb.js` from `tools/bpt_live_ujb.html` by `tools/port_twin_ujb.py` (Jesse 2026-11-17); its tabung
+go from one truck through stations 1..14 in order to the other, carried by hand where no conveyor joins two (Abel 2026-12-09, `twin.md`). With 2 or more BPTs the page opens on a map of Indonesia, then a MOR, then a BPT.
 Mount API, the map, the Desk layout, caching and the conveyor, operator and display rules: `.claude/rules/twin.md`.
 
 Jesse's layout rules:
@@ -586,7 +587,7 @@ Jesse's layout rules:
   replace their map copies; the others are invented. MOR 3 also has PT CIAYUMAJAKUNING GAS (CMG, Kab. Cirebon,
   registered too; Abel 2026-11-12, SenSen presents to it) on Jesse's 22-station layout and twin from his drawing of BPT
   Ciayu (2026-11-03, the CYM site before the 2026-11-17 merge), and BPT Petras Ujung Berung (UJB, Jesse
-  2026-11-17, registered as PT PATRA TRADING UJUNG BERUNG, `terdaftar`) on its own 14-station layout and static twin from
+  2026-11-17, registered as PT PATRA TRADING UJUNG BERUNG, `terdaftar`) on its own 14-station layout and twin from
   the official "Peta Luasan Area Retester": 34 BPTs. `_check_seed` asserts 4 per MOR,
   MOR 3 six. Then every other registered BPT with a location (Abel 2026-12-09, `setup._situs_terdaftar`, generated from
   `terdaftar.json`): 87 small sample BPTs under their registered names (`bagian` 0.10-0.20 fixed per name, the default 19
