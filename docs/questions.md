@@ -16,6 +16,7 @@ Mas, beberapa pertanyaan buat PC BPT dan SPBE:
    lewat apa (USB, RS232, Modbus) atau cuma di layar? Timbangan di SPBE juga: ada berapa, di mana, keluarannya apa?
 3. Kelas R1-R4 ditentuin operator di stasiun Seleksi kan?
 4. Foto bukti tabung disimpan berapa lama? Ukuran aslinya 1 sampai 3 MB per foto, jadi ini yang paling menentukan biaya.
+5. NRP resmi Pertamina itu 12 digit (113-002-211031) atau label lengkap di stempel (NPB 1-113-002-211031-6)? Angka 1 di depan dan angka terakhir artinya apa?
 ```
 
 ## K. Camera and cylinder identity
@@ -33,6 +34,12 @@ is still reported, meaning the cylinder needs to be updated). Design: `docs/supe
   camera fills all three and nobody types them.
 - **K3.** What does "needs to be updated" mean when NG: re-stamp, change the identity, or the cylinder is held or
   rejected (afkir)? Suggestion: the system only flags and reports, the decision stays with the operator.
+- **K5.** (Abel 2026-12-09, for Samuel or Vicki) Which NRP is Pertamina's official one: the 12 digits
+  (`113-002-211031`) or the whole stamp label (`NPB 1-113-002-211031-6`), and what are the leading `1` and the last
+  digit (a type code, a check digit)? Today nexio, the PC AI's register (`cyl200_replay.json` `label`) and bpt's
+  "No. Seri (Kamera)" keep the 12 middle digits only; the demo's sample reads show `113-002-211031`. Suggestion: keep 12
+  digits as the cylinder's id if that is what Pertamina's records use; if the whole label is official, nexio reads and
+  sends it and bpt's format check (`baca_manual.normal_nrp`, 3-3-6) and `kamera_cocok` change, after the demo.
 - **K4.** Is the webcam used in the field the same as in the demo (EMEET)? Is the cylinder rotated automatically or by
   the operator?
 
