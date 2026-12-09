@@ -36,7 +36,7 @@ Note the method or route and the message:
 | a page | `bpt/blokir.py` | `HALAMAN_BOLEH` |
 | a method under a blocked doctype, page or report that a kept screen calls | `bpt/blokir.py` | `METODE_BOLEH` |
 | an `erpnext.*` method a BPT screen calls, for the scoped roles | `bpt/peran.py` | `ERPNEXT_BOLEH` |
-| an `erpnext.*` call of the Delivery Note form (Paket Max) | `bpt/peran.py` | `ERPNEXT_DO` (method -> company argument name) or `DOK_DO` (doctype, method); `_cek_do` scopes every company, warehouse and customer sent |
+| an `erpnext.*` call of the Delivery Note form (Paket Max) | `bpt/peran.py` | `ERPNEXT_DO` (method -> allowed arguments, fixed values, company argument name) or `DOK_DO` ((doctype, method) -> its own arguments); `_cek_do` refuses any other argument, scopes every company, warehouse, customer and address, and checks doctypes, dates and `transaction_type` |
 | a whole sidebar (workspace) | `bpt/blokir.py` | `SIDEBAR_TETAP` |
 | a role that must stay visible in Permission Manager and the User form, or a new bpt role | `bpt/blokir.py` | `PERAN_TETAP` (every other role nobody holds besides Administrator and System Managers gets the inactive Domain on migrate; `_check` asserts bpt's role constants are in it) |
 | write on a doctype for Paket Max | `bpt/setup.py` | `TULIS` (ptypes per doctype), `STASIUN_UBAH` (the Workstation fields left at permlevel 0) and `PILIH` (Customer Group and Territory: select only, the DO form's link check), applied by `_tulis_max`/`_kunci_stasiun` on every migrate (`_kunci_stasiun` also gives System Manager and Manufacturing User write at Workstation permlevel 1); the seven `akses.ATUR` roles never get a write from `akses.terapkan` |

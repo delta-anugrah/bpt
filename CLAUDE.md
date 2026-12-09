@@ -273,8 +273,8 @@ so use `python3.14`).
     amendment inside the user's own company; a DO only beside a BPT role). Before that only Administrator and System
     Managers could record a breakdown or a shipment.
     Every write is judged on the stored record (`peran.tersimpan`), and renames, discard (a DO's only), document
-    methods and child rows on their own are refused (`peran.saring`). The DO form's ERPNext calls pass only scoped to
-    the user's own company, warehouse and customer (`peran.ERPNEXT_DO`, `_cek_do`); Max selects Customer Group and
+    methods and child rows on their own are refused (`peran.saring`). The DO form's ERPNext calls pass only with Desk's
+    own arguments, scoped to the user's company, warehouse, customer and address (`peran.ERPNEXT_DO`, `_cek_do`); Max selects Customer Group and
     Territory (`setup.PILIH`); an SPBE-only Max gets no DO. Detail: `.claude/rules/peran.md`. `peran._cek_tulis_max`.
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,

@@ -55,7 +55,9 @@ Check every change against the bypass classes found so far:
    (`PERANTARA`).
 4. ERPNext helpers: an `erpnext.*` method added to `peran.ERPNEXT_BOLEH` or reachable without it. Does it filter
    by the caller's company and warehouse? One in `peran.ERPNEXT_DO`/`DOK_DO`: does `_cek_do` see every company,
-   warehouse and customer among its arguments?
+   warehouse, customer and address among its arguments, and refuse an argument Desk doesn't send, a doctype outside
+   `DT_DO`, a date that isn't `YYYY-MM-DD` (`posting_date` reaches `tax_rule.get_tax_template`'s SQL), a buying
+   `transaction_type` and a stored DO named as `name`/`parent` the user can't read?
 5. Reports: the company/warehouse hold (`peran.saring`, `peran.laporan`), a `user` argument, exports
    (`form_params`), charts built from every row; a report name in another case or a Custom Report (MariaDB runs the
    same report: `peran._nama_laporan`); a background report (`make_prepared_report`, refused by `peran.DILARANG`).
