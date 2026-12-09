@@ -406,6 +406,11 @@ def ensure_setup():
 				dict(fieldname="bpt_sandi_ulang", fieldtype="Password", label="Konfirmasi Kata Sandi",
 					insert_after="bpt_sandi", permlevel=1, no_copy=1, print_hide=1, report_hide=1,
 					depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
+				# the User list's columns (pengguna.daftar fills them live in public/js/user_list.js; always empty here)
+				*(dict(fieldname=f, fieldtype="Data", label=l, insert_after=a, read_only=1, hidden=1, in_list_view=1,
+					permlevel=1, no_copy=1, print_hide=1, report_hide=1)
+					for f, l, a in (("bpt_kolom_peran", "Peran BPT", "bpt_sandi_ulang"),
+						("bpt_kolom_pt", "Perusahaan / MOR", "bpt_kolom_peran"), ("bpt_kolom_paket", "Paket", "bpt_kolom_pt"))),
 				# when an Admin Pertamina issued the account's temporary password (replikasi/akun.py). Permlevel 1 and
 				# read only: the user can't clear it by saving its own record; only `akun.ganti_sandi` does
 				dict(fieldname="bpt_sandi_sementara", fieldtype="Datetime", label="Sandi Sementara Sejak", insert_after="user_image",
