@@ -2,6 +2,15 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## New camera samples and Simulasi salah baca: v0.0.69, Abel 2026-12-09
+
+PR #155 (approved and merged 2026-12-09; release and demo deploy still to do). Ten panoramas from the PC AI replay (run1127, Vicki's demo set) replace the five old ones, 7 OK : 3 NG; Setelan Kamera
+gets "Simulasi salah baca" (a sample NG read through Claude, then the Telegram group; mode tunggal).
+
+- **After the deploy:** run `kamera.isi_contoh` on the demo (needs sudo docker). The old `contoh-1..5` rows stay as
+  older reads.
+- **Production date:** the r14 model reads no PROD, so the samples show "-" there until a model reads it.
+
 ## Dasbor Rekonsiliasi: after v0.0.66, Abel 2026-12-08
 
 PR #148: Dasbor Proses section Rekonsiliasi (the PETRAS pilot proposal's pages 12-13): four cards (tabung masuk,
