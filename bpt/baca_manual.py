@@ -1367,10 +1367,10 @@ def _check():
 	assert urai("106 002 170315 PROD 10-2017") == ("106-002-170315", "PROD 10-2017")
 	assert urai("106-002-170315 -") == ("106-002-170315", "-") and urai("- 10 2017") == ("-", "PROD 10-2017")
 	assert urai("halo") is None and urai("106-002-17031 10 2017") is None and urai("") is None
-	# the twelve sample reads: 7 OK, 5 NG, two of them read nothing at all (Abel 2026-12-09); every NG is doubtful, so
+	# the twelve sample reads: 7 OK, 5 NG, every NG reads nothing at all (Abel 2026-12-10); every NG is doubtful, so
 	# the Simulasi button reaches the group
 	assert [c[1] for c in kamera.CONTOH].count("OK") == 7 and [c[1] for c in kamera.CONTOH].count("NG") == 5
-	assert sum(not ns and not pr for _, _s, ns, pr, *_r in kamera.CONTOH) == 2, "two samples read nothing"
+	assert sum(not ns and not pr for _, _s, ns, pr, *_r in kamera.CONTOH) == 5, "every NG sample reads nothing"
 	assert all(ragu(st, ns, pr, yk) for _, st, ns, pr, yk, _a in kamera.CONTOH if st == "NG")
 	# one format on every card: an NRP read is 3-3-6 or none (a worn stamp), PROD as normal_prod writes it
 	assert all(ns == "" or normal_nrp(ns) == ns for _, _s, ns, *_r in kamera.CONTOH), "a sample NRP is not 3-3-6"
