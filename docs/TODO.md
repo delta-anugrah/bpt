@@ -2,6 +2,16 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Auto-deploy to the demo on a release tag (Abel 2026-12-09, later)
+
+Today every demo release needs Abel to run the Ansible playbook by hand (sudo and vault passwords). Plan, not started:
+after `image.yml` builds a `vX.Y.Z` image, a job in a GitHub Environment "demo" connects by SSH to the demo droplet
+with a key locked to one forced command, `deploy-demo.sh <version>` (pull the image, swap the containers, migrate,
+restart the backend, check /login shows the version, update the inventory's `bpt_image`). The `deploy` account may run
+only that script with sudo. Ansible stays for new servers and server config. The bptauto cloud stays manual (or an
+Environment approval). Risks: the repo is public, so the job runs only on our tags, never on a PR; a bad release
+reaches the demo without a pause (roll back by releasing the previous version).
+
 ## Paket Max writes station status and DOs: v0.0.71, Abel 2026-12-09
 
 Branch `feat/max-tulis-stasiun-do`. Max owners and operators change their own stations' status and make, submit and
