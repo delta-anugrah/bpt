@@ -608,7 +608,8 @@ METODE_FITUR = {
 	"bpt.asisten.tanya": "asisten",
 	"bpt.asisten.unduh": ("asisten", "unduh"),  # a download is a download, from the Asisten too (leak hunt RISK 3)
 	"bpt.suara.": ("asisten", "suara"),  # Gemini Live: the Asisten's voice (suara.sesi, suara.alat)
-	"bpt.halo.": ("asisten", "suara"),  # the "Halo Perta" voices (halo.daftar, simpan, hapus)
+	"bpt.halo.daftar": ("asisten", "suara"),  # the "Halo Perta" voices; hapus stays open to the owner (PDP erasure)
+	"bpt.halo.simpan": ("asisten", "suara"),
 	"bpt.api.twin_snapshot": "bpt_live",
 	"bpt.api.peta": "bpt_live",
 	"bpt.dasbor.data": "dasbor",

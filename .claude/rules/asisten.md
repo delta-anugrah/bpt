@@ -20,6 +20,9 @@ A read-only assistant (Indonesian) behind the PERTA PAS button on every Desk pag
 2026-12-07, after the cow ERP's assistant, `~/Desktop/autoerp-farm/erpnext/public/dairy/asisten.js`).
 Named "Asisten PERTA PAS" for everyone (Asisten BPT until 2026-12-09). It answers only about the asker's own topics and
 declines anything else in one sentence (Jesse 2026-10-22; per topic, Abel 2026-12-09; the voice session gets the same prompt).
+It understands requests by meaning, not by exact name (`SYSTEM_KERJA`, Abel 2026-12-09: "buka laporan hidrostatik" was
+answered "tidak tersedia"): loose names go to the closest station, field, report or screen, a report that doesn't exist
+is built with `buat_laporan`, and it acts on every readable site and the last 7 days with data instead of asking first.
 - **Topics (Abel 2026-12-09).** `TOPIK` holds two, `bpt` and `spbe`, each with its doctypes and its tools (`ringkasan_bpt`,
   `kendali_twin`; `ringkasan_spbe`); `UMUM_TOOLS` are everyone's. `topik(user)` (cached per request): Administrator and a
   System Manager both; else a topic is on when the user holds a role of that side (`PERAN_TOPIK`: `peran.PERAN_BPT`; the SPBE
@@ -68,8 +71,10 @@ turns it off and on, with "Kelola suara" (each voice by name and Voice ID, Hapus
 registered. After the 5 takes the panel asks a name (the user's full name prefilled) and saves the voice on the server
 (`bpt/halo.py`: `daftar`, `simpan`, `hapus`; DocType Suara Halo, autoname `SH-#####` = the Voice ID; features and threshold, never
 audio). Per account: `user` is always the session's, another account's voice is never listed or deleted ("Suara tidak ditemukan."),
-at most 5 voices and 10 saves an hour per account (`suara._batas`), every method behind `suara._jaga` (the Asisten, Setelan Akses
-`suara` per side, not on the copy) and `peran.METODE_FITUR` `bpt.halo.`; `simpan` checks the shape exactly (5 takes of 10-250
+at most 5 voices and 10 saves an hour per account (`suara._batas`), `daftar` and `simpan` behind `suara._jaga` (the Asisten,
+Setelan Akses `suara` per side, not on the copy) and `peran.METODE_FITUR`; `hapus` needs only a signed-in owner, so a voice can
+be erased after `suara` is switched off, and deletes permanently; a System Manager's Desk delete keeps the Deleted Document
+row but not the features (`SuaraHalo.on_trash` empties `templat` before Frappe copies it; leak hunt 2026-12-09); `simpan` checks the shape exactly (5 takes of 10-250
 frames x 12 finite numbers, threshold above 0 and at most 0.25, a name of 1-60 characters without `` < > " ' & ` ``); the controller
 refuses any save outside `halo.py` (`frappe.flags.bpt_suara_halo`); not replicated. Each voice gets its own `Pemicu`: any of
 them wakes it. Off stays this browser's choice (localStorage `bpt_halo_mati:<user>`); the first version's browser-only
