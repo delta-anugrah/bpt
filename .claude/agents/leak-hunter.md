@@ -46,13 +46,16 @@ Check every change against the bypass classes found so far:
    `spk._baris`: stored only; `alokasi.boleh`: the stored and the sent values must both be in scope; replay both
    directions, the user's own row sent with another MOR and another MOR's row sent with its own). Also replay what skips every check: document methods `rename`
    (`validate_rename=False`) and `discard`, `update_document_title`, `client.rename_doc`, a child row saved on its
-   own, a DN's `return_against`/`amended_from` of another company (`saring`'s `DOK_TOLAK`, `GANTI_NAMA`,
-   `TANPA_METODE`, `ANAK_TULIS_*`; `pengiriman.sebelum`; leak hunt 2026-12-09).
+   own (`savedocs`/`bulk_update` too), `frappe.desk.form.save.discard` of anything but a DO, a decoy `method` field on a
+   REST document method, a DN's `return_against`/`amended_from` of another company or a sales reference (`saring`'s
+   `DOK_TOLAK`, `GANTI_NAMA`, `TANPA_METODE`, `ANAK_TULIS_*`, `ERPNEXT_DO`/`DOK_DO` with `_cek_do`;
+   `pengiriman.sebelum`'s `TANPA_ACUAN`; leak hunt 2026-12-09).
 3. Routing: anything that matches a path or method name by hand instead of `blokir.panggilan` / `blokir.kanonik`;
    v1 and v2 API routes, `run_doc_method`, method aliases, calling an override's target directly, the mapper
    (`PERANTARA`).
 4. ERPNext helpers: an `erpnext.*` method added to `peran.ERPNEXT_BOLEH` or reachable without it. Does it filter
-   by the caller's company and warehouse?
+   by the caller's company and warehouse? One in `peran.ERPNEXT_DO`/`DOK_DO`: does `_cek_do` see every company,
+   warehouse and customer among its arguments?
 5. Reports: the company/warehouse hold (`peran.saring`, `peran.laporan`), a `user` argument, exports
    (`form_params`), charts built from every row; a report name in another case or a Custom Report (MariaDB runs the
    same report: `peran._nama_laporan`); a background report (`make_prepared_report`, refused by `peran.DILARANG`).

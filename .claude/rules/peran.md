@@ -155,7 +155,7 @@ on the diff.
   BPT screens SMD only, its Max operator its 8 stations and nothing of BPT's, Laporan and BPT Live refuse an SPBE, an
   MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live alone), `_cek_spbe_kosong` (a Max operator whose site has no station
   yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime; before that, another company's station sent with its own `plant_floor` is
-  refused, `peran.tersimpan`), `_cek_tulis_max` (Paket Max's writes and the 2026-12-09 bypasses, below), `_cek_dua_pemilik`
+  refused, `peran.tersimpan`), `_cek_tulis_max` (Paket Max's writes and the 2026-12-09 bypasses, below, including the DO form's `ERPNEXT_DO`/`DOK_DO` calls with own and foreign values, a Supplier party, `savedocs`/`bulk_update` of a child row, a station's discard, a decoy `method` field and a station with no site; `_cek_spbe_kosong` replays that an SPBE-only Max gets no DO), `_cek_dua_pemilik`
   (an owner holding both owner roles: the union, one default each, Max while either PT is Max), all through the
   `_boot` helper (the boot lists as Desk builds them). Its throwaway records: `UJI_SPBE`, `UJI_PEMILIK`,
   `UJI_OPERATOR`, `UJI_DUA`, `UJI_STASIUN`. It writes inside its rollback, but `__global_search` is MyISAM and redis
@@ -179,7 +179,7 @@ on the diff.
     only and never replicated; two Guest doors, `telegram` (POST, secret header, the group's replies and taps on the
     bot's own messages only) and `panorama` (GET, 24 h hashed token, 30 a minute, the image alone).
   - Second round, after the MOR role (2026-10-20): only the `erpnext.*` methods in `peran.ERPNEXT_BOLEH` (what BPT's
-    screens call, crawled per role) are allowed, because many ERPNext stock helpers have no permission check;
+    screens call, crawled per role) are allowed, because many ERPNext stock helpers have no permission check (since 2026-12-09 the Delivery Note form's own calls are the exception: `ERPNEXT_DO`/`DOK_DO`, below);
     `frappe.desk.treeview.*` is refused; `get_user_permissions` is pinned to the caller; the cancel-all tree needs
     cancel permission; scoped users get no doctype-wide realtime room (their lists don't live-refresh); boot drops
     the companies a user can't read; a scoped role with no scope is refused outright (fail closed); the Plant
@@ -197,9 +197,13 @@ on the diff.
     runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators on Max print their own DOs (Delivery Note is in `BACA`), and since 2026-12-09 make, submit and cancel them and change their own stations' `status` (`setup.TULIS`; every other Workstation field is permlevel 1, `setup._kunci_stasiun`; replayed by `_cek_tulis_max`). Its leak hunt (2026-12-09) closed what that write opened:
     - a write is judged on the stored record (`peran.tersimpan`, first in Workstation's and Delivery Note's `has_permission`; Alokasi's `boleh` judges the stored and the sent `mor`): Frappe checks the values sent, so a sent `company`/`plant_floor`/`mor` of the user's own passed and permlevel 1 put the stored one back (another company's DO cancelled and taken over, another company's station status set by a Max user with no Workstation permission, another MOR's Alokasi figure);
     - a DO is written only beside a BPT role (`tersimpan`);
-    - `saring` refuses, for every scoped user: `rename` and `discard` as document methods (`DOK_TOLAK`; `rename(validate_rename=False)` skips `before_rename`, the permission check and `validate_name`, so HTML landed in a station name), `GANTI_NAMA` (`update_document_title`, `client.rename_doc`), every document method on `TANPA_METODE` (Workstation, Delivery Note), and a child row written on its own (`ANAK_TULIS_METODE`, `ANAK_TULIS_API`);
+    - `saring` refuses, for every scoped user: `rename` and `discard` as document methods (`DOK_TOLAK`; `rename(validate_rename=False)` skips `before_rename`, the permission check and `validate_name`, so HTML landed in a station name), `frappe.desk.form.save.discard` for any doctype but Delivery Note (docstatus 2 by `db_set` hid a station; a draft DO goes on to `Document.discard`'s write check), `GANTI_NAMA` (`update_document_title`, `client.rename_doc`), every document method on `TANPA_METODE` (Workstation, Delivery Note), and a child row written on its own (`ANAK_TULIS_METODE`, which holds `savedocs` and `bulk_update`, and `ANAK_TULIS_API`); the document method Frappe runs is read from the path (v2) or `run_method` (v1), so a `method` field sent beside it is ignored;
     - `pengiriman.sebelum` (before_validate) refuses a `return_against` or `amended_from` of another company's or an unreadable DO, before ERPNext's return checks name its customer and items.
-    Each `erpnext.*` method the DO form calls goes into `ERPNEXT_BOLEH` only after it is checked for scope.
+    - `pengiriman.sebelum` also refuses a DO row against a Sales Order, Sales Invoice or Pick List (`TANPA_ACUAN`): a BPT sells nothing, and those references pull in any company's document; `pengiriman.validate` answers a missing and another company's cylinder with one message ("Tabung tidak ditemukan di BPT …"), so serials are no oracle;
+    - `tersimpan` refuses a Workstation write whose stored `plant_floor` is not one of the user's sites (Frappe lets an empty link through);
+    - `peran.boot` drops Delivery Note from an SPBE-only Max user's `can_create`/`can_write`/`can_submit`/`can_cancel` (no New button);
+    - `setup.PILIH`: Paket Max selects (no read) Customer Group and Territory, for the DO form's `validate_link_and_fetch`; System Manager and Manufacturing User keep write on Workstation permlevel 1 (`_kunci_stasiun`).
+    The DO form's own `erpnext.*` calls are not in `ERPNEXT_BOLEH`: they sit in `peran.ERPNEXT_DO` (value: the argument naming the company when it isn't `company`) and `DOK_DO` (`Delivery Note.process_item_selection`). `_cek_do` lets them through only for a user who may create a DO beside a BPT role, and every `company`, `customer`, `party` (a Customer only) and warehouse value anywhere in the arguments (JSON strings, nested rows) must be one the user reads; a missing and a foreign value get the same refusal. Add a call there only after reading the method and replaying an own and a foreign value in `_cek_tulis_max`; anything else goes into `ERPNEXT_BOLEH` only after a scope check.
     A report call with no top-level `report_name` (export_query's `form_params`) is a 403, not Frappe's 500.
   - Accepted, low: every Desk user can list User and Item names (Frappe's Desk User select), and Connections counts
     on the shared Item/Customer count every company. The User list is "not found" for non-System-Managers (search bar

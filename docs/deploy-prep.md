@@ -80,9 +80,9 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   "Asisten sedang tidak tersedia." About $0.023 a minute of two-way talk; at most 30 sessions per user an hour (`suara.BATAS_SESI`).
 - The ElevenLabs voice is gone since PR #147 (Gemini Live, merged 2026-12-08): remove any leftover `elevenlabs_api_key` and other `elevenlabs_*`
   keys from the site config of the demo and the cloud (nothing reads them; a stale secret is one more thing to leak).
-- Since v0.0.70 `migrate` sets permlevel 1 on every Workstation field but `status` (Property Setters,
+- Since v0.0.71 `migrate` sets permlevel 1 on every Workstation field but `status` (Property Setters,
   `setup._kunci_stasiun`) and gives Paket Max write on Workstation and Delivery Note (`setup.TULIS`): Max owners and
-  operators record a station breakdown and make DOs themselves. Tell the team; run `peran._check` on a dev site first.
+  operators record a station breakdown and make DOs themselves (the DO form's ERPNext calls scoped, `peran.ERPNEXT_DO`; Max selects Customer Group and Territory; System Manager and Manufacturing User get permlevel 1 write on Workstation). Tell the team; run `peran._check` on a dev site first.
   hooks.py changed (`peran.tersimpan` on Workstation and Delivery Note, `pengiriman.sebelum`): restart the backend and
   workers after the update, or the cached hooks keep judging writes on the values sent.
 - Since v0.0.67 an SPBE's owner and operator use the Asisten too, on their SPBE topic only (`asisten.topik`): after the
