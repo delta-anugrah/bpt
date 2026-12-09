@@ -104,6 +104,8 @@ frappe.ui.form.on("Setelan Kamera", {
 			tombol(frm, "Tes kirim ke grup", "tes_kirim");
 			tombol(frm, "Pasang webhook", "pasang");
 		}
+		// a sample NG read through Claude, then the group (Abel 2026-12-09): the demo path, mode tunggal only
+		if (["tunggal", undefined, null, ""].includes(frappe.boot.bpt_mode)) tombol(frm, "Simulasi salah baca", "simulasi");
 		muat(frm);
 	},
 });

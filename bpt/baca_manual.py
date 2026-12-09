@@ -42,6 +42,7 @@ BATAS_HARIAN = 2000  # Claude calls a day; bpt_kamera_batas_harian overrides; pa
 ACAK_HARIAN = 20  # spot checks a day; bpt_kamera_acak_harian overrides
 WAKTU_CLAUDE = 20  # s
 TOKEN_JAM = 24  # the panorama link's life
+SIMULASI_PER_JAM = 10  # Simulasi salah baca per user an hour: each spends a model call and posts to the group
 POTONG, TINDIH = (
 	4,
 	120,
@@ -1263,15 +1264,52 @@ def dengar(menit: int = 10) -> str:
 	return f"Selesai: {n} pesan diproses."
 
 
-def uji_ragu(nomor: int = 2, plant_floor: str | None = None) -> dict:
-	"""bench --site <site> execute bpt.baca_manual.uji_ragu --kwargs "{'nomor': 2}": one doubtful camera read from
-	sample photo `nomor` (bpt/kamera_contoh/, nexio's own read of it) at a sample BPT, through the real path: held,
+@frappe.whitelist(methods=["POST"])
+# per IP, which a proxy may let the client pick: the per-user cap SIMULASI_PER_JAM is the real one
+@rate_limit(limit=30, seconds=3600)
+def simulasi() -> dict:
+	"""The form's Simulasi salah baca button (Abel 2026-12-09): one of the sample NG reads (`kamera.CONTOH`) through
+	the real path, as `uji_ragu`: held, Claude, then the team's group. Mode tunggal only (the demo path), with the
+	second reader on; commits a sample retest at a sample BPT. 10 an hour per user: each spends a model call and posts
+	to the group."""
+	from bpt import kamera
+
+	if not _jaga_dev() or replikasi.mode() != "tunggal":
+		return {"ok": False, "pesan": "Simulasi hanya di mode tunggal (demo)."}
+	if not aktif():
+		return {"ok": False, "pesan": "Pembaca kedua belum aktif: isi kunci Telegram dan centang Aktif."}
+	hitung = frappe.cache.make_key(f"bpt_simulasi_jam:{frappe.session.user}")
+	n = frappe.cache.incr(hitung)
+	if n == 1:
+		frappe.cache.expire(hitung, 3600)
+	if n > SIMULASI_PER_JAM:
+		return {"ok": False, "pesan": f"Batas {SIMULASI_PER_JAM} simulasi per jam tercapai, coba lagi nanti."}
+	ng = [i for i, c in enumerate(kamera.CONTOH, 1) if c[1] == "NG"]
+	h = _coba(lambda: _ragu_contoh(random.choice(ng)))
+	if not h["ok"]:
+		return h
+	r = h["pesan"]
+	if r.get("ditahan"):
+		return {"ok": True, "pesan": f"{r['nama']} ditahan: Claude membaca dulu, lalu grup Telegram bila ragu."}
+	return {"ok": False, "pesan": f"{r.get('nama') or 'Retest'} tidak ditahan ({r.get('hasil')})."}
+
+
+def uji_ragu(nomor: int = 3, plant_floor: str | None = None) -> dict:
+	"""bench --site <site> execute bpt.baca_manual.uji_ragu --kwargs "{'nomor': 3}": one doubtful camera read from
+	sample photo `nomor` (bpt/kamera_contoh/, the model's own read of it) at a sample BPT, through the real path: held,
 	Claude, then the group. Mode tunggal (the demo path `kamera.terima`); commits a sample retest."""
+	frappe.set_user("Administrator")
+	return _ragu_contoh(nomor, plant_floor)
+
+
+def _ragu_contoh(nomor: int, plant_floor: str | None = None) -> dict:
+	"""`uji_ragu`'s core as the caller (a System Manager: `kamera._terima` checks it); never switches the user, so the
+	form's button keeps its own session."""
 	import os
 
 	from bpt import kamera
 
-	berkas, status, no_seri, produksi, yakin = kamera.CONTOH[int(nomor) - 1]
+	berkas, status, no_seri, produksi, yakin, asli = kamera.CONTOH[int(nomor) - 1]
 	pf = plant_floor or frappe.db.get_value("Plant Floor", {"bpt_data_contoh": 1, "bpt_jenis": "BPT"}, "name")
 	if not pf or not frappe.db.get_value("Plant Floor", pf, "bpt_data_contoh"):
 		frappe.throw("Hanya untuk BPT contoh: jalankan bpt.setup.seed_demo dulu.")
@@ -1279,19 +1317,18 @@ def uji_ragu(nomor: int = 2, plant_floor: str | None = None) -> dict:
 		status, yakin = (
 			"NG",
 			50,
-		)  # a sample nexio read well (1, 3, 5) is made doubtful so the test reaches the group
+		)  # a sample read well is made doubtful so the test reaches the group
 	with open(os.path.join(os.path.dirname(kamera.__file__), "kamera_contoh", berkas), "rb") as f:
 		foto = base64.b64encode(f.read()).decode()
-	frappe.set_user("Administrator")
 	h = kamera._terima(
 		pf,
-		f"uji-{frappe.generate_hash(length=8)}",
+		f"{kamera.UJI}{frappe.generate_hash(length=8)}",
 		status,
 		no_seri,
 		produksi,
 		yakin,
 		foto,
-		None,
+		asli,
 		cadangan=True,
 	)
 	frappe.db.commit()
@@ -1330,8 +1367,9 @@ def _check():
 	assert urai("106 002 170315 PROD 10-2017") == ("106-002-170315", "PROD 10-2017")
 	assert urai("106-002-170315 -") == ("106-002-170315", "-") and urai("- 10 2017") == ("-", "PROD 10-2017")
 	assert urai("halo") is None and urai("106-002-17031 10 2017") is None and urai("") is None
-	# the five sample reads: 2 and 4 doubtful; 5 is wrong but confident and well-formed (the spot checks' job)
-	assert [ragu(st, ns, pr, yk) for _, st, ns, pr, yk in kamera.CONTOH] == [False, True, False, True, False]
+	# the ten sample reads: 7 OK, 3 NG (Abel 2026-12-09); every NG is doubtful, so the Simulasi button reaches the group
+	assert [c[1] for c in kamera.CONTOH].count("OK") == 7 and [c[1] for c in kamera.CONTOH].count("NG") == 3
+	assert all(ragu(st, ns, pr, yk) for _, st, ns, pr, yk, _a in kamera.CONTOH if st == "NG")
 	assert ragu("OK", "106-002-170315", "PROD 10-2017", None), "no confidence is doubtful"
 	assert ragu("OK", "106-002-170315", "PROD 10-2017", 50), "low confidence is doubtful"
 	# never replicated, never readable by anyone but a System Manager, never written outside this module
@@ -1956,7 +1994,7 @@ def _check():
 			frappe.set_user(pengguna)
 			try:
 				for f in (
-					status, tes_kirim, pasang,
+					status, tes_kirim, pasang, simulasi,
 					lambda: klien_frappe.get("Setelan Kamera", "Setelan Kamera"),
 					lambda: klien_frappe.get_single_value("Setelan Kamera", "model"),
 					lambda: klien_frappe.set_value("Setelan Kamera", "Setelan Kamera", "batas_harian", "0"),
@@ -1971,6 +2009,34 @@ def _check():
 				frappe.set_user("Administrator")
 		frappe.clear_document_cache("Setelan Kamera", "Setelan Kamera")
 		assert not frappe.get_single("Setelan Kamera").batas_harian, "a refused set_value changed the form"
+		# the Simulasi salah baca button (Abel 2026-12-09): a sample NG read held for the second reader, as the System
+		# Manager (no user switch); refused outside tunggal and with the reader off, as a line, never a dialog
+		setel(aktif=1)
+		jam = frappe.cache.make_key("bpt_simulasi_jam:Administrator")
+		frappe.cache.delete(jam)
+		try:
+			with replikasi.konfig_uji(**conf):
+				h = simulasi()
+				assert h["ok"] and "ditahan" in h["pesan"] and frappe.session.user == "Administrator", h
+				nama = h["pesan"].split()[0]
+				assert baris(nama).status == "Menunggu" and not kamera_(nama).kamera_status, nama
+				# settled, it is still no real read (spot checks, recap) and no sample Retest Demo lends
+				frappe.db.set_value("Retest Tabung", nama, "kamera_status", "NG")
+				assert nama not in kamera.asli(), "a simulated read counted as a real camera read"
+				lend = {c.foto_kamera for c in kamera.contoh_foto()}
+				assert kamera_(nama).foto_kamera not in lend, "Retest Demo would lend a simulated read"
+				# the per-user cap: rate_limit keys on an IP a proxy may let the client pick
+				frappe.cache.set(jam, SIMULASI_PER_JAM)
+				batas = f"Batas {SIMULASI_PER_JAM} simulasi per jam tercapai, coba lagi nanti."
+				assert simulasi() == {"ok": False, "pesan": batas}
+		finally:
+			frappe.cache.delete(jam)
+		with replikasi.konfig_uji(**{**conf, "bpt_telegram_token": None}):
+			assert simulasi() == {"ok": False, "pesan": "Pembaca kedua belum aktif: isi kunci Telegram dan centang Aktif."}
+		for m in ("sumber", "salinan", "Salinan"):
+			with replikasi.konfig_uji(**{**conf, "bpt_mode": m}):
+				assert simulasi() == {"ok": False, "pesan": "Simulasi hanya di mode tunggal (demo)."}, m
+		assert not frappe.message_log, "a refused simulation must not leave a dialog"
 		# on the copy (or a typo'd mode) a System Manager who types /desk/setelan-kamera gets a line, never a dialog
 		for m in ("salinan", "Salinan"):
 			with replikasi.konfig_uji(**{**conf, "bpt_mode": m}):

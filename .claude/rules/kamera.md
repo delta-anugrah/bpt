@@ -77,7 +77,7 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   **Salah**; cron `acak` (hourly) sends about `bpt_kamera_acak_harian` (20) a day of nexio-settled reads. Salah, then
   a reply, corrects the retest ("Dikoreksi"): the one path that rewrites a written read. Cron `rekap` (07:00) posts
   yesterday's counts per reader.
-- Known: Claude can be confidently wrong too (2026-11-18, sample photo 5: `170815` without a `?`, where the photo's
+- Known: Claude can be confidently wrong too (2026-11-18, old sample photo 5, one of the five replaced 2026-12-09: `170815` without a `?`, where the photo's
   digit looks like an 8). The watch period and spot checks are what catch it; never report an "AI accuracy".
 
 ## What Pertamina sees
@@ -135,7 +135,11 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   `refresh()` sets `df.placeholder` on the Data inputs itself (Abel 2026-11-19).
   Its status box shows the model and its provider (`model`, `penyedia`: Anthropic or OpenRouter), whether that
   provider's key is set (`kunci`), the bot, the webhook host and last error, today's calls and their cost (`biaya_usd`,
-  the sum of today's Baca Kamera `biaya_usd`), reads waiting; buttons Tes kirim ke grup and Pasang webhook.
+  the sum of today's Baca Kamera `biaya_usd`), reads waiting; buttons Tes kirim ke grup and Pasang webhook, and in mode tunggal Simulasi salah baca
+  (`simulasi`, Abel 2026-12-09: a random sample NG read held through the real path, Claude then the group; POST, 10 an
+  hour per user by its own counter, `SIMULASI_PER_JAM`, since rate_limit keys on an IP; refused unless the reader is
+  on). Its reads and `uji_ragu`'s carry `kamera.UJI` ids: never counted as real reads (`kamera.ASLI`) nor lent by
+  Retest Demo (`contoh_foto`).
 - Keys (never on the form): Developer > Kunci API (`bpt/kunci_api.py`; the group id stays on the form) or `make api-key` (`bpt_kamera_kunci`, `bpt_openrouter_kunci` only for an OpenRouter model,
   `bpt_telegram_token` from @BotFather,
   `bpt_telegram_grup`, the group's negative id, or type that one on the form); on the droplet `set-config` the same
@@ -163,7 +167,7 @@ for any reader (Abel 2026-11-18). The copy gets the retest; the held state too, 
   upload is JPEG or PNG only, at most 5 MB, 40 MP and 20000 x 4000 px; 300 model calls per user an hour
   (`PANGGILAN_PER_JAM`, photos × keyed models) and 20 tests per 10 min per IP (leak hunt 2026-11-19). "Potong jadi 4
   strip" (on by default, as on the line) can be turned off to send the plain panorama.
-- `uji_grup` sends one test message; `uji_ragu --kwargs "{'nomor': 2}"` sends sample photo 2 through the real path
+- `uji_grup` sends one test message; `uji_ragu --kwargs "{'nomor': 3}"` sends sample photo 3 (an NG of `kamera.CONTOH`) through the real path
   (tunggal, a sample BPT; commits a sample retest).
 - `bpt.baca_manual._check`: Claude and Telegram faked, no network, rolled back (needs migrate and seed_demo; fakes
   mode tunggal, so a sumber site works too). It empties the Setelan Kamera form inside its transaction (site config

@@ -230,7 +230,9 @@ Check every change against the bypass classes found so far:
     export, search, the Asisten); `Retest Tabung.kamera_yakin` is permlevel 1 and out of `twin_snapshot`, `skema` and
     every Version diff (getdoc's docinfo ignores permlevel: `kamera._pasang` saves with `ignore_version=True`).
     No bot token, Claude key or webhook secret in a log, an Error Log or a response. `dengar` and `uji_ragu` are bench
-    only (not whitelisted); `pasang_webhook` and `uji_grup` are reachable over HTTP only through the Setelan Kamera
+    only (not whitelisted); `simulasi` (the form's Simulasi salah baca, 2026-12-09) is a third HTTP door: POST,
+    `_jaga_dev`, mode tunggal only (else a fixed line), the reader on, 10 an hour per user; it spends a model call and
+    posts to the group, its refusals replayed in `baca_manual._check`; `pasang_webhook` and `uji_grup` are reachable over HTTP only through the Setelan Kamera
     form's `pasang` and `tes_kirim` (with `status`: System Manager only, `_jaga_dev`; outside tunggal and sumber a
     plain "not in this mode" answer; `{ok, pesan}` where `_sebab` maps only `_tg`'s HTTP status to a fixed text, never
     Telegram's description or the token; `status` says whether each key is set, never its value). Setelan Kamera holds

@@ -28,6 +28,7 @@ import frappe
 from bpt import peran, replikasi, retest, tiruan, utils
 
 PENGIRIM = "kamera-demo"  # the idempotency key's account part (`retest._simpan`); not a User
+UJI = "uji-"  # id prefix of baca_manual's sample reads (uji_ragu, Simulasi salah baca): not real reads, never lent
 STATUS = ("OK", "NG")
 FOTO_MAKS = 6_000_000  # bytes of the decoded JPEG `terima` takes
 LEBAR_MAKS = 4000  # px: a panorama is long and low; wider is scaled down before it is stored
@@ -225,6 +226,7 @@ def _pasang(nama: str, status, no_seri, produksi, yakin, berkas: dict | None, ur
 ASLI = [
 	["id_mesin", "like", f"{PENGIRIM}:kamera-%"],
 	["id_mesin", "not like", f"{PENGIRIM}:kamera-contoh-%"],
+	["id_mesin", "not like", f"{PENGIRIM}:kamera-{UJI}%"],  # uji_ragu's and Simulasi salah baca's sample reads
 	["foto_kamera", "like", "/private/files/%"],
 ]
 # a PC BPT's read: its first station's photo, named by `_unggah` (`foto-<RTB>-stNN-`), never a demo path's `kamera-`
@@ -245,14 +247,15 @@ def contoh_foto() -> list:
 	still held by the second reader (blank status) is skipped: Retest Demo never lends a blank read."""
 	return frappe.get_all(
 		"Retest Tabung",
-		filters={
-			"id_mesin": ["like", f"{PENGIRIM}:%"],
-			"foto_kamera": ["like", "/private/files/%"],
-			"kamera_status": ["in", ["OK", "NG"]],
-		},
+		filters=[
+			["id_mesin", "like", f"{PENGIRIM}:%"],
+			["id_mesin", "not like", f"{PENGIRIM}:kamera-{UJI}%"],  # a simulation's read is no sample to lend
+			["foto_kamera", "like", "/private/files/%"],
+			["kamera_status", "in", ["OK", "NG"]],
+		],
 		fields=["foto_kamera", "kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_yakin"],
 		order_by="creation desc",
-		limit=6,  # the newest only: reads before 2026-11-16 03:40 used nexio's 3-turn setting (three strips per photo)
+		limit=len(CONTOH),  # the newest only, so Retest Demo lends the ten samples (7 OK : 3 NG), not older reads
 	)
 
 
@@ -283,21 +286,29 @@ def pinjam_foto(nama: str, c) -> None:
 	_pasang(nama, c.kamera_status, c.kamera_no_seri, c.kamera_produksi, c.kamera_yakin, None, c.foto_kamera)
 
 
-# Five real nexio-pro-vision reads of the demo video (Vicki's Demo 20, 2026-11-16) and their panoramas in
-# bpt/kamera_contoh/: the demo droplet has no camera, so `isi_contoh` stores them as if a camera had sent them
-# (Abel 2026-11-16). Read values exactly as nexio gave them, misreads included.
+# Ten real panoramas of the PC AI's replay (run1127, the r14 model) in bpt/kamera_contoh/, 7 OK and 3 NG, each with its
+# production date read (Abel 2026-12-09): the demo droplet has no camera, so `isi_contoh` stores them as if a camera had
+# sent them. NRP and PROD exactly as the station's ocr-nrp/ocr-prod tools read that panorama with r14 (2,490 panoramas
+# scanned, these where PROD reads), misreads included, PROD written `PROD MM-YYYY` as `baca_manual.normal_prod`
+# does (r14 gave e.g. "PROD112019"; the card shows the text as stored); `yakin` is r14's NRP confidence x 100. The last field is the
+# cylinder's registered NRP (its label; an NPB label's middle 12 digits), so `kamera_cocok` is derived per cylinder.
+# In this order the camera card's six newest hold 4 OK and 2 NG.
 CONTOH = (
-	("1.jpg", "OK", "106-002-170315", "PROD 10-2017", 97.9),
-	("2.jpg", "NG", "106002-17031", "106002-17031", 90.7),
-	("3.jpg", "OK", "106-002-170315", "PROD10-2017", 91.0),
-	("4.jpg", "NG", "16942911", "16942911", 64.3),
-	("5.jpg", "OK", "106-002-170815", "PROD 10 -2017", 90.1),
+	("p01.jpg", "OK", "104027161201", "PROD 01-2019", 99.8, "104-027-161201"),
+	("p02.jpg", "OK", "106-002-170727", "PROD 11-2019", 100.0, "106-002-170727"),
+	("p03.jpg", "NG", "110402720157", "PROD 11-2021", 99.8, "104-027-201579"),  # the digits shifted
+	("p04.jpg", "OK", "106-003-130588", "PROD 03-2014", 100.0, "106-003-130588"),
+	("p05.jpg", "OK", "113-002-211031", "PROD 02-2021", 97.8, "113-002-211031"),
+	("p06.jpg", "NG", "", "PROD 11-2012", 0.0, ""),  # the NRP stamp is worn away: no NRP read
+	("p07.jpg", "OK", "104-027-201579", "PROD 11-2021", 98.5, "104-027-201579"),
+	("p08.jpg", "OK", "201-002-100685", "PROD 03-2014", 98.4, "201-002-100685"),
+	("p09.jpg", "NG", "310020701062", "PROD 11-2019", 89.5, "106-002-170727"),  # another line of text read as NRP
+	("p10.jpg", "OK", "207-027-100712", "PROD 11-2012", 99.7, "207-027-100712"),
 )
-NRP_CONTOH = "106-002-170315"  # the demo cylinder's printed NRP: registered serial of the sample cylinder
 
 
 def isi_contoh(plant_floor: str | None = None) -> list:
-	"""shortcut: bench only, mode tunggal (`terima`'s guards). Stores the five sample camera reads at `plant_floor`
+	"""shortcut: bench only, mode tunggal (`terima`'s guards). Stores the ten sample camera reads at `plant_floor`
 	(default PT BUDI GAS UTAMA, MOR 3's 18-station twin), so BPT Live's camera card and Retest Demo's borrowed photos
 	work on a site without the camera. A rerun answers `sudah` (`id_kamera` fixed per photo). Replaced by the real
 	camera path (plan kamera-stasiun-12).
@@ -312,10 +323,11 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 	folder = os.path.join(os.path.dirname(__file__), "kamera_contoh")
 	frappe.set_user("Administrator")
 	hasil = []
-	for berkas, status, no_seri, produksi, yakin in CONTOH:
+	for berkas, status, no_seri, produksi, yakin, asli in CONTOH:
 		with open(os.path.join(folder, berkas), "rb") as f:
 			foto = base64.b64encode(f.read()).decode()
-		h = _terima(pf, f"contoh-{berkas[0]}", status, no_seri, produksi, yakin, foto, NRP_CONTOH)
+		# key by the file's stem: the five 2026-11-16 samples were contoh-1..5, so a site holding them stores these anew
+		h = _terima(pf, f"contoh-{berkas[:-4]}", status, no_seri, produksi, yakin, foto, asli)
 		hasil.append({"foto": berkas, **h})
 	frappe.db.commit()
 	return hasil
