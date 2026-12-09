@@ -26,7 +26,7 @@ on the diff.
   sites too, while no BPT screen shows them; `_check` replays both.
 - **The SPBE roles (Jesse 2026-10-30).** Pemilik SPBE and SPBE User (`PERAN_SPBE`) are an SPBE's owner and operator,
   scoped like a BPT's: `ensure_setup` creates them; they read Company (`akses.DASAR`) and Plant Floor (Setelan Akses's
-  `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA` and `TULIS` (its stations' status; a DO finds no cylinder at an SPBE), and their sidebar is SPBE's. They get no Retest Tabung,
+  `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA` and `TULIS` (its stations' status; a DO only beside a BPT role, `peran.tersimpan`), and their sidebar is SPBE's. They get no Retest Tabung,
   Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live (the Asisten since 2026-12-09 on their SPBE topic only, `asisten.topik`, `.claude/rules/asisten.md`); since 2026-11-24 they hold the Data Kendaraan page, icon and
   the SPBE gate DocTypes' read (`data_kendaraan`), scoped to the gate rows linked to their own SPBE site (SPBE gate
   data, below; Task 7), and since 2026-11-30 the SPBE Live page (`spbe_live`, first in SPBE's sidebar; Laporan SPBE on the same switch: its own icon and sidebar `laporan-spbe`, `bpt.spbe_laporan.data` in `METODE_FITUR`, sample figures; a simulation, no DocPerm: the page lists only the SPBE Plant
@@ -193,7 +193,12 @@ on the diff.
   - Final sweep (2026-10-21): the search bar's global search (`peran.cari_global`, an override) keeps only records
     the user may read (Frappe checked the doctype only: owners saw other BPTs' DOs and gudang) and that still exist;
     `get_open_count` on an unreadable record is a 403, not Frappe's 500; Company's `check_if_transactions_exist`
-    runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators on Max print their own DOs (Delivery Note is in `BACA`), and since 2026-12-09 make, submit and cancel them and change their own stations' `status` (`setup.TULIS`; every other Workstation field is permlevel 1, `setup._kunci_stasiun`; replayed by `_cek_tulis_max`). Each `erpnext.*` method the DO form calls goes into `ERPNEXT_BOLEH` only after it is checked for scope.
+    runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators on Max print their own DOs (Delivery Note is in `BACA`), and since 2026-12-09 make, submit and cancel them and change their own stations' `status` (`setup.TULIS`; every other Workstation field is permlevel 1, `setup._kunci_stasiun`; replayed by `_cek_tulis_max`). Its leak hunt (2026-12-09) closed what that write opened:
+    - a write is judged on the stored record (`peran.tersimpan`, first in Workstation's and Delivery Note's `has_permission`; Alokasi's `boleh` reads the stored `mor`, like `spk._baris`): Frappe checks the values sent, so a sent `company`/`plant_floor`/`mor` of the user's own passed and permlevel 1 put the stored one back (another company's DO cancelled and taken over, another company's station status set by a Max user with no Workstation permission, another MOR's Alokasi figure);
+    - a DO is written only beside a BPT role (`tersimpan`);
+    - `saring` refuses, for every scoped user: `rename` and `discard` as document methods (`DOK_TOLAK`; `rename(validate_rename=False)` skips `before_rename`, the permission check and `validate_name`, so HTML landed in a station name), `GANTI_NAMA` (`update_document_title`, `client.rename_doc`), every document method on `TANPA_METODE` (Workstation, Delivery Note), and a child row written on its own (`ANAK_TULIS_METODE`, `ANAK_TULIS_API`);
+    - `pengiriman.sebelum` (before_validate) refuses a `return_against` or `amended_from` of another company's or an unreadable DO, before ERPNext's return checks name its customer and items.
+    Each `erpnext.*` method the DO form calls goes into `ERPNEXT_BOLEH` only after it is checked for scope.
     A report call with no top-level `report_name` (export_query's `form_params`) is a 403, not Frappe's 500.
   - Accepted, low: every Desk user can list User and Item names (Frappe's Desk User select), and Connections counts
     on the shared Item/Customer count every company. The User list is "not found" for non-System-Managers (search bar

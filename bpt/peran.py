@@ -349,6 +349,25 @@ ANAK_METODE = {
 	"frappe.desk.form.load.getdoc", "frappe.desk.form.load.get_docinfo", "frappe.realtime.has_permission",
 }
 ANAK_API = {"read_doc", "copy_doc"}  # /api/resource/<dt>/<name>, /api/v2/document/<dt>/<name>[/copy]
+# ...and no write of a child row on its own either: its parent's permlevel-1 table reset reloads from the database, so
+# a Workstation Working Hour saved by itself kept the change (leak hunt 2026-12-09). Desk saves rows with the parent.
+ANAK_TULIS_METODE = {
+	"frappe.client.save", "frappe.client.insert", "frappe.client.insert_many", "frappe.client.delete",
+	"frappe.client.submit", "frappe.client.cancel",
+}
+ANAK_TULIS_API = {
+	"create_doc", "update_doc", "delete_doc", "bulk_update_docs", "bulk_delete_docs",
+	"execute_bulk_update_docs", "execute_bulk_delete_docs",
+}  # fmt: skip
+# Document methods that skip every check: rename(validate_rename=False) skips before_rename (utils.nama_aman), the
+# permission check and validate_name, so any name, HTML included, is stored; discard sets docstatus 2 by db_set. And
+# the renames that only ask write (update_document_title, client.rename_doc). No scoped user renames anything.
+DOK_TOLAK = {"rename", "discard"}
+GANTI_NAMA = {"frappe.model.rename_doc.update_document_title", "frappe.client.rename_doc"}
+# DocTypes Paket Max writes (setup.TULIS): Desk runs none of their document methods, so a scoped user runs none
+# (Workstation.start_job/complete_job and Delivery Note.repost_accounting_entries save other DocTypes with
+# ignore_permissions)
+TANPA_METODE = ("Workstation", "Delivery Note")
 
 
 def boleh(doctype, ptype="read", doc=None, user=None) -> bool:
@@ -401,9 +420,16 @@ def saring(*args, **kwargs):
 	if method in ANAK_METODE:
 		# every candidate: get_docinfo judges `doc` even when `doctype` names a parent
 		anak = [fd.get("doctype"), *(d.get("doctype") for d in _docs())]
-	elif kind == "api" and nama in ANAK_API:
+	elif method in ANAK_TULIS_METODE:
+		anak = [fd.get("doctype"), *(d.get("doctype") for d in _docs())]
+		docs = fd.get("docs")  # insert_many's list
+		docs = frappe.parse_json(docs) if isinstance(docs, str) and docs.lstrip()[:1] == "[" else docs
+		anak += [d.get("doctype") for d in (docs if isinstance(docs, list) else []) if isinstance(d, dict)]
+	elif kind == "api" and nama in ANAK_API | ANAK_TULIS_API:
 		anak = [args.get("doctype")]
 	if any(dt and frappe.is_table(str(dt)) for dt in anak):
+		frappe.throw(TOLAK, frappe.PermissionError)
+	if method in GANTI_NAMA:
 		frappe.throw(TOLAK, frappe.PermissionError)
 	# a document's methods (e.g. Plant Floor.make_stock_entry fills any warehouse's qty) need write permission, also
 	# through REST: /api/v2/document/<dt>/<name>/method/<m>, and v1's run_method (GET runs it with read only)
@@ -415,7 +441,10 @@ def saring(*args, **kwargs):
 		doc = {"doctype": args.get("doctype"), "name": args.get("name")}
 	if doc is not None:
 		dt, dn = doc.get("doctype"), doc.get("name")
-		ptype = "read" if (dt, fd.get("method") or fd.get("run_method") or args.get("method")) in BACA_SAJA else "write"
+		m = fd.get("method") or fd.get("run_method") or args.get("method")
+		if m in DOK_TOLAK or dt in TANPA_METODE:
+			frappe.throw(TOLAK, frappe.PermissionError)
+		ptype = "read" if (dt, m) in BACA_SAJA else "write"
 		if not dt or not boleh(dt, ptype, doc=dn if dn and frappe.db.exists(dt, dn) else None):
 			frappe.throw(TOLAK, frappe.PermissionError)
 	# Frappe answers a record the user can't read with a 500 (IndexError hiding the PermissionError) and an Error Log
@@ -667,6 +696,26 @@ def boleh_downtime(doc, ptype=None, user=None) -> bool:
 	"""has_permission for Downtime Entry: the same rule per record (a form opened by its name)."""
 	situs = _situs_saya(user or frappe.session.user)
 	return situs is None or doc.get("bpt_plant_floor") in situs
+
+
+BACA_PTYPE = (None, "read", "report", "print", "export", "email", "select", "share")
+
+
+def tersimpan(doc, ptype=None, user=None) -> bool:
+	"""has_permission, first for Workstation and Delivery Note (Paket Max writes them, setup.TULIS): a change to a stored
+	record is judged on the record as stored. Frappe checks write on the values the request sent, so a sent `company` or
+	`plant_floor` of the user's own passed, and permlevel 1 then put the stored one back: another company's DO
+	cancelled and taken over, another company's station status changed (leak hunt 2026-12-09). A DO is written only
+	beside a BPT role: an SPBE has no cylinders to ship."""
+	user = user or frappe.session.user
+	if ptype in BACA_PTYPE or _bebas(user):
+		return True
+	if doc.doctype == "Delivery Note" and not set(PERAN_BPT) & set(frappe.get_roles(user)):
+		return False
+	if doc.is_new() or not frappe.db.exists(doc.doctype, doc.name):
+		return True  # a new record: Frappe's User Permission check on the sent links is the right one
+	# read on the stored record: the user's Company / Plant Floor / Workstation permissions on what is in the database
+	return boleh(doc.doctype, "read", doc=doc.name, user=user)
 
 
 # DocType -> its Plant Floor link that User Permissions scope (kondisi_situs)
@@ -1973,7 +2022,7 @@ def _check():
 		_cek_dua_pemilik()
 		_cek_nonaktif(situs["SMD"]["pf"], setup.PERTAMINA_USER)
 		_cek_anak(minta)
-		_cek_tulis_max(situs)
+		_cek_tulis_max(situs, minta)
 		_cek_spbe_gerbang(situs["SMD"]["pemilik"], situs["SMD"]["operator"], minta)
 	finally:
 		frappe.set_user("Administrator")
@@ -1989,10 +2038,12 @@ def _check():
 	return f"ok: retests visible {hasil}"
 
 
-def _cek_tulis_max(situs: dict):
+def _cek_tulis_max(situs: dict, minta):
 	"""Paket Max writes its own stations' status and its own company's DOs, nothing else (`setup.TULIS`, Abel
-	2026-12-09). Writes inside `_check`'s transaction, which rolls back."""
-	from bpt import setup
+	2026-12-09), and none of the leak hunt's bypasses of that day: a write judged on the values sent, renames and
+	discard, document methods, child rows on their own, a return or amendment of another company's DO. Writes inside
+	`_check`'s transaction, which rolls back."""
+	from bpt import alokasi, setup
 
 	smd, mbd = situs["SMD"], situs["MBD"]
 	ws = frappe.get_all("Workstation", filters={"plant_floor": smd["pf"]}, pluck="name", order_by="name", limit=1)[0]
@@ -2004,6 +2055,12 @@ def _cek_tulis_max(situs: dict):
 	siap = frappe.get_all("Tabung LPG", filters={"bpt_terakhir": smd["pf"], "retest_terakhir": ("<=", tutup),
 		"status": "Siap Kirim"}, pluck="name", limit=4)
 	assert len(siap) == 4, "run bpt.setup.seed_demo first (SMD needs Siap Kirim cylinders of a closed day)"
+	dn_lain = frappe.db.get_value("Delivery Note", {"company": mbd["company"], "docstatus": 1}, ["name", "customer"], as_dict=True)
+	assert dn_lain, "run bpt.setup.seed_demo first (MBD needs a submitted DO)"
+	assert "bpt.peran.tersimpan" in frappe.get_hooks("has_permission").get("Delivery Note", []), (
+		"Delivery Note's stored-record hook isn't loaded: bench clear-cache, and restart bench start after editing hooks.py")
+	jam = frappe.db.get_value("Workstation Working Hour", {"parent": ws}) or "x"
+	m = "/api/method/"
 
 	def do(perusahaan, kode):
 		return frappe.get_doc({
@@ -2041,6 +2098,32 @@ def _cek_tulis_max(situs: dict):
 				raise AssertionError(f"{user}: made another company's DO")
 			except (frappe.PermissionError, frappe.ValidationError):
 				frappe.clear_messages()
+			# renames and discard, document methods, child rows on their own (leak hunt 2026-12-09)
+			naskah = json.dumps({"name": "<img src=x onerror=alert(1)>", "validate_rename": False})
+			assert minta(m + "run_doc_method", "POST", dt="Workstation", dn=ws, method="rename", args=naskah), user
+			assert minta(f"/api/v2/document/Workstation/{ws}/method/rename", "POST", name="x", validate_rename=0), user
+			for metode in ("discard", "start_job"):
+				assert minta(m + "run_doc_method", "POST", dt="Workstation", dn=ws, method=metode), (user, metode)
+			assert minta(m + "run_doc_method", "POST", dt="Delivery Note", dn=dn_lain.name, method="repost_accounting_entries"), user
+			assert minta(m + "frappe.client.rename_doc", "POST", doctype="Workstation", old_name=ws, new_name="x"), user
+			assert minta(m + "frappe.model.rename_doc.update_document_title", "POST", doctype="Workstation", docname=ws, name="x"), user
+			assert minta(f"/api/resource/Workstation Working Hour/{jam}", "PUT"), user
+			assert minta(m + "frappe.client.save", "POST", doc=json.dumps({"doctype": "Workstation Working Hour", "name": jam})), user
+			# another company's submitted DO, cancelled with the user's own company sent (the action "cancel" skips validate)
+			lain = frappe.get_doc("Delivery Note", dn_lain.name)
+			lain.update({"company": company, "docstatus": 2})
+			ditolak(lain.save, f"{user} cancelling {dn_lain.name}")
+			assert frappe.db.get_value("Delivery Note", dn_lain.name, ["company", "docstatus"]) == (mbd["company"], 1), (
+				f"{user} took {dn_lain.name}")
+			# a return of it: refused before ERPNext's own checks, whose texts named its customer
+			retur = do(company, [])
+			retur.update({"is_return": 1, "return_against": dn_lain.name})
+			try:
+				retur.insert()
+				raise AssertionError(f"{user}: returned another company's DO")
+			except frappe.PermissionError as e:
+				frappe.clear_messages()
+				assert dn_lain.customer not in str(e), f"{user}: the refusal names {dn_lain.customer}"
 			dn = do(company, siap[2 * i : 2 * i + 2]).insert()
 			dn.submit()
 			assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[2 * i : 2 * i + 2])}, pluck="status")) == {
@@ -2053,6 +2136,16 @@ def _cek_tulis_max(situs: dict):
 			frappe.set_user(user)
 			for dt, p in (("Workstation", "write"), ("Delivery Note", "create"), ("Delivery Note", "submit")):
 				assert not frappe.has_permission(dt, p), f"{user} may {p} {dt}"
+		# a MOR user's Alokasi write is judged on the stored row: another MOR's row sent with its own `mor` (alokasi.boleh)
+		frappe.set_user(setup.MOR_USER)
+		mor = frappe.db.get_value("User", setup.MOR_USER, "bpt_mor")
+		baris = frappe.db.get_value(alokasi.DT, {"mor": ("!=", mor)}, ["name", "alokasi_harian"], as_dict=True)
+		doc = frappe.get_doc(alokasi.DT, baris.name)
+		doc.update({"mor": mor, "alokasi_harian": (baris.alokasi_harian or 0) + 7})
+		ditolak(doc.save, f"{setup.MOR_USER} writing {baris.name}")
+		assert frappe.db.get_value(alokasi.DT, baris.name, "alokasi_harian") == baris.alokasi_harian, f"{baris.name} changed"
+		naskah = json.dumps({"name": "x", "validate_rename": False})
+		assert minta(m + "run_doc_method", "POST", dt=alokasi.DT, dn=baris.name, method="rename", args=naskah), "mor3 rename"
 	finally:
 		frappe.set_user("Administrator")
 
@@ -2187,6 +2280,13 @@ def _cek_spbe_kosong(minta):
 	assert not run("Downtime Analysis", json.loads(_filter_laporan("Downtime Analysis", rentang)))["result"], "Downtime Analysis' export"
 	lain = frappe.db.get_value("Downtime Entry", {"bpt_plant_floor": ("!=", UJI_SPBE)})
 	assert not boleh("Downtime Entry", "read", doc=lain), f"an SPBE with no station opens {lain} (has_permission hook?)"
+	# Max with no Workstation permission: another company's station sent with its own plant_floor, which permlevel 1 then
+	# put back, changed that station's status (leak hunt 2026-12-09; peran.tersimpan)
+	asing = frappe.get_all("Workstation", filters={"plant_floor": ("!=", UJI_SPBE)}, fields=["name", "status"], limit=1)[0]
+	doc = frappe.get_doc("Workstation", asing.name)
+	doc.update({"status": "Off" if asing.status == "Problem" else "Problem", "plant_floor": UJI_SPBE})
+	ditolak(doc.save, f"{UJI_OPERATOR} changing {asing.name}")
+	assert frappe.db.get_value("Workstation", asing.name, "status") == asing.status, f"{UJI_OPERATOR} changed {asing.name}"
 	# its first station: its downtime, filed by utils.catat_downtime (ignore_permissions), carries its site, and shows
 	frappe.set_user("Administrator")
 	ws = frappe.get_doc({"doctype": "Workstation", "workstation_name": UJI_STASIUN, "plant_floor": UJI_SPBE,

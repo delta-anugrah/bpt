@@ -41,7 +41,12 @@ Check every change against the bypass classes found so far:
    `pengguna.py` is their only writer; every Workstation field but `status`, which Paket Max reads but never writes,
    `setup._kunci_stasiun`). Paket Max writes Workstation `status` and Delivery Note (`setup.TULIS`, 2026-12-09): check
    every write path for scope (`plant_floor`, company), a station moved to another BPT, and a DO touching another
-   company's cylinders.
+   company's cylinders. A `has_permission` hook that judges `doc`'s fields judges the values the request sent, and
+   permlevel 1 resets them only after the check: a write must be judged on the stored record (`peran.tersimpan`,
+   `alokasi.boleh`, `spk._baris`). Also replay what skips every check: document methods `rename`
+   (`validate_rename=False`) and `discard`, `update_document_title`, `client.rename_doc`, a child row saved on its
+   own, a DN's `return_against`/`amended_from` of another company (`saring`'s `DOK_TOLAK`, `GANTI_NAMA`,
+   `TANPA_METODE`, `ANAK_TULIS_*`; `pengiriman.sebelum`; leak hunt 2026-12-09).
 3. Routing: anything that matches a path or method name by hand instead of `blokir.panggilan` / `blokir.kanonik`;
    v1 and v2 API routes, `run_doc_method`, method aliases, calling an override's target directly, the mapper
    (`PERANTARA`).

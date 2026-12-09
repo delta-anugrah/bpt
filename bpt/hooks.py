@@ -89,6 +89,9 @@ permission_query_conditions = {
 	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
 }
 _BOLEH = {
+	# a write judged on the stored record, not the values sent (peran.tersimpan; leak hunt 2026-12-09)
+	"Workstation": "bpt.peran.tersimpan",
+	"Delivery Note": "bpt.peran.tersimpan",
 	"Alokasi Tabung": "bpt.alokasi.boleh",
 	"Surat Perintah Kerja": "bpt.spk.boleh",
 	"Downtime Entry": "bpt.peran.boleh_downtime",
@@ -225,6 +228,8 @@ doc_events = {
 	},
 	# DO per tabung (bpt/pengiriman.py)
 	"Delivery Note": {
+		# before ERPNext's validate, whose return checks name another company's DO's customer and items
+		"before_validate": "bpt.pengiriman.sebelum",
 		"validate": "bpt.pengiriman.validate",
 		"on_submit": "bpt.pengiriman.on_submit",
 		"on_cancel": "bpt.pengiriman.on_cancel",

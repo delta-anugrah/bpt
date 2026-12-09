@@ -13,8 +13,21 @@ from bpt.replikasi import log
 from bpt.stok import TABUNG
 
 
+def sebelum(doc, method=None):
+	"""before_validate, ahead of ERPNext's validate: a return or an amendment only of a DO of the same company that the
+	user reads. ERPNext's return checks named the other DO's customer and items in their errors, and Frappe checks no
+	`amend` right on the server (leak hunt 2026-12-09)."""
+	for f in ("return_against", "amended_from"):
+		asal = doc.get(f)
+		if asal and (
+			frappe.db.get_value("Delivery Note", asal, "company") != doc.company
+			or not peran.boleh("Delivery Note", "read", doc=asal)
+		):
+			frappe.throw(peran.TOLAK, frappe.PermissionError)
+
+
 def validate(doc, method=None):
-	kode = [r.tabung for r in doc.get("bpt_tabung")]
+	kode =[r.tabung for r in doc.get("bpt_tabung")]
 	baris = [i for i in doc.items if i.item_code == TABUNG]
 	if not baris and not kode:
 		return

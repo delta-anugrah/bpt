@@ -80,7 +80,8 @@ bench start                                               # long-running; keep i
                                                           # the SPK hooks (spk.kondisi/boleh, File's spk.kondisi_berkas and spk.jaga_berkas, spk.cek_tulis,
                                                           # kunci.BerkasKunci's jaga_url, Alokasi Tabung on_update spk.ikut_alokasi), the SPBE gate data scope hooks
                                                           # (peran.kondisi_spbe/kondisi_data_spbe/kondisi_langkah, boleh_spbe), the Setelan Akses list hooks
-                                                          # (akses.kondisi/boleh_doc, `hooks._AKSES`). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
+                                                          # (akses.kondisi/boleh_doc, `hooks._AKSES`), Workstation's and Delivery Note's
+                                                          # stored-record write check (peran.tersimpan), pengiriman.sebelum. The Redis-cache patch (before_request/before_job tembolok.pasang) too,
                                                           # and layers 0 of the replication gate (before_request replikasi.sumber.saring_gerbang)
                                                           # and of the device host (before_request perangkat_gerbang.saring). Then clear-cache.
                                                           # `make dev` from the repo restarts it (it stops the old one first)
@@ -267,7 +268,9 @@ so use `python3.14`).
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
     Max also writes (Abel 2026-12-09, `setup.TULIS`): its own stations' `status` (every other Workstation field is
     permlevel 1, read only for Max, `setup._kunci_stasiun`) and its own company's DOs (create, submit, cancel; no
-    delete or amend). Before that only Administrator could record a breakdown or a shipment. `peran._cek_tulis_max`.
+    delete or amend; a DO only beside a BPT role). Before that only Administrator could record a breakdown or a shipment.
+    Every write is judged on the stored record (`peran.tersimpan`), and renames, discard, document methods and child
+    rows on their own are refused (`peran.saring`; `.claude/rules/peran.md`). `peran._cek_tulis_max`.
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
     Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, SPBE, Laporan, Laporan SPBE, Alokasi and Data Kendaraan; SPBE's sidebar is SPBE Live alone and BPT's sidebar is
@@ -293,7 +296,7 @@ so use `python3.14`).
     SPBE as two PTs, Jesse 2026-10-30), and `atur` writes the union (either owner role, `PEMILIK_SEMUA`).
   - **BPT User** (operator) reads one site.
   - **Pemilik SPBE** and **SPBE User** (`PERAN_SPBE`, Jesse 2026-10-30): the same for an SPBE, on SPBE's sidebar
-    (Company by `akses.DASAR`, Plant Floor by Setelan Akses's `spbe`, Max adds `BACA` and `TULIS`: its stations' status; a DO finds no cylinder at an SPBE). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live; the Asisten on its SPBE topic only (2026-12-09, `asisten.topik`). Cloud
+    (Company by `akses.DASAR`, Plant Floor by Setelan Akses's `spbe`, Max adds `BACA` and `TULIS`: its stations' status; a DO only beside a BPT role, `peran.tersimpan`). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live; the Asisten on its SPBE topic only (2026-12-09, `asisten.topik`). Cloud
     roles like a BPT's owner and operator (`akun.PERAN_CLOUD`).
   - **Admin Pertamina**: the copy, and the cloud while no copy is connected and its Setelan Akses `login` is on (2026-11-24); also holds Pertamina (reads like Pertamina), manages Pertamina's accounts (Pertamina, Pertamina MOR, Admin Pertamina) on the Pengguna screen (`replikasi/akun.py`, `.claude/rules/replikasi.md`).
   - **Paket Max**, beside any `TERCAKUP` role, adds the Max package (above). Only `atur` gives it, and only with a site.

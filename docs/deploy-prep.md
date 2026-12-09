@@ -83,6 +83,8 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
 - Since v0.0.70 `migrate` sets permlevel 1 on every Workstation field but `status` (Property Setters,
   `setup._kunci_stasiun`) and gives Paket Max write on Workstation and Delivery Note (`setup.TULIS`): Max owners and
   operators record a station breakdown and make DOs themselves. Tell the team; run `peran._check` on a dev site first.
+  hooks.py changed (`peran.tersimpan` on Workstation and Delivery Note, `pengiriman.sebelum`): restart the backend and
+  workers after the update, or the cached hooks keep judging writes on the values sent.
 - Since v0.0.67 an SPBE's owner and operator use the Asisten too, on their SPBE topic only (`asisten.topik`): after the
   migrate, patch `akses_asisten_spbe` switches `asisten` and `suara` on for Pemilik SPBE and SPBE User on a stored Setelan
   Akses, on every site, the cloud included, without asking (the SPBE roles still need Paket Max and `data_kendaraan`; turn
