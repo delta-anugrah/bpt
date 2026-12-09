@@ -193,7 +193,7 @@ on the diff.
   - Final sweep (2026-10-21): the search bar's global search (`peran.cari_global`, an override) keeps only records
     the user may read (Frappe checked the doctype only: owners saw other BPTs' DOs and gudang) and that still exist;
     `get_open_count` on an unreadable record is a 403, not Frappe's 500; Company's `check_if_transactions_exist`
-    runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators on Max print their own DOs (Delivery Note is in `BACA`).
+    runs with read (`BACA_SAJA`), so its form opens for read-only roles. Owners and operators on Max print their own DOs (Delivery Note is in `BACA`), and since 2026-12-09 make, submit and cancel them and change their own stations' `status` (`setup.TULIS`; every other Workstation field is permlevel 1, `setup._kunci_stasiun`; replayed by `_cek_tulis_max`). Each `erpnext.*` method the DO form calls goes into `ERPNEXT_BOLEH` only after it is checked for scope.
     A report call with no top-level `report_name` (export_query's `form_params`) is a 403, not Frappe's 500.
   - Accepted, low: every Desk user can list User and Item names (Frappe's Desk User select), and Connections counts
     on the shared Item/Customer count every company. The User list is "not found" for non-System-Managers (search bar

@@ -264,12 +264,15 @@ so use `python3.14`).
   - **Max:** also, beside a BPT role (`peran.PERAN_BPT`), the BPT icon with BPT Live (page roles) and the Asisten's BPT topic
     (`asisten.topik`; an SPBE-only Max user gets no BPT Live, `peran.boot`, and the Asisten on its SPBE topic only), Manufacturing (stations, downtime, the Plant Floor form's station board: `peran.stasiun_lantai` gives none to
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
+    Max also writes (Abel 2026-12-09, `setup.TULIS`): its own stations' `status` (every other Workstation field is
+    permlevel 1, read only for Max, `setup._kunci_stasiun`) and its own company's DOs (create, submit, cancel; no
+    delete or amend). Before that only Administrator could record a breakdown or a shipment. `peran._cek_tulis_max`.
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
     Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, SPBE, Laporan, Laporan SPBE, Alokasi and Data Kendaraan; SPBE's sidebar is SPBE Live alone and BPT's sidebar is
     BPT Live alone (`peran.boot` keeps only that link; no Beranda, workspace roles); the records are in Laporan's Data
     section.
-  - Station and BPT setup stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
+  - Station and BPT setup (a station's name, number, site, type, `disabled`) stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
     DOs, so its cylinders stay Siap Kirim. `api.twin_snapshot` and `peta` sit behind Setelan Akses `bpt_live`
     (`peran.METODE_FITUR`, `akses.wajib`); `find` isn't gated: own data only, scoped (`peta`'s registered list is by role, below).
   - **Since 2026-11-24 the package and role rules above are the defaults** (`akses.BAWAAN`, `PERLU_MAX`) of the Developer > Sistem >

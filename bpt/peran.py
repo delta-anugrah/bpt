@@ -1973,6 +1973,7 @@ def _check():
 		_cek_dua_pemilik()
 		_cek_nonaktif(situs["SMD"]["pf"], setup.PERTAMINA_USER)
 		_cek_anak(minta)
+		_cek_tulis_max(situs)
 		_cek_spbe_gerbang(situs["SMD"]["pemilik"], situs["SMD"]["operator"], minta)
 	finally:
 		frappe.set_user("Administrator")
@@ -1986,6 +1987,74 @@ def _check():
 		# Company insert clears every cache too
 		frappe.clear_cache()
 	return f"ok: retests visible {hasil}"
+
+
+def _cek_tulis_max(situs: dict):
+	"""Paket Max writes its own stations' status and its own company's DOs, nothing else (`setup.TULIS`, Abel
+	2026-12-09). Writes inside `_check`'s transaction, which rolls back."""
+	from bpt import setup
+
+	smd, mbd = situs["SMD"], situs["MBD"]
+	ws = frappe.get_all("Workstation", filters={"plant_floor": smd["pf"]}, pluck="name", order_by="name", limit=1)[0]
+	ws_lain = frappe.get_all("Workstation", filters={"plant_floor": mbd["pf"]}, pluck="name", limit=1)[0]
+	kunci = ["bpt_stasiun", "bpt_jumlah_operator", "workstation_type", "plant_floor", "disabled", "hour_rate"]
+	asli = frappe.db.get_value("Workstation", ws, kunci, as_dict=True)
+	company = smd["company"]
+	tutup = stok.tutup_terakhir(company)
+	siap = frappe.get_all("Tabung LPG", filters={"bpt_terakhir": smd["pf"], "retest_terakhir": ("<=", tutup),
+		"status": "Siap Kirim"}, pluck="name", limit=4)
+	assert len(siap) == 4, "run bpt.setup.seed_demo first (SMD needs Siap Kirim cylinders of a closed day)"
+
+	def do(perusahaan, kode):
+		return frappe.get_doc({
+			"doctype": "Delivery Note", "customer": frappe.db.get_value("Customer", {}), "company": perusahaan,
+			"items": [{"item_code": stok.TABUNG, "qty": len(kode), "rate": 0, "allow_zero_valuation_rate": 1,
+				"warehouse": stok.gudang(perusahaan)}],
+			"bpt_tabung": [{"tabung": k} for k in kode],
+		})
+
+	try:
+		for i, user in enumerate((smd["operator"], smd["pemilik"])):
+			frappe.set_user(user)
+			assert boleh("Workstation", "write", doc=ws), f"{user}: Max can't write its own station"
+			assert not boleh("Workstation", "write", doc=ws_lain), f"{user}: Max writes another company's station"
+			for p in ("create", "delete"):
+				assert not frappe.has_permission("Workstation", p), f"{user}: Max may {p} a station"
+			assert not frappe.has_permission("Delivery Note", "delete"), f"{user}: Max may delete a DO"
+			doc = frappe.get_doc("Workstation", ws)
+			doc.status = ("Problem", "Off")[i]
+			# level-1 fields: Frappe puts them back (`setup.STASIUN_UBAH`), the save still goes through
+			doc.update({"bpt_stasiun": 99, "bpt_jumlah_operator": 42, "disabled": 1, "hour_rate": 7})
+			doc.save()
+			sesudah = frappe.db.get_value("Workstation", ws, ["status", *kunci], as_dict=True)
+			assert sesudah.status == ("Problem", "Off")[i], f"{user}: the status didn't change"
+			assert all(sesudah[k] == asli[k] for k in kunci), f"{user}: a locked station field changed: {sesudah}"
+			doc = frappe.get_doc("Workstation", ws)
+			doc.plant_floor = mbd["pf"]
+			try:  # moving a station to another company's BPT: refused, or put back
+				doc.save()
+			except frappe.PermissionError:
+				frappe.clear_messages()
+			assert frappe.db.get_value("Workstation", ws, "plant_floor") == smd["pf"], f"{user}: moved a station"
+			try:  # another company's DO
+				do(mbd["company"], []).insert()
+				raise AssertionError(f"{user}: made another company's DO")
+			except (frappe.PermissionError, frappe.ValidationError):
+				frappe.clear_messages()
+			dn = do(company, siap[2 * i : 2 * i + 2]).insert()
+			dn.submit()
+			assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[2 * i : 2 * i + 2])}, pluck="status")) == {
+				"Beredar"}, f"{user}: its DO didn't ship"
+			dn.cancel()
+			assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[2 * i : 2 * i + 2])}, pluck="status")) == {
+				"Siap Kirim"}, f"{user}: cancelling its DO didn't bring the cylinders back"
+		# no Max, no write: Pertamina and a MOR user
+		for user in (setup.PERTAMINA_USER, setup.MOR_USER):
+			frappe.set_user(user)
+			for dt, p in (("Workstation", "write"), ("Delivery Note", "create"), ("Delivery Note", "submit")):
+				assert not frappe.has_permission(dt, p), f"{user} may {p} {dt}"
+	finally:
+		frappe.set_user("Administrator")
 
 
 UJI_SPBE = "PT Uji SPBE (cek)"  # _check's throwaway SPBE: its company and Plant Floor (abbr UJS), and their owner
