@@ -3,11 +3,14 @@ paths:
   - "bpt/asisten.py"
   - "bpt/laporan.py"
   - "bpt/suara.py"
+  - "bpt/halo.py"
   - "bpt/public/js/asisten.bundle.js"
+  - "bpt/public/js/asisten/*.js"
   - "bpt/public/vendor/genai.js"
   - "bpt/public/vendor/orb-ui.js"
   - "tools/asisten_desk.mjs"
   - "tools/asistentest.*"
+  - "tools/halotest.mjs"
 ---
 
 # Asisten PERTA PAS (`bpt/asisten.py`, `bpt/laporan.py`, `public/js/asisten.bundle.js`)
@@ -57,7 +60,30 @@ to load) takes its place with a state line ("Mendengarkan…", "Mencari di Retes
 as they are spoken; the same words go into the thread (question, a chip per tool, answer), so the conversation is there when
 it ends. A tap of the right Option key (right Alt elsewhere; "ketuk ⌥ kanan") opens the panel already talking; a second tap
 ends it (Jesse 2026-12-07). Only a lone tap counts (not a ⌥ combination, a click or a hold over 1 s). Not Fn: browsers never
-see it (macOS keeps it). Text typed while talking goes into the voice session; a typed "bacakan …"/"pakai suara" (`MINTA_SUARA`)
+see it (macOS keeps it).
+"Halo Perta" (Abel 2026-12-09) starts the same voice conversation without a key tap. A mic button in the panel header
+(`#halo`; hidden unless boot `bpt_asisten_suara`, which `peran.boot` sets from `asisten.sisi_fitur("suara")`, per side
+like `suara.sesi`, so Setelan Akses `suara` off hides it; the stored data is dropped unless it has this version's shape) records the phrase 5 times on the first click, then
+turns it off and on, with "Kelola suara" (each voice by name and Voice ID, Hapus, "Daftarkan suara baru"); on by default once
+registered. After the 5 takes the panel asks a name (the user's full name prefilled) and saves the voice on the server
+(`bpt/halo.py`: `daftar`, `simpan`, `hapus`; DocType Suara Halo, autoname `SH-#####` = the Voice ID; features and threshold, never
+audio). Per account: `user` is always the session's, another account's voice is never listed or deleted ("Suara tidak ditemukan."),
+at most 5 voices and 10 saves an hour per account (`suara._batas`), every method behind `suara._jaga` (the Asisten, Setelan Akses
+`suara` per side, not on the copy) and `peran.METODE_FITUR` `bpt.halo.`; `simpan` checks the shape exactly (5 takes of 10-250
+frames x 12 finite numbers, threshold above 0 and at most 0.25, a name of 1-60 characters without `` < > " ' & ` ``); the controller
+refuses any save outside `halo.py` (`frappe.flags.bpt_suara_halo`); not replicated. Each voice gets its own `Pemicu`: any of
+them wakes it. Off stays this browser's choice (localStorage `bpt_halo_mati:<user>`); the first version's browser-only
+`bpt_halo:<user>` is removed at mount. The listener has its own AudioContext and `getUserMedia` (echoCancellation,
+noiseSuppression; it starts at the page's first click or key, as browsers require) and a green pulsing dot on the button while
+it listens. It stops while a voice session runs (one microphone at a time), in a hidden tab and on pagehide, and restarts 0.8 s
+after `endVoice`. Nothing leaves the page before the phrase is heard. The engine is `public/js/asisten/halo.js`, a pure module:
+12 MFCCs per 10 ms (no mean subtraction), cosine frame distance, open-start DTW against the 5 takes, threshold = the worst
+leave-one-out score x `MARGIN` 1.5 within [`AMBANG_MIN` 0.07, `AMBANG_MAKS` 0.25] (a real WhatsApp voice note: own takes
+0.11-0.15, the nearest other sentence 0.27); `Pemicu`
+fires only when 200 ms of quiet follows within 400 ms, so "Halo Pertamina" never fires. Known limit (`shortcut:` in halo.js):
+speaker-dependent template matching for a quiet room (white noise about 25 dB under the voice holds, 20 dB not); a trained
+keyword model for everyone needs many speakers (later). Tests: `node tools/halotest.mjs`, `asistentest.mjs` and `bpt.halo._check`.
+Text typed while talking goes into the voice session; a typed "bacakan …"/"pakai suara" (`MINTA_SUARA`)
 starts one and sends the text into it. Each finished spoken turn also joins the typed history, so a typed follow-up to Claude
 knows what was said. Tutup, Percakapan baru, a hidden tab or leaving the page ends the session; Google ends a connection at about
 10 minutes (`goAway`): a note with "Mulai lagi" (no session resumption yet, a `ponytail:` in the bundle).
@@ -91,7 +117,7 @@ relayed to the server). `asistentest.mjs` replays all of it with a fake SDK and 
   `buka_dokumen` leaves out the same keys (and Links outside `allowed()`), in child rows too. A date alone as the end
   of a Datetime range (`<=`, `>`, a report's `to_*`) becomes 23:59:59 (`_sampai`): Frappe and ERPNext read it as
   midnight and left that day out. Time values must be HH:MM(:SS).
-- Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh`, `suara.sesi` and `suara.alat`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy and `bpt_asisten_topik` is not empty. No data reaches the Anthropic API or Google from a copy (T17).
+- Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh`, `suara.sesi` and `suara.alat`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy and `bpt_asisten_topik` is not empty; the Halo Perta listener and its button also need boot `bpt_asisten_suara`. No data reaches the Anthropic API or Google from a copy (T17).
 - It must never be able to write. Four locks keep it that way: it only has read tools, it reads as the asking user
   (`get_list`, `get_doc` + `check_permission`; two deliberate exceptions read through a BPT the asker may read:
   `ringkasan_bpt` via `api.snapshot`, and `kendali_twin`'s station count and name, never an SPBE's), a module allow-list (BPT,

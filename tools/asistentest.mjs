@@ -384,6 +384,105 @@ try {
   check(ph[0] === 12 && ph[1] === 378 && ph[2] >= 0, 'phone: panel fits the screen: ' + ph);
   await page.screenshot({path: OUT + 'asisten_phone.jpg', type: 'jpeg', quality: 85});
   await page.close();
+
+  // "Halo Perta" (Abel 2026-12-09): the header's mic button only with boot's flag
+  page = await open('');
+  await page.locator('#fab').click();
+  check(await S(page, `return r.getElementById('halo').hidden`), 'no suara flag: no Halo Perta button');
+  await page.close();
+  await haloUji();
 } finally { await browser.close(); }
+
+// The whole "Halo Perta" path in a browser whose fake microphone plays a recording on a loop: `say` (macOS) speaks
+// "Halo Perta" with quiet around it, so the five takes record themselves, then the next "Halo Perta" opens the voice
+// session (bpt.suara.sesi called); off, it never does.
+async function haloUji() {
+  const {execFileSync} = await import('child_process');
+  const {readFileSync, writeFileSync} = await import('fs');
+  const raw = OUT + 'halo_say.wav', wav = OUT + 'halo_mik.wav';
+  execFileSync('say', ['-v', 'Damayanti', '--data-format=LEI16@16000', '-o', raw, 'Halo Perta']);
+  const b = readFileSync(raw);
+  let p = 12;
+  while (b.toString('ascii', p, p + 4) !== 'data') p += 8 + b.readUInt32LE(p + 4);
+  const pcm = b.subarray(p + 8, p + 8 + b.readUInt32LE(p + 4)), sunyi = Buffer.alloc(16000 * 2 * 1.2);
+  const data = Buffer.concat([sunyi, pcm, sunyi]), h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  writeFileSync(wav, Buffer.concat([h, data]));
+  const br = await chromium.launch({executablePath: exe, headless: true, args: ['--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--use-file-for-fake-audio-capture=${wav}`]});
+  try {
+    // a server row of another shape is dropped, and the first version's browser-only voice is cleared: nothing listens
+    const rusak = await br.newContext({permissions: ['microphone']});
+    await rusak.addInitScript(() => {
+      localStorage.setItem('bpt_halo:tes@contoh.test', JSON.stringify({v: 1, templates: 'x', ambang: 5}));
+      localStorage.setItem('uji_halo_server', JSON.stringify([{id: 'SH-00009', nama: 'x', templat: 'x', ambang: 5}]));
+    });
+    const pr = await rusak.newPage();
+    const errR = []; pr.on('pageerror', e => errR.push(e.message));
+    await pr.route('https://asisten.test/**', serve);
+    await pr.goto('https://asisten.test/index.html?suara=1');
+    await pr.waitForTimeout(800);
+    const r0 = await S(pr, `const b = r.getElementById('halo'); return [b.hidden, b.title, b.classList.contains('dengar')]`);
+    const lama = await pr.evaluate(() => localStorage.getItem('bpt_halo:tes@contoh.test'));
+    check(!r0[0] && r0[1].startsWith('Daftarkan suara') && !r0[2] && lama === null && !errR.length,
+      'a malformed voice is dropped, the old browser copy cleared: ' + JSON.stringify(r0) + lama + errR.join(' | '));
+    await rusak.close();
+    const ctx = await br.newContext({viewport: {width: 1440, height: 860}, permissions: ['microphone']});
+    const page = await ctx.newPage();
+    const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.route('https://asisten.test/**', serve);
+    await page.goto('https://asisten.test/index.html?suara=1');
+    const btn = () => S(page, `const b = r.getElementById('halo'); return {hidden: b.hidden, pressed: b.getAttribute('aria-pressed'), title: b.title, dengar: b.classList.contains('dengar')}`);
+    const catatan = () => S(page, `return [...r.querySelectorAll('.msg.note')].map(n => n.textContent).join(' | ')`);
+    let s = await btn();
+    check(!s.hidden && s.pressed === 'false' && s.title.startsWith('Daftarkan suara'), 'Halo Perta not registered yet: ' + JSON.stringify(s));
+    await page.locator('#fab').click();
+    await S(page, `r.getElementById('halo').click()`);
+    check((await catatan()).includes('(1 dari 5)'), 'recording asks for the first take: ' + await catatan());
+    await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.querySelector('.msg.note input'), null, {timeout: 60000})
+      .catch(() => {});
+    check((await catatan()).includes('Nama suara ini'), 'five takes recorded, then a name is asked: ' + await catatan());
+    await S(page, `const i = r.querySelector('.msg.note input'); i.value = 'Suara Uji'; i.nextElementSibling.click()`);
+    await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.querySelector('.msg.note')?.textContent.includes('tersimpan'), null, {timeout: 5000})
+      .catch(() => {});
+    check((await catatan()).includes('Suara Uji” (SH-00001) tersimpan'), 'the voice is saved with its Voice ID: ' + await catatan());
+    const kirim = await page.evaluate(() => (LOG.halo || []).find(x => x.method === 'bpt.halo.simpan')?.body);
+    const tpl = kirim && JSON.parse(kirim.templat);
+    check(tpl?.length === 5 && tpl.every(t => t.every(c => c.length === 12)) && kirim.ambang > 0 && Object.keys(kirim).sort().join() === 'ambang,nama,templat',
+      'only the features go to the server');
+    // the next "Halo Perta" on the loop starts the conversation
+    await page.waitForFunction(() => LOG.sesi.length > 0, null, {timeout: 15000}).catch(() => {});
+    check(await page.evaluate(() => LOG.sesi.length === 1), '"Halo Perta" starts the voice session: ' + await page.evaluate(() => LOG.sesi.length));
+    s = await btn();
+    check(s.pressed === 'true' && !s.dengar, 'while talking the wake listener is off: ' + JSON.stringify(s));
+    // turned off: the conversation ended, nothing listens and nothing starts again
+    await S(page, `r.getElementById('go').click()`);
+    await S(page, `r.getElementById('halo').click()`);
+    const n = await page.evaluate(() => LOG.sesi.length);
+    await page.waitForTimeout(5000);
+    s = await btn();
+    check(s.pressed === 'false' && !s.dengar && (await catatan()).includes('dimatikan'), 'Halo Perta off: ' + JSON.stringify(s));
+    check(await page.evaluate((n) => LOG.sesi.length === n, n), 'off: "Halo Perta" starts nothing');
+    await page.screenshot({path: OUT + 'asisten_halo.jpg', type: 'jpeg', quality: 85});
+    await page.reload();
+    await page.waitForTimeout(500);
+    await page.waitForTimeout(500);
+    s = await btn();
+    check(s.pressed === 'false' && s.title.includes('mati'), 'the voice comes back from the server, off is kept after a reload: ' + JSON.stringify(s));
+    // Kelola suara: the voice with its Voice ID, deleted
+    await page.locator('#fab').click();
+    await S(page, `r.getElementById('halo').click()`);
+    await S(page, `[...r.querySelectorAll('.msg.note button')].find(b => b.textContent === 'Kelola suara').click()`);
+    check((await catatan()).includes('Suara Uji (SH-00001)'), 'Kelola suara lists the voice: ' + await catatan());
+    await S(page, `[...r.querySelectorAll('.msg.note button')].filter(b => b.textContent === 'Hapus').pop().click()`);
+    await page.waitForTimeout(300);
+    s = await btn();
+    check(s.title.startsWith('Daftarkan suara') && (await page.evaluate(() => localStorage.getItem('uji_halo_server'))) === '[]',
+      'Hapus deletes the voice on the server: ' + JSON.stringify(s));
+    check(!errs.length, 'Halo Perta: no JS error: ' + errs.join(' | '));
+  } finally { await br.close(); }
+}
 console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'asistentest ok');
 process.exitCode = fails.length ? 1 : 0;

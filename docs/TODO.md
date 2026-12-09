@@ -2,7 +2,17 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## More varied demo data: v0.0.77, Abel 2026-12-09
+## Halo Perta on the demo: v0.0.77, Abel 2026-12-09
+
+PR #170 (Halo Perta wake phrase, voices per account in Suara Halo). The demo on 2026-12-10 runs on demo-bpt: release
+v0.0.77 and deploy (migrate adds Suara Halo; build; restart backend). Then on demo-bpt: check `gemini_api_key` in
+Developer > Kunci API (Tes), sign in as the demo account the presenter uses, register their voice (5 takes, quiet room,
+mic close) and say "Halo Perta" once before the meeting. Still open: a real-microphone test (only TTS and one WhatsApp
+voice note so far), a leak-hunter run on `bpt/halo.py` (stopped on a usage limit; checked by hand), and the DPIA line for
+voice features (`docs/deploy-prep.md`). Local bpt.localhost still has the Tampomas sample SPBE: `peran`, `suara` and
+`asisten` `_check` fail there on plain main too until migrate and seed with PT Chunur.
+
+## More varied demo data: v0.0.78, Abel 2026-12-09
 
 Branch `feat/demo-data-beragam`. About 8 % afkir in new sample retests (seed and Retest Demo), Lulus green and Afkir red in
 the Retest Tabung and Tabung LPG lists, eight sample customers on the DOs (migrate patch `do_pelanggan_beragam` respreads
@@ -70,7 +80,7 @@ locked in code and prompt. PR #153 (v0.0.68): the voice's vendored modules serve
 (Ansible).
 
 - **Waiting on Abel:** `gemini_api_key` on the demo and the cloud (Developer > Kunci API, a paid-tier key), then talk
-  once by hand (the wave button, a right ⌥ tap), also as CNR's operator on its SPBE topic.
+  once by hand (the wave button, a right ⌥ tap, "Halo Perta" after registering a voice with the header's mic button), also as CNR's operator on its SPBE topic.
 - **Cloud:** patch `akses_asisten_spbe` turned `asisten` and `suara` on for the SPBE roles; switch them off in Setelan
   Akses if a real SPBE owner should not have it yet (its gate data then goes to Anthropic and Google).
 - **No voice fallback:** without Gemini the voice button shows an error and typed chat still works. Claude has no

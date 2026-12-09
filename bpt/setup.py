@@ -1476,7 +1476,7 @@ def _jejak_salah(baris, situs: dict) -> list[tuple]:
 
 # the Tebal Plat station's (`ut`) afkir trail text; bpt/patches/jejak_tanpa_sudut.py rewrote the old "< 1,905"
 TEBAL_AFKIR = "di bawah 1,905"
-PELANGGAN_LAMA = "SPPBE Contoh (DATA CONTOH)"  # the one customer every sample DO had until v0.0.77
+PELANGGAN_LAMA = "SPPBE Contoh (DATA CONTOH)"  # the one customer every sample DO had until v0.0.78
 # DATA CONTOH: the SPBEs and agents the sample DOs ship to (Abel 2026-12-09: one customer on every DO looked fake)
 PELANGGAN = [
 	"SPBE Cibatu Jaya (DATA CONTOH)",

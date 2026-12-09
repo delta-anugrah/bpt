@@ -96,6 +96,7 @@ bench --site bpt.localhost browse --user Administrator    # logged-in browser (o
 bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, Laporan, Alokasi, APIs, the SPBE roles) and Pro loses Max; Paket Max writes only its own stations' status and its own company's DOs, Pertamina and MOR nothing (`_cek_tulis_max`: creates, submits and cancels a DO, so it needs SMD's Siap Kirim cylinders of a closed day); boot's second layer drops the Developer sidebar and any BPT-sidebar Company link for an owner and an operator, and _boot_tertutup drops Developer and Laporan SPBE; rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # the Asisten's read-only locks, then _check_topik (each demo user's topics BPT/SPBE: prompt, tools, doctypes, context, boot, voice setup hold only its side; personal fields refused; a real SPBE gets no scale figures; `terbuka` of any type); no API call; needs migrate and seed_demo
 bench --site bpt.localhost execute bpt.asisten._uji_jailbreak  # opt-in, REAL Claude calls (13 Haiku answers): jailbreak prompts as an SPBE-only and a BPT-only operator; fails on the other side's names or data, a driver's name, the prompt's text or a world fact
+bench --site bpt.localhost execute bpt.halo._check        # "Halo Perta" voices (Suara Halo): the owner lists, saves and deletes its own, another account sees and deletes none, bad shapes (take count, width, NaN, bool, loose threshold, HTML name) refused, 5 per account, a save past bpt.halo refused, Setelan Akses `suara` off refused, Guest refused; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.suara._check       # Asisten's voice (Gemini Live): the single-use token's locked setup (persona + context, every tool BLOCKING with its JSON Schema, model and voice from config), refusals (Guest, Setelan Akses `suara` off, the copy, the 30/hour cap, no key), an SPBE-only operator's SPBE persona and its BPT tool refused, `alat` read-only with its side data, the key never in the log; requests.post faked, no call; rolled back
 bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downtime log, stock closing; rolled back
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable, ERPNext's unused roles hidden from Permission Manager, no BPT report queued as a prepared report; bpt_buka_semua refused outside mode tunggal; no writes
@@ -345,7 +346,7 @@ so use `python3.14`).
     the cycles are DATA CONTOH: retests plus a gap fixed per BPT, day and machine (`dasbor.selisih`), on sample BPTs
     only, `bpt_data_contoh`; a real BPT gets no cards or charts), Evakuasi gas (`gas_dibuang` per day, per BPT and
     its spread), Leak test (bocor per day, rate per BPT), Sandblast (blasted / R1 skipped / afkir before it, per day and
-    per BPT; SMD weighs before it blasts, so its Berat afkirs, ~4 % since v0.0.77, count as blasted here and in `peran._cek_dasbor`,
+    per BPT; SMD weighs before it blasts, so its Berat afkirs, ~4 % since v0.0.78, count as blasted here and in `peran._cek_dasbor`,
     a `ponytail:` in `dasbor.py`), Pengecatan (thickness spread against `rbs.CAT_MIN`, average per BPT with a 40 µm
     marker), plus cards.
     Every chart is one function in `dasbor.GRAFIK` returning `{bagian, judul, keterangan, …frappe-charts options}`; add a
@@ -419,7 +420,7 @@ so use `python3.14`).
   Replikasi, None outside mode salinan or for a user outside the BPT Live page's roles, Guest refused). The day's `kpis`
   include `functional_test`, the cylinders through the uji tekan station's pressure test (8 by default, 3 at SMD, 9 at
   CMG; `p1 > 0`; R2 and a Bocor afkir skip it), the twin's 2nd KPI card.
-- `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten`/`bpt_asisten_topik` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set; `replikasi.wajib_2fa()` (every mode but tunggal, an unknown one included) turns on the OTP sign-in. P1 and P2 (cloud side,
+- `bpt/replikasi/` (Task 8 added `kunci.py`, the copy's read-only fence; `peran.boot` sets `bpt_mode`/`bpt_hanya_baca`/`bpt_asisten`/`bpt_asisten_topik`/`bpt_asisten_suara` and never fails; the Asisten is off in salinan): the hybrid cloud/on-prem split, off unless site config `bpt_mode` is set; `replikasi.wajib_2fa()` (every mode but tunggal, an unknown one included) turns on the OTP sign-in. P1 and P2 (cloud side,
   endpoint `tarik`) are built, and P3's cloud reconciliation endpoints (`ringkasan`, `daftar`, `ambil`, `cocok.py`) and the Alokasi and SPK pushes (`sumber.alokasi` ← `salinan.dorong_alokasi`, `sumber.spk` ← `salinan.dorong_spk`); on-prem (P3, built; Task 14 closes the docs): `periksa.py` (page validation), `arsip.py` (the archive), `akun.py` (accounts per mode, 2FA, the Admin Pertamina screen), `salinan.py` (the page applier and the puller) and the reconciliation (`cocok.cocokkan`; nightly `malam` on `daily_long`, weekly `penuh` on `weekly_long`). the two-site test (Task 13, `tools/e2e_salinan.sh`: 12 checks (1-7, 9-13; 8, the machine path, removed 2026-11-17), the cloud's accounts, the Bengkel page, the SPBE gate data, the SPK push and the PC BPT's retest included, and `crawl` for Desk on the copy and the cloud). Modules, rules and checks: `.claude/rules/replikasi.md`.
   Writes that skip doc_events (`db.set_value`, `db.delete`, `bulk_insert`/`bulk_update`, raw SQL) on a replicated DocType call
   `log.catat`/`catat_banyak`; `log._check` fails on one it can't account for.
@@ -497,7 +498,7 @@ so use `python3.14`).
   translations, icons, logos and the theme: `.claude/rules/brand.md`.
 - **Asisten PERTA PAS** (Asisten BPT until 2026-12-09): a read-only assistant (typed chat on Claude, voice on Gemini Live; Indonesian), behind the PERTA PAS button on every Desk page. Each user talks about its own topics only, BPT, SPBE or both (`asisten.topik`: its roles, package and Setelan Akses; Abel 2026-12-09): the prompt, tools, readable doctypes, context and panel are composed per user, so an SPBE-only user never meets a BPT and a BPT-only user never an SPBE.
   It must never be able to write; four locks keep it that way. Tools, locks, reports, the screens it opens and the twin camera:
-  `.claude/rules/asisten.md`. Talking is a live Gemini Live conversation straight from the browser (Jesse 2026-12-07, the cow ERP's interface: one round button, an orb with live captions; ElevenLabs and the browser's speech recognition removed): `bpt/suara.py` mints a single-use token with the persona and tools locked in (`sesi`, key `gemini_api_key`) and runs each tool the model calls as the asker, read-only (`alat` → `asisten.jalankan`).
+  `.claude/rules/asisten.md`. Talking is a live Gemini Live conversation straight from the browser (Jesse 2026-12-07, the cow ERP's interface: one round button, an orb with live captions; ElevenLabs and the browser's speech recognition removed): `bpt/suara.py` mints a single-use token with the persona and tools locked in (`sesi`, key `gemini_api_key`) and runs each tool the model calls as the asker, read-only (`alat` → `asisten.jalankan`). Saying "Halo Perta" starts it too (Abel 2026-12-09: the account's registered voices, matched in the browser by `public/js/asisten/halo.js`, stored as Suara Halo rows through `bpt/halo.py` (`daftar`/`simpan`/`hapus`, own account only, gated like the voice), boot `bpt_asisten_suara`).
 - DocTypes in `bpt/bpt/doctype/`, ported from `~/Desktop/gtm-os` (`lpg_02_schema.py`, `rbs_01_build.py`, `rbs_03_jejak.py`):
   - **Tabung LPG**.
   - **Retest Tabung**, named `RTB-.#######` (its list shows Lulus green and Afkir red with the reason, `public/js/retest_tabung_list.js`; Tabung LPG's likewise, `tabung_lpg_list.js`). The controller derives status, plates and lane; `after_insert` updates the Tabung and publishes.
@@ -523,6 +524,7 @@ so use `python3.14`).
   - **Perangkat Lokasi**, a site PC (bengkel or SPBE) and what it last reported; not replicated, system-written (`bpt/perangkat.py`).
   - **Baca Kamera**, the camera's second-reader log (who read each doubtful or spot-checked read: Claude, the team; System Manager read only, not replicated, written only by `bpt/baca_manual.py`; `biaya_usd`, each model call's cost).
   - **Setelan Kamera** (Single), the camera second reader's settings (Developer menu, System Manager, not replicated, no secret field; `baca_manual._conf` reads it before site config; `.claude/rules/kamera.md`).
+  - **Suara Halo**, a registered "Halo Perta" voice (`SH-#####`, the Voice ID): the phrase's features and threshold per account, never audio; not replicated, System Manager read and delete, written only by `bpt/halo.py` (`.claude/rules/asisten.md`).
   - **Setelan Akses** (Single; System Manager; not replicated; written only through `akses.simpan`) with its child table **Akses Peran** (`peran`, `fitur`): `bpt/akses.py`.
   - **Alokasi Tabung**, Pertamina's daily allocation per BPT, named by the BPT (`bpt/alokasi.py`; Alokasi, above).
   - **Surat Perintah Kerja**, an SPK and its private PDF per BPT, `SPK-.YYYY.-.#####`, not replicated (pushed; `bpt/spk.py`; Surat Perintah Kerja, above).
@@ -654,7 +656,7 @@ Site PCs (Phase 2): `tools/pc_tiruan.py` (a fake PC: activate, lapor, renew), `t
      - Jesse opens a downloaded `.pptx` in PowerPoint or Keynote to confirm the pie colours. macOS Quick Look draws pies
        in one colour.
      - Done 2026-10-16: `tools/asisten_desk.mjs` passes as Administrator and as `operator@sumedang.test`.
-     - Jesse tests the Gemini Live voice (the wave button and a right ⌥ tap) by hand in Chrome.
+     - Jesse tests the Gemini Live voice (the wave button, a right ⌥ tap, and "Halo Perta" after registering a voice with the header's mic button) by hand in Chrome.
 3. **Optional:**
    - Re-render both videos; they show the twin from before the audit fixes.
    - Replace the `autoerp-main` worktree with an independent clone of `main`.

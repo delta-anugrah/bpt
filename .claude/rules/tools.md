@@ -89,7 +89,14 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   the session, a second tap ending it, the spoken turn in the next typed history; a report bringing the thread back with the session on, `unduh_laporan`
   answered by the panel (the spoken answer as the report's `ringkasan`), camera moves and screens while talking, a cancelled call unanswered, an unknown tool's
   error, goAway's "Mulai lagi", Tutup and Percakapan baru ending it, a typed "bacakan" asked by voice; no key, a denied microphone and plain http each say why in
-  the chat. Run `bench build --app bpt` first.
+  the chat. "Halo Perta": `?suara=1` (boot `bpt_asisten_suara`, `session.user`) shows the header's mic button, hidden without it; a
+  second Chromium plays a `say` (Damayanti) "Halo Perta" on a loop through `--use-file-for-fake-audio-capture`: the 5 takes record
+  themselves, a name is asked and only the features go to `bpt.halo.simpan` (stubbed in the page; a malformed server row is dropped,
+  the first version's `bpt_halo:<user>` cleared), the saved note shows the Voice ID, the next phrase calls `bpt.suara.sesi` once, the
+  listener is off while talking, off starts nothing and stays off after a reload, Kelola suara lists and deletes it (macOS only, `say`). Run `bench build --app bpt` first.
+- `node halotest.mjs`: the Halo Perta engine (`public/js/asisten/halo.js`) in node, no browser, bench or build (macOS `say`,
+  voice Damayanti): 5 takes as the enrollment, then 6 positives (alone, in a sentence, over noise) must each fire once and 12
+  negatives, "Halo Pertamina" and "Halo Pertiwi" included, never.
 - `node desk_crawl.mjs [user ...]` (default: Administrator, Pertamina, `mor3` and SMD's and MBD's owners and operators,
   no SPBE-only user; for an SPBE change pass `operator@chunur.test pemilik@sumedang.test`): every screen each role can reach in real Desk (needs `bench start`; read-only): every
   sidebar item, Saved Filters, the filter popover, the report view, the first record (every tab, its PDF), the new
