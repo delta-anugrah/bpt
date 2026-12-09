@@ -65,7 +65,9 @@ def _templat(templat) -> list:
 			and all(
 				isinstance(c, list)
 				and len(c) == CEP
-				and all(isinstance(x, int | float) and not isinstance(x, bool) and math.isfinite(x) and abs(x) < 1000 for x in c)
+				# abs first: math.isfinite on a huge int raised OverflowError (a 500 and an Error Log row each, leak hunt
+				# 2026-12-09); abs(nan) < 1000 and abs(inf) < 1000 are False
+				and all(isinstance(x, int | float) and not isinstance(x, bool) and abs(x) < 1000 for x in c)
 				for c in t
 			)
 			for t in templat
@@ -85,7 +87,7 @@ def simpan(nama=None, templat=None, ambang=None) -> dict:
 		frappe.throw("Nama suara 1-60 huruf, tanpa tanda < > \" ' & `.")
 	try:
 		ambang = float(ambang)
-	except (TypeError, ValueError):
+	except (TypeError, ValueError, OverflowError):
 		frappe.throw("Data suara tidak valid.")
 	if not (math.isfinite(ambang) and 0 < ambang <= AMBANG_MAKS):
 		frappe.throw("Data suara tidak valid.")
@@ -109,11 +111,15 @@ def simpan(nama=None, templat=None, ambang=None) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def hapus(id=None) -> dict:
-	"""Delete one of this account's voices; another account's or a missing one gets the same refusal."""
-	user = _jaga()
+	"""Delete one of this account's voices; another account's or a missing one gets the same refusal. Only a signed-in
+	account is needed, not the voice's switches: a user whose `suara` was switched off can still erase its own voice
+	(PDP erasure; leak hunt 2026-12-09), so `bpt.halo.hapus` is not in peran.METODE_FITUR."""
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
 	if not isinstance(id, str) or frappe.db.get_value(DT, id, "user") != user:
 		frappe.throw("Suara tidak ditemukan.", frappe.PermissionError)
-	frappe.delete_doc(DT, id, ignore_permissions=True)
+	frappe.delete_doc(DT, id, ignore_permissions=True, delete_permanently=True)  # no Deleted Document copy of the features
 	frappe.logger("bpt.asisten").info({"halo": "hapus", "user": user, "id": id})
 	return {"id": id}
 
@@ -175,13 +181,36 @@ def _check():
 			simpan(f"Suara {i}", json.dumps(take), 0.2)
 		ditolak(lambda: simpan("lebih", json.dumps(take), 0.2), "a sixth voice")
 		# suara off for the operator's role: every method refused, at the gate (METODE_FITUR) too
-		assert peran.METODE_FITUR.get("bpt.halo.") == ("asisten", "suara"), "bpt.halo. not gated in METODE_FITUR"
+		for m in ("daftar", "simpan"):
+			assert peran.METODE_FITUR.get(f"bpt.halo.{m}") == ("asisten", "suara"), f"bpt.halo.{m} not gated in METODE_FITUR"
+		assert not any(k.startswith("bpt.halo") and "hapus" in k or k == "bpt.halo." for k in peran.METODE_FITUR), (
+			"bpt.halo.hapus gated: an owner with suara off could not erase its voice")
 		sebagai(operator, {**akses.BAWAAN, peran.OPERATOR: akses.BAWAAN[peran.OPERATOR] - {"suara"}})
 		ditolak(daftar, "daftar with suara off")
 		# the owner deletes its own
 		sebagai(operator, akses.BAWAAN)
+		# a huge integer is refused as invalid data, never a 500 (math.isfinite raised OverflowError)
+		ditolak(lambda: simpan("x", "[[[" + "9" * 400 + "]]]", 0.2), "a 400-digit integer")
+		besar = json.dumps(take).replace("0.0", "9" * 400, 1)
+		ditolak(lambda: simpan("x", besar, 0.2), "a 400-digit integer in a valid shape")
+		# another account cannot read the rows through Frappe's own doors either
+		frappe.set_user(lain)
+		ditolak(lambda: frappe.get_list(DT) and None or frappe.throw("empty", frappe.PermissionError), "get_list")
+		ditolak(lambda: frappe.client.get(DT, hasil["id"]), "frappe.client.get by another account")
+		# suara off: the owner still erases its own voice, without a Deleted Document copy
+		sebagai(operator, {**akses.BAWAAN, peran.OPERATOR: akses.BAWAAN[peran.OPERATOR] - {"suara"}})
 		hapus(hasil["id"])
+		sebagai(operator, akses.BAWAAN)
 		assert hasil["id"] not in [r["id"] for r in daftar()], "hapus left the voice"
+		assert not frappe.db.exists("Deleted Document", {"deleted_doctype": DT, "deleted_name": hasil["id"]}), (
+			"hapus left a Deleted Document copy of the features")
+		# a System Manager's Desk delete keeps no features in its Deleted Document copy (SuaraHalo.on_trash)
+		frappe.set_user("Administrator")
+		kedua = frappe.get_all(DT, filters={"user": operator}, pluck="name")[0]
+		frappe.delete_doc(DT, kedua)
+		salinan = frappe.db.get_value("Deleted Document", {"deleted_doctype": DT, "deleted_name": kedua}, "data")
+		assert salinan and not json.loads(salinan).get("templat"), "a Desk delete kept the features in Deleted Document"
+		frappe.set_user(operator)
 		frappe.set_user("Guest")
 		ditolak(daftar, "Guest")
 	finally:

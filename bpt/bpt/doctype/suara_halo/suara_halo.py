@@ -11,3 +11,8 @@ class SuaraHalo(Document):
 	def validate(self):
 		if not frappe.flags.bpt_suara_halo:
 			frappe.throw("Suara Halo hanya diubah oleh sistem.", frappe.PermissionError)
+
+	def on_trash(self):
+		# Frappe copies the deleted row into Deleted Document from this same object, by db_insert (no hooks run):
+		# emptying the features here keeps them out of that copy (PDP erasure; leak hunt 2026-12-09)
+		self.templat = None
