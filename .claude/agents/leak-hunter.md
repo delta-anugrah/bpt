@@ -14,7 +14,8 @@ A leak is any request through which a role gets data outside its scope (`.claude
   Jesse 2026-10-30). Without the role Paket Max (company on Pro) neither may reach BPT Live, the Asisten, stations,
   downtime, stock or DOs (CLAUDE.md, Packages).
 - SPBE User and Pemilik SPBE: the same for an SPBE (Jesse 2026-10-30), and no BPT screen at all: no Retest Tabung,
-  Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten, Paket Max or not (`peran.PERAN_BPT`).
+  Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live, Paket Max or not (`peran.PERAN_BPT`); the Asisten only on the SPBE
+  topic (2026-12-09, `asisten.topik`, Paket Max needed).
 - Pertamina MOR: the sites of one MOR. Pertamina: every site; its Plant Floor read covers SPBE sites too
   (`peran._check` replays it), while BPT screens (`peran.BPT`) show BPTs only. Both read retests, cylinders, BPT Live,
   Laporan and the Asisten, write Alokasi (Pertamina every row, a MOR user its MOR's), and read no stock, DOs,
@@ -63,6 +64,11 @@ Check every change against the bypass classes found so far:
     and name) take their BPT only from `_nama_sah`, this answer's moves or `tanya`'s `terbuka` membership check, and
     never an SPBE. Paket Max without a BPT role gets no BPT topic (`asisten.topik`); an SPBE role gets the SPBE topic only, and
     every tool, doctype, page and context line follows the topics (`alat_boleh`, `allowed`, `HALAMAN_TOPIK`, `_konteks`).
+    Plant Floor is in both topics, so a one-topic asker's `cari_data`, `_nama_sah` and `buka_dokumen` are narrowed by
+    `_jenis_situs`, and a refusal names only its own sites (`_situs_pilihan`). Voice and `unduh` are judged per side through
+    `sempitkan("suara"/"unduh")`, never on the union (a dual owner with `suara` off on its BPT side must not talk BPT).
+    People are never read: `TANPA_FIELD` is refused by `_pribadi` in fields, filters, group/order, Link hops and reports,
+    and rows with `deleted_at` set (`HIDUP_DT`) are no data.
     Voice (`bpt/suara.py`, Gemini Live, Jesse 2026-12-07): the key never reaches a browser; `sesi` mints a single-use
     token (`uses` 1, 15 min, a new session within 2 min) whose `bidiGenerateContentSetup` locks model, voice, the
     persona (`asisten.sistem()` + `_konteks` of the asker, tools `alat_model()`) and the tools, so the browser cannot change them; the key lives

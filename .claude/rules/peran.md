@@ -349,7 +349,8 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
   (a role with no rows is all off), else `bawaan()`; any error gives `bawaan()`, so boot never fails.
   `pastikan` (in `ensure_setup`) seeds `bawaan()` once and never touches rows a person saved: a site stored before a default changed
   (the SPBE `unduh`, Pertamina's `login`) keeps its rows. Patch `akses_login_pertamina` adds Pertamina's three `login` rows once to a
-  stored site, and does nothing on a cloud with a copy connected; patch `akses_spbe_live` adds the `spbe_live` rows once; other new
+  stored site, and does nothing on a cloud with a copy connected; patch `akses_spbe_live` adds the `spbe_live` rows once, and patch `akses_asisten_spbe` (2026-12-09) adds `asisten` and `suara`
+  for Pemilik SPBE and SPBE User once; other new
   defaults on a stored site are set by hand on the screen.
 - **`boleh(fitur, user)`**: the union over the user's own Has Role rows in `ATUR` (never `frappe.get_roles`: Administrator holds
   them all); Administrator and System Manager always, a PC account never. `PERLU_MAX` features (`bpt_live`, `asisten`, `suara`, `beranda`,

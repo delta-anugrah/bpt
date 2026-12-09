@@ -142,7 +142,7 @@ relayed to the server). `asistentest.mjs` replays all of it with a fake SDK and 
   the PDF).
   - Claude only describes the sections; the server runs each query, so every number in a file comes from the
     database. Claude's answer becomes the summary.
-  - Speed (Abel 2026-11-09): `SYSTEM` makes `buat_laporan` the first tool of a report, never `ringkasan_bpt` or
+  - Speed (Abel 2026-11-09): `SYSTEM_KERJA` makes `buat_laporan` the first tool of a report, never `ringkasan_bpt` or
     `cari_data` to fetch the figures first; its result carries every section's figures for the summary, and the context
     message names the latest day with retests (`dasbor.hari_akhir`). Four real report questions, three runs: tool
     rounds 4/3/2/2 → mostly 1, about 9.4 s → 6.8 s, every section equal to SQL. A summary from `ringkasan_bpt` had
