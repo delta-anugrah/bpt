@@ -608,6 +608,7 @@ METODE_FITUR = {
 	"bpt.asisten.tanya": "asisten",
 	"bpt.asisten.unduh": ("asisten", "unduh"),  # a download is a download, from the Asisten too (leak hunt RISK 3)
 	"bpt.suara.": ("asisten", "suara"),  # Gemini Live: the Asisten's voice (suara.sesi, suara.alat)
+	"bpt.halo.": ("asisten", "suara"),  # the "Halo Perta" voices (halo.daftar, simpan, hapus)
 	"bpt.api.twin_snapshot": "bpt_live",
 	"bpt.api.peta": "bpt_live",
 	"bpt.dasbor.data": "dasbor",
@@ -690,6 +691,8 @@ def boot(bootinfo):
 		bootinfo.bpt_asisten = asisten.aktif()
 		# the Asisten's topics, BPT and/or SPBE (Abel 2026-12-09): the panel mounts only with one
 		bootinfo.bpt_asisten_topik = sorted(asisten.topik()) if bootinfo.bpt_asisten else []
+		# "Halo Perta" listens only for a user who may talk: judged per side like suara.sesi (asisten.sisi_fitur; leak hunt)
+		bootinfo.bpt_asisten_suara = bool(bootinfo.bpt_asisten_topik) and bool(asisten.sisi_fitur("suara"))
 		# an account with a temporary password: Desk shows the change-password dialog (replikasi/akun.py)
 		from bpt.replikasi import akun
 
@@ -702,6 +705,7 @@ def boot(bootinfo):
 		# no Asisten button when the flags are unknown (fail closed); the server fence answers any write anyway
 		bootinfo.setdefault("bpt_asisten", False)
 		bootinfo.setdefault("bpt_asisten_topik", [])
+		bootinfo.setdefault("bpt_asisten_suara", False)
 		bootinfo.setdefault("bpt_hanya_baca", [])
 		bootinfo.setdefault("bpt_sandi_sementara", False)
 	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed

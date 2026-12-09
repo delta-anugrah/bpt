@@ -259,7 +259,7 @@ on the diff.
     - BPT Live's page roles and the BPT workspace still list Paket Max. For an SPBE-only user the "not found" is
       client-side (`peran.boot` drops `page_info["bpt-live"]` and the BPT workspace); the data stays behind
       `twin_snapshot`'s refusal.
-  - `peran.boot` sets `bpt_mode`, `bpt_hanya_baca`, `bpt_asisten` and `bpt_asisten_topik` (`asisten.topik`) first, for every user, in a try block that never fails (its error log is guarded too; on failure no Asisten).
+  - `peran.boot` sets `bpt_mode`, `bpt_hanya_baca`, `bpt_asisten`, `bpt_asisten_topik` (`asisten.topik`) and `bpt_asisten_suara` (`asisten.sisi_fitur("suara")`, per side: the "Halo Perta" listener, `asisten.md`) first, for every user, in a try block that never fails (its error log is guarded too; on failure no Asisten).
     The rest of boot (the `_bebas` check, roles, the sidebar pruning, the `:Company` filter through `boleh`) is in a second try.
     "Perusahaan (Paket)" (Company) and the demo switches live in the Developer sidebar since 2026-11-19 (System Manager
     only, by mode: `blokir.DEVELOPER_MODE`, `blokir.md`); the BPT and System sidebars no longer carry them. As a second
