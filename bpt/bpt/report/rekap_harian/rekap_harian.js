@@ -1,4 +1,4 @@
-// Rekap Harian: bpt/bpt/report/rekap_harian/rekap_harian.py. Plain filter objects, fieldname first: Asisten BPT reads them
+// Rekap Harian: bpt/bpt/report/rekap_harian/rekap_harian.py. Plain filter objects, fieldname first: Asisten PERTA PAS reads them
 // (asisten.filter_laporan).
 frappe.query_reports["Rekap Harian"] = {
 	filters: [

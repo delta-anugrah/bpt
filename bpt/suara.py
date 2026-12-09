@@ -1,11 +1,11 @@
-"""Asisten BPT's voice: a live conversation over Gemini Live (Jesse 2026-12-07, after the cow ERP's assistant).
+"""The Asisten's voice (Asisten PERTA PAS): a live conversation over Gemini Live (Jesse 2026-12-07, after the cow ERP's assistant).
 
 Until 2026-12-07 the panel took turns: the browser's speech recognition heard the question, Claude answered (`tanya`)
 and ElevenLabs read a summary aloud. Now the browser talks to Gemini Live itself, over a WebSocket, with the microphone
 open from the tap and the answer interruptible; typed questions stay Claude's (`asisten.tanya`).
 
 The key never leaves this server. `sesi` mints a single-use ephemeral token (`v1beta/auth_tokens`) with the whole
-session locked into it: model, voice, the persona (`asisten.SYSTEM` plus the asker's context) and the tools, so a
+session locked into it: model, voice, the persona (`asisten.sistem()`, per the asker's topics, plus the asker's context) and the tools, so a
 browser can neither read the key nor change what the model is or may call ("the setup message from the Live API
 connection is ignored", Google's reference). Every tool the model calls comes back through the browser to `alat`,
 which runs it as the signed-in user with the Asisten's four locks (`asisten.run_tool`: read tools only, the asker's
@@ -55,7 +55,7 @@ SUARA_TAMBAHAN = """
 
 Kamu sedang BERBICARA dengan penanya lewat suara (Gemini Live), bukan mengetik. Jawab singkat dalam bahasa lisan:
 paling banyak 3-4 kalimat, tanpa markdown, tanpa tabel, tanpa daftar panjang. Sebut angka terpenting saja dan bulatkan
-kalau wajar. Laporan dari buat_laporan, layar dari buka_halaman dan gerakan kamera dari kendali_twin langsung tampil di
+kalau wajar. Laporan dari buat_laporan, layar dari buka_halaman dan gerakan kamera langsung tampil di
 layar penanya: cukup sebut apa yang tampil, jangan bacakan isinya baris demi baris. Kalau penanya minta laporan
 diunduh (Excel, PDF, PowerPoint), panggil unduh_laporan dengan formatnya. Kalau penanya memotong, berhenti dan dengarkan.
 Ingat aturan BAHASA di awal: bahasa Indonesia kecuali penanya jelas memakai bahasa lain."""
@@ -84,6 +84,8 @@ def _jaga():
 	asisten._wajib_aktif()
 	asisten._penanya()
 	akses.wajib("suara")
+	if not asisten.sempitkan("suara"):  # per side: the voice covers only the topics whose side has `suara` on
+		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
 
 
 def _batas(apa: str, per_jam: int) -> bool:
@@ -105,7 +107,7 @@ def deklarasi() -> list[dict]:
 	from bpt import asisten
 
 	fns = [
-		{"name": t["name"], "description": t["description"], "parametersJsonSchema": t["input_schema"]} for t in asisten.TOOLS
+		{"name": t["name"], "description": t["description"], "parametersJsonSchema": t["input_schema"]} for t in asisten.alat_model()
 	]
 	return [{**f, "behavior": "BLOCKING"} for f in [*fns, UNDUH_LAPORAN]]
 
@@ -121,7 +123,7 @@ def setelan(terbuka=None) -> dict:
 			"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": frappe.conf.get("bpt_gemini_suara") or SUARA}},
 		},
 		"systemInstruction": {
-			"parts": [{"text": AWAL + asisten.SYSTEM + SUARA_TAMBAHAN + "\n\n" + asisten._konteks(asisten._mulai(terbuka))}]
+			"parts": [{"text": AWAL + asisten.sistem() + SUARA_TAMBAHAN + "\n\n" + asisten._konteks(asisten._mulai(terbuka))}]
 		},
 		"tools": [{"functionDeclarations": deklarasi()}],
 		# hints for the transcript (else "Halo" is written "Alô"); the model itself follows any language
@@ -268,12 +270,12 @@ def _check():
 		assert gen["responseModalities"] == ["AUDIO"] and gen["speechConfig"]["languageCode"] == BAHASA
 		assert gen["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == SUARA
 		teks = setup_["systemInstruction"]["parts"][0]["text"]
-		assert teks.startswith(AWAL + asisten.SYSTEM) and SUARA_TAMBAHAN in teks and pf in teks, "persona + the asker's context"
+		assert teks.startswith(AWAL + asisten.sistem()) and "ringkasan_spbe" not in teks and SUARA_TAMBAHAN in teks and pf in teks, "persona + the asker's context"
 		# Indonesian by default, other languages still heard (Jesse 2026-12-08)
 		assert AWAL.startswith("BAHASA: Bahasa bawaanmu adalah bahasa Indonesia")
 		assert setup_["inputAudioTranscription"]["languageCodes"] == [BAHASA, "jv-ID", "su-ID", "en-US"]
 		fns = setup_["tools"][0]["functionDeclarations"]
-		assert {f["name"] for f in fns} == {t["name"] for t in asisten.TOOLS} | {"unduh_laporan"}, fns
+		assert {f["name"] for f in fns} == {t["name"] for t in asisten.alat_model()} | {"unduh_laporan"} and "ringkasan_spbe" not in str(fns), fns
 		assert all(f["behavior"] == "BLOCKING" and f["parametersJsonSchema"]["type"] == "object" for f in fns)
 		assert "parameters" not in fns[0], "JSON Schema only: the two fields are mutually exclusive"
 		# the browser gets the token, never the setup (persona, context, tools)
@@ -308,10 +310,18 @@ def _check():
 		assert r["salah"], "a doctype outside the module allow-list"
 		assert alat("buat_laporan", "bukan json")["salah"], "args that are no object"
 
-		# refusals: Guest, an SPBE-only operator, Setelan Akses `suara` off, the copy
-		for u in ("Guest", spbe_op):
-			frappe.set_user(u)
-			assert ditolak(sesi) and ditolak(lambda: alat("ringkasan_bpt", {})), u
+		# refusals: Guest, Setelan Akses `suara` off, the copy
+		frappe.set_user("Guest")
+		assert ditolak(sesi) and ditolak(lambda: alat("ringkasan_bpt", {})), "Guest"
+		# an SPBE-only operator talks since 2026-12-09, on its own topic: a BPT tool is as unknown as a made-up one
+		frappe.set_user(spbe_op)
+		frappe.local.cache.pop("bpt_asisten_topik", None)
+		assert sesi().get("token"), "an SPBE-only operator talks"
+		teks = terkirim[-1][1]["json"]["bidiGenerateContentSetup"]["systemInstruction"]["parts"][0]["text"]
+		assert "ringkasan_spbe" in teks and "ringkasan_bpt" not in teks, "the SPBE operator's persona"
+		r = alat("ringkasan_bpt", {})
+		assert r["salah"] and "tidak ada" in r["hasil"], r
+		assert not alat("ringkasan_spbe", {})["salah"], "its own SPBE summary"
 		frappe.set_user(OPERATOR)
 		asli_lolos = akses._lolos
 		akses._lolos = lambda f, user=None: f != "suara" and asli_lolos(f, user)

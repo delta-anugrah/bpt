@@ -76,7 +76,7 @@ _PERTAMINA = {
 	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live",
 }  # fmt: skip
 # an SPBE role: its Plant Floor and (Max) stations, plus the Stock sidebar and DOs that Paket Max's BACA grants an
-# SPBE-only Max user today (no BPT Live, Beranda, Asisten, retests, reports or Alokasi: peran.md, SPBE roles), and
+# SPBE-only Max user today (no BPT Live, Beranda, retests, reports or Alokasi: peran.md, SPBE roles), and
 # `unduh`: list export and the DO / stock PDFs were theirs on main (final review I1)
 _SPBE = {"login", "spbe", "data_kendaraan", "spbe_live", "stasiun", "stok", "kirim", "unduh", "asisten", "suara"}
 BAWAAN: dict[str, frozenset[str]] = {
@@ -403,6 +403,7 @@ def pangkas(bootinfo) -> None:
 		return
 	if "asisten" in mati:
 		bootinfo.bpt_asisten = False  # the panel mounts only on this flag (asisten.bundle.js)
+		bootinfo.bpt_asisten_topik = []
 
 	def tutup(tabel):
 		return {n for n, butuh in tabel.items() if not butuh - mati}

@@ -1,4 +1,4 @@
-// Test the bundled Asisten BPT panel outside Frappe: role gate, CSS isolation, key isolation, chat history,
+// Test the bundled Asisten PERTA PAS panel outside Frappe: role gate, CSS isolation, key isolation, chat history,
 // progress, errors, the Gemini Live voice session (SDK, orb and microphone faked), BPT Live placement, phone width.
 // No server or API call.
 // Tests the last `bench build --app bpt` (bpt/public/dist); screenshots land in out/.
@@ -47,7 +47,13 @@ const S = (page, js) => page.evaluate(`(() => { const r = document.getElementByI
 try {
   // role gate
   let page = await open('?role=none');
-  check(await page.evaluate(() => !document.getElementById('bpt-asisten')), 'no BPT User role -> no button');
+  check(await page.evaluate(() => !document.getElementById('bpt-asisten')), 'no Asisten topic -> no button');
+  await page.close();
+  // an SPBE-only user (Abel 2026-12-09): the panel, with SPBE examples and no word of BPT
+  page = await open('?topik=spbe');
+  await page.locator('#fab').click();
+  const spbe = await S(page, `return r.querySelector('.hint').textContent + '|' + [...r.querySelectorAll('.chips button')].map(b => b.textContent).join('|') + '|' + r.querySelector('.panel .t').textContent`);
+  check(spbe.includes('SPBE') && !/\bBPT\b/.test(spbe.replace(/SPBE/g, '')) && spbe.includes('Asisten PERTA PAS'), 'SPBE-only panel: ' + spbe);
   await page.close();
   // the on-prem copy (peran.boot sets bpt_asisten false) and a boot without the flag: no button, even for Paket Max
   for (const q of ['?asisten=0', '?asisten=tanpa']) {
@@ -221,7 +227,7 @@ try {
 
   // the right ⌥ tap opens the panel already talking; only a lone tap counts
   page = await open('?mac=1');
-  check((await S(page, `return r.querySelector('.kb').textContent + '|' + r.getElementById('fab').title`)) === ' · ketuk ⌥ kanan untuk bicara|Asisten BPT · ketuk ⌥ kanan untuk bicara', 'a Mac shows the right ⌥ tap');
+  check((await S(page, `return r.querySelector('.kb').textContent + '|' + r.getElementById('fab').title`)) === ' · ketuk ⌥ kanan untuk bicara|Asisten PERTA PAS · ketuk ⌥ kanan untuk bicara', 'a Mac shows the right ⌥ tap');
   check((await S(page, `return r.getElementById('fab').querySelector('img').getAttribute('src')`)) === '/assets/bpt/images/perta-pas-mark.svg', 'the corner button is the PERTA PAS mark');
   await page.keyboard.press('AltLeft');
   await page.keyboard.down('AltRight'); await page.keyboard.press('KeyE'); await page.keyboard.up('AltRight');

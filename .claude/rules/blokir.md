@@ -136,7 +136,7 @@ List) but out of reach, for everyone including Administrator. To make something 
     Status and Arsip Replikasi, and last section Sistem with the page `kunci-api` (Kunci API, `bpt/kunci_api.py`: our
     team replaces the API keys in `site_config.json` from Desk, write-only, the caller's own password again, 5 wrong
     passwords lock it for an hour, audit in `bpt.akun.log` without the value; cards grouped by `KUNCI`'s section
-    (Asisten BPT, Kamera penimbangan); Tes semua and a Tes per key (`kunci_api.tes`: one cheap call
+    (Asisten PERTA PAS, Kamera penimbangan); Tes semua and a Tes per key (`kunci_api.tes`: one cheap call
     per provider from the stored value, Anthropic's model list, OpenRouter's key info, Gemini's model list,
     Telegram getMe; a fixed text per status, never the provider's body or an exception's text), run
     again after every save; check `bpt.kunci_api._check`, which

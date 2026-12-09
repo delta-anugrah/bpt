@@ -76,7 +76,7 @@ const salin = (snap, s) => ({
 	recent: [],
 	recent_afkir: [],
 });
-// The last mounted twin is bpt.live.twin, so Asisten BPT can move its camera (twin.perintah). This lives here, not in
+// The last mounted twin is bpt.live.twin, so Asisten PERTA PAS can move its camera (twin.perintah). This lives here, not in
 // the page script: Desk caches page scripts in localStorage until `bench clear-cache`, while this bundle is hashed.
 bpt.live.mount = (...args) => (bpt.live.twin = mount(...args));
 
@@ -544,7 +544,7 @@ bpt.live.halaman = (host) => {
 		else peta.beranda();
 	}
 
-	// Asisten BPT moves the camera through bpt.live.twin: commands queue, and wait for (or trigger) the right BPT
+	// Asisten PERTA PAS moves the camera through bpt.live.twin: commands queue, and wait for (or trigger) the right BPT
 	let antre = Promise.resolve();
 	const proxy = {
 		perintah(cmd = {}) {

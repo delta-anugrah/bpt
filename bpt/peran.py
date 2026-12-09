@@ -41,7 +41,7 @@ OPERATOR = "BPT User"
 # an SPBE's owner and operator (Jesse 2026-10-30): scoped like a BPT's, on the SPBE sidebar, no BPT screen
 PEMILIK_SPBE = "Pemilik SPBE"
 OPERATOR_SPBE = "SPBE User"
-# owners and operators of a company on the Max package (Company.bpt_paket; blank counts as Max): BPT Live, Asisten BPT,
+# owners and operators of a company on the Max package (Company.bpt_paket; blank counts as Max): BPT Live, Asisten PERTA PAS,
 # stations, downtime, stock and DOs. Pro keeps retests, cylinders and Laporan (Jesse 2026-10-22). Given only by `atur`.
 MAX = "Paket Max"
 # "Perusahaan (Paket)" and the demo switches live in the Developer sidebar since 2026-11-19 (System Manager only, by mode:
@@ -533,6 +533,8 @@ def boot(bootinfo):
 		bootinfo.bpt_mode = mode()
 		bootinfo.bpt_hanya_baca = kunci.hanya_baca()
 		bootinfo.bpt_asisten = asisten.aktif()
+		# the Asisten's topics, BPT and/or SPBE (Abel 2026-12-09): the panel mounts only with one
+		bootinfo.bpt_asisten_topik = sorted(asisten.topik()) if bootinfo.bpt_asisten else []
 		# an account with a temporary password: Desk shows the change-password dialog (replikasi/akun.py)
 		from bpt.replikasi import akun
 
@@ -544,6 +546,7 @@ def boot(bootinfo):
 			pass
 		# no Asisten button when the flags are unknown (fail closed); the server fence answers any write anyway
 		bootinfo.setdefault("bpt_asisten", False)
+		bootinfo.setdefault("bpt_asisten_topik", [])
 		bootinfo.setdefault("bpt_hanya_baca", [])
 		bootinfo.setdefault("bpt_sandi_sementara", False)
 	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed
@@ -2056,12 +2059,16 @@ def _cek_spbe_contoh(minta):
 	assert not frappe.get_list("Tabung LPG", pluck="name"), f"{spbe['operator']} lists cylinders (Paket Max's select on Tabung LPG)"
 	for pf in (tpm, smd["pf"]):
 		ditolak(lambda p=pf: api.twin_snapshot(p), f"{spbe['operator']}: BPT Live of {pf}")
-	ditolak(asisten._penanya, f"{spbe['operator']} asks the Asisten")
+	# the Asisten on its SPBE topic alone (Abel 2026-12-09; refused until then): asisten._check_topik replays the rest
+	frappe.local.cache.pop("bpt_asisten_topik", None)
+	asisten._penanya()
+	assert asisten.topik() == {"spbe"}, f"{spbe['operator']}'s Asisten topics: {asisten.topik()}"
 	assert minta("/api/method/" + DILARANG[1], "POST", report_name="Downtime Analysis", filters="{}"), "an SPBE operator's background report"
 	bi = _boot()
 	assert "spbe" in bi.workspace_sidebar_item and "SPBE" in bi.ikon, f"{spbe['operator']} lost the SPBE sidebar or icon"
 	assert "bpt" not in bi.workspace_sidebar_item and "BPT" not in bi.ikon, f"{spbe['operator']} (Max) got BPT's sidebar or icon"
 	assert "bpt-live" not in bi.page_info and "BPT" not in {w["name"] for w in bi.workspaces["pages"]}, "BPT Live or Beranda by URL"
+	assert bi.bpt_asisten_topik == ["spbe"], f"{spbe['operator']}'s panel topics: {bi.bpt_asisten_topik}"
 	user = next(x["pemilik"] for x in setup.SITUS if x["kode"] == "MBD")
 	frappe.set_user(user)
 	bi = _boot()

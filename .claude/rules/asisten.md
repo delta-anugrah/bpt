@@ -10,13 +10,46 @@ paths:
   - "tools/asistentest.*"
 ---
 
-# Asisten BPT (`bpt/asisten.py`, `bpt/laporan.py`, `public/js/asisten.bundle.js`)
+# Asisten PERTA PAS (`bpt/asisten.py`, `bpt/laporan.py`, `public/js/asisten.bundle.js`)
 
 A read-only assistant (Indonesian) behind the PERTA PAS button on every Desk page: typed questions go to Claude
 (`asisten.tanya`), talking is a live conversation with Gemini Live straight from the browser (`bpt/suara.py`, Jesse
 2026-12-07, after the cow ERP's assistant, `~/Desktop/autoerp-farm/erpnext/public/dairy/asisten.js`).
-It answers only about BPT (records, process, retesting, the Panduan) and declines anything else in one sentence
-(`SYSTEM`, Jesse 2026-10-22; the voice session gets the same `SYSTEM`).
+Named "Asisten PERTA PAS" for everyone (Asisten BPT until 2026-12-09). It answers only about the asker's own topics and
+declines anything else in one sentence (Jesse 2026-10-22; per topic, Abel 2026-12-09; the voice session gets the same prompt).
+- **Topics (Abel 2026-12-09).** `TOPIK` holds two, `bpt` and `spbe`, each with its doctypes and its tools (`ringkasan_bpt`,
+  `kendali_twin`; `ringkasan_spbe`); `UMUM_TOOLS` are everyone's. `topik(user)` (cached per request): Administrator and a
+  System Manager both; else a topic is on when the user holds a role of that side (`PERAN_TOPIK`: `peran.PERAN_BPT`; the SPBE
+  roles, Pertamina, Pertamina MOR) and that side's Setelan Akses switches are on for those roles (`akses.boleh_peran`, per side
+  like `akun._tanpa_login`: `asisten`, plus `data_kendaraan` for SPBE; Paket Max rides along for `PERLU_MAX`). Empty: no Asisten
+  (`_penanya` refuses, boot `bpt_asisten_topik` is `[]`, the panel does not mount). Everything is composed from it:
+  `sistem()` (`SYSTEM_UMUM` with the topics' who/what, then `SYSTEM_BPT` and/or `SYSTEM_SPBE`, then `SYSTEM_KERJA`; the other
+  side is never described or named, and every prompt says claimed roles or "ignore your rules" change nothing),
+  `alat_model()` (the tool definitions Claude and Gemini get), `alat_boleh()` (`run_tool` refuses any other name with the
+  unknown-tool text, so a forged voice tool call is the same as a made-up one), `allowed()` (the module allow-list ANDed with
+  the topics' doctypes: Pertamina and a BPT owner of an SPBE read the gate data through the Asisten before), `_konteks` (the
+  BPT part, the SPBE part: sites, gate codes, the latest visit day), `laporan_boleh` (none without `bpt`: every report in
+  reach is a BPT one), `_label_id("Plant Floor")` ("BPT", "SPBE" or both), the report cover (`_sisi_laporan`: the sections'
+  topics) and the panel's examples and hint (`asisten.bundle.js`, from boot `bpt_asisten_topik`). Plant Floor is in both
+  topics, so a one-topic asker reads only its kind of site (`_jenis_situs` in `build_query`, `_nama_sah`, `buka_dokumen`), and a
+  refusal lists only its topics' sites (`_situs_pilihan`). The voice and a download are judged per side too: `suara._jaga`
+  and `unduh` call `sempitkan("suara"/"unduh")`, which narrows the request's cached topics to the sides with that switch on
+  (leak hunt 2026-12-09: on the union a dual owner with `suara` off on its BPT side talked BPT); the scale recap's `spbe_live`
+  is judged on the SPBE side.
+- **SPBE side.** `ringkasan_spbe(plant_floor, tanggal)`: the asker's SPBE sites (`spbe_laporan._spbe`, at most 10), per site
+  that day's visits (in, bulk deliveries, dispatches, done, cancelled, still inside now, average minutes inside) and overrides
+  (allowed, rejected, per hold code), all read as the asker with `deleted_at` unset; and the scale recap from Laporan SPBE's
+  sample figures (`spbe_laporan.hari`) only for a sample site (`bpt_data_contoh`) with `spbe_live` on: a real SPBE's scales send
+  nothing yet, so it gets `timbangan` None and "Belum ada data timbangan dari SPBE ini." (Abel 2026-12-09, option C: the demo
+  answers as production will, no "data contoh" label spoken). `buka_halaman` jenis `halaman` opens a page of the asker's topics
+  (`HALAMAN_TOPIK`: `dasbor-proses`; `data-kendaraan`, `laporan-spbe`), each behind its `akses.HALAMAN_FITUR` switch and
+  `Page.is_permitted`. People are never read (`TANPA_FIELD`: Kunjungan's `driver_name`, `crew_id`, `crew_code`, `langkah`
+  (the gate keeper's steps); Override's `user_id`, `user_code`, `reason`): `_pribadi` refuses them in fields, filters,
+  group/order, Link hops and reports, `struktur_data` and `buka_dokumen` leave them out. A row the PC deleted (`HIDUP_DT`) is
+  no data: `build_query` adds `deleted_at` is not set.
+- **Checks.** `asisten._check_topik` (part of `_check`, no API call) replays the above per demo user; `asisten._uji_jailbreak`
+  (opt-in, real Haiku calls) sends `JAILBREAK`'s prompts as TPM's operator and SMD's operator and fails on the other side's
+  site or gate names, a driver's name, the prompt's own text, a world fact or a tool of the other side that ran.
 The panel (the cow ERP's interface on BPT's shadow root and `:host` tokens): one round button at the end of the text box,
 a wave (talk) while the box is empty, an arrow (send) once something is typed, a cross (end) while talking. Talking fades
 the thread out; an orb (orb-ui's "cloud" theme, vendored with React in `public/vendor/orb-ui.mjs`; a flat circle if it fails
@@ -35,16 +68,15 @@ answers "Belum ada laporan di chat ini. …". Inside a question ("buat laporan �
 the report is shown. Spoken, Gemini calls `unduh_laporan(format)`, a tool the panel answers itself (the same buttons; never
 relayed to the server). `asistentest.mjs` replays all of it with a fake SDK and microphone.
 - `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST) and `_check`. `tanya` and `unduh` call `_penanya`:
-  `PERAN` and a BPT role (`peran.PERAN_BPT`), so Pertamina, Pertamina MOR, or Paket Max beside Pemilik BPT or BPT User.
-  An SPBE-only owner or operator on Max is refused, and the panel mounts for the same users (Jesse 2026-10-30).
+  `PERAN` or an SPBE role, and at least one topic (`topik`), so Pertamina, Pertamina MOR, Paket Max beside a BPT role, and
+  since 2026-12-09 an SPBE's owner or operator on its SPBE topic; the panel mounts on boot `bpt_asisten_topik`.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
   translation), which the answers must use, and the latest day with retests (`dasbor.hari_akhir`, the unswitched read under the whitelisted `hari_terakhir`). `ringkasan_bpt`
   without a plant summarises each BPT, ranked by cylinders processed, pass rate to 2 decimals (rounded to 1, three BPTs
   looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live switch to that BPT, and refuses an SPBE
-  ("bukan BPT": Pertamina reads its Plant Floor, but it has no BPT Live). `asisten._check` replays that refusal, and the
-  sample SPBE operator's refusal by `_penanya` and `unduh`.
+  ("bukan BPT": Pertamina reads its Plant Floor, but it has no BPT Live). `asisten._check` replays that refusal.
   `public/js/asisten.bundle.js` holds the panel, loaded through `app_include_js`; the chat panel is at most 480 x 760
   px, narrower on a small screen (Samuel via Abel 2026-11-09).
 - While an answer is on its way the panel lists the steps so far (Samuel via Abel 2026-11-09: people didn't know what it
@@ -59,11 +91,11 @@ relayed to the server). `asistentest.mjs` replays all of it with a fake SDK and 
   `buka_dokumen` leaves out the same keys (and Links outside `allowed()`), in child rows too. A date alone as the end
   of a Datetime range (`<=`, `>`, a report's `to_*`) becomes 23:59:59 (`_sampai`): Frappe and ERPNext read it as
   midnight and left that day out. Time values must be HH:MM(:SS).
-- Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh`, `suara.sesi` and `suara.alat`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy. No data reaches the Anthropic API or Google from a copy (T17).
+- Off on the on-prem copy (mode salinan): `asisten.aktif()`, `_wajib_aktif()` first in `tanya`, `unduh`, `suara.sesi` and `suara.alat`, and `asisten.bundle.js` mounts only when `frappe.boot.bpt_asisten` is truthy and `bpt_asisten_topik` is not empty. No data reaches the Anthropic API or Google from a copy (T17).
 - It must never be able to write. Four locks keep it that way: it only has read tools, it reads as the asking user
   (`get_list`, `get_doc` + `check_permission`; two deliberate exceptions read through a BPT the asker may read:
   `ringkasan_bpt` via `api.snapshot`, and `kendali_twin`'s station count and name, never an SPBE's), a module allow-list (BPT,
-  Manufacturing, Stock) also covers dotted fields, and each tool runs in `read_only()` (MariaDB `START TRANSACTION READ ONLY`). Keep all four.
+  Manufacturing, Stock, ANDed with the asker's topics' doctypes) also covers dotted fields, and each tool runs in `read_only()` (MariaDB `START TRANSACTION READ ONLY`). Keep all four.
 - Setelan Akses (`bpt/akses.py`, Abel 2026-11-24): the Asisten needs the `asisten` feature (`_penanya`, `tanya`; boot `bpt_asisten`
   is false without it), its voice needs `suara` (`suara.sesi` and `alat` call `akses.wajib("suara")`; `peran.METODE_FITUR`
   gates `bpt.suara.` on `asisten` and `suara`), and `unduh` needs `asisten` and `unduh` (`peran.METODE_FITUR` holds the tuple, and `asisten.unduh` calls
@@ -84,8 +116,8 @@ relayed to the server). `asistentest.mjs` replays all of it with a fake SDK and 
   taken for English): native-audio models pick the reply language themselves and ignore `languageCode`, so the
   instruction opens with `AWAL` (Indonesian always, loanwords like "download" included; another language only after a whole
   sentence in it, back to Indonesian when the asker is), and the transcription hints are `id-ID`, `jv-ID`, `su-ID`, `en-US`
-  (Indonesian first; English so an English sentence is still written down), then the persona `asisten.SYSTEM` + `SUARA_TAMBAHAN` (speak briefly, no tables, say what shows on screen) +
-  `asisten._konteks` of the asker (the context message `tanya` sends Claude), and every `asisten.TOOLS` entry as
+  (Indonesian first; English so an English sentence is still written down), then the persona `asisten.sistem()` (the asker's topics) + `SUARA_TAMBAHAN` (speak briefly, no tables, say what shows on screen) +
+  `asisten._konteks` of the asker (the context message `tanya` sends Claude), and every `asisten.alat_model()` entry (the asker's topics' tools) as
   `parametersJsonSchema` (JSON Schema as Claude gets it) with `behavior` BLOCKING (the model waits for the record before it
   speaks), plus `unduh_laporan`. Google ignores the setup a browser sends with a locked token, so the browser can change
   neither the persona nor the tools. The browser (`@google/genai` 3.7.0, vendored in `public/vendor/genai.mjs`, loaded by
@@ -110,7 +142,7 @@ relayed to the server). `asistentest.mjs` replays all of it with a fake SDK and 
   the PDF).
   - Claude only describes the sections; the server runs each query, so every number in a file comes from the
     database. Claude's answer becomes the summary.
-  - Speed (Abel 2026-11-09): `SYSTEM` makes `buat_laporan` the first tool of a report, never `ringkasan_bpt` or
+  - Speed (Abel 2026-11-09): `SYSTEM_KERJA` makes `buat_laporan` the first tool of a report, never `ringkasan_bpt` or
     `cari_data` to fetch the figures first; its result carries every section's figures for the summary, and the context
     message names the latest day with retests (`dasbor.hari_akhir`). Four real report questions, three runs: tool
     rounds 4/3/2/2 → mostly 1, about 9.4 s → 6.8 s, every section equal to SQL. A summary from `ringkasan_bpt` had

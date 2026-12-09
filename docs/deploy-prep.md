@@ -67,7 +67,7 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   `/etc/hosts`. On a server, use a real domain with DNS, and let nginx proxy `/socket.io` (`bench setup production`
   does it). Without it the twin still loads, but only shows changes after a refresh.
 
-## Asisten BPT (Claude)
+## Asisten PERTA PAS (Claude)
 
 - Developer > Kunci API in Desk (or `bench --site <site> set-config anthropic_api_key <key>`). A workspace-scoped key, with a spend limit set on that
   workspace in the Anthropic Console. Without it the app works but the assistant can't answer.
@@ -78,6 +78,14 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   `generativelanguage.googleapis.com`; the key stays on the server. The conversation's audio, its transcript and the rows the tools read go to
   Google, a third party: list it in the PDP/DPIA material. Off on the on-prem copy. Without the key every screen works and the voice button answers
   "Asisten sedang tidak tersedia." About $0.023 a minute of two-way talk; at most 30 sessions per user an hour (`suara.BATAS_SESI`).
+- The ElevenLabs voice is gone since PR #147 (Gemini Live, merged 2026-12-08): remove any leftover `elevenlabs_api_key` and other `elevenlabs_*`
+  keys from the site config of the demo and the cloud (nothing reads them; a stale secret is one more thing to leak).
+- Since v0.0.67 an SPBE's owner and operator use the Asisten too, on their SPBE topic only (`asisten.topik`): after the
+  migrate, patch `akses_asisten_spbe` switches `asisten` and `suara` on for Pemilik SPBE and SPBE User on a stored Setelan
+  Akses, on every site, the cloud included, without asking (the SPBE roles still need Paket Max and `data_kendaraan`; turn
+  them off on Setelan Akses per role if the client wants it opt-in). The gate rows it reads (plates, transport and agent
+  companies, document numbers, visits, overrides) then go to Anthropic or Google like BPT's do;
+  drivers' and gate keepers' names never do (`asisten.TANPA_FIELD`). List it in the PDP/DPIA material.
 - Camera second reader (optional, `.claude/rules/kamera.md`): Developer > Kunci API or `set-config bpt_kamera_kunci` (a separate Anthropic key with its
   own spend limit; `bpt_openrouter_kunci` too when Setelan Kamera picks a vendor/model), `bpt_telegram_token`, `bpt_telegram_grup`, then `bench --site <site> execute bpt.baca_manual.pasang_webhook`
   once (Telegram posts only to HTTPS on 443, 80, 88 or 8443; nginx must pass `POST /api/method/bpt.baca_manual.telegram` and

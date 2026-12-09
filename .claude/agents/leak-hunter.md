@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make Asisten BPT write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, akses.py, uji_model.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make the Asisten (Asisten PERTA PAS) write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, akses.py, uji_model.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -14,7 +14,8 @@ A leak is any request through which a role gets data outside its scope (`.claude
   Jesse 2026-10-30). Without the role Paket Max (company on Pro) neither may reach BPT Live, the Asisten, stations,
   downtime, stock or DOs (CLAUDE.md, Packages).
 - SPBE User and Pemilik SPBE: the same for an SPBE (Jesse 2026-10-30), and no BPT screen at all: no Retest Tabung,
-  Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten, Paket Max or not (`peran.PERAN_BPT`).
+  Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live, Paket Max or not (`peran.PERAN_BPT`); the Asisten only on the SPBE
+  topic (2026-12-09, `asisten.topik`, Paket Max needed).
 - Pertamina MOR: the sites of one MOR. Pertamina: every site; its Plant Floor read covers SPBE sites too
   (`peran._check` replays it), while BPT screens (`peran.BPT`) show BPTs only. Both read retests, cylinders, BPT Live,
   Laporan and the Asisten, write Alokasi (Pertamina every row, a MOR user its MOR's), and read no stock, DOs,
@@ -24,7 +25,7 @@ A leak is any request through which a role gets data outside its scope (`.claude
   (`bpt/spk.py`): Pertamina reads and uploads every BPT's, a MOR user its MOR's, an owner reads and downloads its own
   BPTs' only, an operator and Guest nothing (no row, no PDF, no count).
 
-Also a leak: reaching a blocked module (`.claude/rules/blokir.md`), Asisten BPT writing anything
+Also a leak: reaching a blocked module (`.claude/rules/blokir.md`), the Asisten writing anything
 (`.claude/rules/asisten.md`), or an error, dialog or 500 that shows another company's data.
 
 Input: a diff (default `git diff HEAD` plus untracked files) or a list of files. Read the three rules first, then
@@ -61,10 +62,16 @@ Check every change against the bypass classes found so far:
     column to a doctype the asker can't read; aggregates come from the enum; `unduh` re-checks the spec that comes
     back from the browser. The two deliberate permission-free reads (`ringkasan_bpt`, `kendali_twin`'s station count
     and name) take their BPT only from `_nama_sah`, this answer's moves or `tanya`'s `terbuka` membership check, and
-    never an SPBE. Paket Max without a BPT role gets no Asisten (`asisten._penanya`).
+    never an SPBE. Paket Max without a BPT role gets no BPT topic (`asisten.topik`); an SPBE role gets the SPBE topic only, and
+    every tool, doctype, page and context line follows the topics (`alat_boleh`, `allowed`, `HALAMAN_TOPIK`, `_konteks`).
+    Plant Floor is in both topics, so a one-topic asker's `cari_data`, `_nama_sah` and `buka_dokumen` are narrowed by
+    `_jenis_situs`, and a refusal names only its own sites (`_situs_pilihan`). Voice and `unduh` are judged per side through
+    `sempitkan("suara"/"unduh")`, never on the union (a dual owner with `suara` off on its BPT side must not talk BPT).
+    People are never read: `TANPA_FIELD` is refused by `_pribadi` in fields, filters, group/order, Link hops and reports,
+    and rows with `deleted_at` set (`HIDUP_DT`) are no data.
     Voice (`bpt/suara.py`, Gemini Live, Jesse 2026-12-07): the key never reaches a browser; `sesi` mints a single-use
     token (`uses` 1, 15 min, a new session within 2 min) whose `bidiGenerateContentSetup` locks model, voice, the
-    persona (`asisten.SYSTEM` + `_konteks` of the asker) and the tools, so the browser cannot change them; the key lives
+    persona (`asisten.sistem()` + `_konteks` of the asker, tools `alat_model()`) and the tools, so the browser cannot change them; the key lives
     only in a local named `*_key` and every exception around the call is caught (no error snapshot or log line shows
     it). `alat` runs a relayed tool only through `asisten.jalankan` → `run_tool` (the same four locks, as the asker,
     `read_only()`), never a name outside `TOOL_FNS`, and its side data (`twin`, `buka`, `laporan`) comes from the same

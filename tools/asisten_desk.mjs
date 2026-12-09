@@ -1,4 +1,4 @@
-// Asisten BPT end to end in real Desk on bpt.localhost:8001 (bench start must be running; costs a few Haiku calls).
+// Asisten PERTA PAS end to end in real Desk on bpt.localhost:8001 (bench start must be running; costs a few Haiku calls).
 // Logs in like `bench browse` (a session made with LoginManager.login_as, deleted at the end), then:
 //   1. from a list page, a question about station 11 of SMD then "masuk ke station nya" opens BPT Live on station 11;
 //   2. a report question shows the PDF/Excel/PowerPoint buttons and the PDF downloads through bpt.asisten.unduh;

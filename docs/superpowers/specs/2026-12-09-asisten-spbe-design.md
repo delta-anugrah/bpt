@@ -160,7 +160,7 @@ list is `allowed()`, already cut to the topics. `_mulai` lists BPTs only when `b
     visits per day, inside now, completed, cancelled, overrides by hold code, for the range (default: the latest day with
     a visit);
   - scale figures (`spbe_laporan.hari`) only when the site has `bpt_data_contoh` 1 and the asker has `spbe_live`
-    (`akses.boleh`); the result carries `contoh: true` for the model only. A real site gets
+    (`akses.boleh`); the result carries no sample flag (built: the model would say "data contoh" aloud). A real site gets
     `timbangan: null, catatan: "Belum ada data timbangan dari SPBE ini."` The model is told to say that plainly.
   - A Plant Floor that is not an SPBE the user reads: "SPBE tidak ditemukan atau tidak boleh dilihat." (same text either
     way, no oracle).

@@ -27,12 +27,12 @@ on the diff.
 - **The SPBE roles (Jesse 2026-10-30).** Pemilik SPBE and SPBE User (`PERAN_SPBE`) are an SPBE's owner and operator,
   scoped like a BPT's: `ensure_setup` creates them; they read Company (`akses.DASAR`) and Plant Floor (Setelan Akses's
   `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA`, and their sidebar is SPBE's. They get no Retest Tabung,
-  Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten; since 2026-11-24 they hold the Data Kendaraan page, icon and
+  Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live (the Asisten since 2026-12-09 on their SPBE topic only, `asisten.topik`, `.claude/rules/asisten.md`); since 2026-11-24 they hold the Data Kendaraan page, icon and
   the SPBE gate DocTypes' read (`data_kendaraan`), scoped to the gate rows linked to their own SPBE site (SPBE gate
   data, below; Task 7), and since 2026-11-30 the SPBE Live page (`spbe_live`, first in SPBE's sidebar; Laporan SPBE on the same switch: its own icon and sidebar `laporan-spbe`, `bpt.spbe_laporan.data` in `METODE_FITUR`, sample figures; a simulation, no DocPerm: the page lists only the SPBE Plant
   Floors the user already reads, so the switch hides a screen and is no data switch; if the twin ever reads the stations, it
   goes through a scoped method behind `stasiun`, like `api.twin_snapshot`). Scope checks use `TERCAKUP` (all four owner and operator roles); BPT screens need a BPT role (`PERAN_BPT`:
-  Pemilik BPT, BPT User, Pertamina, Pertamina MOR): `peran.boot`, `alokasi._lingkup`, `asisten._penanya`.
+  Pemilik BPT, BPT User, Pertamina, Pertamina MOR): `peran.boot`, `alokasi._lingkup`, the Asisten's BPT topic (`asisten.PERAN_TOPIK`).
 - `peran.boot` and the sidebars: Frappe lists a module's sidebar for anyone reading one doctype in it, and a page opens
   in the first sidebar that lists it (Plant Floor's form opened in a one-item Manufacturing sidebar). So without Max
   `boot` drops Manufacturing and Stock, and BPT's for Pro owners and operators (Pertamina keeps BPT Live alone). Paket Max
@@ -244,7 +244,7 @@ on the diff.
     - BPT Live's page roles and the BPT workspace still list Paket Max. For an SPBE-only user the "not found" is
       client-side (`peran.boot` drops `page_info["bpt-live"]` and the BPT workspace); the data stays behind
       `twin_snapshot`'s refusal.
-  - `peran.boot` sets `bpt_mode`, `bpt_hanya_baca` and `bpt_asisten` first, for every user, in a try block that never fails (its error log is guarded too; on failure no Asisten).
+  - `peran.boot` sets `bpt_mode`, `bpt_hanya_baca`, `bpt_asisten` and `bpt_asisten_topik` (`asisten.topik`) first, for every user, in a try block that never fails (its error log is guarded too; on failure no Asisten).
     The rest of boot (the `_bebas` check, roles, the sidebar pruning, the `:Company` filter through `boleh`) is in a second try.
     "Perusahaan (Paket)" (Company) and the demo switches live in the Developer sidebar since 2026-11-19 (System Manager
     only, by mode: `blokir.DEVELOPER_MODE`, `blokir.md`); the BPT and System sidebars no longer carry them. As a second
@@ -342,14 +342,15 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
   **Akses Peran** (`peran`, `fitur`; one row = a feature on for a role). Never a switch: the data boundary (own site, own MOR, own
   companies, `akses.DASAR`), the Developer menu, Administrator, the OTP.
 - **Defaults.** `BAWAAN` is what every role had before plus (2026-11-24) `login` for Pertamina's three while on-prem is pending, Admin
-  Pertamina = Pertamina + `pengguna_pertamina`, `data_kendaraan` for the SPBE roles, and (2026-11-30) `spbe_live` for Pertamina's three and the SPBE roles, and (2026-12-07) `pengguna_bengkel` for Pemilik SPBE (patch `akses_pengguna_spbe` adds it once to a stored site); every ATUR role has `unduh` (the SPBE roles too,
+  Pertamina = Pertamina + `pengguna_pertamina`, `data_kendaraan` for the SPBE roles, and (2026-11-30) `spbe_live` for Pertamina's three and the SPBE roles, and (2026-12-07) `pengguna_bengkel` for Pemilik SPBE (patch `akses_pengguna_spbe` adds it once to a stored site), and (2026-12-09) `asisten` and `suara` for the SPBE roles (patch `akses_asisten_spbe`; the Asisten's SPBE topic, Paket Max still needed); `boleh_peran(fitur, roles)` answers the same for a given set of the user's roles (the Asisten's per-side topics); every ATUR role has `unduh` (the SPBE roles too,
   final review I1: list export, DO and stock PDFs were theirs on main). `BAWAAN_ONPREM` is `BAWAAN` minus Pertamina's three `login`
   (the rule from before Setelan Akses). `bawaan()` gives `BAWAAN_ONPREM` on a cloud with a copy connected (`ada_salinan()`), else
   `BAWAAN`; an unreadable mode or config counts as connected (fail closed). Rows are read by `baris()`: the stored ones once `terisi`
   (a role with no rows is all off), else `bawaan()`; any error gives `bawaan()`, so boot never fails.
   `pastikan` (in `ensure_setup`) seeds `bawaan()` once and never touches rows a person saved: a site stored before a default changed
   (the SPBE `unduh`, Pertamina's `login`) keeps its rows. Patch `akses_login_pertamina` adds Pertamina's three `login` rows once to a
-  stored site, and does nothing on a cloud with a copy connected; patch `akses_spbe_live` adds the `spbe_live` rows once; other new
+  stored site, and does nothing on a cloud with a copy connected; patch `akses_spbe_live` adds the `spbe_live` rows once, and patch `akses_asisten_spbe` (2026-12-09) adds `asisten` and `suara`
+  for Pemilik SPBE and SPBE User once; other new
   defaults on a stored site are set by hand on the screen.
 - **`boleh(fitur, user)`**: the union over the user's own Has Role rows in `ATUR` (never `frappe.get_roles`: Administrator holds
   them all); Administrator and System Manager always, a PC account never. `PERLU_MAX` features (`bpt_live`, `asisten`, `suara`, `beranda`,

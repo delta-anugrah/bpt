@@ -28,13 +28,13 @@ RAHASIA = re.compile(r"[A-Za-z0-9_\-:.]{8,512}")
 # name: (section, label, what it is for in plain words, pattern). Keep in step with tools/lokal.sh's KUNCI_API.
 KUNCI = {
 	"anthropic_api_key": (
-		"Asisten BPT",
+		"Asisten PERTA PAS",
 		"Kunci Claude",
-		"Otak Asisten BPT. Kunci API dari platform.claude.com (diawali sk-ant-), pakai workspace dengan batas belanja.",
+		"Otak Asisten PERTA PAS. Kunci API dari platform.claude.com (diawali sk-ant-), pakai workspace dengan batas belanja.",
 		RAHASIA,
 	),
 	"gemini_api_key": (
-		"Asisten BPT",
+		"Asisten PERTA PAS",
 		"Kunci Gemini",
 		"Suara Asisten: percakapan langsung lewat Gemini Live. Kunci dari aistudio.google.com > Get API key, pakai paket berbayar (paket gratis boleh memakai percakapan untuk melatih model Google).",
 		RAHASIA,
