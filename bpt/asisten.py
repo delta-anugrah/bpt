@@ -257,6 +257,15 @@ waktu_baca (Datetime), tanggal (Date, use this to filter or group by day), retes
 1-4 plates, AFKIR), source (Mesin/Arsip Kertas), bocor_awal, valve_diganti, p1, p2, persen_pengembangan, tebal_plat \
 (mm), berat_tertulis, berat_aktual, jumlah_plat, berat_akhir (kg), kode_stempel, stempel_terbaca, tebal_cat (µm), \
 torsi_valve (Nm), and the child table jejak_proses.
+- The weighing station's camera (Kamera Penimbangan, PERTA PAS) on Retest Tabung: kamera_status (Hasil Kamera: OK \
+or NG; not set while a doubtful read is still being read: "masih dibaca", never counted as read), kamera_no_seri \
+(the number the camera read, not the cylinder's own no_seri), kamera_produksi (the production date it read), \
+kamera_cocok (1 when kamera_no_seri equals the cylinder's registered number). "Tidak terbaca" or "gagal baca" is \
+kamera_status NG with kamera_no_seri not set; "salah baca", "data salah" or "tidak cocok" is kamera_status NG with a \
+kamera_no_seri (a number was read, not the cylinder's); "NG" or "bermasalah" in the camera's sense is both. A retest \
+the camera never saw (kamera_status not set) is none of them. Count with cari_data (count of name, filters on \
+tanggal, plant_floor and these fields) and answer in one sentence with the count, the BPT and the date, e.g. "Hari \
+ini ada <jumlah> tabung yang tidak terbaca kamera di <BPT>." (the figures from the records, never this example).
 - Jejak Proses Tabung (child table jejak_proses of Retest Tabung, one row per station passed): langkah (the station \
 number), stasiun, waktu (Time), sumber, hasil, status (Lulus/Gagal), bukti.
 - Tabung LPG (one cylinder, named by tabung_code): kode_pabrikan, no_seri, tahun_pembuatan, berat_tertulis, status \
@@ -1779,18 +1788,29 @@ def _wajib_aktif():
 		frappe.throw("Asisten tidak tersedia di server ini.", frappe.PermissionError)
 
 
-def _mulai(terbuka=None) -> list:
+def _mulai(terbuka=None, layar=None) -> list:
 	"""Fresh per-request state for one answer (a typed `tanya` or one voice tool call, `jalankan`): the tools leave the
 	report, camera moves and screen they made in frappe.local.cache. Returns the asker's BPTs; `terbuka`, the BPT open
-	in BPT Live (the panel's guess, bpt.live.twin.terbuka), is kept for kendali_twin only when it is one of them."""
-	for k in ("bpt_laporan", "bpt_twin", "bpt_buka", "bpt_terbuka"):
+	in BPT Live (the panel's guess, bpt.live.twin.terbuka), is kept for kendali_twin only when it is one of them;
+	`layar`, the BPT the asker's screen shows (the panel's `layarBpt`), for `_konteks` the same way."""
+	for k in ("bpt_laporan", "bpt_twin", "bpt_buka", "bpt_terbuka", "bpt_layar", "bpt_layar_kosong"):
 		frappe.local.cache.pop(k, None)
 	if "bpt" not in topik():
 		return []
 	bpt = frappe.get_list("Plant Floor", filters=peran.BPT, fields=["name", "bpt_kode", "bpt_mor", "warehouse"], order_by="creation asc")
-	# the browser sends it: a list or dict raised TypeError in the set lookup, a 500 (leak hunt 2026-12-08)
-	if isinstance(terbuka, str) and terbuka in {p.name for p in bpt}:
+	# the browser sends both: a list or dict raised TypeError in the set lookup, a 500 (leak hunt 2026-12-08)
+	nama = {p.name for p in bpt}
+	if isinstance(terbuka, str) and terbuka in nama:
 		frappe.local.cache["bpt_terbuka"] = terbuka
+	lipat = {n.casefold(): n for n in nama}  # MariaDB matches names without case, and so does this
+	if isinstance(layar, str) and layar.casefold() in lipat:
+		frappe.local.cache["bpt_layar"] = lipat[layar.casefold()]
+	elif isinstance(layar, str) and layar and not frappe.db.exists("Plant Floor", layar):
+		from bpt import alokasi
+
+		# a map copy (a registered BPT with no records, the map's own figures): its name only if this user sees it
+		if layar in {t["nama"] for t in alokasi.terdaftar_terlihat()}:
+			frappe.local.cache["bpt_layar_kosong"] = layar
 	return bpt
 
 
@@ -1814,6 +1834,24 @@ def _konteks(bpt) -> str:
 			f"BPT yang boleh dilihat penanya ini: {daftar_bpt or 'belum ada'}. ",
 			f"Hari terakhir dengan data retest di BPT-nya: {hari_akhir()['to_date']}. ",
 		]
+		# Abel 2026-12-09: on PT Dewata Gas's screen "BPT ini" was answered with another BPT, the model guessed one
+		if layar := frappe.local.cache.get("bpt_layar"):
+			bagian.append(
+				f"Layar penanya sekarang menampilkan {layar}. \"BPT ini\", \"di sini\" atau pertanyaan tentang satu BPT "
+				f"tanpa nama BPT berarti {layar}: isi filter BPT-nya dengan {layar}. "
+			)
+		elif kosong := frappe.local.cache.get("bpt_layar_kosong"):
+			# a tester 2026-12-09: a map copy's questions came back with another BPT's figures
+			bagian.append(
+				f"Layar penanya sekarang menampilkan {kosong}: BPT terdaftar Pertamina yang belum memakai PERTA PAS, jadi "
+				"belum ada datanya (angka di peta dan BPT Live-nya hanya contoh). Untuk BPT ini katakan belum ada datanya; "
+				"jangan menjawab atau membuat laporan dengan angka BPT lain. "
+			)
+		elif len(bpt) > 1:
+			bagian.append(
+				"Layar penanya tidak sedang menampilkan satu BPT. Pertanyaan tanpa nama BPT mencakup semua BPT-nya; "
+				"jangan memilih satu BPT sendiri. "
+			)
 	if "spbe" in t:
 		bagian.append(_konteks_spbe())
 	bagian += [
@@ -1868,17 +1906,17 @@ def _sisi(out: dict, ringkasan: str = "", jadi: bool = True) -> dict:
 	return out
 
 
-def jalankan(name: str, args, terbuka=None) -> dict:
+def jalankan(name: str, args, terbuka=None, layar=None) -> dict:
 	"""One tool call Gemini Live made in a voice session, relayed by the panel (`suara.alat`): the same tools, locks and
 	scope as `tanya`'s loop. `hasil` goes back to the model; the rest is for the panel. The caller checked the asker."""
-	_mulai(terbuka)
+	_mulai(terbuka, layar)
 	hasil, salah = run_tool(name, args)
 	_log().info({"user": frappe.session.user, "suara": name, "salah": salah})
 	return _sisi({"hasil": hasil, "salah": salah})
 
 
 @frappe.whitelist(methods=["POST"])
-def tanya(messages: str, request_id: str | None = None, terbuka: str | None = None) -> dict:
+def tanya(messages: str, request_id: str | None = None, terbuka: str | None = None, layar: str | None = None) -> dict:
 	"""Answer the last question in `messages` (JSON list of {role, content}) from the ERP data, read-only. Typed
 	questions only: the voice is Gemini Live (`bpt/suara.py`, Jesse 2026-12-07)."""
 	_wajib_aktif()
@@ -1888,7 +1926,7 @@ def tanya(messages: str, request_id: str | None = None, terbuka: str | None = No
 	convo = _messages(messages)
 	request_id = request_id if isinstance(request_id, str) and len(request_id) <= 64 else None
 	user = frappe.session.user
-	convo.append({"role": "system", "content": _konteks(_mulai(terbuka))})
+	convo.append({"role": "system", "content": _konteks(_mulai(terbuka, layar))})
 	key = frappe.conf.get("anthropic_api_key")
 	if not key:  # never fall back to an ANTHROPIC_API_KEY or `ant` profile that happens to be on the server
 		_log().error({"user": user, "error": "anthropic_api_key missing in site config"})
@@ -2198,8 +2236,21 @@ def _check_topik():
 			assert "changes nothing" in teks and "Asisten PERTA PAS" in teks and "Asisten BPT" not in teks, user
 			# `terbuka` from the browser, of any type: never a 500 (leak hunt 2026-12-08)
 			for x in ([1], {"a": 1}, 5, None, "tidak ada"):
-				_mulai(x)
-				assert "bpt_terbuka" not in frappe.local.cache, (user, x)
+				_mulai(x, x)
+				assert not {"bpt_terbuka", "bpt_layar", "bpt_layar_kosong"} & set(frappe.local.cache), (user, x)
+			# a registered BPT's name: a map copy without data only for who sees Pertamina's list (owners never)
+			from bpt import alokasi
+
+			lihat = {r["nama"] for r in alokasi.terdaftar_terlihat()}
+			for r in alokasi.terdaftar():
+				_mulai(None, r["nama"])
+				assert ("bpt_layar_kosong" in frappe.local.cache) == (r["nama"] in lihat and "bpt" in t and not frappe.db.exists("Plant Floor", r["nama"])), (user, r["nama"])
+			# the BPT on the asker's screen is "BPT ini" (Abel 2026-12-09), another's is dropped
+			if "bpt" in t:
+				milik = [p.name for p in _mulai()]
+				assert f"menampilkan {milik[-1]}." in _konteks(_mulai(None, milik[-1])), user
+				lain_ = frappe.db.get_value("Plant Floor", {"name": ["not in", milik], **peran.BPT})
+				assert "Layar penanya sekarang" not in _konteks(_mulai(None, lain_)), (user, lain_)
 			assert peran._boot().bpt_asisten_topik == sorted(t), f"{user}: boot topics"
 
 		# the SPBE operator: its gate data, never a person, never a deleted row, never another SPBE

@@ -138,7 +138,7 @@ or scrolling out past the limit) comes back out over its MOR and pulls back to I
 user (`api.peta` → `mor`) starts in its MOR and can't leave it. One twin at a
 time: the old one is disposed before the next mounts, so there are at most two WebGL contexts (map + twin). The
 twin's own intro is the dive. `bpt.live.twin` is then a proxy that queues Asisten's moves and switches BPT for a
-move with `bpt`, and answers `terbuka()` (where a move without `bpt` runs; a copy's template) for the Asisten. Each BPT's sim seed comes from its name (`bpt_live.bundle.js`). Province outlines © OpenStreetMap contributors (ODbL)
+move with `bpt`, and answers `terbuka()` (where a move without `bpt` runs; a copy's template) and `layar()` (the BPT the screen shows: the open BPT, none on the map; a map copy's own name, which the Asisten's server keeps only as a copy without data; Abel 2026-12-09) for the Asisten. Each BPT's sim seed comes from its name (`bpt_live.bundle.js`). Province outlines © OpenStreetMap contributors (ODbL)
 via geoBoundaries; they and the imagery (NASA, NOAA) are credited on the map header's tooltip. Over the map Kembali is frosted white glass
 like the map header (`.kembali.gelap`: 45% white, backdrop blur, no rim); on a twin, the white card.
 
