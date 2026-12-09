@@ -142,7 +142,7 @@ bench --site bpt.localhost execute bpt.spbe_demo._check   # SPBE Demo: a bad cod
 bench --site bpt.localhost execute bpt.spbe._check         # SPBE door's tables against the contract's section 4 and the DocTypes (seq Long Int, spbe indexed), kirim POST only; no writes
 bench --site bpt.localhost execute bpt.spbe._check_kirim   # spbe.kirim: newest (updated_at, seq) wins, retired jenis (awak, transaksi, bongkar, qc: `sudah`, nothing stored, even with odd data), `driver_name` (text rules, 100 characters), another SPBE's id, value codes, seq 2^53 - 1 stored exactly, waktu-depan/tunda (tunda also over a later permanent code), the daily cap, refused in tunggal, sibuk, envelope; rolled back
 bench --site bpt.localhost execute bpt.spbe._check_data    # Data Kendaraan's spbe.data per role: Pertamina every SPBE, mor3 MOR 3 only (another MOR's SPBE: empty lists), an owner refused, `&` returned as stored, rows with deleted_at left out; rolled back
-bench --site bpt.localhost execute bpt.spbe_laporan._check  # Laporan SPBE's sample scale recap: the same figures on every call, another day differs, sums add up, the twin's scale ranges, Sundays lighter, reversed dates swapped, a long range cut, one row per day and SPBE, per role (TPM's operator and SMD's owner TPM only, mor3 MOR 3, a BPT-only owner refused); no writes
+bench --site bpt.localhost execute bpt.spbe_laporan._check  # Laporan SPBE's sample scale recap: the same figures on every call, another day differs, sums add up, the twin's scale ranges, Sundays lighter, reversed dates swapped, a long range cut, one row per day and SPBE, per role (CNR's operator and SMD's owner CNR only, mor3 MOR 3, a BPT-only owner refused); no writes
 bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI1', 'mor': 'MOR 1'}"  # sample SPBE visits in tunggal for node tools/kendaraan_desk.mjs ('perbarui': 1 completes the newest); dev *.localhost sites only; commits, rows stay
 bench --site bpt.localhost execute bpt.spbe.isi_demo --kwargs "{'kode': 'SPBE-UJI3', 'mor': 'MOR 3'}"  # full demo SPBE data (the five jenis the cloud keeps: companies, vehicles, documents, visits with a driver's name, overrides); 'aksi': 'masuk' / 'keluar' for one truck in / out; same guards as isi_uji
 bench --site bpt.localhost execute bpt.bengkel._check      # the Bengkel page's methods on a faked cloud: guards, SPBE Baru (`buat_spbe`, an owner by jenis, `akun_lama`, an SPBE's Nonaktif and its PC SPBE), a registered or typed PT (case/space fold), a half-made bengkel rolled back, one owner (typed password, double click), reset, PCs (Tambah PC row Menunggu aktivasi, no code or hash in `daftar`, an activated PC, a hand-disabled PC stays off), package, Nonaktif and its back doors (no commit mid-way, only what it switched off comes back, sign-in refused), no secret in a log; rolled back, needs seed_demo (a real sumber site only if it opted in, `perangkat._boleh_cek`, `cek_gerbang_boleh`)
@@ -316,8 +316,8 @@ so use `python3.14`).
     the droplet, whose logins are `deploy/droplet/akun_demo.py`'s, random or chosen with `atur-sandi.sh`). `setup._login_demo` then sets it on every
     migrate where a user has none (a changed password stays; on bpt.localhost the six still hold the old committed value
     until `bench set-password`): `pertamina` (`pertamina@contoh.test`), `mor3` (`mor3@contoh.test`, MOR 3), `pemilik.smd`,
-    `operator.smd` (`…@sumedang.test`), `operator.tpm` (`operator@tampomas.test`, the sample SPBE's), `pemilik.mbd`,
-    `operator.mbd` (`…@mebidangro.test`). `pemilik.smd` also holds Pemilik SPBE and owns PT Tampomas Elpiji
+    `operator.smd` (`…@sumedang.test`), `operator.cnr` (`operator@chunur.test`, the sample SPBE's), `pemilik.mbd`,
+    `operator.mbd` (`…@mebidangro.test`). `pemilik.smd` also holds Pemilik SPBE and owns PT Chunur
     (`_login_demo` keeps an owner's first name). Without a password:
     `tools/masuk.sh <email>` (`bench browse --user` needs developer_mode).
   - One site per company: `stok.tutup_hari`'s closed-day check and the gudang are per company.
@@ -583,7 +583,7 @@ Jesse's layout rules:
   Ciayu (2026-11-03, the CYM site before the 2026-11-17 merge), and BPT Petras Ujung Berung (UJB, Jesse
   2026-11-17, registered as PT PATRA TRADING UJUNG BERUNG, `terdaftar`) on its own 14-station layout and static twin from
   the official "Peta Luasan Area Retester": 34 BPTs. `_check_seed` asserts 4 per MOR,
-  MOR 3 six. One sample SPBE (Jesse 2026-10-30): PT Tampomas Elpiji (TPM, MOR 3, SMD's owner's other PT, target 10,000, no gudang),
+  MOR 3 six. One sample SPBE (Jesse 2026-10-30): PT Chunur (CNR, Kab. Cianjur, MOR 3; PT Tampomas Elpiji, TPM, Kab. Sumedang until Abel 2026-12-09, patch `spbe_chunur`, which keeps a renamed site's Company abbreviation TPM while a new seed makes CNR; SMD's owner's other PT, target 10,000, no gudang),
   8 stations (`setup.STATIONS_SPBE`, the standalone SPBE Live's; Desk's SPBE Live does not read them yet), keys `KUNCI_SPBE` (bongkar, cek_kosong, isi, cek_isi, koreksi,
   bocor, seal_cap, muat), kept out of `TATA` and `KUNCI_NAMA`.
   The 19 stations (`setup.STATIONS`): Panduan BPT 2025 §7's 18 plus the seal tape, split out of §7.18 (Jesse

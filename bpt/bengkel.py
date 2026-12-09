@@ -1360,7 +1360,7 @@ def _cek_ubah_paket_spbe():
 
 
 def _spbe_lantai() -> str:
-	"""The seeded sample SPBE's Plant Floor (TPM), for `_cek_daftar_spbe` and `_cek_jaga`."""
+	"""The seeded sample SPBE's Plant Floor (CNR), for `_cek_daftar_spbe` and `_cek_jaga`."""
 	pf = next(s["pf"] for s in setup.SITUS if s["jenis"] == "SPBE")
 	assert frappe.db.exists("Plant Floor", pf), f"{pf} is not seeded: run bpt.setup.seed_demo first"
 	return pf
@@ -1377,7 +1377,7 @@ def _cek_daftar_spbe():
 	if ada:  # a real gate row: unlinked inside the rollback, through the document (no unlogged write)
 		doc = frappe.get_doc("SPBE", ada)
 		doc.plant_floor = None
-		doc.flags.bpt_lepas_lokasi = True  # it may hold data (kendaraan_desk's SPBE-UJI-TPM): SPBE.validate refuses that
+		doc.flags.bpt_lepas_lokasi = True  # it may hold data (kendaraan_desk's SPBE-UJI-CNR): SPBE.validate refuses that
 		doc.save(ignore_permissions=True)
 	mor = frappe.db.get_value("Plant Floor", pf, "bpt_mor")
 	assert {"nama": pf, "mor": mor} in daftar()["lokasi_spbe"], daftar()["lokasi_spbe"]

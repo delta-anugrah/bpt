@@ -16,3 +16,4 @@ bpt.patches.akses_login_pertamina
 bpt.patches.akses_spbe_live
 bpt.patches.akses_pengguna_spbe
 bpt.patches.akses_asisten_spbe
+bpt.patches.spbe_chunur

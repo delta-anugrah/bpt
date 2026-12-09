@@ -155,7 +155,7 @@ on the diff.
 - `peran._check` replays the owner side (`_cek_spbe`) on a throwaway SPBE, "PT Uji SPBE (cek)" (UJS) with a "Tangki
   LPG": an owner of two PTs (the union, one default each, a second `sinkron` changes nothing), `after_delete`, an
   edited permission, the tier, Pertamina, Alokasi, `_isi_kunci`, `_siapkan_perusahaan` and ERPNext's default
-  warehouses. Then `_cek_spbe_contoh` (the seeded TPM, skipped with a note when unseeded: its owner reads both PTs and
+  warehouses. Then `_cek_spbe_contoh` (the seeded CNR, skipped with a note when unseeded: its owner reads both PTs and
   BPT screens SMD only, its Max operator its 8 stations and nothing of BPT's, Laporan and BPT Live refuse an SPBE, an
   MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live alone), `_cek_spbe_kosong` (a Max operator whose site has no station
   yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime; before that, another company's station sent with its own `plant_floor` is
@@ -322,7 +322,7 @@ on the diff.
     only. The boundary is never a Setelan Akses switch: `data_kendaraan` (`akses.kondisi`/`boleh_doc`, hooked after
     these) only narrows it. `SPBE.plant_floor` is unique, an SPBE Plant Floor only, never moved or unlinked once the row has data (`SPBE.validate`, `bengkel.md`), and on the
     cloud required for a new row (Daftar SPBE, `bengkel.daftar_spbe`; test SPBEs from `perangkat._spbe_uji` and `utils._check` set
-    `flags.tanpa_lokasi`). Checks: `spbe._check_data` (`_cek_data_spbe`: TPM's operator and owner), `peran._check`. Keep `hooks._SPBE_DATA` in step with `peran.SPBE_DATA`. Langkah Kunjungan's rows are
+    `flags.tanpa_lokasi`). Checks: `spbe._check_data` (`_cek_data_spbe`: CNR's operator and owner), `peran._check`. Keep `hooks._SPBE_DATA` in step with `peran.SPBE_DATA`. Langkah Kunjungan's rows are
     judged by their Kunjungan (next item); its own `has_permission` entry is a second layer Frappe does not call today.
   - A child row is judged by its parent (leak hunt 2026-11-14). Frappe's `has_child_permission` reads `parent_doc`,
     which a row loaded on its own lacked, so `frappe.client.get` of another BPT's Jejak Proses Tabung, another MOR's

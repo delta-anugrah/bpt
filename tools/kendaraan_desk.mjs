@@ -7,8 +7,8 @@
 //     then the same visit turned COMPLETED reads "Selesai" within 5 s; company names with `&` and a quote show as text;
 //     the Pengemudi column shows isi_uji's driver (a quote) as text, Durasi in minutes.
 //   mor3: the select lists MOR 3's SPBEs only; bpt.spbe.data for SPBE-UJI1 answers empty lists.
-//   Operator TPM (SPBE User, Task 7 2026-11-24): the icon; the select lists only the gate row linked to its SPBE site
-//     (SPBE-UJI-TPM, linked here when no gate row is), its visits show; bpt.spbe.data for SPBE-UJI3 answers empty lists.
+//   Operator CNR (SPBE User, Task 7 2026-11-24): the icon; the select lists only the gate row linked to its SPBE site
+//     (SPBE-UJI-CNR, linked here when no gate row is), its visits show; bpt.spbe.data for SPBE-UJI3 answers empty lists.
 //   Pemilik MBD (a BPT-only owner): no Data Kendaraan icon, /desk/data-kendaraan goes back to the Desk home.
 //   cloud.localhost as Administrator (extra 9 of Task 3): /desk/bengkel, "Tambah PC SPBE" opens the dialog with the SPBE
 //     field; a bengkel row's "Tambah PC" with jenis SPBE shows it too. Nothing is created (the dialog is closed).
@@ -114,23 +114,23 @@ try {
   await tutup(page, 'mor3');
 
   // an SPBE's operator: its own SPBE only (the gate row linked to its SPBE site)
-  isi({kode: 'SPBE-UJI-TPM', mor: 'MOR 3'});
-  const milik = py(SITE, `frappe.set_user("Administrator"); pf = "PT Tampomas Elpiji"
+  isi({kode: 'SPBE-UJI-CNR', mor: 'MOR 3'});
+  const milik = py(SITE, `frappe.set_user("Administrator"); pf = "PT Chunur"
 k = frappe.db.get_value("SPBE", {"plant_floor": pf})
 if not k:
-    d = frappe.get_doc("SPBE", "SPBE-UJI-TPM"); d.plant_floor = pf; d.save(ignore_permissions=True); frappe.db.commit(); k = d.name
+    d = frappe.get_doc("SPBE", "SPBE-UJI-CNR"); d.plant_floor = pf; d.save(ignore_permissions=True); frappe.db.commit(); k = d.name
 print(k)`);
-  page = await open(SITE, 'operator@tampomas.test', '/desk/data-kendaraan');
+  page = await open(SITE, 'operator@chunur.test', '/desk/data-kendaraan');
   await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
-  check(JSON.stringify(await opsi(page)) === JSON.stringify([milik]), `operator TPM lists only ${milik}: ` + await opsi(page));
-  check(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan')), 'operator TPM has no Data Kendaraan icon');
-  if (milik === 'SPBE-UJI-TPM')
+  check(JSON.stringify(await opsi(page)) === JSON.stringify([milik]), `operator CNR lists only ${milik}: ` + await opsi(page));
+  check(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan')), 'operator CNR has no Data Kendaraan icon');
+  if (milik === 'SPBE-UJI-CNR')
     await page.waitForFunction(() => document.querySelectorAll('.bpt-kendaraan .kunjungan tr').length > 1, null, {timeout: 10000})
-      .catch(() => fails.push('operator TPM sees no visit of its SPBE'));
+      .catch(() => fails.push('operator CNR sees no visit of its SPBE'));
   const asing = await page.evaluate(() => frappe.call({method: 'bpt.spbe.data', type: 'GET', args: {spbe: 'SPBE-UJI3'}}).then(r => r.message));
-  check(asing && !asing.kunjungan.length && !asing.kendaraan.length && asing.pilih === null, 'operator TPM reads SPBE-UJI3: ' + JSON.stringify(asing).slice(0, 200));
-  await page.screenshot({path: OUT + 'kendaraan_operator_tpm.jpg', type: 'jpeg', quality: 85});
-  await tutup(page, 'operator TPM');
+  check(asing && !asing.kunjungan.length && !asing.kendaraan.length && asing.pilih === null, 'operator CNR reads SPBE-UJI3: ' + JSON.stringify(asing).slice(0, 200));
+  await page.screenshot({path: OUT + 'kendaraan_operator_cnr.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'operator CNR');
 
   // a BPT-only owner: no icon, the page sends it back to the Desk home (Abel 2026-12-01: no "not found" page)
   page = await open(SITE, 'pemilik@mebidangro.test', '/desk', {izin4xx: true});

@@ -73,9 +73,11 @@ SITUS = [
 	# from the list's address point
 	_S("BPT Petras Ujung Berung", "UJB", "Kota Bandung", "Jawa Barat", 3, -6.938, 107.6937, 65, 0.86,
 		terdaftar="PT PATRA TRADING UJUNG BERUNG"),
-	# an SPBE owned by SMD's owner, as its own PT (Jesse 2026-10-30: an owner usually runs a BPT and an SPBE)
-	_S("PT Tampomas Elpiji", "TPM", "Kab. Sumedang", "Jawa Barat", 3, -6.83, 107.96, 0, 0, "pemilik@sumedang.test",
-		"operator@tampomas.test", jenis="SPBE"),
+	# an SPBE owned by SMD's owner, as its own PT (Jesse 2026-10-30: an owner usually runs a BPT and an SPBE); PT Tampomas
+	# Elpiji (TPM, Kab. Sumedang) until Abel 2026-12-09 renamed it after the proposal film's "SPBE CHUNUR COMPANY"
+	# (patch spbe_chunur renames a seeded TPM)
+	_S("PT Chunur", "CNR", "Kab. Cianjur", "Jawa Barat", 3, -6.82, 107.14, 0, 0, "pemilik@sumedang.test",
+		"operator@chunur.test", jenis="SPBE"),
 ]
 # The 18 stations of Panduan BPT 2025 §7, in its order (~/Desktop/MotionClone/_library/pertamina/STANDARD.md; the twin's
 # layout is MotionClone/bpt-overhaul/research/standard_relayout.md), plus the seal tape split out of §7.18 Pasangan Valve
@@ -1138,7 +1140,7 @@ def _pengguna_situs(s: dict):
 	(this site), scoped by peran."""
 	if not s["pemilik"]:
 		return
-	# named after the site, not its town: TPM's operator was "Operator Sumedang", like SMD's (review 2026-10-31)
+	# named after the site, not its town: the sample SPBE's operator was "Operator Sumedang", like SMD's (review 2026-10-31)
 	nama = s["pf"].removeprefix("PT ").split()[0]
 	pemilik, operator = PERAN_SITUS[s["jenis"]]
 	_pengguna(s["pemilik"], "Pemilik", nama, [pemilik])

@@ -1463,7 +1463,7 @@ def _uji_kirim(akun: list):
 def _check_data() -> str:
 	"""`bench --site bpt.localhost execute bpt.spbe._check_data`: `data()` per role over `peran._cek_spbe`'s two test
 	SPBEs (CEK-SPBE-1 in MOR 1, CEK-SPBE-3 in MOR 3): Pertamina lists both, mor3 only its MOR's and an empty answer
-	for the other; TPM's operator and owner only the gate row linked to TPM (`_cek_data_spbe`), a BPT-only owner is
+	for the other; CNR's operator and owner only the gate row linked to CNR (`_cek_data_spbe`), a BPT-only owner is
 	refused; a company name with `&` and a quote comes back as stored. Rolled back."""
 	import uuid
 
@@ -1577,7 +1577,7 @@ def _check_data() -> str:
 def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
 	"""Task 7 (Setelan Akses, 2026-11-24): an SPBE's owner and operator read the gate rows linked to their own SPBE
 	Plant Floor (`SPBE.plant_floor`), nothing else; a gate row without one (CEK-SPBE-1/3) is Pertamina's, MOR's and
-	System Manager's only. On the seeded TPM, inside _check_data's rollback."""
+	System Manager's only. On the seeded CNR, inside _check_data's rollback."""
 	import uuid
 
 	from bpt import peran, setup
@@ -1585,23 +1585,23 @@ def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
 	tpm = next(s for s in setup.SITUS if s["jenis"] == "SPBE")
 	assert frappe.db.exists("Plant Floor", tpm["pf"]), f"{tpm['pf']} is not seeded: run bpt.setup.seed_demo first"
 	assert frappe.db.exists("User", tpm["operator"]), f"no {tpm['operator']}: run bpt.setup.seed_demo first"
-	assert pemilik == tpm["pemilik"], "SMD's owner is TPM's (setup.SITUS)"
+	assert pemilik == tpm["pemilik"], "SMD's owner is CNR's (setup.SITUS)"
 	kode = frappe.db.get_value("SPBE", {"plant_floor": tpm["pf"]}) or "CEK-SPBE-T"
 	if kode == "CEK-SPBE-T":
 		frappe.get_doc(
-			{"doctype": "SPBE", "kode": kode, "nama_spbe": "SPBE Uji TPM", "mor": "MOR 3", "plant_floor": tpm["pf"]}
+			{"doctype": "SPBE", "kode": kode, "nama_spbe": "SPBE Uji CNR", "mor": "MOR 3", "plant_floor": tpm["pf"]}
 		).insert(ignore_permissions=True)
 	nama = str(uuid.uuid4())
 	frappe.get_doc(
 		{
-			"doctype": INDUK, "name": nama, "spbe": kode, "flow": "RECEIVING", "state": "IN_SITE", "plate": "D 1 TPM",
-			"company_name": "PT Uji TPM", "vehicle_type": "SKID_TANK", "driver_name": "Ujang TPM",
+			"doctype": INDUK, "name": nama, "spbe": kode, "flow": "RECEIVING", "state": "IN_SITE", "plate": "D 1 CNR",
+			"company_name": "PT Uji CNR", "vehicle_type": "SKID_TANK", "driver_name": "Ujang CNR",
 			"gate_in_at": frappe.utils.now_datetime(), "in_attempt_id": str(uuid.uuid4()),
 		}
 	).insert(ignore_permissions=True)
 	frappe.get_doc(
-		{"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "plate_display": "D 1 TPM",
-		"company_name": "PT Uji TPM", "type": "SKID_TANK", "status": "ACTIVE"}
+		{"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "plate_display": "D 1 CNR",
+		"company_name": "PT Uji CNR", "type": "SKID_TANK", "status": "ACTIVE"}
 	).insert(ignore_permissions=True)
 	for user in (tpm["operator"], pemilik):
 		assert peran.lingkup_spbe(user) == [kode], f"{user}'s SPBE scope: {peran.lingkup_spbe(user)}"

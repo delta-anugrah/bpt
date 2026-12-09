@@ -117,13 +117,13 @@ def _check() -> None:
 			"a long range is cut"
 		)
 		# per role, as seed_demo's users (skipped when unseeded): own SPBEs only, a BPT-only owner refused
-		if frappe.db.exists("User", "operator@tampomas.test"):
-			frappe.set_user("operator@tampomas.test")
-			assert {s["name"] for s in data()["spbe"]} == {"PT Tampomas Elpiji"}, (
-				"TPM's operator reads its SPBE only"
+		if frappe.db.exists("User", "operator@chunur.test"):
+			frappe.set_user("operator@chunur.test")
+			assert {s["name"] for s in data()["spbe"]} == {"PT Chunur"}, (
+				"CNR's operator reads its SPBE only"
 			)
 			frappe.set_user("pemilik@sumedang.test")
-			assert {s["name"] for s in data()["spbe"]} == {"PT Tampomas Elpiji"}, (
+			assert {s["name"] for s in data()["spbe"]} == {"PT Chunur"}, (
 				"SMD's owner reads its own SPBE only"
 			)
 			frappe.set_user("mor3@contoh.test")

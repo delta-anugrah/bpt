@@ -896,11 +896,11 @@ def _check():
 
 
 def _cek_spbe(pemilik_bpt: str, ditolak) -> None:
-	"""Section 2b of `_check` (Abel 2026-12-07): an SPBE's owner on the seeded TPM. Its sites are TPM alone, it creates
-	an SPBE User scoped to TPM (never a BPT User), is refused SMD's BPT, and SMD's BPT owner can't reach that operator
+	"""Section 2b of `_check` (Abel 2026-12-07): an SPBE's owner on the seeded CNR. Its sites are CNR alone, it creates
+	an SPBE User scoped to CNR (never a BPT User), is refused SMD's BPT, and SMD's BPT owner can't reach that operator
 	(and the SPBE owner can't reach SMD's operators). Runs inside `_check`'s rollback and fake cloud."""
-	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "TPM", "bpt_jenis": "SPBE"}, ["name", "company"], as_dict=True)
-	assert pf, "no TPM SPBE site: run bpt.setup.seed_demo first"
+	pf = frappe.db.get_value("Plant Floor", {"bpt_kode": "CNR", "bpt_jenis": "SPBE"}, ["name", "company"], as_dict=True)
+	assert pf, "no CNR SPBE site: run bpt.setup.seed_demo first"
 	pf_smd = frappe.db.get_value("Plant Floor", {"bpt_kode": "SMD"}, "name")
 	pemilik, op = UJI[18], UJI[19]
 	for jenis in BATAS:  # Redis outlives the rollback: a rerun within the hour starts clean
@@ -910,7 +910,7 @@ def _cek_spbe(pemilik_bpt: str, ditolak) -> None:
 	peran.atur(pemilik, pf.company)
 	frappe.set_user(pemilik)
 	d = daftar()
-	assert d["bpt"] == [{"nama": pf.name, "kode": "TPM", "jenis": "SPBE"}], d["bpt"]
+	assert d["bpt"] == [{"nama": pf.name, "kode": "CNR", "jenis": "SPBE"}], d["bpt"]
 	assert "operator@sumedang.test" not in {p["email"] for p in d["pengguna"]}
 	assert ditolak(lambda: simpan_user(op, "Operator SPBE", pf_smd)), "an SPBE owner made a BPT operator"
 	assert ditolak(lambda: sandi_sementara("operator@sumedang.test")), "an SPBE owner reached SMD's operator"

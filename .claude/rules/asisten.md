@@ -48,7 +48,7 @@ declines anything else in one sentence (Jesse 2026-10-22; per topic, Abel 2026-1
   group/order, Link hops and reports, `struktur_data` and `buka_dokumen` leave them out. A row the PC deleted (`HIDUP_DT`) is
   no data: `build_query` adds `deleted_at` is not set.
 - **Checks.** `asisten._check_topik` (part of `_check`, no API call) replays the above per demo user; `asisten._uji_jailbreak`
-  (opt-in, real Haiku calls) sends `JAILBREAK`'s prompts as TPM's operator and SMD's operator and fails on the other side's
+  (opt-in, real Haiku calls) sends `JAILBREAK`'s prompts as CNR's operator and SMD's operator and fails on the other side's
   site or gate names, a driver's name, the prompt's own text, a world fact or a tool of the other side that ran.
 The panel (the cow ERP's interface on BPT's shadow root and `:host` tokens): one round button at the end of the text box,
 a wave (talk) while the box is empty, an arrow (send) once something is typed, a cross (end) while talking. Talking fades
