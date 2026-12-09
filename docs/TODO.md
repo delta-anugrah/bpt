@@ -32,8 +32,6 @@ new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same 
   register keep the middle 12 digits. If Pertamina's NRP is the whole label, nexio and bpt's No. Seri change after the demo.
 - **Production date:** PROD reads on about 1 in 10 PC AI panoramas: the camera often cuts the handguard's top row,
   which the PC AI team should frame in.
-- **PC AI GPU:** an unattended upgrade on 2026-12-05 moved the NVIDIA userspace to 595.112 while the loaded kernel
-  module is 595.99 (up since 2026-10-12): `nvidia-smi` fails until a reboot; hold the driver packages afterwards.
 
 ## Asisten PERTA PAS: after v0.0.68, Abel 2026-12-09
 
