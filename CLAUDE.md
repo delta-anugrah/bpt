@@ -335,7 +335,8 @@ so use `python3.14`).
     a `ponytail:` in `dasbor.py`), Pengecatan (thickness spread against `rbs.CAT_MIN`, average per BPT with a 40 µm
     marker), plus cards.
     Every chart is one function in `dasbor.GRAFIK` returning `{bagian, judul, keterangan, …frappe-charts options}`; add a
-    chart by adding a function, nothing in the bundle. Per-BPT charts return None with fewer than 2 BPTs; a range with no
+    chart by adding a function, nothing in the bundle (an axis chart only: the bundle draws each at zero and grows it
+    when its card scrolls into view, Abel 2026-12-09; a pie needs a bundle change). Per-BPT charts return None with fewer than 2 BPTs; a range with no
     retests shows "Tidak ada retest pada rentang tanggal ini." (`data`'s `ada`; three charts have fixed labels). Filters Dari,
     Sampai, BPT; `dasbor.lingkup` (shared with Rekap Harian): `api.bpt_terlihat`, and by default `hari_terakhir()`, the
     7 days ending on the latest day with retests (the sample data ends on its seed day). Day axes use `xIsSeries` and

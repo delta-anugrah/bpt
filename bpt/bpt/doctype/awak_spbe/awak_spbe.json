@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "Prompt",
  "creation": "2026-11-14 20:00:00.000000",
- "description": "Data dari PC SPBE (kontrak SPBE v1); ditulis hanya oleh bpt.spbe.kirim, hanya dibaca di Desk.",
+ "description": "Data dari PC SPBE. Hanya bisa dibaca.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -108,7 +108,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-11-14 23:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Awak SPBE",
