@@ -501,6 +501,16 @@ def ensure_setup():
 					fetch_from="workstation.plant_floor", read_only=1, in_standard_filter=1, ignore_user_permissions=1),
 			],
 			# the package an owner pays for, per company (Jesse 2026-10-22); peran.atur turns it into the Paket Max role
+			# a customer belongs to one company (leak hunt 2026-12-09: every company's Max read every customer, and the DO
+			# form's address bypass would have shown their addresses); peran.kondisi_pelanggan scopes by it. Not by User
+			# Permission, for the reason above. A sample customer (DATA CONTOH) is shared and read only
+			"Customer": [
+				dict(fieldname="bpt_perusahaan", fieldtype="Link", options="Company", label="Perusahaan (BPT)",
+					insert_after="customer_name", in_standard_filter=1, in_list_view=1, ignore_user_permissions=1,
+					depends_on="eval:!doc.bpt_data_contoh"),
+				dict(fieldname="bpt_data_contoh", fieldtype="Check", label="Data Contoh", insert_after="bpt_perusahaan",
+					read_only=1, permlevel=1, hidden=1),
+			],
 			"Company": [
 				dict(fieldname="bpt_paket", fieldtype="Select", label="Paket PERTA PAS", options="\nPro\nMax", default="Max",
 					insert_after="abbr", description="Pro: tanpa BPT Live, Asisten PERTA PAS, Stasiun dan Persediaan."),
@@ -509,6 +519,7 @@ def ensure_setup():
 		update=True,
 	)
 	frappe.db.sql("update tabCompany set bpt_paket = 'Max' where ifnull(bpt_paket, '') = ''")  # existing BPTs keep everything
+	_pelanggan_perusahaan()
 	# every site so far is a BPT; raw SQL skips doc_events, so the change log gets the rows (a no-op outside mode sumber)
 	tanpa_jenis = frappe.get_all("Plant Floor", filters={"bpt_jenis": ("is", "not set")}, pluck="name")
 	if tanpa_jenis:
@@ -776,19 +787,22 @@ URUTAN = {"Manufacturing": 5, "Stock": 6, "System": 7, "Users": 8}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
 	"Manufacturing": ("Workstation", "Plant Floor", "Downtime Entry", "Downtime Analysis", "Workstation Type"),
-	"Stock": ("Stock Entry", "Delivery Note", "Stock Projected Qty", "Stock Ledger", "Item", "Warehouse"),
+	# Customer is not in ERPNext's Stock sidebar: added so Persediaan reaches Pelanggan beside DO (Abel 2026-12-09)
+	"Stock": ("Stock Entry", "Delivery Note", "Customer", "Stock Projected Qty", "Stock Ledger", "Item", "Warehouse"),
 }
+TAMBAH_SIDEBAR = {"Customer"}  # links SIDEBAR adds where ERPNext's own sidebar has none
 # the names the BPT sidebar uses (bpt/workspace_sidebar/bpt.json), so every sidebar calls a thing the same
 LABEL = {
 	"Workstation": "Stasiun (Workstation)", "Plant Floor": "BPT (Plant Floor)", "Workstation Type": "Tipe Stasiun",
 	"Downtime Entry": "Downtime", "Downtime Analysis": "Analisis Downtime", "Stock Projected Qty": "Stok Gudang",
 	"Stock Ledger": "Buku Stok", "Delivery Note": "DO (Delivery Note)", "Item": "Barang", "Warehouse": "Gudang",
+	"Customer": "Pelanggan",
 }
 # sidebar icons (Lucide, frappe/public/icons/lucide/icons.svg); bpt.json uses the same ones
 IKON_MENU = {
 	"Workstation": "factory", "Plant Floor": "building-2", "Downtime Entry": "timer-off", "Downtime Analysis": "chart-bar",
 	"Workstation Type": "layers", "Stock Entry": "arrow-left-right", "Delivery Note": "file-text",
-	"Stock Projected Qty": "chart-column", "Stock Ledger": "notebook-text", "Item": "package", "Warehouse": "warehouse",
+	"Stock Projected Qty": "chart-column", "Stock Ledger": "notebook-text", "Item": "package", "Warehouse": "warehouse", "Customer": "users",
 }
 
 
@@ -833,8 +847,9 @@ def _sembunyikan_ikon():
 		sidebar = frappe.get_doc("Workspace Sidebar", name) if frappe.db.exists("Workspace Sidebar", name) else None
 		ada = {i.link_to: i for i in sidebar.items if i.type == "Link"} if sidebar else {}
 		items = [
-			{**ada[k].as_dict(no_default_fields=True), "child": 0, "indent": 0, "label": LABEL.get(k, ada[k].label), "icon": IKON_MENU[k]}
-			for k in keep if k in ada
+			{**(ada[k].as_dict(no_default_fields=True) if k in ada else {"type": "Link", "link_type": "DocType", "link_to": k}),
+				"child": 0, "indent": 0, "label": LABEL.get(k) or ada[k].label, "icon": IKON_MENU[k]}
+			for k in keep if k in ada or k in TAMBAH_SIDEBAR
 		]
 		if not items or [(i.link_to, i.label, i.icon) for i in sidebar.items] == [(i["link_to"], i["label"], i["icon"]) for i in items]:
 			continue
@@ -879,6 +894,31 @@ TERJEMAHAN = {
 	"Warehouse": "Gudang",  # the id file leaves it in English: Gudang's list title and "Tambah Gudang"
 	"[Important] [AutoERP] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
 	"[Important] [ERPNext] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
+	# the Address form and the Customer's address block, left in English by the id file (Abel 2026-12-09)
+	"Address Title": "Judul Alamat",
+	"Address Type": "Jenis Alamat",
+	"Address Line 1": "Alamat",
+	"Address Line 2": "Alamat (lanjutan)",
+	"City/Town": "Kota/Kabupaten",
+	"County": "Kecamatan",
+	"State/Province": "Provinsi",
+	"Postal Code": "Kode Pos",
+	"Phone": "Telepon",
+	"Fax": "Faks",
+	"Billing": "Penagihan",
+	"Shipping": "Pengiriman",
+	"Preferred Billing Address": "Alamat Penagihan Utama",
+	"Preferred Shipping Address": "Alamat Pengiriman Utama",
+	"Is Your Company Address": "Alamat Perusahaan Sendiri",
+	"Link Document Type": "Jenis Dokumen",
+	"Link Name": "Nama Dokumen",
+	"Link Title": "Judul Dokumen",
+	"New Address": "Alamat Baru",
+	"New Contact": "Kontak Baru",
+	"No contacts added yet.": "Belum ada kontak.",
+	"Primary Address and Contact": "Alamat dan Kontak Utama",
+	"Customer Primary Address": "Alamat Utama Pelanggan",
+	"Customer Primary Contact": "Kontak Utama Pelanggan",
 }
 # Help menu items hidden on every site: Frappe's own, and the four upstream ERPNext adds (AutoERP ships none)
 BANTUAN_SEMBUNYI = ("About", "Frappe Support", "Documentation", "User Forum", "Frappe School", "Report an Issue")
@@ -938,6 +978,11 @@ def _ensure_brand():
 	if oauth.get("enable_dynamic_client_registration"):
 		oauth.enable_dynamic_client_registration = 0
 		oauth.save(ignore_permissions=True)
+	# a new User form takes the "time_zone" default (frappe.sys_defaults), not System Settings: a demo account got
+	# Asia/Kolkata while the site ran Asia/Jakarta, and its DO times were 1.5 h off (demo 2026-12-09)
+	zona = frappe.db.get_single_value("System Settings", "time_zone")
+	if zona and frappe.db.get_default("time_zone") != zona:
+		frappe.db.set_default("time_zone", zona)
 	# email and boot read these two as defaults, which save() only writes when the field itself changed
 	for key in ("disable_standard_email_footer", "disable_change_log_notification"):
 		frappe.db.set_default(key, 1)
@@ -1498,13 +1543,26 @@ def pelanggan_do(pf: str, day) -> str:
 
 
 def buat_pelanggan() -> None:
-	"""The sample customers, made when missing."""
+	"""The sample customers, made when missing: shared by every sample BPT, read only (peran.boleh_pelanggan)."""
 	for nama in PELANGGAN:
 		if not frappe.db.exists("Customer", nama):
 			frappe.get_doc(
 				{"doctype": "Customer", "customer_name": nama, "customer_type": "Company",
-				"customer_group": "Commercial", "territory": "Indonesia"}
+				"customer_group": "Commercial", "territory": "Indonesia", "bpt_data_contoh": 1}
 			).insert(ignore_permissions=True)
+
+
+def _pelanggan_perusahaan() -> None:
+	"""Customers made before `Customer.bpt_perusahaan` (2026-12-09): a sample one is marked DATA CONTOH, any other gets
+	the company of its DOs when they are all one company's. The rest stay empty, which no scoped user reads, until our
+	team sets it. Customer is not replicated. Only empty values change, so a rerun changes nothing."""
+	for c in frappe.get_all("Customer", {"bpt_perusahaan": ("is", "not set"), "bpt_data_contoh": 0}, pluck="name"):
+		if c in PELANGGAN or c == PELANGGAN_LAMA:
+			frappe.db.set_value("Customer", c, "bpt_data_contoh", 1, update_modified=False)
+			continue
+		pt = frappe.get_all("Delivery Note", {"customer": c}, pluck="company", distinct=True)
+		if len(pt) == 1:
+			frappe.db.set_value("Customer", c, "bpt_perusahaan", pt[0], update_modified=False)
 
 # DATA CONTOH: opening stock in the gudang -> (item, qty)
 STOK_AWAL = [

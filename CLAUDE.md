@@ -81,7 +81,8 @@ bench start                                               # long-running; keep i
                                                           # kunci.BerkasKunci's jaga_url, Alokasi Tabung on_update spk.ikut_alokasi), the SPBE gate data scope hooks
                                                           # (peran.kondisi_spbe/kondisi_data_spbe/kondisi_langkah, boleh_spbe), the Setelan Akses list hooks
                                                           # (akses.kondisi/boleh_doc, `hooks._AKSES`), Workstation's and Delivery Note's
-                                                          # stored-record write check (peran.tersimpan), pengiriman.sebelum. The Redis-cache patch (before_request/before_job tembolok.pasang) too,
+                                                          # stored-record write check (peran.tersimpan), pengiriman.sebelum, the DO form's address overrides (get_party_details
+                                                          # -> pengiriman.detail_pihak, validate_link_and_fetch -> pengiriman.cek_tautan), the Customer scope hooks (peran.kondisi_pelanggan/boleh_pelanggan). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
                                                           # and layers 0 of the replication gate (before_request replikasi.sumber.saring_gerbang)
                                                           # and of the device host (before_request perangkat_gerbang.saring). Then clear-cache.
                                                           # `make dev` from the repo restarts it (it stops the old one first)
@@ -195,9 +196,10 @@ so use `python3.14`).
   - cron `*/5 * * * *` → `perangkat.alarm`: the site PC alarm (mode sumber only, a no-op elsewhere; `.claude/rules/replikasi.md`, Site PCs).
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
   - Workstation and Delivery Note `has_permission` → `peran.tersimpan` first (a write judged on the stored record, a DO only beside a BPT role; leak hunt 2026-12-09); Delivery Note `before_validate` → `pengiriman.sebelum` (no return or amendment of another company's DO).
-  - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, never an SPBE, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
+  - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button (with no TBG-3KG row it asks how many); `override_whitelisted_methods` `get_party_details` → `pengiriman.detail_pihak` and `validate_link_and_fetch` → `pengiriman.cek_tautan`: no BPT role reads Address, so each skips that check only behind `peran.saring`'s mark (`.claude/rules/peran.md`, ERPNEXT_DO); daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, never an SPBE, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
   - Downtime Entry `permission_query_conditions`/`has_permission` → `peran.kondisi_downtime`/`boleh_downtime` (by its
-    site, `bpt_plant_floor`; `.claude/rules/peran.md`).
+    site, `bpt_plant_floor`; `.claude/rules/peran.md`); Customer → `peran.kondisi_pelanggan`/`boleh_pelanggan` (by
+    `bpt_perusahaan`, samples shared; validate `pengiriman.cek_pelanggan`, Abel 2026-12-09).
   - Retest Tabung and Tabung LPG `permission_query_conditions` → `peran.kondisi_situs`: AND the user's own Plant Floor
     permissions on `plant_floor`/`bpt_terakhir`, so MariaDB uses the BPT index (load test 2026-11-19; `.claude/rules/peran.md`).
   - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`, `validate`/`on_update` → `alokasi.cek_tulis` (cloud read-only, below), `on_update` also `spk.ikut_alokasi`; Company
@@ -221,7 +223,7 @@ so use `python3.14`).
     last in `ensure_setup` and on every Setelan Akses save; only Paket Max's grant stays here. `_siapkan_perusahaan` turns
     accounting off on every Company and sets up the gudang (`stok.ensure_masters`) only for a BPT's company and the
     default one (a copy: the default only); then `peran.sinkron`. Via `_ensure_brand` it also
-    turns off three Frappe defaults: `allow_error_traceback`, `enable_telemetry` (no Sentry) and OAuth dynamic client registration (`.claude/rules/brand.md`).
+    turns off three Frappe defaults: `allow_error_traceback`, `enable_telemetry` (no Sentry) and OAuth dynamic client registration (`.claude/rules/brand.md`), and copies System Settings' `time_zone` to the `time_zone` default a new User form takes (Abel 2026-12-09).
   - **Only BPT is used.** No buying, selling, accounting, taxes or HR. ERPNext stays installed (a DO still needs
     Customer, Company, Price List) but out of reach, for everyone including Administrator. How (desktop icons,
     sidebars, `bpt/blokir.py`'s three layers, the allow-lists, the escape hatch): `.claude/rules/blokir.md`. Every

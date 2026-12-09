@@ -110,6 +110,7 @@ SEMBUNYI = {
 		"customer_po_details", "sales_team_section_break", "section_break1", "subscription_section", "incoterm",
 		"named_place", "inter_company_reference", "territory", "terms_tab", "tc_name", "utm_analytics_section",
 		"currency_and_price_list",  # currency and price list are mandatory but default to IDR / Standard Selling
+		"scan_barcode",  # a BPT has no item barcodes; typing there called scan_barcode, refused (demo 2026-12-09)
 	),
 	"Delivery Note Item": (
 		"quality_inspection", "item_tax_template", "project", "material_request", "against_sales_order",
