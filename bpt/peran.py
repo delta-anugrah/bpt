@@ -2136,7 +2136,8 @@ def _cek_tulis_max(situs: dict, minta):
 			frappe.set_user(user)
 			for dt, p in (("Workstation", "write"), ("Delivery Note", "create"), ("Delivery Note", "submit")):
 				assert not frappe.has_permission(dt, p), f"{user} may {p} {dt}"
-		# a MOR user's Alokasi write is judged on the stored row: another MOR's row sent with its own `mor` (alokasi.boleh)
+		# a MOR user's Alokasi write is judged on the stored and the sent row: another MOR's row sent with its own `mor`
+		# (alokasi.boleh; its own row sent with another MOR is replayed in _check, "mor3 moves a row to another MOR")
 		frappe.set_user(setup.MOR_USER)
 		mor = frappe.db.get_value("User", setup.MOR_USER, "bpt_mor")
 		baris = frappe.db.get_value(alokasi.DT, {"mor": ("!=", mor)}, ["name", "alokasi_harian"], as_dict=True)
