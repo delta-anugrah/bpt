@@ -24,7 +24,7 @@ Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's 
 ## Camera samples in one NRP format: v0.0.72, Abel 2026-12-09
 
 v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `isi_contoh` run. PR #161 (merged
-2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; tag v0.0.72 (it carries #160 too), deploy the demo, then run `kamera.isi_contoh`
+2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; released as v0.0.72 (PR #162, 2026-12-09; it carries #160 too). Still to do: deploy the demo, then run `kamera.isi_contoh`
 again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
 new reads instead of the five old ones (the old `contoh-1..5` rows stay as older reads).
 
