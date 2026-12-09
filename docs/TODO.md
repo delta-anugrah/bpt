@@ -21,21 +21,17 @@ Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's 
 - BPT Live's camera card and the Retest Tabung form draw it as an overlay that can be switched off.
 - A box means "where the camera found the text", not who settled the value (Claude or the team may have changed it).
 
-## UI polish: v0.0.70, Abel 2026-12-09
+## Camera samples in one NRP format: v0.0.71, Abel 2026-12-09
 
-PR #156 (merged 2026-12-09). It hides the Retest Tabung ID Mesin, rewrites the SPBE and Workstation descriptions in plain words, hides the query report footer, adds the Dasbor entry animation and turns on smooth scroll. Releasing v0.0.70 also releases v0.0.69, which has no tag yet.
-After it merges: tag v0.0.70, deploy it to the demo (migrate runs, the DocType JSON changed), then run `kamera.isi_contoh` (from v0.0.69).
+v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `isi_contoh` run. PR #161 (merged
+2026-12-09) writes the three undashed sample NRPs 3-3-6; tag v0.0.71, deploy the demo, then run `kamera.isi_contoh`
+again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
+new reads instead of the five old ones (the old `contoh-1..5` rows stay as older reads).
 
-## New camera samples and Simulasi salah baca: v0.0.69, Abel 2026-12-09
-
-PR #155 (approved and merged 2026-12-09; release and demo deploy still to do). Ten panoramas from the PC AI replay (run1127, Vicki's demo set) replace the five old ones, 7 OK : 3 NG; Setelan Kamera
-gets "Simulasi salah baca" (a sample NG read through Claude, then the Telegram group; mode tunggal).
-
-- **After the deploy:** run `kamera.isi_contoh` on the demo (needs sudo docker). The old `contoh-1..5` rows stay as
-  older reads.
-- **Production date** (PR #157, merged 2026-12-09, also in v0.0.69): the samples were re-picked from a full r14 scan of the PC AI's
-  replay panoramas with the station's ocr-prod tool, so each shows the PROD read. PROD reads on about 1 in 10
-  panoramas: the camera often cuts the handguard's top row, which the PC AI team should frame in.
+- **NRP format question** (open, for Samuel/Vicki): the stamp reads `NPB 1-113-002-211031-6`; nexio and the PC AI's
+  register keep the middle 12 digits. If Pertamina's NRP is the whole label, nexio and bpt's No. Seri change after the demo.
+- **Production date:** PROD reads on about 1 in 10 PC AI panoramas: the camera often cuts the handguard's top row,
+  which the PC AI team should frame in.
 - **PC AI GPU:** an unattended upgrade on 2026-12-05 moved the NVIDIA userspace to 595.112 while the loaded kernel
   module is 595.99 (up since 2026-10-12): `nvidia-smi` fails until a reboot; hold the driver packages afterwards.
 

@@ -289,20 +289,21 @@ def pinjam_foto(nama: str, c) -> None:
 # Ten real panoramas of the PC AI's replay (run1127, the r14 model) in bpt/kamera_contoh/, 7 OK and 3 NG, each with its
 # production date read (Abel 2026-12-09): the demo droplet has no camera, so `isi_contoh` stores them as if a camera had
 # sent them. NRP and PROD exactly as the station's ocr-nrp/ocr-prod tools read that panorama with r14 (2,490 panoramas
-# scanned, these where PROD reads), misreads included, PROD written `PROD MM-YYYY` as `baca_manual.normal_prod`
-# does (r14 gave e.g. "PROD112019"; the card shows the text as stored); `yakin` is r14's NRP confidence x 100. The last field is the
+# scanned, these where PROD reads), misreads included, NRP written 3-3-6 as `baca_manual.normal_nrp` does and PROD
+# `PROD MM-YYYY` as `normal_prod` does (r14 gave e.g. "104027161201", "PROD112019"; the card shows the text as stored,
+# Abel 2026-12-09: one format on every card); `yakin` is r14's NRP confidence x 100. The last field is the
 # cylinder's registered NRP (its label; an NPB label's middle 12 digits), so `kamera_cocok` is derived per cylinder.
 # In this order the camera card's six newest hold 4 OK and 2 NG.
 CONTOH = (
-	("p01.jpg", "OK", "104027161201", "PROD 01-2019", 99.8, "104-027-161201"),
+	("p01.jpg", "OK", "104-027-161201", "PROD 01-2019", 99.8, "104-027-161201"),
 	("p02.jpg", "OK", "106-002-170727", "PROD 11-2019", 100.0, "106-002-170727"),
-	("p03.jpg", "NG", "110402720157", "PROD 11-2021", 99.8, "104-027-201579"),  # the digits shifted
+	("p03.jpg", "NG", "110-402-720157", "PROD 11-2021", 99.8, "104-027-201579"),  # the digits shifted
 	("p04.jpg", "OK", "106-003-130588", "PROD 03-2014", 100.0, "106-003-130588"),
 	("p05.jpg", "OK", "113-002-211031", "PROD 02-2021", 97.8, "113-002-211031"),
 	("p06.jpg", "NG", "", "PROD 11-2012", 0.0, ""),  # the NRP stamp is worn away: no NRP read
 	("p07.jpg", "OK", "104-027-201579", "PROD 11-2021", 98.5, "104-027-201579"),
 	("p08.jpg", "OK", "201-002-100685", "PROD 03-2014", 98.4, "201-002-100685"),
-	("p09.jpg", "NG", "310020701062", "PROD 11-2019", 89.5, "106-002-170727"),  # another line of text read as NRP
+	("p09.jpg", "NG", "310-020-701062", "PROD 11-2019", 89.5, "106-002-170727"),  # another line of text read as NRP
 	("p10.jpg", "OK", "207-027-100712", "PROD 11-2012", 99.7, "207-027-100712"),
 )
 
@@ -328,6 +329,14 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 			foto = base64.b64encode(f.read()).decode()
 		# key by the file's stem: the five 2026-11-16 samples were contoh-1..5, so a site holding them stores these anew
 		h = _terima(pf, f"contoh-{berkas[:-4]}", status, no_seri, produksi, yakin, foto, asli)
+		if h["hasil"] == "sudah":
+			# a site that stored an older text of this sample (v0.0.69's "104027161201") gets the current one
+			lama = frappe.db.get_value(
+				"Retest Tabung", h["nama"], ["kamera_status", "kamera_no_seri", "kamera_produksi"], as_dict=True
+			)
+			if lama and (lama.kamera_status, lama.kamera_no_seri or "", lama.kamera_produksi) != (status, no_seri, produksi):
+				_pasang(h["nama"], status, no_seri, produksi, yakin, None)
+				h = {**h, "hasil": "diperbarui"}
 		hasil.append({"foto": berkas, **h})
 	frappe.db.commit()
 	return hasil
