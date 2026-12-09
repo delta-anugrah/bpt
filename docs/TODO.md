@@ -2,6 +2,15 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## More varied demo data: v0.0.77, Abel 2026-12-09
+
+Branch `feat/demo-data-beragam`. About 8 % afkir in new sample retests (seed and Retest Demo), Lulus green and Afkir red in
+the Retest Tabung and Tabung LPG lists, eight sample customers on the DOs (migrate patch `do_pelanggan_beragam` respreads
+the existing 170) and a bigger SPBE Demo (7 companies, 14 trucks, 12 drivers). Not changed: the retests already in the demo
+stay about 2.7 % afkir (reseed to change them: it deletes data, so only when Abel says), and Laporan SPBE and SPBE Live are
+simulations with their own figures. Deploy: migrate (patch), hooks.py changed, so restart the backend. After it, run Retest
+Demo for a while. PT Chunur's first SPBE Demo run builds its history from the new data; a gate that already has history keeps its old rows.
+
 ## SPBE Demo fills a chosen SPBE site: v0.0.76, Abel 2026-12-09
 
 Branch `feat/spbe-demo-lokasi`. Lokasi SPBE on SPBE Demo links (or makes) PT Chunur's gate row, so its owner and

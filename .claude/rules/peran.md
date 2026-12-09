@@ -176,7 +176,7 @@ on the diff.
     form's `new-plant-floor-…` name answers an empty board, not a 404 dialog; found by the cloud crawl as a System
     Manager, 2026-11-06; the form's Stasiun and Ringkasan Persediaan tabs are also hidden client-side, cosmetic only,
     from a user without Workstation or Item read, `public/js/plant_floor.js`, demo 2026-12-09). `has_website_permission` for Delivery Note
-    follows Desk permission (ERPNext's allows any DO of a readable customer, and the sample customer is shared).
+    follows Desk permission (ERPNext's allows any DO of a readable customer, and the sample customers are shared).
   - Tabung LPG `do_terakhir` is permlevel 1 (read only by Paket Max and System Manager: not Pertamina, not the Pro
     package); Asisten refuses a Link column to a doctype the asker
     can't read. Retest Tabung `kamera_yakin` (nexio's confidence) is permlevel 1 and hidden: System Manager only.

@@ -242,7 +242,7 @@ so use `python3.14`).
     downtime or Alokasi. A BPT: company, Plant Floor with MOR and map coordinates, its stations by its layout
     (`setup.TATA` through `_tata(kode)`: 19 by default, 18 at SMD, 22 at CMG, 14 at UJB), each with its role key
     `bpt_kunci`, made only for a site with no stations, about 7 days of retests whose trails follow that layout,
-    bulk-inserted, each BPT a share `bagian` of the daily volume, stock and DOs; then the demo users. Each retest gets
+    bulk-inserted, each BPT a share `bagian` of the daily volume, stock and DOs; then the demo users. About 8 % of the retests fail, spread over the four reasons (`tiruan.P_BOCOR`/`P_KEMBANG`/`P_TIPIS`/`P_RINGAN`, shared with Retest Demo; Abel 2026-12-09: all green looked fake), and the DOs go to eight sample customers (`setup.PELANGGAN`, `pelanggan_do`: fixed per BPT and day; patch `do_pelanggan_beragam` spread an older seed's). Each retest gets
     `gas_dibuang` (`gas_contoh`, fixed per name: ~10 % empty, else 0.02–0.8 kg; the gas evacuation station's trail row
     says how much: 3 by default and at CMG, 1 at SMD). `setup.isi_proses_contoh()` filled the process figures of
     records seeded before 2026-10-22 (only empty values; it matches the old 14 station names); every change is guarded
@@ -345,7 +345,7 @@ so use `python3.14`).
     the cycles are DATA CONTOH: retests plus a gap fixed per BPT, day and machine (`dasbor.selisih`), on sample BPTs
     only, `bpt_data_contoh`; a real BPT gets no cards or charts), Evakuasi gas (`gas_dibuang` per day, per BPT and
     its spread), Leak test (bocor per day, rate per BPT), Sandblast (blasted / R1 skipped / afkir before it, per day and
-    per BPT; SMD weighs before it blasts, so its Berat afkirs, ~1 %, count as blasted here and in `peran._cek_dasbor`,
+    per BPT; SMD weighs before it blasts, so its Berat afkirs, ~4 % since v0.0.77, count as blasted here and in `peran._cek_dasbor`,
     a `ponytail:` in `dasbor.py`), Pengecatan (thickness spread against `rbs.CAT_MIN`, average per BPT with a 40 µm
     marker), plus cards.
     Every chart is one function in `dasbor.GRAFIK` returning `{bagian, judul, keterangan, …frappe-charts options}`; add a
@@ -500,7 +500,7 @@ so use `python3.14`).
   `.claude/rules/asisten.md`. Talking is a live Gemini Live conversation straight from the browser (Jesse 2026-12-07, the cow ERP's interface: one round button, an orb with live captions; ElevenLabs and the browser's speech recognition removed): `bpt/suara.py` mints a single-use token with the persona and tools locked in (`sesi`, key `gemini_api_key`) and runs each tool the model calls as the asker, read-only (`alat` → `asisten.jalankan`).
 - DocTypes in `bpt/bpt/doctype/`, ported from `~/Desktop/gtm-os` (`lpg_02_schema.py`, `rbs_01_build.py`, `rbs_03_jejak.py`):
   - **Tabung LPG**.
-  - **Retest Tabung**, named `RTB-.#######`. The controller derives status, plates and lane; `after_insert` updates the Tabung and publishes.
+  - **Retest Tabung**, named `RTB-.#######` (its list shows Lulus green and Afkir red with the reason, `public/js/retest_tabung_list.js`; Tabung LPG's likewise, `tabung_lpg_list.js`). The controller derives status, plates and lane; `after_insert` updates the Tabung and publishes.
     `gas_dibuang` (kg, section Evakuasi Gas): the residual LPG evacuated at the gas evacuation station (3 by default,
     1 at SMD). Section Kamera Penimbangan (PERTA PAS) (read only): `kamera_status` (OK/NG; blank while a doubtful read is held), `kamera_no_seri`,
     `kamera_produksi`, `kamera_cocok` and `foto_kamera` (`bpt/kamera.py`); `kamera_yakin` (nexio's confidence) is internal:
