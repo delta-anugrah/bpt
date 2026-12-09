@@ -2,9 +2,20 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Bounding box on the camera card: after the demo, Abel 2026-12-09
+
+Not for the demo: the panorama alone is clear enough, and a box drawn into the photo would also go to Claude and the
+Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's camera path is real:
+
+- nexio sends the NRP and PROD text boxes (pixel coordinates on the panorama) beside the read; the PC BPT passes them
+  through `retest.kirim`/`kamera.unggah` (a contract change, kontrak-retest-v1 bump).
+- Stored as data on the retest (a new hidden JSON field, not replicated like `foto_kamera`), never burned into the photo.
+- BPT Live's camera card and the Retest Tabung form draw it as an overlay that can be switched off.
+- A box means "where the camera found the text", not who settled the value (Claude or the team may have changed it).
+
 ## UI polish: v0.0.70, Abel 2026-12-09
 
-PR #156 (waiting for approval). It hides the Retest Tabung ID Mesin, rewrites the SPBE and Workstation descriptions in plain words, hides the query report footer, adds the Dasbor entry animation and turns on smooth scroll. Releasing v0.0.70 also releases v0.0.69, which has no tag yet.
+PR #156 (merged 2026-12-09). It hides the Retest Tabung ID Mesin, rewrites the SPBE and Workstation descriptions in plain words, hides the query report footer, adds the Dasbor entry animation and turns on smooth scroll. Releasing v0.0.70 also releases v0.0.69, which has no tag yet.
 After it merges: tag v0.0.70, deploy it to the demo (migrate runs, the DocType JSON changed), then run `kamera.isi_contoh` (from v0.0.69).
 
 ## New camera samples and Simulasi salah baca: v0.0.69, Abel 2026-12-09
