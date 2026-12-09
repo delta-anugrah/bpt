@@ -25,6 +25,10 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
 - Never held: `isi_contoh` (`_terima(cadangan=False)`), Retest Demo's borrowed photos (`pinjam_foto`; `contoh_foto`
   skips a held read, blank status). Real reads for spot checks and the recap: `kamera.asli()`, the demo path's
   (`kamera.ASLI`) and, since 2026-12-03, a PC BPT's (`ASLI_PC`: `foto_kamera` named `foto-RTB-…` by `kamera.unggah`).
+- `isi_contoh` ends with `_buang_contoh_lama` (v0.0.73, Abel 2026-12-09): every retest showing an old sample's photo
+  (`contoh-*` not in `CONTOH`, and its borrowed copies) borrows a current one, round robin; the old JPEGs are removed
+  from disk in `frappe.db.after_commit`, so a rolled-back run keeps them. Only `contoh-*` photos: a real bridge read
+  (`ASLI`) or a Simulasi copy is never touched.
 - The real path (jalur retest, Abel 2026-12-01; contract `docs/superpowers/specs/2026-12-02-kontrak-retest-v1.md`): a
   PC BPT sends the first camera's read (`kamera_status`, `kamera_no_seri`, `kamera_produksi`, `kamera_yakin`) and the
   last camera's match (`kamera_cocok`, kept as sent) inside its retest through `retest.kirim`, announcing its photos

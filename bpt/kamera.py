@@ -338,8 +338,51 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 				_pasang(h["nama"], status, no_seri, produksi, yakin, None)
 				h = {**h, "hasil": "diperbarui"}
 		hasil.append({"foto": berkas, **h})
+	hasil.append(_buang_contoh_lama())
 	frappe.db.commit()
 	return hasil
+
+
+def _buang_contoh_lama() -> dict:
+	"""Abel 2026-12-09: the older sample photos (the 2026-11-16 video panoramas, `contoh-1..5`) are gone from the demo.
+	Every retest showing one, the old sample row and each Retest Demo retest that borrowed it, borrows a current sample
+	instead (`pinjam_foto`, round robin), then the old JPEGs leave the disk after the commit (a rollback keeps them)."""
+	kini = [f"{PENGIRIM}:kamera-contoh-{b[:-4]}" for b, *_ in CONTOH]
+	# the current ten by id, not `contoh_foto`'s newest: an old sample stored later would count as a current one
+	baru = frappe.get_all(
+		"Retest Tabung",
+		filters=[["id_mesin", "in", kini], ["foto_kamera", "like", "/private/files/%"], ["kamera_status", "in", ["OK", "NG"]]],
+		fields=["foto_kamera", "kamera_status", "kamera_no_seri", "kamera_produksi", "kamera_yakin"],
+		order_by="id_mesin",
+	)
+	url_baru = {c.foto_kamera for c in baru}
+	url = set(
+		frappe.get_all(
+			"Retest Tabung",
+			filters=[
+				["id_mesin", "like", f"{PENGIRIM}:kamera-contoh-%"],
+				["id_mesin", "not in", kini],
+				["foto_kamera", "like", "/private/files/%"],
+			],
+			pluck="foto_kamera",
+		)
+	) - url_baru
+	if not url or not baru:
+		return {"foto_lama": 0, "retest_diganti": 0}
+	nama = frappe.get_all("Retest Tabung", filters={"foto_kamera": ["in", list(url)]}, pluck="name", order_by="name")
+	for i, n in enumerate(nama):
+		frappe.db.delete("File", {"attached_to_doctype": "Retest Tabung", "attached_to_name": n, "file_url": ["in", list(url)]})
+		pinjam_foto(n, baru[i % len(baru)])
+	sisa = set(frappe.get_all("File", filters={"file_url": ["in", list(url)]}, pluck="file_url"))
+
+	def hapus():
+		for u in url - sisa:  # a photo some other File row still names stays on disk
+			path = frappe.get_site_path("private", "files", os.path.basename(u))
+			if os.path.isfile(path):
+				os.remove(path)
+
+	frappe.db.after_commit.add(hapus)
+	return {"foto_lama": len(url), "retest_diganti": len(nama)}
 
 
 # ---------- the photo door `bpt.kamera.unggah` (jalur retest C3, kontrak-retest-v1 section 6) ----------
