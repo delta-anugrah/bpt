@@ -183,7 +183,7 @@ so use `python3.14`).
   - Page `bengkel` (sidebar Developer, role System Manager, mode sumber only) → `bpt/bengkel.py`: our team onboards a bengkel from Desk, never the server's terminal (`.claude/rules/bengkel.md`).
   - User Permission `validate` → `peran.jaga_izin` (an owner-created account gets no scope permission outside its company), `on_update` and `after_delete` → `peran.ubah` (a save that changes the row, or a removal, runs `sinkron`: the scope fails closed, `.claude/rules/peran.md`).
   - User `onload`/`before_validate`/`on_update` (last, after `peran.ubah`) → `pengguna.isi`/`sebelum`/`sesudah`, `doctype_js` `public/js/user.js`: mode tunggal's "Pengguna Baru" form (Abel 2026-11-09). A System Manager picks one of Pertamina, Pertamina MOR, Pemilik BPT, BPT User, Pemilik SPBE, SPBE User, System Manager on the first tab (plus Perusahaan, the site for an operator, or MOR); the scope comes from `peran.atur`/`atur_mor`/`_tulis`; the roles checklist, Role Profiles and the whole Roles & Permissions tab are hidden, and a new account has no Pengaturan tab; `bpt_sandi` (it must equal its confirmation `bpt_sandi_ulang`, else "Konfirmasi kata sandi tidak sama.") goes to Frappe's `new_password`, never stored. Administrator's own password too, set only by Administrator; a password typed where it may not be set (another account's Administrator, outside tunggal) is refused, never dropped (demo 2026-11-19: Administrator's was dropped while the save said "Disimpan"). `sebelum` acts only when the role, company, BPT or MOR changed in that save, and refuses PC BPT, Gate SPBE and Admin Pertamina accounts. Nothing outside tunggal (`.claude/rules/peran.md`).
-  - Setelan Akses (`bpt/akses.py`): every DocType in `hooks._AKSES` has `permission_query_conditions` and `has_permission` as lists, its scope hook first, then `bpt.akses.kondisi`/`bpt.akses.boleh_doc` (a feature that is off reads none; keep `_AKSES` in step with `akses._FITUR_DT`, `akses._check` asserts it).
+  - Setelan Akses (`bpt/akses.py`): every DocType in `hooks._AKSES` has `permission_query_conditions` and `has_permission` as lists, its scope hook first (Workstation's and Delivery Note's `peran.tersimpan`), then `bpt.akses.kondisi`/`bpt.akses.boleh_doc` (a feature that is off reads none; keep `_AKSES` in step with `akses._FITUR_DT`, `akses._check` asserts it).
   - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - cron `* * * * *` → `replikasi.salinan.putaran_terjadwal`: the on-prem puller (mode salinan only; a no-op elsewhere).
   - cron `* * * * *` → `retest_demo.jalan`: the Retest Demo switch (mode tunggal only, a no-op elsewhere or when off; `bpt/retest_demo.py`); it only enqueues the job `putar`, which does the work.
@@ -191,6 +191,7 @@ so use `python3.14`).
   - cron `* * * * *` → `baca_manual.tutup`, `0 * * * *` → `baca_manual.acak`, `0 7 * * *` → `baca_manual.rekap`: the camera's second reader (`tutup` enqueues the ~55 s job `jaga` on the default queue, which ends early when nothing is held: reminders every 10 s, NG at BATAS from the send, late answers still accepted; spot checks, the daily Telegram recap; no-ops unless its Telegram keys are set (`terpasang`; the Setelan Kamera form's Aktif tick also stops new holds, sends, `acak` and `rekap`, not the deadline ticks), never in salinan; `.claude/rules/kamera.md`).
   - cron `*/5 * * * *` → `perangkat.alarm`: the site PC alarm (mode sumber only, a no-op elsewhere; `.claude/rules/replikasi.md`, Site PCs).
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
+  - Workstation and Delivery Note `has_permission` → `peran.tersimpan` first (a write judged on the stored record, a DO only beside a BPT role; leak hunt 2026-12-09); Delivery Note `before_validate` → `pengiriman.sebelum` (no return or amendment of another company's DO).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, never an SPBE, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
   - Downtime Entry `permission_query_conditions`/`has_permission` → `peran.kondisi_downtime`/`boleh_downtime` (by its
     site, `bpt_plant_floor`; `.claude/rules/peran.md`).
@@ -473,7 +474,8 @@ so use `python3.14`).
     each key to the BPT's own station number through Workstation `bpt_kunci`). The scheduler closes every open day
     before today, oldest first (sample BPTs only, `stok.bpt_tutup()`); today stays open.
   - A spare-part Material Issue names its machine in `Stock Entry.bpt_workstation`.
-- `bpt/pengiriman.py`: DO per tabung.
+- `bpt/pengiriman.py`: DO per tabung. `sebelum` (before_validate, ahead of ERPNext's validate) refuses a return or
+  amendment of another company's DO.
   - Delivery Note `bpt_tabung` (child **Tabung Dikirim**) must match the TBG-3KG qty, ship from the gudang, and every
     cylinder must be Siap Kirim.
   - Submit → Tabung `Beredar` + `do_terakhir`, DO Completed (nothing to bill). Cancel → back to Siap Kirim.

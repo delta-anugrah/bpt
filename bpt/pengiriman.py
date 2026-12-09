@@ -27,7 +27,7 @@ def sebelum(doc, method=None):
 
 
 def validate(doc, method=None):
-	kode =[r.tabung for r in doc.get("bpt_tabung")]
+	kode = [r.tabung for r in doc.get("bpt_tabung")]
 	baris = [i for i in doc.items if i.item_code == TABUNG]
 	if not baris and not kode:
 		return

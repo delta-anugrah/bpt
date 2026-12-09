@@ -154,7 +154,8 @@ on the diff.
   warehouses. Then `_cek_spbe_contoh` (the seeded TPM, skipped with a note when unseeded: its owner reads both PTs and
   BPT screens SMD only, its Max operator its 8 stations and nothing of BPT's, Laporan and BPT Live refuse an SPBE, an
   MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live alone), `_cek_spbe_kosong` (a Max operator whose site has no station
-  yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime), `_cek_dua_pemilik`
+  yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime; before that, another company's station sent with its own `plant_floor` is
+  refused, `peran.tersimpan`), `_cek_tulis_max` (Paket Max's writes and the 2026-12-09 bypasses, below), `_cek_dua_pemilik`
   (an owner holding both owner roles: the union, one default each, Max while either PT is Max), all through the
   `_boot` helper (the boot lists as Desk builds them). Its throwaway records: `UJI_SPBE`, `UJI_PEMILIK`,
   `UJI_OPERATOR`, `UJI_DUA`, `UJI_STASIUN`. It writes inside its rollback, but `__global_search` is MyISAM and redis
@@ -274,7 +275,8 @@ on the diff.
     `has_permission` → `alokasi.boleh`): Frappe's User Permission filter lets a row with an empty `plant_floor`
     through, and Pertamina's registered BPTs have none, so without them owners and operators would list those rows.
     Pertamina reads and writes every row, a MOR user its MOR's, an owner or operator reads its own BPT's row only
-    (`alokasi._lingkup`). On the cloud (mode sumber) with a copy connected nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push); while none is (`akses.ada_salinan`, on-prem pending) a user with Setelan Akses `alokasi_ubah` writes them there, a MOR user its own MOR's rows only (SPK the same by `spk_ubah`). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
+    (`alokasi._lingkup`); `boleh` judges a stored row by its stored `mor`/`plant_floor`, never the values sent (leak
+    hunt 2026-12-09, like `spk._baris`). On the cloud (mode sumber) with a copy connected nobody writes the figures: the copy pushes them (`replikasi.md`, Alokasi push); while none is (`akses.ada_salinan`, on-prem pending) a user with Setelan Akses `alokasi_ubah` writes them there, a MOR user its own MOR's rows only (SPK the same by `spk_ubah`). After editing `hooks.py` restart `bench start` (stale workers drop them). `peran._check`
     replays it.
   - **SPK scope** (Surat Perintah Kerja, `bpt/spk.py`, Abel 2026-11-15; spec `docs/superpowers/specs/2026-11-15-spk-alokasi.md`):
     the same two-hook shape (`spk.kondisi`, `spk.boleh`) on `spk._lingkup`, which is `alokasi._lingkup` minus operators:
@@ -323,7 +325,9 @@ on the diff.
     on the single-record doors `ANAK_METODE` (`frappe.client.get`, `has_permission`, `get_doc_permissions`,
     `load.getdoc`, `get_docinfo`, `realtime.has_permission`) and `ANAK_API` (v1 `/api/resource/<child>/<name>`, v2
     `/api/v2/document/<child>/<name>` and `/copy`), for every user but `_bebas` ones. Desk reads child rows only
-    through the parent form, and lists with `parent=` stay open. The print doors too: `saring`'s print block refuses
+    through the parent form, and lists with `parent=` stay open. A child row written on its own is refused the same
+    way (`ANAK_TULIS_METODE`, `ANAK_TULIS_API`): the parent's permlevel-1 reset reloads from the database, so a row
+    saved alone kept its change (2026-12-09). The print doors too: `saring`'s print block refuses
     any table DocType a print request names (`_dt_cetak`: `doctype`, `doc`, a JSON doc's `doctype` and every key of
     download_multi_pdf's `{doctype: [names]}`; `/printview` answers Frappe's 404 page, the methods `TOLAK`), and
     `cetak._bukan_anak` refuses a table in `cetak.pdf` and `_banyak` as a second layer (a Paket Max owner printed

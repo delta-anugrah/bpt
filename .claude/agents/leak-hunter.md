@@ -38,7 +38,7 @@ Check every change against the bypass classes found so far:
    `frappe.get_list` and `get_doc` + `check_permission` don't. A check that may say no uses `peran.boleh`.
 2. `ignore_permissions`, `ignore_user_permissions`, `frappe.flags.ignore_permissions`, `frappe.set_user`, and
    fields a role may not read (permlevel 1: Tabung LPG `do_terakhir`, `User.bpt_mor`, `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`;
-   `pengguna.py` is their only writer; every Workstation field but `status`, which Paket Max reads but never writes,
+   `pengguna.py` is their only writer; every Workstation field but `status` (Paket Max writes only `status`),
    `setup._kunci_stasiun`). Paket Max writes Workstation `status` and Delivery Note (`setup.TULIS`, 2026-12-09): check
    every write path for scope (`plant_floor`, company), a station moved to another BPT, and a DO touching another
    company's cylinders. A `has_permission` hook that judges `doc`'s fields judges the values the request sent, and
