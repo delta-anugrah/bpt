@@ -9,11 +9,11 @@ cd "$(dirname "$0")"
 DAYS="${1:-30}"
 # retests a day for a full-size sample BPT: 1450 (seed_demo's); a 2 GB demo droplet takes 500 (VM test 2026-12-02)
 PER_HARI="${PER_HARI:-1450}"
-# The seed ends each BPT's data on the day it seeds that BPT: a run crossing midnight (~2.5 h for 33 BPTs) left the
+# The seed ends each BPT's data on the day it seeds that BPT: a run crossing midnight (~2.5 h for 33 BPTs; about 5 h for 121 since 2026-12-09) left the
 # first BPTs a day behind the rest (SMD, 2026-11-09). JAM fakes the hour for a test; PAKSA=1 overrides.
 JAM="${JAM:-$(date +%H)}"
-if [ "${PAKSA:-0}" != 1 ] && [ "$((10#$JAM))" -ge 20 ]; then
-	echo "Mulai sebelum 20:00 supaya semua BPT berakhir di hari yang sama (atau PAKSA=1)." >&2
+if [ "${PAKSA:-0}" != 1 ] && [ "$((10#$JAM))" -ge 15 ]; then
+	echo "Mulai sebelum 15:00 (atau lewat tengah malam) supaya semua BPT berakhir di hari yang sama (atau PAKSA=1)." >&2
 	exit 2
 fi
 DUMP="$(ls -1t dasar/*-database.sql.gz | head -1)"
