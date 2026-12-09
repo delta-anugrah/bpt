@@ -1,4 +1,4 @@
-// Asisten BPT: the floating read-only AI assistant on every Desk page. Typed questions go to Claude (bpt/asisten.py
+// Asisten PERTA PAS (Asisten BPT until 2026-12-09): the floating read-only AI assistant on every Desk page. Typed questions go to Claude (bpt/asisten.py
 // `tanya`); talking is a live conversation with Gemini Live straight from this browser (bpt/suara.py mints a single-use
 // token and relays each tool call; Jesse 2026-12-07, after the cow ERP's assistant). Everything renders in a shadow
 // root so no style leaks into Desk, and key events stop at the host so typing never fires Frappe's shortcuts.
@@ -160,11 +160,26 @@ const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}
 const WAJAH = { wave: "M4 8.2v3.6M8 4.6v10.8M12 6.6v6.8M16 8.6v2.8", arrow: "M10 16V4.5M5 9l5-5 5 5", cross: "M5.5 5.5l9 9M14.5 5.5l-9 9" };
 const MARK = '<img src="/assets/bpt/images/perta-pas-mark.svg" alt="" aria-hidden="true">'; // the button's face (bpt/brand.py MARK)
 
-const CONTOH = [
-	"Berapa tabung diretest hari ini, dan berapa yang afkir?",
-	"Stasiun mana yang sedang tidak jalan?",
-	"Bandingkan jumlah afkir per alasan selama seminggu terakhir.",
-];
+// the empty chat's examples and hint, by the user's topics (peran.boot `bpt_asisten_topik`, bpt.asisten.topik): an
+// SPBE-only user never reads about BPTs, a BPT-only user never about SPBEs (Abel 2026-12-09)
+const CONTOH = {
+	bpt: [
+		"Berapa tabung diretest hari ini, dan berapa yang afkir?",
+		"Stasiun mana yang sedang tidak jalan?",
+		"Bandingkan jumlah afkir per alasan selama seminggu terakhir.",
+	],
+	spbe: [
+		"Berapa truk masuk SPBE hari ini?",
+		"Truk mana yang masih di dalam SPBE?",
+		"Ada override petugas gerbang minggu ini?",
+	],
+};
+const LINGKUP = { bpt: "BPT, produksi dan stok", spbe: "SPBE dan gerbangnya" };
+const topikSaya = () => ["bpt", "spbe"].filter((t) => (frappe.boot.bpt_asisten_topik || []).includes(t));
+function contoh() {
+	const t = topikSaya();
+	return t.length > 1 ? [...CONTOH.bpt.slice(0, 2), CONTOH.spbe[0]] : CONTOH[t[0]] || [];
+}
 
 const FORMAT_UNDUH = [["xlsx", "Excel"], ["pdf", "PDF"], ["pptx", "PowerPoint"]];
 
@@ -263,9 +278,9 @@ const sdk = () =>
 const orbUi = () => (orbP ||= muat(`${VENDOR}orb-ui.mjs`));
 
 const HTML = `
-<div class="panel" role="dialog" aria-label="Asisten BPT">
+<div class="panel" role="dialog" aria-label="Asisten PERTA PAS">
   <header>
-    <div class="t">Asisten BPT<small>hanya membaca data<span class="kb"> · ${KEY} untuk bicara</span></small></div>
+    <div class="t">Asisten PERTA PAS<small>hanya membaca data<span class="kb"> · ${KEY} untuk bicara</span></small></div>
     <button class="ib" id="baru" title="Percakapan baru" aria-label="Percakapan baru">${svg("baru")}</button>
     <button class="ib" id="tutup" title="Tutup" aria-label="Tutup">${svg("x")}</button>
   </header>
@@ -287,7 +302,7 @@ const HTML = `
 <div class="lebar" id="lebar" role="dialog" aria-modal="true" aria-label="Laporan diperbesar" hidden>
   <div class="isi" tabindex="-1"><button class="ib" id="lebarTutup" type="button" title="Tutup" aria-label="Tutup">${svg("x")}</button><div class="b" id="lebarIsi"></div></div>
 </div>
-<button class="fab" id="fab" title="Asisten BPT · ${KEY} untuk bicara" aria-label="Asisten BPT">${MARK}</button>`;
+<button class="fab" id="fab" title="Asisten PERTA PAS · ${KEY} untuk bicara" aria-label="Asisten PERTA PAS">${MARK}</button>`;
 
 // a POST to bpt, its message or an Error with a text for the user: never Frappe's dialog (no error dialog on a kept
 // screen, Jesse 2026-10-21). `keepalive`-free: nothing here outlives the page.
@@ -408,10 +423,10 @@ function mount() {
 		const d = bubble("b", "");
 		const p = document.createElement("p");
 		p.className = "hint";
-		p.textContent = "Saya hanya membaca data BPT, produksi dan stok, sesuai izin Anda. Ketik, atau tekan tombol gelombang untuk bicara. Coba tanya:";
+		p.textContent = `Saya hanya membaca data ${topikSaya().map((t) => LINGKUP[t]).join(" serta ")}, sesuai izin Anda. Ketik, atau tekan tombol gelombang untuk bicara. Coba tanya:`;
 		const chips = document.createElement("div");
 		chips.className = "chips";
-		for (const c of CONTOH) {
+		for (const c of contoh()) {
 			const b = document.createElement("button");
 			b.type = "button";
 			b.textContent = c;
@@ -980,11 +995,9 @@ function mount() {
 }
 
 $(document).on("app_ready", () => {
-	// the same users as bpt.asisten._penanya: Pertamina, or Paket Max beside a BPT role (an SPBE-only owner or operator on
-	// Max has no Asisten yet); what each reads is bpt/peran.py's scope
+	// the same users as bpt.asisten._penanya: the server sends the user's topics (`bpt_asisten_topik`, from its roles,
+	// package and Setelan Akses); none, no panel. What each reads is bpt/peran.py's scope.
 	// the on-prem copy has no Asisten (bpt.asisten.aktif): its data must not reach Anthropic or Google. Unknown flag = off
-	if (!frappe.boot.bpt_asisten) return;
-	const punya = (r) => frappe.user.has_role(r);
-	const boleh = punya(["Pertamina", "Pertamina MOR"]) || (punya("Paket Max") && punya(["Pemilik BPT", "BPT User"]));
-	if (boleh && !document.getElementById("bpt-asisten")) mount();
+	if (!frappe.boot.bpt_asisten || !topikSaya().length) return;
+	if (!document.getElementById("bpt-asisten")) mount();
 });

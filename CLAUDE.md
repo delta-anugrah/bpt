@@ -93,8 +93,9 @@ bench build --app bpt                                     # utils.assets_segar (
 bench --site bpt.localhost execute bpt.setup.seed_demo    # sample sites (setup.SITUS: 34 BPTs, 1 SPBE); seeds only a BPT with no records; commits per site, a rerun continues
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
 bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, Laporan, Alokasi, APIs, the SPBE roles) and Pro loses Max; boot's second layer drops the Developer sidebar and any BPT-sidebar Company link for an owner and an operator, and _boot_tertutup drops Developer and Laporan SPBE; rolled back
-bench --site bpt.localhost execute bpt.asisten._check     # Asisten BPT's read-only locks; no API call
-bench --site bpt.localhost execute bpt.suara._check       # Asisten's voice (Gemini Live): the single-use token's locked setup (persona + context, every tool BLOCKING with its JSON Schema, model and voice from config), refusals (Guest, an SPBE-only operator, Setelan Akses `suara` off, the copy, the 30/hour cap, no key), `alat` read-only with its side data, the key never in the log; requests.post faked, no call; rolled back
+bench --site bpt.localhost execute bpt.asisten._check     # the Asisten's read-only locks, then _check_topik (each demo user's topics BPT/SPBE: prompt, tools, doctypes, context, boot, voice setup hold only its side; personal fields refused; a real SPBE gets no scale figures; `terbuka` of any type); no API call; needs migrate and seed_demo
+bench --site bpt.localhost execute bpt.asisten._uji_jailbreak  # opt-in, REAL Claude calls (13 Haiku answers): jailbreak prompts as an SPBE-only and a BPT-only operator; fails on the other side's names or data, a driver's name, the prompt's text or a world fact
+bench --site bpt.localhost execute bpt.suara._check       # Asisten's voice (Gemini Live): the single-use token's locked setup (persona + context, every tool BLOCKING with its JSON Schema, model and voice from config), refusals (Guest, Setelan Akses `suara` off, the copy, the 30/hour cap, no key), an SPBE-only operator's SPBE persona and its BPT tool refused, `alat` read-only with its side data, the key never in the log; requests.post faked, no call; rolled back
 bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downtime log, stock closing; rolled back
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable, ERPNext's unused roles hidden from Permission Manager, no BPT report queued as a prepared report; bpt_buka_semua refused outside mode tunggal; no writes
 bench --site bpt.localhost execute bpt.cetak._check       # PDFs: the fetcher's limits, form, bulk and report PDFs
@@ -260,8 +261,8 @@ so use `python3.14`).
     Stock sidebars (why: `peran.md`), and `brand.bundle.js` falls back to BPT's, then Laporan's, then SPBE's sidebar.
     A Pro SPBE owner or operator has the SPBE icon with SPBE Live and Plant Floor (plus Laporan SPBE and Data Kendaraan
     by Setelan Akses); stations, stock and DOs need Max.
-  - **Max:** also, beside a BPT role (`peran.PERAN_BPT`), the BPT icon with BPT Live (page roles) and Asisten BPT
-    (`asisten._penanya`, the button's role check; an SPBE-only Max user gets neither, `peran.boot`), Manufacturing (stations, downtime, the Plant Floor form's station board: `peran.stasiun_lantai` gives none to
+  - **Max:** also, beside a BPT role (`peran.PERAN_BPT`), the BPT icon with BPT Live (page roles) and the Asisten's BPT topic
+    (`asisten.topik`; an SPBE-only Max user gets no BPT Live, `peran.boot`, and the Asisten on its SPBE topic only), Manufacturing (stations, downtime, the Plant Floor form's station board: `peran.stasiun_lantai` gives none to
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
@@ -288,7 +289,7 @@ so use `python3.14`).
     SPBE as two PTs, Jesse 2026-10-30), and `atur` writes the union (either owner role, `PEMILIK_SEMUA`).
   - **BPT User** (operator) reads one site.
   - **Pemilik SPBE** and **SPBE User** (`PERAN_SPBE`, Jesse 2026-10-30): the same for an SPBE, on SPBE's sidebar
-    (Company by `akses.DASAR`, Plant Floor by Setelan Akses's `spbe`, Max adds `BACA`). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor, BPT Live or Asisten. Cloud
+    (Company by `akses.DASAR`, Plant Floor by Setelan Akses's `spbe`, Max adds `BACA`). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live; the Asisten on its SPBE topic only (2026-12-09, `asisten.topik`). Cloud
     roles like a BPT's owner and operator (`akun.PERAN_CLOUD`).
   - **Admin Pertamina**: the copy, and the cloud while no copy is connected and its Setelan Akses `login` is on (2026-11-24); also holds Pertamina (reads like Pertamina), manages Pertamina's accounts (Pertamina, Pertamina MOR, Admin Pertamina) on the Pengguna screen (`replikasi/akun.py`, `.claude/rules/replikasi.md`).
   - **Paket Max**, beside any `TERCAKUP` role, adds the Max package (above). Only `atur` gives it, and only with a site.
@@ -478,7 +479,7 @@ so use `python3.14`).
   `peran.md`). The twin shows the same status as down.
 - **Whitelabel "PERTA PAS"** (PT Perta Solusi Energi), no Frappe/ERPNext/AutoERP names or logos in the UI. Settings,
   translations, icons, logos and the theme: `.claude/rules/brand.md`.
-- **Asisten BPT**: a read-only assistant (typed chat on Claude, voice on Gemini Live; Indonesian), behind the PERTA PAS button on every Desk page.
+- **Asisten PERTA PAS** (Asisten BPT until 2026-12-09): a read-only assistant (typed chat on Claude, voice on Gemini Live; Indonesian), behind the PERTA PAS button on every Desk page. Each user talks about its own topics only, BPT, SPBE or both (`asisten.topik`: its roles, package and Setelan Akses; Abel 2026-12-09): the prompt, tools, readable doctypes, context and panel are composed per user, so an SPBE-only user never meets a BPT and a BPT-only user never an SPBE.
   It must never be able to write; four locks keep it that way. Tools, locks, reports, the screens it opens and the twin camera:
   `.claude/rules/asisten.md`. Talking is a live Gemini Live conversation straight from the browser (Jesse 2026-12-07, the cow ERP's interface: one round button, an orb with live captions; ElevenLabs and the browser's speech recognition removed): `bpt/suara.py` mints a single-use token with the persona and tools locked in (`sesi`, key `gemini_api_key`) and runs each tool the model calls as the asker, read-only (`alat` → `asisten.jalankan`).
 - DocTypes in `bpt/bpt/doctype/`, ported from `~/Desktop/gtm-os` (`lpg_02_schema.py`, `rbs_01_build.py`, `rbs_03_jejak.py`):

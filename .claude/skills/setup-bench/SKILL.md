@@ -109,7 +109,7 @@ The demo users have no password unless the developer opts this dev site in, befo
 `bench --site bpt.localhost set-config bpt_demo_sandi <password>` (their own choice, never committed). Otherwise
 `tools/masuk.sh <email>` opens BPT Live as one.
 
-Then `/run-checks all`. Asisten BPT needs an Anthropic key that the site's owner sets:
+Then `/run-checks all`. Asisten PERTA PAS needs an Anthropic key that the site's owner sets:
 `bench --site bpt.localhost set-config anthropic_api_key …`. Its voice (Gemini Live), optionally,
 `gemini_api_key` the same way.
 

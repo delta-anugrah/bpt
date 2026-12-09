@@ -113,9 +113,10 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
 
 - **Open:** `docs/questions.md` S1 (the scales: how many, where, what output). Suggestion there: a source of its own
   beside spbe-gate, through a local reader with an outbox that agen-lokasi pulls.
-- Then an Asisten for SPBE (Abel 2026-11-30: "menarik"): Pertamina asks about SPBEs ("SPBE mana yang tolak kosongnya tinggi
-  minggu ini"), read-only like Asisten BPT, scoped by the same rules as Laporan SPBE and Data Kendaraan. Worth it only on
-  real scale data; on the sample figures it would answer made-up numbers.
+- Asisten for SPBE: built in v0.0.67 (branch `feat/asisten-spbe`, Abel 2026-12-09): one "Asisten PERTA PAS" per user, BPT
+  and/or SPBE topics locked in code and prompt; the scale recap only for sample SPBEs (option C). Open: when an SPBE sends
+  real scale readings (S1), `ringkasan_spbe` must read them instead of `spbe_laporan.hari`, and Laporan SPBE too; until
+  then a real SPBE answers "Belum ada data timbangan dari SPBE ini." Not tested yet: the voice by hand as TPM's operator.
 - Not planned for SPBE: Alokasi, Persediaan, Surat Jalan (Pertamina's own systems cover them).
 - Laporan SPBE and the grouped Desk home are live on the demo (v0.0.52, now v0.0.53, 2026-12-01); Abel checked
   both in a browser as Pertamina and as an SPBE owner (2026-12-01). From that check, v0.0.54 (PR #103): a screen the

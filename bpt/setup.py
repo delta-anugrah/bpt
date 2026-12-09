@@ -489,7 +489,7 @@ def ensure_setup():
 			# the package an owner pays for, per company (Jesse 2026-10-22); peran.atur turns it into the Paket Max role
 			"Company": [
 				dict(fieldname="bpt_paket", fieldtype="Select", label="Paket PERTA PAS", options="\nPro\nMax", default="Max",
-					insert_after="abbr", description="Pro: tanpa BPT Live, Asisten BPT, Stasiun dan Persediaan."),
+					insert_after="abbr", description="Pro: tanpa BPT Live, Asisten PERTA PAS, Stasiun dan Persediaan."),
 			],
 		},
 		update=True,

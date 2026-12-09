@@ -1,4 +1,4 @@
-"""Report files for Asisten BPT: Excel, PDF and PowerPoint built in memory from `asisten.isi()` output, plus the SVG
+"""Report files for the Asisten (Asisten PERTA PAS): Excel, PDF and PowerPoint built in memory from `asisten.isi()` output, plus the SVG
 charts the chat preview and the PDF share. No database access here; the heavy imports stay inside each renderer.
 
 `lap` (from `isi`): judul, ringkasan (markdown), bpt, waktu, oleh, data_contoh, and bagian: a list of

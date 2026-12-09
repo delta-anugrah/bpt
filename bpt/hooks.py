@@ -7,7 +7,7 @@ app_license = "unlicensed"
 
 required_apps = ["erpnext"]
 
-# Asisten BPT: the floating read-only AI assistant on every Desk page (bpt/asisten.py).
+# Asisten PERTA PAS: the floating read-only AI assistant on every Desk page (bpt/asisten.py).
 # brand: the PERTA PAS whitelabel (bpt/brand.py, setup._ensure_brand) and the shadcn/ui theme on Desk and /login.
 # blokir: what BPT doesn't use is unreachable (bpt/blokir.py)
 app_include_js = ["asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js"]

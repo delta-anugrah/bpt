@@ -128,7 +128,7 @@ selesai() {
 	echo "Siap: buka $URL (Chrome, Edge atau Firefox: Safari tidak kenal *.localhost)."
 	if [ -f "$LOKAL/akun-siap" ]; then
 		echo "Login: Administrator atau akun yang diketik waktu make setup / make akun. Matikan: make down."
-		echo "Asisten BPT butuh kunci Anthropic: make api-key (cek: make api-keys)."
+		echo "Asisten PERTA PAS butuh kunci Anthropic: make api-key (cek: make api-keys)."
 	elif [ -s "$LOKAL/akun-demo.txt" ]; then
 		echo "Login: $LOKAL/akun-demo.txt (stack lama; make akun untuk sandi sendiri). Matikan: make down."
 	fi
@@ -389,7 +389,7 @@ akun() {
 # the sites volume, not .local/.env: the app reads it through frappe.conf, which Frappe caches for 60 s per process,
 # so a new key takes effect within a minute without a restart. Add a row here for the next one.
 KUNCI_API=(anthropic_api_key gemini_api_key bpt_kamera_kunci bpt_openrouter_kunci bpt_telegram_token bpt_telegram_grup)
-KUNCI_API_KET=("Asisten BPT (Claude). Workspace key from platform.claude.com, scope Workspace, not Organization"
+KUNCI_API_KET=("Asisten PERTA PAS (Claude). Workspace key from platform.claude.com, scope Workspace, not Organization"
 	"Suara Asisten (Gemini Live). Key from aistudio.google.com > Get API key, on a paid tier (the free tier may train on conversations)"
 	"Pembaca kedua kamera (Claude). Kunci terpisah dari Asisten, workspace sendiri dengan batas belanja (bpt/baca_manual.py)"
 	"Pembaca kedua kamera lewat OpenRouter (model berawalan vendor/ di Setelan Kamera). Key dari openrouter.ai dengan batas kredit"

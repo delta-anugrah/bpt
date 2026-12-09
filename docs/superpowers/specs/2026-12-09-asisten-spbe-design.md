@@ -121,8 +121,8 @@ per topic (`SYSTEM_BPT`: today's plant, rules, records, stock sections; `SYSTEM_
   this account: say so in one sentence and offer help with <topic> instead." The other topic is never named or described.
 - both: "Answer only about BPT and SPBE in PERTA PAS."
 
-Identity (my call, Abel can change it): the Asisten calls itself "Asisten BPT", "Asisten SPBE" or "Asisten PERTA PAS"
-(both topics), and the panel title follows (`frappe.boot.bpt_asisten_topik`, below).
+Identity (Abel 2026-12-09): the Asisten is "Asisten PERTA PAS" for every user, whatever its topics; the panel title,
+the button and the persona say so (was "Asisten BPT").
 
 Claude's prompt cache: `tanya` sends `system=sistem(topik)`; three variants exist, each cached on its own.
 `suara.setelan` puts the same text in the locked token's `systemInstruction`.
@@ -160,7 +160,7 @@ list is `allowed()`, already cut to the topics. `_mulai` lists BPTs only when `b
     visits per day, inside now, completed, cancelled, overrides by hold code, for the range (default: the latest day with
     a visit);
   - scale figures (`spbe_laporan.hari`) only when the site has `bpt_data_contoh` 1 and the asker has `spbe_live`
-    (`akses.boleh`); the result carries `contoh: true` for the model only. A real site gets
+    (`akses.boleh`); the result carries no sample flag (built: the model would say "data contoh" aloud). A real site gets
     `timbangan: null, catatan: "Belum ada data timbangan dari SPBE ini."` The model is told to say that plainly.
   - A Plant Floor that is not an SPBE the user reads: "SPBE tidak ditemukan atau tidak boleh dilihat." (same text either
     way, no oracle).

@@ -39,7 +39,7 @@ those with the port free.
   ganti) and a `#peran` mode: records matched by `kunci`, not number (the sandblaster, the uji tekan, Sumedang's seal
   tape on station 16, a role the twin lacks ignored), with `perintah` still counting by record number. Prints
   `twintest ok` or `FAIL` and the failures, and sets the exit code. Run `bench build --app bpt` first.
-- `node asisten_desk.mjs`: Asisten BPT end to end in real Desk; needs `bench start` and costs a few Haiku calls.
+- `node asisten_desk.mjs`: Asisten PERTA PAS end to end in real Desk; needs `bench start` and costs a few Haiku calls.
   - It logs in the way `bench browse` does, with a throwaway session it deletes at the end.
   - From a list page it asks "Sudah berapa tabung yang lewat stasiun 11 di PT Sumedang Indah hari ini?", then "masuk
     ke station nya", which must open BPT Live on station 11 (it expects "Sandblast", SMD's 18-station name; 10 before
@@ -78,8 +78,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   or sidebar item, its list API and its BPT's PDF answer 403, and `get_open_count` on the Alokasi row (with
   `items` naming SPK) returns no SPK count. Fails on any dialog, console error or 4xx/5xx of its pages. Deletes its SPKs (nomor
   `UJI-SPK-DESK…`), their files and sessions at the end. Stills to `out/spk_*.jpg`.
-- `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (role gate: Pertamina, or Paket Max
-  beside a BPT role, as `asisten._penanya`; its `has_role` stub must answer for both; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
+- `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (gate: boot `bpt_asisten_topik`, `?topik=spbe` an SPBE-only user whose panel names no BPT,
+  `?role=none` no topic and no button; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), the round button (wave, arrow, cross), `tanya` sent with
   `messages`, `request_id` and `terbuka` only, a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, "download pdf" after Percakapan baru refused, BPT Live placement, phone width, map moves to `perintah`, `buka` to
   `route_options` + `set_route` after the answer. The voice (Gemini Live, Jesse 2026-12-07): the test serves fake `/assets/bpt/vendor/genai.mjs` and `orb-ui.mjs`

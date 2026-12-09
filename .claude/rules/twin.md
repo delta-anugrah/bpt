@@ -74,7 +74,7 @@ a second layout beside its own (SMD gets its 18 and CMG its 22 through `setup._t
 at seed (bongkar … muat; not in `TATA` or `KUNCI_NAMA`), which Desk's SPBE Live does not read yet (its twin is a simulation; SPBE Live, below).
 
 `port_twin.py` also writes the mount API: `update`, `pause`, `resume`, `dispose`, and `perintah({aksi, stasiun, kali})`.
-`perintah` is the camera control Asisten BPT uses; it reuses the twin's own `select` and `flyTo` and the button
+`perintah` is the camera control Asisten PERTA PAS uses; it reuses the twin's own `select` and `flyTo` and the button
 handlers. `bpt.live.mount` registers the last mounted twin as `bpt.live.twin` (twintest relies on that).
 
 **Several BPTs (`bpt.live.halaman` in `bpt_live.bundle.js`, the map in `bpt_live/peta.js`).** The page shows every
@@ -139,7 +139,7 @@ move with `bpt`, and answers `terbuka()` (where a move without `bpt` runs; a cop
 via geoBoundaries; they and the imagery (NASA, NOAA) are credited on the map header's tooltip. Over the map Kembali is frosted white glass
 like the map header (`.kembali.gelap`: 45% white, backdrop blur, no rim); on a twin, the white card.
 
-In Desk, Asisten BPT's chat sits bottom-right. Opening or closing it never moves the map, the twin or their cards (Jesse 2026-10-22). Above 760 px wide, `port_twin.py` mirrors the twin's layout (side
+In Desk, Asisten PERTA PAS's chat sits bottom-right. Opening or closing it never moves the map, the twin or their cards (Jesse 2026-10-22). Above 760 px wide, `port_twin.py` mirrors the twin's layout (side
 panel, zoom tools and table on the left, KPIs on the right) and biases the camera centre left (`CENTER`). The
 standalone demo and its films keep the original layout. Also Desk-only: the header bar has no red-to-blue rule, no
 search box (kept invisible so the BPT's name stays right) and no DATA CONTOH, and its PAS logo is
