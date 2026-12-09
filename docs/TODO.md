@@ -2,6 +2,11 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## UI polish: v0.0.70, Abel 2026-12-09
+
+PR #156 (waiting for approval). It hides the Retest Tabung ID Mesin, rewrites the SPBE and Workstation descriptions in plain words, hides the query report footer, adds the Dasbor entry animation and turns on smooth scroll. Releasing v0.0.70 also releases v0.0.69, which has no tag yet.
+After it merges: tag v0.0.70, deploy it to the demo (migrate runs, the DocType JSON changed), then run `kamera.isi_contoh` (from v0.0.69).
+
 ## New camera samples and Simulasi salah baca: v0.0.69, Abel 2026-12-09
 
 PR #155 (approved and merged 2026-12-09; release and demo deploy still to do). Ten panoramas from the PC AI replay (run1127, Vicki's demo set) replace the five old ones, 7 OK : 3 NG; Setelan Kamera
