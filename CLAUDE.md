@@ -269,7 +269,9 @@ so use `python3.14`).
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
     Max also writes (Abel 2026-12-09, `setup.TULIS`): its own stations' `status` (every other Workstation field is
     permlevel 1, read only for Max, `setup._kunci_stasiun`) and its own company's DOs (create, submit, cancel; no
-    delete or amend; a DO only beside a BPT role). Before that only Administrator could record a breakdown or a shipment.
+    delete; no amend right, though Frappe doesn't check it on the server and `pengiriman.sebelum` only keeps an
+    amendment inside the user's own company; a DO only beside a BPT role). Before that only Administrator and System
+    Managers could record a breakdown or a shipment.
     Every write is judged on the stored record (`peran.tersimpan`), and renames, discard, document methods and child
     rows on their own are refused (`peran.saring`; `.claude/rules/peran.md`). `peran._cek_tulis_max`.
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
