@@ -46,6 +46,10 @@ ALAMAT = (("customer_address", "Customer"), ("shipping_address_name", "Customer"
 
 def cek_pelanggan(doc, method=None):
 	"""Customer validate: every customer but a sample names its company, or no BPT user would ever see it."""
+	# a migrate from before v0.0.80: patch do_pelanggan_beragam makes customers before ensure_setup adds these fields,
+	# and the old sample customers are marked afterwards (setup's backfill); local Docker stack 2026-12-10
+	if not doc.meta.has_field("bpt_perusahaan"):
+		return
 	if not doc.bpt_perusahaan and not doc.bpt_data_contoh:
 		frappe.throw("Isi Perusahaan (BPT) pelanggan ini.")
 

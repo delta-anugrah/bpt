@@ -65,11 +65,13 @@ Floor too); cosmetic.
 v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `isi_contoh` run. PR #161 (merged
 2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; released as v0.0.72 (PR #162, 2026-12-09; it carries #160 too), not the one to deploy. Still to do: deploy v0.0.73 (PR #163, merged and tagged 2026-12-09) to the demo, then run `kamera.isi_contoh`
 again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
-new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
+new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten (twelve since v0.0.84) and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
 
-- **Two unreadable samples (v0.0.84, Abel 2026-12-09):** p11 and p12, NG with nothing read (a worn stamp: no NRP, no
-  PROD), so the Asisten can answer "berapa tabung yang tidak terbaca". After deploying v0.0.84 run `kamera.isi_contoh`
-  on the demo again: it stores the two as new rows (the first ten answer `sudah`).
+- **Unreadable NG samples (v0.0.86, Abel 2026-12-10):** every NG sample reads nothing (p11, p12, p13, p14, p15: worn,
+  painted over or rusty; no NRP, no PROD), so the Asisten can answer "berapa tabung yang tidak terbaca"; the misread
+  p03, p06 and p09 left (v0.0.84 had p11 and p12 only). Deploy v0.0.86 to the demo, then run `kamera.isi_contoh`: it
+  stores p13-p15 as new rows, moves every retest showing p03, p06 or p09 onto a current photo and deletes those JPEGs;
+  the rest answer `sudah`. The demo then has no "salah baca" sample.
 - **NRP format question:** `docs/questions.md` K5. The stamp reads `NPB 1-113-002-211031-6`; nexio and the PC AI's
   register keep the middle 12 digits. If Pertamina's NRP is the whole label, nexio and bpt's No. Seri change after the demo.
 - **Production date:** PROD reads on about 1 in 10 PC AI panoramas: the camera often cuts the handguard's top row,

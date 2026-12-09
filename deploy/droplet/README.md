@@ -163,11 +163,11 @@ stack's one worker about 56 s a minute, so other background jobs wait under a mi
 is needed: the scheduler job stores the retests through the retest core inside the site (`bpt/retest.py`). The retests (`id_mesin`
 `mesin-demo:TIRUAN-…`, a kept stored key) stay until the next refresh, which restores the base backup.
 
-Station 12 camera (v0.0.31, Abel 2026-11-16): the droplet has no camera, so store the sample camera reads (7 OK and 3 NG since v0.0.69; 7 OK and 5 NG, two unreadable, since v0.0.84)
+Station 12 camera (v0.0.31, Abel 2026-11-16): the droplet has no camera, so store the sample camera reads (7 OK and 3 NG since v0.0.69; 7 OK and 5 NG, two unreadable, since v0.0.84; every NG unreadable since v0.0.86)
 once, and again after every refresh: `docker compose run --rm tools bash -c 'bench --site "$SITE" execute
 bpt.kamera.isi_contoh'` (PT BUDI GAS UTAMA; a rerun answers `sudah`, or `diperbarui` and rewrites a sample whose stored read text is older; since v0.0.73 it also moves every retest off the old 2026-11-16 photos and deletes them, so a refresh that restores them is cleaned by the same command). BPT Live then shows the camera card there, and
 every Retest Demo retest borrows one of those photos and reads (`kamera.pinjam_foto`), so each sample BPT gets the card
-while the switch runs. The five old reads (`contoh-1..5`) keep their retests but get a current photo; the card
+while the switch runs. The old reads (`contoh-1..5`, and p03, p06 and p09 since v0.0.86) keep their retests but get a current photo; the card
 and Retest Demo take the newest.
 
 ### SPBE Demo: live gate data during the demo

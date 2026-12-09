@@ -286,10 +286,11 @@ def pinjam_foto(nama: str, c) -> None:
 	_pasang(nama, c.kamera_status, c.kamera_no_seri, c.kamera_produksi, c.kamera_yakin, None, c.foto_kamera)
 
 
-# Twelve real panoramas of the PC AI's replay (run1127, the r14 model) in bpt/kamera_contoh/, 7 OK and 5 NG; the first
-# ten with their production date read (Abel 2026-12-09), the last two read nothing at all (Abel 2026-12-09: "tidak
-# terbaca", a worn stamp: r14 read no NRP on any of the cylinder's panoramas, and no PROD by eye): the demo droplet has no camera, so `isi_contoh` stores them as if a camera had
-# sent them. NRP and PROD exactly as the station's ocr-nrp/ocr-prod tools read that panorama with r14 (2,490 panoramas
+# Twelve real panoramas of the PC AI's replay (run1127, the r14 model) in bpt/kamera_contoh/, 7 OK and 5 NG; the OK
+# ones with their production date read (Abel 2026-12-09), every NG one reads nothing at all (Abel 2026-12-10: an NG
+# sample is a stamp nobody can read, "tidak terbaca": worn, painted over or rusty; r14 read no NRP on any of the
+# cylinder's panoramas, and no PROD by eye; the misread p03, p06 and p09 left): the demo droplet has no camera, so
+# `isi_contoh` stores them as if a camera had sent them. NRP and PROD exactly as the station's ocr-nrp/ocr-prod tools read that panorama with r14 (2,490 panoramas
 # scanned, these where PROD reads), misreads included, NRP written 3-3-6 as `baca_manual.normal_nrp` does and PROD
 # `PROD MM-YYYY` as `normal_prod` does (r14 gave e.g. "104027161201", "PROD112019"; the card shows the text as stored,
 # Abel 2026-12-09: one format on every card); `yakin` is r14's NRP confidence x 100. The last field is the
@@ -298,13 +299,13 @@ def pinjam_foto(nama: str, c) -> None:
 CONTOH = (
 	("p01.jpg", "OK", "104-027-161201", "PROD 01-2019", 99.8, "104-027-161201"),
 	("p02.jpg", "OK", "106-002-170727", "PROD 11-2019", 100.0, "106-002-170727"),
-	("p03.jpg", "NG", "110-402-720157", "PROD 11-2021", 99.8, "104-027-201579"),  # the digits shifted
+	("p13.jpg", "NG", "", "", 0.0, ""),  # cylinder f1127a-05, 2026-11-27 025350-547: worn, painted over
 	("p04.jpg", "OK", "106-003-130588", "PROD 03-2014", 100.0, "106-003-130588"),
 	("p05.jpg", "OK", "113-002-211031", "PROD 02-2021", 97.8, "113-002-211031"),
-	("p06.jpg", "NG", "", "PROD 11-2012", 0.0, ""),  # the NRP stamp is worn away: no NRP read
+	("p14.jpg", "NG", "", "", 0.0, ""),  # cylinder 55-36, 2026-11-23 090239-048: faded and pitted
 	("p07.jpg", "OK", "104-027-201579", "PROD 11-2021", 98.5, "104-027-201579"),
 	("p08.jpg", "OK", "201-002-100685", "PROD 03-2014", 98.4, "201-002-100685"),
-	("p09.jpg", "NG", "310-020-701062", "PROD 11-2019", 89.5, "106-002-170727"),  # another line of text read as NRP
+	("p15.jpg", "NG", "", "", 0.0, ""),  # cylinder f1127a-14, 2026-11-27 025907-737: rust over the stamp
 	("p10.jpg", "OK", "207-027-100712", "PROD 11-2012", 99.7, "207-027-100712"),
 	("p11.jpg", "NG", "", "", 0.0, ""),  # cylinder w1612-3, 2026-11-25 091349-265: stamp worn, nothing read
 	("p12.jpg", "NG", "", "", 0.0, ""),  # cylinder w1612-5, 2026-11-25 091509-773: stamp worn, nothing read
@@ -337,7 +338,7 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 			lama = frappe.db.get_value(
 				"Retest Tabung", h["nama"], ["kamera_status", "kamera_no_seri", "kamera_produksi"], as_dict=True
 			)
-			if lama and (lama.kamera_status, lama.kamera_no_seri or "", lama.kamera_produksi) != (status, no_seri, produksi):
+			if lama and (lama.kamera_status, lama.kamera_no_seri or "", lama.kamera_produksi or "") != (status, no_seri, produksi):
 				_pasang(h["nama"], status, no_seri, produksi, yakin, None)
 				h = {**h, "hasil": "diperbarui"}
 		hasil.append({"foto": berkas, **h})
@@ -347,7 +348,8 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 
 
 def _buang_contoh_lama() -> dict:
-	"""Abel 2026-12-09: the older sample photos (the 2026-11-16 video panoramas, `contoh-1..5`) are gone from the demo.
+	"""Abel 2026-12-09: the older sample photos (the 2026-11-16 video panoramas, `contoh-1..5`; since v0.0.86 also the misread
+	p03, p06 and p09, Abel 2026-12-10) are gone from the demo.
 	Every retest showing one, the old sample row and each Retest Demo retest that borrowed it, borrows a current sample
 	instead (`pinjam_foto`, round robin), then the old JPEGs leave the disk after the commit (a rollback keeps them)."""
 	kini = [f"{PENGIRIM}:kamera-contoh-{b[:-4]}" for b, *_ in CONTOH]
