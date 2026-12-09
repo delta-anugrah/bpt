@@ -13,6 +13,9 @@ from bpt.replikasi import log
 from bpt.stok import TABUNG
 
 
+TANPA_ACUAN = ("against_sales_order", "so_detail", "against_sales_invoice", "si_detail", "against_pick_list")
+
+
 def sebelum(doc, method=None):
 	"""before_validate, ahead of ERPNext's validate: a return or an amendment only of a DO of the same company that the
 	user reads. ERPNext's return checks named the other DO's customer and items in their errors, and Frappe checks no
@@ -24,6 +27,10 @@ def sebelum(doc, method=None):
 			or not peran.boleh("Delivery Note", "read", doc=asal)
 		):
 			frappe.throw(peran.TOLAK, frappe.PermissionError)
+	# a BPT sells nothing: a row against a Sales Order, Invoice or Pick List pulls in a document of any company, whose
+	# checks and messages name it
+	if any(r.get(f) for r in doc.get("items") for f in TANPA_ACUAN):
+		frappe.throw(peran.TOLAK, frappe.PermissionError)
 
 
 def validate(doc, method=None):
@@ -48,9 +55,10 @@ def validate(doc, method=None):
 	}
 	# a company ships only the cylinders its own BPTs retested (several BPT companies on one site, bpt/peran.py)
 	milik = set(peran.bpt_dari(doc.company))
-	asing = [k for k in kode if k in tab and tab[k].bpt_terakhir not in milik]
+	# one message for a cylinder that doesn't exist and one of another company's BPT: no oracle of other BPTs' serials
+	asing = [k for k in kode if k not in tab or tab[k].bpt_terakhir not in milik]
 	if asing:
-		frappe.throw(f"Tabung bukan dari BPT {doc.company}: {', '.join(asing[:10])}" + (" …" if len(asing) > 10 else ""))
+		frappe.throw(f"Tabung tidak ditemukan di BPT {doc.company}: {', '.join(asing[:10])}" + (" …" if len(asing) > 10 else ""))
 	if doc.is_return:
 		salah = [k for k in kode if not _di(tab.get(k), "Beredar", doc.return_against)]
 		pesan = f"Tabung tidak dikirim dengan {doc.return_against}"

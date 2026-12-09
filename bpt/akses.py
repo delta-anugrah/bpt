@@ -900,6 +900,9 @@ def _check() -> None:
 		frappe.set_user("Administrator")
 		lupa()
 		_bersih_cache(_DOCTYPE_DIATUR)  # terapkan cleared caches while its rows existed
+		# roles read after the Pro owner lost Paket Max stayed cached past the rollback: asisten._check then failed
+		# at _penanya for pemilik.mbd (2026-12-09)
+		frappe.clear_cache()
 	print("akses._check: ok")
 
 

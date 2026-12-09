@@ -331,6 +331,19 @@ ERPNEXT_BOLEH = {
 	"erpnext.stock.doctype.stock_settings.stock_settings.get_enable_stock_uom_editing",
 	"erpnext.stock.get_item_details.get_bin_details",  # overridden: stok_bin
 }
+# The Delivery Note form's own calls (Paket Max writes DOs, setup.TULIS; crawled 2026-12-09): only for a user who may
+# create a DO beside a BPT role, and every company, warehouse and customer they are sent must be one the user reads
+# (`_cek_do`). Value: the argument that names a company when it isn't called `company`.
+ERPNEXT_DO = {
+	"erpnext.accounts.party.get_party_details": None,
+	"erpnext.setup.doctype.company.company.get_default_company_address": "name",
+	"erpnext.controllers.accounts_controller.get_default_taxes_and_charges": None,
+	"erpnext.stock.get_item_details.apply_price_list": None,
+	"erpnext.accounts.doctype.pricing_rule.pricing_rule.apply_pricing_rule": None,
+}
+DOK_DO = {("Delivery Note", "process_item_selection")}  # the item row's fetch (transaction.js item_code); saves nothing
+KUNCI_DO = {"company": "Company", "customer": "Customer", "warehouse": "Warehouse", "set_warehouse": "Warehouse",
+	"target_warehouse": "Warehouse", "from_warehouse": "Warehouse", "set_target_warehouse": "Warehouse"}  # fmt: skip
 # document methods that only read, run on load by a form a read-only role opens
 BACA_SAJA = {("Company", "check_if_transactions_exist")}
 LAPORAN = ("frappe.desk.query_report.run", "frappe.desk.query_report.export_query")
@@ -353,7 +366,7 @@ ANAK_API = {"read_doc", "copy_doc"}  # /api/resource/<dt>/<name>, /api/v2/docume
 # a Workstation Working Hour saved by itself kept the change (leak hunt 2026-12-09). Desk saves rows with the parent.
 ANAK_TULIS_METODE = {
 	"frappe.client.save", "frappe.client.insert", "frappe.client.insert_many", "frappe.client.delete",
-	"frappe.client.submit", "frappe.client.cancel",
+	"frappe.client.submit", "frappe.client.cancel", "frappe.client.bulk_update", "frappe.desk.form.save.savedocs",
 }
 ANAK_TULIS_API = {
 	"create_doc", "update_doc", "delete_doc", "bulk_update_docs", "bulk_delete_docs",
@@ -403,7 +416,9 @@ def saring(*args, **kwargs):
 	if method.startswith("frappe.desk.search.search_") or method == "frappe.client.validate_link_and_fetch":
 		fd.pop("query", None)  # ERPNext's custom link queries run raw SQL on any table (get_filtered_child_rows)
 	for m in filter(None, (method, dalam(method))):  # the mapper's `method` is a call of its own
-		if m.startswith("erpnext.") and m not in ERPNEXT_BOLEH:
+		if m == method and m in ERPNEXT_DO:
+			_cek_do(user, fd, ERPNEXT_DO[m])
+		elif m.startswith("erpnext.") and m not in ERPNEXT_BOLEH:
 			frappe.throw(TOLAK, frappe.PermissionError)
 		if m.startswith(DILARANG):
 			frappe.throw(TOLAK, frappe.PermissionError)
@@ -431,6 +446,10 @@ def saring(*args, **kwargs):
 		frappe.throw(TOLAK, frappe.PermissionError)
 	if method in GANTI_NAMA:
 		frappe.throw(TOLAK, frappe.PermissionError)
+	# discard sets docstatus 2 by db_set: on a station (not submittable) it hid the record. A draft DO only, which
+	# Document.discard checks write on (`tersimpan`, the stored record)
+	if method == "frappe.desk.form.save.discard" and fd.get("doctype") != "Delivery Note":
+		frappe.throw(TOLAK, frappe.PermissionError)
 	# a document's methods (e.g. Plant Floor.make_stock_entry fills any warehouse's qty) need write permission, also
 	# through REST: /api/v2/document/<dt>/<name>/method/<m>, and v1's run_method (GET runs it with read only)
 	doc = None
@@ -441,8 +460,11 @@ def saring(*args, **kwargs):
 		doc = {"doctype": args.get("doctype"), "name": args.get("name")}
 	if doc is not None:
 		dt, dn = doc.get("doctype"), doc.get("name")
-		m = fd.get("method") or fd.get("run_method") or args.get("method")
-		if m in DOK_TOLAK or dt in TANPA_METODE:
+		# the method Frappe runs: v2's from the path (a `method` field beside it is a decoy), v1's `run_method`
+		m = (args.get("method") or fd.get("run_method")) if kind == "api" else fd.get("method")
+		if (dt, m) in DOK_DO:
+			_cek_do(user, doc, None)
+		elif m in DOK_TOLAK or dt in TANPA_METODE:
 			frappe.throw(TOLAK, frappe.PermissionError)
 		ptype = "read" if (dt, m) in BACA_SAJA else "write"
 		if not dt or not boleh(dt, ptype, doc=dn if dn and frappe.db.exists(dt, dn) else None):
@@ -473,6 +495,46 @@ def saring(*args, **kwargs):
 		fd.pop("user", None)  # run() filters the rows as this user: never another one
 		fd["filters"] = _filter_laporan(fd.get("report_name"), fd.get("filters"))
 	_fitur_metode(method, fd)
+
+
+def _cek_do(user: str, nilai, kunci_company: str | None) -> None:
+	"""The DO form's calls (ERPNEXT_DO, DOK_DO): a user who may create a DO beside a BPT role, and every company,
+	warehouse and customer anywhere in the arguments (JSON strings, nested rows) one it reads. ERPNext's helpers check
+	none: another company's addresses, taxes, party account and warehouse stock came back (leak hunt 2026-12-09)."""
+	if not (set(PERAN_BPT) & set(frappe.get_roles(user)) and boleh("Delivery Note", "create", user=user)):
+		frappe.throw(TOLAK, frappe.PermissionError)
+	if kunci_company:
+		_cek_nilai("Company", nilai.get(kunci_company), user)
+
+	def jalan(v, kedalaman=0):
+		if kedalaman > 6:  # Desk sends doc -> items -> row; deeper is not a form's call
+			frappe.throw(TOLAK, frappe.PermissionError)
+		if isinstance(v, str) and v.lstrip()[:1] in ("{", "["):
+			try:
+				v = json.loads(v)
+			except ValueError:
+				return
+		if isinstance(v, dict):
+			for k, x in v.items():
+				if k in KUNCI_DO:
+					_cek_nilai(KUNCI_DO[k], x, user)
+				elif k == "party" and x:  # get_party_details: a DO's party is a Customer, nothing else
+					if v.get("party_type") not in (None, "", "Customer"):
+						frappe.throw(TOLAK, frappe.PermissionError)
+					_cek_nilai("Customer", x, user)
+				jalan(x, kedalaman + 1)
+		elif isinstance(v, list):
+			for x in v:
+				jalan(x, kedalaman + 1)
+
+	jalan(dict(nilai))
+
+
+def _cek_nilai(doctype: str, nama, user: str) -> None:
+	if nama in (None, ""):
+		return
+	if not isinstance(nama, str) or not frappe.db.exists(doctype, nama) or not boleh(doctype, "read", doc=nama, user=user):
+		frappe.throw(TOLAK, frappe.PermissionError)  # one answer for missing and foreign: no oracle
 
 
 # Setelan Akses (bpt/akses.py, Abel 2026-11-24): method (exact, or a prefix ending in ".") -> the feature it needs
@@ -629,6 +691,11 @@ def boot(bootinfo):
 			sidebar.pop("bpt", None)
 			bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != "BPT"]
 			(bootinfo.get("page_info") or {}).pop("bpt-live", None)
+			# nor a DO: an SPBE has no cylinders to ship, and `tersimpan` refuses its write (no New button for one)
+			u = bootinfo.get("user") or {}
+			for k in ("can_create", "can_write", "can_submit", "can_cancel"):
+				if isinstance(u.get(k), list):
+					u[k] = [d for d in u[k] if d != "Delivery Note"]
 			if isinstance(bootinfo.get("workspaces"), dict):
 				bootinfo.workspaces["pages"] = [w for w in bootinfo.workspaces.get("pages") or [] if w.get("name") != "BPT"]
 		from bpt import akses
@@ -714,6 +781,10 @@ def tersimpan(doc, ptype=None, user=None) -> bool:
 		return False
 	if doc.is_new() or not frappe.db.exists(doc.doctype, doc.name):
 		return True  # a new record: Frappe's User Permission check on the sent links is the right one
+	if doc.doctype == "Workstation":  # Frappe lets an empty link through: a station with no site is nobody's
+		situs = _situs_saya(user)
+		if situs is not None and frappe.db.get_value("Workstation", doc.name, "plant_floor") not in situs:
+			return False
 	# read on the stored record: the user's Company / Plant Floor / Workstation permissions on what is in the database
 	return boleh(doc.doctype, "read", doc=doc.name, user=user)
 
@@ -2109,6 +2180,40 @@ def _cek_tulis_max(situs: dict, minta):
 			assert minta(m + "frappe.model.rename_doc.update_document_title", "POST", doctype="Workstation", docname=ws, name="x"), user
 			assert minta(f"/api/resource/Workstation Working Hour/{jam}", "PUT"), user
 			assert minta(m + "frappe.client.save", "POST", doc=json.dumps({"doctype": "Workstation Working Hour", "name": jam})), user
+			baris_jam = json.dumps({"doctype": "Workstation Working Hour", "name": jam, "parent": ws})
+			assert minta(m + "frappe.desk.form.save.savedocs", "POST", doc=baris_jam, action="Save"), f"{user} savedocs a row"
+			assert minta(m + "frappe.client.bulk_update", "POST", docs=json.dumps([{**json.loads(baris_jam), "docname": jam}])), user
+			# discard: a station (docstatus 2 on a record that is never submitted) refused; a DO goes on to Frappe's check
+			assert minta(m + "frappe.desk.form.save.discard", "POST", doctype="Workstation", name=ws), f"{user} discards a station"
+			assert not minta(m + "frappe.desk.form.save.discard", "POST", doctype="Delivery Note", name="x"), user
+			# REST document methods: the path's method, not a `method` field sent beside it
+			assert minta(f"/api/v2/document/Delivery Note/{dn_lain.name}/method/repost_accounting_entries", "POST",
+				method="process_item_selection"), f"{user}: a decoy method field"
+			# the DO form's ERPNext calls (ERPNEXT_DO, DOK_DO): own company, warehouse and customer pass; another's, a
+			# missing one, a Supplier party or a run on a station are refused, each with the same answer
+			gp, alamat = m + "erpnext.accounts.party.get_party_details", m + "erpnext.setup.doctype.company.company.get_default_company_address"
+			pelanggan = frappe.db.get_value("Customer", {})
+			assert not minta(gp, "POST", party=pelanggan, party_type="Customer", company=company), f"{user}: own party details"
+			assert minta(gp, "POST", party=pelanggan, party_type="Customer", company=mbd["company"]), f"{user}: MBD's party details"
+			assert minta(gp, "POST", party="tidak-ada", party_type="Customer", company=company), f"{user}: a missing customer"
+			assert minta(gp, "POST", party=pelanggan, party_type="Supplier", company=company), f"{user}: a Supplier party"
+			assert not minta(alamat, "POST", name=company), f"{user}: own company address"
+			assert minta(alamat, "POST", name=mbd["company"]), f"{user}: MBD's company address"
+			harga = m + "erpnext.stock.get_item_details.apply_price_list"
+			ctx = lambda wh: json.dumps({"company": company, "items": [{"item_code": stok.TABUNG, "warehouse": wh}]})  # noqa: E731
+			assert not minta(harga, "POST", ctx=ctx(stok.gudang(company))), f"{user}: own price list call"
+			assert minta(harga, "POST", ctx=ctx(stok.gudang(mbd["company"]))), f"{user}: MBD's warehouse in a price list call"
+			baru = {"doctype": "Delivery Note", "name": "new-delivery-note-1", "company": company,
+				"items": [{"doctype": "Delivery Note Item", "item_code": stok.TABUNG, "warehouse": stok.gudang(company)}]}
+			pilih = {"method": "process_item_selection", "args": json.dumps({"item_idx": 1})}
+			assert not minta(m + "run_doc_method", "POST", docs=json.dumps(baru), **pilih), f"{user}: own item fetch"
+			baru["items"][0]["warehouse"] = stok.gudang(mbd["company"])
+			assert minta(m + "run_doc_method", "POST", docs=json.dumps(baru), **pilih), f"{user}: MBD's warehouse in an item fetch"
+			assert minta(m + "run_doc_method", "POST", dt="Workstation", dn=ws, **pilih), f"{user}: item fetch on a station"
+			# a station whose site is empty is nobody's (Frappe lets an empty link through)
+			frappe.db.set_value("Workstation", ws_lain, "plant_floor", None, update_modified=False)
+			assert not boleh("Workstation", "write", doc=ws_lain), f"{user} writes a station with no site"
+			frappe.db.set_value("Workstation", ws_lain, "plant_floor", mbd["pf"], update_modified=False)
 			# another company's submitted DO, cancelled with the user's own company sent (the action "cancel" skips validate)
 			lain = frappe.get_doc("Delivery Note", dn_lain.name)
 			lain.update({"company": company, "docstatus": 2})
@@ -2304,6 +2409,11 @@ def _cek_spbe_kosong(minta):
 	assert frappe.get_list("Downtime Entry", pluck="name") == [dt.name], "an SPBE operator doesn't read exactly its own downtime"
 	baris = [r for r in laporan("Downtime Analysis", rentang)["result"] if isinstance(r, dict)]
 	assert [r["workstation"] for r in baris] == [ws.name], f"Downtime Analysis: {baris}"
+	# an SPBE-only Max makes no DO: no New button (boot), and the write refused (tersimpan)
+	bi = frappe._dict(user=frappe._dict(can_create=list(frappe.get_user().can_create)))
+	boot(bi)
+	assert "Delivery Note" not in bi.user.can_create, f"{UJI_OPERATOR}: Desk offers a new DO"
+	assert not tersimpan(frappe.new_doc("Delivery Note"), "create", UJI_OPERATOR), f"{UJI_OPERATOR} may create a DO"
 	# fail closed: a scoped user left with no site reads no downtime (the hooks let Frappe's Workstation-only filter decide)
 	frappe.set_user("Administrator")
 	frappe.delete_doc("User Permission", frappe.db.get_value("User Permission", {"user": UJI_OPERATOR, "allow": "Plant Floor"}),

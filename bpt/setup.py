@@ -710,6 +710,8 @@ TULIS = {"Workstation": ("write",), "Delivery Note": ("write", "create", "submit
 # (`validate_higher_perm_levels`) and the form shows it read only, so a station's name, number, site, type, working
 # hours and `disabled` (ERPNext's status broadcast crashes on it) stay our team's
 STASIUN_UBAH = ("status",)
+# The DO form validates the customer's group and territory links (validate_link_and_fetch): shared masters, no tenant data
+PILIH = ("Customer Group", "Territory")
 
 
 def _tulis_max() -> None:
@@ -722,6 +724,12 @@ def _tulis_max() -> None:
 			add_permission(dt, peran.MAX)
 		for ptype in hak:
 			update_permission_property(dt, peran.MAX, 0, ptype, 1)
+		frappe.clear_cache(doctype=dt)
+	for dt in PILIH:  # select only: the link check, no list or form
+		if not frappe.db.exists("Custom DocPerm", {"parent": dt, "role": peran.MAX, "permlevel": 0}):
+			add_permission(dt, peran.MAX)
+			update_permission_property(dt, peran.MAX, 0, "read", 0)
+		update_permission_property(dt, peran.MAX, 0, "select", 1)
 		frappe.clear_cache(doctype=dt)
 
 
@@ -738,6 +746,11 @@ def _kunci_stasiun() -> None:
 			)
 	if not frappe.db.exists("Custom DocPerm", {"parent": "Workstation", "role": peran.MAX, "permlevel": 1}):
 		add_permission("Workstation", peran.MAX, 1)
+	# who wrote every field before the lock still does: our team (System Manager, ERPNext's Manufacturing User)
+	for role in ("System Manager", "Manufacturing User"):
+		if not frappe.db.exists("Custom DocPerm", {"parent": "Workstation", "role": role, "permlevel": 1}):
+			add_permission("Workstation", role, 1)
+		update_permission_property("Workstation", role, 1, "write", 1)
 	frappe.clear_cache(doctype="Workstation")
 # Desktop icons besides bpt's own that stay: label -> (hidden, roles). Every other one is hidden, System Manager only.
 # Manufacturing and Stock: owners and operators on Max only (Jesse 2026-10-22), not Pertamina.
