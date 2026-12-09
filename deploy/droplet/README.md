@@ -163,7 +163,7 @@ is needed: the scheduler job stores the retests through the retest core inside t
 
 Station 12 camera (v0.0.31, Abel 2026-11-16): the droplet has no camera, so store the ten sample camera reads (7 OK, 3 NG since v0.0.69)
 once, and again after every refresh: `docker compose run --rm tools bash -c 'bench --site "$SITE" execute
-bpt.kamera.isi_contoh'` (PT BUDI GAS UTAMA; a rerun answers `sudah`). BPT Live then shows the camera card there, and
+bpt.kamera.isi_contoh'` (PT BUDI GAS UTAMA; a rerun answers `sudah`, or `diperbarui` and rewrites a sample whose stored read text is older). BPT Live then shows the camera card there, and
 every Retest Demo retest borrows one of those photos and reads (`kamera.pinjam_foto`), so each sample BPT gets the card
 while the switch runs. A demo that already holds the five old reads (`contoh-1..5`) keeps them as older rows; the card
 and Retest Demo take the newest.
