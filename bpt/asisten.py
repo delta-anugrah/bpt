@@ -305,7 +305,12 @@ list with plant_floor = the BPT's name. "Tampilkan laporan \
 stok" is laporan Stock Projected Qty with item_code TBG-3KG. Downtime Analysis has no BPT filter (its workstation \
 filter is one station): for one BPT's downtime open the Downtime Entry list with workstation like '<KODE>-%'; \
 downtime is in minutes. Dasbor Proses (the BPT process charts) is buka_halaman jenis halaman with halaman \
-dasbor-proses."""
+dasbor-proses.
+- What the existing BPT reports hold, so you know when one matches: Rekap Harian = per day and BPT, cylinders, passed, \
+afkir by reason; Status Stasiun = each station's status today; Dasbor Proses = charts of evakuasi gas, leak test, \
+sandblast, painting and the machines' reconciliation. A report about one process step or one figure that none of \
+them is about (uji tekan/hidrostatik, kebocoran, tebal plat, berat, plat balancer, stamping, valve, sandblast per \
+BPT, ...) matches none: build it with buat_laporan, never open another report in its place."""
 
 SYSTEM_SPBE = """The context message lists the SPBEs this person may see: an operator (SPBE User) its SPBE, an owner \
 (Pemilik SPBE) its company's SPBEs, Pertamina every SPBE and a Pertamina MOR office the SPBEs of its region.
@@ -509,9 +514,10 @@ TOOLS.append(
 		"name": "buat_laporan",
 		"description": (
 			"Susun laporan dari 1-8 bagian: grafik di chat, lalu bisa diunduh sebagai Excel, PDF atau PowerPoint. Tiap "
-			"bagian berisi kueri (argumen sama dengan cari_data) dan cara tampil; server mengambil angkanya sendiri. Hanya "
-			"bila diminta membuat atau menyusun laporan, Excel, PDF, PowerPoint atau grafik; 'tampilkan/buka laporan ...' "
-			"membuka laporan yang sudah ada di PERTA PAS: pakai buka_halaman."
+			"bagian berisi kueri (argumen sama dengan cari_data) dan cara tampil; server mengambil angkanya sendiri. Pakai "
+			"bila diminta membuat atau menyusun laporan, Excel, PDF, PowerPoint atau grafik, dan juga bila diminta "
+			"'buka/tampilkan laporan ...' yang tidak ada di PERTA PAS (dicocokkan dari artinya, bukan namanya): susun "
+			"langsung dari datanya, jangan menawarkan dulu. Laporan yang ada dibuka dengan buka_halaman."
 		),
 		"input_schema": {
 			"type": "object",
