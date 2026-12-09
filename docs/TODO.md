@@ -24,7 +24,7 @@ Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's 
 ## Camera samples: one NRP format and the old photos gone: v0.0.73, Abel 2026-12-09
 
 v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `isi_contoh` run. PR #161 (merged
-2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; released as v0.0.72 (PR #162, 2026-12-09; it carries #160 too), not the one to deploy. Still to do: deploy v0.0.73 (PR #163) to the demo, then run `kamera.isi_contoh`
+2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; released as v0.0.72 (PR #162, 2026-12-09; it carries #160 too), not the one to deploy. Still to do: deploy v0.0.73 (PR #163, merged and tagged 2026-12-09) to the demo, then run `kamera.isi_contoh`
 again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
 new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
 
@@ -35,12 +35,29 @@ new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same 
 - **PC AI GPU:** an unattended upgrade on 2026-12-05 moved the NVIDIA userspace to 595.112 while the loaded kernel
   module is 595.99 (up since 2026-10-12): `nvidia-smi` fails until a reboot; hold the driver packages afterwards.
 
+## Asisten PERTA PAS: after v0.0.68, Abel 2026-12-09
+
+PR #152 (v0.0.67): the Asisten for SPBE owners and operators, one "Asisten PERTA PAS" per user, BPT and/or SPBE topics
+locked in code and prompt. PR #153 (v0.0.68): the voice's vendored modules served as `.js` (nginx served `.mjs` as
+`application/octet-stream`, so the voice never loaded). Live on the demo and the bptauto cloud since 2026-12-09
+(Ansible).
+
+- **Waiting on Abel:** `gemini_api_key` on the demo and the cloud (Developer > Kunci API, a paid-tier key), then talk
+  once by hand (the wave button, a right ⌥ tap), also as TPM's operator on its SPBE topic.
+- **Cloud:** patch `akses_asisten_spbe` turned `asisten` and `suara` on for the SPBE roles; switch them off in Setelan
+  Akses if a real SPBE owner should not have it yet (its gate data then goes to Anthropic and Google).
+- **No voice fallback:** without Gemini the voice button shows an error and typed chat still works. Claude has no
+  audio API. If Gemini proves unreliable, the cheapest fallback is the browser's own speech (Chrome speech recognition
+  in id-ID, Claude, an Indonesian browser voice), as before 2026-12-07.
+- **Housekeeping:** the local backup branch `wip/asisten-spbe` (left from the 2026-12-09 mix-up with PR #151) can go once
+  Abel agrees; check the demo and the cloud for leftover `elevenlabs_*` keys in site config.
+
 ## Dasbor Rekonsiliasi: after v0.0.66, Abel 2026-12-08
 
 PR #148: Dasbor Proses section Rekonsiliasi (the PETRAS pilot proposal's pages 12-13): four cards (tabung masuk,
 evakuasi machine cycles, gap evakuasi and uji tekan), a cumulative per-hour line and the gap per day per machine; the
 card row is 5 columns (two rows of 5). Spec `docs/superpowers/specs/2026-12-08-rekonsiliasi-dasbor-design.md`.
-Released in v0.0.66 (no v0.0.65 tag) and live on the demo since 2026-12-09.
+Released in v0.0.66 (no v0.0.65 tag) and live on the demo since 2026-12-09 (both now on v0.0.68).
 
 - **Real figures later:** the machine cycles are DATA CONTOH on sample BPTs only (`dasbor.selisih`); a real BPT shows no
   Rekonsiliasi. Real cycles need a machine counter from the PC BPT (the jalur retest's `asal` mesin rows, or B1's
@@ -147,10 +164,9 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
 
 - **Open:** `docs/questions.md` S1 (the scales: how many, where, what output). Suggestion there: a source of its own
   beside spbe-gate, through a local reader with an outbox that agen-lokasi pulls.
-- Asisten for SPBE: built in v0.0.67 (branch `feat/asisten-spbe`, Abel 2026-12-09): one "Asisten PERTA PAS" per user, BPT
-  and/or SPBE topics locked in code and prompt; the scale recap only for sample SPBEs (option C). Open: when an SPBE sends
-  real scale readings (S1), `ringkasan_spbe` must read them instead of `spbe_laporan.hari`, and Laporan SPBE too; until
-  then a real SPBE answers "Belum ada data timbangan dari SPBE ini." Not tested yet: the voice by hand as TPM's operator.
+- Asisten for SPBE: done in v0.0.67 (live, see "Asisten PERTA PAS" above); the scale recap only for sample SPBEs
+  (option C). Open: when an SPBE sends real scale readings (S1), `ringkasan_spbe` must read them instead of
+  `spbe_laporan.hari`, and Laporan SPBE too; until then a real SPBE answers "Belum ada data timbangan dari SPBE ini."
 - Not planned for SPBE: Alokasi, Persediaan, Surat Jalan (Pertamina's own systems cover them).
 - Laporan SPBE and the grouped Desk home are live on the demo (v0.0.52, now v0.0.53, 2026-12-01); Abel checked
   both in a browser as Pertamina and as an SPBE owner (2026-12-01). From that check, v0.0.54 (PR #103): a screen the
