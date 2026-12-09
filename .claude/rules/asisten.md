@@ -4,8 +4,8 @@ paths:
   - "bpt/laporan.py"
   - "bpt/suara.py"
   - "bpt/public/js/asisten.bundle.js"
-  - "bpt/public/vendor/genai.mjs"
-  - "bpt/public/vendor/orb-ui.mjs"
+  - "bpt/public/vendor/genai.js"
+  - "bpt/public/vendor/orb-ui.js"
   - "tools/asisten_desk.mjs"
   - "tools/asistentest.*"
 ---
@@ -52,7 +52,7 @@ declines anything else in one sentence (Jesse 2026-10-22; per topic, Abel 2026-1
   site or gate names, a driver's name, the prompt's own text, a world fact or a tool of the other side that ran.
 The panel (the cow ERP's interface on BPT's shadow root and `:host` tokens): one round button at the end of the text box,
 a wave (talk) while the box is empty, an arrow (send) once something is typed, a cross (end) while talking. Talking fades
-the thread out; an orb (orb-ui's "cloud" theme, vendored with React in `public/vendor/orb-ui.mjs`; a flat circle if it fails
+the thread out; an orb (orb-ui's "cloud" theme, vendored with React in `public/vendor/orb-ui.js`; a flat circle if it fails
 to load) takes its place with a state line ("Mendengarkan…", "Mencari di Retest Tabung…") and the words captioned under it
 as they are spoken; the same words go into the thread (question, a chip per tool, answer), so the conversation is there when
 it ends. A tap of the right Option key (right Alt elsewhere; "ketuk ⌥ kanan") opens the panel already talking; a second tap
@@ -120,7 +120,7 @@ relayed to the server). `asistentest.mjs` replays all of it with a fake SDK and 
   `asisten._konteks` of the asker (the context message `tanya` sends Claude), and every `asisten.alat_model()` entry (the asker's topics' tools) as
   `parametersJsonSchema` (JSON Schema as Claude gets it) with `behavior` BLOCKING (the model waits for the record before it
   speaks), plus `unduh_laporan`. Google ignores the setup a browser sends with a locked token, so the browser can change
-  neither the persona nor the tools. The browser (`@google/genai` 3.7.0, vendored in `public/vendor/genai.mjs`, loaded by
+  neither the persona nor the tools. The browser (`@google/genai` 3.7.0, vendored in `public/vendor/genai.js`, loaded by
   `import()` of a variable URL so esbuild leaves it out of the bundle) connects on v1beta, streams 16 kHz PCM from an
   AudioWorklet (speech before the socket opens is kept, up to 15 s, and sent first), plays 24 kHz PCM gaplessly and drops it
   on `interrupted`. Each tool call comes back through the panel to `alat` (POST), which runs `asisten.jalankan` →

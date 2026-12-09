@@ -20,8 +20,8 @@ const GENAI = `export class GoogleGenAI {
 const ORB = `export function mountOrb(el) { (window.ORB ||= []).push('mount'); return {set: (s) => ORB.push(s.state), destroy() {}}; }`;
 const serve = route => {
   const url = new URL(route.request().url()), f = url.pathname.slice(1);
-  if (f === 'assets/bpt/vendor/genai.mjs') return route.fulfill({body: GENAI, contentType: 'text/javascript'});
-  if (f === 'assets/bpt/vendor/orb-ui.mjs') return route.fulfill({body: ORB, contentType: 'text/javascript'});
+  if (f === 'assets/bpt/vendor/genai.js') return route.fulfill({body: GENAI, contentType: 'text/javascript'});
+  if (f === 'assets/bpt/vendor/orb-ui.js') return route.fulfill({body: ORB, contentType: 'text/javascript'});
   return f === 'index.html' ? route.fulfill({path: new URL('asistentest.html', import.meta.url).pathname})
     : f === 'asisten.bundle.js' ? route.fulfill({path: BUNDLE}) : route.fulfill({status: 404});
 };
