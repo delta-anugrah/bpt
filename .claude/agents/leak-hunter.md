@@ -37,7 +37,7 @@ Check every change against the bypass classes found so far:
    `frappe.get_all`, `frappe.db.get_value`, `frappe.db.get_all` and `frappe.db.sql` skip permissions;
    `frappe.get_list` and `get_doc` + `check_permission` don't. A check that may say no uses `peran.boleh`.
 2. `ignore_permissions`, `ignore_user_permissions`, `frappe.flags.ignore_permissions`, `frappe.set_user`, and
-   fields a role may not read (permlevel 1: Tabung LPG `do_terakhir`, `User.bpt_mor`, `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`;
+   fields a role may not read (permlevel 1: Tabung LPG `do_terakhir`, `User.bpt_mor`, `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`, `bpt_kolom_*` (list columns, never stored; `pengguna.daftar` is System Manager only and reads with `get_all`);
    `pengguna.py` is their only writer; every Workstation field but `status` (Paket Max writes only `status`),
    `setup._kunci_stasiun`). Paket Max writes Workstation `status` and Delivery Note (`setup.TULIS`, 2026-12-09): check
    every write path for scope (`plant_floor`, company), a station moved to another BPT, and a DO touching another

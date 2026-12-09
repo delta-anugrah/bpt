@@ -115,6 +115,42 @@ def sesudah(doc, method=None):
 		peran._tulis(doc.name, set())  # Pertamina and System Manager read every BPT: no scope rows left behind
 
 
+# the User list's Peran, Perusahaan and Paket columns (Abel 2026-12-09): read live from the roles and User Permissions
+# each time the list renders, never stored, so they can't go stale; the columns' own fields stay empty
+TAMPIL = (*PERAN, "Admin Pertamina", "PC BPT", "Gate SPBE")
+BATAS_DAFTAR = 2500  # the list's largest page
+
+
+@frappe.whitelist(methods=["POST"])
+def daftar(users):
+	"""{user: {peran, pt, paket}} for the User list (`public/js/user_list.js`); System Manager only."""
+	frappe.only_for("System Manager")
+	users = frappe.parse_json(users)
+	if not isinstance(users, list) or len(users) > BATAS_DAFTAR or not all(isinstance(u, str) for u in users):
+		frappe.throw("Daftar pengguna tidak valid.")
+	if not users:
+		return {}
+	# keyed by the names the DB returns: `in` matches case-insensitively, so a differently cased name must not 500
+	hasil = {}
+	baru = lambda u: hasil.setdefault(u, {"peran": [], "pt": [], "paket": ""})
+	for r in frappe.get_all("Has Role", filters={"parenttype": "User", "parent": ("in", users),
+			"role": ("in", (*TAMPIL, peran.MAX))}, fields=["parent", "role"], order_by="idx"):
+		baru(r.parent)["peran"].append(r.role)
+	for u in frappe.get_all("User Permission", filters={"user": ("in", users), "allow": "Company"},
+			fields=["user", "for_value"], order_by="creation"):
+		baru(u.user)["pt"].append(u.for_value)
+	for u in frappe.get_all("User", filters={"name": ("in", users), "bpt_mor": ("is", "set")}, fields=["name", "bpt_mor"]):
+		if peran.PERTAMINA_MOR in baru(u.name)["peran"]:
+			baru(u.name)["pt"].append(u.bpt_mor)
+	for h in hasil.values():
+		# one tier per owner (peran.atur): Paket Max or not; Pertamina's own plan isn't a package
+		if set(h["peran"]) & set(TERCAKUP):
+			h["paket"] = "Max" if peran.MAX in h["peran"] else "Pro"
+		h["peran"] = ", ".join(r for r in h["peran"] if r != peran.MAX)
+		h["pt"] = ", ".join(dict.fromkeys(h["pt"]))
+	return hasil
+
+
 def _check():
 	"""bench --site bpt.localhost execute bpt.pengguna._check: each role through the form's save path; rolled back."""
 	from bpt.replikasi import konfig_uji
@@ -280,4 +316,27 @@ def _check():
 		frappe.set_user(asli)
 		frappe.db.rollback()
 	assert not frappe.db.exists("User", email), "pengguna._check left its test account"
+	_cek_daftar()
 	print("ok")
+
+
+def _cek_daftar():
+	"""The User list's columns: System Manager only; a wrongly cased name doesn't 500 (leak hunt 2026-12-09)."""
+	import json
+
+	asli = frappe.session.user
+	try:
+		frappe.set_user("Administrator")
+		d = daftar(json.dumps(["ADMINISTRATOR", "pemilik@sumedang.test", "tidak-ada@contoh.invalid"]))
+		assert d.get("pemilik@sumedang.test", {}).get("paket") in ("Max", "Pro"), d
+		for u in ("pemilik@sumedang.test", "operator@sumedang.test", "pertamina@contoh.test", "mor3@contoh.test", "Guest"):
+			if not frappe.db.exists("User", u):
+				continue
+			frappe.set_user(u)
+			try:
+				daftar("[]")
+				raise AssertionError(f"pengguna.daftar answered {u}")
+			except frappe.PermissionError:
+				pass
+	finally:
+		frappe.set_user(asli)

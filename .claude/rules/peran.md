@@ -121,7 +121,11 @@ on the diff.
   SPBE dan Admin Pertamina tidak diatur dari form ini."); `pengguna.sebelum` acts only when `bpt_peran`, `bpt_perusahaan`,
   `bpt_bpt` or `bpt_mor` changed in that save (a stale stored choice, e.g. scope moved by User Permissions, must not
   come back on a list toggle or an `add_roles` save, leak hunt 2026-11-09); `bpt_sandi` (must equal `bpt_sandi_ulang`) feeds
-  `new_password` and is never stored; Administrator, Guest and every mode but tunggal are skipped. A deactivated bengkel
+  `new_password` and is never stored; Administrator, Guest and every mode but tunggal are skipped. The User list's Peran BPT,
+  Perusahaan / MOR and Paket columns (Abel 2026-12-09, `public/js/user_list.js`, every mode) come from `pengguna.daftar` (POST,
+  `frappe.only_for("System Manager")`, at most `BATAS_DAFTAR` names): it reads Has Role, the Company User Permissions and
+  `User.bpt_mor` with `frappe.get_all`, so the System Manager check is its only guard. Its permlevel-1 fields `bpt_kolom_*`
+  are never written, so the columns neither filter nor sort; Paket is Max or Pro only for a `TERCAKUP` holder. A deactivated bengkel
   (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and PC BPT accounts are
   disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and PC BPT accounts;
   a PC SPBE follows its gate row's SPBE site (`SPBE.plant_floor`, `perangkat._lokasi_nonaktif`, Abel 2026-12-07); an owner
@@ -170,7 +174,8 @@ on the diff.
   - Overrides: `query_report.run` (Downtime Analysis' chart rebuilt from the user's own rows), and ERPNext's
     unchecked `get_stock_summary`, `get_bin_details`, `get_workstations` (`stasiun_lantai`: an unsaved Plant Floor
     form's `new-plant-floor-…` name answers an empty board, not a 404 dialog; found by the cloud crawl as a System
-    Manager, 2026-11-06). `has_website_permission` for Delivery Note
+    Manager, 2026-11-06; the form's Stasiun and Ringkasan Persediaan tabs are also hidden client-side, cosmetic only,
+    from a user without Workstation or Item read, `public/js/plant_floor.js`, demo 2026-12-09). `has_website_permission` for Delivery Note
     follows Desk permission (ERPNext's allows any DO of a readable customer, and the sample customer is shared).
   - Tabung LPG `do_terakhir` is permlevel 1 (read only by Paket Max and System Manager: not Pertamina, not the Pro
     package); Asisten refuses a Link column to a doctype the asker

@@ -21,6 +21,13 @@ Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's 
 - BPT Live's camera card and the Retest Tabung form draw it as an overlay that can be switched off.
 - A box means "where the camera found the text", not who settled the value (Claude or the team may have changed it).
 
+## User list columns and Plant Floor tabs: v0.0.74, Abel 2026-12-09
+
+PR #165: the User list's Peran BPT, Perusahaan / MOR and Paket columns, and the Plant Floor form without Stasiun and
+Ringkasan Persediaan tabs for a role that can't read them. Deploy v0.0.74 to the demo (migrate adds three User custom
+fields). Still open: the Plant Floor breadcrumb reads "Laporan SPBE / BPT" for Pertamina (the SPBE sidebar lists Plant
+Floor too); cosmetic.
+
 ## Camera samples: one NRP format and the old photos gone: v0.0.73, Abel 2026-12-09
 
 v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `isi_contoh` run. PR #161 (merged
