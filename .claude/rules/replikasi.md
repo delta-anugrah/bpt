@@ -357,7 +357,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   demo droplet is tunggal; `isi_uji` and `isi_demo` keep `_jaga_uji`), `tools/spbe_tiruan.py` (`tools.md`); e2e check 11 runs the whole path on two sites.
 - **SPBE DocTypes** (Phase 4, all replicated, read by System Manager, Pertamina and Pertamina MOR, its MOR's:
   `peran.kondisi_spbe`/`kondisi_data_spbe`/`boleh_spbe`, `peran.md`): **SPBE** (named by `kode`, with `mor`; `kode`,
-  `nama_spbe` and `kota` refuse HTML characters, `utils.NAMA_FIELD`/`TEKS_FIELD`; our team creates the rows in Desk or with Daftar SPBE on the Bengkel page), and per
+  `nama_spbe` and `kota` refuse HTML characters, `utils.NAMA_FIELD`/`TEKS_FIELD`; our team creates the rows in Desk or with Daftar SPBE on the Bengkel page, or SPBE Demo's Lokasi SPBE (`spbe_demo._gerbang`, tunggal only: the linked row, else one named by the site's `bpt_kode`)), and per
   SPBE, named by the PC's `data.id`: **Perusahaan SPBE**, **Kendaraan SPBE**, **Awak SPBE** (no longer filled), **Dokumen SPBE**,
   **Kunjungan SPBE** (`driver_name`, label Pengemudi; child **Langkah Kunjungan**, bongkar and qc rows, no longer filled),
   **Transaksi SPBE** (no longer filled), **Override SPBE**; since 2026-11-17 old rows of the three stay and replicate. Each data row keeps `seq`

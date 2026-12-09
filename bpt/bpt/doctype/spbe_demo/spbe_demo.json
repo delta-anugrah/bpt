@@ -6,6 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "aktif",
+  "lokasi",
   "spbe",
   "mor",
   "durasi",
@@ -24,12 +25,21 @@
    "label": "Aktif"
   },
   {
+   "description": "SPBE yang datanya diisi (misalnya PT Chunur). Kode dan MOR ikut lokasi ini; gate SPBE-nya dibuat kalau belum ada, jadi pemilik dan operatornya ikut melihat di Data Kendaraan.",
+   "fieldname": "lokasi",
+   "fieldtype": "Link",
+   "label": "Lokasi SPBE",
+   "options": "Plant Floor",
+   "link_filters": "[[\"Plant Floor\",\"bpt_jenis\",\"=\",\"SPBE\"]]"
+  },
+  {
    "default": "SPBE-BDG1",
-   "description": "Kode SPBE contoh: huruf besar, angka dan tanda minus. Dibuat kalau belum ada.",
+   "description": "Tanpa lokasi: kode SPBE uji (huruf besar, angka, tanda minus), dibuat kalau belum ada, tidak tertaut ke lokasi mana pun. Dengan lokasi: diisi otomatis.",
    "fieldname": "spbe",
    "fieldtype": "Data",
    "label": "Kode SPBE",
-   "mandatory_depends_on": "eval:doc.aktif"
+   "mandatory_depends_on": "eval:doc.aktif",
+   "read_only_depends_on": "eval:doc.lokasi"
   },
   {
    "default": "MOR 3",
@@ -37,7 +47,8 @@
    "fieldtype": "Select",
    "label": "MOR",
    "mandatory_depends_on": "eval:doc.aktif",
-   "options": "\nMOR 1\nMOR 2\nMOR 3\nMOR 4\nMOR 5\nMOR 6\nMOR 7\nMOR 8"
+   "options": "\nMOR 1\nMOR 2\nMOR 3\nMOR 4\nMOR 5\nMOR 6\nMOR 7\nMOR 8",
+   "read_only_depends_on": "eval:doc.lokasi"
   },
   {
    "default": "60 menit",
@@ -82,7 +93,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-16 07:30:00.000000",
+ "modified": "2026-12-09 19:10:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "SPBE Demo",

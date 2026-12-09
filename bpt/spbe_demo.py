@@ -3,7 +3,9 @@ turns it on from Desk (sidebar Sistem, Demo) so a client sees Data Kendaraan mov
 fills 10 hours of history (companies, vehicles, documents, visits with their driver's name, overrides), then
 every minute one truck leaves and one comes in (`spbe.demo_langkah`, through `spbe.proses`: the same checks as a real PC's
 `spbe.kirim`, realtime by `publish_spbe`). Only in mode tunggal (the demo), and it switches itself off after its
-Durasi. The data is invented (DEMO_PT, DEMO_KENDARAAN in `bpt/spbe.py`); `refresh-demo.sh` removes it on the droplet."""
+Durasi. The data is invented (DEMO_PT, DEMO_KENDARAAN in `bpt/spbe.py`); `refresh-demo.sh` removes it on the droplet.
+Lokasi SPBE (Abel 2026-12-09): with an SPBE site picked, the data goes to that site's gate row (made and linked when
+missing, `_gerbang`), so its owner and operator see it too; without one, a test gate row by code, linked to no site."""
 
 import re
 
@@ -25,6 +27,8 @@ def periksa(doc) -> None:
 		return
 	if mode() != "tunggal":
 		frappe.throw("SPBE Demo hanya untuk situs demo (mode tunggal).")
+	if doc.lokasi:
+		doc.spbe, doc.mor = _gerbang(doc.lokasi)
 	doc.spbe = (doc.spbe or "").strip().upper()
 	if not POLA_KODE.fullmatch(doc.spbe):
 		frappe.throw("Kode SPBE hanya huruf besar, angka dan tanda minus, paling panjang 20.")
@@ -40,6 +44,30 @@ def periksa(doc) -> None:
 	if not lama or not lama.aktif or (lama.spbe, lama.durasi, lama.durasi_menit) != (doc.spbe, doc.durasi, doc.durasi_menit):
 		doc.sampai = add_to_date(now_datetime(), minutes=menit)
 		doc.terkirim, doc.terakhir = 0, None
+
+
+def _gerbang(lokasi: str) -> tuple[str, str]:
+	"""The gate row of an SPBE site (Abel 2026-12-09: the demo fills PT Chunur, so its owner and operator see it through
+	`peran.lingkup_spbe`): the linked one, else a new one named by the site's code, as `bengkel.daftar_spbe` makes it."""
+	pf = frappe.db.get_value(
+		"Plant Floor", lokasi, ["name", "bpt_jenis", "bpt_kode", "bpt_mor"], as_dict=True
+	)
+	if not pf or pf.bpt_jenis != "SPBE":
+		frappe.throw("Lokasi harus SPBE (Plant Floor jenis SPBE).")
+	if pf.bpt_mor not in MOR:
+		frappe.throw(f"Isi MOR lokasi {pf.name} dulu.")
+	ada = frappe.db.get_value("SPBE", {"plant_floor": pf.name}, ["name", "mor"])
+	if ada:
+		return ada
+	kode = (pf.bpt_kode or "").strip().upper()
+	if not POLA_KODE.fullmatch(kode):
+		frappe.throw(f"Kode lokasi {pf.name} harus huruf besar, angka atau tanda minus.")
+	if frappe.db.exists("SPBE", kode):
+		frappe.throw(f"Kode SPBE {kode} sudah dipakai SPBE lain yang tidak tertaut ke {pf.name}.")
+	frappe.get_doc(
+		{"doctype": "SPBE", "kode": kode, "nama_spbe": pf.name, "mor": pf.bpt_mor, "plant_floor": pf.name}
+	).insert(ignore_permissions=True)
+	return kode, pf.bpt_mor
 
 
 def _nilai(field: str):
@@ -119,6 +147,32 @@ def _check() -> str:
 			frappe.db.set_single_value(DT, "sampai", add_to_date(now_datetime(), minutes=-1))
 			jalan()
 			assert str(_nilai("aktif")) == "0", "a run past its Durasi did not switch off"
+			# Lokasi (2026-12-09): a BPT site is refused; an SPBE site fills its own linked gate row
+			bpt = frappe.db.get_value("Plant Floor", {"bpt_jenis": "BPT", "bpt_kode": ["is", "set"]})
+			situs = frappe.db.get_value("Plant Floor", {"bpt_jenis": "SPBE", "bpt_kode": ["is", "set"]})
+			assert bpt and situs, "no sample BPT or SPBE site: run bpt.setup.seed_demo first"
+			doc = frappe.get_single(DT)
+			doc.update({"aktif": 1, "lokasi": bpt, "spbe": "", "mor": ""})
+			try:
+				doc.save(ignore_permissions=True)
+				raise AssertionError("a BPT site was accepted as the SPBE Demo's location")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+			doc = frappe.get_single(DT)
+			doc.update({"aktif": 1, "lokasi": situs, "spbe": "LAIN", "mor": "MOR 1"})
+			doc.save(ignore_permissions=True)
+			gerbang = frappe.db.get_value("SPBE", doc.spbe, ["plant_floor", "mor"], as_dict=True)
+			pf_mor = frappe.db.get_value("Plant Floor", situs, "bpt_mor")
+			assert gerbang and gerbang.plant_floor == situs, (
+				f"{doc.spbe} is not the gate row linked to {situs}"
+			)
+			assert doc.mor == gerbang.mor == pf_mor, f"MOR {doc.mor} is not the site's {pf_mor}"
+			jalan()
+			assert frappe.db.count("Kunjungan SPBE", {"spbe": doc.spbe}) >= 14, (
+				"no history on the site's gate row"
+			)
+			frappe.get_single(DT).save(ignore_permissions=True)  # jalan() wrote the Single: a fresh copy
+			assert frappe.db.count("SPBE", {"plant_floor": situs}) == 1, "a second save made another gate row"
 	finally:
 		frappe.db.rollback()
 	return "spbe_demo._check: ok"
