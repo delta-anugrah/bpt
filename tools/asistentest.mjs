@@ -170,6 +170,14 @@ try {
   ]);
   await idle(page, 6);
   check(auto.suggestedFilename() === 'Afkir-2026-10-16.pdf' && posts.at(-1).format === 'pdf', 'a report asked with "download pdf" downloads its PDF once made');
+  // a typed report ends with the offer; a bare "iya" takes PDF and Excel, with no question to the server (Abel 2026-12-09)
+  check(await S(page, `return [...r.querySelectorAll('.msg.b')].at(-1).lastElementChild.textContent === 'Mau laporan ini diunduh sebagai PDF atau Excel?'`), 'a typed report ends with the PDF/Excel offer');
+  const nIya = posts.length;
+  await page.locator('#q').fill('iya');
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 50 && posts.length < nIya + 2; i++) await page.waitForTimeout(100);
+  check((await page.evaluate(() => LOG.calls.length)) === 6 && posts.slice(nIya).map(p => p.format).join() === 'pdf,xlsx',
+    '"iya" to the offer downloads PDF and Excel, no tanya call: ' + JSON.stringify(posts.slice(nIya)));
 
   // camera moves: the panel opens BPT Live from another page, waits for the twin, then runs the moves in order
   await page.locator('#q').fill('tunjukkan stasiun 5 lalu zoom');

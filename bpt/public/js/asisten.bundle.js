@@ -205,14 +205,21 @@ const UNDUH_FORMAT = [
 // words that may sit around the command alone; any other word makes it a question for the server
 const UNDUH_SISA =
 	/\b(?:tolong|coba|dong|ya|yah|aja|saja|deh|sih|bro|bang|kak|pak|bu|mas|mbak|lagi|juga|sekarang|semua\w*|dan|sama|serta|terus|lalu|file\w*|berkas\w*|laporan\w*|report\w*|nya|tadi|itu|ini|yang|terakhir|dalam|dlm|sebagai|format|jadi|ke|versi|bentuk|please)\b/gi;
-function mintaUnduh(text) {
+// a yes to the offer under a typed report ("Mau diunduh sebagai PDF atau Excel?", Abel 2026-12-09)
+const UNDUH_IYA = /\b(?:iya|ya|yes|yup|boleh|oke|ok|okay|mau|gas|siap|bisa|silakan|silahkan|dua\w*|kedua\w*)\b/gi;
+// `tawar`: the last answer was a report with that offer, so "pdf", "excel aja" or "iya" alone answer it
+function mintaUnduh(text, tawar = false) {
 	const ada = (re) => text.search(re) >= 0; // search ignores a /g regex's lastIndex
-	if (!ada(UNDUH_KATA)) return null;
+	const kata = ada(UNDUH_KATA);
+	if (!kata && !tawar) return null;
 	const format = UNDUH_FORMAT.filter(([, re]) => ada(re)).map(([f]) => f);
-	if (!format.length) return null;
 	let sisa = text.replace(UNDUH_KATA, " ");
 	for (const [, re] of UNDUH_FORMAT) sisa = sisa.replace(re, " ");
+	const iya = tawar && ada(UNDUH_IYA);
+	if (tawar) sisa = sisa.replace(UNDUH_IYA, " ");
 	sisa = sisa.replace(UNDUH_SISA, " ").replace(/[\s,.!?&+/-]+/g, "");
+	if (!kata) return !sisa && (format.length || iya) ? { format: format.length ? format : ["pdf", "xlsx"], saja: true } : null;
+	if (!format.length) return null;
 	return { format, saja: !sisa };
 }
 
@@ -371,7 +378,7 @@ function mount() {
 	const utama = $("utama"), lapisan = $("suara"), kata = $("kata"), keadaan = $("keadaan");
 
 	// terakhir: the last report's buttons; detached once the chat is cleared, so isConnected tells if it is still there
-	let history = [], busy = false, reqId = null, terakhir = null;
+	let history = [], busy = false, reqId = null, terakhir = null, tawar = false;
 	let v = null; // the voice session while one runs
 	const wave = new Float32Array(256);
 	// the orb is there before the first tap (idle: it shows nothing); without it, a plain circle
@@ -489,6 +496,13 @@ function mount() {
 			terakhir = acts;
 		}
 		d.appendChild(acts);
+		// typed only: in a voice session the model asks it aloud (suara.SUARA_TAMBAHAN)
+		tawar = !!r.laporan && !v;
+		if (tawar) {
+			const p = document.createElement("p");
+			p.textContent = "Mau laporan ini diunduh sebagai PDF atau Excel?";
+			d.appendChild(p);
+		}
 		scroll();
 		// a long answer is read from its question down, not from its end (short ones stay at the bottom)
 		const tanya = d.previousElementSibling;
@@ -580,7 +594,8 @@ function mount() {
 			return;
 		}
 		bubble("u", text);
-		const minta = mintaUnduh(text);
+		const minta = mintaUnduh(text, tawar);
+		tawar = false;
 		if (minta?.saja) return unduhTerakhir(minta.format); // not in history: it is no question for the model
 		history.push({ role: "user", content: text });
 		let h = history.slice(-12);
@@ -1178,6 +1193,7 @@ function mount() {
 		if (busy) return;
 		endVoice();
 		history = [];
+		tawar = false;
 		kosong();
 		q.focus();
 	};
