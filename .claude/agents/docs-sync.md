@@ -39,7 +39,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `deploy/` | `deploy/droplet/README.md`, `docs/deploy-prep.md` |
 | `deploy/ansible/**` (and `deploy/droplet/docker-compose.yml`, `deploy/nginx/**`, which its `app` role reads) | `deploy/ansible/README.md`, `.claude/skills/ansible-bptauto/SKILL.md`, `/run-checks` |
 | DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md`; a field on a replicated DocType also `bpt/replikasi/skema.py` (`REPLIKA`), `.claude/rules/replikasi.md` and the design spec §5 table |
-| `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/spanduk.py`, `tools/bpt_live_14.html`, `tools/bpt_live_cym.html`, `tools/bpt_live_ujb.html` | `.claude/rules/twin.md`, `/port-twin` |
+| `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/spanduk.py`, `tools/papan_truk.py`, `tools/bpt_live_14.html`, `tools/bpt_live_cym.html`, `tools/bpt_live_ujb.html` | `.claude/rules/twin.md`, `/port-twin` |
 | `tools/` | `.claude/rules/tools.md`, `/run-checks` |
 | a new or renamed `_check` | CLAUDE.md Commands, `/run-checks` |
 | `pyproject.toml`, `package.json`, install steps | `README.md`, `/setup-bench` |

@@ -64,7 +64,7 @@ those with the port free.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
   into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (Sumedang and Ciayu), its search into a map copy (19 stations,
   no record links) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4) and Ujung Berung's
-own static 14-station twin (BPT Petras Ujung Berung, pinned by its records' names: 7 Hydrostatic Test, 11 Stamping, 12
+own 14-station twin (BPT Petras Ujung Berung, pinned by its records' names: 7 Hydrostatic Test, 11 Stamping, 12
 Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA TRADING UJUNG BERUNG); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
   (7 Stamping, 11 Sandblast, 12 Tebal Plat, 15 Pasang Katup; twin14's built-in names equal SMD's records', so this passes
   before a reseed too); then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
@@ -491,6 +491,6 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   (`kamera.md`) a doubtful read answers `ditahan` 1, `cocok` 0: the camera fields fill in once it is settled.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
-- `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`, `port_twin_ujb.py`: see `twin.md`; `spanduk.py` is a helper three of them import (the name banner), not run alone.
+- `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`, `port_twin_ujb.py`: see `twin.md`; `spanduk.py` (the name banner, three of them) and `papan_truk.py` (the trucks' side board, CMG and UJB) are helpers they import, not run alone.
 - `python3 peta_satelit.py`: rebuilds the map's two satellite textures (`twin.md`). Its downloads (~125 MB) are cached in
   `tools/out/peta_data`, and NOAA's server sometimes answers 503; the script retries.

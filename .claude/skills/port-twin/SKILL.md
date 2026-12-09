@@ -1,6 +1,6 @@
 ---
 name: port-twin
-description: Changes the BPT Live 3D twin the only way that lasts, by editing its source (the standalone demo, tools/bpt_live_14.html for PT Sumedang Indah's 18-station twin, tools/bpt_live_cym.html for PT CIAYUMAJAKUNING GAS's 22-station twin, or tools/bpt_live_ujb.html for BPT Petras Ujung Berung's static 14-station twin) and regenerating bpt/public/js/bpt_live/twin.js, twin14.js, twin_cym.js or twin_ujb.js with tools/port_twin.py / port_twin14.py / port_twin_cym.py / port_twin_ujb.py, then rebuilding and running the twin tests. Use for any change to what the twin draws, how it moves or its Desk layout.
+description: Changes the BPT Live 3D twin the only way that lasts, by editing its source (the standalone demo, tools/bpt_live_14.html for PT Sumedang Indah's 18-station twin, tools/bpt_live_cym.html for PT CIAYUMAJAKUNING GAS's 22-station twin, or tools/bpt_live_ujb.html for BPT Petras Ujung Berung's 14-station twin) and regenerating bpt/public/js/bpt_live/twin.js, twin14.js, twin_cym.js or twin_ujb.js with tools/port_twin.py / port_twin14.py / port_twin_cym.py / port_twin_ujb.py, then rebuilding and running the twin tests. Use for any change to what the twin draws, how it moves or its Desk layout.
 argument-hint: "[what to change]"
 ---
 
@@ -15,7 +15,7 @@ Keep the twin's process story (CLAUDE.md, Rules): fix bugs and wrong numbers; an
 |---|---|---|---|
 | `twin14.js` | SMD (`TWIN_SENDIRI`, `bpt_live.bundle.js`) | `tools/bpt_live_14.html` (in this repo) | `tools/port_twin14.py` |
 | `twin_cym.js` | CMG (`TWIN_SENDIRI`) | `tools/bpt_live_cym.html` (in this repo) | `tools/port_twin_cym.py` |
-| `twin_ujb.js` | UJB (`TWIN_SENDIRI`) | `tools/bpt_live_ujb.html` (in this repo, static, no simulated cylinders) | `tools/port_twin_ujb.py` |
+| `twin_ujb.js` | UJB (`TWIN_SENDIRI`) | `tools/bpt_live_ujb.html` (in this repo; tabung go through stations 1..14 with carriers and trucks, `twin.md`) | `tools/port_twin_ujb.py` |
 | `twin.js` | every other BPT | `MotionClone/bpt-live/index.html` (not in this repo) | `tools/port_twin.py` |
 
 ```bash
