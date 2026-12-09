@@ -1287,6 +1287,11 @@ def _check_gerbang_isi() -> None:
 	assert minta("/api/method/bpt.asisten.tanya", "POST"), "asisten off: tanya passed saring"
 	peran.ditolak(asisten._penanya, "asisten off: _penanya")
 	assert peran._boot().get("bpt_asisten") is False, "asisten off: boot still mounts the panel"
+	# "Halo Perta" (asisten.bundle.js) opens the microphone only on boot's bpt_asisten_suara
+	sebagai(operator)
+	assert peran._boot().get("bpt_asisten_suara") is True, "the SMD operator may talk by default: no Halo Perta flag"
+	sebagai(operator, tanpa(peran.OPERATOR, "suara"))
+	assert peran._boot().get("bpt_asisten_suara") is False, "suara off: boot still lets Halo Perta listen"
 	sebagai(operator, tanpa(peran.OPERATOR, "unduh"))
 	assert minta("/api/method/frappe.desk.query_report.export_query", "POST", **rekap), "unduh off: export passed"
 	assert not minta(jalur, **rekap), "unduh off took the report itself"

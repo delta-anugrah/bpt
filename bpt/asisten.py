@@ -135,12 +135,21 @@ def sempitkan(fitur: str) -> frozenset[str]:
 	voice and a download were judged on the union, so a dual owner with `suara` off on its BPT side talked about BPT)."""
 	from bpt import akses
 
+	t = sisi_fitur(fitur)
+	frappe.local.cache["bpt_asisten_topik"][frappe.session.user] = t
+	return t
+
+
+def sisi_fitur(fitur: str) -> frozenset[str]:
+	"""This user's topics whose side also has `fitur` on, per side; reads only (boot's `bpt_asisten_suara` asks it, and
+	must not narrow the request's cached topics the way `sempitkan` does)."""
+	from bpt import akses
+
 	user = frappe.session.user
 	t = topik(user)
 	roles = akses._peran_user(user)
 	if user != "Administrator" and "System Manager" not in roles:
 		t = frozenset(x for x in t if akses.boleh_peran(fitur, (roles & PERAN_TOPIK[x][0]) | (roles & {peran.MAX})))
-	frappe.local.cache["bpt_asisten_topik"][user] = t
 	return t
 
 

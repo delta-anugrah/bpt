@@ -78,6 +78,11 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   `generativelanguage.googleapis.com`; the key stays on the server. The conversation's audio, its transcript and the rows the tools read go to
   Google, a third party: list it in the PDP/DPIA material. Off on the on-prem copy. Without the key every screen works and the voice button answers
   "Asisten sedang tidak tersedia." About $0.023 a minute of two-way talk; at most 30 sessions per user an hour (`suara.BATAS_SESI`).
+  "Halo Perta" (Abel 2026-12-09) keeps the user's microphone open in the browser while the panel listens for the phrase: the audio is
+  analysed in the page and never sent or stored, but list it in the PDP/DPIA material too; the header's mic button turns it off, and
+  Setelan Akses `suara` off removes it. A registered voice (the phrase's MFCC features, never audio) is a Suara Halo row on the server
+  (`bpt/halo.py`, Voice ID `SH-#####`, per account, at most 5, not replicated): personal data, so it belongs in the DPIA's retention
+  section; a System Manager can delete rows in Desk, the owner from the panel's "Kelola suara". A false wake starts a real Gemini session.
 - The ElevenLabs voice is gone since PR #147 (Gemini Live, merged 2026-12-08): remove any leftover `elevenlabs_api_key` and other `elevenlabs_*`
   keys from the site config of the demo and the cloud (nothing reads them; a stale secret is one more thing to leak).
 - Since v0.0.71 `migrate` sets permlevel 1 on every Workstation field but `status` (Property Setters,

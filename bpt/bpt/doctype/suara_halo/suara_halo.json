@@ -1,0 +1,70 @@
+{
+ "actions": [],
+ "autoname": "SH-.#####",
+ "creation": "2026-12-09 19:00:00.000000",
+ "description": "Suara pemanggil “Halo Perta” per akun: ciri suara (bukan rekaman) yang dicocokkan di browser pemiliknya. Tidak direplikasi. Hanya diubah oleh sistem.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "nama_suara",
+  "user",
+  "ambang",
+  "templat"
+ ],
+ "fields": [
+  {
+   "fieldname": "nama_suara",
+   "fieldtype": "Data",
+   "label": "Nama suara",
+   "in_list_view": 1,
+   "read_only": 1,
+   "length": 60
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "Akun",
+   "options": "User",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ambang",
+   "fieldtype": "Float",
+   "label": "Ambang",
+   "read_only": 1,
+   "precision": "4"
+  },
+  {
+   "fieldname": "templat",
+   "fieldtype": "Long Text",
+   "label": "Ciri suara",
+   "hidden": 1,
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "issingle": 0,
+ "links": [],
+ "modified": "2026-12-09 19:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Suara Halo",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "delete": 1,
+   "role": "System Manager"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "nama_suara",
+ "track_changes": 0
+}
