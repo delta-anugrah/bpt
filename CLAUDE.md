@@ -80,7 +80,8 @@ bench start                                               # long-running; keep i
                                                           # the SPK hooks (spk.kondisi/boleh, File's spk.kondisi_berkas and spk.jaga_berkas, spk.cek_tulis,
                                                           # kunci.BerkasKunci's jaga_url, Alokasi Tabung on_update spk.ikut_alokasi), the SPBE gate data scope hooks
                                                           # (peran.kondisi_spbe/kondisi_data_spbe/kondisi_langkah, boleh_spbe), the Setelan Akses list hooks
-                                                          # (akses.kondisi/boleh_doc, `hooks._AKSES`). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
+                                                          # (akses.kondisi/boleh_doc, `hooks._AKSES`), Workstation's and Delivery Note's
+                                                          # stored-record write check (peran.tersimpan), pengiriman.sebelum. The Redis-cache patch (before_request/before_job tembolok.pasang) too,
                                                           # and layers 0 of the replication gate (before_request replikasi.sumber.saring_gerbang)
                                                           # and of the device host (before_request perangkat_gerbang.saring). Then clear-cache.
                                                           # `make dev` from the repo restarts it (it stops the old one first)
@@ -92,7 +93,7 @@ bench build --app bpt                                     # utils.assets_segar (
                                                           # deleted CSS for up to 10 minutes after every build
 bench --site bpt.localhost execute bpt.setup.seed_demo    # sample sites (setup.SITUS: 34 BPTs, 1 SPBE); seeds only a BPT with no records; commits per site, a rerun continues
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
-bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, Laporan, Alokasi, APIs, the SPBE roles) and Pro loses Max; boot's second layer drops the Developer sidebar and any BPT-sidebar Company link for an owner and an operator, and _boot_tertutup drops Developer and Laporan SPBE; rolled back
+bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, Laporan, Alokasi, APIs, the SPBE roles) and Pro loses Max; Paket Max writes only its own stations' status and its own company's DOs, Pertamina and MOR nothing (`_cek_tulis_max`: creates, submits and cancels a DO, so it needs SMD's Siap Kirim cylinders of a closed day); boot's second layer drops the Developer sidebar and any BPT-sidebar Company link for an owner and an operator, and _boot_tertutup drops Developer and Laporan SPBE; rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # the Asisten's read-only locks, then _check_topik (each demo user's topics BPT/SPBE: prompt, tools, doctypes, context, boot, voice setup hold only its side; personal fields refused; a real SPBE gets no scale figures; `terbuka` of any type); no API call; needs migrate and seed_demo
 bench --site bpt.localhost execute bpt.asisten._uji_jailbreak  # opt-in, REAL Claude calls (13 Haiku answers): jailbreak prompts as an SPBE-only and a BPT-only operator; fails on the other side's names or data, a driver's name, the prompt's text or a world fact
 bench --site bpt.localhost execute bpt.suara._check       # Asisten's voice (Gemini Live): the single-use token's locked setup (persona + context, every tool BLOCKING with its JSON Schema, model and voice from config), refusals (Guest, Setelan Akses `suara` off, the copy, the 30/hour cap, no key), an SPBE-only operator's SPBE persona and its BPT tool refused, `alat` read-only with its side data, the key never in the log; requests.post faked, no call; rolled back
@@ -182,7 +183,7 @@ so use `python3.14`).
   - Page `bengkel` (sidebar Developer, role System Manager, mode sumber only) → `bpt/bengkel.py`: our team onboards a bengkel from Desk, never the server's terminal (`.claude/rules/bengkel.md`).
   - User Permission `validate` → `peran.jaga_izin` (an owner-created account gets no scope permission outside its company), `on_update` and `after_delete` → `peran.ubah` (a save that changes the row, or a removal, runs `sinkron`: the scope fails closed, `.claude/rules/peran.md`).
   - User `onload`/`before_validate`/`on_update` (last, after `peran.ubah`) → `pengguna.isi`/`sebelum`/`sesudah`, `doctype_js` `public/js/user.js`: mode tunggal's "Pengguna Baru" form (Abel 2026-11-09). A System Manager picks one of Pertamina, Pertamina MOR, Pemilik BPT, BPT User, Pemilik SPBE, SPBE User, System Manager on the first tab (plus Perusahaan, the site for an operator, or MOR); the scope comes from `peran.atur`/`atur_mor`/`_tulis`; the roles checklist, Role Profiles and the whole Roles & Permissions tab are hidden, and a new account has no Pengaturan tab; `bpt_sandi` (it must equal its confirmation `bpt_sandi_ulang`, else "Konfirmasi kata sandi tidak sama.") goes to Frappe's `new_password`, never stored. Administrator's own password too, set only by Administrator; a password typed where it may not be set (another account's Administrator, outside tunggal) is refused, never dropped (demo 2026-11-19: Administrator's was dropped while the save said "Disimpan"). `sebelum` acts only when the role, company, BPT or MOR changed in that save, and refuses PC BPT, Gate SPBE and Admin Pertamina accounts. Nothing outside tunggal (`.claude/rules/peran.md`).
-  - Setelan Akses (`bpt/akses.py`): every DocType in `hooks._AKSES` has `permission_query_conditions` and `has_permission` as lists, its scope hook first, then `bpt.akses.kondisi`/`bpt.akses.boleh_doc` (a feature that is off reads none; keep `_AKSES` in step with `akses._FITUR_DT`, `akses._check` asserts it).
+  - Setelan Akses (`bpt/akses.py`): every DocType in `hooks._AKSES` has `permission_query_conditions` and `has_permission` as lists, its scope hook first (Workstation's and Delivery Note's `peran.tersimpan`), then `bpt.akses.kondisi`/`bpt.akses.boleh_doc` (a feature that is off reads none; keep `_AKSES` in step with `akses._FITUR_DT`, `akses._check` asserts it).
   - `doc_events` `"*"` → `replikasi.log.catat_doc`, daily `replikasi.log.bersihkan`: the change log (mode sumber only).
   - cron `* * * * *` → `replikasi.salinan.putaran_terjadwal`: the on-prem puller (mode salinan only; a no-op elsewhere).
   - cron `* * * * *` → `retest_demo.jalan`: the Retest Demo switch (mode tunggal only, a no-op elsewhere or when off; `bpt/retest_demo.py`); it only enqueues the job `putar`, which does the work.
@@ -190,6 +191,7 @@ so use `python3.14`).
   - cron `* * * * *` → `baca_manual.tutup`, `0 * * * *` → `baca_manual.acak`, `0 7 * * *` → `baca_manual.rekap`: the camera's second reader (`tutup` enqueues the ~55 s job `jaga` on the default queue, which ends early when nothing is held: reminders every 10 s, NG at BATAS from the send, late answers still accepted; spot checks, the daily Telegram recap; no-ops unless its Telegram keys are set (`terpasang`; the Setelan Kamera form's Aktif tick also stops new holds, sends, `acak` and `rekap`, not the deadline ticks), never in salinan; `.claude/rules/kamera.md`).
   - cron `*/5 * * * *` → `perangkat.alarm`: the site PC alarm (mode sumber only, a no-op elsewhere; `.claude/rules/replikasi.md`, Site PCs).
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
+  - Workstation and Delivery Note `has_permission` → `peran.tersimpan` first (a write judged on the stored record, a DO only beside a BPT role; leak hunt 2026-12-09); Delivery Note `before_validate` → `pengiriman.sebelum` (no return or amendment of another company's DO).
   - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button; daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, never an SPBE, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
   - Downtime Entry `permission_query_conditions`/`has_permission` → `peran.kondisi_downtime`/`boleh_downtime` (by its
     site, `bpt_plant_floor`; `.claude/rules/peran.md`).
@@ -209,7 +211,8 @@ so use `python3.14`).
     fields (among them `User.bpt_dibuat_pemilik`, the owner-created marker, `User.bpt_nonaktif_bengkel`, what Nonaktifkan switched off, `bengkel.md`, and the User form's "Peran BPT" section: `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`, `pengguna.py`; `bpt_dibuat_pemilik` has `ignore_user_permissions` (Frappe filled it from the default company on a new form, patch `tanda_pemilik_salah`); User `quick_entry` 0 and `send_welcome_email` default 0 are Property Setters), the Workstation Types Otomatis/Manual (then `_isi_kunci`) and the role permissions: the owner and
     operator roles (BPT User, Pemilik BPT, and Pemilik SPBE and SPBE User, which it creates) read Plant Floor and Company
     (`akses.DASAR`; an SPBE role's Plant Floor through Setelan Akses's `spbe`), Paket Max reads the rest (`BACA`: stations,
-    downtime, stock, DOs, plus report on the stock views), Pertamina reads
+    downtime, stock, DOs, plus report on the stock views) and writes a station's `status` and its company's DOs (`TULIS`,
+    `_tulis_max`; Packages below), Pertamina reads
     the BPT only (`akses.DASAR`; no station or downtime screens, Jesse 2026-10-22). Since Setelan Akses (2026-11-24) every
     grant to the seven `akses.ATUR` roles (DocPerms, Page, Report and Desktop Icon roles) is written by `akses.terapkan`,
     last in `ensure_setup` and on every Setelan Akses save; only Paket Max's grant stays here. `_siapkan_perusahaan` turns
@@ -264,12 +267,21 @@ so use `python3.14`).
   - **Max:** also, beside a BPT role (`peran.PERAN_BPT`), the BPT icon with BPT Live (page roles) and the Asisten's BPT topic
     (`asisten.topik`; an SPBE-only Max user gets no BPT Live, `peran.boot`, and the Asisten on its SPBE topic only), Manufacturing (stations, downtime, the Plant Floor form's station board: `peran.stasiun_lantai` gives none to
     anyone without Workstation read) and Stock (stock, DOs, customers; Tabung LPG `do_terakhir`).
+    Max also writes (Abel 2026-12-09, `setup.TULIS`): its own stations' `status` (every other Workstation field is
+    permlevel 1, read only for Max, `setup._kunci_stasiun`) and its own company's DOs (create, submit, cancel; no
+    delete; no amend right, though Frappe doesn't check it on the server and `pengiriman.sebelum` only keeps an
+    amendment inside the user's own company; a DO only beside a BPT role). Before that only Administrator and System
+    Managers could record a breakdown or a shipment.
+    Every write is judged on the stored record (`peran.tersimpan`), and renames, discard (a DO's only), document
+    methods and child rows on their own are refused (`peran.saring`). The DO form's ERPNext calls pass only with Desk's
+    own arguments, scoped to the user's company, warehouse, customer and address (`peran.ERPNEXT_DO`, `_cek_do`); Max selects Customer Group and
+    Territory (`setup.PILIH`); an SPBE-only Max gets no DO. Detail: `.claude/rules/peran.md`. `peran._cek_tulis_max`.
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
     Alokasi and the Asisten, whatever the owner's package. Its desktop is BPT, SPBE, Laporan, Laporan SPBE, Alokasi and Data Kendaraan; SPBE's sidebar is SPBE Live alone and BPT's sidebar is
     BPT Live alone (`peran.boot` keeps only that link; no Beranda, workspace roles); the records are in Laporan's Data
     section.
-  - Station and BPT setup stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
+  - Station and BPT setup (a station's name, number, site, type, `disabled`) stays our team's for both (on the cloud the Bengkel page, `bengkel.md`). A Pro BPT's stock closing still posts (unseen); it ships no
     DOs, so its cylinders stay Siap Kirim. `api.twin_snapshot` and `peta` sit behind Setelan Akses `bpt_live`
     (`peran.METODE_FITUR`, `akses.wajib`); `find` isn't gated: own data only, scoped (`peta`'s registered list is by role, below).
   - **Since 2026-11-24 the package and role rules above are the defaults** (`akses.BAWAAN`, `PERLU_MAX`) of the Developer > Sistem >
@@ -289,7 +301,7 @@ so use `python3.14`).
     SPBE as two PTs, Jesse 2026-10-30), and `atur` writes the union (either owner role, `PEMILIK_SEMUA`).
   - **BPT User** (operator) reads one site.
   - **Pemilik SPBE** and **SPBE User** (`PERAN_SPBE`, Jesse 2026-10-30): the same for an SPBE, on SPBE's sidebar
-    (Company by `akses.DASAR`, Plant Floor by Setelan Akses's `spbe`, Max adds `BACA`). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live; the Asisten on its SPBE topic only (2026-12-09, `asisten.topik`). Cloud
+    (Company by `akses.DASAR`, Plant Floor by Setelan Akses's `spbe`, Max adds `BACA` and `TULIS`: its stations' status; a DO only beside a BPT role, `peran.tersimpan`). No Retest Tabung, Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live; the Asisten on its SPBE topic only (2026-12-09, `asisten.topik`). Cloud
     roles like a BPT's owner and operator (`akun.PERAN_CLOUD`).
   - **Admin Pertamina**: the copy, and the cloud while no copy is connected and its Setelan Akses `login` is on (2026-11-24); also holds Pertamina (reads like Pertamina), manages Pertamina's accounts (Pertamina, Pertamina MOR, Admin Pertamina) on the Pengguna screen (`replikasi/akun.py`, `.claude/rules/replikasi.md`).
   - **Paket Max**, beside any `TERCAKUP` role, adds the Max package (above). Only `atur` gives it, and only with a site.
@@ -467,7 +479,8 @@ so use `python3.14`).
     each key to the BPT's own station number through Workstation `bpt_kunci`). The scheduler closes every open day
     before today, oldest first (sample BPTs only, `stok.bpt_tutup()`); today stays open.
   - A spare-part Material Issue names its machine in `Stock Entry.bpt_workstation`.
-- `bpt/pengiriman.py`: DO per tabung.
+- `bpt/pengiriman.py`: DO per tabung. `sebelum` (before_validate, ahead of ERPNext's validate) refuses a return or
+  amendment of another company's DO.
   - Delivery Note `bpt_tabung` (child **Tabung Dikirim**) must match the TBG-3KG qty, ship from the gudang, and every
     cylinder must be Siap Kirim.
   - Submit → Tabung `Beredar` + `do_terakhir`, DO Completed (nothing to bill). Cancel → back to Siap Kirim.

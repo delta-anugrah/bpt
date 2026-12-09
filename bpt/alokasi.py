@@ -85,9 +85,17 @@ def boleh(doc, ptype=None, user=None) -> bool:
 	scope = _lingkup(user or frappe.session.user)
 	if scope is None:
 		return True
-	if isinstance(scope, str):
-		return bool(scope) and doc.mor == scope
-	return ptype in (None, "read", "report", "print", "export") and doc.plant_floor in scope
+	def dalam(d) -> bool:
+		if isinstance(scope, str):
+			return bool(scope) and d.mor == scope
+		return ptype in (None, "read", "report", "print", "export") and d.plant_floor in scope
+
+	# a stored row by what is stored AND what is sent: a MOR user sent another MOR's row with its own `mor`, and
+	# permlevel 1 put the stored one back after the check (leak hunt 2026-12-09); its own row sent with another MOR stays
+	# refused, not silently put back
+	nama = doc.get("name")
+	ada = nama and not doc.is_new() and frappe.db.get_value(DT, nama, ["mor", "plant_floor"], as_dict=True)
+	return dalam(doc) and (not ada or dalam(ada))
 
 
 def sinkron() -> int:

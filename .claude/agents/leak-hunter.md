@@ -38,12 +38,26 @@ Check every change against the bypass classes found so far:
    `frappe.get_list` and `get_doc` + `check_permission` don't. A check that may say no uses `peran.boleh`.
 2. `ignore_permissions`, `ignore_user_permissions`, `frappe.flags.ignore_permissions`, `frappe.set_user`, and
    fields a role may not read (permlevel 1: Tabung LPG `do_terakhir`, `User.bpt_mor`, `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`;
-   `pengguna.py` is their only writer).
+   `pengguna.py` is their only writer; every Workstation field but `status` (Paket Max writes only `status`),
+   `setup._kunci_stasiun`). Paket Max writes Workstation `status` and Delivery Note (`setup.TULIS`, 2026-12-09): check
+   every write path for scope (`plant_floor`, company), a station moved to another BPT, and a DO touching another
+   company's cylinders. A `has_permission` hook that judges `doc`'s fields judges the values the request sent, and
+   permlevel 1 resets them only after the check: a write must be judged on the stored record (`peran.tersimpan`,
+   `spk._baris`: stored only; `alokasi.boleh`: the stored and the sent values must both be in scope; replay both
+   directions, the user's own row sent with another MOR and another MOR's row sent with its own). Also replay what skips every check: document methods `rename`
+   (`validate_rename=False`) and `discard`, `update_document_title`, `client.rename_doc`, a child row saved on its
+   own (`savedocs`/`bulk_update` too), `frappe.desk.form.save.discard` of anything but a DO, a decoy `method` field on a
+   REST document method, a DN's `return_against`/`amended_from` of another company or a sales reference (`saring`'s
+   `DOK_TOLAK`, `GANTI_NAMA`, `TANPA_METODE`, `ANAK_TULIS_*`, `ERPNEXT_DO`/`DOK_DO` with `_cek_do`;
+   `pengiriman.sebelum`'s `TANPA_ACUAN`; leak hunt 2026-12-09).
 3. Routing: anything that matches a path or method name by hand instead of `blokir.panggilan` / `blokir.kanonik`;
    v1 and v2 API routes, `run_doc_method`, method aliases, calling an override's target directly, the mapper
    (`PERANTARA`).
 4. ERPNext helpers: an `erpnext.*` method added to `peran.ERPNEXT_BOLEH` or reachable without it. Does it filter
-   by the caller's company and warehouse?
+   by the caller's company and warehouse? One in `peran.ERPNEXT_DO`/`DOK_DO`: does `_cek_do` see every company,
+   warehouse, customer and address among its arguments, and refuse an argument Desk doesn't send, a doctype outside
+   `DT_DO`, a date that isn't `YYYY-MM-DD` (`posting_date` reaches `tax_rule.get_tax_template`'s SQL), a buying
+   `transaction_type` and a stored DO named as `name`/`parent` the user can't read?
 5. Reports: the company/warehouse hold (`peran.saring`, `peran.laporan`), a `user` argument, exports
    (`form_params`), charts built from every row; a report name in another case or a Custom Report (MariaDB runs the
    same report: `peran._nama_laporan`); a background report (`make_prepared_report`, refused by `peran.DILARANG`).

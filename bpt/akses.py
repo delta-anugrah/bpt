@@ -327,7 +327,8 @@ def pastikan() -> None:
 DOCTYPE_FITUR: dict[str, tuple[tuple[str, int, str], ...]] = {
 	"retest": (("Retest Tabung", 0, "read report export print"), ("Tabung LPG", 0, "read report print")),
 	"stasiun": (
-		("Workstation", 0, "read export"), ("Workstation Type", 0, "read export"),
+		# level 1: every station field but `status` (setup._kunci_stasiun); without it the fields read empty
+		("Workstation", 0, "read export"), ("Workstation", 1, "read"), ("Workstation Type", 0, "read export"),
 		("Downtime Entry", 0, "read report export"),
 	),
 	"stok": (
@@ -899,6 +900,9 @@ def _check() -> None:
 		frappe.set_user("Administrator")
 		lupa()
 		_bersih_cache(_DOCTYPE_DIATUR)  # terapkan cleared caches while its rows existed
+		# roles read after the Pro owner lost Paket Max stayed cached past the rollback: asisten._check then failed
+		# at _penanya for pemilik.mbd (2026-12-09)
+		frappe.clear_cache()
 	print("akses._check: ok")
 
 
@@ -986,6 +990,7 @@ def _check_terapkan() -> None:
 	ada = potret()
 	assert not [k for k in ada[peran.PEMILIK] if k.startswith("dt:Workstation:")], ada[peran.PEMILIK]
 	assert "dt:Workstation:0:read,export" in ada[peran.PERTAMINA] and "report:Downtime Analysis" in ada[peran.PERTAMINA], ada
+	assert "dt:Workstation:1:read" in ada[peran.PERTAMINA], "stasiun on reads the level-1 station fields too"
 	# the KUNCI roles' rows are never touched
 	assert frappe.db.exists("Custom DocPerm", {"parent": "Workstation", "role": peran.MAX}), "Paket Max lost Workstation"
 	_tulis(BAWAAN)
