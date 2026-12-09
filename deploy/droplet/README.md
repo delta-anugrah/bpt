@@ -95,9 +95,9 @@ Administrator's password included, and `akun_demo.py` stops with that hint until
 `akun-demo.txt` to the folder's owner, since the tools container reads it as `deploy`. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
-Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`; 34 and an SPBE since the 2026-11-17 merge, MOR 3 six): a full refresh takes about 2.5 h. Each BPT's data
-ends on the day the seed reaches it, so the script refuses to start from 20:00 on (`PAKSA=1` overrides): start it
-by 17:00, or at 01:00 the night before (unattended, as above with `01:00`).
+Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`; 34 and an SPBE since the 2026-11-17 merge, MOR 3 six; 121 and an SPBE since 2026-12-09, the 87 registered ones small, `bagian` 0.10-0.20): a full refresh took about 2.5 h for 34 and should take about 5 h for 121 (estimated, not measured). Each BPT's data
+ends on the day the seed reaches it, so the script refuses to start from 15:00 to midnight (`PAKSA=1` overrides): start it
+in the morning, or at 01:00 (unattended, as above with `01:00`).
 
 ### Add new sample BPTs without a refresh (the demo stays up)
 
@@ -137,7 +137,8 @@ HAPUS_CONTOH=<the SITE of .env> nohup setsid ./reseed-layout.sh 30 > reseed.log 
 - Before the seed it restarts `mariadb` and waits until it is healthy (the web loses the database for a few
   seconds): a MariaDB that had run a while sat near its 400 MB cap and was killed by the seed's bulk inserts, twice on
   the laptop from 320 MB, while a freshly started one (180 MB) peaked at 320 MB and passed (2026-11-18).
-- Then `seed_panjang.py` (30 days took about 2.5 h for 34 BPTs), with the refresh's RAM guard (`ram-reseed.log`),
+- Then `seed_panjang.py` (30 days took about 2.5 h for 34 BPTs; the 87 registered BPTs added 2026-12-09 hold about
+  as many retests again, so expect about twice that), with the refresh's RAM guard (`ram-reseed.log`),
   then `peran.sinkron`, `kamera.isi_contoh`, clear-cache, `setup._check_seed` (its exit code counts, no pipe) and a
   ping. Exit 0 only when every step passed; read `reseed.log`. After a failed seed only `peran.sinkron` and
   clear-cache run: the camera's 5 retests on a BPT not seeded yet would make the rerun skip it.
@@ -149,9 +150,10 @@ HAPUS_CONTOH=<the SITE of .env> nohup setsid ./reseed-layout.sh 30 > reseed.log 
 
 Administrator, Developer icon (sidebar Sistem before v0.0.40), section Demo, **Retest Demo** (`bpt/retest_demo.py`; Mesin Demo before v0.0.33, renamed
 by migrate, its settings kept): tick Aktif, Simpan. With **Semua BPT
-contoh** ticked (the default) every sample BPT gets 6 retests a minute (34 BPTs: 204 a minute; about 5 KB of database per
+contoh** ticked (the default) 204 retests a minute go round robin over every sample BPT (34 BPTs: 6 each; 121 since
+2026-12-09: 1-2 each, the total stays 204; about 5 KB of database per
 retest, so ~60 MB an hour, gone at the next refresh); untick it to pick one sample BPT and its Retest per menit (default
-20). They are sent one by one, spread over each minute (Semua: each BPT +1 about every 10 s; one BPT at 20: +1 about
+20). They are sent one by one, spread over each minute (Semua with 121 BPTs: each BPT +1 about every 35 s; one BPT at 20: +1 about
 every 3 s). Within a minute BPT Live counts up without a reload (a map copy follows its template BPT, so it counts up too). This needs the scheduler to tick every minute:
 `scheduler_tick_interval` 60, which the configurator sets (`docker-compose.yml`); Frappe's default of 4 minutes ran the
 demo once every 2 to 4 minutes (2026-11-10). On a stack set up before v0.0.25:
@@ -161,7 +163,7 @@ stack's one worker about 56 s a minute, so other background jobs wait under a mi
 is needed: the scheduler job stores the retests through the retest core inside the site (`bpt/retest.py`). The retests (`id_mesin`
 `mesin-demo:TIRUAN-…`, a kept stored key) stay until the next refresh, which restores the base backup.
 
-Station 12 camera (v0.0.31, Abel 2026-11-16): the droplet has no camera, so store the sample camera reads (7 OK and 3 NG since v0.0.69; 7 OK and 5 NG, two unreadable, since v0.0.82)
+Station 12 camera (v0.0.31, Abel 2026-11-16): the droplet has no camera, so store the sample camera reads (7 OK and 3 NG since v0.0.69; 7 OK and 5 NG, two unreadable, since v0.0.84)
 once, and again after every refresh: `docker compose run --rm tools bash -c 'bench --site "$SITE" execute
 bpt.kamera.isi_contoh'` (PT BUDI GAS UTAMA; a rerun answers `sudah`, or `diperbarui` and rewrites a sample whose stored read text is older; since v0.0.73 it also moves every retest off the old 2026-11-16 photos and deletes them, so a refresh that restores them is cleaned by the same command). BPT Live then shows the camera card there, and
 every Retest Demo retest borrows one of those photos and reads (`kamera.pinjam_foto`), so each sample BPT gets the card
@@ -234,7 +236,8 @@ A 1 vCPU / 2 GB droplet ($12) carries the demo, tested in a Multipass VM of that
 swapfile, and 30 days of sample data at `PER_HARI=500` (about a third of 1450).
 
 - The seed of 34 BPTs took 29 minutes. The database ended at 1.3 GB, the RAM still free never went below 806 MB, and
-  swap was not used.
+  swap was not used. Not yet measured with the 87 registered BPTs added 2026-12-09 (121 in all, their `bagian` sum
+  13.1 against the 34's 14.3): expect about twice the seed time and a database of about 2.5 GB.
 - Load: Retest Demo on one BPT (20 a minute) plus 3 Pertamina users looping through Desk, the map, a twin, Dasbor
   Proses and Rekap Harian.
   - Result: 30,720 requests, no 5xx, no OOM kill.
@@ -280,7 +283,7 @@ a quick rollback after a bad upgrade. Done once on 2026-12-02 in about 1.5 hours
    `install -d -o deploy -g deploy -m 0750 dasar`, then the base backup of the empty site:
    `docker compose run --rm -T -v $PWD/dasar:/dasar tools bash -c 'bench --site demo-bpt.smagri.id backup && cp "$(ls -1t sites/demo-bpt.smagri.id/private/backups/*-database.sql.gz | head -1)" /dasar/'`.
 5. `sudo bash -c 'PER_HARI=500 nohup setsid ./refresh-demo.sh 30 > refresh.log 2>&1 < /dev/null &'` (53 min for 34
-   BPTs; before 20:00 or `PAKSA=1`). On a fresh droplet its demo-logins step prints "Sandi Administrator belum ada…"
+   BPTs, roughly twice that for 121 (not measured); before 15:00, after midnight, or `PAKSA=1`). On a fresh droplet its demo-logins step prints "Sandi Administrator belum ada…"
    and the script carries on and brings bpt up; then `ssh -t <host> sudo /opt/bpt/atur-sandi.sh` sets the four logins,
    Administrator's included.
 6. `sudo docker compose exec -T backend bench --site demo-bpt.smagri.id execute bpt.kamera.isi_contoh`, then the same

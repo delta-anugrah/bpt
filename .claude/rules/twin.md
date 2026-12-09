@@ -107,7 +107,10 @@ public bundle) that have coordinates and no records are sites too (`denganSalina
 (`data_contoh`; with none no copies at all: a real bengkel's numbers never appear under another name, Abel 2026-11-06),
 the template: the first in its MOR on the 19-station twin (not in `TWIN_SENDIRI`), else the first such BPT, else its
 MOR's own on a twin of its own (`api.peta` orders by creation). Each MOR has four sample BPTs since 2026-11-09, MOR 3
-six (with CMG and UJB), and MOR 3's registered ones are sites, not copies (UJB under its own name: `alokasi.nama_situs`). The copy's numbers are scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
+six (with CMG and UJB), and MOR 3's registered ones are sites, not copies (UJB under its own name: `alokasi.nama_situs`).
+Since 2026-12-09 (Abel) `seed_demo` makes every registered BPT with a location a sample BPT too (`setup._situs_terdaftar`,
+87 more, 121 in all, codes by `kodeDari`'s rule), so on a seeded site no copy is left; copies remain for a site seeded
+before it and for a real server's registered BPTs. The copy's numbers are scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
 moved by up to 0.6 points, so MOR 3's tabung total is the sum of ~93 BPTs. Entering a copy reads the template's
 `twin_snapshot` and `salin` puts it under the copy's name on the 19-station twin, without record links (recent lists empty,
 no Workstation link); it keeps only each station's `no`, `kunci` and status, so a copy shows the twin's own §7 names. They are not records: the Asisten, Laporan and lists don't know them, and nothing subscribes to

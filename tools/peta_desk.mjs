@@ -3,7 +3,7 @@
 //   Pertamina: Indonesia with 8 MOR cards and no pins, MOR 1 shows PT Mebidangro Gas, its card dives into the twin,
 //     Peta goes back out to Indonesia, MOR 3 into PT Sumedang Indah, Peta again, MOR 1 and the MBD pin into its twin;
 //     stock and DOs are refused; never more than 2 WebGL canvases.
-//   Pertamina MOR (mor3): only MOR 3 (its six sample BPTs, Ciayu and BPT Petras Ujung Berung among them, and the map copies; no copy
+//   Pertamina MOR (mor3): only MOR 3 (its sample BPTs, every registered BPT with a location since 2026-12-09, Ciayu and BPT Petras Ujung Berung among them; no copy
 //     of Ujung Berung's registered name, PT PATRA TRADING UJUNG BERUNG, beside it), no stock,
 //     other MORs' twins refused;
 //     the search into a copy, into Ciayu's own 22-station twin and into Ujung Berung's own static 14-station twin.
@@ -20,10 +20,11 @@ import {mkdirSync} from 'fs';
 const BENCH = process.env.HOME + '/Desktop/bpt-bench', SITE = 'http://bpt.localhost:8001', OUT = new URL('out/', import.meta.url).pathname;
 const SMD = 'PT Sumedang Indah', MBD = 'PT Mebidangro Gas', CMG = 'PT CIAYUMAJAKUNING GAS', UJB = 'BPT Petras Ujung Berung';
 const UJB_DAFTAR = 'PT PATRA TRADING UJUNG BERUNG';  // its name on Pertamina's registered list (setup.SITUS `terdaftar`)
-// MOR 3's sample BPTs (setup.SITUS): Abel's three small ones beside Sumedang, Ciayu (CMG) and Ujung Berung
-const MOR3 = [SMD, CMG, UJB, 'PT BUDI GAS UTAMA', 'PT ADHI PETROGAS SARANA', 'PT ANDALAS KRISNA UTAMA'];
 const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site="bpt.localhost", sites_path=".")\nfrappe.connect()\n${code}`],
   {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
+// MOR 3's sample BPTs (setup.SITUS): Sumedang, Abel's three small ones, Ciayu (CMG), Ujung Berung and, since 2026-12-09,
+// every other registered BPT with a location
+const MOR3 = JSON.parse(py('import json\nfrom bpt import setup\nprint(json.dumps([s["pf"] for s in setup.SITUS if s["mor"] == 3 and s["jenis"] == "BPT"]))'));
 const login = user => py(`from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
 frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
@@ -134,8 +135,8 @@ try {
   check(!page.errs.length, 'no console errors (Pertamina): ' + page.errs.join(' | ').slice(0, 300));
   await page.context().close();
 
-  // Pertamina MOR 3: its MOR's map (its six sample BPTs and the map copies of Pertamina's registered BPTs, Jesse
-  // 2026-10-22), no way out to Indonesia; the server serves only those six; no stock, other MORs refused
+  // Pertamina MOR 3: its MOR's map (its sample BPTs, since 2026-12-09 every registered BPT with a location; map copies
+  // only for one not seeded yet), no way out to Indonesia; the server serves only MOR 3's; no stock, other MORs refused
   page = await open('mor3@contoh.test');
   await level(page, `bpt:${SMD}`);
   await until(page, settled, 'clouds open on MOR 3');
@@ -147,10 +148,10 @@ try {
     && MOR3.every(b => s.map.bpt.filter(n => n.toUpperCase() === b.toUpperCase()).length === 1)
     && !s.map.bpt.some(n => n.toUpperCase() === UJB_DAFTAR) && !pm.message.terdaftar.some(t => t.nama.toUpperCase() === UJB_DAFTAR)
     && pm.message.terdaftar.filter(t => t.nama === UJB).length === 1,
-    'mor3: its MOR 3 map, its six sample BPTs (no copy beside any, none under its registered name) and the copies; the server serves only those six: ' + JSON.stringify([s.map?.bpt.length, s.site, pm.message?.mor]));
+    'mor3: its MOR 3 map, its sample BPTs (no copy beside any, none under its registered name); the server serves only those: ' + JSON.stringify([s.map?.bpt.length, s.site, pm.message?.mor]));
   await page.screenshot({path: OUT + 'peta_desk_mor3.jpg', type: 'jpeg', quality: 85});
-  // the header's search into a copy: its default (19-station) twin under its own name, a MOR 3 sample BPT's numbers scaled,
-  // no record links
+  // the header's search into a registered BPT (a map copy before 2026-12-09, a sample BPT since): the default
+  // (19-station) twin under its own name, no record links for mor3 (no station screens)
   const cari = page.locator('.cari input');
   await cari.fill('kuwera'); await page.waitForTimeout(300);
   await cari.press('Enter');
@@ -161,7 +162,7 @@ try {
   const salinan = await page.evaluate(() => { const r = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')).shadowRoot;
     return {tab: r.getElementById('tabSt')?.textContent, links: r.querySelectorAll('[data-open]').length}; });
   check(s.site?.includes('PT KUWERA PANDU KARYA') && /19/.test(salinan.tab) && !salinan.links && s.canvases <= 2,
-    'the search dives into a copy: 19 stations, no record links: ' + JSON.stringify([s, salinan]));
+    'the search dives into a registered BPT: 19 stations, no record links: ' + JSON.stringify([s, salinan]));
   await page.screenshot({path: OUT + 'peta_desk_salinan.jpg', type: 'jpeg', quality: 85});
   // Ciayu's own twin (CMG, tools/bpt_live_cym.html, Jesse 2026-11-03): 22 stations named by its records, the annealing furnace at 16
   // counting that day's R4 (the station panel's Diproses hari ini is per_station)
