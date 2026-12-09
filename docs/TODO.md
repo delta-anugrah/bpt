@@ -67,9 +67,9 @@ v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `is
 again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
 new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten (twelve since v0.0.84) and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
 
-- **Unreadable NG samples (v0.0.85, Abel 2026-12-10):** every NG sample reads nothing (p11, p12, p13, p14, p15: worn,
+- **Unreadable NG samples (v0.0.86, Abel 2026-12-10):** every NG sample reads nothing (p11, p12, p13, p14, p15: worn,
   painted over or rusty; no NRP, no PROD), so the Asisten can answer "berapa tabung yang tidak terbaca"; the misread
-  p03, p06 and p09 left (v0.0.84 had p11 and p12 only). Deploy v0.0.85 to the demo, then run `kamera.isi_contoh`: it
+  p03, p06 and p09 left (v0.0.84 had p11 and p12 only). Deploy v0.0.86 to the demo, then run `kamera.isi_contoh`: it
   stores p13-p15 as new rows, moves every retest showing p03, p06 or p09 onto a current photo and deletes those JPEGs;
   the rest answer `sudah`. The demo then has no "salah baca" sample.
 - **NRP format question:** `docs/questions.md` K5. The stamp reads `NPB 1-113-002-211031-6`; nexio and the PC AI's
