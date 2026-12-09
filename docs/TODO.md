@@ -23,8 +23,10 @@ PR #143 (merged, released v0.0.62): "+ SPBE Baru" on the Bengkel page, one owner
 - **Tested on the cloud by Abel 2026-12-08/09** (UI only): "+ SPBE Baru" (PT UJI PC AI SPBE) through its owner and the
   PC SPBE code; that Pemilik SPBE signed in (incognito) and created an SPBE User on its Pengguna screen. Found: its home
   showed Stasiun and Persediaan under a "BPT" heading (fixed in v0.0.66, PR #149).
-- **Still to test on the cloud:** attach the same owner to a BPT with "Pakai akun pemilik yang sudah ada" and see both
-  sites on its Pengguna screen.
+- **Tested on the cloud by Abel 2026-12-09 on v0.0.66:** the Koordinat box; the SPBE-only owner's home without
+  headings; that owner attached to a new BPT (PT UJI DUA PT, UJIDP) with "Pakai akun pemilik yang sudah ada": its home
+  grouped BPT / SPBE / Lainnya, Tambah Operator offers both sites. Test data left on the cloud: PT UJI PC AI SPBE,
+  PT UJI DUA PT and their accounts (Nonaktifkan them before go-live).
 - **Decision:** an owner of two PTs whose BPT is deactivated keeps reading that BPT's data (its User Permissions stay)
   while its other company is active; a single-company owner loses everything. Kept as is for now (the owner's own data);
   closing it means `peran.atur` dropping a deactivated company's Plant Floor scope.
