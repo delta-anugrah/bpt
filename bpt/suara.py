@@ -56,7 +56,11 @@ SUARA_TAMBAHAN = """
 Kamu sedang BERBICARA dengan penanya lewat suara (Gemini Live), bukan mengetik. Jawab singkat dalam bahasa lisan:
 paling banyak 3-4 kalimat, tanpa markdown, tanpa tabel, tanpa daftar panjang. Sebut angka terpenting saja dan bulatkan
 kalau wajar. Laporan dari buat_laporan, layar dari buka_halaman dan gerakan kamera langsung tampil di
-layar penanya: cukup sebut apa yang tampil, jangan bacakan isinya baris demi baris. Kalau penanya minta laporan
+layar penanya: cukup sebut apa yang tampil, jangan bacakan isinya baris demi baris. Hasil alat lain (ringkasan,
+cari_data) TIDAK tampil di layar: jangan bilang "berikut rinciannya", "di layar" atau "di bawah ini";
+sebut sendiri angka terpentingnya. Setelah menjawab dari alat itu, akhiri dengan menawarkan: "Mau saya buatkan laporan
+lengkapnya dalam PDF atau Excel?" Kalau penanya mengiyakan, panggil buat_laporan dari data yang sama, lalu
+unduh_laporan: format yang dia sebut, atau PDF dan Excel bila dia hanya bilang iya. Kalau penanya minta laporan
 diunduh (Excel, PDF, PowerPoint), panggil unduh_laporan dengan formatnya. Kalau penanya memotong, berhenti dan dengarkan.
 Jangan mengumumkan apa yang akan kamu lakukan ("Membuat laporan...", "Saya akan mencari..."): langsung panggil alatnya,
 dan baru bicara setelah hasilnya ada. Setelah buat_laporan, akhiri jawabanmu dengan menawarkan: "Mau laporan ini diunduh
@@ -120,7 +124,7 @@ def deklarasi() -> list[dict]:
 	return [{**f, "behavior": "BLOCKING"} for f in [*fns, UNDUH_LAPORAN]]
 
 
-def setelan(terbuka=None) -> dict:
+def setelan(terbuka=None, layar=None) -> dict:
 	"""One voice session, in the shape the browser SDK's live.connect takes: voice, language, persona, tools."""
 	from bpt import asisten
 
@@ -131,7 +135,7 @@ def setelan(terbuka=None) -> dict:
 			"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": frappe.conf.get("bpt_gemini_suara") or SUARA}},
 		},
 		"systemInstruction": {
-			"parts": [{"text": AWAL + asisten.sistem() + SUARA_TAMBAHAN + "\n\n" + asisten._konteks(asisten._mulai(terbuka))}]
+			"parts": [{"text": AWAL + asisten.sistem() + SUARA_TAMBAHAN + "\n\n" + asisten._konteks(asisten._mulai(terbuka, layar))}]
 		},
 		"tools": [{"functionDeclarations": deklarasi()}],
 		# hints for the transcript (else "Halo" is written "Alô"); the model itself follows any language
@@ -142,7 +146,7 @@ def setelan(terbuka=None) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def sesi(terbuka: str | None = None) -> dict:
+def sesi(terbuka: str | None = None, layar: str | None = None) -> dict:
 	"""A single-use token for one voice conversation: {token, model, config} (config only the audio mode, never the
 	locked setup), or {error} the panel shows. The browser
 	talks to Gemini Live with it; the key stays here."""
@@ -157,7 +161,7 @@ def sesi(terbuka: str | None = None) -> dict:
 	if not _batas("sesi", BATAS_SESI):
 		return {"error": "Terlalu banyak sesi suara dalam satu jam. Coba lagi nanti, atau ketik pertanyaannya."}
 	model = frappe.conf.get("bpt_gemini_model") or MODEL
-	config = setelan(terbuka)
+	config = setelan(terbuka, layar)
 	generation = {k: config[k] for k in ("responseModalities", "speechConfig")}
 	terkunci = {"model": f"models/{model}", "generationConfig": generation}
 	terkunci.update({k: v for k, v in config.items() if k not in generation})
@@ -193,7 +197,7 @@ def sesi(terbuka: str | None = None) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def alat(name: str, args=None, terbuka: str | None = None) -> dict:
+def alat(name: str, args=None, terbuka: str | None = None, layar: str | None = None) -> dict:
 	"""A tool call the voice model made, relayed by the panel: run as the signed-in user, read-only (`asisten.jalankan`).
 	{hasil, salah} plus what the panel acts on (`twin`, `buka`, `laporan` + `html`)."""
 	from bpt import asisten
@@ -206,7 +210,7 @@ def alat(name: str, args=None, terbuka: str | None = None) -> dict:
 			args = frappe.parse_json(args)
 		except ValueError:
 			args = None
-	return asisten.jalankan(name, args if isinstance(args, dict) else {}, terbuka)
+	return asisten.jalankan(name, args if isinstance(args, dict) else {}, terbuka, layar)
 
 
 def _check():

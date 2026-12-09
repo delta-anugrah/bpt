@@ -574,6 +574,9 @@ bpt.live.halaman = (host) => {
 			const n = twin ? aktif : last || sites[0]?.name;
 			return sites.find((s) => s.name === n)?.maya || n || "";
 		},
+		// the BPT the screen shows (the Asisten's "BPT ini"): none on the map; a map copy's own name, which the server
+		// drops (no records of its own)
+		layar: () => (twin ? aktif : ""),
 	};
 	bpt.live.twin = proxy;
 

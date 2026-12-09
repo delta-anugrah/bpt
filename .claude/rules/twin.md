@@ -108,7 +108,10 @@ public bundle) that have coordinates and no records are sites too (`denganSalina
 (`data_contoh`; with none no copies at all: a real bengkel's numbers never appear under another name, Abel 2026-11-06),
 the template: the first in its MOR on the 19-station twin (not in `TWIN_SENDIRI`), else the first such BPT, else its
 MOR's own on a twin of its own (`api.peta` orders by creation). Each MOR has four sample BPTs since 2026-11-09, MOR 3
-six (with CMG and UJB), and MOR 3's registered ones are sites, not copies (UJB under its own name: `alokasi.nama_situs`). The copy's numbers are scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
+six (with CMG and UJB), and MOR 3's registered ones are sites, not copies (UJB under its own name: `alokasi.nama_situs`).
+Since 2026-12-09 (Abel) `seed_demo` makes every registered BPT with a location a sample BPT too (`setup._situs_terdaftar`,
+87 more, 121 in all, codes by `kodeDari`'s rule), so on a seeded site no copy is left; copies remain for a site seeded
+before it and for a real server's registered BPTs. The copy's numbers are scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
 moved by up to 0.6 points, so MOR 3's tabung total is the sum of ~93 BPTs. Entering a copy reads the template's
 `twin_snapshot` and `salin` puts it under the copy's name on the 19-station twin, without record links (recent lists empty,
 no Workstation link); it keeps only each station's `no`, `kunci` and status, so a copy shows the twin's own §7 names. They are not records: the Asisten, Laporan and lists don't know them, and nothing subscribes to
@@ -136,7 +139,7 @@ or scrolling out past the limit) comes back out over its MOR and pulls back to I
 user (`api.peta` → `mor`) starts in its MOR and can't leave it. One twin at a
 time: the old one is disposed before the next mounts, so there are at most two WebGL contexts (map + twin). The
 twin's own intro is the dive. `bpt.live.twin` is then a proxy that queues Asisten's moves and switches BPT for a
-move with `bpt`, and answers `terbuka()` (where a move without `bpt` runs; a copy's template) for the Asisten. Each BPT's sim seed comes from its name (`bpt_live.bundle.js`). Province outlines © OpenStreetMap contributors (ODbL)
+move with `bpt`, and answers `terbuka()` (where a move without `bpt` runs; a copy's template) and `layar()` (the BPT the screen shows: the open BPT, none on the map; a map copy's own name, which the Asisten's server keeps only as a copy without data; Abel 2026-12-09) for the Asisten. Each BPT's sim seed comes from its name (`bpt_live.bundle.js`). Province outlines © OpenStreetMap contributors (ODbL)
 via geoBoundaries; they and the imagery (NASA, NOAA) are credited on the map header's tooltip. Over the map Kembali is frosted white glass
 like the map header (`.kembali.gelap`: 45% white, backdrop blur, no rim); on a twin, the white card.
 

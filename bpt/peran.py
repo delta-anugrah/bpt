@@ -2112,7 +2112,10 @@ def _check():
 		frappe.set_user("Administrator")
 		assert not alokasi.sinkron(), "sinkron created rows on a second run"
 		n_semua = frappe.db.count(alokasi.DT)
-		assert n_semua >= len(semua) + 90, n_semua
+		# a row per BPT (UJB under its registered name) and per registered BPT, one where they fold alike
+		sebagai = {s["pf"]: s["terdaftar"] for s in setup.SITUS if s["terdaftar"]}
+		harap = {lipat_nama(sebagai.get(p, p)) for p in semua} | {lipat_nama(t["nama"]) for t in alokasi.terdaftar()}
+		assert n_semua >= len(harap), (n_semua, len(harap))
 		mbd_baris = frappe.db.get_value(alokasi.DT, {"plant_floor": situs["MBD"]["pf"]})
 		# a renamed Plant Floor (Frappe renames the link, not the row) keeps its one row (audit 2026-10-26)
 		frappe.db.sql(f"update `tab{alokasi.DT}` set name = 'BPT UJI LAMA', bpt = 'BPT UJI LAMA' where name = %s", mbd_baris)

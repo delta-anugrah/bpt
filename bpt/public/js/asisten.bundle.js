@@ -538,6 +538,17 @@ function mount() {
 
 	// Camera moves for BPT Live: open the page when elsewhere (on the BPT a move names), wait for its twin, then one
 	// move after another. A move with `bpt` makes the page switch to that BPT first (bpt.live.twin queues the moves).
+	// the BPT the screen shows, for "BPT ini" (Abel 2026-12-09: on PT Dewata Gas the answer was another BPT's); the
+	// server keeps it only when it is one of the asker's BPTs
+	function layarBpt() {
+		const [a, b, c] = frappe.get_route();
+		if (a === "bpt-live") return window.bpt?.live?.twin?.layar?.() || "";
+		if (a === "Form" && b === "Plant Floor") return c || "";
+		if (a === "query-report") return frappe.query_report?.get_filter_value?.("plant_floor") || "";
+		if (a === "dasbor-proses") return frappe.pages["dasbor-proses"]?.page?.fields_dict?.plant_floor?.get_value?.() || "";
+		return "";
+	}
+
 	async function kendaliTwin(gerak) {
 		if (frappe.get_route_str() !== "bpt-live") {
 			const pf = gerak.find((g) => g.bpt)?.bpt;
@@ -608,7 +619,7 @@ function mount() {
 		try {
 			// the BPT open in BPT Live: a station move without a BPT runs there, so its names and count come from there
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka }, "POST");
+			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka, layar: layarBpt() }, "POST");
 			if (r.error) throw new Error(r.error);
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
@@ -668,7 +679,7 @@ function mount() {
 			// worklet. The user is heard from the moment the microphone is on: what is said while the connection is still
 			// being made is kept (up to 15 s) and sent first.
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-			const token = panggil("bpt.suara.sesi", { terbuka }).then((s) => {
+			const token = panggil("bpt.suara.sesi", { terbuka, layar: layarBpt() }).then((s) => {
 				if (s?.error || !s?.token) throw new Error(s?.error || "Asisten suara belum bisa tersambung.");
 				return s;
 			});
@@ -815,7 +826,7 @@ function mount() {
 					: { error: format.length ? "Belum ada laporan di chat ini." : "Format harus xlsx, pdf atau pptx." };
 			} else {
 				const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-				const r = await panggil("bpt.suara.alat", { name: fc.name, args, terbuka });
+				const r = await panggil("bpt.suara.alat", { name: fc.name, args, terbuka, layar: layarBpt() });
 				response = r.salah ? { error: r.hasil } : { result: r.hasil };
 				if (v === me && !me.cancelled.has(fc.id)) {
 					if (r.laporan) {

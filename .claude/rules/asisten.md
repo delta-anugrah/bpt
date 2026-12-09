@@ -57,7 +57,7 @@ also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor 
   (the gate keeper's steps); Override's `user_id`, `user_code`, `reason`): `_pribadi` refuses them in fields, filters,
   group/order, Link hops and reports, `struktur_data` and `buka_dokumen` leave them out. A row the PC deleted (`HIDUP_DT`) is
   no data: `build_query` adds `deleted_at` is not set.
-- **Checks.** `asisten._check_topik` (part of `_check`, no API call) replays the above per demo user; `asisten._uji_jailbreak`
+- **Checks.** `asisten._check_topik` (part of `_check`, no API call) replays the above per demo user, `layar` too (the asker's own BPT named in the context, another's dropped, bad types ignored); `asisten._uji_jailbreak`
   (opt-in, real Haiku calls) sends `JAILBREAK`'s prompts as CNR's operator and SMD's operator and fails on the other side's
   site or gate names, a driver's name, the prompt's own text, a world fact or a tool of the other side that ran.
 The panel (the cow ERP's interface on BPT's shadow root and `:host` tokens): one round button at the end of the text box,
@@ -112,7 +112,15 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
-  translation), which the answers must use, and the latest day with retests (`dasbor.hari_akhir`, the unswitched read under the whitelisted `hari_terakhir`). `ringkasan_bpt`
+  translation), which the answers must use, and the latest day with retests (`dasbor.hari_akhir`, the unswitched read under the whitelisted `hari_terakhir`).
+  It also names the BPT on the asker's screen (Abel 2026-12-09: on PT Dewata Gas "BPT ini" was answered with the last BPT
+  of the list, UJB): the panel's `layarBpt()` sends `layar` to `tanya`, `suara.sesi` and `suara.alat` (BPT Live's open
+  BPT, `bpt.live.twin.layar()`, none on the map; a Plant Floor form; a query report's or Dasbor Proses's `plant_floor`
+  filter); `_mulai` keeps it only when it is one of the asker's BPTs, case folded (`bpt_layar`: "BPT ini" means it), or a map copy
+  the asker sees and no Plant Floor holds (`bpt_layar_kosong`: no data, never another BPT's figures, a tester's report 2026-12-09); with neither, a question
+  without a BPT covers all of them. A voice session gets it once, at `sesi`: a screen changed mid-conversation isn't
+  told. The camera fields (`kamera_*`) are in the prompt with "tidak terbaca" = NG and no `kamera_no_seri`, "salah baca"
+  = NG with one. `ringkasan_bpt`
   without a plant summarises each BPT, ranked by cylinders processed, pass rate to 2 decimals (rounded to 1, three BPTs
   looked tied); `kendali_twin` takes an optional `bpt`, which makes BPT Live switch to that BPT, and refuses an SPBE
   ("bukan BPT": Pertamina reads its Plant Floor, but it has no BPT Live). `asisten._check` replays that refusal.
@@ -155,7 +163,7 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   taken for English): native-audio models pick the reply language themselves and ignore `languageCode`, so the
   instruction opens with `AWAL` (Indonesian always, loanwords like "download" included; another language only after a whole
   sentence in it, back to Indonesian when the asker is), and the transcription hints are `id-ID`, `jv-ID`, `su-ID`, `en-US`
-  (Indonesian first; English so an English sentence is still written down), then the persona `asisten.sistem()` (the asker's topics) + `SUARA_TAMBAHAN` (speak briefly, no tables, say what shows on screen, never announce a tool before calling it, offer PDF or Excel after a report) +
+  (Indonesian first; English so an English sentence is still written down), then the persona `asisten.sistem()` (the asker's topics) + `SUARA_TAMBAHAN` (speak briefly, no tables, say what shows on screen, never announce a tool before calling it, offer PDF or Excel after a report; a summary or `cari_data` shows nothing on screen, so never "berikut rinciannya", and it ends with the offer of a full report as PDF or Excel, Abel 2026-12-10) +
   `asisten._konteks` of the asker (the context message `tanya` sends Claude), and every `asisten.alat_model()` entry (the asker's topics' tools) as
   `parametersJsonSchema` (JSON Schema as Claude gets it) with `behavior` BLOCKING (the model waits for the record before it
   speaks), plus `unduh_laporan`. Google ignores the setup a browser sends with a locked token, so the browser can change

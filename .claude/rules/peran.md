@@ -61,7 +61,8 @@ on the diff.
   and `boleh_pelanggan` (from the user's Company permissions, `_pt_saya`; fail closed) let a scoped user read its own
   companies' customers and the shared samples (`bpt_data_contoh`, permlevel 1, set only by `setup.buat_pelanggan`), and
   change none but its own (judged on the stored row; Max has no Customer write today). `pengiriman.cek_pelanggan`
-  refuses a customer without a company unless it is a sample; `setup._pelanggan_perusahaan` (every migrate) marks the
+  refuses a customer without a company unless it is a sample (and returns early while Customer has no `bpt_perusahaan`
+  yet: a migrate from before v0.0.80 runs patch `do_pelanggan_beragam` before `ensure_setup` adds it); `setup._pelanggan_perusahaan` (every migrate) marks the
   samples and gives an older customer the company of its DOs when there is one; any other stays empty, which no scoped
   user reads, until our team sets it.
   The same hunt: Frappe's whitelisted `get_default_address` (any party's address name, no check) is refused unless the

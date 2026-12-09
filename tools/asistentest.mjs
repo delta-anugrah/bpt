@@ -102,7 +102,7 @@ try {
   await page.keyboard.press('Enter');
   await idle(page, 3);
   const calls = await page.evaluate(() => LOG.calls);
-  check(calls.length === 3 && calls.every(c => c.method === 'bpt.asisten.tanya' && c.type === 'POST' && c.args === 'messages,request_id,terbuka'), 'three POST calls to bpt.asisten.tanya with messages, request_id, terbuka only: ' + calls.map(c => c.args));
+  check(calls.length === 3 && calls.every(c => c.method === 'bpt.asisten.tanya' && c.type === 'POST' && c.args === 'layar,messages,request_id,terbuka'), 'three POST calls to bpt.asisten.tanya with messages, request_id, terbuka, layar only: ' + calls.map(c => c.args));
   check(calls[2].roles === 'user,assistant,user' && calls[2].last === 'dan kemarin?', 'failed turn dropped from history: ' + calls[2].roles);
   await page.screenshot({path: OUT + 'asisten_panel.jpg', type: 'jpeg', quality: 85});
 
@@ -247,7 +247,7 @@ try {
   let st = await S(page, lihat);
   check(st.open && st.bicara && st.fab && st.go === 'Akhiri percakapan suara', 'a tap of right ⌥ opens the panel talking, the button is the cross: ' + JSON.stringify(st));
   const sesi = await page.evaluate(() => ({sesi: LOG.sesi, opsi: LIVE.opsi, model: LIVE.model, config: LIVE.config}));
-  check(sesi.sesi.length === 1 && sesi.sesi[0].csrf === 'tok-123' && 'terbuka' in sesi.sesi[0], 'the token comes from bpt.suara.sesi with the CSRF header: ' + JSON.stringify(sesi.sesi));
+  check(sesi.sesi.length === 1 && sesi.sesi[0].csrf === 'tok-123' && 'terbuka' in sesi.sesi[0] && 'layar' in sesi.sesi[0], 'the token comes from bpt.suara.sesi with the CSRF header: ' + JSON.stringify(sesi.sesi));
   check(sesi.opsi.apiKey === 'auth_tokens/uji' && sesi.opsi.httpOptions.apiVersion === 'v1beta' && sesi.model === 'gemini-4-live' && sesi.config.responseModalities[0] === 'AUDIO',
     'the SDK connects with the single-use token on v1beta: ' + JSON.stringify(sesi));
   await page.waitForFunction(() => LIVE.sent.some(x => x.audio?.mimeType === 'audio/pcm;rate=16000' && x.audio.data.length > 1000), null, {timeout: 5000}).catch(() => {});
@@ -263,7 +263,7 @@ try {
   check((await S(page, lihat)).keadaan === 'Mencari di Retest Tabung…', 'while the tool runs the orb says what it reads');
   await page.waitForFunction(() => LIVE.tools.length === 1, null, {timeout: 3000}).catch(() => {});
   const t1 = await page.evaluate(() => ({alat: LOG.alat[0], resp: LIVE.tools[0]}));
-  check(t1.alat?.name === 'cari_data' && t1.alat.args.doctype === 'Retest Tabung' && t1.alat.csrf === 'tok-123' && 'terbuka' in t1.alat,
+  check(t1.alat?.name === 'cari_data' && t1.alat.args.doctype === 'Retest Tabung' && t1.alat.csrf === 'tok-123' && 'terbuka' in t1.alat && 'layar' in t1.alat,
     'the tool call is relayed to bpt.suara.alat: ' + JSON.stringify(t1.alat));
   check(t1.resp?.id === 't1' && t1.resp.name === 'cari_data' && t1.resp.response.result === '{"baris":[{"count_name":28}]}', 'its record goes back to Gemini: ' + JSON.stringify(t1.resp));
   // the spoken answer: audio plays, the words are captioned; the thread reads question, what was looked at, answer

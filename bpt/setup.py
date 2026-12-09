@@ -1,3 +1,4 @@
+import json
 import random
 import re
 from datetime import datetime, time, timedelta
@@ -20,7 +21,7 @@ MOR_USER = "mor3@contoh.test"
 # The sample sites (DATA CONTOH), one company each (stok: one gudang per company): eight base BPTs, one per Pertamina
 # MOR (SMD the original), 25 small ones (Abel 2026-11-09: 3 per MOR, MOR 3 four with CMG, on Jesse's 22-station Ciayu
 # layout), Ujung Berung (UJB, MOR 3, Jesse 2026-11-17), and one SPBE (`jenis`, Plant Floor.bpt_jenis; Jesse
-# 2026-10-30). `bagian`: the BPT's share of seed_demo's daily volume, so they don't all show the same totals.
+# 2026-10-30); then every other registered MOR 3 BPT with a location (`_situs_terdaftar`, Abel 2026-12-09). `bagian`: the BPT's share of seed_demo's daily volume, so they don't all show the same totals.
 # `terdaftar`: its name on Pertamina's registered list when the site goes by another (UJB)
 _S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None, jenis="BPT", terdaftar=None: {  # noqa: E731
 	"pf": pf, "kode": kode, "company": pf, "kota": kota, "wilayah": wilayah, "mor": mor, "lintang": lintang,
@@ -79,6 +80,34 @@ SITUS = [
 	_S("PT Chunur", "CNR", "Kab. Cianjur", "Jawa Barat", 3, -6.82, 107.14, 0, 0, "pemilik@sumedang.test",
 		"operator@chunur.test", jenis="SPBE"),
 ]
+
+
+def _situs_terdaftar(situs: list[dict]) -> list[dict]:
+	"""Every other BPT on Pertamina's registered list (bpt/terdaftar.json) with a location, as a sample BPT (Abel
+	2026-12-09: every pin on BPT Live's map has records, so the Asisten, Laporan and the downloads work for all of them).
+	Its registered name, so it takes that Alokasi row and replaces its map copy (names fold alike, alokasi.sinkron); its
+	code by the map copies' rule (bpt_live.bundle.js kodeDari), so a pin keeps its code; small (`bagian` 0.10-0.20,
+	fixed per name), the default layout, no demo users. An entry with no location stays a registered row only."""
+	lipat = lambda n: " ".join(n.split()).upper()  # noqa: E731  bengkel.lipat_nama (bengkel imports this module)
+	ada = {lipat(s["terdaftar"] or s["pf"]) for s in situs}
+	pakai, out = {s["kode"] for s in situs}, []
+	for i, t in enumerate(json.loads(Path(__file__).with_name("terdaftar.json").read_text())):
+		if t.get("lat") is None or t.get("lon") is None or lipat(t["nama"]) in ada:
+			continue
+		huruf = re.sub(r"[^A-Za-z0-9 ]", "", re.sub(r"^(PT|CV)\.?\s+", "", t["nama"], flags=re.I)).upper()
+		kode, n = ("".join(w[0] for w in huruf.split()) + "".join(huruf.split()))[:3], 2
+		while kode in pakai:
+			kode, n = kode[:2] + str(n), n + 1
+		pakai.add(kode)
+		kota = t["kota"] or t["area"]
+		wilayah = "DKI Jakarta" if "Jakarta" in kota else "Banten" if re.search(
+			r"Tangerang|Serang|Lebak|Pandeglang|Cilegon", kota) else "Jawa Barat"
+		bagian = round(random.Random(t["nama"]).uniform(0.10, 0.20), 2)
+		out.append(_S(t["nama"], kode, kota.replace("Kabupaten ", "Kab. "), wilayah, t["mor"], t["lat"], t["lon"], 100 + i, bagian))
+	return out
+
+
+SITUS += _situs_terdaftar(SITUS)
 # The 18 stations of Panduan BPT 2025 §7, in its order (~/Desktop/MotionClone/_library/pertamina/STANDARD.md; the twin's
 # layout is MotionClone/bpt-overhaul/research/standard_relayout.md), plus the seal tape split out of §7.18 Pasangan Valve
 # as its own station 16, two bench machines in the ruang ganti as at Sumedang (Jesse 2026-10-29): 19 in all.
@@ -1322,25 +1351,38 @@ def _check_seed():
 	import inspect
 	from collections import Counter
 
+	from bpt import utils
 	from bpt.bengkel import lipat_nama
 	from bpt.replikasi.periksa import _SUDUT
 
-	# 4 sample BPTs per MOR (Abel 2026-11-09), MOR 3 also CMG (Abel 2026-11-12) and UJB (Jesse 2026-11-17), plus the SPBE
+	# 4 hand-written sample BPTs per MOR (Abel 2026-11-09), MOR 3 also CMG (Abel 2026-11-12) and UJB (Jesse 2026-11-17),
+	# plus the SPBE; then every other registered BPT with a location (`_situs_terdaftar`, Abel 2026-12-09)
 	bpt = [s for s in SITUS if s["jenis"] == "BPT"]
+	tangan = [s for s in bpt if s["seed"] < 100]
 	kode = [s["kode"] for s in SITUS]
-	assert len(set(kode)) == len(kode) == 35 and len(bpt) == 34, "SITUS codes must be 35 (34 BPTs, 1 SPBE) and unique"
-	assert len({lipat_nama(s["company"]) for s in SITUS}) == 35, "SITUS companies must be unique"
-	assert all(sum(s["mor"] == m for s in bpt) == (6 if m == 3 else 4) for m in range(1, 9)), "4 sample BPTs per MOR, MOR 3 six"
+	assert len(set(kode)) == len(kode) and all(re.fullmatch(r"[A-Z0-9]{3}", k) for k in kode), "SITUS codes: unique, 3 characters"
+	assert len(tangan) == 34 and sum(s["jenis"] == "SPBE" for s in SITUS) == 1, "34 hand-written BPTs, 1 SPBE"
+	assert len({lipat_nama(s["company"]) for s in SITUS}) == len(SITUS), "SITUS companies must be unique"
+	assert all(sum(s["mor"] == m for s in tangan) == (6 if m == 3 else 4) for m in range(1, 9)), "4 sample BPTs per MOR, MOR 3 six"
+	assert all(s["mor"] == 3 for s in bpt if s["seed"] >= 100), "the registered list is MOR 3's"
 	daftar = {lipat_nama(t["nama"]) for t in alokasi.terdaftar()}
-	# MOR 3's registered BPTs (PT SUMEDANG INDAH is on the list too), so none of them is also a map copy
+	# MOR 3's sample BPTs are all registered BPTs (PT SUMEDANG INDAH is on the list too), and every registered BPT with
+	# a location is a sample BPT: no map copy is left on the map
 	assert all(lipat_nama(s["terdaftar"]) in daftar for s in SITUS if s["terdaftar"]), "a site's `terdaftar` isn't on the list"
-	assert {s["kode"] for s in SITUS if lipat_nama(s["terdaftar"] or s["pf"]) in daftar} == {"SMD", "BGU", "APS", "AKU", "CMG", "UJB"}, (
-		"MOR 3's sample BPTs come from terdaftar.json"
-	)
-	assert all(0.2 <= s["bagian"] <= 1 and s["pf"] == s["company"] for s in bpt)
-	assert len({s["seed"] for s in bpt}) == 34, "a seed per BPT, so no two show the same figures"
+	assert all(lipat_nama(s["terdaftar"] or s["pf"]) in daftar for s in bpt if s["mor"] == 3), "MOR 3's sample BPTs come from terdaftar.json"
+	assert {lipat_nama(t["nama"]) for t in alokasi.terdaftar() if t.get("lat") is not None} <= {
+		lipat_nama(s["terdaftar"] or s["pf"]) for s in bpt
+	}, "a registered BPT with a location is not a sample BPT"
+	assert not any(c in s["pf"] + s["kota"] for s in SITUS for c in utils.NAMA_HTML), "an HTML character in a site's name"
+	assert all(0.1 <= s["bagian"] <= 1 and s["pf"] == s["company"] for s in bpt)
+	assert len({s["seed"] for s in bpt}) == len(bpt), "a seed per BPT, so no two show the same figures"
 	# Bengkel Baru (Abel 2026-11-06): the seed builds a site through the shared pasang_situs
 	assert "pasang_situs" in inspect.getsource(_seed_situs), "_seed_situs must build the BPT through pasang_situs"
+	# make setup refuses a typed company code a sample BPT holds (tools/tanya.sh KODE_CONTOH); absent in an image
+	tanya = Path(__file__).parents[1] / "tools" / "tanya.sh"
+	if tanya.exists():
+		baris = next(b for b in tanya.read_text().splitlines() if b.startswith("KODE_CONTOH="))
+		assert set(baris.split('"')[1].split()) == set(kode), "tools/tanya.sh KODE_CONTOH differs from setup.SITUS's codes"
 
 	# the layouts (Jesse 2026-10-29): numbered 1..N in line order, one role key per station, a source and a minute for
 	# every key (from the weighing, rising along the line), and every key the seed and the rules name. Per layout (None:

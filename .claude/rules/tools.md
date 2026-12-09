@@ -62,7 +62,7 @@ those with the port free.
   refuses `bpt.api.peta` (its stubbed `frappe.call` promise rejects, as after Frappe handled a 403): the mark lifts with
   "BPT Live belum bisa dimuat." and the next `tampil` asks again (Abel 2026-12-01). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
-  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (Sumedang and Ciayu), its search into a map copy (19 stations,
+  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (every MOR 3 BPT of `setup.SITUS`, read with the bench's python), its search into PT KUWERA PANDU KARYA (a map copy until 2026-12-09, a sample BPT since; 19 stations,
   no record links) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4) and Ujung Berung's
 own 14-station twin (BPT Petras Ujung Berung, pinned by its records' names: 7 Hydrostatic Test, 11 Stamping, 12
 Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA TRADING UJUNG BERUNG); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
@@ -81,7 +81,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (gate: boot `bpt_asisten_topik`, `?topik=spbe` an SPBE-only user whose panel names no BPT,
   `?role=none` no topic and no button; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), the round button (wave, arrow, cross), `tanya` sent with
-  `messages`, `request_id` and `terbuka` only, a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, the typed report's PDF/Excel offer and a bare "iya" downloading both with no `tanya` call, "download pdf" after Percakapan baru refused, BPT Live placement, phone width, map moves to `perintah`, `buka` to
+  `messages`, `request_id`, `terbuka` and `layar` only, a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, the typed report's PDF/Excel offer and a bare "iya" downloading both with no `tanya` call, "download pdf" after Percakapan baru refused, BPT Live placement, phone width, map moves to `perintah`, `buka` to
   `route_options` + `set_route` after the answer. The voice (Gemini Live, Jesse 2026-12-07): the test serves fake `/assets/bpt/vendor/genai.js` and `orb-ui.js`
   (the SDK hands its callbacks to `window.LIVE`, the test plays Google's side), Chromium's fake microphone, and stubs `bpt.suara.sesi`/`alat`
   (`?sesi=error`, `?mic=tolak`, `?tunda=<ms>`): only a lone right-⌥ tap opens the panel talking, the token with the CSRF header and v1beta, 16 kHz PCM

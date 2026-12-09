@@ -19,6 +19,7 @@ window.frappe = {
     bpt_asisten_suara: P.get('suara') === '1'},
   session: {user: 'tes@contoh.test'},
   get_route_str: () => LOG.route,
+  get_route: () => (LOG.route || '').split('/'),
   // Frappe's set_route takes the parts as arguments; route_options are what the next view reads (then null again)
   set_route: (...r) => { const s = r.join('/'); LOG.routes.push(s); LOG.ro.push(frappe.route_options); frappe.route_options = null; LOG.route = s;
     LOG.answersAtRoute.push(document.getElementById('bpt-asisten').shadowRoot.querySelectorAll('.msg.b').length);

@@ -25,9 +25,11 @@ PER_MENIT = (1, 60)
 DURASI = {"30 menit": 30, "60 menit": 60, "120 menit": 120, "180 menit": 180}
 DURASI_MENIT = (10, 720)
 KUNCI = "bpt_mesin_demo_jalan"  # one minute at a time: the job id and a Redis lock (a run takes ~56 s)
-# "Semua BPT contoh" (Abel 2026-11-09: every BPT moves on the map, one tick to switch it on): a fixed rate per BPT,
-# one every 10 s each (Abel 2026-11-10; 34 BPTs: 204 a minute, a few s of work a run; ~5 KB of database per retest, ~60 MB an hour)
-SEMUA_PER_BPT = 6
+# "Semua BPT contoh" (Abel 2026-11-09: every BPT moves on the map, one tick to switch it on): a fixed total a minute,
+# round robin over every sample BPT, each run going on where the last stopped (34 BPTs: 6 each, one every 10 s; 121 since
+# Abel 2026-12-09 made every registered BPT a sample one: 1-2 each). The total, not a rate per BPT, so more BPTs never load
+# the 2 GB demo more (~5 KB of database per retest, ~60 MB an hour; a 1-vCPU droplet kept up with ~175 a minute)
+SEMUA_MENIT = 204
 SAH = peran.BPT | {"bpt_data_contoh": 1, "bpt_nonaktif": 0}  # an SPBE has no retests
 
 
@@ -139,7 +141,6 @@ def _jalan(rentang: float = RENTANG) -> int:
 	if not d.sampai or now_datetime() >= get_datetime(d.sampai) or not daftar or harian is None:
 		_matikan()
 		return 0
-	per = SEMUA_PER_BPT if d.semua else d.per_menit
 	seri, nomor, terkirim = d.seri, d.berikut or 1, d.terkirim or 0
 	tujuan = [
 		frappe._dict(
@@ -152,9 +153,10 @@ def _jalan(rentang: float = RENTANG) -> int:
 		)
 		for pf in daftar
 	]
-	# round robin: every BPT once, then again, `per` times; Semua with 33 BPTs: one retest every ~0.28 s, each BPT's
-	# counter +1 every ~10 s; one BPT at 20 a minute: +1 every ~2.8 s
-	urutan = [t for _ in range(per) for t in tujuan]
+	# round robin: Semua takes SEMUA_MENIT turns over the BPTs from where the last run stopped (`nomor` counts every
+	# turn), one retest every ~0.27 s; one BPT at 20 a minute: +1 every ~2.8 s
+	n = SEMUA_MENIT if d.semua else d.per_menit
+	urutan = [tujuan[(nomor - 1 + k) % len(tujuan)] for k in range(n)]
 	langkah = rentang / len(urutan)
 	foto = kamera.contoh_foto()  # station 12 photos (kamera.isi_contoh); none: retests without one
 	baru, tolak, mulai, cek = 0, {}, time.monotonic(), time.monotonic()
@@ -277,7 +279,8 @@ def _check():
 		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 1)
 		simpan(**dasar)
 
-		# Semua BPT contoh: every sample BPT gets SEMUA_PER_BPT a run, no BPT needed; ticking it starts a new run
+		# Semua BPT contoh: SEMUA_MENIT a run, round robin over every sample BPT, the next run going on where this one
+		# stopped, no BPT needed; ticking it starts a new run
 		semua = _semua_bpt()
 		hitung = lambda: {  # noqa: E731
 			pf: frappe.db.count("Retest Tabung", {"plant_floor": pf, "source": "Mesin"}) for pf in semua
@@ -285,13 +288,15 @@ def _check():
 		d = simpan(semua=1, plant_floor=None)
 		assert d.berikut == 1 and d.terkirim == 0, "ticking Semua did not start a new run"
 		awal = hitung()
-		assert _jalan(rentang=0) == SEMUA_PER_BPT * len(semua), "Semua stored the wrong number"
-		akhir = hitung()
-		assert all(akhir[pf] == awal[pf] + SEMUA_PER_BPT for pf in semua), (awal, akhir)
+		assert _jalan(rentang=0) == SEMUA_MENIT, "Semua stored the wrong number"
+		assert _jalan(rentang=0) == SEMUA_MENIT, "Semua's second run stored the wrong number"
+		tambah = [hitung()[pf] - awal[pf] for pf in semua]
+		# two runs: every BPT got its share, none more than one above another
+		assert sum(tambah) == 2 * SEMUA_MENIT and max(tambah) - min(tambah) <= 1 and min(tambah) >= 1, tambah
 		# a BPT that stops being sample data is skipped, the others go on and the switch stays on
 		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 0)
 		awal = hitung()
-		assert _jalan(rentang=0) == SEMUA_PER_BPT * (len(semua) - 1) and str(_nilai("aktif")) == "1"
+		assert _jalan(rentang=0) == SEMUA_MENIT and str(_nilai("aktif")) == "1"
 		assert hitung()[contoh] == awal[contoh], "Semua wrote a non-sample BPT"
 		frappe.db.set_value("Plant Floor", contoh, "bpt_data_contoh", 1)
 		# every BPT at the daily cap: nothing stored, switched off
