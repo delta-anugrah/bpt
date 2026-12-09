@@ -21,6 +21,13 @@ Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's 
 - BPT Live's camera card and the Retest Tabung form draw it as an overlay that can be switched off.
 - A box means "where the camera found the text", not who settled the value (Claude or the team may have changed it).
 
+## Sample SPBE renamed to PT Chunur: v0.0.75, Abel 2026-12-09
+
+PT Tampomas Elpiji (TPM, Kab. Sumedang) is now PT Chunur (CNR, Kab. Cianjur), after the proposal film "SPBE CHUNUR
+COMPANY". Migrate runs patch `spbe_chunur` (renames the seeded Company, Plant Floor and stations, records kept, no
+account touched). Its owner and operator are seeded only on a dev site with `bpt_demo_sandi`; on the demo our team makes
+them by hand. Check SPBE Live, Laporan SPBE and Data Kendaraan on the demo, then remove this entry.
+
 ## User list columns and Plant Floor tabs: v0.0.74, Abel 2026-12-09
 
 PR #165: the User list's Peran BPT, Perusahaan / MOR and Paket columns, and the Plant Floor form without Stasiun and
@@ -48,7 +55,7 @@ locked in code and prompt. PR #153 (v0.0.68): the voice's vendored modules serve
 (Ansible).
 
 - **Waiting on Abel:** `gemini_api_key` on the demo and the cloud (Developer > Kunci API, a paid-tier key), then talk
-  once by hand (the wave button, a right ⌥ tap), also as TPM's operator on its SPBE topic.
+  once by hand (the wave button, a right ⌥ tap), also as CNR's operator on its SPBE topic.
 - **Cloud:** patch `akses_asisten_spbe` turned `asisten` and `suara` on for the SPBE roles; switch them off in Setelan
   Akses if a real SPBE owner should not have it yet (its gate data then goes to Anthropic and Google).
 - **No voice fallback:** without Gemini the voice button shows an error and typed chat still works. Claude has no

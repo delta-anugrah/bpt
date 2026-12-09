@@ -91,7 +91,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   error, goAway's "Mulai lagi", Tutup and Percakapan baru ending it, a typed "bacakan" asked by voice; no key, a denied microphone and plain http each say why in
   the chat. Run `bench build --app bpt` first.
 - `node desk_crawl.mjs [user ...]` (default: Administrator, Pertamina, `mor3` and SMD's and MBD's owners and operators,
-  no SPBE-only user; for an SPBE change pass `operator@tampomas.test pemilik@sumedang.test`): every screen each role can reach in real Desk (needs `bench start`; read-only): every
+  no SPBE-only user; for an SPBE change pass `operator@chunur.test pemilik@sumedang.test`): every screen each role can reach in real Desk (needs `bench start`; read-only): every
   sidebar item, Saved Filters, the filter popover, the report view, the first record (every tab, its PDF), the new
   form where the user may create (never saved), every report and its PDF, Pencarian and Pemberitahuan. Fails on any
   API error, error dialog or alert, JS error, server traceback or new Error Log row; the list is in
@@ -125,19 +125,19 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   5 s without a reload, then reads "Selesai" after `isi_uji(perbarui=1)`; the columns Pengemudi (third, isi_uji's
   "Ujang Ma'ruf" as text), Status (fifth) and Durasi (eighth, in minutes); env `CRAWL_SITE` names another tunggal site
   (default bpt.localhost), `KENDARAAN_NAV_MS` raises the 30 s navigation timeout on a loaded machine; mor3 lists MOR 3 only and `spbe.data` for
-  SPBE-UJI1 is empty; TPM's operator (`operator@tampomas.test`, needs TPM seeded) has the icon and lists only the gate
-  row linked to its SPBE site (it fills SPBE-UJI-TPM and links it to PT Tampomas Elpiji when no gate row is; committed,
+  SPBE-UJI1 is empty; CNR's operator (`operator@chunur.test`, needs CNR seeded) has the icon and lists only the gate
+  row linked to its SPBE site (it fills SPBE-UJI-CNR and links it to PT Chunur when no gate row is; committed,
   rows stay), and `spbe.data` for SPBE-UJI3 is empty; the MBD owner (BPT only) has no icon and lands back on the Desk home; on
   cloud.localhost (migrated) as Administrator the Bengkel
   page's "Tambah PC SPBE" (tab SPBE) and a bengkel card's "Tambah PC" switched to jenis SPBE show the SPBE field (closed with Batal, nothing made), and "+ Daftar SPBE" shows its "SPBE (lokasi)" pick (closed, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
-- `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, TPM
+- `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, CNR
   seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
-  `?plant_floor=` opens the twin with TPM's name, its pins G1, G2, 1-7, T with no name until a hover (station 3 shows Pengisian); 30 simulated
+  `?plant_floor=` opens the twin with CNR's name, its pins G1, G2, 1-7, T with no name until a hover (station 3 shows Pengisian); 30 simulated
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
   at least 5 trucks through the gate with in and out within 2; the 7 KPI cards (the last the tank in kg), the Gate panel and the scale panel show figures; three fast Kembali presses on the twin leave SPBE Live; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE
-  (SPBE, Laporan SPBE, Data Kendaraan), the MBD owner's has no headings (stills `out/beranda_*.jpg`); TPM's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
-  no SPBE icon and lands back on the Desk home; `/desk/laporan-spbe` as Pertamina and TPM's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, TPM's only for
+  (SPBE, Laporan SPBE, Data Kendaraan), the MBD owner's has no headings (stills `out/beranda_*.jpg`); CNR's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
+  no SPBE icon and lands back on the Desk home; `/desk/laporan-spbe` as Pertamina and CNR's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, CNR's only for
   the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE icon or page and a 403
   on `bpt.spbe_laporan.data`. Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`, `out/laporan_spbe_*.jpg`; last line
   `spbe_live_desk: lulus`.

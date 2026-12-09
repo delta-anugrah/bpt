@@ -1,12 +1,12 @@
 // SPBE Live in real Desk on bpt.localhost:8001 (Abel 2026-11-30; env CRAWL_SITE names another tunggal site). Needs
-// `bench start` and seed_demo's demo users (TPM, the sample SPBE). Each user signs in like `bench browse` (a session
+// `bench start` and seed_demo's demo users (CNR, the sample SPBE). Each user signs in like `bench browse` (a session
 // deleted at the end), as kendaraan_desk.mjs does.
 //   Pertamina: the SPBE desktop icon, its sidebar holding SPBE Live alone; /desk/spbe-live opens on the map ("Pengawasan
 //     SPBE"), ?plant_floor= opens the twin with the SPBE's name; 30 simulated minutes (`_langkah`) keep cylinders flowing to the trucks (no deadlock: the loaded count grows every 5 minutes) and the
 //     KPI cards and the scale panel show figures.
-//   Operator TPM (SPBE User): the SPBE icon with SPBE Live first; the map, then its own SPBE only (no picker with one SPBE).
-//   Laporan SPBE (/desk/laporan-spbe, sample figures): DATA CONTOH, rows per day (the operator: TPM's only), sums that
-//     add up, a chart; as Pertamina and Operator TPM.
+//   Operator CNR (SPBE User): the SPBE icon with SPBE Live first; the map, then its own SPBE only (no picker with one SPBE).
+//   Laporan SPBE (/desk/laporan-spbe, sample figures): DATA CONTOH, rows per day (the operator: CNR's only), sums that
+//     add up, a chart; as Pertamina and Operator CNR.
 //   Pemilik MBD (a BPT-only owner): no SPBE icon, /desk/spbe-live goes back to the Desk home, no Laporan SPBE and its data is a 403.
 // Fails on any dialog, JS error or HTTP 4xx/5xx (but the owner's). Stills to out/spbe_live_*.jpg. Last line
 // `spbe_live_desk: lulus`.
@@ -54,10 +54,10 @@ const ikon = page => page.evaluate(() => (frappe.boot.desktop_icons || []).some(
 const sidebar = page => page.evaluate(() => (frappe.boot.workspace_sidebar_item?.spbe?.items || []).filter(i => i.type === 'Link').map(i => i.link_to));
 // the map: a .spbe-live-host whose shadow root holds peta.js's header
 const peta = page => page.waitForFunction(() => [...document.querySelectorAll('.spbe-live-host')].some(h => /Pengawasan SPBE/.test(h.shadowRoot?.querySelector('.net')?.textContent || '')), null, {timeout: 30000});
-const keTwin = async page => { await page.goto(`http://${SITE}:8001/desk/spbe-live?plant_floor=${encodeURIComponent('PT Tampomas Elpiji')}`); await page.waitForFunction(() => window.frappe?.boot); await page.evaluate(JAGA); };
+const keTwin = async page => { await page.goto(`http://${SITE}:8001/desk/spbe-live?plant_floor=${encodeURIComponent('PT Chunur')}`); await page.waitForFunction(() => window.frappe?.boot); await page.evaluate(JAGA); };
 const twin = page => page.waitForFunction(() => document.querySelector('.spbe-live-host')?.shadowRoot?.querySelector('.kpi b'), null, {timeout: 30000});
-// Laporan SPBE (sample scale recap): DATA CONTOH shown, a row per day for TPM, sums that add up, a chart
-async function laporan(user, siapa, hanyaTpm) {
+// Laporan SPBE (sample scale recap): DATA CONTOH shown, a row per day for CNR, sums that add up, a chart
+async function laporan(user, siapa, hanyaCnr) {
   const page = await open(user, '/desk/laporan-spbe');
   // its own desktop icon and sidebar (Abel 2026-11-30, like Laporan for the BPTs): SPBE Live hides every sidebar
   const ik = await page.evaluate(() => ({ikon: (frappe.boot.desktop_icons || []).some(i => i.label === 'Laporan SPBE' && !i.hidden),
@@ -66,7 +66,7 @@ async function laporan(user, siapa, hanyaTpm) {
   await page.waitForFunction(() => document.querySelectorAll('.laporan-spbe tbody tr').length, null, {timeout: 30000});
   const t = await page.evaluate(() => ({teks: document.querySelector('.laporan-spbe').innerText, sel: [...document.querySelectorAll('.laporan-spbe tbody tr')].map(r => [...r.cells].map(c => c.innerText)), svg: !!document.querySelector('.ls-grafik svg')}));
   check(/DATA CONTOH/.test(t.teks), `${siapa}: Laporan SPBE without DATA CONTOH`);
-  check(t.sel.length >= 7 && t.sel[hanyaTpm ? 'every' : 'some'](c => c[1] === 'PT Tampomas Elpiji'), `${siapa}: Laporan SPBE rows: ${t.sel.length} ${JSON.stringify(t.sel[0])}`);
+  check(t.sel.length >= 7 && t.sel[hanyaCnr ? 'every' : 'some'](c => c[1] === 'PT Chunur'), `${siapa}: Laporan SPBE rows: ${t.sel.length} ${JSON.stringify(t.sel[0])}`);
   const n = s => +s.replace(/\./g, '');
   check(t.sel.every(c => n(c[2]) === n(c[3]) + n(c[4]) && n(c[7]) === n(c[4]) - n(c[6])), `${siapa}: Laporan SPBE sums: ${JSON.stringify(t.sel[0])}`);
   check(t.svg, `${siapa}: Laporan SPBE has no chart`);
@@ -111,7 +111,7 @@ try {
   await keTwin(page);
   await twin(page);
   const nama = (await akar(page, '.nm'))[0];
-  check(nama === 'PT Tampomas Elpiji' || (await akar(page, 'select option')).includes('PT Tampomas Elpiji'), 'Pertamina: TPM not on SPBE Live: ' + nama);
+  check(nama === 'PT Chunur' || (await akar(page, 'select option')).includes('PT Chunur'), 'Pertamina: CNR not on SPBE Live: ' + nama);
   // station pins as on the BPT twins (Abel 2026-12-01): numbers 1-7, the name only on hover; the gate's G1 (one gate for
   // in and out since 2026-12-08), its post G2 and the storage tank's T beside them (Abel 2026-12-07)
   const pinNo = await akar(page, '.lbl .n');
@@ -157,17 +157,17 @@ try {
   await laporan('pertamina@contoh.test', 'Pertamina', false);
 
   // the sample SPBE's operator
-  page = await open('operator@tampomas.test', '/desk/spbe-live');
-  check(await ikon(page), 'Operator TPM has no SPBE icon');
-  check((await sidebar(page))[0] === 'spbe-live', 'Operator TPM: SPBE Live is not first in SPBE: ' + JSON.stringify(await sidebar(page)));
+  page = await open('operator@chunur.test', '/desk/spbe-live');
+  check(await ikon(page), 'Operator CNR has no SPBE icon');
+  check((await sidebar(page))[0] === 'spbe-live', 'Operator CNR: SPBE Live is not first in SPBE: ' + JSON.stringify(await sidebar(page)));
   await peta(page);
   await keTwin(page);
   await twin(page);
-  check((await akar(page, '.nm'))[0] === 'PT Tampomas Elpiji', 'Operator TPM: not its SPBE');
-  check(!(await akar(page, 'select')).length, 'Operator TPM sees an SPBE picker');
+  check((await akar(page, '.nm'))[0] === 'PT Chunur', 'Operator CNR: not its SPBE');
+  check(!(await akar(page, 'select')).length, 'Operator CNR sees an SPBE picker');
   await page.screenshot({path: OUT + 'spbe_live_operator.jpg', type: 'jpeg', quality: 85});
-  await tutup(page, 'Operator TPM');
-  await laporan('operator@tampomas.test', 'Operator TPM', true);
+  await tutup(page, 'Operator CNR');
+  await laporan('operator@chunur.test', 'Operator CNR', true);
 
   // a BPT-only owner: no icon, the page sends it back to the Desk home (Abel 2026-12-01: no "not found" page)
   page = await open('pemilik@mebidangro.test', '/desk', {izin4xx: true});

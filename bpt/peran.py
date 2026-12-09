@@ -1493,7 +1493,7 @@ def _cek_spbe_gerbang(pemilik: str, operator: str, minta=None):
 	)
 	frappe.clear_messages()
 	assert frappe.has_permission("Kunjungan SPBE", doc=SPBE_UJI[1][2], user=setup.MOR_USER), "mor3 can't open its visit"
-	# pemilik.smd also owns TPM (Pemilik SPBE): a list of the gate rows linked to its sites, none of the test rows
+	# pemilik.smd also owns CNR (Pemilik SPBE): a list of the gate rows linked to its sites, none of the test rows
 	assert lingkup_spbe(setup.PERTAMINA_USER) is None and lingkup_spbe(setup.MOR_USER) == "MOR 3", "lingkup_spbe"
 	assert lingkup_spbe(operator) == "" and not set(lingkup_spbe(pemilik) or []) & set(kode_uji), "lingkup_spbe"
 	mor = frappe.db.get_value("User", setup.MOR_USER, "bpt_mor")
@@ -1879,7 +1879,7 @@ def _check():
 				jalan_pintas(user, s["pf"], sorted(other)[0])
 				hasil[user] = len(lihat("Retest Tabung", "name"))
 				# the lists' scope condition (kondisi_situs, load test 2026-11-19): its own BPT, nothing lost to it
-				# an owner of two PTs (SMD's also owns the SPBE TPM) lists both sites: the condition is its whole scope
+				# an owner of two PTs (SMD's also owns the SPBE CNR) lists both sites: the condition is its whole scope
 				lingkup = sorted(frappe.get_all("User Permission", filters={"user": user, "allow": "Plant Floor"},
 					pluck="for_value", distinct=True))
 				assert s["pf"] in lingkup, user
