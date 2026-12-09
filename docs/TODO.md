@@ -28,7 +28,7 @@ v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `is
 again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
 new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
 
-- **NRP format question** (open, for Samuel/Vicki): the stamp reads `NPB 1-113-002-211031-6`; nexio and the PC AI's
+- **NRP format question:** `docs/questions.md` K5. The stamp reads `NPB 1-113-002-211031-6`; nexio and the PC AI's
   register keep the middle 12 digits. If Pertamina's NRP is the whole label, nexio and bpt's No. Seri change after the demo.
 - **Production date:** PROD reads on about 1 in 10 PC AI panoramas: the camera often cuts the handguard's top row,
   which the PC AI team should frame in.
