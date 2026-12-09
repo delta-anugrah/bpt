@@ -22,7 +22,11 @@ Named "Asisten PERTA PAS" for everyone (Asisten BPT until 2026-12-09). It answer
 declines anything else in one sentence (Jesse 2026-10-22; per topic, Abel 2026-12-09; the voice session gets the same prompt).
 It understands requests by meaning, not by exact name (`SYSTEM_KERJA`, Abel 2026-12-09: "buka laporan hidrostatik" was
 answered "tidak tersedia"): loose names go to the closest station, field, report or screen, a report that doesn't exist
-is built with `buat_laporan`, and it acts on every readable site and the last 7 days with data instead of asking first.
+is built with `buat_laporan`, and it acts on every readable site and the last 7 days with data instead of asking first. The voice
+needs it said twice: `buat_laporan`'s own description sends a "buka laporan ..." that matches no existing report to it,
+and `suara.SUARA_TAMBAHAN` ends with LANGSUNG BERTINDAK (Gemini offered "jika Anda mau" while Claude acted). `SYSTEM_BPT`
+also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor Proses), so a step-level request
+(uji tekan, kebocoran, ...) is built instead of opening another report in its place (Gemini opened Status Stasiun).
 - **Topics (Abel 2026-12-09).** `TOPIK` holds two, `bpt` and `spbe`, each with its doctypes and its tools (`ringkasan_bpt`,
   `kendali_twin`; `ringkasan_spbe`); `UMUM_TOOLS` are everyone's. `topik(user)` (cached per request): Administrator and a
   System Manager both; else a topic is on when the user holds a role of that side (`PERAN_TOPIK`: `peran.PERAN_BPT`; the SPBE
@@ -97,7 +101,11 @@ PDF or PPT/PowerPoint, several at once): said alone (only filler words around it
 own buttons in the chat, with no `tanya` call and nothing in the history; no report in the chat (or after Percakapan baru)
 answers "Belum ada laporan di chat ini. …". Inside a question ("buat laporan … terus download excel") the file follows once
 the report is shown. Spoken, Gemini calls `unduh_laporan(format)`, a tool the panel answers itself (the same buttons; never
-relayed to the server). `asistentest.mjs` replays all of it with a fake SDK and microphone.
+relayed to the server). A report ends with an offer (Abel 2026-12-09): typed, the panel adds "Mau laporan ini diunduh sebagai
+PDF atau Excel?" under it (`tawar`, until the next message or Percakapan baru), and a reply of only a format, a yes
+(`UNDUH_IYA`) and filler downloads it with no download word; a bare yes takes PDF and Excel. Spoken, `SUARA_TAMBAHAN` has
+Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool before calling it ("Membuat laporan…").
+`asistentest.mjs` replays all of it with a fake SDK and microphone.
 - `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST) and `_check`. `tanya` and `unduh` call `_penanya`:
   `PERAN` or an SPBE role, and at least one topic (`topik`), so Pertamina, Pertamina MOR, Paket Max beside a BPT role, and
   since 2026-12-09 an SPBE's owner or operator on its SPBE topic; the panel mounts on boot `bpt_asisten_topik`.
@@ -147,7 +155,7 @@ relayed to the server). `asistentest.mjs` replays all of it with a fake SDK and 
   taken for English): native-audio models pick the reply language themselves and ignore `languageCode`, so the
   instruction opens with `AWAL` (Indonesian always, loanwords like "download" included; another language only after a whole
   sentence in it, back to Indonesian when the asker is), and the transcription hints are `id-ID`, `jv-ID`, `su-ID`, `en-US`
-  (Indonesian first; English so an English sentence is still written down), then the persona `asisten.sistem()` (the asker's topics) + `SUARA_TAMBAHAN` (speak briefly, no tables, say what shows on screen) +
+  (Indonesian first; English so an English sentence is still written down), then the persona `asisten.sistem()` (the asker's topics) + `SUARA_TAMBAHAN` (speak briefly, no tables, say what shows on screen, never announce a tool before calling it, offer PDF or Excel after a report) +
   `asisten._konteks` of the asker (the context message `tanya` sends Claude), and every `asisten.alat_model()` entry (the asker's topics' tools) as
   `parametersJsonSchema` (JSON Schema as Claude gets it) with `behavior` BLOCKING (the model waits for the record before it
   speaks), plus `unduh_laporan`. Google ignores the setup a browser sends with a locked token, so the browser can change
