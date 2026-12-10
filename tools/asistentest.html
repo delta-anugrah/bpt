@@ -94,9 +94,9 @@ window.fetch = (url, opt) => {
     (LOG.pilih ||= []).push(u.split('.').pop());
     const contoh = (s) => `/assets/bpt/audio/suara/${s}.mp3`;
     return Promise.resolve(json({dipilih: localStorage.getItem('uji_suara') || 'Charon', pilihan: [
-      {id: 'Charon', label: 'Informatif · pria, tenang dan jelas', contoh: contoh('Charon')},
-      {id: 'id-id-podcaster-1', label: 'Penyiar · pria, jelas dan percaya diri', contoh: contoh('id-id-podcaster-1')},
-      {id: 'id-id-tutor-1', label: 'Lembut · wanita, hangat', contoh: contoh('id-id-tutor-1')}]}));
+      {id: 'Charon', label: 'Raka · Tenang, enak untuk didengar', contoh: contoh('Charon')},
+      {id: 'id-id-podcaster-1', label: 'Rizky · Jelas, seperti penyiar radio', contoh: contoh('id-id-podcaster-1')},
+      {id: 'id-id-tutor-1', label: 'Dewi · Lembut, hangat dan ramah', contoh: contoh('id-id-tutor-1')}]}));
   }
   // bpt.halo: the server's Suara Halo rows, kept in this page's localStorage so a reload finds them as the server would
   if (u.includes('bpt.halo.')) {

@@ -31,18 +31,18 @@ API = "https://generativelanguage.googleapis.com/v1beta"
 MODEL = "gemini-4-live"  # released 2026-12-02; "gemini-3.8-live" is the stable fallback (site config bpt_gemini_model)
 # male: Samuel via Abel 2026-11-08 wanted a male voice for the Asisten; the farm's Kore is female
 SUARA = "Charon"
-# The voices a user may pick for itself, the seven Abel kept after listening (2026-12-10): Gemini's own and Google's
+# The voices a user may pick for itself (men first, then women; names and words Abel chose 2026-12-10), the seven Abel kept after listening (2026-12-10): Gemini's own and Google's
 # Indonesian voices (`GET v1beta/voices?language_code=id-ID`; Live takes both as a prebuilt voiceName and refuses an
 # unknown name). A sample of each is public/audio/suara/<id>.mp3, one neutral sentence (no BPT or SPBE word), played in
 # the browser: a preview costs no Gemini call.
 PILIHAN = {
-	"Charon": "Informatif · pria, tenang dan jelas",
-	"id-id-podcaster-1": "Penyiar · pria, jelas dan percaya diri",
-	"Puck": "Ceria · pria, bersemangat",
-	"id-id-tutor-1": "Lembut · wanita, hangat",
-	"id-id-storyteller-1": "Ringan · wanita, santai gaya Jakarta",
-	"Kore": "Mantap · wanita, tegas",
-	"Aoede": "Segar · wanita, ringan dan santai",
+	"Charon": "Raka · Tenang, enak untuk didengar",
+	"id-id-podcaster-1": "Rizky · Jelas, seperti penyiar radio",
+	"Puck": "Bayu · Ceria, semangat terus",
+	"id-id-tutor-1": "Dewi · Lembut, hangat dan ramah",
+	"id-id-storyteller-1": "Tasya · Santai, gaul",
+	"Kore": "Maya · Tegas, to the point",
+	"Aoede": "Tika · Renyah, enak untuk didengar",
 }
 DIPILIH = "bpt_suara_asisten"  # the user's choice, a Frappe user default (tabDefaultValue, parent = the user)
 # Native-audio Live models pick the reply language themselves and ignore an explicit code (Google's "Change voice and

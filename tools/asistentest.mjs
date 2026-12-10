@@ -410,27 +410,27 @@ async function suaraUji() {
   await page.locator('#fab').click();
   await S(page, `r.getElementById('halo').click()`);
   await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.querySelector('.hm-pindah'), null, {timeout: 5000}).catch(() => {});
-  check((await t('.hm-pindah') || '').includes('Informatif'), 'the modal shows the Asisten voice row: ' + await t('.hm-pindah'));
+  check((await t('.hm-pindah') || '').includes('Raka'), 'the modal shows the Asisten voice row: ' + await t('.hm-pindah'));
   await S(page, `r.querySelector('.hm-pindah').click()`);
   check(await t('#hmJudul') === 'Suara asisten' && (await S(page, `return r.querySelectorAll('.hm-pilih').length`)) === 3, 'the row opens the voice list');
-  check((await S(page, `return r.querySelector('.hm-pilih[aria-checked=true]')?.innerText`) || '').includes('Informatif'), 'the site voice is ticked first');
+  check((await S(page, `return r.querySelector('.hm-pilih[aria-checked=true]')?.innerText`) || '').includes('Raka'), 'the site voice is ticked first');
   await page.waitForTimeout(400);  // the modal's fade-in
   await page.screenshot({path: OUT + 'asisten_suara_pilih.jpg', type: 'jpeg', quality: 85});
   // ▶ plays the sample and turns into a stop button; a second press stops it
-  await S(page, `r.querySelector('[aria-label="Dengar contoh Penyiar"]').click()`);
+  await S(page, `r.querySelector('[aria-label="Dengar contoh Rizky"]').click()`);
   await page.waitForTimeout(400);
-  const main = await S(page, `const b = r.querySelector('[aria-label="Hentikan contoh Penyiar"]'); return !!b`);
+  const main = await S(page, `const b = r.querySelector('[aria-label="Hentikan contoh Rizky"]'); return !!b`);
   check(main, 'the sample plays (the stop button shows)');
-  await S(page, `r.querySelector('[aria-label="Hentikan contoh Penyiar"]').click()`);
-  check(await S(page, `return !!r.querySelector('[aria-label="Dengar contoh Penyiar"]')`), 'pressed again, it stops');
+  await S(page, `r.querySelector('[aria-label="Hentikan contoh Rizky"]').click()`);
+  check(await S(page, `return !!r.querySelector('[aria-label="Dengar contoh Rizky"]')`), 'pressed again, it stops');
   // a click picks it on the server
-  await S(page, `[...r.querySelectorAll('.hm-pilih')].find(b => b.innerText.includes('Penyiar')).click()`);
+  await S(page, `[...r.querySelectorAll('.hm-pilih')].find(b => b.innerText.includes('Rizky')).click()`);
   await page.waitForTimeout(200);
-  check((await S(page, `return r.querySelector('.hm-pilih[aria-checked=true]')?.innerText`) || '').includes('Penyiar')
+  check((await S(page, `return r.querySelector('.hm-pilih[aria-checked=true]')?.innerText`) || '').includes('Rizky')
     && (await page.evaluate(() => localStorage.getItem('uji_suara'))) === 'id-id-podcaster-1'
     && (await t('.hm-pesan') || '').includes('percakapan berikutnya'), 'a click picks the voice: ' + await t('.hm-pesan'));
   await S(page, `[...r.querySelectorAll('#hm button')].find(b => b.textContent.trim() === 'Kembali').click()`);
-  check((await t('.hm-pindah') || '').includes('Penyiar'), 'back on the list, the row names the new voice');
+  check((await t('.hm-pindah') || '').includes('Rizky'), 'back on the list, the row names the new voice');
   // Esc closes the modal from the voice list too
   await S(page, `r.querySelector('.hm-pindah').click()`);
   await page.keyboard.press('Escape');
