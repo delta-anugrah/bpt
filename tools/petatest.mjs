@@ -147,7 +147,7 @@ try {
   await page.evaluate(n => bpt.live.twin.perintah({aksi: 'stasiun', stasiun: 3, bpt: n}), SMD);
   await onTwin(page, SMD); await page.waitForTimeout(1200);
   s = await state(page);
-  check(s.site.includes(SMD) && /Hidrostatik/.test(s.panel), 'cmd.bpt switches BPT and forwards the command: ' + JSON.stringify(s));
+  check(s.site.includes(SMD) && /Functional Test/.test(s.panel), 'cmd.bpt switches BPT and forwards the command: ' + JSON.stringify(s));
   await petaPill(page); await onMap(page);
   await page.evaluate(() => bpt.live.twin.perintah({aksi: 'stasiun', stasiun: 5}));
   await onTwin(page, SMD);
