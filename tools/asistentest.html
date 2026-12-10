@@ -3,7 +3,7 @@
 <body data-route="List/Retest Tabung"><div class="panel" id="probe">desk panel</div>
 <script>
 // Stubs for what the bundle uses from Desk: $(document).on, frappe.user/xcall/realtime; plus bpt.suara's two doors.
-// The Gemini SDK and the orb are fake modules served by asistentest.mjs (window.LIVE).
+// The Gemini SDK is a fake module served by asistentest.mjs (window.LIVE); the orb is the real bundled asisten/orb.js.
 const P = new URLSearchParams(location.search);
 window.LOG = {calls: [], copied: [], keysAtWindow: [], route: 'List/Retest Tabung', routes: [], twin: [], ro: [], answersAtRoute: []};
 const ready = [];

@@ -62,7 +62,7 @@ also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor 
 The panel (the cow ERP's interface on BPT's shadow root and `:host` tokens): one round button at the end of the text box,
 a wave (talk) while the box is empty, an arrow (send) once something is typed, a cross (end) while talking. Talking fades
 the thread out; an orb (`public/js/asisten/orb.js`, Abel 2026-12-10: a canvas in PERTA PAS blue #0455B5 with a faint red light,
-bundled, replacing orb-ui's React "cloud" theme; idle shrinks to nothing, listening breathes and ripples with the user's
+bundled; idle shrinks to nothing, listening breathes and ripples with the user's
 voice, thinking turns its light faster, speaking swells with the assistant's; `data-state` mirrors it) takes its place with a state line ("Mendengarkan…", "Mencari di Retest Tabung…") and the words captioned under it
 as they are spoken; the same words go into the thread (question, a chip per tool, answer), so the conversation is there when
 it ends. A tap of the right Option key (right Alt elsewhere; "ketuk ⌥ kanan") opens the panel already talking; a second tap

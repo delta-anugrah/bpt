@@ -1,5 +1,5 @@
 // Test the bundled Asisten PERTA PAS panel outside Frappe: role gate, CSS isolation, key isolation, chat history,
-// progress, errors, the Gemini Live voice session (SDK, orb and microphone faked), BPT Live placement, phone width.
+// progress, errors, the Gemini Live voice session (SDK and microphone faked), BPT Live placement, phone width.
 // No server or API call.
 // Tests the last `bench build --app bpt` (bpt/public/dist); screenshots land in out/.
 import {chromium} from 'playwright-core';
