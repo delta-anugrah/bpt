@@ -1066,6 +1066,10 @@ def seed_demo(days: int = 7, per_day: int = 1450) -> str:
 	applied here (same functions as validate). Refused on a copy: its data comes from the cloud."""
 	if salinan_atau_asing():  # an unknown mode counts as a copy (seed_demo runs without migrate's mode check)
 		frappe.throw("seed_demo tidak jalan di mode salinan: datanya dari cloud.", frappe.ValidationError)
+	# a demo switch writing retests or visits meanwhile clashed with the bulk insert (error 1020 on the demo, 2026-12-10)
+	nyala = [dt for dt in ("Retest Demo", "SPBE Demo") if frappe.db.get_single_value(dt, "aktif")]
+	if nyala:
+		frappe.throw(f"Matikan dulu {' dan '.join(nyala)}, lalu jalankan seed_demo lagi.", frappe.ValidationError)
 	ensure_setup()
 	out = []
 	for s in SITUS:  # commit per site: 35 sites in one transaction pass Frappe's 200,000-writes guard (rolled back)

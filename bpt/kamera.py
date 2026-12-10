@@ -347,11 +347,15 @@ def isi_contoh(plant_floor: str | None = None) -> list:
 	return hasil
 
 
+BATCH_GANTI = 500  # retests moved per commit in `_buang_contoh_lama`
+
+
 def _buang_contoh_lama() -> dict:
 	"""Abel 2026-12-09: the older sample photos (the 2026-11-16 video panoramas, `contoh-1..5`; since v0.0.86 also the misread
 	p03, p06 and p09, Abel 2026-12-10) are gone from the demo.
 	Every retest showing one, the old sample row and each Retest Demo retest that borrowed it, borrows a current sample
-	instead (`pinjam_foto`, round robin), then the old JPEGs leave the disk after the commit (a rollback keeps them)."""
+	instead (`pinjam_foto`, round robin, committed every `BATCH_GANTI`), then the old JPEGs leave the disk after the
+	last commit (a rollback keeps them)."""
 	kini = [f"{PENGIRIM}:kamera-contoh-{b[:-4]}" for b, *_ in CONTOH]
 	# the current twelve by id, not `contoh_foto`'s newest: an old sample stored later would count as a current one
 	baru = frappe.get_all(
@@ -374,10 +378,16 @@ def _buang_contoh_lama() -> dict:
 	) - url_baru
 	if not url or not baru:
 		return {"foto_lama": 0, "retest_diganti": 0}
-	nama = frappe.get_all("Retest Tabung", filters={"foto_kamera": ["in", list(url)]}, pluck="name", order_by="name")
+	# newest first: the old sample rows, which this run finds `url` by, move last, so a run cut midway leaves them for
+	# the rerun to find the rest by
+	nama = frappe.get_all("Retest Tabung", filters={"foto_kamera": ["in", list(url)]}, pluck="name", order_by="name desc")
 	for i, n in enumerate(nama):
 		frappe.db.delete("File", {"attached_to_doctype": "Retest Tabung", "attached_to_name": n, "file_url": ["in", list(url)]})
 		pinjam_foto(n, baru[i % len(baru)])
+		if (i + 1) % BATCH_GANTI == 0:
+			# a save rewrites the trail's child rows too: the demo's thousands of retests passed Frappe's 200,000-writes
+			# guard in one transaction (TooManyWritesError, 2026-12-10). Bench only; a rerun continues where it stopped
+			frappe.db.commit()
 	sisa = set(frappe.get_all("File", filters={"file_url": ["in", list(url)]}, pluck="file_url"))
 
 	def hapus():
