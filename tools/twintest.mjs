@@ -41,7 +41,7 @@ try {
       // records go to the twin station of their role (kunci), not of their number (Jesse 2026-10-29)
       const p = await page.evaluate(`(${pinsBy})()`);
       check(p[9] === 'X Sandblast Uji', 'kunci blast (no 9) labels the sandblaster, twin station 9: ' + p[9]);
-      check(p[8] === 'Uji Hidrostatik' && p[3] === 'Evakuasi Gas', 'kunci hydro (no 3) labels the uji tekan, twin 8; twin 3 keeps its name: ' + [p[3], p[8]]);
+      check(p[8] === 'Functional Test' && p[3] === 'Evakuasi Gas', 'kunci hydro (no 3) labels the uji tekan, twin 8; twin 3 keeps its name: ' + [p[3], p[8]]);
       check(p[16] === 'Seal Tape Katup · Gangguan' && p[10] === 'Pemeriksaan Ketebalan Plat Body Tabung',
         'kunci seal (no 10, Sumedang\'s Seal Tape Katup) labels the seal tape station, twin 16, with its status; twin 10 keeps its name: ' + [p[10], p[16]]);
       check(p[13] === 'Penambahan Plat Balancer' && !Object.values(p).some(t => /Tebal Cat/.test(t)) && Object.values(p).filter(t => /Gangguan/.test(t)).length === 1,
@@ -56,7 +56,7 @@ try {
       await page.waitForTimeout(1400);
       const p8 = await panel();
       check(r.perintah.join() === 'false,true,true' && /Stasiun 16 .*Seal Tape Katup/i.test(p16) && /Diproses hari ini 99\b/.test(p16)
-        && /Stasiun 8 .*Uji Hidrostatik/i.test(p8) && /Diproses hari ini 777\b/.test(p8),
+        && /Stasiun 8 .*Functional Test/i.test(p8) && /Diproses hari ini 777\b/.test(p8),
         'perintah stasiun 10 → twin 16 with per_station[10], 3 → twin 8 with per_station[3]; 13 refused: ' + r.perintah + ' ' + p16.slice(0, 160) + ' | ' + p8.slice(0, 160));
     }
     if (mode === 'data') {

@@ -188,7 +188,7 @@
   {
    "fieldname": "sec_uji",
    "fieldtype": "Section Break",
-   "label": "Functional Test / Uji Tekan Tabung",
+   "label": "Functional Test",
    "description": "18,6 kg/cm² selama 30 detik; afkir bila pengembangan tetap di atas 10 % (§7.9)"
   },
   {
@@ -411,7 +411,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-10 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Retest Tabung",

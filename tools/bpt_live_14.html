@@ -161,7 +161,7 @@ const ST = [
   {gone: true},                                                    // no station 0; kept so index = station number
   {key: 'evak', n: 'Pengosongan Gas', auto: true, src: 'Rak purging · sensor tekanan', dwell: .9, xy: [-.4, -1.7], path: 'A'},
   {key: 'leak', n: 'Uji Kebocoran', auto: true, src: 'Rangka uji bocor 2 jalur · sensor (= stasiun 16)', dwell: .8, xy: [-.4, .9], path: 'A'},
-  {key: 'hydro', n: 'Uji Hidrostatik', auto: true, src: 'Kit audit S1 · CAM 1', dwell: 1.4, cam: 'CAM 1', xy: [-.4, 3.5], path: 'A'},
+  {key: 'hydro', n: 'Functional Test', auto: true, src: 'Kit audit S1 · CAM 1', dwell: 1.4, cam: 'CAM 1', xy: [-.4, 3.5], path: 'A'},
   {key: 'press', n: 'Cek Fisik', auto: true, src: 'Press straightener · kamera', dwell: .7, xy: [-.4, 5.2], path: 'A'},
   {key: 'pas', n: 'Cek Berat', auto: true, src: 'PERTA PAS · CAM 2 · timbangan', dwell: .8, cam: 'CAM 2', xy: [-.4, 6.4], path: 'A'},
   {key: 'las', n: 'Plat + Las', auto: false, src: 'Gudang las · 2 operator las + 1 operator troli', dwell: 1, xy: [-14.6, 8.6]},
@@ -989,7 +989,7 @@ function buildPins() {
     st.pin.st = true;
   });
   const label = (icon, bg, text, p, msg, cls = '') => pin(`<span class="n" style="background:${bg}">${icon}</span><span class="t">${text}</span>`, cls, at(p), () => toast(msg));
-  label('✕', '#ffd0d0', 'Afkir', CAGE.clone().setY(1.9), 'Satu kandang afkir: jalur dari uji hidrostatik (pengembangan > 10%) dan jalur dari PAS (butuh > 4 plat) berakhir di sini');
+  label('✕', '#ffd0d0', 'Afkir', CAGE.clone().setY(1.9), 'Satu kandang afkir: jalur dari functional test (pengembangan > 10%) dan jalur dari PAS (butuh > 4 plat) berakhir di sini');
   label('⇶', '#dbe7fb', 'Sortir PAS · T1–T4 · OK', B(-1.6, 8.6, 1.3), 'PAS memilah per jumlah plat: T1–T4 dibawa troli ke gudang las; OK dibawa troli langsung ke stamping; AFKIR ke kandang');
   label('▦', '#f6c3b3', 'Gudang · Las', B(-14.7, 11.5, 1.6), 'Gudang (ruang las): tabung T1–T4 datang dengan troli, ditambah plat + dilas, lalu dibawa troli kembali ke lini');
   label('⤓', COL.manual, 'Turun gantungan', UNHOOK.clone().setY(1.9), `Operator menurunkan tabung dari konveyor gantung (cat) ke konveyor lantai menuju stasiun ${K.pasang} (pasang katup)`);

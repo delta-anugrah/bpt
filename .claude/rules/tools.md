@@ -64,7 +64,7 @@ those with the port free.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
   into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (every MOR 3 BPT of `setup.SITUS`, read with the bench's python), its search into PT KUWERA PANDU KARYA (a map copy until 2026-12-09, a sample BPT since; 19 stations,
   no record links) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4) and Ujung Berung's
-own 14-station twin (BPT Petras Ujung Berung, pinned by its records' names: 7 Hydrostatic Test, 11 Stamping, 12
+own 14-station twin (BPT Petras Ujung Berung, pinned by its records' names: 7 Functional Test, 11 Stamping, 12
 Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA TRADING UJUNG BERUNG); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
   (7 Stamping, 11 Sandblast, 12 Tebal Plat, 15 Pasang Katup; twin14's built-in names equal SMD's records', so this passes
   before a reseed too); then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to

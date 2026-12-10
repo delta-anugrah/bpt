@@ -161,7 +161,7 @@ const ST = [
   {key: 'leak', n: 'Leak Test Awal', auto: true, ops: 1, xy: [2.9, 3.4], ring: 0, src: 'Bak leak test · sensor tekanan'},
   {key: 'valve', n: 'Open Valve', auto: true, ops: 1, xy: [7.75, 4.6], ring: .7, src: 'Mesin open valve · konveyor rol'},
   {key: 'vtest', n: 'Test Valve', auto: false, ops: 1, xy: [11.4, 6.7], ring: .8, src: 'Bangku test valve'},
-  {key: 'hydro', n: 'Hydrostatic Test', auto: false, ops: 2, cam: 'CAM 1', xy: [14.0, 2.4], ring: 0, src: 'Panel hidrostatik dinding timur · CAM 1'},
+  {key: 'hydro', n: 'Functional Test', auto: false, ops: 2, cam: 'CAM 1', xy: [14.0, 2.4], ring: 0, src: 'Panel functional test dinding timur · CAM 1'},
   {key: 'blast', n: 'Sandblasting', auto: false, ops: 2, xy: [8.0, -1.0], ring: 0, src: 'Mesin sandblasting · konveyor masuk'},
   {key: 'pas', n: 'Penimbangan', auto: false, ops: 1, cam: 'CAM 2', xy: [11.0, -1.0], ring: .8, src: 'PERTA PAS · CAM 2 · chamber OCR · timbangan meja'},
   {key: 'las', n: 'Las', auto: false, ops: 2, xy: [11.0, -4.5], ring: 1.3, src: 'Meja las · plat balancer'},
@@ -448,7 +448,7 @@ function teks(w, h, bg, fg, lines) {                 // a sign painted on a canv
 }
 Object.assign(TEX, {
   vtest: teks(512, 140, '#ffffff', '#196641', [['TEST VALVE', 90, 72]]),
-  hydro: teks(1024, 128, '#ffffff', '#0455b5', [['HYDROSTATIC TEST', 96, 66]]),
+  hydro: teks(1024, 128, '#ffffff', '#0455b5', [['FUNCTIONAL TEST', 96, 66]]),
   balancer: teks(512, 140, '#e5262b', '#ffffff', [['BALANCER', 96, 72]]),
   stamp: teks(512, 140, '#ffffff', '#111111', [['STAMPING', 96, 72]]),
   booth: teks(512, 140, '#ffffff', '#111111', [['PAINT BOOTH', 90, 72]]),

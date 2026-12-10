@@ -106,7 +106,7 @@ bench --site bpt.localhost execute bpt.setup._check_seed  # SITUS (34 hand-writt
                                                           # own layout, tiruan's default layout; then the seeded sites' stations (an SPBE's:
                                                           # STATIONS_SPBE) and BPTs' trails (fails on a site not reseeded; a step may name
                                                           # the layout's station or the BPT's Workstation, as the retest core does,
-                                                          # `setup._jejak_salah`); no writes
+                                                          # `setup._jejak_salah`; an old station name in a trail, `setup.NAMA_LAMA`, counts as its new one); no writes
 bench --site bpt.localhost execute bpt.replikasi._check        # bpt_mode switch fails closed, wajib_2fa everywhere but tunggal; no writes
 bench --site bpt.localhost execute bpt.replikasi.skema._check  # every field of a replicated DocType is classified; no stored < or > in sent text columns (`sudut_tersimpan`); no writes
 bench --site bpt.localhost execute bpt.replikasi.simpan._check # on-prem writer: round trip, no controller side effects; rolled back
@@ -256,7 +256,7 @@ so use `python3.14`).
     their Sandblast rows.
     No sample value may hold `<` or `>`: the on-prem copy refuses them and stops pulling (`_check_seed` asserts it;
     the Tebal Plat station's afkir text is `TEBAL_AFKIR`, and `bpt/patches/jejak_tanpa_sudut.py` rewrote the old "< 1,905" rows).
-    Patches (`bpt/patches.txt`) run on migrate; an SQL write to a replicated DocType in one needs a `log.TULIS_TERCATAT` entry.
+    Patches (`bpt/patches.txt`) run on migrate; an SQL write to a replicated DocType in one needs a `log.TULIS_TERCATAT` entry. Patch `functional_test` (Abel 2026-12-10) renames the stations in `setup.NAMA_LAMA` to "Functional Test" by `rename_doc` (not on a copy: it follows the cloud), the trails keep the old text, so a station rename needs no reseed.
 - **Packages (Jesse 2026-10-22, priced per BPT per month in the pricing doc):** `Company.bpt_paket`, Pro or Max (blank
   counts as Max; `ensure_setup` fills blanks with Max). Set by Administrator in the Company form (in mode tunggal from the Developer sidebar, "Perusahaan (Paket)": Company opens as a list, `bpt_paket` a column; `blokir.DEVELOPER_MODE` keeps the link in tunggal only, and the Developer sidebar is System Manager's alone, 2026-11-19), or on the cloud from the Bengkel page (`bengkel.md`); saving it re-scopes the
   company's users (doc_events → `peran.ubah`; restart `bench start` after editing hooks.py or the change waits for the
@@ -598,19 +598,19 @@ Jesse's layout rules:
   The 19 stations (`setup.STATIONS`): Panduan BPT 2025 §7's 18 plus the seal tape, split out of §7.18 (Jesse
   2026-10-29), on the twin's existing building (`standard_relayout.md` predates the seal tape):
   1 Membongkar dan Memuat Tabung, 2 Seleksi, 3 Evakuasi Gas, 4 Leakage Test, 5 Pelepasan Valve, 6 Test Valve Awal
-  (bench, off the line), 7 Perbaikan Handguard dan Footring, 8 Uji Tekan (CAM 1), 9 Sandblasting, 10 Tebal Plat,
+  (bench, off the line), 7 Perbaikan Handguard dan Footring, 8 Functional Test (CAM 1), 9 Sandblasting, 10 Tebal Plat,
   11 Bagian Dalam, 12 Penimbangan (PERTA PAS, CAM 2), 13 Plat Balancer (gudang las), 14 Stamping, 15 Pengecatan dan
   Penyablonan, 16 Seal Tape Valve (two bench machines in the ruang ganti, off the line, shared with the lockers, as at
   Sumedang Indah; Manual, 2 operators), 17 Pasangan Valve, 18 Leakage Test Akhir, 19 Penimbangan Akhir · Uji Kualitas
   Cat. The 19-station twin is the default BPT look (Jesse 2026-10-29).
   SMD has its own 18 stations in its own order (`setup.STATIONS_SMD`; layout and operators: `.claude/rules/twin.md`):
-  1 Pengosongan Gas, 2 Uji Kebocoran, 3 Uji Hidrostatik, 4 Cek Fisik, 5 Cek Berat (does the seleksi), 6 Plat + Las,
+  1 Pengosongan Gas, 2 Uji Kebocoran, 3 Functional Test, 4 Cek Fisik, 5 Cek Berat (does the seleksi), 6 Plat + Las,
   7 Stamping, 8 Lepas Katup, 9 Uji Katup, 10 Seal Tape Katup, 11 Sandblast, 12 Tebal Plat, 13 Cek Bagian Dalam,
   14 Cat Ulang, 15 Pasang Katup, 16 Uji Kebocoran Ulang, 17 Tebal Cat (1 in 20), 18 Timbang Akhir.
   CMG has its own 22 in §7's order on Jesse's drawing (`setup.STATIONS_CMG`, new keys `bersih`, `anneal` (16, R4 only),
   `sablon`; stations and layout: `.claude/rules/twin.md`), UJB its own 14 (`setup.STATIONS_UJB`, the
   site plan's names: 1 Bongkar Muat Tabung, 2 Seleksi Tabung, 3 Evakuasi Tabung, 4 Leak Test Awal, 5 Open Valve, 6 Test
-  Valve, 7 Hydrostatic Test (CAM 1), 8 Sandblasting, 9 Penimbangan (CAM 2), 10 Las, 11 Stamping, 12 Paint Booth, 13 Close
+  Valve, 7 Functional Test (CAM 1), 8 Sandblasting, 9 Penimbangan (CAM 2), 10 Las, 11 Stamping, 12 Paint Booth, 13 Close
   Valve, 14 Leak Test Akhir; no Handguard press, Tebal Plat, Bagian Dalam, Seal Tape or final weighing; layout:
   `.claude/rules/twin.md`). Every BPT made by `pasang_situs`
   (the seed, the Bengkel page) gets its code's layout, the default 19 unless its code is in `setup.TATA`.
