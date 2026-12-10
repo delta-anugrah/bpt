@@ -1,3 +1,4 @@
+import json
 import random
 import re
 from datetime import datetime, time, timedelta
@@ -9,7 +10,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from frappe.permissions import add_permission, update_permission_property
 from frappe.utils import add_years, getdate, now_datetime, nowdate
 
-from bpt import alokasi, blokir, pengguna, peran, rbs, stok
+from bpt import alokasi, blokir, pengguna, peran, rbs, stok, tiruan
 from bpt.brand import BRAND, LOGO, MARK
 from bpt.replikasi import log, mode, salinan_atau_asing
 
@@ -20,7 +21,7 @@ MOR_USER = "mor3@contoh.test"
 # The sample sites (DATA CONTOH), one company each (stok: one gudang per company): eight base BPTs, one per Pertamina
 # MOR (SMD the original), 25 small ones (Abel 2026-11-09: 3 per MOR, MOR 3 four with CMG, on Jesse's 22-station Ciayu
 # layout), Ujung Berung (UJB, MOR 3, Jesse 2026-11-17), and one SPBE (`jenis`, Plant Floor.bpt_jenis; Jesse
-# 2026-10-30). `bagian`: the BPT's share of seed_demo's daily volume, so they don't all show the same totals.
+# 2026-10-30); then every other registered MOR 3 BPT with a location (`_situs_terdaftar`, Abel 2026-12-09). `bagian`: the BPT's share of seed_demo's daily volume, so they don't all show the same totals.
 # `terdaftar`: its name on Pertamina's registered list when the site goes by another (UJB)
 _S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None, jenis="BPT", terdaftar=None: {  # noqa: E731
 	"pf": pf, "kode": kode, "company": pf, "kota": kota, "wilayah": wilayah, "mor": mor, "lintang": lintang,
@@ -79,6 +80,34 @@ SITUS = [
 	_S("PT Chunur", "CNR", "Kab. Cianjur", "Jawa Barat", 3, -6.82, 107.14, 0, 0, "pemilik@sumedang.test",
 		"operator@chunur.test", jenis="SPBE"),
 ]
+
+
+def _situs_terdaftar(situs: list[dict]) -> list[dict]:
+	"""Every other BPT on Pertamina's registered list (bpt/terdaftar.json) with a location, as a sample BPT (Abel
+	2026-12-09: every pin on BPT Live's map has records, so the Asisten, Laporan and the downloads work for all of them).
+	Its registered name, so it takes that Alokasi row and replaces its map copy (names fold alike, alokasi.sinkron); its
+	code by the map copies' rule (bpt_live.bundle.js kodeDari), so a pin keeps its code; small (`bagian` 0.10-0.20,
+	fixed per name), the default layout, no demo users. An entry with no location stays a registered row only."""
+	lipat = lambda n: " ".join(n.split()).upper()  # noqa: E731  bengkel.lipat_nama (bengkel imports this module)
+	ada = {lipat(s["terdaftar"] or s["pf"]) for s in situs}
+	pakai, out = {s["kode"] for s in situs}, []
+	for i, t in enumerate(json.loads(Path(__file__).with_name("terdaftar.json").read_text())):
+		if t.get("lat") is None or t.get("lon") is None or lipat(t["nama"]) in ada:
+			continue
+		huruf = re.sub(r"[^A-Za-z0-9 ]", "", re.sub(r"^(PT|CV)\.?\s+", "", t["nama"], flags=re.I)).upper()
+		kode, n = ("".join(w[0] for w in huruf.split()) + "".join(huruf.split()))[:3], 2
+		while kode in pakai:
+			kode, n = kode[:2] + str(n), n + 1
+		pakai.add(kode)
+		kota = t["kota"] or t["area"]
+		wilayah = "DKI Jakarta" if "Jakarta" in kota else "Banten" if re.search(
+			r"Tangerang|Serang|Lebak|Pandeglang|Cilegon", kota) else "Jawa Barat"
+		bagian = round(random.Random(t["nama"]).uniform(0.10, 0.20), 2)
+		out.append(_S(t["nama"], kode, kota.replace("Kabupaten ", "Kab. "), wilayah, t["mor"], t["lat"], t["lon"], 100 + i, bagian))
+	return out
+
+
+SITUS += _situs_terdaftar(SITUS)
 # The 18 stations of Panduan BPT 2025 §7, in its order (~/Desktop/MotionClone/_library/pertamina/STANDARD.md; the twin's
 # layout is MotionClone/bpt-overhaul/research/standard_relayout.md), plus the seal tape split out of §7.18 Pasangan Valve
 # as its own station 16, two bench machines in the ruang ganti as at Sumedang (Jesse 2026-10-29): 19 in all.
@@ -501,6 +530,16 @@ def ensure_setup():
 					fetch_from="workstation.plant_floor", read_only=1, in_standard_filter=1, ignore_user_permissions=1),
 			],
 			# the package an owner pays for, per company (Jesse 2026-10-22); peran.atur turns it into the Paket Max role
+			# a customer belongs to one company (leak hunt 2026-12-09: every company's Max read every customer, and the DO
+			# form's address bypass would have shown their addresses); peran.kondisi_pelanggan scopes by it. Not by User
+			# Permission, for the reason above. A sample customer (DATA CONTOH) is shared and read only
+			"Customer": [
+				dict(fieldname="bpt_perusahaan", fieldtype="Link", options="Company", label="Perusahaan (BPT)",
+					insert_after="customer_name", in_standard_filter=1, in_list_view=1, ignore_user_permissions=1,
+					depends_on="eval:!doc.bpt_data_contoh"),
+				dict(fieldname="bpt_data_contoh", fieldtype="Check", label="Data Contoh", insert_after="bpt_perusahaan",
+					read_only=1, permlevel=1, hidden=1),
+			],
 			"Company": [
 				dict(fieldname="bpt_paket", fieldtype="Select", label="Paket PERTA PAS", options="\nPro\nMax", default="Max",
 					insert_after="abbr", description="Pro: tanpa BPT Live, Asisten PERTA PAS, Stasiun dan Persediaan."),
@@ -509,6 +548,7 @@ def ensure_setup():
 		update=True,
 	)
 	frappe.db.sql("update tabCompany set bpt_paket = 'Max' where ifnull(bpt_paket, '') = ''")  # existing BPTs keep everything
+	_pelanggan_perusahaan()
 	# every site so far is a BPT; raw SQL skips doc_events, so the change log gets the rows (a no-op outside mode sumber)
 	tanpa_jenis = frappe.get_all("Plant Floor", filters={"bpt_jenis": ("is", "not set")}, pluck="name")
 	if tanpa_jenis:
@@ -776,19 +816,22 @@ URUTAN = {"Manufacturing": 5, "Stock": 6, "System": 7, "Users": 8}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
 	"Manufacturing": ("Workstation", "Plant Floor", "Downtime Entry", "Downtime Analysis", "Workstation Type"),
-	"Stock": ("Stock Entry", "Delivery Note", "Stock Projected Qty", "Stock Ledger", "Item", "Warehouse"),
+	# Customer is not in ERPNext's Stock sidebar: added so Persediaan reaches Pelanggan beside DO (Abel 2026-12-09)
+	"Stock": ("Stock Entry", "Delivery Note", "Customer", "Stock Projected Qty", "Stock Ledger", "Item", "Warehouse"),
 }
+TAMBAH_SIDEBAR = {"Customer"}  # links SIDEBAR adds where ERPNext's own sidebar has none
 # the names the BPT sidebar uses (bpt/workspace_sidebar/bpt.json), so every sidebar calls a thing the same
 LABEL = {
 	"Workstation": "Stasiun (Workstation)", "Plant Floor": "BPT (Plant Floor)", "Workstation Type": "Tipe Stasiun",
 	"Downtime Entry": "Downtime", "Downtime Analysis": "Analisis Downtime", "Stock Projected Qty": "Stok Gudang",
 	"Stock Ledger": "Buku Stok", "Delivery Note": "DO (Delivery Note)", "Item": "Barang", "Warehouse": "Gudang",
+	"Customer": "Pelanggan",
 }
 # sidebar icons (Lucide, frappe/public/icons/lucide/icons.svg); bpt.json uses the same ones
 IKON_MENU = {
 	"Workstation": "factory", "Plant Floor": "building-2", "Downtime Entry": "timer-off", "Downtime Analysis": "chart-bar",
 	"Workstation Type": "layers", "Stock Entry": "arrow-left-right", "Delivery Note": "file-text",
-	"Stock Projected Qty": "chart-column", "Stock Ledger": "notebook-text", "Item": "package", "Warehouse": "warehouse",
+	"Stock Projected Qty": "chart-column", "Stock Ledger": "notebook-text", "Item": "package", "Warehouse": "warehouse", "Customer": "users",
 }
 
 
@@ -833,8 +876,9 @@ def _sembunyikan_ikon():
 		sidebar = frappe.get_doc("Workspace Sidebar", name) if frappe.db.exists("Workspace Sidebar", name) else None
 		ada = {i.link_to: i for i in sidebar.items if i.type == "Link"} if sidebar else {}
 		items = [
-			{**ada[k].as_dict(no_default_fields=True), "child": 0, "indent": 0, "label": LABEL.get(k, ada[k].label), "icon": IKON_MENU[k]}
-			for k in keep if k in ada
+			{**(ada[k].as_dict(no_default_fields=True) if k in ada else {"type": "Link", "link_type": "DocType", "link_to": k}),
+				"child": 0, "indent": 0, "label": LABEL.get(k) or ada[k].label, "icon": IKON_MENU[k]}
+			for k in keep if k in ada or k in TAMBAH_SIDEBAR
 		]
 		if not items or [(i.link_to, i.label, i.icon) for i in sidebar.items] == [(i["link_to"], i["label"], i["icon"]) for i in items]:
 			continue
@@ -879,6 +923,31 @@ TERJEMAHAN = {
 	"Warehouse": "Gudang",  # the id file leaves it in English: Gudang's list title and "Tambah Gudang"
 	"[Important] [AutoERP] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
 	"[Important] [ERPNext] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
+	# the Address form and the Customer's address block, left in English by the id file (Abel 2026-12-09)
+	"Address Title": "Judul Alamat",
+	"Address Type": "Jenis Alamat",
+	"Address Line 1": "Alamat",
+	"Address Line 2": "Alamat (lanjutan)",
+	"City/Town": "Kota/Kabupaten",
+	"County": "Kecamatan",
+	"State/Province": "Provinsi",
+	"Postal Code": "Kode Pos",
+	"Phone": "Telepon",
+	"Fax": "Faks",
+	"Billing": "Penagihan",
+	"Shipping": "Pengiriman",
+	"Preferred Billing Address": "Alamat Penagihan Utama",
+	"Preferred Shipping Address": "Alamat Pengiriman Utama",
+	"Is Your Company Address": "Alamat Perusahaan Sendiri",
+	"Link Document Type": "Jenis Dokumen",
+	"Link Name": "Nama Dokumen",
+	"Link Title": "Judul Dokumen",
+	"New Address": "Alamat Baru",
+	"New Contact": "Kontak Baru",
+	"No contacts added yet.": "Belum ada kontak.",
+	"Primary Address and Contact": "Alamat dan Kontak Utama",
+	"Customer Primary Address": "Alamat Utama Pelanggan",
+	"Customer Primary Contact": "Kontak Utama Pelanggan",
 }
 # Help menu items hidden on every site: Frappe's own, and the four upstream ERPNext adds (AutoERP ships none)
 BANTUAN_SEMBUNYI = ("About", "Frappe Support", "Documentation", "User Forum", "Frappe School", "Report an Issue")
@@ -938,6 +1007,11 @@ def _ensure_brand():
 	if oauth.get("enable_dynamic_client_registration"):
 		oauth.enable_dynamic_client_registration = 0
 		oauth.save(ignore_permissions=True)
+	# a new User form takes the "time_zone" default (frappe.sys_defaults), not System Settings: a demo account got
+	# Asia/Kolkata while the site ran Asia/Jakarta, and its DO times were 1.5 h off (demo 2026-12-09)
+	zona = frappe.db.get_single_value("System Settings", "time_zone")
+	if zona and frappe.db.get_default("time_zone") != zona:
+		frappe.db.set_default("time_zone", zona)
 	# email and boot read these two as defaults, which save() only writes when the field itself changed
 	for key in ("disable_standard_email_footer", "disable_change_log_notification"):
 		frappe.db.set_default(key, 1)
@@ -1195,15 +1269,15 @@ def _buat_retest(
 			uji_tekan = kelas != "R2"  # R2 (repaint only) skips the functional test (§7.9)
 			# every reading first; a cylinder that fails a check never reaches the stations after it, which keep none.
 			# R4's leak is at a weld seam: repaired and annealed, never afkir
-			bocor = rng.random() < 0.005 and kelas != "R4"
+			bocor = rng.random() < tiruan.P_BOCOR and kelas != "R4"
 			p1, p2 = (rng.randint(30, 36), rng.randint(0, 2)) if uji_tekan else (None, None)
-			if uji_tekan and not bocor and rng.random() < 0.0065:
+			if uji_tekan and not bocor and rng.random() < tiruan.P_KEMBANG:
 				p2 = rng.randint(4, 5)
 			if bocor:  # afkir at the leak test: never reaches uji tekan, so no readings (api functional_test)
 				p1 = p2 = None
-			tebal = round(rng.uniform(1.80, 1.90) if rng.random() < 0.003 else rng.uniform(1.95, 2.30), 3)
+			tebal = round(rng.uniform(1.80, 1.90) if rng.random() < tiruan.P_TIPIS else rng.uniform(1.95, 2.30), 3)
 			# weighed at PERTA PAS in 2 g steps (0,002 kg, §5.14)
-			g = 2 * round((rng.uniform(4640, 4749) if rng.random() < 0.013 else rng.uniform(4760, 5040)) / 2)
+			g = 2 * round((rng.uniform(4640, 4749) if rng.random() < tiruan.P_RINGAN else rng.uniform(4760, 5040)) / 2)
 			if tebal < rbs.TEBAL_MIN and rbs.jumlah_plat(g) > rbs.PLAT_MAKS:
 				# never both: rbs names the thin plate (§7 order), SMD weighs first and would stop at Berat (Jesse 2026-10-29)
 				g = 2 * round(rng.uniform(4760, 5040) / 2)
@@ -1277,25 +1351,38 @@ def _check_seed():
 	import inspect
 	from collections import Counter
 
+	from bpt import utils
 	from bpt.bengkel import lipat_nama
 	from bpt.replikasi.periksa import _SUDUT
 
-	# 4 sample BPTs per MOR (Abel 2026-11-09), MOR 3 also CMG (Abel 2026-11-12) and UJB (Jesse 2026-11-17), plus the SPBE
+	# 4 hand-written sample BPTs per MOR (Abel 2026-11-09), MOR 3 also CMG (Abel 2026-11-12) and UJB (Jesse 2026-11-17),
+	# plus the SPBE; then every other registered BPT with a location (`_situs_terdaftar`, Abel 2026-12-09)
 	bpt = [s for s in SITUS if s["jenis"] == "BPT"]
+	tangan = [s for s in bpt if s["seed"] < 100]
 	kode = [s["kode"] for s in SITUS]
-	assert len(set(kode)) == len(kode) == 35 and len(bpt) == 34, "SITUS codes must be 35 (34 BPTs, 1 SPBE) and unique"
-	assert len({lipat_nama(s["company"]) for s in SITUS}) == 35, "SITUS companies must be unique"
-	assert all(sum(s["mor"] == m for s in bpt) == (6 if m == 3 else 4) for m in range(1, 9)), "4 sample BPTs per MOR, MOR 3 six"
+	assert len(set(kode)) == len(kode) and all(re.fullmatch(r"[A-Z0-9]{3}", k) for k in kode), "SITUS codes: unique, 3 characters"
+	assert len(tangan) == 34 and sum(s["jenis"] == "SPBE" for s in SITUS) == 1, "34 hand-written BPTs, 1 SPBE"
+	assert len({lipat_nama(s["company"]) for s in SITUS}) == len(SITUS), "SITUS companies must be unique"
+	assert all(sum(s["mor"] == m for s in tangan) == (6 if m == 3 else 4) for m in range(1, 9)), "4 sample BPTs per MOR, MOR 3 six"
+	assert all(s["mor"] == 3 for s in bpt if s["seed"] >= 100), "the registered list is MOR 3's"
 	daftar = {lipat_nama(t["nama"]) for t in alokasi.terdaftar()}
-	# MOR 3's registered BPTs (PT SUMEDANG INDAH is on the list too), so none of them is also a map copy
+	# MOR 3's sample BPTs are all registered BPTs (PT SUMEDANG INDAH is on the list too), and every registered BPT with
+	# a location is a sample BPT: no map copy is left on the map
 	assert all(lipat_nama(s["terdaftar"]) in daftar for s in SITUS if s["terdaftar"]), "a site's `terdaftar` isn't on the list"
-	assert {s["kode"] for s in SITUS if lipat_nama(s["terdaftar"] or s["pf"]) in daftar} == {"SMD", "BGU", "APS", "AKU", "CMG", "UJB"}, (
-		"MOR 3's sample BPTs come from terdaftar.json"
-	)
-	assert all(0.2 <= s["bagian"] <= 1 and s["pf"] == s["company"] for s in bpt)
-	assert len({s["seed"] for s in bpt}) == 34, "a seed per BPT, so no two show the same figures"
+	assert all(lipat_nama(s["terdaftar"] or s["pf"]) in daftar for s in bpt if s["mor"] == 3), "MOR 3's sample BPTs come from terdaftar.json"
+	assert {lipat_nama(t["nama"]) for t in alokasi.terdaftar() if t.get("lat") is not None} <= {
+		lipat_nama(s["terdaftar"] or s["pf"]) for s in bpt
+	}, "a registered BPT with a location is not a sample BPT"
+	assert not any(c in s["pf"] + s["kota"] for s in SITUS for c in utils.NAMA_HTML), "an HTML character in a site's name"
+	assert all(0.1 <= s["bagian"] <= 1 and s["pf"] == s["company"] for s in bpt)
+	assert len({s["seed"] for s in bpt}) == len(bpt), "a seed per BPT, so no two show the same figures"
 	# Bengkel Baru (Abel 2026-11-06): the seed builds a site through the shared pasang_situs
 	assert "pasang_situs" in inspect.getsource(_seed_situs), "_seed_situs must build the BPT through pasang_situs"
+	# make setup refuses a typed company code a sample BPT holds (tools/tanya.sh KODE_CONTOH); absent in an image
+	tanya = Path(__file__).parents[1] / "tools" / "tanya.sh"
+	if tanya.exists():
+		baris = next(b for b in tanya.read_text().splitlines() if b.startswith("KODE_CONTOH="))
+		assert set(baris.split('"')[1].split()) == set(kode), "tools/tanya.sh KODE_CONTOH differs from setup.SITUS's codes"
 
 	# the layouts (Jesse 2026-10-29): numbered 1..N in line order, one role key per station, a source and a minute for
 	# every key (from the weighing, rising along the line), and every key the seed and the rules name. Per layout (None:
@@ -1476,7 +1563,49 @@ def _jejak_salah(baris, situs: dict) -> list[tuple]:
 
 # the Tebal Plat station's (`ut`) afkir trail text; bpt/patches/jejak_tanpa_sudut.py rewrote the old "< 1,905"
 TEBAL_AFKIR = "di bawah 1,905"
-PELANGGAN = "SPPBE Contoh (DATA CONTOH)"
+PELANGGAN_LAMA = "SPPBE Contoh (DATA CONTOH)"  # the one customer every sample DO had until v0.0.78
+# DATA CONTOH: the SPBEs and agents the sample DOs ship to (Abel 2026-12-09: one customer on every DO looked fake)
+PELANGGAN = [
+	"SPBE Cibatu Jaya (DATA CONTOH)",
+	"SPBE Sumber Energi Priangan (DATA CONTOH)",
+	"SPBE Karya Gas Mandiri (DATA CONTOH)",
+	"SPBE Tirta Elpiji Lestari (DATA CONTOH)",
+	"SPBE Bumi Sentosa Gas (DATA CONTOH)",
+	"SPBE Mitra Nusa Elpiji (DATA CONTOH)",
+	"Agen Gas Sejahtera Abadi (DATA CONTOH)",
+	"Agen Gas Harapan Makmur (DATA CONTOH)",
+]
+
+
+def pelanggan_do(pf: str, day) -> str:
+	"""The customer of a sample DO: fixed per BPT and day (crc32, not hash(): Python salts str hashes per process)."""
+	import zlib
+
+	return PELANGGAN[zlib.crc32(f"{pf}:{day}".encode()) % len(PELANGGAN)]
+
+
+def buat_pelanggan() -> None:
+	"""The sample customers, made when missing: shared by every sample BPT, read only (peran.boleh_pelanggan)."""
+	for nama in PELANGGAN:
+		if not frappe.db.exists("Customer", nama):
+			frappe.get_doc(
+				{"doctype": "Customer", "customer_name": nama, "customer_type": "Company",
+				"customer_group": "Commercial", "territory": "Indonesia", "bpt_data_contoh": 1}
+			).insert(ignore_permissions=True)
+
+
+def _pelanggan_perusahaan() -> None:
+	"""Customers made before `Customer.bpt_perusahaan` (2026-12-09): a sample one is marked DATA CONTOH, any other gets
+	the company of its DOs when they are all one company's. The rest stay empty, which no scoped user reads, until our
+	team sets it. Customer is not replicated. Only empty values change, so a rerun changes nothing."""
+	for c in frappe.get_all("Customer", {"bpt_perusahaan": ("is", "not set"), "bpt_data_contoh": 0}, pluck="name"):
+		if c in PELANGGAN or c == PELANGGAN_LAMA:
+			frappe.db.set_value("Customer", c, "bpt_data_contoh", 1, update_modified=False)
+			continue
+		pt = frappe.get_all("Delivery Note", {"customer": c}, pluck="company", distinct=True)
+		if len(pt) == 1:
+			frappe.db.set_value("Customer", c, "bpt_perusahaan", pt[0], update_modified=False)
+
 # DATA CONTOH: opening stock in the gudang -> (item, qty)
 STOK_AWAL = [
 	("PLAT-50G", 20000), ("CAT", 2000), ("SEAL-TAPE", 5000), ("PASIR-BLAST", 8000), ("KATUP", 500),
@@ -1489,7 +1618,7 @@ def _seed_do(pf: str, company: str, day, kirim):
 	kode = frappe.get_all("Retest Tabung", filters={"plant_floor": pf, "tanggal": day, "status": "Lulus"}, pluck="tabung")
 	dn = frappe.get_doc(
 		{
-			"doctype": "Delivery Note", "customer": PELANGGAN, "company": company, "set_posting_time": 1,
+			"doctype": "Delivery Note", "customer": pelanggan_do(pf, kirim), "company": company, "set_posting_time": 1,
 			"posting_date": kirim, "posting_time": "08:00:00",
 			"items": [
 				{"item_code": stok.TABUNG, "qty": len(kode), "rate": 0, "allow_zero_valuation_rate": 1,
@@ -1508,11 +1637,7 @@ def _seed_stok(pf: str) -> str:
 	Once per plant: skipped when a closed day exists."""
 	company = frappe.db.get_value("Plant Floor", pf, "company")
 	stok.ensure_masters(company)
-	if not frappe.db.exists("Customer", PELANGGAN):
-		frappe.get_doc(
-			{"doctype": "Customer", "customer_name": PELANGGAN, "customer_type": "Company", "customer_group": "Commercial",
-			"territory": "Indonesia"}
-		).insert(ignore_permissions=True)
+	buat_pelanggan()
 	if frappe.db.exists("Stock Entry", {"company": company, "bpt_tanggal": ("is", "set")}):
 		return "stock already seeded"
 	today = getdate(nowdate())

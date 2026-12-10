@@ -12,6 +12,7 @@ paths:
   - "tools/bpt_live_cym.html"
   - "tools/bpt_live_ujb.html"
   - "tools/spanduk.py"
+  - "tools/papan_truk.py"
   - "tools/twintest.*"
   - "tools/petatest.*"
   - "tools/probe*.mjs"
@@ -36,7 +37,7 @@ to `twin.js`, `twin14.js`, `twin_cym.js` and `twin_ujb.js`.
 in data mode, a name board and truck side boards (`papanTruk`, over `truck_board_pso.png`) drawn with the BPT's own name
 and area (`board_bpt.png` and the truck board are painted for SMD). `port_twin.py`, `port_twin_ujb.py` and
 `port_twin_cym.py` also hang Sumedang's long name banner (twin14's `signTexture`: name, Pertamina and PERTA logos) on
-the inner face of the tall back wall (Ujung Berung: the long east wall the camera faces), from `tools/spanduk.py` (Abel 2026-11-18). `twin.js` got it by applying that substitution to the output (the
+the inner face of the tall back wall (Ujung Berung: the long east wall the camera faces), from `tools/spanduk.py` (Abel 2026-11-18; since 2026-12-10 UJB's source holds the banner and the truck boards, `tools/papan_truk.py`, as text, and `port_twin_ujb.py` only asserts them, so an edit to either module needs the same hand edit in `tools/bpt_live_ujb.html`). `twin.js` got it by applying that substitution to the output (the
 standalone was not on Abel's Mac); the next real port reproduces it. The twin's textures are copied into `public/images/`; copy them again when the standalone's change.
 Make changes in the standalone and re-port; a hand edit to `twin.js` is lost on the next port.
 
@@ -107,7 +108,10 @@ public bundle) that have coordinates and no records are sites too (`denganSalina
 (`data_contoh`; with none no copies at all: a real bengkel's numbers never appear under another name, Abel 2026-11-06),
 the template: the first in its MOR on the 19-station twin (not in `TWIN_SENDIRI`), else the first such BPT, else its
 MOR's own on a twin of its own (`api.peta` orders by creation). Each MOR has four sample BPTs since 2026-11-09, MOR 3
-six (with CMG and UJB), and MOR 3's registered ones are sites, not copies (UJB under its own name: `alokasi.nama_situs`). The copy's numbers are scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
+six (with CMG and UJB), and MOR 3's registered ones are sites, not copies (UJB under its own name: `alokasi.nama_situs`).
+Since 2026-12-09 (Abel) `seed_demo` makes every registered BPT with a location a sample BPT too (`setup._situs_terdaftar`,
+87 more, 121 in all, codes by `kodeDari`'s rule), so on a seeded site no copy is left; copies remain for a site seeded
+before it and for a real server's registered BPTs. The copy's numbers are scaled by a factor fixed per name (0.55-1.45, `skala`) and the pass rate
 moved by up to 0.6 points, so MOR 3's tabung total is the sum of ~93 BPTs. Entering a copy reads the template's
 `twin_snapshot` and `salin` puts it under the copy's name on the 19-station twin, without record links (recent lists empty,
 no Workstation link); it keeps only each station's `no`, `kunci` and status, so a copy shows the twin's own §7 names. They are not records: the Asisten, Laporan and lists don't know them, and nothing subscribes to
@@ -135,7 +139,7 @@ or scrolling out past the limit) comes back out over its MOR and pulls back to I
 user (`api.peta` → `mor`) starts in its MOR and can't leave it. One twin at a
 time: the old one is disposed before the next mounts, so there are at most two WebGL contexts (map + twin). The
 twin's own intro is the dive. `bpt.live.twin` is then a proxy that queues Asisten's moves and switches BPT for a
-move with `bpt`, and answers `terbuka()` (where a move without `bpt` runs; a copy's template) for the Asisten. Each BPT's sim seed comes from its name (`bpt_live.bundle.js`). Province outlines © OpenStreetMap contributors (ODbL)
+move with `bpt`, and answers `terbuka()` (where a move without `bpt` runs; a copy's template) and `layar()` (the BPT the screen shows: the open BPT, none on the map; a map copy's own name, which the Asisten's server keeps only as a copy without data; Abel 2026-12-09) for the Asisten. Each BPT's sim seed comes from its name (`bpt_live.bundle.js`). Province outlines © OpenStreetMap contributors (ODbL)
 via geoBoundaries; they and the imagery (NASA, NOAA) are credited on the map header's tooltip. Over the map Kembali is frosted white glass
 like the map header (`.kembali.gelap`: 45% white, backdrop blur, no rim); on a twin, the white card.
 
@@ -345,18 +349,49 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   Las, TPS B3, compressor, Bak Chamber, gate and parking are left out). One exit, the north wall's EXIT; the two dock
   roller conveyors go through the north wall (in at x 1.9 to Bongkar Muat, out at x −4.1 beside Leak Test Akhir). Its 14
   (`setup.STATIONS_UJB`) stand where the plan draws them: Evakuasi Tabung and its vent stack by the north wall, Leak
-  Test Awal, Open Valve with a roller conveyor south toward the Sandblasting and its west inlet conveyor, Test Valve and
+  Test Awal, Open Valve with a short roller bed under its machine (y 5,4 to 3,0; main's ran on to y 0, into the sandblast cabinet; cut 2026-12-10), the Sandblasting and its west inlet conveyor, Test Valve and
   Stamping in the NE, Hydrostatic Test (CAM 1) along the east wall, Close Valve's 6,4 m north-south conveyor in the
   west, Leak Test Akhir beside the out-dock, the Paint Booth (open to the north, walls and roof see-through since 2026-12-03) with its exhaust to the south wall.
   Not on the plan, placed: Penimbangan (CAM 2) east of the sandblast, Las a weld bench and balancer inside on the east
-  side (its Ruang Las is outside). Static: no simulated cylinders. 12 operators at their stations, none roaming.
+  side (its Ruang Las is outside). 21 operators (`OPERATORS`): 11 at their stations, 10 carriers (`PORTERS`).
+  **Motion (Abel 2026-12-09):** every simulated tabung comes off the masuk truck, goes through stations 1..14 in order and
+  onto the keluar truck; each logs its stations (`c.log`, strictly increasing; 10 Las only on the PLAT lane). Nothing is
+  rejected in the animation (afkir is in the figures only). Pieces, all with the live twins' numbers (twin.js, twin14,
+  twin_cym): the roller beds the plan has (`ARUS`: both docks, both bak tests, Open Valve's bed, the sandblast inlet into
+  its cabinet, the hydro bed, Close Valve's bed north to its machine) at `BELT_V` 1,6 m/s with `GAP` 0,9 m to the one
+  ahead and their dwells (bak 1 s with the `DIP_D` 0,96 m dip, Open Valve 0,7 s, Close Valve 0,8 s, the press ram `RAM`
+  0,12 m onto the valve); tables (`MEJA`: Seleksi's floor scale, Evakuasi's 8 heads upside down, the sandblast's east-door
+  tray `BLAST_T` 6 s after the inlet, PAS, Las, Stamping's 2 places); the paint loop, now clockwise: a carrier hangs a
+  tabung at `HANG` (east leg), the hooks ride at `BELT_V` through the booth (grey to green), the cat carrier takes it off
+  at `LEPAS` (north leg by Close Valve). The loop is full like main's, at twin_cym's chain spacing: a hook every `GAP` 0,9 m (main's 0,6 was denser than
+  any live twin), every fifth for the line's own tabung, every other one of the
+  rest full (`rel.hung`, a gap between tabung, Abel 2026-12-10; grey before the booth, green after it), off over the pallets by Close Valve and on again
+  past them. Every bed also carries filler tabung (`isiStep`, round 7, Abel 2026-12-10), not tracked through 1..14: one every `ISI`
+  0,75 s end to end at `BELT_V` (the dock beds at `TIAP` 1,7 s, handed down from the masuk truck and up onto the keluar
+  truck), fading near a tracked tabung and dropped before one ahead, so the tracked one takes its place; a bed holds at
+  most 2 tracked tabung. Nobody stands still: station and dock men turn and bend over their work (`kerjaStep`), a waiting
+  carrier does the same. Evakuasi keeps a table queue (`keep` 5). Where no conveyor joins two stations a carrier walks it, twin_cym's porter
+  (`PORTER`: 2 m/s, turns at most 5 rad/s on the spot, walks only facing within 0,35 rad, acts every 0,15 s), the tabung
+  0,38 m in front at a fixed 0,3 m; `LANJUT` says where each goes next. One carrier per gap (Penimbangan's walks PAS to
+  Las or Stamping and Stamping to the loop). A table place is booked when he picks a tabung up. Carriers never meet:
+  he walks a way only when he can lock every 0,25 m cell within 0,65 m of it (`cakup`, `ambilSel`), keeps only his
+  stand's cells when he stops, and no stand lies in another carrier's way (asserted at start), so nobody waits forever.
+  Every hand-off (bed, table, hook, truck) is the 0,4 s `TWEEN` with the `HOP` 0,3 m lift. Trucks: twin_cym's
+  `makeTruck`/`Truck` (arrive, dock, leave, away; one on the apron at a time; reversing in) at x 1,9 and x −4,1, rear
+  9,75 outside the wall's outer face 7,75, the tailgate let down, 48 tabung in two tiers (`TIER2`; a top-tier hand-off
+  lifts `LIFT` 0,45 m more); the load never slides (as twin_cym): the masuk truck is emptied from the tailgate row forward and the keluar truck filled
+  from the cab row back, so the front stays full, the hand-off reaching across the bed; a dock man stands at each. A new tabung as soon as the masuk conveyor has room (at most one every `TIAP` 1,7 s, twin_cym's cadence); the line runs at Penimbangan's carrier's pace, about 85 to 90 an hour. A stopped station (records) stops its bed
+  and tables. `Site.step(dt)` runs it with the loop's capped dt, 12 minutes before the first frame. The standalone
+  exposes `globalThis.ujb` (not in Desk) for the motion check (a throwaway Playwright script, not kept in the repo, 2026-12-10: collisions of carriers, carried
+  and resting tabung with every solid, spacing, step and turn bounds, the station order, throughput, the trucks, the loop's full hooks, every bed against
+  machines and walls).
+  Small loops: the OCR turntable (a turn in 4 s), the stamp punch, the spray mist, the wall fan.
   Added on Samuel's request (2026-12-03): the Penimbangan's chamber OCR south of the scale (a dark box open to the south,
   LED bars, the tabung on a turntable, the camera on its north wall), the Paint Booth's walls and roof see-through
   (from the overview it read as a closed box), two painters spraying inside, and the first twin's overhead hanger
-  loop back (`LOOP`, rail 2,4 m; static, nothing moves) as an O with 0,4 m corners, x -10.0..3.6, y -4.6..-1.7, from a little
+  loop back (`LOOP`, rail 2,4 m; its hooks move since 2026-12-09, above) as an O with 0,4 m corners, x -10.0..3.6, y -4.6..-1.7, from a little
   past Close Valve (13) to well short of the sandblast (8), its north leg just south of the Tabung Hasil Pengecatan
-  pallets (never over them): grey tabung round its west end and east through the booth, green ones drying back west
-  along the north leg to those pallets, where the hooks are empty (they come off there). No pallet of grey tabung
+  pallets (never over them); which way the tabung ride it: Motion, above. No pallet of grey tabung
   waiting (Samuel asked it gone). Also back from the first twin, though the site plan lacks it: the wall exhaust fan on
   the east wall's south end (its Gudang Material B3 came back too, then went again: Samuel, "dihilangin dulu",
   2026-12-04). The name banner stays 13 m centred on the

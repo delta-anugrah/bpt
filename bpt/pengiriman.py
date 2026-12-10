@@ -31,9 +31,75 @@ def sebelum(doc, method=None):
 	# checks and messages name it
 	if any(r.get(f) for r in doc.get("items") for f in TANPA_ACUAN):
 		frappe.throw(peran.TOLAK, frappe.PermissionError)
+	# stock is valued at zero (stok.py); a row made in the form lacked the flag, so every save showed ERPNext's
+	# English "has zero rate but 'Allow Zero Valuation Rate' is not enabled" (demo 2026-12-09)
+	for r in doc.get("items"):
+		r.allow_zero_valuation_rate = 1
+		if r.item_code == TABUNG and not r.warehouse and doc.company:  # its only gudang (`validate`); a row the
+			r.warehouse = stok.gudang(doc.company)  # button added without Gudang Asal failed "Gudang diperlukan"
+	_alamat(doc)
+
+
+ALAMAT = (("customer_address", "Customer"), ("shipping_address_name", "Customer"), ("company_address", "Company"),
+	("dispatch_address_name", "Company"))  # fmt: skip
+
+
+def cek_pelanggan(doc, method=None):
+	"""Customer validate: every customer but a sample names its company, or no BPT user would ever see it."""
+	# a migrate from before v0.0.80: patch do_pelanggan_beragam makes customers before ensure_setup adds these fields,
+	# and the old sample customers are marked afterwards (setup's backfill); local Docker stack 2026-12-10
+	if not doc.meta.has_field("bpt_perusahaan"):
+		return
+	if not doc.bpt_perusahaan and not doc.bpt_data_contoh:
+		frappe.throw("Isi Perusahaan (BPT) pelanggan ini.")
+
+
+@frappe.whitelist()
+def detail_pihak(**kwargs):
+	"""Override of ERPNext's get_party_details (hooks.py). Its render_address checks Address read, which no BPT role
+	has (Frappe's own Address rule would then show every address), so picking a customer with an address on a DO was
+	refused (demo 2026-12-09). `peran.saring` marks the request once `_cek_do` passed its arguments (the party one the
+	user reads, no address argument); only then is the check skipped. Called by its own name it is ERPNext's."""
+	from erpnext.accounts.party import get_party_details
+
+	args = frappe.get_newargs(get_party_details, kwargs)  # drops what Desk sends beside it and `ignore_permissions`
+	if frappe.flags.pop("bpt_pihak_dicek", None):
+		args["ignore_permissions"] = True
+	return get_party_details(**args)
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def cek_tautan(doctype, docname, fields_to_fetch=None, query=None, filters=None, **kwargs):
+	"""Override of Frappe's validate_link_and_fetch (hooks.py): the DO form checks the address `detail_pihak` set, and
+	no BPT role reads Address. `peran.saring` marks the request once `_cek_alamat` passed that address (linked to a
+	Customer or Company the user reads); then the answer is its name, nothing fetched. Anything else is Frappe's."""
+	from frappe.client import validate_link_and_fetch
+
+	if doctype == "Address" and docname and frappe.flags.pop("bpt_alamat_dicek", None) == docname:
+		return {"name": docname}
+	return validate_link_and_fetch(doctype, docname, fields_to_fetch, query, filters, **kwargs)
+
+
+def _alamat(doc) -> None:
+	"""ERPNext's validate renders the customer's addresses with an Address read check, and no BPT role reads Address
+	(Frappe's own Address rule would then show every address), so a DO to a customer with an address never saved (demo
+	2026-12-09). Each address on the DO must be linked to its own customer or company, the customer one the user
+	reads; then ERPNext's validate runs without permission checks, and `validate` puts the flag back."""
+	if doc.flags.ignore_permissions or doc.flags.ignore_validate:  # no ERPNext validate: nothing to lift, nothing to reset
+		return
+	if doc.customer and not peran.boleh("Customer", "read", doc=doc.customer):
+		frappe.throw(peran.TOLAK, frappe.PermissionError)
+	for f, dt in ALAMAT:
+		nama = doc.get(f)
+		if nama and not frappe.db.exists("Dynamic Link", {"parenttype": "Address", "parent": nama, "link_doctype": dt,
+			"link_name": doc.customer if dt == "Customer" else doc.company}):  # fmt: skip
+			frappe.throw(peran.TOLAK, frappe.PermissionError)
+	doc.flags.ignore_permissions = doc.flags.bpt_alamat = True
 
 
 def validate(doc, method=None):
+	if doc.flags.pop("bpt_alamat", None):  # after ERPNext's validate (controller first, then doc_events)
+		doc.flags.ignore_permissions = False
 	kode = [r.tabung for r in doc.get("bpt_tabung")]
 	baris = [i for i in doc.items if i.item_code == TABUNG]
 	if not baris and not kode:
@@ -189,7 +255,7 @@ def _check():
 				{
 					"doctype": "Delivery Note", "customer": frappe.db.get_value("Customer", {}), "company": company,
 					"items": [{"item_code": TABUNG, "qty": len(kode) if qty is None else qty, "rate": 0,
-						"allow_zero_valuation_rate": 1, "warehouse": wh}],
+						"warehouse": wh}],  # no allow_zero_valuation_rate: `sebelum` sets it, as for a form's row
 					"bpt_tabung": [{"tabung": k} for k in kode],
 				}
 			)
@@ -208,7 +274,8 @@ def _check():
 			except frappe.ValidationError:
 				frappe.clear_messages()
 		assert hari_ini not in [r["tabung"] for r in isi(5000, company)]
-		dn = do(siap).insert(ignore_permissions=True)
+		dn = do(siap, wh=None).insert(ignore_permissions=True)  # no warehouse: `sebelum` puts the gudang in
+		assert dn.items[0].warehouse == stok.gudang(company) and dn.items[0].allow_zero_valuation_rate, dn.items[0]
 		assert dn.bpt_tabung[0].retest and dn.bpt_tabung[0].berat_akhir, "retest and weight are filled in"
 		sebelum = dict(
 			frappe.get_all("Tabung LPG", filters={"name": ("in", siap)}, fields=["name", "modified"], as_list=True)

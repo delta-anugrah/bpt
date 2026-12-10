@@ -34,7 +34,7 @@ List) but out of reach, for everyone including Administrator. To make something 
   Manager only: our team's tools by mode, below). Their sidebars (BPT, SPBE, Laporan, Laporan SPBE,
   Alokasi, Pengguna, Data Kendaraan, Developer, Manufacturing, Stock, System, Users) are in `blokir.SIDEBAR_TETAP`.
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,
-  DO, stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
+  DO, Pelanggan (Customer, missing from ERPNext's Stock sidebar: `setup.TAMBAH_SIDEBAR`, Abel 2026-12-09), stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
 - **SPBE's sidebar (Jesse 2026-10-30)** (`workspace_sidebar/spbe.json`: SPBE Live (since 2026-11-30), Plant Floor, then Stasiun:
   Workstation, Downtime) has `module` Manufacturing: Frappe sends a sidebar only to readers of its module, and there is no "SPBE"
   module. So everyone reading Plant Floor got it, and `peran.boot` drops it for
@@ -118,7 +118,7 @@ List) but out of reach, for everyone including Administrator. To make something 
     unpublished, and the "BPT Nonaktif" domain is never left ticked in Domain Settings.
   - Console/API reads (`frappe.client.get_list`, `get_value`, link search) stay open on purpose: ERPNext's own
     forms use them.
-  - `rapikan_form` hides the parts of kept forms that belong to blocked modules (`SEMBUNYI`, Property Setters).
+  - `rapikan_form` hides the parts of kept forms that belong to blocked modules (`SEMBUNYI`, Property Setters; the DO's `scan_barcode` too: a BPT has no item barcodes and it called a refused method, 2026-12-09).
     Company keeps its name, abbreviation, currency, country, contact and package, with placeholders
     (`setup.CONTOH_PERUSAHAAN`); `SEMBUNYI["Company"]` hides the rest (is_group, holiday list, letter head, tax id,
     domain, parent company, reporting currency, the establishment/incorporation/commencement dates, fax, description,

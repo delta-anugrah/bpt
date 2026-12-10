@@ -12,6 +12,31 @@ only that script with sudo. Ansible stays for new servers and server config. The
 Environment approval). Risks: the repo is public, so the job runs only on our tags, never on a PR; a bad release
 reaches the demo without a pause (roll back by releasing the previous version).
 
+## Halo Perta on the demo: v0.0.77, Abel 2026-12-09
+
+PR #170 (Halo Perta wake phrase, voices per account in Suara Halo). The demo on 2026-12-10 runs on demo-bpt: release
+v0.0.77 and deploy (migrate adds Suara Halo; build; restart backend). Then on demo-bpt: check `gemini_api_key` in
+Developer > Kunci API (Tes), sign in as the demo account the presenter uses, register their voice (5 takes, quiet room,
+mic close) and say "Halo Perta" once before the meeting. Still open: a real-microphone test (only TTS and one WhatsApp
+voice note so far), a leak-hunter run on `bpt/halo.py` (stopped on a usage limit; checked by hand), and the DPIA line for
+voice features (`docs/deploy-prep.md`). Local bpt.localhost still has the Tampomas sample SPBE: `peran`, `suara` and
+`asisten` `_check` fail there on plain main too until migrate and seed with PT Chunur.
+
+## More varied demo data: v0.0.78, Abel 2026-12-09
+
+Branch `feat/demo-data-beragam`. About 8 % afkir in new sample retests (seed and Retest Demo), Lulus green and Afkir red in
+the Retest Tabung and Tabung LPG lists, eight sample customers on the DOs (migrate patch `do_pelanggan_beragam` respreads
+the existing 170) and a bigger SPBE Demo (7 companies, 14 trucks, 12 drivers). Not changed: the retests already in the demo
+stay about 2.7 % afkir (reseed to change them: it deletes data, so only when Abel says), and Laporan SPBE and SPBE Live are
+simulations with their own figures. Deploy: migrate (patch), hooks.py changed, so restart the backend. After it, run Retest
+Demo for a while. PT Chunur's first SPBE Demo run builds its history from the new data; a gate that already has history keeps its old rows.
+
+## SPBE Demo fills a chosen SPBE site: v0.0.76, Abel 2026-12-09
+
+Branch `feat/spbe-demo-lokasi`. Lokasi SPBE on SPBE Demo links (or makes) PT Chunur's gate row, so its owner and
+operator see the demo data on Data Kendaraan. Deploy to the demo (migrate adds the field), then tick Lokasi SPBE =
+PT Chunur and check Data Kendaraan as Chunur's owner. The old `SPBE-BDG1` test rows stay until the next refresh.
+
 ## Paket Max writes station status and DOs: v0.0.71, Abel 2026-12-09
 
 Branch `feat/max-tulis-stasiun-do`. Max owners and operators change their own stations' status and make, submit and
@@ -50,8 +75,13 @@ Floor too); cosmetic.
 v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `isi_contoh` run. PR #161 (merged
 2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; released as v0.0.72 (PR #162, 2026-12-09; it carries #160 too), not the one to deploy. Still to do: deploy v0.0.73 (PR #163, merged and tagged 2026-12-09) to the demo, then run `kamera.isi_contoh`
 again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
-new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
+new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten (twelve since v0.0.84) and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
 
+- **Unreadable NG samples (v0.0.86, Abel 2026-12-10):** every NG sample reads nothing (p11, p12, p13, p14, p15: worn,
+  painted over or rusty; no NRP, no PROD), so the Asisten can answer "berapa tabung yang tidak terbaca"; the misread
+  p03, p06 and p09 left (v0.0.84 had p11 and p12 only). Deploy v0.0.86 to the demo, then run `kamera.isi_contoh`: it
+  stores p13-p15 as new rows, moves every retest showing p03, p06 or p09 onto a current photo and deletes those JPEGs;
+  the rest answer `sudah`. The demo then has no "salah baca" sample.
 - **NRP format question:** `docs/questions.md` K5. The stamp reads `NPB 1-113-002-211031-6`; nexio and the PC AI's
   register keep the middle 12 digits. If Pertamina's NRP is the whole label, nexio and bpt's No. Seri change after the demo.
 - **Production date:** PROD reads on about 1 in 10 PC AI panoramas: the camera often cuts the handguard's top row,
@@ -65,7 +95,7 @@ locked in code and prompt. PR #153 (v0.0.68): the voice's vendored modules serve
 (Ansible).
 
 - **Waiting on Abel:** `gemini_api_key` on the demo and the cloud (Developer > Kunci API, a paid-tier key), then talk
-  once by hand (the wave button, a right ⌥ tap), also as CNR's operator on its SPBE topic.
+  once by hand (the wave button, a right ⌥ tap, "Halo Perta" after registering a voice with the header's mic button), also as CNR's operator on its SPBE topic.
 - **Cloud:** patch `akses_asisten_spbe` turned `asisten` and `suara` on for the SPBE roles; switch them off in Setelan
   Akses if a real SPBE owner should not have it yet (its gate data then goes to Anthropic and Google).
 - **No voice fallback:** without Gemini the voice button shows an error and typed chat still works. Claude has no

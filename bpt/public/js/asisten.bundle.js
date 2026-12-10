@@ -6,6 +6,8 @@
 // Styled after shadcn/ui's chat components (Message, Bubble, Marker, InputGroup, Button) on the Desk theme tokens,
 // which reach into the shadow root; the fallbacks are shadcn's zinc values. The talking view is the cow ERP's (one round
 // button: wave to talk, arrow to send, cross to stop; the thread fades out, an orb and live captions take its place).
+
+import { Fitur, Pemicu, Perekam, kalibrasi, potong } from "./asisten/halo.js";
 const EASE = "cubic-bezier(.3,.9,.3,1)";
 const CSS = `
 :host{all:initial;display:block;font:14px/1.5 var(--font-stack,system-ui,-apple-system,"Segoe UI",sans-serif);
@@ -36,6 +38,11 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
   color:var(--muted-fg);transition:background-color .15s,color .15s}
 .ib:hover{background:var(--muted);color:var(--fg)}
 .ib svg{width:16px;height:16px}
+/* "Halo Perta": on, and a pulsing dot while the microphone listens for it */
+.ib.halo-on{color:var(--fg)}
+.ib.dengar{position:relative}
+.ib.dengar::after{content:"";position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:#16a34a;
+  animation:denyut 1.6s ease-in-out infinite}
 .utama{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;container-type:size}
 .log{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px;display:flex;flex-direction:column;gap:20px;
   -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);
@@ -154,6 +161,9 @@ textarea::placeholder{color:var(--muted-fg)}
 const ICON = {
 	x: '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 	baru: '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+	// Lucide's mic and mic-off
+	mic: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></g>',
+	micMati: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M18.9 13.9A7 7 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v3a3 3 0 0 0 5.1 2.1M12 19v3"/></g>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 // the round button's three faces (the cow ERP's): wave = talk, arrow = send, cross = end the voice session
@@ -195,14 +205,21 @@ const UNDUH_FORMAT = [
 // words that may sit around the command alone; any other word makes it a question for the server
 const UNDUH_SISA =
 	/\b(?:tolong|coba|dong|ya|yah|aja|saja|deh|sih|bro|bang|kak|pak|bu|mas|mbak|lagi|juga|sekarang|semua\w*|dan|sama|serta|terus|lalu|file\w*|berkas\w*|laporan\w*|report\w*|nya|tadi|itu|ini|yang|terakhir|dalam|dlm|sebagai|format|jadi|ke|versi|bentuk|please)\b/gi;
-function mintaUnduh(text) {
+// a yes to the offer under a typed report ("Mau diunduh sebagai PDF atau Excel?", Abel 2026-12-09)
+const UNDUH_IYA = /\b(?:iya|ya|yes|yup|boleh|oke|ok|okay|mau|gas|siap|bisa|silakan|silahkan|dua\w*|kedua\w*)\b/gi;
+// `tawar`: the last answer was a report with that offer, so "pdf", "excel aja" or "iya" alone answer it
+function mintaUnduh(text, tawar = false) {
 	const ada = (re) => text.search(re) >= 0; // search ignores a /g regex's lastIndex
-	if (!ada(UNDUH_KATA)) return null;
+	const kata = ada(UNDUH_KATA);
+	if (!kata && !tawar) return null;
 	const format = UNDUH_FORMAT.filter(([, re]) => ada(re)).map(([f]) => f);
-	if (!format.length) return null;
 	let sisa = text.replace(UNDUH_KATA, " ");
 	for (const [, re] of UNDUH_FORMAT) sisa = sisa.replace(re, " ");
+	const iya = tawar && ada(UNDUH_IYA);
+	if (tawar) sisa = sisa.replace(UNDUH_IYA, " ");
 	sisa = sisa.replace(UNDUH_SISA, " ").replace(/[\s,.!?&+/-]+/g, "");
+	if (!kata) return !sisa && (format.length || iya) ? { format: format.length ? format : ["pdf", "xlsx"], saja: true } : null;
+	if (!format.length) return null;
 	return { format, saja: !sisa };
 }
 
@@ -283,6 +300,7 @@ const HTML = `
 <div class="panel" role="dialog" aria-label="Asisten PERTA PAS">
   <header>
     <div class="t">Asisten PERTA PAS<small>hanya membaca data<span class="kb"> · ${KEY} untuk bicara</span></small></div>
+    <button class="ib" id="halo" type="button" hidden></button>
     <button class="ib" id="baru" title="Percakapan baru" aria-label="Percakapan baru">${svg("baru")}</button>
     <button class="ib" id="tutup" title="Tutup" aria-label="Tutup">${svg("x")}</button>
   </header>
@@ -360,7 +378,7 @@ function mount() {
 	const utama = $("utama"), lapisan = $("suara"), kata = $("kata"), keadaan = $("keadaan");
 
 	// terakhir: the last report's buttons; detached once the chat is cleared, so isConnected tells if it is still there
-	let history = [], busy = false, reqId = null, terakhir = null;
+	let history = [], busy = false, reqId = null, terakhir = null, tawar = false;
 	let v = null; // the voice session while one runs
 	const wave = new Float32Array(256);
 	// the orb is there before the first tap (idle: it shows nothing); without it, a plain circle
@@ -478,6 +496,13 @@ function mount() {
 			terakhir = acts;
 		}
 		d.appendChild(acts);
+		// typed only: in a voice session the model asks it aloud (suara.SUARA_TAMBAHAN)
+		tawar = !!r.laporan && !v;
+		if (tawar) {
+			const p = document.createElement("p");
+			p.textContent = "Mau laporan ini diunduh sebagai PDF atau Excel?";
+			d.appendChild(p);
+		}
 		scroll();
 		// a long answer is read from its question down, not from its end (short ones stay at the bottom)
 		const tanya = d.previousElementSibling;
@@ -513,6 +538,17 @@ function mount() {
 
 	// Camera moves for BPT Live: open the page when elsewhere (on the BPT a move names), wait for its twin, then one
 	// move after another. A move with `bpt` makes the page switch to that BPT first (bpt.live.twin queues the moves).
+	// the BPT the screen shows, for "BPT ini" (Abel 2026-12-09: on PT Dewata Gas the answer was another BPT's); the
+	// server keeps it only when it is one of the asker's BPTs
+	function layarBpt() {
+		const [a, b, c] = frappe.get_route();
+		if (a === "bpt-live") return window.bpt?.live?.twin?.layar?.() || "";
+		if (a === "Form" && b === "Plant Floor") return c || "";
+		if (a === "query-report") return frappe.query_report?.get_filter_value?.("plant_floor") || "";
+		if (a === "dasbor-proses") return frappe.pages["dasbor-proses"]?.page?.fields_dict?.plant_floor?.get_value?.() || "";
+		return "";
+	}
+
 	async function kendaliTwin(gerak) {
 		if (frappe.get_route_str() !== "bpt-live") {
 			const pf = gerak.find((g) => g.bpt)?.bpt;
@@ -569,7 +605,8 @@ function mount() {
 			return;
 		}
 		bubble("u", text);
-		const minta = mintaUnduh(text);
+		const minta = mintaUnduh(text, tawar);
+		tawar = false;
 		if (minta?.saja) return unduhTerakhir(minta.format); // not in history: it is no question for the model
 		history.push({ role: "user", content: text });
 		let h = history.slice(-12);
@@ -582,7 +619,7 @@ function mount() {
 		try {
 			// the BPT open in BPT Live: a station move without a BPT runs there, so its names and count come from there
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka }, "POST");
+			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka, layar: layarBpt() }, "POST");
 			if (r.error) throw new Error(r.error);
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
@@ -621,6 +658,8 @@ function mount() {
 	// one. Add sessionResumption to the token and reconnect on goAway when conversations run longer.
 	async function startVoice(antre = []) {
 		if (v || busy) return;
+		if (halo.rekam) haloBatal("Rekaman “Halo Perta” dibatalkan.");
+		haloTutup(); // one microphone at a time: the wake phrase's listener gives way to the conversation
 		buka();
 		if (!isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
 			return bubble("b err", "Mikrofon hanya bisa dipakai lewat HTTPS dengan browser yang mendukungnya (Chrome, Edge, Safari). Pertanyaan tetap bisa diketik.");
@@ -640,7 +679,7 @@ function mount() {
 			// worklet. The user is heard from the moment the microphone is on: what is said while the connection is still
 			// being made is kept (up to 15 s) and sent first.
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-			const token = panggil("bpt.suara.sesi", { terbuka }).then((s) => {
+			const token = panggil("bpt.suara.sesi", { terbuka, layar: layarBpt() }).then((s) => {
 				if (s?.error || !s?.token) throw new Error(s?.error || "Asisten suara belum bisa tersambung.");
 				return s;
 			});
@@ -787,7 +826,7 @@ function mount() {
 					: { error: format.length ? "Belum ada laporan di chat ini." : "Format harus xlsx, pdf atau pptx." };
 			} else {
 				const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-				const r = await panggil("bpt.suara.alat", { name: fc.name, args, terbuka });
+				const r = await panggil("bpt.suara.alat", { name: fc.name, args, terbuka, layar: layarBpt() });
 				response = r.salah ? { error: r.hasil } : { result: r.hasil };
 				if (v === me && !me.cancelled.has(fc.id)) {
 					if (r.laporan) {
@@ -824,6 +863,7 @@ function mount() {
 		prog.textContent = "";
 		orb?.set({ state: "idle" });
 		scroll();
+		setTimeout(haloMulai, 800); // listen for "Halo Perta" again once the conversation's microphone is let go
 		if (!why) return;
 		const n = bubble("note", why);
 		if (again) {
@@ -884,6 +924,229 @@ function mount() {
 		}
 	}
 
+	// ----- "Halo Perta" (Abel 2026-12-09): saying it starts the voice conversation, as a tap of ⌥ does. On by default once
+	// the user has registered a voice (5 takes, the header's mic button); that button turns it off and on, and lists the voices.
+	// The microphone listens only while nothing else uses it: not while talking, not in a hidden tab, not after leaving.
+	// A voice is the phrase's features (never audio), kept on the server per account (bpt.halo: Suara Halo, its own Voice ID),
+	// so it follows the account to any browser and wakes only that account's Asisten. Off is this browser's choice.
+	const haloBtn = $("halo");
+	const akun = frappe.session?.user || "";
+	const HALO_MATI = `bpt_halo_mati:${akun}`, TAKE = 5;
+	const halo = { suara: [], mati: false, dengar: null, rekam: null };
+	try {
+		localStorage.removeItem(`bpt_halo:${akun}`); // the browser-only voices of the first version
+		halo.mati = localStorage.getItem(HALO_MATI) === "1";
+	} catch (e) {}
+	// kept only in the shape this version writes: anything else would throw in Pemicu
+	const sahT = (T) => Array.isArray(T) && T.length >= 10 && T.every((c) => Array.isArray(c) && c.length === 12 && c.every(Number.isFinite));
+	const sahSuara = (x) => x && typeof x.id === "string" && Array.isArray(x.templat) && x.templat.length === TAKE && x.templat.every(sahT) && x.ambang > 0 && x.ambang <= 0.25;
+	async function haloMuat() {
+		if (!haloBoleh()) return;
+		try {
+			halo.suara = ((await panggil("bpt.halo.daftar", {})) || []).filter(sahSuara);
+		} catch (e) {
+			console.warn("asisten: halo daftar", e?.message);
+		}
+		haloTutup();
+		haloMulai();
+		haloDress();
+	}
+	const haloBoleh = () => !!frappe.boot.bpt_asisten_suara && isSecureContext && !!navigator.mediaDevices?.getUserMedia && !!window.AudioWorkletNode;
+	function haloDress() {
+		const on = !!halo.suara.length && !halo.mati;
+		const label = halo.rekam ? "Batalkan rekaman “Halo Perta”" : !halo.suara.length ? "Daftarkan suara untuk memanggil dengan “Halo Perta”"
+			: on ? "“Halo Perta” aktif · klik untuk mematikan" : "“Halo Perta” mati · klik untuk menyalakan";
+		haloBtn.hidden = !haloBoleh();
+		haloBtn.title = label;
+		haloBtn.setAttribute("aria-label", label);
+		haloBtn.setAttribute("aria-pressed", String(on));
+		haloBtn.classList.toggle("halo-on", on || !!halo.rekam);
+		haloBtn.classList.toggle("dengar", !!halo.dengar?.hidup && halo.dengar.ctx.state === "running");
+		haloBtn.innerHTML = svg(on || halo.rekam ? "mic" : "micMati");
+	}
+	// The microphone for the wake phrase or a recording: its own AudioContext and the voice's worklet (16 kHz, 40 ms chunks).
+	// A browser starts an AudioContext suspended until the page gets a click or a key: then it resumes by itself.
+	async function haloBuka(onChunk) {
+		const me = { ctx: new AudioContext(), hidup: false };
+		halo.dengar = me;
+		const lanjut = () => me.ctx.state === "suspended" && me.ctx.resume().catch(() => {});
+		me.lepas = () => ["pointerdown", "keydown"].forEach((t) => removeEventListener(t, lanjut, true));
+		["pointerdown", "keydown"].forEach((t) => addEventListener(t, lanjut, true));
+		lanjut();
+		me.ctx.onstatechange = haloDress;
+		micUrl ||= URL.createObjectURL(new Blob([MIC], { type: "text/javascript" }));
+		// the stream is kept the moment it is granted, so a failing worklet still lets haloTutup stop it (leak hunt)
+		const mic = navigator.mediaDevices
+			.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })
+			.then((s) => (me.stream = s));
+		const [stream] = await Promise.all([mic, me.ctx.audioWorklet.addModule(micUrl)]).catch((e) => {
+			haloTutup(me);
+			throw e;
+		});
+		if (halo.dengar !== me) return haloTutup(me); // stopped while the browser was still asking
+		const ear = new AudioWorkletNode(me.ctx, "bpt-mic", { numberOfOutputs: 0 });
+		me.ctx.createMediaStreamSource(stream).connect(ear);
+		ear.port.onmessage = ({ data }) => halo.dengar === me && onChunk(data);
+		me.hidup = true;
+		haloDress();
+	}
+	function haloTutup(me = halo.dengar) {
+		if (!me) return;
+		if (halo.dengar === me) halo.dengar = null;
+		me.lepas?.();
+		me.stream?.getTracks().forEach((t) => t.stop());
+		if (me.ctx.state !== "closed") me.ctx.close();
+		haloDress();
+	}
+	// listen for the phrase when everything allows it; quietly nothing otherwise (no prompt or message on its own)
+	function haloMulai() {
+		if (halo.dengar || halo.rekam || !halo.suara.length || halo.mati || v || document.hidden || !haloBoleh()) return;
+		// one trigger per registered voice: any of them wakes it
+		const fitur = new Fitur(), pemicu = halo.suara.map((x) => new Pemicu(x.templat, x.ambang));
+		haloBuka((pcm) => {
+			for (const f of fitur.tambah(pcm)) {
+				// every trigger sees every frame (no short-circuit), so each keeps its own quiet count
+				const kena = pemicu.map((p) => p.tambah(f)).some(Boolean);
+				if (!kena || v || busy) continue;
+				haloTutup();
+				startVoice();
+				return;
+			}
+		}).catch((e) => {
+			console.warn("asisten: halo", e?.name);
+			haloTutup();
+		});
+	}
+	const haloCatat = (teks) => (halo.rekam.note.firstChild.textContent = teks);
+	// recording the phrase: TAKE takes, each cut to the spoken part, then the threshold from how alike they are
+	function haloRekam() {
+		haloTutup();
+		buka();
+		const note = bubble("note", "");
+		note.append(document.createElement("span"), Object.assign(document.createElement("button"), {
+			type: "button", textContent: "Batal", onclick: () => haloBatal("Rekaman “Halo Perta” dibatalkan."),
+		}));
+		const r = (halo.rekam = { note, takes: [], fitur: new Fitur(), perekam: new Perekam() });
+		haloCatat(`Ucapkan “Halo Perta” (1 dari ${TAKE}), lalu diam sebentar.`);
+		haloBuka((pcm) => {
+			const hasil = r.perekam.tambah(r.fitur.tambah(pcm));
+			if (!hasil) return;
+			const frames = r.perekam.frames;
+			[r.fitur, r.perekam] = [new Fitur(), new Perekam()];
+			if (hasil === "sunyi") return haloCatat(`Belum terdengar suara. Ucapkan “Halo Perta” (${r.takes.length + 1} dari ${TAKE}).`);
+			if (!potong(frames)) {
+				return haloCatat(`Kurang jelas. Ucapkan lagi “Halo Perta” saja (${r.takes.length + 1} dari ${TAKE}).`);
+			}
+			r.takes.push(frames);
+			if (r.takes.length < TAKE) return haloCatat(`Bagus. Sekali lagi: “Halo Perta” (${r.takes.length + 1} dari ${TAKE}).`);
+			const k = kalibrasi(r.takes);
+			if (!k) return haloBatal("Rekaman kurang jelas. Coba lagi di tempat yang lebih tenang.", true);
+			const angka = (T) => T.map((c) => Array.from(c, (x) => Math.round(x * 1000) / 1000));
+			haloNama({ templat: k.templates.map(angka), ambang: k.ambang });
+		}).catch((e) => haloBatal(MIC_ERR[e?.name] || "Mikrofon belum bisa dipakai untuk merekam."));
+		haloDress();
+	}
+	function haloBatal(teks, ulang) {
+		const r = halo.rekam;
+		if (!r) return;
+		halo.rekam = null;
+		haloTutup();
+		r.note.replaceChildren(teks);
+		if (ulang) haloTombolUlang(r.note);
+		haloMulai();
+		haloDress();
+	}
+	// the takes are done: the microphone is let go, then the voice gets a name (the user's own by default) and is saved
+	function haloNama(data) {
+		const r = halo.rekam;
+		haloTutup();
+		const input = Object.assign(document.createElement("input"), {
+			type: "text", maxLength: 60, value: frappe.session?.user_fullname || "", placeholder: "Nama suara",
+		});
+		input.setAttribute("aria-label", "Nama suara");
+		const simpan = Object.assign(document.createElement("button"), { type: "button", textContent: "Simpan" });
+		const batal = Object.assign(document.createElement("button"), {
+			type: "button", textContent: "Batal", onclick: () => haloBatal("Suara tidak disimpan."),
+		});
+		r.note.replaceChildren("Rekaman selesai. Nama suara ini:", " ", input, " ", simpan, " ", batal);
+		input.onkeydown = (e) => e.key === "Enter" && simpan.click();
+		input.focus();
+		simpan.onclick = async () => {
+			const nama = input.value.trim();
+			if (!nama) return input.focus();
+			simpan.disabled = batal.disabled = true;
+			try {
+				const x = await panggil("bpt.halo.simpan", { nama, templat: JSON.stringify(data.templat), ambang: data.ambang });
+				halo.suara.push({ id: x.id, nama: x.nama, ...data });
+				halo.mati = false;
+				try {
+					localStorage.removeItem(HALO_MATI);
+				} catch (e) {}
+				haloBatal(`Suara “${x.nama}” (${x.id}) tersimpan. Ucapkan “Halo Perta”, tunggu bola suara muncul, lalu bertanya.`, true);
+			} catch (e) {
+				r.note.firstChild.textContent = `${e.message} Nama suara ini:`;
+				simpan.disabled = batal.disabled = false;
+			}
+		};
+	}
+	function haloTombolUlang(note) {
+		note.append(" ", Object.assign(document.createElement("button"), { type: "button", textContent: "Kelola suara", onclick: haloKelola }));
+	}
+	// the account's voices, each with its Voice ID and Hapus, plus a new one and the on/off switch
+	function haloKelola() {
+		buka();
+		const note = bubble("note", "");
+		const isi = () => {
+			const baris = halo.suara.map((x) => {
+				const li = document.createElement("div");
+				const hapus = Object.assign(document.createElement("button"), { type: "button", textContent: "Hapus" });
+				hapus.onclick = async () => {
+					hapus.disabled = true;
+					try {
+						await panggil("bpt.halo.hapus", { id: x.id });
+						halo.suara = halo.suara.filter((y) => y.id !== x.id);
+						haloTutup();
+						haloMulai();
+						haloDress();
+						isi();
+					} catch (e) {
+						li.textContent = e.message;
+					}
+				};
+				li.append(`${x.nama} (${x.id}) `, hapus);
+				return li;
+			});
+			const baru = Object.assign(document.createElement("button"), { type: "button", textContent: "Daftarkan suara baru", onclick: haloRekam });
+			const saklar = Object.assign(document.createElement("button"), {
+				type: "button", textContent: halo.mati ? "Nyalakan “Halo Perta”" : "Matikan “Halo Perta”",
+				onclick: () => {
+					haloSaklar();
+					isi();
+				},
+			});
+			note.replaceChildren(
+				halo.suara.length ? `Suara terdaftar (${halo.mati ? "panggilan mati" : "panggilan aktif"}):` : "Belum ada suara terdaftar.",
+				...baris, baru, " ", ...(halo.suara.length ? [saklar] : []),
+			);
+		};
+		isi();
+	}
+	function haloSaklar() {
+		halo.mati = !halo.mati;
+		try {
+			halo.mati ? localStorage.setItem(HALO_MATI, "1") : localStorage.removeItem(HALO_MATI);
+		} catch (e) {}
+		if (halo.mati) haloTutup();
+		else haloMulai();
+		haloDress();
+	}
+	haloBtn.onclick = () => {
+		if (halo.rekam) return haloBatal("Rekaman “Halo Perta” dibatalkan.");
+		if (!halo.suara.length) return haloRekam();
+		haloSaklar();
+		haloTombolUlang(bubble("note", halo.mati ? "Panggilan “Halo Perta” dimatikan." : "Panggilan “Halo Perta” aktif."));
+	};
+
 	function buka() {
 		panel.classList.add("open");
 		if (!log.childElementCount) kosong();
@@ -941,6 +1204,7 @@ function mount() {
 		if (busy) return;
 		endVoice();
 		history = [];
+		tawar = false;
 		kosong();
 		q.focus();
 	};
@@ -962,8 +1226,13 @@ function mount() {
 	};
 	frappe.realtime.on("bpt_asisten", (m) => m && m.id === reqId && langkah(m.langkah));
 	// leaving the tab ends the conversation: a live microphone in a tab nobody watches
-	document.addEventListener("visibilitychange", () => document.hidden && endVoice("Sesi suara dihentikan karena halaman ditinggalkan.", true));
-	addEventListener("pagehide", () => endVoice());
+	document.addEventListener("visibilitychange", () => {
+		if (!document.hidden) return haloMulai();
+		haloBatal("Rekaman “Halo Perta” dihentikan karena halaman ditinggalkan.");
+		haloTutup(); // a hidden tab never listens
+		endVoice("Sesi suara dihentikan karena halaman ditinggalkan.", true);
+	});
+	addEventListener("pagehide", () => (haloTutup(), endVoice()));
 	// Voice: tap the right Option/Alt key on its own to open the panel talking, tap again to stop (Jesse 2026-12-07).
 	// Only a tap counts: another key or a click while it is down (⌥ shortcuts, ⌥+e accents), or holding it longer than a
 	// second, doesn't. Capture phase on window, so it sees keys before Frappe's handlers.
@@ -994,6 +1263,8 @@ function mount() {
 		true
 	);
 	dress();
+	haloDress();
+	haloMuat();
 }
 
 $(document).on("app_ready", () => {

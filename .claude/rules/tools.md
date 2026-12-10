@@ -62,9 +62,9 @@ those with the port free.
   refuses `bpt.api.peta` (its stubbed `frappe.call` promise rejects, as after Frappe handled a 403): the mark lifts with
   "BPT Live belum bisa dimuat." and the next `tampil` asks again (Abel 2026-12-01). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
-  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (Sumedang and Ciayu), its search into a map copy (19 stations,
+  into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (every MOR 3 BPT of `setup.SITUS`, read with the bench's python), its search into PT KUWERA PANDU KARYA (a map copy until 2026-12-09, a sample BPT since; 19 stations,
   no record links) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4) and Ujung Berung's
-own static 14-station twin (BPT Petras Ujung Berung, pinned by its records' names: 7 Hydrostatic Test, 11 Stamping, 12
+own 14-station twin (BPT Petras Ujung Berung, pinned by its records' names: 7 Hydrostatic Test, 11 Stamping, 12
 Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA TRADING UJUNG BERUNG); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
   (7 Stamping, 11 Sandblast, 12 Tebal Plat, 15 Pasang Katup; twin14's built-in names equal SMD's records', so this passes
   before a reseed too); then every path the leak hunt found, replayed over HTTP as Pemilik SMD and Pertamina. Stills to
@@ -81,7 +81,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (gate: boot `bpt_asisten_topik`, `?topik=spbe` an SPBE-only user whose panel names no BPT,
   `?role=none` no topic and no button; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), the round button (wave, arrow, cross), `tanya` sent with
-  `messages`, `request_id` and `terbuka` only, a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, "download pdf" after Percakapan baru refused, BPT Live placement, phone width, map moves to `perintah`, `buka` to
+  `messages`, `request_id`, `terbuka` and `layar` only, a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, the typed report's PDF/Excel offer and a bare "iya" downloading both with no `tanya` call, "download pdf" after Percakapan baru refused, BPT Live placement, phone width, map moves to `perintah`, `buka` to
   `route_options` + `set_route` after the answer. The voice (Gemini Live, Jesse 2026-12-07): the test serves fake `/assets/bpt/vendor/genai.js` and `orb-ui.js`
   (the SDK hands its callbacks to `window.LIVE`, the test plays Google's side), Chromium's fake microphone, and stubs `bpt.suara.sesi`/`alat`
   (`?sesi=error`, `?mic=tolak`, `?tunda=<ms>`): only a lone right-⌥ tap opens the panel talking, the token with the CSRF header and v1beta, 16 kHz PCM
@@ -89,7 +89,14 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   the session, a second tap ending it, the spoken turn in the next typed history; a report bringing the thread back with the session on, `unduh_laporan`
   answered by the panel (the spoken answer as the report's `ringkasan`), camera moves and screens while talking, a cancelled call unanswered, an unknown tool's
   error, goAway's "Mulai lagi", Tutup and Percakapan baru ending it, a typed "bacakan" asked by voice; no key, a denied microphone and plain http each say why in
-  the chat. Run `bench build --app bpt` first.
+  the chat. "Halo Perta": `?suara=1` (boot `bpt_asisten_suara`, `session.user`) shows the header's mic button, hidden without it; a
+  second Chromium plays a `say` (Damayanti) "Halo Perta" on a loop through `--use-file-for-fake-audio-capture`: the 5 takes record
+  themselves, a name is asked and only the features go to `bpt.halo.simpan` (stubbed in the page; a malformed server row is dropped,
+  the first version's `bpt_halo:<user>` cleared), the saved note shows the Voice ID, the next phrase calls `bpt.suara.sesi` once, the
+  listener is off while talking, off starts nothing and stays off after a reload, Kelola suara lists and deletes it (macOS only, `say`). Run `bench build --app bpt` first.
+- `node halotest.mjs`: the Halo Perta engine (`public/js/asisten/halo.js`) in node, no browser, bench or build (macOS `say`,
+  voice Damayanti): 5 takes as the enrollment, then 6 positives (alone, in a sentence, over noise) must each fire once and 12
+  negatives, "Halo Pertamina" and "Halo Pertiwi" included, never.
 - `node desk_crawl.mjs [user ...]` (default: Administrator, Pertamina, `mor3` and SMD's and MBD's owners and operators,
   no SPBE-only user; for an SPBE change pass `operator@chunur.test pemilik@sumedang.test`): every screen each role can reach in real Desk (needs `bench start`; read-only): every
   sidebar item, Saved Filters, the filter popover, the report view, the first record (every tab, its PDF), the new
@@ -484,6 +491,6 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   (`kamera.md`) a doubtful read answers `ditahan` 1, `cocok` 0: the camera fields fill in once it is settled.
 - `tools/masuk.sh <email>`: opens BPT Live in your browser as a demo user (`bench browse --user` needs developer_mode).
 - `python3 tools/desktop_icons.py`: regenerates the desktop icon tiles (needs the network, see `brand.md`).
-- `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`, `port_twin_ujb.py`: see `twin.md`; `spanduk.py` is a helper three of them import (the name banner), not run alone.
+- `python3 port_twin.py`, `port_twin14.py`, `port_twin_cym.py`, `port_twin_ujb.py`: see `twin.md`; `spanduk.py` (the name banner, three of them) and `papan_truk.py` (the trucks' side board, CMG and UJB) are helpers they import, not run alone.
 - `python3 peta_satelit.py`: rebuilds the map's two satellite textures (`twin.md`). Its downloads (~125 MB) are cached in
   `tools/out/peta_data`, and NOAA's server sometimes answers 503; the script retries.

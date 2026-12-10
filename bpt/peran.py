@@ -431,11 +431,25 @@ def saring(*args, **kwargs):
 	elif _tanpa_cakupan_saya(user):  # a scoped role with no scope would see every BPT: refuse instead
 		frappe.throw("Akun Anda belum diberi BPT. Hubungi admin.", frappe.PermissionError)
 	fd.pop("ignore_user_permissions", None)  # reportview, get_list, link search honour it where a field allows it
+	if method == "frappe.client.validate_link_and_fetch" and fd.get("doctype") == "Address" and (
+		set(PERAN_BPT) & set(frappe.get_roles(user)) and boleh("Delivery Note", "create", user=user)):
+		# the DO form checks the address detail_pihak put on it; no scoped role reads Address, so the same answer for
+		# a missing one and one not linked to a Customer or Company the user reads, else `pengiriman.cek_tautan`
+		# answers with its name only
+		_cek_alamat(fd.get("docname"), user)
+		frappe.flags.bpt_alamat_dicek = fd.get("docname")
 	if method.startswith("frappe.desk.search.search_") or method == "frappe.client.validate_link_and_fetch":
 		fd.pop("query", None)  # ERPNext's custom link queries run raw SQL on any table (get_filtered_child_rows)
+		_tanpa_saringan_pihak(fd)
 	for m in filter(None, (method, dalam(method))):  # the mapper's `method` is a call of its own
 		if m == method and m in ERPNEXT_DO:
 			_cek_do(user, fd, *ERPNEXT_DO[m])
+			if m == "erpnext.accounts.party.get_party_details":
+				# its render_address checked Address read, which no scoped role has: a customer with an address was
+				# refused (demo 2026-12-09). _cek_do has checked the party; the addresses are that party's own
+				# defaults (no address argument is allowed) and the company's, so `pengiriman.detail_pihak` (the
+				# override; Frappe drops an `ignore_permissions` argument) skips ERPNext's second check
+				frappe.flags.bpt_pihak_dicek = True
 		elif m.startswith("erpnext.") and m not in ERPNEXT_BOLEH:
 			frappe.throw(TOLAK, frappe.PermissionError)
 		if m.startswith(DILARANG):
@@ -496,7 +510,19 @@ def saring(*args, **kwargs):
 	if method == "frappe.desk.notifications.get_open_count":
 		if not (fd.get("doctype") and boleh(fd.get("doctype"), "read", doc=fd.get("name"))):
 			frappe.throw(TOLAK, frappe.PermissionError)
-		fd["items"] = json.dumps(_hitung_boleh(fd.get("doctype"), fd.get("items")))
+		hitung = _hitung_boleh(fd.get("doctype"), fd.get("items"))
+		# a record every company reads (an Item, a sample or company-less Customer): Frappe counts the linked rows with
+		# get_all, so another company's DOs to it showed; a scoped user gets no count of a per-company DocType there
+		if _pt_saya(user) is not None and (fd.get("doctype") == "Item" or (fd.get("doctype") == "Customer" and not (
+			isinstance(fd.get("name"), str) and frappe.db.get_value("Customer", fd.get("name"), "bpt_perusahaan")))):
+			hitung = [d for d in hitung if not frappe.get_meta(d).has_field("company")]
+		fd["items"] = json.dumps(hitung)
+	# Frappe's whitelisted get_default_address names any party's address with no check (leak hunt 2026-12-09)
+	if method == "frappe.contacts.doctype.address.address.get_default_address" and _pt_saya(user) is not None:
+		dt, dn = fd.get("doctype"), fd.get("name")
+		if not (isinstance(dt, str) and isinstance(dn, str) and frappe.db.exists("DocType", dt)
+			and frappe.db.exists(dt, dn) and boleh(dt, "read", doc=dn)):  # fmt: skip
+			frappe.throw(TOLAK, frappe.PermissionError)
 	if path == "/printview" or method.startswith(CETAK):
 		dt = fd.get("doctype") or fd.get("doc")
 		names = fd.get("name")
@@ -580,6 +606,21 @@ def _cek_kunci_do(k: str, x, induk: dict, user: str) -> None:
 		frappe.throw(TOLAK, frappe.PermissionError)
 
 
+def _tanpa_saringan_pihak(fd) -> None:
+	"""An Item link search without ERPNext's item_query (popped above) took the DO form's `customer`/`supplier` filter
+	as Item's own `customer` field, so once a customer was chosen TBG-3KG never showed (demo 2026-12-09). item_query
+	itself drops them (erpnext/controllers/queries.py); so do we. A filter that does not parse is left to Frappe."""
+	if fd.get("doctype") != "Item" or not fd.get("filters"):
+		return
+	f = fd["filters"]
+	try:
+		f = json.loads(f) if isinstance(f, str) else f
+	except ValueError:
+		return
+	if isinstance(f, dict) and ({"customer", "supplier"} & set(f)):
+		fd["filters"] = json.dumps({k: v for k, v in f.items() if k not in ("customer", "supplier")})
+
+
 def _cek_alamat(nama, user: str) -> None:
 	"""An Address the DO form names: one linked to a Company or a Customer the user reads (same answer for missing)."""
 	links = frappe.get_all("Dynamic Link", filters={"parenttype": "Address", "parent": nama if isinstance(nama, str) else "",
@@ -608,6 +649,8 @@ METODE_FITUR = {
 	"bpt.asisten.tanya": "asisten",
 	"bpt.asisten.unduh": ("asisten", "unduh"),  # a download is a download, from the Asisten too (leak hunt RISK 3)
 	"bpt.suara.": ("asisten", "suara"),  # Gemini Live: the Asisten's voice (suara.sesi, suara.alat)
+	"bpt.halo.daftar": ("asisten", "suara"),  # the "Halo Perta" voices; hapus stays open to the owner (PDP erasure)
+	"bpt.halo.simpan": ("asisten", "suara"),
 	"bpt.api.twin_snapshot": "bpt_live",
 	"bpt.api.peta": "bpt_live",
 	"bpt.dasbor.data": "dasbor",
@@ -690,6 +733,8 @@ def boot(bootinfo):
 		bootinfo.bpt_asisten = asisten.aktif()
 		# the Asisten's topics, BPT and/or SPBE (Abel 2026-12-09): the panel mounts only with one
 		bootinfo.bpt_asisten_topik = sorted(asisten.topik()) if bootinfo.bpt_asisten else []
+		# "Halo Perta" listens only for a user who may talk: judged per side like suara.sesi (asisten.sisi_fitur; leak hunt)
+		bootinfo.bpt_asisten_suara = bool(bootinfo.bpt_asisten_topik) and bool(asisten.sisi_fitur("suara"))
 		# an account with a temporary password: Desk shows the change-password dialog (replikasi/akun.py)
 		from bpt.replikasi import akun
 
@@ -702,6 +747,7 @@ def boot(bootinfo):
 		# no Asisten button when the flags are unknown (fail closed); the server fence answers any write anyway
 		bootinfo.setdefault("bpt_asisten", False)
 		bootinfo.setdefault("bpt_asisten_topik", [])
+		bootinfo.setdefault("bpt_asisten_suara", False)
 		bootinfo.setdefault("bpt_hanya_baca", [])
 		bootinfo.setdefault("bpt_sandi_sementara", False)
 	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed
@@ -830,6 +876,41 @@ def boleh_downtime(doc, ptype=None, user=None) -> bool:
 
 
 BACA_PTYPE = (None, "read", "report", "print", "export", "email", "select", "share")
+
+
+def _pt_saya(user: str) -> set | None:
+	"""The companies a scoped user (`TERCAKUP` or Max) works for, its Company permissions; None as `_situs_saya`."""
+	if _bebas(user) or not set(frappe.get_roles(user)) & {*TERCAKUP, MAX}:
+		return None
+	return {p.doc for p in frappe.permissions.get_user_permissions(user).get("Company", [])}
+
+
+def kondisi_pelanggan(user=None) -> str:
+	"""permission_query_conditions for Customer: its company (`bpt_perusahaan`) is one of the user's, or it is a shared
+	sample customer (leak hunt 2026-12-09: every company read every customer). Fail closed: no company, only samples."""
+	pt = _pt_saya(user or frappe.session.user)
+	if pt is None:
+		return ""
+	milik = f"`tabCustomer`.bpt_perusahaan in ({', '.join(frappe.db.escape(p) for p in sorted(pt))})" if pt else "1=0"
+	return f"({milik} or `tabCustomer`.bpt_data_contoh = 1)"
+
+
+def boleh_pelanggan(doc, ptype=None, user=None) -> bool:
+	"""has_permission for Customer: read its own company's and the samples; anything else only its own company's, as
+	stored (a sample is nobody's to change)."""
+	pt = _pt_saya(user or frappe.session.user)
+	if pt is None:
+		return True
+	if isinstance(doc, str):
+		doc = frappe.get_doc("Customer", doc)
+	tersimpan_ = frappe.db.get_value("Customer", doc.name, ["bpt_perusahaan", "bpt_data_contoh"], as_dict=True) if (
+		doc.name and not doc.is_new()) else None
+	if not doc.is_new() and not tersimpan_:
+		return False  # a name that isn't stored: never judged on the values sent
+	sumber = tersimpan_ or doc
+	if ptype in BACA_PTYPE and sumber.get("bpt_data_contoh"):
+		return True
+	return sumber.get("bpt_perusahaan") in pt
 
 
 def tersimpan(doc, ptype=None, user=None) -> bool:
@@ -2031,7 +2112,10 @@ def _check():
 		frappe.set_user("Administrator")
 		assert not alokasi.sinkron(), "sinkron created rows on a second run"
 		n_semua = frappe.db.count(alokasi.DT)
-		assert n_semua >= len(semua) + 90, n_semua
+		# a row per BPT (UJB under its registered name) and per registered BPT, one where they fold alike
+		sebagai = {s["pf"]: s["terdaftar"] for s in setup.SITUS if s["terdaftar"]}
+		harap = {lipat_nama(sebagai.get(p, p)) for p in semua} | {lipat_nama(t["nama"]) for t in alokasi.terdaftar()}
+		assert n_semua >= len(harap), (n_semua, len(harap))
 		mbd_baris = frappe.db.get_value(alokasi.DT, {"plant_floor": situs["MBD"]["pf"]})
 		# a renamed Plant Floor (Frappe renames the link, not the row) keeps its one row (audit 2026-10-26)
 		frappe.db.sql(f"update `tab{alokasi.DT}` set name = 'BPT UJI LAMA', bpt = 'BPT UJI LAMA' where name = %s", mbd_baris)
@@ -2178,7 +2262,10 @@ def _cek_tulis_max(situs: dict, minta):
 	2026-12-09), and none of the leak hunt's bypasses of that day: a write judged on the values sent, renames and
 	discard, document methods, child rows on their own, a return or amendment of another company's DO. Writes inside
 	`_check`'s transaction, which rolls back."""
-	from bpt import alokasi, setup
+	from werkzeug.test import EnvironBuilder
+	from werkzeug.wrappers import Request
+
+	from bpt import alokasi, pengiriman, setup
 
 	smd, mbd = situs["SMD"], situs["MBD"]
 	ws = frappe.get_all("Workstation", filters={"plant_floor": smd["pf"]}, pluck="name", order_by="name", limit=1)[0]
@@ -2197,14 +2284,38 @@ def _cek_tulis_max(situs: dict, minta):
 	jam = frappe.db.get_value("Workstation Working Hour", {"parent": ws}) or "x"
 	m = "/api/method/"
 
-	def do(perusahaan, kode):
+	# customers are per company (leak hunt 2026-12-09); throwaway ones, rolled back
+	def pelanggan_baru(nama, **f):
+		return frappe.get_doc({"doctype": "Customer", "customer_name": nama, "customer_type": "Company",
+			"customer_group": "Commercial", "territory": "Indonesia", **f}).insert(ignore_permissions=True).name  # fmt: skip
+
+	try:
+		pelanggan_baru("Uji Tanpa PT")
+		raise AssertionError("a customer without a company was saved")
+	except frappe.ValidationError:
+		frappe.clear_messages()
+	pel_smd = pelanggan_baru("Uji Pelanggan SMD", bpt_perusahaan=company)
+	pel_mbd = pelanggan_baru("Uji Pelanggan MBD", bpt_perusahaan=mbd["company"])
+	pel_contoh = pelanggan_baru("Uji Pelanggan Contoh", bpt_data_contoh=1)
+
+	def do(perusahaan, kode, pelanggan=None):
 		return frappe.get_doc({
-			"doctype": "Delivery Note", "customer": frappe.db.get_value("Customer", {}), "company": perusahaan,
+			"doctype": "Delivery Note", "customer": pelanggan or pel_smd, "company": perusahaan,
 			"items": [{"item_code": stok.TABUNG, "qty": len(kode), "rate": 0, "allow_zero_valuation_rate": 1,
 				"warehouse": stok.gudang(perusahaan)}],
 			"bpt_tabung": [{"tabung": k} for k in kode],
 		})
 
+	# addresses: one of the DO's customer (ERPNext's validate renders it; no BPT role reads Address, demo 2026-12-09)
+	# and one of MBD's company, never on SMD's DO
+	def alamat(dt, nama):
+		return frappe.get_doc({"doctype": "Address", "address_title": f"Uji {nama}", "address_type": "Shipping",
+			"address_line1": "Jl. Uji", "city": "Uji", "country": "Indonesia",
+			"links": [{"link_doctype": dt, "link_name": nama}]}).insert(ignore_permissions=True).name  # fmt: skip
+
+	alamat_sendiri = alamat("Customer", pel_smd)
+	alamat_mbd = alamat("Customer", pel_mbd)
+	alamat_lain = alamat("Company", mbd["company"])
 	try:
 		for i, user in enumerate((smd["operator"], smd["pemilik"])):
 			frappe.set_user(user)
@@ -2256,7 +2367,26 @@ def _cek_tulis_max(situs: dict, minta):
 			# the DO form's ERPNext calls (ERPNEXT_DO, DOK_DO): own company, warehouse and customer pass; another's, a
 			# missing one, a Supplier party or a run on a station are refused, each with the same answer
 			gp, alamat = m + "erpnext.accounts.party.get_party_details", m + "erpnext.setup.doctype.company.company.get_default_company_address"
-			pelanggan = frappe.db.get_value("Customer", {})
+			pelanggan = pel_smd
+			# another company's customer: not listed, not read, its details, address and DO refused; a sample is read only
+			assert set(frappe.get_list("Customer", pluck="name", filters={"name": ("like", "Uji Pelanggan%")})) == {
+				pel_smd, pel_contoh}, f"{user}: Customer list"
+			assert not boleh("Customer", "read", doc=pel_mbd) and boleh("Customer", "read", doc=pel_contoh), user
+			assert not boleh("Customer", "write", doc=pel_contoh), f"{user} writes a sample customer"
+			assert minta(m + "erpnext.accounts.party.get_party_details", "POST", party=pel_mbd, party_type="Customer",
+				company=company, doctype="Delivery Note"), f"{user}: MBD's customer's details"
+			assert minta(m + "frappe.client.validate_link_and_fetch", doctype="Address", docname=alamat_mbd), user
+			ditolak(do(company, [], pel_mbd).insert, f"{user}: a DO to MBD's customer")
+			alamat_awal = m + "frappe.contacts.doctype.address.address.get_default_address"
+			assert minta(alamat_awal, doctype="Customer", name=pel_mbd), f"{user}: MBD's customer's default address"
+			assert minta(alamat_awal, doctype="Company", name=mbd["company"]), f"{user}: MBD's default address"
+			assert not minta(alamat_awal, doctype="Customer", name=pel_smd), f"{user}: its own customer's address"
+			# a shared record's dashboard counts no per-company rows (Frappe's get_all would count MBD's DOs too)
+			hitung = m + "frappe.desk.notifications.get_open_count"
+			assert not minta(hitung, doctype="Customer", name=pel_contoh, items=json.dumps(["Delivery Note"])) and (
+				json.loads(frappe.local.form_dict["items"]) == []), f"{user}: a sample customer's DO count"
+			assert not minta(hitung, doctype="Customer", name=pel_smd, items=json.dumps(["Delivery Note"])) and (
+				json.loads(frappe.local.form_dict["items"]) == ["Delivery Note"]), f"{user}: its own customer's DO count"
 			assert not minta(gp, "POST", party=pelanggan, party_type="Customer", company=company), f"{user}: own party details"
 			assert minta(gp, "POST", party=pelanggan, party_type="Customer", company=mbd["company"]), f"{user}: MBD's party details"
 			assert minta(gp, "POST", party="tidak-ada", party_type="Customer", company=company), f"{user}: a missing customer"
@@ -2268,6 +2398,36 @@ def _cek_tulis_max(situs: dict, minta):
 			for salah in ({"posting_date": "2000-01-01') or 1=1 -- -"}, {"posting_date": "09-12-2026"},
 				{"doctype": "Purchase Order"}, {"company_address": "x-Billing"}, {"account": "x"}, {"pos_profile": "x"}):
 				assert minta(gp, "POST", **{**sendiri, **salah}), f"{user}: get_party_details with {salah}"
+			# a customer with an address: render_address checked Address read, which Max lacks (Abel's demo
+			# 2026-12-09); saring sets ignore_permissions itself after _cek_do, and refuses one the client sends
+			frappe.flags.bpt_pihak_dicek = None
+			assert not minta(gp, "POST", **sendiri) and frappe.flags.pop("bpt_pihak_dicek", None), user
+			assert minta(gp, "POST", party=pelanggan, party_type="Customer", company=mbd["company"]) and not frappe.flags.get(
+				"bpt_pihak_dicek"), f"{user}: a refused call marked checked"
+			assert frappe.get_hooks("override_whitelisted_methods").get(gp.removeprefix(m)) == [
+				"bpt.pengiriman.detail_pihak"], "restart bench start (hooks.py changed)"
+			# the override itself: Address read only behind saring's mark; called by its own name it is ERPNext's
+			ditolak(lambda: pengiriman.detail_pihak(**sendiri), f"{user}: detail_pihak without saring's mark")
+			frappe.flags.bpt_pihak_dicek = True
+			assert pengiriman.detail_pihak(**sendiri).get("customer_address"), user  # its default, maybe not ours
+			# the form then checks that address's link: its name only, and only for an address of its own customer
+			vl = m + "frappe.client.validate_link_and_fetch"
+			assert not minta(vl, doctype="Address", docname=alamat_sendiri, query="x", filters="{}") and (
+				pengiriman.cek_tautan("Address", alamat_sendiri) == {"name": alamat_sendiri}), user
+			assert minta(vl, doctype="Address", docname=alamat_lain), f"{user}: MBD's address link"
+			assert minta(vl, doctype="Address", docname="tidak-ada"), f"{user}: a missing address link"
+			frappe.local.request = Request(EnvironBuilder(path="/", method="POST").get_environ())  # Frappe's reads it
+			try:
+				assert not pengiriman.cek_tautan("Address", alamat_sendiri), f"{user}: cek_tautan without the mark"
+			finally:
+				frappe.local.request = None
+			assert minta(gp, "POST", ignore_permissions=1, **sendiri), f"{user}: a client's ignore_permissions"
+			# the item row's search: the DO's customer filter would hide TBG-3KG once item_query is popped
+			cari = json.dumps({"customer": pelanggan, "is_sales_item": 1, "has_variants": 0})
+			assert not minta(m + "frappe.desk.search.search_link", "POST", doctype="Item", txt="", filters=cari,
+				query="erpnext.controllers.queries.item_query"), user
+			assert json.loads(frappe.local.form_dict["filters"]) == {"is_sales_item": 1, "has_variants": 0}, user
+			assert "query" not in frappe.local.form_dict, user
 			pajak = m + "erpnext.controllers.accounts_controller.get_default_taxes_and_charges"
 			assert not minta(pajak, "POST", master_doctype="Sales Taxes and Charges Template", tax_template="", company=company), user
 			assert minta(pajak, "POST", master_doctype="Purchase Taxes and Charges Template", company=company), f"{user}: master_doctype"
@@ -2320,8 +2480,16 @@ def _cek_tulis_max(situs: dict, minta):
 			except frappe.PermissionError as e:
 				frappe.clear_messages()
 				assert dn_lain.customer not in str(e), f"{user}: the refusal names {dn_lain.customer}"
+			asing = do(company, [])
+			asing.company_address = alamat_lain
+			ditolak(asing.insert, f"{user}: MBD's address on its DO")
+			asing = do(company, [])
+			asing.customer_address = alamat_lain  # an address, but not of the DO's customer
+			ditolak(asing.insert, f"{user}: another party's address as customer_address")
 			dn = do(company, siap[2 * i : 2 * i + 2]).insert()
+			assert not dn.flags.ignore_permissions and "bpt_alamat" not in dn.flags, f"{user}: a DO kept the lifted check"
 			dn.submit()
+			assert not dn.flags.ignore_permissions and "bpt_alamat" not in dn.flags, f"{user}: a submit kept it"
 			assert set(frappe.get_all("Tabung LPG", filters={"name": ("in", siap[2 * i : 2 * i + 2])}, pluck="status")) == {
 				"Beredar"}, f"{user}: its DO didn't ship"
 			dn.cancel()

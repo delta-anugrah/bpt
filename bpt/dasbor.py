@@ -103,7 +103,7 @@ def _data(pfs, from_date, to_date) -> dict:
 		v = {"pfs": pfs, "dari": dari, "sampai": sampai}
 		w = "plant_floor in %(pfs)s and tanggal between %(dari)s and %(sampai)s"
 		# afkir before the blast. ponytail: the default line's order; SMD weighs before it blasts, so its few Berat afkirs
-		# (~1 %) count as blasted here and in peran._cek_dasbor. Per-BPT order (Workstation.bpt_kunci) if that matters.
+		# (~4 %, v0.0.78) count as blasted here and in peran._cek_dasbor. Per-BPT order (Workstation.bpt_kunci) if that matters.
 		lewat = "ifnull(alasan_afkir, '') in ('Bocor', 'Pengembangan')"
 		kolom = f"""count(*) n, sum(status = 'Lulus') lulus, sum(status = 'Afkir') afkir, sum(gas_dibuang) gas,
 			sum(gas_dibuang > 0) bergas, sum(alasan_afkir = 'Bocor') bocor, sum(not {lewat} and ifnull(kelas, '') != 'R1') blast,

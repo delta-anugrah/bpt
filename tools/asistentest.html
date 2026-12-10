@@ -14,8 +14,12 @@ window.frappe = {
   // peran.boot's flag (false on the on-prem copy); ?asisten=0 is the copy, ?asisten=tanpa a boot without it
   // and the user's Asisten topics (peran.boot bpt_asisten_topik): ?role=none has none, ?topik=spbe an SPBE-only user
   boot: P.get('asisten') === 'tanpa' ? {} : {bpt_asisten: P.get('asisten') !== '0',
-    bpt_asisten_topik: P.get('role') === 'none' ? [] : (P.get('topik') || 'bpt').split(',')},
+    bpt_asisten_topik: P.get('role') === 'none' ? [] : (P.get('topik') || 'bpt').split(','),
+    // peran.boot's "Halo Perta" flag (Setelan Akses suara): ?suara=1 shows the header's mic button
+    bpt_asisten_suara: P.get('suara') === '1'},
+  session: {user: 'tes@contoh.test'},
   get_route_str: () => LOG.route,
+  get_route: () => (LOG.route || '').split('/'),
   // Frappe's set_route takes the parts as arguments; route_options are what the next view reads (then null again)
   set_route: (...r) => { const s = r.join('/'); LOG.routes.push(s); LOG.ro.push(frappe.route_options); frappe.route_options = null; LOG.route = s;
     LOG.answersAtRoute.push(document.getElementById('bpt-asisten').shadowRoot.querySelectorAll('.msg.b').length);
@@ -83,6 +87,23 @@ window.fetch = (url, opt) => {
     const body = JSON.parse(opt.body);
     LOG.alat.push({...body, csrf: opt.headers['X-Frappe-CSRF-Token']});
     return new Promise(ok => setTimeout(() => ok(json({...ALAT[body.name] || ALAT.tidak_ada})), Number(P.get('tunda') || 200)));
+  }
+  // bpt.halo: the server's Suara Halo rows, kept in this page's localStorage so a reload finds them as the server would
+  if (u.includes('bpt.halo.')) {
+    const rows = JSON.parse(localStorage.getItem('uji_halo_server') || '[]'), body = JSON.parse(opt.body || '{}');
+    LOG.halo = LOG.halo || [];
+    LOG.halo.push({method: u.split('/').pop(), body});
+    if (u.endsWith('bpt.halo.simpan')) {
+      const id = 'SH-' + String(rows.length + 1).padStart(5, '0');
+      rows.push({id, nama: body.nama, ambang: body.ambang, templat: JSON.parse(body.templat)});
+      localStorage.setItem('uji_halo_server', JSON.stringify(rows));
+      return Promise.resolve(json({id, nama: body.nama}));
+    }
+    if (u.endsWith('bpt.halo.hapus')) {
+      localStorage.setItem('uji_halo_server', JSON.stringify(rows.filter(r => r.id !== body.id)));
+      return Promise.resolve(json({id: body.id}));
+    }
+    return Promise.resolve(json(rows));
   }
   return fetchAsli(url, opt);
 };

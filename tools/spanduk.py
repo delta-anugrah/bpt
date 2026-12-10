@@ -2,7 +2,7 @@
 
 spanduk(J, anchor, x, y, w, yaw, h) puts it after the source line `anchor`: a w-metre banner on the inner face of a tall
 wall at plan (x, y), turned by yaw (0 faces plan south, -pi/2 plan west), its centre h metres up, with this BPT's name (PLANT.name, set from the snapshot before the build) and
-the Pertamina and PERTA logos. Desk only: it needs ASSET, which the port adds.
+the Pertamina and PERTA logos. It needs ASSET, which the port adds; UJB keeps the banner in its source (standalone ASSET ''), and its port only checks it is this text.
 """
 
 

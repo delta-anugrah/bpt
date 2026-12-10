@@ -8,7 +8,7 @@ import { AWAN_CSS as AWAN, AWAN_HTML } from "./bpt_live/awan.js";
 
 frappe.provide("bpt.live");
 // BPTs with a twin of their own, by BPT code: Sumedang's (tools/port_twin14.py, Jesse 2026-10-21), PT CIAYUMAJAKUNING GAS's
-// (CMG) from Jesse's drawing of BPT Ciayu (tools/port_twin_cym.py, 2026-11-03), Ujung Berung's static one from its scan
+// (CMG) from Jesse's drawing of BPT Ciayu (tools/port_twin_cym.py, 2026-11-03), Ujung Berung's from its scan
 // (tools/port_twin_ujb.py, 2026-11-17); the rest get the default (19-station) one
 const TWIN_SENDIRI = { SMD: mount14, CMG: mountCym, UJB: mountUjb };
 // Pertamina's list of registered BPTs is Pertamina's view of its network: bpt.api.peta sends it only to its roles (and
@@ -574,6 +574,9 @@ bpt.live.halaman = (host) => {
 			const n = twin ? aktif : last || sites[0]?.name;
 			return sites.find((s) => s.name === n)?.maya || n || "";
 		},
+		// the BPT the screen shows (the Asisten's "BPT ini"): none on the map; a map copy's own name, which the server
+		// drops (no records of its own)
+		layar: () => (twin ? aktif : ""),
 	};
 	bpt.live.twin = proxy;
 
