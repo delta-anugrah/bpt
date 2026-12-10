@@ -104,7 +104,7 @@ locked in code and prompt. PR #153 (v0.0.68): the voice's vendored modules serve
 (Ansible).
 
 - **Waiting on Abel:** `gemini_api_key` on the demo and the cloud (Developer > Kunci API, a paid-tier key), then talk
-  once by hand (the wave button, a right ⌥ tap, "Halo Perta" after registering a voice with the header's mic button), also as CNR's operator on its SPBE topic.
+  once by hand (the wave button, a right ⌥ tap, "Halo Perta" after registering a voice in the header mic button's modal), also as CNR's operator on its SPBE topic.
 - **Cloud:** patch `akses_asisten_spbe` turned `asisten` and `suara` on for the SPBE roles; switch them off in Setelan
   Akses if a real SPBE owner should not have it yet (its gate data then goes to Anthropic and Google).
 - **No voice fallback:** without Gemini the voice button shows an error and typed chat still works. Claude has no

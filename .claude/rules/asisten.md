@@ -7,7 +7,6 @@ paths:
   - "bpt/public/js/asisten.bundle.js"
   - "bpt/public/js/asisten/*.js"
   - "bpt/public/vendor/genai.js"
-  - "bpt/public/vendor/orb-ui.js"
   - "tools/asisten_desk.mjs"
   - "tools/asistentest.*"
   - "tools/halotest.mjs"
@@ -62,20 +61,24 @@ also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor 
   site or gate names, a driver's name, the prompt's own text, a world fact or a tool of the other side that ran.
 The panel (the cow ERP's interface on BPT's shadow root and `:host` tokens): one round button at the end of the text box,
 a wave (talk) while the box is empty, an arrow (send) once something is typed, a cross (end) while talking. Talking fades
-the thread out; an orb (orb-ui's "cloud" theme, vendored with React in `public/vendor/orb-ui.js`; a flat circle if it fails
-to load) takes its place with a state line ("Mendengarkan…", "Mencari di Retest Tabung…") and the words captioned under it
+the thread out; an orb (`public/js/asisten/orb.js`, Abel 2026-12-10: a canvas in PERTA PAS blue #0455B5 with a faint red light,
+bundled; idle shrinks to nothing, listening breathes and ripples with the user's
+voice, thinking turns its light faster, speaking swells with the assistant's; `data-state` mirrors it) takes its place with a state line ("Mendengarkan…", "Mencari di Retest Tabung…") and the words captioned under it
 as they are spoken; the same words go into the thread (question, a chip per tool, answer), so the conversation is there when
 it ends. A tap of the right Option key (right Alt elsewhere; "ketuk ⌥ kanan") opens the panel already talking; a second tap
 ends it (Jesse 2026-12-07). Only a lone tap counts (not a ⌥ combination, a click or a hold over 1 s). Not Fn: browsers never
 see it (macOS keeps it).
 "Halo Perta" (Abel 2026-12-09) starts the same voice conversation without a key tap. A mic button in the panel header
 (`#halo`; hidden unless boot `bpt_asisten_suara`, which `peran.boot` sets from `asisten.sisi_fitur("suara")`, per side
-like `suara.sesi`, so Setelan Akses `suara` off hides it; the stored data is dropped unless it has this version's shape) records the phrase 5 times on the first click, then
-turns it off and on, with "Kelola suara" (each voice by name and Voice ID, Hapus, "Daftarkan suara baru"); on by default once
-registered. After the 5 takes the panel asks a name (the user's full name prefilled) and saves the voice on the server
-(`bpt/halo.py`: `daftar`, `simpan`, `hapus`; DocType Suara Halo, autoname `SH-#####` = the Voice ID; features and threshold, never
+like `suara.sesi`, so Setelan Akses `suara` off hides it; the stored data is dropped unless it has this version's shape) opens the
+voices' modal over the panel (`#hm`, Abel 2026-12-10): with no voice an introduction and "Mulai rekam"; else the on/off switch, each
+voice (initial, name, Voice ID, Ganti nama, Hapus with an inline confirmation) and "Daftarkan suara baru" (off at 5). Recording shows
+5 steps, a ring that follows the microphone's level (filled while speech is heard) and what went wrong per take ("Belum terdengar
+suara", "Kurang jelas"); a backdrop click never drops it, Batal, the X, Esc, a hidden tab or a voice session does. Then an optional
+name (empty: the server's first free "Suara N", `halo._nama`). On by default once registered. The voice is saved on the server
+(`bpt/halo.py`: `daftar`, `simpan`, `ganti_nama` (30 an hour), `hapus`; DocType Suara Halo, autoname `SH-#####` = the Voice ID; features and threshold, never
 audio). Per account: `user` is always the session's, another account's voice is never listed or deleted ("Suara tidak ditemukan."),
-at most 5 voices and 10 saves an hour per account (`suara._batas`), `daftar` and `simpan` behind `suara._jaga` (the Asisten,
+at most 5 voices and 10 saves an hour per account (`suara._batas`), `daftar`, `simpan` and `ganti_nama` behind `suara._jaga` (the Asisten,
 Setelan Akses `suara` per side, not on the copy) and `peran.METODE_FITUR`; `hapus` needs only a signed-in owner, so a voice can
 be erased after `suara` is switched off, and deletes permanently; a System Manager's Desk delete keeps the Deleted Document
 row but not the features (`SuaraHalo.on_trash` empties `templat` before Frappe copies it; leak hunt 2026-12-09); `simpan` checks the shape exactly (5 takes of 10-250

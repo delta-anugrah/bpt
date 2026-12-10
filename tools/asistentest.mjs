@@ -1,5 +1,5 @@
 // Test the bundled Asisten PERTA PAS panel outside Frappe: role gate, CSS isolation, key isolation, chat history,
-// progress, errors, the Gemini Live voice session (SDK, orb and microphone faked), BPT Live placement, phone width.
+// progress, errors, the Gemini Live voice session (SDK and microphone faked), BPT Live placement, phone width.
 // No server or API call.
 // Tests the last `bench build --app bpt` (bpt/public/dist); screenshots land in out/.
 import {chromium} from 'playwright-core';
@@ -9,7 +9,7 @@ const APP = new URL('../bpt/public/', import.meta.url).pathname, OUT = new URL('
 const BUNDLE = readdirSync(APP + 'dist/js').filter(f => /^asisten\.bundle\.[^.]+\.js$/.test(f)).map(f => APP + 'dist/js/' + f)
   .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 // The vendored modules (bpt/public/vendor), faked: the Gemini SDK hands the test its callbacks and records what the panel
-// sends (window.LIVE); the orb records its states (window.ORB).
+// sends (window.LIVE). The orb is bundled (asisten/orb.js); its state is on .orb>div's data-state.
 const GENAI = `export class GoogleGenAI {
   constructor(o) { (window.LIVE ||= {}).opsi = o; }
   get live() { return {connect: async (a) => {
@@ -17,11 +17,9 @@ const GENAI = `export class GoogleGenAI {
     return {sendRealtimeInput: (x) => LIVE.sent.push(x), sendToolResponse: (x) => LIVE.tools.push(...x.functionResponses), close: () => LIVE.closed++};
   }}; }
 }`;
-const ORB = `export function mountOrb(el) { (window.ORB ||= []).push('mount'); return {set: (s) => ORB.push(s.state), destroy() {}}; }`;
 const serve = route => {
   const url = new URL(route.request().url()), f = url.pathname.slice(1);
   if (f === 'assets/bpt/vendor/genai.js') return route.fulfill({body: GENAI, contentType: 'text/javascript'});
-  if (f === 'assets/bpt/vendor/orb-ui.js') return route.fulfill({body: ORB, contentType: 'text/javascript'});
   return f === 'index.html' ? route.fulfill({path: new URL('asistentest.html', import.meta.url).pathname})
     : f === 'asisten.bundle.js' ? route.fulfill({path: BUNDLE}) : route.fulfill({status: 404});
 };
@@ -252,6 +250,8 @@ try {
     'the SDK connects with the single-use token on v1beta: ' + JSON.stringify(sesi));
   await page.waitForFunction(() => LIVE.sent.some(x => x.audio?.mimeType === 'audio/pcm;rate=16000' && x.audio.data.length > 1000), null, {timeout: 5000}).catch(() => {});
   check(await page.evaluate(() => LIVE.sent.some(x => x.audio?.mimeType === 'audio/pcm;rate=16000')), 'the microphone streams 16 kHz PCM');
+  const orbSt = await S(page, `const o = r.querySelector('.orb>div'); return [o.dataset.state, !!o.querySelector('canvas')]`);
+  check(orbSt[1] && ['listening', 'speaking', 'thinking'].includes(orbSt[0]), 'the orb (bundled canvas) follows the session: ' + orbSt);
   // what is heard is written under the orb and into the thread
   await dari(page, {serverContent: {inputTranscription: {text: 'berapa afkir '}}});
   await dari(page, {serverContent: {inputTranscription: {text: 'minggu ini?'}}});
@@ -288,7 +288,6 @@ try {
   await idle(page, 1);
   const lanjut = await page.evaluate(() => LOG.calls[0]);
   check(lanjut.roles === 'user,assistant,user' && lanjut.first === 'berapa afkir minggu ini?' && lanjut.last === 'lalu bulan lalu?', 'the spoken turn is in the typed history: ' + JSON.stringify(lanjut));
-  check((await page.evaluate(() => ORB.join())).includes('listening'), 'the orb follows the session: ' + (await page.evaluate(() => ORB.join())));
   check(!page.errs.length, 'no console errors (voice): ' + page.errs);
   await page.close();
 
@@ -443,51 +442,69 @@ async function haloUji() {
     await page.route('https://asisten.test/**', serve);
     await page.goto('https://asisten.test/index.html?suara=1');
     const btn = () => S(page, `const b = r.getElementById('halo'); return {hidden: b.hidden, pressed: b.getAttribute('aria-pressed'), title: b.title, dengar: b.classList.contains('dengar')}`);
-    const catatan = () => S(page, `return [...r.querySelectorAll('.msg.note')].map(n => n.textContent).join(' | ')`);
+    const modal = () => S(page, `const m = r.getElementById('hm'); return m.hidden ? null : r.getElementById('hmJudul').textContent + ' | ' + r.getElementById('hmIsi').innerText`);
+    const klik = (teks) => S(page, `[...r.querySelectorAll('#hm button')].find(b => b.textContent.trim() === ${JSON.stringify(teks)} || b.getAttribute('aria-label') === ${JSON.stringify(teks)}).click()`);
     let s = await btn();
     check(!s.hidden && s.pressed === 'false' && s.title.startsWith('Daftarkan suara'), 'Halo Perta not registered yet: ' + JSON.stringify(s));
     await page.locator('#fab').click();
+    // the mic button opens the modal: an introduction first, nothing recorded yet
     await S(page, `r.getElementById('halo').click()`);
-    check((await catatan()).includes('(1 dari 5)'), 'recording asks for the first take: ' + await catatan());
-    await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.querySelector('.msg.note input'), null, {timeout: 60000})
-      .catch(() => {});
-    check((await catatan()).includes('Nama suara ini'), 'five takes recorded, then a name is asked: ' + await catatan());
-    await S(page, `const i = r.querySelector('.msg.note input'); i.value = 'Suara Uji'; i.nextElementSibling.click()`);
-    await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.querySelector('.msg.note')?.textContent.includes('tersimpan'), null, {timeout: 5000})
-      .catch(() => {});
-    check((await catatan()).includes('Suara Uji” (SH-00001) tersimpan'), 'the voice is saved with its Voice ID: ' + await catatan());
+    check((await modal() || '').includes('Mulai rekam'), 'the mic button opens the modal with an introduction: ' + await modal());
+    await page.screenshot({path: OUT + 'asisten_halo_intro.jpg', type: 'jpeg', quality: 85});
+    await page.locator('#hm button', {hasText: 'Mulai rekam'}).click();  // a real click: the browser lets the recording's AudioContext run
+    await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.querySelector('.titik .kini'), null, {timeout: 10000}).catch(() => {});
+    check((await modal() || '').includes('Rekaman 1 dari 5') || (await modal() || '').includes('dari 5'), 'recording shows the first take: ' + await modal());
+    await page.screenshot({path: OUT + 'asisten_halo_rekam.jpg', type: 'jpeg', quality: 85});
+    // a click on the backdrop never drops a recording
+    await S(page, `r.getElementById('hm').dispatchEvent(new MouseEvent('click', {bubbles: true}))`);
+    check(await modal() !== null, 'a backdrop click keeps the recording');
+    await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.getElementById('hmNama'), null, {timeout: 60000}).catch(() => {});
+    check((await modal() || '').includes('Nama suara (opsional)'), 'five takes recorded, then an optional name: ' + await modal());
+    await page.screenshot({path: OUT + 'asisten_halo_nama.jpg', type: 'jpeg', quality: 85});
+    await klik('Simpan suara');  // left empty: the server names it
+    await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.getElementById('hmIsi').textContent.includes('tersimpan'), null, {timeout: 5000}).catch(() => {});
+    check((await modal() || '').includes('Suara 1” tersimpan') && (await modal()).includes('SH-00001'), 'saved without a name as "Suara 1", listed with its Voice ID: ' + await modal());
     const kirim = await page.evaluate(() => (LOG.halo || []).find(x => x.method === 'bpt.halo.simpan')?.body);
     const tpl = kirim && JSON.parse(kirim.templat);
     check(tpl?.length === 5 && tpl.every(t => t.every(c => c.length === 12)) && kirim.ambang > 0 && Object.keys(kirim).sort().join() === 'ambang,nama,templat',
       'only the features go to the server');
-    // the next "Halo Perta" on the loop starts the conversation
+    // rename from the list
+    await klik('Ganti nama Suara 1');
+    await S(page, `const i = r.querySelector('#hm .hm-baris input'); i.value = 'Suara Uji'; i.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}))`);
+    await page.waitForTimeout(300);
+    check((await modal() || '').includes('Suara Uji') && (await page.evaluate(() => localStorage.getItem('uji_halo_server'))).includes('Suara Uji'),
+      'Ganti nama renames on the server: ' + await modal());
+    await page.screenshot({path: OUT + 'asisten_halo_daftar.jpg', type: 'jpeg', quality: 85});
+    // Esc closes the modal; the next "Halo Perta" on the loop starts the conversation
+    await S(page, `r.getElementById('hm').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
+    check(await modal() === null, 'Esc closes the modal');
     await page.waitForFunction(() => LOG.sesi.length > 0, null, {timeout: 15000}).catch(() => {});
     check(await page.evaluate(() => LOG.sesi.length === 1), '"Halo Perta" starts the voice session: ' + await page.evaluate(() => LOG.sesi.length));
     s = await btn();
     check(s.pressed === 'true' && !s.dengar, 'while talking the wake listener is off: ' + JSON.stringify(s));
-    // turned off: the conversation ended, nothing listens and nothing starts again
+    // switched off in the modal: the conversation ended, nothing listens and nothing starts again
     await S(page, `r.getElementById('go').click()`);
     await S(page, `r.getElementById('halo').click()`);
+    await S(page, `r.querySelector('#hm .sk').click()`);
     const n = await page.evaluate(() => LOG.sesi.length);
     await page.waitForTimeout(5000);
     s = await btn();
-    check(s.pressed === 'false' && !s.dengar && (await catatan()).includes('dimatikan'), 'Halo Perta off: ' + JSON.stringify(s));
+    check(s.pressed === 'false' && !s.dengar && (await modal() || '').includes('Mati di browser ini'), 'Halo Perta off: ' + JSON.stringify(s));
     check(await page.evaluate((n) => LOG.sesi.length === n, n), 'off: "Halo Perta" starts nothing');
     await page.screenshot({path: OUT + 'asisten_halo.jpg', type: 'jpeg', quality: 85});
     await page.reload();
-    await page.waitForTimeout(500);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(1000);
     s = await btn();
     check(s.pressed === 'false' && s.title.includes('mati'), 'the voice comes back from the server, off is kept after a reload: ' + JSON.stringify(s));
-    // Kelola suara: the voice with its Voice ID, deleted
+    // Hapus asks first, then deletes on the server
     await page.locator('#fab').click();
     await S(page, `r.getElementById('halo').click()`);
-    await S(page, `[...r.querySelectorAll('.msg.note button')].find(b => b.textContent === 'Kelola suara').click()`);
-    check((await catatan()).includes('Suara Uji (SH-00001)'), 'Kelola suara lists the voice: ' + await catatan());
-    await S(page, `[...r.querySelectorAll('.msg.note button')].filter(b => b.textContent === 'Hapus').pop().click()`);
+    await klik('Hapus Suara Uji');
+    check((await modal() || '').includes('Hapus “Suara Uji”?'), 'Hapus asks first: ' + await modal());
+    await klik('Hapus');
     await page.waitForTimeout(300);
     s = await btn();
-    check(s.title.startsWith('Daftarkan suara') && (await page.evaluate(() => localStorage.getItem('uji_halo_server'))) === '[]',
+    check(s.title.startsWith('Daftarkan suara') && (await page.evaluate(() => localStorage.getItem('uji_halo_server'))) === '[]' && (await modal() || '').includes('Mulai rekam'),
       'Hapus deletes the voice on the server: ' + JSON.stringify(s));
     check(!errs.length, 'Halo Perta: no JS error: ' + errs.join(' | '));
   } finally { await br.close(); }

@@ -82,7 +82,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `?role=none` no topic and no button; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), the round button (wave, arrow, cross), `tanya` sent with
   `messages`, `request_id`, `terbuka` and `layar` only, a report's preview (10 rows in the chat, every row in the click-to-enlarge modal), "download excel dan PDF-nya" downloading the last report with no `tanya` call, "buat laporan … terus download pdf" downloading once made, the typed report's PDF/Excel offer and a bare "iya" downloading both with no `tanya` call, "download pdf" after Percakapan baru refused, BPT Live placement, phone width, map moves to `perintah`, `buka` to
-  `route_options` + `set_route` after the answer. The voice (Gemini Live, Jesse 2026-12-07): the test serves fake `/assets/bpt/vendor/genai.js` and `orb-ui.js`
+  `route_options` + `set_route` after the answer. The voice (Gemini Live, Jesse 2026-12-07): the test serves a fake `/assets/bpt/vendor/genai.js` and reads the bundled orb's `data-state`
   (the SDK hands its callbacks to `window.LIVE`, the test plays Google's side), Chromium's fake microphone, and stubs `bpt.suara.sesi`/`alat`
   (`?sesi=error`, `?mic=tolak`, `?tunda=<ms>`): only a lone right-⌥ tap opens the panel talking, the token with the CSRF header and v1beta, 16 kHz PCM
   streamed, captions under the orb and in the thread (question, tool chip, answer), a tool relayed to `alat` and its record sent back, typed text going into
@@ -91,9 +91,12 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   error, goAway's "Mulai lagi", Tutup and Percakapan baru ending it, a typed "bacakan" asked by voice; no key, a denied microphone and plain http each say why in
   the chat. "Halo Perta": `?suara=1` (boot `bpt_asisten_suara`, `session.user`) shows the header's mic button, hidden without it; a
   second Chromium plays a `say` (Damayanti) "Halo Perta" on a loop through `--use-file-for-fake-audio-capture`: the 5 takes record
-  themselves, a name is asked and only the features go to `bpt.halo.simpan` (stubbed in the page; a malformed server row is dropped,
-  the first version's `bpt_halo:<user>` cleared), the saved note shows the Voice ID, the next phrase calls `bpt.suara.sesi` once, the
-  listener is off while talking, off starts nothing and stays off after a reload, Kelola suara lists and deletes it (macOS only, `say`). Run `bench build --app bpt` first.
+  themselves in the mic button's modal (a backdrop click keeps the recording), the optional name left empty and only the features go to
+  `bpt.halo.simpan` (stubbed in the page, which names it "Suara 1"; a malformed server row is dropped, the first version's
+  `bpt_halo:<user>` cleared), the list shows the Voice ID, Ganti nama renames it, Esc closes the modal, the next phrase calls
+  `bpt.suara.sesi` once, the listener is off while talking, the modal's switch turns it off (starts nothing, stays off after a reload),
+  Hapus asks first and deletes it (macOS only, `say`). The recording needs a running audio clock: on a Mac where headless Chromium's
+  AudioContext stays at currentTime 0 the takes never arrive (main's version too, 2026-12-10). Run `bench build --app bpt` first.
 - `node halotest.mjs`: the Halo Perta engine (`public/js/asisten/halo.js`) in node, no browser, bench or build (macOS `say`,
   voice Damayanti): 5 takes as the enrollment, then 6 positives (alone, in a sentence, over noise) must each fire once and 12
   negatives, "Halo Pertamina" and "Halo Pertiwi" included, never.

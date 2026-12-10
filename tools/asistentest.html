@@ -3,7 +3,7 @@
 <body data-route="List/Retest Tabung"><div class="panel" id="probe">desk panel</div>
 <script>
 // Stubs for what the bundle uses from Desk: $(document).on, frappe.user/xcall/realtime; plus bpt.suara's two doors.
-// The Gemini SDK and the orb are fake modules served by asistentest.mjs (window.LIVE).
+// The Gemini SDK is a fake module served by asistentest.mjs (window.LIVE); the orb is the real bundled asisten/orb.js.
 const P = new URLSearchParams(location.search);
 window.LOG = {calls: [], copied: [], keysAtWindow: [], route: 'List/Retest Tabung', routes: [], twin: [], ro: [], answersAtRoute: []};
 const ready = [];
@@ -95,9 +95,16 @@ window.fetch = (url, opt) => {
     LOG.halo.push({method: u.split('/').pop(), body});
     if (u.endsWith('bpt.halo.simpan')) {
       const id = 'SH-' + String(rows.length + 1).padStart(5, '0');
+      body.nama = body.nama || 'Suara ' + (rows.length + 1);  // as bpt.halo._nama names an empty one
       rows.push({id, nama: body.nama, ambang: body.ambang, templat: JSON.parse(body.templat)});
       localStorage.setItem('uji_halo_server', JSON.stringify(rows));
       return Promise.resolve(json({id, nama: body.nama}));
+    }
+    if (u.endsWith('bpt.halo.ganti_nama')) {
+      const r = rows.find(r => r.id === body.id);
+      if (r) r.nama = body.nama;
+      localStorage.setItem('uji_halo_server', JSON.stringify(rows));
+      return Promise.resolve(json({id: body.id, nama: body.nama}));
     }
     if (u.endsWith('bpt.halo.hapus')) {
       localStorage.setItem('uji_halo_server', JSON.stringify(rows.filter(r => r.id !== body.id)));
