@@ -4,7 +4,7 @@
 <script>window.frappe = {provide(ns) { let o = window; for (const p of ns.split('.')) o = o[p] = o[p] || {}; }};</script>
 <script src="bpt_live.bundle.js"></script>
 <script>
-const names = ['', 'Membongkar dan Memuat Tabung', 'Seleksi Tabung', 'Evakuasi Gas', 'Leakage Test', 'Pelepasan Valve', 'Test Valve Awal', 'Perbaikan Handguard dan Footring', 'Functional Test / Uji Tekan Tabung', 'Sandblasting Tabung', 'Pemeriksaan Ketebalan Plat Body Tabung', 'Pemeriksaan Bagian Dalam Tabung', 'Penimbangan Tabung', 'Penambahan Plat Balancer', 'Stamping / Pemarkaan', 'Pengecatan dan Penyablonan Tabung', 'Seal Tape Valve', 'Pasangan Valve', 'Leakage Test Akhir', 'Penimbangan Akhir · Uji Kualitas Cat'];
+const names = ['', 'Membongkar dan Memuat Tabung', 'Seleksi Tabung', 'Evakuasi Gas', 'Leakage Test', 'Pelepasan Valve', 'Test Valve Awal', 'Perbaikan Handguard dan Footring', 'Functional Test', 'Sandblasting Tabung', 'Pemeriksaan Ketebalan Plat Body Tabung', 'Pemeriksaan Bagian Dalam Tabung', 'Penimbangan Tabung', 'Penambahan Plat Balancer', 'Stamping / Pemarkaan', 'Pengecatan dan Penyablonan Tabung', 'Seal Tape Valve', 'Pasangan Valve', 'Leakage Test Akhir', 'Penimbangan Akhir · Uji Kualitas Cat'];
 const ops = {1: 2, 2: 1, 6: 1, 8: 1, 9: 1, 10: 1, 11: 1, 13: 3, 14: 1, 15: 3, 16: 2, 19: 1};
 const keys = ['', 'bongkar', 'seleksi', 'evak', 'leak', 'valve', 'vtest', 'press', 'hydro', 'blast', 'ut', 'dalam', 'pas', 'las', 'stamp', 'cat', 'seal', 'pasang', 'leak2', 'akhir'];
 window.SNAP = {plant: {name: 'PT Sumedang Indah', kode: 'SMD', area: 'Kab. Sumedang, Jawa Barat', target: 2000, data_contoh: true},
@@ -17,7 +17,7 @@ window.SNAP = {plant: {name: 'PT Sumedang Indah', kode: 'SMD', area: 'Kab. Sumed
 // #peran: records are matched by role (kunci), not number: 9 is the sandblaster here, 3 the uji tekan (hydro, twin station
 // 8), 10 Sumedang's Seal Tape Katup (seal, twin station 16) and 13 a 14-station role (tebalcat) the default twin doesn't have
 window.PERAN = {...SNAP, stations: [
-  {no: 3, kunci: 'hydro', name: 'Uji Hidrostatik', auto: false, operators: 1, status: 'Production'},
+  {no: 3, kunci: 'hydro', name: 'Functional Test', auto: false, operators: 1, status: 'Production'},
   {no: 9, kunci: 'blast', name: 'X Sandblast Uji', auto: false, operators: 1, status: 'Production'},
   {no: 10, kunci: 'seal', name: 'Seal Tape Katup', auto: false, operators: 2, status: 'Problem'},
   {no: 13, kunci: 'tebalcat', name: 'Tebal Cat', auto: true, operators: 0, status: 'Problem'}],

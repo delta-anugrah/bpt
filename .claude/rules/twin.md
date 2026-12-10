@@ -69,7 +69,7 @@ station names on the wrong machines ("Seal Tape Katup" on the sandblaster). Each
 `setup.KUNCI_CMG` for CMG's 22 = twin_cym's; `ensure_setup` fills an empty
 one from the station's name; SMD's "Seal Tape Katup" and the default twin's station 16 share the key `seal`), which `twin_snapshot` sends as `kunci`. Every port's `applyData` puts a record on the
 station with that key, ignore a key the twin doesn't have, and fall back to the number only for a record with no key;
-a station no record matches keeps its built-in name, mode and operators, and "Diproses hari ini" reads `per_station`
+a station no record matches keeps its built-in name, mode and operators (so the default twin.js still says "Functional Test / Uji Tekan Tabung" there: its source is not on every Mac; a record shows "Functional Test", Abel 2026-12-10), and "Diproses hari ini" reads `per_station`
 through the matched record's number. `seed_demo` creates a BPT's stations only when it has none, so a BPT never gets
 a second layout beside its own (SMD gets its 18 and CMG its 22 through `setup._tata`). An SPBE's 8 stations get `setup.KUNCI_SPBE`
 at seed (bongkar … muat; not in `TATA` or `KUNCI_NAMA`), which Desk's SPBE Live does not read yet (its twin is a simulation; SPBE Live, below).
@@ -334,13 +334,13 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   640 °C; the L-shaped Stasiun Cat on the east. The two west-wall Jalur Evakuasi are exits with green signs, no station.
   Its 22 (`setup.STATIONS_CMG`): 1 Membongkar dan Memuat Tabung, 2 Seleksi Tabung, 3 Evakuasi Tabung, 4 Leak Test I
   (5 cavities), 5 Pelepasan Valve, 6 Pembersih Seal Tape (cleans the removed valves), 7 Test Valve, 8 Perbaikan Handguard
-  dan Footring, 9 Fungsional Test (8 heads, the uji tekan, CAM 1), 10 Sand Blasting, 11 Tebal Plat, 12 Pemeriksaan Bagian
+  dan Footring, 9 Functional Test (8 heads, the uji tekan, CAM 1), 10 Sand Blasting, 11 Tebal Plat, 12 Pemeriksaan Bagian
   Dalam Tabung, 13 Penimbangan (PERTA PAS, CAM 2), 14 Penambahan Plat Balancer, 15 Stamping, 16 Annealing (§7.16, R4
   only), 17 Stasiun Cat, 18 Sablon, 19 Seal Tape Valve (2 machines in the ruang ganti), 20 Assy Valve, 21 Leak Test II
   (5 cavities), 22 Penimbangan Akhir · Uji Kualitas Cat.
   The stations the drawing leaves out stand in the nearest drawn area. Where it departs from the drawing, because no
   route in §7 order without crossings follows it: Pelepasan Valve at Leak Test I's exit (only the valves go to the
-  Pembersih and Test Valve benches); an overhead hanger chain (BL) from Fungsional Test to Sand Blasting; two afkir cages
+  Pembersih and Test Valve benches); an overhead hanger chain (BL) from Functional Test to Sand Blasting; two afkir cages
   (the uji tekan and the PAS are 18 m apart); a Kompresor in the empty NW corner (§5.1 p.40; Jesse kept it). No footbridge
   over line F (Jesse: "no bridge"). 20 operators, all at their stations, none roaming. The furnace's "Diproses hari ini" is
   the day's R4 (`per_station`); no simulated cylinder goes through it.
@@ -350,7 +350,7 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   roller conveyors go through the north wall (in at x 1.9 to Bongkar Muat, out at x −4.1 beside Leak Test Akhir). Its 14
   (`setup.STATIONS_UJB`) stand where the plan draws them: Evakuasi Tabung and its vent stack by the north wall, Leak
   Test Awal, Open Valve with a short roller bed under its machine (y 5,4 to 3,0; main's ran on to y 0, into the sandblast cabinet; cut 2026-12-10), the Sandblasting and its west inlet conveyor, Test Valve and
-  Stamping in the NE, Hydrostatic Test (CAM 1) along the east wall, Close Valve's 6,4 m north-south conveyor in the
+  Stamping in the NE, Functional Test (CAM 1) along the east wall, Close Valve's 6,4 m north-south conveyor in the
   west, Leak Test Akhir beside the out-dock, the Paint Booth (open to the north, walls and roof see-through since 2026-12-03) with its exhaust to the south wall.
   Not on the plan, placed: Penimbangan (CAM 2) east of the sandblast, Las a weld bench and balancer inside on the east
   side (its Ruang Las is outside). 21 operators (`OPERATORS`): 11 at their stations, 10 carriers (`PORTERS`).

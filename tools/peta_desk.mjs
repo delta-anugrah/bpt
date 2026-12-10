@@ -176,7 +176,7 @@ try {
   await page.waitForTimeout(2000);
   const pc = await page.evaluate(() => Object.fromEntries([...[...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')).shadowRoot.querySelectorAll('.pin')]
     .map(p => [p.querySelector('.n')?.textContent, p.querySelector('.t')?.textContent.split(' · ')[0]]).filter(([n]) => /^\d+$/.test(n))));
-  check(Object.keys(pc).length === 22 && pc[6] === 'Pembersih Seal Tape' && pc[9] === 'Fungsional Test' && pc[16] === 'Annealing' && pc[18] === 'Sablon' && pc[22]?.startsWith('Penimbangan Akhir'),
+  check(Object.keys(pc).length === 22 && pc[6] === 'Pembersih Seal Tape' && pc[9] === 'Functional Test' && pc[16] === 'Annealing' && pc[18] === 'Sablon' && pc[22]?.startsWith('Penimbangan Akhir'),
     "mor3: Ciayu's own 22 stations, by its records: " + JSON.stringify(pc));
   const r4 = +py(`print(frappe.db.sql("select count(*) from \`tabRetest Tabung\` where plant_floor=%s and kelas='R4' and status='Lulus' and tanggal=(select max(tanggal) from \`tabRetest Tabung\` where plant_floor=%s)", (${JSON.stringify(CMG)},) * 2)[0][0])`);
   const sc = await apiJson(page, 'bpt.api.twin_snapshot', {plant_floor: CMG});
@@ -195,7 +195,7 @@ try {
   const pu = await page.evaluate(() => Object.fromEntries([...[...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')).shadowRoot.querySelectorAll('.pin')]
     .map(p => [p.querySelector('.n')?.textContent, p.querySelector('.t')?.textContent.split(' · ')[0]]).filter(([n]) => /^\d+$/.test(n))));
   const su = (await apiJson(page, 'bpt.api.twin_snapshot', {plant_floor: UJB})).message;
-  check(su?.stations?.length === 14 && Object.keys(pu).length === 14 && su.stations.every(w => pu[w.no] === w.name) && pu[7] === 'Hydrostatic Test'
+  check(su?.stations?.length === 14 && Object.keys(pu).length === 14 && su.stations.every(w => pu[w.no] === w.name) && pu[7] === 'Functional Test'
     && pu[11] === 'Stamping' && pu[12] === 'Paint Booth' && pu[14] === 'Leak Test Akhir',
     "mor3: Ujung Berung's own 14 stations, by its records: " + JSON.stringify([pu, su?.stations?.map(w => [w.no, w.name])]));
   await page.screenshot({path: OUT + 'peta_desk_ujb.jpg', type: 'jpeg', quality: 85});

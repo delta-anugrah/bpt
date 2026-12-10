@@ -1,6 +1,6 @@
 ---
 name: reseed-layout
-description: Moves the sample data (DATA CONTOH) onto new station layouts after a release that changed setup.TATA, on the demo droplet or the laptop Docker stack, without losing accounts, companies, Plant Floors, Alokasi or SPK. It wipes the sample BPTs' retests, cylinders, stock, DOs and stations (deploy/droplet/hapus_contoh.py) and reseeds them (seed_panjang.py) through deploy/droplet/reseed-layout.sh. Use when BPT Live still shows a BPT's old stations after an upgrade, or when asked to reseed the sample data on the new layouts. Not for a fresh demo-day refresh (refresh-demo.sh) and never on a site with a real bengkel.
+description: Moves the sample data (DATA CONTOH) onto new station layouts after a release that changed setup.TATA (a pure station rename, setup.NAMA_LAMA, is a migrate patch, not a reseed), on the demo droplet or the laptop Docker stack, without losing accounts, companies, Plant Floors, Alokasi or SPK. It wipes the sample BPTs' retests, cylinders, stock, DOs and stations (deploy/droplet/hapus_contoh.py) and reseeds them (seed_panjang.py) through deploy/droplet/reseed-layout.sh. Use when BPT Live still shows a BPT's old stations after an upgrade, or when asked to reseed the sample data on the new layouts. Not for a fresh demo-day refresh (refresh-demo.sh) and never on a site with a real bengkel.
 argument-hint: "[days, default 30 on the droplet, 7 locally]"
 disable-model-invocation: true
 ---
