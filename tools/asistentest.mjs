@@ -20,6 +20,7 @@ const GENAI = `export class GoogleGenAI {
 const serve = route => {
   const url = new URL(route.request().url()), f = url.pathname.slice(1);
   if (f === 'assets/bpt/vendor/genai.js') return route.fulfill({body: GENAI, contentType: 'text/javascript'});
+  if (/^assets\/bpt\/audio\/suara\/[\w-]+\.mp3$/.test(f)) return route.fulfill({path: APP + f.slice('assets/bpt/'.length)});
   return f === 'index.html' ? route.fulfill({path: new URL('asistentest.html', import.meta.url).pathname})
     : f === 'asisten.bundle.js' ? route.fulfill({path: BUNDLE}) : route.fulfill({status: 404});
 };
@@ -397,8 +398,46 @@ try {
   await page.locator('#fab').click();
   check(await S(page, `return r.getElementById('halo').hidden`), 'no suara flag: no Halo Perta button');
   await page.close();
+  await suaraUji();
   await haloUji();
 } finally { await browser.close(); }
+
+// The Asisten's own voice (Abel 2026-12-10): the mic modal's "Suara asisten" row opens the list, ▶ plays a sample, a
+// click picks it on the server (bpt.suara.pilih) and the row shows it after a reload.
+async function suaraUji() {
+  const page = await open('?suara=1');
+  const t = (q) => S(page, `return r.querySelector(${JSON.stringify(q)})?.innerText ?? null`);
+  await page.locator('#fab').click();
+  await S(page, `r.getElementById('halo').click()`);
+  await page.waitForFunction(() => document.getElementById('bpt-asisten').shadowRoot.querySelector('.hm-pindah'), null, {timeout: 5000}).catch(() => {});
+  check((await t('.hm-pindah') || '').includes('Informatif'), 'the modal shows the Asisten voice row: ' + await t('.hm-pindah'));
+  await S(page, `r.querySelector('.hm-pindah').click()`);
+  check(await t('#hmJudul') === 'Suara asisten' && (await S(page, `return r.querySelectorAll('.hm-pilih').length`)) === 3, 'the row opens the voice list');
+  check((await S(page, `return r.querySelector('.hm-pilih[aria-checked=true]')?.innerText`) || '').includes('Informatif'), 'the site voice is ticked first');
+  await page.waitForTimeout(400);  // the modal's fade-in
+  await page.screenshot({path: OUT + 'asisten_suara_pilih.jpg', type: 'jpeg', quality: 85});
+  // ▶ plays the sample and turns into a stop button; a second press stops it
+  await S(page, `r.querySelector('[aria-label="Dengar contoh Penyiar"]').click()`);
+  await page.waitForTimeout(400);
+  const main = await S(page, `const b = r.querySelector('[aria-label="Hentikan contoh Penyiar"]'); return !!b`);
+  check(main, 'the sample plays (the stop button shows)');
+  await S(page, `r.querySelector('[aria-label="Hentikan contoh Penyiar"]').click()`);
+  check(await S(page, `return !!r.querySelector('[aria-label="Dengar contoh Penyiar"]')`), 'pressed again, it stops');
+  // a click picks it on the server
+  await S(page, `[...r.querySelectorAll('.hm-pilih')].find(b => b.innerText.includes('Penyiar')).click()`);
+  await page.waitForTimeout(200);
+  check((await S(page, `return r.querySelector('.hm-pilih[aria-checked=true]')?.innerText`) || '').includes('Penyiar')
+    && (await page.evaluate(() => localStorage.getItem('uji_suara'))) === 'id-id-podcaster-1'
+    && (await t('.hm-pesan') || '').includes('percakapan berikutnya'), 'a click picks the voice: ' + await t('.hm-pesan'));
+  await S(page, `[...r.querySelectorAll('#hm button')].find(b => b.textContent.trim() === 'Kembali').click()`);
+  check((await t('.hm-pindah') || '').includes('Penyiar'), 'back on the list, the row names the new voice');
+  // Esc closes the modal from the voice list too
+  await S(page, `r.querySelector('.hm-pindah').click()`);
+  await page.keyboard.press('Escape');
+  check(await S(page, `return r.getElementById('hm').hidden`), 'Esc closes the voice list');
+  check(!page.errs.length, 'no page error in the voice picker: ' + page.errs.join(' | '));
+  await page.close();
+}
 
 // The whole "Halo Perta" path in a browser whose fake microphone plays a recording on a loop: `say` (macOS) speaks
 // "Halo Perta" with quiet around it, so the five takes record themselves, then the next "Halo Perta" opens the voice

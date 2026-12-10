@@ -83,6 +83,8 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   Setelan Akses `suara` off removes it. A registered voice (the phrase's MFCC features, never audio) is a Suara Halo row on the server
   (`bpt/halo.py`, Voice ID `SH-#####`, per account, at most 5, not replicated): personal data, so it belongs in the DPIA's retention
   section; a System Manager can delete rows in Desk, the owner from the mic button's modal in the panel (Hapus). A false wake starts a real Gemini session.
+  A user's own voice pick (Abel 2026-12-10) is a user default `bpt_suara_asisten` (only a voice name); the samples ship as assets in
+  `public/audio/suara/`. `bpt_gemini_suara` stays the site default for everyone who picked none.
 - The ElevenLabs voice is gone since PR #147 (Gemini Live, merged 2026-12-08): remove any leftover `elevenlabs_api_key` and other `elevenlabs_*`
   keys from the site config of the demo and the cloud (nothing reads them; a stale secret is one more thing to leak).
 - Since v0.0.71 `migrate` sets permlevel 1 on every Workstation field but `status` (Property Setters,

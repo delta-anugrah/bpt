@@ -2,7 +2,7 @@
 <style>html,body{margin:0;height:100%;font-family:serif}.msg,.panel,button,table{color:rgb(255,0,0)!important;background:rgb(255,0,0)}</style></head>
 <body data-route="List/Retest Tabung"><div class="panel" id="probe">desk panel</div>
 <script>
-// Stubs for what the bundle uses from Desk: $(document).on, frappe.user/xcall/realtime; plus bpt.suara's two doors.
+// Stubs for what the bundle uses from Desk: $(document).on, frappe.user/xcall/realtime; plus bpt.suara's doors.
 // The Gemini SDK is a fake module served by asistentest.mjs (window.LIVE); the orb is the real bundled asisten/orb.js.
 const P = new URLSearchParams(location.search);
 window.LOG = {calls: [], copied: [], keysAtWindow: [], route: 'List/Retest Tabung', routes: [], twin: [], ro: [], answersAtRoute: []};
@@ -87,6 +87,16 @@ window.fetch = (url, opt) => {
     const body = JSON.parse(opt.body);
     LOG.alat.push({...body, csrf: opt.headers['X-Frappe-CSRF-Token']});
     return new Promise(ok => setTimeout(() => ok(json({...ALAT[body.name] || ALAT.tidak_ada})), Number(P.get('tunda') || 200)));
+  }
+  // bpt.suara.pilihan / pilih: the user's voice (bpt/suara.py), kept in this page's localStorage
+  if (u.endsWith('bpt.suara.pilihan') || u.endsWith('bpt.suara.pilih')) {
+    if (u.endsWith('pilih')) localStorage.setItem('uji_suara', JSON.parse(opt.body).suara);
+    (LOG.pilih ||= []).push(u.split('.').pop());
+    const contoh = (s) => `/assets/bpt/audio/suara/${s}.mp3`;
+    return Promise.resolve(json({dipilih: localStorage.getItem('uji_suara') || 'Charon', pilihan: [
+      {id: 'Charon', label: 'Informatif · pria, tenang dan jelas', contoh: contoh('Charon')},
+      {id: 'id-id-podcaster-1', label: 'Penyiar · pria, jelas dan percaya diri', contoh: contoh('id-id-podcaster-1')},
+      {id: 'id-id-tutor-1', label: 'Lembut · wanita, hangat', contoh: contoh('id-id-tutor-1')}]}));
   }
   // bpt.halo: the server's Suara Halo rows, kept in this page's localStorage so a reload finds them as the server would
   if (u.includes('bpt.halo.')) {
