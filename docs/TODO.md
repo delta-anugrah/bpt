@@ -11,6 +11,16 @@ migrate's patch `functional_test` renames the stations (121 of 121 on the local 
 (millions of rows on the demo; rewriting them would hold migrate, as on 2026-12-10 morning); the default twin.js
 fallback name stays old until someone with `MotionClone/bpt-live/index.html` re-ports it (records show the new name).
 
+## Auto-deploy to the demo on a release tag (Abel 2026-12-09, later)
+
+Today every demo release needs Abel to run the Ansible playbook by hand (sudo and vault passwords). Plan, not started:
+after `image.yml` builds a `vX.Y.Z` image, a job in a GitHub Environment "demo" connects by SSH to the demo droplet
+with a key locked to one forced command, `deploy-demo.sh <version>` (pull the image, swap the containers, migrate,
+restart the backend, check /login shows the version, update the inventory's `bpt_image`). The `deploy` account may run
+only that script with sudo. Ansible stays for new servers and server config. The bptauto cloud stays manual (or an
+Environment approval). Risks: the repo is public, so the job runs only on our tags, never on a PR; a bad release
+reaches the demo without a pause (roll back by releasing the previous version).
+
 ## Halo Perta on the demo: v0.0.77, Abel 2026-12-09
 
 PR #170 (Halo Perta wake phrase, voices per account in Suara Halo). The demo on 2026-12-10 runs on demo-bpt: release
