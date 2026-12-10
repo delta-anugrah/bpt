@@ -6,6 +6,7 @@ paths:
   - "bpt/halo.py"
   - "bpt/public/js/asisten.bundle.js"
   - "bpt/public/js/asisten/*.js"
+  - "bpt/public/audio/suara/*.mp3"
   - "bpt/public/vendor/genai.js"
   - "tools/asisten_desk.mjs"
   - "tools/asistentest.*"
@@ -75,7 +76,11 @@ voices' modal over the panel (`#hm`, Abel 2026-12-10): with no voice an introduc
 voice (initial, name, Voice ID, Ganti nama, Hapus with an inline confirmation) and "Daftarkan suara baru" (off at 5). Recording shows
 5 steps, a ring that follows the microphone's level (filled while speech is heard) and what went wrong per take ("Belum terdengar
 suara", "Kurang jelas"); a backdrop click never drops it, Batal, the X, Esc, a hidden tab or a voice session does. Then an optional
-name (empty: the server's first free "Suara N", `halo._nama`). On by default once registered. The voice is saved on the server
+name (empty: the server's first free "Suara N", `halo._nama`). The same modal ends with a "Suara asisten" row (Abel 2026-12-10,
+shown once `bpt.suara.pilihan` has answered): a radio list of the seven voices Abel kept (`suara.PILIHAN`: Gemini's Charon, Puck, Kore, Aoede and
+Google's Indonesian podcaster-1, tutor-1, storyteller-1), the user's pick ticked, else the site's voice, each with a ▶ sample
+(`public/audio/suara/<id>.mp3`, one neutral sentence, no BPT or SPBE word; played in the browser, no Gemini call); a click saves it (`bpt.suara.pilih`) for the next
+conversation; closing the modal or Kembali stops a sample. On by default once registered. The voice is saved on the server
 (`bpt/halo.py`: `daftar`, `simpan`, `ganti_nama` (30 an hour), `hapus`; DocType Suara Halo, autoname `SH-#####` = the Voice ID; features and threshold, never
 audio). Per account: `user` is always the session's, another account's voice is never listed or deleted ("Suara tidak ditemukan."),
 at most 5 voices and 10 saves an hour per account (`suara._batas`), `daftar`, `simpan` and `ganti_nama` behind `suara._jaga` (the Asisten,
@@ -162,7 +167,9 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   free tier may use conversations to improve Google's products) never reaches a browser. `sesi` (POST) mints a single-use
   ephemeral token (`v1beta/auth_tokens`: `uses` 1, 15 min, a new session within 2 min) with the whole session locked into
   `bidiGenerateContentSetup`: model `MODEL` (`gemini-4-live`, site config `bpt_gemini_model`; `gemini-3.8-live` the stable
-  fallback), voice `SUARA` Charon (male: Samuel via Abel 2026-11-08; `bpt_gemini_suara`), Indonesian by default (Jesse 2026-12-08: a first "Halo" or "OK" was
+  fallback), voice: the asker's own pick from `PILIHAN` (seven voices: Gemini's Charon, Puck, Kore, Aoede and three Google id-ID ones, Abel 2026-12-10; user default `bpt_suara_asisten`,
+  re-checked against `PILIHAN` on every read because another DefaultValue writer could store anything), else `_bawaan()`:
+  `bpt_gemini_suara`, else `SUARA` Charon (male: Samuel via Abel 2026-11-08), Indonesian by default (Jesse 2026-12-08: a first "Halo" or "OK" was
   taken for English): native-audio models pick the reply language themselves and ignore `languageCode`, so the
   instruction opens with `AWAL` (Indonesian always, loanwords like "download" included; another language only after a whole
   sentence in it, back to Indonesian when the asker is), and the transcription hints are `id-ID`, `jv-ID`, `su-ID`, `en-US`
@@ -185,7 +192,10 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   only in a local named `api_key`, every exception around the call is caught and logged (the HTTP status and Google's error status with the start of its message, never the body, which can quote the setup, nor the key) to the `bpt.asisten` log, one line per session and per relayed tool. The audio, the
   transcript and the rows the tools read go to Google, a third party (PDP/DPIA). About $0.023 a minute of two-way talk.
   The microphone needs HTTPS (or `*.localhost`); a denied microphone or plain http says why in the chat. Checks:
-  `bpt.suara._check` (the locked token body, model and voice from config, refusals, `alat` read-only with its side data,
+  `pilihan` lists the voices, the pick and each sample; `pilih(suara)` stores a `PILIHAN` id or "" (the site's), anything else
+  "Suara tidak dikenal.", Guest refused, 30 picks an hour; both behind `_jaga` and the `bpt.suara.` prefix. Checks:
+  `bpt.suara._check` (the locked token body, model and voice from config or the user's pick, `pilihan`/`pilih` (allow-list,
+  refusals, a stored value outside `PILIHAN` ignored, the cap, Guest, the door, the sample files), refusals, `alat` read-only with its side data,
   the key never in the log; `requests.post` faked, no call) and `asistentest.mjs`.
 - Reports: the `buat_laporan` tool, `isi()` and the `unduh` endpoint in `asisten.py`; the renderers are in
   `bpt/laporan.py` (Excel via openpyxl, PDF via WeasyPrint, PowerPoint via python-pptx, SVG charts for the chat and

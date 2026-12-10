@@ -89,7 +89,7 @@ Check every change against the bypass classes found so far:
     only in a local named `*_key` and every exception around the call is caught (no error snapshot or log line shows
     it). `alat` runs a relayed tool only through `asisten.jalankan` → `run_tool` (the same four locks, as the asker,
     `read_only()`), never a name outside `TOOL_FNS`, and its side data (`twin`, `buka`, `laporan`) comes from the same
-    tools as `tanya`'s. Both methods keep `_wajib_aktif` (off on the copy), `_penanya`, `akses.wajib("suara")` and the
+    tools as `tanya`'s. The four methods (`sesi`, `alat`, `pilihan`, `pilih`; `pilih` stores only a `PILIHAN` id, re-checked on read by `suara_akun()` since another DefaultValue writer could store anything) keep `_wajib_aktif` (off on the copy), `_penanya`, `akses.wajib("suara")` and the
     per-user hourly caps (`BATAS_SESI`, `BATAS_ALAT`); `peran.METODE_FITUR` gates `bpt.suara.` on `asisten` and `suara`.
     `unduh_laporan` is answered by the panel and never reaches the server.
 11. Scope writes: only `peran.atur`, `atur_mor` and `_tulis` write User Permissions, and the cache is cleared after

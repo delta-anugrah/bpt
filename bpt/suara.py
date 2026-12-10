@@ -21,6 +21,7 @@ aistudio.google.com/docs/live-api/ephemeral-tokens, /api-reference/live#ephemera
 /docs/live-api/tools#async-function-calling.
 """
 
+import os
 from datetime import UTC, datetime, timedelta
 
 import frappe
@@ -30,6 +31,20 @@ API = "https://generativelanguage.googleapis.com/v1beta"
 MODEL = "gemini-4-live"  # released 2026-12-02; "gemini-3.8-live" is the stable fallback (site config bpt_gemini_model)
 # male: Samuel via Abel 2026-11-08 wanted a male voice for the Asisten; the farm's Kore is female
 SUARA = "Charon"
+# The voices a user may pick for itself, the seven Abel kept after listening (2026-12-10): Gemini's own and Google's
+# Indonesian voices (`GET v1beta/voices?language_code=id-ID`; Live takes both as a prebuilt voiceName and refuses an
+# unknown name). A sample of each is public/audio/suara/<id>.mp3, one neutral sentence (no BPT or SPBE word), played in
+# the browser: a preview costs no Gemini call.
+PILIHAN = {
+	"Charon": "Informatif · pria, tenang dan jelas",
+	"id-id-podcaster-1": "Penyiar · pria, jelas dan percaya diri",
+	"Puck": "Ceria · pria, bersemangat",
+	"id-id-tutor-1": "Lembut · wanita, hangat",
+	"id-id-storyteller-1": "Ringan · wanita, santai gaya Jakarta",
+	"Kore": "Mantap · wanita, tegas",
+	"Aoede": "Segar · wanita, ringan dan santai",
+}
+DIPILIH = "bpt_suara_asisten"  # the user's choice, a Frappe user default (tabDefaultValue, parent = the user)
 # Native-audio Live models pick the reply language themselves and ignore an explicit code (Google's "Change voice and
 # language"), so BAHASA here is a hint and the instruction (`AWAL`) is what keeps Indonesian the default (Jesse
 # 2026-12-08: the first "Halo" or "OK" was taken for English).
@@ -109,6 +124,46 @@ def _batas(apa: str, per_jam: int) -> bool:
 	return frappe.cache.incr(kunci) <= per_jam
 
 
+def _bawaan() -> str:
+	return frappe.conf.get("bpt_gemini_suara") or SUARA
+
+
+def suara_akun() -> str:
+	"""The signed-in user's own voice, or "" for the site's. Checked against PILIHAN on every read: another DefaultValue
+	writer (Session Default Settings, a later Frappe) could store anything, so a stored value is never trusted."""
+	v = frappe.defaults.get_user_default(DIPILIH)
+	return v if v in PILIHAN else ""
+
+
+@frappe.whitelist(methods=["GET", "POST"])  # the panel's panggil always POSTs
+def pilihan() -> dict:
+	"""The voices the panel offers and the one this user hears: its own pick, else the site's when it is on the list
+	("" when the site's voice is not one of them)."""
+	_jaga()
+	dasar = _bawaan()
+	return {
+		"dipilih": suara_akun() or (dasar if dasar in PILIHAN else ""),
+		"pilihan": [{"id": k, "label": v, "contoh": f"/assets/bpt/audio/suara/{k}.mp3"} for k, v in PILIHAN.items()],
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def pilih(suara: str | None = None) -> dict:
+	"""Pick this user's voice for its next conversations; "" goes back to the site's. Only PILIHAN's names."""
+	_jaga()
+	if frappe.session.user == "Guest":
+		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
+	if suara not in ("", *PILIHAN):
+		frappe.throw("Suara tidak dikenal.")
+	if not _batas("pilih", 30):
+		frappe.throw("Terlalu sering mengganti suara. Coba lagi satu jam lagi.")
+	if suara:
+		frappe.defaults.set_user_default(DIPILIH, suara)
+	else:
+		frappe.defaults.clear_user_default(DIPILIH)
+	return {"dipilih": suara}
+
+
 def _waktu(menit: int) -> str:
 	return (datetime.now(UTC) + timedelta(minutes=menit)).isoformat().replace("+00:00", "Z")
 
@@ -132,7 +187,7 @@ def setelan(terbuka=None, layar=None) -> dict:
 		"responseModalities": ["AUDIO"],
 		"speechConfig": {
 			"languageCode": BAHASA,
-			"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": frappe.conf.get("bpt_gemini_suara") or SUARA}},
+			"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": suara_akun() or _bawaan()}},
 		},
 		"systemInstruction": {
 			"parts": [{"text": AWAL + asisten.sistem() + SUARA_TAMBAHAN + "\n\n" + asisten._konteks(asisten._mulai(terbuka, layar))}]
@@ -250,7 +305,7 @@ def _check():
 
 	def nol():
 		for u in (OPERATOR, PERTAMINA_USER, spbe_op, "operator@mebidangro.test"):
-			for apa in ("sesi", "alat"):
+			for apa in ("sesi", "alat", "pilih"):
 				frappe.cache.delete(frappe.cache.make_key(f"bpt_suara_{apa}:{u}"))
 
 	def ditolak(fn):
@@ -299,6 +354,44 @@ def _check():
 		assert setup_["model"] == "models/gemini-3.8-live"
 		assert setup_["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Puck"
 
+		# the user's own voice (Abel 2026-12-10): one of PILIHAN, over the site's; anything else is the site's
+		def suara_sesi():
+			sesi()
+			return terkirim[-1][1]["json"]["bidiGenerateContentSetup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"]
+
+		p = pilihan()
+		assert p["dipilih"] == "Puck" and [x["id"] for x in p["pilihan"]] == list(PILIHAN), "no pick: the site's voice"
+		assert SUARA in PILIHAN
+		for s in PILIHAN:
+			assert os.path.isfile(frappe.get_app_path("bpt", "public", "audio", "suara", f"{s}.mp3")), f"sample {s}"
+		assert pilih("id-id-tutor-1") == {"dipilih": "id-id-tutor-1"} and pilihan()["dipilih"] == "id-id-tutor-1"
+		assert suara_sesi() == "id-id-tutor-1", "the user's voice wins over the site's"
+		frappe.set_user(PERTAMINA_USER)
+		assert suara_akun() == "", "one user's pick is not another's"
+		frappe.set_user(OPERATOR)
+		for salah in ("Zephyr", "ngawur", None, ["id-id-tutor-1"], "<b>"):
+			try:
+				pilih(salah)
+				raise AssertionError(f"pilih({salah!r}) not refused")
+			except frappe.ValidationError:
+				frappe.clear_messages()
+		assert pilihan()["dipilih"] == "id-id-tutor-1", "a refused pick keeps the old one"
+		frappe.defaults.set_user_default(DIPILIH, "<img src=x>")  # another DefaultValue writer
+		assert suara_akun() == "" and suara_sesi() == "Puck", "a stored value outside PILIHAN is ignored"
+		assert pilih("") == {"dipilih": ""} and suara_sesi() == "Puck" and frappe.defaults.get_user_default(DIPILIH) is None
+		frappe.cache.set(frappe.cache.make_key(f"bpt_suara_pilih:{OPERATOR}"), 30)
+		try:
+			pilih("id-id-tutor-1")
+			raise AssertionError("past the pick cap")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+		frappe.local.conf.pop("bpt_gemini_suara")
+		assert pilihan()["dipilih"] == SUARA, "no pick, no site voice: Charon"
+		frappe.local.conf["bpt_gemini_suara"] = "Zephyr"
+		assert pilihan()["dipilih"] == "", "a site voice off the list ticks none"
+		frappe.local.conf["bpt_gemini_suara"] = "Puck"
+		frappe.db.rollback()  # the picks wrote DefaultValue rows; `alat` below opens a read-only transaction
+
 		# Google refuses, or anything else breaks: the generic text, the cause logged, never the key
 		for s in (401, 0):
 			status[0] = s
@@ -325,6 +418,7 @@ def _check():
 		# refusals: Guest, Setelan Akses `suara` off, the copy
 		frappe.set_user("Guest")
 		assert ditolak(sesi) and ditolak(lambda: alat("ringkasan_bpt", {})), "Guest"
+		assert ditolak(pilihan) and ditolak(lambda: pilih("id-id-tutor-1")), "Guest picks nothing"
 		# an SPBE-only operator talks since 2026-12-09, on its own topic: a BPT tool is as unknown as a made-up one
 		frappe.set_user(spbe_op)
 		frappe.local.cache.pop("bpt_asisten_topik", None)
@@ -343,6 +437,7 @@ def _check():
 			akses._lolos = asli_lolos
 		asisten.aktif = lambda: False
 		assert ditolak(sesi) and ditolak(lambda: alat("ringkasan_bpt", {})), "the copy"
+		assert ditolak(lambda: pilih("id-id-tutor-1")) and frappe.defaults.get_user_default(DIPILIH) is None, "no pick on the copy"
 		asisten.aktif = asli_aktif
 		frappe.set_user(PERTAMINA_USER)
 		assert sesi().get("token"), "Pertamina talks too"
@@ -361,7 +456,7 @@ def _check():
 		for mati in ("asisten", "suara"):
 			akses._lolos = lambda f, user=None, mati=mati: f != mati and asli_lolos(f, user)
 			try:
-				for m in ("bpt.suara.sesi", "bpt.suara.alat"):
+				for m in ("bpt.suara.sesi", "bpt.suara.alat", "bpt.suara.pilihan", "bpt.suara.pilih"):
 					assert ditolak(lambda m=m: peran._fitur_metode(m, frappe._dict())), f"{m} with {mati} off"
 			finally:
 				akses._lolos = asli_lolos

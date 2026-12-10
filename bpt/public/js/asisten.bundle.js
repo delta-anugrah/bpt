@@ -85,6 +85,15 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
 .hm-nama{flex:1;min-width:0;line-height:1.35}
 .hm-nama b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-nama small{color:var(--muted-fg);font-size:12px;font-variant-numeric:tabular-nums}
+.hm-pindah{width:100%;font:inherit;color:inherit;text-align:left;background:none;cursor:pointer}
+.hm-pindah:hover,.hm-pilih:hover{background:var(--muted)}
+.hm-pindah .lanjut{color:var(--muted-fg);font-size:20px;line-height:1}
+.hm-pilih{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:6px 8px;margin:-6px 0;border:0;border-radius:var(--r);
+  font:inherit;color:inherit;text-align:left;background:none;cursor:pointer}
+.ruang{flex:0 0 32px}
+.hm-pilih .tanda{flex:0 0 20px;height:20px;color:var(--primary);visibility:hidden}
+.hm-pilih[aria-checked=true] .tanda{visibility:visible}
+.hm-pilih[aria-checked=true] b{color:var(--primary)}
 .isian{flex:1;min-width:0;height:36px;padding:0 10px;font:inherit;font-size:14px;color:inherit;background:var(--bg);
   border:1px solid var(--border);border-radius:var(--r);outline:none}
 .isian:focus{border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent)}
@@ -235,6 +244,8 @@ const ICON = {
 	mic: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></g>',
 	pensil: '<path d="M12 20h9M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 	sampah: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+	putar: '<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/>',
+	henti: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',
 	tambah: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 	cek: '<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
 	awas: '<path d="M12 8v5M12 16.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/>',
@@ -1115,6 +1126,7 @@ function mount() {
 	const mik = (kelas = "", ikon = "mic") => el("div", { className: `mik ${kelas}`, innerHTML: svg(ikon) });
 	function hmTampil(judul, ...isi) {
 		hmJudul.textContent = judul;
+		hm.dataset.layar = "";
 		hmIsi.replaceChildren(...isi.filter(Boolean));
 		// focus stays inside the modal when what held it was replaced, so Esc still closes it
 		if (!hm.hidden && !hm.contains(root.activeElement)) hm.querySelector(".hm-kartu").focus();
@@ -1126,11 +1138,13 @@ function mount() {
 	function hmBuka() {
 		hm.hidden = false;
 		hmDaftar();
+		suaraMuat();
 		hm.querySelector(".hm-kartu").focus();
 	}
 	function hmTutup() {
 		if (hm.hidden) return;
 		hm.hidden = true;
+		putarHenti();
 		haloBatal(); // a recording or an unsaved voice goes with the modal
 		if (panel.classList.contains("open")) haloBtn.focus();
 	}
@@ -1143,13 +1157,16 @@ function mount() {
 		const info = el("div", { className: `hm-pesan ${jenis}`, textContent: pesan });
 		info.setAttribute("role", "status");
 		if (!n) {
-			return hmTampil("Panggil dengan suara",
+			hmTampil("Panggil dengan suara",
 				el("div", { className: "hm-tengah" }, mik(),
 					el("h3", { textContent: "Cukup ucapkan “Halo Perta”" }),
 					el("p", { className: "hm-ket", textContent: "Rekam “Halo Perta” 5 kali dengan suara Anda. Sesudah itu, ucapkan “Halo Perta” selama halaman ini terbuka dan asisten langsung mendengarkan." })),
 				info,
 				el("p", { className: "hm-ket", textContent: "Yang disimpan hanya ciri suara Anda, bukan rekamannya, dan hanya untuk akun ini." }),
-				tombol("Mulai rekam", haloRekam, "p penuh", "mic"));
+				tombol("Mulai rekam", haloRekam, "p penuh", "mic"),
+				suaraBaris());
+			hm.dataset.layar = "daftar";
+			return;
 		}
 		const on = !halo.mati;
 		const sk = el("button", { type: "button", className: "sk", onclick: () => (haloSaklar(), hmDaftar()) });
@@ -1166,7 +1183,9 @@ function mount() {
 			el("p", { className: "hm-sub", textContent: `Suara terdaftar (${n} dari ${MAKS_SUARA})` }),
 			el("div", { className: "hm-daftar" }, ...halo.suara.map(hmBaris)),
 			tombol("Daftarkan suara baru", haloRekam, "penuh", "tambah"),
-			penuh && el("p", { className: "hm-ket", textContent: `Satu akun paling banyak ${MAKS_SUARA} suara. Hapus satu untuk mendaftarkan yang baru.` }));
+			penuh && el("p", { className: "hm-ket", textContent: `Satu akun paling banyak ${MAKS_SUARA} suara. Hapus satu untuk mendaftarkan yang baru.` }),
+			suaraBaris());
+		hm.dataset.layar = "daftar";
 		if (penuh) hmIsi.querySelector(".btn.penuh").disabled = true;
 	}
 	// one voice: its row, or the row turned into a rename box or a delete question
@@ -1226,6 +1245,79 @@ function mount() {
 		};
 		biasa();
 		return baris;
+	}
+
+	// ----- the Asisten's own voice (Abel 2026-12-10): Google's Indonesian voices, one per account (bpt.suara.pilih), used
+	// from the next conversation on. Each has a short sample to hear first (/assets/bpt/audio/suara/<id>.mp3).
+	const pilihan = { data: null, audio: null, tombol: null };
+	async function suaraMuat() {
+		if (pilihan.data) return;
+		try {
+			pilihan.data = await panggil("bpt.suara.pilihan", {});
+		} catch (e) {
+			return console.warn("asisten: suara pilihan", e?.message);
+		}
+		if (!hm.hidden && hm.dataset.layar === "daftar") hmDaftar();
+	}
+	const [suaraNama, suaraKet] = [(x) => x.label.split(" · ")[0], (x) => x.label.split(" · ")[1] || "Suara awal asisten"];
+	function suaraBaris() {
+		const d = pilihan.data;
+		if (!d) return null;
+		const kini = d.pilihan.find((x) => x.id === d.dipilih) || d.pilihan[0];
+		return el("button", { type: "button", className: "hm-saklar hm-pindah", onclick: hmSuara },
+			el("div", {}, el("b", { textContent: "Suara asisten" }), el("span", { className: "hm-ket", textContent: suaraNama(kini) })),
+			el("span", { className: "lanjut", ariaHidden: "true", textContent: "›" }));
+	}
+	function putarHenti() {
+		pilihan.audio?.pause();
+		if (pilihan.tombol) (pilihan.tombol.innerHTML = svg("putar")), pilihan.tombol.setAttribute("aria-label", pilihan.tombol.dataset.label);
+		pilihan.audio = pilihan.tombol = null;
+	}
+	function hmSuara() {
+		const d = pilihan.data;
+		const info = el("div", { className: "hm-pesan" });
+		info.setAttribute("role", "status");
+		const grup = el("div", { className: "hm-daftar" });
+		grup.setAttribute("role", "radiogroup");
+		grup.setAttribute("aria-label", "Suara asisten");
+		for (const x of d.pilihan) {
+			const pilih = el("button", { type: "button", className: "hm-pilih" },
+				el("div", { className: "hm-nama" }, el("b", { textContent: suaraNama(x) }), el("small", { textContent: suaraKet(x) })),
+				el("span", { className: "tanda", innerHTML: svg("cek") }));
+			pilih.setAttribute("role", "radio");
+			pilih.setAttribute("aria-checked", String(x.id === d.dipilih));
+			pilih.onclick = async () => {
+				if (x.id === d.dipilih) return;
+				grup.querySelectorAll(".hm-pilih").forEach((b) => (b.disabled = true));
+				try {
+					d.dipilih = (await panggil("bpt.suara.pilih", { suara: x.id })).dipilih;
+					grup.querySelectorAll(".hm-pilih").forEach((b) => b.setAttribute("aria-checked", String(b === pilih)));
+					hmPesan(`Suara asisten: ${suaraNama(x)}. Berlaku mulai percakapan berikutnya.`, "ok");
+				} catch (e) {
+					hmPesan(e.message);
+				}
+				grup.querySelectorAll(".hm-pilih").forEach((b) => (b.disabled = false));
+			};
+			const label = `Dengar contoh ${suaraNama(x)}`;
+			const dengar = x.contoh && tombolIkon("putar", label, () => {
+				const sama = pilihan.tombol === dengar;
+				putarHenti();
+				if (sama) return;
+				const a = (pilihan.audio = new Audio(x.contoh));
+				pilihan.tombol = dengar;
+				dengar.innerHTML = svg("henti");
+				dengar.setAttribute("aria-label", `Hentikan contoh ${suaraNama(x)}`);
+				a.onended = a.onerror = () => pilihan.audio === a && putarHenti();
+				a.play().catch(() => pilihan.audio === a && putarHenti());
+			});
+			if (dengar) dengar.dataset.label = label;
+			grup.append(el("div", { className: "hm-baris" }, dengar || el("span", { className: "ruang", ariaHidden: "true" }), pilih));
+		}
+		hmTampil("Suara asisten",
+			el("p", { className: "hm-ket", textContent: "Pilih suara yang menjawab Anda saat bicara dengan asisten. Tekan ▶ untuk mendengar contohnya." }),
+			info, grup,
+			el("div", { className: "hm-tombol" }, tombol("Kembali", () => (putarHenti(), hmDaftar()))));
+		hm.dataset.layar = "suara";
 	}
 
 	// recording the phrase: TAKE takes, each cut to the spoken part, then the threshold from how alike they are
