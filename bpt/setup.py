@@ -123,7 +123,7 @@ STATIONS = [
 	(5, "Pelepasan Valve", "Otomatis", 0),
 	(6, "Test Valve Awal", "Manual", 1),
 	(7, "Perbaikan Handguard dan Footring", "Otomatis", 0),
-	(8, "Functional Test / Uji Tekan Tabung", "Manual", 1),
+	(8, "Functional Test", "Manual", 1),
 	(9, "Sandblasting Tabung", "Manual", 1),
 	(10, "Pemeriksaan Ketebalan Plat Body Tabung", "Manual", 1),
 	(11, "Pemeriksaan Bagian Dalam Tabung", "Manual", 1),
@@ -182,7 +182,7 @@ MENIT = {
 STATIONS_SMD = [
 	(1, "Pengosongan Gas", "Otomatis", 0),
 	(2, "Uji Kebocoran", "Otomatis", 0),
-	(3, "Uji Hidrostatik", "Otomatis", 0),
+	(3, "Functional Test", "Otomatis", 0),
 	(4, "Cek Fisik", "Otomatis", 0),
 	(5, "Cek Berat", "Otomatis", 0),
 	(6, "Plat + Las", "Manual", 2),
@@ -233,7 +233,7 @@ MENIT_SMD = {
 # Bagian Dalam, Plat Balancer, Uji Kualitas Cat) in the nearest drawn area. Its own stations: Pembersih Seal Tape cleans
 # the old tape off removed valves before Test Valve, and Sablon prints after the paint. The first BPT with annealing
 # (§7.16 p.64-65, after stamping): only its R4 cylinders pass it (_buat_retest). Leak Test I and II have 5 cavities each,
-# Fungsional Test 8 heads. Operators = its twin's ST.ops (tools/bpt_live_cym.html), 20, none roaming.
+# Functional Test 8 heads. Operators = its twin's ST.ops (tools/bpt_live_cym.html), 20, none roaming.
 STATIONS_CMG = [
 	(1, "Membongkar dan Memuat Tabung", "Manual", 2),
 	(2, "Seleksi Tabung", "Manual", 1),
@@ -243,7 +243,7 @@ STATIONS_CMG = [
 	(6, "Pembersih Seal Tape", "Manual", 1),
 	(7, "Test Valve", "Manual", 1),
 	(8, "Perbaikan Handguard dan Footring", "Otomatis", 0),
-	(9, "Fungsional Test", "Manual", 1),
+	(9, "Functional Test", "Manual", 1),
 	(10, "Sand Blasting", "Manual", 1),
 	(11, "Tebal Plat", "Manual", 1),
 	(12, "Pemeriksaan Bagian Dalam Tabung", "Manual", 1),
@@ -287,7 +287,7 @@ STATIONS_UJB = [
 	(4, "Leak Test Awal", "Otomatis", 0),
 	(5, "Open Valve", "Otomatis", 0),
 	(6, "Test Valve", "Manual", 1),
-	(7, "Hydrostatic Test", "Manual", 1),
+	(7, "Functional Test", "Manual", 1),
 	(8, "Sandblasting", "Manual", 1),
 	(9, "Penimbangan", "Manual", 1),
 	(10, "Las", "Manual", 2),
@@ -308,7 +308,7 @@ SUMBER_UJB = {
 	"leak": "Bak leak test · sensor tekanan",
 	"valve": "Mesin open valve · konveyor rol",
 	"vtest": "Bangku test valve",
-	"hydro": "Panel hidrostatik dinding timur · CAM 1",
+	"hydro": "Panel functional test dinding timur · CAM 1",
 	"blast": "Mesin sandblasting · konveyor masuk",
 	"pas": "PERTA PAS · CAM 2 · timbangan meja",
 	"las": "Meja las · plat balancer",
@@ -332,6 +332,15 @@ TATA = {
 # a station's name in any layout -> its role key, for the backfill (_isi_kunci); "Seal Tape Katup" (SMD) and "Seal Tape
 # Valve" are both `seal`
 KUNCI_NAMA = {nama: t["kunci"][no] for t in (TATA_BAKU, *TATA.values()) for no, nama, _, _ in t["stasiun"]}
+# Abel 2026-12-10: the pressure test station is "Functional Test" on every layout. Its old names, for patch
+# functional_test (renames the Workstations) and for the trails seeded before it, which keep the old text (_jejak_salah)
+NAMA_LAMA = {
+	"Functional Test / Uji Tekan Tabung": "Functional Test",
+	"Uji Hidrostatik": "Functional Test",
+	"Fungsional Test": "Functional Test",
+	"Hydrostatic Test": "Functional Test",
+}
+KUNCI_NAMA |= {lama: KUNCI_NAMA[baru] for lama, baru in NAMA_LAMA.items()}
 
 
 def _tata(kode: str | None) -> dict:
@@ -657,6 +666,12 @@ def _siapkan_perusahaan():
 def _kunci(nama: str) -> str | None:
 	"""A station's role key from its name, "<KODE>-NN <name>" or the bare name; None for a name of no layout."""
 	return KUNCI_NAMA.get(re.sub(r"^\S+-\d+ ", "", nama or ""))
+
+
+def nama_baru(nama: str) -> str:
+	"""A station name, bare or "<KODE>-NN <name>", with an old name (NAMA_LAMA) replaced by its current one."""
+	m = re.match(r"(\S+-\d+ )?(.*)$", nama or "", re.S)
+	return (m[1] or "") + NAMA_LAMA.get(m[2], m[2])
 
 
 def _isi_kunci():
@@ -1555,6 +1570,7 @@ def _jejak_salah(baris, situs: dict) -> list[tuple]:
 		ws.setdefault((pf, k), set()).add(nama)
 	salah = []
 	for pf, k, nama in baris:
+		nama = nama_baru(nama)
 		st = _tata(situs[pf]["kode"])["stasiun"]
 		if not (1 <= k <= len(st) and (st[k - 1][1] == nama or nama in ws.get((pf, k), ()))):
 			salah.append((pf, k, nama))

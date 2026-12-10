@@ -465,7 +465,7 @@ Common optional keys at every station: `status` (`"Lulus"`/`"Gagal"`, goes to th
 | 5 | Pelepasan Valve | none | |
 | 6 | Test Valve Awal | `valve_diganti` | |
 | 7 | Perbaikan Handguard dan Footring | none | |
-| 8 | Functional Test / Uji Tekan Tabung | `p1` (required), `p2` (required) | `round(100 * p2 / p1, 2) > 10.0` (Pengembangan) |
+| 8 | Functional Test (until 2026-12-10 "Functional Test / Uji Tekan Tabung"; key `hydro` and number unchanged) | `p1` (required), `p2` (required) | `round(100 * p2 / p1, 2) > 10.0` (Pengembangan) |
 | 9 | Sandblasting Tabung | none | |
 | 10 | Pemeriksaan Ketebalan Plat Body Tabung | `tebal_plat` (required) | `tebal_plat < 1.905` (Tebal Plat) |
 | 11 | Pemeriksaan Bagian Dalam Tabung | none | |

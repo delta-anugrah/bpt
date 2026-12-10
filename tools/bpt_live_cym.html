@@ -167,7 +167,7 @@ const ST = [
   {key: 'bersih', n: 'Pembersih Seal Tape', auto: false, ops: 1, xy: [9.8, -4.95], dwell: .7, ring: .9, src: 'Bangku pembersih seal tape'},
   {key: 'vtest', n: 'Test Valve', auto: false, ops: 1, xy: [5.7, -4.95], dwell: .7, ring: .9, src: 'Valve tester'},
   {key: 'press', n: 'Perbaikan Handguard dan Footring', auto: true, ops: 0, xy: [-10.6, 2.6], path: 'A', dwell: .7, ring: .5, src: 'Mesin press · kamera'},
-  {key: 'hydro', n: 'Fungsional Test', auto: false, ops: 1, cam: 'CAM 1', xy: [-10.6, -2.6], path: 'A', dwell: 1.4, ring: 1.5, src: 'Kit audit S1 · CAM 1 · 8 stasiun'},
+  {key: 'hydro', n: 'Functional Test', auto: false, ops: 1, cam: 'CAM 1', xy: [-10.6, -2.6], path: 'A', dwell: 1.4, ring: 1.5, src: 'Kit audit S1 · CAM 1 · 8 stasiun'},
   {key: 'blast', n: 'Sand Blasting', auto: false, ops: 1, xy: [7.65, 5.5], path: 'BL', dwell: 1.4, ring: 1.4, src: 'Mesin sandblasting'},
   {key: 'ut', n: 'Tebal Plat', auto: false, ops: 1, xy: [7.65, .6], path: 'U', dwell: .6, ring: .45, src: 'Metal thickness gauge (ultrasonik)'},
   {key: 'dalam', n: 'Pemeriksaan Bagian Dalam Tabung', auto: false, ops: 1, xy: [7.65, -.4], path: 'U', dwell: .6, ring: .45, src: 'Kamera inspeksi'},
@@ -377,7 +377,7 @@ const WALK = {
   okToPlat: new Path([[8.6, -11.25], [10.0, -11.25]], {h: 0}),
 };
 const grid = (ctr, i, out) => out.set(ctr.x - .675 + (i % 4) * .45, .12 + Math.floor(i / 12) * .8, ctr.z - .45 + Math.floor(i / 4) % 3 * .45);
-// two afkir cages: the drawing puts the uji tekan (Fungsional Test, west) and the PAS (Area Timbang, east) 18 m apart, so each reject
+// two afkir cages: the drawing puts the uji tekan (Functional Test, west) and the PAS (Area Timbang, east) 18 m apart, so each reject
 // lane stays short and crosses nothing. 7 slots each; the slots where the lane drops cylinders in stay free.
 const CAGES = [B(-10.6, -9.6, 0), B(5.3, -8.9, 0)], CAGE = CAGES[0];
 const CAGE_XY = [

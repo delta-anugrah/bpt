@@ -9,7 +9,7 @@ const P = new URLSearchParams(location.search);
 window.LOG = {xcall: [], subs: [], routes: [], alerts: []};
 // PT Sumedang Indah's 18 stations (its own layout, 2026-10-29), served for every BPT: the default (19-station) twin matches
 // these records by role (api.twin_snapshot kunci), SMD's own twin (twin14.js) by the same keys
-const names = ['', 'Pengosongan Gas', 'Uji Kebocoran', 'Uji Hidrostatik', 'Cek Fisik', 'Cek Berat', 'Plat + Las', 'Stamping', 'Lepas Katup', 'Uji Katup', 'Seal Tape Katup', 'Sandblast', 'Tebal Plat', 'Cek Bagian Dalam', 'Cat Ulang', 'Pasang Katup', 'Uji Kebocoran Ulang', 'Tebal Cat', 'Timbang Akhir'];
+const names = ['', 'Pengosongan Gas', 'Uji Kebocoran', 'Functional Test', 'Cek Fisik', 'Cek Berat', 'Plat + Las', 'Stamping', 'Lepas Katup', 'Uji Katup', 'Seal Tape Katup', 'Sandblast', 'Tebal Plat', 'Cek Bagian Dalam', 'Cat Ulang', 'Pasang Katup', 'Uji Kebocoran Ulang', 'Tebal Cat', 'Timbang Akhir'];
 const ops = {6: 2, 7: 1, 10: 2, 11: 1, 12: 1, 13: 1, 14: 2, 17: 1};
 const keys = ['', 'evak', 'leak', 'hydro', 'press', 'pas', 'las', 'stamp', 'valve', 'vtest', 'seal', 'blast', 'ut', 'dalam', 'cat', 'pasang', 'leak2', 'tebalcat', 'akhir'];
 const situs = (mor, name, kode, area, lintang, bujur, processed) => ({name, kode, area, mor, lintang, bujur, data_contoh: true, date_label: '15 Okt 2026',

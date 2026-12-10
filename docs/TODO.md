@@ -2,6 +2,15 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## "Functional Test" on the demo: v0.0.88, Abel 2026-12-10
+
+Branch `feat/functional-test`. The pressure test station is "Functional Test" on every layout (was "Functional Test /
+Uji Tekan Tabung", SMD "Uji Hidrostatik", CMG "Fungsional Test", UJB "Hydrostatic Test"). Release v0.0.88 and deploy;
+migrate's patch `functional_test` renames the stations (121 of 121 on the local Docker stack). Then check BPT Live
+(SMD station 3, UJB's 3D panel) and the cloud on its next deploy. Not done: old retests' trails keep the old name
+(millions of rows on the demo; rewriting them would hold migrate, as on 2026-12-10 morning); the default twin.js
+fallback name stays old until someone with `MotionClone/bpt-live/index.html` re-ports it (records show the new name).
+
 ## Auto-deploy to the demo on a release tag (Abel 2026-12-09, later)
 
 Today every demo release needs Abel to run the Ansible playbook by hand (sudo and vault passwords). Plan, not started:
