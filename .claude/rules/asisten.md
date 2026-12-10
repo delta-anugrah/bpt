@@ -7,7 +7,6 @@ paths:
   - "bpt/public/js/asisten.bundle.js"
   - "bpt/public/js/asisten/*.js"
   - "bpt/public/vendor/genai.js"
-  - "bpt/public/vendor/orb-ui.js"
   - "tools/asisten_desk.mjs"
   - "tools/asistentest.*"
   - "tools/halotest.mjs"
@@ -62,8 +61,9 @@ also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor 
   site or gate names, a driver's name, the prompt's own text, a world fact or a tool of the other side that ran.
 The panel (the cow ERP's interface on BPT's shadow root and `:host` tokens): one round button at the end of the text box,
 a wave (talk) while the box is empty, an arrow (send) once something is typed, a cross (end) while talking. Talking fades
-the thread out; an orb (orb-ui's "cloud" theme, vendored with React in `public/vendor/orb-ui.js`; a flat circle if it fails
-to load) takes its place with a state line ("Mendengarkan…", "Mencari di Retest Tabung…") and the words captioned under it
+the thread out; an orb (`public/js/asisten/orb.js`, Abel 2026-12-10: a canvas in PERTA PAS blue #0455B5 with a faint red light,
+bundled, replacing orb-ui's React "cloud" theme; idle shrinks to nothing, listening breathes and ripples with the user's
+voice, thinking turns its light faster, speaking swells with the assistant's; `data-state` mirrors it) takes its place with a state line ("Mendengarkan…", "Mencari di Retest Tabung…") and the words captioned under it
 as they are spoken; the same words go into the thread (question, a chip per tool, answer), so the conversation is there when
 it ends. A tap of the right Option key (right Alt elsewhere; "ketuk ⌥ kanan") opens the panel already talking; a second tap
 ends it (Jesse 2026-12-07). Only a lone tap counts (not a ⌥ combination, a click or a hold over 1 s). Not Fn: browsers never

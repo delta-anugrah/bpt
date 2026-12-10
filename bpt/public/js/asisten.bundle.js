@@ -8,6 +8,7 @@
 // button: wave to talk, arrow to send, cross to stop; the thread fades out, an orb and live captions take its place).
 
 import { Fitur, Pemicu, Perekam, kalibrasi, potong } from "./asisten/halo.js";
+import { mountOrb } from "./asisten/orb.js";
 const EASE = "cubic-bezier(.3,.9,.3,1)";
 const CSS = `
 :host{all:initial;display:block;font:14px/1.5 var(--font-stack,system-ui,-apple-system,"Segoe UI",sans-serif);
@@ -193,11 +194,10 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
 .suara.cc{grid-template-rows:0fr 1fr;--k:.56}
 @container (max-height:520px){.suara{--k:.72}.suara.cc{--k:.42}}
 .panggung{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:14px 0 8px}
-/* the orb is orb-ui's, drawn at one size (a 340px box); --k scales the drawing, so a resize never rebuilds its shader */
+/* the orb (asisten/orb.js) is drawn at one size (a 340px canvas); --k scales the drawing, so a resize never redraws its canvas */
 .orb{position:relative;width:calc(196px*var(--k));height:calc(196px*var(--k));transition:width .6s ${EASE},height .6s ${EASE}}
 .orb>div{position:absolute;left:50%;top:50%;width:340px;height:340px;translate:-50% -50%;scale:var(--k);
   transition:scale .6s ${EASE};pointer-events:none}
-.orb.datar>div{width:187px;height:187px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--bg),var(--primary) 85%)}
 .keadaan{color:var(--muted-fg);font-size:13px;min-height:20px;text-align:center}
 .kata{justify-self:stretch;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:14px 2px 0;
   font-size:clamp(16px,4.4cqw,20px);line-height:1.45;letter-spacing:-.01em;overflow-wrap:anywhere;
@@ -355,21 +355,19 @@ const MIC_ERR = {
 };
 const EARLY = 375; // microphone chunks (40 ms each) kept while the connection is being made: 15 s
 
-// The two vendored modules (bpt/public/vendor, from the cow ERP), fetched while the page is idle so a tap waits for
-// neither: the Gemini SDK (1.3 MB) and the orb (orb-ui's "cloud" theme with React, 190 kB). Imported by a variable URL,
-// so esbuild leaves them out of this bundle. A failed download is not kept: the next try asks again under a new URL.
+// The vendored Gemini SDK (bpt/public/vendor, 1.3 MB, from the cow ERP), fetched while the page is idle so a tap does
+// not wait for it. Imported by a variable URL, so esbuild leaves it out of this bundle. A failed download is not kept: the next try asks again under a new URL.
 // Named .js, not .mjs: the frontend image's nginx serves .mjs as application/octet-stream, which a browser refuses
 // as a module (the voice never loaded on the demo or the cloud, 2026-12-09).
 const VENDOR = "/assets/bpt/vendor/";
 const muat = (url) => import(url);
-let sdkP, orbP, sdkTry = 0;
+let sdkP, sdkTry = 0;
 const sdk = () =>
 	(sdkP ||= muat(`${VENDOR}genai.js${sdkTry ? `?r=${sdkTry}` : ""}`).catch((e) => {
 		sdkP = null;
 		sdkTry++;
 		throw e;
 	}));
-const orbUi = () => (orbP ||= muat(`${VENDOR}orb-ui.js`));
 
 const HTML = `
 <div class="panel" role="dialog" aria-label="Asisten PERTA PAS">
@@ -463,12 +461,8 @@ function mount() {
 	let history = [], busy = false, reqId = null, terakhir = null, tawar = false;
 	let v = null; // the voice session while one runs
 	const wave = new Float32Array(256);
-	// the orb is there before the first tap (idle: it shows nothing); without it, a plain circle
-	let orb = null;
-	orbUi().then(
-		(m) => (orb = m.mountOrb(root.querySelector(".orb>div"), { theme: "cloud", size: 340 })),
-		() => $("orb").classList.add("datar")
-	);
+	// the orb is there before the first tap (idle: it shows nothing); PERTA PAS blue, no download (asisten/orb.js)
+	const orb = mountOrb(root.querySelector(".orb>div"), { size: 340 });
 	setTimeout(() => sdk().catch(() => {}), 1500);
 
 	const scroll = () => (log.scrollTop = log.scrollHeight);

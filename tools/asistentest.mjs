@@ -9,7 +9,7 @@ const APP = new URL('../bpt/public/', import.meta.url).pathname, OUT = new URL('
 const BUNDLE = readdirSync(APP + 'dist/js').filter(f => /^asisten\.bundle\.[^.]+\.js$/.test(f)).map(f => APP + 'dist/js/' + f)
   .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 // The vendored modules (bpt/public/vendor), faked: the Gemini SDK hands the test its callbacks and records what the panel
-// sends (window.LIVE); the orb records its states (window.ORB).
+// sends (window.LIVE). The orb is bundled (asisten/orb.js); its state is on .orb>div's data-state.
 const GENAI = `export class GoogleGenAI {
   constructor(o) { (window.LIVE ||= {}).opsi = o; }
   get live() { return {connect: async (a) => {
@@ -17,11 +17,9 @@ const GENAI = `export class GoogleGenAI {
     return {sendRealtimeInput: (x) => LIVE.sent.push(x), sendToolResponse: (x) => LIVE.tools.push(...x.functionResponses), close: () => LIVE.closed++};
   }}; }
 }`;
-const ORB = `export function mountOrb(el) { (window.ORB ||= []).push('mount'); return {set: (s) => ORB.push(s.state), destroy() {}}; }`;
 const serve = route => {
   const url = new URL(route.request().url()), f = url.pathname.slice(1);
   if (f === 'assets/bpt/vendor/genai.js') return route.fulfill({body: GENAI, contentType: 'text/javascript'});
-  if (f === 'assets/bpt/vendor/orb-ui.js') return route.fulfill({body: ORB, contentType: 'text/javascript'});
   return f === 'index.html' ? route.fulfill({path: new URL('asistentest.html', import.meta.url).pathname})
     : f === 'asisten.bundle.js' ? route.fulfill({path: BUNDLE}) : route.fulfill({status: 404});
 };
@@ -252,6 +250,8 @@ try {
     'the SDK connects with the single-use token on v1beta: ' + JSON.stringify(sesi));
   await page.waitForFunction(() => LIVE.sent.some(x => x.audio?.mimeType === 'audio/pcm;rate=16000' && x.audio.data.length > 1000), null, {timeout: 5000}).catch(() => {});
   check(await page.evaluate(() => LIVE.sent.some(x => x.audio?.mimeType === 'audio/pcm;rate=16000')), 'the microphone streams 16 kHz PCM');
+  const orbSt = await S(page, `const o = r.querySelector('.orb>div'); return [o.dataset.state, !!o.querySelector('canvas')]`);
+  check(orbSt[1] && ['listening', 'speaking', 'thinking'].includes(orbSt[0]), 'the orb (bundled canvas) follows the session: ' + orbSt);
   // what is heard is written under the orb and into the thread
   await dari(page, {serverContent: {inputTranscription: {text: 'berapa afkir '}}});
   await dari(page, {serverContent: {inputTranscription: {text: 'minggu ini?'}}});
@@ -288,7 +288,6 @@ try {
   await idle(page, 1);
   const lanjut = await page.evaluate(() => LOG.calls[0]);
   check(lanjut.roles === 'user,assistant,user' && lanjut.first === 'berapa afkir minggu ini?' && lanjut.last === 'lalu bulan lalu?', 'the spoken turn is in the typed history: ' + JSON.stringify(lanjut));
-  check((await page.evaluate(() => ORB.join())).includes('listening'), 'the orb follows the session: ' + (await page.evaluate(() => ORB.join())));
   check(!page.errs.length, 'no console errors (voice): ' + page.errs);
   await page.close();
 
