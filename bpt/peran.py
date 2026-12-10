@@ -651,6 +651,7 @@ METODE_FITUR = {
 	"bpt.suara.": ("asisten", "suara"),  # Gemini Live: the Asisten's voice (suara.sesi, suara.alat)
 	"bpt.halo.daftar": ("asisten", "suara"),  # the "Halo Perta" voices; hapus stays open to the owner (PDP erasure)
 	"bpt.halo.simpan": ("asisten", "suara"),
+	"bpt.halo.ganti_nama": ("asisten", "suara"),
 	"bpt.api.twin_snapshot": "bpt_live",
 	"bpt.api.peta": "bpt_live",
 	"bpt.dasbor.data": "dasbor",

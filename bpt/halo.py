@@ -78,13 +78,24 @@ def _templat(templat) -> list:
 	return [[[round(float(x), 3) for x in c] for c in t] for t in templat]
 
 
+def _nama(nama, user: str, wajib: bool = False) -> str:
+	"""A voice's name: 1-60 characters without `< > " ' &` and a backtick. Optional when saving (Abel 2026-12-10): empty
+	becomes the first free "Suara N" of this account."""
+	nama = nama.strip() if isinstance(nama, str) else ""
+	if not nama and not wajib:
+		ada = set(frappe.get_all(DT, filters={"user": user}, pluck="nama_suara"))
+		# no default -> StopIteration, a 500 whose Error Log would hold `templat` (leak hunt 2026-12-10): fall to the refusal
+		nama = next((f"Suara {i}" for i in range(1, MAKS_PER_AKUN + 2) if f"Suara {i}" not in ada), "")
+	if not nama or len(nama) > 60 or any(ch in nama for ch in "<>\"'&`"):
+		frappe.throw("Nama suara 1-60 huruf, tanpa tanda < > \" ' & `.")
+	return nama
+
+
 @frappe.whitelist(methods=["POST"])
 def simpan(nama=None, templat=None, ambang=None) -> dict:
 	"""A new voice for this account (never another's: the owner is the session's user)."""
 	user = _jaga()
-	nama = (nama or "").strip() if isinstance(nama, str) else ""
-	if not nama or len(nama) > 60 or any(ch in nama for ch in "<>\"'&`"):
-		frappe.throw("Nama suara 1-60 huruf, tanpa tanda < > \" ' & `.")
+	nama = _nama(nama, user)
 	try:
 		ambang = float(ambang)
 	except (TypeError, ValueError, OverflowError):
@@ -107,6 +118,28 @@ def simpan(nama=None, templat=None, ambang=None) -> dict:
 		frappe.flags.bpt_suara_halo = False
 	frappe.logger("bpt.asisten").info({"halo": "simpan", "user": user, "id": doc.name})
 	return {"id": doc.name, "nama": nama}
+
+
+@frappe.whitelist(methods=["POST"])
+def ganti_nama(id=None, nama=None) -> dict:
+	"""Rename one of this account's voices (the panel's Ganti nama); another account's or a missing one is refused alike."""
+	user = _jaga()
+	if not isinstance(id, str) or frappe.db.get_value(DT, id, "user") != user:
+		frappe.throw("Suara tidak ditemukan.", frappe.PermissionError)
+	nama = _nama(nama, user, wajib=True)
+	from bpt import suara
+
+	if not suara._batas("halo_nama", 30):
+		frappe.throw("Terlalu sering mengganti nama. Coba lagi satu jam lagi.")
+	frappe.flags.bpt_suara_halo = True
+	try:
+		doc = frappe.get_doc(DT, id)
+		doc.nama_suara = nama
+		doc.save(ignore_permissions=True)
+	finally:
+		frappe.flags.bpt_suara_halo = False
+	frappe.logger("bpt.asisten").info({"halo": "ganti_nama", "user": user, "id": id})
+	return {"id": id, "nama": nama}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -151,7 +184,8 @@ def _check():
 			raise AssertionError(f"not refused: {apa}")
 
 		sebagai(operator, akses.BAWAAN)
-		frappe.cache.delete(frappe.cache.make_key(f"bpt_suara_halo:{operator}"))  # raw key, as suara._batas sets it
+		for k in ("halo", "halo_nama"):  # raw keys, as suara._batas sets them
+			frappe.cache.delete(frappe.cache.make_key(f"bpt_suara_{k}:{operator}"))
 		hasil = simpan("Suara Uji", json.dumps(take), 0.2)
 		assert hasil["id"].startswith("SH-"), hasil
 		d = daftar()
@@ -164,13 +198,30 @@ def _check():
 			"bool": ("x", json.dumps([[[True] * CEP] * 40] * TAKE), 0.2),
 			"loose threshold": ("x", json.dumps(take), 0.9),
 			"html name": ("<b>x</b>", json.dumps(take), 0.2),
-			"empty name": ("", json.dumps(take), 0.2),
+			"61-character name": ("x" * 61, json.dumps(take), 0.2),
 		}.items():
 			ditolak(lambda a=args: simpan(*a), apa)
+		# a name is optional: an empty one becomes the first free "Suara N"
+		tanpa = simpan("", json.dumps(take), 0.2)
+		assert tanpa["nama"] == "Suara 1", tanpa
+		# rename: own voice only, the same name rules, an empty name refused
+		assert ganti_nama(tanpa["id"], " Pak Budi ")["nama"] == "Pak Budi"
+		assert frappe.db.get_value(DT, tanpa["id"], "nama_suara") == "Pak Budi", "ganti_nama did not store the name"
+		ditolak(lambda: ganti_nama(tanpa["id"], ""), "rename to an empty name")
+		ditolak(lambda: ganti_nama(tanpa["id"], "<i>x</i>"), "rename to html")
+		ditolak(lambda: ganti_nama({"id": tanpa["id"]}, "x"), "rename with a non-string id")
+		assert not frappe.flags.bpt_suara_halo, "ganti_nama left the write flag on"
+		frappe.set_user("Administrator")
+		ditolak(lambda: frappe.client.set_value(DT, tanpa["id"], "nama_suara", "x"), "set_value past bpt.halo")
+		frappe.set_user("Guest")
+		ditolak(lambda: ganti_nama(tanpa["id"], "x"), "rename as Guest")
+		frappe.set_user(operator)
+		frappe.delete_doc(DT, tanpa["id"], ignore_permissions=True, delete_permanently=True)
 		# another account sees nothing and deletes nothing
 		frappe.set_user(lain)
 		assert daftar() == [], "another account listed the operator's voice"
 		ditolak(lambda: hapus(hasil["id"]), "another account deleted a voice")
+		ditolak(lambda: ganti_nama(hasil["id"], "punyaku"), "another account renamed a voice")
 		ditolak(lambda: hapus("SH-99999"), "a missing voice")
 		# a Desk-style save past bpt.halo is refused
 		frappe.set_user("Administrator")
@@ -181,12 +232,13 @@ def _check():
 			simpan(f"Suara {i}", json.dumps(take), 0.2)
 		ditolak(lambda: simpan("lebih", json.dumps(take), 0.2), "a sixth voice")
 		# suara off for the operator's role: every method refused, at the gate (METODE_FITUR) too
-		for m in ("daftar", "simpan"):
+		for m in ("daftar", "simpan", "ganti_nama"):
 			assert peran.METODE_FITUR.get(f"bpt.halo.{m}") == ("asisten", "suara"), f"bpt.halo.{m} not gated in METODE_FITUR"
 		assert not any(k.startswith("bpt.halo") and "hapus" in k or k == "bpt.halo." for k in peran.METODE_FITUR), (
 			"bpt.halo.hapus gated: an owner with suara off could not erase its voice")
 		sebagai(operator, {**akses.BAWAAN, peran.OPERATOR: akses.BAWAAN[peran.OPERATOR] - {"suara"}})
 		ditolak(daftar, "daftar with suara off")
+		ditolak(lambda: ganti_nama(hasil["id"], "x"), "ganti_nama with suara off")
 		# the owner deletes its own
 		sebagai(operator, akses.BAWAAN)
 		# a huge integer is refused as invalid data, never a 500 (math.isfinite raised OverflowError)

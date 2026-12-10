@@ -43,6 +43,76 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
 .ib.dengar{position:relative}
 .ib.dengar::after{content:"";position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:#16a34a;
   animation:denyut 1.6s ease-in-out infinite}
+/* "Halo Perta" voices: a modal over the panel (Abel 2026-12-10): the list, the 5 takes, the name */
+.hm{position:absolute;inset:0;z-index:2;display:grid;place-items:center;padding:16px;background:rgb(0 0 0/.4);animation:redup .2s ease both}
+.hm[hidden]{display:none}
+@keyframes redup{from{opacity:0}}
+.hm-kartu{width:min(400px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;outline:none;
+  background:var(--bg);border:1px solid var(--border);border-radius:var(--border-radius-xl,14px);
+  box-shadow:var(--shadow-xl,0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1));animation:naik .28s ${EASE} both}
+.hm-kepala{display:flex;align-items:center;gap:8px;padding:14px 12px 2px 20px}
+.hm-judul{flex:1;min-width:0;font-size:15px;font-weight:600}
+.hm-isi{padding:10px 20px 20px;display:flex;flex-direction:column;gap:14px;font-size:14px;line-height:1.5}
+.hm-isi p{margin:0}
+.hm-ket{color:var(--muted-fg);font-size:13px}
+.hm-tombol{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.btn{height:36px;padding:0 14px;border-radius:var(--r);font-size:14px;font-weight:500;border:1px solid var(--border);background:var(--bg);
+  color:var(--fg);box-shadow:0 1px 2px 0 rgb(0 0 0/.05);display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  transition:background-color .15s,opacity .15s}
+.btn:hover{background:var(--muted)}
+.btn svg{width:16px;height:16px}
+.btn.p{background:var(--primary);color:var(--primary-fg);border-color:transparent}
+.btn.p:hover{opacity:.9}
+.btn.d{background:var(--destructive);color:#fff;border-color:transparent}
+.btn.d:hover{opacity:.9}
+.btn.penuh{width:100%}
+.ib.d:hover{color:var(--alert-text-danger,#b91c1c)}
+.hm-saklar{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r)}
+.hm-saklar>div{flex:1;min-width:0}
+.hm-saklar b{display:block;font-weight:500}
+.sk{flex:0 0 36px;width:36px;height:20px;border-radius:999px;border:0;padding:2px;background:color-mix(in srgb,var(--muted-fg) 35%,transparent);
+  transition:background-color .15s}
+.sk::after{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0/.2);transition:transform .15s}
+.sk[aria-checked=true]{background:var(--primary)}
+.sk[aria-checked=true]::after{transform:translateX(16px)}
+.hm-sub{font-size:12px;font-weight:500;color:var(--muted-fg);margin-bottom:-6px!important}
+.hm-daftar{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--r)}
+.hm-baris{display:flex;align-items:center;gap:8px;padding:10px 8px 10px 12px;min-height:58px}
+.hm-baris+.hm-baris{border-top:1px solid var(--border)}
+.hm-baris .btn{height:32px;padding:0 10px;font-size:13px}
+.inisial{flex:0 0 32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--muted);font-weight:600;font-size:13px}
+.hm-nama{flex:1;min-width:0;line-height:1.35}
+.hm-nama b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-nama small{color:var(--muted-fg);font-size:12px;font-variant-numeric:tabular-nums}
+.isian{flex:1;min-width:0;height:36px;padding:0 10px;font:inherit;font-size:14px;color:inherit;background:var(--bg);
+  border:1px solid var(--border);border-radius:var(--r);outline:none}
+.isian:focus{border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent)}
+.hm-field{display:flex;flex-direction:column;gap:6px}
+.hm-field label{font-size:13px;font-weight:500}
+.hm-pesan{font-size:13px;padding:8px 12px;border-radius:var(--r)}
+.hm-pesan:empty{display:none}
+.hm-pesan.ok{background:color-mix(in srgb,#16a34a 12%,transparent);color:#15803d}
+.hm-pesan.err{background:color-mix(in srgb,var(--destructive) 10%,transparent);color:var(--alert-text-danger,#b91c1c)}
+.hm-tengah{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:4px 0}
+.hm-tengah h3{margin:8px 0 0;font-size:16px;font-weight:600;line-height:1.35}
+/* the microphone: its ring follows the level, filled while speech is heard */
+.mik{position:relative;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:var(--muted);color:var(--fg);--lv:0;
+  transition:background-color .2s,color .2s}
+.mik::before{content:"";position:absolute;inset:0;border-radius:50%;background:color-mix(in srgb,var(--primary) 20%,transparent);
+  transform:scale(calc(1 + var(--lv) * .55));transition:transform .08s linear}
+.mik svg{position:relative;width:30px;height:30px}
+.mik.dengar{background:var(--primary);color:var(--primary-fg)}
+.mik.ok{background:#16a34a;color:#fff}
+.mik.err{background:color-mix(in srgb,var(--destructive) 14%,transparent);color:var(--alert-text-danger,#b91c1c)}
+.titik{display:flex;gap:8px;justify-content:center}
+.titik span{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;
+  border:1px solid var(--border);color:var(--muted-fg);transition:background-color .2s,box-shadow .2s,color .2s}
+.titik .ok{background:var(--primary);border-color:var(--primary);color:var(--primary-fg)}
+.titik .kini{border-color:var(--primary);color:var(--fg);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 25%,transparent)}
+.umpan{min-height:21px;font-size:13px;color:var(--muted-fg)}
+.umpan.ok{color:#15803d}
+.umpan.err{color:var(--alert-text-danger,#b91c1c)}
+.hm-tips{margin:0;padding:10px 12px 10px 30px;border-radius:var(--r);background:var(--muted);color:var(--muted-fg);font-size:13px}
 .utama{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;container-type:size}
 .log{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px;display:flex;flex-direction:column;gap:20px;
   -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);
@@ -163,6 +233,11 @@ const ICON = {
 	baru: '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 	// Lucide's mic and mic-off
 	mic: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></g>',
+	pensil: '<path d="M12 20h9M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+	sampah: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+	tambah: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+	cek: '<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+	awas: '<path d="M12 8v5M12 16.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/>',
 	micMati: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M18.9 13.9A7 7 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v3a3 3 0 0 0 5.1 2.1M12 19v3"/></g>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
@@ -318,6 +393,13 @@ const HTML = `
     <textarea id="q" rows="1" maxlength="8000" placeholder="Tanya data BPT…" aria-label="Pertanyaan"></textarea>
     <button class="go" id="go" type="submit"></button>
   </form>
+  <div class="hm" id="hm" role="dialog" aria-modal="true" aria-labelledby="hmJudul" hidden>
+    <div class="hm-kartu" tabindex="-1">
+      <div class="hm-kepala"><div class="hm-judul" id="hmJudul"></div>
+        <button class="ib" id="hmTutup" type="button" title="Tutup" aria-label="Tutup">${svg("x")}</button></div>
+      <div class="hm-isi" id="hmIsi"></div>
+    </div>
+  </div>
 </div>
 <div class="lebar" id="lebar" role="dialog" aria-modal="true" aria-label="Laporan diperbesar" hidden>
   <div class="isi" tabindex="-1"><button class="ib" id="lebarTutup" type="button" title="Tutup" aria-label="Tutup">${svg("x")}</button><div class="b" id="lebarIsi"></div></div>
@@ -658,7 +740,7 @@ function mount() {
 	// one. Add sessionResumption to the token and reconnect on goAway when conversations run longer.
 	async function startVoice(antre = []) {
 		if (v || busy) return;
-		if (halo.rekam) haloBatal("Rekaman “Halo Perta” dibatalkan.");
+		hmTutup(); // a recording in the voices' modal stops; the conversation needs the panel in view
 		haloTutup(); // one microphone at a time: the wake phrase's listener gives way to the conversation
 		buka();
 		if (!isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
@@ -925,7 +1007,7 @@ function mount() {
 	}
 
 	// ----- "Halo Perta" (Abel 2026-12-09): saying it starts the voice conversation, as a tap of ⌥ does. On by default once
-	// the user has registered a voice (5 takes, the header's mic button); that button turns it off and on, and lists the voices.
+	// the user has registered a voice (5 takes); the header's mic button opens the voices' modal (on/off, list, add, rename).
 	// The microphone listens only while nothing else uses it: not while talking, not in a hidden tab, not after leaving.
 	// A voice is the phrase's features (never audio), kept on the server per account (bpt.halo: Suara Halo, its own Voice ID),
 	// so it follows the account to any browser and wakes only that account's Asisten. Off is this browser's choice.
@@ -954,8 +1036,9 @@ function mount() {
 	const haloBoleh = () => !!frappe.boot.bpt_asisten_suara && isSecureContext && !!navigator.mediaDevices?.getUserMedia && !!window.AudioWorkletNode;
 	function haloDress() {
 		const on = !!halo.suara.length && !halo.mati;
-		const label = halo.rekam ? "Batalkan rekaman “Halo Perta”" : !halo.suara.length ? "Daftarkan suara untuk memanggil dengan “Halo Perta”"
-			: on ? "“Halo Perta” aktif · klik untuk mematikan" : "“Halo Perta” mati · klik untuk menyalakan";
+		const label = halo.rekam ? "Merekam suara “Halo Perta”" : !halo.suara.length ? "Daftarkan suara untuk memanggil dengan “Halo Perta”"
+			: on ? "“Halo Perta” aktif · atur suara" : "“Halo Perta” mati · atur suara";
+		haloBtn.setAttribute("aria-haspopup", "dialog");
 		haloBtn.hidden = !haloBoleh();
 		haloBtn.title = label;
 		haloBtn.setAttribute("aria-label", label);
@@ -1017,119 +1100,239 @@ function mount() {
 			haloTutup();
 		});
 	}
-	const haloCatat = (teks) => (halo.rekam.note.firstChild.textContent = teks);
+	// ----- the voices' modal (Abel 2026-12-10): the header's mic button opens it over the panel. The list: the on/off
+	// switch, each voice (name, Voice ID, Ganti nama, Hapus) and "Daftarkan suara baru"; the recording: 5 takes with a
+	// step row, a ring that follows the microphone's level and what went wrong; then an optional name (empty: the server's
+	// "Suara N"). A recording lives only while the modal is open: closing it, a hidden tab or a voice session cancels it.
+	// ponytail: no focus trap; Tab can leave the modal for the panel behind it. Add one if keyboard users report it.
+	const hm = $("hm"), hmIsi = $("hmIsi"), hmJudul = $("hmJudul"), MAKS_SUARA = 5;
+	const el = (tag, props = {}, ...anak) => {
+		const e = Object.assign(document.createElement(tag), props);
+		e.append(...anak.filter((x) => x != null && x !== false));
+		return e;
+	};
+	const tombol = (teks, onclick, kelas = "", ikon = "") =>
+		el("button", { type: "button", className: `btn ${kelas}`, innerHTML: ikon && svg(ikon), onclick }, teks);
+	const tombolIkon = (ikon, label, onclick, kelas = "") => {
+		const b = el("button", { type: "button", className: `ib ${kelas}`, title: label, innerHTML: svg(ikon), onclick });
+		b.setAttribute("aria-label", label);
+		return b;
+	};
+	const mik = (kelas = "", ikon = "mic") => el("div", { className: `mik ${kelas}`, innerHTML: svg(ikon) });
+	function hmTampil(judul, ...isi) {
+		hmJudul.textContent = judul;
+		hmIsi.replaceChildren(...isi.filter(Boolean));
+		// focus stays inside the modal when what held it was replaced, so Esc still closes it
+		if (!hm.hidden && !hm.contains(root.activeElement)) hm.querySelector(".hm-kartu").focus();
+	}
+	function hmPesan(teks, jenis = "err") {
+		const p = hmIsi.querySelector(".hm-pesan");
+		if (p) (p.textContent = teks), (p.className = `hm-pesan ${jenis}`);
+	}
+	function hmBuka() {
+		hm.hidden = false;
+		hmDaftar();
+		hm.querySelector(".hm-kartu").focus();
+	}
+	function hmTutup() {
+		if (hm.hidden) return;
+		hm.hidden = true;
+		haloBatal(); // a recording or an unsaved voice goes with the modal
+		if (panel.classList.contains("open")) haloBtn.focus();
+	}
+	$("hmTutup").onclick = hmTutup;
+	hm.addEventListener("keydown", (e) => e.key === "Escape" && (e.preventDefault(), hmTutup()));
+	hm.addEventListener("click", (e) => e.target === hm && !halo.rekam && hmTutup()); // a stray click never loses 5 takes
+
+	function hmDaftar(pesan = "", jenis = "ok") {
+		const n = halo.suara.length;
+		const info = el("div", { className: `hm-pesan ${jenis}`, textContent: pesan });
+		info.setAttribute("role", "status");
+		if (!n) {
+			return hmTampil("Panggil dengan suara",
+				el("div", { className: "hm-tengah" }, mik(),
+					el("h3", { textContent: "Cukup ucapkan “Halo Perta”" }),
+					el("p", { className: "hm-ket", textContent: "Rekam “Halo Perta” 5 kali dengan suara Anda. Sesudah itu, ucapkan “Halo Perta” selama halaman ini terbuka dan asisten langsung mendengarkan." })),
+				info,
+				el("p", { className: "hm-ket", textContent: "Yang disimpan hanya ciri suara Anda, bukan rekamannya, dan hanya untuk akun ini." }),
+				tombol("Mulai rekam", haloRekam, "p penuh", "mic"));
+		}
+		const on = !halo.mati;
+		const sk = el("button", { type: "button", className: "sk", onclick: () => (haloSaklar(), hmDaftar()) });
+		sk.setAttribute("role", "switch");
+		sk.setAttribute("aria-checked", String(on));
+		sk.setAttribute("aria-label", "Panggil dengan “Halo Perta”");
+		const penuh = n >= MAKS_SUARA;
+		hmTampil("Suara “Halo Perta”",
+			el("div", { className: "hm-saklar" },
+				el("div", {}, el("b", { textContent: "Panggil dengan “Halo Perta”" }),
+					el("span", { className: "hm-ket", textContent: on ? "Aktif di browser ini" : "Mati di browser ini" })),
+				sk),
+			info,
+			el("p", { className: "hm-sub", textContent: `Suara terdaftar (${n} dari ${MAKS_SUARA})` }),
+			el("div", { className: "hm-daftar" }, ...halo.suara.map(hmBaris)),
+			tombol("Daftarkan suara baru", haloRekam, "penuh", "tambah"),
+			penuh && el("p", { className: "hm-ket", textContent: `Satu akun paling banyak ${MAKS_SUARA} suara. Hapus satu untuk mendaftarkan yang baru.` }));
+		if (penuh) hmIsi.querySelector(".btn.penuh").disabled = true;
+	}
+	// one voice: its row, or the row turned into a rename box or a delete question
+	function hmBaris(x) {
+		const baris = el("div", { className: "hm-baris" });
+		const biasa = () =>
+			baris.replaceChildren(
+				el("span", { className: "inisial", ariaHidden: "true", textContent: (x.nama.trim()[0] || "?").toUpperCase() }),
+				el("div", { className: "hm-nama" }, el("b", { textContent: x.nama }), el("small", { textContent: `Voice ID ${x.id}` })),
+				tombolIkon("pensil", `Ganti nama ${x.nama}`, ubah),
+				tombolIkon("sampah", `Hapus ${x.nama}`, tanya, "d"));
+		const ubah = () => {
+			const input = el("input", { type: "text", className: "isian", maxLength: 60, value: x.nama });
+			input.setAttribute("aria-label", "Nama suara");
+			const simpan = tombol("Simpan", null, "p"), batal = tombol("Batal", biasa);
+			simpan.onclick = async () => {
+				const nama = input.value.trim();
+				if (!nama) return input.focus();
+				if (nama === x.nama) return biasa();
+				simpan.disabled = batal.disabled = true;
+				try {
+					x.nama = (await panggil("bpt.halo.ganti_nama", { id: x.id, nama })).nama;
+					hmDaftar(`Nama diganti menjadi “${x.nama}”.`);
+				} catch (e) {
+					hmPesan(e.message);
+					simpan.disabled = batal.disabled = false;
+				}
+			};
+			input.onkeydown = (e) => {
+				if (e.key === "Enter") simpan.click();
+				else if (e.key === "Escape") e.stopPropagation(), biasa();
+			};
+			baris.replaceChildren(input, simpan, batal);
+			input.focus();
+			input.select();
+		};
+		const tanya = () => {
+			const ya = tombol("Hapus", null, "d"), tidak = tombol("Batal", biasa);
+			ya.onclick = async () => {
+				ya.disabled = tidak.disabled = true;
+				try {
+					await panggil("bpt.halo.hapus", { id: x.id });
+					halo.suara = halo.suara.filter((y) => y.id !== x.id);
+					haloTutup();
+					haloMulai();
+					haloDress();
+					hmDaftar(`Suara “${x.nama}” dihapus.`);
+				} catch (e) {
+					hmPesan(e.message);
+					ya.disabled = tidak.disabled = false;
+				}
+			};
+			baris.replaceChildren(
+				el("div", { className: "hm-nama" }, el("b", { textContent: `Hapus “${x.nama}”?` }), el("small", { textContent: "Suara ini tidak bisa memanggil lagi." })),
+				ya, tidak);
+			tidak.focus();
+		};
+		biasa();
+		return baris;
+	}
+
 	// recording the phrase: TAKE takes, each cut to the spoken part, then the threshold from how alike they are
 	function haloRekam() {
 		haloTutup();
-		buka();
-		const note = bubble("note", "");
-		note.append(document.createElement("span"), Object.assign(document.createElement("button"), {
-			type: "button", textContent: "Batal", onclick: () => haloBatal("Rekaman “Halo Perta” dibatalkan."),
-		}));
-		const r = (halo.rekam = { note, takes: [], fitur: new Fitur(), perekam: new Perekam() });
-		haloCatat(`Ucapkan “Halo Perta” (1 dari ${TAKE}), lalu diam sebentar.`);
+		hm.hidden = false;
+		const r = (halo.rekam = { takes: [], fitur: new Fitur(), perekam: new Perekam() });
+		r.mik = mik();
+		r.judul = el("h3", { textContent: "Menyiapkan mikrofon…" });
+		r.umpan = el("div", { className: "umpan", textContent: "Izinkan mikrofon jika browser bertanya." });
+		r.umpan.setAttribute("role", "status");
+		r.titik = el("div", { className: "titik", ariaHidden: "true" }, ...Array.from({ length: TAKE }, (_, i) => el("span", { textContent: String(i + 1) })));
+		hmTampil("Rekam suara baru",
+			el("div", { className: "hm-tengah" }, r.mik, r.judul, r.umpan),
+			r.titik,
+			el("ul", { className: "hm-tips" },
+				el("li", { textContent: "Ucapkan “Halo Perta” dengan suara dan kecepatan biasa." }),
+				el("li", { textContent: "Diam sebentar setelah tiap ucapan, sampai lingkaran berikutnya menyala." }),
+				el("li", { textContent: "Lebih baik di ruangan yang cukup tenang." })),
+			el("div", { className: "hm-tombol" }, tombol("Batal", () => haloBatal())));
+		const langkah = (umpan = "", jenis = "") => {
+			const k = r.takes.length;
+			[...r.titik.children].forEach((t, i) => {
+				t.className = i < k ? "ok" : i === k ? "kini" : "";
+				t.textContent = i < k ? "✓" : String(i + 1);
+			});
+			r.judul.textContent = "Ucapkan “Halo Perta”";
+			r.umpan.textContent = umpan || `Rekaman ${k + 1} dari ${TAKE}`;
+			r.umpan.className = `umpan ${jenis}`;
+		};
 		haloBuka((pcm) => {
+			let sum = 0;
+			for (const x of pcm) sum += x * x;
+			r.mik.style.setProperty("--lv", Math.min(1, Math.sqrt(sum / pcm.length) / 3000).toFixed(2));
 			const hasil = r.perekam.tambah(r.fitur.tambah(pcm));
+			r.mik.classList.toggle("dengar", !hasil && r.perekam.bicara >= 15);
 			if (!hasil) return;
 			const frames = r.perekam.frames;
 			[r.fitur, r.perekam] = [new Fitur(), new Perekam()];
-			if (hasil === "sunyi") return haloCatat(`Belum terdengar suara. Ucapkan “Halo Perta” (${r.takes.length + 1} dari ${TAKE}).`);
-			if (!potong(frames)) {
-				return haloCatat(`Kurang jelas. Ucapkan lagi “Halo Perta” saja (${r.takes.length + 1} dari ${TAKE}).`);
-			}
+			if (hasil === "sunyi") return langkah("Belum terdengar suara. Coba ucapkan sedikit lebih keras.", "err");
+			if (!potong(frames)) return langkah("Kurang jelas. Ucapkan “Halo Perta” saja, lalu diam sebentar.", "err");
 			r.takes.push(frames);
-			if (r.takes.length < TAKE) return haloCatat(`Bagus. Sekali lagi: “Halo Perta” (${r.takes.length + 1} dari ${TAKE}).`);
+			if (r.takes.length < TAKE) return langkah(`Bagus! Sekali lagi (${r.takes.length + 1} dari ${TAKE}).`, "ok");
 			const k = kalibrasi(r.takes);
-			if (!k) return haloBatal("Rekaman kurang jelas. Coba lagi di tempat yang lebih tenang.", true);
+			if (!k) return haloBatal("Kelima rekaman kurang mirip atau kurang jelas. Coba lagi di tempat yang lebih tenang.");
 			const angka = (T) => T.map((c) => Array.from(c, (x) => Math.round(x * 1000) / 1000));
 			haloNama({ templat: k.templates.map(angka), ambang: k.ambang });
-		}).catch((e) => haloBatal(MIC_ERR[e?.name] || "Mikrofon belum bisa dipakai untuk merekam."));
+		})
+			.then(() => halo.rekam === r && !r.selesai && langkah())
+			.catch((e) => haloBatal(MIC_ERR[e?.name] || "Mikrofon belum bisa dipakai untuk merekam."));
 		haloDress();
 	}
-	function haloBatal(teks, ulang) {
-		const r = halo.rekam;
-		if (!r) return;
+	// stops a recording (or drops an unsaved voice); the modal, if open, shows why or goes back to the list
+	function haloBatal(teks) {
+		if (!halo.rekam) return;
 		halo.rekam = null;
 		haloTutup();
-		r.note.replaceChildren(teks);
-		if (ulang) haloTombolUlang(r.note);
+		if (!hm.hidden) teks ? hmGagal(teks) : hmDaftar();
 		haloMulai();
 		haloDress();
 	}
-	// the takes are done: the microphone is let go, then the voice gets a name (the user's own by default) and is saved
+	function hmGagal(teks) {
+		hmTampil("Rekaman belum berhasil",
+			el("div", { className: "hm-tengah" }, mik("err", "awas"), el("p", { textContent: teks })),
+			el("div", { className: "hm-tombol" }, tombol("Kembali", () => hmDaftar()), tombol("Coba lagi", haloRekam, "p")));
+	}
+	// the takes are done: the microphone is let go, then an optional name and the save
 	function haloNama(data) {
 		const r = halo.rekam;
+		r.selesai = true;
 		haloTutup();
-		const input = Object.assign(document.createElement("input"), {
-			type: "text", maxLength: 60, value: frappe.session?.user_fullname || "", placeholder: "Nama suara",
-		});
-		input.setAttribute("aria-label", "Nama suara");
-		const simpan = Object.assign(document.createElement("button"), { type: "button", textContent: "Simpan" });
-		const batal = Object.assign(document.createElement("button"), {
-			type: "button", textContent: "Batal", onclick: () => haloBatal("Suara tidak disimpan."),
-		});
-		r.note.replaceChildren("Rekaman selesai. Nama suara ini:", " ", input, " ", simpan, " ", batal);
+		const input = el("input", { type: "text", className: "isian", id: "hmNama", maxLength: 60, placeholder: "Contoh: Suara Pak Budi" });
+		const pesan = el("div", { className: "hm-pesan err" });
+		pesan.setAttribute("role", "alert");
+		const buang = tombol("Buang", () => haloBatal()), simpan = tombol("Simpan suara", null, "p");
+		hmTampil("Rekaman selesai",
+			el("div", { className: "hm-tengah" }, mik("ok", "cek"), el("h3", { textContent: "5 rekaman berhasil" }),
+				el("p", { className: "hm-ket", textContent: "Beri nama supaya mudah dikenali di daftar. Boleh dikosongkan." })),
+			el("div", { className: "hm-field" }, el("label", { htmlFor: "hmNama", textContent: "Nama suara (opsional)" }), input),
+			pesan,
+			el("div", { className: "hm-tombol" }, buang, simpan));
 		input.onkeydown = (e) => e.key === "Enter" && simpan.click();
 		input.focus();
 		simpan.onclick = async () => {
-			const nama = input.value.trim();
-			if (!nama) return input.focus();
-			simpan.disabled = batal.disabled = true;
+			simpan.disabled = buang.disabled = true;
 			try {
-				const x = await panggil("bpt.halo.simpan", { nama, templat: JSON.stringify(data.templat), ambang: data.ambang });
+				const x = await panggil("bpt.halo.simpan", { nama: input.value.trim(), templat: JSON.stringify(data.templat), ambang: data.ambang });
 				halo.suara.push({ id: x.id, nama: x.nama, ...data });
 				halo.mati = false;
 				try {
 					localStorage.removeItem(HALO_MATI);
 				} catch (e) {}
-				haloBatal(`Suara “${x.nama}” (${x.id}) tersimpan. Ucapkan “Halo Perta”, tunggu bola suara muncul, lalu bertanya.`, true);
+				if (halo.rekam === r) halo.rekam = null;
+				haloMulai();
+				haloDress();
+				hmDaftar(`Suara “${x.nama}” tersimpan. Ucapkan “Halo Perta” untuk mulai bicara.`);
 			} catch (e) {
-				r.note.firstChild.textContent = `${e.message} Nama suara ini:`;
-				simpan.disabled = batal.disabled = false;
+				pesan.textContent = e.message;
+				simpan.disabled = buang.disabled = false;
 			}
 		};
-	}
-	function haloTombolUlang(note) {
-		note.append(" ", Object.assign(document.createElement("button"), { type: "button", textContent: "Kelola suara", onclick: haloKelola }));
-	}
-	// the account's voices, each with its Voice ID and Hapus, plus a new one and the on/off switch
-	function haloKelola() {
-		buka();
-		const note = bubble("note", "");
-		const isi = () => {
-			const baris = halo.suara.map((x) => {
-				const li = document.createElement("div");
-				const hapus = Object.assign(document.createElement("button"), { type: "button", textContent: "Hapus" });
-				hapus.onclick = async () => {
-					hapus.disabled = true;
-					try {
-						await panggil("bpt.halo.hapus", { id: x.id });
-						halo.suara = halo.suara.filter((y) => y.id !== x.id);
-						haloTutup();
-						haloMulai();
-						haloDress();
-						isi();
-					} catch (e) {
-						li.textContent = e.message;
-					}
-				};
-				li.append(`${x.nama} (${x.id}) `, hapus);
-				return li;
-			});
-			const baru = Object.assign(document.createElement("button"), { type: "button", textContent: "Daftarkan suara baru", onclick: haloRekam });
-			const saklar = Object.assign(document.createElement("button"), {
-				type: "button", textContent: halo.mati ? "Nyalakan “Halo Perta”" : "Matikan “Halo Perta”",
-				onclick: () => {
-					haloSaklar();
-					isi();
-				},
-			});
-			note.replaceChildren(
-				halo.suara.length ? `Suara terdaftar (${halo.mati ? "panggilan mati" : "panggilan aktif"}):` : "Belum ada suara terdaftar.",
-				...baris, baru, " ", ...(halo.suara.length ? [saklar] : []),
-			);
-		};
-		isi();
 	}
 	function haloSaklar() {
 		halo.mati = !halo.mati;
@@ -1140,12 +1343,7 @@ function mount() {
 		else haloMulai();
 		haloDress();
 	}
-	haloBtn.onclick = () => {
-		if (halo.rekam) return haloBatal("Rekaman “Halo Perta” dibatalkan.");
-		if (!halo.suara.length) return haloRekam();
-		haloSaklar();
-		haloTombolUlang(bubble("note", halo.mati ? "Panggilan “Halo Perta” dimatikan." : "Panggilan “Halo Perta” aktif."));
-	};
+	haloBtn.onclick = () => (hm.hidden ? hmBuka() : hmTutup());
 
 	function buka() {
 		panel.classList.add("open");
@@ -1193,6 +1391,7 @@ function mount() {
 	$("lebarTutup").onclick = kecilkan;
 
 	function tutup() {
+		hmTutup();
 		kecilkan();
 		panel.classList.remove("open");
 		endVoice(); // a live microphone always has its panel in view: closing it ends the conversation
@@ -1228,7 +1427,7 @@ function mount() {
 	// leaving the tab ends the conversation: a live microphone in a tab nobody watches
 	document.addEventListener("visibilitychange", () => {
 		if (!document.hidden) return haloMulai();
-		haloBatal("Rekaman “Halo Perta” dihentikan karena halaman ditinggalkan.");
+		haloBatal("Rekaman dihentikan karena halaman ditinggalkan. Silakan mulai lagi.");
 		haloTutup(); // a hidden tab never listens
 		endVoice("Sesi suara dihentikan karena halaman ditinggalkan.", true);
 	});
