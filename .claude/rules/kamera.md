@@ -27,7 +27,9 @@ settles the doubtful ones. Pertamina sees a camera result like any other; who re
   (`kamera.ASLI`) and, since 2026-12-03, a PC BPT's (`ASLI_PC`: `foto_kamera` named `foto-RTB-…` by `kamera.unggah`).
 - `isi_contoh` ends with `_buang_contoh_lama` (v0.0.73, Abel 2026-12-09): every retest showing an old sample's photo
   (`contoh-*` not in `CONTOH`, and its borrowed copies) borrows a current one, round robin; the old JPEGs are removed
-  from disk in `frappe.db.after_commit`, so a rolled-back run keeps them. Only `contoh-*` photos: a real bridge read
+  from disk in `frappe.db.after_commit`, so a rolled-back run keeps them. It commits every `BATCH_GANTI` (500)
+  retests, newest first (the old sample rows last, so a cut run's rerun still finds every old photo): the demo's
+  thousands of borrowers passed Frappe's 200,000-writes guard in one transaction (2026-12-10). Only `contoh-*` photos: a real bridge read
   (`ASLI`) or a Simulasi copy is never touched. v0.0.86 (Abel 2026-12-10) dropped the misread p03, p06 and p09 the
   same way: every NG sample now reads nothing (no NRP, no PROD; `baca_manual._check` asserts 5), so the demo has no
   "salah baca" sample.
