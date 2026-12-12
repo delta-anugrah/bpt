@@ -2,6 +2,18 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Asisten less strict: v0.0.93, Abel 2026-12-12
+
+Branch `fix/asisten-longgar`. The Asisten refused "Bisa ngomong bahasa Cirebon?" as chit-chat, then answered in
+Cirebonese one message later. `SYSTEM_UMUM` now also lets it explain its topics' work, LPG and Pertamina's role from
+general knowledge, how to use PERTA PAS, and any request about how it answers (language, dialect, length); voice
+changes point to the panel's Suara asisten. Release v0.0.93 and deploy (prompt only: no migrate change, no build).
+Then ask the demo Asisten "Bisa ngomong bahasa Cirebon?" and "Apa bedanya R1 sampai R4?". Known limit: in a regional
+language Haiku still mixes in Indonesian, and tables stay Indonesian. Decision to confirm (Abel): an SPBE-only user now
+hears what a BPT retest is (and a BPT-only user what an SPBE does) as general knowledge, never data, site names or
+screens; Haiku explained it even when the prompt said no, so keeping the 2026-12-09 "never meets the other side" for
+concepts would need a code-side filter, not a prompt line.
+
 ## "Functional Test" on the demo: v0.0.88, Abel 2026-12-10
 
 Branch `feat/functional-test`. The pressure test station is "Functional Test" on every layout (was "Functional Test /
