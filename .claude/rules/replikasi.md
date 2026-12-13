@@ -230,7 +230,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     `akun_pc._buat_akun`; accounts made before 2026-11-17 keep their `@mesin.invalid` e-mails), a leaf of `HARI_SERTIFIKAT` 90 days from `terbitkan`
     (CN = the row name, clientAuth, keyUsage digitalSignature, SKI and AKI), the row Aktif with its `sidik` (SHA-256 of
     the leaf's DER), the code cleared, and a commit; the answer has the key, secret, leaf, intermediate, name, kind and
-    expiry. The row is found by the hash's index and then locked by primary key (two activations of one code: the loser
+    expiry, and for a PC SPBE also `spbe: {kode, nama}` (its SPBE row's `kode` and `nama_spbe`; Abel 2026-12-14: the
+    spbe-gate installer builds its Site from it, the technician types only the lanes). The row is found by the hash's index and then locked by primary key (two activations of one code: the loser
     gets the 403, not a deadlock 417). No 5xx by exception: Frappe stores every frame's locals (code, CSR) in Error Log
     for status >= 500, so the 503 is a plain response (`_belum`), the CA is loaded once before the code is looked at, and
     an unexpected error is rolled back and cut to a 417 "Gagal memproses. Coba lagi." (`_tanpa_galat`, the class name only

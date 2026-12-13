@@ -2,6 +2,13 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## PC SPBE identity from the activation: v0.0.94, Abel 2026-12-14
+
+Branch `feat/aktivasi-identitas-spbe`. A PC SPBE's activation answer carries `spbe: {kode, nama}`, which spbe-gate's
+production installer (`deploy/pc-spbe/install.sh`, its T-51) builds the PC's Site from. Release order: this bpt
+release to the cloud first, then agen-lokasi (`feat/identitas-spbe`) and spbe-gate (`feat/installer-produksi`). Then
+Abel tries the installer on a real PC SPBE (spbe-gate T-52).
+
 ## Asisten less strict: v0.0.93, Abel 2026-12-12
 
 Branch `fix/asisten-longgar`. The Asisten refused "Bisa ngomong bahasa Cirebon?" as chit-chat, then answered in

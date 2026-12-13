@@ -581,6 +581,10 @@ def _aktifkan(pl, jenis: str, permintaan, versi_agen: str, ca, baris: dict) -> t
 		"jenis": jenis,
 		"sertifikat_sampai": sampai.replace(tzinfo=zona).isoformat(timespec="seconds"),
 	}
+	if jenis == "SPBE":
+		# the PC SPBE's installer builds its Site from this (Abel 2026-12-14): the technician types only the lanes
+		kode, nama_spbe = frappe.db.get_value("SPBE", pl.spbe, ["kode", "nama_spbe"])
+		jawab["spbe"] = {"kode": kode, "nama": nama_spbe or kode}
 	return jawab, email
 
 
@@ -1887,7 +1891,7 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	_, csr_ec = _csr_uji("ec")
 	a = panggil(kode=t.kode.lower().replace("-", " "), jenis="BPT", csr=csr_ec)
 	kunci_jawab = {"api_key", "api_secret", "sertifikat", "rantai", "nama", "jenis", "sertifikat_sampai"}
-	assert set(a) == kunci_jawab, f"aktivasi answered {set(a)}"
+	assert set(a) == kunci_jawab, f"aktivasi answered {set(a)}"  # a PC BPT gets no `spbe`
 	assert re.fullmatch(r"[0-9a-f]{32}", a.api_key) and re.fullmatch(r"[0-9a-f]{64}", a.api_secret)
 	assert (a.nama, a.jenis) == (t.nama, "BPT"), a.nama
 	zona = datetime.now(ZoneInfo(frappe.utils.get_system_timezone())).isoformat()[-6:]
@@ -1982,6 +1986,9 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	assert (row.jenis, row.spbe, row.plant_floor) == ("SPBE", kode_spbe, None), row
 	a4 = panggil(kode=t4.kode, jenis="SPBE", csr=_csr_uji("ec")[1])
 	pengguna = frappe.db.get_value(DOCTYPE, t4.nama, "user")
+	# the PC SPBE's identity for its installer (Abel 2026-12-14)
+	assert set(a4) == kunci_jawab | {"spbe"}, f"aktivasi SPBE answered {set(a4)}"
+	assert a4.spbe == {"kode": kode_spbe, "nama": frappe.db.get_value("SPBE", kode_spbe, "nama_spbe")}, a4.spbe
 	assert a4.jenis == "SPBE" and pengguna == f"spbe-cek-spbe-3-{t4.nama.lower()}@pc-spbe.invalid", pengguna
 	assert akun.peran_user(pengguna) == {PERAN_SPBE}, akun.peran_user(pengguna)
 	assert not frappe.db.get_value("User", pengguna, "bpt_mesin_bpt"), "a SPBE PC's account got a BPT"
