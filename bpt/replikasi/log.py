@@ -339,8 +339,13 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	),
 	("bpt/peran.py", 'frappe.db.set_value("Plant Floor"'): (2, "_check: L1 moved-BPT probe, rolled back"),
 	("bpt/peran.py", 'frappe.db.set_value("Workstation"'): (
+		3,
+		"_cek_spbe_kosong: a throwaway SPBE station's downtime start; _cek_tulis_max: a station's site emptied and put"
+		" back; rolled back",
+	),
+	("bpt/asisten.py", 'frappe.db.set_value("Plant Floor"'): (
 		1,
-		"_cek_spbe_kosong: a throwaway SPBE station's downtime start, rolled back",
+		"_check_topik: the sample SPBE made a real one (no scale data), rolled back",
 	),
 	("bpt/setup.py", "update `tabPlant Floor`"): (
 		1,
@@ -429,6 +434,10 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/baca_manual.py", "frappe.db.set_value(DT,"): (3, "_check: Baca Kamera, not replicated, rolled back"),
 	("bpt/baca_manual.py", "frappe.db.set_value( DT,"): (3, "_check: Baca Kamera, not replicated, rolled back"),
 	("bpt/baca_manual.py", 'frappe.db.set_value( "Retest Tabung"'): (1, "_check: a sample read's id_mesin, rolled back"),
+	("bpt/baca_manual.py", 'frappe.db.set_value("Retest Tabung"'): (
+		1,
+		"_check: a simulated read settled NG (Simulasi salah baca), rolled back",
+	),
 	("bpt/replikasi/sumber.py", "frappe.db.set_value( DT,"): (
 		1,
 		"alokasi: the copy's push on the cloud; Alokasi Tabung tidak di REPLIKA (design §6.6)",
@@ -486,8 +495,9 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		" Lokasi is not replicated (skema)",
 	),
 	("bpt/bengkel.py", "frappe.db.set_value( perangkat.DOCTYPE,"): (
-		1,
-		"aktifkan(0) clears waiting activation codes: Perangkat Lokasi is not replicated (skema)",
+		2,
+		"aktifkan(0) clears waiting activation codes, its BPT's PCs and its SPBE's PC SPBEs: Perangkat Lokasi is not"
+		" replicated (skema)",
 	),
 	("deploy/droplet/hapus_contoh.py", "delete from `tab{"): (
 		1,
