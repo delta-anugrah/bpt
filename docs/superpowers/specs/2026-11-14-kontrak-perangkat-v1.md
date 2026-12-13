@@ -193,6 +193,7 @@ or the secret.
 | `nama` | the Perangkat Lokasi row name, naming series `PL-.#####` (`^PL-[0-9]{5,9}$`); also the leaf's CN |
 | `jenis` | `SPBE` or `BPT` |
 | `sertifikat_sampai` | ISO, the leaf's `notAfter` in the cloud's zone |
+| `spbe` | `jenis` SPBE only (2026-12-14): `{"kode": "<SPBE kode>", "nama": "<nama_spbe, else the kode>"}`, the SPBE the PC belongs to. The PC SPBE's installer builds its Site from it, so the technician types only the lanes. A PC BPT's answer has no `spbe` key |
 
 The agent writes `/etc/perta-pas/{kunci.pem, sertifikat.pem, rantai.pem, token}` (0600, owner `pertapas`), `token` =
 `<api_key>:<api_secret>`. If the answer is lost after the commit, the code is spent: our office revokes that row
