@@ -17,6 +17,7 @@ const CSS = `
 .bpt-kendaraan td,.bpt-kendaraan th{padding:8px 12px;border-top:1px solid var(--border-color);font-size:var(--text-sm)}
 .bpt-kendaraan tr:first-child th{border-top:0}
 .bpt-kendaraan .kosong{color:var(--text-muted);padding:24px;text-align:center}
+.bpt-kendaraan td:first-child{white-space:nowrap}
 .bpt-kendaraan .tab{display:flex;gap:4px;margin:16px 0 10px;border-bottom:1px solid var(--border-color)}
 .bpt-kendaraan .tab button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 14px;
 	font-size:var(--text-md);font-weight:500;color:var(--text-muted);margin-bottom:-1px}
@@ -108,7 +109,8 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 			for (const v of b) {
 				const td = tr.insertCell();
 				if (v instanceof Node) td.appendChild(v);
-				else td.textContent = v ?? "";
+				else if (v === null || v === undefined || v === "") td.appendChild(kosong());
+				else td.textContent = v;
 			}
 		}
 		const tempat = isi.find(sel).empty();
@@ -125,7 +127,9 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 			for (const [a, b] of baris) {
 				const tr = t.insertRow();
 				tr.insertCell().textContent = a;
-				tr.insertCell().textContent = b ?? "";
+				if (b instanceof Node) tr.insertCell().appendChild(b);
+				else if (b === null || b === undefined || b === "") tr.insertCell().appendChild(kosong());
+				else tr.insertCell().textContent = b;
 			}
 			return t;
 		};
@@ -135,7 +139,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 			tabelKV([
 				["Jenis dokumen", d.type || k.document_type],
 				["Nomor", d.number || k.document_number],
-				["Status", STATUS_DOK[d.status] || d.status],
+				["Status", pil(STATUS_DOK[d.status] || d.status)],
 				["Berlaku", [waktu(d.valid_from), waktu(d.valid_to)].filter(Boolean).join(" s/d ")],
 				["Perusahaan", d.company_name || k.company_name],
 				["Plat", d.plate || k.plate],
@@ -144,6 +148,26 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		const dlg = new frappe.ui.Dialog({ title: "Detail Dokumen", fields: [{ fieldtype: "HTML", fieldname: "isi" }] });
 		dlg.fields_dict.isi.$wrapper.empty().append(kotak);
 		dlg.show();
+	}
+
+	// coloured states (bpt.warna, Abel 2026-12-14): Di dalam blue, Selesai green, Batal gray; Aktif green, Diblokir
+	// red; an override green when allowed, red when refused. "-" in an empty cell, so a blank never reads as missing
+	const kosong = () => {
+		const s = document.createElement("span");
+		s.className = "text-muted";
+		s.textContent = "-";
+		return s;
+	};
+	const pil = (teks) => (teks ? bpt.warna.elemen(teks) : "");
+	function override(daftar) {
+		if (!daftar.length) return "";
+		const kotak = document.createElement("span");
+		kotak.className = "bpt-pil-banyak";
+		for (const o of daftar) {
+			const aksi = AKSI[o.action] || o.action;
+			kotak.appendChild(bpt.warna.elemen(`${HOLD[o.hold_code] || o.hold_code}: ${aksi}`, bpt.warna.warna(aksi)));
+		}
+		return kotak;
 	}
 
 	function selDokumen(k) {
@@ -171,12 +195,12 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 				k.company_name,
 				k.driver_name,
 				JENIS[k.vehicle_type] || k.vehicle_type,
-				KEADAAN[k.state] || k.state,
+				pil(KEADAAN[k.state] || k.state),
 				waktu(k.gate_in_at),
 				waktu(k.gate_out_at),
 				durasi(k),
 				selDokumen(k),
-				(k.override || []).map((o) => `${HOLD[o.hold_code] || o.hold_code}: ${AKSI[o.action] || o.action}`).join(", "),
+				override(k.override || []),
 			])
 		);
 		tabel(
@@ -186,7 +210,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 				k.plate_display,
 				k.company_name,
 				JENIS[k.type] || k.type,
-				STATUS[k.status] || k.status,
+				pil(STATUS[k.status] || k.status),
 				tanggal(k.kir_valid_until),
 			])
 		);

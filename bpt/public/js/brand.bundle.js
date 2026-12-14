@@ -106,8 +106,10 @@ frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
 };
 // Plant Floor's list follows the sidebar it opens under: BPT's lists the BPTs, SPBE's the SPBEs (bpt_jenis, a standard
 // filter). The SPBE tile opens it with only {sidebar}, and the list kept its last filter: a dual owner saw its BPT under
-// SPBE (review 2026-10-31). before_refresh runs on every show; Plant Floor has no list settings of its own.
+// SPBE (review 2026-10-31). before_refresh runs on every show. Plant Floor's only list settings live here (a doctype_list_js
+// assigning its own object would drop this onload): the Jenis column as a pill, BPT purple, SPBE cyan (Abel 2026-12-14)
 frappe.listview_settings["Plant Floor"] = {
+	formatters: { bpt_jenis: (value) => bpt.warna.pil(value, "bpt_jenis") },
 	onload(lv) {
 		const before_refresh = lv.before_refresh;
 		lv.before_refresh = function (...a) {
