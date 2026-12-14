@@ -141,7 +141,7 @@ def _cek_nama_pt(nilai, data: dict) -> str:
 
 def _cek_singkatan(nilai, data: dict) -> str:
 	if not isinstance(nilai, str) or not RE_KODE.match(nilai):
-		_salah_di("singkatan", "Singkatan 2 sampai 5 huruf besar atau angka.")
+		_salah_di("singkatan", "Singkatan harus 2 sampai 5 huruf besar atau angka, tanpa spasi atau tanda hubung.")
 	if frappe.db.exists("Company", {"abbr": nilai}):
 		_salah_di("singkatan", "Singkatan ini sudah dipakai perusahaan lain.")
 	return nilai
@@ -149,7 +149,7 @@ def _cek_singkatan(nilai, data: dict) -> str:
 
 def _cek_kode(nilai, data: dict) -> str:
 	if not isinstance(nilai, str) or not RE_KODE.match(nilai):
-		_salah_di("kode", "Kode 2 sampai 5 huruf besar atau angka.")
+		_salah_di("kode", "Kode harus 2 sampai 5 huruf besar atau angka, tanpa spasi atau tanda hubung.")
 	if frappe.db.exists("Plant Floor", {"bpt_kode": nilai}):
 		_salah_di("kode", "Kode ini sudah dipakai.")
 	# `pasang_situs` names the stations "<kode>-NN <name>": a leftover station of that code would clash with the new

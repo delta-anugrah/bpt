@@ -35,8 +35,11 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `logs/bpt.akun.log`. On the cloud both sign in only with a verified OTP and their tokens are refused
   (`auth.saring_token`), so every call is a cookie session with an OTP behind it.
 - **Validation without a dialog.** A refused input is `Salah(field, text)`; the response key `KUNCI_SALAH`
-  (`bpt_salah`) names the field, and the bundle (every call `silent`) writes the text under that field, or into the
-  dialog's or the screen's error line. Every check comes before the first write. Names, abbreviation and code refuse
+  (`bpt_salah`) names the field, and the bundle (every call `silent`) writes the text right under that field's box
+  (above its hint, never below the control, where it read as the next field's; Abel 2026-12-14) and gives the box a red
+  border until the field is edited, or into the dialog's or the screen's error line. Every check comes before the first
+  write. Bengkel Baru and SPBE Baru also check Singkatan and Kode against `RE_KODE` in the browser before the call
+  (`POLA_KODE`, same texts as the server's), and their hints state the rule up front. Names, abbreviation and code refuse
   `` < > " ' & ` `` (`utils.NAMA_HTML`).
 - **Names.** A PT on Pertamina's registered list (`alokasi.terdaftar()`) is picked from it (`dari_daftar` 1, stored
   under exactly the registered spelling). A typed name that folds (`lipat_nama`: trimmed, spaces collapsed, upper case)
