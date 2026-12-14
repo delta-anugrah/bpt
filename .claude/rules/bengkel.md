@@ -140,7 +140,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 - **Layout** (Abel 2026-11-23, "rapihin, numpuk-numpuk"; no table any more). Five count tiles (Bengkel aktif x/y,
   SPBE, PC aktif, Menunggu aktivasi, Tidak lapor: red above 0), two tabs "Bengkel" and "SPBE" with their counts
   (Abel 2026-11-23; Bengkel first; SPBE counts the SPBE sites plus gate rows with no site), a search box over the open tab (every typed word must
-  be in the card's text or one of its PCs' names). Tab "Bengkel": one card per bengkel (name, a "Nonaktif" chip,
+  be in the card's text or one of its PCs' names). Tab "Bengkel": one card per bengkel (name, a gray "Nonaktif" chip,
   `abbr · kode X (only when it differs from the abbr) · kota · MOR n`, the Paket select, Pemilik and Operator lines,
   its PCs, a footer of outlined buttons "+ Tambah PC", "+ Tambah Pemilik" or "Reset OTP Pemilik", and a red-outlined
   "Nonaktifkan", or "Aktifkan lagi" when deactivated). Tab "SPBE" (Abel 2026-12-07): "+ SPBE Baru" (the Bengkel Baru form

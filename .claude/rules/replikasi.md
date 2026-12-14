@@ -379,7 +379,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `spbe.data`; a visit's Dokumen cell opens "Detail Dokumen" (a Dialog: the document's `KOLOM_DOKUMEN`, read by `get_list`,
   so MOR-scoped, sent as each visit's `dokumen`). Gate data only (Samuel 2026-11-16): no product, quantity or GR/GI;
   cylinder figures belong to the SPBE's own system, BPT's to BPT (since 2026-11-17 Transaksi SPBE is no longer filled);
-  every value through `textContent`; live by the SPBE's doc room
+  every value through `textContent` (the Status, override and document-status cells are coloured pills built as DOM
+  nodes, `bpt.warna.elemen`; an empty cell shows "-", the plate never wraps; Abel 2026-12-14); live by the SPBE's doc room
   (`bpt_spbe`, payload `{spbe}`, `utils.publish_spbe`; the copy publishes after each page, `salinan.setelah_commit`), left
   on page hide; a failed call is the inline "Data belum bisa dimuat.", never a dialog. Test: `node tools/kendaraan_desk.mjs`.
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated

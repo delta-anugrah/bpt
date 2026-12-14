@@ -394,7 +394,7 @@ def ensure_setup():
 				dict(fieldname="bpt_kode", fieldtype="Data", label="Kode BPT", insert_after="bpt_sec"),
 				# a site is a BPT or an SPBE (Jesse 2026-10-30): scope covers both (peran.LOKASI), BPT screens only BPTs (peran.BPT)
 				dict(fieldname="bpt_jenis", fieldtype="Select", label="Jenis Lokasi", options="\nBPT\nSPBE", default="BPT",
-					insert_after="bpt_kode", in_standard_filter=1),
+					insert_after="bpt_kode", in_standard_filter=1, in_list_view=1),
 				dict(fieldname="bpt_kota", fieldtype="Data", label="Kota / Kabupaten", insert_after="bpt_jenis"),
 				dict(fieldname="bpt_wilayah", fieldtype="Data", label="Wilayah", insert_after="bpt_kota"),
 				dict(fieldname="bpt_col", fieldtype="Column Break", insert_after="bpt_wilayah"),

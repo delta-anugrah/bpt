@@ -76,5 +76,14 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   adds `.muncul` as they scroll into view, and each chart grows from zero then; a query report's whole footer
   `.col-md-12` (the comparison tip and "Waktu Eksekusi") is hidden, its tree buttons stay. Technical text (code paths,
   method names, contract names) never goes into a field or DocType description users see.
+- Badge colours (Abel 2026-12-14): `public/js/warna.bundle.js` (app_include_js, loaded first) holds `bpt.warna.WARNA`, one
+  colour per value for every Desk screen, since Frappe colours a Select pill only for English words and every Indonesian
+  value was gray. Status: green normal, orange waiting, red a problem to act on, gray done or no longer used (Dicabut,
+  Nonaktif, Batal), blue information. Sides and roles: Pertamina blue, BPT purple, SPBE cyan, System Manager pink, PC
+  accounts gray. `pil` (HTML, escaped, optional list filter), `pil_banyak` (one pill per ", " part), `elemen` (a DOM
+  node, for pages that build no HTML from data: Data Kendaraan), `kosong` ("-" for an empty cell). Used by the list
+  scripts of Perangkat Lokasi, Baca Kamera and User (Peran BPT), Plant Floor's Jenis column (`bpt_jenis` `in_list_view`;
+  its formatter sits in `brand.bundle.js`'s Plant Floor settings, which a list script of its own would replace), and by the Pengguna and Data Kendaraan pages; the Bengkel page's own chips follow the same rule. A new status
+  value gets its row in `WARNA`, else it shows gray.
 - Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`
   variables mapped to the Desk tokens; new panel styling should use those variables, never fixed colours.
