@@ -10,7 +10,7 @@ required_apps = ["erpnext"]
 # Asisten PERTA PAS: the floating read-only AI assistant on every Desk page (bpt/asisten.py).
 # brand: the PERTA PAS whitelabel (bpt/brand.py, setup._ensure_brand) and the shadcn/ui theme on Desk and /login.
 # blokir: what BPT doesn't use is unreachable (bpt/blokir.py)
-app_include_js = ["asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js"]
+app_include_js = ["warna.bundle.js", "asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js"]
 app_include_css = "bpt_theme.bundle.css"
 web_include_css = "bpt_theme.bundle.css"
 # /login: the OTP step in Indonesian and the first sign-in's QR on the copy (replikasi.akun._qr_login)
@@ -256,6 +256,8 @@ doctype_list_js = {
 	"User": "public/js/user_list.js",
 	"Retest Tabung": "public/js/retest_tabung_list.js",
 	"Tabung LPG": "public/js/tabung_lpg_list.js",
+	"Perangkat Lokasi": "public/js/perangkat_lokasi_list.js",
+	"Baca Kamera": "public/js/baca_kamera_list.js",
 }
 
 # Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py). Every minute the on-prem

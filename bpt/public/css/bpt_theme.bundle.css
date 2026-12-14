@@ -313,3 +313,13 @@ html {
 	grid-template-rows: none;
 	grid-auto-rows: auto;
 }
+
+/* several pills in one cell (bpt.warna.pil_banyak: an account's roles, a visit's overrides), Abel 2026-12-14 */
+.bpt-pil {
+	white-space: nowrap;
+}
+.bpt-pil-banyak {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}

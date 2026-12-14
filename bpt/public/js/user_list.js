@@ -4,11 +4,13 @@
 	const ringkas = {};
 	const isi = (kunci) => (value, df, doc) => {
 		const r = ringkas[doc.name];
-		return `<span class="ellipsis">${r ? frappe.utils.escape_html(r[kunci] || "") : ""}</span>`;
+		if (r && !r[kunci]) return bpt.warna.kosong(); // answered, nothing to show
+		return `<span class="ellipsis">${r ? frappe.utils.escape_html(r[kunci]) : ""}</span>`;
 	};
 	const s = (frappe.listview_settings["User"] = frappe.listview_settings["User"] || {});
 	s.formatters = Object.assign(s.formatters || {}, {
-		bpt_kolom_peran: isi("peran"),
+		// one pill per role, coloured by side (bpt.warna, Abel 2026-12-14); blank until bpt.pengguna.daftar answers
+		bpt_kolom_peran: (value, df, doc) => (ringkas[doc.name] ? bpt.warna.pil_banyak(ringkas[doc.name].peran) : ""),
 		bpt_kolom_pt: isi("pt"),
 		bpt_kolom_paket: isi("paket"),
 	});

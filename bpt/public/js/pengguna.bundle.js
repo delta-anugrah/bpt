@@ -8,7 +8,8 @@ const PERAN = ["Pertamina", "Pertamina MOR", "Admin Pertamina"];
 const MOR = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `MOR ${n}`);
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
 const login = (b) => esc(b.login_terakhir ? frappe.datetime.str_to_user(b.login_terakhir) : "Belum pernah");
-const aktif = (b) => (b.aktif ? "Aktif" : "Nonaktif");
+// coloured by bpt.warna (Abel 2026-12-14): Aktif green, Nonaktif gray, roles by side, OTP Terdaftar green, Belum orange
+const aktif = (b) => bpt.warna.pil(b.aktif ? "Aktif" : "Nonaktif");
 
 // what differs between the two screens; everything else is shared
 const JENIS = {
@@ -19,7 +20,7 @@ const JENIS = {
 		kosong: "Belum ada akun.",
 		baris: (r) => r || [],
 		kolom: ["Nama", "Peran", "MOR", "Status", "Login terakhir"],
-		sel: (b) => [`${esc(b.nama)}<div class="text-muted small">${esc(b.email)}</div>`, esc(b.peran), esc(b.mor), aktif(b), login(b)],
+		sel: (b) => [`${esc(b.nama)}<div class="text-muted small">${esc(b.email)}</div>`, bpt.warna.pil(b.peran), b.mor ? esc(b.mor) : bpt.warna.kosong(), aktif(b), login(b)],
 		field: (b) => [
 			{ fieldname: "peran", label: "Peran", fieldtype: "Select", options: PERAN.join("\n"), reqd: 1, default: b?.peran || "Pertamina" },
 			{ fieldname: "mor", label: "MOR (Marketing Operation Region)", description: "Wilayah Pertamina: akun ini hanya melihat BPT di wilayah ini.", fieldtype: "Select", options: ["", ...MOR].join("\n"), default: b?.mor, depends_on: "eval:doc.peran=='Pertamina MOR'", mandatory_depends_on: "eval:doc.peran=='Pertamina MOR'" },
@@ -34,11 +35,11 @@ const JENIS = {
 		kosong: "Belum ada operator.",
 		baris: (r) => r?.pengguna || [],
 		kolom: ["Nama", "Lokasi", "Status", "OTP", "Login terakhir"],
-		sel: (b, bpt) => [
+		sel: (b, nama_bpt) => [
 			`${esc(b.nama)}<div class="text-muted small">${esc(b.email)}</div>`,
-			esc(String(b.bpt || "").split(", ").map((n) => bpt[n] || n).join(", ")),
+			b.bpt ? esc(String(b.bpt).split(", ").map((n) => nama_bpt[n] || n).join(", ")) : bpt.warna.kosong(),
 			aktif(b),
-			b.otp ? "Terdaftar" : "Belum",
+			bpt.warna.pil(b.otp ? "Terdaftar" : "Belum"),
 			login(b),
 		],
 		field: (b, daftar) => {

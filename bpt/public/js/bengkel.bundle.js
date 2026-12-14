@@ -106,7 +106,7 @@ const CSS = `
 .bpt-bengkel .chip.aktif{background:var(--green-100,#dcfce7);color:var(--green-800,#166534)}
 .bpt-bengkel .chip.basi{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
 .bpt-bengkel .chip.dicabut{background:var(--gray-200,#e5e7eb);color:var(--gray-700,#374151)}
-.bpt-bengkel .chip.mati{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
+.bpt-bengkel .chip.mati{background:var(--gray-200,#e5e7eb);color:var(--gray-700,#374151)}
 .bpt-bengkel .kaki{display:flex;flex-wrap:nowrap;gap:6px;padding:12px 16px;border-top:1px solid var(--border-color)}
 .bpt-bengkel .kaki .btn{white-space:nowrap;padding:4px 10px;font-size:var(--text-sm)}
 .bpt-bengkel .btn.tombol{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500}
