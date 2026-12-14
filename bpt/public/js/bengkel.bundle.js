@@ -26,7 +26,11 @@ const jam = (s) => String(s ?? "").slice(11, 16); // "YYYY-MM-DD HH:MM:SS" -> "H
 const tanggal = (s) => (s ? frappe.datetime.str_to_user(String(s).slice(0, 10), false, true) : "");
 const POLA_QR = /^[A-Za-z0-9+/=]+$/; // a base64 SVG: nothing else goes into the img's src
 const MENIT_BASI = 5; // perangkat.MENIT_BASI: an Aktif PC silent this long is stale (the alarm's rule)
+const POLA_KODE = /^[A-Z0-9]{2,5}$/; // bengkel.RE_KODE: abbreviation and BPT/SPBE code
 const POLA_KODE_SPBE = /^[A-Z0-9][A-Z0-9-]{1,19}$/; // a SPBE's kode ends up in its PC's e-mail (akun_pc._slug)
+// the same texts as bengkel._cek_singkatan / _cek_kode
+const SALAH_SINGKATAN = "Singkatan harus 2 sampai 5 huruf besar atau angka, tanpa spasi atau tanda hubung.";
+const SALAH_KODE = "Kode harus 2 sampai 5 huruf besar atau angka, tanpa spasi atau tanda hubung.";
 // One "Koordinat" box instead of two (Abel 2026-12-09: two boxes got typos and swaps): the "-6.8576, 107.9213" Google
 // Maps copies on a right click, or a space between. Indonesia's boxes (bengkel.LINTANG, BUJUR) don't overlap, so a
 // swapped pair is turned round; the server still judges the range. Null when it isn't two plain decimals.
@@ -114,6 +118,7 @@ const CSS = `
 .bpt-bengkel .pesan{color:var(--text-muted);padding:32px 0;text-align:center;background:var(--card-bg);border:1px dashed var(--border-color);border-radius:var(--border-radius-lg)}
 @media (max-width:767px){.bpt-bengkel .kaki{flex-wrap:wrap}.bpt-bengkel .kisi{grid-template-columns:1fr}.bpt-bengkel .alat{flex-wrap:wrap}.bpt-bengkel .alat input{max-width:none}}
 .bpt-bengkel-dialog .bpt-salah{color:var(--red-600);font-size:var(--text-sm);margin-top:4px}
+.bpt-bengkel-dialog .bpt-galat .form-control{border:1px solid var(--red-500,#ef4444)!important}
 .bpt-bengkel-dialog input[data-fieldname=singkatan],.bpt-bengkel-dialog input[data-fieldname=kode]{text-transform:uppercase}
 .bpt-rahasia .kop{font-weight:600;color:var(--red-600);margin-bottom:8px}
 .bpt-rahasia input{font-family:var(--font-stack-monospace, monospace)}
@@ -158,11 +163,23 @@ function dialog(opsi) {
 	d.$wrapper.addClass("bpt-bengkel-dialog");
 	d.salah = (e) => {
 		d.$wrapper.find(".bpt-salah.di-field").remove();
+		d.$wrapper.find(".bpt-galat").removeClass("bpt-galat");
 		d.$wrapper.find(".galat-form").text("");
 		if (!e) return;
 		const f = e.field && d.fields_dict[e.field];
 		if (f && f.df.fieldtype !== "HTML" && !f.df.hidden) {
-			$('<div class="bpt-salah di-field"></div>').text(e.message).appendTo(f.$wrapper);
+			// right under the box, above its hint: appended to the control it sat below the form-group's margin,
+			// where it read as the next field's
+			const teks = $('<div class="bpt-salah di-field"></div>').text(e.message);
+			const kotak = f.$wrapper.find(".control-input").first();
+			if (kotak.length) kotak.after(teks);
+			else teks.appendTo(f.$wrapper);
+			f.$wrapper.addClass("bpt-galat");
+			// editing the field clears its mark
+			f.$input?.one("input change", () => {
+				f.$wrapper.removeClass("bpt-galat");
+				teks.remove();
+			});
 		} else {
 			d.$wrapper.find(".galat-form").text(e.message);
 		}
@@ -466,8 +483,14 @@ bpt.bengkel.pasang = function (page) {
 					onchange: () => pilih(d.get_value("pilih")),
 				},
 				{ fieldname: "nama_pt", label: "Nama PT", fieldtype: "Data", reqd: 1 },
-				{ fieldname: "singkatan", label: "Singkatan", fieldtype: "Data", reqd: 1, description: "2 sampai 5 huruf besar atau angka, misal SMD." },
-				{ fieldname: "kode", label: spbe ? "Kode SPBE" : "Kode BPT", fieldtype: "Data", reqd: 1, description: "Bawaan: sama dengan singkatan." },
+				{ fieldname: "singkatan", label: "Singkatan", fieldtype: "Data", reqd: 1, description: "2 sampai 5 huruf besar atau angka, tanpa spasi atau tanda hubung. Contoh: SMD." },
+				{
+					fieldname: "kode",
+					label: spbe ? "Kode SPBE" : "Kode BPT",
+					fieldtype: "Data",
+					reqd: 1,
+					description: "Aturannya sama: 2 sampai 5 huruf besar atau angka, tanpa tanda hubung. Terisi otomatis dari singkatan, boleh diganti.",
+				},
 				{ fieldname: "mor", label: "MOR", fieldtype: "Select", options: [{ value: "", label: "" }, ...MOR], reqd: 1 },
 				{ fieldname: "kol", fieldtype: "Column Break" },
 				{
@@ -489,6 +512,9 @@ bpt.bengkel.pasang = function (page) {
 			primary_action: (v) =>
 				d
 					.kirim(() => {
+						// the server checks the same (bengkel.RE_KODE); here the user hears it before a round trip
+						if (!POLA_KODE.test(String(v.singkatan || "").toUpperCase())) throw Object.assign(new Error(SALAH_SINGKATAN), { field: "singkatan" });
+						if (!POLA_KODE.test(String(v.kode || "").toUpperCase())) throw Object.assign(new Error(SALAH_KODE), { field: "kode" });
 						const k = uraiKoordinat(v.koordinat);
 						if (!k) throw Object.assign(new Error(SALAH_KOORDINAT), { field: "koordinat" });
 						return panggil(spbe ? "buat_spbe" : "buat_bengkel", {
