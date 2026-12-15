@@ -2,6 +2,16 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Bengkel page: PC list per card and a PC's own name (Abel 2026-12-16)
+
+- Each bengkel/SPBE card shows at most 3 PCs; the rest scroll inside the card, so a site with many PCs (UJT52 has 4,
+  two of them Dicabut) does not stretch the row. Add a search box over the card's PCs (name, PL number, status).
+- A PC gets a free name typed at Tambah PC (e.g. "PC SPBE Main", "PC SPBE Gate"); today only its record number
+  (`PL-.#####`, Perangkat Lokasi `autoname`) shows, which tells the owner nothing. New Data field on Perangkat Lokasi
+  (keep `PL-#####` as the record name: agen-lokasi, certificates and logs use it), required in the Tambah PC dialog,
+  editable later from the card; plain text only, no HTML (`utils.nama_aman` rules, it is drawn on the page), unique per
+  site. Show "PC SPBE Gate · PL-00008" on the card, in Perangkat Lokasi's list and the alarm texts.
+
 ## PC SPBE identity from the activation: v0.0.94, Abel 2026-12-14
 
 Branch `feat/aktivasi-identitas-spbe`. A PC SPBE's activation answer carries `spbe: {kode, nama}`, which spbe-gate's
