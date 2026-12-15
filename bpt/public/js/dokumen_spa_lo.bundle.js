@@ -28,7 +28,8 @@ const LABEL = {
 };
 const lbl = (k) => LABEL[k] || k || "";
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
-const opsi = (daftar) => daftar.map(([value, label]) => ({ value, label }));
+// Select options reach Frappe's `.html()`: company names and plates come from PCs, so escape them
+const opsi = (daftar) => daftar.map(([value, label]) => ({ value, label: frappe.utils.escape_html(label) }));
 const PRODUK = ["LPG_BULK", "LPG_3KG", "LPG_5_5KG", "LPG_12KG", "LPG_50KG"].map((k) => [k, LABEL[k]]);
 
 // a server refusal as one plain line (the silent call's message, never HTML)
@@ -48,7 +49,7 @@ function panggil(method, args) {
 
 bpt.dokumen.pasang = function (page, wrapper) {
 	if (!document.getElementById("bpt-dokumen-css")) $(`<style id="bpt-dokumen-css">${CSS}</style>`).appendTo(document.head);
-	const bisaBuat = ["System Manager", "Pertamina", "Pertamina MOR", "Pemilik SPBE"].some((r) => frappe.user.has_role(r));
+	let bisaBuat = false; // the server's word (`bisa_ubah` in daftar: the switch on, not the read-only copy)
 	const isi = $(`<div class="bpt-dokumen">
 		<div class="atas">
 			<label>SPBE<select class="form-control input-sm f-spbe"></select></label>
@@ -168,6 +169,11 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			(r) => {
 				if (nomor !== giliran) return;
 				tampil("");
+				if (r.bisa_ubah !== bisaBuat) {
+					bisaBuat = r.bisa_ubah;
+					if (bisaBuat) page.set_primary_action("Buat", buat, "add");
+					else page.clear_primary_action();
+				}
 				gambar(r.baris, tambah);
 				mulai += r.baris.length;
 				const lagi = isi.find(".lagi").empty();
@@ -180,7 +186,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 
 	function batalkan(b) {
 		const d = new frappe.ui.Dialog({
-			title: `Batalkan ${b.type} ${b.number}`,
+			title: frappe.utils.escape_html(`Batalkan ${b.type} ${b.number}`),
 			fields: [
 				{ fieldname: "alasan", fieldtype: "Small Text", label: "Alasan pembatalan", reqd: 1 },
 				{ fieldname: "galat", fieldtype: "HTML" },
@@ -250,7 +256,6 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		atur();
 	}
 
-	if (bisaBuat) page.set_primary_action("Buat", buat, "add");
 	muat(false);
 	return { muat };
 };

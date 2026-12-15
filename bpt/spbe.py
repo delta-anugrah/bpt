@@ -410,21 +410,23 @@ def tandai_bentrok(doc_name: str) -> str | None:
 	nk, status, hapus = frappe.db.get_value("Dokumen SPBE", doc_name, ["nomor_kunci", "status", "deleted_at"])
 	if not nk or status == "CANCELLED" or hapus:  # a cancelled or deleted row clashes with nothing
 		return None
-	lain = frappe.get_all(
-		"Dokumen SPBE",
-		filters={"nomor_kunci": nk, "name": ("!=", doc_name), "deleted_at": ("is", "not set"), "status": ("!=", "CANCELLED")},
-		fields=["name", "creation"],
-		order_by="creation asc, name asc",
-		limit_page_length=1,
+	# locking reads (latest committed rows): the request's REPEATABLE READ snapshot predates a clashing row another
+	# connection committed while this one waited for the number's lock, and a plain SELECT would miss it
+	lain = frappe.db.sql(
+		"select name, creation from `tabDokumen SPBE` where nomor_kunci = %s and name != %s and deleted_at is null "
+		"and status != 'CANCELLED' order by creation asc, name asc limit 1 for update",
+		(nk, doc_name),
+		as_dict=True,
 	)
 	if not lain:
 		return None
 	diri = frappe.db.get_value("Dokumen SPBE", doc_name, "creation")
 	baru = doc_name if (diri, doc_name) > (lain[0].creation, lain[0].name) else lain[0].name
 	tua = lain[0].name if baru == doc_name else doc_name
-	doc = frappe.get_doc("Dokumen SPBE", baru)
+	doc = frappe.get_doc("Dokumen SPBE", baru, for_update=True)
 	if doc.bentrok_dengan != tua:
 		doc.bentrok_dengan = tua
+		doc.flags.ignore_links = True  # `tua` was just read under lock; the link check's plain read may not see it yet
 		doc.save(ignore_permissions=True)  # a document save, so the change log and `modified` follow
 	return lain[0].name
 

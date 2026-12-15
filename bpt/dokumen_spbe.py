@@ -60,6 +60,17 @@ def _teks(nama: str, x, lo: int, hi: int) -> str:
 	return " ".join(x.split())
 
 
+def _waktu(x):
+	"""A sent date or datetime as a datetime; anything else (missing, malformed, not a string) is a plain refusal.
+	`get_datetime` answers "now" for an empty value, so empty is refused first."""
+	if not isinstance(x, str) or not x.strip():
+		frappe.throw("Tanggal tidak valid.")
+	try:
+		return get_datetime(x)
+	except Exception:
+		frappe.throw("Tanggal tidak valid.")
+
+
 def _label(kode: str) -> str:
 	from bpt import setup
 
@@ -104,8 +115,9 @@ def daftar(spbe=None, jenis=None, status=None, sumber=None, bentrok=0, dari=None
 		if sampai not in (None, ""):
 			filter_.append([DT, "creation", "<", str(add_days(getdate(sampai), 1))])
 		mulai = max(0, int(mulai or 0))
-	except (ValueError, TypeError):
-		frappe.throw("Filter tidak dikenal.")
+	except Exception:  # getdate raises a Frappe ValidationError or a ValueError; either is a bad filter, never a 500
+		frappe.clear_messages()
+		frappe.throw("Tanggal tidak valid.")
 	baris = frappe.get_list(
 		DT, filters=filter_, fields=list(KOLOM), order_by="creation desc, name desc",
 		limit_start=mulai, limit_page_length=HALAMAN + 1,
@@ -115,7 +127,9 @@ def daftar(spbe=None, jenis=None, status=None, sumber=None, bentrok=0, dari=None
 	nama = {s.name: s.nama_spbe for s in frappe.get_list("SPBE", fields=["name", "nama_spbe"], limit_page_length=0)}
 	for b in baris:
 		b["spbe_nama"] = nama.get(b.spbe, b.spbe)
-	return {"baris": baris, "ada_lagi": ada_lagi}
+	# whether the page offers Buat and Batalkan (the server refuses them anyway): the switch on and not the read-only copy
+	bisa_ubah = replikasi.mode() in ("tunggal", "sumber") and akses._lolos("dokumen_spbe_ubah")
+	return {"baris": baris, "ada_lagi": ada_lagi, "bisa_ubah": bool(bisa_ubah)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -131,10 +145,10 @@ def buat(spbe, type, number, company_id, product, qty, valid_from, valid_to, veh
 		frappe.throw("Produk tidak dikenal.")
 	try:
 		qty = float(qty)
-		dari, sampai = get_datetime(valid_from), get_datetime(valid_to)
 	except (ValueError, TypeError):
-		frappe.throw("Jumlah atau tanggal tidak valid.")
-	if not qty > 0 or qty == float("inf"):
+		frappe.throw("Jumlah tidak valid.")
+	dari, sampai = _waktu(valid_from), _waktu(valid_to)
+	if not 0 < qty < 1e12:
 		frappe.throw("Jumlah harus lebih dari 0.")
 	if not sampai > dari:
 		frappe.throw("Berlaku sampai harus setelah berlaku mulai.")
@@ -147,6 +161,8 @@ def buat(spbe, type, number, company_id, product, qty, valid_from, valid_to, veh
 	else:
 		if product == "LPG_BULK":
 			frappe.throw("LO tidak boleh berisi LPG curah.")
+		if qty != int(qty):
+			frappe.throw("Jumlah tabung harus bilangan bulat.")
 		uom = "CYL"
 	pt = frappe.db.get_value(
 		"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "spbe": spbe, **HIDUP}, ["nama", "code"],
@@ -169,9 +185,12 @@ def buat(spbe, type, number, company_id, product, qty, valid_from, valid_to, veh
 	nama_dok = str(uuid.uuid7())
 	try:
 		with spbe_mod.kunci_dokumen(kunci):  # held through the commit: another creator must see this row
-			ada = frappe.get_all(
-				DT, filters={"nomor_kunci": kunci, "status": ("!=", "CANCELLED"), **HIDUP},
-				fields=["spbe", "status"], limit_page_length=1,
+			# a locking read: it sees the latest committed rows, while a plain SELECT sees this request's older snapshot
+			# (REPEATABLE READ) and would miss a row another user committed while we waited for the lock
+			ada = frappe.db.sql(
+				"select spbe, status from `tabDokumen SPBE` where nomor_kunci = %s and status != 'CANCELLED' "
+				"and deleted_at is null limit 1 for update",
+				kunci, as_dict=True,
 			)
 			if ada:
 				di = frappe.db.get_value("SPBE", ada[0].spbe, "nama_spbe") or ada[0].spbe
@@ -307,6 +326,13 @@ def _uji(tpm, setup):
 	ditolak(pert, buat, **isi(a, number="LO/CEK/3", product="LPG_BULK"))
 	ditolak(pert, buat, **isi(a, number="LO/CEK/3", qty=0))
 	ditolak(pert, buat, **isi(a, number="LO/<b>"))
+	ditolak(pert, buat, **isi(a, number="LO/CEK/3", qty=10.5))  # tabung come whole
+	for salah in ("", None, "bukan tanggal", "2026-13-45", 5):
+		assert "Tanggal tidak valid" in ditolak(pert, buat, **isi(a, number="LO/CEK/3", valid_from=salah)), salah
+		assert "Tanggal tidak valid" in ditolak(pert, buat, **isi(a, number="LO/CEK/3", valid_to=salah)), salah
+	for salah in ("bukan tanggal", "2026-13-45"):
+		assert "Tanggal tidak valid" in ditolak(pert, daftar, dari=salah)
+		assert "Tanggal tidak valid" in ditolak(pert, daftar, sampai=salah)
 	ditolak(pert, buat, **isi(a, number="LO/CEK/3", company_id=master[b][0]))  # another SPBE's company
 	ditolak(pert, buat, **isi(a, number="LO/CEK/3", vehicle_id=master[b][1]))
 	spa = sebagai(pert, buat, **isi(a, number="SPA/CEK/1", type="SPA", product="LPG_BULK", vehicle_id=master[a][1], qty=5000))
@@ -333,6 +359,8 @@ def _uji(tpm, setup):
 	ditolak(operator, batal, spa["name"], "alasan cukup panjang", jenis=frappe.PermissionError)
 	assert b not in {x.spbe for x in d["baris"]}
 	# no raw ids, scope and filters
+	assert sebagai(pert, daftar)["bisa_ubah"] and sebagai(pemilik, daftar)["bisa_ubah"], "owner and Pertamina may change"
+	assert not sebagai(operator, daftar)["bisa_ubah"], "the SPBE User is offered Buat"
 	for x in sebagai(pert, daftar, spbe=a, jenis="LO", status="OPEN", sumber="Cloud")["baris"]:
 		assert "company_id" not in x and "vehicle_id" not in x and x.spbe == a and x.type == "LO", x
 	assert {x.spbe for x in sebagai(mor, daftar)["baris"]} <= {s for s in frappe.get_all("SPBE", {"mor": "MOR 3"}, pluck="name")}
@@ -351,3 +379,70 @@ def _uji(tpm, setup):
 		akses.lupa()
 	with contextlib.suppress(Exception):
 		frappe.clear_messages()
+
+
+def _check_paralel() -> str:
+	"""`bench --site bpt.localhost execute bpt.dokumen_spbe._check_paralel`: the stale-snapshot race. MariaDB reads at
+	REPEATABLE READ, so a request whose snapshot opened before another user's commit cannot see that commit with a plain
+	SELECT, even after it holds the number's lock. The "first tab" is a second connection that commits a live row with
+	number N after this connection's snapshot is open: `buat` with N must refuse, and `spbe.tandai_bentrok` must still see
+	the row and flag the clash. Commits through the second connection only (two throwaway rows, deleted in `finally`),
+	so it runs on a standalone (tunggal) site with an empty Log Replikasi, like `bengkel._check_paralel`."""
+	from bpt import perangkat, utils
+	from bpt.replikasi import log
+
+	assert (frappe.conf.get("bpt_mode") or "tunggal") == "tunggal" and not frappe.db.count("Log Replikasi"), (
+		"Log Replikasi has rows or the site is not tunggal: look before running the check"
+	)
+	assert not frappe.db.exists("SPBE", "CEK-P"), "SPBE CEK-P exists: delete the leftover test row"
+	utils.relax_snapshot_isolation()  # as every real request does
+	lain = [str(uuid.uuid4()), str(uuid.uuid4())]
+	db2 = log._koneksi_kedua()
+	db2.sql("set session innodb_snapshot_isolation = OFF")
+	try:
+		with perangkat._tanpa_commit():
+			frappe.set_user("Administrator")
+			b_doc = frappe.get_doc({"doctype": "SPBE", "kode": "CEK-P", "nama_spbe": "SPBE Uji CEK-P", "mor": "MOR 3"})
+			b_doc.flags.tanpa_lokasi = True
+			b_doc.insert(ignore_permissions=True)
+			pt = frappe.get_doc(
+				{"doctype": "Perusahaan SPBE", "name": str(uuid.uuid4()), "spbe": "CEK-P", "code": "P-P", "nama": "PT Uji P", "kind": "TRANSPORTER"}
+			).insert(ignore_permissions=True)
+			frappe.db.count(DT)  # this transaction's read view opens here
+			for nama, nomor in zip(lain, ("LO/PAR/1", "LO/PAR/2")):
+				db2.sql(
+					"insert into `tabDokumen SPBE` (name, creation, modified, modified_by, owner, docstatus, idx, spbe, type, "
+					"number, nomor_kunci, status, sumber) values (%s, now(6), now(6), 'Administrator', 'Administrator', 0, 0, "
+					"'CEK-Q', 'LO', %s, %s, 'OPEN', 'Manual gate')",
+					(nama, nomor, f"LO:{nomor}"),
+				)
+			db2.commit()
+			kini = now_datetime()
+			isi = dict(
+				spbe="CEK-P", type="LO", number="lo/par/1", company_id=pt.name, product="LPG_3KG", qty=10,
+				valid_from=str(kini), valid_to=str(add_days(kini, 1)),
+			)
+			try:
+				buat(**isi)
+			except frappe.ValidationError as e:
+				frappe.clear_messages()
+				assert "sudah ada" in str(e), e
+			else:
+				raise AssertionError("buat made a second row with a number another connection had committed")
+			assert not frappe.db.exists(DT, {"spbe": "CEK-P"}), "a refused buat left a row"
+			# the same race through the gate's path: the clash is found, not missed
+			baru = str(uuid.uuid4())
+			frappe.get_doc(
+				{"doctype": DT, "name": baru, "spbe": "CEK-P", "type": "LO", "number": "LO/PAR/2", "status": "OPEN", "sumber": "Manual gate"}
+			).insert(ignore_permissions=True)
+			assert spbe_mod.tandai_bentrok(baru) == lain[1], "tandai_bentrok missed a row committed after its snapshot"
+			assert frappe.db.get_value(DT, baru, "bentrok_dengan") == lain[1], "the newer row was not marked"
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		for nama in lain:
+			db2.sql("delete from `tabDokumen SPBE` where name = %s", nama)
+		db2.commit()
+		db2.close()
+		frappe.local.message_log = []
+	return "ok"
