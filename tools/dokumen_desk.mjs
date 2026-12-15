@@ -75,11 +75,27 @@ async function alur(user, siapa) {
   await page.waitForSelector(baris, {timeout: 15000}).catch(() => fails.push(`${siapa}: the new LO ${nomor} is not listed`));
   check(/Terbuka/.test((await page.textContent(baris).catch(() => '')) || ''), `${siapa}: the new LO is not "Terbuka"`);
   check(!RAW.test(await teks(page)), `${siapa}: a raw code on the page: ${RAW.exec(await teks(page))}`);
+  // Ubah: a too-short reason shows the inline error and stays open; a good one changes the quantity and the Riwayat shows it
+  await page.click(`${baris} button:text-is("Ubah")`);
+  await page.fill('.modal.show input[data-fieldname=qty]', '150');
+  await page.fill('.modal.show textarea', 'salah');
+  await page.click('.modal.show .btn-primary');
+  await page.waitForSelector('.modal.show .galat:has-text("minimal 10 karakter")', {timeout: 5000}).catch(() => fails.push(`${siapa}: no inline error for a short reason`));
+  await page.fill('.modal.show textarea', 'Salah ketik jumlah tabung');
+  await page.click('.modal.show .btn-primary');
+  await page.waitForFunction(n => [...document.querySelectorAll('.bpt-dokumen tr')].some(r => r.innerText.includes(n) && /150/.test(r.innerText)), nomor, {timeout: 15000})
+    .catch(() => fails.push(`${siapa}: the edited quantity 150 is not listed`));
+  await page.click(`${baris} button:text-is("Riwayat")`);
+  await page.waitForSelector('.modal.show :text("Jumlah: 120 → 150")', {timeout: 10000}).catch(() => fails.push(`${siapa}: the Riwayat lacks "Jumlah: 120 → 150"`));
+  check(await page.$eval('.modal.show', m => /Salah ketik jumlah tabung/.test(m.innerText)), `${siapa}: the Riwayat lacks the reason`);
+  await page.screenshot({path: OUT + `dokumen_${siapa}_riwayat.jpg`, type: 'jpeg', quality: 85});
+  await page.click('.modal.show .btn-modal-close');
+  await page.waitForSelector('.modal.show', {state: 'detached', timeout: 5000}).catch(() => fails.push(`${siapa}: the Riwayat dialog did not close`));
   await page.click(`${baris} button:text-is("Batalkan")`);
   await page.fill('.modal.show textarea', 'Uji Playwright, salah ketik');
   await page.click('.modal.show .btn-primary');
   await page.waitForSelector(`${baris} td:text-is("Batal")`, {timeout: 15000}).catch(() => fails.push(`${siapa}: the LO did not turn Batal`));
-  check(await page.$$eval(`${baris} button`, b => b.length === 0), `${siapa}: a cancelled LO still has an action`);
+  check(await page.$$eval(`${baris} button`, b => b.every(x => x.textContent === 'Riwayat')), `${siapa}: a cancelled LO still has an action besides Riwayat`);
   await page.screenshot({path: OUT + `dokumen_${siapa}.jpg`, type: 'jpeg', quality: 85});
   const nama = await page.evaluate(n => frappe.call({method: 'frappe.client.get_value', args: {doctype: 'Dokumen SPBE', filters: {number: n}, fieldname: 'name'}, type: 'POST'}).then(r => r.message.name), nomor);
   await tutup(page, siapa);

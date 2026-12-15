@@ -8,6 +8,7 @@ Creating and cancelling are refused on the read-only copy (mode salinan); the ro
 (a document save, so the change log follows). A number clash across SPBEs is refused here and only flagged, never
 refused, when it comes from a gate (`spbe.tandai_bentrok`, decision 6)."""
 
+import json
 import uuid
 
 import frappe
@@ -25,9 +26,11 @@ PRODUK = ("LPG_BULK", "LPG_3KG", "LPG_5_5KG", "LPG_12KG", "LPG_50KG")
 HIDUP = {"deleted_at": ("is", "not set")}
 KOLOM = (
 	"name", "type", "number", "spbe", "company_name", "plate", "product", "qty", "uom", "status", "sumber", "dibuat_oleh",
-	"alasan", "cek_cloud", "bentrok_dengan", "valid_from", "valid_to", "alasan_batal",
+	"alasan", "cek_cloud", "bentrok_dengan", "valid_from", "valid_to", "alasan_batal", "diubah_di_gate",
 )  # label fields only: never `company_id` or `vehicle_id`
 TOLAK = "Tidak diizinkan."
+ALASAN_EDIT_MIN = 10  # the same rule runs on the gate (Task 8)
+RIWAYAT_MAKS = 100
 
 
 def _jaga_mode() -> None:
@@ -71,10 +74,33 @@ def _waktu(x):
 		frappe.throw("Tanggal tidak valid.")
 
 
-def _label(kode: str) -> str:
-	from bpt import setup
+_label = spbe_mod.label
 
-	return setup.TERJEMAHAN.get(kode, kode)
+
+def alasan_jelas(x) -> bool:
+	"""An edit's reason: at least `ALASAN_EDIT_MIN` characters once trimmed, and not one character repeated."""
+	if not isinstance(x, str):
+		return False
+	x = x.strip()
+	return len(x) >= ALASAN_EDIT_MIN and len(set(x)) > 1
+
+
+def _tolak_status(ada) -> None:
+	"""Decision 12: a document in use, consumed or cancelled is neither edited nor cancelled. For IN_USE the plate and
+	the time come from the open visit (a locking read, like every check that decides a write)."""
+	if ada.status == "IN_USE":
+		k = frappe.db.sql(
+			"select plate, gate_in_at from `tabKunjungan SPBE` where document_id = %s and state = 'IN_SITE' "
+			"and deleted_at is null order by gate_in_at desc limit 1 for update",
+			ada.name, as_dict=True,
+		)
+		plat = (k[0].plate if k else None) or "-"
+		jam = get_datetime(k[0].gate_in_at).strftime("%H:%M") if k and k[0].gate_in_at else "-"
+		frappe.throw(f"Dokumen ini sedang dipakai truk {plat} di gate sejak {jam}. Tidak bisa dibatalkan atau diedit.")
+	if ada.status == "CONSUMED":
+		frappe.throw("Dokumen ini sudah selesai dipakai.")
+	if ada.status == "CANCELLED":
+		frappe.throw("Dokumen ini sudah dibatalkan.")
 
 
 @frappe.whitelist(methods=["POST"])
@@ -128,8 +154,11 @@ def daftar(spbe=None, jenis=None, status=None, sumber=None, bentrok=0, dari=None
 	for b in baris:
 		b["spbe_nama"] = nama.get(b.spbe, b.spbe)
 	# whether the page offers Buat and Batalkan (the server refuses them anyway): the switch on and not the read-only copy
-	bisa_ubah = replikasi.mode() in ("tunggal", "sumber") and akses._lolos("dokumen_spbe_ubah")
-	return {"baris": baris, "ada_lagi": ada_lagi, "bisa_ubah": bool(bisa_ubah)}
+	cloud = replikasi.mode() in ("tunggal", "sumber")
+	return {
+		"baris": baris, "ada_lagi": ada_lagi, "bisa_ubah": bool(cloud and akses._lolos("dokumen_spbe_ubah")),
+		"bisa_edit": bool(cloud and akses._lolos("dokumen_spbe_edit")),
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -220,10 +249,12 @@ def batal(name, alasan) -> dict:
 	_jaga_mode()
 	if not isinstance(name, str) or not name:
 		frappe.throw(TOLAK, frappe.PermissionError)
-	ada = frappe.db.get_value(DT, name, ["spbe", "sumber", "status", "type"], as_dict=True, for_update=True)
+	ada = frappe.db.get_value(DT, name, ["name", "spbe", "sumber", "status", "type"], as_dict=True, for_update=True)
 	if not ada:
 		frappe.throw(TOLAK, frappe.PermissionError)
 	_wajib_spbe(ada.spbe)
+	if ada.type in JENIS:
+		_tolak_status(ada)
 	if ada.sumber != "Cloud" or ada.status != "OPEN" or ada.type not in JENIS:
 		frappe.throw("Hanya dokumen buatan cloud yang masih Terbuka yang bisa dibatalkan.")
 	alasan = _teks("Alasan pembatalan", alasan, 5, 300)
@@ -233,6 +264,108 @@ def batal(name, alasan) -> dict:
 	frappe.db.commit()
 	spbe_mod.audit(hasil="ok", aksi="batal-cloud", user=frappe.session.user, spbe=ada.spbe, jenis=ada.type, dokumen=name)
 	return {"name": name}
+
+
+@frappe.whitelist(methods=["POST"])
+def ubah(name, alasan, company_id=None, vehicle_id=None, qty=None, valid_from=None, valid_to=None) -> dict:
+	"""Edit an OPEN SPA/LO (a cloud one or one a gate keeper typed) with a reason; every change is a history row.
+	Only what is sent changes. Scope is judged on the STORED row, the state on a locking read inside the number's lock."""
+	akses.wajib("dokumen_spbe_edit")
+	_jaga_mode()
+	if not isinstance(name, str) or not name:
+		frappe.throw(TOLAK, frappe.PermissionError)
+	awal = frappe.db.get_value(DT, name, ["spbe", "nomor_kunci"], as_dict=True)  # neither ever changes
+	if not awal:
+		frappe.throw(TOLAK, frappe.PermissionError)
+	_wajib_spbe(awal.spbe)
+	if not alasan_jelas(alasan):
+		frappe.throw(f"Alasan harus minimal {ALASAN_EDIT_MIN} karakter dan bukan satu huruf yang diulang.")
+	alasan = _teks("Alasan", alasan, ALASAN_EDIT_MIN, 500)
+	try:
+		with spbe_mod.kunci_dokumen(awal.nomor_kunci or name):
+			ada = frappe.db.get_value(DT, name, ["name", "status", "type"], as_dict=True, for_update=True)
+			if not ada or ada.type not in JENIS:
+				frappe.throw(TOLAK, frappe.PermissionError)
+			_tolak_status(ada)
+			doc = frappe.get_doc(DT, name, for_update=True)
+			baru = {}
+			if qty is not None:
+				try:
+					qty = float(qty)
+				except (ValueError, TypeError):
+					frappe.throw("Jumlah tidak valid.")
+				if not 0 < qty < 1e12:
+					frappe.throw("Jumlah harus lebih dari 0.")
+				if doc.type == "LO" and qty != int(qty):
+					frappe.throw("Jumlah tabung harus bilangan bulat.")
+				baru["qty"] = qty
+			dari = _waktu(valid_from) if valid_from is not None else get_datetime(doc.valid_from)
+			sampai = _waktu(valid_to) if valid_to is not None else get_datetime(doc.valid_to)
+			if (valid_from is not None or valid_to is not None) and not sampai > dari:
+				frappe.throw("Berlaku sampai harus setelah berlaku mulai.")
+			if valid_from is not None:
+				baru["valid_from"] = dari
+			if valid_to is not None:
+				baru["valid_to"] = sampai
+			pt_id = company_id if company_id is not None else doc.company_id
+			kend_id = vehicle_id if vehicle_id is not None else doc.vehicle_id
+			if company_id is not None:
+				pt = frappe.db.get_value(
+					"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "spbe": doc.spbe, **HIDUP}, "nama"
+				)
+				if not pt:
+					frappe.throw("Perusahaan tidak ada di SPBE ini.")
+				baru["company_name"] = pt
+			if kend_id and (company_id is not None or vehicle_id is not None):
+				plat = frappe.db.get_value(
+					"Kendaraan SPBE",
+					{"name": kend_id if isinstance(kend_id, str) else "", "spbe": doc.spbe, "company_id": pt_id, **HIDUP},
+					"plate_display",
+				)
+				if not plat:
+					frappe.throw("Kendaraan tidak ada di SPBE dan perusahaan ini.")
+				baru["plate"] = plat
+			lama = {f: doc.get(f) for f in spbe_mod.RIWAYAT_FIELD}
+			perubahan = spbe_mod.selisih(lama, baru)
+			if not perubahan:
+				frappe.throw("Tidak ada yang berubah.")
+			for f, v in baru.items():
+				doc.set(f, v)
+			if company_id is not None:
+				doc.company_id = company_id
+				doc.company_code = frappe.db.get_value("Perusahaan SPBE", company_id, "code")
+			if vehicle_id is not None:
+				doc.vehicle_id = vehicle_id
+			kini = now_datetime()
+			doc.updated_at = kini
+			doc.save(ignore_permissions=True)
+			oleh = frappe.db.get_value("User", frappe.session.user, "full_name") or frappe.session.user
+			spbe_mod.catat_riwayat(name, "Cloud", oleh, alasan, perubahan, kini)
+			frappe.db.commit()
+	except frappe.QueryDeadlockError:
+		frappe.clear_messages()
+		frappe.throw("Dokumen ini sedang diubah oleh pengguna lain. Coba lagi sebentar.")
+	spbe_mod.audit(hasil="ok", aksi="ubah-cloud", user=frappe.session.user, spbe=awal.spbe, dokumen=name)
+	return {"name": name}
+
+
+@frappe.whitelist(methods=["POST"])
+def riwayat(name) -> list:
+	"""The edit history of one in-scope SPA/LO, newest first (cloud and gate edits)."""
+	akses.wajib("dokumen_spbe")
+	if not isinstance(name, str) or not name:
+		frappe.throw(TOLAK, frappe.PermissionError)
+	spbe = frappe.db.get_value(DT, name, "spbe")
+	if not spbe:
+		frappe.throw(TOLAK, frappe.PermissionError)
+	_wajib_spbe(spbe)
+	baris = frappe.get_all(
+		"Riwayat Dokumen SPBE", filters={"dokumen": name}, fields=["waktu", "oleh", "asal", "alasan", "perubahan"],
+		order_by="waktu desc, creation desc, name desc", limit_page_length=RIWAYAT_MAKS,
+	)
+	for b in baris:
+		b["perubahan"] = json.loads(b.perubahan) if isinstance(b.perubahan, str) and b.perubahan else (b.perubahan or [])
+	return baris
 
 
 # ---------- check ----------
@@ -369,6 +502,7 @@ def _uji(tpm, setup):
 	ditolak(pert, daftar, status="X")
 	assert set(sebagai(pert, pilihan, a)) == {"perusahaan", "kendaraan"}
 	ditolak(mor, pilihan, b, jenis=frappe.PermissionError)
+	_uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master, spbe_mod)
 	# Setelan Akses: Pertamina's creating switched off
 	baris = akses.baris()
 	akses._tulis({**baris, peran.PERTAMINA: baris[peran.PERTAMINA] - {"dokumen_spbe_ubah"}})
@@ -379,6 +513,144 @@ def _uji(tpm, setup):
 		akses.lupa()
 	with contextlib.suppress(Exception):
 		frappe.clear_messages()
+
+
+def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master, spbe_mod):
+	"""Task 2b: edit with a reason and the history, from the cloud and from a gate's `edited_*` fields."""
+	from datetime import datetime, timedelta, timezone
+
+	# the defaults (a stored site gets them from patch akses_dokumen_spbe_edit); the check judges them whatever is stored
+	for r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE):
+		assert "dokumen_spbe_edit" in akses.BAWAAN[r], r
+	assert "dokumen_spbe_edit" not in akses.BAWAAN[peran.OPERATOR_SPBE]
+	baris = akses.baris()
+	akses._tulis({r: baris[r] | ({"dokumen_spbe_edit"} if "dokumen_spbe_ubah" in akses.BAWAAN[r] else set()) for r in baris})
+	try:
+		assert not alasan_jelas("aaaaaaaaaa") and not alasan_jelas("salah") and not alasan_jelas("  abc   ")
+		assert alasan_jelas("salah ketik jumlah") and alasan_jelas("  ab ab ab ab  ")
+		e = sebagai(pert, buat, **isi(a, number="LO/CEK/E1", qty=560))["name"]
+		for salah in ("aaaaaaaaaa", "salah", "", None):
+			ditolak(pert, ubah, e, salah, qty=600)
+		ditolak(pert, ubah, e, "alasan <b> panjang", qty=600)
+		assert "Tidak ada yang berubah" in ditolak(pert, ubah, e, "tidak jadi ubah apa-apa")
+		assert "Tidak ada yang berubah" in ditolak(pert, ubah, e, "tidak jadi ubah apa-apa", qty=560)
+		assert not frappe.db.exists("Riwayat Dokumen SPBE", {"dokumen": e}), "a refused edit left history"
+		ditolak(pert, ubah, e, "salah ketik jumlah", qty=0)
+		ditolak(pert, ubah, e, "salah ketik jumlah", qty=10.5)  # tabung come whole
+		ditolak(pert, ubah, e, "salah ketik jumlah", valid_to=str(add_days(now_datetime(), -1)))
+		assert "Tanggal tidak valid" in ditolak(pert, ubah, e, "salah ketik jumlah", valid_from="bukan tanggal")
+		ditolak(pert, ubah, e, "salah ketik jumlah", company_id=master[b][0])  # another SPBE's company
+		ditolak(pert, ubah, e, "salah ketik jumlah", vehicle_id=master[b][1])
+		sebagai(pert, ubah, e, "salah ketik jumlah", qty=600)
+		assert frappe.db.get_value(DT, e, "qty") == 600
+		r = sebagai(pert, riwayat, e)
+		assert len(r) == 1 and r[0]["perubahan"] == [{"field": "Jumlah", "lama": "560", "baru": "600"}], r
+		assert r[0]["asal"] == "Cloud" and r[0]["alasan"] == "salah ketik jumlah" and r[0]["oleh"], r
+		# a second edit: newest first, the company shown by its name and a date as the screens show it
+		sebagai(pert, ubah, e, "perpanjang masa berlaku", valid_to=str(add_days(now_datetime(), 9)))
+		r = sebagai(pert, riwayat, e)
+		assert len(r) == 2 and r[0]["alasan"] == "perpanjang masa berlaku" and r[0]["perubahan"][0]["field"] == "Berlaku sampai", r
+		assert all(x["lama"] and x["baru"] and "LPG" not in x["lama"] for y in r for x in y["perubahan"]), r
+		# scope on the STORED row, and the same refusal for a missing row
+		bb = sebagai(pert, buat, **isi(b, number="LO/CEK/E2"))["name"]
+		ditolak(mor, ubah, bb, "salah ketik jumlah", qty=5, jenis=frappe.PermissionError)
+		ditolak(pemilik, ubah, bb, "salah ketik jumlah", qty=5, jenis=frappe.PermissionError)
+		ditolak(mor, ubah, str(uuid.uuid4()), "salah ketik jumlah", qty=5, jenis=frappe.PermissionError)
+		ditolak(mor, riwayat, bb, jenis=frappe.PermissionError)
+		assert sebagai(pemilik, ubah, e, "salah ketik lagi", qty=601)["name"] == e, "the owner edits its own SPBE's"
+		# the SPBE User reads the history, never edits
+		assert len(sebagai(operator, riwayat, e)) == 3
+		ditolak(operator, ubah, e, "salah ketik lagi", qty=7, jenis=frappe.PermissionError)
+		assert sebagai(pert, daftar, spbe=a)["bisa_edit"] and not sebagai(operator, daftar, spbe=a)["bisa_edit"]
+		# a gate-typed OPEN row may be fixed from the cloud too, and the history says so
+		g = frappe.get_doc(
+			{"doctype": DT, "name": str(uuid.uuid4()), "spbe": a, "type": "LO", "number": "LO/CEK/GE", "nomor_kunci": "LO:LO/CEK/GE",
+			"status": "OPEN", "sumber": "Manual gate", "qty": 50, "uom": "CYL", "product": "LPG_3KG"}
+		).insert(ignore_permissions=True)
+		sebagai(pert, ubah, g.name, "gate salah ketik jumlah", qty=60)
+		assert frappe.db.get_value(DT, g.name, "qty") == 60
+		# the state refusals (Decision 12): in use names the plate and the time, consumed, cancelled
+		c = frappe.get_doc(DT, e)
+		c.status = "IN_USE"
+		c.save(ignore_permissions=True)
+		frappe.get_doc(
+			{"doctype": "Kunjungan SPBE", "name": str(uuid.uuid4()), "spbe": a, "document_id": e, "state": "IN_SITE",
+			"plate": "B 7 XY", "gate_in_at": "2026-12-15 08:07:00", "flow": "RECEIVING"}
+		).insert(ignore_permissions=True)
+		m = ditolak(pert, ubah, e, "salah ketik lagi", qty=7)
+		assert m == "Dokumen ini sedang dipakai truk B 7 XY di gate sejak 08:07. Tidak bisa dibatalkan atau diedit.", m
+		assert ditolak(pert, batal, e, "alasan cukup panjang") == m
+		c.reload()
+		c.status = "CONSUMED"
+		c.save(ignore_permissions=True)
+		assert ditolak(pert, ubah, e, "salah ketik lagi", qty=7) == "Dokumen ini sudah selesai dipakai."
+		assert ditolak(pert, batal, e, "alasan cukup panjang") == "Dokumen ini sudah selesai dipakai."
+		x = sebagai(pert, buat, **isi(a, number="LO/CEK/E3"))["name"]
+		sebagai(pert, batal, x, "salah ketik nomor")
+		assert ditolak(pert, ubah, x, "salah ketik lagi", qty=7) == "Dokumen ini sudah dibatalkan."
+		assert "Hanya dokumen buatan cloud" in ditolak(pert, batal, g.name, "alasan cukup panjang")
+		# the switch: Pertamina's editing off, still reading history
+		baris2 = akses.baris()
+		akses._tulis({**baris2, peran.PERTAMINA: baris2[peran.PERTAMINA] - {"dokumen_spbe_edit"}})
+		ditolak(pert, ubah, bb, "salah ketik jumlah", qty=5, jenis=frappe.PermissionError)
+		assert sebagai(pert, riwayat, e)
+		akses._tulis(baris2)
+		# Riwayat Dokumen SPBE: no Desk save or delete, and no other role reads it
+		nama = frappe.get_all("Riwayat Dokumen SPBE", {"dokumen": e}, pluck="name")[0]
+		assert uuid.UUID(nama).version == 7, nama
+		for fn in (lambda: frappe.get_doc("Riwayat Dokumen SPBE", nama).save(), lambda: frappe.delete_doc("Riwayat Dokumen SPBE", nama, force=1)):
+			try:
+				fn()
+			except frappe.PermissionError:
+				frappe.clear_messages()
+			else:
+				raise AssertionError("a history row was changed from Desk")
+		assert not frappe.has_permission("Riwayat Dokumen SPBE", "read", user=pert)
+		# the gate's edit: `edited_*` on a dokumen item adds a Gate row (also when the item loses the race), once
+		jaga = frappe._dict(id="cek", user="cek", spbe=a, harian=10**6)
+		dasar = datetime.now(timezone.utc) - timedelta(minutes=5)
+		z = lambda s: (dasar + timedelta(seconds=s)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+		gid = str(uuid.uuid4())
+		urut = iter(range(900000, 900100))
+
+		def item(upd, edit=None, qty="100", seq=None):
+			d = {
+				"id": gid, "created_at": z(0), "updated_at": z(upd), "deleted_at": None, "type": "LO", "number": "LO/CEK/G9",
+				"company_id": str(uuid.uuid4()), "vehicle_id": None, "qty": qty, "uom": "CYL", "product": "LPG_3KG",
+				"valid_from": z(0), "valid_to": z(86400), "status": "OPEN", "erp_ref": None, "company_code": "TRP-9",
+				"company_name": "PT Gate Uji", "plate": None,
+			}
+			if edit:
+				d.update(edited_at=z(edit), edited_by_name="Budi Gate", edit_reason="Salah ketik jumlah")
+			k, alasan = spbe_mod.periksa_kejadian({"event_id": str(uuid.uuid4()), "seq": seq or next(urut), "jenis": "dokumen", "data": d})
+			assert not alasan, alasan
+			return k
+
+		def hist():
+			return frappe.get_all("Riwayat Dokumen SPBE", {"dokumen": gid, "asal": "Gate"}, ["oleh", "alasan", "perubahan", "waktu"], order_by="waktu asc")
+
+		assert spbe_mod._tulis(jaga, item(10)) == "baru" and not hist()
+		assert not frappe.db.get_value(DT, gid, "diubah_di_gate")
+		kesatu = item(20, edit=15, qty="150")
+		assert spbe_mod._tulis(jaga, kesatu) == "baru"
+		h = hist()
+		assert len(h) == 1 and h[0].oleh == "Budi Gate" and h[0].alasan == "Salah ketik jumlah", h
+		assert json.loads(h[0].perubahan) == [{"field": "Jumlah", "lama": "100", "baru": "150"}], h
+		assert frappe.db.get_value(DT, gid, ["qty", "diubah_di_gate"]) == (150, 1)
+		assert spbe_mod._tulis(jaga, kesatu) == "sudah" and len(hist()) == 1, "the same item twice added a row"
+		ulang = item(25, edit=15, qty="150")
+		assert spbe_mod._tulis(jaga, ulang) == "baru" and len(hist()) == 1, "the same edit under a newer seq added a row"
+		kalah = item(12, edit=30, qty="175")  # older updated_at, newer edited_at: loses the race, stays recorded
+		assert spbe_mod._tulis(jaga, kalah) == "sudah"
+		h = hist()
+		assert len(h) == 2 and json.loads(h[1].perubahan) == [{"field": "Jumlah", "lama": "150", "baru": "175"}], h
+		assert frappe.db.get_value(DT, gid, "qty") == 150, "a losing edit changed the row"
+		# the gate's fields are never stored on the document itself
+		assert not any(f.startswith("edit") for f in frappe.get_meta(DT).get_valid_columns())
+		# the cloud shows it, newest first
+		assert [x["asal"] for x in sebagai(pert, riwayat, gid)] == ["Gate", "Gate"]
+	finally:
+		akses.lupa()
 
 
 def _check_paralel() -> str:

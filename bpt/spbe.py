@@ -26,6 +26,7 @@ import math
 import re
 import secrets
 import time
+import uuid
 from contextlib import ExitStack, contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -136,8 +137,13 @@ SPEK = {
 		"created_by_name": (("teks", 1, 140), False),
 		"reason": (("teks", 1, 500), False),
 		"cloud_checked": (("bool", ("Belum dicek cloud", "Sudah dicek")), False),
+		# a gate keeper's fix of an OPEN document (contract 4.8): never stored on the row, only in its history
+		"edited_by_name": (("teks", 1, 140), False),
+		"edit_reason": (("teks", 10, 500), False),
+		"edited_at": (("waktu",), False),
 	},
 }
+EDIT = ("edited_by_name", "edit_reason", "edited_at")
 GANTI_NAMA = {"flags": "penanda", "name": "nama"}  # wire key -> field (Document.flags, Frappe's name)
 # per jenis, on top of GANTI_NAMA: `reason` is an override's own field, a document's is `alasan`
 NAMA_JENIS = {
@@ -431,6 +437,72 @@ def tandai_bentrok(doc_name: str) -> str | None:
 	return lain[0].name
 
 
+# what the history shows of a document, in screen order: field -> label (Indonesian, like the page's columns)
+RIWAYAT_FIELD = {
+	"number": "Nomor", "company_name": "Perusahaan", "plate": "Plat", "product": "Produk", "qty": "Jumlah",
+	"valid_from": "Berlaku mulai", "valid_to": "Berlaku sampai", "status": "Status",
+}
+
+
+def label(kode: str) -> str:
+	from bpt import setup
+
+	return setup.TERJEMAHAN.get(kode, kode)
+
+
+def _tampil(field: str, x) -> str:
+	"""A stored or sent value as the screens show it: labels, never a code; empty as a dash."""
+	if x is None or x == "":
+		return "-"
+	if field == "qty":
+		return format(Decimal(str(x)).normalize(), "f")
+	if field in ("valid_from", "valid_to"):
+		return frappe.utils.get_datetime(x).strftime("%d-%m-%Y %H:%M")
+	return label(x) if field in ("product", "status") else str(x)
+
+
+def selisih(lama: dict, baru: dict) -> list[dict]:
+	"""`[{field, lama, baru}]` (labels) for each shown field that `baru` holds (not None) and that differs from `lama`."""
+	hasil = []
+	for f, nama in RIWAYAT_FIELD.items():
+		if baru.get(f) is None:
+			continue
+		a, b = _tampil(f, lama.get(f)), _tampil(f, baru[f])
+		if a != b:
+			hasil.append({"field": nama, "lama": a, "baru": b})
+	return hasil
+
+
+def catat_riwayat(dokumen: str, asal: str, oleh: str, alasan: str, perubahan: list, waktu) -> None:
+	"""One Riwayat Dokumen SPBE row (the only writer besides `dokumen_spbe.ubah`); `perubahan` is labels only."""
+	doc = frappe.new_doc("Riwayat Dokumen SPBE")
+	doc.update(
+		{"dokumen": dokumen, "asal": asal, "oleh": oleh, "alasan": alasan, "waktu": waktu, "perubahan": json.dumps(perubahan)}
+	)
+	doc.flags.bpt_riwayat = True
+	doc.insert(ignore_permissions=True, set_name=str(uuid.uuid7()))  # a UUID: the gate keys its copy by it
+
+
+def _riwayat_gate(d: dict, lama: dict | None) -> bool:
+	"""A dokumen item with `edited_at` newer than the last Gate history row of its document adds one (also when the
+	item loses the `(updated_at, seq)` race: a losing edit stays recorded). True when it added a row. The last row is
+	a locking read: a plain one sees this request's older snapshot."""
+	n = d["nilai"]
+	if not n.get("edited_at"):
+		return False
+	ult = frappe.db.sql(
+		"select waktu from `tabRiwayat Dokumen SPBE` where dokumen = %s and asal = 'Gate' order by waktu desc limit 1 for update",
+		d["id"],
+	)
+	if ult and ult[0][0] and ult[0][0] >= n["edited_at"]:
+		return False
+	catat_riwayat(
+		d["id"], "Gate", n.get("edited_by_name") or "Gate", n.get("edit_reason") or "", selisih(lama or {}, n) if lama else [],
+		n["edited_at"],
+	)
+	return True
+
+
 def _lebih_baru(d: dict, ada) -> bool:
 	"""The contract's compare: the item's `(updated_at, seq)` above the stored pair."""
 	return (d["updated_at"], d["seq"]) > (frappe.utils.get_datetime(ada.updated_at), ada.seq or 0)
@@ -439,28 +511,35 @@ def _lebih_baru(d: dict, ada) -> bool:
 def _tulis(jaga: frappe._dict, d: dict) -> str:
 	"""Apply one checked item (inside the caller's savepoint): `baru` or `sudah`, or _Tolak."""
 	dt = JENIS[d["jenis"]]
+	dok = dt == "Dokumen SPBE"
+	nilai = {k: v for k, v in d["nilai"].items() if k not in EDIT}  # a gate's edit fields live in the history only
 	ada = frappe.db.get_value(dt, d["id"], ["spbe", "updated_at", "seq"], as_dict=True, for_update=True)
 	if not ada:
 		doc = frappe.new_doc(dt)
-		doc.update(d["nilai"])
+		doc.update(nilai)
 		doc.spbe, doc.seq = jaga.spbe, d["seq"]
+		if dok and d["nilai"].get("edited_at"):
+			doc.diubah_di_gate = 1
 		doc.insert(ignore_permissions=True, set_name=d["id"])
-		if dt == "Dokumen SPBE":
+		if dok:
+			_riwayat_gate(d, None)
 			tandai_bentrok(d["id"])
 		return "baru"
 	if ada.spbe != jaga.spbe:
 		raise _Tolak("id-spbe-lain")  # a PC never writes another site's row
+	doc = frappe.get_doc(dt, d["id"], for_update=True)
+	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in RIWAYAT_FIELD})  # before the race: a losing edit stays recorded
 	if not _lebih_baru(d, ada):
 		return "sudah"
-	doc = frappe.get_doc(dt, d["id"])
-	nilai = d["nilai"]
-	if dt == "Dokumen SPBE":
+	if dok:
 		# an older sender, or a status change without them, must not wipe what a cloud-made or gate-made row holds
 		nilai = {k: v for k, v in nilai.items() if v is not None or k not in NAMA_JENIS["dokumen"].values()}
+		if catat:
+			doc.diubah_di_gate = 1
 	doc.update(nilai)
 	doc.seq = d["seq"]
 	doc.save(ignore_permissions=True)
-	if dt == "Dokumen SPBE":
+	if dok:
 		tandai_bentrok(d["id"])
 	return "baru"
 
@@ -1114,8 +1193,8 @@ def _check() -> str:
 	for j, dt in JENIS.items():
 		meta = frappe.get_meta(dt)
 		for k in (*UMUM, *SPEK[j]):
-			if k == "id":
-				continue
+			if k == "id" or k in EDIT:
+				continue  # EDIT: kept in the history, not on the row
 			f = {**GANTI_NAMA, **NAMA_JENIS.get(j, {})}.get(k, k)
 			assert meta.has_field(f), f"{dt} has no field {f} (wire key {k} of {j}): run migrate"
 		assert meta.has_field("spbe") and meta.has_field("seq"), dt

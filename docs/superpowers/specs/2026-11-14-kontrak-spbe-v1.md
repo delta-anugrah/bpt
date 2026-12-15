@@ -261,6 +261,9 @@ Pertamina needs it), `signature_ref`.
 | `created_by_name` | text 1..140 | O | who typed a `GATE` document |
 | `reason` | text 1..500 | O | why a `GATE` document was typed |
 | `cloud_checked` | bool | O | the gate asked the cloud for this number and got its answer |
+| `edited_by_name` | text 1..140 | O | who fixed an OPEN document at the gate (kept in its history, not on the row) |
+| `edit_reason` | text 10..500 | O | why it was fixed |
+| `edited_at` | timestamp | O | when; a history row is added when this is newer than the document's last gate history row, even if the item loses the `(updated_at, seq)` compare |
 
 `number` is compared normalised (trimmed, runs of whitespace as one space, upper case) with `type` to find two live documents with the same number; the newer one is marked as clashing, nothing is rejected or deleted.
 

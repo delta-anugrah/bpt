@@ -42,6 +42,7 @@ FITUR = {
 	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
 	"dokumen_spbe": "Dokumen SPA/LO: lihat",
 	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat dan batalkan",
+	"dokumen_spbe_edit": "Dokumen SPA/LO: ubah",
 	"pengguna_bengkel": "Kelola akun operator sendiri",
 	"pengguna_pertamina": "Kelola akun Pertamina",
 }
@@ -76,7 +77,7 @@ _MAKS = PERLU_MAX  # Max beside a BPT role
 _PERTAMINA = {
 	"login", "bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
 	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live",
-	"dokumen_spbe", "dokumen_spbe_ubah",
+	"dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit",
 }  # fmt: skip
 # an SPBE role: its Plant Floor and (Max) stations, plus the Stock sidebar and DOs that Paket Max's BACA grants an
 # SPBE-only Max user today (no BPT Live, Beranda, retests, reports or Alokasi: peran.md, SPBE roles), and
@@ -92,7 +93,7 @@ BAWAAN: dict[str, frozenset[str]] = {
 	# operator: its own site's screens; no SPK (no DocPerm), Alokasi read of its BPT's row only, no accounts screen
 	peran.OPERATOR: frozenset({"login"} | _PROSES | _MAKS),
 	# an SPBE's owner manages its SPBE's operators on the same screen (Abel 2026-12-07, `akun_pemilik`)
-	peran.PEMILIK_SPBE: frozenset(_SPBE | {"pengguna_bengkel", "dokumen_spbe_ubah"}),
+	peran.PEMILIK_SPBE: frozenset(_SPBE | {"pengguna_bengkel", "dokumen_spbe_ubah", "dokumen_spbe_edit"}),
 	peran.OPERATOR_SPBE: frozenset(_SPBE),
 }
 # Pertamina's three sign in where Pertamina's data lives: on the copy once it is installed. A cloud with a copy
@@ -110,7 +111,7 @@ GRUP = (
 	("Data BPT", ["retest", "stasiun", "stok", "kirim"]),
 	("Laporan", ["dasbor", "rekap", "status_stasiun", "unduh"]),
 	("Alokasi & SPK", ["alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah"]),
-	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "dokumen_spbe", "dokumen_spbe_ubah"]),
+	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
 	("Kelola akun", ["pengguna_bengkel", "pengguna_pertamina"]),
 )
 # On a cloud with a copy connected (`ada_salinan`) the copy owns Alokasi and SPK and pushes them every minute: a cloud
@@ -771,7 +772,7 @@ def simpan(aktif=None) -> dict:
 
 def _check() -> None:
 	"""Rolled back. The tables, `baris` (defaults, ignored junk), `boleh` (package, union, PC accounts)."""
-	assert len(FITUR) == 24, len(FITUR)
+	assert len(FITUR) == 25, len(FITUR)
 	assert not set(ATUR) & set(KUNCI), "ATUR and KUNCI must be disjoint"
 	assert set(BAWAAN) == set(ATUR), "BAWAAN holds exactly the ATUR roles"
 	for r, f in BAWAAN.items():

@@ -21,3 +21,4 @@ bpt.patches.do_pelanggan_beragam
 bpt.patches.functional_test
 bpt.patches.dokumen_bentrok_lama
 bpt.patches.akses_dokumen_spbe
+bpt.patches.akses_dokumen_spbe_edit

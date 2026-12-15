@@ -1,0 +1,80 @@
+{
+ "actions": [],
+ "autoname": "Prompt",
+ "creation": "2026-12-16 09:00:00.000000",
+ "description": "Riwayat ubah dokumen SPA/LO: siapa, kapan, kenapa, apa yang berubah. Tidak direplikasi. Baris hanya ditulis oleh sistem.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "dokumen",
+  "waktu",
+  "oleh",
+  "asal",
+  "alasan",
+  "perubahan"
+ ],
+ "fields": [
+  {
+   "fieldname": "dokumen",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Dokumen",
+   "options": "Dokumen SPBE",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "waktu",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Waktu",
+   "read_only": 1
+  },
+  {
+   "fieldname": "oleh",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Oleh",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "asal",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Asal",
+   "options": "\nCloud\nGate",
+   "read_only": 1
+  },
+  {
+   "fieldname": "alasan",
+   "fieldtype": "Small Text",
+   "label": "Alasan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "perubahan",
+   "fieldtype": "JSON",
+   "label": "Perubahan",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-16 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Riwayat Dokumen SPBE",
+ "naming_rule": "Set by user",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

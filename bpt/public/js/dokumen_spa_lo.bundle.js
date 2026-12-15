@@ -50,6 +50,7 @@ function panggil(method, args) {
 bpt.dokumen.pasang = function (page, wrapper) {
 	if (!document.getElementById("bpt-dokumen-css")) $(`<style id="bpt-dokumen-css">${CSS}</style>`).appendTo(document.head);
 	let bisaBuat = false; // the server's word (`bisa_ubah` in daftar: the switch on, not the read-only copy)
+	let bisaEdit = false; // `bisa_edit`: the edit switch on, not the read-only copy
 	const isi = $(`<div class="bpt-dokumen">
 		<div class="atas">
 			<label>SPBE<select class="form-control input-sm f-spbe"></select></label>
@@ -83,8 +84,10 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		error: () => tampil("Daftar SPBE belum bisa dimuat."),
 	});
 
-	// row actions: label, who sees it for a row, what it does. Task 2b adds Ubah and Riwayat here.
+	// row actions: label, who sees it for a row, what it does
 	const AKSI = [
+		{ nama: "Ubah", tampak: (b) => bisaEdit && b.status === "OPEN", jalan: (b) => ubah(b) },
+		{ nama: "Riwayat", tampak: () => true, jalan: (b) => riwayat(b) },
 		{
 			nama: "Batalkan",
 			tampak: (b) => bisaBuat && b.sumber === "Cloud" && b.status === "OPEN",
@@ -141,6 +144,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				a.textContent = "Lihat dokumen lain";
 				ket.appendChild(a);
 			}
+			if (b.diubah_di_gate) ket.appendChild(document.createTextNode("Diubah di gate. "));
 			const teks = b.alasan_batal || b.alasan;
 			if (teks) ket.appendChild(document.createTextNode(` ${teks}`));
 			sel(tr, ket.childNodes.length ? ket : "");
@@ -169,6 +173,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			(r) => {
 				if (nomor !== giliran) return;
 				tampil("");
+				bisaEdit = !!r.bisa_edit;
 				if (r.bisa_ubah !== bisaBuat) {
 					bisaBuat = r.bisa_ubah;
 					if (bisaBuat) page.set_primary_action("Buat", buat, "add");
@@ -199,6 +204,71 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				),
 		});
 		d.show();
+	}
+
+	// the same rule as the server's `alasan_jelas`: 10 characters once trimmed, not one character repeated
+	const alasanJelas = (x) => x.trim().length >= 10 && new Set(x.trim()).size > 1;
+
+	function ubah(b) {
+		const galatDlg = (d, m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat"></div>').text(m));
+		const d = new frappe.ui.Dialog({
+			title: frappe.utils.escape_html(`Ubah ${b.type} ${b.number}`),
+			fields: [
+				{ fieldname: "qty", fieldtype: "Float", label: `Jumlah (${lbl(b.uom)})`, default: b.qty },
+				{ fieldname: "valid_from", fieldtype: "Datetime", label: "Berlaku mulai", default: b.valid_from },
+				{ fieldname: "valid_to", fieldtype: "Datetime", label: "Berlaku sampai", default: b.valid_to },
+				{ fieldname: "alasan", fieldtype: "Small Text", label: "Alasan perubahan (minimal 10 karakter)", reqd: 1 },
+				{ fieldname: "galat", fieldtype: "HTML" },
+			],
+			primary_action_label: "Simpan perubahan",
+			primary_action: (v) => {
+				if (!alasanJelas(v.alasan || "")) return galatDlg(d, "Alasan harus minimal 10 karakter dan bukan satu huruf yang diulang.");
+				const args = { name: b.name, alasan: v.alasan };
+				if (Number(v.qty) !== Number(b.qty)) args.qty = v.qty;
+				if (v.valid_from !== b.valid_from) args.valid_from = v.valid_from;
+				if (v.valid_to !== b.valid_to) args.valid_to = v.valid_to;
+				return panggil("bpt.dokumen_spbe.ubah", args).then(
+					() => (d.hide(), muat(false)),
+					(m) => galatDlg(d, m)
+				);
+			},
+		});
+		d.show();
+	}
+
+	function riwayat(b) {
+		const d = new frappe.ui.Dialog({
+			title: frappe.utils.escape_html(`Riwayat ${b.type} ${b.number}`),
+			fields: [{ fieldname: "isi", fieldtype: "HTML" }],
+		});
+		const tempat = d.get_field("isi").$wrapper.empty();
+		const baris = (m) => $('<div class="kosong"></div>').text(m).appendTo(tempat);
+		d.show();
+		baris("Memuat…");
+		panggil("bpt.dokumen_spbe.riwayat", { name: b.name }).then(
+			(r) => {
+				tempat.empty();
+				if (!r.length) return baris("Belum pernah diubah.");
+				for (const x of r) {
+					const kotak = document.createElement("div");
+					kotak.style.cssText = "padding:8px 0;border-top:1px solid var(--border-color)";
+					const kepala = document.createElement("div");
+					kepala.textContent = `${waktu(x.waktu)} · ${x.oleh || "-"} · ${x.asal === "Gate" ? "di gate" : "di cloud"}`;
+					kepala.style.fontWeight = "500";
+					kotak.appendChild(kepala);
+					const alasan = document.createElement("div");
+					alasan.textContent = `Alasan: ${x.alasan || "-"}`;
+					kotak.appendChild(alasan);
+					for (const p of x.perubahan || []) {
+						const t = document.createElement("div");
+						t.textContent = `${p.field}: ${p.lama} → ${p.baru}`;
+						kotak.appendChild(t);
+					}
+					tempat[0].appendChild(kotak);
+				}
+			},
+			(m) => (tempat.empty(), baris(m))
+		);
 	}
 
 	function buat() {
