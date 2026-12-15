@@ -9,6 +9,10 @@ production installer (`deploy/pc-spbe/install.sh`, its T-51) builds the PC's Sit
 release to the cloud first, then agen-lokasi (`feat/identitas-spbe`) and spbe-gate (`feat/installer-produksi`). Then
 Abel tries the installer on a real PC SPBE (spbe-gate T-52).
 
+Done: v0.0.94 live on the cloud, agen-lokasi #16 and spbe-gate #27 merged; the installer activated VM PCs PL-00007
+and PL-00008 for UJT52 (2026-12-14). What remains is spbe-gate's: the real PC SPBE at the Thursday 2026-12-17 trial
+(its skill `setup-pc-spbe`).
+
 ## Asisten less strict: v0.0.93, Abel 2026-12-12
 
 Branch `fix/asisten-longgar`. The Asisten refused "Bisa ngomong bahasa Cirebon?" as chit-chat, then answered in
