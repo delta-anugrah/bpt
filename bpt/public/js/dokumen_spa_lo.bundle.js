@@ -36,7 +36,9 @@ const PRODUK = ["LPG_BULK", "LPG_3KG", "LPG_5_5KG", "LPG_12KG", "LPG_50KG"].map(
 function pesan(xhr) {
 	try {
 		const m = JSON.parse(xhr.responseJSON._server_messages);
-		return $("<div>").html(JSON.parse(m[0]).message).text();
+		// DOMParser's document is inert (no script, no image load), unlike jQuery's .html() on a detached div
+		const teks = new DOMParser().parseFromString(String(JSON.parse(m[0]).message), "text/html").body.textContent;
+		return teks.trim() || "Tidak bisa diproses. Coba lagi.";
 	} catch (e) {
 		return "Tidak bisa diproses. Coba lagi.";
 	}

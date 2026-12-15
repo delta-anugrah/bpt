@@ -513,10 +513,15 @@ def _check():
 			assert "tolak:pc:metode" not in alasan and "tolak:pc:peran" not in alasan, (
 				f"PC BPT on bpt.perangkat.lapor: {code} {alasan} {str(data)[:200]}"
 			)
-			code, data, alasan = panggil_pc("bpt", "bpt.spbe.kirim")
-			assert code == 403 and "tolak:pc:metode" in alasan, (
-				f"PC BPT on bpt.spbe.kirim: {code} {alasan} {str(data)[:200]}"
-			)
+			for metode in ("bpt.spbe.kirim", "bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen"):
+				code, data, alasan = panggil_pc("bpt", metode)
+				assert code == 403 and "tolak:pc:metode" in alasan, f"PC BPT on {metode}: {code} {alasan} {str(data)[:200]}"
+			# contract 4.8a: the two pull doors are Gate SPBE's own (in tunggal the door answers `spbe:mode`, past the gate)
+			for metode in ("bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen"):
+				code, data, alasan = panggil_pc("spbe", metode)
+				assert "tolak:pc:metode" not in alasan and "tolak:pc:peran" not in alasan and code in (403, 417), (
+					f"Gate SPBE on {metode}: {code} {alasan} {str(data)[:200]}"
+				)
 			# jalur retest C2, C3: the retest and photo doors are PC BPT's own (in tunggal the door answers
 			# `retest:mode`/`kamera:mode`, past the gate), never a Gate SPBE's
 			for metode in ("bpt.retest.kirim", "bpt.kamera.unggah"):

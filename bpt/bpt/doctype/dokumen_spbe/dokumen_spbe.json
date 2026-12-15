@@ -171,11 +171,10 @@
   },
   {
    "fieldname": "bentrok_dengan",
-   "fieldtype": "Link",
+   "fieldtype": "Data",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Bentrok dengan",
-   "options": "Dokumen SPBE",
    "read_only": 1
   },
   {
@@ -219,7 +218,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-16 09:00:00.000000",
+ "modified": "2026-12-16 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Dokumen SPBE",

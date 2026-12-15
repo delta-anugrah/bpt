@@ -10,11 +10,12 @@ refused, when it comes from a gate (`spbe.tandai_bentrok`, decision 6)."""
 
 import json
 import uuid
+from decimal import Decimal, InvalidOperation
 
 import frappe
 from frappe.utils import add_days, get_datetime, getdate, now_datetime
 
-from bpt import akses, peran, replikasi
+from bpt import akses, peran, replikasi, retest
 from bpt import spbe as spbe_mod
 
 DT = "Dokumen SPBE"
@@ -31,6 +32,7 @@ KOLOM = (
 TOLAK = "Tidak diizinkan."
 ALASAN_EDIT_MIN = 10  # the same rule runs on the gate (Task 8)
 RIWAYAT_MAKS = 100
+TAHUN = (2001, 2099)  # a validity date's years (`_waktu`)
 
 
 def _jaga_mode() -> None:
@@ -60,18 +62,48 @@ def _teks(nama: str, x, lo: int, hi: int) -> str:
 		frappe.throw(f"{nama} harus {lo}-{hi} karakter.")
 	if "<" in x or ">" in x:
 		frappe.throw(f"{nama} tidak boleh memuat tanda < atau >.")
-	return " ".join(x.split())
+	hasil = " ".join(x.split())  # line breaks and tabs become one space
+	# what is left (a NUL, another control character, a lone surrogate) the gate would refuse: never stored
+	if retest._KONTROL.search(hasil) or not retest._utf8(hasil):
+		frappe.throw(f"{nama} memuat karakter yang tidak diizinkan.")
+	return hasil
 
 
 def _waktu(x):
 	"""A sent date or datetime as a datetime; anything else (missing, malformed, not a string) is a plain refusal.
-	`get_datetime` answers "now" for an empty value, so empty is refused first."""
+	`get_datetime` answers "now" for an empty value, so empty is refused first. Years 2001..2099 only: the gate takes
+	2000..2200 in UTC, and 2000-01-01 at +07 would fall before it."""
 	if not isinstance(x, str) or not x.strip():
 		frappe.throw("Tanggal tidak valid.")
 	try:
-		return get_datetime(x)
+		t = get_datetime(x)
 	except Exception:
 		frappe.throw("Tanggal tidak valid.")
+	if not t or not TAHUN[0] <= t.year <= TAHUN[1]:
+		frappe.throw(f"Tanggal harus antara tahun {TAHUN[0]} dan {TAHUN[1]}.")
+	return t
+
+
+def _jumlah(x, type: str) -> float:
+	"""A sent quantity: more than 0, at most `spbe.QTY_MAKS` (the gate's numeric(14,3)), at most 3 decimals, whole for
+	an LO (cylinders). A refusal names the rule."""
+	if isinstance(x, bool) or not isinstance(x, (str, int, float)):
+		frappe.throw("Jumlah tidak valid.")
+	try:
+		d = Decimal(str(x).strip())
+	except InvalidOperation:
+		frappe.throw("Jumlah tidak valid.")
+	if not d.is_finite():
+		frappe.throw("Jumlah tidak valid.")
+	if d <= 0:
+		frappe.throw("Jumlah harus lebih dari 0.")
+	if d > spbe_mod.QTY_MAKS:
+		frappe.throw("Jumlah terlalu besar.")
+	if d != d.quantize(Decimal("0.001")):
+		frappe.throw("Jumlah paling banyak 3 angka di belakang koma.")
+	if type == "LO" and d != d.to_integral_value():
+		frappe.throw("Jumlah tabung harus bilangan bulat.")
+	return float(d)
 
 
 _label = spbe_mod.label
@@ -175,13 +207,8 @@ def buat(spbe, type, number, company_id, product, qty, valid_from, valid_to, veh
 	number = _teks("Nomor dokumen", number, 1, spbe_mod.NO_DOK[2])
 	if product not in PRODUK:
 		frappe.throw("Produk tidak dikenal.")
-	try:
-		qty = float(qty)
-	except (ValueError, TypeError):
-		frappe.throw("Jumlah tidak valid.")
+	qty = _jumlah(qty, type)
 	dari, sampai = _waktu(valid_from), _waktu(valid_to)
-	if not 0 < qty < 1e12:
-		frappe.throw("Jumlah harus lebih dari 0.")
 	if not sampai > dari:
 		frappe.throw("Berlaku sampai harus setelah berlaku mulai.")
 	if type == "SPA":
@@ -252,7 +279,11 @@ def batal(name, alasan) -> dict:
 	_jaga_mode()
 	if not isinstance(name, str) or not name:
 		frappe.throw(TOLAK, frappe.PermissionError)
-	ada = frappe.db.get_value(DT, name, ["name", "spbe", "sumber", "status", "type"], as_dict=True, for_update=True)
+	# a soft-deleted row (the gate removed it) is as missing as an unknown one
+	ada = frappe.db.get_value(
+		DT, {"name": name, "deleted_at": ("is", "not set")}, ["name", "spbe", "sumber", "status", "type"], as_dict=True,
+		for_update=True,
+	)
 	if not ada:
 		frappe.throw(TOLAK, frappe.PermissionError)
 	_wajib_spbe(ada.spbe)
@@ -286,22 +317,17 @@ def ubah(name, alasan, company_id=None, vehicle_id=None, qty=None, valid_from=No
 	alasan = _teks("Alasan", alasan, ALASAN_EDIT_MIN, 500)
 	try:
 		with spbe_mod.kunci_dokumen(awal.nomor_kunci or name):
-			ada = frappe.db.get_value(DT, name, ["name", "status", "type"], as_dict=True, for_update=True)
+			ada = frappe.db.get_value(
+				DT, {"name": name, "deleted_at": ("is", "not set")}, ["name", "status", "type"], as_dict=True,
+				for_update=True,
+			)
 			if not ada or ada.type not in JENIS:
 				frappe.throw(TOLAK, frappe.PermissionError)
 			_tolak_status(ada)
 			doc = frappe.get_doc(DT, name, for_update=True)
 			baru = {}
 			if qty is not None:
-				try:
-					qty = float(qty)
-				except (ValueError, TypeError):
-					frappe.throw("Jumlah tidak valid.")
-				if not 0 < qty < 1e12:
-					frappe.throw("Jumlah harus lebih dari 0.")
-				if doc.type == "LO" and qty != int(qty):
-					frappe.throw("Jumlah tabung harus bilangan bulat.")
-				baru["qty"] = qty
+				baru["qty"] = _jumlah(qty, doc.type)
 			if valid_from is not None or valid_to is not None:
 				# a stored row may lack a date (a gate-typed one): then both are required, never judged against "now"
 				dari = _waktu(valid_from) if valid_from is not None else (get_datetime(doc.valid_from) if doc.valid_from else None)
@@ -502,6 +528,7 @@ def _uji(tpm, setup):
 	ditolak(pert, buat, **isi(a, number="LO/CEK/3", vehicle_id=master[b][1]))
 	spa = sebagai(pert, buat, **isi(a, number="SPA/CEK/1", type="SPA", product="LPG_BULK", vehicle_id=master[a][1], qty=5000))
 	assert frappe.db.get_value(DT, spa["name"], ["uom", "plate"]) == ("KG", f"B 1 {a[-1]}"), "SPA is kg, with its plate"
+	_uji_aturan_gate(a, master, isi, sebagai, ditolak, pert)
 	# a gate-made row can't be cancelled; a cloud one can, once
 	g = frappe.get_doc(
 		{"doctype": DT, "name": str(uuid.uuid4()), "spbe": a, "type": "LO", "number": "LO/CEK/G", "status": "OPEN", "sumber": "Manual gate"}
@@ -545,6 +572,47 @@ def _uji(tpm, setup):
 		akses.lupa()
 	with contextlib.suppress(Exception):
 		frappe.clear_messages()
+
+
+def _uji_aturan_gate(a, master, isi, sebagai, ditolak, pert):
+	"""The gate skips an item outside its rules (qty numeric(14,3), dates 2000..2200, text without control
+	characters), so the cloud never stores one; a row the gate deleted is neither cancelled nor edited (review and
+	leak hunt 2026-12-16)."""
+	akses._tulis({**akses.baris(), peran.PERTAMINA: akses.baris()[peran.PERTAMINA] | {"dokumen_spbe_edit"}})
+	try:
+		_uji_aturan_gate_isi(a, master, isi, sebagai, ditolak, pert)
+	finally:
+		akses.lupa()
+
+
+def _uji_aturan_gate_isi(a, master, isi, sebagai, ditolak, pert):
+	spa = dict(type="SPA", product="LPG_BULK", vehicle_id=master[a][1])
+	maks = str(spbe_mod.QTY_MAKS)
+	assert "terlalu besar" in ditolak(pert, buat, **isi(a, number="SPA/QTY/1", **spa, qty="100000000000"))
+	assert "terlalu besar" in ditolak(pert, buat, **isi(a, number="SPA/QTY/1", **spa, qty=1e12))
+	assert "3 angka" in ditolak(pert, buat, **isi(a, number="SPA/QTY/1", **spa, qty="1.2345"))
+	for salah in (True, "abc", "nan", "inf", [], -1):
+		ditolak(pert, buat, **isi(a, number="SPA/QTY/1", **spa, qty=salah))
+	q = sebagai(pert, buat, **isi(a, number="SPA/QTY/1", **spa, qty=maks))["name"]
+	assert format(Decimal(str(frappe.db.get_value(DT, q, "qty"))), "f").startswith("99999999999.99"), "QTY_MAKS"
+	assert "terlalu besar" in ditolak(pert, ubah, q, "salah ketik jumlah", qty="100000000000")
+	assert "3 angka" in ditolak(pert, ubah, q, "salah ketik jumlah", qty="5.0001")
+	# years outside 2001..2099 (the gate's 2000..2200 in UTC, minus the +07 edge)
+	for dari_, sampai_ in (("2000-12-31 23:00:00", "2026-12-31 00:00:00"), ("2026-12-01 00:00:00", "2100-01-01 00:00:00")):
+		assert "Tanggal harus antara" in ditolak(pert, buat, **isi(a, number="LO/TGL/1", valid_from=dari_, valid_to=sampai_))
+	assert "Tanggal harus antara" in ditolak(pert, ubah, q, "perpanjang masa berlaku", valid_to="2100-01-01 00:00:00")
+	# a NUL (or another control character) never reaches a stored number, reason or cancel reason
+	for nomor in ("LO/NUL\x00/1", "LO/\x07/1"):
+		assert "tidak diizinkan" in ditolak(pert, buat, **isi(a, number=nomor)), repr(nomor)
+	assert "tidak diizinkan" in ditolak(pert, ubah, q, "salah ketik\x00 jumlah", qty=6000)
+	assert "tidak diizinkan" in ditolak(pert, batal, q, "salah ketik\x00 nomor")
+	# a row the gate deleted: as missing as an unknown one
+	hapus = sebagai(pert, buat, **isi(a, number="LO/HAPUS/1"))["name"]
+	d = frappe.get_doc(DT, hapus)
+	d.deleted_at = now_datetime()
+	d.save(ignore_permissions=True)
+	ditolak(pert, batal, hapus, "salah ketik nomor", jenis=frappe.PermissionError)
+	ditolak(pert, ubah, hapus, "salah ketik jumlah", qty=7, jenis=frappe.PermissionError)
 
 
 def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master, spbe_mod):

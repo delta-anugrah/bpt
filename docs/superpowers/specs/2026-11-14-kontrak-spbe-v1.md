@@ -257,7 +257,7 @@ Pertamina needs it), `signature_ref`.
 | `company_code` | code | R | display |
 | `company_name` | text 1..100 | R | display |
 | `plate` | text 1..20 | O | display: the document's vehicle |
-| `source` | enum | O | `CLOUD`, `GATE`: where the document came from (absent: unknown) |
+| `source` | enum | O | `CLOUD`, `GATE`: where the document came from (absent: unknown); set when the cloud first stores the row and never changed by a later item; a new id with `CLOUD` is refused `source-cloud` (a cloud document already exists in the cloud) |
 | `created_by_name` | text 1..140 | O | who typed a `GATE` document |
 | `reason` | text 1..500 | O | why a `GATE` document was typed |
 | `cloud_checked` | bool | O | the gate asked the cloud for this number and got its answer |
@@ -270,8 +270,9 @@ Pertamina needs it), `signature_ref`.
 ### 4.8a Pulling documents (cloud to PC, added 2026-12-16)
 
 SPA and LO are issued in the cloud (`bpt/dokumen_spbe.py`). Two more device doors on `perangkat.<domain>`, same
-transport, identity and order as `kirim` (layer 0, the token gate, then the caller's own Has Role rows exactly Gate
-SPBE, the door's call limit, mode sumber, `perangkat.jaga("SPBE")`). Both are POST with form or JSON fields; both write
+transport, identity and order as `kirim`: layer 0, the token gate, the role check (the caller's own Has Role rows
+exactly Gate SPBE), then the door's own call limit, before mode sumber and `perangkat.jaga("SPBE")` (the cheap Redis
+count first, as `kirim`). Both are POST with form or JSON fields; both write
 nothing. An agent that does not know them keeps working; an older cloud answers 403 or 404 (the agent backs off for an
 hour), 429 is the call limit (the agent backs off).
 
@@ -302,8 +303,9 @@ without it), `created_by_name`, `reason`, `cloud_checked` (bool), and two more:
 A `riwayat` row is `{id, at, by_name, origin, reason, changes}`: `id` a UUID (stable, the gate upserts by it), `at` a
 timestamp, `by_name` text up to 140, `origin` `CLOUD` or `GATE`, `reason` text up to 500, `changes` a list of
 `{field, lama, baru}` with screen labels as text. Call limit per account: 30 per 60 s (site config
-`bpt_spbe_batas_tarik`). Accepted gap: a cursor is a watermark on the cloud's `modified`, so a write that commits later
-with an earlier `modified` than a page already read is skipped until the agent restarts from an empty cursor.
+`bpt_spbe_batas_tarik`). Settle delay: a page holds only rows whose last change is more than 60 s old (`spbe.SETTLE`,
+longer than any write transaction on the cloud, lock waits included), so no write can still commit behind a cursor
+already sent. A change made in the cloud reaches the PC within about a minute plus the agent's pull interval.
 
 **`bpt.spbe.cek_dokumen(type, number)`**: `type` `SPA` or `LO`, `number` text 1..50 (the 2.x text rules), else 417.
 Looks the number up, normalised as above, among the live documents (not `CANCELLED`, not deleted) of **every** SPBE; the
@@ -410,7 +412,7 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
   surrogate); `created_at-rentang` also for a `visit`, `transaksi` or `override` whose `created_at` is more than 5
   minutes after its `updated_at` or older than 10 years (section 3 step 7); the 10-year bound applies to an update
   of an existing row too, so such a row can no longer be changed (accepted: pilot data is new)
-- apply: `id-spbe-lain`, `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
+- apply: `id-spbe-lain`, `source-cloud` (a new `dokumen` id claiming `CLOUD`), `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
   40; an update of an existing row is fine), `validasi`
 
 Since 2026-11-17 `induk-tidak-ada` and `langkah-penuh` are no longer answered (a `bongkar` or `qc` item is `sudah`). An

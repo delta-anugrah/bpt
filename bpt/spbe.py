@@ -46,6 +46,7 @@ BATAS_PINTU = {
 	"cek": ("bpt_spbe_batas_cek", 30),
 }
 TARIK_MAKS = 500  # documents per `tarik_dokumen` page
+SETTLE = 60  # seconds a row waits before `tarik_dokumen` sends it: longer than any write transaction, lock waits included
 RIWAYAT_MAKS = 20  # newest history rows per pulled document
 JENIS_TARIK = ("SPA", "LO")  # the documents the cloud issues (dokumen_spbe.JENIS); the gate keeps no other pulled type
 MENIT_MAJU = 5  # `updated_at` or `created_at` further ahead of the cloud's clock is `waktu-depan`
@@ -165,6 +166,9 @@ POLA_WAKTU = re.compile(
 )
 POLA_TANGGAL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
 POLA_DESIMAL = re.compile(r"-?[0-9]{1,11}(\.[0-9]{1,3})?", re.ASCII)
+# the gate's qty column is numeric(14,3) and it skips an item outside it, so the cloud never stores more (POLA_DESIMAL
+# caps a PC's value the same way)
+QTY_MAKS = Decimal("99999999999.999")
 POLA_KODE = re.compile(r"[A-Za-z0-9._-]{1,20}", re.ASCII)
 POLA_PENANDA = re.compile(r"[A-Z0-9_]{1,40}", re.ASCII)
 PENANDA_MAKS = 20
@@ -529,6 +533,10 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	nilai = {k: v for k, v in d["nilai"].items() if k not in EDIT}  # a gate's edit fields live in the history only
 	ada = frappe.db.get_value(dt, d["id"], ["spbe", "updated_at", "seq"], as_dict=True, for_update=True)
 	if not ada:
+		if dok and nilai.get("sumber") == "Cloud":
+			# a cloud-issued row the PC learned already exists here; a new one claiming that origin is a gate-typed
+			# number dressed up as cloud-checked
+			raise _Tolak("source-cloud")
 		doc = frappe.new_doc(dt)
 		doc.update(nilai)
 		doc.spbe, doc.seq = jaga.spbe, d["seq"]
@@ -549,6 +557,7 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	if dok:
 		# an older sender, or a status change without them, must not wipe what a cloud-made or gate-made row holds
 		nilai = {k: v for k, v in nilai.items() if v is not None or k not in NAMA_JENIS["dokumen"].values()}
+		nilai.pop("sumber", None)  # the origin is set at insert, never changed by a PC
 		if catat:
 			doc.diubah_di_gate = 1
 	doc.update(nilai)
@@ -814,9 +823,12 @@ def _tarik(jaga: frappe._dict, kursor, batas) -> dict:
 	batas, posisi = _batas_tarik(batas), _kursor(kursor)
 	if batas is None or posisi is None:
 		_tolak_parameter(jaga, "tarik")
-	syarat, nilai = "", [jaga.spbe, JENIS_TARIK]
+	# only rows older than SETTLE: a transaction still open (lock waits included) may commit a row with an earlier
+	# `modified` than one already sent, which a strict (modified, name) cursor would then skip for good
+	syarat = " and modified < %s"
+	nilai = [jaga.spbe, JENIS_TARIK, frappe.utils.now_datetime() - timedelta(seconds=SETTLE)]
 	if posisi:
-		syarat = " and (modified > %s or (modified = %s and name > %s))"
+		syarat += " and (modified > %s or (modified = %s and name > %s))"
 		nilai += [posisi[0], posisi[0], posisi[1]]
 	baris = frappe.db.sql(
 		f"select {', '.join(f'`{k}`' for k in KOLOM_TARIK)} from `tabDokumen SPBE` where spbe = %s and type in %s{syarat} "
@@ -1846,6 +1858,16 @@ def _uji_tarik(ja, jb, contoh):
 			if not h["ada_lagi"]:
 				return hasil, kursor
 
+	def tua(detik: int, nama=None):
+		"""Move the test SPBEs' rows (or `nama`) back in time, past the SETTLE window, order kept."""
+		syarat, nilai = ("name in %s", [tuple(nama)]) if nama else ("spbe in %s", [("CEK-A", "CEK-B")])
+		frappe.db.sql(
+			f"update `tabDokumen SPBE` set modified = modified - interval %s second where {syarat}", [detik, *nilai]
+		)  # inside _check_kirim's rollback; nothing to replicate
+
+	# fresh rows are held back: nothing of the check's own SPBEs is sent before SETTLE
+	assert semua(ja)[0] == [] and semua(jb)[0] == [], "a row younger than SETTLE was sent"
+	tua(7200)
 	_, awal_a = semua(ja)
 	# three rows at CEK-A (the last one soft-deleted), one DO (a type the cloud never issues), one row at CEK-B
 	tiga = [contoh("dokumen", number=f"TRK/{i}") for i in range(3)]
@@ -1855,6 +1877,8 @@ def _uji_tarik(ja, jb, contoh):
 	lain = contoh("dokumen", number="TRK/B")
 	assert kode(proses(jb, [lain])) == ["baru"]
 	id3 = [t["data"]["id"] for t in tiga]
+	assert _tarik(ja, awal_a, 2)["dokumen"] == [], "rows younger than SETTLE were sent"
+	tua(3600, [*id3, do["data"]["id"], lain["data"]["id"]])
 
 	# paging: 2, then the third, then nothing; the cursor of an empty page is the one sent
 	h1 = _tarik(ja, awal_a, 2)
@@ -2015,9 +2039,23 @@ def _uji_dokumen_bentrok(ja, jb, contoh):
 		"sumber": "Manual gate", "alasan": "Truk datang tanpa LO", "dibuat_oleh": "Budi",
 		"cek_cloud": "Belum dicek cloud", "nomor_kunci": "SPA:LO/9/2",
 	}, row
+	# a PC cannot make a new row look cloud-issued: CLOUD on insert is refused, nothing stored
 	c = contoh("dokumen", number="LO/9/3", source="CLOUD", cloud_checked=True)
+	assert kode(proses(ja, [c])) == ["source-cloud"]
+	assert not frappe.db.exists("Dokumen SPBE", c["data"]["id"])
+	# a cloud-issued row (as `dokumen_spbe.buat` stores it), then the gate's echo of it (IN_USE): applied, still Cloud
+	c["data"]["source"] = "GATE"
 	assert kode(proses(ja, [c])) == ["baru"]
-	assert frappe.db.get_value("Dokumen SPBE", c["data"]["id"], ["sumber", "cek_cloud"]) == ("Cloud", "Sudah dicek")
+	awan = frappe.get_doc("Dokumen SPBE", c["data"]["id"])
+	awan.sumber, awan.cek_cloud = "Cloud", "Sudah dicek"
+	awan.save(ignore_permissions=True)
+	c2 = copy.deepcopy(c)
+	c2["event_id"], c2["seq"] = str(uuid.uuid4()), c["seq"] + 100000
+	c2["data"].update(source="CLOUD", status="IN_USE")
+	assert kode(proses(ja, [c2])) == ["baru"]
+	assert frappe.db.get_value("Dokumen SPBE", c["data"]["id"], ["sumber", "cek_cloud", "status"]) == (
+		"Cloud", "Sudah dicek", "IN_USE",
+	)
 	# refused values
 	for ubah, harap in (
 		({"source": "X"}, "source-rentang"), ({"source": 1}, "source-tipe"), ({"reason": "<b>x</b>"}, "teks-tidak-aman"),
@@ -2046,6 +2084,12 @@ def _uji_dokumen_bentrok(ja, jb, contoh):
 	assert kode(proses(ja, [k2])) == ["baru"]
 	r = frappe.db.get_value("Dokumen SPBE", k["data"]["id"], ["status", "sumber", "alasan", "dibuat_oleh"], as_dict=True)
 	assert r == {"status": "IN_USE", "sumber": "Manual gate", "alasan": "Truk datang tanpa LO", "dibuat_oleh": "Budi"}, r
+	# a later item claiming CLOUD for that gate-typed row: applied, the origin stays the gate's
+	k3 = copy.deepcopy(k2)
+	k3["event_id"], k3["seq"] = str(uuid.uuid4()), k2["seq"] + 1
+	k3["data"]["source"] = "CLOUD"
+	assert kode(proses(ja, [k3])) == ["baru"]
+	assert frappe.db.get_value("Dokumen SPBE", k["data"]["id"], "sumber") == "Manual gate"
 	# an old sender without the four fields still gets `baru`, and the override's `reason` is still its own
 	assert kode(proses(ja, [contoh("dokumen", number="LO/9/5")])) == ["baru"]
 	o = contoh("override")
