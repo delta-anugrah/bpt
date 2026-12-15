@@ -1019,6 +1019,8 @@ function mount() {
 	const haloBtn = $("halo");
 	const akun = frappe.session?.user || "";
 	const HALO_MATI = `bpt_halo_mati:${akun}`, TAKE = 5;
+	// one way of saying it per take: 5 alike takes from one sitting missed the same voice the next day (Abel 2026-12-15)
+	const GAYA = ["dengan suara biasa", "agak pelan", "agak cepat", "agak keras", "agak jauh dari mikrofon"];
 	const halo = { suara: [], mati: false, dengar: null, rekam: null };
 	try {
 		localStorage.removeItem(`bpt_halo:${akun}`); // the browser-only voices of the first version
@@ -1334,7 +1336,7 @@ function mount() {
 			el("div", { className: "hm-tengah" }, r.mik, r.judul, r.umpan),
 			r.titik,
 			el("ul", { className: "hm-tips" },
-				el("li", { textContent: "Ucapkan “Halo Perta” dengan suara dan kecepatan biasa." }),
+				el("li", { textContent: "Ucapkan “Halo Perta” dengan gaya yang sedikit berbeda tiap kali, ikuti petunjuk di atas. Cukup sedikit beda, jangan berbisik atau berteriak." }),
 				el("li", { textContent: "Diam sebentar setelah tiap ucapan, sampai lingkaran berikutnya menyala." }),
 				el("li", { textContent: "Lebih baik di ruangan yang cukup tenang." })),
 			el("div", { className: "hm-tombol" }, tombol("Batal", () => haloBatal())));
@@ -1344,7 +1346,7 @@ function mount() {
 				t.className = i < k ? "ok" : i === k ? "kini" : "";
 				t.textContent = i < k ? "✓" : String(i + 1);
 			});
-			r.judul.textContent = "Ucapkan “Halo Perta”";
+			r.judul.textContent = `Ucapkan “Halo Perta” ${GAYA[Math.min(k, GAYA.length - 1)]}`;
 			r.umpan.textContent = umpan || `Rekaman ${k + 1} dari ${TAKE}`;
 			r.umpan.className = `umpan ${jenis}`;
 		};

@@ -84,7 +84,8 @@ see it (macOS keeps it).
 like `suara.sesi`, so Setelan Akses `suara` off hides it; the stored data is dropped unless it has this version's shape) opens the
 voices' modal over the panel (`#hm`, Abel 2026-12-10): with no voice an introduction and "Mulai rekam"; else the on/off switch, each
 voice (initial, name, Voice ID, Ganti nama, Hapus with an inline confirmation) and "Daftarkan suara baru" (off at 5). Recording shows
-5 steps, a ring that follows the microphone's level (filled while speech is heard) and what went wrong per take ("Belum terdengar
+5 steps, each asking for a slightly different way of saying it (`GAYA`: normal, softer, faster, louder, further from the mic;
+Abel 2026-12-15: five alike takes from one sitting scored 0.21-0.29 against the same voice another day, over the 0.25 cap), a ring that follows the microphone's level (filled while speech is heard) and what went wrong per take ("Belum terdengar
 suara", "Kurang jelas"); a backdrop click never drops it, Batal, the X, Esc, a hidden tab or a voice session does. Then an optional
 name (empty: the server's first free "Suara N", `halo._nama`). The same modal ends with a "Suara asisten" row (Abel 2026-12-10,
 shown once `bpt.suara.pilihan` has answered): a radio list of the seven voices Abel kept (`suara.PILIHAN`: Gemini's Charon, Puck, Kore, Aoede and
