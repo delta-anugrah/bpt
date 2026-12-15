@@ -468,6 +468,9 @@ def selisih(lama: dict, baru: dict) -> list[dict]:
 		if baru.get(f) is None:
 			continue
 		a, b = _tampil(f, lama.get(f)), _tampil(f, baru[f])
+		if f == "company_name" and baru.get("company_id") not in (None, lama.get("company_id")) and a == b:
+			# another company of the same name: shown with its code, so the entry says what changed
+			a, b = f"{a} ({lama.get('company_code') or '-'})", f"{b} ({baru.get('company_code') or '-'})"
 		if a != b:
 			hasil.append({"field": nama, "lama": a, "baru": b})
 	return hasil
@@ -488,8 +491,8 @@ def _riwayat_gate(d: dict, lama: dict | None) -> bool:
 	item loses the `(updated_at, seq)` race: a losing edit stays recorded). True when it added a row. The last row is
 	a locking read: a plain one sees this request's older snapshot."""
 	n = d["nilai"]
-	if not n.get("edited_at"):
-		return False
+	if not n.get("edited_at") or (lama and lama.get("status") != "OPEN"):
+		return False  # an edit of a row that is no longer OPEN (cancelled, consumed) is not a fix: nothing to record
 	ult = frappe.db.sql(
 		"select waktu from `tabRiwayat Dokumen SPBE` where dokumen = %s and asal = 'Gate' order by waktu desc limit 1 for update",
 		d["id"],
@@ -527,8 +530,9 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 		return "baru"
 	if ada.spbe != jaga.spbe:
 		raise _Tolak("id-spbe-lain")  # a PC never writes another site's row
-	doc = frappe.get_doc(dt, d["id"], for_update=True)
-	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in RIWAYAT_FIELD})  # before the race: a losing edit stays recorded
+	doc = frappe.get_doc(dt, d["id"], for_update=dok)
+	# before the race: a losing edit stays recorded
+	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in (*RIWAYAT_FIELD, "company_id", "company_code")})
 	if not _lebih_baru(d, ada):
 		return "sudah"
 	if dok:

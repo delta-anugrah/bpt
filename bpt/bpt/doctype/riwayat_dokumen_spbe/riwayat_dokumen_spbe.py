@@ -6,7 +6,8 @@ from frappe.model.document import Document
 # The edit history of a Dokumen SPBE (SPA/LO edited with a reason, Abel 2026-12-16). Only bpt.dokumen_spbe (a cloud
 # edit) and bpt.spbe._tulis (a gate's edit) write it, through `spbe.catat_riwayat`, which sets `flags.bpt_riwayat`.
 # A Desk save or delete (even as Administrator) would rewrite who changed what and why, so both are refused, in the
-# style of Arsip Replikasi. Not replicated.
+# style of Arsip Replikasi. Not replicated. The `dokumen` Link blocks a delete of its Dokumen SPBE: a hard delete
+# must remove the document's history first (rows deleted with `flags.bpt_riwayat` set); nothing deletes one today.
 
 
 class RiwayatDokumenSPBE(Document):

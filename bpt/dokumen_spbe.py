@@ -94,8 +94,10 @@ def _tolak_status(ada) -> None:
 			"and deleted_at is null order by gate_in_at desc limit 1 for update",
 			ada.name, as_dict=True,
 		)
-		plat = (k[0].plate if k else None) or "-"
-		jam = get_datetime(k[0].gate_in_at).strftime("%H:%M") if k and k[0].gate_in_at else "-"
+		if not k or not k[0].plate or not k[0].gate_in_at:
+			frappe.throw("Dokumen sedang dipakai truk lain dan tidak bisa diubah.")
+		plat = k[0].plate
+		jam = get_datetime(k[0].gate_in_at).strftime("%H:%M")
 		frappe.throw(f"Dokumen ini sedang dipakai truk {plat} di gate sejak {jam}. Tidak bisa dibatalkan atau diedit.")
 	if ada.status == "CONSUMED":
 		frappe.throw("Dokumen ini sudah selesai dipakai.")
@@ -299,23 +301,31 @@ def ubah(name, alasan, company_id=None, vehicle_id=None, qty=None, valid_from=No
 				if doc.type == "LO" and qty != int(qty):
 					frappe.throw("Jumlah tabung harus bilangan bulat.")
 				baru["qty"] = qty
-			dari = _waktu(valid_from) if valid_from is not None else get_datetime(doc.valid_from)
-			sampai = _waktu(valid_to) if valid_to is not None else get_datetime(doc.valid_to)
-			if (valid_from is not None or valid_to is not None) and not sampai > dari:
-				frappe.throw("Berlaku sampai harus setelah berlaku mulai.")
-			if valid_from is not None:
-				baru["valid_from"] = dari
-			if valid_to is not None:
-				baru["valid_to"] = sampai
+			if valid_from is not None or valid_to is not None:
+				# a stored row may lack a date (a gate-typed one): then both are required, never judged against "now"
+				dari = _waktu(valid_from) if valid_from is not None else (get_datetime(doc.valid_from) if doc.valid_from else None)
+				sampai = _waktu(valid_to) if valid_to is not None else (get_datetime(doc.valid_to) if doc.valid_to else None)
+				if dari is None or sampai is None:
+					frappe.throw("Berlaku mulai dan berlaku sampai harus diisi keduanya.")
+				if not sampai > dari:
+					frappe.throw("Berlaku sampai harus setelah berlaku mulai.")
+				if valid_from is not None:
+					baru["valid_from"] = dari
+				if valid_to is not None:
+					baru["valid_to"] = sampai
 			pt_id = company_id if company_id is not None else doc.company_id
-			kend_id = vehicle_id if vehicle_id is not None else doc.vehicle_id
+			# vehicle_id: None = unchanged, "" = cleared (an LO only: an SPA must name its vehicle)
+			kend_id = doc.vehicle_id if vehicle_id is None else (vehicle_id or None)
+			if vehicle_id is not None and not vehicle_id and doc.type == "SPA":
+				frappe.throw("SPA harus menyebut kendaraan.")
 			if company_id is not None:
 				pt = frappe.db.get_value(
-					"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "spbe": doc.spbe, **HIDUP}, "nama"
+					"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "spbe": doc.spbe, **HIDUP},
+					["nama", "code"], as_dict=True,
 				)
 				if not pt:
 					frappe.throw("Perusahaan tidak ada di SPBE ini.")
-				baru["company_name"] = pt
+				baru.update(company_name=pt.nama, company_id=company_id, company_code=pt.code)
 			if kend_id and (company_id is not None or vehicle_id is not None):
 				plat = frappe.db.get_value(
 					"Kendaraan SPBE",
@@ -325,17 +335,20 @@ def ubah(name, alasan, company_id=None, vehicle_id=None, qty=None, valid_from=No
 				if not plat:
 					frappe.throw("Kendaraan tidak ada di SPBE dan perusahaan ini.")
 				baru["plate"] = plat
-			lama = {f: doc.get(f) for f in spbe_mod.RIWAYAT_FIELD}
+			elif vehicle_id is not None and not kend_id:
+				baru["plate"] = ""  # cleared: `selisih` sees "" (not None) and records "Plat: X -> -"
+			lama = {f: doc.get(f) for f in (*spbe_mod.RIWAYAT_FIELD, "company_id", "company_code")}
 			perubahan = spbe_mod.selisih(lama, baru)
 			if not perubahan:
 				frappe.throw("Tidak ada yang berubah.")
-			for f, v in baru.items():
-				doc.set(f, v)
-			if company_id is not None:
-				doc.company_id = company_id
-				doc.company_code = frappe.db.get_value("Perusahaan SPBE", company_id, "code")
+			for f in ("qty", "valid_from", "valid_to", "company_name", "company_id", "company_code"):
+				if f in baru:
+					doc.set(f, baru[f])
 			if vehicle_id is not None:
-				doc.vehicle_id = vehicle_id
+				doc.vehicle_id = kend_id
+				doc.plate = baru.get("plate") or None
+			elif "plate" in baru:
+				doc.plate = baru["plate"]
 			kini = now_datetime()
 			doc.updated_at = kini
 			doc.save(ignore_permissions=True)
@@ -349,9 +362,9 @@ def ubah(name, alasan, company_id=None, vehicle_id=None, qty=None, valid_from=No
 	return {"name": name}
 
 
-@frappe.whitelist(methods=["POST"])
-def riwayat(name) -> list:
-	"""The edit history of one in-scope SPA/LO, newest first (cloud and gate edits)."""
+def _baris_sendiri(name):
+	"""The stored SPBE of one document, after the feature switch and the scope check; a missing and a foreign row alike
+	are "Tidak diizinkan."."""
 	akses.wajib("dokumen_spbe")
 	if not isinstance(name, str) or not name:
 		frappe.throw(TOLAK, frappe.PermissionError)
@@ -359,6 +372,24 @@ def riwayat(name) -> list:
 	if not spbe:
 		frappe.throw(TOLAK, frappe.PermissionError)
 	_wajib_spbe(spbe)
+	return spbe
+
+
+@frappe.whitelist(methods=["POST"])
+def detail(name) -> dict:
+	"""The ids the Ubah dialog preselects: the document's own SPBE, company and vehicle, nothing else (`daftar` sends
+	labels only). Same scope as `riwayat`."""
+	spbe = _baris_sendiri(name)
+	v = frappe.db.get_value(DT, name, ["company_id", "vehicle_id"], as_dict=True)
+	return {"spbe": spbe, "company_id": v.company_id, "vehicle_id": v.vehicle_id}
+
+
+@frappe.whitelist(methods=["POST"])
+def riwayat(name) -> list:
+	"""The edit history of one in-scope SPA/LO, newest first (cloud and gate edits). The history is not replicated."""
+	_baris_sendiri(name)
+	if replikasi.mode() not in ("tunggal", "sumber"):
+		frappe.throw("Riwayat hanya ada di server pusat.")
 	baris = frappe.get_all(
 		"Riwayat Dokumen SPBE", filters={"dokumen": name}, fields=["waktu", "oleh", "asal", "alasan", "perubahan"],
 		order_by="waktu desc, creation desc, name desc", limit_page_length=RIWAYAT_MAKS,
@@ -606,6 +637,45 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 			else:
 				raise AssertionError("a history row was changed from Desk")
 		assert not frappe.has_permission("Riwayat Dokumen SPBE", "read", user=pert)
+		# review fixes: vehicle and company edits, the SPA keeps its vehicle, stored dates, odd states, the copy
+		sp = sebagai(pert, buat, **isi(a, number="SPA/CEK/E9", type="SPA", product="LPG_BULK", vehicle_id=master[a][1], qty=5000))["name"]
+		assert sebagai(pert, detail, sp) == {"spbe": a, "company_id": master[a][0], "vehicle_id": master[a][1]}
+		ditolak(mor, detail, bb, jenis=frappe.PermissionError)
+		assert "SPA harus menyebut kendaraan." in ditolak(pert, ubah, sp, "kendaraan salah dihapus", vehicle_id="")
+		pt2 = frappe.get_doc(
+			{"doctype": "Perusahaan SPBE", "name": str(uuid.uuid4()), "spbe": a, "code": "P2-A", "nama": f"PT Uji {a}", "kind": "TRANSPORTER"}
+		).insert(ignore_permissions=True)
+		assert "Kendaraan tidak ada" in ditolak(pert, ubah, sp, "ganti perusahaan saja", company_id=pt2.name)  # its vehicle is the old PT's
+		lo = sebagai(pert, buat, **isi(a, number="LO/CEK/E7"))["name"]
+		sebagai(pert, ubah, lo, "tambah kendaraan lupa", vehicle_id=master[a][1])
+		assert frappe.db.get_value(DT, lo, "plate") == f"B 1 {a[-1]}"
+		assert sebagai(pert, riwayat, lo)[0]["perubahan"] == [{"field": "Plat", "lama": "-", "baru": f"B 1 {a[-1]}"}]
+		sebagai(pert, ubah, lo, "kendaraan salah dipilih", vehicle_id="")
+		row = frappe.db.get_value(DT, lo, ["vehicle_id", "plate"])
+		assert not row[0] and not row[1], row
+		assert sebagai(pert, riwayat, lo)[0]["perubahan"] == [{"field": "Plat", "lama": f"B 1 {a[-1]}", "baru": "-"}]
+		sebagai(pert, ubah, lo, "tambah kendaraan lagi", vehicle_id=master[a][1])
+		assert "Kendaraan tidak ada" in ditolak(pert, ubah, lo, "ganti perusahaan saja", company_id=pt2.name)
+		sebagai(pert, ubah, lo, "ganti perusahaan dan lepas", company_id=pt2.name, vehicle_id="")
+		assert sebagai(pert, riwayat, lo)[0]["perubahan"] == [
+			{"field": "Perusahaan", "lama": f"PT Uji {a} (P-{a})", "baru": f"PT Uji {a} (P2-A)"},
+			{"field": "Plat", "lama": f"B 1 {a[-1]}", "baru": "-"},
+		]
+		assert frappe.db.get_value(DT, lo, "company_id") == pt2.name
+		# a stored row with no validity dates: both dates or neither
+		assert "keduanya" in ditolak(pert, ubah, g.name, "tanggal diisi satu saja", valid_to=str(add_days(now_datetime(), 3)))
+		sebagai(pert, ubah, g.name, "tanggal diisi keduanya", valid_from=str(now_datetime()), valid_to=str(add_days(now_datetime(), 3)))
+		# in use with no open visit
+		iu = sebagai(pert, buat, **isi(a, number="LO/CEK/E8"))["name"]
+		c2 = frappe.get_doc(DT, iu)
+		c2.status = "IN_USE"
+		c2.save(ignore_permissions=True)
+		assert ditolak(pert, ubah, iu, "salah ketik lagi", qty=7) == "Dokumen sedang dipakai truk lain dan tidak bisa diubah."
+		# the history is a central thing: the copy answers a clear refusal
+		from bpt.replikasi import konfig_uji
+
+		with konfig_uji(bpt_mode="salinan"):
+			assert "hanya ada di server pusat" in ditolak(pert, riwayat, e)
 		# the gate's edit: `edited_*` on a dokumen item adds a Gate row (also when the item loses the race), once
 		jaga = frappe._dict(id="cek", user="cek", spbe=a, harian=10**6)
 		dasar = datetime.now(timezone.utc) - timedelta(minutes=5)
@@ -613,9 +683,9 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		gid = str(uuid.uuid4())
 		urut = iter(range(900000, 900100))
 
-		def item(upd, edit=None, qty="100", seq=None):
+		def item(upd, edit=None, qty="100", seq=None, id=None):
 			d = {
-				"id": gid, "created_at": z(0), "updated_at": z(upd), "deleted_at": None, "type": "LO", "number": "LO/CEK/G9",
+				"id": id or gid, "created_at": z(0), "updated_at": z(upd), "deleted_at": None, "type": "LO", "number": "LO/CEK/G9",
 				"company_id": str(uuid.uuid4()), "vehicle_id": None, "qty": qty, "uom": "CYL", "product": "LPG_3KG",
 				"valid_from": z(0), "valid_to": z(86400), "status": "OPEN", "erp_ref": None, "company_code": "TRP-9",
 				"company_name": "PT Gate Uji", "plate": None,
@@ -645,6 +715,9 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		h = hist()
 		assert len(h) == 2 and json.loads(h[1].perubahan) == [{"field": "Jumlah", "lama": "150", "baru": "175"}], h
 		assert frappe.db.get_value(DT, gid, "qty") == 150, "a losing edit changed the row"
+		# an edit on a row that is no longer OPEN is not recorded (a cancelled cloud row here)
+		assert spbe_mod._tulis(jaga, item(5, edit=40, qty="9", id=x)) == "sudah"
+		assert not frappe.db.exists("Riwayat Dokumen SPBE", {"dokumen": x, "asal": "Gate"}), "a gate edit on a cancelled row was recorded"
 		# the gate's fields are never stored on the document itself
 		assert not any(f.startswith("edit") for f in frappe.get_meta(DT).get_valid_columns())
 		# the cloud shows it, newest first

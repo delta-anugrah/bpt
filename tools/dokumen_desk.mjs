@@ -91,6 +91,22 @@ async function alur(user, siapa) {
   await page.screenshot({path: OUT + `dokumen_${siapa}_riwayat.jpg`, type: 'jpeg', quality: 85});
   await page.click('.modal.show .btn-modal-close');
   await page.waitForSelector('.modal.show', {state: 'detached', timeout: 5000}).catch(() => fails.push(`${siapa}: the Riwayat dialog did not close`));
+  // Ubah the vehicle (the dialog preselects the document's own company; its vehicles are the select's options): the plate and a history row follow
+  await page.click(`${baris} button:text-is("Ubah")`);
+  await page.waitForFunction(() => document.querySelectorAll('.modal.show select[data-fieldname=company_id] option').length > 0, null, {timeout: 10000});
+  const kend = await page.$$eval('.modal.show select[data-fieldname=vehicle_id] option', o => o.map(x => [x.value, x.textContent]).filter(x => x[0]));
+  check(kend.length > 0, `${siapa}: the Ubah dialog offers no vehicle for the PT`);
+  if (kend.length) {
+    await page.selectOption('.modal.show select[data-fieldname=vehicle_id]', kend[0][0]);
+    await page.fill('.modal.show textarea', 'Kendaraan belum diisi tadi');
+    await page.click('.modal.show .btn-primary');
+    await page.waitForFunction(([n, plat]) => [...document.querySelectorAll('.bpt-dokumen tr')].some(r => r.innerText.includes(n) && r.innerText.includes(plat)), [nomor, kend[0][1]], {timeout: 15000})
+      .catch(() => fails.push(`${siapa}: the plate ${kend[0][1]} is not listed after Ubah`));
+    await page.click(`${baris} button:text-is("Riwayat")`);
+    await page.waitForSelector(`.modal.show :text("Plat: - → ${kend[0][1]}")`, {timeout: 10000}).catch(() => fails.push(`${siapa}: the Riwayat lacks the plate change`));
+    await page.click('.modal.show .btn-modal-close');
+    await page.waitForSelector('.modal.show', {state: 'detached', timeout: 5000}).catch(() => {});
+  }
   await page.click(`${baris} button:text-is("Batalkan")`);
   await page.fill('.modal.show textarea', 'Uji Playwright, salah ketik');
   await page.click('.modal.show .btn-primary');

@@ -17,7 +17,7 @@ const CSS = `
 .bpt-dokumen td,.bpt-dokumen th{padding:8px 12px;border-top:1px solid var(--border-color);font-size:var(--text-sm)}
 .bpt-dokumen tr:first-child th{border-top:0}
 .bpt-dokumen .kosong{color:var(--text-muted);padding:24px;text-align:center}
-.bpt-dokumen .pil{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--bg-red);color:var(--red-600);margin-right:6px;white-space:nowrap}
+.bpt-dokumen .pil,.bpt-dok-riwayat .pil{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--bg-red);color:var(--red-600);margin-right:6px;white-space:nowrap}
 .bpt-dokumen td a{color:var(--primary);text-decoration:underline;text-underline-offset:2px}
 .bpt-dokumen .aksi button{margin-right:4px}`;
 const LABEL = {
@@ -144,7 +144,12 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				a.textContent = "Lihat dokumen lain";
 				ket.appendChild(a);
 			}
-			if (b.diubah_di_gate) ket.appendChild(document.createTextNode("Diubah di gate. "));
+			if (b.diubah_di_gate) {
+				const pil = document.createElement("span");
+				pil.className = "pil";
+				pil.textContent = "Diubah di gate";
+				ket.appendChild(pil);
+			}
 			const teks = b.alasan_batal || b.alasan;
 			if (teks) ket.appendChild(document.createTextNode(` ${teks}`));
 			sel(tr, ket.childNodes.length ? ket : "");
@@ -211,9 +216,16 @@ bpt.dokumen.pasang = function (page, wrapper) {
 
 	function ubah(b) {
 		const galatDlg = (d, m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat"></div>').text(m));
+		const spa = b.type === "SPA";
+		let master = { perusahaan: [], kendaraan: [] };
+		let awal = { company_id: "", vehicle_id: "" };
+		// two PTs may share a name: show the code beside it then
+		const labelPt = (p) => (master.perusahaan.filter((x) => x.nama === p.nama).length > 1 ? `${p.nama} (${p.code})` : p.nama);
 		const d = new frappe.ui.Dialog({
 			title: frappe.utils.escape_html(`Ubah ${b.type} ${b.number}`),
 			fields: [
+				{ fieldname: "company_id", fieldtype: "Select", label: "Perusahaan", onchange: () => isiKendaraan(false) },
+				{ fieldname: "vehicle_id", fieldtype: "Select", label: spa ? "Kendaraan" : "Kendaraan (boleh kosong)" },
 				{ fieldname: "qty", fieldtype: "Float", label: `Jumlah (${lbl(b.uom)})`, default: b.qty },
 				{ fieldname: "valid_from", fieldtype: "Datetime", label: "Berlaku mulai", default: b.valid_from },
 				{ fieldname: "valid_to", fieldtype: "Datetime", label: "Berlaku sampai", default: b.valid_to },
@@ -227,13 +239,32 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				if (Number(v.qty) !== Number(b.qty)) args.qty = v.qty;
 				if (v.valid_from !== b.valid_from) args.valid_from = v.valid_from;
 				if (v.valid_to !== b.valid_to) args.valid_to = v.valid_to;
+				if (v.company_id && v.company_id !== awal.company_id) args.company_id = v.company_id;
+				if ((v.vehicle_id || "") !== (awal.vehicle_id || "")) args.vehicle_id = v.vehicle_id || "";
 				return panggil("bpt.dokumen_spbe.ubah", args).then(
 					() => (d.hide(), muat(false)),
 					(m) => galatDlg(d, m)
 				);
 			},
 		});
+		// the vehicles of the picked company; the current one stays picked when it belongs to it
+		function isiKendaraan(awalan) {
+			const pt = d.get_value("company_id");
+			const kend = master.kendaraan.filter((k) => k.company_id === pt);
+			d.set_df_property("vehicle_id", "options", opsi([["", ""], ...kend.map((k) => [k.name, k.plate_display])]));
+			d.set_value("vehicle_id", kend.some((k) => k.name === awal.vehicle_id) ? awal.vehicle_id : "");
+		}
 		d.show();
+		Promise.all([panggil("bpt.dokumen_spbe.detail", { name: b.name }), panggil("bpt.dokumen_spbe.pilihan", { spbe: b.spbe })]).then(
+			([det, pil]) => {
+				master = pil;
+				awal = det;
+				d.set_df_property("company_id", "options", opsi(pil.perusahaan.map((p) => [p.name, labelPt(p)])));
+				d.set_value("company_id", det.company_id || "");
+				isiKendaraan(true);
+			},
+			(m) => galatDlg(d, m)
+		);
 	}
 
 	function riwayat(b) {
@@ -241,7 +272,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			title: frappe.utils.escape_html(`Riwayat ${b.type} ${b.number}`),
 			fields: [{ fieldname: "isi", fieldtype: "HTML" }],
 		});
-		const tempat = d.get_field("isi").$wrapper.empty();
+		const tempat = d.get_field("isi").$wrapper.empty().addClass("bpt-dok-riwayat");
 		const baris = (m) => $('<div class="kosong"></div>').text(m).appendTo(tempat);
 		d.show();
 		baris("Memuat…");
@@ -253,8 +284,14 @@ bpt.dokumen.pasang = function (page, wrapper) {
 					const kotak = document.createElement("div");
 					kotak.style.cssText = "padding:8px 0;border-top:1px solid var(--border-color)";
 					const kepala = document.createElement("div");
-					kepala.textContent = `${waktu(x.waktu)} · ${x.oleh || "-"} · ${x.asal === "Gate" ? "di gate" : "di cloud"}`;
+					kepala.textContent = `${waktu(x.waktu)} · ${x.oleh || "-"} · `;
 					kepala.style.fontWeight = "500";
+					if (x.asal === "Gate") {
+						const pil = document.createElement("span");
+						pil.className = "pil";
+						pil.textContent = "Diubah di gate";
+						kepala.appendChild(pil);
+					} else kepala.appendChild(document.createTextNode("di cloud"));
 					kotak.appendChild(kepala);
 					const alasan = document.createElement("div");
 					alasan.textContent = `Alasan: ${x.alasan || "-"}`;
