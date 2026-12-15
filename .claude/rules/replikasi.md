@@ -136,8 +136,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
 - **Device host layer 0** (`bpt/perangkat_gerbang.py`, integrasi-lokasi Phase 1 Task 1.2a): the twin of
   `sumber.saring_gerbang` for `perangkat.<domain>` (`mesin.<domain>` and `X-BPT-Gerbang-Mesin` until 2026-11-17), keyed on `X-BPT-Gerbang-Perangkat`; before_request right after it
   (restart `bench start` and clear-cache after pulling: `hooks.py` gained it). Tables: `METODE`
-  (`bpt.spbe.kirim`, `bpt.retest.kirim`, `bpt.kamera.unggah`, `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`,
-  `bpt.perangkat.aktivasi`; nginx's `location =`
+  (`bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `bpt.retest.kirim`, `bpt.kamera.unggah`,
+  `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi`; nginx's `location =`
   list must match, `render.py periksa`), `JALUR` (`/api/method/` + each), `TANPA_SERTIFIKAT` (`aktivasi` only: a PC not
   yet activated has no certificate), `MODE` (tunggal, sumber). It judges a request that carries `X-BPT-Gerbang-Perangkat`,
   uses a `JALUR` path, or resolves (`blokir.panggilan()`) to a `METODE` method by any spelling (`cmd` on any path, v2,
@@ -148,10 +148,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `panggilan` too, never a 500), and, except on `TANPA_SERTIFIKAT`, a PEM-shaped `X-BPT-Sertifikat` (`0m:sertifikat`).
   The certificate is only checked for shape here (`sumber.sidik` base64-decodes what sits between the PEM markers;
   nginx verifies the chain and the CRL); `sidik()` = `sumber.sidik(X-BPT-Sertifikat)`,
-  trustworthy only on a request layer 0 passed, is what `perangkat.jaga` compares with a device row. The six
-  methods (`bpt/perangkat.py` `aktivasi` (allow_guest), `lapor`, `perpanjang`; `bpt/spbe.py` `kirim`; `bpt/retest.py`
+  trustworthy only on a request layer 0 passed, is what `perangkat.jaga` compares with a device row. The eight
+  methods (`bpt/perangkat.py` `aktivasi` (allow_guest), `lapor`, `perpanjang`; `bpt/spbe.py` `kirim`, `tarik_dokumen`, `cek_dokumen`; `bpt/retest.py`
   `kirim`; `bpt/kamera.py` `unggah`; all POST, untyped parameters): the three of `perangkat` are real since Phase 2
-  (Site PCs, below), `spbe.kirim` since Phase 4 (SPBE data, below), `retest.kirim` and `kamera.unggah` since the
+  (Site PCs, below), `spbe.kirim` since Phase 4 (SPBE data, below), `spbe.tarik_dokumen` and `spbe.cek_dokumen` since 2026-12-16 (SPA/LO doors, below), `retest.kirim` and `kamera.unggah` since the
   jalur retest (PC accounts and the retest core, below; contract `2026-12-02-kontrak-retest-v1.md`). `_check` also
   refuses a JSON `cmd` on `retest.kirim` and a multipart `cmd` part on `kamera.unggah` (`0m:cmd`); as Administrator
   they answer `tolak:retest:bukan-pc` and `tolak:kamera:bukan-pc`. Check:
@@ -243,7 +243,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     shared with `_uji_massal`. `_check_aktivasi` also injects an unexpected error (`terbitkan` raising after the
     account step): 417 `TEKS_GAGAL`, account and row rolled back, no Error Log row, one audit line `galat`, the
     exception text nowhere in the log.
-  - **`jaga(jenis)`** (first in `lapor`, `perpanjang`, `spbe.kirim`, `retest.kirim` and `kamera.unggah`): the gate secret
+  - **`jaga(jenis)`** (first in `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `retest.kirim` and `kamera.unggah`): the gate secret
     again inside (`_gerbang`, so no method leans on the cached hook alone, leak-hunter L1); the row by the caller's own
     `user` (an Administrator token with a PC's certificate finds none, L2); status Aktif; the kind when given; the BPT
     not deactivated (only a row with a `plant_floor`: a SPBE PC has none); the certificate: `sidik`, or `sidik_lama` while `sidik_lama_sampai` is ahead (the 7-day overlap,
@@ -270,7 +270,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     PC list refresh from it (`bengkel.md`, Live refresh). Load: one event a minute per PC (600 PCs about 10 a second);
     the page refetches at most every 3 s. Check: `_check_umur` asserts lapor's event.
   - **`METODE_PERAN`** (`perangkat.py`): role to the methods its token may call (PC BPT: `retest.kirim`,
-    `kamera.unggah`, `lapor`, `perpanjang`; Gate SPBE: `spbe.kirim`, `lapor`, `perpanjang`). `auth._saring_pc` and `perangkat.pengguna_pc` read it; an account
+    `kamera.unggah`, `lapor`, `perpanjang`; Gate SPBE: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `lapor`, `perpanjang`). `auth._saring_pc` and `perangkat.pengguna_pc` read it; an account
     must hold exactly one of the two roles (both is `pc:peran`).
   - **Audit and logs.** Two files. `bpt.perangkat.log` (`perangkat.audit`): `tambah`, `ok`, `perpanjang`, `cabut`,
     `tolak:kode`, `tolak:nonaktif`, `tolak:csr`, `tolak:dini`, lapor's `tolak:parameter`, `galat`, `alarm:galat`. The gate,
@@ -347,7 +347,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   before each archive), so a visit moved to another SPBE or archived refetches its old SPBE's Data Kendaraan page too;
   `setelah_commit` calls `utils.publish_spbe` once per name. Checks `bpt.spbe._check_data`, `salinan._check_terapkan`
   (steps 1b and 1c: a visit moved to a second SPBE publishes both, its archive publishes the new one),
-  `tools/kendaraan_desk.mjs`. `data` leaves out rows with `deleted_at` (`HIDUP`). **SPA/LO issued in the cloud** (`bpt/dokumen_spbe.py`, 2026-12-15): `buat` inserts a Dokumen SPBE (`sumber` Cloud, `cek_cloud` Sudah dicek, `seq` 0, name `uuid7`) under `spbe.kunci_dokumen` held through the commit, after refusing a live row with the same `nomor_kunci` at any SPBE. The duplicate lookup in `buat` and the one in `spbe.tandai_bentrok` are LOCKING reads (`for update`, and `get_doc(for_update=True)` with `ignore_links` for the mark): at REPEATABLE READ a plain SELECT sees the request's snapshot, which predates a row another connection committed while this one waited for the number's lock, so two rows with one number could be stored (found 2026-12-15; `dokumen_spbe._check_paralel` replays it with a second connection); `batal` sets CANCELLED on an OPEN cloud row only. `ubah` (2026-12-16) edits an OPEN row of either origin under the same lock and writes a `Riwayat Dokumen SPBE` row (not replicated, `skema` knows nothing of it; its `dokumen` Link blocks a hard delete of the document, so delete the history first with `flags.bpt_riwayat`; `riwayat` answers "Riwayat hanya ada di server pusat." on the copy); a gate's dokumen item may carry `edited_by_name`, `edit_reason`, `edited_at` (contract 4.8, never stored on the row): `spbe._tulis` adds a Gate history row when `edited_at` is newer than the document's last Gate row (a locking read), before the `(updated_at, seq)` compare so a losing edit stays recorded, and sets `diubah_di_gate` (replicated) only when the item wins; an edit of a row that is no longer OPEN is not recorded. `ubah` may change company (compared by id, shown with its code when two PTs share a name), vehicle (cleared with "": an LO only, an SPA must keep one) and qty and validity; `detail(name)` gives the dialog the row's own company and vehicle ids. Both are document saves, so the change log follows and the copy replicates them; the PC receives them in a later task. Dev helpers (bench only):
+  `tools/kendaraan_desk.mjs`. `data` leaves out rows with `deleted_at` (`HIDUP`). **SPA/LO issued in the cloud** (`bpt/dokumen_spbe.py`, 2026-12-15): `buat` inserts a Dokumen SPBE (`sumber` Cloud, `cek_cloud` Sudah dicek, `seq` 0, name `uuid7`) under `spbe.kunci_dokumen` held through the commit, after refusing a live row with the same `nomor_kunci` at any SPBE. The duplicate lookup in `buat` and the one in `spbe.tandai_bentrok` are LOCKING reads (`for update`, and `get_doc(for_update=True)` with `ignore_links` for the mark): at REPEATABLE READ a plain SELECT sees the request's snapshot, which predates a row another connection committed while this one waited for the number's lock, so two rows with one number could be stored (found 2026-12-15; `dokumen_spbe._check_paralel` replays it with a second connection); `batal` sets CANCELLED on an OPEN cloud row only. `ubah` (2026-12-16) edits an OPEN row of either origin under the same lock and writes a `Riwayat Dokumen SPBE` row (not replicated, `skema` knows nothing of it; its `dokumen` Link blocks a hard delete of the document, so delete the history first with `flags.bpt_riwayat`; `riwayat` answers "Riwayat hanya ada di server pusat." on the copy); a gate's dokumen item may carry `edited_by_name`, `edit_reason`, `edited_at` (contract 4.8, never stored on the row): `spbe._tulis` adds a Gate history row when `edited_at` is newer than the document's last Gate row (a locking read), before the `(updated_at, seq)` compare so a losing edit stays recorded, and sets `diubah_di_gate` (replicated) only when the item wins; an edit of a row that is no longer OPEN is not recorded. `ubah` may change company (compared by id, shown with its code when two PTs share a name), vehicle (cleared with "": an LO only, an SPA must keep one) and qty and validity; `detail(name)` gives the dialog the row's own company and vehicle ids. Both are document saves, so the change log follows and the copy replicates them; the PC receives them through `tarik_dokumen`. **SPA/LO doors** (2026-12-16, contract 4.8a): `spbe.tarik_dokumen(kursor, batas)` and `spbe.cek_dokumen(type, number)`, POST, untyped, `perangkat._kosongkan_form` then `perangkat._tanpa_galat` like `kirim`; `spbe._jaga(pintu)`: role exactly Gate SPBE, then the door's own call limit (`BATAS_PINTU`: `bpt_spbe_batas_tarik`, `bpt_spbe_batas_cek`, default 30 per 60 s per account; malformed refuses, `spbe:batas-config`), then mode sumber, `perangkat.jaga("SPBE")`, the SPBE row and the daily cap's config (also gates these read doors). `tarik_dokumen`: the caller's own SPBE's `JENIS_TARIK` (SPA, LO) rows, deleted and cancelled included, by the strict cursor `(modified, name)`, at most `TARIK_MAKS` 500 a page with `ada_lagi`, only rows older than `SETTLE` 60 s (an open transaction may still commit an earlier `modified`), each with its newest `RIWAYAT_MAKS` 20 history rows (uuid ids) and `conflict` (a bool of `bentrok_dengan`); writes nothing. `cek_dokumen`: is a number live (not CANCELLED, not deleted, by `nomor_kunci`) at any SPBE; answers only `ada`, `di_spbe_ini`, `status`, `spbe_nama` from the oldest live row, the audit line without the number. `kirim`'s dokumen items take the optional `source`, `created_by_name`, `reason`, `cloud_checked` and the edit fields; a new id with source CLOUD is `source-cloud` (only the cloud issues those), a stored row's `sumber` is never changed by a PC (`source-rentang`/`source-tipe` for a bad value). `dokumen_spbe.buat`/`ubah` keep a quantity at most `spbe.QTY_MAKS` 99999999999.999 with 3 decimals (the gate's numeric(14,3)), so every row the PC pulls fits it. Checks: `_check_kirim`'s `_uji_tarik` and `_uji_cek`. Dev helpers (bench only):
   `spbe.siapkan_uji` (cloud) and `spbe.isi_uji` (tunggal, a `*.localhost` site or `bpt_cek_gerbang` 1 only: the demo
   droplet is tunggal too; guards shared as `_jaga_uji`), `spbe.isi_demo(kode, mor, aksi)` (same guards, Abel 2026-11-16:
   the five kept jenis with invented companies, plates and a driver's name per visit (`DEMO_KENDARAAN`), no crews,
@@ -359,7 +359,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
 - **SPBE DocTypes** (Phase 4, all replicated, read by System Manager, Pertamina and Pertamina MOR, its MOR's:
   `peran.kondisi_spbe`/`kondisi_data_spbe`/`boleh_spbe`, `peran.md`): **SPBE** (named by `kode`, with `mor`; `kode`,
   `nama_spbe` and `kota` refuse HTML characters, `utils.NAMA_FIELD`/`TEKS_FIELD`; our team creates the rows in Desk or with Daftar SPBE on the Bengkel page, or SPBE Demo's Lokasi SPBE (`spbe_demo._gerbang`, tunggal only: the linked row, else one named by the site's `bpt_kode`)), and per
-  SPBE, named by the PC's `data.id`: **Perusahaan SPBE**, **Kendaraan SPBE**, **Awak SPBE** (no longer filled), **Dokumen SPBE** (origin and clash fields `sumber` Cloud / Manual gate, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal`; hidden indexed `nomor_kunci`; patch `dokumen_bentrok_lama` fills the key and marks old clashes, not on a copy),
+  SPBE, named by the PC's `data.id`: **Perusahaan SPBE**, **Kendaraan SPBE**, **Awak SPBE** (no longer filled), **Dokumen SPBE** (origin and clash fields `sumber` Cloud / Manual gate, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal`, `diubah_di_gate` (replicated; set only when a gate edit wins); `bentrok_dengan` is Data, not a Link (leak hunt 2026-12-16: a Link let `get_list` join the other SPBE's row through `bentrok_dengan.*`); hidden indexed `nomor_kunci`; patch `dokumen_bentrok_lama` fills the key and marks old clashes, not on a copy),
   **Kunjungan SPBE** (`driver_name`, label Pengemudi; child **Langkah Kunjungan**, bongkar and qc rows, no longer filled),
   **Transaksi SPBE** (no longer filled), **Override SPBE**; since 2026-11-17 old rows of the three stay and replicate. Each data row keeps `seq`
   (Long Int, the PC's sync order, never replicated) and `deleted_at` (such a row is left off Data Kendaraan); `spbe` is
@@ -932,15 +932,15 @@ variables are global). The gate also 404s a `cmd` or `sid` query field (any case
 fixes `X-Frappe-Site-Name`, turns `ssl_session_cache` off, and answers unknown paths by `try_files` (after the access
 phase), so an address off the allowlist gets 403 everywhere. A body is beyond nginx: layer 0 (Endpoint guard, above)
 refuses a body `cmd` or `sid`. The main vhost 404s a `cmd` query naming `bpt.replikasi` (not Desk's own `replikasi.akun`/`akun_pemilik`, 2026-12-02; a percent-encoded letter of `sumber` is still caught), `bpt.spbe`, `bpt.perangkat`,
-`bpt.retest.kirim`, `bpt.kamera.unggah` or the retired `bpt.mesin` (the name or the dot percent-encoded; the two new
-doors by path too) and sends `X-Frappe-Site-Name $host`. By path it 404s only the PC's three `perangkat` doors
+`bpt.retest.kirim`, `bpt.kamera.unggah` or the retired `bpt.mesin` (the name or the dot percent-encoded; `spbe.kirim`,
+`spbe.tarik_dokumen`, `spbe.cek_dokumen`, `retest.kirim` and `kamera.unggah` by path too, with the v2 regex) and sends `X-Frappe-Site-Name $host`. By path it 404s only the PC's three `perangkat` doors
 (`aktivasi`, `lapor`, `perpanjang`, prefix locations plus the v2 regex): Desk's own `perangkat.tambah` and `cabut` (the
 Bengkel page's Tambah PC and Cabut) must reach the app. A blanket `bpt.perangkat.` block made Tambah PC answer
 "Tidak ditemukan" on the bptauto cloud (2026-12-07; e2e check 10 calls the bench directly, past nginx);
 `deploy/ansible/uji/periksa-app.sh` now asserts `tambah` reaches the app (403 for Guest). It also answers 502/503/504 with `deploy/nginx/pemeliharaan.html`
 (internal location `/__bpt_pemeliharaan.html`, status kept, 4xx never intercepted, Abel 2026-12-02); the replication
 and device blocks carry no `error_page` (a PC reads 503 `sibuk` as JSON; `render.py periksa` asserts both, and the
-main vhost's twelve locations). Its regex misses a
+main vhost's fourteen locations). Its regex misses a
 percent-encoded value (`cmd=%62pt...`) and every body `cmd`: for `bpt.replikasi.sumber.*` and the device methods layer 0
 refuses those (it needs the gate secret, which that vhost empties); a PC token also needs `auth._saring_pc` (and
 `bpt_perangkat_gerbang`). Still open: the rest of the droplet rollout (plan Task 7; the gate itself is installed since
@@ -949,9 +949,9 @@ refuses those (it needs the gate secret, which that vhost empties); a PC token a
 (`mesin.<domain>` until 2026-11-17). Built since integrasi-lokasi Phase 1: its app layer 0, keyed on
 `X-BPT-Gerbang-Perangkat` (`perangkat_gerbang.py`, Device host layer 0 above), its nginx config source and local harness
 (`deploy/nginx/bpt-perangkat.conf.in`, `render.py perangkat`, `nginx_lokal.sh --perangkat`, `uji_gerbang_perangkat.sh`;
-the six `perangkat_gerbang.METODE` locations each carry their own `client_max_body_size`, `kamera.unggah` 12m and the
-others 1m, `render.py` `UKURAN_BADAN_PERANGKAT`; `uji_gerbang_perangkat.sh` does not test `retest.kirim` and
-`kamera.unggah` yet) and the
+the eight `perangkat_gerbang.METODE` locations each carry their own `client_max_body_size`, `kamera.unggah` 12m and the
+others 1m, `render.py` `UKURAN_BADAN_PERANGKAT`; `uji_gerbang_perangkat.sh`'s certificate list `BERSERTIFIKAT` covers `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`,
+`lapor` and `perpanjang`; it does not test `retest.kirim` and `kamera.unggah` yet) and the
 device CA split, offline root + `pathlen:0` intermediate (`tools/ca_perangkat.sh`; the replication CA stays a single
 CA). What is left: the device host's install on the demo droplet (`nginx-bpt.sh` does not render it yet; `deploy/droplet/README.md`,
 CA perangkat; on a bptauto server the Ansible role `app` installs it, `deploy/ansible/`), CRL automation for both CAs, and the load test at 600 BPTs.

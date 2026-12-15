@@ -98,7 +98,7 @@ log, throttled like `replikasi.tolak_terbatas`:
    `tolak:perangkat:<x>`: `perangkat:mode`, `gerbang-config`, `gerbang`, `tidak-ada`, `status`, `jenis`, `nonaktif`,
    `sidik`.
 
-Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang` and `spbe.kirim` are refused
+Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen` and `spbe.cek_dokumen` are refused
 `perangkat:mode` and `aktivasi` answers 503 (until 2026-11-17 only `mesin.kirim` worked there). Mode `salinan` refuses everything (as today).
 
 ### 1.5 Frappe envelope

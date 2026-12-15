@@ -392,7 +392,7 @@ Not sent in v1: `attempts`, `gate_events`, `checklists`, `rfid_tags`, `crew_vehi
 `unloading_params`, `qc_samplings`, `crews`.
 
 **Replication to the on-prem copy** (`replikasi/skema.py` `REPLIKA`): all nine DocTypes and SPBE replicate; in each,
-every field is `ya` except `seq` and `nomor_kunci` (`tidak`: sync bookkeeping and the clash key); the Dokumen SPBE fields `sumber`, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal` replicate (`ya`). Langkah Kunjungan goes with its parent. No stored `<` or
+every field is `ya` except `seq` and `nomor_kunci` (`tidak`: sync bookkeeping and the clash key); the Dokumen SPBE fields `sumber`, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal`, `diubah_di_gate` replicate (`ya`). Langkah Kunjungan goes with its parent. No stored `<` or
 `>` (refused at the door, section 2), so `skema.sudut_tersimpan` holds. Read scope (Task 4.2): Pertamina every row,
 Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 

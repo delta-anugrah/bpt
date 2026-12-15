@@ -122,7 +122,7 @@ Check every change against the bypass classes found so far:
     so a Guest `cmd` or a Desk `sid` skips 4b and `_jaga`; layer 0 (`sumber.saring_gerbang`, before_request) must
     stay right after `tembolok.pasang` and judge every request with `X-BPT-Gerbang`, a gate path or a `METODE` call.
     The device host has the same layer 0: `perangkat_gerbang.saring` (third in before_request, keyed on
-    `X-BPT-Gerbang-Perangkat`, `METODE` = `spbe.kirim`, `retest.kirim`, `kamera.unggah`,
+    `X-BPT-Gerbang-Perangkat`, `METODE` = `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `retest.kirim`, `kamera.unggah`,
     `perangkat.lapor/perpanjang/aktivasi`). Check that it
     judges a `METODE` call by any spelling (`cmd`, v2, trailing slash), refuses `cmd`, `sid` and a session, and that
     `perangkat_gerbang.sidik()` (of `X-BPT-Sertifikat`) is trusted only on a request layer 0 passed.
@@ -147,7 +147,7 @@ Check every change against the bypass classes found so far:
     (`plant_floor`/`bpt` in the payload ignored), finding a retest by anything but its own `<user>:<id_mesin>` at the
     PC's BPT, updating a stored retest (insert-only: `sudah`), re-encoding a photo, losing the 1 MB/12 MB bounds, the
     per-account limits, the daily retest cap or the daily photo budget, or a non-PC account passing (`retest:bukan-pc`,
-    `kamera:bukan-pc`), and a Gate SPBE token beyond `bpt.spbe.kirim`, `lapor` and `perpanjang`
+    `kamera:bukan-pc`), and a Gate SPBE token beyond `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `lapor` and `perpanjang`
     (`perangkat.METODE_PERAN`); a cookie session, Basic, another user's key or a `Frappe-Authorization-Source` other
     than User (`blokir.tolak` refuses that header for everyone); an account holding any role besides its one PC role
     (both PC roles together is `pc:peran`); a PC token on the cloud without the `X-BPT-Gerbang-Perangkat` secret

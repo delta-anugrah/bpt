@@ -64,7 +64,7 @@ also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor 
   answers as production will, no "data contoh" label spoken). `buka_halaman` jenis `halaman` opens a page of the asker's topics
   (`HALAMAN_TOPIK`: `dasbor-proses`; `data-kendaraan`, `laporan-spbe`), each behind its `akses.HALAMAN_FITUR` switch and
   `Page.is_permitted`. People are never read (`TANPA_FIELD`: Kunjungan's `driver_name`, `crew_id`, `crew_code`, `langkah`
-  (the gate keeper's steps); Override's `user_id`, `user_code`, `reason`): `_pribadi` refuses them in fields, filters,
+  (the gate keeper's steps); Override's `user_id`, `user_code`, `reason`; Dokumen SPBE's `dibuat_oleh`, `alasan`, `alasan_batal`, leak hunt 2026-12-16): `_pribadi` refuses them in fields, filters,
   group/order, Link hops and reports, `struktur_data` and `buka_dokumen` leave them out. A row the PC deleted (`HIDUP_DT`) is
   no data: `build_query` adds `deleted_at` is not set.
 - **Checks.** `asisten._check_topik` (part of `_check`, no API call) replays the above per demo user, `layar` too (the asker's own BPT named in the context, another's dropped, bad types ignored); `asisten._uji_jailbreak`
