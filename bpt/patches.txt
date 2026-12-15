@@ -19,3 +19,4 @@ bpt.patches.akses_asisten_spbe
 bpt.patches.spbe_chunur
 bpt.patches.do_pelanggan_beragam
 bpt.patches.functional_test
+bpt.patches.dokumen_bentrok_lama

@@ -257,6 +257,12 @@ Pertamina needs it), `signature_ref`.
 | `company_code` | code | R | display |
 | `company_name` | text 1..100 | R | display |
 | `plate` | text 1..20 | O | display: the document's vehicle |
+| `source` | enum | O | `CLOUD`, `GATE`: where the document came from (absent: unknown) |
+| `created_by_name` | text 1..140 | O | who typed a `GATE` document |
+| `reason` | text 1..500 | O | why a `GATE` document was typed |
+| `cloud_checked` | bool | O | the gate asked the cloud for this number and got its answer |
+
+`number` is compared normalised (trimmed, runs of whitespace as one space, upper case) with `type` to find two live documents with the same number; the newer one is marked as clashing, nothing is rejected or deleted.
 
 ### 4.9 `awak` (`crews`), retired 2026-11-17: `sudah`, not stored (the driver's name rides on the visit, 4.1)
 

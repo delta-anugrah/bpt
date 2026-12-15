@@ -26,6 +26,7 @@ import math
 import re
 import secrets
 import time
+from contextlib import ExitStack, contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -130,9 +131,18 @@ SPEK = {
 		"company_code": (("kode",), True),
 		"company_name": (NAMA_PT, True),
 		"plate": (PLAT, False),
+		# where the document came from and why a gate keeper typed it (contract 4.8)
+		"source": (("peta", {"CLOUD": "Cloud", "GATE": "Manual gate"}), False),
+		"created_by_name": (("teks", 1, 140), False),
+		"reason": (("teks", 1, 500), False),
+		"cloud_checked": (("bool", ("Belum dicek cloud", "Sudah dicek")), False),
 	},
 }
 GANTI_NAMA = {"flags": "penanda", "name": "nama"}  # wire key -> field (Document.flags, Frappe's name)
+# per jenis, on top of GANTI_NAMA: `reason` is an override's own field, a document's is `alasan`
+NAMA_JENIS = {
+	"dokumen": {"source": "sumber", "created_by_name": "dibuat_oleh", "reason": "alasan", "cloud_checked": "cek_cloud"},
+}
 
 POLA_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.ASCII)
 POLA_WAKTU = re.compile(
@@ -224,6 +234,16 @@ def _nilai(nama: str, x, spek: tuple):
 		return x
 	if jenis == "teks":
 		return _teks(nama, x, spek[1], spek[2])
+	if jenis == "peta":  # a wire code stored as its screen label
+		if type(x) is not str:
+			raise _Tolak(f"{nama}-tipe")
+		if x not in spek[1]:
+			raise _Tolak(f"{nama}-rentang")
+		return spek[1][x]
+	if jenis == "bool":  # (label for false, label for true)
+		if type(x) is not bool:
+			raise _Tolak(f"{nama}-tipe")
+		return spek[1][x]
 	if jenis == "penanda":
 		if type(x) is not list or any(type(p) is not str for p in x):
 			raise _Tolak(f"{nama}-tipe")
@@ -277,14 +297,15 @@ def _periksa(k) -> dict:
 	if any(kunci not in spek and kunci not in DIABAIKAN for kunci in data):
 		raise _Tolak("field-asing")
 	nilai = {}
+	nama = {**GANTI_NAMA, **NAMA_JENIS.get(jenis, {})}
 	for kunci, (s, wajib) in spek.items():
 		x = data.get(kunci)
 		if x is None:
 			if wajib:
 				raise _Tolak(f"{kunci}-wajib")
-			nilai[GANTI_NAMA.get(kunci, kunci)] = None
+			nilai[nama.get(kunci, kunci)] = None
 		else:
-			nilai[GANTI_NAMA.get(kunci, kunci)] = _nilai(kunci, x, s)
+			nilai[nama.get(kunci, kunci)] = _nilai(kunci, x, s)
 	if jenis == "dokumen" and nilai["valid_to"] <= nilai["valid_from"]:
 		raise _Tolak("valid_to-rentang")
 	from bpt.replikasi import cocok
@@ -359,6 +380,55 @@ def _jaga() -> frappe._dict:
 	return frappe._dict(user=user, spbe=row.spbe, perangkat=row.nama, id=secrets.token_hex(8), harian=harian)
 
 
+def normalise_number(x: str) -> str:
+	"""A document number as compared for clashes: trimmed, runs of whitespace as one space, upper case. The same rule
+	is mirrored by the gate (the cloud-issued numbers) and by the cloud's own issuing."""
+	return re.sub(r"\s+", " ", x.strip()).upper()
+
+
+def nomor_kunci(type: str, number: str) -> str:
+	return f"{type}:{normalise_number(number)}"
+
+
+@contextmanager
+def kunci_dokumen(kunci: str):
+	"""One named lock per document number (create, kirim and clash marking serialise on it). Held until the caller
+	has committed, else another connection would not see the row it must clash with. Not taken: the retryable error
+	`_terapkan` already retries (`retest.TRIES`, then `bentrok`)."""
+	nama = retest.nama_kunci(f"{frappe.local.site}:dok:{kunci}")
+	if not retest._ambil_kunci(nama):
+		raise frappe.QueryDeadlockError
+	try:
+		yield
+	finally:
+		retest._lepas_kunci(nama)
+
+
+def tandai_bentrok(doc_name: str) -> str | None:
+	"""Another live Dokumen SPBE (not deleted, not CANCELLED) with the same `nomor_kunci`: the newer of the two gets
+	`bentrok_dengan` = the older, and the other row's name is answered; None when there is none. Never deletes."""
+	nk = frappe.db.get_value("Dokumen SPBE", doc_name, "nomor_kunci")
+	if not nk:
+		return None
+	lain = frappe.get_all(
+		"Dokumen SPBE",
+		filters={"nomor_kunci": nk, "name": ("!=", doc_name), "deleted_at": ("is", "not set"), "status": ("!=", "CANCELLED")},
+		fields=["name", "creation"],
+		order_by="creation asc, name asc",
+		limit_page_length=1,
+	)
+	if not lain:
+		return None
+	diri = frappe.db.get_value("Dokumen SPBE", doc_name, "creation")
+	baru = doc_name if (diri, doc_name) > (lain[0].creation, lain[0].name) else lain[0].name
+	tua = lain[0].name if baru == doc_name else doc_name
+	doc = frappe.get_doc("Dokumen SPBE", baru)
+	if doc.bentrok_dengan != tua:
+		doc.bentrok_dengan = tua
+		doc.save(ignore_permissions=True)  # a document save, so the change log and `modified` follow
+	return lain[0].name
+
+
 def _lebih_baru(d: dict, ada) -> bool:
 	"""The contract's compare: the item's `(updated_at, seq)` above the stored pair."""
 	return (d["updated_at"], d["seq"]) > (frappe.utils.get_datetime(ada.updated_at), ada.seq or 0)
@@ -373,6 +443,8 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 		doc.update(d["nilai"])
 		doc.spbe, doc.seq = jaga.spbe, d["seq"]
 		doc.insert(ignore_permissions=True, set_name=d["id"])
+		if dt == "Dokumen SPBE":
+			tandai_bentrok(d["id"])
 		return "baru"
 	if ada.spbe != jaga.spbe:
 		raise _Tolak("id-spbe-lain")  # a PC never writes another site's row
@@ -382,6 +454,8 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	doc.update(d["nilai"])
 	doc.seq = d["seq"]
 	doc.save(ignore_permissions=True)
+	if dt == "Dokumen SPBE":
+		tandai_bentrok(d["id"])
 	return "baru"
 
 
@@ -393,7 +467,14 @@ def _terapkan(jaga: frappe._dict, d: dict) -> tuple[str, str | None]:
 		sp = f"bpt_spbe_{secrets.token_hex(6)}"
 		frappe.db.savepoint(sp)
 		try:
-			hasil = _tulis(jaga, d)
+			with ExitStack() as pegang:
+				if d["jenis"] == "dokumen":
+					# held through the commit: another SPBE's item for the same number must see this row
+					pegang.enter_context(kunci_dokumen(nomor_kunci(d["nilai"]["type"], d["nilai"]["number"])))
+				hasil = _tulis(jaga, d)
+				frappe.db.release_savepoint(sp)
+				if hasil == "baru":
+					frappe.db.commit()
 		except frappe.UniqueValidationError, frappe.DuplicateEntryError:
 			frappe.db.rollback(save_point=sp)
 			frappe.clear_messages()
@@ -416,9 +497,6 @@ def _terapkan(jaga: frappe._dict, d: dict) -> tuple[str, str | None]:
 			frappe.db.rollback(save_point=sp)
 			frappe.clear_messages()
 			return "tolak", "validasi"
-		frappe.db.release_savepoint(sp)
-		if hasil == "baru":
-			frappe.db.commit()
 		return hasil, None
 
 
@@ -1032,7 +1110,7 @@ def _check() -> str:
 		for k in (*UMUM, *SPEK[j]):
 			if k == "id":
 				continue
-			f = GANTI_NAMA.get(k, k)
+			f = {**GANTI_NAMA, **NAMA_JENIS.get(j, {})}.get(k, k)
 			assert meta.has_field(f), f"{dt} has no field {f} (wire key {k} of {j}): run migrate"
 		assert meta.has_field("spbe") and meta.has_field("seq"), dt
 		# the contract's seq reaches 2^53; the MOR scope's subqueries filter on `spbe`
@@ -1472,6 +1550,57 @@ def _uji_kirim(akun: list):
 		frappe.set_user("Administrator")
 		perangkat._harus(lambda: kirim(versi=1, kejadian=[p]), frappe.PermissionError, "Ditolak. ID")
 	assert not frappe.db.exists("Perusahaan SPBE", {"spbe": "CEK-B"}), "CEK-B holds rows it never sent"
+	_uji_dokumen_bentrok(ja, jb, contoh)
+
+
+def _uji_dokumen_bentrok(ja, jb, contoh):
+	"""Dokumen SPBE's origin, maker, reason and number clashes (inside `_check_kirim`'s rollback)."""
+
+	def kode(jawab) -> list:
+		return [j.get("alasan") or j["hasil"] for j in jawab]
+
+	assert normalise_number("  lo/2612/ 00012 ") == "LO/2612/ 00012"
+	assert normalise_number("lo/2612/00012") == "LO/2612/00012"
+	assert nomor_kunci("LO", " lo/9/1") == "LO:LO/9/1"
+	# the same number from two SPBEs: the newer row points at the older, the older at nothing
+	d1, d2 = contoh("dokumen", type="LO", number="LO/9/1"), contoh("dokumen", type="LO", number=" lo/9/1")
+	assert kode(proses(ja, [d1])) == ["baru"] and kode(proses(jb, [d2])) == ["baru"]
+	i1, i2 = d1["data"]["id"], d2["data"]["id"]
+	assert frappe.db.get_value("Dokumen SPBE", i2, "bentrok_dengan") == i1, "the newer row must point at the older"
+	assert not frappe.db.get_value("Dokumen SPBE", i1, "bentrok_dengan"), "the older row is marked"
+	assert tandai_bentrok(i2) == i1 and tandai_bentrok(i1) == i2
+	# another type, or a cancelled one, never clashes
+	d3 = contoh("dokumen", type="SPA", number="LO/9/1")
+	assert kode(proses(ja, [d3])) == ["baru"] and not frappe.db.get_value("Dokumen SPBE", d3["data"]["id"], "bentrok_dengan")
+	# a manual gate document: origin, maker and reason stored under the screen's labels
+	g = contoh(
+		"dokumen", number="LO/9/2", source="GATE", reason="Truk datang tanpa LO", created_by_name="Budi", cloud_checked=False
+	)
+	assert kode(proses(ja, [g])) == ["baru"]
+	row = frappe.db.get_value(
+		"Dokumen SPBE", g["data"]["id"], ["sumber", "alasan", "dibuat_oleh", "cek_cloud", "nomor_kunci"], as_dict=True
+	)
+	assert row == {
+		"sumber": "Manual gate", "alasan": "Truk datang tanpa LO", "dibuat_oleh": "Budi",
+		"cek_cloud": "Belum dicek cloud", "nomor_kunci": "SPA:LO/9/2",
+	}, row
+	c = contoh("dokumen", number="LO/9/3", source="CLOUD", cloud_checked=True)
+	assert kode(proses(ja, [c])) == ["baru"]
+	assert frappe.db.get_value("Dokumen SPBE", c["data"]["id"], ["sumber", "cek_cloud"]) == ("Cloud", "Sudah dicek")
+	# refused values
+	for ubah, harap in (
+		({"source": "X"}, "source-rentang"), ({"source": 1}, "source-tipe"), ({"reason": "<b>x</b>"}, "teks-tidak-aman"),
+		({"reason": ""}, "reason-rentang"), ({"created_by_name": "A" * 141}, "created_by_name-rentang"),
+		({"cloud_checked": "ya"}, "cloud_checked-tipe"),
+	):
+		x = contoh("dokumen", number="LO/9/4", **ubah)
+		assert kode(proses(ja, [x])) == [harap], (ubah, harap)
+		assert not frappe.db.exists("Dokumen SPBE", x["data"]["id"])
+	# an old sender without the four fields still gets `baru`, and the override's `reason` is still its own
+	assert kode(proses(ja, [contoh("dokumen", number="LO/9/5")])) == ["baru"]
+	o = contoh("override")
+	assert kode(proses(ja, [o])) == ["baru"]
+	assert frappe.db.get_value("Override SPBE", o["data"]["id"], "reason") == o["data"]["reason"]
 
 
 def _check_data() -> str:

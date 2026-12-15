@@ -320,6 +320,10 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"patch: a child row; its parents are logged by catat_banyak right after",
 	),
+	("bpt/patches/dokumen_bentrok_lama.py", 'frappe.db.bulk_update("Dokumen SPBE"'): (
+		1,
+		"patch: logged by catat_banyak right after",
+	),
 	("bpt/setup.py", 'frappe.db.set_value("Plant Floor"'): (
 		1,
 		"pasang_situs: logged by catat right after",
