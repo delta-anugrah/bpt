@@ -323,7 +323,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (contract 3.3: not looked at; an item without a usable `seq` sorts first and keeps its permanent code); `updated_at` or `created_at` more than
   `MENIT_MAJU` 5 minutes ahead of the cloud's clock `waktu-depan` (temporary; every jenis, `max(updated_at, created_at) > depan`); the day's Redis count (`bpt_spbe_harian:<spbe>:<date>`) at the cap
   `batas-harian`; else an upsert by `data.id` in its own savepoint (`retest._simpan`'s retry: `bentrok` after
-  `retest.TRIES`, another ValidationError `validasi`), committed per `baru`: another SPBE's row `id-spbe-lain`; `created_at-rentang` (permanent, `periksa`) for a `visit` or `override` (`JENIS[jenis] in cocok.HARIAN`) whose `created_at` is more than `MENIT_MAJU` after its `updated_at` or older than `cocok.TAHUN_MAKS` 10 years: a row dated outside the copy's reconciliation windows would never be compared (masters have no lower bound; the 10-year bound applies to an update of an existing row too, accepted: pilot data is new); a stored
+  `retest.TRIES`, another ValidationError `validasi`), committed per `baru`: a `dokumen` item first takes the named lock `spbe.kunci_dokumen(nomor_kunci(type, number))` (`<site>:dok:<key>`, hashed by `retest.nama_kunci`), held through the commit (`_terapkan` releases the savepoint and commits inside it) so another SPBE's item for the same number sees the row; a lock not taken is `bentrok` (temporary); after the insert or save `tandai_bentrok` finds another live row (not `deleted_at`, not CANCELLED) with the same `nomor_kunci` and sets `bentrok_dengan` on the newer one, pointing at the older, never when the row itself is CANCELLED or deleted; nothing is rejected or deleted; `normalise_number` trims, folds whitespace and upper-cases; an update leaves `sumber`, `dibuat_oleh`, `alasan`, `cek_cloud` alone when the item omits them; another SPBE's row `id-spbe-lain`; `created_at-rentang` (permanent, `periksa`) for a `visit` or `override` (`JENIS[jenis] in cocok.HARIAN`) whose `created_at` is more than `MENIT_MAJU` after its `updated_at` or older than `cocok.TAHUN_MAKS` 10 years: a row dated outside the copy's reconciliation windows would never be compared (masters have no lower bound; the 10-year bound applies to an update of an existing row too, accepted: pilot data is new); a stored
   `(updated_at, seq)` equal or newer `sudah`. **Five jenis (Abel 2026-11-17, contract section 11):** the cloud keeps
   `visit`, `override`, `kendaraan`, `perusahaan`, `dokumen`. `awak`, `transaksi`, `bongkar`, `qc` are `DIHENTIKAN`: they
   pass the item envelope (keys, `event_id`, `seq`, `jenis`, a dict `data`; the `-ganda` checks and `tunda` still apply)
@@ -333,12 +333,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `driver_name` (text 1..100, the `teks` rules) is its only personal field: a licence or id number is `field-asing`;
   `spbe._check` asserts that and that 100 fits the column (`periksa.NAMA_MAKS`). Deploy bpt v0.0.34 before spbe-gate's
   migration 0004: an older cloud answers `field-asing` for `driver_name`. `seq` is a Long Int (bigint) on every SPBE DocType, so the
-  contract's 2^53 - 1 is stored exactly (`_check_kirim` case `seq-maks`); it is `tidak` in `skema`, never sent. Any `baru`:
+  contract's 2^53 - 1 is stored exactly (`_check_kirim` case `seq-maks`); it is `tidak` in `skema`, never sent (so is Dokumen SPBE's `nomor_kunci`). Any `baru`:
   `utils.publish_spbe(spbe)` (event `bpt_spbe` on the SPBE's doc room, after commit). One audit line per batch in
-  `logs/bpt.spbe.log`, never a payload. Writes are Documents only (`log._check` has no entry for it). Checks:
+  `logs/bpt.spbe.log`, never a payload. `spbe.kirim` writes are Documents only; patch `dokumen_bentrok_lama`'s bulk write has its `log.TULIS_TERCATAT` entry. Checks:
   `bpt.spbe._check` (read only: the tables against the contract's section 4 and the DocTypes) and
   `bpt.spbe._check_kirim` (rolled back: `proses` with hand-made `jaga` dicts, then `kirim` in tunggal and on a faked
-  sumber); `tools/uji_perangkat.sh`'s `spbe` step posts a real batch. **Data Kendaraan** (Task 3): `spbe.data(spbe)` (GET;
+  sumber; also `_uji_dokumen_bentrok`: normalisation, clash direction, another type, CANCELLED or deleted never clashing, stored labels, refused values, optional fields kept on update, an override's `reason` unchanged); `tools/uji_perangkat.sh`'s `spbe` step posts a real batch. **Data Kendaraan** (Task 3): `spbe.data(spbe)` (GET;
   System Manager, Pertamina, Pertamina MOR, else "Tidak diizinkan."): every read through `frappe.get_list`, so the
   MOR hooks scope it; an unreadable `spbe` answers the same shape with `pilih` None and empty lists; overrides joined by
   the visit's `in_attempt_id`/`out_attempt_id`. The copy refreshes it too: `salinan.terapkan`'s result carries `spbe`,
@@ -359,7 +359,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
 - **SPBE DocTypes** (Phase 4, all replicated, read by System Manager, Pertamina and Pertamina MOR, its MOR's:
   `peran.kondisi_spbe`/`kondisi_data_spbe`/`boleh_spbe`, `peran.md`): **SPBE** (named by `kode`, with `mor`; `kode`,
   `nama_spbe` and `kota` refuse HTML characters, `utils.NAMA_FIELD`/`TEKS_FIELD`; our team creates the rows in Desk or with Daftar SPBE on the Bengkel page, or SPBE Demo's Lokasi SPBE (`spbe_demo._gerbang`, tunggal only: the linked row, else one named by the site's `bpt_kode`)), and per
-  SPBE, named by the PC's `data.id`: **Perusahaan SPBE**, **Kendaraan SPBE**, **Awak SPBE** (no longer filled), **Dokumen SPBE**,
+  SPBE, named by the PC's `data.id`: **Perusahaan SPBE**, **Kendaraan SPBE**, **Awak SPBE** (no longer filled), **Dokumen SPBE** (origin and clash fields `sumber` Cloud / Manual gate, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal`; hidden indexed `nomor_kunci`; patch `dokumen_bentrok_lama` fills the key and marks old clashes, not on a copy),
   **Kunjungan SPBE** (`driver_name`, label Pengemudi; child **Langkah Kunjungan**, bongkar and qc rows, no longer filled),
   **Transaksi SPBE** (no longer filled), **Override SPBE**; since 2026-11-17 old rows of the three stay and replicate. Each data row keeps `seq`
   (Long Int, the PC's sync order, never replicated) and `deleted_at` (such a row is left off Data Kendaraan); `spbe` is

@@ -407,8 +407,8 @@ def kunci_dokumen(kunci: str):
 def tandai_bentrok(doc_name: str) -> str | None:
 	"""Another live Dokumen SPBE (not deleted, not CANCELLED) with the same `nomor_kunci`: the newer of the two gets
 	`bentrok_dengan` = the older, and the other row's name is answered; None when there is none. Never deletes."""
-	nk = frappe.db.get_value("Dokumen SPBE", doc_name, "nomor_kunci")
-	if not nk:
+	nk, status, hapus = frappe.db.get_value("Dokumen SPBE", doc_name, ["nomor_kunci", "status", "deleted_at"])
+	if not nk or status == "CANCELLED" or hapus:  # a cancelled or deleted row clashes with nothing
 		return None
 	lain = frappe.get_all(
 		"Dokumen SPBE",
@@ -451,7 +451,11 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	if not _lebih_baru(d, ada):
 		return "sudah"
 	doc = frappe.get_doc(dt, d["id"])
-	doc.update(d["nilai"])
+	nilai = d["nilai"]
+	if dt == "Dokumen SPBE":
+		# an older sender, or a status change without them, must not wipe what a cloud-made or gate-made row holds
+		nilai = {k: v for k, v in nilai.items() if v is not None or k not in NAMA_JENIS["dokumen"].values()}
+	doc.update(nilai)
 	doc.seq = d["seq"]
 	doc.save(ignore_permissions=True)
 	if dt == "Dokumen SPBE":
@@ -1555,6 +1559,8 @@ def _uji_kirim(akun: list):
 
 def _uji_dokumen_bentrok(ja, jb, contoh):
 	"""Dokumen SPBE's origin, maker, reason and number clashes (inside `_check_kirim`'s rollback)."""
+	import copy
+	import uuid
 
 	def kode(jawab) -> list:
 		return [j.get("alasan") or j["hasil"] for j in jawab]
@@ -1596,6 +1602,25 @@ def _uji_dokumen_bentrok(ja, jb, contoh):
 		x = contoh("dokumen", number="LO/9/4", **ubah)
 		assert kode(proses(ja, [x])) == [harap], (ubah, harap)
 		assert not frappe.db.exists("Dokumen SPBE", x["data"]["id"])
+	# a cancelled or soft-deleted newer row never gets `bentrok_dengan`
+	live = contoh("dokumen", type="LO", number="LO/9/6")
+	assert kode(proses(ja, [live])) == ["baru"]
+	for ubah in ({"status": "CANCELLED"}, {"deleted_at": live["data"]["created_at"]}):
+		x = contoh("dokumen", type="LO", number="lo/9/6", **ubah)
+		assert kode(proses(jb, [x])) == ["baru"]
+		assert not frappe.db.get_value("Dokumen SPBE", x["data"]["id"], "bentrok_dengan"), ubah
+		assert tandai_bentrok(x["data"]["id"]) is None
+	# an update without the four optional fields keeps them
+	k = contoh("dokumen", number="LO/9/7", source="GATE", reason="Truk datang tanpa LO", created_by_name="Budi")
+	assert kode(proses(ja, [k])) == ["baru"]
+	k2 = copy.deepcopy(k)
+	k2["event_id"], k2["seq"] = str(uuid.uuid4()), k["seq"] + 100000
+	for f in ("source", "reason", "created_by_name", "cloud_checked"):
+		k2["data"].pop(f, None)
+	k2["data"]["status"] = "IN_USE"
+	assert kode(proses(ja, [k2])) == ["baru"]
+	r = frappe.db.get_value("Dokumen SPBE", k["data"]["id"], ["status", "sumber", "alasan", "dibuat_oleh"], as_dict=True)
+	assert r == {"status": "IN_USE", "sumber": "Manual gate", "alasan": "Truk datang tanpa LO", "dibuat_oleh": "Budi"}, r
 	# an old sender without the four fields still gets `baru`, and the override's `reason` is still its own
 	assert kode(proses(ja, [contoh("dokumen", number="LO/9/5")])) == ["baru"]
 	o = contoh("override")

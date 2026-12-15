@@ -975,6 +975,8 @@ TERJEMAHAN = {
 	"LPG_50KG": "LPG 50 kg",
 	"KG": "kg",
 	"CYL": "tabung",
+	"IN_SITE": "Di dalam",  # Kunjungan SPBE's state: CANCELLED is now "Batal", so the other two follow
+	"COMPLETED": "Selesai",
 }
 # Help menu items hidden on every site: Frappe's own, and the four upstream ERPNext adds (AutoERP ships none)
 BANTUAN_SEMBUNYI = ("About", "Frappe Support", "Documentation", "User Forum", "Frappe School", "Report an Issue")

@@ -304,7 +304,7 @@ only with `tolak`. `id` is 16 lowercase hex, the audit line's id.
 Every row also gets `spbe` (Link SPBE, from Perangkat Lokasi `spbe`) and `seq` (Long Int, a bigint: the last applied
 item's seq, so 2^53 - 1 is stored exactly).
 Field names equal the wire keys, except: Frappe `name` = `data.id`; `flags` -> `penanda` (Small Text, comma-joined;
-`flags` clashes with Frappe's `Document.flags`); company `name` -> `nama`; a child row's `id` -> `id_sumber`;
+`flags` clashes with Frappe's `Document.flags`); company `name` -> `nama`; a child row's `id` -> `id_sumber`; `dokumen`: `source` -> `sumber`, `created_by_name` -> `dibuat_oleh`, `reason` -> `alasan`, `cloud_checked` -> `cek_cloud` (an override's `reason` keeps its name); `source` and `cloud_checked` are stored as screen labels (CLOUD/GATE as Cloud/Manual gate, false/true as Belum dicek cloud/Sudah dicek); on an update an absent one of these four keeps the stored value;
 `samples` -> Long Text holding the compact JSON. Timestamps are Datetime(6) in the cloud's zone; decimals Float
 with 3 decimals (they are display figures, not money).
 
@@ -335,7 +335,7 @@ Not sent in v1: `attempts`, `gate_events`, `checklists`, `rfid_tags`, `crew_vehi
 `unloading_params`, `qc_samplings`, `crews`.
 
 **Replication to the on-prem copy** (`replikasi/skema.py` `REPLIKA`): all nine DocTypes and SPBE replicate; in each,
-every field is `ya` except `seq` (`tidak`: sync bookkeeping). Langkah Kunjungan goes with its parent. No stored `<` or
+every field is `ya` except `seq` and `nomor_kunci` (`tidak`: sync bookkeeping and the clash key); the Dokumen SPBE fields `sumber`, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal` replicate (`ya`). Langkah Kunjungan goes with its parent. No stored `<` or
 `>` (refused at the door, section 2), so `skema.sudut_tersimpan` holds. Read scope (Task 4.2): Pertamina every row,
 Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 
@@ -350,7 +350,7 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 - envelope per item: `kejadian-tipe` (an item that is not an object), `field-asing` (an unknown key at item or `data`
   level, or an excluded key), `event_id-wajib`, `event_id-tipe`, `event_id-rentang`, `event_id-ganda`, `seq-wajib`,
   `seq-tipe`, `seq-rentang`, `seq-ganda`, `jenis-wajib`, `jenis-tipe`, `jenis-rentang`, `data-wajib`, `data-tipe`
-- values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`,
+- values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`, `source-rentang`, `cloud_checked-tipe`,
   `samples-rentang`, `flags-rentang`, ...); `teks-tidak-aman` (any text with `<`, `>`, a control character or a lone
   surrogate); `created_at-rentang` also for a `visit`, `transaksi` or `override` whose `created_at` is more than 5
   minutes after its `updated_at` or older than 10 years (section 3 step 7); the 10-year bound applies to an update
