@@ -660,6 +660,9 @@ METODE_FITUR = {
 	"frappe.desk.reportview.export_query": "unduh",
 	"bpt.spbe.data": "data_kendaraan",
 	"bpt.spbe_laporan.data": "spbe_live",
+	"bpt.dokumen_spbe.": "dokumen_spbe",  # every method of the SPA/LO page; the writes also need the next two
+	"bpt.dokumen_spbe.buat": "dokumen_spbe_ubah",
+	"bpt.dokumen_spbe.batal": "dokumen_spbe_ubah",
 	"bpt.replikasi.akun_pemilik.": "pengguna_bengkel",
 	**{f"bpt.replikasi.akun.{m}": "pengguna_pertamina" for m in ("daftar", "simpan_user", "sandi_sementara", "reset_2fa")},
 }
@@ -785,9 +788,11 @@ def boot(bootinfo):
 
 			# anyone given `spbe_live` (Pertamina's by default; a role a System Manager switched it on for, else the SPBE
 			# icon it then gets would point at no sidebar, leak hunt 2026-11-30): the page alone, never Plant Floor or stations
-			if akses.boleh("spbe_live") and sidebar.get("spbe"):
+			# (and the SPA/LO page behind `dokumen_spbe`)
+			halaman = {h for h, f in (("spbe-live", "spbe_live"), ("dokumen-spa-lo", "dokumen_spbe")) if akses.boleh(f)}
+			if halaman and sidebar.get("spbe"):
 				items = sidebar["spbe"].get("items") or []
-				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") == "spbe-live"]}
+				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") in halaman]}
 			else:
 				sidebar.pop("spbe", None)
 		# Laporan SPBE's sidebar has module Manufacturing too (Abel 2026-11-30), so every Plant Floor reader got it; only
@@ -2606,7 +2611,7 @@ def _cek_spbe_contoh(minta):
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
 	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
-	assert items == ["spbe-live"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
+	assert items == ["spbe-live", "dokumen-spa-lo"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
 	frappe.set_user("Administrator")
 
 

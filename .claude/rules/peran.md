@@ -360,13 +360,15 @@ on the diff.
     get_doc_permissions, realtime.has_permission, getdoc, get_docinfo by `doctype` and by `doc`, client.get,
     /api/resource, /api/v2/document and `/copy`): each refused.
 
+- **Dokumen SPA/LO methods** (`bpt/dokumen_spbe.py`, Abel 2026-12-15; page `dokumen-spa-lo`): `daftar` and `pilihan` need Setelan Akses `dokumen_spbe` (Pertamina's three, the SPBE roles), `buat` and `batal` also `dokumen_spbe_ubah` (Pertamina's three, Pemilik SPBE), both in `METODE_FITUR` (the prefix `bpt.dokumen_spbe.` plus the two writes) and first in the method (`akses.wajib`). Scope is `lingkup_spbe` (`daftar` through `frappe.get_list`; `buat` on the sent SPBE, `batal` on the STORED row's SPBE; a missing and a foreign document get the same "Tidak diizinkan."). No DocPerm write: the two writes are documents saved with `ignore_permissions` after those checks. Refused in mode salinan. Pertamina's boot keeps SPBE's sidebar with SPBE Live and this page (`peran.boot`). Check `bpt.dokumen_spbe._check`, `node tools/dokumen_desk.mjs`.
+
 ## Setelan Akses (`bpt/akses.py`, Abel 2026-11-24)
 
 Which features each role has, switched from Desk (Developer > Sistem > Setelan Akses, page `setelan-akses`, System Manager,
 modes tunggal and sumber). The roles and packages above are its defaults; a switch only narrows what those rules give, it never
 widens a scope. Read this before changing a whitelisted method, a list hook, a role grant in `setup.py` or a `BAWAAN` row.
 
-- **Tables.** `FITUR`: 22 features (the screen's rows, `GRUP` in screen order; `spbe_live` since 2026-11-30). `ATUR`: the seven roles a System Manager can
+- **Tables.** `FITUR`: 24 features (the screen's rows, `GRUP` in screen order; `spbe_live` since 2026-11-30, `dokumen_spbe` and `dokumen_spbe_ubah` since 2026-12-15). `ATUR`: the seven roles a System Manager can
   switch (Pertamina, Pertamina MOR, Admin Pertamina, Pemilik BPT, BPT User, Pemilik SPBE, SPBE User). `KUNCI`: four roles
   shown locked, never stored or projected (System Manager all on, Paket Max set in Perusahaan (Paket), PC BPT and Gate SPBE
   all off: their device rights stay `perangkat.METODE_PERAN`). Storage: Single **Setelan Akses** (`terisi`) with child

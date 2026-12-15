@@ -1,0 +1,111 @@
+// Dokumen SPA/LO in real Desk on bpt.localhost:8001 (SPA/LO from the cloud, Task 2; env CRAWL_SITE names another tunggal site).
+// Needs `bench start` and seed_demo's users, plus a gate row linked to PT Chunur's Plant Floor with companies (run once:
+// `bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI-TPM', 'mor': 'MOR 3'}"`).
+// As pertamina, mor3 and pemilik.smd: open /desk/dokumen-spa-lo, Buat an LO for the Chunur SPBE through the dialog, see it
+// listed, Batalkan it with a reason, see it "Batal"; no raw code (OPEN, IN_USE, LPG_3KG, CYL...) on the page, and none on
+// Desk's /desk/dokumen-spbe list and form. mor3's SPBE select must not offer a MOR 1 SPBE. Fails on any dialog, JS error
+// or HTTP 4xx/5xx. Last line `dokumen_desk: lulus`. Stills to out/dokumen_*.jpg.
+import {chromium} from 'playwright-core';
+import {execFileSync} from 'child_process';
+import {mkdirSync} from 'fs';
+
+const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', OUT = new URL('out/', import.meta.url).pathname;
+const SITE = process.env.CRAWL_SITE || 'bpt.localhost';  // a mode tunggal site with seed_demo's users
+const py = (site, code) => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(site)}, sites_path=".")\nfrappe.connect()\n${code}`],
+  {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
+const login = (site, user) => py(site, `from frappe.auth import CookieManager, LoginManager
+frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
+frappe.flags.bpt_sesi_bench = True  # the bench's own session: no OTP on the cloud (replikasi/akun.py)
+frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
+const exe = process.env.BPT_CHROME || undefined;
+mkdirSync(OUT, {recursive: true});
+// BPT_HOST_IP (opt-in): *.localhost resolved to that address (tools.md), Host headers and cookies unchanged
+const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal',
+  ...(process.env.BPT_HOST_IP ? ['--host-resolver-rules=MAP *.localhost ' + process.env.BPT_HOST_IP] : [])]});
+const fails = [], check = (ok, what) => { if (!ok) fails.push(what); }, sids = [];
+
+// every dialog Frappe would show is recorded
+const JAGA = `(() => { if (window.__dialog) return; window.__dialog = [];
+  for (const n of ['msgprint', 'throw']) { const o = frappe[n]; frappe[n] = function (...a) { window.__dialog.push(String(a[0]?.message || a[0] || '')); return o.apply(this, a); }; } })()`;
+
+async function open(site, user, path, {izin4xx = false} = {}) {
+  const sid = login(site, user);
+  sids.push([site, sid]);
+  const ctx = await browser.newContext({viewport: {width: 1440, height: 900}});
+  const page = await ctx.newPage();
+  // a loaded dev machine can take over 30 s for a cold /app: KENDARAAN_NAV_MS raises the navigation timeout
+  page.setDefaultNavigationTimeout(Number(process.env.KENDARAAN_NAV_MS) || 30000);
+  page.errs = [];
+  page.on('pageerror', e => page.errs.push('js: ' + e.message));
+  page.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource|Unauthorized|403|404/.test(m.text()) && page.errs.push('console: ' + m.text()));
+  page.on('response', r => r.status() >= 400 && !(izin4xx && r.status() < 500) && !/socket\.io/.test(r.url()) && page.errs.push(`http ${r.status()} ${r.url()}`));
+  const base = `http://${site}:8001`;
+  await page.goto(`${base}/app?sid=${sid}`);
+  await page.goto(base + path);
+  await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe?.boot, null, {timeout: 30000});
+  await page.evaluate(JAGA);
+  return page;
+}
+const tutup = async (page, siapa) => {
+  const dialog = await page.evaluate(() => window.__dialog || []);
+  check(!dialog.length, `${siapa}: a dialog: ${dialog.join(' | ').slice(0, 200)}`);
+  check(!page.errs.length, `${siapa}: ${page.errs.join(' | ').slice(0, 400)}`);
+  await page.context().close();
+};
+const RAW = /\b(OPEN|IN_USE|CONSUMED|CANCELLED|LPG_[A-Z0-9_]+|CYL|SKID_TANK|AGENT_TRUCK|TRANSPORTER)\b/;
+const SPBE_UJI = process.env.DOKUMEN_SPBE || 'SPBE-UJI-TPM';
+const teks = page => page.evaluate(() => document.body.innerText);
+
+async function alur(user, siapa) {
+  const page = await open(SITE, user, '/desk/dokumen-spa-lo');
+  await page.waitForSelector('.bpt-dokumen .f-spbe option:nth-child(2)', {state: 'attached', timeout: 30000});
+  const opsi = await page.$$eval('.bpt-dokumen .f-spbe option', o => o.map(x => x.value));
+  check(opsi.includes(SPBE_UJI), `${siapa}: the SPBE select lacks ${SPBE_UJI}: ${opsi}`);
+  if (siapa === 'mor3') check(!opsi.includes('SPBE-UJI1'), 'mor3 is offered a MOR 1 SPBE: ' + opsi);
+  const nomor = `LO/PW/${siapa}/${Date.now()}`;
+  await page.click('.page-actions .primary-action');
+  await page.waitForSelector('.modal.show select[data-fieldname=spbe]');
+  await page.selectOption('.modal.show select[data-fieldname=spbe]', SPBE_UJI);
+  await page.waitForFunction(() => document.querySelectorAll('.modal.show select[data-fieldname=company_id] option').length > 0, null, {timeout: 10000});
+  await page.fill('.modal.show input[data-fieldname=number]', nomor);
+  await page.fill('.modal.show input[data-fieldname=qty]', '120');
+  await page.screenshot({path: OUT + `dokumen_${siapa}_buat.jpg`, type: 'jpeg', quality: 85});
+  await page.click('.modal.show .btn-primary');
+  const baris = `.bpt-dokumen tr:has(td:text-is("${nomor}"))`;
+  await page.waitForSelector(baris, {timeout: 15000}).catch(() => fails.push(`${siapa}: the new LO ${nomor} is not listed`));
+  check(/Terbuka/.test((await page.textContent(baris).catch(() => '')) || ''), `${siapa}: the new LO is not "Terbuka"`);
+  check(!RAW.test(await teks(page)), `${siapa}: a raw code on the page: ${RAW.exec(await teks(page))}`);
+  await page.click(`${baris} button:text-is("Batalkan")`);
+  await page.fill('.modal.show textarea', 'Uji Playwright, salah ketik');
+  await page.click('.modal.show .btn-primary');
+  await page.waitForSelector(`${baris} td:text-is("Batal")`, {timeout: 15000}).catch(() => fails.push(`${siapa}: the LO did not turn Batal`));
+  check(await page.$$eval(`${baris} button`, b => b.length === 0), `${siapa}: a cancelled LO still has an action`);
+  await page.screenshot({path: OUT + `dokumen_${siapa}.jpg`, type: 'jpeg', quality: 85});
+  const nama = await page.evaluate(n => frappe.call({method: 'frappe.client.get_value', args: {doctype: 'Dokumen SPBE', filters: {number: n}, fieldname: 'name'}, type: 'POST'}).then(r => r.message.name), nomor);
+  await tutup(page, siapa);
+  return nama;
+}
+
+try {
+  const nama = await alur('pertamina@contoh.test', 'pertamina');
+  await alur('mor3@contoh.test', 'mor3');
+  await alur(process.env.DOKUMEN_OWNER || 'pemilik@sumedang.test', 'pemilik');
+  // Desk's own list and form of the document: labels, not codes
+  const page = await open(SITE, 'pertamina@contoh.test', '/desk/dokumen-spbe');
+  await page.waitForSelector('.list-row', {timeout: 30000});
+  await page.waitForTimeout(1500);
+  check(!RAW.test(await teks(page)), 'Desk list: a raw code: ' + RAW.exec(await teks(page)));
+  await page.screenshot({path: OUT + 'dokumen_desk_lista.jpg', type: 'jpeg', quality: 85});
+  await page.goto(`http://${SITE}:8001/desk/dokumen-spbe/${nama}`);
+  await page.waitForSelector('.form-layout', {timeout: 30000});
+  await page.waitForTimeout(1500);
+  check(!RAW.test(await teks(page)), 'Desk form: a raw code: ' + RAW.exec(await teks(page)));
+  await page.screenshot({path: OUT + 'dokumen_desk_form.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'Desk');
+} catch (e) { fails.push('crash: ' + (e.stack || e)); }
+finally {
+  for (const [site, sid] of sids) py(site, `frappe.db.delete("Sessions", {"sid": ${JSON.stringify(sid)}}); frappe.db.commit()`);
+  await browser.close();
+}
+if (fails.length) { console.log(fails.join('\n')); console.log('dokumen_desk: GAGAL'); process.exit(1); }
+console.log('dokumen_desk: lulus');
