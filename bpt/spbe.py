@@ -39,6 +39,15 @@ VERSI = 1
 BATAS_KEJADIAN = 500  # items per batch
 BATAS_PANGGIL = 60  # calls per JENDELA s per account (site config `bpt_spbe_batas_panggil`)
 BATAS_HARIAN = 20000  # `baru` per SPBE per day (site config `bpt_spbe_batas_harian`)
+# door -> (site config, default calls per JENDELA s per account); each door counts on its own key
+BATAS_PINTU = {
+	"kirim": ("bpt_spbe_batas_panggil", BATAS_PANGGIL),
+	"tarik": ("bpt_spbe_batas_tarik", 30),
+	"cek": ("bpt_spbe_batas_cek", 30),
+}
+TARIK_MAKS = 500  # documents per `tarik_dokumen` page
+RIWAYAT_MAKS = 20  # newest history rows per pulled document
+JENIS_TARIK = ("SPA", "LO")  # the documents the cloud issues (dokumen_spbe.JENIS); the gate keeps no other pulled type
 MENIT_MAJU = 5  # `updated_at` or `created_at` further ahead of the cloud's clock is `waktu-depan`
 JENDELA = 60
 DETIK_HARIAN = 172800  # the daily counter's key outlives its day
@@ -333,8 +342,9 @@ def _periksa(k) -> dict:
 	}
 
 
-def _kunci_batas(user: str) -> str:
-	return frappe.cache.make_key(f"bpt_spbe_batas:{user}")
+def _kunci_batas(user: str, pintu: str = "kirim") -> str:
+	# `kirim` keeps its old key name; each door counts on its own
+	return frappe.cache.make_key(f"bpt_spbe_batas:{user}" if pintu == "kirim" else f"bpt_spbe_batas_{pintu}:{user}")
 
 
 def _kunci_harian(spbe: str) -> str:
@@ -349,10 +359,11 @@ def _angka_config(kunci: str, bawaan: int) -> int | None:
 	return n if type(n) is int and n >= 1 else None
 
 
-def _jaga() -> frappe._dict:
-	"""First in `kirim`: a Gate SPBE account (its own Has Role rows exactly that role), under its call limit, mode
-	sumber, the device check (`perangkat.jaga("SPBE")`), a SPBE that exists on its row, a sane daily cap. Every refusal
-	is "Ditolak. ID <id>", the reason in bpt.replikasi.log only."""
+def _jaga(pintu: str = "kirim") -> frappe._dict:
+	"""First in every SPBE device door (`kirim`, `tarik_dokumen`, `cek_dokumen`): a Gate SPBE account (its own Has
+	Role rows exactly that role), under the door's own call limit (`BATAS_PINTU`), mode sumber, the device check
+	(`perangkat.jaga("SPBE")`), a SPBE that exists on its row, a sane daily cap. Every refusal is "Ditolak. ID <id>",
+	the reason in bpt.replikasi.log only."""
 	from bpt import perangkat
 	from bpt.replikasi import akun
 
@@ -363,10 +374,10 @@ def _jaga() -> frappe._dict:
 		id = secrets.token_hex(8)
 		replikasi.audit_terbatas("bukan-spbe", user, hasil="tolak:spbe:bukan-spbe", id=id, **info)
 		frappe.throw(f"Ditolak. ID {id}", frappe.PermissionError)
-	batas = _angka_config("bpt_spbe_batas_panggil", BATAS_PANGGIL)
+	batas = _angka_config(*BATAS_PINTU[pintu])
 	if batas is None:
 		replikasi.tolak_terbatas("spbe:batas-config", **info)
-	kunci = _kunci_batas(user)
+	kunci = _kunci_batas(user, pintu)
 	n = frappe.cache.incrby(kunci, 1)
 	if n == 1 or frappe.cache.ttl(kunci) == -1:
 		frappe.cache.expire(kunci, JENDELA)
@@ -707,6 +718,169 @@ def _kirim(versi, kejadian):
 		if dipegang:
 			retest._lepas_kunci(kunci)  # the named lock never outlives the batch
 	return {"versi": VERSI, "id": jaga.id, "hasil": hasil}
+
+
+# ---------- SPA/LO to the PC SPBE (contract 4.8a): `tarik_dokumen`, `cek_dokumen` ----------
+
+# a pulled item: the section 4.8 keys (no `site_id`, no edit fields) plus `conflict` and `riwayat`
+KUNCI_ITEM = (
+	*("id", "created_at", "updated_at", "deleted_at", "type", "number", "company_id", "vehicle_id", "qty", "uom"),
+	*("product", "valid_from", "valid_to", "status", "erp_ref", "company_code", "company_name", "plate", "source"),
+	*("created_by_name", "reason", "cloud_checked", "conflict", "riwayat"),
+)
+KOLOM_TARIK = (
+	*("name", "modified", "created_at", "updated_at", "deleted_at", "type", "number", "company_id", "vehicle_id"),
+	*("qty", "uom", "product", "valid_from", "valid_to", "status", "erp_ref", "company_code", "company_name", "plate"),
+	*("sumber", "dibuat_oleh", "alasan", "cek_cloud", "bentrok_dengan"),
+)
+# opaque to the PC: "<modified, ISO without zone>|<name>"
+POLA_KURSOR = re.compile(
+	r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?)\|([0-9A-Za-z-]{1,140})", re.ASCII
+)
+ASAL_KODE = {"Cloud": "CLOUD", "Gate": "GATE"}  # Riwayat Dokumen SPBE.asal -> wire
+SUMBER_KODE = {v: k for k, v in SPEK["dokumen"]["source"][0][1].items()}  # stored label -> wire
+
+
+def _tolak_parameter(jaga: frappe._dict, aksi: str) -> None:
+	audit(hasil="tolak:parameter", aksi=aksi, id=jaga.id, user=jaga.user, spbe=jaga.spbe)
+	frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
+
+
+def _batas_tarik(batas):
+	"""1..TARIK_MAKS as an int or its digits (a form post); None for anything else."""
+	if type(batas) is str and batas.isascii() and batas.isdigit() and len(batas) <= 4:
+		batas = int(batas)
+	return batas if type(batas) is int and 1 <= batas <= TARIK_MAKS else None
+
+
+def _kursor(kursor) -> tuple | None:
+	"""() for the start, (modified, name) for a well-formed cursor, None for anything else."""
+	if kursor in (None, ""):
+		return ()
+	m = POLA_KURSOR.fullmatch(kursor) if type(kursor) is str and len(kursor) <= 200 else None
+	if not m:
+		return None
+	try:
+		return datetime.fromisoformat(m.group(1)), m.group(3)
+	except ValueError:
+		return None
+
+
+def _riwayat_halaman(nama: list) -> dict:
+	"""{document: its newest RIWAYAT_MAKS history rows as wire dicts, newest first}, one query for the whole page."""
+	if not nama:
+		return {}
+	baris = frappe.db.sql(
+		"select name, dokumen, waktu, oleh, asal, alasan, perubahan from ("
+		"select name, dokumen, waktu, oleh, asal, alasan, perubahan, row_number() over "
+		"(partition by dokumen order by waktu desc, name desc) as urut from `tabRiwayat Dokumen SPBE` where dokumen in %s"
+		") r where urut <= %s order by dokumen, waktu desc, name desc",
+		(tuple(nama), RIWAYAT_MAKS),
+		as_dict=True,
+	)
+	hasil: dict[str, list] = {}
+	for r in baris:
+		try:
+			ubah = json.loads(r.perubahan or "[]")
+		except ValueError:
+			ubah = []
+		hasil.setdefault(r.dokumen, []).append(
+			{
+				"id": r.name, "at": _iso(r.waktu), "by_name": r.oleh or "", "origin": ASAL_KODE.get(r.asal, "GATE"),
+				"reason": r.alasan or "", "changes": ubah if type(ubah) is list else [],
+			}
+		)
+	return hasil
+
+
+def _item(d, riwayat: dict) -> dict:
+	"""One stored Dokumen SPBE as the section 4.8 item (codes, decimal text, zoned times) plus `conflict`, `riwayat`.
+	A row with no origin was typed at a gate before the field existed: GATE."""
+	return {
+		"id": d.name, "created_at": _iso(d.created_at), "updated_at": _iso(d.updated_at), "deleted_at": _iso(d.deleted_at),
+		"type": d.type, "number": d.number, "company_id": d.company_id, "vehicle_id": d.vehicle_id or None,
+		"qty": format(Decimal(str(d.qty or 0)).quantize(Decimal("0.001")), "f"), "uom": d.uom, "product": d.product,
+		"valid_from": _iso(d.valid_from), "valid_to": _iso(d.valid_to), "status": d.status, "erp_ref": d.erp_ref or None,
+		"company_code": d.company_code, "company_name": d.company_name, "plate": d.plate or None,
+		"source": SUMBER_KODE.get(d.sumber, "GATE"), "created_by_name": d.dibuat_oleh or None,
+		"reason": d.alasan or None, "cloud_checked": d.cek_cloud == "Sudah dicek", "conflict": bool(d.bentrok_dengan),
+		"riwayat": riwayat.get(d.name, []),
+	}
+
+
+def _tarik(jaga: frappe._dict, kursor, batas) -> dict:
+	"""The page after `kursor` of the caller's own SPBE's SPA/LO (deleted and cancelled included), by (modified,
+	name). Reads `batas + 1` rows for `ada_lagi`. Writes nothing."""
+	batas, posisi = _batas_tarik(batas), _kursor(kursor)
+	if batas is None or posisi is None:
+		_tolak_parameter(jaga, "tarik")
+	syarat, nilai = "", [jaga.spbe, JENIS_TARIK]
+	if posisi:
+		syarat = " and (modified > %s or (modified = %s and name > %s))"
+		nilai += [posisi[0], posisi[0], posisi[1]]
+	baris = frappe.db.sql(
+		f"select {', '.join(f'`{k}`' for k in KOLOM_TARIK)} from `tabDokumen SPBE` where spbe = %s and type in %s{syarat} "
+		"order by modified asc, name asc limit %s",
+		(*nilai, batas + 1),
+		as_dict=True,
+	)
+	ada_lagi = len(baris) > batas
+	baris = baris[:batas]
+	riwayat = _riwayat_halaman([d.name for d in baris])
+	akhir = f"{baris[-1].modified.isoformat()}|{baris[-1].name}" if baris else (kursor or "")
+	audit(hasil="ok", aksi="tarik", id=jaga.id, user=jaga.user, spbe=jaga.spbe, jumlah=len(baris), ada_lagi=ada_lagi)
+	return {
+		"versi": VERSI, "dokumen": [_item(d, riwayat) for d in baris], "kursor": akhir, "ada_lagi": ada_lagi,
+		"waktu_server": _iso(frappe.utils.now_datetime()),
+	}
+
+
+def _cek(jaga: frappe._dict, type, number) -> dict:
+	"""Is this SPA/LO number live at any SPBE? Live and keyed as `dokumen_spbe.buat`'s duplicate check (not
+	CANCELLED, not deleted, `nomor_kunci`). The oldest live row answers: a newer one with the number is the clash
+	(`tandai_bentrok`). Only the SPBE's name, never the company, vehicle or maker. The log gets the type and the result,
+	never the number."""
+	if type not in JENIS_TARIK:
+		_tolak_parameter(jaga, "cek")
+	try:
+		_teks("number", number, 1, NO_DOK[2])
+	except _Tolak:
+		_tolak_parameter(jaga, "cek")
+	ada = frappe.db.sql(
+		"select spbe, status from `tabDokumen SPBE` where nomor_kunci = %s and status != 'CANCELLED' "
+		"and deleted_at is null order by creation asc, name asc limit 1",
+		nomor_kunci(type, number),
+		as_dict=True,
+	)
+	hasil = {"ada": bool(ada), "di_spbe_ini": False, "status": None, "spbe_nama": None}
+	if ada:
+		hasil.update(
+			di_spbe_ini=ada[0].spbe == jaga.spbe, status=ada[0].status,
+			spbe_nama=frappe.db.get_value("SPBE", ada[0].spbe, "nama_spbe") or ada[0].spbe,
+		)
+	audit(hasil="ok", aksi="cek", id=jaga.id, user=jaga.user, spbe=jaga.spbe, jenis=type, ada=hasil["ada"])
+	return hasil
+
+
+# untyped parameters, as kirim: Frappe's type check must never answer first
+@frappe.whitelist(methods=["POST"])
+def tarik_dokumen(kursor=None, batas=TARIK_MAKS, **kwargs):
+	"""Contract 4.8a: the PC SPBE pulls its own SPBE's SPA/LO page by page."""
+	from bpt import perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, lambda: _tarik(_jaga("tarik"), kursor, batas))
+
+
+@frappe.whitelist(methods=["POST"])
+def cek_dokumen(type=None, number=None, **kwargs):
+	"""Contract 4.8a: is a number the gate does not know live anywhere in the cloud?"""
+	from bpt import perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, lambda: _cek(_jaga("cek"), type, number))
 
 
 # ---------- Data Kendaraan (the page `data-kendaraan`) ----------
@@ -1160,8 +1334,8 @@ def _kontrak() -> tuple[dict, tuple] | None:
 			jenis = m.group(1)
 			tabel[jenis] = {}
 			continue
-		if baris.startswith("## "):
-			jenis = None
+		if baris.startswith(("## ", "### ")):
+			jenis = None  # another section (4.8a's tables are not a jenis)
 		if baris.startswith("**Temporary:**"):
 			sementara = tuple(re.findall(r"`([a-z-]+)`", baris))
 		if jenis and baris.startswith("| `"):
@@ -1240,7 +1414,8 @@ def _check_kirim():
 		for s in ("CEK-A", "CEK-B"):
 			frappe.cache.delete(_kunci_harian(s))
 		for u in akun:
-			frappe.cache.delete(_kunci_batas(u))
+			for pintu in BATAS_PINTU:
+				frappe.cache.delete(_kunci_batas(u, pintu))
 			frappe.clear_cache(user=u)
 		replikasi.reset_tolak()
 	sesudah = {t: frappe.db.count(t) for t in TABEL_UJI}
@@ -1640,6 +1815,171 @@ def _uji_kirim(akun: list):
 		perangkat._harus(lambda: kirim(versi=1, kejadian=[p]), frappe.PermissionError, "Ditolak. ID")
 	assert not frappe.db.exists("Perusahaan SPBE", {"spbe": "CEK-B"}), "CEK-B holds rows it never sent"
 	_uji_dokumen_bentrok(ja, jb, contoh)
+
+	def palsu(spbe: str) -> ExitStack:
+		"""The faked cloud a PC of `spbe` calls through: mode sumber, the gate secret, its certificate."""
+		s = ExitStack()
+		s.enter_context(konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=g))
+		s.enter_context(perangkat._gerbang_uji(g))
+		s.enter_context(perangkat._sidik_uji(sidik[spbe]))
+		return s
+
+	_uji_tarik(ja, jb, contoh)
+	_uji_cek(ja, jb)
+	_uji_pintu_dokumen(palsu, user_a)
+
+
+def _uji_tarik(ja, jb, contoh):
+	"""`tarik_dokumen`'s core (inside `_check_kirim`'s rollback): paging, scope, deletes, the item shape, history."""
+	from datetime import timedelta
+
+	def kode(jawab) -> list:
+		return [j.get("alasan") or j["hasil"] for j in jawab]
+
+	def semua(jaga, kursor=""):
+		"""Every page from `kursor`: (items, the last cursor)."""
+		hasil = []
+		while True:
+			h = _tarik(jaga, kursor, TARIK_MAKS)
+			hasil += h["dokumen"]
+			kursor = h["kursor"]
+			if not h["ada_lagi"]:
+				return hasil, kursor
+
+	_, awal_a = semua(ja)
+	# three rows at CEK-A (the last one soft-deleted), one DO (a type the cloud never issues), one row at CEK-B
+	tiga = [contoh("dokumen", number=f"TRK/{i}") for i in range(3)]
+	tiga[2]["data"]["deleted_at"] = tiga[2]["data"]["created_at"]
+	do = contoh("dokumen", type="DO", number="TRK/DO")
+	assert kode(proses(ja, [*tiga, do])) == ["baru"] * 4
+	lain = contoh("dokumen", number="TRK/B")
+	assert kode(proses(jb, [lain])) == ["baru"]
+	id3 = [t["data"]["id"] for t in tiga]
+
+	# paging: 2, then the third, then nothing; the cursor of an empty page is the one sent
+	h1 = _tarik(ja, awal_a, 2)
+	assert [d["id"] for d in h1["dokumen"]] == id3[:2] and h1["ada_lagi"] is True, h1
+	h2 = _tarik(ja, h1["kursor"], 2)
+	assert [d["id"] for d in h2["dokumen"]] == id3[2:] and h2["ada_lagi"] is False, h2
+	h3 = _tarik(ja, h2["kursor"], 2)
+	assert h3["dokumen"] == [] and h3["ada_lagi"] is False and h3["kursor"] == h2["kursor"], h3
+	assert h1["versi"] == 1 and h1["waktu_server"][10] == "T" and h1["waktu_server"][-6] in "+-", h1["waktu_server"]
+	# deletes: returned, with deleted_at
+	assert h2["dokumen"][0]["deleted_at"], h2["dokumen"][0]
+
+	# scope: never another SPBE's row, never a DO; every CEK-A SPA/LO, cancelled and deleted included
+	semua_a, _ = semua(ja)
+	ids = [d["id"] for d in semua_a]
+	harap = set(frappe.get_all("Dokumen SPBE", {"spbe": "CEK-A", "type": ("in", JENIS_TARIK)}, pluck="name"))
+	assert set(ids) == harap and len(ids) == len(harap), (len(ids), len(harap))
+	assert lain["data"]["id"] not in ids and do["data"]["id"] not in ids
+	assert {d["status"] for d in semua_a} >= {"OPEN"}, "CEK-A's documents"
+
+	# the item: exactly the section 4.8 keys plus conflict and riwayat, wire values (codes, decimal text, zoned times)
+	item = h1["dokumen"][0]
+	assert set(item) == set(KUNCI_ITEM), sorted(set(item) ^ set(KUNCI_ITEM))
+	assert item["qty"] == "1000.000" and item["type"] == "SPA" and item["uom"] == "KG", item
+	assert item["created_at"][-6] in "+-" and item["valid_to"][-6] in "+-", item
+	assert item["source"] == "GATE" and item["cloud_checked"] is False and item["conflict"] is False, item
+	assert item["riwayat"] == [] and item["deleted_at"] is None, item
+	# a clash: CEK-B's newer LO/9/1 (`_uji_dokumen_bentrok`) carries conflict, CEK-A's older one not
+	b_lo = frappe.db.get_value("Dokumen SPBE", {"spbe": "CEK-B", "nomor_kunci": "LO:LO/9/1"}, "name")
+	semua_b, _ = semua(jb)
+	assert [d["conflict"] for d in semua_b if d["id"] == b_lo] == [True], b_lo
+	assert all(d["conflict"] is False for d in semua_a if d["number"] == "LO/9/1")
+	# origin: a cloud row says CLOUD and checked
+	c = [d for d in semua_a if d["number"] == "LO/9/3"]
+	assert c and c[0]["source"] == "CLOUD" and c[0]["cloud_checked"] is True, c
+
+	# history: newest first, at most RIWAYAT_MAKS, one query for the page
+	kini = frappe.utils.now_datetime()
+	for i in range(RIWAYAT_MAKS + 2):
+		perubahan = [{"field": "Jumlah", "lama": "1", "baru": str(i)}]
+		catat_riwayat(id3[0], "Gate" if i % 2 else "Cloud", f"Orang {i}", f"Alasan ke {i}", perubahan, kini + timedelta(seconds=i))
+	catat_riwayat(id3[1], "Cloud", "Budi", "Salah ketik jumlah", [], kini)
+	h = _tarik(ja, awal_a, 2)
+	r0, r1 = h["dokumen"][0]["riwayat"], h["dokumen"][1]["riwayat"]
+	assert len(r0) == RIWAYAT_MAKS and r0[0]["by_name"] == f"Orang {RIWAYAT_MAKS + 1}", r0[:2]
+	assert [x["by_name"] for x in r0] == [f"Orang {i}" for i in range(RIWAYAT_MAKS + 1, 1, -1)], r0
+	assert r0[0]["origin"] == "GATE" and r0[1]["origin"] == "CLOUD", r0[:2]
+	assert r0[0]["changes"] == [{"field": "Jumlah", "lama": "1", "baru": str(RIWAYAT_MAKS + 1)}], r0[0]
+	assert set(r0[0]) == {"id", "at", "by_name", "origin", "reason", "changes"} and r0[0]["at"][-6] in "+-", r0[0]
+	assert r1 == [{**r1[0], "by_name": "Budi", "origin": "CLOUD", "reason": "Salah ketik jumlah", "changes": []}], r1
+	n = []
+	asli = frappe.db.sql
+
+	def hitung(q, *a, **k):
+		if "Riwayat Dokumen SPBE" in str(q):
+			n.append(1)
+		return asli(q, *a, **k)
+
+	frappe.db.sql = hitung
+	try:
+		_tarik(ja, "", TARIK_MAKS)
+	finally:
+		frappe.db.sql = asli
+	assert len(n) == 1, f"the history was read in {len(n)} queries: one per page"
+
+	# bad input: 417, nothing answered
+	for kursor, batas in (
+		(awal_a, 0), (awal_a, 501), (awal_a, True), (awal_a, "x"), ("x", 2), ("2026-13-01T00:00:00|abc", 2),
+		(f"{awal_a}|x", 2), (5, 2), ("2026-12-01T00:00:00|" + "a" * 141, 2),
+	):
+		_harus_417(lambda k=kursor, b=batas: _tarik(ja, k, b), "Parameter tidak valid. ID")
+	assert len(_tarik(ja, "", "2")["dokumen"]) == 2, "batas as digits (a form post)"
+
+
+def _harus_417(fungsi, teks: str):
+	from bpt import perangkat
+
+	return perangkat._harus(fungsi, frappe.ValidationError, teks)
+
+
+def _uji_cek(ja, jb):
+	"""`cek_dokumen`'s core (inside `_check_kirim`'s rollback)."""
+	nama_a = frappe.db.get_value("SPBE", "CEK-A", "nama_spbe")
+	# CEK-A holds the older live LO/9/1, CEK-B the newer, clashing one (`_uji_dokumen_bentrok`)
+	assert _cek(jb, "LO", " lo/9/1") == {"ada": True, "di_spbe_ini": False, "status": "OPEN", "spbe_nama": nama_a}
+	assert _cek(ja, "LO", "LO/9/1") == {"ada": True, "di_spbe_ini": True, "status": "OPEN", "spbe_nama": nama_a}
+	kosong = {"ada": False, "di_spbe_ini": False, "status": None, "spbe_nama": None}
+	assert _cek(ja, "SPA", "TIDAK/ADA/1") == kosong
+	assert _cek(ja, "LO", "LO/9/3") == kosong, "another type is another number (LO/9/3 is an SPA)"
+	# a soft-deleted number (TRK/2, `_uji_tarik`) is no live document
+	assert _cek(ja, "SPA", "trk/2") == kosong
+	for jenis, nomor in (("DO", "LO/9/1"), (None, "x"), ("LO", ""), ("LO", "A" * 51), ("LO", 7), ("LO", "a<b")):
+		_harus_417(lambda j=jenis, n=nomor: _cek(ja, j, n), "Parameter tidak valid. ID")
+
+
+def _uji_pintu_dokumen(palsu, user_a):
+	"""The two doors themselves on a faked cloud: the answer, the form emptied, the call limits (429), a non-PC."""
+	from bpt import perangkat
+
+	frappe.set_user(user_a)
+	with palsu("CEK-A"):
+		frappe.local.form_dict = frappe._dict(cmd="bpt.spbe.tarik_dokumen", kursor="", batas=1)
+		h = tarik_dokumen(kursor="", batas=1)
+		assert set(frappe.local.form_dict) == {"cmd"} and len(h["dokumen"]) == 1 and h["ada_lagi"] is True, h
+		c = cek_dokumen(type="LO", number="lo/9/1")
+		assert c["ada"] is True and c["di_spbe_ini"] is True, c
+		perangkat._harus(lambda: tarik_dokumen(kursor="x"), frappe.ValidationError, "Parameter tidak valid. ID")
+		# the 31st call within the window: 429 (30 per 60 s by default, each door its own count)
+		for pintu, fn in (("tarik", lambda: tarik_dokumen(batas=1)), ("cek", lambda: cek_dokumen(type="SPA", number="X"))):
+			frappe.cache.delete(_kunci_batas(user_a, pintu))
+			for _ in range(BATAS_PINTU[pintu][1]):
+				fn()
+			perangkat._harus(fn, frappe.RateLimitExceededError, "Ditolak. ID")
+			frappe.cache.delete(_kunci_batas(user_a, pintu))
+		frappe.set_user("Administrator")
+		for fn in (lambda: tarik_dokumen(), lambda: cek_dokumen(type="SPA", number="X")):
+			replikasi.reset_tolak()  # one audit line per user a minute: each refusal read by its own
+			e = perangkat._harus(fn, frappe.PermissionError, "Ditolak. ID")
+			assert perangkat._sebab(e) == "tolak:spbe:bukan-spbe", perangkat._sebab(e)
+	frappe.set_user(user_a)
+	with replikasi.konfig_uji(bpt_mode="tunggal"), perangkat._gerbang_uji(None):
+		replikasi.reset_tolak()
+		e = perangkat._harus(lambda: tarik_dokumen(), frappe.PermissionError, "Ditolak. ID")
+		assert perangkat._sebab(e) in ("tolak:spbe:mode", "tolak:perangkat:mode"), perangkat._sebab(e)
+	frappe.set_user("Administrator")
 
 
 def _uji_dokumen_bentrok(ja, jb, contoh):

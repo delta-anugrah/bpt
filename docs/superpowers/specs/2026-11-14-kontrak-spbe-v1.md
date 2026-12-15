@@ -267,6 +267,58 @@ Pertamina needs it), `signature_ref`.
 
 `number` is compared normalised (trimmed, runs of whitespace as one space, upper case) with `type` to find two live documents with the same number; the newer one is marked as clashing, nothing is rejected or deleted.
 
+### 4.8a Pulling documents (cloud to PC, added 2026-12-16)
+
+SPA and LO are issued in the cloud (`bpt/dokumen_spbe.py`). Two more device doors on `perangkat.<domain>`, same
+transport, identity and order as `kirim` (layer 0, the token gate, then the caller's own Has Role rows exactly Gate
+SPBE, the door's call limit, mode sumber, `perangkat.jaga("SPBE")`). Both are POST with form or JSON fields; both write
+nothing. An agent that does not know them keeps working; an older cloud answers 403 or 404 (the agent backs off for an
+hour), 429 is the call limit (the agent backs off).
+
+**`bpt.spbe.tarik_dokumen(kursor, batas)`**: `kursor` is opaque text (empty for the start; pass back the last answer's
+unchanged), `batas` 1..500 (default 500; digits accepted). A malformed cursor or `batas` is 417 "Parameter tidak
+valid. ID <id>". Answers the SPA and LO of **the caller's own SPBE only** (the PC row's SPBE, never a parameter),
+cancelled and soft-deleted rows included, ordered by the cloud's last change, strictly after the cursor:
+
+| Key | Type | Rule |
+|---|---|---|
+| `versi` | int | 1 |
+| `dokumen` | list | at most `batas` items |
+| `kursor` | text | the last item's position; the sent one when the page is empty |
+| `ada_lagi` | bool | another page follows |
+| `waktu_server` | timestamp | the cloud's clock |
+
+Each item has the section 4.8 keys as wire values, minus `site_id` and the three edit keys: `id`, `created_at`,
+`updated_at`, `deleted_at` (null when live), `type`, `number`, `company_id`, `vehicle_id`, `qty` (decimal text with 3
+places, `"1000.000"`), `uom`, `product`, `valid_from`, `valid_to`, `status`, `erp_ref`, `company_code`,
+`company_name`, `plate`, `source` (`CLOUD` or `GATE`; a row stored without one is `GATE`: only a gate ever sent one
+without it), `created_by_name`, `reason`, `cloud_checked` (bool), and two more:
+
+| Key | Type | Rule |
+|---|---|---|
+| `conflict` | bool | another, older live document holds this number (the cloud's clash mark) |
+| `riwayat` | list | the document's newest 20 history rows, newest first; `[]` when none |
+
+A `riwayat` row is `{id, at, by_name, origin, reason, changes}`: `id` a UUID (stable, the gate upserts by it), `at` a
+timestamp, `by_name` text up to 140, `origin` `CLOUD` or `GATE`, `reason` text up to 500, `changes` a list of
+`{field, lama, baru}` with screen labels as text. Call limit per account: 30 per 60 s (site config
+`bpt_spbe_batas_tarik`). Accepted gap: a cursor is a watermark on the cloud's `modified`, so a write that commits later
+with an earlier `modified` than a page already read is skipped until the agent restarts from an empty cursor.
+
+**`bpt.spbe.cek_dokumen(type, number)`**: `type` `SPA` or `LO`, `number` text 1..50 (the 2.x text rules), else 417.
+Looks the number up, normalised as above, among the live documents (not `CANCELLED`, not deleted) of **every** SPBE; the
+oldest live one answers:
+
+| Key | Type | Rule |
+|---|---|---|
+| `ada` | bool | a live document holds the number |
+| `di_spbe_ini` | bool | that document is the caller's SPBE's |
+| `status` | enum or null | its status (`OPEN`, `IN_USE`, `CONSUMED`) |
+| `spbe_nama` | text or null | its SPBE's display name, only when `ada` |
+
+No company, vehicle or maker is returned. Call limit per account: 30 per 60 s (site config `bpt_spbe_batas_cek`). The
+audit line holds the type and the result, never the number.
+
 ### 4.9 `awak` (`crews`), retired 2026-11-17: `sudah`, not stored (the driver's name rides on the visit, 4.1)
 
 | Key | Type | R/O | Rule |

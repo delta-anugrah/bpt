@@ -464,7 +464,10 @@ def _check():
 
 			assert perangkat.METODE_PERAN == {
 				"PC BPT": ("bpt.retest.kirim", "bpt.kamera.unggah", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
-				"Gate SPBE": ("bpt.spbe.kirim", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
+				"Gate SPBE": (
+					"bpt.spbe.kirim", "bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen", "bpt.perangkat.lapor",
+					"bpt.perangkat.perpanjang",
+				),
 			}, "perangkat.METODE_PERAN changed: the contract and the agent mirror it"
 			assert perangkat.pengguna_pc(pc["bpt"][0]) and perangkat.pengguna_pc(pc["spbe"][0])
 			assert not perangkat.pengguna_pc("Administrator") and not perangkat.pengguna_pc("Guest")

@@ -237,8 +237,8 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				if (!alasanJelas(v.alasan || "")) return galatDlg(d, "Alasan harus minimal 10 karakter dan bukan satu huruf yang diulang.");
 				const args = { name: b.name, alasan: v.alasan };
 				if (Number(v.qty) !== Number(b.qty)) args.qty = v.qty;
-				if (v.valid_from !== b.valid_from) args.valid_from = v.valid_from;
-				if (v.valid_to !== b.valid_to) args.valid_to = v.valid_to;
+				if ((v.valid_from || "") !== (b.valid_from || "")) args.valid_from = v.valid_from;
+				if ((v.valid_to || "") !== (b.valid_to || "")) args.valid_to = v.valid_to;
 				if (v.company_id && v.company_id !== awal.company_id) args.company_id = v.company_id;
 				if ((v.vehicle_id || "") !== (awal.vehicle_id || "")) args.vehicle_id = v.vehicle_id || "";
 				return panggil("bpt.dokumen_spbe.ubah", args).then(

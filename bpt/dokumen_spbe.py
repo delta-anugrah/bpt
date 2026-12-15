@@ -171,7 +171,8 @@ def buat(spbe, type, number, company_id, product, qty, valid_from, valid_to, veh
 	_wajib_spbe(spbe)
 	if type not in JENIS:
 		frappe.throw("Jenis dokumen harus SPA atau LO.")
-	number = _teks("Nomor dokumen", number, 1, 60)
+	# the wire's limit (contract 4.8 `number` 1..50): a longer cloud number would be dropped by the gate's pull
+	number = _teks("Nomor dokumen", number, 1, spbe_mod.NO_DOK[2])
 	if product not in PRODUK:
 		frappe.throw("Produk tidak dikenal.")
 	try:
