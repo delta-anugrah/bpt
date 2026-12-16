@@ -76,9 +76,10 @@ _MAKS = PERLU_MAX  # Max beside a BPT role
 # Beranda, stations, stock or DOs; SPBE's sidebar holds SPBE Live alone for Pertamina (peran.boot).
 _PERTAMINA = {
 	"login", "bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
-	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live",
-	"dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit",
+	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live", "dokumen_spbe",
 }  # fmt: skip
+# SPA/LO are made, edited and cancelled by the MOR of the SPBE only (Abel 2026-12-16); everyone else views
+_SPA_TULIS = {"dokumen_spbe_ubah", "dokumen_spbe_edit"}
 # an SPBE role: its Plant Floor and (Max) stations, plus the Stock sidebar and DOs that Paket Max's BACA grants an
 # SPBE-only Max user today (no BPT Live, Beranda, retests, reports or Alokasi: peran.md, SPBE roles), and
 # `unduh`: list export and the DO / stock PDFs were theirs on main (final review I1)
@@ -86,14 +87,14 @@ _SPBE = {"login", "spbe", "data_kendaraan", "spbe_live", "stasiun", "stok", "kir
 BAWAAN: dict[str, frozenset[str]] = {
 	# the region's rows only, but the same screens and edits (Alokasi, SPK) as Pertamina
 	peran.PERTAMINA: frozenset(_PERTAMINA),
-	peran.PERTAMINA_MOR: frozenset(_PERTAMINA),
+	peran.PERTAMINA_MOR: frozenset(_PERTAMINA | _SPA_TULIS),
 	akun.ADMIN: frozenset(_PERTAMINA | {"pengguna_pertamina"}),
 	# owner: operator's screens, plus its own SPK (read only) and its operators' accounts (page pengguna-bengkel)
 	peran.PEMILIK: frozenset({"login", "spk_lihat", "pengguna_bengkel"} | _PROSES | _MAKS),
 	# operator: its own site's screens; no SPK (no DocPerm), Alokasi read of its BPT's row only, no accounts screen
 	peran.OPERATOR: frozenset({"login"} | _PROSES | _MAKS),
 	# an SPBE's owner manages its SPBE's operators on the same screen (Abel 2026-12-07, `akun_pemilik`)
-	peran.PEMILIK_SPBE: frozenset(_SPBE | {"pengguna_bengkel", "dokumen_spbe_ubah", "dokumen_spbe_edit"}),
+	peran.PEMILIK_SPBE: frozenset(_SPBE | {"pengguna_bengkel"}),
 	peran.OPERATOR_SPBE: frozenset(_SPBE),
 }
 # Pertamina's three sign in where Pertamina's data lives: on the copy once it is installed. A cloud with a copy
@@ -126,9 +127,13 @@ TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-
 # Owners and operators never write Alokasi or SPK (Pertamina's; fix round 1, 2026-11-24): never projected (no write
 # DocPerm), never `boleh`, so `ubah_cloud` and the cloud's fences never let them in either.
 _PERTAMINA_SAJA = {"alokasi_ubah": "hanya Pertamina yang mengisi", "spk_ubah": "hanya Pertamina yang mengisi"}
+# SPA/LO writes are the MOR's alone (Abel 2026-12-16): locked for every other role, whatever a System Manager stores
+_HANYA_MOR = {f: "hanya MOR yang membuat SPA/LO" for f in _SPA_TULIS}
 TANPA_CAKUPAN = {
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
-	**{r: dict(_PERTAMINA_SAJA) for r in peran.TERCAKUP},
+	peran.PERTAMINA: dict(_HANYA_MOR),
+	akun.ADMIN: dict(_HANYA_MOR),
+	**{r: {**_PERTAMINA_SAJA, **_HANYA_MOR} for r in peran.TERCAKUP},
 }
 MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own Pengguna screen
 
@@ -1131,7 +1136,12 @@ def _check_simpan(uji: dict, beri) -> None:
 
 	# owners and operators never get Alokasi/SPK edits, in any mode (fix round 1): locked, refused, never projected
 	for r in peran.TERCAKUP:
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah"}, r
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *_SPA_TULIS}, r
+	# SPA/LO writes are the MOR's alone (Abel 2026-12-16): locked for Pertamina pusat and Admin Pertamina too
+	for r in (peran.PERTAMINA, akun.ADMIN):
+		assert _SPA_TULIS <= set(daftar()["terkunci_peran"][r]), r
+	assert not _SPA_TULIS & set(daftar()["terkunci_peran"].get(peran.PERTAMINA_MOR, {})), "MOR's SPA/LO locked"
+	assert _SPA_TULIS <= BAWAAN[peran.PERTAMINA_MOR] and not any(_SPA_TULIS & BAWAAN[r] for r in ATUR if r != peran.PERTAMINA_MOR)
 	for m in ("tunggal", "sumber"):
 		ditolak("Administrator", json.dumps({peran.PEMILIK: [*pemilik, "alokasi_ubah"]}), mode=m)
 		ditolak("Administrator", json.dumps({peran.OPERATOR: [*sorted(sebelum[peran.OPERATOR]), "spk_ubah"]}), mode=m)
