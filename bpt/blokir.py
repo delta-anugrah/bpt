@@ -235,6 +235,10 @@ HALAMAN_PERAN = {
 }
 PENGGUNA = "Pengguna"  # the sidebar and the desktop icon
 SALINAN_METODE = ("frappe.core.doctype.user.user.sign_up",)  # no sign-up: accounts are made by Admin Pertamina
+# Frappe's web reset of another user's OTP (the User form's "Reset OTP Secret", System Manager): wherever the OTP is
+# required a reset is bench only (`akun.reset_otp`) or on a screen that judges its target, and this one let a System
+# Manager clear a peer's phone, then set a password and enrol its own (leak hunt 2026-12-16)
+TUNGGAL_METODE = ("frappe.twofactor.reset_otp_secret",)
 INFRA = {"Workspace", "Workspace Sidebar", "Number Card", "Desktop Icon"}
 
 
@@ -608,6 +612,8 @@ def tolak(*args, **kwargs):
 				_ditolak()
 			if metode in SALINAN_METODE and salinan_atau_asing():
 				_ditolak()
+			if metode in TUNGGAL_METODE and mode() != "tunggal":
+				_ditolak()
 			if metode not in METODE_BOLEH:
 				skrip = _skrip()
 				for jenis, x in _modul(metode):
@@ -889,6 +895,15 @@ def _check(kosong=False):
 		assert not ditolak(m + "frappe.desk.search.search_link", doctype="Customer", txt="")
 		# the ways around the gate the review found
 		assert ditolak("/api/v1/resource/Sales Invoice")
+		# Frappe's web OTP reset: tunggal only (leak hunt 2026-12-16: a System Manager reset a peer's phone on the cloud)
+		from bpt.replikasi import konfig_uji
+
+		otp = m + "frappe.twofactor.reset_otp_secret"
+		with konfig_uji(bpt_mode="tunggal"):
+			assert not ditolak(otp, "POST", user="x@contoh.test"), "reset_otp_secret refused in tunggal"
+		for mode_otp in ("sumber", "salinan", "Salinan"):
+			with konfig_uji(bpt_mode=mode_otp):
+				assert ditolak(otp, "POST", user="x@contoh.test"), f"reset_otp_secret open in {mode_otp}"
 		assert ditolak("/api/v2/document/Sales Invoice/x")
 		assert ditolak("/api/v2/doctype/Account/count")
 		assert ditolak("/api/v2/method/Sales Invoice/make_delivery_note")
