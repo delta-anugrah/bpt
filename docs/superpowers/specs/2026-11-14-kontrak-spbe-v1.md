@@ -405,7 +405,7 @@ parameter is 417 "Parameter tidak valid. ID <id>". An older cloud answers 403 or
 
 **`bpt.spbe.tarik_master(kursor, batas)`** (read only): the master data of **the caller's SPBE's MOR**, made by
 Pertamina MOR on the Master SPBE page, page by page on one cursor. `batas` 1..500. Inactive and replaced rows are sent
-too, so the PC learns a deactivation. Rows changed in the last 60 seconds wait for a later page (the same SETTLE as 4.8a).
+too, so the PC learns a deactivation; rows deleted at the gate carry `deleted_at` (a tag has none). Rows changed in the last 60 seconds wait for a later page (the same SETTLE as 4.8a).
 
 | Key | Type | Rule |
 |---|---|---|
