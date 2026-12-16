@@ -85,8 +85,11 @@ def _waktu(x):
 
 
 def _jumlah(x, type: str) -> float:
-	"""A sent quantity: more than 0, at most `spbe.QTY_MAKS` (the gate's numeric(14,3)), at most 3 decimals, whole for
-	an LO (cylinders). A refusal names the rule."""
+	"""A sent quantity: optional (empty is stored as 0, "no quantity given", Abel 2026-12-16), else more than 0, at
+	most `spbe.QTY_MAKS` (the gate's numeric(14,3)), at most 3 decimals, whole for an LO (cylinders). A refusal names
+	the rule."""
+	if x is None or (isinstance(x, str) and not x.strip()):
+		return 0.0
 	if isinstance(x, bool) or not isinstance(x, (str, int, float)):
 		frappe.throw("Jumlah tidak valid.")
 	try:
@@ -95,8 +98,8 @@ def _jumlah(x, type: str) -> float:
 		frappe.throw("Jumlah tidak valid.")
 	if not d.is_finite():
 		frappe.throw("Jumlah tidak valid.")
-	if d <= 0:
-		frappe.throw("Jumlah harus lebih dari 0.")
+	if d < 0:
+		frappe.throw("Jumlah tidak boleh negatif.")
 	if d > spbe_mod.QTY_MAKS:
 		frappe.throw("Jumlah terlalu besar.")
 	if d != d.quantize(Decimal("0.001")):
@@ -196,7 +199,7 @@ def daftar(spbe=None, jenis=None, status=None, sumber=None, bentrok=0, dari=None
 
 
 @frappe.whitelist(methods=["POST"])
-def buat(spbe, type, number, company_id, product, qty, valid_from, valid_to, vehicle_id=None) -> dict:
+def buat(spbe, type, number, company_id, product, valid_from, valid_to, qty=None, vehicle_id=None) -> dict:
 	"""Issue one SPA or LO at an in-scope SPBE. `uom` follows the type; a number already live anywhere is refused."""
 	akses.wajib("dokumen_spbe_ubah")
 	_jaga_mode()
@@ -515,7 +518,11 @@ def _uji(tpm, setup):
 	ditolak(pert, buat, **isi(a, number="SPA/CEK/1", type="SPA", product="LPG_BULK"))  # SPA without a vehicle
 	ditolak(pert, buat, **isi(a, number="LO/CEK/3", valid_to=dari))
 	ditolak(pert, buat, **isi(a, number="LO/CEK/3", product="LPG_BULK"))
-	ditolak(pert, buat, **isi(a, number="LO/CEK/3", qty=0))
+	ditolak(pert, buat, **isi(a, number="LO/CEK/3", qty=-1))
+	# no quantity (Abel 2026-12-16): empty and 0 stored as 0, which the gate shows as "–"
+	for i, kosong in enumerate((None, "", 0)):
+		q = sebagai(pert, buat, **isi(a, number=f"LO/CEK/KOSONG{i}", qty=kosong))["name"]
+		assert frappe.db.get_value(DT, q, "qty") == 0, kosong
 	ditolak(pert, buat, **isi(a, number="LO/<b>"))
 	ditolak(pert, buat, **isi(a, number="LO/CEK/3", qty=10.5))  # tabung come whole
 	for salah in ("", None, "bukan tanggal", "2026-13-45", 5):
@@ -635,7 +642,7 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		assert "Tidak ada yang berubah" in ditolak(pert, ubah, e, "tidak jadi ubah apa-apa")
 		assert "Tidak ada yang berubah" in ditolak(pert, ubah, e, "tidak jadi ubah apa-apa", qty=560)
 		assert not frappe.db.exists("Riwayat Dokumen SPBE", {"dokumen": e}), "a refused edit left history"
-		ditolak(pert, ubah, e, "salah ketik jumlah", qty=0)
+		ditolak(pert, ubah, e, "salah ketik jumlah", qty=-5)
 		ditolak(pert, ubah, e, "salah ketik jumlah", qty=10.5)  # tabung come whole
 		ditolak(pert, ubah, e, "salah ketik jumlah", valid_to=str(add_days(now_datetime(), -1)))
 		assert "Tanggal tidak valid" in ditolak(pert, ubah, e, "salah ketik jumlah", valid_from="bukan tanggal")

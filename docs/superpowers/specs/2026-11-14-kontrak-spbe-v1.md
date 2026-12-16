@@ -247,7 +247,7 @@ Pertamina needs it), `signature_ref`.
 | `number` | text 1..50 | R | |
 | `company_id` | id | R | |
 | `vehicle_id` | id | O | |
-| `qty` | decimal | R | > 0 |
+| `qty` | decimal | R | >= 0; `0` = no quantity given (since 2026-12-16: the gate shows "–" and checks no variance) |
 | `uom` | enum | R | `KG`, `CYL` |
 | `product` | enum | R | `LPG_BULK`, `LPG_3KG`, `LPG_5_5KG`, `LPG_12KG`, `LPG_50KG` |
 | `valid_from` | timestamp | R | |
@@ -298,7 +298,7 @@ cancelled and soft-deleted rows included, ordered by the cloud's last change, st
 | `waktu_server` | timestamp | the cloud's clock |
 
 Each item has the section 4.8 keys as wire values, minus `site_id` and the three edit keys: `id`, `created_at`,
-`updated_at`, `deleted_at` (null when live), `type`, `number`, `company_id`, `vehicle_id`, `qty` (decimal text with 3
+`updated_at`, `deleted_at` (null when live), `type`, `number`, `company_id`, `vehicle_id`, `qty` (`"0.000"` when the document has no quantity; decimal text with 3
 places, `"1000.000"`), `uom`, `product`, `valid_from`, `valid_to`, `status`, `erp_ref`, `company_code`,
 `company_name`, `plate`, `source` (`CLOUD` or `GATE`; a row stored without one is `GATE`: only a gate ever sent one
 without it), `created_by_name`, `reason`, `cloud_checked` (bool), and two more:

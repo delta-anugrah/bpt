@@ -125,7 +125,7 @@
     - POST, `akses.wajib("dokumen_spbe_ubah")`.
     - `type` must be SPA or LO. SPA requires `vehicle_id` with `product == "LPG_BULK"` and `uom` KG. LO requires product not LPG_BULK and `uom` CYL. `uom` is derived, never sent.
     - The SPBE must be in `lingkup_spbe`. `company_id` must be a live Perusahaan SPBE row of that SPBE, and `vehicle_id` a live Kendaraan SPBE row of that SPBE and company.
-    - `valid_to > valid_from`; `qty > 0`.
+    - `valid_to > valid_from`; `qty >= 0` (empty or 0 = no quantity, Abel 2026-12-16).
     - Under `kunci_dokumen`: if any live row has the same `nomor_kunci`, `frappe.throw` with this message: `"Nomor {type} {number} sudah ada di {nama SPBE} (status {label status}). Dokumen tidak dibuat."`
     - Otherwise insert with `name = str(uuid7())` (the same id format the PC uses), `sumber = "Cloud"`, `cek_cloud = "Sudah dicek"`, `dibuat_oleh = full name of the user`, `created_at = updated_at = now`, `seq = 0`, `status = "OPEN"`. Then `log` it like any write and audit it (`spbe.audit`).
     - Returns `{"name": ...}`.
