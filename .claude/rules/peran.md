@@ -124,9 +124,9 @@ on the diff.
   (`bpt/bengkel.py`, System Manager or Administrator by its own Has Role rows, mode sumber only; `bengkel.md`): first
   the bengkel (Company and BPT), then one enabled owner per bengkel (exactly Pemilik BPT, scope from `peran.atur`, Paket
   Max by the package) and its PCs (Tambah PC: a one-time activation code, the PC makes its own account at `aktivasi`). Owners create their operators on their own screen (`akun_pemilik`). `make
-  setup-cloud`'s owners CSV (`pasang.cloud`) and `seed_demo` are the only other paths, besides mode tunggal's User
-  form (`bpt/pengguna.py`, Abel 2026-11-09): a System Manager picks one role of Pertamina, Pertamina MOR, Pemilik BPT,
-  BPT User, Pemilik SPBE, SPBE User, System Manager, plus Company (and the site for an operator, or MOR); the scope
+  setup-cloud`'s owners CSV (`pasang.cloud`) and `seed_demo` are the only other paths, besides the User
+  form (`bpt/pengguna.py`, Abel 2026-11-09, mode tunggal; the cloud too since 2026-12-16): a System Manager picks one role of Pertamina, Pertamina MOR, Pemilik BPT,
+  BPT User, Pemilik SPBE, SPBE User, System Manager (not the two owner roles on the cloud), plus Company (and the site for an operator, or MOR); the scope
   comes from `atur`/`atur_mor`. Its fields
   (`bpt_peran`, `bpt_mor`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`) are permlevel 1 and `pengguna._aktif` checks
   System Manager again; Paket Max, PC BPT, Gate SPBE and Admin Pertamina are never chosen there, and an account
@@ -134,7 +134,18 @@ on the diff.
   SPBE dan Admin Pertamina tidak diatur dari form ini."); `pengguna.sebelum` acts only when `bpt_peran`, `bpt_perusahaan`,
   `bpt_bpt` or `bpt_mor` changed in that save (a stale stored choice, e.g. scope moved by User Permissions, must not
   come back on a list toggle or an `add_roles` save, leak hunt 2026-11-09); `bpt_sandi` (must equal `bpt_sandi_ulang`) feeds
-  `new_password` and is never stored; Administrator, Guest and every mode but tunggal are skipped. The User list's Peran BPT,
+  `new_password` in tunggal and is never stored. On the cloud (sumber, Abel 2026-12-16) it becomes a temporary password
+  after the save (`pengguna._cek_sandi_cloud` judges it by `akun.sandi_lemah` and refuses PC, Admin Pertamina and
+  replication accounts first; `sesudah` calls `akun.beri_sandi_sementara`: 24 h, changed at the first sign-in, which shows
+  the OTP QR; audit `pengguna:sandi_sementara` after commit, never the password). Whoever types it enrols the phone, so
+  (leak hunt 2026-12-16) an existing account gets one only when its STORED and sent roles are all in
+  `pengguna.SANDI_CLOUD` (Pertamina, Pertamina MOR, BPT User, SPBE User, Paket Max; a new account also System Manager),
+  never an owner-made account or the caller itself, and Frappe's web "Reset OTP Secret" is refused outside tunggal
+  (`blokir.TUNGGAL_METODE`): together they let a System Manager take over a peer. The PC and Admin Pertamina refusal
+  judges the stored roles too. An existing owner's form saves (its role is held, nothing re-scoped); the owner roles are refused as a new pick ("Pemilik dibuat dari
+  halaman Bengkel (menu Developer).": one owner per bengkel, `bengkel.md`), Administrator's password is never set there
+  (bench only, `akun.reset_otp`) and `akun.cek_user` still refuses a role whose Setelan Akses `login` is off. Guest
+  and the copy (salinan) are skipped. The User list's Peran BPT,
   Perusahaan / MOR and Paket columns (Abel 2026-12-09, `public/js/user_list.js`, every mode) come from `pengguna.daftar` (POST,
   `frappe.only_for("System Manager")`, at most `BATAS_DAFTAR` names): it reads Has Role, the Company User Permissions and
   `User.bpt_mor` with `frappe.get_all`, so the System Manager check is its only guard. Its permlevel-1 fields `bpt_kolom_*`

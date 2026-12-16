@@ -802,6 +802,9 @@ def boot(bootinfo):
 
 		if not akses.boleh("spbe_live"):
 			sidebar.pop("laporan spbe", None)
+		# Dokumen SPA LO's own sidebar (module BPT, so every BPT reader got it, 2026-12-16): only behind `dokumen_spbe`
+		if not akses.boleh("dokumen_spbe"):
+			sidebar.pop("dokumen spa lo", None)
 		# an SPBE-only owner or operator on Max: BPT's icon, sidebar, BPT Live and Beranda all take Paket Max, but none is
 		# theirs. Typed, /desk/bpt-live and /desk/bpt show "not found" (blokir.bundle.js halamanAsing: not in page_info)
 		if not roles & set(PERAN_BPT):
@@ -834,12 +837,12 @@ def boot(bootinfo):
 
 
 def _boot_tertutup(bootinfo):
-	"""boot's error path: no BPT, Manufacturing, Stock, SPBE, Laporan SPBE or Developer sidebar and no company in the
+	"""boot's error path: no BPT, Manufacturing, Stock, SPBE, Laporan SPBE, Dokumen SPA LO or Developer sidebar and no company in the
 	boot, rather than more than the user may see. Never raises."""
 	try:
 		sidebar = bootinfo.get("workspace_sidebar_item")
 		if isinstance(sidebar, dict):
-			for s in ("bpt", "manufacturing", "stock", "spbe", "laporan spbe", "developer"):
+			for s in ("bpt", "manufacturing", "stock", "spbe", "laporan spbe", "dokumen spa lo", "developer"):
 				sidebar.pop(s, None)
 	except Exception:
 		pass

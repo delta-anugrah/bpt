@@ -417,9 +417,9 @@ def ensure_setup():
 				dict(fieldname="bpt_nonaktif", fieldtype="Check", label="Nonaktif", insert_after="bpt_mor", permlevel=1,
 					read_only=1, in_list_view=1),
 			],
-			# mode tunggal's "Pengguna Baru" form on the first tab (bpt/pengguna.py, Abel 2026-11-09). Permlevel 1,
+			# the "Pengguna Baru" form on the first tab, tunggal and the cloud (bpt/pengguna.py, Abel 2026-11-09/12-16). Permlevel 1,
 			# like User.roles: everyone may save their own User record, and a self-chosen role or MOR would re-scope
-			# the user (peran.ubah). Hidden in the other modes (their Pengguna screens manage accounts)
+			# the user (peran.ubah). Hidden on the copy (its Pengguna screen manages accounts)
 			"User": [
 				# the section stays in every mode: bpt_mor and bpt_mesin_bpt sit in it. It follows a custom field:
 				# Frappe moves a custom Section Break inserted after a standard field down to the next Section Break,
@@ -427,10 +427,10 @@ def ensure_setup():
 				dict(fieldname="bpt_peran_sec", fieldtype="Section Break", label="Peran BPT",
 					insert_after="bpt_sandi_sementara"),
 				dict(fieldname="bpt_peran", fieldtype="Select", label="Peran", options="\n" + "\n".join(pengguna.PERAN),
-					insert_after="bpt_peran_sec", permlevel=1, no_copy=1, depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
+					insert_after="bpt_peran_sec", permlevel=1, no_copy=1, depends_on='eval:["tunggal","sumber"].includes(frappe.boot.bpt_mode)'),
 				dict(fieldname="bpt_mor", fieldtype="Select", label="MOR Pertamina (peran Pertamina MOR)", options=peran.MOR_OPSI,
 					insert_after="bpt_peran", permlevel=1,
-					depends_on='eval:doc.bpt_peran=="Pertamina MOR" || frappe.boot.bpt_mode!="tunggal"',
+					depends_on='eval:doc.bpt_peran=="Pertamina MOR" || !["tunggal","sumber"].includes(frappe.boot.bpt_mode)',
 					mandatory_depends_on='eval:doc.bpt_peran=="Pertamina MOR"'),
 				dict(fieldname="bpt_perusahaan", fieldtype="Link", label="Perusahaan", options="Company",
 					insert_after="bpt_mor", permlevel=1, no_copy=1, ignore_user_permissions=1,
@@ -442,10 +442,10 @@ def ensure_setup():
 				dict(fieldname="bpt_peran_col", fieldtype="Column Break", insert_after="bpt_bpt"),
 				# never stored: pengguna.sebelum hands it to Frappe's own new_password (strength check included)
 				dict(fieldname="bpt_sandi", fieldtype="Password", label="Kata Sandi", insert_after="bpt_peran_col",
-					permlevel=1, no_copy=1, print_hide=1, report_hide=1, depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
+					permlevel=1, no_copy=1, print_hide=1, report_hide=1, depends_on='eval:["tunggal","sumber"].includes(frappe.boot.bpt_mode)'),
 				dict(fieldname="bpt_sandi_ulang", fieldtype="Password", label="Konfirmasi Kata Sandi",
 					insert_after="bpt_sandi", permlevel=1, no_copy=1, print_hide=1, report_hide=1,
-					depends_on='eval:frappe.boot.bpt_mode=="tunggal"'),
+					depends_on='eval:["tunggal","sumber"].includes(frappe.boot.bpt_mode)'),
 				# the User list's columns (pengguna.daftar fills them live in public/js/user_list.js; always empty here)
 				*(dict(fieldname=f, fieldtype="Data", label=l, insert_after=a, read_only=1, hidden=1, in_list_view=1,
 					permlevel=1, no_copy=1, print_hide=1, report_hide=1)
@@ -935,6 +935,7 @@ TERJEMAHAN = {
 	"Collapse": "Tutup sidebar",  # the sidebar toggle (Abel 2026-10-28); Frappe's id file says "Jatuh" (fall)
 	"Stock": "Persediaan",  # ERPNext's id file has it lowercase: the Stock sidebar header and desktop tile
 	"Manufacturing": "Stasiun",  # its tile and sidebar hold the stations; a BPT makes nothing (Jesse 2026-10-29)
+	"Dokumen SPA LO": "Dokumen SPA/LO",  # its desktop tile (akses.IKON_FITUR): no slash in a Desktop Icon's name
 	"Warehouse": "Gudang",  # the id file leaves it in English: Gudang's list title and "Tambah Gudang"
 	"[Important] [AutoERP] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
 	"[Important] [ERPNext] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
