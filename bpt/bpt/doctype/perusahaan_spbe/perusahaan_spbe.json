@@ -7,13 +7,15 @@
  "engine": "InnoDB",
  "field_order": [
   "spbe",
+  "mor",
   "seq",
   "created_at",
   "updated_at",
   "deleted_at",
   "code",
   "nama",
-  "kind"
+  "kind",
+  "status"
  ],
  "fields": [
   {
@@ -68,11 +70,29 @@
    "label": "Jenis",
    "options": "\nTRANSPORTER\nAGENT",
    "read_only": 1
+  },
+  {
+   "fieldname": "mor",
+   "fieldtype": "Select",
+   "label": "MOR",
+   "options": "\nMOR 1\nMOR 2\nMOR 3\nMOR 4\nMOR 5\nMOR 6\nMOR 7\nMOR 8",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "\nACTIVE\nINACTIVE",
+   "read_only": 1,
+   "in_list_view": 1
   }
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-17 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Perusahaan SPBE",

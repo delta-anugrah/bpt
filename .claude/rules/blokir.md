@@ -35,7 +35,7 @@ List) but out of reach, for everyone including Administrator. To make something 
   Alokasi, Pengguna, Data Kendaraan, Dokumen SPA LO, Developer, Manufacturing, Stock, System, Users) are in `blokir.SIDEBAR_TETAP`.
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (Workstation, Plant Floor, Downtime; Stock Entry,
   DO, Pelanggan (Customer, missing from ERPNext's Stock sidebar: `setup.TAMBAH_SIDEBAR`, Abel 2026-12-09), stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate.
-- **SPBE's sidebar (Jesse 2026-10-30)** (`workspace_sidebar/spbe.json`: SPBE Live (since 2026-11-30), Dokumen SPA/LO (2026-12-15), Plant Floor, then Stasiun:
+- **SPBE's sidebar (Jesse 2026-10-30)** (`workspace_sidebar/spbe.json`: SPBE Live (since 2026-11-30), Dokumen SPA/LO (2026-12-15), Master SPBE (2026-12-17, page `master-spbe` by the same `dokumen_spbe`, also in the Dokumen SPA LO sidebar), Plant Floor, then Stasiun:
   Workstation, Downtime) has `module` Manufacturing: Frappe sends a sidebar only to readers of its module, and there is no "SPBE"
   module. So everyone reading Plant Floor got it, and `peran.boot` drops it for
   anyone without an SPBE role, except who holds Setelan Akses `spbe_live` or `dokumen_spbe` (Pertamina and Pertamina MOR by default): those two pages only, each by its own switch. A Pro SPBE owner sees SPBE Live and Plant Floor (the stations need Max). Both

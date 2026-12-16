@@ -1,6 +1,6 @@
 # SPBE master data from the cloud: design
 
-Status: draft for review (Abel, decisions of 2026-12-16). Built so far: the SPA/LO writers (section 3, v0.0.101).
+Status: cloud side implemented in bpt v0.0.102 (branch feat/master-spbe-sop), not yet merged (Abel, decisions of 2026-12-16). The SPA/LO writers (section 3) shipped in v0.0.101.
 Repos: bpt (cloud), agen-lokasi (the PC's agent), spbe-gate (PC SPBE edge + tablet).
 
 ## 1. Decisions (Abel 2026-12-16)

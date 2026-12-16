@@ -66,6 +66,10 @@ def _boleh_tulis(kode) -> bool:
 	return mor in {f"MOR {n}" for n in peran.MOR} and frappe.db.get_value("SPBE", kode, "mor") == mor
 
 
+def _mor(spbe: str) -> str:
+	return frappe.db.get_value("SPBE", spbe, "mor") or ""
+
+
 def _wajib_spbe(kode, tulis: bool = False) -> None:
 	if not (_boleh_tulis(kode) if tulis else _spbe_boleh(kode)):
 		frappe.throw(TOLAK, frappe.PermissionError)  # one answer for missing and foreign: no oracle
@@ -156,15 +160,17 @@ def _tolak_status(ada) -> None:
 
 @frappe.whitelist(methods=["POST"])
 def pilihan(spbe: str) -> dict:
-	"""The companies and vehicles of one in-scope SPBE, for the Buat dialog's dependent selects."""
+	"""The active companies and vehicles of one in-scope SPBE's MOR (masters are the MOR's, Abel 2026-12-16), for the
+	Buat dialog's dependent selects."""
 	akses.wajib("dokumen_spbe")
 	_wajib_spbe(spbe)
+	mor = _mor(spbe)
 	perusahaan = frappe.get_list(
-		"Perusahaan SPBE", filters={"spbe": spbe, **HIDUP}, fields=["name", "nama", "code"], order_by="nama asc",
-		limit_page_length=0,
+		"Perusahaan SPBE", filters={"mor": mor, "status": ("!=", "INACTIVE"), **HIDUP}, fields=["name", "nama", "code"],
+		order_by="nama asc", limit_page_length=0,
 	)
 	kendaraan = frappe.get_list(
-		"Kendaraan SPBE", filters={"spbe": spbe, **HIDUP}, fields=["name", "plate_display", "company_id"],
+		"Kendaraan SPBE", filters={"mor": mor, "status": ("!=", "BLOCKED"), **HIDUP}, fields=["name", "plate_display", "company_id"],
 		order_by="plate_display asc", limit_page_length=0,
 	)
 	return {"perusahaan": perusahaan, "kendaraan": kendaraan}
@@ -241,20 +247,20 @@ def buat(spbe, type, number, company_id, product, valid_from, valid_to, qty=None
 			frappe.throw("Jumlah tabung harus bilangan bulat.")
 		uom = "CYL"
 	pt = frappe.db.get_value(
-		"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "spbe": spbe, **HIDUP}, ["nama", "code"],
+		"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "mor": _mor(spbe), **HIDUP}, ["nama", "code"],
 		as_dict=True,
 	)
 	if not pt:
-		frappe.throw("Perusahaan tidak ada di SPBE ini.")
+		frappe.throw("Perusahaan tidak ada di MOR SPBE ini.")
 	plat = None
 	if vehicle_id:
 		kend = frappe.db.get_value(
 			"Kendaraan SPBE",
-			{"name": vehicle_id if isinstance(vehicle_id, str) else "", "spbe": spbe, "company_id": company_id, **HIDUP},
+			{"name": vehicle_id if isinstance(vehicle_id, str) else "", "mor": _mor(spbe), "company_id": company_id, **HIDUP},
 			"plate_display",
 		)
 		if not kend:
-			frappe.throw("Kendaraan tidak ada di SPBE dan perusahaan ini.")
+			frappe.throw("Kendaraan tidak ada di MOR dan perusahaan ini.")
 		plat = kend
 	kunci = spbe_mod.nomor_kunci(type, number)
 	kini = now_datetime()
@@ -364,20 +370,20 @@ def ubah(name, alasan, company_id=None, vehicle_id=None, qty=None, valid_from=No
 				frappe.throw("SPA harus menyebut kendaraan.")
 			if company_id is not None:
 				pt = frappe.db.get_value(
-					"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "spbe": doc.spbe, **HIDUP},
+					"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "mor": _mor(doc.spbe), **HIDUP},
 					["nama", "code"], as_dict=True,
 				)
 				if not pt:
-					frappe.throw("Perusahaan tidak ada di SPBE ini.")
+					frappe.throw("Perusahaan tidak ada di MOR SPBE ini.")
 				baru.update(company_name=pt.nama, company_id=company_id, company_code=pt.code)
 			if kend_id and (company_id is not None or vehicle_id is not None):
 				plat = frappe.db.get_value(
 					"Kendaraan SPBE",
-					{"name": kend_id if isinstance(kend_id, str) else "", "spbe": doc.spbe, "company_id": pt_id, **HIDUP},
+					{"name": kend_id if isinstance(kend_id, str) else "", "mor": _mor(doc.spbe), "company_id": pt_id, **HIDUP},
 					"plate_display",
 				)
 				if not plat:
-					frappe.throw("Kendaraan tidak ada di SPBE dan perusahaan ini.")
+					frappe.throw("Kendaraan tidak ada di MOR dan perusahaan ini.")
 				baru["plate"] = plat
 			elif vehicle_id is not None and not kend_id:
 				baru["plate"] = ""  # cleared: `selisih` sees "" (not None) and records "Plat: X -> -"
@@ -486,9 +492,9 @@ def _uji(tpm, setup):
 	b = "CEK-B"
 	master = {}
 	for s in (a, b):
-		pt = frappe.get_doc({"doctype": "Perusahaan SPBE", "name": str(uuid.uuid4()), "spbe": s, "code": f"P-{s}", "nama": f"PT Uji {s}", "kind": "TRANSPORTER"}).insert(ignore_permissions=True)
+		pt = frappe.get_doc({"doctype": "Perusahaan SPBE", "name": str(uuid.uuid4()), "spbe": s, "mor": frappe.db.get_value("SPBE", s, "mor"), "code": f"P-{s}", "nama": f"PT Uji {s}", "kind": "TRANSPORTER"}).insert(ignore_permissions=True)
 		kd = frappe.get_doc(
-			{"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": s, "plate_display": f"B 1 {s[-1]}", "company_id": pt.name,
+			{"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": s, "mor": frappe.db.get_value("SPBE", s, "mor"), "plate_display": f"B 1 {s[-1]}", "company_id": pt.name,
 			"company_name": pt.nama, "type": "SKID_TANK", "status": "ACTIVE"}
 		).insert(ignore_permissions=True)
 		master[s] = (pt.name, kd.name)
@@ -557,7 +563,7 @@ def _uji(tpm, setup):
 	for salah in ("bukan tanggal", "2026-13-45"):
 		assert "Tanggal tidak valid" in ditolak(pert, daftar, dari=salah)
 		assert "Tanggal tidak valid" in ditolak(pert, daftar, sampai=salah)
-	ditolak(adm, buat, **isi(a, number="LO/CEK/3", company_id=master[b][0]))  # another SPBE's company
+	ditolak(adm, buat, **isi(a, number="LO/CEK/3", company_id=master[b][0]))  # another MOR's company
 	ditolak(adm, buat, **isi(a, number="LO/CEK/3", vehicle_id=master[b][1]))
 	spa = sebagai(adm, buat, **isi(a, number="SPA/CEK/1", type="SPA", product="LPG_BULK", vehicle_id=master[a][1], qty=5000))
 	assert frappe.db.get_value(DT, spa["name"], ["uom", "plate"]) == ("KG", f"B 1 {a[-1]}"), "SPA is kg, with its plate"
@@ -675,7 +681,7 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		ditolak(pert, ubah, e, "salah ketik jumlah", qty=10.5)  # tabung come whole
 		ditolak(pert, ubah, e, "salah ketik jumlah", valid_to=str(add_days(now_datetime(), -1)))
 		assert "Tanggal tidak valid" in ditolak(pert, ubah, e, "salah ketik jumlah", valid_from="bukan tanggal")
-		ditolak(pert, ubah, e, "salah ketik jumlah", company_id=master[b][0])  # another SPBE's company
+		ditolak(pert, ubah, e, "salah ketik jumlah", company_id=master[b][0])  # another MOR's company
 		ditolak(pert, ubah, e, "salah ketik jumlah", vehicle_id=master[b][1])
 		sebagai(pert, ubah, e, "salah ketik jumlah", qty=600)
 		assert frappe.db.get_value(DT, e, "qty") == 600
@@ -750,7 +756,7 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		ditolak(mor, detail, bb, jenis=frappe.PermissionError)
 		assert "SPA harus menyebut kendaraan." in ditolak(pert, ubah, sp, "kendaraan salah dihapus", vehicle_id="")
 		pt2 = frappe.get_doc(
-			{"doctype": "Perusahaan SPBE", "name": str(uuid.uuid4()), "spbe": a, "code": "P2-A", "nama": f"PT Uji {a}", "kind": "TRANSPORTER"}
+			{"doctype": "Perusahaan SPBE", "name": str(uuid.uuid4()), "spbe": a, "mor": frappe.db.get_value("SPBE", a, "mor"), "code": "P2-A", "nama": f"PT Uji {a}", "kind": "TRANSPORTER"}
 		).insert(ignore_permissions=True)
 		assert "Kendaraan tidak ada" in ditolak(pert, ubah, sp, "ganti perusahaan saja", company_id=pt2.name)  # its vehicle is the old PT's
 		lo = sebagai(pert, buat, **isi(a, number="LO/CEK/E7"))["name"]
@@ -885,7 +891,7 @@ def _check_paralel() -> str:
 			b_doc.flags.tanpa_lokasi = True
 			b_doc.insert(ignore_permissions=True)
 			pt = frappe.get_doc(
-				{"doctype": "Perusahaan SPBE", "name": str(uuid.uuid4()), "spbe": "CEK-P", "code": "P-P", "nama": "PT Uji P", "kind": "TRANSPORTER"}
+				{"doctype": "Perusahaan SPBE", "name": str(uuid.uuid4()), "spbe": "CEK-P", "mor": "MOR 3", "code": "P-P", "nama": "PT Uji P", "kind": "TRANSPORTER"}
 			).insert(ignore_permissions=True)
 			frappe.db.count(DT)  # this transaction's read view opens here
 			for nama, nomor in zip(lain, ("LO/PAR/1", "LO/PAR/2")):

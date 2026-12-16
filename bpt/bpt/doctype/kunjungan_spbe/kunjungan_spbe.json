@@ -29,7 +29,23 @@
   "document_number",
   "crew_code",
   "driver_name",
-  "langkah"
+  "langkah",
+  "bast_number",
+  "bast_at",
+  "bast_kg",
+  "bast_manual",
+  "bast_by_name",
+  "verified_by_name",
+  "verified_at",
+  "cylinders_in",
+  "cylinders_out",
+  "gi_number",
+  "approver_code",
+  "approver_name",
+  "substitute",
+  "substitute_reason",
+  "other_mor",
+  "manual"
  ],
  "fields": [
   {
@@ -138,7 +154,7 @@
    "fieldname": "vehicle_type",
    "fieldtype": "Select",
    "label": "Jenis kendaraan",
-   "options": "\nSKID_TANK\nAGENT_TRUCK",
+   "options": "\nSKID_TANK\nAGENT_TRUCK\nOWNER",
    "read_only": 1
   },
   {
@@ -184,11 +200,115 @@
    "label": "Langkah",
    "options": "Langkah Kunjungan",
    "read_only": 1
+  },
+  {
+   "fieldname": "bast_number",
+   "fieldtype": "Data",
+   "label": "No. BAST",
+   "read_only": 1,
+   "length": 64
+  },
+  {
+   "fieldname": "bast_at",
+   "fieldtype": "Datetime",
+   "label": "Jam BAST",
+   "read_only": 1
+  },
+  {
+   "fieldname": "bast_kg",
+   "fieldtype": "Float",
+   "label": "BAST (kg)",
+   "read_only": 1,
+   "precision": "3"
+  },
+  {
+   "fieldname": "bast_manual",
+   "fieldtype": "Check",
+   "label": "BAST manual",
+   "read_only": 1
+  },
+  {
+   "fieldname": "bast_by_name",
+   "fieldtype": "Data",
+   "label": "BAST oleh",
+   "read_only": 1,
+   "length": 140
+  },
+  {
+   "fieldname": "verified_by_name",
+   "fieldtype": "Data",
+   "label": "Diverifikasi Kepala Regu",
+   "read_only": 1,
+   "length": 140
+  },
+  {
+   "fieldname": "verified_at",
+   "fieldtype": "Datetime",
+   "label": "Jam verifikasi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cylinders_in",
+   "fieldtype": "Int",
+   "label": "Tabung masuk",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cylinders_out",
+   "fieldtype": "Int",
+   "label": "Tabung keluar",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gi_number",
+   "fieldtype": "Data",
+   "label": "No. GI",
+   "read_only": 1,
+   "length": 64
+  },
+  {
+   "fieldname": "approver_code",
+   "fieldtype": "Data",
+   "label": "Kode penyetuju",
+   "read_only": 1,
+   "length": 20
+  },
+  {
+   "fieldname": "approver_name",
+   "fieldtype": "Data",
+   "label": "Penyetuju",
+   "read_only": 1,
+   "length": 140
+  },
+  {
+   "fieldname": "substitute",
+   "fieldtype": "Check",
+   "label": "Awak pengganti",
+   "read_only": 1
+  },
+  {
+   "fieldname": "substitute_reason",
+   "fieldtype": "Small Text",
+   "label": "Alasan pengganti",
+   "read_only": 1
+  },
+  {
+   "fieldname": "other_mor",
+   "fieldtype": "Select",
+   "label": "MOR lain",
+   "read_only": 1,
+   "options": "\nMOR 1\nMOR 2\nMOR 3\nMOR 4\nMOR 5\nMOR 6\nMOR 7\nMOR 8"
+  },
+  {
+   "fieldname": "manual",
+   "fieldtype": "Check",
+   "label": "Input manual",
+   "read_only": 1
   }
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-17 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Kunjungan SPBE",

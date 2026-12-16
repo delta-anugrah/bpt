@@ -33,7 +33,7 @@ from decimal import Decimal
 
 import frappe
 
-from bpt import retest, replikasi, utils
+from bpt import replikasi, retest, utils
 
 VERSI = 1
 BATAS_KEJADIAN = 500  # items per batch
@@ -44,6 +44,11 @@ BATAS_PINTU = {
 	"kirim": ("bpt_spbe_batas_panggil", BATAS_PANGGIL),
 	"tarik": ("bpt_spbe_batas_tarik", 30),
 	"cek": ("bpt_spbe_batas_cek", 30),
+	# master data (bpt.master_spbe): the pull, the online lookup of an unknown tag or plate, a tag registration
+	"master": ("bpt_spbe_batas_master", 30),
+	"cari": ("bpt_spbe_batas_cari", 60),
+	"tag": ("bpt_spbe_batas_tag", 30),
+	"gi": ("bpt_spbe_batas_gi", 60),
 }
 TARIK_MAKS = 500  # documents per `tarik_dokumen` page
 SETTLE = 60  # seconds a row waits before `tarik_dokumen` sends it: longer than any write transaction, lock waits included
@@ -61,10 +66,14 @@ JENIS = {
 	"kendaraan": "Kendaraan SPBE",
 	"perusahaan": "Perusahaan SPBE",
 	"dokumen": "Dokumen SPBE",
+	# the SOP gate flow (2026-12-17 design): one row per hold (Formulir IX.11) and per barrier open/close (VIII.7)
+	"ketidaksesuaian": "Ketidaksesuaian SPBE",
+	"palang": "Event Palang SPBE",
 }
 # retired 2026-11-17 (contract 11): accepted from old senders, answered `sudah`, never checked past the envelope or stored
 DIHENTIKAN = frozenset(("awak", "transaksi", "bongkar", "qc"))
 INDUK = "Kunjungan SPBE"
+MASTER = ("Perusahaan SPBE", "Kendaraan SPBE")  # gate-made masters still arrive; a MOR-made one is the cloud's
 KUNCI_KEJADIAN = frozenset(("event_id", "seq", "jenis", "data"))
 
 # (spec, required) per wire key; contract sections 2 and 4
@@ -77,6 +86,8 @@ UMUM = {
 DIABAIKAN = ("site_id",)  # accepted, never stored: the SPBE is the account's
 PLAT, NAMA_PT, NO_DOK, ERP = ("teks", 1, 20), ("teks", 1, 100), ("teks", 1, 50), ("teks", 1, 64)
 NAMA_ORANG = ("teks", 1, 100)
+NAMA_PEMBUAT = ("teks", 1, 140)
+MOR_SAH = tuple(f"MOR {n}" for n in range(1, 9))
 DOK = ("enum", ("SPA", "LO", "DO", "SPP", "BPPK"))
 SPEK = {
 	"visit": {
@@ -91,7 +102,7 @@ SPEK = {
 		"state": (("enum", ("IN_SITE", "COMPLETED", "CANCELLED")), True),
 		"flags": (("penanda",), True),
 		"plate": (PLAT, True),
-		"vehicle_type": (("enum", ("SKID_TANK", "AGENT_TRUCK")), True),
+		"vehicle_type": (("enum", ("SKID_TANK", "AGENT_TRUCK", "OWNER")), True),
 		"company_code": (("kode",), True),
 		"company_name": (NAMA_PT, True),
 		"document_type": (DOK, False),
@@ -99,6 +110,23 @@ SPEK = {
 		"crew_code": (("kode",), False),
 		# the visit crew's name and nothing else of the crew (no licence, no id number): Data Kendaraan's Pengemudi
 		"driver_name": (NAMA_ORANG, False),
+		# the SOP gate flow (2026-12-17 design, all optional): BAST (skid tank), Kepala Regu, counts, GI, the Manager
+		"bast_number": (("teks", 1, 64), False),
+		"bast_at": (("waktu",), False),
+		"bast_kg": (("desimal", 0, 100000, True), False),
+		"bast_manual": (("bool", (0, 1)), False),
+		"bast_by_name": (NAMA_PEMBUAT, False),
+		"verified_by_name": (NAMA_PEMBUAT, False),
+		"verified_at": (("waktu",), False),
+		"cylinders_in": (("int", 0, 100000), False),
+		"cylinders_out": (("int", 0, 100000), False),
+		"gi_number": (("teks", 1, 64), False),
+		"approver_code": (("kode",), False),
+		"approver_name": (NAMA_PEMBUAT, False),
+		"substitute": (("bool", (0, 1)), False),
+		"substitute_reason": (("teks", 10, 500), False),
+		"other_mor": (("enum", MOR_SAH), False),
+		"manual": (("bool", (0, 1)), False),
 	},
 	"override": {
 		"attempt_id": (("id",), True),
@@ -113,7 +141,7 @@ SPEK = {
 	"kendaraan": {
 		"plate_display": (PLAT, True),
 		"plate_key": (("pola", r"[A-Z0-9]{1,15}"), True),
-		"type": (("enum", ("SKID_TANK", "AGENT_TRUCK")), True),
+		"type": (("enum", ("SKID_TANK", "AGENT_TRUCK", "OWNER")), True),
 		"company_id": (("id",), True),
 		"capacity_kg": (("desimal", 0, 100000, True), False),
 		"capacity_cylinders": (("int", 1, 100000), False),
@@ -155,6 +183,26 @@ SPEK = {
 		# the gate's own document_edits id of that edit: names its history row, so a resent payload adds none and the
 		# pull sends the gate its own id back (E2E B1 2026-12-16: a fresh uuid7 showed every gate edit twice)
 		"edit_id": (("id",), False),
+	},
+	"ketidaksesuaian": {
+		"visit_id": (("id",), True),
+		"check_code": (("pola", r"[A-Z0-9_]{1,40}"), True),
+		"gate": (("enum", ("IN", "OUT")), True),
+		"reported_to": (NAMA_PEMBUAT, False),
+		"decision": (("enum", ("ALLOW", "REJECT")), False),
+		"decided_by_code": (("kode",), False),
+		"decided_by_name": (NAMA_PEMBUAT, False),
+		"decided_at": (("waktu",), False),
+		"reason": (("teks", 10, 500), False),
+	},
+	"palang": {
+		"gate": (("enum", ("IN", "OUT")), True),
+		"action": (("enum", ("OPEN", "CLOSE")), True),
+		"basis": (("enum", ("AUTO", "OVERRIDE", "MANUAL", "POWER")), True),
+		"at": (("waktu",), True),
+		"visit_id": (("id",), False),
+		"user_code": (("kode",), False),
+		"user_name": (NAMA_PEMBUAT, False),
 	},
 }
 EDIT = ("edited_by_name", "edit_reason", "edited_at", "edit_id")
@@ -372,8 +420,27 @@ def _angka_config(kunci: str, bawaan: int) -> int | None:
 	return n if type(n) is int and n >= 1 else None
 
 
+# a daily cap per PC on top of the per-minute one (leak hunt 2026-12-17): a stolen PC must not walk the plate space
+# (`cari` answers a crew's name) or rebind a MOR's tags at the per-minute rate all day
+HARIAN_PINTU = {"cari": ("bpt_spbe_harian_cari", 3000), "tag": ("bpt_spbe_harian_tag", 50)}
+
+
+def _hitung_harian(user: str, pintu: str, info: dict) -> None:
+	maks = _angka_config(*HARIAN_PINTU[pintu])
+	if maks is None:
+		replikasi.tolak_terbatas(f"spbe:harian-{pintu}-config", **info)
+	kunci = frappe.cache.make_key(f"bpt_spbe_harian_{pintu}:{user}:{frappe.utils.today()}")
+	n = frappe.cache.incrby(kunci, 1)
+	if n == 1 or frappe.cache.ttl(kunci) == -1:
+		frappe.cache.expire(kunci, 2 * 24 * 3600)
+	if n > maks:
+		id = secrets.token_hex(8)
+		replikasi.audit_terbatas(f"spbe-harian-{pintu}", user, hasil=f"tolak:spbe:harian-{pintu}", id=id, **info)
+		frappe.throw(f"Ditolak. ID {id}", frappe.RateLimitExceededError)
+
+
 def _jaga(pintu: str = "kirim") -> frappe._dict:
-	"""First in every SPBE device door (`kirim`, `tarik_dokumen`, `cek_dokumen`): a Gate SPBE account (its own Has
+	"""First in every SPBE device door (`kirim`, `tarik_dokumen`, `cek_dokumen`, `tarik_master`, `cari`, `daftar_tag`): a Gate SPBE account (its own Has
 	Role rows exactly that role), under the door's own call limit (`BATAS_PINTU`), mode sumber, the device check
 	(`perangkat.jaga("SPBE")`), a SPBE that exists on its row, a sane daily cap. Every refusal is "Ditolak. ID <id>",
 	the reason in bpt.replikasi.log only."""
@@ -407,6 +474,8 @@ def _jaga(pintu: str = "kirim") -> frappe._dict:
 	harian = _angka_config("bpt_spbe_batas_harian", BATAS_HARIAN)
 	if harian is None:
 		replikasi.tolak_terbatas("spbe:harian-config", **info)
+	if pintu in HARIAN_PINTU:
+		_hitung_harian(user, pintu, info)
 	return frappe._dict(user=user, spbe=row.spbe, perangkat=row.nama, id=secrets.token_hex(8), harian=harian)
 
 
@@ -562,13 +631,21 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 		doc = frappe.new_doc(dt)
 		doc.update(nilai)
 		doc.spbe, doc.seq = jaga.spbe, d["seq"]
+		if dt in MASTER:
+			doc.mor = frappe.db.get_value("SPBE", jaga.spbe, "mor")  # a gate-made master belongs to its SPBE's MOR
+			if dt == "Perusahaan SPBE":
+				doc.status = "ACTIVE"
 		if dok and d["nilai"].get("edited_at"):
 			doc.diubah_di_gate = 1
 		doc.insert(ignore_permissions=True, set_name=d["id"])
 		if dok:
 			_riwayat_gate(d, None)
 			tandai_bentrok(d["id"])
+		if dt == INDUK:
+			catat_gr(jaga, doc)
 		return "baru"
+	if not ada.spbe and dt in MASTER:
+		return "sudah"  # a MOR-made master (bpt.master_spbe): the cloud's row wins, a PC's older copy changes nothing
 	if ada.spbe != jaga.spbe:
 		raise _Tolak("id-spbe-lain")  # a PC never writes another site's row
 	doc = frappe.get_doc(dt, d["id"], for_update=dok)
@@ -596,6 +673,8 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	doc.save(ignore_permissions=True)
 	if dok:
 		tandai_bentrok(d["id"])
+	if dt == INDUK:
+		catat_gr(jaga, doc)
 	return "baru"
 
 
@@ -928,6 +1007,127 @@ def cek_dokumen(type=None, number=None, **kwargs):
 	return perangkat._tanpa_galat(baris, lambda: _cek(_jaga("cek"), type, number))
 
 
+# ---------- the SPBE's stock book (Mutasi Stok SPBE, kg): GR from a BAST, GI from the door `gi` ----------
+
+KG_PRODUK = {"LPG_3KG": Decimal("3"), "LPG_5_5KG": Decimal("5.5"), "LPG_12KG": Decimal("12"), "LPG_50KG": Decimal("50")}
+STOK = "Mutasi Stok SPBE"
+
+
+def _mutasi(spbe: str, jenis: str, visit_id: str):
+	"""The stored GR or GI of one visit at one SPBE (a locking read: the visit's named lock is held)."""
+	return frappe.db.get_value(STOK, {"spbe": spbe, "jenis": jenis, "visit_id": visit_id}, ["name", "kg"], as_dict=True, for_update=True)
+
+
+def _tulis_mutasi(spbe: str, jenis: str, visit_id: str, **isi) -> str:
+	doc = frappe.get_doc(
+		{"doctype": STOK, "spbe": spbe, "mor": frappe.db.get_value("SPBE", spbe, "mor"), "jenis": jenis, "visit_id": visit_id, **isi}
+	)
+	doc.flags.bpt_stok = True
+	doc.insert(ignore_permissions=True)
+	return doc.name
+
+
+def catat_gr(jaga: frappe._dict, visit) -> None:
+	"""A visit carrying a BAST's kg (skid tank unloaded, the SOP's 6.3) books one GR for it, once. A later BAST with
+	another kg (a typo fixed) moves the same GR, never books a second. Runs inside `_tulis`'s savepoint."""
+	if not visit.get("bast_kg"):
+		return
+	with kunci_dokumen(f"stok:{visit.name}"):
+		ada = _mutasi(jaga.spbe, "GR", visit.name)
+		kg = float(visit.bast_kg)
+		if ada:
+			if float(ada.kg or 0) != kg:
+				d = frappe.get_doc(STOK, ada.name)
+				d.kg, d.document_number, d.flags.bpt_stok = kg, visit.bast_number, True
+				d.save(ignore_permissions=True)
+			return
+		_tulis_mutasi(
+			jaga.spbe, "GR", visit.name, waktu=visit.bast_at or frappe.utils.now_datetime(), product="LPG_BULK", kg=kg,
+			document_number=visit.bast_number, plate=visit.plate, sumber="BAST manual" if visit.get("bast_manual") else "BAST",
+		)
+
+
+def _gi(jaga: frappe._dict, visit_id, product, qty, document_number=None, plate=None) -> dict:
+	"""Post the Good Issue of an agent truck leaving (SOP 6.9.4): cylinders x their size, in kg, out of the SPBE's
+	stock book. Idempotent per visit: a resend answers the same GI number with `sudah`. The visit need not have reached
+	the cloud yet (the PC's outbox may lag); if it has, it must be this SPBE's. A negative balance is allowed: filling
+	happens inside the SPBE and never passes the gate, so the book never blocks a truck."""
+	if type(visit_id) is not str or not POLA_ID.fullmatch(visit_id) or product not in KG_PRODUK:
+		_tolak_parameter(jaga, "gi")
+	if type(qty) is str and qty.isascii() and qty.isdigit() and len(qty) <= 6:
+		qty = int(qty)
+	if type(qty) is not int or not 1 <= qty <= 100000:
+		_tolak_parameter(jaga, "gi")
+	try:
+		nomor = _teks("document_number", document_number, 1, NO_DOK[2]) if document_number not in (None, "") else None
+		plat = _teks("plate", plate, 1, PLAT[2]) if plate not in (None, "") else None
+	except _Tolak:
+		_tolak_parameter(jaga, "gi")
+	milik = frappe.db.get_value(INDUK, visit_id, "spbe")
+	if milik and milik != jaga.spbe:
+		_tolak_parameter(jaga, "gi")
+	kg = KG_PRODUK[product] * qty
+	with kunci_dokumen(f"stok:{visit_id}"):
+		lain = frappe.db.get_value(STOK, {"jenis": "GI", "visit_id": visit_id, "spbe": ("!=", jaga.spbe)}, "name")
+		if lain:
+			_tolak_parameter(jaga, "gi")
+		ada = _mutasi(jaga.spbe, "GI", visit_id)
+		if ada:
+			hasil = "sudah"
+			nama = ada.name
+			kg = Decimal(str(ada.kg))
+		else:
+			nama = _tulis_mutasi(
+				jaga.spbe, "GI", visit_id, waktu=frappe.utils.now_datetime(), product=product, cylinders=qty, kg=float(kg),
+				document_number=nomor, plate=plat, sumber="Gate",
+			)
+			frappe.db.commit()
+			hasil = "baru"
+	audit(hasil="ok", aksi="gi", id=jaga.id, user=jaga.user, spbe=jaga.spbe, gi=nama, jadi=hasil)
+	return {"versi": VERSI, "hasil": hasil, "gi_number": nama, "kg": format(Decimal(kg).quantize(Decimal("0.001")), "f")}
+
+
+@frappe.whitelist(methods=["POST"])
+def gi(visit_id=None, product=None, qty=None, document_number=None, plate=None, **kwargs):
+	"""SOP 6.9.4: the gate asks the cloud ("PAS ERP", Abel 2026-12-17) to post an agent truck's Good Issue."""
+	from bpt import perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, lambda: _gi(_jaga("gi"), visit_id, product, qty, document_number, plate))
+
+
+# master data (bpt.master_spbe; master-spbe design section 3): untyped parameters, as kirim
+@frappe.whitelist(methods=["POST"])
+def tarik_master(kursor=None, batas=TARIK_MAKS, **kwargs):
+	"""The PC SPBE pulls its MOR's companies, vehicles, crews and active tags page by page."""
+	from bpt import master_spbe, perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, lambda: master_spbe.tarik(_jaga("master"), kursor, batas))
+
+
+@frappe.whitelist(methods=["POST"])
+def cari(tid=None, epc=None, plate=None, **kwargs):
+	"""An unknown tag (TID + EPC) or plate at the gate: registered in which MOR, which truck and crew."""
+	from bpt import master_spbe, perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, lambda: master_spbe.cari(_jaga("cari"), tid, epc, plate))
+
+
+@frappe.whitelist(methods=["POST"])
+def daftar_tag(vehicle_id=None, tid=None, epc=None, oleh=None, **kwargs):
+	"""Our team binds a truck's RFID tag (TID + EPC key) from the gate's developer page."""
+	from bpt import master_spbe, perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, lambda: master_spbe.daftar_tag(_jaga("tag"), vehicle_id, tid, epc, oleh))
+
+
 # ---------- Data Kendaraan (the page `data-kendaraan`) ----------
 
 # the page's and the icon's roles; an SPBE's owner and operator read their own SPBE's (Task 7, 2026-11-24)
@@ -996,10 +1196,12 @@ def data(spbe: str | None = None) -> dict:
 		d = dokumen.get(k.pop("document_id"))
 		k["dokumen"] = {x: v for x, v in d.items() if x != "name"} if d else None
 	hasil["kunjungan"] = kunjungan
+	# the SPBE's MOR's vehicles: a vehicle belongs to a MOR (Abel 2026-12-16); KIR is hidden for now
+	mor = next((x.mor for x in daftar if x.name == pilih), None)
 	hasil["kendaraan"] = frappe.get_list(
 		"Kendaraan SPBE",
-		filters={"spbe": pilih, **HIDUP},
-		fields=["plate_display", "company_name", "type", "status", "kir_valid_until"],
+		filters={"mor": mor or "", **HIDUP},
+		fields=["plate_display", "company_name", "type", "status"],
 		order_by="plate_display asc",
 		limit_page_length=KENDARAAN_MAKS,
 	)
@@ -1358,6 +1560,7 @@ KONTRAK = "docs/superpowers/specs/2026-11-14-kontrak-spbe-v1.md"
 TABEL_UJI = (
 	*("SPBE", "Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE", "Kunjungan SPBE"),
 	*("Langkah Kunjungan", "Transaksi SPBE", "Override SPBE", "Perangkat Lokasi", "User", "Has Role"),
+	*("Ketidaksesuaian SPBE", "Event Palang SPBE", "Mutasi Stok SPBE", "Tag RFID SPBE"),
 	"Log Replikasi",
 )
 _HAPUS = object()  # a test marker: drop this key from the sample item
@@ -1374,7 +1577,7 @@ def _kontrak() -> tuple[dict, tuple] | None:
 		return None
 	tabel, jenis, sementara = {}, None, ()
 	for baris in open(jalur).read().splitlines():
-		m = re.match(r"### 4\.\d `(\w+)`", baris)
+		m = re.match(r"### 4\.\d+ `(\w+)`", baris)
 		if m:
 			jenis = m.group(1)
 			tabel[jenis] = {}
@@ -1395,7 +1598,9 @@ def _check() -> str:
 	DocTypes, the whitelist shape, the temporary codes."""
 	kontrak = _kontrak()
 	sembilan = {"visit", "transaksi", "override", "bongkar", "qc", "kendaraan", "perusahaan", "dokumen", "awak"}
-	assert set(JENIS) == set(SPEK) == {"visit", "override", "kendaraan", "perusahaan", "dokumen"}, sorted(JENIS)
+	sembilan |= {"ketidaksesuaian", "palang"}  # the SOP gate flow, 2026-12-17
+	kini = {"visit", "override", "kendaraan", "perusahaan", "dokumen", "ketidaksesuaian", "palang"}
+	assert set(JENIS) == set(SPEK) == kini, sorted(JENIS)
 	assert set(JENIS) | DIHENTIKAN == sembilan and not set(JENIS) & DIHENTIKAN, sorted(DIHENTIKAN)
 	# data minimisation (2026-11-17): the driver's name is the only personal field of a visit
 	assert "driver_name" in SPEK["visit"] and not {"license_no", "name"} & set(SPEK["visit"]), sorted(SPEK["visit"])
@@ -1571,6 +1776,15 @@ def _uji_kirim(akun: list):
 			"awak": {
 				"code": "AMT-001", "role": "AMT", "company_id": uid(), "license_valid_until": None, "status": "ACTIVE",
 				"consent_at": None, **pt,
+			},
+			"ketidaksesuaian": {
+				"visit_id": uid(), "check_code": "DOC_EXPIRED", "gate": "IN", "reported_to": "Kepala Regu",
+				"decision": "ALLOW", "decided_by_code": "MGR-01", "decided_by_name": "Pak Manager", "decided_at": t,
+				"reason": "SPA diperpanjang, dicek manual",
+			},
+			"palang": {
+				"gate": "IN", "action": "OPEN", "basis": "OVERRIDE", "at": t, "visit_id": uid(), "user_code": "GK-01",
+				"user_name": "Gate Keeper",
 			},
 		}[jenis]
 		data = {"id": uid(), "created_at": t, "updated_at": t, "deleted_at": None, **data}
@@ -1873,6 +2087,78 @@ def _uji_kirim(akun: list):
 	_uji_tarik(ja, jb, contoh)
 	_uji_cek(ja, jb)
 	_uji_pintu_dokumen(palsu, user_a)
+	_uji_sop(ja, jb, contoh, lagi)
+
+
+def _uji_sop(ja, jb, contoh, lagi):
+	"""The SOP gate flow (2026-12-17, inside `_check_kirim`'s rollback): the visit's new keys and OWNER, the GR a BAST
+	books once, `ketidaksesuaian` and `palang`, the GI door's core, a MOR-made master the gate cannot overwrite."""
+	import uuid
+
+	def kode(jawab) -> list:
+		return [j.get("alasan") or j["hasil"] for j in jawab]
+
+	def gr(visit: str) -> list:
+		return frappe.get_all(STOK, {"jenis": "GR", "visit_id": visit}, ["spbe", "kg", "document_number", "sumber"])
+
+	sop = {
+		"bast_number": "BAST/12/001", "bast_at": contoh("visit")["data"]["gate_in_at"], "bast_kg": "18000.5",
+		"bast_manual": True, "bast_by_name": "Andi", "verified_by_name": "Kepala Regu Budi",
+		"verified_at": contoh("visit")["data"]["gate_in_at"], "cylinders_in": 0, "cylinders_out": 0,
+		"approver_code": "MGR-01", "approver_name": "Pak Manager", "substitute": True,
+		"substitute_reason": "Supir utama sakit hari ini", "other_mor": "MOR 1", "manual": False,
+	}
+	v = contoh("visit", **sop)
+	assert kode(proses(ja, [v])) == ["baru"], proses(ja, [lagi(v)])
+	vid = v["data"]["id"]
+	row = frappe.db.get_value(INDUK, vid, ["bast_kg", "bast_manual", "substitute", "other_mor", "manual"], as_dict=True)
+	assert float(row.bast_kg) == 18000.5 and row.bast_manual == 1 and row.substitute == 1 and row.manual == 0, row
+	assert row.other_mor == "MOR 1", row
+	assert [(g.spbe, float(g.kg), g.sumber) for g in gr(vid)] == [("CEK-A", 18000.5, "BAST manual")], gr(vid)
+	# a fixed BAST moves the same GR, a resend books nothing more
+	assert kode(proses(ja, [lagi(v, bast_kg="18100")])) == ["baru"]
+	assert kode(proses(ja, [lagi(v, bast_kg="18100")])) == ["baru"]
+	assert [float(g.kg) for g in gr(vid)] == [18100.0], gr(vid)
+	# no BAST, no GR; OWNER is a vehicle type
+	o = contoh("visit", vehicle_type="OWNER")
+	assert kode(proses(ja, [o])) == ["baru"] and gr(o["data"]["id"]) == []
+	for salah in ({"other_mor": "MOR 9"}, {"bast_kg": "0"}, {"substitute": 1}, {"substitute_reason": "pendek"}):
+		assert kode(proses(ja, [contoh("visit", **salah)]))[0].startswith(tuple(salah)), salah
+
+	# ketidaksesuaian and palang land at the sender's SPBE
+	t = contoh("ketidaksesuaian")
+	p = contoh("palang")
+	assert kode(proses(ja, [t, p])) == ["baru", "baru"]
+	assert frappe.db.get_value("Ketidaksesuaian SPBE", t["data"]["id"], "spbe") == "CEK-A"
+	assert frappe.db.get_value("Event Palang SPBE", p["data"]["id"], ["spbe", "basis"]) == ("CEK-A", "OVERRIDE")
+	assert kode(proses(ja, [contoh("palang", basis="LAINNYA")])) == ["basis-rentang"]
+
+	# GI: kg = cylinders x size, once per visit, a visit of another SPBE refused, bad input 417
+	gv = str(uuid.uuid4())
+	h = _gi(ja, gv, "LPG_3KG", "10", "LO/1/1", "B 1 AA")
+	assert h["hasil"] == "baru" and h["kg"] == "30.000" and h["gi_number"].startswith("GI-"), h
+	assert _gi(ja, gv, "LPG_3KG", 10) == {**h, "hasil": "sudah"}
+	assert frappe.db.count(STOK, {"jenis": "GI", "visit_id": gv}) == 1
+	m = frappe.db.get_value(STOK, h["gi_number"], ["spbe", "mor", "cylinders", "product"], as_dict=True)
+	assert (m.spbe, m.mor, m.cylinders, m.product) == ("CEK-A", "MOR 3", 10, "LPG_3KG"), m
+	for args in (
+		(vid, "LPG_3KG", 1), (gv, "LPG_3KG", 1), (str(uuid.uuid4()), "LPG_BULK", 1), (str(uuid.uuid4()), "LPG_3KG", 0),
+		(str(uuid.uuid4()), "LPG_3KG", True), ("x", "LPG_3KG", 1), (str(uuid.uuid4()), "LPG_3KG", 1, "a<b"),
+	):
+		# vid is CEK-A's visit and gv CEK-A's GI: CEK-B may post neither
+		_harus_417(lambda a=args: _gi(jb, *a), "Parameter tidak valid. ID")
+
+	# a master Pertamina MOR made (no spbe): the gate's copy with the same id changes nothing
+	pt = contoh("perusahaan")
+	frappe.get_doc(
+		{"doctype": "Perusahaan SPBE", "mor": "MOR 3", "code": "MOR-PT", "nama": "PT Dari MOR", "kind": "AGENT", "status": "ACTIVE"}
+	).insert(ignore_permissions=True, set_name=pt["data"]["id"])
+	assert kode(proses(ja, [pt])) == ["sudah"]
+	assert frappe.db.get_value("Perusahaan SPBE", pt["data"]["id"], ["nama", "spbe"]) == ("PT Dari MOR", None)
+	# a gate-made master gets its SPBE's MOR
+	baru = contoh("perusahaan")
+	assert kode(proses(ja, [baru])) == ["baru"]
+	assert frappe.db.get_value("Perusahaan SPBE", baru["data"]["id"], ["mor", "status"]) == ("MOR 3", "ACTIVE")
 
 
 def _uji_tarik(ja, jb, contoh):
@@ -2030,6 +2316,18 @@ def _uji_pintu_dokumen(palsu, user_a):
 				fn()
 			perangkat._harus(fn, frappe.RateLimitExceededError, "Ditolak. ID")
 			frappe.cache.delete(_kunci_batas(user_a, pintu))
+		# the daily caps of `cari` and `daftar_tag` (leak hunt 2026-12-17): the next call past the cap is 429
+		for pintu, fn in (("cari", lambda: cari(plate="ZZ 0000 XX")), ("tag", lambda: daftar_tag(vehicle_id="x"))):
+			harian = frappe.cache.make_key(f"bpt_spbe_harian_{pintu}:{user_a}:{frappe.utils.today()}")
+			frappe.cache.set(harian, HARIAN_PINTU[pintu][1])
+			try:
+				perangkat._harus(fn, frappe.RateLimitExceededError, "Ditolak. ID")
+			finally:
+				frappe.cache.delete(harian)
+				frappe.cache.delete(_kunci_batas(user_a, pintu))
+		assert cari(plate="ZZ 0000 XX") == {"ada": False}, "cari under its cap"
+		frappe.cache.delete(frappe.cache.make_key(f"bpt_spbe_harian_cari:{user_a}:{frappe.utils.today()}"))
+		frappe.cache.delete(_kunci_batas(user_a, "cari"))
 		frappe.set_user("Administrator")
 		for fn in (lambda: tarik_dokumen(), lambda: cek_dokumen(type="SPA", number="X")):
 			replikasi.reset_tolak()  # one audit line per user a minute: each refusal read by its own
@@ -2235,7 +2533,7 @@ def _check_data() -> str:
 			).insert(ignore_permissions=True)
 			frappe.get_doc(
 				{
-					"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "plate_display": f"B 1 {kode[-1]}",
+					"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "mor": mor, "plate_display": f"B 1 {kode[-1]}",
 					"company_name": "PT A & B 'Jaya'", "type": "SKID_TANK", "status": "ACTIVE",
 				}
 			).insert(ignore_permissions=True)
@@ -2257,7 +2555,7 @@ def _check_data() -> str:
 			).insert(ignore_permissions=True)
 			frappe.get_doc(
 				{
-					"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "plate_display": "B 9 DEL",
+					"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "mor": mor, "plate_display": "B 9 DEL",
 					"company_name": "PT Hapus", "type": "SKID_TANK", "status": "ACTIVE", "deleted_at": hapus,
 				}
 			).insert(ignore_permissions=True)
@@ -2278,9 +2576,10 @@ def _check_data() -> str:
 			f"mor3 lists another MOR's SPBE: {m['spbe']} (restart bench start after a hooks.py edit?)"
 		)
 		m3 = sebagai(setup.MOR_USER, "CEK-SPBE-3")
-		assert m3["pilih"] == "CEK-SPBE-3" and len(m3["kunjungan"]) == 1 and len(m3["kendaraan"]) == 1, (
-			f"a deleted (deleted_at) row or another SPBE's is listed: {m3}"
-		)
+		assert m3["pilih"] == "CEK-SPBE-3" and len(m3["kunjungan"]) == 1, f"a deleted visit or another SPBE's is listed: {m3}"
+		# vehicles are the SPBE's MOR's (master data, 2026-12-17): its own live one, never a deleted one or MOR 1's
+		plat = {x["plate_display"] for x in m3["kendaraan"]}
+		assert "B 1 3" in plat and not {"B 9 DEL", "B 1 1"} & plat, sorted(plat)
 		k = m3["kunjungan"][0]
 		assert k.company_name == "PT A & B 'Jaya'", f"the company name came back changed: {k.company_name!r}"
 		assert k.driver_name == "Ujang Ma'ruf 3", f"the driver's name came back changed: {k.driver_name!r}"
@@ -2338,7 +2637,7 @@ def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
 		}
 	).insert(ignore_permissions=True)
 	frappe.get_doc(
-		{"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "plate_display": "D 1 CNR",
+		{"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "mor": "MOR 3", "plate_display": "D 1 CNR",
 		"company_name": "PT Uji CNR", "type": "SKID_TANK", "status": "ACTIVE"}
 	).insert(ignore_permissions=True)
 	for user in (tpm["operator"], pemilik):

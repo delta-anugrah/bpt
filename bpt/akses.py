@@ -351,7 +351,7 @@ DOCTYPE_FITUR: dict[str, tuple[tuple[str, int, str], ...]] = {
 	"spk_ubah": (("Surat Perintah Kerja", 0, "write create"),),
 	# an SPBE's Plant Floor; its stations stay Max through Paket Max's own grant
 	"spbe": (("Plant Floor", 0, "read export"),),
-	"data_kendaraan": tuple((dt, 0, "read report") for dt in ("SPBE", *peran.SPBE_DATA)),
+	"data_kendaraan": tuple((dt, 0, "read report") for dt in ("SPBE", *peran.SPBE_DATA, *peran.SPBE_LAIN)),
 	# the SPA/LO page lists Dokumen SPBE and offers the SPBE's companies and vehicles; writes go through
 	# bpt.dokumen_spbe (no DocPerm write: its own scope check and feature gate)
 	"dokumen_spbe": tuple((dt, 0, "read report") for dt in ("SPBE", "Dokumen SPBE", "Perusahaan SPBE", "Kendaraan SPBE")),
@@ -380,6 +380,7 @@ KIRIM_TABUNG = tuple(t for t in DOCTYPE_FITUR["retest"] if t[0] == "Tabung LPG")
 HALAMAN_FITUR = {
 	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"},
 	"spbe-live": {"spbe_live"}, "laporan-spbe": {"spbe_live"}, "dokumen-spa-lo": {"dokumen_spbe"},  # its sample scale recap rides the same switch
+	"master-spbe": {"dokumen_spbe"},  # the MOR's masters the SPA/LO are written against (2026-12-17)
 	"pengguna-bengkel": {"pengguna_bengkel"}, "pengguna-pertamina": {"pengguna_pertamina"},
 }  # fmt: skip
 LAPORAN_FITUR = {
@@ -962,7 +963,7 @@ _HARI_INI = {
 # the cloud is `blokir.HALAMAN_MODE`'s, and Pertamina/MOR held Alokasi and SPK write already (`_HARI_INI`); on the
 # cloud `alokasi.cek_tulis` and `spk.cek_tulis` decide by `ubah_cloud`
 _BEDA = {
-	r: ["page:data-kendaraan", "icon:Data Kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA))]
+	r: ["page:data-kendaraan", "icon:Data Kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA, *peran.SPBE_LAIN))]
 	for r in (peran.PEMILIK_SPBE, peran.OPERATOR_SPBE)
 }
 # SPBE Live (Abel 2026-11-30): its page for Pertamina, its MOR users and the SPBE roles (a page, no DocPerm: it reads
@@ -975,9 +976,12 @@ for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 # icon since 2026-12-16 ("Dokumen SPA LO": Frappe deletes an icon or sidebar named with a slash as an orphan on
 # migrate; setup.TERJEMAHAN shows it as "Dokumen SPA/LO"): SPBE's opens SPBE Live, which hides the sidebar
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
-	_BEDA[_r] += ["page:dokumen-spa-lo", "icon:Dokumen SPA LO"]
+	_BEDA[_r] += ["page:dokumen-spa-lo", "icon:Dokumen SPA LO", "page:master-spbe"]  # Master SPBE (2026-12-17): the same switch
 # Pemilik SPBE manages its SPBE's operators on the owner's Pengguna screen (Abel 2026-12-07)
 _BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
+# the SOP gate flow (2026-12-17): nonconformities, barrier events and the stock book, read under Data Kendaraan
+for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
+	_BEDA[_r] += [f"dt:{dt}:0:read,report" for dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE", *peran.SPBE_LAIN)]
 
 
 def _check_terapkan() -> None:

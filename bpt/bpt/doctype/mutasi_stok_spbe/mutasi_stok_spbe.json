@@ -1,0 +1,139 @@
+{
+ "actions": [],
+ "autoname": "format:{jenis}-{YYYY}-{######}",
+ "creation": "2026-12-17 02:00:00.000000",
+ "description": "Good Receive (dari BAST skid tank) dan Good Issue (truk agen keluar) per SPBE, dalam kg. Ditulis oleh sistem.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "spbe",
+  "mor",
+  "jenis",
+  "visit_id",
+  "waktu",
+  "product",
+  "cylinders",
+  "kg",
+  "document_number",
+  "plate",
+  "sumber"
+ ],
+ "fields": [
+  {
+   "fieldname": "spbe",
+   "fieldtype": "Link",
+   "label": "SPBE",
+   "read_only": 1,
+   "options": "SPBE",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "mor",
+   "fieldtype": "Select",
+   "label": "MOR",
+   "read_only": 1,
+   "options": "\nMOR 1\nMOR 2\nMOR 3\nMOR 4\nMOR 5\nMOR 6\nMOR 7\nMOR 8",
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "jenis",
+   "fieldtype": "Select",
+   "label": "Jenis",
+   "read_only": 1,
+   "options": "\nGR\nGI",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "visit_id",
+   "fieldtype": "Data",
+   "label": "ID kunjungan",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "waktu",
+   "fieldtype": "Datetime",
+   "label": "Waktu",
+   "read_only": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "product",
+   "fieldtype": "Select",
+   "label": "Produk",
+   "read_only": 1,
+   "options": "\nLPG_BULK\nLPG_3KG\nLPG_5_5KG\nLPG_12KG\nLPG_50KG",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cylinders",
+   "fieldtype": "Int",
+   "label": "Tabung",
+   "read_only": 1
+  },
+  {
+   "fieldname": "kg",
+   "fieldtype": "Float",
+   "label": "Kg",
+   "read_only": 1,
+   "precision": "3",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "document_number",
+   "fieldtype": "Data",
+   "label": "No. dokumen",
+   "read_only": 1,
+   "length": 64
+  },
+  {
+   "fieldname": "plate",
+   "fieldtype": "Data",
+   "label": "Pelat",
+   "read_only": 1,
+   "length": 20
+  },
+  {
+   "fieldname": "sumber",
+   "fieldtype": "Data",
+   "label": "Sumber",
+   "read_only": 1,
+   "length": 40
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-17 02:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Mutasi Stok SPBE",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina MOR"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "naming_rule": "Expression"
+}

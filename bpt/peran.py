@@ -664,6 +664,7 @@ METODE_FITUR = {
 	"bpt.dokumen_spbe.buat": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.batal": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.ubah": "dokumen_spbe_edit",
+	"bpt.master_spbe.": "dokumen_spbe",  # Master SPBE's page; its writes also need Pertamina MOR or System Manager
 	"bpt.replikasi.akun_pemilik.": "pengguna_bengkel",
 	**{f"bpt.replikasi.akun.{m}": "pengguna_pertamina" for m in ("daftar", "simpan_user", "sandi_sementara", "reset_2fa")},
 }
@@ -790,7 +791,9 @@ def boot(bootinfo):
 			# anyone given `spbe_live` (Pertamina's by default; a role a System Manager switched it on for, else the SPBE
 			# icon it then gets would point at no sidebar, leak hunt 2026-11-30): the page alone, never Plant Floor or stations
 			# (and the SPA/LO page behind `dokumen_spbe`)
-			halaman = {h for h, f in (("spbe-live", "spbe_live"), ("dokumen-spa-lo", "dokumen_spbe")) if akses.boleh(f)}
+			halaman = {
+				h for h, f in (("spbe-live", "spbe_live"), ("dokumen-spa-lo", "dokumen_spbe"), ("master-spbe", "dokumen_spbe")) if akses.boleh(f)
+			}
 			if halaman and sidebar.get("spbe"):
 				items = sidebar["spbe"].get("items") or []
 				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") in halaman]}
@@ -1106,7 +1109,15 @@ SPBE_DATA = (
 	"Kunjungan SPBE",
 	"Transaksi SPBE",
 	"Override SPBE",
+	"Ketidaksesuaian SPBE",
+	"Event Palang SPBE",
 )
+# per SPBE like SPBE_DATA but neither replicated nor named by a PC's UUID: the SPBE's stock book (GR/GI, bpt.spbe.gi)
+SPBE_LAIN = ("Mutasi Stok SPBE",)
+# master data scoped by `mor`, not by one SPBE (Abel 2026-12-16): a MOR makes them on the cloud and every SPBE of that MOR
+# knows them. A gate-made row gets its SPBE's MOR (patch master_spbe_mor). Tag RFID SPBE is not gate data: System
+# Manager's DocPerm only, scoped the same way as a second layer
+MASTER_MOR = ("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Tag RFID SPBE")
 
 
 def lingkup_spbe(user: str) -> None | str | list[str]:
@@ -1146,12 +1157,23 @@ def kondisi_spbe(user=None) -> str:
 	return _spbe_di("`tabSPBE`.`name`", lingkup)
 
 
+def mor_lingkup(lingkup: str | list[str]) -> list[str]:
+	"""The MORs a `lingkup_spbe` answer (not None) covers: its MOR, or the MORs of its SPBE codes."""
+	if isinstance(lingkup, list):
+		return sorted(set(frappe.get_all("SPBE", filters={"name": ("in", lingkup)}, pluck="mor")) - {None, ""}) if lingkup else []
+	return [lingkup] if lingkup else []
+
+
 def kondisi_data_spbe(user=None, doctype=None) -> str:
-	"""permission_query_conditions of the SPBE_DATA DocTypes (Frappe passes `doctype`; without one, none)."""
+	"""permission_query_conditions of the SPBE_DATA and MASTER_MOR DocTypes (Frappe passes `doctype`; without one, none).
+	A master row is read by its `mor`: an SPBE's owner and operator read their SPBEs' MORs' masters."""
 	lingkup = lingkup_spbe(user or frappe.session.user)
 	if lingkup is None:
 		return ""
-	if doctype not in SPBE_DATA:
+	if doctype in MASTER_MOR:
+		mor = mor_lingkup(lingkup)
+		return f"`tab{doctype}`.`mor` in ({', '.join(frappe.db.escape(m) for m in mor)})" if mor else "1=0"
+	if doctype not in SPBE_DATA and doctype not in SPBE_LAIN:
 		return "1=0"
 	return _spbe_di(f"`tab{doctype}`.`spbe`", lingkup)
 
@@ -1180,10 +1202,12 @@ def boleh_spbe(doc, ptype=None, user=None) -> bool:
 		return True
 	if not lingkup:
 		return False
+	if doc.doctype in MASTER_MOR:
+		return bool(doc.get("mor")) and doc.mor in mor_lingkup(lingkup)
 	if doc.doctype == "SPBE":
 		spbe, punya = doc.name, doc.mor
 	else:
-		spbe = doc.spbe if doc.doctype in SPBE_DATA else frappe.db.get_value("Kunjungan SPBE", doc.parent, "spbe")
+		spbe = doc.spbe if doc.doctype in (*SPBE_DATA, *SPBE_LAIN) else frappe.db.get_value("Kunjungan SPBE", doc.parent, "spbe")
 		punya = None
 	if not spbe:
 		return False
@@ -2690,7 +2714,7 @@ def _cek_spbe_contoh(minta):
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
 	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
-	assert items == ["spbe-live", "dokumen-spa-lo"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
+	assert items == ["spbe-live", "dokumen-spa-lo", "master-spbe"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
 	frappe.set_user("Administrator")
 
 
