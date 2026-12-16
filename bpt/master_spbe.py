@@ -151,11 +151,14 @@ def _oleh() -> str:
 
 
 def _simpan(jenis: str, name, isi: dict) -> str:
-	"""Insert (name None: a new uuid7) or update one master row with `isi`; `updated_at` follows; never `spbe`."""
+	"""Insert (name None: a new uuid7) or update one master row with `isi`; `updated_at` follows. An edit of a gate-made
+	row clears its `spbe`: the MOR owns it from then on, and the gate's later copy answers `sudah` (spbe._tulis)."""
 	kini = now_datetime()
 	if name:
 		doc = frappe.get_doc(DT[jenis], name, for_update=True)
 		doc.update(isi)
+		if jenis != "tag":
+			doc.spbe = None
 		doc.updated_at = kini
 		doc.flags.bpt_master = True
 		doc.save(ignore_permissions=True)
@@ -390,8 +393,11 @@ def tarik(jaga, kursor=None, batas=TARIK_MAKS) -> dict:
 	batas_waktu = now_datetime() - timedelta(seconds=SETTLE)
 	bagian, nilai = [], []
 	for jenis in ("perusahaan", "kendaraan", "awak", "tag"):
-		bagian.append(f"select modified, %s as jenis, name from `tab{DT[jenis]}` where mor = %s and modified < %s")
-		nilai += [jenis, mor, batas_waktu]
+		# a gate-made master stays its own SPBE's until the MOR edits it (security review 2026-12-17): one PC never
+		# adds trucks or companies to every gate of the MOR
+		milik = "" if jenis == "tag" else " and (ifnull(spbe, '') = '' or spbe = %s)"
+		bagian.append(f"select modified, %s as jenis, name from `tab{DT[jenis]}` where mor = %s and modified < %s{milik}")
+		nilai += [jenis, mor, batas_waktu, *(() if jenis == "tag" else (jaga.spbe,))]
 	sql = " union all ".join(bagian)
 	syarat, akhir_nilai = "", []
 	if mulai:
@@ -444,10 +450,13 @@ def cari(jaga, tid=None, epc=None, plate=None) -> dict:
 		kunci = kunci_plat(plate)
 		if not 1 <= len(kunci) <= 15:
 			spbe_mod._tolak_parameter(jaga, "cari")
-		kendaraan = frappe.db.get_value(
-			"Kendaraan SPBE", {"plate_key": kunci, "deleted_at": ("is", "not set"), "mor": ("is", "set")}, "name",
-			order_by="modified desc",
+		# a MOR-made truck, or one the PC's own SPBE made; never another PC's gate-made row (security review 2026-12-17)
+		baris = frappe.db.sql(
+			"""select name from `tabKendaraan SPBE` where plate_key = %s and deleted_at is null and ifnull(mor, '') != ''
+			and (ifnull(spbe, '') = '' or spbe = %s) order by modified desc limit 1""",
+			(kunci, jaga.spbe),
 		)
+		kendaraan = baris[0][0] if baris else None
 	hasil = {"ada": False}
 	k = kendaraan and frappe.db.get_value(
 		"Kendaraan SPBE", kendaraan, ["name", "mor", "plate_display", "type", "company_name", "status"], as_dict=True
@@ -466,9 +475,10 @@ def cari(jaga, tid=None, epc=None, plate=None) -> dict:
 
 
 def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
-	"""Bind TID + EPC to a truck of the PC's MOR (our team, from spbe-gate's developer page). The truck's previous
-	active tag becomes REPLACED; a TID or EPC active on another truck is refused (`tag-dipakai`). Sending the same pair
-	again answers `sudah`."""
+	"""Bind TID + EPC to a truck of the PC's MOR (our team, from spbe-gate's developer page): a MOR-made truck or one
+	of the PC's own SPBE. Only a truck with no active tag (`tag-ada` otherwise: the MOR retires the old one on Master
+	SPBE first, security review 2026-12-17, so a stolen PC cannot take over a tagged truck); a TID or EPC active on
+	another truck is refused (`tag-dipakai`). Sending the same pair again answers `sudah`."""
 	tid, epc = _hex(tid), _hex(epc)
 	if not tid or not epc or type(vehicle_id) is not str or not spbe_mod.POLA_ID.fullmatch(vehicle_id):
 		spbe_mod._tolak_parameter(jaga, "daftar_tag")
@@ -478,8 +488,10 @@ def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
 		except spbe_mod._Tolak:
 			spbe_mod._tolak_parameter(jaga, "daftar_tag")
 	mor = _mor_pc(jaga)
-	k = frappe.db.get_value("Kendaraan SPBE", {"name": vehicle_id, "mor": mor, "deleted_at": ("is", "not set")}, ["name", "plate_display"], as_dict=True)
-	if not k:
+	k = frappe.db.get_value(
+		"Kendaraan SPBE", {"name": vehicle_id, "mor": mor, "deleted_at": ("is", "not set")}, ["name", "plate_display", "spbe"], as_dict=True
+	)
+	if not k or k.spbe not in (None, "", jaga.spbe):
 		spbe_mod.audit(hasil="tolak:kendaraan", aksi="daftar_tag", id=jaga.id, user=jaga.user, spbe=jaga.spbe)
 		return {"hasil": "tolak", "alasan": "kendaraan-tidak-ada"}
 	with _kunci("tag"):  # one lock for every tag write: TID and EPC are unique network-wide
@@ -492,12 +504,10 @@ def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
 		if any(p.vehicle_id != k.name for p in pakai):
 			spbe_mod.audit(hasil="tolak:tag-dipakai", aksi="daftar_tag", id=jaga.id, user=jaga.user, spbe=jaga.spbe)
 			return {"hasil": "tolak", "alasan": "tag-dipakai"}
+		if frappe.db.exists("Tag RFID SPBE", {"vehicle_id": k.name, "status": "ACTIVE"}):
+			spbe_mod.audit(hasil="tolak:tag-ada", aksi="daftar_tag", id=jaga.id, user=jaga.user, spbe=jaga.spbe)
+			return {"hasil": "tolak", "alasan": "tag-ada"}
 		kini = now_datetime()
-		for lama in frappe.get_all("Tag RFID SPBE", {"vehicle_id": k.name, "status": "ACTIVE"}, pluck="name"):
-			d = frappe.get_doc("Tag RFID SPBE", lama)
-			d.update({"status": "REPLACED", "pensiun_pada": kini, "alasan_pensiun": "Diganti tag baru"})
-			d.flags.bpt_master = True
-			d.save(ignore_permissions=True)
 		d = frappe.get_doc(
 			{
 				"doctype": "Tag RFID SPBE", "mor": mor, "vehicle_id": k.name, "plate": k.plate_display, "tid": tid, "epc": epc,
@@ -623,6 +633,9 @@ def _uji(cnr, setup):
 		"ACTIVE", m3, "Tim Uji", "ZZ 9101 UJ"
 	)
 	assert daftar_tag(jaga, k, tid1.lower(), f" {epc1.lower()} ") == {"hasil": "sudah"}
+	# a tagged truck takes no second tag from a PC: the MOR retires the old one first
+	assert daftar_tag(jaga, k, tid2, epc2) == {"hasil": "tolak", "alasan": "tag-ada"}
+	sebagai(mor, lepas_tag, t1["id"], "REPLACED", "diganti tag baru")
 	t2 = daftar_tag(jaga, k, tid2, epc2)
 	assert t2["hasil"] == "baru" and frappe.db.get_value(DT["tag"], t1["id"], "status") == "REPLACED", "the old tag is replaced"
 	assert frappe.db.get_value(DT["tag"], t2["id"], "didaftar_oleh") == "Developer"
@@ -642,6 +655,19 @@ def _uji(cnr, setup):
 	c = cari(jaga, plate="zz-77-msa")
 	assert c["ada"] and c["mor"] == m1 and c["mor_sendiri"] is False and c["awak"] is None, c
 	assert cari(jaga, plate="ZZ 0000 XX") == {"ada": False}
+	# another SPBE's gate-made truck in this MOR: never found, never tagged, never pulled, until the MOR edits it
+	asing = frappe.get_doc(
+		{
+			"doctype": DT["kendaraan"], "spbe": "CEK-M1", "mor": m3, "plate_display": "ZZ 4242 GT", "plate_key": "ZZ4242GT",
+			"type": "SKID_TANK", "status": "ACTIVE", "company_id": pt, "seq": 1,
+		}
+	).insert(ignore_permissions=True, set_name=str(uuid.uuid4()))
+	assert cari(jaga, plate="ZZ 4242 GT") == {"ada": False}
+	assert daftar_tag(jaga, asing.name, hx(), hx()) == {"hasil": "tolak", "alasan": "kendaraan-tidak-ada"}
+	assert asing.name not in {x["id"] for x in tarik(jaga, "", TARIK_MAKS)["kendaraan"]}
+	sebagai(mor, simpan_kendaraan, m3, "ZZ 4242 GT", "SKID_TANK", pt, name=asing.name)
+	assert frappe.db.get_value(DT["kendaraan"], asing.name, "spbe") is None, "a MOR edit takes the row over"
+	assert cari(jaga, plate="ZZ 4242 GT")["ada"] is True
 	for salah in (dict(tid=tid2), dict(epc=epc2), dict(), dict(plate="---"), dict(plate=5), dict(tid="XYZ", epc=epc2)):
 		ditolak(adm, cari, jaga, **salah)
 

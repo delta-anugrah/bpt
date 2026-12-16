@@ -405,7 +405,8 @@ parameter is 417 "Parameter tidak valid. ID <id>". An older cloud answers 403 or
 
 **`bpt.spbe.tarik_master(kursor, batas)`** (read only): the master data of **the caller's SPBE's MOR**, made by
 Pertamina MOR on the Master SPBE page, page by page on one cursor. `batas` 1..500. Inactive and replaced rows are sent
-too, so the PC learns a deactivation; rows deleted at the gate carry `deleted_at` (a tag has none). Rows changed in the last 60 seconds wait for a later page (the same SETTLE as 4.8a).
+too, so the PC learns a deactivation; rows deleted at the gate carry `deleted_at` (a tag has none). A company or
+vehicle another SPBE's gate made is not sent until the MOR edits it (then the MOR owns it). Rows changed in the last 60 seconds wait for a later page (the same SETTLE as 4.8a).
 
 | Key | Type | Rule |
 |---|---|---|
@@ -419,16 +420,18 @@ too, so the PC learns a deactivation; rows deleted at the gate carry `deleted_at
 A `tag` row carries `tid` and `epc`: the gate accepts a tap only when both match (an EPC alone can be cloned).
 
 **`bpt.spbe.cari(tid, epc, plate)`** (read only): a tag or plate the PC does not know. Give `tid` and `epc` together
-(hex, 8..64), or `plate`. Answers `{ada: false}` (unknown, or a TID registered with another EPC: a likely clone, the
+(hex, 8..64), or `plate` (a MOR-made truck or the caller's own SPBE's, never another gate's row). Answers `{ada: false}` (unknown, or a TID registered with another EPC: a likely clone, the
 same answer so a TID is no oracle; the cloud's audit line tells them apart), or `{ada: true, mor, mor_sendiri,
 kendaraan: {id, plate_display, type, company_name, status}, awak: {nama, role} | null}`. Never an EPC. `mor_sendiri`
 false means another MOR's truck: the gate asks the Manager SPBE's PIN (visit `other_mor`). Besides its per-minute
 limit, a PC may call it 3000 times a day (`bpt_spbe_harian_cari`); past that, 429.
 
 **`bpt.spbe.daftar_tag(vehicle_id, tid, epc, oleh)`**: our team binds a truck's sticker from the gate's developer page.
-The truck must be in the caller's MOR (else `{hasil: "tolak", alasan: "kendaraan-tidak-ada"}`); a TID or EPC active on
-another truck is `{hasil: "tolak", alasan: "tag-dipakai"}`; the same pair again is `{hasil: "sudah"}`; otherwise the
-truck's old tag becomes `REPLACED` and the answer is `{hasil: "baru", id}`. At most 50 calls a day per PC
+The truck must be in the caller's MOR and made by the MOR or by the caller's own SPBE (else `{hasil: "tolak", alasan:
+"kendaraan-tidak-ada"}`); a TID or EPC active on another truck is `{hasil: "tolak", alasan: "tag-dipakai"}`; the same
+pair again is `{hasil: "sudah"}`; a truck that already has another active tag is `{hasil: "tolak", alasan: "tag-ada"}`
+(the MOR marks the old tag lost or replaced on Master SPBE first, so a stolen PC cannot take over a tagged truck);
+otherwise `{hasil: "baru", id}`. At most 50 calls a day per PC
 (`bpt_spbe_harian_tag`); past that, 429.
 
 **`bpt.spbe.gi(visit_id, product, qty, document_number, plate)`**: post an agent truck's Good Issue (SOP 6.9.4).
