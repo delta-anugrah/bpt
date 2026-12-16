@@ -252,12 +252,12 @@ Pertamina needs it), `signature_ref`.
 | `product` | enum | R | `LPG_BULK`, `LPG_3KG`, `LPG_5_5KG`, `LPG_12KG`, `LPG_50KG` |
 | `valid_from` | timestamp | R | |
 | `valid_to` | timestamp | R | after `valid_from`, else `valid_to-rentang` |
-| `status` | enum | R | `OPEN`, `IN_USE`, `CONSUMED`, `CANCELLED` |
+| `status` | enum | R | `OPEN`, `IN_USE`, `CONSUMED`, `CANCELLED`; never lowered (status rank, below) |
 | `erp_ref` | text 1..64 | O | |
 | `company_code` | code | R | display |
 | `company_name` | text 1..100 | R | display |
 | `plate` | text 1..20 | O | display: the document's vehicle |
-| `source` | enum | O | `CLOUD`, `GATE`: where the document came from (absent: unknown); set when the cloud first stores the row and never changed by a later item; a new id with `CLOUD` is refused `source-cloud` (a cloud document already exists in the cloud) |
+| `source` | enum | O | `CLOUD`, `GATE`: where the document came from (absent: unknown); set when the cloud first stores the row and never changed by a later item; a new id with `CLOUD` is refused `source-cloud` (a cloud document already exists in the cloud), except an id the cloud has hard-deleted (a Deleted Document row): answered `sudah`, nothing stored |
 | `created_by_name` | text 1..140 | O | who typed a `GATE` document |
 | `reason` | text 1..500 | O | why a `GATE` document was typed |
 | `cloud_checked` | bool | O | the gate asked the cloud for this number and got its answer |
@@ -267,6 +267,13 @@ Pertamina needs it), `signature_ref`.
 | `edit_id` | uuid | O | the gate's own `document_edits` id of that edit; the history row is named by it (lowercase), so a resent payload adds no row and `tarik_dokumen` returns the same id; a uuid naming another document's history row is refused `edit_id-lain` and nothing is stored; absent: the cloud names the row itself (a uuid7) |
 
 `number` is compared normalised (trimmed, runs of whitespace as one space, upper case) with `type` to find two live documents with the same number; the newer one is marked as clashing, nothing is rejected or deleted.
+
+**Status rank (2026-12-16).** `OPEN` 0 < `CANCELLED` 1 < `IN_USE` 2 < `CONSUMED` 3, on the cloud and the gate alike,
+whatever `updated_at` says. A write never lowers a stored document's status; an equal rank keeps it. An item whose status
+ranks higher than the stored one wins the status even when it loses the `(updated_at, seq)` compare (answered `baru`,
+only the status moves); every other field still follows newest-wins. So a use on site outranks a cloud cancel, and a
+cancel is never undone by a stale `OPEN`. `reason` on a pulled item (4.8a): a `GATE` row stored without one sends
+"Data sebelum SPA/LO cloud", the gate's own backfill text.
 
 ### 4.8a Pulling documents (cloud to PC, added 2026-12-16)
 

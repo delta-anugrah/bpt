@@ -157,6 +157,11 @@ SPEK = {
 	},
 }
 EDIT = ("edited_by_name", "edit_reason", "edited_at", "edit_id")
+# a document's status never goes down, whatever the clocks say (final review 2026-12-16): a use on site is physical truth
+# and outranks a cloud cancel; a cancel is never undone by a stale OPEN. The gate keeps the same rank.
+RANG_STATUS = {"OPEN": 0, "CANCELLED": 1, "IN_USE": 2, "CONSUMED": 3}
+# the reason a gate row stored before the field existed sends (the gate's own backfill text, migration 0013 OLD_REASON)
+ALASAN_LAMA = "Data sebelum SPA/LO cloud"
 GANTI_NAMA = {"flags": "penanda", "name": "nama"}  # wire key -> field (Document.flags, Frappe's name)
 # per jenis, on top of GANTI_NAMA: `reason` is an override's own field, a document's is `alasan`
 NAMA_JENIS = {
@@ -541,9 +546,14 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	dt = JENIS[d["jenis"]]
 	dok = dt == "Dokumen SPBE"
 	nilai = {k: v for k, v in d["nilai"].items() if k not in EDIT}  # a gate's edit fields live in the history only
-	ada = frappe.db.get_value(dt, d["id"], ["spbe", "updated_at", "seq"], as_dict=True, for_update=True)
+	kolom = ["spbe", "updated_at", "seq", *(["status"] if dok else [])]
+	ada = frappe.db.get_value(dt, d["id"], kolom, as_dict=True, for_update=True)
 	if not ada:
 		if dok and nilai.get("sumber") == "Cloud":
+			if frappe.db.exists("Deleted Document", {"deleted_doctype": dt, "deleted_name": d["id"]}):
+				# the cloud deleted it after the PC pulled it: the gate's later news has nowhere to go, and a permanent
+				# refusal would park the PC's queue
+				return "sudah"
 			# a cloud-issued row the PC learned already exists here; a new one claiming that origin is a gate-typed
 			# number dressed up as cloud-checked
 			raise _Tolak("source-cloud")
@@ -562,12 +572,21 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	doc = frappe.get_doc(dt, d["id"], for_update=dok)
 	# before the race: a losing edit stays recorded
 	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in (*RIWAYAT_FIELD, "company_id", "company_code")})
+	naik = dok and RANG_STATUS[nilai["status"]] > RANG_STATUS.get(ada.status, 0)
 	if not _lebih_baru(d, ada):
-		return "sudah"
+		if not naik:
+			return "sudah"
+		# the race is lost, the status rank wins: only the status moves, every other field stays the stored one
+		doc.status = nilai["status"]
+		doc.save(ignore_permissions=True)
+		tandai_bentrok(d["id"])
+		return "baru"
 	if dok:
 		# an older sender, or a status change without them, must not wipe what a cloud-made or gate-made row holds
 		nilai = {k: v for k, v in nilai.items() if v is not None or k not in NAMA_JENIS["dokumen"].values()}
 		nilai.pop("sumber", None)  # the origin is set at insert, never changed by a PC
+		if not naik:
+			nilai["status"] = ada.status  # never lowered
 		if catat:
 			doc.diubah_di_gate = 1
 	doc.update(nilai)
@@ -822,7 +841,7 @@ def _item(d, riwayat: dict) -> dict:
 		"valid_from": _iso(d.valid_from), "valid_to": _iso(d.valid_to), "status": d.status, "erp_ref": d.erp_ref or None,
 		"company_code": d.company_code, "company_name": d.company_name, "plate": d.plate or None,
 		"source": SUMBER_KODE.get(d.sumber, "GATE"), "created_by_name": d.dibuat_oleh or None,
-		"reason": d.alasan or None, "cloud_checked": d.cek_cloud == "Sudah dicek", "conflict": bool(d.bentrok_dengan),
+		"reason": d.alasan or (ALASAN_LAMA if SUMBER_KODE.get(d.sumber, "GATE") == "GATE" else None), "cloud_checked": d.cek_cloud == "Sudah dicek", "conflict": bool(d.bentrok_dengan),
 		"riwayat": riwayat.get(d.name, []),
 	}
 
@@ -1837,6 +1856,7 @@ def _uji_kirim(akun: list):
 		perangkat._harus(lambda: kirim(versi=1, kejadian=[p]), frappe.PermissionError, "Ditolak. ID")
 	assert not frappe.db.exists("Perusahaan SPBE", {"spbe": "CEK-B"}), "CEK-B holds rows it never sent"
 	_uji_dokumen_bentrok(ja, jb, contoh)
+	_uji_dokumen_status(ja, contoh)
 
 	def palsu(spbe: str) -> ExitStack:
 		"""The faked cloud a PC of `spbe` calls through: mode sumber, the gate secret, its certificate."""
@@ -1916,6 +1936,8 @@ def _uji_tarik(ja, jb, contoh):
 	assert item["created_at"][-6] in "+-" and item["valid_to"][-6] in "+-", item
 	assert item["source"] == "GATE" and item["cloud_checked"] is False and item["conflict"] is False, item
 	assert item["riwayat"] == [] and item["deleted_at"] is None, item
+	# a gate row stored without a reason sends the gate's backfill text, or the gate would skip it
+	assert item["reason"] == ALASAN_LAMA, item
 	# a clash: CEK-B's newer LO/9/1 (`_uji_dokumen_bentrok`) carries conflict, CEK-A's older one not
 	b_lo = frappe.db.get_value("Dokumen SPBE", {"spbe": "CEK-B", "nomor_kunci": "LO:LO/9/1"}, "name")
 	semua_b, _ = semua(jb)
@@ -1924,6 +1946,7 @@ def _uji_tarik(ja, jb, contoh):
 	# origin: a cloud row says CLOUD and checked
 	c = [d for d in semua_a if d["number"] == "LO/9/3"]
 	assert c and c[0]["source"] == "CLOUD" and c[0]["cloud_checked"] is True, c
+	assert c[0]["reason"] is None, "a cloud row without a reason got the gate's backfill text"
 
 	# history: newest first, at most RIWAYAT_MAKS, one query for the page
 	kini = frappe.utils.now_datetime()
@@ -2105,6 +2128,70 @@ def _uji_dokumen_bentrok(ja, jb, contoh):
 	o = contoh("override")
 	assert kode(proses(ja, [o])) == ["baru"]
 	assert frappe.db.get_value("Override SPBE", o["data"]["id"], "reason") == o["data"]["reason"]
+
+
+def _uji_dokumen_status(ja, contoh):
+	"""The status rank (final review, 2026-12-16): a write never lowers a document's status, a higher one wins even when
+	its item loses the (updated_at, seq) race; a hard-deleted cloud document's news answers `sudah` (inside
+	`_check_kirim`'s rollback)."""
+	import copy
+	import uuid
+	from datetime import UTC, datetime, timedelta
+
+	kini = datetime.now(UTC)
+
+	def t(menit: int) -> str:
+		return (kini - timedelta(minutes=menit)).isoformat()
+
+	def kode(jawab) -> list:
+		return [j.get("alasan") or j["hasil"] for j in jawab]
+
+	def lagi(item: dict, menit: int, **ubah) -> dict:
+		b = copy.deepcopy(item)
+		b["event_id"], b["seq"] = str(uuid.uuid4()), item["seq"] + 1
+		b["data"].update(updated_at=t(menit), **ubah)
+		return b
+
+	def awan(nama: str, menit: int, **ubah):
+		"""The cloud's own write (`dokumen_spbe.batal`/`ubah`): fields and updated_at, seq untouched."""
+		doc = frappe.get_doc("Dokumen SPBE", nama)
+		doc.update(ubah)
+		doc.updated_at = frappe.utils.now_datetime() - timedelta(minutes=menit)
+		doc.save(ignore_permissions=True)
+
+	def baris(nama: str):
+		return frappe.db.get_value("Dokumen SPBE", nama, ["status", "qty"])
+
+	assert [RANG_STATUS[s] for s in ("OPEN", "CANCELLED", "IN_USE", "CONSUMED")] == [0, 1, 2, 3]
+	# a cloud cancel, then the gate's NEWER edit still saying OPEN: its fields apply, the status stays CANCELLED
+	a = contoh("dokumen", number="RANG/1", created_at=t(30), updated_at=t(30))
+	assert kode(proses(ja, [a])) == ["baru"]
+	awan(a["data"]["id"], 20, status="CANCELLED")
+	assert kode(proses(ja, [lagi(a, 10, qty="7")])) == ["baru"]
+	assert baris(a["data"]["id"]) == ("CANCELLED", 7), baris(a["data"]["id"])
+	# an older OPEN never reopens it either
+	assert kode(proses(ja, [lagi(a, 25)])) == ["sudah"] and baris(a["data"]["id"])[0] == "CANCELLED"
+	# CONSUMED after CANCELLED (an older item): CONSUMED, the other fields stay the stored ones
+	assert kode(proses(ja, [lagi(a, 28, status="CONSUMED", qty="9")])) == ["baru"]
+	assert baris(a["data"]["id"]) == ("CONSUMED", 7), baris(a["data"]["id"])
+	# a gate IN_USE older than a cloud edit: IN_USE, the cloud's quantity stays
+	b = contoh("dokumen", number="RANG/2", created_at=t(30), updated_at=t(30))
+	assert kode(proses(ja, [b])) == ["baru"]
+	awan(b["data"]["id"], 10, qty=55)
+	assert kode(proses(ja, [lagi(b, 20, status="IN_USE", qty="3")])) == ["baru"]
+	assert baris(b["data"]["id"]) == ("IN_USE", 55), baris(b["data"]["id"])
+	# a newer OPEN after IN_USE: fields apply, IN_USE stays; the same rank again is `sudah` when older
+	assert kode(proses(ja, [lagi(b, 5, qty="4")])) == ["baru"] and baris(b["data"]["id"]) == ("IN_USE", 4)
+	assert kode(proses(ja, [lagi(b, 25, status="IN_USE")])) == ["sudah"]
+	# a cloud document hard-deleted in the cloud: the gate's later status update answers `sudah`, nothing stored
+	c = contoh("dokumen", number="RANG/3")
+	assert kode(proses(ja, [c])) == ["baru"]
+	awan(c["data"]["id"], 1, sumber="Cloud", cek_cloud="Sudah dicek")
+	frappe.delete_doc("Dokumen SPBE", c["data"]["id"], ignore_permissions=True)
+	assert kode(proses(ja, [lagi(c, 0, source="CLOUD", status="IN_USE")])) == ["sudah"]
+	assert not frappe.db.exists("Dokumen SPBE", c["data"]["id"])
+	# a new id claiming CLOUD is still refused
+	assert kode(proses(ja, [contoh("dokumen", number="RANG/4", source="CLOUD")])) == ["source-cloud"]
 
 
 def _check_data() -> str:
