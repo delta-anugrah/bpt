@@ -26,7 +26,7 @@ const CSS = `
 .bpt-kendaraan .dok{color:var(--primary);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .bpt-dok-detail table{width:100%}.bpt-dok-detail td{padding:6px 8px;border-top:1px solid var(--border-color);font-size:var(--text-sm)}
 .bpt-dok-detail td:first-child{color:var(--text-muted);width:40%}.bpt-dok-detail h5{margin:16px 0 6px;font-weight:600}`;
-const STATUS_DOK = { OPEN: "Terbuka", IN_USE: "Dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
+const STATUS_DOK = { OPEN: "Terbuka", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
 // the gate's hold codes (spbe-gate) and override actions in plain words; an unknown code is shown as sent
 const HOLD = {
 	QTY_MISMATCH: "Selisih jumlah",

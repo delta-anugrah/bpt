@@ -147,8 +147,9 @@ REPLIKA = {
 			*("spbe", "created_at", "updated_at", "deleted_at", "type", "number", "company_id", "vehicle_id"),
 			*("qty", "uom", "product", "valid_from", "valid_to", "status", "erp_ref"),
 			*("company_code", "company_name", "plate"),
+			*("sumber", "dibuat_oleh", "alasan", "cek_cloud", "bentrok_dengan", "alasan_batal", "diubah_di_gate"),
 		),
-		"tidak": ("seq",),
+		"tidak": ("seq", "nomor_kunci"),
 	},
 	"Kunjungan SPBE": {
 		"field": (

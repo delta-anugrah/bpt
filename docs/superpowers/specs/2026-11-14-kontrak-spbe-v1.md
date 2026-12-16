@@ -252,11 +252,82 @@ Pertamina needs it), `signature_ref`.
 | `product` | enum | R | `LPG_BULK`, `LPG_3KG`, `LPG_5_5KG`, `LPG_12KG`, `LPG_50KG` |
 | `valid_from` | timestamp | R | |
 | `valid_to` | timestamp | R | after `valid_from`, else `valid_to-rentang` |
-| `status` | enum | R | `OPEN`, `IN_USE`, `CONSUMED`, `CANCELLED` |
+| `status` | enum | R | `OPEN`, `IN_USE`, `CONSUMED`, `CANCELLED`; never lowered (status rank, below) |
 | `erp_ref` | text 1..64 | O | |
 | `company_code` | code | R | display |
 | `company_name` | text 1..100 | R | display |
 | `plate` | text 1..20 | O | display: the document's vehicle |
+| `source` | enum | O | `CLOUD`, `GATE`: where the document came from (absent: unknown); set when the cloud first stores the row and never changed by a later item; a new id with `CLOUD` is refused `source-cloud` (a cloud document already exists in the cloud), except an id the cloud has hard-deleted (a Deleted Document row): answered `sudah`, nothing stored |
+| `created_by_name` | text 1..140 | O | who typed a `GATE` document |
+| `reason` | text 1..500 | O | why a `GATE` document was typed |
+| `cloud_checked` | bool | O | the gate asked the cloud for this number and got its answer |
+| `edited_by_name` | text 1..140 | O | who fixed an OPEN document at the gate (kept in its history, not on the row) |
+| `edit_reason` | text 10..500 | O | why it was fixed |
+| `edited_at` | timestamp | O | when; a history row is added when this is newer than the document's last gate history row, even if the item loses the `(updated_at, seq)` compare |
+| `edit_id` | uuid | O | the gate's own `document_edits` id of that edit; the history row is named by it (lowercase), so a resent payload adds no row and `tarik_dokumen` returns the same id; a uuid naming another document's history row is refused `edit_id-lain` and nothing is stored; absent: the cloud names the row itself (a uuid7) |
+
+`number` is compared normalised (trimmed, runs of whitespace as one space, upper case) with `type` to find two live documents with the same number; the newer one is marked as clashing, nothing is rejected or deleted.
+
+**Status rank (2026-12-16).** `OPEN` 0 < `CANCELLED` 1 < `IN_USE` 2 < `CONSUMED` 3, on the cloud and the gate alike,
+whatever `updated_at` says. A write never lowers a stored document's status; an equal rank keeps it. An item whose status
+ranks higher than the stored one wins the status even when it loses the `(updated_at, seq)` compare (answered `baru`,
+only the status moves); every other field still follows newest-wins. So a use on site outranks a cloud cancel, and a
+cancel is never undone by a stale `OPEN`. `reason` on a pulled item (4.8a): a `GATE` row stored without one sends
+"Data sebelum SPA/LO cloud", the gate's own backfill text.
+
+### 4.8a Pulling documents (cloud to PC, added 2026-12-16)
+
+SPA and LO are issued in the cloud (`bpt/dokumen_spbe.py`). Two more device doors on `perangkat.<domain>`, same
+transport, identity and order as `kirim`: layer 0, the token gate, the role check (the caller's own Has Role rows
+exactly Gate SPBE), then the door's own call limit, before mode sumber and `perangkat.jaga("SPBE")` (the cheap Redis
+count first, as `kirim`). Both are POST with form or JSON fields; both write
+nothing. An agent that does not know them keeps working; an older cloud answers 403 or 404 (the agent backs off for an
+hour), 429 is the call limit (the agent backs off).
+
+**`bpt.spbe.tarik_dokumen(kursor, batas)`**: `kursor` is opaque text (empty for the start; pass back the last answer's
+unchanged), `batas` 1..500 (default 500; digits accepted). A malformed cursor or `batas` is 417 "Parameter tidak
+valid. ID <id>". Answers the SPA and LO of **the caller's own SPBE only** (the PC row's SPBE, never a parameter),
+cancelled and soft-deleted rows included, ordered by the cloud's last change, strictly after the cursor:
+
+| Key | Type | Rule |
+|---|---|---|
+| `versi` | int | 1 |
+| `dokumen` | list | at most `batas` items |
+| `kursor` | text | the last item's position; the sent one when the page is empty |
+| `ada_lagi` | bool | another page follows |
+| `waktu_server` | timestamp | the cloud's clock |
+
+Each item has the section 4.8 keys as wire values, minus `site_id` and the three edit keys: `id`, `created_at`,
+`updated_at`, `deleted_at` (null when live), `type`, `number`, `company_id`, `vehicle_id`, `qty` (decimal text with 3
+places, `"1000.000"`), `uom`, `product`, `valid_from`, `valid_to`, `status`, `erp_ref`, `company_code`,
+`company_name`, `plate`, `source` (`CLOUD` or `GATE`; a row stored without one is `GATE`: only a gate ever sent one
+without it), `created_by_name`, `reason`, `cloud_checked` (bool), and two more:
+
+| Key | Type | Rule |
+|---|---|---|
+| `conflict` | bool | another, older live document holds this number (the cloud's clash mark) |
+| `riwayat` | list | the document's newest 20 history rows, newest first; `[]` when none |
+
+A `riwayat` row is `{id, at, by_name, origin, reason, changes}`: `id` a UUID (stable, the gate upserts by it), `at` a
+timestamp, `by_name` text up to 140, `origin` `CLOUD` or `GATE`, `reason` text up to 500, `changes` a list of
+`{field, lama, baru}` with screen labels as text. Call limit per account: 30 per 60 s (site config
+`bpt_spbe_batas_tarik`). Settle delay: a page holds only rows whose last change is more than 60 s old (`spbe.SETTLE`,
+longer than any write transaction on the cloud, lock waits included), so no write can still commit behind a cursor
+already sent. A change made in the cloud reaches the PC within about a minute plus the agent's pull interval.
+
+**`bpt.spbe.cek_dokumen(type, number)`**: `type` `SPA` or `LO`, `number` text 1..50 (the 2.x text rules), else 417.
+Looks the number up, normalised as above, among the live documents (not `CANCELLED`, not deleted) of **every** SPBE; the
+oldest live one answers:
+
+| Key | Type | Rule |
+|---|---|---|
+| `ada` | bool | a live document holds the number |
+| `di_spbe_ini` | bool | that document is the caller's SPBE's |
+| `status` | enum or null | its status (`OPEN`, `IN_USE`, `CONSUMED`) |
+| `spbe_nama` | text or null | its SPBE's display name, only when `ada` |
+
+No company, vehicle or maker is returned. Call limit per account: 30 per 60 s (site config `bpt_spbe_batas_cek`). The
+audit line holds the type and the result, never the number.
 
 ### 4.9 `awak` (`crews`), retired 2026-11-17: `sudah`, not stored (the driver's name rides on the visit, 4.1)
 
@@ -298,7 +369,7 @@ only with `tolak`. `id` is 16 lowercase hex, the audit line's id.
 Every row also gets `spbe` (Link SPBE, from Perangkat Lokasi `spbe`) and `seq` (Long Int, a bigint: the last applied
 item's seq, so 2^53 - 1 is stored exactly).
 Field names equal the wire keys, except: Frappe `name` = `data.id`; `flags` -> `penanda` (Small Text, comma-joined;
-`flags` clashes with Frappe's `Document.flags`); company `name` -> `nama`; a child row's `id` -> `id_sumber`;
+`flags` clashes with Frappe's `Document.flags`); company `name` -> `nama`; a child row's `id` -> `id_sumber`; `dokumen`: `source` -> `sumber`, `created_by_name` -> `dibuat_oleh`, `reason` -> `alasan`, `cloud_checked` -> `cek_cloud` (an override's `reason` keeps its name); `source` and `cloud_checked` are stored as screen labels (CLOUD/GATE as Cloud/Manual gate, false/true as Belum dicek cloud/Sudah dicek); on an update an absent one of these four keeps the stored value;
 `samples` -> Long Text holding the compact JSON. Timestamps are Datetime(6) in the cloud's zone; decimals Float
 with 3 decimals (they are display figures, not money).
 
@@ -329,7 +400,7 @@ Not sent in v1: `attempts`, `gate_events`, `checklists`, `rfid_tags`, `crew_vehi
 `unloading_params`, `qc_samplings`, `crews`.
 
 **Replication to the on-prem copy** (`replikasi/skema.py` `REPLIKA`): all nine DocTypes and SPBE replicate; in each,
-every field is `ya` except `seq` (`tidak`: sync bookkeeping). Langkah Kunjungan goes with its parent. No stored `<` or
+every field is `ya` except `seq` and `nomor_kunci` (`tidak`: sync bookkeeping and the clash key); the Dokumen SPBE fields `sumber`, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal`, `diubah_di_gate` replicate (`ya`). Langkah Kunjungan goes with its parent. No stored `<` or
 `>` (refused at the door, section 2), so `skema.sudut_tersimpan` holds. Read scope (Task 4.2): Pertamina every row,
 Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 
@@ -344,12 +415,12 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 - envelope per item: `kejadian-tipe` (an item that is not an object), `field-asing` (an unknown key at item or `data`
   level, or an excluded key), `event_id-wajib`, `event_id-tipe`, `event_id-rentang`, `event_id-ganda`, `seq-wajib`,
   `seq-tipe`, `seq-rentang`, `seq-ganda`, `jenis-wajib`, `jenis-tipe`, `jenis-rentang`, `data-wajib`, `data-tipe`
-- values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`,
+- values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`, `source-rentang`, `cloud_checked-tipe`, `edit_id-tipe`,
   `samples-rentang`, `flags-rentang`, ...); `teks-tidak-aman` (any text with `<`, `>`, a control character or a lone
   surrogate); `created_at-rentang` also for a `visit`, `transaksi` or `override` whose `created_at` is more than 5
   minutes after its `updated_at` or older than 10 years (section 3 step 7); the 10-year bound applies to an update
   of an existing row too, so such a row can no longer be changed (accepted: pilot data is new)
-- apply: `id-spbe-lain`, `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
+- apply: `id-spbe-lain`, `source-cloud` (a new `dokumen` id claiming `CLOUD`), `edit_id-lain` (an `edit_id` naming another document's history row), `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
   40; an update of an existing row is fine), `validasi`
 
 Since 2026-11-17 `induk-tidak-ada` and `langkah-penuh` are no longer answered (a `bongkar` or `qc` item is `sudah`). An

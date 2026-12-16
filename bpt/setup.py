@@ -963,6 +963,20 @@ TERJEMAHAN = {
 	"Primary Address and Contact": "Alamat dan Kontak Utama",
 	"Customer Primary Address": "Alamat Utama Pelanggan",
 	"Customer Primary Contact": "Kontak Utama Pelanggan",
+	# Dokumen SPBE's Select values, stored as the gate's English codes (Abel 2026-12-15; labels as Data Kendaraan's)
+	"OPEN": "Terbuka",
+	"IN_USE": "Sedang dipakai",
+	"CONSUMED": "Selesai",
+	"CANCELLED": "Batal",
+	"LPG_BULK": "LPG curah",
+	"LPG_3KG": "LPG 3 kg",
+	"LPG_5_5KG": "LPG 5,5 kg",
+	"LPG_12KG": "LPG 12 kg",
+	"LPG_50KG": "LPG 50 kg",
+	"KG": "kg",
+	"CYL": "tabung",
+	"IN_SITE": "Di dalam",  # Kunjungan SPBE's state: CANCELLED is now "Batal", so the other two follow
+	"COMPLETED": "Selesai",
 }
 # Help menu items hidden on every site: Frappe's own, and the four upstream ERPNext adds (AutoERP ships none)
 BANTUAN_SEMBUNYI = ("About", "Frappe Support", "Documentation", "User Forum", "Frappe School", "Report an Issue")

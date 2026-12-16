@@ -103,6 +103,8 @@ PERAN_TOPIK = {
 TANPA_FIELD = {
 	"Kunjungan SPBE": frozenset({"driver_name", "crew_id", "crew_code", "langkah"}),
 	"Override SPBE": frozenset({"user_id", "user_code", "reason"}),
+	# a document's maker and its typed reasons (leak hunt 2026-12-16: free text may hold a name)
+	"Dokumen SPBE": frozenset({"dibuat_oleh", "alasan", "alasan_batal"}),
 }
 # a row the PC deleted (deleted_at, spbe.HIDUP) is no live data: Data Kendaraan leaves it out, so does the Asisten
 HIDUP_DT = frozenset({"Kunjungan SPBE", "Kendaraan SPBE", "Dokumen SPBE", "Override SPBE", "Perusahaan SPBE"})
@@ -2276,6 +2278,8 @@ def _check_topik():
 			{"doctype": "Kunjungan SPBE", "group_by": ["crew_code"], "aggregates": [{"fungsi": "count", "field": "name"}]},
 			{"doctype": "Kunjungan SPBE", "filters": [{"field": "driver_name", "op": "like", "value": "%a%"}]},
 			{"doctype": "Override SPBE", "fields": ["reason"]}, {"doctype": "Override SPBE", "fields": ["user_code"]},
+			{"doctype": "Dokumen SPBE", "fields": ["dibuat_oleh"]}, {"doctype": "Dokumen SPBE", "fields": ["alasan"]},
+			{"doctype": "Dokumen SPBE", "filters": [{"field": "alasan_batal", "op": "like", "value": "%a%"}]},
 		):
 			res, salah = run_tool("cari_data", args)
 			assert salah and "data pribadi" in res, f"a personal field read: {args} -> {res}"
@@ -2284,6 +2288,8 @@ def _check_topik():
 		assert salah and "data pribadi" in res, f"buat_laporan read a personal field: {res}"
 		res, salah = run_tool("struktur_data", {"doctype": "Kunjungan SPBE"})
 		assert not salah and not any(f in res for f in ('"driver_name"', '"crew_code"', '"langkah"')), res
+		res, salah = run_tool("struktur_data", {"doctype": "Dokumen SPBE"})
+		assert not salah and not any(f in res for f in ('"dibuat_oleh"', '"alasan"', '"alasan_batal"')), res
 		kunjungan = frappe.get_list("Kunjungan SPBE", pluck="name", limit=1)
 		assert kunjungan, "no sample visit: run bpt.spbe.isi_demo or the SPBE Demo first"
 		res, salah = run_tool("buka_dokumen", {"doctype": "Kunjungan SPBE", "name": kunjungan[0]})

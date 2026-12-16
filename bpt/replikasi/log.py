@@ -312,6 +312,16 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_check_paralel: a second connection marks SMD deactivated and puts it back in finally; tunggal site only "
 		"(mode tunggal records no log)",
 	),
+	("bpt/dokumen_spbe.py", "insert into `tabDokumen SPBE`"): (
+		1,
+		"_check_paralel: a second connection commits a throwaway row and deletes it in finally; tunggal site only "
+		"(mode tunggal records no log)",
+	),
+	("bpt/dokumen_spbe.py", "delete from `tabDokumen SPBE`"): (1, "_check_paralel: removes that throwaway row"),
+	("bpt/spbe.py", "update `tabDokumen SPBE`"): (
+		1,
+		"_uji_tarik: ages the check's own rows past SETTLE, inside _check_kirim's rollback",
+	),
 	("bpt/setup.py", '_bulk("Tabung LPG"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Retest Tabung"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): (1, "seed: a child row; its parent is logged by _bulk"),
@@ -319,6 +329,10 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/patches/jejak_tanpa_sudut.py", "update `tabJejak Proses Tabung`"): (
 		1,
 		"patch: a child row; its parents are logged by catat_banyak right after",
+	),
+	("bpt/patches/dokumen_bentrok_lama.py", 'frappe.db.bulk_update("Dokumen SPBE"'): (
+		1,
+		"patch: logged by catat_banyak right after",
 	),
 	("bpt/setup.py", 'frappe.db.set_value("Plant Floor"'): (
 		1,

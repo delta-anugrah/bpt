@@ -62,7 +62,8 @@ bersih() {
 trap bersih EXIT
 
 M=/api/method/
-TIGA=(bpt.spbe.kirim bpt.perangkat.lapor bpt.perangkat.perpanjang)
+# the methods behind a client certificate (all but aktivasi) this script probes
+BERSERTIFIKAT=(bpt.spbe.kirim bpt.spbe.tarik_dokumen bpt.spbe.cek_dokumen bpt.perangkat.lapor bpt.perangkat.perpanjang)
 AKTIVASI=${M}bpt.perangkat.aktivasi
 SAH=(--cert "$P/klien-uji.crt" --key "$P/klien-uji.key")
 GAGAL=0
@@ -147,14 +148,14 @@ else
 	sama "aktivasi-lolos X-Forwarded-For" "" "$g_xff" "kosong"
 fi
 
-# --- tanpa-sertifikat: the three device methods need one ---
-for m in "${TIGA[@]}"; do
+# --- tanpa-sertifikat: every device method but aktivasi needs one ---
+for m in "${BERSERTIFIKAT[@]}"; do
 	minta -X POST -d "" "$BASE$M$m"
 	harap "tanpa-sertifikat $m" 403
 done
 
 # --- sertifikat-lolos ---
-for m in "${TIGA[@]}"; do
+for m in "${BERSERTIFIKAT[@]}"; do
 	minta -X POST -d "" "${SAH[@]}" -H 'Authorization: token a:b' "$BASE$M$m"
 	baca_gema
 	if [ "$KODE" != 200 ]; then

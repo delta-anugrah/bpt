@@ -26,6 +26,8 @@ import math
 import re
 import secrets
 import time
+import uuid
+from contextlib import ExitStack, contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -37,6 +39,16 @@ VERSI = 1
 BATAS_KEJADIAN = 500  # items per batch
 BATAS_PANGGIL = 60  # calls per JENDELA s per account (site config `bpt_spbe_batas_panggil`)
 BATAS_HARIAN = 20000  # `baru` per SPBE per day (site config `bpt_spbe_batas_harian`)
+# door -> (site config, default calls per JENDELA s per account); each door counts on its own key
+BATAS_PINTU = {
+	"kirim": ("bpt_spbe_batas_panggil", BATAS_PANGGIL),
+	"tarik": ("bpt_spbe_batas_tarik", 30),
+	"cek": ("bpt_spbe_batas_cek", 30),
+}
+TARIK_MAKS = 500  # documents per `tarik_dokumen` page
+SETTLE = 60  # seconds a row waits before `tarik_dokumen` sends it: longer than any write transaction, lock waits included
+RIWAYAT_MAKS = 20  # newest history rows per pulled document
+JENIS_TARIK = ("SPA", "LO")  # the documents the cloud issues (dokumen_spbe.JENIS); the gate keeps no other pulled type
 MENIT_MAJU = 5  # `updated_at` or `created_at` further ahead of the cloud's clock is `waktu-depan`
 JENDELA = 60
 DETIK_HARIAN = 172800  # the daily counter's key outlives its day
@@ -130,9 +142,31 @@ SPEK = {
 		"company_code": (("kode",), True),
 		"company_name": (NAMA_PT, True),
 		"plate": (PLAT, False),
+		# where the document came from and why a gate keeper typed it (contract 4.8)
+		"source": (("peta", {"CLOUD": "Cloud", "GATE": "Manual gate"}), False),
+		"created_by_name": (("teks", 1, 140), False),
+		"reason": (("teks", 1, 500), False),
+		"cloud_checked": (("bool", ("Belum dicek cloud", "Sudah dicek")), False),
+		# a gate keeper's fix of an OPEN document (contract 4.8): never stored on the row, only in its history
+		"edited_by_name": (("teks", 1, 140), False),
+		"edit_reason": (("teks", 10, 500), False),
+		"edited_at": (("waktu",), False),
+		# the gate's own document_edits id of that edit: names its history row, so a resent payload adds none and the
+		# pull sends the gate its own id back (E2E B1 2026-12-16: a fresh uuid7 showed every gate edit twice)
+		"edit_id": (("id",), False),
 	},
 }
+EDIT = ("edited_by_name", "edit_reason", "edited_at", "edit_id")
+# a document's status never goes down, whatever the clocks say (final review 2026-12-16): a use on site is physical truth
+# and outranks a cloud cancel; a cancel is never undone by a stale OPEN. The gate keeps the same rank.
+RANG_STATUS = {"OPEN": 0, "CANCELLED": 1, "IN_USE": 2, "CONSUMED": 3}
+# the reason a gate row stored before the field existed sends (the gate's own backfill text, migration 0013 OLD_REASON)
+ALASAN_LAMA = "Data sebelum SPA/LO cloud"
 GANTI_NAMA = {"flags": "penanda", "name": "nama"}  # wire key -> field (Document.flags, Frappe's name)
+# per jenis, on top of GANTI_NAMA: `reason` is an override's own field, a document's is `alasan`
+NAMA_JENIS = {
+	"dokumen": {"source": "sumber", "created_by_name": "dibuat_oleh", "reason": "alasan", "cloud_checked": "cek_cloud"},
+}
 
 POLA_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.ASCII)
 POLA_WAKTU = re.compile(
@@ -140,6 +174,9 @@ POLA_WAKTU = re.compile(
 )
 POLA_TANGGAL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
 POLA_DESIMAL = re.compile(r"-?[0-9]{1,11}(\.[0-9]{1,3})?", re.ASCII)
+# the gate's qty column is numeric(14,3) and it skips an item outside it, so the cloud never stores more (POLA_DESIMAL
+# caps a PC's value the same way)
+QTY_MAKS = Decimal("99999999999.999")
 POLA_KODE = re.compile(r"[A-Za-z0-9._-]{1,20}", re.ASCII)
 POLA_PENANDA = re.compile(r"[A-Z0-9_]{1,40}", re.ASCII)
 PENANDA_MAKS = 20
@@ -224,6 +261,16 @@ def _nilai(nama: str, x, spek: tuple):
 		return x
 	if jenis == "teks":
 		return _teks(nama, x, spek[1], spek[2])
+	if jenis == "peta":  # a wire code stored as its screen label
+		if type(x) is not str:
+			raise _Tolak(f"{nama}-tipe")
+		if x not in spek[1]:
+			raise _Tolak(f"{nama}-rentang")
+		return spek[1][x]
+	if jenis == "bool":  # (label for false, label for true)
+		if type(x) is not bool:
+			raise _Tolak(f"{nama}-tipe")
+		return spek[1][x]
 	if jenis == "penanda":
 		if type(x) is not list or any(type(p) is not str for p in x):
 			raise _Tolak(f"{nama}-tipe")
@@ -277,14 +324,15 @@ def _periksa(k) -> dict:
 	if any(kunci not in spek and kunci not in DIABAIKAN for kunci in data):
 		raise _Tolak("field-asing")
 	nilai = {}
+	nama = {**GANTI_NAMA, **NAMA_JENIS.get(jenis, {})}
 	for kunci, (s, wajib) in spek.items():
 		x = data.get(kunci)
 		if x is None:
 			if wajib:
 				raise _Tolak(f"{kunci}-wajib")
-			nilai[GANTI_NAMA.get(kunci, kunci)] = None
+			nilai[nama.get(kunci, kunci)] = None
 		else:
-			nilai[GANTI_NAMA.get(kunci, kunci)] = _nilai(kunci, x, s)
+			nilai[nama.get(kunci, kunci)] = _nilai(kunci, x, s)
 	if jenis == "dokumen" and nilai["valid_to"] <= nilai["valid_from"]:
 		raise _Tolak("valid_to-rentang")
 	from bpt.replikasi import cocok
@@ -306,8 +354,9 @@ def _periksa(k) -> dict:
 	}
 
 
-def _kunci_batas(user: str) -> str:
-	return frappe.cache.make_key(f"bpt_spbe_batas:{user}")
+def _kunci_batas(user: str, pintu: str = "kirim") -> str:
+	# `kirim` keeps its old key name; each door counts on its own
+	return frappe.cache.make_key(f"bpt_spbe_batas:{user}" if pintu == "kirim" else f"bpt_spbe_batas_{pintu}:{user}")
 
 
 def _kunci_harian(spbe: str) -> str:
@@ -322,10 +371,11 @@ def _angka_config(kunci: str, bawaan: int) -> int | None:
 	return n if type(n) is int and n >= 1 else None
 
 
-def _jaga() -> frappe._dict:
-	"""First in `kirim`: a Gate SPBE account (its own Has Role rows exactly that role), under its call limit, mode
-	sumber, the device check (`perangkat.jaga("SPBE")`), a SPBE that exists on its row, a sane daily cap. Every refusal
-	is "Ditolak. ID <id>", the reason in bpt.replikasi.log only."""
+def _jaga(pintu: str = "kirim") -> frappe._dict:
+	"""First in every SPBE device door (`kirim`, `tarik_dokumen`, `cek_dokumen`): a Gate SPBE account (its own Has
+	Role rows exactly that role), under the door's own call limit (`BATAS_PINTU`), mode sumber, the device check
+	(`perangkat.jaga("SPBE")`), a SPBE that exists on its row, a sane daily cap. Every refusal is "Ditolak. ID <id>",
+	the reason in bpt.replikasi.log only."""
 	from bpt import perangkat
 	from bpt.replikasi import akun
 
@@ -336,10 +386,10 @@ def _jaga() -> frappe._dict:
 		id = secrets.token_hex(8)
 		replikasi.audit_terbatas("bukan-spbe", user, hasil="tolak:spbe:bukan-spbe", id=id, **info)
 		frappe.throw(f"Ditolak. ID {id}", frappe.PermissionError)
-	batas = _angka_config("bpt_spbe_batas_panggil", BATAS_PANGGIL)
+	batas = _angka_config(*BATAS_PINTU[pintu])
 	if batas is None:
 		replikasi.tolak_terbatas("spbe:batas-config", **info)
-	kunci = _kunci_batas(user)
+	kunci = _kunci_batas(user, pintu)
 	n = frappe.cache.incrby(kunci, 1)
 	if n == 1 or frappe.cache.ttl(kunci) == -1:
 		frappe.cache.expire(kunci, JENDELA)
@@ -359,6 +409,133 @@ def _jaga() -> frappe._dict:
 	return frappe._dict(user=user, spbe=row.spbe, perangkat=row.nama, id=secrets.token_hex(8), harian=harian)
 
 
+def normalise_number(x: str) -> str:
+	"""A document number as compared for clashes: trimmed, runs of whitespace as one space, upper case. The same rule
+	is mirrored by the gate (the cloud-issued numbers) and by the cloud's own issuing."""
+	return re.sub(r"\s+", " ", x.strip()).upper()
+
+
+def nomor_kunci(type: str, number: str) -> str:
+	return f"{type}:{normalise_number(number)}"
+
+
+@contextmanager
+def kunci_dokumen(kunci: str):
+	"""One named lock per document number (create, kirim and clash marking serialise on it). Held until the caller
+	has committed, else another connection would not see the row it must clash with. Not taken: the retryable error
+	`_terapkan` already retries (`retest.TRIES`, then `bentrok`)."""
+	nama = retest.nama_kunci(f"{frappe.local.site}:dok:{kunci}")
+	if not retest._ambil_kunci(nama):
+		raise frappe.QueryDeadlockError
+	try:
+		yield
+	finally:
+		retest._lepas_kunci(nama)
+
+
+def tandai_bentrok(doc_name: str) -> str | None:
+	"""Another live Dokumen SPBE (not deleted, not CANCELLED) with the same `nomor_kunci`: the newer of the two gets
+	`bentrok_dengan` = the older, and the other row's name is answered; None when there is none. Never deletes."""
+	nk, status, hapus = frappe.db.get_value("Dokumen SPBE", doc_name, ["nomor_kunci", "status", "deleted_at"])
+	if not nk or status == "CANCELLED" or hapus:  # a cancelled or deleted row clashes with nothing
+		return None
+	# locking reads (latest committed rows): the request's REPEATABLE READ snapshot predates a clashing row another
+	# connection committed while this one waited for the number's lock, and a plain SELECT would miss it
+	lain = frappe.db.sql(
+		"select name, creation from `tabDokumen SPBE` where nomor_kunci = %s and name != %s and deleted_at is null "
+		"and status != 'CANCELLED' order by creation asc, name asc limit 1 for update",
+		(nk, doc_name),
+		as_dict=True,
+	)
+	if not lain:
+		return None
+	diri = frappe.db.get_value("Dokumen SPBE", doc_name, "creation")
+	baru = doc_name if (diri, doc_name) > (lain[0].creation, lain[0].name) else lain[0].name
+	tua = lain[0].name if baru == doc_name else doc_name
+	doc = frappe.get_doc("Dokumen SPBE", baru, for_update=True)
+	if doc.bentrok_dengan != tua:
+		doc.bentrok_dengan = tua
+		doc.flags.ignore_links = True  # `tua` was just read under lock; the link check's plain read may not see it yet
+		doc.save(ignore_permissions=True)  # a document save, so the change log and `modified` follow
+	return lain[0].name
+
+
+# what the history shows of a document, in screen order: field -> label (Indonesian, like the page's columns)
+RIWAYAT_FIELD = {
+	"number": "Nomor", "company_name": "Perusahaan", "plate": "Plat", "product": "Produk", "qty": "Jumlah",
+	"valid_from": "Berlaku mulai", "valid_to": "Berlaku sampai", "status": "Status",
+}
+
+
+def label(kode: str) -> str:
+	from bpt import setup
+
+	return setup.TERJEMAHAN.get(kode, kode)
+
+
+def _tampil(field: str, x) -> str:
+	"""A stored or sent value as the screens show it: labels, never a code; empty as a dash."""
+	if x is None or x == "":
+		return "-"
+	if field == "qty":
+		return format(Decimal(str(x)).normalize(), "f")
+	if field in ("valid_from", "valid_to"):
+		return frappe.utils.get_datetime(x).strftime("%d-%m-%Y %H:%M")
+	return label(x) if field in ("product", "status") else str(x)
+
+
+def selisih(lama: dict, baru: dict) -> list[dict]:
+	"""`[{field, lama, baru}]` (labels) for each shown field that `baru` holds (not None) and that differs from `lama`."""
+	hasil = []
+	for f, nama in RIWAYAT_FIELD.items():
+		if baru.get(f) is None:
+			continue
+		a, b = _tampil(f, lama.get(f)), _tampil(f, baru[f])
+		if f == "company_name" and baru.get("company_id") not in (None, lama.get("company_id")) and a == b:
+			# another company of the same name: shown with its code, so the entry says what changed
+			a, b = f"{a} ({lama.get('company_code') or '-'})", f"{b} ({baru.get('company_code') or '-'})"
+		if a != b:
+			hasil.append({"field": nama, "lama": a, "baru": b})
+	return hasil
+
+
+def catat_riwayat(dokumen: str, asal: str, oleh: str, alasan: str, perubahan: list, waktu, nama: str | None = None) -> None:
+	"""One Riwayat Dokumen SPBE row (the only writer besides `dokumen_spbe.ubah`); `perubahan` is labels only."""
+	doc = frappe.new_doc("Riwayat Dokumen SPBE")
+	doc.update(
+		{"dokumen": dokumen, "asal": asal, "oleh": oleh, "alasan": alasan, "waktu": waktu, "perubahan": json.dumps(perubahan)}
+	)
+	doc.flags.bpt_riwayat = True
+	doc.insert(ignore_permissions=True, set_name=nama or str(uuid.uuid7()))  # a UUID: the gate keys its copy by it
+
+
+def _riwayat_gate(d: dict, lama: dict | None) -> bool:
+	"""A dokumen item with `edited_at` newer than the last Gate history row of its document adds one (also when the
+	item loses the `(updated_at, seq)` race: a losing edit stays recorded). True when it added a row. The last row is
+	a locking read: a plain one sees this request's older snapshot."""
+	n = d["nilai"]
+	eid = n.get("edit_id")
+	if eid:
+		pemilik = frappe.db.get_value("Riwayat Dokumen SPBE", eid, "dokumen", for_update=True)
+		if pemilik and pemilik != d["id"]:
+			raise _Tolak("edit_id-lain")  # another document's history row: never written, never moved
+		if pemilik:
+			return False  # this edit is recorded already: a resent payload adds nothing
+	if not n.get("edited_at") or (lama and lama.get("status") != "OPEN"):
+		return False  # an edit of a row that is no longer OPEN (cancelled, consumed) is not a fix: nothing to record
+	ult = frappe.db.sql(
+		"select waktu from `tabRiwayat Dokumen SPBE` where dokumen = %s and asal = 'Gate' order by waktu desc limit 1 for update",
+		d["id"],
+	)
+	if ult and ult[0][0] and ult[0][0] >= n["edited_at"]:
+		return False
+	catat_riwayat(
+		d["id"], "Gate", n.get("edited_by_name") or "Gate", n.get("edit_reason") or "", selisih(lama or {}, n) if lama else [],
+		n["edited_at"], eid,
+	)
+	return True
+
+
 def _lebih_baru(d: dict, ada) -> bool:
 	"""The contract's compare: the item's `(updated_at, seq)` above the stored pair."""
 	return (d["updated_at"], d["seq"]) > (frappe.utils.get_datetime(ada.updated_at), ada.seq or 0)
@@ -367,21 +544,56 @@ def _lebih_baru(d: dict, ada) -> bool:
 def _tulis(jaga: frappe._dict, d: dict) -> str:
 	"""Apply one checked item (inside the caller's savepoint): `baru` or `sudah`, or _Tolak."""
 	dt = JENIS[d["jenis"]]
-	ada = frappe.db.get_value(dt, d["id"], ["spbe", "updated_at", "seq"], as_dict=True, for_update=True)
+	dok = dt == "Dokumen SPBE"
+	nilai = {k: v for k, v in d["nilai"].items() if k not in EDIT}  # a gate's edit fields live in the history only
+	kolom = ["spbe", "updated_at", "seq", *(["status"] if dok else [])]
+	ada = frappe.db.get_value(dt, d["id"], kolom, as_dict=True, for_update=True)
 	if not ada:
+		if dok and nilai.get("sumber") == "Cloud":
+			if frappe.db.exists("Deleted Document", {"deleted_doctype": dt, "deleted_name": d["id"]}):
+				# the cloud deleted it after the PC pulled it: the gate's later news has nowhere to go, and a permanent
+				# refusal would park the PC's queue
+				return "sudah"
+			# a cloud-issued row the PC learned already exists here; a new one claiming that origin is a gate-typed
+			# number dressed up as cloud-checked
+			raise _Tolak("source-cloud")
 		doc = frappe.new_doc(dt)
-		doc.update(d["nilai"])
+		doc.update(nilai)
 		doc.spbe, doc.seq = jaga.spbe, d["seq"]
+		if dok and d["nilai"].get("edited_at"):
+			doc.diubah_di_gate = 1
 		doc.insert(ignore_permissions=True, set_name=d["id"])
+		if dok:
+			_riwayat_gate(d, None)
+			tandai_bentrok(d["id"])
 		return "baru"
 	if ada.spbe != jaga.spbe:
 		raise _Tolak("id-spbe-lain")  # a PC never writes another site's row
+	doc = frappe.get_doc(dt, d["id"], for_update=dok)
+	# before the race: a losing edit stays recorded
+	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in (*RIWAYAT_FIELD, "company_id", "company_code")})
+	naik = dok and RANG_STATUS[nilai["status"]] > RANG_STATUS.get(ada.status, 0)
 	if not _lebih_baru(d, ada):
-		return "sudah"
-	doc = frappe.get_doc(dt, d["id"])
-	doc.update(d["nilai"])
+		if not naik:
+			return "sudah"
+		# the race is lost, the status rank wins: only the status moves, every other field stays the stored one
+		doc.status = nilai["status"]
+		doc.save(ignore_permissions=True)
+		tandai_bentrok(d["id"])
+		return "baru"
+	if dok:
+		# an older sender, or a status change without them, must not wipe what a cloud-made or gate-made row holds
+		nilai = {k: v for k, v in nilai.items() if v is not None or k not in NAMA_JENIS["dokumen"].values()}
+		nilai.pop("sumber", None)  # the origin is set at insert, never changed by a PC
+		if not naik:
+			nilai["status"] = ada.status  # never lowered
+		if catat:
+			doc.diubah_di_gate = 1
+	doc.update(nilai)
 	doc.seq = d["seq"]
 	doc.save(ignore_permissions=True)
+	if dok:
+		tandai_bentrok(d["id"])
 	return "baru"
 
 
@@ -393,7 +605,14 @@ def _terapkan(jaga: frappe._dict, d: dict) -> tuple[str, str | None]:
 		sp = f"bpt_spbe_{secrets.token_hex(6)}"
 		frappe.db.savepoint(sp)
 		try:
-			hasil = _tulis(jaga, d)
+			with ExitStack() as pegang:
+				if d["jenis"] == "dokumen":
+					# held through the commit: another SPBE's item for the same number must see this row
+					pegang.enter_context(kunci_dokumen(nomor_kunci(d["nilai"]["type"], d["nilai"]["number"])))
+				hasil = _tulis(jaga, d)
+				frappe.db.release_savepoint(sp)
+				if hasil == "baru":
+					frappe.db.commit()
 		except frappe.UniqueValidationError, frappe.DuplicateEntryError:
 			frappe.db.rollback(save_point=sp)
 			frappe.clear_messages()
@@ -416,9 +635,6 @@ def _terapkan(jaga: frappe._dict, d: dict) -> tuple[str, str | None]:
 			frappe.db.rollback(save_point=sp)
 			frappe.clear_messages()
 			return "tolak", "validasi"
-		frappe.db.release_savepoint(sp)
-		if hasil == "baru":
-			frappe.db.commit()
 		return hasil, None
 
 
@@ -540,6 +756,174 @@ def _kirim(versi, kejadian):
 		if dipegang:
 			retest._lepas_kunci(kunci)  # the named lock never outlives the batch
 	return {"versi": VERSI, "id": jaga.id, "hasil": hasil}
+
+
+# ---------- SPA/LO to the PC SPBE (contract 4.8a): `tarik_dokumen`, `cek_dokumen` ----------
+
+# a pulled item: the section 4.8 keys (no `site_id`, no edit fields) plus `conflict` and `riwayat`
+KUNCI_ITEM = (
+	*("id", "created_at", "updated_at", "deleted_at", "type", "number", "company_id", "vehicle_id", "qty", "uom"),
+	*("product", "valid_from", "valid_to", "status", "erp_ref", "company_code", "company_name", "plate", "source"),
+	*("created_by_name", "reason", "cloud_checked", "conflict", "riwayat"),
+)
+KOLOM_TARIK = (
+	*("name", "modified", "created_at", "updated_at", "deleted_at", "type", "number", "company_id", "vehicle_id"),
+	*("qty", "uom", "product", "valid_from", "valid_to", "status", "erp_ref", "company_code", "company_name", "plate"),
+	*("sumber", "dibuat_oleh", "alasan", "cek_cloud", "bentrok_dengan"),
+)
+# opaque to the PC: "<modified, ISO without zone>|<name>"
+POLA_KURSOR = re.compile(
+	r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?)\|([0-9A-Za-z-]{1,140})", re.ASCII
+)
+ASAL_KODE = {"Cloud": "CLOUD", "Gate": "GATE"}  # Riwayat Dokumen SPBE.asal -> wire
+SUMBER_KODE = {v: k for k, v in SPEK["dokumen"]["source"][0][1].items()}  # stored label -> wire
+
+
+def _tolak_parameter(jaga: frappe._dict, aksi: str) -> None:
+	audit(hasil="tolak:parameter", aksi=aksi, id=jaga.id, user=jaga.user, spbe=jaga.spbe)
+	frappe.throw(f"Parameter tidak valid. ID {jaga.id}", frappe.ValidationError)
+
+
+def _batas_tarik(batas):
+	"""1..TARIK_MAKS as an int or its digits (a form post); None for anything else."""
+	if type(batas) is str and batas.isascii() and batas.isdigit() and len(batas) <= 4:
+		batas = int(batas)
+	return batas if type(batas) is int and 1 <= batas <= TARIK_MAKS else None
+
+
+def _kursor(kursor) -> tuple | None:
+	"""() for the start, (modified, name) for a well-formed cursor, None for anything else."""
+	if kursor in (None, ""):
+		return ()
+	m = POLA_KURSOR.fullmatch(kursor) if type(kursor) is str and len(kursor) <= 200 else None
+	if not m:
+		return None
+	try:
+		return datetime.fromisoformat(m.group(1)), m.group(3)
+	except ValueError:
+		return None
+
+
+def _riwayat_halaman(nama: list) -> dict:
+	"""{document: its newest RIWAYAT_MAKS history rows as wire dicts, newest first}, one query for the whole page."""
+	if not nama:
+		return {}
+	baris = frappe.db.sql(
+		"select name, dokumen, waktu, oleh, asal, alasan, perubahan from ("
+		"select name, dokumen, waktu, oleh, asal, alasan, perubahan, row_number() over "
+		"(partition by dokumen order by waktu desc, name desc) as urut from `tabRiwayat Dokumen SPBE` where dokumen in %s"
+		") r where urut <= %s order by dokumen, waktu desc, name desc",
+		(tuple(nama), RIWAYAT_MAKS),
+		as_dict=True,
+	)
+	hasil: dict[str, list] = {}
+	for r in baris:
+		try:
+			ubah = json.loads(r.perubahan or "[]")
+		except ValueError:
+			ubah = []
+		hasil.setdefault(r.dokumen, []).append(
+			{
+				"id": r.name, "at": _iso(r.waktu), "by_name": r.oleh or "", "origin": ASAL_KODE.get(r.asal, "GATE"),
+				"reason": r.alasan or "", "changes": ubah if type(ubah) is list else [],
+			}
+		)
+	return hasil
+
+
+def _item(d, riwayat: dict) -> dict:
+	"""One stored Dokumen SPBE as the section 4.8 item (codes, decimal text, zoned times) plus `conflict`, `riwayat`.
+	A row with no origin was typed at a gate before the field existed: GATE."""
+	sumber = SUMBER_KODE.get(d.sumber, "GATE")
+	return {
+		"id": d.name, "created_at": _iso(d.created_at), "updated_at": _iso(d.updated_at), "deleted_at": _iso(d.deleted_at),
+		"type": d.type, "number": d.number, "company_id": d.company_id, "vehicle_id": d.vehicle_id or None,
+		"qty": format(Decimal(str(d.qty or 0)).quantize(Decimal("0.001")), "f"), "uom": d.uom, "product": d.product,
+		"valid_from": _iso(d.valid_from), "valid_to": _iso(d.valid_to), "status": d.status, "erp_ref": d.erp_ref or None,
+		"company_code": d.company_code, "company_name": d.company_name, "plate": d.plate or None,
+		"source": sumber, "created_by_name": d.dibuat_oleh or None,
+		"reason": d.alasan or (ALASAN_LAMA if sumber == "GATE" else None),
+		"cloud_checked": d.cek_cloud == "Sudah dicek", "conflict": bool(d.bentrok_dengan),
+		"riwayat": riwayat.get(d.name, []),
+	}
+
+
+def _tarik(jaga: frappe._dict, kursor, batas) -> dict:
+	"""The page after `kursor` of the caller's own SPBE's SPA/LO (deleted and cancelled included), by (modified,
+	name). Reads `batas + 1` rows for `ada_lagi`. Writes nothing."""
+	batas, posisi = _batas_tarik(batas), _kursor(kursor)
+	if batas is None or posisi is None:
+		_tolak_parameter(jaga, "tarik")
+	# only rows older than SETTLE: a transaction still open (lock waits included) may commit a row with an earlier
+	# `modified` than one already sent, which a strict (modified, name) cursor would then skip for good
+	syarat = " and modified < %s"
+	nilai = [jaga.spbe, JENIS_TARIK, frappe.utils.now_datetime() - timedelta(seconds=SETTLE)]
+	if posisi:
+		syarat += " and (modified > %s or (modified = %s and name > %s))"
+		nilai += [posisi[0], posisi[0], posisi[1]]
+	baris = frappe.db.sql(
+		f"select {', '.join(f'`{k}`' for k in KOLOM_TARIK)} from `tabDokumen SPBE` where spbe = %s and type in %s{syarat} "
+		"order by modified asc, name asc limit %s",
+		(*nilai, batas + 1),
+		as_dict=True,
+	)
+	ada_lagi = len(baris) > batas
+	baris = baris[:batas]
+	riwayat = _riwayat_halaman([d.name for d in baris])
+	akhir = f"{baris[-1].modified.isoformat()}|{baris[-1].name}" if baris else (kursor or "")
+	audit(hasil="ok", aksi="tarik", id=jaga.id, user=jaga.user, spbe=jaga.spbe, jumlah=len(baris), ada_lagi=ada_lagi)
+	return {
+		"versi": VERSI, "dokumen": [_item(d, riwayat) for d in baris], "kursor": akhir, "ada_lagi": ada_lagi,
+		"waktu_server": _iso(frappe.utils.now_datetime()),
+	}
+
+
+def _cek(jaga: frappe._dict, type, number) -> dict:
+	"""Is this SPA/LO number live at any SPBE? Live and keyed as `dokumen_spbe.buat`'s duplicate check (not
+	CANCELLED, not deleted, `nomor_kunci`). The oldest live row answers: a newer one with the number is the clash
+	(`tandai_bentrok`). Only the SPBE's name, never the company, vehicle or maker. The log gets the type and the result,
+	never the number."""
+	if type not in JENIS_TARIK:
+		_tolak_parameter(jaga, "cek")
+	try:
+		_teks("number", number, 1, NO_DOK[2])
+	except _Tolak:
+		_tolak_parameter(jaga, "cek")
+	ada = frappe.db.sql(
+		"select spbe, status from `tabDokumen SPBE` where nomor_kunci = %s and status != 'CANCELLED' "
+		"and deleted_at is null order by creation asc, name asc limit 1",
+		nomor_kunci(type, number),
+		as_dict=True,
+	)
+	hasil = {"ada": bool(ada), "di_spbe_ini": False, "status": None, "spbe_nama": None}
+	if ada:
+		hasil.update(
+			di_spbe_ini=ada[0].spbe == jaga.spbe, status=ada[0].status,
+			spbe_nama=frappe.db.get_value("SPBE", ada[0].spbe, "nama_spbe") or ada[0].spbe,
+		)
+	audit(hasil="ok", aksi="cek", id=jaga.id, user=jaga.user, spbe=jaga.spbe, jenis=type, ada=hasil["ada"])
+	return hasil
+
+
+# untyped parameters, as kirim: Frappe's type check must never answer first
+@frappe.whitelist(methods=["POST"])
+def tarik_dokumen(kursor=None, batas=TARIK_MAKS, **kwargs):
+	"""Contract 4.8a: the PC SPBE pulls its own SPBE's SPA/LO page by page."""
+	from bpt import perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, lambda: _tarik(_jaga("tarik"), kursor, batas))
+
+
+@frappe.whitelist(methods=["POST"])
+def cek_dokumen(type=None, number=None, **kwargs):
+	"""Contract 4.8a: is a number the gate does not know live anywhere in the cloud?"""
+	from bpt import perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, lambda: _cek(_jaga("cek"), type, number))
 
 
 # ---------- Data Kendaraan (the page `data-kendaraan`) ----------
@@ -993,8 +1377,8 @@ def _kontrak() -> tuple[dict, tuple] | None:
 			jenis = m.group(1)
 			tabel[jenis] = {}
 			continue
-		if baris.startswith("## "):
-			jenis = None
+		if baris.startswith(("## ", "### ")):
+			jenis = None  # another section (4.8a's tables are not a jenis)
 		if baris.startswith("**Temporary:**"):
 			sementara = tuple(re.findall(r"`([a-z-]+)`", baris))
 		if jenis and baris.startswith("| `"):
@@ -1030,9 +1414,9 @@ def _check() -> str:
 	for j, dt in JENIS.items():
 		meta = frappe.get_meta(dt)
 		for k in (*UMUM, *SPEK[j]):
-			if k == "id":
-				continue
-			f = GANTI_NAMA.get(k, k)
+			if k == "id" or k in EDIT:
+				continue  # EDIT: kept in the history, not on the row
+			f = {**GANTI_NAMA, **NAMA_JENIS.get(j, {})}.get(k, k)
 			assert meta.has_field(f), f"{dt} has no field {f} (wire key {k} of {j}): run migrate"
 		assert meta.has_field("spbe") and meta.has_field("seq"), dt
 		# the contract's seq reaches 2^53; the MOR scope's subqueries filter on `spbe`
@@ -1073,7 +1457,8 @@ def _check_kirim():
 		for s in ("CEK-A", "CEK-B"):
 			frappe.cache.delete(_kunci_harian(s))
 		for u in akun:
-			frappe.cache.delete(_kunci_batas(u))
+			for pintu in BATAS_PINTU:
+				frappe.cache.delete(_kunci_batas(u, pintu))
 			frappe.clear_cache(user=u)
 		replikasi.reset_tolak()
 	sesudah = {t: frappe.db.count(t) for t in TABEL_UJI}
@@ -1472,6 +1857,343 @@ def _uji_kirim(akun: list):
 		frappe.set_user("Administrator")
 		perangkat._harus(lambda: kirim(versi=1, kejadian=[p]), frappe.PermissionError, "Ditolak. ID")
 	assert not frappe.db.exists("Perusahaan SPBE", {"spbe": "CEK-B"}), "CEK-B holds rows it never sent"
+	_uji_dokumen_bentrok(ja, jb, contoh)
+	_uji_dokumen_status(ja, contoh)
+
+	def palsu(spbe: str) -> ExitStack:
+		"""The faked cloud a PC of `spbe` calls through: mode sumber, the gate secret, its certificate."""
+		s = ExitStack()
+		s.enter_context(konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=g))
+		s.enter_context(perangkat._gerbang_uji(g))
+		s.enter_context(perangkat._sidik_uji(sidik[spbe]))
+		return s
+
+	_uji_tarik(ja, jb, contoh)
+	_uji_cek(ja, jb)
+	_uji_pintu_dokumen(palsu, user_a)
+
+
+def _uji_tarik(ja, jb, contoh):
+	"""`tarik_dokumen`'s core (inside `_check_kirim`'s rollback): paging, scope, deletes, the item shape, history."""
+	from datetime import timedelta
+
+	def kode(jawab) -> list:
+		return [j.get("alasan") or j["hasil"] for j in jawab]
+
+	def semua(jaga, kursor=""):
+		"""Every page from `kursor`: (items, the last cursor)."""
+		hasil = []
+		while True:
+			h = _tarik(jaga, kursor, TARIK_MAKS)
+			hasil += h["dokumen"]
+			kursor = h["kursor"]
+			if not h["ada_lagi"]:
+				return hasil, kursor
+
+	def tua(detik: int, nama=None):
+		"""Move the test SPBEs' rows (or `nama`) back in time, past the SETTLE window, order kept."""
+		syarat, nilai = ("name in %s", [tuple(nama)]) if nama else ("spbe in %s", [("CEK-A", "CEK-B")])
+		frappe.db.sql(
+			f"update `tabDokumen SPBE` set modified = modified - interval %s second where {syarat}", [detik, *nilai]
+		)  # inside _check_kirim's rollback; nothing to replicate
+
+	# fresh rows are held back: nothing of the check's own SPBEs is sent before SETTLE
+	assert semua(ja)[0] == [] and semua(jb)[0] == [], "a row younger than SETTLE was sent"
+	tua(7200)
+	_, awal_a = semua(ja)
+	# three rows at CEK-A (the last one soft-deleted), one DO (a type the cloud never issues), one row at CEK-B
+	tiga = [contoh("dokumen", number=f"TRK/{i}") for i in range(3)]
+	tiga[2]["data"]["deleted_at"] = tiga[2]["data"]["created_at"]
+	do = contoh("dokumen", type="DO", number="TRK/DO")
+	assert kode(proses(ja, [*tiga, do])) == ["baru"] * 4
+	lain = contoh("dokumen", number="TRK/B")
+	assert kode(proses(jb, [lain])) == ["baru"]
+	id3 = [t["data"]["id"] for t in tiga]
+	assert _tarik(ja, awal_a, 2)["dokumen"] == [], "rows younger than SETTLE were sent"
+	tua(3600, [*id3, do["data"]["id"], lain["data"]["id"]])
+
+	# paging: 2, then the third, then nothing; the cursor of an empty page is the one sent
+	h1 = _tarik(ja, awal_a, 2)
+	assert [d["id"] for d in h1["dokumen"]] == id3[:2] and h1["ada_lagi"] is True, h1
+	h2 = _tarik(ja, h1["kursor"], 2)
+	assert [d["id"] for d in h2["dokumen"]] == id3[2:] and h2["ada_lagi"] is False, h2
+	h3 = _tarik(ja, h2["kursor"], 2)
+	assert h3["dokumen"] == [] and h3["ada_lagi"] is False and h3["kursor"] == h2["kursor"], h3
+	assert h1["versi"] == 1 and h1["waktu_server"][10] == "T" and h1["waktu_server"][-6] in "+-", h1["waktu_server"]
+	# deletes: returned, with deleted_at
+	assert h2["dokumen"][0]["deleted_at"], h2["dokumen"][0]
+
+	# scope: never another SPBE's row, never a DO; every CEK-A SPA/LO, cancelled and deleted included
+	semua_a, _ = semua(ja)
+	ids = [d["id"] for d in semua_a]
+	harap = set(frappe.get_all("Dokumen SPBE", {"spbe": "CEK-A", "type": ("in", JENIS_TARIK)}, pluck="name"))
+	assert set(ids) == harap and len(ids) == len(harap), (len(ids), len(harap))
+	assert lain["data"]["id"] not in ids and do["data"]["id"] not in ids
+	assert {d["status"] for d in semua_a} >= {"OPEN"}, "CEK-A's documents"
+
+	# the item: exactly the section 4.8 keys plus conflict and riwayat, wire values (codes, decimal text, zoned times)
+	item = h1["dokumen"][0]
+	assert set(item) == set(KUNCI_ITEM), sorted(set(item) ^ set(KUNCI_ITEM))
+	assert item["qty"] == "1000.000" and item["type"] == "SPA" and item["uom"] == "KG", item
+	assert item["created_at"][-6] in "+-" and item["valid_to"][-6] in "+-", item
+	assert item["source"] == "GATE" and item["cloud_checked"] is False and item["conflict"] is False, item
+	assert item["riwayat"] == [] and item["deleted_at"] is None, item
+	# a gate row stored without a reason sends the gate's backfill text, or the gate would skip it
+	assert item["reason"] == ALASAN_LAMA, item
+	# a clash: CEK-B's newer LO/9/1 (`_uji_dokumen_bentrok`) carries conflict, CEK-A's older one not
+	b_lo = frappe.db.get_value("Dokumen SPBE", {"spbe": "CEK-B", "nomor_kunci": "LO:LO/9/1"}, "name")
+	semua_b, _ = semua(jb)
+	assert [d["conflict"] for d in semua_b if d["id"] == b_lo] == [True], b_lo
+	assert all(d["conflict"] is False for d in semua_a if d["number"] == "LO/9/1")
+	# origin: a cloud row says CLOUD and checked
+	c = [d for d in semua_a if d["number"] == "LO/9/3"]
+	assert c and c[0]["source"] == "CLOUD" and c[0]["cloud_checked"] is True, c
+	assert c[0]["reason"] is None, "a cloud row without a reason got the gate's backfill text"
+
+	# history: newest first, at most RIWAYAT_MAKS, one query for the page
+	kini = frappe.utils.now_datetime()
+	for i in range(RIWAYAT_MAKS + 2):
+		perubahan = [{"field": "Jumlah", "lama": "1", "baru": str(i)}]
+		catat_riwayat(id3[0], "Gate" if i % 2 else "Cloud", f"Orang {i}", f"Alasan ke {i}", perubahan, kini + timedelta(seconds=i))
+	catat_riwayat(id3[1], "Cloud", "Budi", "Salah ketik jumlah", [], kini)
+	h = _tarik(ja, awal_a, 2)
+	r0, r1 = h["dokumen"][0]["riwayat"], h["dokumen"][1]["riwayat"]
+	assert len(r0) == RIWAYAT_MAKS and r0[0]["by_name"] == f"Orang {RIWAYAT_MAKS + 1}", r0[:2]
+	assert [x["by_name"] for x in r0] == [f"Orang {i}" for i in range(RIWAYAT_MAKS + 1, 1, -1)], r0
+	assert r0[0]["origin"] == "GATE" and r0[1]["origin"] == "CLOUD", r0[:2]
+	assert r0[0]["changes"] == [{"field": "Jumlah", "lama": "1", "baru": str(RIWAYAT_MAKS + 1)}], r0[0]
+	assert set(r0[0]) == {"id", "at", "by_name", "origin", "reason", "changes"} and r0[0]["at"][-6] in "+-", r0[0]
+	assert r1 == [{**r1[0], "by_name": "Budi", "origin": "CLOUD", "reason": "Salah ketik jumlah", "changes": []}], r1
+	n = []
+	asli = frappe.db.sql
+
+	def hitung(q, *a, **k):
+		if "Riwayat Dokumen SPBE" in str(q):
+			n.append(1)
+		return asli(q, *a, **k)
+
+	frappe.db.sql = hitung
+	try:
+		_tarik(ja, "", TARIK_MAKS)
+	finally:
+		frappe.db.sql = asli
+	assert len(n) == 1, f"the history was read in {len(n)} queries: one per page"
+
+	# bad input: 417, nothing answered
+	for kursor, batas in (
+		(awal_a, 0), (awal_a, 501), (awal_a, True), (awal_a, "x"), ("x", 2), ("2026-13-01T00:00:00|abc", 2),
+		(f"{awal_a}|x", 2), (5, 2), ("2026-12-01T00:00:00|" + "a" * 141, 2),
+	):
+		_harus_417(lambda k=kursor, b=batas: _tarik(ja, k, b), "Parameter tidak valid. ID")
+	assert len(_tarik(ja, "", "2")["dokumen"]) == 2, "batas as digits (a form post)"
+
+
+def _harus_417(fungsi, teks: str):
+	from bpt import perangkat
+
+	return perangkat._harus(fungsi, frappe.ValidationError, teks)
+
+
+def _uji_cek(ja, jb):
+	"""`cek_dokumen`'s core (inside `_check_kirim`'s rollback)."""
+	nama_a = frappe.db.get_value("SPBE", "CEK-A", "nama_spbe")
+	# CEK-A holds the older live LO/9/1, CEK-B the newer, clashing one (`_uji_dokumen_bentrok`)
+	assert _cek(jb, "LO", " lo/9/1") == {"ada": True, "di_spbe_ini": False, "status": "OPEN", "spbe_nama": nama_a}
+	assert _cek(ja, "LO", "LO/9/1") == {"ada": True, "di_spbe_ini": True, "status": "OPEN", "spbe_nama": nama_a}
+	kosong = {"ada": False, "di_spbe_ini": False, "status": None, "spbe_nama": None}
+	assert _cek(ja, "SPA", "TIDAK/ADA/1") == kosong
+	assert _cek(ja, "LO", "LO/9/3") == kosong, "another type is another number (LO/9/3 is an SPA)"
+	# a soft-deleted number (TRK/2, `_uji_tarik`) is no live document
+	assert _cek(ja, "SPA", "trk/2") == kosong
+	for jenis, nomor in (("DO", "LO/9/1"), (None, "x"), ("LO", ""), ("LO", "A" * 51), ("LO", 7), ("LO", "a<b")):
+		_harus_417(lambda j=jenis, n=nomor: _cek(ja, j, n), "Parameter tidak valid. ID")
+
+
+def _uji_pintu_dokumen(palsu, user_a):
+	"""The two doors themselves on a faked cloud: the answer, the form emptied, the call limits (429), a non-PC."""
+	from bpt import perangkat
+
+	frappe.set_user(user_a)
+	with palsu("CEK-A"):
+		frappe.local.form_dict = frappe._dict(cmd="bpt.spbe.tarik_dokumen", kursor="", batas=1)
+		h = tarik_dokumen(kursor="", batas=1)
+		assert set(frappe.local.form_dict) == {"cmd"} and len(h["dokumen"]) == 1 and h["ada_lagi"] is True, h
+		c = cek_dokumen(type="LO", number="lo/9/1")
+		assert c["ada"] is True and c["di_spbe_ini"] is True, c
+		perangkat._harus(lambda: tarik_dokumen(kursor="x"), frappe.ValidationError, "Parameter tidak valid. ID")
+		# the 31st call within the window: 429 (30 per 60 s by default, each door its own count)
+		for pintu, fn in (("tarik", lambda: tarik_dokumen(batas=1)), ("cek", lambda: cek_dokumen(type="SPA", number="X"))):
+			frappe.cache.delete(_kunci_batas(user_a, pintu))
+			for _ in range(BATAS_PINTU[pintu][1]):
+				fn()
+			perangkat._harus(fn, frappe.RateLimitExceededError, "Ditolak. ID")
+			frappe.cache.delete(_kunci_batas(user_a, pintu))
+		frappe.set_user("Administrator")
+		for fn in (lambda: tarik_dokumen(), lambda: cek_dokumen(type="SPA", number="X")):
+			replikasi.reset_tolak()  # one audit line per user a minute: each refusal read by its own
+			e = perangkat._harus(fn, frappe.PermissionError, "Ditolak. ID")
+			assert perangkat._sebab(e) == "tolak:spbe:bukan-spbe", perangkat._sebab(e)
+	frappe.set_user(user_a)
+	with replikasi.konfig_uji(bpt_mode="tunggal"), perangkat._gerbang_uji(None):
+		replikasi.reset_tolak()
+		e = perangkat._harus(lambda: tarik_dokumen(), frappe.PermissionError, "Ditolak. ID")
+		assert perangkat._sebab(e) in ("tolak:spbe:mode", "tolak:perangkat:mode"), perangkat._sebab(e)
+	frappe.set_user("Administrator")
+
+
+def _uji_dokumen_bentrok(ja, jb, contoh):
+	"""Dokumen SPBE's origin, maker, reason and number clashes (inside `_check_kirim`'s rollback)."""
+	import copy
+	import uuid
+
+	def kode(jawab) -> list:
+		return [j.get("alasan") or j["hasil"] for j in jawab]
+
+	assert normalise_number("  lo/2612/ 00012 ") == "LO/2612/ 00012"
+	assert normalise_number("lo/2612/00012") == "LO/2612/00012"
+	assert nomor_kunci("LO", " lo/9/1") == "LO:LO/9/1"
+	# the same number from two SPBEs: the newer row points at the older, the older at nothing
+	d1, d2 = contoh("dokumen", type="LO", number="LO/9/1"), contoh("dokumen", type="LO", number=" lo/9/1")
+	assert kode(proses(ja, [d1])) == ["baru"] and kode(proses(jb, [d2])) == ["baru"]
+	i1, i2 = d1["data"]["id"], d2["data"]["id"]
+	assert frappe.db.get_value("Dokumen SPBE", i2, "bentrok_dengan") == i1, "the newer row must point at the older"
+	assert not frappe.db.get_value("Dokumen SPBE", i1, "bentrok_dengan"), "the older row is marked"
+	assert tandai_bentrok(i2) == i1 and tandai_bentrok(i1) == i2
+	# another type, or a cancelled one, never clashes
+	d3 = contoh("dokumen", type="SPA", number="LO/9/1")
+	assert kode(proses(ja, [d3])) == ["baru"] and not frappe.db.get_value("Dokumen SPBE", d3["data"]["id"], "bentrok_dengan")
+	# a manual gate document: origin, maker and reason stored under the screen's labels
+	g = contoh(
+		"dokumen", number="LO/9/2", source="GATE", reason="Truk datang tanpa LO", created_by_name="Budi", cloud_checked=False
+	)
+	assert kode(proses(ja, [g])) == ["baru"]
+	row = frappe.db.get_value(
+		"Dokumen SPBE", g["data"]["id"], ["sumber", "alasan", "dibuat_oleh", "cek_cloud", "nomor_kunci"], as_dict=True
+	)
+	assert row == {
+		"sumber": "Manual gate", "alasan": "Truk datang tanpa LO", "dibuat_oleh": "Budi",
+		"cek_cloud": "Belum dicek cloud", "nomor_kunci": "SPA:LO/9/2",
+	}, row
+	# a PC cannot make a new row look cloud-issued: CLOUD on insert is refused, nothing stored
+	c = contoh("dokumen", number="LO/9/3", source="CLOUD", cloud_checked=True)
+	assert kode(proses(ja, [c])) == ["source-cloud"]
+	assert not frappe.db.exists("Dokumen SPBE", c["data"]["id"])
+	# a cloud-issued row (as `dokumen_spbe.buat` stores it), then the gate's echo of it (IN_USE): applied, still Cloud
+	c["data"]["source"] = "GATE"
+	assert kode(proses(ja, [c])) == ["baru"]
+	awan = frappe.get_doc("Dokumen SPBE", c["data"]["id"])
+	awan.sumber, awan.cek_cloud = "Cloud", "Sudah dicek"
+	awan.save(ignore_permissions=True)
+	c2 = copy.deepcopy(c)
+	c2["event_id"], c2["seq"] = str(uuid.uuid4()), c["seq"] + 100000
+	c2["data"].update(source="CLOUD", status="IN_USE")
+	assert kode(proses(ja, [c2])) == ["baru"]
+	assert frappe.db.get_value("Dokumen SPBE", c["data"]["id"], ["sumber", "cek_cloud", "status"]) == (
+		"Cloud", "Sudah dicek", "IN_USE",
+	)
+	# refused values
+	for ubah, harap in (
+		({"source": "X"}, "source-rentang"), ({"source": 1}, "source-tipe"), ({"reason": "<b>x</b>"}, "teks-tidak-aman"),
+		({"reason": ""}, "reason-rentang"), ({"created_by_name": "A" * 141}, "created_by_name-rentang"),
+		({"cloud_checked": "ya"}, "cloud_checked-tipe"),
+	):
+		x = contoh("dokumen", number="LO/9/4", **ubah)
+		assert kode(proses(ja, [x])) == [harap], (ubah, harap)
+		assert not frappe.db.exists("Dokumen SPBE", x["data"]["id"])
+	# a cancelled or soft-deleted newer row never gets `bentrok_dengan`
+	live = contoh("dokumen", type="LO", number="LO/9/6")
+	assert kode(proses(ja, [live])) == ["baru"]
+	for ubah in ({"status": "CANCELLED"}, {"deleted_at": live["data"]["created_at"]}):
+		x = contoh("dokumen", type="LO", number="lo/9/6", **ubah)
+		assert kode(proses(jb, [x])) == ["baru"]
+		assert not frappe.db.get_value("Dokumen SPBE", x["data"]["id"], "bentrok_dengan"), ubah
+		assert tandai_bentrok(x["data"]["id"]) is None
+	# an update without the four optional fields keeps them
+	k = contoh("dokumen", number="LO/9/7", source="GATE", reason="Truk datang tanpa LO", created_by_name="Budi")
+	assert kode(proses(ja, [k])) == ["baru"]
+	k2 = copy.deepcopy(k)
+	k2["event_id"], k2["seq"] = str(uuid.uuid4()), k["seq"] + 100000
+	for f in ("source", "reason", "created_by_name", "cloud_checked"):
+		k2["data"].pop(f, None)
+	k2["data"]["status"] = "IN_USE"
+	assert kode(proses(ja, [k2])) == ["baru"]
+	r = frappe.db.get_value("Dokumen SPBE", k["data"]["id"], ["status", "sumber", "alasan", "dibuat_oleh"], as_dict=True)
+	assert r == {"status": "IN_USE", "sumber": "Manual gate", "alasan": "Truk datang tanpa LO", "dibuat_oleh": "Budi"}, r
+	# a later item claiming CLOUD for that gate-typed row: applied, the origin stays the gate's
+	k3 = copy.deepcopy(k2)
+	k3["event_id"], k3["seq"] = str(uuid.uuid4()), k2["seq"] + 1
+	k3["data"]["source"] = "CLOUD"
+	assert kode(proses(ja, [k3])) == ["baru"]
+	assert frappe.db.get_value("Dokumen SPBE", k["data"]["id"], "sumber") == "Manual gate"
+	# an old sender without the four fields still gets `baru`, and the override's `reason` is still its own
+	assert kode(proses(ja, [contoh("dokumen", number="LO/9/5")])) == ["baru"]
+	o = contoh("override")
+	assert kode(proses(ja, [o])) == ["baru"]
+	assert frappe.db.get_value("Override SPBE", o["data"]["id"], "reason") == o["data"]["reason"]
+
+
+def _uji_dokumen_status(ja, contoh):
+	"""The status rank (final review, 2026-12-16): a write never lowers a document's status, a higher one wins even when
+	its item loses the (updated_at, seq) race; a hard-deleted cloud document's news answers `sudah` (inside
+	`_check_kirim`'s rollback)."""
+	import copy
+	import uuid
+	from datetime import UTC, datetime, timedelta
+
+	kini = datetime.now(UTC)
+
+	def t(menit: int) -> str:
+		return (kini - timedelta(minutes=menit)).isoformat()
+
+	def kode(jawab) -> list:
+		return [j.get("alasan") or j["hasil"] for j in jawab]
+
+	def lagi(item: dict, menit: int, **ubah) -> dict:
+		b = copy.deepcopy(item)
+		b["event_id"], b["seq"] = str(uuid.uuid4()), item["seq"] + 1
+		b["data"].update(updated_at=t(menit), **ubah)
+		return b
+
+	def awan(nama: str, menit: int, **ubah):
+		"""The cloud's own write (`dokumen_spbe.batal`/`ubah`): fields and updated_at, seq untouched."""
+		doc = frappe.get_doc("Dokumen SPBE", nama)
+		doc.update(ubah)
+		doc.updated_at = frappe.utils.now_datetime() - timedelta(minutes=menit)
+		doc.save(ignore_permissions=True)
+
+	def baris(nama: str):
+		return frappe.db.get_value("Dokumen SPBE", nama, ["status", "qty"])
+
+	assert [RANG_STATUS[s] for s in ("OPEN", "CANCELLED", "IN_USE", "CONSUMED")] == [0, 1, 2, 3]
+	# a cloud cancel, then the gate's NEWER edit still saying OPEN: its fields apply, the status stays CANCELLED
+	a = contoh("dokumen", number="RANG/1", created_at=t(30), updated_at=t(30))
+	assert kode(proses(ja, [a])) == ["baru"]
+	awan(a["data"]["id"], 20, status="CANCELLED")
+	assert kode(proses(ja, [lagi(a, 10, qty="7")])) == ["baru"]
+	assert baris(a["data"]["id"]) == ("CANCELLED", 7), baris(a["data"]["id"])
+	# an older OPEN never reopens it either
+	assert kode(proses(ja, [lagi(a, 25)])) == ["sudah"] and baris(a["data"]["id"])[0] == "CANCELLED"
+	# CONSUMED after CANCELLED (an older item): CONSUMED, the other fields stay the stored ones
+	assert kode(proses(ja, [lagi(a, 28, status="CONSUMED", qty="9")])) == ["baru"]
+	assert baris(a["data"]["id"]) == ("CONSUMED", 7), baris(a["data"]["id"])
+	# a gate IN_USE older than a cloud edit: IN_USE, the cloud's quantity stays
+	b = contoh("dokumen", number="RANG/2", created_at=t(30), updated_at=t(30))
+	assert kode(proses(ja, [b])) == ["baru"]
+	awan(b["data"]["id"], 10, qty=55)
+	assert kode(proses(ja, [lagi(b, 20, status="IN_USE", qty="3")])) == ["baru"]
+	assert baris(b["data"]["id"]) == ("IN_USE", 55), baris(b["data"]["id"])
+	# a newer OPEN after IN_USE: fields apply, IN_USE stays; the same rank again is `sudah` when older
+	assert kode(proses(ja, [lagi(b, 5, qty="4")])) == ["baru"] and baris(b["data"]["id"]) == ("IN_USE", 4)
+	assert kode(proses(ja, [lagi(b, 25, status="IN_USE")])) == ["sudah"]
+	# a cloud document hard-deleted in the cloud: the gate's later status update answers `sudah`, nothing stored
+	c = contoh("dokumen", number="RANG/3")
+	assert kode(proses(ja, [c])) == ["baru"]
+	awan(c["data"]["id"], 1, sumber="Cloud", cek_cloud="Sudah dicek")
+	frappe.delete_doc("Dokumen SPBE", c["data"]["id"], ignore_permissions=True)
+	assert kode(proses(ja, [lagi(c, 0, source="CLOUD", status="IN_USE")])) == ["sudah"]
+	assert not frappe.db.exists("Dokumen SPBE", c["data"]["id"])
+	# a new id claiming CLOUD is still refused
+	assert kode(proses(ja, [contoh("dokumen", number="RANG/4", source="CLOUD")])) == ["source-cloud"]
 
 
 def _check_data() -> str:

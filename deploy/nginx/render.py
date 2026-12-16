@@ -61,6 +61,8 @@ GEMA = "127.0.0.1:8099"
 PERANGKAT_PY = REPO / "bpt" / "perangkat_gerbang.py"
 METODE_PERANGKAT_SAH = (
 	"bpt.spbe.kirim",
+	"bpt.spbe.tarik_dokumen",
+	"bpt.spbe.cek_dokumen",
 	"bpt.retest.kirim",
 	"bpt.kamera.unggah",
 	"bpt.perangkat.lapor",
@@ -165,7 +167,7 @@ def metode() -> tuple:
 
 
 def metode_perangkat() -> tuple:
-	"""The six dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
+	"""The eight dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
 	nama = tuple("bpt." + n for n in _metode_dari(PERANGKAT_PY, "bpt."))
 	if sorted(nama) != sorted(METODE_PERANGKAT_SAH) or len(set(nama)) != len(nama):
 		raise Tolak(f"METODE di {PERANGKAT_PY} bukan tepat {METODE_PERANGKAT_SAH}: {nama}")
@@ -556,7 +558,7 @@ def periksa() -> int:
 	# main vhost
 	for nama, t in (("utama", u), ("utama --lokal", ul)):
 		lok = _blok(t, "location")
-		cek(len(lok) == 12, f"{nama}: dua belas location")
+		cek(len(lok) == 14, f"{nama}: empat belas location")
 		for k, isi in lok:
 			b = _baris(isi)
 			if k == "location = /__bpt_pemeliharaan.html":
@@ -584,12 +586,14 @@ def periksa() -> int:
 			"location ^~ /api/method/bpt.replikasi.sumber.",
 			"location = /api/method/bpt.mesin.kirim",
 			"location = /api/method/bpt.spbe.kirim",
+			"location = /api/method/bpt.spbe.tarik_dokumen",
+			"location = /api/method/bpt.spbe.cek_dokumen",
 			"location = /api/method/bpt.retest.kirim",
 			"location = /api/method/bpt.kamera.unggah",
 			"location ^~ /api/method/bpt.perangkat.aktivasi",
 			"location ^~ /api/method/bpt.perangkat.lapor",
 			"location ^~ /api/method/bpt.perangkat.perpanjang",
-			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.kirim|retest\\.kirim|kamera\\.unggah|perangkat\\.(aktivasi|lapor|perpanjang))",
+			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.(kirim|tarik_dokumen|cek_dokumen)|retest\\.kirim|kamera\\.unggah|perangkat\\.(aktivasi|lapor|perpanjang))",
 			"location /socket.io",
 			"location /",
 			"location = /__bpt_pemeliharaan.html",
@@ -676,7 +680,7 @@ def periksa() -> int:
 	mp = metode_perangkat()
 	cek(
 		sorted(mp) == sorted(METODE_PERANGKAT_SAH) and len(set(mp)) == len(mp),
-		"perangkat_gerbang.METODE = enam nama yang disematkan",
+		"perangkat_gerbang.METODE = delapan nama yang disematkan",
 	)
 	cek(tanpa_sertifikat() == TANPA_SERTIFIKAT_SAH, "perangkat_gerbang.TANPA_SERTIFIKAT = aktivasi saja")
 	wl = whitelist_perangkat()
@@ -691,7 +695,7 @@ def periksa() -> int:
 		lok = _blok(t, "location")
 		persis = sorted(k for k, _ in lok if k.startswith("location ="))
 		harap = sorted(f"location = /api/method/{m}" for m in METODE_PERANGKAT_SAH)
-		cek(persis == harap, f"{nama}: tepat enam `location =` (satu per METODE)")
+		cek(persis == harap, f"{nama}: tepat delapan `location =` (satu per METODE)")
 		cek(
 			sorted(k for k, _ in lok) == sorted([*harap, "location /"]),
 			f"{nama}: selain itu hanya `location /`",

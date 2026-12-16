@@ -39,7 +39,10 @@ STATUS = ("Menunggu aktivasi", "Aktif", "Dicabut")
 # role -> the methods its token may call (the token gate, `auth._saring_pc`); `lapor` and `perpanjang` are shared
 METODE_PERAN = {
 	"PC BPT": ("bpt.retest.kirim", "bpt.kamera.unggah", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
-	"Gate SPBE": ("bpt.spbe.kirim", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
+	"Gate SPBE": (
+		"bpt.spbe.kirim", "bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen", "bpt.perangkat.lapor",
+		"bpt.perangkat.perpanjang",
+	),
 }
 DOCTYPE = "Perangkat Lokasi"
 
