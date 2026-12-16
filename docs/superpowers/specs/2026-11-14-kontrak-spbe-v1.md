@@ -264,6 +264,7 @@ Pertamina needs it), `signature_ref`.
 | `edited_by_name` | text 1..140 | O | who fixed an OPEN document at the gate (kept in its history, not on the row) |
 | `edit_reason` | text 10..500 | O | why it was fixed |
 | `edited_at` | timestamp | O | when; a history row is added when this is newer than the document's last gate history row, even if the item loses the `(updated_at, seq)` compare |
+| `edit_id` | uuid | O | the gate's own `document_edits` id of that edit; the history row is named by it (lowercase), so a resent payload adds no row and `tarik_dokumen` returns the same id; a uuid naming another document's history row is refused `edit_id-lain` and nothing is stored; absent: the cloud names the row itself (a uuid7) |
 
 `number` is compared normalised (trimmed, runs of whitespace as one space, upper case) with `type` to find two live documents with the same number; the newer one is marked as clashing, nothing is rejected or deleted.
 
@@ -407,12 +408,12 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 - envelope per item: `kejadian-tipe` (an item that is not an object), `field-asing` (an unknown key at item or `data`
   level, or an excluded key), `event_id-wajib`, `event_id-tipe`, `event_id-rentang`, `event_id-ganda`, `seq-wajib`,
   `seq-tipe`, `seq-rentang`, `seq-ganda`, `jenis-wajib`, `jenis-tipe`, `jenis-rentang`, `data-wajib`, `data-tipe`
-- values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`, `source-rentang`, `cloud_checked-tipe`,
+- values: `<field>-wajib`, `<field>-tipe`, `<field>-rentang` for every key of section 4 (`id-wajib`, `updated_at-tipe`, `source-rentang`, `cloud_checked-tipe`, `edit_id-tipe`,
   `samples-rentang`, `flags-rentang`, ...); `teks-tidak-aman` (any text with `<`, `>`, a control character or a lone
   surrogate); `created_at-rentang` also for a `visit`, `transaksi` or `override` whose `created_at` is more than 5
   minutes after its `updated_at` or older than 10 years (section 3 step 7); the 10-year bound applies to an update
   of an existing row too, so such a row can no longer be changed (accepted: pilot data is new)
-- apply: `id-spbe-lain`, `source-cloud` (a new `dokumen` id claiming `CLOUD`), `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
+- apply: `id-spbe-lain`, `source-cloud` (a new `dokumen` id claiming `CLOUD`), `edit_id-lain` (an `edit_id` naming another document's history row), `induk-tidak-ada`, `langkah-penuh` (a new `bongkar`/`qc` row for a visit that already holds
   40; an update of an existing row is fine), `validasi`
 
 Since 2026-11-17 `induk-tidak-ada` and `langkah-penuh` are no longer answered (a `bongkar` or `qc` item is `sudah`). An

@@ -151,9 +151,12 @@ SPEK = {
 		"edited_by_name": (("teks", 1, 140), False),
 		"edit_reason": (("teks", 10, 500), False),
 		"edited_at": (("waktu",), False),
+		# the gate's own document_edits id of that edit: names its history row, so a resent payload adds none and the
+		# pull sends the gate its own id back (E2E B1 2026-12-16: a fresh uuid7 showed every gate edit twice)
+		"edit_id": (("id",), False),
 	},
 }
-EDIT = ("edited_by_name", "edit_reason", "edited_at")
+EDIT = ("edited_by_name", "edit_reason", "edited_at", "edit_id")
 GANTI_NAMA = {"flags": "penanda", "name": "nama"}  # wire key -> field (Document.flags, Frappe's name)
 # per jenis, on top of GANTI_NAMA: `reason` is an override's own field, a document's is `alasan`
 NAMA_JENIS = {
@@ -491,14 +494,14 @@ def selisih(lama: dict, baru: dict) -> list[dict]:
 	return hasil
 
 
-def catat_riwayat(dokumen: str, asal: str, oleh: str, alasan: str, perubahan: list, waktu) -> None:
+def catat_riwayat(dokumen: str, asal: str, oleh: str, alasan: str, perubahan: list, waktu, nama: str | None = None) -> None:
 	"""One Riwayat Dokumen SPBE row (the only writer besides `dokumen_spbe.ubah`); `perubahan` is labels only."""
 	doc = frappe.new_doc("Riwayat Dokumen SPBE")
 	doc.update(
 		{"dokumen": dokumen, "asal": asal, "oleh": oleh, "alasan": alasan, "waktu": waktu, "perubahan": json.dumps(perubahan)}
 	)
 	doc.flags.bpt_riwayat = True
-	doc.insert(ignore_permissions=True, set_name=str(uuid.uuid7()))  # a UUID: the gate keys its copy by it
+	doc.insert(ignore_permissions=True, set_name=nama or str(uuid.uuid7()))  # a UUID: the gate keys its copy by it
 
 
 def _riwayat_gate(d: dict, lama: dict | None) -> bool:
@@ -506,6 +509,13 @@ def _riwayat_gate(d: dict, lama: dict | None) -> bool:
 	item loses the `(updated_at, seq)` race: a losing edit stays recorded). True when it added a row. The last row is
 	a locking read: a plain one sees this request's older snapshot."""
 	n = d["nilai"]
+	eid = n.get("edit_id")
+	if eid:
+		pemilik = frappe.db.get_value("Riwayat Dokumen SPBE", eid, "dokumen", for_update=True)
+		if pemilik and pemilik != d["id"]:
+			raise _Tolak("edit_id-lain")  # another document's history row: never written, never moved
+		if pemilik:
+			return False  # this edit is recorded already: a resent payload adds nothing
 	if not n.get("edited_at") or (lama and lama.get("status") != "OPEN"):
 		return False  # an edit of a row that is no longer OPEN (cancelled, consumed) is not a fix: nothing to record
 	ult = frappe.db.sql(
@@ -516,7 +526,7 @@ def _riwayat_gate(d: dict, lama: dict | None) -> bool:
 		return False
 	catat_riwayat(
 		d["id"], "Gate", n.get("edited_by_name") or "Gate", n.get("edit_reason") or "", selisih(lama or {}, n) if lama else [],
-		n["edited_at"],
+		n["edited_at"], eid,
 	)
 	return True
 

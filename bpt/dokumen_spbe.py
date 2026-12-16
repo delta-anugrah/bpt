@@ -752,7 +752,7 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		gid = str(uuid.uuid4())
 		urut = iter(range(900000, 900100))
 
-		def item(upd, edit=None, qty="100", seq=None, id=None):
+		def item(upd, edit=None, qty="100", seq=None, id=None, eid=None):
 			d = {
 				"id": id or gid, "created_at": z(0), "updated_at": z(upd), "deleted_at": None, "type": "LO", "number": "LO/CEK/G9",
 				"company_id": str(uuid.uuid4()), "vehicle_id": None, "qty": qty, "uom": "CYL", "product": "LPG_3KG",
@@ -761,6 +761,8 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 			}
 			if edit:
 				d.update(edited_at=z(edit), edited_by_name="Budi Gate", edit_reason="Salah ketik jumlah")
+			if eid:
+				d["edit_id"] = eid
 			k, alasan = spbe_mod.periksa_kejadian({"event_id": str(uuid.uuid4()), "seq": seq or next(urut), "jenis": "dokumen", "data": d})
 			assert not alasan, alasan
 			return k
@@ -791,6 +793,31 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		assert not any(f.startswith("edit") for f in frappe.get_meta(DT).get_valid_columns())
 		# the cloud shows it, newest first
 		assert [x["asal"] for x in sebagai(pert, riwayat, gid)] == ["Gate", "Gate"]
+		# `edit_id` (E2E B1): the history row takes the gate's own id, so a resent payload adds none and the pull hands
+		# the gate back the id it already holds; without one a uuid7 as before (the rows above)
+		assert all(uuid.UUID(r).version == 7 for r in frappe.get_all("Riwayat Dokumen SPBE", {"dokumen": gid}, pluck="name"))
+		gid = str(uuid.uuid4())  # hist() follows the new document
+		e1, e2 = str(uuid.uuid4()), str(uuid.uuid4())
+		assert spbe_mod._tulis(jaga, item(10, edit=5, eid=e1)) == "baru"
+		assert frappe.db.get_value("Riwayat Dokumen SPBE", e1, "dokumen") == gid, "the new row's history is not named by edit_id"
+		assert spbe_mod._tulis(jaga, item(20, edit=15, qty="120", eid=e1)) == "baru" and len(hist()) == 1, (
+			"a resent edit_id added a row"
+		)
+		assert spbe_mod._tulis(jaga, item(30, edit=25, qty="130", eid=e2)) == "baru"
+		assert sorted(frappe.get_all("Riwayat Dokumen SPBE", {"dokumen": gid}, pluck="name")) == sorted([e1, e2])
+		# another document's edit_id: refused whole, neither a new document nor a history row
+		asing = str(uuid.uuid4())
+		assert spbe_mod._terapkan(jaga, item(10, edit=5, id=asing, eid=e1)) == ("tolak", "edit_id-lain")
+		assert not frappe.db.exists(DT, asing) and frappe.db.get_value("Riwayat Dokumen SPBE", e1, "dokumen") == gid
+		assert spbe_mod._terapkan(jaga, item(40, edit=35, eid=e1, id=x)) == ("tolak", "edit_id-lain")
+		# a bad edit_id is refused at the check
+		assert spbe_mod.SPEK["dokumen"]["edit_id"] == (("id",), False)
+		for buruk in (e1.upper(), "bukan-uuid", 7):
+			try:
+				spbe_mod._nilai("edit_id", buruk, ("id",))
+				raise AssertionError(f"edit_id {buruk!r} passed")
+			except spbe_mod._Tolak as t:
+				assert t.kode == "edit_id-tipe", t.kode
 	finally:
 		akses.lupa()
 
