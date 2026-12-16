@@ -834,14 +834,16 @@ def _riwayat_halaman(nama: list) -> dict:
 def _item(d, riwayat: dict) -> dict:
 	"""One stored Dokumen SPBE as the section 4.8 item (codes, decimal text, zoned times) plus `conflict`, `riwayat`.
 	A row with no origin was typed at a gate before the field existed: GATE."""
+	sumber = SUMBER_KODE.get(d.sumber, "GATE")
 	return {
 		"id": d.name, "created_at": _iso(d.created_at), "updated_at": _iso(d.updated_at), "deleted_at": _iso(d.deleted_at),
 		"type": d.type, "number": d.number, "company_id": d.company_id, "vehicle_id": d.vehicle_id or None,
 		"qty": format(Decimal(str(d.qty or 0)).quantize(Decimal("0.001")), "f"), "uom": d.uom, "product": d.product,
 		"valid_from": _iso(d.valid_from), "valid_to": _iso(d.valid_to), "status": d.status, "erp_ref": d.erp_ref or None,
 		"company_code": d.company_code, "company_name": d.company_name, "plate": d.plate or None,
-		"source": SUMBER_KODE.get(d.sumber, "GATE"), "created_by_name": d.dibuat_oleh or None,
-		"reason": d.alasan or (ALASAN_LAMA if SUMBER_KODE.get(d.sumber, "GATE") == "GATE" else None), "cloud_checked": d.cek_cloud == "Sudah dicek", "conflict": bool(d.bentrok_dengan),
+		"source": sumber, "created_by_name": d.dibuat_oleh or None,
+		"reason": d.alasan or (ALASAN_LAMA if sumber == "GATE" else None),
+		"cloud_checked": d.cek_cloud == "Sudah dicek", "conflict": bool(d.bentrok_dengan),
 		"riwayat": riwayat.get(d.name, []),
 	}
 
