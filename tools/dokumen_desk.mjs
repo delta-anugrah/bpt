@@ -1,7 +1,7 @@
 // Dokumen SPA/LO in real Desk on bpt.localhost:8001 (SPA/LO from the cloud, Task 2; env CRAWL_SITE names another tunggal site).
 // Needs `bench start` and seed_demo's users, plus a gate row linked to PT Chunur's Plant Floor with companies (run once:
 // `bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI-TPM', 'mor': 'MOR 3'}"`).
-// As pertamina, mor3 and pemilik.smd: open /desk/dokumen-spa-lo, Buat an LO for the Chunur SPBE through the dialog, see it
+// As mor3 (the only writer with System Manager, Abel 2026-12-16): open /desk/dokumen-spa-lo, Buat an LO for the Chunur SPBE through the dialog, see it
 // listed, Batalkan it with a reason, see it "Batal"; no raw code (OPEN, IN_USE, LPG_3KG, CYL...) on the page, and none on
 // Desk's /desk/dokumen-spbe list and form. mor3's SPBE select must not offer a MOR 1 SPBE. Fails on any dialog, JS error
 // or HTTP 4xx/5xx. Last line `dokumen_desk: lulus`. Stills to out/dokumen_*.jpg.
@@ -56,6 +56,19 @@ const RAW = /\b(OPEN|IN_USE|CONSUMED|CANCELLED|LPG_[A-Z0-9_]+|CYL|SKID_TANK|AGEN
 const SPBE_UJI = process.env.DOKUMEN_SPBE || 'SPBE-UJI-TPM';
 const teks = page => page.evaluate(() => document.body.innerText);
 
+// Pertamina pusat and the SPBE's owner only view (Abel 2026-12-16): the list, no Buat, Ubah or Batalkan
+async function lihat(user, siapa) {
+  const page = await open(SITE, user, '/desk/dokumen-spa-lo');
+  await page.waitForSelector('.bpt-dokumen tr .nomor', {timeout: 30000}).catch(() => fails.push(`${siapa}: no document listed`));
+  await page.waitForTimeout(1000);
+  check(!(await page.$('.page-actions .primary-action:visible')), `${siapa}: offered Buat`);
+  check(!(await page.$('.bpt-dokumen button:text-is("Ubah")')), `${siapa}: offered Ubah`);
+  check(!(await page.$('.bpt-dokumen button:text-is("Batalkan")')), `${siapa}: offered Batalkan`);
+  check(!RAW.test(await teks(page)), `${siapa}: a raw code on the page: ${RAW.exec(await teks(page))}`);
+  await page.screenshot({path: OUT + `dokumen_${siapa}_lihat.jpg`, type: 'jpeg', quality: 85});
+  await tutup(page, siapa);
+}
+
 async function alur(user, siapa) {
   const page = await open(SITE, user, '/desk/dokumen-spa-lo');
   await page.waitForSelector('.bpt-dokumen .f-spbe option:nth-child(2)', {state: 'attached', timeout: 30000});
@@ -75,7 +88,7 @@ async function alur(user, siapa) {
   await page.waitForSelector(baris, {timeout: 15000}).catch(() => fails.push(`${siapa}: the new LO ${nomor} is not listed`));
   check(/Terbuka/.test((await page.textContent(baris).catch(() => '')) || ''), `${siapa}: the new LO is not "Terbuka"`);
   check(!RAW.test(await teks(page)), `${siapa}: a raw code on the page: ${RAW.exec(await teks(page))}`);
-  if (siapa === 'pertamina') {
+  if (siapa === 'mor3') {
     // Jumlah is optional (Abel 2026-12-16): an LO without one is listed with "–" as its quantity
     const tanpa = `${nomor}/TANPA`;
     await page.click('.page-actions .primary-action');
@@ -85,8 +98,8 @@ async function alur(user, siapa) {
     await page.fill('.modal.show input[data-fieldname=number]', tanpa);
     await page.click('.modal.show .btn-primary');
     const bt = `.bpt-dokumen tr:has(.nomor:text-is("${tanpa}"))`;
-    await page.waitForSelector(bt, {timeout: 15000}).catch(() => fails.push(`pertamina: the LO without a quantity ${tanpa} is not listed`));
-    check(/–/.test((await page.textContent(bt).catch(() => '')) || ''), 'pertamina: the LO without a quantity does not show "–"');
+    await page.waitForSelector(bt, {timeout: 15000}).catch(() => fails.push(`mor3: the LO without a quantity ${tanpa} is not listed`));
+    check(/–/.test((await page.textContent(bt).catch(() => '')) || ''), 'mor3: the LO without a quantity does not show "–"');
   }
   // Ubah: a too-short reason shows the inline error and stays open; a good one changes the quantity and the Riwayat shows it
   await page.click(`${baris} button:text-is("Ubah")`);
@@ -154,9 +167,9 @@ try {
   await ikon('pertamina@contoh.test', 'pertamina', true);
   await ikon('operator@chunur.test', 'operator.cnr', true);
   await ikon('pemilik@mebidangro.test', 'pemilik.mbd', false);
-  const nama = await alur('pertamina@contoh.test', 'pertamina');
-  await alur('mor3@contoh.test', 'mor3');
-  await alur(process.env.DOKUMEN_OWNER || 'pemilik@sumedang.test', 'pemilik');
+  const nama = await alur('mor3@contoh.test', 'mor3');
+  await lihat('pertamina@contoh.test', 'pertamina');
+  await lihat(process.env.DOKUMEN_OWNER || 'pemilik@sumedang.test', 'pemilik');
   // Desk's own list and form of the document: labels, not codes
   const page = await open(SITE, 'pertamina@contoh.test', '/desk/dokumen-spbe');
   await page.waitForSelector('.list-row', {timeout: 30000});

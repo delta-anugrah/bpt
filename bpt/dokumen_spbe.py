@@ -1,6 +1,7 @@
 """SPA/LO issued in the cloud (page "Dokumen SPA/LO", Abel 2026-12-15; plan 2026-12-15-spa-lo-dari-cloud).
 
-Pertamina, a MOR user or an SPBE's owner lists, creates and cancels the Dokumen SPBE rows the SPBE gate checks a
+Pertamina, a MOR user or an SPBE's owner lists, and only the SPBE's MOR (or a System Manager) creates, edits and
+cancels (Abel 2026-12-16), the Dokumen SPBE rows the SPBE gate checks a
 truck against. These are Desk methods for a person; the PC's own door is `bpt.spbe.kirim` (kept apart: that is a
 device contract). A write here is judged twice: the feature switch (`akses.wajib`, Setelan Akses) and the SPBE's scope
 (`peran.lingkup_spbe`), on the STORED row for a cancel (the `peran.tersimpan` lesson: never on what the client sends).
@@ -52,8 +53,21 @@ def _spbe_boleh(kode) -> bool:
 	return bool(lingkup) and frappe.db.get_value("SPBE", kode, "mor") == lingkup
 
 
-def _wajib_spbe(kode) -> None:
-	if not _spbe_boleh(kode):
+def _boleh_tulis(kode) -> bool:
+	"""A write is judged by the MOR alone: a user holding Pertamina beside Pertamina MOR (a hand-made mix) would read
+	every SPBE through `lingkup_spbe`, but writes only at its own MOR's (leak hunt 2026-12-16)."""
+	user = frappe.session.user
+	roles = set(frappe.get_roles(user))
+	if user == "Administrator" or "System Manager" in roles:
+		return _spbe_boleh(kode)
+	if peran.PERTAMINA_MOR not in roles or not _spbe_boleh(kode):
+		return False
+	mor = frappe.db.get_value("User", user, "bpt_mor") or ""
+	return mor in {f"MOR {n}" for n in peran.MOR} and frappe.db.get_value("SPBE", kode, "mor") == mor
+
+
+def _wajib_spbe(kode, tulis: bool = False) -> None:
+	if not (_boleh_tulis(kode) if tulis else _spbe_boleh(kode)):
 		frappe.throw(TOLAK, frappe.PermissionError)  # one answer for missing and foreign: no oracle
 
 
@@ -203,7 +217,7 @@ def buat(spbe, type, number, company_id, product, valid_from, valid_to, qty=None
 	"""Issue one SPA or LO at an in-scope SPBE. `uom` follows the type; a number already live anywhere is refused."""
 	akses.wajib("dokumen_spbe_ubah")
 	_jaga_mode()
-	_wajib_spbe(spbe)
+	_wajib_spbe(spbe, tulis=True)
 	if type not in JENIS:
 		frappe.throw("Jenis dokumen harus SPA atau LO.")
 	# the wire's limit (contract 4.8 `number` 1..50): a longer cloud number would be dropped by the gate's pull
@@ -289,7 +303,7 @@ def batal(name, alasan) -> dict:
 	)
 	if not ada:
 		frappe.throw(TOLAK, frappe.PermissionError)
-	_wajib_spbe(ada.spbe)
+	_wajib_spbe(ada.spbe, tulis=True)
 	if ada.type in JENIS:
 		_tolak_status(ada)
 	if ada.sumber != "Cloud" or ada.status != "OPEN" or ada.type not in JENIS:
@@ -314,7 +328,7 @@ def ubah(name, alasan, company_id=None, vehicle_id=None, qty=None, valid_from=No
 	awal = frappe.db.get_value(DT, name, ["spbe", "nomor_kunci"], as_dict=True)  # neither ever changes
 	if not awal:
 		frappe.throw(TOLAK, frappe.PermissionError)
-	_wajib_spbe(awal.spbe)
+	_wajib_spbe(awal.spbe, tulis=True)
 	if not alasan_jelas(alasan):
 		frappe.throw(f"Alasan harus minimal {ALASAN_EDIT_MIN} karakter dan bukan satu huruf yang diulang.")
 	alasan = _teks("Alasan", alasan, ALASAN_EDIT_MIN, 500)
@@ -502,54 +516,66 @@ def _uji(tpm, setup):
 		raise AssertionError(f"{user}: {fn.__name__} {k} was not refused")
 
 	pert, mor, pemilik, operator = setup.PERTAMINA_USER, setup.MOR_USER, tpm["pemilik"], tpm["operator"]
-	# Pertamina creates at CEK-A
-	r = sebagai(pert, buat, **isi(a))
+	adm = "Administrator"  # every SPBE; Pertamina pusat and the owner only view (Abel 2026-12-16)
+	# only the SPBE's MOR (and System Manager) writes: Pertamina pusat, the owner and the SPBE User view
+	for u in (pert, pemilik, operator):
+		ditolak(u, buat, **isi(a, number="LO/CEK/X"), jenis=frappe.PermissionError)
+		assert not sebagai(u, daftar)["bisa_ubah"] and not sebagai(u, daftar)["bisa_edit"], u
+	assert sebagai(mor, daftar)["bisa_ubah"] and sebagai(mor, daftar)["bisa_edit"], "MOR may write"
+	m3 = sebagai(mor, buat, **isi(a, number="LO/CEK/M"))["name"]
+	sebagai(mor, batal, m3, "salah ketik nomor")
+	# the System Manager creates at CEK-A
+	r = sebagai(adm, buat, **isi(a))
 	row = frappe.db.get_value(DT, r["name"], ["sumber", "status", "cek_cloud", "uom", "nomor_kunci", "dibuat_oleh", "plate"], as_dict=True)
 	assert uuid.UUID(r["name"]).version == 7 and row.sumber == "Cloud" and row.status == "OPEN", row
 	assert row.cek_cloud == "Sudah dicek" and row.uom == "CYL" and row.nomor_kunci == "LO:LO/CEK/1" and row.dibuat_oleh, row
 	# the same number, another case and spaces, at another SPBE: refused, naming the first SPBE
-	m = ditolak(pert, buat, **isi(b, number="  lo/cek/1 "))
+	m = ditolak(adm, buat, **isi(b, number="  lo/cek/1 "))
 	assert frappe.db.get_value("SPBE", a, "nama_spbe") in m and "Terbuka" in m and "Dokumen tidak dibuat" in m, m
-	# scope: MOR 3 at a MOR 1 SPBE, CEK-A's owner at CEK-B
+	# scope: MOR 3 at a MOR 1 SPBE
 	ditolak(mor, buat, **isi(b, number="LO/CEK/2"), jenis=frappe.PermissionError)
-	ditolak(pemilik, buat, **isi(b, number="LO/CEK/2"), jenis=frappe.PermissionError)
-	assert sebagai(pemilik, buat, **isi(a, number="LO/CEK/2"))["name"], "the owner creates at its own SPBE"
+	# a MOR user given Pertamina by hand reads every SPBE but still writes only at its own MOR (leak hunt 2026-12-16)
+	frappe.get_doc({"doctype": "Has Role", "parent": mor, "parenttype": "User", "parentfield": "roles", "role": peran.PERTAMINA}).db_insert()
+	frappe.clear_cache(user=mor)
+	ditolak(mor, buat, **isi(b, number="LO/CEK/2"), jenis=frappe.PermissionError)
+	frappe.db.delete("Has Role", {"parent": mor, "role": peran.PERTAMINA})
+	frappe.clear_cache(user=mor)
 	# validation
-	ditolak(pert, buat, **isi(a, number="SPA/CEK/1", type="SPA", product="LPG_BULK"))  # SPA without a vehicle
-	ditolak(pert, buat, **isi(a, number="LO/CEK/3", valid_to=dari))
-	ditolak(pert, buat, **isi(a, number="LO/CEK/3", product="LPG_BULK"))
-	ditolak(pert, buat, **isi(a, number="LO/CEK/3", qty=-1))
+	ditolak(adm, buat, **isi(a, number="SPA/CEK/1", type="SPA", product="LPG_BULK"))  # SPA without a vehicle
+	ditolak(adm, buat, **isi(a, number="LO/CEK/3", valid_to=dari))
+	ditolak(adm, buat, **isi(a, number="LO/CEK/3", product="LPG_BULK"))
+	ditolak(adm, buat, **isi(a, number="LO/CEK/3", qty=-1))
 	# no quantity (Abel 2026-12-16): empty and 0 stored as 0, which the gate shows as "–"
 	for i, kosong in enumerate((None, "", 0)):
-		q = sebagai(pert, buat, **isi(a, number=f"LO/CEK/KOSONG{i}", qty=kosong))["name"]
+		q = sebagai(adm, buat, **isi(a, number=f"LO/CEK/KOSONG{i}", qty=kosong))["name"]
 		assert frappe.db.get_value(DT, q, "qty") == 0, kosong
-	ditolak(pert, buat, **isi(a, number="LO/<b>"))
-	ditolak(pert, buat, **isi(a, number="LO/CEK/3", qty=10.5))  # tabung come whole
+	ditolak(adm, buat, **isi(a, number="LO/<b>"))
+	ditolak(adm, buat, **isi(a, number="LO/CEK/3", qty=10.5))  # tabung come whole
 	for salah in ("", None, "bukan tanggal", "2026-13-45", 5):
-		assert "Tanggal tidak valid" in ditolak(pert, buat, **isi(a, number="LO/CEK/3", valid_from=salah)), salah
-		assert "Tanggal tidak valid" in ditolak(pert, buat, **isi(a, number="LO/CEK/3", valid_to=salah)), salah
+		assert "Tanggal tidak valid" in ditolak(adm, buat, **isi(a, number="LO/CEK/3", valid_from=salah)), salah
+		assert "Tanggal tidak valid" in ditolak(adm, buat, **isi(a, number="LO/CEK/3", valid_to=salah)), salah
 	for salah in ("bukan tanggal", "2026-13-45"):
 		assert "Tanggal tidak valid" in ditolak(pert, daftar, dari=salah)
 		assert "Tanggal tidak valid" in ditolak(pert, daftar, sampai=salah)
-	ditolak(pert, buat, **isi(a, number="LO/CEK/3", company_id=master[b][0]))  # another SPBE's company
-	ditolak(pert, buat, **isi(a, number="LO/CEK/3", vehicle_id=master[b][1]))
-	spa = sebagai(pert, buat, **isi(a, number="SPA/CEK/1", type="SPA", product="LPG_BULK", vehicle_id=master[a][1], qty=5000))
+	ditolak(adm, buat, **isi(a, number="LO/CEK/3", company_id=master[b][0]))  # another SPBE's company
+	ditolak(adm, buat, **isi(a, number="LO/CEK/3", vehicle_id=master[b][1]))
+	spa = sebagai(adm, buat, **isi(a, number="SPA/CEK/1", type="SPA", product="LPG_BULK", vehicle_id=master[a][1], qty=5000))
 	assert frappe.db.get_value(DT, spa["name"], ["uom", "plate"]) == ("KG", f"B 1 {a[-1]}"), "SPA is kg, with its plate"
-	_uji_aturan_gate(a, master, isi, sebagai, ditolak, pert)
+	_uji_aturan_gate(a, master, isi, sebagai, ditolak, adm)
 	# a gate-made row can't be cancelled; a cloud one can, once
 	g = frappe.get_doc(
 		{"doctype": DT, "name": str(uuid.uuid4()), "spbe": a, "type": "LO", "number": "LO/CEK/G", "status": "OPEN", "sumber": "Manual gate"}
 	).insert(ignore_permissions=True)
-	ditolak(pert, batal, g.name, "alasan cukup panjang")
-	ditolak(pert, batal, r["name"], "abc")
-	ditolak(pert, batal, r["name"], "alasan <b> panjang")
+	ditolak(adm, batal, g.name, "alasan cukup panjang")
+	ditolak(adm, batal, r["name"], "abc")
+	ditolak(adm, batal, r["name"], "alasan <b> panjang")
 	ditolak(mor, batal, str(uuid.uuid4()), "alasan cukup panjang", jenis=frappe.PermissionError)
-	sebagai(pert, batal, r["name"], "salah ketik nomor")
+	sebagai(adm, batal, r["name"], "salah ketik nomor")
 	assert frappe.db.get_value(DT, r["name"], ["status", "alasan_batal"]) == ("CANCELLED", "salah ketik nomor")
-	ditolak(pert, batal, r["name"], "salah ketik nomor")
+	ditolak(adm, batal, r["name"], "salah ketik nomor")
 	# a cancelled number is free again; a cancel is judged on the stored row's SPBE
-	sebagai(pert, buat, **isi(b))
-	k = sebagai(pert, buat, **isi(b, number="LO/CEK/9"))["name"]
+	sebagai(adm, buat, **isi(b))
+	k = sebagai(adm, buat, **isi(b, number="LO/CEK/9"))["name"]
 	ditolak(pemilik, batal, k, "alasan cukup panjang", jenis=frappe.PermissionError)
 	# SPBE User: reads, never writes (feature off)
 	d = sebagai(operator, daftar, spbe=a)
@@ -558,8 +584,6 @@ def _uji(tpm, setup):
 	ditolak(operator, batal, spa["name"], "alasan cukup panjang", jenis=frappe.PermissionError)
 	assert b not in {x.spbe for x in d["baris"]}
 	# no raw ids, scope and filters
-	assert sebagai(pert, daftar)["bisa_ubah"] and sebagai(pemilik, daftar)["bisa_ubah"], "owner and Pertamina may change"
-	assert not sebagai(operator, daftar)["bisa_ubah"], "the SPBE User is offered Buat"
 	for x in sebagai(pert, daftar, spbe=a, jenis="LO", status="OPEN", sumber="Cloud")["baris"]:
 		assert "company_id" not in x and "vehicle_id" not in x and x.spbe == a and x.type == "LO", x
 	assert {x.spbe for x in sebagai(mor, daftar)["baris"]} <= {s for s in frappe.get_all("SPBE", {"mor": "MOR 3"}, pluck="name")}
@@ -568,13 +592,18 @@ def _uji(tpm, setup):
 	ditolak(pert, daftar, status="X")
 	assert set(sebagai(pert, pilihan, a)) == {"perusahaan", "kendaraan"}
 	ditolak(mor, pilihan, b, jenis=frappe.PermissionError)
-	_uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master, spbe_mod)
-	# Setelan Akses: Pertamina's creating switched off
+	_uji_ubah(a, b, isi, sebagai, ditolak, adm, mor, pemilik, operator, master, spbe_mod, pert)
+	# Setelan Akses: the MOR's creating switched off; a stored "on" for Pertamina pusat is refused anyway
 	baris = akses.baris()
-	akses._tulis({**baris, peran.PERTAMINA: baris[peran.PERTAMINA] - {"dokumen_spbe_ubah"}})
+	akses._tulis({
+		**baris,
+		peran.PERTAMINA_MOR: baris[peran.PERTAMINA_MOR] - {"dokumen_spbe_ubah"},
+		peran.PERTAMINA: baris[peran.PERTAMINA] | {"dokumen_spbe_ubah"},
+	})
 	try:
+		ditolak(mor, buat, **isi(a, number="LO/CEK/5"), jenis=frappe.PermissionError)
 		ditolak(pert, buat, **isi(a, number="LO/CEK/5"), jenis=frappe.PermissionError)
-		assert sebagai(pert, daftar, spbe=a)["baris"], "Pertamina still lists"
+		assert sebagai(mor, daftar, spbe=a)["baris"], "MOR still lists"
 	finally:
 		akses.lupa()
 	with contextlib.suppress(Exception):
@@ -622,14 +651,14 @@ def _uji_aturan_gate_isi(a, master, isi, sebagai, ditolak, pert):
 	ditolak(pert, ubah, hapus, "salah ketik jumlah", qty=7, jenis=frappe.PermissionError)
 
 
-def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master, spbe_mod):
+def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master, spbe_mod, pusat):
 	"""Task 2b: edit with a reason and the history, from the cloud and from a gate's `edited_*` fields."""
 	from datetime import datetime, timedelta, timezone
 
 	# the defaults (a stored site gets them from patch akses_dokumen_spbe_edit); the check judges them whatever is stored
-	for r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE):
-		assert "dokumen_spbe_edit" in akses.BAWAAN[r], r
-	assert "dokumen_spbe_edit" not in akses.BAWAAN[peran.OPERATOR_SPBE]
+	assert "dokumen_spbe_edit" in akses.BAWAAN[peran.PERTAMINA_MOR]
+	for r in (peran.PERTAMINA, akses.akun.ADMIN, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
+		assert "dokumen_spbe_edit" not in akses.BAWAAN[r], r
 	baris = akses.baris()
 	akses._tulis({r: baris[r] | ({"dokumen_spbe_edit"} if "dokumen_spbe_ubah" in akses.BAWAAN[r] else set()) for r in baris})
 	try:
@@ -664,11 +693,13 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		ditolak(pemilik, ubah, bb, "salah ketik jumlah", qty=5, jenis=frappe.PermissionError)
 		ditolak(mor, ubah, str(uuid.uuid4()), "salah ketik jumlah", qty=5, jenis=frappe.PermissionError)
 		ditolak(mor, riwayat, bb, jenis=frappe.PermissionError)
-		assert sebagai(pemilik, ubah, e, "salah ketik lagi", qty=601)["name"] == e, "the owner edits its own SPBE's"
+		ditolak(pemilik, ubah, e, "salah ketik lagi", qty=601, jenis=frappe.PermissionError)
+		ditolak(pusat, ubah, e, "salah ketik lagi", qty=601, jenis=frappe.PermissionError)
+		assert sebagai(mor, ubah, e, "salah ketik lagi", qty=601)["name"] == e, "the MOR edits its own MOR's"
 		# the SPBE User reads the history, never edits
 		assert len(sebagai(operator, riwayat, e)) == 3
 		ditolak(operator, ubah, e, "salah ketik lagi", qty=7, jenis=frappe.PermissionError)
-		assert sebagai(pert, daftar, spbe=a)["bisa_edit"] and not sebagai(operator, daftar, spbe=a)["bisa_edit"]
+		assert sebagai(mor, daftar, spbe=a)["bisa_edit"] and not sebagai(operator, daftar, spbe=a)["bisa_edit"]
 		# a gate-typed OPEN row may be fixed from the cloud too, and the history says so
 		g = frappe.get_doc(
 			{"doctype": DT, "name": str(uuid.uuid4()), "spbe": a, "type": "LO", "number": "LO/CEK/GE", "nomor_kunci": "LO:LO/CEK/GE",
@@ -696,11 +727,11 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		sebagai(pert, batal, x, "salah ketik nomor")
 		assert ditolak(pert, ubah, x, "salah ketik lagi", qty=7) == "Dokumen ini sudah dibatalkan."
 		assert "Hanya dokumen buatan cloud" in ditolak(pert, batal, g.name, "alasan cukup panjang")
-		# the switch: Pertamina's editing off, still reading history
+		# the switch: the MOR's editing off, still reading history
 		baris2 = akses.baris()
-		akses._tulis({**baris2, peran.PERTAMINA: baris2[peran.PERTAMINA] - {"dokumen_spbe_edit"}})
-		ditolak(pert, ubah, bb, "salah ketik jumlah", qty=5, jenis=frappe.PermissionError)
-		assert sebagai(pert, riwayat, e)
+		akses._tulis({**baris2, peran.PERTAMINA_MOR: baris2[peran.PERTAMINA_MOR] - {"dokumen_spbe_edit"}})
+		ditolak(mor, ubah, e, "salah ketik jumlah", qty=5, jenis=frappe.PermissionError)
+		assert sebagai(mor, riwayat, e)
 		akses._tulis(baris2)
 		# Riwayat Dokumen SPBE: no Desk save or delete, and no other role reads it
 		nama = frappe.get_all("Riwayat Dokumen SPBE", {"dokumen": e}, pluck="name")[0]
@@ -712,7 +743,7 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 				frappe.clear_messages()
 			else:
 				raise AssertionError("a history row was changed from Desk")
-		assert not frappe.has_permission("Riwayat Dokumen SPBE", "read", user=pert)
+		assert not frappe.has_permission("Riwayat Dokumen SPBE", "read", user=pusat)
 		# review fixes: vehicle and company edits, the SPA keeps its vehicle, stored dates, odd states, the copy
 		sp = sebagai(pert, buat, **isi(a, number="SPA/CEK/E9", type="SPA", product="LPG_BULK", vehicle_id=master[a][1], qty=5000))["name"]
 		assert sebagai(pert, detail, sp) == {"spbe": a, "company_id": master[a][0], "vehicle_id": master[a][1]}

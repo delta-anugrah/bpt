@@ -17,6 +17,8 @@
 1. Tablet → mini PC only. The cloud is reached through agen-lokasi, never from the tablet or from spbe-gate directly.
 2. The operator types the SPA/LO number. No QR for now.
 3. Pertamina, Pertamina MOR (its MOR's SPBEs) and Pemilik SPBE (its own SPBEs) create and cancel SPA/LO in the cloud.
+   Superseded 2026-12-16 (Abel): only Pertamina MOR (and System Manager) writes; the others view
+   (`docs/superpowers/specs/2026-12-16-master-spbe-cloud-design.md`).
 4. 1 LO = 1 truck = 1 trip. The status moves OPEN → IN_USE (barrier opens) → CONSUMED (exit). A used document can never be used again.
 5. Manual SPA/LO at the gate needs no supervisor PIN. It must carry who made it (staff name) and why (a reason of at least `REASON_MIN` characters), and it reaches the cloud like a log entry.
 6. Duplicates: the key is (type, normalised number) across **all** SPBEs. Normalised means trimmed, inner whitespace collapsed to one space, upper-cased (`normalise_number`; identical on both sides).
@@ -32,7 +34,7 @@
     - An edit made offline at the gate is accepted and reaches the cloud when the PC is back online.
     - When the cloud and the gate edit at once, the newest `updated_at` wins. The losing edit still stays in the history.
 11. **Developer controls who may edit** (Abel 2026-12-15).
-    - Cloud: Setelan Akses feature `dokumen_spbe_edit`, per role.
+    - Cloud: Setelan Akses feature `dokumen_spbe_edit`, per role (Pertamina MOR only since 2026-12-16).
     - Gate: spbe-gate's existing Hak Akses menu (Developer) gains **actions** beside VIEW/EDIT for features that need them. Dokumen gets `buat_manual`, `ubah` and `batal`. There is no separate `doc_edit` switch: unticking `ubah` for every role turns editing off.
     - An existing role that held EDIT on `dokumen` gets all three actions in the migration, so nothing changes for a running SPBE.
     - Roles themselves are still made in the existing Peran menu; no new code is needed for that.
@@ -110,7 +112,7 @@
 **Files:**
 - Create: `bpt/dokumen_spbe.py` (whitelisted methods; kept out of `spbe.py`, which is the device door).
 - Create: page `bpt/bpt/page/dokumen_spa_lo/` (`dokumen_spa_lo.json`, `.js`) and `bpt/public/js/dokumen_spa_lo.bundle.js`.
-- Modify: `bpt/akses.py` `FITUR`. Add `dokumen_spbe` ("Dokumen SPA/LO: lihat"; defaults Pertamina, Pertamina MOR, Pemilik SPBE, SPBE User) and `dokumen_spbe_ubah` ("Dokumen SPA/LO: buat dan batalkan"; defaults Pertamina, Pertamina MOR, Pemilik SPBE). Also update `_FITUR_DT`, `IKON_FITUR` and `peran.METODE_FITUR` for the new methods.
+- Modify: `bpt/akses.py` `FITUR`. Add `dokumen_spbe` ("Dokumen SPA/LO: lihat"; defaults Pertamina, Pertamina MOR, Pemilik SPBE, SPBE User) and `dokumen_spbe_ubah` ("Dokumen SPA/LO: buat dan batalkan"; defaults Pertamina, Pertamina MOR, Pemilik SPBE; superseded 2026-12-16: Pertamina MOR only, the others locked in `akses.TANPA_CAKUPAN`, see the master-spbe-cloud spec). Also update `_FITUR_DT`, `IKON_FITUR` and `peran.METODE_FITUR` for the new methods.
 - Modify: `workspace_sidebar/spbe.json` (item "Dokumen SPA/LO" after SPBE Live; bump `modified`); `bpt/blokir.py` allow-lists for the page (`HALAMAN_PERAN`).
 - Modify: `.claude/rules/replikasi.md` (SPBE data), `.claude/rules/peran.md` (scope of the new methods), `CLAUDE.md` app map (one bullet), and the commands list (the new `_check`).
 
@@ -148,7 +150,7 @@
   - **Cancel:** `batal` on an OPEN cloud row sets CANCELLED and `alasan_batal`.
   - **Cancel twice:** `batal` again throws.
   - **SPBE User:** `daftar` returns rows; `buat` throws (feature off).
-  - **Setelan Akses:** with `dokumen_spbe_ubah` switched off for Pertamina, `buat` throws.
+  - **Setelan Akses:** with `dokumen_spbe_ubah` switched off for Pertamina MOR, `buat` throws.
   - **No raw ids:** `daftar` rows contain no `company_id` key.
 - [ ] **Step 2: Run, expect failure.** Run `bench --site bpt.localhost execute bpt.dokumen_spbe._check`. Expected: ModuleNotFoundError.
 - [ ] **Step 3: Implement** the methods, features, page and bundle. Then run `bench build --app bpt`.
@@ -169,7 +171,7 @@
   - System Manager read. Every other role reads through `dokumen_spbe.riwayat`.
   - Not replicated (the copy does not need it); classify it in `replikasi/skema.py` as such.
   - Written only by `dokumen_spbe.py` and `spbe._tulis`; any Desk save or delete is refused, in the style of `arsip.py`.
-- Modify: `bpt/dokumen_spbe.py`, `bpt/spbe.py` (`SPEK["dokumen"]` optional `edited_by_name` teks 1..140, `edit_reason` teks 10..500, `edited_at` waktu; `_tulis` appends a history row when `edited_at` is newer than the stored one), `bpt/akses.py` (feature `dokumen_spbe_edit`, defaults Pertamina, Pertamina MOR, Pemilik SPBE), Dokumen SPBE JSON (`diubah_di_gate` Check, read only), the page bundle (an **Ubah** dialog plus a **Riwayat** list per row), contract §4.8.
+- Modify: `bpt/dokumen_spbe.py`, `bpt/spbe.py` (`SPEK["dokumen"]` optional `edited_by_name` teks 1..140, `edit_reason` teks 10..500, `edited_at` waktu; `_tulis` appends a history row when `edited_at` is newer than the stored one), `bpt/akses.py` (feature `dokumen_spbe_edit`, defaults Pertamina, Pertamina MOR, Pemilik SPBE; superseded 2026-12-16: Pertamina MOR only), Dokumen SPBE JSON (`diubah_di_gate` Check, read only), the page bundle (an **Ubah** dialog plus a **Riwayat** list per row), contract §4.8.
 
 **Interfaces:**
 - Consumes: Task 2's scope checks and `kunci_dokumen`.
@@ -190,7 +192,7 @@
   - Reasons `"aaaaaaaaaa"` and `"salah"` are refused.
   - An edit on an IN_USE row is refused with the message holding the plate.
   - An edit with no change is refused.
-  - With `dokumen_spbe_edit` off for Pertamina, `ubah` throws.
+  - With `dokumen_spbe_edit` off for Pertamina MOR, `ubah` throws.
   - A `kirim` item with `edited_at`, `edited_by_name` and `edit_reason` adds a Gate history row and sets `diubah_di_gate`.
   - The same item sent twice adds no second row.
   - An older `updated_at` that carries a new `edited_at` still adds the history row.
@@ -450,6 +452,6 @@
   5. Cut the VM's network and make a manual LO with a number created in the cloud meanwhile. It is accepted with "Belum dicek cloud". Reconnect: the cloud page shows it **Bentrok** with the operator's name and reason, and the tablet shows the conflict pill.
   6. Kill agen-lokasi mid-pull: no duplicate rows, and the cursor resumes.
   7. Edit an OPEN LO's plate at the gate offline, twice, with reasons. Reconnect: the cloud's Riwayat shows both edits with the operator, time and reason, and the "Diubah di gate" pill. Edit qty in the cloud: within 60 s the tablet's Riwayat shows it. Try to edit or cancel an IN_USE LO from the cloud: the message names the plate and the time.
-  8. In Hak Akses, untick `ubah` on Dokumen for the gate keeper role: the Ubah button disappears for that role and the API answers 403, while Buat manual still works. Switch `dokumen_spbe_edit` off for Pemilik SPBE in Setelan Akses: the cloud's Ubah is gone for that role.
+  8. In Hak Akses, untick `ubah` on Dokumen for the gate keeper role: the Ubah button disappears for that role and the API answers 403, while Buat manual still works. Switch `dokumen_spbe_edit` off for Pertamina MOR in Setelan Akses: the cloud's Ubah is gone for that role.
 - [ ] **Step 2:** Run `/run-checks` on bpt (`spbe`, `dokumen_spbe`, `perangkat`, `perangkat_gerbang`, `akses`, `peran`, `blokir`, `replikasi.skema`, `replikasi.log`, the Desk crawl).
 - [ ] **Step 3:** Merge and release in order: bpt (tag `v` + `__version__`, playbook cloud, then demo), agen-lokasi `main`, spbe-gate `dev`. Rebuild `setup-pc-spbe.run`. Every server step waits for Abel.
