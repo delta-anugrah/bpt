@@ -2,6 +2,22 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Site PC updates controlled from the cloud (Abel 2026-12-16)
+
+Each PC SPBE (and later PC BPT) checks for an update every night at 02:00 WIB and installs it only when no vehicle is
+in a lane; our team controls it per PC from the Bengkel page. Spans bpt (cloud), agen-lokasi and spbe-gate.
+
+- Bengkel page per PC: installed version (from `lapor`), target version (a release of `main`, never `dev`), auto
+  update on/off, and the last update's result (done, rolled back, waiting for an empty lane).
+- `perangkat.lapor`'s answer carries the target version, the bundle's address on the device host and its signature;
+  the PC fetches it over its mTLS certificate (no GitHub token on any PC).
+- Signed bundles (spbe-gate T-53's rest): the PC refuses a bundle whose signature does not verify; the signing key
+  never sits on the cloud server.
+- On the PC: keep the previous version, run `deploy/pc-spbe/cek.sh` after the install and roll back on a failure,
+  report the result in the next `lapor`.
+- Risks to settle first: a migration that cannot be rolled back (back up the edge DB before each update), a bad
+  release reaching every PC at once (roll out to one PC, then the rest).
+
 ## Bengkel page: PC list per card and a PC's own name (Abel 2026-12-16)
 
 - Each bengkel/SPBE card shows at most 3 PCs; the rest scroll inside the card, so a site with many PCs (UJT52 has 4,
