@@ -2,6 +2,16 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## SPA/LO without a quantity: v0.0.100, Abel 2026-12-16
+
+The cloud side is merged (an empty quantity stored as 0, `spbe.kirim` accepts a dokumen `qty` of 0). Left:
+
+- Merge spbe-gate's companion branch `feat/dokumen-tanpa-jumlah` (the gate shows "Tanpa jumlah", no variance or
+  quantity check for 0; its history and the LO checklist question too) only after this cloud version is live: an
+  older cloud refuses a gate document with qty 0 (`qty-rentang`).
+- Deploy v0.0.100 to the cloud and the demo, then test an LO without a quantity end to end (cloud → gate pull → gate
+  in/out → status back to the cloud).
+
 ## Site PC updates controlled from the cloud (Abel 2026-12-16)
 
 Each PC SPBE (and later PC BPT) checks for an update every night at 02:00 WIB and installs it only when no vehicle is

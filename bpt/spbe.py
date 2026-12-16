@@ -132,7 +132,8 @@ SPEK = {
 		"number": (NO_DOK, True),
 		"company_id": (("id",), True),
 		"vehicle_id": (("id",), False),
-		"qty": (("desimal", 0, None, True), True),
+		# 0 = no quantity given (Abel 2026-12-16: an SPA/LO may be issued without one; the gate shows "–", no variance)
+		"qty": (("desimal", 0, None, False), True),
 		"uom": (("enum", ("KG", "CYL")), True),
 		"product": (("enum", ("LPG_BULK", "LPG_3KG", "LPG_5_5KG", "LPG_12KG", "LPG_50KG")), True),
 		"valid_from": (("waktu",), True),
@@ -478,7 +479,8 @@ def _tampil(field: str, x) -> str:
 	if x is None or x == "":
 		return "-"
 	if field == "qty":
-		return format(Decimal(str(x)).normalize(), "f")
+		# 0 is "no quantity given" (Abel 2026-12-16)
+		return format(Decimal(str(x)).normalize(), "f") if Decimal(str(x)) else "-"
 	if field in ("valid_from", "valid_to"):
 		return frappe.utils.get_datetime(x).strftime("%d-%m-%Y %H:%M")
 	return label(x) if field in ("product", "status") else str(x)
@@ -1692,7 +1694,7 @@ def _uji_kirim(akun: list):
 	# the value rules
 	kasus = [
 		(contoh("dokumen", qty=5), "qty-tipe"),  # a decimal is a JSON string
-		(contoh("dokumen", qty="0"), "qty-rentang"),
+		(contoh("dokumen", qty="-1"), "qty-rentang"),  # "0" is accepted: no quantity given
 		(contoh("dokumen", qty="1.2345"), "qty-tipe"),
 		(contoh("kendaraan", capacity_kg="-3.5"), "capacity_kg-rentang"),
 		(contoh("dokumen", valid_to=iso(kini - timedelta(days=1))), "valid_to-rentang"),
