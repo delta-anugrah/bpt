@@ -28,8 +28,10 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
 - `Klien` caps an answer at `MAKS_BADAN` 2 MB and only posts JSON: a new streaming download is needed.
 - The device host allows only `location =` POST on its `METODE`. Bundles go through a new device method that answers
   `X-Accel-Redirect` to an `internal` nginx location (layer 0 and `jaga` stay in the path; nginx serves Range, so a
-  download resumes). To verify: that Frappe passes a returned werkzeug `Response` through; whether the device host
-  sits behind Cloudflare (bundle size limit).
+  download resumes). Verified 2026-12-16: Frappe passes a returned werkzeug `Response` through (`frappe/handler.py`
+  `handle`); nginx 1.24 serves a POST answered with `X-Accel-Redirect` from an `alias` location (200) and honours
+  `Range` (206); the device host is DNS only (`deploy/ansible/README.md`), so no Cloudflare size limit. Wire format:
+  `2026-12-16-kontrak-pembaruan-v1.md`.
 - spbe-gate `install.sh` does `rm -rf $APP`, then `pnpm install`, `next build`, `uv sync` from the internet with the
   gate stopped: an update needs a mode that builds beside the running version, with no prompts.
 - Production DB is the apt PostgreSQL (`spbe_edge`): backups with `pg_dump -Fc`.
@@ -75,8 +77,10 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
 ## Releases and signing
 
 - spbe-gate CI: on a `v*.*.*` tag that is an ancestor of `origin/main`, run `bundle.sh` (extended to put the agen-lokasi
-  tag in; agen-lokasi gets real tags, `__version__` is 1.0.0 today), write `manifest.json` (produk, jenis SPBE, versi,
-  commit, sha256, ukuran, `db_head` alembic head, `agen`), attach bundle and manifest unsigned to the GitHub Release.
+  tag in; agen-lokasi gets real tags, `__version__` is 1.0.0 today), write `manifest.json` (format and fields:
+  `2026-12-16-kontrak-pembaruan-v1.md` section 1), attach bundle and manifest unsigned to the GitHub Release.
+  spbe-gate has no tags yet (`.versi` is a `git describe` hash), so PCs installed before the first release report
+  `versi_app` null.
 - Abel signs `manifest.json` offline with `tools/tanda.py` and uploads the `.sig`.
 
 ## agen-lokasi
@@ -99,7 +103,10 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
 - `install.sh --perbarui <versi>`, no prompts: builds into `/opt/spbe-gate/rilis/<versi>` while the old version runs;
   then stops the services, swaps the `app` symlink (the first run turns `app` into `rilis/<old>`), runs alembic and
   starts. Never touches config, keys, `edge.env` secrets or activation. agen-lokasi: `cp -a /opt/agen-lokasi` to
-  `.lama`, then its `install.sh` (no `--url`). Check that the `.service` files point under `/opt/spbe-gate/app`.
+  `.lama`, then its `install.sh` (no `--url`). Verified 2026-12-16: the three units (`spbe-edge`, `spbe-web`,
+  `spbe-tls`) point under `/opt/spbe-gate/app`, but Node is `/opt/spbe-gate/node`, outside `app`, and `install.sh`
+  replaces it when the pinned version changes: `--perbarui` must install a new Node beside the old one (per release, or
+  `node-<versi>` with a symlink swapped with `app`), never in place before the swap.
 - `cek.sh --mesin`: `KODE|label` lines, so two runs diff.
 - `deploy/pc-spbe/README.md`: the update path.
 
