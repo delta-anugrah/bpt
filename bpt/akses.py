@@ -384,6 +384,7 @@ LAPORAN_FITUR = {
 IKON_FITUR = {
 	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
 	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe"}, "Laporan SPBE": {"spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
+	"Dokumen SPA LO": {"dokumen_spbe"},
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip
 _DOCTYPE_DIATUR = tuple(sorted({t[0] for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}))
@@ -965,9 +966,11 @@ for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERA
 	_BEDA[_r] = [*_BEDA.get(_r, ()), "page:spbe-live", "page:laporan-spbe", "icon:Laporan SPBE"]
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r].append("icon:SPBE")
-# Dokumen SPA/LO (Abel 2026-12-15): its page for the same four roles; its DocTypes were Data Kendaraan's already
+# Dokumen SPA/LO (Abel 2026-12-15): its page for the same four roles; its DocTypes were Data Kendaraan's already. Its own
+# icon since 2026-12-16 ("Dokumen SPA LO": Frappe deletes an icon or sidebar named with a slash as an orphan on
+# migrate; setup.TERJEMAHAN shows it as "Dokumen SPA/LO"): SPBE's opens SPBE Live, which hides the sidebar
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
-	_BEDA[_r].append("page:dokumen-spa-lo")
+	_BEDA[_r] += ["page:dokumen-spa-lo", "icon:Dokumen SPA LO"]
 # Pemilik SPBE manages its SPBE's operators on the owner's Pengguna screen (Abel 2026-12-07)
 _BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
 

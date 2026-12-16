@@ -118,7 +118,29 @@ async function alur(user, siapa) {
   return nama;
 }
 
+// its own desktop tile (2026-12-16: SPBE's opens SPBE Live, which hides the sidebar the page was linked from), named
+// "Dokumen SPA LO" (a slash in a Desktop Icon's name makes migrate delete it) and shown as "Dokumen SPA/LO"
+async function ikon(user, siapa, ada) {
+  const page = await open(SITE, user, '/desk');
+  const tile = '.desktop-icon[data-id="Dokumen SPA LO"], [data-id="Dokumen SPA LO"]';
+  await page.waitForSelector('.icons, .desktop-container', {timeout: 30000}).catch(() => {});
+  await page.waitForTimeout(1500);
+  const el = await page.$(tile);
+  check(!!el === ada, `${siapa}: the Dokumen SPA/LO tile ${ada ? 'is missing' : 'shows'}`);
+  if (el && ada) {
+    check((await el.innerText()).includes('Dokumen SPA/LO'), `${siapa}: the tile reads "${(await el.innerText()).trim()}"`);
+    await page.screenshot({path: OUT + `dokumen_beranda_${siapa}.jpg`, type: "jpeg", quality: 85});
+    await el.click();
+    await page.waitForURL(/\/desk\/dokumen-spa-lo/, {timeout: 15000}).catch(() => fails.push(`${siapa}: the tile opened ${page.url()}`));
+    await page.screenshot({path: OUT + `dokumen_ikon_${siapa}.jpg`, type: 'jpeg', quality: 85});
+  }
+  await tutup(page, siapa + ' ikon');
+}
+
 try {
+  await ikon('pertamina@contoh.test', 'pertamina', true);
+  await ikon('operator@chunur.test', 'operator.cnr', true);
+  await ikon('pemilik@mebidangro.test', 'pemilik.mbd', false);
   const nama = await alur('pertamina@contoh.test', 'pertamina');
   await alur('mor3@contoh.test', 'mor3');
   await alur(process.env.DOKUMEN_OWNER || 'pemilik@sumedang.test', 'pemilik');
