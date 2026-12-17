@@ -24,6 +24,8 @@ PERAN = (
 )
 TERCAKUP = peran.TERCAKUP
 OPERATOR = (peran.OPERATOR, peran.OPERATOR_SPBE)  # given one site
+JENIS_OPERATOR = {peran.OPERATOR: "BPT", peran.OPERATOR_SPBE: "SPBE"}  # the site kind each operator role may be given
+TOLAK_LOKASI = "Lokasi tidak cocok dengan peran: BPT User di BPT, SPBE User di SPBE."
 DIPILIH = ("bpt_peran", "bpt_perusahaan", "bpt_bpt", "bpt_mor")
 MODE_FORM = ("tunggal", "sumber")
 # the cloud's owners come from the Bengkel page (one owner per bengkel, its company and package), never this form
@@ -113,6 +115,9 @@ def sebelum(doc, method=None):
 		frappe.throw("Pilih BPT untuk operator.")
 	if pilih in OPERATOR and frappe.db.get_value("Plant Floor", doc.bpt_bpt, "company") != doc.bpt_perusahaan:
 		frappe.throw(f"BPT {doc.bpt_bpt} bukan milik {doc.bpt_perusahaan}.")  # before any write; atur checks again
+	# one PT may hold a BPT and an SPBE: an operator's role must match its site's kind (a blank bpt_jenis is a BPT)
+	if pilih in OPERATOR and (frappe.db.get_value("Plant Floor", doc.bpt_bpt, "bpt_jenis") or "BPT") != JENIS_OPERATOR[pilih]:
+		frappe.throw(TOLAK_LOKASI)
 	if pilih == peran.PERTAMINA_MOR and not doc.get("bpt_mor"):
 		frappe.throw("Pilih MOR untuk peran Pertamina MOR.")
 	if pilih != peran.PERTAMINA_MOR:
@@ -302,6 +307,23 @@ def _check():
 					raise AssertionError("operator saved with another company's BPT")
 				except frappe.ValidationError:
 					pass
+
+				# the role matches the site's kind: BPT User only on a BPT, SPBE User only on an SPBE (one PT may hold both)
+				spbe = frappe.get_all("Plant Floor", filters=peran.LOKASI | {"bpt_jenis": "SPBE"}, fields=["name", "company"], limit=1)
+				assert spbe, "needs the sample SPBE (seed_demo)"
+				for rol, perusahaan, lokasi in ((peran.OPERATOR, spbe[0].company, spbe[0].name),
+						(peran.OPERATOR_SPBE, pf[0].company, pf[0].name)):
+					u.reload()
+					u.update({"bpt_peran": rol, "bpt_perusahaan": perusahaan, "bpt_bpt": lokasi})
+					try:
+						u.save()
+						raise AssertionError(f"{rol} saved on {lokasi}, a site of the other kind")
+					except frappe.ValidationError as e:
+						assert TOLAK_LOKASI in str(e), f"{rol} on {lokasi}: refused for another reason: {e}"
+				u.reload()
+				u.update({"bpt_peran": peran.OPERATOR_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
+				u.save()
+				assert izin("Plant Floor") == [spbe[0].name], "an SPBE User on its SPBE is not scoped to it"
 
 			# a mistyped confirmation saves nothing; a System Manager is made like any other role (demo 2026-11-09:
 			# Frappe's new form had marked every Desk-made account as an owner's, which refused this)
