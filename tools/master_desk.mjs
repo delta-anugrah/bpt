@@ -53,11 +53,12 @@ const tutup = async (page, siapa) => {
 };
 const RAW = /\b(SKID_TANK|AGENT_TRUCK|OWNER|TRANSPORTER|AGENT|DRIVER|ACTIVE|INACTIVE|BLOCKED|LOST|REPLACED)\b/;
 const teks = page => page.evaluate(() => document.body.innerText);
+// each list is its own sidebar item (Abel 2026-12-17), marked active by the page
 const tab = async (page, nama) => {
-  await page.click(`.bpt-master .tab button[data-tab=${nama}]`);
-  await page.waitForTimeout(300);
-  check(await page.$eval('.bpt-master .tab button.aktif', b => b.dataset.tab).catch(() => null) === nama, `tab ${nama} is not marked active: ` +
-    JSON.stringify(await page.$$eval('.bpt-master .tab button', bs => bs.map(b => [b.dataset.tab, b.className]))));
+  await page.click(`.item-anchor[href*="master-spbe?tab=${nama}"]`);
+  await page.waitForTimeout(400);
+  const aktif = await page.$$eval('.active-sidebar .item-anchor', a => a.map(x => x.getAttribute('href')));
+  check(aktif.length === 1 && aktif[0].endsWith(`tab=${nama}`), `tab ${nama} is not the one active sidebar item: ${aktif}`);
 };
 const simpan = async (page) => page.click('.modal.show .btn-primary');
 const tertutup = (page) => page.waitForSelector('.modal.show', {state: 'detached', timeout: 15000});

@@ -33,12 +33,39 @@
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "building-2",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Perusahaan Angkutan",
+   "link_to": "master-spbe",
+   "link_type": "Page",
+   "route_options": "{\"tab\": \"perusahaan\"}",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
    "icon": "truck",
    "indent": 0,
    "keep_closed": 0,
-   "label": "Master SPBE",
+   "label": "Kendaraan",
    "link_to": "master-spbe",
    "link_type": "Page",
+   "route_options": "{\"tab\": \"kendaraan\"}",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "users",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Awak",
+   "link_to": "master-spbe",
+   "link_type": "Page",
+   "route_options": "{\"tab\": \"awak\"}",
    "show_arrow": 0,
    "type": "Link"
   },
@@ -91,7 +118,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-17 12:00:00.000000",
+ "modified": "2026-12-17 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Manufacturing",
  "name": "SPBE",

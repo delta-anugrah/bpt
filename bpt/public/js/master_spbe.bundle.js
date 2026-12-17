@@ -9,9 +9,6 @@ const CSS = `
 .bpt-master .atas{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:4px 0 14px;padding:12px 14px;background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg)}
 .bpt-master .atas label{display:flex;flex-direction:column;font-size:var(--text-xs);color:var(--text-muted);gap:4px;margin:0;font-weight:500}
 .bpt-master .atas select{min-width:120px}
-.bpt-master .tab{display:flex;gap:4px;padding-bottom:1px}
-.bpt-master .tab button{border:1px solid var(--border-color);background:var(--control-bg);color:var(--text-color);border-radius:var(--border-radius);padding:4px 12px;font-size:var(--text-sm)}
-.bpt-master .tab button.aktif{background:var(--bg-blue);color:var(--blue-700);border-color:var(--blue-300);font-weight:500}
 .bpt-master .atas .jumlah{margin-left:auto;font-size:var(--text-sm);color:var(--text-muted);padding-bottom:6px}
 .bpt-master .galat,.bpt-master-dlg .galat{color:var(--red-600)}
 .bpt-master .bungkus{overflow-x:auto;background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg)}
@@ -96,11 +93,6 @@ bpt.master.pasang = function (page, wrapper) {
 	const isi = $(`<div class="bpt-master">
 		<div class="atas">
 			<label>MOR<select class="form-control input-sm f-mor"></select></label>
-			<div class="tab">
-				<button data-tab="perusahaan">Perusahaan</button>
-				<button data-tab="kendaraan">Kendaraan</button>
-				<button data-tab="awak">Awak</button>
-			</div>
 			<span class="galat"></span>
 			<span class="jumlah"></span>
 		</div>
@@ -142,7 +134,6 @@ bpt.master.pasang = function (page, wrapper) {
 
 	function gambar() {
 		const t = TABEL[tab];
-		for (const b of isi.find(".tab button")) b.classList.toggle("aktif", b.dataset.tab === tab); // not .each: false stops it
 		if (data.bisa_ubah) page.set_primary_action(`Tambah ${t.nama}`, t.tambah, "add");
 		else page.clear_primary_action();
 		const baris = data[tab] || [];
@@ -196,10 +187,28 @@ bpt.master.pasang = function (page, wrapper) {
 		);
 	}
 	isi.find(".f-mor").on("change", () => muat());
-	isi.find(".tab button").on("click", function () {
-		tab = this.dataset.tab;
+	// the tab comes from the sidebar's link (?tab=, Abel 2026-12-17: one sidebar entry per list); Frappe matches the
+	// sidebar's active entry by path only, so the one with this tab is marked here
+	const JUDUL = { perusahaan: "Perusahaan Angkutan", kendaraan: "Kendaraan", awak: "Awak" };
+	function tandaiSidebar() {
+		const a = $(`.item-anchor[href$="master-spbe?tab=${tab}"]`).first();
+		if (!a.length) return;
+		$(".active-sidebar").removeClass("active-sidebar");
+		const item = a.parent().addClass("active-sidebar");
+		if (frappe.app?.sidebar) frappe.app.sidebar.active_item = item;
+	}
+	function pilih() {
+		// a sidebar click hands the tab over as frappe.route_options and pushes the path without its query; a
+		// refresh or a pasted link keeps it in the URL
+		const t = frappe.route_options?.tab || new URLSearchParams(location.search).get("tab");
+		tab = TABEL[t] ? t : "perusahaan";
+		if (new URLSearchParams(location.search).get("tab") !== tab)
+			history.replaceState(history.state, "", `${location.pathname}?tab=${tab}`);
+		page.set_title(JUDUL[tab]);
 		gambar();
-	});
+		setTimeout(tandaiSidebar, 100); // after Frappe draws the sidebar for this route
+	}
+	frappe.router.on("change", () => frappe.get_route()[0] === "master-spbe" && pilih());
 
 	// one dialog shape for the three forms: save through `method`, then reload the lists
 	function dialog(judul, fields, method, args) {
@@ -353,6 +362,7 @@ bpt.master.pasang = function (page, wrapper) {
 		tarik();
 	}
 
+	pilih();
 	muat();
 	return { muat };
 };

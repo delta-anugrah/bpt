@@ -935,7 +935,8 @@ TERJEMAHAN = {
 	"Collapse": "Tutup sidebar",  # the sidebar toggle (Abel 2026-10-28); Frappe's id file says "Jatuh" (fall)
 	"Stock": "Persediaan",  # ERPNext's id file has it lowercase: the Stock sidebar header and desktop tile
 	"Manufacturing": "Stasiun",  # its tile and sidebar hold the stations; a BPT makes nothing (Jesse 2026-10-29)
-	"Dokumen SPA LO": "Dokumen SPA/LO",  # its desktop tile (akses.IKON_FITUR): no slash in a Desktop Icon's name
+	"Dokumen SPA LO": "Master SPBE",  # its desktop tile and sidebar (Abel 2026-12-17: SPA/LO, companies, vehicles, crews);
+	# the record keeps its name: a renamed Desktop Icon or sidebar is a new record and migrate deletes the old one
 	"Warehouse": "Gudang",  # the id file leaves it in English: Gudang's list title and "Tambah Gudang"
 	"[Important] [AutoERP] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
 	"[Important] [ERPNext] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
