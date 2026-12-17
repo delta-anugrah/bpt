@@ -161,7 +161,7 @@ Check every change against the bypass classes found so far:
     foreign `do_terakhir` cleared through a logged save, `id_mesin` only through `_tulis` (`flags.bpt_mesin`), and no
     other HTTP door onto it without `retest.kirim`'s checks (account-bound BPT, rate limit, daily cap).
 20. Bengkel page (`bpt/bengkel.py`, `bengkel.bundle.js`, `.claude/rules/bengkel.md`): every whitelisted method (`daftar`,
-    `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan`, plus `perangkat.tambah` for a PC) behind
+    `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan` (per site: a PT's BPT and SPBE switch alone), plus `perangkat.tambah` for a PC) behind
     `_jaga` (mode exactly sumber; Administrator or System Manager by its own Has Role rows, never `frappe.get_roles`);
     a target judged from its own rows (`reset_pemilik` on anything but a bengkel's owner); `daftar`'s `pc` rows never
     carrying `kode_hash` or `sidik`; a secret (temporary password, a PC's activation code or QR) outside its one response (an audit line,

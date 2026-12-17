@@ -809,7 +809,8 @@ bpt.bengkel.pasang = function (page) {
 			: `Nonaktifkan ${esc(b.company)}? Pemilik, operator dan PC-nya dinonaktifkan dan sesinya diakhiri. Datanya tetap tersimpan.`;
 		frappe.confirm(teks, async () => {
 			try {
-				await panggil("aktifkan", { company: b.company, aktif: aktif ? 1 : 0 });
+				// per site (2026-12-17): the card's own Plant Floor, not its PT
+				await panggil("aktifkan", { plant_floor: b.lokasi || b.plant_floor, aktif: aktif ? 1 : 0 });
 				galat();
 				frappe.show_alert({ message: aktif ? "Lokasi diaktifkan." : "Lokasi dinonaktifkan.", indicator: "green" });
 			} catch (e) {

@@ -152,9 +152,11 @@ on the diff.
   are never written, so the columns neither filter nor sort; Paket is Max or Pro only for a `TERCAKUP` holder. A deactivated bengkel
   (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and PC BPT accounts are
   disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and PC BPT accounts;
-  a PC SPBE follows its gate row's SPBE site (`SPBE.plant_floor`, `perangkat._lokasi_nonaktif`, Abel 2026-12-07); an owner
-  of two PTs stays enabled while one of its companies is active, i.e. has a coded site and none deactivated; `akun.bengkel_nonaktif`
-  refuses an owner only when none is, an operator on any deactivated company) and
+  a PC SPBE follows its gate row's SPBE site (`SPBE.plant_floor`, `perangkat._lokasi_nonaktif`, Abel 2026-12-07); deactivation
+  is per site (2026-12-17: a PT's BPT and SPBE are switched alone, `aktifkan(plant_floor, aktif)`); an owner stays enabled
+  while one of its sites is active, i.e. a coded site not deactivated (the PT's other one, or another PT's);
+  `akun.bengkel_nonaktif` refuses an owner only when a site of its is deactivated and none is active, an operator when any
+  Plant Floor permission of its is deactivated) and
   refused at sign-in and per request (`akun.bengkel_nonaktif`).
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
   Admin Pertamina while that role's Setelan Akses `login` is off, or a copy is connected (`akses.ada_salinan`: site config
