@@ -29,7 +29,7 @@
 9. `doc_check` is ON by default once this ships, through a new migration in the 0009 style. A site that has the row keeps its value.
 10. A document is **edited, never rewritten silently**, from the cloud or the gate, while it is OPEN (not yet used by a truck):
     - Editable: vehicle (plate), company, qty, valid_from, valid_to. Type and number are never editable; a wrong number means cancel and make a new one.
-    - Every edit needs a clear reason (at least 10 characters, `ALASAN_EDIT_MIN`; not only spaces or one repeated character).
+    - Every edit needs a clear reason (at least 2 characters since 2026-12-17, was 10, `ALASAN_EDIT_MIN`; not only spaces or one repeated character).
     - Every edit lands in the document's history: when, who, where (Cloud / Gate), the reason, and each field's old → new value. Both the cloud page and the tablet show it. A gate edit carries the pill "Diubah di gate".
     - An edit made offline at the gate is accepted and reaches the cloud when the PC is back online.
     - When the cloud and the gate edit at once, the newest `updated_at` wins. The losing edit still stays in the history.
@@ -135,7 +135,7 @@
     - POST, same feature gate.
     - Judges the **stored** row's `spbe` against `lingkup_spbe` (the `peran.tersimpan` lesson).
     - Only `sumber == "Cloud"` and `status == "OPEN"`; otherwise throws `"Hanya dokumen buatan cloud yang masih Terbuka yang bisa dibatalkan."`.
-    - `alasan` at least 5 characters, no `<`/`>`.
+    - `alasan` at least 2 characters (`ALASAN_EDIT_MIN` since 2026-12-17, was 5), no `<`/`>`.
     - Sets CANCELLED, `alasan_batal`, `updated_at = now`.
 - The page has filters (SPBE, Jenis, Status, Sumber, "Hanya bentrok") and a table. Every code is shown by its label: one `LABEL` map in the bundle, the same words as `TERJEMAHAN`. A **Buat** dialog has dependent selects: SPBE → Perusahaan → Kendaraan, fed by `dokumen_spbe.pilihan(spbe)`, a POST that returns the companies and vehicles of an in-scope SPBE. A **Batalkan** button asks for the reason. A Bentrok row has a red pill and links to the other row. The table is built with `textContent` only.
 
@@ -176,7 +176,7 @@
 **Interfaces:**
 - Consumes: Task 2's scope checks and `kunci_dokumen`.
 - Produces:
-  - `dokumen_spbe.alasan_jelas(x: str) -> bool`: `len(x.strip()) >= ALASAN_EDIT_MIN` (10) and not one repeated character. The same rule is mirrored on the gate in Task 8.
+  - `dokumen_spbe.alasan_jelas(x: str) -> bool`: `len(x.strip()) >= ALASAN_EDIT_MIN` (2 since 2026-12-17, was 10) and not one repeated character. The same rule is mirrored on the gate in Task 8.
   - `dokumen_spbe.ubah(name, alasan, company_id=None, vehicle_id=None, qty=None, valid_from=None, valid_to=None) -> dict`
     - POST, `akses.wajib("dokumen_spbe_edit")`.
     - Scope is judged on the stored row.

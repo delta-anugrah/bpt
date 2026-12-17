@@ -104,9 +104,9 @@ async function alur(user, siapa) {
   // Ubah: a too-short reason shows the inline error and stays open; a good one changes the quantity and the Riwayat shows it
   await page.click(`${baris} button:text-is("Ubah")`);
   await page.fill('.modal.show input[data-fieldname=qty]', '150');
-  await page.fill('.modal.show textarea', 'salah');
+  await page.fill('.modal.show textarea', 'aa');
   await page.click('.modal.show .btn-primary');
-  await page.waitForSelector('.modal.show .galat:has-text("minimal 10 karakter")', {timeout: 5000}).catch(() => fails.push(`${siapa}: no inline error for a short reason`));
+  await page.waitForSelector('.modal.show .galat:has-text("minimal 2 karakter")', {timeout: 5000}).catch(() => fails.push(`${siapa}: no inline error for a short reason`));
   await page.fill('.modal.show textarea', 'Salah ketik jumlah tabung');
   await page.click('.modal.show .btn-primary');
   await page.waitForFunction(n => [...document.querySelectorAll('.bpt-dokumen tr')].some(r => r.innerText.includes(n) && /150/.test(r.innerText)), nomor, {timeout: 15000})
