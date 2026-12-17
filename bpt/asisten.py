@@ -101,7 +101,11 @@ PERAN_TOPIK = {
 # the crew record; an override's typed reason may hold a name). `langkah` is Kunjungan's child table of gate steps,
 # which holds the gate keeper's user_id and user_code.
 TANPA_FIELD = {
-	"Kunjungan SPBE": frozenset({"driver_name", "crew_id", "crew_code", "langkah"}),
+	# the SOP gate flow's people (2026-12-17): the BAST signer, the Kepala Regu, the Manager, a substitute's reason
+	"Kunjungan SPBE": frozenset(
+		{"driver_name", "crew_id", "crew_code", "langkah", "bast_by_name", "verified_by_name", "approver_name", "approver_code"}
+		| {"substitute_reason"}
+	),
 	"Override SPBE": frozenset({"user_id", "user_code", "reason"}),
 	# a document's maker and its typed reasons (leak hunt 2026-12-16: free text may hold a name)
 	"Dokumen SPBE": frozenset({"dibuat_oleh", "alasan", "alasan_batal"}),
@@ -2280,6 +2284,10 @@ def _check_topik():
 			{"doctype": "Override SPBE", "fields": ["reason"]}, {"doctype": "Override SPBE", "fields": ["user_code"]},
 			{"doctype": "Dokumen SPBE", "fields": ["dibuat_oleh"]}, {"doctype": "Dokumen SPBE", "fields": ["alasan"]},
 			{"doctype": "Dokumen SPBE", "filters": [{"field": "alasan_batal", "op": "like", "value": "%a%"}]},
+			# the SOP gate flow's people (leak hunt 2026-12-17)
+			*({"doctype": "Kunjungan SPBE", "fields": [f]} for f in ("bast_by_name", "verified_by_name", "approver_name")),
+			{"doctype": "Kunjungan SPBE", "group_by": ["approver_code"], "aggregates": [{"fungsi": "count", "field": "name"}]},
+			{"doctype": "Kunjungan SPBE", "filters": [{"field": "substitute_reason", "op": "like", "value": "%a%"}]},
 		):
 			res, salah = run_tool("cari_data", args)
 			assert salah and "data pribadi" in res, f"a personal field read: {args} -> {res}"

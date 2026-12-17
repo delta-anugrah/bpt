@@ -1,0 +1,154 @@
+{
+ "actions": [],
+ "autoname": "Prompt",
+ "creation": "2026-12-17 02:00:00.000000",
+ "description": "Catatan ketidaksesuaian dari gate SPBE (Formulir IX.11): kunjungan, cek yang gagal, keputusan. Hanya bisa dibaca.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "spbe",
+  "seq",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+  "visit_id",
+  "check_code",
+  "gate",
+  "reported_to",
+  "decision",
+  "decided_by_code",
+  "decided_by_name",
+  "decided_at",
+  "reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "spbe",
+   "fieldtype": "Link",
+   "label": "SPBE",
+   "read_only": 1,
+   "options": "SPBE",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "seq",
+   "fieldtype": "Long Int",
+   "label": "Seq",
+   "read_only": 1
+  },
+  {
+   "fieldname": "created_at",
+   "fieldtype": "Datetime",
+   "label": "Dibuat",
+   "read_only": 1
+  },
+  {
+   "fieldname": "updated_at",
+   "fieldtype": "Datetime",
+   "label": "Diubah",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deleted_at",
+   "fieldtype": "Datetime",
+   "label": "Dihapus",
+   "read_only": 1
+  },
+  {
+   "fieldname": "visit_id",
+   "fieldtype": "Data",
+   "label": "ID kunjungan",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "check_code",
+   "fieldtype": "Data",
+   "label": "Cek gagal",
+   "read_only": 1,
+   "in_list_view": 1,
+   "length": 40
+  },
+  {
+   "fieldname": "gate",
+   "fieldtype": "Select",
+   "label": "Gate",
+   "read_only": 1,
+   "options": "\nIN\nOUT",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "reported_to",
+   "fieldtype": "Data",
+   "label": "Dilaporkan ke",
+   "read_only": 1,
+   "length": 140
+  },
+  {
+   "fieldname": "decision",
+   "fieldtype": "Select",
+   "label": "Keputusan",
+   "read_only": 1,
+   "options": "\nALLOW\nREJECT",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "decided_by_code",
+   "fieldtype": "Data",
+   "label": "Kode pemutus",
+   "read_only": 1,
+   "length": 20
+  },
+  {
+   "fieldname": "decided_by_name",
+   "fieldtype": "Data",
+   "label": "Diputuskan oleh",
+   "read_only": 1,
+   "length": 140
+  },
+  {
+   "fieldname": "decided_at",
+   "fieldtype": "Datetime",
+   "label": "Jam keputusan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Alasan",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-17 02:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Ketidaksesuaian SPBE",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina MOR"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "naming_rule": "Set by user"
+}

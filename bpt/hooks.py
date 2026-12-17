@@ -59,7 +59,8 @@ before_login = ["bpt.utils.relax_snapshot_isolation", "bpt.replikasi.akun.pasang
 # Pertamina MOR user its MOR's; keep the list in step
 _SPBE_DATA = (
 	*("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE"),
-	*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"),
+	*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE", "Ketidaksesuaian SPBE", "Event Palang SPBE"),
+	"Mutasi Stok SPBE",  # SPBE_LAIN: scoped by its own `spbe`, read under Data Kendaraan
 )
 # Setelan Akses (bpt/akses.py): every DocType a feature reads (akses._FITUR_DT; keep in step, akses._check asserts it)
 # gets "1=0" / a refusal when the user's switch is off: Paket Max's own DocPerms are never projected from the switches.
@@ -88,6 +89,8 @@ permission_query_conditions = {
 	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file"],
 	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
 	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
+	# RFID tags by MOR (peran.MASTER_MOR): System Manager's DocPerm only, the scope a second layer
+	"Tag RFID SPBE": "bpt.peran.kondisi_data_spbe",
 }
 _BOLEH = {
 	# a write judged on the stored record, not the values sent (peran.tersimpan; leak hunt 2026-12-09)
@@ -104,6 +107,7 @@ _BOLEH = {
 has_permission = {
 	**{dt: [*([_BOLEH[dt]] if dt in _BOLEH else []), "bpt.akses.boleh_doc"] for dt in _AKSES},
 	"Langkah Kunjungan": "bpt.peran.boleh_spbe",
+	"Tag RFID SPBE": "bpt.peran.boleh_spbe",
 }
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)

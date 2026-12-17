@@ -2,6 +2,20 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Master SPBE and the SOP gate flow: v0.0.102, Abel 2026-12-17
+
+Cloud side built on `feat/master-spbe-sop` (specs `2026-12-16-master-spbe-cloud-design.md`,
+`2026-12-17-alur-gate-sop-design.md`, contract `2026-11-14-kontrak-spbe-v1.md` 4.1, 4.10-4.12). Left:
+
+- Order: the cloud first, then spbe-gate's side. An older cloud refuses the new visit fields, `ketidaksesuaian`,
+  `palang` and the four new doors.
+- After merge: deploy to the cloud and the demo; patch `master_spbe_mor` runs on migrate (gate-made masters get
+  their SPBE's MOR).
+- End-to-end test with a real PC SPBE: `tarik_master`, a GR from a BAST and a GI from an agent truck leaving.
+- Open points: the bon printer model, the opening stock balance per SPBE, the PDF's contradiction on who decides the
+  exit.
+- Not built yet: face templates and the photo upload.
+
 ## SPA/LO without a quantity: v0.0.100, Abel 2026-12-16
 
 The cloud side is merged (an empty quantity stored as 0, `spbe.kirim` accepts a dokumen `qty` of 0). Left:

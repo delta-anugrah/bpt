@@ -56,10 +56,11 @@ const waktu = (s) => (s ? frappe.datetime.str_to_user(s).replace(/:\d\d$/, "") :
 const opsi = (daftar) => daftar.map(([value, label]) => ({ value, label: frappe.utils.escape_html(label) }));
 const PRODUK = ["LPG_BULK", "LPG_3KG", "LPG_5_5KG", "LPG_12KG", "LPG_50KG"].map((k) => [k, LABEL[k]]);
 
-// a server refusal as one plain line (the silent call's message, never HTML)
-function pesan(xhr) {
+// a server refusal as one plain line (the silent call's message, never HTML). Frappe's request.js hands a 417's error
+// callback the parsed body, other codes the xhr or nothing
+function pesan(x) {
 	try {
-		const m = JSON.parse(xhr.responseJSON._server_messages);
+		const m = JSON.parse((x?.responseJSON || x)._server_messages);
 		// DOMParser's document is inert (no script, no image load), unlike jQuery's .html() on a detached div
 		const teks = new DOMParser().parseFromString(String(JSON.parse(m[0]).message), "text/html").body.textContent;
 		return teks.trim() || "Tidak bisa diproses. Coba lagi.";

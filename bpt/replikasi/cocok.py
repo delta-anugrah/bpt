@@ -20,7 +20,8 @@ The formulas, which both sides must match exactly:
 - partitions (`PARTISI`): one total `""` for Workstation Type, Plant Floor and SPBE; per BPT `"<plant_floor>"` for
   Workstation; per bucket `"<MOD(CRC32(name), EMBER)>"` for Tabung LPG and the master-like SPBE DocTypes (MariaDB's
   CRC32 of the name, EMBER = 64); per place and day `"<place>|<YYYY-MM-DD>"` for the DocTypes that grow per event
-  (`HARIAN`): Retest Tabung by `plant_floor` and `tanggal`, Kunjungan, Transaksi and Override SPBE by `spbe` and the
+  (`HARIAN`): Retest Tabung by `plant_floor` and `tanggal`; Kunjungan, Transaksi, Override, Ketidaksesuaian and Event
+  Palang SPBE by `spbe` and the
   day of `created_at`. A NULL place counts as ""; a NULL date is the key `"<place>|"`, part of every ringkasan
   whatever the range, so such rows are still reconciled.
 
@@ -57,6 +58,8 @@ PARTISI = {
 	"Kunjungan SPBE": "spbe,created_at",
 	"Transaksi SPBE": "spbe,created_at",
 	"Override SPBE": "spbe,created_at",
+	"Ketidaksesuaian SPBE": "spbe,created_at",
+	"Event Palang SPBE": "spbe,created_at",
 }
 
 
@@ -286,7 +289,9 @@ def _check():
 	assert set(PARTISI) == set(skema.REPLIKA), (
 		f"PARTISI must cover exactly REPLIKA: {set(PARTISI) ^ set(skema.REPLIKA)}"
 	)
-	assert HARIAN == ("Retest Tabung", "Kunjungan SPBE", "Transaksi SPBE", "Override SPBE"), HARIAN
+	assert HARIAN == (
+		"Retest Tabung", "Kunjungan SPBE", "Transaksi SPBE", "Override SPBE", "Ketidaksesuaian SPBE", "Event Palang SPBE"
+	), HARIAN
 	for dt in HARIAN:
 		assert set(_harian(dt)) <= set(skema.kolom(dt)), (
 			f"{dt}: a partition column is not sent, so the copy could not compute the same key"

@@ -322,6 +322,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"_uji_tarik: ages the check's own rows past SETTLE, inside _check_kirim's rollback",
 	),
+	("bpt/master_spbe.py", "update `tab{"): (1, "_uji_tarik: ages the check's own master rows past SETTLE, inside _check's rollback"),
 	("bpt/setup.py", '_bulk("Tabung LPG"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Retest Tabung"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): (1, "seed: a child row; its parent is logged by _bulk"),
@@ -334,6 +335,9 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"patch: logged by catat_banyak right after",
 	),
+	("bpt/patches/master_spbe_mor.py", 'frappe.db.bulk_update("Perusahaan SPBE"'): (1, "patch: logged by catat_banyak right after"),
+	("bpt/patches/master_spbe_mor.py", 'frappe.db.bulk_update("Kendaraan SPBE"'): (1, "patch: logged by catat_banyak right after"),
+	("bpt/patches/master_spbe_mor.py", 'frappe.db.bulk_update("Awak SPBE"'): (1, "patch: logged by catat_banyak right after"),
 	("bpt/setup.py", 'frappe.db.set_value("Plant Floor"'): (
 		1,
 		"pasang_situs: logged by catat right after",

@@ -122,7 +122,7 @@ Check every change against the bypass classes found so far:
     so a Guest `cmd` or a Desk `sid` skips 4b and `_jaga`; layer 0 (`sumber.saring_gerbang`, before_request) must
     stay right after `tembolok.pasang` and judge every request with `X-BPT-Gerbang`, a gate path or a `METODE` call.
     The device host has the same layer 0: `perangkat_gerbang.saring` (third in before_request, keyed on
-    `X-BPT-Gerbang-Perangkat`, `METODE` = `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `retest.kirim`, `kamera.unggah`,
+    `X-BPT-Gerbang-Perangkat`, `METODE` = `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `retest.kirim`, `kamera.unggah`,
     `perangkat.lapor/perpanjang/aktivasi`). Check that it
     judges a `METODE` call by any spelling (`cmd`, v2, trailing slash), refuses `cmd`, `sid` and a session, and that
     `perangkat_gerbang.sidik()` (of `X-BPT-Sertifikat`) is trusted only on a request layer 0 passed.
@@ -147,7 +147,7 @@ Check every change against the bypass classes found so far:
     (`plant_floor`/`bpt` in the payload ignored), finding a retest by anything but its own `<user>:<id_mesin>` at the
     PC's BPT, updating a stored retest (insert-only: `sudah`), re-encoding a photo, losing the 1 MB/12 MB bounds, the
     per-account limits, the daily retest cap or the daily photo budget, or a non-PC account passing (`retest:bukan-pc`,
-    `kamera:bukan-pc`), and a Gate SPBE token beyond `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `lapor` and `perpanjang`
+    `kamera:bukan-pc`), and a Gate SPBE token beyond `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `bpt.spbe.tarik_master`, `bpt.spbe.cari`, `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `lapor` and `perpanjang`
     (`perangkat.METODE_PERAN`); a cookie session, Basic, another user's key or a `Frappe-Authorization-Source` other
     than User (`blokir.tolak` refuses that header for everyone); an account holding any role besides its one PC role
     (both PC roles together is `pc:peran`); a PC token on the cloud without the `X-BPT-Gerbang-Perangkat` secret
@@ -199,8 +199,12 @@ Check every change against the bypass classes found so far:
     `tools/uji_perangkat.sh`.
 23. SPBE gate data (Phase 4, the DocType "SPBE" and its data DocTypes, not the SPBE Plant Floor: `bpt/spbe.py`, `peran.py` SPBE scope, `utils.muat_induk`, `.claude/rules/peran.md` and
     `replikasi.md` SPBE data): the MOR scope hooks (`kondisi_spbe`, `kondisi_data_spbe`, `kondisi_langkah`, and
-    `boleh_spbe` for all nine DocTypes, kept in step with `hooks._SPBE_DATA` and `peran.SPBE_DATA`): Pertamina, System
-    Manager and Administrator read all, a Pertamina MOR user its MOR's, owners and operators nothing, through lists,
+    `boleh_spbe` for SPBE, the nine `peran.SPBE_DATA` DocTypes (Ketidaksesuaian and Event Palang SPBE since 2026-12-17),
+    Mutasi Stok SPBE (`SPBE_LAIN`), Tag RFID SPBE and Langkah Kunjungan, kept in step with `hooks._SPBE_DATA`; the masters
+    and Tag RFID SPBE (`MASTER_MOR`) by their own `mor` through `mor_lingkup`, Tag RFID SPBE with System Manager's DocPerm
+    only, its EPC never sent to the Master SPBE page (`bpt/master_spbe.py`: writes only Pertamina MOR in its own MOR and
+    System Manager, judged on the stored row, refused on the copy)): Pertamina, System
+    Manager and Administrator read all, a Pertamina MOR user its MOR's, an SPBE's owner and operator only their linked gate rows (and their SPBEs' MORs' masters), BPT owners and operators nothing, through lists,
     counts, `get_value`, `frappe.has_permission`, `frappe.client.get` and the SPBE doc rooms. `spbe.data` checks the
     caller's role and reads through `frappe.get_list` only. A child row is judged by its parent (`utils.muat_induk`
     in Jejak Proses Tabung, Langkah Kunjungan and Tabung Dikirim), and `peran.saring` refuses a single-row read of any

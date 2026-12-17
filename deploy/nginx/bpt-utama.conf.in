@@ -58,6 +58,18 @@
     location = /api/method/bpt.spbe.cek_dokumen {
         return 404;
     }
+    location = /api/method/bpt.spbe.tarik_master {
+        return 404;
+    }
+    location = /api/method/bpt.spbe.cari {
+        return 404;
+    }
+    location = /api/method/bpt.spbe.daftar_tag {
+        return 404;
+    }
+    location = /api/method/bpt.spbe.gi {
+        return 404;
+    }
     location = /api/method/bpt.retest.kirim {
         return 404;
     }
@@ -76,7 +88,7 @@
         return 404;
     }
     # the same through Frappe's versioned API routes, or with a trailing slash
-    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.sumber\.|mesin\.kirim|spbe\.(kirim|tarik_dokumen|cek_dokumen)|retest\.kirim|kamera\.unggah|perangkat\.(aktivasi|lapor|perpanjang)) {
+    location ~* ^/api/(v[0-9]+/)?method/bpt\.(replikasi\.sumber\.|mesin\.kirim|spbe\.(kirim|tarik_dokumen|cek_dokumen|tarik_master|cari|daftar_tag|gi)|retest\.kirim|kamera\.unggah|perangkat\.(aktivasi|lapor|perpanjang)) {
         return 404;
     }
 

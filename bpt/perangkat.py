@@ -40,7 +40,8 @@ STATUS = ("Menunggu aktivasi", "Aktif", "Dicabut")
 METODE_PERAN = {
 	"PC BPT": ("bpt.retest.kirim", "bpt.kamera.unggah", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
 	"Gate SPBE": (
-		"bpt.spbe.kirim", "bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen", "bpt.perangkat.lapor",
+		"bpt.spbe.kirim", "bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen", "bpt.spbe.tarik_master", "bpt.spbe.cari",
+		"bpt.spbe.daftar_tag", "bpt.spbe.gi", "bpt.perangkat.lapor",
 		"bpt.perangkat.perpanjang",
 	),
 }
