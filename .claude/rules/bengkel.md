@@ -21,8 +21,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `blokir.DEVELOPER_MODE`: sumber only) and opens in mode sumber only (`blokir.HALAMAN_MODE`; `HALAMAN_PERAN` keeps
   it in the boot of Administrator and of a System Manager by its own Has Role rows, `blokir.md`). It no longer keeps
   the Pengguna icon (`blokir.HALAMAN_PENGGUNA`).
-- Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_spbe`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan`,
-  `daftar_spbe` (POST).
+- Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_spbe`, `tambah_lokasi`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`,
+  `aktifkan`, `daftar_spbe` (POST).
   Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
   `perangkat.tambah` and cut through `perangkat.cabut` (both whitelisted in `bpt/perangkat.py`, guarded by this
   module's `_jaga`, and `_lantai` for `tambah`).
@@ -70,7 +70,23 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   site's code, `mor` its MOR, linked by `plant_floor`). Answer `{plant_floor, company, spbe}`, audit `bengkel:buat_spbe`.
   A PT that also runs a BPT registers its SPBE under another name (one site per company) and attaches its owner with
   `akun_lama` (below).
-- **Owner.** `buat_pemilik(plant_floor, email, nama="", pwd_sementara=None, akun_lama=0)`: one enabled owner per site
+- **Two sites in one PT** (Abel 2026-12-17, spec `docs/superpowers/specs/2026-12-17-pt-dua-lokasi-design.md`): one Company
+  may run one BPT and one SPBE. `tambah_lokasi(company, jenis, kode, lintang=None, bujur=None, kota="", wilayah="")` (POST,
+  `_jaga`) adds the other kind to an existing PT: Plant Floor `<PT> - SPBE` / `<PT> - BPT` on the existing Company, through
+  `_pasang` (same savepoint, station count, gate row for an SPBE; `pasang_situs` skips only the Company insert), MOR,
+  coordinates, city and region from the existing site (a typed value overrides; `lintang`/`bujur`/`kota`/`wilayah` refused
+  as in `buat_bengkel`), the package never written (one per PT: `ubah_paket` changes both). The Company row is locked,
+  then the PT's sites read with a locking read (`SQL_SITUS_PT`). Refused as `Salah`: `company` "Perusahaan tidak ada." or
+  "Lokasi PT ini nonaktif. Aktifkan dulu." (for now any deactivated site of the PT; per site in Task 3), `jenis` "PT ini
+  sudah punya BPT./SPBE.", `kode` (`RE_KODE`, taken, leftover station, a taken gate row name). Answer `{plant_floor, company,
+  spbe}`, audit `bengkel:tambah_lokasi`. `saran_kode(company, jenis)` = abbreviation + S/B cut to 5. `daftar` cards carry
+  `lokasi` (the Plant Floor name), `saudara` (`{plant_floor, jenis, kode}` of the PT's other site or None) and `saran_kode`
+  (for the kind a card could add; None when `saudara` is set). A BPT named `<PT> - BPT` takes the PT's Alokasi row (the
+  registered one when the PT is registered; `alokasi.sinkron`), so the map keeps one pin.
+- **Owner.** One owner account per PT: `buat_pemilik` refuses another e-mail while the Company has an enabled owner of
+  either kind (`TEKS_PEMILIK_PT`, "PT ini sudah punya pemilik ({email}). Pakai akun pemilik PT ini."); the same account takes
+  the other kind's role with `akun_lama` (`_pemilik_lama` judges "already owner here" by the site's owner role).
+  `buat_pemilik(plant_floor, email, nama="", pwd_sementara=None, akun_lama=0)`: one enabled owner per site
   (refused "Bengkel ini sudah punya pemilik aktif. Pakai Reset OTP Pemilik."), exactly the site's owner role,
   Pemilik BPT for a BPT or Pemilik SPBE for an SPBE (`PEMILIK_JENIS`; Paket Max follows the package through
   `peran.atur`); an e-mail already taken is `TEKS_EMAIL_ADA_PEMILIK`. With `akun_lama` 1 an existing owner of another
@@ -188,6 +204,9 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   fewer stations than its layout, a lost savepoint), wrong inputs, one owner and a double click, reset, the exact whitelist,
   SPBE Baru (`_cek_spbe_baru`: site, 8 stations, linked gate row, `situs_spbe`, a Pemilik SPBE, `akun_lama` and its
   refusals, an SPBE's Nonaktif stopping its PC SPBE but not an owner of two PTs, its package),
+  `_cek_dua_lokasi` (`tambah_lokasi` both ways: names, inherited MOR and place, the package untouched, stations 8 / 19,
+  gudang only on the BPT, gate row, refusals; one owner per PT and the owner taking the second role; the cards' `saudara`;
+  a registered PT's BPT on its registered Alokasi row, one map pin),
   `daftar`'s row keys and `pc` (a `tambah` row is Menunggu aktivasi, newest first, no code or hash in the answer),
   package, the deactivated bengkel's back doors (PCs activated in process with a throwaway device CA and gate secret
   (`_pc_aktif`: `perangkat.tambah` then `aktivasi` as a Guest); a login-manager stub whose logout commits and a failing

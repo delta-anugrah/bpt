@@ -123,9 +123,10 @@ def sinkron() -> int:
 	# `nonaktif` follows its Plant Floor's `bpt_nonaktif` (Abel 2026-11-06): not a figure, so cek_tulis lets it change on
 	# the cloud, and not replicated (each side derives it from its own Plant Floor)
 	for pf in frappe.get_all(
-		"Plant Floor", filters=peran.BPT, fields=["name", "bpt_mor", "bpt_nonaktif"], order_by="creation"
+		"Plant Floor", filters=peran.BPT, fields=["name", "company", "bpt_mor", "bpt_nonaktif"], order_by="creation"
 	):
-		sebagai = daftar_sebagai.get(pf.name, pf.name)
+		# a BPT added to an SPBE's PT is named `<PT> - BPT` (bengkel.tambah_lokasi): its row, registered or not, is the PT's
+		sebagai = daftar_sebagai.get(pf.name) or (pf.company if pf.name == f"{pf.company} - BPT" else pf.name)
 		nama, na = per_pf.get(pf.name) or ada.get(lipat_nama(sebagai)), int(bool(pf.bpt_nonaktif))
 		if not nama:
 			tambah(sebagai, pf.bpt_mor, pf.name, na)
