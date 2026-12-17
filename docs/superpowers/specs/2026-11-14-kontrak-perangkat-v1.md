@@ -18,6 +18,11 @@ always required for a PC token.
 `2026-12-02-kontrak-retest-v1.md`; role `PC BPT` may call them (1.4 step 2); `lapor`'s answer to a PC BPT also
 carries `tata`, its BPT's stations (that contract's section 5).
 
+**Added 2026-12-16 (site PC updates from the cloud; additive, still v1).** `lapor` takes two optional fields
+(`versi_app`, `pembaruan`) and answers a `pembaruan` key; a ninth device method `bpt.perangkat.unduh` serves the PC's
+target release bundle. Contract `2026-12-16-kontrak-pembaruan-v1.md` (with the signed manifest's format); both roles may
+call `unduh` (1.4 step 2).
+
 Binding decisions: one PC SPBE and one PC BPT per site, each straight to the cloud (mode sumber), no spbe-gate
 central. PCs are activated at our office. (Until 2026-11-17: cylinder identity by QR sticker and station machines
 posting to the PC over the LAN, section 9.)
@@ -44,9 +49,10 @@ application/json`, body at most **1 MB** (nginx answers 413 above it; the app ch
 | `/api/method/bpt.spbe.cek_dokumen` | yes | yes | PC SPBE (2026-12-16; `kontrak-spbe-v1.md` 4.8a) |
 | `/api/method/bpt.retest.kirim` | yes | yes | PC BPT (2026-12-02) |
 | `/api/method/bpt.kamera.unggah` | yes | yes | PC BPT (2026-12-02; multipart, 12 MB) |
+| `/api/method/bpt.perangkat.unduh` | yes | yes | PC SPBE, PC BPT (2026-12-16; answer up to 1 GiB, `kontrak-pembaruan-v1.md`) |
 
 Any other path or method on this host (the removed `bpt.mesin.kirim` included): nginx 404. No `cmd` or `sid` (query,
-form, JSON or cookie) on any of the eight (six before 2026-12-16, four before 2026-12-02);
+form, JSON or cookie) on any of the nine (six before 2026-12-16, four before 2026-12-02);
 layer 0 (`perangkat_gerbang.saring`) refuses it.
 
 ### 1.2 Client certificate (mTLS)
@@ -88,7 +94,7 @@ log, throttled like `replikasi.tolak_terbatas`:
 2. Token gate (`auth.saring_token`, `_saring_pc`): `Authorization: token <api_key>:<api_secret>` of the
    caller itself; role `PC BPT` may call `perangkat.lapor`, `perangkat.perpanjang`; role `Gate SPBE`
    may call `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen` (2026-12-16), `perangkat.lapor`,
-   `perangkat.perpanjang`. Nothing else. In mode sumber the gate secret is
+   `perangkat.perpanjang`; since 2026-12-16 both also `perangkat.unduh`. Nothing else. In mode sumber the gate secret is
    always required here too (`pc:gerbang-config`, `pc:gerbang`).
 3. Device check (`perangkat.jaga`, first in each method): the gate secret again (mode `sumber`,
    `X-BPT-Gerbang-Perangkat` equal to `bpt_perangkat_gerbang`, so no method leans on the cached hook alone), the caller's
@@ -119,6 +125,7 @@ Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang`, `
 | `spbe.cek_dokumen` per account | 30 calls per 60 s (`bpt_spbe_batas_cek`) | 429 |
 | `perangkat.lapor` per account | 5 calls per 60 s | 429 |
 | `perangkat.perpanjang` per account | 5 calls per hour | 429 |
+| `perangkat.unduh` per account (2026-12-16) | 10 calls per hour | 429 |
 
 Redis counters, `incrby` then `expire` when the count is 1 or the key has no TTL (the `sumber._jaga` pattern).
 nginx `limit_req` on top (Task 1.2 picks the zone).
