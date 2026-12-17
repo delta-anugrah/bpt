@@ -47,18 +47,25 @@ application/json`, body at most **1 MB** (nginx answers 413 above it; the app ch
 | `/api/method/bpt.spbe.kirim` | yes | yes | PC SPBE (role `Gate SPBE`) |
 | `/api/method/bpt.spbe.tarik_dokumen` | yes | yes | PC SPBE (2026-12-16; `kontrak-spbe-v1.md` 4.8a) |
 | `/api/method/bpt.spbe.cek_dokumen` | yes | yes | PC SPBE (2026-12-16; `kontrak-spbe-v1.md` 4.8a) |
+| `/api/method/bpt.spbe.tarik_master` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
+| `/api/method/bpt.spbe.cari` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
+| `/api/method/bpt.spbe.daftar_tag` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
+| `/api/method/bpt.spbe.gi` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
 | `/api/method/bpt.retest.kirim` | yes | yes | PC BPT (2026-12-02) |
 | `/api/method/bpt.kamera.unggah` | yes | yes | PC BPT (2026-12-02; multipart, 12 MB) |
-| `/api/method/bpt.perangkat.unduh` | yes | yes | PC SPBE, PC BPT (2026-12-16; answer up to 1 GiB, `kontrak-pembaruan-v1.md`) |
+
+Planned, not built (`2026-12-16-pembaruan-pc-design.md`): `/api/method/bpt.perangkat.unduh` for PC SPBE and PC BPT,
+answer up to 1 GiB (`kontrak-pembaruan-v1.md`). Until it exists nginx answers it 404 like any other path.
 
 Any other path or method on this host (the removed `bpt.mesin.kirim` included): nginx 404. No `cmd` or `sid` (query,
-form, JSON or cookie) on any of the nine (six before 2026-12-16, four before 2026-12-02);
+form, JSON or cookie) on any of the twelve (`perangkat_gerbang.METODE`; nine before v0.0.102, six before 2026-12-16,
+four before 2026-12-02);
 layer 0 (`perangkat_gerbang.saring`) refuses it.
 
 ### 1.2 Client certificate (mTLS)
 
 - nginx: `ssl_verify_client optional`, `ssl_client_certificate` = the offline **root** only, `ssl_verify_depth 2`.
-  For the three cert paths nginx answers 403 unless `$ssl_client_verify = SUCCESS`.
+  For every path but aktivasi nginx answers 403 unless `$ssl_client_verify = SUCCESS`.
 - The PC presents leaf + intermediate (the `sertifikat` and `rantai` it received, concatenated in that order).
 - Leaf: 90 days, CN = the Perangkat Lokasi row name (`nama`), `extendedKeyUsage clientAuth`, `keyUsage
   digitalSignature` (critical), `basicConstraints CA:FALSE` (critical), SKI and AKI (Python 3.13+ refuses a chain
@@ -74,27 +81,28 @@ layer 0 (`perangkat_gerbang.saring`) refuses it.
 
 | Header | Value | On |
 |---|---|---|
-| `X-BPT-Gerbang-Perangkat` | the gate secret (site config `bpt_perangkat_gerbang`, 32+ characters) | all four |
-| `X-BPT-Sertifikat` | `$ssl_client_escaped_cert` (URL-escaped PEM of the leaf; empty when there is no cert) | all four (empty on aktivasi) |
-| `X-BPT-IP` | `$remote_addr` | all four |
+| `X-BPT-Gerbang-Perangkat` | the gate secret (site config `bpt_perangkat_gerbang`, 32+ characters) | all twelve |
+| `X-BPT-Sertifikat` | `$ssl_client_escaped_cert` (URL-escaped PEM of the leaf; empty when there is no cert) | all twelve (empty on aktivasi) |
+| `X-BPT-IP` | `$remote_addr` | all twelve |
 
 **There is no `X-BPT-Sidik` header** (binding, Phase 1 plan): nginx's `$ssl_client_fingerprint` is SHA-1, so nginx
 forwards the PEM and the app computes the SHA-256 sidik itself (`bpt.perangkat_gerbang.sidik()`), as the P4
 replication gate does (`deploy/nginx/render.py`).
 
-### 1.4 App rule per request (the three cert paths)
+### 1.4 App rule per request (every path but aktivasi)
 
 In order; any failure answers **403 `Ditolak. ID <16 hex>`** (`frappe.PermissionError`), the reason only in the audit
 log, throttled like `replikasi.tolak_terbatas`:
 
-1. Layer 0 (`perangkat_gerbang.saring`, `before_request`): exactly one of the four paths, POST, `X-BPT-Gerbang-Perangkat`
+1. Layer 0 (`perangkat_gerbang.saring`, `before_request`): exactly one of the twelve paths, POST, `X-BPT-Gerbang-Perangkat`
    equal to site config `bpt_perangkat_gerbang` (`hmac.compare_digest`), no `cmd`/`sid`, no session,
-   `blokir.panggilan()` equal to the path's method, and a non-empty `X-BPT-Sertifikat` on the three cert paths. Audit
+   `blokir.panggilan()` equal to the path's method, and a non-empty `X-BPT-Sertifikat` on every path but aktivasi. Audit
    codes `tolak:0m:<alasan>`.
 2. Token gate (`auth.saring_token`, `_saring_pc`): `Authorization: token <api_key>:<api_secret>` of the
-   caller itself; role `PC BPT` may call `perangkat.lapor`, `perangkat.perpanjang`; role `Gate SPBE`
-   may call `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen` (2026-12-16), `perangkat.lapor`,
-   `perangkat.perpanjang`; since 2026-12-16 both also `perangkat.unduh`. Nothing else. In mode sumber the gate secret is
+   caller itself; role `PC BPT` may call `retest.kirim`, `kamera.unggah`, `perangkat.lapor`, `perangkat.perpanjang`; role
+   `Gate SPBE` may call `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen` (2026-12-16), `spbe.tarik_master`,
+   `spbe.cari`, `spbe.daftar_tag`, `spbe.gi` (v0.0.102), `perangkat.lapor`, `perangkat.perpanjang`
+   (`perangkat.METODE_PERAN`). Nothing else (`perangkat.unduh` is planned, not built). In mode sumber the gate secret is
    always required here too (`pc:gerbang-config`, `pc:gerbang`).
 3. Device check (`perangkat.jaga`, first in each method): the gate secret again (mode `sumber`,
    `X-BPT-Gerbang-Perangkat` equal to `bpt_perangkat_gerbang`, so no method leans on the cached hook alone), the caller's
@@ -104,7 +112,8 @@ log, throttled like `replikasi.tolak_terbatas`:
    `tolak:perangkat:<x>`: `perangkat:mode`, `gerbang-config`, `gerbang`, `tidak-ada`, `status`, `jenis`, `nonaktif`,
    `sidik`.
 
-Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen` and `spbe.cek_dokumen` are refused
+Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`,
+`spbe.cari`, `spbe.daftar_tag` and `spbe.gi` are refused
 `perangkat:mode` and `aktivasi` answers 503 (until 2026-11-17 only `mesin.kirim` worked there). Mode `salinan` refuses everything (as today).
 
 ### 1.5 Frappe envelope
@@ -123,9 +132,13 @@ Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang`, `
 | `spbe.kirim` per account | 60 calls per 60 s (`bpt_spbe_batas_panggil`) | 429 |
 | `spbe.tarik_dokumen` per account | 30 calls per 60 s (`bpt_spbe_batas_tarik`) | 429 |
 | `spbe.cek_dokumen` per account | 30 calls per 60 s (`bpt_spbe_batas_cek`) | 429 |
+| `spbe.tarik_master` per account (v0.0.102) | 30 calls per 60 s (`bpt_spbe_batas_master`) | 429 |
+| `spbe.cari` per account (v0.0.102) | 60 calls per 60 s (`bpt_spbe_batas_cari`), 3000 per day (`bpt_spbe_harian_cari`) | 429 |
+| `spbe.daftar_tag` per account (v0.0.102) | 30 calls per 60 s (`bpt_spbe_batas_tag`), 50 per day (`bpt_spbe_harian_tag`) | 429 |
+| `spbe.gi` per account (v0.0.102) | 60 calls per 60 s (`bpt_spbe_batas_gi`) | 429 |
 | `perangkat.lapor` per account | 5 calls per 60 s | 429 |
 | `perangkat.perpanjang` per account | 5 calls per hour | 429 |
-| `perangkat.unduh` per account (2026-12-16) | 10 calls per hour | 429 |
+| `perangkat.unduh` per account (planned, not built) | 10 calls per hour | 429 |
 
 Redis counters, `incrby` then `expire` when the count is 1 or the key has no TTL (the `sumber._jaga` pattern).
 nginx `limit_req` on top (Task 1.2 picks the zone).

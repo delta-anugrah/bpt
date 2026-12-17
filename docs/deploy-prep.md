@@ -227,12 +227,12 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
 BPT takes no retest data from bengkel machines (2026-11-17: `mesin.kirim`, `buat_mesin` and `tools/mesin_tiruan.py`
 removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT running the station camera software
 (nexio-pro-vision) and agen-lokasi (`lapor`, `perpanjang`); a **PC SPBE** is the spbe-gate mini server with agen-lokasi
-(also `spbe.kirim`, and since 2026-12-16 `spbe.tarik_dokumen` and `spbe.cek_dokumen`, the SPA/LO the cloud issues). Rules: `.claude/rules/replikasi.md` (Site PCs; PC accounts and the retest core).
+(also `spbe.kirim`, since 2026-12-16 `spbe.tarik_dokumen` and `spbe.cek_dokumen`, the SPA/LO the cloud issues, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`). Rules: `.claude/rules/replikasi.md` (Site PCs; PC accounts and the retest core).
 
 - Accounts: on the cloud, the Bengkel page's "Tambah PC" (a one-time activation code; the PC makes its own account and
   key, never a key file or a rotation) and "Cabut" (above, Onboarding a bengkel). There is no bench command for a PC
   account any more.
-- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen` and `spbe.cek_dokumen`; Phase 2 and 4) need mode sumber,
+- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`; Phase 2 and 4) need mode sumber,
   `bpt_perangkat_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key, intermediate
   certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"). `spbe.kirim` is up whenever
   mode sumber, the device gate and the CA are. A key-only account (made before Phase 2, no PC row) is refused on the
@@ -254,6 +254,12 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   replicated). Migrate cloud and copy (the copy's page check refuses a field it lacks). Ship it before spbe-gate's
   migration 0004 reaches a PC SPBE: an older cloud answers `field-asing` for every visit with `driver_name`. Rows
   already stored (Awak, Transaksi, Langkah Kunjungan) stay.
+- Release note (v0.0.102-v0.0.105, Abel 2026-12-17): `migrate` adds Ketidaksesuaian SPBE, Event Palang SPBE, Mutasi
+  Stok SPBE and Tag RFID SPBE, the `mor` fields, and runs patches `master_spbe_mor` and `akses_spa_hanya_mor`;
+  `hooks.py` changed, so restart the backend and workers, then `clear-cache`. Deploy the cloud before spbe-gate's
+  matching version reaches a PC SPBE: an older cloud refuses the new visit fields and the doors `tarik_master`, `cari`,
+  `daftar_tag` and `gi`, and before v0.0.104 a 2-character reason is answered `reason-rentang` (the item stays in the
+  gate's queue). v0.0.105 has nothing to migrate.
 - `bpt_perangkat_ip` (optional): `{"<PC email>": ["<CIDR>", ...]}`. A PC with an entry must call from inside it,
   read from `X-BPT-IP`. That header is trusted only together with `bpt_perangkat_gerbang`.
 - `bpt_perangkat_gerbang` (a random secret, at least 32 characters; **always required in mode sumber, with no

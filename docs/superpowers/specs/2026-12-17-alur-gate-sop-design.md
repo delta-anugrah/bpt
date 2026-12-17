@@ -1,6 +1,6 @@
 # SPBE gate flow from SOP-OPS-002: design
 
-Status: cloud side implemented in bpt v0.0.102 (branch feat/master-spbe-sop), not yet merged (Abel, 2026-12-17). Source: the PDF "Alur Gate Keeper SPBE dari SOP-OPS-002" (2026-12-15),
+Status: cloud side implemented in bpt v0.0.102 (PR #197, merged; menu v0.0.103, crews of a company v0.0.105) (Abel, 2026-12-17). Source: the PDF "Alur Gate Keeper SPBE dari SOP-OPS-002" (2026-12-15),
 which replaces Samuel's 2026-12-07 "gate only, exit checks off". Builds on `2026-12-16-master-spbe-cloud-design.md`.
 Repos: bpt (cloud, "PAS ERP"), spbe-gate (PC SPBE + tablet), agen-lokasi (relay).
 
