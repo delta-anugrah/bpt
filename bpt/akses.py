@@ -40,6 +40,9 @@ FITUR = {
 	"spbe": "SPBE + stasiunnya",
 	"data_kendaraan": "Data Kendaraan",
 	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
+	"dokumen_spbe": "Dokumen SPA/LO: lihat",
+	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat dan batalkan",
+	"dokumen_spbe_edit": "Dokumen SPA/LO: ubah",
 	"pengguna_bengkel": "Kelola akun operator sendiri",
 	"pengguna_pertamina": "Kelola akun Pertamina",
 }
@@ -73,16 +76,18 @@ _MAKS = PERLU_MAX  # Max beside a BPT role
 # Beranda, stations, stock or DOs; SPBE's sidebar holds SPBE Live alone for Pertamina (peran.boot).
 _PERTAMINA = {
 	"login", "bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
-	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live",
+	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live", "dokumen_spbe",
 }  # fmt: skip
+# SPA/LO are made, edited and cancelled by the MOR of the SPBE only (Abel 2026-12-16); everyone else views
+_SPA_TULIS = {"dokumen_spbe_ubah", "dokumen_spbe_edit"}
 # an SPBE role: its Plant Floor and (Max) stations, plus the Stock sidebar and DOs that Paket Max's BACA grants an
 # SPBE-only Max user today (no BPT Live, Beranda, retests, reports or Alokasi: peran.md, SPBE roles), and
 # `unduh`: list export and the DO / stock PDFs were theirs on main (final review I1)
-_SPBE = {"login", "spbe", "data_kendaraan", "spbe_live", "stasiun", "stok", "kirim", "unduh", "asisten", "suara"}
+_SPBE = {"login", "spbe", "data_kendaraan", "spbe_live", "stasiun", "stok", "kirim", "unduh", "asisten", "suara", "dokumen_spbe"}
 BAWAAN: dict[str, frozenset[str]] = {
 	# the region's rows only, but the same screens and edits (Alokasi, SPK) as Pertamina
 	peran.PERTAMINA: frozenset(_PERTAMINA),
-	peran.PERTAMINA_MOR: frozenset(_PERTAMINA),
+	peran.PERTAMINA_MOR: frozenset(_PERTAMINA | _SPA_TULIS),
 	akun.ADMIN: frozenset(_PERTAMINA | {"pengguna_pertamina"}),
 	# owner: operator's screens, plus its own SPK (read only) and its operators' accounts (page pengguna-bengkel)
 	peran.PEMILIK: frozenset({"login", "spk_lihat", "pengguna_bengkel"} | _PROSES | _MAKS),
@@ -107,7 +112,7 @@ GRUP = (
 	("Data BPT", ["retest", "stasiun", "stok", "kirim"]),
 	("Laporan", ["dasbor", "rekap", "status_stasiun", "unduh"]),
 	("Alokasi & SPK", ["alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah"]),
-	("SPBE", ["spbe", "data_kendaraan", "spbe_live"]),
+	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
 	("Kelola akun", ["pengguna_bengkel", "pengguna_pertamina"]),
 )
 # On a cloud with a copy connected (`ada_salinan`) the copy owns Alokasi and SPK and pushes them every minute: a cloud
@@ -122,9 +127,13 @@ TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-
 # Owners and operators never write Alokasi or SPK (Pertamina's; fix round 1, 2026-11-24): never projected (no write
 # DocPerm), never `boleh`, so `ubah_cloud` and the cloud's fences never let them in either.
 _PERTAMINA_SAJA = {"alokasi_ubah": "hanya Pertamina yang mengisi", "spk_ubah": "hanya Pertamina yang mengisi"}
+# SPA/LO writes are the MOR's alone (Abel 2026-12-16): locked for every other role, whatever a System Manager stores
+_HANYA_MOR = {f: "hanya MOR yang membuat SPA/LO" for f in _SPA_TULIS}
 TANPA_CAKUPAN = {
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
-	**{r: dict(_PERTAMINA_SAJA) for r in peran.TERCAKUP},
+	peran.PERTAMINA: dict(_HANYA_MOR),
+	akun.ADMIN: dict(_HANYA_MOR),
+	**{r: {**_PERTAMINA_SAJA, **_HANYA_MOR} for r in peran.TERCAKUP},
 }
 MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own Pengguna screen
 
@@ -342,7 +351,10 @@ DOCTYPE_FITUR: dict[str, tuple[tuple[str, int, str], ...]] = {
 	"spk_ubah": (("Surat Perintah Kerja", 0, "write create"),),
 	# an SPBE's Plant Floor; its stations stay Max through Paket Max's own grant
 	"spbe": (("Plant Floor", 0, "read export"),),
-	"data_kendaraan": tuple((dt, 0, "read report") for dt in ("SPBE", *peran.SPBE_DATA)),
+	"data_kendaraan": tuple((dt, 0, "read report") for dt in ("SPBE", *peran.SPBE_DATA, *peran.SPBE_LAIN)),
+	# the SPA/LO page lists Dokumen SPBE and offers the SPBE's companies and vehicles; writes go through
+	# bpt.dokumen_spbe (no DocPerm write: its own scope check and feature gate)
+	"dokumen_spbe": tuple((dt, 0, "read report") for dt in ("SPBE", "Dokumen SPBE", "Perusahaan SPBE", "Kendaraan SPBE")),
 }  # fmt: skip
 # never a switch (the data boundary): a BPT's owner and operator read their site and company, Pertamina the BPTs, an
 # SPBE role its company (setup.BACA_PRO / BACA_PERTAMINA until 2026-11-24)
@@ -367,7 +379,8 @@ KIRIM_TABUNG = tuple(t for t in DOCTYPE_FITUR["retest"] if t[0] == "Tabung LPG")
 # Page, Report and Desktop Icon -> the features that put a role on it (any one of them)
 HALAMAN_FITUR = {
 	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"},
-	"spbe-live": {"spbe_live"}, "laporan-spbe": {"spbe_live"},  # its sample scale recap rides the same switch
+	"spbe-live": {"spbe_live"}, "laporan-spbe": {"spbe_live"}, "dokumen-spa-lo": {"dokumen_spbe"},  # its sample scale recap rides the same switch
+	"master-spbe": {"dokumen_spbe"},  # the MOR's masters the SPA/LO are written against (2026-12-17)
 	"pengguna-bengkel": {"pengguna_bengkel"}, "pengguna-pertamina": {"pengguna_pertamina"},
 }  # fmt: skip
 LAPORAN_FITUR = {
@@ -376,7 +389,8 @@ LAPORAN_FITUR = {
 }  # fmt: skip
 IKON_FITUR = {
 	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
-	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live"}, "Laporan SPBE": {"spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
+	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe"}, "Laporan SPBE": {"spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
+	"Dokumen SPA LO": {"dokumen_spbe"},
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip
 _DOCTYPE_DIATUR = tuple(sorted({t[0] for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}))
@@ -765,7 +779,7 @@ def simpan(aktif=None) -> dict:
 
 def _check() -> None:
 	"""Rolled back. The tables, `baris` (defaults, ignored junk), `boleh` (package, union, PC accounts)."""
-	assert len(FITUR) == 22, len(FITUR)
+	assert len(FITUR) == 25, len(FITUR)
 	assert not set(ATUR) & set(KUNCI), "ATUR and KUNCI must be disjoint"
 	assert set(BAWAAN) == set(ATUR), "BAWAAN holds exactly the ATUR roles"
 	for r, f in BAWAAN.items():
@@ -949,7 +963,7 @@ _HARI_INI = {
 # the cloud is `blokir.HALAMAN_MODE`'s, and Pertamina/MOR held Alokasi and SPK write already (`_HARI_INI`); on the
 # cloud `alokasi.cek_tulis` and `spk.cek_tulis` decide by `ubah_cloud`
 _BEDA = {
-	r: ["page:data-kendaraan", "icon:Data Kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA))]
+	r: ["page:data-kendaraan", "icon:Data Kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA, *peran.SPBE_LAIN))]
 	for r in (peran.PEMILIK_SPBE, peran.OPERATOR_SPBE)
 }
 # SPBE Live (Abel 2026-11-30): its page for Pertamina, its MOR users and the SPBE roles (a page, no DocPerm: it reads
@@ -958,8 +972,16 @@ for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERA
 	_BEDA[_r] = [*_BEDA.get(_r, ()), "page:spbe-live", "page:laporan-spbe", "icon:Laporan SPBE"]
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r].append("icon:SPBE")
+# Dokumen SPA/LO (Abel 2026-12-15): its page for the same four roles; its DocTypes were Data Kendaraan's already. Its own
+# icon since 2026-12-16 ("Dokumen SPA LO": Frappe deletes an icon or sidebar named with a slash as an orphan on
+# migrate; setup.TERJEMAHAN shows it as "Dokumen SPA/LO"): SPBE's opens SPBE Live, which hides the sidebar
+for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
+	_BEDA[_r] += ["page:dokumen-spa-lo", "icon:Dokumen SPA LO", "page:master-spbe"]  # Master SPBE (2026-12-17): the same switch
 # Pemilik SPBE manages its SPBE's operators on the owner's Pengguna screen (Abel 2026-12-07)
 _BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
+# the SOP gate flow (2026-12-17): nonconformities, barrier events and the stock book, read under Data Kendaraan
+for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
+	_BEDA[_r] += [f"dt:{dt}:0:read,report" for dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE", *peran.SPBE_LAIN)]
 
 
 def _check_terapkan() -> None:
@@ -1118,7 +1140,12 @@ def _check_simpan(uji: dict, beri) -> None:
 
 	# owners and operators never get Alokasi/SPK edits, in any mode (fix round 1): locked, refused, never projected
 	for r in peran.TERCAKUP:
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah"}, r
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *_SPA_TULIS}, r
+	# SPA/LO writes are the MOR's alone (Abel 2026-12-16): locked for Pertamina pusat and Admin Pertamina too
+	for r in (peran.PERTAMINA, akun.ADMIN):
+		assert _SPA_TULIS <= set(daftar()["terkunci_peran"][r]), r
+	assert not _SPA_TULIS & set(daftar()["terkunci_peran"].get(peran.PERTAMINA_MOR, {})), "MOR's SPA/LO locked"
+	assert _SPA_TULIS <= BAWAAN[peran.PERTAMINA_MOR] and not any(_SPA_TULIS & BAWAAN[r] for r in ATUR if r != peran.PERTAMINA_MOR)
 	for m in ("tunggal", "sumber"):
 		ditolak("Administrator", json.dumps({peran.PEMILIK: [*pemilik, "alokasi_ubah"]}), mode=m)
 		ditolak("Administrator", json.dumps({peran.OPERATOR: [*sorted(sebelum[peran.OPERATOR]), "spk_ubah"]}), mode=m)

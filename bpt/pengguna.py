@@ -1,10 +1,16 @@
-"""Mode tunggal's User form "Pengguna Baru" (Abel 2026-11-09): the admin picks one BPT role, the company (and the
-BPT for an operator) and the password on the first tab; the roles checklist and Role Profiles are hidden
-(`public/js/user.js`). The scope comes from `peran.atur` / `atur_mor`, never from hand-made User Permissions.
+"""The User form "Pengguna Baru" (Abel 2026-11-09, mode tunggal; the cloud too since 2026-12-16): the admin picks one
+BPT role, the company (and the site for an operator) and the password on the first tab; the roles checklist and Role
+Profiles are hidden (`public/js/user.js`). The scope comes from `peran.atur` / `atur_mor`, never from hand-made User
+Permissions.
 
 The fields (`bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`; `bpt_mor` already existed) are permlevel 1, so only a
-System Manager writes them; `sebelum` checks that again. Nothing happens outside mode tunggal: the cloud and the copy
-manage accounts on their Pengguna screens. Paket Max, PC BPT and Admin Pertamina are never chosen here."""
+System Manager writes them; `sebelum` checks that again. Paket Max, PC BPT and Admin Pertamina are never chosen here.
+
+On the cloud (mode sumber) the cloud's own rules stay: the owners are made per bengkel on the Bengkel page (one owner per
+bengkel, `bengkel.md`), so the owner roles are refused here; a typed password becomes a temporary password
+(`akun.beri_sandi_sementara`: 24 hours, changed at the first sign-in, which shows the OTP QR), never a plain one, and
+not for Administrator (bench only, `akun.reset_otp`); `akun.cek_user` still refuses a role whose Setelan Akses `login` is
+off. The copy (salinan) keeps its Admin Pertamina screen: nothing happens there."""
 
 import frappe
 
@@ -19,11 +25,19 @@ PERAN = (
 TERCAKUP = peran.TERCAKUP
 OPERATOR = (peran.OPERATOR, peran.OPERATOR_SPBE)  # given one site
 DIPILIH = ("bpt_peran", "bpt_perusahaan", "bpt_bpt", "bpt_mor")
+MODE_FORM = ("tunggal", "sumber")
+# the cloud's owners come from the Bengkel page (one owner per bengkel, its company and package), never this form
+BENGKEL_SAJA = tuple(peran.PEMILIK_SEMUA)
+TOLAK_PEMILIK = "Pemilik dibuat dari halaman Bengkel (menu Developer)."
+# who may get a typed (temporary) password on the cloud: an existing account only with these roles, a new one also
+# as System Manager (never an owner: `BENGKEL_SAJA`)
+SANDI_CLOUD = frozenset({peran.PERTAMINA, peran.PERTAMINA_MOR, peran.OPERATOR, peran.OPERATOR_SPBE, peran.MAX})
+SANDI_BARU = SANDI_CLOUD | {"System Manager"}
 
 
 def _aktif(doc) -> bool:
 	return (
-		mode() == "tunggal"
+		mode() in MODE_FORM
 		and doc.name not in ("Administrator", "Guest")
 		and not frappe.flags.bpt_peran  # peran.atur's own Paket Max save
 		and "System Manager" in frappe.get_roles()
@@ -31,12 +45,12 @@ def _aktif(doc) -> bool:
 
 
 def _boleh_sandi(doc) -> bool:
-	"""Whether this save may set the user's password from the Peran BPT section: mode tunggal and a System Manager,
-	never Guest, and Administrator only by Administrator."""
+	"""Whether this save may set the user's password from the Peran BPT section: mode tunggal or sumber and a System
+	Manager, never Guest; Administrator's only by Administrator in tunggal, never on the cloud (`akun.reset_otp`)."""
 	return (
-		mode() == "tunggal"
+		mode() in MODE_FORM
 		and doc.name != "Guest"
-		and (doc.name != "Administrator" or frappe.session.user == "Administrator")
+		and (doc.name != "Administrator" or (mode() == "tunggal" and frappe.session.user == "Administrator"))
 		and "System Manager" in frappe.get_roles()
 	)
 
@@ -68,20 +82,31 @@ def sebelum(doc, method=None):
 			frappe.throw("Kata sandi akun ini tidak bisa diganti dari form ini.")
 		if sandi != ulang:
 			frappe.throw("Konfirmasi kata sandi tidak sama.")
-		doc.new_password = sandi
+		if mode() == "sumber":
+			_cek_sandi_cloud(doc, sandi)
+		else:
+			doc.new_password = sandi
 	if not _aktif(doc):
 		return
 	# only a choice made now: a stored value gone stale (scope moved by User Permissions, a script) must not come
 	# back on a list toggle or an add_roles save (leak hunt 2026-11-09)
 	if not pilih or not any(doc.has_value_changed(f) for f in DIPILIH):
 		return
-	doc.flags.bpt_pengguna = True
 	from bpt.replikasi import akun
 
-	if {r.role for r in doc.get("roles", [])} & {*akun.PERAN_PC, akun.ADMIN}:
+	# the stored roles too: a save that leaves a role row out must not strip it and act on the account (leak hunt
+	# 2026-12-16)
+	if _peran(doc) & {*akun.PERAN_PC, akun.ADMIN}:
 		frappe.throw("Akun PC BPT, akun PC SPBE dan Admin Pertamina tidak diatur dari form ini.")
 	if pilih not in PERAN:
 		frappe.throw("Peran tidak dikenal.")
+	if mode() == "sumber" and pilih in BENGKEL_SAJA:
+		# an owner the Bengkel page made opens with its role filled in (`isi`): saving its name or enabled flag must
+		# not fail, and the form never re-scopes it; only giving the role here is refused
+		if pilih in _tersimpan(doc):
+			return
+		frappe.throw(TOLAK_PEMILIK)
+	doc.flags.bpt_pengguna = True
 	if pilih in TERCAKUP and not doc.get("bpt_perusahaan"):
 		frappe.throw("Pilih Perusahaan untuk peran ini.")
 	if pilih in OPERATOR and not doc.get("bpt_bpt"):
@@ -102,8 +127,54 @@ def sebelum(doc, method=None):
 	doc.append("roles", {"role": pilih})
 
 
+def _tersimpan(doc) -> set[str]:
+	"""The account's own Has Role rows in the database (none for a new one), never the roles the client sent."""
+	from bpt.replikasi import akun
+
+	nama = doc.name or doc.email
+	return akun.peran_user(nama) if nama and frappe.db.exists("User", nama) else set()
+
+
+def _peran(doc) -> set[str]:
+	return _tersimpan(doc) | {r.role for r in doc.get("roles", [])}
+
+
+def _cek_sandi_cloud(doc, sandi):
+	"""The cloud: a typed password is only ever a temporary one, set after the save (`sesudah`). A temporary password
+	opens the OTP QR at the next sign-in (`akun._boleh_daftar`), so whoever types it enrols the phone: it is refused for
+	an existing account other than a plain Pertamina, MOR or operator one (`SANDI_CLOUD`, judged on the stored roles
+	too: never a System Manager, an owner, Admin Pertamina, a PC or the replication user), an owner-made account (the
+	owner's own screen) and the caller itself (`ganti_sandi`). Leak hunt 2026-12-16: with Frappe's web OTP reset a
+	System Manager took over a peer this way (`blokir.TUNGGAL_METODE` refuses that reset too). Its strength is judged
+	here, before the save writes anything (`akun.sandi_lemah`); never stored or logged."""
+	from bpt.replikasi import akun
+
+	nama = doc.name or doc.email
+	ada = bool(nama) and bool(frappe.db.exists("User", nama))
+	pilih = doc.get("bpt_peran")
+	roles = _peran(doc) | ({pilih} if pilih and pilih not in BENGKEL_SAJA else set())  # an owner: TOLAK_PEMILIK below
+	if (
+		nama == frappe.session.user
+		or roles - (SANDI_CLOUD if ada else SANDI_BARU)
+		or (ada and akun.dibuat_pemilik(nama))
+	):
+		frappe.throw("Kata sandi akun ini tidak bisa diganti dari form ini.")
+	lemah = akun.sandi_lemah(doc.name or doc.email, sandi)
+	if lemah:
+		frappe.throw(lemah)
+	doc.flags.bpt_sandi_sementara = sandi
+
+
 def sesudah(doc, method=None):
 	"""doc_events User `on_update`, after peran.ubah (which scopes a MOR user by `bpt_mor`)."""
+	sandi = doc.flags.pop("bpt_sandi_sementara", None)
+	if sandi and mode() == "sumber":
+		from bpt.replikasi import akun
+
+		akun.beri_sandi_sementara(doc.name, sandi)  # sets the password, the marker and the QR binding
+		nama = doc.name
+		# only once the save is committed: a later refusal rolls the password back
+		frappe.db.after_commit.add(lambda: akun.audit("pengguna:sandi_sementara", nama))
 	pilih = doc.get("bpt_peran")
 	if not _aktif(doc) or not pilih or not doc.flags.bpt_pengguna:
 		return
@@ -294,22 +365,21 @@ def _check():
 			assert not admin.get("new_password")
 			frappe.set_user("Administrator")
 
-		# outside tunggal a typed password is refused, never dropped
-		with konfig_uji(bpt_mode="sumber"):
+		_cek_cloud(pf)
+		# the copy: a typed password is refused, never dropped, and the fields change nothing
+		with konfig_uji(bpt_mode="salinan"):
 			u = frappe.get_doc("User", email)
 			u.bpt_sandi = u.bpt_sandi_ulang = "Uji-Sandi-Lain-9137"
 			try:
 				sebelum(u)
-				raise AssertionError("a password was dropped outside tunggal")
+				raise AssertionError("a password was dropped on the copy")
 			except frappe.ValidationError:
 				pass
-		# outside tunggal the fields change nothing
-		with konfig_uji(bpt_mode="sumber"):
 			u = frappe.get_doc("User", email)
 			sebelum_ = set(frappe.get_roles(email))
 			u.bpt_peran = "System Manager"
 			sebelum(u)
-			assert "System Manager" not in {r.role for r in u.roles}, "the form acted outside tunggal"
+			assert "System Manager" not in {r.role for r in u.roles}, "the form acted on the copy"
 			assert set(frappe.get_roles(email)) == sebelum_
 	finally:
 		frappe.db.commit = asli_commit
@@ -318,6 +388,134 @@ def _check():
 	assert not frappe.db.exists("User", email), "pengguna._check left its test account"
 	_cek_daftar()
 	print("ok")
+
+
+def _cek_cloud(pf):
+	"""The cloud (Abel 2026-12-16): the form makes Pertamina and operator accounts with a temporary password; owners,
+	Administrator's password, a weak password and a PC or Admin Pertamina account's password are refused. Runs inside
+	`_check`'s no-commit, rolled-back block."""
+	from frappe.utils.password import check_password
+
+	from bpt.replikasi import akun, konfig_uji
+
+	sandi = "Uji-Sandi-Cloud-7351"
+	with konfig_uji(bpt_mode="sumber"):
+		frappe.set_user("Administrator")
+		baru = lambda email, **f: frappe.get_doc({"doctype": "User", "email": email, "first_name": "Uji",
+			"send_welcome_email": 0, "bpt_sandi": sandi, "bpt_sandi_ulang": sandi} | f)
+		from bpt import akses
+
+		# a Pertamina account follows its Setelan Akses `login` switch (akun.cek_user): made with it on, refused off
+		if akses.peran_boleh(peran.PERTAMINA, "login"):
+			p = baru("uji-pengguna-cloud@contoh.test", bpt_peran=peran.PERTAMINA).insert()
+			assert set(frappe.get_roles(p.name)) & set(PERAN) == {peran.PERTAMINA}, frappe.get_roles(p.name)
+			assert check_password(p.name, sandi), "temporary password not set"
+			assert frappe.db.get_value("User", p.name, akun.FIELD_SANDI), "no temporary-password marker"
+			assert not frappe.db.get_value("User", p.name, "bpt_sandi"), "bpt_sandi stored"
+		else:
+			try:
+				baru("uji-pengguna-cloud@contoh.test", bpt_peran=peran.PERTAMINA).insert()
+				raise AssertionError("a Pertamina account made with its login switch off")
+			except frappe.ValidationError:
+				pass
+			assert not frappe.db.exists("User", "uji-pengguna-cloud@contoh.test")
+
+		o = baru("uji-pengguna-cloud-op@contoh.test", bpt_peran=peran.OPERATOR, bpt_perusahaan=pf[0].company,
+			bpt_bpt=pf[0].name).insert()
+		assert frappe.db.get_value("User", o.name, akun.FIELD_SANDI), "operator without the marker"
+		assert set(frappe.get_all("User Permission", filters={"user": o.name, "allow": "Plant Floor"},
+			pluck="for_value")) == {pf[0].name}
+
+		# owners come from the Bengkel page only: nothing is written
+		for r in (peran.PEMILIK, peran.PEMILIK_SPBE):
+			try:
+				baru("uji-pengguna-cloud-pm@contoh.test", bpt_peran=r, bpt_perusahaan=pf[0].company).insert()
+				raise AssertionError(f"{r} made from the cloud's User form")
+			except frappe.ValidationError:
+				pass
+			assert not frappe.db.exists("User", "uji-pengguna-cloud-pm@contoh.test")
+
+		# a weak password is refused before anything is written
+		try:
+			baru("uji-pengguna-cloud-lemah@contoh.test", bpt_peran=peran.PERTAMINA, bpt_sandi="12345678",
+				bpt_sandi_ulang="12345678").insert()
+			raise AssertionError("a weak password was accepted")
+		except frappe.ValidationError:
+			pass
+		assert not frappe.db.exists("User", "uji-pengguna-cloud-lemah@contoh.test")
+
+		# Administrator's password is bench only on the cloud, even typed by Administrator itself
+		admin = frappe.get_doc("User", "Administrator")
+		admin.bpt_sandi = admin.bpt_sandi_ulang = sandi
+		try:
+			sebelum(admin)
+			raise AssertionError("Administrator's password set from the cloud's form")
+		except frappe.ValidationError:
+			pass
+		assert not admin.get("new_password") and not admin.flags.get("bpt_sandi_sementara")
+
+		# a PC or Admin Pertamina account's password belongs to its own screen
+		for role in ("PC BPT", akun.ADMIN):
+			a = frappe.get_doc({"doctype": "User", "email": f"uji-pengguna-cloud-{role[:2].lower()}@contoh.test",
+				"first_name": "Uji", "send_welcome_email": 0, "roles": [{"role": role}]})
+			a.bpt_sandi = a.bpt_sandi_ulang = sandi
+			try:
+				sebelum(a)
+				raise AssertionError(f"a {role} account's password set from the form")
+			except frappe.ValidationError:
+				pass
+
+	# existing accounts (leak hunt 2026-12-16): made in tunggal, judged on the cloud by their STORED roles
+	with konfig_uji(bpt_mode="tunggal"):
+		akun_ = {}
+		for kunci, roles in (("sm", ["System Manager"]), ("adm", [akun.ADMIN, peran.PERTAMINA]), ("pm", [])):
+			akun_[kunci] = frappe.get_doc({"doctype": "User", "email": f"uji-pengguna-ada-{kunci}@contoh.test",
+				"first_name": "Uji", "send_welcome_email": 0, "roles": [{"role": r} for r in roles]}).insert().name
+		frappe.get_doc("User", akun_["pm"]).add_roles(peran.PEMILIK)
+		peran.atur(akun_["pm"], pf[0].company)  # an owner as the Bengkel page makes it
+	with konfig_uji(bpt_mode="sumber"):
+		# a peer System Manager, or Admin Pertamina with its role row left out of the save: refused, nothing set
+		for kunci in ("sm", "adm"):
+			u = frappe.get_doc("User", akun_[kunci])
+			u.set("roles", [r for r in u.roles if r.role != akun.ADMIN])
+			u.bpt_sandi = u.bpt_sandi_ulang = sandi
+			try:
+				u.save()
+				raise AssertionError(f"a temporary password set on an existing {kunci} account")
+			except frappe.ValidationError:
+				pass
+			assert not frappe.db.get_value("User", akun_[kunci], akun.FIELD_SANDI), kunci
+			assert akun.ADMIN in akun.peran_user(akun_["adm"]), "Admin Pertamina stripped by a save"
+		# an existing operator gets a new temporary password
+		frappe.db.set_value("User", "uji-pengguna-cloud-op@contoh.test", akun.FIELD_SANDI, None)
+		o = frappe.get_doc("User", "uji-pengguna-cloud-op@contoh.test")
+		o.bpt_sandi = o.bpt_sandi_ulang = "Uji-Sandi-Cloud-8462"
+		o.save()
+		assert check_password(o.name, "Uji-Sandi-Cloud-8462") and frappe.db.get_value("User", o.name, akun.FIELD_SANDI)
+		# an existing owner opens with its role filled in and saves a name change: no refusal, no re-scope
+		u = frappe.get_doc("User", akun_["pm"])
+		u.run_method("onload")
+		assert u.bpt_peran == peran.PEMILIK, u.bpt_peran
+		u.first_name = "Uji Ganti"
+		u.save()
+		assert peran.PEMILIK in akun.peran_user(u.name)
+		try:  # but no password for it (the Bengkel page resets an owner)
+			u.reload()
+			u.bpt_sandi = u.bpt_sandi_ulang = sandi
+			u.save()
+			raise AssertionError("a temporary password set on an owner from the form")
+		except frappe.ValidationError:
+			pass
+		# never the caller's own (ganti_sandi)
+		frappe.set_user(akun_["sm"])
+		u = frappe.get_doc("User", akun_["sm"])
+		u.bpt_sandi = u.bpt_sandi_ulang = sandi
+		try:
+			sebelum(u)
+			raise AssertionError("own password set from the cloud's form")
+		except frappe.ValidationError:
+			pass
+		frappe.set_user("Administrator")
 
 
 def _cek_daftar():

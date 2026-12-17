@@ -2,6 +2,58 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Master SPBE and the SOP gate flow: v0.0.102 + menu v0.0.103, Abel 2026-12-17
+
+Cloud side built on `feat/master-spbe-sop` (specs `2026-12-16-master-spbe-cloud-design.md`,
+`2026-12-17-alur-gate-sop-design.md`, contract `2026-11-14-kontrak-spbe-v1.md` 4.1, 4.10-4.12). Left:
+
+- Order: the cloud first, then spbe-gate's side. An older cloud refuses the new visit fields, `ketidaksesuaian`,
+  `palang` and the four new doors.
+- Deploy v0.0.103 (tag 2026-12-17; also the Master SPBE menu, PR #198) to the cloud and the demo: the inventories
+  are bumped, Abel runs the playbook. Patch `master_spbe_mor` runs on migrate (gate-made masters get their SPBE's
+  MOR). Then check in Desk as a MOR user: the tile Master SPBE, its sidebar Dokumen SPA/LO, Perusahaan Angkutan,
+  Kendaraan, Awak.
+- End-to-end test with a real PC SPBE: `tarik_master`, a GR from a BAST and a GI from an agent truck leaving.
+- Open points: the bon printer model, the opening stock balance per SPBE, the PDF's contradiction on who decides the
+  exit.
+- Not built yet: face templates and the photo upload.
+
+## SPA/LO without a quantity: v0.0.100, Abel 2026-12-16
+
+The cloud side is merged (an empty quantity stored as 0, `spbe.kirim` accepts a dokumen `qty` of 0). Left:
+
+- Merge spbe-gate's companion branch `feat/dokumen-tanpa-jumlah` (the gate shows "Tanpa jumlah", no variance or
+  quantity check for 0; its history and the LO checklist question too) only after this cloud version is live: an
+  older cloud refuses a gate document with qty 0 (`qty-rentang`).
+- Deploy (v0.0.103 carries it, item above), then test an LO without a quantity end to end (cloud → gate pull → gate
+  in/out → status back to the cloud).
+
+## Site PC updates controlled from the cloud (Abel 2026-12-16)
+
+Each PC SPBE (and later PC BPT) checks for an update every night at 02:00 WIB and installs it only when no vehicle is
+in a lane; our team controls it per PC from the Bengkel page. Spans bpt (cloud), agen-lokasi and spbe-gate.
+
+- Bengkel page per PC: installed version (from `lapor`), target version (a release of `main`, never `dev`), auto
+  update on/off, and the last update's result (done, rolled back, waiting for an empty lane).
+- `perangkat.lapor`'s answer carries the target version, the bundle's address on the device host and its signature;
+  the PC fetches it over its mTLS certificate (no GitHub token on any PC).
+- Signed bundles (spbe-gate T-53's rest): the PC refuses a bundle whose signature does not verify; the signing key
+  never sits on the cloud server.
+- On the PC: keep the previous version, run `deploy/pc-spbe/cek.sh` after the install and roll back on a failure,
+  report the result in the next `lapor`.
+- Risks to settle first: a migration that cannot be rolled back (back up the edge DB before each update), a bad
+  release reaching every PC at once (roll out to one PC, then the rest).
+
+## Bengkel page: PC list per card and a PC's own name (Abel 2026-12-16)
+
+- Each bengkel/SPBE card shows at most 3 PCs; the rest scroll inside the card, so a site with many PCs (UJT52 has 4,
+  two of them Dicabut) does not stretch the row. Add a search box over the card's PCs (name, PL number, status).
+- A PC gets a free name typed at Tambah PC (e.g. "PC SPBE Main", "PC SPBE Gate"); today only its record number
+  (`PL-.#####`, Perangkat Lokasi `autoname`) shows, which tells the owner nothing. New Data field on Perangkat Lokasi
+  (keep `PL-#####` as the record name: agen-lokasi, certificates and logs use it), required in the Tambah PC dialog,
+  editable later from the card; plain text only, no HTML (`utils.nama_aman` rules, it is drawn on the page), unique per
+  site. Show "PC SPBE Gate · PL-00008" on the card, in Perangkat Lokasi's list and the alarm texts.
+
 ## PC SPBE identity from the activation: v0.0.94, Abel 2026-12-14
 
 Branch `feat/aktivasi-identitas-spbe`. A PC SPBE's activation answer carries `spbe: {kode, nama}`, which spbe-gate's

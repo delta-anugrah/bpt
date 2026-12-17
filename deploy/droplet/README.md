@@ -317,7 +317,7 @@ requests/s, medians 20-45 ms, p95 under 1 s. The values above are headroom for m
 ## Planned, not done yet (Abel 2026-10-30)
 
 Done 2026-11-09: the User form's "Peran BPT" section on the first tab (role, Perusahaan/BPT or MOR, Kata Sandi and its confirmation; no
-welcome e-mail by default; `bpt/pengguna.py`, mode tunggal only).
+welcome e-mail by default; `bpt/pengguna.py`, mode tunggal; the cloud too since 2026-12-16, with a temporary password and no owner roles).
 
 1. One Administrator and developer password for this demo and the AutoERP demo (`demo.smagri.id`), easier to remember.
    One leak then opens both; it stays out of git. This demo's half is `atur-sandi.sh` (above).

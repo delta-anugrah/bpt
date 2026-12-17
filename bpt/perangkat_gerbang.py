@@ -26,6 +26,12 @@ from bpt import replikasi
 # the device host's methods (integrasi-lokasi plan Task 1.2); nginx's `location =` list must match (render.py periksa)
 METODE = (
 	"bpt.spbe.kirim",
+	"bpt.spbe.tarik_dokumen",
+	"bpt.spbe.cek_dokumen",
+	"bpt.spbe.tarik_master",
+	"bpt.spbe.cari",
+	"bpt.spbe.daftar_tag",
+	"bpt.spbe.gi",
 	"bpt.retest.kirim",
 	"bpt.kamera.unggah",
 	"bpt.perangkat.lapor",
@@ -211,6 +217,12 @@ def _check():
 		# for a PC BPT account (jalur retest C2, C3)
 		harap = {
 			"bpt.spbe.kirim": "tolak:spbe:bukan-spbe",
+			"bpt.spbe.tarik_dokumen": "tolak:spbe:bukan-spbe",
+			"bpt.spbe.cek_dokumen": "tolak:spbe:bukan-spbe",
+			"bpt.spbe.tarik_master": "tolak:spbe:bukan-spbe",
+			"bpt.spbe.cari": "tolak:spbe:bukan-spbe",
+			"bpt.spbe.daftar_tag": "tolak:spbe:bukan-spbe",
+			"bpt.spbe.gi": "tolak:spbe:bukan-spbe",
 			"bpt.retest.kirim": "tolak:retest:bukan-pc",
 			"bpt.kamera.unggah": "tolak:kamera:bukan-pc",
 		}.get(m, "tolak:perangkat:tidak-ada")

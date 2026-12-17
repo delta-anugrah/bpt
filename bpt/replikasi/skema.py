@@ -125,13 +125,14 @@ REPLIKA = {
 	# bookkeeping, not data: never sent
 	"SPBE": {"field": ("kode", "nama_spbe", "mor", "kota", "plant_floor"), "tidak": ()},
 	"Perusahaan SPBE": {
-		"field": ("spbe", "created_at", "updated_at", "deleted_at", "code", "nama", "kind"),
+		"field": ("spbe", "mor", "created_at", "updated_at", "deleted_at", "code", "nama", "kind", "status"),
 		"tidak": ("seq",),
 	},
 	"Kendaraan SPBE": {
 		"field": (
 			*("spbe", "created_at", "updated_at", "deleted_at", "plate_display", "plate_key", "type", "company_id"),
 			*("capacity_kg", "capacity_cylinders", "kir_valid_until", "status", "company_code", "company_name"),
+			"mor",
 		),
 		"tidak": ("seq",),
 	},
@@ -139,6 +140,7 @@ REPLIKA = {
 		"field": (
 			*("spbe", "created_at", "updated_at", "deleted_at", "code", "role", "company_id"),
 			*("license_valid_until", "status", "consent_at", "company_code", "company_name"),
+			*("mor", "nama", "vehicle_id", "plate"),
 		),
 		"tidak": ("seq",),
 	},
@@ -147,8 +149,9 @@ REPLIKA = {
 			*("spbe", "created_at", "updated_at", "deleted_at", "type", "number", "company_id", "vehicle_id"),
 			*("qty", "uom", "product", "valid_from", "valid_to", "status", "erp_ref"),
 			*("company_code", "company_name", "plate"),
+			*("sumber", "dibuat_oleh", "alasan", "cek_cloud", "bentrok_dengan", "alasan_batal", "diubah_di_gate"),
 		),
-		"tidak": ("seq",),
+		"tidak": ("seq", "nomor_kunci"),
 	},
 	"Kunjungan SPBE": {
 		"field": (
@@ -156,6 +159,10 @@ REPLIKA = {
 			*("in_attempt_id", "out_attempt_id", "gate_in_at", "gate_out_at", "state", "penanda", "plate"),
 			*("vehicle_type", "company_code", "company_name", "document_type", "document_number", "crew_code"),
 			"driver_name",
+			# the SOP gate flow (2026-12-17 design): BAST, Kepala Regu, counts, GI, the Manager's approval
+			*("bast_number", "bast_at", "bast_kg", "bast_manual", "bast_by_name", "verified_by_name", "verified_at"),
+			*("cylinders_in", "cylinders_out", "gi_number", "approver_code", "approver_name", "substitute"),
+			*("substitute_reason", "other_mor", "manual"),
 		),
 		"anak": {"langkah": "Langkah Kunjungan"},
 		"tidak": ("seq",),
@@ -171,6 +178,20 @@ REPLIKA = {
 		"field": (
 			*("spbe", "created_at", "updated_at", "deleted_at", "attempt_id", "user_id", "hold_code"),
 			*("action", "reason", "lane_code", "plate", "user_code"),
+		),
+		"tidak": ("seq",),
+	},
+	"Ketidaksesuaian SPBE": {
+		"field": (
+			*("spbe", "created_at", "updated_at", "deleted_at", "visit_id", "check_code", "gate", "reported_to"),
+			*("decision", "decided_by_code", "decided_by_name", "decided_at", "reason"),
+		),
+		"tidak": ("seq",),
+	},
+	"Event Palang SPBE": {
+		"field": (
+			*("spbe", "created_at", "updated_at", "deleted_at", "gate", "action", "basis", "at", "visit_id"),
+			*("user_code", "user_name"),
 		),
 		"tidak": ("seq",),
 	},

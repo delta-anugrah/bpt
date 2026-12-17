@@ -19,3 +19,8 @@ bpt.patches.akses_asisten_spbe
 bpt.patches.spbe_chunur
 bpt.patches.do_pelanggan_beragam
 bpt.patches.functional_test
+bpt.patches.dokumen_bentrok_lama
+bpt.patches.akses_dokumen_spbe
+bpt.patches.akses_dokumen_spbe_edit
+bpt.patches.akses_spa_hanya_mor
+bpt.patches.master_spbe_mor

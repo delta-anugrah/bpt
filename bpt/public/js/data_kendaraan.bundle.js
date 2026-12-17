@@ -26,7 +26,7 @@ const CSS = `
 .bpt-kendaraan .dok{color:var(--primary);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .bpt-dok-detail table{width:100%}.bpt-dok-detail td{padding:6px 8px;border-top:1px solid var(--border-color);font-size:var(--text-sm)}
 .bpt-dok-detail td:first-child{color:var(--text-muted);width:40%}.bpt-dok-detail h5{margin:16px 0 6px;font-weight:600}`;
-const STATUS_DOK = { OPEN: "Terbuka", IN_USE: "Dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
+const STATUS_DOK = { OPEN: "Terbuka", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
 // the gate's hold codes (spbe-gate) and override actions in plain words; an unknown code is shown as sent
 const HOLD = {
 	QTY_MISMATCH: "Selisih jumlah",
@@ -43,10 +43,9 @@ const HOLD = {
 };
 const AKSI = { ALLOW: "Diizinkan", REJECT: "Ditolak" };
 const KEADAAN = { IN_SITE: "Di dalam", COMPLETED: "Selesai", CANCELLED: "Batal" };
-const JENIS = { SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen" };
+const JENIS = { SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen", OWNER: "Owner" };
 const STATUS = { ACTIVE: "Aktif", BLOCKED: "Diblokir" };
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
-const tanggal = (s) => (s ? frappe.datetime.str_to_user(s) : "");
 // gate in to gate out; a truck still inside counts up to now (stored times are the system zone, as system_datetime)
 function durasi(k) {
 	const ujung = k.gate_out_at || (k.state === "IN_SITE" ? frappe.datetime.system_datetime() : null);
@@ -205,13 +204,12 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		);
 		tabel(
 			".kendaraan",
-			["Plat", "Perusahaan", "Jenis", "Status", "KIR berlaku"],
+			["Plat", "Perusahaan", "Jenis", "Status"],
 			(d.kendaraan || []).map((k) => [
 				k.plate_display,
 				k.company_name,
 				JENIS[k.type] || k.type,
 				pil(STATUS[k.status] || k.status),
-				tanggal(k.kir_valid_until),
 			])
 		);
 		isi.find('.tab [data-tab="kunjungan"] .n').text(`(${(d.kunjungan || []).length})`);

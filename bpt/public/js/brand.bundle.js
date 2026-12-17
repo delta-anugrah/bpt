@@ -55,7 +55,7 @@ frappe.utils.get_desktop_icon = function (label, variant) {
 // Edit Layout, which works on that one grid.
 const SEKSI_BERANDA = [
 	["BPT", ["BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"]],
-	["SPBE", ["SPBE", "Laporan SPBE", "Data Kendaraan"]],
+	["SPBE", ["SPBE", "Laporan SPBE", "Dokumen SPA LO", "Data Kendaraan"]],
 ];
 // Stasiun and Persediaan come with Paket Max on either side, so they don't make a user a BPT one: an SPBE-only Max owner
 // saw them under a "BPT" heading (Abel 2026-12-09)

@@ -1,7 +1,7 @@
 // SPBE Live in real Desk on bpt.localhost:8001 (Abel 2026-11-30; env CRAWL_SITE names another tunggal site). Needs
 // `bench start` and seed_demo's demo users (CNR, the sample SPBE). Each user signs in like `bench browse` (a session
 // deleted at the end), as kendaraan_desk.mjs does.
-//   Pertamina: the SPBE desktop icon, its sidebar holding SPBE Live alone; /desk/spbe-live opens on the map ("Pengawasan
+//   Pertamina: the SPBE desktop icon, its sidebar holding SPBE Live and Dokumen SPA/LO; /desk/spbe-live opens on the map ("Pengawasan
 //     SPBE"), ?plant_floor= opens the twin with the SPBE's name; 30 simulated minutes (`_langkah`) keep cylinders flowing to the trucks (no deadlock: the loaded count grows every 5 minutes) and the
 //     KPI cards and the scale panel show figures.
 //   Operator CNR (SPBE User): the SPBE icon with SPBE Live first; the map, then its own SPBE only (no picker with one SPBE).
@@ -90,7 +90,7 @@ try {
   // Pertamina
   let page = await open('pertamina@contoh.test', '/desk/spbe-live');
   check(await ikon(page), 'Pertamina has no SPBE icon');
-  check(JSON.stringify(await sidebar(page)) === '["spbe-live"]', 'Pertamina SPBE sidebar: ' + JSON.stringify(await sidebar(page)));
+  check(JSON.stringify(await sidebar(page)) === '["spbe-live","dokumen-spa-lo","master-spbe"]', 'Pertamina SPBE sidebar: ' + JSON.stringify(await sidebar(page)));
   await peta(page);
   await page.waitForTimeout(4000);
   await page.screenshot({path: OUT + 'spbe_live_peta.jpg', type: 'jpeg', quality: 85});
@@ -152,7 +152,7 @@ try {
   await page.waitForFunction(() => !location.pathname.startsWith('/desk/spbe-live'), null, {timeout: 15000}).catch(() => {});
   check(!(await page.evaluate(() => location.pathname)).startsWith('/desk/spbe-live'), 'three fast Kembali presses on the twin did not leave SPBE Live: ' + (await page.evaluate(() => location.pathname)));
   await page.screenshot({path: OUT + 'spbe_live_pertamina.jpg', type: 'jpeg', quality: 85});
-  await beranda(page, 'Pertamina', [['BPT', ['BPT', 'Laporan', 'Alokasi']], ['SPBE', ['SPBE', 'Laporan SPBE', 'Data Kendaraan']]]);
+  await beranda(page, 'Pertamina', [['BPT', ['BPT', 'Laporan', 'Alokasi']], ['SPBE', ['SPBE', 'Laporan SPBE', 'Data Kendaraan', 'Dokumen SPA LO']]]);
   await tutup(page, 'Pertamina');
   await laporan('pertamina@contoh.test', 'Pertamina', false);
 
@@ -183,6 +183,7 @@ try {
   check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Laporan SPBE' && !i.hidden))), 'the BPT owner has the Laporan SPBE icon');
   // its sidebar is module Manufacturing (any Plant Floor reader): akses.pangkas drops it with `spbe_live` off
   check(!(await page.evaluate(() => 'laporan spbe' in (frappe.boot.workspace_sidebar_item || {}))), 'the BPT owner got the Laporan SPBE sidebar');
+  check(!(await page.evaluate(() => 'dokumen spa lo' in (frappe.boot.workspace_sidebar_item || {}))), 'the BPT owner got the Dokumen SPA LO sidebar');
   const api = await page.evaluate(() => fetch('/api/method/bpt.spbe_laporan.data', {headers: {'X-Frappe-CSRF-Token': frappe.csrf_token}}).then(r => r.status));
   check(api === 403, 'the BPT owner read bpt.spbe_laporan.data: HTTP ' + api);
   await tutup(page, 'Pemilik MBD');

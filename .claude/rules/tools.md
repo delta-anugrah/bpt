@@ -144,6 +144,15 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   cloud.localhost (migrated) as Administrator the Bengkel
   page's "Tambah PC SPBE" (tab SPBE) and a bengkel card's "Tambah PC" switched to jenis SPBE show the SPBE field (closed with Batal, nothing made), and "+ Daftar SPBE" shows its "SPBE (lokasi)" pick (closed, nothing made).
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
+- `node dokumen_desk.mjs`: the page `dokumen-spa-lo` in real Desk (2026-12-15/16; needs `bench start`, seed_demo's users and a gate
+  row linked to PT Chunur, made once with `bench execute bpt.spbe.isi_uji`, see its header). As pertamina, mor3 and pemilik.smd:
+  the list, Buat an LO through the dialog, Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
+  vehicle, Batalkan with a reason; no raw code on the page or Desk's `dokumen-spbe` list and form; mor3 is offered no MOR 1
+  SPBE. First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Master SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
+- `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
+  each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and a crew through the dialogs, the truck's empty Riwayat tag, a second active crew on the
+  truck refused inline; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at
+  the end. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, CNR
   seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
   `?plant_floor=` opens the twin with CNR's name, its pins G1, G2, 1-7, T with no name until a hover (station 3 shows Pengisian); 30 simulated
@@ -165,7 +174,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists five keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
   dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber,
-  Sistem before Kunci API) shows the matrix (22 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
+  Sistem before Kunci API) shows the matrix (25 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
   not editable, the "Kembalikan bawaan" and "Simpan" buttons; on sumber with a copy connected 2 rows are locked "diisi di on-prem",
   none elsewhere: cloud.localhost's own config holds `bpt_replikasi_klien`), nothing is saved; /desk/uji-model shows one price-tagged
   card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real
@@ -235,7 +244,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   until 2026-11-17): the device host's
   nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
   `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
-  `X-BPT-Gerbang-Perangkat`); the other three methods it tests (`spbe.kirim`, `lapor`, `perpanjang`; not yet the jalur
+  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang`; not yet the jalur
   retest's `retest.kirim` and `kamera.unggah`, whose locations `render.py periksa` covers) are 403 without one and pass with `klien-uji` (header set, `Authorization`
   forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Perangkat`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
   or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (on

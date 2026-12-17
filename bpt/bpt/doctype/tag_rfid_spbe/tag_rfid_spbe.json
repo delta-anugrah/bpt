@@ -1,0 +1,124 @@
+{
+ "actions": [],
+ "autoname": "Prompt",
+ "creation": "2026-12-17 01:00:00.000000",
+ "description": "Tag RFID per truk (TID + EPC), riwayat tidak pernah dihapus. Tidak direplikasi. Hanya ditulis oleh sistem.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "mor",
+  "vehicle_id",
+  "plate",
+  "tid",
+  "epc",
+  "status",
+  "didaftar_pada",
+  "didaftar_oleh",
+  "perangkat",
+  "pensiun_pada",
+  "alasan_pensiun"
+ ],
+ "fields": [
+  {
+   "fieldname": "mor",
+   "fieldtype": "Select",
+   "label": "MOR",
+   "read_only": 1,
+   "options": "\nMOR 1\nMOR 2\nMOR 3\nMOR 4\nMOR 5\nMOR 6\nMOR 7\nMOR 8",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "vehicle_id",
+   "fieldtype": "Data",
+   "label": "ID kendaraan",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "plate",
+   "fieldtype": "Data",
+   "label": "Pelat",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "tid",
+   "fieldtype": "Data",
+   "label": "TID",
+   "read_only": 1,
+   "in_list_view": 1,
+   "search_index": 1,
+   "length": 64
+  },
+  {
+   "fieldname": "epc",
+   "fieldtype": "Data",
+   "label": "EPC",
+   "read_only": 1,
+   "search_index": 1,
+   "length": 64
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "read_only": 1,
+   "options": "\nACTIVE\nLOST\nREPLACED",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "didaftar_pada",
+   "fieldtype": "Datetime",
+   "label": "Didaftarkan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "didaftar_oleh",
+   "fieldtype": "Data",
+   "label": "Didaftarkan oleh",
+   "read_only": 1
+  },
+  {
+   "fieldname": "perangkat",
+   "fieldtype": "Data",
+   "label": "PC",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pensiun_pada",
+   "fieldtype": "Datetime",
+   "label": "Dilepas",
+   "read_only": 1
+  },
+  {
+   "fieldname": "alasan_pensiun",
+   "fieldtype": "Data",
+   "label": "Alasan dilepas",
+   "read_only": 1,
+   "length": 300
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-17 01:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Tag RFID SPBE",
+ "naming_rule": "Set by user",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

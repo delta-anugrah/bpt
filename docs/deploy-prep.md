@@ -227,12 +227,12 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
 BPT takes no retest data from bengkel machines (2026-11-17: `mesin.kirim`, `buat_mesin` and `tools/mesin_tiruan.py`
 removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT running the station camera software
 (nexio-pro-vision) and agen-lokasi (`lapor`, `perpanjang`); a **PC SPBE** is the spbe-gate mini server with agen-lokasi
-(also `spbe.kirim`). Rules: `.claude/rules/replikasi.md` (Site PCs; PC accounts and the retest core).
+(also `spbe.kirim`, and since 2026-12-16 `spbe.tarik_dokumen` and `spbe.cek_dokumen`, the SPA/LO the cloud issues). Rules: `.claude/rules/replikasi.md` (Site PCs; PC accounts and the retest core).
 
 - Accounts: on the cloud, the Bengkel page's "Tambah PC" (a one-time activation code; the PC makes its own account and
   key, never a key file or a rotation) and "Cabut" (above, Onboarding a bengkel). There is no bench command for a PC
   account any more.
-- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, and `spbe.kirim`; Phase 2 and 4) need mode sumber,
+- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen` and `spbe.cek_dokumen`; Phase 2 and 4) need mode sumber,
   `bpt_perangkat_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key, intermediate
   certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"). `spbe.kirim` is up whenever
   mode sumber, the device gate and the CA are. A key-only account (made before Phase 2, no PC row) is refused on the
@@ -266,16 +266,21 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   `pc:gerbang`. The main vhost must not forward either header, and must keep refusing `Authorization`.
 - nginx (config source built, droplet install open, `.claude/rules/replikasi.md` P4 Still open): its own hostname
   `perangkat.<domain>` and a server block (`deploy/nginx/bpt-perangkat.conf.in`, `render.py perangkat`) that forwards
-  six paths only, each POST to a fixed upstream path: `bpt.spbe.kirim`, `bpt.retest.kirim`, `bpt.kamera.unggah`,
+  twelve paths only, each POST to a fixed upstream path: `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`,
+  `bpt.spbe.tarik_master`, `bpt.spbe.cari`, `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `bpt.retest.kirim`, `bpt.kamera.unggah`,
   `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi` (everything else 404), with the two
   overwritten headers above plus `X-BPT-Sertifikat` (the verified client certificate from the device CA; all but
   `aktivasi` are refused by layer 0 without a PEM-shaped one, `0m:sertifikat`), TLS 1.3, and `client_max_body_size 1m`
   (12m on `kamera.unggah`: one WebP panorama of up to 10 MB). The main vhost never serves the PC's device doors (it 404s
-  `retest.kirim`, `kamera.unggah` and `perangkat.aktivasi`/`lapor`/`perpanjang` by path; Desk's own `perangkat.tambah`
+  `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `retest.kirim`, `kamera.unggah` and `perangkat.aktivasi`/`lapor`/`perpanjang` by path; Desk's own `perangkat.tambah`
   and `cabut`, the Bengkel page, reach the app), and still 404s the retired `bpt.mesin.kirim`. Dev checks: `tools/uji_perangkat.sh` and
   `tools/e2e_salinan.sh uji` checks 10 and 11 (straight to the bench, also with `GERBANG=nginx`).
 - `bpt_spbe_batas_panggil` (optional, default 60): `spbe.kirim` calls per 60 s per SPBE PC account; `bpt_spbe_batas_harian`
-  (optional, default 20000): `baru` items per SPBE per day. A malformed value refuses every call (fail closed).
+  (optional, default 20000): `baru` items per SPBE per day; `bpt_spbe_batas_tarik` and `bpt_spbe_batas_cek` (optional, default 30 each): `spbe.tarik_dokumen` and
+  `spbe.cek_dokumen` calls per 60 s per SPBE PC account; since v0.0.102 `bpt_spbe_batas_master` (default 30),
+  `bpt_spbe_batas_cari` (60), `bpt_spbe_batas_tag` (30) and `bpt_spbe_batas_gi` (60): `spbe.tarik_master`, `spbe.cari`,
+  `spbe.daftar_tag` and `spbe.gi` calls per 60 s per account, plus the daily caps per PC account `bpt_spbe_harian_cari`
+  (default 3000) and `bpt_spbe_harian_tag` (default 50), 429 past them. A malformed value refuses every call (fail closed).
 - Jalur retest (v0.0.58, second reader on it v0.0.60, contract `docs/superpowers/specs/2026-12-02-kontrak-retest-v1.md`): `bpt_retest_batas_panggil`
   (optional, default 60) `retest.kirim` calls per 60 s per PC BPT account; `bpt_kamera_batas_unggah` (optional, default
   120) `kamera.unggah` calls per 60 s per PC BPT account; `bpt_kamera_foto_harian` (optional, default 8000) photos

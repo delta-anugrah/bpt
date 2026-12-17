@@ -1,0 +1,68 @@
+{
+ "app": "bpt",
+ "creation": "2026-12-16 12:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Workspace Sidebar",
+ "header_icon": "file-text",
+ "idx": 0,
+ "items": [
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "file-text",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Dokumen SPA/LO",
+   "link_to": "dokumen-spa-lo",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "building-2",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Perusahaan Angkutan",
+   "link_to": "master-spbe",
+   "link_type": "Page",
+   "route_options": "{\"tab\": \"perusahaan\"}",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "truck",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Kendaraan",
+   "link_to": "master-spbe",
+   "link_type": "Page",
+   "route_options": "{\"tab\": \"kendaraan\"}",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "users",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Awak",
+   "link_to": "master-spbe",
+   "link_type": "Page",
+   "route_options": "{\"tab\": \"awak\"}",
+   "show_arrow": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-12-17 14:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Dokumen SPA LO",
+ "owner": "Administrator",
+ "standard": 1,
+ "title": "Dokumen SPA LO"
+}

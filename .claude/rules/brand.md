@@ -22,7 +22,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   footer, and adds `id` Translation rows for labels that name Frappe/AutoERP/ERPNext. It also writes three security settings, not
   brand: System Settings `allow_error_traceback` = 0 (Frappe's default 1 shows a full traceback to any Desk user on a
   500), `enable_telemetry` = 0 (with `FRAPPE_SENTRY_DSN` set, `capture_exception` would send the request body and the
-  X-BPT-* gate headers; `replikasi.auth._check` asserts it), and OAuth Settings `enable_dynamic_client_registration` = 0 in a separate save (`.claude/rules/peran.md`, token auth). It also sets the `time_zone` default to System Settings' (a new User form takes the default: a demo account got Asia/Kolkata, 2026-12-09). `TERJEMAHAN` also holds the Address form's labels in Indonesian (Judul Alamat, Kota/Kabupaten, Alamat Baru, ...).
+  X-BPT-* gate headers; `replikasi.auth._check` asserts it), and OAuth Settings `enable_dynamic_client_registration` = 0 in a separate save (`.claude/rules/peran.md`, token auth). It also sets the `time_zone` default to System Settings' (a new User form takes the default: a demo account got Asia/Kolkata, 2026-12-09). `TERJEMAHAN` also holds the Address form's labels in Indonesian (Judul Alamat, Kota/Kabupaten, Alamat Baru, ...) and Dokumen SPBE's and Kunjungan SPBE's Select codes (OPEN, IN_USE, CONSUMED, CANCELLED, IN_SITE, COMPLETED, LPG_*, KG, CYL), the same labels as Data Kendaraan (Abel 2026-12-15).
 - bpt runs on AutoERP or on upstream ERPNext at AutoERP's base (`83f5c03`, 2026-02-17): AutoERP only renames
   ERPNext's brand (desktop folder "ERPNext" → "AutoERP", "ERPNext Settings", help links). `setup.IKON` and
   `TERJEMAHAN` carry both names, so a desk looks the same on either.
@@ -34,7 +34,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
-  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE, Laporan SPBE and Data Kendaraan are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE, Laporan SPBE, Dokumen SPA LO (glyph `file-text`) and Data Kendaraan are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
   Data Kendaraan (labelled "Vehicle Data" with an `id.csv` row until 2026-11-16) was a greyed "Segera Hadir" placeholder from 2026-11-09 until Phase 4 Task 3
   (2026-11-14) released it: now an ordinary Link icon to the Data Kendaraan sidebar (`replikasi.md`, Data Kendaraan page); the
   `SEGERA` wrappers, its CSS and the "Coming Soon" row are gone. An icon's label must equal its sidebar's name: Frappe
@@ -46,7 +46,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   Desk's home is grouped under the headings BPT, SPBE and Lainnya (`SEKSI_BERANDA`, on Frappe's `desktop_screen` event:
   its one grid of tiles split into one grid per group, `.bpt-seksi-beranda`/`.bpt-seksi-grid` in the theme CSS; Abel
   2026-11-30), only when the user has a tile in both BPT (BPT, Laporan, Alokasi)
-  and SPBE (SPBE, Laporan SPBE, Data Kendaraan): Pertamina, Pertamina MOR, an owner of both, a System
+  and SPBE (SPBE, Laporan SPBE, Dokumen SPA LO, Data Kendaraan): Pertamina, Pertamina MOR, an owner of both, a System
   Manager; every other tile goes under Lainnya. Manufacturing and Stock (Stasiun, Persediaan) sit in the BPT group but
   don't count as a BPT tile (`BERSAMA`: Paket Max gives them on either side; an SPBE-only Max owner saw them under "BPT",
   Abel 2026-12-09). Not in Edit Layout. A new desktop icon belongs in `SEKSI_BERANDA` (by label)

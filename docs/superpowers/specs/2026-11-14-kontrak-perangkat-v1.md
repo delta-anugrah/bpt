@@ -45,12 +45,14 @@ application/json`, body at most **1 MB** (nginx answers 413 above it; the app ch
 | `/api/method/bpt.perangkat.perpanjang` | yes | yes | PC SPBE, PC BPT |
 | `/api/method/bpt.perangkat.lapor` | yes | yes | PC SPBE, PC BPT (role `PC BPT`) |
 | `/api/method/bpt.spbe.kirim` | yes | yes | PC SPBE (role `Gate SPBE`) |
+| `/api/method/bpt.spbe.tarik_dokumen` | yes | yes | PC SPBE (2026-12-16; `kontrak-spbe-v1.md` 4.8a) |
+| `/api/method/bpt.spbe.cek_dokumen` | yes | yes | PC SPBE (2026-12-16; `kontrak-spbe-v1.md` 4.8a) |
 | `/api/method/bpt.retest.kirim` | yes | yes | PC BPT (2026-12-02) |
 | `/api/method/bpt.kamera.unggah` | yes | yes | PC BPT (2026-12-02; multipart, 12 MB) |
 | `/api/method/bpt.perangkat.unduh` | yes | yes | PC SPBE, PC BPT (2026-12-16; answer up to 1 GiB, `kontrak-pembaruan-v1.md`) |
 
 Any other path or method on this host (the removed `bpt.mesin.kirim` included): nginx 404. No `cmd` or `sid` (query,
-form, JSON or cookie) on any of the six (four before 2026-12-02);
+form, JSON or cookie) on any of the nine (six before 2026-12-16, four before 2026-12-02);
 layer 0 (`perangkat_gerbang.saring`) refuses it.
 
 ### 1.2 Client certificate (mTLS)
@@ -91,8 +93,8 @@ log, throttled like `replikasi.tolak_terbatas`:
    codes `tolak:0m:<alasan>`.
 2. Token gate (`auth.saring_token`, `_saring_pc`): `Authorization: token <api_key>:<api_secret>` of the
    caller itself; role `PC BPT` may call `perangkat.lapor`, `perangkat.perpanjang`; role `Gate SPBE`
-   may call `spbe.kirim`, `perangkat.lapor`, `perangkat.perpanjang`; since 2026-12-16 both also `perangkat.unduh`.
-   Nothing else. In mode sumber the gate secret is
+   may call `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen` (2026-12-16), `perangkat.lapor`,
+   `perangkat.perpanjang`; since 2026-12-16 both also `perangkat.unduh`. Nothing else. In mode sumber the gate secret is
    always required here too (`pc:gerbang-config`, `pc:gerbang`).
 3. Device check (`perangkat.jaga`, first in each method): the gate secret again (mode `sumber`,
    `X-BPT-Gerbang-Perangkat` equal to `bpt_perangkat_gerbang`, so no method leans on the cached hook alone), the caller's
@@ -102,7 +104,7 @@ log, throttled like `replikasi.tolak_terbatas`:
    `tolak:perangkat:<x>`: `perangkat:mode`, `gerbang-config`, `gerbang`, `tidak-ada`, `status`, `jenis`, `nonaktif`,
    `sidik`.
 
-Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang` and `spbe.kirim` are refused
+Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen` and `spbe.cek_dokumen` are refused
 `perangkat:mode` and `aktivasi` answers 503 (until 2026-11-17 only `mesin.kirim` worked there). Mode `salinan` refuses everything (as today).
 
 ### 1.5 Frappe envelope
@@ -119,6 +121,8 @@ Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang` an
 | aktivasi, failed codes per `X-BPT-IP` | 5 per 10 min | 429 |
 | aktivasi, failed codes site-wide | 100 per hour (20 let 4 addresses lock every PC out; 60-bit codes leave margin) | 429 |
 | `spbe.kirim` per account | 60 calls per 60 s (`bpt_spbe_batas_panggil`) | 429 |
+| `spbe.tarik_dokumen` per account | 30 calls per 60 s (`bpt_spbe_batas_tarik`) | 429 |
+| `spbe.cek_dokumen` per account | 30 calls per 60 s (`bpt_spbe_batas_cek`) | 429 |
 | `perangkat.lapor` per account | 5 calls per 60 s | 429 |
 | `perangkat.perpanjang` per account | 5 calls per hour | 429 |
 | `perangkat.unduh` per account (2026-12-16) | 10 calls per hour | 429 |

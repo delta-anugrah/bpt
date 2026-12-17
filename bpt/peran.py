@@ -660,6 +660,11 @@ METODE_FITUR = {
 	"frappe.desk.reportview.export_query": "unduh",
 	"bpt.spbe.data": "data_kendaraan",
 	"bpt.spbe_laporan.data": "spbe_live",
+	"bpt.dokumen_spbe.": "dokumen_spbe",  # every method of the SPA/LO page; the writes also need the next two
+	"bpt.dokumen_spbe.buat": "dokumen_spbe_ubah",
+	"bpt.dokumen_spbe.batal": "dokumen_spbe_ubah",
+	"bpt.dokumen_spbe.ubah": "dokumen_spbe_edit",
+	"bpt.master_spbe.": "dokumen_spbe",  # Master SPBE's page; its writes also need Pertamina MOR or System Manager
 	"bpt.replikasi.akun_pemilik.": "pengguna_bengkel",
 	**{f"bpt.replikasi.akun.{m}": "pengguna_pertamina" for m in ("daftar", "simpan_user", "sandi_sementara", "reset_2fa")},
 }
@@ -785,9 +790,13 @@ def boot(bootinfo):
 
 			# anyone given `spbe_live` (Pertamina's by default; a role a System Manager switched it on for, else the SPBE
 			# icon it then gets would point at no sidebar, leak hunt 2026-11-30): the page alone, never Plant Floor or stations
-			if akses.boleh("spbe_live") and sidebar.get("spbe"):
+			# (and the SPA/LO page behind `dokumen_spbe`)
+			halaman = {
+				h for h, f in (("spbe-live", "spbe_live"), ("dokumen-spa-lo", "dokumen_spbe"), ("master-spbe", "dokumen_spbe")) if akses.boleh(f)
+			}
+			if halaman and sidebar.get("spbe"):
 				items = sidebar["spbe"].get("items") or []
-				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") == "spbe-live"]}
+				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") in halaman]}
 			else:
 				sidebar.pop("spbe", None)
 		# Laporan SPBE's sidebar has module Manufacturing too (Abel 2026-11-30), so every Plant Floor reader got it; only
@@ -796,6 +805,9 @@ def boot(bootinfo):
 
 		if not akses.boleh("spbe_live"):
 			sidebar.pop("laporan spbe", None)
+		# Dokumen SPA LO's own sidebar (module BPT, so every BPT reader got it, 2026-12-16): only behind `dokumen_spbe`
+		if not akses.boleh("dokumen_spbe"):
+			sidebar.pop("dokumen spa lo", None)
 		# an SPBE-only owner or operator on Max: BPT's icon, sidebar, BPT Live and Beranda all take Paket Max, but none is
 		# theirs. Typed, /desk/bpt-live and /desk/bpt show "not found" (blokir.bundle.js halamanAsing: not in page_info)
 		if not roles & set(PERAN_BPT):
@@ -828,12 +840,12 @@ def boot(bootinfo):
 
 
 def _boot_tertutup(bootinfo):
-	"""boot's error path: no BPT, Manufacturing, Stock, SPBE, Laporan SPBE or Developer sidebar and no company in the
+	"""boot's error path: no BPT, Manufacturing, Stock, SPBE, Laporan SPBE, Dokumen SPA LO or Developer sidebar and no company in the
 	boot, rather than more than the user may see. Never raises."""
 	try:
 		sidebar = bootinfo.get("workspace_sidebar_item")
 		if isinstance(sidebar, dict):
-			for s in ("bpt", "manufacturing", "stock", "spbe", "laporan spbe", "developer"):
+			for s in ("bpt", "manufacturing", "stock", "spbe", "laporan spbe", "dokumen spa lo", "developer"):
 				sidebar.pop(s, None)
 	except Exception:
 		pass
@@ -1097,7 +1109,15 @@ SPBE_DATA = (
 	"Kunjungan SPBE",
 	"Transaksi SPBE",
 	"Override SPBE",
+	"Ketidaksesuaian SPBE",
+	"Event Palang SPBE",
 )
+# per SPBE like SPBE_DATA but neither replicated nor named by a PC's UUID: the SPBE's stock book (GR/GI, bpt.spbe.gi)
+SPBE_LAIN = ("Mutasi Stok SPBE",)
+# master data scoped by `mor`, not by one SPBE (Abel 2026-12-16): a MOR makes them on the cloud and every SPBE of that MOR
+# knows them. A gate-made row gets its SPBE's MOR (patch master_spbe_mor). Tag RFID SPBE is not gate data: System
+# Manager's DocPerm only, scoped the same way as a second layer
+MASTER_MOR = ("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Tag RFID SPBE")
 
 
 def lingkup_spbe(user: str) -> None | str | list[str]:
@@ -1137,12 +1157,23 @@ def kondisi_spbe(user=None) -> str:
 	return _spbe_di("`tabSPBE`.`name`", lingkup)
 
 
+def mor_lingkup(lingkup: str | list[str]) -> list[str]:
+	"""The MORs a `lingkup_spbe` answer (not None) covers: its MOR, or the MORs of its SPBE codes."""
+	if isinstance(lingkup, list):
+		return sorted(set(frappe.get_all("SPBE", filters={"name": ("in", lingkup)}, pluck="mor")) - {None, ""}) if lingkup else []
+	return [lingkup] if lingkup else []
+
+
 def kondisi_data_spbe(user=None, doctype=None) -> str:
-	"""permission_query_conditions of the SPBE_DATA DocTypes (Frappe passes `doctype`; without one, none)."""
+	"""permission_query_conditions of the SPBE_DATA and MASTER_MOR DocTypes (Frappe passes `doctype`; without one, none).
+	A master row is read by its `mor`: an SPBE's owner and operator read their SPBEs' MORs' masters."""
 	lingkup = lingkup_spbe(user or frappe.session.user)
 	if lingkup is None:
 		return ""
-	if doctype not in SPBE_DATA:
+	if doctype in MASTER_MOR:
+		mor = mor_lingkup(lingkup)
+		return f"`tab{doctype}`.`mor` in ({', '.join(frappe.db.escape(m) for m in mor)})" if mor else "1=0"
+	if doctype not in SPBE_DATA and doctype not in SPBE_LAIN:
 		return "1=0"
 	return _spbe_di(f"`tab{doctype}`.`spbe`", lingkup)
 
@@ -1171,10 +1202,12 @@ def boleh_spbe(doc, ptype=None, user=None) -> bool:
 		return True
 	if not lingkup:
 		return False
+	if doc.doctype in MASTER_MOR:
+		return bool(doc.get("mor")) and doc.mor in mor_lingkup(lingkup)
 	if doc.doctype == "SPBE":
 		spbe, punya = doc.name, doc.mor
 	else:
-		spbe = doc.spbe if doc.doctype in SPBE_DATA else frappe.db.get_value("Kunjungan SPBE", doc.parent, "spbe")
+		spbe = doc.spbe if doc.doctype in (*SPBE_DATA, *SPBE_LAIN) else frappe.db.get_value("Kunjungan SPBE", doc.parent, "spbe")
 		punya = None
 	if not spbe:
 		return False
@@ -1585,7 +1618,82 @@ def _cek_spbe_gerbang(pemilik: str, operator: str, minta=None):
 	finally:
 		frappe.db.set_value("User", setup.MOR_USER, "bpt_mor", mor, update_modified=False)
 	assert kondisi_data_spbe(setup.MOR_USER) == "1=0", "kondisi_data_spbe without a doctype must be 1=0"
+	_cek_bentrok_hop(pemilik, kode_uji)
 	_cek_spbe_pintu(nama_uji, minta)
+
+
+def _cek_bentrok_hop(pemilik: str, kode_uji: list):
+	"""Leak hunt 2026-12-16: `bentrok_dengan` points at another SPBE's document. As a Link, a list field or filter
+	`bentrok_dengan.company_name` joined that row past its scope (Frappe checks only the DocType's read on a join); it
+	is plain Data now. mor3 and an SPBE owner list, count and filter through it and learn nothing of the other row."""
+	import uuid
+
+	from frappe.desk import reportview
+
+	from bpt import setup
+
+	rahasia = "PT Rahasia Hop Uji"
+	asing = frappe.get_doc(
+		{
+			"doctype": "Dokumen SPBE", "name": str(uuid.uuid4()), "spbe": kode_uji[0], "type": "LO", "number": "HOP/1",
+			"company_name": rahasia, "status": "OPEN",
+		}
+	).insert(ignore_permissions=True)
+	tempat = [(setup.MOR_USER, kode_uji[1])]
+	milik = lingkup_spbe(pemilik)
+	if milik:
+		tempat.append((pemilik, milik[0]))
+	else:
+		print("peran._check: SMD's owner has no SPBE gate row; the owner's join case is skipped (run SPBE Demo once)")
+	for user, spbe in tempat:
+		frappe.get_doc(
+			{
+				"doctype": "Dokumen SPBE", "name": str(uuid.uuid4()), "spbe": spbe, "type": "LO", "number": "HOP/1",
+				"company_name": "PT Sendiri", "status": "OPEN", "bentrok_dengan": asing.name,
+			}
+		).insert(ignore_permissions=True)
+		pintu = (
+			lambda: frappe.get_list("Dokumen SPBE", fields=["name", "bentrok_dengan.company_name"], limit_page_length=0),
+			lambda: frappe.get_list(
+				"Dokumen SPBE", filters=[["bentrok_dengan.company_name", "=", rahasia]], pluck="name", limit_page_length=0
+			),
+			lambda: frappe.get_list(
+				"Dokumen SPBE", filters=[["bentrok_dengan.spbe", "=", kode_uji[0]]], pluck="name", limit_page_length=0
+			),
+			lambda: _reportview(
+				reportview.get, doctype="Dokumen SPBE", fields='["`tabDokumen SPBE`.`name`", "bentrok_dengan.company_name"]'
+			),
+			lambda: _reportview(
+				reportview.get_count, doctype="Dokumen SPBE", filters=json.dumps([["bentrok_dengan.company_name", "=", rahasia]])
+			),
+		)
+		frappe.set_user(user)
+		try:
+			for i, fn in enumerate(pintu):
+				try:
+					hasil = fn()
+				except Exception:  # a refused or unknown field: nothing learned
+					frappe.clear_messages()
+					continue
+				teks = frappe.as_json(hasil)
+				assert rahasia not in teks, (
+					f"{user}: door {i} reads the other SPBE's document through bentrok_dengan: {teks[:300]}"
+				)
+				if i in (1, 2):
+					assert hasil == [], f"{user}: door {i} filters on the other SPBE's document: {hasil}"
+				if i == 4:
+					assert not hasil, f"{user}: get_count through bentrok_dengan answered {hasil}"
+		finally:
+			frappe.set_user("Administrator")
+
+
+def _reportview(fungsi, **form):
+	"""Call a reportview method the way Desk does (it reads frappe.form_dict)."""
+	frappe.local.form_dict = frappe._dict(form)
+	try:
+		return fungsi()
+	finally:
+		frappe.local.form_dict = frappe._dict()
 
 
 def _cek_spbe_pintu(nama_uji: list, minta):
@@ -2606,7 +2714,7 @@ def _cek_spbe_contoh(minta):
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
 	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
-	assert items == ["spbe-live"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
+	assert items == ["spbe-live", "dokumen-spa-lo"] + ["master-spbe"] * 3 and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
 	frappe.set_user("Administrator")
 
 
