@@ -145,16 +145,16 @@ async function alur(user, siapa) {
 }
 
 // its own desktop tile (2026-12-16: SPBE's opens SPBE Live, which hides the sidebar the page was linked from), named
-// "Dokumen SPA LO" (a slash in a Desktop Icon's name makes migrate delete it) and shown as "Dokumen SPA/LO"
+// "Dokumen SPA LO" (a slash in a Desktop Icon's name makes migrate delete it) and shown as "Master SPBE" (2026-12-17)
 async function ikon(user, siapa, ada) {
   const page = await open(SITE, user, '/desk');
   const tile = '.desktop-icon[data-id="Dokumen SPA LO"], [data-id="Dokumen SPA LO"]';
   await page.waitForSelector('.icons, .desktop-container', {timeout: 30000}).catch(() => {});
   await page.waitForTimeout(1500);
   const el = await page.$(tile);
-  check(!!el === ada, `${siapa}: the Dokumen SPA/LO tile ${ada ? 'is missing' : 'shows'}`);
+  check(!!el === ada, `${siapa}: the Master SPBE tile ${ada ? 'is missing' : 'shows'}`);
   if (el && ada) {
-    check((await el.innerText()).includes('Dokumen SPA/LO'), `${siapa}: the tile reads "${(await el.innerText()).trim()}"`);
+    check((await el.innerText()).includes('Master SPBE'), `${siapa}: the tile reads "${(await el.innerText()).trim()}"`);
     await page.screenshot({path: OUT + `dokumen_beranda_${siapa}.jpg`, type: "jpeg", quality: 85});
     await el.click();
     await page.waitForURL(/\/desk\/dokumen-spa-lo/, {timeout: 15000}).catch(() => fails.push(`${siapa}: the tile opened ${page.url()}`));
@@ -163,7 +163,27 @@ async function ikon(user, siapa, ada) {
   await tutup(page, siapa + ' ikon');
 }
 
+// Master SPBE's sidebar (Abel 2026-12-17): Dokumen SPA/LO, then the master-spbe page's three tabs as their own items;
+// each opens its tab, titles the page and is the one marked active
+async function master(user, siapa) {
+  const page = await open(SITE, user, '/desk/dokumen-spa-lo');
+  await page.waitForSelector('.item-anchor[href*="master-spbe?tab=awak"]', {timeout: 30000}).catch(() => fails.push(`${siapa}: no Awak item in the sidebar`));
+  for (const [tab, judul] of [['perusahaan', 'Perusahaan Angkutan'], ['kendaraan', 'Kendaraan'], ['awak', 'Awak']]) {
+    await page.click(`.item-anchor[href*="master-spbe?tab=${tab}"]`);
+    await page.waitForURL(new RegExp(`master-spbe\\?tab=${tab}`), {timeout: 15000}).catch(() => fails.push(`${siapa}: ${judul} opened ${page.url()}`));
+    // Desk's head shows the breadcrumb "Master SPBE"; set_title names the list in the browser tab
+    await page.waitForFunction(j => document.title.startsWith(j), judul, {timeout: 10000})
+      .catch(async () => fails.push(`${siapa}: the ${judul} tab is titled "${await page.title()}"`));
+    await page.waitForTimeout(300);
+    const aktif = await page.$$eval('.active-sidebar .item-anchor', a => a.map(x => x.getAttribute('href')));
+    check(aktif.length === 1 && aktif[0].endsWith(`tab=${tab}`), `${siapa}: active sidebar items on ${judul}: ${aktif}`);
+    await page.screenshot({path: OUT + `master_${tab}_${siapa}.jpg`, type: 'jpeg', quality: 85});
+  }
+  await tutup(page, siapa + ' master');
+}
+
 try {
+  await master('mor3@contoh.test', 'mor3');
   await ikon('pertamina@contoh.test', 'pertamina', true);
   await ikon('operator@chunur.test', 'operator.cnr', true);
   await ikon('pemilik@mebidangro.test', 'pemilik.mbd', false);
