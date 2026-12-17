@@ -152,12 +152,15 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
     card's "Tambah Pemilik" / "Tambah PC" add them later. The owner's first sign-in (24 h) shows the QR on /login; it then
     adds its operators on its own
     Pengguna screen. An SPBE-only PT: tab SPBE › "+ SPBE Baru" (the same form without Pertamina's list; site, 8 stations
-    and gate row in one go, then its owner and its PC SPBE). A person running a BPT and an SPBE: register each PT, then
-    tick "Pakai akun pemilik yang sudah ada" for the second owner. Later on the card: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
+    and gate row in one go, then its owner and its PC SPBE). A PT running a BPT and an SPBE: register one of them, then
+    its card's "+ Tambah SPBE" / "+ Tambah BPT" (`tambah_lokasi`) adds the other to the same PT, with its one owner (the
+    owner dialog offers the PT's account with "Pakai akun pemilik yang sudah ada" ticked, and is skipped when that owner
+    already holds the role); "Pakai akun pemilik yang sudah ada" otherwise serves one person with two separate PTs. Later on the card: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
     QR), "Cabut" on a PC (its key and certificate are refused at once; there is no key rotation: replace a PC with Cabut
-    and a new code), the package, and "Nonaktifkan" (its enabled owner, operators and PC BPT accounts disabled and
-    signed out, its PC BPTs refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
-    on the cloud and the copy; its records stay; on an SPBE its PC SPBEs stop too, and an owner who also runs another active PT stays enabled) / "Aktifkan" (only the
+    and a new code), the package, and "Nonaktifkan" (per site, `aktifkan(plant_floor, aktif)`: that site's operators and PC
+    accounts disabled and signed out, its PCs refused, the BPT marked Nonaktif on BPT Live, Alokasi and Rekap Harian
+    on the cloud and the copy; its records stay; the PT's other site is untouched; the owner is disabled only when no site
+    of the kind of its roles is left active, so an owner who also runs another active site or PT stays enabled) / "Aktifkan" (only the
     owners and PC BPT accounts Nonaktifkan switched off come
     back; one disabled by hand or Cabut stays off; operators stay off for the owner to switch on). The page warns
     "Aktivasi PC belum aktif di server ini." when the gate secret `bpt_perangkat_gerbang` is missing or
@@ -260,6 +263,17 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   matching version reaches a PC SPBE: an older cloud refuses the new visit fields and the doors `tarik_master`, `cari`,
   `daftar_tag` and `gi`, and before v0.0.104 a 2-character reason is answered `reason-rentang` (the item stays in the
   gate's queue). v0.0.105 has nothing to migrate.
+- Release note (v0.0.106, Abel 2026-12-17, one PT with a BPT and an SPBE): `hooks.py` is unchanged, so no backend restart
+  is needed; run `bench build --app bpt` for `bengkel.bundle.js`. `migrate` runs `peran.sinkron`, which re-scopes the
+  owners by their roles' site kind (a Pemilik BPT-only owner of a PT that also has an SPBE loses the SPBE's stations and
+  downtime; an owner whose only owner role does not match its only site's kind is refused: fail closed) and drops the
+  Warehouse permission of SPBE-only users. Stored Setelan Akses `stok` and `kirim` rows for the SPBE roles stay but are
+  refused (`TANPA_CAKUPAN`); SPBE-only Max users lose the stock sidebar and DOs. Check the real owners' roles against their
+  sites' kind before deploying (`docs/TODO.md`). On the Bengkel page: a PT whose only owner was disabled by hand (a
+  departed one) takes a brand-new owner account (a deactivation-marked one still blocks it); an owner stops only when no
+  site of the kind of its roles is active (a Pemilik BPT only stops with its BPT though the PT's SPBE runs);
+  "+ Tambah SPBE/BPT" skips the owner step when the PT's owner holds the role already; the suggested code moves on to a
+  free one when abbreviation + S/B is the abbreviation itself or taken.
 - `bpt_perangkat_ip` (optional): `{"<PC email>": ["<CIDR>", ...]}`. A PC with an entry must call from inside it,
   read from `X-BPT-IP`. That header is trusted only together with `bpt_perangkat_gerbang`.
 - `bpt_perangkat_gerbang` (a random secret, at least 32 characters; **always required in mode sumber, with no

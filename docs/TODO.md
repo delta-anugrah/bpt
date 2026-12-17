@@ -2,6 +2,18 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## One PT, a BPT and an SPBE: v0.0.106, Abel 2026-12-17
+
+Shipped on `feat/pt-dua-lokasi`: one Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" /
+"+ Tambah BPT" on the Bengkel page), one owner per PT, deactivation per site, owners scoped by their roles' site kind,
+SPBE roles locked out of stock, DOs, customers and the gudang. Left:
+
+- Before deploying, check the real cloud owners' roles against their sites' kind: `peran.sinkron` at migrate refuses an
+  owner whose only owner role does not match its only site's kind (fail closed).
+- Existing cloud and demo cases of one person with two PTs that are really one PT may be merged by hand.
+- The Stock Ledger report through `query_report.run` in process has only the `saring` feature gate (no second layer).
+- `node tools/bengkel_dua_desk.mjs` leaves about 22 Log Replikasi rows per run on cloud.localhost.
+
 ## SPA/LO/DO from MySAP as a QR code (Abel 2026-12-17, idea)
 
 If Pertamina gives us MySAP data, the cloud receives the SPA/LO/DO documents from MySAP (instead of people typing them
@@ -219,12 +231,15 @@ PR #143 (merged, released v0.0.62): "+ SPBE Baru" on the Bengkel page, one owner
   headings; that owner attached to a new BPT (PT UJI DUA PT, UJIDP) with "Pakai akun pemilik yang sudah ada": its home
   grouped BPT / SPBE / Lainnya, Tambah Operator offers both sites. Test data left on the cloud: PT UJI PC AI SPBE,
   PT UJI DUA PT and their accounts (Nonaktifkan them before go-live).
-- **Decision:** an owner of two PTs whose BPT is deactivated keeps reading that BPT's data (its User Permissions stay)
-  while its other company is active; a single-company owner loses everything. Kept as is for now (the owner's own data);
-  closing it means `peran.atur` dropping a deactivated company's Plant Floor scope.
-- **Low risk, not fixed:** `aktifkan(0)` of one company racing `buat_pemilik(akun_lama=1)` on another can leave the
-  owner disabled (no data exposed; `aktifkan(1)` brings it back). Fix: re-read `enabled` and the other companies'
-  `bpt_nonaktif` `for update` in `_pemilik_lama` after `_kunci_user`.
+- **Decision:** deactivation is per site (`aktifkan(plant_floor, aktif)`, 2026-12-17). An owner whose deactivated site
+  is not its last active one of its roles' kind (the PT's second site when it holds both owner roles, or another PT's)
+  keeps reading the deactivated site's data (its User Permissions stay); an owner with no active site of its kind loses
+  everything. Kept as is for now (the owner's own data); closing it means `peran.atur` dropping a deactivated site's
+  Plant Floor scope.
+- **Low risk, not fixed:** `aktifkan(0)` of one site racing `buat_pemilik(akun_lama=1)` on another PT can leave the
+  owner disabled (no data exposed; `aktifkan(1)` brings it back). The two take different Company locks, and
+  `_pemilik_aktif(..., semua=True)` reads only the target PT's owners, so it does not close this. Fix: re-read `enabled`
+  and the other sites' `bpt_nonaktif` `for update` in `_pemilik_lama` after `_kunci_user`.
 
 ## PC BPT: camera at the first and the last station, Abel 2026-12-01
 

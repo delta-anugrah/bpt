@@ -79,14 +79,21 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   then the PT's sites read with a locking read (`SQL_SITUS_PT`). Refused as `Salah`: `company` "Perusahaan tidak ada." or
   "Lokasi PT ini nonaktif. Aktifkan dulu." (only when the existing site the new one joins is deactivated), `jenis` "PT ini
   sudah punya BPT./SPBE.", `kode` (`RE_KODE`, taken, leftover station, a taken gate row name). Answer `{plant_floor, company,
-  spbe}`, audit `bengkel:tambah_lokasi`. `saran_kode(company, jenis)` = abbreviation + S/B cut to 5. `daftar` cards carry
+  spbe, pemilik_ada}` (`pemilik_ada` 1: the PT's owner already holds the new kind's owner role, so the page skips the
+  owner step and goes to Tambah PC), audit `bengkel:tambah_lokasi`. `saran_kode(company, jenis)` = abbreviation + S/B cut to
+  5; when that equals the abbreviation (a 5-letter one) or is taken (a Plant Floor's `bpt_kode` or a gate row's name) it
+  suggests the first 4 letters + S/B, then the first 3 + S/B + a digit 2-9, the first free one. `daftar` cards carry
   `lokasi` (the Plant Floor name), `saudara` (`{plant_floor, jenis, kode}` of the PT's other site or None) and `saran_kode`
   (for the kind a card could add; None when `saudara` is set). A BPT named `<PT> - BPT` takes the PT's Alokasi row (the
   registered one when the PT is registered; `alokasi.sinkron`), so the map keeps one pin.
-- **Owner.** One owner account per PT: `buat_pemilik` refuses another e-mail while the Company has an owner of
-  either kind, enabled or not (`_pemilik_aktif(..., semua=True)`; a disabled owner comes back through `reset_pemilik`, leak
-  hunt 2026-12-17) (`TEKS_PEMILIK_PT`, "PT ini sudah punya pemilik ({email}). Pakai akun pemilik PT ini."); the same account takes
-  the other kind's role with `akun_lama` (`_pemilik_lama` judges "already owner here" by the site's owner role).
+- **Owner.** One owner account per PT: `buat_pemilik` counts every owner of either kind (`_pemilik_aktif(..., semua=True)`)
+  and refuses another e-mail (`TEKS_PEMILIK_PT`, "PT ini sudah punya pemilik ({email}). Pakai akun pemilik PT ini.") when
+  that owner is enabled, or disabled by `aktifkan` (marked `bpt_nonaktif_bengkel`: `aktifkan(1)` brings it back, so a second
+  one would make two). An owner disabled by hand (unmarked, a departed one) is no dead end (leak hunt 2026-12-17, I1 of the
+  final fix wave): it blocks only `akun_lama` of a different existing account (still `TEKS_PEMILIK_PT`: no foreign PT's
+  owner is attached), while a brand-new owner account (new e-mail, `akun_lama` 0) is allowed; `reset_pemilik` still works
+  for it. The same account takes the other kind's role with `akun_lama` (`_pemilik_lama` judges "already owner here" by the
+  site's owner role).
   `buat_pemilik(plant_floor, email, nama="", pwd_sementara=None, akun_lama=0)`: one enabled owner per site
   (refused "Bengkel ini sudah punya pemilik aktif. Pakai Reset OTP Pemilik."), exactly the site's owner role,
   Pemilik BPT for a BPT or Pemilik SPBE for an SPBE (`PEMILIK_JENIS`; Paket Max follows the package through
@@ -132,15 +139,18 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   operators scoped to that Plant Floor (the SPBE roles of `peran.TERCAKUP` too; a PT's other site's operators stay), the
   PC BPT accounts of the site (found by `User.bpt_mesin_bpt`), the PC SPBE accounts (through the gate row linked to it,
   `SQL_PC_SPBE`; a PC of a gate row with no site follows nothing, only Cabut stops it) and the owners of its company are
-  disabled, except an owner that still has another active site, the PT's second one or another PT's (a coded site, not
-  deactivated, other than this one; a site-less Company permission never counts: `SQL_LOKASI_HIDUP`) (never Administrator or
+  disabled, except an owner that still has another active site of the kind of one of its roles (Pemilik BPT: a BPT, a blank
+  kind counts as BPT; Pemilik SPBE: an SPBE; `akun.jenis_pemilik`), the PT's second one or another PT's (a coded site, not
+  deactivated, other than this one; a site-less Company permission never counts: `SQL_LOKASI_HIDUP`; a Pemilik BPT only, of a
+  PT whose BPT is off and SPBE runs, stops: its scope would be empty, M1 of the final fix wave) (never Administrator or
   a System Manager), marked `User.bpt_nonaktif_bengkel` (Check, permlevel 1, hidden, read only, no_copy; `setup.py`), and
   their sessions ended (`akun._akhiri_sesi`, before and after the saves), and the waiting activation codes of that site's PCs
   (its Plant Floor, or its gate row) are cleared (a code made before Nonaktifkan would else activate later: it answers the
   bad-code 403 anyway). So the owner stops with the last active site and comes back (marked ones only) with the first one
   reactivated. 1: only
   the marked owners (BPT or SPBE) and PC accounts come
-  back; a marked operator (BPT or SPBE) stays off for the owner to switch on; every mark is cleared. So an owner or PC disabled
+  back (an owner only when a site of the kind of its roles runs, the reactivated one or another; else it stays off and keeps
+  its mark); a marked operator (BPT or SPBE) stays off for the owner to switch on; every mark is cleared. So an owner or PC disabled
   on purpose before (a departed owner, a leaked key, a Cabut PC: `perangkat.cabut` clears its mark) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
   is locked first (`buat_pemilik` and `akun_pemilik.simpan_user` take it too, then read the site's `bpt_nonaktif` with a locking
   read, `SQL_NONAKTIF`), the targets and their roles are locking reads (`SQL_AKUN_IZIN`, `SQL_PC_BPT`, `SQL_PERAN_KUNCI`; an
@@ -148,9 +158,11 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `for_update`, and the saves run with `frappe.local.login_manager` set aside (`_TanpaLogout`: Frappe's
   `User.check_enable_disable` would call `logout`, whose `delete_session` commits mid-request), so a failing save leaves
   nothing half done. While deactivated: `perangkat.jaga` refuses its PC BPTs and its SPBE's PC SPBEs on every device method (`lapor`, `perpanjang`:
-  `perangkat:nonaktif`, a still-valid key and certificate included), `akun_pemilik.simpan_user` accepts only `aktif` 0 (audit `nonaktif`), `akun.cek_login` and `tolak_sesi`
+  `perangkat:nonaktif`, a still-valid key and certificate included), `akun_pemilik.simpan_user` accepts only `aktif` 0 (audit `nonaktif`), and so do `akun_pemilik.sandi_sementara` and
+  `reset_2fa` for the operator of a deactivated site (`_jaga_aktif`: the Company row locked, then a locking read of the mark,
+  audit `nonaktif`; a reset is a way back in), `akun.cek_login` and `tolak_sesi`
   refuse its operators (the SPBE roles of `peran.TERCAKUP` included) when any Plant Floor permission of theirs is
-  deactivated, and its owners once a site of theirs is deactivated and none is active (a site-less company never counts)
+  deactivated, and its owners once a site of theirs is deactivated and none of the kind of their roles is active (a site-less company never counts)
   (`akun.bengkel_nonaktif`, audit `tolak:akun-nonaktif`; defense in depth for an
   account that slipped through; an operator holding a Company permission and no Plant Floor permission is fail-closed too:
   `aktifkan(0)` disables it, `bengkel_nonaktif` refuses it while a company of its has a deactivated site, `SQL_OPERATOR_TANPA_LOKASI`).
@@ -194,7 +206,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   without `saudara` has "+ Tambah SPBE" (BPT card) or "+ Tambah BPT" (SPBE card): a dialog with Kode (`saran_kode`,
   `POLA_KODE` checked in the browser), Koordinat, Kota and Wilayah prefilled from the card, MOR and Paket read-only,
   "Buat" calls `tambah_lokasi`, then the owner dialog opens with `akun_lama` ticked and the PT's owner e-mail (the card's
-  first active owner; a card's "+ Tambah Pemilik" offers the sibling card's owner the same way), then Tambah PC (SPBE:
+  first active owner; a card's "+ Tambah Pemilik" offers the sibling card's owner the same way; skipped when the answer's
+  `pemilik_ada` is 1: the owner holds this kind's role already), then Tambah PC (SPBE:
   its new gate row picked); the page switches to the new site's tab. A failure after the dialog closed goes to the
   screen's error line. Nonaktifkan / Aktifkan lagi send the card's `lokasi` (`aktifkan(plant_floor, aktif)`) and the
   confirm names that site: a PT with one site says the owner stops too; with a second active site only that site's
@@ -235,7 +248,9 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   gudang only on the BPT, gate row, refusals; one owner per PT and the owner taking the second role; the cards' `saudara`;
   a registered PT's BPT on its registered Alokasi row, one map pin; `_cek_nonaktif_lokasi`: `aktifkan` on one site of a
   PT stops that site's operator, PC and waiting code only, the owner stops with the last active site and comes back with
-  the first reactivated, `akun.bengkel_nonaktif` follows),
+  the first reactivated, `akun.bengkel_nonaktif` follows; a Pemilik BPT only stops with its BPT though the SPBE runs and
+  stays off while only the SPBE is back; a departed owner disabled by hand lets a new account in, a marked one does not;
+  `saran_kode`'s free alternatives; `tambah_lokasi`'s `pemilik_ada`),
   `daftar`'s row keys and `pc` (a `tambah` row is Menunggu aktivasi, newest first, no code or hash in the answer),
   package, the deactivated bengkel's back doors (PCs activated in process with a throwaway device CA and gate secret
   (`_pc_aktif`: `perangkat.tambah` then `aktivasi` as a Guest); a login-manager stub whose logout commits and a failing

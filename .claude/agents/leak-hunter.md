@@ -161,7 +161,7 @@ Check every change against the bypass classes found so far:
     foreign `do_terakhir` cleared through a logged save, `id_mesin` only through `_tulis` (`flags.bpt_mesin`), and no
     other HTTP door onto it without `retest.kirim`'s checks (account-bound BPT, rate limit, daily cap).
 20. Bengkel page (`bpt/bengkel.py`, `bengkel.bundle.js`, `.claude/rules/bengkel.md`): every whitelisted method (`daftar`,
-    `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `aktifkan` (per site: a PT's BPT and SPBE switch alone), plus `perangkat.tambah` for a PC) behind
+    `buat_bengkel`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`, `tambah_lokasi`, `aktifkan` (per site: a PT's BPT and SPBE switch alone), plus `perangkat.tambah` for a PC) behind
     `_jaga` (mode exactly sumber; Administrator or System Manager by its own Has Role rows, never `frappe.get_roles`);
     a target judged from its own rows (`reset_pemilik` on anything but a bengkel's owner); `daftar`'s `pc` rows never
     carrying `kode_hash` or `sidik`; a secret (temporary password, a PC's activation code or QR) outside its one response (an audit line,
@@ -174,6 +174,11 @@ Check every change against the bypass classes found so far:
     reads); `aktifkan(1)` re-enabling an account disabled on purpose (only `User.bpt_nonaktif_bengkel`
     marked ones come back; the old `ganti_kunci` rotation that did too is gone); `Alokasi Tabung.nonaktif` at permlevel 0 (Pertamina
     could flip it). `akun.cek_login`/`tolak_sesi` refuse an owner or operator of a deactivated bengkel (defense in depth).
+    `tambah_lokasi` (2026-12-17): the Company row locked, then a locking read of the PT's sites (`SQL_SITUS_PT`), so two
+    tabs never make two sites of a kind; the existing site it joins is not deactivated; and one owner per PT through
+    `buat_pemilik`: every owner of either kind counts (enabled, or disabled and marked `bpt_nonaktif_bengkel`; an owner
+    disabled by hand blocks only `akun_lama` of another account), refused as `TEKS_PEMILIK_PT`. An owner's "active site"
+    is one of the kind of its roles (`akun.jenis_pemilik`, in `aktifkan` and `akun.bengkel_nonaktif`).
 21. Private files as download keys (SPK leak hunt 2026-11-15, `.claude/rules/peran.md`, SPK scope): Frappe serves a
     private file to whoever owns ANY File row on its URL or may read the document a row hangs on. So a File row created
     by a bare `file_url` (`upload_file` without a file part, `frappe.client.insert`, a crafted `/files/../private/...`
@@ -184,7 +189,12 @@ Check every change against the bypass classes found so far:
     any second row on an SPK's URL or content, and a File attached to an SPK the caller cannot write. The File list by `attached_to_doctype`
     (Frappe lets every row attached to a readable DocType through) must hold to `spk.kondisi_berkas` and `kamera.kondisi_file`. A new private
     document type needs the same: its `has_permission` is its download fence, and its File rows need a list condition.
-    Also a count is data: `get_open_count`'s `items` (`peran._hitung_boleh`) must drop DocTypes the user may not read.
+    Also a count is data: `get_open_count`'s `items` (`peran._hitung_boleh`) must drop DocTypes the user may not read,
+    and it checks `akses._boleh_dt` too (a feature that is off or locked reads no count). A PT may run a BPT and an SPBE
+    (2026-12-17), so by Company a Pemilik SPBE or SPBE User would otherwise read the BPT's stock, DOs and customers:
+    `atur` scopes an owner by its roles' site kind, the SPBE roles get no Warehouse permission (`PERAN_GUDANG`) and no
+    `stok`/`kirim` (`akses._SPBE_TANPA`, `TANPA_CAKUPAN`), so the Company form's open counts, Stock Ledger and the stock
+    lists stay empty for them (`peran._cek_dua_lokasi`).
 22. Site PCs (Phase 2: `bpt/perangkat.py`, `bpt/spbe.py`, `.claude/rules/replikasi.md` Site PCs): `aktivasi` is
     `allow_guest`, so check its refusal order (mode, gate secret, CA, a non-Guest session, the IP and site failure
     counters, fields, code, CSR) for an oracle (a wrong, expired, used, other-kind and deactivated-bengkel code must
