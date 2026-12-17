@@ -1,7 +1,7 @@
 // Master SPBE in real Desk on bpt.localhost:8001 (2026-12-17; env CRAWL_SITE names another tunggal site). Needs `bench start`
-// and seed_demo's users. As mor3 (MOR 3's writer): open /desk/master-spbe, Tambah a company, a vehicle of it and a crew on
-// that truck through the dialogs, see each listed with its labels, the truck's empty "Riwayat tag", and a second active
-// crew on the same truck refused with an inline line (the dialog stays open). As pertamina: MOR 3's lists with no Tambah
+// and seed_demo's users. As mor3 (MOR 3's writer): open /desk/master-spbe, Tambah a company, a vehicle of it and two
+// active crews of that company through the dialogs (no truck field: any crew drives any of its company's trucks), see
+// each listed with its labels and the truck's empty "Riwayat tag". As pertamina: MOR 3's lists with no Tambah
 // or Ubah (Riwayat tag only). No raw code (SKID_TANK, TRANSPORTER, ACTIVE...) on the page. Fails on any Frappe dialog, JS
 // error or HTTP 4xx/5xx. Deletes the rows it made at the end. Last line `master_desk: lulus`. Stills to out/master_*.jpg.
 import {chromium} from 'playwright-core';
@@ -35,9 +35,9 @@ async function open(site, user, path) {
   page.errs = [];
   page.on('pageerror', e => page.errs.push('js: ' + e.message));
   // a dev site prints a refusal's traceback to the console (allow_error_traceback); the expected one is no error here
-  page.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource|Unauthorized|403|404|Satu truk satu awak/.test(m.text()) && page.errs.push('console: ' + m.text()));
+  page.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource|Unauthorized|403|404/.test(m.text()) && page.errs.push('console: ' + m.text()));
   // the refused second crew answers 417 on purpose (an inline line, no dialog)
-  page.on('response', r => r.status() >= 400 && !(r.status() === 417 && /simpan_awak/.test(r.url())) && !/socket\.io/.test(r.url()) && page.errs.push(`http ${r.status()} ${r.url()}`));
+  page.on('response', r => r.status() >= 400 && !/socket\.io/.test(r.url()) && page.errs.push(`http ${r.status()} ${r.url()}`));
   const base = `http://${site}:8001`;
   await page.goto(`${base}/app?sid=${sid}`);
   await page.goto(base + path);
@@ -99,28 +99,21 @@ async function mor3() {
   await page.waitForSelector('.modal.show :text("Truk ini belum punya tag RFID.")', {timeout: 10000}).catch(() => fails.push('mor3: Riwayat tag of a new truck'));
   await page.click('.modal.show .btn-modal-close');
   await tertutup(page).catch(() => {});
-  // a crew on that truck, then a second active one refused inline
+  // two active crews of the same company: both saved, no truck field (any crew drives any of its trucks)
   await tab(page, 'awak');
   const awak = async (nama) => {
     await page.click('.page-actions .primary-action');
     await page.waitForSelector('.modal.show input[data-fieldname=nama]');
+    check(!(await page.$('.modal.show [data-fieldname=vehicle_id]')), 'mor3: the crew dialog still has a truck field');
     await page.fill('.modal.show input[data-fieldname=nama]', nama);
     if (ptId) await page.selectOption('.modal.show select[data-fieldname=company_id]', ptId);
-    const kId = await page.$$eval('.modal.show select[data-fieldname=vehicle_id] option', (o, p) => o.find(x => x.textContent === p)?.value, PLAT);
-    check(!!kId, 'mor3: the crew dialog does not offer the new truck for its company');
-    if (kId) await page.selectOption('.modal.show select[data-fieldname=vehicle_id]', kId);
     await simpan(page);
+    await tertutup(page).catch(() => fails.push(`mor3: the crew dialog stayed open for ${nama}`));
+    await page.waitForSelector(`.bpt-master tr:has(.nomor:text-is("${nama}"))`, {timeout: 15000}).catch(() => fails.push(`mor3: crew ${nama} is not listed`));
   };
   await awak(AWAK);
-  await tertutup(page).catch(() => fails.push('mor3: the crew dialog stayed open'));
-  const barisA = `.bpt-master tr:has(.nomor:text-is("${AWAK}"))`;
-  await page.waitForSelector(barisA, {timeout: 15000}).catch(() => fails.push('mor3: the new crew is not listed'));
-  check((await page.textContent(barisA).catch(() => '')).includes(PLAT), 'mor3: the crew row lacks its truck');
   await awak(AWAK + ' Dua');
-  await page.waitForSelector('.modal.show .galat:has-text("Satu truk satu awak")', {timeout: 10000}).catch(() => fails.push('mor3: no inline refusal of a second active crew'));
-  await page.screenshot({path: OUT + 'master_mor3_awak_ditolak.jpg', type: 'jpeg', quality: 85});
-  await page.click('.modal.show .btn-modal-close');
-  await tertutup(page).catch(() => {});
+  await page.screenshot({path: OUT + 'master_mor3_awak.jpg', type: 'jpeg', quality: 85});
   check(!RAW.test(await teks(page)), `mor3: a raw code on the page: ${RAW.exec(await teks(page))}`);
   await page.screenshot({path: OUT + 'master_mor3.jpg', type: 'jpeg', quality: 85});
   await tutup(page, 'mor3');

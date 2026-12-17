@@ -11,9 +11,9 @@ Repos: bpt (cloud), agen-lokasi (the PC's agent), spbe-gate (PC SPBE edge + tabl
 2. A vehicle belongs to a MOR, not to one SPBE: every SPBE of that MOR knows it.
 3. KIR is hidden for now (field kept, not shown, not checked).
 4. The PC SPBE and the tablet only pull companies, vehicles and drivers. The tablet registers driver faces and has a
-   menu to check whom an RFID tag belongs to (truck, driver, tag history).
-5. 1 truck = 1 driver (replaces spbe-gate OQ #5 of 2026-12-13: "any driver of the PT may drive any of its trucks").
-   A different driver is a substitute: the gate keeper takes the substitute's face photo and must write a reason; the
+   menu to check whom an RFID tag belongs to (truck, company, tag history).
+5. ~~1 truck = 1 driver~~. Changed 2026-12-17 (Abel): any active driver of the PT may drive any of its trucks; a crew holds no truck.
+   (dropped 2026-12-17: a crew belongs to its PT, not a truck) A different driver is a substitute: the gate keeper takes the substitute's face photo and must write a reason; the
    approving gate keeper's code and name come from the tablet login (users need a name, e.g. GK-001 Marco Abel).
 6. Pertamina gives us its vehicle list; our team registers the RFID tags, from spbe-gate with the developer role,
    while setting up the client's mini PC and tablet, before shipping. Every tag a truck ever had stays on record
@@ -44,14 +44,14 @@ two trucks for cross-lane reads). Reminder for Abel: replace the PT NEXIO data w
 | KIR, status, capacity | Typed on the tablet | MOR on the cloud; KIR hidden |
 | SPA/LO writers | Pertamina, MOR, Admin Pertamina, Pemilik SPBE | MOR (own MOR), System Manager |
 | RFID | `rfid_tags` on the PC only; EPC only | Cloud master: TID, EPC key, history per truck; PC keeps a copy |
-| Drivers | Made on the tablet, stay on the PC; any driver of the PT | MOR names the driver of each truck on the cloud; tablet enrols the face; template on the cloud |
-| Substitute | HOLD then override; visit has `crew_id` null, no photo | Visit records substitute flag, reason, photo, approving gate keeper's code and name |
+| Drivers | Made on the tablet, stay on the PC; any driver of the PT | MOR registers the drivers of each PT (any active one drives any truck of its PT); tablet enrols the face; template on the cloud |
+| Substitute (dropped 2026-12-17: a crew belongs to its PT, not a truck) | HOLD then override; visit has `crew_id` null, no photo | Visit records substitute flag, reason, photo, approving gate keeper's code and name |
 | Other MOR | Unknown truck, `VEHICLE_UNKNOWN` | Online: warning + reason; offline: unknown |
 
 ## 3. Cloud (bpt), phase 1
 
 - **Data model.** `Perusahaan SPBE`, `Kendaraan SPBE` get `mor` (Select MOR 1..8, `search_index`); new rows have no
-  `spbe`. New DocTypes: `Driver SPBE` (name, company, truck, status, consent date, `mor`), `Tag RFID SPBE` (truck, TID,
+  `spbe`. New DocTypes: `Driver SPBE` (built as `Awak SPBE`: name, company, status, consent date, `mor`; its `vehicle_id`/`plate` unused since 2026-12-17, cleared on a save), `Tag RFID SPBE` (truck, TID,
   EPC, status ACTIVE/LOST/REPLACED, registered at/by, retired at/reason; history rows are never deleted). Plate unique
   per MOR among live rows; TID and EPC unique among ACTIVE tags, network-wide.
 - **Scope.** `peran.kondisi_data_spbe`/`boleh_spbe`: these DocTypes by `mor` (MOR user: its own; SPBE owner and
@@ -64,11 +64,11 @@ two trucks for cross-lane reads). Reminder for Abel: replace the PT NEXIO data w
   also require Pertamina MOR or System Manager. `pilihan`/`buat`/`ubah` pick companies and vehicles by the SPBE's MOR.
 - **Device doors** (Gate SPBE role, `perangkat.jaga("SPBE")`, device host layer 0, contract update):
   `spbe.tarik_master` (companies, vehicles, drivers, active tags, face templates of the PC's MOR, cursor like
-  `tarik_dokumen`), `spbe.cari` (online lookup of an unknown tag or plate in another MOR: MOR, truck, driver template
-  for that visit), `spbe.daftar_tag` (developer setup: bind TID + EPC to a cloud truck), face template upload at
+  `tarik_dokumen`), `spbe.cari` (online lookup of an unknown tag or plate in another MOR: MOR and truck; no driver since
+  2026-12-17, `awak: null`), `spbe.daftar_tag` (developer setup: bind TID + EPC to a cloud truck), face template upload at
   enrolment.
 - **Visits.** New optional visit keys: `driver_pengganti`, `alasan_pengganti`, `penyetuju_kode`, `penyetuju_nama`,
-  `mor_lain`; the substitute photo through an upload door like `kamera.unggah`, stored encrypted in Spaces.
+  `mor_lain`; the substitute photo (dropped 2026-12-17: a crew belongs to its PT, not a truck) through an upload door like `kamera.unggah`, stored encrypted in Spaces.
 - **Migration.** Existing company and vehicle rows get `mor` from their SPBE; ids kept (the PC already uses them).
 - **Kept compatible.** A gate still sending `perusahaan`/`kendaraan` gets `sudah` (as `awak` since 2026-11-17), so
   field PCs never park their queues. Cloud ships before the PCs: an older cloud answers `field-asing` to new keys.
@@ -80,12 +80,12 @@ Pull thread for `tarik_master` (own cursor), the online lookup, the tag registra
 ## 5. spbe-gate, phase 3
 
 - Company and vehicle screens read only; "Buat baru" shortcuts removed; inbox for pulled masters (under `dari_awan`).
-- Tablet: face enrolment for a driver from the cloud list; RFID lookup by scan (truck, driver, history).
+- Tablet: face enrolment for a driver from the cloud list; RFID lookup by scan (truck, company, history).
 - Developer page "Daftar RFID": reader to command mode, write the random key into the EPC, read the TID, send to the
   cloud (queued when offline), back to active mode.
 - Gate reader in "Read Type 64" (EPC + TID); driver parses the new frame (not in the manual: test on the real reader
   first); check TID + EPC against the record.
-- 1 truck = 1 driver; substitute flow (photo, reason, approver from the session); warning + reason for another MOR.
+- (dropped 2026-12-17: any driver of the truck's PT) substitute flow (photo, reason, approver from the session); warning + reason for another MOR.
 - Users get a name shown next to the code everywhere it is logged.
 
 ## 6. Risks and open points
