@@ -14,6 +14,11 @@ cancel 5); an edit's reason still refuses one repeated character. Left:
 
 ## Master SPBE and the SOP gate flow: v0.0.102 + menu v0.0.103, Abel 2026-12-17
 
+- v0.0.105 (branch `feat/awak-tanpa-truk`): the 1 truck = 1 crew rule is dropped, a crew belongs to its PT and drives
+  any of its trucks; the Awak dialog and list have no Truk; nothing to migrate (an old row's `vehicle_id`/`plate` are cleared on its next save).
+  Gate side next in spbe-gate: a crew of the truck's PT passes, another PT's is held; then two roles only (Gate Keeper,
+  Developer) with `manager_hold` off. Deploy: bump the inventories to v0.0.105, Abel runs the playbook.
+
 Cloud side built on `feat/master-spbe-sop` (specs `2026-12-16-master-spbe-cloud-design.md`,
 `2026-12-17-alur-gate-sop-design.md`, contract `2026-11-14-kontrak-spbe-v1.md` 4.1, 4.10-4.12). Left:
 

@@ -155,7 +155,7 @@ R = required (present, not null), O = optional (absent or null). Lengths are cha
 | `gi_number` | text 1..64 | O | the GI number `bpt.spbe.gi` answered |
 | `approver_code` | code | O | the Manager SPBE who approved by PIN (substitute crew, other MOR) |
 | `approver_name` | text 1..140 | O | |
-| `substitute` | bool | O | true: a substitute crew drove the truck |
+| `substitute` | bool | O | true: a substitute crew drove the truck (gate-side only since 2026-12-17: the cloud binds no crew to a truck; the gate judges a crew of another PT) |
 | `substitute_reason` | text 2..500 | O | at least 2 since 2026-12-17 (was 10) |
 | `other_mor` | enum | O | `MOR 1` .. `MOR 8`: the truck is registered in another MOR |
 | `manual` | bool | O | true: the visit was recorded by hand (power or device down) |
@@ -422,7 +422,8 @@ A `tag` row carries `tid` and `epc`: the gate accepts a tap only when both match
 **`bpt.spbe.cari(tid, epc, plate)`** (read only): a tag or plate the PC does not know. Give `tid` and `epc` together
 (hex, 8..64), or `plate` (a MOR-made truck or the caller's own SPBE's, never another gate's row). Answers `{ada: false}` (unknown, or a TID registered with another EPC: a likely clone, the
 same answer so a TID is no oracle; the cloud's audit line tells them apart), or `{ada: true, mor, mor_sendiri,
-kendaraan: {id, plate_display, type, company_name, status}, awak: {nama, role} | null}`. Never an EPC. `mor_sendiri`
+kendaraan: {id, plate_display, type, company_name, status}, awak: null}`. Never an EPC. `awak` is always null since
+2026-12-17: a crew belongs to its company, not a truck (kept for v1 readers). `mor_sendiri`
 false means another MOR's truck: the gate asks the Manager SPBE's PIN (visit `other_mor`). Besides its per-minute
 limit, a PC may call it 3000 times a day (`bpt_spbe_harian_cari`); past that, 429.
 

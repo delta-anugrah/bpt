@@ -6,9 +6,10 @@ Repos: bpt (cloud, "PAS ERP"), spbe-gate (PC SPBE + tablet), agen-lokasi (relay)
 
 ## 1. Decisions (Abel 2026-12-17)
 
-1. The PDF is the gate flow. SPA/LO stay MOR-only on the cloud. 1 truck = 1 crew (AMT or driver).
-2. A held vehicle (any failed check, a substitute crew, a truck of another MOR) opens only by the Manager SPBE with a
-   PIN on the tablet, "izinkan" or "tolak", with a reason. The gate keeper reports, never decides.
+1. The PDF is the gate flow. SPA/LO stay MOR-only on the cloud. A crew (AMT or driver) drives any truck of its own PT (Abel 2026-12-17; was 1 truck = 1 crew).
+2. A held vehicle (any failed check, a crew of another PT than the truck's, a truck of another MOR) opens only by the Manager SPBE with a
+   PIN on the tablet, "izinkan" or "tolak", with a reason. The gate keeper reports, never decides. Changed 2026-12-17 (Abel): for now the gate has two roles, Gate Keeper and
+   Developer; one operator runs the gate, so the Gate Keeper decides a hold with a reason (spbe-gate `manager_hold` off).
 3. "PAS ERP" is the BPT Auto cloud: bpt posts the Good Issue.
 4. BAST: the scan upload, and a manual BAST form as a fallback, both on the gate (works offline); the cloud only shows.
 5. The tablet shows each visit as a checklist of steps, in process order, so anyone sees what is missing and how far
@@ -43,7 +44,7 @@ as "Ditolak".
 | --- | --- | --- | --- |
 | 1 | Plat (ANPR) and RFID: same truck, skid tank, company active | Same, truk agen, agent active | RFID owner sticker |
 | 2 | SPA active for this truck (LPG curah) | LO active for this truck, not used before | - |
-| 3 | Face ID of the AMT + liveness (substitute: photo + Manager PIN) | Face ID of the driver + liveness | - |
+| 3 | Face ID of the AMT + liveness (a crew of another PT: held, see 2) | Face ID of the driver + liveness | - |
 | 4 | Checklist: APD (helm, rompi), tank seal intact | Checklist: APD, cylinders on the truck = LO | - |
 | 5 | Facility ready to receive (6.1.5); not ready: wait | - | - |
 | 6 | Jam datang recorded, barrier opens | Same | Same |
@@ -75,7 +76,7 @@ One person may hold several roles. HSSE gets no account: it decides the checklis
 ## 4. Cloud (bpt)
 
 - **Masters** (master-spbe design, adjusted): vehicle type `OWNER`; company `status` ACTIVE/INACTIVE; the crew is the
-  existing `Awak SPBE` (role AMT/DRIVER) with `mor` and its truck, not a new DocType.
+  existing `Awak SPBE` (role AMT/DRIVER) with `mor` and its company (no truck since 2026-12-17), not a new DocType.
 - **SPBE stock for the GI** (decision 3). Proposed: one item "LPG" counted in kg per SPBE gudang. Good Receive = the
   BAST's kg in (skid tank); Good Issue = cylinders x their size out (560 x 3 kg = 1,680 kg), each a zero-valued Stock
   Entry like a BPT's, named by the visit (sent twice, posted once). The GI number is the Stock Entry's name.
