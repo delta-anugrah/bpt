@@ -150,8 +150,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   vehicle, Batalkan with a reason; no raw code on the page or Desk's `dokumen-spbe` list and form; mor3 is offered no MOR 1
   SPBE. First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Master SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
-  each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and a crew through the dialogs, the truck's empty Riwayat tag, a second active crew on the
-  truck refused inline; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at
+  each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
+  empty Riwayat tag; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at
   the end. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, CNR
   seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and

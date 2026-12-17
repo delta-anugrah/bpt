@@ -421,7 +421,7 @@ def _angka_config(kunci: str, bawaan: int) -> int | None:
 
 
 # a daily cap per PC on top of the per-minute one (leak hunt 2026-12-17): a stolen PC must not walk the plate space
-# (`cari` answers a crew's name) or rebind a MOR's tags at the per-minute rate all day
+# (`cari` answers a truck's company and MOR) or rebind a MOR's tags at the per-minute rate all day
 HARIAN_PINTU = {"cari": ("bpt_spbe_harian_cari", 3000), "tag": ("bpt_spbe_harian_tag", 50)}
 
 

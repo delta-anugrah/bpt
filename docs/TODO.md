@@ -2,17 +2,42 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## SPA/LO/DO from MySAP as a QR code (Abel 2026-12-17, idea)
+
+If Pertamina gives us MySAP data, the cloud receives the SPA/LO/DO documents from MySAP (instead of people typing them
+in Dokumen SPA/LO), makes a QR code per document, and the gate tablet only scans it (spbe-gate T-81). Needs from
+Pertamina: MySAP API or export access, and whether a QR may be printed on the paper the driver carries. Open: sign the
+QR's content, so a printed copy of another truck's QR is refused, and keep the typed number as the fallback.
+
+## Driver face registration hosted centrally (Abel 2026-12-17, idea)
+
+Register a driver's Face ID remotely, not only at the gate; the driver's data must land in our system and reach the PC
+SPBE (spbe-gate T-82). First on the office PC AI, later a VM or a new service: size the server for registration only
+(detection, embedding, liveness per photo; CPU or GPU, registrations per minute). Face data is specific personal data:
+encryption, DPIA and storage in Indonesia before real drivers.
+
+## Site PC updates: manual until the cloud path is built (Abel 2026-12-18)
+
+Until "Site PC updates controlled from the cloud" (below) is built, a PC SPBE is updated by hand: `sudo spbe-gate update
+<file.run>` over the LAN or the Headscale VPN, with a manual semver tag before each installer build (spbe-gate's
+`setup-pc-spbe` skill). No public GitHub release: the installer bundles the private agen-lokasi code.
+
 ## Reason minimum 2 characters: v0.0.104, Abel 2026-12-17
 
-Built on `feat/alasan-min-2`: `spbe.kirim`'s reason fields (override `reason`, visit `substitute_reason`, dokumen
-`edit_reason`, ketidaksesuaian `reason`) and Dokumen SPA/LO's edit and cancel reasons take 2..500 characters (was 10,
-cancel 5); an edit's reason still refuses one repeated character. Left:
+Merged (PR #200): `spbe.kirim`'s reason fields (override `reason`, visit `substitute_reason`, dokumen
+`edit_reason`, ketidaksesuaian `reason`) and Dokumen SPA/LO's edit reason take 2..500 characters, its cancel reason
+2..300 (was 10, cancel 5); an edit's reason still refuses one repeated character. Left:
 
 - Deploy v0.0.104 to the cloud before spbe-gate's 2-character rule goes to a PC: an older cloud refuses a short
   reason with the permanent `reason-rentang` and the item stays in the gate's queue.
 - Run `bpt.spbe._check_kirim`, `bpt.dokumen_spbe._check` and `node tools/dokumen_desk.mjs` on a bench.
 
 ## Master SPBE and the SOP gate flow: v0.0.102 + menu v0.0.103, Abel 2026-12-17
+
+- v0.0.105 (PR #201, merged): the 1 truck = 1 crew rule is dropped, a crew belongs to its PT and drives
+  any of its trucks; the Awak dialog and list have no Truk; nothing to migrate (an old row's `vehicle_id`/`plate` are cleared on its next save).
+  Gate side merged too (spbe-gate #99: a crew of the truck's PT passes, another PT's is held); next there: two roles
+  only (Gate Keeper, Developer) with `manager_hold` off. Deploy: bump the inventories to v0.0.105, Abel runs the playbook.
 
 Cloud side built on `feat/master-spbe-sop` (specs `2026-12-16-master-spbe-cloud-design.md`,
 `2026-12-17-alur-gate-sop-design.md`, contract `2026-11-14-kontrak-spbe-v1.md` 4.1, 4.10-4.12). Left:
@@ -116,28 +141,10 @@ voice note so far), a leak-hunter run on `bpt/halo.py` (stopped on a usage limit
 voice features (`docs/deploy-prep.md`). Local bpt.localhost still has the Tampomas sample SPBE: `peran`, `suara` and
 `asisten` `_check` fail there on plain main too until migrate and seed with PT Chunur.
 
-## More varied demo data: v0.0.78, Abel 2026-12-09
+## Demo data leftovers (v0.0.71-v0.0.78, live on the demo), Abel 2026-12-09
 
-Branch `feat/demo-data-beragam`. About 8 % afkir in new sample retests (seed and Retest Demo), Lulus green and Afkir red in
-the Retest Tabung and Tabung LPG lists, eight sample customers on the DOs (migrate patch `do_pelanggan_beragam` respreads
-the existing 170) and a bigger SPBE Demo (7 companies, 14 trucks, 12 drivers). Not changed: the retests already in the demo
-stay about 2.7 % afkir (reseed to change them: it deletes data, so only when Abel says), and Laporan SPBE and SPBE Live are
-simulations with their own figures. Deploy: migrate (patch), hooks.py changed, so restart the backend. After it, run Retest
-Demo for a while. PT Chunur's first SPBE Demo run builds its history from the new data; a gate that already has history keeps its old rows.
-
-## SPBE Demo fills a chosen SPBE site: v0.0.76, Abel 2026-12-09
-
-Branch `feat/spbe-demo-lokasi`. Lokasi SPBE on SPBE Demo links (or makes) PT Chunur's gate row, so its owner and
-operator see the demo data on Data Kendaraan. Deploy to the demo (migrate adds the field), then tick Lokasi SPBE =
-PT Chunur and check Data Kendaraan as Chunur's owner. The old `SPBE-BDG1` test rows stay until the next refresh.
-
-## Paket Max writes station status and DOs: v0.0.71, Abel 2026-12-09
-
-Branch `feat/max-tulis-stasiun-do`. Max owners and operators change their own stations' status and make, submit and
-cancel their own company's DOs in Desk; the DO form's ERPNext calls are allow-listed and scoped (`peran.ERPNEXT_DO`).
-PR #160 (merged, tagged v0.0.71 2026-12-09). Deploy to the demo (migrate writes the grants:
-`setup._tulis_max`; hooks.py changed, so the backend restarts); tell the team. Not tested yet:
-a customer that has an address (the sample customer has none), so try one on the demo.
+- The retests seeded before v0.0.78 stay about 2.7 % afkir; a reseed changes them but deletes data, so only when Abel says.
+- Paket Max's DO form (v0.0.71) is untested with a customer that has an address (the sample customers have none).
 
 ## Bounding box on the camera card: after the demo, Abel 2026-12-09
 
@@ -159,23 +166,13 @@ them by hand. Check SPBE Live, Laporan SPBE and Data Kendaraan on the demo, then
 
 ## User list columns and Plant Floor tabs: v0.0.74, Abel 2026-12-09
 
-PR #165: the User list's Peran BPT, Perusahaan / MOR and Paket columns, and the Plant Floor form without Stasiun and
-Ringkasan Persediaan tabs for a role that can't read them. Deploy v0.0.74 to the demo (migrate adds three User custom
-fields). Still open: the Plant Floor breadcrumb reads "Laporan SPBE / BPT" for Pertamina (the SPBE sidebar lists Plant
+PR #165, live on the demo. Still open: the Plant Floor breadcrumb reads "Laporan SPBE / BPT" for Pertamina (the SPBE sidebar lists Plant
 Floor too); cosmetic.
 
 ## Camera samples: one NRP format and the old photos gone: v0.0.73, Abel 2026-12-09
 
-v0.0.70 (PR #155, #156, #157; v0.0.69 never tagged) is live on the demo with `isi_contoh` run. PR #161 (merged
-2026-12-09, after the v0.0.71 tag of #160) writes the three undashed sample NRPs 3-3-6; released as v0.0.72 (PR #162, 2026-12-09; it carries #160 too), not the one to deploy. Still to do: deploy v0.0.73 (PR #163, merged and tagged 2026-12-09) to the demo, then run `kamera.isi_contoh`
-again (it answers `diperbarui` for those three) and switch Retest Demo on, so every sample BPT's camera card borrows the
-new reads. v0.0.73 (Abel 2026-12-09: the old panoramas look bad) makes the same `isi_contoh` move every retest off the five old photos (`contoh-1..5` and every borrowed copy) onto the new ten (twelve since v0.0.84) and delete the old JPEGs; deploy v0.0.73 instead of v0.0.72.
+v0.0.73 and v0.0.86 (unreadable NG samples) are live on the demo; run `kamera.isi_contoh` after every refresh.
 
-- **Unreadable NG samples (v0.0.86, Abel 2026-12-10):** every NG sample reads nothing (p11, p12, p13, p14, p15: worn,
-  painted over or rusty; no NRP, no PROD), so the Asisten can answer "berapa tabung yang tidak terbaca"; the misread
-  p03, p06 and p09 left (v0.0.84 had p11 and p12 only). Deploy v0.0.86 to the demo, then run `kamera.isi_contoh`: it
-  stores p13-p15 as new rows, moves every retest showing p03, p06 or p09 onto a current photo and deletes those JPEGs;
-  the rest answer `sudah`. The demo then has no "salah baca" sample.
 - **NRP format question:** `docs/questions.md` K5. The stamp reads `NPB 1-113-002-211031-6`; nexio and the PC AI's
   register keep the middle 12 digits. If Pertamina's NRP is the whole label, nexio and bpt's No. Seri change after the demo.
 - **Production date:** PROD reads on about 1 in 10 PC AI panoramas: the camera often cuts the handguard's top row,
@@ -368,14 +365,6 @@ by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rena
 - If a sample site is renamed again, add a rename step to `reseed-layout.sh` (or a patch) instead of a one-off script.
   (The demo droplet's one-off script, old `.bak` files, logs, `cadangan-nol`, `dasar-lama` and the 20261130_103029
   DB backup were removed on 2026-12-01; `.env.bak-v0.0.49` and the newest DB backup stay.)
-
-## Setelan Akses follow-ups (v0.0.48, live on the demo since 2026-11-29), Abel 2026-11-28
-
-`tools/e2e_salinan.sh` passed checks 1-12 on 2026-11-30 (1-13 on 2026-12-03) on a fresh pair, `cloud2.localhost` and `onprem2.localhost`
-(made with `tools/situs_dev.sh`; run it with `CLOUD=cloud2.localhost ONPREM=onprem2.localhost`).
-
-The three parked low items (clearing an SPBE site's MOR, unlinking a gate row with data, `/desk/stock-entry` blank with
-`stok` off) are fixed in v0.0.55 (2026-12-01).
 
 ## bptauto cloud: what is left before real data, Abel 2026-11-24
 

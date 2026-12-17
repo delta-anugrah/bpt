@@ -125,8 +125,8 @@ bpt.master.pasang = function (page, wrapper) {
 		},
 		awak: {
 			nama: "awak",
-			kolom: ["Nama", "Perusahaan", "Truk", "Persetujuan", "Status", ""],
-			sel: (b) => [dua(b.nama, lbl(b.role), "nomor"), b.company_name, b.plate, tanggal(b.consent_at), pil(b.status)],
+			kolom: ["Nama", "Perusahaan", "Persetujuan", "Status", ""],
+			sel: (b) => [dua(b.nama, lbl(b.role), "nomor"), b.company_name, tanggal(b.consent_at), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formAwak(b) }],
 			tambah: () => formAwak(),
 		},
@@ -264,25 +264,17 @@ bpt.master.pasang = function (page, wrapper) {
 	}
 
 	function formAwak(b) {
-		// the trucks of the picked company; the current one stays picked when it belongs to it
-		const truk = (pt) => opsi([["", "Tanpa truk"], ...data.kendaraan.filter((k) => k.company_id === pt).map((k) => [k.name, k.plate_display])]);
-		const awalPt = b?.company_id || data.perusahaan.find((p) => p.status === "ACTIVE")?.name;
-		let d = null; // set once the dialog exists; an onchange while it is built changes nothing
-		d = dialog(
+		// a crew belongs to its company, not a truck: any active crew of the company drives any of its trucks (2026-12-17)
+		dialog(
 			b ? `Ubah awak ${b.nama}` : `Tambah awak di ${data.mor}`,
 			[
 				{ fieldname: "nama", fieldtype: "Data", label: "Nama", reqd: 1, default: b?.nama },
 				{ fieldname: "role", fieldtype: "Select", label: "Peran", reqd: 1, options: kode(["AMT", "DRIVER"]), default: b?.role || "AMT", description: "AMT untuk skid tank, Driver untuk truk agen." },
 				{
-					fieldname: "company_id", fieldtype: "Select", label: "Perusahaan", reqd: 1, options: ptPilihan(b?.company_id), default: awalPt,
-					onchange: () => {
-						if (!d) return;
-						const pt = d.get_value("company_id");
-						d.set_df_property("vehicle_id", "options", truk(pt));
-						if (!data.kendaraan.some((k) => k.name === d.get_value("vehicle_id") && k.company_id === pt)) d.set_value("vehicle_id", "");
-					},
+					fieldname: "company_id", fieldtype: "Select", label: "Perusahaan", reqd: 1, options: ptPilihan(b?.company_id),
+					default: b?.company_id || data.perusahaan.find((p) => p.status === "ACTIVE")?.name,
+					description: "Awak boleh membawa truk mana saja milik perusahaan ini.",
 				},
-				{ fieldname: "vehicle_id", fieldtype: "Select", label: "Truk", options: truk(awalPt), default: b?.vehicle_id || "", description: "Satu truk satu awak aktif." },
 				{ fieldname: "consent_at", fieldtype: "Date", label: "Tanggal persetujuan data pribadi", default: b?.consent_at ? String(b.consent_at).slice(0, 10) : null },
 				{ fieldname: "status", fieldtype: "Select", label: "Status", reqd: 1, options: kode(["ACTIVE", "INACTIVE"]), default: b?.status || "ACTIVE" },
 			],
