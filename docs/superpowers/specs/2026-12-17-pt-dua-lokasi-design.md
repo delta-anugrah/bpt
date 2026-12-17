@@ -91,7 +91,7 @@ Claude's calls (made while Abel slept, listed in the final report so he can over
 ### Deactivation per site
 
 - `aktifkan(plant_floor, aktif)` replaces `aktifkan(company, aktif)` (the bundle is its only caller; change both). It sets `bpt_nonaktif` on that one Plant Floor.
-- Disabled on 0: that site's operators (users whose Plant Floor permissions are all deactivated sites), that site's PCs
+- Disabled on 0: that site's operators (users scoped to that Plant Floor; a hand-made operator with only a Company permission too, fail closed), that site's PCs
   (PC BPT by `bpt_mesin_bpt`, PC SPBE through its gate row), its waiting codes; the owner only when it has no active
   site left anywhere (`SQL_PERUSAHAAN_HIDUP` becomes per site). 1 brings back only the marked ones, as today.
 - `akun.bengkel_nonaktif`: an operator is refused when any of ITS sites is deactivated (not any site of its company); an

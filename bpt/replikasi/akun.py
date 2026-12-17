@@ -223,10 +223,17 @@ SQL_BENGKEL_NONAKTIF = (
 	" from `tabUser Permission` up join `tabPlant Floor` pf on pf.company = up.for_value"
 	" where up.user = %s and up.allow = 'Company'"
 )
-# an operator's own sites (its Plant Floor permissions): any deactivated
+# an operator's own sites (its Plant Floor permissions): how many are deactivated, how many are active and coded; and
+# how many sites of its Company permissions are deactivated (the fail-closed case of an operator with no site permission)
 SQL_OPERATOR_NONAKTIF = (
-	"select 1 from `tabUser Permission` up join `tabPlant Floor` pf on pf.name = up.for_value"
-	" where up.user = %s and up.allow = 'Plant Floor' and ifnull(pf.bpt_nonaktif, 0) = 1 limit 1"
+	"select"
+	" (select count(*) from `tabUser Permission` up join `tabPlant Floor` pf on pf.name = up.for_value"
+	"  where up.user = %s and up.allow = 'Plant Floor' and ifnull(pf.bpt_nonaktif, 0) = 1),"
+	" (select count(*) from `tabUser Permission` up join `tabPlant Floor` pf on pf.name = up.for_value"
+	"  where up.user = %s and up.allow = 'Plant Floor' and ifnull(pf.bpt_kode, '') != ''"
+	"  and ifnull(pf.bpt_nonaktif, 0) = 0),"
+	" (select count(*) from `tabUser Permission` up join `tabPlant Floor` pf on pf.company = up.for_value"
+	"  where up.user = %s and up.allow = 'Company' and ifnull(pf.bpt_nonaktif, 0) = 1)"
 )
 
 
@@ -237,7 +244,7 @@ def bengkel_nonaktif(user: str, peran_ini: set | None = None) -> bool:
 	An owner (BPT or SPBE) is refused when a site of its companies is deactivated and none is active, so it keeps
 	signing in while one site runs (a PT with a BPT and an SPBE, or two PTs; a Company permission with no site never
 	counts as active, leak hunt 2026-12-07); an operator is refused when any Plant Floor permission of its is
-	deactivated. Nothing deactivated: never refused. Administrator and Guest never; a site that has not run migrate (no
+	deactivated, or (fail closed) when it holds no active site and a company of its has a deactivated one. Nothing deactivated: never refused. Administrator and Guest never; a site that has not run migrate (no
 	column) has no deactivated BPT."""
 	if user in BEBAS:
 		return False
@@ -247,7 +254,10 @@ def bengkel_nonaktif(user: str, peran_ini: set | None = None) -> bool:
 		return False
 	try:
 		if not peran_ini & set(peran.PEMILIK_SEMUA):
-			return bool(frappe.db.sql(SQL_OPERATOR_NONAKTIF, user))
+			mati_izin, hidup_izin, mati_pt = (int(n or 0) for n in frappe.db.sql(SQL_OPERATOR_NONAKTIF, [user] * 3)[0])
+			# refused for a deactivated site of its own; and, failing closed, with no active site of its own while a
+			# company of its has a deactivated one (a hand-made operator holding a Company permission only)
+			return bool(mati_izin) or (not hidup_izin and bool(mati_pt))
 		mati, hidup = frappe.db.sql(SQL_BENGKEL_NONAKTIF, user)[0]
 		return bool(int(mati or 0)) and not int(hidup or 0)
 	except Exception as e:

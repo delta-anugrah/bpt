@@ -151,8 +151,11 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   refuse its operators (the SPBE roles of `peran.TERCAKUP` included) when any Plant Floor permission of theirs is
   deactivated, and its owners once a site of theirs is deactivated and none is active (a site-less company never counts)
   (`akun.bengkel_nonaktif`, audit `tolak:akun-nonaktif`; defense in depth for an
-  account that slipped through), and every bengkel method that names that site (`buat_pemilik`, `perangkat.tambah`) but
-  `aktifkan`, `ubah_paket` and `daftar` refuses it; `tambah_lokasi` refuses only when the existing site it joins is deactivated. Records, the Plant Floor
+  account that slipped through; an operator holding a Company permission and no Plant Floor permission is fail-closed too:
+  `aktifkan(0)` disables it, `bengkel_nonaktif` refuses it while a company of its has a deactivated site, `SQL_OPERATOR_TANPA_LOKASI`).
+  The methods that name a deactivated site refuse it (`buat_pemilik`, `perangkat.tambah`, the owner's `simpan_user`
+  with `aktif` 1); `aktifkan`, `ubah_paket` and `daftar` stay open, and `tambah_lokasi` refuses only when the existing site it
+  joins is deactivated. Records, the Plant Floor
   and its Workstations stay. Marked "Nonaktif": BPT Live's pin and twin (`api.peta`'s `nonaktif`, `twin.md`), the
   Alokasi row (`Alokasi Tabung.nonaktif`, follows its Plant Floor, not replicated, permlevel 1 so a Pertamina user who
   edits the figures can't flip it) and Rekap Harian's Status column (a deactivated bengkel's days; its old days stay).

@@ -21,8 +21,8 @@ After the bengkel: `buat_pemilik` (one enabled owner per bengkel), `reset_pemili
 new temporary password), `ubah_paket` and `aktifkan` (`Plant Floor.bpt_nonaktif`, per site: deactivation disables
 the site's operators and PCs' accounts and the owner once no site of its is active, and ends their sessions;
 reactivation brings back only the owners and PCs deactivation switched off). A PC (a machine or a SPBE gate) is added with `perangkat.tambah` (a one-time code, not
-a key; Phase 2), and `daftar` lists each bengkel's PCs. A deactivated bengkel refuses every method but `aktifkan`,
-`ubah_paket` and `daftar`. A temporary password (typed in `pwd_sementara` or random) is in that one response only:
+a key; Phase 2), and `daftar` lists each bengkel's PCs. A deactivated site refuses the methods that name it
+(`buat_pemilik`, `perangkat.tambah`, the owner's operator screen); `aktifkan`, `ubah_paket` and `daftar` stay open. A temporary password (typed in `pwd_sementara` or random) is in that one response only:
 those methods run under `akun._tertutup`, and no audit line holds one.
 
 Validation errors (`Salah`) carry the field they belong to: the exception's `field`, and the response key
@@ -404,8 +404,8 @@ def buat_spbe(nama_pt, singkatan, kode, mor, lintang, bujur, paket, kota="", wil
 	(`setup.TATA_SPBE`, the seed's SPBE) and its gate row (DocType "SPBE", kode = the site's code, MOR = the site's,
 	linked by `plant_floor`), so its owner and operator read its gate data and its PC SPBE can be added at once. The
 	same checks and the same all-or-nothing savepoint as `buat_bengkel`; the name is typed (Pertamina's registered
-	list holds BPTs) and must not fold to a registered BPT or an existing site. A PT that also runs a BPT registers the
-	SPBE under another name (one site per company, CLAUDE.md) and reuses its owner (`buat_pemilik(akun_lama=1)`)."""
+	list holds BPTs) and must not fold to a registered BPT or an existing site. A PT that already runs a BPT gets its SPBE
+	from `tambah_lokasi` instead; two separate PTs of one person share the owner (`buat_pemilik(akun_lama=1)`)."""
 	aksi = "bengkel:buat_spbe"
 	_jaga(aksi, nama_pt if isinstance(nama_pt, str) else "")
 	v = _periksa(
@@ -698,8 +698,8 @@ def reset_pemilik(email, pwd_sementara=None) -> str:
 	"""A lost phone or a new person: `akun.reset_otp` for a site's owner (a bengkel's or an SPBE's; its OTP enrolment,
 	sessions and sign-ins in progress forgotten), with the temporary password random or typed. The target is judged
 	from its own rows (`_pemilik_sah`): Has Role within `PERAN_PEMILIK` holding an owner role, never an account an
-	owner made, at least one Company permission (an owner of a BPT and an SPBE holds two), every company a site that is
-	not deactivated (a disabled owner of a deactivated site stays shut, Review Focus 5). Administrator, System
+	owner made, at least one Company permission (an owner of two PTs holds two), every company with an active site (a
+	disabled owner of a PT whose sites are all deactivated stays shut, Review Focus 5). Administrator, System
 	Managers, operators, PCs and Pertamina accounts are the one refusal."""
 	aksi = "bengkel:reset_pemilik"
 	_jaga(aksi, email if isinstance(email, str) else "")
@@ -815,6 +815,12 @@ SQL_AKUN_IZIN = (
 	" join `tabHas Role` hr on hr.parent = up.user and hr.parenttype = 'User' and hr.role in %s"
 	" where up.allow = %s and up.for_value = %s for update"
 )
+SQL_OPERATOR_TANPA_LOKASI = (
+	"select distinct up.user from `tabUser Permission` up"
+	" join `tabHas Role` hr on hr.parent = up.user and hr.parenttype = 'User' and hr.role in %s"
+	" where up.allow = 'Company' and up.for_value = %s and not exists (select 1 from `tabUser Permission` pf"
+	" where pf.user = up.user and pf.allow = 'Plant Floor') for update"
+)
 SQL_PC_BPT = "select name from `tabUser` where bpt_mesin_bpt in %s for update"
 # an SPBE site's PCs: the accounts of the PC SPBE rows of its gate row (Abel 2026-12-07; before, a PC SPBE followed no
 # site and only Cabut stopped it)
@@ -848,6 +854,9 @@ def _akun_bengkel(company: str, plant_floor: str) -> list[str]:
 	operator = tuple(r for r in peran.TERCAKUP if r not in peran.PEMILIK_SEMUA)
 	daftar_ = sorted(r[0] for r in frappe.db.sql(SQL_AKUN_IZIN, (peran.PEMILIK_SEMUA, "Company", company)))
 	daftar_ += sorted(r[0] for r in frappe.db.sql(SQL_AKUN_IZIN, (operator, "Plant Floor", plant_floor)))
+	# fail closed: an operator scoped to the company with no Plant Floor permission at all (never made by our screens)
+	# belongs to every site of it; the PT's other-site operators hold a Plant Floor permission, so they are not here
+	daftar_ += sorted(r[0] for r in frappe.db.sql(SQL_OPERATOR_TANPA_LOKASI, (operator, company)))
 	# a PC BPT's account has a `bpt_mesin_bpt`; a PC SPBE's is found through its row's gate row and that row's site
 	pc = set(akun.PERAN_PC)
 	daftar_ += sorted(u for (u,) in frappe.db.sql(SQL_PC_BPT, [(plant_floor,)]) if pc & _peran_kunci(u))
@@ -1607,6 +1616,7 @@ def _cek_dua_lokasi(rahasia: list):
 
 OPERATOR_DL_BPT = "operator.dl.bpt@uji.invalid"
 OPERATOR_DL_SPBE = "operator.dl.spbe@uji.invalid"
+OPERATOR_DL_TANPA = "operator.dl.tanpa@uji.invalid"  # hand-made: a Company permission, no Plant Floor permission
 
 
 def _cek_nonaktif_lokasi(rahasia: list):
@@ -1631,9 +1641,21 @@ def _cek_nonaktif_lokasi(rahasia: list):
 		return frappe.db.get_value("Plant Floor", pf, "bpt_nonaktif") or 0
 
 	assert hidup(PEMILIK_DL, op_b, op_s, pc_b, pc_s) == [1] * 5, "the accounts are not all enabled before"
+	# fail closed: an operator hand-made with a Company permission and no Plant Floor permission belongs to every site of
+	# the PT. `bengkel_nonaktif` refuses it once a site of the PT is deactivated (judged apart from `aktifkan`: the flag
+	# is set by hand here and put back), and the operator of a site that holds a Plant Floor permission is not touched
+	op_x = akun._user_uji(OPERATOR_DL_TANPA, peran.OPERATOR).name
+	peran._tulis(op_x, [("Company", DUA_LOKASI)])
+	assert not akun.bengkel_nonaktif(op_x), "an operator is refused with nothing deactivated"
+	frappe.db.set_value("Plant Floor", pf_s, "bpt_nonaktif", 1)
+	assert akun.bengkel_nonaktif(op_x), "a site-less operator signs in to a PT with a deactivated site"
+	assert not akun.bengkel_nonaktif(op_b), "the BPT's operator is refused for the PT's SPBE"
+	frappe.db.set_value("Plant Floor", pf_s, "bpt_nonaktif", 0)
 	# the SPBE alone: its operator, PC and waiting code stop; the BPT's and the owner do not
 	aktifkan(pf_s, 0)
 	assert (nonaktif(pf_b), nonaktif(pf_s)) == (0, 1), "aktifkan(SPBE) marked the wrong site"
+	assert hidup(op_x) == [0] and frappe.db.get_value("User", op_x, FIELD_NONAKTIF) == 1, "site-less operator missed"
+	assert akun.bengkel_nonaktif(op_x), "a disabled site-less operator is not refused"
 	assert hidup(PEMILIK_DL, op_b, op_s, pc_b, pc_s) == [1, 1, 0, 1, 0], hidup(PEMILIK_DL, op_b, op_s, pc_b, pc_s)
 	assert not frappe.db.get_value(perangkat.DOCTYPE, tunggu_s["nama"], "kode_hash"), "the SPBE's waiting code stayed"
 	assert frappe.db.get_value(perangkat.DOCTYPE, tunggu_b["nama"], "kode_hash"), "the BPT's waiting code was cleared"
@@ -1641,6 +1663,13 @@ def _cek_nonaktif_lokasi(rahasia: list):
 	rahasia.append(perangkat.tambah(pf_b, "BPT")["kode"])  # a PC for the active BPT still works
 	assert _ditolak(lambda: perangkat.tambah("UDLS", "SPBE")), "a PC for the deactivated SPBE"
 	assert _ditolak(lambda: buat_pemilik(pf_s, PEMILIK_DL, akun_lama=1)), "an owner for the deactivated SPBE"
+	# the owner's own screen: it may not switch an operator on at the deactivated SPBE, but may at the active BPT
+	from bpt.replikasi import akun_pemilik
+
+	frappe.set_user(PEMILIK_DL)
+	assert _ditolak(lambda: akun_pemilik.simpan_user(op_s, "Operator SPBE", pf_s, 1)), "an operator on a deactivated SPBE"
+	assert akun_pemilik.simpan_user(op_b, "Operator BPT", pf_b, 1)["aktif"] == 1, "the active BPT was refused"
+	frappe.set_user("Administrator")
 	# the BPT too: no site left, so the owner stops (marked) and the BPT's accounts with it
 	aktifkan(pf_b, 0)
 	assert hidup(PEMILIK_DL, op_b, op_s, pc_b, pc_s) == [0] * 5, hidup(PEMILIK_DL, op_b, op_s, pc_b, pc_s)
