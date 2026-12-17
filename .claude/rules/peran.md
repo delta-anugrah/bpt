@@ -22,11 +22,11 @@ on the diff.
   `stok.tutup_kemarin`, `bpt_dari` (`pengiriman`), the Asisten's lists (`isi`, `kendali_twin` and its `bpt` argument,
   `tanya`), Laporan's and Dasbor's `plant_floor` link search (`get_query` on `bpt_jenis`; an SPBE typed in gives the
   empty state), `setup._isi_kunci` (an SPBE's "Uji Kebocoran" would get the BPT's `leak` key; an SPBE's stations get
-  `setup.KUNCI_SPBE` at seed) and `setup._siapkan_perusahaan`'s gudang. Pertamina's Plant Floor read covers SPBE
+  `setup.KUNCI_SPBE` at seed) and `setup._siapkan_perusahaan`'s gudang (`stok.ensure_masters` gives it to BPT Plant Floors only, `bpt_jenis != SPBE`: a PT's SPBE site has none). Pertamina's Plant Floor read covers SPBE
   sites too, while no BPT screen shows them; `_check` replays both.
 - **The SPBE roles (Jesse 2026-10-30).** Pemilik SPBE and SPBE User (`PERAN_SPBE`) are an SPBE's owner and operator,
   scoped like a BPT's: `ensure_setup` creates them; they read Company (`akses.DASAR`) and Plant Floor (Setelan Akses's
-  `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA` and `TULIS` (its stations' status; a DO only beside a BPT role, `peran.tersimpan`), and their sidebar is SPBE's. They get no Retest Tabung,
+  `spbe`, projected by `akses.terapkan`), Paket Max adds `BACA` and `TULIS` (its stations' status; a DO only beside a BPT role, `peran.tersimpan`), and their sidebar is SPBE's. They never get stock, DOs, customers or a gudang (2026-12-17): `akses._SPBE` has no `stok`/`kirim`, `TANPA_CAKUPAN` refuses a stored "on" row, and `atur` gives them no Warehouse permission (`PERAN_GUDANG`), because in a PT that also runs a BPT their Company permission would read the Company-wide stock. They get no Retest Tabung,
   Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live (the Asisten since 2026-12-09 on their SPBE topic only, `asisten.topik`, `.claude/rules/asisten.md`); since 2026-11-24 they hold the Data Kendaraan page, icon and
   the SPBE gate DocTypes' read (`data_kendaraan`), scoped to the gate rows linked to their own SPBE site (SPBE gate
   data, below; Task 7), and since 2026-11-30 the SPBE Live page (`spbe_live`, first in SPBE's sidebar; Laporan SPBE on the same switch: its own icon and sidebar `laporan-spbe`, `bpt.spbe_laporan.data` in `METODE_FITUR`, sample figures; a simulation, no DocPerm: the page lists only the SPBE Plant
@@ -43,11 +43,15 @@ on the diff.
   the `Laporan SPBE` sidebar (module Manufacturing, so every Plant Floor reader got it) for anyone without `spbe_live`.
 - Scope is native User Permissions that only `peran` writes (`atur`, and `atur_mor` for a MOR, both through
   `_tulis`; `pengguna.sesudah` calls `atur` and `_tulis`, never writes a permission itself): Company, the company's
-  root Warehouse, its sites' Plant Floors (`LOKASI`) and their Workstations. Frappe filters on a doc's own Link fields
-  only, so all four are needed (Retest Tabung and Tabung LPG link a Plant Floor, Downtime Entry a Workstation, the
+  root Warehouse (only for a user holding a `PERAN_GUDANG` role, Pemilik BPT or BPT User: an SPBE has no gudang, so
+  SPBE-only roles get none), its sites' Plant Floors (`LOKASI`) and their Workstations. Frappe filters on a doc's own
+  Link fields only, so all four are needed (Retest Tabung and Tabung LPG link a Plant Floor, Downtime Entry a Workstation, the
   stock reports a Warehouse). Pertamina has none. `atur_mor` covers every site of the MOR, and gives no Company or
   Warehouse permission, so Setelan Akses never lets a MOR user have `stok` or `kirim` (`akses.TANPA_CAKUPAN`, which also keeps `alokasi_ubah` and `spk_ubah` from every owner and operator role: locked
   on the screen, refused by `simpan`, never projected, never `boleh`): those DocTypes would read every company's.
+  The same lock now holds for Pemilik SPBE and SPBE User (`akses._SPBE_TANPA`, 2026-12-17): in a PT that runs a BPT and
+  an SPBE, the Company permission alone would let them read the Company-wide stock, DOs and customers. A stored "on"
+  row for them is refused; the owner of both kinds keeps `stok` and `kirim` through Pemilik BPT.
 - **Downtime Entry by site (Jesse 2026-10-30).** Through its Workstation alone, a Max user whose site has no station
   yet (no Workstation permission) read every company's downtime. `Downtime Entry.bpt_plant_floor` (Lokasi: `fetch_from`
   the workstation, so `utils.catat_downtime`'s insert fills it; `ensure_setup` backfills older rows) is scoped by the
@@ -83,13 +87,17 @@ on the diff.
   union of their scopes. `atur(user, company | [companies], plant_floor=None)` adds an owner's existing Company
   permissions to the given companies, so a one-company call (`seed_demo`, `deploy/droplet/akun_demo.py`, the CLI) never
   drops the other PT; an operator gets the given site(s) (an empty list is none, never all: fix round 2 I5), else
-  (`plant_floor` None) every site of its companies. It throws if a company doesn't exist, refuses an account an owner
+  (`plant_floor` None) every site of its companies. An owner gets the sites of its roles' kind only (leak hunt
+  2026-12-17): Pemilik BPT the BPT sites (a blank `bpt_jenis` counts as BPT), Pemilik SPBE the SPBE sites, both roles
+  both; so a BPT-only owner of a PT that also runs an SPBE reads none of the SPBE's stations or downtime (and the other
+  way round), and an owner with no site of its kind is refused as before (fail closed; adding the other owner role
+  re-scopes it through `ubah`). It throws if a company doesn't exist, refuses an account an owner
   created (`User.bpt_dibuat_pemilik`) any other company (leak hunt H1), writes everything in one `_tulis`, and gives
   Paket Max if any of the companies isn't Pro (one tier per owner) and the user has at least one site (J4, K1: without
   Workstation permissions its downtime list would be every site's). `_tulis` takes an ordered list and keeps exactly
   one `is_default` each for Company and Plant Floor: the current apply-to-all one if it stays, else the first (Frappe
-  refuses a second; a row Desk limited to one doctype never becomes it, which broke migrate). One site per company
-  still holds.
+  refuses a second; a row Desk limited to one doctype never becomes it, which broke migrate). A PT may own one BPT
+  and at most one SPBE (`bengkel.tambah_lokasi`, 2026-12-17); an owner is scoped by its roles' kind (above).
 - `TERCAKUP` (`PEMILIK`, `OPERATOR`, `PEMILIK_SPBE`, `OPERATOR_SPBE`) are the roles `atur` scopes; `PEMILIK_SEMUA`
   (`PEMILIK`, `PEMILIK_SPBE`) are the owners, whose existing companies `atur` keeps and whom `sinkron` scopes to the
   union (an operator keeps its site(s)). `sinkron` calls `atur`
@@ -131,7 +139,9 @@ on the diff.
   (`bpt_peran`, `bpt_mor`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`) are permlevel 1 and `pengguna._aktif` checks
   System Manager again; Paket Max, PC BPT, Gate SPBE and Admin Pertamina are never chosen there, and an account
   already holding a PC role (`akun.PERAN_PC`: PC BPT, Gate SPBE) or Admin Pertamina is refused ("Akun PC BPT, akun PC
-  SPBE dan Admin Pertamina tidak diatur dari form ini."); `pengguna.sebelum` acts only when `bpt_peran`, `bpt_perusahaan`,
+  SPBE dan Admin Pertamina tidak diatur dari form ini."); `pengguna.sebelum` also refuses an operator role that does not
+  match the site's kind (`TOLAK_LOKASI`, "Lokasi tidak cocok dengan peran: BPT User di BPT, SPBE User di SPBE."; a blank
+  `bpt_jenis` counts as BPT), and acts only when `bpt_peran`, `bpt_perusahaan`,
   `bpt_bpt` or `bpt_mor` changed in that save (a stale stored choice, e.g. scope moved by User Permissions, must not
   come back on a list toggle or an `add_roles` save, leak hunt 2026-11-09); `bpt_sandi` (must equal `bpt_sandi_ulang`) feeds
   `new_password` in tunggal and is never stored. On the cloud (sumber, Abel 2026-12-16) it becomes a temporary password
@@ -152,9 +162,11 @@ on the diff.
   are never written, so the columns neither filter nor sort; Paket is Max or Pro only for a `TERCAKUP` holder. A deactivated bengkel
   (`Plant Floor.bpt_nonaktif`, `bengkel.aktifkan`) keeps its scope rows, but its owner, operators and PC BPT accounts are
   disabled (marked `User.bpt_nonaktif_bengkel`; reactivation brings back only the marked owners and PC BPT accounts;
-  a PC SPBE follows its gate row's SPBE site (`SPBE.plant_floor`, `perangkat._lokasi_nonaktif`, Abel 2026-12-07); an owner
-  of two PTs stays enabled while one of its companies is active, i.e. has a coded site and none deactivated; `akun.bengkel_nonaktif`
-  refuses an owner only when none is, an operator on any deactivated company) and
+  a PC SPBE follows its gate row's SPBE site (`SPBE.plant_floor`, `perangkat._lokasi_nonaktif`, Abel 2026-12-07); deactivation
+  is per site (2026-12-17: a PT's BPT and SPBE are switched alone, `aktifkan(plant_floor, aktif)`); an owner stays enabled
+  while one of its sites is active, i.e. a coded site not deactivated (the PT's other one, or another PT's);
+  `akun.bengkel_nonaktif` refuses an owner only when a site of its is deactivated and none is active, an operator when any
+  Plant Floor permission of its is deactivated) and
   refused at sign-in and per request (`akun.bengkel_nonaktif`).
 - Roles per mode (Task 9, `replikasi/akun.py`): on the cloud (`sumber`) no user may hold Pertamina, Pertamina MOR or
   Admin Pertamina while that role's Setelan Akses `login` is off, or a copy is connected (`akses.ada_salinan`: site config
@@ -332,7 +344,12 @@ on the diff.
     `file_url`/`is_private` change, on an SPK's URL or content, System Managers included; a saved SPK's PDF is never
     changed or deleted; on the cloud no File attached to an SPK without the flag. `peran.saring` filters
     `get_open_count`'s `items` through `_hitung_boleh` (the client's list or the form dashboard's own, minus DocTypes the
-    user may not read): an operator learned its BPT's SPK count from the Alokasi form. `spk.ikut_alokasi` (end of
+    user may not read, and since 2026-12-17 those whose Setelan Akses feature is off for it, `akses._boleh_dt`: Paket
+    Max's own DocPerms, never projected, passed `boleh` alone, so an SPBE operator of a PT that also runs a BPT counted
+    the BPT's DOs and stock from the Company form): an operator learned its BPT's SPK count from the Alokasi form.
+    `peran._cek_dua_lokasi` replays it, and that the item dashboard, `stok_lantai`, `stok_bin` and the Stock Ledger
+    report (refused by `saring`'s `_fitur_metode`; run in process it filters by Warehouse permission only) give an SPBE
+    operator nothing. `spk.ikut_alokasi` (end of
     `alokasi.sinkron`, Alokasi Tabung `on_update`) keeps every SPK's `plant_floor` and `mor` equal to its Alokasi row's
     (one SQL update, `modified` bumped so the push sends it), so the scope follows a moved BPT. Restart `bench start`
     after editing `hooks.py`. Checks: `bpt.spk._check`, `node tools/spk_desk.mjs`.
@@ -392,7 +409,7 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
   companies, `akses.DASAR`), the Developer menu, Administrator, the OTP.
 - **Defaults.** `BAWAAN` is what every role had before plus (2026-11-24) `login` for Pertamina's three while on-prem is pending, Admin
   Pertamina = Pertamina + `pengguna_pertamina`, `data_kendaraan` for the SPBE roles, and (2026-11-30) `spbe_live` for Pertamina's three and the SPBE roles, and (2026-12-07) `pengguna_bengkel` for Pemilik SPBE (patch `akses_pengguna_spbe` adds it once to a stored site), and (2026-12-09) `asisten` and `suara` for the SPBE roles (patch `akses_asisten_spbe`; the Asisten's SPBE topic, Paket Max still needed); `boleh_peran(fitur, roles)` answers the same for a given set of the user's roles (the Asisten's per-side topics); every ATUR role has `unduh` (the SPBE roles too,
-  final review I1: list export, DO and stock PDFs were theirs on main). `BAWAAN_ONPREM` is `BAWAAN` minus Pertamina's three `login`
+  final review I1: list export, DO and stock PDFs were theirs on main; since 2026-12-17 the DO and stock PDFs are moot for them, as they hold no `stok` or `kirim`: `TANPA_CAKUPAN`). `BAWAAN_ONPREM` is `BAWAAN` minus Pertamina's three `login`
   (the rule from before Setelan Akses). `bawaan()` gives `BAWAAN_ONPREM` on a cloud with a copy connected (`ada_salinan()`), else
   `BAWAAN`; an unreadable mode or config counts as connected (fail closed). Rows are read by `baris()`: the stored ones once `terisi`
   (a role with no rows is all off), else `bawaan()`; any error gives `bawaan()`, so boot never fails.
@@ -404,7 +421,7 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
 - **`boleh(fitur, user)`**: the union over the user's own Has Role rows in `ATUR` (never `frappe.get_roles`: Administrator holds
   them all); Administrator and System Manager always, a PC account never. `PERLU_MAX` features (`bpt_live`, `asisten`, `suara`, `beranda`,
   `stasiun`, `stok`, `kirim`) count for an owner or operator role (`TERCAKUP`) only with Paket Max; `TANPA_CAKUPAN` features never
-  count for that role (stock and DOs for a MOR user: no Company or Warehouse scope, so they would read every company's; `alokasi_ubah`
+  count for that role (stock and DOs for a MOR user: no Company or Warehouse scope, so they would read every company's; and, since a PT may run a BPT and an SPBE (2026-12-17), `stok` and `kirim` for Pemilik SPBE and SPBE User too (`_SPBE_TANPA`, an SPBE has no gudang: with the PT's Company permission they would read the Company-wide stock, DOs and customers; the owner of both kinds keeps them through Pemilik BPT); `alokasi_ubah`
   and `spk_ubah` for every owner and operator role: they never write those; `dokumen_spbe_ubah` and `dokumen_spbe_edit`
   for every role but Pertamina MOR, `_HANYA_MOR`: only the SPBE's MOR writes SPA/LO, Abel 2026-12-16). `TERKUNCI_SUMBER`: `alokasi_ubah` and `spk_ubah` cannot be
   turned on for anyone while a copy is connected (the copy owns them and pushes them every minute). `terkunci_peran()` adds, on

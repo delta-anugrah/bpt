@@ -107,6 +107,9 @@ const CSS = `
 .bpt-bengkel .chip.basi{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
 .bpt-bengkel .chip.dicabut{background:var(--gray-200,#e5e7eb);color:var(--gray-700,#374151)}
 .bpt-bengkel .chip.mati{background:var(--gray-200,#e5e7eb);color:var(--gray-700,#374151)}
+.bpt-bengkel button.chip{border:0;margin:4px 0 0;cursor:pointer}
+.bpt-bengkel button.chip.saudara{background:var(--blue-100,#dbeafe);color:var(--blue-800,#1e40af)}
+.bpt-bengkel button.chip.saudara:hover{background:var(--blue-200,#bfdbfe)}
 .bpt-bengkel .kaki{display:flex;flex-wrap:nowrap;gap:6px;padding:12px 16px;border-top:1px solid var(--border-color)}
 .bpt-bengkel .kaki .btn{white-space:nowrap;padding:4px 10px;font-size:var(--text-sm)}
 .bpt-bengkel .btn.tombol{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500}
@@ -431,17 +434,30 @@ bpt.bengkel.pasang = function (page) {
 		const tombol = (a, label, kelas = "") => `<button class="btn btn-sm tombol ${kelas}" data-a="${a}" data-i="${i}" data-k="${k}">${label}</button>`;
 		// an SPBE's PC belongs to its gate row: an SPBE site without one registers it first
 		const tambahPc = k !== "spbe" || b.gerbang ? tombol("pc", "+ Tambah PC") : tombol("gerbang", "+ Daftarkan Gerbang");
+		// one PT may run one BPT and one SPBE (2026-12-17): the other kind is added from here while the PT has only this one
+		const tambahLain = !b.saudara ? tombol("tambahlokasi", k === "spbe" ? "+ Tambah BPT" : "+ Tambah SPBE") : "";
 		const aksi = b.nonaktif
 			? tombol("aktifkan", "Aktifkan lagi", "utama")
 			: [
 					tambahPc,
 					aktifPemilik ? tombol("reset", "Reset OTP Pemilik") : tombol("pemilik", "+ Tambah Pemilik"),
+					tambahLain,
 					tombol("nonaktifkan", "Nonaktifkan", "bahaya"),
 			  ].join("");
-		const sub = [b.singkatan, b.kode !== b.singkatan ? `kode ${b.kode}` : "", b.kota, b.mor ? `MOR ${b.mor}` : "", k === "spbe" && !b.gerbang ? "gerbang belum terdaftar" : ""].filter(Boolean);
-		return `<div class="kartu${b.nonaktif ? " mati" : ""}">
+		const sub = [
+			b.lokasi && b.lokasi !== b.company ? b.lokasi : "",
+			b.singkatan,
+			b.kode !== b.singkatan ? `kode ${b.kode}` : "",
+			b.kota,
+			b.mor ? `MOR ${b.mor}` : "",
+			k === "spbe" && !b.gerbang ? "gerbang belum terdaftar" : "",
+		].filter(Boolean);
+		const saudara = b.saudara
+			? `<button class="chip saudara" data-a="saudara" data-i="${i}" data-k="${k}">juga punya ${esc(b.saudara.jenis)} ${esc(b.saudara.kode)}</button>`
+			: "";
+		return `<div class="kartu${b.nonaktif ? " mati" : ""}" data-pf="${esc(b.plant_floor)}">
 			<div class="kepala"><div><div class="judul">${esc(b.company)}${b.nonaktif ? '<span class="chip mati">Nonaktif</span>' : ""}</div>
-				<div class="sub">${sub.map(esc).join(" · ")}</div></div>
+				<div class="sub">${sub.map(esc).join(" · ")}</div>${saudara}</div>
 				<div class="kanan"><label>Paket</label>${paket}</div></div>
 			<dl class="info"><dt>Pemilik</dt><dd>${pemilik}</dd><dt>Operator</dt><dd>${esc(b.operator ?? 0)}</dd></dl>
 			${daftarPc(b.pc || [], "Belum ada PC. Klik Tambah PC.")}
@@ -468,7 +484,7 @@ bpt.bengkel.pasang = function (page) {
 		const d = dialog({
 			title: spbe ? "SPBE Baru" : "Bengkel Baru",
 			fields: [
-				...(spbe ? [{ fieldname: "catatan", fieldtype: "HTML", options: '<p class="text-muted small">PT yang juga punya BPT: pakai nama PT lain untuk SPBE-nya (satu lokasi per PT), lalu centang "Pakai akun pemilik yang sudah ada" di langkah pemilik.</p>' }] : []),
+				...(spbe ? [{ fieldname: "catatan", fieldtype: "HTML", options: '<p class="text-muted small">PT yang sudah punya BPT: klik "+ Tambah SPBE" di kartu BPT-nya, bukan di sini.</p>' }] : []),
 				{
 					hidden: spbe ? 1 : 0,
 					fieldname: "pilih",
@@ -584,7 +600,8 @@ bpt.bengkel.pasang = function (page) {
 	}
 
 	// Resolves when done, skipped or closed. `lewati`: the wizard's "Lewati".
-	function formPemilik(b, lewati = false) {
+	// `emailPt`: the e-mail of the owner the PT already has (its other site's): the account is picked, not typed again
+	function formPemilik(b, lewati = false, emailPt = "") {
 		return new Promise((selesai) => {
 			let hasil = null;
 			const d = dialog({
@@ -594,10 +611,11 @@ bpt.bengkel.pasang = function (page) {
 						fieldname: "akun_lama",
 						label: "Pakai akun pemilik yang sudah ada",
 						fieldtype: "Check",
-						description: "Untuk pemilik yang sudah punya BPT atau SPBE lain. Sandi dan OTP-nya tetap.",
+						default: emailPt ? 1 : 0,
+						description: "Untuk pemilik yang sudah punya BPT atau SPBE lain. Sandi dan OTP-nya tetap. Satu PT satu pemilik.",
 					},
 					{ fieldname: "nama", label: "Nama", fieldtype: "Data", depends_on: "eval:!doc.akun_lama", mandatory_depends_on: "eval:!doc.akun_lama" },
-					{ fieldname: "email", label: "Surel / Email", fieldtype: "Data", options: "Email", reqd: 1 },
+					{ fieldname: "email", label: "Surel / Email", fieldtype: "Data", options: "Email", reqd: 1, default: emailPt || undefined },
 					...FIELD_SANDI.map((f) => ({
 						...f,
 						depends_on: f.depends_on ? "eval:!doc.akun_lama && doc.cara_sandi=='Ketik sendiri'" : "eval:!doc.akun_lama",
@@ -803,13 +821,98 @@ bpt.bengkel.pasang = function (page) {
 		}
 	}
 
+	// the card of the PT's other site (a PT may run one BPT and one SPBE), or undefined
+	const kartuSaudara = (b) => b.saudara && [...(data.bengkel || []), ...(data.situs_spbe || [])].find((x) => x.plant_floor === b.saudara.plant_floor);
+	const emailPemilik = (b) => ((b && b.pemilik) || []).find((p) => p.aktif)?.email || "";
+
+	// "+ Tambah SPBE" on a BPT's card, "+ Tambah BPT" on an SPBE's (tambah_lokasi): the new site joins the same PT and
+	// takes its MOR, package and owner; then the owner step (the PT's account picked) and the first PC
+	function tambahLokasi(b) {
+		const jenis = b.jenis === "SPBE" ? "BPT" : "SPBE";
+		const k = b.lintang != null && b.bujur != null ? `${b.lintang}, ${b.bujur}` : "";
+		const d = dialog({
+			title: `Tambah ${jenis}: ${esc(b.company)}`,
+			fields: [
+				{ fieldname: "catatan", fieldtype: "HTML", options: `<p class="text-muted small">${jenis} ini masuk ke PT yang sama: MOR, paket dan pemiliknya ikut PT. Satu PT paling banyak satu BPT dan satu SPBE.</p>` },
+				{ fieldname: "kode", label: `Kode ${jenis}`, fieldtype: "Data", reqd: 1, default: b.saran_kode || "", description: "2 sampai 5 huruf besar atau angka, tanpa tanda hubung. Terisi dari singkatan PT, boleh diganti." },
+				{ fieldname: "mor", label: "MOR", fieldtype: "Data", read_only: 1, default: b.mor ? `MOR ${b.mor}` : "", description: "Ikut MOR lokasi PT ini." },
+				{ fieldname: "paket", label: "Paket", fieldtype: "Data", read_only: 1, default: b.paket, description: "Paket milik PT, berlaku untuk BPT dan SPBE-nya." },
+				{ fieldname: "kol", fieldtype: "Column Break" },
+				{
+					fieldname: "koordinat",
+					label: "Koordinat",
+					fieldtype: "Data",
+					reqd: 1,
+					default: k,
+					description: "Terisi dari lokasi yang sudah ada. Ganti kalau lokasinya beda. Contoh -6.8576, 107.9213",
+				},
+				{ fieldname: "kota", label: "Kota", fieldtype: "Data", default: b.kota || "" },
+				{ fieldname: "wilayah", label: "Wilayah", fieldtype: "Data", default: b.wilayah || "" },
+			],
+			size: "large",
+			primary_action_label: "Buat",
+			primary_action: (v) =>
+				d
+					.kirim(() => {
+						const kode = String(v.kode || "").toUpperCase();
+						if (!POLA_KODE.test(kode)) throw Object.assign(new Error(SALAH_KODE), { field: "kode" });
+						const kk = uraiKoordinat(v.koordinat);
+						if (!kk) throw Object.assign(new Error(SALAH_KOORDINAT), { field: "koordinat" });
+						return panggil("tambah_lokasi", {
+							company: b.company,
+							jenis,
+							kode,
+							lintang: kk.lintang,
+							bujur: kk.bujur,
+							kota: v.kota || "",
+							wilayah: v.wilayah || "",
+						})
+							.catch((e) => {
+								if (e.field === "lintang" || e.field === "bujur") e.field = "koordinat";
+								if (e.field === "company" || e.field === "jenis") e.field = ""; // no box of its own: the dialog's line
+								throw e;
+							})
+							.then((h) => ({ h, kode }));
+					})
+					.then(async ({ h, kode }) => {
+						d.hide();
+						frappe.show_alert({ message: `${jenis} ${esc(kode)} ditambahkan ke ${esc(h.company)}.`, indicator: "green" });
+						tab = jenis === "SPBE" ? "spbe" : "bengkel";
+						try {
+							await muat(true);
+							const baru = { company: h.company, plant_floor: h.plant_floor, kode };
+							if (!h.pemilik_ada) await formPemilik(baru, true, emailPemilik(b)); // the PT's owner holds this role already: straight to the PC
+							await (jenis === "SPBE" ? formPc(null, true, h.spbe) : formPc(baru, true));
+						} catch (e) {
+							galat(e); // the dialog is gone: the screen's own line (the site itself exists already)
+						}
+						muat();
+					})
+					.catch(() => {}), // a refusal of the call itself is already drawn in the dialog
+		});
+		d.show();
+	}
+
 	function aktifkan(b, aktif) {
-		const teks = aktif
-			? `Aktifkan lagi ${esc(b.company)}? Pemilik dan PC-nya aktif kembali; operator tetap nonaktif sampai pemilik mengaktifkannya.`
-			: `Nonaktifkan ${esc(b.company)}? Pemilik, operator dan PC-nya dinonaktifkan dan sesinya diakhiri. Datanya tetap tersimpan.`;
+		const nama = esc(b.lokasi || b.company);
+		const s = kartuSaudara(b);
+		const lain = s ? esc(s.lokasi || s.company) : "";
+		let teks;
+		if (aktif) {
+			teks = s
+				? `Aktifkan lagi ${nama}? PC lokasi ini aktif kembali. ${s.nonaktif ? "Pemilik PT ikut aktif kembali." : "Pemilik PT tetap aktif."} Operator lokasi ini tetap nonaktif sampai pemilik mengaktifkannya.`
+				: `Aktifkan lagi ${nama}? Pemilik dan PC-nya aktif kembali; operator tetap nonaktif sampai pemilik mengaktifkannya.`;
+		} else if (!s) {
+			teks = `Nonaktifkan ${nama}? Pemilik, operator dan PC-nya dinonaktifkan dan sesinya diakhiri. Datanya tetap tersimpan.`;
+		} else if (s.nonaktif) {
+			teks = `Nonaktifkan ${nama}? Operator dan PC lokasi ini dinonaktifkan dan sesinya diakhiri. Pemilik PT ikut dinonaktifkan karena ${lain} sudah nonaktif. Datanya tetap tersimpan.`;
+		} else {
+			teks = `Nonaktifkan ${nama}? Hanya operator dan PC lokasi ini yang dinonaktifkan dan sesinya diakhiri. Pemilik PT tetap aktif karena ${lain} masih aktif. Datanya tetap tersimpan.`;
+		}
 		frappe.confirm(teks, async () => {
 			try {
-				await panggil("aktifkan", { company: b.company, aktif: aktif ? 1 : 0 });
+				// per site (2026-12-17): the card's own Plant Floor, not its PT
+				await panggil("aktifkan", { plant_floor: b.lokasi || b.plant_floor, aktif: aktif ? 1 : 0 });
 				galat();
 				frappe.show_alert({ message: aktif ? "Lokasi diaktifkan." : "Lokasi dinonaktifkan.", indicator: "green" });
 			} catch (e) {
@@ -855,7 +958,17 @@ bpt.bengkel.pasang = function (page) {
 		const b = ((spbe ? data.situs_spbe : data.bengkel) || [])[+this.dataset.i];
 		if (!b) return;
 		({
-			pemilik: () => formPemilik(b),
+			// a PT's second site: its owner is the PT's (one account per PT), so the first one is offered
+			pemilik: () => formPemilik(b, false, emailPemilik(kartuSaudara(b))),
+			tambahlokasi: () => tambahLokasi(b),
+			saudara: () => {
+				// the PT's other site is on the other tab: search the PT's name and its code, scroll to that exact card
+				tab = b.saudara.jenis === "SPBE" ? "spbe" : "bengkel";
+				cari = `${b.company} ${b.saudara.kode || ""}`.trim();
+				isi.find("input.cari").val(cari);
+				gambar();
+				[...isi.find(".daftar .kartu")].find((el) => el.dataset.pf === b.saudara.plant_floor)?.scrollIntoView({ block: "center" });
+			},
 			reset: () => resetPemilik(b),
 			pc: () => (spbe ? formPc(null, false, b.gerbang) : formPc(b)),
 			gerbang: () => spbeBaru(b.plant_floor),
@@ -867,15 +980,20 @@ bpt.bengkel.pasang = function (page) {
 		const b = ((this.dataset.k === "spbe" ? data.situs_spbe : data.bengkel) || [])[+this.dataset.i];
 		if (!b) return;
 		const paket = this.value;
-		this.disabled = true;
-		try {
-			await panggil("ubah_paket", { company: b.company, paket });
-			galat();
-			frappe.show_alert({ message: `Paket ${esc(b.company)}: ${esc(paket)}.`, indicator: "green" });
-		} catch (e) {
-			galat(e);
-		}
-		muat();
+		const ubah = async () => {
+			this.disabled = true;
+			try {
+				await panggil("ubah_paket", { company: b.company, paket });
+				galat();
+				frappe.show_alert({ message: `Paket ${esc(b.company)}: ${esc(paket)}.`, indicator: "green" });
+			} catch (e) {
+				galat(e);
+			}
+			muat();
+		};
+		// the package is the PT's: it holds for both of its sites; "No" or a closed dialog puts the old one back
+		if (b.saudara) frappe.confirm(`Paket berlaku untuk BPT dan SPBE PT ini. Ubah paket ${esc(b.company)} jadi ${esc(paket)}?`, ubah, () => muat(true));
+		else ubah();
 	});
 	isi.on("click", "button[data-tab]", function () {
 		tab = this.dataset.tab;

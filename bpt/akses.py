@@ -80,10 +80,10 @@ _PERTAMINA = {
 }  # fmt: skip
 # SPA/LO are made, edited and cancelled by the MOR of the SPBE only (Abel 2026-12-16); everyone else views
 _SPA_TULIS = {"dokumen_spbe_ubah", "dokumen_spbe_edit"}
-# an SPBE role: its Plant Floor and (Max) stations, plus the Stock sidebar and DOs that Paket Max's BACA grants an
-# SPBE-only Max user today (no BPT Live, Beranda, retests, reports or Alokasi: peran.md, SPBE roles), and
-# `unduh`: list export and the DO / stock PDFs were theirs on main (final review I1)
-_SPBE = {"login", "spbe", "data_kendaraan", "spbe_live", "stasiun", "stok", "kirim", "unduh", "asisten", "suara", "dokumen_spbe"}
+# an SPBE role: its Plant Floor and (Max) stations (no BPT Live, Beranda, retests, reports or Alokasi: peran.md, SPBE
+# roles), and `unduh`: list export and the DO / stock PDFs were theirs on main (final review I1). No `stok` or `kirim`
+# since the PT with a BPT and an SPBE (2026-12-17): `TANPA_CAKUPAN` locks them
+_SPBE = {"login", "spbe", "data_kendaraan", "spbe_live", "stasiun", "unduh", "asisten", "suara", "dokumen_spbe"}
 BAWAAN: dict[str, frozenset[str]] = {
 	# the region's rows only, but the same screens and edits (Alokasi, SPK) as Pertamina
 	peran.PERTAMINA: frozenset(_PERTAMINA),
@@ -129,11 +129,14 @@ TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-
 _PERTAMINA_SAJA = {"alokasi_ubah": "hanya Pertamina yang mengisi", "spk_ubah": "hanya Pertamina yang mengisi"}
 # SPA/LO writes are the MOR's alone (Abel 2026-12-16): locked for every other role, whatever a System Manager stores
 _HANYA_MOR = {f: "hanya MOR yang membuat SPA/LO" for f in _SPA_TULIS}
+# Stock and DOs are a BPT's: an SPBE has no gudang, and one PT may own a BPT and an SPBE, whose Company-wide stock, DO and
+# customer rows an SPBE role would otherwise read (the owner of both keeps them through Pemilik BPT)
+_SPBE_TANPA = {"stok": "SPBE tidak pakai gudang", "kirim": "SPBE tidak pakai DO"}
 TANPA_CAKUPAN = {
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
 	peran.PERTAMINA: dict(_HANYA_MOR),
 	akun.ADMIN: dict(_HANYA_MOR),
-	**{r: {**_PERTAMINA_SAJA, **_HANYA_MOR} for r in peran.TERCAKUP},
+	**{r: {**_PERTAMINA_SAJA, **_HANYA_MOR, **(_SPBE_TANPA if r in peran.PERAN_SPBE else {})} for r in peran.TERCAKUP},
 }
 MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own Pengguna screen
 
@@ -1140,7 +1143,14 @@ def _check_simpan(uji: dict, beri) -> None:
 
 	# owners and operators never get Alokasi/SPK edits, in any mode (fix round 1): locked, refused, never projected
 	for r in peran.TERCAKUP:
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *_SPA_TULIS}, r
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *_SPA_TULIS, *(_SPBE_TANPA if r in peran.PERAN_SPBE else ())}, r
+	# an SPBE role has no stock or DOs, even when the stored rows say on (a PT with a BPT and an SPBE, 2026-12-17)
+	for r in peran.PERAN_SPBE:
+		assert {"stok", "kirim"} <= set(daftar()["terkunci_peran"][r]) and not {"stok", "kirim"} & BAWAAN[r], r
+		for f in ("stok", "kirim"):
+			assert not boleh_peran(f, {r, peran.MAX}, {**BAWAAN, r: BAWAAN[r] | {f}}), f"{r} has {f} with a stored row on"
+	assert not {"stok", "kirim"} & set(daftar()["terkunci_peran"][peran.PEMILIK]), "an owner of a BPT lost stok or kirim"
+	assert boleh_peran("stok", {peran.PEMILIK, peran.PEMILIK_SPBE, peran.MAX}), "an owner of both lost stok"
 	# SPA/LO writes are the MOR's alone (Abel 2026-12-16): locked for Pertamina pusat and Admin Pertamina too
 	for r in (peran.PERTAMINA, akun.ADMIN):
 		assert _SPA_TULIS <= set(daftar()["terkunci_peran"][r]), r

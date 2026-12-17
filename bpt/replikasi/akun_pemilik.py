@@ -174,6 +174,17 @@ def _bpt(user: str) -> str:
 	return ", ".join(_izin(user, "Plant Floor"))
 
 
+def _jaga_aktif(aksi: str, email: str, company: str) -> None:
+	"""The operator's own site is not deactivated (the PT's other site does not count): a password or OTP reset of a
+	deactivated site's operator is refused like `simpan_user`'s switch-on, behind the Company lock and a locking read of
+	the mark (`bengkel.aktifkan` takes both; leak hunt 2026-12-17)."""
+	from bpt import bengkel
+
+	frappe.db.get_value("Company", company, "name", for_update=True)
+	if any(frappe.db.sql(bengkel.SQL_NONAKTIF, pf) for pf in _izin(email, "Plant Floor")):
+		akun._tidak(aksi, email, "nonaktif")
+
+
 @frappe.whitelist(methods=["GET"])
 def daftar() -> dict:
 	"""The owner's sites (for the form's choice: its BPTs if it holds Pemilik BPT, its SPBEs if Pemilik SPBE) and the
@@ -213,8 +224,8 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 	"""Create or change one operator of one of the owner's sites: name, site, active. A new account gets exactly BPT
 	User for a BPT or SPBE User for an SPBE (Abel 2026-12-07), System User, no welcome mail (its reset key would skip the OTP) and no password (`sandi_sementara`
 	gives the first). An existing one keeps its roles; `peran.atur` then writes the scope and gives or takes
-	Paket Max by the package. While any of the company's BPTs is deactivated (`Plant Floor.bpt_nonaktif`)
-	only `aktif` 0 is accepted. An existing operator moves only to a site of its own company and kind. Every check
+	Paket Max by the package. While that site is deactivated (`Plant Floor.bpt_nonaktif`; its PT's other site does not
+	count) only `aktif` 0 is accepted. An existing operator moves only to a site of its own company and kind. Every check
 	comes before the first write."""
 	aksi = "pemilik:simpan_user"
 	p = _jaga(aksi, email if isinstance(email, str) else "")
@@ -224,15 +235,15 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 	if not isinstance(plant_floor, str) or plant_floor not in milik:
 		akun._tidak(aksi, email, "bpt")
 	company, peran_op = milik[plant_floor].company, OPERATOR_JENIS[milik[plant_floor].jenis]
-	# a deactivated bengkel (Bengkel Baru, Abel 2026-11-06): no operator of it is switched on or created active
-	# while any of the company's BPTs is marked; deactivating stays open (a dismissed employee). The Company row is
+	# a deactivated site (Bengkel Baru, Abel 2026-11-06; per site since 2026-12-17): no operator of it is switched on or
+	# created active while its site is marked; deactivating stays open (a dismissed employee). The Company row is
 	# locked first (`bengkel.aktifkan` takes it too) and the mark read with a locking read: a plain select reads
 	# this request's snapshot, which misses an `aktifkan(0)` committed meanwhile (leak hunt RISK 2)
 	if aktif:
 		from bpt import bengkel
 
 		frappe.db.get_value("Company", company, "name", for_update=True)
-		if frappe.db.sql(bengkel.SQL_NONAKTIF, company):
+		if frappe.db.sql(bengkel.SQL_NONAKTIF, plant_floor):  # the operator's own site, not its PT's other one
 			akun._tidak(aksi, email, "nonaktif")
 	ada = frappe.db.get_value("User", email, "name")
 	sebelum = None
@@ -296,6 +307,7 @@ def sandi_sementara(email: str) -> str:
 		akun._tidak(aksi, email, "batas-sandi")
 	email = _target(email, aksi, p)
 	company = kelola(email, p[1], p.jenis)
+	_jaga_aktif(aksi, email, company)
 	pw = akun.beri_sandi_sementara(email)
 	_hitung("sandi", owner)
 	akun.audit(aksi, email, perusahaan=company)
@@ -315,6 +327,7 @@ def reset_2fa(email: str) -> str:
 		akun._tidak(aksi, email, "batas-sandi")
 	email = _target(email, aksi, p)
 	company = kelola(email, p[1], p.jenis)
+	_jaga_aktif(aksi, email, company)
 	akun.lupakan_otp(email)
 	pw = akun.beri_sandi_sementara(email)
 	_hitung("sandi", owner)

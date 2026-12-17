@@ -58,7 +58,9 @@ def ensure_masters(company: str):
 	for lain in frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "warehouse_name": ("in", bawaan)}, pluck="name"):
 		if not frappe.db.exists("Stock Ledger Entry", {"warehouse": lain}):
 			frappe.delete_doc("Warehouse", lain, ignore_permissions=True)
-	for pf in frappe.get_all("Plant Floor", filters={"company": company, "warehouse": ("is", "not set")}, pluck="name"):
+	# BPT sites only: an SPBE of the same company has no gudang (a blank bpt_jenis counts as BPT, as ensure_setup fills it)
+	filters = {"company": company, "warehouse": ("is", "not set"), "bpt_jenis": ("!=", "SPBE")}
+	for pf in frappe.get_all("Plant Floor", filters=filters, pluck="name"):
 		frappe.db.set_value("Plant Floor", pf, "warehouse", wh)
 		log.catat("Plant Floor", pf)
 	for code, name, group, uom in BARANG:
