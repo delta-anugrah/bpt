@@ -219,10 +219,17 @@ def user_terlarang(user: str) -> set[str]:
 
 # an owner's sites (through its Company permissions): has a deactivated site, has an active one (a code, not deactivated)
 SQL_BENGKEL_NONAKTIF = (
-	"select max(ifnull(pf.bpt_nonaktif, 0)), sum(ifnull(pf.bpt_kode, '') != '' and ifnull(pf.bpt_nonaktif, 0) = 0)"
+	"select max(ifnull(pf.bpt_nonaktif, 0)), sum(ifnull(pf.bpt_kode, '') != '' and ifnull(pf.bpt_nonaktif, 0) = 0"
+	" and coalesce(nullif(pf.bpt_jenis, ''), 'BPT') in %s)"
 	" from `tabUser Permission` up join `tabPlant Floor` pf on pf.company = up.for_value"
 	" where up.user = %s and up.allow = 'Company'"
 )
+
+
+def jenis_pemilik(roles) -> tuple:
+	"""The site kinds an owner's roles cover (Pemilik BPT: BPT, a blank kind counts as BPT; Pemilik SPBE: SPBE): only a
+	site of one of these is an active site of that owner (2026-12-17). Never empty, so an SQL `in` stays valid."""
+	return tuple(j for r, j in ((peran.PEMILIK, "BPT"), (peran.PEMILIK_SPBE, "SPBE")) if r in roles) or ("-",)
 # an operator's own sites (its Plant Floor permissions): how many are deactivated, how many are active and coded; and
 # how many sites of its Company permissions are deactivated (the fail-closed case of an operator with no site permission)
 SQL_OPERATOR_NONAKTIF = (
@@ -241,8 +248,8 @@ def bengkel_nonaktif(user: str, peran_ini: set | None = None) -> bool:
 	"""Whether `user` is an owner or operator (its own Has Role rows) who has lost its sites to a deactivation
 	(Bengkel Baru, leak hunt RISK 2, Abel 2026-11-06; per site since 2026-12-17): defense in depth behind `aktifkan(0)`'s
 	disable, so an account that slipped through it (a race, a hand edit) signs in to nothing (`cek_login`, `tolak_sesi`).
-	An owner (BPT or SPBE) is refused when a site of its companies is deactivated and none is active, so it keeps
-	signing in while one site runs (a PT with a BPT and an SPBE, or two PTs; a Company permission with no site never
+	An owner (BPT or SPBE) is refused when a site of its companies is deactivated and none of the kind of its
+	roles is active, so it keeps signing in while one of its own kind runs (a PT with a BPT and an SPBE, or two PTs; a Company permission with no site never
 	counts as active, leak hunt 2026-12-07); an operator is refused when any Plant Floor permission of its is
 	deactivated, or (fail closed) when it holds no active site and a company of its has a deactivated one. Nothing deactivated: never refused. Administrator and Guest never; a site that has not run migrate (no
 	column) has no deactivated BPT."""
@@ -258,7 +265,9 @@ def bengkel_nonaktif(user: str, peran_ini: set | None = None) -> bool:
 			# refused for a deactivated site of its own; and, failing closed, with no active site of its own while a
 			# company of its has a deactivated one (a hand-made operator holding a Company permission only)
 			return bool(mati_izin) or (not hidup_izin and bool(mati_pt))
-		mati, hidup = frappe.db.sql(SQL_BENGKEL_NONAKTIF, user)[0]
+		# an active site counts only when its kind matches one of the owner's roles (a Pemilik BPT of a PT whose BPT
+		# is deactivated gets nothing from the PT's SPBE: its scope would be empty)
+		mati, hidup = frappe.db.sql(SQL_BENGKEL_NONAKTIF, (jenis_pemilik(peran_ini), user))[0]
 		return bool(int(mati or 0)) and not int(hidup or 0)
 	except Exception as e:
 		if frappe.db.is_missing_column(e):

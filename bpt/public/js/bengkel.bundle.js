@@ -881,7 +881,7 @@ bpt.bengkel.pasang = function (page) {
 						try {
 							await muat(true);
 							const baru = { company: h.company, plant_floor: h.plant_floor, kode };
-							await formPemilik(baru, true, emailPemilik(b));
+							if (!h.pemilik_ada) await formPemilik(baru, true, emailPemilik(b)); // the PT's owner holds this role already: straight to the PC
 							await (jenis === "SPBE" ? formPc(null, true, h.spbe) : formPc(baru, true));
 						} catch (e) {
 							galat(e); // the dialog is gone: the screen's own line (the site itself exists already)

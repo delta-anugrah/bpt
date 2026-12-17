@@ -274,10 +274,18 @@ def _situs(jenis: str) -> list:
 
 def saran_kode(company: str, jenis: str, abbr: str | None = None) -> str:
 	"""The suggested code of a site added to `company`: its abbreviation plus S (SPBE) or B (BPT), cut to 5, upper.
-	`abbr` skips the Company read when the caller has it."""
+	A 5-letter abbreviation cuts back to itself, and a code may be taken (a Plant Floor's `bpt_kode` or a gate row's
+	name): then the first 4 letters plus the letter, then the first 3 plus the letter and a digit, the first free one
+	(M3, 2026-12-17). `abbr` skips the Company read when the caller has it."""
 	if abbr is None:
 		abbr = frappe.db.get_value("Company", company, "abbr")
-	return ((abbr or "") + ("S" if jenis == "SPBE" else "B"))[:5].upper()
+	abbr = (abbr or "").upper()
+	suf = "S" if jenis == "SPBE" else "B"
+	calon = [(abbr + suf)[:5], abbr[:4] + suf, *(abbr[:3] + suf + str(n) for n in range(2, 10))]
+	for k in calon:
+		if k != abbr and not frappe.db.exists("Plant Floor", {"bpt_kode": k}) and not frappe.db.exists("SPBE", k):
+			return k
+	return calon[0]  # all taken: the form's own refusal says so
 
 
 def _situs_per_pt() -> dict[str, list]:
@@ -476,7 +484,9 @@ def tambah_lokasi(company, jenis, kode, lintang=None, bujur=None, kota="", wilay
 	}
 	pf = _pasang(aksi, v, jenis, lantai)
 	akun.audit(aksi, pf, company=company, jenis=jenis, kode=kode)
-	return {"plant_floor": pf, "company": company, "spbe": kode if jenis == "SPBE" else None}
+	# `pemilik_ada` 1: the PT's owner already holds this kind's owner role, so the page skips the owner step (M2)
+	pemilik_ada = int(bool(_pemilik_aktif(company, PEMILIK_JENIS[jenis])))
+	return {"plant_floor": pf, "company": company, "spbe": kode if jenis == "SPBE" else None, "pemilik_ada": pemilik_ada}
 
 
 def _pasang(aksi: str, v: dict, jenis: str, lantai: str | None = None) -> str:
@@ -642,11 +652,14 @@ def buat_pemilik(plant_floor, email, nama="", pwd_sementara=None, akun_lama=0) -
 	if frappe.db.sql(SQL_NONAKTIF, pf.name):  # this site deactivated while this tab waited
 		akun._tidak(aksi, pf.name, "nonaktif")
 	# one owner account per PT (a PT may run a BPT and an SPBE, 2026-12-17): another e-mail is refused while the company
-	# has an owner of either kind, enabled or not (a disabled one comes back through `reset_pemilik`, leak hunt 2026-12-17);
-	# the same account may take the other kind's role with `akun_lama`
-	lain = sorted({u for r in peran.PEMILIK_SEMUA for u in _pemilik_aktif(pf.company, r, semua=True)} - {email})
-	if lain:
-		_salah_di("email", TEKS_PEMILIK_PT.format(email=lain[0]))
+	# has an owner of either kind that is enabled, or disabled by `aktifkan` (marked: `aktifkan(1)` brings it back, so a
+	# second owner would make two). An owner disabled by hand (unmarked, e.g. departed) is no owner any more: it blocks
+	# only `akun_lama` of another account (no foreign PT's owner attached), a brand-new owner account may replace it
+	# (I1, final fix wave 2026-12-17); the same account may take the other kind's role with `akun_lama`
+	for u in sorted({u for r in peran.PEMILIK_SEMUA for u in _pemilik_aktif(pf.company, r, semua=True)} - {email}):
+		hidup, tanda = frappe.db.get_value("User", u, ["enabled", FIELD_NONAKTIF], for_update=True) or (0, 0)
+		if hidup or tanda or lama:
+			_salah_di("email", TEKS_PEMILIK_PT.format(email=u))
 	if _pemilik_aktif(pf.company, role):
 		_salah_di("email", TEKS_ADA_PEMILIK)
 	if lama:
@@ -832,12 +845,14 @@ SQL_PC_SPBE = (
 )
 SQL_PERAN_KUNCI = "select role from `tabHas Role` where parent = %s and parenttype = 'User' for update"
 # the other active sites of an owner: a coded site, not deactivated, other than the one `aktifkan` is switching (a PT's
-# second site, or another PT's; a Company permission with no site is no reason to stay enabled, leak hunt 2026-12-07;
+# second site, or another PT's, of the kind of one of the owner's roles: a Pemilik BPT with only an SPBE left would see
+# nothing; a Company permission with no site is no reason to stay enabled, leak hunt 2026-12-07;
 # locking read: an aktifkan committed while this one waited is seen)
 SQL_LOKASI_HIDUP = (
 	"select up.for_value from `tabUser Permission` up where up.user = %s and up.allow = 'Company'"
 	" and exists (select 1 from `tabPlant Floor` pf where pf.company = up.for_value and pf.name != %s"
-	" and ifnull(pf.bpt_kode, '') != '' and ifnull(pf.bpt_nonaktif, 0) = 0) for update"
+	" and ifnull(pf.bpt_kode, '') != '' and ifnull(pf.bpt_nonaktif, 0) = 0"
+	" and coalesce(nullif(pf.bpt_jenis, ''), 'BPT') in %s) for update"  # of the kind of one of the owner's roles (M1)
 )
 
 
@@ -851,7 +866,7 @@ def _akun_bengkel(company: str, plant_floor: str) -> list[str]:
 	operators (scoped to this Plant Floor, so the PT's other site's operators are untouched) and its PCs (a BPT's PC BPT
 	accounts, an SPBE's PC SPBE accounts), all by locking reads. Administrator and anyone holding System Manager are
 	never among them (a team member scoped to a company for a test must not lock itself out), nor an owner that still
-	runs another active site (the PT's second site, or another PT's: stopping one must not lock the owner out of the
+	runs another active site of the kind of its roles (the PT's second site, or another PT's: stopping one must not lock the owner out of the
 	other; `akun.bengkel_nonaktif` refuses it only once none of its sites is active)."""
 	operator = tuple(r for r in peran.TERCAKUP if r not in peran.PEMILIK_SEMUA)
 	daftar_ = sorted(r[0] for r in frappe.db.sql(SQL_AKUN_IZIN, (peran.PEMILIK_SEMUA, "Company", company)))
@@ -868,7 +883,7 @@ def _akun_bengkel(company: str, plant_floor: str) -> list[str]:
 		roles = _peran_kunci(u)
 		if u in akun.BEBAS or akun.SYSMAN in roles:
 			continue
-		if roles & set(peran.PEMILIK_SEMUA) and frappe.db.sql(SQL_LOKASI_HIDUP, (u, plant_floor)):
+		if roles & set(peran.PEMILIK_SEMUA) and frappe.db.sql(SQL_LOKASI_HIDUP, (u, plant_floor, akun.jenis_pemilik(roles))):
 			continue
 		keluar.append(u)
 	return keluar
@@ -903,7 +918,9 @@ def aktifkan(plant_floor, aktif) -> None:
 	aksi = "bengkel:aktifkan"
 	nama_pf = plant_floor if isinstance(plant_floor, str) else ""
 	_jaga(aksi, nama_pf)
-	pf = nama_pf and frappe.db.get_value("Plant Floor", nama_pf, ["name", "company", "bpt_kode"], as_dict=True)
+	pf = nama_pf and frappe.db.get_value(
+		"Plant Floor", nama_pf, ["name", "company", "bpt_kode", "bpt_jenis"], as_dict=True
+	)
 	if not pf or not pf.bpt_kode or not pf.company:  # a site (BPT or SPBE) with a code and a company
 		akun._tidak(aksi, nama_pf, "bpt")
 	if isinstance(aktif, bool) or aktif not in (0, 1, "0", "1"):
@@ -943,8 +960,15 @@ def aktifkan(plant_floor, aktif) -> None:
 				d.set(FIELD_NONAKTIF, 1)
 			elif aktif and d.get(FIELD_NONAKTIF):
 				roles = _peran_kunci(u)
-				# owners (BPT or SPBE) and PCs come back, never operators of either kind
-				if roles & set(peran.PEMILIK_SEMUA) or not roles & {peran.OPERATOR, peran.OPERATOR_SPBE}:
+				# owners (BPT or SPBE) and PCs come back, never operators of either kind; an owner only when a site of
+				# the kind of its roles runs (this one, or another): it keeps its mark and stays off otherwise (M1)
+				if roles & set(peran.PEMILIK_SEMUA):
+					kinds = akun.jenis_pemilik(roles)
+					if (pf.bpt_jenis or "BPT") in kinds or frappe.db.sql(SQL_LOKASI_HIDUP, (u, pf.name, kinds)):
+						d.enabled = 1
+					else:
+						continue
+				elif not roles & {peran.OPERATOR, peran.OPERATOR_SPBE}:
 					d.enabled = 1
 				d.set(FIELD_NONAKTIF, 0)
 			else:
@@ -1480,6 +1504,7 @@ def _cek_ubah_paket_spbe():
 DUA_LOKASI = "PT Uji Dua Lokasi"  # BPT first, an SPBE added (Pro)
 DUA_SPBE = "PT Uji Dua SPBE"  # SPBE first, a BPT added (Max)
 PEMILIK_DL = "pemilik.dl@uji.invalid"
+PEMILIK_DR = "pemilik.dr@uji.invalid"  # the registered PT's owner, both owner roles (M2)
 
 
 def _cek_dua_lokasi(rahasia: list):
@@ -1495,6 +1520,11 @@ def _cek_dua_lokasi(rahasia: list):
 	pf = f"{DUA_LOKASI} - SPBE"
 	assert saran_kode(DUA_LOKASI, "SPBE") == "UDLS" and saran_kode(DUA_LOKASI, "BPT") == "UDLB"
 	assert saran_kode("PT Sumedang Indah", "SPBE") == "SMDS"
+	# M3: a 5-letter abbreviation would cut back to itself; a taken code (a gate row's name) moves on to a free one
+	assert saran_kode(DUA_LOKASI, "SPBE", "ABCDE") == "ABCDS" and saran_kode(DUA_LOKASI, "BPT", "abcde") == "ABCDB"
+	perangkat._spbe_uji("UDQS", "MOR 4")
+	assert saran_kode(DUA_LOKASI, "SPBE", "UDQ") == "UDQS2", saran_kode(DUA_LOKASI, "SPBE", "UDQ")
+	assert saran_kode(DUA_LOKASI, "BPT", "UDQ") == "UDQB"
 	aktifkan(DUA_LOKASI, 0)
 	_salah(lambda: tambah_lokasi(DUA_LOKASI, "SPBE", "UDLS"), "company", TEKS_LOKASI_NONAKTIF)
 	aktifkan(DUA_LOKASI, 1)
@@ -1520,7 +1550,8 @@ def _cek_dua_lokasi(rahasia: list):
 
 	# an SPBE added to the BPT's PT: one Company, the site's own Plant Floor, 8 stations, a linked gate row
 	h = tambah_lokasi(DUA_LOKASI, "SPBE", "UDLS")
-	assert h == {"plant_floor": pf, "company": DUA_LOKASI, "spbe": "UDLS"}, h
+	# pemilik_ada 0: the PT's owner holds Pemilik BPT only, so the page asks for the SPBE owner step (M2)
+	assert h == {"plant_floor": pf, "company": DUA_LOKASI, "spbe": "UDLS", "pemilik_ada": 0}, h
 	assert frappe.db.count("Company", {"name": DUA_LOKASI}) == 1 and not frappe.db.exists("Company", pf)
 	c = frappe.db.get_value("Company", DUA_LOKASI, ["abbr", "bpt_paket"])
 	assert c == ("UDL", "Pro"), f"the PT's package or abbr moved: {c}"
@@ -1548,11 +1579,21 @@ def _cek_dua_lokasi(rahasia: list):
 	_salah(lambda: buat_pemilik(pf, OPERATOR_UJI, akun_lama=1), "email", ada)
 	_salah(lambda: buat_pemilik(pf, PEMILIK_DL, "Pemilik DL"), "email", TEKS_EMAIL_ADA_PEMILIK)
 	assert not frappe.db.exists("User", "lain.dl@uji.invalid"), "a second owner"
-	# a disabled owner still holds the PT (leak hunt 2026-12-17): a new person goes through reset_pemilik, not a second account
-	frappe.db.set_value("User", PEMILIK_DL, "enabled", 0)
+	# a disabled owner (leak hunt 2026-12-17, I1 of the final fix wave): one `aktifkan` switched off (marked) still holds
+	# the PT, since `aktifkan(1)` brings it back; one disabled by hand (unmarked: departed) is a dead end no more
+	frappe.db.set_value("User", PEMILIK_DL, {"enabled": 0, FIELD_NONAKTIF: 1})
 	_salah(lambda: buat_pemilik(pf, "lain.dl@uji.invalid", "Lain"), "email", ada)
+	_salah(lambda: buat_pemilik(pf, "lain.dl@uji.invalid", akun_lama=1), "email", ada)
+	frappe.db.set_value("User", PEMILIK_DL, FIELD_NONAKTIF, 0)  # now disabled by hand
+	_salah(lambda: buat_pemilik(pf, "lain.dl@uji.invalid", akun_lama=1), "email", ada)  # no foreign owner attached
+	_salah(lambda: buat_pemilik(pf, OPERATOR_UJI, akun_lama=1), "email", ada)
+	assert not frappe.db.exists("User", "lain.dl@uji.invalid")
+	frappe.db.savepoint("i1_pemilik_baru")
+	assert buat_pemilik(pf, "lain.dl@uji.invalid", "Lain") is not None, "a brand-new owner may replace a departed one"
+	assert frappe.db.exists("User", "lain.dl@uji.invalid") and peran.PEMILIK_SPBE in akun.peran_user("lain.dl@uji.invalid")
+	frappe.db.rollback(save_point="i1_pemilik_baru")
 	frappe.db.set_value("User", PEMILIK_DL, "enabled", 1)
-	assert not frappe.db.exists("User", "lain.dl@uji.invalid"), "a second owner beside a disabled one"
+	assert not frappe.db.exists("User", "lain.dl@uji.invalid"), "a second owner beside an enabled one"
 	assert buat_pemilik(pf, PEMILIK_DL, akun_lama=1) is None
 	assert akun.peran_user(PEMILIK_DL) == {peran.PEMILIK, peran.PEMILIK_SPBE}, akun.peran_user(PEMILIK_DL)
 	izin = frappe.get_all(
@@ -1582,7 +1623,7 @@ def _cek_dua_lokasi(rahasia: list):
 	k = next(x for x in daftar()["situs_spbe"] if x["company"] == DUA_SPBE)
 	assert (k["saudara"], k["saran_kode"]) == (None, "UDBB"), k
 	h = tambah_lokasi(DUA_SPBE, "BPT", "UDBB", kota="Kota Baru")
-	assert h == {"plant_floor": pf2, "company": DUA_SPBE, "spbe": None}, h
+	assert h == {"plant_floor": pf2, "company": DUA_SPBE, "spbe": None, "pemilik_ada": 0}, h  # no owner yet
 	lantai = frappe.db.get_value(
 		"Plant Floor", pf2, ["bpt_jenis", "bpt_kode", "bpt_mor", "warehouse", "bpt_kota", "bpt_data_contoh"]
 	)
@@ -1594,6 +1635,7 @@ def _cek_dua_lokasi(rahasia: list):
 	assert frappe.db.count("Alokasi Tabung", {"plant_floor": pf2}) == 1, "no Alokasi row for the added BPT"
 	assert frappe.db.get_value("Company", DUA_SPBE, "bpt_paket") == "Max"
 	_salah(lambda: tambah_lokasi(DUA_SPBE, "BPT", "UDBC"), "jenis", "PT ini sudah punya BPT.")
+	assert saran_kode(DUA_SPBE, "BPT") == "UDBB2", "the suggestion took a code a Plant Floor holds"  # M3
 	b2 = next(x for x in daftar()["bengkel"] if x["company"] == DUA_SPBE)
 	assert b2["saudara"] == {"plant_floor": DUA_SPBE, "jenis": "SPBE", "kode": "UDB"}, b2["saudara"]
 
@@ -1610,7 +1652,11 @@ def _cek_dua_lokasi(rahasia: list):
 		 "lintang": -6.9, "bujur": 107.6, "jenis": "SPBE"},
 		contoh=False,
 	)
-	pf3 = tambah_lokasi(nama, "BPT", "UDRB")["plant_floor"]
+	# M2: the PT's owner already holds Pemilik BPT as well as Pemilik SPBE: the page skips the owner step
+	peran.atur(akun._user_uji(PEMILIK_DR, peran.PEMILIK, peran.PEMILIK_SPBE).name, nama)
+	h3 = tambah_lokasi(nama, "BPT", "UDRB")
+	assert h3["pemilik_ada"] == 1, h3
+	pf3 = h3["plant_floor"]
 	assert pf3 == f"{nama} - BPT"
 	assert frappe.db.get_value("Alokasi Tabung", nama, "plant_floor") == pf3, "the registered row missed the BPT"
 	assert not frappe.db.exists("Alokasi Tabung", pf3), "a second Alokasi row for the registered PT"
@@ -1621,6 +1667,7 @@ def _cek_dua_lokasi(rahasia: list):
 	_cek_nonaktif_lokasi(rahasia)
 
 
+OWNER_DL_BPT = "pemilik.dl.bpt@uji.invalid"  # hand-made Pemilik BPT only, in a PT that also runs an SPBE (M1)
 OPERATOR_DL_BPT = "operator.dl.bpt@uji.invalid"
 OPERATOR_DL_SPBE = "operator.dl.spbe@uji.invalid"
 OPERATOR_DL_TANPA = "operator.dl.tanpa@uji.invalid"  # hand-made: a Company permission, no Plant Floor permission
@@ -1694,6 +1741,27 @@ def _cek_nonaktif_lokasi(rahasia: list):
 	aktifkan(pf_b, 1)
 	assert hidup(PEMILIK_DL, op_b, op_s, pc_b, pc_s) == [1, 0, 0, 1, 1], hidup(PEMILIK_DL, op_b, op_s, pc_b, pc_s)
 	assert not akun.bengkel_nonaktif(op_b) and not akun.bengkel_nonaktif(op_s)
+	# M1: an owner's active site is one of the kind of its roles. A Pemilik BPT only (hand-made beside PEMILIK_DL) of a PT
+	# that also runs an SPBE: with the BPT deactivated its scope would be empty, so it stops though the SPBE is active
+	solo = akun._user_uji(OWNER_DL_BPT, peran.PEMILIK).name
+	peran.atur(solo, DUA_LOKASI)
+	assert hidup(solo) == [1] and not akun.bengkel_nonaktif(solo)
+	aktifkan(pf_s, 0)  # its own kind runs: it stays
+	assert hidup(solo) == [1] and not akun.bengkel_nonaktif(solo), "the owner of the BPT stopped with the SPBE"
+	aktifkan(pf_s, 1)
+	aktifkan(pf_b, 0)  # the SPBE is active, the BPT is not
+	assert hidup(solo, PEMILIK_DL) == [0, 1], hidup(solo, PEMILIK_DL)  # PEMILIK_DL holds Pemilik SPBE too: stays
+	assert frappe.db.get_value("User", solo, FIELD_NONAKTIF) == 1 and akun.bengkel_nonaktif(solo)
+	assert not akun.bengkel_nonaktif(PEMILIK_DL)
+	assert akun.bengkel_nonaktif(solo, {peran.PEMILIK}) and not akun.bengkel_nonaktif(solo, {peran.PEMILIK_SPBE})
+	aktifkan(pf_s, 0)  # both off: both owners stop
+	assert hidup(solo, PEMILIK_DL) == [0, 0], hidup(solo, PEMILIK_DL)
+	aktifkan(pf_s, 1)  # the SPBE alone back: its owner returns, the BPT-only owner stays off and keeps its mark
+	assert hidup(solo, PEMILIK_DL) == [0, 1], hidup(solo, PEMILIK_DL)
+	assert frappe.db.get_value("User", solo, FIELD_NONAKTIF) == 1, "the BPT-only owner lost its mark"
+	aktifkan(pf_b, 1)
+	assert hidup(solo) == [1] and not akun.bengkel_nonaktif(solo), "aktifkan(1) left the BPT-only owner off"
+	assert not frappe.db.get_value("User", solo, FIELD_NONAKTIF)
 	_salah(lambda: aktifkan(pf_b, 2), "aktif")
 	assert _ditolak(lambda: aktifkan(f"{DUA_LOKASI} - Tidak Ada", 0)), "aktifkan on an unknown site"
 
