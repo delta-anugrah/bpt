@@ -2,15 +2,17 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## Master SPBE and the SOP gate flow: v0.0.102, Abel 2026-12-17
+## Master SPBE and the SOP gate flow: v0.0.102 + menu v0.0.103, Abel 2026-12-17
 
 Cloud side built on `feat/master-spbe-sop` (specs `2026-12-16-master-spbe-cloud-design.md`,
 `2026-12-17-alur-gate-sop-design.md`, contract `2026-11-14-kontrak-spbe-v1.md` 4.1, 4.10-4.12). Left:
 
 - Order: the cloud first, then spbe-gate's side. An older cloud refuses the new visit fields, `ketidaksesuaian`,
   `palang` and the four new doors.
-- After merge: deploy to the cloud and the demo; patch `master_spbe_mor` runs on migrate (gate-made masters get
-  their SPBE's MOR).
+- Deploy v0.0.103 (tag 2026-12-17; also the Master SPBE menu, PR #198) to the cloud and the demo: the inventories
+  are bumped, Abel runs the playbook. Patch `master_spbe_mor` runs on migrate (gate-made masters get their SPBE's
+  MOR). Then check in Desk as a MOR user: the tile Master SPBE, its sidebar Dokumen SPA/LO, Perusahaan Angkutan,
+  Kendaraan, Awak.
 - End-to-end test with a real PC SPBE: `tarik_master`, a GR from a BAST and a GI from an agent truck leaving.
 - Open points: the bon printer model, the opening stock balance per SPBE, the PDF's contradiction on who decides the
   exit.
@@ -23,7 +25,7 @@ The cloud side is merged (an empty quantity stored as 0, `spbe.kirim` accepts a 
 - Merge spbe-gate's companion branch `feat/dokumen-tanpa-jumlah` (the gate shows "Tanpa jumlah", no variance or
   quantity check for 0; its history and the LO checklist question too) only after this cloud version is live: an
   older cloud refuses a gate document with qty 0 (`qty-rentang`).
-- Deploy v0.0.100 to the cloud and the demo, then test an LO without a quantity end to end (cloud → gate pull → gate
+- Deploy (v0.0.103 carries it, item above), then test an LO without a quantity end to end (cloud → gate pull → gate
   in/out → status back to the cloud).
 
 ## Site PC updates controlled from the cloud (Abel 2026-12-16)
