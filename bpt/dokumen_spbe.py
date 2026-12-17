@@ -31,7 +31,7 @@ KOLOM = (
 	"alasan", "cek_cloud", "bentrok_dengan", "valid_from", "valid_to", "alasan_batal", "diubah_di_gate",
 )  # label fields only: never `company_id` or `vehicle_id`
 TOLAK = "Tidak diizinkan."
-ALASAN_EDIT_MIN = 10  # the same rule runs on the gate (Task 8)
+ALASAN_EDIT_MIN = 2  # the same rule runs on the gate (Task 8)
 RIWAYAT_MAKS = 100
 TAHUN = (2001, 2099)  # a validity date's years (`_waktu`)
 
@@ -314,7 +314,7 @@ def batal(name, alasan) -> dict:
 		_tolak_status(ada)
 	if ada.sumber != "Cloud" or ada.status != "OPEN" or ada.type not in JENIS:
 		frappe.throw("Hanya dokumen buatan cloud yang masih Terbuka yang bisa dibatalkan.")
-	alasan = _teks("Alasan pembatalan", alasan, 5, 300)
+	alasan = _teks("Alasan pembatalan", alasan, ALASAN_EDIT_MIN, 300)
 	doc = frappe.get_doc(DT, name)
 	doc.status, doc.alasan_batal, doc.updated_at = "CANCELLED", alasan, now_datetime()
 	doc.save(ignore_permissions=True)
@@ -573,7 +573,7 @@ def _uji(tpm, setup):
 		{"doctype": DT, "name": str(uuid.uuid4()), "spbe": a, "type": "LO", "number": "LO/CEK/G", "status": "OPEN", "sumber": "Manual gate"}
 	).insert(ignore_permissions=True)
 	ditolak(adm, batal, g.name, "alasan cukup panjang")
-	ditolak(adm, batal, r["name"], "abc")
+	ditolak(adm, batal, r["name"], "a")
 	ditolak(adm, batal, r["name"], "alasan <b> panjang")
 	ditolak(mor, batal, str(uuid.uuid4()), "alasan cukup panjang", jenis=frappe.PermissionError)
 	sebagai(adm, batal, r["name"], "salah ketik nomor")
@@ -668,10 +668,11 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 	baris = akses.baris()
 	akses._tulis({r: baris[r] | ({"dokumen_spbe_edit"} if "dokumen_spbe_ubah" in akses.BAWAAN[r] else set()) for r in baris})
 	try:
-		assert not alasan_jelas("aaaaaaaaaa") and not alasan_jelas("salah") and not alasan_jelas("  abc   ")
-		assert alasan_jelas("salah ketik jumlah") and alasan_jelas("  ab ab ab ab  ")
+		assert not alasan_jelas("aaaaaaaaaa") and not alasan_jelas("a") and not alasan_jelas("aa")
+		assert not alasan_jelas("  a   ") and not alasan_jelas("")
+		assert alasan_jelas("ok") and alasan_jelas("salah") and alasan_jelas("  ab ab ab ab  ")
 		e = sebagai(pert, buat, **isi(a, number="LO/CEK/E1", qty=560))["name"]
-		for salah in ("aaaaaaaaaa", "salah", "", None):
+		for salah in ("aaaaaaaaaa", "a", "aa", "", None):
 			ditolak(pert, ubah, e, salah, qty=600)
 		ditolak(pert, ubah, e, "alasan <b> panjang", qty=600)
 		assert "Tidak ada yang berubah" in ditolak(pert, ubah, e, "tidak jadi ubah apa-apa")
