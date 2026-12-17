@@ -6,7 +6,9 @@ Open work that is agreed but not scheduled. Newest first. Remove an item when it
 
 Shipped on `feat/pt-dua-lokasi`: one Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" /
 "+ Tambah BPT" on the Bengkel page), one owner per PT, deactivation per site, owners scoped by their roles' site kind,
-SPBE roles locked out of stock, DOs, customers and the gudang. Left:
+SPBE roles locked out of stock, DOs, customers and the gudang. Released as v0.0.106 (PR #203, tag and image
+2026-12-18); the cloud inventory is bumped to v0.0.106, the cloud still runs v0.0.103 and the demo v0.0.100 until Abel
+runs the playbook. Left:
 
 - Before deploying, check the real cloud owners' roles against their sites' kind: `peran.sinkron` at migrate refuses an
   owner whose only owner role does not match its only site's kind (fail closed).
@@ -49,14 +51,14 @@ Merged (PR #200): `spbe.kirim`'s reason fields (override `reason`, visit `substi
 - v0.0.105 (PR #201, merged): the 1 truck = 1 crew rule is dropped, a crew belongs to its PT and drives
   any of its trucks; the Awak dialog and list have no Truk; nothing to migrate (an old row's `vehicle_id`/`plate` are cleared on its next save).
   Gate side merged too (spbe-gate #99: a crew of the truck's PT passes, another PT's is held); next there: two roles
-  only (Gate Keeper, Developer) with `manager_hold` off. Deploy: bump the inventories to v0.0.105, Abel runs the playbook.
+  only (Gate Keeper, Developer) with `manager_hold` off. Deploy: v0.0.106 carries it (cloud inventory bumped, the demo's still says v0.0.105; Abel runs the playbook).
 
 Cloud side built on `feat/master-spbe-sop` (specs `2026-12-16-master-spbe-cloud-design.md`,
 `2026-12-17-alur-gate-sop-design.md`, contract `2026-11-14-kontrak-spbe-v1.md` 4.1, 4.10-4.12). Left:
 
 - Order: the cloud first, then spbe-gate's side. An older cloud refuses the new visit fields, `ketidaksesuaian`,
   `palang` and the four new doors.
-- Deploy v0.0.103 (tag 2026-12-17; also the Master SPBE menu, PR #198) to the cloud and the demo: the inventories
+- Deploy v0.0.106 (carries v0.0.103's Master SPBE menu, PR #198) to the cloud and the demo: the inventories
   are bumped, Abel runs the playbook. Patch `master_spbe_mor` runs on migrate (gate-made masters get their SPBE's
   MOR). Then check in Desk as a MOR user: the tile Master SPBE, its sidebar Dokumen SPA/LO, Perusahaan Angkutan,
   Kendaraan, Awak.
@@ -72,7 +74,7 @@ The cloud side is merged (an empty quantity stored as 0, `spbe.kirim` accepts a 
 - Merge spbe-gate's companion branch `feat/dokumen-tanpa-jumlah` (the gate shows "Tanpa jumlah", no variance or
   quantity check for 0; its history and the LO checklist question too) only after this cloud version is live: an
   older cloud refuses a gate document with qty 0 (`qty-rentang`).
-- Deploy (v0.0.103 carries it, item above), then test an LO without a quantity end to end (cloud → gate pull → gate
+- Deploy (v0.0.106 carries it, item above), then test an LO without a quantity end to end (cloud → gate pull → gate
   in/out → status back to the cloud).
 
 ## Site PC updates controlled from the cloud (Abel 2026-12-16)
