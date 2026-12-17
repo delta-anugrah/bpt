@@ -455,7 +455,7 @@ bpt.bengkel.pasang = function (page) {
 		const saudara = b.saudara
 			? `<button class="chip saudara" data-a="saudara" data-i="${i}" data-k="${k}">juga punya ${esc(b.saudara.jenis)} ${esc(b.saudara.kode)}</button>`
 			: "";
-		return `<div class="kartu${b.nonaktif ? " mati" : ""}">
+		return `<div class="kartu${b.nonaktif ? " mati" : ""}" data-pf="${esc(b.plant_floor)}">
 			<div class="kepala"><div><div class="judul">${esc(b.company)}${b.nonaktif ? '<span class="chip mati">Nonaktif</span>' : ""}</div>
 				<div class="sub">${sub.map(esc).join(" · ")}</div>${saudara}</div>
 				<div class="kanan"><label>Paket</label>${paket}</div></div>
@@ -878,13 +878,17 @@ bpt.bengkel.pasang = function (page) {
 						d.hide();
 						frappe.show_alert({ message: `${jenis} ${esc(kode)} ditambahkan ke ${esc(h.company)}.`, indicator: "green" });
 						tab = jenis === "SPBE" ? "spbe" : "bengkel";
-						await muat(true);
-						const baru = { company: h.company, plant_floor: h.plant_floor, kode };
-						await formPemilik(baru, true, emailPemilik(b));
-						await (jenis === "SPBE" ? formPc(null, true, h.spbe) : formPc(baru, true));
+						try {
+							await muat(true);
+							const baru = { company: h.company, plant_floor: h.plant_floor, kode };
+							await formPemilik(baru, true, emailPemilik(b));
+							await (jenis === "SPBE" ? formPc(null, true, h.spbe) : formPc(baru, true));
+						} catch (e) {
+							galat(e); // the dialog is gone: the screen's own line (the site itself exists already)
+						}
 						muat();
 					})
-					.catch(() => {}),
+					.catch(() => {}), // a refusal of the call itself is already drawn in the dialog
 		});
 		d.show();
 	}
@@ -896,7 +900,7 @@ bpt.bengkel.pasang = function (page) {
 		let teks;
 		if (aktif) {
 			teks = s
-				? `Aktifkan lagi ${nama}? PC lokasi ini aktif kembali, dan pemilik PT ikut aktif bila tadi ikut dinonaktifkan. Operator lokasi ini tetap nonaktif sampai pemilik mengaktifkannya.`
+				? `Aktifkan lagi ${nama}? PC lokasi ini aktif kembali. ${s.nonaktif ? "Pemilik PT ikut aktif kembali." : "Pemilik PT tetap aktif."} Operator lokasi ini tetap nonaktif sampai pemilik mengaktifkannya.`
 				: `Aktifkan lagi ${nama}? Pemilik dan PC-nya aktif kembali; operator tetap nonaktif sampai pemilik mengaktifkannya.`;
 		} else if (!s) {
 			teks = `Nonaktifkan ${nama}? Pemilik, operator dan PC-nya dinonaktifkan dan sesinya diakhiri. Datanya tetap tersimpan.`;
@@ -958,12 +962,12 @@ bpt.bengkel.pasang = function (page) {
 			pemilik: () => formPemilik(b, false, emailPemilik(kartuSaudara(b))),
 			tambahlokasi: () => tambahLokasi(b),
 			saudara: () => {
-				// the PT's other site is on the other tab: search its code and bring its card into view
+				// the PT's other site is on the other tab: search the PT's name and its code, scroll to that exact card
 				tab = b.saudara.jenis === "SPBE" ? "spbe" : "bengkel";
-				cari = b.saudara.kode || "";
+				cari = `${b.company} ${b.saudara.kode || ""}`.trim();
 				isi.find("input.cari").val(cari);
 				gambar();
-				isi.find(".daftar .kartu").first()[0]?.scrollIntoView({ block: "center" });
+				[...isi.find(".daftar .kartu")].find((el) => el.dataset.pf === b.saudara.plant_floor)?.scrollIntoView({ block: "center" });
 			},
 			reset: () => resetPemilik(b),
 			pc: () => (spbe ? formPc(null, false, b.gerbang) : formPc(b)),

@@ -170,7 +170,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   browser), Buat makes the SPBE, the owner dialog opens with `akun_lama` ticked and the PT owner's e-mail, the PC step is skipped,
   both cards carry "juga punya ..." and lose their Tambah button, the chip switches tab and fills the search, a Paket change
   asks first ("No" keeps Max), Nonaktifkan on the SPBE card names that site, only that card turns Nonaktif (the owner stays
-  enabled, the BPT's `bpt_nonaktif` stays 0), Aktifkan lagi. Deletes what it made (also before the run and on failure); fails on a dialog, JS error or
+  enabled, the BPT's `bpt_nonaktif` stays 0), Aktifkan lagi (text "Pemilik PT tetap aktif."); before Tambah SPBE the one-site
+  Nonaktifkan text (owner stops too) is read and cancelled. `*.localhost` sites only. Deletes what it made (also before the run and on failure; its
+  Log Replikasi rows stay, the count is printed); fails on a dialog, JS error or
   4xx/5xx. Stills `out/bengkel_dua_*.jpg`; last line `bengkel_dua_desk: lulus`.
 - `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`

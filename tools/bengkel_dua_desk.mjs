@@ -9,7 +9,9 @@
 // finds the other card; a BPT card with a sibling has no "+ Tambah SPBE"; the Paket change asks first; Nonaktifkan on
 // the SPBE card names that site and says the owner stays, only the SPBE card turns Nonaktif (the BPT's does not,
 // the owner stays enabled), Aktifkan lagi puts it back.
-// Everything it made goes at the end (also on failure, and before the run). Fails on any Frappe dialog, JS error or
+// Everything it made goes at the end (also on failure, and before the run), except its Log Replikasi rows: that
+// change log is the replication sequence (never edited by hand), so its rows naming the PT stay, and their number
+// is printed. Fails on any Frappe dialog, JS error or
 // HTTP 4xx/5xx. Stills to out/bengkel_dua_*.jpg. Last line `bengkel_dua_desk: lulus`.
 import {chromium} from 'playwright-core';
 import {execFileSync} from 'child_process';
@@ -17,6 +19,8 @@ import {mkdirSync} from 'fs';
 
 const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', OUT = new URL('out/', import.meta.url).pathname;
 const SITE = process.env.CRAWL_SITE || 'cloud.localhost', PORT = process.env.BPT_PORT || '8001';
+// it creates and deletes a PT, a user and their stations: a dev site only
+if (!SITE.endsWith('.localhost')) { console.log(`bengkel_dua_desk: ${SITE} is not a *.localhost site`); process.exit(1); }
 const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe, json\nfrappe.init(site=${JSON.stringify(SITE)}, sites_path=".")\nfrappe.connect()\n${code}`],
   {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
 const login = user => py(`from frappe.auth import CookieManager, LoginManager
@@ -132,6 +136,15 @@ try {
   let k = kartu().first();
   check(await tombolKartu(k, '+ Tambah SPBE').count() === 1, 'the BPT card has no "+ Tambah SPBE"');
   check(await k.locator('.chip.saudara').count() === 0, 'a one-site PT shows a "juga punya" chip');
+  // a one-site PT: its Nonaktifkan stops the owner too (read, then "No")
+  await tombolKartu(k, 'Nonaktifkan').click();
+  const d1 = modal('Nonaktifkan ' + PT);
+  await d1.waitFor();
+  const kata1 = await d1.textContent();
+  check(/Pemilik, operator dan PC-nya dinonaktifkan/.test(kata1) && !/tetap aktif/.test(kata1), 'the one-site confirm text: ' + kata1.slice(0, 300));
+  await d1.locator('button:has-text("No")').click();
+  await page.locator('.modal.show').waitFor({state: 'detached', timeout: 15000});
+  check(py(`print(frappe.db.get_value("Plant Floor", ${JSON.stringify(PT)}, "bpt_nonaktif"))`) === '0', 'a "No" deactivated the BPT');
   await page.screenshot({path: OUT + 'bengkel_dua_1_kartu.jpg', quality: 70});
 
   // 2. the dialog, prefilled
@@ -182,8 +195,9 @@ try {
   // 5. the chip: the BPT tab, the sibling found and shown
   await chip.click();
   await page.waitForFunction(() => document.querySelector('.bpt-bengkel .tab-bengkel [aria-selected=true]')?.dataset.tab === 'bengkel');
-  check(await page.inputValue(akar + ' input.cari') === BPT_KODE, 'the search box was not filled with the sibling code');
+  check(await page.inputValue(akar + ' input.cari') === `${PT} ${BPT_KODE}`, 'the search box was not filled with the PT and the sibling code');
   k = kartu().first();
+  check(await k.getAttribute('data-pf') === PT, 'the found card is not the BPT\'s: ' + await k.getAttribute('data-pf'));
   const chipBpt = k.locator('.chip.saudara');
   check(await kartu().count() === 1 && (await chipBpt.textContent()).trim() === 'juga punya SPBE ' + SPBE_KODE, 'the BPT card chip: ' + await chipBpt.allTextContents());
   check(await tombolKartu(k, '+ Tambah SPBE').count() === 0, 'the BPT card of a two-site PT still offers + Tambah SPBE');
@@ -230,6 +244,8 @@ try {
   await tombolKartu(kartu().first(), 'Aktifkan lagi').click();
   const da = modal('Aktifkan lagi ' + LANTAI_SPBE);
   await da.waitFor();
+  const kataA = await da.textContent();
+  check(/Pemilik PT tetap aktif\./.test(kataA) && !/ikut aktif kembali/.test(kataA), 'the Aktifkan lagi text: ' + kataA.slice(0, 300));
   await da.locator('.btn-primary').click();
   await page.locator('.modal.show').waitFor({state: 'detached', timeout: 15000});
   await page.waitForFunction(() => [...document.querySelectorAll('.bpt-bengkel .kartu')].some(c => /UJ2/.test(c.textContent) && !c.querySelector('.chip.mati')), null, {timeout: 20000})
@@ -243,6 +259,8 @@ try {
   for (const s of sids) py(`frappe.db.delete("Sessions", {"sid": ${JSON.stringify(s)}}); frappe.db.commit()`);
   const sisa = bersihkan();
   if (Object.keys(sisa).length) fails.push('left behind: ' + JSON.stringify(sisa));
+  // the change log keeps its rows (see the header): say how many name the PT
+  console.log('Log Replikasi rows left naming the PT: ' + py(`print(frappe.db.count("Log Replikasi", {"nama": ("like", ${JSON.stringify(PT + '%')})}))`));
 }
 if (fails.length) { console.log('bengkel_dua_desk: GAGAL\n- ' + fails.join('\n- ')); process.exit(1); }
 console.log('bengkel_dua_desk: lulus');

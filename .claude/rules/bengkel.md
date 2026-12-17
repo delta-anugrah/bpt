@@ -179,17 +179,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   PC" or, with no gate row yet, "gerbang belum terdaftar" and "+ Daftarkan Gerbang", Nonaktifkan / Aktifkan lagi); a gate
   row with no site keeps its old card, and a "Tanpa SPBE" card holds PCs whose SPBE was deleted (they can still be cut).
   The owner dialog has "Pakai akun pemilik yang sudah ada" (`akun_lama`: hides name and password).
-  **Two sites in one PT on the page** (2026-12-17): a card's sub line starts with `lokasi` when it is not the PT's name;
-  a PT with `saudara` shows a blue chip "juga punya SPBE <kode>" / "juga punya BPT <kode>" (a button: it switches to the
-  other kind's tab, fills the search box with that code and scrolls to the card). An active card without `saudara`
-  has "+ Tambah SPBE" (BPT card) or "+ Tambah BPT" (SPBE card): a dialog with Kode (`saran_kode`, `POLA_KODE` checked in the
-  browser), Koordinat, Kota and Wilayah prefilled from the card, MOR and Paket read-only, "Buat" calls `tambah_lokasi`, then the owner
-  dialog opens with `akun_lama` ticked and the PT's owner e-mail (the card's first active owner; a card's "+ Tambah Pemilik"
-  offers the sibling card's owner the same way), then Tambah PC (SPBE: its new gate row picked); the page switches to the
-  new site's tab. Nonaktifkan / Aktifkan lagi send the card's `lokasi` (`aktifkan(plant_floor, aktif)`) and the confirm names
-  that site: a PT with one site says the owner stops too, with a second active site only that site's operators and PCs
-  stop and the owner stays, with the second already off the owner stops too. A Paket change on a PT with `saudara` asks
-  "Paket berlaku untuk BPT dan SPBE PT ini." first ("No" puts the old one back). Test `node tools/bengkel_dua_desk.mjs`. Per PC a dot and a chip: Aktif (green; yellow before its first report, "lapor
+  Per PC a dot and a chip: Aktif (green; yellow before its first report, "lapor
   belum pernah"), Tidak lapor (red: Aktif, reported once, silent `MENIT_BASI` 5 min or more), Menunggu aktivasi ("kode
   berlaku sampai HH:MM", or "Kode habis, buat PC baru"), Dicabut (greyed, no button); a detail line "lapor N menit lalu
   · sertifikat s.d. <tanggal> · antrian <n>" plus "karantina <n>" above 0 and "agen <versi>"; "Cabut" (confirm "Cabut
@@ -197,6 +187,20 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   error line). Every value through `esc`. The stale or backed-up PC alarm (a Notification Log per System Manager) is
   `perangkat.alarm` (`replikasi.md`, Site PCs); the page's "Tidak lapor" is narrower: a never-reported Aktif PC
   alarms after 5 minutes but is yellow here (`daftar` sends no `modified`).
+- **Two sites in one PT on the page** (2026-12-17): a card's sub line starts with `lokasi` when it is not the PT's name;
+  a PT with `saudara` shows a blue chip "juga punya SPBE <kode>" / "juga punya BPT <kode>" (a button: it switches to the
+  other kind's tab, searches the PT's name and that code, and scrolls to the exact card by its `data-pf`). An active card
+  without `saudara` has "+ Tambah SPBE" (BPT card) or "+ Tambah BPT" (SPBE card): a dialog with Kode (`saran_kode`,
+  `POLA_KODE` checked in the browser), Koordinat, Kota and Wilayah prefilled from the card, MOR and Paket read-only,
+  "Buat" calls `tambah_lokasi`, then the owner dialog opens with `akun_lama` ticked and the PT's owner e-mail (the card's
+  first active owner; a card's "+ Tambah Pemilik" offers the sibling card's owner the same way), then Tambah PC (SPBE:
+  its new gate row picked); the page switches to the new site's tab. A failure after the dialog closed goes to the
+  screen's error line. Nonaktifkan / Aktifkan lagi send the card's `lokasi` (`aktifkan(plant_floor, aktif)`) and the
+  confirm names that site: a PT with one site says the owner stops too; with a second active site only that site's
+  operators and PCs stop and the owner stays; with the second already off the owner stops too (Aktifkan lagi says
+  "Pemilik PT ikut aktif kembali." or "Pemilik PT tetap aktif." by the sibling's state). A Paket change on a PT with
+  `saudara` asks "Paket berlaku untuk BPT dan SPBE PT ini." first ("No" puts the old one back). Test
+  `node tools/bengkel_dua_desk.mjs`.
 - **Daftar SPBE** (rehearsal snags 14 and 6, 2026-11-23; linked to its site in Task 7, 2026-11-24): a dialog (SPBE
   (lokasi), Kode, Nama SPBE, MOR, Kota) that calls `daftar_spbe(kode, nama_spbe, mor, kota, plant_floor)` (POST,
   `_jaga`). "SPBE (lokasi)" is required, a Select of `daftar().lokasi_spbe` (SPBE Plant Floors no gate row links
