@@ -124,7 +124,7 @@ SPEK = {
 		"approver_code": (("kode",), False),
 		"approver_name": (NAMA_PEMBUAT, False),
 		"substitute": (("bool", (0, 1)), False),
-		"substitute_reason": (("teks", 10, 500), False),
+		"substitute_reason": (("teks", 2, 500), False),
 		"other_mor": (("enum", MOR_SAH), False),
 		"manual": (("bool", (0, 1)), False),
 	},
@@ -133,7 +133,7 @@ SPEK = {
 		"user_id": (("id",), False),
 		"hold_code": (("pola", r"[A-Z0-9_]{1,40}"), True),
 		"action": (("enum", ("ALLOW", "REJECT")), True),
-		"reason": (("teks", 10, 500), True),
+		"reason": (("teks", 2, 500), True),
 		"lane_code": (("kode",), True),
 		"plate": (PLAT, False),
 		"user_code": (("kode",), False),
@@ -178,7 +178,7 @@ SPEK = {
 		"cloud_checked": (("bool", ("Belum dicek cloud", "Sudah dicek")), False),
 		# a gate keeper's fix of an OPEN document (contract 4.8): never stored on the row, only in its history
 		"edited_by_name": (("teks", 1, 140), False),
-		"edit_reason": (("teks", 10, 500), False),
+		"edit_reason": (("teks", 2, 500), False),
 		"edited_at": (("waktu",), False),
 		# the gate's own document_edits id of that edit: names its history row, so a resent payload adds none and the
 		# pull sends the gate its own id back (E2E B1 2026-12-16: a fresh uuid7 showed every gate edit twice)
@@ -193,7 +193,7 @@ SPEK = {
 		"decided_by_code": (("kode",), False),
 		"decided_by_name": (NAMA_PEMBUAT, False),
 		"decided_at": (("waktu",), False),
-		"reason": (("teks", 10, 500), False),
+		"reason": (("teks", 2, 500), False),
 	},
 	"palang": {
 		"gate": (("enum", ("IN", "OUT")), True),
@@ -1928,7 +1928,8 @@ def _uji_kirim(akun: list):
 		(contoh("visit", plate="B" * 21), "plate-rentang"),
 		(contoh("visit", id="019A8F3E-7B00-7A00-8A00-000000000001"), "id-tipe"),
 		(contoh("visit", company_code="TRP 001"), "company_code-rentang"),
-		(contoh("override", reason="pendek"), "reason-rentang"),
+		(contoh("override", reason="x"), "reason-rentang"),  # a reason needs 2 characters, as on the gate
+		(contoh("override", reason="ok"), "baru"),
 		(contoh("override", hold_code="face"), "hold_code-rentang"),
 		# created_at of an event row (cocok.HARIAN): within the copy's reconciliation windows, not after updated_at
 		(contoh("visit", created_at=iso(kini - timedelta(days=3662))), "created_at-rentang"),
@@ -2122,7 +2123,7 @@ def _uji_sop(ja, jb, contoh, lagi):
 	# no BAST, no GR; OWNER is a vehicle type
 	o = contoh("visit", vehicle_type="OWNER")
 	assert kode(proses(ja, [o])) == ["baru"] and gr(o["data"]["id"]) == []
-	for salah in ({"other_mor": "MOR 9"}, {"bast_kg": "0"}, {"substitute": 1}, {"substitute_reason": "pendek"}):
+	for salah in ({"other_mor": "MOR 9"}, {"bast_kg": "0"}, {"substitute": 1}, {"substitute_reason": "x"}):
 		assert kode(proses(ja, [contoh("visit", **salah)]))[0].startswith(tuple(salah)), salah
 
 	# ketidaksesuaian and palang land at the sender's SPBE
@@ -2395,7 +2396,7 @@ def _uji_dokumen_bentrok(ja, jb, contoh):
 	for ubah, harap in (
 		({"source": "X"}, "source-rentang"), ({"source": 1}, "source-tipe"), ({"reason": "<b>x</b>"}, "teks-tidak-aman"),
 		({"reason": ""}, "reason-rentang"), ({"created_by_name": "A" * 141}, "created_by_name-rentang"),
-		({"cloud_checked": "ya"}, "cloud_checked-tipe"),
+		({"cloud_checked": "ya"}, "cloud_checked-tipe"), ({"edit_reason": "x"}, "edit_reason-rentang"),
 	):
 		x = contoh("dokumen", number="LO/9/4", **ubah)
 		assert kode(proses(ja, [x])) == [harap], (ubah, harap)

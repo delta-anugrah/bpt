@@ -267,8 +267,8 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		d.show();
 	}
 
-	// the same rule as the server's `alasan_jelas`: 10 characters once trimmed, not one character repeated
-	const alasanJelas = (x) => x.trim().length >= 10 && new Set(x.trim()).size > 1;
+	// the same rule as the server's `alasan_jelas`: 2 characters once trimmed, not one character repeated
+	const alasanJelas = (x) => x.trim().length >= 2 && new Set(x.trim()).size > 1;
 
 	function ubah(b) {
 		const galatDlg = (d, m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat"></div>').text(m));
@@ -285,12 +285,12 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				{ fieldname: "qty", fieldtype: "Float", label: `Jumlah (${lbl(b.uom)}, boleh kosong)`, default: b.qty || null },
 				{ fieldname: "valid_from", fieldtype: "Datetime", label: "Berlaku mulai", default: b.valid_from },
 				{ fieldname: "valid_to", fieldtype: "Datetime", label: "Berlaku sampai", default: b.valid_to },
-				{ fieldname: "alasan", fieldtype: "Small Text", label: "Alasan perubahan (minimal 10 karakter)", reqd: 1 },
+				{ fieldname: "alasan", fieldtype: "Small Text", label: "Alasan perubahan (minimal 2 karakter)", reqd: 1 },
 				{ fieldname: "galat", fieldtype: "HTML" },
 			],
 			primary_action_label: "Simpan perubahan",
 			primary_action: (v) => {
-				if (!alasanJelas(v.alasan || "")) return galatDlg(d, "Alasan harus minimal 10 karakter dan bukan satu huruf yang diulang.");
+				if (!alasanJelas(v.alasan || "")) return galatDlg(d, "Alasan harus minimal 2 karakter dan bukan satu huruf yang diulang.");
 				const args = { name: b.name, alasan: v.alasan };
 				if (Number(v.qty || 0) !== Number(b.qty || 0)) args.qty = v.qty || 0; // empty = no quantity
 				if ((v.valid_from || "") !== (b.valid_from || "")) args.valid_from = v.valid_from;

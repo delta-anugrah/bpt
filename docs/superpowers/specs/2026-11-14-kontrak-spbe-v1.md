@@ -156,7 +156,7 @@ R = required (present, not null), O = optional (absent or null). Lengths are cha
 | `approver_code` | code | O | the Manager SPBE who approved by PIN (substitute crew, other MOR) |
 | `approver_name` | text 1..140 | O | |
 | `substitute` | bool | O | true: a substitute crew drove the truck |
-| `substitute_reason` | text 10..500 | O | |
+| `substitute_reason` | text 2..500 | O | at least 2 since 2026-12-17 (was 10) |
 | `other_mor` | enum | O | `MOR 1` .. `MOR 8`: the truck is registered in another MOR |
 | `manual` | bool | O | true: the visit was recorded by hand (power or device down) |
 
@@ -188,7 +188,7 @@ R = required (present, not null), O = optional (absent or null). Lengths are cha
 | `user_id` | id | O | |
 | `hold_code` | string | R | `^[A-Z0-9_]{1,40}$` (e.g. `FACE_MISMATCH`) |
 | `action` | enum | R | `ALLOW`, `REJECT` |
-| `reason` | text 10..500 | R | |
+| `reason` | text 2..500 | R | at least 2 since 2026-12-17 (was 10) |
 | `lane_code` | code | R | display: `lanes.code` of the attempt (e.g. `IN-1`), `^[A-Za-z0-9._-]{1,20}$` |
 | `plate` | text 1..20 | O | display: the attempt's vehicle; null for an unknown vehicle |
 | `user_code` | code | O | display: `users.code` of `user_id`, `^[A-Za-z0-9._-]{1,20}$` |
@@ -278,7 +278,7 @@ Pertamina needs it), `signature_ref`.
 | `reason` | text 1..500 | O | why a `GATE` document was typed |
 | `cloud_checked` | bool | O | the gate asked the cloud for this number and got its answer |
 | `edited_by_name` | text 1..140 | O | who fixed an OPEN document at the gate (kept in its history, not on the row) |
-| `edit_reason` | text 10..500 | O | why it was fixed |
+| `edit_reason` | text 2..500 | O | why it was fixed; at least 2 since 2026-12-17 (was 10) |
 | `edited_at` | timestamp | O | when; a history row is added when this is newer than the document's last gate history row, even if the item loses the `(updated_at, seq)` compare |
 | `edit_id` | uuid | O | the gate's own `document_edits` id of that edit; the history row is named by it (lowercase), so a resent payload adds no row and `tarik_dokumen` returns the same id; a uuid naming another document's history row is refused `edit_id-lain` and nothing is stored; absent: the cloud names the row itself (a uuid7) |
 
@@ -379,7 +379,7 @@ Stored in Ketidaksesuaian SPBE; replicated, scoped by MOR.
 | `decided_by_code` | code | O | |
 | `decided_by_name` | text 1..140 | O | |
 | `decided_at` | timestamp | O | |
-| `reason` | text 10..500 | O | |
+| `reason` | text 2..500 | O | at least 2 since 2026-12-17 (was 10) |
 
 ### 4.11 `palang` (`barrier_events`), added 2026-12-17
 
@@ -675,7 +675,7 @@ after `valid_from`, decimals > 0, real dates, `teks-tidak-aman` on lone surrogat
         "user_id": {"$ref": "#/$defs/uuid_n"},
         "hold_code": {"type": "string", "pattern": "^[A-Z0-9_]{1,40}$"},
         "action": {"enum": ["ALLOW", "REJECT"]},
-        "reason": {"allOf": [{"$ref": "#/$defs/aman"}, {"minLength": 10, "maxLength": 500}]},
+        "reason": {"allOf": [{"$ref": "#/$defs/aman"}, {"minLength": 2, "maxLength": 500}]},
         "lane_code": {"$ref": "#/$defs/kode"},
         "plate": {"$ref": "#/$defs/plat_n"},
         "user_code": {"$ref": "#/$defs/kode_n"}

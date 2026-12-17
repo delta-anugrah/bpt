@@ -2,6 +2,16 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Reason minimum 2 characters: v0.0.104, Abel 2026-12-17
+
+Built on `feat/alasan-min-2`: `spbe.kirim`'s reason fields (override `reason`, visit `substitute_reason`, dokumen
+`edit_reason`, ketidaksesuaian `reason`) and Dokumen SPA/LO's edit and cancel reasons take 2..500 characters (was 10,
+cancel 5); an edit's reason still refuses one repeated character. Left:
+
+- Deploy v0.0.104 to the cloud before spbe-gate's 2-character rule goes to a PC: an older cloud refuses a short
+  reason with the permanent `reason-rentang` and the item stays in the gate's queue.
+- Run `bpt.spbe._check_kirim`, `bpt.dokumen_spbe._check` and `node tools/dokumen_desk.mjs` on a bench.
+
 ## Master SPBE and the SOP gate flow: v0.0.102 + menu v0.0.103, Abel 2026-12-17
 
 Cloud side built on `feat/master-spbe-sop` (specs `2026-12-16-master-spbe-cloud-design.md`,
