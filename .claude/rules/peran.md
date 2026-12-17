@@ -83,7 +83,11 @@ on the diff.
   union of their scopes. `atur(user, company | [companies], plant_floor=None)` adds an owner's existing Company
   permissions to the given companies, so a one-company call (`seed_demo`, `deploy/droplet/akun_demo.py`, the CLI) never
   drops the other PT; an operator gets the given site(s) (an empty list is none, never all: fix round 2 I5), else
-  (`plant_floor` None) every site of its companies. It throws if a company doesn't exist, refuses an account an owner
+  (`plant_floor` None) every site of its companies. An owner gets the sites of its roles' kind only (leak hunt
+  2026-12-17): Pemilik BPT the BPT sites (a blank `bpt_jenis` counts as BPT), Pemilik SPBE the SPBE sites, both roles
+  both; so a BPT-only owner of a PT that also runs an SPBE reads none of the SPBE's stations or downtime (and the other
+  way round), and an owner with no site of its kind is refused as before (fail closed; adding the other owner role
+  re-scopes it through `ubah`). It throws if a company doesn't exist, refuses an account an owner
   created (`User.bpt_dibuat_pemilik`) any other company (leak hunt H1), writes everything in one `_tulis`, and gives
   Paket Max if any of the companies isn't Pro (one tier per owner) and the user has at least one site (J4, K1: without
   Workstation permissions its downtime list would be every site's). `_tulis` takes an ordered list and keeps exactly
@@ -334,7 +338,12 @@ on the diff.
     `file_url`/`is_private` change, on an SPK's URL or content, System Managers included; a saved SPK's PDF is never
     changed or deleted; on the cloud no File attached to an SPK without the flag. `peran.saring` filters
     `get_open_count`'s `items` through `_hitung_boleh` (the client's list or the form dashboard's own, minus DocTypes the
-    user may not read): an operator learned its BPT's SPK count from the Alokasi form. `spk.ikut_alokasi` (end of
+    user may not read, and since 2026-12-17 those whose Setelan Akses feature is off for it, `akses._boleh_dt`: Paket
+    Max's own DocPerms, never projected, passed `boleh` alone, so an SPBE operator of a PT that also runs a BPT counted
+    the BPT's DOs and stock from the Company form): an operator learned its BPT's SPK count from the Alokasi form.
+    `peran._cek_dua_lokasi` replays it, and that the item dashboard, `stok_lantai`, `stok_bin` and the Stock Ledger
+    report (refused by `saring`'s `_fitur_metode`; run in process it filters by Warehouse permission only) give an SPBE
+    operator nothing. `spk.ikut_alokasi` (end of
     `alokasi.sinkron`, Alokasi Tabung `on_update`) keeps every SPK's `plant_floor` and `mor` equal to its Alokasi row's
     (one SQL update, `modified` bumped so the push sends it), so the scope follows a moved BPT. Restart `bench start`
     after editing `hooks.py`. Checks: `bpt.spk._check`, `node tools/spk_desk.mjs`.

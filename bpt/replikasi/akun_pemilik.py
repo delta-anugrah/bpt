@@ -174,6 +174,17 @@ def _bpt(user: str) -> str:
 	return ", ".join(_izin(user, "Plant Floor"))
 
 
+def _jaga_aktif(aksi: str, email: str, company: str) -> None:
+	"""The operator's own site is not deactivated (the PT's other site does not count): a password or OTP reset of a
+	deactivated site's operator is refused like `simpan_user`'s switch-on, behind the Company lock and a locking read of
+	the mark (`bengkel.aktifkan` takes both; leak hunt 2026-12-17)."""
+	from bpt import bengkel
+
+	frappe.db.get_value("Company", company, "name", for_update=True)
+	if any(frappe.db.sql(bengkel.SQL_NONAKTIF, pf) for pf in _izin(email, "Plant Floor")):
+		akun._tidak(aksi, email, "nonaktif")
+
+
 @frappe.whitelist(methods=["GET"])
 def daftar() -> dict:
 	"""The owner's sites (for the form's choice: its BPTs if it holds Pemilik BPT, its SPBEs if Pemilik SPBE) and the
@@ -296,6 +307,7 @@ def sandi_sementara(email: str) -> str:
 		akun._tidak(aksi, email, "batas-sandi")
 	email = _target(email, aksi, p)
 	company = kelola(email, p[1], p.jenis)
+	_jaga_aktif(aksi, email, company)
 	pw = akun.beri_sandi_sementara(email)
 	_hitung("sandi", owner)
 	akun.audit(aksi, email, perusahaan=company)
@@ -315,6 +327,7 @@ def reset_2fa(email: str) -> str:
 		akun._tidak(aksi, email, "batas-sandi")
 	email = _target(email, aksi, p)
 	company = kelola(email, p[1], p.jenis)
+	_jaga_aktif(aksi, email, company)
 	akun.lupakan_otp(email)
 	pw = akun.beri_sandi_sementara(email)
 	_hitung("sandi", owner)

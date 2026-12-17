@@ -580,9 +580,10 @@ SQL_PEMILIK_AKTIF = (
 SQL_NONAKTIF = "select name from `tabPlant Floor` where name = %s and bpt_nonaktif = 1 for update"  # the one site
 
 
-def _pemilik_aktif(company: str, role: str = peran.PEMILIK) -> list[str]:
-	"""The company's enabled owners of `role` (own Has Role rows), by a locking read."""
-	return sorted({r[0] for r in frappe.db.sql(SQL_PEMILIK_AKTIF, (role, company))})
+def _pemilik_aktif(company: str, role: str = peran.PEMILIK, semua: bool = False) -> list[str]:
+	"""The company's enabled owners of `role` (own Has Role rows), by a locking read; `semua` counts a disabled one too."""
+	sql = SQL_PEMILIK_AKTIF.replace(" and u.enabled = 1", "") if semua else SQL_PEMILIK_AKTIF
+	return sorted({r[0] for r in frappe.db.sql(sql, (role, company))})
 
 
 def _perusahaan(user: str) -> list[str]:
@@ -641,8 +642,9 @@ def buat_pemilik(plant_floor, email, nama="", pwd_sementara=None, akun_lama=0) -
 	if frappe.db.sql(SQL_NONAKTIF, pf.name):  # this site deactivated while this tab waited
 		akun._tidak(aksi, pf.name, "nonaktif")
 	# one owner account per PT (a PT may run a BPT and an SPBE, 2026-12-17): another e-mail is refused while the company
-	# has an enabled owner of either kind; the same account may take the other kind's role with `akun_lama`
-	lain = sorted({u for r in peran.PEMILIK_SEMUA for u in _pemilik_aktif(pf.company, r)} - {email})
+	# has an owner of either kind, enabled or not (a disabled one comes back through `reset_pemilik`, leak hunt 2026-12-17);
+	# the same account may take the other kind's role with `akun_lama`
+	lain = sorted({u for r in peran.PEMILIK_SEMUA for u in _pemilik_aktif(pf.company, r, semua=True)} - {email})
 	if lain:
 		_salah_di("email", TEKS_PEMILIK_PT.format(email=lain[0]))
 	if _pemilik_aktif(pf.company, role):
@@ -1546,6 +1548,11 @@ def _cek_dua_lokasi(rahasia: list):
 	_salah(lambda: buat_pemilik(pf, OPERATOR_UJI, akun_lama=1), "email", ada)
 	_salah(lambda: buat_pemilik(pf, PEMILIK_DL, "Pemilik DL"), "email", TEKS_EMAIL_ADA_PEMILIK)
 	assert not frappe.db.exists("User", "lain.dl@uji.invalid"), "a second owner"
+	# a disabled owner still holds the PT (leak hunt 2026-12-17): a new person goes through reset_pemilik, not a second account
+	frappe.db.set_value("User", PEMILIK_DL, "enabled", 0)
+	_salah(lambda: buat_pemilik(pf, "lain.dl@uji.invalid", "Lain"), "email", ada)
+	frappe.db.set_value("User", PEMILIK_DL, "enabled", 1)
+	assert not frappe.db.exists("User", "lain.dl@uji.invalid"), "a second owner beside a disabled one"
 	assert buat_pemilik(pf, PEMILIK_DL, akun_lama=1) is None
 	assert akun.peran_user(PEMILIK_DL) == {peran.PEMILIK, peran.PEMILIK_SPBE}, akun.peran_user(PEMILIK_DL)
 	izin = frappe.get_all(
@@ -1669,6 +1676,9 @@ def _cek_nonaktif_lokasi(rahasia: list):
 	frappe.set_user(PEMILIK_DL)
 	assert _ditolak(lambda: akun_pemilik.simpan_user(op_s, "Operator SPBE", pf_s, 1)), "an operator on a deactivated SPBE"
 	assert akun_pemilik.simpan_user(op_b, "Operator BPT", pf_b, 1)["aktif"] == 1, "the active BPT was refused"
+	# nor a password or OTP reset for the deactivated site's operator (leak hunt 2026-12-17): a reset is a way back in
+	assert _ditolak(lambda: akun_pemilik.sandi_sementara(op_s)), "a temporary password for a deactivated SPBE's operator"
+	assert _ditolak(lambda: akun_pemilik.reset_2fa(op_s)), "an OTP reset for a deactivated SPBE's operator"
 	frappe.set_user("Administrator")
 	# the BPT too: no site left, so the owner stops (marked) and the BPT's accounts with it
 	aktifkan(pf_b, 0)

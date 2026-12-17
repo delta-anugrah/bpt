@@ -305,7 +305,7 @@ so use `python3.14`).
     BPT (`asisten.md`).
   - **Pertamina MOR** reads the same for one of Pertamina's 8 regions (`MOR`): `User.bpt_mor` names the region,
     `Plant Floor.bpt_mor` each BPT's; `atur_mor` writes Plant Floor and Workstation permissions for every site of that MOR.
-  - **Pemilik BPT** (owner) reads every site of its companies, like BPT User: an owner may hold several (a BPT and an
+  - **Pemilik BPT** (owner) reads the BPT sites of its companies, like BPT User (Pemilik SPBE the SPBE sites; an owner holding both roles, both, leak hunt 2026-12-17): an owner may hold several companies (a BPT and an
     SPBE as two PTs, Jesse 2026-10-30), and `atur` writes the union (either owner role, `PEMILIK_SEMUA`).
   - **BPT User** (operator) reads one site.
   - **Pemilik SPBE** and **SPBE User** (`PERAN_SPBE`, Jesse 2026-10-30): the same for an SPBE, on SPBE's sidebar

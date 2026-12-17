@@ -83,8 +83,9 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `lokasi` (the Plant Floor name), `saudara` (`{plant_floor, jenis, kode}` of the PT's other site or None) and `saran_kode`
   (for the kind a card could add; None when `saudara` is set). A BPT named `<PT> - BPT` takes the PT's Alokasi row (the
   registered one when the PT is registered; `alokasi.sinkron`), so the map keeps one pin.
-- **Owner.** One owner account per PT: `buat_pemilik` refuses another e-mail while the Company has an enabled owner of
-  either kind (`TEKS_PEMILIK_PT`, "PT ini sudah punya pemilik ({email}). Pakai akun pemilik PT ini."); the same account takes
+- **Owner.** One owner account per PT: `buat_pemilik` refuses another e-mail while the Company has an owner of
+  either kind, enabled or not (`_pemilik_aktif(..., semua=True)`; a disabled owner comes back through `reset_pemilik`, leak
+  hunt 2026-12-17) (`TEKS_PEMILIK_PT`, "PT ini sudah punya pemilik ({email}). Pakai akun pemilik PT ini."); the same account takes
   the other kind's role with `akun_lama` (`_pemilik_lama` judges "already owner here" by the site's owner role).
   `buat_pemilik(plant_floor, email, nama="", pwd_sementara=None, akun_lama=0)`: one enabled owner per site
   (refused "Bengkel ini sudah punya pemilik aktif. Pakai Reset OTP Pemilik."), exactly the site's owner role,
