@@ -163,6 +163,15 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE icon or page and a 403
   on `bpt.spbe_laporan.data`. Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`, `out/laporan_spbe_*.jpg`; last line
   `spbe_live_desk: lulus`.
+- `node bengkel_dua_desk.mjs`: the Bengkel page's one-PT-two-sites screens (2026-12-17; needs `bench start` and `cloud.localhost`, mode sumber and
+  migrated; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`; Administrator by `bpt_sesi_bench`, no OTP). Makes a throwaway PT
+  (PT Uji Dua Lokasi, UJ2, BPT UJ2B and its owner) through the bench; on `/desk/bengkel`: the BPT card has "+ Tambah SPBE" and no chip,
+  its dialog is prefilled (kode UJ2S, the BPT's coordinates, kota, wilayah, MOR 3 and Max read-only, a bad kode refused in the
+  browser), Buat makes the SPBE, the owner dialog opens with `akun_lama` ticked and the PT owner's e-mail, the PC step is skipped,
+  both cards carry "juga punya ..." and lose their Tambah button, the chip switches tab and fills the search, a Paket change
+  asks first ("No" keeps Max), Nonaktifkan on the SPBE card names that site, only that card turns Nonaktif (the owner stays
+  enabled, the BPT's `bpt_nonaktif` stays 0), Aktifkan lagi. Deletes what it made (also before the run and on failure); fails on a dialog, JS error or
+  4xx/5xx. Stills `out/bengkel_dua_*.jpg`; last line `bengkel_dua_desk: lulus`.
 - `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
   default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
