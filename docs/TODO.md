@@ -7,11 +7,16 @@ Open work that is agreed but not scheduled. Newest first. Remove an item when it
 Shipped on `feat/pt-dua-lokasi`: one Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" /
 "+ Tambah BPT" on the Bengkel page), one owner per PT, deactivation per site, owners scoped by their roles' site kind,
 SPBE roles locked out of stock, DOs, customers and the gudang. Released as v0.0.106 (PR #203, tag and image
-2026-12-18); the cloud inventory is bumped to v0.0.106, the cloud still runs v0.0.103 and the demo v0.0.100 until Abel
-runs the playbook. Left:
+2026-12-18); the cloud is live on v0.0.106 since 2026-12-18 (the five cloud owners' roles matched their sites' kind
+before the deploy); the demo still runs v0.0.100. Left:
 
-- Before deploying, check the real cloud owners' roles against their sites' kind: `peran.sinkron` at migrate refuses an
-  owner whose only owner role does not match its only site's kind (fail closed).
+- Bengkel page UI, seen on the cloud after UJB's SPBE was added (Abel 2026-12-18):
+  - A card's footer buttons (+ Tambah PC, Reset OTP Pemilik, + Tambah SPBE/BPT, Nonaktifkan) overflow the card;
+    Nonaktifkan is cut off at the right edge. They should wrap.
+  - The "+ Tambah SPBE" dialog prefilled Kode with the existing site's code (UJB, "Kode ini sudah dipakai.") instead
+    of `saran_kode` (UJBS).
+  - An SPBE card's sub line is cluttered ("<PT> - SPBE · UJB · kode UJBS · Kota Bandung · MOR 3").
+  - The page name "Bengkel" reads as BPT only while it onboards SPBEs too (its tabs: Bengkel = BPT, SPBE).
 - Existing cloud and demo cases of one person with two PTs that are really one PT may be merged by hand.
 - The Stock Ledger report through `query_report.run` in process has only the `saring` feature gate (no second layer).
 - `node tools/bengkel_dua_desk.mjs` leaves about 22 Log Replikasi rows per run on cloud.localhost.
