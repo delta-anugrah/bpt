@@ -312,6 +312,16 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_check_paralel: a second connection marks SMD deactivated and puts it back in finally; tunggal site only "
 		"(mode tunggal records no log)",
 	),
+	("bpt/bengkel.py", "insert into `tabPlant Floor`"): (
+		1,
+		"_check_paralel: a second connection commits a bare SPBE site (two tabs, one PT); tunggal site only "
+		"(mode tunggal records no log)",
+	),
+	("bpt/bengkel.py", "delete from `tabPlant Floor`"): (1, "_check_paralel: removes that throwaway site in finally"),
+	("bpt/bengkel.py", 'frappe.db.set_value("Plant Floor"'): (
+		2,
+		"_cek_nonaktif_lokasi (inside _check): an SPBE site's bpt_nonaktif set and put back, rolled back",
+	),
 	("bpt/dokumen_spbe.py", "insert into `tabDokumen SPBE`"): (
 		1,
 		"_check_paralel: a second connection commits a throwaway row and deletes it in finally; tunggal site only "
