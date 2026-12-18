@@ -302,10 +302,10 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   `stat.putarIsi`: the fill operators' total turning, `stat.tungguMaks`/`tungguLama`: their longest wait and waits over 8 s, `stat.masukGate`/`keluarGate`/`hold`: the gate's passes and holds) and each truck's state (the trips above) (`tools/spbe_live_desk.mjs`'s 30-minute soak).
 - **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`), its own desktop icon and sidebar
   (`laporan_spbe.json`; SPBE Live hides every sidebar),
-  `bpt/spbe_laporan.py` (`hari`, `data`, `_check`). A daily recap of the PERTA PAS scales per SPBE from sample figures (DATA
+  `bpt/spbe_laporan.py` (`hari`, `data`, `situs`, `_check`). A daily recap of the PERTA PAS scales per SPBE from sample figures (DATA
   CONTOH, nothing stored), fixed per SPBE and day (crc32 seed), in line with the twin's rates (empties under 4,95 kg 2-4 %,
-  short fills 3-6 %, leaks a few in a thousand, Sundays about 60 %); no ID, so totals and averages only. `data` is behind
-  Setelan Akses `spbe_live` like the twin (`peran.METODE_FITUR`, `akses.HALAMAN_FITUR`). A range the page can send is fixed, never refused (no
+  short fills 3-6 %, leaks a few in a thousand, Sundays about 60 %); no ID, so totals and averages only. `data` and `situs` (SPBE Live's list of SPBEs, with `nonaktif`)
+  are behind Setelan Akses `spbe_live` like the twin (`peran.METODE_FITUR`, `akses.HALAMAN_FITUR`). A range the page can send is fixed, never refused (no
   error dialog on a kept screen): reversed dates swapped, cut to 92 days and 5,000 rows (`BARIS_MAKS`, 600 SPBEs planned);
   the SPBEs are the user's own readable SPBE Plant Floors, none without a Plant Floor read (Setelan Akses `spbe` off). Check: `bench --site bpt.localhost execute bpt.spbe_laporan._check`; browser:
   `tools/spbe_live_desk.mjs`.
