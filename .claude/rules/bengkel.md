@@ -169,7 +169,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   The methods that name a deactivated site refuse it (`buat_pemilik`, `perangkat.tambah`, the owner's `simpan_user`
   with `aktif` 1); `aktifkan`, `ubah_paket` and `daftar` stay open, and `tambah_lokasi` refuses only when the existing site it
   joins is deactivated. Records, the Plant Floor
-  and its Workstations stay. Marked "Nonaktif": BPT Live's pin and twin (`api.peta`'s `nonaktif`, `twin.md`), the
+  and its Workstations stay. Marked "Nonaktif": BPT Live's pin and twin (`api.peta`'s `nonaktif`, `twin.md`), SPBE Live's pin (`spbe_laporan.situs`'s `nonaktif`, `twin.md`), the
   Alokasi row (`Alokasi Tabung.nonaktif`, follows its Plant Floor, not replicated, permlevel 1 so a Pertamina user who
   edits the figures can't flip it) and Rekap Harian's Status column (a deactivated bengkel's days; its old days stay).
 - `daftar` sends each bengkel's owners, operator count (`operator`) and e-mails (`operator_email`, the PT view's
