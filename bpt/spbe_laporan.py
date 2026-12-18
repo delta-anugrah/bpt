@@ -69,6 +69,29 @@ def hari(nama: str, tanggal) -> dict:
 
 
 @frappe.whitelist(methods=["GET"])
+def situs() -> list[dict]:
+	"""SPBE Live's sites: the SPBE Plant Floors the user reads, each with `nonaktif` (Abel 2026-12-18: a deactivated SPBE
+	kept its blue pin). The flag is permlevel 1, so it is read past get_list's field permissions for the names get_list
+	already scoped, as `api.peta` does for BPTs; the map greys the pin and tags its card."""
+	akses.wajib("spbe_live")
+	if not frappe.has_permission("Plant Floor", "read"):
+		return []
+	baris = frappe.get_list(
+		"Plant Floor",
+		filters={"bpt_jenis": "SPBE", "bpt_kode": ["is", "set"]},
+		fields=["name", "bpt_kode", "bpt_kota", "bpt_wilayah", "bpt_mor", "bpt_lintang", "bpt_bujur"],
+		order_by="name asc",
+		limit_page_length=0,
+	)
+	mati = set(
+		frappe.get_all("Plant Floor", filters={"name": ("in", [b.name for b in baris]), "bpt_nonaktif": 1}, pluck="name")
+	) if baris else set()
+	for b in baris:
+		b["nonaktif"] = b.name in mati
+	return baris
+
+
+@frappe.whitelist(methods=["GET"])
 def data(dari=None, sampai=None, plant_floor=None) -> dict:
 	"""The page's one read: rows per day and SPBE, oldest first, and the SPBEs for its picker. Default: the last 7 days.
 	A range the page's date fields can send is fixed, never refused (an error dialog on a kept screen): reversed dates are
@@ -112,6 +135,12 @@ def _check() -> None:
 		assert (d["dari"], d["sampai"]) == ("2026-11-24", "2026-11-30"), "reversed dates are swapped"
 		assert len(d["baris"]) == 7 * len(d["spbe"]), "one row per day and SPBE"
 		assert all(s["kode"] for s in d["spbe"]), "only SPBEs with a code (as SPBE Live lists them)"
+		# SPBE Live's list: the same SPBEs, each with its deactivation flag
+		s = situs()
+		assert [x.name for x in s] == [x["name"] for x in d["spbe"]], "situs lists the SPBEs data reads"
+		assert all(
+			x["nonaktif"] == bool(frappe.db.get_value("Plant Floor", x.name, "bpt_nonaktif")) for x in s
+		), "situs carries bpt_nonaktif"
 		d = data("2026-01-01", "2026-12-31")
 		assert d["sampai"] == "2026-12-31" and len({b["tanggal"] for b in d["baris"]}) <= HARI_MAKS, (
 			"a long range is cut"
