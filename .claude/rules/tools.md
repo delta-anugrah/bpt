@@ -165,11 +165,12 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `spbe_live_desk: lulus`.
 - `node bengkel_dua_desk.mjs`: the Bengkel page's one-PT-two-sites screens (2026-12-17; needs `bench start` and `cloud.localhost`, mode sumber and
   migrated; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`; Administrator by `bpt_sesi_bench`, no OTP). Makes a throwaway PT
-  (PT Uji Dua Lokasi, UJ2, BPT UJ2B and its owner) through the bench; on `/desk/bengkel`: the BPT card has "+ Tambah SPBE" and no chip,
+  (PT Uji Dua Lokasi, UJ2, BPT UJ2B and its owner) through the bench; on `/desk/bengkel` (the PT list, Abel 2026-12-18) its row opens the PT view
+  `?pt=<Company>`, whose BPT section has "+ Tambah SPBE";
   its dialog is prefilled (kode UJ2S, the BPT's coordinates, kota, wilayah, MOR 3 and Max read-only, a bad kode refused in the
   browser), Buat makes the SPBE, the owner dialog opens with `akun_lama` ticked and the PT owner's e-mail, the PC step is skipped,
-  both cards carry "juga punya ..." and lose their Tambah button, the chip switches tab and fills the search, a Paket change
-  asks first ("No" keeps Max), Nonaktifkan on the SPBE card names that site, only that card turns Nonaktif (the owner stays
+  the PT view shows both sections and no Tambah button, the list row shows both sites, a Paket change
+  asks first ("No" keeps Max), Nonaktifkan on the SPBE section names that site, only that section turns Nonaktif (the owner stays
   enabled, the BPT's `bpt_nonaktif` stays 0), Aktifkan lagi (text "Pemilik PT tetap aktif."); before Tambah SPBE the one-site
   Nonaktifkan text (owner stops too) is read and cancelled. `*.localhost` sites only. Deletes what it made (also before the run and on failure; its
   Log Replikasi rows stay, the count is printed); fails on a dialog, JS error or

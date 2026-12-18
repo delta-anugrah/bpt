@@ -1,14 +1,17 @@
-// The Bengkel page's "one PT, a BPT and an SPBE" screens in real Desk (2026-12-17). Needs `bench start` and
-// cloud.localhost (mode sumber, migrated: the Bengkel page is sumber only); env CRAWL_SITE names another sumber
+// The Lokasi page (route bengkel) by PT, "one PT, a BPT and an SPBE", in real Desk (2026-12-18). Needs `bench start`
+// and cloud.localhost (mode sumber, migrated: the page is sumber only); env CRAWL_SITE names another sumber
 // site (a *.localhost one), BPT_PORT (default 8001) its web port, BPT_BENCH the bench. Administrator signs in like
 // `bench browse` (the bench's session flag, no OTP), as developer_desk.mjs does.
 // It makes a throwaway PT (PT Uji Dua Lokasi, abbreviation UJ2, BPT UJ2B, its owner) through the bench, then on
-// /desk/bengkel: the BPT's card shows "+ Tambah SPBE" and no chip; its dialog is prefilled (kode UJ2BS prefilled, UJ2S typed; the BPT's
-// coordinates, MOR read-only); "Buat" makes the SPBE; the owner dialog opens with "akun yang sudah ada" ticked and the
-// PT's owner e-mail; the first PC step is skipped; both cards carry "juga punya ..."; the chip switches the tab and
-// finds the other card; a BPT card with a sibling has no "+ Tambah SPBE"; the Paket change asks first; Nonaktifkan on
-// the SPBE card names that site and says the owner stays, only the SPBE card turns Nonaktif (the BPT's does not,
-// the owner stays enabled), Aktifkan lagi puts it back.
+// /desk/bengkel: no cards, tabs or "juga punya" chips anywhere; the PT list's row shows one site chip "BPT UJ2B";
+// the row opens the PT view (`?pt=`), whose one BPT section offers "+ Tambah SPBE"; the one-site Nonaktifkan text
+// stops the owner (answered No); the Tambah SPBE dialog is prefilled (kode UJ2BS prefilled, UJ2S typed; the BPT's
+// coordinates, MOR read-only) and refuses a bad kode; "Buat" makes the SPBE; the owner dialog opens with "akun yang
+// sudah ada" ticked and the PT's owner e-mail; the first PC step is skipped; a reload of `?pt=` reopens the PT view
+// with a BPT and an SPBE section, the owner in the header, no "+ Tambah SPBE/BPT"; the Paket change asks first;
+// Nonaktifkan on the SPBE section names that site and says the owner stays, only that section turns Nonaktif (the
+// BPT's does not, the owner stays enabled); "Semua PT" goes back to the list, whose row has both site chips, the
+// SPBE's greyed (`.mati`); Aktifkan lagi puts it back. Then PT Sumedang Indah's BPT section lists its seeded operator.
 // Everything it made goes at the end (also on failure, and before the run), except its Log Replikasi rows: that
 // change log is the replication sequence (never edited by hand), so its rows naming the PT stay, and their number
 // is printed. Fails on any Frappe dialog, JS error or
@@ -122,33 +125,65 @@ try {
     check(!page.errs.length, `${siapa}: ${page.errs.splice(0).join(' | ').slice(0, 1500)}`);
   };
   const akar = '.page-container[data-page-route="bengkel"] .bpt-bengkel';
-  const kartu = () => page.locator(akar + ' .kartu', {hasText: PT});
+  const q = JSON.stringify;  // a CSS attribute value
+  const baris = () => page.locator(`${akar} .pt-baris[data-pt=${q(PT)}]`);
+  const detail = () => page.locator(`${akar} .pt-detail[data-pt=${q(PT)}]`);
+  const bagian = pf => detail().locator(`.situs-bagian[data-plant-floor=${q(pf)}]`);
   const modal = teks => page.locator('.modal.show', {hasText: teks});
   const cari = async teks => { await page.fill(akar + ' input.cari', teks); await page.waitForTimeout(300); };
-  const tombolKartu = (k, label) => k.locator('button', {hasText: label});
-  const tabAktif = () => page.locator(akar + ' .tab-bengkel [aria-selected=true]').getAttribute('data-tab');
+  const tombol = (k, label) => k.locator('button', {hasText: label});
+  const tutup = () => page.locator('.modal.show').waitFor({state: 'detached', timeout: 15000});
+  const tanpaLama = async siapa => {  // the old layout is gone
+    const n = await page.locator(`${akar} .kartu, ${akar} .chip.saudara, ${akar} .tab-bengkel`).count();
+    check(n === 0, `${siapa}: ${n} old .kartu / .chip.saudara / .tab-bengkel elements`);
+  };
+  const daftarPt = async () => {  // the PT list, searched for this PT
+    await page.waitForSelector(akar + ' .pt-baris', {timeout: 30000});
+    await cari('UJ2');
+  };
+  const bukaPt = async () => {  // the PT list's row opens the PT view
+    await baris().first().click();
+    await detail().locator('.situs-bagian').first().waitFor({timeout: 20000});  // the view draws "Memuat" first
+    check(new URL(page.url()).searchParams.get('pt') === PT, 'the PT view is not in the URL: ' + page.url());
+  };
+  const muatUlang = async () => {  // a refresh, or a shared link, reopens the PT view
+    await page.goto(base + '/desk/bengkel?pt=' + encodeURIComponent(PT));
+    await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe?.boot, null, {timeout: 60000});
+    await page.evaluate(JAGA);
+    await detail().locator('.situs-bagian').first().waitFor({timeout: 30000}).catch(() => fails.push('a reload of ?pt= did not reopen the PT view'));
+  };
 
-  await page.waitForSelector(akar + ' .kartu', {timeout: 30000});
-  await cari('UJ2');
+  // 1. the PT list: one row, one site chip, no old layout
+  await daftarPt();
+  await tanpaLama('the PT list');
+  check(await baris().count() === 1, 'the PT list shows ' + await baris().count() + ' rows for ' + PT);
+  let chips = await baris().first().locator('.situs').allTextContents();
+  check(chips.length === 1 && chips[0].trim() === 'BPT ' + BPT_KODE, 'the one-site row chips: ' + JSON.stringify(chips));
+  await page.screenshot({path: OUT + 'bengkel_dua_1_daftar.jpg', quality: 70});
 
-  // 1. the BPT's card: Tambah SPBE, no chip
-  check(await kartu().count() === 1, 'the BPT tab shows ' + await kartu().count() + ' cards for UJ2');
-  let k = kartu().first();
-  check(await tombolKartu(k, '+ Tambah SPBE').count() === 1, 'the BPT card has no "+ Tambah SPBE"');
-  check(await k.locator('.chip.saudara').count() === 0, 'a one-site PT shows a "juga punya" chip');
+  // 2. the PT view: one BPT section, "+ Tambah SPBE" below it
+  await bukaPt();
+  await tanpaLama('the PT view');
+  let k = bagian(PT);
+  check(await detail().locator('.situs-bagian').count() === 1 && await k.getAttribute('data-jenis') === 'BPT',
+    'the one-site PT view does not show exactly its BPT section');
+  check(await tombol(detail(), '+ Tambah SPBE').count() === 1, 'the one-site PT view has no "+ Tambah SPBE"');
+  check(await tombol(detail(), '+ Tambah BPT').count() === 0, 'a BPT-only PT view offers "+ Tambah BPT"');
+  check((await detail().locator('.pemilik').textContent()).includes(EMAIL), 'the header does not show the owner');
+  check(/Belum ada/.test(await k.locator('.operator').textContent()), 'a PT with no operator does not say "Belum ada"');
   // a one-site PT: its Nonaktifkan stops the owner too (read, then "No")
-  await tombolKartu(k, 'Nonaktifkan').click();
+  await tombol(k, 'Nonaktifkan').click();
   const d1 = modal('Nonaktifkan ' + PT);
   await d1.waitFor();
   const kata1 = await d1.textContent();
   check(/Pemilik, operator dan PC-nya dinonaktifkan/.test(kata1) && !/tetap aktif/.test(kata1), 'the one-site confirm text: ' + kata1.slice(0, 300));
   await d1.locator('button:has-text("No")').click();
-  await page.locator('.modal.show').waitFor({state: 'detached', timeout: 15000});
+  await tutup();
   check(py(`print(frappe.db.get_value("Plant Floor", ${JSON.stringify(PT)}, "bpt_nonaktif"))`) === '0', 'a "No" deactivated the BPT');
-  await page.screenshot({path: OUT + 'bengkel_dua_1_kartu.jpg', quality: 70});
+  await page.screenshot({path: OUT + 'bengkel_dua_2_pt.jpg', quality: 70});
 
-  // 2. the dialog, prefilled
-  await tombolKartu(k, '+ Tambah SPBE').click();
+  // 3. the Tambah SPBE dialog, prefilled
+  await tombol(detail(), '+ Tambah SPBE').click();
   const d = modal('Tambah SPBE');
   await d.waitFor();
   check(await d.locator('input[data-fieldname="kode"]').inputValue() === SARAN, 'the kode is not prefilled with ' + SARAN);
@@ -163,94 +198,97 @@ try {
   await d.locator('.btn-primary').click();
   await page.waitForFunction(() => /2 sampai 5 huruf besar/.test(document.querySelector('.modal.show .bpt-salah.di-field')?.textContent || ''), null, {timeout: 5000})
     .catch(() => fails.push('a bad kode was not refused in the browser'));
-  await page.screenshot({path: OUT + 'bengkel_dua_2_dialog.jpg', quality: 70});
+  await page.screenshot({path: OUT + 'bengkel_dua_3_dialog.jpg', quality: 70});
   await d.locator('input[data-fieldname="kode"]').fill(SPBE_KODE.toLowerCase());
   await d.locator('.btn-primary').click();
 
-  // 3. the owner dialog: the PT's owner, ticked
+  // 4. the owner dialog: the PT's owner, ticked
   const dp = modal('Pemilik: ' + PT);
   await dp.waitFor({timeout: 60000});
   check(await dp.locator('input[data-fieldname="akun_lama"]').isChecked(), 'akun_lama is not ticked');
   check(await dp.locator('input[data-fieldname="email"]').inputValue() === EMAIL, 'the owner e-mail is not ' + EMAIL);
-  await page.screenshot({path: OUT + 'bengkel_dua_3_pemilik.jpg', quality: 70});
+  await page.screenshot({path: OUT + 'bengkel_dua_4_pemilik.jpg', quality: 70});
   await dp.locator('.btn-primary').click();
   const dpc = modal('PC SPBE');  // then the first PC step: skipped
   await dpc.waitFor({timeout: 30000});
   await dpc.locator('.btn-modal-secondary, .modal-footer .btn-secondary, button:has-text("Lewati")').first().click();
-  await page.locator('.modal.show').waitFor({state: 'detached', timeout: 15000});
+  await tutup();
   await dialogs('Tambah SPBE');
 
-  // 4. the SPBE tab: the new card with the chip, its owner and its lokasi
-  check(await tabAktif() === 'spbe', 'the page did not switch to the SPBE tab');
-  k = kartu().first();
-  await k.waitFor();
-  check(await kartu().count() === 1, 'the SPBE tab shows ' + await kartu().count() + ' cards for UJ2');
-  const chip = k.locator('.chip.saudara');
-  check(await chip.count() === 1 && (await chip.textContent()).trim() === 'juga punya BPT ' + BPT_KODE, 'the SPBE card chip: ' + await chip.allTextContents());
-  const teks = await k.textContent();
-  check(teks.includes('kode ' + SPBE_KODE) && teks.includes(EMAIL), 'the SPBE card lacks its kode or the owner: ' + teks.slice(0, 200));
-  check(await tombolKartu(k, '+ Tambah BPT').count() === 0, 'the SPBE card of a two-site PT offers + Tambah BPT');
-  await page.screenshot({path: OUT + 'bengkel_dua_4_spbe.jpg', quality: 70});
-
-  // 5. the chip: the BPT tab, the sibling found and shown
-  await chip.click();
-  await page.waitForFunction(() => document.querySelector('.bpt-bengkel .tab-bengkel [aria-selected=true]')?.dataset.tab === 'bengkel');
-  check(await page.inputValue(akar + ' input.cari') === `${PT} ${BPT_KODE}`, 'the search box was not filled with the PT and the sibling code');
-  k = kartu().first();
-  check(await k.getAttribute('data-pf') === PT, 'the found card is not the BPT\'s: ' + await k.getAttribute('data-pf'));
-  const chipBpt = k.locator('.chip.saudara');
-  check(await kartu().count() === 1 && (await chipBpt.textContent()).trim() === 'juga punya SPBE ' + SPBE_KODE, 'the BPT card chip: ' + await chipBpt.allTextContents());
-  check(await tombolKartu(k, '+ Tambah SPBE').count() === 0, 'the BPT card of a two-site PT still offers + Tambah SPBE');
+  // 5. a reload of ?pt=: the PT view with both sections, BPT first, nothing more to add
+  await muatUlang();
+  await tanpaLama('the two-site PT view');
+  const jenis = await detail().locator('.situs-bagian').evaluateAll(s => s.map(e => e.dataset.jenis));
+  check(JSON.stringify(jenis) === '["BPT","SPBE"]', 'the PT view sections: ' + JSON.stringify(jenis));
+  k = bagian(LANTAI_SPBE);
+  check(await k.getAttribute('data-jenis') === 'SPBE' && (await k.textContent()).includes(SPBE_KODE), 'the SPBE section lacks its kode');
+  check((await detail().locator('.pemilik').textContent()).includes(EMAIL), 'the two-site header does not show the owner');
+  check(await tombol(detail(), '+ Tambah SPBE').count() === 0 && await tombol(detail(), '+ Tambah BPT').count() === 0,
+    'a two-site PT view still offers "+ Tambah SPBE/BPT"');
+  await page.screenshot({path: OUT + 'bengkel_dua_5_dua.jpg', quality: 70});
 
   // 6. the package belongs to the PT: the change asks first, a "No" leaves Max
-  await k.locator('select.paket').selectOption('Pro');
+  await detail().locator('select.paket').selectOption('Pro');
   const dk = modal('Paket berlaku untuk BPT dan SPBE PT ini.');
   await dk.waitFor();
-  await page.screenshot({path: OUT + 'bengkel_dua_5_paket.jpg', quality: 70});
+  await page.screenshot({path: OUT + 'bengkel_dua_6_paket.jpg', quality: 70});
   await dk.locator('button:has-text("No")').click();
-  await page.locator('.modal.show').waitFor({state: 'detached', timeout: 15000});
+  await tutup();
   await page.waitForTimeout(800);
-  check(await kartu().first().locator('select.paket').inputValue() === 'Max', 'the package changed without a yes');
+  check(await detail().locator('select.paket').inputValue() === 'Max', 'the package changed without a yes');
   check(py(`print(frappe.db.get_value("Company", ${JSON.stringify(PT)}, "bpt_paket"))`) === 'Max', 'the stored package changed');
 
-  // 7. Nonaktifkan on the SPBE card: names that site, the owner stays, only that card turns Nonaktif
-  await kartu().first().locator('.chip.saudara').click();
-  await page.waitForFunction(() => document.querySelector('.bpt-bengkel .tab-bengkel [aria-selected=true]')?.dataset.tab === 'spbe');
-  k = kartu().first();
-  await tombolKartu(k, 'Nonaktifkan').click();
+  // 7. Nonaktifkan on the SPBE section: names that site, the owner stays, only that section turns Nonaktif
+  await tombol(bagian(LANTAI_SPBE), 'Nonaktifkan').click();
   const dn = modal('Nonaktifkan ' + LANTAI_SPBE);
   await dn.waitFor();
   const kata = await dn.textContent();
   check(/Hanya operator dan PC lokasi ini/.test(kata) && /Pemilik PT tetap aktif karena PT Uji Dua Lokasi masih aktif/.test(kata), 'the confirm text: ' + kata.slice(0, 300));
   check(!/Pemilik, operator dan PC-nya/.test(kata), 'the confirm still shuts the owner');
-  await page.screenshot({path: OUT + 'bengkel_dua_6_nonaktif.jpg', quality: 70});
+  await page.screenshot({path: OUT + 'bengkel_dua_7_nonaktif.jpg', quality: 70});
   await dn.locator('.btn-primary').click();
-  await page.locator('.modal.show').waitFor({state: 'detached', timeout: 15000});
-  await page.waitForFunction(() => [...document.querySelectorAll('.bpt-bengkel .kartu')].some(c => /UJ2/.test(c.textContent) && c.querySelector('.chip.mati')), null, {timeout: 20000})
-    .catch(() => fails.push('the SPBE card did not turn Nonaktif'));
-  check(await kartu().first().locator('.chip.mati').count() === 1, 'the SPBE card has no Nonaktif chip');
+  await tutup();
+  await bagian(LANTAI_SPBE).locator('.chip.mati').waitFor({timeout: 20000}).catch(() => fails.push('the SPBE section did not turn Nonaktif'));
+  check(await bagian(PT).locator('.chip.mati').count() === 0, 'the BPT section turned Nonaktif too');
   const owner = py(`print(frappe.db.get_value("User", ${JSON.stringify(EMAIL)}, "enabled"))`);
   check(owner === '1', 'the PT owner was disabled by the SPBE\'s Nonaktifkan: ' + owner);
   const bpt = py(`print(frappe.db.get_value("Plant Floor", ${JSON.stringify(PT)}, "bpt_nonaktif"))`);
   check(bpt === '0', 'the BPT was marked Nonaktif: ' + bpt);
-  await kartu().first().locator('.chip.saudara').click();  // the BPT card: still active
-  await page.waitForFunction(() => document.querySelector('.bpt-bengkel .tab-bengkel [aria-selected=true]')?.dataset.tab === 'bengkel');
-  check(await kartu().first().locator('.chip.mati').count() === 0, 'the BPT card turned Nonaktif too');
   await dialogs('Nonaktifkan');
 
-  // 8. Aktifkan lagi on the SPBE card
-  await kartu().first().locator('.chip.saudara').click();
-  await page.waitForFunction(() => document.querySelector('.bpt-bengkel .tab-bengkel [aria-selected=true]')?.dataset.tab === 'spbe');
-  await tombolKartu(kartu().first(), 'Aktifkan lagi').click();
+  // 8. "Semua PT": the list, its row with both site chips, only the SPBE's greyed
+  await page.locator(akar + ' button.kembali').click();
+  await detail().waitFor({state: 'detached', timeout: 15000}).catch(() => fails.push('"Semua PT" did not leave the PT view'));
+  await daftarPt();
+  chips = await baris().first().locator('.situs').evaluateAll(s => s.map(e => (e.classList.contains('mati') ? '-' : '') + e.textContent.trim()));
+  check(JSON.stringify(chips) === JSON.stringify(['BPT ' + BPT_KODE, '-SPBE ' + SPBE_KODE]), 'the two-site row chips (- = mati): ' + JSON.stringify(chips));
+  await page.screenshot({path: OUT + 'bengkel_dua_8_daftar.jpg', quality: 70});
+
+  // 9. Aktifkan lagi on the SPBE section
+  await bukaPt();
+  await tombol(bagian(LANTAI_SPBE), 'Aktifkan lagi').click();
   const da = modal('Aktifkan lagi ' + LANTAI_SPBE);
   await da.waitFor();
   const kataA = await da.textContent();
   check(/Pemilik PT tetap aktif\./.test(kataA) && !/ikut aktif kembali/.test(kataA), 'the Aktifkan lagi text: ' + kataA.slice(0, 300));
   await da.locator('.btn-primary').click();
-  await page.locator('.modal.show').waitFor({state: 'detached', timeout: 15000});
-  await page.waitForFunction(() => [...document.querySelectorAll('.bpt-bengkel .kartu')].some(c => /UJ2/.test(c.textContent) && !c.querySelector('.chip.mati')), null, {timeout: 20000})
-    .catch(() => fails.push('the SPBE card stayed Nonaktif after Aktifkan lagi'));
+  await tutup();
+  await bagian(LANTAI_SPBE).locator('.chip.mati').waitFor({state: 'detached', timeout: 20000})
+    .catch(() => fails.push('the SPBE section stayed Nonaktif after Aktifkan lagi'));
   await dialogs('Aktifkan lagi');
+
+  // 10. a seeded PT's operators: PT Sumedang Indah's BPT section names operator@sumedang.test (setup.OPERATOR)
+  const SMD = 'PT Sumedang Indah', OP_SMD = 'operator@sumedang.test';
+  if (py(`print(int(bool(frappe.db.exists("Plant Floor", ${q(SMD)}) and frappe.db.exists("User", ${q(OP_SMD)}))))`) === '1') {
+    await page.goto(base + '/desk/bengkel?pt=' + encodeURIComponent(SMD));
+    await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe?.boot, null, {timeout: 60000});
+    await page.evaluate(JAGA);
+    const op = page.locator(`${akar} .pt-detail[data-pt=${q(SMD)}] .situs-bagian[data-plant-floor=${q(SMD)}] .operator`);
+    await op.waitFor({timeout: 30000}).catch(() => {});
+    const t = await op.textContent().catch(() => '');
+    check(t.includes(OP_SMD), `${SMD}'s operator block: ` + t.slice(0, 200));
+    await dialogs(SMD);
+  } else console.log(`bengkel_dua_desk: ${SMD} or ${OP_SMD} not seeded on ${SITE}, its operator block not checked`);
 } catch (e) {
   fails.push('exception: ' + (e.stack || e.message).slice(0, 600));
   if (page) await page.screenshot({path: OUT + 'bengkel_dua_gagal.jpg', quality: 70}).catch(() => {});

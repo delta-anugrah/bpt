@@ -769,7 +769,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (`setup.pasang_situs(contoh=False)`: Company, gudang, Plant Floor, its layout's Workstations (19 by default), logged by their doc_events), its
   one owner and its PCs from Desk; mode exactly sumber, every method behind `_jaga`. What touches this file: the
   owner's temporary password may be typed (`akun.beri_sandi_sementara(email, pwd)`, `akun.sandi_lemah`'s rule, never
-  logged); the page is one card per bengkel and per SPBE, registers an SPBE linked to its SPBE site (Daftar SPBE, `bengkel.daftar_spbe`) and
+  logged); the page is a PT list and a PT view, one section per site (Abel 2026-12-18), registers an SPBE linked to its SPBE site (Daftar SPBE, `bengkel.daftar_spbe`) and
   refreshes live from `perangkat.kabar`; a PC is added by `perangkat.tambah` (a one-time activation code and QR, shown once, valid 30 minutes; the
   PC makes its own account and key at `aktivasi`) and cut by `perangkat.cabut`; there is no key rotation on the cloud
   (`ganti_kunci` and the key-only machine helpers are gone): a replacement is Cabut plus a new PC;

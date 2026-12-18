@@ -53,13 +53,13 @@
 #      /login's forgot-password, for the operator and an unknown address, answers 200 with the Indonesian refusal
 #      in the button and no dialog. The three accounts are removed afterwards (also on failure, and before the run).
 #  10. Bengkel Baru (bpt/bengkel.py, page `bengkel`, Abel 2026-11-06): a throwaway cloud developer (System Manager,
-#      temporary password) signs in by /login's QR + OTP, changes the password and on /desk/bengkel registers a PT
+#      temporary password) signs in by /login's QR + OTP, changes the password and on /desk/bengkel (PT Baru, first site BPT) registers a PT
 #      picked from Pertamina's registered list (abbreviation typed, the rest from the pick), types its owner's
 #      temporary password and skips the wizard's PC step; the owner signs in by QR + OTP with that password, changes
 #      it, lands back on the Desk home from /desk/bengkel (and 403 from bengkel.daftar) and makes an operator on pengguna-bengkel.
-#      Then "Tambah PC" on the row (jenis BPT, the default, "Buat kode"): the code is read from the secret dialog (and
+#      Then "+ Tambah PC" on its site section of the PT view (/desk/bengkel?pt=; jenis BPT, the default, "Buat kode"): the code is read from the secret dialog (and
 #      its QR seen) into a 0600 file and is gone from the DOM, frappe.last_response and last_request after Tutup;
-#      tools/pc_tiruan.py activates the PC with it (the row: Aktif, "lapor belum pernah") and reports (the row's
+#      tools/pc_tiruan.py activates the PC with it (the section: Aktif, "lapor belum pernah") and reports (the section's
 #      heartbeat shows); "Cabut" (confirmed): the PC reads Dicabut and its next `lapor` is refused (still
 #      e2e_bengkel_pc.png). putaran -> the copy holds the Plant Floor and its Workstations. A second, live PC
 #      (_uji_tambah, <folder>/pc10b) activates and reports.
@@ -1329,17 +1329,25 @@ const tanpaDialog = async (page, layar, boleh = []) => {
   if (page.galat.length) gagal(`JS errors on ${layar}: ` + page.galat.join(' | ').slice(0, 300));
 };
 const modal = (page, judul) => page.locator('.modal.show').filter({has: page.locator('.modal-title', {hasText: judul})});
-// the Bengkel page as the developer; resolves to the card of this check's bengkel (or null)
+// the Lokasi page as the developer: its PT list, then this check's PT view; resolves to the bengkel's site section
+// (or null when the list has no row for the PT)
+const ptDetail = (page) => page.locator(`.bpt-bengkel .pt-detail[data-pt=${JSON.stringify(keadaan.company)}]`);
 const bukaBengkel = async (page) => {
   await page.goto(page.base + '/desk/bengkel');
-  await page.locator('.bpt-bengkel .daftar .kisi, .bpt-bengkel .daftar .pesan:not(:has-text("Memuat"))').first().waitFor({state: 'visible', timeout: 60000});
+  await page.locator('.bpt-bengkel .pt-baris, .bpt-bengkel .pesan:not(:has-text("Memuat"))').first().waitFor({state: 'visible', timeout: 60000});
   await page.waitForTimeout(1000);
   const galat = (await page.locator('.bpt-bengkel .galat').textContent()).trim();
   if (galat) gagal('the Bengkel page shows an error: ' + galat);
   await tanpaDialog(page, '/desk/bengkel');
-  const baris = page.locator('.bpt-bengkel .kartu').filter({hasText: keadaan.company});
-  return (await baris.count()) ? baris.first() : null;
+  const baris = page.locator(`.bpt-bengkel .pt-baris[data-pt=${JSON.stringify(keadaan.company)}]`);
+  if (!(await baris.count())) return null;
+  await baris.first().click();
+  await ptDetail(page).locator('.situs-bagian').first().waitFor({state: 'visible', timeout: 30000});  // "Memuat" first
+  await tanpaDialog(page, '/desk/bengkel?pt=');
+  return ptDetail(page).locator(`.situs-bagian[data-plant-floor=${JSON.stringify(keadaan.pf)}]`).first();
 };
+// a site section's button by its label (the contract names them by text)
+const tombol = (bagian, label) => bagian.locator('button', {hasText: label}).first();
 JS
 # step A: the developer registers the bengkel and its owner (typed temporary password); the owner signs in and makes
 # an operator; the developer adds a PC BPT, which activates, reports and is revoked
@@ -1353,8 +1361,14 @@ try {
   tulis(s);  // the next step signs the developer in with these
 
   if (await bukaBengkel(dev)) gagal(keadaan.company + ' is a bengkel before the run');
-  // Bengkel Baru: the PT from the registered list, the abbreviation typed (the code follows it)
-  await dev.locator('.page-actions .primary-action').click();
+  // PT Baru, first site BPT, then Bengkel Baru: the PT from the registered list, the abbreviation typed (the code follows it)
+  await dev.locator('.page-actions .primary-action, .bpt-bengkel button', {hasText: 'PT Baru'}).first().click();
+  const jenis = modal(dev, /^\s*PT Baru\s*$/);
+  await jenis.waitFor({state: 'visible', timeout: 30000});
+  if (await jenis.locator('select').count()) {
+    await jenis.locator('select').first().selectOption('BPT');
+    await jenis.locator('.modal-footer .btn-primary').click();
+  } else await jenis.locator('button', {hasText: /^\s*BPT\s*$/}).first().click();
   const d = modal(dev, 'BPT Baru');
   await d.waitFor({state: 'visible', timeout: 30000});
   const pilih = d.locator('input[data-fieldname="pilih"]');
@@ -1415,10 +1429,12 @@ try {
   await dev.waitForTimeout(500);
 
   const baris = await bukaBengkel(dev);
-  if (!baris) gagal('the table does not list the new bengkel');
-  const teks = (await baris.textContent()).replace(/\s+/g, ' ');
-  console.log('row:', JSON.stringify(teks.slice(0, 200)));
-  if (!teks.includes(PEMILIK) || !teks.includes('belum login')) gagal('the row lacks the owner');
+  if (!baris) gagal('the PT list does not list the new bengkel');
+  if (!(await baris.count())) gagal('the PT view has no section for ' + keadaan.pf);
+  // the owner is the PT's, in the PT view's header
+  const teks = (await ptDetail(dev).locator('.pemilik').textContent()).replace(/\s+/g, ' ');
+  console.log('owner:', JSON.stringify(teks.slice(0, 200)));
+  if (!teks.includes(PEMILIK) || !teks.includes('belum login')) gagal('the PT view lacks the owner');
 
   // the owner: the typed password, QR, OTP, its own change; the Bengkel page is not its; an operator on its screen
   const owner = await halaman(process.env.E2E_CLOUD);
@@ -1445,8 +1461,8 @@ try {
   await tanpaDialog(owner, 'pengguna-bengkel');
   await tanpaDialog(dev, '/desk/bengkel');
 
-  // Tambah PC on the bengkel's row: jenis BPT (the default), "Buat kode"; the code shows once, as text and QR
-  await (await bukaBengkel(dev)).locator('button[data-a="pc"]').click();
+  // + Tambah PC on the bengkel's section: jenis BPT (the default), "Buat kode"; the code shows once, as text and QR
+  await tombol(await bukaBengkel(dev), '+ Tambah PC').click();
   const f = modal(dev, 'PC:');
   await f.waitFor({state: 'visible', timeout: 30000});
   if ((await f.locator('select[data-fieldname="jenis"]').inputValue()) !== 'BPT') gagal('Jenis PC is not BPT by default');
@@ -1480,7 +1496,7 @@ try {
   const pcTeks = async () => {
     const b = await bukaBengkel(dev);
     const p = b.locator('.pc').filter({hasText: nama});
-    if (!(await p.count())) gagal(`the row lists no ${nama}`);
+    if (!(await p.count())) gagal(`the section lists no ${nama}`);
     return (await p.first().textContent()).replace(/\s+/g, ' ').trim();
   };
   let t = await pcTeks();
@@ -1491,7 +1507,7 @@ try {
   console.log('PC after lapor:', JSON.stringify(t));
   if (!t.includes('antrian 0') || t.includes('lapor belum pernah')) gagal('the PC shows no heartbeat');
 
-  // Cabut from the row: confirmed, the PC reads Dicabut, its next heartbeat is refused
+  // Cabut from the section: confirmed, the PC reads Dicabut, its next heartbeat is refused
   await (await bukaBengkel(dev)).locator(`button[data-a="cabut"][data-pc="${nama}"]`).click();
   const ya = dev.locator('.modal.show').filter({hasText: 'Cabut PC'}).locator('.modal-footer .btn-primary');
   await ya.waitFor({state: 'visible', timeout: 30000});
@@ -1571,8 +1587,8 @@ try {
   const dev = await halaman(process.env.E2E_CLOUD);
   await masuk(dev, process.env.E2E_DEV10, s.dev.pw, s.dev.otp);
   let baris = await bukaBengkel(dev);
-  if (!baris) gagal('the table does not list the bengkel');
-  await baris.locator('button[data-a="nonaktifkan"]').click();
+  if (!baris) gagal('the PT list does not list the bengkel');
+  await tombol(baris, 'Nonaktifkan').click();
   const ya = dev.locator('.modal.show').filter({hasText: 'Nonaktifkan'}).locator('.modal-footer .btn-primary');
   await ya.waitFor({state: 'visible', timeout: 30000});
   const [r] = await Promise.all([
@@ -1582,10 +1598,11 @@ try {
   console.log('aktifkan(0):', r.status());
   if (r.status() !== 200) gagal('aktifkan answered ' + r.status());
   await dev.waitForTimeout(1500);
-  baris = dev.locator('.bpt-bengkel .kartu').filter({hasText: keadaan.company}).first();
+  baris = ptDetail(dev).locator(`.situs-bagian[data-plant-floor=${JSON.stringify(keadaan.pf)}]`).first();
   const lencana = (await baris.locator('.chip.mati').textContent().catch(() => '')).trim();
-  console.log('row badge:', JSON.stringify(lencana), 'Aktifkan button:', await baris.locator('button[data-a="aktifkan"]').count());
-  if (lencana !== 'Nonaktif' || !(await baris.locator('button[data-a="aktifkan"]').count())) gagal('the row is not marked Nonaktif');
+  const aktifkan = await baris.locator('button', {hasText: 'Aktifkan lagi'}).count();
+  console.log('section badge:', JSON.stringify(lencana), 'Aktifkan lagi button:', aktifkan);
+  if (lencana !== 'Nonaktif' || !aktifkan) gagal('the section is not marked Nonaktif');
   await tanpaDialog(dev, '/desk/bengkel after Nonaktifkan');
 } catch (e) {
   await gambarGagal(e);
