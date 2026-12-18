@@ -153,7 +153,7 @@ on the diff.
   never an owner-made account or the caller itself, and Frappe's web "Reset OTP Secret" is refused outside tunggal
   (`blokir.TUNGGAL_METODE`): together they let a System Manager take over a peer. The PC and Admin Pertamina refusal
   judges the stored roles too. An existing owner's form saves (its role is held, nothing re-scoped); the owner roles are refused as a new pick ("Pemilik dibuat dari
-  halaman Bengkel (menu Developer).": one owner per bengkel, `bengkel.md`), Administrator's password is never set there
+  halaman Lokasi (menu Developer).": one owner per bengkel, `bengkel.md`), Administrator's password is never set there
   (bench only, `akun.reset_otp`) and `akun.cek_user` still refuses a role whose Setelan Akses `login` is off. Guest
   and the copy (salinan) are skipped. The User list's Peran BPT,
   Perusahaan / MOR and Paket columns (Abel 2026-12-09, `public/js/user_list.js`, every mode) come from `pengguna.daftar` (POST,

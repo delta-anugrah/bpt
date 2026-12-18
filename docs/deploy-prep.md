@@ -139,8 +139,8 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
     `pasang.periksa`. `PEMILIK` is optional: a fresh cloud has no BPT yet, so the first run skips owners and says so.
     Onboard bengkels afterwards on the Bengkel page instead (below); the CSV stays for a batch of owners whose BPTs exist.
   - **Onboarding a bengkel (Bengkel Baru, Abel 2026-11-06), from Desk on the cloud, never the terminal:** the developer
-    (or Administrator) signs in with its OTP and opens Pengguna › Bengkel (`/desk/bengkel`, System Manager, mode sumber
-    only). "Bengkel Baru": pick the PT from Pertamina's registered list (MOR, town and coordinates fill in; a PT not on the
+    (or Administrator) signs in with its OTP and opens Developer › Lokasi (`/desk/bengkel`, System Manager, mode sumber
+    only). "BPT Baru": pick the PT from Pertamina's registered list (MOR, town and coordinates fill in; a PT not on the
     list: "PT lain (ketik)"), type the abbreviation (2-5 capitals or digits; the BPT code follows it), check the package
     (Max by default). It makes the Company (no accounting), its gudang, the Plant Floor and the Workstations of its layout (19 by default, `setup._tata`), with no
     sample data (`bpt_data_contoh` 0: no daily stock closing). The wizard then asks for the owner (name, e-mail, a

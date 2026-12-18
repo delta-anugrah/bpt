@@ -30,7 +30,7 @@ DIPILIH = ("bpt_peran", "bpt_perusahaan", "bpt_bpt", "bpt_mor")
 MODE_FORM = ("tunggal", "sumber")
 # the cloud's owners come from the Bengkel page (one owner per bengkel, its company and package), never this form
 BENGKEL_SAJA = tuple(peran.PEMILIK_SEMUA)
-TOLAK_PEMILIK = "Pemilik dibuat dari halaman Bengkel (menu Developer)."
+TOLAK_PEMILIK = "Pemilik dibuat dari halaman Lokasi (menu Developer)."
 # who may get a typed (temporary) password on the cloud: an existing account only with these roles, a new one also
 # as System Manager (never an owner: `BENGKEL_SAJA`)
 SANDI_CLOUD = frozenset({peran.PERTAMINA, peran.PERTAMINA_MOR, peran.OPERATOR, peran.OPERATOR_SPBE, peran.MAX})

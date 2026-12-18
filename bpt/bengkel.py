@@ -273,7 +273,7 @@ def _situs(jenis: str) -> list:
 
 
 def saran_kode(company: str, jenis: str, abbr: str | None = None) -> str:
-	"""The suggested code of a site added to `company`: its abbreviation plus S (SPBE) or B (BPT), cut to 5, upper.
+	"""The suggested code of a site added to `company`: `abbr` (a card passes its site's own code) plus S (SPBE) or B (BPT), cut to 5, upper.
 	A 5-letter abbreviation cuts back to itself, and a code may be taken (a Plant Floor's `bpt_kode` or a gate row's
 	name): then the first 4 letters plus the letter, then the first 3 plus the letter and a digit, the first free one
 	(M3, 2026-12-17). `abbr` skips the Company read when the caller has it."""
@@ -324,7 +324,8 @@ def _kartu(pf, jenis: str, peta: dict[str, list], gerbang: str | None = None) ->
 		"plant_floor": pf.name,
 		"lokasi": pf.name,  # the site's own name (the PT's name for its first site, `<PT> - SPBE`/`- BPT` for the second)
 		"saudara": saudara,
-		"saran_kode": None if saudara else saran_kode(pf.company, "SPBE" if jenis == "BPT" else "BPT", c.abbr or ""),
+		# from the site's own code (UJB -> UJBS), the PT's abbreviation only when it has none
+		"saran_kode": None if saudara else saran_kode(pf.company, "SPBE" if jenis == "BPT" else "BPT", pf.bpt_kode or c.abbr or ""),
 		"kode": pf.bpt_kode,
 		"mor": int(mor) if mor.isdigit() else None,
 		"kota": pf.bpt_kota or "",

@@ -29,7 +29,7 @@ frappe.ui.form.on("User", {
 			frm.set_df_property(
 				"bpt_peran",
 				"description",
-				"Pemilik BPT/SPBE dibuat dari halaman Bengkel (menu Developer).",
+				"Pemilik BPT/SPBE dibuat dari halaman Lokasi (menu Developer).",
 			);
 			frm.set_df_property(
 				"bpt_sandi",
