@@ -21,6 +21,22 @@ before the deploy); the demo still runs v0.0.100. Left:
 - The Stock Ledger report through `query_report.run` in process has only the `saring` feature gate (no second layer).
 - `node tools/bengkel_dua_desk.mjs` leaves about 22 Log Replikasi rows per run on cloud.localhost.
 
+## Blue-green deploy on the same server (Abel 2026-12-18, wanted)
+
+Abel wants deploys without downtime, on the one cloud server. Today `roles/app` backs up, sets maintenance mode
+(503), stops queue and scheduler, migrates in `tools`, then reopens. Plan:
+
+- Start the new image's containers ("green") beside the old ("blue"), migrate while blue serves, health-check
+  green (login, desk, one API call), switch nginx to green (reload), move workers and the one scheduler, stop blue;
+  roll back by pointing nginx at blue again.
+- Only for releases whose migrate is safe for the old code (add, never rename or drop; no data-rewriting patch): a
+  per-release switch (e.g. `aman_tanpa_tutup`); other releases keep today's maintenance path.
+- Check RAM (two stacks plus migrate on the 4 GB droplet), one scheduler at a time, clear the Redis cache on switch.
+- Rolling back the code does not roll back the database: a bad migrate still means a restore.
+- Test in the local Multipass VM first.
+- Also: the migrate runs in the operator's SSH session, so a dropped connection kills it and leaves the site in
+  maintenance mode (2026-12-18, v0.0.107). Run it detached (or under `async`/`poll`) so it survives.
+
 ## SPA/LO/DO from MySAP as a QR code (Abel 2026-12-17, idea)
 
 If Pertamina gives us MySAP data, the cloud receives the SPA/LO/DO documents from MySAP (instead of people typing them
