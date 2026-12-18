@@ -2,6 +2,13 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## SPBE Live: "Nonaktif" badge in the twin, Abel 2026-12-18
+
+Since v0.0.109 a deactivated SPBE's pin on SPBE Live's map is greyed with a "Nonaktif" tag, like BPT Live's. BPT Live
+also puts a grey "Nonaktif" badge on the twin of a deactivated BPT (`bpt_live.bundle.js` `tandaNonaktif`); SPBE Live's
+twin has none yet. Add the same badge in `spbe_live.bundle.js` from `situs`'s `nonaktif`, removed on the way back to the
+map, and note it in `twin.md` (SPBE Live).
+
 ## One PT, a BPT and an SPBE: v0.0.106, Abel 2026-12-17
 
 Shipped on `feat/pt-dua-lokasi`: one Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" /
