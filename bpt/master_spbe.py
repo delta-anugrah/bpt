@@ -355,7 +355,8 @@ def _wire(jenis: str, d) -> dict:
 
 def tarik(jaga, kursor=None, batas=TARIK_MAKS) -> dict:
 	"""One page of the PC's MOR's masters changed after `kursor`, all four jenis on one (modified, jenis, name) cursor.
-	Rows newer than SETTLE wait (spbe._tarik's reason). Inactive rows are sent too: the PC must learn a deactivation."""
+	Rows younger than SETTLE are sent but the cursor stops before them (`spbe.potong_settle`). Inactive rows are sent
+	too: the PC must learn a deactivation."""
 	if type(batas) is str and batas.isascii() and batas.isdigit() and len(batas) <= 4:
 		batas = int(batas)
 	if type(batas) is not int or not 1 <= batas <= TARIK_MAKS:
@@ -373,14 +374,13 @@ def tarik(jaga, kursor=None, batas=TARIK_MAKS) -> dict:
 		if mulai is None:
 			spbe_mod._tolak_parameter(jaga, "tarik_master")
 	mor = _mor_pc(jaga)
-	batas_waktu = now_datetime() - timedelta(seconds=SETTLE)
 	bagian, nilai = [], []
 	for jenis in ("perusahaan", "kendaraan", "awak", "tag"):
 		# a gate-made master stays its own SPBE's until the MOR edits it (security review 2026-12-17): one PC never
 		# adds trucks or companies to every gate of the MOR
 		milik = "" if jenis == "tag" else " and (ifnull(spbe, '') = '' or spbe = %s)"
-		bagian.append(f"select modified, %s as jenis, name from `tab{DT[jenis]}` where mor = %s and modified < %s{milik}")
-		nilai += [jenis, mor, batas_waktu, *(() if jenis == "tag" else (jaga.spbe,))]
+		bagian.append(f"select modified, %s as jenis, name from `tab{DT[jenis]}` where mor = %s{milik}")
+		nilai += [jenis, mor, *(() if jenis == "tag" else (jaga.spbe,))]
 	sql = " union all ".join(bagian)
 	syarat, akhir_nilai = "", []
 	if mulai:
@@ -390,15 +390,14 @@ def tarik(jaga, kursor=None, batas=TARIK_MAKS) -> dict:
 		f"select modified, jenis, name from ({sql}) u{syarat} order by modified asc, jenis asc, name asc limit %s",
 		(*nilai, *akhir_nilai, batas + 1), as_dict=True,
 	)
-	ada_lagi = len(baris) > batas
-	baris = baris[:batas]
+	baris, ada_lagi, endap = spbe_mod.potong_settle(baris, batas, now_datetime() - timedelta(seconds=SETTLE))
 	hasil = {j: [] for j in DT}
 	for jenis in DT:
 		nama = [b.name for b in baris if b.jenis == jenis]
 		if nama:
 			for d in frappe.get_all(DT[jenis], {"name": ("in", nama)}, [*KOLOM[jenis], *(() if jenis == "tag" else ("deleted_at",))], limit_page_length=0):
 				hasil[jenis].append(_wire(jenis, d))
-	akhir = f"{baris[-1].modified.isoformat(sep='T')}|{baris[-1].jenis}|{baris[-1].name}" if baris else (kursor or "")
+	akhir = f"{endap.modified.isoformat(sep='T')}|{endap.jenis}|{endap.name}" if endap else (kursor or "")
 	spbe_mod.audit(hasil="ok", aksi="tarik_master", id=jaga.id, user=jaga.user, spbe=jaga.spbe, jumlah=len(baris), ada_lagi=ada_lagi)
 	return {"versi": spbe_mod.VERSI, "mor": mor, **hasil, "kursor": akhir, "ada_lagi": ada_lagi, "waktu_server": _iso(now_datetime())}
 
@@ -736,7 +735,7 @@ def _uji(cnr, setup):
 
 
 def _uji_tarik(jaga, jaga_m1, milik: set, lain: set):
-	"""`tarik` (inside `_check`'s rollback): fresh rows wait SETTLE, one (modified, jenis, name) cursor over the four
+	"""`tarik` (inside `_check`'s rollback): fresh rows sent with the cursor stopped before them, one (modified, jenis, name) cursor over the four
 	kinds with ties, the PC's MOR only, the wire shape, refused parameters. `milik`: the check's MOR 3 rows as (jenis,
 	name), `lain` its MOR 1 rows."""
 	from datetime import datetime
@@ -752,8 +751,19 @@ def _uji_tarik(jaga, jaga_m1, milik: set, lain: set):
 			assert h["kursor"] != kursor, "the cursor did not move"
 			kursor = h["kursor"]
 
-	# fresh rows are held back
-	assert not milik & set(semua(jaga)), "a row younger than SETTLE was sent"
+	def ids(h) -> set:
+		return {(jenis, x["id"]) for jenis in DT for x in h[jenis]}
+
+	# fresh rows are sent at once, on the last page (ada_lagi false), but the cursor stops before them
+	h = {"ada_lagi": True, "kursor": ""}
+	while h["ada_lagi"]:
+		h = tarik(jaga, h["kursor"])
+	assert milik <= ids(h), "a row younger than SETTLE was held back"
+	# the same cursor sends the fresh tail again; a page of only fresh rows, even cut short, says no ada_lagi
+	lagi = tarik(jaga, h["kursor"])
+	assert lagi["kursor"] == h["kursor"] and lagi["ada_lagi"] is False and milik <= ids(lagi), lagi["kursor"]
+	satu = tarik(jaga, h["kursor"], 1)
+	assert len(ids(satu)) == 1 and satu["kursor"] == h["kursor"] and satu["ada_lagi"] is False, satu["kursor"]
 	tetap = datetime(2020, 1, 1)
 	# every check row to one modified time, long past SETTLE (ties on purpose); rolled back
 	for jenis in DT:
