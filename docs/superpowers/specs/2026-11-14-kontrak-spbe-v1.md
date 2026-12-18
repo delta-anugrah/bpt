@@ -327,7 +327,7 @@ without it), `created_by_name`, `reason`, `cloud_checked` (bool), and two more:
 A `riwayat` row is `{id, at, by_name, origin, reason, changes}`: `id` a UUID (stable, the gate upserts by it), `at` a
 timestamp, `by_name` text up to 140, `origin` `CLOUD` or `GATE`, `reason` text up to 500, `changes` a list of
 `{field, lama, baru}` with screen labels as text. Call limit per account: 30 per 60 s (site config
-`bpt_spbe_batas_tarik`). Settle line (v0.0.110; before it a page held only settled rows): a page sends rows changed
+`bpt_spbe_batas_tarik`). Settle line (v0.0.111; before it a page held only settled rows): a page sends rows changed
 in the last 60 s too (`spbe.SETTLE`, longer than any write transaction on the cloud, lock waits included), after the
 settled ones and within `batas`, but `kursor` never passes one: it is the last row on the page older than 60 s, or the
 `kursor` sent when there is none. So no write can still commit behind a cursor already sent, and the fresh rows come
