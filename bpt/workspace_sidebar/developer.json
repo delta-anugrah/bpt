@@ -94,7 +94,7 @@
    "icon": "building-2",
    "indent": 1,
    "keep_closed": 0,
-   "label": "Bengkel",
+   "label": "Lokasi",
    "link_type": "DocType",
    "show_arrow": 0,
    "type": "Section Break"
@@ -105,7 +105,7 @@
    "icon": "tool",
    "indent": 0,
    "keep_closed": 0,
-   "label": "Bengkel",
+   "label": "Lokasi",
    "link_to": "bengkel",
    "link_type": "Page",
    "show_arrow": 0,
@@ -217,7 +217,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-24 14:00:00.000000",
+ "modified": "2026-12-18 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Developer",

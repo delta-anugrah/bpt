@@ -5,7 +5,7 @@ paths:
   - "bpt/bpt/page/bengkel/**"
 ---
 
-# Bengkel Baru: our team onboards a bengkel from Desk (`bpt/bengkel.py`)
+# Lokasi (page `bengkel`): our team onboards a BPT or an SPBE from Desk (`bpt/bengkel.py`)
 
 Spec `docs/superpowers/specs/2026-11-06-bengkel-baru-design.md`, plan `docs/superpowers/plans/2026-11-06-bengkel-baru.md`
 (Abel 2026-11-06). Why: after deploy our team never goes into the server's terminal again; the terminal is only for
@@ -17,7 +17,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 ## Where
 
 - Page `bengkel` (`/desk/bengkel`, roles System Manager; `bpt/bpt/page/bengkel/`), drawn by
-  `public/js/bengkel.bundle.js`. It sits in the Developer sidebar (section Bengkel, since 2026-11-19;
+  `public/js/bengkel.bundle.js`. Shown as "Lokasi" (title, Developer sidebar section and link; Abel 2026-12-18: "Bengkel" read as BPT only), the route stays `bengkel`. It sits in the Developer sidebar (section Lokasi, since 2026-11-19;
   `blokir.DEVELOPER_MODE`: sumber only) and opens in mode sumber only (`blokir.HALAMAN_MODE`; `HALAMAN_PERAN` keeps
   it in the boot of Administrator and of a System Manager by its own Has Role rows, `blokir.md`). It no longer keeps
   the Pengguna icon (`blokir.HALAMAN_PENGGUNA`).
@@ -38,7 +38,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   (`bpt_salah`) names the field, and the bundle (every call `silent`) writes the text right under that field's box
   (above its hint, never below the control, where it read as the next field's; Abel 2026-12-14) and gives the box a red
   border until the field is edited, or into the dialog's or the screen's error line. Every check comes before the first
-  write. Bengkel Baru and SPBE Baru also check Singkatan and Kode against `RE_KODE` in the browser before the call
+  write. BPT Baru and SPBE Baru also check Singkatan and Kode against `RE_KODE` in the browser before the call
   (`POLA_KODE`, same texts as the server's), and their hints state the rule up front. Names, abbreviation and code refuse
   `` < > " ' & ` `` (`utils.NAMA_HTML`).
 - **Names.** A PT on Pertamina's registered list (`alokasi.terdaftar()`) is picked from it (`dari_daftar` 1, stored
@@ -80,8 +80,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   "Lokasi PT ini nonaktif. Aktifkan dulu." (only when the existing site the new one joins is deactivated), `jenis` "PT ini
   sudah punya BPT./SPBE.", `kode` (`RE_KODE`, taken, leftover station, a taken gate row name). Answer `{plant_floor, company,
   spbe, pemilik_ada}` (`pemilik_ada` 1: the PT's owner already holds the new kind's owner role, so the page skips the
-  owner step and goes to Tambah PC), audit `bengkel:tambah_lokasi`. `saran_kode(company, jenis)` = abbreviation + S/B cut to
-  5; when that equals the abbreviation (a 5-letter one) or is taken (a Plant Floor's `bpt_kode` or a gate row's name) it
+  owner step and goes to Tambah PC), audit `bengkel:tambah_lokasi`. `saran_kode(company, jenis, abbr)` = the base (on a card the site's own `bpt_kode`, the PT abbreviation when it has none) + S/B cut to
+  5; when that equals the base (a 5-letter one) or is taken (a Plant Floor's `bpt_kode` or a gate row's name) it
   suggests the first 4 letters + S/B, then the first 3 + S/B + a digit 2-9, the first free one. `daftar` cards carry
   `lokasi` (the Plant Floor name), `saudara` (`{plant_floor, jenis, kode}` of the PT's other site or None) and `saran_kode`
   (for the kind a card could add; None when `saudara` is set). A BPT named `<PT> - BPT` takes the PT's Alokasi row (the
@@ -180,13 +180,13 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `mor`, `plant_floor`), `lokasi_spbe` (SPBE sites with no gate row) and the SPBE PCs (`pc_spbe`), and `pc_aktif` (whether the device host's gate secret `bpt_perangkat_gerbang` is set and
   `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
   "Aktivasi PC belum aktif di server ini." when it is false.
-- **Layout** (Abel 2026-11-23, "rapihin, numpuk-numpuk"; no table any more). Five count tiles (Bengkel aktif x/y,
-  SPBE, PC aktif, Menunggu aktivasi, Tidak lapor: red above 0), two tabs "Bengkel" and "SPBE" with their counts
-  (Abel 2026-11-23; Bengkel first; SPBE counts the SPBE sites plus gate rows with no site), a search box over the open tab (every typed word must
-  be in the card's text or one of its PCs' names). Tab "Bengkel": one card per bengkel (name, a gray "Nonaktif" chip,
-  `abbr · kode X (only when it differs from the abbr) · kota · MOR n`, the Paket select, Pemilik and Operator lines,
+- **Layout** (Abel 2026-11-23, "rapihin, numpuk-numpuk"; no table any more). Five count tiles (BPT aktif x/y,
+  SPBE, PC aktif, Menunggu aktivasi, Tidak lapor: red above 0), two tabs "BPT" and "SPBE" with their counts (tab key `bengkel`)
+  (Abel 2026-11-23; BPT first; SPBE counts the SPBE sites plus gate rows with no site), a search box over the open tab (every typed word must
+  be in the card's text or one of its PCs' names). Tab "BPT": one card per bengkel (name, a gray "Nonaktif" chip,
+  `kode X · kota · MOR n` (Abel 2026-12-18: no abbr or site name), the Paket select, Pemilik and Operator lines,
   its PCs, a footer of outlined buttons "+ Tambah PC", "+ Tambah Pemilik" or "Reset OTP Pemilik", and a red-outlined
-  "Nonaktifkan", or "Aktifkan lagi" when deactivated). Tab "SPBE" (Abel 2026-12-07): "+ SPBE Baru" (the Bengkel Baru form
+  "Nonaktifkan", or "Aktifkan lagi" when deactivated). Tab "SPBE" (Abel 2026-12-07): "+ SPBE Baru" (the "BPT Baru" form
   without Pertamina's list, `buat_spbe`, then the owner, then Tambah PC SPBE), "+ Daftar SPBE" (a gate row for an SPBE
   site that has none) and "Tambah PC SPBE"; one card per SPBE site with the bengkel card's footer (paket, owner, "+ Tambah
   PC" or, with no gate row yet, "gerbang belum terdaftar" and "+ Daftarkan Gerbang", Nonaktifkan / Aktifkan lagi); a gate
@@ -200,10 +200,10 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   error line). Every value through `esc`. The stale or backed-up PC alarm (a Notification Log per System Manager) is
   `perangkat.alarm` (`replikasi.md`, Site PCs); the page's "Tidak lapor" is narrower: a never-reported Aktif PC
   alarms after 5 minutes but is yellow here (`daftar` sends no `modified`).
-- **Two sites in one PT on the page** (2026-12-17): a card's sub line starts with `lokasi` when it is not the PT's name;
+- **Two sites in one PT on the page** (2026-12-17): the card's title is the PT and its sub line the site's own code;
   a PT with `saudara` shows a blue chip "juga punya SPBE <kode>" / "juga punya BPT <kode>" (a button: it switches to the
   other kind's tab, searches the PT's name and that code, and scrolls to the exact card by its `data-pf`). An active card
-  without `saudara` has "+ Tambah SPBE" (BPT card) or "+ Tambah BPT" (SPBE card): a dialog with Kode (`saran_kode`,
+  without `saudara` has "+ Tambah SPBE" (BPT card) or "+ Tambah BPT" (SPBE card): a dialog with Kode (`saran_kode`: the card's own code plus S or B, e.g. UJB -> UJBS, the PT abbreviation only for a site with no code;
   `POLA_KODE` checked in the browser), Koordinat, Kota and Wilayah prefilled from the card, MOR and Paket read-only,
   "Buat" calls `tambah_lokasi`, then the owner dialog opens with `akun_lama` ticked and the PT's owner e-mail (the card's
   first active owner; a card's "+ Tambah Pemilik" offers the sibling card's owner the same way; skipped when the answer's

@@ -71,10 +71,10 @@ const SB = (page, key) => page.evaluate(k => {
 // what each mode keeps (blokir.DEVELOPER_MODE), the pages to open, the tile's first link, a non-System-Manager to try
 const MODE = py('from bpt.replikasi import mode\nprint(mode())');
 const HARAP = {
-  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Bengkel', 'Company', 'Sistem', 'setelan-akses', 'kunci-api'],
+  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Lokasi', 'Company', 'Sistem', 'setelan-akses', 'kunci-api'],
     buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/setelan-akses', '/desk/kunci-api'],
     tile: /setelan-kamera/, lain: 'pemilik@sumedang.test'},
-  sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Bengkel', 'bengkel', 'Perangkat', 'Perangkat Lokasi', 'Sistem', 'setelan-akses', 'kunci-api'],
+  sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Lokasi', 'bengkel', 'Perangkat', 'Perangkat Lokasi', 'Sistem', 'setelan-akses', 'kunci-api'],
     buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi', '/desk/setelan-akses', '/desk/kunci-api'], tile: /setelan-kamera/,
     lain: py('print((frappe.get_all("Has Role", {"role": "Pemilik BPT", "parenttype": "User"}, pluck="parent", limit=1) or [""])[0])')},
   salinan: {sb: ['Replikasi', 'Status Replikasi', 'Arsip Replikasi'], buka: ['/desk/status-replikasi', '/desk/arsip-replikasi'],

@@ -1072,8 +1072,8 @@ def _check(kosong=False):
 			assert "bengkel" not in {i.get("link_to") for i in json.load(f)["items"]}, "Bengkel left in the Pengguna sidebar"
 		for mode_uji, siapa, harap in (
 			("tunggal", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Demo", "Retest Demo",
-				"SPBE Demo", "Bengkel", "Company", "Sistem", "setelan-akses", "kunci-api"]),
-			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Bengkel", "bengkel",
+				"SPBE Demo", "Lokasi", "Company", "Sistem", "setelan-akses", "kunci-api"]),
+			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Lokasi", "bengkel",
 				"Perangkat", "Perangkat Lokasi", "Sistem", "setelan-akses", "kunci-api"]),
 			("salinan", "Administrator", ["Replikasi", "Status Replikasi", "Arsip Replikasi"]),
 			("Salinan", "Administrator", None),  # unknown: nothing, and no icon

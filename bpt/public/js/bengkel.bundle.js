@@ -110,7 +110,7 @@ const CSS = `
 .bpt-bengkel button.chip{border:0;margin:4px 0 0;cursor:pointer}
 .bpt-bengkel button.chip.saudara{background:var(--blue-100,#dbeafe);color:var(--blue-800,#1e40af)}
 .bpt-bengkel button.chip.saudara:hover{background:var(--blue-200,#bfdbfe)}
-.bpt-bengkel .kaki{display:flex;flex-wrap:nowrap;gap:6px;padding:12px 16px;border-top:1px solid var(--border-color)}
+.bpt-bengkel .kaki{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px;border-top:1px solid var(--border-color)}
 .bpt-bengkel .kaki .btn{white-space:nowrap;padding:4px 10px;font-size:var(--text-sm)}
 .bpt-bengkel .btn.tombol{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500}
 .bpt-bengkel .btn.tombol:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}
@@ -303,7 +303,7 @@ bpt.bengkel.pasang = function (page) {
 		const bengkel = data.bengkel || [];
 		const nSpbe = (data.situs_spbe || []).length + spbeLama().length;
 		const angka = [
-			["Bengkel aktif", `${bengkel.filter((b) => !b.nonaktif).length}/${bengkel.length}`],
+			["BPT aktif", `${bengkel.filter((b) => !b.nonaktif).length}/${bengkel.length}`],
 			["SPBE", nSpbe],
 			["PC aktif", semuaPc.filter((p) => p.status === "Aktif" && !basi(p)).length],
 			["Menunggu aktivasi", semuaPc.filter((p) => p.status === "Menunggu aktivasi").length],
@@ -315,7 +315,7 @@ bpt.bengkel.pasang = function (page) {
 				.join("")
 		);
 		const tabs = [
-			["bengkel", "Bengkel", bengkel.length],
+			["bengkel", "BPT", bengkel.length],
 			["spbe", "SPBE", nSpbe],
 		];
 		isi.find(".tab-bengkel").html(
@@ -341,7 +341,7 @@ bpt.bengkel.pasang = function (page) {
 			.map(([b, i]) => kartuBengkel(b, i, "bengkel"))
 			.join("");
 		return `${
-			kartu ? `<div class="kisi">${kartu}</div>` : `<div class="pesan">${semua.length ? "Tidak ada yang cocok." : "Belum ada bengkel. Klik Bengkel Baru."}</div>`
+			kartu ? `<div class="kisi">${kartu}</div>` : `<div class="pesan">${semua.length ? "Tidak ada yang cocok." : "Belum ada BPT. Klik BPT Baru."}</div>`
 		}`;
 	}
 
@@ -444,10 +444,9 @@ bpt.bengkel.pasang = function (page) {
 					tambahLain,
 					tombol("nonaktifkan", "Nonaktifkan", "bahaya"),
 			  ].join("");
+		// the card's title is the PT and the tab says BPT or SPBE: the site's code is enough (Abel 2026-12-18)
 		const sub = [
-			b.lokasi && b.lokasi !== b.company ? b.lokasi : "",
-			b.singkatan,
-			b.kode !== b.singkatan ? `kode ${b.kode}` : "",
+			`kode ${b.kode}`,
 			b.kota,
 			b.mor ? `MOR ${b.mor}` : "",
 			k === "spbe" && !b.gerbang ? "gerbang belum terdaftar" : "",
@@ -482,7 +481,7 @@ bpt.bengkel.pasang = function (page) {
 		let dariDaftar = false;
 		let kodeSendiri = false;
 		const d = dialog({
-			title: spbe ? "SPBE Baru" : "Bengkel Baru",
+			title: spbe ? "SPBE Baru" : "BPT Baru",
 			fields: [
 				...(spbe ? [{ fieldname: "catatan", fieldtype: "HTML", options: '<p class="text-muted small">PT yang sudah punya BPT: klik "+ Tambah SPBE" di kartu BPT-nya, bukan di sini.</p>' }] : []),
 				{
@@ -552,7 +551,7 @@ bpt.bengkel.pasang = function (page) {
 					})
 					.then(async (h) => {
 						d.hide();
-						frappe.show_alert({ message: `${spbe ? "SPBE" : "Bengkel"} ${esc(h.company)} dibuat.`, indicator: "green" });
+						frappe.show_alert({ message: `${spbe ? "SPBE" : "BPT"} ${esc(h.company)} dibuat.`, indicator: "green" });
 						if (spbe) tab = "spbe";
 						await muat(true);
 						const b = { company: h.company, plant_floor: h.plant_floor, kode: String(v.kode || "").toUpperCase() };
@@ -947,7 +946,7 @@ bpt.bengkel.pasang = function (page) {
 		);
 	}
 
-	page.set_primary_action("Bengkel Baru", () => bengkelBaru(), "add");
+	page.set_primary_action("BPT Baru", () => bengkelBaru(), "add");
 	isi.on("click", "button[data-a]", function () {
 		// a PC SPBE's buttons belong to no bengkel row
 		if (this.dataset.a === "cabut") return cabut(this.dataset.pc, this);

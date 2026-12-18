@@ -3,7 +3,7 @@
 // site (a *.localhost one), BPT_PORT (default 8001) its web port, BPT_BENCH the bench. Administrator signs in like
 // `bench browse` (the bench's session flag, no OTP), as developer_desk.mjs does.
 // It makes a throwaway PT (PT Uji Dua Lokasi, abbreviation UJ2, BPT UJ2B, its owner) through the bench, then on
-// /desk/bengkel: the BPT's card shows "+ Tambah SPBE" and no chip; its dialog is prefilled (kode UJ2S, the BPT's
+// /desk/bengkel: the BPT's card shows "+ Tambah SPBE" and no chip; its dialog is prefilled (kode UJ2BS prefilled, UJ2S typed; the BPT's
 // coordinates, MOR read-only); "Buat" makes the SPBE; the owner dialog opens with "akun yang sudah ada" ticked and the
 // PT's owner e-mail; the first PC step is skipped; both cards carry "juga punya ..."; the chip switches the tab and
 // finds the other card; a BPT card with a sibling has no "+ Tambah SPBE"; the Paket change asks first; Nonaktifkan on
@@ -29,7 +29,7 @@ frappe.flags.bpt_sesi_bench = True  # the bench's own session: no OTP on the clo
 frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
 
 const PT = 'PT Uji Dua Lokasi', LANTAI_SPBE = PT + ' - SPBE', EMAIL = 'uji.dua.lokasi@example.test';
-const BPT_KODE = 'UJ2B', SPBE_KODE = 'UJ2S';
+const BPT_KODE = 'UJ2B', SPBE_KODE = 'UJ2S', SARAN = 'UJ2BS'; // SARAN: the BPT's own code + S (saran_kode)
 
 // what the run made: the PT's sites, their stations, the SPBE gate row, the Alokasi rows, the PCs, the owner
 const BERSIHKAN = `
@@ -151,7 +151,7 @@ try {
   await tombolKartu(k, '+ Tambah SPBE').click();
   const d = modal('Tambah SPBE');
   await d.waitFor();
-  check(await d.locator('input[data-fieldname="kode"]').inputValue() === SPBE_KODE, 'the kode is not prefilled with ' + SPBE_KODE);
+  check(await d.locator('input[data-fieldname="kode"]').inputValue() === SARAN, 'the kode is not prefilled with ' + SARAN);
   check(await d.locator('input[data-fieldname="koordinat"]').inputValue() === '-6.9, 107.6', 'the coordinates are not the BPT\'s: ' + await d.locator('input[data-fieldname="koordinat"]').inputValue());
   check(await d.locator('input[data-fieldname="kota"]').inputValue() === 'Bandung', 'the kota is not the BPT\'s');
   check(await d.locator('input[data-fieldname="wilayah"]').inputValue() === 'Jawa Barat', 'the wilayah is not the BPT\'s');
@@ -188,7 +188,7 @@ try {
   const chip = k.locator('.chip.saudara');
   check(await chip.count() === 1 && (await chip.textContent()).trim() === 'juga punya BPT ' + BPT_KODE, 'the SPBE card chip: ' + await chip.allTextContents());
   const teks = await k.textContent();
-  check(teks.includes(LANTAI_SPBE) && teks.includes(EMAIL), 'the SPBE card lacks its lokasi or the owner: ' + teks.slice(0, 200));
+  check(teks.includes('kode ' + SPBE_KODE) && teks.includes(EMAIL), 'the SPBE card lacks its kode or the owner: ' + teks.slice(0, 200));
   check(await tombolKartu(k, '+ Tambah BPT').count() === 0, 'the SPBE card of a two-site PT offers + Tambah BPT');
   await page.screenshot({path: OUT + 'bengkel_dua_4_spbe.jpg', quality: 70});
 

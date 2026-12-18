@@ -1355,7 +1355,7 @@ try {
   if (await bukaBengkel(dev)) gagal(keadaan.company + ' is a bengkel before the run');
   // Bengkel Baru: the PT from the registered list, the abbreviation typed (the code follows it)
   await dev.locator('.page-actions .primary-action').click();
-  const d = modal(dev, 'Bengkel Baru');
+  const d = modal(dev, 'BPT Baru');
   await d.waitFor({state: 'visible', timeout: 30000});
   const pilih = d.locator('input[data-fieldname="pilih"]');
   await pilih.click();
