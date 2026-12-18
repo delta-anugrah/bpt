@@ -316,6 +316,7 @@ def _kartu(pf, jenis: str, peta: dict[str, list], gerbang: str | None = None) ->
 		pc = frappe.get_all(perangkat.DOCTYPE, filters={"spbe": gerbang}, fields=list(PC_KOLOM), order_by="creation desc")
 	else:
 		pc = []
+	operator = _pengguna_peran(pf.company, OPERATOR_JENIS[jenis])  # by company; the role splits BPT from SPBE
 	return {
 		"jenis": jenis,
 		"company": pf.company,
@@ -334,14 +335,16 @@ def _kartu(pf, jenis: str, peta: dict[str, list], gerbang: str | None = None) ->
 		"bujur": pf.bpt_bujur,
 		"nonaktif": int(bool(pf.bpt_nonaktif)),
 		"pemilik": _pemilik(pf.company, PEMILIK_JENIS[jenis]),
-		"operator": len(_pengguna_peran(pf.company, OPERATOR_JENIS[jenis])),
+		"operator": len(operator),
+		"operator_email": operator,  # sorted by `_pengguna_peran`
 		"pc": pc,
 	}
 
 
 @frappe.whitelist(methods=["GET"])
 def daftar() -> dict:
-	"""Every bengkel (a Plant Floor with a BPT code and its Company) with its owners, operator count and PCs (`pc`);
+	"""Every bengkel (a Plant Floor with a BPT code and its Company) with its owners, operator count, operators' e-mails
+	(`operator_email`) and PCs (`pc`);
 	the registered PTs that are not a bengkel yet (the form's pick); whether PCs can be activated here: the device
 	host's gate secret set and the device CA usable (the config values themselves are never sent); the SPBEs (Tambah
 	PC's pick for a PC SPBE) and the SPBE PCs (`pc_spbe`, which belong to a SPBE, not a bengkel)."""
@@ -1095,12 +1098,13 @@ def _cek_buat():
 	b = next((x for x in d["bengkel"] if x["company"] == "PT Uji Bengkel"), None)
 	assert b, "daftar left the new bengkel out"
 	assert set(b) == KUNCI_BARIS, f"daftar's row keys: {sorted(b)}"
-	assert b["pemilik"] == [] and b["pc"] == [] and b["operator"] == 0, b
+	assert b["pemilik"] == [] and b["pc"] == [] and b["operator"] == 0 and b["operator_email"] == [], b
 	assert b["singkatan"] == "UJX" and b["paket"] == "Pro" and b["kode"] == "UJX" and b["mor"] == 3, b
 	assert b["nonaktif"] == 0 and b["plant_floor"] == "PT Uji Bengkel", b
 	smd = next(x for x in d["bengkel"] if x["kode"] == "SMD")
 	assert PEMILIK_UJI in {p["email"] for p in smd["pemilik"]}, smd["pemilik"]
 	assert smd["operator"] >= 1, smd
+	assert OPERATOR_UJI in smd["operator_email"] and len(smd["operator_email"]) == smd["operator"], smd
 	assert not {lipat_nama(x["company"]) for x in d["bengkel"]} & {lipat_nama(t["nama"]) for t in d["terdaftar"]}
 	assert d["terdaftar"] and set(d["terdaftar"][0]) == {"nama", "mor", "kota", "lat", "lon"}, d["terdaftar"][:1]
 	assert isinstance(d["pc_aktif"], bool)
@@ -1247,7 +1251,7 @@ def _cek_gagal_lain():
 
 KUNCI_BARIS = {
 	"company", "singkatan", "paket", "plant_floor", "kode", "mor", "kota", "wilayah", "lintang", "bujur", "nonaktif",
-	"pemilik", "operator", "pc", "jenis", "lokasi", "saudara", "saran_kode",
+	"pemilik", "operator", "operator_email", "pc", "jenis", "lokasi", "saudara", "saran_kode",
 }  # a `daftar` row: `pc` replaced the old machine column (Task 2.2c); the last three: the PT's two sites (2026-12-17)
 KUNCI_PC = {
 	"nama", "jenis", "status", "kode_berlaku_sampai", "sertifikat_sampai", "terakhir_lapor", "antrian", "karantina",

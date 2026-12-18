@@ -172,25 +172,30 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   and its Workstations stay. Marked "Nonaktif": BPT Live's pin and twin (`api.peta`'s `nonaktif`, `twin.md`), the
   Alokasi row (`Alokasi Tabung.nonaktif`, follows its Plant Floor, not replicated, permlevel 1 so a Pertamina user who
   edits the figures can't flip it) and Rekap Harian's Status column (a deactivated bengkel's days; its old days stay).
-- `daftar` sends each bengkel's owners, operator count (the card's "Operator" line) and PCs (`pc`, newest first: `nama`,
+- `daftar` sends each bengkel's owners, operator count (`operator`) and e-mails (`operator_email`, the PT view's
+  "Operator" line, Abel 2026-12-18; same `_pengguna_peran` scope) and PCs (`pc`, newest first: `nama`,
   `jenis`, `status`, `kode_berlaku_sampai`, `sertifikat_sampai`, `terakhir_lapor`, `antrian`, `karantina`,
   `versi_agen`, read from `Perangkat Lokasi` by `PC_KOLOM`; never `kode_hash` or `sidik`, and `_check` asserts no code
-  or hash is anywhere in the answer), each with `jenis`; `situs_spbe`, one card per SPBE site with the same keys plus
+  or hash is anywhere in the answer), each with `jenis`; `situs_spbe`, one entry per SPBE site with the same keys plus
   `gerbang` (its gate row, or None); the registered PTs not yet a bengkel, the gate rows (`spbe`: `nama`, `nama_spbe`,
   `mor`, `plant_floor`), `lokasi_spbe` (SPBE sites with no gate row) and the SPBE PCs (`pc_spbe`), and `pc_aktif` (whether the device host's gate secret `bpt_perangkat_gerbang` is set and
   `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
   "Aktivasi PC belum aktif di server ini." when it is false.
-- **Layout** (Abel 2026-11-23, "rapihin, numpuk-numpuk"; no table any more). Five count tiles (BPT aktif x/y,
-  SPBE, PC aktif, Menunggu aktivasi, Tidak lapor: red above 0), two tabs "BPT" and "SPBE" with their counts (tab key `bengkel`)
-  (Abel 2026-11-23; BPT first; SPBE counts the SPBE sites plus gate rows with no site), a search box over the open tab (every typed word must
-  be in the card's text or one of its PCs' names). Tab "BPT": one card per bengkel (name, a gray "Nonaktif" chip,
-  `kode X · kota · MOR n` (Abel 2026-12-18: no abbr or site name), the Paket select, Pemilik and Operator lines,
-  its PCs, a footer of outlined buttons "+ Tambah PC", "+ Tambah Pemilik" or "Reset OTP Pemilik", and a red-outlined
-  "Nonaktifkan", or "Aktifkan lagi" when deactivated). Tab "SPBE" (Abel 2026-12-07): "+ SPBE Baru" (the "BPT Baru" form
-  without Pertamina's list, `buat_spbe`, then the owner, then Tambah PC SPBE), "+ Daftar SPBE" (a gate row for an SPBE
-  site that has none) and "Tambah PC SPBE"; one card per SPBE site with the bengkel card's footer (paket, owner, "+ Tambah
-  PC" or, with no gate row yet, "gerbang belum terdaftar" and "+ Daftarkan Gerbang", Nonaktifkan / Aktifkan lagi); a gate
-  row with no site keeps its old card, and a "Tanpa SPBE" card holds PCs whose SPBE was deleted (they can still be cut).
+- **Layout** (Abel 2026-12-18, spec `docs/superpowers/specs/2026-12-18-lokasi-per-pt-design.md`: PT matters and site
+  matters no longer mixed; no tabs, no "juga punya" chip). One page, two views, grouped by `company` in the browser
+  from `daftar`'s `bengkel` and `situs_spbe` rows; live refresh (`perangkat.kabar`) redraws whichever is open.
+  - **PT list** (`/desk/bengkel`): the count tiles (BPT aktif x/y, SPBE, PC aktif, Menunggu aktivasi, Tidak lapor:
+    red above 0), a search box (PT name, code, town), and one row per PT: name, its sites as chips (`BPT UJB`,
+    `SPBE UJBS`; a deactivated site greyed), package, PCs active/total. One primary button "PT Baru": its dialog asks
+    the first site's kind (BPT or SPBE) first, then runs the BPT Baru flow (`buat_bengkel`, Pertamina's list) or the
+    SPBE Baru flow (`buat_spbe`), then the owner, then Tambah PC. The toolbar keeps "+ Daftar SPBE" (a gate row for an
+    SPBE site that has none) and "Tambah PC SPBE"; a gate row with no site and the "Tanpa SPBE" PCs (whose SPBE was
+    deleted; they can still be cut) stay reachable from the list.
+  - **PT view** (`/desk/bengkel?pt=<Company>`: a refresh or a shared link reopens it; "← Semua PT" goes back): a header
+    with the PT name, the Paket select (`ubah_paket`) and the owner e-mail(s) with "Reset OTP" or "+ Tambah Pemilik";
+    then one section per site, BPT first: `BPT UJB · kota · MOR n`, a gray "Nonaktif" chip when deactivated,
+    "Nonaktifkan" (red-outlined) or "Aktifkan lagi", Operator: their e-mails (`operator_email`) or "Belum ada", its
+    PCs and "+ Tambah PC" (an SPBE site with no gate row: "gerbang belum terdaftar" and "+ Daftarkan Gerbang").
   The owner dialog has "Pakai akun pemilik yang sudah ada" (`akun_lama`: hides name and password).
   Per PC a dot and a chip: Aktif (green; yellow before its first report, "lapor
   belum pernah"), Tidak lapor (red: Aktif, reported once, silent `MENIT_BASI` 5 min or more), Menunggu aktivasi ("kode
@@ -200,16 +205,15 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   error line). Every value through `esc`. The stale or backed-up PC alarm (a Notification Log per System Manager) is
   `perangkat.alarm` (`replikasi.md`, Site PCs); the page's "Tidak lapor" is narrower: a never-reported Aktif PC
   alarms after 5 minutes but is yellow here (`daftar` sends no `modified`).
-- **Two sites in one PT on the page** (2026-12-17): the card's title is the PT and its sub line the site's own code;
-  a PT with `saudara` shows a blue chip "juga punya SPBE <kode>" / "juga punya BPT <kode>" (a button: it switches to the
-  other kind's tab, searches the PT's name and that code, and scrolls to the exact card by its `data-pf`). An active card
-  without `saudara` has "+ Tambah SPBE" (BPT card) or "+ Tambah BPT" (SPBE card): a dialog with Kode (`saran_kode`: the card's own code plus S or B, e.g. UJB -> UJBS, the PT abbreviation only for a site with no code;
-  `POLA_KODE` checked in the browser), Koordinat, Kota and Wilayah prefilled from the card, MOR and Paket read-only,
-  "Buat" calls `tambah_lokasi`, then the owner dialog opens with `akun_lama` ticked and the PT's owner e-mail (the card's
-  first active owner; a card's "+ Tambah Pemilik" offers the sibling card's owner the same way; skipped when the answer's
+- **Two sites in one PT on the page** (2026-12-17; PT view since Abel 2026-12-18): both sites are sections of one PT
+  view, so no chip links them. A PT with one site (no `saudara`) gets, while that site is active, "+ Tambah SPBE"
+  (its site a BPT) or "+ Tambah BPT" (an SPBE) below its section: a dialog with Kode (`saran_kode`: the site's own code plus S or B, e.g. UJB -> UJBS, the PT abbreviation only for a site with no code;
+  `POLA_KODE` checked in the browser), Koordinat, Kota and Wilayah prefilled from the site, MOR and Paket read-only,
+  "Buat" calls `tambah_lokasi`, then the owner dialog opens with `akun_lama` ticked and the PT's owner e-mail (its
+  first active owner; "+ Tambah Pemilik" offers the other site's owner the same way; skipped when the answer's
   `pemilik_ada` is 1: the owner holds this kind's role already), then Tambah PC (SPBE:
-  its new gate row picked); the page switches to the new site's tab. A failure after the dialog closed goes to the
-  screen's error line. Nonaktifkan / Aktifkan lagi send the card's `lokasi` (`aktifkan(plant_floor, aktif)`) and the
+  its new gate row picked); the PT view then shows the new site's section. A failure after the dialog closed goes to the
+  screen's error line. Nonaktifkan / Aktifkan lagi send the section's `lokasi` (`aktifkan(plant_floor, aktif)`) and the
   confirm names that site: a PT with one site says the owner stops too; with a second active site only that site's
   operators and PCs stop and the owner stays; with the second already off the owner stops too (Aktifkan lagi says
   "Pemilik PT ikut aktif kembali." or "Pemilik PT tetap aktif." by the sibling's state). A Paket change on a PT with
