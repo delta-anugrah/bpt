@@ -223,8 +223,9 @@ live figure and the pin's number) flies to a station like its pin; the stations 
 `STASIUN` order (`no`; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
 browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 
-- **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `frappe.client.get_list` with the user's
-  own permissions). Every cylinder, scale reading, KPI, the gate's plates, drivers and HOLDs and the tank's kg is a simulation (seed from the name), shown with a SIMULASI badge.
+- **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `bpt.spbe_laporan.situs`, a
+  `frappe.get_list` with the user's own permissions) and whether it is deactivated (`nonaktif`, `Plant Floor.bpt_nonaktif`,
+  Abel 2026-12-18: its pin greyed with a "Nonaktif" tag, as on BPT Live). Every cylinder, scale reading, KPI, the gate's plates, drivers and HOLDs and the tank's kg is a simulation (seed from the name), shown with a SIMULASI badge.
   The SPBE's 8 Workstations (`KUNCI_SPBE`) are not read yet.
 - **The floor** (x east, z south, metres): the existing chain loop, x −12…12, z −5…5, corners r 2, running west along the
   north side, south down the west side, east along the south side, north up the east side. North of it the unload truck

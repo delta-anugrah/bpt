@@ -87,6 +87,7 @@ bpt.spbe_live.halaman = (host) => {
 			mor: s.bpt_mor ? +String(s.bpt_mor).split(" ").pop() : null,
 			lintang: s.bpt_lintang || null,
 			bujur: s.bpt_bujur || null,
+			nonaktif: !!s.nonaktif,
 			date_label: "",
 		}));
 	// a Pertamina MOR user starts in (and stays in) its region, as on BPT Live; the list itself is already scoped to it
@@ -170,16 +171,9 @@ bpt.spbe_live.halaman = (host) => {
 	const muat = () =>
 		new Promise((ok) =>
 			frappe.call({
-				method: "frappe.client.get_list",
+				// the SPBE sites the user reads, with `nonaktif` (a permlevel-1 flag get_list can't send)
+				method: "bpt.spbe_laporan.situs",
 				type: "GET",
-				// a site has a code (peran.LOKASI)
-				args: {
-					doctype: "Plant Floor",
-					filters: { bpt_jenis: "SPBE", bpt_kode: ["is", "set"] },
-					fields: ["name", "bpt_kode", "bpt_kota", "bpt_wilayah", "bpt_mor", "bpt_lintang", "bpt_bujur"],
-					order_by: "name asc",
-					limit_page_length: 0,
-				},
 				freeze: false,
 				silent: true,
 				// the request's own promise, not callback/error: Frappe calls neither on a 401, 403 or a handled exception,
