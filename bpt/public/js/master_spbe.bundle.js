@@ -302,7 +302,7 @@ bpt.master.pasang = function (page, wrapper) {
 						const atas = document.createElement("div");
 						const tid = document.createElement("span");
 						tid.className = "tid";
-						tid.textContent = `TID ${t.tid}`;
+						tid.textContent = t.tid ? `TID ${t.tid}` : "Tanpa TID";
 						atas.append(tid, pil(t.status));
 						kotak.appendChild(atas);
 						const daftar = document.createElement("div");
@@ -336,7 +336,7 @@ bpt.master.pasang = function (page, wrapper) {
 		};
 		function lepas(t, status) {
 			const x = new frappe.ui.Dialog({
-				title: frappe.utils.escape_html(`${status === "LOST" ? "Tandai hilang" : "Tandai diganti"}: TID ${t.tid}`),
+				title: frappe.utils.escape_html(`${status === "LOST" ? "Tandai hilang" : "Tandai diganti"}: ${t.tid ? `TID ${t.tid}` : "tag tanpa TID"}`),
 				fields: [
 					{ fieldname: "alasan", fieldtype: "Small Text", label: "Alasan", reqd: 1 },
 					{ fieldname: "galat", fieldtype: "HTML" },

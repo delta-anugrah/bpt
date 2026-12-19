@@ -193,7 +193,7 @@ def daftar(mor=None) -> dict:
 		)
 	aktif = {}
 	for t in frappe.get_all("Tag RFID SPBE", {"mor": mor, "status": "ACTIVE"}, ["vehicle_id", "tid"]):
-		aktif[t.vehicle_id] = t.tid
+		aktif[t.vehicle_id] = t.tid or "Tanpa TID"  # never the EPC on this page
 	for k in hasil["kendaraan"]:
 		k["tag_aktif"] = aktif.get(k.name)
 	hasil["bisa_ubah"] = bool(replikasi.mode() in ("tunggal", "sumber") and boleh_tulis(mor))
@@ -378,9 +378,14 @@ def tarik(jaga, kursor=None, batas=TARIK_MAKS) -> dict:
 	for jenis in ("perusahaan", "kendaraan", "awak", "tag"):
 		# a gate-made master stays its own SPBE's until the MOR edits it (security review 2026-12-17): one PC never
 		# adds trucks or companies to every gate of the MOR
-		milik = "" if jenis == "tag" else " and (ifnull(spbe, '') = '' or spbe = %s)"
+		milik = " and (ifnull(spbe, '') = '' or spbe = %s)"
+		if jenis == "tag":  # nor the tag of such a truck (leak hunt 2026-12-19); a MOR takeover re-saves its tags
+			milik = (
+				" and not exists (select 1 from `tabKendaraan SPBE` k where k.name = vehicle_id"
+				" and ifnull(k.spbe, '') != '' and k.spbe != %s)"
+			)
 		bagian.append(f"select modified, %s as jenis, name from `tab{DT[jenis]}` where mor = %s{milik}")
-		nilai += [jenis, mor, *(() if jenis == "tag" else (jaga.spbe,))]
+		nilai += [jenis, mor, jaga.spbe]
 	sql = " union all ".join(bagian)
 	syarat, akhir_nilai = "", []
 	if mulai:
@@ -414,9 +419,11 @@ def _hex(x):
 def cari(jaga, tid=None, epc=None, plate=None) -> dict:
 	"""An unknown tag or plate at the gate: where is it registered (any MOR)? The truck, its company and its MOR, and
 	whether that is the PC's own MOR; never a tag's EPC (the key) or a crew (no crew belongs to a truck since 2026-12-17). A tag
-	answers only when TID and EPC both match the same active tag (an EPC alone could be a clone)."""
+	answers only when TID and EPC both match the same active tag (an EPC alone could be a clone). An EPC sent alone (the
+	gate's reader gives no TID yet, Abel 2026-12-19) finds only a tag registered without a TID: a tag with one still
+	needs both."""
 	tid, epc = _hex(tid), _hex(epc)
-	if tid is False or epc is False or (plate is not None and type(plate) is not str) or (bool(tid) != bool(epc)) or not (tid or plate):
+	if tid is False or epc is False or (plate is not None and type(plate) is not str) or (tid and not epc) or not (epc or plate):
 		spbe_mod._tolak_parameter(jaga, "cari")
 	kendaraan, tag = None, None
 	if tid:
@@ -428,6 +435,12 @@ def cari(jaga, tid=None, epc=None, plate=None) -> dict:
 			return hasil
 		if tag:
 			kendaraan = tag.vehicle_id
+	elif epc:
+		baris = frappe.db.sql(
+			"select vehicle_id from `tabTag RFID SPBE` where epc = %s and status = 'ACTIVE' and ifnull(tid, '') = '' limit 1",
+			(epc,),
+		)
+		kendaraan = baris[0][0] if baris else None
 	elif plate:
 		kunci = kunci_plat(plate)
 		if not 1 <= len(kunci) <= 15:
@@ -441,8 +454,10 @@ def cari(jaga, tid=None, epc=None, plate=None) -> dict:
 		kendaraan = baris[0][0] if baris else None
 	hasil = {"ada": False}
 	k = kendaraan and frappe.db.get_value(
-		"Kendaraan SPBE", kendaraan, ["name", "mor", "plate_display", "type", "company_name", "status"], as_dict=True
+		"Kendaraan SPBE", kendaraan, ["name", "mor", "plate_display", "type", "company_name", "status", "spbe"], as_dict=True
 	)
+	if k and k.spbe not in (None, "", jaga.spbe):
+		k = None  # another SPBE's gate-made truck stays unknown through its tag too, as through its plate
 	if k:  # a tag whose truck row is gone answers "not found", never a 417
 		hasil = {
 			"ada": True, "mor": k.mor, "mor_sendiri": k.mor == _mor_pc(jaga),
@@ -457,9 +472,14 @@ def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
 	"""Bind TID + EPC to a truck of the PC's MOR (our team, from spbe-gate's developer page): a MOR-made truck or one
 	of the PC's own SPBE. Only a truck with no active tag (`tag-ada` otherwise: the MOR retires the old one on Master
 	SPBE first, security review 2026-12-17, so a stolen PC cannot take over a tagged truck); a TID or EPC active on
-	another truck is refused (`tag-dipakai`). Sending the same pair again answers `sudah`."""
+	another truck is refused (`tag-dipakai`). Sending the same pair again answers `sudah`.
+
+	The TID is optional until the gate's reader sends it (Abel 2026-12-19): an EPC alone registers a tag without a
+	TID, as safe as the PC's local list it replaces (an EPC can be copied). Sending the same EPC again answers `sudah`
+	with or without a TID; a TID for a truck whose tag has none is `tag-ada` (no silent upgrade: a stolen PC knows
+	its MOR's EPCs from `tarik`, so it could plant wrong TIDs). Adding TIDs later is its own job."""
 	tid, epc = _hex(tid), _hex(epc)
-	if not tid or not epc or type(vehicle_id) is not str or not spbe_mod.POLA_ID.fullmatch(vehicle_id):
+	if tid is False or not epc or type(vehicle_id) is not str or not spbe_mod.POLA_ID.fullmatch(vehicle_id):
 		spbe_mod._tolak_parameter(jaga, "daftar_tag")
 	if oleh is not None:
 		try:
@@ -475,10 +495,10 @@ def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
 		return {"hasil": "tolak", "alasan": "kendaraan-tidak-ada"}
 	with _kunci("tag"):  # one lock for every tag write: TID and EPC are unique network-wide
 		pakai = frappe.db.sql(
-			"select name, vehicle_id, tid, epc from `tabTag RFID SPBE` where status = 'ACTIVE' and (tid = %s or epc = %s) for update",
-			(tid, epc), as_dict=True,
+			"select name, vehicle_id, tid, epc from `tabTag RFID SPBE` where status = 'ACTIVE' and (epc = %s or tid = %s) for update",
+			(epc, tid or ""), as_dict=True,
 		)
-		if any(p.vehicle_id == k.name and p.tid == tid and p.epc == epc for p in pakai):
+		if any(p.vehicle_id == k.name and p.epc == epc and (not tid or p.tid == tid) for p in pakai):
 			return {"hasil": "sudah"}
 		if any(p.vehicle_id != k.name for p in pakai):
 			spbe_mod.audit(hasil="tolak:tag-dipakai", aksi="daftar_tag", id=jaga.id, user=jaga.user, spbe=jaga.spbe)
@@ -628,12 +648,32 @@ def _uji(cnr, setup):
 	for salah in (dict(tid="XYZ"), dict(tid="ABC"), dict(epc=None), dict(epc=5), dict(vehicle_id=None), dict(vehicle_id="bukan-uuid"), dict(oleh="<b>")):
 		ditolak(adm, daftar_tag, **{"jaga": jaga, "vehicle_id": k, "tid": hx(), "epc": hx(), **salah})
 	t_m1 = daftar_tag(jaga_m1, k_m1, hx(), hx())["id"]
+	# no TID yet (the reader sends the EPC only, Abel 2026-12-19): an EPC alone registers and answers `sudah` again;
+	# its EPC clashes like any other; a TID never upgrades it silently
+	k3 = sebagai(mor, simpan_kendaraan, m3, "ZZ 9103 UJ", "OWNER", pt2)["name"]
+	epc3 = hx()
+	t4 = daftar_tag(jaga, k3, None, epc3, "Tim Uji")
+	assert t4["hasil"] == "baru" and frappe.db.get_value(DT["tag"], t4["id"], ["tid", "epc"]) == (None, epc3), t4
+	assert daftar_tag(jaga, k3, "", f" {epc3.lower()} ") == {"hasil": "sudah"}
+	assert daftar_tag(jaga, k3, hx(), epc3) == {"hasil": "tolak", "alasan": "tag-ada"}
+	assert daftar_tag(jaga, k3, None, hx()) == {"hasil": "tolak", "alasan": "tag-ada"}
+	assert daftar_tag(jaga, k2, None, epc3) == {"hasil": "tolak", "alasan": "tag-dipakai"}
+	assert daftar_tag(jaga, k2, None, epc2) == {"hasil": "tolak", "alasan": "tag-dipakai"}, "an EPC with a TID elsewhere"
+	assert daftar_tag(jaga, k2, hx(), epc3) == {"hasil": "tolak", "alasan": "tag-dipakai"}
+	assert daftar_tag(jaga, k, None, epc2) == {"hasil": "sudah"}, "an EPC-only call for a tag with a TID on its truck"
 	# cari: a tag answers only for TID + EPC of one active tag, never its EPC; a plate in another MOR is not "own"
 	c = cari(jaga, tid=tid2, epc=epc2)
 	assert c["ada"] and c["mor"] == m3 and c["mor_sendiri"] and c["kendaraan"]["id"] == k and c["awak"] is None, c
 	assert epc2 not in frappe.as_json(c) and tid2 not in frappe.as_json(c), c
 	assert cari(jaga, tid=tid2, epc=epc1) == {"ada": False}
 	assert cari(jaga, tid=tid1, epc=epc1) == {"ada": False}, "a replaced tag answered"
+	# an EPC alone finds only a tag registered without a TID
+	c = cari(jaga, epc=epc3.lower())
+	assert c["ada"] and c["kendaraan"]["id"] == k3 and epc3 not in frappe.as_json(c), c
+	assert cari(jaga, epc=epc2) == {"ada": False}, "a tag with a TID answered its EPC alone"
+	assert cari(jaga, tid=hx(), epc=epc3) == {"ada": False}
+	assert cari(jaga, tid=tid2, epc=epc3) == {"ada": False}, "another truck's TID with an EPC-only tag's EPC"
+	assert cari(jaga, epc=hx()) == {"ada": False}
 	c = cari(jaga, plate="zz-77-msa")
 	assert c["ada"] and c["mor"] == m1 and c["mor_sendiri"] is False, c
 	assert cari(jaga, plate="ZZ 0000 XX") == {"ada": False}
@@ -647,10 +687,33 @@ def _uji(cnr, setup):
 	assert cari(jaga, plate="ZZ 4242 GT") == {"ada": False}
 	assert daftar_tag(jaga, asing.name, hx(), hx()) == {"hasil": "tolak", "alasan": "kendaraan-tidak-ada"}
 	assert asing.name not in {x["id"] for x in tarik(jaga, "", TARIK_MAKS)["kendaraan"]}
+	# nor through its tag (leak hunt 2026-12-19): a TID-less tag on it, bound by that SPBE's own PC
+	epc_asing = hx()
+	t_asing = frappe.get_doc(
+		{
+			"doctype": DT["tag"], "mor": m3, "vehicle_id": asing.name, "plate": "ZZ 4242 GT", "epc": epc_asing, "status": "ACTIVE",
+			"didaftar_pada": now_datetime(), "didaftar_oleh": "cek", "perangkat": "cek",
+		}
+	)
+	t_asing.flags.bpt_master = True
+	t_asing.insert(ignore_permissions=True, set_name=str(uuid.uuid7()))
+	def tag_ditarik(j) -> set:
+		kursor, hasil = "", set()
+		while True:
+			h = tarik(j, kursor)
+			hasil |= {x["id"] for x in h["tag"]}
+			if not h["ada_lagi"]:
+				return hasil
+			kursor = h["kursor"]
+
+	assert cari(jaga, epc=epc_asing) == {"ada": False}, "another SPBE's gate-made truck answered through its tag"
+	assert t_asing.name not in tag_ditarik(jaga), "another SPBE's truck's tag was pulled"
 	sebagai(mor, simpan_kendaraan, m3, "ZZ 4242 GT", "SKID_TANK", pt, name=asing.name)
 	assert frappe.db.get_value(DT["kendaraan"], asing.name, "spbe") is None, "a MOR edit takes the row over"
 	assert cari(jaga, plate="ZZ 4242 GT")["ada"] is True
-	for salah in (dict(tid=tid2), dict(epc=epc2), dict(), dict(plate="---"), dict(plate=5), dict(tid="XYZ", epc=epc2)):
+	assert cari(jaga, epc=epc_asing)["ada"] is True, "the taken-over truck's tag answers"
+	assert t_asing.name in tag_ditarik(jaga), "the taken-over truck's tag is pulled"
+	for salah in (dict(tid=tid2), dict(), dict(plate="---"), dict(plate=5), dict(tid="XYZ", epc=epc2), dict(epc="XYZ")):
 		ditolak(adm, cari, jaga, **salah)
 
 	# lepas_tag: the MOR (or System Manager) retires an active tag with a reason; the row stays
@@ -683,6 +746,7 @@ def _uji(cnr, setup):
 		assert d["mor"] == m3 and not d["bisa_ubah"] and pt in {x.name for x in d["perusahaan"]}, (u, d["mor"], d["bisa_ubah"])
 		assert {x.name for x in d["kendaraan"]} >= {k, k2} and {x.name for x in d["awak"]} >= {w, w2, w3}, u
 		assert next(x for x in d["kendaraan"] if x.name == k)["tag_aktif"] == frappe.db.get_value(DT["tag"], t3, "tid"), u
+		assert next(x for x in d["kendaraan"] if x.name == k3)["tag_aktif"] == "Tanpa TID", u
 		assert len(sebagai(u, riwayat_tag, k)) == 3, u
 		ditolak(u, simpan_perusahaan, m3, "PT X", "UJM-9", "AGENT", jenis=tolak)
 		ditolak(u, simpan_perusahaan, m3, "PT X", "UJM-9", "AGENT", name=pt, jenis=tolak)
@@ -727,8 +791,8 @@ def _uji(cnr, setup):
 	finally:
 		akses.lupa()
 	milik = {
-		*(("perusahaan", n) for n in (pt, pt2, pt3)), *(("kendaraan", n) for n in (k, k2)), *(("awak", n) for n in (w, w2, w3)),
-		*(("tag", n) for n in (t1["id"], t2["id"], t3)),
+		*(("perusahaan", n) for n in (pt, pt2, pt3)), *(("kendaraan", n) for n in (k, k2, k3)), *(("awak", n) for n in (w, w2, w3)),
+		*(("tag", n) for n in (t1["id"], t2["id"], t3, t4["id"])),
 	}
 	lain = {("perusahaan", pt_m1), ("kendaraan", k_m1), ("kendaraan", k_m1b), ("tag", t_m1)}
 	_uji_tarik(jaga, jaga_m1, milik, lain)
