@@ -115,6 +115,8 @@ for (const [nama, user, path, fiori] of LAYAR) {
     await ctx.addCookies([{name: 'sid', value: sid[user], domain: SITE, path: '/'}]);
     const page = await ctx.newPage(), errs = [];
     page.on('pageerror', (e) => errs.push('js: ' + e.message));
+    // Frappe catches errors in its own callbacks and only logs them: a sidebar patch that threw left the page blank
+    page.on('console', (m) => m.type() === 'error' && /(Type|Reference|Syntax)Error/.test(m.text()) && errs.push('console: ' + m.text().split('\n')[0]));
     page.on('response', (x) => x.status() >= 500 && errs.push(`http ${x.status()} ${x.url()}`));
     await page.addInitScript(() => { window.__dialog = []; document.addEventListener('DOMContentLoaded', () => {
       const t = setInterval(() => { if (!window.frappe?.msgprint) return; clearInterval(t);
@@ -129,6 +131,22 @@ for (const [nama, user, path, fiori] of LAYAR) {
       if (hasil.fiori !== fiori) gagal.push(`${tanda}: body.bpt-fiori ${hasil.fiori ? 'ada' : 'tidak ada'}`);
       for (const s of hasil.salah) gagal.push(`${tanda}: ${s}`);
       for (const d of dialog) gagal.push(`${tanda}: dialog "${d.slice(0, 80)}"`);
+      // at 1440: Master SPBE's sidebar marks its own tab only (Frappe alone marked the last link, Awak), and a dialog
+      // field without its own placeholder gets one (fiori_spbe.bundle.js)
+      const TAB = {'master-perusahaan': 'Perusahaan Angkutan', 'master-kendaraan': 'Kendaraan', 'master-awak': 'Awak'};
+      if (w === 1440 && TAB[nama]) {
+        const aktif = await page.$$eval('.body-sidebar .active-sidebar .sidebar-item-label', (l) => l.map((e) => e.textContent.trim()));
+        if (aktif.join('|') !== TAB[nama]) gagal.push(`${tanda}: sidebar aktif ${JSON.stringify(aktif)}, harus "${TAB[nama]}"`);
+      }
+      if (w === 1440 && nama === 'dokumen') {
+        await page.click('.page-actions button:visible:has-text("Buat")');
+        await page.waitForSelector('.modal.show [data-fieldname="number"] input');
+        const ph = await page.evaluate(() => [
+          document.querySelector('.modal.show [data-fieldname="spbe"] .placeholder')?.textContent.trim(),
+          document.querySelector('.modal.show [data-fieldname="number"] input')?.placeholder]);
+        if (ph[0] !== 'Pilih SPBE' || ph[1] !== 'Ketik nomor dokumen') gagal.push(`${tanda}: placeholder dialog ${JSON.stringify(ph)}`);
+        await page.keyboard.press('Escape');
+      }
       for (const e of errs) gagal.push(`${tanda}: ${e.slice(0, 160)}`);
       console.log(`${tanda}: ${hasil.salah.length + dialog.length + errs.length ? 'ADA MASALAH' : 'ok'}`);
     } catch (e) {

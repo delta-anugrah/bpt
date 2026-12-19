@@ -76,6 +76,14 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan}.bundle.css` (app_include_css), all scoped under
   `body.bpt-fiori`: `dasar` holds the Horizon tokens (SAP's `@sap-theming/theming-base-content`, Apache-2.0), the
   shared `fio-` blocks and the 72 font (`public/fonts/72`, with its `LICENSE.txt`); the others are per screen.
+  The active sidebar item is a selected background only, no blue left bar (Abel 2026-12-20). One select style covers
+  every `select.form-control` on these screens, page filters and dialogs alike: a drawn chevron (Frappe's `.select-icon`
+  hidden), italic placeholders in `--fio-label`, and where the browser has `appearance: base-select` (Chrome/Edge 135+)
+  the open list is a Fiori popover (`::picker(select)`); elsewhere the native list. `fiori_spbe.bundle.js` patches
+  `frappe.ui.FieldGroup.prototype.make`: a dialog field on a Fiori screen without a `placeholder` gets one from its label
+  (`bpt.fiori.placeholder`: "Pilih …" Select, "Cari …" Link, "Tulis …" text, "Ketik …" typed, fixed texts for dates;
+  a "(…)" note dropped; read-only fields left alone). `brand.bundle.js` also patches `Sidebar.is_route_in_sidebar`
+  (blokir.md, SPBE's sidebar).
   Colours apply in the light theme only; in dark mode these screens keep the shadcn colours. Never SAP's logo or name
   in the UI: PERTA PAS stays the brand. A new SPBE page or sidebar goes in `HALAMAN`/`SIDEBAR`. A relative `@import`
   in a bundle CSS fails Frappe's build (postcss plugin), hence one bundle per file. Test: `node tools/fiori_desk.mjs`.

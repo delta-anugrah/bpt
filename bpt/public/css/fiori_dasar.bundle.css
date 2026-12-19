@@ -170,7 +170,6 @@ html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .standard-sidebar-ite
 }
 html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .standard-sidebar-item.active-sidebar {
 	background: var(--fio-selected);
-	box-shadow: inset 3px 0 0 var(--fio-brand);
 }
 html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .standard-sidebar-item.active-sidebar .sidebar-item-label,
 html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .standard-sidebar-item.active-sidebar svg {
@@ -223,6 +222,91 @@ html:not([data-theme="dark"]) body.bpt-fiori .form-control:not(.grid-body .form-
 }
 html:not([data-theme="dark"]) body.bpt-fiori .form-control:not(.grid-body .form-control):focus {
 	box-shadow: inset 0 0 0 1px var(--fio-field-border), 0 0 0 2px var(--fio-focus);
+}
+
+/* ---------- dropdowns (Fiori Select): one look for every select on an SPBE screen, page filters and dialogs alike.
+   A chevron drawn here replaces Frappe's up-down icon; the plain page selects had none. Where the browser supports a
+   customizable select (Chrome/Edge 135+), the open list is a Fiori popover too; elsewhere it stays the native list. */
+body.bpt-fiori select.form-control:not(.grid-body .form-control) {
+	appearance: none;
+	-webkit-appearance: none;
+	padding-right: 2rem;
+	cursor: pointer;
+	background-color: var(--fio-field-bg, #fff);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23556b82' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 0.5rem center;
+	background-size: 1rem;
+	text-overflow: ellipsis;
+}
+html[data-theme="dark"] body.bpt-fiori select.form-control:not(.grid-body .form-control) {
+	background-color: var(--control-bg);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+body.bpt-fiori .frappe-control .select-icon {
+	display: none;
+}
+body.bpt-fiori select.form-control:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+/* a Select's placeholder (Frappe draws it over the empty select) reads like a field's own */
+body.bpt-fiori .frappe-control .control-input .placeholder {
+	color: var(--fio-label);
+	font-style: italic;
+	pointer-events: none;
+}
+body.bpt-fiori input.form-control::placeholder,
+body.bpt-fiori textarea.form-control::placeholder {
+	color: var(--fio-label);
+	font-style: italic;
+	opacity: 1;
+}
+@supports (appearance: base-select) {
+	body.bpt-fiori select.form-control:not(.grid-body .form-control),
+	body.bpt-fiori select.form-control::picker(select) {
+		appearance: base-select;
+	}
+	body.bpt-fiori select.form-control:not(.grid-body .form-control) {
+		display: flex;
+		align-items: center;
+	}
+	body.bpt-fiori select.form-control::picker-icon {
+		display: none; /* the chevron above stays the one icon */
+	}
+	body.bpt-fiori select.form-control::picker(select) {
+		border: 0;
+		border-radius: var(--fio-radius-field, 0.25rem);
+		box-shadow: var(--fio-shadow2, 0 4px 16px rgba(0, 0, 0, 0.16));
+		background: var(--fio-card, #fff);
+		padding: 0.25rem 0;
+		margin-top: 0.25rem;
+		max-height: 18rem;
+	}
+	body.bpt-fiori select.form-control option {
+		padding: 0.5rem 0.75rem;
+		min-height: 2.25rem;
+		font-family: var(--fio-font);
+		font-size: var(--text-base, 0.875rem);
+		color: var(--fio-text);
+		border-left: 0;
+	}
+	body.bpt-fiori select.form-control option::checkmark {
+		display: none;
+	}
+	body.bpt-fiori select.form-control option:hover,
+	body.bpt-fiori select.form-control option:focus-visible {
+		background: var(--fio-hover);
+		outline: none;
+	}
+	body.bpt-fiori select.form-control option:checked {
+		background: var(--fio-selected);
+		color: var(--fio-link);
+		font-weight: 600;
+	}
+	body.bpt-fiori select.form-control option:disabled {
+		color: var(--fio-label);
+	}
 }
 
 /* ---------- dialogs ---------- */

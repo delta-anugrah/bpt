@@ -164,7 +164,13 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			const tr = badan.insertRow();
 			// the document cell: number, its type under it, then its notes (clash, gate edit, reason)
 			const dok = el("div");
-			dok.appendChild(el("div", "nomor fio-utama", b.number || "–"));
+			// the number may break after a "/" only (<wbr>: nothing extra when it is copied), never inside its digits
+			const nomor = el("div", "nomor fio-utama");
+			(b.number || "–").split("/").forEach((s, i) => {
+				if (i) nomor.append("/", document.createElement("wbr"));
+				nomor.append(s);
+			});
+			dok.appendChild(nomor);
 			const jenis = el("div", "jenis");
 			jenis.appendChild(status(lbl(b.type), b.type === "SPA" ? "info" : "netral", true));
 			dok.appendChild(jenis);

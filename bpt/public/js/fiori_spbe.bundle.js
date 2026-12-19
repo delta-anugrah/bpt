@@ -25,3 +25,22 @@ frappe.router.on("change", () => {
 });
 $(document).on("page-change app_ready", terapkan);
 $(terapkan);
+
+// Every field in a dialog on an SPBE screen gets a placeholder when its code gave none (Abel 2026-12-20): "Pilih …"
+// for a choice, "Ketik …" for typing, from its label without the "(boleh kosong)" note. A Select shows it while empty.
+const KATA = { Select: "Pilih", Link: "Cari", "Small Text": "Tulis", Text: "Tulis" };
+const WAKTU = { Date: "Pilih tanggal", Datetime: "Pilih tanggal dan jam", Time: "Pilih jam" };
+const KETIK = ["Data", "Int", "Float", "Currency", "Small Text", "Text", "Password"];
+bpt.fiori.placeholder = function (df) {
+	if (df.placeholder || !df.label || df.read_only) return;
+	if (WAKTU[df.fieldtype]) return void (df.placeholder = WAKTU[df.fieldtype]);
+	if (!(df.fieldtype in KATA) && !KETIK.includes(df.fieldtype)) return;
+	let nama = df.label.replace(/\s*\(.*?\)\s*/g, " ").trim();
+	if (/^[A-Z][a-z]/.test(nama)) nama = nama[0].toLowerCase() + nama.slice(1); // keep SPBE, MOR, RFID as written
+	df.placeholder = frappe.utils.escape_html(`${KATA[df.fieldtype] || "Ketik"} ${nama}`);
+};
+const make = frappe.ui.FieldGroup.prototype.make;
+frappe.ui.FieldGroup.prototype.make = function (...a) {
+	if (bpt.fiori.aktif()) (this.fields || []).forEach(bpt.fiori.placeholder);
+	return make.apply(this, a);
+};

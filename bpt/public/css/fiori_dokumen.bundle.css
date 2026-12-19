@@ -37,6 +37,11 @@ body.bpt-fiori .bpt-dokumen table.fio-tabel tr > :first-child { padding-left: 1.
 body.bpt-fiori .bpt-dokumen table.fio-tabel tr > :last-child { padding-right: 1.25rem; }
 body.bpt-fiori .bpt-dokumen .kol-dok { min-width: 12rem; }
 body.bpt-fiori .bpt-dokumen .kol-spbe { min-width: 9rem; }
+/* a document number breaks at its <wbr> after a "/", never inside its digits (1440 px cut "1797698674|965", Abel
+   2026-12-20); only a phone may still break anywhere */
+@media (min-width: 768px) {
+	body.bpt-fiori .bpt-dokumen .kol-dok .fio-utama { overflow-wrap: normal; }
+}
 body.bpt-fiori .bpt-dokumen .tanggal { white-space: nowrap; }
 body.bpt-fiori .bpt-dokumen .jenis { margin-top: 0.25rem; }
 body.bpt-fiori .bpt-dokumen .ket {

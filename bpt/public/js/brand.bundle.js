@@ -104,6 +104,33 @@ frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
 	if (!this.sidebar_title && ganti) this.setup(ganti);
 	return hasil;
 };
+// Frappe matches the active sidebar entry by path only, so of several links to one page (Master SPBE's three, ?tab=)
+// the last one won and the highlight jumped to Awak before the page corrected it (Abel 2026-12-20). Of the entries on
+// the same path, prefer the one whose query matches the URL plus the route_options a sidebar click hands over.
+const is_route_in_sidebar = frappe.ui.Sidebar.prototype.is_route_in_sidebar;
+frappe.ui.Sidebar.prototype.is_route_in_sidebar = function () {
+	const ada = is_route_in_sidebar.call(this);
+	try {
+		// a highlight must never break the page: a sidebar error here left the whole page blank
+		const href = ada ? $(this.active_item).find(".item-anchor").addBack(".item-anchor").attr("href") : null;
+		if (typeof href !== "string" || !href.includes("?")) return ada;
+		const kini = Object.fromEntries(new URLSearchParams(location.search));
+		Object.assign(kini, frappe.route_options || {});
+		const jalur = href.split("?")[0];
+		$(".item-anchor").each((_, a) => {
+			const [p, q] = String($(a).attr("href") || "").split("?");
+			if (p !== jalur || !q) return;
+			if ([...new URLSearchParams(q)].every(([k, v]) => String(kini[k] ?? "") === v)) {
+				$(this.active_item).removeClass("active-sidebar");
+				this.active_item = $(a).parent();
+				return false;
+			}
+		});
+	} catch (e) {
+		console.warn("bpt: sidebar highlight", e);
+	}
+	return ada;
+};
 // Plant Floor's list follows the sidebar it opens under: BPT's lists the BPTs, SPBE's the SPBEs (bpt_jenis, a standard
 // filter). The SPBE tile opens it with only {sidebar}, and the list kept its last filter: a dual owner saw its BPT under
 // SPBE (review 2026-10-31). before_refresh runs on every show. Plant Floor's only list settings live here (a doctype_list_js
