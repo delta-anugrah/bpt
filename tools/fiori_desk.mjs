@@ -1,0 +1,130 @@
+// The SPBE screens in their Fiori look (Abel 2026-12-19), at four widths, in real Desk on bpt.localhost:8001 (env
+// CRAWL_SITE names another tunggal site). Needs `bench start` and seed_demo's users. For every screen and width it saves
+// a still to tools/out/fiori/<screen>-<width>.png and fails on: no `body.bpt-fiori`, a page wider than the window (a
+// sideways scroll outside a `.fio-gulir` table box), two visible text boxes that overlap, a text cut off by its own
+// box, a control spilling out of its card, a Frappe dialog, a JS error or an HTTP 5xx. Also checks a BPT screen keeps
+// the old look. Env LAYAR=<name,...> runs only those screens, LEBAR=<w,...> only those widths. Last line
+// `fiori_desk: lulus`.
+import {chromium} from 'playwright-core';
+import {execFileSync} from 'child_process';
+import {mkdirSync} from 'fs';
+
+const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench';
+const OUT = new URL('out/fiori/', import.meta.url).pathname;
+const SITE = process.env.CRAWL_SITE || 'bpt.localhost';
+const py = (code) => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(SITE)}, sites_path=".")\nfrappe.connect()\n${code}`],
+  {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
+const login = (user) => py(`from frappe.auth import CookieManager, LoginManager
+frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
+frappe.flags.bpt_sesi_bench = True
+frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
+
+// [name, user, path, fiori expected]
+const SEMUA = [
+  ['master-perusahaan', 'mor3@contoh.test', 'master-spbe', true],
+  ['master-kendaraan', 'mor3@contoh.test', 'master-spbe?tab=kendaraan', true],
+  ['master-awak', 'mor3@contoh.test', 'master-spbe?tab=awak', true],
+  ['dokumen', 'mor3@contoh.test', 'dokumen-spa-lo', true],
+  ['dokumen-pertamina', 'pertamina@contoh.test', 'dokumen-spa-lo', true],
+  ['kendaraan', 'mor3@contoh.test', 'data-kendaraan', true],
+  ['laporan', 'mor3@contoh.test', 'laporan-spbe', true],
+  ['spbe-live', 'pertamina@contoh.test', 'spbe-live', true],
+  ['plant-floor', 'Administrator', 'plant-floor?sidebar=SPBE', true],
+  ['workstation', 'Administrator', 'workstation?sidebar=SPBE', true],
+  ['downtime', 'Administrator', 'downtime-entry?sidebar=SPBE', true],
+  ['bpt-dasbor', 'mor3@contoh.test', 'dasbor-proses', false],
+];
+const pilih = (process.env.LAYAR || '').split(',').filter(Boolean);
+const LAYAR = pilih.length ? SEMUA.filter(([n]) => pilih.includes(n)) : SEMUA;
+const LEBAR = (process.env.LEBAR || '1440,1024,768,390').split(',').map(Number);
+
+// Runs in the page: every layout fault it can see in the main section (the sidebar is Frappe's own).
+const PERIKSA = () => {
+  const salah = [], root = document.querySelector('.main-section') || document.body, vw = innerWidth;
+  const r = (e) => e.getBoundingClientRect();
+  // visible to a person: screen-reader-only text (clipped to 1px) does not count
+  const tampak = (e) => { const s = getComputedStyle(e); const b = r(e); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0 && b.width > 2 && b.height > 2
+    && s.clip !== 'rect(0px, 0px, 0px, 0px)' && !/inset\(50%\)|inset\(100%\)/.test(s.clipPath) && !e.closest('.sr-only, .visually-hidden, [aria-hidden="true"]'); };
+  const nama = (e) => (e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' "' + (e.innerText || e.value || '').trim().slice(0, 30) + '"');
+  // sideways scroll of the whole page
+  const lebar = document.scrollingElement.scrollWidth;
+  if (lebar > vw + 1) {
+    const pelaku = [...root.querySelectorAll('*')].filter((e) => tampak(e) && r(e).right > vw + 1 && !e.closest('.fio-gulir, .dt-scrollable, .frappe-list .result, .grid-body')).slice(0, 3).map(nama);
+    salah.push(`halaman melebar ${lebar}px > ${vw}px: ${pelaku.join(' | ')}`);
+  }
+  // leaves that carry text, buttons, fields, badges
+  const daun = [...root.querySelectorAll('button, a, label, input, select, textarea, th, td, h1, h2, h3, h4, h5, h6, p, span, li, .fio-status, .indicator-pill, .btn')]
+    .filter((e) => tampak(e) && !e.closest('.modal, .dropdown-menu, canvas, svg, .bpt-asisten, [class*="asisten"]'))
+    .filter((e) => (e.matches('input, select, textarea, button, .btn') || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())));
+  // clipped text: a box narrower than its text, without an ellipsis
+  for (const e of daun) {
+    const s = getComputedStyle(e);
+    if (e.matches('input, select, textarea, td, th')) continue;
+    if (e.scrollWidth > e.clientWidth + 2 && s.overflowX !== 'visible' && s.textOverflow !== 'ellipsis' && !e.closest('.fio-gulir, .dt-scrollable')) salah.push('teks terpotong: ' + nama(e));
+  }
+  // overlaps between unrelated boxes
+  const kotak = daun.slice(0, 500).map((e) => [e, r(e)]);
+  for (let i = 0; i < kotak.length; i++) for (let j = i + 1; j < kotak.length; j++) {
+    const [a, ra] = kotak[i], [b, rb] = kotak[j];
+    if (a.contains(b) || b.contains(a)) continue;
+    const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+    if (x > 3 && y > 3) {
+      // two cells of one scrolled table never overlap; a sticky header over a scrolled row is fine
+      if (a.closest('.fio-gulir') && a.closest('.fio-gulir') === b.closest('.fio-gulir') && (getComputedStyle(a).position === 'sticky' || getComputedStyle(b).position === 'sticky')) continue;
+      salah.push(`tumpang tindih: ${nama(a)} x ${nama(b)}`);
+    }
+  }
+  // a control spilling out of its card / header / filter bar
+  for (const kartu of root.querySelectorAll('.fio-kartu, .fio-kepala, .fio-filter, .fio-ubin, .fio-toolbar')) {
+    if (!tampak(kartu)) continue;
+    const rk = r(kartu);
+    for (const e of kartu.querySelectorAll('button, input, select, .fio-tombol, .fio-status, label')) {
+      if (!tampak(e) || e.closest('.fio-gulir')) continue;
+      const re = r(e);
+      if (re.right > rk.right + 1 || re.left < rk.left - 1) salah.push('keluar kartu: ' + nama(e));
+    }
+  }
+  return {fiori: document.body.classList.contains('bpt-fiori'), salah: [...new Set(salah)].slice(0, 25)};
+};
+
+mkdirSync(OUT, {recursive: true});
+const browser = await chromium.launch({executablePath: process.env.BPT_CHROME || undefined, headless: true,
+  args: process.env.BPT_HOST_IP ? ['--host-resolver-rules=MAP *.localhost ' + process.env.BPT_HOST_IP] : []});
+const gagal = [], sid = {};
+for (const [nama, user, path, fiori] of LAYAR) {
+  sid[user] ||= login(user);
+  for (const w of LEBAR) {
+    const ctx = await browser.newContext({viewport: {width: w, height: w < 500 ? 844 : 900}, deviceScaleFactor: 1});
+    await ctx.addCookies([{name: 'sid', value: sid[user], domain: SITE, path: '/'}]);
+    const page = await ctx.newPage(), errs = [];
+    page.on('pageerror', (e) => errs.push('js: ' + e.message));
+    page.on('response', (x) => x.status() >= 500 && errs.push(`http ${x.status()} ${x.url()}`));
+    await page.addInitScript(() => { window.__dialog = []; document.addEventListener('DOMContentLoaded', () => {
+      const t = setInterval(() => { if (!window.frappe?.msgprint) return; clearInterval(t);
+        for (const n of ['msgprint', 'throw']) { const o = frappe[n]; frappe[n] = function (...a) { window.__dialog.push(String(a[0]?.message || a[0] || '')); return o.apply(this, a); }; } }, 50); }); });
+    try {
+      await page.goto(`http://${SITE}:8001/desk/${path}`, {waitUntil: 'domcontentloaded'});
+      await page.waitForTimeout(Number(process.env.TUNGGU_MS) || 3500);
+      const hasil = await page.evaluate(PERIKSA);
+      const dialog = await page.evaluate(() => window.__dialog || []);
+      await page.screenshot({path: `${OUT}${nama}-${w}.png`, fullPage: true});
+      const tanda = `${nama} @${w}`;
+      if (hasil.fiori !== fiori) gagal.push(`${tanda}: body.bpt-fiori ${hasil.fiori ? 'ada' : 'tidak ada'}`);
+      for (const s of hasil.salah) gagal.push(`${tanda}: ${s}`);
+      for (const d of dialog) gagal.push(`${tanda}: dialog "${d.slice(0, 80)}"`);
+      for (const e of errs) gagal.push(`${tanda}: ${e.slice(0, 160)}`);
+      console.log(`${tanda}: ${hasil.salah.length + dialog.length + errs.length ? 'ADA MASALAH' : 'ok'}`);
+    } catch (e) {
+      gagal.push(`${nama} @${w}: ${e.message.split('\n')[0]}`);
+    }
+    await ctx.close();
+  }
+}
+await browser.close();
+py(`for s in ${JSON.stringify(Object.values(sid))}:\n    frappe.db.delete("Sessions", {"sid": s})\nfrappe.db.commit()`);
+if (gagal.length) {
+  console.log(gagal.join('\n'));
+  console.log(`fiori_desk: GAGAL (${gagal.length})`);
+  process.exit(1);
+}
+console.log('fiori_desk: lulus');
