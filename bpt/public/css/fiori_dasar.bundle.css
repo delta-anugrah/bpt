@@ -105,6 +105,38 @@ html:not([data-theme="dark"]) body.bpt-fiori {
 	color: var(--fio-text);
 }
 
+/* dark mode keeps Desk's dark colours: the fio- blocks read them through the same tokens, so no white card shows */
+html[data-theme="dark"] body.bpt-fiori {
+	--fio-brand: var(--primary);
+	--fio-brand-hover: var(--primary);
+	--fio-link: var(--blue-400, #60a5fa);
+	--fio-bg: var(--bg-color);
+	--fio-shell: var(--bg-color);
+	--fio-shell-border: var(--border-color);
+	--fio-card: var(--card-bg);
+	--fio-text: var(--text-color);
+	--fio-label: var(--text-muted);
+	--fio-border: var(--border-color);
+	--fio-border-strong: var(--border-color);
+	--fio-field-border: var(--border-color);
+	--fio-hover: var(--subtle-accent, #27272a);
+	--fio-selected: var(--subtle-accent, #27272a);
+	--fio-focus: var(--blue-400, #60a5fa);
+	--fio-shadow0: 0 0 0 1px var(--border-color);
+	--fio-shadow1: 0 0 0 1px var(--border-color);
+	--fio-shadow2: 0 0 0 1px var(--border-color);
+	--fio-positive: #4ade80;
+	--fio-positive-bg: rgb(74 222 128 / 0.12);
+	--fio-critical: #fb923c;
+	--fio-critical-bg: rgb(251 146 60 / 0.12);
+	--fio-negative: #f87171;
+	--fio-negative-bg: rgb(248 113 113 / 0.12);
+	--fio-info: #60a5fa;
+	--fio-info-bg: rgb(96 165 250 / 0.12);
+	--fio-neutral: var(--text-muted);
+	--fio-neutral-bg: rgb(161 161 170 / 0.12);
+}
+
 /* ---------- shell: the page title bar (Fiori's shell bar / dynamic page title) ---------- */
 html:not([data-theme="dark"]) body.bpt-fiori .main-section,
 html:not([data-theme="dark"]) body.bpt-fiori #body,

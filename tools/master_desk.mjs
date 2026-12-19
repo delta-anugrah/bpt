@@ -60,6 +60,7 @@ const tab = async (page, nama) => {
   const aktif = await page.$$eval('.active-sidebar .item-anchor', a => a.map(x => x.getAttribute('href')));
   check(aktif.length === 1 && aktif[0].endsWith(`tab=${nama}`), `tab ${nama} is not the one active sidebar item: ${aktif}`);
 };
+const TAMBAH = '.bpt-master .fio-toolbar .tambah';  // the list's create action, in the table toolbar (Fiori, 2026-12-19)
 const simpan = async (page) => page.click('.modal.show .btn-primary');
 const tertutup = (page) => page.waitForSelector('.modal.show', {state: 'detached', timeout: 15000});
 const tanda = String(Date.now()).slice(-6);
@@ -71,7 +72,7 @@ async function mor3() {
   check(await page.$eval('.bpt-master .f-mor', s => s.value) === 'MOR 3', 'mor3: the MOR select is not MOR 3');
   check(JSON.stringify(await page.$$eval('.bpt-master .f-mor option', o => o.map(x => x.value))) === '["MOR 3"]', 'mor3 is offered another MOR');
   // a company
-  await page.click('.page-actions .primary-action');
+  await page.click(TAMBAH);
   await page.waitForSelector('.modal.show input[data-fieldname=nama]');
   await page.fill('.modal.show input[data-fieldname=nama]', PT);
   await page.fill('.modal.show input[data-fieldname=code]', KODE);
@@ -83,7 +84,7 @@ async function mor3() {
   check(/Transportir/.test(await page.textContent(barisPt).catch(() => '')) && /Aktif/.test(await page.textContent(barisPt).catch(() => '')), 'mor3: the company row lacks its labels');
   // a vehicle of it
   await tab(page, 'kendaraan');
-  await page.click('.page-actions .primary-action');
+  await page.click(TAMBAH);
   await page.waitForSelector('.modal.show input[data-fieldname=plate]');
   await page.fill('.modal.show input[data-fieldname=plate]', PLAT.toLowerCase());
   const ptId = await page.$$eval('.modal.show select[data-fieldname=company_id] option', (o, k) => o.find(x => x.textContent.includes(k))?.value, KODE);
@@ -102,7 +103,7 @@ async function mor3() {
   // two active crews of the same company: both saved, no truck field (any crew drives any of its trucks)
   await tab(page, 'awak');
   const awak = async (nama) => {
-    await page.click('.page-actions .primary-action');
+    await page.click(TAMBAH);
     await page.waitForSelector('.modal.show input[data-fieldname=nama]');
     check(!(await page.$('.modal.show [data-fieldname=vehicle_id]')), 'mor3: the crew dialog still has a truck field');
     await page.fill('.modal.show input[data-fieldname=nama]', nama);
@@ -126,7 +127,7 @@ async function pertamina() {
   await page.waitForSelector(`.bpt-master tr:has(.nomor:text-is("${PT}"))`, {timeout: 15000}).catch(() => fails.push('pertamina: MOR 3 does not list the new company'));
   for (const t of ['perusahaan', 'kendaraan', 'awak']) {
     await tab(page, t);
-    check(!(await page.$('.page-actions .primary-action:visible')), `pertamina: offered Tambah on ${t}`);
+    check(!(await page.$(TAMBAH + ':visible')), `pertamina: offered Tambah on ${t}`);
     check(!(await page.$('.bpt-master button:text-is("Ubah")')), `pertamina: offered Ubah on ${t}`);
   }
   await tab(page, 'kendaraan');

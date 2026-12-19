@@ -4,28 +4,7 @@
 // inline line, never a dialog (a kept screen).
 frappe.provide("bpt.kendaraan");
 
-const CSS = `
-.bpt-kendaraan{padding:0 15px 24px}
-.bpt-kendaraan .atas{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
-.bpt-kendaraan .atas select{max-width:360px}
-.bpt-kendaraan .galat{color:var(--red-600)}
-.bpt-kendaraan h4{font-size:var(--text-lg);font-weight:600;margin:20px 0 10px;color:var(--heading-color)}
-.bpt-kendaraan .bungkus{overflow-x:auto;background:var(--card-bg);border:1px solid var(--border-color);
-	border-radius:var(--border-radius-lg)}
-.bpt-kendaraan table{width:100%;margin:0}
-.bpt-kendaraan th{color:var(--text-muted);font-weight:500;white-space:nowrap}
-.bpt-kendaraan td,.bpt-kendaraan th{padding:8px 12px;border-top:1px solid var(--border-color);font-size:var(--text-sm)}
-.bpt-kendaraan tr:first-child th{border-top:0}
-.bpt-kendaraan .kosong{color:var(--text-muted);padding:24px;text-align:center}
-.bpt-kendaraan td:first-child{white-space:nowrap}
-.bpt-kendaraan .tab{display:flex;gap:4px;margin:16px 0 10px;border-bottom:1px solid var(--border-color)}
-.bpt-kendaraan .tab button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 14px;
-	font-size:var(--text-md);font-weight:500;color:var(--text-muted);margin-bottom:-1px}
-.bpt-kendaraan .tab button.aktif{color:var(--heading-color);border-bottom-color:var(--primary)}
-.bpt-kendaraan .tab .n{color:var(--text-muted);font-weight:400;margin-left:4px}
-.bpt-kendaraan .dok{color:var(--primary);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.bpt-dok-detail table{width:100%}.bpt-dok-detail td{padding:6px 8px;border-top:1px solid var(--border-color);font-size:var(--text-sm)}
-.bpt-dok-detail td:first-child{color:var(--text-muted);width:40%}.bpt-dok-detail h5{margin:16px 0 6px;font-weight:600}`;
+// The look is Fiori (fiori_kendaraan.bundle.css with the shared fio- blocks, Abel 2026-12-19).
 const STATUS_DOK = { OPEN: "Terbuka", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
 // the gate's hold codes (spbe-gate) and override actions in plain words; an unknown code is shown as sent
 const HOLD = {
@@ -56,22 +35,32 @@ function durasi(k) {
 }
 
 bpt.kendaraan.pasang = function (page, wrapper) {
-	if (!document.getElementById("bpt-kendaraan-css"))
-		$(`<style id="bpt-kendaraan-css">${CSS}</style>`).appendTo(document.head);
-	const isi = $(`<div class="bpt-kendaraan">
-		<div class="atas"><select class="form-control input-sm pilih-spbe"></select><span class="galat"></span></div>
-		<div class="tab"><button data-tab="kunjungan" class="aktif">Kunjungan<span class="n"></span></button>
-			<button data-tab="kendaraan">Kendaraan<span class="n"></span></button></div>
-		<div class="bungkus kunjungan"></div><div class="bungkus kendaraan" style="display:none"></div></div>`).appendTo(page.main);
+	const isi = $(`<div class="bpt-kendaraan fio-halaman">
+		<div class="fio-kepala"><div><h2 class="fio-judul judul-spbe">Data Kendaraan</h2>
+			<div class="fio-subjudul">Kunjungan dan kendaraan di gate SPBE, diperbarui langsung.</div></div></div>
+		<div class="fio-filter"><label class="label-spbe">SPBE:<select class="form-control input-sm pilih-spbe"></select></label></div>
+		<div class="galat fio-galat" style="display:none"></div>
+		<div class="fio-ubin-baris ringkas"></div>
+		<div class="fio-kartu">
+			<div class="tab fio-tab" role="tablist"><button type="button" role="tab" data-tab="kunjungan" class="aktif">Kunjungan<span class="n"></span></button>
+				<button type="button" role="tab" data-tab="kendaraan">Kendaraan<span class="n"></span></button></div>
+			<div class="fio-toolbar"><h3 class="fio-toolbar-judul judul-tab">Kunjungan</h3>
+				<div class="fio-aksi"><span class="fio-status info">Langsung</span></div></div>
+			<div class="fio-gulir bungkus kunjungan"></div><div class="fio-gulir bungkus kendaraan" style="display:none"></div></div></div>`).appendTo(page.main);
 	// the P mark until the data is in (Abel 2026-11-19): first load and a switch to another SPBE
 	const memuat = () => isi.find(".bungkus").html('<div class="bpt-memuat">Memuat…</div>');
 	memuat();
+	let jumlah = { kunjungan: 0, kendaraan: 0 };
+	let tabAktif = "kunjungan";
+	const judulTab = () =>
+		isi.find(".judul-tab").text(`${tabAktif === "kunjungan" ? "Kunjungan" : "Kendaraan"} (${jumlah[tabAktif]})`);
 	isi.find(".tab button").on("click", function () {
-		const t = this.dataset.tab;
+		const t = (tabAktif = this.dataset.tab);
 		isi.find(".tab button").removeClass("aktif");
 		$(this).addClass("aktif");
 		isi.find(".bungkus.kunjungan").toggle(t === "kunjungan");
 		isi.find(".bungkus.kendaraan").toggle(t === "kendaraan");
+		judulTab();
 	});
 	const pilihan = isi.find(".pilih-spbe");
 	const galat = isi.find(".galat");
@@ -95,40 +84,52 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		if (pilih) frappe.realtime.doc_unsubscribe("SPBE", pilih);
 	};
 
-	function tabel(sel, kolom, baris) {
+	// `kelas`: one class per column (the plate bold)
+	function tabel(sel, kolom, baris, kelas = []) {
 		const t = document.createElement("table");
-		const kepala = t.insertRow();
+		t.className = "fio-tabel";
+		const kepala = t.createTHead().insertRow();
 		for (const k of kolom) {
 			const th = document.createElement("th");
 			th.textContent = k;
 			kepala.appendChild(th);
 		}
+		const badan = t.createTBody();
 		for (const b of baris) {
-			const tr = t.insertRow();
-			for (const v of b) {
+			const tr = badan.insertRow();
+			b.forEach((v, i) => {
 				const td = tr.insertCell();
+				if (kelas[i]) td.className = kelas[i];
 				if (v instanceof Node) td.appendChild(v);
 				else if (v === null || v === undefined || v === "") td.appendChild(kosong());
 				else td.textContent = v;
-			}
+			});
 		}
 		const tempat = isi.find(sel).empty();
-		if (!baris.length) tempat.append($('<div class="kosong"></div>').text("Belum ada data."));
+		if (!baris.length) tempat.append($('<div class="kosong fio-kosong"></div>').text("Belum ada data."));
 		else tempat.append(t);
 	}
 
-	// a document's detail in a dialog, every value through textContent (company names keep `&` and quotes)
+	// a document's detail in a dialog, every value through textContent (company names keep `&` and quotes);
+	// Fiori Object Page fields: the label over its value
 	function detail(k) {
 		const kotak = document.createElement("div");
 		kotak.className = "bpt-dok-detail";
 		const tabelKV = (baris) => {
-			const t = document.createElement("table");
+			const t = document.createElement("div");
+			t.className = "fio-pasang";
 			for (const [a, b] of baris) {
-				const tr = t.insertRow();
-				tr.insertCell().textContent = a;
-				if (b instanceof Node) tr.insertCell().appendChild(b);
-				else if (b === null || b === undefined || b === "") tr.insertCell().appendChild(kosong());
-				else tr.insertCell().textContent = b;
+				const sel = document.createElement("div");
+				const label = document.createElement("div");
+				label.className = "fio-pasang-label";
+				label.textContent = `${a}:`;
+				const nilai = document.createElement("div");
+				nilai.className = "fio-pasang-nilai";
+				if (b instanceof Node) nilai.appendChild(b);
+				else if (b === null || b === undefined || b === "") nilai.appendChild(kosong());
+				else nilai.textContent = b;
+				sel.append(label, nilai);
+				t.appendChild(sel);
 			}
 			return t;
 		};
@@ -157,14 +158,22 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		s.textContent = "-";
 		return s;
 	};
-	const pil = (teks) => (teks ? bpt.warna.elemen(teks) : "");
+	// Fiori object status (coloured text with a dot), its state from bpt.warna's colour for the same word
+	const KEADAAN_FIO = { green: "positif", red: "negatif", blue: "info", orange: "kritis", yellow: "kritis" };
+	const status = (teks, warna, lembut) => {
+		const s = document.createElement("span");
+		s.className = `fio-status ${KEADAAN_FIO[warna || bpt.warna.warna(teks)] || "netral"}${lembut ? " lembut" : ""}`;
+		s.textContent = teks;
+		return s;
+	};
+	const pil = (teks) => (teks ? status(teks) : "");
 	function override(daftar) {
 		if (!daftar.length) return "";
 		const kotak = document.createElement("span");
-		kotak.className = "bpt-pil-banyak";
+		kotak.className = "bpt-pil-banyak fio-override";
 		for (const o of daftar) {
 			const aksi = AKSI[o.action] || o.action;
-			kotak.appendChild(bpt.warna.elemen(`${HOLD[o.hold_code] || o.hold_code}: ${aksi}`, bpt.warna.warna(aksi)));
+			kotak.appendChild(status(`${HOLD[o.hold_code] || o.hold_code}: ${aksi}`, bpt.warna.warna(aksi), true));
 		}
 		return kotak;
 	}
@@ -172,7 +181,8 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	function selDokumen(k) {
 		const teks = [k.document_type, k.document_number].filter(Boolean).join(" ");
 		if (!teks) return "";
-		const a = document.createElement("span");
+		const a = document.createElement("button");
+		a.type = "button";
 		a.className = "dok";
 		a.textContent = teks;
 		a.onclick = () => detail(k);
@@ -200,7 +210,8 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 				durasi(k),
 				selDokumen(k),
 				override(k.override || []),
-			])
+			]),
+			["dk-plat"]
 		);
 		tabel(
 			".kendaraan",
@@ -210,10 +221,32 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 				k.company_name,
 				JENIS[k.type] || k.type,
 				pil(STATUS[k.status] || k.status),
-			])
+			]),
+			["dk-plat"]
 		);
-		isi.find('.tab [data-tab="kunjungan"] .n').text(`(${(d.kunjungan || []).length})`);
-		isi.find('.tab [data-tab="kendaraan"] .n').text(`(${(d.kendaraan || []).length})`);
+		const kj = d.kunjungan || [];
+		const kd = d.kendaraan || [];
+		jumlah = { kunjungan: kj.length, kendaraan: kd.length };
+		isi.find('.tab [data-tab="kunjungan"] .n').text(`(${kj.length})`);
+		isi.find('.tab [data-tab="kendaraan"] .n').text(`(${kd.length})`);
+		judulTab();
+		const s = daftar.find((x) => x.name === d.pilih);
+		isi.find(".judul-spbe").text(s ? s.nama_spbe || s.name : "Data Kendaraan");
+		// KPI tiles (Fiori Insights Tiles), counted from the lists the page holds (the 200 newest visits)
+		const ubin = [
+			["Truk di dalam", "Saat ini", kj.filter((k) => k.state === "IN_SITE").length, "info"],
+			["Kunjungan", "200 terbaru", kj.length, ""],
+			["Kendaraan", "MOR SPBE ini", kd.length, ""],
+			["Diblokir", "Kendaraan", kd.filter((k) => k.status === "BLOCKED").length, "negatif"],
+		];
+		const baris = isi.find(".ringkas").empty();
+		for (const [j, sub, n, w] of ubin) {
+			const u = $('<div class="fio-ubin"><div><div class="fio-ubin-judul"></div><div class="fio-ubin-sub"></div></div><div class="fio-ubin-angka"></div></div>');
+			u.find(".fio-ubin-judul").text(j);
+			u.find(".fio-ubin-sub").text(sub);
+			u.find(".fio-ubin-angka").text(n.toLocaleString("id-ID")).addClass(n ? w : "");
+			baris.append(u);
+		}
 	}
 
 	function muat() {
@@ -226,7 +259,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 			silent: true,
 			callback: (r) => {
 				if (nomor !== giliran || !r || !r.message) return;
-				galat.text("");
+				galat.text("").hide();
 				const baru = r.message.pilih || null;
 				if (baru !== pilih) {
 					keluar();
@@ -235,7 +268,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 				}
 				gambar(r.message);
 			},
-			error: () => nomor === giliran && galat.text("Data belum bisa dimuat."),
+			error: () => nomor === giliran && galat.text("Data belum bisa dimuat.").show(),
 		});
 	}
 

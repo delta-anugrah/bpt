@@ -2,45 +2,9 @@
 // scopes and judges everything; this only draws. Every value goes in with textContent (company names keep `&` and
 // quotes), and every code is shown by its label from LABEL (the same words as setup.TERJEMAHAN). Calls are silent: an
 // error is one inline line, never a dialog (a kept screen). Row actions live in AKSI, so Ubah and Riwayat (Task 2b) are
-// one entry each.
+// one entry each. The look is a Fiori List Report (fiori_dasar's fio- blocks, fiori_dokumen.bundle.css).
 frappe.provide("bpt.dokumen");
 
-const CSS = `
-.bpt-dokumen{padding:0 15px 24px}
-.bpt-dokumen .atas{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:4px 0 14px;padding:12px 14px;background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg)}
-.bpt-dokumen .atas label{display:flex;flex-direction:column;font-size:var(--text-xs);color:var(--text-muted);gap:4px;margin:0;font-weight:500}
-.bpt-dokumen .atas select{min-width:150px;max-width:220px}
-.bpt-dokumen .atas .centang{flex-direction:row;align-items:center;gap:6px;font-size:var(--text-sm);padding-bottom:6px}
-.bpt-dokumen .atas .jumlah{margin-left:auto;font-size:var(--text-sm);color:var(--text-muted);padding-bottom:6px}
-.bpt-dokumen .galat{color:var(--red-600)}
-.bpt-dokumen .bungkus{overflow-x:auto;background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg)}
-.bpt-dokumen table{width:100%;margin:0;border-collapse:separate;border-spacing:0}
-.bpt-dokumen th{position:sticky;top:0;background:var(--subtle-fg);color:var(--text-muted);font-weight:500;font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
-.bpt-dokumen td,.bpt-dokumen th{padding:10px 14px;border-top:1px solid var(--border-color);font-size:var(--text-sm);vertical-align:middle}
-.bpt-dokumen tr:first-child th{border-top:0}
-.bpt-dokumen tbody tr:hover td{background:var(--subtle-accent)}
-.bpt-dokumen .judul{display:flex;align-items:center;gap:8px}
-.bpt-dokumen .nomor{font-weight:600;color:var(--text-color);overflow-wrap:anywhere}
-.bpt-dokumen td:first-child{min-width:240px}
-.bpt-dokumen td:last-child{width:1%}
-.bpt-dokumen .ket{margin-top:4px;color:var(--text-muted);font-size:var(--text-xs);max-width:320px}
-.bpt-dokumen .spbe{min-width:170px}
-.bpt-dokumen td:last-child,.bpt-dokumen th:last-child{position:sticky;right:0;background:var(--card-bg);box-shadow:-1px 0 0 var(--border-color)}
-.bpt-dokumen th:last-child{background:var(--subtle-fg)}
-.bpt-dokumen .bawah{display:block;color:var(--text-muted);font-size:var(--text-xs);margin-top:2px}
-.bpt-dokumen .tanggal{white-space:nowrap}
-.bpt-dokumen .kosong{color:var(--text-muted);padding:32px;text-align:center}
-.bpt-dokumen .pil,.bpt-dok-riwayat .pil{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--bg-red);color:var(--red-600);margin-right:6px;white-space:nowrap}
-.bpt-dokumen .pil.oranye{background:var(--bg-orange);color:var(--orange-600)}
-.bpt-dokumen td a{color:var(--primary);text-decoration:underline;text-underline-offset:2px}
-.bpt-dokumen .aksi{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}
-.bpt-dokumen .aksi button{border:1px solid transparent;border-radius:var(--border-radius);padding:3px 10px;font-size:var(--text-xs);font-weight:500;line-height:1.5}
-.bpt-dokumen .aksi .ubah{background:var(--bg-blue);color:var(--blue-700)}
-.bpt-dokumen .aksi .ubah:hover{border-color:var(--blue-300)}
-.bpt-dokumen .aksi .riwayat{background:var(--control-bg);color:var(--text-color)}
-.bpt-dokumen .aksi .riwayat:hover{border-color:var(--gray-400)}
-.bpt-dokumen .aksi .batal{background:var(--bg-red);color:var(--red-600)}
-.bpt-dokumen .aksi .batal:hover{border-color:var(--red-300)}`;
 const LABEL = {
 	SPA: "SPA", LO: "LO",
 	OPEN: "Terbuka", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal",
@@ -48,8 +12,8 @@ const LABEL = {
 	KG: "kg", CYL: "tabung",
 };
 const lbl = (k) => LABEL[k] || k || "";
-// open blue, in use orange, done green, cancelled gray (bpt.warna's meanings)
-const WARNA_STATUS = { OPEN: "blue", IN_USE: "orange", CONSUMED: "green", CANCELLED: "gray" };
+// Fiori object status: open info blue, in use critical orange, done positive green, cancelled neutral grey
+const NADA_STATUS = { OPEN: "info", IN_USE: "kritis", CONSUMED: "positif", CANCELLED: "netral" };
 // to the minute: the seconds of a validity window are noise
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s).replace(/:\d\d$/, "") : "");
 // Select options reach Frappe's `.html()`: company names and plates come from PCs, so escape them
@@ -73,23 +37,64 @@ function panggil(method, args) {
 		frappe.call({ method, type: "POST", args, silent: true, callback: (r) => ok(r.message), error: (x) => gagal(pesan(x)) })
 	);
 }
+// a node with a class and text, never HTML
+function el(tag, kelas, teks) {
+	const e = document.createElement(tag);
+	if (kelas) e.className = kelas;
+	if (teks !== undefined) e.textContent = teks;
+	return e;
+}
+const status = (teks, nada, lembut) => el("span", `fio-status ${nada}${lembut ? " lembut" : ""}`, teks);
+// the inline error line of a dialog (its HTML field `galat`)
+const galatDlg = (d, m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat fio-galat"></div>').text(m));
+
+// the document's facts at the top of a dialog, Fiori's label-over-value pairs
+function ringkas(b) {
+	const g = el("div", "bpt-dok-ringkas");
+	const pasang = [
+		["Jenis", lbl(b.type)], // the number is in the dialog's title
+		["SPBE", b.spbe_nama],
+		["Perusahaan", b.company_name],
+		["Plat", b.plate],
+		["Muatan", [lbl(b.product), b.qty ? `${frappe.format(b.qty, { fieldtype: "Float" }, { only_value: true })} ${lbl(b.uom)}` : ""].filter(Boolean).join(", ")],
+	];
+	for (const [l, v] of pasang) {
+		const p = el("div", "pasang");
+		p.appendChild(el("div", "label", `${l}:`));
+		p.appendChild(el("div", "nilai", v || "–"));
+		g.appendChild(p);
+	}
+	const p = el("div", "pasang");
+	p.appendChild(el("div", "label", "Status:"));
+	const n = el("div", "nilai");
+	n.appendChild(status(lbl(b.status), NADA_STATUS[b.status] || "netral"));
+	p.appendChild(n);
+	g.appendChild(p);
+	return g;
+}
+const isiRingkas = (d, b) => d.get_field("ringkas").$wrapper.empty().append(ringkas(b));
 
 bpt.dokumen.pasang = function (page, wrapper) {
-	if (!document.getElementById("bpt-dokumen-css")) $(`<style id="bpt-dokumen-css">${CSS}</style>`).appendTo(document.head);
 	let bisaBuat = false; // the server's word (`bisa_ubah` in daftar: the switch on, not the read-only copy)
 	let bisaEdit = false; // `bisa_edit`: the edit switch on, not the read-only copy
-	const isi = $(`<div class="bpt-dokumen">
-		<div class="atas">
-			<label>SPBE<select class="form-control input-sm f-spbe"></select></label>
-			<label>Jenis<select class="form-control input-sm f-type"></select></label>
-			<label>Status<select class="form-control input-sm f-status"></select></label>
-			<label>Sumber<select class="form-control input-sm f-sumber"></select></label>
-			<label class="centang"><input type="checkbox" class="f-bentrok"> Hanya bentrok</label>
-			<span class="galat"></span>
-			<span class="jumlah"></span>
+	const isi = $(`<div class="bpt-dokumen fio-halaman">
+		<div class="fio-kepala">
+			<div><h1 class="fio-judul">Dokumen SPA/LO</h1>
+			<div class="fio-subjudul">SPA dan LO yang dicek gate SPBE saat truk datang.</div></div>
 		</div>
-		<div class="bungkus"></div>
-		<div class="lagi" style="margin-top:10px"></div></div>`).appendTo(page.main);
+		<div class="fio-filter">
+			<label>SPBE:<select class="form-control input-sm f-spbe"></select></label>
+			<label>Jenis:<select class="form-control input-sm f-type"></select></label>
+			<label>Status:<select class="form-control input-sm f-status"></select></label>
+			<label>Sumber:<select class="form-control input-sm f-sumber"></select></label>
+			<div class="fio-filter-ujung"><label class="centang"><input type="checkbox" class="f-bentrok"> Hanya bentrok</label></div>
+		</div>
+		<div class="galat fio-galat"></div>
+		<div class="fio-kartu">
+			<div class="fio-toolbar"><h2 class="fio-toolbar-judul jumlah">Dokumen</h2></div>
+			<div class="fio-gulir bungkus"></div>
+			<div class="lagi"></div>
+		</div></div>`).appendTo(page.main);
 	const galat = isi.find(".galat");
 	const tampil = (m) => galat.text(m || "");
 	const isiPilih = (sel, daftar) => {
@@ -112,13 +117,13 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		error: () => tampil("Daftar SPBE belum bisa dimuat."),
 	});
 
-	// row actions: label, colour class (blue edits, gray reads, red cancels), who sees it for a row, what it does
+	// row actions: label, button class (Batalkan red), who sees it for a row, what it does
 	const AKSI = [
 		{ nama: "Ubah", kelas: "ubah", tampak: (b) => bisaEdit && b.status === "OPEN", jalan: (b) => ubah(b) },
 		{ nama: "Riwayat", kelas: "riwayat", tampak: () => true, jalan: (b) => riwayat(b) },
 		{
 			nama: "Batalkan",
-			kelas: "batal",
+			kelas: "batal bahaya",
 			tampak: (b) => bisaBuat && b.sumber === "Cloud" && b.status === "OPEN",
 			jalan: (b) => batalkan(b),
 		},
@@ -137,19 +142,9 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	}
 	// a main line and a muted line under it, both through textContent
 	function dua(atas, bawah, kelasAtas) {
-		const f = document.createDocumentFragment();
-		const a = document.createElement("span");
-		a.textContent = atas || "–";
-		if (kelasAtas) a.className = kelasAtas;
-		f.appendChild(a);
-		if (bawah) {
-			const b = document.createElement("span");
-			b.className = "bawah";
-			b.textContent = bawah;
-			f.appendChild(b);
-		}
-		const s = document.createElement("span");
-		s.appendChild(f);
+		const s = el("span");
+		s.appendChild(el("span", kelasAtas, atas || "–"));
+		if (bawah) s.appendChild(el("span", "fio-kecil", bawah));
 		return s;
 	}
 	function gambar(baris, tambah) {
@@ -157,67 +152,48 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		if (!tambah) tempat.empty();
 		let t = tempat.find("table")[0];
 		if (!t) {
-			if (!baris.length) return tempat.append($('<div class="kosong"></div>').text("Belum ada dokumen."));
-			t = document.createElement("table");
-			const kepala = t.insertRow();
-			for (const k of kolom) {
-				const th = document.createElement("th");
-				th.textContent = k;
-				kepala.appendChild(th);
-			}
+			if (!baris.length) return tempat.append($('<div class="fio-kosong"></div>').text("Belum ada dokumen."));
+			t = el("table", "fio-tabel");
+			const kepala = t.createTHead().insertRow();
+			for (const k of kolom) kepala.appendChild(el("th", "", k));
+			t.createTBody();
 			tempat.append(t);
 		}
+		const badan = t.tBodies[0];
 		for (const b of baris) {
-			const tr = t.insertRow();
-			// the document cell: type and number, then its notes (clash, gate edit, reason) under them
-			const dok = document.createElement("div");
-			const atas = document.createElement("div");
-			atas.className = "judul";
-			atas.appendChild(bpt.warna.elemen(lbl(b.type), b.type === "SPA" ? "cyan" : "purple"));
-			const no = document.createElement("span");
-			no.className = "nomor";
-			no.textContent = b.number || "–";
-			atas.appendChild(no);
-			dok.appendChild(atas);
-			const ket = document.createElement("div");
-			ket.className = "ket";
+			const tr = badan.insertRow();
+			// the document cell: number, its type under it, then its notes (clash, gate edit, reason)
+			const dok = el("div");
+			dok.appendChild(el("div", "nomor fio-utama", b.number || "–"));
+			const jenis = el("div", "jenis");
+			jenis.appendChild(status(lbl(b.type), b.type === "SPA" ? "info" : "netral", true));
+			dok.appendChild(jenis);
+			const ket = el("div", "ket");
 			if (b.bentrok_dengan) {
-				const pil = document.createElement("span");
-				pil.className = "pil";
-				pil.textContent = "Bentrok";
-				ket.appendChild(pil);
-				const a = document.createElement("a");
+				ket.appendChild(status("Bentrok", "negatif", true));
+				const a = el("a", "", "Lihat dokumen lain");
 				a.href = `/desk/dokumen-spbe/${encodeURIComponent(b.bentrok_dengan)}`;
-				a.textContent = "Lihat dokumen lain";
 				ket.appendChild(a);
 			}
-			if (b.diubah_di_gate) {
-				const pil = document.createElement("span");
-				pil.className = "pil oranye";
-				pil.textContent = "Diubah di gate";
-				ket.appendChild(pil);
-			}
+			if (b.diubah_di_gate) ket.appendChild(status("Diubah di gate", "kritis", true));
 			const teks = b.alasan_batal || b.alasan;
-			if (teks) ket.appendChild(document.createTextNode(teks));
+			if (teks) ket.appendChild(el("span", "alasan", teks));
 			if (ket.childNodes.length) dok.appendChild(ket);
-			sel(tr, dok);
-			sel(tr, dua(b.spbe_nama, b.company_name), "spbe");
+			sel(tr, dok, "kol-dok");
+			sel(tr, dua(b.spbe_nama, b.company_name), "kol-spbe");
 			sel(tr, b.plate, "tanggal");
 			// product, then its quantity under it ("–" when none)
 			sel(tr, dua(lbl(b.product), b.qty ? `${frappe.format(b.qty, { fieldtype: "Float" }, { only_value: true })} ${lbl(b.uom)}` : "–"), "tanggal");
 			sel(tr, dua(waktu(b.valid_from), b.valid_to ? `s.d. ${waktu(b.valid_to)}` : ""), "tanggal");
-			sel(tr, bpt.warna.elemen(lbl(b.status), WARNA_STATUS[b.status]));
+			sel(tr, status(lbl(b.status), NADA_STATUS[b.status] || "netral"));
 			sel(tr, dua(b.sumber, b.dibuat_oleh));
-			const aksi = document.createElement("span");
-			aksi.className = "aksi";
+			const aksi = el("span", "aksi");
 			for (const a of AKSI.filter((x) => x.tampak(b))) {
-				const tombol = document.createElement("button");
-				tombol.className = a.kelas;
-				tombol.textContent = a.nama;
+				const tombol = el("button", `fio-tombol kecil ${a.kelas}`, a.nama);
 				tombol.onclick = () => a.jalan(b);
 				aksi.appendChild(tombol);
 			}
-			sel(tr, aksi);
+			sel(tr, aksi, "kol-aksi");
 		}
 	}
 
@@ -225,7 +201,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		if (!tambah) mulai = 0;
 		const nomor = ++giliran;
 		const q = (s) => isi.find(s).val() || null;
-		if (!tambah) isi.find(".bungkus").html('<div class="bpt-memuat">Memuat…</div>');
+		if (!tambah) isi.find(".bungkus").html('<div class="fio-kosong">Memuat…</div>');
 		panggil("bpt.dokumen_spbe.daftar", {
 			spbe: q(".f-spbe"), jenis: q(".f-type"), status: q(".f-status"), sumber: q(".f-sumber"),
 			bentrok: isi.find(".f-bentrok").prop("checked") ? 1 : 0, mulai,
@@ -241,11 +217,12 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				}
 				gambar(r.baris, tambah);
 				mulai += r.baris.length;
-				isi.find(".jumlah").text(mulai ? `${mulai}${r.ada_lagi ? "+" : ""} dokumen` : "");
+				isi.find(".jumlah").text(`Dokumen (${mulai}${r.ada_lagi ? "+" : ""})`);
 				const lagi = isi.find(".lagi").empty();
-				if (r.ada_lagi) $('<button class="btn btn-sm btn-default">Tampilkan lebih banyak</button>').on("click", () => muat(true)).appendTo(lagi);
+				// Fiori's growing list: a "more" bar under the table
+				if (r.ada_lagi) $('<button class="fio-tombol transparan">Tampilkan lebih banyak</button>').on("click", () => muat(true)).appendTo(lagi);
 			},
-			(m) => nomor === giliran && (isi.find(".bungkus").empty(), tampil(m))
+			(m) => nomor === giliran && (isi.find(".bungkus").empty(), isi.find(".jumlah").text("Dokumen"), tampil(m))
 		);
 	}
 	isi.find("select, .f-bentrok").on("change", () => muat(false));
@@ -254,6 +231,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		const d = new frappe.ui.Dialog({
 			title: frappe.utils.escape_html(`Batalkan ${b.type} ${b.number}`),
 			fields: [
+				{ fieldname: "ringkas", fieldtype: "HTML" },
 				{ fieldname: "alasan", fieldtype: "Small Text", label: "Alasan pembatalan", reqd: 1 },
 				{ fieldname: "galat", fieldtype: "HTML" },
 			],
@@ -261,9 +239,11 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			primary_action: ({ alasan }) =>
 				panggil("bpt.dokumen_spbe.batal", { name: b.name, alasan }).then(
 					() => (d.hide(), muat(false)),
-					(m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat"></div>').text(m))
+					(m) => galatDlg(d, m)
 				),
 		});
+		d.$wrapper.addClass("bpt-dok-dialog");
+		isiRingkas(d, b);
 		d.show();
 	}
 
@@ -271,7 +251,6 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	const alasanJelas = (x) => x.trim().length >= 2 && new Set(x.trim()).size > 1;
 
 	function ubah(b) {
-		const galatDlg = (d, m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat"></div>').text(m));
 		const spa = b.type === "SPA";
 		let master = { perusahaan: [], kendaraan: [] };
 		let awal = { company_id: "", vehicle_id: "" };
@@ -280,6 +259,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		const d = new frappe.ui.Dialog({
 			title: frappe.utils.escape_html(`Ubah ${b.type} ${b.number}`),
 			fields: [
+				{ fieldname: "ringkas", fieldtype: "HTML" },
 				{ fieldname: "company_id", fieldtype: "Select", label: "Perusahaan", onchange: () => isiKendaraan(false) },
 				{ fieldname: "vehicle_id", fieldtype: "Select", label: spa ? "Kendaraan" : "Kendaraan (boleh kosong)" },
 				{ fieldname: "qty", fieldtype: "Float", label: `Jumlah (${lbl(b.uom)}, boleh kosong)`, default: b.qty || null },
@@ -303,6 +283,8 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				);
 			},
 		});
+		d.$wrapper.addClass("bpt-dok-dialog");
+		isiRingkas(d, b);
 		// the vehicles of the picked company; the current one stays picked when it belongs to it
 		function isiKendaraan(awalan) {
 			const pt = d.get_value("company_id");
@@ -326,36 +308,39 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	function riwayat(b) {
 		const d = new frappe.ui.Dialog({
 			title: frappe.utils.escape_html(`Riwayat ${b.type} ${b.number}`),
-			fields: [{ fieldname: "isi", fieldtype: "HTML" }],
+			fields: [{ fieldname: "ringkas", fieldtype: "HTML" }, { fieldname: "isi", fieldtype: "HTML" }],
 		});
+		d.$wrapper.addClass("bpt-dok-dialog");
+		isiRingkas(d, b);
 		const tempat = d.get_field("isi").$wrapper.empty().addClass("bpt-dok-riwayat");
-		const baris = (m) => $('<div class="kosong"></div>').text(m).appendTo(tempat);
+		const baris = (m) => $('<div class="fio-kosong"></div>').text(m).appendTo(tempat);
 		d.show();
 		baris("Memuat…");
 		panggil("bpt.dokumen_spbe.riwayat", { name: b.name }).then(
 			(r) => {
 				tempat.empty();
 				if (!r.length) return baris("Belum pernah diubah.");
+				// one white section per change, newest first as the server sends them
 				for (const x of r) {
-					const kotak = document.createElement("div");
-					kotak.style.cssText = "padding:8px 0;border-top:1px solid var(--border-color)";
-					const kepala = document.createElement("div");
-					kepala.textContent = `${waktu(x.waktu)} · ${x.oleh || "-"} · `;
-					kepala.style.fontWeight = "500";
-					if (x.asal === "Gate") {
-						const pil = document.createElement("span");
-						pil.className = "pil";
-						pil.textContent = "Diubah di gate";
-						kepala.appendChild(pil);
-					} else kepala.appendChild(document.createTextNode("di cloud"));
+					const kotak = el("div", "entri");
+					const kepala = el("div", "kepala");
+					kepala.appendChild(el("span", "kapan", waktu(x.waktu)));
+					kepala.appendChild(x.asal === "Gate" ? status("Diubah di gate", "kritis", true) : status("di cloud", "info", true));
 					kotak.appendChild(kepala);
-					const alasan = document.createElement("div");
-					alasan.textContent = `Alasan: ${x.alasan || "-"}`;
-					kotak.appendChild(alasan);
-					for (const p of x.perubahan || []) {
-						const t = document.createElement("div");
-						t.textContent = `${p.field}: ${p.lama} → ${p.baru}`;
-						kotak.appendChild(t);
+					for (const [l, v] of [["Oleh", x.oleh || "-"], ["Alasan", x.alasan || "-"]]) {
+						const p = el("div", "pasang");
+						p.appendChild(el("div", "label", `${l}:`));
+						p.appendChild(el("div", "nilai", v));
+						kotak.appendChild(p);
+					}
+					if ((x.perubahan || []).length) {
+						const p = el("div", "pasang");
+						p.appendChild(el("div", "label", "Perubahan:"));
+						const daftar = el("div", "nilai");
+						// one text node per change: the browser test reads "Jumlah: 120 → 150" whole
+						for (const u of x.perubahan) daftar.appendChild(el("div", "ubahan", `${u.field}: ${u.lama} → ${u.baru}`));
+						p.appendChild(daftar);
+						kotak.appendChild(p);
 					}
 					tempat[0].appendChild(kotak);
 				}
@@ -388,10 +373,11 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				delete x.galat;
 				return panggil("bpt.dokumen_spbe.buat", x).then(
 					() => (d.hide(), muat(false)),
-					(m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat"></div>').text(m))
+					(m) => galatDlg(d, m)
 				);
 			},
 		});
+		d.$wrapper.addClass("bpt-dok-dialog");
 		// SPA: curah in kg and a vehicle; LO: tabung, any product but curah
 		function atur() {
 			const spa = d.get_value("type") === "SPA";
@@ -426,7 +412,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 					kunciPilihan(false);
 					atur();
 				},
-				(m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat"></div>').text(m))
+				(m) => galatDlg(d, m)
 			);
 		}
 		d.show();

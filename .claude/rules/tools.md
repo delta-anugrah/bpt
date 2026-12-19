@@ -153,6 +153,13 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
   empty Riwayat tag; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at
   the end. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
+- `node fiori_desk.mjs`: the SPBE screens in their Fiori look (Abel 2026-12-19; needs `bench start` and seed_demo's
+  users; env `CRAWL_SITE`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`). Twelve screens (master-spbe's
+  three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan, laporan-spbe, spbe-live, SPBE's Plant Floor,
+  Workstation and Downtime lists, and BPT's `dasbor-proses` as the control) at 1440, 1024, 768 and 390 px. Fails on
+  `body.bpt-fiori` missing (or present on the BPT screen), a page wider than the window outside a `.fio-gulir` box,
+  overlapping visible text, text cut off by its own box, a control spilling out of its card, a Frappe dialog, a JS
+  error or a 5xx. Stills `out/fiori/<screen>-<width>.png`; last line `fiori_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, CNR
   seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
   `?plant_floor=` opens the twin with CNR's name, its pins G1, G2, 1-7, T with no name until a hover (station 3 shows Pengisian); 30 simulated

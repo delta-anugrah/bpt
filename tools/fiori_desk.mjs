@@ -42,6 +42,17 @@ const LEBAR = (process.env.LEBAR || '1440,1024,768,390').split(',').map(Number);
 const PERIKSA = () => {
   const salah = [], root = document.querySelector('.main-section') || document.body, vw = innerWidth;
   const r = (e) => e.getBoundingClientRect();
+  // the part of a box a person can see: cut by every ancestor that clips its overflow (a list's own scroll box hides
+  // the rows below its edge, an ellipsis cell the end of its text)
+  const zicht = (e) => {
+    let {left, top, right, bottom} = r(e);
+    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (getComputedStyle(p).overflow === 'visible') continue;
+      const q = r(p);
+      left = Math.max(left, q.left); top = Math.max(top, q.top); right = Math.min(right, q.right); bottom = Math.min(bottom, q.bottom);
+    }
+    return {left, top, right, bottom};
+  };
   // visible to a person: screen-reader-only text (clipped to 1px) does not count
   const tampak = (e) => { const s = getComputedStyle(e); const b = r(e); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0 && b.width > 2 && b.height > 2
     && s.clip !== 'rect(0px, 0px, 0px, 0px)' && !/inset\(50%\)|inset\(100%\)/.test(s.clipPath) && !e.closest('.sr-only, .visually-hidden, [aria-hidden="true"]'); };
@@ -63,14 +74,20 @@ const PERIKSA = () => {
     if (e.scrollWidth > e.clientWidth + 2 && s.overflowX !== 'visible' && s.textOverflow !== 'ellipsis' && !e.closest('.fio-gulir, .dt-scrollable')) salah.push('teks terpotong: ' + nama(e));
   }
   // overlaps between unrelated boxes
-  const kotak = daun.slice(0, 500).map((e) => [e, r(e)]);
+  const kotak = daun.slice(0, 500).map((e) => [e, zicht(e)]);
   for (let i = 0; i < kotak.length; i++) for (let j = i + 1; j < kotak.length; j++) {
     const [a, ra] = kotak[i], [b, rb] = kotak[j];
     if (a.contains(b) || b.contains(a)) continue;
+    // Frappe draws an empty Select's placeholder over the select itself, by design
+    const ctl = a.closest('.frappe-control');
+    if (ctl && ctl === b.closest('.frappe-control') && (a.closest('.placeholder') || b.closest('.placeholder'))) continue;
     const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
     if (x > 3 && y > 3) {
       // two cells of one scrolled table never overlap; a sticky header over a scrolled row is fine
       if (a.closest('.fio-gulir') && a.closest('.fio-gulir') === b.closest('.fio-gulir') && (getComputedStyle(a).position === 'sticky' || getComputedStyle(b).position === 'sticky')) continue;
+      // the same in Frappe's list: cells scrolled sideways pass under its opaque sticky right column (time, comments)
+      const kanan = (e) => e.closest('.result-container .level-right');
+      if (a.closest('.result-container') && a.closest('.result-container') === b.closest('.result-container') && (kanan(a) && !kanan(a).contains(b) || kanan(b) && !kanan(b).contains(a))) continue;
       salah.push(`tumpang tindih: ${nama(a)} x ${nama(b)}`);
     }
   }

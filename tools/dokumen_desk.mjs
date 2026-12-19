@@ -136,7 +136,7 @@ async function alur(user, siapa) {
   await page.click(`${baris} button:text-is("Batalkan")`);
   await page.fill('.modal.show textarea', 'Uji Playwright, salah ketik');
   await page.click('.modal.show .btn-primary');
-  await page.waitForSelector(`${baris} .bpt-pil:text-is("Batal")`, {timeout: 15000}).catch(() => fails.push(`${siapa}: the LO did not turn Batal`));
+  await page.waitForSelector(`${baris} .fio-status:text-is("Batal")`, {timeout: 15000}).catch(() => fails.push(`${siapa}: the LO did not turn Batal`));
   check(await page.$$eval(`${baris} button`, b => b.every(x => x.textContent === 'Riwayat')), `${siapa}: a cancelled LO still has an action besides Riwayat`);
   await page.screenshot({path: OUT + `dokumen_${siapa}.jpg`, type: 'jpeg', quality: 85});
   const nama = await page.evaluate(n => frappe.call({method: 'frappe.client.get_value', args: {doctype: 'Dokumen SPBE', filters: {number: n}, fieldname: 'name'}, type: 'POST'}).then(r => r.message.name), nomor);
