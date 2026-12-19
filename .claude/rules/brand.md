@@ -95,9 +95,9 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   value was gray. Status: green normal, orange waiting, red a problem to act on, gray done or no longer used (Dicabut,
   Nonaktif, Batal), blue information. Sides and roles: Pertamina blue, BPT purple, SPBE cyan, System Manager pink, PC
   accounts gray. `pil` (HTML, escaped, optional list filter), `pil_banyak` (one pill per ", " part), `elemen` (a DOM
-  node, for pages that build no HTML from data: Data Kendaraan), `kosong` ("-" for an empty cell). Used by the list
+  node, for pages that build no HTML from data; unused since the Fiori SPBE pages), `kosong` ("-" for an empty cell). Used by the list
   scripts of Perangkat Lokasi, Baca Kamera and User (Peran BPT), Plant Floor's Jenis column (`bpt_jenis` `in_list_view`;
-  its formatter sits in `brand.bundle.js`'s Plant Floor settings, which a list script of its own would replace), and by the Pengguna and Data Kendaraan pages; the Bengkel page's own chips follow the same rule. A new status
+  its formatter sits in `brand.bundle.js`'s Plant Floor settings, which a list script of its own would replace), and by the Pengguna page (on the Fiori SPBE pages the colour from `bpt.warna.warna` feeds a `.fio-status`, not a pill); the Bengkel page's own chips follow the same rule. A new status
   value gets its row in `WARNA`, else it shows gray.
 - Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`
   variables mapped to the Desk tokens; new panel styling should use those variables, never fixed colours.

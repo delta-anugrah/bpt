@@ -378,12 +378,12 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `spbe.PERAN_DATA` lists all five, the rows are scoped by `peran.lingkup_spbe`. Page `data-kendaraan` (same roles) → `public/js/data_kendaraan.bundle.js`: one SPBE
   picked, its 200 newest visits (Plat, Perusahaan, Pengemudi (`driver_name`, Abel 2026-11-17), Jenis, Status Di
   dalam/Selesai/Batal, Masuk, Keluar, Durasi (in the browser: gate in to gate out, to now while IN_SITE), Dokumen,
-  Hold/Override, its codes and actions in plain words: the bundle's `HOLD`, `AKSI`) and the vehicles of the SPBE's MOR (2026-12-17: masters are the MOR's; no KIR column), on two tabs Kunjungan and Kendaraan with their counts (Abel 2026-11-16), from
+  Hold/Override, its codes and actions in plain words: the bundle's `HOLD`, `AKSI`) and the vehicles of the SPBE's MOR (2026-12-17: masters are the MOR's; no KIR column), on two tabs Kunjungan and Kendaraan with their counts (the SPBE picker is a filter bar in the page body, `.fio-filter`, not `page.add_field`; four KPI tiles, Truk di dalam, Kunjungan, Kendaraan, Diblokir, are counted in the browser from the lists it holds, the 200 newest visits, not from a server figure) (Abel 2026-11-16), from
   `spbe.data`; a visit's Dokumen cell opens "Detail Dokumen" (a Dialog: the document's `KOLOM_DOKUMEN`, read by `get_list`,
   so MOR-scoped, sent as each visit's `dokumen`). Gate data only (Samuel 2026-11-16): no product, quantity or GR/GI;
   cylinder figures belong to the SPBE's own system, BPT's to BPT (since 2026-11-17 Transaksi SPBE is no longer filled);
   every value through `textContent` (the Status, override and document-status cells are coloured pills built as DOM
-  nodes, `bpt.warna.elemen`; an empty cell shows "-", the plate never wraps; Abel 2026-12-14); live by the SPBE's doc room
+  nodes as Fiori status texts (`.fio-status`) from `bpt.warna.warna`'s colour; an empty cell shows "-", the plate never wraps; Abel 2026-12-14); live by the SPBE's doc room
   (`bpt_spbe`, payload `{spbe}`, `utils.publish_spbe`; the copy publishes after each page, `salinan.setelah_commit`), left
   on page hide; a failed call is the inline "Data belum bisa dimuat.", never a dialog. Test: `node tools/kendaraan_desk.mjs`.
 - **Writes that skip doc_events** (`db.set_value`, `db.delete`, `bulk_insert`, `bulk_update`, raw SQL on a replicated

@@ -308,7 +308,9 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   Setelan Akses `spbe_live` like the twin (`peran.METODE_FITUR`, `akses.HALAMAN_FITUR`). A range the page can send is fixed, never refused (no
   error dialog on a kept screen): reversed dates swapped, cut to 92 days and 5,000 rows (`BARIS_MAKS`, 600 SPBEs planned);
   the SPBEs are the user's own readable SPBE Plant Floors, none without a Plant Floor read (Setelan Akses `spbe` off). Check: `bench --site bpt.localhost execute bpt.spbe_laporan._check`; browser:
-  `tools/spbe_live_desk.mjs`.
+  `tools/spbe_live_desk.mjs`. Layout (Abel 2026-12-19, Fiori): Dari, Sampai and SPBE are plain inputs in the page body
+  (`.fio-filter`), not `page.add_field`, whose placeholder covered the select; six KPI tiles from `data`'s rows, then the
+  chart in its own card, then the table.
 
 ## Jesse's layout rules (the sites, stations and what is real are in CLAUDE.md)
 
