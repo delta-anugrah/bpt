@@ -1,0 +1,126 @@
+/* SPBE in the Fiori look: dokumen. See fiori_dasar.bundle.css for the tokens and shared fio- blocks. The Dokumen SPA/LO
+   page (dokumen_spa_lo.bundle.js) is a List Report; its dialogs (Buat, Ubah, Batalkan, Riwayat) carry `.bpt-dok-dialog`. */
+
+/* dark mode: the --fio-* colours are light-only, so the page's cards take Desk's dark tokens instead of white */
+html[data-theme="dark"] body.bpt-fiori .bpt-dokumen,
+html[data-theme="dark"] body.bpt-fiori .bpt-dok-dialog {
+	--fio-card: var(--card-bg);
+	--fio-text: var(--text-color);
+	--fio-label: var(--text-muted);
+	--fio-border: var(--border-color);
+	--fio-border-strong: var(--border-color);
+	--fio-hover: var(--subtle-accent);
+	--fio-link: var(--text-color);
+}
+
+/* ---------- page ---------- */
+body.bpt-fiori .bpt-dokumen { padding: 0 15px 2rem; }
+body.bpt-fiori .bpt-dokumen .fio-galat:empty { display: none; }
+body.bpt-fiori .bpt-dokumen .fio-filter select { width: 100%; }
+body.bpt-fiori .bpt-dokumen .fio-filter .centang {
+	flex: none;
+	flex-direction: row;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: var(--fio-h);
+	color: var(--fio-text);
+	cursor: pointer;
+}
+body.bpt-fiori .bpt-dokumen .fio-filter .centang input { margin: 0; }
+
+/* table: the document cell is the row's title (bold number, type tag, notes) */
+body.bpt-fiori .bpt-dokumen table.fio-tabel td { vertical-align: top; }
+/* eight columns plus three row actions: a tighter gutter keeps them inside a 1440 px window */
+body.bpt-fiori .bpt-dokumen table.fio-tabel th,
+body.bpt-fiori .bpt-dokumen table.fio-tabel td { padding-left: 0.75rem; padding-right: 0.75rem; }
+body.bpt-fiori .bpt-dokumen table.fio-tabel tr > :first-child { padding-left: 1.25rem; }
+body.bpt-fiori .bpt-dokumen table.fio-tabel tr > :last-child { padding-right: 1.25rem; }
+body.bpt-fiori .bpt-dokumen .kol-dok { min-width: 12rem; }
+body.bpt-fiori .bpt-dokumen .kol-spbe { min-width: 9rem; }
+/* a document number breaks at its <wbr> after a "/", never inside its digits (1440 px cut "1797698674|965", Abel
+   2026-12-20); only a phone may still break anywhere */
+@media (min-width: 768px) {
+	body.bpt-fiori .bpt-dokumen .kol-dok .fio-utama { overflow-wrap: normal; }
+}
+body.bpt-fiori .bpt-dokumen .tanggal { white-space: nowrap; }
+body.bpt-fiori .bpt-dokumen .jenis { margin-top: 0.25rem; }
+body.bpt-fiori .bpt-dokumen .ket {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.5rem;
+	margin-top: 0.375rem;
+	max-width: 22rem;
+	color: var(--fio-label);
+	font-size: 0.8125rem;
+}
+body.bpt-fiori .bpt-dokumen .ket .alasan { flex-basis: 100%; overflow-wrap: anywhere; }
+/* the row action set at the right end; on narrow screens it scrolls with the row, as in a Fiori responsive table */
+body.bpt-fiori .bpt-dokumen table.fio-tabel .kol-aksi { width: 1%; }
+body.bpt-fiori .bpt-dokumen .aksi { display: flex; gap: 0.25rem; justify-content: flex-end; white-space: nowrap; }
+/* Fiori's growing list trigger: a full-width "more" bar under the rows */
+body.bpt-fiori .bpt-dokumen .lagi .fio-tombol {
+	width: 100%;
+	border-radius: 0;
+	border-top: 1px solid var(--fio-border, var(--border-color));
+	min-height: 3rem;
+}
+body.bpt-fiori .bpt-dokumen .lagi:empty { display: none; }
+
+/* ---------- dialogs ---------- */
+body.bpt-fiori .bpt-dok-dialog .fio-galat { margin: 0.5rem 0 0; }
+/* fiori_shell's Object Page card for a form section also hits a dialog's section (no padding, a box in a box):
+   a dialog is already the white card */
+html:not([data-theme="dark"]) body.bpt-fiori .bpt-dok-dialog .form-page > .form-section:not(.hide-control) {
+	background: transparent;
+	box-shadow: none;
+	border-radius: 0;
+	margin-bottom: 0;
+}
+/* the document's facts: label-over-value pairs in a grid, as an Object Page section */
+body.bpt-fiori .bpt-dok-ringkas {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+	gap: 0.75rem 1.5rem;
+	padding: 0 0 1rem;
+	margin-bottom: 0.25rem;
+	border-bottom: 1px solid var(--fio-border, var(--border-color));
+}
+body.bpt-fiori .bpt-dok-dialog .pasang { min-width: 0; }
+body.bpt-fiori .bpt-dok-dialog .pasang .label {
+	color: var(--fio-label, var(--text-muted));
+	font-size: 0.875rem;
+	margin-bottom: 0.125rem;
+}
+body.bpt-fiori .bpt-dok-dialog .pasang .nilai {
+	color: var(--fio-text, var(--text-color));
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+}
+/* history: one white section per change */
+body.bpt-fiori .bpt-dok-riwayat { display: flex; flex-direction: column; gap: 0.75rem; }
+body.bpt-fiori .bpt-dok-riwayat .entri {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding: 0.75rem 1rem;
+	border-radius: var(--fio-radius-card);
+	border: 1px solid var(--fio-border, var(--border-color));
+	background: var(--fio-card, var(--card-bg));
+}
+body.bpt-fiori .bpt-dok-riwayat .kepala {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25rem 0.75rem;
+}
+body.bpt-fiori .bpt-dok-riwayat .kapan { font-weight: 700; }
+body.bpt-fiori .bpt-dok-riwayat .ubahan + .ubahan { margin-top: 0.125rem; }
+
+@media (max-width: 767px) {
+	body.bpt-fiori .bpt-dokumen .fio-filter .centang { flex: none; }
+	body.bpt-fiori .bpt-dokumen table.fio-tabel tr > :first-child { padding-left: 1rem; }
+	body.bpt-fiori .bpt-dokumen table.fio-tabel tr > :last-child { padding-right: 1rem; }
+	body.bpt-fiori .bpt-dok-ringkas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

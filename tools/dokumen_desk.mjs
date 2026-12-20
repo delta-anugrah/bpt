@@ -61,7 +61,7 @@ async function lihat(user, siapa) {
   const page = await open(SITE, user, '/desk/dokumen-spa-lo');
   await page.waitForSelector('.bpt-dokumen tr .nomor', {timeout: 30000}).catch(() => fails.push(`${siapa}: no document listed`));
   await page.waitForTimeout(1000);
-  check(!(await page.$('.page-actions .primary-action:visible')), `${siapa}: offered Buat`);
+  check(!(await page.$('.bpt-dokumen .fio-toolbar .buat:visible')), `${siapa}: offered Buat`);
   check(!(await page.$('.bpt-dokumen button:text-is("Ubah")')), `${siapa}: offered Ubah`);
   check(!(await page.$('.bpt-dokumen button:text-is("Batalkan")')), `${siapa}: offered Batalkan`);
   check(!RAW.test(await teks(page)), `${siapa}: a raw code on the page: ${RAW.exec(await teks(page))}`);
@@ -76,7 +76,7 @@ async function alur(user, siapa) {
   check(opsi.includes(SPBE_UJI), `${siapa}: the SPBE select lacks ${SPBE_UJI}: ${opsi}`);
   if (siapa === 'mor3') check(!opsi.includes('SPBE-UJI1'), 'mor3 is offered a MOR 1 SPBE: ' + opsi);
   const nomor = `LO/PW/${siapa}/${Date.now()}`;
-  await page.click('.page-actions .primary-action');
+  await page.click('.bpt-dokumen .fio-toolbar .buat');
   await page.waitForSelector('.modal.show select[data-fieldname=spbe]');
   await page.selectOption('.modal.show select[data-fieldname=spbe]', SPBE_UJI);
   await page.waitForFunction(() => document.querySelectorAll('.modal.show select[data-fieldname=company_id] option').length > 0, null, {timeout: 10000});
@@ -84,20 +84,20 @@ async function alur(user, siapa) {
   await page.fill('.modal.show input[data-fieldname=qty]', '120');
   await page.screenshot({path: OUT + `dokumen_${siapa}_buat.jpg`, type: 'jpeg', quality: 85});
   await page.click('.modal.show .btn-primary');
-  const baris = `.bpt-dokumen tr:has(.nomor:text-is("${nomor}"))`;
+  const baris = `.bpt-dokumen tr:has(.nomor[data-nomor="${nomor}"])`;
   await page.waitForSelector(baris, {timeout: 15000}).catch(() => fails.push(`${siapa}: the new LO ${nomor} is not listed`));
   check(/Terbuka/.test((await page.textContent(baris).catch(() => '')) || ''), `${siapa}: the new LO is not "Terbuka"`);
   check(!RAW.test(await teks(page)), `${siapa}: a raw code on the page: ${RAW.exec(await teks(page))}`);
   if (siapa === 'mor3') {
     // Jumlah is optional (Abel 2026-12-16): an LO without one is listed with "–" as its quantity
     const tanpa = `${nomor}/TANPA`;
-    await page.click('.page-actions .primary-action');
+    await page.click('.bpt-dokumen .fio-toolbar .buat');
     await page.waitForSelector('.modal.show select[data-fieldname=spbe]');
     await page.selectOption('.modal.show select[data-fieldname=spbe]', SPBE_UJI);
     await page.waitForFunction(() => document.querySelectorAll('.modal.show select[data-fieldname=company_id] option').length > 0, null, {timeout: 10000});
     await page.fill('.modal.show input[data-fieldname=number]', tanpa);
     await page.click('.modal.show .btn-primary');
-    const bt = `.bpt-dokumen tr:has(.nomor:text-is("${tanpa}"))`;
+    const bt = `.bpt-dokumen tr:has(.nomor[data-nomor="${tanpa}"])`;
     await page.waitForSelector(bt, {timeout: 15000}).catch(() => fails.push(`mor3: the LO without a quantity ${tanpa} is not listed`));
     check(/–/.test((await page.textContent(bt).catch(() => '')) || ''), 'mor3: the LO without a quantity does not show "–"');
   }
@@ -136,7 +136,7 @@ async function alur(user, siapa) {
   await page.click(`${baris} button:text-is("Batalkan")`);
   await page.fill('.modal.show textarea', 'Uji Playwright, salah ketik');
   await page.click('.modal.show .btn-primary');
-  await page.waitForSelector(`${baris} .bpt-pil:text-is("Batal")`, {timeout: 15000}).catch(() => fails.push(`${siapa}: the LO did not turn Batal`));
+  await page.waitForSelector(`${baris} .fio-status:text-is("Batal")`, {timeout: 15000}).catch(() => fails.push(`${siapa}: the LO did not turn Batal`));
   check(await page.$$eval(`${baris} button`, b => b.every(x => x.textContent === 'Riwayat')), `${siapa}: a cancelled LO still has an action besides Riwayat`);
   await page.screenshot({path: OUT + `dokumen_${siapa}.jpg`, type: 'jpeg', quality: 85});
   const nama = await page.evaluate(n => frappe.call({method: 'frappe.client.get_value', args: {doctype: 'Dokumen SPBE', filters: {number: n}, fieldname: 'name'}, type: 'POST'}).then(r => r.message.name), nomor);

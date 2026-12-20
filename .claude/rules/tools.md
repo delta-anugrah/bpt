@@ -63,7 +63,7 @@ those with the port free.
   "BPT Live belum bisa dimuat." and the next `tampil` asks again (Abel 2026-12-01). Run `bench build --app bpt` first.
 - `node peta_desk.mjs`: the roles in real Desk (needs `bench start`, no API calls): Pertamina from Indonesia through MOR 1
   into PT Mebidangro Gas and back, stock/DOs refused; `mor3` only MOR 3 (every MOR 3 BPT of `setup.SITUS`, read with the bench's python), its search into PT KUWERA PANDU KARYA (a map copy until 2026-12-09, a sample BPT since; 19 stations,
-  no record links) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4) and Ujung Berung's
+  no station links; its retests may link) and into Ciayu's own twin (22 stations by its records, the furnace's `per_station` = that day's R4) and Ujung Berung's
 own 14-station twin (BPT Petras Ujung Berung, pinned by its records' names: 7 Functional Test, 11 Stamping, 12
 Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA TRADING UJUNG BERUNG); Pemilik MBD straight into its BPT; Operator SMD, whose twin must pin its 18 stations by number
   (7 Stamping, 11 Sandblast, 12 Tebal Plat, 15 Pasang Katup; twin14's built-in names equal SMD's records', so this passes
@@ -146,19 +146,35 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node dokumen_desk.mjs`: the page `dokumen-spa-lo` in real Desk (2026-12-15/16; needs `bench start`, seed_demo's users and a gate
   row linked to PT Chunur, made once with `bench execute bpt.spbe.isi_uji`, see its header). As pertamina, mor3 and pemilik.smd:
-  the list, Buat an LO through the dialog, Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
+  the list, Buat an LO through the dialog (the toolbar's "+ Buat SPA/LO", `.buat`; a row is found by `.nomor[data-nomor]`,
+  since `<wbr>` splits the number's text), Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
   vehicle, Batalkan with a reason; no raw code on the page or Desk's `dokumen-spbe` list and form; mor3 is offered no MOR 1
   SPBE. First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Master SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
   empty Riwayat tag; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at
   the end. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
+- `node fiori_desk.mjs`: the SPBE and BPT screens in their Fiori look (Abel 2026-12-19, BPT's 2026-12-20; needs `bench
+  start` and seed_demo's users; env `CRAWL_SITE`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`).
+  Twenty-three screens (master-spbe's three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan,
+  laporan-spbe, spbe-live, SPBE's Plant Floor, Workstation and Downtime lists; BPT's dasbor-proses, Rekap Harian,
+  Status Stasiun, Retest Tabung's list and a form, Alokasi's report grid, SPK, Workstation, Stock Entry and DO lists;
+  BPT Live and Desk home as the controls) at 1440, 1024, 768 and 390 px. Fails on
+  `body.bpt-fiori` missing (or present on BPT Live or Desk home), a page wider than the window outside a `.fio-gulir` box,
+  overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count), a control spilling out of its card, a Frappe dialog, a JS
+  error (a TypeError, ReferenceError or SyntaxError Frappe only logged counts too) or a 5xx. At 1440 also: each Master
+  SPBE list marks only its own sidebar item and `bpt.master.kode_dari` suggests the expected codes; on dokumen-spa-lo the
+  Status filter opens the `.fio-pilihan` list without a visible search box (5 options), typing "terbuka" and Enter sets
+  it and turns it blue, the toolbar's "+ Buat SPA/LO" opens a centred dialog with the generated placeholders ("Pilih
+  SPBE", "Ketik nomor dokumen"), and Jenis opens its list inside the dialog, Escape closing the list only. Stills
+  `out/fiori/<screen>-<width>.png` (plus `dokumen-filter-1440.png`, `dokumen-dropdown-1440.png`); last line `fiori_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, CNR
-  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
+  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live, Dokumen SPA/LO and Master SPBE's three tab links, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
   `?plant_floor=` opens the twin with CNR's name, its pins G1, G2, 1-7, T with no name until a hover (station 3 shows Pengisian); 30 simulated
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
   at least 5 trucks through the gate with in and out within 2; the 7 KPI cards (the last the tank in kg), the Gate panel and the scale panel show figures; three fast Kembali presses on the twin leave SPBE Live; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE
-  (SPBE, Laporan SPBE, Data Kendaraan), the MBD owner's has no headings (stills `out/beranda_*.jpg`); CNR's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
+  (SPBE, Laporan SPBE, Data Kendaraan), the MBD owner's has no headings, each home greets ("Selamat …") and, where the user has one, the Data
+  Kendaraan card shows its figure (stills `out/beranda_*.jpg`); CNR's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
   no SPBE icon and lands back on the Desk home; `/desk/laporan-spbe` as Pertamina and CNR's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, CNR's only for
   the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE icon or page and a 403
   on `bpt.spbe_laporan.data`. Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`, `out/laporan_spbe_*.jpg`; last line
