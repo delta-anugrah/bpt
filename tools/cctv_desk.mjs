@@ -17,6 +17,9 @@
 // MediaMTX shows no reader within LEPAS_S; meanwhile, with site config `bpt_cctv_berlaku_uji` 75 (set and removed
 // here), playback runs past the first token's exp across the page's player swaps. Last, `cctv_lokal.sh kamera-mati` and the page shows
 // "Kamera tidak terjangkau". The camera stays stopped: `cctv_lokal.sh turun`, then `naik`, to run it again.
+//
+// `--url-saja`: no test; prints `http://<site>:<port>/desk/cctv-gate?sid=...`, the page signed in as the System Manager
+// that `_uji_akun` made, to open in your own browser (the real-camera test, .claude/rules/tools.md).
 import {chromium, webkit} from 'playwright-core';
 import {execFileSync} from 'child_process';
 import {mkdirSync, readFileSync} from 'fs';
@@ -213,6 +216,13 @@ async function lokal() {
   await page.screenshot({path: OUT + 'cctv_lokal_mati.jpg', type: 'jpeg', quality: 85});
   page.errs = page.errs.filter(e => !/^http \d+ http:\/\/127\.0\.0\.1:18888\//.test(e));  // the relay's own refusals: the case
   await tutup(page, 'camera down');
+}
+
+// `--url-saja`: for a person's own browser (the real-camera test, `cctv_lokal.sh naik --kamera-asli`): print the page's
+// address signed in as the System Manager that `_uji_akun` made (run it first), then stop. No browser, no cleanup here.
+if (process.argv.includes('--url-saja')) {
+  console.log(`http://${SITE}:${PORT}/desk/cctv-gate?sid=${login(SITE, SM)}`);
+  process.exit(0);
 }
 
 try {

@@ -7,11 +7,13 @@
 #   naik         downloads the pinned MediaMTX (SHA-256 checked), renders both templates, starts the three servers
 #   naik --kamera-asli  the REAL gate camera instead of the fake one (manual test, never in /run-checks): no fake camera;
 #                the camera is reached through an SSH tunnel you open yourself in another terminal first
-#                  ssh -N -L 18554:10.43.0.10:554 pc-spbe-01
+#                  ssh -o ExitOnForwardFailure=yes -N -L 18554:10.43.0.10:554 pc-spbe-01   (Mac on the Headscale VPN)
 #                naik checks that 127.0.0.1:18554 listens, asks for the camera's admin code (hidden prompt, read from the
 #                terminal or stdin; never argv, env or a log), and renders it, percent-encoded, into the PC config
-#                (pc.yml in the work folder, 0600). `turun` deletes that file. `kamera-mati` and `cctv_desk.mjs --lokal`
-#                are for the fake camera only. Step by step: .claude/rules/tools.md
+#                (pc.yml in the work folder, 0600). `turun` deletes that file. The first 401 from the camera stops the
+#                whole chain at once (a camera may lock its account after a few wrong codes), and a failure or Ctrl-C
+#                after pc.yml exists does the same. `kamera-mati` and `cctv_desk.mjs --lokal` are for the fake camera
+#                only. Step by step: .claude/rules/tools.md
 #   turun        stops exactly the processes `naik` started (recorded PIDs); the work folder is left in place
 #   kamera-mati  stops only the camera MediaMTX (and its ffmpeg), for the "camera unreachable" case
 # Everything lives in one `mktemp -d` folder; its path is kept in $TMPDIR/bpt-cctv-lokal.dir.
@@ -41,6 +43,13 @@ SITE="${CCTV_SITE:-cloud2.localhost}"
 KAMERA_PATH="Streaming/Channels/102"
 SEMUA=(kamera pc relay)
 
+# EXIT trap of the real-camera mode: after an abnormal end, take the chain down (idempotent, `turun_semua` removes the pointer)
+sapu() {
+	local rc=$?
+	if [ "$rc" != 0 ] && [ -f "$PENUNJUK" ]; then turun_semua; fi
+	return 0
+}
+
 gagal() { echo "cctv_lokal: $*" >&2; exit 1; }
 
 # a recorded PID that still runs MediaMTX (a reused PID is left alone)
@@ -59,14 +68,14 @@ henti() {
 	anak="$(pgrep -P "$pid" || true)"
 	kill -TERM "$pid"
 	for _ in $(seq 1 50); do
-		hidup "$dir" "$nama" || { echo "Stopped $nama (PID $pid)."; return 0; }
+		hidup "$dir" "$nama" || { echo "Dihentikan: $nama (PID $pid)."; return 0; }
 		sleep 0.1
 	done
 	kill -KILL "$pid" 2>/dev/null || true
 	for a in $anak; do
 		ps -p "$a" -o comm= 2>/dev/null | grep -q ffmpeg && kill -TERM "$a"
 	done
-	echo "Stopped $nama (PID $pid, forced; its ffmpeg children too)."
+	echo "Dihentikan paksa: $nama (PID $pid), ffmpeg-nya juga."
 }
 
 tunggu_port() {
@@ -75,7 +84,7 @@ tunggu_port() {
 		nc -z 127.0.0.1 "$port" 2>/dev/null && return 0
 		sleep 0.1
 	done
-	gagal "$nama did not listen on 127.0.0.1:$port; see its log in $DIR"
+	gagal "$nama tidak mendengar di 127.0.0.1:$port; lihat lognya di $DIR"
 }
 
 # jinja2 with Ansible's defaults (trim_blocks) and its to_json filter; variables as JSON on stdin
@@ -90,21 +99,21 @@ sys.stdout.write(env.get_template(sys.argv[2]).render(**json.load(sys.stdin)))
 
 naik() {
 	local asli=0
-	case "${1:-}" in "") ;; --kamera-asli) asli=1 ;; *) gagal "unknown option: $1 (only --kamera-asli)" ;; esac
+	case "${1:-}" in "") ;; --kamera-asli) asli=1 ;; *) gagal "opsi tidak dikenal: $1 (hanya --kamera-asli)" ;; esac
 	if [ -f "$PENUNJUK" ]; then
 		local lama
 		lama="$(cat "$PENUNJUK")"
 		for n in "${SEMUA[@]}"; do
-			hidup "$lama" "$n" && gagal "already running in $lama; run: tools/cctv_lokal.sh turun"
+			hidup "$lama" "$n" && gagal "rantai sudah berjalan di $lama; jalankan: tools/cctv_lokal.sh turun"
 		done
 	fi
-	command -v ffmpeg >/dev/null || gagal "ffmpeg not found"
-	command -v uv >/dev/null || gagal "uv not found"
-	curl -fsS -o /dev/null "$JWKS" || gagal "JWKS not reachable at $JWKS (serve the bench with its site pinned, see the header)"
+	command -v ffmpeg >/dev/null || gagal "ffmpeg tidak ditemukan"
+	command -v uv >/dev/null || gagal "uv tidak ditemukan"
+	curl -fsS -o /dev/null "$JWKS" || gagal "JWKS tidak terjangkau di $JWKS (jalankan bench dengan situsnya, lihat bagian atas skrip)"
 	local kode=""
 	if [ "$asli" = 1 ]; then
-		nc -z 127.0.0.1 18554 2>/dev/null || gagal "Tunnel ke kamera belum aktif: tidak ada yang mendengar di 127.0.0.1:18554. Buka di terminal lain: ssh -N -L 18554:10.43.0.10:554 pc-spbe-01"
-		read -r -s -p "Kode kamera (user admin, tidak tampil): " kode || true
+		nc -z 127.0.0.1 18554 2>/dev/null || gagal "Tunnel ke kamera belum aktif: tidak ada yang mendengar di 127.0.0.1:18554. Mac harus tersambung ke VPN Headscale. Buka di terminal lain: ssh -o ExitOnForwardFailure=yes -N -L 18554:10.43.0.10:554 pc-spbe-01"
+		IFS= read -r -s -p "Kode kamera (user admin, tidak tampil): " kode || true
 		echo >&2
 		[ -n "$kode" ] || gagal "kode kamera kosong"
 	fi
@@ -112,6 +121,8 @@ naik() {
 	DIR="$(mktemp -d "$SEM/bpt-cctv-lokal.XXXXXX")"
 	chmod 700 "$DIR"
 	echo "$DIR" > "$PENUNJUK"
+	# real camera: a failure or Ctrl-C from here on stops the chain and deletes pc.yml (the code), as `turun` does
+	[ "$asli" = 1 ] && trap 'sapu' EXIT && trap 'exit 130' INT TERM
 
 	local os arch plat tar sha
 	os="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -119,11 +130,11 @@ naik() {
 	case "$arch" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
 	plat="${os}_${arch}"
 	sha="$(sha_untuk "$plat")"
-	[ -n "$sha" ] || gagal "no pinned checksum for $plat"
+	[ -n "$sha" ] || gagal "tidak ada checksum untuk $plat"
 	tar="mediamtx_${VERSI}_${plat}.tar.gz"
-	echo "Downloading MediaMTX $VERSI ($plat)..."
+	echo "Mengunduh MediaMTX $VERSI ($plat)..."
 	curl -fsSL -o "$DIR/$tar" "https://github.com/bluenviron/mediamtx/releases/download/$VERSI/$tar"
-	echo "$sha  $DIR/$tar" | shasum -a 256 -c - >/dev/null || gagal "SHA-256 mismatch for $tar"
+	echo "$sha  $DIR/$tar" | shasum -a 256 -c - >/dev/null || gagal "SHA-256 $tar tidak cocok"
 	mkdir "$DIR/bin"
 	tar -xzf "$DIR/$tar" -C "$DIR/bin" mediamtx
 	local mtx="$DIR/bin/mediamtx"
@@ -192,24 +203,47 @@ print(json.dumps({"kamera_url": url, "listen_ip": "127.0.0.1", "relay_user": "re
 		case "$n" in kamera) port=18554 ;; pc) port=8554 ;; relay) port=18888 ;; esac
 		tunggu_port "$port" "$n"
 	done
-	echo "Chain is up in $DIR"
+	echo "Rantai berjalan di $DIR"
 	if [ "$asli" = 1 ]; then
-		# one on-demand pull of the PC's raw camera path proves the tunnel, the code and the stream (a warning, not a failure)
-		echo "Checking the real camera through the tunnel (up to 20 s)..."
-		if ffprobe -v error -rw_timeout 15000000 -rtsp_transport tcp "rtsp://127.0.0.1:8554/kamera" >/dev/null 2>&1; then
-			echo "  camera: OK (the stream answered)"
-		else
-			echo "  camera: NO ANSWER. Wrong code, tunnel to the wrong host, or camera off; see $DIR/pc.log" >&2
+		# one on-demand pull of the PC's raw camera path proves the tunnel, the code and the stream. The FIRST 401 in the PC's
+		# log ends everything at once: MediaMTX retries a failing on-demand source (~5 s apart) while a reader waits, and a
+		# camera may lock its account after a few wrong codes
+		echo "Memeriksa kamera asli lewat tunnel (maksimal 20 detik)..."
+		ffprobe -v error -rw_timeout 15000000 -rtsp_transport tcp "rtsp://127.0.0.1:8554/kamera" >/dev/null 2>&1 &
+		local fp=$! rc=0 salah=0
+		while kill -0 "$fp" 2>/dev/null; do
+			if grep -q "401 (Unauthorized)" "$DIR/pc.log"; then salah=1; kill "$fp" 2>/dev/null || true; break; fi
+			sleep 0.2
+		done
+		{ wait "$fp" || rc=$?; } 2>/dev/null
+		grep -q "401 (Unauthorized)" "$DIR/pc.log" && salah=1
+		if [ "$salah" = 1 ]; then
+			turun_semua
+			gagal "kamera menolak kode itu (401). Kode salah. Jangan coba berulang kali: kamera bisa mengunci akun setelah beberapa kali salah. Periksa kode di stiker kamera dulu, lalu jalankan naik --kamera-asli sekali lagi. Rantai sudah dihentikan dan pc.yml dihapus."
 		fi
+		if [ "$rc" = 0 ]; then
+			echo "  kamera: OK (aliran menjawab)"
+			echo "  Tarikan pertama lewat VPN dan tunnel bisa lambat: bila halaman menulis 'Kamera tidak terjangkau', klik 'Coba lagi' sekali."
+		else
+			echo "  kamera: TIDAK MENJAWAB dalam 20 detik. Tunnel ke host lain, kamera mati, atau VPN putus; lihat $DIR/pc.log. Jangan coba kode lain berulang kali." >&2
+		fi
+		trap - EXIT INT TERM  # the chain stays up for the browser: `turun` ends it
 	fi
-	echo "  relay HLS: http://127.0.0.1:18888/spbe/UJBS/gate/index.m3u8 (Bearer token required)"
-	echo "The site needs (run by the developer, if not set yet):"
+	echo "  relay HLS: http://127.0.0.1:18888/spbe/UJBS/gate/index.m3u8 (perlu token Bearer)"
+	echo "Situs butuh (dijalankan developer, jika belum diatur):"
 	echo "  bench --site $SITE set-config bpt_cctv_url http://127.0.0.1:18888"
 	echo "  bench --site $SITE set-config --parse bpt_cctv_kamera '{\"UJBS\": [\"gate\"]}'"
 }
 
+# the real camera's code sits in pc.yml: it goes with the chain
+turun_semua() {
+	for n in relay pc kamera; do henti "$DIR" "$n"; done
+	[ -f "$DIR/mode" ] && rm -f "$DIR/pc.yml" && echo "pc.yml (berisi kode kamera) dihapus."
+	rm -f "$PENUNJUK"
+}
+
 perlu_dir() {
-	[ -f "$PENUNJUK" ] || gagal "nothing started (no $PENUNJUK)"
+	[ -f "$PENUNJUK" ] || gagal "belum ada yang dijalankan (tidak ada $PENUNJUK)"
 	DIR="$(cat "$PENUNJUK")"
 }
 
@@ -217,11 +251,8 @@ case "${1:-}" in
 	naik) naik "${2:-}" ;;
 	turun)
 		perlu_dir
-		for n in relay pc kamera; do henti "$DIR" "$n"; done
-		# the real camera's code sits in pc.yml: it goes with the chain
-		[ -f "$DIR/mode" ] && rm -f "$DIR/pc.yml" && echo "Removed pc.yml (held the camera code)."
-		rm -f "$PENUNJUK"
-		echo "Chain is down. Work folder kept: $DIR"
+		turun_semua
+		echo "Rantai mati. Folder kerja disimpan: $DIR"
 		;;
 	kamera-mati) perlu_dir; henti "$DIR" kamera ;;
 	status)
@@ -231,5 +262,5 @@ case "${1:-}" in
 			if hidup "$DIR" "$n"; then echo "$n: running (PID $(cat "$DIR/$n.pid"))"; else echo "$n: stopped"; fi
 		done
 		;;
-	*) echo "Usage: $0 naik [--kamera-asli] | turun | kamera-mati | status" >&2; exit 2 ;;
+	*) echo "Pemakaian: $0 naik [--kamera-asli] | turun | kamera-mati | status" >&2; exit 2 ;;
 esac
