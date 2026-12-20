@@ -249,6 +249,9 @@ def _pengguna_peran(company: str, role: str) -> list[str]:
 PC_KOLOM = (
 	"name as nama", "jenis", "status", "kode_berlaku_sampai", "sertifikat_sampai", "terakhir_lapor", "antrian",
 	"karantina", "versi_agen",
+	# site PC updates (bpt/rilis.py): installed and target version, the auto switch, a pending "Update sekarang", the last result
+	"versi_app", "versi_tujuan", "update_otomatis", "pembaruan_sekarang", "pembaruan_hasil", "pembaruan_waktu",
+	"pembaruan_pesan",
 )  # never `kode_hash` or `sidik`: the list is for the screen, not for the wire's secrets
 
 
@@ -1255,7 +1258,8 @@ KUNCI_BARIS = {
 }  # a `daftar` row: `pc` replaced the old machine column (Task 2.2c); the last three: the PT's two sites (2026-12-17)
 KUNCI_PC = {
 	"nama", "jenis", "status", "kode_berlaku_sampai", "sertifikat_sampai", "terakhir_lapor", "antrian", "karantina",
-	"versi_agen",
+	"versi_agen", "versi_app", "versi_tujuan", "update_otomatis", "pembaruan_sekarang", "pembaruan_hasil",
+	"pembaruan_waktu", "pembaruan_pesan",
 }
 BENGKEL_UJI = "PT Uji Bengkel"  # made by _cek_buat (Pro)
 BENGKEL_DUA = "PT Uji Bengkel Dua"  # made by _cek_pemilik (Max)
