@@ -651,7 +651,11 @@ Use a private window so the sessions do not collide.
 
 ## 11. Accounts on the cloud: owner, operator, 2FA
 
-On the cloud, every account that logs in to Desk requires OTP (issuer in the OTP app: **PERTA PAS Cloud**), Administrator too.
+On the cloud, Administrator and every System Manager always need OTP (issuer in the OTP app: **PERTA PAS Cloud**). Owners and
+operators sign in by password alone unless Setelan Akses **Wajib OTP (login cloud)** is on for their role (off by default,
+2026-12-20). J2, J3, J5 and J6 below expect the OTP: before J1, as a System Manager open Developer > Sistem > Setelan Akses
+and tick that row for Pemilik BPT and BPT User; untick it after J9. With it off, J2 is: password, forced change, Desk (no QR),
+and J3 does not apply.
 A bengkel owner manages its own operators on the **Pengguna** screen (`/desk/pengguna-bengkel`). The `bpt.localhost` demo (single)
 stays without OTP. Use two private windows (owner and operator) so the sessions do not collide. The temporary password is printed
 once, do not paste it into the repo.

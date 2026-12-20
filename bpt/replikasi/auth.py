@@ -94,9 +94,9 @@ def saring_token():
 	):
 		return
 	if replikasi.mode() == "sumber":
-		# the cloud requires the OTP of every Desk user, admins included, and a key or bearer skips it
-		# (leak-hunt R3 of the cloud-accounts plan): only the replication user and PC accounts (above)
-		# keep a token there
+		# a key or bearer skips the cloud's sign-in rules (the OTP of whoever `akun.perlu_otp` names, the
+		# password POST of a password-only account; leak-hunt R3 of the cloud-accounts plan): only the
+		# replication user and PC accounts (above) keep a token there
 		replikasi.audit_terbatas("token", user, hasil="tolak:token-sumber", user=user, path=replikasi.jalur())
 		frappe.throw(TOLAK, frappe.PermissionError)
 	# any Desk user can send a token header with its cookie in a loop: one line per minute, so it can't flush the log

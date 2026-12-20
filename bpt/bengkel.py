@@ -232,6 +232,8 @@ def _pemilik(company: str, role: str = peran.PEMILIK) -> list[dict]:
 				"nama": row.full_name or "",
 				"aktif": int(bool(row.enabled)),
 				"terdaftar_otp": bool(get_default(f"{u}_otplogin")),
+				# False: its roles sign in on the cloud by password alone (Setelan Akses `otp` off, Abel 2026-12-20)
+				"wajib_otp": akun.perlu_otp(u),
 				"sandi_sementara": bool(row.get(akun.FIELD_SANDI)),
 			}
 		)
@@ -2068,7 +2070,7 @@ def _cek_nonaktif_pintu(mulai: int, rahasia: list):
 	akun._gerbang_sandi = lambda user: None
 	try:
 		assert akun.bengkel_nonaktif(PEMILIK_BARU) and not akun.bengkel_nonaktif(PEMILIK_DUA)
-		frappe.local.request = frappe._dict(path="/api/method/login")
+		frappe.local.request = frappe._dict(path="/api/method/login", method="POST")  # `_sandi_lolos`: POST only
 		assert akun._ditolak(
 			lambda: akun.cek_login(frappe._dict(user=PEMILIK_BARU)), frappe.AuthenticationError, None, login=True
 		), "a deactivated bengkel's owner signed in"

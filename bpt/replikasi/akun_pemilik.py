@@ -167,6 +167,7 @@ def _target(email, aksi: str, p: Pemilik) -> str:
 	nama = frappe.db.get_value("User", email, "name")
 	if not nama or not kelola(nama, p[1], p.jenis):
 		akun._tidak(aksi, email, "target")
+	akun.jaga_otp_pengelola(aksi, nama)  # both callers reset a password or the OTP
 	return nama
 
 
@@ -213,6 +214,8 @@ def daftar() -> dict:
 				"bpt": _bpt(u.name),
 				"aktif": int(bool(u.enabled)),
 				"otp": bool(get_default(f"{u.name}_otplogin")),
+				# False: the operator signs in by password alone (Setelan Akses `otp` off, Abel 2026-12-20)
+				"otp_wajib": akun.perlu_otp(u.name),
 				"login_terakhir": str(u.last_login) if u.last_login else None,
 			}
 		)
@@ -255,6 +258,8 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 			akun._tidak(aksi, email, "target")
 		lama = frappe.db.get_value("User", ada, ["first_name", "enabled"], as_dict=True)
 		sebelum = {"nama": lama.first_name, "bpt": _bpt(ada), "aktif": int(bool(lama.enabled))}
+		if aktif and not sebelum["aktif"]:  # switching on; switching off stays open (the safe direction)
+			akun.jaga_otp_pengelola(aksi, ada)
 		doc = frappe.get_doc("User", ada)
 		# a Role Profile would replace the roles at validate, a custom User Type too: neither may change them
 		# here
@@ -616,6 +621,28 @@ def _check():
 			), "an extra argument set a password"
 			assert frappe.db.get_value("User", baru, "user_type") == "System User"
 
+			# an owner signed in by password alone (no OTP mark) resets no operator whose `otp` is on: it could enrol
+			# its own phone there (leak hunt 2026-12-20); an OTP-marked owner may. A check's set_user has no real sid,
+			# so one is made up
+			from bpt import akses as modul_akses
+
+			akses_lama = modul_akses.baris()
+			modul_akses._tulis({**akses_lama, peran.OPERATOR: akses_lama[peran.OPERATOR] | {"otp"}})
+			assert akun.perlu_otp(baru) and not akun.perlu_otp(pemilik), "otp on for BPT User only"
+			lepas_batas(pemilik)
+			frappe.local.session.sid, frappe.local.session.data = frappe.generate_hash(), frappe._dict()
+			try:
+				assert ditolak(lambda: sandi_sementara(baru)), "a password-only owner reset an OTP operator"
+				assert ditolak(lambda: reset_2fa(baru)), "a password-only owner reset an OTP operator's 2FA"
+				frappe.local.session.data = frappe._dict({akun.TANDA_OTP: 1})
+				assert sandi_sementara(baru), "an OTP-marked owner was refused"
+			finally:
+				frappe.set_user(pemilik)
+				modul_akses._tulis(akses_lama)
+				lepas_batas(pemilik)
+			frappe.db.set_value("User", baru, akun.FIELD_SANDI, None, update_modified=False)
+			frappe.db.sql("delete from `__Auth` where doctype = 'User' and name = %s and fieldname = 'password'", baru)
+
 			# H1: an account the owner created stays an SMD operator, whoever saves it
 			assert akun.dibuat_pemilik(baru) == smd, "the owner-created marker is missing"
 			assert not akun.dibuat_pemilik(op_smd), "a seeded operator got the marker"
@@ -765,7 +792,8 @@ def _check():
 			assert op_smd in op_seed, op_seed
 			assert {p["email"] for p in d["pengguna"]} == op_seed | {baru}, d["pengguna"]
 			for p in d["pengguna"]:
-				assert set(p) == {"email", "nama", "bpt", "aktif", "otp", "login_terakhir"}, p
+				assert set(p) == {"email", "nama", "bpt", "aktif", "otp", "otp_wajib", "login_terakhir"}, p
+				assert p["otp_wajib"] == akun.perlu_otp(p["email"]), p
 			assert next(p for p in d["pengguna"] if p["email"] == baru)["bpt"] == pf_smd.name
 
 			# 7. change the name and the BPT (a second BPT of SMD), deactivate ends the sessions
@@ -968,7 +996,8 @@ UJI_HTTP = tuple(f"cek-pemilik-http-{x}@contoh.invalid" for x in "abcd")
 
 def _check_http() -> str:
 	"""Part 2, commits: real requests through the WSGI app on a faked cloud (`konfig_uji` +
-	`akun.dua_faktor_uji`, restored in `finally`). A throwaway SMD owner signs in with its OTP and posts
+	`akun.dua_faktor_uji`, restored in `finally`). A throwaway SMD owner signs in (by password, or with its OTP
+	where Setelan Akses `otp` is on for Pemilik BPT) and posts
 	`simpan_user` with extra form fields (roles, a role profile, a user type, a password, the marker): no
 	extra role, no password, the marker is SMD; `daftar` answers its session. The owner's API token, as
 	`token` and as `Basic`, gets nothing from any of the four methods. Refuses unless the real site is
@@ -1110,12 +1139,15 @@ def _check_http() -> str:
 		frappe.db.commit()
 		with konfig_uji(bpt_mode="sumber"), akun.dua_faktor_uji("sumber"):
 			akun.daftar_otp_uji(pemilik)
-			code, _, isi = minta("/api/method/login", {"usr": pemilik, "pwd": pw})
-			assert code == 200 and isi.get("tmp_id"), f"owner sign-in, step 1: {code} {str(isi)[:200]}"
-			segar()
-			otp = akun.kode_otp_uji(get_otpsecret_for_(pemilik))
-			code, sid, isi = minta("/api/method/login", {"otp": otp, "tmp_id": isi["tmp_id"]})
-			assert code == 200 and sid, f"owner sign-in, OTP step: {code} {str(isi)[:200]}"
+			code, sid, isi = minta("/api/method/login", {"usr": pemilik, "pwd": pw})
+			if akun.perlu_otp(pemilik):  # Setelan Akses `otp` on for Pemilik BPT on this site
+				assert code == 200 and isi.get("tmp_id"), f"owner sign-in, step 1: {code} {str(isi)[:200]}"
+				segar()
+				otp = akun.kode_otp_uji(get_otpsecret_for_(pemilik))
+				code, sid, isi = minta("/api/method/login", {"otp": otp, "tmp_id": isi["tmp_id"]})
+				assert code == 200 and sid, f"owner sign-in, OTP step: {code} {str(isi)[:200]}"
+			else:  # off, the default (Abel 2026-12-20): the password alone
+				assert code == 200 and sid and not isi.get("tmp_id"), f"owner sign-in: {code} {str(isi)[:200]}"
 
 			ekstra = {
 				"roles": frappe.as_json([{"role": akun.SYSMAN}]),
