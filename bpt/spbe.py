@@ -504,30 +504,40 @@ def kunci_dokumen(kunci: str):
 
 
 def tandai_bentrok(doc_name: str) -> str | None:
-	"""Another live Dokumen SPBE (not deleted, not CANCELLED) with the same `nomor_kunci`: the newer of the two gets
-	`bentrok_dengan` = the older, and the other row's name is answered; None when there is none. Never deletes."""
-	nk, status, hapus = frappe.db.get_value("Dokumen SPBE", doc_name, ["nomor_kunci", "status", "deleted_at"])
-	if not nk or status == "CANCELLED" or hapus:  # a cancelled or deleted row clashes with nothing
-		return None
+	"""Recompute `bentrok_dengan` for every Dokumen SPBE sharing this row's `nomor_kunci`, and for the rows that
+	pointed at it: each live row (not deleted, not CANCELLED) but the oldest points at the oldest live one; the
+	oldest, a cancelled or deleted row and a number no other live row holds point at nothing, so a mark goes away
+	once its other row is cancelled or deleted (Abel 2026-12-20: it stayed for good). Answers the oldest other live
+	row with the same number, None when there is none or this row is not live. Never deletes."""
+	nk, status, hapus = frappe.db.get_value("Dokumen SPBE", doc_name, ["nomor_kunci", "status", "deleted_at"]) or (
+		None, None, None,
+	)
 	# locking reads (latest committed rows): the request's REPEATABLE READ snapshot predates a clashing row another
 	# connection committed while this one waited for the number's lock, and a plain SELECT would miss it
-	lain = frappe.db.sql(
-		"select name, creation from `tabDokumen SPBE` where nomor_kunci = %s and name != %s and deleted_at is null "
-		"and status != 'CANCELLED' order by creation asc, name asc limit 1 for update",
-		(nk, doc_name),
-		as_dict=True,
-	)
-	if not lain:
-		return None
-	diri = frappe.db.get_value("Dokumen SPBE", doc_name, "creation")
-	baru = doc_name if (diri, doc_name) > (lain[0].creation, lain[0].name) else lain[0].name
-	tua = lain[0].name if baru == doc_name else doc_name
-	doc = frappe.get_doc("Dokumen SPBE", baru, for_update=True)
-	if doc.bentrok_dengan != tua:
-		doc.bentrok_dengan = tua
-		doc.flags.ignore_links = True  # `tua` was just read under lock; the link check's plain read may not see it yet
-		doc.save(ignore_permissions=True)  # a document save, so the change log and `modified` follow
-	return lain[0].name
+	kunci = {nk} if nk else set()
+	kunci |= set(frappe.db.sql_list(
+		"select nomor_kunci from `tabDokumen SPBE` where bentrok_dengan = %s and nomor_kunci is not null for update",
+		doc_name,
+	))
+	jawab = None
+	for k in sorted(kunci):
+		baris = frappe.db.sql(
+			"select name, status, deleted_at, bentrok_dengan from `tabDokumen SPBE` where nomor_kunci = %s "
+			"order by creation asc, name asc for update",
+			k,
+			as_dict=True,
+		)
+		hidup = [b.name for b in baris if b.status != "CANCELLED" and not b.deleted_at]
+		for b in baris:
+			tujuan = hidup[0] if b.name in hidup[1:] else None
+			if (b.bentrok_dengan or None) != tujuan:
+				doc = frappe.get_doc("Dokumen SPBE", b.name, for_update=True)
+				doc.bentrok_dengan = tujuan
+				doc.flags.ignore_links = True  # the rows were just read under lock; a plain link read may not see them
+				doc.save(ignore_permissions=True)  # a document save, so the change log and `modified` follow
+		if k == nk and doc_name in hidup:
+			jawab = next((n for n in hidup if n != doc_name), None)
+	return jawab
 
 
 # what the history shows of a document, in screen order: field -> label (Indonesian, like the page's columns)
@@ -2382,6 +2392,27 @@ def _uji_dokumen_bentrok(ja, jb, contoh):
 	assert frappe.db.get_value("Dokumen SPBE", i2, "bentrok_dengan") == i1, "the newer row must point at the older"
 	assert not frappe.db.get_value("Dokumen SPBE", i1, "bentrok_dengan"), "the older row is marked"
 	assert tandai_bentrok(i2) == i1 and tandai_bentrok(i1) == i2
+	# a mark follows the live rows (Abel 2026-12-20: it stayed after its other row was cancelled): a third row points
+	# at the oldest, cancelling the oldest moves the newer marks onto the next one, and a lone live row has none
+	def tanda(i):
+		return frappe.db.get_value("Dokumen SPBE", i, "bentrok_dengan") or None
+
+	def batalkan(d, j):
+		x = copy.deepcopy(d)
+		x["event_id"], x["seq"] = str(uuid.uuid4()), d["seq"] + 100000
+		x["data"]["status"] = "CANCELLED"
+		assert kode(proses(j, [x])) == ["baru"]
+
+	e = [contoh("dokumen", type="LO", number="LO/9/8") for _ in range(3)]
+	for d, j in zip(e, (ja, jb, jb)):
+		assert kode(proses(j, [d])) == ["baru"]
+	e1, e2, e3 = (d["data"]["id"] for d in e)
+	assert (tanda(e1), tanda(e2), tanda(e3)) == (None, e1, e1)
+	batalkan(e[0], ja)
+	assert (tanda(e1), tanda(e2), tanda(e3)) == (None, None, e2)
+	assert tandai_bentrok(e1) is None and tandai_bentrok(e2) == e3
+	batalkan(e[1], jb)
+	assert (tanda(e2), tanda(e3)) == (None, None) and tandai_bentrok(e3) is None
 	# another type, or a cancelled one, never clashes
 	d3 = contoh("dokumen", type="SPA", number="LO/9/1")
 	assert kode(proses(ja, [d3])) == ["baru"] and not frappe.db.get_value("Dokumen SPBE", d3["data"]["id"], "bentrok_dengan")
