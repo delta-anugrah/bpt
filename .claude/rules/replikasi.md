@@ -317,15 +317,15 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     (10 an hour: GitHub Release `manifest.json` + `manifest.json.sig` with the read-only `bpt_github_rilis_token`,
     from `rilis.repo(produk)`: site config `bpt_rilis_repo` `{"spbe-gate": "owner/repo"}` (a private release repo:
     spbe-gate is public and its bundle holds the private agen-lokasi, so its CI makes only draft releases), unset
-    `REPO`'s `delta-anugrah/spbe-gate`, a malformed value refused, never a fallback;
+    `REPO`'s private `delta-anugrah/perta-pas-rilis`, a malformed value refused, never a fallback;
     `verifikasi` checks the raw Ed25519 signature against `KUNCI_PUBLIK` before parsing, then the contract's table,
     `cabang == CABANG_RILIS` "dev", product, tag, a version above every stored one; a refusal is recorded and
     committed alone; the bundle downloads in the long-queue job `unduh_bundel`, size and SHA-256 checked, then renamed
     into place), `status(rilis, status)` (Uji -> Siap only with the bundle on disk; Ditarik final), `atur(pc, versi,
     otomatis)` (Siap only, never below `versi_app`), `sekarang(pc)`, `jeda(aktif)`, `bawaan(produk, versi, semua)`
     ("Terapkan ke semua": PCs pinned below the new default follow it, a pilot pinned above stays), `setelan(mulai,
-    selesai)`. Every order bumps `pembaruan_id` (from 1). `KUNCI_PUBLIK` is a PLACEHOLDER whose private half was
-    discarded: no release verifies until Abel pins his own key (`tools/tanda.py` in spbe-gate). Check:
+    selesai)`. Every order bumps `pembaruan_id` (from 1). `KUNCI_PUBLIK` holds Abel's release key (2026-12-20,
+    the same as agen-lokasi's); he signs offline with spbe-gate's `tools/tanda.py`. Check:
     `bpt.rilis._check`, and `perangkat._check_umur` for lapor and `unduh`.
   - **Checks.** `bpt.perangkat._check_aktivasi`, `_check_umur`, `_check_massal` and `bengkel._check` (rolled back, a faked sumber with a
     throwaway CA; on a site whose real mode is sumber they refuse unless `sumber.cek_gerbang_boleh` passes, since they

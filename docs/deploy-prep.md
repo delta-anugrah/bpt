@@ -331,11 +331,10 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   Mesin -> BPT). PC accounts made before keep their `@mesin.invalid` e-mails (`mesin-...`, `spbe-...`) (new ones are
   `pc-...@pc-bpt.invalid`, `spbe-...@pc-spbe.invalid`). Restart `bench start` (or the stack) after pulling: `hooks.py`
   now names `bpt.retest_demo.jalan`.
-- Site PC updates (v0.0.113, `bpt/rilis.py`, `.claude/rules/replikasi.md` Site PC updates). Before the first release
-  can verify: replace the PLACEHOLDER in `rilis.KUNCI_PUBLIK` with Abel's own Ed25519 public key (a code change, not
-  config). On the cloud: `bpt_github_rilis_token` (Developer > Kunci API; fine-grained, Contents: Read, the release
-  repo only) and `bpt_rilis_repo` (`{"spbe-gate": "owner/repo"}`, the private release repo: spbe-gate's own CI makes
-  only draft releases). Bundles land in `sites/<site>/private/rilis/` (up to 1 GiB each, on the sites volume; not in
+- Site PC updates (v0.0.113, `bpt/rilis.py`, `.claude/rules/replikasi.md` Site PC updates). `rilis.KUNCI_PUBLIK`
+  holds Abel's Ed25519 release key (2026-12-20). On the cloud: `bpt_github_rilis_token` (Developer > Kunci API;
+  fine-grained, Contents: Read, `delta-anugrah/perta-pas-rilis` only). `bpt_rilis_repo` is needed only to use another
+  release repo than `rilis.REPO`'s private `delta-anugrah/perta-pas-rilis` (spbe-gate's own CI makes only drafts). Bundles land in `sites/<site>/private/rilis/` (up to 1 GiB each, on the sites volume; not in
   the restic paths, which cover `private/files`, `public/files` and the dump: a lost bundle is pulled again with Ambil
   rilis). The download job runs on the long queue. `unduh` answers with `X-Accel-Redirect: /protected/...`: the
   frappe_docker frontend's `/protected` location must stay.

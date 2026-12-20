@@ -36,17 +36,15 @@ PRODUK = {"spbe-gate": "SPBE"}  # product -> the Perangkat Lokasi `jenis` it ins
 JENIS_PRODUK = {j: p for p, j in PRODUK.items()}
 # The GitHub repo whose (published) releases carry the product, when site config `bpt_rilis_repo` names none.
 # spbe-gate is public and its bundle holds the private agen-lokasi, so its CI makes only draft releases, which a
-# read-only token cannot read: the cloud points `bpt_rilis_repo` at a private release repo, {"spbe-gate": "owner/repo"}.
-REPO = {"spbe-gate": "delta-anugrah/spbe-gate"}
+# read-only token cannot read: the signed set is published in the private release repo below (Abel 2026-12-20).
+REPO = {"spbe-gate": "delta-anugrah/perta-pas-rilis"}
 KONFIG_REPO = "bpt_rilis_repo"
 POLA_REPO = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 BAWAAN = {"spbe-gate": "bawaan_spbe_gate"}  # the Setelan Rilis field holding the product's default target
 # Raw Ed25519 public keys (32 bytes, standard base64), contract 1.1. A signature is valid when ANY of them verifies it,
 # so a key rotates by shipping the new one beside the old. Keep in step with agen-lokasi's pinned tuple.
 KUNCI_PUBLIK = (
-	# PLACEHOLDER (2026-12-20): a random key whose private half was thrown away, so NO release verifies until Abel
-	# replaces this line with his own public key (`tools/tanda.py keygen` prints it in this format)
-	"spG6spt9+gC9UEgQ7kQ/g6qjJjB7M+AHfDw6GaXEpzQ=",
+	"wBAolald7op5MMeHl5EmFwvyI3hB+XoEeN17OZ/y47I=",  # Abel's release key (2026-12-20)
 )
 TOKEN = "bpt_github_rilis_token"  # site config: a read-only GitHub token (Kunci API), only on the cloud
 DOCTYPE = "Rilis Perangkat"
