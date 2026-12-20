@@ -2,7 +2,7 @@
 // CRAWL_SITE names another tunggal site). Needs `bench start` and seed_demo's users. For every screen and width it saves
 // a still to tools/out/fiori/<screen>-<width>.png and fails on: no `body.bpt-fiori`, a page wider than the window (a
 // sideways scroll outside a `.fio-gulir` table box), two visible text boxes that overlap, a text cut off by its own
-// box, a control spilling out of its card, a Frappe dialog, a JS error or an HTTP 5xx. Also checks a BPT screen keeps
+// box, a control spilling out of its card, a Frappe dialog, a JS error or an HTTP 5xx. Also checks Desk home keeps
 // the old look. Env LAYAR=<name,...> runs only those screens, LEBAR=<w,...> only those widths. Last line
 // `fiori_desk: lulus`.
 import {chromium} from 'playwright-core';
@@ -32,7 +32,19 @@ const SEMUA = [
   ['plant-floor', 'Administrator', 'plant-floor?sidebar=SPBE', true],
   ['workstation', 'Administrator', 'workstation?sidebar=SPBE', true],
   ['downtime', 'Administrator', 'downtime-entry?sidebar=SPBE', true],
-  ['bpt-dasbor', 'mor3@contoh.test', 'dasbor-proses', false],
+  // BPT's screens too since 2026-12-20; Desk home and BPT Live keep their own look
+  ['bpt-live', 'pertamina@contoh.test', 'bpt-live', false],
+  ['bpt-dasbor', 'mor3@contoh.test', 'dasbor-proses', true],
+  ['rekap-harian', 'mor3@contoh.test', 'query-report/Rekap Harian', true],
+  ['status-stasiun', 'operator@sumedang.test', 'query-report/Status Stasiun', true],
+  ['retest-tabung', 'mor3@contoh.test', 'retest-tabung?sidebar=Laporan', true],
+  ['retest-form', 'Administrator', 'retest-tabung/RTB-0399231?sidebar=BPT', true],
+  ['alokasi', 'pertamina@contoh.test', 'alokasi-tabung/view/report?sidebar=Alokasi', true],
+  ['spk', 'pertamina@contoh.test', 'surat-perintah-kerja?sidebar=Alokasi', true],
+  ['bpt-stasiun', 'Administrator', 'workstation?sidebar=BPT', true],
+  ['stock-entry', 'Administrator', 'stock-entry?sidebar=BPT', true],
+  ['do', 'Administrator', 'delivery-note?sidebar=BPT', true],
+  ['home', 'pertamina@contoh.test', '', false],
 ];
 const pilih = (process.env.LAYAR || '').split(',').filter(Boolean);
 const LAYAR = pilih.length ? SEMUA.filter(([n]) => pilih.includes(n)) : SEMUA;

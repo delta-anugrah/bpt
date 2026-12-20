@@ -574,7 +574,7 @@ so use `python3.14`).
     the figures from `bpt/beranda.py`'s `angka`, each behind its tile's Setelan Akses feature and read through
     `frappe.get_list`, so scoped like its own screen; `brand.md`).
   - Data Kendaraan (Phase 4 Task 3): icon `desktop_icon/data_kendaraan.json`, idx 9 (after SPBE 1, Pengguna 4 and the ERPNext tiles; labelled like its sidebar: Frappe hid it as "Vehicle Data", patch `ikon_data_kendaraan`, Abel 2026-11-16; it replaces the old greyed "Segera Hadir" placeholder `vehicle_data.json`), page `data-kendaraan` (System Manager, Pertamina, Pertamina MOR, and since 2026-11-24 Pemilik SPBE and SPBE User for their own SPBE by Setelan Akses `data_kendaraan`; `spbe.data`, live per SPBE, its vehicles by the SPBE's MOR): `.claude/rules/replikasi.md`, Data Kendaraan page; test `node tools/kendaraan_desk.mjs`.
-  - SPBE look (Abel 2026-12-19): every SPBE screen (the SPBE pages and the lists under SPBE's sidebar) wears the SAP Fiori Horizon look through `body.bpt-fiori` (`public/js/fiori_spbe.bundle.js`, `public/css/fiori_*.bundle.css`), never Desk home or a BPT screen: `.claude/rules/brand.md`; test `node tools/fiori_desk.mjs`.
+  - SPBE and BPT look (Abel 2026-12-19, BPT's 2026-12-20): every SPBE and BPT screen (their pages, Dasbor Proses, and the routes under the SPBE, BPT, Laporan, Alokasi, Stasiun and Persediaan sidebars) wears the SAP Fiori Horizon look through `body.bpt-fiori` (`public/js/fiori_spbe.bundle.js`, `public/css/fiori_*.bundle.css`), never Desk home, BPT Live, Pengguna or Developer: `.claude/rules/brand.md`; test `node tools/fiori_desk.mjs`.
   - Workspace `bpt` and 3 number cards.
   - Keep those folders JSON-only; migrate parses every file in them. Editing that JSON by hand:
     `.claude/rules/frappe-json.md`.

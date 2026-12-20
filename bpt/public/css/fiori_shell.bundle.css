@@ -137,6 +137,10 @@ body.bpt-fiori .layout-main-section-wrapper.list-view .standard-filter-section .
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+/* an empty Select's placeholder sits absolute at the control's top: below the label now, over its select */
+body.bpt-fiori .layout-main-section-wrapper.list-view .standard-filter-section .frappe-control[data-original-title] > .placeholder {
+	top: calc(1.25rem + 3px);
+}
 html:not([data-theme="dark"]) body.bpt-fiori .layout-main-section-wrapper.list-view .standard-filter-section .frappe-control::before {
 	color: var(--fio-label);
 }

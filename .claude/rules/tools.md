@@ -154,11 +154,13 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
   empty Riwayat tag; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at
   the end. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
-- `node fiori_desk.mjs`: the SPBE screens in their Fiori look (Abel 2026-12-19; needs `bench start` and seed_demo's
-  users; env `CRAWL_SITE`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`). Twelve screens (master-spbe's
-  three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan, laporan-spbe, spbe-live, SPBE's Plant Floor,
-  Workstation and Downtime lists, and BPT's `dasbor-proses` as the control) at 1440, 1024, 768 and 390 px. Fails on
-  `body.bpt-fiori` missing (or present on the BPT screen), a page wider than the window outside a `.fio-gulir` box,
+- `node fiori_desk.mjs`: the SPBE and BPT screens in their Fiori look (Abel 2026-12-19, BPT's 2026-12-20; needs `bench
+  start` and seed_demo's users; env `CRAWL_SITE`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`).
+  Twenty-three screens (master-spbe's three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan,
+  laporan-spbe, spbe-live, SPBE's Plant Floor, Workstation and Downtime lists; BPT's dasbor-proses, Rekap Harian,
+  Status Stasiun, Retest Tabung's list and a form, Alokasi's report grid, SPK, Workstation, Stock Entry and DO lists;
+  BPT Live and Desk home as the controls) at 1440, 1024, 768 and 390 px. Fails on
+  `body.bpt-fiori` missing (or present on BPT Live or Desk home), a page wider than the window outside a `.fio-gulir` box,
   overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count), a control spilling out of its card, a Frappe dialog, a JS
   error (a TypeError, ReferenceError or SyntaxError Frappe only logged counts too) or a 5xx. At 1440 also: each Master
   SPBE list marks only its own sidebar item and `bpt.master.kode_dari` suggests the expected codes; on dokumen-spa-lo the

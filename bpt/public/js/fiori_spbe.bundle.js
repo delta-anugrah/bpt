@@ -1,16 +1,19 @@
 // SPBE screens in the look of SAP Fiori Horizon (Abel 2026-12-19: Pertamina's people use mySAP every day). This only
 // sets `body.bpt-fiori` while an SPBE screen is open; the look itself is fiori_*.bundle.css. An SPBE screen is one of
 // the SPBE pages, or any route opened under one of the SPBE sidebars (Plant Floor, Workstation and Downtime lists under
-// SPBE's sidebar). BPT screens never get it.
+// SPBE's sidebar). Since 2026-12-20 the BPT screens too (Abel: "supaya sama seperti di SPBE"): Dasbor Proses
+// and every route under the BPT, Laporan, Alokasi, Stasiun (Manufacturing) and Persediaan (Stock) sidebars. Desk home,
+// BPT Live, Pengguna and Developer keep their own look.
 frappe.provide("bpt.fiori");
 
-const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe"];
-const SIDEBAR = ["SPBE", "Master SPBE", "Laporan SPBE", "Data Kendaraan", "Dokumen SPA LO", "Dokumen SPA/LO"];
+const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe", "dasbor-proses"];
+const SIDEBAR = ["SPBE", "Master SPBE", "Laporan SPBE", "Data Kendaraan", "Dokumen SPA LO", "Dokumen SPA/LO",
+	"BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"];
 
 bpt.fiori.aktif = function () {
 	const r = frappe.get_route?.() || [];
 	if (HALAMAN.includes(r[0])) return true;
-	if (!r.length || r[0] === "" || r[0] === "desktop") return false; // Desk's home holds both sides' tiles
+	if (!r.length || ["", "desktop", "bpt-live"].includes(r[0])) return false; // Desk home holds both sides' tiles; BPT Live keeps its own dark 3D look (its panels are not in a shadow root)
 	return SIDEBAR.includes(frappe.app?.sidebar?.sidebar_title);
 };
 

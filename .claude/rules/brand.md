@@ -74,13 +74,17 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - Theme: `public/css/bpt_theme.bundle.css`, shadcn/ui zinc colours, radius and shadows on Frappe's CSS variables only,
   for Desk and /login, light and dark. Its selectors are stronger than Frappe's on purpose (login.bundle.css loads
   after it). Fields are white with an inset 1px ring (`--bpt-input-bg`), grid cells keep Frappe's look. The twin
-  keeps its own palette. SPBE screens: the Fiori look below.
-- SPBE screens in the SAP Fiori Horizon look (Abel 2026-12-19: Pertamina's staff use mySAP every day):
-  `public/js/fiori_spbe.bundle.js` (app_include_js, last) sets `body.bpt-fiori` on the pages `spbe-live`,
-  `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `laporan-spbe` and on any route under the SPBE, Master SPBE,
-  Laporan SPBE, Data Kendaraan or Dokumen SPA LO sidebar (`bpt.fiori.aktif`, checked again at 150 and 600 ms because
-  the sidebar settles after the route), never on Desk home or a BPT screen (the home's own `.bpt-beranda` rules in the theme borrow only the 72 font and
-  the page grey). The look is the six
+  keeps its own palette. SPBE and BPT screens: the Fiori look below.
+- SPBE and BPT screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
+  day; BPT's since 2026-12-20): `public/js/fiori_spbe.bundle.js` (app_include_js, last; file name kept) sets
+  `body.bpt-fiori` on the pages `spbe-live`, `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `laporan-spbe`,
+  `dasbor-proses` and on any route under the SPBE, Master SPBE, Laporan SPBE, Data Kendaraan, Dokumen SPA LO, BPT,
+  Laporan, Alokasi, Manufacturing (Stasiun) or Stock (Persediaan) sidebar (`bpt.fiori.aktif`, checked again at 150 and
+  600 ms because the sidebar settles after the route), never on Desk home, BPT Live (its own dark 3D look; its panels
+  are not in a shadow root, so the Fiori rules would reach them), Pengguna or Developer. BPT's query reports' summary
+  row becomes tiles (`.report-summary` in `fiori_laporan.bundle.css`); a list filter's empty Select placeholder sits
+  below its label (`fiori_shell.bundle.css`). The home's own `.bpt-beranda` rules in the theme borrow only the 72 font and
+  the page grey. The look is the six
   `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan}.bundle.css` (app_include_css), all scoped under
   `body.bpt-fiori`: `dasar` holds the Horizon tokens (SAP's `@sap-theming/theming-base-content`, Apache-2.0), the
   shared `fio-` blocks and the 72 font (`public/fonts/72`, with its `LICENSE.txt`); the others are per screen.
