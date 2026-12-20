@@ -17,6 +17,7 @@ const TEKS = {
 };
 const TUNGGU_MS = 15000; // no fragment by then: unreachable
 const PERBARUI_S = 60; // renew the token this long before it expires
+const ULANG_S = 10; // a failed renewal is tried once more after this
 
 // a server refusal as one plain line (Frappe hands a 417's error callback the parsed body, other codes the xhr)
 function pesan(x) {
@@ -43,7 +44,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 	</div>`).appendTo(page.body);
 	const pilihan = isi.find(".c-spbe"), status = isi.find(".c-status"), ulang = isi.find(".c-ulang");
 	const video = isi.find(".c-video")[0];
-	let daftar = [], pilih = null, hls = null, token = null, tunggu = null, perbarui = null, giliran = 0, tampak = true;
+	let daftar = [], dimuat = false, pilih = null, hls = null, token = null, tunggu = null, perbarui = null, giliran = 0, tampak = true;
 
 	const tulis = (teks, bisaUlang) => {
 		status.text(teks || "").toggle(!!teks);
@@ -96,7 +97,9 @@ bpt.cctv.pasang = function (page, wrapper) {
 		tunggu = setTimeout(() => nomor === giliran && gagal(), TUNGGU_MS);
 		jadwal(t.berlaku, nomor, kam);
 	}
-	function jadwal(berlaku, nomor, kam) {
+	// renew; a failed renewal tries once more ULANG_S later, while the old token still has most of its minute left
+	function jadwal(berlaku, nomor, kam, coba = 0) {
+		const detik = coba ? ULANG_S : Math.max(10, (Number(berlaku) || 600) - PERBARUI_S);
 		perbarui = setTimeout(async () => {
 			if (nomor !== giliran) return;
 			let t;
@@ -106,17 +109,17 @@ bpt.cctv.pasang = function (page, wrapper) {
 				t = null;
 			}
 			if (nomor !== giliran) return;
-			if (!t || !t.token) return gagal(); // the old token expires within the minute: say so now
+			if (!t || !t.token) return coba ? gagal() : jadwal(berlaku, nomor, kam, 1);
 			token = t.token;
 			jadwal(t.berlaku, nomor, kam);
-		}, Math.max(10, (Number(berlaku) || 600) - PERBARUI_S) * 1000);
+		}, detik * 1000);
 	}
 
 	pilihan.on("change", () => {
 		pilih = pilihan.val() || null;
 		mulai();
 	});
-	ulang.on("click", () => mulai());
+	ulang.on("click", () => (dimuat ? mulai() : muatDaftar()));
 	document.addEventListener("visibilitychange", () => {
 		if (document.hidden) berhenti();
 		else if (tampak && pilih) mulai();
@@ -136,15 +139,22 @@ bpt.cctv.pasang = function (page, wrapper) {
 		tulis(TEKS.bukanCloud);
 		return { berhenti };
 	}
-	panggil("bpt.cctv.daftar", {}, "GET")
-		.then((r) => {
-			daftar = Array.isArray(r) ? r : [];
-			if (!daftar.length) return tulis(TEKS.kosong);
-			pilihan.empty().append($("<option>").val("").text(TEKS.pilih));
-			for (const d of daftar) pilihan.append($("<option>").val(d.kode).text(`${d.nama || d.kode} (${d.kode})`));
-			pilihan.show();
-			tulis(TEKS.pilih);
-		})
-		.catch(() => tulis(TEKS.kosong));
+	// a server or network error is not "nothing for you": the error line with "Coba lagi", which loads the list again
+	const muatDaftar = () => {
+		dimuat = false;
+		tulis(TEKS.sambung);
+		panggil("bpt.cctv.daftar", {}, "GET")
+			.then((r) => {
+				dimuat = true;
+				daftar = Array.isArray(r) ? r : [];
+				if (!daftar.length) return tulis(TEKS.kosong);
+				pilihan.empty().append($("<option>").val("").text(TEKS.pilih));
+				for (const d of daftar) pilihan.append($("<option>").val(d.kode).text(`${d.nama || d.kode} (${d.kode})`));
+				pilihan.show();
+				tulis(TEKS.pilih);
+			})
+			.catch((m) => tulis(m, true));
+	};
+	muatDaftar();
 	return { berhenti };
 };

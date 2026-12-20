@@ -9,6 +9,7 @@ module signs and the relay verifies against `jwks`. A token allows `read` on exa
 import hashlib
 import json
 import logging
+import re
 import time
 
 import frappe
@@ -26,6 +27,8 @@ TOLAK = "Kamera tidak tersedia untuk Anda."  # one text for every refusal: no hi
 PERAN = ("System Manager", peran.PERTAMINA, peran.PERTAMINA_MOR)
 BATAS = 60  # tiket calls per user per 60 s (the page renews once per ~10 min); a loop would flood the audit log
 SERING = "Terlalu sering meminta akses kamera. Coba lagi sebentar lagi."
+POLA_KODE = re.compile(r"[A-Z0-9-]{1,32}")  # fullmatch: an SPBE gate code in the relay path
+POLA_KAMERA = re.compile(r"[a-z0-9_-]{1,32}")  # fullmatch: a camera name in the relay path
 
 
 def pastikan() -> None:
@@ -106,10 +109,11 @@ def daftar() -> list[dict]:
 			return []
 		filters["mor"] = lingkup
 	rows = frappe.get_all("SPBE", filters=filters, fields=["kode", "nama_spbe"], order_by="kode asc")
+	# the code and camera become the relay path `spbe/<kode>/<kamera>`: a shape that could leave that path is left out
 	return [
-		{"kode": r.kode, "nama": r.nama_spbe, "kamera": [k for k in kamera[r.kode] if isinstance(k, str)]}
+		{"kode": r.kode, "nama": r.nama_spbe, "kamera": [k for k in kamera[r.kode] if isinstance(k, str) and POLA_KAMERA.fullmatch(k)]}
 		for r in rows
-		if isinstance(kamera.get(r.kode), list)
+		if isinstance(r.kode, str) and POLA_KODE.fullmatch(r.kode) and isinstance(kamera.get(r.kode), list)
 	]
 
 
@@ -125,9 +129,9 @@ def _terbit(user: str, kode: str, kamera: str, berlaku: int) -> str | None:
 		"exp": iat + berlaku,
 		"mediamtx_permissions": [{"action": "read", "path": f"spbe/{kode}/{kamera}"}],
 	}
-	token = jwt.encode(klaim, kunci, algorithm="ES256", headers={"kid": _kid(kunci.public_key())})
+	# the audit line first: a logging error then raises before any token exists (none in the frame's locals)
 	_log().info(json.dumps({"user": user, "spbe": kode, "kamera": kamera, "exp": klaim["exp"]}, separators=(",", ":")))
-	return token
+	return jwt.encode(klaim, kunci, algorithm="ES256", headers={"kid": _kid(kunci.public_key())})
 
 
 @frappe.whitelist(methods=["POST"])
@@ -338,6 +342,40 @@ def _uji() -> None:
 			frappe.set_user("Administrator")
 			akses._tulis(akses.BAWAAN)
 			assert len(baris) == n + 1, "a refusal wrote a token line"
+			# owners and operators: `cctv` forced on in the stored rows still counts for nothing (TANPA_CAKUPAN), and
+			# Setelan Akses refuses switching it on
+			frappe.set_user("Administrator")
+			akses._tulis({**akses.BAWAAN, **{r: akses.BAWAAN[r] | {"cctv"} for r in (peran.OPERATOR_SPBE, peran.PEMILIK)}})
+			akses.terapkan()
+			for u in (op_spbe, pemilik):
+				assert not sebagai(u, akses.boleh, "cctv"), u
+				assert sebagai(u, daftar) == [], u
+				ditolak(u, a)
+				bi = sebagai(u, peran._boot)
+				items = [i.get("link_to") for s in bi.workspace_sidebar_item.values() for i in (s or {}).get("items") or []]
+				assert "cctv-gate" not in bi.page_info and "cctv-gate" not in items, (u, "offered cctv-gate")
+			akses._tulis(akses.BAWAAN)
+			for r in (peran.OPERATOR_SPBE, peran.PEMILIK):
+				try:
+					akses.simpan(json.dumps({r: sorted(akses.BAWAAN[r] | {"cctv"})}))
+					raise AssertionError(f"akses.simpan switched cctv on for {r}")
+				except frappe.ValidationError as e:
+					assert "hanya Pertamina dan MOR" in str(e), e
+			frappe.local.message_log = []
+			akses._tulis(akses.BAWAAN)
+			akses.terapkan()
+			# the relay path's shape: a gate code with "/" and a camera "../x" are left out, silently
+			miring = "CEK/CCTV"
+			d = frappe.get_doc({"doctype": "SPBE", "kode": miring, "nama_spbe": "SPBE Uji Miring", "mor": "MOR 3"})
+			d.flags.tanpa_lokasi = True
+			d.insert(ignore_permissions=True)
+			assert frappe.db.exists("SPBE", {"kode": miring}), "the slashed gate row was not stored: the test proves nothing"
+			with replikasi.konfig_uji(bpt_cctv_kamera={**kamera, miring: ["gate"], a: ["gate", "../x", "Gate"]}):
+				hasil = sebagai(pert, daftar)
+				assert miring not in [r["kode"] for r in hasil], hasil
+				assert next(r for r in hasil if r["kode"] == a)["kamera"] == ["gate"], hasil
+				ditolak(pert, miring)
+				ditolak(pert, a, "../x")
 			# a camera list that is not a dict lists nothing
 			with replikasi.konfig_uji(bpt_cctv_kamera="UJBS"):
 				assert sebagai(pert, daftar) == []

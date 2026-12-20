@@ -133,11 +133,13 @@ _HANYA_MOR = {f: "hanya MOR yang membuat SPA/LO" for f in _SPA_TULIS}
 # Stock and DOs are a BPT's: an SPBE has no gudang, and one PT may own a BPT and an SPBE, whose Company-wide stock, DO and
 # customer rows an SPBE role would otherwise read (the owner of both keeps them through Pemilik BPT)
 _SPBE_TANPA = {"stok": "SPBE tidak pakai gudang", "kirim": "SPBE tidak pakai DO"}
+_CCTV = {"cctv": "hanya Pertamina dan MOR"}
 TANPA_CAKUPAN = {
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
 	peran.PERTAMINA: dict(_HANYA_MOR),
 	akun.ADMIN: dict(_HANYA_MOR),
-	**{r: {**_PERTAMINA_SAJA, **_HANYA_MOR, **(_SPBE_TANPA if r in peran.PERAN_SPBE else {})} for r in peran.TERCAKUP},
+	# the gate camera shows drivers' faces (UU PDP): Pertamina's and the MOR's only, never an owner or operator
+	**{r: {**_PERTAMINA_SAJA, **_HANYA_MOR, **_CCTV, **(_SPBE_TANPA if r in peran.PERAN_SPBE else {})} for r in peran.TERCAKUP},
 }
 MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own Pengguna screen
 
@@ -1146,7 +1148,7 @@ def _check_simpan(uji: dict, beri) -> None:
 
 	# owners and operators never get Alokasi/SPK edits, in any mode (fix round 1): locked, refused, never projected
 	for r in peran.TERCAKUP:
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *_SPA_TULIS, *(_SPBE_TANPA if r in peran.PERAN_SPBE else ())}, r
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *_SPA_TULIS, *_CCTV, *(_SPBE_TANPA if r in peran.PERAN_SPBE else ())}, r
 	# an SPBE role has no stock or DOs, even when the stored rows say on (a PT with a BPT and an SPBE, 2026-12-17)
 	for r in peran.PERAN_SPBE:
 		assert {"stok", "kirim"} <= set(daftar()["terkunci_peran"][r]) and not {"stok", "kirim"} & BAWAAN[r], r

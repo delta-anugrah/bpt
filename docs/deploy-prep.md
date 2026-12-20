@@ -225,6 +225,18 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   Manager's key works in tunggal and sumber and is refused on the copy). Migrate also sets
   `allow_error_traceback` 0 and `enable_telemetry` 0 (`bpt.replikasi.auth._check` asserts both).
 
+## CCTV Gate (live view of an SPBE gate camera)
+
+- Site config: `bpt_cctv_url`, the relay (MediaMTX) the browser plays HLS from, and `bpt_cctv_kamera`, the cameras
+  per SPBE code, e.g. `{"UJBS": ["gate"]}`. Without both the page lists no camera.
+- `bpt_cctv_kunci`, the ES256 signing key, is made once on migrate by `cctv.pastikan`; it is not in Kunci API
+  (`KUNCI_API`). Keep it with the site config backups; a new key logs every viewer out of the stream at the next renewal.
+- The relay checks each token against `/api/method/bpt.cctv.jwks` (Guest, public key only); it must reach the cloud.
+- UU PDP: the stream shows drivers' faces (personal data). Only Pertamina's three roles may open it (owners and
+  operators are locked in Setelan Akses), and every token issued is a line (user, SPBE, camera, expiry; never the token) in `logs/bpt.cctv.log`; keep that
+  log under the same retention as the other audit logs.
+- The page needs hls.js from `package.json`: `bench setup requirements --node` (yarn), then `bench build --app bpt`.
+
 ## Site PCs (PC BPT, PC SPBE)
 
 BPT takes no retest data from bengkel machines (2026-11-17: `mesin.kirim`, `buat_mesin` and `tools/mesin_tiruan.py`

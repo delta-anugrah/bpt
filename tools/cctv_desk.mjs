@@ -4,7 +4,8 @@
 // {"UJBS": ["gate"]}, and an SPBE Plant Floor. Accounts: `bpt.cctv._uji_akun` makes a System Manager and an SPBE User
 // (and the gate row UJBS when missing), `_uji_hapus` removes them at the end, also on failure; sign-in is a bench
 // session (no OTP, `frappe.flags.bpt_sesi_bench`). As the System Manager: the page lists UJBS, picking it shows
-// "Menghubungkan..." then "Kamera tidak terjangkau" with "Coba lagi" (no relay). As the SPBE User: /desk/cctv-gate is not
+// "Menghubungkan..." then "Kamera tidak terjangkau" with "Coba lagi" (no relay); a failing list (a faked 500) shows the
+// error line with "Coba lagi", which loads it again. As the SPBE User: /desk/cctv-gate is not
 // found (sent back to /desk). Fails on any dialog, JS error or HTTP 4xx/5xx. Last line `cctv_desk: lulus`.
 import {chromium} from 'playwright-core';
 import {execFileSync} from 'child_process';
@@ -26,11 +27,12 @@ let browser;
 const JAGA = `(() => { if (window.__dialog) return; window.__dialog = [];
   for (const n of ['msgprint', 'throw']) { const o = frappe[n]; frappe[n] = function (...a) { window.__dialog.push(String(a[0]?.message || a[0] || '')); return o.apply(this, a); }; } })()`;
 
-async function open(user, path) {
+async function open(user, path, sebelum) {
   const sid = login(SITE, user);
   sids.push(sid);
   const ctx = await browser.newContext({viewport: {width: 1440, height: 900}});
   const page = await ctx.newPage();
+  if (sebelum) await sebelum(page);
   page.errs = [];
   page.on('pageerror', e => page.errs.push('js: ' + e.message));
   // the relay is down on purpose: its refused connection is the state under test
@@ -49,6 +51,8 @@ async function open(user, path) {
 const tutup = async (page, siapa) => {
   const dialog = await page.evaluate(() => window.__dialog || []);
   check(!dialog.length, `${siapa}: a dialog: ${dialog.join(' | ').slice(0, 200)}`);
+  // and one shown before JAGA was installed (the list call can beat it)
+  check(!(await page.$('.modal.show')), `${siapa}: a dialog on screen`);
   check(!page.errs.length, `${siapa}: ${page.errs.join(' | ').slice(0, 400)}`);
   await page.context().close();
 };
@@ -75,6 +79,18 @@ try {
   check(await page.isVisible('.bpt-cctv .c-ulang'), 'viewer: no "Coba lagi"');
   await page.screenshot({path: OUT + 'cctv_viewer.jpg', type: 'jpeg', quality: 85});
   await tutup(page, 'viewer');
+
+  // the list fails (server answers 500): the error line with "Coba lagi", never "no camera"; the retry loads it
+  let gagalDaftar = true;
+  page = await open(SM, '/desk/cctv-gate', p => p.route(/bpt\.cctv\.daftar/, r => gagalDaftar ? r.fulfill({status: 500, body: '{}', contentType: 'application/json'}) : r.continue()));
+  await page.waitForSelector('.bpt-cctv .c-ulang', {state: 'visible', timeout: 30000}).catch(() => fails.push('list error: no "Coba lagi"'));
+  const st = await page.textContent('.bpt-cctv .c-status');
+  check(st === 'Kamera tidak terjangkau', 'list error: status ' + JSON.stringify(st));
+  gagalDaftar = false;
+  await page.click('.bpt-cctv .c-ulang');
+  await page.waitForSelector('.bpt-cctv .c-spbe option[value="UJBS"]', {state: 'attached', timeout: 15000}).catch(() => fails.push('list error: the retry did not load the list'));
+  page.errs = page.errs.filter(e => !/http 500 .*bpt\.cctv\.daftar/.test(e));  // the 500 this case made
+  await tutup(page, 'list error');
 
   // an SPBE operator: the route is not found (sent home), nothing of the page drawn
   page = await open(SPBE, '/desk/cctv-gate');
