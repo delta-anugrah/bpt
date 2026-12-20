@@ -10,6 +10,12 @@ import { mountPeta } from "./bpt_live/peta.js";
 import { AWAN_CSS, AWAN_HTML } from "./bpt_live/awan.js";
 
 frappe.provide("bpt.spbe_live");
+// an SPBE with a site of its own, by its code (like BPT Live's TWIN_SENDIRI): SPBE Ujung Berung (Abel 2026-12-20); every
+// other SPBE gets the standard site. `?tata=ujb` shows that site on any SPBE, to preview it where none has that code
+const TATA_SPBE = { UJBS: "ujb" };
+// The cloud's site code isn't settled (UJB is the BPT's), so the name decides too: SPBE Live lists SPBE sites only
+const tataDari = (s) =>
+	new URLSearchParams(location.search).get("tata") || TATA_SPBE[s.bpt_kode] || (/UJUNG\s*BERUNG/i.test(s.name) ? "ujb" : "");
 // the sim's seed from the SPBE's name, so each SPBE runs its own (and the same one every time)
 const acak = (nama) => [...nama].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261130) >>> 0;
 const KEMBALI_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
@@ -109,6 +115,7 @@ bpt.spbe_live.halaman = (host) => {
 			nama: s.name,
 			kode: s.bpt_kode || "",
 			kota: s.bpt_kota || "",
+			tata: tataDari(s),
 			seed: acak(s.name),
 			situs: daftar.map((x) => ({ name: x.name, label: x.name })),
 			onPilih: (n) => lewatAwan(() => keTwin(n)),
