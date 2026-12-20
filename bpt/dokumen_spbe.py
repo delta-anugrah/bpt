@@ -318,6 +318,7 @@ def batal(name, alasan) -> dict:
 	doc = frappe.get_doc(DT, name)
 	doc.status, doc.alasan_batal, doc.updated_at = "CANCELLED", alasan, now_datetime()
 	doc.save(ignore_permissions=True)
+	spbe_mod.tandai_bentrok(name)  # a row that clashed with this one is no longer marked
 	frappe.db.commit()
 	spbe_mod.audit(hasil="ok", aksi="batal-cloud", user=frappe.session.user, spbe=ada.spbe, jenis=ada.type, dokumen=name)
 	return {"name": name}
@@ -576,8 +577,16 @@ def _uji(tpm, setup):
 	ditolak(adm, batal, r["name"], "a")
 	ditolak(adm, batal, r["name"], "alasan <b> panjang")
 	ditolak(mor, batal, str(uuid.uuid4()), "alasan cukup panjang", jenis=frappe.PermissionError)
+	# a gate row at another SPBE with r's number clashes with r; cancelling r takes the mark away (Abel 2026-12-20)
+	nomor = frappe.db.get_value(DT, r["name"], "number")
+	gb = frappe.get_doc(
+		{"doctype": DT, "name": str(uuid.uuid4()), "spbe": b, "type": "LO", "number": nomor, "status": "OPEN", "sumber": "Manual gate"}
+	).insert(ignore_permissions=True)
+	assert spbe_mod.tandai_bentrok(gb.name) == r["name"] and frappe.db.get_value(DT, gb.name, "bentrok_dengan") == r["name"]
 	sebagai(adm, batal, r["name"], "salah ketik nomor")
 	assert frappe.db.get_value(DT, r["name"], ["status", "alasan_batal"]) == ("CANCELLED", "salah ketik nomor")
+	assert not frappe.db.get_value(DT, gb.name, "bentrok_dengan"), "the mark stayed after its other row was cancelled"
+	gb.delete(ignore_permissions=True)
 	ditolak(adm, batal, r["name"], "salah ketik nomor")
 	# a cancelled number is free again; a cancel is judged on the stored row's SPBE
 	sebagai(adm, buat, **isi(b))

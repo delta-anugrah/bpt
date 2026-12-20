@@ -513,12 +513,12 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		'_bulk("Workstation Type"',
 	): (1, "_check calls setup._bulk, which logs it; asserted there"),
 	("bpt/perangkat.py", "frappe.db.set_value( DOCTYPE,"): (
-		4,
+		3,
 		"aktivasi, jaga (sidik_lama cleared), lapor; _check_umur's alarm fixture: Perangkat Lokasi is not replicated"
 		" (skema)",
 	),
 	("bpt/perangkat.py", "frappe.db.set_value(DOCTYPE,"): (
-		6,
+		7,
 		"perpanjang, cabut; _check_aktivasi and _check_umur (rolled back, the alarm's drain race included): Perangkat"
 		" Lokasi is not replicated (skema)",
 	),
@@ -539,6 +539,18 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		11,
 		"_check_aktivasi and _check_umur: a deactivated bengkel on a tunggal check site, and the alarm's and the"
 		" no-account replay's empty bpt_kode (no change log), put back, rolled back",
+	),
+	("bpt/rilis.py", "frappe.db.set_value( perangkat.DOCTYPE,"): (
+		3,
+		"atur, sekarang, bawaan move a PC's update target: Perangkat Lokasi is not replicated (skema)",
+	),
+	("bpt/rilis.py", "frappe.db.set_value(perangkat.DOCTYPE,"): (
+		10,
+		"rilis._check's PC fixtures (rolled back): Perangkat Lokasi is not replicated (skema)",
+	),
+	("bpt/rilis.py", "frappe.db.set_value(DOCTYPE,"): (
+		1,
+		"a release's status: Rilis Perangkat is not replicated (skema)",
 	),
 }
 # --- allowlist end
