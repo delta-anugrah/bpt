@@ -222,7 +222,7 @@ presses queued one level each as on BPT Live), `?plant_floor=` opens a twin dire
 a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
 The camera starts from the south-west front, wide enough for the building, the storage tank and the gate (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
 live figure and the pin's number) flies to a station like its pin; the stations are numbered pins as on the BPT twins, 1-7 in
-`STASIUN` order (`no`; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
+`STASIUN_STD` order (`no`; the standard site's pins are G1, G2, 1-7, T; Ujung Berung's `STASIUN_UJB` are P, K, TP, G1, 1-7, T, B, with no G2: its bullet below; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper (standard site only) in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
 browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 
 - **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `bpt.spbe_laporan.situs`, a
@@ -297,11 +297,35 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   and the seal crew (they looked like missed seals). Shortcut: held 6 s with nobody taking it, it goes on round (`stat.kosongLewat`; the soak allows 1 %,
   measured 0 in 30 minutes), else the queue behind it could lock the floor. An underfilled one from Timbang Isi goes back with its seal taken off.
   Throughput about 42 a minute.
+- **SPBE Ujung Berung's own site** (Abel 2026-12-20, from his sketch and the satellite photo): `mount(..., {tata: 'ujb'})`,
+  chosen by `spbe_live.bundle.js`'s `TATA_SPBE` (code `UJBS`) or a name holding "Ujung Berung" (the cloud's site code
+  isn't settled; SPBE Live lists SPBEs only, so the BPT UJB never matches), and `?tata=ujb` previews it on any SPBE
+  (local: `/desk/spbe-live?plant_floor=PT%20Chunur&tata=ujb`). The filling floor and the gate are the
+  standard ones; around them `UJB`/`STASIUN_UJB`: the public road across the lane's end (`X_JALAN`), PINTU MASUK &
+  KELUAR in the front fence (`X_PINTU`, a flared mouth, no road paint), the security post (K), the tangga pengawas (TP,
+  a 2,6 m platform with a CCTV looking into the site) beside the gate's one RFID pole and the small backoffice (B) on
+  the building's side. No gate keeper's post (G2) and no exit plate camera (Abel 2026-12-20): one pole just before the
+  barrier's south post (`TIANG`, `tiangUjb`) carries the IN reader (toward the entrance), the OUT reader (toward the gate), the plate camera (aimed at
+  the entrance, read on the way in only) and the Face ID tablet. The gate keeper (`pj`, orange helmet and vest, not the
+  driver) waits at the backoffice: a truck coming in, it walks to the tablet and Face ID waits for it there
+  (`langkahPj`, `LANGKAH_MASUK`'s step 2); a truck going out, the barrier opens first, the truck rolls into the gate and
+  stops there (`t.tahan` on its `jauh` trip, `gerbang.keluar.langkah` baca, maju, cek), the gate keeper climbs the tangga
+  and looks (its CCTV lamp), comes down, walks to the cab's near (south) side with the papers (Abel 2026-12-20), and only once
+  it is out of the lane does the truck go (`gerbang.keluar.lepas`). A sign over each truck's cab shows its plate, driver and company
+  (`identitas`, sample companies `PT`, SIMULASI), sized to read from the opening view. G1's pin stands across the
+  lane from the pole and the tangga. The backoffice stands right behind the tangga, the security post and the entrance
+  close by (a short lane). Also the two bullet tanks (one KPI, loadcells under both, their sign the name only) across the lane in a fenced compound, trees. Trucks leave by a turn onto the road and come back
+  along its other side (`jauh`/`datang`, driving on the left). The whole scene is mirrored east-west (`scene.scale.x =
+  -1`) so that, coming in from the road, the building and backoffice are on the left and the tanks on the right as in
+  the photo, while the tested gate and truck geometry stays: canvas textures are flipped back (`kanvas`; sprites ignore
+  the mirror and are unflipped; the tank label's rotated texture flips about its centre), and the pins and station
+  cameras live in the world, so `STASIUN_UJB`'s `p`/`cam`/`lihat` are mirrored in `mount` (`cermin`). Throughput is the
+  standard's (30-minute `_langkah`: 8 in, 8 out with the gate keeper's walks; `_keadaan()` gives the trucks', the gate keeper's and the exit's state for tests).
 - **No identification of cylinders.** The scale panel shows each of the four scales' last reading and the averages (kosong, isi, gas),
   never a before/after pair per cylinder: without an ID a real system can pair them only in aggregate.
 - **Test hooks.** `bpt.spbe_live.twin` is the open twin; `_langkah(seconds)` runs the sim at once and `_uji()` says where the
   cylinders are (each fill operator's task and step, `tanpaSegel`: cylinders on the load lines not yet tapped, `stat.kosongLewat`,
-  `stat.putarIsi`: the fill operators' total turning, `stat.tungguMaks`/`tungguLama`: their longest wait and waits over 8 s, `stat.masukGate`/`keluarGate`/`hold`: the gate's passes and holds) and each truck's state (the trips above) (`tools/spbe_live_desk.mjs`'s 30-minute soak).
+  `stat.putarIsi`: the fill operators' total turning, `stat.tungguMaks`/`tungguLama`: their longest wait and waits over 8 s, `stat.masukGate`/`keluarGate`/`hold`: the gate's passes and holds) and each truck's state (the trips above) (`tools/spbe_live_desk.mjs`'s 30-minute soak). `_keadaan()` gives the counters, each truck's state, the gate keeper's step (`penjaga`, Ujung Berung only) and the exit's `langkah`.
 - **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`), its own desktop icon and sidebar
   (`laporan_spbe.json`; SPBE Live hides every sidebar),
   `bpt/spbe_laporan.py` (`hari`, `data`, `_check`). A daily recap of the PERTA PAS scales per SPBE from sample figures (DATA

@@ -1120,7 +1120,7 @@ def tarik_master(kursor=None, batas=TARIK_MAKS, **kwargs):
 
 @frappe.whitelist(methods=["POST"])
 def cari(tid=None, epc=None, plate=None, **kwargs):
-	"""An unknown tag (TID + EPC) or plate at the gate: registered in which MOR, which truck and crew."""
+	"""An unknown tag (TID + EPC, or an EPC alone for a TID-less tag) or plate at the gate: registered in which MOR, which truck and crew."""
 	from bpt import master_spbe, perangkat
 
 	perangkat._kosongkan_form()
@@ -1130,7 +1130,7 @@ def cari(tid=None, epc=None, plate=None, **kwargs):
 
 @frappe.whitelist(methods=["POST"])
 def daftar_tag(vehicle_id=None, tid=None, epc=None, oleh=None, **kwargs):
-	"""Our team binds a truck's RFID tag (TID + EPC key) from the gate's developer page."""
+	"""Our team binds a truck's RFID tag (EPC key, TID optional) from the gate's developer page."""
 	from bpt import master_spbe, perangkat
 
 	perangkat._kosongkan_form()
