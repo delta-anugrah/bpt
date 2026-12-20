@@ -1,0 +1,50 @@
+/* SPBE in the Fiori look: laporan. See fiori_dasar.bundle.css for the tokens and shared fio- blocks. */
+body.bpt-fiori .laporan-spbe.fio-halaman { padding: 0 15px 2rem; }
+body.bpt-fiori .laporan-spbe table.fio-tabel td { white-space: nowrap; }
+body.bpt-fiori .laporan-spbe .fio-filter .ls-label-spbe { flex-basis: 18rem; }
+body.bpt-fiori .laporan-spbe .fio-filter .form-control { width: 100%; }
+body.bpt-fiori .laporan-spbe .fio-kepala .fio-subjudul { max-width: 46rem; }
+body.bpt-fiori .laporan-spbe .ls-grafik { padding: 0.5rem 0.75rem 0; }
+body.bpt-fiori .laporan-spbe .ls-grafik .chart-container { margin: 0; }
+body.bpt-fiori .laporan-spbe .fio-ubin-baris { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+html:not([data-theme="dark"]) body.bpt-fiori .laporan-spbe .ls-grafik .chart-legend text,
+html:not([data-theme="dark"]) body.bpt-fiori .laporan-spbe .ls-grafik .x.axis text,
+html:not([data-theme="dark"]) body.bpt-fiori .laporan-spbe .ls-grafik .y.axis text {
+	fill: var(--fio-label);
+}
+@media (max-width: 767px) {
+	body.bpt-fiori .laporan-spbe .fio-filter .ls-label-spbe { flex-basis: 100%; }
+	body.bpt-fiori .laporan-spbe .fio-ubin-baris { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* BPT's query reports (Rekap Harian, Status Stasiun; Abel 2026-12-20): Frappe's summary row as Fiori tiles */
+body.bpt-fiori .report-summary {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	gap: 0.75rem;
+	background: transparent;
+	border: 0;
+	margin: 1rem 15px;
+	padding: 0;
+}
+body.bpt-fiori .report-summary .summary-item {
+	background: var(--fio-card, #fff);
+	border-radius: var(--fio-radius-tile);
+	box-shadow: var(--fio-shadow0);
+	padding: 0.875rem 1rem;
+	margin: 0;
+	min-width: 0;
+	max-width: none;
+	height: auto;
+	gap: 0.5rem;
+	place-content: start;
+	text-align: left;
+	align-items: flex-start;
+}
+body.bpt-fiori .report-summary .summary-label { color: var(--fio-label); font-size: 0.8125rem; text-align: left; max-width: 100%; }
+body.bpt-fiori .report-summary .summary-value { font-size: 2rem; font-weight: 400; line-height: 1.1; }
+body.bpt-fiori .report-summary .summary-separator { display: none; }
+@media (max-width: 575px) {
+	body.bpt-fiori .report-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	body.bpt-fiori .report-summary .summary-value { font-size: 1.5rem; }
+}

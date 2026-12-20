@@ -201,8 +201,13 @@ bpt.live.halaman = (host) => {
 		const st = document.createElement("style");
 		// phones: the logo makes room for the BPT's name (the search and DATA CONTOH already hide); up to 900px the
 		// clock would run past the bar's end
-		st.textContent = ".top{left:78px}@media (max-width:760px){.top img{display:none}}@media (max-width:900px){.top .live{display:none}}";
+		// SPBE Live's header (Abel 2026-12-20, "samain juga bagian atas BPT Live"): "BPT Live" beside the logo, the
+		// site's code after its name; done here, so the four generated twins stay untouched
+		st.textContent = ".top{left:78px}.top h1.judul{font-size:16px;margin:0;font-weight:700;white-space:nowrap}"
+			+ ".site-id .tag{order:1}@media (max-width:760px){.top img,.top h1.judul{display:none}}@media (max-width:900px){.top .live{display:none}}";
 		host.shadowRoot?.append(st);
+		const logo = host.shadowRoot?.querySelector(".top #logo");
+		if (logo && !logo.nextElementSibling?.matches("h1.judul")) logo.insertAdjacentHTML("afterend", '<h1 class="judul">BPT Live</h1>');
 	};
 
 	const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));

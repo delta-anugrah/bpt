@@ -327,9 +327,14 @@ without it), `created_by_name`, `reason`, `cloud_checked` (bool), and two more:
 A `riwayat` row is `{id, at, by_name, origin, reason, changes}`: `id` a UUID (stable, the gate upserts by it), `at` a
 timestamp, `by_name` text up to 140, `origin` `CLOUD` or `GATE`, `reason` text up to 500, `changes` a list of
 `{field, lama, baru}` with screen labels as text. Call limit per account: 30 per 60 s (site config
-`bpt_spbe_batas_tarik`). Settle delay: a page holds only rows whose last change is more than 60 s old (`spbe.SETTLE`,
-longer than any write transaction on the cloud, lock waits included), so no write can still commit behind a cursor
-already sent. A change made in the cloud reaches the PC within about a minute plus the agent's pull interval.
+`bpt_spbe_batas_tarik`). Settle line (v0.0.111; before it a page held only settled rows): a page sends rows changed
+in the last 60 s too (`spbe.SETTLE`, longer than any write transaction on the cloud, lock waits included), after the
+settled ones and within `batas`, but `kursor` never passes one: it is the last row on the page older than 60 s, or the
+`kursor` sent when there is none. So no write can still commit behind a cursor already sent, and the fresh rows come
+again on every pull until they settle; the PC upserts by `id`, so a repeat is harmless. `ada_lagi` is true only when
+more settled rows follow the page (fresh rows alone never make it true), and when it is true every row on the page is
+settled, so the cursor moved. A change made in the cloud reaches the PC on its next pull ("Tarik sekarang" on the
+tablet, else the agent's pull interval).
 
 **`bpt.spbe.cek_dokumen(type, number)`**: `type` `SPA` or `LO`, `number` text 1..50 (the 2.x text rules), else 417.
 Looks the number up, normalised as above, among the live documents (not `CANCELLED`, not deleted) of **every** SPBE; the
@@ -406,7 +411,7 @@ parameter is 417 "Parameter tidak valid. ID <id>". An older cloud answers 403 or
 **`bpt.spbe.tarik_master(kursor, batas)`** (read only): the master data of **the caller's SPBE's MOR**, made by
 Pertamina MOR on the Master SPBE page, page by page on one cursor. `batas` 1..500. Inactive and replaced rows are sent
 too, so the PC learns a deactivation; rows deleted at the gate carry `deleted_at` (a tag has none). A company or
-vehicle another SPBE's gate made is not sent until the MOR edits it (then the MOR owns it). Rows changed in the last 60 seconds wait for a later page (the same SETTLE as 4.8a).
+vehicle another SPBE's gate made is not sent until the MOR edits it (then the MOR owns it). Rows changed in the last 60 seconds are sent at once but the cursor stops before them, so they come again until they settle (the same settle line as 4.8a, `spbe.potong_settle`).
 
 | Key | Type | Rule |
 |---|---|---|
@@ -417,22 +422,27 @@ vehicle another SPBE's gate made is not sent until the MOR edits it (then the MO
 | `ada_lagi` | bool | another page follows |
 | `waktu_server` | timestamp | |
 
-A `tag` row carries `tid` and `epc`: the gate accepts a tap only when both match (an EPC alone can be cloned).
+A `tag` row carries `tid` and `epc`: the gate accepts a tap only when both match (an EPC alone can be cloned). `tid`
+is null for a tag registered without one (2026-12-19: the gate's reader sends the EPC only for now); the gate then
+matches the EPC alone.
 
 **`bpt.spbe.cari(tid, epc, plate)`** (read only): a tag or plate the PC does not know. Give `tid` and `epc` together
-(hex, 8..64), or `plate` (a MOR-made truck or the caller's own SPBE's, never another gate's row). Answers `{ada: false}` (unknown, or a TID registered with another EPC: a likely clone, the
+(hex, 8..64), `epc` alone (finds only a tag registered without a TID), or `plate` (a MOR-made truck or the caller's own SPBE's, never another gate's row). A `tid` without `epc` is refused. Answers `{ada: false}` (unknown, an EPC alone for a tag that has a TID, or a TID registered with another EPC: a likely clone, the
 same answer so a TID is no oracle; the cloud's audit line tells them apart), or `{ada: true, mor, mor_sendiri,
 kendaraan: {id, plate_display, type, company_name, status}, awak: null}`. Never an EPC. `awak` is always null since
 2026-12-17: a crew belongs to its company, not a truck (kept for v1 readers). `mor_sendiri`
 false means another MOR's truck: the gate asks the Manager SPBE's PIN (visit `other_mor`). Besides its per-minute
 limit, a PC may call it 3000 times a day (`bpt_spbe_harian_cari`); past that, 429.
 
-**`bpt.spbe.daftar_tag(vehicle_id, tid, epc, oleh)`**: our team binds a truck's sticker from the gate's developer page.
+**`bpt.spbe.daftar_tag(vehicle_id, epc, tid?, oleh?)`**: our team binds a truck's sticker from the gate's developer page.
 The truck must be in the caller's MOR and made by the MOR or by the caller's own SPBE (else `{hasil: "tolak", alasan:
 "kendaraan-tidak-ada"}`); a TID or EPC active on another truck is `{hasil: "tolak", alasan: "tag-dipakai"}`; the same
 pair again is `{hasil: "sudah"}`; a truck that already has another active tag is `{hasil: "tolak", alasan: "tag-ada"}`
 (the MOR marks the old tag lost or replaced on Master SPBE first, so a stolen PC cannot take over a tagged truck);
-otherwise `{hasil: "baru", id}`. At most 50 calls a day per PC
+otherwise `{hasil: "baru", id}`. `epc` and `tid` are hex, 8..64 (any case, trimmed); a bad one is refused (417).
+`tid` is optional (2026-12-19; absent, null or empty): an `epc` alone registers a tag without a TID; the
+same EPC again is `sudah` with or without a TID, and a TID for a truck whose active tag has none is `tag-ada` (no
+silent upgrade). At most 50 calls a day per PC
 (`bpt_spbe_harian_tag`); past that, 429.
 
 **`bpt.spbe.gi(visit_id, product, qty, document_number, plate)`**: post an agent truck's Good Issue (SOP 6.9.4).

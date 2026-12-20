@@ -151,7 +151,7 @@ try {
     'mor3: its MOR 3 map, its sample BPTs (no copy beside any, none under its registered name); the server serves only those: ' + JSON.stringify([s.map?.bpt.length, s.site, pm.message?.mor]));
   await page.screenshot({path: OUT + 'peta_desk_mor3.jpg', type: 'jpeg', quality: 85});
   // the header's search into a registered BPT (a map copy before 2026-12-09, a sample BPT since): the default
-  // (19-station) twin under its own name, no record links for mor3 (no station screens)
+  // (19-station) twin under its own name, no station links for mor3 (no station screens)
   const cari = page.locator('.cari input');
   await cari.fill('kuwera'); await page.waitForTimeout(300);
   await cari.press('Enter');
@@ -160,9 +160,9 @@ try {
   await page.waitForTimeout(2000);
   s = await state(page);
   const salinan = await page.evaluate(() => { const r = [...document.querySelectorAll('.bpt-live-host')].find(h => h.shadowRoot?.getElementById('siteId')).shadowRoot;
-    return {tab: r.getElementById('tabSt')?.textContent, links: r.querySelectorAll('[data-open]').length}; });
+    return {tab: r.getElementById('tabSt')?.textContent, links: r.querySelectorAll('[data-open^="Workstation"]').length}; });   // its retests may link (mor3 reads them); its stations may not
   check(s.site?.includes('PT KUWERA PANDU KARYA') && /19/.test(salinan.tab) && !salinan.links && s.canvases <= 2,
-    'the search dives into a registered BPT: 19 stations, no record links: ' + JSON.stringify([s, salinan]));
+    'the search dives into a registered BPT: 19 stations, no station links: ' + JSON.stringify([s, salinan]));
   await page.screenshot({path: OUT + 'peta_desk_salinan.jpg', type: 'jpeg', quality: 85});
   // Ciayu's own twin (CMG, tools/bpt_live_cym.html, Jesse 2026-11-03): 22 stations named by its records, the annealing furnace at 16
   // counting that day's R4 (the station panel's Diproses hari ini is per_station)

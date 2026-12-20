@@ -9,17 +9,57 @@ also puts a grey "Nonaktif" badge on the twin of a deactivated BPT (`bpt_live.bu
 twin has none yet. Add the same badge in `spbe_live.bundle.js` from `situs`'s `nonaktif`, removed on the way back to the
 map, and note it in `twin.md` (SPBE Live).
 
+## SPBE Ujung Berung's own twin in SPBE Live: v0.0.113, Abel 2026-12-20
+
+Built on `feat/spbe-live-ujb` (worktree `bpt-spbe-ujb`, not committed yet): `twin_spbe.js` `tata: 'ujb'`, from Abel's
+sketch and the satellite photo (`.claude/rules/twin.md`, SPBE Ujung Berung). Approved in the local preview over four
+rounds (one RFID pole with the plate camera and the Face ID tablet before the barrier, no gate keeper's post, the
+tangga pengawas with a CCTV, the gate keeper's walks, the exit stop in the gate, plate, driver and company over each
+truck). Left:
+
+- Confirm the cloud's site code of SPBE Ujung Berung (`TATA_SPBE` assumes `UJBS`; a name holding "Ujung Berung" also
+  matches).
+- Test in Desk (`/desk/spbe-live?plant_floor=PT%20Chunur&tata=ujb`, `node tools/spbe_live_desk.mjs`): the bench's
+  `apps/bpt` points at another session's worktree, so repoint it only with Abel's OK.
+- Commit, PR (assignee marcoabelz, reviewer supportusahaai), release and deploy to the cloud and the demo.
+- Open questions: the driver's side on the way out (the gate keeper hands the papers on the cab's near, south side, as
+  Abel asked); the backoffice yard south of it is still wide (it follows the building's fence).
+- Not built: pipes and a pump house at the tanks; the trucks' companies are sample names (SIMULASI).
+
 ## One PT, a BPT and an SPBE: v0.0.106, Abel 2026-12-17
 
 Shipped on `feat/pt-dua-lokasi`: one Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" /
 "+ Tambah BPT" on the Bengkel page), one owner per PT, deactivation per site, owners scoped by their roles' site kind,
-SPBE roles locked out of stock, DOs, customers and the gudang. Left:
+SPBE roles locked out of stock, DOs, customers and the gudang. Released as v0.0.106 (PR #203, tag and image
+2026-12-18); the cloud is live on v0.0.106 since 2026-12-18 (the five cloud owners' roles matched their sites' kind
+before the deploy); the demo still runs v0.0.100. Left:
 
-- Before deploying, check the real cloud owners' roles against their sites' kind: `peran.sinkron` at migrate refuses an
-  owner whose only owner role does not match its only site's kind (fail closed).
+- Bengkel page UI, seen on the cloud after UJB's SPBE was added (Abel 2026-12-18):
+  - A card's footer buttons (+ Tambah PC, Reset OTP Pemilik, + Tambah SPBE/BPT, Nonaktifkan) overflow the card;
+    Nonaktifkan is cut off at the right edge. They should wrap.
+  - The "+ Tambah SPBE" dialog prefilled Kode with the existing site's code (UJB, "Kode ini sudah dipakai.") instead
+    of `saran_kode` (UJBS).
+  - An SPBE card's sub line is cluttered ("<PT> - SPBE · UJB · kode UJBS · Kota Bandung · MOR 3").
+  - The page name "Bengkel" reads as BPT only while it onboards SPBEs too (its tabs: Bengkel = BPT, SPBE).
 - Existing cloud and demo cases of one person with two PTs that are really one PT may be merged by hand.
 - The Stock Ledger report through `query_report.run` in process has only the `saring` feature gate (no second layer).
 - `node tools/bengkel_dua_desk.mjs` leaves about 22 Log Replikasi rows per run on cloud.localhost.
+
+## Blue-green deploy on the same server (Abel 2026-12-18, wanted)
+
+Abel wants deploys without downtime, on the one cloud server. Today `roles/app` backs up, sets maintenance mode
+(503), stops queue and scheduler, migrates in `tools`, then reopens. Plan:
+
+- Start the new image's containers ("green") beside the old ("blue"), migrate while blue serves, health-check
+  green (login, desk, one API call), switch nginx to green (reload), move workers and the one scheduler, stop blue;
+  roll back by pointing nginx at blue again.
+- Only for releases whose migrate is safe for the old code (add, never rename or drop; no data-rewriting patch): a
+  per-release switch (e.g. `aman_tanpa_tutup`); other releases keep today's maintenance path.
+- Check RAM (two stacks plus migrate on the 4 GB droplet), one scheduler at a time, clear the Redis cache on switch.
+- Rolling back the code does not roll back the database: a bad migrate still means a restore.
+- Test in the local Multipass VM first.
+- Also: the migrate runs in the operator's SSH session, so a dropped connection kills it and leaves the site in
+  maintenance mode (2026-12-18, v0.0.107). Run it detached (or under `async`/`poll`) so it survives.
 
 ## SPA/LO/DO from MySAP as a QR code (Abel 2026-12-17, idea)
 
@@ -56,14 +96,14 @@ Merged (PR #200): `spbe.kirim`'s reason fields (override `reason`, visit `substi
 - v0.0.105 (PR #201, merged): the 1 truck = 1 crew rule is dropped, a crew belongs to its PT and drives
   any of its trucks; the Awak dialog and list have no Truk; nothing to migrate (an old row's `vehicle_id`/`plate` are cleared on its next save).
   Gate side merged too (spbe-gate #99: a crew of the truck's PT passes, another PT's is held); next there: two roles
-  only (Gate Keeper, Developer) with `manager_hold` off. Deploy: bump the inventories to v0.0.105, Abel runs the playbook.
+  only (Gate Keeper, Developer) with `manager_hold` off. Deploy: v0.0.106 carries it (cloud inventory bumped, the demo's still says v0.0.105; Abel runs the playbook).
 
 Cloud side built on `feat/master-spbe-sop` (specs `2026-12-16-master-spbe-cloud-design.md`,
 `2026-12-17-alur-gate-sop-design.md`, contract `2026-11-14-kontrak-spbe-v1.md` 4.1, 4.10-4.12). Left:
 
 - Order: the cloud first, then spbe-gate's side. An older cloud refuses the new visit fields, `ketidaksesuaian`,
   `palang` and the four new doors.
-- Deploy v0.0.103 (tag 2026-12-17; also the Master SPBE menu, PR #198) to the cloud and the demo: the inventories
+- Deploy v0.0.106 (carries v0.0.103's Master SPBE menu, PR #198) to the cloud and the demo: the inventories
   are bumped, Abel runs the playbook. Patch `master_spbe_mor` runs on migrate (gate-made masters get their SPBE's
   MOR). Then check in Desk as a MOR user: the tile Master SPBE, its sidebar Dokumen SPA/LO, Perusahaan Angkutan,
   Kendaraan, Awak.
@@ -79,7 +119,7 @@ The cloud side is merged (an empty quantity stored as 0, `spbe.kirim` accepts a 
 - Merge spbe-gate's companion branch `feat/dokumen-tanpa-jumlah` (the gate shows "Tanpa jumlah", no variance or
   quantity check for 0; its history and the LO checklist question too) only after this cloud version is live: an
   older cloud refuses a gate document with qty 0 (`qty-rentang`).
-- Deploy (v0.0.103 carries it, item above), then test an LO without a quantity end to end (cloud → gate pull → gate
+- Deploy (v0.0.106 carries it, item above), then test an LO without a quantity end to end (cloud → gate pull → gate
   in/out → status back to the cloud).
 
 ## Site PC updates controlled from the cloud (Abel 2026-12-16)

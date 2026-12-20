@@ -2,37 +2,9 @@
 // The server scopes and judges everything; this only draws. Every value goes in with textContent (company names keep
 // `&` and quotes), and every code is shown by its label from LABEL. Calls are silent: an error is one inline line, never
 // a dialog (a kept screen). Write buttons show only when `daftar` answers `bisa_ubah` (the server refuses anyway).
+// The look is Fiori Horizon's List Report (fiori_dasar.bundle.css's fio- blocks, fiori_master.bundle.css).
 frappe.provide("bpt.master");
 
-const CSS = `
-.bpt-master{padding:0 15px 24px}
-.bpt-master .atas{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:4px 0 14px;padding:12px 14px;background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg)}
-.bpt-master .atas label{display:flex;flex-direction:column;font-size:var(--text-xs);color:var(--text-muted);gap:4px;margin:0;font-weight:500}
-.bpt-master .atas select{min-width:120px}
-.bpt-master .atas .jumlah{margin-left:auto;font-size:var(--text-sm);color:var(--text-muted);padding-bottom:6px}
-.bpt-master .galat,.bpt-master-dlg .galat{color:var(--red-600)}
-.bpt-master .bungkus{overflow-x:auto;background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg)}
-.bpt-master table{width:100%;margin:0;border-collapse:separate;border-spacing:0}
-.bpt-master th{background:var(--subtle-fg);color:var(--text-muted);font-weight:500;font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
-.bpt-master td,.bpt-master th{padding:10px 14px;border-top:1px solid var(--border-color);font-size:var(--text-sm);vertical-align:middle}
-.bpt-master tr:first-child th{border-top:0}
-.bpt-master tbody tr:hover td{background:var(--subtle-accent)}
-.bpt-master .nomor{font-weight:600;color:var(--text-color);overflow-wrap:anywhere}
-.bpt-master .bawah{display:block;color:var(--text-muted);font-size:var(--text-xs);margin-top:2px}
-.bpt-master .kosong,.bpt-master-dlg .kosong{color:var(--text-muted);padding:32px;text-align:center}
-.bpt-master td:last-child{width:1%}
-.bpt-master .aksi,.bpt-master-dlg .aksi{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}
-.bpt-master .aksi button,.bpt-master-dlg .aksi button{border:1px solid transparent;border-radius:var(--border-radius);padding:3px 10px;font-size:var(--text-xs);font-weight:500;line-height:1.5}
-.bpt-master .aksi .ubah{background:var(--bg-blue);color:var(--blue-700)}
-.bpt-master .aksi .ubah:hover{border-color:var(--blue-300)}
-.bpt-master .aksi .riwayat{background:var(--control-bg);color:var(--text-color)}
-.bpt-master .aksi .riwayat:hover{border-color:var(--gray-400)}
-.bpt-master-dlg .aksi .batal{background:var(--bg-red);color:var(--red-600)}
-.bpt-master-dlg .aksi .batal:hover{border-color:var(--red-300)}
-.bpt-master-dlg .tag{padding:10px 0;border-top:1px solid var(--border-color)}
-.bpt-master-dlg .tag:first-child{border-top:0}
-.bpt-master-dlg .tid{font-family:var(--font-stack-monospace, monospace);font-weight:500;margin-right:8px;overflow-wrap:anywhere}
-.bpt-master-dlg .bawah{color:var(--text-muted);font-size:var(--text-xs);margin-top:2px}`;
 const LABEL = {
 	TRANSPORTER: "Transportir", AGENT: "Agen",
 	SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen", OWNER: "Owner",
@@ -40,11 +12,30 @@ const LABEL = {
 	ACTIVE: "Aktif", INACTIVE: "Nonaktif", BLOCKED: "Diblokir", LOST: "Hilang", REPLACED: "Diganti",
 };
 const lbl = (k) => LABEL[k] || k || "";
-const WARNA = { ACTIVE: "green", INACTIVE: "gray", BLOCKED: "red", LOST: "red", REPLACED: "gray" };
-const pil = (k) => bpt.warna.elemen(lbl(k), WARNA[k]);
+// Fiori object status: coloured text with a dot
+const WARNA = { ACTIVE: "positif", INACTIVE: "netral", BLOCKED: "negatif", LOST: "negatif", REPLACED: "netral" };
+function pil(k) {
+	const s = document.createElement("span");
+	s.className = `fio-status ${WARNA[k] || "netral"}`;
+	s.textContent = lbl(k);
+	return s;
+}
 // Select options reach Frappe's `.html()`: company names and plates are typed by people, so escape them
 const opsi = (daftar) => daftar.map(([value, label]) => ({ value, label: frappe.utils.escape_html(label) }));
 const kode = (daftar) => opsi(daftar.map((k) => [k, LABEL[k]]));
+// a company code from its name: TRP- or AGN- by kind, then the initials of the name without PT/CV (the last word's
+// consonants fill it to 3 letters), numbered -2, -3 when the MOR already has it. "PT Mitra Tangki Nusantara" → TRP-MTN.
+bpt.master.kode_dari = function (nama, jenis, ada = new Set()) {
+	const kata = String(nama || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").split(" ")
+		.filter((k) => k && !["PT", "CV", "TBK", "UD", "PD", "PERSERO"].includes(k));
+	if (!kata.length) return "";
+	const akhir = kata[kata.length - 1].slice(1);
+	const inti = (kata.map((k) => k[0]).join("") + akhir.replace(/[AIUEO]/g, "") + akhir).slice(0, 3);
+	const dasar = `${jenis === "AGENT" ? "AGN" : "TRP"}-${inti}`;
+	let k = dasar;
+	for (let n = 2; ada.has(k); n++) k = `${dasar}-${n}`;
+	return k;
+};
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s).replace(/:\d\d$/, "") : "");
 const tanggal = (s) => (s ? frappe.datetime.str_to_user(String(s).slice(0, 10)) : "");
 // an empty field is left out: the server stores None for it (a cleared capacity, no truck, no consent date)
@@ -67,7 +58,7 @@ function panggil(method, args) {
 		frappe.call({ method, type: "POST", args, silent: true, callback: (r) => ok(r.message), error: (x) => gagal(pesan(x)) })
 	);
 }
-const galatDlg = (d, m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat"></div>').text(m));
+const galatDlg = (d, m) => d.get_field("galat").$wrapper.empty().append($('<div class="galat fio-galat"></div>').text(m));
 
 // a main line and a muted line under it, both through textContent
 function dua(atas, bawah, kelasAtas) {
@@ -78,7 +69,7 @@ function dua(atas, bawah, kelasAtas) {
 	s.appendChild(a);
 	if (bawah) {
 		const b = document.createElement("span");
-		b.className = "bawah";
+		b.className = "bawah fio-kecil";
 		b.textContent = bawah;
 		s.appendChild(b);
 	}
@@ -86,17 +77,21 @@ function dua(atas, bawah, kelasAtas) {
 }
 
 bpt.master.pasang = function (page, wrapper) {
-	if (!document.getElementById("bpt-master-css")) $(`<style id="bpt-master-css">${CSS}</style>`).appendTo(document.head);
 	let data = { mor: null, mor_pilihan: [], perusahaan: [], kendaraan: [], awak: [], bisa_ubah: false };
 	let tab = "perusahaan";
 	let giliran = 0;
-	const isi = $(`<div class="bpt-master">
-		<div class="atas">
-			<label>MOR<select class="form-control input-sm f-mor"></select></label>
-			<span class="galat"></span>
-			<span class="jumlah"></span>
+	// List Report: header card with the lists as tabs, filter bar, then the table card with its toolbar
+	const isi = $(`<div class="bpt-master fio-halaman">
+		<div class="fio-kepala"><div><h2 class="fio-judul"></h2><div class="fio-subjudul"></div></div></div>
+		<div class="fio-tab" role="tablist"></div>
+		<div class="fio-filter atas">
+			<label>MOR:<select class="form-control input-sm f-mor"></select></label>
 		</div>
-		<div class="bungkus"></div></div>`).appendTo(page.main);
+		<div class="fio-galat galat"></div>
+		<div class="fio-kartu">
+			<div class="fio-toolbar"><h3 class="fio-toolbar-judul"></h3><div class="fio-aksi"></div></div>
+			<div class="fio-gulir bungkus"></div>
+		</div></div>`).appendTo(page.main);
 	const tampil = (m) => isi.find(".galat").text(m || "");
 
 	const kapasitas = (b) =>
@@ -105,18 +100,24 @@ bpt.master.pasang = function (page, wrapper) {
 			b.capacity_cylinders ? `${b.capacity_cylinders} tabung` : "",
 		].filter(Boolean).join(" · ");
 	// each tab: its noun, its columns, its cells and its row actions
+	// angka: the columns drawn right-aligned (Fiori: numbers right)
 	const TABEL = {
 		perusahaan: {
 			nama: "perusahaan",
+			judul: "Perusahaan",
+			sub: "Transportir dan agen yang membawa truk ke SPBE di MOR ini.",
 			kolom: ["Perusahaan", "Jenis", "Status", ""],
-			sel: (b) => [dua(b.nama, b.code, "nomor"), lbl(b.kind), pil(b.status)],
+			sel: (b) => [dua(b.nama, b.code, "nomor fio-utama"), lbl(b.kind), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formPerusahaan(b) }],
 			tambah: () => formPerusahaan(),
 		},
 		kendaraan: {
 			nama: "kendaraan",
+			judul: "Kendaraan",
+			sub: "Skid tank dan truk agen, dengan tag RFID yang terpasang.",
 			kolom: ["Pelat", "Perusahaan", "Kapasitas", "Tag RFID aktif", "Status", ""],
-			sel: (b) => [dua(b.plate_display, lbl(b.type), "nomor"), b.company_name, kapasitas(b), b.tag_aktif, pil(b.status)],
+			angka: [2],
+			sel: (b) => [dua(b.plate_display, lbl(b.type), "nomor fio-utama"), b.company_name, kapasitas(b), b.tag_aktif, pil(b.status)],
 			aksi: [
 				{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formKendaraan(b) },
 				{ nama: "Riwayat tag", kelas: "riwayat", jalan: (b) => riwayatTag(b) },
@@ -125,46 +126,57 @@ bpt.master.pasang = function (page, wrapper) {
 		},
 		awak: {
 			nama: "awak",
+			judul: "Awak",
+			sub: "AMT dan driver; awak boleh membawa truk mana saja milik perusahaannya.",
 			kolom: ["Nama", "Perusahaan", "Persetujuan", "Status", ""],
-			sel: (b) => [dua(b.nama, lbl(b.role), "nomor"), b.company_name, tanggal(b.consent_at), pil(b.status)],
+			sel: (b) => [dua(b.nama, lbl(b.role), "nomor fio-utama"), b.company_name, tanggal(b.consent_at), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formAwak(b) }],
 			tambah: () => formAwak(),
 		},
 	};
 
+	const kosong = (m) => $('<div class="kosong fio-kosong"></div>').text(m);
 	function gambar() {
 		const t = TABEL[tab];
-		if (data.bisa_ubah) page.set_primary_action(`Tambah ${t.nama}`, t.tambah, "add");
-		else page.clear_primary_action();
 		const baris = data[tab] || [];
-		isi.find(".jumlah").text(data.mor ? `${baris.length} ${t.nama}` : "");
+		isi.find(".fio-toolbar-judul").text(data.mor ? `${t.judul} (${baris.length})` : t.judul);
+		// Tambah sits in the table toolbar (Fiori: a list's create action), only for a writer (the server refuses anyway)
+		const alat = isi.find(".fio-toolbar .fio-aksi").empty();
+		if (data.bisa_ubah)
+			$('<button class="fio-tombol utama tambah"></button>').text(`+ Tambah ${t.nama}`).on("click", t.tambah).appendTo(alat);
 		const tempat = isi.find(".bungkus").empty();
-		if (!data.mor) return tempat.append($('<div class="kosong"></div>').text("Tidak ada MOR yang bisa Anda lihat."));
-		if (!baris.length) return tempat.append($('<div class="kosong"></div>').text(`Belum ada ${t.nama} di ${data.mor}.`));
+		if (!data.mor) return tempat.append(kosong("Tidak ada MOR yang bisa Anda lihat."));
+		if (!baris.length) return tempat.append(kosong(`Belum ada ${t.nama} di ${data.mor}.`));
 		const tabel = document.createElement("table");
-		const kepala = tabel.insertRow();
-		for (const k of t.kolom) {
+		tabel.className = "fio-tabel";
+		const kepala = tabel.createTHead().insertRow();
+		t.kolom.forEach((k, i) => {
 			const th = document.createElement("th");
 			th.textContent = k;
+			if (t.angka?.includes(i)) th.className = "fio-angka";
 			kepala.appendChild(th);
-		}
+		});
+		const badan = tabel.createTBody();
 		for (const b of baris) {
-			const tr = tabel.insertRow();
-			for (const v of t.sel(b)) {
+			const tr = badan.insertRow();
+			t.sel(b).forEach((v, i) => {
 				const td = tr.insertCell();
+				if (t.angka?.includes(i)) td.className = "fio-angka";
 				if (v instanceof Node) td.appendChild(v);
 				else td.textContent = v === null || v === undefined || v === "" ? "–" : v;
-			}
+			});
 			const aksi = document.createElement("span");
 			aksi.className = "aksi";
 			for (const a of t.aksi.filter((x) => !x.tulis || data.bisa_ubah)) {
 				const tombol = document.createElement("button");
-				tombol.className = a.kelas;
+				tombol.className = `fio-tombol kecil ${a.kelas}`;
 				tombol.textContent = a.nama;
 				tombol.onclick = () => a.jalan(b);
 				aksi.appendChild(tombol);
 			}
-			tr.insertCell().appendChild(aksi);
+			const sel = tr.insertCell();
+			sel.className = "kolom-aksi";
+			sel.appendChild(aksi);
 		}
 		tempat[0].appendChild(tabel);
 	}
@@ -172,7 +184,8 @@ bpt.master.pasang = function (page, wrapper) {
 	function muat() {
 		const nomor = ++giliran;
 		const mor = isi.find(".f-mor").val() || null;
-		isi.find(".bungkus").html('<div class="bpt-memuat">Memuat…</div>');
+		// not `.kosong`: tools/master_desk.mjs waits for a table or `.kosong` as the loaded state
+		isi.find(".bungkus").empty().append($('<div class="bpt-memuat fio-kosong">Memuat…</div>'));
 		panggil("bpt.master_spbe.daftar", { mor }).then(
 			(r) => {
 				if (nomor !== giliran) return;
@@ -205,10 +218,25 @@ bpt.master.pasang = function (page, wrapper) {
 		if (new URLSearchParams(location.search).get("tab") !== tab)
 			history.replaceState(history.state, "", `${location.pathname}?tab=${tab}`);
 		page.set_title(JUDUL[tab]);
+		isi.find(".fio-judul").text(JUDUL[tab]);
+		isi.find(".fio-subjudul").text(TABEL[tab].sub);
+		isi.find(".fio-tab > button").each((_, b) => {
+			b.classList.toggle("aktif", b.dataset.tab === tab);
+			b.setAttribute("aria-selected", b.dataset.tab === tab);
+		});
 		gambar();
 		setTimeout(tandaiSidebar, 100); // after Frappe draws the sidebar for this route
 	}
 	frappe.router.on("change", () => frappe.get_route()[0] === "master-spbe" && pilih());
+	// the same three lists as tabs, for a phone where the sidebar is folded away; a new history entry, like the sidebar
+	for (const [t, j] of Object.entries(JUDUL)) {
+		$('<button type="button" role="tab"></button>').text(j).attr("data-tab", t).on("click", () => {
+			if (t === tab) return;
+			frappe.route_options = null;
+			history.pushState(history.state, "", `${location.pathname}?tab=${t}`);
+			pilih();
+		}).appendTo(isi.find(".fio-tab"));
+	}
 
 	// one dialog shape for the three forms: save through `method`, then reload the lists
 	function dialog(judul, fields, method, args) {
@@ -234,12 +262,26 @@ bpt.master.pasang = function (page, wrapper) {
 		opsi(data.perusahaan.filter((p) => p.status === "ACTIVE" || p.name === sekarang).map((p) => [p.name, `${p.nama} (${p.code})`]));
 
 	function formPerusahaan(b) {
-		dialog(
+		// a new company's code is suggested from its name and kind, like the existing ones (TRP-MTN for PT Mitra Tangki
+		// Nusantara), until the user types a code of their own (Abel 2026-12-20). The server still checks it is unique.
+		let d;
+		let saran = "";
+		const isiKode = () => {
+			if (b || !d) return;
+			const sekarang = d.get_value("code") || "";
+			if (sekarang && sekarang !== saran) return; // typed by hand: keep it
+			saran = bpt.master.kode_dari(d.get_value("nama"), d.get_value("kind"), new Set(data.perusahaan.map((p) => p.code)));
+			d.set_value("code", saran);
+		};
+		d = dialog(
 			b ? `Ubah perusahaan ${b.nama}` : `Tambah perusahaan di ${data.mor}`,
 			[
-				{ fieldname: "nama", fieldtype: "Data", label: "Nama perusahaan", reqd: 1, default: b?.nama },
-				{ fieldname: "code", fieldtype: "Data", label: "Kode", reqd: 1, default: b?.code, description: "Unik di MOR ini, misal kode transportir." },
-				{ fieldname: "kind", fieldtype: "Select", label: "Jenis", reqd: 1, options: kode(["TRANSPORTER", "AGENT"]), default: b?.kind || "TRANSPORTER" },
+				{ fieldname: "nama", fieldtype: "Data", label: "Nama perusahaan", reqd: 1, default: b?.nama, onchange: isiKode },
+				{
+					fieldname: "code", fieldtype: "Data", label: "Kode", reqd: 1, default: b?.code,
+					description: b ? "Unik di MOR ini, misal kode transportir." : "Terisi otomatis dari nama, boleh diganti. Unik di MOR ini.",
+				},
+				{ fieldname: "kind", fieldtype: "Select", label: "Jenis", reqd: 1, options: kode(["TRANSPORTER", "AGENT"]), default: b?.kind || "TRANSPORTER", onchange: isiKode },
 				{ fieldname: "status", fieldtype: "Select", label: "Status", reqd: 1, options: kode(["ACTIVE", "INACTIVE"]), default: b?.status || "ACTIVE" },
 			],
 			"bpt.master_spbe.simpan_perusahaan",
@@ -287,7 +329,7 @@ bpt.master.pasang = function (page, wrapper) {
 		const d = new frappe.ui.Dialog({ title: frappe.utils.escape_html(`Riwayat tag ${k.plate_display}`), fields: [{ fieldname: "isi", fieldtype: "HTML" }] });
 		d.$wrapper.addClass("bpt-master-dlg");
 		const tempat = d.get_field("isi").$wrapper.empty();
-		const baris = (m) => $('<div class="kosong"></div>').text(m).appendTo(tempat);
+		const baris = (m) => $('<div class="kosong fio-kosong"></div>').text(m).appendTo(tempat);
 		d.show();
 		const tarik = () => {
 			tempat.empty();
@@ -302,7 +344,7 @@ bpt.master.pasang = function (page, wrapper) {
 						const atas = document.createElement("div");
 						const tid = document.createElement("span");
 						tid.className = "tid";
-						tid.textContent = `TID ${t.tid}`;
+						tid.textContent = t.tid ? `TID ${t.tid}` : "Tanpa TID";
 						atas.append(tid, pil(t.status));
 						kotak.appendChild(atas);
 						const daftar = document.createElement("div");
@@ -321,7 +363,7 @@ bpt.master.pasang = function (page, wrapper) {
 							aksi.style.marginTop = "6px";
 							for (const [status, nama] of [["LOST", "Tandai hilang"], ["REPLACED", "Tandai diganti"]]) {
 								const tombol = document.createElement("button");
-								tombol.className = "batal";
+								tombol.className = "fio-tombol kecil bahaya batal";
 								tombol.textContent = nama;
 								tombol.onclick = () => lepas(t, status);
 								aksi.appendChild(tombol);
@@ -336,7 +378,7 @@ bpt.master.pasang = function (page, wrapper) {
 		};
 		function lepas(t, status) {
 			const x = new frappe.ui.Dialog({
-				title: frappe.utils.escape_html(`${status === "LOST" ? "Tandai hilang" : "Tandai diganti"}: TID ${t.tid}`),
+				title: frappe.utils.escape_html(`${status === "LOST" ? "Tandai hilang" : "Tandai diganti"}: ${t.tid ? `TID ${t.tid}` : "tag tanpa TID"}`),
 				fields: [
 					{ fieldname: "alasan", fieldtype: "Small Text", label: "Alasan", reqd: 1 },
 					{ fieldname: "galat", fieldtype: "HTML" },

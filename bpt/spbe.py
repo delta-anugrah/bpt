@@ -51,7 +51,7 @@ BATAS_PINTU = {
 	"gi": ("bpt_spbe_batas_gi", 60),
 }
 TARIK_MAKS = 500  # documents per `tarik_dokumen` page
-SETTLE = 60  # seconds a row waits before `tarik_dokumen` sends it: longer than any write transaction, lock waits included
+SETTLE = 60  # seconds before the pull cursors pass a row (`potong_settle`): longer than any write transaction, lock waits included
 RIWAYAT_MAKS = 20  # newest history rows per pulled document
 JENIS_TARIK = ("SPA", "LO")  # the documents the cloud issues (dokumen_spbe.JENIS); the gate keeps no other pulled type
 MENIT_MAJU = 5  # `updated_at` or `created_at` further ahead of the cloud's clock is `waktu-depan`
@@ -929,16 +929,27 @@ def _item(d, riwayat: dict) -> dict:
 	}
 
 
+def potong_settle(baris: list, batas: int, garis) -> tuple[list, bool, object]:
+	"""Split a page read as `batas + 1` rows in `modified` order at the settle line `garis` (now - SETTLE): (the page,
+	`ada_lagi`, the last settled row or None). Rows younger than SETTLE are sent at once, but the cursor never passes
+	one: a transaction still open (lock waits included) may commit a row with an earlier `modified` than one already
+	sent, which a strict cursor past it would skip for good. So the fresh tail comes again on every pull until it
+	settles (the PC upserts by id), at most `batas` rows of it, and only settled rows beyond the page make `ada_lagi`,
+	or agen-lokasi would pull every 2 s for up to SETTLE."""
+	ada_lagi = len(baris) > batas and baris[batas].modified < garis
+	baris = baris[:batas]
+	endap = [b for b in baris if b.modified < garis]
+	return baris, ada_lagi, (endap[-1] if endap else None)
+
+
 def _tarik(jaga: frappe._dict, kursor, batas) -> dict:
 	"""The page after `kursor` of the caller's own SPBE's SPA/LO (deleted and cancelled included), by (modified,
-	name). Reads `batas + 1` rows for `ada_lagi`. Writes nothing."""
+	name). Reads `batas + 1` rows for `ada_lagi`; the cursor stops at the settle line (`potong_settle`). Writes
+	nothing."""
 	batas, posisi = _batas_tarik(batas), _kursor(kursor)
 	if batas is None or posisi is None:
 		_tolak_parameter(jaga, "tarik")
-	# only rows older than SETTLE: a transaction still open (lock waits included) may commit a row with an earlier
-	# `modified` than one already sent, which a strict (modified, name) cursor would then skip for good
-	syarat = " and modified < %s"
-	nilai = [jaga.spbe, JENIS_TARIK, frappe.utils.now_datetime() - timedelta(seconds=SETTLE)]
+	syarat, nilai = "", [jaga.spbe, JENIS_TARIK]
 	if posisi:
 		syarat += " and (modified > %s or (modified = %s and name > %s))"
 		nilai += [posisi[0], posisi[0], posisi[1]]
@@ -948,10 +959,9 @@ def _tarik(jaga: frappe._dict, kursor, batas) -> dict:
 		(*nilai, batas + 1),
 		as_dict=True,
 	)
-	ada_lagi = len(baris) > batas
-	baris = baris[:batas]
+	baris, ada_lagi, endap = potong_settle(baris, batas, frappe.utils.now_datetime() - timedelta(seconds=SETTLE))
 	riwayat = _riwayat_halaman([d.name for d in baris])
-	akhir = f"{baris[-1].modified.isoformat()}|{baris[-1].name}" if baris else (kursor or "")
+	akhir = f"{endap.modified.isoformat()}|{endap.name}" if endap else (kursor or "")
 	audit(hasil="ok", aksi="tarik", id=jaga.id, user=jaga.user, spbe=jaga.spbe, jumlah=len(baris), ada_lagi=ada_lagi)
 	return {
 		"versi": VERSI, "dokumen": [_item(d, riwayat) for d in baris], "kursor": akhir, "ada_lagi": ada_lagi,
@@ -1110,7 +1120,7 @@ def tarik_master(kursor=None, batas=TARIK_MAKS, **kwargs):
 
 @frappe.whitelist(methods=["POST"])
 def cari(tid=None, epc=None, plate=None, **kwargs):
-	"""An unknown tag (TID + EPC) or plate at the gate: registered in which MOR, which truck and crew."""
+	"""An unknown tag (TID + EPC, or an EPC alone for a TID-less tag) or plate at the gate: registered in which MOR, which truck and crew."""
 	from bpt import master_spbe, perangkat
 
 	perangkat._kosongkan_form()
@@ -1120,7 +1130,7 @@ def cari(tid=None, epc=None, plate=None, **kwargs):
 
 @frappe.whitelist(methods=["POST"])
 def daftar_tag(vehicle_id=None, tid=None, epc=None, oleh=None, **kwargs):
-	"""Our team binds a truck's RFID tag (TID + EPC key) from the gate's developer page."""
+	"""Our team binds a truck's RFID tag (EPC key, TID optional) from the gate's developer page."""
 	from bpt import master_spbe, perangkat
 
 	perangkat._kosongkan_form()
@@ -2186,10 +2196,13 @@ def _uji_tarik(ja, jb, contoh):
 			f"update `tabDokumen SPBE` set modified = modified - interval %s second where {syarat}", [detik, *nilai]
 		)  # inside _check_kirim's rollback; nothing to replicate
 
-	# fresh rows are held back: nothing of the check's own SPBEs is sent before SETTLE
-	assert semua(ja)[0] == [] and semua(jb)[0] == [], "a row younger than SETTLE was sent"
+	# fresh rows are sent at once, but the cursor stops before them (the check's own SPBEs hold only fresh rows)
+	harap_a = set(frappe.get_all("Dokumen SPBE", {"spbe": "CEK-A", "type": ("in", JENIS_TARIK)}, pluck="name"))
+	segar, k = semua(ja)
+	assert harap_a and {d["id"] for d in segar} == harap_a and k == "", "a row younger than SETTLE was held back"
 	tua(7200)
 	_, awal_a = semua(ja)
+	assert awal_a != "", "settled rows move the cursor"
 	# three rows at CEK-A (the last one soft-deleted), one DO (a type the cloud never issues), one row at CEK-B
 	tiga = [contoh("dokumen", number=f"TRK/{i}") for i in range(3)]
 	tiga[2]["data"]["deleted_at"] = tiga[2]["data"]["created_at"]
@@ -2198,8 +2211,17 @@ def _uji_tarik(ja, jb, contoh):
 	lain = contoh("dokumen", number="TRK/B")
 	assert kode(proses(jb, [lain])) == ["baru"]
 	id3 = [t["data"]["id"] for t in tiga]
-	assert _tarik(ja, awal_a, 2)["dokumen"] == [], "rows younger than SETTLE were sent"
-	tua(3600, [*id3, do["data"]["id"], lain["data"]["id"]])
+	# a fresh tail is cut to the page and makes no ada_lagi; the same cursor sends it again
+	for _ in range(2):
+		h = _tarik(ja, awal_a, 2)
+		assert [d["id"] for d in h["dokumen"]] == id3[:2] and h["ada_lagi"] is False and h["kursor"] == awal_a, h
+	# the first one settles: the cursor passes it and stops before the second, which comes again
+	tua(3600, id3[:1])
+	h = _tarik(ja, awal_a, 2)
+	assert [d["id"] for d in h["dokumen"]] == id3[:2] and h["ada_lagi"] is False and h["kursor"] != awal_a, h
+	h = _tarik(ja, h["kursor"], 2)
+	assert [d["id"] for d in h["dokumen"]] == id3[1:] and h["ada_lagi"] is False, h
+	tua(3600, [*id3[1:], do["data"]["id"], lain["data"]["id"]])
 
 	# paging: 2, then the third, then nothing; the cursor of an empty page is the one sent
 	h1 = _tarik(ja, awal_a, 2)
