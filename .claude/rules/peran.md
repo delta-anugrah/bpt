@@ -401,7 +401,7 @@ Which features each role has, switched from Desk (Developer > Sistem > Setelan A
 modes tunggal and sumber). The roles and packages above are its defaults; a switch only narrows what those rules give, it never
 widens a scope. Read this before changing a whitelisted method, a list hook, a role grant in `setup.py` or a `BAWAAN` row.
 
-- **Tables.** `FITUR`: 25 features (the screen's rows, `GRUP` in screen order; `spbe_live` since 2026-11-30, `dokumen_spbe`, `dokumen_spbe_ubah` and `dokumen_spbe_edit` since 2026-12-15/16; since 2026-12-17 `dokumen_spbe` also gates the page `master-spbe` and `data_kendaraan` also reads Mutasi Stok, Ketidaksesuaian and Event Palang SPBE). `ATUR`: the seven roles a System Manager can
+- **Tables.** `FITUR`: 26 features (the screen's rows, `GRUP` in screen order; `spbe_live` since 2026-11-30, `cctv` since 2026-12-20, `dokumen_spbe`, `dokumen_spbe_ubah` and `dokumen_spbe_edit` since 2026-12-15/16; since 2026-12-17 `dokumen_spbe` also gates the page `master-spbe` and `data_kendaraan` also reads Mutasi Stok, Ketidaksesuaian and Event Palang SPBE). `ATUR`: the seven roles a System Manager can
   switch (Pertamina, Pertamina MOR, Admin Pertamina, Pemilik BPT, BPT User, Pemilik SPBE, SPBE User). `KUNCI`: four roles
   shown locked, never stored or projected (System Manager all on, Paket Max set in Perusahaan (Paket), PC BPT and Gate SPBE
   all off: their device rights stay `perangkat.METODE_PERAN`). Storage: Single **Setelan Akses** (`terisi`) with child

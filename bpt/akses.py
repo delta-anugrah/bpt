@@ -783,7 +783,7 @@ def simpan(aktif=None) -> dict:
 
 def _check() -> None:
 	"""Rolled back. The tables, `baris` (defaults, ignored junk), `boleh` (package, union, PC accounts)."""
-	assert len(FITUR) == 25, len(FITUR)
+	assert len(FITUR) == 26, len(FITUR)
 	assert not set(ATUR) & set(KUNCI), "ATUR and KUNCI must be disjoint"
 	assert set(BAWAAN) == set(ATUR), "BAWAAN holds exactly the ATUR roles"
 	for r, f in BAWAAN.items():

@@ -295,7 +295,7 @@ so use `python3.14`).
     DOs, so its cylinders stay Siap Kirim. `api.twin_snapshot` and `peta` sit behind Setelan Akses `bpt_live`
     (`peran.METODE_FITUR`, `akses.wajib`); `find` isn't gated: own data only, scoped (`peta`'s registered list is by role, below).
   - **Since 2026-11-24 the package and role rules above are the defaults** (`akses.BAWAAN`, `PERLU_MAX`) of the Developer > Sistem >
-    Setelan Akses matrix: a System Manager switches a feature on or off per role (25 features, 7 roles). The data boundary,
+    Setelan Akses matrix: a System Manager switches a feature on or off per role (26 features, 7 roles). The data boundary,
     the Developer menu, Administrator and the OTP are never switches. Detail: `.claude/rules/peran.md`, Setelan Akses.
   - A Beranda shortcut the user may not open renders an empty block; the theme hides it (`.ce-block:has(…:empty)`).
 - `bpt/peran.py`: who sees which site (Jesse 2026-10-20). A site is a Plant Floor with a code, BPT or SPBE: scope covers
@@ -450,7 +450,7 @@ so use `python3.14`).
 - `bpt/uji_model.py` + page `uji-model` (Developer > Kamera > Uji Model, Abel 2026-11-19): up to 10 panoramas through several of Setelan Kamera's models side by side with a summary per model, the line's own reader, one background job per test (calls 6 at a time in threads), nothing stored (cache only). Detail: `.claude/rules/kamera.md`, Choosing the model.
 - `bpt/kunci_api.py` + page `kunci-api` (Developer > Sistem > Kunci API, Abel 2026-11-19): our team replaces the third-party API keys (`KUNCI`: `anthropic_api_key`, `gemini_api_key`, `bpt_kamera_kunci`, `bpt_openrouter_kunci`, `bpt_telegram_token`, `bpt_github_rilis_token`) from Desk instead of a terminal. Write-only (`daftar` gives set/empty and the last 4 characters), `simpan` needs the caller's own password again (5 wrong lock it an hour per user), rate limited, System Manager by own Has Role rows, modes tunggal and sumber, writes only those keys to `site_config.json` atomically under Frappe's lock, audit in `bpt.akun.log` without the value; used within a minute, no restart. Tes semua and a Tes per key (`tes`, POST, no password: one cheap call per provider with the stored value, a fixed answer text, never the key or the provider's body), also run after each save. `make api-key` and `set-config` stay as the fallback; a new key needs a row in both `KUNCI` and `tools/lokal.sh`'s `KUNCI_API`. Check: `bench --site bpt.localhost execute bpt.kunci_api._check` (writes and removes a throwaway key; no API call).
 - `bpt/akses.py` + page `setelan-akses` (Developer > Sistem > Setelan Akses, Abel 2026-11-24; modes tunggal and sumber): the matrix of
-  25 features by 7 roles (`FITUR`, `ATUR`; Paket Max, System Manager and the PC roles are shown locked) that a System Manager
+  26 features by 7 roles (`FITUR`, `ATUR`; Paket Max, System Manager and the PC roles are shown locked) that a System Manager
   switches, stored in the Single **Setelan Akses** (child **Akses Peran**) and written only through `akses.simpan`. `baris`/`boleh`
   answer from the stored rows, else from `bawaan()`; `terapkan` (last in `ensure_setup`, and on every save) projects the rows onto Desk's own
   DocPerms, Page, Report and Desktop Icon roles; three server layers refuse a feature that is off (`peran.METODE_FITUR`, the list

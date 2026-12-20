@@ -24,6 +24,8 @@ KUNCI = "bpt_cctv_kunci"  # site config: the EC P-256 private key, PEM (made by 
 BERLAKU = 600  # seconds a token lives; the page renews it before then
 TOLAK = "Kamera tidak tersedia untuk Anda."  # one text for every refusal: no hint which SPBE or camera exists
 PERAN = ("System Manager", peran.PERTAMINA, peran.PERTAMINA_MOR)
+BATAS = 60  # tiket calls per user per 60 s (the page renews once per ~10 min); a loop would flood the audit log
+SERING = "Terlalu sering meminta akses kamera. Coba lagi sebentar lagi."
 
 
 def pastikan() -> None:
@@ -38,8 +40,27 @@ def pastikan() -> None:
 	frappe.local.conf[KUNCI] = pem
 
 
-def _kunci() -> ec.EllipticCurvePrivateKey:
-	return serialization.load_pem_private_key(replikasi.konfig(KUNCI).encode(), password=None)
+def _kunci() -> ec.EllipticCurvePrivateKey | None:
+	"""The signing key, or None (one error line, no key material) when it is missing or unreadable: `jwks` then
+	answers no keys and `tiket` refuses, never a 500."""
+	try:
+		kunci = serialization.load_pem_private_key(str(replikasi.konfig(KUNCI) or "").encode(), password=None)
+		if not isinstance(kunci, ec.EllipticCurvePrivateKey):
+			raise TypeError("not an EC key")
+		return kunci
+	except Exception as e:
+		_log().error(json.dumps({"galat": f"{KUNCI} tidak terbaca", "jenis": type(e).__name__}))
+		return None
+
+
+def _batas(user: str) -> bool:
+	"""At most BATAS `tiket` calls per user per minute (refused ones count too). Frappe's `rate_limit` counts per IP,
+	which a Pertamina office behind one NAT would share, and does nothing outside a request."""
+	k = frappe.cache.make_key(f"bpt_cctv_tiket:{user}")
+	n = frappe.cache.incrby(k, 1)
+	if n == 1 or frappe.cache.ttl(k) == -1:  # INCRBY makes a missing key without a TTL
+		frappe.cache.expire(k, 60)
+	return n <= BATAS
 
 
 def _kid(publik) -> str:
@@ -92,8 +113,10 @@ def daftar() -> list[dict]:
 	]
 
 
-def _terbit(user: str, kode: str, kamera: str, berlaku: int) -> str:
+def _terbit(user: str, kode: str, kamera: str, berlaku: int) -> str | None:
 	kunci = _kunci()
+	if kunci is None:
+		return None
 	iat = int(time.time())
 	klaim = {
 		"iss": "bpt",
@@ -110,12 +133,17 @@ def _terbit(user: str, kode: str, kamera: str, berlaku: int) -> str:
 @frappe.whitelist(methods=["POST"])
 def tiket(spbe: str, kamera: str = "gate") -> dict:
 	"""A token to watch one camera of one SPBE: `{token, url, berlaku}`, or `{pesan}` (never an error dialog)."""
+	if not _batas(frappe.session.user):
+		return {"pesan": SERING}
 	pilih = next((r for r in daftar() if r["kode"] == spbe), None) if isinstance(spbe, str) and spbe else None
 	if not pilih or not isinstance(kamera, str) or kamera not in pilih["kamera"]:
 		return {"pesan": TOLAK}
 	kode = pilih["kode"]
+	token = _terbit(frappe.session.user, kode, kamera, BERLAKU)
+	if not token:
+		return {"pesan": TOLAK}
 	return {
-		"token": _terbit(frappe.session.user, kode, kamera, BERLAKU),
+		"token": token,
 		"url": f"{_url()}/spbe/{kode}/{kamera}/index.m3u8",
 		"berlaku": BERLAKU,
 	}
@@ -125,8 +153,9 @@ def tiket(spbe: str, kamera: str = "gate") -> dict:
 def jwks() -> None:
 	"""The relay's key set, public parts only; the body is a bare JWKS (no `message` wrapper)."""
 	keys = []
-	if replikasi.konfig(KUNCI):
-		publik = _kunci().public_key()
+	kunci = _kunci()
+	if kunci:
+		publik = kunci.public_key()
 		jwk = ECAlgorithm.to_jwk(publik, as_dict=True)
 		keys.append({**jwk, "kid": _kid(publik), "alg": "ES256", "use": "sig"})
 	frappe.response.update({"keys": keys})
@@ -289,5 +318,26 @@ def _uji() -> None:
 			assert c["exp"] - c["iat"] == 1 and c["mediamtx_permissions"][0]["path"] == f"spbe/{a}/gate", c
 			for line in baris:
 				assert "eyJ" not in line, "a JWT reached the log"
+			# a missing or broken key: jwks answers no keys, tiket refuses, one error line each without key material
+			for rusak in (None, "rusak-bukan-pem", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"):
+				with replikasi.konfig_uji(bpt_cctv_kunci=rusak):
+					n = len(baris)
+					frappe.local.response = frappe._dict()
+					assert jwks() is None and frappe.local.response.get("keys") == [], frappe.local.response
+					assert len(baris) == n + 1 and "tidak terbaca" in baris[-1], baris[n:]
+					assert sebagai(pert, tiket, a) == {"pesan": TOLAK}, rusak
+					assert len(baris) == n + 2, baris[n:]
+					for line in baris[n:]:
+						assert "rusak" not in line and "AAAA" not in line and "BEGIN" not in line, line
+			# the per-user cap: call BATAS + 1 in the window is refused, another user is not
+			frappe.cache.delete(frappe.cache.make_key(f"bpt_cctv_tiket:{mor3}"))
+			k = frappe.cache.make_key(f"bpt_cctv_tiket:{pert}")
+			frappe.cache.set(k, BATAS)
+			frappe.cache.expire(k, 60)
+			assert sebagai(pert, tiket, a) == {"pesan": SERING}
+			assert "token" in sebagai(mor3, tiket, a)
+			assert 0 < frappe.cache.ttl(k) <= 60, "the cap's key has no TTL"
 	finally:
 		_log().removeHandler(tangkap)
+		for u in (pert, mor3, mor1, op_spbe, pemilik, "Guest", "Administrator"):
+			frappe.cache.delete(frappe.cache.make_key(f"bpt_cctv_tiket:{u}"))
