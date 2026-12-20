@@ -1,6 +1,8 @@
 # Site PC updates controlled from the cloud (design, 2026-12-16)
 
-Status: design agreed by Abel 2026-12-16 ("ikut saran" on the four decisions below); not built. Spans bpt (cloud),
+Status: design agreed by Abel 2026-12-16 ("ikut saran" on the four decisions below). The cloud side is built in bpt v0.0.116 (`bpt/rilis.py`, the three
+DocTypes, `perangkat.unduh`, nginx, the Bengkel page's Rilis panel); the agen-lokasi and spbe-gate sides are their own
+PRs. Spans bpt (cloud),
 agen-lokasi (site agent) and spbe-gate (PC SPBE). PC SPBE first, PC BPT later. Replaces the TODO entry "Site PC updates
 controlled from the cloud" and spbe-gate T-63 once built.
 
@@ -17,9 +19,14 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
    is on no server and not in CI. The public key is pinned in agen-lokasi (a tuple, so it can rotate) and in
    `bpt/rilis.py`.
 2. A new PC has `update_otomatis` on; the default target moves only after the pilot PC has passed 48 h on a release.
-3. Window: 02:00-04:45 WIB, retried every 15 min while a lane is busy, else the next night. "Update sekarang" waits up
-   to 60 min for an empty lane.
+3. Window: 02:00-04:45 WIB by default, retried every 15 min while a lane is busy, else the next night. "Update
+   sekarang" waits up to 60 min for an empty lane. Since 2026-12-20 the window is Setelan Rilis's `jendela_mulai` /
+   `jendela_selesai` (Developer menu, 30 min to 23 h, may cross midnight) and reaches the PC in `lapor`'s answer.
 4. No remote downgrade: fix forward with a new signed release; only the PC's own automatic rollback goes back.
+5. Releases are tagged on spbe-gate's `dev` (2026-12-20): manifest `cabang` is `dev` (`CABANG_RILIS`).
+6. A DEVELOPER on the spbe-gate tablet may press "Cek pembaruan" (2026-12-20): the PC asks the cloud now and installs
+   the cloud's effective target outside the window, like "Update sekarang"; `jeda` still stops it. Its run reports
+   `pemicu` `tablet` (`jadwal`, `cloud` for the other two).
 
 ## What the code allows today
 
@@ -31,7 +38,8 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
   download resumes). Verified 2026-12-16: Frappe passes a returned werkzeug `Response` through (`frappe/handler.py`
   `handle`); nginx 1.24 serves a POST answered with `X-Accel-Redirect` from an `alias` location (200) and honours
   `Range` (206); the device host is DNS only (`deploy/ansible/README.md`), so no Cloudflare size limit. Wire format:
-  `2026-12-16-kontrak-pembaruan-v1.md`.
+  `2026-12-16-kontrak-pembaruan-v1.md`. (2026-12-20: the internal location is the frappe_docker frontend's own
+  `/protected/`, not a host `alias`; see the bpt section.)
 - spbe-gate `install.sh` does `rm -rf $APP`, then `pnpm install`, `next build`, `uv sync` from the internet with the
   gate stopped: an update needs a mode that builds beside the running version, with no prompts.
 - Production DB is the apt PostgreSQL (`spbe_edge`): backups with `pg_dump -Fc`.
@@ -46,22 +54,31 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
   `sha256`, `ukuran`, `manifest` (the exact signed bytes), `tanda_tangan`, `berkas` (a path under `private/rilis/`, not a
   File row), `status` Uji / Siap / Ditarik. Not replicated, System Manager read only, changed only through `bpt.rilis`
   (the Perangkat Lokasi fence).
-- Single **Setelan Rilis**: default target per product, global `jeda` (pause).
+- Single **Setelan Rilis**: default target per product, global `jeda` (pause), the window `jendela_mulai` /
+  `jendela_selesai` (`HH:MM` WIB, defaults 02:00 / 04:45). Linked from the Developer sidebar (System Manager, modes
+  tunggal and sumber, `blokir.DEVELOPER_MODE`) beside the Bengkel page. Read-only form, like Setelan Akses: every
+  field is written only by `bpt.rilis` (`setelan`, `jeda`, `bawaan`), the form's buttons call them, a Desk save is
+  refused.
 - Perangkat Lokasi fields: `versi_app`, `versi_tujuan` (Link), `update_otomatis`, `pembaruan_id` (Int, bumped on every
   order), `pembaruan_sekarang`, `pembaruan_hasil` / `_waktu` / `_pesan`.
 - Audit: DocType **Riwayat Pembaruan PC** (uuid7, no Desk write, like Riwayat Dokumen SPBE): who set a target, pause or
   "Update sekarang", and every result `lapor` brings back; also lines in the existing audit log.
 - `bpt/rilis.py`, POST, mode sumber only, `bengkel._jaga` (System Manager by own Has Role rows, OTP), rate limited:
   `tarik(produk, tag)` fetches the GitHub Release asset and its signature with a read-only token kept only on the
-  cloud, verifies the Ed25519 signature against the pinned key and the manifest (`cabang` main, `produk`, sha256,
-  size), stores the file, makes the row Uji; `atur(pc, versi, otomatis)`, `sekarang(pc)`, `jeda(on)`,
-  `bawaan(produk, versi)`, `status(rilis)`. A PC's effective target is its own `versi_tujuan`, else the default; a
-  Ditarik release is never offered.
+  cloud, from the product's release repo (site config `bpt_rilis_repo`, `{"spbe-gate": "owner/repo"}`, default
+  `delta-anugrah/spbe-gate`; spbe-gate is public and its bundle holds the private agen-lokasi, so its CI makes only
+  draft releases, which a read-only token cannot read: the published release lives in a private release repo), verifies the Ed25519 signature against the pinned key and the manifest (`cabang` dev, `produk`, sha256,
+  size), makes the row Uji and queues the bundle's download (long queue job, size and SHA-256 checked); `atur(pc,
+  versi, otomatis)`, `sekarang(pc)`, `jeda(on)`, `bawaan(produk, versi, semua)`, `status(rilis, status)` (Uji -> Siap only with
+  the bundle on the server), `setelan(mulai, selesai)`. A PC's effective target is its own `versi_tujuan`, else the
+  default; only a Siap release is ever offered (Ditarik never).
 - Device method `bpt.perangkat.unduh(versi)` (POST): `jaga()`, the release must be this PC's effective target and its
-  `jenis`, 10 per hour; answers `X-Accel-Redirect: /_rilis/<sha256>.tar.gz` (Frappe's `/protected` pattern). Add it to
-  `perangkat_gerbang.METODE` (eight becomes nine), `METODE_PERAN` (both roles), `deploy/nginx/bpt-perangkat.conf.in`
-  (a 1m `location =` plus `location /_rilis/ { internal; alias ...; }`), `render.py periksa`, the contract §1.1 and
-  `.claude/rules/replikasi.md`.
+  `jenis`, 10 per hour. Served by Frappe's `/protected` pattern (amended 2026-12-20): the cloud has two nginx layers
+  (host device block, frappe_docker frontend) and only the frontend sees the site's files, so the app answers
+  `X-Accel-Redirect: /protected/private/rilis/<sha256>.tar.gz` when the frontend's `X-Use-X-Accel-Redirect` is present
+  and streams the file itself otherwise (a bench). Add it to `perangkat_gerbang.METODE` (twelve becomes thirteen),
+  `METODE_PERAN` (both roles), `deploy/nginx/bpt-perangkat.conf.in` (a 1m `location =` with `proxy_buffering off`; no
+  alias location), `render.py periksa`, the contract §4 and `.claude/rules/replikasi.md`.
 - Alarm reason `pembaruan-gagal` in `perangkat.alarm` when a rollback failed.
 - Bengkel page (`pcHtml`): installed version, target (Siap releases only), auto switch, last result and time, "Update
   sekarang" (still waits for an empty lane); a Rilis panel with "Terapkan ke semua" and the pause switch.
@@ -69,16 +86,20 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
 ## `lapor` contract: additive addendum, still v1 (dated, like 2026-12-02's)
 
 - Request, both optional: `versi_app` (`POLA_VERSI`); `pembaruan: {id:int, versi, hasil ∈ selesai | dikembalikan |
-  gagal | menunggu-lajur | ditolak | berjalan, langkah, waktu ISO, kode:str≤40}`. Old agents send neither.
+  gagal | menunggu-lajur | ditolak | berjalan, langkah, waktu ISO, kode:str≤40, pemicu?: jadwal | cloud | tablet}`.
+  Old agents send neither.
 - Answer adds `pembaruan` (null when there is no target): `{id, produk, versi, sha256, ukuran, manifest (b64),
-  tanda_tangan (b64), sekarang:bool, otomatis:bool, jeda:bool}`. Old agents read only their own keys.
+  tanda_tangan (b64), sekarang:bool, otomatis:bool, jeda:bool, jendela: {mulai, selesai}}`. Old agents read only their
+  own keys.
 - `id` makes "Update sekarang" idempotent; a result is stored only when its `id` equals the row's.
 
 ## Releases and signing
 
-- spbe-gate CI: on a `v*.*.*` tag that is an ancestor of `origin/main`, run `bundle.sh` (extended to put the agen-lokasi
+- spbe-gate CI: on a `v*.*.*` tag that is an ancestor of `origin/dev` (2026-12-20: releases are tagged on `dev`), run `bundle.sh` (extended to put the agen-lokasi
   tag in; agen-lokasi gets real tags, `__version__` is 1.0.0 today), write `manifest.json` (format and fields:
-  `2026-12-16-kontrak-pembaruan-v1.md` section 1), attach bundle and manifest unsigned to the GitHub Release.
+  `2026-12-16-kontrak-pembaruan-v1.md` section 1), attach bundle and manifest unsigned to a draft GitHub Release
+  (the signed set, `setup-pc-spbe-X.Y.Z.tar.gz`, `manifest.json`, `manifest.json.sig`, is then published in the private
+  release repo that `bpt_rilis_repo` names).
   spbe-gate has no tags yet (`.versi` is a `git describe` hash), so PCs installed before the first release report
   `versi_app` null.
 - Abel signs `manifest.json` offline with `tools/tanda.py` and uploads the `.sig`.
@@ -92,8 +113,11 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
   `/etc/perta-pas` through `Klien.unduh(metode, body, path, mulai)` (streamed, Range resume into a root-only
   `/var/lib/agen-pembaru/<sha>.part`); state saved to `keadaan.json` at every step.
 - Units from `install.sh`: `agen-pembaru.service` (oneshot, root, `TimeoutStartSec=90min`), `agen-pembaru.timer`
-  (`OnCalendar=*-*-* 02,03,04:00/15 Asia/Jakarta`, `OnBootSec=3min` to finish an interrupted update),
-  `agen-pembaru.path` (`PathModified=` the `sekarang` file).
+  (2026-12-20: `OnCalendar=*:0/15`, all day, `OnBootSec=3min` to finish an interrupted update, `Persistent=false`;
+  `perbarui` starts a scheduled run only inside the `jendela` from `tujuan.json`, default 02:00-04:45),
+  `agen-pembaru.path` (`PathModified=` the `sekarang` file), and `agen-pembaru-cek.path` / `.service` for the tablet's
+  "Cek pembaruan" request file (local wiring: `pembaruan-tambahan` C, folded here: group `pembaruan`, request dir
+  `/var/lib/perta-pas/pembaruan-minta/`, status file `/var/lib/perta-pas/pembaruan/status.json`).
 
 ## spbe-gate
 
@@ -109,6 +133,10 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
   `node-<versi>` with a symlink swapped with `app`), never in place before the swap.
 - `cek.sh --mesin`: `KODE|label` lines, so two runs diff.
 - `deploy/pc-spbe/README.md`: the update path.
+- Tablet, DEVELOPER only (2026-12-20): a "Pembaruan aplikasi" card (installed, cloud target, step and result, last
+  check) and "Cek pembaruan"; the edge's `GET /api/pembaruan` and `POST /api/pembaruan/cek` write the request file that
+  agen-lokasi's `agen-pembaru-cek.path` picks up (`perbarui --cek`: a fresh `lapor`, then the "sekarang" path with
+  `pemicu` `tablet`). It never bypasses the cloud's target, the signature or `jeda`.
 
 ## One update on a PC
 
@@ -153,8 +181,8 @@ touched. spbe-gate alembic migrations are expand-only where possible; `db_head` 
 ## Tests
 
 - bpt: `perangkat._check_umur` (old lapor body still works, new fields, the `pembaruan` answer, an `id` mismatch
-  ignored); new `bpt.rilis._check` (test key, bad signature, non-main tag, Ditarik, fence, roles, audit);
-  `perangkat_gerbang._check` (nine methods, `unduh` without a certificate or for another PC's version);
+  ignored, `pemicu`, `jendela`); new `bpt.rilis._check` (test key, bad signature, a non-dev `cabang`, Ditarik, fence,
+  roles, audit, the window's rules); `perangkat_gerbang._check` (thirteen methods, `unduh` without a certificate or for another PC's version);
   `replikasi.auth._check`, `render.py periksa`, `bengkel._check`, a Desk crawl of Bengkel; `tools/pc_tiruan.py`
   calls `unduh`.
 - agen-lokasi pytest `test_perbarui.py`: `awan_palsu` (Range, 403, wrong sha), a fake edge hold, a fake `install.sh`;
@@ -170,7 +198,7 @@ touched. spbe-gate alembic migrations are expand-only where possible; `db_head` 
 2. bpt: Rilis Perangkat, Setelan Rilis, Riwayat Pembaruan PC, the new fields, `rilis.py`, lapor additions, the alarm.
 3. bpt: the `unduh` door (layer 0, nginx, render.py, `METODE_PERAN`, checks); release to the cloud.
 4. bpt: Bengkel page UI.
-5. agen-lokasi: lapor additions, `Klien.unduh`, `perbarui.py`, the three units, the pinned key, real tags on main.
+5. agen-lokasi: lapor additions, `Klien.unduh`, `perbarui.py`, the three units, the pinned key, real tags (on `dev`, like spbe-gate's).
 6. spbe-gate: edge hold, tablet banner, reload on a version change.
 7. spbe-gate: `install.sh --perbarui`, `cek.sh --mesin`, manifest in `bundle.sh`, `tools/tanda.py`, the release
    workflow.

@@ -469,10 +469,14 @@ def _check():
 				return code, data, alasan
 
 			assert perangkat.METODE_PERAN == {
-				"PC BPT": ("bpt.retest.kirim", "bpt.kamera.unggah", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
+				"PC BPT": (
+					"bpt.retest.kirim", "bpt.kamera.unggah", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang",
+					"bpt.perangkat.unduh",
+				),
 				"Gate SPBE": (
 					"bpt.spbe.kirim", "bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen", "bpt.spbe.tarik_master",
 					"bpt.spbe.cari", "bpt.spbe.daftar_tag", "bpt.spbe.gi", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang",
+					"bpt.perangkat.unduh",
 				),
 			}, "perangkat.METODE_PERAN changed: the contract and the agent mirror it"
 			assert perangkat.pengguna_pc(pc["bpt"][0]) and perangkat.pengguna_pc(pc["spbe"][0])

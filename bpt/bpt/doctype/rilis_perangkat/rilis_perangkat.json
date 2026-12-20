@@ -1,0 +1,172 @@
+{
+ "actions": [],
+ "autoname": "Prompt",
+ "creation": "2026-12-20 09:00:00.000000",
+ "description": "Rilis aplikasi PC lokasi yang sudah diambil dari GitHub dan tanda tangannya cocok. Baris hanya diubah lewat layar Lokasi (Rilis PC).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "produk",
+  "versi",
+  "jenis",
+  "status",
+  "col_1",
+  "tag",
+  "commit",
+  "cabang",
+  "dibuat",
+  "berkas_section",
+  "sha256",
+  "ukuran",
+  "berkas",
+  "db_head",
+  "agen",
+  "tanda_section",
+  "manifest",
+  "tanda_tangan"
+ ],
+ "fields": [
+  {
+   "fieldname": "produk",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Produk",
+   "options": "\nspbe-gate",
+   "read_only": 1
+  },
+  {
+   "fieldname": "versi",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Versi",
+   "length": 20,
+   "read_only": 1
+  },
+  {
+   "fieldname": "jenis",
+   "fieldtype": "Select",
+   "label": "Jenis PC",
+   "options": "\nSPBE\nBPT",
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "\nUji\nSiap\nDitarik",
+   "read_only": 1
+  },
+  {
+   "fieldname": "col_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tag",
+   "fieldtype": "Data",
+   "label": "Tag",
+   "length": 20,
+   "read_only": 1
+  },
+  {
+   "fieldname": "commit",
+   "fieldtype": "Data",
+   "label": "Commit",
+   "length": 40,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cabang",
+   "fieldtype": "Data",
+   "label": "Cabang",
+   "length": 20,
+   "read_only": 1
+  },
+  {
+   "fieldname": "dibuat",
+   "fieldtype": "Data",
+   "label": "Dibuat CI",
+   "length": 40,
+   "read_only": 1
+  },
+  {
+   "fieldname": "berkas_section",
+   "fieldtype": "Section Break",
+   "label": "Berkas"
+  },
+  {
+   "fieldname": "sha256",
+   "fieldtype": "Data",
+   "label": "SHA-256",
+   "length": 64,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ukuran",
+   "fieldtype": "Int",
+   "label": "Ukuran (byte)",
+   "read_only": 1
+  },
+  {
+   "description": "Kosong sampai bundel selesai diunduh dan cocok dengan SHA-256 di manifest.",
+   "fieldname": "berkas",
+   "fieldtype": "Data",
+   "label": "Berkas di server",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "db_head",
+   "fieldtype": "Data",
+   "label": "Migrasi DB terakhir",
+   "length": 64,
+   "read_only": 1
+  },
+  {
+   "fieldname": "agen",
+   "fieldtype": "Data",
+   "label": "Versi agen",
+   "length": 20,
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "tanda_section",
+   "fieldtype": "Section Break",
+   "label": "Manifest dan tanda tangan"
+  },
+  {
+   "description": "Base64 dari byte manifest yang ditandatangani, persis seperti diterima.",
+   "fieldname": "manifest",
+   "fieldtype": "Long Text",
+   "label": "Manifest",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tanda_tangan",
+   "fieldtype": "Data",
+   "label": "Tanda tangan (base64)",
+   "length": 100,
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-20 09:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Rilis Perangkat",
+ "naming_rule": "Set by user",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "versi"
+}

@@ -380,7 +380,7 @@ PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
 def ensure_setup():
 	"""Custom fields, workstation types and read access for BPT users. Safe to run again (install and migrate)."""
-	from bpt import akses, akun_pc, perangkat, retest
+	from bpt import akses, akun_pc, perangkat, retest, rilis
 	from bpt.replikasi import akun, cocok, pastikan_mode
 
 	pastikan_mode()  # an unknown bpt_mode stops migrate before anything is written
@@ -390,6 +390,7 @@ def ensure_setup():
 	retest.pastikan()  # Retest Tabung's daily-cap indexes (bpt/retest.py)
 	perangkat.pastikan()  # the role Gate SPBE (bpt/perangkat.py)
 	cocok.pastikan()  # the SPBE event DocTypes' date indexes for reconciliation (bpt/replikasi/cocok.py)
+	rilis.pastikan()  # Setelan Rilis's default update window, once (bpt/rilis.py)
 	create_custom_fields(
 		{
 			"Plant Floor": [

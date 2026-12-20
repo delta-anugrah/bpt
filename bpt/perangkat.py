@@ -38,11 +38,14 @@ JENIS = {"BPT": "PC BPT", "SPBE": "Gate SPBE"}  # PC kind -> the role of its acc
 STATUS = ("Menunggu aktivasi", "Aktif", "Dicabut")
 # role -> the methods its token may call (the token gate, `auth._saring_pc`); `lapor` and `perpanjang` are shared
 METODE_PERAN = {
-	"PC BPT": ("bpt.retest.kirim", "bpt.kamera.unggah", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang"),
+	"PC BPT": (
+		"bpt.retest.kirim", "bpt.kamera.unggah", "bpt.perangkat.lapor", "bpt.perangkat.perpanjang",
+		"bpt.perangkat.unduh",
+	),
 	"Gate SPBE": (
 		"bpt.spbe.kirim", "bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen", "bpt.spbe.tarik_master", "bpt.spbe.cari",
 		"bpt.spbe.daftar_tag", "bpt.spbe.gi", "bpt.perangkat.lapor",
-		"bpt.perangkat.perpanjang",
+		"bpt.perangkat.perpanjang", "bpt.perangkat.unduh",
 	),
 }
 DOCTYPE = "Perangkat Lokasi"
@@ -73,6 +76,9 @@ HARI_PERPANJANG = 30  # renewal opens this many days before the leaf's notAfter
 HARI_SIDIK_LAMA = 7  # the previous leaf stays valid this long after a renewal
 BATAS_LAPOR = (5, 60)  # lapor calls per account: (count, seconds)
 BATAS_PERPANJANG = (5, 3600)  # perpanjang calls per account
+BATAS_UNDUH = (10, 3600)  # unduh calls per account (update contract 4)
+TEKS_BUKAN_TUJUAN = "Bukan versi tujuan."
+TEKS_BERKAS_BELUM = "Berkas rilis belum tersedia."
 ANGKA_MAKS = 1_000_000_000  # antrian and karantina
 WAKTU_MAKS = 40  # characters of an ISO `tertua`
 _KETIK = str.maketrans("OIL", "011")  # what a code typed from paper may hold instead of 0 and 1
@@ -113,6 +119,15 @@ _BIDANG = {
 	"karantina": ("Int", {"read_only": 1}),
 	"karantina_dialarm": ("Int", {"hidden": 1, "read_only": 1}),
 	"versi_agen": ("Data", {"length": 20, "read_only": 1}),
+	# site PC updates (bpt/rilis.py, contract 2026-12-16-kontrak-pembaruan-v1)
+	"versi_app": ("Data", {"length": 20, "read_only": 1}),
+	"versi_tujuan": ("Link", {"options": "Rilis Perangkat", "read_only": 1}),
+	"update_otomatis": ("Check", {"default": "1", "read_only": 1}),
+	"pembaruan_id": ("Int", {"read_only": 1}),
+	"pembaruan_sekarang": ("Check", {"read_only": 1}),
+	"pembaruan_hasil": ("Data", {"length": 20, "read_only": 1}),
+	"pembaruan_waktu": ("Datetime", {"read_only": 1}),
+	"pembaruan_pesan": ("Data", {"length": 80, "read_only": 1}),
 }
 _HAK = (
 	*("create", "write", "delete", "submit", "cancel", "amend"),
@@ -703,53 +718,70 @@ def _waktu_iso(teks) -> datetime | None:
 
 
 @frappe.whitelist(methods=["POST"])
-def lapor(antrian=None, tertua=None, versi_agen=None, karantina=None, **kwargs):
+def lapor(antrian=None, tertua=None, versi_agen=None, karantina=None, versi_app=None, pembaruan=None, **kwargs):
 	"""The PC's heartbeat, every 60 s (contract 4): what waits on it (`antrian`, the oldest item `tertua`, `karantina`)
 	and its agent version, stored on its row. Answer `{perpanjang, waktu_server}`: whether to renew now, and the
-	cloud's clock (ISO with milliseconds and the site's offset) for the agent's skew check. Untyped parameters."""
+	cloud's clock (ISO with milliseconds and the site's offset) for the agent's skew check. Untyped parameters.
+	Update addendum (`2026-12-16-kontrak-pembaruan-v1.md` 2): optional `versi_app` and `pembaruan` (the last result,
+	`pemicu` included); a PC of a kind with releases (`rilis.JENIS_PRODUK`) also gets `pembaruan` back (null: no
+	target). Old agents send neither and read only their own keys."""
 	_kosongkan_form()
 	baris = {"id": secrets.token_hex(8), "ip": _info()["ip"]}
-	return _tanpa_galat(baris, _lapor, antrian, tertua, versi_agen, karantina, baris)
+	return _tanpa_galat(baris, _lapor, antrian, tertua, versi_agen, karantina, baris, versi_app, pembaruan)
 
 
-def _lapor(antrian, tertua, versi_agen, karantina, baris: dict) -> dict:
+def _lapor(antrian, tertua, versi_agen, karantina, baris: dict, versi_app=None, pembaruan=None) -> dict:
 	from zoneinfo import ZoneInfo
+
+	from bpt import rilis
 
 	pc = jaga()
 	baris.update(nama=pc.nama, jenis=pc.jenis)
 	_batas(f"lapor:{pc.user}", *BATAS_LAPOR, _info())
 	waktu = _waktu_iso(tertua)
+	tambahan = rilis.periksa_lapor(versi_app, pembaruan)
 	if not (
 		all(type(x) is int and 0 <= x <= ANGKA_MAKS for x in (antrian, karantina))
 		and (tertua is None or waktu)
 		and isinstance(versi_agen, str)
 		and re.fullmatch(POLA_VERSI, versi_agen)
+		and tambahan
 	):
 		audit(hasil="tolak:parameter", **baris)
 		frappe.throw(TEKS_PARAM, frappe.ValidationError)
 	# `karantina_dialarm` is the high-water mark `alarm` writes: it follows a drain down (min), so the next
 	# quarantine above the new count alarms again. The row lock orders this with `alarm`'s write, which is one
 	# UPDATE taking least(current karantina, its snapshot), so neither side stores a stale high mark
-	alarmed = frappe.db.get_value(DOCTYPE, pc.nama, "karantina_dialarm", for_update=True) or 0
-	frappe.db.set_value(
+	lama = frappe.db.get_value(
 		DOCTYPE,
 		pc.nama,
-		{
-			"terakhir_lapor": now_datetime(),
-			"antrian": antrian,
-			"tertua": waktu,
-			"karantina": karantina,
-			"karantina_dialarm": min(alarmed, karantina),
-			"versi_agen": versi_agen,
-		},
-		update_modified=False,
+		[
+			*("karantina_dialarm", "pembaruan_id", "pembaruan_hasil", "pembaruan_pesan", "pembaruan_sekarang"),
+			*("versi_tujuan", "update_otomatis"),
+		],
+		as_dict=True,
+		for_update=True,
 	)
+	nilai = {
+		"terakhir_lapor": now_datetime(),
+		"antrian": antrian,
+		"tertua": waktu,
+		"karantina": karantina,
+		"karantina_dialarm": min(lama.karantina_dialarm or 0, karantina),
+		"versi_agen": versi_agen,
+	}
+	if tambahan[0]:  # an agent without the addendum sends none: keep what was stored
+		nilai["versi_app"] = tambahan[0]
+	pembaruan_jawab = rilis.terima_lapor(pc, lama, tambahan[1], nilai)
+	frappe.db.set_value(DOCTYPE, pc.nama, nilai, update_modified=False)
 	kabar(pc.nama)
 	zona = ZoneInfo(frappe.utils.get_system_timezone())
 	jawab = {
 		"perpanjang": _perlu_perpanjang(pc),
 		"waktu_server": datetime.now(zona).isoformat(timespec="milliseconds"),
 	}
+	if pc.jenis in rilis.JENIS_PRODUK:
+		jawab["pembaruan"] = pembaruan_jawab
 	if pc.jenis == "BPT" and pc.plant_floor:
 		from bpt import retest
 
@@ -804,6 +836,40 @@ def _perpanjang(csr, baris: dict):
 	frappe.db.commit()
 	audit(hasil="perpanjang", lama=pc.lama, **baris)
 	return jawab
+
+
+@frappe.whitelist(methods=["POST"])
+def unduh(versi=None, **kwargs):
+	"""The bundle of this PC's effective target (update contract 4): the device check, 10 calls an hour per account
+	(429), `versi` by POLA_VERSI (417), it must be this PC's effective target (`rilis.tujuan`: its own or the default,
+	Siap, its product and kind) else 409 TEKS_BUKAN_TUJUAN, the stored file else a plain 503 TEKS_BERKAS_BELUM. The
+	answer is the file itself (`rilis.kirim_berkas`): 200, or 206 for a `Range: bytes=<start>-` request."""
+	_kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": _info()["ip"]}
+	return _tanpa_galat(baris, _unduh, versi, baris)
+
+
+def _unduh(versi, baris: dict):
+	from bpt import rilis
+
+	pc = jaga()
+	baris.update(nama=pc.nama, jenis=pc.jenis)
+	_batas(f"unduh:{pc.user}", *BATAS_UNDUH, _info())
+	if not (isinstance(versi, str) and re.fullmatch(POLA_VERSI, versi)):
+		audit(hasil="tolak:parameter", **baris)
+		frappe.throw(TEKS_PARAM, frappe.ValidationError)
+	sendiri = frappe.db.get_value(DOCTYPE, pc.nama, "versi_tujuan")
+	r = rilis.tujuan({"jenis": pc.jenis, "versi_tujuan": sendiri})
+	if not r or r.versi != versi:
+		audit(hasil="tolak:bukan-tujuan", versi=versi, **baris)
+		frappe.throw(TEKS_BUKAN_TUJUAN, BelumWaktunya)  # 409
+	if not (r.berkas and os.path.exists(rilis.jalur_berkas(r.sha256))):
+		replikasi.audit_terbatas("perangkat-berkas-belum", pc.user, hasil="tolak:berkas-belum", **baris)
+		frappe.local.response["http_status_code"] = 503
+		frappe.msgprint(TEKS_BERKAS_BELUM)
+		return None
+	audit(hasil="unduh", versi=versi, rentang=_header("Range")[:40], **baris)
+	return rilis.kirim_berkas(r)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -872,16 +938,22 @@ SQL_ALARM = """
 		coalesce(p.terakhir_lapor, p.modified) < %(basi)s as basi,
 		p.antrian > %(antrian)s as antrian,
 		p.karantina > p.karantina_dialarm as karantina_naik,
-		p.tertua < %(tua)s as tua
+		p.tertua < %(tua)s as tua,
+		coalesce(p.pembaruan_hasil = 'gagal', 0) as pembaruan_gagal
 	from `tabPerangkat Lokasi` p left join `tabPlant Floor` f on f.name = p.plant_floor
 		left join `tabSPBE` s on s.name = p.spbe
 	where p.status = 'Aktif' and (
 		coalesce(p.terakhir_lapor, p.modified) < %(basi)s or p.antrian > %(antrian)s
-		or p.karantina > p.karantina_dialarm or p.tertua < %(tua)s)
+		or p.karantina > p.karantina_dialarm or p.tertua < %(tua)s or p.pembaruan_hasil = 'gagal')
 	order by p.name
 """
-# the reason codes in the order a subject lists them, each the row key above that sets it
-ALASAN = (("lapor-basi", "basi"), ("antrian", "antrian"), ("karantina", "karantina_naik"), ("antrian-tua", "tua"))
+# the reason codes in the order a subject lists them, each the row key above that sets it; `pembaruan-gagal`: the
+# PC's own rollback failed (update contract 3.2), the lanes stay held until the hold's TTL; it alarms every hour
+# until a later result replaces it
+ALASAN = (
+	("lapor-basi", "basi"), ("antrian", "antrian"), ("karantina", "karantina_naik"), ("antrian-tua", "tua"),
+	("pembaruan-gagal", "pembaruan_gagal"),
+)
 
 
 def alarm() -> int:
@@ -1466,6 +1538,11 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 	frappe.db.set_value(DOCTYPE, m.nama, "sidik_lama_sampai", now_datetime() - timedelta(seconds=1))
 	ditolak("perangkat:sidik", m.user, sidik3, lapor_m())
 
+	# site PC updates (contract 2026-12-16-kontrak-pembaruan-v1 2 and 4): lapor's addendum and the unduh door
+	from bpt import rilis
+
+	rilis._uji_lapor(frappe._dict(m, sidik=sidik4), s, sebagai, ditolak, lapor_m, row, bersih)
+
 	# nonaktif (Review Focus 2)
 	frappe.db.set_value("Plant Floor", pf, "bpt_nonaktif", 1)
 	try:
@@ -1543,7 +1620,10 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 		frappe.db.set_value(
 			DOCTYPE,
 			nama,
-			{"terakhir_lapor": now_datetime(), "antrian": 0, "tertua": None, "karantina": 0, "karantina_dialarm": 0, **kw},
+			{
+				"terakhir_lapor": now_datetime(), "antrian": 0, "tertua": None, "karantina": 0, "karantina_dialarm": 0,
+				"pembaruan_hasil": None, **kw,
+			},
 			update_modified=False,
 		)
 
@@ -1612,6 +1692,8 @@ def _uji_umur(pf: str, gerbang: str, bersih) -> None:
 		("karantina", {"karantina": 2}, ["karantina"]),
 		("antrian-tua", {"tertua": now_datetime() - timedelta(days=HARI_TERTUA + 1)}, ["antrian-tua"]),
 		("tertua pas di batas", {"tertua": now_datetime() - timedelta(days=HARI_TERTUA - 1)}, None),
+		("pembaruan-gagal", {"pembaruan_hasil": "gagal"}, ["pembaruan-gagal"]),
+		("pembaruan dikembalikan", {"pembaruan_hasil": "dikembalikan"}, None),
 		("semua", {"terakhir_lapor": basi, "antrian": ANTRIAN_MAKS + 1, "karantina": 1, "tertua": now_datetime() - timedelta(days=HARI_TERTUA + 1)}, ["lapor-basi", "antrian", "karantina", "antrian-tua"]),
 	):
 		atur(a.nama, **kw)

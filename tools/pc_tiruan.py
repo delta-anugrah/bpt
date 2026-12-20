@@ -12,6 +12,7 @@ the CSR; needs Python 3.14 (`python3.14`). DEV AND TEST ONLY.
     python3.14 tools/pc_tiruan.py siap --url U [--tunggu 90] [...]
     python3.14 tools/pc_tiruan.py retest --url U --dir D --json F [...]
     python3.14 tools/pc_tiruan.py unggah --url U --dir D --id-mesin X --stasiun N --berkas F [...]
+    python3.14 tools/pc_tiruan.py unduh --url U --dir D --versi X.Y.Z --keluar F [--lanjut] [...]
 
 Two modes. Through nginx (`--url https://localhost:8445 --ca <replication ca.crt>`): TLS verified against `--ca`, and
 after activation the PC presents `klien.pem` (leaf + intermediate) with `kunci.pem`. Straight to the bench (`--url
@@ -123,10 +124,14 @@ def multipart(medan: dict, nama: str, isi: bytes) -> tuple[bytes, str]:
 	return b"".join(bagian) + f"--{batas}--\r\n".encode(), f"multipart/form-data; boundary={batas}"
 
 
-def kirim(a, metode: str, badan: dict, d: str | None = None, berkas: tuple | None = None) -> tuple:
+def kirim(
+	a, metode: str, badan: dict, d: str | None = None, berkas: tuple | None = None, kepala: dict | None = None,
+	keluar: str | None = None,
+) -> tuple:
 	"""POST JSON to a device method, or with `berkas` ((part name, bytes)) `badan` as form fields plus that file part.
 	`d`: an activated PC's folder (its token, and its certificate: presented over TLS, or as `X-BPT-Sertifikat` in the
-	bench mode). Returns (HTTP status or 0, parsed JSON or None, text)."""
+	bench mode). `kepala`: extra request headers. `keluar`: a 200/206 body is streamed into that file (appended on 206)
+	and the text is `<status> <Content-Range>`. Returns (HTTP status or 0, parsed JSON or None, text)."""
 	if berkas:
 		data, jenis = multipart(badan, *berkas)
 	else:
@@ -149,9 +154,16 @@ def kirim(a, metode: str, badan: dict, d: str | None = None, berkas: tuple | Non
 				konteks.load_cert_chain(os.path.join(d, "klien.pem"), os.path.join(d, "kunci.pem"))
 			except (OSError, ssl.SSLError) as e:
 				gagal_pakai(f"klien.pem/kunci.pem tidak terbaca: {type(e).__name__}")
+	for k, v in (kepala or {}).items():
+		req.add_header(k, v)
 	opener = urllib.request.build_opener(_TanpaAlih, urllib.request.HTTPSHandler(context=konteks))
 	try:
 		with opener.open(req, timeout=60) as r:
+			if keluar and r.status in (200, 206):
+				with open(keluar, "ab" if r.status == 206 else "wb") as f:
+					while potong := r.read(1 << 20):
+						f.write(potong)
+				return r.status, None, r.headers.get("Content-Range") or ""
 			status, teks = r.status, r.read().decode("utf-8", "replace")
 	except urllib.error.HTTPError as e:
 		status, teks = e.code, e.read().decode("utf-8", "replace")
@@ -308,6 +320,27 @@ def unggah(a) -> int:
 	return 1 if m["hasil"] == "tolak" else 0
 
 
+def unduh(a) -> int:
+	"""This PC's release bundle from `bpt.perangkat.unduh` (kontrak-pembaruan-v1 section 4) into `--keluar`: the whole
+	file, or with `--lanjut` the rest after the bytes already there (`Range: bytes=<size>-`, appended on a 206). Prints
+	`unduh <status> <size> <sha256>`; exit 1 on a non-2xx."""
+	import hashlib
+
+	_siap_dir(a.dir)
+	kepala = {}
+	if a.lanjut and os.path.isfile(a.keluar):
+		kepala["Range"] = f"bytes={os.path.getsize(a.keluar)}-"
+	status, jawab, teks = kirim(a, "bpt.perangkat.unduh", {"versi": a.versi}, a.dir, kepala=kepala, keluar=a.keluar)
+	if status not in (200, 206):
+		return gagal(status, jawab, teks)
+	h = hashlib.sha256()
+	with open(a.keluar, "rb") as f:
+		while potong := f.read(1 << 20):
+			h.update(potong)
+	print(f"unduh {status} {os.path.getsize(a.keluar)} {h.hexdigest()}")
+	return 0
+
+
 def siap(a) -> int:
 	batas = time.monotonic() + a.tunggu
 	while True:
@@ -343,6 +376,11 @@ def main(argv=None) -> int:
 	s.add_argument("--id-mesin", required=True)
 	s.add_argument("--stasiun", required=True, type=int)
 	s.add_argument("--berkas", required=True, help="the WebP lossless photo")
+	s = sub.add_parser("unduh", parents=[umum])
+	s.add_argument("--dir", required=True)
+	s.add_argument("--versi", required=True, help="the release, X.Y.Z (the PC's target)")
+	s.add_argument("--keluar", required=True, help="file the bundle is written to")
+	s.add_argument("--lanjut", action="store_true", help="resume: Range from the size already in --keluar")
 	a = p.parse_args(argv)
 	bagian = urllib.parse.urlsplit(a.url)
 	if bagian.scheme not in ("http", "https") or not bagian.hostname or bagian.path not in ("", "/"):
@@ -353,7 +391,8 @@ def main(argv=None) -> int:
 		gagal_pakai("http polos hanya untuk 127.0.0.1, localhost atau BPT_HOST_IP")
 	a.gerbang = baca(a.gerbang_file).strip() if a.gerbang_file else None
 	return {
-		"aktivasi": aktivasi, "lapor": lapor, "perpanjang": perpanjang, "siap": siap, "retest": retest, "unggah": unggah
+		"aktivasi": aktivasi, "lapor": lapor, "perpanjang": perpanjang, "siap": siap, "retest": retest, "unggah": unggah,
+		"unduh": unduh,
 	}[a.perintah](a)
 
 

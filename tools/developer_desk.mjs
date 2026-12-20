@@ -71,11 +71,11 @@ const SB = (page, key) => page.evaluate(k => {
 // what each mode keeps (blokir.DEVELOPER_MODE), the pages to open, the tile's first link, a non-System-Manager to try
 const MODE = py('from bpt.replikasi import mode\nprint(mode())');
 const HARAP = {
-  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Lokasi', 'Company', 'Sistem', 'setelan-akses', 'kunci-api'],
+  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Lokasi', 'Setelan Rilis', 'Company', 'Sistem', 'setelan-akses', 'kunci-api'],
     buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/setelan-akses', '/desk/kunci-api'],
     tile: /setelan-kamera/, lain: 'pemilik@sumedang.test'},
-  sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Lokasi', 'bengkel', 'Perangkat', 'Perangkat Lokasi', 'Sistem', 'setelan-akses', 'kunci-api'],
-    buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi', '/desk/setelan-akses', '/desk/kunci-api'], tile: /setelan-kamera/,
+  sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Lokasi', 'bengkel', 'Setelan Rilis', 'Perangkat', 'Perangkat Lokasi', 'Sistem', 'setelan-akses', 'kunci-api'],
+    buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/setelan-rilis', '/desk/perangkat-lokasi', '/desk/setelan-akses', '/desk/kunci-api'], tile: /setelan-kamera/,
     lain: py('print((frappe.get_all("Has Role", {"role": "Pemilik BPT", "parenttype": "User"}, pluck="parent", limit=1) or [""])[0])')},
   salinan: {sb: ['Replikasi', 'Status Replikasi', 'Arsip Replikasi'], buka: ['/desk/status-replikasi', '/desk/arsip-replikasi'],
     // a Pertamina user without a temporary password (an expired one is refused at sign-in, rightly)
@@ -114,8 +114,8 @@ try {
     const akar = '.page-container[data-page-route="kunci-api"]';
     await page.waitForSelector(akar + ' .bpt-kunci .kartu', {timeout: 15000}).catch(() => fails.push('Kunci API: no keys'));
     const isi = await page.textContent(akar).catch(() => '');
-    check(await page.locator(akar + ' .bpt-kunci .kartu').count() === 5, 'Kunci API: not five keys: ' + isi.slice(0, 200));
-    check(await page.locator(akar + ' .bpt-kunci .indicator-pill').count() === 5, 'Kunci API: a key without its status');
+    check(await page.locator(akar + ' .bpt-kunci .kartu').count() === 6, 'Kunci API: not six keys: ' + isi.slice(0, 200));
+    check(await page.locator(akar + ' .bpt-kunci .indicator-pill').count() === 6, 'Kunci API: a key without its status');
     check(await page.locator(akar + ' .page-actions button:has-text("Tes semua")').count() > 0, 'Kunci API: no Tes semua button');
     const kunci = JSON.parse(py('import json\nfrom bpt import kunci_api\nc = frappe.get_site_config()\nprint(json.dumps([c[k] for k in kunci_api.KUNCI if isinstance(c.get(k), str) and len(c[k]) > 4]))'));
     check(kunci.every(v => !isi.includes(v)), 'Kunci API shows a whole key');

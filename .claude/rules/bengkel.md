@@ -175,7 +175,9 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 - `daftar` sends each bengkel's owners, operator count (`operator`) and e-mails (`operator_email`, the PT view's
   "Operator" line, Abel 2026-12-18; same `_pengguna_peran` scope) and PCs (`pc`, newest first: `nama`,
   `jenis`, `status`, `kode_berlaku_sampai`, `sertifikat_sampai`, `terakhir_lapor`, `antrian`, `karantina`,
-  `versi_agen`, read from `Perangkat Lokasi` by `PC_KOLOM`; never `kode_hash` or `sidik`, and `_check` asserts no code
+  `versi_agen`, and the update fields `versi_app`, `versi_tujuan`, `update_otomatis`, `pembaruan_sekarang`,
+  `pembaruan_hasil`, `pembaruan_waktu`, `pembaruan_pesan` (2026-12-20), read from `Perangkat Lokasi` by `PC_KOLOM`
+  (`KUNCI_PC`); never `kode_hash` or `sidik`, and `_check` asserts no code
   or hash is anywhere in the answer), each with `jenis`; `situs_spbe`, one entry per SPBE site with the same keys plus
   `gerbang` (its gate row, or None); the registered PTs not yet a bengkel, the gate rows (`spbe`: `nama`, `nama_spbe`,
   `mor`, `plant_floor`), `lokasi_spbe` (SPBE sites with no gate row) and the SPBE PCs (`pc_spbe`), and `pc_aktif` (whether the device host's gate secret `bpt_perangkat_gerbang` is set and
@@ -240,6 +242,12 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   3 s while it shows, with no "Memuat…" flash. A list view calls `realtime.off("list_update")` for every handler, so
   `bengkel.js`'s `on_page_show` calls `wrapper.bengkel.tampil()` to hook it again. A one-minute timer redraws the
   relative times and stale marks without a call. Check: `perangkat._check_umur` asserts lapor's event.
+- **Site PC updates** (2026-12-20, `bpt/rilis.py`, `replikasi.md` Site PC updates): `muat` also calls
+  `bpt.rilis.daftar`; a refusal there only hides the update parts. The PT list starts with a "Rilis PC SPBE" panel
+  (Ambil rilis by tag, Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik) and
+  each PC SPBE that is not Dicabut has an update line (versi now, target with "(bawaan)" when it follows the default,
+  otomatis, the last result, a "menunggu update" chip, Atur and Update sekarang). Those buttons call `bpt.rilis.*`
+  (guarded by this page's own `_jaga`), never a method here; a PC BPT gets no update line.
 
 ## Checks
 

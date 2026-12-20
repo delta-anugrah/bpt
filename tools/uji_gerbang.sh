@@ -269,7 +269,7 @@ if [ -n "$UTAMA" ]; then
 	minta_utama -H 'Authorization: token a:b' "$UTAMA/"
 	harap "utama-auth" 403
 	# Desk's own replikasi methods are not the gate's: the temporary-password change, the Pengguna screens (2026-12-02);
-	# nor are the Bengkel page's perangkat.tambah and cabut (only the PC's three doors are, 2026-12-07)
+	# nor are the Bengkel page's perangkat.tambah and cabut (only the PC's doors are: aktivasi, lapor, perpanjang, unduh)
 	for jalur in /api/method/bpt.replikasi.akun.ganti_sandi /api/method/bpt.replikasi.akun_pemilik.daftar \
 		/api/method/bpt.perangkat.tambah /api/method/bpt.perangkat.cabut; do
 		minta_utama -X POST "$UTAMA$jalur"

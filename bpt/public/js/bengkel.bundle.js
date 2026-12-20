@@ -125,6 +125,16 @@ const CSS = `
 .bpt-bengkel .pt-detail .judul-pt{font-size:1.25rem}
 .bpt-bengkel .pt-detail .tambah-lain{align-self:flex-start}
 .bpt-bengkel .pesan{color:var(--text-muted);padding:32px 0;text-align:center;background:var(--card-bg);border:1px dashed var(--border-color);border-radius:var(--border-radius-lg)}
+.bpt-bengkel .pc .pembaruan{font-size:var(--text-xs);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.bpt-bengkel .pc .pembaruan .gagal{color:var(--red-600,#dc2626);font-weight:500}
+.bpt-bengkel .pc .pembaruan .btn{padding:0 6px;font-size:var(--text-xs)}
+.bpt-bengkel .rilis{margin-bottom:14px}
+.bpt-bengkel .rilis table{width:100%;font-size:var(--text-sm)}
+.bpt-bengkel .rilis td,.bpt-bengkel .rilis th{padding:6px 16px;border-top:1px solid var(--border-color);vertical-align:middle}
+.bpt-bengkel .rilis th{color:var(--text-muted);font-weight:400;font-size:var(--text-xs)}
+.bpt-bengkel .rilis td.aksi{text-align:right;white-space:nowrap}
+.bpt-bengkel .rilis td.aksi .btn{padding:2px 8px;font-size:var(--text-xs);margin-left:4px}
+.bpt-bengkel .chip.jeda{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
 @media (max-width:767px){.bpt-bengkel .kaki{flex-wrap:wrap}.bpt-bengkel .kisi{grid-template-columns:1fr}.bpt-bengkel .alat{flex-wrap:wrap}.bpt-bengkel .alat input{max-width:none}}
 .bpt-bengkel-dialog .bpt-salah{color:var(--red-600);font-size:var(--text-sm);margin-top:4px}
 .bpt-bengkel-dialog .bpt-galat .form-control{border:1px solid var(--red-500,#ef4444)!important}
@@ -288,12 +298,16 @@ bpt.bengkel.pasang = function (page) {
 	let data = { bengkel: [], situs_spbe: [], terdaftar: [], pc_aktif: true, spbe: [], pc_spbe: [] };
 	let dimuat = false;
 	let cari = "";
+	let rilis = null; // bpt.rilis.daftar: {rilis, bawaan, jeda, jendela, token}
 
 	// `diam`: a refresh from a PC's change or the clock, no "Memuat…" flash
 	async function muat(diam = false) {
 		if (!dimuat && !diam) isi.find(".daftar").html('<div class="pesan bpt-memuat">Memuat…</div>');
 		try {
-			data = (await panggil("daftar", {}, "GET")) || data;
+			// the releases (bpt/rilis.py) beside the sites; a refusal there only hides the update parts
+			const [d, r] = await Promise.all([panggil("daftar", {}, "GET"), panggil("bpt.rilis.daftar", {}, "GET").catch(() => null)]);
+			data = d || data;
+			rilis = r;
 		} catch (e) {
 			if (!dimuat) isi.find(".daftar").html("");
 			return galat(e);
@@ -375,7 +389,127 @@ bpt.bengkel.pasang = function (page) {
 		const daftar = baris
 			? `<div class="daftar-pt">${baris}</div>`
 			: `<div class="pesan">${semua.length ? "Tidak ada yang cocok." : "Belum ada PT. Klik PT Baru."}</div>`;
-		return daftar + gerbangLama();
+		return panelRilis() + daftar + gerbangLama();
+	}
+
+	// ---- site PC updates (bpt/rilis.py; design 2026-12-16-pembaruan-pc) ----
+	const PRODUK_SPBE = "spbe-gate"; // rilis.PRODUK
+	const versiDari = (nama) => (rilis?.rilis || []).find((r) => r.nama === nama)?.versi || "";
+	const siapSpbe = () => (rilis?.rilis || []).filter((r) => r.produk === PRODUK_SPBE && r.status === "Siap");
+
+	// the Rilis panel on the PT list: default, window, pause, then every release with its next steps
+	function panelRilis() {
+		if (!rilis) return "";
+		const bawaan = versiDari(rilis.bawaan?.[PRODUK_SPBE]);
+		const tombolR = (a, label, r, kelas = "") =>
+			`<button class="btn btn-xs tombol ${kelas}" data-a="${a}" data-rilis="${esc(r.nama)}" data-versi="${esc(r.versi)}">${label}</button>`;
+		const baris = (rilis.rilis || [])
+			.map((r) => {
+				const aksi = [];
+				if (r.status === "Uji" && r.berkas) aksi.push(tombolR("rilis-siap", "Jadikan Siap", r));
+				if (r.status === "Siap" && r.versi !== bawaan) aksi.push(tombolR("rilis-bawaan", "Jadikan bawaan", r));
+				if (r.status === "Siap") aksi.push(tombolR("rilis-semua", "Terapkan ke semua", r, "utama"));
+				if (r.status !== "Ditarik") aksi.push(tombolR("rilis-tarik", "Tarik", r, "bahaya-kecil"));
+				const chip = r.status === "Siap" ? "aktif" : r.status === "Ditarik" ? "dicabut" : "";
+				return `<tr><td>${esc(r.produk)} ${esc(r.versi)}${r.versi === bawaan ? ' <span class="chip aktif">bawaan</span>' : ""}</td>
+					<td><span class="chip ${chip}">${esc(r.status)}</span>${r.berkas ? "" : ' <span class="text-muted">bundel belum di server</span>'}</td>
+					<td>${esc(tanggal(r.creation))}</td><td class="aksi">${aksi.join("")}</td></tr>`;
+			})
+			.join("");
+		const j = rilis.jendela || {};
+		return `<div class="blok rilis"><div class="kepala"><div><div class="judul">Rilis PC SPBE${rilis.jeda ? '<span class="chip jeda">Dijeda</span>' : ""}</div>
+				<div class="sub">Bawaan: ${bawaan ? esc(bawaan) : "belum ada"} · Jendela ${esc(j.mulai)}-${esc(j.selesai)} WIB${rilis.token ? "" : " · token GitHub belum diisi (Kunci API)"}</div></div>
+				<div class="kanan"><button class="btn btn-sm tombol" data-a="rilis-ambil">Ambil rilis</button>
+				<button class="btn btn-sm tombol${rilis.jeda ? " utama" : ""}" data-a="rilis-jeda">${rilis.jeda ? "Lanjutkan pembaruan" : "Jeda semua"}</button></div></div>
+			${baris ? `<table><tr><th>Rilis</th><th>Status</th><th>Diambil</th><th></th></tr>${baris}</table>` : '<div class="kosong" style="padding:0 16px 12px">Belum ada rilis. Klik Ambil rilis.</div>'}</div>`;
+	}
+
+	// one PC SPBE's update line: installed, target (own or the default), auto, last result, and its two buttons
+	function pembaruanPc(p) {
+		if (!rilis || p.jenis !== "SPBE" || p.status === "Dicabut") return "";
+		const sendiri = versiDari(p.versi_tujuan);
+		const tujuan = sendiri || versiDari(rilis.bawaan?.[PRODUK_SPBE]);
+		const hasil = p.pembaruan_hasil
+			? `<span class="${p.pembaruan_hasil === "gagal" || p.pembaruan_hasil === "dikembalikan" ? "gagal" : ""}">${esc(p.pembaruan_hasil)}${
+					p.pembaruan_pesan ? ` (${esc(p.pembaruan_pesan)})` : ""
+			  }</span> ${esc(lalu(p.pembaruan_waktu))}`
+			: "belum ada hasil";
+		const bisaSekarang = tujuan && p.status === "Aktif" && !p.pembaruan_sekarang;
+		return `<div class="pembaruan"><span>versi ${esc(p.versi_app || "?")} → ${tujuan ? esc(tujuan) + (sendiri ? "" : " (bawaan)") : "tanpa tujuan"}</span>
+			<span>otomatis ${p.update_otomatis ? "ya" : "tidak"}</span><span>${hasil}</span>
+			${p.pembaruan_sekarang ? '<span class="chip">menunggu update</span>' : ""}
+			<button class="btn btn-xs tombol" data-a="pc-atur" data-pc="${esc(p.nama)}">Atur</button>
+			${bisaSekarang ? `<button class="btn btn-xs tombol" data-a="pc-sekarang" data-pc="${esc(p.nama)}">Update sekarang</button>` : ""}</div>`;
+	}
+
+	const semuaPcSpbe = () => [...(data.situs_spbe || []).flatMap((b) => b.pc || []), ...(data.pc_spbe || [])];
+
+	// one release call: a confirm first when `tanya`, an alert after, the screen's error line on a refusal
+	function aksiRilis(metode, args, tanya, berhasil, tombol) {
+		const jalan = async () => {
+			if (tombol) tombol.disabled = true;
+			try {
+				await panggil(metode, args);
+				galat();
+				frappe.show_alert({ message: berhasil, indicator: "green" });
+			} catch (e) {
+				galat(e);
+			}
+			muat(true);
+		};
+		if (tanya) frappe.confirm(tanya, jalan);
+		else jalan();
+	}
+
+	function ambilRilis() {
+		const d = dialog({
+			title: "Ambil rilis dari GitHub",
+			fields: [
+				{ fieldname: "tag", label: "Tag", fieldtype: "Data", reqd: 1, description: "Contoh v1.4.0. Rilis harus sudah ditandatangani (manifest.json.sig)." },
+			],
+			primary_action_label: "Ambil",
+			primary_action: (v) =>
+				d
+					.kirim(() => panggil("bpt.rilis.tarik", { produk: PRODUK_SPBE, tag: String(v.tag || "").trim() }))
+					.then((h) => {
+						d.hide();
+						frappe.show_alert({ message: h?.sudah ? "Rilis ini sudah ada." : `Rilis ${esc(h?.versi)} diambil (Uji). Bundel diunduh di belakang.`, indicator: "green" });
+						muat(true);
+					})
+					.catch(() => {}),
+		});
+		d.show();
+	}
+
+	function aturPc(nama) {
+		const p = semuaPcSpbe().find((x) => x.nama === nama);
+		if (!p) return;
+		const IKUT = "Ikut bawaan";
+		const d = dialog({
+			title: `Pembaruan ${nama}`,
+			fields: [
+				{
+					fieldname: "versi",
+					label: "Versi tujuan",
+					fieldtype: "Select",
+					options: [IKUT, ...siapSpbe().map((r) => r.versi)].join("\n"),
+					default: versiDari(p.versi_tujuan) || IKUT,
+					description: `Terpasang: ${p.versi_app || "belum diketahui"}. Hanya rilis Siap; turun versi tidak bisa.`,
+				},
+				{ fieldname: "otomatis", label: "Update otomatis di jendela malam", fieldtype: "Check", default: p.update_otomatis ? 1 : 0 },
+			],
+			primary_action_label: "Simpan",
+			primary_action: (v) =>
+				d
+					.kirim(() => panggil("bpt.rilis.atur", { pc: nama, versi: v.versi === IKUT ? "" : v.versi, otomatis: v.otomatis ? 1 : 0 }))
+					.then(() => {
+						d.hide();
+						frappe.show_alert({ message: "Pembaruan PC disimpan.", indicator: "green" });
+						muat(true);
+					})
+					.catch(() => {}),
+		});
+		d.show();
 	}
 
 	// gate rows registered before SPBE onboarding (no SPBE site) and PCs whose SPBE is gone: blocks of their own on
@@ -492,7 +626,7 @@ bpt.bengkel.pasang = function (page) {
 						p.versi_agen ? `agen ${p.versi_agen}` : "",
 				  ];
 		return `<div class="pc${p.status === "Dicabut" ? " dicabut" : ""}"><span class="titik ${s.titik}"></span>
-			<div class="isi"><div class="nama">${esc(label)}${s.chip}</div><div class="rinci">${rinci.filter(Boolean).map(esc).join(" · ")}</div></div>${
+			<div class="isi"><div class="nama">${esc(label)}${s.chip}</div><div class="rinci">${rinci.filter(Boolean).map(esc).join(" · ")}</div>${pembaruanPc(p)}</div>${
 			p.status === "Dicabut" ? "" : `<button class="btn btn-xs tombol bahaya-kecil" data-a="cabut" data-pc="${esc(p.nama)}">Cabut</button>`
 		}</div>`;
 	}
@@ -1019,6 +1153,35 @@ bpt.bengkel.pasang = function (page) {
 		if (this.dataset.a === "cabut") return cabut(this.dataset.pc, this);
 		if (this.dataset.a === "pcspbe") return formPc(null, false, this.dataset.spbe || "");
 		if (this.dataset.a === "spbebaru") return spbeBaru();
+		const v = this.dataset.versi;
+		const aksiR = {
+			"rilis-ambil": () => ambilRilis(),
+			"rilis-jeda": () =>
+				aksiRilis(
+					"bpt.rilis.jeda",
+					{ aktif: rilis?.jeda ? 0 : 1 },
+					rilis?.jeda ? "Lanjutkan pembaruan PC?" : "Jeda semua pembaruan PC? PC yang sedang memasang tetap menyelesaikannya.",
+					rilis?.jeda ? "Pembaruan dilanjutkan." : "Pembaruan dijeda.",
+					this
+				),
+			"rilis-siap": () => aksiRilis("bpt.rilis.status", { rilis: this.dataset.rilis, status: "Siap" }, `Jadikan ${esc(v)} Siap? Setelah Siap, rilis ini bisa dipasang ke PC.`, `${esc(v)} Siap.`, this),
+			"rilis-tarik": () =>
+				aksiRilis("bpt.rilis.status", { rilis: this.dataset.rilis, status: "Ditarik" }, `Tarik ${esc(v)}? Tidak akan ditawarkan ke PC lagi, dan tidak bisa dibatalkan.`, `${esc(v)} ditarik.`, this),
+			"rilis-bawaan": () =>
+				aksiRilis("bpt.rilis.bawaan", { produk: PRODUK_SPBE, versi: v }, `Jadikan ${esc(v)} bawaan? PC yang ikut bawaan memasangnya di jendela malam.`, `Bawaan: ${esc(v)}.`, this),
+			"rilis-semua": () =>
+				aksiRilis(
+					"bpt.rilis.bawaan",
+					{ produk: PRODUK_SPBE, versi: v, semua: 1 },
+					`Terapkan ${esc(v)} ke semua PC SPBE? Jadi bawaan, dan PC yang tujuannya lebih lama ikut bawaan. PC uji coba di versi lebih baru tetap.`,
+					`${esc(v)} diterapkan ke semua.`,
+					this
+				),
+			"pc-atur": () => aturPc(this.dataset.pc),
+			"pc-sekarang": () =>
+				aksiRilis("bpt.rilis.sekarang", { pc: this.dataset.pc }, `Update ${esc(this.dataset.pc)} sekarang? Dipasang di lapor berikutnya, tetap menunggu lajur kosong.`, "Update dijadwalkan.", this),
+		}[this.dataset.a];
+		if (aksiR) return aksiR();
 		const b = situsDari(this.dataset.pf);
 		if (!b) return;
 		({

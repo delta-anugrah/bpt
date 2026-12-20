@@ -36,6 +36,7 @@ METODE = (
 	"bpt.kamera.unggah",
 	"bpt.perangkat.lapor",
 	"bpt.perangkat.perpanjang",
+	"bpt.perangkat.unduh",
 	"bpt.perangkat.aktivasi",
 )
 # a PC that is not activated yet has no certificate: only this one passes without one

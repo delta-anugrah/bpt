@@ -143,14 +143,18 @@ Check every change against the bypass classes found so far:
     to an unenrolled user `_boleh_daftar` passes (no forbidden role, PC account or expired temporary password; allowed IPs and login hours pass).
 19. PC accounts (`bpt/akun_pc.py`, `auth._saring_pc`; since 2026-12-02 a PC BPT reaches one retest write,
     `bpt.retest.kirim`, and one photo write, `bpt.kamera.unggah`, a private File on its own retest): anything a PC BPT
-    token reaches beyond `bpt.retest.kirim`, `bpt.kamera.unggah`, `bpt.perangkat.lapor` and
-    `bpt.perangkat.perpanjang` (another method, REST, a page or file, `cmd` spellings; `bpt.spbe.kirim`, `aktivasi` and
+    token reaches beyond `bpt.retest.kirim`, `bpt.kamera.unggah`, `bpt.perangkat.lapor`,
+    `bpt.perangkat.perpanjang` and `bpt.perangkat.unduh` (another method, REST, a page or file, `cmd` spellings; `bpt.spbe.kirim`, `aktivasi` and
     the retired `bpt.mesin.kirim` too); `retest.kirim`/`unggah` taking the BPT from anywhere but `perangkat.jaga("BPT")`
     (`plant_floor`/`bpt` in the payload ignored), finding a retest by anything but its own `<user>:<id_mesin>` at the
     PC's BPT, updating a stored retest (insert-only: `sudah`), re-encoding a photo, losing the 1 MB/12 MB bounds, the
     per-account limits, the daily retest cap or the daily photo budget, or a non-PC account passing (`retest:bukan-pc`,
-    `kamera:bukan-pc`), and a Gate SPBE token beyond `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `bpt.spbe.tarik_master`, `bpt.spbe.cari`, `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `lapor` and `perpanjang`
-    (`perangkat.METODE_PERAN`); a cookie session, Basic, another user's key or a `Frappe-Authorization-Source` other
+    `kamera:bukan-pc`), and a Gate SPBE token beyond `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `bpt.spbe.tarik_master`, `bpt.spbe.cari`, `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `lapor`, `perpanjang` and `unduh`
+    (`perangkat.METODE_PERAN`); `unduh` serving anything but the PC's own effective target (`rilis.tujuan`: its own or
+    the default release, Siap only, its product and `jenis`; else 409), losing its 10/hour limit, a file path built
+    from anything but the stored `sha256`, or the GitHub token (`bpt_github_rilis_token`) reaching a log, an answer or
+    an Error Log snapshot (`rilis.tarik` behind `akun._tertutup`, `unduh_bundel`'s token only in `_alirkan`); any
+    `bpt.rilis` method past `bengkel._jaga`; a cookie session, Basic, another user's key or a `Frappe-Authorization-Source` other
     than User (`blokir.tolak` refuses that header for everyone); an account holding any role besides its one PC role
     (both PC roles together is `pc:peran`); a PC token on the cloud without the `X-BPT-Gerbang-Perangkat` secret
     (`bpt_perangkat_gerbang`, required in mode sumber, fail closed), or `X-BPT-IP` trusted without it (nginx's

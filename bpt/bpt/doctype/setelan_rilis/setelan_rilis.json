@@ -1,0 +1,72 @@
+{
+ "actions": [],
+ "creation": "2026-12-20 09:00:00.000000",
+ "description": "Pembaruan aplikasi PC lokasi: versi bawaan, jeda, dan jam pembaruan otomatis (WIB). Diubah lewat tombol di form ini dan di layar Lokasi, bukan disimpan langsung.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "bawaan_spbe_gate",
+  "jeda",
+  "col_1",
+  "jendela_mulai",
+  "jendela_selesai"
+ ],
+ "fields": [
+  {
+   "description": "Versi tujuan PC SPBE yang tidak punya versi tujuan sendiri.",
+   "fieldname": "bawaan_spbe_gate",
+   "fieldtype": "Link",
+   "label": "Versi bawaan PC SPBE",
+   "options": "Rilis Perangkat",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Selama menyala, PC tidak memulai pembaruan apa pun.",
+   "fieldname": "jeda",
+   "fieldtype": "Check",
+   "label": "Jeda semua pembaruan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "col_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "02:00",
+   "description": "Jam mulai pembaruan otomatis, WIB (HH:MM, 24 jam).",
+   "fieldname": "jendela_mulai",
+   "fieldtype": "Data",
+   "label": "Jendela mulai",
+   "length": 5,
+   "read_only": 1
+  },
+  {
+   "default": "04:45",
+   "description": "Jam selesai, WIB. Lebih awal dari jam mulai berarti lewat tengah malam (mis. 23:00 sampai 03:00).",
+   "fieldname": "jendela_selesai",
+   "fieldtype": "Data",
+   "label": "Jendela selesai",
+   "length": 5,
+   "read_only": 1
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-20 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Setelan Rilis",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

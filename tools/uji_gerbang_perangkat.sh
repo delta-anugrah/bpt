@@ -63,7 +63,7 @@ trap bersih EXIT
 
 M=/api/method/
 # the methods behind a client certificate (all but aktivasi) this script probes
-BERSERTIFIKAT=(bpt.spbe.kirim bpt.spbe.tarik_dokumen bpt.spbe.cek_dokumen bpt.spbe.tarik_master bpt.spbe.cari bpt.spbe.daftar_tag bpt.spbe.gi bpt.perangkat.lapor bpt.perangkat.perpanjang)
+BERSERTIFIKAT=(bpt.spbe.kirim bpt.spbe.tarik_dokumen bpt.spbe.cek_dokumen bpt.spbe.tarik_master bpt.spbe.cari bpt.spbe.daftar_tag bpt.spbe.gi bpt.perangkat.lapor bpt.perangkat.perpanjang bpt.perangkat.unduh)
 AKTIVASI=${M}bpt.perangkat.aktivasi
 SAH=(--cert "$P/klien-uji.crt" --key "$P/klien-uji.key")
 GAGAL=0
