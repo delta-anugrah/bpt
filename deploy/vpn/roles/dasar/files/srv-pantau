@@ -1,0 +1,115 @@
+#!/bin/bash
+# Host monitor (role dasar), every 5 minutes from srv-pantau.timer: disk use, available RAM, containers not running
+# (except PANTAU_KONTAINER_ABAIKAN), a pending reboot, and the checks other roles drop in /etc/srv/pantau.d/*.conf, one
+# per line (`#` comments):
+#   segar <key> <file> <hours>       the file was touched less than <hours> ago (a job's success stamp)
+#   sertifikat <key> <file> <days>   every certificate in the file is valid for more than <days>
+#   crl <key> <file> <days>          the CRL's nextUpdate is more than <days> away
+# Each alert goes to the journal (tag srv-pantau) and, when set, to a Telegram chat (PANTAU_TELEGRAM_TOKEN, a bot's
+# token, and PANTAU_TELEGRAM_CHAT, the chat id; the bot must be in that group), at most once
+# an hour per key (a day for the slow ones). Other scripts send through it: `srv-pantau --kirim <key> <text>`.
+# `srv-pantau --uji` sends one test line.
+set -uo pipefail
+# shellcheck source=/dev/null
+[ -f /etc/srv/pantau.env ] && . /etc/srv/pantau.env
+STATE=/var/lib/srv-pantau
+mkdir -p "$STATE"
+SEKARANG=$(date +%s)
+
+kirim() { # kirim <key> <text> [seconds between repeats, 0 = always; default an hour]
+	local f="$STATE/$1" jeda=${3:-3600}
+	if [ "$jeda" -gt 0 ] && [ -f "$f" ] && [ $((SEKARANG - $(stat -c %Y "$f"))) -lt "$jeda" ]; then
+		return 0
+	fi
+	touch "$f"
+	logger -t srv-pantau "$2"
+	if [ -n "${PANTAU_TELEGRAM_TOKEN:-}" ] && [ -n "${PANTAU_TELEGRAM_CHAT:-}" ]; then
+		# the token sits in the URL: through curl's config on stdin, never on the command line (`ps` shows argv)
+		printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$PANTAU_TELEGRAM_TOKEN" |
+			curl -fsS -m 10 -K - --data-urlencode "chat_id=$PANTAU_TELEGRAM_CHAT" \
+				--data-urlencode "text=[$(hostname)] $2" >/dev/null ||
+			logger -t srv-pantau "kirim Telegram gagal"
+	fi
+}
+
+hari_lagi() { # hari_lagi <epoch>: whole days from now (negative once past)
+	echo $((($1 - SEKARANG) / 86400))
+}
+
+cek_segar() { # <key> <file> <hours>
+	if [ ! -e "$2" ]; then
+		kirim "$1" "$1: $2 belum pernah dibuat."
+		return
+	fi
+	local umur=$(((SEKARANG - $(stat -c %Y "$2")) / 3600))
+	[ "$umur" -lt "$3" ] || kirim "$1" "$1: terakhir berhasil ${umur} jam lalu (batas $3 jam)."
+}
+
+cek_sertifikat() { # <key> <file> <days>
+	local akhir
+	# every certificate in the file (a chain holds several): the earliest notAfter counts
+	akhir=$(openssl crl2pkcs7 -nocrl -certfile "$2" 2>/dev/null | openssl pkcs7 -print_certs -text -noout 2>/dev/null |
+		sed -n 's/^ *Not After *: //p' | while read -r t; do date -d "$t" +%s; done | sort -n | head -1)
+	if [ -z "$akhir" ]; then
+		kirim "$1" "$1: sertifikat $2 tidak terbaca." 86400
+		return
+	fi
+	local sisa
+	sisa=$(hari_lagi "$akhir")
+	[ "$sisa" -gt "$3" ] || kirim "$1" "$1: sertifikat $2 habis dalam $sisa hari ($(date -d "@$akhir" +%F))." 86400
+}
+
+cek_crl() { # <key> <file> <days>
+	local baris blok="" t akhir="" e sisa
+	# every CRL in the file (a chain's CRLs): the earliest nextUpdate counts
+	while IFS= read -r baris; do
+		blok+="$baris"$'\n'
+		[[ $baris == *"END X509 CRL"* ]] || continue
+		t=$(printf '%s' "$blok" | openssl crl -noout -nextupdate 2>/dev/null | sed -n 's/^nextUpdate=//p')
+		blok=""
+		e=$( [ -n "$t" ] && date -d "$t" +%s 2>/dev/null) || e=""
+		if [ -z "$e" ]; then
+			akhir=""
+			break
+		fi
+		{ [ -z "$akhir" ] || [ "$e" -lt "$akhir" ]; } && akhir=$e
+	done <"$2" 2>/dev/null
+	if [ -z "$akhir" ]; then
+		kirim "$1" "$1: CRL $2 tidak terbaca." 86400
+		return
+	fi
+	sisa=$(hari_lagi "$akhir")
+	[ "$sisa" -gt "$3" ] ||
+		kirim "$1" "$1: CRL $2 kedaluwarsa dalam $sisa hari ($(date -d "@$akhir" +%F)). Terbitkan CRL baru." 86400
+}
+
+case ${1:-} in
+--uji) kirim uji "Uji srv-pantau: pesan ini dari server." 0; exit 0 ;;
+--kirim) kirim "$2" "$3" 0; exit 0 ;;
+esac
+
+disk=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+[ "$disk" -gt "${PANTAU_DISK_PERSEN:-85}" ] && kirim disk "Disk / terpakai ${disk}%."
+ram=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+[ "$ram" -lt "${PANTAU_RAM_MB:-300}" ] && kirim ram "RAM tersedia tinggal ${ram} MB."
+if command -v docker >/dev/null; then
+	mati=$(docker ps -a --format '{{.Names}} {{.State}}' |
+		awk -v abaikan="${PANTAU_KONTAINER_ABAIKAN:-}" '$2 != "running" && (abaikan == "" || $1 !~ abaikan) {print $1}' | paste -sd, -)
+	[ -n "$mati" ] && kirim kontainer "Kontainer tidak jalan: $mati."
+fi
+# unattended-upgrades never reboots: a kernel or libc fix waits for a planned one
+[ -f /var/run/reboot-required ] && kirim reboot "Server perlu reboot untuk update keamanan (jadwalkan di luar jam kerja)." 86400
+
+for conf in /etc/srv/pantau.d/*.conf; do
+	[ -f "$conf" ] || continue
+	while read -r jenis kunci berkas batas _; do
+		case $jenis in
+		'' | '#'*) ;;
+		segar) cek_segar "$kunci" "$berkas" "$batas" ;;
+		sertifikat) cek_sertifikat "$kunci" "$berkas" "$batas" ;;
+		crl) cek_crl "$kunci" "$berkas" "$batas" ;;
+		*) kirim "pantau-$kunci" "srv-pantau: jenis cek tidak dikenal di $conf: $jenis." 86400 ;;
+		esac
+	done <"$conf"
+done
+exit 0

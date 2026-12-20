@@ -1,0 +1,19 @@
+# The VPN server's values (no secrets here; those go in rahasia.vault.yml).
+# One account per person; the first is the operator later runs use. Sudo passwords: the vault's dasar_sandi_hash.
+dasar_users:
+  - nama: abel
+    kunci: ["ssh-ed25519 AAAA... abel@laptop"]
+# Someone left: locked for good
+# dasar_users_keluar: [mantan]
+dasar_ssh_izin: ["0.0.0.0/0", "::/0"]
+# 1 GB droplet: a small swap
+dasar_swap_mb: 1024
+
+# Telegram group for server alerts (chat id, e.g. -100...); the bot token is the vault's pantau_telegram_token
+pantau_telegram_chat: ""
+
+# Headscale (roles/headscale/defaults/main.yml has the rest). The name is DNS only at Cloudflare.
+headscale_domain: vpn.example.com
+headscale_ipv4: 203.0.113.10
+headscale_le_email: ops@example.com
+headscale_developer: [abel]

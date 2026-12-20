@@ -1,0 +1,91 @@
+# Managed by Ansible (deploy/vpn, role headscale): edits here are overwritten. Reference: config-example.yaml of
+# Headscale {{ headscale_versi }}.
+server_url: https://{{ headscale_domain }}
+listen_addr: 0.0.0.0:443
+metrics_listen_addr: 127.0.0.1:9090
+grpc_listen_addr: 127.0.0.1:50443
+grpc_allow_insecure: false
+trusted_proxies: []
+
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+
+# Our own relay only (no Tailscale-run DERP servers): two devices that cannot reach each other directly relay here
+derp:
+  server:
+    enabled: true
+    region_id: 999
+    region_code: bptauto
+    region_name: BPT Auto
+    verify_clients: true
+    stun_listen_addr: 0.0.0.0:3478
+    private_key_path: /var/lib/headscale/derp_server_private.key
+    automatically_add_embedded_derp_region: true
+    ipv4: {{ headscale_ipv4 }}
+  urls: []
+  paths: []
+  auto_update_enabled: false
+
+disable_check_updates: true
+
+# Site PCs never expire (no one is there to log them in again); a lost or retired PC is removed by hand
+node:
+  expiry: 0
+  ephemeral:
+    inactivity_timeout: 30m
+
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+    write_ahead_log: true
+    wal_autocheckpoint: 1000
+
+{% if headscale_sertifikat == 'letsencrypt' %}
+acme_url: https://acme-v02.api.letsencrypt.org/directory
+acme_email: "{{ headscale_le_email }}"
+tls_letsencrypt_hostname: {{ headscale_domain }}
+tls_letsencrypt_cache_dir: /var/lib/headscale/cache
+tls_letsencrypt_challenge_type: HTTP-01
+tls_letsencrypt_listen: ":http"
+tls_cert_path: ""
+tls_key_path: ""
+{% else %}
+tls_letsencrypt_hostname: ""
+tls_cert_path: /etc/headscale/sendiri.crt
+tls_key_path: /etc/headscale/sendiri.key
+{% endif %}
+
+log:
+  level: info
+  format: text
+
+policy:
+  mode: file
+  path: /etc/headscale/policy.hujson
+
+# MagicDNS names (<device>.vpn.bptauto) for us; never replace a site PC's own DNS (spbe-gate resolves its LAN itself)
+dns:
+  magic_dns: true
+  base_domain: vpn.bptauto
+  override_local_dns: false
+  nameservers:
+    global: []
+    split: {}
+  search_domains: []
+  extra_records: []
+
+unix_socket: /var/run/headscale/headscale.sock
+unix_socket_permission: "0770"
+
+logtail:
+  enabled: false
+
+# No file sending between devices
+taildrop:
+  enabled: false

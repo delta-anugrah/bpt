@@ -118,6 +118,10 @@ The OCR runs on the PC BPT on the original frame, so the stored copy is for evid
   troubleshooting) through a VPN of our own (Headscale), developers only, a key per person, logged. Retest data and
   photos never go through it. Is that accepted, and must the VPN server be in Indonesia (follows C3)? Suggestion:
   state it in the system's security description rather than as a separate question.
+  Update 2026-12-16 (Abel): built before the pilot, covering the PC SPBE as well. The server is our own droplet in
+  Singapore (`deploy/vpn/README.md`), so the C3 question about the location still stands. The gate tablet is
+  reached through its site's mini PC with RustDesk. It shows drivers' faces, so the client must be told about this
+  access in the SOP or contract (UU PDP).
 
 ## Answered
 

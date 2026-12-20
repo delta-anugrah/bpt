@@ -1,0 +1,7 @@
+# Keys of inventories/<server>/group_vars/all/rahasia.vault.yml. Fill it with ./isi-vault.sh, or by hand then
+# ansible-vault encrypt <file>. Never commit the filled file (*.vault.yml is gitignored).
+# openssl passwd -6 (OpenSSL 3; macOS: /opt/homebrew/opt/openssl@3/bin/openssl): each account's own sudo password,
+# keyed by dasar_users' nama. A single string instead applies to every account (only while one person runs the server).
+dasar_sandi_hash:
+  abel: ""
+pantau_telegram_token: ""       # optional: Telegram bot token for server alerts (pantau_telegram_chat in vars.yml)
