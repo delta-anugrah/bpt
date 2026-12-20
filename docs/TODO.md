@@ -2,6 +2,17 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## After v0.0.114 (mySAP look, My Home), Abel 2026-12-20
+
+- SPBE Live's link `?plant_floor=PT%20Chunur&tata=ujb` stopped at MOR 3's map on the demo (v0.0.114) instead of
+  opening the Ujung Berung twin. Check whether the twin opens from the pin and from the link (PR #214, `twin.md`).
+- Desk home: the Sistem and Pengguna cards have no subtitle line (`brand.bundle.js` `KETERANGAN`).
+- Local bench: `bpt-bench/apps/bpt` and `bpt.pth` point at the worktree `bpt-mysap` (branch `feat/spbe-mysap`,
+  merged as PR #215; another session also works there). Point them back at `bpt` once `bpt` is on current main, then
+  remove the worktree and the merged branch.
+- PR #213 (site PC updates from the cloud) is held: placeholder `rilis.KUNCI_PUBLIK`, nginx, token and key setup,
+  `bengkel._check` and `replikasi.auth._check` not run. Handled in its own session.
+
 ## SPBE Live: "Nonaktif" badge in the twin, Abel 2026-12-18
 
 Since v0.0.109 a deactivated SPBE's pin on SPBE Live's map is greyed with a "Nonaktif" tag, like BPT Live's. BPT Live
