@@ -130,7 +130,9 @@ waits on (`peta` on the first view, `twin_snapshot` on a dive) go through the re
 good; the live refetches stay on `frappe.xcall` (nothing waits on them); a refused `peta` lifts the mark with
 "BPT Live belum bisa dimuat." and the next show tries again (Abel 2026-12-01). Kembali (one level up: a twin to its MOR, a MOR to Indonesia, the home level or a single BPT's twin to the previous Desk page, or the Desk home when BPT Live was opened directly; presses are queued, one level each, behind the transition under way, and the map's flight home is never restarted by a press during it, `peta.beranda()` answering a promise of the landing; leaving drops the rest, Abel 2026-12-01: fast clicks did nothing) is its own component in the controller's overlay: a ← card at the
 top-left, the height of the headers, on the map and on a twin. The twin gets no `onBack` (so no ← of its own), and the
-controller adds `.top{left:78px}` to its shadow root on mount so its header bar starts beside Kembali; the map's
+controller adds `.top{left:78px}` to its shadow root on mount so its header bar starts beside Kembali, plus SPBE Live's
+header look (Abel 2026-12-20: an `h1.judul` "BPT Live" after the logo, the site's code tag after its name; `geser`, so
+the four generated twins stay untouched; phones hide the title with the logo); the map's
 header sits beside it too and copies that bar (height, code tag), as glass and without the twin's rule, the box around
 its title or a DATA CONTOH badge. Neither the map nor the Desk twin shows DATA CONTOH (Jesse 2026-10-22; the twin keeps
 a hidden `#contoh`, the standalone demo still shows it); the data itself is still sample data, and Asisten's report
