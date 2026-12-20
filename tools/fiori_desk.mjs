@@ -139,12 +139,30 @@ for (const [nama, user, path, fiori] of LAYAR) {
         if (aktif.join('|') !== TAB[nama]) gagal.push(`${tanda}: sidebar aktif ${JSON.stringify(aktif)}, harus "${TAB[nama]}"`);
       }
       if (w === 1440 && nama === 'dokumen') {
+        // a filter opens the list with its search box; picking by search sets the value and turns the filter blue
+        const warna = () => page.$eval('.f-status', (s) => getComputedStyle(s).backgroundColor);
+        const polos = await warna();
+        await page.click('.f-status');
+        await page.waitForSelector('.fio-pilihan .fio-pilihan-cari');
+        await page.keyboard.type('terbuka');
+        await page.keyboard.press('Enter');
+        const st = await page.$eval('.f-status', (s) => [s.value, !!document.querySelector('.fio-pilihan')]);
+        if (st[0] !== 'OPEN' || st[1]) gagal.push(`${tanda}: dropdown filter ${JSON.stringify(st)}`);
+        if ((await warna()) === polos) gagal.push(`${tanda}: filter aktif tidak berwarna`);
+        await page.screenshot({path: `${OUT}${nama}-filter-${w}.png`, clip: {x: 0, y: 0, width: w, height: 320}});
         await page.click('.page-actions button:visible:has-text("Buat")');
         await page.waitForSelector('.modal.show [data-fieldname="number"] input');
         const ph = await page.evaluate(() => [
           document.querySelector('.modal.show [data-fieldname="spbe"] .placeholder')?.textContent.trim(),
           document.querySelector('.modal.show [data-fieldname="number"] input')?.placeholder]);
         if (ph[0] !== 'Pilih SPBE' || ph[1] !== 'Ketik nomor dokumen') gagal.push(`${tanda}: placeholder dialog ${JSON.stringify(ph)}`);
+        // in a dialog the list opens inside it; Escape closes the list only
+        await page.click('.modal.show [data-fieldname="type"] select');
+        await page.waitForSelector('.modal.show .fio-pilihan .fio-pilihan-cari:focus');
+        await page.screenshot({path: `${OUT}${nama}-dropdown-${w}.png`});
+        await page.keyboard.press('Escape');
+        const sisa = await page.evaluate(() => [!!document.querySelector('.fio-pilihan'), !!document.querySelector('.modal.show')]);
+        if (sisa[0] || !sisa[1]) gagal.push(`${tanda}: Escape di dropdown dialog ${JSON.stringify(sisa)}`);
         await page.keyboard.press('Escape');
       }
       for (const e of errs) gagal.push(`${tanda}: ${e.slice(0, 160)}`);

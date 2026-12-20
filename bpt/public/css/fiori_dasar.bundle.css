@@ -37,10 +37,12 @@
 /* ---------- tokens ---------- */
 body.bpt-fiori {
 	--fio-font: "72", "72full", Arial, Helvetica, sans-serif;
-	--fio-radius-field: 0.25rem;
+	/* rounder than Horizon's own 4px fields (Abel 2026-12-20: square boxes looked stiff) */
+	--fio-radius-field: 0.5rem;
 	--fio-radius-btn: 0.5rem;
-	--fio-radius-card: 0.75rem;
-	--fio-radius-tile: 1rem;
+	--fio-radius-pop: 0.75rem;
+	--fio-radius-card: 1rem;
+	--fio-radius-tile: 1.25rem;
 	--fio-h: 2.25rem; /* element height */
 	--font-stack: var(--fio-font);
 	--border-radius: var(--fio-radius-btn);
@@ -58,6 +60,7 @@ html:not([data-theme="dark"]) body.bpt-fiori {
 	--fio-card: #ffffff;
 	--fio-text: #131e29;
 	--fio-label: #556b82;
+	--fio-placeholder: #9aa8b6;
 	--fio-border: #e5e5e5;
 	--fio-border-strong: #bcc3ca;
 	--fio-field-border: #556b81;
@@ -116,6 +119,7 @@ html[data-theme="dark"] body.bpt-fiori {
 	--fio-card: var(--card-bg);
 	--fio-text: var(--text-color);
 	--fio-label: var(--text-muted);
+	--fio-placeholder: #71717a;
 	--fio-border: var(--border-color);
 	--fio-border-strong: var(--border-color);
 	--fio-field-border: var(--border-color);
@@ -211,10 +215,12 @@ html:not([data-theme="dark"]) body.bpt-fiori a:not(.btn):not(.item-anchor):not(.
 	color: var(--fio-link);
 }
 
-/* ---------- fields (Fiori: white field, grey border with a darker bottom line, 4px radius) ---------- */
-html:not([data-theme="dark"]) body.bpt-fiori .form-control:not(.grid-body .form-control) {
+/* ---------- fields: white, a grey ring, rounded ---------- */
+body.bpt-fiori .form-control:not(.grid-body .form-control) {
 	border-radius: var(--fio-radius-field);
-	box-shadow: inset 0 0 0 1px var(--fio-border-strong), inset 0 -1px 0 0 var(--fio-field-border);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .form-control:not(.grid-body .form-control) {
+	box-shadow: inset 0 0 0 1px var(--fio-border-strong);
 	font-family: var(--fio-font);
 }
 html:not([data-theme="dark"]) body.bpt-fiori .form-control:not(.grid-body .form-control):hover {
@@ -225,8 +231,8 @@ html:not([data-theme="dark"]) body.bpt-fiori .form-control:not(.grid-body .form-
 }
 
 /* ---------- dropdowns (Fiori Select): one look for every select on an SPBE screen, page filters and dialogs alike.
-   A chevron drawn here replaces Frappe's up-down icon; the plain page selects had none. Where the browser supports a
-   customizable select (Chrome/Edge 135+), the open list is a Fiori popover too; elsewhere it stays the native list. */
+   A chevron drawn here replaces Frappe's up-down icon; the plain page selects had none. The open list is
+   fiori_spbe.bundle.js's `.fio-pilihan` (a search box on top), below; touch screens keep the native list. */
 body.bpt-fiori select.form-control:not(.grid-body .form-control) {
 	appearance: none;
 	-webkit-appearance: none;
@@ -250,63 +256,95 @@ body.bpt-fiori select.form-control:disabled {
 	cursor: default;
 	opacity: 0.6;
 }
-/* a Select's placeholder (Frappe draws it over the empty select) reads like a field's own */
+/* placeholders: a pale grey, plainly lighter than a typed value (Abel 2026-12-20). A Select's is the text Frappe
+   draws over the empty select. */
 body.bpt-fiori .frappe-control .control-input .placeholder {
-	color: var(--fio-label);
-	font-style: italic;
+	color: var(--fio-placeholder);
+	font-weight: 400;
 	pointer-events: none;
 }
-body.bpt-fiori input.form-control::placeholder,
-body.bpt-fiori textarea.form-control::placeholder {
-	color: var(--fio-label);
-	font-style: italic;
+body.bpt-fiori .form-control::placeholder {
+	color: var(--fio-placeholder);
+	font-weight: 400;
+	font-style: normal;
 	opacity: 1;
 }
-@supports (appearance: base-select) {
-	body.bpt-fiori select.form-control:not(.grid-body .form-control),
-	body.bpt-fiori select.form-control::picker(select) {
-		appearance: base-select;
-	}
-	body.bpt-fiori select.form-control:not(.grid-body .form-control) {
-		display: flex;
-		align-items: center;
-	}
-	body.bpt-fiori select.form-control::picker-icon {
-		display: none; /* the chevron above stays the one icon */
-	}
-	body.bpt-fiori select.form-control::picker(select) {
-		border: 0;
-		border-radius: var(--fio-radius-field, 0.25rem);
-		box-shadow: var(--fio-shadow2, 0 4px 16px rgba(0, 0, 0, 0.16));
-		background: var(--fio-card, #fff);
-		padding: 0.25rem 0;
-		margin-top: 0.25rem;
-		max-height: 18rem;
-	}
-	body.bpt-fiori select.form-control option {
-		padding: 0.5rem 0.75rem;
-		min-height: 2.25rem;
-		font-family: var(--fio-font);
-		font-size: var(--text-base, 0.875rem);
-		color: var(--fio-text);
-		border-left: 0;
-	}
-	body.bpt-fiori select.form-control option::checkmark {
-		display: none;
-	}
-	body.bpt-fiori select.form-control option:hover,
-	body.bpt-fiori select.form-control option:focus-visible {
-		background: var(--fio-hover);
-		outline: none;
-	}
-	body.bpt-fiori select.form-control option:checked {
-		background: var(--fio-selected);
-		color: var(--fio-link);
-		font-weight: 600;
-	}
-	body.bpt-fiori select.form-control option:disabled {
-		color: var(--fio-label);
-	}
+
+/* the open list: a rounded popover with a search box on top, the chosen option blue */
+body.bpt-fiori .fio-pilihan {
+	position: fixed;
+	z-index: 2100; /* above Bootstrap's modal (1050) */
+	display: flex;
+	flex-direction: column;
+	padding: 0.375rem;
+	background: var(--fio-card, #fff);
+	border-radius: var(--fio-radius-pop);
+	box-shadow: var(--fio-shadow2);
+	font-family: var(--fio-font);
+	font-size: 0.875rem;
+}
+body.bpt-fiori .fio-pilihan-cari {
+	height: 2rem;
+	width: 100%;
+	margin-bottom: 0.375rem;
+	padding: 0 0.625rem 0 2rem;
+	border: 0;
+	border-radius: var(--fio-radius-field);
+	box-shadow: inset 0 0 0 1px var(--fio-border-strong);
+	background: var(--fio-card, #fff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Ccircle cx='7' cy='7' r='4.5' fill='none' stroke='%239aa8b6' stroke-width='1.5'/%3E%3Cpath d='M10.5 10.5L14 14' stroke='%239aa8b6' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 0.625rem center / 1rem;
+	color: var(--fio-text);
+	outline: none;
+}
+body.bpt-fiori .fio-pilihan-cari:focus {
+	box-shadow: inset 0 0 0 1px var(--fio-brand), 0 0 0 2px var(--fio-selected);
+}
+body.bpt-fiori .fio-pilihan ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	max-height: 16rem;
+	overflow-y: auto;
+}
+body.bpt-fiori .fio-pilihan li {
+	padding: 0.5rem 0.625rem;
+	border-radius: 0.5rem;
+	color: var(--fio-text);
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+body.bpt-fiori .fio-pilihan li.aktif {
+	background: var(--fio-hover);
+}
+body.bpt-fiori .fio-pilihan li.dipilih {
+	background: var(--fio-selected);
+	color: var(--fio-link);
+	font-weight: 600;
+}
+body.bpt-fiori .fio-pilihan li.mati,
+body.bpt-fiori .fio-pilihan li.kosong,
+body.bpt-fiori .fio-pilihan li.tanpa-nilai {
+	color: var(--fio-placeholder);
+}
+body.bpt-fiori .fio-pilihan li.mati,
+body.bpt-fiori .fio-pilihan li.kosong {
+	cursor: default;
+	background: none;
+}
+body.bpt-fiori .fio-pilihan li.kosong {
+	text-align: center;
+}
+
+/* a page filter that narrows the list (any value but its first "Semua") shows blue, so a user sees what is filtered.
+   Only selects whose first option is the empty "all" one: a required pick (Master SPBE's MOR) is no filter. */
+body.bpt-fiori .fio-filter select.form-control:has(> option:first-child[value=""]):has(option:checked:not([value=""])) {
+	background-color: var(--fio-selected);
+	color: var(--fio-link);
+	font-weight: 600;
+	box-shadow: inset 0 0 0 1px var(--fio-selected-border, var(--fio-brand));
+}
+body.bpt-fiori .fio-filter label:has(> input[type="checkbox"]:checked) {
+	color: var(--fio-link);
+	font-weight: 600;
 }
 
 /* ---------- dialogs ---------- */

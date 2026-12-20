@@ -78,8 +78,12 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   shared `fio-` blocks and the 72 font (`public/fonts/72`, with its `LICENSE.txt`); the others are per screen.
   The active sidebar item is a selected background only, no blue left bar (Abel 2026-12-20). One select style covers
   every `select.form-control` on these screens, page filters and dialogs alike: a drawn chevron (Frappe's `.select-icon`
-  hidden), italic placeholders in `--fio-label`, and where the browser has `appearance: base-select` (Chrome/Edge 135+)
-  the open list is a Fiori popover (`::picker(select)`); elsewhere the native list. `fiori_spbe.bundle.js` patches
+  hidden), pale grey placeholders (`--fio-placeholder`), rounded fields, cards and dialogs (the `--fio-radius-*`
+  tokens, rounder than Horizon's own). The open list is `fiori_spbe.bundle.js`'s `.fio-pilihan` (Abel 2026-12-20): a
+  rounded popover with a search box on top, opened by mouse or Space/Enter/arrows, the native select keeping its value
+  and change event (plus Frappe's `select-change`); placed inside a `.modal` when in one (Bootstrap's focus trap), and
+  touch screens (`hover: none`) keep the native list. A `.fio-filter` select whose first option is the empty "Semua"
+  turns blue while it holds another value, a ticked filter checkbox too (CSS `:has`). `fiori_spbe.bundle.js` also patches
   `frappe.ui.FieldGroup.prototype.make`: a dialog field on a Fiori screen without a `placeholder` gets one from its label
   (`bpt.fiori.placeholder`: "Pilih …" Select, "Cari …" Link, "Tulis …" text, "Ketik …" typed, fixed texts for dates;
   a "(…)" note dropped; read-only fields left alone). `brand.bundle.js` also patches `Sidebar.is_route_in_sidebar`

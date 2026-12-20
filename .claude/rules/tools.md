@@ -160,8 +160,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `body.bpt-fiori` missing (or present on the BPT screen), a page wider than the window outside a `.fio-gulir` box,
   overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count), a control spilling out of its card, a Frappe dialog, a JS
   error (a TypeError, ReferenceError or SyntaxError Frappe only logged counts too) or a 5xx. At 1440 also: each Master
-  SPBE list marks only its own sidebar item, and the Buat dialog on dokumen-spa-lo shows the generated placeholders
-  ("Pilih SPBE", "Ketik nomor dokumen"). Stills `out/fiori/<screen>-<width>.png`; last line `fiori_desk: lulus`.
+  SPBE list marks only its own sidebar item; on dokumen-spa-lo the Status filter opens the `.fio-pilihan` list, a search
+  ("terbuka", Enter) sets it and turns it blue, the Buat dialog shows the generated placeholders ("Pilih SPBE", "Ketik
+  nomor dokumen"), and Jenis opens its list inside the dialog, Escape closing the list only. Stills
+  `out/fiori/<screen>-<width>.png` (plus `dokumen-filter-1440.png`, `dokumen-dropdown-1440.png`); last line `fiori_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, CNR
   seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live alone, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
   `?plant_floor=` opens the twin with CNR's name, its pins G1, G2, 1-7, T with no name until a hover (station 3 shows Pengisian); 30 simulated
